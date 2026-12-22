@@ -36,6 +36,7 @@ import { useStore, withStepIds } from '../state/store';
 import { clearAssets, getAssetBlob, getAssetMeta, hasAsset, registerAsset } from '../assets/assetStore';
 import { getBlobRecord, getRecord, idbAvailable, openDb, writeBatch } from './idb';
 import { referencedAssetIds } from './zip';
+import { allLayers } from '../model/pages';
 import type { AutosaveHistoryV1, RecoverySummary } from './history/format';
 import { encodeRecordHistory, restoreRecordHistory, summarizeRecordHistory } from './history/record';
 import { confirmBox, showRestoreNote, toast } from '../ui/project/overlays';
@@ -138,7 +139,7 @@ export function slotOf(key: string): { owner: string; part: 'main' | 'prev' } | 
 }
 
 function hasContent(p: Project | undefined | null): boolean {
-  return !!p && (p.layers.length > 0 || p.referenceAssetIds.length > 0 || Object.keys(p.assets).length > 0);
+  return !!p && (allLayers(p).length > 0 || p.referenceAssetIds.length > 0 || Object.keys(p.assets).length > 0);
 }
 
 function newestOf(p: StoredPair): number {
@@ -921,7 +922,7 @@ export async function discardRecovery(): Promise<void> {
  */
 export async function confirmReplaceForRestore(): Promise<boolean> {
   const st = useStore.getState();
-  if (!(st.dirty && st.project.layers.length > 0)) return true;
+  if (!(st.dirty && allLayers(st.project).length > 0)) return true;
   // the user started something meanwhile
   return confirmBox({
     title: 'Replace current card?',

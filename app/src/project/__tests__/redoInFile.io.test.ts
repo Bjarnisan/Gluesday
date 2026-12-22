@@ -19,6 +19,7 @@ vi.mock('../../ui/project/overlays', () => ({
 }));
 
 import { useStore } from '../../state/store';
+import { groupSelection, renameGroup } from '../../state/groupOps';
 import { createProject, createShapeLayer, startLoose } from '../../model/factory';
 import { clearAssets, getAssetBlob, registerAsset } from '../../assets/assetStore';
 import { unpackProject } from '../zip';
@@ -95,6 +96,23 @@ describe('redo steps survive save and open', () => {
     expect(getAssetBlob('private')).toBeDefined(); // still redoable in this window
     await reopen(bytes);
     expect(redoLabels()).toEqual([]);
+  });
+});
+
+describe('a card with a group, saved and opened again', () => {
+  it('is the same card, clean, with its undo steps (they are saved by default)', async () => {
+    for (const shape of ['star', 'heart'] as const) st().addLayer(createShapeLayer(st().project, shape, '#000'));
+    st().select(st().project.layers.map((l) => l.id));
+    groupSelection();
+    renameGroup('g_1', 'Pair');
+    const card = () => JSON.parse(JSON.stringify({ ...st().project, updatedAt: 0 }));
+    const was = card();
+    const labels = st().past.map((e) => e.label);
+    expect(was.groups.list[0].name).toBe('Pair');
+    await reopen(await save());
+    expect(card()).toEqual(was);
+    expect(st().dirty).toBe(false);
+    expect(st().past.map((e) => e.label)).toEqual(labels);
   });
 });
 

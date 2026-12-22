@@ -411,6 +411,9 @@ the render scale (`app/src/render/contracts.ts` has the details):
   height-aware soft shadow, the paper piece (paper shading, print model, edges, folds, lift; writes the height
   buffer), a height copy, then the piece overlay (tape corners, glitter-glue beads, hot-glue blobs);
 - tape layers and glue-brush layers (`glue/gluePass.ts`);
+- craft box layers (`craftbox/`: cotton wool, buttons, googly eyes, yarn). Each is a relief sprite (colour, normals,
+  top and underside height) built on the CPU in the piece workers and keyed by shape, never by position; `craftPass.ts`
+  draws its shadow marched through the relief, the thing lit by the card's rig, and its height;
 - the capture stage (7.3), then `present()`: the desk (it follows the UI theme when the card's own table is not shown),
   the card's drop shadow and the finished image with pan and zoom.
 
@@ -492,6 +495,15 @@ Two chains (`app/src/render/capture/`):
 is aligned to `alignPx` (at least 64), so tiles never seam; the coarse glow levels come from one whole-frame prepass
 (long side at most 1024 px) that every tile samples in frame coordinates. The viewport and every export tiling see the
 same picture. The date stamp of the film camera comes from a glyph atlas made on the CPU (`glyphs.ts`).
+
+**Save or send** (`ui/dialogs/ExportDialog.tsx`) asks what the file is for; the logic is in `app/src/export/`. `choices.ts`
+(pure) turns a choice into an `ExportPlan`: a throw-away copy of the card (`Engine.exportPng(scale, copy)`; the card is
+never changed), pixel and millimetre size, DPI. `run.ts` renders and encodes it (`imageMeta.ts` writes the DPI, `pdf.ts`
+the PDF). `fold.ts`/`paperPlan.ts` lay out folded cards, bleed and marks (`paperDraw.ts` draws them; a card with pages
+supplies its own back and inside, else the inside right takes a typed message); `kit.ts` packs and `kitDraw.ts` draws the
+cut-out kit from the built pieces' printed colour and cut outlines. A copy whose pieces the editor has not cut (another
+page) is rendered by a second engine (`engineFor.ts`). Printing (File > Print, Ctrl+P) opens the same dialog on "Print at
+home"; `ui/menus/printCard.ts` sends the pages to the browser, and `printCard(project)` prints a card with no dialog.
 
 ### 7.4 Render programs, rules and the compile budget
 

@@ -9,6 +9,7 @@ import { cutPiece } from '../../cut';
 import { drawFillBase, pieceRect, rasterizeFields, rasterizeFinish, rasterizePiece, type RasterStage } from '../rasterize';
 import { getPaperType } from '../../model/papers';
 import { DeferredMask, resampleMask, type MaskBytes } from '../maskResample';
+import { buildSprite } from '../../craftbox/sprites';
 import { packRings, pieceToWire, pieceTransfer, translateRings, unpackRings, type FromWorker, type ToWorker, type WireSource } from './protocol';
 
 /** Cuts kept between the 'cut' and 'raster' phases (oldest dropped beyond this). */
@@ -86,6 +87,12 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
       case 'drop':
         held.delete(m.cutId);
         return;
+      case 'craft': {
+        const t0 = now();
+        const sprite = buildSprite(m.spec, m.pxPerMm, m.fine);
+        post({ type: 'craft', id: m.id, sprite, ms: now() - t0 }, [sprite.alb.buffer, sprite.nrm.buffer, sprite.geo.buffer, sprite.ext.buffer] as ArrayBuffer[]);
+        return;
+      }
       case 'build': {
         const t0 = now();
         const src = await toSource(m.src);
@@ -146,7 +153,7 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
   return (m: ToWorker) => {
     chain = chain.then(() =>
       handle(m).catch((e) => {
-        const id = m.type === 'build' || m.type === 'cut' || m.type === 'raster' || m.type === 'pre' || m.type === 'fill' ? m.id : -1;
+        const id = m.type === 'build' || m.type === 'cut' || m.type === 'raster' || m.type === 'pre' || m.type === 'fill' || m.type === 'craft' ? m.id : -1;
         post({ type: 'error', id, message: e instanceof Error ? `${e.message}\n${e.stack ?? ''}` : String(e) });
       }),
     );

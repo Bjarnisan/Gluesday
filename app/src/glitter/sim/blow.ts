@@ -25,6 +25,8 @@ import type { SimField } from './field';
 import { draw, hash4, mix32, rnd } from './rng';
 
 const INV_2_32 = 1 / 4294967296;
+/** The eight neighbour steps of a slot. */
+const AROUND: readonly (readonly [number, number])[] = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
 /** Share of the catch left where the wind grazes a wall, and how much of the old wedge depth a catch uses (thinner build-up). */
 const FACE_MIN = 0.12;
 const WEDGE_THIN = 0.55;
@@ -70,6 +72,17 @@ const COARSE_MM = 1;
 /** A flake in a heap clings less than one lying alone. */
 const HEAP_CLING = 0.5;
 const FLAKES_PER_UNIT = 1500;
+/** The settle pass (clumps after a careless breath): slots looked at and flakes put down per work unit. */
+const SETTLE_SLOTS_PER_UNIT = 6000;
+const SETTLE_PUTS_PER_UNIT = 1500;
+/** Heaps: one every so many mm across and along the breath; a streak reaches this far back from its head. */
+const HEAP_ACROSS_MM = 8;
+const HEAP_ALONG_MM = 13;
+const STREAK_MM = 7;
+/** How far downwind a loose flake is pushed to lie against a glue or paper edge (mm). */
+const DRIFT_MM = 4;
+/** How much the settle pass does, by the hand's cohesion: full at Daycare and Kindergarten, nothing from Weekend crafter up. */
+export const heapStrength = (cohesion: number): number => (cohesion <= 0.25 ? 0 : cohesion < 0.45 ? (cohesion - 0.25) * 2.25 : cohesion);
 /** Half-width gained per mm downwind of the apex (each side). */
 const JET_SPREAD = 0.15;
 
@@ -263,6 +276,11 @@ export class BlowJob implements SimJob {
   private rowI = -1;
   private totalStations = 0;
   private doneStations = 0;
+  /** Settle pass cursor: lattice, next slot to pick up from, the flakes picked up (target x, y in mm) and the next one to put down. */
+  private sl = 0;
+  private sk = 0;
+  private picked: number[] = [];
+  private put = 0;
 
   constructor(deposit: Deposit, field: SimField, params: BlowParams) {
     this.deposit = deposit;
@@ -476,10 +494,7 @@ export class BlowJob implements SimJob {
   /** Moves the cursor to the next (station, lattice) and sets its row range; returns false when the whole blow is done. */
   private advance(): boolean {
     for (;;) {
-      if (this.b >= this.breaths.length) {
-        this.done = true;
-        return false;
-      }
+      if (this.b >= this.breaths.length) return false;
       const br = this.breaths[this.b];
       if (this.k >= br.stations) {
         this.b++;
@@ -531,7 +546,10 @@ export class BlowJob implements SimJob {
   }
 
   private unit(): void {
-    if (!this.stationActive && !this.advance()) return;
+    if (!this.stationActive && !this.advance()) {
+      this.settle();
+      return;
+    }
     const br = this.breaths[this.b];
     const lat = this.deposit.lattices[this.li];
     const rl = this.rowLoose[this.li];
@@ -551,6 +569,118 @@ export class BlowJob implements SimJob {
       this.stationActive = false;
       this.li++;
     }
+  }
+
+  /**
+   * After the last breath, a careless hand's loose flakes are not spread evenly: they lie in small heaps where the breath
+   * stopped, each with a streak back along the way it came, and drifted against glue and paper edges. Sliced like the rest
+   * (first every pick of a lattice, then every put), and the flakes are only moved, never made or lost.
+   */
+  private settle(): void {
+    const k = heapStrength(this.p.effects.cohesion ?? 0);
+    const lat = this.deposit.lattices[this.sl];
+    if (k <= 0 || !lat) {
+      this.done = true;
+      return;
+    }
+    const data = lat.data;
+    if (this.sk < data.length) {
+      const end = Math.min(data.length, this.sk + SETTLE_SLOTS_PER_UNIT);
+      for (let idx = this.sk; idx < end; idx++) this.pick(lat, idx, k);
+      this.sk = end;
+      return;
+    }
+    const end = Math.min(this.picked.length, this.put + 2 * SETTLE_PUTS_PER_UNIT);
+    for (; this.put < end; this.put += 2) this.putDown(lat, this.picked[this.put], this.picked[this.put + 1]);
+    if (this.put >= this.picked.length) {
+      this.sl++;
+      this.sk = 0;
+      this.put = 0;
+      this.picked = [];
+    }
+  }
+
+  /** Picks up some of the flakes of one slot and notes where each comes to rest. */
+  private pick(lat: Lattice, idx: number, strength: number): void {
+    const c = (lat.data[idx] & COUNT_MASK) >> COUNT_SHIFT;
+    if (!c) return;
+    const f = this.f;
+    const p = lat.pitchMm;
+    const { wx, wy, nx, ny } = this;
+    const i = idx % lat.w;
+    const j = (idx - i) / lat.w;
+    let moved = 0;
+    for (let n = 0; n < c; n++) {
+      const h = hash4((this.p.seed ^ 0x51ed270b) >>> 0, idx, this.sl, n);
+      if (draw(h, 0) >= 0.3 + strength) continue;
+      let x = (i + draw(h, 1)) * p;
+      let y = (j + draw(h, 2)) * p;
+      // drift: the first glue or raised edge within a few mm downwind stops the flake just short of it
+      const h0 = f.step[this.cellAt(x, y)];
+      let edge = -1;
+      for (let d = 0.5; d <= DRIFT_MM; d += 0.5) {
+        const xd = x + wx * d;
+        const yd = y + wy * d;
+        if (xd < 0 || yd < 0 || xd >= f.wMm || yd >= f.hMm) break;
+        const ci = this.cellAt(xd, yd);
+        if (f.grab[ci] || f.step[ci] - h0 >= STEP_MIN_CENTI) {
+          edge = d;
+          break;
+        }
+      }
+      if (edge >= 0) {
+        const d = Math.max(0, edge - 0.4 - draw(h, 3) * draw(h, 4) * 1.6);
+        x += wx * d;
+        y += wy * d;
+      } else {
+        // heap or streak: towards the heap of this patch of card (in the breath's own frame)
+        const s = x * nx + y * ny;
+        const t = x * wx + y * wy;
+        const cs = Math.floor(s / HEAP_ACROSS_MM);
+        const ct = Math.floor(t / HEAP_ALONG_MM);
+        const hc = hash4(this.p.seed >>> 0, (cs + 512) * 4096 + (ct + 512), 0, 0x4ea9);
+        const head = (ct + 0.55 + 0.4 * draw(hc, 1)) * HEAP_ALONG_MM;
+        const mid = (cs + 0.25 + 0.5 * draw(hc, 0)) * HEAP_ACROSS_MM;
+        const back = draw(h, 3) < 0.55 ? draw(h, 4) * 1.6 : draw(h, 4) * draw(h, 5) * STREAK_MM;
+        const side = (draw(h, 6) + draw(h, 7) - 1) * (1.5 - 0.9 * Math.min(1, back / STREAK_MM));
+        const ts = head - back;
+        const ss = mid + side;
+        const xs = ss * nx + ts * wx;
+        const ys = ss * ny + ts * wy;
+        // (onto wet glue it would have stuck, off the card it would be gone: such a flake stays where it is)
+        if (xs >= 0 && ys >= 0 && xs < f.wMm && ys < f.hMm && !f.grab[this.cellAt(xs, ys)]) {
+          x = xs;
+          y = ys;
+        }
+      }
+      moved++;
+      this.picked.push(x, y);
+    }
+    if (moved) lat.data[idx] -= moved << COUNT_SHIFT;
+  }
+
+  private cellAt(x: number, y: number): number {
+    const f = this.f;
+    return Math.min(f.fh - 1, Math.floor(y / f.cell)) * f.fw + Math.min(f.fw - 1, Math.floor(x / f.cell));
+  }
+
+  /** Into the nearest empty slot around (x, y), so a heap spreads into touching flakes; a full neighbourhood stacks. */
+  private putDown(lat: Lattice, x: number, y: number): void {
+    const p = lat.pitchMm;
+    const i = Math.min(lat.w - 1, Math.max(0, Math.floor(x / p)));
+    const j = Math.min(lat.h - 1, Math.max(0, Math.floor(y / p)));
+    const h = hash4(this.p.seed >>> 0, j * lat.w + i, this.put, 0x77);
+    for (let r = 0; r <= 2; r++) {
+      for (let t = 0; t < (r ? 8 : 1); t++) {
+        const [di, dj] = r ? AROUND[(h + t) % 8] : [0, 0];
+        const ni = i + r * di;
+        const nj = j + r * dj;
+        if (ni < 0 || nj < 0 || ni >= lat.w || nj >= lat.h || lat.data[nj * lat.w + ni]) continue;
+        lat.data[nj * lat.w + ni] = 1 << COUNT_SHIFT;
+        return;
+      }
+    }
+    if (addLoose(lat, null, i, j, h) < 0) this.stats.dropped++;
   }
 
   /** One row of one station. Returns the number of flakes looked at. */
@@ -742,11 +872,28 @@ export class BlowJob implements SimJob {
     }    this.land(lat, rl, xe, ye, fh);
   }
 
-  /** The flake lies loose at (x, y). */
+  /**
+   * The flake lies loose at (x, y). Flakes that come down close to each other cling and lie touching in clumps (the skill's
+   * cohesion, as in the pour; none at God-like): when another flake lies two slots away, this one settles in the free slot
+   * between, so it touches it. (Into the free slot, not onto the pile: a slot draws one flake, a heap would hide it.)
+   */
   private land(lat: Lattice, rl: Int32Array, x: number, y: number, fh: number): void {
     const p = lat.pitchMm;
-    const i = Math.min(lat.w - 1, Math.floor(x / p));
-    const j = Math.min(lat.h - 1, Math.floor(y / p));
+    let i = Math.min(lat.w - 1, Math.floor(x / p));
+    let j = Math.min(lat.h - 1, Math.floor(y / p));
+    const co = this.p.effects.cohesion ?? 0;
+    if (co > 0 && !lat.data[j * lat.w + i] && draw(fh, 900) < co) {
+      const start = fh >>> 29;
+      for (let t = 0; t < 3; t++) {
+        const [di, dj] = AROUND[(start + 3 * t) & 7];
+        const ni = i + 2 * di;
+        const nj = j + 2 * dj;
+        if (ni < 0 || nj < 0 || ni >= lat.w || nj >= lat.h || !lat.data[nj * lat.w + ni] || lat.data[(j + dj) * lat.w + i + di]) continue;
+        i += di;
+        j += dj;
+        break;
+      }
+    }
     if (addLoose(lat, rl, i, j, fh) < 0) this.stats.dropped++;
   }
 

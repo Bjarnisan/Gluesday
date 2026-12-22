@@ -21,7 +21,7 @@ vi.hoisted(() => {
 vi.mock('../../../engine/Engine', () => ({ effectiveElevationMm: () => 0, engine: {} }));
 vi.mock('../../ai/actions', () => ({ openCuttingMat: () => undefined }));
 // the middle of the picked box comes from the canvas geometry: a fixed one here (the box centre x is 500)
-vi.mock('../../panels/groupBox', () => ({ pickedBoxCentre: () => [500, 400] }));
+vi.mock('../../panels/groupBox', () => ({ atPickedCentre: (act: (c: number[]) => void) => act([500, 400]) }));
 
 import { endCoalesce, useStore } from '../../../state/store';
 import { mk, type MkOpts, type Spec } from '../../../model/__tests__/groupsKit';
@@ -62,7 +62,7 @@ beforeEach(() => {
   st().setUi({ status: 'Ready' });
 });
 
-const TODAY = ['New wobble', 'Duplicate', 'Duplicate exactly', 'Copy', 'Cut', 'Bring to front', 'Bring forward', 'Send backward', 'Send to back', 'Flip (mirror)', 'Straighten', 'Lock in place', 'Hide', 'Delete'];
+const TODAY = ['New wobble', 'Duplicate', 'Duplicate exactly', 'Copy', 'Cut', 'Bring to front', 'Bring forward', 'Send backward', 'Send to back', 'Flip (mirror)', 'Straighten', 'Make loose', 'Lock in place', 'Hide', 'Delete'];
 
 describe('a flat card keeps today\'s menu', () => {
   it('one piece: the same items, in the same order, with the same keys', () => {
@@ -77,7 +77,7 @@ describe('a flat card keeps today\'s menu', () => {
     open(['a', 'b', 'c']);
     const it = items(['a', 'b']);
     expect(heading(it)).toBe('2 pieces');
-    expect(labels(it)).toEqual(['New wobble', 'Duplicate', 'Duplicate exactly', 'Copy', 'Cut', 'Bring to front', 'Bring forward', 'Send backward', 'Send to back', 'Group', 'Flip (mirror)', 'Straighten', 'Lock in place', 'Hide', 'Delete']);
+    expect(labels(it)).toEqual(['New wobble', 'Duplicate', 'Duplicate exactly', 'Copy', 'Cut', 'Bring to front', 'Bring forward', 'Send backward', 'Send to back', 'Group', 'Flip (mirror)', 'Straighten', 'Make loose', 'Lock in place', 'Hide', 'Delete']);
     expect(byId(it, 'group')).toMatchObject({ accel: 'Ctrl+G', hint: 'Keep the picked pieces together so they move as one' });
   });
 

@@ -51,10 +51,19 @@ describe('pieceHold', () => {
     expect(pieceHold(p, shapeWith(p, 'foam-pads'))).toMatchObject({ kind: 'foam' });
     expect(pieceHold(p, createTapeLayer(p, 10, 10)).kind).toBe('tape-strip');
   });
-  it('the tooltip says moving is free (peel marks are not built)', () => {
+  it('a piece with glue on it is not called glued while the card is in Dry fit', () => {
+    const p = { ...createProject(), editMode: 'dry-fit' as const };
+    expect(pieceHold(p, shapeWith(p, 'pva'))).toMatchObject({ kind: 'glued', short: 'Glue', text: 'Glue: White school glue' });
+    expect(pieceHold({ ...p, editMode: 'stuck' }, shapeWith(p, 'pva')).short).toBe('Glued');
+  });
+  it('the tooltip says what moving does, by the mode of the card', () => {
     const p = createProject();
-    expect(pieceHold(p, shapeWith(p, 'none')).tip).toMatch(/Dry fit/);
-    expect(pieceHold(p, shapeWith(p, 'pva')).tip).toMatch(/peel marks are not built/);
+    expect(pieceHold(p, shapeWith(p, 'none')).tip).toMatch(/moves freely/);
+    const tip = (editMode?: 'dry-fit' | 'stuck' | 'keeps') => pieceHold({ ...p, editMode }, shapeWith(p, 'pva')).tip;
+    expect(tip()).toMatch(/leaves a mark/);
+    expect(tip('stuck')).toMatch(/leaves a mark/);
+    expect(tip('dry-fit')).toMatch(/leaves no mark/);
+    expect(tip('keeps')).toMatch(/locked/);
   });
 });
 
@@ -70,7 +79,8 @@ describe('cardMode', () => {
     p.layers = [shapeWith(p, 'pva'), shapeWith(p, 'pva')];
     expect(cardMode(p, 'select', 'x').id).toBe('stuck');
     p.layers = [shapeWith(p, 'pva'), shapeWith(p, 'none'), shapeWith(p, 'none')];
-    expect(cardMode(p, 'select', 'x')).toMatchObject({ id: 'mixed', text: 'Stuck down: 1 of 3' });
+    expect(cardMode(p, 'select', 'x')).toMatchObject({ id: 'mixed', text: 'Stuck down: 1 of 3 held' });
+    expect(cardMode({ ...p, editMode: 'dry-fit' }, 'select', 'x')).toMatchObject({ id: 'dry-fit', text: 'Dry fit: pieces move freely' });
   });
   it('a glue, glitter or tape tool in hand is Gluing, whatever the pieces are', () => {
     const p = createProject();
@@ -92,6 +102,6 @@ describe('what the owner sees', () => {
     const p = createProject();
     const l = shapeWith(p, 'none');
     expect(renderToStaticMarkup(<HoldNote project={p} layers={[l]} />)).toContain('Loose');
-    expect(renderToStaticMarkup(<HoldNote project={p} layers={[shapeWith(p, 'hot-glue'), l]} />)).toContain('1 loose, 1 stuck down');
+    expect(renderToStaticMarkup(<HoldNote project={p} layers={[shapeWith(p, 'hot-glue'), l]} />)).toContain('1 loose, 1 held');
   });
 });

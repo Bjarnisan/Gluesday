@@ -49,7 +49,7 @@ if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const SWITCH = '.pk-menubar [role="switch"][aria-keyshortcuts="M"]';
 const NOISE = /Failed to load resource|ERR_CONNECTION|favicon|\/api\//;
 /** Ceilings from level/budgets.ts (flat style first; the depth styles add Height to the piece kinds). */
-const BUDGET = { 'props:image': 12, 'props:text': 14, 'props:shape': 8, style: 7, render: 12, assets: 7, refs: 4, 'dialog:new-card': 7, 'dialog:mat': 18, 'dialog:export': 7 };
+const BUDGET = { 'props:image': 12, 'props:text': 14, 'props:shape': 8, style: 7, render: 12, assets: 7, refs: 4, 'dialog:new-card': 8, 'dialog:mat': 18, 'dialog:export': 7 };
 
 let failures = 0;
 let passes = 0;
@@ -263,7 +263,7 @@ async function firstCard(browser, size) {
 
     // 1. New card: File menu, a name, a size, a style
     await page.locator('.pk-menubar').getByRole('menuitem', { name: 'File' }).or(page.locator('.pk-menubar').getByRole('button', { name: 'File' })).first().click();
-    await page.getByRole('menuitem', { name: /^New card/ }).click();
+    await page.getByRole('menuitem', { name: /^New card…/ }).click();
     const newCard = page.locator('.pk-dialog[aria-label="New card"]');
     await newCard.waitFor({ timeout: 20000 });
     await sleep(500);
@@ -277,7 +277,7 @@ async function firstCard(browser, size) {
     const made = await read(page, () => ({ name: window.__store.getState().project.name, w: (window.__store.getState().project.canvas.widthPx / window.__store.getState().project.canvas.dpi) * 25.4, style: window.__store.getState().project.styleId }));
     check(`${tag} New card: "${made.name}", ${Math.round(made.w)} mm wide, ${made.style}`, made.name === 'First card' && Math.round(made.w) === 105, JSON.stringify(made));
 
-    // 2. a photo, cut out on the mat (the AI helper is off: Auto subject works on a plain background)
+    // 2. a photo, cut out on the mat (the AI helper is off: Find the subject works on a plain background)
     await page.locator('.vp-empty').getByRole('button', { name: /Cut out a photo/ }).click();
     const mat = page.locator('.pk-dialog.cm-dialog');
     await mat.waitFor();
@@ -287,9 +287,9 @@ async function firstCard(browser, size) {
     await mat.locator('.cm-cutbar').waitFor();
     await sleep(1200);
     await dialogCount(page, tag, 'Cutting mat', BUDGET['dialog:mat']);
-    await mat.getByRole('button', { name: /Auto subject/ }).click();
+    await mat.getByRole('button', { name: /Find the subject/ }).click();
     const cut = mat.getByRole('button', { name: /Cut it out & place on card/ });
-    check(`${tag} photo: Auto subject finds the ball without the AI`, await cut.waitFor({ timeout: 15000 }).then(() => true, () => false));
+    check(`${tag} photo: Find the subject finds the ball without the AI`, await cut.waitFor({ timeout: 15000 }).then(() => true, () => false));
     await mat.locator('.cm-cutbar').locator('.pk-chip', { hasText: 'Torn' }).click();
     await sleep(600);
     await picture('mat');
@@ -301,7 +301,7 @@ async function firstCard(browser, size) {
     await picture('photo-piece');
 
     // 3. lettering: the letters tool, a click on the card, a word typed in the panel
-    await page.getByRole('button', { name: /^Cut-out letters/ }).click();
+    await page.getByRole('button', { name: /^Write & draw/ }).click();
     const at = await onCard(page, 0.5, 0.2);
     await page.mouse.click(at.x, at.y);
     await page.waitForFunction(() => window.__store.getState().project.layers.some((l) => l.kind === 'text'), null, { timeout: 15000 }).catch(() => {});
@@ -405,14 +405,17 @@ async function firstCard(browser, size) {
     check(`${tag} save: ${card ? card.suggestedFilename() : 'no file'} holds the lettering`, inside.includes('HELLO'));
 
     // 8. export: the button in the bar, the dialog, the picture
-    await page.locator('.pk-menubar').getByRole('button', { name: /^Export/ }).first().click();
-    const exp = page.locator('.pk-dialog[aria-label="Export image"]');
+    await page.locator('.pk-menubar').getByRole('button', { name: /^Save or send/ }).first().click();
+    const exp = page.locator('.pk-dialog[aria-label="Save or send"]');
     await exp.waitFor({ timeout: 20000 });
     await sleep(800);
     await dialogCount(page, tag, 'Export', BUDGET['dialog:export']);
-    await exp.getByRole('radio', { name: /JPEG/ }).or(exp.getByRole('button', { name: /JPEG · small/ })).first().click();
+    // the first page asks what it is for; "Send to someone" gives a JPEG with good settings
+    await exp.getByRole('button', { name: /^Send to someone/ }).click();
+    await sleep(800);
+    await dialogCount(page, tag, 'Export, after the choice', BUDGET['dialog:export']);
     const recap = await exp.locator('.lv-recap').textContent().catch(() => '');
-    check(`${tag} export: the line under the chip says what is hidden ("${recap}")`, /px.*prints at.*JPEG quality 92%/.test(recap ?? ''));
+    check(`${tag} export: the line under the chip says what is hidden ("${recap}")`, /^JPEG, \d+ × \d+ px, \d+ dpi, JPEG quality 90%/.test(recap ?? ''));
     await picture('export');
     const dl = page.waitForEvent('download', { timeout: 90000 }).catch(() => null);
     await exp.getByRole('button', { name: /^Export JPEG/ }).click();

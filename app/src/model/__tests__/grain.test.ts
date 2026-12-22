@@ -72,10 +72,10 @@ describe('grainAngleFor', () => {
 });
 
 describe('cockle direction', () => {
-  it('ridges run across the grain', () => {
-    expect(cockleRidgeAngle(0)).toBeCloseTo(Math.PI / 2, 12);
-    expect(glueCockleRidgeAngle(undefined)).toBeCloseTo(Math.PI / 2, 12);
-    expect(glueCockleRidgeAngle(Math.PI / 2)).toBeCloseTo(0, 12);
+  it('ridges run along the grain (the sheet swells across it and buckles under that squeeze)', () => {
+    expect(cockleRidgeAngle(0)).toBeCloseTo(0, 12);
+    expect(glueCockleRidgeAngle(undefined)).toBeCloseTo(0, 12);
+    expect(glueCockleRidgeAngle(Math.PI / 2)).toBeCloseTo(Math.PI / 2, 12);
   });
 });
 

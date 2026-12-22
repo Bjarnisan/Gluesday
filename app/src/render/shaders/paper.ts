@@ -36,7 +36,7 @@ uniform int u_backPrint;        // 0 none, 1 text, 2 magazine
 uniform int u_print;            // see render/util.ts PRINT_ID
 uniform float u_lpi, u_wrinkle, u_aging;
 uniform int u_tool;             // see render/util.ts TOOL_ID
-uniform float u_skill, u_cutRough;
+uniform float u_skill, u_cutRough, u_lip;   // u_lip: roll-over of a dull knife or punch, 0..1 (cut/scale.ts bladeLip)
 `;
 
 export const LIGHT_UNIFORMS = /* glsl */ `
@@ -428,12 +428,15 @@ float bandAA(float e, float w, float pix) { return clamp((w - e) / pix + 0.5, 0.
  * e: signed distance to the cut (mm, + inside). nOut: outward edge normal (paper space).
  * bandMax: widest torn core band / burned char allowed here (mm; ~0.25 x the local half-width of the
  * piece, huge for wide pieces) so narrow pieces and letter strokes never turn entirely white / black.
+ * frontE: a tear's second line (cut/tornLine.ts): signed distance (mm, + inside) to where the printed front skin ends, 1e3 when
+ * the outline has none (the card's own torn edge): then the band width is guessed from noise.
+ * dyed: 1 = the sheet is dyed through: its core has the sheet's own colour, so no line and no step may mark where the skin ends.
  * wallT: tan of the view angle onto this wall (0 = seen from straight above or facing away from the camera).
  * Modifies colour (linear), coverage alpha, height gradient/height; returns bevel (outward normal tilt), sheen and lip: the
  * share of this pixel's paper that is cut WALL (the crushed lip + the projected wall, sub-pixel on most papers). The
  * piece shader LIGHTS it (R-08); it is never mixed into the albedo, so it cannot glow on the shadow side.
  */
-void cutEdge(int tool, float e, vec2 pmm, vec2 nOut, float pixMm, float tooth, vec3 coreLin, float bandMax, float wallT,
+void cutEdge(int tool, float e, vec2 pmm, vec2 nOut, float pixMm, float tooth, vec3 coreLin, float bandMax, float frontE, float dyed, float wallT,
              inout vec3 col, inout float alpha, inout vec2 grad, inout float hgt, out float bevel, out float sheen, out float lip) {
   float sk = 1.0 - u_skill;
   float aaW = pixMm * 0.5;
@@ -462,16 +465,26 @@ void cutEdge(int tool, float e, vec2 pmm, vec2 nOut, float pixMm, float tooth, v
               + fz * 0.3 * u_tearCore * jVis;
     float ej = e + jit;
     float band = 1.0 - smoothstep(bw - 0.04 - aaW, bw + 0.04 + aaW, ej);
-    float feather = mix(0.55, 1.0, smoothstep(0.0, 0.25 * u_tearCore + aaW, e));
-    vec3 coreTex = coreLin * (0.9 + 0.16 * tooth);
+    if (frontE < 1e2) {
+      // two lines: the skin ends at frontE = 0. Exact share of the pixel's paper that is core: 1 - skin cover / paper cover (a
+      // band thinner than a pixel dims instead of breaking up or glowing). Only fibre-size jitter is added here
+      bw = max(e - frontE, 0.0);
+      ej = frontE + ((nC.g - 0.5) * 0.09 + fz * 0.08) * jVis * smoothstep(0.0, 0.12, bw);
+      band = clamp(1.0 - clamp(ej / pixMm + 0.5, 0.0, 1.0) / max(alpha, 0.02), 0.0, 1.0);
+      ej += bw;
+    }
+    // (the guessed band fades out over its margin; a real second line needs only the thin last fibres)
+    bool two = frontE < 1e2;
+    float feather = mix(two ? 0.82 : 0.55, 1.0, smoothstep(0.0, (two ? 0.08 : 0.25) * u_tearCore + aaW, e));
+    vec3 coreTex = coreLin * mix(0.9 + 0.16 * tooth, 0.94 + 0.12 * tooth, dyed);
     // the top layer ends with a tiny step: soft shadow line on the band side
-    float stepSh = exp(-pow((ej - bw) / max(0.06, pixMm), 2.0)) * 0.14 * smoothstep(0.08, 0.3, bw);
+    float stepSh = exp(-pow((ej - bw) / max(0.06, pixMm), 2.0)) * 0.14 * smoothstep(0.08, 0.3, bw) * (1.0 - 0.85 * dyed);
     col = mix(col, coreTex, band);
     col *= 1.0 - stepSh * band;
     alpha *= feather;
     // exposed core is slightly lower and rough
     hgt -= band * u_thick * 0.3;
-    bevel = (1.0 - smoothstep(0.0, bevW, e)) * 0.25;
+    bevel = (1.0 - smoothstep(0.0, bevW, e)) * (two ? 0.12 : 0.25);
     return;
   }
   if (tool == 3) {
@@ -545,6 +558,14 @@ void cutEdge(int tool, float e, vec2 pmm, vec2 nOut, float pixMm, float tooth, v
   float bw = (tool == 1 ? 0.012 + 0.02 * sk : (0.03 + 0.09 * sk + 0.05 * u_cutRough) * (0.45 + 1.1 * n1)) + u_thick * wallT;
   lip = clamp((min(bw, e + aaW) - max(e - aaW, 0.0)) / (pixMm * max(alpha, 0.1)), 0.0, 1.0);
   bevel = lip * 0.3;
+  if (u_lip > 0.0) {
+    // a dull knife or punch pushed the top face down before it cut through: the face bends over the last .1 to .3 mm. In a pixel
+    // wider than that the bend is spread out and weaker by the same share, so its light is right at every zoom
+    float w = clamp(1.5 * u_thick, 0.1, 0.3), wp = max(w, pixMm);
+    float t = clamp(1.0 - e / wp, 0.0, 1.0) * u_lip * (0.75 + 0.5 * n1);
+    bevel += 0.9 * t * w / wp;
+    hgt -= 0.4 * u_thick * t * t * w / wp;
+  }
 }
 
 // Edge fibres (docs/EDGE_FIBRES.md): the analytic hair field edgeHairs and the rim roughness edgeRim. It REPLACES the old

@@ -132,17 +132,24 @@
   font-size: 13px;
   font-weight: 600;
 }
+/* the box keeps the photo's own shape: its height is capped by capping the width (a max-height would stretch the photo) */
 .pk-crop {
+  --crop-h: 340px;
   position: relative;
-  width: 100%;
-  max-height: 340px;
-  margin-top: 8px;
+  width: min(100%, calc(var(--crop-h) * var(--ar, 1)));
+  margin: 8px auto 0;
   overflow: hidden;
   user-select: none;
   touch-action: none;
   background: #222;
   border-radius: 3px;
   outline-offset: 2px;
+}
+/* a short window: room for the size and the buttons under the photo */
+@media (max-height: 760px) {
+  .pk-crop {
+    --crop-h: 230px;
+  }
 }
 .pk-crop img {
   position: absolute;
@@ -301,31 +308,79 @@ html[data-theme='newsprint'] .pk-size-card {
   justify-content: center;
   padding: 6px 0 10px;
 }
-.pk-export-photo {
+.pk-exp-shown {
+  width: 100%;
+  text-align: center;
+}
+/* the file exactly as it comes out: no frame of our own around it, only a shadow so that white borders show */
+.pk-exp-file {
   position: relative;
-  display: flex;
+  display: inline-flex;
+  min-height: 120px;
   align-items: center;
-  justify-content: center;
-  min-height: 240px;
-  min-width: 200px;
-  max-width: 270px;
-  padding: 10px 10px 34px;
-  background: #fbf8f0;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 14px rgba(0, 0, 0, 0.25);
-  transform: rotate(-2deg);
 }
-.pk-export-photo img {
+.pk-exp-file img {
   display: block;
-  max-width: 250px;
-  max-height: 340px;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1);
+  max-width: 280px;
+  max-height: 330px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25), 0 6px 14px rgba(0, 0, 0, 0.28);
 }
-.pk-export-photo .pk-spinner,
-.pk-export-photo .pk-dlg-hint {
-  color: #5b4a3a;
+.pk-exp-trim {
+  position: absolute;
+  border: 1px dashed #c0392b;
+  pointer-events: none;
+}
+.pk-exp-what {
+  margin: 12px 0 0;
+  text-align: left;
+}
+.pk-exp-question {
+  margin: 0 0 12px;
+  font-family: var(--ui-font-title);
+  font-size: 22px;
+}
+.pk-exp-choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 18px;
+}
+.pk-exp-choices .pk-exp-choice {
+  min-height: 72px;
+  justify-content: flex-start;
+  text-align: left;
+}
+.pk-exp-choice .pk-btn-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pk-exp-choice .pk-btn-label span {
+  font-size: 14px;
+  opacity: 0.8;
+}
+.pk-exp-pass {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 4px;
+}
+.pk-export-form {
+  min-width: 0;
 }
 .pk-export-form .pk-chips {
   margin-bottom: 4px;
+}
+/* the chip above the film already names it */
+.pk-export-form .film-send h3 {
+  display: none;
+}
+/* a narrow window: the picture above the settings, the six choices in one column */
+@media (max-width: 720px) {
+  .pk-export,
+  .pk-exp-choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* ---------------------------------------------------------------- about */

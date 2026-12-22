@@ -24,7 +24,7 @@ import { Button, Field, Panel, TextInput } from '../kit';
 import { LevelScope } from '../level/LevelScope';
 import { Setting } from '../level/Setting';
 import { Section } from './controls';
-import { pickedBoxCentre } from './groupBox';
+import { atPickedCentre } from './groupBox';
 import { GROUP_CARD_TEXT as T, compositionLine, pickState } from './groupCardText';
 import { groupControlLevel } from './groupLevels';
 import './groupCard.css';
@@ -110,25 +110,24 @@ export function GroupPosition(props: { project: Project; selection: readonly ID[
   if (s.kind !== 'group') return null;
   const { group } = s;
   const blocked = group.locked ? T.lockedGroup(group.name) : undefined;
-  const centre = () => pickedBoxCentre(st().project, st().selection);
   return (
     <Section title={T.positionTitle} id="group-position" level="simple" className="pp-transform pp-group-pos" chip="none">
       <p className="pp-desc">{T.positionNote}</p>
       <div className="pp-frow pp-group-turns">
         <Setting level={groupControlLevel('group.turnLeft')}>
-          <Button className="pp-group-btn" disabled={group.locked} title={blocked ?? 'Turn the whole group a little to the left'} onClick={() => void turnPicked(-FIFTEEN, centre())}>
+          <Button className="pp-group-btn" disabled={group.locked} title={blocked ?? 'Turn the whole group a little to the left'} onClick={() => atPickedCentre((c) => turnPicked(-FIFTEEN, c))}>
             {T.turnLeft}
           </Button>
         </Setting>
         <Setting level={groupControlLevel('group.turnRight')}>
-          <Button className="pp-group-btn" disabled={group.locked} title={blocked ?? 'Turn the whole group a little to the right'} onClick={() => void turnPicked(FIFTEEN, centre())}>
+          <Button className="pp-group-btn" disabled={group.locked} title={blocked ?? 'Turn the whole group a little to the right'} onClick={() => atPickedCentre((c) => turnPicked(FIFTEEN, c))}>
             {T.turnRight}
           </Button>
         </Setting>
       </div>
       <div className="pp-frow">
         <Setting level={groupControlLevel('group.flip')}>
-          <Button className="pp-group-btn" disabled={group.locked} title={blocked ?? 'Mirror the whole group left to right'} onClick={() => void flipPicked(centre()?.[0] ?? null)}>
+          <Button className="pp-group-btn" disabled={group.locked} title={blocked ?? 'Mirror the whole group left to right'} onClick={() => atPickedCentre((c) => flipPicked(c?.[0] ?? null))}>
             {T.flip}
           </Button>
         </Setting>

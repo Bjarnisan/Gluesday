@@ -672,7 +672,9 @@ export function TextArea(props: { value: string; onChange: (v: string) => void; 
   );
 }
 
-export const CHRISTMAS_SWATCHES = ['#b3202a', '#d62828', '#7a1c22', '#1f6b3a', '#2a9d3c', '#0f4a22', '#e8b23a', '#c9a227', '#f4efe2', '#ffffff', '#111111', '#2a4d8f', '#7fb3d5', '#ff70a6', '#8d5524', '#5b3a29'];
+/** The default colour swatches: paper colours for any occasion (model/occasions.ts STOCK). The old name is kept so that
+ * the panels that import it need no change. */
+export const CHRISTMAS_SWATCHES = ['#b31c1b', '#d3551d', '#f8c243', '#fadf53', '#2d6a2c', '#46b091', '#3784b3', '#34578d', '#292f56', '#614c83', '#df8f92', '#f1cec8', '#f4efe2', '#ffffff', '#141312', '#7a4b2b'];
 
 export interface SwatchGroup {
   label: string;

@@ -22,6 +22,8 @@ import type { ViewState } from '../../render/Renderer';
 import type { GlueLayer, GlueTypeId, ID, Layer, ShapeKind, TapeKind, Vec2 } from '../../model/types';
 import { getGlueType } from '../../model/glues';
 import { createGlueLayer, createShapeLayer, createTapeLayer } from '../../model/factory';
+import { CRAFT_DEFAULTS } from '../../craftbox/model';
+import { isDrawn, placeCraft, type CraftPick } from '../../craftbox/place';
 import { effectiveDefault } from '../../state/pieceDefaults';
 import { tapeLaid } from '../../glue/tapeSkill';
 import { DeleteFx } from '../../fx/overlay/DeleteFx';
@@ -34,10 +36,15 @@ import { Overlay, selectionFrame, type Preview } from './Overlay';
 import { hitGlue, hitTestAll, layerFrame, layerWorldBox, pointInPoly, polygonArea, simplifyClosed, wrapAngle, cornersBox, boxesOverlap, deg, rad, type Box } from './geometry';
 import { cancelSmoothZoom, clampPan, fitKey, registerViewportElement, zoomSmoothBy, zoomToFit } from './viewActions';
 import { useWorkSurfaceSync } from './workSurfaceView';
+import { primeRenderMode, useRenderModeSync } from './renderModeSync';
+import { OrbitLayer } from './OrbitLayer';
 import { isSidewaysWheel, wheelPixels, wheelZoomFactor } from './wheelZoom';
 import { installShortcuts } from './shortcuts';
 import { EmptyState } from './EmptyState';
+import { looseCrossed } from '../panels/crossing';
+import { TAPE_LAID_LOOSE } from '../panels/holdActions';
 import { ViewControls } from './ViewControls';
+import { PageStrip } from '../pages/PageStrip';
 import { DeskLayer } from '../../desk/ui/DeskLayer';
 import { DeskBroom } from '../../desk/ui/DeskBroom';
 import { EngineStatusOverlay } from './EngineStatus';
@@ -46,6 +53,8 @@ import { edgeGeometry, edgeTravel, formatSizeMm, stretchMulti, stretchSingle, ty
 import { ContextMenu, type ContextMenuState } from './ContextMenu';
 import { requestTextFocus, tapeKindDef, useToolPrefs } from '../panels/toolPrefs';
 import { addLettering, duplicateSelection, nextPaperColor } from '../panels/layerOps';
+import { DrawSurface } from './DrawSurface';
+import { WritingSketch } from './WritingSketch';
 import { pourGlitter } from '../../glitter/actions';
 import { GLITTER_INKS } from '../../glitter/model';
 import { dwellAmount, dwellEnd, dwellMove, pointsToMm, startDwell, type Dwell } from '../../glitter/pourPath';
@@ -106,6 +115,8 @@ type Gesture =
   | { kind: 'lasso'; points: Vec2[]; color: string }
   | { kind: 'tape'; a: Vec2; b: Vec2; tape: TapeKind; color: string; widthMm: number }
   | { kind: 'glue'; layerId: ID; key: string; last: Vec2 }
+  /** The craft box: the line being drawn for yarn or cotton wool. */
+  | { kind: 'craft'; points: Vec2[]; pick: CraftPick; widthPx: number }
   /** The glitter pour: the drag in canvas px, how long the pointer rested (holding still pours more), the colour and stream width for the preview. */
   | { kind: 'pour'; points: Vec2[]; dwell: Dwell; color: string; widthPx: number };
 
@@ -191,6 +202,7 @@ export function Viewport() {
 
   // ---- engine ------------------------------------------------------------------------------
   useEffect(() => {
+    primeRenderMode();
     if (canvas.current) engine.attach(canvas.current);
     registerViewportElement(wrap.current);
     const ro = new ResizeObserver(() => engine.requestRender());
@@ -232,6 +244,8 @@ export function Viewport() {
   // stays on the full project, so toggling never refits: zoom and pan are kept and the card does not move.
   const renderOn = useStore((s) => s.ui.renderOn);
   useEffect(() => engine.setRenderOn(renderOn), [renderOn]);
+  // which renderer draws, and the tilted view of the 3D ones (session / per-browser state, never the card)
+  useRenderModeSync();
   // the cutting mat on its table around the card follows the card size and the UI look (render-desk reads
   // ViewState.workSurface; one hook, ui/viewport/workSurfaceView.ts)
   useWorkSurfaceSync();
@@ -283,7 +297,7 @@ export function Viewport() {
             setGuides(null);
             return true;
           }
-          if (g.kind === 'shape' || g.kind === 'lasso' || g.kind === 'tape' || g.kind === 'marquee' || g.kind === 'pour') {
+          if (g.kind === 'shape' || g.kind === 'lasso' || g.kind === 'tape' || g.kind === 'marquee' || g.kind === 'pour' || g.kind === 'craft') {
             gesture.current = null;
             setPreview(null);
             setActive(null);
@@ -483,6 +497,17 @@ export function Viewport() {
       case 'glue':
         startGlue(p);
         return;
+      case 'craft': {
+        const pick = craftPick();
+        if (!isDrawn(pick.craft)) {
+          stickCraft(pick, [p]);
+          return;
+        }
+        const widthPx = mmToPx(pick.craft === 'cotton' ? pick.sizeMm * 0.6 : pick.sizeMm, s.project.canvas.dpi);
+        begin({ kind: 'craft', points: [p], pick, widthPx });
+        setPreview({ kind: 'pour', points: [p], widthPx, color: pick.color });
+        return;
+      }
       case 'glitter': {
         // the open step decides what a drag does; the tool never moves to another step by itself (docs/GLITTER.md 1.7)
         const prefs = useToolPrefs.getState();
@@ -492,6 +517,35 @@ export function Viewport() {
         return;
       }
     }
+  };
+
+  /** What the craft box tool has in hand. */
+  const craftPick = (): CraftPick => {
+    const t = useToolPrefs.getState();
+    const d = CRAFT_DEFAULTS[t.craftKind];
+    return { craft: t.craftKind, sizeMm: t.craftSizes[t.craftKind] ?? d.sizeMm, color: t.craftColors[t.craftKind] ?? d.color, yarn: t.craftYarn };
+  };
+
+  /** Sticks a craft box thing on the card; the tool stays in hand for the next one. */
+  const stickCraft = (pick: CraftPick, points: Vec2[]) => {
+    const s = st();
+    const l = placeCraft(pick, points, 10 / s.ui.zoom);
+    if (!l) {
+      s.setUi({ status: 'Drag to lay the yarn along a line' });
+      return;
+    }
+    // what was drawn or clicked stays on screen until the first build of the thing is there to take over
+    const widthPx = mmToPx(pick.craft === 'cotton' ? pick.sizeMm * 0.6 : pick.sizeMm, s.project.canvas.dpi);
+    const held: Preview = { kind: 'pour', points: isDrawn(pick.craft) ? points.slice() : [points[0]], widthPx, color: pick.color };
+    setPreview(held);
+    const release = () => {
+      off();
+      requestAnimationFrame(() => requestAnimationFrame(() => setPreview((now) => (now === held ? null : now))));
+    };
+    const off = engine.builder.onBuilt((id) => void (id === l.id && release()));
+    s.addLayer(l);
+    void engine.builder.ensure(st().project, l).then(release);
+    s.setUi({ status: `Glued on: ${l.name.toLowerCase()}` });
   };
 
   /** A drag in the Pour step: the stream follows the pointer; the pour itself is made when the pointer is released. */
@@ -540,6 +594,8 @@ export function Viewport() {
     const l = createGlueLayer(s.project);
     l.glue = glue;
     l.name = `${glueName(glue)} smear`;
+    // the hand that squeezes it is kept with the layer, so a later change of the default skill leaves this glue alone
+    l.laid = { v: 1, skill: effectiveDefault(s.project, 'skill') };
     const lp = mat3Apply(mat3Invert(layerMatrix(l, null)), p[0], p[1]);
     l.strokes = [{ points: [lp], widthMm }];
     s.updateProject((d) => void d.layers.push(l as never), { label: 'Glue smear', coalesce: key });
@@ -811,6 +867,14 @@ export function Viewport() {
         }
         return;
       }
+      case 'craft': {
+        const last = g.points[g.points.length - 1];
+        if (Math.hypot(p[0] - last[0], p[1] - last[1]) * s.ui.zoom >= 4) {
+          g.points.push(p);
+          setPreview({ kind: 'pour', points: g.points.slice(), widthPx: g.widthPx, color: g.pick.color });
+        }
+        return;
+      }
       case 'glue': {
         const layer = s.project.layers.find((l) => l.id === g.layerId);
         if (!layer || layer.kind !== 'glue') return;
@@ -860,6 +924,10 @@ export function Viewport() {
         return;
       case 'marquee':
         setPreview(null);
+        return;
+      case 'craft':
+        setPreview(null);
+        if (e) stickCraft(g.pick, g.points);
         return;
       case 'pour': {
         setPreview(null);
@@ -927,7 +995,7 @@ export function Viewport() {
         // how well it is laid and torn is the skill at this moment, read once and kept with the strip (GLU-135)
         l.laid = tapeLaid(effectiveDefault(s.project, 'skill'));
         s.addLayer(l);
-        s.setUi({ tool: 'select' });
+        s.setUi({ tool: 'select', status: looseCrossed(st().project, l).length ? TAPE_LAID_LOOSE : 'Tape laid. Ctrl+Z takes it back.' });
         return;
       }
     }
@@ -1054,12 +1122,17 @@ export function Viewport() {
         guides={guides}
         showTag={tool === 'select' && !active}
       />
+      <WritingSketch />
+      <DrawSurface />
       {hud && (
         <div className="vp-hud" style={{ left: hud.x + 16, top: hud.y + 18 }}>
           {hud.text}
         </div>
       )}
-      {project.layers.length === 0 && !project.background.imageAssetId && !active && !menu && <EmptyState />}
+      {/* (not while a drawing tool is in hand: the note would lie over the spot to draw on and swallow the click) */}
+      {project.layers.length === 0 && !project.background.imageAssetId && (!project.opening || project.opening.open === 'front') && !active && !menu && (tool === 'select' || tool === 'pan') && <EmptyState />}
+      <OrbitLayer />
+      <PageStrip />
       <ViewControls />
       <DeskBroom />
       <EngineStatusOverlay />

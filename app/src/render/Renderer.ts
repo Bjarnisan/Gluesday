@@ -20,14 +20,17 @@ import type { CutToolId, PaperParams, PaperType, PrintModeId, Project, TapeKind 
 import { getPaperSurface, getPaperType, thinPaperSeeThrough, toothOf } from '../model/papers';
 import { framingOf, pictureRect } from '../model/cardFraming';
 import { paperGrainAngle } from './paperGrainAngle';
+import { InkPass } from './inkPass';
 import { GLUE_TRANSLUCENCY, PATTERN_ID, PATTERN_SHAPE, PRINT_ID, TOOL_ID, clamp, hash01, hexToRgb, marginFillRgb, matRot, matScale } from './util';
 import { TRANSMIT_MIN_T, ambientColor, castShadowSoftTrim, castShadowStrength, pieceTilt, computeLight, effectiveLighting, lightNorm, lightRoleKey, lightRoleOf } from './light';
 import { HEIGHT_FS, PIECE_FS, PIECE_FS_LEAN, PIECE_FS_LEGACY_TORN, PIECE_VS, legacyTornRequested, piecePathNeedsFull } from './shaders/piece';
 import { fragMap } from './fragMap';
+import { setFilmContact } from '../sticker/filmContact';
+import { defaultPressing } from '../glue/contact';
 import { EF_REACH_MAX_MM, edgeFibresOn, edgeFibresStrength, packEdgeFibreUniforms, resolveEdgeFibres, type EdgeFibreParams } from './edgeFibres';
-import { bladeSharpnessFor } from '../cut/scale';
+import { bladeLip, bladeSharpnessFor } from '../cut/scale';
 import { SHADOW_FS, SHADOW_VS } from './shaders/shadow';
-import { TABLE_FS, TABLE_VS } from './shaders/surface';
+import { LIT_FS, TABLE_FS, TABLE_LIT_FS, TABLE_VS } from './shaders/surface';
 import { DESK_FS, DESK_UNIFORMS, DESK_VS } from './shaders/desk';
 import { deskCaptureFor, deskFrameUniforms, deskLightFor, surfaceForView } from './deskPass';
 import { isWorkingView } from '../engine/workingView';
@@ -44,6 +47,8 @@ import { ENV_BAKE_FS, ENV_FILTER_FS } from './shaders/environment';
 import { EnvironmentMaps, cardFloor, lampsFromRig } from './environment';
 import { captureSceneKey, finishSceneKey, legacyLook, resolveCapture } from '../model/capture';
 import { glitterEpoch } from '../glitter/deposit/cache';
+import { CraftPass } from '../craftbox/craftPass';
+import { craftTopMm } from '../craftbox/model';
 import { captureRaster, outputSize, type CaptureLayout, type RasterSpec } from '../model/captureLayout';
 import type { CaptureSettings } from '../model/types';
 import { layoutOf, renderedCapture } from './capture/caps';
@@ -87,6 +92,8 @@ export const RENDER_PROGRAMS: readonly [string, string, string][] = [
   ...CAPTURE_PROGRAMS_SRC,
   ['render-shadow', SHADOW_VS, SHADOW_FS],
   ['render-height', PIECE_VS, HEIGHT_FS],
+  ['render-table-lit', TABLE_VS, TABLE_LIT_FS],
+  ['render-lit', SHADOW_VS, LIT_FS],
   ['render-paper-bake', FULLSCREEN_VS, BAKE_FS],
   ['render-paper2-bake', FULLSCREEN_VS, PAPER2_BAKE_FS],
   ['render-wear-bake', FULLSCREEN_VS, WEAR_BAKE_FS],
@@ -130,6 +137,8 @@ export interface ViewState {
   dpr: number;
   /** The mat and table the card lies on in the viewport (render/workSurface.ts; follows the UI look; missing = the Kraft look's). */
   workSurface?: WorkSurface;
+  /** Tilted look at the card (3D render modes only, engine/renderModes.ts). Absent = straight down. */
+  orbit?: { yawDeg: number; tiltDeg: number; zoom: number };
 }
 
 export interface RenderResult {
@@ -172,9 +181,9 @@ export interface GpuAccounting {
 }
 
 /** What the capture passes need from the scene render (stored per frame: capture-only edits reuse it). */
-type SceneInfo = Omit<CaptureFrameInfo, 'scale' | 'pxPerMm' | 'frameW'>;
+export type SceneInfo = Omit<CaptureFrameInfo, 'scale' | 'pxPerMm' | 'frameW'>;
 
-interface Frame {
+export interface Frame {
   w: number;
   h: number;
   acc: RenderTarget;
@@ -201,7 +210,7 @@ export interface RenderStats {
   lastCaptureMs: number;
 }
 
-interface Region {
+export interface Region {
   /** Canvas px covered by this tile. */
   cx0: number;
   cy0: number;
@@ -233,6 +242,7 @@ const SCANNER_VOID_MM = 60;
 /** Highest paper surface (mm above the table) of a scene: the scanner glass, the camera's 'front' focus. */
 function sceneMaxH(input: RenderInput, cardThick: number): number {
   let maxH = cardThick;
+  for (const { layer: l, baseHeightMm } of input.layers) if (l.kind === 'craft') maxH = Math.max(maxH, cardThick + baseHeightMm + 0.6 + craftTopMm(l.craft, l.sizeMm) * Math.abs(l.transform.scale));
   for (const rl of input.layers) if (rl.built) for (const p of rl.built.pieces) maxH = Math.max(maxH, cardThick + rl.baseHeightMm + rl.elevationMm + p.elevationMm + p.paper.thicknessMm);
   return maxH;
 }
@@ -268,6 +278,7 @@ function captureSeed(project: Project, c: CaptureSettings): number {
 }
 
 export class Renderer {
+  private craftPass: CraftPass | null = null;
   /**
    * Debug switches (harness): noSss = sheet optics off (T, diffusion, wrap, edge glow 0) for classic-parity checks;
    * maxTile = export tile size limit in target px (0 = default 4096; harness `tile=`: seam checks);
@@ -279,79 +290,79 @@ export class Renderer {
   /** Tiles of the last renderToPixels (frame px) and its apron (harness `tiles` scene, seam checks). */
   lastExport: { tiles: Tile[]; apronPx: number; alignPx: number; width: number; height: number } | null = null;
   readonly kit: GLKit;
-  private cache: PieceCache;
-  private noise: WebGLTexture;
+  protected cache: PieceCache;
+  protected noise: WebGLTexture;
   /** Baked paper micro-structure (lazily: its program compiles during warmUp or on first use). */
-  private paperTexture: WebGLTexture | null = null;
+  protected paperTexture: WebGLTexture | null = null;
   /** Baked paper formation (flocs, mottle, coating peel; same lifecycle as paperTexture). */
-  private paperTexture2: WebGLTexture | null = null;
+  protected paperTexture2: WebGLTexture | null = null;
   /** Baked tileable crumple crease network (same lifecycle as paperTexture). */
-  private crumpleTexture: WebGLTexture | null = null;
+  protected crumpleTexture: WebGLTexture | null = null;
   /** Baked tileable wear texture: dust / lint, micro-scratches, dents (same lifecycle as paperTexture). */
-  private wearTexture: WebGLTexture | null = null;
+  protected wearTexture: WebGLTexture | null = null;
   /** Baked peel marks of the card (render/peelBake.ts), by key of project.peels + card size; null key = none. */
-  private peelTex: { key: string; tex: WebGLTexture } | null = null;
+  protected peelTex: { key: string; tex: WebGLTexture } | null = null;
   /** Per-piece handling-mark uniforms (BuiltPiece objects are replaced on rebuild: never stale). */
-  private impCache = new WeakMap<BuiltPiece, { k: string; u: ImperfUniforms }>();
+  protected impCache = new WeakMap<BuiltPiece, { k: string; u: ImperfUniforms }>();
   /** Pending warmUp() (null: never started). */
-  private warming: Promise<void> | null = null;
-  private warmDone = false;
+  protected warming: Promise<void> | null = null;
+  protected warmDone = false;
   /** Duration of the last warmUp() in ms (for diagnostics). */
   warmUpMs = 0;
   /** ms after warmUp() started at which each program (and the glue passes) was ready (diagnostics). */
   warmTimes: Record<string, number> = {};
-  private frames: Frame[] = [];
+  protected frames: Frame[] = [];
   /**
    * [W2] The VIEW frame (S above 1): one persistent frame outside the 2-frame LRU (frameLru.ts), the region it holds, and
    * its lifecycle: when view mode last drew (ms), the linger timer that disposes it VIEW_FRAME_LINGER_MS after view mode
    * ended, since when it has been bigger than needed (shrink rule), whether the last frame was a view frame.
    */
-  private viewFrame: Frame | null = null;
-  private viewRegion: ViewRegion | null = null;
-  private lastViewAt = 0;
-  private viewTimer: ReturnType<typeof setTimeout> | 0 = 0;
-  private viewOversize: number | null = null;
-  private inView = false;
+  protected viewFrame: Frame | null = null;
+  protected viewRegion: ViewRegion | null = null;
+  protected lastViewAt = 0;
+  protected viewTimer: ReturnType<typeof setTimeout> | 0 = 0;
+  protected viewOversize: number | null = null;
+  protected inView = false;
   /** [W2] The view frame's cached whole-frame glare prepass (independent of S and pan; valid while the glow epoch holds). */
-  private viewGlowCache: { key: unknown[]; epoch: number; tex: WebGLTexture; pFullW: number; pFullH: number; pw: number; ph: number; gen: number } | null = null;
-  private viewGlowGen = 0;
+  protected viewGlowCache: { key: unknown[]; epoch: number; tex: WebGLTexture; pFullW: number; pFullH: number; pw: number; ph: number; gen: number } | null = null;
+  protected viewGlowGen = 0;
   /** [W2] Every frame made by makeFrame and not yet disposed (accounting), and the counters of gpuAccounting(). */
-  private liveFrames = new Set<Frame>();
-  private acct = { peak: 0, maxSingle: 0, makeFrameCalls: 0 };
-  private bg: { bmp: ImageBitmap; tex: WebGLTexture; w: number; h: number } | null = null;
-  private frameCounter = 0;
-  private lastResult: RenderResult | null = null;
+  protected liveFrames = new Set<Frame>();
+  protected acct = { peak: 0, maxSingle: 0, makeFrameCalls: 0 };
+  protected bg: { bmp: ImageBitmap; tex: WebGLTexture; w: number; h: number } | null = null;
+  protected frameCounter = 0;
+  protected lastResult: RenderResult | null = null;
   /** The optical capture's GL side (lin / pyramid targets, tone LUT), created on first use. */
-  private opticalStage: OpticalCapture | null = null;
+  protected opticalStage: OpticalCapture | null = null;
   /** [A8] The native raster capture's GL side + its band frame (outside the 2-frame LRU), created on first use. */
-  private nativeStage: NativeCapture | null = null;
-  private nativeBand: Frame | null = null;
+  protected nativeStage: NativeCapture | null = null;
+  protected nativeBand: Frame | null = null;
   /** [A8] What the native stage holds: the scene info of its scene render, a version per new native image. */
-  private nativeInfo: SceneInfo | null = null;
-  private nativeVersion = 0;
+  protected nativeInfo: SceneInfo | null = null;
+  protected nativeVersion = 0;
   /** [A8] The settle signal asked for the full supersample (a new scene renders a 1x draft first). */
-  private nativeWantFull = false;
+  protected nativeWantFull = false;
   /** [A8] The last viewport frame was drawn without a stage (draft supersample, idle program still compiling). */
-  private settlePending = false;
+  protected settlePending = false;
   /** [A7] [A8] Idle programs compiling, and their compile times (ms, G1). */
-  private idlePending = new Set<string>();
+  protected idlePending = new Set<string>();
   /** (CP-10) prefetchCapturePrograms was asked before the warm-up ended. */
-  private prefetchWanted = false;
+  protected prefetchWanted = false;
   idleCompileMs: Record<string, number> = {};
-  private floatTargets: boolean;
+  protected floatTargets: boolean;
   /** Timing of the last render() call (CPU submit time, ms). */
   lastRenderMs = 0;
-  private ambient: [number, number, number] = [1, 1, 1];
+  protected ambient: [number, number, number] = [1, 1, 1];
   /** Card trim for pieces: card w, h (canvas px), on (table shown), card edge tool id. */
-  private clip: [number, number, number, number] = [1, 1, 0, 8];
+  protected clip: [number, number, number, number] = [1, 1, 0, 8];
   /** Enables a scissor to the card rect for glue passes when the table is shown (set per frame). */
-  private cardScissor: () => void = () => {};
+  protected cardScissor: () => void = () => {};
   /** The room around the card: baked radiance map + SH ambient (ENVIRONMENT; re-baked only when its content changes). */
   readonly env: EnvironmentMaps;
   /** This frame's room map and floor for setLight (null: classic / 'plain', a dummy is bound). */
-  private envFrame: { tex: WebGLTexture; floor: readonly number[] } | null = null;
+  protected envFrame: { tex: WebGLTexture; floor: readonly number[] } | null = null;
 
-  constructor(kit: GLKit, private glue: GluePassApi) {
+  constructor(kit: GLKit, protected glue: GluePassApi) {
     this.kit = kit;
     this.cache = new PieceCache(kit);
     this.noise = createNoiseTexture(kit);
@@ -437,7 +448,7 @@ export class Renderer {
   }
 
   /** [A7] [A8] Starts compiling an idle program (non-blocking); its readiness is reported to CAPTURE_CAPS. */
-  private compileIdle(name: string): void {
+  protected compileIdle(name: string): void {
     const [n, vs, fs] = IDLE_PROG[name];
     if (this.kit.isReady(n, vs, fs)) {
       setIdleProgramReady(n);
@@ -460,7 +471,7 @@ export class Renderer {
   }
 
   /** True when every named idle program is compiled; otherwise starts the missing ones (viewport: never blocks). */
-  private idleReady(names: readonly string[]): boolean {
+  protected idleReady(names: readonly string[]): boolean {
     let all = true;
     for (const name of names) {
       const [n, vs, fs] = IDLE_PROG[name];
@@ -474,7 +485,7 @@ export class Renderer {
   }
 
   /** An idle program, compiled synchronously if needed (exports wait for every program they need). */
-  private idleProg(name: string): Program {
+  protected idleProg(name: string): Program {
     const [n, vs, fs] = IDLE_PROG[name];
     const p = this.kit.program(n, vs, fs);
     setIdleProgramReady(n);
@@ -482,7 +493,7 @@ export class Renderer {
   }
 
   /** One 1x1 draw with every compiled renderer program (first-draw driver work happens now). */
-  private prime(): void {
+  protected prime(): void {
     const kit = this.kit;
     const gl = kit.gl;
     const tex = kit.texture({ width: 1, height: 1 });
@@ -517,45 +528,48 @@ export class Renderer {
    * modes 3-7, a printed back side, glitter sparkle, a transmitting sheet), then the full one. The full program is normally already
    * compiled by the background prefetch; if not, kit.program() waits for / does its compile now.
    */
-  private pieceFor(paper: PaperType, print: Exclude<PrintModeId, 'auto'>, transmit: boolean, lean: Program): Program {
+  protected pieceFor(paper: PaperType, print: Exclude<PrintModeId, 'auto'>, transmit: boolean, lean: Program, clear = false): Program {
     if (!LEAN_PIECE) return lean;
-    const need = piecePathNeedsFull({ printId: PRINT_ID[print], backPrint: getPaperSurface(paper.id).backPrint, sparkle: paper.sparkle ?? 0, transmit });
+    const need = piecePathNeedsFull({ printId: PRINT_ID[print], backPrint: getPaperSurface(paper.id).backPrint, sparkle: paper.sparkle ?? 0, transmit, clear });
     return need ? this.kit.program(...PIECE_FULL) : lean;
   }
 
   /** Starts the full piece program's compile in the driver's worker threads (non-blocking), a little after the first frame. */
-  private prefetchFullPiece(): void {
+  protected prefetchFullPiece(): void {
     if (!LEAN_PIECE || this.kit.gl.isContextLost() || this.kit.isReady(...PIECE_FULL)) return;
-    this.kit.programAsync(...PIECE_FULL).catch((e: unknown) => console.error('[renderer] full piece program', e));
+    this.kit.programAsync(...PIECE_FULL).catch((e: unknown) => {
+      // (a throw-away renderer, the making-of film's, may give its context back while this is still compiling)
+      if (!this.kit.gl.isContextLost()) console.error('[renderer] full piece program', e);
+    });
   }
 
-  private prog(name: string): Program {
+  protected prog(name: string): Program {
     const [n, vs, fs] = PROG[name];
     return this.kit.program(n, vs, fs);
   }
 
-  private paper(): WebGLTexture {
+  protected paper(): WebGLTexture {
     if (!this.paperTexture) this.paperTexture = bakePaperTexture(this.kit, this.noise);
     return this.paperTexture;
   }
 
-  private paper2(): WebGLTexture {
+  protected paper2(): WebGLTexture {
     if (!this.paperTexture2) this.paperTexture2 = bakeFormationTexture(this.kit, this.noise);
     return this.paperTexture2;
   }
 
-  private crumple(): WebGLTexture {
+  protected crumple(): WebGLTexture {
     if (!this.crumpleTexture) this.crumpleTexture = bakeCrumpleTexture(this.kit, this.noise);
     return this.crumpleTexture;
   }
 
-  private wear(): WebGLTexture {
+  protected wear(): WebGLTexture {
     if (!this.wearTexture) this.wearTexture = bakeWearTexture(this.kit, this.noise);
     return this.wearTexture;
   }
 
   // ------------------------------------------------------------------ targets
-  private makeFrame(w: number, h: number): Frame {
+  protected makeFrame(w: number, h: number): Frame {
     const gl = this.kit.gl;
     const cf = this.floatTargets
       ? { internalFormat: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT }
@@ -577,13 +591,13 @@ export class Renderer {
   }
 
   /** [W2] Bytes of a frame's targets: acc (2 x colour), hread (colour), out (RGBA8), + cread when it has one. */
-  private frameBytes(f: Frame): number {
+  protected frameBytes(f: Frame): number {
     const c = this.floatTargets ? 8 : 4;
     return f.w * f.h * (3 * c + 4) + (f.cread ? f.w * f.h * c : 0);
   }
 
   /** [W2] Updates the peak of the accounting counter (called after every allocation). */
-  private noteMemory(): void {
+  protected noteMemory(): void {
     this.acct.peak = Math.max(this.acct.peak, this.gpuAccounting().steadyBytes);
   }
 
@@ -617,7 +631,7 @@ export class Renderer {
     this.acct.peak = this.gpuAccounting().steadyBytes;
   }
 
-  private frameFor(w: number, h: number): Frame {
+  protected frameFor(w: number, h: number): Frame {
     let f = this.frames.find((x) => x.w === w && x.h === h);
     if (!f) {
       // W2b D4: a whole frame is about to be allocated after view mode: the view frame (up to 126 MB) goes FIRST, not after its
@@ -634,7 +648,7 @@ export class Renderer {
     return f;
   }
 
-  private disposeFrame(f: Frame): void {
+  protected disposeFrame(f: Frame): void {
     this.liveFrames.delete(f);
     this.kit.gl.deleteFramebuffer(f.hw);
     f.acc.dispose();
@@ -740,7 +754,7 @@ export class Renderer {
 
   // ------------------------------------------------------------------ the view frame (lane W2)
   /** [W2] A whole-frame render: view mode ended; the view frame lingers VIEW_FRAME_LINGER_MS, then is disposed. */
-  private leaveView(): void {
+  protected leaveView(): void {
     if (this.inView) {
       this.inView = false;
       this.lastViewAt = performance.now();
@@ -748,7 +762,7 @@ export class Renderer {
     this.scheduleViewExpiry();
   }
 
-  private scheduleViewExpiry(): void {
+  protected scheduleViewExpiry(): void {
     if (!this.viewFrame || this.viewTimer || this.inView) return;
     const wait = Math.max(0, VIEW_FRAME_LINGER_MS - (performance.now() - this.lastViewAt)) + 5;
     this.viewTimer = setTimeout(() => {
@@ -759,7 +773,7 @@ export class Renderer {
     }, wait);
   }
 
-  private disposeViewFrame(): void {
+  protected disposeViewFrame(): void {
     if (this.viewFrame) this.disposeFrame(this.viewFrame);
     this.viewFrame = null;
     this.viewRegion = null;
@@ -767,7 +781,7 @@ export class Renderer {
   }
 
   /** [W2] View mode starts (again): the whole frames go at once (amendment Z5: rebuilt on demand at S <= 1). */
-  private enterView(): void {
+  protected enterView(): void {
     this.inView = true;
     this.lastViewAt = performance.now();
     if (this.viewTimer) clearTimeout(this.viewTimer);
@@ -779,13 +793,13 @@ export class Renderer {
   }
 
   /** [W2c] True when the scene has a tape or glue layer (the tape drapes over raised pieces with its tent field: TAPE_TENT_REACH_MM). */
-  private sceneHasTape(input: RenderInput): boolean {
+  protected sceneHasTape(input: RenderInput): boolean {
     return input.layers.some((rl) => rl.layer.kind === 'tape' || rl.layer.kind === 'glue');
   }
 
   /** The largest lift field value (0..1) of a built piece, scanned once per built piece (the lift raises a corner's step height). */
-  private pieceLift = new WeakMap<BuiltPiece, number>();
-  private maxLiftOf(p: BuiltPiece): number {
+  protected pieceLift = new WeakMap<BuiltPiece, number>();
+  protected maxLiftOf(p: BuiltPiece): number {
     let v = this.pieceLift.get(p);
     if (v === undefined) {
       v = 0;
@@ -801,8 +815,8 @@ export class Renderer {
    * card's own edge) at the current strength, not the 2.7 mm worst case of a watercolour tear at Edge fibres 2. 0 with Edge fibres 0.
    * (The worst case cut the view's pixel budget of every scene with a tape: gate G2's exact-S rows went to S 12.)
    */
-  private pieceFibReach = new WeakMap<BuiltPiece, { k: number; r: number }>();
-  private fibreSceneReachMm(input: RenderInput, project: Project): number {
+  protected pieceFibReach = new WeakMap<BuiltPiece, { k: number; r: number }>();
+  protected fibreSceneReachMm(input: RenderInput, project: Project): number {
     const k = this.fibreStrength(project);
     if (!edgeFibresOn(k)) return 0;
     const bgp = project.background;
@@ -822,8 +836,8 @@ export class Renderer {
     return m > 0 ? Math.min(EF_REACH_MAX_MM, m) + 0.3 : 0;
   }
   /** The softness 0..1 of the key (shadow slot 0), cached per lighting / finish / card thickness. */
-  private ringSoftCache: { lighting: unknown; finish: unknown; card: number; soft: number } | null = null;
-  private keySoftness(project: Project, cardThick: number): number {
+  protected ringSoftCache: { lighting: unknown; finish: unknown; card: number; soft: number } | null = null;
+  protected keySoftness(project: Project, cardThick: number): number {
     const c = this.ringSoftCache;
     if (c && c.lighting === project.lighting && c.finish === project.finish && c.card === cardThick) return c.soft;
     const soft = edgeOcclusionSoft(computeLight(project, { cardThickMm: cardThick }).rig!.shadow.par[1]);
@@ -836,7 +850,7 @@ export class Renderer {
    * the card plus its largest lift) and the key's softness (edgeOcclusionSceneReach), not the 3.3 mm worst case of a 2 mm board.
    * 0 when the ring is off or no piece draws.
    */
-  private edgeRingReachMm(input: RenderInput, project: Project): number {
+  protected edgeRingReachMm(input: RenderInput, project: Project): number {
     const bgp = project.background;
     const cardThick = bgp.paper.thicknessMm ?? getPaperType(bgp.paper.type).thicknessMm;
     const steps: number[] = [];
@@ -856,7 +870,7 @@ export class Renderer {
   }
 
   /** [W2] True when some piece of the scene shows (and frosts) what lies below it: the view frame then keeps the frost reach. */
-  private sceneTransmits(input: RenderInput): boolean {
+  protected sceneTransmits(input: RenderInput): boolean {
     for (const rl of input.layers) {
       if (!rl.built) continue;
       for (const p of rl.built.pieces) if (sheetOptics(p.paper, p.look.paper, resolvePrintMode(p.look.paper, p.paper)).blur) return true;
@@ -1025,7 +1039,7 @@ export class Renderer {
   }
 
   /** [W2] Scene key of a view region: the scene at the region's scale plus where the region lies (design 3.2). */
-  private viewSceneKey(input: RenderInput, r: ViewRegion): unknown[] {
+  protected viewSceneKey(input: RenderInput, r: ViewRegion): unknown[] {
     return [...this.sceneKey(input, r.scale), r.tileX, r.tileY, r.w, r.h, r.scale.toFixed(6)];
   }
 
@@ -1035,7 +1049,7 @@ export class Renderer {
    * (OpticalCapture.glowEpoch: a whole-frame render or an export rebuilds the pyramid). Its uv map is the export's own
    * formula for this region's frame size, so the region reads exactly the glare an export of scale S reads.
    */
-  private viewGlow(input: RenderInput, fr: readonly number[], r: ViewRegion, capKey: string): GlowSource {
+  protected viewGlow(input: RenderInput, fr: readonly number[], r: ViewRegion, capKey: string): GlowSource {
     const project = input.project;
     const plan = planCapture(project, renderedCapture(project), r.scale, r.scale, { export: true, tiled: true });
     if (!plan.globalGlow) return null;
@@ -1093,12 +1107,12 @@ export class Renderer {
   readonly stats: RenderStats & { captureDraws: number } = { sceneRenders: 0, pieceDraws: 0, capturePasses: 0, captureDraws: 0, lastCaptureMs: 0 };
 
   /** The on-screen display bitmap of the look programs (RG8, one texel per font dot): re-uploaded only when its text changes. */
-  private osdTex: { key: string; tex: WebGLTexture } | null = null;
+  protected osdTex: { key: string; tex: WebGLTexture } | null = null;
 
   /**
    * The OSD texture of a look. Call it BEFORE the program's textures are bound (creating a texture binds it on the active unit).
    */
-  private osdTexture(look: ScreenLook): WebGLTexture {
+  protected osdTexture(look: ScreenLook): WebGLTexture {
     const gl = this.kit.gl;
     if (!this.osdTex || this.osdTex.key !== look.osd.key) {
       if (this.osdTex) gl.deleteTexture(this.osdTex.tex);
@@ -1109,7 +1123,7 @@ export class Renderer {
   }
 
   /** `time` = the look clock in seconds (lookTimeFor in the viewport, always 0 in exports). `osdTex` from osdTexture(look). */
-  private setLook(p: Program, look: ScreenLook, time: number, osdTex: WebGLTexture): void {
+  protected setLook(p: Program, look: ScreenLook, time: number, osdTex: WebGLTexture): void {
     const osd = look.osd;
     p.f('u_look', look.kind).f('u_lookA', ...look.a).f('u_lookB', ...look.b).f('u_lookLines', look.lines).f('u_lookTime', time)
       .f('u_osdPlay', osd.play?.w ?? 0, osd.play?.h ?? 0, osd.play?.row ?? 0, look.osdPlace[0])
@@ -1308,7 +1322,7 @@ export class Renderer {
    * into a target, and they are read back. The look reads neighbours across the whole frame (curvature, glow, smear), so it
    * cannot run per tile; a frame larger than the GPU's texture limit keeps its plain pixels.
    */
-  private lookPixels(data: Uint8Array, w: number, h: number, look: ScreenLook, maxTex: number): void {
+  protected lookPixels(data: Uint8Array, w: number, h: number, look: ScreenLook, maxTex: number): void {
     if (w > maxTex || h > maxTex) return;
     const gl = this.kit.gl;
     const osdTex = this.osdTexture(look);
@@ -1336,7 +1350,7 @@ export class Renderer {
    * `glow`, the capture's marks. The body of every export tile AND of the view frame, so both produce the same pixels for
    * the same region (gate G2). `u` = the capture uniforms when the caller already computed them.
    */
-  private renderRegion(input: RenderInput, reg: Region, f: Frame, glow: GlowSource, marks: { data: Float32Array; key: string } | null, info?: SceneInfo, u?: ReturnType<Renderer['uniformsFor']>): SceneInfo {
+  protected renderRegion(input: RenderInput, reg: Region, f: Frame, glow: GlowSource, marks: { data: Float32Array; key: string } | null, info?: SceneInfo, u?: ReturnType<Renderer['uniformsFor']>): SceneInfo {
     const si = info ?? this.drawScene(input, reg, f);
     this.runCapture(input, reg, f, si, glow, u);
     if (marks && marks.data.length > 0 && !Renderer.debugFlags.captureMask) this.optical().marks(f.out, marks.data, marks.key, marksMap(reg));
@@ -1347,7 +1361,7 @@ export class Renderer {
    * [A8] Export of a native raster mode: the native image at the full supersample (whole textures: no apron), then
    * 'smooth' per tile in global frame coordinates (tiles cannot seam). Waits for (compiles) its programs.
    */
-  private nativeToPixels(input: RenderInput, raster: RasterSpec, fullW: number, fullH: number, alignPx: number, maxTile: number): { width: number; height: number; data: Uint8Array } {
+  protected nativeToPixels(input: RenderInput, raster: RasterSpec, fullW: number, fullH: number, alignPx: number, maxTile: number): { width: number; height: number; data: Uint8Array } {
     const gl = this.kit.gl;
     for (const n of NATIVE_PROGRAMS) this.idleProg(n);
     this.nativeImage(input, raster, true);
@@ -1392,7 +1406,7 @@ export class Renderer {
    * [RV10] The whole-frame glare prepass of an export: the scene at `gScale` (long side <= 1024 px), its 'lin' and
    * pyramid; returns the up-chain U1 + its uv map in export frame px. Rendered once per export.
    */
-  private glowPrepass(input: RenderInput, rect: readonly number[], gScale: number, exportW: number, exportH: number, frameOf: (w: number, h: number) => Frame): GlowSource {
+  protected glowPrepass(input: RenderInput, rect: readonly number[], gScale: number, exportW: number, exportH: number, frameOf: (w: number, h: number) => Frame): GlowSource {
     const { fullW, fullH, sx, sy, padW, padH } = glowPrepassDims(rect, gScale);
     const f = frameOf(padW, padH);
     const reg: Region = { cx0: rect[0], cy0: rect[1], cx1: rect[0] + padW / sx, cy1: rect[1] + padH / sy, w: padW, h: padH, scale: sx, tileX: 0, tileY: 0, fullW, fullH };
@@ -1430,11 +1444,14 @@ export class Renderer {
   /** Free textures of piece versions not in `keep`. */
   gc(keep: Set<string>): void {
     this.cache.gc(keep);
+    this.craftPass?.gc(keep);
   }
 
   dispose(): void {
     const gl = this.kit.gl;
     this.cache.dispose();
+    this.craftPass?.dispose();
+    this.craftPass = null;
     for (const f of this.frames) this.disposeFrame(f);
     this.frames = [];
     if (this.viewTimer) clearTimeout(this.viewTimer);
@@ -1472,7 +1489,7 @@ export class Renderer {
    * light role (scanner lamp, photographer, flash: light.ts lightRoleOf) and whether it is a scanner (handling
    * marks). Not name / updatedAt / assets (never drawn). A film-stock / white-balance switch changes none of them.
    */
-  private sceneKey(input: RenderInput, scale: number): unknown[] {
+  protected sceneKey(input: RenderInput, scale: number): unknown[] {
     const p = input.project;
     const rc = renderedCapture(p);
     const k: unknown[] = [
@@ -1487,7 +1504,7 @@ export class Renderer {
     return k;
   }
 
-  private bgTexture(bmp: ImageBitmap | null): { tex: WebGLTexture; w: number; h: number } | null {
+  protected bgTexture(bmp: ImageBitmap | null): { tex: WebGLTexture; w: number; h: number } | null {
     if (!bmp) return null;
     if (this.bg && this.bg.bmp === bmp) return this.bg;
     const gl = this.kit.gl;
@@ -1497,7 +1514,7 @@ export class Renderer {
     return this.bg;
   }
 
-  private setLight(p: Program, li: LightInfo, cam: [number, number, number]): void {
+  protected setLight(p: Program, li: LightInfo, cam: [number, number, number]): void {
     const amb = li.ambientColor ?? this.ambient;
     p.f('u_L', li.dir[0], li.dir[1], li.dir[2])
       .f('u_Lcol', li.color[0], li.color[1], li.color[2])
@@ -1522,7 +1539,7 @@ export class Renderer {
   }
 
   /** The light rig (shaders/rig.ts RIG): lights, ambient SH, photographer, room flags. */
-  private setRig(p: Program, r: RigGpu): void {
+  protected setRig(p: Program, r: RigGpu): void {
     p.i('u_nL', r.n)
       .f4v('u_lPos', r.pos)
       .f4v('u_lCol', r.col)
@@ -1534,22 +1551,38 @@ export class Renderer {
       .f('u_envGain', r.envGain);
   }
 
+  /** The layer's w x h rectangle (canvas px, centre origin) becomes a surface both shadow lamps reach (shaders/shadow.ts). */
+  private markLit(f: Frame, view: Mat3, rl: { layerMatrix: Mat3 }, w: number, h: number): void {
+    const gl = this.kit.gl;
+    gl.disable(gl.BLEND);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f.hw);
+    gl.viewport(0, 0, f.w, f.h);
+    gl.colorMask(false, true, true, false);
+    this.prog('render-lit').use().mat3('u_view', view).mat3('u_piece', rl.layerMatrix).f('u_quadMin', -w / 2, -h / 2).f('u_quadMax', w / 2, h / 2);
+    this.kit.drawQuad();
+    gl.colorMask(true, true, true, true);
+  }
+
   /** Shadow slots (key + at most one fill) for the table's card shadow. */
-  private setShadowSlots(p: Program, r: RigGpu): void {
+  protected setShadowSlots(p: Program, r: RigGpu): void {
     p.i('u_nS', r.shadow.n).f4v('u_sPos', r.shadow.pos).f4v('u_sPar', r.shadow.par).f3v('u_sTint', r.shadow.tint);
   }
 
   /** Shadow slot k of the rig into the piece shadow program's single slot (one draw per slot). */
-  private setShadowSlot(p: Program, r: RigGpu, k: number): void {
+  protected setShadowSlot(p: Program, r: RigGpu, k: number): void {
     const s = r.shadow;
+    const j = 3 * (1 - k);
+    const two = s.n > 1;
     p.f4v('u_sPos', s.pos.subarray(4 * k, 4 * k + 4)).f4v('u_sPar', s.par.subarray(4 * k, 4 * k + 4)).f3v('u_sTint', s.tint.subarray(3 * k, 3 * k + 3));
+    p.f('u_sOther', two ? s.tint[j] : 0, two ? s.tint[j + 1] : 0, two ? s.tint[j + 2] : 0).f('u_slot', k, 0);
   }
 
-  private setPaper(
+  protected setPaper(
     p: Program,
     paper: PaperType,
     pp: PaperParams,
-    cut: { tool: CutToolId | 'clean'; skill: number; roughness: number },
+    cut: { tool: CutToolId | 'clean'; skill: number; roughness: number; lip?: number },
     base: [number, number, number],
     print: Exclude<PrintModeId, 'auto'>,
     tex: { strength: number; grain: [number, number] },
@@ -1625,38 +1658,21 @@ export class Renderer {
       .f('u_wrinkle', clamp(pp.wrinkle, 0, 1))
       .f('u_aging', clamp(pp.aging, 0, 1))
       .i('u_tool', TOOL_ID[cut.tool] ?? 0)
+      .f('u_lip', cut.lip ?? 0)
       // cut.skill is a LADDER value (model/skill.ts); the edge shader is calibrated on the research index
       .f('u_skill', ladderToResearch(cut.skill))
       .f('u_cutRough', clamp(cut.roughness, 0, 1));
   }
 
-  /**
-   * [A3] The SCENE of one frame / tile into f.acc (colour + height): table or surround, card, layers. No capture:
-   * the capture passes read acc (runCapture), so a capture-only edit re-runs only them. Returns what they need.
-   */
-  private drawScene(input: RenderInput, reg: Region, f: Frame): SceneInfo {
-    const kit = this.kit;
-    const gl = kit.gl;
-    const { project, style } = input;
+  /** The light of a frame, with the baked room when the rig has one (this.envFrame), and the camera (canvas mm). */
+  protected sceneLight(input: RenderInput, cardThick: number): { light: LightInfo; cam: [number, number, number] } {
+    const { project } = input;
     const W = project.canvas.widthPx;
     const H = project.canvas.heightPx;
     const pxPerMm = project.canvas.dpi / 25.4;
-    this.stats.sceneRenders++;
-    const surround = layoutOf(project).surround;
-    const showTable = surround === 'table';
-    // the card lies on something (table, scanner bed): its cut edge shows and trims the pieces
-    const onSurface = surround !== 'none';
-    // [A4] what the capture asks of the lights (scanner / copier lamp, photographer, flash)
-    const role = lightRoleOf(project);
-    const scanner = renderedCapture(project).mode === 'scanner';
-    const cw = reg.cx1 - reg.cx0;
-    const ch = reg.cy1 - reg.cy0;
-    const view: Mat3 = mat3Mul(mat3Mul(mat3Translate(-1, -1), mat3Scale(2 / cw, 2 / ch)), mat3Translate(-reg.cx0, -reg.cy0));
-    const scale = reg.scale;
     const bgp = project.background;
     const cardPaper = getPaperType(bgp.paper.type);
-    const cardThick = bgp.paper.thicknessMm ?? cardPaper.thicknessMm;
-    const maxH = sceneMaxH(input, cardThick);
+    const role = lightRoleOf(project);
     // the light rig (classic projects: the exact 1-light equivalent of the old lamp)
     let light = computeLight(project, { cardThickMm: cardThick });
     // the room around the card (a rig in a baked room): its lights are painted into the map, its SH is
@@ -1679,6 +1695,38 @@ export class Renderer {
     // a flatbed's line sensor looks straight down everywhere (orthographic); otherwise the camera above the card
     const cam: [number, number, number] = rig.orthoCamera ? [W / 2 / pxPerMm, H / 2 / pxPerMm, 1e5] : cameraFor(project);
     this.ambient = light.ambientColor ?? ambientColor(effectiveLighting(project).warmth);
+    return { light, cam };
+  }
+
+  /**
+   * [A3] The SCENE of one frame / tile into f.acc (colour + height): table or surround, card, layers. No capture:
+   * the capture passes read acc (runCapture), so a capture-only edit re-runs only them. Returns what they need.
+   */
+  protected drawScene(input: RenderInput, reg: Region, f: Frame): SceneInfo {
+    const kit = this.kit;
+    const gl = kit.gl;
+    const { project, style } = input;
+    const W = project.canvas.widthPx;
+    const H = project.canvas.heightPx;
+    const pxPerMm = project.canvas.dpi / 25.4;
+    this.stats.sceneRenders++;
+    const surround = layoutOf(project).surround;
+    const showTable = surround === 'table';
+    // the card lies on something (table, scanner bed): its cut edge shows and trims the pieces
+    const onSurface = surround !== 'none';
+    // [A4] what the capture asks of the lights (scanner / copier lamp, photographer, flash)
+    const role = lightRoleOf(project);
+    const scanner = renderedCapture(project).mode === 'scanner';
+    const cw = reg.cx1 - reg.cx0;
+    const ch = reg.cy1 - reg.cy0;
+    const view: Mat3 = mat3Mul(mat3Mul(mat3Translate(-1, -1), mat3Scale(2 / cw, 2 / ch)), mat3Translate(-reg.cx0, -reg.cy0));
+    const scale = reg.scale;
+    const bgp = project.background;
+    const cardPaper = getPaperType(bgp.paper.type);
+    const cardThick = bgp.paper.thicknessMm ?? cardPaper.thicknessMm;
+    const maxH = sceneMaxH(input, cardThick);
+    const { light, cam } = this.sceneLight(input, cardThick);
+    const rig = light.rig!;
     // one-off bakes (they bind their own program / framebuffer): before any pass state is set up
     this.paper();
     this.paper2();
@@ -1707,11 +1755,12 @@ export class Renderer {
     // (the closed lid presses on the glass: as high as the highest paper, sharp; the open void is far away)
     const surroundH = surround === 'scanner-lid' ? maxH : surround === 'scanner-void' || surround === 'black' ? -SCANNER_VOID_MM : showTable ? 0 : cardThick;
     const fullCard = surroundH !== cardThick;
-    gl.clearBufferfv(gl.COLOR, 1, [surroundH, 0, 0, 1]);
+    // (G, B: how much of the two shadow lamps reaches the surface, shaders/shadow.ts: everything is lit to begin with)
+    gl.clearBufferfv(gl.COLOR, 1, [surroundH, 1, 1, 1]);
     if (fullCard && cardBox[2] > cardBox[0] && cardBox[3] > cardBox[1]) {
       gl.enable(gl.SCISSOR_TEST);
       gl.scissor(cardBox[0], cardBox[1], cardBox[2] - cardBox[0], cardBox[3] - cardBox[1]);
-      gl.clearBufferfv(gl.COLOR, 1, [cardThick, 0, 0, 1]);
+      gl.clearBufferfv(gl.COLOR, 1, [cardThick, 1, 1, 1]);
       gl.disable(gl.SCISSOR_TEST);
     }
     f.acc.bindDrawBuffers([true, false]);
@@ -1732,6 +1781,28 @@ export class Renderer {
       this.setLight(tp, light, cam);
       this.setShadowSlots(tp, rig);
       kit.drawQuad();
+      // the card already blocks its lamps there: a raised piece at the edge must not darken the table a second time
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f.hw);
+      gl.viewport(0, 0, f.w, f.h);
+      gl.colorMask(false, true, true, false);
+      const tl = this.prog('render-table-lit');
+      tl.use()
+        .mat3('u_view', view)
+        .f('u_rect', reg.cx0, reg.cy0, reg.cx1, reg.cy1)
+        .f('u_cardSize', W, H)
+        .f('u_pxPerMm', pxPerMm)
+        .f('u_cardH', cardThick + 1.2)
+        .f('u_shadowStr', castShadowStrength(style.shadowStrength));
+      tl.i('u_nS', rig.shadow.n).f4v('u_sPos', rig.shadow.pos).f4v('u_sPar', rig.shadow.par);
+      kit.drawQuad();
+      if (cardBox[2] > cardBox[0] && cardBox[3] > cardBox[1]) {
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor(cardBox[0], cardBox[1], cardBox[2] - cardBox[0], cardBox[3] - cardBox[1]);
+        gl.clearBufferfv(gl.COLOR, 0, [cardThick, 1, 1, 1]);
+        gl.disable(gl.SCISSOR_TEST);
+      }
+      gl.colorMask(true, true, true, true);
+      f.acc.bindDrawBuffers([true, false]);
     }
 
     // ---- background card (the piece program with u_card = 1)
@@ -1844,6 +1915,7 @@ export class Renderer {
       style,
       project,
       noiseTex: this.noise,
+      layers: input.layers,
       camera: cam,
       // [U069] the tape's edge shadow: the Edge shadow strength and the card rectangle (the ring stops at the card edge with the table shown)
       edgeK: this.edgeStrength(project),
@@ -1875,14 +1947,35 @@ export class Renderer {
         : () => {};
     }
 
+    const drawInk = (piece: BuiltPiece, m: Mat3, opacity: number) => {
+      restore();
+      this.cardScissor();
+      (this.inkPass ??= new InkPass(this.kit)).draw(piece, m, ctx.view, light, ctx.pxPerMm, opacity);
+      restore();
+    };
+    // drawing on a piece: drawn right after that piece (so it goes where the piece goes, under whatever lies over it);
+    // gone or hidden piece: not drawn
+    const drawnOn = new Map<string, { piece: BuiltPiece; scale: number; opacity: number }[]>();
+    for (const rl of input.layers)
+      for (const piece of rl.built?.pieces ?? []) {
+        const on = piece.ink?.on;
+        if (!on) continue;
+        const list = drawnOn.get(on.id) ?? [];
+        list.push({ piece, scale: rl.built!.buildScale, opacity: rl.layer.opacity ?? 1 });
+        drawnOn.set(on.id, list);
+      }
+
     for (const rl of input.layers) {
       const layer = rl.layer;
       // glitter slice (docs/GLITTER.md 1.10): poured glitter draws like glue (scissored to the card, no height)
       if (layer.kind === 'tape' || layer.kind === 'glue' || layer.kind === 'glitter') {
         try {
           restore();
-          if (layer.kind === 'tape') this.glue.drawTapeLayer(ctx, layer, rl);
-          else if (layer.kind === 'glitter') {
+          if (layer.kind === 'tape') {
+            this.glue.drawTapeLayer(ctx, layer, rl);
+            // the strip is a new, fully lit surface (clear tape is not: the shadows below show through it)
+            if (layer.tape !== 'clear' && (layer.opacity ?? 1) > 0.5) this.markLit(f, view, rl, layer.lengthMm * pxPerMm, layer.widthMm * pxPerMm);
+          } else if (layer.kind === 'glitter') {
             this.cardScissor();
             this.glue.drawGlitterLayer?.(ctx, layer, rl);
           } else {
@@ -1896,11 +1989,57 @@ export class Renderer {
         this.copyHeight(f, null);
         continue;
       }
+      // craft box (no paper): a sprite with its own shadow and height (craftbox/craftPass.ts)
+      if (layer.kind === 'craft') {
+        restore();
+        this.cardScissor();
+        this.copyHeight(f, null);
+        (this.craftPass ??= new CraftPass(kit)).draw(rl, {
+          view,
+          pxPerMm,
+          rigShadow: rig.shadow,
+          strength: clamp(style.shadowStrength, 0, 2),
+          clip: [this.clip[0], this.clip[1], this.clip[2]],
+          target: { w: reg.w, h: reg.h, cx0: reg.cx0, cy0: reg.cy0, scale: reg.scale },
+          hread: f.hread.textures[0],
+          accDraw: restore,
+          heightBind: () => {
+            gl.bindFramebuffer(gl.FRAMEBUFFER, f.hw);
+            gl.viewport(0, 0, f.w, f.h);
+          },
+          setLight: (p) => {
+            this.setLight(p, light, cam);
+            p.f('u_envTap', layer.craft === 'button' || layer.craft === 'eyes' ? 1 : 0);
+          },
+        });
+        restore();
+        this.copyHeight(f, null);
+        continue;
+      }
       if (!rl.built) continue;
       for (const piece of rl.built.pieces) {
+        if (piece.ink) {
+          // handwriting and drawing: ink over whatever is there (render/inkPass.ts); ink on a piece is drawn with it
+          if (!piece.ink.on) drawInk(piece, mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y)), rl.layer.opacity ?? 1);
+          continue;
+        }
         this.drawPiece(ctx, f, reg, rl, piece, shadowProg, pieceProg, light, cam, cardThick, restore);
       }
+      // what was drawn on this layer goes where it goes (its base matrix: the layer's, without the build scale)
+      for (const ink of drawnOn.get(rl.layer.id) ?? []) {
+        const { m } = ink.piece.ink!.on!;
+        const toHost = mat3Mul(mat3Mul(rl.layerMatrix, mat3Scale(rl.built.buildScale, rl.built.buildScale)), Float32Array.from(m));
+        drawInk(ink.piece, mat3Mul(mat3Mul(toHost, mat3Scale(1 / ink.scale, 1 / ink.scale)), mat3Translate(ink.piece.x, ink.piece.y)), ink.opacity);
+      }
     }
+    try {
+      restore();
+      this.cardScissor();
+      this.glue.drawGlueDomes?.(ctx);
+    } catch (e) {
+      console.error('glue pass failed', e);
+    }
+    restore();
 
     gl.disable(gl.BLEND);
     gl.disable(gl.SCISSOR_TEST);
@@ -1921,7 +2060,7 @@ export class Renderer {
    * [A3] The capture passes of one frame / tile: f.acc -> f.out with the project's rendered capture. `glow`:
    * 'own' (viewport: the frame's own pyramid), a prepass (exports) or null (no glare).
    */
-  private runCapture(input: RenderInput, reg: Region, f: Frame, info: SceneInfo, glow: GlowSource, u = this.uniformsFor(input, reg, info)): void {
+  protected runCapture(input: RenderInput, reg: Region, f: Frame, info: SceneInfo, glow: GlowSource, u = this.uniformsFor(input, reg, info)): void {
     const project = input.project;
     if (Renderer.debugFlags.captureMask) {
       this.captureMask(reg, f, info);
@@ -1938,7 +2077,7 @@ export class Renderer {
   }
 
   /** The capture parameter vector of a frame (pure; its key decides whether the capture passes re-run). */
-  private uniformsFor(input: RenderInput, reg: Region, info: SceneInfo) {
+  protected uniformsFor(input: RenderInput, reg: Region, info: SceneInfo) {
     const project = input.project;
     const frameW = reg.fullW;
     const layout = layoutOf(project);
@@ -1949,18 +2088,18 @@ export class Renderer {
     });
   }
 
-  private optical(): OpticalCapture {
+  protected optical(): OpticalCapture {
     if (!this.opticalStage) this.opticalStage = new OpticalCapture(this.kit, (n) => (IDLE_PROG[n] ? this.idleProg(n) : this.prog(n)), () => this.cache.dummyTex(), this.floatTargets);
     return this.opticalStage;
   }
 
-  private native(): NativeCapture {
+  protected native(): NativeCapture {
     if (!this.nativeStage) this.nativeStage = new NativeCapture(this.kit, (n) => this.idleProg(n), this.floatTargets);
     return this.nativeStage;
   }
 
   /** [A8] Frees the native stage and its band frame (an optical capture is drawn: VRAM gate G6). */
-  private freeNative(): void {
+  protected freeNative(): void {
     if (this.nativeBand) this.disposeFrame(this.nativeBand);
     this.nativeBand = null;
     this.nativeStage?.dispose();
@@ -1980,7 +2119,7 @@ export class Renderer {
    * changes; a new scene is a 1x draft in the viewport until the settle hook asks for the full supersample (exports:
    * always full). Returns what ran.
    */
-  private nativeImage(input: RenderInput, raster: RasterSpec, exporting: boolean): { scene: boolean; develop: boolean } {
+  protected nativeImage(input: RenderInput, raster: RasterSpec, exporting: boolean): { scene: boolean; develop: boolean } {
     const ns = this.native();
     const project = input.project;
     const rc = renderedCapture(project);
@@ -2012,7 +2151,7 @@ export class Renderer {
   }
 
   /** [A8] Draws the scene band by band at native x ss and downsamples each band into the native linear image. */
-  private nativeScene(input: RenderInput, raster: RasterSpec, ss: number): SceneInfo {
+  protected nativeScene(input: RenderInput, raster: RasterSpec, ss: number): SceneInfo {
     const ns = this.native();
     const nW = raster.nativeW;
     const nH = raster.nativeH;
@@ -2043,7 +2182,7 @@ export class Renderer {
   }
 
   /** [A7] The marks of the current capture (canvas px) and their key. */
-  private marksFor(input: RenderInput): { data: Float32Array; key: string } {
+  protected marksFor(input: RenderInput): { data: Float32Array; key: string } {
     const p = input.project;
     const rc = renderedCapture(p);
     const fr = layoutOf(p).frameRect;
@@ -2054,10 +2193,10 @@ export class Renderer {
     this.marksCache = { key, data: captureMarks(rc, fr, pxPerMm, seed) };
     return this.marksCache;
   }
-  private marksCache: { key: string; data: Float32Array } | null = null;
+  protected marksCache: { key: string; data: Float32Array } | null = null;
 
   /** Gate P only (harness `capmask=1`): the highlight / scanner-depth / lens-corner masks (CAPTURE_MASK_FS). */
-  private captureMask(reg: Region, f: Frame, info: SceneInfo): void {
+  protected captureMask(reg: Region, f: Frame, info: SceneInfo): void {
     const gl = this.kit.gl;
     f.out.bind();
     gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
@@ -2078,7 +2217,7 @@ export class Renderer {
    * Handling-mark uniforms of a piece (render/imperfections.ts), cached per BuiltPiece. Projects
    * without finish.handling (saved before it existed) render pristine: `?? 0`.
    */
-  private pieceImperf(project: Project, rl: RenderLayer, piece: BuiltPiece, print: Exclude<PrintModeId, 'auto'>, mmPerTex: number): ImperfUniforms {
+  protected pieceImperf(project: Project, rl: RenderLayer, piece: BuiltPiece, print: Exclude<PrintModeId, 'auto'>, mmPerTex: number): ImperfUniforms {
     const handling = project.finish.handling ?? 0;
     const scan = renderedCapture(project).mode === 'scanner';
     const key = `${handling}|${scan}|${print}|${mmPerTex.toFixed(5)}|${rl.layer.id}`;
@@ -2104,8 +2243,8 @@ export class Renderer {
   }
 
   /** The Edge shadow strength of a project (finish.edgeOcclusion times the capture-variant trim), cached per finish object. */
-  private edgeKCache: { finish: Project['finish']; k: number } | null = null;
-  private edgeStrength(project: Project): number {
+  protected edgeKCache: { finish: Project['finish']; k: number } | null = null;
+  protected edgeStrength(project: Project): number {
     const c = this.edgeKCache;
     if (c && c.finish === project.finish) return c.k;
     // (flat light has no shadow of any kind; all of it is ambient, so the ring would draw as a black outline)
@@ -2115,8 +2254,8 @@ export class Renderer {
   }
 
   /** The Edge fibres strength of a project (finish.edgeFibres times the capture-variant trim), cached per finish object. */
-  private fibKCache: { finish: Project['finish']; k: number } | null = null;
-  private fibreStrength(project: Project): number {
+  protected fibKCache: { finish: Project['finish']; k: number } | null = null;
+  protected fibreStrength(project: Project): number {
     const c = this.fibKCache;
     if (c && c.finish === project.finish) return c.k;
     const k = edgeFibresStrength(project.finish, renderedCapture(project));
@@ -2127,7 +2266,7 @@ export class Renderer {
    * The resolved hair field of one edge (docs/EDGE_FIBRES.md): the tool on the paper at the blade sharpness of the cut's ladder
    * skill and the project's strength. `on` false (a card without its table) resolves at strength 0: nothing draws, the reach is 0.
    */
-  private edgeFibreParams(project: Project, paper: PaperType, tool: CutToolId | 'clean', ladderSkill: number, on: boolean): EdgeFibreParams {
+  protected edgeFibreParams(project: Project, paper: PaperType, tool: CutToolId | 'clean', ladderSkill: number, on: boolean): EdgeFibreParams {
     const k = on ? this.fibreStrength(project) : 0;
     return resolveEdgeFibres(tool, paper.id, bladeSharpnessFor(ladderSkill), edgeFibresOn(k) ? k : 0);
   }
@@ -2137,23 +2276,25 @@ export class Renderer {
    * shader's value depends on the global pixel only (not on the quad's clipped, interpolated corners, which differ between a view
    * frame and an export tile and moved the bilinear filter's 8-bit weights: the Edge fibres view-vs-export gap, 19 Dec).
    */
-  private setFragMap(p: Program, m: Mat3, reg: Region): void {
+  protected setFragMap(p: Program, m: Mat3, reg: Region): void {
     const g = fragMap(m, reg);
     p.mat3('u_fragToTex', g.toTex).f('u_tileOrg', ...g.org).f('u_fragScale', ...g.scale);
   }
 
-  private setEdgeFibres(p: Program, q: EdgeFibreParams, seed: number): void {
+  protected setEdgeFibres(p: Program, q: EdgeFibreParams, seed: number): void {
     const u = packEdgeFibreUniforms(q);
     p.f('u_efS', ...(u.cs as [number, number, number, number]))
       .f('u_efS2', u.cs2[0], u.cs2[1], q.anisotropy, u.cs2[3])
       .f('u_efL', ...(u.cl as [number, number, number, number]))
-      .f('u_efL2', u.cl2[0], u.cl2[1], 0, u.cl2[3])
+      .f('u_efL2', u.cl2[0], u.cl2[1], u.cl2[2], u.cl2[3])
       .f('u_efGen', ...(u.gen as [number, number, number, number]))
       .f('u_efA', q.setting, seed, q.opacity, q.reachMm)
       .f('u_efB', q.rimMm, q.bandFrac, q.bandMm, q.colour === 'ash' ? 1 : 0);
   }
 
-  private drawPiece(
+  protected inkPass: InkPass | null = null;
+
+  protected drawPiece(
     ctx: PassContext,
     f: Frame,
     reg: Region,
@@ -2251,14 +2392,17 @@ export class Renderer {
       const [qx0, qy0, qx1, qy1] = quad(0);
       // edge shadow tint: the receiver's colour (a read copy of the colour target under the quad); none when the edge shadow is off
       const tintOn = edgeK > 0.001;
-      if (tintOn) {
-        const qc = [mat3Apply(m, qx0, qy0), mat3Apply(m, qx1, qy0), mat3Apply(m, qx0, qy1), mat3Apply(m, qx1, qy1)];
-        const tb = [
+      const quadBox = (q: [number, number, number, number]): [number, number, number, number] => {
+        const qc = [mat3Apply(m, q[0], q[1]), mat3Apply(m, q[2], q[1]), mat3Apply(m, q[0], q[3]), mat3Apply(m, q[2], q[3])];
+        return [
           clamp(Math.floor((Math.min(...qc.map((c) => c[0])) - reg.cx0) * reg.scale) - 1, 0, reg.w),
           clamp(Math.floor((Math.min(...qc.map((c) => c[1])) - reg.cy0) * reg.scale) - 1, 0, reg.h),
           clamp(Math.ceil((Math.max(...qc.map((c) => c[0])) - reg.cx0) * reg.scale) + 1, 0, reg.w),
           clamp(Math.ceil((Math.max(...qc.map((c) => c[1])) - reg.cy0) * reg.scale) + 1, 0, reg.h),
-        ] as [number, number, number, number];
+        ];
+      };
+      if (tintOn) {
+        const tb = quadBox([qx0, qy0, qx1, qy1]);
         if (tb[2] > tb[0] && tb[3] > tb[1]) this.copyColor(f, tb);
       }
       restore();
@@ -2285,7 +2429,6 @@ export class Renderer {
         .f('u_tintOn', tintOn ? 1 : 0)
         .tex('u_below', tintOn ? this.colorRead(f).textures[0] : this.cache.dummyTex())
         .tex('u_albedo', tex.albedo)
-        .f('u_imgMap', 0, 0, 1 / piece.width, 1 / piece.height)
         .f('u_Tw', so.T)
         .f('u_dyeP', so.p)
         .f('u_dyed', so.dyed ? 1 : 0)
@@ -2296,14 +2439,36 @@ export class Renderer {
         .f('u_covPad', tex.covPad)
         .f('u_maxLod', Math.max(0, Math.log2(Math.max(2, tex.covPad + pad)) - 1.1))
         .f('u_clip', this.clip[0], this.clip[1], this.clip[2]);
+      // (the few percent that ordinary card lets through leave it scattered: they cannot draw the shape of the piece above it)
+      const thru = so.T >= TRANSMIT_MIN_T || !!look.paper.clearFilm;
+      shadowProg.f('u_thru', thru ? 1 : 0);
       this.setShadowSlot(shadowProg, rig, 0);
       kit.drawQuad();
+      // store what is left of this lamp under the piece's shadow, so that the next piece's shadow of the SAME lamp only takes what
+      // is still there (shaders/shadow.ts): down to its own full shadow for ordinary paper and card, multiplied for a sheet that lets light through (thru)
+      const storeLit = (k: number, q: [number, number, number, number]) => {
+        const b = quadBox(q);
+        if (strength <= 0.001 || b[2] <= b[0] || b[3] <= b[1]) return;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, f.hw);
+        gl.viewport(0, 0, f.w, f.h);
+        gl.colorMask(false, k === 0, k === 1, false);
+        gl.disable(gl.BLEND);
+        shadowProg.f('u_slot', k, 1).f('u_edgeK', 0).f('u_tintOn', 0);
+        kit.drawQuad();
+        gl.colorMask(true, true, true, true);
+        this.copyHeight(f, b);
+        restore();
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.DST_COLOR, gl.ZERO);
+      };
+      storeLit(0, [qx0, qy0, qx1, qy1]);
       // the fill that casts a shadow: a second multiplicative pass (its own caster point, no 2nd edge shadow)
       for (let k = 1; strength > 0.001 && k < rig.shadow.n; k++) {
         const qk = quad(k);
         shadowProg.f('u_edgeK', 0).f('u_tintOn', 0).f('u_quadMin', qk[0], qk[1]).f('u_quadMax', qk[2], qk[3]);
         this.setShadowSlot(shadowProg, rig, k);
         kit.drawQuad();
+        storeLit(k, qk);
       }
     }
 
@@ -2324,11 +2489,12 @@ export class Renderer {
     // below them, filtered by the sheet + print and (T >= 0.25) diffused: they read a copy of the
     // colour target (one texel around the piece when unblurred)
     const transmit = so.transmit;
-    if (transmit) {
+    const clearFilm = look.paper.clearFilm === true;   // lights what is seen through it, so it reads the copy too
+    if (transmit || clearFilm) {
       const b = tbox(so.blur ? Math.ceil(FROST_MAX_MM * pxPerMm * reg.scale) + 2 : 2);
       if (b[2] > b[0] && b[3] > b[1]) this.copyColor(f, b);
     }
-    const prog = this.pieceFor(paper, print, transmit, pieceProg);
+    const prog = this.pieceFor(paper, print, transmit, pieceProg, look.paper.clearFilm === true);
     restore();
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -2341,7 +2507,7 @@ export class Renderer {
     const dummy = this.cache.dummyTex();
     prog
       .use()
-      .tex('u_below', transmit ? this.colorRead(f).textures[0] : dummy)
+      .tex('u_below', transmit || clearFilm ? this.colorRead(f).textures[0] : dummy)
       .tex('u_hread', f.hread.textures[0])
       .f('u_transmit', transmit ? 1 : 0)
       .f('u_clear', look.paper.clearFilm ? 1 : 0)
@@ -2390,6 +2556,22 @@ export class Renderer {
       .f('u_liftMm', LIFT_MM * (0.7 + 0.3 * (1 - paper.stiffness)))
       .f('u_opacity', opacity)
       .f('u_clip', this.clip[0], this.clip[1], this.clip[2], this.clip[3]);
+    // a clear sticker touches the card sheet's bumps: the same offset and grain as the card draw
+    if (look.paper.clearFilm) {
+      setFilmContact(prog, {
+        paper: project.background.paper,
+        seedOff: [hash01(project.id, 'bx') * 300, hash01(project.id, 'by') * 300],
+        grain: project.canvas.widthPx >= project.canvas.heightPx ? [1, 0] : [0, 1],
+        textureStrength: project.finish.paperTexture ?? 1,
+        // the maker's skill (the die cut itself is machine clean); rubbing it down harder counts as a better hand
+        skill: (look.paper.filmSkill ?? 0.5) + (look.glue.pressing === undefined ? 0 : (look.glue.pressing - defaultPressing(look.paper.filmSkill ?? 0.5)) * 0.5),
+        filmMm: 0.08,
+        centre: [(x0 + x1) / 2 / pxPerMm, (y0 + y1) / 2 / pxPerMm],
+        // the cut film, not the texture rect with its padding
+        half: [((x1 - x0) / 2 / pxPerMm) * (1 - (2 * piece.pad) / piece.width), ((y1 - y0) / 2 / pxPerMm) * (1 - (2 * piece.pad) / piece.height)],
+        seed: hash01(rl.layer.id, piece.key, 'film'),
+      });
+    }
     this.setLight(prog, light, cam);
     this.setEdgeFibres(prog, fib, Math.floor(hash01(piece.seed, piece.key, 'ef') * 4093));
     this.setFragMap(prog, m, reg);
@@ -2397,7 +2579,10 @@ export class Renderer {
     // across the piece texture), with a tiny per-piece wobble. pmm lives in the piece's texel space,
     // so the grain turns with the layer (the paper is cut first, then rotated when glued)
     const ga = paperGrainAngle(piece, (hash01(rl.layer.id, 'grain') < 0.5 ? 0 : Math.PI / 2) + (hash01(rl.layer.id, piece.key, 'gw') - 0.5) * 0.07);
-    this.setPaper(prog, paper, look.paper, look.cut, base, print, {
+    // (the dots of the Hole-Punch font come out of a punch, whatever tool cuts the other letters)
+    const punched = rl.layer.kind === 'text' && rl.layer.fontId === 'punch-dots' && (look.cut.tool === 'scissors' || look.cut.tool === 'knife');
+    const lip = look.paper.clearFilm ? 0 : punched ? bladeLip('punch', look.cut.skill) : look.cut.tool === 'knife' ? bladeLip('knife', look.cut.skill) : 0;
+    this.setPaper(prog, paper, look.paper, { ...look.cut, lip }, base, print, {
       strength: project.finish.paperTexture ?? 1,
       grain: [Math.cos(ga), Math.sin(ga)],
     }, hash01(piece.seed, piece.key, 'caliper'));
@@ -2408,6 +2593,8 @@ export class Renderer {
     // 3b. its height (own single-attachment framebuffer on the height texture; same blend)
     gl.bindFramebuffer(gl.FRAMEBUFFER, f.hw);
     gl.viewport(0, 0, f.w, f.h);
+    // (clear film is no new surface for the shadow lamps: the shadows below show through it, G and B stay)
+    if (look.paper.clearFilm) gl.colorMask(true, false, false, true);
     this.prog('render-height')
       .use()
       .tex('u_fields', tex.fields)
@@ -2424,6 +2611,7 @@ export class Renderer {
       .f('u_thick', thick)
       .f('u_clip', this.clip[0], this.clip[1], this.clip[2], this.clip[3]);
     kit.drawQuad();
+    gl.colorMask(true, true, true, true);
 
     // 4. height copy for the next shadows
     const hb = tbox(0);
@@ -2441,7 +2629,7 @@ export class Renderer {
   }
 
   /** Lazily created read copy of the accumulation colour (for translucent papers). */
-  private colorRead(f: Frame): RenderTarget {
+  protected colorRead(f: Frame): RenderTarget {
     if (!f.cread) {
       const gl = this.kit.gl;
       const cf = this.floatTargets
@@ -2454,7 +2642,7 @@ export class Renderer {
     return f.cread;
   }
 
-  private copyColor(f: Frame, box: [number, number, number, number]): void {
+  protected copyColor(f: Frame, box: [number, number, number, number]): void {
     const gl = this.kit.gl;
     const dst = this.colorRead(f);
     const [x0, y0, x1, y1] = box;
@@ -2468,7 +2656,7 @@ export class Renderer {
     f.acc.bindDrawBuffers([true, false]);
   }
 
-  private copyHeight(f: Frame, box: [number, number, number, number] | null): void {
+  protected copyHeight(f: Frame, box: [number, number, number, number] | null): void {
     const gl = this.kit.gl;
     const [x0, y0, x1, y1] = box ?? [0, 0, f.w, f.h];
     gl.disable(gl.SCISSOR_TEST);

@@ -10,6 +10,7 @@
  * Menus never follow the Simple / All level (docs/SIMPLE_INTERFACE.md section 10).
  * OWNER: panels/viewport agent.
  */
+import { foldItems, pageSendItems } from '../pages/pageMenu';
 import { placeByHand } from '../../state/placeByHand';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useExit } from '../kit/useExit';
@@ -24,7 +25,7 @@ import { NotepadMenu, type MenuItem } from '../menus/NotepadMenu';
 import { GROUP_WORDS, groupMenuItems, groupMenuState } from '../menus/groupMenu';
 import { openCuttingMat } from '../ai/actions';
 import { addLettering, deleteSelection, duplicateSelection, editLayers, exactDuplicateSelection, KIND_LABEL, nextPaperColor, recutLayers, restackSelection } from '../panels/layerOps';
-import { pickedBoxCentre } from '../panels/groupBox';
+import { atPickedCentre } from '../panels/groupBox';
 import { requestTextFocus, useToolPrefs } from '../panels/toolPrefs';
 import { SHAPE_NAMES } from '../panels/shapeIcons';
 import { deskItems } from '../../desk/ui/actions';
@@ -34,6 +35,8 @@ import { zoomToFit } from './viewActions';
 import { addSticker, renderViewMenuItem } from '../menus/actions';
 import { blowGlitter, removeGlitter } from '../../glitter/actions';
 import { GLITTER_TEXT } from '../../glitter/text';
+import { isStickable, pieceHold } from '../panels/holdState';
+import { fixPieces, loosenPieces } from '../panels/holdActions';
 
 export interface ContextMenuState {
   /** Viewport px where the menu opens. */
@@ -150,7 +153,7 @@ export function pieceItems(project: Project, selection: readonly ID[], hit: ID |
     });
   }
   if (single?.kind === 'image') {
-    items.push({ id: 'edit-cut', label: 'Edit cut-out (AI)…', icon: 'magic', action: () => openCuttingMat({ layerId: single.id }) });
+    items.push({ id: 'edit-cut', label: 'Change the cut-out…', icon: 'magic', action: () => openCuttingMat({ layerId: single.id }) });
   }
   if (single?.kind === 'glue') {
     items.push({
@@ -207,7 +210,7 @@ export function pieceItems(project: Project, selection: readonly ID[], hit: ID |
       action: () => exactDuplicateSelection(),
     },
     { id: 'copy', label: 'Copy', accel: 'Ctrl+C', action: () => copySelection(false) },
-    { id: 'cut', label: 'Cut', accel: 'Ctrl+X', disabled: !unlocked.length, action: () => copySelection(true) },
+    { id: 'cut', label: 'Cut', accel: 'Ctrl+X', hint: 'Takes it off the card so you can paste it (Ctrl+V). Not the scissors.', disabled: !unlocked.length, action: () => copySelection(true) },
     { id: 's2', label: '', separator: true },
     { id: 'front', label: 'Bring to front', icon: 'up', accel: 'Shift+]', action: () => restackSelection('top') },
     { id: 'fwd', label: 'Bring forward', accel: ']', action: () => restackSelection(1) },
@@ -215,6 +218,7 @@ export function pieceItems(project: Project, selection: readonly ID[], hit: ID |
     { id: 'bottom', label: 'Send to back', icon: 'down', accel: 'Shift+[', action: () => restackSelection('bottom') },
     { id: 's3', label: '', separator: true },
   );
+  items.push(...pageSendItems(project, unlocked.length > 0));
 
   // --- groups: Group / Ungroup, take out, the two picks (nothing here on a flat card with one piece picked) ---------------
   // Group, Ungroup (with their icons), `Put in a group` (a submenu of the groups, nearest first) and `Take out of “Snowman”` come from
@@ -240,7 +244,7 @@ export function pieceItems(project: Project, selection: readonly ID[], hit: ID |
       tall: units.length === 1,
       label: units.length === 1 ? GROUP_MENU.flipGroup : 'Flip (mirror)',
       disabled: !unlocked.length,
-      action: () => void flipPicked(pickedBoxCentre(st().project, st().selection)?.[0] ?? null),
+      action: () => atPickedCentre((c) => flipPicked(c?.[0] ?? null)),
     });
   } else {
     const flippable = layers.filter((l) => l.kind !== 'glue' && l.kind !== 'glitter' && !gi.locked(l));
@@ -263,6 +267,19 @@ export function pieceItems(project: Project, selection: readonly ID[], hit: ID |
   // --- lock and hide: a piece held only by its group reads `Unlock “Snowman”` / `Show “Snowman”` and acts on the group -----
   const lockP = flagPlan(units, gi, (id) => layerById.get(id), 'locked');
   const hideP = flagPlan(units, gi, (id) => layerById.get(id), 'visible');
+  // --- stick down / make loose: the same button as at the top of the piece's panel. Not for a group or a piece of one: that menu
+  // is already as tall as a 700 px window (tests/ui/groupsCanvas.mjs C11), and the panel has the button
+  const stickable = layers.filter(isStickable);
+  const loose = stickable.filter((l) => pieceHold(project, l).kind === 'loose');
+  if (stickable.length && !groupPicked && !partial.length) {
+    items.push({
+      id: 'hold',
+      label: loose.length ? 'Fix in place' : 'Make loose',
+      icon: loose.length ? 'glue' : undefined,
+      hint: loose.length ? 'Stick it down where it is' : 'Lift it off again, free to move',
+      action: () => void (loose.length ? fixPieces(ids) : loosenPieces(ids)),
+    });
+  }
   items.push(
     {
       id: 'lock',
@@ -333,6 +350,8 @@ export function cardItems(project: Project, at: Vec2): MenuItem[] {
     { id: 'fit', label: 'Fit card', icon: 'fit', accel: 'Ctrl+0', action: () => zoomToFit() },
     { id: 'cutlines', label: 'Show cut lines', checked: s.ui.showCutLines, action: () => st().setUi({ showCutLines: !st().ui.showCutLines }) },
     renderViewMenuItem(s.ui.renderOn),
+    { id: 's-fold', label: '', separator: true },
+    ...foldItems(project),
   );
   // pieces that are not on the card: hidden by their own eye or by a group above them. One step shows them all: the pieces'
   // own eyes and the eyes of the groups that hide them (a group's eye never touches what was hidden by hand)

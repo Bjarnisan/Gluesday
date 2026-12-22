@@ -65,6 +65,7 @@ function lab(lin: number[]): [number, number, number] {
 const ROOM_PRESET: Record<string, string> = {
   studio: 'studio',
   'daylight-window': 'daylight-window',
+  'warm-evening': 'warm-evening',
   'christmas-evening': 'christmas-evening',
   fireside: 'cosy-fireside',
   'kitchen-morning': 'kitchen-table',

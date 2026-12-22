@@ -25,11 +25,16 @@ import { RegionBoundary } from './diag/RegionBoundary';
 import { useProjectLifecycle } from '../project/lifecycle';
 import { startPaintSubjects } from '../ai/paintSubject';
 import { DialogHostContext, useDialogHost } from './kit/useDialogHost';
+import { useQuickEntry } from '../quick/entry';
+import { QuickNote } from '../quick/QuickLink';
 import './app.css';
 
 // DEV crash tests (__gluesdayDiag.crash('render' | 'region')): the probe is loaded lazily from
 // diag/devCrash and only in a DEV build, so a production build has no probe code at all
 const DevProbe = import.meta.env.DEV ? lazy(() => import('../diag/devCrash')) : null;
+
+// the quick card (docs/MINIMAL_VERSION.md): the other way in, loaded when it is shown
+const QuickApp = lazy(() => import('../quick/QuickApp').then((m) => ({ default: m.QuickApp })));
 
 /** Save/open shortcuts, autosave, drag-and-drop import, style-follow for lettering. */
 function ProjectLifecycle() {
@@ -73,6 +78,7 @@ function Dialogs() {
 }
 
 export function App() {
+  const full = useQuickEntry((s) => s.view === 'full');
   return (
     <ThemeProvider>
       <ProjectLifecycle />
@@ -82,6 +88,7 @@ export function App() {
           <DevProbe kind="render" />
         </Suspense>
       )}
+      {full ? (
       <div className="app">
         <MenuBar />
         <div className="app-main">
@@ -102,8 +109,17 @@ export function App() {
           </RegionBoundary>
         </div>
         <StatusBar />
+        <QuickNote />
         <Dialogs />
       </div>
+      ) : (
+        <RegionBoundary region="quick card" kind="viewport">
+          <Suspense fallback={null}>
+            <QuickApp />
+          </Suspense>
+          <Dialogs />
+        </RegionBoundary>
+      )}
     </ThemeProvider>
   );
 }

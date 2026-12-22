@@ -279,6 +279,17 @@ export const fuzzOf = (paper: PaperTypeId | string | undefined): number => (pape
  */
 export const BLADE_SHARPNESS: Level7 = [0.15, 0.25, 0.35, 0.6, 0.8, 0.9, 0.95];
 export const bladeSharpnessFor = (s: number): number => skillRow('Q', s, BLADE_SHARPNESS, 1);
+/** How much of the blade's dullness each tool turns into a lip. A punch is a pair of dies: it stays sharp longer than a knife. */
+export const LIP_TOOL = { knife: 1, punch: 0.8 } as const;
+/**
+ * The lip of a dull craft knife or punch, 0..1: a blade that no longer slices pushes the sheet's top face down before it goes
+ * through (roll-over). Follows the level's blade sharpness: 1 at Daycare, about a fifth of it at Weekend crafter, exactly 0 from
+ * Master (a fresh blade) up. The scissors have a roll-over of their own (snips.ts).
+ */
+export function bladeLip(tool: keyof typeof LIP_TOOL, ladder: number): number {
+  const fresh = 1 - bladeSharpnessFor(0.75), most = 1 - bladeSharpnessFor(0);
+  return LIP_TOOL[tool] * clamp01((1 - bladeSharpnessFor(ladder) - fresh) / (most - fresh));
+}
 /** Dullness of the blade on this paper (0 = razor). */
 export const dullness = (sharpness: number, paper: PaperTypeId | string | undefined): number => Math.max(0, 1 - clamp01(sharpness)) * fuzzOf(paper);
 

@@ -10,6 +10,7 @@ import { groupIndex } from '../../model/groups';
 import { mat3Apply } from '../../render/glkit';
 import { cornersBox, layerFrame, layerOutlineLocal, ringsToPath, svgMatrix, type Frame, type LocalOutline } from './geometry';
 import { SHAPE_ICONS } from '../panels/shapeIcons';
+import { isMotifKind } from '../../build/motifs';
 import type { SnapGuide } from './snap';
 import { edgeHandles } from './stretch';
 import { cursorVar } from '../craft/cursors';
@@ -258,7 +259,8 @@ function OverlayImpl(props: OverlayProps) {
         {outlinePath(o, 'vp-sel-line')}
       </g>,
     );
-    if (selection.length === 1 && !o.open && !members.has(id)) {
+    // (no scissors on handwriting: nothing is cut)
+    if (selection.length === 1 && !o.open && !members.has(id) && !(l.kind === 'text' && l.written)) {
       const toScreen = (x: number, y: number): Vec2 => S(mat3Apply(o.m, x, y));
       const spot = scissorsSpot(o, toScreen);
       if (spot) snip = <Scissors at={[spot.at[0], spot.at[1] - 1]} angle={spot.angle} scale={0.85} />;
@@ -391,7 +393,10 @@ function OverlayImpl(props: OverlayProps) {
     pv = (
       <g className="vp-shape-preview">
         <rect className="vp-marquee is-soft" x={x} y={y} width={w} height={hh} />
-        <g transform={`translate(${x} ${y}) scale(${w / 24} ${hh / 24})`}>
+        <g
+          fillRule="evenodd"
+          transform={isMotifKind(preview.shape) ? `translate(${x + (w - Math.min(w, hh)) / 2} ${y + (hh - Math.min(w, hh)) / 2}) scale(${Math.min(w, hh) / 24})` : `translate(${x} ${y}) scale(${w / 24} ${hh / 24})`}
+        >
           <path
             d={def.d}
             vectorEffect="non-scaling-stroke"
