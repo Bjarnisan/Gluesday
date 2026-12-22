@@ -40,6 +40,7 @@ import { EmptyState } from './EmptyState';
 import { looseCrossed } from '../panels/crossing';
 import { TAPE_LAID_LOOSE } from '../panels/holdActions';
 import { ViewControls } from './ViewControls';
+import { PageStrip } from '../pages/PageStrip';
 import { DeskLayer } from '../../desk/ui/DeskLayer';
 import { DeskBroom } from '../../desk/ui/DeskBroom';
 import { EngineStatusOverlay } from './EngineStatus';
@@ -1062,7 +1063,9 @@ export function Viewport() {
         </div>
       )}
       {/* (not while a drawing tool is in hand: the note would lie over the spot to draw on and swallow the click) */}
-      {project.layers.length === 0 && !project.background.imageAssetId && !active && !menu && (tool === 'select' || tool === 'pan') && <EmptyState />}
+      {project.layers.length === 0 && !project.background.imageAssetId && (!project.opening || project.opening.open === 'front') && !active && !menu && (tool === 'select' || tool === 'pan') && <EmptyState />}
+      <PageStrip />
+
       <ViewControls />
       <DeskBroom />
       <EngineStatusOverlay />

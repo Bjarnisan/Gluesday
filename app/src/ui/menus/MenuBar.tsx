@@ -5,6 +5,7 @@
  * accelerators.
  * OWNER: UI theme agent.
  */
+import { foldItems } from '../pages/pageMenu';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from '../../state/store';
@@ -59,6 +60,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
   const renderOn = useStore((s) => s.ui.renderOn);
   const handCursors = useToolPrefs((s) => s.handCursors);
   const desk = useStore((s) => s.project.desk);
+  const opening = useStore((s) => s.project.opening);
   const motion = useMotionSettings();
   const { level } = useInterfaceLevel();
   const appLook = useAppLookMenuItem();
@@ -102,6 +104,8 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'sep-desk', label: '', separator: true },
         { id: 'arrange', label: 'Arrange the card', icon: 'select', action: () => void arrangeCard(), disabled: !card || !canArrange(card), hint: ARRANGE_HINT },
         ...tidyItems({ desk }),
+        { id: 'sep-fold', label: '', separator: true },
+        ...foldItems({ opening }),
         { id: 'sep4', label: '', separator: true },
         // the same choice as the status-bar chip (DOC-092); only the open menu reads the card
         { id: 'modeh', label: 'Editing — switch any time', heading: true },

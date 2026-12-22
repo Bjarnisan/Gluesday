@@ -172,6 +172,11 @@ export function removePictureAsset(assetId: ID, withLayers: boolean): void {
   st.updateProject(
     (d) => {
       if (withLayers) d.layers = d.layers.filter((l) => !using.includes(l.id));
+      // the other pages of a card that opens: their pieces and printed pictures go with it too
+      for (const page of Object.values(d.opening?.parked ?? {})) {
+        if (withLayers) page.layers = page.layers.filter((l) => !using.includes(l.id));
+        if (page.face.imageAssetId === assetId) page.face.imageAssetId = null;
+      }
       for (const [id, a] of Object.entries(d.assets)) if (id === assetId || a.parentId === assetId) delete d.assets[id];
       if (d.background.imageAssetId === assetId) {
         restoreSwappedPaper(d.background as BackgroundWithSwap, d.styleId);

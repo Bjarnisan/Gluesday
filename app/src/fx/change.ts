@@ -28,6 +28,8 @@ export function cardChange(prev: HistoryView, next: HistoryView): CardChange | n
   const before = new Set(prev.project.layers.map((l) => l.id));
   const diff = { gone: prev.project.layers.map((layer, z) => ({ layer, z })).filter((g) => !after.has(g.layer.id)), back: next.project.layers.filter((l) => !before.has(l.id)).map((l) => l.id) };
   if (prev.loaded.seq !== next.loaded.seq || prev.project.id !== next.project.id) return { kind: 'load', stepId: '', gone: [], back: [] };
+  // a page turned, or pieces sent to another page: nothing left the card, so there is nothing to throw away or bring back
+  if (prev.project.opening !== next.project.opening) return null;
   const top = prev.past[prev.past.length - 1], nTop = next.past[next.past.length - 1];
   const jumped = next.ui.status !== prev.ui.status && JUMPED.test(next.ui.status);
   if (jumped) return { kind: 'jump', stepId: '', ...diff };
