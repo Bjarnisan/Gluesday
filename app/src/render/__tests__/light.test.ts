@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ambientColor, cameraMatrix, computeLight, effectiveLighting, kelvinRgb, kelvinXYZ, legacyRig, lightColor, lightNorm } from '../light';
+import { ambientColor, cameraMatrix, castShadowSoftTrim, castShadowStrength, computeLight, effectiveLighting, kelvinRgb, kelvinXYZ, legacyRig, lightColor, lightNorm, pieceTilt, withKeyBounce } from '../light';
 import { createProject, DEFAULT_LIGHTING } from '../../model/factory';
-import { SCENE_PRESETS, cardUnevenness, presetLighting } from '../../model/scene';
+import { SCENE_PRESETS, cardUnevenness, falloffCap, presetLighting } from '../../model/scene';
 import type { Finish, Lighting, Project } from '../../model/types';
 import { getPaperType } from '../../model/papers';
 
@@ -27,7 +27,7 @@ function project(lighting: Lighting, mode: Finish['mode'] = 'clean', id = 'p_tes
 
 /** The flat irradiance the shader gives a horizontal sheet at P (rigLight eflat, incl. the occluder). */
 function flatAt(p: Project, P: [number, number, number]): number[] {
-  const r = computeLight(p).rig!;
+  const r = computeLight(p, { cardThickMm: cardMm(p).T }).rig!; // (as the Renderer: the centre is on the card's top)
   const e = shIrr(r.sh, [0, 0, 1]);
   for (let i = 0; i < r.n; i++) {
     const lp = r.pos.subarray(i * 4, i * 4 + 4);
@@ -163,17 +163,20 @@ describe('rig projects', () => {
         l.rig.unevenness = u;
         const p = project(l, 'clean');
         const r = computeLight(p).rig!;
-        expect(r.flatRange).toBeLessThanOrEqual(0.12 * u + 1e-3);
-        expect(Math.abs(r.flatRange - 2 * cardUnevenness(p.lighting, p.canvas))).toBeLessThan(0.005);
+        const cap = falloffCap(p.lighting.rig!.key.kind, u); // owner U071: per kind of lamp (was 12 % for all)
+        expect(r.flatRange).toBeLessThanOrEqual(cap + 1e-3);
+        expect(r.flatRange).toBeLessThanOrEqual(r.physRange + 1e-6);
+        // (4.2 % of the range = the old 0.005 of a 0.12 cap: a candle's seeded 4 % flicker is not in the readout)
+        expect(Math.abs(r.flatRange - 2 * cardUnevenness(p.lighting, p.canvas))).toBeLessThan(Math.max(0.005, 0.042 * r.flatRange));
         // measured through the shader's own formula on a 9x9 grid (includes points between the fit grid)
         const { W, H, T } = cardMm(p);
         const ys: number[] = [];
         for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) ys.push(lum(flatAt(p, [(i / 8) * W, (j / 8) * H, T])));
         const mean = ys.reduce((a, b) => a + b, 0) / ys.length;
-        expect((Math.max(...ys) - Math.min(...ys)) / mean).toBeLessThanOrEqual(0.12 * u + 2e-3);
+        expect((Math.max(...ys) - Math.min(...ys)) / mean).toBeLessThanOrEqual(cap + 2e-3);
         // photo finish: the photographer's shade stays inside the cap
         const pp = project(l, 'photo');
-        expect(computeLight(pp).rig!.flatRange).toBeLessThanOrEqual(0.12 * u + 1e-3);
+        expect(computeLight(pp).rig!.flatRange).toBeLessThanOrEqual(cap + 1e-3);
       }
     });
 
@@ -189,6 +192,50 @@ describe('rig projects', () => {
       }
     });
   }
+
+  it('one source size sets the shadow penumbra and the highlight (RND-061), for every light kind and softness', () => {
+    for (const kind of ['lamp', 'softbox', 'window', 'candle', 'fairy', 'fire', 'sun'] as const) {
+      let last = 0;
+      for (const soft of [0, 0.25, 0.5, 0.75, 1]) {
+        const l = presetLighting('christmas-evening');
+        l.rig.key.kind = kind;
+        l.softness = soft;
+        const r = computeLight(project(l, 'clean')).rig!;
+        expect(Math.abs(Math.tan(r.shape[0]) - r.shadow.par[0])).toBeLessThan(1e-6);
+        expect(r.shadow.par[0]).toBeGreaterThanOrEqual(last);
+        if (kind !== 'candle' && kind !== 'fairy') expect(r.shadow.par[0]).toBeGreaterThanOrEqual(0.02 - 1e-7);
+        expect(r.shadow.par[1]).toBeCloseTo(0.06 + 0.26 * soft, 6); // the edge ring keeps following the softness setting
+        last = r.shadow.par[0];
+      }
+    }
+  });
+
+  it('the main light bounced off the walls keeps the ambient luminance and pulls its colour to the light', () => {
+    const sh = Float32Array.from({ length: 27 }, (_, i) => (i < 3 ? [0.6, 1, 1.9][i] : 0.03 * ((i * 7) % 5) - 0.05));
+    const out = withKeyBounce(sh, 2700);
+    for (let i = 0; i < 9; i++) expect(lum([out[i * 3], out[i * 3 + 1], out[i * 3 + 2]])).toBeCloseTo(lum([sh[i * 3], sh[i * 3 + 1], sh[i * 3 + 2]]), 5);
+    expect(out[2] / out[0]).toBeLessThan(sh[2] / sh[0]);
+  });
+
+  it('micro-tilt: seeded, at most 3 degrees, about 0.8 degrees on average, in every direction, none at beyond-human skill', () => {
+    const deg = (t: number[]) => (Math.atan(Math.hypot(t[0], t[1])) * 180) / Math.PI;
+    expect(pieceTilt(7, 'a')).toEqual(pieceTilt(7, 'a'));
+    expect(deg(pieceTilt(7, 'a', 0))).toBe(0);
+    const ts = Array.from({ length: 2000 }, (_, i) => pieceTilt(i, 'p' + (i % 5)));
+    const d = ts.map(deg);
+    expect(Math.max(...d)).toBeLessThanOrEqual(3 + 1e-9);
+    expect(d.reduce((a, b) => a + b, 0) / d.length).toBeGreaterThan(0.7);
+    expect(d.reduce((a, b) => a + b, 0) / d.length).toBeLessThan(0.9);
+    for (const c of [0, 1]) expect(Math.abs(ts.reduce((a, t) => a + t[c], 0) / ts.length)).toBeLessThan(0.001);
+  });
+
+  it('a style only trims the shadow: +-20 % strength and softness, and 0 still turns it off', () => {
+    expect(castShadowStrength(0)).toBe(0);
+    expect(castShadowStrength(1)).toBe(1);
+    expect(castShadowStrength(0.35)).toBeGreaterThan(0.8);
+    expect(castShadowStrength(1, 0.5)).toBe(0.5);
+    expect([castShadowSoftTrim(0), castShadowSoftTrim(1), castShadowSoftTrim(4)].map((v) => +v.toFixed(3))).toEqual([0.8, 1, 1.2]);
+  });
 
   it('shadow slots: key + the first fill that casts; tints are per-channel fractions', () => {
     const p = project(presetLighting('christmas-evening'), 'clean');

@@ -114,12 +114,12 @@ export const ENVIRONMENT_DEFS: Record<Exclude<EnvironmentId, 'plain'>, Environme
     id: 'christmas-evening',
     // warm room; table-lamp shade = the key; standard lamp; pendant (the glossy edge streak); a dusk
     // window (~12 % of the ambient: cool key shadows); the fireplace low; the tree with its lights
-    room: { ceiling: { k: 2700, L: 0.32 }, wallHi: { k: 2800, L: 0.28 }, wallLo: { k: 2600, L: 0.16 }, bounce: 0.4, clutter: 0.6 },
+    room: { ceiling: { k: 2700, L: 0.18 }, wallHi: { k: 2800, L: 0.28 }, wallLo: { k: 2600, L: 0.16 }, bounce: 0.4, clutter: 0.6 },
     elements: [
       { kind: 'disc', link: ['lamp', 'softbox'], az: 0, el: 50, r: 9, aspect: 0.8, core: { k: 2700, L: 7 }, halo: 0.12, haloR: 18 },
       { kind: 'disc', az: -110, el: 30, r: 6, aspect: 1.3, core: { k: 2500, L: 4.5 }, halo: 0.1, haloR: 15 },
       { kind: 'disc', az: 35, el: 76, r: 6, aspect: 0.6, core: { k: 2700, L: 3 }, halo: 0.15, haloR: 12 },
-      { kind: 'rect', az: 180, el: 24, w: 40, h: 40, bars: [2, 2, 1.6], top: { k: 11000, L: 1.35 }, bottom: { k: 8500, L: 0.95 } },
+      { kind: 'rect', az: 180, el: 24, w: 40, h: 40, bars: [2, 2, 1.6], top: { k: 11000, L: 0.95 }, bottom: { k: 8500, L: 0.67 } },
       { kind: 'disc', az: -160, el: 7, r: 12, aspect: 0.45, core: { k: 1900, L: 4 }, halo: 0.12, haloR: 20 },
     ],
     dots: { shape: 'tree', az: 120, el: 20, w: 28, h: 32, cell: 1.8, bulb: 0.25, L: 45, density: 0.6, backing: { tint: '#1f3b27', L: 0.05 }, glow: 0.0025, seed: 11 },
@@ -131,7 +131,7 @@ export const ENVIRONMENT_DEFS: Record<Exclude<EnvironmentId, 'plain'>, Environme
     id: 'fireside',
     // dim warm room; the fire opening = the key (bright low, glowing up); side lamp; near-black night
     // window; a mantel garland of warm bulbs
-    room: { ceiling: { k: 2100, L: 0.1 }, wallHi: { k: 2100, L: 0.13 }, wallLo: { k: 2000, L: 0.09 }, bounce: 0.55, clutter: 0.5 },
+    room: { ceiling: { k: 2100, L: 0.06 }, wallHi: { k: 2100, L: 0.13 }, wallLo: { k: 2000, L: 0.09 }, bounce: 0.55, clutter: 0.5 },
     elements: [
       { kind: 'rect', link: ['fire', 'candle', 'lamp'], az: 0, el: 18, w: 30, h: 14, round: 0.35, top: { k: 1700, L: 3 }, bottom: { k: 1900, L: 9 } },
       { kind: 'disc', az: 140, el: 40, r: 6, aspect: 1.2, core: { k: 2400, L: 2.5 }, halo: 0.2, haloR: 15 },
@@ -171,7 +171,7 @@ export const ENVIRONMENT_DEFS: Record<Exclude<EnvironmentId, 'plain'>, Environme
   candles: {
     id: 'candles',
     // near-black room; the nearest flame = the key; three more flames; a black window; a warm garland
-    room: { ceiling: { k: 1900, L: 0.04 }, wallHi: { k: 1900, L: 0.05 }, wallLo: { k: 1850, L: 0.045 }, bounce: 0.6, clutter: 0.3 },
+    room: { ceiling: { k: 1900, L: 0.025 }, wallHi: { k: 1900, L: 0.05 }, wallLo: { k: 1850, L: 0.045 }, bounce: 0.6, clutter: 0.3 },
     elements: [
       { kind: 'disc', link: ['candle', 'fire', 'lamp'], az: 0, el: 25, r: 0.9, aspect: 2.2, core: { k: 1850, L: 40 }, halo: 0.06, haloR: 10 },
       { kind: 'disc', az: 14, el: 20, r: 0.7, aspect: 2.2, core: { k: 1850, L: 35 }, halo: 0.05, haloR: 8 },

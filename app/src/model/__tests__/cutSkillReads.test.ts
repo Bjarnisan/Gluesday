@@ -50,6 +50,8 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   // the cutting mat compares and copies ladder with ladder
   'ui/ai/CuttingMat.tsx': /Math\.abs\(m\.skill - s\.cut\.skill\)/,
   'ui/ai/mat/place.ts': /skill:\s*look\.cut\.skill\s*,/,
+  // mirrored letters are a matter of the ladder level (none from Weekend crafter up)
+  'fonts/layout.ts': /mirrorChance\(env\.ctx\.look\.cut\.skill\)/,
   // wet glue: wetSkillMult takes the ladder value (Daycare 0 .. God-like 1) and maps it to 1.5x .. 0.5x
   // (pressBubbleShow reads the ladder skill on purpose: beyondHumanScale converts it itself and (1 - skill) is the plain 0..1 clumsiness)
   'glue/glueMap.ts': /wetSkillMult\(look\.cut\.skill\)|beyondHumanScale\(look\.cut\.skill\)|skill: args\.look\.cut\.skill,/, // last: PaintArgs.skill, a deliberate raw ladder pass-through (painters.ts physicsOf -> beyondPhysicsScale)

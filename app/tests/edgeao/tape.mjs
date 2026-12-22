@@ -49,7 +49,7 @@ async function light(page) {
     const d = li.dir;
     const tint = Array.from(li.rig.shadow.tint.slice(0, 3));
     const lxy = Math.hypot(d[0], d[1]);
-    return { tl: lxy / Math.max(d[2], 0.12), soft: eo.edgeOcclusionSoft(li.rig.shadow.par[0]), amb: tint.map((t) => 1 - t), dirXY: [d[0], d[1]], across: lxy > 1e-6 ? Math.abs(d[0]) / lxy : 0, K: eo.edgeOcclusionStrength(project.finish, caps.renderedCapture(project)) };
+    return { tl: lxy / Math.max(d[2], 0.12), soft: eo.edgeOcclusionSoft(li.rig.shadow.par[1]), amb: tint.map((t) => 1 - t), dirXY: [d[0], d[1]], across: lxy > 1e-6 ? Math.abs(d[0]) / lxy : 0, K: eo.edgeOcclusionStrength(project.finish, caps.renderedCapture(project)) };
   });
 }
 

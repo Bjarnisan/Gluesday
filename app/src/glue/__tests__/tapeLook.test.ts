@@ -273,8 +273,8 @@ describe('duct tape scrim tear (EndStyle 4)', () => {
     expect(withThread / ends.length).toBeGreaterThan(0.85);
     lengths.sort((a, b) => a - b);
     expect(lengths.length).toBeGreaterThan(0);
-    expect(lengths[Math.floor(lengths.length / 2)]).toBeLessThan(DUCT_FIB_MAX / 2); // median under 3 mm
-    expect(lengths[lengths.length - 1]).toBeGreaterThan(3); // but a few long ones exist
+    expect(lengths[Math.floor(lengths.length / 2)]).toBeLessThan(DUCT_FIB_MAX / 2); // median under 0.9 mm
+    expect(lengths[lengths.length - 1]).toBeGreaterThan(1.2); // but a few longer ones exist
   });
 
   it('broken threads sit on the warp rows, DUCT_WARP_MM apart', () => {

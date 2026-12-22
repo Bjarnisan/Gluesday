@@ -6,6 +6,7 @@
  * and tears fibres, so a peel mark made early is weaker and smaller (`peelStrength`, a 0.4..1 multiplier).
  */
 import type { GlueTypeId, PaperType } from './types';
+import { TASKS, taskSkill } from './skillTasks';
 
 /** Seconds a glue needs to set (0 = it grips at once). Tunable. */
 export const SET_SECONDS: Record<GlueTypeId, number> = {
@@ -67,6 +68,14 @@ const GRIP: Record<GlueTypeId, number> = {
 };
 
 /**
+ * How much of the worst damage a peel by this hand does, 1 (clumsiest) .. 0 (God-like): the rate of the 'tidy.peel'
+ * fault over its rate for a hand with no ability (model/skillTasks.ts, docs/SKILL_MODEL.md C.21).
+ */
+export function peelDamage(skill: number, fault: 'skinnedPaper' | 'residue' = 'skinnedPaper'): number {
+  return clamp01(taskSkill(clamp01(skill), 'tidy.peel').faults[fault].rate / TASKS['tidy.peel'].faults[fault].rate.worst);
+}
+
+/**
  * Risk 0..1 that lifting a piece tears through the paper: strong glue, thin or soft paper and a clumsy hand all raise it.
  * 0 for Loose. `paper` is the piece's paper type; `skill` the ladder value 0..1.
  */
@@ -76,7 +85,7 @@ export function tugRisk(paper: Pick<PaperType, 'stiffness' | 'edgeFuzz'>, glue: 
   const stiff = clamp01(paper.stiffness);
   const fuzz = clamp01(paper.edgeFuzz);
   const weak = clamp01(1 - stiff * 0.7 + fuzz * 0.2);
-  const clumsy = 0.25 + 0.75 * (1 - clamp01(skill));
+  const clumsy = peelDamage(skill);
   return Math.round(clamp01(grip * weak * (0.4 + 0.6 * clumsy) * 1.15) * 1000) / 1000;
 }
 

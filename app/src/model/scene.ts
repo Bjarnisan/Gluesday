@@ -13,17 +13,21 @@ import type { CanvasSpec, EnvironmentId, FairyPalette, FillLight, Finish, LightK
 import {
   AUTHOR_KEY_AZ,
   ENVIRONMENTS,
+  FALLOFF_CAP,
   FAR_MM,
   GRADE_MAX,
   GRADE_MIN,
   K_MAX,
   K_MIN,
   LIGHT_KINDS,
+  LIGHT_SOURCE_MM,
   MAX_DIST_MM,
   MAX_FILLS,
   MIN_DIST_MM,
+  MIN_SOURCE_TAN,
   PRESET_RIG_CONSTANTS,
   SCENE_PRESET_DATA,
+  SUN_TAN,
   WB_K_MIN,
 } from './sceneData';
 import { captureWhiteBalance, copyCamera, withWhiteBalance } from './capture';
@@ -137,11 +141,32 @@ export function sceneLights(l: Lighting): SceneLightView[] {
   ];
 }
 
+// ---- the physical size of a light, and how much it may fall off (shared by the renderer: render/light.ts)
+
+/**
+ * Tangent of the half-angle a light is seen under from the card: its physical size (sceneData LIGHT_SOURCE_MM, by softness, in
+ * equal ratios) over its distance. The ONE number behind the shadow penumbra AND the highlight size. A light at infinity has no
+ * size in mm: its softness is the angle itself. Nothing but a flame or a bulb is sharper than MIN_SOURCE_TAN (a 2.3 degree source).
+ */
+export function lightSourceTan(kind: LightKind, softness: number, distanceMm: number): number {
+  const s = clamp(softness, 0, 1);
+  if (kind === 'sun') return clamp(SUN_TAN[0] * Math.pow(SUN_TAN[1] / SUN_TAN[0], s), MIN_SOURCE_TAN, 0.6);
+  if (!(distanceMm < 1e6)) return clamp(0.06 + 0.26 * s, MIN_SOURCE_TAN, 0.6);
+  const [lo, hi] = LIGHT_SOURCE_MM[kind] ?? LIGHT_SOURCE_MM.lamp;
+  const tiny = kind === 'candle' || kind === 'fairy';
+  return clamp((lo * Math.pow(hi / lo, s)) / Math.max(distanceMm, 1), tiny ? 0.001 : MIN_SOURCE_TAN, 0.6);
+}
+
+/** Largest luminance range (max - min) / mean over the card the main light may cause: its kind's cap (U071) x the unevenness. */
+export function falloffCap(kind: LightKind, unevenness: number): number {
+  return (FALLOFF_CAP[kind] ?? FALLOFF_CAP.lamp) * clamp(unevenness, 0, 1);
+}
+
 // ---- unevenness readout (the SAME tempered model as the renderer; equals RigGpu.flatRange/2 within 0.005)
 
 /**
  * +- fraction of the mean flat-white luminance across the card (5x5 grid incl. corners), after the
- * unevenness cap (range <= 12 % x rig.unevenness). Classic (no rig): 0.
+ * unevenness cap (range <= falloffCap of the main light). Classic (no rig): 0.
  */
 export function cardUnevenness(l: Lighting, canvas: Pick<CanvasSpec, 'widthPx' | 'heightPx' | 'dpi'>): number {
   const r = l.rig;
@@ -159,7 +184,7 @@ export function cardUnevenness(l: Lighting, canvas: Pick<CanvasSpec, 'widthPx' |
       const D = s.distanceMm;
       const far = D >= 1e6;
       const pos: [number, number, number] = [C[0] + dir[0] * D, C[1] + dir[1] * D, C[2] + dir[2] * D];
-      const a = D * (0.06 + 0.26 * clamp(s.softness, 0, 1));
+      const a = far ? 0 : D * lightSourceTan(s.kind, s.softness, D);
       return { I, sinEl: Math.sin(el), far, pos, D2a2: D * D + a * a, a2: a * a, lzC: Math.max(dir[2], 1e-3) };
     });
   const ys: number[] = [];
@@ -183,7 +208,7 @@ export function cardUnevenness(l: Lighting, canvas: Pick<CanvasSpec, 'widthPx' |
   const mean = ys.reduce((a, b) => a + b, 0) / ys.length;
   if (!(mean > 0)) return 0;
   const raw = (Math.max(...ys) - Math.min(...ys)) / mean;
-  const capped = Math.min(raw, 0.12 * clamp(r.unevenness, 0, 1));
+  const capped = Math.min(raw, falloffCap(r.key.kind, r.unevenness));
   return capped / 2;
 }
 
