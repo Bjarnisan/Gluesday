@@ -11,6 +11,8 @@ export interface Creased {
 export interface CreaseLine {
   /** material mm */
   pts: [number, number][];
+  /** The mesh points they stand for. */
+  ids: number[];
   /** 0..1, how sharply the sheet was bent there */
   s: number;
   mountain: boolean;
@@ -72,7 +74,7 @@ export function creaseLines(st: Creased): CreaseLine[] {
     const pts = ids.map((i) => [m[i * 2], m[i * 2 + 1]] as [number, number]);
     for (let it = 0; it < 4; it++)
       for (let i = 1; i < pts.length - 1; i++) pts[i] = [(pts[i - 1][0] + 2 * pts[i][0] + pts[i + 1][0]) / 4, (pts[i - 1][1] + 2 * pts[i][1] + pts[i + 1][1]) / 4];
-    lines.push({ pts, s: (sum / count) * Math.min(1, 0.45 + count / 14), mountain: sign > 0 });
+    lines.push({ pts, ids, s: (sum / count) * Math.min(1, 0.45 + count / 14), mountain: sign > 0 });
   }
   return lines;
 }

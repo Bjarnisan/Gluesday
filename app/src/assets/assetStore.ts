@@ -5,6 +5,8 @@
 import type { AssetKind, AssetMeta, ID } from '../model/types';
 import { newId } from '../util/random';
 import { startDecode } from '../glitter/deposit/cache';
+import { startBake } from '../crumple/maps';
+import { CREASE_MIME } from '../crumple/record';
 
 /** Mime of a glitter deposit (glitter/model.ts GLITTER_MIME; repeated here so the store pulls in no more than the cache). */
 const GLITTER_MIME = 'application/x-gluesday-glitter';
@@ -67,6 +69,7 @@ export function registerAsset(meta: AssetMeta, blob: Blob): void {
   entries.set(meta.id, { meta, blob });
   // glitter slice: a deposit starts decoding at once, so it is usually ready before the first frame that draws it
   if (meta.mime === GLITTER_MIME) void startDecode(meta.id, blob);
+  if (meta.mime === CREASE_MIME) void startBake(meta.id, blob);
   emit();
 }
 

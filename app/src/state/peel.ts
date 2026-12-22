@@ -12,6 +12,7 @@ import { beneathMarks, capPeels, liftedBy, peelMarksFor, pieceFootprint, tornMar
 import type { PeelMark, Project } from '../model/types';
 import { isCut } from '../fx/intent';
 import { tearOf } from '../fx/tear';
+import { lettingGo } from './letGo';
 import { reportTug, storedMode } from './mode';
 import { recordLooseMoves } from './moveRecorder';
 
@@ -87,6 +88,7 @@ export function peelsOfEdit(prev: Project, next: Project, continuing = false, no
 
 /** `next` with the marks of the edit added (the same object when it leaves none). */
 export function withPeels(prev: Project, next: Project, continuing = false): Project {
+  if (lettingGo()) return next; // (it came off by itself)
   next = lockForKeeps(prev, next);
   recordLooseMoves(prev, next, continuing); // loose pieces' moves, for 'as if glued all along' (state/moveRecorder.ts)
   const add = peelsOfEdit(prev, next, continuing);

@@ -16,6 +16,7 @@ import { getPaperType } from '../model/papers';
 import { layerScaleXY } from '../engine/layerGeometry';
 import { GLITTER_INKS } from '../glitter/model';
 import { hashSeed } from '../util/random';
+import { letterOf, type FallenLetters } from '../state/letGo';
 import { tearOf, type Tear } from '../fx/tear';
 import { ownCorner, tornPath } from '../fx/torn';
 import { paperFx } from '../fx/paperFx';
@@ -46,6 +47,8 @@ export interface RecordContext {
   hold?: boolean;
   /** Pieces that arrive were in the hand already (the first paste after Ctrl+X): nothing is cut. */
   held?: boolean;
+  /** What leaves came off by itself (state/letGo.ts): it lies there whole. With the letters that fell off lettering that stays. */
+  fell?: FallenLetters;
   /** 0 calm .. 1 fed up (discard.ts moodFrom). */
   mood?: number;
 }
@@ -192,11 +195,18 @@ export function recordDesk(prev: Project, next: Project, ctx: RecordContext = {}
       }),
     };
   };
-  const discard = (l: Layer): void => {
+  const discard = (l: Layer, letters?: readonly string[]): void => {
     if (!isPaperPiece(l)) return;
+    const of = ctx.outlineOf?.(l.id);
+    const built = letters && of ? { ...of, pieces: of.pieces.filter((p) => letters.includes(/\d+$/.exec(p.key)?.[0] ?? '')) } : of;
     // (the piece itself leaves, at the size it has now: the size it was cut at only says what was trimmed off)
-    const d = describePiece(prev, { ...l, cutScale: undefined }, ctx.outlineOf?.(l.id));
+    const d = describePiece(prev, { ...l, cutScale: undefined }, built);
     if (!d) return;
+    if (ctx.fell) {
+      const ink = inkOn(prev, l);
+      add({ k: 'discard', of: letters ? letterOf(l.id, letters[0]) : l.id, how: d.out.length > 1 ? 'scattered' : 'aside', tool: d.tool, paper: d.paper, out: d.out, ...(l.transform.flipX ? { flip: true as const } : {}), ...(ink.length && !letters ? { ink } : {}) }, { p: prev, l }, l.id, l.seed, 'fell', letters?.[0] ?? '');
+      return;
+    }
     const look = resolveLook(prev, l);
     const ink = inkOn(prev, l);
     const n = nextNo(desk);
@@ -227,6 +237,11 @@ export function recordDesk(prev: Project, next: Project, ctx: RecordContext = {}
     if (ctx.hold) continue;
     if (isPaperPiece(l)) discard(l);
     else if (l.kind === 'tape') add({ k: 'tape', of: l.id, what: 'wad', tape: l.tape, c: l.color, w: l.widthMm, l: l.lengthMm }, { p: prev, l }, l.id, l.seed);
+  }
+
+  for (const [id, letters] of Object.entries(ctx.fell ?? {})) {
+    const l = before.get(id);
+    if (l && after.has(id)) for (const k of letters) discard(l, [k]);
   }
 
   let gluing: { glue: GlueTypeId; of: ID } | null = null;

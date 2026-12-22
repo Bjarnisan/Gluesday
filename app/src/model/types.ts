@@ -10,6 +10,7 @@
 import type { GroupSet } from './groups'; // (type only: groups.ts imports these types back)
 import type { StickerAttr } from './sticker';
 import type { Desk } from '../desk/types';
+import type { CardCrease } from '../crumple/record';
 import type { Opening } from './pages'; // (type only: pages.ts imports these types back)
 
 export type ID = string;
@@ -864,8 +865,8 @@ export interface CaptureProjectView {
   lighting: { rig?: RigWhite };
 }
 
-/** 'glitter' = a glitter layer's deposit (binary, not a picture: the picture lists must skip it). */
-export type AssetKind = 'source' | 'mask' | 'generated' | 'reference' | 'texture' | 'thumbnail' | 'glitter';
+/** 'glitter' = a glitter layer's deposit, 'crease' = a crumpled sheet (binary, not pictures: the picture lists must skip them). */
+export type AssetKind = 'source' | 'mask' | 'generated' | 'reference' | 'texture' | 'thumbnail' | 'glitter' | 'crease';
 
 export interface AssetMeta {
   id: ID;
@@ -975,6 +976,8 @@ export interface Project {
   pieceDefaults?: PieceDefaults;
   /** Peel marks left by lifted glued pieces (model/peelMarks.ts). Absent = none; never an empty list. */
   peels?: PeelMark[];
+  /** The card was crumpled and smoothed out again (crumple/record.ts): belongs to the sheet, so to all its pages. Absent = never. */
+  crease?: CardCrease;
   /** Dry-fit moves kept with the card (DOC-089): where loose pieces sat when a move began. Capped at 200; absent = none. */
   dryFitMoves?: { layerId: ID; footprint: { x: number; y: number; rotation: number; w: number; h: number } }[];
   /** Editing mode (state/mode.ts): 'dry-fit' | 'stuck' | 'keeps'. Absent = derived from the pieces' glue as before. */

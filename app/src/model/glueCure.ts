@@ -66,6 +66,8 @@ const GRIP: Record<GlueTypeId, number> = {
   'foam-pads': 0.15,
   'tape-corners': 0.4,
 };
+/** How firmly a glue laid `ageSeconds` ago holds, 0..1: a third of its strength while it is wet, all of it once set. */
+export const glueGrip = (glue: GlueTypeId, ageSeconds: number): number => (GRIP[glue] ?? 0) * (0.3 + 0.7 * cureFraction(glue, ageSeconds));
 
 /**
  * How much of the worst damage a peel by this hand does, 1 (clumsiest) .. 0 (God-like): the rate of the 'tidy.peel'

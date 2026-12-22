@@ -9,7 +9,7 @@ import { Cloth, makeSheet, mulberry, type Sheet } from './sim';
 const KEEP = 0.68;
 const DEAD = 0.18;
 /** Side of a triangle for a 5 x 7 inch card (mm); a larger card gets larger ones, so the time stays the same. */
-export const STEP_MM = 2.7;
+export const STEP_MM = 2.95;
 export const stepFor = (w: number, h: number): number => STEP_MM * Math.sqrt((w * h) / (127 * 177.8));
 
 export type Phase = 'squeeze' | 'open' | 'smooth';
@@ -66,11 +66,18 @@ function grip(rnd: () => number, count: number): Plate[] {
   });
 }
 
-export function runStory(input: StoryInput, emit: (f: StoryFrame) => void): StoryResult {
+/** Told on the way: the flat sheet before its first frame, and how sharply each hinge was bent once the ball is made. */
+export interface StoryNews {
+  sheet?(s: Sheet): void;
+  ball?(s: Sheet, peak: Float32Array): void;
+}
+
+export function runStory(input: StoryInput, emit: (f: StoryFrame) => void, tell: StoryNews = {}): StoryResult {
   const { w, h, seed } = input;
   const big = Math.sqrt((w * h) / (127 * 177.8));
   const sheet = makeSheet(w, h, input.step ?? stepFor(w, h), seed);
   const cloth = new Cloth(sheet, input.solid, seed + 1);
+  tell.sheet?.(sheet);
   const { mat, bend } = sheet;
   const n = cloth.n;
   const m = n * 3;
@@ -94,7 +101,7 @@ export function runStory(input: StoryInput, emit: (f: StoryFrame) => void): Stor
       if (d < 1) poke[i] += push * (1 - d * d);
     }
   }
-  const SQ = 1000;
+  const SQ = 880;
   const phase1 = rnd() * 6, phase2 = rnd() * 6;
   for (let s = 1; s <= SQ; s++) {
     const t = s / SQ;
@@ -133,9 +140,10 @@ export function runStory(input: StoryInput, emit: (f: StoryFrame) => void): Stor
       },
       { plastic: 0.25, contact: 0.8, keep: 0.8, iters: 6, max: 1.2 * big },
     );
-    if (s % 8 === 0) snap('squeeze', t);
+    if (s % 7 === 0) snap('squeeze', t);
   }
   const peak = Float64Array.from(cloth.peak);
+  tell.ball?.(sheet, Float32Array.from(peak));
 
   // ---- open out: pulled by the edges; every crease keeps part of its angle, the weak ones none
   const kept = (p: number, share: number) => Math.sign(p) * Math.max(0, Math.abs(p) - DEAD * share) * (1 - (1 - KEEP) * share);
@@ -166,7 +174,7 @@ export function runStory(input: StoryInput, emit: (f: StoryFrame) => void): Stor
   for (let i = 0; i < n; i++) hold[i] = HOLD * ease(Math.hypot(w / 2 - Math.abs(mat[i * 2]), h / 2 - Math.abs(mat[i * 2 + 1])) / (40 * big));
   const pinch: { i: number; up: number }[] = [];
   for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-    const up = (10 + 24 * rnd()) * big, r = (16 + 14 * rnd()) * big;
+    const up = (18 + 20 * rnd()) * big, r = (16 + 14 * rnd()) * big;
     for (let i = 0; i < n; i++) {
       const d = Math.hypot(mat[i * 2] - (sx * w) / 2, mat[i * 2 + 1] - (sy * h) / 2) / r;
       if (d < 1) pinch.push({ i: i * 3 + 2, up: up * (1 - d) });
@@ -182,7 +190,7 @@ export function runStory(input: StoryInput, emit: (f: StoryFrame) => void): Stor
     }
   };
   wanted.set(cloth.rest);
-  const OP = 480;
+  const OP = 400;
   for (let s = 1; s <= OP; s++) {
     const t = s / OP;
     const share = 0.72 * ease(t * 1.6);
@@ -205,12 +213,12 @@ export function runStory(input: StoryInput, emit: (f: StoryFrame) => void): Stor
       },
       { plastic: pinching > 0.05 ? 0.2 : 0, contact: t < 0.4 ? 0.35 : 0, keep: 0.86, iters: 6, max: 1.6 * big },
     );
-    if (s % 10 === 0) snap('open', t);
+    if (s % 8 === 0) snap('open', t);
   }
 
   // ---- smooth: two strokes of the palm; under it the sheet is pressed down and the creases give a little
   const smoothed = new Float32Array(peak.length);
-  const settleShare = (k: number, share: number) => share - 0.45 * corner[k] * Math.min(1, share);
+  const settleShare = (k: number, share: number) => share - 0.65 * corner[k] * Math.min(1, share);
   const SM = 170;
   STROKES.forEach(([x0, y0, x1, y1], stroke) => {
     for (let s = 1; s <= SM; s++) {

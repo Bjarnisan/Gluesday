@@ -1,0 +1,206 @@
+/**
+ * Draws the creases of a crumpled card. What lay on the card when it was crumpled is creased with it: those pieces come first in
+ * nearly every card, so the creases are drawn once, after the last of them. A creased piece that comes later (moved up, or moved to
+ * another place: its creases go with it) gets its own pass over just the pixels it covered. Everything put on afterwards is drawn
+ * later and lies on top.
+ *
+ * Nothing here runs, compiles or allocates for a card without creases.
+ */
+import type { CreaseMap } from '../crumple/bake';
+import { creaseMap, startBake } from '../crumple/maps';
+import { creaseView, type CardCrease } from '../crumple/record';
+import { getAssetBlob } from '../assets/assetStore';
+import { layerScaleXY } from '../engine/layerGeometry';
+import type { ID, Project, Transform } from '../model/types';
+import { mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate, type GLKit, type Mat3, type Program } from './glkit';
+import { CREASE_FS, CREASE_VS } from './shaders/crease';
+
+const place = (t: Transform): Mat3 => {
+  const [sx, sy] = layerScaleXY(t);
+  return mat3Mul(mat3Mul(mat3Translate(t.x, t.y), mat3Rotate(t.rotation)), mat3Scale(t.flipX ? -sx : sx, sy));
+};
+const same = (a: Transform, b: Transform): boolean => a === b || (a.x === b.x && a.y === b.y && a.rotation === b.rotation && a.scale === b.scale && (a.aspect ?? 1) === (b.aspect ?? 1) && a.flipX === b.flipX);
+
+/**
+ * After which layers (by place in `ids`) a pass is due. `from`: the first layer of the run, -1 = the card itself is in it;
+ * `moved`: where the piece was, when it is not there any more.
+ */
+export interface CreaseRun {
+  after: number;
+  from: number;
+  moved?: { was: Transform; is: Transform };
+}
+export function creaseRuns(at: CardCrease['at'], layers: readonly { id: ID; transform: Transform }[]): CreaseRun[] {
+  const runs: CreaseRun[] = [];
+  let first = -1;
+  while (first + 1 < layers.length && at[layers[first + 1].id] && same(at[layers[first + 1].id], layers[first + 1].transform)) first++;
+  runs.push({ after: first, from: -1 });
+  for (let i = first + 1; i < layers.length; i++) {
+    const was = at[layers[i].id];
+    if (!was) continue;
+    if (!same(was, layers[i].transform)) runs.push({ after: i, from: i, moved: { was, is: layers[i].transform } });
+    else {
+      let end = i;
+      while (end + 1 < layers.length && at[layers[end + 1].id] && same(at[layers[end + 1].id], layers[end + 1].transform)) end++;
+      runs.push({ after: end, from: i });
+      i = end;
+    }
+  }
+  return runs;
+}
+
+/** Several times crumpled: the new creases over what is left of the older ones. */
+function merged(maps: CreaseMap[]): CreaseMap {
+  const top = maps[maps.length - 1];
+  const fit = maps.filter((m) => m.width === top.width && m.height === top.height);
+  if (fit.length < 2) return top;
+  const data = new Float32Array(top.data);
+  fit.slice(0, -1).forEach((m, k) => {
+    const left = 0.65 ** (fit.length - 1 - k);
+    for (let i = 0; i < data.length; i += 4) {
+      data[i] += m.data[i] * left;
+      data[i + 1] += m.data[i + 1] * left;
+      data[i + 2] += m.data[i + 2] * left;
+      data[i + 3] = Math.min(data[i + 3], m.data[i + 3]);
+    }
+  });
+  return { ...top, data };
+}
+
+export interface CreaseFrame {
+  project: Project;
+  view: Mat3;
+  pxPerMm: number;
+  setRig(p: Program): void;
+  /** Height so far, up to date, and the size of the frame. */
+  heights: WebGLTexture;
+  size: [number, number];
+  /** Copies the heights as they are now into `to`. */
+  copyHeights(to: WebGLFramebuffer): void;
+}
+
+export class CreasePass {
+  private tex: { key: string; tex: WebGLTexture; w: number; h: number } | null = null;
+  private before: { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number } | null = null;
+
+  constructor(private readonly kit: GLKit, private readonly half: boolean) {}
+
+  /** The creases as a texture; null while they are being read (a frame follows as soon as they are, crumple/maps.ts). */
+  private texture(c: CardCrease): WebGLTexture | null {
+    const maps: CreaseMap[] = [];
+    for (const id of c.sheets) {
+      const m = creaseMap(id);
+      if (m) maps.push(m);
+      else if (m === undefined) {
+        const blob = getAssetBlob(id);
+        if (blob) void startBake(id, blob);
+        return this.tex && c.sheets.length > 1 ? this.tex.tex : null;
+      }
+    }
+    if (!maps.length) return null;
+    const key = c.sheets.join();
+    if (this.tex?.key === key) return this.tex.tex;
+    const gl = this.kit.gl;
+    if (this.tex) gl.deleteTexture(this.tex.tex);
+    const m = merged(maps);
+    const tex = gl.createTexture()!;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, m.width, m.height, 0, gl.RGBA, gl.FLOAT, m.data);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    this.tex = { key, tex, w: m.width, h: m.height };
+    return tex;
+  }
+
+  /** Notes the heights before a run of pieces that needs a pass of its own. */
+  note(f: CreaseFrame): void {
+    const { gl } = this.kit;
+    const [w, h] = f.size;
+    if (!this.before || this.before.w !== w || this.before.h !== h) {
+      this.freeBefore();
+      const tex = gl.createTexture()!;
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, this.half ? gl.RGBA16F : gl.RGBA8, w, h);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      const fbo = gl.createFramebuffer()!;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      this.before = { tex, fbo, w, h };
+    }
+    f.copyHeights(this.before.fbo);
+  }
+
+  draw(f: CreaseFrame, run: CreaseRun): void {
+    const { kit } = this;
+    const { gl } = kit;
+    const c = f.project.crease!;
+    const map = this.texture(c);
+    if (!map) return;
+    const { widthPx: W, heightPx: H } = f.project.canvas;
+    const { fx, fy, up } = creaseView(c, f.project.opening?.open, f.project.opening?.fold);
+    // canvas px now -> canvas px when it was crumpled -> uv (mirrored on the other side of the paper)
+    let toMap = mat3Scale(1 / W, 1 / H);
+    toMap = mat3Mul(mat3Mul(mat3Translate(fx ? 1 : 0, fy ? 1 : 0), mat3Scale(fx ? -1 : 1, fy ? -1 : 1)), toMap);
+    const turn = [fx ? -1 : 1, 0, 0, fy ? -1 : 1];
+    if (run.moved) {
+      const back = mat3Mul(place(run.moved.was), mat3Invert(place(run.moved.is)));
+      toMap = mat3Mul(toMap, back);
+      // slope (a row vector) goes with the inverse transpose of the way there: grad_now = back^T grad_then
+      const [a, b, , d, e] = back;
+      const [m0, , , m3] = turn;
+      turn.splice(0, 4, a * m0, d * m0, b * m3, e * m3);
+    }
+    try {
+      const p = kit.program('render-crease', CREASE_VS, CREASE_FS);
+      p.use();
+      f.setRig(p);
+      p.tex('u_map', map)
+        .tex('u_hread', f.heights)
+        .tex('u_before', run.from < 0 ? f.heights : this.before!.tex)
+        .f('u_masked', run.from < 0 ? 0 : 1)
+        .mat3('u_view', f.view)
+        .f('u_size', W, H)
+        .mat3('u_toMap', toMap)
+        .f('u_turn', turn[0], turn[1], turn[2], turn[3])
+        .f('u_up', up * c.relief)
+        .f('u_pxPerMm', f.pxPerMm)
+        .f('u_mapMm', W / f.pxPerMm, H / f.pxPerMm, W / f.pxPerMm / this.tex!.w)
+        .f('u_crack', up < 0 ? 0.5 : 1);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.DST_COLOR, gl.ZERO);
+      p.f('u_pass', 0);
+      kit.drawQuad();
+      gl.blendEquation(gl.MAX);
+      p.f('u_pass', 1);
+      kit.drawQuad();
+    } catch (e) {
+      console.error('creases failed', e);
+    } finally {
+      gl.blendEquation(gl.FUNC_ADD);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    }
+  }
+
+  private freeBefore(): void {
+    if (!this.before) return;
+    this.kit.gl.deleteTexture(this.before.tex);
+    this.kit.gl.deleteFramebuffer(this.before.fbo);
+    this.before = null;
+  }
+
+  /** The card on screen has no creases (any more). */
+  rest(): void {
+    this.freeBefore();
+    if (this.tex) this.kit.gl.deleteTexture(this.tex.tex);
+    this.tex = null;
+  }
+}
