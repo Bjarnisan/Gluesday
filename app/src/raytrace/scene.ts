@@ -99,7 +99,9 @@ export interface RtMaterial {
   /** A dome is shaded with this many times its slope. */
   dome?: number;
   /** The colour on the other side of a see-through sheet, at the same uv: light that crosses it is dimmed by the darker of the two. */
-  behind?: { color: V3; texture?: number };
+  behind?: { color: V3; texture?: number; /** Where in that picture, from this side's uv: u0, its step, v0, its step (absent: the same place). */ uv?: [number, number, number, number] };
+  /** Photo: it is on a page that does not lie flat. World to the page as it lies, three rows of four (shape/standing.ts leafAt). */
+  leaf?: readonly number[];
 }
 
 /** How the picture on the face is printed; the picture itself already holds the continuous tone on the sheet. */

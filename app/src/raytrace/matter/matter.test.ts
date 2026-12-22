@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { tornBand } from '../materials';
 import type { RtMaterial, RtMesh, V3 } from '../scene';
 import { denoiseWgsl, traceWgsl } from '../shaders';
+import { NEEDS } from '../photo/needs';
 import { backPage, pageInk } from './backPage';
 import { DRIED, brushedOut, domed } from './bead';
 import { MATS, MAT_SLOPE, fibreMat, matTexels } from './fibres';
@@ -230,7 +231,9 @@ describe('what shiny things mirror in a photo', () => {
     const photo = traceWgsl('photo');
     expect(photo).toContain('gleam = min(vec3f(1.0), gMirror');
     expect(photo.match(/gleamL\(/g)).toHaveLength(2); // (what it is, and one place that asks)
-    expect(photo).toContain('sky += gleam * gleamL(o, d)');
+    // (the room's own direction: on a page that stands the ray is in the page's)
+    expect(photo).toContain('sky += gleam * gleamL(oW, dW)');
+    expect(traceWgsl('photo', new Set(NEEDS.filter((n) => n !== 'leaf')))).toContain('sky += gleam * gleamL(o, d)');
   });
 });
 
@@ -264,5 +267,15 @@ describe('an edge under clear glue', () => {
     expect(photo).toContain('bed = vec4f(e.p, over.deep)');
     expect(photo).toContain('solidBelow(bed.xyz');
     expect(traceWgsl('live')).not.toContain('solidBelow');
+  });
+});
+
+describe('glitter card', () => {
+  it('is dyed flakes with undyed ones among them, and none gives back more light than it gets', () => {
+    const photo = traceWgsl('photo');
+    expect(photo).toContain('s.R = cardGlow(k, dye, bare)');
+    expect(photo).toContain('c * min(1.0, 0.95 / max(c.x, max(c.y, c.z)))');
+    expect(photo).toContain('chipMirrors(select(dye, vec3f(0.92), bare)');
+    expect(traceWgsl('live')).not.toContain('cardGlow');
   });
 });

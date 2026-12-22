@@ -277,7 +277,7 @@ fn surfaceAt(m0: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b:
       // (no greying: in a bright window a greyed red chip mirrors pink)
       col = min(col * (0.75 + 0.5 * f.bright) * (1.0 - 0.55 * f.dark), vec3f(0.97));
       if (f.glint > 0.0 && P.lightCount > 0u) {
-        let lamp = scn.lights[0];
+        let lamp = /*?leaf*/lampIn(/*!*/scn.lights[0]/*?leaf*/)/*!*/;
         let to = select(lamp.dir, normalize(lamp.center - p), lamp.kind < 1.5);
         ns = normalize(mix(ns, normalize(to + wo + vec3f(0.15 * f.tilt, 0.0)), f.glint));
         nd = normalize(mix(nd, nOut, f.glint));

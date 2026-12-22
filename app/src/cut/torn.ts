@@ -30,6 +30,7 @@ import { analyzeRaw, arcAt, planStrokes } from './path';
 import { GRAIN_PULL_MAX_MM, getPaperGrain } from '../model/grain';
 import { grainFactor, type ToolContext } from './context';
 import { insideField, ringHalfWidths } from './width';
+import { ladderToResearch } from '../model/skill';
 import { inradius } from './region';
 import { grainAlong, grossAmplitudeScale, grossHalfBandMm, TOOL_FACTOR, roughFactor, wanderGain, type Level7 } from './scale';
 import { ArcDrift, bumpProfile, grossPool, legacyWander, LATERAL_CAP_FRAC, nearestVertex, row, softCap, toolSkill } from './toolRegion';
@@ -470,6 +471,10 @@ function lostRuns(all: readonly Vec2[], kept: readonly Vec2[], min: number): [nu
   }
   return runs;
 }
+
+/** Mean width of the pale core a tear shows on this paper by this hand, mm (`dyed`: the sheet shows its own dye and no print). */
+export const tornCoreMm = (paper: { tearCoreMm: number }, look: { cut: { skill: number } }, dyed: boolean): number =>
+  paper.tearCoreMm * atLevelS(ladderToResearch(look.cut.skill), TORN.core) * (dyed ? 0.5 : 1);
 
 /** Level table value (no human / physics factor). */
 function atLevelS(s: number, v: Level7): number {

@@ -601,6 +601,13 @@ export class LayerBuilder {
       if (layer.written.strokes) pieces.push(...(await buildDrawn(project, layer, layer.written.strokes, ctx, inkPx)));
       else pieces.push(await buildWritten(project, layer, ctx, inkPx, hashString(key)));
     }
+    // fetched back from the desk (build/keptPiece.ts, loaded only for such a layer): before stains and burns, which lie on it
+    const kept = layer.fromDesk;
+    if (kept && (kept.text === undefined || (layer.kind === 'text' && layer.text === kept.text))) {
+      const { keptPieces } = await import('./keptPiece');
+      const kpmm = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;
+      pieces.splice(0, pieces.length, ...keptPieces(pieces, { map: kept, buildScale, pxPerMm: kpmm, tag: `d${hashString(JSON.stringify(kept))}` }));
+    }
     // what spilt cocoa left on it (build/spillPiece.ts, loaded only for a stained layer)
     if (layer.spill) {
       const { spillPieces } = await import('./spillPiece');

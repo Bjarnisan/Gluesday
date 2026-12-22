@@ -7475,6 +7475,14 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: G11 UI tests.
 - Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `app/src/desk/`, DeskLayer and DeskBroom mounted in `Viewport.tsx`; tests `desk/__tests__/{controls,motion,place,session,shapes}`. 
 
+**Owner, 22 Dec · Fetch a thrown-away piece back** — *Partly met* (owner: team/desk-scraps) · user (number to be given at merge)
+
+- "Should you be able to pick up pieces from the desk and use them again?" "Yes, as it lies there" ("Like a real desk. Torn stays torn").
+- A deleted piece is dragged from the desk back onto the card and glued down as it lay: turned as it lay, only the torn half or letter that was taken, a crumpled ball flattened with its creases. One undo step. Also from the broom and the desk's right-click menu ("Put back on the card: …"). Escape or letting go off the card leaves it.
+- The torn edge is the same on the desk and on the card: a pale core on a printed piece, hardly any rim on a piece that shows only its own colour (as the program's own tear cut draws it).
+- Check: `desk/__tests__/putBack.test.ts`; headless browser at 1440 (Daycare) and 1024 (Master), desk and card side by side.
+- Missing: not by dragging in 3D paper and Ray traced; offcuts, tape wads and backings cannot be taken; a half or a letter comes back without the pen lines drawn on the piece; creases are drawn on the piece, not simulated like the card's; pieces thrown away before this cannot be taken; the dents of pieces that lay on top are not kept; in the tilted views a fetched half shows no core along its tear.
+
 **DOC-206 · 'Scraps in the picture' toggle** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
 - Scraps are not in exports or captured photos by default; a per-card 'Scraps in the picture' toggle (Render tab, Camera > Table) turns the table on and widens the card framing margin so nearby scraps are in shot; surrounds without a table never show scraps.
@@ -8538,7 +8546,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Deduced: off at first; one shared set of hands for the whole program, cut at the card's skill level; they never catch the pointer or hide what must be clicked; none with less motion.
 - Source: review site, 22 Dec: "Make it an option. Will have to add hand for all the other stuff as well then".
 - Check: a film of each animation with the switch on; pictures unchanged with it off.
-- Evidence so far: three example films (3143fb19).
+- Evidence so far: three example films (3143fb19). Steps 1 and 2 of 5 (branch team/hands): the switch and the card colour in the View menu, the crumple film, and laying, dropping, sticking, taping and moving pieces. Which hand does what, or why none: docs/HANDS.md. Tests: app/src/hands/__tests__, app/src/fx/__tests__/placeHands.test.ts. Open: steps 3 (tools), 4 (deleting), 5 (receiver pages and films).
 
 ### Superseded in UI
 

@@ -11,12 +11,12 @@ import type { Project } from '../../../model/types';
 import { pxPerMm } from '../../../model/units';
 import { mulberry32 } from '../../../util/random';
 import type { RtCamera, RtMaterial, RtScene, V3 } from '../../scene';
-import { ANGLES, aim } from '../camera';
+import { ANGLES, aim, type Body as CardBody, type PhotoAngle } from '../camera';
 import { crumbs, scrap, shaving, thread, type Bit, type CutEdge } from './bits';
 import { crayon, glueBottle, glueStick, needle, scissors } from './tools';
 import { linear, stuff, type Body } from './mesh';
 import { FLAT, pencil, woodTexture } from './pencil';
-import { place, type Footprint, type Ground, type Pose } from './place';
+import { fromOutline, outline, place, type Footprint, type Ground, type Pose } from './place';
 
 /** The table's top under the card (table.ts GAP_MM). */
 const TABLE = -0.05;
@@ -29,6 +29,8 @@ export interface ThingsAt {
   /** The way from the card to the main lamp (any length); none = straight above. */
   lamp?: V3;
   mat: WorkMat | null;
+  /** A card that is not one sheet lying there (shape/standing.ts): its points, and the first ready picture of it. */
+  stands?: { body: CardBody; angle: PhotoAngle; aspect: number };
 }
 
 /** What the card is made of and how: its colours and shapes, and which tools it took. */
@@ -87,6 +89,14 @@ export function seenFrom(camera: RtCamera, z: number): (x: number, y: number) =>
   };
 }
 
+/** Where a card that stands or lies open is on the table, with what it hides from the camera: a thing there would be under it or not seen. */
+export function covered(points: readonly V3[], eye: V3): [number, number][] {
+  return outline(points.flatMap((p): [number, number][] => {
+    const k = (eye[2] - TABLE) / (eye[2] - p[2]);
+    return p[2] < 0.8 * eye[2] ? [[p[0], p[1]], [eye[0] + (p[0] - eye[0]) * k, eye[1] + (p[1] - eye[1]) * k]] : [[p[0], p[1]]];
+  }));
+}
+
 interface Thing {
   body: Body;
   foot: Footprint;
@@ -97,10 +107,13 @@ export function addThings(rt: RtScene, project: Project, at: ThingsAt): Pose[] {
   const rnd = mulberry32(Math.floor(hash01(project.id, 'things') * 2 ** 31));
   const wood = rt.textures.push(woodTexture(rnd)) - 1;
   const lamp = at.lamp ?? [0, 0, 1], up = Math.max(0.25 * Math.hypot(...lamp), lamp[2]) || 1;
+  const { stands } = at, camera = stands ? aim(stands.angle, w, h, at.top, stands.aspect, lamp[0], stands.body) : aim(ANGLES[0], w, h, at.top, w > h ? 4 / 3 : 3 / 4, lamp[0]);
+  const over = stands && covered(stands.body.points, camera.eye);
   const ground: Ground = {
     w, h,
+    from: over && ((x, y) => fromOutline(over, x, y)),
     shadow: [-lamp[0] / up, -lamp[1] / up],
-    seen: seenFrom(aim(ANGLES[0], w, h, at.top, w > h ? 4 / 3 : 3 / 4, lamp[0]), TABLE),
+    seen: seenFrom(camera, TABLE),
     under: (x, y, r) => {
       if (!mat) return -1;
       const d = matSdf({ mat }, { x, y });
@@ -148,7 +161,7 @@ export function addThings(rt: RtScene, project: Project, at: ThingsAt): Pose[] {
   const paper = rt.materials.find((m) => m.paper && !m.film && !m.flakeMm && !m.coat && !(m.metal && m.metal > 0));
   const like = (colour: string): RtMaterial => {
     const color = linear(colour);
-    return paper ? { ...paper, color, texture: undefined, skin: undefined, behind: undefined, print: undefined } : stuff(color, 0.5, 0.04, { thicknessMm: 0.25 });
+    return paper ? { ...paper, color, texture: undefined, skin: undefined, behind: undefined, print: undefined, leaf: undefined } : stuff(color, 0.5, 0.04, { thicknessMm: 0.25 });
   };
   const many = 2 + (rnd() < 0.6 ? 1 : 0), heap: Pose[] = [];
   for (let i = 0; i < many; i++) {

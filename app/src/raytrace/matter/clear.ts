@@ -71,7 +71,7 @@ var<private> cockled: f32;   // how much, under the clear body just passed
 /** thr is multiplied by what is left. o, d: the ray, changed when it goes in. */
 fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, thr: ptr<function, vec3f>) -> u32 {
   let ix = tris[i].mat & MAT_IX; let M = matter[ix]; let A = attrs[i]; let w = 1.0 - h.u - h.v; let m = &scn.mats[ix];
-  let ng = normalize(cross(tris[i].e1, tris[i].e2)); let nOut = normalize(A.n0 * w + A.n1 * h.u + A.n2 * h.v);
+  let ng = normalize(/*?leaf*/inDir(/*!*/cross(tris[i].e1, tris[i].e2)/*?leaf*/)/*!*/); let nOut = normalize(/*?leaf*/inDir(/*!*/A.n0 * w + A.n1 * h.u + A.n2 * h.v/*?leaf*/)/*!*/);
   let uv = vec2f(A.u0, A.v0) * w + vec2f(A.u1, A.v1) * h.u + vec2f(A.u2, A.v2) * h.v;
   // (for clear matter the row reads: kind, index, milk per mm, roughness; absorption per mm, share that touches; relief, spread, thickness)
   let ior = M.depth; var eat = vec3f(M.relief, M.dye, M.gloss);
@@ -204,7 +204,7 @@ export const CLEAR_MEET = /* wgsl */ `
 /*?clear*/        if (matter[F.mat & MAT_IX].kind > 1.5) {
           let does = meetClear(h.tri, h, &o, &d, &thr);
           if (does > 1u) { skinHit = does; paint = vec3f(0.5); break; }
-          if (does == 1u) { h.t = 1e-5; h.tri = NONE; }   // (bent: a new ray from here)
+          if (does == 1u) { h.t = 1e-5; h.tri = NONE;/*?leaf*/ oW = outPos(o); dW = outDir(d);/*!*/ }   // (bent: a new ray from here)
           continue;
         }/*!*/
 `;

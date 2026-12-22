@@ -108,7 +108,7 @@ var<private> fibreLod: f32;
 var<private> bed: vec4f;
 fn solidBelow(o: vec3f, d: vec3f, far: f32) -> Hit {
   var h = Hit(0.0, NONE, 0.0, 0.0);
-  for (var i = 0; i < 13; i++) { h = traceRay(o, d, h.t, far, false, h.tri); if (h.tri == NONE || (tris[h.tri].mat & FILM) == 0u) { break; } }
+  for (var i = 0; i < 13; i++) { h = traceRay(/*?leaf*/outPos(/*!*/o/*?leaf*/)/*!*/, /*?leaf*/outDir(/*!*/d/*?leaf*/)/*!*/, h.t, far, false, h.tri); if (h.tri == NONE || (tris[h.tri].mat & FILM) == 0u) { break; } }
   return h;
 }
 /** Does a ray that leaves here towards w get past the higher fibres round it? */
@@ -211,7 +211,7 @@ fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f3
       let h = solidBelow(from_, to_, reach);
       if (h.tri != NONE && (cut == 1 || (tris[h.tri].mat & MAT_IX) == ix)) {
         let T = tris[h.tri]; let A = attrs[h.tri]; let w0 = 1.0 - h.u - h.v;
-        e.p = T.v0 + T.e1 * h.u + T.e2 * h.v; e.n = normalize(A.n0 * w0 + A.n1 * h.u + A.n2 * h.v); e.ng = normalize(cross(T.e1, T.e2));
+        e.p = /*?leaf*/inPos(/*!*/T.v0 + T.e1 * h.u + T.e2 * h.v/*?leaf*/)/*!*/; e.n = normalize(/*?leaf*/inDir(/*!*/A.n0 * w0 + A.n1 * h.u + A.n2 * h.v/*?leaf*/)/*!*/); e.ng = normalize(/*?leaf*/inDir(/*!*/cross(T.e1, T.e2)/*?leaf*/)/*!*/);
         if (cut == 1) { e.mat = T.mat & MAT_IX; e.h = 1.0; return e; }
         uv1 = vec2f(A.u0, A.v0) * w0 + vec2f(A.u1, A.v1) * h.u + vec2f(A.u2, A.v2) * h.v; break;
       }
@@ -293,10 +293,11 @@ export const BODY_STEP = /* wgsl */ `
         let k = chipAt(p.xy, m.extra.x * 1.25, m.fleck.w, 3, 0.95, 0.42, NONE, vec2f(0.0), mat2x2f(0.0, 0.0, 0.0, 0.0));
         var dye = m.color; if (m.layer >= 0) { dye *= textureSampleLevel(atlas, samp, m.uv.xy + uv * m.uv.zw, m.layer, 0.0).rgb; }
         s.k = 0.0; s.T = vec3f(0.0); s.pT = 0.0;
-        if (k.on && walkRand() < CARD_GLOW) { s.m = 0.0; s.F0 = vec3f(0.0); s.pS = 0.0; s.R = CARD_MEAN * cardShare(k) * min(1.5 * dye, vec3f(0.92)); s.n = normalize(nOut - vec3f(0.6 * k.lean * sign(ng.z), 0.0)); s.nd = s.n; }
+        let bare = k.on && cardBare(k);
+        if (k.on && walkRand() < select(CARD_GLOW, BARE_GLOW, bare) + 0.3 * cardLight(dye)) { s.m = 0.0; s.F0 = vec3f(0.0); s.pS = 0.0; s.R = cardGlow(k, dye, bare); s.n = normalize(nOut - vec3f(0.6 * k.lean * sign(ng.z), 0.0)); s.nd = s.n; }
         else if (k.on) {
           var bent = normalize(nOut - vec3f(k.lean * sign(ng.z), 0.0)); if (dot(bent, wo) < 0.05) { bent = nOut; }
-          s.n = bent; s.nd = bent; s.a = CHIP_ROUGH; s.w = 1.0; s.m = 1.0; s.R = vec3f(0.0); s.pS = 1.0; s.F0 = chipMirrors(dye, clamp(dot(bent, wo), 0.0, 1.0), k.deep);
+          s.n = bent; s.nd = bent; s.a = select(CHIP_ROUGH, BARE_ROUGH, bare); s.w = 1.0; s.m = 1.0; s.R = vec3f(0.0); s.pS = 1.0; s.F0 = chipMirrors(select(dye, vec3f(0.92), bare), clamp(dot(bent, wo), 0.0, 1.0), k.deep);
         } else { s.m = 0.0; s.F0 = vec3f(0.0); s.pS = 0.0; s.R = 0.8 * dye; s.n = nOut; s.nd = nOut; }
         if (b == 0u) { sN += vec4f(s.n - ns, 0.0); sA += vec4f(thr / fair * (s.F0 + s.R - col), 0.0); }
       }
