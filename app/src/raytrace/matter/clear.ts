@@ -67,6 +67,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
   let uv = vec2f(A.u0, A.v0) * w + vec2f(A.u1, A.v1) * h.u + vec2f(A.u2, A.v2) * h.v;
   // (for clear matter the row reads: kind, index, milk per mm, roughness; absorption per mm, share that touches; relief, spread, thickness)
   let ior = M.depth; var eat = vec3f(M.relief, M.dye, M.gloss);
+/*?wool*/  if (M.kind == 8.0) { return meetWool(ix, h, o, d, thr); }/*!*/
   if (ng.z < 0.0) { return 0u; }   // the underside: light from the paper is dealt with from above
   if ((M.kind == 2.0 || M.kind == 7.0) && dot(*d, ng) > 0.0) { return 0u; }   // (out through the far flank of a bead: it was inside already)
 /*?chips*/  if (M.kind == 6.0) {
@@ -180,7 +181,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
 `;
 
 /** In filmAt(): what a clear body takes from light that passes on its way to a lamp. No more than its skin mirrors and its milk stops. */
-export const CLEAR_DIMS = /* wgsl */ `/*?clear*/  if (matter[tris[i].mat & MAT_IX].kind == 2.0) { return vec4f(0.0, 0.0, 0.0, (*m).relief.y * (1.0 - 0.94 * exp(-matter[tris[i].mat & MAT_IX].free * max(0.0, A.u0 * (1.0 - u - v) + A.u1 * u + A.u2 * v)))); }/*!*/
+export const CLEAR_DIMS = /* wgsl */ `${WOOL_DIMS}/*?clear*/  if (matter[tris[i].mat & MAT_IX].kind == 2.0) { return vec4f(0.0, 0.0, 0.0, (*m).relief.y * (1.0 - 0.94 * exp(-matter[tris[i].mat & MAT_IX].free * max(0.0, A.u0 * (1.0 - u - v) + A.u1 * u + A.u2 * v)))); }/*!*/
 `;
 
 /** In the loop over the films a ray passes, first thing: `F` is the triangle, `h` the hit. */
@@ -215,4 +216,5 @@ fn leaveClear(e: Exit, ix: u32, thr: ptr<function, vec3f>, again: ptr<function, 
   }
   return false;
 }
-`;
+`;import { WOOL_DIMS } from './wool';
+

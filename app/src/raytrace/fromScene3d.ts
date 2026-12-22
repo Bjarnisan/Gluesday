@@ -8,11 +8,13 @@ import { ambientAt, type Ink3D, type Scene3D, type Sheet3D, type Skin3D, type So
 import { CLEAR_GLUE, GLITTER_GLUE, MILK_GLUE } from '../three/render/markLook';
 import { isGlueMesh, type GlueMesh } from '../three/scene3d/glueMesh';
 import { hardSkin, isSoft, softSkin } from './craft';
+import { WOOL_FIBRE, woolHairs, woolMap, woolThickness } from './matter/wool';
 import { flakeSkin, inkFilm, paintedTriangles, type RtFilm } from './films';
 import { paleFibres, sheetMaterials } from './materials';
 import { DRIED, WET, brushedOut, domed } from './matter/bead';
 import { glueMatter, tapeMatter } from './matter/table';
 import type { Quality } from './quality';
+import { hashSeed } from '../util/random';
 import { finish } from '../util/steps';
 import { edgeSteps, type EdgeBody } from './shape/edges';
 import { filmSide, rimOf, withoutPaintedHairs } from './shape/film';
@@ -261,6 +263,15 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
       const k = hardSkin(skin);
       materials.push({ color: [1, 1, 1], texture: tex(k.tex), transmit: 0, thicknessMm: 0.3, roughness: 0.3, f0: 0.04, tooth: 0, skin: { texture: tex(k.skin), relief: 'whole' } });
       out.push({ ...mesh, indices: index, material: materials.length - 1 });
+      return;
+    }
+    if (photo && skin.wool && skin.part === 'body') {
+      // (a cloud, matter/wool.ts: the mesh says how far it reaches, and at its corners how thick it is)
+      const c = s.color, map = woolMap({ ...mesh, indices: index }, s.mesh.topCount ?? index.length);
+      materials.push({ color: [c[0], c[1], c[2]], texture: tex(map.tex), transmit: 0, thicknessMm: 0.3, roughness: 1, f0: 0, tooth: 0, matter: 'wool', film: { crop: map.box, shadow: true }, behind: { color: [map.low, map.high, 0] } });
+      out.push({ ...mesh, uvs: woolThickness(mesh.positions), indices: index, material: materials.length - 1 });
+      materials.push({ color: [c[0], c[1], c[2]], transmit: 0.45, thicknessMm: WOOL_FIBRE, roughness: 0.5, f0: 0.04, tooth: 0 });
+      out.push({ ...woolHairs({ ...mesh, indices: index }, s.mesh.topCount ?? index.length, hashSeed(s.id)), material: materials.length - 1 });
       return;
     }
     const film = softSkin(skin), top = s.mesh.topCount ?? index.length;

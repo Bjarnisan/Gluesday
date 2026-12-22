@@ -5,6 +5,7 @@ import { denoiseWgsl, traceWgsl } from '../shaders';
 import { DRIED, brushedOut, domed } from './bead';
 import { MATS, MAT_SLOPE, fibreMat, matTexels } from './fibres';
 import { CLEAR, MATTER, MATTER_FLOATS, glueMatter, matterOf, matterRows, photoMaterial, tapeMatter } from './table';
+import { woolHairs, woolMap } from './wool';
 import { COLOURS, DEPTHS, absorptionTable, depthAt, sheetOf, walks } from './walk';
 
 describe('light inside a sheet', () => {
@@ -66,6 +67,51 @@ describe('fibre mats', () => {
   });
 });
 
+describe('smooth card', () => {
+  it('has fine tooth and no lumps: heights averaged over half a mm say next to nothing', () => {
+    const m = 2048, { height: H } = fibreMat(m, MATS.fine, 101), b = Math.round((0.5 * m) / 10), k = Math.floor(m / b);
+    let broad = 0;
+    for (let y = 0; y < k; y++) for (let x = 0; x < k; x++) {
+      let s = 0;
+      for (let j = 0; j < b; j++) for (let i = 0; i < b; i++) s += H[(y * b + j) * m + x * b + i];
+      broad += (s / b / b) ** 2;
+    }
+    // (mm. With swells left in, which looked like a plastered wall in a photo, it was 0.0059)
+    expect(Math.sqrt(broad / k / k)).toBeLessThan(0.0025);
+  });
+
+  it('keeps its tooth in the noise filter of a photo', () => {
+    expect(denoiseWgsl('photo')).toContain('- bx * m.x - by * m.y');
+    expect(denoiseWgsl('live')).not.toContain('nm +=');
+    expect(traceWgsl('photo')).toContain('fibreLod = matLod(pxMm)');
+  });
+});
+
+describe('cotton wool', () => {
+  // a tent, 10 x 10 mm and 4 high, on a card at 1 mm
+  const positions = new Float32Array([0, 0, 1, 10, 0, 1, 10, 10, 1, 0, 10, 1, 5, 5, 5]), normals = new Float32Array(15).map((_, i) => (i % 3 === 2 ? 1 : 0)), indices = new Uint32Array([0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4]);
+  it('has a map of its heights, clear outside of it', () => {
+    const { tex, box, low, high } = woolMap({ positions, indices }, 12);
+    expect([low, high]).toEqual([1, 4]);
+    const at = (x: number, y: number): number => (tex.data[4 * (Math.round(((y - box[1]) / box[3]) * tex.height - 0.5) * tex.width + Math.round(((x - box[0]) / box[2]) * tex.width - 0.5)) + 3] / 255) * high;
+    expect(at(5, 5)).toBeGreaterThan(3.9);
+    expect(at(2.5, 5)).toBeCloseTo(2, 0);
+    expect(at(-0.15, 5)).toBe(0);
+  });
+  it('has the same loose fibres every time, near it and nowhere else', () => {
+    const m = { positions, normals, indices }, a = woolHairs(m, 12, 5);
+    expect(woolHairs(m, 12, 5)).toEqual(a);
+    expect(woolHairs(m, 12, 6).positions).not.toEqual(a.positions);
+    expect(a.indices.length).toBeGreaterThan(1000);
+    for (let i = 0; i < a.positions.length; i++) { expect(Number.isFinite(a.positions[i])).toBe(true); expect(Math.abs(a.positions[i] - 5)).toBeLessThan(5 + 8); }
+  });
+  it('is in a photo of a card that has some, and never in the live picture', () => {
+    expect(traceWgsl('live')).not.toContain('meetWool');
+    expect(traceWgsl('photo', new Set(['clear']))).not.toContain('meetWool');
+    expect(traceWgsl('photo', new Set(['clear', 'wool']))).toContain('return meetWool(');
+  });
+});
+
 describe('which matter a body has', () => {
   it('papers have one, foil and glitter have none in front and are paper behind and at the cut', () => {
     expect(matterOf('construction', 'front')).toBe('woolly');
@@ -99,8 +145,8 @@ describe('which matter a body has', () => {
     const base = { color: [1, 1, 1], transmit: 0, thicknessMm: 0.1 } as unknown as RtMaterial;
     const rows = matterRows([{ ...base, matter: 'glue-dry' }, { ...base, matter: 'tape-masking' }], ['coarse', 'fine']);
     expect([rows[0], rows[MATTER_FLOATS]]).toEqual([2, 3]);
-    // (what light goes into bends it; dye in the paper and loose flakes are no bodies)
-    for (const m of Object.values(CLEAR)) if (m.kind !== 'dye' && m.kind !== 'chips') expect(m.ior).toBeGreaterThan(1.3);
+    // (what light goes into bends it; dye in the paper, loose flakes and loose fibres are no bodies)
+    for (const m of Object.values(CLEAR)) if (m.kind !== 'dye' && m.kind !== 'chips' && m.kind !== 'wool') expect(m.ior).toBeGreaterThan(1.3);
     const hides = (id: 'glue-dry' | 'glue-wet', mm: number): number => 1 - Math.exp(-CLEAR[id].milk * mm);
     expect(hides('glue-dry', 1.5)).toBeLessThan(0.05);
     expect(hides('glue-wet', 0.4)).toBeGreaterThan(0.95);

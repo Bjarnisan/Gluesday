@@ -13,19 +13,21 @@ export interface MatSpec {
   layers: number;
   /** 0 = every direction alike, 1 = all along the machine. */
   along: number;
+  /** Swells broader than this are left out, mm: a smooth sheet has none one could see. */
+  swell: number;
   /** 0..1: how far chalk and fines fill the gaps, and how flat the top is pressed. */
   fill: number;
   press: number;
-  /** Bundles: fibres clump in the water, and the felt presses the clumps into low short ridges. Length and width, mm; high: their spread, mm. */
-  clumps?: { length: number; width: number; high: number };
+  /** Bundles: fibres clump in the water, and the felt presses the clumps into low short ridges. Length and width, mm; high: their spread, mm; swell: broader than this (mm) they are not. */
+  clumps?: { length: number; width: number; high: number; swell: number };
   /** Share of fibres that took up hardly any dye: they stand out pale. */
   pale: number;
   /** How far heights spread (one standard deviation, mm) where two of these mats lie over each other as body.ts lays them. Measured. */
   sd: number;
 }
 export const MATS: Record<'coarse' | 'fine', MatSpec> = {
-  coarse: { length: 1.9, width: 0.027, thick: 0.011, layers: 7, along: 0.25, fill: 0.3, press: 0.25, pale: 0.05, sd: 0.0225 },
-  fine: { length: 0.9, width: 0.018, thick: 0.007, layers: 7, along: 0.2, fill: 0.55, press: 0.5, pale: 0, sd: 0.0205, clumps: { length: 0.32, width: 0.078, high: 0.0155 } },
+  coarse: { length: 1.9, width: 0.027, thick: 0.011, layers: 7, along: 0.25, swell: 0.35, fill: 0.3, press: 0.25, pale: 0.05, sd: 0.0225 },
+  fine: { length: 0.9, width: 0.018, thick: 0.007, layers: 7, along: 0.2, swell: 0.15, fill: 0.55, press: 0.5, pale: 0, sd: 0.0122, clumps: { length: 0.2, width: 0.05, high: 0.007, swell: 0.11 } },
 };
 export const MAT_MM = 10;
 /** Slope and height a byte can hold: +-MAT_SLOPE, +-MAT_HEIGHT mm round the mean. */
@@ -33,7 +35,7 @@ export const MAT_SLOPE = 4;
 export const MAT_HEIGHT = 0.08;
 
 /** Height (mm, mean 0) and tone (-1..1) of an n x n tile. */
-export function fibreMat(n: number, s: MatSpec, seed: number, swellMm = 0.35): { height: Float32Array; tone: Float32Array } {
+export function fibreMat(n: number, s: MatSpec, seed: number): { height: Float32Array; tone: Float32Array } {
   const rnd = mulberry32(seed), k = n / MAT_MM, mask = n - 1;
   const H = new Float32Array(n * n), tone = new Float32Array(n * n);
   const count = Math.round((s.layers * MAT_MM * MAT_MM) / (s.length * s.width));
@@ -68,7 +70,7 @@ export function fibreMat(n: number, s: MatSpec, seed: number, swellMm = 0.35): {
     }
   }
   // only what is higher than its neighbourhood counts: the swells of a sheet come from its other layers
-  const low = blur(H, n, Math.round(swellMm * k));
+  const low = blur(H, n, Math.round(s.swell * k));
   let sd = 0;
   for (let i = 0; i < H.length; i++) { H[i] -= low[i]; sd += H[i] * H[i]; }
   sd = Math.sqrt(sd / H.length);
@@ -83,7 +85,7 @@ export function fibreMat(n: number, s: MatSpec, seed: number, swellMm = 0.35): {
   for (let i = 0; i < H.length; i++) H[i] -= mean;
   if (s.clumps && n >= 512) {
     // the same mat once more, coarse and soft, under the fibres
-    const c = s.clumps, m = n >> 2, soft = blur(fibreMat(m, { ...s, length: c.length, width: c.width, thick: 0.05, layers: 5, along: 0.35, pale: 0, clumps: undefined }, seed + 977, 0.3).height, m, 1);
+    const c = s.clumps, m = n >> 2, soft = blur(fibreMat(m, { ...s, length: c.length, width: c.width, thick: 0.05, layers: 5, along: 0.35, pale: 0, swell: c.swell, clumps: undefined }, seed + 977).height, m, 1);
     let q = 0;
     for (const v of soft) q += v * v;
     const g = c.high / Math.sqrt(q / soft.length);
