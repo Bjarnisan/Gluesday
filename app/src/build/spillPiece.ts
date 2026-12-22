@@ -53,6 +53,26 @@ export function spillSprite(sprite: Sprite, o: SpillOpts): Sprite {
   return alb ? { ...sprite, alb } : sprite;
 }
 
+/**
+ * What the stain multiplies the colour by, over the same pixels, as a picture (white = clean). For whoever must tell the
+ * cocoa from the ink under it (the fifty years view ages the ink and leaves the cocoa brown).
+ */
+export function stainTint(x: number, y: number, w: number, h: number, o: SpillOpts): Uint8ClampedArray | null {
+  const g = decodeSpill(o.map);
+  const out = new Uint8ClampedArray(w * h * 4).fill(255);
+  const t: Tint = { mul: [1, 1, 1], add: [0, 0, 0] };
+  const jitter = o.pxPerMm / o.buildScale;
+  let any = false;
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++) {
+      if (!tintAt(g, (x + i + 0.5) / o.buildScale, (y + j + 0.5) / o.buildScale, (x + i) / o.pxPerMm, (y + j) / o.pxPerMm, jitter, t)) continue;
+      const q = 4 * (j * w + i);
+      for (let c = 0; c < 3; c++) out[q + c] = t.mul[c] * 255;
+      any = true;
+    }
+  return any ? out : null;
+}
+
 /** The card's own stain as two pictures of w x h texels: what its colour is multiplied by, and what is added. */
 export function bakeCardSpill(map: SpillMap, w: number, h: number, texelsPerPx: number, pxPerMm: number): { mul: Uint8ClampedArray; add: Uint8ClampedArray } {
   const g = decodeSpill(map);

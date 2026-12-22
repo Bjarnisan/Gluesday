@@ -52,6 +52,7 @@ uniform vec3 u_glint;
 uniform vec4 u_own;      // mode 1: the piece's own colour and how solid it is (a = 0: as pictured)
 
 uniform sampler2D u_c, u_a, u_m, u_k, u_c2, u_a2, u_m2, u_k2, u_b;
+uniform sampler2D u_s, u_s2;     // what spilt cocoa multiplies the colour by (top, under)
 
 uniform sampler2D u_noise;
 // ---- noise (a seeded 256 x 256 table: the same on every run, and cheap to compile) ------------
@@ -375,13 +376,14 @@ struct Spot {
   float rate, edge, halo, covered;
   int fix;       // old glue left there (a material), or none
   float since;
+  vec3 stain;    // cocoa on it: it is not the ink, and does not fade with it
 };
 
-Spot bare(vec3 a, vec2 p, int cls, float rate) { return Spot(a, a, p, cls, 0, rate, 6.0, 0.0, 0.0, 99, 0.0); }
+Spot bare(vec3 a, vec2 p, int cls, float rate) { return Spot(a, a, p, cls, 0, rate, 6.0, 0.0, 0.0, 99, 0.0, vec3(1.0)); }
 
-Spot fromMaps(sampler2D c, sampler2D a, sampler2D m_, sampler2D k_, vec2 uv, vec2 p, float covered) {
+Spot fromMaps(sampler2D c, sampler2D a, sampler2D m_, sampler2D k_, sampler2D s_, vec2 uv, vec2 p, float covered) {
   vec4 m = texture(m_, uv), k = texture(k_, uv);
-  return Spot(texture(c, uv).rgb, texture(a, uv).rgb, p, byte_(m.r), byte_(k.b), m.a * 2.0, k.r * 10.0, k.g, covered, 99, 0.0);
+  return Spot(texture(c, uv).rgb, texture(a, uv).rgb, p, byte_(m.r), byte_(k.b), m.a * 2.0, k.r * 10.0, k.g, covered, 99, 0.0, max(texture(s_, uv).rgb, vec3(0.08)));
 }
 
 /** What shows of the card at p (card px). tint: applied after ageing. */
@@ -409,7 +411,7 @@ Spot face(vec2 p, out vec3 tint, out float stray) {
   bool shed = !under && byte_(m.r) == GLITTER && u_t > 0.0 && h(ivec2(floor(p / u_pxmm / 0.4)), 101) < u_shed * (1.0 - exp(-u_t / 16.0)) * (1.0 + u_wear * 0.5);
   if (under || shed) {
     int was = under ? byte_(texture(u_m2, uv).g) : 0;
-    Spot s = fromMaps(u_c2, u_a2, u_m2, u_k2, uv, p, max(covered, was > 0 ? u_fall[was].x : 0.0));
+    Spot s = fromMaps(u_c2, u_a2, u_m2, u_k2, u_s2, uv, p, max(covered, was > 0 ? u_fall[was].x : 0.0));
     if (was > 0) {
       s.fix = int(u_fall[was].y);
       s.since = u_t - u_fall[was].x;
@@ -423,7 +425,7 @@ Spot face(vec2 p, out vec3 tint, out float stray) {
     ivec2 cell = ivec2(floor(p / u_pxmm / 0.55));
     if (h(cell, 102) < u_shed * 0.09 * (1.0 - exp(-u_t / 16.0)) * (1.0 - kA)) stray = 0.6 + 0.8 * h(cell, 103);
   }
-  return fromMaps(u_c, u_a, u_m, u_k, uv, p, covered);
+  return fromMaps(u_c, u_a, u_m, u_k, u_s, uv, p, covered);
 }
 
 /** Back from where a loose piece has got to, to where it was made. */
@@ -488,7 +490,7 @@ void main() {
       s = bare(u_own.rgb, src, int(u_fall[u_id].z), u_fall[u_id].w);
       cover *= u_own.a;
     } else if (g.x >= g.y) {
-      s = fromMaps(u_c, u_a, u_m, u_k, uv, src, 0.0);
+      s = fromMaps(u_c, u_a, u_m, u_k, u_s, uv, src, 0.0);
       s.halo *= 0.3;
     } else {
       s = bare(texture(u_b, uv).rgb, src, int(u_fall[u_id].z), u_fall[u_id].w);
@@ -496,7 +498,7 @@ void main() {
     }
   }
 
-  vec3 v = age(s.a, s.p, s.cls, s.ink, s.rate, s.edge, s.halo, s.covered);
+  vec3 v = age(min(s.a / s.stain, vec3(1.0)), s.p, s.cls, s.ink, s.rate, s.edge, s.halo, s.covered) * s.stain;
   if (s.fix < 99) v = residue(v, s.p, s.fix, s.since);
   vec3 col = lit(s.c, s.a, v * tint);
 
