@@ -134,7 +134,7 @@ export function applySticker(src: PieceSource, sticker: StickerAttr, pxPerMm: nu
       aging: 0,
       gloss: Math.min(1, Math.max(0, sticker.gloss)),
       // clear film: the albedo alpha keeps the ink coverage (see drawFillBase / buildAlbedo) and the shader makes the rest see-through
-      ...(sticker.backing === 'clear' ? { clearFilm: true } : {}),
+      ...(sticker.backing === 'clear' ? { clearFilm: true, filmSkill: src.look.cut.skill } : {}),
     },
   };
   return {

@@ -111,6 +111,8 @@ export interface PaperParams {
    * (the film is see-through where there is no ink), and the shader's u_clear turns that into the piece's own alpha.
    */
   clearFilm?: boolean;
+  /** Build-time only (never saved), with clearFilm: the skill of whoever rubbed the sticker down (its die cut is always top skill). */
+  filmSkill?: number;
 }
 
 export interface GlueParams {
