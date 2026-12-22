@@ -623,15 +623,18 @@ baked on the GPU (`render/resources.ts`, `render/imperfections.ts`) instead of b
 shader. While the user drags, the engine renders at a lower resolution (`engine.setInteracting`).
 
 **The sheet at rest** (`app/src/sheet/`, RND-179). A card on a table is not flat. `sheetAtRest` is the one description of how it lies, pure and
-seeded by the project id: one bend about the grain, a corner or two that lift, waves of some 60 mm, cockle on thin paper, all resting on
-the table, plus the clouds of the pulp (a tone, at most 1 %). It gives height, slope and tone at any mm. `card.ts` has the numbers per
+seeded by the project id: one bend about the grain (straight across: paper does not stretch), a corner or two that lift, one or two shallow
+folds that run in from an edge where a thumb held it, long low ridges, cockle on thin paper, all resting on the table, plus the clouds of the pulp (a tone, at most 1 %). It gives height, slope and tone at any mm. `card.ts` has the numbers per
 paper and `cardSheet(project)`, which is null when the card lies dead flat: `handling` 0, a crumpled card (it has its own shape), or
 `finish.pressed` (set by `export/shot.ts` when the picture is ink for a printer or a cut-out kit). Skill makes it flatter or more bent,
 never quite flat; a scanner lid presses it to a quarter.
 
 `render-sheet` (`render/sheetDraw.ts`) draws it as one quad over the finished card: the light on the bent sheet divided by the light on a
 flat one, with the same lamps and room, so everything glued down follows and what stands on foam does not. The map (1 texel per mm) is
-baked once per sheet. The shadow on the table and on the desk reads the height of the card's edge at 16 points (`rimOf`, `sheetRim`).
+baked once per sheet. The shadow on the table and on the desk reads the height of the card's edge at 16 points (`rimOf`, `sheetRim`). The outline draws back by up
+to 0.8 mm at the corner that stands highest (`liftedCorner`, `SHEET_CORNER`: in the card's own cut edge with a table in the picture, in the
+card composite without one). `sheetLight` decides how much of the bend's light is seen: none at full Evenness, and otherwise so much of its
+steady change from side to side that lamp and bend together stay between 10 and 14 % (a lamp that changes more by itself keeps its own).
 3D paper and Ray traced still have a bow of their own (`cardBow`, `raytrace/shape/life.ts`).
 
 ### 7.2 The light rig and the room
@@ -643,7 +646,7 @@ from the top; `elevationDeg`), strength, softness and the amount of room light. 
 - the main light's kind, colour temperature (Kelvin) and distance;
 - up to 3 fill lights (`FillLight`: kind, on / off, 1800 to 10000 K, strength, softness, direction, distance 300 to
   8000 mm or infinitely far; at most one fill casts a real shadow), so at most 4 lights;
-- evenness (the flat white card varies by at most 12 % x `unevenness`; the bend of the sheet, 7.1, comes on top and is not capped), the room (`environmentId`, its rotation or
+- evenness (the flat white card varies by at most 12 % x `unevenness`; the light on the bend of the sheet, 7.1, follows the same setting), the room (`environmentId`, its rotation or
   "follow the main light"), reflection strength, the room's tree lights and their palette, the photographer;
 - the Mood: white balance (auto, or a camera Kelvin), the grade (-0.5 frosty .. 0 neutral .. 0.5 "Christmas warm" ..
   1 very warm) and exposure (+-1 stop).

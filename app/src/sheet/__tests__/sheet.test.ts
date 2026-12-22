@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { createProject } from '../../model/factory';
 import { PAPER_TYPES } from '../../model/papers';
 import type { PaperTypeId, Project } from '../../model/types';
+import { bendLight, sheetLight } from '../../render/sheetDraw';
+import type { RigGpu } from '../../render/contracts';
 import { cardSheet, cardSheetSpec } from '../card';
 import { bakeSheetMap, bendOf, RIM_POINTS, rimOf, sheetAtRest } from '../sheet';
 
@@ -96,9 +98,44 @@ describe('a sheet at rest', () => {
     expect(lid).toBeLessThan(0.5 * open);
   });
 
+  it('the outline draws back at the corner that stands highest, by less than a millimetre', () => {
+    for (const id of ids) {
+      const c = cardSheet(card(id))!, s = c.sheet;
+      expect(c.corner.inMm, id).toBeGreaterThanOrEqual(0);
+      expect(c.corner.inMm, id).toBeLessThanOrEqual(0.8);
+      expect(s.height(c.corner.x, c.corner.y)).toBeCloseTo(Math.max(...[[0, 0], [s.w, 0], [s.w, s.h], [0, s.h]].map(([x, y]) => s.height(x, y))), 6);
+    }
+  });
+
   it('the same card is baked once', () => {
     const p = card('once'), a = cardSheet(p)!;
     expect(cardSheet({ ...p })).toBe(a);
     expect(cardSheet(p)!.map()).toBe(a.map());
+  });
+});
+
+describe('the light on the bend', () => {
+  // one lamp far away at the upper left, and a room that is the same from all sides
+  const rig = (across: number): RigGpu => ({
+    n: 1, pos: new Float32Array([-0.5, -0.5, 0.7, 0, ...new Array(12).fill(0)]), col: new Float32Array([0.6, 0.6, 0.6, 1, ...new Array(12).fill(0)]),
+    fall: new Float32Array([1, 0, 1 / 0.7, 1, ...new Array(12).fill(0)]), sh: new Float32Array([0.4, 0.4, 0.4, ...new Array(24).fill(0)]), occ: [0, 0, 1 / 9e4, across],
+  }) as unknown as RigGpu;
+  /** Change from side to side of the card, with what sheetLight leaves of the bend (a bend alone, no lamp of its own when across = 0). */
+  const kept = (id: string, uneven: number, across = 0) => sheetLight(at(card(id)), rig(across), uneven);
+
+  it('full Evenness takes all of it away, and it comes back with the setting', () => {
+    expect(kept('a', 0)).toEqual({ gain: 0, ramp: [0, 0] });
+    let last = 0;
+    for (const u of [0.25, 0.5, 0.75, 1]) { const g = kept('a', u).gain; expect(g).toBeGreaterThan(last); last = g; }
+    expect([bendLight(0), bendLight(1)]).toEqual([0, 1]);
+  });
+
+  it('every slope is shown at most 2.2 times as strong as it is, and the even part it takes out is finite', () => {
+    for (const id of ids.slice(0, 20)) for (const across of [0, 0.3]) {
+      const l = kept(id, 1, across);
+      expect(l.gain).toBeGreaterThanOrEqual(1.25);
+      expect(l.gain).toBeLessThanOrEqual(2.2);
+      expect(l.ramp.every((v) => Number.isFinite(v) && Math.abs(v) < 0.6), id).toBe(true);
+    }
   });
 });

@@ -74,6 +74,11 @@ export const sheetKey = (s: SheetSpec): string => [s.seed, s.w, s.h, s.grain, s.
 /** Half a step of the difference that gives the slope: finer than anything here. */
 const EPS = 0.4;
 
+/** Points on each side at which the shadow of the edge asks how high it stands. */
+export const RIM_POINTS = 4;
+/** The edge comes at least this near to the table somewhere, mm. */
+const EDGE_NEAR = 0.7;
+
 /**
  * The table under a stiff shape: it settles on points with its middle between them (two opposite corners can do: then it rocks). That is the plane that touches it from
  * below and is highest under the middle; found by nested search, because that height is concave in the two tilts.
@@ -166,10 +171,17 @@ export function sheetAtRest(s: SheetSpec): SheetAtRest {
     return z;
   };
   const [low0, tx0, ty0] = rest(raw, w, h);
-  let top = 0;
-  for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1], [0.5, 0], [0.5, 1], [0, 0.5], [1, 0.5], [0.5, 0.5]]) top = Math.max(top, raw(i * w, j * h) - low0 - tx0 * (i - 0.5) * w - ty0 * (j - 0.5) * h);
+  const stands = (i: number, j: number): number => raw(i * w, j * h) - low0 - tx0 * (i - 0.5) * w - ty0 * (j - 0.5) * h;
+  let top = 0, near = Infinity;
+  for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1], [0.5, 0], [0.5, 1], [0, 0.5], [1, 0.5], [0.5, 0.5]]) top = Math.max(top, stands(i, j));
+  for (let k = 0; k < 4 * RIM_POINTS; k++) {
+    const t = (k % RIM_POINTS) / RIM_POINTS, m = Math.floor(k / RIM_POINTS);
+    near = Math.min(near, m === 0 ? stands(t, 0) : m === 1 ? stands(1, t) : m === 2 ? stands(1 - t, 1) : stands(0, 1 - t));
+  }
   // (the whole shape gives way, more and more: its bends stay where they are)
-  const most = f.most * Math.max(0.35, bend) * Math.min(1.4, Math.sqrt(R / 109)), give = most > 0 ? 1 / Math.sqrt(1 + (top / most) ** 2) : 0;
+  const most = f.most * Math.max(0.35, bend) * Math.min(1.4, Math.sqrt(R / 109)), held = most > 0 ? 1 / Math.sqrt(1 + (top / most) ** 2) : 0;
+  // (and its own weight brings some of its edge close to the table: it does not hover on its middle)
+  const give = Math.min(held, EDGE_NEAR / Math.max(near, EDGE_NEAR));
   const own = (x: number, y: number): number => give * raw(x, y), low = give * low0, tx = give * tx0, ty = give * ty0;
 
   const { form } = s;
@@ -182,8 +194,6 @@ export function sheetAtRest(s: SheetSpec): SheetAtRest {
   };
 }
 
-/** Points on each side at which the shadow of the edge asks how high it stands. */
-export const RIM_POINTS = 4;
 
 /** Height (mm) of the edge, clockwise from the top left corner, RIM_POINTS per side: what throws the shadow on the table. */
 export function rimOf(s: SheetAtRest): number[] {
