@@ -58,7 +58,9 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   'fonts/layout.ts': /mirrorChance\(env\.ctx\.look\.cut\.skill\)/,
   // wet glue: wetSkillMult takes the ladder value (Daycare 0 .. God-like 1) and maps it to 1.5x .. 0.5x
   // (pressBubbleShow reads the ladder skill on purpose: beyondHumanScale converts it itself and (1 - skill) is the plain 0..1 clumsiness)
-  'glue/glueMap.ts': /wetSkillMult\(look\.cut\.skill\)|beyondHumanScale\(look\.cut\.skill\)|skill: args\.look\.cut\.skill,/, // last: PaintArgs.skill, a deliberate raw ladder pass-through (painters.ts physicsOf -> beyondPhysicsScale)
+  // the overlay cache key only tells hands apart
+  'glue/gluePass.ts': /piece\.look\.cut\.skill\}\|/,
+  'glue/glueMap.ts': /wetSkillMult\(look\.cut\.skill\)|beyondHumanScale\(look\.cut\.skill\)|(curlHand|slip)\(look\.cut\.skill|skill: args\.look\.cut\.skill,/, // curlHand / slip: the task curves (model/skillTasks) take the ladder;  // last: PaintArgs.skill, a deliberate raw ladder pass-through (painters.ts physicsOf -> beyondPhysicsScale)
   // snowflake: the ladder value feeds beyondHumanScale / beyondPhysicsScale (God-like: no layer slip, scissors limit x.75)
   'build/shapes.ts': /const ladder = look\.cut\.skill;/,
   // delete motion: OutcomeInput.skill is the ladder value (tugRisk takes the ladder; care = the ladder less the mood)

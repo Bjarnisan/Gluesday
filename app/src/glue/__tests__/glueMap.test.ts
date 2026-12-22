@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { buildGlueMap, glueOutsetMm } from '../glueMap';
 import { planTapeStrips } from '../tapePlan';
 import { signedDistance, rasterizeRings } from '../sdf';
@@ -133,7 +133,13 @@ describe('squeeze-out bead minimum width takes the God-like physics scale (SKL-4
   }
   const same = (a: Uint8ClampedArray, b: Uint8ClampedArray) => a.length === b.length && a.every((v, i) => v === b[i]);
   const outside = (a: Uint8ClampedArray) => { let n = 0; for (let i = 1; i < a.length; i += 4) if (a[i] > 0) n++; return n; };
-  for (const [name, fn] of [['pva', paintPva], ['glitter-glue', paintGlitterGlue]] as const) {
+  it('pva: the squeeze-out follows the hand: a clumsy one presses out more than a skilled one', () => {
+    const cells = (a: Uint8ClampedArray) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (a[i + 1] > 40) n++; return n; };
+    let clumsy = 0, skilled = 0;
+    for (const seed of [5, 6, 7, 8]) { clumsy += cells(paint(paintPva, 0, seed)); skilled += cells(paint(paintPva, 0.75, seed)); }
+    expect(clumsy).toBeGreaterThan(skilled);
+  });
+  for (const [name, fn] of [['glitter-glue', paintGlitterGlue]] as const) {
     it(`${name}: skill <= 0.75 is byte-identical to no skill (the pre-change maps); God-like thins the minimum bead`, () => {
       let differs = 0;
       for (const [seed, mess] of [[5, 0.9], [6, 0.3], [7, 0.12], [8, 0.05], [9, 0.15], [10, 0.2], [11, 0.25], [12, 0.4], [13, 0.5], [14, 0.6]]) {
@@ -143,7 +149,7 @@ describe('squeeze-out bead minimum width takes the God-like physics scale (SKL-4
         if (!same(god, base)) differs++;
         expect(outside(god)).toBeGreaterThanOrEqual(outside(base)); // thinner minimum: beads reach further along the edge
       }
-      if (name === 'glitter-glue') expect(differs).toBeGreaterThan(0); // pva's 0.12 mm floor sits below one glue-map cell: scaled, but no cell centre falls in the band
+      if (name === 'glitter-glue') expect(differs).toBeGreaterThan(0);
     });
   }
 });

@@ -1895,6 +1895,7 @@ export class Renderer {
       style,
       project,
       noiseTex: this.noise,
+      layers: input.layers,
       camera: cam,
       // [U069] the tape's edge shadow: the Edge shadow strength and the card rectangle (the ring stops at the card edge with the table shown)
       edgeK: this.edgeStrength(project),
@@ -2011,6 +2012,14 @@ export class Renderer {
         drawInk(ink.piece, mat3Mul(mat3Mul(toHost, mat3Scale(1 / ink.scale, 1 / ink.scale)), mat3Translate(ink.piece.x, ink.piece.y)), ink.opacity);
       }
     }
+    try {
+      restore();
+      this.cardScissor();
+      this.glue.drawGlueDomes?.(ctx);
+    } catch (e) {
+      console.error('glue pass failed', e);
+    }
+    restore();
 
     gl.disable(gl.BLEND);
     gl.disable(gl.SCISSOR_TEST);

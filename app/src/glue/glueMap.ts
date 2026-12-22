@@ -44,7 +44,8 @@
  */
 import type { CutResult, Ring } from '../build/types';
 import type { GlueParams, GlueTypeId, PaperType, PieceLook } from '../model/types';
-import { beyondHumanScale, ladderToResearch } from '../model/skill';
+import { beyondHumanScale, beyondPhysicsScale, ladderToResearch } from '../model/skill';
+import { taskSkill } from '../model/skillTasks';
 import { cockleRidgeAngle } from '../model/grain';
 import { hashSeed } from '../util/random';
 import { pressingSpreadScale, pressingWetScale } from './contact';
@@ -143,12 +144,27 @@ export function glueCockleRidgeAngle(grainAngle: number | undefined): number {
   return cockleRidgeAngle(Number.isFinite(grainAngle) ? (grainAngle as number) : 0);
 }
 
+/** Glue laid as a multiple of what the piece needs (task 'glue.pvaLine'); a perfect hand lays just enough, never less. */
+function glueAmount(skill: number): number {
+  return Math.max(1, taskSkill(skill, 'glue.pvaLine').measures.amountFactor.value);
+}
+
 /**
- * How much wetter a clumsy hand makes the job: too much glue, spread unevenly, left to soak. Weekend crafter (0.5) is 1,
- * the value every earlier look was tuned at; Daycare 1.5; God-like 0.5 (even a perfect hand cannot make water dry).
+ * How much wetter a clumsy hand makes the job: too much glue, left to soak (the task curve of how much is laid; the excess
+ * soaks in less than in proportion, much of it squeezes out). Weekend crafter (0.5) is 1, the value every earlier look was
+ * tuned at; God-like lays just enough, which is still wet (even a perfect hand cannot make water dry).
  */
 export function wetSkillMult(skill: number): number {
-  return 0.5 + (1 - Math.min(1, Math.max(0, skill)));
+  return (glueAmount(skill) / glueAmount(0.5)) ** 0.6;
+}
+
+/**
+ * A curl or warp as two parts: the material's own (dried glue shrinks whoever laid it; x 0.75 at God-like) and the hand's
+ * (how much too much was laid). 1 at Weekend crafter.
+ */
+function curlHand(skill: number, physical: number): number {
+  const hand = Math.min(1.5, (glueAmount(skill) - 1) / (glueAmount(0.5) - 1));
+  return physical * beyondPhysicsScale(skill) + (1 - physical) * hand;
 }
 
 /**
@@ -200,18 +216,18 @@ export function hotGlueFoilWarp(look: PieceLook, paper: PaperType): number {
   if (look.glue.type !== 'hot-glue') return 0;
   const metal = paper.metallic ?? 0;
   if (!(metal > 0)) return 0;
-  const clumsy = 0.7 + 0.3 * beyondHumanScale(look.cut.skill);
+  const clumsy = curlHand(look.cut.skill, 0.7);
   return Math.min(1, metal * (1 - 0.6 * paper.stiffness) * clumsy * (0.7 + 0.3 * look.glue.amount) * 1.1);
 }
 
 /**
- * Glitter glue: a heavy dried layer shrinks and curls thin paper toward the glitter side (0 = nothing: other glues, none at
- * God-like where beyondHumanScale is 0). Grows with the amount laid, falls with stiffness. Capped at 0.6.
+ * Glitter glue: a heavy dried layer shrinks and curls thin paper toward the glitter side (0 = nothing: other glues). Grows
+ * with the amount laid, falls with stiffness. The shrinking is physics (God-like too); a clumsy hand lays it heavier. Capped at 0.6.
  */
 export function glitterGlueCurl(look: PieceLook, paper: PaperType): number {
   if (look.glue.type !== 'glitter-glue') return 0;
   const stiff = Math.min(1, Math.max(0, paper.stiffness));
-  return Math.min(0.6, look.glue.amount * look.glue.amount * (1 - stiff) * (1 - stiff) * beyondHumanScale(look.cut.skill) * 0.9);
+  return Math.min(0.6, look.glue.amount * look.glue.amount * (1 - stiff) * (1 - stiff) * curlHand(look.cut.skill, 0.7) * 0.9);
 }
 
 /**
@@ -236,19 +252,22 @@ export function tornEdgeCurl(look: PieceLook, paper: PaperType): number {
   if (look.cut.tool !== 'torn' || look.glue.type === 'none') return 0;
   const wet = GLUE_WETNESS[look.glue.type] ?? 0;
   const thin = 1 - Math.min(1, Math.max(0, paper.stiffness));
-  return Math.min(1, thin * thin * (0.6 + 0.4 * wet) * (0.7 + 0.3 * beyondHumanScale(look.cut.skill)) * 1.2);
+  return Math.min(1, thin * thin * (0.6 + 0.4 * wet) * curlHand(look.cut.skill, 0.7) * 1.2);
 }
 
 /**
  * Glossy / coated photo paper on wet glue slides when pressed: the glue cannot soak in, so it squeezes out along one side as
- * a bright smear (0 = nothing: matt papers, foil, dry adhesives, and exactly none at God-like where beyondHumanScale is 0).
+ * a bright smear (0 = nothing: matt papers, foil, dry adhesives, and exactly none at God-like). How much of a smear follows
+ * how often the hand lets a piece slide (task 'press.down'); Weekend crafter is unchanged.
  * No CPU placement hook exists outside the forbidden state/ files, so this is shading only: the piece does not move.
  * Capped at 0.9 (gain raised in look check round 2).
  */
 export function glossySlideSmear(look: PieceLook, paper: PaperType): number {
   const wet = GLUE_WETNESS[look.glue.type] ?? 0;
   if (wet < 0.3 || paper.gloss < 0.85 || (paper.metallic ?? 0) > 0) return 0;
-  return Math.min(0.9, wet * (0.4 + 0.6 * look.glue.amount) * beyondHumanScale(look.cut.skill) * 1.3);
+  const slip = (s: number) => taskSkill(s, 'press.down').faults.slide.rate;
+  const hand = Math.min(2, slip(look.cut.skill) / slip(0.5));
+  return Math.min(0.9, wet * (0.4 + 0.6 * look.glue.amount) * hand * 1.3);
 }
 
 /**
