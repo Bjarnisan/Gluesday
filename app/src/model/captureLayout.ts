@@ -67,6 +67,8 @@ export interface CaptureLayout {
 
 /** Today's renderRect margin (Renderer.ts renderRect): 9 % of the short side. */
 export const TABLE_MARGIN = 0.09;
+/** exp/puppet: a chosen table rect for the film (puppet.html only). null = the usual margin. */
+export const tableFrame: { rect: Rect | null } = { rect: null };
 /** Whole-frame breathing room around the card (fraction of the card's limiting side). */
 export const FRAME_MARGIN = 0.06;
 
@@ -124,7 +126,7 @@ export function captureLayout(cv: CaptureProjectView['canvas'], f: Finish, c: Ca
     };
   }
   const m = surround === 'none' ? 0 : Math.round(Math.min(W, H) * TABLE_MARGIN);
-  const scene: Rect = [-m, -m, W + m, H + m];
+  const scene: Rect = (surround === 'table' && tableFrame.rect) || [-m, -m, W + m, H + m];
   if (c.mode === 'antique' && c.antique.border) {
     const b = Math.round(0.05 * Math.max(W, H));
     return {

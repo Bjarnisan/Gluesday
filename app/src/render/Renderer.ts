@@ -44,7 +44,7 @@ import { ENV_BAKE_FS, ENV_FILTER_FS } from './shaders/environment';
 import { EnvironmentMaps, cardFloor, lampsFromRig } from './environment';
 import { captureSceneKey, finishSceneKey, legacyLook, resolveCapture } from '../model/capture';
 import { glitterEpoch } from '../glitter/deposit/cache';
-import { captureRaster, outputSize, type CaptureLayout, type RasterSpec } from '../model/captureLayout';
+import { tableFrame, captureRaster, outputSize, type CaptureLayout, type RasterSpec } from '../model/captureLayout';
 import type { CaptureSettings } from '../model/types';
 import { layoutOf, renderedCapture } from './capture/caps';
 import { COARSEST_LEVEL, alignFor, apronFor, gatherLevel, planCapture, regionReachMm, ringSceneStepMm, tileGrid, viewApron, TAPE_TENT_REACH_MM } from './capture/plan';
@@ -1904,6 +1904,9 @@ export class Renderer {
       gl.colorMask(true, true, true, true);
       f.acc.bindDrawBuffers([true, false]);
     };
+
+    // exp/puppet: the film's jaw falls off the card, so pieces are not trimmed at its edge while a film table is set
+    if (tableFrame.rect) this.clip = [this.clip[0], this.clip[1], 0, this.clip[3]];
 
     // glue never ends up on the table: scissor glue passes to the card when the table is shown
     {
