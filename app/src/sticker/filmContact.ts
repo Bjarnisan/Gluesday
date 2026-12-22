@@ -89,6 +89,7 @@ vec4 filmContact(vec2 p, float pixMm, out float glint) {
   float shade = 0.0;
   // unstuck pockets (careless hands only): always the same places, the level sets how many and how large
   float loose = 1.0 - smoothstep(0.27, 0.46, s);
+  float pocket = 0.0;   // how far inside an unstuck pocket
   if (loose > 0.0) {
     int count = s < 0.12 ? 6 : 4;
     float size = mix(1.15, 0.95, clamp(s * 4.0, 0.0, 1.0)) * min(half_.x, half_.y);
@@ -104,8 +105,9 @@ vec4 filmContact(vec2 p, float pixMm, out float glint) {
       vec2 ax = vec2(cos(an), sin(an));
       vec2 d = o - c0;
       vec2 e = vec2(dot(d, ax) * 0.75, dot(d, vec2(-ax.y, ax.x)) * 1.25);
-      float dist = length(e) / rad * (1.0 + 0.3 * (floc - 0.5)) + 0.05 * (b.r - 0.5);
-      float cl = (1.0 - smoothstep(0.82, 1.04, dist)) * loose;
+      float dist = length(e) / rad * (1.0 + 0.3 * (filmNoise(q / 3.0 + 77.0) - 0.5)) + 0.06 * (filmNoise(q / 0.9) - 0.5);
+      float cl = (1.0 - smoothstep(0.66, 1.16, dist)) * loose;
+      pocket = max(pocket, (1.0 - smoothstep(0.95, 1.6, dist)) * loose);
       if (cl <= 0.0) continue;
       film = mix(film, max(film, 0.5 + 0.06 * (1.0 - c) * u_filmU.w), cl);
       // a low dome over the pocket: only its shine changes, softly, brightest where it faces the lamp, and in broken patches
@@ -172,16 +174,19 @@ vec4 filmContact(vec2 p, float pixMm, out float glint) {
   vec3 N = normalize(vec3(dn * slope, 1.0));
   float dif = dot(N, lamp) - lamp.z;
   light = max(light, max(dif, 0.0) * 1.2);
-  shade = max(shade, max(-dif, 0.0) * 0.95);
+  // (inside a pocket the film is off the paper: its own soft shape is all the shade there is)
+  // (a loose film spans wide and soft: its dark side never gets deep, or it reads as a smudge)
+  shade = max(shade, min(max(-dif, 0.0) * 0.95, mix(0.2, 0.55, smoothstep(0.25, 0.6, s))) * (1.0 - 0.8 * pocket));
   // and the air under the foot of the bend greys what lies there a little
-  shade = max(shade, d3.z * (0.03 + 0.09 * vary));
+  shade = max(shade, d3.z * (0.03 + 0.09 * vary) * (1.0 - pocket));
   float shine = filmNoise(q / 1.3 + 41.0);
   glint = max(glint, smoothstep(0.02, 0.1, abs(slope)) * pow(max(dot(N, halfway), 0.0), 90.0) * smoothstep(0.46, 0.66, shine) * (0.55 - 0.4 * even_));
   // trapped air along the low side, past the foot of the ridge
   float wide = R + (0.1 + 0.9 * pow(1.0 - s, 1.4)) * (0.5 + floc);
   float top = 0.0;
-  for (int i = 0; i < 5; i++) top += filmH(-dn * wide * (0.5 + 0.125 * float(i))) / 5.0;   // uphill: an average, no hard bands
-  float air = smoothstep(0.02, 0.1, top - mean) * (1.0 - d3.x);
+  for (int i = 0; i < 24; i++) top += filmH(-dn * wide * (0.45 + 0.025 * float(i))) / 24.0;   // uphill: a fine average, no hard bands
+  // (far from any step the downhill direction means nothing: fade the strip out there, no jumps)
+  float air = smoothstep(0.0, 0.2, top - mean) * (1.0 - d3.x) * smoothstep(0.2, 2.5, length(g));
   film = mix(film, max(film, 0.46 - 0.3 * s), air);  return vec4(film, 0.08 * c * u_filmU.w, light, shade);
 }
 `;
