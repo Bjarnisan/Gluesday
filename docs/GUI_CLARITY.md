@@ -132,7 +132,7 @@ there is no AI. That is a new layout.
 | What | State |
 | --- | --- |
 | "The local backend isn't running… Open ▸ Open file…": no such menu | fixed: plain words and the real path |
-| Right-click menu had no way to stick a piece down | fixed: Fix in place / Make loose |
+| Right-click menu had no way to stick a piece down | fixed for single pieces: Fix in place / Make loose. Not for a group or a piece in one: that menu is already as tall as a 700 px window, and the panel has the button |
 | "Edit cut-out (AI)…" also works without AI | fixed: "Change the cut-out…" |
 | Glitter steps looked like three choices | fixed: 1. Glue, 2. Pour, 3. Blow |
 | The "Loose" line was brown on brown | fixed: a light ground |

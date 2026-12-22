@@ -50,4 +50,4 @@
 /* 1. 2. 3.: the three are steps to do in order, not three choices (the empty text after the slash keeps the number out of the name) */
 .gl-steps { counter-reset: gl-step; }
 .gl-steps [role='radio'] { counter-increment: gl-step; }
-.gl-steps [role='radio'] .pk-btn-label::before { content: counter(gl-step) '. ' / ''; }
+.gl-steps [role='radio'] .pk-chip-label::before { content: counter(gl-step) '. ' / ''; }
