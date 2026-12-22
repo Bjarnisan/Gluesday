@@ -13,6 +13,7 @@
  */
 import { COLOR, HEADER, NOISE } from './common';
 import { EDGES, LEGACY_TORN_FIBRES, LIGHT_UNIFORMS, PAPER_SURFACE, PAPER_UNIFORMS, PRINT, SHEET_OPTICS } from './paper';
+import { FILM_CONTACT } from '../../sticker/filmContact';
 import { IMPERF } from './imperfections';
 import { RIG } from './rig';
 
@@ -80,6 +81,7 @@ layout(location=0) out vec4 o_color;
 
 uniform vec2 u_texSize;
 uniform float u_pieceScale;   // canvas px per texel
+uniform vec2 u_tilt;          // [LIGHT R-11] micro-tilt of this piece: slope added to its normal (canvas space; 0 = flat, the card)
 uniform vec4 u_pieceRotV;     // texel-space direction -> canvas direction (column-major mat2)
 #define u_pieceRot mat2(u_pieceRotV.xy, u_pieceRotV.zw)
 uniform float u_pxPerMm;      // canvas px per mm
@@ -143,6 +145,9 @@ ${IMPERF}
 ${RIG}
 ${SHEET_OPTICS}
 ${CARD_SDF}
+#ifndef PIECE_LEAN
+${FILM_CONTACT}
+#endif
 
 vec3 belowBlur(vec2 uv, float rpx, float rot) {
   vec3 s = textureLod(u_below, uv, 0.0).rgb;
@@ -217,7 +222,6 @@ void main() {
   }
 
   vec2 pmm = v_tex * mmPerTex + u_seedOff;
-  float stepMm = stepT * mmPerTex;
   float flap = clamp(F.g, 0.0, 1.0);
 
   // ---------------- paper surface (fibres, tooth, flecks) ----------------
@@ -259,7 +263,9 @@ void main() {
   float blur = u_inkAbs * 0.9;
   // posterize rebuilds the picture from a smooth (~0.7 mm) version of it: flat areas, clean boundaries
   float aBlur = pm == 7 ? max(blur, log2(max(1.0, 0.7 / (mmPerTex * pixTex)))) : blur;
-  vec4 A = albedoAt(v_tex, pixTex, aBlur);
+  // ink wicks along the fibres of an absorbent sheet: the edge of a printed shape wanders by up to ~0.05 mm (0 on coated stock)
+  vec2 wick = pm > 1 && pm < 6 ? (vec2(ps.tooth, pf.f) - 0.5) * (0.14 * u_inkAbs / mmPerTex) : vec2(0.0);
+  vec4 A = albedoAt(v_tex + wick, pixTex, aBlur);
   vec3 img = toLin(A.rgb);
   vec3 paperLin = toLin(u_base);
   vec3 col;
@@ -321,16 +327,17 @@ void main() {
       bool riso = pm == 6;
       bool news = pm == 4;
       vec3 i1 = img, i2 = img, i3 = img;
-      if (pm != 3) {
-        float mr = (riso ? 0.28 : 0.09) * u_regScale / mmPerTex;
+      {
+        // plates off by about 0.03 mm (magazine, at most 0.1), 0.09 mm (newsprint, at most 0.15), 0.28 mm (riso)
+        float mr = (riso ? 0.28 : news ? min(0.09 * u_regScale, 0.11) : min(0.03 * u_regScale, 0.08)) / mmPerTex;
         float bb = news ? blur + 0.5 : blur;
         i1 = toLin(albedoAt(v_tex + (riso ? vec2(mr, 0.3 * mr) : vec2(mr, -0.6 * mr)), pixTex, bb).rgb);
         i2 = toLin(albedoAt(v_tex + (riso ? vec2(-0.5 * mr, -0.8 * mr) : vec2(-0.7 * mr, 0.4 * mr)), pixTex, bb).rgb);
-        if (news) i3 = toLin(albedoAt(v_tex + vec2(0.3 * mr, 1.1 * mr), pixTex, bb).rgb);
+        if (!riso) i3 = toLin(albedoAt(v_tex + vec2(0.3 * mr, 1.1 * mr), pixTex, bb).rgb);
       }
-      float cell = 25.4 / max(news ? u_lpi * 0.8 : u_lpi, 20.0);
-      T = screenT(riso, i1, i2, i3, img, pmm, cell, news ? 0.3 : 0.12 + 0.2 * u_inkAbs, news ? 0.22 : 0.0, pixMm);
-      if (news) T = mix(T, vec3(luma(T)), 0.12);
+      float cell = 25.4 / clamp(u_lpi, 20.0, news ? 85.0 : 175.0);   // (a newspaper press cannot hold a finer screen)
+      // (physical dot gain only; the optical share comes from the light spread in inkT)
+      T = screenT(riso, i1, i2, i3, img, pmm, cell, news ? 0.3 : 0.28 + 0.2 * u_inkAbs, news ? max(u_inkAbs, 0.75) : u_inkAbs, pixMm);
 #endif
     }
     // ink density drifts a little across a printed sheet (+-1-4 % on dense ink, ~13 mm patches)
@@ -346,7 +353,8 @@ void main() {
   // (a) fibre / dye density: flocs (formation, 2-10 mm) and felted fibre bundles (tooth, 0.2-1 mm).
   //     Kubelka-Munk: more fibre / dye per area scales K/S; a saturated dye channel moves ~d, a white
   //     one barely ((1-R)/(1+R)): the hue/saturation mottle of dyed paper and of ink on uncoated stock
-  float dens = (pf.f - 0.5) * 2.0 * u_surfA.x + (ps.tooth - 0.5) * 2.0 * u_surfA2.x;
+  //     (a deep dye saturates the fibres: K/S swings less there, or navy mottles 5 x as much as yellow; R-05)
+  float dens = ((pf.f - 0.5) * 2.0 * u_surfA.x + (ps.tooth - 0.5) * 2.0 * u_surfA2.x) * (0.45 + 0.55 * smoothstep(0.0, 0.35, luma(col)));
   col = kmScale(col, exp(dens));
   // achromatic part for white / undyed sheets (flocs: a little more opaque, lighter), and the felted
   // tooth on light sheets, where KM barely moves a near-white: albedo, so a soft, high key cannot
@@ -368,13 +376,16 @@ void main() {
   if (u_surfA.w > 0.0) col *= 1.0 - smoothstep(0.45, 0.68, pf.m) * u_surfA.w * vec3(0.8, 1.0, 1.3);
   // (d) cold-press cavities: a touch darker under any light (inter-reflection), +-2.4% max
   col *= 1.0 + (ps.cell - 0.5) * min(u_surfH.w, 0.05);
+  // (e) cavities of the tooth: soft light reaches the bottom of a pore less than its rim, so the relief stays readable where no
+  //     lamp rakes it (PAP-12); a few tenths of a percent on smooth stock, never more than 3 %
+  col *= 1.0 - clamp(ps.cav * 0.5, -0.03, 0.03) * u_amb;
 
   // ---------------- printed back side: show-through, and on folded-back flaps ----------------
   vec3 backT = vec3(1.0);
 #ifndef PIECE_LEAN
   if (u_backPrint > 0 && (u_showThr > 0.001 || flap > 0.001)) {
-    // seen through the sheet the print is scattered over ~0.4 mm; on a folded-back flap it is sharp
-    backT = backPrintT(pmm, max(pixMm, mix(0.4, 0.05, flap)), u_backPrint);
+    // seen through the sheet the print spreads by about the sheet's thickness (PAP-24); on a folded-back flap it is sharp
+    backT = backPrintT(pmm, max(pixMm, mix(2.5 * u_thick, 0.05, flap)), u_backPrint);
     col *= mix(vec3(1.0), backT, u_showThr * (1.0 - flap));
   }
 #endif
@@ -446,13 +457,12 @@ void main() {
     if (u_hotShow > 0.0) {
       col *= 1.0 - g0 * u_hotShow * 0.35;
     }
-    // foil over hot glue: the soft sheet is pushed up over each bead (raised bump, steep rim) and dents around it; the rim
-    // catches a bright specular glint (reuses g0/gx/gy: no new sample; u_foilWarp = 0 skips it exactly)
+    // foil over hot glue: the soft sheet is pushed up over each bead in a soft bulge that the light reveals (no painted ring;
+    // reuses g0/gx/gy: no new sample; u_foilWarp = 0 skips it exactly)
     if (u_foilWarp > 0.0) {
-      vec2 fg = vec2(gx - g0, gy - g0) / (gs * mmPerTex) * (0.9 * u_foilWarp);
-      grad += fg * min(1.0, 1.0 / max(length(fg), 1e-4));
+      vec2 fg = vec2(gx - g0, gy - g0) / (gs * mmPerTex) * (0.4 * u_foilWarp);
+      grad += fg * min(1.0, 0.45 / max(length(fg), 1e-4));
       hgt += g0 * 0.3 * u_foilWarp;
-      col *= 1.0 + clamp(length(vec2(gx - g0, gy - g0)) * 8.0, 0.0, 1.0) * 1.0 * u_foilWarp;
     }
     // dried glitter glue shrinks and pulls thin paper toward the glitter side: a broad, gentle tilt rising to the glued rim
     // and a slight lift (reuses g0/gx/gy; capped slope; u_gCurl = 0 skips it exactly)
@@ -461,12 +471,16 @@ void main() {
       grad += cu * min(1.0, 1.5 / max(length(cu), 1e-4));
       hgt += g0 * 5.0 * u_gCurl;
     }
-    // big thin sheet glued only here and there: the unglued stretches puff up, sloping down into each glue point (reuses
-    // g0/gx/gy; capped slope; u_sheetBow = 0 skips it exactly)
+    // big thin sheet glued only here and there: the unglued stretches puff up a little between the glue points. The sheet is
+    // stiff over ~10 mm, so it reads the glue map blurred that far (the 0.5 mm map gave a cliff round every spot of glue and
+    // along every glue stick lane: contour lines, a washboard). u_sheetBow = 0 skips it exactly
     if (u_sheetBow > 0.0) {
-      vec2 bw = -vec2(gx - g0, gy - g0) / (gs * mmPerTex) * (2.8 * u_sheetBow);
-      grad += bw * min(1.0, 0.8 / max(length(bw), 1e-4));
-      hgt += (1.0 - clamp(g0 * 2.0, 0.0, 1.0)) * 2.8 * u_sheetBow;
+      float bl = wl + 1.3, bs = 5.0 / mmPerTex;
+      float b0 = textureLod(u_glue, uv, bl).r;
+      vec2 bw = vec2(b0 - textureLod(u_glue, uv + vec2(bs / u_texSize.x, 0.0), bl).r, b0 - textureLod(u_glue, uv + vec2(0.0, bs / u_texSize.y), bl).r);
+      bw *= 0.2 * 1.6 * u_sheetBow;                 // per mm (5 mm steps) x mm of puff
+      grad += bw * min(1.0, 0.12 / max(length(bw), 1e-4));
+      hgt += (1.0 - b0) * 1.6 * u_sheetBow;
     }
     // torn edge lifts and curls slightly, most where no (or little) glue holds it down (reuses g0 and nOut; u_tornCurl = 0 skips it exactly)
     if (u_tornCurl > 0.0) {
@@ -520,33 +534,24 @@ void main() {
     // (b) cockle: wet glue swells thin paper into random buckles (5-50 mm, no single wavelength,
     //     elongated along the grain) wherever it got wet
     if (u_wet > 0.002) {
-      float cs = max(stepMm, 0.7);
-      vec2 cS = vec2(cs / mmPerTex) / u_texSize;
-      float wx = textureLod(u_glue, uv + vec2(cS.x, 0.0), wl).r;
-      float wy = textureLod(u_glue, uv + vec2(0.0, cS.y), wl).r;
+      // how wet the sheet got, over ~14 mm: water spreads in the sheet and a buckle is stiff, so it never traces the outline of
+      // a glue blob or the lanes of a glue stick (the 4 mm patch map drew both: a contour map, a washboard)
+      float wc = textureLod(u_glue, uv, wl + 1.8).r;
       float amp = u_wet * 0.8;
-      vec3 ch;
-      if (u_efS2.z > 0.0) {
-        // grained paper (u_efS2.z = anisotropy): ridges run ACROSS the grain (glue/glueMap.ts glueCockleRidgeAngle):
-        // the buckle field is elongated along its own x, so feed it the grain frame turned a quarter, gradient turned back
-        ch = cockleHD(vec2(-ps.q.y, ps.q.x), u_wet);
-        ch.yz = vec2(ch.z, -ch.y);
-      } else {
-        ch = cockleHD(ps.q, u_wet);
-      }
+      // ridges run ALONG the grain (glue/glueMap.ts glueCockleRidgeAngle): the sheet swells across its fibres, is held, and
+      // buckles under that squeeze. ps.q is in the grain frame and the buckle field is elongated along its own x
+      vec3 ch = cockleHD(ps.q, u_wet);
       ch.yz = grainToPmm(ch.yz);
-      // buckles are gentle: their slope is capped at ~6 deg, so the short wet ridges and the rim of a
-      // damp patch shade softly under the rig's full-relief channels instead of drawing dark veins
-      // across glued letters (critic regress-F3)
-      vec2 cg = (w0 * ch.yz + ch.x * vec2(wx - w0, wy - w0) / cs) * amp;
+      // buckles are gentle: their slope is capped at ~6 deg (critic regress-F3)
+      vec2 cg = ch.yz * (wc * amp);
       grad += cg * min(1.0, 0.1 / max(length(cg), 1e-4));
-      hgt += w0 * ch.x * amp;
+      hgt += wc * ch.x * amp;
       // wet glue darkens thin, absorbent paper a touch (dried: faint mottled patches; the mottle is
       // the sheet's formation, 3-6 mm flocs, instead of an extra noise call: compile cost)
       col *= 1.0 - w0 * u_wet * 0.07 * (1.0 - u_stiff) * (0.6 + 0.8 * pf.f);
       // tide-mark: where a damp patch dried, its rim keeps a faint darker line (the dissolved size and dirt
       // collect at the edge of the wet area); only where the damp patch has an edge, thin paper only
-      float tide = clamp(length(vec2(wx - w0, wy - w0)) * 3.0, 0.0, 1.0);
+      float tide = smoothstep(0.1, 0.3, w0) * (1.0 - smoothstep(0.3, 0.6, w0));
       col *= 1.0 - tide * u_wet * 0.05 * (1.0 - u_stiff);
     }
   }
@@ -575,7 +580,8 @@ void main() {
 #endif
   if (flap > 0.001) {
     // a folded-back flap: the back layer on top of the front one (KM two-layer composite)
-    vec3 backLin = kmScale(toLin(u_backC), exp((pf.f - 0.5) * 2.0 * u_surfA.x)) * backT;
+    // (a dyed-through sheet, u_backC.x < 0, has the same colour on its back: the piece's own, or the bare sheet under a print)
+    vec3 backLin = (u_backC.x < 0.0 ? (dyedLook ? col : paperLin) : kmScale(toLin(u_backC), exp((pf.f - 0.5) * 2.0 * u_surfA.x))) * backT;
     vec3 Tb = kmT(backLin, paperLin, vec3(1.0), true);
     vec3 Rb = kmR0(backLin, Tb);
     vec3 den = max(vec3(1.0) - Rb * col, vec3(0.05));
@@ -639,7 +645,10 @@ void main() {
   vec3 coreLin = dyedLook
     ? (torn ? mix(col, vec3(1.0), 0.16 * mix(0.45, 1.0, smoothstep(0.0, 0.2, luma(col)))) : col)
     : coreC * (1.0 - u_aging * 0.15 * vec3(0.0, 0.1, 0.25));
-  float alpha = 1.0, bevel = 0.0, sheen = 0.0;
+  float alpha = 1.0, bevel = 0.0, sheen = 0.0, lip = 0.0;
+  vec2 nOutC = u_pieceRot * nOut;
+  // the wall shows only where it faces the camera (which stands over the card's middle): at most tan(20 deg) at a corner
+  float wallT = max(dot(nOutC, u_cam.xy - v_canvas / u_pxPerMm), 0.0) / u_cam.z;
   // torn core band / burned char: at most ~0.25 x the local half-width, so narrow strips and letter
   // strokes never turn entirely white / black. Half-width from up to 3 taps along the inward normal:
   // the SDF is 1-Lipschitz, so it equals the probe depth until the probe crosses the medial axis; the
@@ -659,18 +668,10 @@ void main() {
   }
   // edge fibres: the cut line itself is displaced by a hashed micro-roughness (the alpha ramp and the core band only: the
   // signed-distance field the shadow and glue passes read is untouched), and a thin band just inside the cut is a little
-  // lighter. Both skipped with Edge fibres 0 (u_efB.x = u_efB.y = 0): eC is then exactly e.
+  // lighter where it faces a lamp (below, with the lit wall). Both are 0 with Edge fibres 0: eC is then exactly e.
   float eC = e;
   if (efEdge && u_efB.x > 0.0 && e < 0.5) eC = e + edgeRim(pmm + nOut * e, u_efA.y, u_efB.x);
-  if (!card || edgeOn) cutEdge(u_tool, eC, pmm, nOut, pixMm, ps.tooth, coreLin, bandMax, col, alpha, grad, hgt, bevel, sheen);
-  if (efEdge && u_efB.y > 0.0) {
-    float eb = 1.0 - smoothstep(0.0, u_efB.z, eC);
-    col = col * (1.0 + u_efB.y * eb) + u_efB.y * eb * 0.02;
-  }
-  // a clean cut through dyed paper is nearly square: only a slight rounding of the lip (lit side a few %
-  // lighter, the far side a few % darker), never a bright stroke around the piece (critic paper-E;
-  // measured at scale 0.5, low key light: lit side +4.6 %, far side -2.1 % one px inside the cut)
-  if (dyedLook && (u_tool < 2 || u_tool > 4)) bevel *= 0.3;
+  if (!card || edgeOn) cutEdge(u_tool, eC, pmm, nOut, pixMm, ps.tooth, coreLin, bandMax, wallT, col, alpha, grad, hgt, bevel, sheen, lip);
   // the closed slit itself, fading towards its tip with B: a cut is a dark hairline (the shadow between
   // the lips); an over-tear shows its fibrous light core with the dark hairline in the middle
   float slitL = slitC * smoothstep(0.45, 0.9, F.b);
@@ -693,9 +694,8 @@ void main() {
   col *= 1.0 - dust.y;
 
   // ---------------- normal & lighting ----------------
-  vec2 gC = u_pieceRot * grad;
+  vec2 gC = u_pieceRot * grad + u_tilt;                             // [LIGHT R-11]
   vec3 N = normalize(vec3(-gC, 1.0));
-  vec2 nOutC = u_pieceRot * nOut;
   N = normalize(N + vec3(nOutC * bevel, 0.0));
   float hTop = u_baseH + u_thick + hgt;
   vec3 P = vec3(v_canvas / u_pxPerMm, hTop);
@@ -721,7 +721,7 @@ void main() {
   vec3 impSpec = u_Lcol * u_int * u_lnorm * mix(vec3(1.0), clamp(col * 2.0, 0.0, 1.0), u_metal) * gloss
                * (scr * u_bow.w * 0.12 + fp * 0.01);
   // diffuse light sees the relief smoothed by the sheet's lateral light diffusion (u_surfHd = MTF x u_surfH)
-  vec2 gCd = u_pieceRot * (grad + ps.gd - ps.g);
+  vec2 gCd = u_pieceRot * (grad + ps.gd - ps.g) + u_tilt;           // [LIGHT R-11]
   vec3 Nd = normalize(normalize(vec3(-gCd, 1.0)) + vec3(nOutC * bevel, 0.0));
   float backW = clamp(0.35 + F.a * u_liftMm / 0.8, 0.0, 1.0) * (1.0 - flap);   // lifted / curled parts get light through the back
   Rig rg;
@@ -731,11 +731,18 @@ void main() {
   vec3 clearHi = vec3(0.0);
   if (u_clear > 0.0) clearHi = max(lit - (col * rg.diff + Tsh * rg.back * backW) * (1.0 - u_metal * (1.0 - flap) * 0.88) * (1.0 - 0.04 * gloss), vec3(0.0)) + impSpec;
   lit += impSpec;
-  // rim: the crushed, rounded lip of a cut facing a lamp catches it (rough fibres scatter white light).
-  // Printed paper: its white core lip; dyed paper: only near-black sheets, so black silhouettes on black
-  // stay readable (a coloured sheet's lip is its own colour: no light outline)
-  float lipW = dyedLook ? 0.1 * (1.0 - smoothstep(0.0, 0.08, luma(col))) : 0.1 * (1.0 - luma(col) * 0.7);
-  lit += rg.rim * (bevel * lipW * (1.0 - flap));
+  // the cut wall (R-08): the sheet's core seen edge-on, LIT: bright toward a lamp (at most 1.25 x an open sheet: a photo of
+  // white cards measures that), a little sky light elsewhere and never brighter there than the face beside it. Dyed paper
+  // shows its own fibres edge-on: a shade paler and greyer (Neuman 2011), so a coloured sheet has no white outline.
+  // the band just inside the cut (edge fibres: nap raised by the blade) also lights up on the lamp's side only
+  vec3 wallC = dyedLook ? mix(col, vec3(luma(col)), 0.15) * 0.96 + 0.015 : coreC;
+  float side = clamp(luma(rg.rim) / max(luma(rg.eflat), 1e-3), 0.0, 1.0);
+  float nap = efEdge ? u_efB.y * (1.0 - smoothstep(0.0, max(u_efB.z, 1e-3), eC)) : 0.0;
+  lit *= 1.0 + nap * side;
+  vec3 wallL = min(wallC * min(rg.rim * 1.2 + rg.eflat * 0.3, rg.eflat * 1.25), mix(lit * 0.92, vec3(8.0), side));
+  lit = mix(lit, wallL, lip * (1.0 - flap));
+  // the cut lip of a clear film keeps its highlight where the base colour fades to see-through
+  if (u_clear > 0.0) clearHi += rg.rim * (bevel * 0.1 * (dyedLook ? 1.0 - smoothstep(0.0, 0.08, luma(col)) : 1.0 - luma(col) * 0.7) * (1.0 - flap));
   // edge glow: light entering the cut wall facing a lamp scatters inside the sheet and leaves near the edge
   if (u_edgeGlow > 0.0 && (!card || edgeOn)) {
     float rG = 0.5 * u_thick + u_sssMm;
@@ -775,7 +782,7 @@ void main() {
   }
 #endif
   if (fibA > 0.0) {
-    vec3 fibCol = (u_efB.w > 0.5 ? vec3(0.3) : dyedLook ? mix(coreLin, vec3(0.9), 0.3) : coreLin * 0.96) * rg.eflat;
+    vec3 fibCol = (u_efB.w > 0.5 ? vec3(0.3) : dyedLook ? mix(coreLin, vec3(0.9), 0.3) : coreLin * 0.96) * rg.eflat * mix(0.5, 1.0, side);  // (on a wall away from the light they stand in the sheet's own shadow)
     float outA = alpha + fibA;
     lit = (lit * alpha + fibCol * fibA) / max(outA, 1e-4);
     alpha = outA;
@@ -791,7 +798,12 @@ void main() {
   // keeps this fraction of the framebuffer below (no read copy, no blur, no apron); exactly x 1.0 when 0
   float aOut = clamp(alpha * u_opacity * (1.0 - u_legacyTr * 0.82 * (1.0 - flap * 0.5)) * (1.0 - u_seeThru), 0.0, 1.0);
   float aFull = aOut;
-  if (u_clear > 0.0) aOut *= mix(0.12, 1.0, A.a);   // clear film: the BASE colour is opaque where inked, a faint sheen elsewhere; highlights are added back below
+  float glint = 0.0;
+  vec4 film = vec4(0.12, 0.0, 0.0, 0.0);   // clear film: strength without ink, deeper colour, relief light and shade (sticker/filmContact.ts)
+#ifndef PIECE_LEAN
+  if (u_clear > 0.0) film = filmContact(v_canvas / u_pxPerMm, pixMm, glint);
+#endif
+  if (u_clear > 0.0) aOut *= mix(film.x, 1.0, A.a);   // clear film: the BASE colour is opaque where inked; highlights are added back below
 #ifndef PIECE_LEAN
   if (u_transmit > 0.5) {
     // what is below shows through the sheet: diffused by it (more when it sits higher above), filtered
@@ -801,7 +813,7 @@ void main() {
     vec4 hbr = textureLod(u_hread, fuv, 0.0);
     float gap = clamp(u_baseH + F.a * u_liftMm - hbr.r / max(hbr.a, 1e-3), 0.0, 20.0);
     float gT = smoothstep(0.1, 1.2, gap);
-    float rpx = min(u_frostMax, 0.15 + 1.2 * u_thick + u_sssMm + 0.3 * gap) * u_pxPerMm * u_scale;
+    float rpx = min(u_frostMax, 1.2 * u_thick + 0.3 * gap) * u_pxPerMm * u_scale;
     vec3 below;
     if (u_Tw < 0.25 || rpx < 1.25) {
       below = toLin(textureLod(u_below, fuv, 0.0).rgb);
@@ -818,7 +830,17 @@ void main() {
   vec3 hiAdd = u_clear > 0.0 ? toSrgb(clearHi) * (aFull - aOut) : vec3(0.0);   // the film's glints do not fade with the ink (premultiplied: extra light, alpha unchanged)
   if (aOut < 0.002 && max(hiAdd.r, max(hiAdd.g, hiAdd.b)) < 0.002) discard;
   vec3 srgb = toSrgb(lit);
-  o_color = vec4(srgb * aOut + hiAdd, aOut);
+  // (alpha without colour darkens what is below: the deeper colour where the film is wetted out)
+  vec3 ink = srgb * aOut;
+  float cover = aOut;
+  // clear film: its bends and pockets brighten or darken what is seen through it (ink or the paper below), keeping its
+  // colour; only a glint where a bend mirrors the lamp is white
+  if (u_clear > 0.0) {
+    vec3 seen = ink + textureLod(u_below, gl_FragCoord.xy / u_targetSize, 0.0).rgb * (1.0 - aOut);
+    ink = ink * (1.0 - film.w * aFull) + (seen * film.z + vec3(glint)) * aFull;
+    cover += (film.y * (1.0 - A.a) + film.w) * aFull * (1.0 - aOut);
+  }
+  o_color = vec4(ink + hiAdd, cover);
 }`;
 
 /** The FULL program: every feature (all print modes, back-side print, glitter sparkle, transmitting sheets). */
@@ -831,8 +853,8 @@ export const PIECE_FS = pieceFs(false);
  */
 export const PIECE_FS_LEAN = pieceFs(false, true);
 /** Pieces that need a feature the lean program lacks (the Renderer mirrors the shader's guards: print id, u_backPrint, u_sparkle, u_transmit). */
-export const piecePathNeedsFull = (a: { printId: number; backPrint: number; sparkle: number; transmit: boolean }): boolean =>
-  (a.printId >= 3 && a.printId <= 7) || a.backPrint > 0 || a.sparkle > 0 || a.transmit;
+export const piecePathNeedsFull = (a: { printId: number; backPrint: number; sparkle: number; transmit: boolean; clear?: boolean }): boolean =>
+  (a.printId >= 3 && a.printId <= 7) || a.backPrint > 0 || a.sparkle > 0 || a.transmit || a.clear === true;
 /** The identity proof's program: the shipped one plus the old torn haze (?legacytorn=1 only; see pieceFs). */
 export const PIECE_FS_LEGACY_TORN = pieceFs(true);
 /** True when the page was opened with ?legacytorn=1 (tests/fibres/identity-off.mjs). Evaluated once, at module load. */
@@ -875,5 +897,5 @@ void main() {
   if (a < 0.002) discard;
   float flap = clamp(F.g, 0.0, 1.0);
   float h = u_baseH + u_thick * (1.0 + flap) + F.a * u_liftMm - clamp(F.b, 0.0, 1.0) * 0.03;
-  o = vec4(h * a, 0.0, 0.0, a);
+  o = vec4(h * a, a, a, a);   // [LIGHT] G, B: how much of the two shadow lamps reaches this new surface (all of it; see shadow.ts)
 }`;

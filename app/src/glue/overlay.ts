@@ -9,6 +9,7 @@ import { GlueField } from './field';
 import { lobeTail, renderHot, type HotLobe, type HotTail } from './hotGlue';
 import { lerp, noise1 } from './noise';
 import { countOf, messCountScale } from './painters';
+import { hotOverdose } from './hotEnds';
 
 export interface OverlayMap {
   data: Uint8ClampedArray;
@@ -114,7 +115,7 @@ export function buildOverlayMap(piece: BuiltPiece, pxPerMm: number): OverlayMap 
     }
   } else {
     // hot glue that climbed over the edge: rounded blobs centred on it (some with a nozzle tail)
-    const nBlobs = countOf(rng, (M * rng.range(1, 5) + (M > 0.3 ? 1 : 0)) * cnt);
+    const nBlobs = countOf(rng, (M * rng.range(1, 5) + (M > 0.3 ? 1 : 0)) * cnt * Math.max(0, hotOverdose(piece.look.cut?.skill ?? 0.5) - 0.6));
     const ringsMm = rings.map((r) => r.map(([x, y]) => [x / pxPerMm, y / pxPerMm] as [number, number]));
     const lobes: HotLobe[] = [];
     const tails: HotTail[] = [];
@@ -131,13 +132,13 @@ export function buildOverlayMap(piece: BuiltPiece, pxPerMm: number): OverlayMap 
         nx = -nx;
         ny = -ny;
       }
-      const r = rng.range(1.4, 3.2) * lerp(0.85, 1.15, A);
-      const off = r * rng.range(-0.2, 0.35);
+      const r = rng.range(1.1, 2.4) * lerp(0.85, 1.15, A);
+      const off = r * rng.range(0.1, 0.45);
       const L: HotLobe = {
         x: x / pxPerMm + nx * off,
         y: y / pxPerMm + ny * off,
-        a: r * rng.range(1, 1.5),
-        b: r,
+        a: r * rng.range(1.3, 2.6),
+        b: r * rng.range(0.6, 0.9),
         ang: Math.atan2(ny, nx) + Math.PI / 2 + rng.gauss() * 0.3,
         T: Math.min(2, Math.max(0.55, r * rng.range(0.4, 0.7))),
       };

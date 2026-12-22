@@ -2,6 +2,7 @@
  * Picture sources for the cutting mat / assets panel: import (via project/io importPhotos, with a
  * local fallback), paste, library listing and cached thumbnails. OWNER: AI frontend agent.
  */
+import { allLayers } from '../../model/pages';
 import { useEffect, useState } from 'react';
 import { getAssetBlob, getAssetMeta, onAssetsChanged, putAsset } from '../../assets/assetStore';
 import type { AssetMeta, Project } from '../../model/types';
@@ -125,7 +126,7 @@ export function pictureAssets(project: Project): AssetMeta[] {
 
 /** Layers that use an asset (as their source). */
 export function layersUsing(project: Project, assetId: string): string[] {
-  return project.layers.filter((l) => (l.kind === 'image' && l.sourceAssetId === assetId) || (l.kind === 'shape' && l.fill.kind === 'image' && l.fill.assetId === assetId)).map((l) => l.id);
+  return allLayers(project).filter((l) => (l.kind === 'image' && l.sourceAssetId === assetId) || (l.kind === 'shape' && l.fill.kind === 'image' && l.fill.assetId === assetId)).map((l) => l.id);
 }
 
 // ---------------------------------------------------------------------------

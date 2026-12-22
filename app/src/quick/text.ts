@@ -1,0 +1,81 @@
+/** Every text of the quick card, in one place (English; greetings on the cards have their own languages, model/occasions.ts). */
+import type { LevelId } from '../model/compositionRecipes';
+import { SKILL_LADDER } from '../model/skill';
+
+export const T = {
+  askTitle: 'How do you want to start?',
+  askQuick: 'Make a card quickly',
+  askQuickAbout: 'Pick what it is for. You get a finished card, and can change the words, add a photo and save it.',
+  askFull: 'All the tools',
+  askFullAbout: 'Cut, glue and place every piece yourself.',
+  askLater: 'You can change between them at any time. Gluesday opens with the one you used last.',
+
+  pickTitle: 'What is the card for?',
+  soon: 'Soon',
+  made: 'Cards I made',
+  full: 'Full Gluesday',
+  backToCard: 'Back to the card',
+
+  other: 'Other occasion',
+  openFull: 'Open in full Gluesday',
+  words: 'Your words',
+  wordsHint: 'Change them or leave them. Line breaks come by themselves.',
+  greetings: 'Language of the greeting',
+  languages: { en: 'English', nb: 'Norsk' },
+  photo: 'Your photo',
+  photoDrop: 'Drop a photo here, or choose one',
+  photoFine: 'No photo? The card is fine without.',
+  photoBusy: 'Looking at the photo',
+  photoReady: 'Your photo is ready. Now pick what the card is for.',
+  photoAnother: 'Another photo',
+  photoNone: 'No photo',
+  photoWhole: 'Whole photo',
+  photoCut: 'Cut out',
+  notAPhoto: 'That file is not a picture. Try a JPEG or PNG.',
+  who: 'Who made it?',
+  another: 'Another one',
+  undo: 'Undo',
+  save: 'Save picture',
+  print: 'Print',
+  making: 'Making your card',
+  saving: 'Saving the picture',
+  earlier: 'Earlier cards',
+  earlierCard: (n: number) => `Earlier card ${n}`,
+
+  savedTitle: 'Your card is saved',
+  savedWhere: 'It is in your Downloads folder:',
+  saveFailed: 'The picture could not be saved. Try again.',
+  printFailed: 'The card could not be printed. Save the picture and print that.',
+  makeAnother: 'Make another card',
+  keepWorking: 'Keep working in full Gluesday',
+  keepWorkingAbout: 'Same card. Every piece can still be moved.',
+  close: 'Close',
+
+  write: 'Write',
+  letters: 'Other letters',
+  colours: 'Other colours',
+  shape: 'Another shape',
+  colour: 'Another colour',
+  takeOff: 'Take off',
+  card: 'Card',
+  cardColour: (n: number) => `Card colour ${n}`,
+  dragHint: 'Drag to move. Pull a corner for bigger or smaller.',
+  cardHint: 'Click a thing on the card to change it.',
+  pieces: 'Things on the card. Arrow keys go from one to the next, Enter picks.',
+  picked: (what: string) => `${what}, picked. Arrow keys move it, plus and minus change the size, Escape lets go.`,
+
+  changedTitle: 'Make a new card?',
+  changedAsk: 'This makes a new card. The one you worked on is kept on the left.',
+  changedYes: 'Make a new one',
+  changedNo: 'Keep this one',
+
+  note: 'This is your card with every tool. Click a piece to change it.',
+  noteOk: 'Got it',
+  back: 'Back to the quick view',
+  menu: 'Quick card',
+  menuHint: 'A finished card from three choices',
+
+  describe: (occasion: string, level: string, words: string) => `${occasion} card, ${level}${words ? `, words: ${words}` : ', no words'}`,
+} as const;
+
+export const LEVEL_NAMES = Object.fromEntries(SKILL_LADDER.map((s) => [s.id, s.name])) as Record<LevelId, string>;

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * The piece worker's message handler (worker side of protocol.ts), separate from the worker entry
  * (pieceWorker.ts) so tests can run it in-process behind a fake Worker.
  * Runs exactly the same cutPiece / rasterizePiece code as the main-thread fallback. Messages are
@@ -9,7 +9,8 @@ import { cutPiece } from '../../cut';
 import { drawFillBase, pieceRect, rasterizeFields, rasterizeFinish, rasterizePiece, type RasterStage } from '../rasterize';
 import { getPaperType } from '../../model/papers';
 import { resampleMask, type MaskBytes } from '../maskResample';
-import { packRings, pieceToWire, pieceTransfer, translateRings, unpackRings, type FromWorker, type ToWorker, type WireSource } from './protocol';
+import { buildSprite } from '../../craftbox/sprites';
+import { packRings,pieceToWire, pieceTransfer, translateRings, unpackRings, type FromWorker, type ToWorker, type WireSource } from './protocol';
 
 /** Cuts kept between the 'cut' and 'raster' phases (oldest dropped beyond this). */
 const MAX_HELD = 256;
@@ -50,6 +51,7 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
       fill,
       look: w.look,
       elevationMm: w.elevationMm,
+      lettering: w.lettering,
       marginMm: w.marginMm,
       seed: w.seed,
       paperSeed: w.paperSeed,
@@ -78,6 +80,12 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
       case 'drop':
         held.delete(m.cutId);
         return;
+      case 'craft': {
+        const t0 = now();
+        const sprite = buildSprite(m.spec, m.pxPerMm, m.fine);
+        post({ type: 'craft', id: m.id, sprite, ms: now() - t0 }, [sprite.alb.buffer, sprite.nrm.buffer, sprite.geo.buffer, sprite.ext.buffer] as ArrayBuffer[]);
+        return;
+      }
       case 'build': {
         const t0 = now();
         const src = await toSource(m.src);
@@ -138,7 +146,7 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
   return (m: ToWorker) => {
     chain = chain.then(() =>
       handle(m).catch((e) => {
-        const id = m.type === 'build' || m.type === 'cut' || m.type === 'raster' || m.type === 'pre' || m.type === 'fill' ? m.id : -1;
+        const id = m.type === 'build' || m.type === 'cut' || m.type === 'raster' || m.type === 'pre' || m.type === 'fill' || m.type === 'craft' ? m.id : -1;
         post({ type: 'error', id, message: e instanceof Error ? `${e.message}\n${e.stack ?? ''}` : String(e) });
       }),
     );

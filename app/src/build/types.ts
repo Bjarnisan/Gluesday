@@ -54,6 +54,8 @@ export interface PieceSource {
   look: PieceLook;
   /** Extra elevation relative to the layer (e.g. a letter raised above its backing chip). mm. */
   elevationMm: number;
+  /** A letter of a text layer: below ladder .4 the cut may make it hard to read. */
+  lettering?: boolean;
   /** Override of look.cut.marginMm (e.g. lettering usually 0). */
   marginMm?: number;
   seed: number;
@@ -128,9 +130,18 @@ export interface BuiltPiece {
   grainAngle?: number;
   /** Changes whenever any pixel content changes (texture cache key). */
   version: string;
+  /** Ink on top of what lies below, not paper (handwriting): albedo holds the ink, map its relief (render/inkPass.ts). */
+  ink?: {
+    multiply: boolean;
+    map: Uint8ClampedArray;
+    /** Drawn on a piece and going with it: its layer, and the 3x3 from this layer's local px to that layer's. */
+    on?: { id: string; m: number[] };
+  };
 }
 
 export interface BuiltLayer {
+  /** Craft box layers (no paper pieces): the thing as a relief sprite, in build px around the layer's origin. */
+  craft?: import('../craftbox/sprites').Sprite;
   layerId: ID;
   /**
    * Scale the pieces were rasterised at (builder.buildScaleFor: scale * max(1, aspect), bucketed). The renderer scales

@@ -1,0 +1,169 @@
+/**
+ * The craft box: things glued on that are not paper (cotton wool, buttons, googly eyes, yarn). Pure: what a craft
+ * layer is made of, what has to be rebuilt when it changes (craftSpec) and where it is (for picking and outlines).
+ * A layer's place, turn and flip are NOT part of the build: moving or turning a thing never builds it again.
+ */
+import { glueLocalBox, strokeOutline, type LocalBox } from '../engine/layerGeometry';
+import { resolveLook } from '../model/look';
+import type { CraftKind, CraftLayer, Project, Vec2 } from '../model/types';
+import { newId, randomSeed } from '../util/random';
+
+export const CRAFT_KINDS: readonly CraftKind[] = ['cotton', 'button', 'eyes', 'yarn'];
+
+export const CRAFT_DEFAULTS: Record<CraftKind, { name: string; sizeMm: number; color: string; minMm: number; maxMm: number }> = {
+  cotton: { name: 'Cotton wool', sizeMm: 26, color: '#f6f5f2', minMm: 8, maxMm: 60 },
+  button: { name: 'Button', sizeMm: 13, color: '#c23b33', minMm: 6, maxMm: 30 },
+  eyes: { name: 'Googly eyes', sizeMm: 10, color: '#ffffff', minMm: 5, maxMm: 24 },
+  yarn: { name: 'Yarn', sizeMm: 2.4, color: '#b3262c', minMm: 1, maxMm: 5 },
+};
+
+/** A new craft layer at (x, y) canvas px. `path` is relative to (x, y). */
+export function createCraftLayer(craft: CraftKind, x: number, y: number, opts: Partial<Pick<CraftLayer, 'sizeMm' | 'color' | 'yarn' | 'path' | 'name' | 'seed'>> = {}): CraftLayer {
+  const d = CRAFT_DEFAULTS[craft];
+  return {
+    id: newId('l_'),
+    kind: 'craft',
+    v: 1,
+    craft,
+    name: opts.name ?? d.name,
+    visible: true,
+    locked: false,
+    transform: { x, y, rotation: 0, scale: 1, flipX: false },
+    elevationMm: 0,
+    opacity: 1,
+    look: {},
+    seed: opts.seed ?? randomSeed(),
+    sizeMm: opts.sizeMm ?? d.sizeMm,
+    color: opts.color ?? d.color,
+    ...(craft === 'yarn' ? { yarn: opts.yarn ?? 'wool' } : {}),
+    ...(opts.path ? { path: opts.path } : {}),
+  };
+}
+
+/** How carefully it was stuck on: the piece's own skill, else the card's, else the style's. */
+export function craftSkill(project: Project, layer: CraftLayer): number {
+  return layer.look.cut?.skill ?? project.pieceDefaults?.skill ?? resolveLook(project, layer).cut.skill;
+}
+
+/** How high a thing stands above what it is glued on (mm at scale 1; an upper bound, for shadows). */
+export function craftTopMm(craft: CraftKind, sizeMm: number): number {
+  switch (craft) {
+    case 'cotton':
+      return Math.min(9, sizeMm * 0.3 + 1);
+    case 'button':
+      return sizeMm * 0.3 + 0.5;
+    case 'eyes':
+      return sizeMm * 0.45;
+    case 'yarn':
+      return sizeMm * 2.4;
+  }
+}
+
+/** Everything a sprite is made from. */
+export interface CraftSpec {
+  kind: CraftKind;
+  /** Always 0, 0: a sprite is built around its layer's own origin. */
+  x: number;
+  y: number;
+  sizeMm: number;
+  color: string;
+  seed: number;
+  skill: number;
+  yarn?: 'cord' | 'wool';
+  /** Build px around the origin. */
+  path?: [number, number][];
+  /** Eyes: the way "down" lies in the sprite (radians), for the loose pupils. */
+  down?: number;
+}
+
+export function craftSpec(project: Project, layer: CraftLayer, buildScale: number): CraftSpec {
+  const t = layer.transform;
+  const spec: CraftSpec = { kind: layer.craft, x: 0, y: 0, sizeMm: layer.sizeMm, color: layer.color, seed: layer.seed >>> 0, skill: craftSkill(project, layer) };
+  if (layer.craft === 'yarn') spec.yarn = layer.yarn ?? 'wool';
+  if (layer.path?.length) spec.path = layer.path.map(([x, y]) => [x * buildScale, y * buildScale]);
+  if (layer.craft === 'eyes') {
+    // (in steps of 15 degrees: turning a pair of eyes builds it again now and then, so the pupils still hang down)
+    const step = Math.PI / 12;
+    const a = Math.PI / 2 - t.rotation;
+    spec.down = Math.round((t.flipX ? Math.PI - a : a) / step) * step;
+  }
+  return spec;
+}
+
+/** Where the two eyes of a pair sit and how big they are (mm, around the layer's origin). */
+export function eyePair(sizeMm: number, skill: number, seed: number): { x: number; y: number; r: number; fell?: { x: number; y: number } }[] {
+  let s = (seed * 2654435761) >>> 0 || 1;
+  const rand = () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const slop = 1 - skill;
+  const R = sizeMm / 2;
+  // a master's pair is exactly level and evenly spaced
+  const neat = slop <= 0.15;
+  const a = neat ? 0 : (rand() - 0.5) * 0.5 * slop;
+  const dist = R * (2.25 + rand() * 1.1 * slop);
+  const off = neat ? 0 : (rand() - 0.5) * 1.6 * R * slop;
+  const second = neat ? 1 : 1 + (rand() - 0.5) * 0.22 * slop;
+  const pair = [-1, 1].map((side, k) => ({
+    x: (Math.cos(a) * side * dist) / 2 - (Math.sin(a) * side * off) / 2,
+    y: (Math.sin(a) * side * dist) / 2 + (Math.cos(a) * side * off) / 2,
+    r: R * (k ? second : 1),
+  }));
+  // at Daycare one eye often drops off before the glue holds: it lies below, its glue spot stays
+  if (slop > 0.84 && seed % 10 < 7) {
+    const e = pair[1];
+    return [pair[0], { x: e.x + R * (0.4 + rand() * 1.2), y: e.y + R * (2.6 + rand() * 1.2), r: e.r, fell: { x: e.x, y: e.y } }];
+  }
+  return pair;
+}
+
+const circle = (cx: number, cy: number, r: number, n = 32): Vec2[] => Array.from({ length: n }, (_, i) => [cx + Math.cos((i / n) * 2 * Math.PI) * r, cy + Math.sin((i / n) * 2 * Math.PI) * r]);
+
+/** Half width (mm) of the band a drawn thing covers. */
+const bandMm = (l: CraftLayer): number => (l.craft === 'cotton' ? l.sizeMm * 0.3 : l.sizeMm * 0.6);
+
+/** Outline rings in layer-local canvas px (scale 1). */
+export function craftRings(project: Project, layer: CraftLayer, pxPerMm: number): Vec2[][] {
+  const S = layer.sizeMm * pxPerMm;
+  if (layer.craft === 'button') return [circle(0, 0, S / 2)];
+  if (layer.craft === 'eyes') return eyePair(layer.sizeMm, craftSkill(project, layer), layer.seed >>> 0).map((e) => circle(e.x * pxPerMm, e.y * pxPerMm, e.r * pxPerMm));
+  if (layer.path?.length) return [strokeOutline(layer.path, bandMm(layer) * pxPerMm)];
+  return [circle(0, 0, S * 0.45)];
+}
+
+/** Box of a craft layer in its own coordinates. */
+export function craftLocalBox(project: Project, layer: CraftLayer, pxPerMm: number): LocalBox {
+  if (layer.path?.length) return glueLocalBox([{ points: layer.path, widthMm: bandMm(layer) * 2 }], pxPerMm)!;
+  const pts = craftRings(project, layer, pxPerMm).flat();
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+}
+
+/** Is the layer-local point on the thing (with `tol` px to spare)? */
+export function hitCraft(project: Project, layer: CraftLayer, pxPerMm: number, x: number, y: number, tol = 0): boolean {
+  const near = (ax: number, ay: number, bx: number, by: number, r: number) => {
+    const dx = bx - ax, dy = by - ay;
+    const l2 = dx * dx + dy * dy;
+    const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)) : 0;
+    return Math.hypot(ax + dx * t - x, ay + dy * t - y) <= r;
+  };
+  const path = layer.path;
+  if (path?.length && (layer.craft === 'yarn' || layer.craft === 'cotton')) {
+    const r = bandMm(layer) * pxPerMm + tol;
+    return path.some((p, i) => near(p[0], p[1], (path[i + 1] ?? p)[0], (path[i + 1] ?? p)[1], r));
+  }
+  const S = layer.sizeMm * pxPerMm;
+  if (layer.craft === 'eyes') {
+    // the pair is one thing: the little gap between the two eyes is part of it (an eye that fell off is on its own)
+    const [a, b] = eyePair(layer.sizeMm, craftSkill(project, layer), layer.seed >>> 0);
+    const at = (e: typeof a) => [e.x * pxPerMm, e.y * pxPerMm] as const;
+    if (b.fell) return [a, b].some((e) => near(...at(e), ...at(e), e.r * pxPerMm + tol));
+    return near(...at(a), ...at(b), Math.min(a.r, b.r) * pxPerMm + tol) || [a, b].some((e) => near(...at(e), ...at(e), e.r * pxPerMm + tol));
+  }
+  return Math.hypot(x, y) <= S * (layer.craft === 'button' ? 0.5 : 0.45) + tol;
+}

@@ -8,7 +8,7 @@
  * BLEND enabled, blendFunc(ONE, ONE_MINUS_SRC_ALPHA), target bound with drawBuffers [true,false].
  */
 import type { GluePassApi, PassContext, PieceGpu, RenderLayer } from '../render/contracts';
-import { type GLKit, type Mat3, type Program, mat3Apply, mat3Mul, mat3Rotate, mat3Scale, mat3Translate } from '../render/glkit';
+import { type GLKit, type Mat3, type Program, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate } from '../render/glkit';
 import type { BuiltPiece } from '../build/types';
 import type { GlitterLayer, GlueLayer, GlueTypeId, TapeLayer } from '../model/types';
 import { GLITTER_PROGRAM, createGlitterPass } from '../glitter/render/glitterPass';
@@ -18,15 +18,20 @@ import { resolveLook } from '../model/look';
 import { ambientColor, effectiveLighting, lightNorm } from '../render/light';
 import { EDGE_AO_REACH_MM, edgeOcclusionSoft } from '../render/edgeOcclusion';
 import { effectiveDefault } from '../state/pieceDefaults';
+import { boxesOverlap, layerFootprints } from '../engine/stacking';
+import { effectivePressing } from './contact';
+import type { PressInput } from './hotPress';
 import { hashSeed } from '../util/random';
 import { GLUE_HEIGHT_MM } from './glueMap';
 import { buildOverlayMap } from './overlay';
 import { buildStringMap } from './hotStringMap';
-import { buildHotLayerMap, buildStrokeMap } from './strokes';
+import { hotCluster } from './hotMerge';
+import { buildHotLayerMap, buildStrokeMap, type HotStroke } from './strokes';
 import { assemblySeed, planTapeStrips, type TapeStrip } from './tapePlan';
-import { DUCT_FIB_MAX, DUCT_LONG_FIB_MAX, DUCT_WEFT_MM, TAPE_KIND_ID, cornerTapeFor, ductLongTearPick, profileMips, tapeLongEdges, tapeProfile, tapeSpec, type TapeLongEdges, type TapeSpec } from './tapeLook';
+import { DUCT_FIB_MAX, DUCT_LONG_FIB_MAX, DUCT_WEFT_MM, TAPE_KIND_ID, cornerTapeFor, profileMips, tapeLongEdges, tapeProfile, tapeSpec, type TapeLongEdges, type TapeSpec } from './tapeLook';
 import { MAX_WRINKLES, tapeHand } from './tapeSkill';
-import { paperFrayEdges, seamInTopFrame, tapeOverlap, type StripFrame } from './tapeSeam';
+import { tapeParts, tapePose } from './tapePose';
+import { seamInTopFrame, tapeOverlap, type StripFrame } from './tapeSeam';
 import { COPY_FS, COPY_VS, GLUE_VS, SEAM_FS, TAPE_VS, TENT_FINAL_FS, TENT_INIT_FS, TENT_JFA_FS, TENT_STIFF_FS, glueFS, tapeFS } from './shaders';
 
 /** Size of the (reused) tent field textures. */
@@ -160,6 +165,8 @@ interface StrokeEntry extends TexEntry {
   cell: number;
   x0: number;
   y0: number;
+  /** The rise a covering piece makes over this glue (hot glue only). */
+  dome?: WebGLTexture | null;
 }
 
 /**
@@ -186,6 +193,8 @@ export function createGluePass(kit: GLKit): GluePass {
   const hotStrs = new Map<string, StrokeEntry | null>();
   /** Glue-layer stroke slot (`layer id|stroke index`) -> its current key in `strokes`. */
   const strokeSlots = new Map<string, string>();
+  /** This frame's rises over hot glue, drawn after all layers. */
+  const domes = new WeakMap<PassContext, { tex: WebGLTexture; w: number; h: number; m: Mat3; mmPerTexel: number; opacity: number }[]>();
   const profiles = new Map<string, TexEntry & { halfH: number }>();
   let tentTex: { tex: WebGLTexture; fbo: WebGLFramebuffer }[] | null = null;
   let serial = 0;
@@ -452,7 +461,7 @@ export function createGluePass(kit: GLKit): GluePass {
     const k = off ? 0 : Math.max(0, ctx.edgeK ?? 0);
     const li = ctx.light;
     const sh = li.rig?.shadow;
-    const soft = sh ? edgeOcclusionSoft(sh.par[0]) : Math.min(1, Math.max(0, li.softness));
+    const soft = sh ? edgeOcclusionSoft(sh.par[1]) : Math.min(1, Math.max(0, li.softness));
     const key = li.intensity * li.dir[2];
     const share = li.ambient / Math.max(1e-3, li.ambient + key);
     const amb: [number, number, number] = sh ? [1 - sh.tint[0], 1 - sh.tint[1], 1 - sh.tint[2]] : [share, share, share];
@@ -490,7 +499,7 @@ export function createGluePass(kit: GLKit): GluePass {
     h: number,
     m: Mat3,
     type: GlueTypeId,
-    o: { seed: number; aging: number; opacity?: number; glitSeed?: number },
+    o: { seed: number; aging: number; opacity?: number; glitSeed?: number; wet?: boolean },
   ) {
     const tid = GLUE_TYPE_ID[type];
     if (!tid) return;
@@ -514,7 +523,9 @@ export function createGluePass(kit: GLKit): GluePass {
       .f('u_mmPerTexel', k / ctx.pxPerMm)
       .f('u_tpx', Math.sqrt(Math.abs(det2(t2t))))
       .f('u_pxPerMm', ctx.pxPerMm)
-      .f('u_hmm', GLUE_HEIGHT_MM[type] ?? 0)
+      // (wet glue has not yet slumped to its dried height)
+      .f('u_hmm', (GLUE_HEIGHT_MM[type] ?? 0) * (o.wet ? 1.7 : 1))
+      .f('u_wet', o.wet ? 1 : 0)
       .f('u_film', GLUE_FILM_MM[type] ?? 0)
       .f('u_porosity', surfacePorosity(ctx))
       .f('u_seed', (o.seed % 1000) + 0.37)
@@ -533,7 +544,7 @@ export function createGluePass(kit: GLKit): GluePass {
    * `reach` (mm) > 0 drapes the tape over big height steps with the tent field (costs ~8 tiny
    * passes); 0 uses a cheap local ring (fine for tape over flat-glued paper).
    */
-  function drawTape(ctx: PassContext, spec: TapeSpec, m: Mat3, opacity = 1, reach = 0) {
+  function drawTape(ctx: PassContext, spec: TapeSpec, m: Mat3, opacity = 1, reach = 0, part: [number, number, number] = [0, 0, 0]) {
     const ring = tapeRing(ctx);
     // room for the shadow of tape spanning a step (offset ~ step height / tan(light elevation)), and for the edge-shadow ring
     // (reach EDGE_AO_REACH_MM at most: the same margin as a piece's shadow quad)
@@ -544,8 +555,8 @@ export function createGluePass(kit: GLKit): GluePass {
     const handReach = spec.tear !== undefined ? Math.max(0, 3 * spec.tear + (spec.waver ?? 0) + (spec.jag ?? 0) + 0.5 * spec.widthMm * Math.max(...spec.endAngles.map((a) => Math.abs(Math.tan(a)))) - 3) : 0;
     const x0 = -spec.lengthMm / 2 - margin - endReach - handReach, x1 = spec.lengthMm / 2 + margin + endReach + handReach;
     // a lengthwise-torn duct strip (GLU-118) has loose threads up to DUCT_LONG_FIB_MAX beyond the nominal long edge
-    const longEdges = tapeLongEdges(spec) ?? paperFrayEdges(spec.kind, spec.lengthMm, spec.seed, spec.tear ?? 0);
-    // (a paper fray stands out at most 0.5 mm: inside the margin)
+    // (no paper fray along the sides: tape comes off the roll with two straight edges at one width)
+    const longEdges = tapeLongEdges(spec);
     const longReach = longEdges && spec.kind === 'duct' ? DUCT_LONG_FIB_MAX : 0;
     const y0 = -spec.widthMm / 2 - margin - longReach, y1 = spec.widthMm / 2 + margin + longReach;
     const corners: [number, number][] = [mat3Apply(m, x0, y0), mat3Apply(m, x1, y0), mat3Apply(m, x0, y1), mat3Apply(m, x1, y1)];
@@ -595,9 +606,9 @@ export function createGluePass(kit: GLKit): GluePass {
       .i('u_pattern', Math.max(0, Math.floor(spec.pattern)))
       .f('u_lift', spec.lift[0], spec.lift[1], spec.lift[2], spec.lift[3])
       .f('u_matte', spec.matte)
-      .f('u_wave', spec.wave ?? 0)
-      .f('u_taper', spec.taper ?? 0)
+      .f('u_fold', spec.fold?.[0] ?? 0, spec.fold?.[1] ?? 0, spec.fold?.[2] ?? 0, spec.fold ? 1 : 0)
       .f('u_press', spec.press ?? 0)
+      .f('u_part', part[0], part[1], part[2])
       .f('u_porosity', surfacePorosity(ctx))
       .f('u_aging', 0)
       .f('u_opacity', opacity)
@@ -702,18 +713,23 @@ export function createGluePass(kit: GLKit): GluePass {
     return kit.texture({ width: w, height: h, data: new Uint8Array(data.buffer, data.byteOffset, data.byteLength), filter: gl.LINEAR });
   }
 
+  function freeStroke(e: TexEntry & { dome?: WebGLTexture | null }) {
+    gl.deleteTexture(e.tex);
+    if (e.dome) gl.deleteTexture(e.dome);
+  }
+
   function evict<T extends TexEntry>(map: Map<string, T | null>, max: number) {
     if (map.size <= max) return;
     const entries = [...map.entries()].sort((a, b) => (a[1]?.used ?? 0) - (b[1]?.used ?? 0));
     for (const [k, v] of entries.slice(0, map.size - max)) {
-      if (v) gl.deleteTexture(v.tex);
+      if (v) freeStroke(v);
       map.delete(k);
     }
   }
 
   function overlayFor(piece: BuiltPiece, pxPerMm: number): TexEntry | null {
     const g = piece.look.glue;
-    const key = `${piece.version}|${g.type}|${g.amount}|${g.mess}|${pxPerMm}`;
+    const key = `${piece.version}|${g.type}|${g.amount}|${g.mess}|${piece.look.cut.skill}|${pxPerMm}`;
     if (overlays.has(key)) {
       const e = overlays.get(key)!;
       if (e) e.used = ++serial;
@@ -909,7 +925,7 @@ export function createGluePass(kit: GLKit): GluePass {
       if (!GLUE_TYPE_ID[type]) return;
       enter();
       try {
-        drawGlueTex(ctx, gpu.glue, gpu.width, gpu.height, gpu.matrix, type, { seed: piece.seed, aging: piece.look.paper.aging, opacity: layer.layer.opacity, glitSeed: layer.layer.seed });
+        drawGlueTex(ctx, gpu.glue, gpu.width, gpu.height, gpu.matrix, type, { wet: piece.look.glue.wet, seed: piece.seed, aging: piece.look.paper.aging, opacity: layer.layer.opacity, glitSeed: layer.layer.seed });
       } finally {
         leave(ctx);
       }
@@ -938,7 +954,7 @@ export function createGluePass(kit: GLKit): GluePass {
           const hand = tapeHand(ladder);
           const laid: StripFrame[] = [];
           for (const s of list) {
-            const spec = tapeSpec(feel.kind, s.lengthMm, s.widthMm, feel.color, feel.pattern, s.seed, piece.look.glue.lift, hand, ductLongTearPick(s.seed));
+            const spec = tapeSpec(feel.kind, s.lengthMm, s.widthMm, feel.color, feel.pattern, s.seed, piece.look.glue.lift, hand);
             let m = mat3Mul(gpu.matrix, mat3Translate(s.cx, s.cy));
             m = mat3Mul(m, mat3Rotate(s.angle));
             m = mat3Mul(m, mat3Scale(ctx.pxPerMm, ctx.pxPerMm));
@@ -953,7 +969,7 @@ export function createGluePass(kit: GLKit): GluePass {
           if (ov) {
             const cell = (ov as TexEntry & { cell: number }).cell;
             const m = mat3Mul(gpu.matrix, mat3Scale(cell, cell));
-            drawGlueTex(ctx, ov.tex, ov.w, ov.h, m, type, { seed: piece.seed, aging: piece.look.paper.aging, opacity: layer.layer.opacity, glitSeed: layer.layer.seed });
+            drawGlueTex(ctx, ov.tex, ov.w, ov.h, m, type, { wet: piece.look.glue.wet, seed: piece.seed, aging: piece.look.paper.aging, opacity: layer.layer.opacity, glitSeed: layer.layer.seed });
           }
           if (type === 'hot-glue') {
             const hs = stringsFor(piece, ctx.pxPerMm);
@@ -972,9 +988,15 @@ export function createGluePass(kit: GLKit): GluePass {
       enter();
       try {
         const lift = layer.look.glue?.lift ?? 0.3;
-        const spec = tapeSpec(layer.tape, Math.max(1, layer.lengthMm), Math.max(1, layer.widthMm), layer.color, layer.pattern, layer.seed, lift, tapeHand(layer.laid ? layer.laid.skill : effectiveDefault(ctx.project, 'skill')), ductLongTearPick(layer.seed));
-        const m = mat3Mul(rl.layerMatrix, mat3Scale(ctx.pxPerMm, ctx.pxPerMm));
-        drawTape(ctx, spec, m, layer.opacity, TENT_REACH_LAYER);
+        const spec = tapeSpec(layer.tape, Math.max(1, layer.lengthMm), Math.max(1, layer.widthMm), layer.color, layer.pattern, layer.seed, lift, tapeHand(layer.laid ? layer.laid.skill : effectiveDefault(ctx.project, 'skill')));
+        const flat = mat3Mul(rl.layerMatrix, mat3Scale(ctx.pxPerMm, ctx.pxPerMm));
+        // the hand's lay: a small turn, and now and then a pinch that sends the rest of the strip off at an angle (tapePose)
+        const pose = tapePose(layer);
+        for (const q of tapeParts(pose, spec.widthMm)) {
+          const side = pose?.pinch?.side ?? 0;
+          drawTape(ctx, spec, mat3Mul(flat, q.m), layer.opacity, TENT_REACH_LAYER, [q.x, q.keep, side]);
+        }
+        const m = mat3Mul(flat, tapeParts(pose, spec.widthMm)[0].m);
         // a tape strip laid across an earlier tape layer of this frame: the doubled film is denser (tapeSeam). Frames in mm of this render.
         const o = mat3Apply(m, 0, 0), ax = mat3Apply(m, 1, 0);
         const k = ctx.pxPerMm;
@@ -993,34 +1015,46 @@ export function createGluePass(kit: GLKit): GluePass {
       enter();
       try {
         const mess = glueLayerMess(ctx, layer);
+        // the hand that squeezed the beads: the layer's stored skill if it has one, else the project's default (as the tape strips do)
+        const skill = layer.laid ? layer.laid.skill : effectiveDefault(ctx.project, 'skill');
         if (layer.glue === 'hot-glue') {
-          // one liquid: every bead of the layer is one map, so crossing beads melt into one mass
-          const key = `hotlayer|${layer.seed}|${ctx.pxPerMm}|${layer.strokes.map((st) => `${st.widthMm}:${hashPoints(st.points)}`).join(',')}`;
+          // one liquid: every bead of the layer is one map, so crossing beads melt into one mass. Beads of the smears next to
+          // it in the draw order that touch these melt in too (hotMerge.ts); then only the topmost of them draws.
+          const cluster = hotCluster(ctx.project, layer.id, ctx.pxPerMm, (l) => (l.laid ? l.laid.skill : effectiveDefault(ctx.project, 'skill')));
+          if (!cluster) return;
+          const beads = cluster.strokes.length ? cluster.strokes : layer.strokes;
+          const press = hotPress(ctx, layer, beads, rl);
+          const key = `hotlayer|${press.key}|${layer.seed}|${skill}|${ctx.pxPerMm}|${beads.map((st: HotStroke) => `${st.layerSeed}.${st.index}.${st.skill}.${st.widthMm}:${hashPoints(st.points)}`).join(',')}`;
           let e = strokes.get(key);
           if (e === undefined) {
             const slot = `${layer.id}|hot`;
             const prev = strokeSlots.get(slot);
             if (prev !== undefined && prev !== key) {
               const old = strokes.get(prev);
-              if (old) gl.deleteTexture(old.tex);
+              if (old) freeStroke(old);
               strokes.delete(prev);
             }
             strokeSlots.set(slot, key);
-            const sm = timed('stroke map', () => buildHotLayerMap(layer.strokes, ctx.pxPerMm, layer.seed));
-            e = sm ? { tex: uploadRGBA(sm.data, sm.w, sm.h), w: sm.w, h: sm.h, cell: sm.cell, x0: sm.x0, y0: sm.y0, used: 0 } : null;
+            const sm = timed('stroke map', () => buildHotLayerMap(beads, ctx.pxPerMm, layer.seed, skill, press.input));
+            e = sm ? { tex: uploadRGBA(sm.data, sm.w, sm.h), w: sm.w, h: sm.h, cell: sm.cell, x0: sm.x0, y0: sm.y0, used: 0, dome: sm.dome ? uploadRGBA(sm.dome, sm.w, sm.h) : null } : null;
             strokes.set(key, e);
           }
           if (e) {
             e.used = ++serial;
             let m = mat3Mul(rl.layerMatrix, mat3Translate(e.x0, e.y0));
             m = mat3Mul(m, mat3Scale(e.cell, e.cell));
-            drawGlueTex(ctx, e.tex, e.w, e.h, m, layer.glue, { seed: layer.seed, aging: 0, opacity: layer.opacity, glitSeed: layer.seed });
+            drawGlueTex(ctx, e.tex, e.w, e.h, m, layer.glue, { wet: layer.wet, seed: layer.seed, aging: 0, opacity: layer.opacity, glitSeed: layer.seed });
+            if (e.dome) {
+              const list = domes.get(ctx) ?? [];
+              list.push({ tex: e.dome, w: e.w, h: e.h, m, mmPerTexel: (e.cell / ctx.pxPerMm) * Math.sqrt(Math.abs(det2(lin(rl.layerMatrix)))), opacity: layer.opacity });
+              domes.set(ctx, list);
+            }
           }
           evict(strokes, 256);
           return;
         }
         layer.strokes.forEach((st, i) => {
-          const key = `${layer.glue}|${layer.seed}|${i}|${st.widthMm}|${ctx.pxPerMm}|${mess}|${hashPoints(st.points)}`;
+          const key = `${layer.glue}|${layer.seed}|${i}|${st.widthMm}|${ctx.pxPerMm}|${mess}|${skill}|${layer.wet ? 1 : 0}|${hashPoints(st.points)}`;
           let e = strokes.get(key);
           if (e === undefined) {
             // the stroke changed (mess slider, edit): free its previous map now instead of keeping up
@@ -1034,7 +1068,7 @@ export function createGluePass(kit: GLKit): GluePass {
             }
             strokeSlots.set(slot, key);
             if (strokeSlots.size > 1024) strokeSlots.delete(strokeSlots.keys().next().value as string);
-            const sm = timed('stroke map', () => buildStrokeMap(layer.glue, st, ctx.pxPerMm, hashSeed(layer.seed, i), mess));
+            const sm = timed('stroke map', () => buildStrokeMap(layer.glue, st, ctx.pxPerMm, hashSeed(layer.seed, i), mess, skill, layer.wet));
             e = sm ? { tex: uploadRGBA(sm.data, sm.w, sm.h), w: sm.w, h: sm.h, cell: sm.cell, x0: sm.x0, y0: sm.y0, used: 0 } : null;
             strokes.set(key, e);
           }
@@ -1042,9 +1076,35 @@ export function createGluePass(kit: GLKit): GluePass {
           e.used = ++serial;
           let m = mat3Mul(rl.layerMatrix, mat3Translate(e.x0, e.y0));
           m = mat3Mul(m, mat3Scale(e.cell, e.cell));
-          drawGlueTex(ctx, e.tex, e.w, e.h, m, layer.glue, { seed: hashSeed(layer.seed, i), aging: 0, opacity: layer.opacity, glitSeed: layer.seed });
+          drawGlueTex(ctx, e.tex, e.w, e.h, m, layer.glue, { wet: layer.wet, seed: hashSeed(layer.seed, i), aging: 0, opacity: layer.opacity, glitSeed: layer.seed });
         });
         evict(strokes, 256);
+      } finally {
+        leave(ctx);
+      }
+    },
+
+    drawGlueDomes(ctx: PassContext) {
+      const list = domes.get(ctx);
+      if (!list) return;
+      domes.delete(ctx);
+      enter();
+      try {
+        // multiply blend around 1 (result = 2 * source * destination): slopes facing the light brighten, the others darken
+        gl.blendFunc(gl.DST_COLOR, gl.SRC_COLOR);
+        const p = kit.program('glue-dome', GLUE_VS, DOME_FS);
+        for (const d of list) {
+          p.use()
+            .mat3('u_view', ctx.view)
+            .mat3('u_mat', d.m)
+            .f('u_size', d.w, d.h)
+            .tex('u_map', d.tex)
+            .f('u_mmPerTexel', d.mmPerTexel)
+            .f('u_opacity', d.opacity);
+          setMat2(p, 'u_rot', normRot(lin(d.m)));
+          setLight(p, ctx);
+          kit.drawQuad();
+        }
       } finally {
         leave(ctx);
       }
@@ -1062,7 +1122,7 @@ export function createGluePass(kit: GLKit): GluePass {
     dispose() {
       glitter.dispose();
       for (const e of overlays.values()) if (e) gl.deleteTexture(e.tex);
-      for (const e of strokes.values()) if (e) gl.deleteTexture(e.tex);
+      for (const e of strokes.values()) if (e) freeStroke(e);
       for (const e of profiles.values()) gl.deleteTexture(e.tex);
       profiles.clear();
       for (const e of hotStrs.values()) if (e) gl.deleteTexture(e.tex);
@@ -1094,6 +1154,61 @@ export function createGluePass(kit: GLKit): GluePass {
     },
   };
 }
+
+/**
+ * The pieces above and below a hot-glue layer (in the draw order) that its beads reach, as rings in the layer's local mm.
+ * `key` changes when any of them moves or is pressed differently.
+ */
+function hotPress(ctx: PassContext, layer: GlueLayer, beads: readonly HotStroke[], rl: RenderLayer): { input: PressInput; key: string } {
+  const input: PressInput = { above: [], below: [] };
+  const at = ctx.layers?.indexOf(rl) ?? -1;
+  if (at < 0) return { input, key: '' };
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const s of beads.length ? beads : layer.strokes)
+    for (const [x, y] of s.points) {
+      x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+    }
+  const pad = 12 * ctx.pxPerMm;
+  const box = { x0: x0 - pad, y0: y0 - pad, x1: x1 + pad, y1: y1 + pad };
+  const inv = mat3Invert(rl.layerMatrix);
+  let key = '';
+  ctx.layers!.forEach((other, i) => {
+    const built = other.built;
+    if (!built || i === at) return;
+    const toLocal = mat3Mul(inv, other.layerMatrix);
+    built.pieces.forEach((piece, n) => {
+      const g = layerFootprints({ ...built, pieces: [piece] }, toLocal)[0];
+      if (!g || !boxesOverlap(g.box, box)) return;
+      const rings = g.rings.map((r) => r.map(([x, y]) => [x / ctx.pxPerMm, y / ctx.pxPerMm] as [number, number]));
+      const pressing = effectivePressing(piece.look);
+      // (a piece on foam pads stands about 1.5 mm higher than its paper)
+      const foam = piece.look.glue.type === 'foam-pads' ? 1.5 : 0;
+      const mm = other.elevationMm + piece.elevationMm + foam + (piece.look.paper.thicknessMm ?? piece.paper.thicknessMm);
+      (i > at ? input.above : input.below).push({ rings, pressing, mm });
+      key += `${i > at ? 'a' : 'b'}${built.version}.${n}.${pressing.toFixed(2)}.${mm.toFixed(2)}.${Array.from(toLocal, (v) => Math.round(v * 100)).join(',')};`;
+    });
+  });
+  return { input, key };
+}
+
+/** The soft rise of paper over the glue under it, as a lighting factor around 0.5 (blended 2 * source * destination). */
+const DOME_FS = `#version 300 es
+precision highp float;
+in vec2 v_tex;
+uniform sampler2D u_map;
+uniform vec2 u_size;
+uniform float u_mmPerTexel, u_opacity;
+uniform mat2 u_rot;
+uniform vec3 u_L;
+out vec4 o;
+void main() {
+  vec2 t = 2.0 / u_size;
+  float gx = texture(u_map, v_tex / u_size + vec2(t.x, 0.0)).r - texture(u_map, v_tex / u_size - vec2(t.x, 0.0)).r;
+  float gy = texture(u_map, v_tex / u_size + vec2(0.0, t.y)).r - texture(u_map, v_tex / u_size - vec2(0.0, t.y)).r;
+  vec2 g = u_rot * (vec2(gx, gy) * 2.4 / (4.0 * u_mmPerTexel));
+  float k = clamp(-dot(g, u_L.xy) / max(u_L.z, 0.35) * 0.32, -0.12, 0.11) * u_opacity;
+  o = vec4(vec3(0.5 * (1.0 + k)), 0.5);
+}`;
 
 /**
  * Mess of a glue brush layer: its look override, else the project style's (0.5 if unknown).

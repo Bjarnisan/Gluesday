@@ -97,7 +97,7 @@ export interface RigGpu {
     n: number;
     /** 2 x vec4. */
     pos: Float32Array;
-    /** 2 x vec4, x = penumbra slope. */
+    /** 2 x vec4: x = penumbra slope; y = the softness setting as 0.06 + 0.26 x softness (the edge ring reads it: edgeOcclusionSoft). */
     par: Float32Array;
     /** 2 x vec3. */
     tint: Float32Array;
@@ -119,6 +119,8 @@ export interface RigGpu {
   k: number;
   tau: number;
   flatRange: number;
+  /** The same range with the pure inverse-square falloff (before the cap). */
+  physRange: number;
   /**
    * [A4] [RV4] Linear rgb, luminance 1: the white at the card centre BEFORE the camera matrix M, incl. a capture's
    * flash. Classic: the lamp colour (today's u_wb basis), mixed with the flash when one is on. The capture pass
@@ -187,6 +189,8 @@ export interface PassContext {
   edgeClip?: [number, number, number];
   /** The baked room environment (the skybox) for glossy glue (hot glue reflects it): texture, below-horizon radiance, env -> output matrix (3x3). Absent: no environment. */
   env?: { tex: WebGLTexture; floor: readonly number[]; m: ArrayLike<number> };
+  /** The frame's layers in draw order (hot glue is pressed flat by pieces lying on it and steps over pieces under it). */
+  layers?: readonly RenderLayer[];
 }
 
 /** Textures of a piece, uploaded by the renderer. */
@@ -211,6 +215,8 @@ export interface GluePassApi {
   drawPieceOverlay(ctx: PassContext, piece: BuiltPiece, gpu: PieceGpu, layer: RenderLayer): void;
   drawTapeLayer(ctx: PassContext, layer: TapeLayer, rl: RenderLayer): void;
   drawGlueLayer(ctx: PassContext, layer: GlueLayer, rl: RenderLayer): void;
+  /** After all layers: the soft rise of the pieces that lie on hot glue. */
+  drawGlueDomes?(ctx: PassContext): void;
   /** Poured glitter (docs/GLITTER.md 1.8): drawn after the glue layers, scissored to the card, writes no height. */
   drawGlitterLayer?(ctx: PassContext, layer: GlitterLayer, rl: RenderLayer): void;
   /** Compile/prime the glue programs ahead of the first frame (Renderer.warmUp awaits it). */

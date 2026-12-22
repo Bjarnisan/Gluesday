@@ -92,7 +92,8 @@ export async function letteringSources(layer: TextLayer, ctx: SourceContext): Pr
   await impl.prepare?.(env);
   const { glyphs } = layoutText(layer, impl, env);
   if (!glyphs.length) return [];
-  const letters = impl.build(glyphs, env);
+  // (marked so a small child's cut may spoil a letter; pictures and shapes are never spoilt that way)
+  const letters = impl.build(glyphs, env).map((p): PieceSource => ({ ...p, lettering: true }));
   const mode = layer.backing === 'font' ? impl.defaultBacking : layer.backing;
   if ((mode === 'chip' || mode === 'outline') && !impl.ownBacking?.includes(mode)) {
     const backs = genericBackings(glyphs, impl, env, mode);

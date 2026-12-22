@@ -72,10 +72,10 @@ describe('grainAngleFor', () => {
 });
 
 describe('cockle direction', () => {
-  it('ridges run across the grain', () => {
-    expect(cockleRidgeAngle(0)).toBeCloseTo(Math.PI / 2, 12);
-    expect(glueCockleRidgeAngle(undefined)).toBeCloseTo(Math.PI / 2, 12);
-    expect(glueCockleRidgeAngle(Math.PI / 2)).toBeCloseTo(0, 12);
+  it('ridges run along the grain (the sheet swells across it and buckles under that squeeze)', () => {
+    expect(cockleRidgeAngle(0)).toBeCloseTo(0, 12);
+    expect(glueCockleRidgeAngle(undefined)).toBeCloseTo(0, 12);
+    expect(glueCockleRidgeAngle(Math.PI / 2)).toBeCloseTo(Math.PI / 2, 12);
   });
 });
 
@@ -99,8 +99,8 @@ describe('grain pull', () => {
     expect(grainPull(c, -c, c, c, 0, 1)).toBeGreaterThan(0); // (c)(c)
   });
   it('is off by default and scales with strength and human', () => {
-    expect(GRAIN_PULL_ENABLED).toBe(false);
-    expect(grainPullMm('kraft', 1)).toBe(0);
+    expect(GRAIN_PULL_ENABLED).toBe(true);
+    expect(grainPullMm('kraft', 1)).toBeGreaterThan(0);
     expect(grainPullMm('kraft', 1, true)).toBeCloseTo(0.8 * GRAIN_PULL_MAX_MM, 12);
     expect(grainPullMm('kraft', 0, true)).toBe(0); // God-like stays clean
     expect(grainPullMm('foil', 1, true)).toBe(0);
