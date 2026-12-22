@@ -260,7 +260,7 @@ page: 2-3 s for the first, 9 s for the second, during which the page stands stil
 ## Taking a photo (`raytrace/photo/`)
 
 **View > Take a photo…**, or the button under *Send to someone*, *Post online* and *Just the picture* in Save or send. It is a second quality of the same tracer:
-`traceWgsl('photo')`. What only a photo needs is not in the live shader at all, and none of it is loaded before the window opens or the pointer rests on its menu row.
+`traceWgsl('photo')`. What only a photo needs is not in the live shader at all, and none of it is loaded before the window opens.
 
 - **Light** (`light.ts`). The lamps of the Light tab keep their side, colour and strength, and become things in a room: a window with
   panes, a round shade, a flame. A lamp set very high comes down a little, a window much more: it shines along the table at about
@@ -274,22 +274,30 @@ page: 2-3 s for the first, 9 s for the second, during which the page stands stil
 - **Camera** (`camera.ts`). Four ready angles. The distance follows from the card, and the camera stands on the side the light comes
   from, so that it falls across the card (against a low window the table glares and colours go pale). `bright` is the exposure: the
   brightest part of a white card is about 245 of 255 and nothing is clipped, as a phone does it with a white subject. The shoulder of the
-  curve begins late, or glue and the surface of the paper would drown in the white. The lens opening follows from how much blur the furthest corner may have (0.07 % of the picture on the first angle).
+  curve begins late, or glue and the surface of the paper would drown in the white. The lens opening follows from how much blur the furthest corner may have (0.03 % of the picture on the first angle: about a pixel, so the grain of the table is sharp in front as well).
   *Only the card* is straight down, cropped to the edges, without blur. The curve adds contrast round the middle and rolls off to white.
 - **Table** (`table.ts`, `wood.ts`). The program's own surfaces with relief and shine. Wood keeps its boards, joints and tones, and
-  gets the grain of a sawn log: year rings as tilted cylinders, rows of open vessels.
+  gets the grain of a sawn log: year rings as tilted cylinders, crowded with open vessels where each year begins, pale flecks across the
+  grain where the saw ran along the pith rays, boards of different trees, a satin varnish that fills the vessels only partly. A vessel has
+  its real size, 0.05 to 0.2 mm across, one or two pixels of a photo. So the table is painted in tiles (`tiles`), each 1.6 times as fine as the
+  picture shows it there, coarse where no camera looks; before, one square was half as fine as the picture in front and the grain looked brushed on.
+  The varnish is dull enough (roughness about 0.43) that the window's light on the far side of the table leaves the wood to be seen.
 - **The job** (`job.ts`) lives outside the window, on an engine of its own (`session.ts`) with a copy of the card. The window can be
   closed; the photo goes on. *Stop and keep it* ends it early, *Cancel* drops it. If the graphics card fails, the last picture is kept.
 - **Nothing stands still while it gets ready.** The frame shows the card at once, as the program draws it but seen from the camera
   (`sketch.ts`). The search tree, the fibre mats and the paper's textures are made by workers (`heavy.ts`, same bytes as on the page; the
   page does it itself where no worker starts). Sheets are built in steps (`buildSteps`, `fromScene3DSteps`), films and textures go one by
-  one, with a pause every 40 ms (`breathe`). The shader compiles meanwhile; the first time ever that is most of the wait, later the browser
+  one, with a pause every 40 ms (`breathe`). Before a picture is read back from the graphics card, `painted` waits until it is finished, and
+  all films are read into one buffer: both used to stop the page for a second and more (waiting, and collecting garbage). To see what stops
+  the page, sample it while a timer looks for gaps. The shader compiles meanwhile; the first time ever that is most of the wait, later the browser
   has it. A search for a hit is copied into every place of the shader that calls `traceRay`: do not add one lightly. The same goes for any
   function called several times side by side; a loop with one call builds faster and gives the same picture.
 - **The shader holds only what the card needs** (`needs.ts`). Glue and tape, crepe, drawing, glitter, foil, glossy coats, printed dots and dull
   glue bodies each stand between marks in the shader's text and are left out if nothing on the card is made of them. Pictures stay the same,
   dot for dot. With all of them the driver took 26 s on a busy computer, with none 9. `needsOfCard` guesses from the project, so that the
-  driver starts at once (`ready.ts`); `needsOf` looks at the finished materials, and if the guess was short the shader is built once more.
+  driver starts at once (`ready.ts`); `needsOf` looks at the finished materials, and if the guess was short the shader is built once more
+  (`tracerFor`, before a picture is drawn). `setScene` refuses a scene with something its shader does not know: a wrong guess costs time, never
+  a part of the picture.
   A new kind of matter with a lot of code of its own gets a mark and a line in both.
 - **The phone** (`PHOTO_PRESENT_WGSL`). A little grain, 1 to 1.5 steps of 255 where it is dark and next to none on white, as measured in photos
   of paper on tables; and the trace of an outline that a phone's sharpening leaves. No blur. The seed is the card's. Not on small pictures

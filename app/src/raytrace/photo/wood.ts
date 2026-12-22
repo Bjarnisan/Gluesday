@@ -2,7 +2,8 @@
  * The program's wooden table for a photo: the same boards (render/shaders/surface.ts kind 1: their width, joints, tone and lacquer),
  * but with the grain a real oak board has when one looks closely. Each board is cut from a log that lies a little askew: the year
  * rings are cylinders, and where the saw meets them they show as lines along the edges and as arches in the middle. Oak grows a row
- * of wide vessels every spring; cut open lengthwise they are the fine dark dashes, crowded along each ring.
+ * of wide vessels every spring; cut open lengthwise they are the fine dark dashes, crowded along each ring. Sizes are real ones: a
+ * vessel is 0.05-0.2 mm wide, so the table is painted at the scale of the picture (table.ts `tiles`) and nothing here is widened to show.
  */
 export const WOOD = /* glsl */ `
 /** Value noise that never repeats (vnoise comes round after 256 cells: a few centimetres of fibres). */
@@ -10,20 +11,39 @@ float grain(vec2 p) {
   vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x), mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x), u.y);
 }
-/** One layer of open vessels: dashes in cells of len x wid mm along the grain. ring: phase in the year, 0..1. */
-float vessels(vec2 g, vec2 cell, float seed, float dense, float soft, out float edge) {
-  vec2 q = g / cell;
-  q.x += hash12(vec2(floor(q.y), seed)) * 7.0;                   // rows are not in step
-  vec2 id = floor(q), f = fract(q);
-  vec4 h = hash42(id + seed * 31.0);
-  float half_ = 0.18 + 0.32 * h.y;                               // half its length, in cells
-  float x = abs(f.x - mix(half_, 1.0 - half_, h.z)) / half_;
-  float taper = sqrt(max(0.0, 1.0 - x * x));
-  float w = (0.16 + 0.24 * h.w) * taper;                         // half its width
-  float y = (f.y - 0.5) * 1.0;
-  float a = (1.0 - smoothstep(w - soft, w + soft, abs(y))) * step(h.x, dense) * step(x, 1.0) * min(1.0, taper * 3.0);
-  edge = a * clamp(y / max(w, 0.05), -1.0, 1.0);
-  return a;
+/** How much of a texel pix wide the strip from -w to w covers, seen from y. */
+float covers(float y, float w, float pix) { return clamp((min(y + 0.5 * pix, w) - max(y - 0.5 * pix, -w)) / pix, 0.0, 1.0); }
+/**
+ * One layer of vessels the saw has opened: thin strokes along the grain, at most one in each cell of len x wid mm, wide.x..wide.y mm
+ * across. Many are short and a few are long; they narrow to nothing at both ends, are a little uneven and here and there grown shut.
+ * How dark each is differs: some are shallow, some are deep and full of old polish. edge: which side of the stroke, -1..1.
+ */
+float vessels(vec2 g, vec2 cell, vec2 wide, float seed, float dense, float pix, out float edge) {
+  float row = floor(g.y / cell.y), x = g.x / cell.x + hash12(vec2(row, seed)) * 7.0;
+  vec2 id = vec2(floor(x), row);
+  vec4 h = hash42(id + seed * 31.0), k = hash42(id.yx + seed * 17.0 + 5.0);
+  edge = 0.0;
+  if (h.x > dense) return 0.0;
+  float long_ = 0.5 * mix(0.14, 1.0, h.y * h.y);                 // half its length, in cells
+  float along = (fract(x) - mix(long_, 1.0 - long_, h.z)) / long_;
+  if (abs(along) >= 1.0) return 0.0;
+  // (a short one is a thin one: it only just broke the surface)
+  float w = 0.5 * mix(wide.x, wide.y, h.w * h.w * smoothstep(0.0, 0.5, h.y)) * sqrt(1.0 - along * along) * (0.7 + 0.6 * grain(vec2(g.x * 2.1, row * 7.3 + seed)));
+  float y = g.y - (row + 0.5) * cell.y - (k.x - 0.5) * max(0.0, cell.y - wide.y) - along * (k.y - 0.5) * 0.35 * cell.y;
+  float shut = smoothstep(0.16, 0.34, grain(vec2(g.x * 0.9 + k.z * 60.0, row * 3.1)));
+  float a = covers(y, w, max(pix, 0.012)) * shut;
+  edge = a * clamp(y / max(w, 0.01), -1.0, 1.0);
+  return a * mix(0.22, 1.0, k.w * k.w);
+}
+/** A hair scratch in the varnish: at most one in each cell of so many mm, in any direction. */
+float scratch(vec2 p, float cell, float seed, float pix) {
+  vec2 id = floor(p / cell);
+  vec4 h = hash42(id + seed);
+  if (h.x > 0.45) return 0.0;
+  float a = h.y * 6.283, l = cell * (0.08 + 0.3 * h.z * h.z);
+  vec2 d = vec2(cos(a), sin(a)), q = p - (id + 0.5) * cell;
+  float t = dot(q, d), y = dot(q, vec2(-d.y, d.x)) + 0.004 * t * t * (h.w - 0.5);
+  return covers(y, 0.02, max(pix, 0.04)) * (1.0 - smoothstep(0.6, 1.0, abs(t) / l)) * h.w;
 }
 void photoWood(vec2 pmm, float pixMm, out vec3 alb, out vec2 grad, out float gloss, out float rough) {
   // ---- the boards, as in surface()
@@ -47,7 +67,7 @@ void photoWood(vec2 pmm, float pixMm, out vec3 alb, out vec2 grad, out float glo
   float r = length(vec2(v - mid, deep));
   float year = mix(1.2, 2.2, bh.z);
   float rc = r / year;
-  rc += (vnoise(vec2(rc * 0.31, bh.w * 60.0)) - 0.5) * 1.6;       // good and bad years
+  rc += (vnoise(vec2(rc * 0.31, bh.w * 60.0)) - 0.5) * 2.4;       // good and bad years
   float rf = fract(rc);
   vec2 rh = hash22(vec2(floor(rc), plank * 7.0 + joint));
   // how steeply the saw met the rings: flat cuts spread each year over a wide stretch
@@ -64,19 +84,29 @@ void photoWood(vec2 pmm, float pixMm, out vec3 alb, out vec2 grad, out float glo
   float fine = (0.6 * grain(vec2(g.x * 0.09, v * 2.3) + bh.xy * 900.0) + 0.4 * mix(0.5, grain(vec2(g.x * 0.21, v * 6.1) + bh.yx * 700.0), seeF)) - 0.5;
   float broad = fbm3(vec2(g.x * 0.004, v * 0.16) + bh.zw * 70.0) - 0.5;
   float cloud = fbm3(vec2(g.x * 0.006, v * 0.02) + bh.yx * 20.0) - 0.5;
-  // ---- vessels
-  float soft = clamp(pixMm / 0.24, 0.08, 0.5), e1, e2;
-  float p1 = vessels(vec2(g.x, v), vec2(4.2, 0.19), 3.0 + bh.x * 50.0, 0.05 + 0.55 * spring, soft, e1);
-  float p2 = vessels(vec2(g.x, v + 0.17), vec2(2.3, 0.14), 9.0 + bh.y * 50.0, 0.05 + 0.34 * spring + 0.10 * summer, soft * 1.5, e2);
-  float seeP = 1.0 - smoothstep(0.12, 0.5, pixMm);
-  float pores = mix(0.16 + 0.22 * spring, max(p1, 0.7 * p2), seeP);
-  // ---- pith rays, seen end on: short, a shade darker, lens shaped
-  float ray = smoothstep(0.80, 0.90, grain(vec2(g.x * 0.35, v * 4.0) + 31.0)) * (1.0 - smoothstep(0.2, 0.5, pixMm));
+  // ---- vessels: crowded where a year begins, few in its summer wood; some stretches of a board have more than others
+  float rich = 0.45 + 1.1 * fbm3(vec2(g.x * 0.012, v * 0.05) + bh.wx * 90.0), e1, e2, e3;
+  float p1 = vessels(vec2(g.x, v), vec2(5.6, 0.21), vec2(0.06, 0.19), 3.0 + bh.x * 50.0, 0.012 + 0.62 * spring * spring * rich, pixMm, e1);
+  float p2 = vessels(vec2(g.x, v + 0.17), vec2(13.0, 0.15), vec2(0.04, 0.11), 9.0 + bh.y * 50.0, 0.05 + 0.40 * spring * rich, pixMm, e2);
+  float p3 = vessels(vec2(g.x, v + 0.31), vec2(2.6, 0.10), vec2(0.03, 0.07), 14.0 + bh.z * 50.0, 0.16 + 0.25 * summer + 0.3 * spring, pixMm, e3);
+  float seeP = 1.0 - smoothstep(0.14, 0.5, pixMm);
+  float pores = mix(0.012 + 0.105 * spring * rich, max(max(p1, 0.8 * p2), 0.6 * p3), seeP);
+  // ---- pith rays. Where the saw ran along them (the years stand upright in the board) they are pale, glossy flecks across the grain;
+  // elsewhere they are cut off short: thin dark lenses
+  float upright = smoothstep(0.80, 0.97, slant);
+  float fleck = upright * smoothstep(0.60, 0.85, grain(vec2(g.x * 1.15 + v * 0.5 + 6.0 * vnoise(vec2(v * 0.13, g.x * 0.03)), v * 0.42 + bh.x * 300.0)) + 0.30 * fine + 0.25 * (vnoise(vec2(g.x * 0.03, v * 0.06) + bh.zy * 80.0) - 0.6)) * (1.0 - smoothstep(0.3, 1.2, pixMm));
+  float e4, lens = (1.0 - upright) * vessels(vec2(g.x, v + 0.4), vec2(14.0, 0.9), vec2(0.05, 0.16), 21.0 + bh.w * 50.0, 0.16, pixMm, e4) * seeP;
+  pores *= 1.0 - 0.75 * fleck;
   vec3 earlyC = vec3(0.80, 0.675, 0.505), lateC = vec3(0.655, 0.51, 0.355);
-  vec3 c = mix(earlyC, lateC, clamp(0.22 + 0.40 * summer + 0.5 * fine + 0.5 * broad + 0.35 * cloud, 0.0, 1.0));
-  c *= 1.0 - pores * vec3(0.19, 0.235, 0.28);
-  c *= 1.0 - ray * vec3(0.05, 0.06, 0.07);
-  c *= vec3(1.0) + (ph.w - 0.5) * vec3(0.13, 0.16, 0.2) + (bh.w - 0.5) * vec3(0.10, 0.12, 0.14);
+  vec3 c = mix(earlyC, lateC, clamp(0.20 + 0.30 * summer + 0.36 * fine + 0.46 * broad + 0.55 * cloud, 0.0, 1.0));
+  c *= 1.0 - pores * vec3(0.43, 0.60, 0.74);
+  c *= 1.0 - lens * vec3(0.20, 0.25, 0.28);
+  c *= 1.0 + fleck * vec3(0.024, 0.027, 0.03);
+  // (single fibres, between the vessels)
+  float hair = grain(vec2(g.x * 0.13, v * 9.0) + bh.yz * 500.0) + 0.6 * grain(vec2(g.x * 0.3, v * 17.0) + bh.zx * 400.0) - 0.8;
+  c *= 1.0 + hair * vec3(0.10, 0.12, 0.14) * (1.0 - smoothstep(0.05, 0.22, pixMm));
+  // no two boards are of the same tree: lighter and darker, redder and more yellow
+  c *= vec3(1.0) + (ph.w - 0.5) * vec3(0.13, 0.16, 0.2) + (bh.w - 0.5) * vec3(0.15, 0.17, 0.19) + (bk.w - 0.5) * vec3(0.05, -0.01, -0.06);
   // ---- seams: a dark gap, edges eased
   vec4 sm = smoothstep(0.0, 0.16 + pixMm, vec4(py, pw - py, jx, jl - jx));
   float seam = sm.x * sm.y * sm.z * sm.w;
@@ -84,10 +114,12 @@ void photoWood(vec2 pmm, float pixMm, out vec3 alb, out vec2 grad, out float glo
   alb = toLin(c);
   // lacquer lies thin: it sinks into the vessels and swells with the summer wood
   float round_ = smoothstep(0.0, 0.8, pw - py) - smoothstep(0.0, 0.8, py);
-  grad = vec2(0.0, (e1 * 0.05 + e2 * 0.02) * seeP + fine * 0.02 - round_ * 0.12 + broad * 0.012);
+  grad = vec2(0.0, (e1 * 0.09 + e2 * 0.05) * seeP + fine * 0.02 - round_ * 0.12 + broad * 0.012);
   // a table top is never quite flat: the mirror image of a window wavers
   grad += (vnoised(pmm / 47.0).yz * vec2(0.6, 1.0) + vnoised(pmm / 13.0 + 7.0).yz * 0.35) * 0.012;
-  gloss = 0.85 * (1.0 - 0.45 * pores) * mix(0.3, 1.0, seam);
-  rough = 0.23 + 0.08 * (cloud + 0.5) + 0.16 * pores;
+  // (the varnish fills a vessel only partly: it hardly shines. Wiped a thousand times, the rest is satin, with a few hair scratches)
+  float worn = scratch(pmm, 71.0, 2.0, pixMm) + scratch(pmm + 31.0, 43.0, 8.0, pixMm);
+  gloss = 0.50 * (1.0 - 0.75 * pores) * (1.0 + 0.08 * fleck) * (1.0 - 0.3 * worn) * mix(0.3, 1.0, seam);
+  rough = 0.40 + 0.08 * (cloud + 0.5) - 0.05 * summer + 0.2 * pores + 0.12 * worn;
 }
 `;
