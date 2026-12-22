@@ -66,7 +66,8 @@ export type GlueTypeId =
   | 'glitter-glue'
   | 'hot-glue'
   | 'foam-pads' // raised on foam squares (2.5D), no visible glue
-  | 'tape-corners'; // held by bits of tape instead of glue
+  | 'tape-corners'
+  | 'stitched'; // held by bits of tape instead of glue
 
 /** How an image is printed onto the paper. 'auto' = the paper type's default. */
 export type PrintModeId =
@@ -137,6 +138,9 @@ export interface PaperParams {
 
 export interface GlueParams {
   type: GlueTypeId;
+  /** 'stitched' only: the thread's colour and the stitch (absent: red, running stitch). */
+  thread?: string;
+  stitch?: StitchKind;
   /** 0..1 how much adhesive is used (coverage under the piece). */
   amount: number;
   /** 0..1 how messy: smears / squeeze-out / overspray beyond the piece edge. */
@@ -193,6 +197,10 @@ export interface LayerBase {
   id: ID;
   /** When the piece was glued down (ms since the epoch; set by Fix in place). Absent = long ago, glue set (DOC-088). */
   gluedAt?: number;
+  /** It was sewn once and the thread is cut: the needle holes stay in it (model/sewn.ts). */
+  pricked?: true;
+  /** Render only (craftbox/backSide.ts): the reverse of a sewn thing, seen from the page behind. Never saved. */
+  reverse?: true;
   kind: LayerKind;
   name: string;
   visible: boolean;
@@ -471,7 +479,10 @@ export interface GlitterLayer extends LayerBase {
 }
 
 /** What is in the craft box: things glued on that are not paper (src/craftbox). */
-export type CraftKind = 'cotton' | 'button' | 'eyes' | 'yarn' | 'pin';
+export type CraftKind = 'cotton' | 'button' | 'eyes' | 'yarn' | 'pin' | 'thread';
+
+/** How a needle's thread lies on top. */
+export type StitchKind = 'running' | 'back' | 'cross';
 
 export interface CraftLayer extends LayerBase {
   kind: 'craft';
@@ -485,6 +496,12 @@ export interface CraftLayer extends LayerBase {
   yarn?: 'cord' | 'wool';
   /** Drawn line (yarn, drawn cotton) in layer-local canvas px around the transform's x / y. */
   path?: Vec2[];
+  /** Needle and thread only: the drawn line (`path` is not used), and how it is stitched. */
+  stitch?: StitchKind;
+  /** Needle and thread only: a sewn word (then there is no path). */
+  word?: string;
+  /** Button only: sewn on with a thread of this colour, not glued. */
+  sewn?: string;
 }
 
 export type Layer = ImageLayer | TextLayer | ShapeLayer | TapeLayer | GlueLayer | GlitterLayer | CraftLayer;
@@ -978,7 +995,7 @@ export interface PieceDefaults {
 }
 
 /** What a lifted piece left on the card: torn paper fibres, dried glue, or a pale scar where tape / foam sat. */
-export type PeelKind = 'fibre-tear' | 'residue' | 'scar';
+export type PeelKind = 'fibre-tear' | 'residue' | 'scar' | 'holes';
 
 /**
  * One peel mark (DOC-079..139): a glued piece was moved or removed and left this on the card. Positions are card mm
@@ -1007,6 +1024,8 @@ export interface PeelMark {
   within?: Vec2[][];
   /** A whole strip of tape was pulled off: it lay along the mark's x axis, w long and h wide (not a corner of a piece). */
   along?: true;
+  /** 'holes' only: the needle holes, [u, v] mm in the mark's own axes. */
+  points?: Vec2[];
 }
 
 /** One sheet of handmade paper: the recipe only, its pixels are made again from it (papermill/maps.ts). */
@@ -1026,6 +1045,8 @@ export interface HandSheet {
 
 export interface Project {
   /** File format id: 'gluesday' is written; 'xmascard' = files/autosaves from before the rename (still read). */
+  /** Render only (a page of a folded card on its own): the backs of what is sewn through it. Never saved. */
+  sewnBack?: Layer[];
   format: 'gluesday' | 'xmascard';
   version: 1;
   id: ID;

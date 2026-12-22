@@ -185,6 +185,8 @@ export const glitterShed = (skill: number): number => knots([0.8, 0.6, 0.4, 0.22
  * a third of the pieces of an ordinary card let go in fifty years on the fridge (docs/TIME_VIEW.md has the counts).
  */
 export const GLUE_YEARS: Record<GlueTypeId, number> = {
+  // (cotton thread outlives every glue here)
+  stitched: 260,
   none: 0.6,
   'glue-stick': 80,
   pva: 140,

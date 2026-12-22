@@ -48,7 +48,8 @@ export function peelKey(peels: readonly PeelMark[] | undefined, widthMm: number,
   mix(heightMm);
   for (const p of peels) {
     mix(p.x); mix(p.y); mix(p.rotation); mix(p.w); mix(p.h); mix(p.strength); mix(p.seed | 0);
-    mix(p.kind === 'fibre-tear' ? 1 : p.kind === 'residue' ? 2 : 3);
+    mix(p.kind === 'fibre-tear' ? 1 : p.kind === 'residue' ? 2 : p.kind === 'scar' ? 3 : 4);
+    if (p.points) for (const q of p.points) (mix(q[0]), mix(q[1]));
     for (const rings of [p.outline, p.within]) if (rings) for (const r of rings) for (const q of r) (mix(q[0]), mix(q[1]));
     if (p.along) mix(1);
     for (let i = 0; i < p.glue.length; i++) h = Math.imul(h ^ p.glue.charCodeAt(i), 16777619);
@@ -402,6 +403,30 @@ function cornerDir(p: PeelMark, peels: readonly PeelMark[]): [number, number] {
   return [Math.cos(a), Math.sin(a)];
 }
 
+/** Needle holes left in the card: a dark little pit with the fibres pushed up round it. */
+function holes(p: PeelMark): Shape {
+  const seed = p.seed | 0;
+  const cell = 3;
+  const near = new Map<number, (readonly [number, number])[]>();
+  const key = (i: number, j: number) => i * 4096 + j;
+  for (const q of p.points ?? []) {
+    const k = key(Math.floor(q[0] / cell), Math.floor(q[1] / cell));
+    near.set(k, [...(near.get(k) ?? []), q]);
+  }
+  return (u, v, o) => {
+    const i = Math.floor(u / cell), j = Math.floor(v / cell);
+    let d = Infinity;
+    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) for (const q of near.get(key(a, b)) ?? []) d = Math.min(d, Math.hypot(u - q[0], v - q[1]));
+    if (d > 1) return;
+    d += (vn(u * 7, v * 7, seed + 1) - 0.5) * 0.12;
+    const pit = 1 - smooth(0.2, 0.4, d);
+    const lip = Math.exp(-(((d - 0.5) / 0.14) ** 2));
+    o.height = -0.3 * pit + 0.08 * lip;
+    o.pulp = 0.55 * pit + 0.2 * lip;
+    o.stain = 0.95 * pit;
+  };
+}
+
 function shapeOf(p: PeelMark, peels: readonly PeelMark[]): { shape: Shape; reach: number } {
   const hw = p.w / 2, hh = p.h / 2;
   const s = clamp01(p.strength);
@@ -409,6 +434,7 @@ function shapeOf(p: PeelMark, peels: readonly PeelMark[]): { shape: Shape; reach
   if (p.outline) for (const r of p.outline) for (const [x, y] of r) far = Math.max(far, Math.hypot(x, y));
   const reach = far + 2;
   const edge = (): Edge => edgeOf(p, hw, hh);
+  if (p.kind === 'holes') return { shape: holes(p), reach };
   if (p.kind === 'fibre-tear') return { shape: fibreTear(p, hw, hh, s, edge()), reach };
   if (p.glue === 'hot-glue') return { shape: hotChunk(p, hw, hh, s), reach: reach + 12 };
   if (p.glue === 'foam-pads') return { shape: foamPads(p, hw, hh, s), reach };

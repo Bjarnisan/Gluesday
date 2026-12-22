@@ -1,12 +1,13 @@
 /** Craft box: the tool's flyout (four pictures, size, colour) and the same settings for a picked thing. */
-import { Button, ChoiceChips, ColorSwatch, Icon, Panel, Slider, CHRISTMAS_SWATCHES } from '../ui/kit';
+import { Button, ChoiceChips, ColorSwatch, Icon, Panel, Slider, TextInput, CHRISTMAS_SWATCHES } from '../ui/kit';
 import { LevelScope } from '../ui/level/LevelScope';
 import { Setting } from '../ui/level/Setting';
 import { useToolPrefs } from '../ui/panels/toolPrefs';
 import { editLayers } from '../ui/panels/layerOps';
 import { mm } from '../ui/panels/format';
-import type { CraftKind, CraftLayer } from '../model/types';
-import { CRAFT_DEFAULTS, CRAFT_KINDS } from './model';
+import type { CraftKind, CraftLayer, StitchKind } from '../model/types';
+import { CRAFT_DEFAULTS, CRAFT_KINDS, STITCH_KINDS } from './model';
+import { SEAM_THREAD } from './stitches';
 import { MECH_NAMES } from '../mech/tag';
 import { MECH_HINTS, MECH_READY, addMoving } from '../mech/menu';
 import './craftbox.css';
@@ -17,9 +18,10 @@ export const CRAFT_HINTS: Record<CraftKind, string> = {
   eyes: 'Click where the pair of eyes goes.',
   yarn: 'Drag to lay yarn along your line.',
   pin: 'Click where the split pin goes through the paper.',
+  thread: 'Drag to sew a line. Click a piece to sew it on. Or write a word below and click where it goes.',
 };
 
-const SIZE_LABEL: Record<CraftKind, string> = { cotton: 'Width of the tuft', button: 'Button size', eyes: 'Size of each eye', yarn: 'Thickness', pin: 'Size of the head' };
+const SIZE_LABEL: Record<CraftKind, string> = { cotton: 'Width of the tuft', button: 'Button size', eyes: 'Size of each eye', yarn: 'Thickness', pin: 'Size of the head', thread: 'Thread thickness' };
 
 const SWATCHES: Record<CraftKind, string[]> = {
   cotton: ['#f6f5f2', '#f4c9d2', '#c5dcf0', '#f4e3a1', '#c9e3bd'],
@@ -27,6 +29,7 @@ const SWATCHES: Record<CraftKind, string[]> = {
   eyes: [],
   yarn: ['#b3262c', '#2f6b45', '#d0a63a', '#ece8de', '#2f5f9e', '#8a5a36', '#222226'],
   pin: ['#c99a3c', '#b9bcc0', '#b3262c', '#2f6b45', '#2f5f9e', '#ece8de'],
+  thread: ['#b3262c', '#2f6b45', '#d0a63a', '#ece8de', '#2f5f9e', '#8a5a36', '#222226'],
 };
 
 function Colour(props: { craft: CraftKind; value: string; onChange: (c: string) => void }) {
@@ -35,6 +38,24 @@ function Colour(props: { craft: CraftKind; value: string; onChange: (c: string) 
     <Setting level="simple">
       <div className="pp-sub">Colour</div>
       <ColorSwatch color={props.value} swatches={[...new Set([...SWATCHES[props.craft], ...CHRISTMAS_SWATCHES])]} onChange={props.onChange} label="Colour" />
+    </Setting>
+  );
+}
+
+function Stitch(props: { value: StitchKind; onChange: (v: StitchKind) => void }) {
+  return (
+    <Setting level="simple">
+      <div className="pp-sub">Stitch</div>
+      <ChoiceChips<StitchKind> ariaLabel="Stitch" value={props.value} columns={3} options={[...STITCH_KINDS]} onChange={props.onChange} />
+    </Setting>
+  );
+}
+
+function Word(props: { value: string; onChange: (v: string) => void; placeholder: string }) {
+  return (
+    <Setting level="simple">
+      <div className="pp-sub">Word to sew</div>
+      <TextInput ariaLabel="Word to sew" value={props.value} maxLength={40} placeholder={props.placeholder} onChange={props.onChange} />
     </Setting>
   );
 }
@@ -62,6 +83,8 @@ export function CraftFlyout() {
   const sizes = useToolPrefs((s) => s.craftSizes);
   const colors = useToolPrefs((s) => s.craftColors);
   const yarn = useToolPrefs((s) => s.craftYarn);
+  const stitch = useToolPrefs((s) => s.craftStitch);
+  const word = useToolPrefs((s) => s.craftWord);
   const set = useToolPrefs((s) => s.set);
   const d = CRAFT_DEFAULTS[craft];
   return (
@@ -85,9 +108,16 @@ export function CraftFlyout() {
           ))}
         </div>
       </Setting>
-      <Setting level="simple">
-        <Slider label={SIZE_LABEL[craft]} fx={craft === 'yarn' ? 'width' : 'size'} value={sizes[craft] ?? d.sizeMm} min={d.minMm} max={d.maxMm} step={craft === 'yarn' ? 0.1 : 0.5} format={mm} onChange={(v) => set({ craftSizes: { ...sizes, [craft]: v } })} />
-      </Setting>
+      {craft === 'thread' ? (
+        <>
+          <Stitch value={stitch} onChange={(v) => set({ craftStitch: v })} />
+          <Word value={word} placeholder="empty: drag to sew" onChange={(v) => set({ craftWord: v })} />
+        </>
+      ) : (
+        <Setting level="simple">
+          <Slider label={SIZE_LABEL[craft]} fx={craft === 'yarn' ? 'width' : 'size'} value={sizes[craft] ?? d.sizeMm} min={d.minMm} max={d.maxMm} step={craft === 'yarn' ? 0.1 : 0.5} format={mm} onChange={(v) => set({ craftSizes: { ...sizes, [craft]: v } })} />
+        </Setting>
+      )}
       <Colour craft={craft} value={colors[craft] ?? d.color} onChange={(c) => set({ craftColors: { ...colors, [craft]: c } })} />
       {craft === 'yarn' && <YarnKind value={yarn} onChange={(v) => set({ craftYarn: v })} />}
       <p className="tb-hint">{CRAFT_HINTS[craft]}</p>
@@ -102,9 +132,37 @@ export function CraftProps(props: { layer: CraftLayer }) {
   const edit = (recipe: (l: CraftLayer) => void, label: string) => editLayers([layer.id], (l) => recipe(l as CraftLayer), label, `craft-${label}`);
   return (
     <Panel tone="note" seed="pp-craft" title={d.name}>
-      <Setting level="simple">
-        <Slider label={SIZE_LABEL[layer.craft]} fx={layer.craft === 'yarn' ? 'width' : 'size'} value={layer.sizeMm} min={d.minMm} max={d.maxMm} step={layer.craft === 'yarn' ? 0.1 : 0.5} format={mm} onChange={(v) => edit((l) => void (l.sizeMm = v), 'Size')} />
-      </Setting>
+      {layer.craft === 'thread' ? (
+        <>
+          <Stitch value={layer.stitch ?? 'back'} onChange={(v) => edit((l) => void (l.stitch = v), 'Stitch')} />
+          {layer.word !== undefined && <Word value={layer.word} placeholder="a word" onChange={(v) => v.trim() && edit((l) => {
+            // (a name the user gave stays)
+            if (l.name === `Sewn "${l.word}"`) l.name = `Sewn "${v}"`;
+            l.word = v;
+          }, 'Word')} />}
+        </>
+      ) : (
+        <Setting level="simple">
+          <Slider label={SIZE_LABEL[layer.craft]} fx={layer.craft === 'yarn' ? 'width' : 'size'} value={layer.sizeMm} min={d.minMm} max={d.maxMm} step={layer.craft === 'yarn' ? 0.1 : 0.5} format={mm} onChange={(v) => edit((l) => void (l.sizeMm = v), 'Size')} />
+        </Setting>
+      )}
+      {layer.craft === 'button' && (
+        <Setting level="simple">
+          <div className="pp-sub">Held on by</div>
+          <ChoiceChips<'glue' | 'thread'>
+            ariaLabel="Held on by"
+            value={layer.sewn ? 'thread' : 'glue'}
+            columns={2}
+            options={[
+              { value: 'glue', label: 'Glue', hint: 'Stuck down.' },
+              { value: 'thread', label: 'Sewn on', hint: 'Thread through its holes and through the card.' },
+            ]}
+            onChange={(v) => edit((l) => void (v === 'thread' ? (l.sewn = SEAM_THREAD) : delete l.sewn), 'Held on by')}
+          />
+          {layer.sewn && <div className="pp-sub">Thread colour</div>}
+          {layer.sewn && <ColorSwatch color={layer.sewn} swatches={SWATCHES.thread} onChange={(c) => edit((l) => void (l.sewn = c), 'Thread colour')} label="Thread colour" />}
+        </Setting>
+      )}
       <Colour craft={layer.craft} value={layer.color} onChange={(c) => edit((l) => void (l.color = c), 'Colour')} />
       {layer.craft === 'yarn' && <YarnKind value={layer.yarn ?? 'wool'} onChange={(v) => edit((l) => void (l.yarn = v), 'Yarn')} />}
     </Panel>

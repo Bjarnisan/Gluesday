@@ -52,11 +52,11 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | RND | 86 | 64 | 1 | 8 | 14 | 0 | 1 | 3 | 177 | 44 | 133 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
-| DOC | 141 | 70 | 1 | 64 | 2 | 0 | 0 | 1 | 279 | 50 | 229 |
+| DOC | 141 | 71 | 1 | 64 | 2 | 0 | 0 | 1 | 280 | 51 | 229 |
 | UI | 56 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 120 | 37 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **508** | **378** | **13** | **261** | **63** | **2** | **50** | **31** | **1306** | **292** | **1014** |
+| **Total** | **508** | **379** | **13** | **261** | **63** | **2** | **50** | **31** | **1307** | **293** | **1014** |
 
 ### Gaps (Not started)
 
@@ -7895,6 +7895,15 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: 22 Dec. The owner's answer to the moving-parts experiment: "Yes, with ready-made mechanisms".
 - Check: right-click a piece > Make it move; `app/src/mech/__tests__`; `docs/MECHANISMS.md`.
 - Evidence: `app/src/mech/`. Missing: nothing has been built in real paper, so the measures are not checked.
+
+**DOC-281 · Sewing on the card: lines, words, buttons, and stitches instead of glue** — *Partly met* · user
+
+- Craft box > Needle and thread: drag to sew a line or round a shape, click a piece to sew it on, or type a word and click. Stitch (running, back, cross) and thread colour. A button can be sewn on through its holes.
+- A sewn piece is held at the stitches (also chosen under "Stuck down with"); moving it cuts the thread and leaves holes, under the same three rules as a glued piece.
+- The needle goes in and out on screen (a click skips it) and in films. Skill: Daycare tangled with torn holes but readable, God-like even. A card that opens shows the back inside. The cut-out kit prints the line dotted with holes to prick.
+- Source: 22 Dec. The owner's answer to the sewing experiment: "Yes, sew lines, words and buttons, and pieces instead of glue".
+- Check: `app/src/craftbox/__tests__/stitches.test.ts`; sew a heart, a word and a button.
+- Evidence: `app/src/craftbox/` (stitches, thread, sewn). Missing: nothing sewn in real paper to compare; a sewn piece's edges barely lift.
 
 **DOC-276 · The user burns their own card with a match** — *Met* · user
 

@@ -493,6 +493,7 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
     } as unknown as Layer;
     sanitizeLayerOptionals(layer);
     if (layer.kind === 'craft') sanitizeCraft(layer);
+    if (layer.pricked !== true) delete layer.pricked;
     if (layer.kind === 'shape' && layer.snow !== undefined) {
       const snow = normalizeSnow(layer.snow);
       if (snow) layer.snow = snow;
@@ -640,8 +641,13 @@ function sanitizeCraft(l: CraftLayer): void {
   if (typeof l.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(l.color)) l.color = d.color;
   if (l.craft === 'yarn') l.yarn = l.yarn === 'cord' ? 'cord' : 'wool';
   else delete l.yarn;
+  if (l.craft === 'thread') l.stitch = l.stitch === 'running' || l.stitch === 'cross' ? l.stitch : 'back';
+  else delete l.stitch;
+  if (l.craft === 'thread' && typeof l.word === 'string' && l.word.trim()) l.word = l.word.slice(0, 40);
+  else delete l.word;
+  if (!(l.craft === 'button' && typeof l.sewn === 'string' && /^#[0-9a-f]{6}$/i.test(l.sewn))) delete l.sewn;
   const path = Array.isArray(l.path) ? l.path.filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])).slice(0, 2000) : [];
-  if (path.length > 1 && (l.craft === 'yarn' || l.craft === 'cotton')) l.path = path;
+  if (path.length > 1 && !l.word && (l.craft === 'yarn' || l.craft === 'cotton' || l.craft === 'thread')) l.path = path;
   else delete l.path;
 }
 

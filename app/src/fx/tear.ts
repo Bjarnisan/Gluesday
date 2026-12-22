@@ -30,6 +30,7 @@ const TISSUE_RIPS = 0.92;
 
 /** How hard each glue holds against the paper. 0 = it lets go: removable. */
 const GLUE_RIPS: Readonly<Record<GlueTypeId, number>> = {
+  stitched: 0,
   none: 0,
   spray: 0,
   'rubber-cement': 0,

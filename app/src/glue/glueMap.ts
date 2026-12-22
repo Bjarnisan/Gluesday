@@ -108,6 +108,7 @@ export const GLUE_WETNESS: Record<GlueTypeId, number> = {
   'hot-glue': 0,
   'foam-pads': 0,
   'tape-corners': 0,
+  stitched: 0,
 };
 
 /** Height in mm that B = 1 represents, per glue type. */
@@ -121,6 +122,7 @@ export const GLUE_HEIGHT_MM: Record<GlueTypeId, number> = {
   'hot-glue': HOT_HEIGHT_MM,
   'foam-pads': 2,
   'tape-corners': 0,
+  stitched: 0,
 };
 
 export function glueHeightMm(type: GlueTypeId): number {
@@ -314,7 +316,7 @@ export function glueOutsetMm(glue: GlueParams): number {
 export function buildGlueMap(args: GlueMapArgs): Uint8ClampedArray | null {
   const glue = args.look.glue;
   const type = glue.type;
-  if (type === 'none' || args.width <= 0 || args.height <= 0) return null;
+  if (type === 'none' || type === 'stitched' || args.width <= 0 || args.height <= 0) return null;
   const T = glueMapTimings;
   let t = now();
   const lap = (k: string) => {

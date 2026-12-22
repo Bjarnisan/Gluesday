@@ -28,7 +28,7 @@ import { FULLSCREEN_VS } from '../render/shaders/finish';
 import { PIECE_VS } from '../render/shaders/piece';
 import { GLUE_TRANSLUCENCY, clamp, hexToRgb, matScale } from '../render/util';
 import { hashSeed, Rng } from '../util/random';
-import { paintFlat } from './flat';
+import { paintFlat, paintShine } from './flat';
 import { tissueRings } from './tissue';
 import type { Flame } from './flame';
 import { BURN_FS, CARD_FS, CREASES_FS, DESK_FS, FLAT_FS, HOLE_FS, INK_FS, LIGHT_FS, SEEN_FS, SHEET_FS, SMEAR_FS, TISSUE_FS, WINDOW_FS } from './shaders';
@@ -262,15 +262,16 @@ export class CandlePass {
   }
 
   /** Tape and craft things of these layers as one picture of the card (kept while they stay the same). */
-  private flat(project: Project, layers: readonly RenderLayer[], what: 'stop' | 'cover', slot: string): WebGLTexture | null {
-    const list = layers.map((r) => r.layer).filter((l) => l.kind === 'tape' || l.kind === 'craft');
+  private flat(project: Project, layers: readonly RenderLayer[], what: 'stop' | 'cover' | 'shine', slot: string): WebGLTexture | null {
+    const holed = what === 'shine' ? layers.filter((r) => r.built?.craft?.holes) : [];
+    const list = what === 'shine' ? [] : layers.map((r) => r.layer).filter((l) => l.kind === 'tape' || l.kind === 'craft');
     const name = `${what}:${slot}`;
-    const key = [project.canvas, ...list];
+    const key = [project.canvas, ...list, ...holed.map((r) => r.built)];
     const old = this.flats.get(name);
     if (old && old.key.length === key.length && old.key.every((v, i) => v === key[i])) return old.tex;
     const gl = this.host.kit.gl;
     if (old?.tex) gl.deleteTexture(old.tex);
-    const c = list.length ? paintFlat(project, list, what) : null;
+    const c = what === 'shine' ? (holed.length ? paintShine(project, holed) : null) : list.length ? paintFlat(project, list, what) : null;
     const tex = c ? this.host.kit.texture({ width: c.width, height: c.height, source: c, mipmap: true }) : null;
     this.flats.set(name, { key, tex });
     return tex;
@@ -507,6 +508,11 @@ export class CandlePass {
     }
     const stop = this.flat(project, layers, 'stop', slot);
     if (stop) this.drawFlat(project, view, stop);
+    const shine = this.flat(project, layers, 'shine', slot);
+    if (shine) {
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      this.drawFlat(project, view, shine);
+    }
     gl.blendFunc(gl.DST_COLOR, gl.ONE);
     for (const rl of layers) if (rl.layer.kind === 'glue') this.smear(project, rl, view);
   }

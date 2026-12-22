@@ -76,7 +76,7 @@ function visibleBox(s: Sprite, ppm: number): number[] {
 describe('building', () => {
   it('every kind builds a sprite that holds something, inside its box', () => {
     for (const craft of CRAFT_KINDS) {
-      const l = placeCraft(pick(craft), craft === 'yarn' ? line : [[0, 0]], 10)!;
+      const l = placeCraft(pick(craft), craft === 'yarn' || craft === 'thread' ? line : [[0, 0]], 10)!;
       const s = buildSprite(craftSpec(project, l, 1), 4);
       const tiles = spriteTiles(s, 4);
       expect(tiles.length).toBeGreaterThan(0);
@@ -91,7 +91,7 @@ describe('building', () => {
       it(`the coarse first look covers the same ground as the full build: ${craft}, ${level}`, () => {
         const card = skill === undefined ? project : { ...project, pieceDefaults: { ...project.pieceDefaults, skill } };
         for (let n = 1; n <= 25; n++) {
-          const l = { ...placeCraft(pick(craft), craft === 'yarn' || craft === 'cotton' ? line : [[0, 0]], 10)!, seed: n * 7919 };
+          const l = { ...placeCraft(pick(craft), craft === 'yarn' || craft === 'cotton' || craft === 'thread' ? line : [[0, 0]], 10)!, seed: n * 7919 };
           const seen = (scale: number) => visibleBox(buildSprite(craftSpec(card, l, scale), 8 * scale, scale), 8 * scale);
           const full = seen(1), coarse = seen(0.3);
           full.forEach((v, k) => expect(Math.abs(v - coarse[k]), `seed ${l.seed} edge ${k}`).toBeLessThan(2));
@@ -108,7 +108,7 @@ describe('building', () => {
 
 describe('saving', () => {
   it('a craft layer comes back from the file as it went in', () => {
-    const layers = CRAFT_KINDS.map((c) => placeCraft(pick(c), c === 'yarn' || c === 'cotton' ? line : [[40, 50]], 10)!);
+    const layers = CRAFT_KINDS.map((c) => placeCraft(pick(c), c === 'yarn' || c === 'cotton' || c === 'thread' ? line : [[40, 50]], 10)!);
     const back = unpackProject(packProject({ ...project, layers }, [])).project.layers as CraftLayer[];
     const seen = (l: CraftLayer) => [l.kind, l.craft, l.v, l.sizeMm, l.color, l.yarn, l.path?.length, l.seed];
     expect(back.map(seen)).toEqual(layers.map(seen));
