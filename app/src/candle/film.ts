@@ -29,7 +29,7 @@ export function lightingAt(t: number): { day: number; flame: Flame } {
   const u = Math.min(1, Math.max(0, (t - LIGHT_UP.day) / LIGHT_UP.rise));
   // a match catches: small and unsteady, then the flame stands
   const k = f.k * (0.08 + 0.92 * u * u * (3 - 2 * u)) * (u < 0.5 ? 1 + 0.2 * Math.sin(t * 37) : 1);
-  return { day: Math.min(1, Math.max(0, 1 - (t - LIGHT_UP.day) / 0.5)), flame: { k, lean: f.lean } };
+  return { day: Math.min(1, Math.max(0, 1 - (t - LIGHT_UP.day) / 0.5)), flame: { ...f, k } };
 }
 
 export function flameFilm(project: Project, o: { signal?: AbortSignal; onProgress?(p: number): void; want?: 'auto' | 'webm' } = {}): Promise<Video & { seconds: number }> {

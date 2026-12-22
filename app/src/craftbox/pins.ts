@@ -8,6 +8,7 @@
  */
 import { seamLines, splitAtCorners, wordLines, type P } from './stitches';
 import type { CraftLayer, Layer, Project, Vec2 } from '../model/types';
+import { groupIndex } from '../model/groups';
 
 /** What can be pricked with: the hole it leaves (mm across). */
 export const NEEDLES: readonly { value: number; label: string; hint: string }[] = [
@@ -206,19 +207,21 @@ const made = new WeakMap<Layer, { key: string; out: CraftLayer }>();
  * The holes of pierced pieces, each as a craft layer of its own lying exactly as its piece does: by piece id. They exist
  * nowhere in the project. Holes whose pins layer is gone (deleted, undone) are not there any more.
  */
-export function punctureLayers(p: Pick<Project, 'layers'>): Map<string, CraftLayer> {
+export function punctureLayers(p: Pick<Project, 'layers' | 'groups'>): Map<string, CraftLayer> {
   const out = new Map<string, CraftLayer>();
   const pins = p.layers.filter(isPins);
   if (!pins.length) return out;
-  const ids = pins.filter((l) => l.visible).map((l) => l.id); // own flag
+  const gi = groupIndex(p as Project);
+  const ids = pins.filter((l) => gi.visible(l)).map((l) => l.id);
   const key = ids.join();
   for (const l of p.layers) {
     if (!l.punctures) continue;
     let m = made.get(l);
     if (m?.key !== key) {
       const holes = ids.flatMap((id) => l.punctures![id] ?? []);
-      const { id, name, visible, locked, transform, elevationMm, opacity, seed } = l;
-      m = { key, out: { id: id + PUNCT_ID, kind: 'craft', v: 1, craft: 'pins', name, visible, locked, transform, elevationMm, opacity, look: {}, seed, sizeMm: NEEDLE_DEFAULT, color: '#3a332c', holes } };
+      // (what was burnt or spilt on the piece took its holes along)
+      const { id, name, visible, locked, transform, elevationMm, opacity, seed, burn, spill } = l;
+      m = { key, out: { id: id + PUNCT_ID, kind: 'craft', v: 1, craft: 'pins', name, visible, locked, transform, elevationMm, opacity, look: {}, seed, sizeMm: NEEDLE_DEFAULT, color: '#3a332c', holes, ...(burn ? { burn } : {}), ...(spill ? { spill } : {}) } };
       made.set(l, m);
     }
     if (m.out.holes!.length) out.set(l.id, m.out);

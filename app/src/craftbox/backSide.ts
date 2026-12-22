@@ -15,7 +15,7 @@ const REVERSE: Record<FoldKind, Record<PageId, PageId>> = {
 export const BACK_ID = '~back';
 
 const sewnThrough = (l: Layer): boolean =>
-  l.kind === 'craft' ? l.craft === 'thread' || (l.craft === 'button' && l.sewn !== undefined) : l.kind !== 'tape' && l.kind !== 'glue' && l.kind !== 'glitter' && (l.look?.glue?.type === 'stitched' || !!l.pricked);
+  l.kind === 'craft' ? l.craft === 'thread' || l.craft === 'pins' || (l.craft === 'button' && l.sewn !== undefined) : l.kind !== 'tape' && l.kind !== 'glue' && l.kind !== 'glitter' && (l.look?.glue?.type === 'stitched' || !!l.pricked);
 
 const made = new WeakMap<Layer, { key: string; out: Layer }>();
 

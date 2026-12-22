@@ -264,7 +264,17 @@ export function burnSprite(sprite: Sprite, o: BurnOpts, burns: boolean): Sprite 
         for (let c = 0; c < 3; c++) alb[4 * k + c] = alb[4 * k + c] * (1 - 0.93 * black) + 26 * black * Math.max(0, blister - 0.62);
       }
     }
-  return { ...sprite, alb };
+  // (a hole whose paper is gone is no hole any more: nothing for the candle to outline there)
+  let holes = sprite.holes;
+  if (burns && holes) {
+    const left: number[] = [];
+    for (let n = 0; n < holes.length; n += 3) {
+      const i = Math.floor(holes[n] - sprite.x0), j = Math.floor(holes[n + 1] - sprite.y0);
+      if (i < 0 || j < 0 || i >= sprite.w || j >= sprite.h || f.cov[j * sprite.w + i] < 0.5) left.push(holes[n], holes[n + 1], holes[n + 2]);
+    }
+    holes = Float32Array.from(left);
+  }
+  return { ...sprite, alb, ...(holes ? { holes } : {}) };
 }
 
 /** The card's own burn as pictures of w x h texels: what its colour is multiplied by, what is added, and where it is gone. */
