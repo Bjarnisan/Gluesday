@@ -5,6 +5,7 @@
  */
 import { hash01 } from '../../../render/util';
 import { matSdf, type WorkMat } from '../../../render/workSurface';
+import { groupIndex } from '../../../model/groups';
 import { resolveLook } from '../../../model/look';
 import type { Project } from '../../../model/types';
 import { pxPerMm } from '../../../model/units';
@@ -50,8 +51,9 @@ export interface CardFacts {
 export function cardFacts(p: Project): CardFacts {
   const count = new Map<string, number>(), cut = new Map<string, CutEdge>();
   const f: CardFacts = { colours: [], cuts: [], scissors: false, glueStick: false, glueBottle: false, drawn: false, sewn: false };
+  const groups = groupIndex(p);
   for (const l of p.layers) {
-    if (l.visible === false) continue;
+    if (!groups.visible(l)) continue;
     if (l.kind === 'craft') {
       f.sewn ||= l.craft === 'thread' || !!l.sewn;
       continue;

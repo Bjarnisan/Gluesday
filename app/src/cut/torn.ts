@@ -44,6 +44,10 @@ const W_RIP = 0.05;
 const W_TEETH = 0.05;
 const W_BITE = 0.18;
 const W_OVER = 0.35;
+/** Paper wider than this (mm) puts no limit on the pale band. */
+const BAND_PROBE_MM = 16;
+/** A spur whose print is lost along more than this (mm of outline, out and back) gets a narrower band. */
+const SPUR_MM = 7;
 
 /**
  * Torn tables by level (LEVELS 0 .. .75). Hand rows J / M (x human), physical rows P (x physics).
@@ -71,6 +75,7 @@ export const TORN = {
   chunkPer100: [0.5, 0.4, 0.3, 0.12, 0.04, 0, 0] as Level7, // M
   overTear: [0.35, 0.3, 0.24, 0.12, 0.04, 0, 0] as Level7, // M (per pull boundary)
   core: [1.35, 1.25, 1.15, 1.0, 0.9, 0.85, 0.8] as Level7, // F (white core width factor)
+  wide: [2.4, 2.4, 2.4, 2.4, 2.4, 2.2, 2] as Level7, // F (an open band is this many times wider; how paper tears, so God-like has it too)
   skipMm: 0.11, // x physics (mean sideways skip of the fine edge when a clump of fibres comes out; the same for every hand)
 };
 
@@ -144,6 +149,8 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
   const pm = ctx.look.paper.printMode === 'auto' ? paper.defaultPrint : ctx.look.paper.printMode;
   const dyed = pm === 'none' || pm === 'posterize' || pm === 'silhouette';
   const coreMm = Math.min(paper.tearCoreMm * F(TORN.core), 0.25 * (ctx.featureMm ?? Infinity)) * (dyed ? 0.5 : 1);
+  // owner, 22 Dec: wider (a dyed sheet had hardly a rim at all, so more there)
+  const wide = F(TORN.wide) * (dyed ? 1.5 : 1);
   const side = 2 * Math.PI * mulberry32(hashSeed(ctx.seed, 'torn-side'))();
   const skipMm = TORN.skipMm * ps * (0.65 + 0.35 * fibre) * Math.min(1.5, rf / roughFactor(0.2)); // (1 at the default Roughness)
   const size = ctx.sizeMm ?? 100;
@@ -184,8 +191,8 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
     const probe = 0.5 * Math.max(sigBase / W_SMOOTH, (wanderAmp + driftAmp) / LATERAL_CAP_FRAC, roughAmp / W_ROUGH, errAmp / W_ERR, biteMax / W_BITE, 4 * mm);
     // a hole (letter counter) is also limited by its own size
     const holeW = isHole ? 2 * inradius(ring) : Infinity;
-    const widths = (pts: Vec2[], nrm: Vec2[], spacing: number, stride: number, fromOutside = false): Float64Array => {
-      const hw = field ? ringHalfWidths(field, pts, nrm, spacing, probe, { stride, minWinPx: 1.2 * mm, fromOutside }) : new Float64Array(pts.length).fill(probe);
+    const widths = (pts: Vec2[], nrm: Vec2[], spacing: number, stride: number, fromOutside = false, upTo = probe): Float64Array => {
+      const hw = field ? ringHalfWidths(field, pts, nrm, spacing, upTo, { stride, minWinPx: 1.2 * mm, fromOutside }) : new Float64Array(pts.length).fill(upTo);
       for (let i = 0; i < hw.length; i++) hw[i] = Math.min(2 * hw[i], holeW);
       return hw;
     };
@@ -277,7 +284,9 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
     const Wf = widths(fr, info.nrm, fine, Math.max(1, Math.round((0.3 * mm) / fine)));
     // the fine detail and the core band take the width of the paper even where the hand wandered outside the drawn line (Wf is ~0
     // there, which left those stretches as smooth as a scissor cut); the hand's own wander keeps its old limit
-    const Wd = widths(fr, info.nrm, fine, Math.max(1, Math.round((0.3 * mm) / fine)), true);
+    // (the band asks for the width up to BAND_PROBE_MM: a stroke of a letter must not pass for a big sheet)
+    const probeD = Math.max(probe, (BAND_PROBE_MM / 2) * mm);
+    const Wd = widths(fr, info.nrm, fine, Math.max(1, Math.round((0.3 * mm) / fine)), true, probeD);
     const wander = new LoopFbm(seed, L, { wavelength: 52 * mm, minWavelength: 8 * mm, hurst: 0.85 });
     const drift = driftAmp > 0 ? new ArcDrift(hashSeed(seed, 'drift'), L, driftAmp, F(TORN.driftEllMm) * mm, Math.max(fine, (F(TORN.driftEllMm) * mm) / 4)) : null;
     const rough = new LoopFbm(seed ^ 0x2545f491, L, { wavelength: roughWl, minWavelength: 0.09 * mm, hurst: 0.68 });
@@ -293,6 +302,12 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
     const gx = Math.cos(ctx.grainAngle ?? 0), gy = Math.sin(ctx.grainAngle ?? 0);
     const tearRatio = getPaperGrain(paper.id).tearRatio;
     const raggedAt = (i: number) => (grain > 0 ? raggedness(Math.abs(info.tan[i][0] * gy - info.tan[i][1] * gx), tearRatio) : 1);
+    // how much the tear turns within 5 mm at a sample, + on a bulge (tornLine.ts)
+    const turnN = Math.min(info.n >> 2, Math.max(1, Math.round((2.5 * mm) / fine)));
+    const turnAt = (i: number) => {
+      const a = info.nrm[(i - turnN + info.n) % info.n], b = info.nrm[(i + turnN) % info.n], t = info.tan[i];
+      return (b[0] - a[0]) * t[0] + (b[1] - a[1]) * t[1];
+    };
     // gross lurches of this ring (anchored to region points)
     const gHere = gross.filter((g) => g.ring === ri);
     const gk = gHere.map((g) => ({ g, s0: info.s[nearestVertex(info.pts, g.x, g.y)] }));
@@ -350,13 +365,16 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
       n: info.n,
       ds: fine / mm,
       coreMm,
+      wide,
+      ...(grain > 0 ? { across: (i: number) => Math.abs(info.tan[i][0] * gy - info.tan[i][1] * gx) } : {}),
+      turn: turnAt,
       skipMm,
       pulls: kinks.map((kb) => Math.min(info.n - 1, Math.max(0, Math.round((kb * ratio) / fine)))),
       normal: (i) => info.nrm[i],
       side,
       dyed,
-      // (measured only up to 2 x probe: from there on the width limits nothing)
-      widthMm: (i) => Wd[i] / mm + 20 * smooth01((Wd[i] / (2 * probe) - 0.75) / 0.25),
+      // (measured only up to 2 x probeD: from there on the width limits nothing)
+      widthMm: (i) => Wd[i] / mm + 20 * smooth01((Wd[i] / (2 * probeD) - 0.75) / 0.25),
       ragged: raggedAt,
     });
     const pts: Vec2[] = new Array(info.n);
@@ -373,6 +391,21 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
     if (isHole ? sa > 0 : sa < 0) res = res.reverse();
     out.rings.push(res);
     let skin = removeSelfIntersections(inner);
+    // a spur the hand made is narrower than the paper the band was measured on: its print would be gone altogether, millimetres of
+    // bare core. The band is made to fit there (lostRuns: nothing to do for nearly every piece)
+    for (let pass = 0; pass < 2; pass++) {
+      const runs = lostRuns(inner, skin, Math.round((SPUR_MM * mm) / fine));
+      if (!runs.length) break;
+      const ramp = Math.max(1, Math.round((2 * mm) / fine));
+      for (const [a, len] of runs)
+        for (let j = -ramp; j < len + ramp; j++) {
+          const i = (a + j + 2 * info.n) % info.n, q = info.pts[i], nn = info.nrm[i];
+          gap[i] *= 1 - 0.7 * smooth01(Math.min(j + ramp, len + ramp - j) / ramp);
+          const e2 = disp[i] + (tongue[i] - gap[i]) * mm;
+          inner[i] = [q[0] + nn[0] * e2, q[1] + nn[1] * e2];
+        }
+      skin = removeSelfIntersections(inner);
+    }
     if (skin.length < 3 || area(skin) < 0.3 * area(res)) skin = res;
     else if (Math.sign(signedArea(skin)) !== Math.sign(signedArea(res))) skin = skin.reverse();
     front.push(skin);
@@ -419,6 +452,23 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
     edgeRoughMm: row(k, 'P', TORN.roughMm) * rf,
   };
   return out;
+}
+
+/** Stretches [start, length] of the closed line `all` longer than `min` samples of which `kept` (the same line, untangled) has nothing. */
+function lostRuns(all: readonly Vec2[], kept: readonly Vec2[], min: number): [number, number][] {
+  const n = all.length, runs: [number, number][] = [];
+  if (n - kept.length < min) return runs;
+  const has = new Set(kept.map((p) => p[0])), first = all.findIndex((p) => has.has(p[0])); // (copies: same numbers, not the same objects)
+  if (first < 0) return runs;
+  let len = 0;
+  for (let k = 1; k <= n; k++) {
+    if (!has.has(all[(first + k) % n][0])) len++;
+    else {
+      if (len >= min && len < n / 2) runs.push([(first + k - len) % n, len]);
+      len = 0;
+    }
+  }
+  return runs;
 }
 
 /** Level table value (no human / physics factor). */

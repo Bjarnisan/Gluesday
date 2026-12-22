@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { mk } from '../../../model/__tests__/groupsKit';
 import { createProject, createShapeLayer } from '../../../model/factory';
 import type { Project } from '../../../model/types';
 import type { RtScene } from '../../scene';
@@ -64,6 +65,17 @@ describe('things on the table', { timeout: 60000 }, () => {
     }
     expect(shown / IDS.length).toBeGreaterThan(0.4);
     expect(shown / IDS.length).toBeLessThan(0.98);
+  });
+
+  it('leaves out what is hidden with its group', () => {
+    const base = createProject(), heart = createShapeLayer(base, 'heart', '#b3202a');
+    const card = (visible: boolean): Project => {
+      const p = mk([['G', 'a']], { groups: { G: { visible } } });
+      return { ...base, groups: p.groups, layers: [{ ...heart, id: p.layers[0].id }] };
+    };
+    expect(cardFacts(card(true)).colours).toEqual(['#b3202a']);
+    expect(cardFacts(card(false)).colours).not.toContain('#b3202a');
+    expect(cardFacts(card(false)).scissors).toBe(false);
   });
 
   it('brings the tools this card took, and no others', () => {
