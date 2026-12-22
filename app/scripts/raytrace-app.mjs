@@ -2,8 +2,8 @@
 /**
  * The real app in headless Edge with one render mode: waits for the finished picture, takes a screenshot, exports a PNG and
  * prints the times.
- *   node scripts/raytrace-app.mjs --out <folder> [--mode raytrace] [--base http://localhost:5184] [--query "demo=1"]
- *        [--scale 1] [--name demo] [--eval "<js run before measuring>"] [--tilt 45]
+ *   node scripts/raytrace-app.mjs --out <folder> [--mode raytrace] [--base http://localhost:5184] [--query "demo=1&orbit=-24,48"]
+ *        [--scale 1] [--name demo] [--eval "<js run before measuring>"]
  */
 import { chromium } from 'playwright-core';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -24,7 +24,6 @@ try {
   await page.evaluate(() => window.__engine.whenWarm());
   await page.evaluate(() => window.__engine.whenIdle());
   if (arg('eval', null)) await page.evaluate(arg('eval', ''));
-  if (arg('tilt', null)) await page.evaluate((t) => window.__engine.setView({ orbit: { yawDeg: 20, tiltDeg: t, zoom: 1 } }), +arg('tilt', 0));
   const done = async () => page.evaluate(async () => {
     const e = window.__engine, t0 = performance.now();
     let idle = 0;

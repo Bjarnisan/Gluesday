@@ -5,9 +5,10 @@
  * Axes: scene3d has y up, the tracer the card canvas's y down, so y changes sign here and nowhere else.
  */
 import { resolvePrintMode } from '../render/Renderer';
-import { getPaperSurface } from '../model/papers';
 import { ambientAt, type Scene3D, type Sheet3D } from '../three/scene3d';
+import { paperPbr, type PaperPbr } from '../three/material/params';
 import { fbm2D } from '../geometry/noise';
+import { paperDetailOf } from './paper';
 import { envRadiance, luminance, type RtEnv, type RtMaterial, type RtMesh, type RtRigLight, type RtScene, type RtTexture, type V3 } from './scene';
 
 export interface AdapterOptions {
@@ -17,8 +18,9 @@ export interface AdapterOptions {
   ground: { texture: RtTexture; rect: [number, number, number, number] } | { color: V3 };
   /** What to show, canvas mm. */
   view: RtScene['view'];
-  /** Also from the back (looking up through a lifted corner), the print does not show: backs are bare paper. */
   seed: number;
+  /** Which tape a tape layer is (the scene does not say). */
+  tape?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -46,12 +48,15 @@ export function roomRadiance(ambientSh: Float32Array): RtEnv {
   return env;
 }
 
+const dec = (v: number): number => (v <= 10.31 ? v / 3294.6 : Math.pow((v / 255 + 0.055) / 1.055, 2.4));
+/** One-way transmittance of a tape: crepe paper, rice paper, films. */
+const TAPE_T: Record<string, number> = { masking: 0.4, washi: 0.45, clear: 0.85, duct: 0.03, electrical: 0.01 };
 const enc = (v: number): number => Math.round(255 * Math.min(1, Math.max(0, v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055)));
 
 const faces = new WeakMap<object, { key: string; tex: RtTexture }>();
 
 /** The printed face of a piece: its print, the bare core along a torn edge, dark creases. Null = plain paper colour. */
-function faceTexture(s: Sheet3D): RtTexture | null {
+function faceTexture(s: Sheet3D, pbr: PaperPbr): RtTexture | null {
   const m = s.material;
   if (!m.albedo) return null;
   const silhouette = s.piece ? resolvePrintMode(s.piece.look.paper, m.paper) === 'silhouette' : false;
@@ -64,9 +69,17 @@ function faceTexture(s: Sheet3D): RtTexture | null {
   const f = m.fields?.data;
   const core = m.coreColor.map(enc), plain = (m.backUp ? m.backColor : m.faceColor).map(enc);
   const flat = silhouette || m.backUp;
-  if (f || flat) {
+  // a printed picture is what the ink lets through on this sheet's own colour, and black ink is never quite black
+  const ink = !flat && pbr.print !== 'none' ? m.faceColor.map((c) => Uint8Array.from({ length: 256 }, (_, v) => enc(c * (pbr.inkFloor + (1 - pbr.inkFloor) * dec(v))))) : null;
+  if (f || flat || ink) {
     for (let i = 0; i < width * height; i++) {
       let r = flat ? plain[0] : data[4 * i], g = flat ? plain[1] : data[4 * i + 1], b = flat ? plain[2] : data[4 * i + 2];
+      if (ink && data[4 * i + 3] > 0) {
+        const k = data[4 * i + 3] / 255;
+        r += (ink[0][r] - r) * k;
+        g += (ink[1][g] - g) * k;
+        b += (ink[2][b] - b) * k;
+      }
       if (f) {
         if (m.tornBandMm > 0) {
           const d = f[4 * i] * m.mmPerTexel;
@@ -79,7 +92,7 @@ function faceTexture(s: Sheet3D): RtTexture | null {
             b += (core[2] - b) * k;
           }
         }
-        const dark = 1 - 0.55 * Math.min(1, Math.max(0, f[4 * i + 2]));
+        const dark = 1 - 0.35 * Math.min(1, Math.max(0, f[4 * i + 2]));
         r *= dark;
         g *= dark;
         b *= dark;
@@ -143,11 +156,33 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
 
   for (const s of sc.sheets) {
     const m = s.material;
-    const surface = { roughness: Math.max(0.08, 0.55 - 0.5 * m.gloss), f0: 0.04, tooth: 0.022 * (1 - 0.8 * m.gloss), metal: m.metallic, transmit: Math.min(0.6, m.translucency), thicknessMm: m.thicknessMm };
-    const face = s.kind === 'card' ? (o.cardPicture ?? null) : faceTexture(s);
-    const front = materials.push({ ...surface, color: face ? [1, 1, 1] : v3(m.faceColor), texture: face ? tex(face) : undefined }) - 1;
-    const back = materials.push({ ...surface, color: v3(m.backColor), metal: 0, roughness: 0.55 }) - 1;
-    const wall = materials.push({ color: v3(m.coreColor), transmit: 0, thicknessMm: 0.1, roughness: 0.6, f0: 0.04, tooth: 0 }) - 1;
+    if (s.kind === 'film') continue; // glue and glitter are painted by the app's own passes, which the tracer has not got
+    if (s.kind === 'tape') {
+      const t = TAPE_T[o.tape?.get(s.layerId ?? '') ?? 'masking'] ?? 0.4;
+      const crepe = paperPbr({ ...m.paper, fiberStrength: 0.3 });
+      const tape: RtMaterial = { color: v3(m.faceColor), transmit: t, thicknessMm: m.thicknessMm, roughness: Math.max(0.1, 0.6 - 0.6 * m.gloss), f0: 0.04, tooth: 0, netColor: true, paper: m.gloss > 0.3 ? undefined : paperDetailOf(crepe, m.seed) };
+      materials.push(tape);
+      for (const g of sheetMeshes(s)) out.push({ ...g, material: materials.length - 1 });
+      continue;
+    }
+    const print = s.piece ? resolvePrintMode(s.piece.look.paper, m.paper) : undefined;
+    const surface = (side: 'front' | 'back' | 'wall'): Omit<RtMaterial, 'color'> => {
+      const p = paperPbr(m.gloss === m.paper.gloss ? m.paper : { ...m.paper, gloss: m.gloss }, side, { thicknessMm: m.thicknessMm, print });
+      const coated = p.coatSigmaUm > 0;
+      return {
+        thicknessMm: m.thicknessMm, tooth: 0, netColor: true, metal: p.metalness,
+        // (a coating's narrow highlight stands in for the wide one under it; the tracer has one lobe)
+        roughness: coated ? Math.max(0.03, p.coatRoughness ** 2 + 0.25 * p.coatSigmaUm) : p.roughness ** 2,
+        f0: 0.04 * (coated ? 1 : p.specular),
+        transmit: side === 'wall' ? 0 : p.transmittance,
+        paper: side === 'wall' ? undefined : paperDetailOf(p, m.seed),
+      };
+    };
+    const up = m.backUp ? 'back' : 'front';
+    const face = s.kind === 'card' ? (o.cardPicture ?? null) : faceTexture(s, paperPbr(m.paper, up, { print }));
+    const front = materials.push({ ...surface(up), color: face ? [1, 1, 1] : v3(m.faceColor), texture: face ? tex(face) : undefined }) - 1;
+    const back = materials.push({ ...surface(m.backUp ? 'front' : 'back'), color: v3(m.backColor) }) - 1;
+    const wall = materials.push({ ...surface('wall'), thicknessMm: 0.1, color: v3(m.coreColor) }) - 1;
     const ms = sheetMeshes(s);
     const pic = s.kind === 'card' && face ? m.picture : null;
     out.push({ ...ms[0], uvs: pic ? ms[0].uvs!.map((u, i) => u * pic.scale[i & 1] + pic.offset[i & 1]) : ms[0].uvs, material: front }, { ...ms[1], material: back }, { ...ms[2], material: wall });
@@ -162,5 +197,3 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
     .map((l) => ({ position: l.position ? v3(l.position, true) : null, direction: v3(l.direction, true), color: v3(l.color), radius: l.radius, falloff: l.falloff }));
   return { meshes: out, materials, textures, lights: [], rigLights, env: roomRadiance(sc.ambientSh), exposure: 1, view: o.view, cameraHeightMm: 0, seed: o.seed };
 }
-
-export { getPaperSurface };

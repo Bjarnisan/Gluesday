@@ -35,6 +35,9 @@ export interface RtMaterial {
   tooth: number;
   /** 0..1: the sheen takes the colour of the material (foil). */
   metal?: number;
+  /** The colour is what a flat sheet LOOKS like, sheen included (as the app's colours are): the tracer takes the sheen out. */
+  netColor?: boolean;
+  paper?: RtPaper;
 }
 
 export interface RtMesh {
@@ -75,6 +78,22 @@ export interface RtEnv {
   side?: { dir: V3; radiance: V3 };
   /** Instead of all that: RADIANCE as 9 x rgb in the folded polynomial basis of render/contracts.ts EnvAmbient (canvas axes). */
   sh?: Float32Array;
+}
+
+/**
+ * Fine structure of a real paper (three/material/params.ts), seen only where the eye looks: relief for the sheen and, softer,
+ * for the diffuse light; uneven colour; fibres and flecks. Lengths mm, slopes RMS.
+ */
+export interface RtPaper {
+  fibre: { tileMm: number; slope: number; diffuse: number; cv: number };
+  tooth: { tileMm: number; slope: number; diffuse: number };
+  form: { tileMm: number; mottleCv: number; blotchCv: number; glossMottle: number };
+  lightFibres: number;
+  darkFlecks: number;
+  fleckTint: V3;
+  crumple: { tileMm: number; slope: number };
+  /** Offset of the pattern, 0..1. */
+  seed: number;
 }
 
 /** Perspective camera: the ray through picture point (a, b), both -1..1 from the top left, is forward + a * right + b * down. */
@@ -141,6 +160,10 @@ export function flatten(scene: RtScene): FlatScene {
 export const luminance = (c: V3): number => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 
 export function envRadiance(env: RtEnv, d: V3): V3 {
+  if (env.sh) { // (the same nine terms as envL in shaders.ts)
+    const [x, y, z] = d, b = [1, y, z, x, x * y, y * z, 3 * z * z - 1, x * z, x * x - y * y], sh = env.sh;
+    return [0, 1, 2].map((c) => Math.max(0, b.reduce((s, v, i) => s + v * sh[3 * i + c], 0))) as V3;
+  }
   const t = Math.max(0, d[2]);
   const s = env.side ? Math.max(0, d[0] * env.side.dir[0] + d[1] * env.side.dir[1] + d[2] * env.side.dir[2]) : 0;
   return [0, 1, 2].map((i) => env.horizon[i] + (env.zenith[i] - env.horizon[i]) * t + (env.side ? env.side.radiance[i] * s : 0)) as V3;

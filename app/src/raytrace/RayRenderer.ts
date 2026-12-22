@@ -5,23 +5,22 @@
  *
  * Until the first traced picture of a changed card is there, the standard picture shows, so editing never waits.
  *
- * LIMITS: tape, glue, glitter and halftone screens are only in the standard renderer so far (docs/RAYTRACING.md).
+ * LIMITS: glue, glitter and halftone screens are only in the standard renderer so far (docs/RAYTRACING.md).
  */
 import type { EngineRenderer, ExportQuality, PixelImage, RenderModeHost, RenderProgress } from '../engine/renderModes';
 import { createGluePass } from '../glue/gluePass';
 import { getPaperType } from '../model/papers';
 import { hashSeed } from '../util/random';
 import type { LightInfo, RenderInput } from '../render/contracts';
-import { layoutOf } from '../render/capture/caps';
-import { exportSize } from '../render/capture/caps';
+import { exportSize, layoutOf } from '../render/capture/caps';
 import { Renderer, type Frame, type Region, type RenderResult, type SceneInfo, type ViewState } from '../render/Renderer';
-import { SceneBuilder, hexLinear } from '../three/scene3d';
+import { SceneBuilder } from '../three/scene3d';
 import { fromScene3D, type AdapterOptions } from './fromScene3d';
 import type { RtCamera, RtScene, RtTexture } from './scene';
 import { RayTracer } from './tracer';
 
 /** Samples per pixel of a settled viewport picture, a kept export and a small preview. */
-export const SAMPLES = { view: 256, final: 512, preview: 32 } as const;
+export const SAMPLES = { view: 256, final: 256, preview: 32 } as const;
 /** Samples before the first traced picture shows. */
 const FIRST = 4;
 /** An edit waits this long for the next one before the card is traced again. */
@@ -91,6 +90,8 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   private generation = 0;
   /** The next drawScene is the frame the user looks at (not a glare prepass or an export tile). */
   private armed = false;
+  private under = new WeakMap<Frame, { key: unknown[]; info: SceneInfo }>();
+  private toldAt = 0;
   private running = false;
   private exporting = false;
   private gone = false;
@@ -100,7 +101,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   private ground: { key: unknown[]; tex: RtTexture; rect: Box } | null = null;
   private cardPic: { image: ImageBitmap; tex: RtTexture } | null = null;
   /** Times of the last traced scene (docs, tests). */
-  readonly infoRt = { sceneMs: 0, adaptMs: 0, uploadMs: 0, triangles: 0, samples: 0, traceMs: 0, sceneBytes: 0, imageBytes: 0, firstMs: 0 };
+  readonly infoRt = { sceneMs: 0, adaptMs: 0, uploadMs: 0, startMs: 0, wallMs: 0, publishMs: 0, triangles: 0, samples: 0, traceMs: 0, sceneBytes: 0, imageBytes: 0, firstMs: 0 };
 
   constructor(private host: RenderModeHost) {
     super(host.kit, createGluePass(host.kit));
@@ -145,10 +146,16 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   }
 
   protected override drawScene(input: RenderInput, reg: Region, f: Frame): SceneInfo {
-    const info = super.drawScene(input, reg, f);
     const main = this.armed;
     this.armed = false;
     const box: Box = [reg.cx0, reg.cy0, reg.cx1, reg.cy1];
+    // the standard scene below (its heights feed the camera looks) stays in the frame while only the traced picture improves
+    const key = [...this.lookKey(input), ...box, reg.w, reg.h, this.exportPics];
+    const have = this.under.get(f);
+    const p = this.pic, r = p?.pic.rect;
+    const hidden = !!p && !!r && !p.job.camera && box.every((v, i) => (i < 2 ? v >= r[i] - 1e-6 : v <= r[i] + 1e-6));
+    const info = have && hidden && same(have.key, key) ? have.info : super.drawScene(input, reg, f);
+    this.under.set(f, { key, info });
     if (this.exportPics) {
       for (const p of this.exportPics) this.lay(p, box, f);
       return info;
@@ -232,7 +239,8 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       }
       if (this.traced?.job !== j) {
         await this.load(j);
-        this.infoRt.traceMs = 0;
+        this.infoRt.traceMs = this.infoRt.publishMs = 0;
+        this.infoRt.startMs = performance.now();
         this.host.progressChanged();
         continue;
       }
@@ -245,8 +253,14 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       const orbit = !!j.camera;
       if (t.samples >= (orbit ? 1 : FIRST) && t.samples > shown && (t.samples >= shown * 1.6 || t.samples >= SAMPLES.view)) {
         if (!shown) this.infoRt.firstMs = this.infoRt.traceMs;
+        const tp = performance.now();
         this.publish(j);
-      } else this.host.progressChanged();
+        this.infoRt.publishMs += performance.now() - tp;
+        this.infoRt.wallMs = performance.now() - this.infoRt.startMs;
+      } else if (performance.now() - this.toldAt > 250) {
+        this.toldAt = performance.now();
+        this.host.progressChanged();
+      }
     }
   }
 
@@ -262,7 +276,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       const t0 = performance.now();
       const scene = this.builder.build(j.input, { light: j.light });
       const t1 = performance.now();
-      const rt = fromScene3D(scene, { view, seed: hashSeed(j.input.project.id, 'raytrace'), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null), ground: this.groundOf(j.input) });
+      const rt = fromScene3D(scene, { view, seed: hashSeed(j.input.project.id, 'raytrace'), tape: new Map(j.input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null), ground: this.groundOf(j.input) });
       const t2 = performance.now();
       const s = t.setScene({ ...rt, camera: j.camera }, w, h);
       Object.assign(this.infoRt, { sceneMs: t1 - t0, adaptMs: t2 - t1, uploadMs: performance.now() - t2, triangles: s.triangles, sceneBytes: s.sceneBytes, imageBytes: s.imageBytes });
@@ -315,7 +329,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   private groundOf(input: RenderInput): AdapterOptions['ground'] {
     const { project } = input;
     const l = layoutOf(project);
-    if (l.surround !== 'table') return { color: l.surround === 'scanner-lid' ? [0.75, 0.75, 0.73] : l.surround === 'none' ? hexLinear(project.background.color) : [0.01, 0.01, 0.01] };
+    if (l.surround !== 'table') return { color: l.surround === 'scanner-lid' ? [0.75, 0.75, 0.73] : l.surround === 'none' ? [0.3, 0.27, 0.24] : [0.01, 0.01, 0.01] };
     const key = [project.canvas, project.background, project.lighting, project.finish];
     const rect = [...l.frameRect] as Box;
     const dpmm = project.canvas.dpi / 25.4;

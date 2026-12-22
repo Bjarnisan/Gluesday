@@ -10,6 +10,7 @@
 import { buildBvh } from './bvh';
 import { GUTTER, packAtlas, withGutter } from './atlas';
 import { flatten, flatWhite, luminance, type FlatScene, type RtCamera, type RtScene } from './scene';
+import { paperLevels } from './paper';
 import { DENOISE_WGSL, LIGHT_FLOATS, MATERIAL_FLOATS, MAX_LIGHTS, PARAMS_BYTES, PRESENT_WGSL, TRACE_WGSL } from './shaders';
 
 export interface TraceOptions {
@@ -19,7 +20,7 @@ export interface TraceOptions {
   /** Debug: everything white and opaque. */
   white: boolean;
 }
-export const DEFAULT_TRACE: TraceOptions = { bounces: 6, sinkMm: 0.05, white: false };
+export const DEFAULT_TRACE: TraceOptions = { bounces: 6, sinkMm: 0.015, white: false };
 
 export interface UploadStats {
   triangles: number;
@@ -83,6 +84,8 @@ export class RayTracer {
   private img: { acc: GPUBuffer; aux: GPUBuffer; a: GPUBuffer | null; b: GPUBuffer | null } | null = null;
   private bind: GPUBindGroup | null = null;
   private readonly params: GPUBuffer;
+  private readonly paper: GPUTexture;
+  private readonly paperSampler: GPUSampler;
   private row = 0;
   private spp = 1;
   /** Measured speed, pixel samples per ms; sizes the next dispatch. */
@@ -99,6 +102,13 @@ export class RayTracer {
     private readonly sampler: GPUSampler,
   ) {
     this.params = device.createBuffer({ size: PARAMS_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.paperSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat' });
+    const levels = paperLevels();
+    this.paper = device.createTexture({ size: [1024, 1024, levels.length], mipLevelCount: levels[0].length, format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    levels.forEach((l, layer) => l.forEach((data, mipLevel) => {
+      const n = 1024 >> mipLevel;
+      device.queue.writeTexture({ texture: this.paper, mipLevel, origin: [0, 0, layer] }, data, { bytesPerRow: n * 4 }, [n, n]);
+    }));
     void device.lost.then((i) => {
       if (i.reason === 'destroyed') return;
       this.lost = i.message || 'the graphics device was lost';
@@ -202,7 +212,10 @@ export class RayTracer {
         scn.set([s.x / PAGE, s.y / PAGE, t.width / PAGE, t.height / PAGE], o + 4);
       }
       scnI[o + 8] = t ? slots[m.texture!].page : -1;
-      scn.set([m.thicknessMm, m.roughness, m.f0, m.tooth, m.metal ?? 0], o + 9);
+      scn.set([m.thicknessMm, m.roughness, m.f0, m.tooth, m.metal ?? 0, m.netColor ? 1 : 0, m.paper ? 1 : 0], o + 9);
+      const p = m.paper;
+      if (p) scn.set([p.fibre.tileMm, p.fibre.slope, p.fibre.diffuse, p.fibre.cv, p.tooth.tileMm, p.tooth.slope, p.tooth.diffuse, p.crumple.slope,
+        p.form.tileMm, p.form.mottleCv, p.form.blotchCv, p.form.glossMottle, p.lightFibres, p.darkFlecks, 0, p.crumple.tileMm, ...p.fleckTint, p.seed], o + 16);
     });
 
     const store = (data: ArrayBuffer | Float32Array<ArrayBuffer>): GPUBuffer => {
@@ -252,7 +265,7 @@ export class RayTracer {
     const b = this.bufs, r = (buffer: GPUBuffer): GPUBufferBinding => ({ buffer });
     this.bind = this.device.createBindGroup({
       layout: this.tracePipe.getBindGroupLayout(0),
-      entries: [r(this.params), r(b.nodes), r(b.tris), r(b.attrs), r(b.scn), r(this.img.acc), r(this.img.aux), b.atlas.createView({ dimension: '2d-array' }), this.sampler].map((resource, binding) => ({ binding, resource })),
+      entries: [r(this.params), r(b.nodes), r(b.tris), r(b.attrs), r(b.scn), r(this.img.acc), r(this.img.aux), b.atlas.createView({ dimension: '2d-array' }), this.sampler, this.paper.createView({ dimension: '2d-array' }), this.paperSampler].map((resource, binding) => ({ binding, resource })),
     });
     this.restart();
   }
