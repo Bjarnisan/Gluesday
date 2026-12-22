@@ -330,7 +330,8 @@ void main() {
   // ---- early-out under the card interior (the card composite covers it)
   vec2 cCard = 0.5 * (u_cardRect.xy + u_cardRect.zw), hCard = 0.5 * (u_cardRect.zw - u_cardRect.xy);
   float dCard = sdRBox(pc - cCard, hCard, 0.0);
-  if (dCard < -2.0 * pix) { o_color = vec4(0.0); return; }
+  if (dCard < -2.0 * pix - 0.9) {   // (0.9 mm: a corner that stands up draws the card's outline in)
+    o_color = vec4(0.0); return; }
 
   // ---- the mat's outline
   vec2 mC = 0.5 * (u_matRect.xy + u_matRect.zw), mH = 0.5 * (u_matRect.zw - u_matRect.xy);

@@ -6,6 +6,15 @@
 import { HEADER } from './common';
 import { CREASE_VS } from './crease';
 
+/** How far (mm) the outline of the card lies inside its rectangle where a corner stands up (sheet/sheet.ts liftedCorner), at canvas px c. */
+export const SHEET_CORNER = /* glsl */ `
+uniform vec4 u_corner;        // the corner x, y; how far it is felt (canvas px); depth mm (0: a flat card)
+float cornerIn(vec2 c) {
+  float k = max(1.0 - length(c - u_corner.xy) / max(u_corner.z, 1.0), 0.0);
+  return u_corner.w * k * k;
+}
+`;
+
 export const SHEET_VS = CREASE_VS;
 
 export const SHEET_FS = /* glsl */ `${HEADER}
@@ -16,6 +25,8 @@ uniform sampler2D u_hread;    // height mm so far; g, b = share of the two shado
 uniform vec2 u_size;          // card, canvas px
 uniform float u_pxPerMm;
 uniform float u_cardH;        // mm: the bare card
+uniform float u_gain;         // how much of the light on the bend is seen
+uniform vec2 u_even;          // its steady change from side to side that is left out (sheetDraw.ts sheetLight)
 uniform vec4 u_lPos[4];
 uniform vec4 u_lCol[4];
 uniform vec4 u_lFall[4];
@@ -45,8 +56,7 @@ void main() {
     flatL += e;
     lit += e * max(dot(N, L), 0.0) / max(L.z, 0.05);
   }
-  // (a soft room nearly hides so gentle a slope; a real one, lit from one side, does not: as the waves of a wet card, creaseDraw.ts)
-  vec3 k = 1.0 + (lit / max(flatL, vec3(1e-3)) - 1.0) * 1.5;
+  vec3 k = 1.0 + (lit / max(flatL, vec3(1e-3)) - 1.0) * u_gain - dot(v_px / u_size - 0.5, u_even) * with;
   // the clouds of the pulp: only where the card itself is seen; thicker pulp is a trace warmer
   k *= 1.0 + m.w * vec3(0.8, 1.0, 1.35) * (1.0 - smoothstep(0.02, 0.05, z.r - u_cardH));
   // (blended as 2 x this x what is there: it can brighten)

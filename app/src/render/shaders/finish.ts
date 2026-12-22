@@ -2,6 +2,7 @@
  * Fullscreen vertex shader, presenter, and the one-off paper texture bakes. OWNER: renderer agent.
  * The finish pass (FINISH_FS) retired in capture step A2: the capture chain is render/shaders/capture.ts.
  */
+import { SHEET_CORNER } from './sheet';
 import { COLOR, CRUMPLE_CELLS, HEADER, NOISE, VORONOI } from './common';
 
 export const FULLSCREEN_VS = /* glsl */ `${HEADER}
@@ -30,7 +31,7 @@ uniform float u_dpr;
 uniform vec2 u_vp;          // viewport in device px
 uniform float u_pxPerMm;
 uniform float u_tableFade;  // 1 when the render already contains the table (its outer margin fades into the desk)
-void main() {
+${SHEET_CORNER}void main() {
   vec2 sp = vec2(gl_FragCoord.x, u_vp.y - gl_FragCoord.y) / u_dpr;
   vec2 cp = (sp - u_pan) / u_zoom;
   vec2 tuv = (cp - u_texRect.xy) / (u_texRect.zw - u_texRect.xy);
@@ -46,6 +47,11 @@ void main() {
   float inX = smoothstep(-0.5 * bw, 0.5 * bw, fuv.x) * (1.0 - smoothstep(1.0 - 0.5 * bw, 1.0 + 0.5 * bw, fuv.x));
   float inY = smoothstep(-0.5 * bh, 0.5 * bh, fuv.y) * (1.0 - smoothstep(1.0 - 0.5 * bh, 1.0 + 0.5 * bh, fuv.y));
   float a = inX * inY;
+  // a corner that stands up draws the outline in a little: the desk shows there
+  if (u_corner.w > 0.0) {
+    vec2 q = min(fuv, 1.0 - fuv) * fsz;
+    a *= clamp((min(q.x, q.y) - cornerIn(cp) * u_pxPerMm) / pixCanvas + 0.5, 0.0, 1.0);
+  }
   // when the render includes a table, blend its outer margin into the desk
   if (u_tableFade > 0.5) {
     vec2 m = min(fuv, 1.0 - fuv);
@@ -77,7 +83,7 @@ uniform float u_dpr;
 uniform vec2 u_vp;          // viewport in device px
 uniform float u_pxPerMm;
 uniform float u_tableFade;
-void main() {
+${SHEET_CORNER}void main() {
   vec2 dev = vec2(gl_FragCoord.x, u_vp.y - gl_FragCoord.y);
   vec3 card;
   if (u_exact > 0.5) {
@@ -100,6 +106,11 @@ void main() {
   float inX = smoothstep(-0.5 * bw, 0.5 * bw, fuv.x) * (1.0 - smoothstep(1.0 - 0.5 * bw, 1.0 + 0.5 * bw, fuv.x));
   float inY = smoothstep(-0.5 * bh, 0.5 * bh, fuv.y) * (1.0 - smoothstep(1.0 - 0.5 * bh, 1.0 + 0.5 * bh, fuv.y));
   float a = inX * inY;
+  // a corner that stands up draws the outline in a little: the desk shows there
+  if (u_corner.w > 0.0) {
+    vec2 q = min(fuv, 1.0 - fuv) * fsz;
+    a *= clamp((min(q.x, q.y) - cornerIn(cp) * u_pxPerMm) / pixCanvas + 0.5, 0.0, 1.0);
+  }
   if (u_tableFade > 0.5) {
     vec2 m = min(fuv, 1.0 - fuv);
     float edge = min(m.x * fsz.x, m.y * fsz.y) / u_pxPerMm;

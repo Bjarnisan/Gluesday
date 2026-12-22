@@ -11,6 +11,7 @@
  * Output: premultiplied colour (sRGB-encoded). Single output on purpose: the height is drawn by
  * HEIGHT_FS (see there why).
  */
+import { SHEET_CORNER } from './sheet';
 import { COLOR, HEADER, NOISE } from './common';
 import { EDGES, LEGACY_TORN_FIBRES, LIGHT_UNIFORMS, PAPER_SURFACE, PAPER_UNIFORMS, PRINT, SHEET_OPTICS } from './paper';
 import { FILM_CONTACT } from '../../sticker/filmContact';
@@ -36,7 +37,7 @@ void main() {
 }`;
 
 /** Canvas-px card outline helpers (shared with nothing else, kept here for the piece program). */
-const CARD_SDF = /* glsl */ `
+const CARD_SDF = /* glsl */ `${SHEET_CORNER}
 /** How far (mm) the card's cut edge lies inside its nominal rectangle. All tools share 3 noise taps. */
 float cardDisp(vec2 c, vec2 d, int tool) {
   if (tool == 8 || tool == 4) return 0.0;
@@ -63,7 +64,7 @@ float cardSdfAt(vec2 t, vec2 sizePx, int tool, bool cut) {
   float r = 0.1; // mm: a guillotine leaves sharp corners
   vec2 dr = d + r;
   float sd = -(length(max(dr, 0.0)) + min(max(dr.x, dr.y), 0.0) - r);
-  return cut ? sd - cardDisp(c, d, tool) : sd;
+  return cut ? sd - cardDisp(c, d, tool) - cornerIn(t) : sd;
 }
 /** Outward normal of the card rectangle at canvas px t. */
 vec2 cardNormal(vec2 t, vec2 sizePx) {
