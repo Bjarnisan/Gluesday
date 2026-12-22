@@ -111,6 +111,8 @@ const DEFS: Record<string, GlyphDef> = {
 
 /** Alternates for heavy block letters (more room for counters at fat stroke widths). */
 const BLOCK_DEFS: Record<string, GlyphDef> = {
+  // (the fat strokes and the square dot would meet and make an I: the stem stops higher)
+  '!': { w: 0, s: ['M0 0 L0 0.48'], d: [[0, 1]] },
   A: { w: 0.86, s: ['M0 1 L0.32 0 L0.54 0 L0.86 1', 'M0.17 0.7 L0.69 0.7'] },
   M: { w: 0.86, s: ['M0 1 L0 0 L0.43 0.58 L0.86 0 L0.86 1'] },
   V: { w: 0.78, s: ['M0 0 L0.31 1 L0.47 1 L0.78 0'] },

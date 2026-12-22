@@ -17,7 +17,9 @@ import {
   type GlyphBox,
   type LetterEnv,
   type PlacedGlyph,
+  contrastRatio,
   drawnByHand,
+  luminance,
   mix,
   smallPieceGlue,
   paperThicknessMm,
@@ -1046,8 +1048,16 @@ function ribbonParts(g: PlacedGlyph, spec: SkelSpec, env: LetterEnv): RibbonPart
  * Back of the strip: like origami paper, coloured on one side and near-white on the other (a
  * hint of the dye bleeds through). backingColor overrides it.
  */
+const RIBBON_PALE_CARD = 0.45, RIBBON_BACK_CONTRAST = 1.6;
+
 function ribbonBackColor(front: RGB, env: LetterEnv): RGB {
-  return env.layer.backingColor ?? mix(front, '#f6f1e5', 0.84);
+  if (env.layer.backingColor) return env.layer.backingColor;
+  // on a pale card a nearly white back cannot be seen, and with half its strips gone the word cannot be read:
+  // there the dye has gone further through, until the strip stands out from the card
+  const card = env.ctx?.project?.background?.color;
+  let pale = 0.84;
+  while (card && luminance(card) > RIBBON_PALE_CARD && pale > 0.3 && contrastRatio(mix(front, '#f6f1e5', pale), card) < RIBBON_BACK_CONTRAST) pale -= 0.04;
+  return mix(front, '#f6f1e5', pale);
 }
 
 /**
