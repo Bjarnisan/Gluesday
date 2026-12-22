@@ -82,6 +82,8 @@ export function kindOf(l: Layer): FxKind | null {
   if (l.kind === 'tape') return 'tape';
   if (l.kind === 'glue') return 'glue';
   if (l.kind === 'glitter') return null; // (thousands of loose flakes: no outline to lift)
+  if (l.kind === 'craft') return null; // (not paper: it is picked off, nothing to peel or crumple)
+  if (l.kind === 'text' && l.written) return null; // (ink: it leaves with the paper it lies on, never on its own)
   if (l.sticker) return 'sticker';
   return l.kind === 'text' ? 'letter' : 'paper';
 }

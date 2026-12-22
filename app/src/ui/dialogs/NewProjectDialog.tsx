@@ -5,11 +5,13 @@ import { Button, Dialog, DialogCloseButton, Field, Select, StickyNote, TextInput
 import { DEFAULT_STYLE_ID, STYLES } from '../../model/styles';
 import { CANVAS_PRESETS } from '../../model/units';
 import { createProject, DEFAULT_PROJECT_NAME, startLoose } from '../../model/factory';
+import { foldCard, type FoldKind } from '../../model/pages';
 import type { AssetMeta, PaperTypeId } from '../../model/types';
 import { getPaperType } from '../../model/papers';
 import { writeFraming } from '../../model/cardFraming';
 import { DEFAULT_PHOTO_LONG_SIDE_MM, PHOTO_CARD_LONG_SIDES_MM, WHOLE_PHOTO, cardMmForCrop, framingForCrop, isWholePhoto, type Crop } from '../../model/photoCard';
 import { PhotoCropper } from './PhotoCropper';
+import { takePendingPhoto } from './photoStart';
 import { getUiTheme } from '../theme/themes';
 import { confirmDiscardChanges } from '../../project/io';
 import { checkpoint } from '../../project/autosave';
@@ -73,6 +75,8 @@ export interface NewCardChoice {
   photo?: PhotoStart | null;
   /** What the card is printed on (a paper type id from PRINT_ON_PAPERS); absent or null: the style's own card paper. */
   paperId?: PaperTypeId | null;
+  /** Set for a card that opens; absent: a single card. */
+  fold?: FoldKind;
 }
 
 /** Papers a picture can be printed on, the ones people actually put through a printer first (the rest come out dark or dyed). */
@@ -121,12 +125,13 @@ export async function startNewCard(choice: NewCardChoice): Promise<boolean> {
   const st = useStore.getState();
   const photo = choice.photo ?? null;
   const sizeMm = photo ? cardMmForCrop(photo.imgW, photo.imgH, photo.crop, photo.longSideMm) : undefined;
-  const project = startLoose(createProject({ name, styleId: choice.styleId, presetId: choice.presetId, sizeMm }));
+  let project = startLoose(createProject({ name, styleId: choice.styleId, presetId: choice.presetId, sizeMm }));
   if (choice.paperId) {
     // the owner's pick of what the card (and a picture printed on it) is made of; plain, so no dyed tint stays
     project.background.paper = { ...project.background.paper, type: choice.paperId, tint: null };
   }
   project.editMode = getNewCardMode(); // the "New cards start in" preference (DOC-090)
+  if (choice.fold) project = foldCard(project, choice.fold);
   st.setProject(project);
   if (choice.themeId) st.setUi({ theme: choice.themeId });
   const styleName = STYLES.find((s) => s.id === choice.styleId)?.name ?? choice.styleId;
@@ -165,6 +170,7 @@ export function NewProjectDialog() {
   const [style, setStyle] = useState(STYLES[0]?.id ?? DEFAULT_STYLE_ID);
   const [preset, setPreset] = useState('5x7-portrait');
   const [matchTheme, setMatchTheme] = useState(false);
+  const [fold, setFold] = useState<FoldKind | ''>('');
   // start from the owner's own photo: the file, its preview address and pixel size, the part kept and the card's long side
   const [photo, setPhoto] = useState<{ file: File; url: string; w: number; h: number } | null>(null);
   const [crop, setCrop] = useState<Crop>({ ...WHOLE_PHOTO });
@@ -183,7 +189,14 @@ export function NewProjectDialog() {
   const choosePhoto = async () => {
     const { pickImageFiles } = await import('../ai/sources');
     const file = (await pickImageFiles(false))[0];
-    if (!file) return;
+    if (file) loadPhoto(file);
+  };
+  // opened with a photo already picked (File menu, the note on an empty card)
+  useEffect(() => {
+    const file = takePendingPhoto();
+    if (file) loadPhoto(file);
+  }, []);
+  const loadPhoto = (file: File) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
@@ -215,6 +228,7 @@ export function NewProjectDialog() {
         presetId: preset,
         themeId: matchTheme && suggestedTheme ? suggestedTheme.id : null,
         paperId: paperId || null,
+        ...(fold ? { fold } : {}),
         photo: photo ? { file: photo.file, imgW: photo.w, imgH: photo.h, crop, longSideMm: longSide } : null,
       });
     } finally {
@@ -264,9 +278,9 @@ export function NewProjectDialog() {
         </>
       }
     >
-      {/* Simple (budget 7): name, size, style, Cancel, Start and the X, plus ONE chip for the rest (paper, your own photo, the
+      {/* Simple (budget 7): name, size, style, Cancel, Start and the X, the photo button, plus ONE chip for the rest (paper, the
           editing mode, the app look). Paper and the photo stay in view whenever the card needs them (a photo is chosen). */}
-      <LevelScope id="dialog:new-card" title="New card" level="simple" chip="manual" contains="card paper, your own photo, editing mode" recap={startIn === 'dry-fit' ? undefined : `New cards start in ${EDIT_MODE_NAME[startIn]}.`}>
+      <LevelScope id="dialog:new-card" title="New card" level="simple" chip="manual" contains="card paper, editing mode" recap={startIn === 'dry-fit' ? undefined : `New cards start in ${EDIT_MODE_NAME[startIn]}.`}>
       <div className="pk-np">
         <div className="pk-np-side">
           <Setting level="simple">
@@ -311,7 +325,7 @@ export function NewProjectDialog() {
                 ))}
               </div>
               </Setting>
-              <Setting level="more" keepWhen={!!photoProblem}>
+              <Setting level="simple">
                 <div className="pk-photo-row">
                   <Button icon="image" onClick={() => void choosePhoto()} title="Use one of your own photos as the card, with the card taking the photo's shape. You can crop it.">
                     Start from my own photo…
@@ -325,6 +339,14 @@ export function NewProjectDialog() {
               )}
             </>
           )}
+          <Setting level="simple">
+            <Select
+              label="Folding"
+              value={fold}
+              options={[{ value: '', label: 'Single card' }, { value: 'side', label: 'Folded, opens at the side' }, { value: 'top', label: 'Folded, opens upwards' }]}
+              onChange={(v) => setFold(v as FoldKind | '')}
+            />
+          </Setting>
           <Setting level="more" keepWhen={!!photo || paperId !== ''}>
             <Select
               label={photo ? 'Print the photo on' : 'Card paper'}

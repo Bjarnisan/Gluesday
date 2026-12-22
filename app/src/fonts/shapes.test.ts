@@ -7,7 +7,8 @@ import { boundsOf, signedArea } from './geom';
 import type { SourceContext } from '../build/types';
 import type { ShapeKind, ShapeLayer } from '../model/types';
 
-const KINDS: ShapeKind[] = ['rect', 'circle', 'star', 'heart', 'tree', 'snowflake', 'ornament', 'stocking', 'bell', 'candy-cane', 'gift', 'moon', 'polygon'];
+const KINDS: ShapeKind[] = ['rect', 'circle', 'star', 'heart', 'tree', 'snowflake', 'ornament', 'stocking', 'bell', 'candy-cane', 'gift', 'moon', 'polygon',
+  'balloon', 'cake', 'flower', 'leaf', 'egg', 'rabbit', 'pumpkin', 'bat', 'sun', 'cloud', 'house', 'bird', 'boat', 'star-hole', 'crescent', 'lantern', 'present', 'diya', 'mortarboard', 'dreidel', 'hanukkiah'];
 
 function ctx(): SourceContext {
   return {
@@ -68,6 +69,13 @@ describe('shapes', () => {
         expect(bb.y1, `${k} ${p.key}`).toBeLessThan(300 * 1.12);
       }
     }
+  });
+  it('motifs keep their proportions in a wide box; the star ring has a real hole', async () => {
+    const [egg] = await shapeSources({ ...layer('egg'), width: 900 }, ctx());
+    const bb = boundsOf(egg.outline!);
+    expect((bb.x1 - bb.x0) / (bb.y1 - bb.y0)).toBeCloseTo(70 / 92, 1);
+    const [star] = await shapeSources(layer('star-hole'), ctx());
+    expect(star.outline!.filter((r) => signedArea(r) < 0)).toHaveLength(1);
   });
   it('changes design with the seed', async () => {
     const a = await shapeSources(layer('snowflake', 1), ctx());

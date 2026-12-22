@@ -77,6 +77,8 @@ export interface DiscardEvent extends EventBase {
   tool: CutToolId;
   paper: DeskPaper;
   out: DeskOutline;
+  /** It tore on its way off: the torn edge (x, y, ..., desk units). `out` is then what came off: bitten, or the two halves. */
+  torn?: number[];
   /** Thrown with some feeling: 0..1 further than usual (absent = 0). */
   far?: number;
 }

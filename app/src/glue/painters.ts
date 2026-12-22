@@ -13,6 +13,7 @@ import { Rng } from '../util/random';
 import type { GlueField } from './field';
 import { lobeTail, renderHot, type HotBlob, type HotLobe, type HotTail } from './hotGlue';
 import { beyondPhysicsScale } from '../model/skill';
+import { hotOverdose } from './hotEnds';
 import { clamp01, lerp, noise1, noise2, smoothstep } from './noise';
 import { edt } from './sdf';
 
@@ -188,6 +189,71 @@ function squeezeBead(
     if (hh > f.height[k]) f.height[k] = hh;
     if (opts.glit !== undefined && opts.glit * cov > f.glit[k]) f.glit[k] = opts.glit * cov;
   }
+}
+
+/**
+ * White glue pressed out from under a piece: beads and gaps, most on the side that was pressed hardest, almost none on the
+ * far side. A clumsy hand has put on more of it, more unevenly; a skilled one little and nearly even. Rounded everywhere.
+ */
+function pressedOut(f: GlueField, P: Float32Array, widthMm: number, hNorm: number, seed: number, skill: number, minW: number): void {
+  if (widthMm <= 0.02) return;
+  const much = lerp(1.0, 0.4, clamp01(skill)), uneven = lerp(1, 0.35, clamp01(skill));
+  const n = f.sd.length, maxW = widthMm * much * 3.4 + f.mm;
+  const phi = new Rng(seed).range(0, Math.PI * 2), px = Math.cos(phi), py = Math.sin(phi);
+  const cover = new Float32Array(n), tall = new Float32Array(n);
+  for (let k = 0; k < n; k++) {
+    const sd = f.sd[k];
+    if (sd >= f.mm || sd < -maxW) continue;
+    const ni = sd < 0 ? f.nearestInside[k] : k;
+    if (ni < 0 || P[ni] <= 0.02) continue;
+    const [nx, ny] = cellXY(f, ni), [x, y] = cellXY(f, k);
+    const d = Math.hypot(x - nx, y - ny) || 1;
+    const side = 0.5 + 0.5 * (((x - nx) * px + (y - ny) * py) / d);
+    const patch = noise2(nx * 0.11 + 7, ny * 0.11, seed + 5) + uneven * 0.5 * (side - 0.55);
+    const keep = smoothstep(0.36, 0.54, patch);
+    const lump = smoothstep(0.3, 0.75, noise2(nx * 0.32, ny * 0.32, seed));
+    const bw = P[ni] * widthMm * much * keep * (0.45 + 1.3 * uneven * lump + 0.55 * (1 - uneven)) * (1 + uneven * (side - 0.5));
+    if (bw < minW) continue;
+    const t = Math.max(0, -sd) / bw;
+    if (t >= 1) continue;
+    cover[k] = 1;
+    tall[k] = hNorm * Math.min(1, bw / Math.max(widthMm, 0.3)) * Math.sqrt(1 - t * t) * (1 - 0.3 * t);
+  }
+  // surface tension: no corner sharper than the bead is wide
+  const r = Math.max(1, Math.round(0.4 / f.mm));
+  const c = boxBlur(cover, f.w, f.h, r), h = boxBlur(tall, f.w, f.h, r);
+  for (let k = 0; k < n; k++) {
+    if (c[k] <= 0.2) continue;
+    const s = smoothstep(0.3, 0.7, c[k]);
+    if (s > f.surf[k]) f.surf[k] = s;
+    if (h[k] > f.height[k]) f.height[k] = h[k];
+  }
+}
+
+/** Two box blurs of radius r cells, zero outside. */
+function boxBlur(src: Float32Array, w: number, rows: number, r: number): Float32Array {
+  const tmp = new Float32Array(src.length), out = new Float32Array(src.length);
+  let from = src;
+  for (let pass = 0; pass < 2; pass++) {
+    for (let y = 0; y < rows; y++) {
+      let sum = 0;
+      for (let x = -r; x < w; x++) {
+        if (x + r < w) sum += from[y * w + x + r];
+        if (x - r - 1 >= 0) sum -= from[y * w + x - r - 1];
+        if (x >= 0) tmp[y * w + x] = sum / (2 * r + 1);
+      }
+    }
+    for (let x = 0; x < w; x++) {
+      let sum = 0;
+      for (let y = -r; y < rows; y++) {
+        if (y + r < rows) sum += tmp[(y + r) * w + x];
+        if (y - r - 1 >= 0) sum -= tmp[(y - r - 1) * w + x];
+        if (y >= 0) out[y * w + x] = sum / (2 * r + 1);
+      }
+    }
+    from = out;
+  }
+  return out;
 }
 
 /** Thin squeeze line (glue that oozed a fraction of a mm out from under the edge). */
@@ -651,7 +717,7 @@ export function paintPva(f: GlueField, a: PaintArgs): void {
   // squeeze-out bead: glue pushed out where the spread patch meets the edge
   // (a small piece gets a small dot of glue: a narrower bead)
   const bw = lerp(0.18, 2.3, M) * lerp(0.7, 1.2, A) * (1 - 0.35 * porous) * lerp(0.55, 1, sz) * (a.spread ?? 1);
-  squeezeBead(f, P, bw, { seed: rng.int(0, 1 << 30), hNorm: lerp(0.35, 1, M), lumpy: 0.3, minW: 0.12, physics: physicsOf(a) });
+  pressedOut(f, P, bw, lerp(0.35, 1, M), rng.int(0, 1 << 30), a.skill ?? 0.5, 0.12 * physicsOf(a));
   edgeLine(f, P, 0.25 * (0.3 + M), 0.2);
   const edges = edgeCells(f);
   smudges(f, rng, edges, countOf(rng, M * rng.range(0.5, 3.5) * cnt), 0.45, sz);
@@ -827,7 +893,9 @@ export function paintHotGlue(f: GlueField, a: PaintArgs): void {
   writeUnder(f, P);
   // what shows: a thin film squeezed out along the edge where a blob reaches it, lobes that oozed
   // out further (some with the pointed tail of the lifting nozzle), a few drips, a few hairs
-  const bw = lerp(0.45, 3.0, M) * lerp(0.75, 1.2, A) * lerp(0.55, 1, sz);
+  // how much too much this hand lays: 1 = Weekend crafter, 0 = God-like (nothing comes out), little at Master
+  const over = hotOverdose(a.skill ?? 0.5);
+  const bw = Math.max(0.01, lerp(0.45, 3.0, M) * lerp(0.75, 1.2, A) * lerp(0.55, 1, sz) * Math.min(1.2, over));
   const lobes: HotLobe[] = [];
   const tails: HotTail[] = [];
   const tips: [number, number, number][] = [];
@@ -841,7 +909,7 @@ export function paintHotGlue(f: GlueField, a: PaintArgs): void {
   const ls = lerp(0.6, 1, sz);
   const addLobe = (x: number, y: number, nx: number, ny: number, r: number, T: number, tailChance: number) => {
     const along = Math.atan2(ny, nx) + Math.PI / 2 + rng.gauss() * 0.35;
-    const L: HotLobe = { x, y, a: r * rng.range(1, 1.5), b: r, ang: along, T };
+    const L: HotLobe = { x, y, a: r * rng.range(1.2, 2.4), b: r * rng.range(0.65, 0.95), ang: along, T };
     lobes.push(L);
     if (rng.chance(tailChance)) {
       const t = lobeTail(rng, L, Math.atan2(ny, nx) + rng.gauss() * 1.0, ls);
@@ -851,7 +919,7 @@ export function paintHotGlue(f: GlueField, a: PaintArgs): void {
   };
   if (edges.length) {
     // oozed-out lobes, centred on the edge
-    const nOoze = countOf(rng, (M * rng.range(1.2, 4) + (M > 0.25 ? 0.6 : 0)) * cnt);
+    const nOoze = countOf(rng, (M * rng.range(1.2, 4) + (M > 0.25 ? 0.6 : 0)) * cnt * over);
     for (let i = 0; i < nOoze; i++) {
       const k = edges[rng.int(0, edges.length - 1)];
       const [ex, ey] = cellXY(f, k);
@@ -861,7 +929,8 @@ export function paintHotGlue(f: GlueField, a: PaintArgs): void {
       addLobe(ex + nx * off, ey + ny * off, nx, ny, r, Math.min(2.2, Math.max(0.5, r * rng.range(0.4, 0.7))), 0.4);
     }
     // drips on the card next to the piece
-    const nDrip = countOf(rng, M * rng.range(0.3, 2.2) * cnt);
+    // (a drop that lands beside the piece is a clumsy accident)
+    const nDrip = countOf(rng, M * rng.range(0.3, 2.2) * cnt * Math.max(0, over - 0.6));
     for (let i = 0; i < nDrip; i++) {
       const p = pointOutside(f, rng, edges, 1.8, lerp(3, 8, sz));
       if (!p) continue;

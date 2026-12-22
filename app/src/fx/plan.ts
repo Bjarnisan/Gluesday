@@ -10,7 +10,8 @@ import { crumpleMesh, type CrumpleMesh } from './crumple';
 import type { DeskPiece } from './events';
 import { paperFx, type PaperFx } from './paperFx';
 import { CLEAR_MM, restOf, type Rest } from './rest';
-import { areaSamples, biteAt, crackSteps, FAR_MM, inRings, ringBounds, ripToShare, sidePolygon, type CrackStep } from './rip';
+import { ownCorner, tornPath } from './torn';
+import { areaSamples, crackSteps, FAR_MM, inRings, ringBounds, ripToShare, sidePolygon, type CrackStep } from './rip';
 import { fitTimeline, timelineFor, type Timeline } from './timing';
 import { clamp, type Corner, type FxKind, type Outcome, type Pt } from './types';
 
@@ -69,6 +70,9 @@ export interface PlanArgs {
   maxMs?: number;
   /** Where the desk has put its scraps of this piece (absent, or too few: the plan's own places). */
   lies?: Rest[];
+  /** The layer's own seed and mirroring: with them the tear is the one the desk records (torn.ts). */
+  tearSeed?: number;
+  flipX?: boolean;
 }
 
 /** A corner of the piece's own (turned) box. */
@@ -135,9 +139,7 @@ export function planPiece(args: PlanArgs): PiecePlan {
     // (a piece torn in half tears across its long side, as it lies on the desk afterwards)
     // a small rip is a bite out of the corner that holds; anything else is a tear right across
     const bitten = o.scrap > 0 && !inHalf;
-    const path = bitten
-      ? biteAt({ rings: a.rings, at: cornerPoint(a.rings, a.rotation, ((o.corner + 2) % 4) as Corner), share: o.scrap, paper, seed: o.seed })
-      : tearAt(a.rings, inHalf ? longEnd(a.rings, a.rotation, start) : start, uShare, o.seed);
+    const path = o.removal === 'rip' ? ripOff(a, o, paper, bitten) : tearAt(a.rings, start, uShare, o.seed);
     const [L, R] = halves(path);
     if (bitten) L.bite = R.bite = true;
     const inside = path.filter((p) => inRings(a.rings, p[0], p[1])).length;
@@ -187,14 +189,14 @@ export function planPiece(args: PlanArgs): PiecePlan {
   return { id: a.id, layerId: a.layerId, kind: a.kind, outcome: o, paper, rings: a.rings, centre, areaMm2, diagMm, time, start, pull, tear, scrap, parts };
 }
 
-/** The middle of the end of the piece nearest the corner that is pulled, along its longer side. */
-function longEnd(rings: Pt[][], rotation: number, from: Pt): Pt {
-  const [a, b, c, d] = ([0, 1, 2, 3] as const).map((k) => cornerPoint(rings, rotation, k));
-  const mid = (p: Pt, q: Pt): Pt => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
-  const wide = Math.hypot(b[0] - a[0], b[1] - a[1]) >= Math.hypot(d[0] - a[0], d[1] - a[1]);
-  const ends = wide ? [mid(a, d), mid(b, c)] : [mid(a, b), mid(d, c)];
-  const far = (p: Pt): number => Math.hypot(p[0] - from[0], p[1] - from[1]);
-  return far(ends[0]) <= far(ends[1]) ? ends[0] : ends[1];
+/** The tear at the card: torn.ts in the piece's own frame, turned (and mirrored) back onto the card. */
+function ripOff(a: PlanArgs, o: Outcome, paper: PaperFx, bitten: boolean): Pt[] {
+  const c = Math.cos(a.rotation), s = Math.sin(a.rotation), m = a.flipX ? -1 : 1;
+  const own = a.rings.map((r) => r.map(([x, y]): Pt => [(x * c + y * s) * m, -x * s + y * c]));
+  const g = a.grainAngle - a.rotation;
+  const path = tornPath({ rings: own, corner: ownCorner(o.corner, !!a.flipX), bite: bitten ? o.scrap : 0, grainAngle: a.flipX ? Math.PI - g : g, paper, seed: a.tearSeed ?? o.seed });
+  const back = path.map(([x, y]): Pt => [x * m * c - y * s, x * m * s + y * c]);
+  return a.flipX ? back.reverse() : back; // (mirroring swaps left and right)
 }
 
 /** Where the second half lies: next to the first one, along the card's edge, just as clear of the card. */

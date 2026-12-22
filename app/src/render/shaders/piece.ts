@@ -13,6 +13,7 @@
  */
 import { COLOR, HEADER, NOISE } from './common';
 import { EDGES, LEGACY_TORN_FIBRES, LIGHT_UNIFORMS, PAPER_SURFACE, PAPER_UNIFORMS, PRINT, SHEET_OPTICS } from './paper';
+import { FILM_CONTACT } from '../../sticker/filmContact';
 import { IMPERF } from './imperfections';
 import { RIG } from './rig';
 
@@ -144,6 +145,9 @@ ${IMPERF}
 ${RIG}
 ${SHEET_OPTICS}
 ${CARD_SDF}
+#ifndef PIECE_LEAN
+${FILM_CONTACT}
+#endif
 
 vec3 belowBlur(vec2 uv, float rpx, float rot) {
   vec3 s = textureLod(u_below, uv, 0.0).rgb;
@@ -453,13 +457,12 @@ void main() {
     if (u_hotShow > 0.0) {
       col *= 1.0 - g0 * u_hotShow * 0.35;
     }
-    // foil over hot glue: the soft sheet is pushed up over each bead (raised bump, steep rim) and dents around it; the rim
-    // catches a bright specular glint (reuses g0/gx/gy: no new sample; u_foilWarp = 0 skips it exactly)
+    // foil over hot glue: the soft sheet is pushed up over each bead in a soft bulge that the light reveals (no painted ring;
+    // reuses g0/gx/gy: no new sample; u_foilWarp = 0 skips it exactly)
     if (u_foilWarp > 0.0) {
-      vec2 fg = vec2(gx - g0, gy - g0) / (gs * mmPerTex) * (0.9 * u_foilWarp);
-      grad += fg * min(1.0, 1.0 / max(length(fg), 1e-4));
+      vec2 fg = vec2(gx - g0, gy - g0) / (gs * mmPerTex) * (0.4 * u_foilWarp);
+      grad += fg * min(1.0, 0.45 / max(length(fg), 1e-4));
       hgt += g0 * 0.3 * u_foilWarp;
-      col *= 1.0 + clamp(length(vec2(gx - g0, gy - g0)) * 8.0, 0.0, 1.0) * 1.0 * u_foilWarp;
     }
     // dried glitter glue shrinks and pulls thin paper toward the glitter side: a broad, gentle tilt rising to the glued rim
     // and a slight lift (reuses g0/gx/gy; capped slope; u_gCurl = 0 skips it exactly)
@@ -535,15 +538,9 @@ void main() {
       // a glue blob or the lanes of a glue stick (the 4 mm patch map drew both: a contour map, a washboard)
       float wc = textureLod(u_glue, uv, wl + 1.8).r;
       float amp = u_wet * 0.8;
-      vec3 ch;
-      if (u_efS2.z > 0.0) {
-        // grained paper (u_efS2.z = anisotropy): ridges run ACROSS the grain (glue/glueMap.ts glueCockleRidgeAngle):
-        // the buckle field is elongated along its own x, so feed it the grain frame turned a quarter, gradient turned back
-        ch = cockleHD(vec2(-ps.q.y, ps.q.x), u_wet);
-        ch.yz = vec2(ch.z, -ch.y);
-      } else {
-        ch = cockleHD(ps.q, u_wet);
-      }
+      // ridges run ALONG the grain (glue/glueMap.ts glueCockleRidgeAngle): the sheet swells across its fibres, is held, and
+      // buckles under that squeeze. ps.q is in the grain frame and the buckle field is elongated along its own x
+      vec3 ch = cockleHD(ps.q, u_wet);
       ch.yz = grainToPmm(ch.yz);
       // buckles are gentle: their slope is capped at ~6 deg (critic regress-F3)
       vec2 cg = ch.yz * (wc * amp);
@@ -744,6 +741,8 @@ void main() {
   lit *= 1.0 + nap * side;
   vec3 wallL = min(wallC * min(rg.rim * 1.2 + rg.eflat * 0.3, rg.eflat * 1.25), mix(lit * 0.92, vec3(8.0), side));
   lit = mix(lit, wallL, lip * (1.0 - flap));
+  // the cut lip of a clear film keeps its highlight where the base colour fades to see-through
+  if (u_clear > 0.0) clearHi += rg.rim * (bevel * 0.1 * (dyedLook ? 1.0 - smoothstep(0.0, 0.08, luma(col)) : 1.0 - luma(col) * 0.7) * (1.0 - flap));
   // edge glow: light entering the cut wall facing a lamp scatters inside the sheet and leaves near the edge
   if (u_edgeGlow > 0.0 && (!card || edgeOn)) {
     float rG = 0.5 * u_thick + u_sssMm;
@@ -799,7 +798,12 @@ void main() {
   // keeps this fraction of the framebuffer below (no read copy, no blur, no apron); exactly x 1.0 when 0
   float aOut = clamp(alpha * u_opacity * (1.0 - u_legacyTr * 0.82 * (1.0 - flap * 0.5)) * (1.0 - u_seeThru), 0.0, 1.0);
   float aFull = aOut;
-  if (u_clear > 0.0) aOut *= mix(0.12, 1.0, A.a);   // clear film: the BASE colour is opaque where inked, a faint sheen elsewhere; highlights are added back below
+  float glint = 0.0;
+  vec4 film = vec4(0.12, 0.0, 0.0, 0.0);   // clear film: strength without ink, deeper colour, relief light and shade (sticker/filmContact.ts)
+#ifndef PIECE_LEAN
+  if (u_clear > 0.0) film = filmContact(v_canvas / u_pxPerMm, pixMm, glint);
+#endif
+  if (u_clear > 0.0) aOut *= mix(film.x, 1.0, A.a);   // clear film: the BASE colour is opaque where inked; highlights are added back below
 #ifndef PIECE_LEAN
   if (u_transmit > 0.5) {
     // what is below shows through the sheet: diffused by it (more when it sits higher above), filtered
@@ -826,7 +830,17 @@ void main() {
   vec3 hiAdd = u_clear > 0.0 ? toSrgb(clearHi) * (aFull - aOut) : vec3(0.0);   // the film's glints do not fade with the ink (premultiplied: extra light, alpha unchanged)
   if (aOut < 0.002 && max(hiAdd.r, max(hiAdd.g, hiAdd.b)) < 0.002) discard;
   vec3 srgb = toSrgb(lit);
-  o_color = vec4(srgb * aOut + hiAdd, aOut);
+  // (alpha without colour darkens what is below: the deeper colour where the film is wetted out)
+  vec3 ink = srgb * aOut;
+  float cover = aOut;
+  // clear film: its bends and pockets brighten or darken what is seen through it (ink or the paper below), keeping its
+  // colour; only a glint where a bend mirrors the lamp is white
+  if (u_clear > 0.0) {
+    vec3 seen = ink + textureLod(u_below, gl_FragCoord.xy / u_targetSize, 0.0).rgb * (1.0 - aOut);
+    ink = ink * (1.0 - film.w * aFull) + (seen * film.z + vec3(glint)) * aFull;
+    cover += (film.y * (1.0 - A.a) + film.w) * aFull * (1.0 - aOut);
+  }
+  o_color = vec4(ink + hiAdd, cover);
 }`;
 
 /** The FULL program: every feature (all print modes, back-side print, glitter sparkle, transmitting sheets). */
@@ -839,8 +853,8 @@ export const PIECE_FS = pieceFs(false);
  */
 export const PIECE_FS_LEAN = pieceFs(false, true);
 /** Pieces that need a feature the lean program lacks (the Renderer mirrors the shader's guards: print id, u_backPrint, u_sparkle, u_transmit). */
-export const piecePathNeedsFull = (a: { printId: number; backPrint: number; sparkle: number; transmit: boolean }): boolean =>
-  (a.printId >= 3 && a.printId <= 7) || a.backPrint > 0 || a.sparkle > 0 || a.transmit;
+export const piecePathNeedsFull = (a: { printId: number; backPrint: number; sparkle: number; transmit: boolean; clear?: boolean }): boolean =>
+  (a.printId >= 3 && a.printId <= 7) || a.backPrint > 0 || a.sparkle > 0 || a.transmit || a.clear === true;
 /** The identity proof's program: the shipped one plus the old torn haze (?legacytorn=1 only; see pieceFs). */
 export const PIECE_FS_LEGACY_TORN = pieceFs(true);
 /** True when the page was opened with ?legacytorn=1 (tests/fibres/identity-off.mjs). Evaluated once, at module load. */
@@ -883,5 +897,5 @@ void main() {
   if (a < 0.002) discard;
   float flap = clamp(F.g, 0.0, 1.0);
   float h = u_baseH + u_thick * (1.0 + flap) + F.a * u_liftMm - clamp(F.b, 0.0, 1.0) * 0.03;
-  o = vec4(h * a, 0.0, 0.0, a);
+  o = vec4(h * a, a, a, a);   // [LIGHT] G, B: how much of the two shadow lamps reaches this new surface (all of it; see shadow.ts)
 }`;

@@ -16,7 +16,13 @@ import { getPaperType } from '../model/papers';
 import { layerScaleXY } from '../engine/layerGeometry';
 import { GLITTER_INKS } from '../glitter/model';
 import { hashSeed } from '../util/random';
-import { ripsInHalf } from '../fx/tear';
+import { tearOf, type Tear } from '../fx/tear';
+import { ownCorner, tornPath } from '../fx/torn';
+import { paperFx } from '../fx/paperFx';
+import { clipOutline } from '../fx/plan';
+import type { Pt } from '../fx/types';
+import { grainAngleFor } from '../model/grain';
+import { compactOutline, packRing, unpackOutline } from './geometry';
 import { pieceFootprint } from '../model/peelMarks';
 import { decideDiscard } from './discard';
 import { emptyDesk, nextNo, settle } from './log';
@@ -25,7 +31,7 @@ import { pileFor, pileRadius, sourceKey } from './piles';
 import { cardBounds } from './scene';
 import { distToCard } from './shapes';
 import { deskSkills } from './skill';
-import { DESK_UNIT_MM, type Desk, type DeskEvent, type PileSpot } from './types';
+import { DESK_UNIT_MM, type Desk, type DeskEvent, type DeskOutline, type PileSpot } from './types';
 
 export interface RecordContext {
   /** The newest build of a layer (its outline before this edit). */
@@ -54,6 +60,18 @@ type EventBody = DeskEvent extends infer E ? (E extends DeskEvent ? Omit<E, 'id'
 
 /** Longest film kept from one brush stroke (discs). */
 const MAX_FILM_DISCS = 120;
+
+/** What comes off a piece that tears, and its torn edge (fx/torn.ts, as the animation cuts it). */
+function tornOff(l: Layer, d: PieceDesc, tear: Tear): { out: DeskOutline; torn?: number[] } {
+  const rings = unpackOutline(d.out)[0] as Pt[][];
+  const flip = !!l.transform.flipX;
+  const g = grainAngleFor(l);
+  const bite = tear.kind === 'small' ? Math.round(tear.share * 1000) / 1000 : 0;
+  const path = tornPath({ rings, corner: ownCorner(tear.corner, flip), bite, grainAngle: flip ? Math.PI - g : g, paper: paperFx(d.paper.t), seed: l.seed });
+  const sides = bite ? [{ path, left: false, bite: true }] : [{ path, left: false }, { path, left: true }];
+  const out = sides.flatMap((s) => compactOutline(clipOutline(rings, [s])));
+  return out.length ? { out, torn: packRing(path) } : { out: d.out };
+}
 
 export function recordDesk(prev: Project, next: Project, ctx: RecordContext = {}): Recorded {
   const same: Recorded = { project: next, cut: [], discarded: 0 };
@@ -122,12 +140,15 @@ export function recordDesk(prev: Project, next: Project, ctx: RecordContext = {}
     if (!d || !isPaperPiece(l)) return;
     const look = resolveLook(prev, l);
     const n = nextNo(desk);
+    const tear = tearOf(prev, l, next.updatedAt);
     const how = decideDiscard({
-      torn: ripsInHalf(prev, l, next.updatedAt),
+      torn: tear?.kind === 'half',
       skill: tidiness, glued: look.glue.type !== 'none' && prev.editMode !== 'dry-fit', thicknessMm: look.paper.thicknessMm ?? getPaperType(d.paper.t).thicknessMm,
       mood: ctx.mood ?? 0, sticker: !!l.sticker && !l.sticker.liner, parts: d.out.length, seed: hashSeed(prev.id, n, 'how', l.id, l.seed),
     });
-    add({ k: 'discard', of: l.id, how: how.how, tool: d.tool, paper: d.paper, out: d.out, ...(how.far ? { far: how.far } : {}) }, { p: prev, l }, l.id, l.seed, how.how);
+    // (the same shape the animation ends with: a small rip leaves the bite behind, a tear in half gives these two)
+    const fits = tear && l.kind !== 'text' && d.out.length === 1 && how.how === (tear.kind === 'half' ? 'ripped' : 'aside');
+    add({ k: 'discard', of: l.id, how: how.how, tool: d.tool, paper: d.paper, ...(fits ? tornOff(l, d, tear) : { out: d.out }), ...(how.far ? { far: how.far } : {}) }, { p: prev, l }, l.id, l.seed, how.how);
     discarded++;
   };
   /** A piece was cut (or a sticker peeled off its backing). */

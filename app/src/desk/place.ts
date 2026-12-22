@@ -62,6 +62,26 @@ export function clearOf(x: number, y: number, hx: number, hy: number, card: Card
 
 const gaussOf = (r: () => number): number => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
 
+/** A half is never square to the one it tore from: a little turned, one each way. */
+export const halfTurn = (seed: number, way: -1 | 1): number => way * (0.08 + 0.22 * mulberry32(hashSeed(seed, 'turn'))());
+
+/**
+ * The second half of a piece, beside the first (touching at most a little) on the side it tore from. `own` = where it would
+ * have gone by itself; only its face is kept.
+ */
+export function placeBeside(first: Place & Pick<ScrapShape, 'rings' | 'off'>, s: ScrapShape, own: Place, card: CardBounds): Place {
+  const rot = halfTurn(s.seed, 1);
+  const a = halfExtent(first.rings, first.rot), b = halfExtent(s.rings, rot);
+  // (beside the card the two lie one above the other, above or below it next to each other: along the card's edge)
+  const k = first.x - a[0] >= card.w || first.x + a[0] <= 0 ? 1 : 0;
+  const way = Math.sign(s.off[k] - first.off[k]) || 1;
+  const gap = -1 + 4 * mulberry32(hashSeed(s.seed, 'gap'))();
+  const to: [number, number] = [first.x, first.y];
+  to[k] += way * (a[k] + b[k] + gap);
+  const [x, y] = clearOf(to[0], to[1], b[0], b[1], card);
+  return { x, y, rot, faceDown: own.faceDown };
+}
+
 /** Puts one scrap down. `tidied`: Tidy up has been over it. */
 export function placeScrap(s: ScrapShape, tidiness: number, card: CardBounds, tidied: boolean): Place {
   const rnd = mulberry32(hashSeed(s.seed, 'place'));

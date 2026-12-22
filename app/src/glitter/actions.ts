@@ -15,6 +15,7 @@
 import { getAssetBlob, registerAsset } from '../assets/assetStore';
 import { engine, layerMatrix } from '../engine/Engine';
 import { groupIndex } from '../model/groups';
+import { allLayers } from '../model/pages';
 import type { AssetMeta, GlitterAction, GlitterLayer, Project } from '../model/types';
 import type { Mat3 } from '../render/glkit';
 import { effectiveDefault } from '../state/pieceDefaults';
@@ -211,7 +212,7 @@ function commitPour(target: GlitterLayer | null, fresh: GlitterLayer | null, act
       if (glue.length) layer.follow = { glue, m: [1, 0, 0, 1, 0, 0] };
       else delete layer.follow;
       d.assets[id] = meta;
-      if (old && old !== id && !usedElsewhere(d.layers, layer.id, old)) delete d.assets[old];
+      if (old && old !== id && !usedElsewhere(allLayers(d), layer.id, old)) delete d.assets[old];
     },
     { label: GLITTER_UNDO.pour },
   );
@@ -283,7 +284,7 @@ export async function blowGlitter(): Promise<GlitterResult> {
           if (layer.follow) layer.follow = { glue: layer.follow.glue.slice(), m: [1, 0, 0, 1, 0, 0] }; // baked above
           d.assets[m.newId] = m.meta;
         }
-        for (const m of made) if (m.deposit !== m.newId && !d.layers.some((l) => isGlitter(l) && l.depositId === m.deposit)) delete d.assets[m.deposit];
+        for (const m of made) if (m.deposit !== m.newId && !allLayers(d).some((l) => isGlitter(l) && l.depositId === m.deposit)) delete d.assets[m.deposit];
       },
       { label: GLITTER_UNDO.blow },
     );
@@ -310,7 +311,7 @@ export function removeGlitter(layerId: string): boolean {
     (d) => {
       d.layers = d.layers.filter((l) => l.id !== layerId);
       const dep = layer.depositId;
-      if (dep && !d.layers.some((l) => isGlitter(l) && l.depositId === dep)) delete d.assets[dep];
+      if (dep && !allLayers(d).some((l) => isGlitter(l) && l.depositId === dep)) delete d.assets[dep];
     },
     { label: GLITTER_UNDO.remove },
   );

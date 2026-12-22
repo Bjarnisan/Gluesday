@@ -167,6 +167,11 @@ export function exportImage() {
   st().openDialog('export');
 }
 
+/** Print the card itself (Ctrl+P would otherwise print the whole program window). */
+export async function print() {
+  await (await import('./printCard')).printCard();
+}
+
 // ---------------------------------------------------------------------------
 // Edit
 // ---------------------------------------------------------------------------
@@ -425,6 +430,9 @@ export function handleAccelerator(e: KeyboardEvent): boolean {
       return act(() => void openProjectFromFile());
     case 'e':
       return act(exportImage);
+    case 'p':
+      if (e.shiftKey) return false;
+      return act(() => void print());
     case 'i':
       if (e.shiftKey) return false;
       return act(() => void importPhotos());

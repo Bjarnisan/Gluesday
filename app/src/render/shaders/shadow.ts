@@ -3,7 +3,14 @@
  * (shadow slots / caster transmittance: LIGHTS).
  *
  * One shadow slot per draw (the key light; the renderer draws the one fill that casts a shadow as a
- * second multiplicative pass, Renderer.drawPiece). For each receiver pixel p (height hr from the height
+ * second multiplicative pass, Renderer.drawPiece).
+ *
+ * Stacked pieces: one lamp cannot be blocked twice. The height buffer's G and B hold how much of shadow slot 0's and slot 1's lamp
+ * still reaches the topmost surface (1 = all of it; painting a piece writes 1: a new surface). Ordinary paper takes
+ * what is left down to its own full shadow and never below (the strongest blocker wins); tissue, vellum and clear film multiply. The colour pass scales
+ * the receiver by new light / old light; the same program then stores the new state (u_slot.y 1, drawn into G or B alone).
+ *
+ * For each receiver pixel p (height hr from the height
  * buffer) the caster point is q = p + L.xy/L.z * (hc - hr), with a per-pixel direction for finite
  * lights: the piece coverage around q, blurred by a penumbra that grows with the height difference,
  * removes that light's share per channel (u_sTint: coloured shadows). Translucent casters let their
@@ -43,11 +50,13 @@ uniform float u_liftMm;
 uniform vec4 u_sPos[1];       // this pass's shadow slot: light position mm (w 1) or direction (w 0)
 uniform vec4 u_sPar[1];       // x: penumbra slope (tangent of the source's half-angle); y: softness for the edge ring (eoSoft)
 uniform vec3 u_sTint[1];      // per-channel fraction of that light a full shadow removes
+uniform vec3 u_sOther;        // the other slot's tint (0 when the rig has one shadow lamp)
+uniform vec2 u_slot;          // x: this pass's slot (0 / 1); y: 1 = write the lamp's transmission instead of the colour
+uniform float u_thru;         // 1 = a sheet that really lets light through (T >= TRANSMIT_MIN_T, clear film): stacked shadows multiply
 uniform float u_strength;     // light.ts castShadowStrength: about 1 x opacity
 uniform float u_softMul;      // light.ts castShadowSoftTrim: 0.8 .. 1.2
 uniform float u_edgeK;        // Edge shadow strength (finish.edgeOcclusion * capture trim * opacity); 0 after the first slot
 uniform sampler2D u_albedo;  // piece albedo (mipmapped): colour of the light passing through it
-uniform vec4 u_imgMap;        // texel -> albedo uv
 uniform float u_Tw, u_dyeP, u_dyed, u_transmit, u_thick;
 uniform float u_clear;        // clear-film sticker: the cast shadow follows the ink (albedo alpha), not the whole die-cut (0 = off, exact)
 uniform vec3 u_paperLin;
@@ -101,9 +110,9 @@ float clipFade(vec2 q, float pen) {
   vec2 bd = abs(q - u_clip.xy * 0.5) - u_clip.xy * 0.5;
   return 1.0 - smoothstep(-pen, pen, max(bd.x, bd.y));
 }
-/** Diffuse transmittance of the caster at texel t (= paper.ts kmT; coarse LOD: the shadow is soft). */
-vec3 casterT(vec2 t, float lod) {
-  vec3 a = pow(textureLod(u_albedo, (t - u_imgMap.xy) * u_imgMap.zw, lod).rgb, vec3(2.2));
+/** Diffuse transmittance of the caster where its albedo is c (= paper.ts kmT). */
+vec3 casterT(vec3 c) {
+  vec3 a = pow(c, vec3(2.2));
   vec3 base = u_dyed > 0.5 ? a : u_paperLin;
   vec3 T = u_Tw * pow(clamp(base / 0.9, 0.0, 1.0), vec3(u_dyeP));
   return u_dyed > 0.5 ? T : T * sqrt(clamp(a / max(u_paperLin, vec3(1e-3)), 0.0, 1.0));
@@ -122,17 +131,14 @@ void main() {
   float dh2 = dh + lift;
   vec2 q = v_canvas + d * dh2;
   float pen = (0.04 + dh2 * u_sPar[0].x * u_softMul) * u_pxPerMm;
-  float s = u_strength > 0.0 ? covAt(q, pen) * clipFade(q, pen) : 0.0;   // (strength 0: only the edge shadow draws)
+  float s = covAt(q, pen) * clipFade(q, pen);            // (strength 0: only the edge shadow draws)
   vec3 Tq = vec3(0.0);                                   // light through the caster (translucent sheets)
-  if (u_Tw > 0.005 && s > 0.002) {
-    vec2 tq = (u_toTex * vec3(q, 1.0)).xy;
-    Tq = casterT(tq, clamp(log2(max(pen / u_pieceScale, 1.0)), 0.0, 10.0));
-  }
-  if (u_clear > 0.0 && s > 0.002) {
+  if (max(u_Tw, u_clear) > 0.005 && s > 0.002) {
+    vec2 tq = (u_toTex * vec3(q, 1.0)).xy;                // (coarse LOD: the shadow is soft)
+    vec4 al = textureLod(u_albedo, tq / u_texSize, log2(max(pen / u_pieceScale, 1.0)));
+    if (u_Tw > 0.005) Tq = casterT(al.rgb);
     // clear-film sticker: the film (no ink) passes ~88 % of the light, so the shadow follows the ink, not the die-cut shape
-    vec2 tq = (u_toTex * vec3(q, 1.0)).xy;
-    float inkA = textureLod(u_albedo, (tq - u_imgMap.xy) * u_imgMap.zw, clamp(log2(max(pen / u_pieceScale, 1.0)), 0.0, 10.0)).a;
-    Tq = max(Tq, vec3(0.88 * (1.0 - inkA)));
+    if (u_clear > 0.0) Tq = max(Tq, vec3(0.88 - 0.88 * al.a));
   }
   // edge shadow (docs/EDGE_OCCLUSION.md 3.2, 3.3): the ambient share of the light, occluded by the step this piece makes
   // over what lies under it, one disc-filtered coverage tap whose centre leans toward the key (slot 0 only: u_edgeK 0 after)
@@ -146,9 +152,9 @@ void main() {
     float eoC0 = covAt(v_canvas, eoR(eoH) * u_pxPerMm);
     ao = eoAoFloor(eoAo(eoC, eoH, u_edgeK), eoC0, eoH, u_edgeK);
   }
-  if (u_clip.z > 0.5) { vec2 bd = abs(v_canvas - u_clip.xy * 0.5) - u_clip.xy * 0.5; ao *= 1.0 - step(0.0, max(bd.x, bd.y)); }
+  ao *= clipFade(v_canvas, 1e-3);
+  vec2 t0 = (u_toTex * vec3(v_canvas, 1.0)).xy;
   if (u_transmit > 0.5) {                                // a sheet lying on its backing filters light, it casts no own shadow there
-    vec2 t0 = (u_toTex * vec3(v_canvas, 1.0)).xy;
     vec2 c0 = textureLod(u_cov, covUv(t0), 0.0).rg;
     float gapR = max(dh - u_thick, 0.0) + c0.y * u_liftMm;
     float own = c0.x * (1.0 - smoothstep(0.1, 1.2, gapR));
@@ -156,8 +162,15 @@ void main() {
   }
   ao *= 1.0 - u_Tw;                                  // ambient light passes through a translucent sheet
   // under a high sheet, light bounced around the room fills the shadow in: by the ambient share of this light, not by a constant
-  float fill = 0.5 * (1.0 - dot(u_sTint[0], vec3(0.2126, 0.7152, 0.0722))) * (1.0 - exp(-dh2 / 14.0));
-  vec3 rem = u_sTint[0] * (s * u_strength * (1.0 - fill));
+  float fill = (0.5 - 0.5 * u_sTint[0].g) * (1.0 - exp(-dh2 / 14.0));
+  vec3 floorT = max(1.0 - (1.0 - Tq) * (u_strength * (1.0 - fill)), 0.0);   // the lamp's light left in this caster's full shadow
+  vec2 To = u_slot.x > 0.5 ? hb.bg : hb.gb;              // what still reached this surface: of this lamp, of the other one
+  // the caster takes what is left down to ITS full shadow, by its coverage, never below: full shadows do not add up, and two soft
+  // edges that cross still blend smoothly (a plain min leaves a light seam between them)
+  // (u_thru: relative to what is left, so sheets that let light through multiply)
+  vec3 Tn = To.x - s * max(To.x - floorT * mix(1.0, To.x, u_thru), 0.0);
+  if (u_slot.y > 0.5) { o = vec4(dot(Tn, vec3(0.2126, 0.7152, 0.0722))); return; }   // the state pass
+  vec3 before = 1.0 - u_sTint[0] * (1.0 - To.x) - u_sOther * (1.0 - To.y);
   // the cast shadow removes direct light, the edge shadow only the ambient share (1 - sTint): nothing is counted twice
   // the receiver's colour tints the ring (saturation-limited, exactly 1 on neutral paper); only the ambient term, never the cast shadow
   vec3 aoT = vec3(ao);
@@ -166,12 +179,11 @@ void main() {
   // turns to its colour. Luminance is kept: the ring is as dark as before. (LOD about the ring's radius.)
   if (ao > 0.0) {
     // (squared: near enough to linear light for a tint, and shorter to compile)
-    vec2 tb = (u_toTex * vec3(v_canvas, 1.0)).xy;
-    vec3 rc = textureLod(u_albedo, (tb - u_imgMap.xy) * u_imgMap.zw, log2(1.0 + eoR(dh2) * u_pxPerMm / u_pieceScale)).rgb;
+    vec3 rc = textureLod(u_albedo, t0 / u_texSize, log2(1.0 + eoR(dh2) * u_pxPerMm / u_pieceScale)).rgb;
     rc *= rc;
     aoT *= 1.0 - BOUNCE_K * (rc - dot(rc, vec3(0.2126, 0.7152, 0.0722)));
   }
-  vec3 f = vec3(1.0) - rem * (1.0 - Tq) - (vec3(1.0) - u_sTint[0]) * aoT;
+  vec3 f = vec3(1.0) - (u_sTint[0] * (To.x - Tn) + (1.0 - u_sTint[0]) * aoT) / max(before, 0.02);
   f = clamp(f, 0.0, 1.0);
   if (min(f.r, min(f.g, f.b)) > 0.999) discard;
   o = vec4(pow(f, vec3(1.0 / 2.2)), 1.0);

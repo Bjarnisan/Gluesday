@@ -67,6 +67,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const sameSet = (a, b) => same([...a].sort(), [...b].sort());
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
+const diffOf = (a, b, at = '', out = []) => {
+  if (a && b && typeof a === 'object' && typeof b === 'object') for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) diffOf(a[k], b[k], `${at}.${k}`, out);
+  else if (a !== b) out.push([at, a, b]);
+  return out;
+};
 
 // ------------------------------------------------------------------------------------------------ browser helpers
 const NOISE = /Failed to load resource|ERR_CONNECTION|favicon|\/api\//;
@@ -965,8 +970,8 @@ await scenario(browser, 'C6', 'glue and tape picked with a group move as one rig
   await page.getByRole('menuitem', { name: /^Flip group/ }).click();
   await nextFrames(page, 4);
   s = await snap(page);
-  // (the model's flip is exact for a given mirror line; the app measures the line from the drawn frames, which drift by a few
-  // hundredths of a pixel per flip: half a pixel of the 300 dpi card is the bound)
+  // (the second flip comes right after a scale: the tree may be redrawn with its new cut between the two, which moves the
+  // measured box centre by pixels, so the app flips back about the line it used the first time)
   check('C6', 'flipping twice puts the tree, the tape and the glue back within half a pixel', ['l2', 'l3', 'l5'].every((id) => near(s.xf[id].x, f0.xf[id].x, 0.5) && near(s.xf[id].y, f0.xf[id].y, 0.5) && near(s.xf[id].r, f0.xf[id].r, 1e-9) && s.xf[id].f === f0.xf[id].f), { l3: s.xf.l3, was: f0.xf.l3, l2: s.xf.l2, l2was: f0.xf.l2, l5: s.xf.l5, l5was: f0.xf.l5 });
 });
 
@@ -1347,6 +1352,8 @@ await scenario(browser, 'C10', 'the walk-through of section 11 on the flat demo 
   check('C10', 'step 8: redoing every step brings the walked card back (group, name, pieces)', same(s.groups, walked.groups) && same(s.order, walked.order) && same(s.xf, walked.xf), s.groups);
   // save and reopen
   const before = await snap(page);
+  const cardOf = () => page.evaluate(() => JSON.stringify({ ...window.__store.getState().project, updatedAt: 0 }));
+  const card = await cardOf();
   const b64 = await page.evaluate(async () => {
     const { io, store } = window.__projectIO;
     const { bytes } = await io.buildProjectZip(store.useStore.getState().project, { thumbnail: false });
@@ -1367,7 +1374,11 @@ await scenario(browser, 'C10', 'the walk-through of section 11 on the flat demo 
   }, b64);
   check('C10', 'save and reopen: the group (name, flags, members) and the order are back', same(re.groups, before.groups) && same(re.order, before.order), re.groups);
   check('C10', 'save and reopen: no piece moved, no flag changed', same(re.flags, before.flags) && Object.entries(before.xf).every(([id, v]) => same(re.xf[id], [v.x, v.y, v.r, v.s])), re.xf);
-  check('C10', 'save and reopen: the reopened card is clean with no undo steps', !re.dirty && re.past === 0, `${re.dirty} ${re.past}`);
+  // (value by value: opening may list the same keys in another order)
+  const changed = diffOf(JSON.parse(card), JSON.parse(await cardOf()));
+  check('C10', 'save and reopen: the reopened card is the saved card, whole', changed.length === 0, changed.slice(0, 5));
+  // (saved cards keep their undo steps, 150 by default: owner decision history-steps)
+  check('C10', 'save and reopen: the reopened card is clean, with the undo steps it was saved with', !re.dirty && re.past === before.past && before.past > 0, `${re.dirty} ${re.past} ${before.past}`);
   await nextFrames(page, 4);
   const tree2 = await pointOn(page, 'l3');
   await clickAt(page, tree2);
