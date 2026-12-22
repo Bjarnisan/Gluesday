@@ -2,7 +2,7 @@
  * Paper surface data the shaders rely on (model/papers.ts PAPER_SURFACES; render/shaders/paper.ts paperForm).
  */
 import { describe, expect, it } from 'vitest';
-import { PAPER_SURFACES, getPaperSurface, toothOf } from '../papers';
+import { PAPER_SURFACES, formationOf, getPaperSurface, paleness, toothOf } from '../papers';
 
 /** paperForm: the resolved fraction of the coating peel at a pixel footprint (mm). */
 const peelVis = (pixMm: number, formMm: number) => {
@@ -32,6 +32,17 @@ describe('paper surfaces', () => {
 });
 
 /** A dyed craft card shows its fibre bundles more than a white one; other papers have one value for every colour. */
+describe('paleness', () => {
+  it('a bright yellow card is dyed, though it is nearly as light as white', () => {
+    const c = PAPER_SURFACES.cardstock;
+    const yellow = paleness(0.8, 0.45, 0.042), white = paleness(0.92, 0.9, 0.83);
+    expect(toothOf(c, yellow)).toBe(c.toothDyed);
+    expect(formationOf(c, yellow)).toBe(c.formDyed);
+    expect(toothOf(c, white)).toBeCloseTo(c.toothAlbedo, 12);
+    expect(formationOf(c, white)).toBeCloseTo(c.albedo[0], 12);
+  });
+});
+
 describe('toothOf', () => {
   it('goes from toothDyed on a deep colour to toothAlbedo on white, evenly', () => {
     const c = PAPER_SURFACES.cardstock;

@@ -25,6 +25,7 @@ uniform vec4 u_surfH;           // bump amplitudes (mm): tooth, fibres, flecks, 
 uniform vec4 u_surfHd;          // relief seen by DIFFUSE light: u_surfH x the sheet's lateral-diffusion MTF
 uniform vec4 u_surfA;           // albedo: formation density (KM), light inclusions, dark inclusions, large mottle (x strength)
 uniform vec4 u_surfA2;          // tooth density (KM, x strength), white formation (x strength), gloss mottle, peel slope RMS
+uniform vec2 u_mottle;          // share of that density that is dye, and how much of it is plain light and dark (white: +, dyed: -)
 uniform sampler2D u_paperTex2;  // 1024^2 tileable formation: R flocs, G mottle, BA coating peel slope (mipmapped)
 uniform float u_formMm;         // floc size (mm); u_paperTex2 tile = 8 x u_formMm
 uniform vec2 u_grainV;          // machine (grain) direction in piece mm space (unit)

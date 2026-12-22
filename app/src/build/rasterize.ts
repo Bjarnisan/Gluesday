@@ -672,7 +672,8 @@ function computeLift(
         const cornerBoost = 0.3 + smoothstep(0.45, 0.85, op) * 0.9;
         const boost = cornerBoost + (1 - stiff) * 0.35;
         const px = ox + (i + 0.5) * c, py = oy + (j + 0.5) * c;
-        const nz = 0.35 + 0.65 * (fbm2D(px, py, ns, 30 * mm, 2) * 0.5 + 0.5);
+        // some stretches lie tight, others stand up a little
+        const nz = 0.15 + 1.05 * smoothstep(0.25, 0.75, fbm2D(px, py, ns, 14 * mm, 2) * 0.5 + 0.5);
         const free = 1 - Math.min(1, adhB[k] * 1.15);
         coarse[k] = Math.min(1, L * 1.6 * shape * boost * nz * free);
       }
