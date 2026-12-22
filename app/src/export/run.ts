@@ -36,8 +36,11 @@ async function picture(plan: ExportPlan, flatten: boolean, shrink: number): Prom
   const h = plan.place || shrink === 1 ? Math.max(1, Math.round(plan.height * k)) : bmp.height;
   const c = new OffscreenCanvas(w, h);
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, w, h);
+  // (a crumpled card can be see-through beyond its edge)
+  if (flatten || plan.place || plan.project.crease?.edge !== 'cut') {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+  }
   ctx.imageSmoothingQuality = 'high';
   const at = plan.place;
   if (at) ctx.drawImage(bmp, Math.round(at.x * k), Math.round(at.y * k), Math.round(at.w * k), Math.round(at.h * k));

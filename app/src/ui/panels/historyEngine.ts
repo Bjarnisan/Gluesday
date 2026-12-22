@@ -7,6 +7,7 @@
  * Costs: one extra shader warm-up in the background (its own GL context cannot share programs), the pieces of a step are built
  * by the shared piece workers (cached per layer inside this engine, so neighbouring steps rebuild only what differs).
  */
+import { cutOut } from '../../crumple/record';
 import { createOffscreenEngine } from '../../engine/offscreen';
 import { exportSize } from '../../render/capture/caps';
 import type { Project } from '../../model/types';
@@ -18,7 +19,7 @@ export function createLivePreviewEngine(): PreviewEngine<Project, ImageBitmap> {
   return {
     async render(project, width) {
       await off.follow();
-      eng.setProject(project);
+      eng.setProject(cutOut(project));
       const full = exportSize(project, 1);
       const scale = Math.min(1, Math.max(0.02, width / Math.max(1, full.w)));
       const blob = await eng.exportPng(scale, 'preview'); // (3D paper: fewer passes; the flat renderer draws the same)
