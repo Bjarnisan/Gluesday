@@ -138,7 +138,8 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
   const F = (v: Level7) => row(k, 'F', v);
   // the band: its mean width (a 2 mm strip can't show a 1.5 mm white band on both sides) and the side of the piece where the
   // front skin is pulled back
-  const coreMm = Math.min(paper.tearCoreMm * F(TORN.core), 0.25 * (ctx.featureMm ?? Infinity));
+  // (dyed-through paper has no white core: only a slightly paler, narrow fibrous rim)
+  const coreMm = Math.min(paper.tearCoreMm * F(TORN.core), 0.25 * (ctx.featureMm ?? Infinity)) * (paper.dyedThrough ? 0.5 : 1);
   const side = 2 * Math.PI * mulberry32(hashSeed(ctx.seed, 'torn-side'))();
   const skipMm = TORN.skipMm * ps * (0.65 + 0.35 * fibre) * Math.min(1.5, rf / roughFactor(0.2)); // (1 at the default Roughness)
   const size = ctx.sizeMm ?? 100;
