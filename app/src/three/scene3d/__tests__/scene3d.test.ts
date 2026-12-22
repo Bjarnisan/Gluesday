@@ -248,6 +248,17 @@ describe('sheets', { timeout: 60000 }, () => {
     }
   });
 
+  it('solids know which sheets are below them, and count for the height of the scene', async () => {
+    const scene = buildScene3D(await inputFor([{ x: 0.3, y: 0.3, glue: 'hot-glue' }, { x: 0.7, y: 0.7, kind: 'rect' as ShapeKind, glue: 'foam-pads' }]));
+    expect(scene.solids.length).toBeGreaterThan(1);
+    for (const s of scene.solids) {
+      const own = scene.sheets.findIndex((q) => q.layerId === s.layerId && q.kind === 'paper');
+      const under = s.kind === 'foam' || s.id.includes('#under');
+      expect(s.above, s.id).toBe(under ? own : own + 1);
+      for (let k = 2; k < s.mesh.position.length; k += 3) expect(s.mesh.position[k]).toBeLessThanOrEqual(scene.topMm);
+    }
+  });
+
   it('dyed-through paper has the colour of the piece on its back and in its edge, not the catalogue colour of the paper', async () => {
     const input = await inputFor([{ x: 0.5, y: 0.5, paper: 'construction' }], (p) => {
       const l = p.layers[0] as ShapeLayer;

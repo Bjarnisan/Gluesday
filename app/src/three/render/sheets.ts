@@ -114,6 +114,8 @@ export class SheetSet {
     for (const s of scene.solids) {
       seen.add(s.id);
       const old = this.entries.get(s.id);
+      const order = (s.above ?? scene.sheets.length) - 0.5;
+      if (old) old.mesh.renderOrder = order;
       if (old?.meshVersion === s.meshVersion) continue;
       changed = true;
       if (old) this.drop(s.id, old);
@@ -124,6 +126,7 @@ export class SheetSet {
         o.frustumCulled = false;
         o.matrixAutoUpdate = false;
       }
+      mesh.renderOrder = order;
       this.group.add(mesh);
       this.casters.add(shadow);
       this.entries.set(s.id, { mesh, shadow, look, key: '', meshVersion: s.meshVersion, bytes: 0 });
