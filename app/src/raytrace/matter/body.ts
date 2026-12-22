@@ -168,7 +168,8 @@ fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f3
   let d0 = dyeAt(m, M, uv, p.xy, px, f0);
   // a fibre that took up less dye is paler, one that took more deeper
   // (uneven dye makes a sheet paler on average, dark colours most: the mean stays what the sheet looks like)
-  let lc = log(clamp(d0.base, vec3f(0.006), vec3f(1.0))); let ds = M.dye * TONE_SD * lc;
+  let lc = vec3f(log(clamp(dot(d0.base, vec3f(0.2126, 0.7152, 0.0722)), 0.02, 1.0)));   // (darker and lighter, in one hue: more and less dye made yellow orange and green)
+    let ds = M.dye * TONE_SD * lc;
   let a = absorption(M.depth, clamp(d0.base * exp(clamp(M.dye * f0.tone, -0.8, 0.9) * lc - 0.5 * ds * ds), vec3f(0.0), vec3f(1.0)));
   let least = min(a.x, min(a.y, a.z));
   var q = vec3f(0.0); var way = 0.0; var side = 0;   // 0 lost, 1 front, 2 back

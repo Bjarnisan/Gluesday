@@ -398,6 +398,9 @@ touched, the light that its skin threw back down made white card beige.
 
 Newspaper and magazine paper show the page on their back (`backPage.ts`, drawn into the picture of the piece), as in Standard.
 
+A piece without a print is a sheet dyed in its own colour: its clouds and pale fibres come from `model/papers.ts` (`paleness`), and it varies in how light it is, never in hue.
+In a photo the clouds of a dyed sheet are 2.3 times stronger (`DYED_CLOUDS` in `materials.ts`; to be replaced by `gainOf` once that is merged).
+
 - A bead of white glue bulges like a drop (`bead.ts`): a flat clear top would mirror the whole window and look painted white.
 - White glue brushed out thin (`glue-smear`, `brushedOut()` in `bead.ts`) is seen by its shine: a smooth film, a low rim where the edge
   dried first, and card below that went slightly wavy and is a few per cent darker. It is not painted darker.

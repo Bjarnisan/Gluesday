@@ -73,7 +73,7 @@ export const glueMatter = (look: string, brushed = false): ClearId | undefined =
 
 export const MATTER: Record<PaperId, PaperMatter> = {
   /** Construction paper: long, barely pressed, unevenly dyed groundwood. */
-  woolly: { kind: 'paper', mat: 'coarse', relief: 0.36, dye: 0.6, freeMm: 0.022, gloss: 0.34, f0: 0.015 },
+  woolly: { kind: 'paper', mat: 'coarse', relief: 0.3, dye: 0.14, freeMm: 0.022, gloss: 0.34, f0: 0.015 },
   /** Printer paper: short fibres, chalk between them, pressed smooth (smoother than card, as in three/material/params.ts SMOOTH_TOOTH). */
   plain: { kind: 'paper', mat: 'fine', relief: 0.16, dye: 0.05, freeMm: 0.018, gloss: 0.36, f0: 0.019 },
   /** Card: the same, denser. */

@@ -1,7 +1,8 @@
 /** What a sheet of the 3D scene is made of, for the tracer: its three materials and the picture printed on its face. */
 import { TORN_LINE_BIAS } from '../build/rasterize';
 import { fbm2D } from '../geometry/noise';
-import { isOpaqueSheet } from '../model/papers';
+import { meanColor } from '../build/pieceColour';
+import { isOpaqueSheet, paleness, whiteness } from '../model/papers';
 import { resolvePrintMode } from '../render/Renderer';
 import { paperPbr, type PaperPbr } from '../three/material/params';
 import { TAPE_T } from '../model/transmission';
@@ -22,6 +23,9 @@ const enc = (v: number): number => Math.round(255 * Math.min(1, Math.max(0, v <=
 const FOIL_METAL = 0.93, FOIL_CRUMPLE = 1.3;
 /** Glitter chips are partly mirror: the paper type's own metallic share. */
 const GLITTER_METAL = 0.65;
+
+/** Photo quality: the clouds of a dyed sheet, times those of a white one (measured beside Standard: 1 to 3 % over 1 to 8 mm). */
+const DYED_CLOUDS = 2.3;
 
 const faces = new WeakMap<object, { key: string; tex: RtTexture }>();
 
@@ -142,11 +146,14 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
     return { front: tape, back: tape, wall: tape, face: null };
   }
   const print = s.piece ? resolvePrintMode(s.piece.look.paper, m.paper) : undefined;
+  // (a piece without a print is cut from paper of its own colour: its clouds and pale fibres are those of a sheet dyed like that)
+  const pale = s.piece && !m.backUp && (print === 'none' || print === 'silhouette') ? paleness(...(print === 'none' && s.piece.albedo ? meanColor(s.piece) : v3(m.faceColor))) : undefined;
   const surface = (side: 'front' | 'back' | 'wall'): Omit<RtMaterial, 'color'> => {
-    const p = paperPbr(m.gloss === m.paper.gloss ? m.paper : { ...m.paper, gloss: m.gloss }, side, { thicknessMm: m.thicknessMm, print });
+    const p = paperPbr(m.gloss === m.paper.gloss ? m.paper : { ...m.paper, gloss: m.gloss }, side, { thicknessMm: m.thicknessMm, print, pale: side === 'front' ? pale : undefined });
     const coated = p.coatSigmaUm > 0;
     const paper = side === 'wall' ? undefined : paperDetailOf(p, m.seed);
     if (paper && p.metalness > 0) paper.crumple.slope *= FOIL_CRUMPLE;
+    if (paper && o.quality === 'photo' && side === 'front' && pale !== undefined) paper.form.mottleCv *= 1 + (DYED_CLOUDS - 1) * (1 - whiteness(pale));
     return {
       thicknessMm: m.thicknessMm, tooth: 0, metal: p.metalness * FOIL_METAL,
       // as in three/material/index.ts: a glossy coating's sheen is not part of the paper's colour
