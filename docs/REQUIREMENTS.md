@@ -52,11 +52,11 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | RND | 83 | 64 | 1 | 8 | 14 | 0 | 1 | 3 | 174 | 43 | 131 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
-| DOC | 135 | 66 | 1 | 64 | 2 | 0 | 0 | 1 | 269 | 40 | 229 |
+| DOC | 136 | 66 | 1 | 64 | 2 | 0 | 0 | 1 | 270 | 41 | 229 |
 | UI | 55 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 119 | 36 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **497** | **374** | **13** | **261** | **63** | **2** | **50** | **31** | **1291** | **279** | **1012** |
+| **Total** | **498** | **374** | **13** | **261** | **63** | **2** | **50** | **31** | **1292** | **280** | **1012** |
 
 ### Gaps (Not started)
 
@@ -7827,6 +7827,13 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: the owner's yes to the card with four pages and the 3D paper.
 - Evidence: `app/src/ui/pages/card3d` and its tests (every kind of layer on every turned page, both folds); drawing and handwriting seen on all four pages of both folds in the app. Missing: light through paper, 30 pictures a second while moving (median 45 ms, about 22 a second, at 99–100 % processor load; not measured on a quiet machine).
 
+**DOC-270 · Paper snowflakes you fold, snip and unfold, and they can fall apart** — *Met* · user
+
+- A sheet (colour and paper of one's choice) is folded, snipped with the mouse or a finger, and opened out into an ordinary piece on the card. Every snip can be taken back by itself, before and after. The skill decides how the scissors follow the hand and how the layers lie; what the cuts set free lands on the card as separate pieces, never by chance. "Surprise me" gives a different, real-looking flake each press. The folds show faintly on the card.
+- Source: U078.
+- Check: Shapes flyout, "Snip one"; `app/src/snowflake/__tests__`.
+- Evidence: `app/src/snowflake/geometry.ts` (cut and unfold), `surprise.ts`, `SnowflakeDialog.tsx`; `geometry.test.ts` ("two notches that meet make it fall apart").
+
 ## User interface (UI)
 
 The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 116 requirements (52 met, 35 partly met, 3 in progress, 11 designed, 8 standing rules, 7 superseded).
@@ -10739,3 +10746,9 @@ Carried by: DOC-249 to DOC-254. The question was what a card that opens should l
 > Can you place the letters quickly one by one?
 
 Carried by: DOC-263 (and DOC-264). Said about the making-of film.
+
+### U078 · 22 Dec 2026 (time not recorded) · answered on the questions page
+
+> Yes, and it can fall apart
+
+Carried by: DOC-270. The question was about paper snowflakes as a part of the app.

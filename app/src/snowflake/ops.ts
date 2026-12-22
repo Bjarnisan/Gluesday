@@ -25,11 +25,11 @@ export function openSnowflake(layerId?: ID): void {
   s.openDialog('snowflake', layerId ? { layerId } : {});
 }
 
-/** A fresh sheet: square, a bit under half the card's short side. */
+/** A fresh sheet: square, two thirds of the card's short side. */
 export function newRecipe(project: Project): SnowRecipe {
   const mm = 25.4 / project.canvas.dpi;
   const short = Math.min(project.canvas.widthPx, project.canvas.heightPx) * mm;
-  return { v: SNOW_VERSION, id: newId('snow_'), seed: randomSeed(), sizeMm: Math.round(Math.min(180, Math.max(60, short * 0.55))), skill: effectiveDefault(project, 'skill'), snips: [] };
+  return { v: SNOW_VERSION, id: newId('snow_'), seed: randomSeed(), sizeMm: Math.round(Math.min(180, Math.max(60, short * 0.68))), skill: effectiveDefault(project, 'skill'), snips: [] };
 }
 
 export interface FlakePaper {
@@ -106,10 +106,14 @@ export function putFlake(recipe: SnowRecipe, paper: FlakePaper, from?: ID): ID[]
       if (parts.length === 1) placeByHand(l, project);
       else {
         const far = Math.hypot(at[0], at[1]);
-        // (rings inside rings share a middle: every piece also slides its own way, so you can see they are loose)
-        const way = far > 4 ? Math.atan2(at[1], at[0]) : rng.range(0, Math.PI * 2);
-        const push = (i ? rng.range(6, 12) : 0) * pxmm;
-        l.transform = { ...l.transform, x: l.transform.x + Math.cos(way) * push, y: l.transform.y + Math.sin(way) * push, rotation: rng.range(-0.14, 0.14) };
+        // an accident: what came loose slips down and to one side and lands crooked, so that rings inside rings (which
+        // share a middle) lie plainly tumbled over each other, and the big piece has only tipped a little
+        const side = i % 2 ? 1 : -1;
+        const way = far > 4 ? Math.atan2(at[1], at[0]) + rng.range(-0.4, 0.4) : Math.PI / 2 - side * rng.range(0.3, 1.1);
+        const push = (i ? rng.range(0.2, 0.34) * recipe.sizeMm : 0) * pxmm;
+        const turn = i ? side * rng.range(0.22, 0.6) : rng.range(-0.08, 0.08);
+        const clamp = (v: number, max: number) => Math.max(max * 0.12, Math.min(max * 0.88, v));
+        l.transform = { ...l.transform, x: clamp(l.transform.x + Math.cos(way) * push, project.canvas.widthPx), y: clamp(l.transform.y + Math.sin(way) * push, project.canvas.heightPx), rotation: turn };
       }
     }
     return l;
