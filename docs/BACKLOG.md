@@ -156,7 +156,7 @@ Updated 22 Dec 2026. Rewritten that day from three audits: stale, double and fin
 
 | Item | Notes / row IDs |
 |---|---|
-| Connect paper and glue quality to skill ("Yes, connect it", owner, 22 Dec) | Done and approved ("good" on the site): paper and glue grade, lettering, sticker slip, ruler, dispenser, bone folder, fingerprints. Left: cloudy sheets (PAP-43), the rest of the kit (SKL-73) |
+| Connect paper and glue quality to skill ("Yes, connect it", owner, 22 Dec) | Done and approved ("good" on the site): paper and glue grade, lettering, sticker slip, ruler / dispenser / bone folder (fading in), fingerprints, home-printer faults, exact letters at God-like, quick cards that follow a change of skill. Left: cloudy sheets (PAP-43), the rest of the kit (SKL-73). SKL-46..49, SKL-71..74, GLU-127, PAP-43, PAP-44 |
 | Print resolution and paper thickness by skill, God-like exact in every task | SKL-42 |
 | Grain: turn on the cut pull for scissors and knife (built, off), grain in curl | PAP-34..40 |
 | Widen the Roughness slider | SKL-70 |

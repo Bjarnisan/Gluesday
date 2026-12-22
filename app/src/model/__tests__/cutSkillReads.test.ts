@@ -59,6 +59,8 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   'ui/viewport/DrawSurface.tsx': /const skill = resolveLook\(p, layer, getStyle\(p\.styleId\)\)\.cut\.skill;/,
   // mirrored letters are a matter of the ladder level (none from Weekend crafter up)
   // and setting letters in a line is a task of the skill model, on the ladder
+  // how much of the hand is left in a drawn letter: beyondHumanScale takes the ladder
+  'fonts/common.ts': /beyondHumanScale\(pieceLook\(env\)\.cut\.skill\)/,
   'fonts/layout.ts': /mirrorChance\(env\.ctx\.look\.cut\.skill\)|handSetting\(env\.ctx\.look\.cut\.skill,/,
   'ui/panels/KindProps.tsx': /handWonkiness\(effectiveLook\(project, layer\)\.cut\.skill\)/,
   // punched dots: skillRow (cut/scale.ts) takes the ladder value: where the dots sit, a dot over the edge of the sheet

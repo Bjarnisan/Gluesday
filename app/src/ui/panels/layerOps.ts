@@ -18,6 +18,7 @@ import { getStyle } from '../../model/styles';
 import { resolveLook } from '../../model/look';
 import { withDefaults } from '../../fonts/common';
 import { getFont } from '../../fonts/registry';
+import { quickHandFollows } from '../../quick/hand';
 import { requestTextFocus, useToolPrefs } from './toolPrefs';
 
 type Section = keyof LookOverrides;
@@ -235,6 +236,7 @@ export function fontOverride<T>(current: T | undefined, prevSuggestion: T | unde
 /** Writes look overrides for every given layer. `patch` keys with value undefined clear that override. */
 export function setLook<S extends Section>(ids: ID[], section: S, patch: Partial<SectionParams[S]>, coalesce?: string): void {
   if (!ids.length) return;
+  const before = st().project;
   st().updateProject(
     (d) => {
       for (const l of d.layers) {
@@ -247,6 +249,7 @@ export function setLook<S extends Section>(ids: ID[], section: S, patch: Partial
         if (Object.keys(cur).length) (l.look as Record<string, unknown>)[section] = cur;
         else delete (l.look as Record<string, unknown>)[section];
       }
+      if (section === 'cut' && 'skill' in patch) quickHandFollows(before, d as unknown as Project);
     },
     { label: `Change ${section}`, coalesce: coalesce ? `look:${section}:${coalesce}:${ids.join(',')}` : undefined },
   );
