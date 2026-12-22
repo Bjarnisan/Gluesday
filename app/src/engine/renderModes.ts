@@ -103,6 +103,8 @@ export interface EngineRenderer {
   /** Progressive modes: true = draw another frame of the same scene (asked after every present). A mode whose picture arrives
    *  later (backend) returns false and calls host.requestRender() when it does. */
   wantsFrame?(): boolean;
+  /** Modes whose picture comes later: the one on screen shows what was asked for last. Absent: always. */
+  current?(): boolean;
   /** Progressive modes: how far the picture is; null = nothing to report. host.progressChanged() re-reads it between frames. */
   progress?(): RenderProgress | null;
   /** Draws the tilted view straight onto the canvas (ViewState.orbit is set). Absent = the mode has no tilted view. */

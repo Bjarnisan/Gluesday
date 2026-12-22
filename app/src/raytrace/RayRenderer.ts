@@ -29,7 +29,8 @@ import { needsOf, needsOfCard, type Need } from './photo/needs';
 import { covers, takeTracer } from './photo/ready';
 import { keptWarmth, makeSky, placeLamps, ROOM_SHARE, roomYaw } from './photo/light';
 import { tapePrograms } from './photo/programs';
-import { footprint, layTable, paintTable, tableProgram } from './photo/table';
+import { footprint, layTable, paintTable, tableProgram, type Patch } from './photo/table';
+import { paintTilted, TABLE_PROGRAM, tiltedSurface } from './table';
 import { develop, type PhotoHooks } from './photo/take';
 import { environmentDef } from '../render/environmentDefs';
 import { RoomBaker } from './room';
@@ -342,7 +343,11 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     this.held = { sheets: scene, films, pxPerMm: tile ? pxPerMm : Math.max(pxPerMm, old?.pxPerMm ?? 0), quality };
     if (kept) t.setView(view, w, h, j.camera);
     else {
-      const rt = layDesk(fromScene3D(scene, { quality, ...this.adapt(scene, j.input), view, films, room: this.rooms.get(j.input.project, scene.rig, scene.cardThicknessMm), ground: this.groundOf(j.input) }), j.desk);
+      const table = j.camera && !tile ? await this.tableOf(j.input.project) : null;
+      if (this.gone || (table && (this.exporting || this.job !== j))) return;
+      const lying = fromScene3D(scene, { quality, ...this.adapt(scene, j.input), view, films, room: this.rooms.get(j.input.project, scene.rig, scene.cardThicknessMm), ground: table ? { color: [0.3, 0.3, 0.3] } : this.groundOf(j.input) });
+      if (table) layTable(lying, table);
+      const rt = layDesk(lying, j.desk);
       const t3 = performance.now();
       if (sameSheets && rt.materials.length === t.materialCount) {
         t.setLook(rt);
@@ -543,6 +548,16 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     return tex;
   }
 
+  /** The table of the tilted view (table.ts), painted again only for another table or card. */
+  private async tableOf(p: Project): Promise<Patch[]> {
+    const key = [p.id, tiltedSurface(p), p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi];
+    if (this.table && same(this.table.key, key)) return this.table.patches;
+    await this.kit.programAsync(...TABLE_PROGRAM);
+    this.table = { key, patches: paintTilted(this.kit, this.noise, p) };
+    return this.table.patches;
+  }
+  private table: { key: unknown[]; patches: Patch[] } | null = null;
+
   /** The table, as the standard renderer paints it with nothing on the card and no shadow; its light is already near 1. */
   private groundOf(input: RenderInput): AdapterOptions['ground'] {
     const { project } = input;
@@ -580,6 +595,10 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   }
 
   // ------------------------------------------------------------------ Engine: progress, exports, tilted view
+  current(): boolean {
+    return !!this.failed || !this.job || this.pic?.job === this.job;
+  }
+
   wantsFrame(): boolean {
     return false; // finished pictures ask for their frame themselves
   }

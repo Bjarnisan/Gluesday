@@ -181,6 +181,11 @@ export class Engine {
   private pointersDown = new Set<number>();
   private unlistenPointers: (() => void) | null = null;
   /** Called after every frame (overlays redraw). */
+  /** The picture on screen shows what was asked for last (a slow renderer shows the one from before for a while). */
+  pictureIsCurrent(): boolean {
+    return this.renderer?.current?.() ?? true;
+  }
+
   onFrame(fn: () => void): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);

@@ -17,7 +17,7 @@ export interface Eye {
 }
 
 /** Where the eye is, and its axes: forwards, right, up; `half`: tangent of half the upright field of view. */
-function eyeFrame(e: Eye): { pos: V3; f: V3; r: V3; u: V3; half: number } {
+export function eyeFrame(e: Eye): { pos: V3; f: V3; r: V3; u: V3; half: number } {
   const yaw = (e.orbit.yawDeg * Math.PI) / 180, tilt = (e.orbit.tiltDeg * Math.PI) / 180;
   const aspect = e.viewW / e.viewH;
   const half = Math.tan((ORBIT_FOV * Math.PI) / 360);
