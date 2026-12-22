@@ -23,6 +23,8 @@ export interface CardPiece {
   key: string;
   rings: Pt[][];
   print: PrintSource | null;
+  /** A thing laid along a line (yarn, a roll of cotton wool): the line, card mm, and how wide the band is. */
+  line?: { points: Pt[]; widthMm: number };
 }
 export interface StageHost {
   /** The engine's canvas (its last frame stays readable), or null while there is none. */

@@ -6,7 +6,7 @@
 import { glueZigzag, liftShadow, liftView, lineUpTo } from '../../motion/handMotion';
 import type { ID, Layer, Project } from '../../model/types';
 import { resolveLook } from '../../model/look';
-import { arrivePose, arriveStarts, carryLift, GLUE_MS, IN_AIR, mannerOf, SETTLE_MS, settlePose, type Manner } from '../arriveMotion';
+import { arrivePose, arriveStarts, dropPose, stickPose, type How, carryLift, GLUE_MS, IN_AIR, mannerOf, SETTLE_MS, settlePose, type Manner } from '../arriveMotion';
 import { ringBounds } from '../rip';
 import { clamp01, smooth, type Pt } from '../types';
 import { patchOf, ringsPath, spriteOf, takeShot, type Canvas, type Sprite, type View } from './sprites';
@@ -24,6 +24,33 @@ interface Piece {
   startMs: number;
   glue: boolean;
   tape: number | null; // the turn of a strip that is rolled down
+  how: How;
+  line: { points: Pt[]; widthMm: number } | null;
+}
+
+/** Pen ink is not a thing that is put down (ink on a piece comes and goes with that piece's own picture). */
+const isInk = (l: Layer): boolean => l.kind === 'text' && !!l.written;
+
+const howOf = (l: Layer, line: boolean): How => (l.kind === 'craft' ? (line ? 'lay' : 'drop') : (l.kind === 'image' || l.kind === 'text' || l.kind === 'shape') && l.sticker ? 'stick' : 'hand');
+
+/** The first `share` of a line as a band: what of a thread is down already. */
+function laid(line: { points: Pt[]; widthMm: number }, share: number): Path2D {
+  const r = line.widthMm / 2;
+  const lengths = line.points.map((p, i) => (i ? Math.hypot(p[0] - line.points[i - 1][0], p[1] - line.points[i - 1][1]) : 0));
+  let left = share * lengths.reduce((s, l) => s + l, 0);
+  const path = new Path2D();
+  const dot = (x: number, y: number): void => {
+    path.moveTo(x + r, y);
+    path.arc(x, y, r, 0, 2 * Math.PI);
+  };
+  dot(line.points[0][0], line.points[0][1]);
+  for (let i = 1; i < line.points.length && left > 0; i++) {
+    const a = line.points[i - 1], b = line.points[i], k = Math.min(1, left / (lengths[i] || 1));
+    const n = Math.ceil((lengths[i] * k) / Math.max(0.2, r / 2));
+    for (let j = 1; j <= n; j++) dot(a[0] + ((b[0] - a[0]) * k * j) / n, a[1] + ((b[1] - a[1]) * k * j) / n);
+    left -= lengths[i];
+  }
+  return path;
 }
 interface Arrival {
   ids: ID[];
@@ -115,12 +142,14 @@ export class Arrivals {
     const src = this.host.source();
     if (!src || !shown || !a.ids.every((id) => shown.layers.some((l) => l.id === id)) || !this.host.built(a.ids)) return;
     const seen = this.host.visible(shown);
-    const found = shown.layers.filter((l) => a.ids.includes(l.id) && seen(l)).flatMap((layer) => this.host.pieces(shown, layer).map((piece) => ({ layer, piece })));
+    const found = shown.layers.filter((l) => a.ids.includes(l.id) && seen(l) && !isInk(l)).flatMap((layer) => this.host.pieces(shown, layer).map((piece) => ({ layer, piece })));
     if (!found.length) return;
     const starts = arriveStarts(found.length, a.manner);
     const shot = takeShot(src);
     a.pieces = found.map(({ layer, piece }, i): Piece => {
-      const glued = layer.kind !== 'tape' && layer.kind !== 'glue' && shown.editMode !== 'dry-fit' && resolveLook(shown, layer).glue.type !== 'none';
+      const how = howOf(layer, !!piece.line);
+      // (a sticker has its own glue; craft box things are dabbed where it cannot be seen)
+      const glued = how === 'hand' && layer.kind !== 'tape' && layer.kind !== 'glue' && shown.editMode !== 'dry-fit' && resolveLook(shown, layer).glue.type !== 'none';
       return {
         sprite: spriteOf(shot, a.view, piece.rings, null, piece.print),
         cover: patchOf(a.before, a.view, piece.rings),
@@ -128,6 +157,8 @@ export class Arrivals {
         startMs: starts[i] + (glued ? GLUE_MS : 0),
         glue: glued,
         tape: layer.kind === 'tape' ? layer.transform.rotation : null,
+        how,
+        line: piece.line ?? null,
       };
     });
     a.t0 = now;
@@ -209,7 +240,16 @@ export class Arrivals {
         x.restore();
         continue;
       }
-      const pose = arrivePose(u, a.manner);
+      if (p.how === 'lay') {
+        // laid out from one end to the other
+        x.save();
+        mm();
+        x.clip(laid(p.line!, smooth(u / 0.92)));
+        still(s, 1);
+        x.restore();
+        continue;
+      }
+      const pose = p.how === 'drop' ? { dx: 0, dy: 0, push: 0, at: [0.5, 0.5] as Pt, ...dropPose(u, a.manner) } : p.how === 'stick' ? stickPose(u, a.manner) : arrivePose(u, a.manner);
       const lift = pose.lift * dpr;
       const view = liftView(lift), shadow = liftShadow(lift);
       const cx = ((b.x0 + b.x1) / 2) * v.k + v.ox, cy = ((b.y0 + b.y1) / 2) * v.k + v.oy;
@@ -252,7 +292,7 @@ export class Arrivals {
     const shown = this.host.shown();
     if (!shown) return;
     const s = c.down ? settlePose(now - c.down.at, c.down.lift) : { lift: carryLift(now - c.t0, c.stuck), push: 0 };
-    const layers: Layer[] = shown.layers.filter((l) => c.ids.includes(l.id));
+    const layers: Layer[] = shown.layers.filter((l) => c.ids.includes(l.id) && !isInk(l));
     const pieces = layers.flatMap((l) => this.host.pieces(shown, l));
     const v = this.view(shown.canvas.dpi);
     const dpr = this.host.view().dpr;

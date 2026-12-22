@@ -50,6 +50,24 @@ export function arrivePose(u: number, m: Manner): Arriving {
   return { dx: 0, dy: 0, lift: m.slap ? 0 : p.lift, rot: p.rot, push: p.push * (1 - easeInOut((u - 0.9) / 0.1)), at };
 }
 
+/** How a thing comes down: laid by hand, dropped, pressed on (a sticker) or laid out along its line (yarn). */
+export type How = 'hand' | 'drop' | 'stick' | 'lay';
+
+/** A button or a googly eye let go a little above its spot: it falls, hops once and lies. */
+export function dropPose(u: number, m: Manner): { lift: number; rot: number } {
+  if (u >= 1) return { lift: 0, rot: 0 };
+  const fall = Math.min(1, Math.max(0, u) / 0.55);
+  const hop = u > 0.55 && u < 0.85 ? Math.sin((Math.PI * (u - 0.55)) / 0.3) : 0;
+  return { lift: m.height * (1.3 * (1 - fall * fall) + (m.slap ? 0.3 : 0.14) * hop), rot: m.tilt * 2 * (1 - easeOut(u / 0.85)) };
+}
+
+/** A sticker: brought straight down, then rubbed from one side to the other with a finger. */
+export function stickPose(u: number, m: Manner): Arriving {
+  if (u >= 1) return { dx: 0, dy: 0, lift: 0, rot: 0, push: 0, at: [0.5, 0.5] };
+  const down = easeOut(u / 0.45), rub = (u - 0.45) / 0.55;
+  return { dx: 0, dy: 0, lift: m.height * 0.6 * (1 - down), rot: m.tilt * (1 - down), push: rub > 0 ? Math.sin(Math.PI * rub) : 0, at: [0.2 + 0.6 * Math.max(0, rub), 0.5] };
+}
+
 /** When each of `n` pieces (letters) starts, ms: one after the other, all of them down within a second. */
 export function arriveStarts(n: number, m: Manner): number[] {
   const step = n > 1 ? Math.min(70, (980 - GLUE_MS - m.ms) / (n - 1)) : 0;

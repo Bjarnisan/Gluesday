@@ -1,3 +1,5 @@
+import { dropPose, stickPose, mannerOf as manner2 } from '../arriveMotion';
+import { cardChange } from '../change';
 import { describe, expect, it } from 'vitest';
 import { arrivals, arrivePose, arriveStarts, carryLift, GLUE_MS, mannerOf, SETTLE_MS, settlePose } from '../arriveMotion';
 import type { CardChange } from '../change';
@@ -46,5 +48,21 @@ describe('placing and moving', () => {
     expect(arrivals(change({}), 'Glue smear')).toEqual([]);
     expect(arrivals(change({}), 'Move')).toEqual([]);
     expect(arrivals(change({ back: ['1', '2', '3', '4', '5', '6', '7'] }), 'Paste')).toEqual([]);
+  });
+});
+
+describe('craft box things, stickers and pages', () => {
+  it('a dropped thing and a pressed sticker end exactly flat on their spot', () => {
+    for (const skill of [0, 0.5, 1]) {
+      expect(dropPose(1, manner2(skill))).toEqual({ lift: 0, rot: 0 });
+      expect(dropPose(0, manner2(skill)).lift).toBeGreaterThan(0);
+      expect(stickPose(1, manner2(skill))).toMatchObject({ lift: 0, rot: 0, push: 0 });
+      expect(stickPose(0.7, manner2(skill)).push).toBeGreaterThan(0.5);
+    }
+  });
+
+  it('turning the page plays no landing', () => {
+    const state = (opening: object, ids: string[]) => ({ project: { id: 'p', opening, layers: ids.map((id) => ({ id })) }, past: [], future: [], loaded: { seq: 1 }, ui: { status: '' } }) as never;
+    expect(arrivals(cardChange(state({}, ['a']), state({}, ['b', 'c'])), 'Turn page')).toEqual([]);
   });
 });
