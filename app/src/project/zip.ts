@@ -28,6 +28,7 @@ import { legacyStyleFinish } from '../model/captureStyles';
 import { DEFAULT_STYLE_ID } from '../model/styleIds';
 import { normalizePieceDefaults } from '../model/pieceDefaults';
 import { normalizePeels } from '../model/peelMarks';
+import { CREASE_MIME, normalizeCrease } from '../crumple/record';
 import { normalizeDesk } from '../desk/log';
 import { normalizePuppet } from '../puppet/model';
 import { normalizeDryFitMoves, recordedMoves, setRecordedMoves } from '../state/moveRecorder';
@@ -95,6 +96,7 @@ const MIME_EXT: Record<string, string> = {
   'text/plain': 'txt',
   'audio/wav': 'wav',
   [GLITTER_MIME]: 'glitter',
+  [CREASE_MIME]: 'creases',
 };
 
 export function extForMime(mime: string | undefined): string {
@@ -239,7 +241,7 @@ export function unpackProject(bytes: Uint8Array): UnpackedProject {
   for (const [id, meta] of Object.entries(project.assets)) {
     const f = byId.get(id);
     if (!f) {
-      warnings.push(meta.kind === 'glitter' ? `Missing glitter data (${id}); that glitter is not shown.` : `Missing picture "${meta.name || id}" (${id}).`);
+      warnings.push(meta.kind === 'crease' ? 'The creases of this card are missing; it is shown smooth.' : meta.kind === 'glitter' ? `Missing glitter data (${id}); that glitter is not shown.` : `Missing picture "${meta.name || id}" (${id}).`);
       continue;
     }
     const mime = meta.mime && meta.mime !== 'application/octet-stream' ? meta.mime : mimeForExt(f.ext);
@@ -496,6 +498,9 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   // peel marks (model/peelMarks.ts): never trusted; none valid leaves the key off
   const peels = normalizePeels(json.peels);
   if (peels) p.peels = peels;
+  // creases (crumple/record.ts): never trusted; without its sheet the card is smooth. A piece that fell off is read as a piece on the card is
+  const crease = normalizeCrease(json.crease, (id) => p.assets[id]?.kind === 'crease', (l) => normalizeProject({ ...json, crease: undefined, opening: undefined, desk: undefined, groups: undefined, peels: undefined, layers: [l] }, []).layers[0] ?? null);
+  if (crease) p.crease = crease;
   // scraps on the desk (desk/log.ts, DOC-201): never trusted; nothing valid leaves the key off
   if (isObj(json.opening)) p.opening = readOpening(p, json, json.opening, warnings, read);
   // pop-up choices: never trusted; none valid, or a newer version, leaves the key off (the program chooses again)
@@ -535,7 +540,7 @@ function readOpening(p: Project, json: Record<string, unknown>, raw: Record<stri
     if (id === open || !isObj(page)) continue;
     const face = isObj(page.face) ? page.face : {};
     const bg = { ...(isObj(json.background) ? json.background : {}), imageAssetId: null, imageZoom: undefined, imageOffset: undefined, ...face };
-    const one = normalizeProject({ ...json, opening: undefined, desk: undefined, layers: page.layers, groups: page.groups, peels: page.peels, background: bg }, warnings, read);
+    const one = normalizeProject({ ...json, opening: undefined, crease: undefined, desk: undefined, layers: page.layers, groups: page.groups, peels: page.peels, background: bg }, warnings, read);
     const content: PageContent = {
       face: { color: one.background.color, imageAssetId: one.background.imageAssetId, ...normalizeFraming(bg) },
       layers: one.layers.map((l) => (taken.has(l.id) ? { ...l, id: newId('l_') } : l)),
@@ -619,7 +624,8 @@ function mergeObj<T extends object>(def: T, v: unknown): T {
 /** Asset ids the project's layers/background/mood board reference, on every page. */
 export function referencedAssetIds(p: Project): Set<ID> {
   const ids = new Set<ID>();
-  for (const l of allLayers(p)) {
+  for (const id of p.crease?.sheets ?? []) ids.add(id);
+  for (const l of [...allLayers(p), ...(p.crease?.fell ?? []).map((f) => f.layer)]) {
     if (l.kind === 'image') {
       ids.add(l.sourceAssetId);
       if (l.maskAssetId) ids.add(l.maskAssetId);

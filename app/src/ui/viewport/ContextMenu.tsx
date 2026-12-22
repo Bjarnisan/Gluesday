@@ -31,6 +31,7 @@ import { atPickedCentre } from '../panels/groupBox';
 import { requestTextFocus, useToolPrefs } from '../panels/toolPrefs';
 import { SHAPE_NAMES } from '../panels/shapeIcons';
 import { deskItems } from '../../desk/ui/actions';
+import { crumpleItems } from '../../crumple/actions';
 import { copySelection, hasClipboard, pastePieces, setTool } from './shortcuts';
 import { hitTestAll } from './geometry';
 import { zoomToFit } from './viewActions';
@@ -364,6 +365,7 @@ export function cardItems(project: Project, at: Vec2): MenuItem[] {
     renderViewMenuItem(s.ui.renderOn),
     { id: 's-fold', label: '', separator: true },
     ...foldItems(project),
+    ...crumpleItems(project),
   );
   // pieces that are not on the card: hidden by their own eye or by a group above them. One step shows them all: the pieces'
   // own eyes and the eyes of the groups that hide them (a group's eye never touches what was hidden by hand)

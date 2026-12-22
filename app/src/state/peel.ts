@@ -12,6 +12,7 @@ import { beneathMarks, capPeels, liftedBy, peelMarksFor, pieceFootprint, tornMar
 import type { PeelMark, Project } from '../model/types';
 import { isCut } from '../fx/intent';
 import { tearOf } from '../fx/tear';
+import { lettingGo } from './letGo';
 import { reportTug, storedMode } from './mode';
 import { holdByTape, layTape, tapeMarksOfEdit } from './tapeRule';
 import { recordLooseMoves } from './moveRecorder';
@@ -88,6 +89,7 @@ export function peelsOfEdit(prev: Project, next: Project, continuing = false, no
 
 /** `next` with the marks of the edit added (the same object when it leaves none). */
 export function withPeels(prev: Project, next: Project, continuing = false): Project {
+  if (lettingGo()) return next; // (it came off by itself)
   next = holdByTape(prev, next); // taped pieces stay, or take their tape along (state/tapeRule.ts)
   next = lockForKeeps(prev, next);
   next = layTape(prev, next);

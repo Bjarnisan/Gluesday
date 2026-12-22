@@ -16,6 +16,7 @@ import { getPaperType } from '../model/papers';
 import { layerScaleXY } from '../engine/layerGeometry';
 import { GLITTER_INKS } from '../glitter/model';
 import { hashSeed } from '../util/random';
+import { letterOf, type FallenLetters } from '../state/letGo';
 import { tearOf, type Tear } from '../fx/tear';
 import { ownCorner, tornPath } from '../fx/torn';
 import { paperFx } from '../fx/paperFx';
@@ -46,6 +47,8 @@ export interface RecordContext {
   hold?: boolean;
   /** Pieces that arrive were in the hand already (the first paste after Ctrl+X): nothing is cut. */
   held?: boolean;
+  /** What leaves came off by itself (state/letGo.ts): it lies there whole. With the letters that fell off lettering that stays. */
+  fell?: FallenLetters;
   /** 0 calm .. 1 fed up (discard.ts moodFrom). */
   mood?: number;
 }
@@ -192,11 +195,27 @@ export function recordDesk(prev: Project, next: Project, ctx: RecordContext = {}
       }),
     };
   };
-  const discard = (l: Layer): void => {
+  const discard = (l: Layer, letters?: readonly string[]): void => {
     if (!isPaperPiece(l)) return;
+    const outline = ctx.outlineOf?.(l.id);
+    const mine = letters && ((key: string) => letters.includes(/\d+$/.exec(key)?.[0] ?? ''));
     // (the piece itself leaves, at the size it has now: the size it was cut at only says what was trimmed off)
-    const d = describePiece(prev, { ...l, cutScale: undefined }, ctx.outlineOf?.(l.id));
+    const d = describePiece(prev, { ...l, cutScale: undefined }, outline, mine);
     if (!d) return;
+    if (ctx.fell) {
+      const ink = inkOn(prev, l);
+      const of = letters ? letterOf(l.id, letters[0]) : l.id;
+      // (it lies by itself on the side of the card it came off, not on the pile of what it was cut from: that may be out of sight)
+      const card = cardBounds(next), mm = 25.4 / Math.max(1, prev.canvas.dpi);
+      const size = letters ? undefined : pieceFootprint(l, prev.canvas.dpi);
+      const g = mine && outline?.pieces.find((q) => mine(q.key));
+      const x = (l.transform.x + (g?.rings[0]?.[0] ? (g.rings[0][0][0] / (outline?.buildScale || 1)) * l.transform.scale : 0)) * mm, y = l.transform.y * mm;
+      const near: [number, number] = [x < card.w / 2 ? -card.clearMm - 12 : card.w + card.clearMm + 12, Math.min(card.h * 0.88, Math.max(card.h * 0.12, y))];
+      if (card.hand === 'left') near[0] = card.w - near[0];
+      const pile = pileFor(desk.events, `fell:${of}`, near, size ? Math.min(40, (Math.max(size.w, size.h) * mm) / 2) : 9, card, hashSeed(l.seed, of));
+      add({ k: 'discard', of, pile, how: d.out.length > 1 ? 'scattered' : 'aside', tool: d.tool, paper: d.paper, out: d.out, ...(l.transform.flipX ? { flip: true as const } : {}), ...(ink.length && !letters ? { ink } : {}) }, { p: prev, l }, l.id, l.seed, 'fell', letters?.[0] ?? '');
+      return;
+    }
     const look = resolveLook(prev, l);
     const ink = inkOn(prev, l);
     const n = nextNo(desk);
@@ -227,6 +246,11 @@ export function recordDesk(prev: Project, next: Project, ctx: RecordContext = {}
     if (ctx.hold) continue;
     if (isPaperPiece(l)) discard(l);
     else if (l.kind === 'tape') add({ k: 'tape', of: l.id, what: 'wad', tape: l.tape, c: l.color, w: l.widthMm, l: l.lengthMm }, { p: prev, l }, l.id, l.seed);
+  }
+
+  for (const [id, letters] of Object.entries(ctx.fell ?? {})) {
+    const l = before.get(id);
+    if (l && after.has(id)) for (const k of letters) discard(l, [k]);
   }
 
   let gluing: { glue: GlueTypeId; of: ID } | null = null;
