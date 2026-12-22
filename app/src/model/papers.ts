@@ -220,7 +220,7 @@ export const PAPER_SURFACES: Record<PaperTypeId, PaperSurface> = {
   // (corrugated flutes as a ribbed pattern, pitch 8 mm, is an open question: not drawn)
   cardboard:      SURF({ formMm: 6, albedo: [0.08, 0.14, 0.45, 0.025], toothAlbedo: 0.22, whiteFormation: 0, bump: [0.09, 0.02, 0.01, 0], fibreTint: [0.97, 0.92, 0.84], fleckTint: [0.45, 0.36, 0.26], sss: SSS(0, 0.15, 0.1, 0.06) }),
   tissue:         SURF({ formMm: 3, albedo: [0.35, 0.15, 0.1, 0], toothAlbedo: 0.1, whiteFormation: 0.02, bump: [0.04, 0.015, 0, 0], crinkle: 0.7, sss: SSS(0.6, 0.05, 0.35, 0) }),
-  watercolor:     SURF({ formMm: 6, albedo: [0.15, 0.06, 0.06, 0], toothAlbedo: 0.9, whiteFormation: 0.03, bump: [0.14, 0.005, 0, 0.08], fleckTint: [0.7, 0.68, 0.64], sss: SSS(0.03, 0.15, 0.18, 0.14) }),
+  watercolor:     SURF({ formMm: 6, albedo: [0.15, 0.06, 0.06, 0], toothAlbedo: 0.2, whiteFormation: 0.03, bump: [0.14, 0.005, 0, 0.2], fleckTint: [0.7, 0.68, 0.64], sss: SSS(0.03, 0.15, 0.18, 0.14) }),
   foil:           SURF({ formMm: 3, albedo: [0, 0, 0, 0], toothAlbedo: 0, whiteFormation: 0, bump: [0.004, 0, 0, 0], crinkle: 0.4, sss: SSS(0, 0, 0, 0) }),
   glitter:        SURF({ formMm: 3, albedo: [0, 0, 0, 0], toothAlbedo: 0, whiteFormation: 0, bump: [0, 0, 0, 0], sss: SSS(0, 0, 0, 0) }),
   vellum:         SURF({ formMm: 8, albedo: [0.08, 0, 0.02, 0], toothAlbedo: 0.02, whiteFormation: 0.04, glossMottle: 0.1, peel: 0.01, bump: [0.02, 0, 0, 0], sss: SSS(0.55, 0.03, 0.15, 0.02) }),
