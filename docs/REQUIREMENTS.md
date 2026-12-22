@@ -5598,9 +5598,12 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 **TXT-19 · Draw by hand** — *In progress* (owner: team/crayon) · user
 
 - Free drawing on the card and over pieces with crayon, felt-tip, coloured pencil or poster paint, in a chosen colour and tip width. One undo step per stroke; strokes stored compactly with a version field; a new stroke renders only itself. Crayon is dragged along the stroke, wax and paint relief follows the lamp.
-- Open: whether drawing shares the text tool ("Write & draw", as built) or gets its own is not decided. Drawing over a piece does not move with the piece afterwards.
+- Drawing is in the text tool, "Write & draw" (no room for a tenth tool).
+- Rule for ink on pieces: at the moment a stroke is drawn it is parted along the cut outlines of the pieces then under it (photo, paper shape, cut lettering; the topmost wins). Each part goes with its piece: moved, turned, resized, hidden or deleted with it, and drawn right after it, so whatever lies over the piece covers the ink too. The rest stays on the card. One undo still takes back the whole stroke. A duplicated piece does not carry the ink; tape, glue, glitter and craft things take none (the ink stays on the card under them).
+- Felt-tip over crayon is repelled by the wax (it takes in the paper between the streaks); crayon over paint catches only on the ridges; paint covers both. Within one drawing layer.
+- A drawn line is never shaken by skill; skill only changes how evenly a mouse line's pressure varies, and God-like has clean edges.
 - Source: 22 Dec. "Yes, both drawing and handwriting" (owner; relayed by the coordinator).
-- Check: build/__tests__/drawing.test.ts; harness scene crayon-draw.
+- Check: build/__tests__/drawing.test.ts, inkMix.test.ts; harness scene crayon-draw.
 - Evidence: Built and walked through headless on team/crayon, not yet on main.
 
 ### Superseded in TXT

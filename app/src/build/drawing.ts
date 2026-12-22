@@ -16,6 +16,11 @@ export interface StoredStroke {
   /** Skill of the hand that drew it (0..100) and the seed of its accidents. */
   k: number;
   s: number;
+  /**
+   * The pieces the stroke crossed, topmost first: their layer, the matrix from the drawing's local px to theirs when it
+   * was drawn, and their outline then (flat x, y in tenths of a mm, drawing local). Absent = only on the card.
+   */
+  on?: { id: string; m: number[]; r: number[][] }[];
 }
 
 export function packStroke(tool: MarkTool, color: string, widthMm: number, points: number[][], skill: number, seed: number): StoredStroke {
@@ -44,6 +49,6 @@ export function unpackStroke(s: StoredStroke): MarkStroke {
     points.push(f === undefined ? [x / 10, y / 10] : [x / 10, y / 10, f / 100]);
   }
   const skill = s.k / 100;
-  // a free drawing wobbles with the hand's skill, but a child cannot miss by more than on a letter a finger long
-  return { tool: s.t, color: s.c, widthMm: s.w / 10, points, skill, shake: skill >= 0.99 ? 0 : 0.8, seed: s.s, ...(skill >= 0.99 ? { clean: true } : {}) };
+  // the line is the one the person drew: no shake at any skill (skill still shapes the pressure of a mouse line)
+  return { tool: s.t, color: s.c, widthMm: s.w / 10, points, skill, shake: 0, seed: s.s, ...(skill >= 0.99 ? { clean: true } : {}) };
 }

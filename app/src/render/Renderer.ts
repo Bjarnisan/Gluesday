@@ -1926,6 +1926,24 @@ export class Renderer {
         : () => {};
     }
 
+    const drawInk = (piece: BuiltPiece, m: Mat3, opacity: number) => {
+      restore();
+      this.cardScissor();
+      (this.inkPass ??= new InkPass(this.kit)).draw(piece, m, ctx.view, light, ctx.pxPerMm, opacity);
+      restore();
+    };
+    // drawing on a piece: drawn right after that piece (so it goes where the piece goes, under whatever lies over it);
+    // gone or hidden piece: not drawn
+    const drawnOn = new Map<string, { piece: BuiltPiece; scale: number; opacity: number }[]>();
+    for (const rl of input.layers)
+      for (const piece of rl.built?.pieces ?? []) {
+        const on = piece.ink?.on;
+        if (!on) continue;
+        const list = drawnOn.get(on.id) ?? [];
+        list.push({ piece, scale: rl.built!.buildScale, opacity: rl.layer.opacity ?? 1 });
+        drawnOn.set(on.id, list);
+      }
+
     for (const rl of input.layers) {
       const layer = rl.layer;
       // glitter slice (docs/GLITTER.md 1.10): poured glitter draws like glue (scissored to the card, no height)
@@ -1980,14 +1998,17 @@ export class Renderer {
       if (!rl.built) continue;
       for (const piece of rl.built.pieces) {
         if (piece.ink) {
-          // handwriting: ink over whatever is there (render/inkPass.ts)
-          restore();
-          this.cardScissor();
-          (this.inkPass ??= new InkPass(this.kit)).draw(piece, mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y)), ctx.view, light, ctx.pxPerMm, rl.layer.opacity ?? 1);
-          restore();
+          // handwriting and drawing: ink over whatever is there (render/inkPass.ts); ink on a piece is drawn with it
+          if (!piece.ink.on) drawInk(piece, mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y)), rl.layer.opacity ?? 1);
           continue;
         }
         this.drawPiece(ctx, f, reg, rl, piece, shadowProg, pieceProg, light, cam, cardThick, restore);
+      }
+      // what was drawn on this layer goes where it goes (its base matrix: the layer's, without the build scale)
+      for (const ink of drawnOn.get(rl.layer.id) ?? []) {
+        const { m } = ink.piece.ink!.on!;
+        const toHost = mat3Mul(mat3Mul(rl.layerMatrix, mat3Scale(rl.built.buildScale, rl.built.buildScale)), Float32Array.from(m));
+        drawInk(ink.piece, mat3Mul(mat3Mul(toHost, mat3Scale(1 / ink.scale, 1 / ink.scale)), mat3Translate(ink.piece.x, ink.piece.y)), ink.opacity);
       }
     }
 
