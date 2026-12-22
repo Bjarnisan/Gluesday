@@ -36,6 +36,6 @@ export function placeOf(sheet: Pick<HandSheet, 'x' | 'y'>, index: number, v: Fla
 export function lyingOf(sheet: Pick<HandSheet, 'id' | 'x' | 'y' | 'seed'>, index: number, v: FlatView, host: { w: number; h: number }): Lying {
   const p = placeOf(sheet, index, v, host), mm = 25.4 / v.dpi / v.zoom, card = (v.cardW * 25.4) / v.dpi;
   const w = Math.min(W, p.w * mm), h = (w * H) / W, x = (p.x - v.panX) * mm;
-  const beside = x + (p.w * mm) / 2 < card / 2 ? Math.min(x, -w - 1) : Math.max(x, card + 1);
+  const beside = sheet.x < card / 2 ? Math.min(x, -w - 1) : Math.max(x, card + 1);
   return { id: sheet.id, x: beside, y: (p.y - v.panY) * mm, w, h, turn: (turnOf(sheet) * Math.PI) / 180 };
 }

@@ -94,7 +94,7 @@ function OrbitSheet() {
         const d = drag.current;
         if (!d) {
           const over = !(e.target as HTMLElement).closest('.vp-orbit-bar') && !!sheetSeenAt(...place(e), e.currentTarget);
-          e.currentTarget.style.cursor = over ? 'pointer' : '';
+          e.currentTarget.classList.toggle('over-sheet', over);
           e.currentTarget.title = over ? 'Handmade paper. Click to use it' : '';
           return;
         }

@@ -27,7 +27,7 @@ import { useTiltedDesk } from './useTiltedDesk';
 export const usePileUp = (): boolean => useSyncExternalStore(onPileUp, getPileUp, getPileUp);
 
 const pictures = new Map<ID, CanvasImageSource | null>();
-export function pictureSource(redraw: () => void): (id: ID) => CanvasImageSource | null {
+function pictureSource(redraw: () => void): (id: ID) => CanvasImageSource | null {
   return (id) => {
     const hit = pictures.get(id);
     if (hit !== undefined) return hit;

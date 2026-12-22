@@ -184,11 +184,11 @@ export function roomUnder(feet: DeskTop['feet'], card: readonly { position: Arra
     const x = f.x + at[0], y = at[1] - f.y, r = 0.9 * f.r;
     let z = f.h;
     for (const { position: p, index } of card) for (let i = 0; i < index.length; i += 3) {
-      const t = [3 * index[i], 3 * index[i + 1], 3 * index[i + 2]];
-      const [a, b, c] = t;
+      const a = 3 * index[i], b = 3 * index[i + 1], c = 3 * index[i + 2];
       if (Math.min(p[a + 2], p[b + 2], p[c + 2]) >= z) continue;
       if (Math.min(p[a], p[b], p[c]) > x + r || Math.max(p[a], p[b], p[c]) < x - r || Math.min(p[a + 1], p[b + 1], p[c + 1]) > y + r || Math.max(p[a + 1], p[b + 1], p[c + 1]) < y - r) continue;
       // over the middle of it, or an edge that comes near
+      const t = [a, b, c];
       const det = (p[b] - p[a]) * (p[c + 1] - p[a + 1]) - (p[c] - p[a]) * (p[b + 1] - p[a + 1]);
       if (Math.abs(det) > 1e-9) {
         const s = ((x - p[a]) * (p[c + 1] - p[a + 1]) - (p[c] - p[a]) * (y - p[a + 1])) / det;
