@@ -6,12 +6,12 @@ import { useEffect, useRef, useState } from 'react';
 import type { PixelImage } from '../../../engine/renderModes';
 import { download, fmtBytes, safeName } from '../../../export/run';
 import { useStore } from '../../../state/store';
-import { Button, ChoiceChips, Dialog, DialogCloseButton, Spinner, StickyNote } from '../../../ui/kit';
+import { Button, ChoiceChips, Dialog, DialogCloseButton, Spinner, StickyNote, Toggle } from '../../../ui/kit';
 import { LevelScope } from '../../../ui/level/LevelScope';
 import { Setting } from '../../../ui/level/Setting';
 import type { CardPose } from '../../../ui/pages/card3d/cardView';
 import { anglesOf } from '../camera';
-import { aboutTime, another, chooseAngle, choosePose, chooseQuality, giveUp, guessMs, leavePhoto, notYet, openPhoto, putAway, QUALITIES, stopAndKeep, takePhoto, usePhoto, type QualityId } from '../job';
+import { aboutTime, another, chooseAngle, choosePose, chooseQuality, chooseThings, giveUp, guessMs, leavePhoto, notYet, openPhoto, putAway, QUALITIES, stopAndKeep, takePhoto, usePhoto, type QualityId } from '../job';
 import './photo.css';
 
 /** As the page strip names them. */
@@ -183,6 +183,10 @@ export default function PhotoDialog() {
                   <p className="pk-dlg-hint" role="status">
                     {time ? `Takes ${aboutTime(time)} on this computer. The light is followed ray by ray, so better means longer.` : 'Working out how long it takes on this computer…'}
                   </p>
+                </Setting>
+                <Setting level="simple">
+                  <Toggle label="Things on the table" checked={job.things} onChange={chooseThings} />
+                  <p className="pk-dlg-hint">A pencil, offcuts of your paper and the tools you used lie beside the card, never on it.</p>
                 </Setting>
                 {lacks && <p className="pk-dlg-hint">{lacks}</p>}
                 <p className="pk-dlg-hint">The light and the table are the ones of your card. Change them in the Light tab.</p>

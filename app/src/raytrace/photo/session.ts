@@ -16,7 +16,7 @@ import { tracerSoon } from './ready';
 import type { PhotoHooks } from './take';
 
 export interface PhotoStudio {
-  take(angle: PhotoAngle, size: { width: number; height: number; samples: number }, on?: PhotoHooks): Promise<PixelImage>;
+  take(angle: PhotoAngle, size: { width: number; height: number; samples: number; things?: boolean }, on?: PhotoHooks): Promise<PixelImage>;
   /** The next photos are of the card standing or lying so (a card that folds only). */
   pose(shot: CardShot): void;
   /** Gives the memory back. */

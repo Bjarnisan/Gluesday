@@ -6,7 +6,9 @@ import { createProject } from '../../../model/factory';
 import type { Scene3D } from '../../../three/scene3d';
 import { bookFrom } from '../../../ui/pages/card3d/folded';
 import { aim, anglesOf, shotSize, STANDING } from '../../photo/camera';
-import type { V3 } from '../../scene';
+import { addThings, covered } from '../../photo/things';
+import { fromOutline, outline } from '../../photo/things/place';
+import type { RtScene, V3 } from '../../scene';
 import { leafAt, panel, putDown, stand, type FoldedCard, type Pages } from '../standing';
 
 const TABLE = -0.049;
@@ -94,5 +96,28 @@ describe('a folded card in a photo', () => {
     const far = (angle: number): number => { const s = stand(project, card, { pose: 'standing', angle }, LAMP); return Math.hypot(...point(s.place.front, card.book.W, 50, 0.3).map((v, k) => v - point(s.place.back, 0, 50, 0.3)[k])); };
     expect(far(2.4)).toBeGreaterThan(far(1.2) + 30);
     for (const s of STANDING) expect(s.tilt + 0.5 * s.view).toBeLessThan(85);
+  });
+
+  it('things on the table lie beside it: not under it, not where it hides them, no shadow of theirs on it', { timeout: 60000 }, () => {
+    let laid = 0;
+    for (const fold of ['side', 'top'] as const) for (const pose of ['standing', 'open'] as const) for (const id of ['p_1', 'p_2', 'p_3']) {
+      const { card, project } = folded(fold), at = stand(project, card, { pose }, LAMP), lamp: V3 = [-900, -100, 380];
+      const body = { points: at.points, face: at.face, wide: card.book.W, yaw: at.yaw }, [sw, sh] = shotSize(project, { pose }), aspect = sw > sh ? 4 / 3 : 3 / 4, angle = anglesOf({ pose })[0];
+      const rt: RtScene = { meshes: [], materials: [], textures: [], lights: [], env: { zenith: [1, 1, 1], horizon: [1, 1, 1] }, view: { x: 0, y: 0, width: at.w, height: at.h }, cameraHeightMm: 0, seed: 1 };
+      addThings(rt, { ...project, id }, { w: at.w, h: at.h, top: at.face[2], mat: null, lamp, stands: { body, angle, aspect } });
+      laid += rt.meshes.length;
+      const stood = outline(at.points.map((p) => [p[0], p[1]] as const)), hidden = covered(at.points, aim(angle, at.w, at.h, at.face[2], aspect, lamp[0], body).eye);
+      let near = Infinity, shade = Infinity, behind = 0;
+      for (const m of rt.meshes) for (let i = 0; i < m.positions.length; i += 3) {
+        const [x, y, z] = m.positions.subarray(i, i + 3), k = Math.max(0, z) / lamp[2];
+        near = Math.min(near, fromOutline(stood, x, y));
+        shade = Math.min(shade, fromOutline(stood, x - lamp[0] * k, y - lamp[1] * k));
+        if (!fromOutline(hidden, x, y)) behind++;
+      }
+      expect(near).toBeGreaterThan(3);
+      expect(shade).toBeGreaterThan(0);
+      expect(behind).toBe(0);
+    }
+    expect(laid / 12).toBeGreaterThan(4); // (there is room for them)
   });
 });
