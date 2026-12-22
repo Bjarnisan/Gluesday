@@ -112,9 +112,9 @@ export function grainAngleFor(layer: GrainLayerLike, opts: GrainAngleOptions = {
   return wrapGrainAngle(a + rot);
 }
 
-/** Wet cockle ridges run across the grain (the fibres swell across their length): the grain angle turned a quarter. */
+/** Wet cockle ridges run along the grain: the fibres swell across their length, so the held sheet buckles across it. */
 export function cockleRidgeAngle(grainAngle: number): number {
-  return wrapGrainAngle(grainAngle + Math.PI / 2);
+  return wrapGrainAngle(grainAngle);
 }
 
 /**

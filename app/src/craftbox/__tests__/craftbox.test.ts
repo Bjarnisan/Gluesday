@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest';
+import { createProject } from '../../model/factory';
+import { packProject, unpackProject } from '../../project/zip';
+import type { CraftLayer, Vec2 } from '../../model/types';
+import { CRAFT_DEFAULTS, CRAFT_KINDS, createCraftLayer, craftLocalBox, craftSpec, eyePair, hitCraft } from '../model';
+import { isDrawn, placeCraft } from '../place';
+import { buildSprite, type Sprite } from '../sprites';
+import { spriteTiles } from '../tiles';
+
+const project = createProject();
+const pick = (craft: CraftLayer['craft']) => ({ craft, sizeMm: CRAFT_DEFAULTS[craft].sizeMm, color: CRAFT_DEFAULTS[craft].color, yarn: 'wool' as const });
+const line: Vec2[] = [[100, 100], [300, 140], [500, 100]];
+
+describe('placing', () => {
+  it('buttons and eyes go where the click is, however the pointer moved', () => {
+    for (const craft of ['button', 'eyes'] as const) {
+      const l = placeCraft(pick(craft), line, 10)!;
+      expect([l.transform.x, l.transform.y]).toEqual([100, 100]);
+      expect(l.path).toBeUndefined();
+      expect(isDrawn(craft)).toBe(false);
+    }
+  });
+  it('a drawn line is kept around its middle; a dab is a tuft of cotton and no yarn at all', () => {
+    const l = placeCraft(pick('yarn'), line, 10)!;
+    expect([l.transform.x, l.transform.y]).toEqual([300, 120]);
+    expect(l.path![0]).toEqual([-200, -20]);
+    expect(placeCraft(pick('yarn'), [[5, 5]], 10)).toBeNull();
+    expect(placeCraft(pick('cotton'), [[5, 5]], 10)!.path).toBeUndefined();
+  });
+});
+
+describe('picking', () => {
+  it('a pair of eyes is picked between the two eyes as well', () => {
+    const l = createCraftLayer('eyes', 0, 0, {});
+    const sure = { ...project, pieceDefaults: { ...project.pieceDefaults, skill: 0.9 } };
+    expect(hitCraft(sure, l, 10, 0, 0)).toBe(true);
+    expect(hitCraft(sure, l, 10, 0, 500)).toBe(false);
+  });
+  it('a neat hand lines the pair up exactly', () => {
+    const [a, b] = eyePair(10, 1, 7);
+    expect(a.y).toBeCloseTo(b.y, 6);
+    expect(a.r).toBe(b.r);
+  });
+});
+
+/**
+ * Where something can be seen, in mm around the layer's origin: the coverage is averaged over 0.5 mm squares (the same
+ * squares whatever the build size), and a square counts from 15 % covered (below the faintest thing there is, the glue at
+ * about 22 %: a limit right on it would count the puddle in one build and not in the other). A limit per px would lose a
+ * strand one coarse px wide that lies across two px, though the eye sees as much of it.
+ */
+function visibleBox(s: Sprite, ppm: number): number[] {
+  const CELL = 0.5;
+  const sum = new Map<string, number>();
+  const spread = (a: number, b: number) => {
+    const out: [number, number][] = [];
+    for (let c = Math.floor(a / CELL); c * CELL < b; c++) out.push([c, Math.min(b, (c + 1) * CELL) - Math.max(a, c * CELL)]);
+    return out;
+  };
+  for (let i = 0; i < s.w * s.h; i++) {
+    const a = s.alb[4 * i + 3] / 255;
+    if (!a) continue;
+    const x = s.x0 + (i % s.w), y = s.y0 + Math.floor(i / s.w);
+    for (const [cx, w] of spread(x / ppm, (x + 1) / ppm)) for (const [cy, h] of spread(y / ppm, (y + 1) / ppm)) sum.set(`${cx},${cy}`, (sum.get(`${cx},${cy}`) ?? 0) + a * w * h);
+  }
+  const box = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [key, v] of sum) {
+    if (v < 0.15 * CELL * CELL) continue;
+    const [cx, cy] = key.split(',').map(Number);
+    box[0] = Math.min(box[0], cx * CELL), box[1] = Math.min(box[1], cy * CELL);
+    box[2] = Math.max(box[2], (cx + 1) * CELL), box[3] = Math.max(box[3], (cy + 1) * CELL);
+  }
+  return box;
+}
+
+describe('building', () => {
+  it('every kind builds a sprite that holds something, inside its box', () => {
+    for (const craft of CRAFT_KINDS) {
+      const l = placeCraft(pick(craft), craft === 'yarn' ? line : [[0, 0]], 10)!;
+      const s = buildSprite(craftSpec(project, l, 1), 4);
+      const tiles = spriteTiles(s, 4);
+      expect(tiles.length).toBeGreaterThan(0);
+      const box = craftLocalBox(project, l, 4);
+      expect(box.x1).toBeGreaterThan(box.x0);
+    }
+  });
+  // fixed seeds, so that a run tells the same thing every time: 25 of each kind at each level (default, Daycare,
+  // Master paper artist, and God-like, where the yarn ends get their bows)
+  for (const [level, skill] of [['the default hand', undefined], ['Daycare', 0], ['Master', 0.75], ['God-like', 1]] as const)
+    for (const craft of CRAFT_KINDS)
+      it(`the coarse first look covers the same ground as the full build: ${craft}, ${level}`, () => {
+        const card = skill === undefined ? project : { ...project, pieceDefaults: { ...project.pieceDefaults, skill } };
+        for (let n = 1; n <= 25; n++) {
+          const l = { ...placeCraft(pick(craft), craft === 'yarn' || craft === 'cotton' ? line : [[0, 0]], 10)!, seed: n * 7919 };
+          const seen = (scale: number) => visibleBox(buildSprite(craftSpec(card, l, scale), 8 * scale, scale), 8 * scale);
+          const full = seen(1), coarse = seen(0.3);
+          full.forEach((v, k) => expect(Math.abs(v - coarse[k]), `seed ${l.seed} edge ${k}`).toBeLessThan(2));
+        }
+      });
+  it('moving a thing does not change what is built', () => {
+    for (const craft of CRAFT_KINDS) {
+      const a = createCraftLayer(craft, 10, 10, {});
+      const b = { ...a, transform: { ...a.transform, x: 900, y: 700 } };
+      expect(craftSpec(project, b, 1)).toEqual(craftSpec(project, a, 1));
+    }
+  });
+});
+
+describe('saving', () => {
+  it('a craft layer comes back from the file as it went in', () => {
+    const layers = CRAFT_KINDS.map((c) => placeCraft(pick(c), c === 'yarn' || c === 'cotton' ? line : [[40, 50]], 10)!);
+    const back = unpackProject(packProject({ ...project, layers }, [])).project.layers as CraftLayer[];
+    const seen = (l: CraftLayer) => [l.kind, l.craft, l.v, l.sizeMm, l.color, l.yarn, l.path?.length, l.seed];
+    expect(back.map(seen)).toEqual(layers.map(seen));
+  });
+});

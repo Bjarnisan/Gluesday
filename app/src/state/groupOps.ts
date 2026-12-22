@@ -565,11 +565,33 @@ export function lockedStayedMessage(n: number): string {
 }
 
 /**
+ * The point the last flip or turn went about, kept for as long as the pieces stay exactly as it left them. The canvas
+ * measures the point from the drawn outlines, and that is not a function of the card alone: a piece that was just scaled
+ * is still drawn with its old cut until the new one lands (the box centre then moves by pixels), and the box of turned
+ * pieces does not turn with them. Going back about a freshly measured point would leave the pieces shifted.
+ */
+export function lastPivot<T>(): { recall(ids: readonly ID[]): T | null; keep(ids: readonly ID[], at: T): void } {
+  let last: { pose: string; at: T } | null = null;
+  // (rounded: going there and back again is exact only to rounding)
+  const pose = (ids: readonly ID[]): string => {
+    const want = new Set(ids);
+    return JSON.stringify(st().project.layers.filter((l) => want.has(l.id)), (_k, v) => (typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : v));
+  };
+  return {
+    recall: (ids) => (last && last.pose === pose(ids) ? last.at : null),
+    keep: (ids, at) => void (last = { pose: pose(ids), at }),
+  };
+}
+
+const flipLine = lastPivot<number>();
+
+/**
  * Mirrors the picked pieces left-right about the vertical line x = `cx`: the centre of the picked box, which the CANVAS
  * measures from the members that have geometry (null or not a number = none has: the line `Show the group to move it`).
  * Every effectively unlocked piece flips, hidden ones too; locked ones stay (`2 locked pieces stayed`); a locked group does not
  * move (`“Sleigh” is locked — unlock it to move it`). Undo label `Flip group “Sleigh”` for one picked group, else `Flip 3
- * pieces`; status `Flipped “Sleigh”` / `Flipped 3 pieces`. Flipping twice returns the originals within 1e-9.
+ * pieces`; status `Flipped “Sleigh”` / `Flipped 3 pieces`. Flipping twice returns the originals within 1e-9: flipping
+ * again what was just flipped goes about the same line, whatever `cx` the canvas measures by then (`lastPivot`).
  */
 export function flipPicked(cx: number | null): FlipOutcome {
   const { project, selection } = st();
@@ -587,7 +609,9 @@ export function flipPicked(cx: number | null): FlipOutcome {
     const out = refuse(lockedGroup ? `${quoted(nameOf(project, single!))} is locked — unlock it to move it` : lockedStayedMessage(skippedLocked.length));
     return { ...out, flipped };
   }
-  commit(single !== null ? `Flip group ${quoted(nameOf(project, single))}` : `Flip ${count(flipped.length, 'piece')}`, run);
+  const line = flipLine.recall(flipped) ?? cx;
+  commit(single !== null ? `Flip group ${quoted(nameOf(project, single))}` : `Flip ${count(flipped.length, 'piece')}`, (d) => applyFlip(d, selection, line));
+  flipLine.keep(flipped, line);
   const message = skippedLocked.length ? lockedStayedMessage(skippedLocked.length) : single !== null ? `Flipped ${quoted(nameOf(project, single))}` : `Flipped ${count(flipped.length, 'piece')}`;
   say(message);
   return { ok: true, changed: true, message, flipped };

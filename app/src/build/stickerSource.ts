@@ -14,8 +14,8 @@ import { rasterizeCoverage } from '../geometry';
 /** Colour of the backing (the border material). */
 export const STICKER_BACKING_COLOR: Record<StickerAttr['backing'], string> = { white: '#fbfbf8', clear: '#eef3f5' };
 
-/** Colour of the peel-off backing sheet (white-ish paper). */
-export const STICKER_LINER_COLOR = '#f1eee6';
+/** Colour of the peel-off backing sheet (cream silicone paper: set apart from the white vinyl on it). */
+export const STICKER_LINER_COLOR = '#e7dcc0';
 
 const shift =(rings: readonly Ring[], d: number): Ring[] => rings.map((r) => r.map((p) => [p[0] + d, p[1] + d] as [number, number]));
 
@@ -96,8 +96,15 @@ export function applySticker(src: PieceSource, sticker: StickerAttr, pxPerMm: nu
       ctx.fillStyle = STICKER_BACKING_COLOR.white;
       ctx.fill(die, 'nonzero');
     }
-    ctx.strokeStyle = 'rgba(112,108,100,0.6)';
-    ctx.lineWidth = Math.max(1, 0.12 * pxPerMm);
+    // the die's kiss cut into the liner: a narrow groove, dark on the side away from the light, its other lip catching it
+    const cut = Math.max(1, 0.12 * pxPerMm);
+    ctx.lineWidth = cut;
+    ctx.save();
+    ctx.translate(cut * 0.6, cut * 0.6);
+    ctx.strokeStyle = 'rgba(255,253,245,0.9)';
+    ctx.stroke(die);
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(96,84,60,0.75)';
     ctx.stroke(die);
     ctx.restore();
   };
@@ -127,7 +134,7 @@ export function applySticker(src: PieceSource, sticker: StickerAttr, pxPerMm: nu
       aging: 0,
       gloss: Math.min(1, Math.max(0, sticker.gloss)),
       // clear film: the albedo alpha keeps the ink coverage (see drawFillBase / buildAlbedo) and the shader makes the rest see-through
-      ...(sticker.backing === 'clear' ? { clearFilm: true } : {}),
+      ...(sticker.backing === 'clear' ? { clearFilm: true, filmSkill: src.look.cut.skill } : {}),
     },
   };
   return {

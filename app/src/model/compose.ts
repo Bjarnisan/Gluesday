@@ -18,6 +18,10 @@ export interface Piece {
   main?: boolean;
   /** Has an up and a down (a tree, not a dot): only the youngest stick it any way round. */
   hasUp?: boolean;
+  /** Times the recipe's size for an accent: keeps a card's own big and small apart. */
+  size?: number;
+  /** Lies under the main thing in the gluing order, so it must not be placed over it. */
+  below?: boolean;
   /** Locked pieces are obstacles and are returned exactly as given. */
   locked?: { x: number; y: number; w: number; h: number; rot: number };
 }
@@ -52,7 +56,11 @@ export interface ComposeInput {
   card: Card;
   pieces: readonly Piece[];
   words?: string;
+  /** Lettering that is already cut (a card being arranged): placed as whole blocks in the words' place, stacked in the order given. */
+  blocks?: readonly Block[];
 }
+
+export interface Block { id: string; w: number; h: number }
 
 type Rect = { x: number; y: number; w: number; h: number };
 
@@ -149,11 +157,13 @@ export function compose(recipe: Recipe, level: LevelId, seed: number, input: Com
   const photo = pieces.find((p) => p.kind === 'photo');
   const hero = photo ?? pieces.find((p) => p.kind === 'shape' && p.main);
   const text = input.words?.trim() ?? '';
-  const textOnly = !hero && text !== '';
+  const blocks = input.blocks ?? [];
+  const lettered = text !== '' || blocks.length > 0;
+  const textOnly = !hero && lettered;
   let focalBox = slotsOf('focal')[0];
   let wordBox = slotsOf('greeting')[0];
   if (textOnly) wordBox = toMm(variant.textOnly, card, mirrored);
-  if (!text && focalBox && wordBox) {
+  if (!lettered && focalBox && wordBox) {
     // no words: the main thing grows down over their place
     const top = Math.min(focalBox.y - focalBox.h / 2, wordBox.y - wordBox.h / 2);
     const bottom = Math.max(focalBox.y + focalBox.h / 2, wordBox.y + wordBox.h / 2);
@@ -167,8 +177,8 @@ export function compose(recipe: Recipe, level: LevelId, seed: number, input: Com
   }
 
   const placed: Placed[] = [];
-  const fixed: Placed[] = pieces.filter((p) => p.locked).map((p) => ({ id: p.id, ...p.locked! }));
-  const free = pieces.filter((p) => !p.locked);
+  const fixed: Placed[] = pieces.filter((p) => p.locked).map((p) => ({ id: p.id, ...p.locked! })); // own flag: a fixed place on the card, not a layer's lock
+  const free = pieces.filter((p) => !p.locked); // own flag: the same
 
   const put = (p: Piece, box: Rect, scale: number, opts: { scatter?: number; tilt?: boolean } = {}): Placed => {
     const size = fit(p.aspect, box);
@@ -210,7 +220,7 @@ export function compose(recipe: Recipe, level: LevelId, seed: number, input: Com
     const border = [3.2, 1.5];
     const outer = mats.length >= 2 ? (level === 'master' || level === 'god' ? 5.5 : 6) : mats.length ? (child ? 6 : 3.2) : 0;
     const box = { ...focalBox, w: focalBox.w - 2 * outer, h: focalBox.h - 2 * outer };
-    if (child && text) { box.y -= box.h * 0.05; box.h *= 0.9; }
+    if (child && lettered) { box.y -= box.h * 0.05; box.h *= 0.9; }
     focal = put(hero, box, scale, { scatter: level === 'daycare' ? 0.6 : 0.4, tilt: false });
     focal.rot = level === 'daycare' ? gauss() * 0.2 : level === 'kindergarten' ? gauss() * 0.07 : 0;
     // mats: outermost first; a child's are uneven
@@ -229,6 +239,9 @@ export function compose(recipe: Recipe, level: LevelId, seed: number, input: Com
   let words = text && wordBox ? layWords(text, level, wordBox, card, seed) : [];
   if (recipe.id === 'bands' && textOnly && !child && words.length) words = bandWords(words[0], placed, pieces, card, S);
   const wordRects = words.map((w) => extent({ x: w.x, y: w.y, w: w.w, h: w.h, rot: w.rot }));
+  const lettering = blocks.length && wordBox ? layBlocks(blocks, level, wordBox, card, seed) : [];
+  wordRects.push(...lettering.map(extent));
+  placed.push(...lettering);
 
   // --- the accents ---
   const fillers = free.filter((p) => p.kind === 'shape' && p !== hero);
@@ -259,6 +272,12 @@ export function compose(recipe: Recipe, level: LevelId, seed: number, input: Com
       return;
     }
     let box = slots[i % slots.length];
+    if (level === 'weekend' && recipe.id === 'hero-over-words' && focal && i < 2) {
+      // a pair at the foot of the main thing, not one in each top corner: that looks like a template
+      const side = mirrored ? -1 : 1;
+      const k = i ? 0.75 : 1.25;
+      box = { x: heroRect.x - side * heroRect.w * (i ? 0.54 : 0.44), y: heroRect.y + heroRect.h / 2 - box.h * (i ? 1.35 : 0.35), w: box.w * k, h: box.h * k };
+    }
     const extra = Math.floor(i / slots.length);
     if (extra && isMaster(level) && LOPSIDED.has(recipe.id)) {
       // small satellites above the pieces already there: one group, not strays
@@ -272,7 +291,7 @@ export function compose(recipe: Recipe, level: LevelId, seed: number, input: Com
       const a = r() * 2 * Math.PI, far = level === 'daycare' ? 1.1 : 1.35;
       box = { ...box, x: box.x + Math.cos(a) * box.w * far, y: box.y + Math.abs(Math.sin(a)) * box.h * far, w: box.w * 0.8, h: box.h * 0.8 };
     }
-    let scale = between(st.sizeFactor[0], st.sizeFactor[1]);
+    let scale = between(st.sizeFactor[0], st.sizeFactor[1]) * (p.size ?? 1);
     if (child) scale *= many ? 0.8 : 1.1;
     if (isMaster(level)) scale *= LOPSIDED.has(recipe.id) ? [1, 0.65, 0.45][i % 3] : SYMMETRIC.has(recipe.id) ? (i < 2 ? 1.1 : i < 4 ? 0.8 : 0.65) : 1;
     const b = { ...box, x: box.x + (card.w / 2 - box.x) * st.centrePull * r() * 1.4, y: box.y + (card.h / 2 - box.y) * st.centrePull * r() };
@@ -290,7 +309,8 @@ export function compose(recipe: Recipe, level: LevelId, seed: number, input: Com
     const solids: Rect[] = [...fixed.map(extent)];
     for (const q of accents) {
       inside(q, card, margin);
-      separate(q, card, margin, st.minGap * S, wordRects, solids, focal ? extent(focal) : undefined);
+      const under = focal && pieces.find((p) => p.id === q.id)?.below;
+      separate(q, card, margin, st.minGap * S, under && focal ? [...wordRects, extent(focal)] : wordRects, solids, focal && !under ? extent(focal) : undefined);
       solids.push(extent(q));
     }
   } else {
@@ -310,6 +330,132 @@ export function compose(recipe: Recipe, level: LevelId, seed: number, input: Com
   const low = placed.filter((q) => under.has(q.id));
   const rest = placed.filter((q) => !under.has(q.id));
   return { orientation, mirrored, placed: [...low, ...rest], words };
+}
+
+/** Stacks ready-cut lettering in the words' place at one common scale; a child's is off square and uneven in size. */
+function layBlocks(blocks: readonly Block[], level: LevelId, box: Rect, card: Card, seed: number): Placed[] {
+  const st = LEVEL_STYLE[level];
+  const S = Math.min(card.w, card.h) / 100;
+  const r = rngFor(seed + 31);
+  const jag = level === 'daycare' ? 1 : level === 'kindergarten' ? 0.45 : 0;
+  const wide = Math.max(...blocks.map((b) => b.w)), tall = blocks.reduce((h, b) => h + b.h * 1.15, 0);
+  // the lettering keeps the size it was cut at unless the card asks otherwise: the recipe's place may make it larger,
+  // but only makes it smaller when it would not fit on the card
+  const inSlot = Math.min(box.w / wide, box.h / tall);
+  let k = Math.max(Math.min(inSlot, 1.4), Math.min(1, (0.86 * card.w) / wide, (box.h * 1.5) / tall));
+  if (jag) k *= 1 + (r() - 0.4) * 0.45 * jag;
+  const total = blocks.reduce((h, b) => h + b.h * k * 1.15, 0);
+  let y = box.y - total / 2;
+  return blocks.map((b) => {
+    const q: Placed = { id: b.id, x: box.x + (r() - 0.5) * 12 * S * jag, y: y + (b.h * k * 1.15) / 2, w: b.w * k, h: b.h * k, rot: (r() - 0.5) * 0.24 * jag };
+    y += b.h * k * 1.15;
+    inside(q, card, Math.max(2, st.margin) * S);
+    return q;
+  });
+}
+
+/** One small piece of the fine work: ank 0 is the largest, in the middle of the swag. */
+export interface Fine { x: number; y: number; size: number; rot: number; rank: number }
+
+/**
+ * What only the God-like level does: many small pieces in graded sizes. A swag that hugs the open side of the main thing
+ * with a small answer opposite; a closed ring round the words (wreath); a graded row above and below a card of words.
+ * `focal` is the main thing with its mats; `square` = it has corners. Smallest first: the gluing order.
+ */
+export function fineWork(recipe: Recipe, card: Card, words: readonly Run[], focal: Placed | undefined, square: boolean, mirrored: boolean): Fine[] {
+  const S = Math.min(card.w, card.h) / 100;
+  const out: Fine[] = [];
+  const text = words.map((w) => extent(w));
+  const block = text.length ? around(text) : undefined;
+  const hero = focal && extent(focal);
+  const margin = 6 * S;
+  const add = (x: number, y: number, size: number, rot: number, rank: number): boolean => {
+    const e = { x, y, w: size, h: size };
+    if (x < margin + size / 2 || x > card.w - margin - size / 2 || y < margin + size / 2 || y > card.h - margin - size / 2) return false;
+    if (block && overlapArea({ ...e, w: size + 4 * S, h: size + 4 * S }, block) > 0) return false;
+    // never on each other: an even row, or none
+    if (out.some((q) => Math.hypot(q.x - x, q.y - y) < 0.42 * (q.size + size))) return false;
+    out.push({ x, y, size, rot, rank });
+    return true;
+  };
+  if (recipe.id === 'wreath' && block) {
+    const rx = card.w / 2 - margin - 6 * S, ry = Math.min(card.h / 2 - margin - 6 * S, rx * 1.25);
+    // the free stretches of the ring (the main thing and the words may interrupt it), each filled from end to end with
+    // one and the same gap, and alike from both ends
+    const N = 720, near = 10 * S;
+    const at = (i: number, wide = 1): [number, number, number] => { const a = (i / N) * 2 * Math.PI - Math.PI / 2; return [card.w / 2 + Math.cos(a) * rx * wide, block.y + Math.sin(a) * ry * wide, a]; };
+    const free = Array.from({ length: N }, (_, i) => {
+      const [x, y] = at(i), e = { x, y, w: near, h: near };
+      return (!hero || overlapArea(e, hero) <= 0.02 * near * near) && overlapArea({ x, y, w: near + 3 * S, h: near + 3 * S }, block) === 0 &&
+        y - near * 0.6 > margin && y + near * 0.6 < card.h - margin;
+    });
+    const step = (i: number): number => { const [x, y] = at(i), [u, v] = at(i + 1); return Math.hypot(u - x, v - y); };
+    const sizes = (n: number, k: number, closed: boolean): number => [12, 8, 10, 7][(closed ? k : Math.min(k, n - 1 - k)) % 4] * S;
+    const start = free.indexOf(false);
+    const closed = start < 0;
+    for (let i = 0; i < N; ) {
+      const from = closed ? 0 : start + i;
+      let to = from;
+      while (to < from + N && free[to % N]) to++;
+      i += to - from + 1;
+      let long = 0;
+      for (let k = from; k < to - (closed ? 0 : 1); k++) long += step(k);
+      if (long < 14 * S) continue;
+      const need = (n: number): number => { let t = 0; for (let k = 0; k < (closed ? n : n - 1); k++) t += (sizes(n, k, closed) + sizes(n, (k + 1) % n, closed)) / 2; return t; };
+      let n = closed ? 4 : 2;
+      while (need(n + (closed ? 4 : 1)) + (n + (closed ? 4 : 0)) * 2.6 * S <= long) n += closed ? 4 : 1;
+      const gap = (long - need(n)) / (closed ? n : n - 1);
+      let k = 0, gone = 0, next = 0;
+      for (let q = from; q <= to && k < n; q++) {
+        if (gone >= next - 1e-6 || q === to) {
+          const [x, y, a] = at(q % N, k % 2 ? 0.97 : 1.02);
+          add(x, y, sizes(n, k, closed), a + Math.PI / 2, k % 4);
+          next += (sizes(n, k, closed) + sizes(n, (k + 1) % n, closed)) / 2 + gap;
+          k++;
+        }
+        gone += step(q);
+      }
+    }
+  } else if (!hero) {
+    if (!block) return out;
+    for (const dir of [-1, 1]) {
+      const y = block.y + dir * (block.h / 2 + 11 * S);
+      for (let k = -4; k <= 4; k++) add(card.w / 2 + Math.sign(k) * (Math.abs(k) * 10 - k * k * 0.45) * S, y, (11 - Math.abs(k) * 1.6) * S, k * 0.2, Math.abs(k));
+    }
+  } else {
+    const middle = Math.abs(hero.x - card.w / 2) < 3 * S;
+    const ox = middle ? (mirrored ? -1 : 1) : hero.x < card.w / 2 ? 1 : -1;
+    const oy = block && block.y < hero.y ? 1 : -1;
+    const swag = (sx: number, sy: number, n: number, biggest: number): void => {
+      const rx = hero.w / 2 + (square ? 0 : biggest * 0.3), ry = hero.h / 2 + (square ? 0 : biggest * 0.3);
+      // every second piece is a small one between two larger, so that it reads as a spray and not as a row of buttons
+      const sizeAt = (k: number): number => biggest * (1 - (k / (n + 1)) * 0.62) * (k % 2 ? 0.6 : 1);
+      for (const dir of [1, -1]) {
+        let a = Math.atan2(sy * 0.75 * ry, sx * rx), far = 0;
+        for (let k = 0; k <= n; k++) {
+          const size = sizeAt(k);
+          if (k || dir > 0) {
+            let laid: boolean;
+            if (square) {
+              // along the two edges that meet in the corner
+              const x = hero.x + sx * (rx - (dir > 0 ? far : 0)), y = hero.y + sy * (ry - (dir > 0 ? 0 : far));
+              const off = (k % 4 === 1 ? 0.3 : k % 4 === 3 ? -0.2 : 0) * biggest;
+              laid = add(x + (dir > 0 ? 0 : sx * off), y + (dir > 0 ? sy * off : 0), size, Math.atan2(sy, sx) + dir * k * 0.35, k);
+            } else laid = add(hero.x + Math.cos(a) * rx * (k % 4 === 1 ? 1.06 : 1), hero.y + Math.sin(a) * ry * (k % 4 === 1 ? 1.06 : 1), size, a + (dir * Math.PI) / 2, k);
+            // the arm ends where something is in the way: no hole in the row
+            if (!laid && k) break;
+          }
+          // the same gap between all of them, measured along the curve
+          const step = (size + sizeAt(k + 1)) / 2 + 0.6 * S;
+          far += step;
+          for (let i = 0; i < 12; i++) a += (dir * step) / 12 / Math.hypot(rx * Math.sin(a), ry * Math.cos(a));
+        }
+      }
+    };
+    swag(ox, oy, square ? 6 : 7, 17 * S);
+    swag(-ox, -oy, 2, 9 * S);
+  }
+  return out.sort((a, b) => a.size - b.size);
 }
 
 /** Pieces stand clear of the words, and either clearly apart or clearly overlapping each other. */

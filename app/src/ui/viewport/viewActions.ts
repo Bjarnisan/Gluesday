@@ -48,22 +48,26 @@ export function fitRect(): [number, number, number, number] {
 /** A key that changes when fitRect does (the Viewport refits on it). */
 export function fitKey(p: Parameters<typeof layoutOf>[0]): string {
   const lay = layoutOf(p);
-  return lay.presentAs === 'print' ? lay.frameRect.join(',') : `card ${p.canvas.widthPx}x${p.canvas.heightPx}`;
+  const pages = (p as { opening?: unknown }).opening ? ' pages' : ''; // (the page strip takes room from the bottom)
+  return (lay.presentAs === 'print' ? lay.frameRect.join(',') : `card ${p.canvas.widthPx}x${p.canvas.heightPx}`) + pages;
 }
 
 /** Fit the whole card (or print) into the viewport. */
 export function zoomToFit(margin = 44): void {
-  zoomToRect(fitRect(), margin);
+  // a card with pages has its page strip at the bottom: the card is fitted above it
+  const strip = typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('.page-strip');
+  const taken = strip?.offsetParent ? strip.offsetParent.clientHeight - strip.offsetTop : 0;
+  zoomToRect(fitRect(), margin, Math.max(margin, taken + 10));
 }
 
 /** Fit a rectangle (canvas px) into the viewport. */
-export function zoomToRect([x0, y0, x1, y1]: readonly [number, number, number, number], margin = 44): void {
+export function zoomToRect([x0, y0, x1, y1]: readonly [number, number, number, number], margin = 44, bottom = margin): void {
   cancelSmoothZoom();
   const fw = x1 - x0;
   const fh = y1 - y0;
   const { w, h } = size();
-  const z = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.min((w - margin * 2) / fw, (h - margin * 2) / fh)));
-  useStore.getState().setUi({ zoom: z, panX: (w - fw * z) / 2 - x0 * z, panY: (h - fh * z) / 2 - y0 * z });
+  const z = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.min((w - margin * 2) / fw, (h - margin - bottom) / fh)));
+  useStore.getState().setUi({ zoom: z, panX: (w - fw * z) / 2 - x0 * z, panY: (h + margin - bottom - fh * z) / 2 - y0 * z });
 }
 
 /** Zoom keeping the screen point (sx, sy) (viewport px) fixed; default = viewport centre. Ends any glide in progress. */
