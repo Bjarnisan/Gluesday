@@ -39,6 +39,7 @@ import { tapePressedTop } from './tapePress';
 import { DESK_FS, DESK_UNIFORMS, DESK_VS } from './shaders/desk';
 import { deskCaptureFor, deskFrameUniforms, deskLightFor, surfaceForView } from './deskPass';
 import { isWorkingView } from '../engine/workingView';
+import type { DeskTop } from '../desk/top';
 import type { WorkSurface } from './workSurface';
 import { facetData } from '../three/material/noise';
 import { BAKE_FS, CRUMPLE_BAKE_FS, FULLSCREEN_VS, PAPER2_BAKE_FS, PRESENT_FS, PRESENT_VIEW_FS, PRESENT_VS } from './shaders/finish';
@@ -165,6 +166,8 @@ export interface ViewState {
   workSurface?: WorkSurface;
   /** Tilted look at the card (3D render modes only, engine/renderModes.ts). Absent = straight down. */
   orbit?: { yawDeg: number; tiltDeg: number; zoom: number };
+  /** What lies on the desk beside the card, for the tilted look only (desk/top.ts); straight down it is painted over the viewport. */
+  desk?: DeskTop;
 }
 
 export interface RenderResult {
@@ -777,6 +780,9 @@ export class Renderer {
   }
 
   // ---- a crumpled card: its wavy outline (render/edgeWarp.ts)
+  creasesSoon(): Promise<unknown> {
+    return Promise.all([CreasePass.soon(this.kit), EdgeWarp.soon(this.kit)]);
+  }
   private edges(): EdgeWarp {
     return (this.edgeWarp ??= new EdgeWarp(this.kit, this.floatTargets));
   }

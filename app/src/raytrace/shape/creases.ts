@@ -1,0 +1,132 @@
+/**
+ * A crumpled card for the final picture. What is baked (crumple/bake.ts) holds the paper twice: its slopes, with every fold drawn out
+ * sharp and the fine line it leaves, which is what the flat view lights; and its height, straight from the simulation's mesh, with
+ * the mesh's facets and without those lines. A real sheet built on that height looked like heavy cloth. Here the height is made to
+ * fit the slopes: least squares, held to the baked height over anything longer than `HOLD_MM`, so the sheet stands as high as it did.
+ */
+import type { CreaseMap } from '../../crumple/bake';
+import { creaseHeights } from '../../crumple/heights';
+import { creaseMap } from '../../crumple/maps';
+import { creaseView } from '../../crumple/record';
+import type { Project } from '../../model/types';
+import { toSrgb } from '../../three/render/mixing';
+import type { Folds } from '../../three/scene3d/photo';
+
+const HOLD_MM = 4;
+const ROUNDS = 70, OVER = 1.75;
+/** Where the paper turns this fast (slope per mm) there is a fold, and the mesh is fine so far around it (map texels). */
+const TURN = 0.22, AROUND = 2;
+
+interface Sharp { map: CreaseMap; folds: Uint8Array }
+const made = new WeakMap<CreaseMap, Sharp>();
+
+/** The same map with a height that fits its slopes, and where its folds are. `mmPerPx`: of a texel. */
+export function* sharpen(m: CreaseMap, mmPerPx: number): Generator<void, Sharp> {
+  const old = made.get(m);
+  if (old) return old;
+  const { width: w, height: h, data: d } = m, n = w * h, hold = (mmPerPx / HOLD_MM) ** 2;
+  const z = new Float32Array(n), want = new Float32Array(n);
+  for (let k = 0; k < n; k++) z[k] = d[4 * k + 2];
+  // (half steps between texels, so that what flows into one flows out of the next)
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const k = y * w + x;
+    let s = hold * z[k];
+    if (x + 1 < w) s -= 0.5 * mmPerPx * (d[4 * k] + d[4 * k + 4]);
+    if (x > 0) s += 0.5 * mmPerPx * (d[4 * k] + d[4 * k - 4]);
+    if (y + 1 < h) s -= 0.5 * mmPerPx * (d[4 * k + 1] + d[4 * (k + w) + 1]);
+    if (y > 0) s += 0.5 * mmPerPx * (d[4 * k + 1] + d[4 * (k - w) + 1]);
+    want[k] = s;
+  }
+  for (let r = 0; r < 2 * ROUNDS; r++) {
+    if (r % 8 === 7) yield;
+    for (let y = 0; y < h; y++) {
+      const up = y > 0, low = y + 1 < h;
+      for (let x = (y + r) & 1; x < w; x += 2) {
+        const k = y * w + x;
+        let s = want[k], c = hold;
+        if (x > 0) { s += z[k - 1]; c++; }
+        if (x + 1 < w) { s += z[k + 1]; c++; }
+        if (up) { s += z[k - w]; c++; }
+        if (low) { s += z[k + w]; c++; }
+        z[k] += OVER * (s / c - z[k]);
+      }
+    }
+  }
+  yield;
+  const data = d.slice(), folds = new Uint8Array(n);
+  for (let k = 0; k < n; k++) data[4 * k + 2] = z[k];
+  const turn = 2 * mmPerPx * TURN;
+  for (let y = 1; y + 1 < h; y++) for (let x = 1; x + 1 < w; x++) {
+    const o = 4 * (y * w + x), r = 4 * w;
+    if (Math.hypot(d[o + 4] - d[o - 4], d[o + 5] - d[o - 3], d[o + r] - d[o - r], d[o + r + 1] - d[o - r + 1]) < turn) continue;
+    for (let b = Math.max(0, y - AROUND); b <= Math.min(h - 1, y + AROUND); b++) folds.fill(1, b * w + Math.max(0, x - AROUND), b * w + Math.min(w, x + AROUND + 1));
+  }
+  const out = { map: { ...m, data }, folds };
+  made.set(m, out);
+  return out;
+}
+
+/** The white core of printed paper (display values), as in the flat view (render/shaders/crease.ts). */
+const CORE = [0.86, 0.82, 0.74].map((v) => v ** 2.2);
+const hash = (x: number, y: number): number => { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return v - Math.floor(v); };
+function noise(x: number, y: number): number {
+  const i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b);
+  return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v;
+}
+/** Where the print broke, over the whole card: colour times coverage, and coverage. Null: nowhere. */
+const cracked = new WeakMap<CreaseMap, { width: number; height: number; data: Uint8Array } | null>();
+function* cracksOf(maps: readonly CreaseMap[], W: number, fx: boolean, fy: boolean): Generator<void, { width: number; height: number; data: Uint8Array } | null> {
+  const m = maps[maps.length - 1], known = m && cracked.get(m);
+  if (known !== undefined) return known;
+  if (!m) return null;
+  const fine = Math.min(2, 3000 / Math.max(m.width, m.height)), w = Math.round(m.width * fine), h = Math.round(m.height * fine), mm = W / w, soft = 0.6 * mm, data = new Uint8Array(4 * w * h);
+  let any = false;
+  for (let y = 0; y < h; y++) {
+    if (y % 128 === 127) yield;
+    for (let x = 0; x < w; x++) {
+      const u = ((fx ? w - 1 - x : x) + 0.5) / w, v = ((fy ? h - 1 - y : y) + 0.5) / h;
+      let d = Infinity;
+      for (const q of maps) {
+        const a = Math.min(q.width - 1.001, Math.max(0, u * q.width - 0.5)), b = Math.min(q.height - 1.001, Math.max(0, v * q.height - 0.5)), i = Math.floor(a), j = Math.floor(b), o = 4 * (j * q.width + i) + 3, r = 4 * q.width, s = a - i, t = b - j;
+        d = Math.min(d, (q.data[o] * (1 - s) + q.data[o + 4] * s) * (1 - t) + (q.data[o + r] * (1 - s) + q.data[o + r + 4] * s) * t);
+      }
+      if (d > 0.35) continue;
+      // chipped into flakes: gaps along the fold, ragged sides
+      const X = u * w * mm, Y = v * h * mm;
+      d += (noise(X * 6.5, Y * 6.5) - 0.5) * 0.26 + (noise(X * 1.7 + 7, Y * 1.7 + 7) - 0.35) * 0.3;
+      const c = Math.min(1, Math.max(0, 0.5 - d / (2 * soft)));
+      if (c < 0.02) continue;
+      const o = 4 * (y * w + x), tone = 0.88 + 0.2 * noise(X * 11, Y * 11);
+      for (let k = 0; k < 3; k++) data[o + k] = Math.round(255 * toSrgb(Math.min(1, CORE[k] * tone) * c));
+      data[o + 3] = Math.round(255 * c);
+      any = true;
+    }
+  }
+  const out = any ? { width: w, height: h, data } : null;
+  cracked.set(m, out);
+  return out;
+}
+
+/** The heights the final picture builds its sheets on; null without creases. */
+export function* foldsOf(p: Project): Generator<void, Folds | null> {
+  const sharp = new Map<CreaseMap, Sharp>(), W = (p.canvas.widthPx * 25.4) / p.canvas.dpi, H = (p.canvas.heightPx * 25.4) / p.canvas.dpi;
+  for (const id of p.crease?.sheets ?? []) {
+    const m = creaseMap(id);
+    if (m) sharp.set(m, yield* sharpen(m, W / m.width));
+  }
+  const heights = creaseHeights(p, (m) => sharp.get(m)?.map ?? m);
+  if (!heights) return null;
+  const { fx, fy } = p.crease ? creaseView(p.crease, p.opening?.open, p.opening?.fold) : { fx: false, fy: false };
+  const all = [...sharp.values()];
+  const cracks = yield* cracksOf(all.map((q) => q.map), W, fx, fy);
+  return {
+    ...heights,
+    cracks,
+    sharp: (x, y) => {
+      const u = fx ? 1 - x / W : x / W, v = fy ? 1 - y / H : y / H;
+      if (!(u >= 0 && v >= 0 && u < 1 && v < 1)) return false;
+      for (const { map: m, folds } of all) if (folds[Math.floor(v * m.height) * m.width + Math.floor(u * m.width)]) return true;
+      return false;
+    },
+  };
+}

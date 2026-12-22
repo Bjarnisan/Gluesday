@@ -30,6 +30,8 @@ import { SheetSet } from './sheets';
 import { DecalPainter } from './decals';
 import { FlatPainter } from './flat';
 import { Table } from './table';
+import { DeskThings } from './desk';
+import type { DeskTop } from '../../desk/top';
 
 /** Passes of a settled viewport picture, of a kept export, of a small preview and of a viewport native-raster picture. */
 export const PASSES = { view: 64, final: 96, preview: 12, native: 24 } as const;
@@ -119,6 +121,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   private ring = new EdgeRing(this.lights.u);
   private ringLight: RingLight = { k: 0, dir: [0, 0, 1], soft: 0 };
   private table = new Table(this.lights.u);
+  /** Beside the card, in the tilted view only. */
+  private desk = new DeskThings(this.lights.u);
   private decals: DecalPainter;
   private flats: FlatPainter;
   private noise3: THREE.ExternalTexture | null = null;
@@ -142,7 +146,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
    * whose moved meshes have a new meshVersion. When only `key` changes nothing is built again. `layers`: what the films and flat pictures
    * of sheets it adds are painted from, when their layers are not in the picture's own input.
    */
-  pose?: { key: string; layers?: RenderLayer[]; apply(scene: Scene3D, input: RenderInput, light: LightInfo): Scene3D };
+  pose?: { key: string; layers?: RenderLayer[]; desk?: readonly [number, number]; apply(scene: Scene3D, input: RenderInput, light: LightInfo): Scene3D };
   /** Passes wanted now, and whether they may be spread over frames. */
   private want: { passes: number; spread: boolean; first?: number } = { passes: PASSES.view, spread: true };
   private pending: { n: number; of: number } | null = null;
@@ -162,6 +166,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.world.matrixWorldAutoUpdate = false;
     this.world.add(this.sheets.group);
     this.world.add(this.table.mesh);
+    this.world.add(this.desk.group);
     this.decals = new DecalPainter(this.kit, this.glue);
     this.flats = new FlatPainter(this.kit, (input, reg) => this.standardScene(input, reg), (f) => this.disposeFrame(f), () => !!this.pieceWait());
     const mat = new THREE.ShaderMaterial({
@@ -198,6 +203,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     // (only a hole burnt through: the cutting mat lies there, as in the flat view)
     this.setTable(scene, project, onTable ? (layoutOf(project).surround === 'table' ? project.background.surface : 'cutting-mat') : null, 200);
     this.sheets.showCardEdge(onTable);
+    this.desk.show(null);
     const k = 25.4 / project.canvas.dpi;
     const b: Bounds2 = { x0: reg.cx0 * k, x1: reg.cx1 * k, y0: -reg.cy1 * k, y1: -reg.cy0 * k };
     const c = this.ortho;
@@ -500,7 +506,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.pending = null;
     // (a card that is opening is another scene in every frame: one pass each, or it stutters)
     if (opts.interacting && this.pose) this.want.first = 1;
-    const tilt = this.drawTilted(input, view.orbit, w, h, w / h, 12);
+    const tilt = this.drawTilted(input, view.orbit, w, h, w / h, 12, view.desk);
     if (opts.interacting) this.pending = null;
     const { frame, capture } = this.photograph(input, tilt);
     // the card composite draws it one to one over the whole canvas ('print': no fading margin); only VHS brings a screen look
@@ -540,7 +546,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   }
 
   /** Draws the card from the side into a picture of w x h. `window`: the shape of the window the view is seen in (OrbitShot.aspect). */
-  private drawTilted(input: RenderInput, orbit: OrbitView, w: number, h: number, window: number, pxPerMm: number): Tilted {
+  private drawTilted(input: RenderInput, orbit: OrbitView, w: number, h: number, window: number, pxPerMm: number, desk?: DeskTop): Tilted {
     const { project } = input;
     const cardThick = project.background.paper.thicknessMm ?? getPaperType(project.background.paper.type).thicknessMm;
     const { light, cam } = this.sceneLight(input, cardThick);
@@ -548,6 +554,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     // (without a table of its own the card lies on the work mat, as in the straight-down view)
     this.setTable(scene, project, layoutOf(project).surround === 'table' ? project.background.surface : 'cutting-mat', 900);
     this.sheets.showCardEdge(true);
+    this.desk.show(desk ?? null, this.pose?.desk, this.ringLight.dir, this.pose && scene.sheets.filter((s) => s.kind === 'card').map((s) => s.mesh));
     const { yawDeg, tiltDeg, zoom } = orbit;
     const c = this.eye;
     const yaw = (yawDeg * Math.PI) / 180, tilt = (tiltDeg * Math.PI) / 180;
@@ -573,7 +580,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     };
     const m = 20;
     const lit: Bounds2 = { x0: -m, x1: scene.widthMm + m, y0: -scene.heightMm - m, y1: m };
-    const sum = this.accumulate(scene, `orbit|${yawDeg.toFixed(2)}|${tiltDeg.toFixed(2)}|${zoom.toFixed(3)}|${c.fov.toFixed(3)}`, w, h, aim, lit);
+    const sum = this.accumulate(scene, `orbit|${yawDeg.toFixed(2)}|${tiltDeg.toFixed(2)}|${zoom.toFixed(3)}|${c.fov.toFixed(3)}|${desk?.version ?? ''}`, w, h, aim, lit);
     return { sum, light, cardThick };
   }
 
@@ -631,6 +638,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.decals.dispose();
     this.flats.dispose();
     this.table.dispose();
+    this.desk.dispose();
     this.lights.dispose();
     this.freeTilted();
     this.freeTargets();

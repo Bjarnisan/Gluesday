@@ -34,6 +34,7 @@ fn skySample(u: vec2f, v: vec2f) -> vec3f {
   let g = (vec2f(f32(i % SKY_N), f32(i / SKY_N)) + v) / f32(SKY_N) * 2.0 - 1.0; let p = vec2f(g.x + g.y, g.x - g.y) * 0.5;
   return normalize(vec3f(p, max(1e-5, 1.0 - abs(p.x) - abs(p.y))));
 }
+struct Shade { org: vec3f, far: f32, to: vec3f, light: vec3f };
 fn disc(u: vec2f) -> vec2f { let r = sqrt(u.x); let a = 2.0 * PI * u.y; return r * vec2f(cos(a), sin(a)); }
 `;
 
@@ -44,6 +45,12 @@ export const PHOTO_CAMERA = /* wgsl */ `
       let onLens = disc(rand2()) * P.lens.x;
       o = P.eye + normalize(P.camRight) * onLens.x + normalize(P.camDown) * onLens.y; d = normalize(sharp - o);`;
 
+/** The two shadow rays of a stretch of the path, to a lamp and to the room: worked out first, then followed in one place (each place
+ *  that searches makes the driver build the search once more, which takes seconds the first time). light: what comes if nothing is in the way. */
+export const PHOTO_SHADES = /* wgsl */ `      var shades: array<Shade, 2>;
+`;
+export const PHOTO_LAMP = 'shades[0] = Shade(org, r * 0.99999, wi, thr * f * gain);';
+
 /** The room as a light source: one more shadow ray, weighed against the scattered ray that may find it too. */
 export const PHOTO_SKY = /* wgsl */ `
       {
@@ -51,37 +58,69 @@ export const PHOTO_SKY = /* wgsl */ `
         var pb = 0.0; let f = evalSurf(s, wo, wi, &pb);
         if (ps > 0.0 && max(f.x, max(f.y, f.z)) > 0.0) {
           let org = select(down, up, dot(wi, ng) > 0.0);
-          if (traceRay(org, wi, 0.0, 1e29, true, NONE).tri == NONE && fibresLet(p, wi, ng)) {
-            let through = open;
-            // (a lamp hides the wall behind it)
-            if (lampHit(org, wi, 1e29).w == 0.0) { L += min(thr * f * skyL(wi) * (ps / (ps * ps + pb * pb)) * through, vec3f(P.clampL)); }
-          }
+          // (a lamp hides the wall behind it)
+          if (lampHit(org, wi, 1e29).w == 0.0) { shades[1] = Shade(org, 1e29, wi, thr * f * skyL(wi) * (ps / (ps * ps + pb * pb))); }
         }
+      }
+      for (var k = 0; k < 2; k++) {
+        let q = shades[k]; if (q.far <= 0.0) { continue; }
+        if (traceRay(q.org, q.to, 0.0, q.far, true, NONE).tri == NONE && fibresLet(p, q.to, ng)) { L += min(q.light * open, vec3f(P.clampL)); }
       }`;
 
 /**
  * The picture as the camera gives it: exposure is in the light already (white card = 1), here come the darker corners of the lens and
  * the curve: more contrast round the middle, a soft shoulder up to white, dark that is really dark. It works on the brightest channel
  * mostly, so that a strong red stays the red it is and does not turn pink. White paper by a window is a hair warm.
+ *
+ * Then the sensor and the phone behind it. Grain as measured in photos of paper on tables (the smoothest places of 70 of them, the calmer
+ * quarter): one to one and a half steps of 255 where it is dark, next to none on white, neighbouring dots a little alike. And the phone's
+ * sharpening: a narrow edge gets a trace of an outline. No blur is added.
  */
 export const PHOTO_PRESENT_WGSL = /* wgsl */ `
-struct V { size: vec2u, corner: f32, filtered: f32 };
+struct V { size: vec2u, corner: f32, filtered: f32, sensor: f32, seed: f32, pad0: f32, pad1: f32 };
 @group(0) @binding(0) var<uniform> V0: V;
 @group(0) @binding(1) var<storage, read> img: array<vec4f>;
 @group(0) @binding(2) var<storage, read> aux: array<vec4f>;
 @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(f32((i << 1u) & 2u) * 2.0 - 1.0, f32(i & 2u) * 2.0 - 1.0, 0.0, 1.0); }
-fn roll(y: f32) -> f32 { let x = 0.42 * pow(max(y, 0.0) / 0.42, 1.2); let k = 0.62; if (x <= k) { return x; } let r = 1.0 - k; return k + r * (1.0 - exp(-(x - k) / r)); }
+fn roll(y: f32) -> f32 { let x = 0.42 * pow(max(y, 0.0) / 0.42, 1.2); let k = 0.74; if (x <= k) { return x; } let r = 1.0 - k; return k + r * (1.0 - exp(-(x - k) / r)); }
 fn dither(p: vec2u) -> f32 { var x = (p.x * 0x9e3779b1u) ^ (p.y * 0x85ebca77u); x ^= x >> 15u; x *= 0x2c1b3c6du; x ^= x >> 12u; x *= 0x297a2d39u; x ^= x >> 15u; return f32(x) * 2.3283064365386963e-10 - 0.5; }
-@fragment fn fs(@builtin(position) p: vec4f) -> @location(0) vec4f {
-  let q = min(vec2u(p.xy), V0.size - 1u); let i = q.y * V0.size.x + q.x;
-  let e = (p.xy / vec2f(V0.size) - 0.5) * vec2f(V0.size) / length(vec2f(V0.size)) * 2.0;
+/** What the camera makes of the light at a dot. */
+fn developed(at: vec2i) -> vec3f {
+  let q = vec2u(clamp(at, vec2i(0), vec2i(V0.size) - 1)); let i = q.y * V0.size.x + q.x;
+  let e = ((vec2f(q) + 0.5) / vec2f(V0.size) - 0.5) * vec2f(V0.size) / length(vec2f(V0.size)) * 2.0;
   var c = max(img[i].rgb, vec3f(0.0)) / select(max(1.0, aux[i * 2u + 1u].w), 1.0, V0.filtered > 0.5) * (1.0 - V0.corner * dot(e, e)) * vec3f(1.015, 1.0, 0.968);
   let top = max(max(c.r, c.g), max(c.b, 1e-6));
   let each = vec3f(roll(c.r), roll(c.g), roll(c.b)); let whole = c * roll(top) / top;
   c = clamp(mix(whole, each, 0.35), vec3f(0.0), vec3f(1.0));
   // a breath more depth in the darks, as any camera's curve has
   c = c * (c + 0.035) / (c + 0.05) * (1.05 / 1.035);
-  let s = select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c <= vec3f(0.0031308));
+  return select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c <= vec3f(0.0031308));
+}
+const LUM = vec3f(0.299, 0.587, 0.114);
+const EDGE = 0.3;           // of the difference to its surroundings a dot gets on top,
+const EDGE_MOST = 0.022;    // but no more than this
+const GRAIN = 1.5;          // steps of 255
+const GRAIN_COLOUR = 0.35;  // of that, in each colour by itself
+/** Even noise with the spread of a bell curve of width 1, one number for the light and two for the colour. */
+fn grain(p: vec2i) -> vec3f {
+  let q = vec2u(p + 7) + vec2u(u32(V0.seed) * 131u, u32(V0.seed) * 71u);
+  return (vec3f(dither(q), dither(q + vec2u(50021u, 7u)), dither(q + vec2u(13u, 60013u))) + vec3f(dither(q + vec2u(9001u, 3001u)), dither(q + vec2u(4003u, 20011u)), dither(q + vec2u(31013u, 17u)))) * 2.4495;
+}
+@fragment fn fs(@builtin(position) p: vec4f) -> @location(0) vec4f {
+  let q = min(vec2u(p.xy), V0.size - 1u); let at = vec2i(q);
+  var s = developed(at);
+  if (V0.sensor > 0.0) {
+    var wide = 0.0; var ws = 0.0; var g = vec3f(0.0); var gc = vec3f(0.0);
+    for (var y = -2; y <= 2; y++) { for (var x = -2; x <= 2; x++) {
+      let r2 = f32(x * x + y * y); let w = exp(-r2 / 2.6); wide += w * dot(developed(at + vec2i(x, y)), LUM); ws += w;
+      if (r2 < 2.5) { g += grain(at + vec2i(x, y)) * select(select(0.1, 0.32, r2 < 1.5), 1.0, r2 < 0.5); }
+    } }
+    let y0 = dot(s, LUM); let edge = (y0 - wide / ws) * EDGE;
+    s += clamp(edge, -EDGE_MOST, EDGE_MOST) * V0.sensor;
+    // (0.834: the 3 x 3 dots above add up to a spread of 1.2)
+    let much = GRAIN * (0.45 + 0.55 * smoothstep(0.0, 0.18, y0)) * sqrt(max(0.0, 1.0 - y0)) * 0.834 / 255.0 * V0.sensor;
+    s += much * (vec3f(g.x) + GRAIN_COLOUR * vec3f(g.y, -0.5 * (g.y + g.z), g.z));
+  }
   return vec4f(s + dither(q) / 255.0, 1.0);
 }
 `;

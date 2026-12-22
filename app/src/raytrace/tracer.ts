@@ -15,6 +15,7 @@ import { breathe, heavy } from './photo/heavy';
 import { PHOTO_PRESENT_WGSL } from './photo/wgsl';
 import { matsFrom, PhotoMatter } from './matter/photoMatter';
 import { photoMaterial } from './matter/table';
+import { missing, NEEDS, type Need } from './photo/needs';
 import type { Quality } from './quality';
 import { denoiseWgsl, LIGHT_FLOATS, MATERIAL_FLOATS, MAX_LIGHTS, PARAMS_BYTES, PRESENT_WGSL, traceWgsl } from './shaders';
 
@@ -115,6 +116,8 @@ export class RayTracer {
     private readonly presentPipe: GPURenderPipeline,
     private readonly sampler: GPUSampler,
     readonly quality: Quality,
+    /** Photo: what its shader knows. */
+    private readonly needs: ReadonlySet<Need>,
   ) {
     if (quality === 'photo') {
       this.matter = new PhotoMatter(device);
@@ -135,7 +138,8 @@ export class RayTracer {
     });
   }
 
-  static async create(quality: Quality = 'live'): Promise<RayTracer> {
+  /** `needs`: what the photo's shader must know (photo/needs.ts); a card that needs more is another tracer. */
+  static async create(quality: Quality = 'live', needs: ReadonlySet<Need> = new Set(NEEDS)): Promise<RayTracer> {
     const problem = await webgpuProblem();
     if (problem) throw new RayTraceUnavailable(problem);
     const adapter = (await navigator.gpu.requestAdapter())!;
@@ -151,7 +155,7 @@ export class RayTracer {
       if (bad.length) throw new Error(`${label}: ${bad.map((x) => `${x.lineNum}:${x.linePos} ${x.message}`).join('\n')}`);
       return m;
     };
-    const [t, d, p] = await Promise.all([mod(traceWgsl(quality), 'trace'), mod(denoiseWgsl(quality), 'denoise'), mod(quality === 'photo' ? PHOTO_PRESENT_WGSL : PRESENT_WGSL, 'present')]);
+    const [t, d, p] = await Promise.all([mod(traceWgsl(quality, needs), 'trace'), mod(denoiseWgsl(quality), 'denoise'), mod(quality === 'photo' ? PHOTO_PRESENT_WGSL : PRESENT_WGSL, 'present')]);
     const [tp, dp, pp] = await Promise.all([
       device.createComputePipelineAsync({ layout: 'auto', compute: { module: t, entryPoint: 'main' } }),
       device.createComputePipelineAsync({ layout: 'auto', compute: { module: d, entryPoint: 'main' } }),
@@ -159,7 +163,7 @@ export class RayTracer {
     ]);
     await textures;
     const i = adapter.info;
-    return new RayTracer(device, [i.vendor, i.architecture, i.device, i.description].filter(Boolean).join(' '), tp, dp, pp, device.createSampler({ magFilter: 'linear', minFilter: 'linear' }), quality);
+    return new RayTracer(device, [i.vendor, i.architecture, i.device, i.description].filter(Boolean).join(' '), tp, dp, pp, device.createSampler({ magFilter: 'linear', minFilter: 'linear' }), quality, needs);
   }
 
   /** Uploads the scene and restarts. `ready`: what of it was made beforehand, off the main thread or bit by bit. */
@@ -167,6 +171,8 @@ export class RayTracer {
     const dev = this.device;
     const t0 = performance.now();
     if (scene.lights.length + (scene.rigLights?.length ?? 0) > MAX_LIGHTS) throw new Error(`At most ${MAX_LIGHTS} lamps`);
+    const lacks = this.quality === 'photo' ? missing(this.needs, scene.materials) : [];
+    if (lacks.length) throw new Error(`This shader was built without: ${lacks.join(', ')}`); // (never a picture with something left out)
     this.sceneRes.forEach((r) => r.destroy());
     this.sceneRes = [];
     const p = ready.sheets ?? packSheets(scene.meshes, sheetFlags(scene.materials));
@@ -314,6 +320,8 @@ export class RayTracer {
   bright = 1;
   /** Photo: how much darker the corners of the picture are (the lens), 0..1. */
   corner = 0;
+  /** Photo: how much of a phone's camera shows, 0..1: a little grain where it is dark, its sharpening. */
+  sensor = 0;
   private topMm = 1;
 
   /** Same sheets, another part of the card (or another camera) or size. Restarts. */
@@ -445,10 +453,10 @@ export class RayTracer {
 
   private draw(enc: GPUCommandEncoder, view: GPUTextureView, denoised: boolean): void {
     const src = denoised ? this.denoise(enc, this.samples) : this.img!.acc;
-    const ub = this.device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true });
+    const ub = this.device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true });
     const m = ub.getMappedRange();
     new Uint32Array(m).set([this.width, this.height]);
-    if (this.quality === 'photo') new Float32Array(m).set([this.corner, denoised ? 1 : 0], 2);
+    if (this.quality === 'photo') new Float32Array(m).set([this.corner, denoised ? 1 : 0, this.sensor, ((this.scene!.seed ?? 0) >>> 0) % 65521], 2);
     else new Float32Array(m)[2] = denoised ? 1 : 1 / this.samples;
     ub.unmap();
     const pass = enc.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });

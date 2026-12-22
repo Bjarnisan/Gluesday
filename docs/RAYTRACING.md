@@ -189,7 +189,9 @@ light over an eye is left out.
   relief is still painted for the card's light, and glue ridges throw no shadow.
 - Poured glitter keeps its painted colours, and each flake also gets a mirror of its own direction (`flakeSkin` in `films.ts`), so glints
   move with the tilt. The mirrors are not the very flakes that were painted. The glints of clear stickers are still painted.
-- Cotton wool has no real light inside it. Its walls away from the lamp are lit as if they faced up, and its loose fibres shade half as much.
+- Cotton wool has no real light inside it in the live picture. Its walls away from the lamp are lit as if they faced up, and its loose
+  fibres shade half as much. In a photo it is a cloud (`matter/wool.ts`): light goes in, is turned from fibre to fibre and comes out
+  elsewhere, its outside is thin haze, and loose fibres curl on it. How deep a point lies is looked up in a map of its heights.
 - On a folded corner the print on its hidden side does not tint the light that comes through.
 - The thin ghost of the back print, and paler paper at grazing angles.
 - The halftone cell size is one value for all pieces.
@@ -247,15 +249,46 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   skill; God-like keeps a tenth of it.
 - `edges.ts` replaces the smooth wall of a cut by an uneven, bulging one with a burr and loose fibres (three-sided hairs, 5-6 µm thick
   each way). It keeps the rims of both faces exactly and only stands outwards, so nothing gapes. `look.ts` holds the numbers per tool.
+- `tear.ts` is the torn edge as a shape. It asks nothing new: the piece's fields already hold both lines of a tear (`cut/tornLine.ts`), and
+  Standard draws its pale band from them, so a tear is as wide and on the same side in every mode. Between the lines the sheet has split:
+  a small step where the printed skin ends, then a gentle slope of felt: bumps of about 0.15 mm on a mesh of 0.07 mm, and some 150 short
+  fibres per mm² lying across it (`edges.ts` `felt`), with a fuzz of finer ones along the rim. Bigger lumps looked like crumbled plaster, a steep
+  slope like a bevel. `look.ts` `feltColour` keeps the hue: light takes on the dye at every fibre it meets, and yellow turned orange. Where the
+  BACK skin came away the print runs to the outline; that paper is missing from below, so the face stays up and there is air under it
+  (taken off the top, stars and letters looked like clay). Heights by eye; the colour of the band is `materials.ts`.
 - White glue brushed out on the card is a thin body too, from the same height maps as the beads (`three/scene3d/glue.ts`). Painted, it
   brought hard dark lines along its rim that no lamp in the photo made.
-- `film.ts` traces the outline of the painted tape and gives it a side as thick as the tape.
+- `film.ts` traces the outline of the painted tape and gives it a side as thick as the tape. The loose fibres painted along the edge are
+  taken off first, from the colour and from the gloss: from close by they were flat white teeth. The soft rim of the picture is kept, the traced
+  side is evened out, and the face ends exactly where the side stands (`rimOf`, read by `meetClear` in `matter/clear.ts`): each of the three
+  alone left a fine regular saw along the straight side.
+- `creases.ts` is a crumpled card. The baked creases hold the paper twice: slopes with every fold drawn out sharp (what Standard lights) and
+  the height of the simulation's mesh, blunt. Sheets built on that height looked like heavy cloth. The height is now fitted to the slopes
+  (least squares, held to the old height beyond 4 mm), the mesh is 0.32 mm fine along the folds only, and pieces that were on the card when it
+  was crumpled take the very same folds. Where print broke, the white core shows (`Scene3D.cracks`), as in Standard.
+- `onGlue.ts`: a bead is laid with a flat top and then drawn up into a dome (`matter/bead.ts`). Poured glitter was drowned in it: films now ride up on
+  the dome, and paper and craft things press it flat under them.
+- Clear film gets no side (it was a dark line), and the cloth threads painted at the torn ends of duct tape go whole: their thick bits stayed as loose crumbs.
+- The cut side of a burnt card is charred wherever the outline is no longer the card's own (`fromScene3d.ts` `charredWall`).
+- Thread and yarn have light and grooves painted in; traced light darkened them a second time. `craft.ts` `evened` takes most of the painted shade back,
+  and their sides are whole (the soft rim of the picture, drawn down the sides, was a comb of white lines).
+- A photo always shows the page that is open, as one flat sheet: folded, standing, pop-up cards and open doors are not built for it.
 - The burr's inner flank looks back over the face. Its normals must follow the winding, not "outwards": faces are one-sided, so a wrong
   one is a hole, seen as broken white lines along the cut.
 - `scripts/raytrace-shape.mjs` shoots close-ups in either quality under a low lamp.
 
-Demo card: about 440,000 triangles instead of 35,000 (torn all round: about a million). The search tree is still built in script on the
-page: 2-3 s for the first, 9 s for the second, during which the page stands still.
+Measured while a photo of 1400 x 1050 is taken, on a shared machine (memory: every buffer and texture together, highest at once; search
+tree: the worker's own time):
+
+| Card | Triangles | Memory | Search tree |
+|---|---|---|---|
+| Demo card (7 layers) | 441,000 (live 35,000) | 630 MB | 2.1-2.8 s |
+| Birthday example (13 layers) | 576,000 | 650 MB | 2.0 s |
+| Demo card, everything torn | 1,535,000, more than half of it loose fibres | 773 MB | 4.9-14.6 s |
+| Demo card three times over, a third torn, wet glue (21 layers) | 2,087,000 | 853 MB | 12-14 s |
+
+The search tree is built by a worker (`photo/heavy.ts`): the page goes on meanwhile. Where two times are given, the longer ones were taken
+with the processor almost fully taken by other programs; they have not been repeated on a quiet machine.
 
 ## Taking a photo (`raytrace/photo/`)
 
@@ -264,29 +297,47 @@ page: 2-3 s for the first, 9 s for the second, during which the page stands stil
 
 - **Light** (`light.ts`). The lamps of the Light tab keep their side, colour and strength, and become things in a room: a window with
   panes, a round shade, a flame. A lamp set very high comes down a little, a window much more: it shines along the table at about
-  30 degrees (`windowHeight`), or a white card would show neither its bow nor its surface. How much darker the far side is stands in one
-  number, `FALL_OFF` (0.1 = 10 % less light over 150 mm); the window's distance follows from it, nearly 3 m. The bend of the card comes
-  on top: together at most 25 % on a bare white card (four measured: 24, 23, 12 and 23 %). `FALL_OFF_STRONG` is a window right beside the
+  26 degrees (`windowHeight`), or a white card would show neither its bow nor its surface. How much darker the far side is stands in one
+  number, `FALL_OFF` (0.14 = 14 % less light over 150 mm); the window's distance follows from it, about 2 m. The bend of the card comes
+  on top: together at most 25 % on a bare white card (four measured in the finished picture: 24, 21, 10 and 24 %). `FALL_OFF_STRONG` is a window right beside the
   card, not used. A white sheet at the middle of the card
   gets exactly what the Light tab says, so light falls off to one side by itself. The room (the same picture the mirrors see, without
-  the lamps) gives an eighth of the light, a fifth beside a window. It is drawn from by an alias table and weighed against the scattered rays, so there are no fireflies.
+  the lamps) gives an eighth of the light. By day the window is a little warm and the room a little cool (`WINDOW_TINT`, `ROOM_TINT`). It is drawn from by an alias table and weighed against the scattered rays, so there are no fireflies.
   When the camera balances the white, 30 % of a warm lamp's colour stays: candlelight looks like candlelight.
 - **Camera** (`camera.ts`). Four ready angles. The distance follows from the card, and the camera stands on the side the light comes
-  from, so that it falls across the card (against a low window the table glares and colours go pale). `bright` is the exposure: white
-  paper comes out at about 200 to 225 of 255, as in photos of real white sheets, so there is room for light and dark on it. The lens opening follows from how much blur the furthest corner may have (0.07 % of the picture on the first angle).
+  from, so that it falls across the card (against a low window the table glares and colours go pale). `bright` is the exposure: the
+  brightest part of a white card is about 245 of 255 and nothing is clipped, as a phone does it with a white subject. The shoulder of the
+  curve begins late, or glue and the surface of the paper would drown in the white. The lens opening follows from how much blur the furthest corner may have (0.03 % of the picture on the first angle: about a pixel, so the grain of the table is sharp in front as well).
   *Only the card* is straight down, cropped to the edges, without blur. The curve adds contrast round the middle and rolls off to white.
 - **Table** (`table.ts`, `wood.ts`). The program's own surfaces with relief and shine. Wood keeps its boards, joints and tones, and
-  gets the grain of a sawn log: year rings as tilted cylinders, rows of open vessels.
+  gets the grain of a sawn log: year rings as tilted cylinders, crowded with open vessels where each year begins, pale flecks across the
+  grain where the saw ran along the pith rays, boards of different trees, a satin varnish that fills the vessels only partly. A vessel has
+  its real size, 0.05 to 0.2 mm across, one or two pixels of a photo. So the table is painted in tiles (`tiles`), each 1.6 times as fine as the
+  picture shows it there, coarse where no camera looks; before, one square was half as fine as the picture in front and the grain looked brushed on.
+  The varnish is dull enough (roughness about 0.43) that the window's light on the far side of the table leaves the wood to be seen.
 - **The job** (`job.ts`) lives outside the window, on an engine of its own (`session.ts`) with a copy of the card. The window can be
   closed; the photo goes on. *Stop and keep it* ends it early, *Cancel* drops it. If the graphics card fails, the last picture is kept.
 - **Nothing stands still while it gets ready.** The frame shows the card at once, as the program draws it but seen from the camera
   (`sketch.ts`). The search tree, the fibre mats and the paper's textures are made by workers (`heavy.ts`, same bytes as on the page; the
   page does it itself where no worker starts). Sheets are built in steps (`buildSteps`, `fromScene3DSteps`), films and textures go one by
-  one, with a pause every 40 ms (`breathe`). The shader compiles meanwhile; the first time ever that is most of the wait, later the browser
-  has it. A search for a hit is copied into every place of the shader that calls `traceRay`: do not add one lightly.
+  one, with a pause every 40 ms (`breathe`). Before a picture is read back from the graphics card, `painted` waits until it is finished, and
+  all films are read into one buffer: both used to stop the page for a second and more (waiting, and collecting garbage). To see what stops
+  the page, sample it while a timer looks for gaps. The shader compiles meanwhile; the first time ever that is most of the wait, later the browser
+  has it. A search for a hit is copied into every place of the shader that calls `traceRay`: do not add one lightly. The same goes for any
+  function called several times side by side; a loop with one call builds faster and gives the same picture.
+- **The shader holds only what the card needs** (`needs.ts`). Glue and tape, crepe, drawing, glitter, foil, glossy coats, printed dots and dull
+  glue bodies each stand between marks in the shader's text and are left out if nothing on the card is made of them. Pictures stay the same,
+  dot for dot. With all of them the driver took 26 s on a busy computer, with none 9. `needsOfCard` guesses from the project, so that the
+  driver starts at once (`ready.ts`); `needsOf` looks at the finished materials, and if the guess was short the shader is built once more
+  (`tracerFor`, before a picture is drawn). `setScene` refuses a scene with something its shader does not know: a wrong guess costs time, never
+  a part of the picture.
+  A new kind of matter with a lot of code of its own gets a mark and a line in both.
+- **The phone** (`PHOTO_PRESENT_WGSL`). A little grain, 1 to 1.5 steps of 255 where it is dark and next to none on white, as measured in photos
+  of paper on tables; and the trace of an outline that a phone's sharpening leaves. No blur. The seed is the card's. Not on small pictures
+  (made smaller, a photo loses its grain) and not on *Only the card*.
 - The small pictures of all angles share one scene; only the camera moves.
 - The same card gives the same bytes: samples are summed in fixed batches.
-- Checks: `photo.test.ts`, `heavy.test.ts`, `scripts/photo-ui.mjs` (the whole way as a first-time user), `scripts/raytrace-photo.mjs` (one picture).
+- Checks: `photo.test.ts`, `needs.test.ts`, `heavy.test.ts`, `scripts/photo-ui.mjs` (the whole way as a first-time user), `scripts/raytrace-photo.mjs` (one picture).
 
 Not done yet: adaptive sampling, an own closer look for mat, felt, linen and kraft, a hidden-tab measurement, remembering the angle in the card.
 ### Photo quality: paper as a body
@@ -299,12 +350,16 @@ Only in photo quality (`RayTracer.create('photo')`); the live shader has nothing
   comes from a table made by the same walk (`walk.ts`), so a sheet keeps the colour the app gives it (test: within 0.02).
 - **Fibres are laid one by one** (`fibres.ts`): a coarse mat for construction, watercolour and kraft paper, a fine one for printer paper and
   card. 10 mm tiles, 0.005 mm per texel, two of unlike size over each other. Fibres shade each other and take dye unevenly.
+  Under the fine mat lies the same mat once more, coarse and soft (`clumps`): bundles about 0.2 x 0.05 mm, pressed to low ridges. `swell` takes
+  out what is broader: 1 mm lumps are true to copy paper in low light, but in a photo from a chair they read as a plastered wall.
+  What is finer than about two pixels is averaged away (`matLod`), so a photo from further off has less relief, not noise. They are
+  real height, so they show in low light and are quiet from above. Printer paper has 0.8 of the relief of card.
 - **Ink** is passed once going in and once coming out, and follows the height of the fibres.
 
 What the eye decided, against real photos: how flat each paper is pressed, how uneven the dye is, and the shine of a fibre. The last is
 0.015 to 0.019, not the 0.04 of cellulose: with 0.04 every deep colour got a grey haze that photos of dyed card do not have.
 
-Getting ready takes 10 to 18 s the first time (compiling the shader is most of it, the fibre mats about 4 s). A sample costs about 1.5 to 3
+Getting ready takes 9 to 14 s the first time (compiling the shader is most of it, the fibre mats about 4 s). A sample costs about 1.5 to 3
 times a live one.
 
 **Glue and tape** (`clear.ts`, words `glue-dry`, `glue-wet`, `glue-hot`, `tape-clear`, `tape-masking`, `tape-washi`):
@@ -313,15 +368,22 @@ times a live one.
   light back, on the way in and on the way out. A glue body says how thick it is (uv.x, mm) and how far its outline is (uv.y, mm).
 - Paper that is wetted throws light against the skin from below, and more than half of it comes back down. That is why paper under dried
   glue or well pressed tape is darker and deeper in colour. Tape more than 0.1 mm off the paper has air under it, and stays pale.
-- Masking tape has its crepe as real relief (`crepe()`), not as painted light. For a photo the app's picture of a tape is painted as if
+- Masking tape has its crepe as real relief (`crepe()`), not as painted light: short folds of 1 to 2 mm that lie scattered, lean a little and are
+  steeper on one side (reference 07 crepe-roll-texture, set beside it at the same strip width). Folds in fixed columns stood in rows. For a photo the app's picture of a tape is painted as if
   the lamp hung straight above; the photo's own light does the rest.
 - **The noise filter** treats two colours on one sheet as an edge (`COLOUR_EDGE`). Without it a red line grew along the tree's trunk.
+  And it fits how light follows the slope of the paper in each neighbourhood (`RELIEF_FIT`), so relief stays and only the rest is smoothed.
+  Before, 200 samples kept 1/4 of the fine tooth but 3/5 of the lumps; now both are within 5 % of 1600 samples without a filter.
+  What a sample's choice between mirror and see-through weighed is no colour, and is kept out of what the filter puts back (`fair`): the far rim
+  of dried glue was a dotted line.
 - **Colours**: a neighbouring fibre stops some light, which then takes on the dye twice. The dye is made paler by just that much
   (`STOPPED`), so that dyed and printed paper is as rich as in the live picture.
 
 Glossy photo paper keeps the coating it has in the live picture; the photo's own room gives it a window to mirror.
 
 - A bead of white glue bulges like a drop (`bead.ts`): a flat clear top would mirror the whole window and look painted white.
+- White glue brushed out thin (`glue-smear`, `brushedOut()` in `bead.ts`) is seen by its shine: a smooth film, a low rim where the edge
+  dried first, and card below that went slightly wavy and is a few per cent darker. It is not painted darker.
 - Washi is mostly stained clear paper (`milk` = the share that is stain), so writing below shows through in the colour of the tape.
 
 **Ink** (`dyeAt()` in `body.ts`): each fibre takes a little more or less of it, the tallest tips stay paler, and edges in a print creep
@@ -331,10 +393,13 @@ Felt tip (`ink-felt`) is dye in the paper with no skin. Crayon, pencil and paint
 **Torn edges** (`tornBand()` in `materials.ts`): the pale band lies where the build says the printed skin ends (`cut/tornLine.ts`), as in
 Standard: wide on one side of a tear, nearly gone on the other. No coating there. The live picture still guesses its width.
 
-**Foil** (`foilSlope()`): the facet field of the live picture, with round creases, faces that bow and a clear lacquer that mirrors 4 % white.
+**Foil** (`foilSlope()`): the facet field of the live picture, blurred, for the large turns, and over it folds in three sizes
+(`creases()`) that are pinched where they start and run out smoothly. Slow bows, and a clear lacquer that mirrors 4 % white.
 
 **Glitter** (`glitter.ts`): six-sided chips that lie as they fell, each a small mirror. No glint is painted. Glitter card has them all over,
 poured glitter (`glitter`) where the app's picture has some, glitter glue (`glue-glitter`) in tinted gel. A chip is the same chip at any size.
+Chips in glue lie at every depth and lean up to about 40 degrees. Light is bent going in and coming out; what a steep chip keeps inside goes
+from chip to chip and comes out in the colour of the glue (`CHIP_GLOW`, also in a heap of loose glitter).
 
 Not done yet: duct and electrical tape are as in the live picture.
 

@@ -17,7 +17,7 @@ export type PictureSource = (id: ID) => CanvasImageSource | null;
 // ---- colour ------------------------------------------------------------------------------------------------------------
 
 type C3 = readonly [number, number, number];
-const toLin = (v: number): number => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+export const toLin = (v: number): number => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 const toSrgb = (v: number): number => (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.min(1, v) ** (1 / 2.4) - 0.055);
 export const rgbOf = (hex: RGB): C3 => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as unknown as C3;
 /** A paper colour as it looks in this light, `k` times as bright. */

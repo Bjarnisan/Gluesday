@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { flutter, planOff, whenOff } from '../show/bits';
 import { EYE_MM } from '../edge';
-import { ballRadius, EYE, runStory, THROW_MM, type Marks, type StoryFrame } from '../story';
+import { ballRadius, EYE, eyeOver, runStory, THROW_MM, type Marks, type StoryFrame } from '../story';
 import { aim, bodyOf, fly, G, qAxis, qMat, type V3 } from '../throw';
 
 const range = (p: Float32Array, a: number): [number, number] => {
@@ -89,6 +89,8 @@ describe('the film', () => {
     }
     const area = (f: StoryFrame) => size(f) * (range(f.pos, 1)[1] - range(f.pos, 1)[0]);
     expect(area(lies.at(-1)!)).toBeGreaterThan(area(at(ball)) * 1.03);
+    // (and it can be seen opening while it lies: that is what the moment is for)
+    expect(area(lies.at(-1)!)).toBeGreaterThan(area(lies[0]) * 1.2);
     const c = [0, 1].map((k) => range(lies.at(-1)!.pos, k).reduce((a, b) => a + b) / 2);
     expect(Math.hypot(at(marks.taken + 0.15).hands[1].x - c[0], at(marks.taken + 0.15).hands[1].y - c[1])).toBeLessThan(ballRadius(w, h) * 4 + 60);
   });
@@ -100,6 +102,23 @@ describe('the film', () => {
     }
     expect(far / big).toBeLessThan(1.02);
   });
+  it('a card four times as large stays in view as well, in the air and where it comes to rest', () => {
+    const [W, H] = [297, 420], k = Math.sqrt((W * H) / (127 * 177.8)), eye = eyeOver(W, H);
+    let far = 0, thrown = 0;
+    const enough = new Error('enough');
+    try {
+      runStory({ w: W, h: H, seed: 5, solid: () => 0 }, ({ phase, pos }) => {
+        if (phase === 'fetch') throw enough;
+        if (phase !== 'throw' && phase !== 'lie') return;
+        thrown++;
+        for (let i = 0; i < pos.length; i += 3) far = Math.max(far, Math.abs(pos[i]) / (1 - pos[i + 2] / eye) / THROW_MM.x / k, Math.abs(pos[i + 1]) / (1 - pos[i + 2] / eye) / THROW_MM.y / k);
+      });
+    } catch (e) {
+      if (e !== enough) throw e;
+    }
+    expect(thrown).toBeGreaterThan(30);
+    expect(far).toBeLessThan(1.05);
+  });
   it('opens with its creases: it is never as flat as a new sheet', () => {
     const { pos } = frames.at(-1)!;
     const mean = (p: Float32Array) => {
@@ -109,6 +128,26 @@ describe('the film', () => {
     };
     const flattest = Math.min(...frames.filter((f) => f.phase === 'open').map((f) => mean(f.pos)));
     expect(flattest).toBeGreaterThan(mean(pos) * 0.4);
+  });
+});
+
+describe('when nobody is looking', () => {
+  const [w, h] = [60, 84];
+  const steep = (z: Float32Array) => Math.sqrt(z.reduce((s, v) => s + v * v, 0) / z.length);
+  it('shows nothing more, throws nothing, and ends in the same kind of card', () => {
+    let shown = 0, thrown = 0, skip = false;
+    const whole = runStory({ w, h, seed: 5, solid: () => 0 }, () => {});
+    const r = runStory({ w, h, seed: 5, solid: () => 0 }, (f) => { shown++; if (f.time > 1) skip = true; }, { marks: () => thrown++ }, () => skip);
+    expect(thrown).toBe(0);
+    expect(shown).toBeLessThan(70);
+    expect(r.z.length).toBe(whole.z.length);
+    expect(r.z.every(Number.isFinite)).toBe(true);
+    expect(r.off.every(Number.isFinite)).toBe(true);
+    expect(steep(r.z) / steep(whole.z)).toBeGreaterThan(0.5);
+    expect(steep(r.z) / steep(whole.z)).toBeLessThan(1.6);
+    const sharp = (p: Float32Array) => p.filter((v) => Math.abs(v) > 1).length;
+    expect(sharp(r.peak) / sharp(whole.peak)).toBeGreaterThan(0.75);
+    expect(sharp(r.peak) / sharp(whole.peak)).toBeLessThan(1.33);
   });
 });
 

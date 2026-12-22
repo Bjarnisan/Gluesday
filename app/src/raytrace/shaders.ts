@@ -25,9 +25,10 @@
 export const PARAMS_BYTES = 224;
 export const LIGHT_FLOATS = 20;
 import { GLITTER_GLUE as GG } from '../three/render/markLook';
-import { BODY_BINDINGS, BODY_BOUNCE, BODY_START, BODY_STEP, BODY_WGSL, COLOUR_EDGE } from './matter/body';
+import { BODY_BINDINGS, BODY_BOUNCE, BODY_START, BODY_STEP, BODY_WGSL, COLOUR_EDGE, RELIEF_FIT, RELIEF_SUMS, RELIEF_TAP } from './matter/body';
 import { CLEAR_DIMS, CLEAR_MEET } from './matter/clear';
-import { PHOTO_CAMERA, PHOTO_SKY, PHOTO_WGSL } from './photo/wgsl';
+import { NEEDS, only, type Need } from './photo/needs';
+import { PHOTO_CAMERA, PHOTO_LAMP, PHOTO_SHADES, PHOTO_SKY, PHOTO_WGSL } from './photo/wgsl';
 import type { Quality } from './quality';
 import { SURFACE_WGSL } from './surface';
 
@@ -50,11 +51,11 @@ struct Params {
 @group(0) @binding(0) var<uniform> P: Params;
 `;
 
-/** The tracer's kernel. What only a photo needs is left out of the live one altogether. */
-export function traceWgsl(quality: Quality): string {
+/** The tracer's kernel. What only a photo needs is left out of the live one altogether, and what a card does not need out of its photo's. */
+export function traceWgsl(quality: Quality, needs: ReadonlySet<Need> = new Set(NEEDS)): string {
   const photo = (wgsl: string): string => (quality === 'photo' ? wgsl : '');
   const v = quality === 'photo' ? 'var' : 'let'; // (in a photo light comes out of the paper somewhere else than it went in)
-  return /* wgsl */ `${COMMON}
+  return only(/* wgsl */ `${COMMON}
 struct Node { min0: vec3f, ref0: u32, max0: vec3f, n0: u32, min1: vec3f, ref1: u32, max1: vec3f, n1: u32 };
 struct Tri { v0: vec3f, mat: u32, e1: vec3f, pad1: f32, e2: vec3f, pad2: f32 };
 struct Attr { n0: vec3f, u0: f32, n1: vec3f, v0: f32, n2: vec3f, u1: f32, v1: f32, u2: f32, v2: f32, pad: f32 };
@@ -134,7 +135,7 @@ fn clearAt(i: u32, u: f32, v: f32) -> Clear {
 fn filmAt(i: u32, u: f32, v: f32) -> vec4f {
   let A = attrs[i]; let m = &scn.mats[tris[i].mat & MAT_IX];
 ${photo(CLEAR_DIMS)}  if ((*m).relief.x > 1.5) { return vec4f(0.0, 0.0, 0.0, (*m).relief.y * 0.55 * ramp(0.0, 0.1, A.u0 * (1.0 - u - v) + A.u1 * u + A.u2 * v)); }
-  if ((*m).relief.y > 0.0) { let c = clearAt(i, u, v); return vec4f(c.own, (*m).relief.y * (1.0 - (1.0 - c.veil) * (1.0 - 0.5 * c.steep))); }
+/*?solid*/  if ((*m).relief.y > 0.0) { let c = clearAt(i, u, v); return vec4f(c.own, (*m).relief.y * (1.0 - (1.0 - c.veil) * (1.0 - 0.5 * c.steep))); }/*!*/
   let q = (vec2f(A.u0, A.v0) * (1.0 - u - v) + vec2f(A.u1, A.v1) * u + vec2f(A.u2, A.v2) * v - (*m).fibre.xy) / (*m).fibre.zw;
   if (any(q < vec2f(0.0)) || any(q > vec2f(1.0))) { return vec4f(0.0); }
   return textureSampleLevel(atlas, samp, (*m).uv.xy + q * (*m).uv.zw, (*m).layer, 0.0);
@@ -279,7 +280,7 @@ ${photo(BODY_START)}      var paint = vec3f(-1.0);
         let F = tris[h.tri]; if ((F.mat & FILM) == 0u) { break; }
 ${photo(CLEAR_MEET)}        let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c.a; let big = max(c.r, max(c.g, c.b));
         let body = &scn.mats[F.mat & MAT_IX];
-        if ((*body).relief.x > 1.5) {
+/*?solid*/        if ((*body).relief.x > 1.5) {
           // flakes in gel: a flake or the gel's shine, or the card between them
           let A = attrs[h.tri]; let w = 1.0 - h.u - h.v; let n = normalize(A.n0 * w + A.n1 * h.u + A.n2 * h.v);
           if (n.z < 0.0) { thr *= clear; }
@@ -291,8 +292,8 @@ ${photo(CLEAR_MEET)}        let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c
             thr *= (1.0 - k.cover) * (1.0 - shine) * mix(vec3f(1.0), (*body).color, GEL_TINT) / (1.0 - q);
           }
         }
-        else if ((*body).relief.x > 0.5) { thr *= mix(clear, 1.0, (*body).relief.z); }
-        else if ((*body).relief.y > 0.0) {
+        else/*!*/ if ((*body).relief.x > 0.5) { thr *= mix(clear, 1.0, (*body).relief.z); }
+/*?solid*/        else if ((*body).relief.y > 0.0) {
           // see-through solid: its faint own colour and the shine of its skin, or what lies below. From below it only dims
           let k = clearAt(h.tri, h.u, h.v);
           if (k.n.z < 0.0) { thr *= clear; }
@@ -303,7 +304,7 @@ ${photo(CLEAR_MEET)}        let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c
             thr *= k.T * (1.0 - shine) / (1.0 - q);
           }
         }
-        else {
+/*!*/        else {
           // the paint and the shine of the film, or what lies below
           var shine = 0.0;
           if (b == 0u && (*body).fleck.y > 0.5) {
@@ -339,11 +340,11 @@ ${photo(CLEAR_MEET)}        let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c
       let wo = -d; let look = surfaceAt(m, p, uv, nOut, ng, wo, b, h.t);
       ${v} s = look.s; let ns = s.n; let col = look.col;
       if (b == 0u && P.tilted < 0.5 && P.c2 > 0.0) { away = vec3f((p.xy - vec2f(P.c0, P.c1)) / P.c2 * select(1.0, /*PRINT_CURL*/ 1.12, m.extra.w > 0.0), 0.0); soft = m.extra.w > 0.0; }
-      if (b == 0u) { sA += vec4f(col * thr, p.z); sN += vec4f(ns, 0.0); }
+      if (b == 0u) { sA += vec4f(col * thr${photo(' / fair')}, p.z); sN += vec4f(ns, 0.0); }
 
       ${v} up = p - ng * min(P.sink, m.thickness * 0.5); ${v} down = p - ng * (m.thickness * 0.5);
 ${photo(BODY_STEP)}
-      if (P.lightCount > 0u) {
+${photo(PHOTO_SHADES)}      if (P.lightCount > 0u) {
         let c = rand2(); let u = rand2();
         let pick = pickLight(c.x); let Lt = scn.lights[u32(pick.x)];
         var target_ = vec3f(0.0); var gain = vec3f(0.0); var far = 1e29; var area = false;
@@ -371,7 +372,7 @@ ${photo(BODY_STEP)}
           if (cl > 0.0) { let pl = pick.y * r2 / (Lt.area * cl); gain = Lt.rad * (pl / (pl * pl + pb * pb))${photo(' * max(vec3f(0.0), glow(Lt.p1, 2.0 * u.x - 1.0, 2.0 * u.y - 1.0))')}; }
         }
         if (max(f.x, max(f.y, f.z)) > 0.0 && gain.x + gain.y + gain.z > 0.0) {
-          if (traceRay(org, wi, 0.0, r * 0.99999, true, NONE).tri == NONE${photo(' && fibresLet(p, wi, ng)')}) { L += min(thr * f * gain * open, vec3f(P.clampL)); }
+          ${quality === 'photo' ? PHOTO_LAMP : 'if (traceRay(org, wi, 0.0, r * 0.99999, true, NONE).tri == NONE) { L += min(thr * f * gain * open, vec3f(P.clampL)); }'}
         }
       }
 ${photo(PHOTO_SKY)}
@@ -393,7 +394,7 @@ ${photo(BODY_BOUNCE)}      if (b >= 2u) { let q = clamp(max(thr.x, max(thr.y, th
   if (P.sampleStart == 0u) { acc[id] = sum; aux[id * 2u] = sA; aux[id * 2u + 1u] = sN; }
   else { acc[id] += sum; aux[id * 2u] += sA; aux[id * 2u + 1u] += sN; }
 }
-`;
+`, needs);
 }
 
 /**
@@ -428,16 +429,16 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
   } }
   let sl = D0.sigmaL * sqrt(vs / vw) + 1e-5; let l0 = lum(c.rgb);
   var sum = vec4f(0.0); var ws = 0.0;
-  var K = array<f32, 3>(0.375, 0.25, 0.0625);
+${quality === 'photo' ? RELIEF_SUMS : ''}  var K = array<f32, 3>(0.375, 0.25, 0.0625);
   for (var y = -2; y <= 2; y++) { for (var x = -2; x <= 2; x++) {
     let q = vec2i(g.xy) + vec2i(x, y) * i32(D0.step); if (any(q < vec2i(0)) || any(q >= vec2i(D0.size))) { continue; }
     let k = u32(q.y) * D0.size.x + u32(q.x); let s = load(k);
     let nq = normalize(aux[k * 2u + 1u].xyz + vec3f(0.0, 0.0, 1e-6)); let zq = aux[k * 2u].w / D0.samples;
     ${quality === 'photo' ? 'var' : 'let'} w = K[abs(x)] * K[abs(y)] * exp(-abs(lum(s.rgb) - l0) / sl - abs(zq - z) / D0.zMm) * pow(max(0.0, dot(n, nq)), 64.0);
-${quality === 'photo' ? COLOUR_EDGE : ''}    sum += vec4f(s.rgb * w, s.w * w * w); ws += w;
+${quality === 'photo' ? COLOUR_EDGE + RELIEF_TAP : ''}    sum += vec4f(s.rgb * w, s.w * w * w); ws += w;
   } }
   var r = vec4f(sum.rgb / ws, sum.w / (ws * ws));
-  if (D0.last != 0u) { r = vec4f(r.rgb * alb(i), 1.0); }
+${quality === 'photo' ? RELIEF_FIT : ''}  if (D0.last != 0u) { r = vec4f(r.rgb * alb(i), 1.0); }
   dst[i] = r;
 }
 `;
