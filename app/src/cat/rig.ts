@@ -1,4 +1,5 @@
 /** The paper cat: a pose -> which pieces go where, and how they are laid down with their shadows. */
+import { DUTY, footAt, LEGS, SHOULDER, walkerOf, type Leg } from './gait';
 import type { Body } from './shapes';
 import type { Sprites } from './sprites';
 
@@ -11,15 +12,29 @@ export interface Item {
   sy: number;
   /** Height above whatever is below it (drives the shadow). */
   z: number;
+  /** A leg's piece: it is not nudged about, as a planted paw must stay where it is. */
+  still?: boolean;
+  /** A paw on the ground: which footfall this is (it must not move as long as this stays the same). */
+  stance?: string;
+  /** Turning round: the whole cut-out is squeezed about this upright line, by `thin`. */
+  axis?: number;
+  thin?: number;
 }
 
 export type PoseName = 'walk' | 'sit' | 'sleep';
 
 export interface Pose {
   name: PoseName;
-  /** Walk cycle, radians. 0 and still = standing. */
-  phase: number;
-  moving: boolean;
+  /** Place in the walk, in cycles (from the distance walked). */
+  u: number;
+  /** The way it walks: x along the body, y down the desk; unit length. */
+  dir: [number, number];
+  /** 0 striding .. 1 standing. */
+  settle: number;
+  /** Walking drawing, standing still: 0 up .. 1 nearly sat down. */
+  down: number;
+  /** Sitting drawing: still leaning forward, radians, on the way down or up. */
+  lean: number;
   /** Seconds, for tail and breathing. */
   t: number;
   /** Where the pupils look, each -1..1 (in screen directions). */
@@ -35,7 +50,7 @@ export interface Pose {
 }
 
 export const restPose = (over: Partial<Pose> = {}): Pose => ({
-  name: 'sit', phase: 0, moving: false, t: 0, look: [0, 0], sniff: 0, tilt: 0, swat: 0, eyesShut: false, purr: 0, ...over,
+  name: 'sit', u: 0, dir: [1, 0], settle: 0, down: 0, lean: 0, t: 0, look: [0, 0], sniff: 0, tilt: 0, swat: 0, eyesShut: false, purr: 0, ...over,
 });
 
 /** Where the cat is: the ground point under its middle, +1 = facing right, size. */
@@ -46,6 +61,23 @@ export interface Place {
   size: number;
   /** Lift off the ground (a hop), px. */
   up: number;
+  /** Turning round: the cut-out seen more and more edge on, 1 = flat to the eye. */
+  narrow?: number;
+}
+
+type V = [number, number];
+const add = (a: V, b: V): V => [a[0] + b[0], a[1] + b[1]];
+const turn = ([x, y]: V, r: number): V => [x * Math.cos(r) - y * Math.sin(r), x * Math.sin(r) + y * Math.cos(r)];
+
+/** The middle joint of a two-piece limb from `a` to `b`; `side` -1 = it points back, 1 = forward. */
+function joint(a: V, b: V, l1: number, l2: number, side: 1 | -1): V {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const d = Math.max(Math.abs(l1 - l2) + 1, Math.min(l1 + l2 - 0.5, Math.hypot(dx, dy)));
+  const open = Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d))));
+  const base = Math.atan2(dy, dx);
+  const one: V = [a[0] + Math.cos(base + open) * l1, a[1] + Math.sin(base + open) * l1];
+  const two: V = [a[0] + Math.cos(base - open) * l1, a[1] + Math.sin(base - open) * l1];
+  return (one[0] - two[0]) * side > 0 ? one : two;
 }
 
 export function catItems(b: Body, p: Pose, at: Place): Item[] {
@@ -53,6 +85,7 @@ export function catItems(b: Body, p: Pose, at: Place): Item[] {
   const { clumsy: c, grace: g } = b.style;
   const swell = 1 + p.purr * (0.06 + 0.02 * Math.sin(p.t * 26));
   const k = at.size * swell;
+  const thin = at.narrow ?? 1;
   /** cat-local (facing right) -> desk */
   const put = (id: string, lx: number, ly: number, r = 0, z = 1.6, sx = 1, sy = 1) =>
     out.push({ id, x: at.x + at.face * lx * k, y: at.y - at.up + ly * k, r: at.face * r, sx: at.face * sx * k, sy: sy * k, z });
@@ -103,57 +136,109 @@ export function catItems(b: Body, p: Pose, at: Place): Item[] {
   };
 
   if (p.name === 'walk') {
-    const swing = p.moving ? 0.42 : 0;
-    const bob = p.moving ? -Math.abs(Math.sin(p.phase)) * (5 + 5 * c) : 0;
-    const lean = p.moving ? Math.sin(p.phase) * 0.07 * c : 0;
-    const L = b.bodyLen / 2, hipY = -b.legLen - 8;
-    const bodyY = hipY - 14 + bob;
-    const leg = (i: number, x: number, off: number, z: number, front: boolean) => {
-      let a = Math.sin(p.phase + off) * swing;
-      if (front && i === 1 && p.swat !== 0) a = -Math.abs(p.swat) * (p.swat > 0 ? 1.2 : 2.3);
-      const lift = p.moving ? -Math.max(0, Math.cos(p.phase + off)) * 8 : 0;
-      put(`leg${i}`, x, hipY + bob * 0.6 + lift, a, z);
-      put(`paw${i}`, x, hipY + bob * 0.6 + lift, a, 0.5);
-      pin(x, hipY + bob * 0.6 + lift);
+    const w = walkerOf(b);
+    const d = p.down;
+    const mix = (a: number, z: number): number => a + (z - a) * d;
+    const stepping = 1 - p.settle;
+    // shoulders and hips rise and fall twice in a cycle, a quarter apart; the head hardly at all
+    const beat = p.u * Math.PI * 4;
+    const rise = (2.5 + 2.5 * c) * stepping;
+    const hipUp = Math.sin(beat) * rise, shUp = Math.cos(beat) * rise;
+    const hip: V = [mix(w.home.hindNear, w.home.hindNear + 20), -(mix(w.height, w.height * 0.42) + hipUp)];
+    const sho: V = [mix(w.home.foreNear, w.home.foreNear - 14), -(mix(w.height, w.height * 1.06) + shUp)];
+    const angle = Math.atan2(sho[1] - hip[1], sho[0] - hip[0]) + p.sniff * 0.06;
+    const mid: V = [(hip[0] + sho[0]) / 2, (hip[1] + sho[1]) / 2 - 16];
+    const cos = Math.cos(angle), sin = Math.sin(angle), squash = mix(1, 0.8);
+    const onBody = (id: string, x: number, y: number, r: number, z: number): void => {
+      put(id, mid[0] + x * squash * cos - y * sin, mid[1] + x * squash * sin + y * cos, angle + r, z, squash);
     };
-    tail(-L * 0.9, bodyY - 14, -2.45 - 0.15 * g, 0.28 + 0.16 * g, 0.16);
-    leg(0, -L * 0.52, Math.PI, 0.8, false);
-    leg(2, L * 0.62, 0, 0.8, true);
-    put('torso', 0, bodyY, lean - p.sniff * -0.06, 2.6);
-    put('belly', 4, bodyY + 27 - 4 * g, lean, 0.4);
-    for (let i = 0; i < 3; i++) put(`stripeB${i}`, -42 + i * 30, bodyY - 36 + 4 * g, lean + (i - 1) * 0.1, 0.4);
-    leg(3, -L * 0.72, 0, 1.8, false);
-    if (!p.swat) leg(1, L * 0.42, Math.PI, 1.8, true);
-    head(L * 0.95 + p.sniff * 26, bodyY - 36 + p.sniff * 70 + bob * 0.4 + p.sniff * Math.sin(p.t * 14) * 4, p.tilt + p.sniff * 0.2);
-    // the batting paw comes round in front of the face
-    if (p.swat) leg(1, L * 0.62, 0, 3.5, true);
+
+    /** A leg piece from one joint to the next, stretched the little it takes to meet it. */
+    const bone = (id: string, from: V, to: V, len: number, z: number): void => {
+      const dx = to[0] - from[0], dy = to[1] - from[1];
+      put(id, from[0], from[1], Math.atan2(-dx, dy), z, 1, Math.hypot(dx, dy) / len);
+      out[out.length - 1].still = true;
+    };
+    const legs = (leg: Leg): void => {
+      const side = leg.far ? 'F' : 'N';
+      let f = footAt(b, leg, p.u, p.dir, p.settle);
+      // (the pat at the ball: the near front paw comes up and out)
+      const pat = p.swat !== 0 && leg.name === 'foreNear';
+      if (pat) f = { x: w.home.foreNear + (p.swat < 0 ? 30 : 44), y: p.swat < 0 ? -44 : -20, air: p.swat < 0 ? 0.7 : 0.2, down: false };
+      // (the far paws stand a little further up the desk)
+      const paw: V = [f.x, f.y - w.paw[1] * 0.8 - (leg.far ? 5 : 0)];
+      const toes = f.air * (leg.front ? 1.1 : 0.8);
+      const shift = w.home[leg.name] - w.home[leg.front ? 'foreNear' : 'hindNear'];
+      const root: V = leg.front ? [sho[0] + shift * 0.6, sho[1] - SHOULDER - (leg.far ? 5 : 0)] : [hip[0] + shift * 0.6, hip[1] - (leg.far ? 5 : 0)];
+      const z = leg.far ? 0.5 : 0.6;
+      if (leg.front) {
+        const wrist = add(paw, turn([-4, -13], toes));
+        // the elbow points back
+        const elbow = joint(root, wrist, w.bone.arm, w.bone.fore, -1);
+        bone(`arm${side}`, root, elbow, w.bone.arm, z);
+        bone(`fore${side}`, elbow, wrist, w.bone.fore, z * 0.6);
+        if (!leg.far && g < 0.9) pin(root[0], root[1] + 4), pin(elbow[0], elbow[1]);
+      } else {
+        // the long foot stands nearly upright and lies down as the cat sits; the hock points back, the knee forward
+        const hock = add(paw, turn([mix(-0.3, -0.98) * w.bone.meta, mix(-0.95, -0.08) * w.bone.meta], toes));
+        const knee = joint(root, hock, w.bone.thigh, w.bone.shank, 1);
+        bone(`shank${side}`, knee, hock, w.bone.shank, z * 0.7);
+        bone(`thigh${side}`, root, knee, w.bone.thigh, z);
+        bone(`meta${side}`, hock, paw, w.bone.meta, z * 0.5);
+        if (!leg.far && g < 0.9) pin(root[0], root[1]), pin(hock[0], hock[1]);
+      }
+      put(`paw${side}`, paw[0], paw[1], toes, 0.5);
+      out[out.length - 1].still = true;
+      if (f.down && d === 0 && thin === 1) out[out.length - 1].stance = `${Math.floor(p.u - leg.at)}${(((p.u - leg.at) % 1) + 1) % 1 < DUTY ? '' : 's'}`;
+    };
+
+    tail(hip[0] - 22, hip[1] - 30, mix(-2.45 - 0.15 * g, -3.35) + Math.sin(p.u * Math.PI * 2) * 0.14 * stepping, 0.28 + 0.16 * g, 0.16);
+    LEGS.filter((l) => l.far).forEach(legs);
+    onBody('torso', 0, 0, 0, 2.4);
+    onBody('belly', 4, 24 - 4 * g, 0, 0.4);
+    for (let i = 0; i < 3; i++) onBody(`stripeB${i}`, -42 + i * 30, -32 + 4 * g, (i - 1) * 0.1, 0.4);
+    LEGS.filter((l) => !l.far).forEach(legs);
+    // (nearly sat: the round thigh and the hind foot of the sitting drawing come down over the folded leg)
+    if (d > 0.7) put('haunch', w.sitOff, 0, 0, 1.3), put('foot', w.sitOff, 0, 0, 0.9);
+    const up: V = [sho[0] + 30, -(w.height + 20 + b.headR * 0.7) - shUp * 0.25];
+    const sat: V = [w.sitOff + 8, -(142 + 10 * g) - b.headR * 0.42];
+    head(mix(up[0], sat[0]) + p.sniff * 26, mix(up[1], sat[1]) + p.sniff * 70 + p.sniff * Math.sin(p.t * 14) * 4, p.tilt + p.sniff * 0.2);
   } else if (p.name === 'sit') {
     const sh = 142 + 10 * g, kx = (62 - 9 * g + 4 * c) / 58, ky = sh / 148;
-    put('sit', 0, 0, 0, 2.6);
-    put('bib', 0, 0, 0, 0.5);
+    // on the way down or up the body still leans forward, over its haunches
+    const pivot: V = [-50, -8];
+    const leaned = (v: V): V => add(pivot, turn([v[0] - pivot[0], v[1] - pivot[1]], p.lean));
+    const body = (id: string, z: number): void => {
+      const o = leaned([0, 0]);
+      put(id, o[0], o[1], p.lean, z);
+    };
+    body('sit', 2.6);
+    body('bib', 0.5);
     put('haunch', 0, 0, 0, 1.3);
-    for (let i = 0; i < 3; i++) put(`stripeS${i}`, 0, 0, 0, 0.3);
+    for (let i = 0; i < 3; i++) body(`stripeS${i}`, 0.3);
     put('foot', 0, 0, 0, 0.9);
     for (let i = 0; i < 2; i++) {
       // the front paw that bats turns at the shoulder
       const a = i === 1 ? -1.2 * Math.abs(p.swat) : 0;
       const sx = 30 * kx, sy = -86 * ky;
       const dx = a ? sx - (sx * Math.cos(a) - sy * Math.sin(a)) : 0, dy = a ? sy - (sx * Math.sin(a) + sy * Math.cos(a)) : 0;
-      put(`fore${i}`, dx, dy, a, 1.4);
-      put(`foreP${i}`, dx, dy, a, 0.6);
+      put(`sitFore${i}`, dx, dy, a, 1.4);
+      put(`sitPaw${i}`, dx, dy, a, 0.6);
     }
     put('curl', 0, 0, 0, 1.3);
     for (let i = 0; i < 2; i++) put(`band${i}`, 0, 0, 0, 0.25);
     put('curlTip', 62 * kx, -2 * ky, -0.22 * Math.max(0, Math.sin(p.t * 2.3)) * Math.max(0, Math.sin(p.t * 0.7)), 1.5);
-    head(8, -sh - b.headR * 0.42 + Math.sin(p.t * 2) * 1.5, p.tilt);
+    const at8 = leaned([8, -sh - b.headR * 0.42 + Math.sin(p.t * 2) * 1.5]);
+    head(at8[0], at8[1], p.tilt + p.lean * 0.3);
   } else {
     const breath = 1 + Math.sin(p.t * 2.2) * 0.035;
     put('loaf', 0, 0, 0, 2.6, 1, breath);
     for (let i = 0; i < 3; i++) put(`stripeB${i}`, -52 + i * 34, -90 * breath + Math.abs(i - 1) * 6, (i - 1) * 0.25, 0.4);
     head(66, -46 * breath, 0.16);
-    put('paw1', 60 - b.legLen, -b.legLen - 2, -0.15, 1.2);
+    put('pawN', 74, -8, 0, 1.2);
     tail(-98, -18, 0.45, -0.2, 0.012, 2.4);
   }
+  if (thin < 1) for (const it of out) (it.axis = at.x), (it.thin = thin);
   return out;
 }
 
@@ -171,6 +256,7 @@ export function drawItems(g: CanvasRenderingContext2D | OffscreenCanvasRendering
       g.shadowOffsetX = d * 1.5;
       g.shadowOffsetY = d * 2.1;
     }
+    if (it.thin !== undefined) g.translate(it.axis!, 0), g.scale(it.thin, 1), g.translate(-it.axis!, 0);
     g.translate(it.x, it.y);
     g.rotate(it.r);
     g.scale(it.sx, it.sy);

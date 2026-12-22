@@ -102,7 +102,10 @@ describe('View menu', () => {
       'Actual pixels (100%) | Ctrl+1',
       'Print size',
       '—',
-      'Paper cat', // the paper cat's own submenu, last
+      'Your card in fifty years…',
+      '—',
+      'Paper cat', // the two visitors' own submenus, last
+      'Card comes alive',
     ]);
   });
 });

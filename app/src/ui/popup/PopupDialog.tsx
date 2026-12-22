@@ -8,7 +8,7 @@ import { SHEETS, type SheetId } from '../../export/fold';
 import { makePdfDoc } from '../../export/pdf';
 import { download, safeName } from '../../export/run';
 import { pageLabel } from '../../model/pages';
-import { cardParts, covers, faces, solveCard, stripColors, unitArt, type CardParts } from '../../popup/collect';
+import { cardParts, covers, faces, movedLayers, solveCard, stripColors, unitArt, type CardParts } from '../../popup/collect';
 import { drawPages, pdfSheets, type PopupArt, type UnitArt } from '../../popup/draw';
 import type { ScenePlan } from '../../popup/scene';
 import { planSheets } from '../../popup/sheets';
@@ -81,11 +81,15 @@ export default function PopupDialog() {
         if (!a) unitCache.current.set(key, (a = unitArt(parts, u)));
         list.set(u.id, a);
       }
-      const f = await faces(parts, new Set(standing.flatMap((u) => u.members)));
+      const moved = movedLayers(units, solution);
+      const f = await faces(parts, new Set(standing.flatMap((u) => u.members)), moved);
+      // (a strip glued on the front of a piece ends in that piece's picture)
+      const patches = new Map<string, ImageBitmap>();
+      for (const id of new Set(solution.layers.flatMap((l) => l.struts.flatMap((t) => (t.back ? [t.back] : []))))) patches.set(id, await createImageBitmap(list.get(id)!.img as OffscreenCanvas));
       const cover = await covers(parts);
-      const colors = stripColors(f.wall, solution);
+      const colors = stripColors(f.wall, solution, list);
       const wrong = young && solution.layers.length ? solution.layers.reduce((a, b) => (b.piece.h > a.piece.h ? b : a)).piece.id : null;
-      const plan: ScenePlan = { solution, units, art: { colors, cover: cover as ScenePlan['art']['cover'] }, wrong };
+      const plan: ScenePlan = { solution, units, moved, art: { colors, patches, cover: cover as ScenePlan['art']['cover'] }, wrong };
       if (alive) setArt({ solution, art: { ...f, units: list, cover }, colors, plan });
     })().catch((e: unknown) => alive && setError(e instanceof Error ? e.message : String(e)));
     return () => void (alive = false);
@@ -180,7 +184,7 @@ export default function PopupDialog() {
                   return (
                     <li key={u.id}>
                       <Toggle label={u.members.length > 1 ? `${name} (with ${u.members.length - 1} on it)` : name} checked={!!layer} disabled={!layer && !!never(u.piece, parts!.W, parts!.H)} onChange={(v) => set(u.id, v, name)} />
-                      <span className="popup-why">{layer ? `Stands ${Math.round(layer.piece.h)} mm tall, ${Math.round(layer.a)} mm in front of the wall.` : why ? WHY[why] : ''}</span>
+                      <span className="popup-why">{layer ? `Stands ${Math.round(layer.piece.h)} mm tall, ${Math.round(layer.a)} mm in front of the wall.` : made!.solution.moved.some((m) => m.id === u.id) ? 'It lies on the floor in front, where no standing piece hides it.' : why ? WHY[why] : ''}</span>
                     </li>
                   );
                 })}

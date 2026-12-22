@@ -15,12 +15,16 @@ export interface SceneArt {
   colors: ReadonlyMap<string, readonly number[]>;
   /** The outside of the card: its front page and its back page. */
   cover?: { front?: ImageBitmap; back?: ImageBitmap };
+  /** The pieces that a strip is glued onto, as printed: the end of the strip carries the same picture. */
+  patches?: ReadonlyMap<string, ImageBitmap>;
 }
 
 export interface ScenePlan {
   solution: Solution;
   units: readonly Unit[];
   art: SceneArt;
+  /** Layers of words that lie on the floor: how far down the card (mm) from where they were. */
+  moved: ReadonlyMap<string, number>;
   /** A very young maker's slip: this piece hangs upside down on the wall. Only on screen. */
   wrong?: string | null;
 }
@@ -33,6 +37,7 @@ const linear = (v: number): number => {
 /** One builder for the wall and one for every piece: a turn of the card then only moves what is already made. */
 export function popupScenes(): (input: RenderInput, light: LightInfo, plan: ScenePlan, theta: number, version: string) => Scene3D {
   const wallBuilder = new SceneBuilder();
+  const floorBuilder = new SceneBuilder();
   const builders = new Map<string, SceneBuilder>();
   const made = new Map<string, { input: RenderInput; scene: Scene3D }>();
   const build = (key: string, builder: SceneBuilder, input: RenderInput, light: LightInfo, keep: (layerId: string) => boolean): Scene3D => {
@@ -68,7 +73,7 @@ export function popupScenes(): (input: RenderInput, light: LightInfo, plan: Scen
     const level = (b: number): Frame => ({ o: at(0, b), ex: [1, 0, 0], ey: [0, 1, 0], n: [0, 0, 1] });
 
     const standing = new Set(units.filter((u) => s.layers.some((l) => l.piece.id === u.id)).flatMap((u) => u.members));
-    const rest = build(`wall ${[...standing].join()}`, wallBuilder, input, light, (id) => !standing.has(id));
+    const rest = build(`wall ${[...standing].join()} / ${[...plan.moved.keys()].join()}`, wallBuilder, input, light, (id) => !standing.has(id) && !plan.moved.has(id));
     const onWall = (x: number, y: number, z: number): V3 => [x, y + H, flatZ(x, y, z)];
     const moved = (q: Sheet3D, f: Frame, how: (x: number, y: number, z: number) => V3, id = q.id, turn?: (x: number, y: number, z: number) => V3): Sheet3D => ({
       ...q, id, mesh: place(q.mesh, f, how, turn), meshVersion: `${version}|${id}`,
@@ -79,6 +84,21 @@ export function popupScenes(): (input: RenderInput, light: LightInfo, plan: Scen
     const card = rest.sheets[0];
     const paperMaterial = card.material;
     sheets.push({ ...moved(card, floor, (x, y, z) => [x, y, flatZ(x, y, z)], 'floor'), material: { ...paperMaterial, seed: paperMaterial.seed + 1 } });
+
+    // the words that would be hidden, lying on the floor
+    if (plan.moved.size) {
+      const key = `floor ${[...plan.moved].join()}`;
+      let hit = made.get(key);
+      if (!hit || hit.input !== input) {
+        const layers = input.layers.filter((l) => plan.moved.has(l.layer.id)).map((l) => {
+          const m = Float32Array.from(l.layerMatrix);
+          m[7] += plan.moved.get(l.layer.id)! * ppm;
+          return { ...l, layerMatrix: m, baseHeightMm: 0 };
+        });
+        made.set(key, (hit = { input, scene: floorBuilder.build({ ...input, layers }, { light }) }));
+      }
+      for (const q of hit.scene.sheets.slice(1)) sheets.push(moved(q, floor, (x, y, z) => [x, y, flatZ(x, y, z)]));
+    }
 
     /** A part of plain card, in a colour or in the card's own. */
     const stock = (id: string, f: Frame, mesh: Sheet3D['mesh'], color?: readonly number[], picture: Sheet3D['material']['picture'] = null) => {
@@ -118,7 +138,12 @@ export function popupScenes(): (input: RenderInput, light: LightInfo, plan: Scen
         stock(`${u.id} strip ${i}`, level(q.b), slab(q.x0, q.x1, -l.a, -q.pBack, -t, 0), c);
         stock(`${u.id} strip ${i} front`, layer(l.a), slab(q.x0, q.x1, q.b - STRUT_TAB, q.b, -2 * t, -t), c);
         const h = q.back ? t : 0.02;
-        stock(`${u.id} strip ${i} back`, q.back ? layer(q.pBack) : wall, slab(q.x0, q.x1, q.b - STRUT_TAB, q.b, h, h + 0.6 * t), c);
+        // (an end on the front of a piece carries that piece's picture, so that it does not show)
+        const on = q.back ? s.layers.find((o) => o.piece.id === q.back)!.piece : null;
+        const patch = on && art.patches?.get(on.id);
+        if (on && patch)
+          stock(`${u.id} strip ${i} back`, layer(q.pBack), slab(q.x0, q.x1, q.b - STRUT_TAB, q.b, h, h + 0.6 * t, (x, v) => [(x - on.cx + on.w / 2) / on.w, (on.h - v) / on.h]), undefined, { image: patch, offset: [0, 0], scale: [1, 1] });
+        else stock(`${u.id} strip ${i} back`, q.back ? layer(q.pBack) : wall, slab(q.x0, q.x1, q.b - STRUT_TAB, q.b, h, h + 0.6 * t), c);
       });
     }
 

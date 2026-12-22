@@ -28,6 +28,7 @@ import { DialogHostContext, useDialogHost } from './kit/useDialogHost';
 import { useQuickEntry } from '../quick/entry';
 import { QuickNote } from '../quick/QuickLink';
 import { installCat } from '../cat/install';
+import { installAlive } from '../alive/install';
 import './app.css';
 
 // DEV crash tests (__gluesdayDiag.crash('render' | 'region')): the probe is loaded lazily from
@@ -40,6 +41,7 @@ const DevProbe = import.meta.env.DEV ? lazy(() => import('../diag/devCrash')) : 
 // the quick card (docs/MINIMAL_VERSION.md): the other way in, loaded when it is shown
 // the pop-up card (popup/): loaded when it is asked for
 const PopupDialog = lazy(() => import('./popup/PopupDialog'));
+const SnowflakeDialog = lazy(() => import('../snowflake/SnowflakeDialog'));
 const QuickApp = lazy(() => import('../quick/QuickApp').then((m) => ({ default: m.QuickApp })));
 
 /** Save/open shortcuts, autosave, drag-and-drop import, style-follow for lettering. */
@@ -48,13 +50,24 @@ function ProjectLifecycle() {
   useEffect(() => startPaintSubjects(), []);
   // the paper cat: only its door loads now (one sleeping timeout); the cat itself when it first visits
   useEffect(() => installCat(), []);
+  // the card that comes alive when left alone: the same, one timeout until then
+  useEffect(() => installAlive(), []);
   return null;
 }
+
+// View > Your card in fifty years: loaded when it is opened
+const YearsDialog = lazy(() => import('./dialogs/YearsDialog'));
 
 function DialogSwitch({ dialog }: { dialog: DialogId }) {
   switch (dialog) {
     case 'new-project':
       return <NewProjectDialog />;
+    case 'years':
+      return (
+        <Suspense fallback={null}>
+          <YearsDialog />
+        </Suspense>
+      );
     case 'export':
       return <ExportDialog />;
     case 'popup':
@@ -65,6 +78,12 @@ function DialogSwitch({ dialog }: { dialog: DialogId }) {
       );
     case 'about':
       return <AboutDialog />;
+    case 'snowflake':
+      return (
+        <Suspense fallback={null}>
+          <SnowflakeDialog />
+        </Suspense>
+      );
     case 'cutting-mat':
       return <CuttingMat />;
     case 'generate':
