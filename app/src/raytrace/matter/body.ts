@@ -81,6 +81,8 @@ fn matTap(M: Matter, p: vec2f, lod: f32) -> Fibre {
   let b = textureSampleLevel(matTex, paperSamp, (MAT_TURN * q) / ${(MAT_MM * 1.31).toFixed(3)} + 0.37, ly, lod) * 255.0 / 127.0 - 1.003937;
   return Fibre((a.xy + (b.xy * MAT_TURN) * 0.76) * (0.75 * ${MAT_SLOPE} * M.relief), 0.75 * (a.z + b.z), (a.w + b.w) * (0.75 * ${MAT_HEIGHT} * M.relief));
 }
+/** What is finer than two pixels is no bump in the picture: it is averaged away. px: mm per pixel */
+fn matLod(px: f32) -> f32 { return clamp(log2(px * ${(2048 / MAT_MM).toFixed(1)}) - 0.6, 0.0, 5.0); }
 /** Is the way from the height of the point out along w free of higher fibres? */
 fn fibresOpen(M: Matter, p: vec2f, h0: f32, w: vec3f, ng: vec3f) -> bool {
   if (M.relief <= 0.0 || abs(ng.z) < 0.5) { return true; }
@@ -91,7 +93,7 @@ fn fibresOpen(M: Matter, p: vec2f, h0: f32, w: vec3f, ng: vec3f) -> bool {
   for (var i = 0; i < 9; i++) {
     let h = h0 + 0.0008 + x * rise;
     if (h > top) { return true; }
-    if (matTap(M, p + dir * x, 0.0).h > h) { return false; }
+    if (matTap(M, p + dir * x, fibreLod).h > h) { return false; }
     x *= 1.45;
   }
   return true;
@@ -99,6 +101,7 @@ fn fibresOpen(M: Matter, p: vec2f, h0: f32, w: vec3f, ng: vec3f) -> bool {
 /** The fibres the light comes out of, and how high it does: where the next rays start. Height over 0.5: outside of them (a cut, the back). */
 var<private> fibres: Matter;
 var<private> fibreH: f32;
+var<private> fibreLod: f32;
 /** Does a ray that leaves here towards w get past the higher fibres round it? */
 fn fibresLet(p: vec3f, w: vec3f, ng: vec3f) -> bool { return fibreH > 0.5 || fibres.kind < 0.5 || fibresOpen(fibres, p.xy, fibreH, w, ng); }
 fn absorption(depth: f32, col: vec3f) -> vec3f {
@@ -159,7 +162,7 @@ fn solidBelow(o: vec3f, d: vec3f, far: f32) -> Hit {
 }
 fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f32) -> Exit {
   let M = matter[ix];
-  let f0 = matTap(M, p.xy, 0.0);
+  let f0 = matTap(M, p.xy, fibreLod);
   let d0 = dyeAt(m, M, uv, p.xy, px, f0);
   // a fibre that took up less dye is paler, one that took more deeper
   // (uneven dye makes a sheet paler on average, dark colours most: the mean stays what the sheet looks like)
@@ -210,7 +213,7 @@ fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f3
     }
     return e;
   }
-  let f1 = matTap(M, e.p.xy, 0.0); e.h = f1.h;
+  let f1 = matTap(M, e.p.xy, fibreLod); e.h = f1.h;
   let d1 = dyeAt(m, M, uv1, e.p.xy, px, f1); e.w *= sqrt(d1.ink);
   e.uv = uv1;
   if (abs(e.ng.z) > 0.5) { e.n = normalize(e.n - vec3f(f1.slope * sign(e.ng.z), 0.0)); }
@@ -220,6 +223,23 @@ ${GLITTER_WGSL}${CLEAR_WGSL}${CLEAR_OUT}`;
 
 /** In the noise filter: two colours on one sheet are an edge too (light scatters from one into the other, and would be smeared on). */
 export const COLOUR_EDGE = /* wgsl */ `    if (k != i) { w *= exp(-5.0 * max(0.0, length(log(alb(i)) - log(alb(k))) - 0.3)); }
+`;
+
+/**
+ * In the noise filter: how light follows the slope of the paper is fitted to the pixels around (a plane through them, least squares), and
+ * the pixel gets what its own slope says. So the tooth of a sheet stays, fine and coarse alike, and only what does not go with it is noise.
+ */
+export const RELIEF_SUMS = /* wgsl */ `  var nm = vec2f(0.0); var nn = vec3f(0.0); var cx = vec3f(0.0); var cy = vec3f(0.0);
+`;
+export const RELIEF_TAP = /* wgsl */ `    let dn = nq.xy - n.xy; nm += w * dn; nn += w * vec3f(dn.x * dn.x, dn.y * dn.y, dn.x * dn.y); cx += w * dn.x * s.rgb; cy += w * dn.y * s.rgb;
+`;
+export const RELIEF_FIT = /* wgsl */ `  {
+    // (seen from the pixel's own slope: the value at 0 is wanted)
+    let m = nm / ws; let v = nn / ws - vec3f(m * m, m.x * m.y) + vec3f(2e-6, 2e-6, 0.0); let det = v.x * v.y - v.z * v.z;
+    let gx = cx / ws - m.x * r.rgb; let gy = cy / ws - m.y * r.rgb;
+    let bx = (v.y * gx - v.z * gy) / det; let by = (v.x * gy - v.z * gx) / det;
+    let at = r.rgb - bx * m.x - by * m.y; r = vec4f(clamp(at, 0.6 * r.rgb, 1.6 * r.rgb), r.w);
+  }
 `;
 
 /** In main(), at the start of every stretch of the path. */
@@ -266,12 +286,12 @@ export const BODY_STEP = /* wgsl */ `
         let M = matter[ix]; fibres = M;
         uvMm = mat2x2f(0.0, 0.0, 0.0, 0.0);
         if (m.sheet.w > 0.5 && abs(ng.z) > 0.5) { uvMm = uvPerMm(h.tri); }
-        let pxMm = select(P.view.z, 2.0 * length(P.camRight) * h.t, P.tilted > 0.5) / f32(P.size.x);
+        let pxMm = select(P.view.z, 2.0 * length(P.camRight) * h.t, P.tilted > 0.5) / f32(P.size.x); fibreLod = matLod(pxMm);
         // where the printed skin is torn off (materials.ts BARE) there is no coating
         if (s.k > 0.0 && m.layer >= 0) { let a = textureSampleLevel(atlas, samp, m.uv.xy + uv * m.uv.zw, m.layer, 0.0).a; if (a > 0.4 && a < 0.6) { s.k = 0.0; s.m = 1.0; } }
         // the outside: each fibre with its own small shine
         if (M.wall < 0.5) {
-          let f = matTap(M, p.xy, 0.0); fibreH = f.h;
+          let f = matTap(M, p.xy, fibreLod); fibreH = f.h;
           if (abs(ng.z) > 0.5) { s.n = normalize(s.n - vec3f(f.slope * sign(ng.z), 0.0)); }
           if (s.k <= 0.0) { s.a = M.gloss; s.F0 = vec3f(M.f0); }
           // toner is plastic, melted on: smooth and a little glossy where it lies thick

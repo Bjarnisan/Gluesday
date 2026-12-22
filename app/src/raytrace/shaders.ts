@@ -25,7 +25,7 @@
 export const PARAMS_BYTES = 224;
 export const LIGHT_FLOATS = 20;
 import { GLITTER_GLUE as GG } from '../three/render/markLook';
-import { BODY_BINDINGS, BODY_BOUNCE, BODY_START, BODY_STEP, BODY_WGSL, COLOUR_EDGE } from './matter/body';
+import { BODY_BINDINGS, BODY_BOUNCE, BODY_START, BODY_STEP, BODY_WGSL, COLOUR_EDGE, RELIEF_FIT, RELIEF_SUMS, RELIEF_TAP } from './matter/body';
 import { CLEAR_DIMS, CLEAR_MEET } from './matter/clear';
 import { NEEDS, only, type Need } from './photo/needs';
 import { PHOTO_CAMERA, PHOTO_LAMP, PHOTO_SHADES, PHOTO_SKY, PHOTO_WGSL } from './photo/wgsl';
@@ -429,16 +429,16 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
   } }
   let sl = D0.sigmaL * sqrt(vs / vw) + 1e-5; let l0 = lum(c.rgb);
   var sum = vec4f(0.0); var ws = 0.0;
-  var K = array<f32, 3>(0.375, 0.25, 0.0625);
+${quality === 'photo' ? RELIEF_SUMS : ''}  var K = array<f32, 3>(0.375, 0.25, 0.0625);
   for (var y = -2; y <= 2; y++) { for (var x = -2; x <= 2; x++) {
     let q = vec2i(g.xy) + vec2i(x, y) * i32(D0.step); if (any(q < vec2i(0)) || any(q >= vec2i(D0.size))) { continue; }
     let k = u32(q.y) * D0.size.x + u32(q.x); let s = load(k);
     let nq = normalize(aux[k * 2u + 1u].xyz + vec3f(0.0, 0.0, 1e-6)); let zq = aux[k * 2u].w / D0.samples;
     ${quality === 'photo' ? 'var' : 'let'} w = K[abs(x)] * K[abs(y)] * exp(-abs(lum(s.rgb) - l0) / sl - abs(zq - z) / D0.zMm) * pow(max(0.0, dot(n, nq)), 64.0);
-${quality === 'photo' ? COLOUR_EDGE : ''}    sum += vec4f(s.rgb * w, s.w * w * w); ws += w;
+${quality === 'photo' ? COLOUR_EDGE + RELIEF_TAP : ''}    sum += vec4f(s.rgb * w, s.w * w * w); ws += w;
   } }
   var r = vec4f(sum.rgb / ws, sum.w / (ws * ws));
-  if (D0.last != 0u) { r = vec4f(r.rgb * alb(i), 1.0); }
+${quality === 'photo' ? RELIEF_FIT : ''}  if (D0.last != 0u) { r = vec4f(r.rgb * alb(i), 1.0); }
   dst[i] = r;
 }
 `;

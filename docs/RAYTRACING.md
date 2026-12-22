@@ -323,7 +323,9 @@ Only in photo quality (`RayTracer.create('photo')`); the live shader has nothing
   comes from a table made by the same walk (`walk.ts`), so a sheet keeps the colour the app gives it (test: within 0.02).
 - **Fibres are laid one by one** (`fibres.ts`): a coarse mat for construction, watercolour and kraft paper, a fine one for printer paper and
   card. 10 mm tiles, 0.005 mm per texel, two of unlike size over each other. Fibres shade each other and take dye unevenly.
-  Under the fine mat lies the same mat once more, coarse and soft (`clumps`): bundles about 0.3 x 0.08 mm, pressed to low ridges. They are
+  Under the fine mat lies the same mat once more, coarse and soft (`clumps`): bundles about 0.2 x 0.05 mm, pressed to low ridges. `swell` takes
+  out what is broader: 1 mm lumps are true to copy paper in low light, but in a photo from a chair they read as a plastered wall.
+  What is finer than about two pixels is averaged away (`matLod`), so a photo from further off has less relief, not noise. They are
   real height, so they show in low light and are quiet from above. Printer paper has 0.8 of the relief of card.
 - **Ink** is passed once going in and once coming out, and follows the height of the fibres.
 
@@ -343,6 +345,8 @@ times a live one.
   steeper on one side (reference 07 crepe-roll-texture, set beside it at the same strip width). Folds in fixed columns stood in rows. For a photo the app's picture of a tape is painted as if
   the lamp hung straight above; the photo's own light does the rest.
 - **The noise filter** treats two colours on one sheet as an edge (`COLOUR_EDGE`). Without it a red line grew along the tree's trunk.
+  And it fits how light follows the slope of the paper in each neighbourhood (`RELIEF_FIT`), so relief stays and only the rest is smoothed.
+  Before, 200 samples kept 1/4 of the fine tooth but 3/5 of the lumps; now both are within 5 % of 1600 samples without a filter.
 - **Colours**: a neighbouring fibre stops some light, which then takes on the dye twice. The dye is made paler by just that much
   (`STOPPED`), so that dyed and printed paper is as rich as in the live picture.
 

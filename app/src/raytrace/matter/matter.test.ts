@@ -66,6 +66,26 @@ describe('fibre mats', () => {
   });
 });
 
+describe('smooth card', () => {
+  it('has fine tooth and no lumps: heights averaged over half a mm say next to nothing', () => {
+    const m = 2048, { height: H } = fibreMat(m, MATS.fine, 101), b = Math.round((0.5 * m) / 10), k = Math.floor(m / b);
+    let broad = 0;
+    for (let y = 0; y < k; y++) for (let x = 0; x < k; x++) {
+      let s = 0;
+      for (let j = 0; j < b; j++) for (let i = 0; i < b; i++) s += H[(y * b + j) * m + x * b + i];
+      broad += (s / b / b) ** 2;
+    }
+    // (mm. With swells left in, which looked like a plastered wall in a photo, it was 0.0059)
+    expect(Math.sqrt(broad / k / k)).toBeLessThan(0.0025);
+  });
+
+  it('keeps its tooth in the noise filter of a photo', () => {
+    expect(denoiseWgsl('photo')).toContain('- bx * m.x - by * m.y');
+    expect(denoiseWgsl('live')).not.toContain('nm +=');
+    expect(traceWgsl('photo')).toContain('fibreLod = matLod(pxMm)');
+  });
+});
+
 describe('which matter a body has', () => {
   it('papers have one, foil and glitter have none in front and are paper behind and at the cut', () => {
     expect(matterOf('construction', 'front')).toBe('woolly');
