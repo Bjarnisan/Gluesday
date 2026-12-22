@@ -13,7 +13,7 @@ export async function makeEnvelope(project: Project, name: string): Promise<{ bl
     const config = await envelopeConfig(project, name, pages[0].bmp);
     let html = '';
     for (const step of PICTURE_STEPS) {
-      html = buildPage(config, await encodePictures(pages, step), player);
+      html = buildPage(config, await encodePictures(pages, step, !!project.crease), player);
       if (html.length < SIZE_GOAL) break;
     }
     return { blob: new Blob([html], { type: 'text/html' }), file: ENVELOPE_FILE };

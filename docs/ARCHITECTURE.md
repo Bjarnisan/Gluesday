@@ -432,6 +432,13 @@ Edit menu (and right-click on the card): *Crumple the card…*, *Smooth it more*
   creases are drawn once above everything that lay on the card then, and pieces added or moved later get none or keep their own.
 - **3D paper and Ray traced**: the scene's ground gets the height of the sheet (`heights.ts`), so everything lies on the real creased
   sheet. The white cracks in the ink are not drawn there.
+- **The outline** (`edge.ts`, one source for everybody): the sheet stores how far each point ended from its flat place; the paper near
+  the edge (26 mm in) is drawn there, the middle stays dot for dot. Never outside the flat card. Standard paints the card flat as
+  always and then moves the finished picture (`render/edgeWarp.ts`: in the scene when a table is around the card, when the picture is
+  laid on the desk otherwise); the 3D modes move the points of their sheets (`three/scene3d/build.ts`). Straight by `straightEdge`:
+  print, cut-out kit, the two inside pages in one picture, moving parts, the standing card. A file without a table: see-through beyond
+  the edge if it was asked for with `cutOut` (PNG, envelope, thumbnails, films), else straight. `crease.edge` is never stored.
+  Without creases nothing of this runs or is compiled.
 
 ### Glue, wet and dried
 

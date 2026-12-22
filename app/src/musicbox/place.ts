@@ -45,10 +45,10 @@ function mean(b: Busy, [x0, y0, x1, y1]: readonly number[], cw: number, ch: numb
   return n ? sum / n : 0;
 }
 
-export function bestSpot(maps: readonly Busy[], size: (side: Side) => { w: number; h: number }): Spot {
+export function bestSpot(maps: readonly Busy[], size: (side: Side) => { w: number; h: number }, only?: Side): Spot {
   let best: Spot | null = null;
   let score = Infinity;
-  for (const side of ['right', 'left', 'bottom'] as const) {
+  for (const side of only ? [only] : (['right', 'left', 'bottom'] as const)) {
     const { w, h } = size(side);
     for (let i = 0; i <= 20; i++) {
       const at = 0.1 + (i / 20) * 0.8;

@@ -49,14 +49,14 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | PAP | 16 | 30 | 0 | 3 | 13 | 0 | 0 | 1 | 63 | 13 | 50 |
 | GLU | 26 | 46 | 4 | 68 | 5 | 0 | 0 | 0 | 149 | 49 | 100 |
 | CLR | 6 | 12 | 0 | 13 | 0 | 0 | 0 | 0 | 31 | 3 | 28 |
-| RND | 86 | 64 | 1 | 8 | 14 | 0 | 1 | 3 | 177 | 44 | 133 |
+| RND | 86 | 64 | 2 | 8 | 14 | 0 | 1 | 3 | 178 | 45 | 133 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
-| DOC | 141 | 71 | 1 | 64 | 2 | 0 | 0 | 1 | 280 | 51 | 229 |
+| DOC | 141 | 72 | 1 | 64 | 2 | 0 | 0 | 1 | 281 | 52 | 229 |
 | UI | 56 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 120 | 37 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **508** | **379** | **13** | **261** | **63** | **2** | **50** | **31** | **1307** | **293** | **1014** |
+| **Total** | **508** | **380** | **14** | **261** | **63** | **2** | **50** | **31** | **1309** | **295** | **1014** |
 
 ### Gaps (Not started)
 
@@ -5266,6 +5266,12 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Check: One definition in the code.
 - Evidence: `candle.test.ts` ("has one number for what a sheet lets through"); `app/src/glue/__tests__`.
 
+**RND-178 · A ray traced final picture that passes for a photo** — *In progress* (owner: team/ray-photo, team/ray-matter, team/ray-shape) · user
+
+- The final picture in Ray traced may take ten minutes or more. Paper has thickness, fibres and bends; tape and glue are real bodies; light comes from a believable room and falls on a card lying on a real table, seen through a camera. The view while you work stays fast.
+- Source: U083.
+- Check: Side by side with real photos of handmade cards at the same size, a fresh viewer cannot quickly say which is the computer picture.
+
 ### Superseded in RND
 
 - **RND-009 · New cards default to diorama** (deduced) — superseded by RND-008. Was: New cards default to the diorama (2.5D) style. Source: work log 8 §3, §5. Note: Superseded by U040: the default is the basic Cut & Glue style. HEAD still behaves this way until the render-defaults job lands.
@@ -7885,9 +7891,10 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 **DOC-273 · The card can be crumpled into a ball, thrown and smoothed out again** — *Met* · user
 
 - The user's own card is squeezed into a ball, thrown, picked up and smoothed; the film is the real calculation, not a prepared one. The creases are saved with the card and show on screen, in export and in print. What comes loose follows the real glue. One undo brings the card back, and it can be stopped at any time.
-- Source: 22 Dec. The owner's answer to the crumple experiment: "Yes, with the ball and the throw".
+- The outline stays wavy and the corners bent on the desk, in all three renderers, in saved pictures, films and the envelope. In print and in the cut-out kit it is straight, so that it fits the paper.
+- Source: 22 Dec. The owner's answers: to the crumple experiment "Yes, with the ball and the throw"; about the edges "Yes on the screen, straight in print".
 - Check: Edit > Crumple the card…; `app/src/crumple/__tests__`.
-- Evidence: `app/src/crumple/`, `render/creaseDraw.ts`. Open: the outline stays straight in Standard.
+- Evidence: `app/src/crumple/`, `render/creaseDraw.ts`, `render/edgeWarp.ts`, `crumple/__tests__/edge.test.ts`.
 
 **DOC-274 · Cards with parts that move, from ready-made mechanisms** — *Partly met* · user
 
@@ -7926,7 +7933,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 - The owner saw the experiment and answered "Yes, as a real part of the card": the stain is saved and is there in pictures, films and what you send; the wet cocoa and the towel are made better.
 - Deduced: stored per card, per piece and per page with a version and a check on load; one undo step; every renderer shows it; a slid piece takes its part and leaves a clean patch; waves as relief; "Spill cocoa" beside "Hold a match", by keyboard too; skill follows the card; a card without a stain is unchanged.
-- Evidence: `app/src/spill`, `app/src/model/spill.ts`, `app/src/spill/__tests__`, `docs/experiments/SPILL.md`; used headless in Edge. Partly: films, the envelope player and a card that opens in 3D were not looked at one by one.
+- Evidence: `app/src/spill`, `app/src/model/spill.ts`, `app/src/spill/__tests__`, `docs/experiments/SPILL.md`; used headless in Edge. Round 2: the stain runs right up to every piece (spill/wick.ts), a printed white card keeps it, felt tip blooms. Looked at headless: home print, envelope opened, making-of film frame, fifty years picture, folded card, glitter and tape, then crumple, then burn. In fifty years the cocoa stays brown on a coloured piece while its ink fades; a piece the wet glue slid leaves no torn mark. Partly: candle film, music box and a folded card in 3D paper were not looked at.
 
 **DOC-282 · An advent calendar made from the card, with the user's own things behind the doors** — *Met* · user
 
@@ -7948,7 +7955,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Hands stay out of the picture except where a mishap needs one, and then it is a paper glove on a paper sleeve.
 - Nothing of it is loaded before a show is asked for. The card is only read, in every renderer.
 - Source: the owner: "Yes, to watch and to send as a film"; "you choose who the hero is, and save the show as a film; the hands are made better or kept out of the picture."
-- Evidence: `app/src/theatre/`, `model/show.ts`, tests `theatre/__tests__`; tried in a headless browser in all three renderers. Not tried: a phone, a touch screen, a card that opens, a very large card.
+- Evidence: `app/src/theatre/`, `model/show.ts`, tests `theatre/__tests__`; tried in a headless browser in all three renderers; also a card that opens (the show is made from its front), 41 pieces, cancelling a film halfway, sound off, a changed cast saved and reopened, Simple and All settings. A figure that turns round shows the back of its own paper with the stick taped on. Not tried: a phone, a touch screen.
 
 ## User interface (UI)
 
@@ -10903,3 +10910,9 @@ Carried by: RND-175, RND-176. Said about the experiment where one blows on the c
 > Yes, to watch and to send as a film
 
 Carried by: DOC-283. The owner's answer to the toy theatre experiment.
+
+### U083 · 22 Dec 2026 (time not recorded)
+
+> Can you work on making the ray tracing way more realistic? I'm fine with it taking 10+ minutes to render the card
+
+Carried by: RND-178.

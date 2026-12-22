@@ -6,7 +6,8 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
-import { Button, Toggle } from '../../ui/kit';
+import { groupIndex } from '../../model/groups';
+import { Button, ChoiceChips, Toggle } from '../../ui/kit';
 import { filmScript, filmSeconds } from '../plan';
 import { soundSupport, type SoundSupport } from '../support';
 import './sendFilm.css';
@@ -40,6 +41,9 @@ export function SendFilm({ kind }: { kind: FilmKind }) {
   const [sound, setSound] = useState(true);
   const [support, setSupport] = useState<SoundSupport | null>(null);
   const [mistakes, setMistakes] = useState(false);
+  // the music box: the side picked here, and the one the program would pick
+  const [from, setFrom] = useState<'left' | 'right' | null>(null);
+  const [own, setOwn] = useState<'left' | 'right' | 'bottom' | null>(null);
   const [leftOut, setLeftOut] = useState<ReadonlySet<string>>(new Set());
   const [progress, setProgress] = useState<number | null>(null);
   const [made, setMade] = useState<Made | null>(null);
@@ -61,7 +65,17 @@ export function SendFilm({ kind }: { kind: FilmKind }) {
     job.current?.abort();
     setMade(null);
     setError(null);
-  }, [history, mistakes, leftOut, kind, sound]);
+  }, [history, mistakes, leftOut, kind, sound, from]);
+  useEffect(() => {
+    if (kind !== 'box') return;
+    const ctl = new AbortController();
+    setOwn(null);
+    void import('../../musicbox/film')
+      .then((m) => m.pickSide(project, ctl.signal))
+      .then((side) => !ctl.signal.aborted && setOwn(side))
+      .catch(() => {}); // (nothing is shown as picked; making the film says what is wrong)
+    return () => ctl.abort();
+  }, [kind, project]);
   useEffect(() => () => job.current?.abort(), []);
   useEffect(() => () => void (made && URL.revokeObjectURL(made.url)), [made]);
 
@@ -73,7 +87,7 @@ export function SendFilm({ kind }: { kind: FilmKind }) {
     setProgress(0);
     try {
       const shared = { sound: heard, signal: ctl.signal, onProgress: (p: number) => job.current === ctl && setProgress(p) };
-      const r = kind === 'candle' ? { ...(await (await import('../../candle/film')).flameFilm(project, shared)), sound: false } : kind === 'box' ? await (await import('../../musicbox/film')).makeMusicBox({ project, ...shared }) : await (await import('../film')).makeFilm({ history, mistakes, leftOut, ...shared });
+      const r = kind === 'candle' ? { ...(await (await import('../../candle/film')).flameFilm(project, shared)), sound: false } : kind === 'box' ? await (await import('../../musicbox/film')).makeMusicBox({ project, from: from ?? undefined, ...shared }) : await (await import('../film')).makeFilm({ history, mistakes, leftOut, ...shared });
       if (ctl.signal.aborted) return;
       const url = URL.createObjectURL(new Blob([r.bytes.slice().buffer as ArrayBuffer], { type: r.mime }));
       setMade({ url, file: `${safeName(project.name)} - ${FILE[kind]}.${r.ext}`, ext: r.ext, size: r.bytes.length, seconds: r.seconds, sound: r.sound });
@@ -105,13 +119,26 @@ export function SendFilm({ kind }: { kind: FilmKind }) {
   return (
     <section className="film-send" aria-label={kind === 'box' ? 'A music box film' : TITLE[kind]}>
       <h3 className="pk-field-label">{TITLE[kind]}</h3>
-      <p className="pk-dlg-hint">{kind === 'candle' && project.layers.some((l) => l.kind === 'craft' && l.craft === 'pins' && l.visible) ? PINS_ABOUT : ABOUT[kind]}</p>
+      <p className="pk-dlg-hint">{kind === 'candle' && project.layers.some((l) => l.kind === 'craft' && l.craft === 'pins' && groupIndex(project).visible(l)) ? PINS_ABOUT : ABOUT[kind]}</p>
       {kind !== 'candle' && (
       <>
       <Toggle label="Sound" checked={heard} onChange={setSound} disabled={busy || support === 'silent'} hint={kind === 'making' ? 'Scissors, tearing, glue and the rest, in the film only. The program itself stays quiet.' : 'The tune, in the film only. The program itself stays quiet.'} />
       {support === 'silent' && <p className="pk-dlg-hint">This browser cannot put sound in a film that phones can play, so the film will be silent. An up to date Edge or Chrome on Windows or a Mac can.</p>}
       {support === 'webm' && heard && <p className="pk-dlg-hint">This browser cannot make an MP4. The film with sound will be a WebM file, which many iPhones will not play.</p>}
       </>
+      )}
+      {kind === 'box' && (
+        <>
+          <div className="pk-field-label">The music comes from</div>
+          {!from && own === 'bottom' && <p className="pk-dlg-hint">On this card it comes up from below, where there is most room. Pick a side to change that.</p>}
+          <ChoiceChips<'left' | 'right' | ''>
+            ariaLabel="The music comes from"
+            value={from ?? (own === 'left' || own === 'right' ? own : '')}
+            onChange={(v) => !busy && v && setFrom(v)}
+            columns={2}
+            options={[{ value: 'left', label: 'Left' }, { value: 'right', label: 'Right' }]}
+          />
+        </>
       )}
       {kind === 'making' && (
         <>

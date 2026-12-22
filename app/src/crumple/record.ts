@@ -4,7 +4,7 @@
  * stored, drawn and compiled exactly as before the key existed.
  */
 import type { FoldKind, PageId } from '../model/pages';
-import type { ID, Layer, Transform } from '../model/types';
+import type { ID, Layer, Project, Transform } from '../model/types';
 
 export const CREASE_VERSION = 1;
 export const CREASE_MIME = 'application/x-gluesday-creases';
@@ -45,7 +45,17 @@ export interface CardCrease {
   letters?: Record<ID, LooseLetters>;
   /** Pieces that came off, with their place in the pile, so that they can be put back. */
   fell?: { layer: Layer; index: number }[];
+  /**
+   * Only on a throw-away copy of the card that becomes a picture, never stored: 'straight' = the card has its straight edges (what
+   * is printed, and parts that are put together again); 'cut' = the picture is see-through beyond the wavy edge.
+   */
+  edge?: 'straight' | 'cut';
 }
+
+/** The copy of a card for a picture of its own, see-through where the crumpled card does not reach. The card itself without creases. */
+export const cutOut = (p: Project): Project => (p.crease ? { ...p, crease: { ...p.crease, edge: 'cut' } } : p);
+/** The copy of a card for paper. */
+export const straightEdge = (p: Project): Project => (p.crease ? { ...p, crease: { ...p.crease, edge: 'straight' } } : p);
 
 /** One press of "Smooth it more". Null: it is as smooth as it gets. */
 export function smoothed(c: CardCrease): CardCrease | null {

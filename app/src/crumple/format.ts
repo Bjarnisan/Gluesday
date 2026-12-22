@@ -15,6 +15,8 @@ export interface CreaseSheet {
   bend: Uint32Array;
   /** Height of the settled sheet over the table per point, mm. */
   z: Float32Array;
+  /** How far every point has come from its place in the plane, mm (x, y; y up): what makes the outline wavy. Absent: it is straight. */
+  off?: Float32Array;
   /** Per hinge: sharpest bend in the ball, and what is left of it (rad). */
   peak: Float32Array;
   rest: Float32Array;
@@ -22,7 +24,9 @@ export interface CreaseSheet {
   core: { w: number; h: number; data: Uint8Array };
 }
 
-const MAGIC = 0x31524347; // 'GCR1'
+const MAGIC = 0x32524347; // 'GCR2'
+/** The same without `off`. */
+const MAGIC_1 = 0x31524347;
 const Z_UNIT = 0.002;
 const ANGLE_UNIT = 2.8 / 127;
 const MAX_POINTS = 60000;
@@ -30,9 +34,9 @@ const MAX_POINTS = 60000;
 export function encodeSheet(s: CreaseSheet): Uint8Array {
   const nv = s.mat.length / 2, nt = s.tris.length / 3, nb = s.peak.length;
   const bits = Math.ceil(s.core.data.length / 8);
-  const out = new Uint8Array(32 + nv * 6 + nt * 6 + nb * 2 + bits);
+  const out = new Uint8Array(32 + nv * (s.off ? 10 : 6) + nt * 6 + nb * 2 + bits);
   const d = new DataView(out.buffer);
-  d.setUint32(0, MAGIC, true);
+  d.setUint32(0, s.off ? MAGIC : MAGIC_1, true);
   d.setFloat32(4, s.w, true);
   d.setFloat32(8, s.h, true);
   d.setUint32(12, nv, true);
@@ -47,6 +51,7 @@ export function encodeSheet(s: CreaseSheet): Uint8Array {
     d.setUint16(o + 2, q((s.mat[i * 2 + 1] / s.h + 0.5) * 65535, 0, 65535), true);
     d.setInt16(o + 4, q(s.z[i] / Z_UNIT, -32767, 32767), true);
   }
+  for (const v of s.off ?? []) d.setInt16(o, q(v / Z_UNIT, -32767, 32767), true), (o += 2);
   for (const t of s.tris) d.setUint16(o, t, true), (o += 2);
   for (const v of s.peak) d.setInt8(o++, q(v / ANGLE_UNIT, -127, 127));
   for (const v of s.rest) d.setInt8(o++, q(v / ANGLE_UNIT, -127, 127));
@@ -57,12 +62,13 @@ export function encodeSheet(s: CreaseSheet): Uint8Array {
 /** Throws on anything that is not a whole sheet. */
 export function decodeSheet(bytes: Uint8Array): CreaseSheet {
   const d = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (bytes.length < 32 || d.getUint32(0, true) !== MAGIC) throw new Error('not a crumpled sheet');
+  const magic = bytes.length < 32 ? 0 : d.getUint32(0, true);
+  if (magic !== MAGIC && magic !== MAGIC_1) throw new Error('not a crumpled sheet');
   const w = d.getFloat32(4, true), h = d.getFloat32(8, true);
   const nv = d.getUint32(12, true), nt = d.getUint32(16, true), nb = d.getUint32(20, true);
   const cw = d.getUint16(24, true), ch = d.getUint16(26, true);
   if (!(w > 1 && h > 1 && w < 5000 && h < 5000) || nv < 3 || nv > MAX_POINTS || nt > 3 * nv || nb > 4 * nv) throw new Error('damaged sheet');
-  if (bytes.length !== 32 + nv * 6 + nt * 6 + nb * 2 + Math.ceil((cw * ch) / 8)) throw new Error('damaged sheet');
+  if (bytes.length !== 32 + nv * (magic === MAGIC ? 10 : 6) + nt * 6 + nb * 2 + Math.ceil((cw * ch) / 8)) throw new Error('damaged sheet');
   const mat = new Float32Array(nv * 2), z = new Float32Array(nv);
   let o = 32;
   for (let i = 0; i < nv; i++, o += 6) {
@@ -70,6 +76,8 @@ export function decodeSheet(bytes: Uint8Array): CreaseSheet {
     mat[i * 2 + 1] = (d.getUint16(o + 2, true) / 65535 - 0.5) * h;
     z[i] = d.getInt16(o + 4, true) * Z_UNIT;
   }
+  const off = magic === MAGIC ? new Float32Array(nv * 2) : undefined;
+  if (off) for (let i = 0; i < off.length; i++, o += 2) off[i] = d.getInt16(o, true) * Z_UNIT;
   const tris = new Uint32Array(nt * 3);
   for (let i = 0; i < tris.length; i++, o += 2) if ((tris[i] = d.getUint16(o, true)) >= nv) throw new Error('damaged sheet');
   const { bend } = hingesOf(tris, nv);
@@ -79,5 +87,5 @@ export function decodeSheet(bytes: Uint8Array): CreaseSheet {
   for (let i = 0; i < nb; i++) rest[i] = d.getInt8(o++) * ANGLE_UNIT;
   const data = new Uint8Array(cw * ch);
   for (let i = 0; i < data.length; i++) data[i] = (bytes[o + (i >> 3)] >> (i & 7)) & 1;
-  return { w, h, mat, tris, bend, z, peak, rest, core: { w: cw, h: ch, data } };
+  return { w, h, mat, tris, bend, z, ...(off ? { off } : {}), peak, rest, core: { w: cw, h: ch, data } };
 }

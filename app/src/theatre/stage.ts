@@ -23,6 +23,10 @@ interface ActorMesh {
   back: Item;
   edge: Item;
   tab?: Item;
+  /** The strip of tape on the back that holds its stick. */
+  tape: Item;
+  /** How high up the figure the tape is: the lowest place where there is paper behind the stick to tape it to. */
+  held: number;
   w: number;
   h: number;
 }
@@ -80,7 +84,7 @@ function paperSky(g: CanvasRenderingContext2D, w: number, h: number, winter: boo
 export function buildShow(r: Renderer, parts: Parts, play: Play) {
   const rnd = random(play.seed ^ 0x5eed);
   const still: Item[] = [];
-  const paper = '#efe7d8';
+  const paper = '#d8cbb0';
   const accent = HEX.test(parts.accent) ? parts.accent : '#c02a2a';
   const ground = HEX.test(parts.ground) ? parts.ground : '#dfe6ea';
   const red = (h: string): boolean => parseInt(h.slice(1, 3), 16) > 1.6 * Math.max(parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16));
@@ -264,19 +268,31 @@ export function buildShow(r: Renderer, parts: Parts, play: Play) {
     blank.height = c.image.height;
     const g = blank.getContext('2d')!;
     g.drawImage(c.image, 0, 0);
-    // (the blank back of the paper, with the tape that holds the stick)
+    // the paper's own back: its grain, and the print showing faintly through, mirrored because it is seen from behind
     g.globalCompositeOperation = 'source-in';
-    g.fillStyle = paper;
+    g.fillStyle = c.dyed ?? paper;
     g.fillRect(0, 0, blank.width, blank.height);
     g.globalCompositeOperation = 'source-atop';
-    g.globalAlpha = 0.17;
+    // (little comes through coloured paper)
+    g.globalAlpha = c.dyed ? 0.14 : 0.34;
     g.drawImage(c.image, 0, 0);
+    const grain = random(play.seed ^ 31);
+    for (let i = 0; i < 700; i++) {
+      g.globalAlpha = 0.05 + 0.12 * grain();
+      g.fillStyle = grain() < 0.5 ? '#fffaf0' : '#7d6a4c';
+      g.save();
+      g.translate(grain() * blank.width, grain() * blank.height);
+      g.rotate(grain() * PI);
+      g.fillRect(0, 0, blank.width * (0.01 + 0.04 * grain()), Math.max(1, blank.width * 0.004));
+      g.restore();
+    }
     g.globalAlpha = 1;
-    g.fillStyle = 'rgba(208,176,118,0.85)';
-    g.translate(blank.width / 2, blank.height * 0.8);
-    g.rotate(-0.12);
-    g.fillRect(-blank.width * 0.16, -blank.height * 0.04, blank.width * 0.32, blank.height * 0.08);
-    const am: ActorMesh = { front: { mesh: r.mesh(s.front), tex: r.texture(c.image) }, back: { mesh: r.mesh(s.back), tex: r.texture(blank) }, edge: { mesh: r.mesh(s.edge), color: '#f4efe4' }, w, h };
+    const strip = new Builder();
+    const at = tapePlace(c.rings, h);
+    const tw = Math.min(24, at.wide * 0.8), low = at.y;
+    strip.quad([tw / 2, low, -5.8], [-tw / 2, low + 2, -5.8], [-tw / 2, low + 11, -5.8], [tw / 2, low + 9, -5.8], undefined, [0, 0, -1]);
+    const tape = solid(strip.build(), '#cfae6e', KIND.paper, { alpha: 0.9 });
+    const am: ActorMesh = { front: { mesh: r.mesh(s.front), tex: r.texture(c.image) }, back: { mesh: r.mesh(s.back), tex: r.texture(blank) }, edge: { mesh: r.mesh(s.edge), color: '#f4efe4' }, tape, held: low, w, h };
     if (c.thing.role === 'tree' || c.thing.role === 'house') {
       const b = new Builder();
       slab(b, -Math.min(22, w * 0.3), Math.min(22, w * 0.3), 0, 1.6, -9, 9);
@@ -442,7 +458,8 @@ export function buildShow(r: Renderer, parts: Parts, play: Play) {
         const tr = tracks.get(id);
         if (!tr) continue;
         const p = poseAt(tr, t, play.clumsy);
-        if (Math.abs(p.x) > 205 || p.y > 265) continue;
+        // (not drawn once it is wholly behind the front: past the box it would peek out at the side)
+        if (Math.abs(p.x) > 205 || p.y > 265 || (Math.abs(p.x) - a.w / 2 > 150 && Math.abs(p.x) + a.w / 2 > 196)) continue;
         const shiver = tr.held === 'thread' ? Math.sin(t * 2.1 + a.w) * 0.03 * (0.4 + play.clumsy) : 0;
         const m = chain(move(p.x, p.y, p.z), move(0, a.h / 2, 0), rotZ(p.roll + shiver), move(0, -a.h / 2, 0), rotX(p.pitch), rotY(p.yaw + shiver * 2));
         items.push({ ...a.front, model: m }, { ...a.back, model: m }, { ...a.edge, model: m });
@@ -465,8 +482,10 @@ export function buildShow(r: Renderer, parts: Parts, play: Play) {
         }
         // the figure rides on a short stick that comes up out of the slot in the floor
         if (tr.held === 'slide' && Math.abs(p.x) < 165) {
-          const top = apply(m, [0, a.h * 0.12, -3]);
-          capsule(stickB, [p.x - p.roll * 4, -3, p.z - 3], top, 2.4, 2.4, 8);
+          const top = apply(m, [0, a.held + Math.min(9, a.h * 0.08), -3]);
+          items.push({ ...a.tape, model: m });
+          // (the same side of the paper at both ends, whichever way the figure has turned)
+          capsule(stickB, [p.x - p.roll * 4, -3, top[2]], top, 2.4, 2.4, 8);
         }
       }
       for (const [id, x] of extras) {
@@ -596,4 +615,27 @@ export function buildShow(r: Renderer, parts: Parts, play: Play) {
       return { items, lights: { feet, lamp: lerp(0.3, 0.92, smooth(t / 2.4)) } };
     },
   };
+}
+
+/** The lowest height from 0.12 h up where the paper reaches across the middle far enough to take a strip of tape. */
+function tapePlace(rings: Ring[], h: number): { y: number; wide: number } {
+  for (let y = h * 0.12; y < h * 0.7; y += 2) {
+    let wide = 0;
+    // (as much paper as there is on both sides of the middle, at the strip's bottom and top edges)
+    for (const ring of rings) {
+      const reach = [y + 1, y + 10].map((at) => {
+        const xs: number[] = [];
+        ring.forEach(([x0, y0], i) => {
+          const [x1, y1] = ring[(i + 1) % ring.length];
+          if (y0 > at !== y1 > at) xs.push(x0 + ((at - y0) / (y1 - y0)) * (x1 - x0));
+        });
+        xs.sort((a, b) => a - b);
+        for (let i = 0; i + 1 < xs.length; i += 2) if (xs[i] < 0 && xs[i + 1] > 0) return 2 * Math.min(-xs[i], xs[i + 1]);
+        return 0;
+      });
+      wide = Math.max(wide, Math.min(...reach));
+    }
+    if (wide >= 9) return { y, wide };
+  }
+  return { y: h * 0.12, wide: 12 };
 }

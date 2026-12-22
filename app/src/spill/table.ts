@@ -10,7 +10,7 @@ import { readCard, type Card } from './card';
 import { MugView, MUG_H, MUG_R, type MugPose } from './mug';
 import { Spill } from './sim';
 import { keep, type Moved } from './keep';
-import { SpillView } from './view';
+import { MAX_BEADS, SpillView } from './view';
 
 export type Phase = 'clean' | 'wet' | 'drying' | 'dry';
 export type Mode = 'idle' | 'ring' | 'towel';
@@ -59,6 +59,8 @@ export class Table {
   private home = { x: 0, y: 0 };
   private act: { kind: 'knock' | 'ring' | 'jolt'; t: number; poured: number; to?: { x: number; y: number }; done?: boolean } | null = null;
   private drop: [number, number, number, number] = [0, 0, 0, 0];
+  /** round drops lying clear of the puddle; they shrink as they dry */
+  private beads: { x: number; y: number; r: number }[] = [];
   private time = 0;
   private wetFor = 0;
   private dirty = true;
@@ -136,6 +138,7 @@ export class Table {
     this.loose = this.moved.map(() => 0);
     this.mallows = [];
     this.drop = [0, 0, 0, 0];
+    this.beads = [];
     this.tilt = [0, 0];
     this.phase = 'clean';
     this.dirty = true;
@@ -217,6 +220,7 @@ export class Table {
     this.stale = true;
     this.phase = 'clean';
     this.mallows = [];
+    this.beads = [];
     this.moved = this.moved.map((m) => ({ ...m, dx: 0, dy: 0, rot: 0, lift: 0 }));
     this.linger = 0.9;
   }
@@ -230,6 +234,14 @@ export class Table {
   }
 
   // --- time ---------------------------------------------------------------
+
+  /** A drop that lands on its own: it stands round, and leaves its own little stain. */
+  private bead(x: number, y: number, r: number): void {
+    if (this.beads.length >= MAX_BEADS) return;
+    this.beads.push({ x, y, r });
+    // (a little more than covers it: what is under a cell's size would leave nothing)
+    this.sim!.pour(x, y, r, 1.3 * r * r, 0, 0, 1.5);
+  }
 
   private wetNow(): void {
     this.phase = 'wet';
@@ -268,6 +280,14 @@ export class Table {
         if (this.phase !== 'wet') this.wetNow();
         if (!a.done) {
           a.done = true;
+          // drops flung ahead of the slosh, further and smaller to the sides
+          const many = this.skill < 0.15 ? 22 : this.skill < 0.4 ? 16 : 11;
+          for (let i = 0; i < many; i++) {
+            const rnd = (k: number) => Math.abs(Math.sin((i + 1) * 12.9898 * k + this.counter) * 43758.5453) % 1;
+            const turn = (rnd(1) - 0.5) * 2.1, far = 30 + 62 * rnd(2) * (1 - 0.4 * Math.abs(turn));
+            const dx = m.dx * Math.cos(turn) - m.dy * Math.sin(turn), dy = m.dx * Math.sin(turn) + m.dy * Math.cos(turn);
+            this.bead(x + dx * far, y + dy * far, 1.1 + 2.4 * rnd(3) ** 2);
+          }
           const n = this.skill < 0.15 ? 3 : this.skill < 0.4 ? 2 : 1;
           this.mallows = [0, 1, 2].slice(0, n).map((i) => ({ x: x + (i - 1) * 7 * -m.dy, y: y + (i - 1) * 7 * m.dx, vx: m.dx * (120 - i * 22) + (i - 1) * 25 * -m.dy, vy: m.dy * (120 - i * 22) + (i - 1) * 25 * m.dx, a: i * 2.1, va: (i - 1) * 5 + 2, deep: 0 }));
         }
@@ -294,7 +314,7 @@ export class Table {
           // little ones thrown off it
           for (let i = 0; i < 5; i++) {
             const ang = 2.2 + i * 1.33, r = 6 + ((i * 37) % 5);
-            sim.pour(to.x + Math.cos(ang) * r, to.y + Math.sin(ang) * r, 1.1, 2.4, 0, 0, 1.5);
+            this.bead(to.x + Math.cos(ang) * r, to.y + Math.sin(ang) * r, 0.9 + (i % 3) * 0.3);
           }
           this.wetNow();
         }
@@ -444,6 +464,7 @@ export class Table {
       if (this.wetFor > 25 && this.mode !== 'towel') this.dry();
     } else if (this.phase === 'drying') {
       for (let i = 0; i < 2; i++) sim.dry(dt * 2.2);
+      for (const b of this.beads) b.r = Math.max(0, b.r - dt * 0.45);
       this.unstick(dt);
       this.dirty = true;
       // the marshmallows are picked off
@@ -485,7 +506,7 @@ export class Table {
     const live = (this.phase !== 'clean' && this.sim!.touched) || this.linger > 0 || this.drop[3] > 0;
     this.view.canvas.style.visibility = live ? 'visible' : 'hidden';
     if (live) {
-      this.view.draw(this.sim!, { width, height, origin, ppm, card: [w, h], tilt: this.tilt, moved: this.moved, mallows: this.mallows, drop: this.drop, changed: this.dirty });
+      this.view.draw(this.sim!, { width, height, origin, ppm, card: [w, h], tilt: this.tilt, moved: this.moved, mallows: this.mallows, drop: this.drop, beads: this.beads, changed: this.dirty });
       this.dirty = false;
     }
     let pose = this.mug;
