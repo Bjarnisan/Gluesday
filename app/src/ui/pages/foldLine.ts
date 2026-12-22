@@ -6,7 +6,7 @@
  * with a second, failed crease beside it at a small angle and a small buckle where the two meet.
  * The geometry is pure (the 3D view can read it too); `drawFold` paints it on the finished spread.
  */
-import { defaultsSkill } from '../../model/defaultsSkill';
+import { styleDefaultOf } from '../../model/pieceDefaults';
 import type { FoldKind } from '../../model/pages';
 import type { Project } from '../../model/types';
 
@@ -53,7 +53,8 @@ export interface FoldShape {
 }
 
 export function foldShape(p: Project): FoldShape {
-  const skill = p.pieceDefaults?.skill ?? defaultsSkill(p);
+  // (the skill the card has now, as the desk reads it)
+  const skill = p.pieceDefaults?.skill ?? styleDefaultOf(p.styleId, 'skill');
   let seed = 2166136261;
   for (const ch of p.id) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619);
   const off = lerpAt(OFF_MM, skill) * (hash(1, 1, seed) < 0.5 ? -1 : 1);

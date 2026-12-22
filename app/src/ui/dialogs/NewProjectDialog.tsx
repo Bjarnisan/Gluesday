@@ -339,7 +339,7 @@ export function NewProjectDialog() {
               )}
             </>
           )}
-          <Setting level="simple">
+          <Setting level="more" keepWhen={fold !== ''}>
             <Select
               label="Folding"
               value={fold}

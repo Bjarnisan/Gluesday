@@ -7599,7 +7599,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 **DOC-252 · Folding is offered for a new card** — *Met* · deduced
 
-- The New card dialog has a small choice: single card (default), folded at the side, folded upwards. (Default decided by the lead.)
+- With All settings on, the New card dialog has a small choice: single card (default), folded at the side, folded upwards. In Simple the card is folded afterwards from the Edit menu or the card's own menu (the Simple ceiling of the dialog is 8). (Default decided by the lead.)
 - Evidence: `app/src/ui/dialogs/NewProjectDialog.tsx`.
 
 **DOC-253 · The fold of the open spread looks like one scored sheet** — *Partly met* · deduced
