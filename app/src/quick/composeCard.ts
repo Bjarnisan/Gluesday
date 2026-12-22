@@ -19,9 +19,12 @@ import { getFontImpl, makeLetterEnv } from '../fonts/lettering';
 import { layoutText } from '../fonts/layout';
 import { hashSeed, Rng } from '../util/random';
 import { appKind, DETAILS, FIXED, hasUp, MIXED, motifAspect, motifBox, motifRing, NATURAL } from './motifs';
+import { HAND } from './hand';
 import { measurePuffy } from './letterWidths';
 import { layoutNote, LEAST_CUT_MM, MOST_CUT_LINES, splitWords, type Note } from './noteText';
 import { DAYCARE_GREETING, greetingOf, SHORT_GREETING, themeById, type GreetingLang, type QuickTheme } from './themes';
+
+export { HAND };
 
 export interface QuickPhoto {
   asset: AssetMeta;
@@ -97,6 +100,8 @@ export interface QuickMeta {
   letters?: number;
   ink?: number;
   parts: QuickPart[];
+  /** After a change of skill in the full program: which of the quick card's own values each piece still takes from the skill (hand.ts). */
+  follows?: Record<ID, string[]>;
   /** The printed note for long words, as note.ts draws it. */
   note?: Note;
 }
@@ -107,18 +112,6 @@ const LEVELS: LevelId[] = ['daycare', 'kindergarten', 'weekend', 'master', 'god'
 const child = (l: LevelId): boolean => l === 'daycare' || l === 'kindergarten';
 const fine = (l: LevelId): boolean => l === 'master' || l === 'god';
 export const skillValue = (l: LevelId): number => SKILL_LADDER.find((s) => s.id === l)?.value ?? 0.5;
-
-/**
- * How the paper is worked at each level (spec 5.1: the kindergarten, cutglue and diorama styles' own values).
- * margin: paper left round a cut-out; the skilled cut just inside the edge, so no rim of the background is left.
- */
-const HAND: Record<LevelId, { margin: number; rough: number; wrinkle: number; mess: number; lift: number; amount: number; jitter: number }> = {
-  daycare: { margin: 5, rough: 0.6, wrinkle: 0.34, mess: 0.8, lift: 0.45, amount: 0.95, jitter: 1 },
-  kindergarten: { margin: 3.5, rough: 0.4, wrinkle: 0.2, mess: 0.45, lift: 0.28, amount: 0.8, jitter: 0.75 },
-  weekend: { margin: 1, rough: 0.12, wrinkle: 0.06, mess: 0.05, lift: 0.06, amount: 0.5, jitter: 0.36 },
-  master: { margin: -0.6, rough: 0.05, wrinkle: 0.02, mess: 0, lift: 0.05, amount: 0.5, jitter: 0.07 },
-  god: { margin: -0.6, rough: 0.02, wrinkle: 0, mess: 0, lift: 0.03, amount: 0.5, jitter: 0 },
-};
 
 export const recipeById = (id: string): Recipe => RECIPES.find((r) => r.id === id) ?? RECIPES[0];
 

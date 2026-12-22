@@ -42,12 +42,14 @@ import { useRenderMode } from '../../state/renderMode';
 import { isSidewaysWheel, wheelPixels, wheelZoomFactor } from './wheelZoom';
 import { installShortcuts } from './shortcuts';
 import { EmptyState } from './EmptyState';
-import { looseCrossed } from '../panels/crossing';
-import { TAPE_LAID_LOOSE } from '../panels/holdActions';
+import { tapeLaidNote } from '../panels/holdActions';
+import { tapedSets } from '../../model/tapeHold';
+import { onTug, tugs } from '../../state/mode';
 import { ViewControls } from './ViewControls';
 import { PageStrip } from '../pages/PageStrip';
 import { DeskLayer } from '../../desk/ui/DeskLayer';
 import { DeskBroom } from '../../desk/ui/DeskBroom';
+import { DeskPaper } from '../../papermill/ui/DeskPaper';
 import { EngineStatusOverlay } from './EngineStatus';
 import { cardTargets, pieceTargets, snapMove, type SnapGuide, type SnapTarget } from './snap';
 import { edgeGeometry, edgeTravel, formatSizeMm, stretchMulti, stretchSingle, type EdgeGeom, type EdgeIndex, type MultiLayer, type StretchBase } from './stretch';
@@ -138,9 +140,10 @@ function prepareMove(sel: readonly ID[]): { ids: ID[]; t0: Map<ID, Snapshot>; bo
     const b = gi.visible(l) ? layerWorldBox(proj, l) : null;
     return b ? ([[b.x0, b.y0], [b.x1, b.y1]] as Vec2[]) : [];
   });
-  // snap targets: the card's edges, margins and centre lines + the boxes of the other pieces
+  // snap targets: the card's edges, margins and centre lines + the boxes of the other pieces (not those tape brings along)
+  const tied = new Set(tapedSets(proj).flatMap((s) => (s.pieces.some((p) => moving.has(p.id)) ? [...s.pieces, ...s.tapes].map((l) => l.id) : [])));
   const others = proj.layers
-    .filter((l) => gi.visible(l) && !moving.has(l.id) && l.kind !== 'glue')
+    .filter((l) => gi.visible(l) && !moving.has(l.id) && !tied.has(l.id) && l.kind !== 'glue')
     .map((l) => layerWorldBox(proj, l))
     .filter((b): b is NonNullable<typeof b> => !!b);
   const targets = [...cardTargets(proj.canvas.widthPx, proj.canvas.heightPx, mmToPx(SNAP_MARGIN_MM, proj.canvas.dpi)), ...pieceTargets(others)];
@@ -639,6 +642,7 @@ export function Viewport() {
       if (r.guides.length) next = r.guides;
     }
     setGuides((prev) => (sameGuides(prev, next) ? prev : next));
+    const before = tugs();
     s.updateProject(
       (d) => {
         for (const l of d.layers) {
@@ -649,6 +653,12 @@ export function Viewport() {
       },
       { label: 'Move', coalesce: g.key },
     );
+    if (tugs() !== before) {
+      // refused (tape, or a stuck piece that may not move): nothing went anywhere, so no distance and no guide lines
+      setGuides(null);
+      setHud(null);
+      return;
+    }
     const mm = (v: number) => pxToMm(v, s.project.canvas.dpi).toFixed(1);
     setHud({ x: m.sx, y: m.sy, text: `${mm(dx)}, ${mm(dy)} mm${free && g.box0 ? ' · no snap' : ''}` });
   };
@@ -1000,13 +1010,29 @@ export function Viewport() {
         // how well it is laid and torn is the skill at this moment, read once and kept with the strip (GLU-135)
         l.laid = tapeLaid(effectiveDefault(s.project, 'skill'));
         s.addLayer(l);
-        s.setUi({ tool: 'select', status: looseCrossed(st().project, l).length ? TAPE_LAID_LOOSE : 'Tape laid. Ctrl+Z takes it back.' });
+        s.setUi({ tool: 'select', status: tapeLaidNote(st().project, st().project.layers.find((x) => x.id === l.id) ?? l) });
         return;
       }
     }
   };
 
   // Another renderer, or the tilted view over the card, in the middle of a drag: a moved piece stays where it is by then, half a drawing goes.
+  // a refused move gives one small tug: the outline of what was pulled jerks and settles back (viewport.css .vp-tug). A
+  // drag keeps asking, so the class stays until the asking stops and the outline does not shake for as long as you pull
+  useEffect(() => {
+    let timer = 0;
+    const off = onTug(() => {
+      const el = wrap.current;
+      if (!el) return;
+      el.classList.add('vp-tug');
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => el.classList.remove('vp-tug'), 420);
+    });
+    return () => {
+      off();
+      window.clearTimeout(timer);
+    };
+  }, []);
   const drawnBy = useRenderMode((s) => `${s.status.mode}|${!!s.orbit && s.status.canOrbit}`);
   useEffect(() => {
     if (gesture.current && !dropDrawing()) finish(null);
@@ -1146,6 +1172,7 @@ export function Viewport() {
       <PageStrip />
       <ViewControls />
       <DeskBroom />
+      <DeskPaper />
       <EngineStatusOverlay />
       {menu && <ContextMenu key={`${menu.x},${menu.y}`} state={menu} onClose={closeMenu} />}
       {dropHint && (

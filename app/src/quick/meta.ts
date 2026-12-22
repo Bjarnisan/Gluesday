@@ -120,5 +120,5 @@ export function isAsMade(project: Project): boolean {
   if (!input) return false;
   const again = composeCard(input);
   const was = groupIndex(again), is = groupIndex(project);
-  return again.background.color === project.background.color && again.layers.length === project.layers.length && again.layers.every((l, i) => asMade(l, project.layers[i], was.visible(l), is.visible(project.layers[i])));
+  return again.background.color === project.background.color && again.pieceDefaults?.skill === project.pieceDefaults?.skill && again.layers.length === project.layers.length && again.layers.every((l, i) => asMade(l, project.layers[i], was.visible(l), is.visible(project.layers[i])));
 }

@@ -254,7 +254,7 @@ function shEval(sh: ArrayLike<number>, n: readonly number[]): V3 {
 // =====================================================================================================
 
 /** Transmission (real see-through copy) only for sheets with T >= this (tissue, vellum, newspaper, parchment). */
-export const TRANSMIT_MIN_T = 0.18;
+export { TRANSMIT_MIN_T } from '../model/papers';
 
 interface RigLightIn {
   id: string;

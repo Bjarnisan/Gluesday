@@ -1004,7 +1004,7 @@ async function gateG20(browser) {
 }
 
 // ------------------------------------------------------------------------------------------------ the panels
-const TABS = { layers: 'Layers', style: 'Style', scene: 'Render', assets: 'Assets', references: 'Refs' };
+const TABS = { layers: 'Layers', style: 'Style', scene: 'Light', assets: 'Assets', references: 'Refs' };
 /** Opens a tab of the right panel. */
 async function openTab(page, tab) {
   await page.locator('.rp-tabs').getByRole('tab', { name: TABS[tab] }).click();

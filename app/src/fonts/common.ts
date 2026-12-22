@@ -6,8 +6,10 @@
  */
 import type { FillSpec, PieceSource, Raster, Ring, SourceContext } from '../build/types';
 import type { LookOverrides, PieceDefaults, PieceLook, RGB, TextLayer, Vec2 } from '../model/types';
+import { retypePaper } from '../model/materials';
 import { withoutDefaultedFields } from '../model/pieceDefaults';
 import { getPaperType } from '../model/papers';
+import { beyondHumanScale } from '../model/skill';
 import { applyMat, boundsOf, normalizeEvenOdd, rasterizeRings, traceMask, translateRings, type Mat, type Rect } from './geom';
 
 /** Ink profile used for optical kerning: per horizontal band min/max ink x (glyph space). */
@@ -69,11 +71,14 @@ export interface LetterEnv {
 /**
  * Applies `defaults` to `base` only for fields the layer itself does not override, and never for a field the project's
  * piece defaults set (`projectDefaults`: the owner's explicit choice beats a font's suggestion; model/pieceDefaults.ts).
+ * The builder and the panels (ui/panels/layerOps.ts, state/pieceDefaults.ts) both lay a font's look on with this.
  */
 export function withDefaults(base: PieceLook, defaults: LookOverrides | undefined, layerLook: LookOverrides, projectDefaults?: PieceDefaults): PieceLook {
   defaults = withoutDefaultedFields(defaults, projectDefaults);
   if (!defaults) return base;
-  const out: PieceLook = { cut: { ...base.cut }, paper: { ...base.paper }, glue: { ...base.glue } };
+  const type = layerLook.paper?.type === undefined ? defaults.paper?.type : undefined;
+  const paper = type && type !== base.paper.type ? retypePaper(base.paper, type, layerLook.paper) : { ...base.paper };
+  const out: PieceLook = { cut: { ...base.cut }, paper, glue: { ...base.glue } };
   for (const sec of ['cut', 'paper', 'glue'] as const) {
     const d = defaults[sec] as Record<string, unknown> | undefined;
     if (!d) continue;
@@ -91,6 +96,13 @@ export function pieceLook(env: LetterEnv, extra?: LookOverrides): PieceLook {
   if (extra) l = withDefaults(l, extra, env.layer.look, pd);
   return l;
 }
+
+/**
+ * How much of the hand is left in a letter that was drawn on the paper before it was cut: uneven stems and holes, a foot trimmed
+ * askew. 1 up to Master paper artist, 0 at God-like, where the typeface comes out exactly as it was designed. (A font that is
+ * only asked which letters it has gets no card with the question.)
+ */
+export const drawnByHand = (env: LetterEnv): number => ((env.ctx as SourceContext | undefined) ? beyondHumanScale(pieceLook(env).cut.skill) : 1);
 
 /**
  * The layer's paper is cut as a plain silhouette (print mode 'silhouette': nothing printed, the

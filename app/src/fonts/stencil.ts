@@ -13,11 +13,11 @@
 import type { PieceSource, Ring } from '../build/types';
 import type { Vec2 } from '../model/types';
 import { hashSeed, Rng } from '../util/random';
-import { type GlyphBox, type LetterEnv, type PlacedGlyph, pieceFromMask, pieceFromRings, pieceLook, smallPieceGlue, unionMask } from './common';
+import { type GlyphBox, type LetterEnv, type PlacedGlyph, drawnByHand, pieceFromMask, pieceFromRings, pieceLook, smallPieceGlue, unionMask } from './common';
 import { loadFaces, type FaceKey } from './fontFiles';
 import { orientCW, rasterizeRings, simplifyRing, traceMask } from './geom';
 import { profileKern, type FontImpl } from './layout';
-import { blockStroke, clipBand, distorter, mapRing, placeMat, skelGlyphFn, type SkelData, type SkelSpec } from './paperFonts';
+import { blockStroke, clipBand, distorter, mapRing, onOtherStroke, placeMat, skelGlyphFn, type SkelData, type SkelSpec } from './paperFonts';
 import { placedRings, ttBox, ttKern } from './printFonts';
 import { SMALL_CAPS, sampleStroke, smallCapsScale } from './skeleton';
 
@@ -99,15 +99,15 @@ function isSkel(b: GlyphBox): boolean {
 }
 
 /** Stroke polygons of a skeleton glyph in layer px (overlapping, all clockwise). */
-function strokePolys(g: PlacedGlyph, spec: SkelSpec): Ring[] {
+function strokePolys(g: PlacedGlyph, spec: SkelSpec, hand: number): Ring[] {
   const d = g.box.data as SkelData;
   const hw = d.sw / 2;
-  const dist = distorter(spec, g.seed);
+  const dist = distorter(spec, g.seed, hand);
   const out: Ring[] = [];
-  for (const st of d.skel.strokes) {
-    const pl = sampleStroke(st, { arcStepDeg: 6 });
+  const drawn = d.skel.strokes.map((st) => sampleStroke(st, { arcStepDeg: 6 }));
+  for (const [k, pl] of drawn.entries()) {
     const inBand = pl.pts.every(([, y]) => y >= -0.02 && y <= 1.02);
-    for (const r of blockStroke(pl.pts.map(dist), pl.closed, hw, 2.2)) {
+    for (const r of blockStroke(pl.pts.map(dist), pl.closed, hw, 2.2, inBand ? 1 - hand : 0, (p) => onOtherStroke(drawn, k, p))) {
       const c = inBand ? clipBand(r, -hw, 1 + hw) : r;
       if (c.length >= 3) out.push(orientCW(c));
     }
@@ -129,20 +129,20 @@ function strokePolys(g: PlacedGlyph, spec: SkelSpec): Ring[] {
 }
 
 /** Knife gaps (layer px rings) for a glyph. */
-function bridgeBands(g: PlacedGlyph, spec: SkelSpec, gapPx: number): Ring[] {
+function bridgeBands(g: PlacedGlyph, spec: SkelSpec, gapPx: number, hand: number): Ring[] {
   const d = g.box.data as SkelData;
-  const dist = distorter(spec, g.seed);
+  const dist = distorter(spec, g.seed, hand);
   const M = placeMat(g);
   const unit = Math.hypot(M[0], M[1]) || 1;
   const half = gapPx / 2 / unit;
   const L = d.sw * 1.25;
   const rng = new Rng(hashSeed(g.cutSeed, 'bridge'));
   return bridgesFor(g.ch).map(([x, y, ang, wMul]) => {
-    const c = dist([x + rng.range(-0.012, 0.012), y]);
-    const a = ((ang + rng.range(-5, 5)) * Math.PI) / 180;
+    const c = dist([x + rng.range(-0.012, 0.012) * hand, y]);
+    const a = ((ang + rng.range(-5, 5) * hand) * Math.PI) / 180;
     const u: Vec2 = [Math.cos(a), Math.sin(a)];
     const v: Vec2 = [-u[1], u[0]];
-    const h = half * (wMul ?? 1) * rng.range(0.85, 1.15);
+    const h = half * (wMul ?? 1) * (1 + rng.range(-0.15, 0.15) * hand);
     const ring: Ring = [
       [c[0] - u[0] * L - v[0] * h, c[1] - u[1] * L - v[1] * h],
       [c[0] + u[0] * L - v[0] * h, c[1] + u[1] * L - v[1] * h],
@@ -155,16 +155,17 @@ function bridgeBands(g: PlacedGlyph, spec: SkelSpec, gapPx: number): Ring[] {
 
 /**
  * Re-cuts traced outline rings as straight knife facets: Douglas-Peucker with a seeded tolerance
- * per ring (outer edge and counters cut separately), then every facet corner nudged a little.
+ * per ring (outer edge and counters cut separately), then every facet corner nudged a little. `hand` (fonts/common.ts
+ * drawnByHand): 0 = the facets are too fine to see and nothing is nudged.
  */
-export function knifeFacets(rings: Ring[], capPx: number, seed: number): Ring[] {
+export function knifeFacets(rings: Ring[], capPx: number, seed: number, hand = 1): Ring[] {
   const rng = new Rng(hashSeed(seed, 'facets'));
   const out: Ring[] = [];
   for (const r of rings) {
-    const tol = Math.max(0.45, 0.014 * capPx * rng.range(0.75, 1.35));
+    const tol = Math.max(0.45, 0.014 * capPx * rng.range(0.75, 1.35) * hand);
     const s = simplifyRing(r, tol);
     if (s.length < 3) continue;
-    const j = Math.min(0.9, 0.0035 * capPx);
+    const j = Math.min(0.9, 0.0035 * capPx) * hand;
     out.push(s.map(([x, y]) => [x + rng.range(-j, j), y + rng.range(-j, j)] as Vec2));
   }
   return out;
@@ -176,7 +177,7 @@ export function makeStencilFont(): FontImpl {
   // small letters (below ~8.5 mm caps) are drawn lighter so the bowls of R, B, P, 8 stay open
   const smallGlyph = skelGlyphFn({ ...spec, sw: spec.sw * 0.8 });
   // (lower case letters are small caps: 0.76 of the cap height)
-  const skelGlyph = (ch: string, env: LetterEnv) => (letterCapMm(ch, env) < 8.5 ? smallGlyph : bigGlyph)(ch);
+  const skelGlyph = (ch: string, env: LetterEnv) => (letterCapMm(ch, env) < 8.5 ? smallGlyph : bigGlyph)(ch, 1 - drawnByHand(env));
   const TT: FaceKey = 'stardos-stencil-700';
   return {
     id: 'stencil-cut',
@@ -189,11 +190,12 @@ export function makeStencilFont(): FontImpl {
     glyph: (ch, env) => skelGlyph(ch, env) ?? ttBox(TT, ch, 1, 0.05),
     kern: (a, b) => (isSkel(a) && isSkel(b) ? profileKern(a, b, 0.12) : !isSkel(a) && !isSkel(b) ? ttKern(a, b) : 0),
     defaultBacking: 'none',
-    letterPolys: (g) => (isSkel(g.box) ? strokePolys(g, spec) : placedRings(g)),
+    letterPolys: (g, env) => (isSkel(g.box) ? strokePolys(g, spec, drawnByHand(env)) : placedRings(g)),
     build(glyphs, env) {
       const out: PieceSource[] = [];
       const strokeMm = (spec.sw / (1 + spec.sw)) * (env.capPx / env.pxPerMm);
       const look = smallPieceGlue(pieceLook(env), strokeMm);
+      const hand = drawnByHand(env);
       for (const g of glyphs) {
         const fill = { kind: 'color' as const, color: g.color };
         if (!isSkel(g.box)) {
@@ -203,17 +205,17 @@ export function makeStencilFont(): FontImpl {
           if (p) out.push(p);
           continue;
         }
-        const u = unionMask(strokePolys(g, spec), 2);
+        const u = unionMask(strokePolys(g, spec, hand), 2);
         if (!u) continue;
         const gapPx = Math.max(0.07 * g.capPx, 0.42 * env.pxPerMm);
-        const bands = bridgeBands(g, spec, gapPx);
+        const bands = bridgeBands(g, spec, gapPx, hand);
         if (bands.length) {
           const cut = rasterizeRings(bands, u.mask.width, u.mask.height, u.ox, u.oy);
           const m = u.mask.data;
           for (let i = 0; i < m.length; i++) m[i] = Math.max(0, m[i] - cut.data[i]);
         }
         const traced = traceMask(u.mask, 127.5, 0.3).map((r) => r.map(([x, y]) => [x + u.ox, y + u.oy] as Vec2));
-        const rings = knifeFacets(traced, g.capPx, g.cutSeed);
+        const rings = knifeFacets(traced, g.capPx, g.cutSeed, hand);
         const p = pieceFromRings(`g${g.index}`, rings, fill, look, { seed: g.cutSeed, marginMm: 0 });
         if (p) out.push(p);
       }

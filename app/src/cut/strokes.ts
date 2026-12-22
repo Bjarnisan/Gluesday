@@ -172,6 +172,8 @@ export interface StrokeHand {
   stab?: { prob: number; lenPx: Range };
   /** Blade-drag torn tags (dull blade): rate per px of outline, height and width; grain(tx, ty) multiplies the rate. */
   tags?: { perPx: number; heightPx: Range; widthPx: Range; grain?: (tx: number, ty: number) => number };
+  /** The blade runs along a ruler on straight stretches of at least minPx: there only `keep` of the hand's error is left. Absent = all freehand. */
+  ruler?: { minPx: number; keep: number };
   /** Sideways deflection toward the paper grain (model/grain.ts grainPull): amplitude in px and the grain angle. Absent = none. */
   grainPull?: { px: number; angle: number };
   /** Rounded convex corners (the blade swung round instead of stopping): probability and size. */
@@ -379,7 +381,7 @@ export function strokeCut(ring: Ring, p0: StrokeParams, rng: Rng, seed: number):
         const Q = P(info, k);
         const dx = b[0] - Q[0], dy = b[1] - Q[1];
         const en = dx * nn[0] + dy * nn[1];
-        const e = hm.cap(wrap(k), en + off + hm.offset[wrap(k)]);
+        const e = hm.cap(wrap(k), en + off * (hm.free ? hm.free[wrap(k)] : 1) + hm.offset[wrap(k)]);
         pts.push([Q[0] + dx - nn[0] * en + nn[0] * e, Q[1] + dy - nn[1] * en + nn[1] * e]);
         continue;
       }
@@ -702,8 +704,68 @@ interface HandModel {
   cap(k: number, e: number): number;
   /** Drift + wobble + gross offset per vertex (px). */
   offset: Float64Array;
+  /** How much of the hand's error is left per vertex (1 = freehand); null without a ruler. */
+  free: Float64Array | null;
   grossAt: { q: Vec2; spanMm: number }[];
   grossMaxPx: number;
+}
+
+/**
+ * Where a ruler lies along the path: 1 = freehand, `keep` on straight stretches of at least minPx (between corners, never
+ * more than .3 mm off their chord), with a soft change over 2 mm. Null when nothing on this ring is long and straight enough.
+ */
+export function ruledStretches(info: PathInfo, minPx: number, keep: number, mm: number): Float64Array | null {
+  const n = info.n;
+  // the bend between the 2 mm before and the 2 mm after a vertex (a single step of the outline's raster is no bend)
+  const r = Math.max(1, Math.min(Math.round((2 * mm) / info.spacing), Math.floor((n - 1) / 2)));
+  const bends = new Uint8Array(n);
+  for (let k = 0; k < n; k++) {
+    const a = P(info, k - r), b = P(info, k), c = P(info, k + r);
+    const ux = b[0] - a[0], uy = b[1] - a[1], vx = c[0] - b[0], vy = c[1] - b[1];
+    if (Math.abs(Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy)) > (8 * Math.PI) / 180) bends[k] = 1;
+  }
+  const start = bends.indexOf(1);
+  if (start < 0) return null; // (a round piece)
+  const free = new Float64Array(n).fill(1);
+  let any = false;
+  for (let i = start; i < start + n; ) {
+    if (bends[i % n]) {
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j + 1 < start + n && !bends[(j + 1) % n]) j++;
+    const a = P(info, i), b = P(info, j);
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (len >= minPx) {
+      const nx = -(b[1] - a[1]) / len, ny = (b[0] - a[0]) / len;
+      const onLine = (k: number) => {
+        const q = P(info, k);
+        return Math.abs((q[0] - a[0]) * nx + (q[1] - a[1]) * ny) <= 0.3 * mm;
+      };
+      let straight = true;
+      for (let k = i; k <= j && straight; k++) straight = onLine(k);
+      if (straight) {
+        any = true;
+        // (the ruler reaches into the corner at both ends)
+        let from = i, to = j;
+        while (from > i - r && onLine(from - 1)) from--;
+        while (to < j + r && onLine(to + 1)) to++;
+        for (let k = from; k <= to; k++) free[(k + n) % n] = keep;
+      }
+    }
+    i = j + 1;
+  }
+  if (!any) return null;
+  const h = Math.min(Math.max(1, Math.round(mm / info.spacing)), Math.floor((n - 1) / 2));
+  const out = new Float64Array(n);
+  let sum = 0;
+  for (let k = -h; k <= h; k++) sum += free[(k + n) % n];
+  for (let k = 0; k < n; k++) {
+    out[k] = sum / (2 * h + 1);
+    sum += free[(k + h + 1) % n] - free[(k - h + n) % n];
+  }
+  return out;
 }
 
 /** v2 hand of a blade tool along the aimed path (see StrokeHand). */
@@ -716,17 +778,20 @@ function handModel(info: PathInfo, p: StrokeParams, hand: StrokeHand): HandModel
   const trem = hand.tremorRmsPx && hand.tremorRmsPx > 0 ? new LoopNoise(hash32(hand.seed, 0x74726d) >>> 0, L, Math.max(2 * sp, (hand.tremorWlPx ?? 1.6 * hand.pxPerMm) / 2)) : null;
   const bl = hand.blotch && hand.blotch > 0 ? new LoopNoise(hash32(hand.seed, 0x626c74) >>> 0, L, 6 * hand.pxPerMm) : null;
   const ba = 1.1 * (hand.blotch ?? 0);
+  const free = hand.ruler ? ruledStretches(info, hand.ruler.minPx, hand.ruler.keep, hand.pxPerMm) : null;
   for (let k = 0; k < n; k++) {
     const s = info.s[k];
     let o = 0;
     if (drift) o += drift.at(s);
     let fine = 0;
-    if (wob) fine += (wob.at(s) * hand.wobbleRmsPx) / LOOP_NOISE_RMS;
+    const f = free ? free[k] : 1;
+    if (wob) fine += (f * wob.at(s) * hand.wobbleRmsPx) / LOOP_NOISE_RMS;
+    // (the tremor stays: the blade itself still chatters along the steel)
     if (trem) fine += (trem.at(s) * (hand.tremorRmsPx as number)) / LOOP_NOISE_RMS;
     // log-normal amplitude envelope, RMS-preserving on average
     if (bl) fine *= Math.exp(ba * (bl.at(s) / LOOP_NOISE_RMS) - ba * ba);
-    offset[k] = o + fine;
-    if (hand.grainPull) offset[k] += grainPull(info.tan[k][0], info.tan[k][1], info.nrm[k][0], info.nrm[k][1], hand.grainPull.angle, hand.grainPull.px);
+    offset[k] = f * o + fine;
+    if (hand.grainPull) offset[k] += f * grainPull(info.tan[k][0], info.tan[k][1], info.nrm[k][0], info.nrm[k][1], hand.grainPull.angle, hand.grainPull.px);
   }
   const grossAt: { q: Vec2; spanMm: number }[] = [];
   let grossMaxPx = 0;
@@ -741,7 +806,7 @@ function handModel(info: PathInfo, p: StrokeParams, hand: StrokeHand): HandModel
       else if (d < -L / 2) d += L;
       if (Math.abs(d) >= half) continue;
       const w = g.lurch ? 1 - Math.abs(d) / half : bumpProfile(d, g.lenPx);
-      offset[k] += g.sign * g.ampPx * w;
+      offset[k] += g.sign * g.ampPx * w * (free ? free[k] : 1);
     }
     if (g.sign > 0) grossMaxPx = Math.max(grossMaxPx, g.ampPx);
     grossAt.push({ q: info.pts[k0], spanMm: g.lenPx / hand.pxPerMm });
@@ -777,6 +842,7 @@ function handModel(info: PathInfo, p: StrokeParams, hand: StrokeHand): HandModel
       return softCap(e, c);
     },
     offset,
+    free,
     grossAt,
     grossMaxPx,
   };

@@ -4,10 +4,15 @@
  * overrides. The fixture (pieceDefaultsParity.fixture.json) was recorded from the code BEFORE the defaults were
  * added; it must never be re-recorded to make a change pass.
  *
+ * Since 22 Dec a skill that differs from the style's own also grades paper and glue (model/materials.ts), so the rows with a
+ * skill of their own are compared with the recorded look plus that grade; every other row is compared as recorded.
+ *
  * To record (only when the style data itself changes on purpose): PIECE_FIXTURE_RECORD=1 npx vitest run <this file>.
  */
 import { describe, expect, it } from 'vitest';
 import { resolveLook } from '../look';
+import { applyMaterials } from '../materials';
+import { followsPieceDefaults } from '../pieceDefaults';
 import { STYLES } from '../styles';
 import type { LayerKind, LookOverrides, PieceLook } from '../types';
 
@@ -39,6 +44,16 @@ function canon(v: unknown): string {
   return JSON.stringify(sort(JSON.parse(JSON.stringify(v))));
 }
 
+/** What a row must give now: as recorded, plus the grade of materials where the piece has a skill of its own. */
+function expected(before: Record<string, PieceLook>, key: string): PieceLook {
+  const [style, kind, name] = key.split('|');
+  const was = before[key]!;
+  if (name !== 'cut.skill' || !followsPieceDefaults(kind as LayerKind)) return was;
+  const { skill } = was.cut;
+  const { skill: styleSkill } = before[`${style}|${kind}|none`]!.cut;
+  return applyMaterials(was, skill, styleSkill);
+}
+
 function record(): Record<string, PieceLook> {
   const out: Record<string, PieceLook> = {};
   for (const styleId of STYLE_IDS_UNDER_TEST) {
@@ -64,7 +79,7 @@ describe('resolveLook parity with no piece defaults', () => {
     const bad: string[] = [];
     for (const k of Object.keys(before)) {
       // JSON drops undefined; compare through the same round trip
-      if (canon(now[k]) !== canon(before[k])) bad.push(k);
+      if (canon(now[k]) !== canon(expected(before, k))) bad.push(k);
     }
     expect(bad).toEqual([]);
   });
@@ -78,7 +93,7 @@ describe('resolveLook parity with no piece defaults', () => {
       for (const kind of KINDS) {
         for (const [name, look] of Object.entries(OVERRIDES)) {
           const got = resolveLook({ styleId, pieceDefaults: {} }, { kind, look: structuredClone(look), seed: SEED });
-          if (canon(got) !== canon(before[`${styleId}|${kind}|${name}`])) bad.push(`${styleId}|${kind}|${name}`);
+          if (canon(got) !== canon(expected(before, `${styleId}|${kind}|${name}`))) bad.push(`${styleId}|${kind}|${name}`);
         }
       }
     }

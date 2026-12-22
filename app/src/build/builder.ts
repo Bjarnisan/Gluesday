@@ -21,6 +21,7 @@
 import type { BuiltLayer, PieceSource, SourceContext } from './types';
 import type { Layer, Project } from '../model/types';
 import { resolveLook } from '../model/look';
+import { makerOf } from '../model/maker';
 import { getStyle } from '../model/styles';
 import { pxPerMm } from '../model/units';
 import { imageBuildScaleCap, imageSources, layerCutGrain } from './imageSources';
@@ -81,9 +82,11 @@ export function buildKey(project: Project, layer: Layer): string {
   const look = resolveLook(project, layer);
   const { transform, name, visible, locked, opacity, elevationMm, ...rest } = layer;
   const light = layer.kind === 'text' ? lightKey(project) : null;
+  // lettering without a Wonkiness of its own climbs or sags the way this card's maker does
+  const climb = layer.kind === 'text' && layer.jitter === undefined && !layer.written ? [makerOf(project).lineSign] : [];
   // handwriting also depends on the card's width (line breaks), the card's hand and the paper it lies on
   const written = layer.kind === 'text' && layer.written ? writtenKey(project, layer) : null;
-  return JSON.stringify([rest, look, buildScaleFor(layer), project.canvas.dpi, project.styleId, light, ...(written ? [written] : [])]);
+  return JSON.stringify([rest, look, buildScaleFor(layer), project.canvas.dpi, project.styleId, light, ...climb, ...(written ? [written] : [])]);
 }
 
 /** Edits closer together than this (ms) form a burst (slider drag). */

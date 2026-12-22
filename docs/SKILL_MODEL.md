@@ -85,10 +85,18 @@ Paths are under `app/src/`. "Skill" is the piece's ladder value.
 | **Fold skew** (a card that opens): the fold lies off the middle (8 / 4 / 1.5 / 0.3 / 0 mm) and askew (5 / 2.5 / 1 / 0.2 / 0 degrees), pressed sharp in one stretch and soft in another; youngest hands sometimes leave a failed second crease and a buckle | `ui/pages/foldLine.ts`, skill from `pieceDefaults` or the style | A fold is a straight line: never wavy. God-like is square. Seeded by the card id | `model/__tests__/pages.test.ts` |
 | **Pinch lines on tape**: below Weekend crafter a strip of 25 mm or more is sometimes pinched (chance 20 / 10 / 0 %), so a pleat stands up and the rest runs on 2 to 14 degrees off; every strip laid by hand is also turned a little | `glue/tapePose.ts`, drawn by `glue/gluePass.ts` and `shaders.ts`; also used by hit test and outline | Never from Weekend crafter up. Width stays the roll's. Only strips with a lay record of version 2 move | `glue/__tests__/tapePose.test.ts` |
 | **Pinch crease at holes**: cutting a hole by folding leaves a crease (right across the piece for small children, a short pinch past the hole otherwise) | `cut/holes.ts`, `holePlan.ts` | A hole keeps at least 60 % of its planned area (85 % from Weekend crafter) | `cut/__tests__/holes.test.ts`, `holePlan.test.ts` |
-| **Corner lift**: unglued edges and corners rise, corners most, stiff paper as flat planes; the amount is the glue's `lift`, which poorer materials raise | `build/rasterize.ts` (lift field, the A channel), `model/materials.ts` (`liftAdd`), style defaults in `model/styles.ts` | Only where the glue map says nothing holds; foam pads do not curl; a lift the user set is kept | `cut/__tests__/rasterize.test.ts`, `glue/__tests__/glueMap.test.ts`, `model/__tests__/materials.test.ts` |
+| **Corner lift**: unglued edges and corners rise, corners most, stiff paper as flat planes; the amount is the glue's `lift`, which skill raises below Weekend crafter | `build/rasterize.ts` (lift field, the A channel), `model/materials.ts` (`lift`), style defaults in `model/styles.ts` | Only where the glue map says nothing holds; foam pads do not curl; a lift the user set is kept | `cut/__tests__/rasterize.test.ts`, `glue/__tests__/glueMap.test.ts`, `model/__tests__/materials.test.ts` |
 | **Paper border** (scissors): a slow wander, wide here and hardly any there (sigma .6 of the margin low down, .45 at Weekend crafter, .2 and .05 above); the Roughness slider scales it | `cut/plan.ts` (`BORDER_SLOW`, `BORDER_ROUGH`) | Stays within 0.2 to 2.2 times the margin, never crosses itself or eats the picture; none for letters and at God-like | `cut/__tests__/plan.test.ts`, `roughness.test.ts` |
 | **Tape**: straight edges and one width at every level; creases, bubbles, ends and a folded-over end by skill | `glue/tapeSkill.ts`, `tapeLook.ts` | `EDGE_WAVE_MM` and `TAPER_MM` stay 0; no folded end from Weekend crafter up | `glue/__tests__/tapeSkill.test.ts`, `tapeLook.test.ts` |
 | **Placing**: a piece the user has just made lands a little off and turned (task `place.piece`) | `state/placeByHand.ts`; the quick card in `quick/composeCard.ts` | Once, when made; never for moves, imports, paste or stickers; exact at God-like | `state/placeByHand.test.ts`, `quick/__tests__/composeCard.test.ts` |
+| **Stickers**: a new sticker slips as it is laid (at most 8 degrees and 4 mm at Daycare) | `sticker/laySlip.ts`, called by `ui/menus/actions.ts` (Add sticker) and `state/pieceDefaults.ts` (Fix in place) | Exact in a dry fit, when moved and at God-like | `sticker/__tests__/laySlip.test.ts`, `ui/panels/__tests__/stickerSection.test.tsx` |
+| **Lettering**: turn, height, gaps and the drift of the line (task `letteringPlacement`) unless the layer stores its own Wonkiness | `fonts/setByHand.ts`, read by `fonts/layout.ts` | Readable from Weekend crafter up; letters never swap; exact at God-like | `fonts/setByHand.test.ts` |
+| **Materials**: the grade of the chosen paper and glue, in steps from the level the style was designed for | `model/materials.ts`, applied by `model/look.ts` | A style at its own skill is unchanged; a value the user set wins; never swaps paper, glue or tool | `model/__tests__/materials.test.ts`, `pieceDefaultsParity.test.ts` |
+| **Kit**: ruler on straight knife sides of 30 mm and more and tape dispenser (on some pieces from 0.25, on all from 0.5), bone folder (from 0.5, always from 0.7). Each piece starts at a skill of its own (its seed) and goes over within 0.1 | `kitUse` and `KIT_RANGE` in `model/skillTasks.ts`, read by `cut/knife.ts`, `glue/tapeLook.ts`, `ui/pages/foldLine.ts` | Never decides which tool may be used | `cut/__tests__/ruler.test.ts`, `glue/__tests__/tapeSkill.test.ts`, `model/__tests__/pages.test.ts` |
+| **Print**: a picture off a home printer has bands every 5 mm, inks beside each other and pale ink below Weekend crafter, and keeps its hues (no ink runs out); a photocopy has worn stripes | `build/homePrint.ts`, amount `printFaults` in `model/materials.ts` | Clean from Weekend crafter up; ink is only taken away or moved, never blurred; not on magazine or newspaper prints, painted pictures and stickers | `build/__tests__/homePrint.test.ts`, `model/__tests__/materials.test.ts` |
+| **Drawn letters**: the stems, holes and feet of the letters built from strokes (snipped block, pinked, stencil, ribbon, origami) are uneven at every level a person can reach, exactly the typeface's shape at God-like | `drawnByHand` in `fonts/common.ts`, read by `fonts/paperFonts.ts`, `fonts/stencil.ts` | Unchanged up to Master paper artist; the straight facets of the snipped block letters are the typeface and stay | `fonts/__tests__/drawnByHand.test.ts` |
+| **Quick cards**: the values the quick card wrote on its pieces follow a later change of skill in the full program | `quick/hand.ts` | A value a person set stays; one undo step | `quick/__tests__/hand.test.ts` |
+| **Fingerprints**: how often, by task `tidy.hands`; also on the bare card | `render/imperfections.ts` (`printRate`) | More Handling is more prints at every level; none at God-like | `render/__tests__/imperfections.test.ts` |
 | **Glue**: how wet the job is, curl, smear follow the task curves; hot glue has uneven beads, worked ends, strings and is pressed flat under paper | `glue/glueMap.ts`, `hotGlue.ts`, `hotEnds.ts`, `hotStringMap.ts`, `hotPress.ts`, `handPath.ts` | A bead is never an even extrusion below God-like; paper on glue presses it | `glue/__tests__/` |
 | **Peeling**: how much tears follows task `tidy.peel` and how long the glue has cured | `model/peelMarks.ts`, `glueCure.ts` | None at God-like | `model/__tests__/peelMarks.test.ts`, `glueCure.test.ts` |
 | **Tearing**: freehand wander is large up to Weekend crafter; from 0.55 to 0.7 straight runs of 25 mm or more go over to a crease (a quarter of the wander) | `cut/torn.ts` | Torn fibres stay at every level | `cut/__tests__/tools.test.ts`, `tornLine.test.ts` |
@@ -528,13 +536,13 @@ values above are a selection. To print the whole table, call `taskSkill(level, t
 | 1 | Tape: no wavy edges or taper, fewer creases, folded-over end, lay angle | Done (`tapeSkill.ts`, `tapeLook.ts`, `tapePose.ts`) |
 | 2 | Hot glue: uneven ridge, lopsided start, worked end, strings, pressed flat | Done (`glue/hot*.ts`, `handPath.ts`) |
 | 3 | Rougher tearing and a crease method | Done (`cut/torn.ts`) |
-| 4 | Lettering scatter, drift and squeezed line end by skill | **Open** in the full app: `fonts/layout.ts` uses the layer's own `jitter` (0.4) at every level |
+| 4 | Lettering scatter, drift and squeezed line end by skill | Done (`fonts/setByHand.ts`) |
 | 5 | Wet-glue looks follow the task curves | Done for wetness, curl, warp and smear; bubbles still follow the research index and end at Master; `glueEvenness` in `glue/contact.ts` is still a straight line |
 | 6 | Regrip kinks and tags rare at Weekend crafter and above | Done (`cut/snips.ts`) |
-| 7 | Fingerprints as a rare, full-size accident | **Open**: `render/imperfections.ts` still fades them with skill |
+| 7 | Fingerprints as a rare, full-size accident | Done (`render/imperfections.ts` `printRate`: the number falls, not the size) |
 | 8 | A laid piece is nudged and turned | Done (`state/placeByHand.ts`) |
-| 9 | Make the ruler explicit for the knife | **Open** |
-| 10 | The kit (ruler, dispenser, bone folder) | **Open**: `kitFor` exists, nothing reads it |
+| 9 | Make the ruler explicit for the knife | Done (`cut/strokes.ts` `ruledStretches`); a slip off the ruler still follows its own older table |
+| 10 | The kit (ruler, dispenser, bone folder) | Done; cutting mat, tweezers, blade length and nozzle width have no reader yet |
 
 ### E.2 Smaller changes still open
 
@@ -544,7 +552,6 @@ values above are a selection. To print the whole table, call `taskSkill(level, t
 - Punching: no placement scatter or hanging chad (`fonts/punch.ts`).
 - Foam pads: no pad showing at the edge or sag.
 - `model/handWander.ts` is still read by `cut/toolRegion.ts`.
-- Stickers: `sticker/laySlip.ts` is not switched on, so a sticker lands exactly.
 
 ### E.3 Mixer channels
 

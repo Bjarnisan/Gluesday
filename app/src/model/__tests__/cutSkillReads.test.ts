@@ -58,7 +58,11 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   'ui/panels/WrittenProps.tsx': /const skill = effectiveLook\(project, layer\)\.cut\.skill;/,
   'ui/viewport/DrawSurface.tsx': /const skill = resolveLook\(p, layer, getStyle\(p\.styleId\)\)\.cut\.skill;/,
   // mirrored letters are a matter of the ladder level (none from Weekend crafter up)
-  'fonts/layout.ts': /mirrorChance\(env\.ctx\.look\.cut\.skill\)/,
+  // and setting letters in a line is a task of the skill model, on the ladder
+  // how much of the hand is left in a drawn letter: beyondHumanScale takes the ladder
+  'fonts/common.ts': /beyondHumanScale\(pieceLook\(env\)\.cut\.skill\)/,
+  'fonts/layout.ts': /mirrorChance\(env\.ctx\.look\.cut\.skill\)|handSetting\(env\.ctx\.look\.cut\.skill,/,
+  'ui/panels/KindProps.tsx': /handWonkiness\(effectiveLook\(project, layer\)\.cut\.skill\)/,
   // punched dots: skillRow (cut/scale.ts) takes the ladder value: where the dots sit, a dot over the edge of the sheet
   'fonts/punch.ts': /pieceLook\(env\)\.cut\.skill : 0\.5;|skillRow\('M', look\.cut\.skill, BITTEN\)/,
   // wet glue: wetSkillMult takes the ladder value (Daycare 0 .. God-like 1) and maps it to 1.5x .. 0.5x
@@ -71,17 +75,26 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   // watercolour: the painter's tables have one entry per ladder level (watercolourPaint.ts bySkill)
   'build/rasterize.ts': /skill: src\.look\.cut\.skill,/,
   // delete motion: OutcomeInput.skill is the ladder value (tugRisk takes the ladder; care = the ladder less the mood)
+  // a sticker's slip as it is laid: its table has one entry per ladder level (sticker/laySlip.ts)
+  'ui/menus/actions.ts': /laidTransform\(l\.transform, l\.id, look\.cut\.skill,/,
+  'state/pieceDefaults.ts': /laidTransform\(.*effectiveLookOf\(project, l\)\.cut\.skill, project\.canvas\.dpi\)/,
   // the craft box: the ladder value sets how neatly a thing is glued and sewn (craftbox/model craftSkill)
   'craftbox/model.ts': /return layer\.look\.cut\?\.skill \?\?/,
   'fx/director.ts': /skill:\s*look\.cut\.skill\s*,/,
   // the making-of film: below Master (.75 on the ladder) one letter is laid crooked and nudged; writeJob takes the ladder
   // like build/written.ts does
   'film/film.ts': /resolveLook\(final, first\)\.cut\.skill < 0\.75;|writeJob\(p, l, resolveLook\(p, l\)\.cut\.skill, perMm\)/,
+  // the films' sound and the music box's wrong notes: both are tables over the ladder itself (the card's middle skill)
+  'sound/filmSound.ts': /resolveLook\(p, l\)\.cut\.skill\)\.sort/,
+  // fifty years: how fast it ages and how long it holds are tables with one entry per ladder level (timemachine/model.ts knots)
+  'timemachine/maps.ts': /skill: look\.cut\.skill, fix:/,
   // whether it tears on its way off: tearOdds takes the ladder value (God-like never)
   'fx/tear.ts': /skill:\s*look\.cut\.skill\s*,/,
   // the 3D sheet's thickness: thicknessFor takes the ladder value (render/thickness.ts, beyondPhysicsScale)
   // the dull blade's lip and the drawn line round the template: the same calls as render/Renderer.ts above
   'three/scene3d/build.ts': /thicknessFor\(paper, look\.cut\.skill,|bladeLip\('(punch|knife)', cut\.skill\)|skill:\s*look\.cut\.skill\s*,/,
+  // the grade of paper and glue: the materials table has one entry per ladder level (model/materials.ts)
+  'model/look.ts': /const styleSkill = look\.cut\.skill;|applyMaterials\(look, look\.cut\.skill, styleSkill,/,
   // the piece defaults only show, compare and store ladder values (the style's own skill for display; skip a no-op)
   'model/pieceDefaults.ts': /(\?\? s\.look\.cut\.skill;|d\.skill !== look\.cut\.skill)/,
 };

@@ -18,6 +18,8 @@
 import type { BuiltPiece, CutResult, PieceSource, Ring } from './types';
 import type { GlueTypeId, PaperType, PieceLook, Vec2 } from '../model/types';
 import { getInkBleed, getPaperType } from '../model/papers';
+import { sheetAlbedo, sheetRelief } from '../papermill/maps';
+import { applyHomePrint, homePrintKind } from './homePrint';
 import { applyWatercolourPrint, inkBleedScale } from './watercolour';
 import { stampCornerLifts } from './cornerLift';
 import { applyMarks } from './marks/media';
@@ -138,6 +140,7 @@ export function rasterizeFields(src: PieceSource, cut: CutResult, pxPerMm: numbe
   const glue = buildGlueMap(glueArgs);
   lap('glue');
   computeLift(fields, glue, w, h, ox, oy, mm, src.look, paper, src.seed, cut);
+  if (src.look.paper.sheet) sheetRelief(src.look.paper.sheet, fields, w, h, ox, oy, mm, src.paperSeed ?? src.seed);
   lap('lift');
   return { src, cut, paper, rect, fields, glue, pxPerMm };
 }
@@ -668,8 +671,10 @@ function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, o
   const look = src.look;
   const paperColor = look.paper.tint ?? paper.baseColor;
   const data = base ?? drawFillBase(src, paper, w, h, ox, oy);
+  // handmade paper: a coloured fill becomes the sheet itself; a picture or print lies on it
+  if (look.paper.sheet && pxPerMm) sheetAlbedo(look.paper.sheet, data, w, h, ox, oy, pxPerMm, src.paperSeed ?? src.seed, src.fill.kind === 'color');
   if (pxPerMm && typeof OffscreenCanvas !== 'undefined') {
-    paintOnWatercolour(src, paper, data, w, h, ox, oy, pxPerMm);
+    if (!paintOnWatercolour(src, paper, data, w, h, ox, oy, pxPerMm)) printAtHome(src, paper, data, w, h, ox, oy, pxPerMm);
     // drawn over the print or the painting, so not in drawFillBase either: the painter would repaint the strokes
     const marks = src.look.paper.marks;
     if (marks) applyMarks(data, w, h, ox + src.originX, oy + src.originY, pxPerMm, paper, src.paperSeed ?? src.seed, src.key, src.grainAngle ?? 0, marks);
@@ -722,20 +727,30 @@ function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, o
 
 /**
  * Pictures and colours on absorbent paper are painted (build/watercolour.ts); papers without a row there stay untouched. Runs
- * here and not in drawFillBase because the painter needs the cut-out mask, which the split build does not send along.
+ * here and not in drawFillBase because the painter needs the cut-out mask, which the split build does not send along. True = painted.
  */
-function paintOnWatercolour(src: PieceSource, paper: PaperType, data: Uint8ClampedArray, w: number, h: number, ox: number, oy: number, pxPerMm: number): void {
+function paintOnWatercolour(src: PieceSource, paper: PaperType, data: Uint8ClampedArray, w: number, h: number, ox: number, oy: number, pxPerMm: number): boolean {
   const bleed = getInkBleed(paper.id);
   const look = src.look.paper, mode = look.printMode;
   // look.paper.inkBleed: undefined / 0.5 = the designed look, 0 = crisp (untouched), 1 = twice as much water
   const ink = inkBleedScale(look.inkBleed);
-  if (!bleed || !(ink > 0) || look.clearFilm === true || mode === 'none' || mode === 'silhouette') return;
+  if (!bleed || !(ink > 0) || look.clearFilm === true || mode === 'none' || mode === 'silhouette') return false;
   applyWatercolourPrint(data, w, h, ox, oy, pxPerMm, src.paperSeed ?? src.seed, hexRgb(look.tint ?? paper.baseColor), { ...bleed, amount: bleed.amount * ink }, {
     skill: src.look.cut.skill,
     uniform: src.fill.kind === 'color',
     mask: src.mask,
     subject: src.subject,
   });
+  return true;
+}
+
+/** A picture off a home printer: how badly it came out is the maker's skill (model/materials.ts printFaults). */
+function printAtHome(src: PieceSource, paper: PaperType, data: Uint8ClampedArray, w: number, h: number, ox: number, oy: number, pxPerMm: number): void {
+  const look = src.look.paper;
+  if (!look.printFaults || src.fill.kind !== 'image' || look.clearFilm === true) return;
+  const mode = look.printMode === 'auto' ? paper.defaultPrint : look.printMode;
+  const kind = homePrintKind(mode === 'auto' ? 'inkjet' : mode);
+  if (kind) applyHomePrint(data, w, h, ox, oy, pxPerMm, src.paperSeed ?? src.seed, hexRgb(look.tint ?? paper.baseColor), look.printFaults, kind);
 }
 
 /** The piece's fill (picture / colour / printed) drawn over its texture rect, RGBA, before margin fill + alpha. */

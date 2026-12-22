@@ -1,5 +1,6 @@
 /** What a sheet of the 3D scene is made of, for the tracer: its three materials and the picture printed on its face. */
 import { fbm2D } from '../geometry/noise';
+import { isOpaqueSheet } from '../model/papers';
 import { resolvePrintMode } from '../render/Renderer';
 import { paperPbr, type PaperPbr } from '../three/material/params';
 import { TOOTH_CELLS } from '../three/material/textures';
@@ -88,8 +89,10 @@ export interface SheetLook {
   face: RtTexture | null;
 }
 
-export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; tape?: ReadonlyMap<string, string> }): SheetLook {
+export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; tape?: ReadonlyMap<string, string> }, onPads = false): SheetLook {
   const m = s.material;
+  // light from under a raised piece, blocked where a foam pad is, would draw the pads on its face: opaque paper lets none through
+  const dense = onPads && isOpaqueSheet(m.paper, m.thicknessMm);
   if (s.kind === 'tape') {
     const t = TAPE_T[o.tape?.get(s.layerId ?? '') ?? 'masking'] ?? 0.4;
     const crepe = paperPbr({ ...m.paper, fiberStrength: 0.3 });
@@ -113,7 +116,7 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
       coat: coated ? { sigmaUm: p.coatSigmaUm, alpha: p.coatRoughness ** 2, peelSlope: p.peelSlope, peelTileMm: TOOTH_CELLS * p.peelMm } : undefined,
       flakeMm: p.flakeMm,
       ...(p.flakeMm > 0 ? { metal: GLITTER_METAL } : {}),
-      transmit: side === 'wall' ? 0 : p.transmittance,
+      transmit: side === 'wall' || dense ? 0 : p.transmittance,
       paper,
     };
   };

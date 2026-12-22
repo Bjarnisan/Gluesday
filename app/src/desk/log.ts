@@ -66,7 +66,7 @@ const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 const HEX = /^#[0-9a-f]{6}$/i;
 const LIMIT = 200_000; // 10 m, in stored units
 const TOOLS: ReadonlySet<unknown> = new Set(CUT_TOOLS.map((t) => t.id));
-const PAPERS: ReadonlySet<unknown> = new Set(PAPER_TYPES.map((t) => t.id));
+const PAPERS: ReadonlySet<unknown> = new Set([...PAPER_TYPES.map((t) => t.id), 'handmade']);
 const GLUES: ReadonlySet<unknown> = new Set(GLUE_TYPES.map((t) => t.id));
 const TAPES: ReadonlySet<unknown> = new Set<TapeKind>(['clear', 'masking', 'washi', 'duct', 'electrical']);
 const MANNERS: ReadonlySet<unknown> = new Set<DiscardManner>(['aside', 'ripped', 'ball', 'scattered', 'wad']);

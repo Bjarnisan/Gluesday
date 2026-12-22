@@ -148,7 +148,7 @@ describe('Dialogs (UI-87)', () => {
     // moved behind the chip to keep the dialog under its ceiling; All settings still shows them (the photo start is out: the owner asked)
     const s = at('simple', <NewProjectDialog />);
     const a = at('all', <NewProjectDialog />);
-    for (const l of ['Card paper', 'New cards start in']) {
+    for (const l of ['Card paper', 'New cards: moving a stuck piece']) {
       expect(s.includes(l), `${l} hidden at Simple`).toBe(false);
       expect(a.includes(l), `${l} at All settings`).toBe(true);
     }

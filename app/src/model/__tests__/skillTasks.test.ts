@@ -11,6 +11,8 @@ import {
   TASK_IDS,
   abilityAt,
   kitFor,
+  kitUse,
+  KIT_RANGE,
   letteringPlacement,
   makerTraits,
   pieceState,
@@ -443,6 +445,29 @@ describe('skillTasks: the kit', () => {
     expect(kitFor(0.5).ruler).toBe(true);
     expect(kitFor(0.5).tapeDispenser).toBe(true);
     expect(kitFor(0.75).boneFolder).toBe(true);
+  });
+
+  it('is used on more and more pieces as skill rises, and no piece changes all at once', () => {
+    for (const tool of ['ruler', 'tapeDispenser', 'boneFolder'] as const) {
+      const [from, to] = KIT_RANGE[tool];
+      const seeds = Array.from({ length: 200 }, (_, i) => 7 + 31 * i);
+      let share = 0;
+      for (let s = 0; s <= 1.0001; s += 0.01) {
+        const use = seeds.map((x) => kitUse(s, tool, x));
+        const now = use.reduce((a, b) => a + b, 0) / seeds.length;
+        if (s <= from) expect(now, `${tool} @ ${s}`).toBe(0);
+        if (s >= to) expect(now, `${tool} @ ${s}`).toBe(1);
+        expect(now - share).toBeGreaterThanOrEqual(-EPS);
+        expect(now - share).toBeLessThan(0.15);
+        // one piece, one step of the slider
+        for (const x of seeds) expect(kitUse(s + 0.01, tool, x) - kitUse(s, tool, x)).toBeLessThan(0.2);
+        share = now;
+      }
+      // half way some pieces are made with it and some are not
+      const mid = seeds.map((x) => kitUse((from + to) / 2, tool, x));
+      expect(mid.filter((u) => u < 0.5).length).toBeGreaterThan(20);
+      expect(mid.filter((u) => u > 0.5).length).toBeGreaterThan(20);
+    }
   });
 });
 

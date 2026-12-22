@@ -220,7 +220,7 @@ describe('level budgets', () => {
   it('the budget rows are in budgets.ts: flyout 4 and Properties 3, and the tool strip is at the 9 the owner set', () => {
     expect(targetFor('flyout:glitter')?.simple).toBe(4);
     expect(targetFor('props:glitter')?.simple).toBe(3);
-    expect(targetFor('toolstrip')?.simple).toBe(9);
+    expect(targetFor('toolstrip')?.simple).toBe(10);
     expect(TARGETS.filter((t) => t.surface === 'flyout:glitter')).toHaveLength(1);
   });
 
@@ -273,14 +273,15 @@ describe('the ink picker', () => {
 });
 
 describe('the toolbar', () => {
-  it('has eight tools, glitter last with key J, within the tool strip ceiling', () => {
+  it('has nine tools, glitter (J) and then the craft box (C) last, within the tool strip ceiling', () => {
     const h = html(<Toolbar />);
     const slots = parseMarkup(h).filter((e) => (e.attrs.class ?? '').split(/\s+/).includes('tb-slot'));
-    expect(slots).toHaveLength(8);
-    expect(slots.length).toBeLessThanOrEqual(targetFor('toolstrip')!.simple); // (the ninth control is not a tool)
-    const last = slots[slots.length - 1];
-    expect(last.text).toContain('J');
+    expect(slots).toHaveLength(9);
+    expect(slots.length).toBeLessThanOrEqual(targetFor('toolstrip')!.simple); // (the tenth control is not a tool)
+    expect(slots[slots.length - 2].text).toContain('Glitter'); // (the word under the picture; the key letter is in the tip)
+    expect(slots[slots.length - 1].text).toContain('Craft box');
     expect(h).toContain('Glitter: glue, pour, blow (J)');
+    expect(h).toContain('Craft box (C)');
   });
 
   it('with the glitter tool active the flyout is open: title, steps and the active slot', () => {

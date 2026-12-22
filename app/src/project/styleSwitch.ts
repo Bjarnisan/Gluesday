@@ -77,7 +77,7 @@ export function applyProjectStyle(id: string): boolean {
         ? ` (“${chip}”)`
         : '';
   const words = classic ? [...(keptLights ? ['lamp'] : []), ...kept.filter((k) => k === 'camera').map((k) => SECTION_WORD[k])] : kept.map((k) => SECTION_WORD[k]);
-  const sceneNote = words.length ? ` — your own ${listWords(words)}${sceneName} kept (Render tab ▸ Style's scene to use the style's)` : '';
+  const sceneNote = words.length ? ` — your own ${listWords(words)}${sceneName} kept (Light tab ▸ Style's scene to use the style's)` : '';
   // the card-wide piece defaults are the owner's own choices: they stay across a style switch
   const pd = cur.pieceDefaults;
   const defaultWords = [...(pd?.skill !== undefined ? ['skill'] : []), ...(pd?.glueType !== undefined ? ['attachment'] : [])];

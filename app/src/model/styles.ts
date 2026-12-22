@@ -58,8 +58,8 @@ function styleFinish(id: string, f: Pick<Finish, 'mode' | 'vignette' | 'grain' |
  */
 const ON_NAVY = ['#f26b5b', '#f4a23a', '#f2d33c', '#f4efe2', '#4fbfae', '#e98fc4'];
 
-/** The default Cut & Glue card's paper (sheet and colour). ONE value for the choice between white and cream. */
-export const CARD_WHITE = '#f6f3ec';
+/** The default Cut & Glue card's paper (sheet and colour). Neutral white (owner, 22 Dec: "Whiter, like the photo"; was the cream #f6f3ec). */
+export const CARD_WHITE = '#f5f5f5';
 
 export const STYLES: ProjectStyle[] = [
   {
