@@ -36,7 +36,7 @@ uniform int u_backPrint;        // 0 none, 1 text, 2 magazine
 uniform int u_print;            // see render/util.ts PRINT_ID
 uniform float u_lpi, u_wrinkle, u_aging;
 uniform int u_tool;             // see render/util.ts TOOL_ID
-uniform float u_skill, u_cutRough;
+uniform float u_skill, u_cutRough, u_lip;   // u_lip: roll-over of a dull knife or punch, 0..1 (cut/scale.ts bladeLip)
 `;
 
 export const LIGHT_UNIFORMS = /* glsl */ `
@@ -550,6 +550,14 @@ void cutEdge(int tool, float e, vec2 pmm, vec2 nOut, float pixMm, float tooth, v
   float bw = (tool == 1 ? 0.012 + 0.02 * sk : (0.03 + 0.09 * sk + 0.05 * u_cutRough) * (0.45 + 1.1 * n1)) + u_thick * wallT;
   lip = clamp((min(bw, e + aaW) - max(e - aaW, 0.0)) / (pixMm * max(alpha, 0.1)), 0.0, 1.0);
   bevel = lip * 0.3;
+  if (u_lip > 0.0) {
+    // a dull knife or punch pushed the top face down before it cut through: the face bends over the last .1 to .3 mm. In a pixel
+    // wider than that the bend is spread out and weaker by the same share, so its light is right at every zoom
+    float w = clamp(1.5 * u_thick, 0.1, 0.3), wp = max(w, pixMm);
+    float t = clamp(1.0 - e / wp, 0.0, 1.0) * u_lip * (0.75 + 0.5 * n1);
+    bevel += 0.9 * t * w / wp;
+    hgt -= 0.4 * u_thick * t * t * w / wp;
+  }
 }
 
 // Edge fibres (docs/EDGE_FIBRES.md): the analytic hair field edgeHairs and the rim roughness edgeRim. It REPLACES the old
