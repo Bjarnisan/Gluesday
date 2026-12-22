@@ -261,7 +261,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       }
       for (let i = 0; i < run; i++) {
         const n = s.n;
-        this.sheets.pass.value = n;
+        this.sheets.startPass(n);
         this.lights.pass(t3, this.sheets.casters, scene, n, lit);
         // a soft pixel: offsets with a tent profile of one pixel each way
         const [a, b] = sample2(n, 0);

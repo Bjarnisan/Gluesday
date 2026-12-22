@@ -7,6 +7,7 @@ import { createProject, createShapeLayer, createTapeLayer } from '../../../model
 import type { Project, ShapeKind, ShapeLayer } from '../../../model/types';
 import type { RenderInput } from '../../../render/contracts';
 import { SceneBuilder, ambientAt, buildScene3D, irradianceAt, type Mesh3D, type Scene3D, type Sheet3D } from '..';
+import { cardBow } from '../build';
 import { dropNeedles, triangulateSheet } from '../triangulate';
 import { bendRadiusMm, drape, makeGrid, soften } from '../heightfield';
 
@@ -30,6 +31,7 @@ interface Put {
   tool?: string;
   paper?: string;
   lift?: number;
+  glue?: string;
 }
 
 async function inputFor(puts: Put[], tweak?: (p: Project) => void): Promise<RenderInput> {
@@ -43,7 +45,7 @@ async function inputFor(puts: Put[], tweak?: (p: Project) => void): Promise<Rend
       ...l.look,
       cut: { ...l.look.cut, seed: 11 + i, ...(q.tool ? { tool: q.tool as never } : {}) },
       paper: { ...l.look.paper, ...(q.paper ? { type: q.paper as never } : {}) },
-      glue: { ...l.look.glue, ...(q.lift !== undefined ? { lift: q.lift } : {}) },
+      glue: { ...l.look.glue, ...(q.glue ? { type: q.glue as never } : {}), ...(q.lift !== undefined ? { lift: q.lift } : {}) },
     };
     return l;
   });
@@ -229,6 +231,41 @@ describe('sheets', { timeout: 60000 }, () => {
     // the moved piece is laid down again, and the box of glue under it; its outline is not cut into triangles again
     const films = second.sheets.filter((s) => s.kind === 'film' && s.id.startsWith('layer-1/')).length;
     expect(keep.stats).toMatchObject({ meshed: 1 + films, triangulated: films });
+  });
+
+  it('foam pads are closed blocks between the raised piece and what it stands on', async () => {
+    const scene = buildScene3D(await inputFor([{ x: 0.5, y: 0.5, kind: 'rect' as ShapeKind, paper: 'cardstock', glue: 'foam-pads' }, { x: 0.2, y: 0.2 }]));
+    expect(scene.solids.map((s) => s.id)).toEqual([expect.stringMatching(/^layer-0\/.*#foam$/)]);
+    const { mesh } = scene.solids[0];
+    expect(openEdges(mesh)).toBe(0);
+    expect(volume(mesh)).toBeGreaterThan(5);
+    const paper = solid(scene).find((s) => s.layerId === 'layer-0')!, card = scene.sheets[0];
+    for (let k = 0; k < mesh.position.length; k += 3) {
+      const [x, y, z] = mesh.position.slice(k, k + 3);
+      const above = heightAt(paper, 'back', x, y), below = heightAt(card, 'front', x, y);
+      if (above !== null) expect(z).toBeLessThan(above);
+      if (below !== null) expect(z).toBeGreaterThan(below);
+    }
+  });
+
+  it('the card bows by less than a millimetre and never sinks into the table', async () => {
+    const [card] = buildScene3D(await inputFor([])).sheets;
+    let lo = Infinity, hi = -Infinity;
+    for (let k = 2; k < card.mesh.position.length; k += 3) {
+      lo = Math.min(lo, card.mesh.position[k]);
+      hi = Math.max(hi, card.mesh.position[k]);
+    }
+    expect(lo).toBeGreaterThanOrEqual(0);
+    expect(hi - card.material.thicknessMm).toBeGreaterThan(0.2);
+    expect(hi - card.material.thicknessMm).toBeLessThan(1);
+    for (let i = 0; i < 200; i++) {
+      const bow = cardBow(`card-${i}`, 148, 210, i % 2);
+      for (let x = 0; x <= 148; x += 14.8)
+        for (let y = 0; y >= -210; y -= 21) {
+          expect(bow(x, y)).toBeGreaterThanOrEqual(0);
+          expect(bow(x, y)).toBeLessThan(1.1);
+        }
+    }
   });
 
   it('tape is a strip lying over the step of the paper under it; films are thin, cast no shadow and take no room', async () => {

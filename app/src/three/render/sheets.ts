@@ -1,15 +1,18 @@
 /** Scene3D -> three.js objects: one mesh per sheet (front, back, wall materials) and its shadow caster, kept while nothing changes. */
 import * as THREE from 'three';
-import type { Scene3D, Sheet3D } from '../scene3d';
+import type { Scene3D, Sheet3D, Solid3D } from '../scene3d';
 import { disposePaperTextures, type PaperPbr } from '../material';
 import { paperMaterialsForSheet } from '../material/fromSheet';
 import type { Decal3D } from './decals';
+import { hash01 } from '../../render/util';
 import { litBy } from './litMaterial';
 import type { LightUniforms } from './lighting';
 
 interface Look {
   materials: THREE.MeshPhysicalMaterial[];
   caster: THREE.ShaderMaterial | null;
+  /** Share of the light the whole sheet lets through (tissue, vellum, thin print paper). */
+  open?: number;
   dispose(): void;
 }
 
@@ -36,24 +39,22 @@ function geometryOf(s: Sheet3D): THREE.BufferGeometry {
 }
 
 /**
- * Casts the shadow of a sheet that lets the share T of the light through (or what its film leaves): so many texels of the map stay
- * open. They change from pass to pass, so the average is a shadow of density 1 - T.
+ * Casts the shadow of a sheet. A painted film lets light through where it is thin: so many texels of the map stay open there. They
+ * change from pass to pass, so the average is a shadow of the film's density.
  */
-function casterFor(pass: { value: number }, T: number, film: THREE.Texture | null): THREE.ShaderMaterial {
+function casterFor(pass: { value: number }, film: THREE.Texture | null): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     side: THREE.BackSide,
     colorWrite: false,
-    defines: { ...(T > 0 || film ? { GD_THIN: '' } : {}), ...(film ? { GD_FILM: '' } : {}) },
-    uniforms: { gdPass: pass, gdT: { value: T }, gdFilm: { value: film } },
+    defines: film ? { GD_FILM: '' } : {},
+    uniforms: { gdPass: pass, gdFilm: { value: film } },
     vertexShader: 'varying vec2 vUvT; void main() { vUvT = uv; gl_Position = projectionMatrix * vec4(position, 1.0); }',
-    fragmentShader: `varying vec2 vUvT; uniform float gdPass; uniform float gdT; uniform sampler2D gdFilm;
+    fragmentShader: `varying vec2 vUvT; uniform float gdPass; uniform sampler2D gdFilm;
 void main() {
-#ifdef GD_THIN
-  float t = gdT;
-  #ifdef GD_FILM
-  t = 1.0 - texture2D(gdFilm, vUvT).a;
-  #endif
-  float n = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy) + 5.588238 * gdPass, vec2(0.06711056, 0.00583715))));
+#ifdef GD_FILM
+  float t = 1.0 - texture2D(gdFilm, vUvT).a;
+  // (golden-ratio steps: after any number of passes each texel was open for its share of them)
+  float n = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))) + 0.61803399 * gdPass);
   if (n < t) discard;
 #endif
   gl_FragColor = vec4(1.0);
@@ -77,7 +78,7 @@ function filmLook(s: Sheet3D, film: Decal3D, pass: { value: number }): Look {
   const none = new THREE.MeshPhysicalMaterial({ visible: false });
   return {
     materials: [m, none, none],
-    caster: s.castsShadow ? casterFor(pass, 0, t) : null,
+    caster: s.castsShadow ? casterFor(pass, t) : null,
     dispose: () => [m, none].forEach((o) => o.dispose()),
   };
 }
@@ -85,15 +86,34 @@ function filmLook(s: Sheet3D, film: Decal3D, pass: { value: number }): Look {
 function paperLook(s: Sheet3D, pass: { value: number }): Look {
   const p = paperMaterialsForSheet(s, { envDiffuse: false });
   const T = (p.front.userData.paperPbr as PaperPbr).transmittance;
-  return { materials: [p.front, p.back, p.wall], caster: casterFor(pass, T >= 0.03 ? T : 0, null), dispose: () => p.dispose() };
+  return { materials: [p.front, p.back, p.wall], caster: casterFor(pass, null), open: T >= 0.03 ? T : 0, dispose: () => p.dispose() };
+}
+
+function solidLook(s: Solid3D, pass: { value: number }): Look {
+  const m = new THREE.MeshPhysicalMaterial({ color: new THREE.Color().setRGB(...s.color, THREE.LinearSRGBColorSpace), roughness: s.roughness, ior: s.ior });
+  return { materials: [m], caster: casterFor(pass, null), dispose: () => m.dispose() };
+}
+
+function solidGeometry(s: Solid3D): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(s.mesh.position, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(s.mesh.normal, 3));
+  g.setIndex(new THREE.BufferAttribute(s.mesh.index, 1));
+  g.addGroup(0, s.mesh.index.length, 0);
+  return g;
+}
+
+/** Golden-ratio steps from a start of the sheet's own: any run of passes has its share of open ones, and two sheets differ. */
+export function openIn(pass: number, T: number, id: string): boolean {
+  const v = hash01(id, 'open') + pass * 0.6180339887498949;
+  return v - Math.floor(v) < T;
 }
 
 export class SheetSet {
   readonly group = new THREE.Group();
   /** The shadow casters, a scene of their own. */
   readonly casters = new THREE.Scene();
-  /** Pass number, for the open texels of thin sheets. */
-  readonly pass = { value: 0 };
+  private readonly pass = { value: 0 };
   private entries = new Map<string, Entry>();
 
   constructor(private u: LightUniforms) {
@@ -101,10 +121,10 @@ export class SheetSet {
   }
 
   /** Returns true when something changed. */
-  sync(s: Scene3D, films: Map<string, Decal3D>): boolean {
+  sync(scene: Scene3D, films: Map<string, Decal3D>): boolean {
     let changed = false;
     const seen = new Set<string>();
-    s.sheets.forEach((sheet, order) => {
+    scene.sheets.forEach((sheet, order) => {
       const film = films.get(sheet.id);
       if (sheet.material.decal && !film) return;
       seen.add(sheet.id);
@@ -135,12 +155,38 @@ export class SheetSet {
       }
       e.mesh.renderOrder = order;
     });
+    for (const s of scene.solids) {
+      seen.add(s.id);
+      const old = this.entries.get(s.id);
+      if (old?.meshVersion === s.meshVersion) continue;
+      changed = true;
+      if (old) this.drop(s.id, old);
+      const geometry = solidGeometry(s), look = solidLook(s, this.pass);
+      const mesh: Entry['mesh'] = new THREE.Mesh(geometry, look.materials.map((m) => litBy(m, this.u)));
+      const shadow = new THREE.Mesh(geometry, look.caster!);
+      for (const o of [mesh, shadow]) {
+        o.frustumCulled = false;
+        o.matrixAutoUpdate = false;
+      }
+      this.group.add(mesh);
+      this.casters.add(shadow);
+      this.entries.set(s.id, { mesh, shadow, look, key: '', meshVersion: s.meshVersion, bytes: 0 });
+    }
     for (const [id, e] of this.entries)
       if (!seen.has(id)) {
         this.drop(id, e);
         changed = true;
       }
     return changed;
+  }
+
+  /**
+   * Before the shadow maps of pass `n`: a sheet that lets the share T through casts no shadow in that share of the passes. The mean is
+   * an even shadow of density 1 - T, without any pattern.
+   */
+  startPass(n: number): void {
+    this.pass.value = n;
+    for (const [id, e] of this.entries) if (e.shadow && e.look.open) e.shadow.visible = !openIn(n, e.look.open, id);
   }
 
   /** Films take no part in the height picture. */
