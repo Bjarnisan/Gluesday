@@ -9,8 +9,8 @@ import numpy as np
 
 def load(path):
     raw = open(path, 'rb').read()
-    if raw[:4] != b'GRT1':
-        raise ValueError('not a GRT1 scene')
+    if raw[:4] != b'GRT2':
+        raise ValueError('not a GRT2 scene')
     n = struct.unpack_from('<I', raw, 4)[0]
     head = json.loads(raw[8:8 + n])
     base = 8 + n
@@ -34,6 +34,9 @@ def load(path):
     for l in head['lights']:
         for k in ('center', 'u', 'v', 'dir'):
             l[k] = np.array(l[k], float) * flip
+    for l in head['rigLights']:
+        l['position'] = None if l['position'] is None else np.array(l['position'], float) * flip
+        l['direction'] = np.array(l['direction'], float) * flip
     e = head['env']
     if e.get('side'):
         e['side']['dir'] = np.array(e['side']['dir'], float) * flip
@@ -46,7 +49,11 @@ def to_linear(srgb8):
 
 
 def env_radiance(env, d):
-    """d: (..., 3) unit vectors."""
+    """d: (..., 3) unit vectors, y up."""
+    if env.get('sh'):  # nine terms per colour, in the card canvas's axes (y down): three/scene3d ambientAt
+        x, y, z = d[..., 0], -d[..., 1], d[..., 2]
+        b = np.stack([np.ones_like(x), y, z, x, x * y, y * z, 3 * z * z - 1, x * z, x * x - y * y], -1)
+        return np.maximum(0, b @ np.array(env['sh'], np.float64).reshape(9, 3)).astype(np.float32)
     t = np.clip(d[..., 2:3], 0, None)
     h, z = np.array(env['horizon'], np.float32), np.array(env['zenith'], np.float32)
     out = h + (z - h) * t
@@ -55,9 +62,14 @@ def env_radiance(env, d):
     return out.astype(np.float32)
 
 
+def faces_down(m):
+    """Is this the back face of a sheet? (The three parts of a sheet share their vertices: only the used ones count.)"""
+    return m['normals'][np.unique(m['indices']), 2].mean() < -0.3
+
+
 def drop_backs(head):
     """The meshes to trace when a sheet is ONE surface that scatters to both sides: backs of see-through sheets go."""
-    return [m for m in head['meshes'] if not (head['materials'][m['material']]['transmit'] > 0 and m['normals'][:, 2].mean() < -0.3)]
+    return [m for m in head['meshes'] if not (head['materials'][m['material']]['transmit'] > 0 and faces_down(m))]
 
 
 def split_rt(col, transmit):
