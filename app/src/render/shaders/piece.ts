@@ -13,6 +13,7 @@
  */
 import { COLOR, HEADER, NOISE } from './common';
 import { EDGES, LEGACY_TORN_FIBRES, LIGHT_UNIFORMS, PAPER_SURFACE, PAPER_UNIFORMS, PRINT, SHEET_OPTICS } from './paper';
+import { FILM_CONTACT } from '../../sticker/filmContact';
 import { IMPERF } from './imperfections';
 import { RIG } from './rig';
 
@@ -144,6 +145,9 @@ ${IMPERF}
 ${RIG}
 ${SHEET_OPTICS}
 ${CARD_SDF}
+#ifndef PIECE_LEAN
+${FILM_CONTACT}
+#endif
 
 vec3 belowBlur(vec2 uv, float rpx, float rot) {
   vec3 s = textureLod(u_below, uv, 0.0).rgb;
@@ -744,6 +748,8 @@ void main() {
   lit *= 1.0 + nap * side;
   vec3 wallL = min(wallC * min(rg.rim * 1.2 + rg.eflat * 0.3, rg.eflat * 1.25), mix(lit * 0.92, vec3(8.0), side));
   lit = mix(lit, wallL, lip * (1.0 - flap));
+  // the cut lip of a clear film keeps its highlight where the base colour fades to see-through
+  if (u_clear > 0.0) clearHi += rg.rim * (bevel * 0.1 * (dyedLook ? 1.0 - smoothstep(0.0, 0.08, luma(col)) : 1.0 - luma(col) * 0.7) * (1.0 - flap));
   // edge glow: light entering the cut wall facing a lamp scatters inside the sheet and leaves near the edge
   if (u_edgeGlow > 0.0 && (!card || edgeOn)) {
     float rG = 0.5 * u_thick + u_sssMm;
@@ -799,7 +805,12 @@ void main() {
   // keeps this fraction of the framebuffer below (no read copy, no blur, no apron); exactly x 1.0 when 0
   float aOut = clamp(alpha * u_opacity * (1.0 - u_legacyTr * 0.82 * (1.0 - flap * 0.5)) * (1.0 - u_seeThru), 0.0, 1.0);
   float aFull = aOut;
-  if (u_clear > 0.0) aOut *= mix(0.12, 1.0, A.a);   // clear film: the BASE colour is opaque where inked, a faint sheen elsewhere; highlights are added back below
+  float glint = 0.0;
+  vec4 film = vec4(0.12, 0.0, 0.0, 0.0);   // clear film: strength without ink, deeper colour, relief light and shade (sticker/filmContact.ts)
+#ifndef PIECE_LEAN
+  if (u_clear > 0.0) film = filmContact(v_canvas / u_pxPerMm, pixMm, glint);
+#endif
+  if (u_clear > 0.0) aOut *= mix(film.x, 1.0, A.a);   // clear film: the BASE colour is opaque where inked; highlights are added back below
 #ifndef PIECE_LEAN
   if (u_transmit > 0.5) {
     // what is below shows through the sheet: diffused by it (more when it sits higher above), filtered
@@ -826,7 +837,17 @@ void main() {
   vec3 hiAdd = u_clear > 0.0 ? toSrgb(clearHi) * (aFull - aOut) : vec3(0.0);   // the film's glints do not fade with the ink (premultiplied: extra light, alpha unchanged)
   if (aOut < 0.002 && max(hiAdd.r, max(hiAdd.g, hiAdd.b)) < 0.002) discard;
   vec3 srgb = toSrgb(lit);
-  o_color = vec4(srgb * aOut + hiAdd, aOut);
+  // (alpha without colour darkens what is below: the deeper colour where the film is wetted out)
+  vec3 ink = srgb * aOut;
+  float cover = aOut;
+  // clear film: its bends and pockets brighten or darken what is seen through it (ink or the paper below), keeping its
+  // colour; only a glint where a bend mirrors the lamp is white
+  if (u_clear > 0.0) {
+    vec3 seen = ink + textureLod(u_below, gl_FragCoord.xy / u_targetSize, 0.0).rgb * (1.0 - aOut);
+    ink = ink * (1.0 - film.w * aFull) + (seen * film.z + vec3(glint)) * aFull;
+    cover += (film.y * (1.0 - A.a) + film.w) * aFull * (1.0 - aOut);
+  }
+  o_color = vec4(ink + hiAdd, cover);
 }`;
 
 /** The FULL program: every feature (all print modes, back-side print, glitter sparkle, transmitting sheets). */
@@ -839,8 +860,8 @@ export const PIECE_FS = pieceFs(false);
  */
 export const PIECE_FS_LEAN = pieceFs(false, true);
 /** Pieces that need a feature the lean program lacks (the Renderer mirrors the shader's guards: print id, u_backPrint, u_sparkle, u_transmit). */
-export const piecePathNeedsFull = (a: { printId: number; backPrint: number; sparkle: number; transmit: boolean }): boolean =>
-  (a.printId >= 3 && a.printId <= 7) || a.backPrint > 0 || a.sparkle > 0 || a.transmit;
+export const piecePathNeedsFull = (a: { printId: number; backPrint: number; sparkle: number; transmit: boolean; clear?: boolean }): boolean =>
+  (a.printId >= 3 && a.printId <= 7) || a.backPrint > 0 || a.sparkle > 0 || a.transmit || a.clear === true;
 /** The identity proof's program: the shipped one plus the old torn haze (?legacytorn=1 only; see pieceFs). */
 export const PIECE_FS_LEGACY_TORN = pieceFs(true);
 /** True when the page was opened with ?legacytorn=1 (tests/fibres/identity-off.mjs). Evaluated once, at module load. */

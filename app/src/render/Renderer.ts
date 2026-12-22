@@ -20,10 +20,13 @@ import type { CutToolId, PaperParams, PaperType, PrintModeId, Project, TapeKind 
 import { getPaperSurface, getPaperType, thinPaperSeeThrough } from '../model/papers';
 import { framingOf, pictureRect } from '../model/cardFraming';
 import { paperGrainAngle } from './paperGrainAngle';
+import { InkPass } from './inkPass';
 import { GLUE_TRANSLUCENCY, PATTERN_ID, PATTERN_SHAPE, PRINT_ID, TOOL_ID, clamp, hash01, hexToRgb, marginFillRgb, matRot, matScale } from './util';
 import { TRANSMIT_MIN_T, ambientColor, castShadowSoftTrim, castShadowStrength, pieceTilt, computeLight, effectiveLighting, lightNorm, lightRoleKey, lightRoleOf } from './light';
 import { HEIGHT_FS, PIECE_FS, PIECE_FS_LEAN, PIECE_FS_LEGACY_TORN, PIECE_VS, legacyTornRequested, piecePathNeedsFull } from './shaders/piece';
 import { fragMap } from './fragMap';
+import { setFilmContact } from '../sticker/filmContact';
+import { defaultPressing } from '../glue/contact';
 import { EF_REACH_MAX_MM, edgeFibresOn, edgeFibresStrength, packEdgeFibreUniforms, resolveEdgeFibres, type EdgeFibreParams } from './edgeFibres';
 import { bladeSharpnessFor } from '../cut/scale';
 import { SHADOW_FS, SHADOW_VS } from './shaders/shadow';
@@ -44,6 +47,8 @@ import { ENV_BAKE_FS, ENV_FILTER_FS } from './shaders/environment';
 import { EnvironmentMaps, cardFloor, lampsFromRig } from './environment';
 import { captureSceneKey, finishSceneKey, legacyLook, resolveCapture } from '../model/capture';
 import { glitterEpoch } from '../glitter/deposit/cache';
+import { CraftPass } from '../craftbox/craftPass';
+import { craftTopMm } from '../craftbox/model';
 import { captureRaster, outputSize, type CaptureLayout, type RasterSpec } from '../model/captureLayout';
 import type { CaptureSettings } from '../model/types';
 import { layoutOf, renderedCapture } from './capture/caps';
@@ -235,6 +240,7 @@ const SCANNER_VOID_MM = 60;
 /** Highest paper surface (mm above the table) of a scene: the scanner glass, the camera's 'front' focus. */
 function sceneMaxH(input: RenderInput, cardThick: number): number {
   let maxH = cardThick;
+  for (const { layer: l, baseHeightMm } of input.layers) if (l.kind === 'craft') maxH = Math.max(maxH, cardThick + baseHeightMm + 0.6 + craftTopMm(l.craft, l.sizeMm) * Math.abs(l.transform.scale));
   for (const rl of input.layers) if (rl.built) for (const p of rl.built.pieces) maxH = Math.max(maxH, cardThick + rl.baseHeightMm + rl.elevationMm + p.elevationMm + p.paper.thicknessMm);
   return maxH;
 }
@@ -270,6 +276,7 @@ function captureSeed(project: Project, c: CaptureSettings): number {
 }
 
 export class Renderer {
+  private craftPass: CraftPass | null = null;
   /**
    * Debug switches (harness): noSss = sheet optics off (T, diffusion, wrap, edge glow 0) for classic-parity checks;
    * maxTile = export tile size limit in target px (0 = default 4096; harness `tile=`: seam checks);
@@ -519,9 +526,9 @@ export class Renderer {
    * modes 3-7, a printed back side, glitter sparkle, a transmitting sheet), then the full one. The full program is normally already
    * compiled by the background prefetch; if not, kit.program() waits for / does its compile now.
    */
-  private pieceFor(paper: PaperType, print: Exclude<PrintModeId, 'auto'>, transmit: boolean, lean: Program): Program {
+  private pieceFor(paper: PaperType, print: Exclude<PrintModeId, 'auto'>, transmit: boolean, lean: Program, clear = false): Program {
     if (!LEAN_PIECE) return lean;
-    const need = piecePathNeedsFull({ printId: PRINT_ID[print], backPrint: getPaperSurface(paper.id).backPrint, sparkle: paper.sparkle ?? 0, transmit });
+    const need = piecePathNeedsFull({ printId: PRINT_ID[print], backPrint: getPaperSurface(paper.id).backPrint, sparkle: paper.sparkle ?? 0, transmit, clear });
     return need ? this.kit.program(...PIECE_FULL) : lean;
   }
 
@@ -1432,11 +1439,14 @@ export class Renderer {
   /** Free textures of piece versions not in `keep`. */
   gc(keep: Set<string>): void {
     this.cache.gc(keep);
+    this.craftPass?.gc(keep);
   }
 
   dispose(): void {
     const gl = this.kit.gl;
     this.cache.dispose();
+    this.craftPass?.dispose();
+    this.craftPass = null;
     for (const f of this.frames) this.disposeFrame(f);
     this.frames = [];
     if (this.viewTimer) clearTimeout(this.viewTimer);
@@ -1940,8 +1950,43 @@ export class Renderer {
         this.copyHeight(f, null);
         continue;
       }
+      // craft box (no paper): a sprite with its own shadow and height (craftbox/craftPass.ts)
+      if (layer.kind === 'craft') {
+        restore();
+        this.cardScissor();
+        this.copyHeight(f, null);
+        (this.craftPass ??= new CraftPass(kit)).draw(rl, {
+          view,
+          pxPerMm,
+          rigShadow: rig.shadow,
+          strength: clamp(style.shadowStrength, 0, 2),
+          clip: [this.clip[0], this.clip[1], this.clip[2]],
+          target: { w: reg.w, h: reg.h, cx0: reg.cx0, cy0: reg.cy0, scale: reg.scale },
+          hread: f.hread.textures[0],
+          accDraw: restore,
+          heightBind: () => {
+            gl.bindFramebuffer(gl.FRAMEBUFFER, f.hw);
+            gl.viewport(0, 0, f.w, f.h);
+          },
+          setLight: (p) => {
+            this.setLight(p, light, cam);
+            p.f('u_envTap', layer.craft === 'button' || layer.craft === 'eyes' ? 1 : 0);
+          },
+        });
+        restore();
+        this.copyHeight(f, null);
+        continue;
+      }
       if (!rl.built) continue;
       for (const piece of rl.built.pieces) {
+        if (piece.ink) {
+          // handwriting: ink over whatever is there (render/inkPass.ts)
+          restore();
+          this.cardScissor();
+          (this.inkPass ??= new InkPass(this.kit)).draw(piece, mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y)), ctx.view, light, ctx.pxPerMm, rl.layer.opacity ?? 1);
+          restore();
+          continue;
+        }
         this.drawPiece(ctx, f, reg, rl, piece, shadowProg, pieceProg, light, cam, cardThick, restore);
       }
     }
@@ -2197,6 +2242,8 @@ export class Renderer {
       .f('u_efB', q.rimMm, q.bandFrac, q.bandMm, q.colour === 'ash' ? 1 : 0);
   }
 
+  private inkPass: InkPass | null = null;
+
   private drawPiece(
     ctx: PassContext,
     f: Frame,
@@ -2392,11 +2439,12 @@ export class Renderer {
     // below them, filtered by the sheet + print and (T >= 0.25) diffused: they read a copy of the
     // colour target (one texel around the piece when unblurred)
     const transmit = so.transmit;
-    if (transmit) {
+    const clearFilm = look.paper.clearFilm === true;   // lights what is seen through it, so it reads the copy too
+    if (transmit || clearFilm) {
       const b = tbox(so.blur ? Math.ceil(FROST_MAX_MM * pxPerMm * reg.scale) + 2 : 2);
       if (b[2] > b[0] && b[3] > b[1]) this.copyColor(f, b);
     }
-    const prog = this.pieceFor(paper, print, transmit, pieceProg);
+    const prog = this.pieceFor(paper, print, transmit, pieceProg, look.paper.clearFilm === true);
     restore();
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -2409,7 +2457,7 @@ export class Renderer {
     const dummy = this.cache.dummyTex();
     prog
       .use()
-      .tex('u_below', transmit ? this.colorRead(f).textures[0] : dummy)
+      .tex('u_below', transmit || clearFilm ? this.colorRead(f).textures[0] : dummy)
       .tex('u_hread', f.hread.textures[0])
       .f('u_transmit', transmit ? 1 : 0)
       .f('u_clear', look.paper.clearFilm ? 1 : 0)
@@ -2458,6 +2506,22 @@ export class Renderer {
       .f('u_liftMm', LIFT_MM * (0.7 + 0.3 * (1 - paper.stiffness)))
       .f('u_opacity', opacity)
       .f('u_clip', this.clip[0], this.clip[1], this.clip[2], this.clip[3]);
+    // a clear sticker touches the card sheet's bumps: the same offset and grain as the card draw
+    if (look.paper.clearFilm) {
+      setFilmContact(prog, {
+        paper: project.background.paper,
+        seedOff: [hash01(project.id, 'bx') * 300, hash01(project.id, 'by') * 300],
+        grain: project.canvas.widthPx >= project.canvas.heightPx ? [1, 0] : [0, 1],
+        textureStrength: project.finish.paperTexture ?? 1,
+        // the maker's skill (the die cut itself is machine clean); rubbing it down harder counts as a better hand
+        skill: (look.paper.filmSkill ?? 0.5) + (look.glue.pressing === undefined ? 0 : (look.glue.pressing - defaultPressing(look.paper.filmSkill ?? 0.5)) * 0.5),
+        filmMm: 0.08,
+        centre: [(x0 + x1) / 2 / pxPerMm, (y0 + y1) / 2 / pxPerMm],
+        // the cut film, not the texture rect with its padding
+        half: [((x1 - x0) / 2 / pxPerMm) * (1 - (2 * piece.pad) / piece.width), ((y1 - y0) / 2 / pxPerMm) * (1 - (2 * piece.pad) / piece.height)],
+        seed: hash01(rl.layer.id, piece.key, 'film'),
+      });
+    }
     this.setLight(prog, light, cam);
     this.setEdgeFibres(prog, fib, Math.floor(hash01(piece.seed, piece.key, 'ef') * 4093));
     this.setFragMap(prog, m, reg);

@@ -80,6 +80,11 @@ export type IconName =
   | 'ungroup'
   | 'caret'
   // glitter tool and layer (a jar of flakes; the AI sparkle stays 'sparkle')
+  | 'craftbox'
+  | 'cotton'
+  | 'button'
+  | 'eyes'
+  | 'yarn'
   | 'glitter';
 
 /** Paper colours (resolved through CSS variables --ic-<name>). */
@@ -556,6 +561,37 @@ function build(): Record<IconName, Part[]> {
     caret: [
       { d: poly([[7.2, 4.2], [18.6, 12], [7.2, 19.8]], 0.1), c: 'dark' },
       { d: poly([[7.2, 4.2], [11.6, 7.2], [7.2, 9.6]], 0.04), c: 'white', o: 0.5, noEdge: true },
+    ],
+    // the craft box and what is in it
+    craftbox: [
+      { d: poly([[3, 10.4], [21, 10.4], [19.8, 21], [4.2, 21]], 0.1), c: 'gold' },
+      { d: circle(8, 8.4, 3.6, 12), c: 'red' },
+      { d: circle(14.4, 7.6, 4.2, 12), c: 'white' },
+      { d: poly([[2.4, 10.4], [21.6, 10.4], [21.4, 13.2], [2.6, 13.2]], 0.06), c: 'green' },
+    ],
+    cotton: [
+      { d: circle(8, 14, 5.2, 12), c: 'white' },
+      { d: circle(15.6, 13.6, 5.6, 12), c: 'white' },
+      { d: circle(12, 9.4, 5, 12), c: 'white' },
+    ],
+    button: [
+      { d: circle(12, 12, 9, 18), c: 'red' },
+      { d: circle(9.6, 9.6, 1.5, 8), c: 'ink' },
+      { d: circle(14.4, 9.6, 1.5, 8), c: 'ink' },
+      { d: circle(9.6, 14.4, 1.5, 8), c: 'ink' },
+      { d: circle(14.4, 14.4, 1.5, 8), c: 'ink' },
+    ],
+    eyes: [
+      { d: circle(7.2, 12, 5.6, 14), c: 'white' },
+      { d: circle(16.8, 12, 5.6, 14), c: 'white' },
+      { d: circle(8.4, 13.8, 2.8, 10), c: 'ink' },
+      { d: circle(17.6, 14, 2.8, 10), c: 'ink' },
+    ],
+    yarn: [
+      { d: circle(10.6, 11.4, 7.6, 16), c: 'red' },
+      { d: line([[5, 9.4], [15.8, 8]]), c: 'white', line: 1.2 },
+      { d: line([[4.2, 13.6], [16.4, 13]]), c: 'white', line: 1.2 },
+      { d: line([[15, 17], [18.4, 20.4], [22, 19.6]]), c: 'red', line: 1.8 },
     ],
     // glitter (added last, same reason): a jar with a red lid, a bed of gold flakes in it and a few flakes falling
     glitter: [

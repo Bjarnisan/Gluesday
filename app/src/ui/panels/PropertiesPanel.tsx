@@ -19,6 +19,7 @@ import { GlueProps, ImageProps, ShapeProps, TapeProps, TextProps } from './KindP
 import { StickerSection } from './StickerSection';
 import { GrainSection } from './GrainSection';
 import { GlitterProps } from '../../glitter/ui/GlitterProps';
+import { CraftProps } from '../../craftbox/ui';
 import { editLayers, KIND_LABEL, sameLayerExceptTransform } from './layerOps';
 import { GroupCard, GroupPosition } from './GroupCard';
 import { HoldNote } from './HoldNote';
@@ -181,7 +182,7 @@ function TransformSection(props: { project: Project; layer: Layer }) {
   // order: Size (the biggest single change), X / Y, Rotation, Flip + Straighten (plan 1.5)
   return (
     <Section title="Position" id="transform" level={glue ? 'all' : 'simple'} collapsible className="pp-transform">
-      {!glue && !tape && (
+      {!glue && !tape && layer.kind !== 'craft' && (
         <Setting level="simple">
         <Slider
           label="Size"
@@ -321,13 +322,14 @@ export function PropertiesPanel() {
     );
   }
   const single = layers.length === 1 ? layers[0] : null;
-  const pieces = layers.filter(isPieceLayer);
+  // (handwriting is ink: no paper, cut, glue or height to set)
+  const pieces = layers.filter((l) => isPieceLayer(l) && !(l.kind === 'text' && l.written));
   return (
     <div className="pp" key={single?.id ?? 'multi'}>
       <LevelRoot id="props" sectionOrder={FOOTNOTE_ORDER}>
       {marker}
       <GroupCard project={project} selection={selection} />
-      <HoldNote project={project} layers={layers} />
+      {!(single?.kind === 'text' && single.written) && <HoldNote project={project} layers={layers} />}
       <JumpStrip layers={layers} />
       {/* the kind's own section first: the beginner's primary input (the text box, the shape, the photo) */}
       {single?.kind === 'text' && <TextPropsM project={project} layer={single} />}
@@ -338,6 +340,7 @@ export function PropertiesPanel() {
       {single?.kind === 'tape' && <TapePropsM layer={single} />}
       {single?.kind === 'glue' && <GluePropsM layer={single} />}
       {single?.kind === 'glitter' && <GlitterProps layer={single} />}
+      {single?.kind === 'craft' && <CraftProps layer={single} />}
       {PROPS_SECTION_ORDER.map((s) =>
         s === 'paper' ? (
           pieces.length > 0 && <PaperSectionM key={s} project={project} layers={pieces} />
