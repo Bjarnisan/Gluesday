@@ -7,6 +7,7 @@ import { buildGrid, burnResult, changesAnything, writeBurn, type BurnResult, typ
 import type { Project } from '../model/types';
 import { singeEdges } from './edges';
 import { burntAway } from '../desk/session';
+import { stoppedBy } from '../mech/stopped';
 
 export const shapes: Shapes = {
   built: (l) => engine.builder.latest(l.id),
@@ -38,15 +39,38 @@ function news(r: BurnResult, p: Project): BurnResult {
   return { card, back: card ? r.back : undefined, layers };
 }
 
-/** One undo step; false = the fire left no mark. */
-export function commit(g: CardGrid, label: string): boolean {
-  const r = news(burnResult(g, shapes), useStore.getState().project);
-  if (!changesAnything(r)) return false;
+/**
+ * One undo step; null = the fire left no mark. `stopped` says which moving parts the fire has stopped ('' = none),
+ * and the status line says it too.
+ */
+export function commit(g: CardGrid, label: string): { stopped: string } | null {
+  const before = useStore.getState().project;
+  g.sim.crumble();
+  const r = news(burnResult(g, shapes), before);
+  if (!changesAnything(r)) return null;
   const st = useStore.getState();
   const removed = new Set(r.layers.filter((c) => c.remove).map((c) => c.id));
   if (st.selection.some((id) => removed.has(id))) st.select([]);
-  burntAway(() => st.updateProject((d) => writeBurn(d, r), { label }));
-  return true;
+  let stopped = '';
+  burntAway(() =>
+    st.updateProject(
+      (d) => {
+        writeBurn(d, r);
+        if (!before.layers.some((l) => l.moves)) return;
+        const s = stoppedBy(before, d);
+        stopped = s.words && `${s.words} Undo brings it back.`;
+        // (a door or cover that was off for the moment comes back: with the part stopped, nothing could put it back)
+        for (const l of d.layers)
+          if (l.moves?.off && s.ids.includes(l.moves.id)) {
+            delete l.moves.off;
+            l.visible = true; // own flag: what working the mechanism hid
+          }
+      },
+      { label },
+    ),
+  );
+  if (stopped) useStore.getState().setUi({ status: stopped });
+  return { stopped };
 }
 
 export async function burnTheEdges(): Promise<void> {
@@ -54,5 +78,5 @@ export async function burnTheEdges(): Promise<void> {
   if (g.project !== useStore.getState().project) return;
   singeEdges(g, skillNow(), g.project.layers.length + Math.round(g.project.createdAt % 997));
   const done = commit(g, 'Burn the edges');
-  useStore.getState().setUi({ status: done ? 'The edges are singed. Ctrl+Z puts them back.' : 'The edges are burnt already.' });
+  useStore.getState().setUi({ status: done ? done.stopped || 'The edges are singed. Ctrl+Z puts them back.' : 'The edges are burnt already.' });
 }

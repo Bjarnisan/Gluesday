@@ -42,12 +42,19 @@ const float HG_SR = ${HOT_STR_TEXELS.toFixed(4)};   // texel range of the string
 const float HG_BCELL = 1.6;                    // bubble cell (mm)
 
 #if HG_DROP
+/**
+ * The finest unevenness of the skin, off while the lamp's focus is worked out: the focus goes by how sharply the surface
+ * bends, and ripples this small bend it so hard that their regular spacing shows as a chessboard of light spots.
+ */
+float dlSkin = 1.0;
+#define DL_FOCUS_BEGIN dlSkin = 0.0;
+#define DL_FOCUS_END dlSkin = 1.0;
 /** Thickness (mm) at a point of the map (mm, texel frame): the stored height, with a sharp edge at the contact angle. */
 float dlH(vec2 pMm) {
   vec4 m = mapAt(pMm / u_mmPerTexel);
   float D = (m.g - 0.5) * (2.0 * HG_DR);
   // (the skin is never dead smooth: hundredths of a millimetre, which is what breaks a long highlight)
-  float uneven = 1.0 + 0.09 * (vn(pMm * 0.55 + u_seed) - 0.5) + 0.05 * (vn(pMm * 1.5 + 7.0) - 0.5);
+  float uneven = 1.0 + 0.09 * (vn(pMm * 0.55 + u_seed) - 0.5) + 0.05 * dlSkin * (vn(pMm * 1.5 + 7.0) - 0.5);
   return min(m.b * u_hmm * uneven, max(D, 0.0) * 4.7);   // tan 78 degrees
 }
 /** The lit card under that point (linear), from the copy of the target. */
