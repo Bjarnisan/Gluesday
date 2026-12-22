@@ -1,12 +1,12 @@
 /**
- * EXPERIMENT (craft box): each item is built once on the CPU as a small relief "sprite" in canvas px: colour +
+ * Craft box: each thing is built once on the CPU (in a piece worker) as a small relief "sprite" in build px: colour +
  * coverage, a normal, heights (top and underside, mm above what it lies on) and a few material numbers. The shaders
- * (shaders.ts) light it with the card's own light rig and march its heights for the shadows.
+ * (craftPass.ts) light it with the card's own light rig and march its heights for the shadows.
  */
-import type { CraftItem } from './model';
+import { eyePair, type CraftSpec } from './model';
 
 export interface Sprite {
-  /** Canvas px of the sprite's top left corner. */
+  /** Build px of the sprite's top left corner, around the layer's origin. */
   x0: number;
   y0: number;
   w: number;
@@ -242,65 +242,99 @@ function stroke(cv: Canvas, pts: number[], width: number, paint: (i: number, cov
   }
 }
 
-/** Clear craft glue squeezed out round a thing: a faint wet darkening with a glossy, rounded rim. */
-function glueBlob(cv: Canvas, cx: number, cy: number, rx: number, ry: number, seed: number, wobble: number): void {
+/**
+ * Craft glue that squeezed out: a few beads running together on ONE side of the thing (never a ring round it),
+ * domed and glossy so the lamps catch them. A careful hand shows none.
+ */
+function glueSquish(cv: Canvas, cx: number, cy: number, R: number, slop: number, seed: number): void {
+  if (slop < 0.18) return;
+  const rand = rng(seed);
+  const way = rand() * 6.283;
+  const lobes: [number, number, number][] = [];
+  const n = 2 + Math.round(slop * 4 * (0.5 + rand()));
+  for (let k = 0; k < n; k++) {
+    const a = way + (rand() - 0.5) * 1.5;
+    const d = R * (0.82 + rand() * 0.34 * slop);
+    lobes.push([cx + Math.cos(a) * d, cy + Math.sin(a) * d, R * (0.14 + rand() * 0.3) * (0.45 + slop * 0.8)]);
+  }
   const relief = new Float32Array(cv.n);
   const cover = new Float32Array(cv.n);
-  const R = Math.max(rx, ry) * (1 + wobble) + 2;
-  for (let y = Math.max(0, Math.floor(cy - R)); y < Math.min(cv.h, cy + R); y++)
-    for (let x = Math.max(0, Math.floor(cx - R)); x < Math.min(cv.w, cx + R); x++) {
-      const dx = (x + 0.5 - cx) / rx, dy = (y + 0.5 - cy) / ry;
-      const q = Math.hypot(dx, dy);
-      const ang = Math.atan2(dy, dx);
-      const edge = 1 + wobble * (noise(Math.cos(ang) * 1.4, Math.sin(ang) * 1.4, seed) + 0.2 * noise(Math.cos(ang) * 3.5, Math.sin(ang) * 3.5, seed + 3));
-      const inside = (edge - q) * Math.min(rx, ry); // px
-      if (inside <= -1) continue;
+  for (let y = 0; y < cv.h; y++)
+    for (let x = 0; x < cv.w; x++) {
+      let f = 0;
+      for (const [lx, ly, lr] of lobes) {
+        const q = ((x + 0.5 - lx) ** 2 + (y + 0.5 - ly) ** 2) / (lr * lr * 2.6);
+        if (q < 1) f += (1 - q) ** 2;
+      }
+      if (f < 0.3) continue;
       const i = y * cv.w + x;
-      cover[i] = clamp(inside + 0.5);
-      relief[i] = 0.55 * Math.sqrt(clamp(inside / (1.1 * cv.ppm)));
+      cover[i] = smooth(0.34, 0.44, f);
+      relief[i] = 0.8 * Math.sqrt(clamp((f - 0.34) / 0.5));
     }
-  cv.normals(1, 1, relief);
+  cv.normals(Math.max(1, Math.round(0.12 * cv.ppm)), 1.3, relief);
   for (let i = 0; i < cv.n; i++) {
     if (cover[i] <= 0) continue;
-    const rim = 1 - clamp(relief[i] / 0.3);
-    cv.col.set([0.16, 0.13, 0.08], 3 * i);
-    cv.a[i] = cover[i] * (0.05 + 0.1 * rim * rim);
-    cv.top[i] = relief[i] * 0.4;
+    const thick = clamp(relief[i] / 0.6);
+    cv.col.set([lerp(0.42, 0.95, thick), lerp(0.38, 0.93, thick), lerp(0.28, 0.84, thick)], 3 * i);
+    cv.a[i] = cover[i] * (0.36 - 0.14 * thick);
+    cv.top[i] = relief[i] * 0.7;
     cv.gloss[i] = 0.9;
-    cv.rough[i] = 0.12;
+    cv.rough[i] = 0.1;
+    cv.op[i] = cover[i] * 0.3;
   }
+}
+
+/** Carries the edge height outwards a few px, so normals taken at a thing's edge are not those of a cliff. */
+function skirt(h: Float32Array, w: number, rows: number, passes = 3): Float32Array {
+  let cur = h.slice();
+  for (let p = 0; p < passes; p++) {
+    const next = cur.slice();
+    for (let y = 1; y < rows - 1; y++)
+      for (let x = 1; x < w - 1; x++) {
+        const i = y * w + x;
+        if (cur[i] > 0) continue;
+        next[i] = Math.max(cur[i - 1], cur[i + 1], cur[i - w], cur[i + w]);
+      }
+    cur = next;
+  }
+  return cur;
 }
 
 /* ------------------------------------------------------------------ button */
 
-function button(it: CraftItem, ppm: number): Sprite {
+function button(it: CraftSpec, ppm: number): Sprite {
   const R = (it.sizeMm / 2) * ppm;
   const slop = 1 - it.skill;
-  const pad = Math.ceil(R * 0.7) + 4;
-  const S = Math.ceil(2 * R) + 2 * pad;
-  const cv = new Canvas(Math.round(it.x) - S / 2, Math.round(it.y) - S / 2, S + (S % 2), S + (S % 2), ppm);
+  const pad = Math.ceil(R * 1.3) + 4;
+  const S = 2 * (Math.ceil(R) + pad);
+  const cv = new Canvas(-S / 2, -S / 2, S, S, ppm);
   const rand = rng(it.seed);
-  const c = cv.w / 2;
-  const colour = hexRgb(it.color ?? '#c23b33');
+  const mid = S / 2;
+  const colour = hexRgb(it.color);
   const T = it.sizeMm * 0.19; // thickness mm
   const gap = 0.25;
-  const ga = rand() * 7;
-  glueBlob(cv, c + Math.cos(ga) * R * 0.5 * slop, c + Math.sin(ga) * R * 0.5 * slop, R * (0.98 + 0.3 * slop), R * (0.95 + 0.25 * slop), it.seed + 11, 0.05 + 0.18 * slop);
-  const holeA = (it.angle ?? 0) + (rand() - 0.5) * 2.4 * slop;
+  // a careless hand puts it down beside the spot it put the glue on
+  const offA = rand() * 6.283;
+  const offD = R * 0.34 * slop * slop * (0.5 + rand());
+  const c = mid + Math.cos(offA) * offD;
+  const cy = mid + Math.sin(offA) * offD;
+  glueSquish(cv, mid, mid, R, slop, it.seed + 11);
+  const holeA = (rand() - 0.5) * 2.6 * slop;
   const holeD = R * 0.23;
   const holeR = R * 0.105;
   const holes: [number, number][] = [0, 1, 2, 3].map((k) => {
     const a = holeA + Math.PI / 4 + (k * Math.PI) / 2;
-    return [c + Math.cos(a) * holeD, c + Math.sin(a) * holeD];
+    return [c + Math.cos(a) * holeD, cy + Math.sin(a) * holeD];
   });
-  const tilt = slop * 0.11 * T;
-  const tiltA = rand() * 7;
+  // one edge stands proud: it was not pressed flat
+  const tilt = slop * slop * 0.75 * T * (0.6 + rand() * 0.6);
+  const tiltA = rand() * 6.283;
   const relief = new Float32Array(cv.n);
-  const body: [number, number][] = [];
+  const body = new Uint8Array(cv.n);
   for (let y = 0; y < cv.h; y++)
     for (let x = 0; x < cv.w; x++) {
       const i = y * cv.w + x;
-      const px = x + 0.5 - c, py = y + 0.5 - c;
+      const px = x + 0.5 - c, py = y + 0.5 - cy;
       const r = Math.hypot(px, py);
       let cov = clamp(R - r + 0.5);
       if (cov <= 0) continue;
@@ -309,83 +343,81 @@ function button(it: CraftItem, ppm: number): Sprite {
       cov *= clamp(hole + 0.5);
       const q = r / R;
       // a fat rounded rim, a step down into a shallow dish
-      const rimT = clamp((q - 0.84) / 0.16, -1, 1);
-      const rim = 0.62 + 0.38 * Math.sqrt(1 - rimT * rimT);
       const dish = 0.6 + 0.06 * q * q;
-      let h = lerp(dish, rim, smooth(0.62, 0.74, q)) * T;
-      if (q > 0.84) h = lerp(0.25, 1, Math.sqrt(1 - clamp((q - 0.84) / 0.16) ** 2)) * T;
+      const rimT = clamp((q - 0.84) / 0.16, -1, 1);
+      let h = lerp(dish, 0.62 + 0.38 * Math.sqrt(1 - rimT * rimT), smooth(0.62, 0.74, q)) * T;
+      if (q > 0.84) h = lerp(0.45, 1, Math.sqrt(1 - clamp((q - 0.84) / 0.16) ** 2)) * T;
       h -= (1 - smooth(0, holeR * 0.6, hole)) * T * 0.14;
-      const lean = ((px * Math.cos(tiltA) + py * Math.sin(tiltA)) / R) * tilt;
-      relief[i] = h;
-      body.push([i, cov]);
-      const mm = [px / ppm, py / ppm];
-      const marble = noise(mm[0] * 0.7, mm[1] * 0.28, it.seed) * 0.09 + noise(mm[0] * 3, mm[1] * 3, it.seed + 5) * 0.025;
+      const lean = ((px * Math.cos(tiltA) + py * Math.sin(tiltA)) / R) * tilt + tilt;
+      relief[i] = h + lean;
+      if (cov > 0.4) body[i] = 1;
+      const mx = px / ppm, my = py / ppm;
+      const marble = noise(mx * 0.7, my * 0.28, it.seed) * 0.09 + noise(mx * 3, my * 3, it.seed + 5) * 0.025;
       const col: Rgb = [colour[0] * (1 + marble), colour[1] * (1 + marble * 1.3), colour[2] * (1 + marble * 1.3)];
-      cv.put(i, cov, col, gap + h + lean + tilt, { gloss: 0.55, rough: 0.22, bot: gap + lean + tilt, occ: hole < holeR ? 0.82 : 1 });
-      cv.top[i] = gap + h + lean + tilt;
+      cv.put(i, cov, col, gap + h + lean, { gloss: 0.5, rough: 0.24, bot: gap + lean, occ: hole < holeR ? 0.82 : 1, op: 1 });
+      cv.top[i] = gap + h + lean;
     }
   // normals of the plastic only (the glue keeps its own outside it)
   const keep = [cv.nx.slice(), cv.ny.slice(), cv.nz.slice(), cv.sx.slice(), cv.sy.slice()];
-  cv.normals(1, 1, relief);
-  const inBody = new Uint8Array(cv.n);
-  for (const [i, cov] of body) if (cov > 0.4) inBody[i] = 1;
+  cv.normals(1, 1, skirt(relief, cv.w, cv.h));
   for (let i = 0; i < cv.n; i++)
-    if (!inBody[i]) [cv.nx[i], cv.ny[i], cv.nz[i], cv.sx[i], cv.sy[i]] = keep.map((k) => k[i]);
-  // thread sewn through two pairs of holes (a button from the sewing box)
-  if (rand() < 0.75) {
-    const thread: Rgb = rand() < 0.5 ? [0.93, 0.9, 0.82] : [0.2, 0.2, 0.22];
-    for (const [a, b] of [[0, 1], [3, 2]] as const) {
-      for (let strand = 0; strand < 2; strand++) {
-        const pts: number[] = [];
-        const j = (strand - 0.5) * 0.3 * ppm;
-        for (let k = 0; k <= 10; k++) {
-          const t = k / 10;
-          const bow = Math.sin(Math.PI * t) * (j + (rand() - 0.5) * slop * ppm);
-          const dx = holes[b][0] - holes[a][0], dy = holes[b][1] - holes[a][1];
-          const l = Math.hypot(dx, dy);
-          pts.push(lerp(holes[a][0], holes[b][0], t) - (dy / l) * bow, lerp(holes[a][1], holes[b][1], t) + (dx / l) * bow);
-        }
-        const dx = holes[b][0] - holes[a][0], dy = holes[b][1] - holes[a][1];
-        const len = Math.hypot(dx, dy);
-        stroke(cv, pts, 0.42 * ppm, (i, cov, t, across) => {
-          const hump = Math.sin(Math.PI * clamp(t, 0.04, 0.96));
-          const round = Math.sqrt(1 - across * across * 0.8);
-          const twist = 0.9 + 0.1 * Math.sin(t * 34 + across * 2.5);
-          const shade = (0.62 + 0.38 * hump) * twist;
-          cv.put(i, cov, [thread[0] * shade, thread[1] * shade, thread[2] * shade], gap + T * (0.55 + 0.22 * hump) + 0.12 * round, { gloss: 0.05, rough: 0.6, occ: 0.6 + 0.4 * round });
-          const nx = (dy / len) * across * 0.75, ny = (-dx / len) * across * 0.75;
-          const k = cov;
-          cv.nx[i] = lerp(cv.nx[i], nx, k);
-          cv.ny[i] = lerp(cv.ny[i], ny, k);
-          cv.nz[i] = lerp(cv.nz[i], round, k);
-          cv.sx[i] = cv.nx[i];
-          cv.sy[i] = cv.ny[i];
-        });
-      }
+    if (!body[i]) [cv.nx[i], cv.ny[i], cv.nz[i], cv.sx[i], cv.sy[i]] = keep.map((k) => k[i]);
+
+  // sewing thread through the holes (a button from the sewing box)
+  const thread: Rgb = rand() < 0.6 || colour[0] + colour[1] + colour[2] > 2.2 ? [0.2, 0.19, 0.22] : [0.94, 0.91, 0.83];
+  const lift = tilt + T * 0.6 + gap;
+  const sew = (ax: number, ay: number, bx: number, by: number, bow: number, h0: number, h1: number) => {
+    const dx = bx - ax, dy = by - ay;
+    const len = Math.hypot(dx, dy) || 1;
+    const pts: number[] = [];
+    for (let k = 0; k <= 12; k++) {
+      const t = k / 12;
+      const b = Math.sin(Math.PI * t) * bow + (k % 12 ? (rand() - 0.5) * slop * 0.25 * ppm : 0);
+      pts.push(lerp(ax, bx, t) - (dy / len) * b, lerp(ay, by, t) + (dx / len) * b);
     }
-  }
+    stroke(cv, pts, 0.42 * ppm, (i, cov, t, across) => {
+      const hump = Math.sin(Math.PI * clamp(t, 0.04, 0.96));
+      const round = Math.sqrt(1 - across * across * 0.8);
+      const shade = (0.66 + 0.34 * hump) * (0.9 + 0.1 * Math.sin(t * 34 + across * 2.5));
+      cv.put(i, cov, [thread[0] * shade, thread[1] * shade, thread[2] * shade], lerp(h0, h1, t) + 0.2 * hump + 0.12 * round, { gloss: 0.05, rough: 0.6, occ: 0.6 + 0.4 * round, op: 0.8 });
+      cv.nx[i] = lerp(cv.nx[i], (dy / len) * across * 0.75, cov);
+      cv.ny[i] = lerp(cv.ny[i], (-dx / len) * across * 0.75, cov);
+      cv.nz[i] = lerp(cv.nz[i], round, cov);
+      cv.sx[i] = cv.nx[i];
+      cv.sy[i] = cv.ny[i];
+    });
+  };
+  const pairs = slop > 0.55 && rand() < 0.6 ? ([[0, 2]] as const) : ([[0, 1], [3, 2]] as const);
+  for (const [a, b] of pairs)
+    for (let strand = 0; strand < 2; strand++)
+      sew(holes[a][0], holes[a][1], holes[b][0], holes[b][1], (strand - 0.5) * (0.32 + slop * 0.9) * ppm, lift, lift);
+  // the ends a careless hand did not trim
+  if (slop > 0.3)
+    for (let k = 0; k < 2; k++) {
+      const h = holes[k * 2];
+      const a = rand() * 6.283;
+      const d = R * (0.8 + rand() * 0.9 * slop);
+      sew(h[0], h[1], h[0] + Math.cos(a) * d, h[1] + Math.sin(a) * d, (rand() - 0.5) * R * 0.8, lift, gap + 0.3);
+    }
   return cv.sprite(false);
 }
 
 /* ------------------------------------------------------------------ googly eyes */
 
-function eyes(it: CraftItem, ppm: number): Sprite {
+function eyes(it: CraftSpec, ppm: number): Sprite {
   const R = (it.sizeMm / 2) * ppm;
   const slop = 1 - it.skill;
-  const rand = rng(it.seed);
-  const a = (it.angle ?? 0) + (rand() - 0.5) * 0.5 * slop;
-  const dist = R * (2.25 + rand() * 1.1 * slop);
-  const off = (rand() - 0.5) * 1.6 * R * slop;
-  const centres = [-1, 1].map((s) => [(Math.cos(a) * s * dist) / 2 - Math.sin(a) * (s * off) / 2, (Math.sin(a) * s * dist) / 2 + Math.cos(a) * (s * off) / 2]);
-  const reach = Math.ceil(Math.max(...centres.map((p) => Math.max(Math.abs(p[0]), Math.abs(p[1])))) + R * 2.2) + 4;
-  const cv = new Canvas(Math.round(it.x) - reach, Math.round(it.y) - reach, reach * 2, reach * 2, ppm);
+  const rand = rng(it.seed + 1);
+  const pair = eyePair(it.sizeMm, it.skill, it.seed);
+  const reach = Math.ceil(Math.max(...pair.map((e) => Math.max(Math.abs(e.x), Math.abs(e.y)))) * ppm + R * 2.4) + 4;
+  const cv = new Canvas(-reach, -reach, reach * 2, reach * 2, ppm);
   // the loose pupils: resting the same way when made with care, anywhere when not
-  const gravity = Math.PI / 2 - 0.5;
+  const gravity = (it.down ?? Math.PI / 2) - 0.5;
   const looks = [-1, 1].map((side) => gravity + (slop < 0.3 ? (rand() - 0.5) * 0.25 : side * slop * (0.9 + rand() * 1.6)));
-  const stacks = centres.map((p, k) => {
-    const cx = reach + p[0], cy = reach + p[1];
-    const rr = R * (1 + (k ? (rand() - 0.5) * 0.22 * slop : 0));
-    glueBlob(cv, cx + (rand() - 0.5) * R * slop, cy + (rand() - 0.5) * R * slop, rr * (1.02 + 0.3 * slop), rr * (1.02 + 0.2 * slop), it.seed + 7 * k, 0.04 + 0.2 * slop);
+  const stacks = pair.map((p, k) => {
+    const cx = reach + p.x * ppm, cy = reach + p.y * ppm;
+    const rr = p.r * ppm;
+    glueSquish(cv, cx, cy, rr, slop, it.seed + 7 * k + 3);
     return { cx, cy, rr, look: looks[k] };
   });
   for (const e of stacks) {
@@ -411,9 +443,7 @@ function eyes(it: CraftItem, ppm: number): Sprite {
         let v = 0.95 - 0.2 * smooth(0.66, 0.84, q) * (1 - smooth(0.84, 0.88, q)); // grey where the shell wall turns down
         if (q > 0.86) v = 0.84 + 0.08 * Math.sin((q - 0.86) * 40);
         v *= 1 - 0.28 * (1 - smooth(0, e.rr * 0.16, dp)) * (1 - pupil); // the disc's own soft shade on the card under it
-        const white: Rgb = [v, v, v * 0.985];
-        const black: Rgb = [0.055, 0.055, 0.062];
-        const col: Rgb = [lerp(white[0], black[0], pupil), lerp(white[1], black[1], pupil), lerp(white[2], black[2], pupil)];
+        const col: Rgb = [lerp(v, 0.055, pupil), lerp(v, 0.055, pupil), lerp(v * 0.985, 0.062, pupil)];
         cv.col.set(col, 3 * i);
         cv.a[i] = Math.max(cov, cv.a[i]);
         cv.top[i] = base + flange + Math.max(0, domeH);
@@ -424,7 +454,7 @@ function eyes(it: CraftItem, ppm: number): Sprite {
         cv.gloss[i] = 1;
         cv.rough[i] = 0.03;
         // diffuse: what is seen through the clear shell is flat; the highlight rides the dome
-        const flat = q > 0.9 ? (q - 0.9) * 5 : 0;
+        const flat = q > 0.9 ? (q - 0.9) * 4 : 0;
         cv.nx[i] = (px / (r || 1)) * flat;
         cv.ny[i] = (py / (r || 1)) * flat;
         cv.nz[i] = Math.sqrt(Math.max(0, 1 - flat * flat));
@@ -464,44 +494,47 @@ function resample(path: [number, number][], step: number): [number, number][] {
   return out;
 }
 
-function yarn(it: CraftItem, ppm: number): Sprite {
-  const path = it.path ?? [[it.x - 100, it.y], [it.x + 100, it.y]];
+/** 'cord': a tight hard twist. 'wool': soft knitting yarn, plump loose plies in a haze of fine fibres. */
+function yarn(it: CraftSpec, ppm: number): Sprite {
+  const path: [number, number][] = it.path && it.path.length > 1 ? it.path : [[-25 * ppm, 0], [25 * ppm, 0]];
+  const soft = it.yarn !== 'cord';
   const slop = 1 - it.skill;
   const rand = rng(it.seed);
-  const r = (it.sizeMm / 2) * ppm;
-  const line = resample(path as [number, number][], 0.5 * ppm);
+  const r = (it.sizeMm / 2) * ppm * (soft ? 1.18 : 1);
+  const line = resample(path, 0.5 * ppm);
   // how far the hand wandered off the drawn line
   const laid = line.map((p, i) => {
     const q = line[Math.min(line.length - 1, i + 1)], o = line[Math.max(0, i - 1)];
     const dx = q[0] - o[0], dy = q[1] - o[1];
     const l = Math.hypot(dx, dy) || 1;
     const s = i * 0.5; // mm
-    const w = (noise(s / 9, 0.3, it.seed) * 5 * slop * slop + noise(s / 3, 0.7, it.seed + 1) * 1.6 * slop * slop + noise(s / 5, 0.1, it.seed + 2) * 0.12) * ppm;
+    const w = (noise(s / 9, 0.3, it.seed) * 5 * slop * slop + noise(s / 3, 0.7, it.seed + 1) * 1.6 * slop * slop + noise(s / 5, 0.1, it.seed + 2) * (soft ? 0.25 : 0.12)) * ppm;
     return [p[0] - (dy / l) * w, p[1] + (dx / l) * w] as [number, number];
   });
   const xs = laid.map((p) => p[0]), ys = laid.map((p) => p[1]);
-  const pad = Math.ceil(r * 3 + 3 * ppm);
+  const pad = Math.ceil(r * 3 + 5 * ppm);
   const x0 = Math.floor(Math.min(...xs)) - pad, y0 = Math.floor(Math.min(...ys)) - pad;
   const cv = new Canvas(x0, y0, Math.ceil(Math.max(...xs)) + pad - x0, Math.ceil(Math.max(...ys)) + pad - y0, ppm);
-  const colour = hexRgb(it.color ?? '#b3262c');
+  const colour = hexRgb(it.color);
   const total = (laid.length - 1) * 0.5;
   // stretches that never touched the glue stand off the card and throw their own shadow
   const liftAt = (s: number) => slop * slop * it.sizeMm * 1.1 * Math.max(0, noise(s / 14, 2.2, it.seed + 4) * 1.6 - 0.45) + slop * it.sizeMm * 1.2 * smooth(total - 14, total, s) ** 2;
-  // glue first: dabs that show past the strand
-  const dabs = Math.round(total / 30) + Math.round(slop * total * 0.07);
+  // glue first: a few dabs that squeezed out from under the strand
+  const dabs = Math.round(slop * total * 0.045);
   for (let k = 0; k < dabs; k++) {
     const i = Math.floor(rand() * (laid.length - 1));
     if (liftAt(i * 0.5) > 0.1) continue;
-    glueBlob(cv, laid[i][0] - x0 + (rand() - 0.5) * r * slop * 2, laid[i][1] - y0 + (rand() - 0.5) * r * slop * 2, r * (1.1 + rand() * slop * 1.6), r * (1.05 + rand() * slop), it.seed + 40 + k, 0.15 + 0.2 * slop);
+    glueSquish(cv, laid[i][0] - x0, laid[i][1] - y0, r * 1.7, slop, it.seed + 40 + k);
   }
   const zbuf = new Float32Array(cv.n).fill(-1);
-  const pitch = it.sizeMm * 1.4; // one ply ridge per this many mm
+  const pitch = it.sizeMm * (soft ? 2.5 : 1.4); // one ply ridge per this many mm
+  const slant = it.sizeMm * (soft ? 1.0 : 0.62);
   for (let s = 0; s < laid.length - 1; s++) {
     const ax = laid[s][0] - x0, ay = laid[s][1] - y0, bx = laid[s + 1][0] - x0, by = laid[s + 1][1] - y0;
     const dx = bx - ax, dy = by - ay;
     const len = Math.hypot(dx, dy) || 1;
     const tx = dx / len, ty = dy / len;
-    const R = r * 1.2;
+    const R = r * 1.35;
     for (let y = Math.max(0, Math.floor(Math.min(ay, by) - R)); y <= Math.min(cv.h - 1, Math.max(ay, by) + R); y++)
       for (let x = Math.max(0, Math.floor(Math.min(ax, bx) - R)); x <= Math.min(cv.w - 1, Math.max(ax, bx) + R); x++) {
         const px = x + 0.5 - ax, py = y + 0.5 - ay;
@@ -510,42 +543,47 @@ function yarn(it: CraftItem, ppm: number): Sprite {
         const sm = (s + t) * 0.5; // mm along the strand
         const side = px * ty - py * tx > 0 ? 1 : -1;
         const endThin = 0.7 + 0.3 * smooth(0, 3, Math.min(sm, total - sm));
-        const rr = r * (1 + 0.1 * noise(sm / 1.7, 0.5, it.seed + 3)) * endThin;
+        const rr = r * (1 + (soft ? 0.14 * noise(sm / 2.6, 0.5, it.seed + 3) + 0.06 * noise(sm / 0.9, 1.5, it.seed + 13) : 0.1 * noise(sm / 1.7, 0.5, it.seed + 3))) * endThin;
         const v = (d * side) / rr;
         // the plies bulge past the round outline, so it scallops
         const ang = Math.asin(clamp(v, -1, 1));
-        const ph = ((sm + ang * it.sizeMm * 0.62) / pitch) * Math.PI;
+        const ph = ((sm + ang * slant) / pitch) * Math.PI;
         const ridge = Math.abs(Math.sin(ph));
-        const reff = rr * (0.9 + 0.14 * Math.sqrt(ridge));
-        const cov = clamp(reff - d + 0.5);
+        const reff = rr * (soft ? 0.86 + 0.19 * Math.sqrt(ridge) : 0.9 + 0.14 * Math.sqrt(ridge));
+        // fibres run along each ply, at a slant to the strand
+        const across = sm - ang * slant, along = sm + ang * slant;
+        const fibre = soft
+          ? noise(along * 1.1, across * 7 + noise(along, across, it.seed + 21) * 2, it.seed + 8) * 0.7 + noise(along * 2.3, across * 13, it.seed + 9) * 0.45
+          : noise(across * 0.9, along * 9, it.seed + 8) * 0.5 + noise(x / 1.7, y / 1.7, it.seed + 9) * 0.3;
+        // a soft yarn has no hard outline: its edge breaks up into fibres
+        const fuzz = soft ? (noise(x / (0.22 * ppm), y / (0.22 * ppm), it.seed + 15) * 0.2 + fibre * 0.12) * rr : 0;
+        const cov = soft ? clamp((reff + fuzz - d) / (0.28 * rr) + 0.45) : clamp(reff - d + 0.5);
         if (cov <= 0) continue;
         const i = y * cv.w + x;
         const q = clamp(d / reff);
         const round = Math.sqrt(1 - q * q);
         const lift = liftAt(sm);
-        const h = lift + (rr / ppm) * (0.85 + round * (0.75 + 0.35 * Math.pow(ridge, 0.5)));
+        const h = lift + (rr / ppm) * (0.85 + round * (0.75 + (soft ? 0.18 : 0.35) * Math.pow(ridge, 0.5)));
         const z = h + cov * 0.001;
         if (z <= zbuf[i] && cv.a[i] > 0.9) continue;
         zbuf[i] = z;
-        // fibres run along each ply, at a slant to the strand
-        const fibre = noise((sm - ang * it.sizeMm * 0.62) * 0.9, (sm + ang * it.sizeMm * 0.62) * 9, it.seed + 8) * 0.5 + noise(x / 1.7, y / 1.7, it.seed + 9) * 0.3;
-        const tone = (0.9 + 0.13 * Math.pow(ridge, 0.4)) * (1 + 0.24 * fibre);
-        const c: Rgb = [colour[0] * tone, colour[1] * tone, colour[2] * tone];
+        const tone = soft ? (0.84 + 0.2 * Math.pow(ridge, 0.6)) * (1 + 0.2 * fibre) : (0.9 + 0.13 * Math.pow(ridge, 0.4)) * (1 + 0.24 * fibre);
         const prev = cv.a[i];
-        cv.col.set([lerp(cv.col[3 * i], c[0], cov / Math.max(cov, cov + prev * (1 - cov))), lerp(cv.col[3 * i + 1], c[1], cov / Math.max(cov, cov + prev * (1 - cov))), lerp(cv.col[3 * i + 2], c[2], cov / Math.max(cov, cov + prev * (1 - cov)))], 3 * i);
+        const k0 = cov / Math.max(cov, cov + prev * (1 - cov));
+        for (let j = 0; j < 3; j++) cv.col[3 * i + j] = lerp(cv.col[3 * i + j], colour[j] * tone, k0);
         cv.a[i] = Math.max(prev, cov);
         cv.top[i] = h;
         cv.bot[i] = lift + (rr / ppm) * (1 - round) * 0.5;
         cv.op[i] = Math.max(cv.op[i], cov);
-        cv.occ[i] = 0.66 + 0.34 * Math.pow(ridge, 0.5) * (0.5 + 0.5 * round);
-        cv.gloss[i] = 0.06;
-        cv.rough[i] = 0.7;
-        cv.wrap[i] = 0.45;
+        cv.occ[i] = soft ? 0.6 + 0.4 * Math.pow(ridge, 0.6) * (0.4 + 0.6 * round) : 0.66 + 0.34 * Math.pow(ridge, 0.5) * (0.5 + 0.5 * round);
+        cv.gloss[i] = soft ? 0 : 0.06;
+        cv.rough[i] = soft ? 0.9 : 0.7;
+        cv.wrap[i] = soft ? 0.72 : 0.45;
         // across the strand, plus the ply groove's slope along it
-        const across = clamp(v, -1, 1) * 0.85;
-        const along = (-Math.cos(ph) * Math.sign(Math.sin(ph)) * (1 - ridge * 0.6)) * 0.3;
-        const nx = ty * across + tx * along;
-        const ny = -tx * across + ty * along;
+        const ac = clamp(v, -1, 1) * (soft ? 0.72 : 0.85);
+        const al = -Math.cos(ph) * Math.sign(Math.sin(ph)) * (1 - ridge * 0.6) * (soft ? 0.34 : 0.3);
+        const nx = ty * ac + tx * al;
+        const ny = -tx * ac + ty * al;
         const nz = Math.max(0.3, round);
         const k = 1 / Math.hypot(nx, ny, nz);
         cv.nx[i] = nx * k;
@@ -556,20 +594,20 @@ function yarn(it: CraftItem, ppm: number): Sprite {
       }
   }
   // the halo of loose fibres, and the frayed ends
-  const hair = (px: number, py: number, dir: number, lenMm: number, h: number, alpha: number, wide: number) => {
+  const hair = (px: number, py: number, dir: number, lenMm: number, h: number, alpha: number, wide: number, curl = 1.1) => {
     const pts = [px, py];
     let a = dir;
     for (let k = 0; k < 7; k++) {
-      a += (rand() - 0.5) * 1.1;
+      a += (rand() - 0.5) * curl;
       px += Math.cos(a) * (lenMm / 7) * ppm;
       py += Math.sin(a) * (lenMm / 7) * ppm;
       pts.push(px, py);
     }
-    const tone = 0.95 + rand() * 0.35;
+    const tone = 0.9 + rand() * 0.35;
     stroke(cv, pts, wide, (i, cov) => {
       if (cv.a[i] > 0.95 && rand() > 0.3) return;
       const flat = cv.a[i] < 0.3;
-      cv.put(i, cov * alpha, [colour[0] * tone + 0.04, colour[1] * tone + 0.04, colour[2] * tone + 0.04], h, { gloss: 0, rough: 0.8, occ: 0.95, wrap: 0.6, op: 0.6 });
+      cv.put(i, cov * alpha, [colour[0] * tone + 0.04, colour[1] * tone + 0.04, colour[2] * tone + 0.04], h, { gloss: 0, rough: 0.8, occ: 0.95, wrap: 0.7, op: 0.5 });
       if (flat) {
         cv.nx[i] = 0;
         cv.ny[i] = 0;
@@ -577,52 +615,54 @@ function yarn(it: CraftItem, ppm: number): Sprite {
       }
     });
   };
+  const perSample = soft ? 17 : 9;
   for (let s = 0; s < laid.length - 1; s++) {
-    for (let k = 0; k < 12; k++) {
+    for (let k = 0; k < perSample; k++) {
       const t = rand();
       const dx = laid[s + 1][0] - laid[s][0], dy = laid[s + 1][1] - laid[s][1];
-      const dir = Math.atan2(dy, dx) + (rand() < 0.5 ? 1 : -1) * (0.35 + rand() * 1.1);
+      const dir = Math.atan2(dy, dx) + (rand() < 0.5 ? 1 : -1) * (0.3 + rand() * 1.2);
       const px = laid[s][0] - x0 + dx * t + Math.cos(dir) * r * 0.75, py = laid[s][1] - y0 + dy * t + Math.sin(dir) * r * 0.75;
-      hair(px, py, dir, 0.35 + rand() ** 3 * 1.6, liftAt(s * 0.5) + (r / ppm) * (0.5 + rand()), 0.25 + rand() * 0.45, 0.6 + rand() * 0.5);
+      const len = soft ? 0.3 + rand() ** 3 * 2.4 : 0.35 + rand() ** 3 * 1.6;
+      hair(px, py, dir, len, liftAt(s * 0.5) + (r / ppm) * (0.5 + rand()), soft ? 0.14 + rand() * 0.34 : 0.25 + rand() * 0.45, soft ? 0.5 + rand() * 0.6 : 0.6 + rand() * 0.5, soft ? 1.7 : 1.1);
     }
   }
-  for (const [end, prev] of [[laid[0], laid[3]], [laid[laid.length - 1], laid[laid.length - 4]]] as const) {
+  for (const [end, prev] of [[laid[0], laid[Math.min(3, laid.length - 1)]], [laid[laid.length - 1], laid[Math.max(0, laid.length - 4)]]] as const) {
     const dir = Math.atan2(end[1] - prev[1], end[0] - prev[0]);
-    for (let k = 0; k < 9 + slop * 14; k++)
-      hair(end[0] - x0 + (rand() - 0.5) * r, end[1] - y0 + (rand() - 0.5) * r, dir + (rand() - 0.5) * (0.7 + slop * 1.4), 0.8 + rand() * (1.4 + slop * 3), (r / ppm) * (0.5 + rand()), 0.75, 0.9 + rand() * r * 0.14);
+    for (let k = 0; k < (soft ? 22 : 9) + slop * 14; k++)
+      hair(end[0] - x0 + (rand() - 0.5) * r, end[1] - y0 + (rand() - 0.5) * r, dir + (rand() - 0.5) * (0.7 + slop * 1.4), 0.8 + rand() * (1.4 + slop * 3), (r / ppm) * (0.5 + rand()), soft ? 0.55 : 0.75, 0.9 + rand() * r * 0.14);
   }
   return cv.sprite(true);
 }
 
 /* ------------------------------------------------------------------ cotton wool */
 
-function cotton(it: CraftItem, ppm: number): Sprite {
+function cotton(it: CraftSpec, ppm: number): Sprite {
   const rand = rng(it.seed);
   const slop = 1 - it.skill;
   const W = it.sizeMm;
-  // puffs (mm, relative to the item): a clump, or a drift along a line
+  // puffs (mm around the origin): a tuft, or a drift along a drawn line
   const puffs: { x: number; y: number; r: number; h: number }[] = [];
-  const at = (x: number, y: number, rr: number) => puffs.push({ x, y, r: rr, h: Math.min(7, rr * (0.75 + rand() * 0.35)) });
-  if (it.path) {
-    const line = resample(it.path, W * 0.22 * ppm);
+  const at = (x: number, y: number, rr: number) => puffs.push({ x, y, r: rr, h: Math.min(8, rr * (0.7 + rand() * 0.55)) });
+  if (it.path && it.path.length > 1) {
+    const line = resample(it.path, W * 0.2 * ppm);
     line.forEach((p, i) => {
       const end = 0.65 + 0.35 * Math.sin((Math.PI * (i + 0.5)) / line.length);
-      at((p[0] - it.x) / ppm + (rand() - 0.5) * W * (0.08 + 0.3 * slop), (p[1] - it.y) / ppm + (rand() - 0.5) * W * (0.08 + 0.35 * slop), W * 0.22 * end * (1 + (rand() - 0.5) * (0.25 + slop)));
+      at(p[0] / ppm + (rand() - 0.5) * W * (0.1 + 0.3 * slop), p[1] / ppm + (rand() - 0.5) * W * (0.1 + 0.35 * slop), W * 0.22 * end * (1 + (rand() - 0.5) * (0.4 + slop)));
     });
   } else {
-    at(0, 0, W * 0.3);
+    at(0, 0, W * 0.27);
     for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * 6.283 + rand() * 0.7;
-      const d = W * (0.2 + rand() * (0.08 + 0.16 * slop));
-      at(Math.cos(a) * d, Math.sin(a) * d * 0.75, W * (0.13 + rand() * (0.07 + 0.06 * slop)));
+      const a = (k / 8) * 6.283 + rand() * 0.8;
+      const d = W * (0.19 + rand() * (0.1 + 0.16 * slop));
+      at(Math.cos(a) * d, Math.sin(a) * d * 0.75, W * (0.12 + rand() * (0.08 + 0.06 * slop)));
     }
   }
-  const stray = 4 + slop * 4;
+  const stray = 9 + slop * 5;
   const minX = Math.min(...puffs.map((p) => p.x - p.r)) - stray, maxX = Math.max(...puffs.map((p) => p.x + p.r)) + stray;
   const minY = Math.min(...puffs.map((p) => p.y - p.r)) - stray, maxY = Math.max(...puffs.map((p) => p.y + p.r)) + stray;
-  const x0 = Math.floor(it.x + minX * ppm), y0 = Math.floor(it.y + minY * ppm);
+  const x0 = Math.floor(minX * ppm), y0 = Math.floor(minY * ppm);
   const cv = new Canvas(x0, y0, Math.ceil((maxX - minX) * ppm), Math.ceil((maxY - minY) * ppm), ppm);
-  const ox = (it.x - x0) / ppm, oy = (it.y - y0) / ppm;
+  const ox = -x0 / ppm, oy = -y0 / ppm;
   // the soft volume: rounded puffs with a lumpy, torn outline
   const vol = new Float32Array(cv.n);
   const body = new Float32Array(cv.n);
@@ -630,74 +670,80 @@ function cotton(it: CraftItem, ppm: number): Sprite {
     for (let x = 0; x < cv.w; x++) {
       const i = y * cv.w + x;
       const mx = x / ppm - ox, my = y / ppm - oy;
-      const wx = mx + noise(mx / 3.2, my / 3.2, it.seed) * 1.5 + noise(mx / 1.1, my / 1.1, it.seed + 1) * 0.5;
-      const wy = my + noise(mx / 3.2, my / 3.2, it.seed + 2) * 1.5 + noise(mx / 1.1, my / 1.1, it.seed + 3) * 0.5;
+      const n1 = noise(mx / 1.1, my / 1.1, it.seed + 1) * 0.8;
+      const wx = mx + noise(mx / 3.4, my / 3.4, it.seed) * 2.1 + n1;
+      const wy = my + noise(mx / 3.4, my / 3.4, it.seed + 2) * 2.1 + noise(mx / 1.1, my / 1.1, it.seed + 3) * 0.8;
       let h = 0, d = 0;
       for (const p of puffs) {
-        const q = Math.hypot(wx - p.x, wy - p.y) / (p.r * 1.08);
+        const q = Math.hypot(wx - p.x, wy - p.y) / (p.r * 1.12);
         if (q >= 1) continue;
         h = Math.max(h, p.h * Math.sqrt(1 - q * q));
-        d = Math.max(d, 1 - smooth(0.6, 1, q));
+        d = Math.max(d, 1 - smooth(0.35, 1, q));
       }
-      const lumps = 1 + 0.2 * noise(mx / 3.6, my / 3.6, it.seed + 4) + 0.04 * noise(mx / 1.2, my / 1.2, it.seed + 5);
+      const lumps = 1 + 0.26 * noise(mx / 3.6, my / 3.6, it.seed + 4) + 0.1 * noise(mx / 1.4, my / 1.4, it.seed + 5);
       vol[i] = h * lumps;
       body[i] = d;
     }
-  // white glue blob showing where the wool is pressed thin
-  if (slop > 0.3) glueBlob(cv, ox * ppm + puffs[0].r * ppm * 0.9, oy * ppm + puffs[0].r * ppm * 0.55, W * ppm * 0.17 * slop, W * ppm * 0.13 * slop, it.seed + 90, 0.35);
-  // the dense heart
+  // glue that shows beside the wool where too much was put down
+  glueSquish(cv, ox * ppm, oy * ppm, W * ppm * 0.45, slop, it.seed + 90);
+  // the dense heart: thinner outwards and in patches, so the card shows through like through real wool
   for (let i = 0; i < cv.n; i++) {
     if (body[i] <= 0) continue;
     const x = i % cv.w, y = (i / cv.w) | 0;
-    const thin = noise(x / ppm / 0.9, y / ppm / 0.9, it.seed + 6);
-    const a = clamp(Math.pow(body[i], 0.7) * (1.02 + 0.18 * thin));
-    const m = 0.015 * noise(x / ppm / 0.5, y / ppm / 0.5, it.seed + 7);
-    cv.put(i, a, [0.885 + m, 0.89 + m, 0.892 + m], vol[i] * 0.92, { gloss: 0, rough: 0.9, occ: 0.95, wrap: 1, op: 1 });
+    const patch = noise(x / ppm / 3.4, y / ppm / 3.4, it.seed + 6) * 0.7 + noise(x / ppm / 1.2, y / ppm / 1.2, it.seed + 16) * 0.3;
+    const a = clamp(Math.pow(body[i], 1.25) * (1.2 + 0.4 * patch));
+    const m = 0.02 * noise(x / ppm / 0.5, y / ppm / 0.5, it.seed + 7);
+    cv.put(i, a, [0.918 + m, 0.914 + m, 0.904 + m], vol[i] * 0.9, { gloss: 0, rough: 0.9, occ: 0.95, wrap: 1, op: 0.9 });
   }
-  // fibres, from the bottom of the wool to its top
+  // fibres, from the bottom of the wool to its top: they are what makes it read as wool
   const area = puffs.reduce((s, p) => s + p.r * p.r * Math.PI, 0);
-  const nf = Math.min(12000, Math.round(area * 9));
+  const nf = Math.min(22000, Math.round(area * 17));
   for (let k = 0; k < nf; k++) {
     const layer = (k + 0.5) / nf;
     const p = puffs[Math.floor(rand() * puffs.length)];
     const a0 = rand() * 6.283;
-    const escape = rand() < 0.035 + slop * 0.03;
-    const d = Math.sqrt(rand()) * p.r * (escape ? 1.15 : 0.92);
+    const escape = rand() < 0.045 + slop * 0.04;
+    const d = Math.sqrt(rand()) * p.r * (escape ? 1.15 : 1.02);
     let x = (ox + p.x + Math.cos(a0) * d) * ppm, y = (oy + p.y + Math.sin(a0) * d) * ppm;
-    let dir = escape ? a0 + (rand() - 0.5) * 1.6 : rand() * 6.283;
-    const curl = (rand() - 0.5) * 1.1;
-    const len = (escape ? 1.5 + rand() * (2.5 + slop * 2) : 1.2 + rand() * 2.6) * ppm;
+    let dir = escape ? a0 + (rand() - 0.5) * 1.8 : a0 + 1.57 + (rand() - 0.5) * 2.6;
+    const curl = (rand() - 0.5) * 1.3;
+    const len = (escape ? 1.5 + rand() * (2.6 + slop * 2) : 1 + rand() * 2.8) * ppm;
     const pts = [x, y];
     for (let s = 0; s < 8; s++) {
-      dir += curl * 0.55 + (rand() - 0.5) * 0.7;
+      dir += curl * 0.55 + (rand() - 0.5) * 0.8;
       x += (Math.cos(dir) * len) / 8;
       y += (Math.sin(dir) * len) / 8;
       pts.push(x, y);
     }
-    const tone = 0.83 + 0.08 * layer + rand() * 0.1;
-    const col: Rgb = [tone, tone, tone * 0.995];
-    const alpha = escape ? 0.3 + rand() * 0.3 : 0.16 + rand() * 0.22;
-    stroke(cv, pts, escape ? 0.6 : 0.7 + rand() * 0.8, (i, cov) => {
+    // dull strands lie between bright ones
+    const tone = (rand() < 0.3 ? 0.74 : 0.9) + 0.07 * layer + rand() * 0.07;
+    const col: Rgb = [tone, tone * 0.995, tone * 0.98];
+    const alpha = escape ? 0.28 + rand() * 0.32 : 0.16 + rand() * 0.26;
+    stroke(cv, pts, escape ? 0.55 : 0.55 + rand() * 0.8, (i, cov) => {
       const h = vol[i] * (0.55 + 0.5 * layer) + 0.25;
-      cv.put(i, cov * alpha, col, h, { gloss: 0, rough: 0.9, occ: 0.9 + 0.1 * layer, wrap: 1, op: 0.6 });
+      cv.put(i, cov * alpha, col, h, { gloss: 0, rough: 0.9, occ: 0.9 + 0.1 * layer, wrap: 1, op: 0.5 });
     });
   }
-  // normals: the broad volume, with a little of the fibre relief
-  const soft = boxBlur(boxBlur(vol, cv.w, cv.h, 4), cv.w, cv.h, 4);
-  const mix = new Float32Array(cv.n);
-  const fine = boxBlur(cv.top, cv.w, cv.h, 1);
-  for (let i = 0; i < cv.n; i++) mix[i] = soft[i] * 0.86 + fine[i] * 0.14;
-  cv.normals(1, 1.35, mix);
-  // crevices between puffs sit in their neighbours' shade
-  const broad = boxBlur(boxBlur(vol, cv.w, cv.h, 14), cv.w, cv.h, 14);
-  for (let i = 0; i < cv.n; i++) {
-    cv.occ[i] = clamp(cv.occ[i] * (1 - 0.17 * clamp((broad[i] - vol[i]) / 1.4) * body[i]) + 0.05 * clamp((vol[i] - broad[i]) / 1.4));
-    cv.bot[i] = 0;
-  }
+  // normals: the broad volume only (single fibres would glitter)
+  const smoothVol = boxBlur(boxBlur(vol, cv.w, cv.h, 4), cv.w, cv.h, 4);
+  cv.normals(1, 1.9, smoothVol);
+  // crevices between puffs, and the side away from the lamps, sit in the wool's own shade
+  const broad = boxBlur(boxBlur(vol, cv.w, cv.h, 16), cv.w, cv.h, 16);
+  const off = Math.round(1.6 * ppm);
+  for (let y = 0; y < cv.h; y++)
+    for (let x = 0; x < cv.w; x++) {
+      const i = y * cv.w + x;
+      const crevice = clamp((broad[i] - vol[i]) / 1.3) * body[i];
+      // (the card's main light comes from the upper left)
+      const up = smoothVol[clamp(y - off, 0, cv.h - 1) * cv.w + clamp(x - off, 0, cv.w - 1)];
+      const behind = clamp((up - smoothVol[i]) / 2.2);
+      cv.occ[i] = clamp(cv.occ[i] * (1 - 0.3 * crevice - 0.22 * behind) + 0.06 * clamp((vol[i] - broad[i]) / 1.4));
+      cv.bot[i] = 0;
+    }
   return cv.sprite(false);
 }
 
-export function buildSprite(it: CraftItem, pxPerMm: number): Sprite {
+export function buildSprite(it: CraftSpec, pxPerMm: number): Sprite {
   switch (it.kind) {
     case 'button':
       return button(it, pxPerMm);

@@ -6,6 +6,7 @@
 import { engine, layerMatrix } from '../../engine/Engine';
 import { tapeLocalBox } from '../../engine/layerGeometry';
 import { isPieceLayer } from '../../build/builder';
+import { craftLocalBox, craftRings } from '../../craftbox/model';
 import { mat3Apply, mat3Invert, type Mat3 } from '../../render/glkit';
 import type { BuiltLayer } from '../../build/types';
 import { groupIndex } from '../../model/groups';
@@ -83,6 +84,7 @@ export function layerLocal(p: Project, l: Layer): { box: Box; m: Mat3 } | null {
   if (l.kind === 'tape') return tapeLocal(p, l);
   if (l.kind === 'glue') return glueLocal(p, l);
   if (l.kind === 'glitter') return null; // no handles, outline or box: picked from the Layers panel only
+  if (l.kind === 'craft') return { box: craftLocalBox(p, l, pxPerMm(p.canvas.dpi)), m: layerMatrix(l, null) };
   const built = engine.builder.latest(l.id);
   if (!built || !built.pieces.length) return null;
   const box = builtBox(built);
@@ -244,6 +246,10 @@ export function layerOutlineLocal(p: Project, l: Layer): LocalOutline | null {
     const ring: Vec2[] = [[box.x0, box.y0], [box.x1, box.y0], [box.x1, box.y1], [box.x0, box.y1]];
     return { d: ringsToPath([ring], true), rings: [ring], m, open: false };
   }
+  if (l.kind === 'craft') {
+    const rings = craftRings(p, l, pxPerMm(p.canvas.dpi));
+    return { d: ringsToPath(rings, true), rings, m: layerMatrix(l, null), open: false };
+  }
   if (l.kind === 'glue') {
     if (!l.strokes.length) return null;
     const strokes: GlueStroke[] = l.strokes;
@@ -261,7 +267,7 @@ export function svgMatrix(m: Mat3, zoom: number, panX: number, panY: number): st
 
 /** World outline rings of a layer (cut outlines for pieces, rectangles for tape, centre lines for glue). */
 export function layerOutlines(p: Project, l: Layer): { rings: Vec2[][]; open?: boolean } {
-  if (isPieceLayer(l)) return { rings: engine.outlines(l.id) as Vec2[][] };
+  if (isPieceLayer(l) || l.kind === 'craft') return { rings: engine.outlines(l.id) as Vec2[][] };
   if (l.kind === 'tape') {
     const f = layerFrame(p, l);
     return { rings: f ? [f.corners] : [] };

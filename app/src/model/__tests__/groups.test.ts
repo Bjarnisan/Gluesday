@@ -67,7 +67,7 @@ describe('GRP-01 the API exists and the layer model is untouched', () => {
     const kinds: Layer['kind'][] = ['image', 'text', 'shape', 'tape', 'glue', 'glitter'];
     expect([...CARD_LAYER_KINDS].sort()).toEqual([...kinds].sort());
     // (a seventh kind would make this assignment a type error)
-    const check: Record<Layer['kind'], true> = { image: true, text: true, shape: true, tape: true, glue: true, glitter: true };
+    const check: Record<Layer['kind'], true> = { image: true, text: true, shape: true, tape: true, glue: true, glitter: true, craft: true };
     expect(Object.keys(check).length).toBe(6);
   });
 

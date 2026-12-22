@@ -48,7 +48,7 @@ import './layersTree.css';
 
 const openCardStyle = () => useStore.getState().setUi({ rightTab: 'style' });
 
-const KIND_ICON: Record<Layer['kind'], IconName> = { image: 'image', text: 'text', shape: 'shape', tape: 'tape', glue: 'glue', glitter: 'glitter' };
+const KIND_ICON: Record<Layer['kind'], IconName> = { image: 'image', text: 'text', shape: 'shape', tape: 'tape', glue: 'glue', glitter: 'glitter', craft: 'craftbox' };
 
 /** What a row shows of a layer: everything but its position (tape thumbs show their angle, stretched pieces their stretch). */
 function sameForRow(a: Layer, b: Layer): boolean {
@@ -192,7 +192,7 @@ const LayerRow = memo(function LayerRow(props: RowProps) {
           may tear
         </span>
       )}
-      {l.kind === 'tape' || l.kind === 'glue' || l.kind === 'glitter' ? (
+      {l.kind === 'tape' || l.kind === 'glue' || l.kind === 'glitter' || l.kind === 'craft' ? (
         // tape, glue and glitter lie flat on whatever is below: no height
         <span className="lp-height" aria-hidden />
       ) : (

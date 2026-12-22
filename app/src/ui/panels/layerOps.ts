@@ -316,4 +316,5 @@ export const KIND_LABEL: Record<Layer['kind'], string> = {
   tape: 'Tape',
   glue: 'Glue smear',
   glitter: 'Glitter',
+  craft: 'From the craft box',
 };

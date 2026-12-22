@@ -236,7 +236,7 @@ const SCANNER_VOID_MM = 60;
 /** Highest paper surface (mm above the table) of a scene: the scanner glass, the camera's 'front' focus. */
 function sceneMaxH(input: RenderInput, cardThick: number): number {
   let maxH = cardThick;
-  for (const c of input.project.craft ?? []) maxH = Math.max(maxH, cardThick + 0.6 + craftTopMm(c));
+  for (const { layer: l, baseHeightMm } of input.layers) if (l.kind === 'craft') maxH = Math.max(maxH, cardThick + baseHeightMm + 0.6 + craftTopMm(l.craft, l.sizeMm) * Math.abs(l.transform.scale));
   for (const rl of input.layers) if (rl.built) for (const p of rl.built.pieces) maxH = Math.max(maxH, cardThick + rl.baseHeightMm + rl.elevationMm + p.elevationMm + p.paper.thicknessMm);
   return maxH;
 }
@@ -1472,11 +1472,14 @@ export class Renderer {
   /** Free textures of piece versions not in `keep`. */
   gc(keep: Set<string>): void {
     this.cache.gc(keep);
+    this.craftPass?.gc(keep);
   }
 
   dispose(): void {
     const gl = this.kit.gl;
     this.cache.dispose();
+    this.craftPass?.dispose();
+    this.craftPass = null;
     for (const f of this.frames) this.disposeFrame(f);
     this.frames = [];
     if (this.viewTimer) clearTimeout(this.viewTimer);
@@ -1520,7 +1523,7 @@ export class Renderer {
     const k: unknown[] = [
       p.id, p.styleId, p.canvas, p.background, p.lighting,
       finishSceneKey(p.finish), captureSceneKey(p.canvas, p.finish, rc), lightRoleKey(lightRoleOf(p)), rc.mode === 'scanner', layoutOf(p).frameRect.join(','),
-      input.style, input.backgroundImage, scale, input.layers.length, glitterEpoch(), p.peels, p.craft,
+      input.style, input.backgroundImage, scale, input.layers.length, glitterEpoch(), p.peels,
     ];
     for (const rl of input.layers) {
       k.push(rl.layer, rl.built, rl.baseHeightMm, rl.elevationMm);
@@ -1911,38 +1914,7 @@ export class Renderer {
         : () => {};
     }
 
-    // craft-box experiment: things glued on after a layer (or on top of everything)
-    const drawCraft = (after: string | undefined) => {
-      for (const item of project.craft ?? []) {
-        if (item.after !== after) continue;
-        restore();
-        this.cardScissor();
-        (this.craftPass ??= new CraftPass(kit)).draw(item, {
-          view,
-          pxPerMm,
-          rigShadow: rig.shadow,
-          strength: clamp(style.shadowStrength, 0, 2),
-          clip: [this.clip[0], this.clip[1], this.clip[2]],
-          target: { w: reg.w, h: reg.h, cx0: reg.cx0, cy0: reg.cy0, scale: reg.scale },
-          hread: f.hread.textures[0],
-          accDraw: restore,
-          heightBind: () => {
-            gl.bindFramebuffer(gl.FRAMEBUFFER, f.hw);
-            gl.viewport(0, 0, f.w, f.h);
-          },
-          setLight: (p) => {
-            this.setLight(p, light, cam);
-            p.f('u_envTap', item.kind === 'button' || item.kind === 'eyes' ? 1 : 0);
-          },
-        });
-        restore();
-        this.copyHeight(f, null);
-      }
-    };
-    let previous: string | null = null;
     for (const rl of input.layers) {
-      if (previous !== null) drawCraft(previous);
-      previous = rl.layer.id;
       const layer = rl.layer;
       // glitter slice (docs/GLITTER.md 1.10): poured glitter draws like glue (scissored to the card, no height)
       if (layer.kind === 'tape' || layer.kind === 'glue' || layer.kind === 'glitter') {
@@ -1963,13 +1935,38 @@ export class Renderer {
         this.copyHeight(f, null);
         continue;
       }
+      // craft box (no paper): a sprite with its own shadow and height (craftbox/craftPass.ts)
+      if (layer.kind === 'craft') {
+        restore();
+        this.cardScissor();
+        this.copyHeight(f, null);
+        (this.craftPass ??= new CraftPass(kit)).draw(rl, {
+          view,
+          pxPerMm,
+          rigShadow: rig.shadow,
+          strength: clamp(style.shadowStrength, 0, 2),
+          clip: [this.clip[0], this.clip[1], this.clip[2]],
+          target: { w: reg.w, h: reg.h, cx0: reg.cx0, cy0: reg.cy0, scale: reg.scale },
+          hread: f.hread.textures[0],
+          accDraw: restore,
+          heightBind: () => {
+            gl.bindFramebuffer(gl.FRAMEBUFFER, f.hw);
+            gl.viewport(0, 0, f.w, f.h);
+          },
+          setLight: (p) => {
+            this.setLight(p, light, cam);
+            p.f('u_envTap', layer.craft === 'button' || layer.craft === 'eyes' ? 1 : 0);
+          },
+        });
+        restore();
+        this.copyHeight(f, null);
+        continue;
+      }
       if (!rl.built) continue;
       for (const piece of rl.built.pieces) {
         this.drawPiece(ctx, f, reg, rl, piece, shadowProg, pieceProg, light, cam, cardThick, restore);
       }
     }
-    if (previous !== null) drawCraft(previous);
-    drawCraft(undefined);
 
     gl.disable(gl.BLEND);
     gl.disable(gl.SCISSOR_TEST);
