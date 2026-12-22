@@ -27,10 +27,31 @@ export function creaseBytes(f: NonNullable<SheetMaterial['fields']>): Uint8Array
 }
 
 /**
- * front / back / wall belong to the mesh groups in that order. A flap (backUp) shows the back of its paper on the front group.
- * `envDiffuse` as in PaperMaterialOptions. dispose() frees the textures made here too.
+ * Mean colour (linear) of an unprinted piece whose raster IS its paper (letters, shapes), or null. Dyed paper has that colour inside and
+ * on its back too.
  */
-export function paperMaterialsForSheet(s: Sheet3D, o: { envDiffuse?: boolean } = {}): PaperMaterials {
+export function meanColor(a: NonNullable<SheetMaterial['albedo']>): Color | null {
+  const d = a.data;
+  const step = 4 * Math.max(1, Math.floor(Math.sqrt((a.width * a.height) / 4096)) | 1);
+  const lin = (v: number) => (v <= 10 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+  let r = 0, g = 0, b = 0, n = 0;
+  for (let y = 0; y < a.height; y += step / 4)
+    for (let x = 0; x < a.width; x += step / 4) {
+      const i = 4 * (y * a.width + x);
+      if (d[i + 3] < 250) continue;
+      r += lin(d[i]);
+      g += lin(d[i + 1]);
+      b += lin(d[i + 2]);
+      n++;
+    }
+  return n ? new Color(r / n, g / n, b / n) : null;
+}
+
+/**
+ * front / back / wall belong to the mesh groups in that order. A flap (backUp) shows the back of its paper on the front group.
+ * `envDiffuse` as in PaperMaterialOptions. `wrinkle` and `aging` come from the piece; pass them for the card. dispose() frees the textures made here too.
+ */
+export function paperMaterialsForSheet(s: Sheet3D, o: { envDiffuse?: boolean; wrinkle?: number; aging?: number; lpi?: number } = {}): PaperMaterials {
   const m = s.material;
   const own: Texture[] = [];
   let albedo: Texture | null = null;
@@ -53,14 +74,19 @@ export function paperMaterialsForSheet(s: Sheet3D, o: { envDiffuse?: boolean } =
   const linear = (c: readonly number[]) => new Color(c[0], c[1], c[2]);
   // (the card has no piece: a picture on it is printed the way its paper prints)
   const print = s.piece ? resolvePrintMode(s.piece.look.paper, m.paper) : undefined;
+  const look = s.piece?.look.paper;
+  const own1 = m.paper.dyedThrough && m.albedo && print === 'none' ? meanColor(m.albedo) : null;
   const mats = createPaperMaterials({
     paper: m.gloss === m.paper.gloss ? m.paper : { ...m.paper, gloss: m.gloss },
     seed: m.seed,
     sheetColor: linear(m.faceColor),
-    coreColor: linear(m.coreColor),
-    backColor: linear(m.backColor),
+    coreColor: own1 ?? linear(m.coreColor),
+    backColor: own1 ?? linear(m.backColor),
     albedo,
     print,
+    lpi: o.lpi ?? (look?.halftoneLpi || undefined),
+    wrinkle: o.wrinkle ?? look?.wrinkle,
+    aging: o.aging ?? look?.aging,
     fields,
     thicknessMm: m.thicknessMm,
     tornBandMm: m.tornBandMm,

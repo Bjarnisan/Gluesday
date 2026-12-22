@@ -4,8 +4,8 @@ import { PAPER_TYPES, getPaperType } from '../../../model/papers';
 import { coherentFraction, paperPbr, reliefMtf } from '../params';
 import { patchShader } from '../glsl';
 import { MOMENT_RANGE, SLOPE_RANGE } from '../noise';
-import { creaseBytes } from '../fromSheet';
-import { crumpleData, fibreData, toothData } from '../textures';
+import { creaseBytes, meanColor } from '../fromSheet';
+import { crumpleData, facetData, fibreData, toothData } from '../textures';
 
 const front = (id: Parameters<typeof getPaperType>[0]) => paperPbr(getPaperType(id));
 
@@ -18,7 +18,7 @@ describe('paperPbr', () => {
         expect(m.roughness).toBeGreaterThan(0);
         expect(m.roughness).toBeLessThanOrEqual(1);
         expect(m.transmittance).toBeLessThan(0.7);
-        expect(m.seeThrough).toBeLessThan(m.transmittance || 1);
+        if (m.seeThrough) expect(m.transmittance, p.id).toBeGreaterThanOrEqual(0.3);
       }
     }
   });
@@ -43,11 +43,22 @@ describe('paperPbr', () => {
     expect(front('cardboard').transmittance).toBe(0);
     expect(front('foil').transmittance).toBe(0);
     expect(front('printer').transmittance).toBeCloseTo(0.14);
-    expect(front('printer').seeThrough).toBe(0);
-    expect(front('tissue').seeThrough).toBeGreaterThan(0.1);
-    expect(front('vellum').seeThrough).toBeGreaterThan(0.1);
+    expect(PAPER_TYPES.filter((p) => paperPbr(p).seeThrough).map((p) => p.id).sort()).toEqual(['tissue', 'vellum']);
+    expect(paperPbr(getPaperType('tissue'), 'wall').seeThrough).toBe(false);
     // two sheets of office paper: 0.075 (Kubelka)
     expect(paperPbr(getPaperType('printer'), 'front', { thicknessMm: 0.2 }).transmittance).toBeCloseTo(0.075, 3);
+  });
+  it('crumples more with paper.wrinkle and leaves the cut wall alone', () => {
+    const at = (wrinkle: number, side: 'front' | 'wall' = 'front') => paperPbr(getPaperType('printer'), side, { wrinkle }).crumpleSlope;
+    expect(at(0)).toBe(0);
+    expect(at(0.8)).toBeGreaterThan(at(0.3));
+    expect(at(0.8, 'wall')).toBe(0);
+  });
+  it('uses the screen the piece asks for, newsprint a step coarser', () => {
+    const lpi = (print: 'halftone' | 'newsprint', v?: number) => paperPbr(getPaperType('magazine'), 'front', { print, lpi: v }).lpi;
+    expect(lpi('halftone', 65)).toBe(65);
+    expect(lpi('newsprint', 85)).toBeCloseTo(68);
+    expect(lpi('halftone')).toBe(150);
   });
   it('gives coated, foil and glitter sheets a plain paper back and a paper core', () => {
     for (const id of ['foil', 'glitter', 'wrapping'] as const) {
@@ -67,7 +78,7 @@ describe('paperPbr', () => {
 
 describe('detail textures', () => {
   it('store unit-RMS slopes whose variance is not lost in the mips', () => {
-    for (const [d, n] of [[fibreData(256), 256], [toothData(256), 256], [crumpleData(256), 256]] as const) {
+    for (const [d, n] of [[fibreData(256), 256], [toothData(256), 256], [crumpleData(256), 256], [facetData(256), 256]] as const) {
       let mx = 0, my = 0, s2 = 0, m2 = 0;
       for (let i = 0; i < n * n; i++) {
         const x = ((d[i * 4] - 128) / 127) * SLOPE_RANGE;
@@ -88,6 +99,11 @@ describe('detail textures', () => {
 });
 
 describe('sheet adapter', () => {
+  it('takes the colour of an unprinted piece from its opaque texels only', () => {
+    const data = new Uint8ClampedArray([255, 0, 0, 0, 0, 0, 255, 255, 0, 0, 255, 255, 0, 255, 0, 100]);
+    expect(meanColor({ width: 2, height: 2, data })?.toArray()).toEqual([0, 0, 1]);
+    expect(meanColor({ width: 1, height: 1, data: new Uint8ClampedArray(4) })).toBeNull();
+  });
   it('uploads creases only when the piece has some', () => {
     const data = new Float32Array(2 * 1 * 4);
     expect(creaseBytes({ width: 2, height: 1, data })).toBeNull();
