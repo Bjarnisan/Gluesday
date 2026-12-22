@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import type { Draft } from 'immer';
-import type { GlueLayer, ImageLayer, Layer, Project, ShapeKind, ShapeLayer, TapeKind, TapeLayer, TextLayer } from '../../model/types';
+import type { GlueLayer, ImageLayer, Layer, Project, ShapeLayer, TapeKind, TapeLayer, TextLayer } from '../../model/types';
 import { useStore } from '../../state/store';
 import { Button, ChoiceChips, ColorSwatch, Slider, TextArea, CHRISTMAS_SWATCHES } from '../kit';
 import { FONTS, getFont, type CutoutFont } from '../../fonts/registry';
@@ -25,7 +25,8 @@ import { Setting } from '../level/Setting';
 import { PhotoColourSection } from './PhotoColourSection';
 import { editLayers,effectiveLook, fontOverride } from './layerOps';
 import { PAINTABLE_GLUES, TAPE_KINDS, tapeKindDef, useToolPrefs } from './toolPrefs';
-import { SHAPE_NAMES, SHAPE_TOOL_KINDS, ShapeGlyph } from './shapeIcons';
+import { SHAPE_NAMES, ShapeGlyph } from './shapeIcons';
+import { ShapePicker } from './ShapePicker';
 import { glueSwatch, tapeSwatch } from './swatches';
 import { GLUE_SHORT } from './LookSections';
 import { LetterColors } from './LetterColors';
@@ -316,18 +317,20 @@ export function ShapeProps(props: { project: Project; layer: ShapeLayer }) {
   // factors of the shape's own width / height on the card (Transform.aspect: width = scale * aspect)
   const sc = Math.max(0.01, layer.transform.scale);
   const scx = sc * (layer.transform.aspect ?? 1);
-  const kinds: ShapeKind[] = layer.shape === 'polygon' ? ['polygon', ...SHAPE_TOOL_KINDS] : SHAPE_TOOL_KINDS;
   const color = layer.fill.kind === 'color' ? layer.fill.color : '#cccccc';
   return (
     <Section title="Paper shape" id="shape" level="simple" className="pp-shape">
       <Setting level="simple">
-      <div className="pp-shapes">
-        {kinds.map((k) => (
+      <ShapePicker
+        value={layer.shape}
+        render={(k) => (
           <Button key={k} className="pp-shape-btn" active={layer.shape === k} title={SHAPE_NAMES[k]} onClick={() => edit(layer, (l) => void (l.shape = k), 'Change shape')}>
             <ShapeGlyph kind={k} size={22} color={layer.shape === k ? undefined : color} />
           </Button>
-        ))}
-      </div>
+        )}
+        gridClass="pp-shapes"
+        before={layer.shape === 'polygon' ? ['polygon'] : []}
+      />
       </Setting>
       <Setting level="simple">
       <div className="pp-frow pp-tint">

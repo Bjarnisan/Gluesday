@@ -205,7 +205,7 @@ export function createImageLayer(
 }
 
 /** Text of new lettering when the caller gives none: two short lines read well on a small card. */
-export const DEFAULT_LETTERING = 'Merry\nChristmas';
+export const DEFAULT_LETTERING = 'Just for\nyou';
 
 /**
  * A cap height (mm) at which `text` comfortably fits across the card. Cut-out fonts are wide

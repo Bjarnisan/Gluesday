@@ -10,7 +10,7 @@ describe('new lettering is sized for the card', () => {
     expect(t.text.split('\n')).toHaveLength(2);
     expect(t.sizeMm).toBeGreaterThanOrEqual(10);
     expect(t.sizeMm).toBeLessThanOrEqual(12);
-    expect(t.name).toBe('Merry Christmas');
+    expect(t.name).toBe('Just for you');
   });
 
   it('a 10-letter line fits across the card', () => {
