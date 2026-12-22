@@ -50,6 +50,9 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   // the cutting mat compares and copies ladder with ladder
   'ui/ai/CuttingMat.tsx': /Math\.abs\(m\.skill - s\.cut\.skill\)/,
   'ui/ai/mat/place.ts': /skill:\s*look\.cut\.skill\s*,/,
+  // handwriting and drawing: the hand (fonts/handwriting, build/marks) is calibrated on the ladder itself
+  'build/written.ts': /skill:\s*look\.cut\.skill\s*,/,
+  'ui/panels/WrittenProps.tsx': /const skill = effectiveLook\(project, layer\)\.cut\.skill;/,
   // mirrored letters are a matter of the ladder level (none from Weekend crafter up)
   'fonts/layout.ts': /mirrorChance\(env\.ctx\.look\.cut\.skill\)/,
   // wet glue: wetSkillMult takes the ladder value (Daycare 0 .. God-like 1) and maps it to 1.5x .. 0.5x
@@ -58,6 +61,8 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   // snowflake: the ladder value feeds beyondHumanScale / beyondPhysicsScale (God-like: no layer slip, scissors limit x.75)
   'build/shapes.ts': /const ladder = look\.cut\.skill;/,
   // delete motion: OutcomeInput.skill is the ladder value (tugRisk takes the ladder; care = the ladder less the mood)
+  // the craft box: the ladder value sets how neatly a thing is glued and sewn (craftbox/model craftSkill)
+  'craftbox/model.ts': /return layer\.look\.cut\?\.skill \?\?/,
   'fx/director.ts': /skill:\s*look\.cut\.skill\s*,/,
   // the piece defaults only show, compare and store ladder values (the style's own skill for display; skip a no-op)
   'model/pieceDefaults.ts': /(\?\? s\.look\.cut\.skill;|d\.skill !== look\.cut\.skill)/,

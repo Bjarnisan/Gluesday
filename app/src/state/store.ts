@@ -9,11 +9,12 @@ import { create } from 'zustand';
 import { produce, type Draft } from 'immer';
 import type { ID, Layer, Project } from '../model/types';
 import { createProject, startLoose } from '../model/factory';
-import { tugs } from './mode';
+import { getNewCardMode, tugs } from './mode';
 import { healAfterProduce, normalizeProjectGroups } from '../model/groupsHeal';
 import { followGlitter } from '../glitter/follow';
 import { withPeels } from './peel';
 import { withDesk } from '../desk/session';
+import { openPage, switchPage } from '../model/pages';
 import { newId } from '../util/random';
 import { isCleanState, offsetOf, shiftHistory } from '../project/history/nav';
 import { getFileHistorySteps } from '../project/history/prefs';
@@ -27,7 +28,8 @@ export type ToolId =
   | 'lasso' // freehand cut a polygon from coloured paper
   | 'tape' // drag to place tape
   | 'glue' // paint glue smears
-  | 'glitter'; // glue, pour glitter, blow the loose flakes off (key J)
+  | 'glitter'
+  | 'craft'; // glue, pour glitter, blow the loose flakes off (key J)
 
 export type DialogId =
   | null
@@ -249,7 +251,8 @@ export function initialRenderOn(
   return stored ?? true;
 }
 export const useStore = create<AppState>((set, get) => ({
-  project: startLoose(createProject()),
+  // (the first blank card starts in the same editing mode as a new one from the New card window)
+  project: { ...startLoose(createProject()), editMode: getNewCardMode() },
   savedName: null,
   dirty: false,
   selection: [],
@@ -264,7 +267,7 @@ export const useStore = create<AppState>((set, get) => ({
     previewScale: 1,
     rightTab: 'layers',
     shapeKind: 'star',
-    tapeKind: 'clear',
+    tapeKind: 'masking', // (clear tape hardly shows on white paper: the first strip looked as if nothing had happened)
     glueBrushMm: 12,
     status: 'Ready',
     busy: null,
@@ -305,7 +308,8 @@ export const useStore = create<AppState>((set, get) => ({
   jumpBy(offset) {
     const { past, future, project, selection } = get();
     if (offset === 0) return true;
-    const r = shiftHistory(past as HistoryEntryV2<Project>[], future as HistoryEntryV2<Project>[], project, offset);
+    const back = offset < 0 ? past[past.length + offset]?.project : undefined;
+    const r = shiftHistory(past as HistoryEntryV2<Project>[], future as HistoryEntryV2<Project>[], back ? switchPage(project, openPage(back)) : project, offset);
     if (!r) return false;
     lastCoalesce = null;
     // the selection that went with the step now current: before the oldest undone step, or after the last redone one
@@ -429,7 +433,8 @@ export const useStore = create<AppState>((set, get) => ({
     const e = past[past.length - 1];
     if (!e) return;
     lastCoalesce = null;
-    const redoList = [{ project, label: e.label, selection, id: e.id, at: e.at }, ...future];
+    // (a card with pages: Redo must come back showing the page of the change, wherever the page was turned to since)
+    const redoList = [{ project: switchPage(project, openPage(e.project)), label: e.label, selection, id: e.id, at: e.at }, ...future];
     set({
       project: e.project,
       past: past.slice(0, -1),

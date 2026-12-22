@@ -77,15 +77,14 @@ export function peelDamage(skill: number, fault: 'skinnedPaper' | 'residue' = 's
 
 /**
  * Risk 0..1 that lifting a piece tears through the paper: strong glue, thin or soft paper and a clumsy hand all raise it.
- * 0 for Loose. `paper` is the piece's paper type; `skill` the ladder value 0..1.
+ * 0 for Loose. `paper` is the piece's paper type; `skill` the ladder value 0..1; `clumsy` 0..1 how hard the hand pulls.
  */
-export function tugRisk(paper: Pick<PaperType, 'stiffness' | 'edgeFuzz'>, glue: GlueTypeId, skill: number): number {
+export function tugRisk(paper: Pick<PaperType, 'stiffness' | 'edgeFuzz'>, glue: GlueTypeId, skill: number, clumsy = peelDamage(skill)): number {
   const grip = GRIP[glue] ?? 0;
   if (grip <= 0) return 0;
   const stiff = clamp01(paper.stiffness);
   const fuzz = clamp01(paper.edgeFuzz);
   const weak = clamp01(1 - stiff * 0.7 + fuzz * 0.2);
-  const clumsy = peelDamage(skill);
   return Math.round(clamp01(grip * weak * (0.4 + 0.6 * clumsy) * 1.15) * 1000) / 1000;
 }
 

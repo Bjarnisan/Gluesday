@@ -21,6 +21,7 @@ import { hashSeed, Rng } from '../util/random';
 import { boundsOf, ellipseRing, noise2, normalizeEvenOdd, orientCW, rasterizeRings, rectRing, reverseRing, signedArea, traceMask, pointInRing, type Ring } from '../fonts/geom';
 import { colorDistance, MASK_PAD, paperThicknessMm, pieceFromMask, pieceFromRings, pieceFromUnion, shade } from '../fonts/common';
 import { designFlake, rasterizeFlake } from '../fonts/snowflake';
+import { isMotifKind, motifRings } from './motifs';
 
 // ---------------------------------------------------------------------------------------------
 // Parts
@@ -180,6 +181,7 @@ function designShape(kind: ShapeKind, main: RGB, rng: Rng): Part[] {
     case 'gift':
       return giftParts(main, rng);
     default:
+      if (isMotifKind(kind)) return [{ key: 'main', rings: normalizeEvenOdd(motifRings(kind)), mode: 'rings', lift: 0 }];
       return [{ key: 'main', rings: [cw(rectRing(-0.5, -0.5, 0.5, 0.5))], mode: 'rings', lift: 0 }];
   }
 }
@@ -499,7 +501,9 @@ function fitter(parts: Part[], W: number, H: number, kind: ShapeKind, seed: numb
   const bh = Math.max(1e-6, b.y1 - b.y0);
   const cx = (b.x0 + b.x1) / 2;
   const cy = (b.y0 + b.y1) / 2;
-  const amp = WARP[kind] ?? 0;
+  // motifs keep their proportions inside the box (an egg must not become a circle)
+  const even = isMotifKind(kind) ? Math.min(W / bw, H / bh) : 0;
+  const amp = WARP[kind] ?? (even ? 0.006 : 0);
   const f = 1.6;
   return (r) =>
     r.map(([x, y]) => {
@@ -511,7 +515,7 @@ function fitter(parts: Part[], W: number, H: number, kind: ShapeKind, seed: numb
         ux += dx;
         uy += dy;
       }
-      return [ux * W, uy * H] as Vec2;
+      return (even ? [ux * bw * even, uy * bh * even] : [ux * W, uy * H]) as Vec2;
     });
 }
 

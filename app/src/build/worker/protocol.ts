@@ -17,6 +17,8 @@ import type { BuiltPiece, PieceSource, Raster, Ring } from '../types';
 import type { PieceLook, RGB, Vec2 } from '../../model/types';
 import type { PieceRect } from '../rasterize';
 import type { MaskCrop } from '../maskResample';
+import type { CraftSpec } from '../../craftbox/model';
+import type { Sprite } from '../../craftbox/sprites';
 
 export interface PackedRings {
   /** Vertex count of each ring. */
@@ -146,6 +148,8 @@ export type ToWorker =
   | { type: 'pre'; id: number; cutId: number; group?: { rings: PackedRings; dx: number; dy: number }[] }
   /** Draws the fill of 'src' (no mask needed) over the texture rect (drawFillBase), reply 'fill'. */
   | { type: 'fill'; id: number; src: WireSource; rect: PieceRect; pxPerMm: number }
+  /** A craft box thing (no paper): build its relief sprite. */
+  | { type: 'craft'; id: number; spec: CraftSpec; pxPerMm: number }
   /** Forget a kept cut (the build was cancelled between the phases). No reply. */
   | { type: 'drop'; cutId: number };
 
@@ -155,6 +159,7 @@ export type FromWorker =
   | { type: 'cut'; id: number; rings: PackedRings | null; rect: PieceRect | null; ms: number }
   | { type: 'pre'; id: number; ms: number }
   | { type: 'fill'; id: number; albedo: Uint8ClampedArray; ms: number }
+  | { type: 'craft'; id: number; sprite: Sprite; ms: number }
   | { type: 'error'; id: number; message: string };
 
 export function pieceToWire(p: BuiltPiece): WirePiece {

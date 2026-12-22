@@ -24,15 +24,23 @@ import { resolveLook } from '../model/look';
 import { getStyle } from '../model/styles';
 import { pxPerMm } from '../model/units';
 import { imageBuildScaleCap, imageSources, layerCutGrain } from './imageSources';
+import { buildWritten, writtenKey } from './written';
 import { letteringSources } from '../fonts/lettering';
 import { shapeSources } from './shapes';
 import { applySticker } from './stickerSource';
+import { craftSpec } from '../craftbox/model';
+import { buildCraft } from '../craftbox/build';
 import { BuildCancelledError, buildPieces, yieldToMain, type BuildPiecesStats } from './pieceJobs';
 import { getPiecePool, registerImageBlob } from './worker/pool';
 import { getAssetBitmap, getAssetBlob } from '../assets/assetStore';
 
 export function isPieceLayer(l: Layer): boolean {
   return l.kind === 'image' || l.kind === 'text' || l.kind === 'shape';
+}
+
+/** Layers the builder makes something for: paper pieces, and craft box things (a sprite, no pieces). */
+export function isBuiltLayer(l: Layer): boolean {
+  return isPieceLayer(l) || l.kind === 'craft';
 }
 
 /** Quantise scale to 1/8-octave steps to limit rebuilds while scaling. */
@@ -67,10 +75,14 @@ export function lightKey(project: Project): number {
 
 /** Everything that changes pixels of the built pieces. */
 export function buildKey(project: Project, layer: Layer): string {
+  // a craft thing: only its shape, never its place (craftbox/model.ts craftSpec)
+  if (layer.kind === 'craft') return JSON.stringify([craftSpec(project, layer, buildScaleFor(layer)), buildScaleFor(layer), project.canvas.dpi]);
   const look = resolveLook(project, layer);
   const { transform, name, visible, locked, opacity, elevationMm, ...rest } = layer;
   const light = layer.kind === 'text' ? lightKey(project) : null;
-  return JSON.stringify([rest, look, buildScaleFor(layer), project.canvas.dpi, project.styleId, light]);
+  // handwriting also depends on the card's width (line breaks), the card's hand and the paper it lies on
+  const written = layer.kind === 'text' && layer.written ? writtenKey(project, layer) : null;
+  return JSON.stringify([rest, look, buildScaleFor(layer), project.canvas.dpi, project.styleId, light, ...(written ? [written] : [])]);
 }
 
 /** Edits closer together than this (ms) form a burst (slider drag). */
@@ -274,7 +286,7 @@ export class LayerBuilder {
    * (or a newer one if the layer changed again meanwhile; null if the build failed).
    */
   ensure(project: Project, layer: Layer): Promise<BuiltLayer | null> {
-    if (!isPieceLayer(layer)) return Promise.resolve(null);
+    if (!isBuiltLayer(layer)) return Promise.resolve(null);
     const key = buildKey(project, layer);
     const st = this.stateOf(layer.id);
     if (st.target !== key) {
@@ -523,10 +535,17 @@ export class LayerBuilder {
     const full = buildScaleFor(layer);
     const buildScale = preview ? full * PREVIEW_FACTOR : full;
     const canvasPxPerMm = pxPerMm(project.canvas.dpi);
+    if (layer.kind === 'craft') {
+      const spec = craftSpec(project, layer, buildScale);
+      const t = nowMs();
+      const { sprite, path } = await buildCraft(spec, canvasPxPerMm * buildScale, this.useWorkers ? getPiecePool() : null, signal, preview ? 1 : 0);
+      Object.assign(timing, { path, piecesMs: nowMs() - t, totalMs: nowMs() - t0 });
+      return { layerId: layer.id, buildScale, pieces: [], craft: sprite, version: `:${hashString(key)}${preview ? ':lo' : ''}`, preview: preview || undefined };
+    }
     const ctx: SourceContext = { project, style, pxPerMm: canvasPxPerMm, buildScale, look };
     let sources: PieceSource[] = [];
     if (layer.kind === 'image') sources = await imageSources(layer, ctx);
-    else if (layer.kind === 'text') sources = await letteringSources(layer, ctx);
+    else if (layer.kind === 'text' && !layer.written) sources = await letteringSources(layer, ctx);
     else if (layer.kind === 'shape') sources = await shapeSources(layer, ctx);
     const setGrain = layerCutGrain(layer);
     if (setGrain !== undefined) for (const s of sources) s.grainAngle = setGrain;
@@ -559,6 +578,8 @@ export class LayerBuilder {
       stats,
     );
     if (setGrain !== undefined) for (const p of pieces) p.grainAngle = setGrain;
+    // handwriting is ink, not cut pieces (build/written.ts)
+    if (layer.kind === 'text' && layer.written) pieces.push(await buildWritten(project, layer, ctx, preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm, hashString(key)));
     const t3 = nowMs();
     Object.assign(timing, { path: stats.path, piecesMs: t3 - t2, workerMs: stats.workerMs, totalMs: t3 - t0, pieces: pieces.length });
     return { layerId: layer.id, buildScale, pieces, version: `${layer.id}:${hashString(key)}${preview ? ':lo' : ''}`, preview: preview || undefined };
