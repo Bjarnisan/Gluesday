@@ -18,7 +18,7 @@ export const NEEDS = [
   'foil',
   'coat', // glossy papers
   'dots', // printed as dots
-  'solid', // see-through bodies no matter is known for: glue brushed out dull
+  'solid', // see-through bodies no matter is known for: threads of hot glue
 ] as const;
 export type Need = (typeof NEEDS)[number];
 
@@ -53,7 +53,7 @@ export function needsOf(materials: readonly RtMaterial[]): Set<Need> {
 const WORDS: Partial<Record<string, Need[]>> = {
   foil: ['foil'], glitter: ['chips'], 'glossy-photo': ['coat'], 'matte-photo': ['coat'], magazine: ['coat', 'dots'], newspaper: ['dots'], wrapping: ['coat', 'dots'], vellum: ['coat'],
   halftone: ['dots'], newsprint: ['dots'], riso: ['dots'],
-  pva: ['clear', 'solid'], 'hot-glue': ['clear'], 'glitter-glue': ['clear', 'chips'],
+  pva: ['clear'], 'hot-glue': ['clear'], 'glitter-glue': ['clear', 'chips'],
   masking: ['clear', 'crepe'], washi: ['clear', 'crepe'],
 };
 

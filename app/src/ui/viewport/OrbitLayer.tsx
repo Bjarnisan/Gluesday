@@ -1,6 +1,7 @@
 /**
  * The tilted view (3D render modes): a clear sheet over the viewport that turns drags into a turn and a tilt, the wheel into
- * nearer / farther. The editing overlay belongs to the straight-down view, so nothing on the card can be picked or moved here.
+ * nearer / farther. The editing overlay belongs to the straight-down view, so nothing on the card can be picked or moved here;
+ * a sheet of handmade paper on the desk can be clicked, as there.
  * Also the small note of a renderer that is still refining its picture.
  */
 import { memo, useEffect, useRef } from 'react';
@@ -10,9 +11,12 @@ import { useStore } from '../../state/store';
 import { needsCandle } from '../../model/candle';
 import { Button } from '../kit';
 import { wheelPixels, wheelZoomFactor } from './wheelZoom';
+import { sheetSeenAt, useTiltPick } from '../../papermill/tilted';
 
 const DEG_PER_PX = 0.35;
 const KEY_STEP_PX = 14;
+/** Less than this is a click, not a turn. */
+const CLICK_PX = 4;
 
 function turn(dx: number, dy: number, zoomBy = 1): void {
   const s = useRenderMode.getState();
@@ -39,7 +43,16 @@ export const OrbitLayer = memo(function OrbitLayer() {
 function OrbitSheet() {
   const ref = useRef<HTMLDivElement>(null);
   const candle = useStore((s) => needsCandle(s.project));
-  const drag = useRef<{ id: number; x: number; y: number } | null>(null);
+  const drag = useRef<{ id: number; x: number; y: number; moved: number } | null>(null);
+  const place = (e: { clientX: number; clientY: number }): [number, number] => {
+    const b = ref.current!.getBoundingClientRect();
+    return [e.clientX - b.left, e.clientY - b.top];
+  };
+  const askSheet = (e: { clientX: number; clientY: number }) => {
+    const [x, y] = place(e), id = sheetSeenAt(x, y, ref.current!);
+    if (id) useTiltPick.setState({ menu: { id, x: x + 2, y: y + 2 } });
+  };
+  useEffect(() => () => useTiltPick.setState({ menu: null }), []);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -72,24 +85,38 @@ function OrbitSheet() {
       onPointerDown={(e) => {
         e.stopPropagation();
         if ((e.target as HTMLElement).closest('button')) return;
-        drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 };
         e.currentTarget.setPointerCapture(e.pointerId);
         engine.setInteracting(true);
       }}
       onPointerMove={(e) => {
         e.stopPropagation();
         const d = drag.current;
-        if (!d || d.id !== e.pointerId) return;
+        if (!d) {
+          const over = !(e.target as HTMLElement).closest('.vp-orbit-bar') && !!sheetSeenAt(...place(e), e.currentTarget);
+          e.currentTarget.classList.toggle('over-sheet', over);
+          e.currentTarget.title = over ? 'Handmade paper. Click to use it' : '';
+          return;
+        }
+        if (d.id !== e.pointerId) return;
+        // (a hand is never quite still in a click)
+        d.moved += Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y);
+        if (d.moved < CLICK_PX) return;
         turn(e.clientX - d.x, e.clientY - d.y);
         d.x = e.clientX;
         d.y = e.clientY;
       }}
-      onPointerUp={end}
+      onPointerUp={(e) => {
+        const click = drag.current?.id === e.pointerId && drag.current.moved < CLICK_PX;
+        end();
+        if (click && e.button === 0) askSheet(e);
+      }}
       onPointerCancel={end}
       onDoubleClick={(e) => e.stopPropagation()}
       onContextMenu={(e) => {
         e.preventDefault();
         e.stopPropagation();
+        if (!(e.target as HTMLElement).closest('.vp-orbit-bar')) askSheet(e);
       }}
       onKeyDown={(e) => {
         if (e.key === 'Escape') leave();

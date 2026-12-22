@@ -19,6 +19,8 @@ import { exportSize, layoutOf } from '../render/capture/caps';
 import { Renderer, type Frame, type Region, type RenderResult, type SceneInfo, type ViewState } from '../render/Renderer';
 import { mat3Mul, mat3Translate } from '../render/glkit';
 import { SceneBuilder, type Scene3D } from '../three/scene3d';
+import type { DeskTop } from '../desk/top';
+import { layDesk } from './desk';
 import { FilmReader, type RtFilm } from './films';
 import { fromScene3D, fromScene3DSteps, type AdapterOptions } from './fromScene3d';
 import { aim, ANGLES, type PhotoAngle } from './photo/camera';
@@ -86,6 +88,8 @@ interface Job {
   /** Canvas px rect, or a tilted camera. */
   rect: Box;
   camera?: RtCamera;
+  /** What lies beside the card (tilted view). */
+  desk?: DeskTop;
   /** Absent: live. */
   quality?: Quality;
   w: number;
@@ -338,7 +342,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     this.held = { sheets: scene, films, pxPerMm: tile ? pxPerMm : Math.max(pxPerMm, old?.pxPerMm ?? 0), quality };
     if (kept) t.setView(view, w, h, j.camera);
     else {
-      const rt = fromScene3D(scene, { quality, ...this.adapt(scene, j.input), view, films, room: this.rooms.get(j.input.project, scene.rig, scene.cardThicknessMm), ground: this.groundOf(j.input) });
+      const rt = layDesk(fromScene3D(scene, { quality, ...this.adapt(scene, j.input), view, films, room: this.rooms.get(j.input.project, scene.rig, scene.cardThicknessMm), ground: this.groundOf(j.input) }), j.desk);
       const t3 = performance.now();
       if (sameSheets && rt.materials.length === t.materialCount) {
         t.setLook(rt);
@@ -655,7 +659,8 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     };
     const k = Math.min(opts.interacting ? 0.5 : 1, Math.sqrt(VIEW_MAX_PX / (W * H)));
     const rect: Box = [0, 0, W, H];
-    this.ask({ scene: this.lookKey(input), input, light: this.lightOf(input), rect, camera, w: Math.max(8, Math.round(W * k)), h: Math.max(8, Math.round(H * k)) });
+    const { desk } = view;
+    this.ask({ scene: desk ? [...this.lookKey(input), desk.version] : this.lookKey(input), input, light: this.lightOf(input), rect, camera, desk, w: Math.max(8, Math.round(W * k)), h: Math.max(8, Math.round(H * k)) });
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, W, H);
     gl.disable(gl.SCISSOR_TEST);

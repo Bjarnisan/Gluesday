@@ -1,7 +1,21 @@
 /** How the edge of each sheet was made, in numbers for edges.ts: from the tool, the hand and the paper. */
 import type { Sheet3D } from '../../three/scene3d';
+import type { V3 } from '../scene';
 import type { EdgeLook } from './edges';
 import { messOf } from './life';
+import { bandAt } from './tear';
+
+/** The width of the pale band at a spot of the outline (mm), from the piece's own two lines; none where the back skin came away. */
+function tearLines(s: Sheet3D): EdgeLook['tear'] {
+  const p = s.piece, mm = s.material.mmPerTexel;
+  if (!p) return undefined;
+  const gap = (u: number, v: number): number => {
+    const x = Math.min(p.width - 1, Math.max(0, Math.floor(u * p.width))), y = Math.min(p.height - 1, Math.max(0, Math.floor(v * p.height))), k = 4 * (y * p.width + x);
+    const b = bandAt(p.fields[k], p.fields[k + 1], p.fields[k + 2], mm);
+    return b.back > 0.5 ? 0 : b.gap;
+  };
+  return { gap, thick: s.material.thicknessMm };
+}
 
 /**
  * Estimated by eye from references 14 (cardstock green-card, copy-paper three-sheet-edges), 03 (white-paper-on-black) and 01: a cut stands proud by a
@@ -12,10 +26,20 @@ export function edgeLookOf(s: Sheet3D): EdgeLook {
   const m = s.material, t = m.thicknessMm, fuzz = m.paper.edgeFuzz, seed = m.seed ^ 0x2e6b;
   // the card came from a machine; a folded-over flap was cut with its piece
   const mess = s.kind === 'card' ? 0.4 : messOf(s.piece?.look.cut.skill ?? 0.5), some = 0.35 + 0.65 * mess;
-  if (m.cut === 'torn') return { bulge: 0.01, rough: 0.05 + 0.1 * t, burr: 0.02, hairs: 28 + 10 * fuzz, hairMm: 0.03 + 0.04 * m.paper.tearFiberMm, hairMax: 0.36 * m.paper.tearFiberMm, hairR: 0.0045, band: 0.6 * m.tornBandMm, seed };
+  if (m.cut === 'torn') return { bulge: 0.01, rough: 0.05 + 0.1 * t, burr: 0.02, hairs: 60 + 20 * fuzz, hairMm: 0.04 + 0.035 * m.paper.tearFiberMm, hairMax: 0.3 * m.paper.tearFiberMm, hairR: 0.0038, band: 0.6 * m.tornBandMm, tear: tearLines(s), seed };
   const clean = m.cut === 'laser' || m.cut === 'clean' ? 0.35 : m.cut === 'knife' ? 0.55 : 1;
   return {
     bulge: 0.05 * t, rough: (0.006 + 0.09 * t) * some * clean, burr: Math.min(0.045, 0.012 + 0.11 * t) * some * clean,
     hairs: 2.6 * fuzz * some * clean, hairMm: 0.075, hairMax: 0.45, hairR: 0.006, band: 0, seed,
   };
 }
+
+/**
+ * The dye of fibres that lie in a felt, linear. Light goes from one to the next and takes the dye on each time: with the paper's own colour
+ * the band came out a deeper hue than the sheet (yellow turned orange), which reference 03 rainbow-dyed-through does not show. Never lifted
+ * by more than a third: a green with hardly any red in it went grey.
+ */
+export const feltColour = (c: readonly number[]): V3 => {
+  const top = Math.max(c[0], c[1], c[2], 1e-4);
+  return [0, 1, 2].map((i) => Math.min(1.35 * c[i], top * (c[i] / top) ** 0.55)) as V3;
+};
