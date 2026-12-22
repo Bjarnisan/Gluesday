@@ -6,10 +6,12 @@
 Matched with the browser tracer: the sheets (positions, normals, textures), the paper's reflection, transmission and sheen
 (netColor and metal included), the rectangle lamps, the lamps of the card's light rig (their own tempered falloff and disc
 size), the room as a gradient or as nine spherical harmonics. NOT matched: the paper's fine relief and mottle (switch them
-off in the browser for a comparison), and a see-through sheet is one surface here (its back face is left out, its back
+off in the browser for a comparison), nor any of RtMaterial's tooth, paper (fibre, mottle, flecks, crumple, cavity), print,
+coat, flakeMm and film (film meshes are left out), and a see-through sheet is one surface here (its back face is left out, its back
 COLOUR is kept: the underside reflects it). Light crosses such a sheet with the darker of its two colours, in either
 direction: ink is passed once, whichever side the light comes from (the browser tracer takes the colour of the face it
-enters, so light from below a printed piece is not filtered by the print there).
+enters, so light from below a printed piece is not filtered by the print there; --through entered does the same here,
+which shows how much of a difference is that one choice).
 --lamp-norm on (default) scales a disc lamp so that a flat white sheet at the card centre shows exactly the lamp's colour,
 which is what the app says the number means; off takes the browser tracer's formula (1 to 2 % less for a large lamp).
 --shadow-mask also writes shadow.f32: per pixel, the share of the lamps' direct light that arrives (1 = not shadowed).
@@ -32,6 +34,7 @@ ap.add_argument('--spp', default='16,256')
 ap.add_argument('--variant', default='cuda_ad_rgb')
 ap.add_argument('--bounces', type=int, default=7)
 ap.add_argument('--lamp-norm', choices=('on', 'off'), default='on')
+ap.add_argument('--through', choices=('darker', 'entered'), default='darker')
 ap.add_argument('--shadow-mask', action='store_true')
 ap.add_argument('--check', action='store_true')
 a = ap.parse_args()
@@ -78,9 +81,10 @@ class Paper(mi.BSDF):
         through = t
         if self.back is not None:
             b = mi.Color3f(*map(float, self.back))
-            t = self.tr * dr.sqrt(dr.minimum(c, b))
+            both = self.tr * dr.sqrt(dr.minimum(c, b))
             c = dr.select(si.wi.z < 0, b, c)
             through = self.tr * dr.sqrt(c)  # (each face's own reflectance, solved as for a sheet of that colour)
+            t = through if a.through == 'entered' else both
         k = 1 + 0.8 * c
         r = (k - dr.sqrt(dr.maximum(0, k * k - 3.2 * (c - 0.8 * through * through)))) / 1.6
         f0 = self.f0 * (1 - self.metal) + c * self.metal
@@ -272,7 +276,11 @@ if a.check:  # nothing but a flat white sheet
     wide, high = 3 * v['width'], 3 * v['height']
     d['white'] = {'type': 'rectangle', 'to_world': T().translate([cx, cy, 0]).scale([wide / 2, high / 2, 1]),
                   'bsdf': {'type': 'diffuse', 'reflectance': {'type': 'rgb', 'value': 1.0}}}
-for k, m in enumerate([] if a.check else drop_backs(sc)):
+# painted films (glue, glitter, tape) are not drawn here: as sheets they would be opaque, so they are left out, and said
+films = sum('film' in sc['materials'][m['material']] and sc['materials'][m['material']]['film'] is not None for m in sc['meshes'])
+if films:
+    print(json.dumps({'leftOut': 'meshes with a painted film material', 'count': films}), flush=True)
+for k, m in enumerate([] if a.check else [m for m in drop_backs(sc) if not sc['materials'][m['material']].get('film')]):
     p = mi.Properties()
     p['mesh_bsdf'] = mi.load_dict(d[f"m{m['material']}"])
     me = mi.Mesh(f'mesh{k}', len(m['positions']), len(m['indices']), has_vertex_normals=True, has_vertex_texcoords=m['uvs'] is not None, props=p)

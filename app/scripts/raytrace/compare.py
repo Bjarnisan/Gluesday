@@ -170,6 +170,13 @@ for card in cards:
         e = stats(c, pics['ref-tracerlamp'], valid, BLOCK * BLOCK // 2)
         report.append(f'| {sink} | {int(hi.sum())} | {int(lo.sum())} | {int((hi & shadow).sum())} / {int((lo & shadow).sum())} | {e["mean"]:.3f} |')
     report.append('')
+    # the tracer against Mitsuba with the tracer's own lamp formula and through-colour: the two choices where they differ
+    e = linear(os.path.join(d, 'ref-entered', f'{spp}spp.png'))
+    c = pics['tracer-plain']
+    r = (blur3(lum(c)) + 0.004) / (blur3(lum(e)) + 0.004)
+    a, s = stats(c, e, valid, BLOCK * BLOCK // 2), stats(c, e, shadow, 90)
+    report += [f"Tracer against Mitsuba taking its two choices: mean dE {a['mean']:.2f}, median {a['median']:.2f}, 99th {a['p99']:.2f}; shadows median {s['median']:.2f}, "
+               f"99th {s['p99']:.2f}; pixels over 10 % lighter {int((valid & (r > 1.1)).sum())}, darker {int((valid & (r < 0.9)).sum())}.", '']
     traced = '; '.join(f"{k} {v['spp']} spp in {v['seconds']} s" for k, v in info['traced'].items())
     report += ['Render times: ' + ', '.join(f"{m} export {v['exportSeconds']:.2f} s" for m, v in info['modes'].items()) + f'; tracer alone: {traced}.', '']
     json.dump(numbers, open(os.path.join(d, 'numbers.json'), 'w'), indent=1)
