@@ -51,7 +51,7 @@ export function arrivePose(u: number, m: Manner): Arriving {
 }
 
 /** How a thing comes down: laid by hand, dropped, pressed on (a sticker) or laid out along its line (yarn). */
-export type How = 'hand' | 'drop' | 'stick' | 'lay';
+export type How = 'hand' | 'drop' | 'stick' | 'lay' | 'sew';
 
 /** A button or a googly eye let go a little above its spot: it falls, hops once and lies. */
 export function dropPose(u: number, m: Manner): { lift: number; rot: number } {

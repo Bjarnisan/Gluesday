@@ -26,7 +26,7 @@ export interface CardPiece {
   rings: Pt[][];
   print: PrintSource | null;
   /** A thing laid along a line (yarn, a roll of cotton wool): the line, card mm, and how wide the band is. */
-  line?: { points: Pt[]; widthMm: number };
+  line?: { points: Pt[]; widthMm: number; thread?: string };
 }
 export interface StageHost {
   /** The engine's canvas (its last frame stays readable), or null while there is none. */
@@ -41,6 +41,8 @@ export interface StageHost {
   built(ids: readonly ID[]): boolean;
   onFrame(fn: () => void): () => void;
   liftedCorner?(layer: Layer): Corner | undefined;
+  /** A sewn piece with the way the needle goes round it as its line. */
+  seam?(p: Project, layer: Layer): CardPiece[];
   now(): number;
   raf(fn: () => void): number;
 }
