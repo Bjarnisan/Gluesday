@@ -30,7 +30,7 @@ import { letteringSources } from '../fonts/lettering';
 import { shapeSources } from './shapes';
 import { applySticker } from './stickerSource';
 import { craftSpec } from '../craftbox/model';
-import { buildCraft } from '../craftbox/build';
+import { buildCraft, CRAFT_PREVIEW_FACTOR } from '../craftbox/build';
 import { BuildCancelledError, buildPieces, yieldToMain, type BuildPiecesStats } from './pieceJobs';
 import { getPiecePool, registerImageBlob } from './worker/pool';
 import { getAssetBitmap, getAssetBlob } from '../assets/assetStore';
@@ -449,10 +449,12 @@ export class LayerBuilder {
     // Decided in a microtask: Engine.setProject ensures every layer synchronously, so only then
     // does pendingCount() tell a lone edit from the first layer of a mass rebuild.
     // (not when a preview is on screen already, e.g. the full build after a slider drag)
-    if (d && heavy && !d.preview && !st.side && this.useWorkers && (getPiecePool()?.size ?? 0) >= 2) {
+    // (a new craft thing has nothing to show meanwhile: it always gets the coarse look, also next to a few others)
+    const fresh = !d && w.layer.kind === 'craft';
+    if ((fresh || (d && heavy && !d.preview)) && !st.side && this.useWorkers && (getPiecePool()?.size ?? 0) >= 2) {
       const run = st.running;
       queueMicrotask(() => {
-        if (this.states.get(id) !== st || st.running !== run || st.side || this.pendingCount() > 1) return;
+        if (this.states.get(id) !== st || st.running !== run || st.side || this.pendingCount() > (fresh ? 4 : 1)) return;
         this.start(id, st, w, true, true);
       });
     }
@@ -534,12 +536,13 @@ export class LayerBuilder {
     const style = getStyle(project.styleId);
     const look = resolveLook(project, layer, style);
     const full = buildScaleFor(layer);
-    const buildScale = preview ? full * PREVIEW_FACTOR : full;
+    const factor = !preview ? 1 : layer.kind === 'craft' ? CRAFT_PREVIEW_FACTOR : PREVIEW_FACTOR;
+    const buildScale = full * factor;
     const canvasPxPerMm = pxPerMm(project.canvas.dpi);
     if (layer.kind === 'craft') {
       const spec = craftSpec(project, layer, buildScale);
       const t = nowMs();
-      const { sprite, path } = await buildCraft(spec, canvasPxPerMm * buildScale, this.useWorkers ? getPiecePool() : null, signal, preview ? 1 : 0);
+      const { sprite, path } = await buildCraft(spec, canvasPxPerMm * buildScale, factor, this.useWorkers ? getPiecePool() : null, signal, preview ? 1 : 0);
       Object.assign(timing, { path, piecesMs: nowMs() - t, totalMs: nowMs() - t0 });
       return { layerId: layer.id, buildScale, pieces: [], craft: sprite, version: `:${hashString(key)}${preview ? ':lo' : ''}`, preview: preview || undefined };
     }

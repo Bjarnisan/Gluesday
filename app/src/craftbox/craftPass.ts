@@ -127,7 +127,16 @@ void main() {
       if (outside(uv)) continue;
       around += smoothstep(0.1, 1.6, textureLod(u_geo, uv, 3.0).x);
     }
-    ao = max(ao, around / 10.0 * 0.34);
+    ao = max(ao, around / 10.0 * 0.44);
+    // and a closer, darker line right where it touches
+    float touch = 0.0;
+    for (int k = 0; k < 6; k++) {
+      float a = float(k) * 1.0472 + jit * 6.283;
+      vec2 uv = spriteUv(v_canvas + (vec2(cos(a), sin(a)) * 0.45 + vec2(-0.2, -0.45)) * u_pxPerMm);
+      if (outside(uv)) continue;
+      touch += smoothstep(0.3, 2.2, textureLod(u_geo, uv, 1.5).x);
+    }
+    ao = max(ao, touch / 6.0 * 0.5);
   }
   if (u_clip.z > 0.5 && (v_canvas.x < 0.0 || v_canvas.y < 0.0 || v_canvas.x > u_clip.x || v_canvas.y > u_clip.y)) discard;
   vec3 f = vec3(1.0) - u_sTint[0] * min(s * 1.15, 1.0) * u_strength - (vec3(1.0) - u_sTint[0]) * ao;
@@ -188,7 +197,7 @@ void main() {
   if (pale > 0.0) lit = mix(lit, alb * (dot(lit, vec3(0.2126, 0.7152, 0.0722)) / max(dot(alb, vec3(0.2126, 0.7152, 0.0722)), 1e-3)), 0.6 * pale);
   if (u_wool > 0.5) {
     // wool never goes as dark as a solid would, and its shade is grey, not the blue of the sky's fill
-    lit = alb * rg.eflat * 0.68 + lit * 0.42;
+    lit = alb * rg.eflat * 0.52 + lit * 0.56;
     vec3 lw = vec3(0.2126, 0.7152, 0.0722);
     lit = mix(lit, alb * (dot(lit, lw) / max(dot(alb, lw), 1e-3)), 0.75);
   }

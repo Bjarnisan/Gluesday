@@ -149,7 +149,7 @@ export type ToWorker =
   /** Draws the fill of 'src' (no mask needed) over the texture rect (drawFillBase), reply 'fill'. */
   | { type: 'fill'; id: number; src: WireSource; rect: PieceRect; pxPerMm: number }
   /** A craft box thing (no paper): build its relief sprite. */
-  | { type: 'craft'; id: number; spec: CraftSpec; pxPerMm: number }
+  | { type: 'craft'; id: number; spec: CraftSpec; pxPerMm: number; fine: number }
   /** Forget a kept cut (the build was cancelled between the phases). No reply. */
   | { type: 'drop'; cutId: number };
 
