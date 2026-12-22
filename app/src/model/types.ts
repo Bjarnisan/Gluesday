@@ -108,6 +108,8 @@ export interface PaperParams {
   thicknessMm?: number;
   gloss?: number;
   showThrough?: number;
+  /** 0..1 how alike the sheets and spots of this paper are (model/materials.ts: cheap stock varies in thickness, colour and how it takes ink); undefined = 1. */
+  evenness?: number;
   /** Watercolour paper only (slider Water): how much water it is painted with, 0..1 (0 = a crisp print, undefined / 0.5 = the designed look, 1 = twice as much). */
   inkBleed?: number;
   /** EXPERIMENT (exp/crayon): hand-drawn crayon / felt-tip / pencil / paint strokes (build/marks). */

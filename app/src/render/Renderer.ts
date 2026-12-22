@@ -1661,7 +1661,7 @@ export class Renderer {
     p.f('u_base', Math.min(base[0] * tone, 1), Math.min(base[1] * tone, 1), Math.min(base[2] * tone, 1))
       .f('u_coreC', core[0], core[1], core[2])
       .f('u_backC', back[0], back[1], back[2])
-      .f('u_thick', thicknessFor(paper, cut['skill'], thickSeed, pp.thicknessMm ?? paper.thicknessMm))
+      .f('u_thick', thicknessFor(paper, cut['skill'], thickSeed, pp.thicknessMm ?? paper.thicknessMm, pp.evenness))
       .f('u_gloss', gloss)
       .f('u_rough', specRough)
       .f('u_fibScale', fs)

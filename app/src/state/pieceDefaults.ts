@@ -9,6 +9,7 @@
  * ignored by every function here.
  */
 import { useStore, continueLastStep } from './store';
+import { withDefaults } from '../fonts/common';
 import { getFont } from '../fonts/registry';
 import { getGlueType } from '../model/glues';
 import { resolveLook } from '../model/look';
@@ -17,7 +18,6 @@ import {
   followsPieceDefaults,
   normalizePieceDefaults,
   styleDefaultOf,
-  withoutDefaultedFields,
   type PieceDefaultField,
 } from '../model/pieceDefaults';
 import { skillName } from '../model/skill';
@@ -96,18 +96,7 @@ const stored = (l: Layer, section: LookSection, field: string): unknown => (l.lo
 /** The look the builder really uses for a layer (resolveLook plus the lettering font's suggestion, as the panel shows). */
 function effectiveLookOf(project: Project, layer: Layer): PieceLook {
   const look = resolveLook(project, layer);
-  if (layer.kind !== 'text') return look;
-  const fl = withoutDefaultedFields(getFont(layer.fontId).look, project.pieceDefaults);
-  if (!fl) return look;
-  const out: PieceLook = { cut: { ...look.cut }, paper: { ...look.paper }, glue: { ...look.glue } };
-  for (const sec of ['cut', 'paper', 'glue'] as const) {
-    const d = fl[sec] as Record<string, unknown> | undefined;
-    if (!d) continue;
-    const lo = (layer.look[sec] ?? {}) as Record<string, unknown>;
-    const o = out[sec] as unknown as Record<string, unknown>;
-    for (const k of Object.keys(d)) if (lo[k] === undefined && d[k] !== undefined) o[k] = d[k];
-  }
-  return out;
+  return layer.kind === 'text' ? withDefaults(look, getFont(layer.fontId).look, layer.look, project.pieceDefaults) : look;
 }
 
 /**

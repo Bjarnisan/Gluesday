@@ -6,6 +6,7 @@
  */
 import type { FillSpec, PieceSource, Raster, Ring, SourceContext } from '../build/types';
 import type { LookOverrides, PieceDefaults, PieceLook, RGB, TextLayer, Vec2 } from '../model/types';
+import { retypePaper } from '../model/materials';
 import { withoutDefaultedFields } from '../model/pieceDefaults';
 import { getPaperType } from '../model/papers';
 import { applyMat, boundsOf, normalizeEvenOdd, rasterizeRings, traceMask, translateRings, type Mat, type Rect } from './geom';
@@ -69,11 +70,14 @@ export interface LetterEnv {
 /**
  * Applies `defaults` to `base` only for fields the layer itself does not override, and never for a field the project's
  * piece defaults set (`projectDefaults`: the owner's explicit choice beats a font's suggestion; model/pieceDefaults.ts).
+ * The builder and the panels (ui/panels/layerOps.ts, state/pieceDefaults.ts) both lay a font's look on with this.
  */
 export function withDefaults(base: PieceLook, defaults: LookOverrides | undefined, layerLook: LookOverrides, projectDefaults?: PieceDefaults): PieceLook {
   defaults = withoutDefaultedFields(defaults, projectDefaults);
   if (!defaults) return base;
-  const out: PieceLook = { cut: { ...base.cut }, paper: { ...base.paper }, glue: { ...base.glue } };
+  const type = layerLook.paper?.type === undefined ? defaults.paper?.type : undefined;
+  const paper = type && type !== base.paper.type ? retypePaper(base.paper, type, layerLook.paper) : { ...base.paper };
+  const out: PieceLook = { cut: { ...base.cut }, paper, glue: { ...base.glue } };
   for (const sec of ['cut', 'paper', 'glue'] as const) {
     const d = defaults[sec] as Record<string, unknown> | undefined;
     if (!d) continue;

@@ -80,6 +80,15 @@ describe('imperfections', () => {
     expect(Math.abs(sum / n - 1)).toBeLessThanOrEqual(0.003);
   });
 
+  it('uneven paper: sheets match less and take ink in patches; paper that says nothing is even (SKL-46, PAP-43)', () => {
+    const paper = (evenness?: number) => ({ ...input({}, 'printer').paperParams, evenness });
+    const at = (sheet: number, evenness?: number) => imperfections(input({ sheetKey: `sheet-${sheet}`, print: 'inkjet', paperParams: paper(evenness) }, 'printer'));
+    expect(at(1, 1)).toEqual(at(1));
+    expect(at(1, 0.4).imp2[2]).toBeGreaterThan(2 * at(1).imp2[2]);
+    const spread = (e: number) => Array.from({ length: 200 }, (_, s) => Math.abs(luma(at(s, e).dyeMul) - 1)).reduce((a, b) => a + b);
+    expect(spread(0.4)).toBeGreaterThan(1.3 * spread(1));
+  });
+
   it('pieces of one sheet share the dye lot (within +-0.5 %)', () => {
     const a = imperfections(input({ pieceKey: '1:a' }));
     const b = imperfections(input({ pieceKey: '2:b' }));

@@ -82,6 +82,8 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   // the 3D sheet's thickness: thicknessFor takes the ladder value (render/thickness.ts, beyondPhysicsScale)
   // the dull blade's lip and the drawn line round the template: the same calls as render/Renderer.ts above
   'three/scene3d/build.ts': /thicknessFor\(paper, look\.cut\.skill,|bladeLip\('(punch|knife)', cut\.skill\)|skill:\s*look\.cut\.skill\s*,/,
+  // the grade of paper and glue: the materials table has one entry per ladder level (model/materials.ts)
+  'model/look.ts': /applyMaterials\(look, look\.cut\.skill, styleSkill,/,
   // the piece defaults only show, compare and store ladder values (the style's own skill for display; skip a no-op)
   'model/pieceDefaults.ts': /(\?\? s\.look\.cut\.skill;|d\.skill !== look\.cut\.skill)/,
 };

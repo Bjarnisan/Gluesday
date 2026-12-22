@@ -39,7 +39,7 @@ export const IMPERF_OFF: ImperfUniforms = {
 export interface ImperfInput {
   handling: number; // project.finish.handling ?? 0
   paper: PaperType;
-  paperParams: PaperParams; // look.paper: type + tint key the dye lot
+  paperParams: PaperParams; // look.paper: type + tint key the dye lot, evenness how much sheets and spots differ
   skill: number; // look.cut.skill: a LADDER value (model/skill.ts), converted to the research index below
   glueAmount: number; // look.glue.amount; 0 for none / foam pads / tape corners (held at points)
   print: Exclude<PrintModeId, 'auto'>; // resolved print mode
@@ -78,7 +78,9 @@ export function imperfections(i: ImperfInput): ImperfUniforms {
   // card (0.8: real sugar paper is one even colour there, not grey patches), clear on a well-loved card (1)
   const scuff = dyed ? h ** 6 * P.scuff * (0.5 + 0.5 * kid) : 0;
   const edgeWear = dyed ? 0 : 0.6 * h * P.edge;
-  const inkMottle = dyed || i.print === 'photo' ? 0 : 0.12 * h;
+  // cheap paper drinks ink unevenly and its sheets do not match (model/materials.ts evenness; 1 = as designed)
+  const uneven = 1 - clamp(i.paperParams.evenness ?? 1, 0, 1);
+  const inkMottle = dyed || i.print === 'photo' ? 0 : 0.12 * h * (1 + 3 * uneven);
 
   // traced template line: kids, plain-paper shapes and letters (a marker only for the youngest)
   let trace = 0,
@@ -118,7 +120,7 @@ export function imperfections(i: ImperfInput): ImperfUniforms {
   let dyeMul: [number, number, number] = [1, 1, 1];
   if (!card) {
     const lot = Math.min(1, h / 0.35);
-    const sig = (dyed ? 0.02 : 0.01) * lot;
+    const sig = (dyed ? 0.02 : 0.01) * lot * (1 + uneven);
     const q = (t: string) => {
       const f = (x: string) => hash01(i.sheetKey, i.paperParams.type, String(i.paperParams.tint ?? ''), 'lot', t, x);
       return (f('a') + f('b') + f('c') - 1.5) * 2; // ~N(0, 1), |q| <= 3
