@@ -15,7 +15,7 @@ import { breathe, heavy } from './photo/heavy';
 import { PHOTO_PRESENT_WGSL } from './photo/wgsl';
 import { matsFrom, PhotoMatter } from './matter/photoMatter';
 import { photoMaterial } from './matter/table';
-import { NEEDS, type Need } from './photo/needs';
+import { missing, NEEDS, type Need } from './photo/needs';
 import type { Quality } from './quality';
 import { denoiseWgsl, LIGHT_FLOATS, MATERIAL_FLOATS, MAX_LIGHTS, PARAMS_BYTES, PRESENT_WGSL, traceWgsl } from './shaders';
 
@@ -116,6 +116,8 @@ export class RayTracer {
     private readonly presentPipe: GPURenderPipeline,
     private readonly sampler: GPUSampler,
     readonly quality: Quality,
+    /** Photo: what its shader knows. */
+    private readonly needs: ReadonlySet<Need>,
   ) {
     if (quality === 'photo') {
       this.matter = new PhotoMatter(device);
@@ -161,7 +163,7 @@ export class RayTracer {
     ]);
     await textures;
     const i = adapter.info;
-    return new RayTracer(device, [i.vendor, i.architecture, i.device, i.description].filter(Boolean).join(' '), tp, dp, pp, device.createSampler({ magFilter: 'linear', minFilter: 'linear' }), quality);
+    return new RayTracer(device, [i.vendor, i.architecture, i.device, i.description].filter(Boolean).join(' '), tp, dp, pp, device.createSampler({ magFilter: 'linear', minFilter: 'linear' }), quality, needs);
   }
 
   /** Uploads the scene and restarts. `ready`: what of it was made beforehand, off the main thread or bit by bit. */
@@ -169,6 +171,8 @@ export class RayTracer {
     const dev = this.device;
     const t0 = performance.now();
     if (scene.lights.length + (scene.rigLights?.length ?? 0) > MAX_LIGHTS) throw new Error(`At most ${MAX_LIGHTS} lamps`);
+    const lacks = this.quality === 'photo' ? missing(this.needs, scene.materials) : [];
+    if (lacks.length) throw new Error(`This shader was built without: ${lacks.join(', ')}`); // (never a picture with something left out)
     this.sceneRes.forEach((r) => r.destroy());
     this.sceneRes = [];
     const p = ready.sheets ?? packSheets(scene.meshes, sheetFlags(scene.materials));

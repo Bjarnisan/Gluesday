@@ -32,7 +32,6 @@ import { useToolPrefs } from '../panels/toolPrefs';
 import { requestEditMode } from './ModeSwitch';
 import { tidyItems, wholeDeskItem } from '../../desk/ui/actions';
 import { crumpleItems } from '../../crumple/actions';
-import { nearPhoto } from '../../raytrace/photo/near';
 import { AiStatusDialog } from '../dialogs/AiStatusDialog';
 import { useInterfaceLevel } from '../level/useInterfaceLevel';
 import { LevelSwitch } from '../level/LevelSwitch';
@@ -210,7 +209,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         ...motionMenuItems(motion),
         { id: 'sepr', label: '', separator: true },
         ...A.rendererMenuItems({ wanted: rendererWanted, canOrbit, tilted, problems: rendererProblems }),
-        { id: 'take-photo', label: 'Take a photo…', icon: 'camera', action: () => useStore.getState().openDialog('take-photo'), onNear: () => nearPhoto(() => useStore.getState().project, () => [...document.querySelectorAll('.pk-menu-row:hover, .pk-menu-row:focus-within')].some((r) => r.textContent?.includes('Take a photo'))), hint: 'Your card on its table, lit and photographed like a real one' },
+        { id: 'take-photo', label: 'Take a photo…', icon: 'camera', action: () => useStore.getState().openDialog('take-photo'), hint: 'Your card on its table, lit and photographed like a real one' },
         { id: 'sep', label: '', separator: true },
         { id: 'fit', label: 'Fit card', icon: 'fit', accel: 'Ctrl+0', action: A.zoomFit },
         wholeDeskItem({ desk }),

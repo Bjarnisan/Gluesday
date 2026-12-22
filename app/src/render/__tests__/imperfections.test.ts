@@ -133,6 +133,22 @@ describe('imperfections', () => {
     }
   });
 
+  it('a glued piece bends by its size: a letter next to nothing, a big tree a little; full Evenness takes the light on it away', () => {
+    const at = (L: number, k: number, more: object = {}) => {
+      const u = imperfections(input({ handling: 0.25, skill: 0.5, glueAmount: 0.5, pieceKey: `${k}:q`, sizeMm: [L, L * 0.8], ...more }, 'printer'));
+      return [(Math.hypot(u.bow[0], u.bow[1], u.bow[2]) * L) / 2, Math.abs(u.bend[3])];
+    };
+    for (let k = 0; k < 40; k++) {
+      const [letterBow, letterBend] = at(10, k), [treeBow, treeBend] = at(84, k);
+      expect(letterBow).toBeLessThan(0.008);
+      expect(letterBend).toBe(0);
+      expect(treeBow).toBeGreaterThan(0.015);
+      expect(treeBend).toBeGreaterThan(0.01);
+      expect(treeBend).toBeLessThan(0.1);
+      expect(at(84, k, { light: 0 })).toEqual([0, 0]);
+    }
+  });
+
   it('scan finish: bow x0.3, no handling bend', () => {
     let bends = 0;
     for (let k = 0; k < 100; k++) {
