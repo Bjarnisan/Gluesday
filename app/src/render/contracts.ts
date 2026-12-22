@@ -185,6 +185,8 @@ export interface PassContext {
   fibreK?: number;
   /** The card rectangle (canvas px w, h) and 1 when the table shows (a piece's ring stops at the card edge; the tape's ring too). */
   edgeClip?: [number, number, number];
+  /** True: the tape draws no shadow of its own (the 3D renderer: the strip in the scene casts the real one). */
+  noTapeShadow?: boolean;
   /** The baked room environment (the skybox) for glossy glue (hot glue reflects it): texture, below-horizon radiance, env -> output matrix (3x3). Absent: no environment. */
   env?: { tex: WebGLTexture; floor: readonly number[]; m: ArrayLike<number> };
 }

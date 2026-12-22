@@ -570,7 +570,7 @@ export function createGluePass(kit: GLKit): GluePass {
     const prof = profileFor(spec);
     // debug views of the tape height model (harness: &tdebug=1 gap/height/shadow, 2 slope,
     // 10-12 grey gap/shadow/tent height; see the end of tapeFS)
-    const dbg = ((globalThis as { __glueTapeDebug?: number }).__glueTapeDebug ?? 0) | 0;
+    const dbg = ctx.noTapeShadow ? 5 : ((globalThis as { __glueTapeDebug?: number }).__glueTapeDebug ?? 0) | 0;
     const p = timed(`program glue-tape-${kid}`, () => kit.program(`glue-tape-${kid}${dbg ? `-d${dbg}` : ''}`, TAPE_VS, tapeFS(kid, dbg)));
     p.use()
       .mat3('u_view', ctx.view)

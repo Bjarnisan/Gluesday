@@ -5,9 +5,20 @@ export interface Look {
   /** One per geometry group. */
   materials: THREE.MeshPhysicalMaterial[];
   caster: THREE.ShaderMaterial | null;
-  /** Share of the light the whole sheet lets through (tissue, vellum, thin print paper). */
-  open?: number;
+  /** Light the whole sheet lets through, linear rgb (tissue, vellum, thin print paper); absent: none. */
+  through?: THREE.Color;
   dispose(): void;
+}
+
+/** For the map of what glows from behind (lighting.ts): what a sheet lets through, and its height. */
+export function glowFor(through: THREE.Color): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    blending: THREE.NoBlending,
+    uniforms: { gdT: { value: through } },
+    vertexShader: 'varying float vZ; void main() { vZ = position.z; gl_Position = projectionMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying float vZ; uniform vec3 gdT; void main() { gl_FragColor = vec4(gdT, vZ); }',
+  });
 }
 
 /**

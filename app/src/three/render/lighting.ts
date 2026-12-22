@@ -7,6 +7,10 @@
  *
  * Shadow maps are projected ONTO THE CARD PLANE: a point goes along the light ray to z = card face, its depth is its height. A flat
  * sheet therefore has one constant depth whatever the light's angle, so 0.1 mm paper casts its shadow without acne or a gap.
+ *
+ * LIGHT THROUGH THIN PAPER is scattered: it does not go on in the lamp's direction, the sheet glows on its other side. So a thin sheet
+ * casts a full shadow, and what lies below it is lit by its glow: each pass looks up along one direction (chosen by the cosine law) and
+ * asks a small map (GLOW) which sheet is there, how much light that lets through, and at what height.
  */
 import * as THREE from 'three';
 import type { AreaLight3D, Scene3D } from '../scene3d';
@@ -14,6 +18,7 @@ import type { AreaLight3D, Scene3D } from '../scene3d';
 export const MAX_SAMPLES = 6;
 const SKY_SAMPLES = 2;
 const TILE = 1536;
+const GLOW = 768;
 const COLS = 3;
 const ROWS = 2;
 const GOLDEN = 0.7548776662466927;
@@ -65,6 +70,11 @@ export function lightUniforms() {
     gdMat: { value: Array.from({ length: MAX_SAMPLES }, () => new THREE.Matrix4()) },
     gdTile: { value: Array.from({ length: MAX_SAMPLES }, () => new THREE.Vector4()) },
     gdShadow: { value: null as THREE.Texture | null },
+    /** rgb: light let through by the topmost sheet, a: its height; and world -> map for this pass's direction. */
+    gdGlow: { value: null as THREE.Texture | null },
+    gdGlowMat: { value: new THREE.Matrix4() },
+    gdGlowOn: { value: 0 },
+    gdGlowTexel: { value: 0.2 },
     gdBias: { value: 0.01 },
     gdTexel: { value: 0.1 },
     gdBounce: { value: new THREE.Vector3() },
@@ -83,6 +93,7 @@ export type LightUniforms = ReturnType<typeof lightUniforms>;
 export class SampledLights {
   readonly u: LightUniforms = lightUniforms();
   private rt: THREE.WebGLRenderTarget;
+  private glow: THREE.WebGLRenderTarget | null = null;
   private cam = new THREE.Camera();
   private skyScale: [number, number, number] = [1, 1, 1];
   private skyKey = '';
@@ -99,7 +110,7 @@ export class SampledLights {
   }
 
   get bytes(): number {
-    return TILE * COLS * TILE * ROWS * 5;
+    return TILE * COLS * TILE * ROWS * 5 + (this.glow ? GLOW * GLOW * 12 : 0);
   }
 
   /** The sky's samples are scaled so that a flat face-up sheet gets exactly the rig's ambient light on average. */
@@ -118,8 +129,11 @@ export class SampledLights {
     for (let c = 0; c < 3; c++) this.skyScale[c] = sum[c] > 1e-6 ? Math.max(0, sh[c] + sh[6 + c] + 2 * sh[18 + c]) / sum[c] : 1;
   }
 
-  /** Chooses the light samples of pass `i` and draws their shadow maps for what is seen inside `view` (world mm, card plane). */
-  pass(gl: THREE.WebGLRenderer, casters: THREE.Scene, s: Scene3D, i: number, view: Bounds2): void {
+  /**
+   * Chooses the light samples of pass `i` and draws their shadow maps for what is seen inside `view` (world mm, card plane).
+   * `glows`: the sheets with what they let through (null when all are opaque).
+   */
+  pass(gl: THREE.WebGLRenderer, casters: THREE.Scene, s: Scene3D, i: number, view: Bounds2, glows: THREE.Scene | null = null): void {
     const { u } = this;
     this.calibrate(s.ambientSh);
     const lamps = s.lights.slice(0, MAX_SAMPLES - SKY_SAMPLES);
@@ -159,6 +173,25 @@ export class SampledLights {
       gl.clear(false, true, false);
       gl.render(casters, this.cam);
     }
+    u.gdGlowOn.value = glows ? 1 : 0;
+    if (glows) {
+      if (!this.glow) {
+        this.glow = new THREE.WebGLRenderTarget(GLOW, GLOW, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false });
+        u.gdGlow.value = this.glow.texture;
+      }
+      const [px, py] = disc(...sample2(i, 13));
+      const P = { x: px, y: py, z: Math.sqrt(Math.max(0.01, 1 - px * px - py * py)), w: 0 };
+      planeProjection(this.cam.projectionMatrix, P, b, z0, top, -1.5);
+      this.cam.projectionMatrixInverse.copy(this.cam.projectionMatrix).invert();
+      u.gdGlowMat.value.copy(this.cam.projectionMatrix);
+      u.gdGlowTexel.value = (texel * TILE) / GLOW;
+      const was = gl.getClearColor(new THREE.Color()), alpha = gl.getClearAlpha();
+      gl.setClearColor(0x000000, 0);
+      gl.setRenderTarget(this.glow);
+      gl.clear(true, true, false);
+      gl.render(glows, this.cam);
+      gl.setClearColor(was, alpha);
+    }
     gl.autoClear = autoClear;
   }
 
@@ -184,6 +217,7 @@ export class SampledLights {
   }
 
   dispose(): void {
+    this.glow?.dispose();
     this.rt.depthTexture?.dispose();
     this.rt.dispose();
   }

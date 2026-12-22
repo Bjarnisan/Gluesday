@@ -26,6 +26,8 @@ export interface PaperPbr {
   /** Orange peel of the coating: slope, and cell size. */
   peelSlope: number;
   peelMm: number;
+  /** RMS slope of the gentle waves of a glued photo print (~18 mm): they break the mirror picture of a lamp into patches. */
+  waveSlope: number;
   /** Roughness spread with formation (gloss mottle), relative. */
   glossMottle: number;
   /** Relief: crossing fibres and felt tooth. `*Diffuse` is what is left of it for diffuse light, which spreads inside the sheet. */
@@ -131,6 +133,7 @@ export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { th
     coatRoughness: paper.id === 'glossy-photo' ? 0.07 : 0.16,
     peelSlope: plain ? 0 : s.peel,
     peelMm: s.formMm * 0.45,
+    waveSlope: !plain && paper.id === 'glossy-photo' ? 0.1 : 0,
     glossMottle: plain ? 0 : s.glossMottle,
     fibreScale,
     fibreSlope: metal > 0 || isGlitter ? 0 : 0.01 + 0.3 * fibre,

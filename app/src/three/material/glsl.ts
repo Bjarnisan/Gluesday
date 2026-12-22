@@ -6,7 +6,7 @@
  * and only the diffuse law and the surface inputs are ours. The price is a fixed three version: every splice
  * checks its anchor and throws with a clear message when three changed (patchShader; unit test in __tests__).
  *
- * Defines: P_WALL, P_ALBEDO, P_INK, P_COPY (photocopy toner), P_SCREEN, P_THIN, P_SEE, P_CRUMPLE, P_FLAKES, P_BACKINK, P_FIELDS, P_TORN, P_WEAR, P_EDGE
+ * Defines: P_WALL, P_ALBEDO, P_INK, P_COPY (photocopy toner), P_SCREEN, P_THIN, P_SEE, P_CRUMPLE, P_WAVE, P_FLAKES, P_BACKINK, P_FIELDS, P_TORN, P_WEAR, P_EDGE
  * (needs aEdgeMm), P_NO_ENV_DIFFUSE.
  */
 import { ShaderChunk } from 'three';
@@ -75,6 +75,9 @@ uniform float pBehindSrgb;
 #ifdef P_CRUMPLE
 uniform sampler2D pCrumpleTex;
 uniform vec2 pCrumple;     // tile mm, slope
+#endif
+#ifdef P_WAVE
+uniform vec2 pWave;        // tile mm, slope
 #endif
 #ifdef P_FLAKES
 uniform vec2 pFlake;       // size mm, tilt RMS
@@ -400,6 +403,9 @@ const FRAG_SURFACE = /* glsl */ `
       sP += sC * pCrumple.y;
     #endif
     pCoatA2 = pCoat.y * pCoat.y * pRest( tP, pSlope( tP ) );
+    #ifdef P_WAVE
+      sP += pSlope( texture2D( pToothTex, mm / pWave.x + pOffset.zw ) ) * pWave.y;
+    #endif
     pCoatN = normalize( normal - gX * sP.x - gY * sP.y );
     // mirror fraction of the coating: near zero looking straight down on magazine paper, large at grazing (Oittinen 1981)
     float q = 22.848 * pCoat.x * NV;
@@ -463,8 +469,14 @@ const FRAG_SEE = /* glsl */ `
     below += pBehindSrgb > 0.5 ? mix( c / 12.92, pow( ( c + 0.055 ) / 1.055, vec3( 2.4 ) ), step( 0.04045, c ) ) : c;
   }
   below /= 16.0;
-  // light goes back and forth between the sheet and what it lies on
-  totalDiffuse += below * pSeeT / ( 1.0 - diffuseColor.rgb * min( below / pSee.x, 0.9 ) );
+  // light goes back and forth between the sheet and what it lies on. What is lit down there: this sheet's own glow and some bounce
+  #ifdef GD_LIT
+    vec3 lit = gdAll * pTrans + gdKeep;
+    pSeeT = pTrans * pTrans * gdAll / max( lit, vec3( 1e-3 ) );
+  #else
+    vec3 lit = vec3( pSee.x );
+  #endif
+  totalDiffuse += below * pSeeT / ( 1.0 - diffuseColor.rgb * min( below / max( lit, vec3( 1e-3 ) ), 0.9 ) );
 }
 #endif
 `;

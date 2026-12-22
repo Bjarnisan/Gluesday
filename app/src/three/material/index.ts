@@ -128,6 +128,10 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
     uniforms.pCrumpleTex = { value: p.facets ? facetTexture() : t.crumple };
     uniforms.pCrumple = { value: new Vector2(p.facets ? tiles.facets(p.crumpleMm) : tiles.crumple(p.crumpleMm), p.crumpleSlope) };
   }
+  if (p.waveSlope > 0) {
+    defines.P_WAVE = '';
+    uniforms.pWave = { value: new Vector2(tiles.tooth(18), p.waveSlope) };
+  }
   if (p.flakeMm > 0) {
     defines.P_FLAKES = '';
     uniforms.pFlake = { value: new Vector2(p.flakeMm, 0.42) };
