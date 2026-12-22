@@ -84,17 +84,18 @@ function roughOutline(project: Project, l: PaperLayer): { rings: Vec2[][]; key: 
 
 /**
  * Describes a piece as cut. With `built` the outline is the real one; without it a rough stand-in (only right for a piece
- * nobody ever saw: callers that can wait for the build should).
+ * nobody ever saw: callers that can wait for the build should). `only`: just these letters.
  */
-export function describePiece(project: Project, layer: PaperLayer, built?: BuiltOutline): PieceDesc | null {
+export function describePiece(project: Project, layer: PaperLayer, built?: BuiltOutline, only?: (key: string) => boolean): PieceDesc | null {
   const look = built?.pieces[0]?.look ?? resolveLook(project, layer);
   const [sx, sy] = cutSize(layer);
   const mm = mmPerPx(project);
   const usable = built && built.buildScale > 0 && built.pieces.some((p) => p.rings.length);
   const kx = usable ? (sx * mm) / built.buildScale : 1;
   const ky = usable ? (sy * mm) / built.buildScale : 1;
-  const parts = usable ? built.pieces.map((p) => ({ key: p.key, rings: p.rings.map((r) => r.map(([x, y]) => [x * kx, y * ky] as Vec2)) })) : roughOutline(project, layer);
+  const all = usable ? built.pieces.map((p) => ({ key: p.key, rings: p.rings.map((r) => r.map(([x, y]) => [x * kx, y * ky] as Vec2)) })) : roughOutline(project, layer);
 
+  const parts = only ? all.filter((p) => only(p.key)) : all;
   const out: DeskOutline = [];
   const colours: RGB[] = [];
   const own = layer.kind === 'text' ? resolveLetterColors(layer) : []; // (the same answer the letters were cut with: spaces do not count)

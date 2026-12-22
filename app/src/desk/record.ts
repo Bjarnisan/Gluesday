@@ -197,10 +197,10 @@ export function recordDesk(prev: Project, next: Project, ctx: RecordContext = {}
   };
   const discard = (l: Layer, letters?: readonly string[]): void => {
     if (!isPaperPiece(l)) return;
-    const of = ctx.outlineOf?.(l.id);
-    const built = letters && of ? { ...of, pieces: of.pieces.filter((p) => letters.includes(/\d+$/.exec(p.key)?.[0] ?? '')) } : of;
+    const outline = ctx.outlineOf?.(l.id);
+    const mine = letters && ((key: string) => letters.includes(/\d+$/.exec(key)?.[0] ?? ''));
     // (the piece itself leaves, at the size it has now: the size it was cut at only says what was trimmed off)
-    const d = describePiece(prev, { ...l, cutScale: undefined }, built);
+    const d = describePiece(prev, { ...l, cutScale: undefined }, outline, mine);
     if (!d) return;
     if (ctx.fell) {
       const ink = inkOn(prev, l);
@@ -208,8 +208,8 @@ export function recordDesk(prev: Project, next: Project, ctx: RecordContext = {}
       // (it lies by itself on the side of the card it came off, not on the pile of what it was cut from: that may be out of sight)
       const card = cardBounds(next), mm = 25.4 / Math.max(1, prev.canvas.dpi);
       const size = letters ? undefined : pieceFootprint(l, prev.canvas.dpi);
-      const g = letters && built?.pieces[0];
-      const x = (l.transform.x + (g?.rings[0]?.[0] ? (g.rings[0][0][0] / (built?.buildScale || 1)) * l.transform.scale : 0)) * mm, y = l.transform.y * mm;
+      const g = mine && outline?.pieces.find((q) => mine(q.key));
+      const x = (l.transform.x + (g?.rings[0]?.[0] ? (g.rings[0][0][0] / (outline?.buildScale || 1)) * l.transform.scale : 0)) * mm, y = l.transform.y * mm;
       const near: [number, number] = [x < card.w / 2 ? -card.clearMm - 12 : card.w + card.clearMm + 12, Math.min(card.h * 0.88, Math.max(card.h * 0.12, y))];
       if (card.hand === 'left') near[0] = card.w - near[0];
       const pile = pileFor(desk.events, `fell:${of}`, near, size ? Math.min(40, (Math.max(size.w, size.h) * mm) / 2) : 9, card, hashSeed(l.seed, of));

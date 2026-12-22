@@ -111,6 +111,8 @@ export async function crumpleShow(seed = randomSeed()): Promise<Outcome | null> 
       check();
       if (!story.sheet) throw story.failed ?? new Error('no sheet');
       stage = new Stage(story.sheet.mat, story.sheet.tris, survey, lookOf(seen));
+      await stage.ready();
+      check();
       performance.mark('cr:picture');
       stage.setCard(picture);
       picture.close();

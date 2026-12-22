@@ -140,6 +140,8 @@ export class Stage {
   private readonly around: number[][];
   /** Lamps per picture; goes down when pictures take too long. */
   samples = 26;
+  /** One sample a pixel instead of four: when fewer lamps were not enough. */
+  private coarse = false;
 
   constructor(mat: Float32Array, private readonly tris: Uint32Array, size: { w: number; h: number }, private readonly look: { sun: V3; share: number; back: V3 }) {
     const gl = this.canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, powerPreference: 'high-performance' });
@@ -180,10 +182,18 @@ export class Stage {
       gl.shaderSource(s, src);
       gl.compileShader(s);
       gl.attachShader(p, s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s) ?? 'shader');
     }
     gl.linkProgram(p);
     return p;
+  }
+  /** Resolves when the little programs are compiled: they are, beside the app, not in its way. */
+  async ready(): Promise<void> {
+    const { gl } = this;
+    const ext = gl.getExtension('KHR_parallel_shader_compile');
+    for (const p of [this.geo, this.depth, this.lamp, this.out]) {
+      while (ext && !gl.isContextLost() && !gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR)) await new Promise((r) => setTimeout(r, 12));
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(p) || 'the crumple show could not be compiled');
+    }
   }
   private texture(format: number, w: number, h: number, filter: number): WebGLTexture {
     const gl = this.gl;
@@ -289,7 +299,7 @@ export class Stage {
     if (gl.isContextLost()) return;
     const W = Math.max(1, Math.round(v.width * v.dpr)), H = Math.max(1, Math.round(v.height * v.dpr));
     if (this.canvas.width !== W || this.canvas.height !== H) (this.canvas.width = W), (this.canvas.height = H);
-    const ss = W * H < 2.6e6 ? 2 : 1;
+    const ss = W * H < 2.6e6 && !this.coarse ? 2 : 1;
     const w = W * ss, h = H * ss;
     const buf = this.buffers(w, h);
     this.mesh(p.pos);
@@ -387,7 +397,9 @@ export class Stage {
 
   /** The picture before this one took `ms` in all: fewer lamps if the film stutters. */
   pace(ms: number): void {
-    if (ms > 70 && this.samples > 10) this.samples = Math.max(10, this.samples - 4);
+    if (ms < 60) return;
+    if (this.samples > 9) this.samples = Math.max(9, Math.round(this.samples * 0.65));
+    else if (ms > 90) this.coarse = true;
   }
 
   dispose(): void {
