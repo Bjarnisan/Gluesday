@@ -43,8 +43,9 @@ const code = (line: string): string => (/^\s*(\*|\/\*\*?)/.test(line) ? '' : lin
  * must convert on the same line.
  */
 const LADDER_PASS_THROUGH: Record<string, RegExp> = {
-  // the handling marks take the ladder value and convert inside imperfections() (checked below)
-  'render/Renderer.ts': /skill:\s*look\.cut\.skill\s*,/,
+  // the handling marks take the ladder value and convert inside imperfections() (checked below);
+  // the lip of a dull knife or punch goes by the level's blade (cut/scale.ts bladeLip)
+  'render/Renderer.ts': /skill:\s*look\.cut\.skill\s*,|bladeLip\('punch', look\.cut\.skill\)/,
   // clear film: how well the sticker was rubbed down is a plain 0..1 of the ladder (sticker/filmContact.ts)
   'build/stickerSource.ts': /filmSkill: src\.look\.cut\.skill/,
   // the cutting mat compares and copies ladder with ladder
