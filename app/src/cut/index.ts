@@ -132,6 +132,7 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
       grainAngle,
       anisotropy,
       grainPullMm: pullMm || undefined,
+      rough,
       paper: src.look.paper.type,
     });
     lineRings = plan ? plan.rings.map((R) => R.pts) : [];
@@ -311,7 +312,9 @@ function dropCrossingHoles(res: CutResult, pxPerMm: number): void {
   );
   const bad = new Set<number>();
   for (const c of cr) if (!c.self && signedArea(rings[c.ri]) < 0) bad.add(c.ri);
-  if (bad.size) res.rings = rings.filter((_r, i) => !bad.has(i));
+  if (!bad.size) return;
+  res.rings = rings.filter((_r, i) => !bad.has(i));
+  if (res.front) res.front = res.front.filter((_r, i) => !bad.has(i));
 }
 
 type RingTool = (ring: Ring, ctx: ToolContext) => { ring: Ring; slits: CutResult['slits']; creases?: CutResult['creases'] };

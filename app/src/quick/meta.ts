@@ -3,7 +3,7 @@ import { STOCK, type Stock } from '../model/occasions';
 import type { LevelId } from '../model/compositionRecipes';
 import { groupIndex } from '../model/groups';
 import type { ID, Layer, Project } from '../model/types';
-import { composeCard, type QuickEdit, type QuickInput, type QuickMeta, type QuickPart, type QuickPhoto } from './composeCard';
+import { BLURRED_DPI, composeCard, SOFT_DPI, type QuickEdit, type QuickInput, type QuickMeta, type QuickPart, type QuickPhoto } from './composeCard';
 import { motifRing } from './motifs';
 import { greetingOf, QUICK_THEMES } from './themes';
 
@@ -46,7 +46,7 @@ export function quickOf(project: { quick?: unknown }): QuickMeta | null {
   const edits: Record<string, QuickEdit> = {};
   for (const [role, v] of Object.entries(obj(q.edits) ?? {})) {
     const e = readEdit(v);
-    if (e && /^(hero|photo|(small|fine|words)[0-9]{1,3})$/.test(role)) edits[role] = e;
+    if (e && /^(hero|photo|note|(small|fine|words)[0-9]{1,3})$/.test(role)) edits[role] = e;
   }
   const parts = (Array.isArray(q.parts) ? q.parts : []).flatMap((v): QuickPart[] => {
     const p = obj(v);
@@ -73,6 +73,15 @@ export function photoOf(project: Project): QuickPhoto | null {
   if (!p || !asset) return null;
   const mask = p.mask ? project.assets[p.mask] : undefined;
   return { asset, ...(mask && p.box ? { cutout: { mask, box: p.box } } : {}), ...(p.whole ? { whole: true } : {}) };
+}
+
+/** How the photo will look on paper at the size it has now, by its dots per inch. */
+export function photoOnPaper(project: Project): 'fine' | 'soft' | 'blurred' {
+  const ids = quickOf(project)?.parts.find((p) => p.role === 'photo')?.ids ?? [];
+  const l = project.layers.find((x) => x.kind === 'image' && ids.includes(x.id));
+  const dpi = l?.kind === 'image' ? project.canvas.dpi / l.sourceScale : Infinity;
+  // a hair under is not worth a word
+  return dpi < BLURRED_DPI ? 'blurred' : dpi < SOFT_DPI * 0.97 ? 'soft' : 'fine';
 }
 
 /** What composeCard needs to make this card again; with changes on top it is how every choice works. */

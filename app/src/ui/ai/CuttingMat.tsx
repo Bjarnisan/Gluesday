@@ -902,7 +902,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
                 {textOk && (
                   <Setting level="more">
                   <div className="cm-row cm-find">
-                    <TextInput value={findText} onChange={setFindText} placeholder="Describe it: “the red bauble”" onEnter={onFind} />
+                    <TextInput value={findText} onChange={setFindText} placeholder="Describe it: “the red ball”" onEnter={onFind} />
                     <Button size="sm" onClick={onFind} disabled={!findText.trim() || !!aiBusy}>
                       Find
                     </Button>

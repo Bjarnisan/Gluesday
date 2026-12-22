@@ -177,19 +177,21 @@ export function discardScraps(ev: DiscardEvent): ScrapShape[] {
   if (!pieces.length) return [];
   const total = pieces.reduce((s, p) => s + paperArea(p), 0);
   const far = ev.far ? { far: ev.far } : {};
+  // (what it carries whichever way it lies: the mirroring and what was drawn on it)
+  const flip = { ...(ev.flip ? { flip: true } : {}), ...(ev.ink ? { ink: ev.ink } : {}) };
   if (ev.how === 'ball') return finish(ev, ev.paper, ev.tool, [{ kind: 'ball', rings: [ballRing(total, thicknessOf(ev.paper.t), ev.sd)], span: 'none', side: 'piece' }], () => far);
   // a sticker folds onto itself, sticky side in: a wad much smaller than a paper ball
   if (ev.how === 'wad') return finish(ev, ev.paper, ev.tool, [{ kind: 'wad', rings: [ballRing(total * 0.45, 0.1, ev.sd)], span: 'none', side: 'piece' }]);
   // torn on its way off: the outlines are already what came off, only the torn edge is left to mark
   if (ev.torn && (ev.how === 'aside' || ev.how === 'ripped')) {
     const kind: ScrapKind = ev.how === 'ripped' ? 'half' : 'piece';
-    return finish(ev, ev.paper, ev.tool, pieces.map((rings, part): Raw => ({ kind, rings, span: 'all', side: 'piece', part })), (r) => ({ rip: ripSpans(r.rings, awayFrom(ev.torn!)) }));
+    return finish(ev, ev.paper, ev.tool, pieces.map((rings, part): Raw => ({ kind, rings, span: 'all', side: 'piece', part })), (r) => ({ rip: ripSpans(r.rings, awayFrom(ev.torn!)), ...flip }));
   }
   if (ev.how === 'ripped') {
     const raw = pieces.flatMap((p, part) => ripPiece(p, hashSeed(ev.sd, 'rip', part)).map((rings): Raw => ({ kind: 'half', rings, span: 'all', side: 'piece', part })));
-    return finish(ev, ev.paper, ev.tool, raw, (r) => ({ rip: ripSpans(r.rings, keptFrom(pieces[r.part ?? 0])) }));
+    return finish(ev, ev.paper, ev.tool, raw, (r) => ({ rip: ripSpans(r.rings, keptFrom(pieces[r.part ?? 0])), ...flip }));
   }
-  return finish(ev, ev.paper, ev.tool, pieces.map((rings, part): Raw => ({ kind: ev.how === 'scattered' ? 'letter' : 'piece', rings, span: 'all', side: 'piece', part })));
+  return finish(ev, ev.paper, ev.tool, pieces.map((rings, part): Raw => ({ kind: ev.how === 'scattered' ? 'letter' : 'piece', rings, span: 'all', side: 'piece', part })), () => flip);
 }
 
 /** The backing a sticker left: a die-cut one a little bigger than the sticker, or a corner of the sheet with a gap (kiss-cut). */

@@ -4,7 +4,8 @@ import type { ID, Layer, Project } from '../model/types';
 import { useStore } from '../state/store';
 import { composeCard, movePart, shows, type QuickEdit, type QuickInput, type QuickPart, type QuickProject } from './composeCard';
 import { inputOf, isAsMade, quickOf } from './meta';
-import { MIXED, NATURAL } from './motifs';
+import { FIXED, MIXED, NATURAL } from './motifs';
+import { ensureNote } from './note';
 import { greetingOf, themeById, type GreetingLang } from './themes';
 
 const project = (): Project => useStore.getState().project;
@@ -36,7 +37,11 @@ export async function change(patch: Partial<QuickInput>, label: string): Promise
   const before = project(), input = inputOf(before);
   if (!input) return false;
   if (!isAsMade(before) && !(await askFirst())) return false;
-  replaceCard(composeCard({ ...input, ...patch }), label);
+  const next = composeCard({ ...input, ...patch });
+  await ensureNote(next);
+  // something else was done while the note was drawn: go on from that card
+  if (project() !== before) return change(patch, label);
+  replaceCard(next, label);
   return true;
 }
 
@@ -75,6 +80,7 @@ const editOne = (role: string, more: QuickEdit): Record<string, QuickEdit> => {
 
 /** The colours a shape can have on this card, its usual ones first. */
 export function coloursFor(theme: string, shape: string, on: string): Stock[] {
+  if (FIXED[shape]) return [FIXED[shape]];
   const o = themeById(theme).occasion;
   return [...new Set<Stock>([...(NATURAL[shape] ?? MIXED[shape] ?? []), ...o.colours])].filter((c) => shows(STOCK[c], on, 1.35));
 }

@@ -60,16 +60,17 @@ export function sampleInside(f: InsideField, x: number, y: number): number {
 /**
  * Local half width (px) at outline point (x, y) with outward normal (nx, ny): max of D along the
  * inward ray, capped at maxPx (we only need to know widths up to the point where a clamp stops
- * mattering).
+ * mattering). `fromOutside`: the point may lie outside the paper (a tear that wandered off its line): march on until the ray
+ * enters it. Without it such a point counts as (almost) no width.
  */
-export function halfWidthAt(f: InsideField, x: number, y: number, nx: number, ny: number, maxPx: number): number {
+export function halfWidthAt(f: InsideField, x: number, y: number, nx: number, ny: number, maxPx: number, fromOutside = false): number {
   const step = Math.max(0.5 * f.cell, 0.5);
   let best = Math.max(0, sampleInside(f, x, y));
   // the cheap way out: a point deep inside already has a big half width
   for (let t = step; t <= maxPx * 1.05 + step; t += step) {
     const v = sampleInside(f, x - nx * t, y - ny * t);
     if (v > best) best = v;
-    else if (v < best - 1.5 * step || v <= -f.cell * 0.5) break; // crossed the medial axis / left the paper
+    else if (!(fromOutside && best <= 0) && (v < best - 1.5 * step || v <= -f.cell * 0.5)) break; // crossed the medial axis / left the paper
     if (best >= maxPx) return maxPx;
   }
   return Math.min(maxPx, Math.max(best, 0.5 * f.cell));
@@ -86,7 +87,7 @@ export function ringHalfWidths(
   nrm: readonly Vec2[],
   spacing: number,
   maxPx: number,
-  opts: { stride?: number; minWinPx?: number } = {},
+  opts: { stride?: number; minWinPx?: number; fromOutside?: boolean } = {},
 ): Float64Array {
   const n = pts.length;
   const out = new Float64Array(n);
@@ -94,7 +95,7 @@ export function ringHalfWidths(
   const stride = Math.max(1, Math.min(opts.stride ?? 1, Math.floor(n / 4) || 1));
   const idx: number[] = [];
   for (let i = 0; i < n; i += stride) idx.push(i);
-  const vals = idx.map((i) => halfWidthAt(f, pts[i][0], pts[i][1], nrm[i][0], nrm[i][1], maxPx));
+  const vals = idx.map((i) => halfWidthAt(f, pts[i][0], pts[i][1], nrm[i][0], nrm[i][1], maxPx, opts.fromOutside));
   for (let k = 0; k < idx.length; k++) {
     const i0 = idx[k], i1 = k + 1 < idx.length ? idx[k + 1] : n;
     const v0 = vals[k], v1 = vals[(k + 1) % idx.length];

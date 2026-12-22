@@ -27,7 +27,8 @@ const TRIES = 12;
 
 const STACKS: ReadonlySet<ScrapKind> = new Set(['sheet', 'piece', 'liner']);
 const THROWN: ReadonlySet<ScrapKind> = new Set(['ball', 'wad']);
-const FLIPS: ReadonlySet<ScrapKind> = new Set(['sheet', 'piece', 'liner', 'snip', 'strip', 'hole', 'half', 'letter']);
+// (a deleted piece is watched on its way there and lands the side it left with: only offcuts may fall face down)
+const FLIPS: ReadonlySet<ScrapKind> = new Set(['sheet', 'liner', 'snip', 'strip', 'hole']);
 
 /** Half width and height of a scrap turned by `rot` either way: the same for a scrap and its mirror image. */
 export function halfExtent(rings: readonly (readonly Vec2[])[], rot: number): [number, number] {

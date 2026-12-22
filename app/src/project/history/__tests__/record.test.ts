@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createImageLayer } from '../../../model/factory';
 import type { Project } from '../../../model/types';
 import { normalizeProject } from '../../zip';
 import { deepEqualJson } from '../diff';
-import type { AutosaveHistoryV1, HistoryEntryV2 } from '../format';
+import { RESTORE_TIME_BUDGET_MS, type AutosaveHistoryV1, type HistoryEntryV2 } from '../format';
 import { encodeRecordHistory, recordHistoryCacheStats, restoreRecordHistory, summarizeRecordHistory } from '../record';
 import { meta, ordinaryEdits, Sim, smallCard, type AnyObj } from './helpers';
 
@@ -24,6 +24,27 @@ const sameEntries = (got: HistoryEntryV2<Project>[], want: HistoryEntryV2<Projec
     expect(deepEqualJson(got[i].project, normalizeProject(structuredClone(want[i].project)))).toBe(true);
   }
 };
+
+// restoring gives up after RESTORE_TIME_BUDGET_MS of real time: on a busy computer one pause was enough to fail these tests
+let clock = 0;
+beforeEach(() => {
+  clock = 0;
+  vi.spyOn(performance, 'now').mockImplementation(() => clock);
+});
+afterEach(() => void vi.restoreAllMocks());
+
+describe('record codec: a computer that stands still for a moment', () => {
+  it('gives the card itself, without the steps, and says so', () => {
+    const sim = edited();
+    const enc = encodeRecordHistory(sim.project, sim.past, sim.future, { assetSize: size });
+    const rec = structuredClone({ project: sim.project, history: enc.history });
+    let reads = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (reads++ ? RESTORE_TIME_BUDGET_MS + 1 : 0));
+    const r = restoreRecordHistory(rec, 0, { isRegistered: all });
+    expect(r.problems).toEqual(['undo step 1: restoring took too long, older steps left out', 'redo step 1: restoring took too long, older steps left out']);
+    expect(deepEqualJson(r.project, normalizeProject(structuredClone(sim.project)))).toBe(true);
+  });
+});
 
 describe('record codec: autosave -> IndexedDB (structured clone) -> restore', () => {
   it('round trip at offset 0', () => {

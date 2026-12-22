@@ -1,0 +1,301 @@
+/**
+ * CPU generators of the tileable paper height fields. Pure and seeded: no DOM, no GPU, so they run in unit tests and give the
+ * same bytes on every machine. Every field is periodic (index arithmetic wraps), n is always a power of two.
+ */
+
+export function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function gauss(r: () => number): number {
+  return Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(6.283185307 * r());
+}
+
+/** Periodic gradient noise with fx x fy cells per tile, added to `out` with amplitude amp. */
+export function addNoise(out: Float32Array, n: number, fx: number, fy: number, amp: number, rnd: () => number): void {
+  const gx = new Float32Array(fx * fy);
+  const gy = new Float32Array(fx * fy);
+  for (let i = 0; i < gx.length; i++) {
+    const a = rnd() * 6.283185307;
+    gx[i] = Math.cos(a);
+    gy[i] = Math.sin(a);
+  }
+  const xi = new Int32Array(n);
+  const xf = new Float32Array(n);
+  const xu = new Float32Array(n);
+  for (let x = 0; x < n; x++) {
+    const u = ((x + 0.5) * fx) / n;
+    xi[x] = Math.floor(u);
+    const f = u - xi[x];
+    xf[x] = f;
+    xu[x] = f * f * f * (f * (f * 6 - 15) + 10);
+  }
+  for (let y = 0; y < n; y++) {
+    const v = ((y + 0.5) * fy) / n;
+    const y0 = Math.floor(v);
+    const b = v - y0;
+    const vb = b * b * b * (b * (b * 6 - 15) + 10);
+    const r0 = (y0 % fy) * fx;
+    const r1 = ((y0 + 1) % fy) * fx;
+    for (let x = 0; x < n; x++) {
+      const x0 = xi[x] % fx;
+      const x1 = (x0 + 1) % fx;
+      const a = xf[x];
+      const p00 = gx[r0 + x0] * a + gy[r0 + x0] * b;
+      const p10 = gx[r0 + x1] * (a - 1) + gy[r0 + x1] * b;
+      const p01 = gx[r1 + x0] * a + gy[r1 + x0] * (b - 1);
+      const p11 = gx[r1 + x1] * (a - 1) + gy[r1 + x1] * (b - 1);
+      const t0 = p00 + (p10 - p00) * xu[x];
+      const t1 = p01 + (p11 - p01) * xu[x];
+      out[y * n + x] += amp * (t0 + (t1 - t0) * vb);
+    }
+  }
+}
+
+/** Periodic box blur (radius r px), twice: close to a gaussian of sigma ~0.82 r. */
+export function blur(src: Float32Array, n: number, r: number): Float32Array {
+  let a = src;
+  const m = n - 1;
+  const k = 1 / (2 * r + 1);
+  for (let pass = 0; pass < 2; pass++) {
+    const h = new Float32Array(n * n);
+    for (let y = 0; y < n; y++) {
+      const o = y * n;
+      let s = 0;
+      for (let i = -r; i <= r; i++) s += a[o + (i & m)];
+      for (let x = 0; x < n; x++) {
+        h[o + x] = s * k;
+        s += a[o + ((x + r + 1) & m)] - a[o + ((x - r) & m)];
+      }
+    }
+    const v = new Float32Array(n * n);
+    const col = new Float32Array(n);
+    for (let i = -r; i <= r; i++) {
+      const o = (i & m) * n;
+      for (let x = 0; x < n; x++) col[x] += h[o + x];
+    }
+    for (let y = 0; y < n; y++) {
+      const add = ((y + r + 1) & m) * n;
+      const sub = ((y - r) & m) * n;
+      const o = y * n;
+      for (let x = 0; x < n; x++) {
+        v[o + x] = col[x] * k;
+        col[x] += h[add + x] - h[sub + x];
+      }
+    }
+    a = v;
+  }
+  return a;
+}
+
+export interface FibreOpts {
+  count: number;
+  /** length range and radius, px */ minLen: number;
+  maxLen: number;
+  radius: number;
+  /** fade-in at the ends, px */ taper?: number;
+  /** spread of the angle around the machine direction (+x), rad; a third of the fibres lie anywhere */ spread: number;
+  /** how deep the pile is, in fibre radii */ depth: number;
+}
+
+/**
+ * Fibres laid over each other: every fibre is a gently bent tube at its own depth, the surface is the highest one.
+ * Gives the crossing-hair relief of the raking-light photo (references/14 raking-light__coin-emboss-white-paper).
+ */
+export function layFibres(n: number, o: FibreOpts, rnd: () => number): Float32Array {
+  const h = new Float32Array(n * n);
+  const m = n - 1;
+  const R = Math.max(1, Math.ceil(o.radius));
+  const taper = o.taper ?? 6;
+  const ir2 = 1 / (o.radius * o.radius);
+  for (let i = 0; i < o.count; i++) {
+    let x = rnd() * n;
+    let y = rnd() * n;
+    let a = rnd() < 0.33 ? rnd() * 3.14159265 : gauss(rnd) * o.spread;
+    const len = o.minLen + (o.maxLen - o.minLen) * rnd() * rnd();
+    const bend = (gauss(rnd) * 0.9) / len;
+    const z = rnd() * o.depth;
+    const steps = Math.ceil(len);
+    for (let s = 0; s < steps; s++) {
+      a += bend;
+      x += Math.cos(a);
+      y += Math.sin(a);
+      const cx = Math.round(x);
+      const cy = Math.round(y);
+      const end = Math.min(1, Math.min(s + 0.5, steps - s) / taper);
+      for (let dy = -R; dy <= R; dy++) {
+        const row = ((cy + dy) & m) * n;
+        const ey = cy + dy - y;
+        for (let dx = -R; dx <= R; dx++) {
+          const ex = cx + dx - x;
+          const d = 1 - (ex * ex + ey * ey) * ir2;
+          if (d <= 0) continue;
+          const v = z + d * end;
+          const p = row + ((cx + dx) & m);
+          if (v > h[p]) h[p] = v;
+        }
+      }
+    }
+  }
+  return h;
+}
+
+/** Sparse strokes with soft edges (light fibres, dark shives): coverage 0..1. */
+export function strokes(n: number, count: number, minLen: number, maxLen: number, radius: number, rnd: () => number): Float32Array {
+  return layFibres(n, { count, minLen, maxLen, radius, spread: 0.8, depth: 0, taper: 1.5 }, rnd);
+}
+
+/**
+ * Crumple: at four sizes, the lower envelope of shallow bowls around scattered points. Two bowls meet in a straight, sharp
+ * crease, and inside a facet the slope changes evenly, so every facet is a gradient (references/08
+ * metallic-foil__crinkled-flattened-foil). Every other size is turned over: ridges as well as valleys.
+ */
+export function crumpleHeight(n: number, rnd: () => number): Float32Array {
+  const h = new Float32Array(n * n);
+  // creases wander a little; without this the facets look like cut glass
+  const wx = new Float32Array(n * n);
+  const wy = new Float32Array(n * n);
+  for (const [w, k, a] of [[wx, 5, 0.09], [wy, 5, 0.09], [wx, 14, 0.03], [wy, 14, 0.03]] as const) addNoise(w, n, k, k, a, rnd);
+  [3, 5, 9, 16].forEach((c, level) => {
+    const px = new Float32Array(c * c);
+    const py = new Float32Array(c * c);
+    const lift = new Float32Array(c * c);
+    for (let i = 0; i < px.length; i++) {
+      px[i] = rnd();
+      py[i] = rnd();
+      lift[i] = rnd() * 0.3;
+    }
+    const amp = ((level & 1 ? -1 : 1) * [1, 0.9, 0.6, 0.3][level]) / c;
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        const v = (y / n + wy[y * n + x]) * c;
+        const cy = Math.floor(v);
+        const u = (x / n + wx[y * n + x]) * c;
+        const cx = Math.floor(u);
+        let best = 99;
+        for (let j = -1; j <= 1; j++) {
+          for (let i = -1; i <= 1; i++) {
+            const k = ((cy + j + 2 * c) % c) * c + ((cx + i + 2 * c) % c);
+            const dx = cx + i + px[k] - u;
+            const dy = cy + j + py[k] - v;
+            const d = dx * dx + dy * dy + lift[k];
+            if (d < best) best = d;
+          }
+        }
+        h[y * n + x] += amp * best;
+      }
+    }
+  });
+  return h;
+}
+/**
+ * A sheet crumpled into a ball and flattened again: flat facets between straight folds, at three sizes (references/05
+ * crumpled__white-paper-reflattened-facets). A jittered grid of heights, each cell split along a random diagonal (more jitter would make slivers so steep that they outweigh all other facets).
+ */
+export function facetHeight(n: number, cells: number, rnd: () => number): Float32Array {
+  const h = new Float32Array(n * n);
+  [1, 2.2, 4.5].forEach((k, level) => {
+    const c = Math.round(cells * k);
+    const px = new Float32Array(c * c), py = new Float32Array(c * c), z = new Float32Array(c * c);
+    for (let i = 0; i < z.length; i++) {
+      px[i] = (rnd() - 0.5) * 0.44;
+      py[i] = (rnd() - 0.5) * 0.44;
+      z[i] = ((rnd() - 0.5) * [1, 0.7, 0.45][level]) / c;
+    }
+    const layer = new Float32Array(n * n);
+    const s = n / c;
+    const vert = (i: number, j: number): [number, number, number] => {
+      const q = ((j + c) % c) * c + ((i + c) % c);
+      return [(i + px[q]) * s, (j + py[q]) * s, z[q]];
+    };
+    const fill = (a: number[], b: number[], d: number[]) => {
+      const area = (b[0] - a[0]) * (d[1] - a[1]) - (d[0] - a[0]) * (b[1] - a[1]);
+      if (Math.abs(area) < 1e-6) return;
+      for (let y = Math.floor(Math.min(a[1], b[1], d[1])); y <= Math.max(a[1], b[1], d[1]); y++) {
+        for (let x = Math.floor(Math.min(a[0], b[0], d[0])); x <= Math.max(a[0], b[0], d[0]); x++) {
+          const u = ((x - a[0]) * (d[1] - a[1]) - (d[0] - a[0]) * (y - a[1])) / area;
+          const v = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / area;
+          if (u < -1e-4 || v < -1e-4 || u + v > 1.0001) continue;
+          layer[((y + n) % n) * n + ((x + n) % n)] = a[2] + u * (b[2] - a[2]) + v * (d[2] - a[2]);
+        }
+      }
+    };
+    for (let j = 0; j < c; j++) {
+      for (let i = 0; i < c; i++) {
+        const [a, b, d, e] = [vert(i, j), vert(i + 1, j), vert(i, j + 1), vert(i + 1, j + 1)];
+        if (rnd() < 0.5) {
+          fill(a, b, e);
+          fill(a, e, d);
+        } else {
+          fill(a, b, d);
+          fill(b, e, d);
+        }
+      }
+    }
+    for (let i = 0; i < h.length; i++) h[i] += layer[i];
+  });
+  return h;
+}
+
+/** Slopes are stored as (value * 127 + 128) / 255 with this many RMS units at full scale. */
+export const SLOPE_RANGE = 4;
+/** Full scale of the squared slope length (RMS units squared; its mean is 1). */
+export const MOMENT_RANGE = 8;
+
+/**
+ * Packs a height field as RGBA8: RG slope (unit RMS of the vector length), B squared slope length, A height (mean 0.5,
+ * SD 1/6). B is what makes the material stable at every zoom: a mip level averages it, and what the averaged slope no longer
+ * explains goes into the roughness (LEAN mapping, Olano & Baker 2010).
+ */
+export function packRelief(h: Float32Array, n: number): Uint8Array<ArrayBuffer> {
+  const m = n - 1;
+  const sx = new Float32Array(n * n);
+  const sy = new Float32Array(n * n);
+  let s2 = 0;
+  let mean = 0;
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const p = y * n + x;
+      const a = (h[y * n + ((x + 1) & m)] - h[y * n + ((x - 1) & m)]) * 0.5;
+      const b = (h[((y + 1) & m) * n + x] - h[((y - 1) & m) * n + x]) * 0.5;
+      sx[p] = a;
+      sy[p] = b;
+      s2 += a * a + b * b;
+      mean += h[p];
+    }
+  }
+  mean /= n * n;
+  let v = 0;
+  for (let i = 0; i < h.length; i++) v += (h[i] - mean) ** 2;
+  const ih = 1 / (6 * Math.sqrt(v / (n * n)) || 1);
+  const is = 1 / (Math.sqrt(s2 / (n * n)) || 1);
+  const out = new Uint8Array(n * n * 4);
+  const lim = SLOPE_RANGE * 0.7;
+  for (let i = 0; i < h.length; i++) {
+    const a = Math.max(-lim, Math.min(lim, sx[i] * is));
+    const b = Math.max(-lim, Math.min(lim, sy[i] * is));
+    out[i * 4] = Math.round((a / SLOPE_RANGE) * 127 + 128);
+    out[i * 4 + 1] = Math.round((b / SLOPE_RANGE) * 127 + 128);
+    out[i * 4 + 2] = Math.min(255, Math.round(((a * a + b * b) / MOMENT_RANGE) * 255));
+    out[i * 4 + 3] = Math.max(0, Math.min(255, Math.round((0.5 + (h[i] - mean) * ih) * 255)));
+  }
+  return out;
+}
+
+/** Mean 0.5, SD 1/6, 8 bit. */
+export function packScalar(h: Float32Array, out: Uint8Array, ch: number): void {
+  let mean = 0;
+  for (let i = 0; i < h.length; i++) mean += h[i];
+  mean /= h.length;
+  let v = 0;
+  for (let i = 0; i < h.length; i++) v += (h[i] - mean) ** 2;
+  const k = 1 / (6 * Math.sqrt(v / h.length) || 1);
+  for (let i = 0; i < h.length; i++) out[i * 4 + ch] = Math.max(0, Math.min(255, Math.round((0.5 + (h[i] - mean) * k) * 255)));
+}

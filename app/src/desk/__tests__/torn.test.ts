@@ -1,6 +1,7 @@
 /** A piece that tears on its way off lies on the desk as it came off: bitten, or in two halves beside each other. */
 import { describe, expect, it } from 'vitest';
-import { createProject, createShapeLayer } from '../../model/factory';
+import { packStroke } from '../../build/drawing';
+import { createProject, createShapeLayer, createTextLayer } from '../../model/factory';
 import { grainAngleFor } from '../../model/grain';
 import type { Project } from '../../model/types';
 import { chooseOutcome } from '../../fx/outcome';
@@ -31,7 +32,8 @@ function tearing(kind: 'small' | 'half', flipX = false): { p: Project; event: Di
   throw new Error(`no ${kind} rip in 400 cards`);
 }
 
-const area = (e: DiscardEvent): number => unpackOutline(e.out).reduce((s, r) => s + paperArea(r), 0);
+const areaOf = (out: DiscardEvent['out']): number => unpackOutline(out).reduce((s, r) => s + paperArea(r), 0);
+const area = (e: DiscardEvent): number => areaOf(e.out);
 
 /** The same delete as the animation plans it, from the outline on the card. */
 function planned(p: Project, kind: 'small' | 'half'): ReturnType<typeof planPiece> {
@@ -60,6 +62,29 @@ describe('a torn piece on the desk', () => {
       expect(normalizeDesk(next.desk)?.events).toContainEqual(event);
     });
   }
+
+  it('a deleted piece lands the side, the size and the way round it left with, and keeps what was drawn on it', () => {
+    for (let i = 0; i < 40; i++) {
+      const p = createProject();
+      const l = createShapeLayer(p, 'rect');
+      l.id = `drawn${i}`;
+      l.transform = { ...l.transform, flipX: true };
+      l.cutScale = l.transform.scale / 2; // (made bigger since it was cut: the piece is its present size)
+      const pen = createTextLayer(p, ' ');
+      pen.written = { v: 1, tool: 'felt', strokes: [{ ...packStroke('felt', '#112233', 1, [[0, 0], [5, 0]], 0.5, 1), on: [{ id: l.id, m: [1, 0, 0, 0, 1, 0, 0, 0, 1], r: [] }] }] };
+      p.layers = [l, pen];
+      const next = recordDesk(p, { ...p, layers: [pen] }).project;
+      const event = next.desk!.events.find((e): e is DiscardEvent => e.k === 'discard')!;
+      expect(event.flip).toBe(true);
+      expect(event.ink).toHaveLength(1);
+      expect(area(event) / areaOf(describePiece(p, { ...l, cutScale: undefined } as never)!.out)).toBeGreaterThan(0.9); // (at most a bite short)
+      expect(normalizeDesk(next.desk)?.events).toContainEqual(event);
+      for (const s of deskScene(next).scraps) {
+        expect(s.faceDown).toBe(false);
+        if (s.kind === 'piece' || s.kind === 'half') expect(s.ink).toEqual(event.ink);
+      }
+    }
+  });
 
   it('two halves lie beside each other, each turned its own way', () => {
     const { p, next } = tearing('half');
