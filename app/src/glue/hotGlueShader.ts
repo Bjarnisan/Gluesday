@@ -44,7 +44,9 @@ const float HG_BCELL = 1.6;                    // bubble cell (mm)
 float dlH(vec2 pMm) {
   vec4 m = mapAt(pMm / u_mmPerTexel);
   float D = (m.g - 0.5) * (2.0 * HG_DR);
-  return min(m.b * u_hmm, max(D, 0.0) * 4.7);         // tan 78 degrees
+  // (the skin is never dead smooth: hundredths of a millimetre, which is what breaks a long highlight)
+  float uneven = 1.0 + 0.09 * (vn(pMm * 0.55 + u_seed) - 0.5) + 0.05 * (vn(pMm * 1.5 + 7.0) - 0.5);
+  return min(m.b * u_hmm * uneven, max(D, 0.0) * 4.7);   // tan 78 degrees
 }
 /** The lit card under that point (linear), from the copy of the target. */
 vec3 dlPaper(vec2 pMm) {

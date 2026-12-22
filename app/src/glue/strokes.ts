@@ -455,8 +455,8 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
 
 export type HotMap = StrokeMap & { dome?: Uint8ClampedArray };
 
-/** Three box blurs of radius r cells (close to a Gaussian); the blurred height goes to R. */
-function domeMap(h: Float32Array, w: number, rows: number, r: number): Uint8ClampedArray {
+/** Three box blurs of radius r cells (close to a Gaussian), zero outside. */
+function blurred(h: Float32Array, w: number, rows: number, r: number): Float32Array {
   let src = h;
   const tmp = new Float32Array(h.length);
   const pre = new Float64Array(Math.max(w, rows) + 1);
@@ -472,6 +472,12 @@ function domeMap(h: Float32Array, w: number, rows: number, r: number): Uint8Clam
     }
     src = out;
   }
+  return src;
+}
+
+/** The blurred height goes to R. */
+function domeMap(h: Float32Array, w: number, rows: number, r: number): Uint8ClampedArray {
+  const src = blurred(h, w, rows, r);
   const data = new Uint8ClampedArray(h.length * 4);
   for (let k = 0; k < h.length; k++) {
     data[k * 4] = src[k] * 255;
@@ -504,12 +510,32 @@ function withHand(step: StepProfile | null, walk: HandPath | null, total: number
   const P: StepProfile = { ds, widen: new Float32Array(m), thick: new Float32Array(m), groove: new Float32Array(m), calm: new Float32Array(m), base: new Float32Array(m) };
   for (let i = 0; i < m; i++) {
     const w = Math.min(walk.widen.length - 1, i), s = step ? Math.min(step.widen.length - 1, i) : -1;
-    P.widen[i] = walk.widen[w] * (s >= 0 ? step!.widen[s] : 1);
-    P.thick[i] = walk.thick[w] * (s >= 0 ? step!.thick[s] : 1);
+    P.widen[i] = bounded(walk.widen[w] * (s >= 0 ? step!.widen[s] : 1));
+    P.thick[i] = bounded(walk.thick[w] * (s >= 0 ? step!.thick[s] : 1));
     P.groove[i] = Math.max(walk.groove[w], s >= 0 ? step!.groove[s] : 0);
     if (s >= 0) { P.calm[i] = step!.calm[s]; P.base[i] = step!.base[s]; }
   }
   return P;
+}
+
+/** Soft ceiling for a width or thickness factor: unchanged up to 1.4, never past 1.9. */
+const bounded = (v: number): number => (v <= 1.4 ? v : 1.4 + 0.5 * Math.tanh((v - 1.4) / 0.5));
+
+/**
+ * Surface tension, once, when all the beads of the map are down: the outline and the thickness relax over about half a
+ * millimetre, so there is no slice left over from the sweep, no spike and no corner sharper than a molten bead can hold.
+ * A thin tail is left its width (it has set before it could draw back).
+ */
+function relaxHot(f: GlueField, sigmaMm: number): void {
+  const n = f.w * f.h;
+  const r = Math.max(1, Math.round(sigmaMm / f.mm));
+  // the outline relaxes fully, the dome only enough to lose the ripples: a flattened dome reads milky, not wet
+  const d = blurred(f.surf, f.w, f.h, r), h = blurred(f.height, f.w, f.h, Math.min(r, 2));
+  // (0.5 = the outline; 0.57 = 0.14 mm inside it)
+  for (let k = 0; k < n; k++) {
+    f.surf[k] = f.surf[k] > 0.5 && d[k] < 0.57 ? Math.max(d[k], Math.min(f.surf[k], 0.57)) : d[k];
+    f.height[k] = h[k];
+  }
 }
 
 /** A bead in a hot map that may hold the beads of several layers (hotMerge.ts): its own layer's seed, index and hand. */
@@ -581,6 +607,7 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
     laid.push({ pts, halfW });
   });
   addCrossingPools(f, crossings, layerSeed);
+  relaxHot(f, 0.55 + 0.35 * (1 - skill));
   const out: HotMap = { data: f.toRGBALow(), w: f.w, h: f.h, cell: f.cell, x0: minX * pxPerMm, y0: minY * pxPerMm };
   // the soft dome a covering piece makes over the glue under it: the thickness there, blurred out over a couple of mm
   if (flat && press?.above.length) {
