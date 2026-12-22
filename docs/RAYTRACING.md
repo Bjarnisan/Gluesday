@@ -389,11 +389,17 @@ Glossy photo paper keeps the coating it has in the live picture; the photo's own
 
 **What shiny things mirror in a photo** (`gleam.ts`). The room of a photo gives an eighth of the light and is an even haze, 6 to 18 % as bright as a
 white card, and the window is forty times brighter than white: foil was black but for the facets that faced the window. So by day there
-are a second window, a lit ceiling and a lamp over the table, and only the sharp part of a mirror's reflection sees them (as the sharp room of the live
-picture). Paper, shadows and colours do not change. In the rooms without daylight (candles, fireside) there is nothing of the kind yet.
+are more windows, a lit ceiling and a lamp over the table, and only the sharp part of a mirror's reflection sees them (as the sharp room of the live
+picture). Paper, shadows and colours do not change. The windows are narrow: a wide one lay over a whole piece of glossy paper as an even veil. In the
+evening rooms there is what their own lamps light: the wall behind each, as bright as the lamp makes a card, and the ceiling, with a round pool from a lamp shade.
 
 Hot glue is milky and bulges like a drop (`HOT` in `bead.ts`); dried white glue is clear and touches about a third of the paper below. Where all of it
 touched, the light that its skin threw back down made white card beige.
+
+Newspaper and magazine paper show the page on their back (`backPage.ts`, drawn into the picture of the piece), as in Standard.
+
+A piece without a print is a sheet dyed in its own colour: its clouds and pale fibres come from `model/papers.ts` (`paleness`), and it varies in how light it is, never in hue.
+In a photo the clouds of a dyed sheet are 2.3 times stronger (`DYED_CLOUDS` in `materials.ts`; to be replaced by `gainOf` once that is merged).
 
 - A bead of white glue bulges like a drop (`bead.ts`): a flat clear top would mirror the whole window and look painted white.
 - White glue brushed out thin (`glue-smear`, `brushedOut()` in `bead.ts`) is seen by its shine: a smooth film, a low rim where the edge
@@ -416,6 +422,12 @@ Chips in glue lie at every depth and lean up to about 40 degrees. Light is bent 
 from chip to chip and comes out in the colour of the glue (`CHIP_GLOW`, also in a heap of loose glitter).
 
 Not done yet: duct and electrical tape are as in the live picture.
+
+**Things on the table** (`photo/things/`, a switch in the photo window, off unless asked for): real bodies beyond the card and down one side
+of it. A used pencil, its shavings, offcuts with the edge a shape of this card left, sometimes a thread; scissors if the card was cut with
+them, a glue stick or bottle if glued with one, a crayon if drawn on, a needle if sewn. All made in code, placed from the card's seed,
+never on the card and never where their shadow (from the main lamp) reaches it. No new shader code; off gives the same photo byte for
+byte. Placement is decided for the first ready picture, so other pictures may see less of a thing.
 
 ## If we want a Python tracer as well
 

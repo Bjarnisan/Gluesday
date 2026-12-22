@@ -165,7 +165,7 @@ export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { th
       // (real dyed paper: 0.5-0.8 %; the root keeps the calmer papers of the table apart without going flat)
       clamp(0.003 + 0.012 * Math.sqrt(s.albedo[0]), 0.003, 0.008) * (opts.pale === undefined ? 1 : formationOf(s, opts.pale) / Math.max(s.albedo[0], 1e-6)) * gain),
     blotchCv: plain ? 0 : 0.15 * s.albedo[3],
-    fibreCv: metal > 0 ? 0 : RAW_PULP[paper.id]?.[1] ?? clamp((0.045 + 0.025 * dyed) * (opts.pale === undefined ? s.toothAlbedo : grainOf(s, opts.pale)), 0, 0.018 + 0.01 * dyed) * gain,
+    fibreCv: metal > 0 ? 0 : RAW_PULP[paper.id]?.[1] ?? clamp((0.045 + 0.045 * dyed) * (opts.pale === undefined ? s.toothAlbedo : grainOf(s, opts.pale)), 0, 0.018 + 0.018 * dyed) * gain,
     lightFibres: plain ? 0 : opts.pale === undefined ? s.albedo[1] : paleFibresOf(s, opts.pale) * (1 + 3 * dyed),
     specks: plain || opts.pale === undefined ? 0 : 8 * specksOf(s, opts.pale, gain),
     darkFlecks: plain ? 0 : 2 * s.albedo[2],

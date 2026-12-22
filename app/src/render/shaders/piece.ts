@@ -196,6 +196,9 @@ void main() {
     // (the two gradient taps come below the early discard: the enlarged quad of the edge fibres costs one tap away from edges)
     F = textureLod(u_fields, v_tex / u_texSize, lodF);
   }
+  // a second line in G (below 0) says this stretch is torn, whatever cut the rest of the piece (a torn half fetched back
+  // from the desk: build/keptPiece.ts)
+  torn = torn || (!card && F.g < -0.5);
   float e = F.r * mmPerTex;
   // B < 0: the edge of a tear where the BACK skin is the missing one (build/rasterize.ts stampThin)
   float tornBack = clamp(-F.b, 0.0, 1.0);
@@ -369,11 +372,12 @@ void main() {
   //     Kubelka-Munk: more fibre / dye per area scales K/S; a saturated dye channel moves ~d, a white
   //     one barely ((1-R)/(1+R)): the hue/saturation mottle of dyed paper and of ink on uncoated stock
   //     (a deep dye saturates the fibres: K/S swings less there, or navy mottles 5 x as much as yellow; R-05)
-  // (dyed sheets and raw pulp: single fibres as well as bundles; one more, finer tap, turned so that it does not line up)
+  // (dyed sheets and raw pulp: single fibres as well as bundles; two finer taps across each other, so that nothing looks combed)
   float grain = ps.tooth - 0.5, fine = 0.0;
   if (u_fine.y > 0.0) {
     float ft = u_fibScale * 18.0;
-    fine = textureGrad(u_paperTex, mat2(0.8, 0.6, -0.6, 0.8) * ps.q / ft + ps.wq * 0.3, vec2(pixMm / ft, 0.0), vec2(0.0, pixMm / ft)).r - 0.5;
+    vec2 fq = mat2(0.8, 0.6, -0.6, 0.8) * ps.q / ft + ps.wq * 0.3, gx = vec2(pixMm / ft, 0.0), gy = vec2(0.0, pixMm / ft);
+    fine = (textureGrad(u_paperTex, fq, gx, gy).r + textureGrad(u_paperTex, vec2(-fq.y, fq.x) * 1.13 + 0.37, gx, gy).r - 1.0) * 0.7071;
     grain = mix(grain, fine * 3.0, u_fine.y);
   }
   float dens = ((pf.f - 0.5) * 2.0 * u_surfA.x + grain * 2.0 * u_surfA2.x) * (0.45 + 0.55 * smoothstep(0.0, 0.35, luma(col)));
@@ -390,10 +394,12 @@ void main() {
   //     hairs scratched across dark ink (critic paper-L).
   vec3 lightC = min(mix(paperLin, vec3(1.0), 0.45) * u_fibTint, vec3(1.0));
   float fibK = u_surfA.y * luma(inkT);
-  float sp = max(0.0, (0.5 - ps.tooth) * 0.3 - fine * 2.4);
+  // (undyed specks: small and round, 0.1 to 0.2 mm, at random)
+  float sp = 0.0;
+  if (u_fine.x > 0.0) { sp = max(0.0, vnoise(pmm / 0.11) * 0.5 + vnoise(mat2(0.8, 0.6, -0.6, 0.8) * pmm / 0.13 + 5.0) * 0.5 - 0.54); sp *= sp * (1.0 - smoothstep(0.1, 0.2, pixMm)); }
   float mL = fibK * FIBL_MEAN;
   col = max((col - mL * lightC) / (1.0 - mL), vec3(0.0));
-  col = mix(col, lightC, clamp(ps.fibL * fibK + sp * sp * 3.0 * u_fine.x, 0.0, 1.0));
+  col = mix(col, lightC, clamp(ps.fibL * fibK + sp * 12.0 * u_fine.x, 0.0, 1.0));
   col *= mix(vec3(1.0), u_fleckTint, clamp(ps.fibD * u_surfA.z, 0.0, 1.0))
        / mix(vec3(1.0), u_fleckTint, u_surfA.z * FIBD_MEAN);
   // (c) large cloudy mottle (unbleached / recycled / handmade sheets; darkens, as before)
@@ -745,7 +751,7 @@ void main() {
     looseLin = mix(col, mix(dull, vec3(1.0), 0.09), k);
   }
   if (efEdge && u_efB.x > 0.0 && e < 0.5) eC = e + edgeRim(pmm + nOut * e, u_efA.y, u_efB.x);
-  if (!card || edgeOn) cutEdge(u_tool, eC, pmm, nOut, pixMm, ps.tooth, coreLin, bandMax, frontE, dyedLook ? 1.0 : 0.0, wallT, col, alpha, grad, hgt, bevel, sheen, lip);
+  if (!card || edgeOn) cutEdge(torn ? 2 : u_tool, eC, pmm, nOut, pixMm, ps.tooth, coreLin, bandMax, frontE, dyedLook ? 1.0 : 0.0, wallT, col, alpha, grad, hgt, bevel, sheen, lip);
   // the closed slit itself, fading towards its tip with B: a cut is a dark hairline (the shadow between
   // the lips); an over-tear shows its fibrous light core with the dark hairline in the middle
   float slitL = slitC * smoothstep(0.45, 0.9, F.b);

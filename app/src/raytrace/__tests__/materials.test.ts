@@ -48,6 +48,38 @@ describe('print', () => {
     expect(Array.from(face.data.slice(4, 7))).toEqual([203, 63, 63]);
     expect(face.data[0]).toBeGreaterThan(0); // black ink is never quite black
   });
+
+  it('lets the print, with its ink, go on past the drawn shape when no margin fill was asked for', () => {
+    const s = sheet('printer', 'inkjet'), inside = sheet('printer', 'inkjet');
+    (s.piece as unknown as { look: { cut: unknown } }).look.cut = { marginFill: 'source' };
+    inside.material.albedo!.data[7] = 255;
+    const at = (q: Sheet3D) => Array.from(sheetMaterials(q, {}).face!.data.slice(4, 7));
+    expect(at(s)).toEqual(at(inside));
+  });
+
+  it('draws the torn band where the second line says, in the view as in the photo', () => {
+    // G = distance to the end of the skin - 24 (build/rasterize.ts): the first texel is bare core, the second is printed
+    for (const quality of ['live', 'photo'] as const) {
+      const s = sheet('printer', 'inkjet');
+      Object.assign(s.material, { tornBandMm: 1, coreColor: [0.9, 0.9, 0.9], fields: { width: 2, height: 1, data: new Float32Array([20, -34, 0, 0, 20, -14, 0, 0]) } });
+      const d = sheetMaterials(s, { quality }).face!.data;
+      expect(d[1]).toBeGreaterThan(200);
+      expect(d[5]).toBe(63);
+    }
+  });
+});
+
+describe('the clouds of a sheet', () => {
+  /** An unprinted piece cut from paper of this colour (its colour sits in its picture alone). */
+  const cut = (rgb: number[], mode: Print = 'none') => { const s = sheet('construction', mode); s.piece!.albedo = { width: 1, height: 1, data: new Uint8ClampedArray([...rgb, 255]) } as never; return s; };
+  const form = (s: Sheet3D, quality?: 'photo') => sheetMaterials(s, { quality }).front.paper!.form.mottleCv;
+  it('are stronger in a photo of a dyed sheet, and those of 3D paper on a white one', () => {
+    expect(form(cut([20, 90, 40]), 'photo')).toBeGreaterThan(1.8 * form(cut([20, 90, 40])));
+    expect(form(cut([252, 252, 252]), 'photo')).toBeCloseTo(form(cut([252, 252, 252])), 6);
+  });
+  it('leave a printed piece alone', () => {
+    expect(form(cut([20, 90, 40], 'inkjet'), 'photo')).toBe(form(cut([252, 252, 252], 'inkjet'), 'photo'));
+  });
 });
 
 describe('coating, glitter and foil', () => {

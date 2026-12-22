@@ -132,7 +132,7 @@ export function rasterizeFields(src: PieceSource, cut: CutResult, pxPerMm: numbe
 
   // ---- the second line of a tear (G below 0; torn pieces have no flaps). Before the slits: their lips have no core band
   if (cut.front?.length && !cut.flaps.length) {
-    stampTornLine(cut.front, fields, w, h, ox, oy);
+    stampTornLine(cut.front, fields, w, h, ox, oy, rect.pad);
     if (cut.thin) stampThin(cut.thin, fields, w, h, ox, oy);
   }
   // ---- slits: subtract thin capsules, darken (B)
@@ -263,14 +263,18 @@ function stampFolds(F: Float32Array, w: number, h: number, ox: number, oy: numbe
 
 /** Offset of the torn front line in the G field (shaders/piece.ts TORN_LINE_BIAS is the same number): keeps G below 0. */
 export const TORN_LINE_BIAS = 24;
-const TORN_LINE_MIN = -7, TORN_LINE_MAX = 23;
+const TORN_LINE_MAX = 23;
 
-/** G = signed distance to the end of the printed skin (never outside the outline), clamped and biased below 0. */
-function stampTornLine(front: readonly Ring[], fields: Float32Array, w: number, h: number, ox: number, oy: number): void {
-  const d = signedDistance(front, w, h, ox, oy, TORN_LINE_MAX);
+/**
+ * G = signed distance to the end of the printed skin (never outside the outline), biased below 0. Upwards it stops at
+ * TORN_LINE_MAX, so that it can never be read as a flap; downwards it goes as far as R does (the padding): the readers take the
+ * width of the band from it, R - G, and a tighter clamp makes every wide band look as narrow as the clamp.
+ */
+function stampTornLine(front: readonly Ring[], fields: Float32Array, w: number, h: number, ox: number, oy: number, pad: number): void {
+  const d = signedDistance(front, w, h, ox, oy, Math.max(pad, TORN_LINE_MAX));
   for (let i = 0, k = 0; i < d.length; i++, k += 4) {
     const v = Math.min(d[i], fields[k]);
-    fields[k + 1] = (v < TORN_LINE_MIN ? TORN_LINE_MIN : v > TORN_LINE_MAX ? TORN_LINE_MAX : v) - TORN_LINE_BIAS;
+    fields[k + 1] = (v < -pad ? -pad : v > TORN_LINE_MAX ? TORN_LINE_MAX : v) - TORN_LINE_BIAS;
   }
 }
 

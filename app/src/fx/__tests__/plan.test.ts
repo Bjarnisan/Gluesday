@@ -42,6 +42,18 @@ describe('plans', () => {
     }
   });
 
+  it('a recorded tear is cut where the piece lies, not at the corner of the card', () => {
+    const at: [number, number] = [90, 140];
+    const rings: [number, number][][] = [[[60, 120], [120, 120], [120, 160], [60, 160]]];
+    const torn: [number, number][] = [[-31, 0], [0, 2], [31, 0]];
+    const outcome = { removal: 'rip', disposal: 'aside', seed: 1, corner: 0, scrap: 0, parts: 2, tempo: 0.5 } as const;
+    for (const flipX of [false, true]) {
+      const p = planPiece({ id: 'a', layerId: 'a', kind: 'paper', outcome, paper: 'cardstock', rings, rotation: 0, grainAngle: 0, card: { wMm: 127, hMm: 178 }, torn, origin: at, flipX });
+      expect(p.parts).toHaveLength(2);
+      for (const q of p.parts) expect(Math.max(...q.outline[0].map((v) => v[1])) - Math.min(...q.outline[0].map((v) => v[1]))).toBeLessThan(25);
+    }
+  });
+
   it('a torn piece has as many parts as its outcome says', () => {
     for (const parts of [2, 3, 4] as const) expect(plan({ disposal: 'tear-up', parts }).parts).toHaveLength(parts);
   });
