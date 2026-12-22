@@ -198,7 +198,7 @@ export class OverlayStage implements Stage {
         const startMs = Math.min(LAST_START_MS, item.startMs + (big ? i * 22 : 0));
         const many = job.items.length > 1;
         const maxMs = (rips(outcome) ? (many ? MANY_HALF_MS : HALF_MAX_MS) : many ? MANY_MS : TOTAL_MAX_MS) - startMs;
-        const plan = planPiece({ maxMs, lies: ps.length === 1 ? item.lies : undefined, tearSeed: ps.length === 1 ? item.layer.seed : undefined, flipX: item.layer.transform.flipX, id: `${item.layer.id}${ps.length > 1 ? `:${piece.key}` : ''}`, layerId: item.layer.id, kind: item.kind, outcome, paper: item.paper, rings: piece.rings, rotation: item.layer.transform.rotation, grainAngle: item.layer.transform.rotation + grainAngleFor(item.layer), card });
+        const plan = planPiece({ maxMs, lies: ps.length === 1 ? item.lies : item.lies?.length === ps.length ? [item.lies[i]] : undefined, tint: item.layer.kind === 'shape' && item.layer.fill.kind === 'color' ? item.layer.fill.color : undefined, tearSeed: ps.length === 1 ? item.layer.seed : undefined, flipX: item.layer.transform.flipX, id: `${item.layer.id}${ps.length > 1 ? `:${piece.key}` : ''}`, layerId: item.layer.id, kind: item.kind, outcome, paper: item.paper, rings: piece.rings, rotation: item.layer.transform.rotation, grainAngle: item.layer.transform.rotation + grainAngleFor(item.layer), card });
         plans.push({ item, piece, startMs, full: item.full && (!big || big.has(piece)), plan });
       });
       if (big) letters += big.size;
@@ -388,13 +388,14 @@ export class OverlayStage implements Stage {
     const { show } = j;
     if (j.patch) this.painter.still(j.patch, 1 - clamp01(t / (show.fadeMs ?? PATCH_MS)));
     // (until the clock starts the last frame itself is the first frame)
-    if (t > 0 || !j.patch) this.drawShow(show, t);
+    if (t > 0 || !j.patch) this.drawShow(show, t, true);
   }
 
-  private drawShow(show: Show, t: number): void {
+  private drawShow(show: Show, t: number, forwards = false): void {
     if (show.fadeMs !== null) return;
     if (show.rest) this.painter.still(show.rest, 1 - smooth(t / REST_MS));
-    for (const p of show.plays) if (p.pics) this.painter.piece(p.pics, t - p.startMs, show.stepMs, p.covers);
+    // (a landed one is the desk's now: it has just been told, in this same frame)
+    for (const p of show.plays) if (p.pics && !(forwards && p.done)) this.painter.piece(p.pics, t - p.startMs, show.stepMs, p.covers);
   }
 
   private backOver(j: Back, now: number): boolean {

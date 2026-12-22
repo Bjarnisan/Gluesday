@@ -80,6 +80,8 @@ export class Pictures {
 export const stripsFor = (L: number): number => clamp(2 * Math.round(L / 2.6), 10, 26);
 const SHADOW_RES = 1 / 6;
 const LIFT_MM = 9;
+/** The darkest a bent sheet gets, next to the same paper lying flat. */
+const ROOM_LIGHT = 0.72;
 
 interface WholePose {
   strips: Strip[];
@@ -122,6 +124,9 @@ export function removalAngles(p: PiecePlan, L: number, u: number): { angles: num
   return { angles: new Array<number>(N).fill(0), anchor: 0, z: LIFT_MM * smooth(u) };
 }
 
+/** Taken away by hand with no place on the desk to go to. */
+const inHand = (p: PiecePlan): boolean => p.outcome.disposal === 'hand' && !p.toDesk;
+
 const mid = (s: readonly Strip[]): { x: number; z: number } => {
   let x = 0, z = 0;
   for (const q of s) {
@@ -134,6 +139,8 @@ const mid = (s: readonly Strip[]): { x: number; z: number } => {
 export class Painter {
   private scratch: [Canvas, Ctx] = newCanvas(1, 1);
   private shadow: [Canvas, Ctx] = newCanvas(1, 1);
+  /** One strip at a time is shaded here, so that its shade never falls on the strips already drawn under it. */
+  private strip: [Canvas, Ctx] = newCanvas(1, 1);
   private scene!: Scene;
   private w = 0;
   private h = 0;
@@ -301,20 +308,32 @@ export class Painter {
         if (back) {
           x.transform(-1, 0, 0, 1, 2 * xa + w, 0);
         }
+        const sa = -Math.sin(s.angle);
+        // (the lamp is never the only light: a side turned from it still gets the room's)
+        const rel = pass ? Math.max(ROOM_LIGHT, this.lit(sa * cs, sa * sn, Math.cos(s.angle))) * (back ? 0.93 : 1) : 1;
+        let img = back && pass ? b.back : b.front, from = src;
+        if (Math.abs(rel - 1) >= 0.015) [img, from] = [this.shaded(img, src, sw, rel), 0];
         x.globalAlpha = pass ? 1 : clamp01(z / 4);
-        x.drawImage(back && pass ? b.back : b.front, src, 0, sw, b.front.height, xa - e, v - b.W / 2, w + 2 * e, b.W);
+        x.drawImage(img, from, 0, sw, b.front.height, xa - e, v - b.W / 2, w + 2 * e, b.W);
         x.restore();
-        if (pass) {
-          const sa = -Math.sin(s.angle);
-          if (Painter.tone(x, this.lit(sa * cs, sa * sn, Math.cos(s.angle)) * (back ? 0.93 : 1))) {
-            x.globalCompositeOperation = 'source-atop';
-            x.fillRect(xa - e, v - b.W / 2, w + 2 * e, b.W);
-            x.globalCompositeOperation = 'source-over';
-          }
-          x.globalAlpha = 1;
-        }
+        x.globalAlpha = 1;
       }
     }
+  }
+
+  /** The slice `src`..`src + sw` of a bar's picture in the light `rel`, at the top left of the strip canvas. */
+  private shaded(img: Canvas, src: number, sw: number, rel: number): Canvas {
+    const w = Math.ceil(sw), h = img.height;
+    if (this.strip[0].width < w || this.strip[0].height < h) this.strip = newCanvas(Math.max(w, this.strip[0].width), Math.max(h, this.strip[0].height));
+    const [c, x] = this.strip;
+    x.globalCompositeOperation = 'source-over';
+    x.globalAlpha = 1;
+    x.clearRect(0, 0, c.width, c.height);
+    x.drawImage(img, src, 0, sw, h, 0, 0, sw, h);
+    Painter.tone(x, rel);
+    x.globalCompositeOperation = 'source-atop';
+    x.fillRect(0, 0, sw, h);
+    return c;
   }
 
   private flat(q: PartPicture, at: Pt, turn: number, z: number): void {
@@ -331,6 +350,7 @@ export class Painter {
     const m = part.mesh!;
     const pts = crumpleAt(m, k);
     const paper = getPaperType(plan.paper.id);
+    const reverse = paper.dyedThrough ? (plan.tint ?? paper.backColor) : paper.backColor;
     const solid = smooth((k - 0.35) / 0.35);
     const tris = m.triangles
       .map((t) => {
@@ -398,10 +418,10 @@ export class Painter {
       if (solid > 0 && inside > 1) {
         // a ball shows both sides of the paper, and no holes
         x.globalAlpha = solid;
-        x.fillStyle = back ? paper.backColor : paper.coreColor;
+        x.fillStyle = back ? reverse : paper.coreColor;
         x.fill();
       }
-      x.globalAlpha = back ? 0.12 + 0.88 * (1 - solid) : 1;
+      x.globalAlpha = back && !paper.dyedThrough ? 0.12 + 0.88 * (1 - solid) : 1;
       const iq = 1 / q.k;
       pattern.setTransform(new DOMMatrix([a11 * iq, a21 * iq, a12 * iq, a22 * iq, tx - (a11 * q.wMm) / 2 - (a12 * q.hMm) / 2, ty - (a21 * q.wMm) / 2 - (a22 * q.hMm) / 2]));
       x.fillStyle = pattern;
@@ -451,8 +471,9 @@ export class Painter {
     const td = posedTime(t, stepMs, t >= removeMs ? main : removeMs);
     const vd = clamp01((td - removeMs) / (main - removeMs));
     const cover = covers ? { path: covers, k: 1 - smooth(v / 0.35) } : null;
-    // it settles on the desk and hands over to it
-    const a = alpha * (p.outcome.disposal === 'hand' ? 1 - smooth((v - 0.1) / 0.9) : 1 - smooth((t - (totalMs - 80)) / 80));
+    // paper does not fade: it lies on the desk until the desk's own scrap takes its place, in one frame (stage.ts). Only
+    // what a hand carries away, with nowhere to put it down, goes out of sight
+    const a = alpha * (inHand(p) ? 1 - smooth((v - 0.1) / 0.9) : 1);
 
     if (p.outcome.removal === 'rip') {
       if (p.outcome.parts > 1 && p.parts.length > 1) return this.halves(pics, t, td, alpha, covers);
@@ -489,7 +510,7 @@ export class Painter {
   }
 
   private restPoint(p: PiecePlan, part: PartPlan, go: number): Pt {
-    if (p.outcome.disposal === 'hand') return part.centre;
+    if (inHand(p)) return part.centre;
     return [lerp(part.centre[0], part.rest.at[0], go), lerp(part.centre[1], part.rest.at[1], go)];
   }
 
@@ -567,7 +588,7 @@ export class Painter {
     let z = lerp(Math.max(r.z, endMid.z), 0, smooth(v)) * bent + LIFT_MM * (1 - bent);
     if (o.disposal === 'aside') z += 14 * Math.sin(Math.PI * v);
     if (o.disposal === 'flick') z += 45 * Math.sin(Math.PI * v);
-    if (o.disposal === 'hand') z = lerp(z, 0, 0) + 70 * smooth(v);
+    if (inHand(p)) z += 70 * smooth(v);
     if (o.disposal === 'fold') {
       // the far half swings under, sticky side in, is pressed shut and opens a little again
       const shut = smooth(v / 0.32);
@@ -584,10 +605,14 @@ export class Painter {
     // the middle of the sheet as it left the card, then along the way to its rest
     const from: Pt = [b.o[0] + c * endMid.x, b.o[1] + s * endMid.x];
     const flatMid: Pt = [b.o[0] + (c * b.L) / 2, b.o[1] + (s * b.L) / 2];
-    const k = o.disposal === 'hand' ? 0 : go;
+    const k = inHand(p) ? 0 : go;
     const settle = Math.max(1 - bent, k);
-    const at: Pt = [lerp(from[0], flatMid[0], settle) + (part.rest.at[0] - part.centre[0]) * k, lerp(from[1], flatMid[1], settle) + (part.rest.at[1] - part.centre[1]) * k];
-    const turn = b.angle + part.rest.turn * k;
+    // it turns about the piece's own middle (not the bar's), so that it ends exactly where the desk's scrap lies
+    const a = part.rest.turn * k;
+    const dx = flatMid[0] - part.centre[0], dy = flatMid[1] - part.centre[1];
+    const swing: Pt = [dx * Math.cos(a) - dy * Math.sin(a) - dx, dx * Math.sin(a) + dy * Math.cos(a) - dy];
+    const at: Pt = [lerp(from[0], flatMid[0], settle) + (part.rest.at[0] - part.centre[0]) * k + swing[0], lerp(from[1], flatMid[1], settle) + (part.rest.at[1] - part.centre[1]) * k + swing[1]];
+    const turn = b.angle + a;
     this.bar(b, { strips, o: [at[0] - Math.cos(turn) * m.x, at[1] - Math.sin(turn) * m.x], angle: turn, z });
   }
 
@@ -621,7 +646,7 @@ export class Painter {
       const go = smooth(v);
       this.open(p, p.diagMm, this.restPoint(p, p.parts[i], go), 40);
       this.whole(pics, td, v, go, 1, { i, u });
-      this.close(alpha * (1 - smooth((t - (totalMs - 80)) / 80)), covers ? { path: covers, k: 1 - smooth(v / 0.35) } : null);
+      this.close(alpha, covers ? { path: covers, k: 1 - smooth(v / 0.35) } : null);
     };
     // (the part that is left lies underneath while the first one is lifted over it; it shows only as far as the lift is)
     const front = this.tearFront(pics, td);
@@ -648,15 +673,17 @@ export class Painter {
     const v = clamp01((t - from) / pullMs);
     // a tug where it lies (it gives a little), then off the way the hand pulls
     const tug = smooth(v / 0.35), go = smooth((v - 0.35) / 0.65);
-    const off = 3 * tug + 34 * go;
-    const at: Pt = [q.centre[0] + Math.cos(p.pull) * off, q.centre[1] + Math.sin(p.pull) * off];
-    const z = 2 * tug + 14 * go;
+    // (it is swept in under its own piece, which already lies there: the desk has no scrap of it to hand over to)
+    const to = p.parts[0].rest.at;
+    const off = 3 * tug;
+    const at: Pt = [lerp(q.centre[0] + Math.cos(p.pull) * off, to[0], go), lerp(q.centre[1] + Math.sin(p.pull) * off, to[1], go)];
+    const z = 2 * tug * (1 - go) + 6 * Math.sin(Math.PI * go);
     this.open(p, p.diagMm, at, z);
     this.scratch[1].save();
     if (front !== null) this.clipAt(pics, front, false);
     this.flat(pics.scrap(), at, 0.25 * tug + 0.5 * go, z);
     this.scratch[1].restore();
-    this.close(alpha * (1 - smooth((go - 0.5) / 0.5)), covers ? { path: covers, k: 1 - smooth(v / 0.35) } : null);
+    this.close(alpha, covers ? { path: covers, k: 1 - smooth(v / 0.35) } : null);
   }
 
   /** The parts of a torn piece, or a sheet being squeezed: `v` 0..1 from now to rest. */

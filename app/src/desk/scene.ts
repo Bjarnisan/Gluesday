@@ -132,6 +132,6 @@ export function sceneBox(scene: DeskScene): { x0: number; y0: number; x1: number
 
 /** The outline of a scrap where it lies, card mm. */
 export function placedRings(s: PlacedScrap): [number, number][][] {
-  const c = Math.cos(s.rot), n = Math.sin(s.rot), m = s.faceDown ? -1 : 1;
+  const c = Math.cos(s.rot), n = Math.sin(s.rot), m = !!s.faceDown !== !!s.flip ? -1 : 1;
   return s.rings.map((r) => r.map(([x, y]) => [s.x + m * x * c - y * n, s.y + m * x * n + y * c]));
 }

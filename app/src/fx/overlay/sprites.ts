@@ -259,8 +259,11 @@ function backOf(front: Canvas, plan: PiecePlan): Canvas {
   const p = getPaperType(plan.paper.id);
   const [c, x] = newCanvas(front.width, front.height);
   x.drawImage(front, 0, 0);
+  // a dyed sheet is the same colour right through: its back is its own colour, not white
+  const dyed = p.dyedThrough && plan.kind !== 'sticker' && plan.kind !== 'tape';
+  if (dyed && !plan.tint && plan.kind === 'letter') return c;
   x.globalCompositeOperation = 'source-in';
-  x.fillStyle = plan.kind === 'sticker' ? '#f3f1ea' : plan.kind === 'tape' ? '#e9e4d2' : p.backColor;
+  x.fillStyle = plan.kind === 'sticker' ? '#f3f1ea' : plan.kind === 'tape' ? '#e9e4d2' : dyed ? (plan.tint ?? p.backColor) : p.backColor;
   x.fillRect(0, 0, c.width, c.height);
   // a little of the print shows through thin paper
   x.globalCompositeOperation = 'source-atop';

@@ -51,6 +51,10 @@ export interface PiecePlan {
   /** What stays glued to the card. */
   scrap: { sides: Side[]; outline: Pt[][]; centre: Pt; radiusMm: number } | null;
   parts: PartPlan[];
+  /** See PlanArgs.tint. */
+  tint?: string;
+  /** The desk has a place for every part: the picture ends there. */
+  toDesk?: boolean;
 }
 
 export interface PlanArgs {
@@ -73,6 +77,8 @@ export interface PlanArgs {
   /** The layer's own seed and mirroring: with them the tear is the one the desk records (torn.ts). */
   tearSeed?: number;
   flipX?: boolean;
+  /** The colour the sheet is, when it is one plain colour: what a dyed sheet's back shows. */
+  tint?: string;
 }
 
 /** A corner of the piece's own (turned) box. */
@@ -186,7 +192,7 @@ export function planPiece(args: PlanArgs): PiecePlan {
   if (inHalf && parts.length > 1) parts[1].rest = besideRest(parts[0], parts[1], a.card);
   const lies = a.lies;
   if (lies && lies.length >= parts.length) parts.forEach((p, i) => (p.rest = lies[i]));
-  return { id: a.id, layerId: a.layerId, kind: a.kind, outcome: o, paper, rings: a.rings, centre, areaMm2, diagMm, time, start, pull, tear, scrap, parts };
+  return { id: a.id, layerId: a.layerId, kind: a.kind, outcome: o, paper, rings: a.rings, centre, areaMm2, diagMm, time, start, pull, tear, scrap, parts, tint: a.tint, toDesk: !!lies && lies.length >= parts.length };
 }
 
 /** The tear at the card: torn.ts in the piece's own frame, turned (and mirrored) back onto the card. */
