@@ -11,9 +11,15 @@ import { hardSkin, isSoft, softSkin } from './craft';
 import { flakeSkin, inkFilm, paintedTriangles, type RtFilm } from './films';
 import { sheetMaterials } from './materials';
 import { glueMatter, tapeMatter } from './matter/table';
+import type { Quality } from './quality';
+import { edgeBody } from './shape/edges';
+import { filmSide } from './shape/film';
+import { edgeLookOf } from './shape/look';
 import { envRadiance, luminance, type RtEnv, type RtMaterial, type RtMesh, type RtRigLight, type RtScene, type RtTexture, type V3 } from './scene';
 
 export interface AdapterOptions {
+  /** 'photo': cut edges, fibres, tape and glue as real bodies (shape/). Absent: live. */
+  quality?: Quality;
   /** The card's picture as pixels (background image), sRGB. */
   cardPicture?: RtTexture | null;
   /** What the card lies on: a picture of the table over `rect` (canvas mm: x, y, width, height), or a plain colour. */
@@ -99,6 +105,16 @@ function inkUvs(s: Sheet3D, q: Ink3D): Float32Array {
   return o;
 }
 
+/** The bodies a final picture gets on top (shape/), kept as long as the sheet they are on. */
+const edges = new WeakMap<object, ReturnType<typeof edgeBody>>();
+function edgeOf(s: Sheet3D): ReturnType<typeof edgeBody> {
+  let e = edges.get(s.mesh);
+  if (!e) edges.set(s.mesh, (e = edgeBody(sheetMeshes(s)[2], edgeLookOf(s))));
+  return e;
+}
+/** A loose fibre: so thin that a ray must not start far inside it. */
+const FIBRE_MM = 0.012;
+
 /** What of glue differs from any other solid. */
 function glueMaterial(g: GlueMesh, color: V3, opacity: number): Partial<RtMaterial> {
   const body = CLEAR_GLUE[g.look];
@@ -145,6 +161,7 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
   }
   out.push({ positions: new Float32Array(gp), normals: new Float32Array(gn), uvs: new Float32Array(gt), indices: new Uint32Array(gi), material: 0 });
 
+  const photo = o.quality === 'photo';
   const placed: { box: [number, number, number, number]; step: number }[] = [];
   /** A painted face, and under one that casts a shadow a second face that dims what comes up through it. */
   const addFilm = (s: Sheet3D, film: RtFilm, ink?: Ink3D): void => {
@@ -178,6 +195,14 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
     const shifted = (by: (i: number) => number): Float32Array => front.positions.map((v, i) => v + by(i));
     out.push({ ...front, uvs, positions: step ? shifted((i) => (i % 3 === 2 ? step * FILM_STEP : 0)) : front.positions, indices, material: materials.push(material) - 1 });
     if (!shadow) return;
+    if (photo && s.kind === 'tape') {
+      const seed = s.material.seed, e = filmSide(front, film, s.material.decal!.rect, thicknessMm, { bulge: 0.004, rough: 0.012, burr: 0.006, hairs: 5, hairMm: 0.16, hairMax: 0.9, hairR: 0.008, band: 0, seed });
+      if (e) {
+        const base: RtMaterial = { color: e.color, transmit: 0, thicknessMm: 0.06, roughness: 0.6, f0: 0.04, tooth: 0 };
+        out.push({ ...e.side, material: materials.push(base) - 1 });
+        if (e.hairs) out.push({ ...e.hairs, material: materials.push({ ...base, thicknessMm: FIBRE_MM }) - 1 });
+      }
+    }
     materials.push({ ...material, skin: undefined, film: { crop: film.crop, shadow: true, under: true } });
     out.push({ ...front, positions: shifted((i) => -0.5 * thicknessMm * front.normals[i]), normals: front.normals.map((v) => -v), indices, material: materials.length - 1 });
   };
@@ -232,7 +257,10 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
     const ms = sheetMeshes(s);
     const pic = s.kind === 'card' && face ? m.picture : null;
     const uvs = pic ? ms[0].uvs!.map((u, i) => u * pic.scale[i & 1] + pic.offset[i & 1]) : ms[0].uvs;
-    out.push({ ...ms[0], uvs, material: front }, { ...ms[1], uvs, material: back }, { ...ms[2], material: wall });
+    out.push({ ...ms[0], uvs, material: front }, { ...ms[1], uvs, material: back });
+    const edge = photo ? edgeOf(s) : null;
+    out.push({ ...(edge?.side ?? ms[2]), material: wall });
+    if (edge?.hairs) out.push({ ...edge.hairs, material: add({ ...look.wall, thicknessMm: FIBRE_MM }) });
   }
   addInks(Infinity);
   for (const s of sc.solids) {
