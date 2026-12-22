@@ -9,7 +9,8 @@ const render = (project: Project, scale: number, tilted?: OrbitShot | null) => o
 
 /** `forPrinter`: a white card is left as bare paper. `tilted`: seen from the side, as on screen. */
 export async function shoot(project: Project, scale: number, forPrinter: boolean, tilted?: OrbitShot | null): Promise<Blob> {
-  if (forPrinter) project = straightEdge(project);
+  // (on paper the card is ink on another sheet, which has a shape of its own)
+  if (forPrinter) project = { ...straightEdge(project), finish: { ...project.finish, pressed: true } };
   const png = await render(project, scale, tilted);
   if (!forPrinter || !isWhiteCard(project.background.color)) return png;
   const [pic, ref] = [await createImageBitmap(png), await createImageBitmap(await render(blankCard(project), scale))];

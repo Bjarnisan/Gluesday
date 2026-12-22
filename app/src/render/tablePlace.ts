@@ -1,7 +1,6 @@
 /**
- * How the card lies on its table (docs/research/REALISM_GAPS.md G3): nobody lays a card square on the planks, and no card is
- * perfectly flat. The table pattern is turned and shifted under the card, and the card's edge stands a little off the table,
- * more at one or two corners. Everything follows from the card's id, in mm, so the viewport, exports and tiles agree.
+ * How the card lies on its table (docs/research/REALISM_GAPS.md G3): nobody lays a card square on the planks. The table pattern is
+ * turned and shifted under the card. (How the sheet itself bends, and where its edge stands off the table: sheet/sheet.ts.) Everything follows from the card's id, in mm, so the viewport, exports and tiles agree.
  */
 import { hash01 } from './util';
 
@@ -10,16 +9,12 @@ export const PLANK_MM = 150;
 /** No seam comes nearer than this to an edge of the card it runs along (mm), as long as the card leaves room for it. */
 export const SEAM_CLEAR_MM = 8;
 export const TURN_DEG = [4, 12] as const;
-/** Height of the card's edge over the table (mm): resting, the wave along the edge, and a lifted corner. */
-export const CARD_LIFT_MM = { rest: 0.3, wave: 0.6, corner: 2 } as const;
+/** Where the card touches the table there is still this much air under it, mm. */
+export const CARD_REST_MM = 0.12;
 
 export interface TablePlacement {
   /** cos, sin of the turn and the shift (mm): table = R (card - centre) + centre + shift. */
   turn: [number, number, number, number];
-  /** Extra height (mm) at the corners: top left, top right, bottom left, bottom right. */
-  lift: [number, number, number, number];
-  /** Phases of the two waves along the edge. */
-  wave: [number, number];
 }
 
 /** hash42(vec2(plank, 3)).xz of shaders/common.ts, bit for bit: where the butt joints of a plank are. */
@@ -89,10 +84,5 @@ export function tablePlacement(id: string, w: number, h: number): TablePlacement
       turn = t;
     }
   }
-  const lift: TablePlacement['lift'] = [0, 0, 0, 0];
-  const up = CARD_LIFT_MM.corner - CARD_LIFT_MM.rest;
-  const first = Math.min(3, Math.floor(4 * r('corner')));
-  lift[first] = up;
-  if (r('second') < 0.5) lift[3 - first] = up * (0.4 + 0.4 * r('height'));
-  return { turn, lift, wave: [2 * Math.PI * r('wave', 0), 2 * Math.PI * r('wave', 1)] };
+  return { turn };
 }

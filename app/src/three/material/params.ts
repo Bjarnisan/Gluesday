@@ -97,6 +97,12 @@ export function coherentFraction(sigmaUm: number, c: number): number {
   return Math.exp(-(((4 * Math.PI * sigmaUm * c) / 0.55) ** 2));
 }
 
+/**
+ * Smooth white stock: its pebble is 0.1-0.4 mm (references/14 white-paper__fingerprint-macro-raking). The table's number is for that; the
+ * tooth here is broader (toothMm), and as deep as that it read as plaster.
+ */
+const SMOOTH_TOOTH: Partial<Record<string, number>> = { cardstock: 0.08, printer: 0.055 };
+
 const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
 
 /** `baseLum`: linear luminance of the sheet's own colour (deep colours show the fibres more). */
@@ -115,7 +121,7 @@ export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { th
   const T = side === 'wall' ? 0 : sheetTransmittance(paper, thick);
   const toothMm = clamp(paper.fiberScaleMm * 1.6, 0.35, 1.1);
   const fibreScale = clamp(paper.fiberScaleMm / 0.35, 0.8, 1.6);
-  const bump = plain ? 0.06 : s.bump[0];
+  const bump = plain ? 0.06 : (SMOOTH_TOOTH[paper.id] ?? s.bump[0]);
   // The swells of the sheet. The table's numbers are tuned to the flat renderer, which filters most of this relief away; here it is lit as
   // it is: cold-press cells as deep as on real watercolour paper (references), a hint of them on card.
   const cells = plain ? 0 : s.bump[3] * (paper.id === 'watercolor' ? 0.4 : 0.12);
