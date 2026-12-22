@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import type { Solid3D } from '../scene3d';
 import { isGlueMesh, type GlueMesh } from '../scene3d/glueMesh';
+import { craftLook } from './craftLook';
 import { casterFor, type Look } from './look';
 
 /** vGlue: thickness mm, distance to the outline mm, haze or flakes, slope. gsBody: origin x, y, opacity, seed. */
@@ -229,6 +230,7 @@ void main() {
 }
 
 export function solidLook(s: Solid3D, pass: { value: number }): Look {
+  if (s.skin) return craftLook(s, s.skin, pass);
   if (isGlueMesh(s.mesh)) {
     const c = CLEAR[s.mesh.look];
     if (c) return clearLook(s, s.mesh, c, pass);
@@ -248,6 +250,9 @@ export function solidGeometry(s: Solid3D): THREE.BufferGeometry {
     // (the underside only casts the shadow; clear glue draws its top once for each pass of its look)
     g.setAttribute('aGlue', new THREE.BufferAttribute(s.mesh.glue, 4));
     for (let i = 0; i < (CLEAR[s.mesh.look] ? 2 : 1); i++) g.addGroup(0, s.mesh.topCount, i);
-  } else g.addGroup(0, s.mesh.index.length, 0);
+  } else {
+    if (s.skin) g.setAttribute('aSkin', new THREE.BufferAttribute(s.mesh.uv!, 2));
+    g.addGroup(0, s.skin ? s.mesh.topCount! : s.mesh.index.length, 0);
+  }
   return g;
 }

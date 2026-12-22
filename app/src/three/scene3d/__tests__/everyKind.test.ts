@@ -63,6 +63,87 @@ describe('every kind of thing in 3D', () => {
     expect(s.sheets.map((q) => [q.id, q.material.decal?.what])).toEqual([['card', undefined], ['odd', 'flat']]);
   });
 
+  describe('craft box things have real thickness', () => {
+    const body = (s: Scene3D, id: string) => s.solids.find((q) => q.id === `${id}#body`)!;
+    const range = (p: Float32Array, k: number) => {
+      let lo = Infinity, hi = -Infinity;
+      for (let i = k; i < p.length; i += 3) (lo = Math.min(lo, p[i])), (hi = Math.max(hi, p[i]));
+      return [lo, hi];
+    };
+    /** Volume by the divergence theorem, and the edges whose two triangles do not meet. */
+    const closed = (m: { position: Float32Array; index: Uint32Array }) => {
+      const at = new Map<string, number>(), id = (k: number) => [0, 1, 2].map((o) => m.position[3 * k + o]).join();
+      let volume = 0;
+      for (let t = 0; t < m.index.length; t += 3) {
+        const v = [0, 1, 2].map((o) => m.index[t + o]);
+        const [a, b, c] = v.map((k) => m.position.subarray(3 * k, 3 * k + 3));
+        volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+        for (let o = 0; o < 3; o++) {
+          const p = id(v[o]), q = id(v[(o + 1) % 3]);
+          at.set(`${p}|${q}`, (at.get(`${p}|${q}`) ?? 0) + 1);
+          at.set(`${q}|${p}`, (at.get(`${q}|${p}`) ?? 0) - 1);
+        }
+      }
+      return { volume, open: [...at.values()].filter((v) => v).length };
+    };
+    const card = () => scene.cardThicknessMm;
+
+    // button 14 mm: a fifth of that thick and a little askew; eyes 9 mm: a dome; yarn 2.4 mm; wool
+    for (const [id, lo, hi] of [['craft-button', 2, 5.5], ['craft-eyes', 1.8, 4.5], ['craft-yarn', 1.8, 8], ['craft-cotton', 2, 10]] as const)
+      it(id, () => {
+        const q = body(scene, id);
+        expect(q.kind).toBe('craft');
+        const m = closed(q.mesh);
+        expect(m.open).toBe(0);
+        expect(m.volume).toBeGreaterThan(0);
+        const [z0, z1] = range(q.mesh.position, 2);
+        expect(z0).toBeGreaterThanOrEqual(card());
+        expect(z1 - card()).toBeGreaterThan(lo);
+        expect(z1 - card()).toBeLessThan(hi);
+        expect(q.skin!.topZ).toBeGreaterThanOrEqual(z1 - 1e-3);
+      });
+
+    const withLayer = (id: string, f: (l: RenderInput['layers'][number]) => RenderInput['layers'][number]) => ({ ...input, layers: input.layers.map((l) => (l.layer.id === id ? f(l) : l)) });
+
+    it('turned over it is the same thing, still closed; bigger it is also higher', () => {
+      const flip = (l: RenderInput['layers'][number], k: number) => ({ ...l, layer: { ...l.layer, transform: { ...l.layer.transform, scale: Math.abs(k) } }, layerMatrix: Float32Array.from(l.layerMatrix, (v, i) => (i < 3 ? v * k : i < 6 ? v * Math.abs(k) : v)) });
+      const one = closed(body(scene, 'craft-button').mesh);
+      const back = closed(body(buildScene3D(withLayer('craft-button', (l) => flip(l, -1))), 'craft-button').mesh);
+      expect(back.open).toBe(0);
+      expect(back.volume).toBeCloseTo(one.volume, 0);
+      const big = closed(body(buildScene3D(withLayer('craft-button', (l) => flip(l, 1.5))), 'craft-button').mesh);
+      expect(big.volume / one.volume).toBeCloseTo(1.5 ** 3, 1);
+    });
+
+    it('a paper glued on afterwards lies over it; yarn climbs over a paper, a button stands on it', () => {
+      const star = input.layers.find((l) => l.layer.id === 'star')!;
+      const over = (id: string): RenderInput['layers'][number] => {
+        const to = input.layers.find((l) => l.layer.id === id)!.layerMatrix;
+        return { ...star, layerMatrix: Float32Array.from(star.layerMatrix, (v, k) => (k === 6 || k === 7 ? to[k] : v)) };
+      };
+      const thing = (id: string) => input.layers.find((l) => l.layer.id === id)!;
+      const top = buildScene3D({ ...input, layers: [thing('craft-button'), over('craft-button')] });
+      const paper = top.sheets.find((q) => q.layerId === 'star')!;
+      expect(range(paper.mesh.position, 2)[1]).toBeGreaterThan(range(body(top, 'craft-button').mesh.position, 2)[1] - 0.6);
+      const heights = (s: Scene3D, id: string) => {
+        const p = body(s, id).mesh.position;
+        return [...range(p, 2), p.reduce((a, v, k) => a + (k % 3 === 2 ? v : 0), 0) / (p.length / 3)];
+      };
+      for (const [id, whole] of [['craft-yarn', false], ['craft-button', true]] as const) {
+        const alone = heights(buildScene3D({ ...input, layers: [thing(id)] }), id);
+        const on = heights(buildScene3D({ ...input, layers: [over(id), thing(id)] }), id);
+        if (whole) expect(on[0]).toBeGreaterThan(alone[0] + 0.05);
+        else expect(on[0]).toBeCloseTo(alone[0], 1);
+        expect(on[2]).toBeGreaterThan(alone[2] + 0.02);
+      }
+    });
+
+    it('nothing is made again while nothing changes', () => {
+      const again = buildScene3D(input);
+      expect(body(again, 'craft-yarn').mesh).toBe(body(buildScene3D(input), 'craft-yarn').mesh);
+    });
+  });
+
   it('a line drawn from the card up on a piece is on both, and goes with the piece', () => {
     const on = (s: Scene3D) => s.inks.filter((q) => q.layerId === 'drawing-over');
     const sheets = on(scene).map((q) => q.sheet);

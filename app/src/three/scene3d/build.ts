@@ -26,6 +26,7 @@ import { thicknessFor } from '../../render/thickness';
 import { hashSeed } from '../../util/random';
 import { bendRadiusMm, drape, GAP_MM, makeGrid, sampleGrid, soften, stamp, supportUnder, type Grid } from './heightfield';
 import { glueSolids, isSolidGlue, raiseGround, type GlueSite } from './glue';
+import { craftSolids, raiseOnCraft, type CraftSite } from './craft';
 import { prisms, type Block } from './solids';
 import { cleanRings, clipRing, triangulateSheet, type Tri2D } from './triangulate';
 import type { AreaLight3D, Decal, Ink3D, Mesh3D, Scene3D, Sheet3D, SheetMaterial, Solid3D } from './types';
@@ -40,7 +41,7 @@ const RAISED_MM = 1;
 const FILM_MM = 0.02;
 /** Vinyl of a clear sticker. */
 const STICKER_MM = 0.08;
-/** Kinds of layers with a shape of their own here; every other one is laid down as a flat picture (flatSpec). */
+/** Kinds of layers made of sheets and glue here; craft box things have craft.ts, every other one is laid down as a flat picture (flatSpec). */
 const SHAPED: ReadonlySet<string> = new Set<LayerKind>(['image', 'text', 'shape', 'tape', 'glue', 'glitter']);
 const TAPE_MM: Record<string, number> = { clear: 0.05, masking: 0.13, washi: 0.08, duct: 0.25, electrical: 0.15 };
 
@@ -327,6 +328,22 @@ export class SceneBuilder {
           solids.push(...made.map((s) => ({ ...s, above: sheets.length })));
           return made;
         };
+        if (rl.layer.kind === 'craft' && rl.built?.craft) {
+          const s = rl.built.craft;
+          const cx = F.e, cy = F.f, far = Math.hypot(Math.max(-s.x0, s.x0 + s.w) * F.sx, Math.max(-s.y0, s.y0 + s.h) * F.sy);
+          const site: CraftSite = {
+            layer: rl.layer, sprite: s, spriteVersion: rl.built.version, at: [F.a * F.sx, F.b * F.sx, -F.c * F.sy, -F.d * F.sy, F.e, F.f],
+            ground: (X, Y) => sampleGrid(ground, X, Y),
+            version: String(hashSeed(cardThick, project.id, W, H, ...placed.filter((p) => p.x0 < cx + far && cx - far < p.x1 && p.y0 < cy + far && cy - far < p.y1).map((p) => p.version))),
+          };
+          const made = craftSolids(site);
+          if (made.length) {
+            solids.push(...made.map((q) => ({ ...q, above: sheets.length })));
+            const top = raiseOnCraft(ground, site, made);
+            if (top) placed.push(top);
+            continue;
+          }
+        }
         const squeezed = piece ? glue('under') : [];
         for (const spec of piece ? this.specs(rl, piece, F, W, H) : shaped ? this.filmSpecs(rl, F, W, H, ppm) : this.flatSpec(rl, F, W, H)) {
           if (spec.decal && isSolidGlue(rl, piece, spec.decal.what)) continue;

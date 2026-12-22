@@ -1,3 +1,3 @@
 /** The card as a renderer-independent 3D scene. Everything a 3D render mode needs from here: */
 export { SceneBuilder, ambientAt, buildScene3D, hexLinear, irradianceAt, srgbToLinear, type SceneOptions } from './build';
-export type { AreaLight3D, Ink3D, Mesh3D, Scene3D, Sheet3D, SheetKind, SheetMaterial, SheetPart, Solid3D } from './types';
+export type { AreaLight3D, Ink3D, Mesh3D, Scene3D, Sheet3D, SheetKind, SheetMaterial, SheetPart, Skin3D, Solid3D } from './types';

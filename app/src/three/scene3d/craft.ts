@@ -1,0 +1,341 @@
+/**
+ * Craft box things (button, eyes, yarn, cotton wool) as solids. Each comes as a relief (craftbox/sprites.ts: top and underside per
+ * pixel, colour, normals); here that relief gets a closed mesh of its own, standing on what lies under it, and keeps its pictures as a
+ * skin. What is too thin to have a body (loose fibres, glue that squeezed out) is a second, see-through mesh: the 'fuzz'.
+ */
+import { sdfFromCoverage } from '../../geometry/edt';
+import { marchingSquares } from '../../geometry/contour';
+import type { Ring } from '../../geometry/polygon';
+import type { Sprite } from '../../craftbox/sprites';
+import type { CraftLayer } from '../../model/types';
+import { hashSeed } from '../../util/random';
+import { cleanRings, triangulateSheet } from './triangulate';
+import type { Grid } from './heightfield';
+import type { Skin3D, Solid3D } from './types';
+
+/** Air under a thing, mm (as under glue). */
+const AIR_MM = 0.012;
+/** Wool has no outline: its mesh goes on to where next to nothing of it is left. */
+const WOOL_FROM = 0.1;
+/** A wall looks as the thing does this far inside its outline (the outermost pixels are half card). */
+const RIM_MM = 0.18;
+
+type Part = Skin3D['part'];
+
+/** One mesh over the sprite, flat, before it is put down. */
+interface Plan {
+  part: Part;
+  /** Per vertex: place in sprite px (y down), uv, top and underside (mm above what it stands on, at scale 1), slope of the top per mm (y down). */
+  px: Float32Array;
+  uv: Float32Array;
+  top: Float32Array;
+  bot: Float32Array;
+  slope: Float32Array;
+  /** Triangles seen from above, counter-clockwise with y UP. */
+  index: Uint32Array;
+  /** Outline edges, the thing on the left (y up). */
+  rim: Uint32Array;
+}
+
+interface Relief {
+  plans: Plan[];
+  /** RGBA8: gloss, roughness, how much of the pixel belongs to the body, height of the top / topMm. */
+  surface: Uint8Array;
+  topMm: number;
+  color: [number, number, number];
+  /** Placed last time. */
+  last?: { key: string; solids: Solid3D[] };
+}
+
+const reliefs = new WeakMap<Sprite, Map<string, Relief>>();
+
+/** Dried glue beside a thing: glossy, never more than about a third covering. */
+const isGlue = (s: Sprite, i: number): boolean => s.geo[4 * i + 2] > 0.6 && s.alb[4 * i + 3] < 115;
+
+function blur(a: Float32Array, w: number, h: number, r: number): Float32Array {
+  if (r < 1) return a;
+  const pass = (src: Float32Array, n: number, lines: number, step: number, line: number) => {
+    const out = new Float32Array(src.length);
+    for (let j = 0; j < lines; j++) {
+      let sum = 0;
+      for (let k = 0; k <= r && k < n; k++) sum += src[j * line + k * step];
+      for (let i = 0; i < n; i++) {
+        out[j * line + i * step] = sum / (2 * r + 1);
+        if (i + r + 1 < n) sum += src[j * line + (i + r + 1) * step];
+        if (i - r >= 0) sum -= src[j * line + (i - r) * step];
+      }
+    }
+    return out;
+  };
+  return pass(pass(a, w, h, 1, w), h, w, w, 1);
+}
+
+/** Top and underside round a point: means over the covered pixels within r (`grow`: or as near as there are any), so an edge keeps its height. */
+function heightAt(s: Sprite, x: number, y: number, r: number, own: (i: number) => number, grow = true): [number, number] | null {
+  for (let R = r; R < r + (grow ? 8 : 1); R += 2) {
+    let n = 0, top = 0, bot = 0;
+    for (let j = Math.max(0, Math.floor(y - R)); j <= Math.min(s.h - 1, y + R); j++)
+      for (let i = Math.max(0, Math.floor(x - R)); i <= Math.min(s.w - 1, x + R); i++) {
+        const k = j * s.w + i;
+        const w = own(k);
+        n += w;
+        top += w * s.geo[4 * k];
+        bot += w * s.geo[4 * k + 1];
+      }
+    if (n > 0.2) return [top / n, bot / n];
+  }
+  return null;
+}
+
+function finish(s: Sprite, part: Part, px: number[], index: Uint32Array, rim: Uint32Array, r: number, pxMm: number, own: (i: number) => number, at = (x: number, y: number): [number, number] => [x, y]): Plan {
+  const n = px.length / 2;
+  const p: Plan = { part, px: Float32Array.from(px), uv: new Float32Array(2 * n), top: new Float32Array(n), bot: new Float32Array(n), slope: new Float32Array(2 * n), index, rim };
+  for (let i = 0; i < n; i++) {
+    // (the look and height of an outline are those just inside it)
+    const [x, y] = at(px[2 * i], px[2 * i + 1]);
+    const [t, b] = heightAt(s, x, y, r, own) ?? [0, 0];
+    p.uv[2 * i] = x / s.w;
+    p.uv[2 * i + 1] = y / s.h;
+    p.bot[i] = b;
+    p.top[i] = Math.max(t, b + 0.02);
+    const e = Math.max(1, 1.5 * r);
+    // (beside the thing there is no height: one-sided there)
+    const slope = (dx: number, dy: number) => {
+      const p1 = heightAt(s, x + dx, y + dy, r, own, false), p0 = heightAt(s, x - dx, y - dy, r, own, false);
+      return p1 || p0 ? (((p1 ? p1[0] : t) - (p0 ? p0[0] : t)) / (e * ((p1 ? 1 : 0) + (p0 ? 1 : 0)))) * pxMm : 0;
+    };
+    p.slope[2 * i] = slope(e, 0);
+    p.slope[2 * i + 1] = slope(0, e);
+  }
+  return p;
+}
+
+/** The solid part: its outline, meshed. `body` = coverage of it per pixel, `iso` = where it ends. */
+function bodyPlan(s: Sprite, body: Float32Array, iso: number, pxMm: number, spacing: number): Plan | null {
+  const { w, h } = s;
+  const cov = Float32Array.from(body, (v) => Math.min(1, Math.max(0, (v - iso) * 4 + 0.5)));
+  const rings = marchingSquares(body, w, h, iso).map((r) => r.map(([x, y]) => [x / pxMm, -y / pxMm] as [number, number]) as Ring);
+  const clean = cleanRings(rings, 0.02, 0.15);
+  if (!clean.length) return null;
+  const sdf = sdfFromCoverage(cov, w, h);
+  const dist = (x: number, y: number) => {
+    const fx = Math.min(w - 1.001, Math.max(0, x - 0.5)), fy = Math.min(h - 1.001, Math.max(0, y - 0.5));
+    const i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, k = j * w + i;
+    return ((sdf[k] * (1 - u) + sdf[k + 1] * u) * (1 - v) + (sdf[k + w] * (1 - u) + sdf[k + w + 1] * u) * v) / pxMm;
+  };
+  let area = 0;
+  for (const v of cov) area += v;
+  const wide = Math.max(spacing, Math.sqrt(area / (pxMm * pxMm) / 9000));
+  const tri = triangulateSheet(clean, wide, (x, y) => dist(x * pxMm, -y * pxMm));
+  if (!tri) return null;
+  const px = Array.from(tri.xy, (v, k) => (k % 2 ? -v : v) * pxMm);
+  const r = Math.max(1, 0.35 * wide * pxMm);
+  return finish(s, 'body', px, tri.index, tri.boundary, r, pxMm, (i) => cov[i], (x, y) => {
+    // step off the outline, inwards
+    const d = dist(x, y);
+    if (d > RIM_MM) return [x, y];
+    const e = 0.3 * pxMm;
+    const gx = dist(x + e, y) - dist(x - e, y), gy = dist(x, y + e) - dist(x, y - e);
+    const l = Math.hypot(gx, gy);
+    return l > 1e-6 ? [x + (gx / l) * (RIM_MM - d) * pxMm, y + (gy / l) * (RIM_MM - d) * pxMm] : [x, y];
+  });
+}
+
+/** Fibres and glue: a see-through sheet over every patch that has any, at their height. */
+function fuzzPlan(s: Sprite, mask: (i: number) => number, pxMm: number, step: number): Plan | null {
+  const g = Math.max(2, Math.round(step * pxMm));
+  const nx = Math.ceil(s.w / g), ny = Math.ceil(s.h / g);
+  const px: number[] = [], index: number[] = [];
+  const node = new Map<number, number>();
+  const at = (i: number, j: number) => {
+    const k = j * (nx + 1) + i;
+    let v = node.get(k);
+    if (v === undefined) {
+      node.set(k, (v = px.length / 2));
+      px.push(Math.min(s.w, i * g), Math.min(s.h, j * g));
+    }
+    return v;
+  };
+  const own = (i: number) => (s.alb[4 * i + 3] / 255) * (1 - mask(i));
+  for (let j = 0; j < ny; j++)
+    for (let i = 0; i < nx; i++) {
+      let any = false;
+      for (let y = j * g; y < Math.min(s.h, (j + 1) * g) && !any; y++) for (let x = i * g; x < Math.min(s.w, (i + 1) * g); x++) if (own(y * s.w + x) > 0.02) {
+        any = true;
+        break;
+      }
+      if (!any) continue;
+      const [a, b, c, d] = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
+      index.push(a, c, b, a, d, c);
+    }
+  if (!index.length) return null;
+  return finish(s, 'fuzz', px, Uint32Array.from(index), new Uint32Array(0), 0.6 * g, pxMm, own);
+}
+
+const toLinear = (v: number): number => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+
+function reliefOf(s: Sprite, craft: CraftLayer['craft'], pxMm: number): Relief {
+  const key = `${craft}|${pxMm.toFixed(3)}`;
+  let all = reliefs.get(s);
+  if (!all) reliefs.set(s, (all = new Map()));
+  const hit = all.get(key);
+  if (hit) return hit;
+  const wool = craft === 'cotton';
+  const n = s.w * s.h;
+  let body = new Float32Array(n);
+  for (let i = 0; i < n; i++) body[i] = isGlue(s, i) ? 0 : s.alb[4 * i + 3] / 255;
+  // (single fibres and the frayed ends of yarn have no body)
+  if (s.drape || wool) for (let k = 0; k < 2; k++) body = blur(body, s.w, s.h, Math.round(0.25 * pxMm)) as Float32Array<ArrayBuffer>;
+  const iso = wool ? WOOL_FROM : 0.5;
+  const solid = bodyPlan(s, body, iso, pxMm, craft === 'cotton' ? 0.6 : craft === 'yarn' ? 0.3 : 0.4);
+  const mask = (i: number) => (solid ? Math.min(1, Math.max(0, (body[i] - iso) * (wool ? 40 : 6) + 0.5)) : 0);
+  const fuzz = fuzzPlan(s, mask, pxMm, 0.6);
+  const surface = new Uint8Array(4 * n);
+  let topMm = 0.01;
+  for (let i = 0; i < n; i++) if (s.geo[4 * i] > topMm) topMm = s.geo[4 * i];
+  const sum = [0, 0, 0, 0];
+  for (let i = 0; i < n; i++) {
+    const m = mask(i);
+    surface[4 * i] = Math.round(255 * Math.min(1, s.geo[4 * i + 2]));
+    surface[4 * i + 1] = Math.round(255 * Math.min(1, s.geo[4 * i + 3]));
+    surface[4 * i + 2] = Math.round(255 * m);
+    surface[4 * i + 3] = Math.round((255 * s.geo[4 * i]) / topMm);
+    for (let k = 0; k < 3; k++) sum[k] += m * toLinear(s.alb[4 * i + k] / 255);
+    sum[3] += m;
+  }
+  const made: Relief = { plans: [fuzz, solid].filter((p) => !!p), surface, topMm, color: sum.slice(0, 3).map((v) => (sum[3] ? v / sum[3] : 0.8)) as Relief['color'] };
+  all.set(key, made);
+  return made;
+}
+
+export interface CraftSite {
+  layer: CraftLayer;
+  sprite: Sprite;
+  /** Changes with the sprite. */
+  spriteVersion: string;
+  /** Sprite px (y down, from the layer's origin) -> world: (a x + c y + e, b x + d y + f). */
+  at: readonly [number, number, number, number, number, number];
+  /** Height of what lies under a world point. */
+  ground: (X: number, Y: number) => number;
+  /** Changes with what lies under the thing. */
+  version: string;
+}
+
+/** Highest point of what the thing rests on: craftPass.ts restMm(). */
+function restOf(site: CraftSite, size: number): number {
+  const { e, f, reach } = { e: site.at[4], f: site.at[5], reach: (site.layer.craft === 'eyes' ? 1 : 0.25) * site.layer.sizeMm * size };
+  let h = site.ground(e, f);
+  for (let k = 0; k < 4; k++) {
+    const a = k * (Math.PI / 2) + Math.PI / 4;
+    h = Math.max(h, site.ground(e + Math.cos(a) * reach, f + Math.sin(a) * reach));
+  }
+  return h;
+}
+
+/** The thing standing on the card; empty when there is nothing to see of it. */
+export function craftSolids(site: CraftSite): Solid3D[] {
+  const { layer, sprite: s, at: [a, b, c, d, e, f] } = site;
+  const size = Math.abs(layer.transform.scale);
+  const mmPx = Math.hypot(a, b);
+  if (!(mmPx > 0) || !(size > 0)) return [];
+  const relief = reliefOf(s, layer.craft, size / mmPx);
+  const opacity = layer.opacity ?? 1;
+  const key = [site.spriteVersion, ...site.at, size, opacity, site.version].join('|');
+  if (relief.last?.key === key) return relief.last.solids;
+  const rest = restOf(site, size);
+  const flip = a * -d - b * -c < 0;
+  // unit directions of the sprite's axes in the world
+  const [ux, uy, vx, vy] = [a / mmPx, b / mmPx, c / Math.hypot(c, d), d / Math.hypot(c, d)];
+  const under = (X: number, Y: number) => {
+    let g = site.ground(X, Y);
+    for (const [i, j] of [[0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]]) g = Math.max(g, site.ground(X + i, Y + j));
+    return g;
+  };
+  const version = String(hashSeed(key));
+  const topZ = (z: number) => z + relief.topMm * size;
+  const solids = relief.plans.map((p): Solid3D => {
+    const n = p.top.length, m = p.index.length, nr = p.rim.length / 2;
+    const hollow = p.part === 'fuzz';
+    const position = new Float32Array(3 * (2 * n + 4 * nr)), normal = new Float32Array(position.length), uv = new Float32Array(2 * (2 * n + 4 * nr));
+    let most = 0;
+    for (let i = 0; i < n; i++) {
+      const x = p.px[2 * i] + s.x0, y = p.px[2 * i + 1] + s.y0;
+      const X = a * x + c * y + e, Y = b * x + d * y + f;
+      // glue lies on what is there; so does a thing that drapes; a stiff one rests on the highest spot
+      const base = (s.drape || hollow ? under(X, Y) : rest) + AIR_MM;
+      most = Math.max(most, base);
+      const zt = base + p.top[i] * size, zb = hollow ? Math.max(base - 0.5 * AIR_MM, zt - 0.05) : base + p.bot[i] * size;
+      position.set([X, Y, zt], 3 * i);
+      position.set([X, Y, Math.min(zb, zt - 0.004)], 3 * (n + i));
+      const sx = p.slope[2 * i], sy = p.slope[2 * i + 1];
+      const l = 1 / Math.hypot(sx, sy, 1);
+      normal.set([-(sx * ux + sy * vx) * l, -(sx * uy + sy * vy) * l, l], 3 * i);
+      normal[3 * (n + i) + 2] = -1;
+      uv.set(p.uv.subarray(2 * i, 2 * i + 2), 2 * i);
+      uv.set(p.uv.subarray(2 * i, 2 * i + 2), 2 * (n + i));
+    }
+    const index = new Uint32Array(2 * m + 6 * nr);
+    for (let t = 0; t < m; t += 3) {
+      const [i, j, k] = [p.index[t], p.index[t + 1], p.index[t + 2]];
+      index.set(flip ? [i, k, j] : [i, j, k], t);
+      index.set(flip ? [n + i, n + j, n + k] : [n + i, n + k, n + j], m + 6 * nr + t);
+    }
+    // walls between the two rims, rounded along the outline
+    const nx = new Float32Array(n), ny = new Float32Array(n);
+    for (let k = 0; k < nr; k++) {
+      const i = p.rim[2 * k], j = p.rim[2 * k + 1];
+      const dx = position[3 * j] - position[3 * i], dy = position[3 * j + 1] - position[3 * i + 1];
+      for (const q of [i, j]) {
+        nx[q] += flip ? -dy : dy;
+        ny[q] += flip ? dx : -dx;
+      }
+    }
+    for (let k = 0; k < nr; k++) {
+      const i = p.rim[2 * k], j = p.rim[2 * k + 1], q = 2 * n + 4 * k;
+      [i, n + i, n + j, j].forEach((from, o) => {
+        position.copyWithin(3 * (q + o), 3 * from, 3 * from + 3);
+        uv.copyWithin(2 * (q + o), 2 * from, 2 * from + 2);
+        const v = from % n, l = Math.hypot(nx[v], ny[v]) || 1;
+        normal.set([nx[v] / l, ny[v] / l, 0], 3 * (q + o));
+      });
+      index.set(flip ? [q, q + 2, q + 1, q, q + 3, q + 2] : [q, q + 1, q + 2, q, q + 2, q + 3], m + 6 * k);
+    }
+    const skin: Skin3D = {
+      version: site.spriteVersion, part: p.part, width: s.w, height: s.h,
+      albedo: s.alb, normal: s.nrm, light: s.ext, surface: relief.surface, turn: [ux, uy, vx, vy], sizeMm: [s.w * mmPx, s.h * mmPx],
+      topMm: relief.topMm * size, topZ: topZ(s.drape ? most : rest + AIR_MM), airy: s.drape || layer.craft === 'cotton', wool: layer.craft === 'cotton', opacity,
+    };
+    return {
+      id: `${layer.id}#${p.part}`, layerId: layer.id, kind: 'craft', mesh: { position, normal, index, uv, topCount: m + 6 * nr }, meshVersion: version,
+      color: relief.color, roughness: layer.craft === 'cotton' || layer.craft === 'yarn' ? 0.9 : 0.25, opacity, ior: 1.5, skin,
+    };
+  });
+  relief.last = { key, solids };
+  return solids;
+}
+
+/** Raises the ground to the thing's top, for what is glued on later. Returns its box and version (build.ts `placed`), null when it has no body. */
+export function raiseOnCraft(g: Grid, site: CraftSite, solids: readonly Solid3D[]): { x0: number; y0: number; x1: number; y1: number; version: string } | null {
+  const body = solids.find((q) => q.skin?.part === 'body');
+  if (!body) return null;
+  const { sprite: s, at: [a, b, c, d, e, f] } = site;
+  const size = Math.abs(site.layer.transform.scale);
+  const rest = restOf(site, size);
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let k = 0; k < body.mesh.position.length; k += 3) {
+    x0 = Math.min(x0, body.mesh.position[k]); x1 = Math.max(x1, body.mesh.position[k]);
+    y0 = Math.min(y0, body.mesh.position[k + 1]); y1 = Math.max(y1, body.mesh.position[k + 1]);
+  }
+  const det = a * d - b * c;
+  for (let j = Math.max(0, Math.floor((y0 - g.y0) / g.cell)); j <= Math.min(g.h - 1, (y1 - g.y0) / g.cell); j++)
+    for (let i = Math.max(0, Math.floor((x0 - g.x0) / g.cell)); i <= Math.min(g.w - 1, (x1 - g.x0) / g.cell); i++) {
+      const X = g.x0 + i * g.cell - e, Y = g.y0 + j * g.cell - f;
+      const x = Math.floor((d * X - c * Y) / det - s.x0), y = Math.floor((a * Y - b * X) / det - s.y0);
+      if (x < 0 || y < 0 || x >= s.w || y >= s.h) continue;
+      const q = y * s.w + x;
+      if (s.alb[4 * q + 3] < 128) continue;
+      const k = j * g.w + i;
+      g.z[k] = Math.max(g.z[k], (s.drape ? g.z[k] : rest) + s.geo[4 * q] * size);
+    }
+  return { x0, y0, x1, y1, version: body.meshVersion };
+}

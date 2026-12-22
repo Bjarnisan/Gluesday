@@ -96,6 +96,11 @@ vec3 gdAll = vec3(0.0), gdKeep = vec3(0.0); // light on a flat sheet in the open
     // a thin sheet that leans away from the light is lit from behind and glows: what matters is whether its other side is in the light
     if (dot(gdNw, L) <= 0.0) lit = gdLit(i, gdW - gdNw * (2.0 * pThickMm), -gdNw);
     #endif
+    #ifdef GD_OWN
+    // wool and a clear dome shade themselves only in part: gdOwn() = up to which height, and how much of the light goes on through
+    vec2 gdo2 = gdOwn();
+    lit = mix(lit, gdLit(i, gdW + L * (max(gdo2.x - gdW.z, 0.0) / max(L.z, 0.2)), vec3(0.0, 0.0, 1.0)), gdo2.y);
+    #endif
     bool sky = i >= gdLamps;
     gdAll += E;
     if (sky) gdKeep += E * gdBounce;
@@ -130,7 +135,8 @@ vec3 gdAll = vec3(0.0), gdKeep = vec3(0.0); // light on a flat sheet in the open
   #ifdef USE_CLEARCOAT
   // (a lamp mirrored in the coating is brighter than a camera records next to white paper: roll it off, or the print turns pale)
   vec3 gdCoat = gdRoomAt(reflect(-Vw, normalize((vec4(geometryClearcoatNormal, 0.0) * viewMatrix).xyz)), material.clearcoatRoughness) * gdOpen;
-  clearcoatRadiance += gdCoat / (1.0 + 0.15 * gdCoat);
+  // (a true mirror shows the lamp small and bright: it stays)
+  clearcoatRadiance += gdCoat / (1.0 + 0.15 * smoothstep(0.05, 0.08, material.clearcoatRoughness) * gdCoat);
   #endif
 }
 `;
