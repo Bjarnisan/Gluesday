@@ -541,7 +541,7 @@ export function LayersPanel() {
                       data-state="closing"
                       data-testid="layer-row-ghost"
                       aria-hidden="true"
-                      {...({ inert: '' } as object)}
+                      inert
                       style={{ ['--lp-depth' as string]: row.depth } as React.CSSProperties}
                     >
                       <span className="lp-name-text">{row.name || (row.kind === 'group' ? 'Group' : '')}</span>

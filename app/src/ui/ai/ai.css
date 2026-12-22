@@ -691,6 +691,24 @@
 .gen-seed .pk-input {
   width: 120px;
 }
+/* a short window: a smaller text box and two rows of ideas, so the Style choices are in view */
+@media (max-height: 760px) {
+  .gen-left textarea {
+    height: 50px;
+    min-height: 50px;
+  }
+  .gen-picks {
+    max-height: 66px;
+  }
+  .gen-left .pk-panel {
+    margin-top: 4px;
+    margin-bottom: 6px;
+  }
+  .gen-go > .pk-panel-body {
+    gap: 2px;
+    padding: 4px 12px 6px;
+  }
+}
 .gen-progress {
   background: var(--ui-note);
   color: var(--ui-ink);
