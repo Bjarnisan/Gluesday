@@ -17,6 +17,7 @@ import { useExit } from '../kit/useExit';
 import { groupEditItems, groupMenuState } from './groupMenu';
 import { useMenuUi } from './menuStore';
 import * as A from './actions';
+import { ARRANGE_HINT, arrangeCard, canArrange } from '../../state/arrange';
 import { EDIT_MODES, EDIT_MODE_NAME, EDIT_MODE_TIP } from '../../state/mode';
 import { cardMode } from '../panels/holdState';
 import { useToolPrefs } from '../panels/toolPrefs';
@@ -96,6 +97,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'all', label: 'Select all', icon: 'select', accel: 'Ctrl+A', action: A.selectAll, disabled: layerCount === 0 },
         { id: 'none', label: 'Select none', icon: 'close', accel: 'Esc', action: A.selectNone, disabled: selCount === 0 },
         { id: 'sep-desk', label: '', separator: true },
+        { id: 'arrange', label: 'Arrange the card', icon: 'select', action: () => void arrangeCard(), disabled: !card || !canArrange(card), hint: ARRANGE_HINT },
         ...tidyItems({ desk }),
         { id: 'sep4', label: '', separator: true },
         // the same choice as the status-bar chip (DOC-092); only the open menu reads the card

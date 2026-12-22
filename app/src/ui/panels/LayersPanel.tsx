@@ -13,7 +13,8 @@ import type { ID, Layer } from '../../model/types';
 import { deletePicked, groupSelection, moveRelative, putInGroupAbove, takeOutOfGroup, ungroupSelection } from '../../state/groupOps';
 import { getClosedGroups, setGroupClosed, useGroupUi, visibleRows, type VisibleRow } from '../../state/groupUi';
 import { useStore, type AppState } from '../../state/store';
-import { Icon, IconButton, Panel, type IconName } from '../kit';
+import { ARRANGE_HINT, arrangeCard, canArrange } from '../../state/arrange';
+import { Button, Icon, IconButton, Panel, type IconName } from '../kit';
 import { LevelScope } from '../level/LevelScope';
 import { Setting } from '../level/Setting';
 import { GroupRow } from './GroupRow';
@@ -585,40 +586,53 @@ export function LayersPanel() {
           </LevelScope>
           {/* the card itself, under the stack: opens the Style tab, where it is changed, and dropping a row here sends it behind
               everything. Outside the tree (a tree of pieces and groups holds only those), so it also stays in view when the list scrolls */}
-          <div
-            data-level-chrome="row"
-            className={`lp-card-row ${over === 'card' ? 'drop-card' : ''}`}
-            role="button"
-            tabIndex={0}
-            title="The card itself: open the Style tab"
-            onClick={openCardStyle}
-            onDragOver={onCardDragOver}
-            onDrop={onCardDrop}
-            onDragLeave={(e) => {
-              const d = dragRef.current;
-              if (d && d.over === 'card' && !(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) updateDrag({ ...d, over: null, plan: null });
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                openCardStyle();
-              }
-            }}
-          >
-            <span className="lp-thumb lp-thumb-card" />
-            <span className="lp-name-text">Card</span>
-            {over === 'card' && (
-              <>
-                <span className="lp-dropline is-above" style={{ ['--lp-line-depth' as string]: 0 } as React.CSSProperties} aria-hidden />
-                <span className="lp-chip is-card" aria-hidden>
-                  {DROP_BEHIND}
-                </span>
-              </>
-            )}
+          <div className="lp-card-line">
+            <div
+              data-level-chrome="row"
+              className={`lp-card-row ${over === 'card' ? 'drop-card' : ''}`}
+              role="button"
+              tabIndex={0}
+              title="The card itself: open the Style tab"
+              onClick={openCardStyle}
+              onDragOver={onCardDragOver}
+              onDrop={onCardDrop}
+              onDragLeave={(e) => {
+                const d = dragRef.current;
+                if (d && d.over === 'card' && !(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) updateDrag({ ...d, over: null, plan: null });
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  openCardStyle();
+                }
+              }}
+            >
+              <span className="lp-thumb lp-thumb-card" />
+              <span className="lp-name-text">Card</span>
+              {over === 'card' && (
+                <>
+                  <span className="lp-dropline is-above" style={{ ['--lp-line-depth' as string]: 0 } as React.CSSProperties} aria-hidden />
+                  <span className="lp-chip is-card" aria-hidden>
+                    {DROP_BEHIND}
+                  </span>
+                </>
+              )}
+            </div>
+            <ArrangeButton />
           </div>
         </>
       )}
       {menu && createPortal(<ContextMenu key={`${menu.x},${menu.y}`} state={menu} onClose={closeMenu} />, document.body)}
     </Panel>
+  );
+}
+
+/** Its own component: only it re-renders when what can be arranged changes. */
+function ArrangeButton() {
+  const can = useStore((s) => canArrange(s.project));
+  return (
+    <Button size="sm" className="lp-arrange" title={ARRANGE_HINT} disabled={!can} onClick={() => void arrangeCard()}>
+      Arrange
+    </Button>
   );
 }
