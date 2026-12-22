@@ -99,7 +99,7 @@ export function recordDesk(prev: Project, next: Project, ctx: RecordContext = {}
       skill: tidiness, glued: look.glue.type !== 'none' && prev.editMode !== 'dry-fit', thicknessMm: look.paper.thicknessMm ?? getPaperType(d.paper.t).thicknessMm,
       mood: ctx.mood ?? 0, sticker: !!l.sticker && !l.sticker.liner, parts: d.out.length, seed: hashSeed(prev.id, n, 'how', l.id, l.seed),
     });
-    add({ k: 'discard', of: l.id, ...how, tool: d.tool, paper: d.paper, out: d.out }, l.id, l.seed, how.how);
+    add({ k: 'discard', of: l.id, how: how.how, tool: d.tool, paper: d.paper, out: d.out, ...(how.far ? { far: how.far } : {}) }, l.id, l.seed, how.how);
     discarded++;
   };
   /** A piece was cut (or a sticker peeled off its backing). */
