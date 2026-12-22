@@ -291,15 +291,16 @@ export interface InkBleed {
   /** extra pigment density in the rim (fraction) */ edgeDark: number;
   /** reach of wet-into-wet bleeding (sigma, mm) */ washMm: number;
   /** slow drift of pigment density across a wash (+- fraction) */ gradient: number;
-  /** strength of the few back-runs (0..1) */ backrun: number;
+  /** how far the darks are raised (levels added to black) */ key: number;
+  /** how far the wash runs out into bare paper at the corners (0..1) */ fade: number;
   /** chroma removed (0..1) */ mute: number;
   /** pigment thinned so the paper shines through (0..1) */ lift: number;
   /** pigment settling into the paper tooth (+- fraction) */ granulation: number;
-  /** paper white left on the high spots (0..1, about the share of pixels) */ skips: number;
+  /** how much the end of a wash breaks up on the tooth (dry brush, 0..1) */ dryBrush: number;
   /** wet bleed along the paper grain, when known (0..1) */ aniso: number;
 }
 export const PAPER_INK_BLEED: Partial<Record<PaperTypeId, InkBleed>> = {
-  watercolor: { amount: 1, warpMm: 0.4, smoothMm: 0.4, flatten: 10, layers: 0.4, edgeMm: 0.4, edgeDark: 0.85, washMm: 0.8, gradient: 0.22, backrun: 0.6, mute: 0.1, lift: 0.1, granulation: 0.1, skips: 0.02, aniso: 0.6 },
+  watercolor: { amount: 1, warpMm: 0.4, smoothMm: 0.9, flatten: 20, layers: 0.55, edgeMm: 0.25, edgeDark: 0.9, washMm: 1, gradient: 0.22, key: 44, fade: 0.85, mute: 0, lift: 0.08, granulation: 0.1, dryBrush: 1, aniso: 0.6 },
 };
 export function getInkBleed(id: PaperTypeId): InkBleed | undefined {
   return PAPER_INK_BLEED[id];
