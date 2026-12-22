@@ -7,8 +7,9 @@ import type { Project, TapeLayer } from '../../model/types';
 
 /** A torn edge as a shape, at sheet mm. */
 export interface Tear {
-  /** What is left of the sheet's thickness there, as a share. */
+  /** Height of the face over where the whole sheet would lie, as a share of its thickness, and how much is missing from below. */
   share(u: number, v: number): number;
+  hollow(u: number, v: number): number;
   /** Where the mesh needs to be this fine to show it. */
   fine(u: number, v: number): boolean;
   fineMm: number;

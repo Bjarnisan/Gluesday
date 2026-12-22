@@ -10,7 +10,8 @@ import { setSeededRandom } from '../../util/random';
 import { edgeBody } from '../shape/edges';
 import type { RtFilm } from '../films';
 import { heightsOf, withoutPaintedHairs } from '../shape/film';
-import { bandAt } from '../shape/tear';
+import { bandAt, tearOf } from '../shape/tear';
+import { TORN_LINE_BIAS } from '../../build/rasterize';
 import { edgeLookOf } from '../shape/look';
 import { LIFE } from '../shape/life';
 import { cardOutline, wearOf } from '../shape/outline';
@@ -276,6 +277,21 @@ describe('the bodies of a final picture', { timeout: 90000 }, () => {
     expect(shut).toBeGreaterThan(10);
     // the live scene keeps its own, coarser edge
     expect(live.sheets.find((x) => x.layerId === 'a' && x.kind === 'paper')!.mesh.index.length).toBeLessThan(0.5 * sc.sheets.find((x) => x.layerId === 'a' && x.kind === 'paper')!.mesh.index.length);
+  });
+
+  it('are hollow below where the back skin came away: the face stays up, the sheet is thin', () => {
+    // a straight tear at u = 0, the skin on the other side ends at u = 0.5 mm; texels of 0.1 mm
+    const lines = (back: number) => (ch: number, u: number): number => [u * 10, (u - 0.5) * 10 - TORN_LINE_BIAS, -back, 0][ch];
+    const gone = tearOf(lines(1), 0.1, 7), front = tearOf(lines(0), 0.1, 7);
+    for (let v = 0; v < 20; v += 0.7) {
+      expect(gone.share(0, v)).toBeGreaterThan(0.6); // (its face hardly sinks)
+      expect(gone.share(0, v) - gone.hollow(0, v)).toBeLessThan(0.45);
+      expect(gone.share(2.5, v) - gone.hollow(2.5, v)).toBe(1);
+      expect(gone.fine(0.2, v)).toBe(false);
+      expect(front.hollow(0, v)).toBe(0);
+      expect(front.share(0.1, v)).toBeLessThan(0.6);
+      expect(front.fine(0.2, v)).toBe(true);
+    }
   });
 
   it('drop the fibres painted along a strip of tape, and nothing else of it', () => {

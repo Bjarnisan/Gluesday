@@ -4,7 +4,8 @@
  * lines give the sheet its thickness, so a tear is the same tear in every mode, wide and narrow on the same sides.
  *
  * Between the lines the sheet has split: a small step down where the skin ends, then a rough slope to a thin rim. Where the BACK skin
- * came away there is no band: the print runs to the outline and the sheet only gets thinner (the wedge of render/shaders/piece.ts).
+ * came away there is no band: the print runs to the outline and the sheet only gets thinner (the wedge of render/shaders/piece.ts). That
+ * paper is missing from BELOW: the face hardly sinks, there is air under it.
  * Heights by eye from reference 03 (rainbow-dyed-through, white-core bands): no photo gives a scale for them.
  */
 import { fbm2D } from '../../geometry/noise';
@@ -36,6 +37,11 @@ export function bandAt(edge: number, second: number, crease: number, mm: number)
   return { gap: Math.max(0, Math.max(0, edge * mm) - front), front, back: Math.min(1, Math.max(0, -crease)) };
 }
 
+/** Share of the sheet that went with the back skin, `front` mm in from where that ends. */
+const lost = (front: number): number => 0.7 * smooth(0, 1, (0.6 - front) / 1.3);
+/** ... and how much of that the thin rim sinks by, more in one spot than in another. */
+const sag = (u: number, v: number, seed: number): number => 0.22 + 0.2 * fbm2D(u, v, seed ^ 0x6d, 3.5, 2);
+
 /** `field`: channel of the piece's fields at sheet mm; `mm`: per texel. */
 export function tearOf(field: (ch: number, u: number, v: number) => number, mm: number, seed: number): Tear {
   return {
@@ -57,8 +63,11 @@ export function tearOf(field: (ch: number, u: number, v: number) => number, mm: 
       const skin = smooth(-0.07, 0.03, b.front);
       const open = Math.min(0.93, Math.max(0.1, wedge(b.gap, e) + (0.3 * w + 0.7 * flat - wedge(b.gap, e) + rough) * smooth(0.04, 0.3, b.gap)));
       const shown = open + (1 - open) * skin;
-      const thin = 1 - 0.7 * smooth(0, 1, (0.6 - b.front) / 1.3);
-      return shown + (thin - shown) * b.back;
+      return b.back > 0 ? shown + (1 - lost(b.front) * sag(u, v, seed) - shown) * b.back : shown;
+    },
+    hollow(u, v) {
+      const crease = field(2, u, v), second = field(1, u, v);
+      return crease < 0 && second < -0.5 ? Math.min(1, -crease) * lost((second + TORN_LINE_BIAS) * mm) * (1 - sag(u, v, seed)) : 0;
     },
   };
 }

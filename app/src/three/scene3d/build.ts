@@ -190,7 +190,7 @@ function sheetMesh(tri: Tri2D, s: SheetSpec, bottom: Grid | number): Mesh3D {
     const d = onRim[i] ? 0 : Math.max(0, s.edge(u, v));
     const z = zAt(X, Y);
     position.set([X + F.a * inX[i] + F.c * inY[i], Y + F.b * inX[i] + F.d * inY[i], z + s.thickness(d, u, v)], 3 * i);
-    position.set([X, Y, z], 3 * (n + i));
+    position.set([X, Y, s.tear ? z + s.thickness(100) * s.tear.hollow(u, v) : z], 3 * (n + i));
     let gx = 0, gy = 0;
     if (typeof bottom !== 'number') {
       gx = (zAt(X + H, Y) - zAt(X - H, Y)) / (2 * H);
