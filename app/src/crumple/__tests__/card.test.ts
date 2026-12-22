@@ -97,6 +97,9 @@ describe('crumpling a card', () => {
     st().updateLayer(heart, (l) => void (l.look.glue = { ...l.look.glue, type: 'pva' }), { label: 'x' });
     expect(looseIds(st().project)).toContain(star);
     expect(looseIds(st().project)).not.toContain(heart);
+    // (a window is a hole, and a secret is behind the card: neither can fall off its front)
+    st().updateLayer(star, (l) => void (l.behind = true), { label: 'x' });
+    expect(looseIds(st().project)).not.toContain(star);
   });
 });
 

@@ -4,7 +4,8 @@
  *   $env:CUT_GATES=1; npx vitest run src/cut/__tests__/gates.test.ts
  *
  * CUT_GATES_OUT=<file> writes every check (value, band, pass) as JSON; CUT_GATES_SEEDS=n (1-6, default 6) and
- * CUT_GATES_ONLY=G10,G11 narrow the run. The section 10.2 table is the spec; rows marked info are reported, not gated.
+ * CUT_GATES_ONLY=G10,G11 narrow the run; CUT_GATES_SEED_SET=k (default 0) takes another set of six seeds, to see how much a
+ * six-seed number varies by itself. The section 10.2 table is the spec; rows marked info are reported, not gated.
  * Every gate runs at the nine ladder points (Daycare 0 .. God-like 1) unless the design names fewer.
  */
 import { afterAll, describe, expect, it } from 'vitest';
@@ -13,6 +14,7 @@ import type { CutToolId, Vec2 } from '../../model/types';
 import type { Ring } from '../../geometry/polygon';
 import { signedArea } from '../../geometry/polygon';
 import { beyondPhysicsScale, ladderToResearch } from '../../model/skill';
+import { LETTERING_READABLE_FROM } from '../../model/skillTasks';
 import { cutPiece, lastCutTimings } from '../index';
 import * as scaleMod from '../scale';
 import { PK_CHORD, PK_V, type ScissorsPlan } from '../planTypes';
@@ -29,6 +31,7 @@ import {
   mean,
   notchFollow,
   planPoints,
+  pooledFacetCv,
   quantile,
   subjectCorners,
   subjectPockets,
@@ -62,7 +65,8 @@ import { lookFor, maskFromRings } from './fixtures';
 
 const env = (globalThis as unknown as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
 const RUN = env.CUT_GATES === '1';
-const SEEDS = SEEDS6.slice(0, Math.max(1, Math.min(6, Number(env.CUT_GATES_SEEDS ?? 6) || 6)));
+const SEED_SET = Math.max(0, Math.floor(Number(env.CUT_GATES_SEED_SET ?? 0) || 0));
+const SEEDS = SEEDS6.slice(0, Math.max(1, Math.min(6, Number(env.CUT_GATES_SEEDS ?? 6) || 6))).map((s) => s + 1000 * SEED_SET);
 const ONLY = env.CUT_GATES_ONLY ? env.CUT_GATES_ONLY.split(',').map((s) => s.trim()) : null;
 const on = (g: string) => RUN && (!ONLY || ONLY.includes(g));
 const T = 900_000;
@@ -242,6 +246,23 @@ function grossOf(x: M, tool: CutToolId, s: number): { count: number; lengthMm: n
 
 const I = Infinity;
 const N = null;
+/*
+ * SMALL MISTAKES, DAYCARE TO WEEKEND CRAFTER: these bands follow the scissors as they are (the owner's decision, 22 Dec 2026), where
+ * the older ones asked for more small mistakes than the scissors make. Only those entries were changed. Measured over 60 seeds: ten
+ * sets of six (CUT_GATES_SEED_SET=0..9), mean and spread (standard deviation) of the six-seed number, at 0, .125, .25, .375, .5:
+ *
+ *   kinks per 100 mm    2.36 +- .33   2.40 +- .55   1.89 +- .39   .99 +- .34   .43 +- .22     (was from 5, 4, 4, 2, .5)
+ *   tags per 100 mm     1.03 +- .06   1.06 +- .15    .91 +- .13   .30 +- .04   .23 +- .08     (was from 1.5, 1.2; the rest stays)
+ *   chews per 100 mm     .71 +- .28    .57 +- .21    .31 +- .12                               (was from 1, .7, .4, no upper limit)
+ *   chop share           .11 +- .06    .13 +- .06    .15 +- .07                               (was from .25, .2, .15)
+ *   overcut share        .16 +- .08    .24 +- .09    .28 +- .10                               (was from .45, .4, .35)
+ *   gross per 100 mm    1.55 +- .20   1.46 +- .17   1.45 +- .20                               (was from 3, 2.5, 1.5; owner, 22 Dec: "It is right as it is, change the check")
+ *
+ * A band is three spreads to each side (downwards as a ratio, so that it never reaches 0: a mistake that disappears always fails).
+ * With the changed bands of tags and gross excursions a doubling or a halving fails in every one of the ten sets, and for kinks up to
+ * .25 a doubling in 8 to 10 and a halving in 5 to 10. The rarer ones (chews, chops, overcuts, kinks from .375) are a handful of events
+ * in six seeds: a trebling fails in 5 to 10 sets, a doubling in 2 to 5.
+ */
 const TABLE: Record<string, readonly Band[]> = {
   devRms: [[0.9, 2.2], [0.75, 1.8], [0.6, 1.4], [0.3, 0.7], [0.15, 0.33], [0.09, 0.2], [0.05, 0.12], [0.025, 0.07], [0, 0.02]],
   p95OverRms: [[1.6, 2.8], [1.6, 2.8], [1.6, 2.8], [1.6, 2.8], [1.6, 2.8], [1.6, 2.8], [1.6, 2.8], [1.6, 2.8], N],
@@ -254,19 +275,19 @@ const TABLE: Record<string, readonly Band[]> = {
   discFacetOverR: [[0.48, 0.87], [0.42, 0.8], [0.36, 0.7], N, N, N, N, N, N],
   discSagitta: [[0.02, 0.08], [0.02, 0.075], [0.015, 0.07], N, N, N, N, N, N],
   jointTurnP90: [[25, 50], [22, 46], [20, 42], [10, 28], [4, 14], [3, 12], [2, 10], N, N],
-  kinks: [[5, 14], [4, 13], [4, 12], [2, 7], [0.5, 3], [0.4, 2.8], [0.3, 2.5], [0, 1.3], [0, 0]],
-  tags: [[1.5, 4.5], [1.2, 3.5], [0.8, 2.5], [0.25, 0.9], [0.05, 0.7], [0, 0.35], [0, 0.15], [0, 0.08], [0, 0]],
+  kinks: [[1.5, 3.4], [1.2, 4.1], [1, 3.1], [0.33, 2.1], [0.08, 1.1], [0.4, 2.8], [0.3, 2.5], [0, 1.3], [0, 0]],
+  tags: [[0.85, 1.25], [0.69, 1.55], [0.8, 2.5], [0.25, 0.9], [0.05, 0.7], [0, 0.35], [0, 0.15], [0, 0.08], [0, 0]],
   bites: [[2, 7], [1.6, 6], [1.2, 4.5], [0.3, 1.2], [0.2, 1.2], [0, 0.6], [0, 0.15], [0, 0.08], [0, 0]],
-  chopShare: [[0.25, 0.5], [0.2, 0.42], [0.15, 0.35], [0.08, 0.25], [0, 0.1], [0, 0.05], [0, 0.03], [0, 0.015], [0, 0]],
+  chopShare: [[0.025, 0.29], [0.03, 0.33], [0.035, 0.35], [0.08, 0.25], [0, 0.1], [0, 0.05], [0, 0.03], [0, 0.015], [0, 0]],
   chopChord: [[2, 4], [1.8, 3.5], [1.4, 3], [0.9, 2.1], [0.4, 1.3], N, N, N, N],
   chopAsym: [[15, 28], [15, 28], [15, 28], [8, 20], [4, 12], N, N, N, N],
-  overcutShare: [[0.45, 0.75], [0.4, 0.68], [0.35, 0.6], [0.22, 0.5], [0.1, 0.3], [0.06, 0.2], [0, 0.1], [0, 0.05], [0, 0]],
+  overcutShare: [[0.03, 0.4], [0.08, 0.5], [0.08, 0.6], [0.22, 0.5], [0.1, 0.3], [0.06, 0.2], [0, 0.1], [0, 0.05], [0, 0]],
   overcutLen: [[2, 8], [2, 7], [2, 6], [0.8, 3], [0.2, 1.2], [0, 0.8], [0, 0.5], [0, 0.5], N],
   accidentalPerM: [[3, 5], [2.5, 4], [2, 3.5], [0.4, 1.2], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]],
-  grossPer100: [[3, 10], [2.5, 8], [1.5, 6], [0.2, 1.2], [0.05, 0.5], [0, 0.3], [0, 0.1], [0, 0.05], [0, 0]],
+  grossPer100: [[1, 2.2], [1, 2], [0.95, 2.1], [0.2, 1.2], [0.05, 0.5], [0, 0.3], [0, 0.1], [0, 0.05], [0, 0]],
   mitredShare: [[0.15, 0.35], [0.2, 0.4], [0.25, 0.45], [0.5, 0.7], [0.8, 1], [0.9, 1], [0.97, 1], [1, 1], [1, 1]],
   roundArcShare: [[0, 0.1], [0, 0.1], [0, 0.1], [0, 0.05], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]],
-  chewPer100: [[1, I], [0.7, I], [0.4, I], N, [0, 0.3], N, [0, 0.05], N, [0, 0]],
+  chewPer100: [[0.22, 1.6], [0.19, 1.25], [0.07, 0.67], N, [0, 0.3], N, [0, 0.05], N, [0, 0]],
 };
 const tb = (row: string, s: number): Band => TABLE[row][lvIndex(s)] ?? null;
 
@@ -491,14 +512,20 @@ describe.skipIf(!RUN)('scissors v2 gates', () => {
       band('G10', 'dev RMS (mm)', s, rmsV, tb('devRms', s));
       band('G10', 'p95 / RMS', s, avg(orn.map((x) => x.row.devP95 / x.row.devRms)), tb('p95OverRms', s));
       band('G10', 'high-pass residual (mm)', s, avg(orn.map((x) => x.row.devHighPass)), tb('highPass', s));
-      band('G10', 'margin CV', s, avg(orn.map((x) => x.row.marginCv)), tb('marginCv', s));
+      band('G10', 'margin CV, outside edge', s, avg(orn.map((x) => x.row.marginCvOuter)), tb('marginCv', s));
+      // (information only: this one mixes in the hole of the hanger loop, which has a border of 1 mm by design, the outside 2.5 mm; owner, 22 Dec)
+      band('G10', 'margin CV, holes included', s, avg(orn.map((x) => x.row.marginCv)), tb('marginCv', s), { info: true });
       band('G10', 'margin acf half-length (mm)', s, avg(orn.map((x) => x.row.marginAcfHalfMm)), tb('acfHalf', s));
       band('G10', 'joint turn p90 (deg)', s, avg(orn.map((x) => x.row.turnP90)), tb('jointTurnP90', s));
       band('G10', 'kinks >= 8 deg per 100 mm', s, avg(orn.map((x) => x.row.kinksPer100)), tb('kinks', s));
       // events on printer paper (the fixtures' paper)
       const ev = orn.map(eventsOf);
       const Lsum = ev.reduce((a, e) => a + e.lengthMm, 0);
-      band('G10', 'tags per 100 mm', s, (100 * ev.reduce((a, e) => a + e.tags, 0)) / Lsum, tb('tags', s));
+      // (the outline ruler sees only spikes that stand straight out, and a tag of an unpractised hand lies along the cut: it read 0
+      // at every level while every tag was on the outline. Up to Weekend crafter the row counts the scissors' own record, below)
+      const spikes = (100 * ev.reduce((a, e) => a + e.tags, 0)) / Lsum;
+      if (s > 0.5) band('G10', 'tags per 100 mm', s, spikes, tb('tags', s));
+      else band('G10', 'tags that stand straight out, per 100 mm (outline ruler)', s, spikes, null);
       band('G10', 'bites per 100 mm (with chews, printer)', s, (100 * ev.reduce((a, e) => a + e.bites, 0)) / Lsum, tb('bites', s));
       band('G10', 'chew notches per 100 mm (printer, meta ev.chew)', s, (100 * orn.reduce((a, x) => a + meta(x.run.cut, 'ev.chew'), 0)) / Lsum, tb('chewPer100', s), { info: !hasCutDebug });
       // cross-check against meta ev.* (within 30 %, informational per level; section 10.1)
@@ -549,10 +576,11 @@ describe.skipIf(!RUN)('scissors v2 gates', () => {
       else band('G10', 'overcuts at God-like', s, lens.length, [0, 0]);
       // accidental slits per m and gross excursions per 100 mm over ornament + tree + square + disc (6-seed aggregate)
       const pool = [...orn, ...tree, ...disc, ...SEEDS.map((seed) => m('square40', 'scissors', s, seed))];
-      let acc = 0, Lm = 0, gross = 0, Lg = 0, gEv = 0;
+      let acc = 0, Lm = 0, gross = 0, Lg = 0, gEv = 0, tagEv = 0;
       for (const x of pool) {
         const e = eventsOf(x);
         acc += e.slitsAccidental;
+        tagEv += meta(x.run.cut, 'ev.hangnail') + meta(x.run.cut, 'ev.tornTag');
         Lm += perimeterMm(x.run.cut, x.fx.mm) / 1000;
         const g = grossOf(x, 'scissors', s);
         gross += g.count;
@@ -560,6 +588,7 @@ describe.skipIf(!RUN)('scissors v2 gates', () => {
         gEv += x.run.events.filter((v) => v.kind === 'gross').length;
       }
       band('G10', 'accidental slits per m', s, acc / Lm, tb('accidentalPerM', s));
+      if (s <= 0.5) band('G10', 'tags per 100 mm', s, tagEv / (10 * Lm), tb('tags', s), { info: !hasCutDebug, note: `(${tagEv} in ${(1000 * Lm).toFixed(0)} mm)` });
       // the reference rate is per 100 mm on a 350 mm outline: these outlines are shorter, so scale to 350 mm (count ~ P^.4)
       const P = Lg / pool.length;
       const to350 = Math.pow(P / 350, 0.6);
@@ -582,6 +611,7 @@ describe.skipIf(!RUN)('scissors v2 gates', () => {
       if (!(s in autoDesigned)) continue;
       const rmin = scaleMod.minFeatureMm('scissors', research(s)).radiusMm * beyondPhysicsScale(s);
       tech.pierce = tech.slit = tech.fold = 0;
+      const facets = new Map<string, number[][]>();
       for (const [name, mode, min] of [
         ['holeCardDesigned', 'auto', autoDesigned[s]],
         ['holeCardTraced', 'auto', autoTraced[s]],
@@ -603,7 +633,10 @@ describe.skipIf(!RUN)('scissors v2 gates', () => {
           for (const g of got)
             if (g.cut) {
               band('G11', `hole area kept (${label} ${name})`, s, g.h.areaRatio, [minArea, I]);
-              if (g.D < 2 * rmin && g.h.facets >= 3) band('G11', `hole facet-length CV (D ${g.D.toFixed(1)} < 2 Rmin)`, s, g.h.facetLenCv, [0.2, I]);
+              if (g.D < 2 * rmin && g.h.facets >= 3) {
+                const D = g.D.toFixed(1);
+                facets.set(D, [...(facets.get(D) ?? []), g.h.facetsMm]);
+              }
             }
           if (x.run.plan)
             for (const r of x.run.plan.rings)
@@ -613,6 +646,8 @@ describe.skipIf(!RUN)('scissors v2 gates', () => {
           if (folds) band('G11', 'creases >= fold holes', s, (x.run.cut.creases?.length ?? 0) - folds, [0, I]);
         }
       }
+      // per level and size, over all seeds and settings: a single hole has too few facets to tell
+      for (const [D, f] of facets) band('G11', `hole facet-length CV, pooled (D ${D} < 2 Rmin)`, s, pooledFacetCv(f), [0.2, I], { note: `(${f.length} holes)` });
       const nT = tech.pierce + tech.slit + tech.fold;
       if (nT >= 40) {
         const w = techWant[s];
@@ -628,7 +663,7 @@ describe.skipIf(!RUN)('scissors v2 gates', () => {
   // G12 lettering (section 10.4)
   // -------------------------------------------------------------------------------------------------------------
 
-  it.skipIf(!on('G12'))("G12 lettering: 'Cut out' fonts open every counter at every level", async () => {
+  it.skipIf(!on('G12'))("G12 lettering: 'Cut out' fonts open every counter from the level where letters must be readable", async () => {
     for (const font of ['snip-block', 'kinder-wobble']) {
       for (const text of ['MERRY XMAS', 'ABDOPQR']) {
         for (const cap of [8, 12, 16, 20]) {
@@ -679,7 +714,8 @@ describe.skipIf(!RUN)('scissors v2 gates', () => {
               }
             }
             const id = `${font} '${text}' ${cap} mm`;
-            truth('G12', `${id}: every counter open`, s, open === counters, `${open}/${counters} ${notes.slice(0, 3).join('; ')}`);
+            // (a small child leaves counters in, on purpose: plan.ts letterSkip; below that level the count is only reported)
+            truth('G12', `${id}: every counter open`, s, open === counters, `${open}/${counters} ${notes.slice(0, 3).join('; ')}`, { info: s < LETTERING_READABLE_FROM });
             truth('G12', `${id}: counter area >= ${minArea}`, s, small === 0, notes.filter((n) => n.includes('area')).slice(0, 3).join('; '));
             truth('G12', `${id}: counters >= 5 facets`, s, few === 0, notes.filter((n) => n.includes('facets')).slice(0, 3).join('; '));
             truth('G12', `${id}: valid (no ring-ring overlap, slits at the edge)`, s, invalid === 0, notes.filter((n) => n.includes(':')).slice(0, 2).join('; '));

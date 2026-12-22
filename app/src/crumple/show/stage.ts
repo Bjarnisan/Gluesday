@@ -54,11 +54,13 @@ uniform sampler2D uCard; uniform vec3 uBack;
 layout(location=0) out vec4 oPos; layout(location=1) out vec4 oNor; layout(location=2) out vec4 oAlb;
 void main(){
   vec3 N=normalize(vNor);
+  vec4 c=texture(uCard,vUv);
+  if(c.a<0.5) discard;   // burnt away (holes.ts)
   oPos=vec4(vPos,1.0);
   oNor=vec4(gl_FrontFacing ? N : -N, 1.0);
-  oAlb=gl_FrontFacing ? vec4(texture(uCard,vUv).rgb,1.0) : vec4(uBack,1.0);
+  oAlb=gl_FrontFacing ? vec4(c.rgb/c.a,1.0) : vec4(uBack,1.0);
 }`;
-const NONE_FS = `${HEAD}out vec4 o; void main(){ o=vec4(1); }`;
+const NONE_FS = `${HEAD}in vec2 vUv; uniform sampler2D uCard; out vec4 o; void main(){ if(texture(uCard,vUv).a<0.5) discard; o=vec4(1); }`;
 const QUAD_VS = `${HEAD}void main(){ vec2 p=vec2((gl_VertexID<<1)&2, gl_VertexID&2); gl_Position=vec4(p*2.0-1.0,0,1); }`;
 /** One lamp: light on the sheet, or on the bare desk under it. rgb = arrives, a = would arrive with nothing in the way. */
 const LAMP_FS = `${HEAD}precision highp sampler2DShadow;
@@ -351,6 +353,8 @@ export class Stage {
       gl.useProgram(this.depth);
       gl.uniformMatrix4fv(U(this.depth, 'uLight'), false, view);
       gl.uniform1f(U(this.depth, 'uFromLight'), 1);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.card); // (light goes through a hole too)
       gl.drawArrays(gl.TRIANGLES, 0, n);
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, buf.acc);

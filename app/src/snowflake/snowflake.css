@@ -1,0 +1,66 @@
+.pk-dialog.snow-dialog {
+  max-width: 96vw;
+}
+.snow {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+}
+.snow-stage {
+  /* the board the snipping is done over: dark enough for white paper */
+  background: radial-gradient(circle at 40% 30%, #3f6a58, #27453a);
+  border-radius: 6px;
+  width: 560px;
+  height: 580px;
+  max-width: 100%;
+  max-height: calc(100vh - 210px);
+  aspect-ratio: 560 / 580;
+  object-fit: contain;
+  touch-action: none;
+  user-select: none;
+  flex: 0 1 auto;
+}
+.snow-side {
+  flex: 1 1 240px;
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.snow-says {
+  margin: 0;
+  min-height: 3em;
+  font-size: 1.05em;
+}
+.snow-row,
+.snow-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.snow-snips {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+.snow-sub,
+.snow-hands {
+  font-size: 0.85em;
+  opacity: 0.8;
+}
+.snow-paper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.snow-hands {
+  margin: 0;
+}
+@media (max-width: 760px) {
+  .snow {
+    flex-direction: column;
+    align-items: center;
+  }
+}

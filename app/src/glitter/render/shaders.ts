@@ -60,6 +60,9 @@ uniform float u_chunk;     // 0 fine .. 1 chunky
 uniform float u_flat;      // 1 = Render view off
 uniform float u_opacity;
 uniform float u_holo;      // 1 = holographic ink: the flake colour is a rainbow that follows the view angle
+uniform sampler2D u_char;  // the card's burn marks (burn/charTex.ts): R = how brown
+uniform vec4 u_charRect;   // x0, y0, width, height in canvas px; width 0 = none
+uniform float u_pxPerMm;
 out vec4 o;
 ${G_COMMON}
 ${G_LIGHT}
@@ -257,6 +260,11 @@ void main() {
   // the glint over whatever is there: nearly white, the ink's colour left in it
   float sg = clamp(star * 1.1, 0.0, 1.0);
   col = mix(col, vec4(mix(vec3(1.0, 0.98, 0.93), toSrgb(u_glint / max(max(u_glint.r, u_glint.g), max(u_glint.b, 1e-3))), 0.9 - 0.45 * u_chunk), 1.0), sg);
+  if (u_charRect.z > 0.0) {
+    // glitter stays where it was stuck, blackened where the card burnt under it
+    float burnt = ss(0.3, 0.9, textureLod(u_char, (v_mm * u_pxPerMm - u_charRect.xy) / u_charRect.zw, 0.0).r);
+    col.rgb *= 1.0 - 0.88 * burnt;
+  }
   o = col * clamp(u_opacity, 0.0, 1.0);
 }
 `;

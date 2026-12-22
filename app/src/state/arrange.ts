@@ -9,6 +9,7 @@ import { reportTug, storedMode } from './mode';
 import { resolveLook } from '../model/look';
 import { groupIndex } from '../model/groups';
 import { arrange, arrangeLevel, type Outlines } from '../model/arrange';
+import { tapedSets } from '../model/tapeHold';
 import type { ID, Layer, Project, Transform } from '../model/types';
 
 export interface ArrangeMove { id: ID; from: Transform; to: Transform }
@@ -45,11 +46,20 @@ export async function arrangeCard(): Promise<ArrangeMove[]> {
     const again = last && last.layers === project.layers && last.level === level ? last : null;
     // For keeps: what is stuck down stays, and counts as something to arrange round
     const stuck = new Set(storedMode(project) === 'keeps' ? project.layers.filter((l) => l.kind !== 'glitter' && (l.kind === 'tape' || l.kind === 'glue' || resolveLook(project, l).glue.type !== 'none')).map((l) => l.id) : []);
+    // tape: what it holds to the card stays too; the rest of a taped set moves as one
+    const taped = tapedSets(project);
+    const tied = taped.map((s) => [...s.pieces, ...s.tapes].map((l) => l.id));
+    let held = 0;
+    for (const s of taped) {
+      if (!s.anchors.length) continue;
+      held += s.pieces.length;
+      for (const l of [...s.pieces, ...s.tapes]) stuck.add(l.id);
+    }
     const start = again?.source ?? project;
     const source = stuck.size ? { ...start, layers: start.layers.map((l) => (stuck.has(l.id) ? { ...l, locked: true } : l)) } : start;
     const measured = again?.outlines ?? new Map(project.layers.map((l) => [l.id, engine.outlines(l.id)]));
     const outlines: Outlines = (id) => measured.get(id) ?? [];
-    const result = arrange(source, outlines, { seed: seed++, previous: again?.recipe ?? undefined, level });
+    const result = arrange(source, outlines, { seed: seed++, previous: again?.recipe ?? undefined, level, tied });
 
     const was = new Map(project.layers.map((l) => [l.id, l.transform]));
     const from = new Map(source.layers.map((l) => [l.id, l.transform]));
@@ -72,10 +82,10 @@ export async function arrangeCard(): Promise<ArrangeMove[]> {
     last = { layers: after.layers, source, outlines: measured, recipe: result.recipe, level };
     const gi = groupIndex(after);
     const locked = after.layers.filter((l) => l.kind !== 'glitter' && gi.visible(l) && gi.locked(l)).length;
-    const stayed = locked ? `. ${locked} locked ${locked === 1 ? 'piece' : 'pieces'} stayed where ${locked === 1 ? 'it is' : 'they are'}` : '';
+    const stayed = (locked ? `. ${locked} locked ${locked === 1 ? 'piece' : 'pieces'} stayed where ${locked === 1 ? 'it is' : 'they are'}` : '') + (held ? `. ${held} taped ${held === 1 ? 'piece' : 'pieces'} stayed put` : '');
     const message = result.notes[0] ?? (moves.length ? `Arranged${stayed}. Press again for another way, or Undo` : `Nothing to arrange${stayed}`);
     // (the same words as for any other refused move: the status bar shows them)
-    if (stuck.size) reportTug();
+    if (stuck.size && storedMode(project) === 'keeps') reportTug();
     else useStore.getState().setUi({ status: message });
     if (moves.length) listener?.(moves);
     return moves;

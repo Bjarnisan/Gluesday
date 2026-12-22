@@ -4,7 +4,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { footprint, HEAD_MM, HINGE_TAB, planSheets, type Op } from '../sheets';
-import { GAP, hides, MARGIN, point, quads, solidAt, solve, stripKey, STRUT_TAB, TAB, type Keep, type Quad, type Solution, type V3 } from '../solver';
+import { framing, seen } from '../frame';
+import { GAP, hidden, hides, MARGIN, point, quads, solidAt, solve, stripKey, STRUT_TAB, TAB, type Keep, type Quad, type Solution, type V3 } from '../solver';
 import { unitsOf, type Member, type Ring } from '../units';
 import { SHEETS, SHEET_MARGIN_MM, type SheetId } from '../../export/fold';
 
@@ -199,6 +200,61 @@ describe('pop-up solver', () => {
     expect(solve(pieces, 127, 178, [{ ...keep[0], owner: 'title' }]).flat).toEqual([{ id: 'p0', why: 'words' }]);
   });
 
+  it(`${CARDS} random cards with words: none is hidden by a standing piece; hidden ones lie on the floor in front`, () => {
+    let moved = 0, stayed = 0;
+    for (let seed = 1; seed <= CARDS; seed++) {
+      const c = card(seed), r = random(seed + 500);
+      const keep: Keep[] = Array.from({ length: 1 + Math.floor(r() * 3) }, (_, i) => {
+        const w = 20 + r() * c.W * 0.6, h = 6 + r() * 16, x0 = r() * (c.W - w), v0 = r() * (c.D - h);
+        return { owner: `w${i}`, x0, x1: x0 + w, v0, v1: v0 + h, strong: true, words: true };
+      });
+      const s = solve(unitsOf(c.members, c.W * c.D).map((u) => u.piece), c.W, c.D, keep);
+      check(s, [45, 90]);
+      const front = Math.max(0, ...s.layers.map((l) => l.a));
+      for (const k of keep) {
+        const m = s.moved.find((q) => q.id === k.owner);
+        if (!m) {
+          for (const l of s.layers) expect(hidden(k, l)).toBe(false);
+          stayed++;
+          continue;
+        }
+        moved++;
+        // in front of every standing piece, wholly on the floor, its own size, and only ever moved away from the fold
+        expect(m.top).toBeGreaterThanOrEqual(front + 4 - 1e-6);
+        expect(m.top + m.h).toBeLessThanOrEqual(c.D - MARGIN + 1e-6);
+        expect(m.h).toBeGreaterThanOrEqual(k.v1 - k.v0 - 1e-6);
+        expect(c.D - k.v1 + m.dy).toBeCloseTo(m.top, 6);
+      }
+      for (const [i, m] of s.moved.entries()) for (const o of s.moved.slice(0, i)) expect(m.x1 <= o.x0 || o.x1 <= m.x0 || m.top + m.h <= o.top || o.top + o.h <= m.top).toBe(true);
+    }
+    expect(moved).toBeGreaterThan(20);
+    expect(stayed).toBeGreaterThan(20);
+  });
+
+  it('a piece stays flat, and says why, when the words it would hide have no room on the floor', () => {
+    const pieces = unitsOf([{ layerId: 'p', z: 0, rings: [box(40, 140, 40, 35)] }], 127 * 178).map((u) => u.piece);
+    const words: Keep = { owner: 'title', x0: 5, x1: 120, v0: 2, v1: 172, strong: true, words: true };
+    expect(solve(pieces, 127, 178, [words]).flat).toEqual([{ id: 'p', why: 'floor' }]);
+    const short = solve(pieces, 127, 178, [{ ...words, v0: 2, v1: 14 }]);
+    expect([short.layers.length, short.moved.map((m) => m.id)]).toEqual([1, ['title']]);
+  });
+
+  it('the whole card is in the window at every opening, for every format', () => {
+    for (const [W, D] of [[127, 178], [178, 127], [105, 148], [210, 99], [99, 210], [150, 150], [297, 210]])
+      for (const aspect of [0.7, 1.02, 1.6])
+        for (const yaw of [-80, -10, 0, 45])
+          for (const tilt of [20, 60, 80]) {
+            const f = framing(W, D, aspect, yaw, tilt);
+            let most = 0;
+            for (let deg = 0; deg <= 90; deg += 2) {
+              const th = (deg * Math.PI) / 180;
+              for (const x of [0, W]) for (const [p, q] of [[0, 0], [D, 0], [0, D]]) most = Math.max(most, ...seen(point(th, x, p, q), f, W, D, aspect, yaw, tilt).map(Math.abs));
+            }
+            expect(most, `${W}x${D} a${aspect} y${yaw} t${tilt}`).toBeLessThanOrEqual(0.95);
+            expect(most).toBeGreaterThan(0.75);
+          }
+  });
+
   it('short strips, each piece at its own depth', () => {
     const members: Member[] = [0, 1, 2].map((i) => ({ layerId: `p${i}`, z: i, rings: [box(8 + 42 * i, 130 + 12 * i, 30, 40)] }));
     const s = solve(unitsOf(members, 127 * 178).map((u) => u.piece), 127, 178);
@@ -239,13 +295,24 @@ describe('pop-up sheets', () => {
         if (W <= 127 && D <= 178) expect(plan.scale).toBe(1);
         const ops = plan.pages.slice(1).flatMap((p) => p.groups.flatMap((g) => g.ops.map((o) => ({ o, g: g.name }))));
         const glued = ops.map((x) => x.o).filter((o): o is Extract<Op, { t: 'glue' }> => o.t === 'glue');
-        for (const j of plan.joints) expect(glued.filter((o) => o.n === j.n).length, `joint ${j.n} ${j.kind}`).toBe(j.kind === 'hinge' ? 1 : 2);
+        for (const j of plan.joints) {
+          const same = glued.filter((o) => o.n === j.n);
+          expect(same.length, `joint ${j.n} ${j.kind}`).toBe(j.kind === 'hinge' ? 1 : 2);
+          // both faces of a glued place: one shape, one size
+          if (same.length === 2) {
+            expect(same[0].w, `joint ${j.n} ${j.kind}`).toBeCloseTo(same[1].w, 6);
+            expect(same[0].h, `joint ${j.n} ${j.kind}`).toBeCloseTo(same[1].h, 6);
+          }
+        }
         for (const [li, l] of s.layers.entries())
           for (const [i, t] of l.struts.entries()) {
             const lines = ops.filter((x) => x.g === `${l.piece.id} strip ${i}`).map((x) => x.o).filter((o): o is Extract<Op, { t: 'line' }> => o.t === 'line');
             const ys = lines.flatMap((o) => [o.y1, o.y2]);
-            expect(Math.max(...ys)).toBeCloseTo(2 * STRUT_TAB * plan.scale + (l.a - t.pBack) * plan.scale, 6);
-            expect(lines.filter((o) => o.kind === 'mountain').length).toBe(2);
+            // (an end that goes on the front of a piece has a flap with that piece's picture, folded under)
+            expect(Math.max(...ys)).toBeCloseTo((t.back ? 3 : 2) * STRUT_TAB * plan.scale + (l.a - t.pBack) * plan.scale, 6);
+            expect(lines.filter((o) => o.kind === 'mountain').length).toBe(t.back ? 3 : 2);
+            const patch = ops.filter((x) => x.g === `${l.piece.id} strip ${i}`).map((x) => x.o).filter((o): o is Extract<Op, { t: 'patch' }> => o.t === 'patch');
+            expect(patch.map((o) => o.unit)).toEqual(t.back ? [t.back] : []);
             // its end on the wall is marked where the solver glues it
             if (!t.back) {
               const n = plan.joints.find((q) => q.kind === 'wall' && q.layer === li && q.i === i)!.n;

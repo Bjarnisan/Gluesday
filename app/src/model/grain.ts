@@ -52,6 +52,7 @@ export const PAPER_GRAIN: Readonly<Record<PaperTypeId, PaperGrain>> = {
   cardboard: G(0.7, true, 1.8, 1.5, 2, 2.5),
   tissue: G(0.9, true, 1.2, 1.3, 1.4, 2.5),
   watercolor: G(0.2, true, 1.05, 1.1, 1.2, 1.4),
+  handmade: G(0, false, 1.15, 1.15, 1.4, 1.4),
   foil: G(0, false, 1, 1, 1, 1),
   glitter: G(0.1, false, 1.05, 1.05, 1.2, 1.3),
   vellum: G(0.3, false, 1.1, 1.1, 1.3, 1.5),

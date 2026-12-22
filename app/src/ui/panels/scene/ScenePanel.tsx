@@ -68,6 +68,7 @@ import {
   toggleLight,
   SECTION_NAME,
 } from './sceneOps';
+import { CandleSetting } from '../../candle/CandleControls';
 import './scene.css';
 
 export { SURFACES } from './CaptureControls';
@@ -136,7 +137,7 @@ function PresetsSection(props: { scene: SceneState; def: SceneState; shipped: Re
   const scanning = resolveCapture(props.scene.finish).mode === 'scanner';
   const classic = !props.scene.lighting.rig;
   return (
-    <Section title="Presets" id="scene-presets" level="simple" collapsible className="sc-sec">
+    <Section title="Light presets" id="scene-presets" level="simple" collapsible className="sc-sec">
       <Setting level="simple">
       <p className="pp-desc">Where the card is photographed. Pick a look, then fine-tune below — presets set the lights, room and mood; the camera and table stay.</p>
       {classic && <p className="pp-desc sc-classic">This card still uses the classic single lamp. Pick a preset, or change any light, to use the new render environment.</p>}
@@ -652,7 +653,7 @@ function CameraSection(props: { scene: SceneState; changed: boolean; caps: UiCap
   const { shipped, drawn } = props.caps;
   const L = useMemo(() => cameraLayout(stored, f, shipped, wb, drawn), [stored, f, shipped, wb, drawn]);
   return (
-    <Section title={sectionTitle('Camera', 'camera', props.changed)} id="scene-camera" level="simple" sectionChanged={props.changed} collapsible className="sc-sec sc-cap" onReset={() => resetScene('camera')} canReset={props.changed} resetHint="Use the style's camera and table again">
+    <Section title={sectionTitle('Camera and table', 'camera', props.changed)} id="scene-camera" level="simple" sectionChanged={props.changed} collapsible className="sc-sec sc-cap" onReset={() => resetScene('camera')} canReset={props.changed} resetHint="Use the style's camera and table again">
       <Setting level="simple">
         <CaptureGallery L={L} caps={props.caps} open={open} setOpen={setOpen} />
       </Setting>
@@ -745,7 +746,7 @@ export function ScenePanel() {
       }}
     >
       <div className="sc-head" data-level-chrome="head">
-        <h2 className="sc-title">Render environment</h2>
+        <h2 className="sc-title">Light, camera, table</h2>
         <Button
           size="sm"
           variant="plain"
@@ -758,6 +759,7 @@ export function ScenePanel() {
       </div>
       <LevelRoot id="render" sectionOrder={['scene-presets', 'scene-mood', 'scene-camera', 'scene-lights', 'scene-paper', 'scene-room']}>
       {!renderOn && <RenderOffNote />}
+      <CandleSetting />
       {/* by how much each changes the picture: the mood and the camera first, then the lights, the paper and the room */}
       <PresetsSection scene={scene} def={def} shipped={caps.shipped} />
       <MoodSection scene={scene} changed={changed.mood} deviceDrawn={deviceWhiteBalanceDrawn(caps)} />

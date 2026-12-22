@@ -17,6 +17,7 @@ import { DeskPaint2D } from '../../desk/ui/paint2d';
 import type { DeskScene, PlacedScrap } from '../../desk/types';
 import { engine } from '../../engine/Engine';
 import { workingView } from '../../engine/workingView';
+import { candleOut } from '../../model/candle';
 import { getPaperType } from '../../model/papers';
 import type { ID, Project } from '../../model/types';
 import { computeLight } from '../../render/light';
@@ -29,12 +30,14 @@ import { toast } from '../../ui/project/overlays';
 import { zoomToFit } from '../../ui/viewport/viewActions';
 import { newId, randomSeed } from '../../util/random';
 import { applyCrumple, creaseMeta, outcomeOf, type Outcome } from '../apply';
+import { keepPinned } from '../../mech/pinned';
 import { bendField, loosen, type Fate } from '../loosen';
 import { startBake } from '../maps';
 import { CREASE_MIME } from '../record';
 import { ballRadius, type StoryFrame } from '../story';
 import { surveyCard, type Survey } from '../survey';
 import type { StoryJob, StoryMessage } from '../worker';
+import { punchHoles } from './holes';
 import { between, Stage, type StageView, type V3 } from './stage';
 
 const st = () => useStore.getState();
@@ -85,6 +88,8 @@ export async function crumpleShow(seed = randomSeed()): Promise<Outcome | null> 
     if (stopped) throw new Stopped();
   };
 
+  // nobody crumples paper over a flame: it is put aside, and the lamp is on until the card lies there again
+  st().setUi({ behindView: false, byLamp: true });
   try {
     if (!reduced) {
       // (the film is seen from straight above)
@@ -102,7 +107,7 @@ export async function crumpleShow(seed = randomSeed()): Promise<Outcome | null> 
       await until(() => !!story.bytes || !!story.failed || stopped);
       check();
     } else {
-      const seen = st().ui.renderOn ? project : workingView(project);
+      const seen = candleOut(st().ui.renderOn ? project : workingView(project));
       const picture = await cardPicture(seen);
       check();
       await until(() => !!story.sheet || !!story.failed || stopped);
@@ -145,6 +150,7 @@ export async function crumpleShow(seed = randomSeed()): Promise<Outcome | null> 
     offStore();
     window.removeEventListener('keydown', key, true);
     engine.liftCard(false);
+    st().setUi({ byLamp: false });
     stage?.dispose();
     box.close();
     running = null;
@@ -181,7 +187,7 @@ function follow(worker: Worker, survey: Survey, seed: number, project: Project):
   worker.onmessage = ({ data: m }: MessageEvent<StoryMessage>) => {
     if (m.is === 'sheet') s.sheet = m;
     else if (m.is === 'frame') s[m.frame.phase].push(m.frame);
-    else if (m.is === 'ball') s.fates = loosen(survey.pieces, bendField({ w: survey.w, h: survey.h, mat: s.sheet!.mat, bend: m.bend, peak: m.peak }), seed ^ project.layers.length);
+    else if (m.is === 'ball') s.fates = keepPinned(project.layers, loosen(survey.pieces, bendField({ w: survey.w, h: survey.h, mat: s.sheet!.mat, bend: m.bend, peak: m.peak }), seed ^ project.layers.length));
     else s.bytes = m.bytes;
   };
   worker.onerror = (e) => (s.failed = new Error(e.message || 'the crumple worker stopped'));
@@ -198,7 +204,7 @@ function follow(worker: Worker, survey: Survey, seed: number, project: Project):
 async function cardPicture(p: Project): Promise<ImageBitmap> {
   const scale = Math.min(1, CARD_PX / Math.max(p.canvas.widthPx, p.canvas.heightPx));
   const blob = await engine.exportPng(scale, engine.getModeStatus().mode === 'raytrace' ? 'preview' : 'final', { ...p, finish: { ...p.finish, mode: 'clean', capture: undefined, vignette: 0, grain: 0, showSurface: false } as Project['finish'] });
-  return createImageBitmap(blob);
+  return punchHoles(await createImageBitmap(blob), p);
 }
 
 /** Lamp and back of the paper, from the card's own light. */
@@ -308,7 +314,7 @@ async function play(stage: Stage, story: Story, survey: Survey, project: Project
   // ---- thrown. Meanwhile: the picture of the card as it will be, and where the pieces that came off will lie
   const next = produce(project, (d) => applyCrumple(d as Project, creaseMeta(story.id, 0), story.fates!));
   const bare: Project = { ...next, crease: next.crease && { ...next.crease, sheets: [] } };
-  const later = cardPicture(st().ui.renderOn ? bare : workingView(bare)).then(
+  const later = cardPicture(candleOut(st().ui.renderOn ? bare : workingView(bare))).then(
     (b) => (stopped() ? b.close() : (stage.setCard(b), b.close())),
     (e) => console.warn('crumple: no second picture', e),
   );

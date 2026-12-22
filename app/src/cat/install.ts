@@ -6,6 +6,7 @@ import { useCardView } from '../ui/pages/card3d/cardView';
 import { prefersReducedMotion } from '../ui/kit/useExit';
 import { CAT_TEXT, useCat } from './choice';
 import { createDoor, type Door } from './door';
+import { onStage } from '../alive/choice';
 
 const LAST_KEY = 'gluesday.catLast';
 /** Anything that lies over the desk and wants the person's attention. */
@@ -14,10 +15,13 @@ export const MODAL = '[role="dialog"], [role="alertdialog"], [aria-modal="true"]
 /** A dialog, a save or an export, or the card turned in space: no cat. */
 export function blocked(): boolean {
   const ui = useStore.getState().ui;
-  return !!ui.dialog || !!ui.busy || !!useMenuUi.getState().local || !!useRenderMode.getState().orbit || !!useCardView.getState().pose || !!document.querySelector(MODAL) || document.hidden;
+  return onStage.alive || !!ui.dialog || !!ui.busy || !!useMenuUi.getState().local || !!useRenderMode.getState().orbit || !!useCardView.getState().pose || !!document.querySelector(MODAL) || document.hidden;
 }
 
 let door: Door | null = null;
+
+/** Is the cat on the desk just now? (The card does not come alive under its nose.) */
+export const catVisiting = (): boolean => !!door?.visiting();
 
 export function installCat(): () => void {
   const mine = createDoor({
@@ -25,7 +29,8 @@ export function installCat(): () => void {
     random: Math.random,
     welcome: () => useCat.getState().welcome,
     reducedMotion: prefersReducedMotion,
-    busy: (invited) => blocked() || (!invited && !!useMenuUi.getState().openMenu),
+    // (never at the same time as the little sibling's hand)
+    busy: (invited) => blocked() || !!document.querySelector('[data-testid="sibling-hand"]') || (!invited && !!useMenuUi.getState().openMenu),
     lastVisit: {
       get: () => {
         try {
@@ -43,6 +48,7 @@ export function installCat(): () => void {
       },
     },
     visit: (o) => import('./visit').then((m) => m.visit(o)),
+    prepare: (quiet) => import('./visit').then((m) => m.prepare(quiet)),
   });
   door = mine;
 

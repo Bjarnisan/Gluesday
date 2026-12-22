@@ -145,7 +145,7 @@ describe('F1 tables: every paper and tool has a row, reach and cell rules hold',
   it('the paper factors of section 5.1', () => {
     const want: Record<PaperTypeId, number> = {
       cardstock: 0.5, construction: 1.4, printer: 1, 'glossy-photo': 0.25, 'matte-photo': 0.5, magazine: 0.6, newspaper: 1.4, kraft: 1.1,
-      cardboard: 1, tissue: 0.7, watercolor: 0.9, foil: 0, glitter: 0, vellum: 0.3, wrapping: 0.9, parchment: 0.8,
+      cardboard: 1, tissue: 0.7, watercolor: 0.9, foil: 0, glitter: 0, vellum: 0.3, wrapping: 0.9, parchment: 0.8, handmade: 1.4,
     };
     for (const p of PAPER_TYPES) expect(p.edgeFuzz, p.id).toBe(want[p.id]);
   });

@@ -1,10 +1,10 @@
 /**
  * Left tool strip + option flyouts (shape kind, tape kind, glue type & brush size...).
- * Keys: V H T S L P G J (handled in ui/viewport/shortcuts.ts). OWNER: panels/viewport agent.
+ * Keys: V H T S L P G J C (handled in ui/viewport/shortcuts.ts). OWNER: panels/viewport agent.
  */
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore, type ToolId } from '../../state/store';
-import { Button, ChoiceChips, ColorSwatch, IconButton, PaperSheet, Panel, Slider, Toggle, CHRISTMAS_SWATCHES, type IconName } from '../kit';
+import { Button, ChoiceChips, ColorSwatch, Icon, IconButton, PaperSheet, Panel, Slider, Toggle, CHRISTMAS_SWATCHES, type IconName } from '../kit';
 import { useUiTheme } from '../theme/useUiTheme';
 import { boardEdgeKind } from '../theme/themes';
 import type { GlueTypeId, ShapeKind, TapeKind } from '../../model/types';
@@ -16,6 +16,7 @@ import { ShapePicker } from './ShapePicker';
 import { glueSwatch, tapeSwatch } from './swatches';
 import { GLUE_SHORT } from './LookSections';
 import { paperColorCycle } from './layerOps';
+import { openSnowflake } from '../../snowflake/ops';
 import { setTool, TOOL_HINTS } from '../viewport/shortcuts';
 import { startDrawing } from '../viewport/drawStore';
 import { LevelScope } from '../level/LevelScope';
@@ -24,18 +25,20 @@ import { GlitterFlyout } from '../../glitter/ui/GlitterFlyout';
 import { GLITTER_TEXT } from '../../glitter/text';
 import { mm } from './format';
 import { CraftFlyout } from '../../craftbox/ui';
+import { TissuePick } from '../candle/CandleControls';
 import './panels.css';
 
-const TOOLS: { id: ToolId; icon: IconName; label: string; key: string }[] = [
-  { id: 'select', icon: 'select', label: 'Select & move', key: 'V' },
-  { id: 'pan', icon: 'pan', label: 'Pan', key: 'H / Space' },
-  { id: 'text', icon: 'text', label: 'Write & draw', key: 'T' },
-  { id: 'shape', icon: 'shape', label: 'Cut a paper shape', key: 'S' },
-  { id: 'lasso', icon: 'scissors', label: 'Freehand cut', key: 'L' },
-  { id: 'tape', icon: 'tape', label: 'Tape', key: 'P' },
-  { id: 'glue', icon: 'glue', label: 'Glue smear brush', key: 'G' },
-  { id: 'glitter', icon: 'glitter', label: 'Glitter: glue, pour, blow', key: 'J' },
-  { id: 'craft', icon: 'craftbox', label: 'Craft box', key: 'C' },
+/** `word` is written under the picture; `label` and the key letter are the tip. */
+export const TOOLS: { id: ToolId; word: string; icon: IconName; label: string; key: string }[] = [
+  { id: 'select', word: 'Select', icon: 'select', label: 'Select & move', key: 'V' },
+  { id: 'pan', word: 'Move view', icon: 'pan', label: 'Move view (pan)', key: 'H / Space' },
+  { id: 'text', word: 'Letters', icon: 'text', label: 'Write & draw', key: 'T' },
+  { id: 'shape', word: 'Shapes', icon: 'shape', label: 'Cut a paper shape', key: 'S' },
+  { id: 'lasso', word: 'Cut', icon: 'scissors', label: 'Freehand cut', key: 'L' },
+  { id: 'tape', word: 'Tape', icon: 'tape', label: 'Tape', key: 'P' },
+  { id: 'glue', word: 'Glue', icon: 'glue', label: 'Glue smear brush', key: 'G' },
+  { id: 'glitter', word: 'Glitter', icon: 'glitter', label: 'Glitter: glue, pour, blow', key: 'J' },
+  { id: 'craft', word: 'Craft box', icon: 'craftbox', label: 'Craft box', key: 'C' },
 ];
 
 /**
@@ -83,6 +86,12 @@ function ShapeFlyout() {
           </Button>
         )}
         gridClass="tb-shapes"
+        extra={
+          <Button key="snip-your-own" className="tb-shape" title="Fold a sheet, snip it and open it out: your own snowflake" onClick={() => openSnowflake()}>
+            <Icon name="scissors" size={24} />
+            <span className="tb-shape-name">Snip one</span>
+          </Button>
+        }
       />
       </Setting>
       <Setting level="simple">
@@ -99,19 +108,45 @@ function LassoFlyout() {
   const card = useStore((s) => s.project.background.color);
   const color = useToolPrefs((s) => s.shapeColor);
   const handCursors = useToolPrefs((s) => s.handCursors);
+  const cut = useToolPrefs((s) => s.lassoCut);
+  const setUi = useStore((s) => s.setUi);
+  const tissue = useToolPrefs((s) => s.windowTissue);
   const set = useToolPrefs((s) => s.set);
   const pal = getStyle(styleId).palette;
   const cycle = paperColorCycle(styleId, card);
   return (
     <LevelScope id="flyout:lasso" title="Freehand cut" level="simple" chip="none">
+      {/* (one choice: what is cut out, and of which colour) */}
       <Setting level="simple">
+      <ChoiceChips<'paper' | 'window'>
+        ariaLabel="What you cut"
+        value={cut}
+        columns={2}
+        options={[
+          { value: 'paper', label: 'Paper', hint: 'A piece of coloured paper to glue on the card' },
+          { value: 'window', label: 'Window', hint: 'A hole in the card itself, with or without tissue paper behind it' },
+        ]}
+        onChange={(v) => {
+          set({ lassoCut: v });
+          setUi({ status: v === 'window' ? 'Window: draw a loop on the card, it becomes a hole in it.' : TOOL_HINTS.lasso });
+        }}
+      />
+      {cut === 'window' ? (
+        <>
+          <div className="pp-sub">Tissue paper behind it</div>
+          <TissuePick value={tissue} onChange={(c) => set({ windowTissue: c })} />
+        </>
+      ) : (
+        <>
       <div className="pp-sub">Paper colour</div>
       <ColourPick value={color} auto={cycle[0] ?? pal[0]} mix={cycle} swatches={[...new Set([...pal, ...CHRISTMAS_SWATCHES])]} autoLabel="mix it up" onChange={(c) => set({ shapeColor: c })} />
+        </>
+      )}
       </Setting>
       <Setting level="simple">
         <Toggle label="Hand cursors" checked={handCursors} onChange={(v) => set({ handCursors: v })} hint="Draw every pointer by hand: thick crayon at low skill, fine and precise at high skill" />
       </Setting>
-      <p className="tb-hint">Draw a loop on the card — a piece of paper is cut along your line.</p>
+      <p className="tb-hint">{cut === 'window' ? 'Draw a loop on the card — a hole is cut in it along your line.' : 'Draw a loop on the card — a piece of paper is cut along your line.'}</p>
     </LevelScope>
   );
 }
@@ -188,6 +223,28 @@ const FLYOUTS: Partial<Record<ToolId, { title: string; body: () => ReactNode; cl
   glitter: { title: GLITTER_TEXT.title, body: () => <GlitterFlyout />, className: 'gl-wide', reservePx: 560 },
 };
 
+/** Words under the tools, unless the window is too low (or narrow) for them: then the pictures alone, never a cut word. */
+function useWordsFit(ref: React.RefObject<HTMLDivElement | null>, look: unknown): void {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      el.classList.remove('no-words');
+      const last = el.querySelector('.tb-help');
+      if (last && last.getBoundingClientRect().bottom > el.getBoundingClientRect().bottom - 2) el.classList.add('no-words');
+    };
+    fit();
+    void document.fonts?.ready.then(fit);
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    ro?.observe(el);
+    window.addEventListener('resize', fit);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', fit);
+    };
+  }, [ref, look]);
+}
+
 /** The menu bar above the tool strip and the status bar below it: a flyout stays between them (px). */
 const FLYOUT_TOP_PX = 56;
 const FLYOUT_BOTTOM_PX = 48;
@@ -244,8 +301,17 @@ export function Toolbar() {
   const [hidden, setHidden] = useState<ToolId | null>(null);
   const fly = FLYOUTS[tool];
   const theme = useUiTheme();
+  const bar = useRef<HTMLDivElement>(null);
+  useWordsFit(bar, theme);
+  const pick = (id: ToolId) => {
+    if (tool === id && FLYOUTS[id]) setHidden(hidden === id ? null : id);
+    else {
+      setHidden(null);
+      setTool(id);
+    }
+  };
   return (
-    <div className="toolbar tb">
+    <div className="toolbar tb" ref={bar}>
       {/* a board lying on the work surface (the work surface is a different level, UI-94) */}
       <PaperSheet seed="toolbar-board" className="bar-sheet bar-sheet-l" color="var(--ui-board)" edges={['straight', boardEdgeKind(theme), 'straight', 'straight']} amp={theme.edges.amp} />
       {TOOLS.map((t) => (
@@ -254,16 +320,10 @@ export function Toolbar() {
             icon={t.icon}
             label={`${t.label} (${t.key})`}
             active={tool === t.id}
-            onClick={() => {
-              if (tool === t.id && FLYOUTS[t.id]) setHidden(hidden === t.id ? null : t.id);
-              else {
-                setHidden(null);
-                setTool(t.id);
-              }
-            }}
+            onClick={() => pick(t.id)}
           />
-          <span className="tb-key" aria-hidden>
-            {t.key[0]}
+          <span className="tb-word" aria-hidden title={`${t.label} (${t.key})`} onClick={() => pick(t.id)}>
+            {t.word}
           </span>
           {tool === t.id && fly && hidden !== t.id && (
             <Flyout className={fly.className} reservePx={fly.reservePx}>

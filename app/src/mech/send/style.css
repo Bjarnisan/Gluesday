@@ -1,0 +1,99 @@
+/* The page of a moving card. Comments and line ends are taken out when it is built (mechPlugin.ts). */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: #6b5344;
+  color: #fff8ec;
+  font: 17px/1.4 system-ui, sans-serif;
+}
+#stage {
+  display: none;
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: radial-gradient(circle at 40% 25%, #7d6452, #56412f);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.js #stage {
+  display: block;
+}
+.js #plain {
+  display: none;
+}
+#c {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.h {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: grab;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.h i {
+  position: absolute;
+  inset: 7px;
+  border-radius: 50%;
+  border: 2px solid #2b2119;
+  background: #ffe27a;
+  box-shadow: 0 2px 5px #0006;
+}
+.h svg {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}
+.h:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: -2px;
+  border-radius: 50%;
+}
+.held .h {
+  cursor: grabbing;
+}
+.new .h i {
+  animation: beat 1.6s ease-in-out infinite;
+}
+@keyframes beat {
+  50% {
+    transform: scale(1.18);
+  }
+}
+#hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  margin: 0;
+  padding: 0 16px;
+  text-align: center;
+  pointer-events: none;
+  text-shadow: 0 1px 2px #000a;
+}
+#plain {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 16px;
+}
+#plain img {
+  display: block;
+  width: 100%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .new .h i {
+    animation: none;
+  }
+}

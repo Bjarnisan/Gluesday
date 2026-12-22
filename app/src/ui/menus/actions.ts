@@ -7,6 +7,7 @@
 import { useStore } from '../../state/store';
 import { openExportOn } from '../../export/opening';
 import { groupIndex } from '../../model/groups';
+import { inView } from '../../model/candle';
 import { applyProjectStyle as sharedApplyProjectStyle } from '../../project/styleSwitch';
 import { useMenuUi } from './menuStore';
 import { getUiTheme } from '../theme/themes';
@@ -223,7 +224,7 @@ export function selectNone() {
 export function selectAll() {
   const p = st().project;
   const gi = groupIndex(p);
-  st().select(p.layers.filter((l) => gi.visible(l) && !gi.locked(l)).map((l) => l.id));
+  st().select(p.layers.filter((l) => gi.visible(l) && !gi.locked(l) && inView(l, st().ui.behindView)).map((l) => l.id));
 }
 
 // ---------------------------------------------------------------------------
@@ -285,7 +286,7 @@ export function setRenderView(on: boolean) {
   st().setUi({ renderOn: on, status: on ? RENDER_VIEW_ON_STATUS : RENDER_VIEW_OFF_STATUS });
 }
 
-export const RENDER_VIEW_MENU_HINT = "The card with the Render tab's lights, room and camera. Off: plain work light. Exports always use the full render.";
+export const RENDER_VIEW_MENU_HINT = "The card with the Light tab's lamps, room and camera. Off: plain work light. Exports always use the full render.";
 
 /** The "Render view" item of the View menu and of the card's right-click menu: checked follows ui.renderOn. */
 export function renderViewMenuItem(renderOn: boolean): MenuItem {

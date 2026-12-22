@@ -10,6 +10,7 @@ import type { CreaseMap } from '../crumple/bake';
 import { creaseMap, startBake } from '../crumple/maps';
 import { creaseView, type CardCrease } from '../crumple/record';
 import { getAssetBlob } from '../assets/assetStore';
+import { charTexture } from '../burn/charTex';
 import { layerScaleXY } from '../engine/layerGeometry';
 import type { ID, Project, Transform } from '../model/types';
 import { mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate, type GLKit, type Mat3, type Program } from './glkit';
@@ -49,6 +50,18 @@ export function creaseRuns(at: CardCrease['at'], layers: readonly { id: ID; tran
   return runs;
 }
 
+/**
+ * A piece that was moved after the crumpling took its creases along: the way from canvas px now to the map (`toMap`), and the
+ * turn from a slope in the map to a slope on the canvas (2x2, by columns).
+ */
+export function takenAlong(toMap: Mat3, turn: readonly number[], moved: { was: Transform; is: Transform }): { toMap: Mat3; turn: [number, number, number, number] } {
+  const back = mat3Mul(place(moved.was), mat3Invert(place(moved.is)));
+  // slope (a row vector) goes with the inverse transpose of the way there: grad_now = back^T grad_then
+  const [a, b, , d, e] = back;
+  const [m0, , , m3] = turn;
+  return { toMap: mat3Mul(toMap, back), turn: [a * m0, d * m0, b * m3, e * m3] };
+}
+
 /** Several times crumpled: the new creases over what is left of the older ones. */
 function merged(maps: CreaseMap[]): CreaseMap {
   const top = maps[maps.length - 1];
@@ -67,6 +80,10 @@ function merged(maps: CreaseMap[]): CreaseMap {
   return { ...top, data };
 }
 
+/** Canvas px -> uv of the map. */
+const onMap = ({ canvas }: Project, fx: boolean, fy: boolean): Mat3 =>
+  mat3Mul(mat3Mul(mat3Translate(fx ? 1 : 0, fy ? 1 : 0), mat3Scale(fx ? -1 : 1, fy ? -1 : 1)), mat3Scale(1 / canvas.widthPx, 1 / canvas.heightPx));
+
 export interface CreaseFrame {
   project: Project;
   view: Mat3;
@@ -75,6 +92,8 @@ export interface CreaseFrame {
   /** Height so far, up to date, and the size of the frame. */
   heights: WebGLTexture;
   size: [number, number];
+  /** Height (mm) up to which a spot is the bare card. */
+  cardH: number;
   /** Copies the heights as they are now into `to`. */
   copyHeights(to: WebGLFramebuffer): void;
 }
@@ -139,6 +158,15 @@ export class CreasePass {
     f.copyHeights(this.before.fbo);
   }
 
+  /** The creases of the card itself, for whoever else draws with them (the candle behind it); null while they are being read. */
+  sheet(project: Project): { tex: WebGLTexture; toMap: Mat3; turn: [number, number, number, number]; relief: number; up: 1 | -1 } | null {
+    const c = project.crease;
+    const tex = c && this.texture(c);
+    if (!tex) return null;
+    const { fx, fy, up } = creaseView(c, project.opening?.open, project.opening?.fold);
+    return { tex, toMap: onMap(project, fx, fy), turn: [fx ? -1 : 1, 0, 0, fy ? -1 : 1], relief: up * c.relief, up };
+  }
+
   draw(f: CreaseFrame, run: CreaseRun): void {
     const { kit } = this;
     const { gl } = kit;
@@ -148,16 +176,12 @@ export class CreasePass {
     const { widthPx: W, heightPx: H } = f.project.canvas;
     const { fx, fy, up } = creaseView(c, f.project.opening?.open, f.project.opening?.fold);
     // canvas px now -> canvas px when it was crumpled -> uv (mirrored on the other side of the paper)
-    let toMap = mat3Scale(1 / W, 1 / H);
-    toMap = mat3Mul(mat3Mul(mat3Translate(fx ? 1 : 0, fy ? 1 : 0), mat3Scale(fx ? -1 : 1, fy ? -1 : 1)), toMap);
+    let toMap = onMap(f.project, fx, fy);
     const turn = [fx ? -1 : 1, 0, 0, fy ? -1 : 1];
     if (run.moved) {
-      const back = mat3Mul(place(run.moved.was), mat3Invert(place(run.moved.is)));
-      toMap = mat3Mul(toMap, back);
-      // slope (a row vector) goes with the inverse transpose of the way there: grad_now = back^T grad_then
-      const [a, b, , d, e] = back;
-      const [m0, , , m3] = turn;
-      turn.splice(0, 4, a * m0, d * m0, b * m3, e * m3);
+      const along = takenAlong(toMap, turn, run.moved);
+      toMap = along.toMap;
+      turn.splice(0, 4, ...along.turn);
     }
     try {
       const p = kit.program('render-crease', CREASE_VS, CREASE_FS);
@@ -175,6 +199,10 @@ export class CreasePass {
         .f('u_pxPerMm', f.pxPerMm)
         .f('u_mapMm', W / f.pxPerMm, H / f.pxPerMm, W / f.pxPerMm / this.tex!.w)
         .f('u_crack', up < 0 ? 0.5 : 1);
+      if (f.project.burn) {
+        const burnt = charTexture(gl, f.project.burn);
+        p.tex('u_burn', burnt.tex).f('u_burnRect', ...burnt.rect).f('u_holeH', f.cardH + 0.02);
+      } else p.f('u_burnRect', 0, 0, 0, 0);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.DST_COLOR, gl.ZERO);
       p.f('u_pass', 0);

@@ -127,6 +127,7 @@ uniform mat3 u_mm2t;       // tape mm -> target px
 uniform vec2 u_targetSize;
 uniform vec3 u_grid;       // x0, y0 (tape mm of texel corner 0,0), cell mm
 uniform vec2 u_half;       // supported footprint half extents (mm)
+uniform float u_top;       // the paper is pressed down to this height (mm; render/tapePress.ts)
 out vec4 o;
 void main() {
   vec2 q = u_grid.xy + gl_FragCoord.xy * u_grid.z;
@@ -137,6 +138,7 @@ void main() {
       vec2 tp = (u_mm2t * vec3(s, 1.0)).xy;
       h = max(h, texture(u_height, tp / u_targetSize).r);
     }
+  h = min(h, u_top);
   bool sup = abs(q.x) < u_half.x && abs(q.y) < u_half.y;
   o = vec4(h, sup ? h : -1000.0, gl_FragCoord.xy);
 }`;
@@ -351,6 +353,10 @@ vec4 glitterFlakes(vec2 pmm, float dens, float tpmm, vec3 V, vec3 N) {
 }
 #endif
 
+#if GT != 6
+uniform sampler2D u_char;      // the card's burn marks (burn/charTex.ts): R = how brown
+uniform vec4 u_charRect;       // x0, y0, width, height in canvas px; width 0 = none
+#endif
 #if GT == 4
 /** Spray overspray droplets: x = droplet coverage, y = glint. */
 vec2 speckles(vec2 pmm, float dens, float tpmm, vec3 V) {
@@ -615,6 +621,11 @@ void main() {
   Ng = Nm; gMuch = 0.6 * top; gA = 0.21;
   col *= 1.0 - 0.55 * sh;
 #endif
+  // over a burnt spot: glue browns with the paper, glitter glue turns black
+  if (u_charRect.z > 0.0 && gMuch > 0.004) {
+    float burnt = ss(0.3, 0.9, textureLod(u_char, (v_canvas - u_charRect.xy) / u_charRect.zw, 0.0).r);
+    col *= mix(vec3(1.0), GT == 5 ? vec3(0.15) : vec3(0.42, 0.2, 0.07), burnt);
+  }
   col = mix(C, col, clamp(u_opacity, 0.0, 1.0));
   o = vec4(toSrgb(col), 1.0);
   if (u_mirror > 1.5) o = mirrorMap(texture(u_backdrop, fc / u_targetSize), Ng, gMuch * clamp(u_opacity, 0.0, 1.0), gA, step(0.004, gMuch));
@@ -698,6 +709,7 @@ uniform vec4 u_fold;         // an end folded onto itself (tapeLook.endFold): li
 uniform float u_press;       // slope of the uneven pressure: low-frequency stretch and bunching of the film (skill; 0 = pressed flat)
 uniform vec4 u_bubble[3];
 uniform float u_porosity, u_aging, u_hasHeight, u_opacity;
+uniform float u_top;       // the paper under the strip is pressed down to this height (mm)
 uniform sampler2D u_tent;    // tent field (see TENT_*): r = surface mm, g = tape mm
 uniform float u_tentOn;      // 1 = use the tent field, 0 = small local ring (flat pieces)
 uniform vec3 u_tentGrid;     // x0, y0 (mm), cell (mm)
@@ -1013,7 +1025,7 @@ void main() {
   bool tent = u_hasHeight > 0.5 && u_tentOn > 0.5;
   if (u_hasHeight > 0.5) {
     vec4 hb0 = texture(u_height, uvT);
-    hU = hb0.r;
+    hU = min(hb0.r, u_top);
     keyLeft = hb0.g;
     if (tent) {
       // tape height from the tent field (smooth, drapes over big steps at a limited slope)

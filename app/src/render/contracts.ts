@@ -42,6 +42,22 @@ export interface RenderInput {
   layers: RenderLayer[];
   /** Decoded background image (project.background.imageAssetId) or null. */
   backgroundImage: ImageBitmap | null;
+  /** A card that opens with a hole burnt through it: a picture of the page that shows through (burn/underPage.ts). */
+  underImage?: ImageBitmap | null;
+  /** Windows in the card, pieces glued behind it, and the candle (model/candle.ts). Absent on a card without any of them. */
+  candle?: CandleInput;
+}
+
+/** None of these layers is in RenderInput.layers: every render mode draws the card without them, candle/pass.ts adds them. */
+export interface CandleInput {
+  lit: boolean;
+  /** Candlelight, 0..1. */
+  light: number;
+  /** A picture for a printer: windows are white with a line to cut along. */
+  print: boolean;
+  /** `at`: how many of RenderInput.layers lie below the window (it is cut through those). */
+  windows: { rl: RenderLayer; at: number; tissue: string | null }[];
+  behind: RenderLayer[];
 }
 
 /**
@@ -220,7 +236,8 @@ export interface GluePassApi {
    * (auto tape pieces for 'tape-corners', glitter-glue beads, hot-glue blobs over the edge).
    */
   drawPieceOverlay(ctx: PassContext, piece: BuiltPiece, gpu: PieceGpu, layer: RenderLayer): void;
-  drawTapeLayer(ctx: PassContext, layer: TapeLayer, rl: RenderLayer): void;
+  /** `pressedTop`: no paper under the strip stands above this height (mm; tapePress.ts). */
+  drawTapeLayer(ctx: PassContext, layer: TapeLayer, rl: RenderLayer, pressedTop?: number): void;
   drawGlueLayer(ctx: PassContext, layer: GlueLayer, rl: RenderLayer): void;
   /** After all layers: the soft rise of the pieces that lie on hot glue. */
   drawGlueDomes?(ctx: PassContext): void;

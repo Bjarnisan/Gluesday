@@ -6,7 +6,7 @@
  *   node tests/fibres/selftest.mjs
  */
 import { reporter } from '../zoom/lib.mjs';
-import { boxBlur, correlation, coverageIntegral, coverageProfile, downsample, farthestMm, luminanceImage, measureHairs, mirrorX, subsetFraction, syntheticCrop } from './measure.mjs';
+import { boxBlur, correlation, coverageIntegral, coverageProfile, downsample, farthestMm, luminanceImage, measureHairs, measureOutside, mirrorX, subsetFraction, syntheticCrop } from './measure.mjs';
 
 const rep = reporter('fibres-selftest');
 const ppm = 100; // 100 px per mm: a hair of 30 px is 0.3 mm
@@ -57,5 +57,18 @@ rep.check('S6', 'tilted hairs are one component each', tilted.n === 2, { n: tilt
 const fewer = syntheticCrop(W, H, hairs.filter((_, i) => i % 2 === 0));
 rep.check('S7', 'a subset of the hairs is a subset (fraction 1)', subsetFraction(fewer, img, ppm) > 0.99, { f: subsetFraction(fewer, img, ppm) });
 rep.check('S7', 'the full set is NOT a subset of the smaller one (fraction < 0.8)', subsetFraction(img, fewer, ppm) < 0.8, { f: subsetFraction(img, fewer, ppm) });
+
+// a raw crop with a lit paper body: only what is brighter than the ground is a hair, the dark streaks of a shadow are not
+const rawCrop = (streaks) => {
+  const inPx = 60, w = 560, h = 400, data = new Uint8Array(w * h * 4);
+  const put = (x, y, c) => { const j = (y * w + x) * 4; data[j] = data[j + 1] = data[j + 2] = c; data[j + 3] = 255; };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) put(x, y, x < inPx ? 230 : 70);
+  for (const { y, len, c } of streaks) for (let k = 0; k < 2; k++) for (let x = inPx; x < inPx + len; x++) put(x, y + k, c);
+  return measureOutside({ w, h, data }, inPx, ppm);
+};
+const lit = [40, 60, 80, 120].map((len, i) => ({ y: 30 + i * 90, len, c: 190 }));
+const dark = [50, 70, 90].map((len, i) => ({ y: 70 + i * 90, len, c: 20 }));
+rep.check('S8', 'measureOutside counts the 4 lit hairs beside a paper body', rawCrop(lit).n === 4, { n: rawCrop(lit).n });
+rep.check('S8', 'dark streaks (shadow) add no hairs, alone or among lit ones', rawCrop(dark).n === 0 && rawCrop([...lit, ...dark]).n === 4, { dark: rawCrop(dark).n, both: rawCrop([...lit, ...dark]).n });
 
 rep.done();
