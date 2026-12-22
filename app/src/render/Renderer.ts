@@ -77,6 +77,8 @@ import { beyondHumanScale, ladderToResearch } from '../model/skill';
 import { styleDefaultOf } from '../model/pieceDefaults';
 import { printRegistrationScale, thicknessFor } from './thickness';
 import { drawPeels } from './peelDraw';
+import { BurnCardPass } from './burnCard';
+import { hasHoles } from '../model/burn';
 import { creaseRuns, CreasePass, type CreaseFrame } from './creaseDraw';
 import { creaseEpoch } from '../crumple/maps';
 
@@ -313,6 +315,7 @@ export class Renderer {
   protected wearTexture: WebGLTexture | null = null;
   /** Baked peel marks of the card (render/peelBake.ts), by key of project.peels + card size; null key = none. */
   protected peelTex: { key: string; tex: WebGLTexture } | null = null;
+  private burnPass: BurnCardPass | null = null;
   /** The creases of a crumpled card (render/creaseDraw.ts); null until a card has any. */
   private creases: CreasePass | null = null;
   /** Per-piece handling-mark uniforms (BuiltPiece objects are replaced on rebuild: never stale). */
@@ -1554,6 +1557,8 @@ export class Renderer {
     if (this.wearTexture) gl.deleteTexture(this.wearTexture);
     if (this.peelTex) gl.deleteTexture(this.peelTex.tex);
     this.peelTex = null;
+    this.burnPass?.dispose();
+    this.burnPass = null;
     this.creases?.rest();
     this.creases = null;
     if (this.osdTex) gl.deleteTexture(this.osdTex.tex);
@@ -1584,7 +1589,7 @@ export class Renderer {
     const k: unknown[] = [
       p.id, p.styleId, p.canvas, p.background, p.lighting,
       finishSceneKey(p.finish), captureSceneKey(p.canvas, p.finish, rc), lightRoleKey(lightRoleOf(p)), rc.mode === 'scanner', layoutOf(p).frameRect.join(','),
-      input.style, input.backgroundImage, scale, input.layers.length, glitterEpoch(), p.peels,
+      input.style, input.backgroundImage, scale, input.layers.length, glitterEpoch(), p.peels, p.burn, input.underImage,
     ];
     if (p.crease) k.push(p.crease, creaseEpoch(), p.opening?.open);
     for (const rl of input.layers) {
@@ -1891,15 +1896,16 @@ export class Renderer {
     }
     f.acc.bindDrawBuffers([true, false]);
 
-    // ---- table
-    if (showTable) {
+    // ---- table (also under a hole burnt through the card: without a table in the picture, the cutting mat lies there)
+    const burntThrough = hasHoles(project.burn);
+    if (showTable || burntThrough) {
       const place = tablePlacement(project.id, W / pxPerMm, H / pxPerMm);
       const tp = this.prog('render-table');
       tp.use()
         .tex('u_noise', this.noise)
         .mat3('u_view', view)
         .f('u_rect', reg.cx0, reg.cy0, reg.cx1, reg.cy1)
-        .i('u_surface', SURFACE_ID[bgp.surface] ?? 1)
+        .i('u_surface', SURFACE_ID[showTable ? bgp.surface : 'cutting-mat'] ?? 1)
         .f('u_cardSize', W, H)
         .f('u_pxPerMm', pxPerMm)
         .f('u_scale', scale)
@@ -1942,6 +1948,7 @@ export class Renderer {
     {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      if (burntThrough) (this.burnPass ??= new BurnCardPass(kit)).keepUnder(f.acc);
       const img = this.bgTexture(input.backgroundImage);
       let print = resolvePrintMode(bgp.paper, cardPaper);
       // (a card of handmade paper: the sheet lies on it as it is, nothing was printed)
@@ -2046,6 +2053,17 @@ export class Renderer {
         width: W, height: H, pxPerMm, view, base: img ? hexToRgb(bgp.paper.tint ?? cardPaper.baseColor) : bgc,
         core: hexToRgb(cardPaper.coreColor), dyedThrough: cardPaper.dyedThrough, light: light.dir, image: img ? img.tex : null, imgMap,
       }, dummy);
+      // what fire left on the card (render/burnCard.ts)
+      if (project.burn) {
+        try {
+          (this.burnPass ??= new BurnCardPass(kit)).draw(project.burn, {
+            view, widthPx: W, heightPx: H, pxPerMm, foil: !!cardPaper.metallic, light: light.dir, inside: input.underImage ?? null,
+          });
+        } catch (e) {
+          console.error('burn marks failed', e);
+          gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        }
+      }
     }
     this.copyHeight(f, null);
 

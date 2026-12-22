@@ -10,12 +10,13 @@
 import type { BuiltPiece } from '../../build/types';
 import { fbm2D } from '../../geometry/noise';
 import { marchingSquares } from '../../geometry/contour';
+import { decodeBurn, hasHoles, sampleBurn } from '../../model/burn';
 import { pointInRing, type Ring } from '../../geometry/polygon';
 import { framingOf, pictureRect } from '../../model/cardFraming';
 import { craftTopMm } from '../../craftbox/model';
 import { bladeLip } from '../../cut/scale';
 import { getPaperSurface, getPaperType } from '../../model/papers';
-import type { LayerKind, RGB3 } from '../../model/types';
+import type { LayerKind, Project, RGB3 } from '../../model/types';
 import type { LightInfo, RenderInput, RenderLayer, RigGpu } from '../../render/contracts';
 import { mat3Invert, mat3Mul, mat3Scale, mat3Translate, type Mat3 } from '../../render/glkit';
 import { computeLight } from '../../render/light';
@@ -414,7 +415,7 @@ export class SceneBuilder {
     return {
       version: String(hashSeed(...sheets.map((s) => `${s.id}:${s.meshVersion}:${s.materialVersion}`), ...solids.map((s) => `${s.id}:${s.meshVersion}`), ...inks.map((q) => [q.id, q.above, q.piece.version, ...q.toUv, q.opacity, ...q.under].join(':')), rigKey(rig))),
       widthMm: W, heightMm: H, cardThicknessMm: cardThick, topMm,
-      table: layoutOf(project).surround === 'table',
+      table: layoutOf(project).surround === 'table' || hasHoles(project.burn),
       sheets, solids, inks,
       lights: areaLights(rig, W, H, cardThick),
       ambientSh: rig.sh.slice(),
@@ -489,8 +490,8 @@ export class SceneBuilder {
     const spec: SheetSpec = {
       id: 'card', layerId: null, kind: 'card', piece: null,
       frame: { sx: 1, sy: 1, a: 1, b: 0, c: 0, d: 1, e: 0, f: 0, mirrored: false },
-      rings: [[[0, 0], [W, 0], [W, -H], [0, -H]]],
-      outlineKey: `card|${W}|${H}${this.crease ? '|creased' : ''}`,
+      rings: cardRings(project, W, H),
+      outlineKey: `card|${W}|${H}${this.crease ? '|creased' : ''}${project.burn ? `|${hashSeed(project.burn.data)}` : ''}`,
       spacing: this.crease ? 1.3 : 6,
       edge: (u, v) => Math.min(u, W - u, -v, H + v),
       uvScale: [1 / W, 1 / H],
@@ -532,9 +533,10 @@ export class SceneBuilder {
 
   /** What lifted pieces left on the card (project.peels): a film over the box around all marks, painted from the app's own (render/flat.ts). */
   private peelFilm(input: RenderInput, W: number, H: number, ground: Grid, used: Set<string>): Sheet3D | null {
-    const { peels, background } = input.project;
-    if (!peels?.length) return null;
-    let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+    const { peels = [], background, burn } = input.project;
+    if (!peels.length && !burn) return null;
+    // (a burnt card: the film covers the whole card and has the card's holes)
+    let [x0, y0, x1, y1] = burn ? [0, 0, W, H] : [Infinity, Infinity, -Infinity, -Infinity];
     for (const p of peels) {
       const r = 0.5 * Math.hypot(p.w, p.h) + 2;
       x0 = Math.min(x0, p.x - r); y0 = Math.min(y0, p.y - r); x1 = Math.max(x1, p.x + r); y1 = Math.max(y1, p.y + r);
@@ -542,6 +544,10 @@ export class SceneBuilder {
     const spec = this.box(PEELS_ID, null, [x0, y0, x1, y1], W, H, 'flat', 1);
     if (!spec) return null;
     used.add(PEELS_ID);
+    if (burn) {
+      spec.rings = cardRings(input.project, W, H);
+      spec.outlineKey += `|${hashSeed(burn.data)}`;
+    }
     const paper = getPaperType(background.paper.type);
     const key = [spec.outlineKey, background.paper.thicknessMm ?? paper.thicknessMm, input.project.id, paper.stiffness, W, H, ...(this.crease ? [this.crease.key] : [])].join('|');
     let hit = this.meshes.get(PEELS_ID);
@@ -553,7 +559,7 @@ export class SceneBuilder {
     if (!hit.value.mesh.index.length) return null;
     const face: RGB3 = [0.9, 0.9, 0.88];
     return {
-      id: PEELS_ID, layerId: null, kind: 'film', mesh: hit.value.mesh, meshVersion: String(hashSeed(key)), materialVersion: String(hashSeed(...peels.flatMap((p) => [p.seed, p.strength, p.x, p.y]))),
+      id: PEELS_ID, layerId: null, kind: 'film', mesh: hit.value.mesh, meshVersion: String(hashSeed(key)), materialVersion: String(hashSeed(burn?.data ?? '', ...peels.flatMap((p) => [p.seed, p.strength, p.x, p.y]))),
       material: {
         paper: getPaperType('printer'), thicknessMm: FILM_MM, faceColor: face, coreColor: face, backColor: face, albedo: null, picture: null, fields: null, mmPerTexel: 1,
         decal: spec.decal, backUp: false, cut: 'clean', tornBandMm: 0, translucency: 0, gloss: 0.1, metallic: 0, seed: hashSeed(PEELS_ID),
@@ -1011,4 +1017,18 @@ export function ambientAt(s: Pick<Scene3D, 'ambientSh'>, n: readonly number[]): 
 
 export function buildScene3D(input: RenderInput, opts: SceneOptions = {}): Scene3D {
   return new SceneBuilder().build(input, opts);
+}
+
+/** The card's outline in sheet mm (y up), with the holes fire left in it. */
+function cardRings(project: Project, W: number, H: number): Ring[] {
+  const whole: Ring[] = [[[0, 0], [W, 0], [W, -H], [0, -H]]];
+  const burn = project.burn;
+  if (!burn) return whole;
+  const g = decodeBurn(burn);
+  if (!g.gone.some((v) => v > 127)) return whole;
+  const w = Math.max(2, Math.round(W / 0.8)), h = Math.max(2, Math.round(H / 0.8));
+  const field = new Float32Array(w * h);
+  const k = project.canvas.widthPx / w, ky = project.canvas.heightPx / h;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) field[j * w + i] = 1 - sampleBurn(g, g.gone, (i + 0.5) * k, (j + 0.5) * ky);
+  return marchingSquares(field, w, h, 0.5, { minVertices: 6 }).map((r) => r.map(([x, y]) => [(x / w) * W, (-y / h) * H] as [number, number]));
 }

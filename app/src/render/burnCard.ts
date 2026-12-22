@@ -1,0 +1,126 @@
+/**
+ * The card's own burn (project.burn), drawn over the card right after it: browned, charred, curled at the rim, and
+ * open where it burnt through, so the table (or the inside page of a folded card) shows.
+ */
+import type { BurnMap } from '../model/burn';
+import { bakeCardBurn } from '../build/burnPiece';
+import type { GLKit, Mat3, RenderTarget } from './glkit';
+
+const VS = `#version 300 es
+layout(location=0) in vec2 a_unit;
+uniform mat3 u_view;
+uniform vec2 u_size;
+out vec2 v_uv;
+void main() { v_uv = a_unit; vec3 p = u_view * vec3(a_unit * u_size, 1.0); gl_Position = vec4(p.xy, 0.0, 1.0); }`;
+
+const FS = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+uniform sampler2D u_mul, u_addT, u_under;
+uniform int u_pass;          // 0 multiply, 1 add, 2 the holes
+uniform float u_image;       // 1: u_under is a picture of the inside page, over the card's rectangle
+uniform vec2 u_targetSize;
+uniform vec2 u_shadow;       // towards the light, in uv
+layout(location=0) out vec4 o;
+void main() {
+  vec4 m = texture(u_mul, v_uv);
+  if (u_pass == 0) o = vec4(m.rgb, 1.0);
+  else if (u_pass == 1) o = vec4(texture(u_addT, v_uv).rgb * (1.0 - m.a), 0.0);
+  else {
+    float a = m.a;
+    if (a < 0.004) discard;
+    vec3 under = u_image > 0.5 ? texture(u_under, v_uv).rgb : texture(u_under, gl_FragCoord.xy / u_targetSize).rgb;
+    // the card above casts its shadow into the hole
+    float sh = 0.0;
+    for (int i = 1; i <= 4; i++) sh += 1.0 - texture(u_mul, v_uv + u_shadow * float(i)).a;
+    under *= 1.0 - 0.11 * sh;
+    o = vec4(under * a, a);
+  }
+}`;
+
+interface Baked {
+  map: BurnMap;
+  mul: WebGLTexture;
+  add: WebGLTexture;
+}
+
+export class BurnCardPass {
+  private baked: Baked | null = null;
+  private under: RenderTarget | null = null;
+  private image: { bmp: ImageBitmap; tex: WebGLTexture } | null = null;
+
+  constructor(private readonly kit: GLKit) {}
+
+  private bake(map: BurnMap, widthPx: number, heightPx: number, pxPerMm: number, foil: boolean): Baked {
+    if (this.baked?.map === map) return this.baked;
+    this.freeBaked();
+    const k = Math.min(6 / pxPerMm, 1400 / Math.max(widthPx, heightPx));
+    const w = Math.max(2, Math.round(widthPx * k)), h = Math.max(2, Math.round(heightPx * k));
+    const { mul, add } = bakeCardBurn(map, w, h, k, pxPerMm * k, foil);
+    const tex = (data: Uint8ClampedArray) => this.kit.texture({ width: w, height: h, data: new Uint8Array(data.buffer), mipmap: true });
+    this.baked = { map, mul: tex(mul), add: tex(add) };
+    return this.baked;
+  }
+
+  /** Keeps what lies under the card (the table) before the card is drawn over it. */
+  keepUnder(acc: RenderTarget): void {
+    const gl = this.kit.gl;
+    if (!this.under || this.under.width !== acc.width || this.under.height !== acc.height) {
+      this.under?.dispose();
+      this.under = this.kit.target(acc.width, acc.height, [{ internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE }]);
+    }
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, acc.fbo);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.under.fbo);
+    gl.blitFramebuffer(0, 0, acc.width, acc.height, 0, 0, acc.width, acc.height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+    acc.bindDrawBuffers([true, false]);
+  }
+
+  /** Over the card just drawn. Leaves the blend function at premultiplied over. */
+  draw(map: BurnMap, o: { view: Mat3; widthPx: number; heightPx: number; pxPerMm: number; foil: boolean; light: readonly number[]; inside: ImageBitmap | null }): void {
+    const gl = this.kit.gl;
+    const b = this.bake(map, o.widthPx, o.heightPx, o.pxPerMm, o.foil);
+    if (o.inside && this.image?.bmp !== o.inside) {
+      if (this.image) gl.deleteTexture(this.image.tex);
+      this.image = { bmp: o.inside, tex: this.kit.texture({ width: o.inside.width, height: o.inside.height, source: o.inside, mipmap: true }) };
+    }
+    const len = Math.hypot(o.light[0], o.light[1]) || 1;
+    const p = this.kit.program('render-burn-card', VS, FS);
+    p.use()
+      .tex('u_mul', b.mul)
+      .tex('u_addT', b.add)
+      // (marks without a hole keep nothing of what is under the card: the hole pass then draws nothing)
+      .tex('u_under', o.inside ? this.image!.tex : (this.under?.textures[0] ?? b.mul))
+      .f('u_image', o.inside ? 1 : 0)
+      .mat3('u_view', o.view)
+      .f('u_size', o.widthPx, o.heightPx)
+      .f('u_targetSize', this.under?.width ?? 1, this.under?.height ?? 1)
+      .f('u_shadow', ((o.light[0] / len) * 0.45 * o.pxPerMm) / o.widthPx, ((o.light[1] / len) * 0.45 * o.pxPerMm) / o.heightPx);
+    gl.blendFuncSeparate(gl.DST_COLOR, gl.ZERO, gl.ZERO, gl.ONE);
+    p.i('u_pass', 0);
+    this.kit.drawQuad();
+    gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
+    p.i('u_pass', 1);
+    this.kit.drawQuad();
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    p.i('u_pass', 2);
+    this.kit.drawQuad();
+  }
+
+  private freeBaked(): void {
+    if (!this.baked) return;
+    this.kit.gl.deleteTexture(this.baked.mul);
+    this.kit.gl.deleteTexture(this.baked.add);
+    this.baked = null;
+  }
+
+  dispose(): void {
+    this.freeBaked();
+    this.under?.dispose();
+    this.under = null;
+    if (this.image) this.kit.gl.deleteTexture(this.image.tex);
+    this.image = null;
+  }
+}

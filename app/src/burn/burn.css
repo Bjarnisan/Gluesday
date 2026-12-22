@@ -1,0 +1,50 @@
+/* The match over the viewport (burn/BurnLayer.tsx). */
+.burn-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  cursor: none;
+  touch-action: none;
+  overflow: hidden;
+}
+.burn-layer .burn-card,
+.burn-layer .burn-top {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.burn-bar {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 8px 12px;
+  background: var(--pk-paper, #f6f0e2);
+  color: var(--pk-ink, #2b241c);
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  font-size: 14px;
+  line-height: 1.35;
+  cursor: default;
+}
+.burn-bar button {
+  flex: none;
+  min-height: 30px;
+  padding: 4px 12px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.burn-bar button:hover {
+  background: rgba(0, 0, 0, 0.08);
+}

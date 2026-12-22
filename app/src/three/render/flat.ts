@@ -97,7 +97,7 @@ export class FlatPainter {
       if (!rl && s.id !== PEELS_ID) continue;
       const side = Math.max(d.rect[2] - d.rect[0], d.rect[3] - d.rect[1]);
       const ppm = Math.min(LEVELS.find((l) => l >= pxPerMm * 0.9) ?? LEVELS[LEVELS.length - 1], MAX_SIDE / side);
-      const what = rl ? [this.id(rl.layer), this.id(rl.built), Array.from(rl.layerMatrix).join()] : [this.id(project.peels), this.id(project.background)];
+      const what = rl ? [this.id(rl.layer), this.id(rl.built), Array.from(rl.layerMatrix).join()] : [this.id(project.peels), this.id(project.burn), this.id(project.background)];
       const key = ['flat', ...what, d.rect.join(), ppm, s.castsShadow, project.background.color, this.id(input.backgroundImage), this.id(project.lighting), this.id(input.style), project.background.paper.type].join('|');
       let e = this.made.get(s.id);
       if (!e || e.base !== key || (e.early && !this.waiting())) {
@@ -130,7 +130,7 @@ export class FlatPainter {
     const reg = this.region(s, input, ppm);
     const shot = (over: Partial<RenderInput['project']>, image: RenderInput['backgroundImage']) =>
       this.draw({ ...input, layers: [], backgroundImage: image, project: { ...project, crease: undefined, finish: BARE, ...over } }, reg);
-    const none = { peels: undefined };
+    const none = { peels: undefined, burn: undefined };
     const frames = [shot({}, input.backgroundImage), shot(none, input.backgroundImage), shot({ ...none, background: { ...project.background, imageAssetId: null, color: '#ffffff' } }, null)];
     return this.film(reg, frames, 'three-peels', PEEL_FS, ['u_with', 'u_none', 'u_noneW']);
   }
@@ -144,7 +144,7 @@ export class FlatPainter {
       this.draw(
         {
           ...input, layers, backgroundImage: null,
-          project: { ...project, peels: undefined, crease: undefined, background: { ...project.background, imageAssetId: null, color, paper }, finish: BARE },
+          project: { ...project, peels: undefined, crease: undefined, burn: undefined, background: { ...project.background, imageAssetId: null, color, paper }, finish: BARE },
         },
         reg,
       );

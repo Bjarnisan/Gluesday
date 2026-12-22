@@ -739,12 +739,23 @@ export class Engine {
       else layers.push(rl);
     }
     const bgImage = project.background.imageAssetId && this.bgImage?.id === project.background.imageAssetId ? this.bgImage.bmp : null;
+    // a hole through a folded card: the page behind shows (burn/underPage.ts, loaded only then)
+    let underImage: ImageBitmap | null = null;
+    if (project.opening && project.burn) {
+      if (this.under) underImage = this.under.underImage(project, () => this.requestRender());
+      else void this.loadUnder().then(() => this.requestRender());
+    }
     const { on, light } = candleOf(project);
     const lit = on && !behindView && !byLamp && !isWorkingView(project);
     const candle: CandleInput | undefined = lit || windows.length ? { lit, light, print: project.candle?.print === true, windows, behind } : undefined;
     if (behindView) return this.backOf({ project, style, layers, backgroundImage: null, candle }, behind);
-    const card = { project, style, layers, backgroundImage: bgImage ?? cardSheetImage(project) };
+    const card = { project, style, layers, backgroundImage: bgImage ?? cardSheetImage(project), underImage };
     return candle ? { ...card, candle } : card;
+  }
+
+  private under: typeof import('../burn/underPage') | null = null;
+  private async loadUnder(): Promise<typeof import('../burn/underPage')> {
+    return (this.under ??= await import('../burn/underPage'));
   }
 
   /** Looking behind the card (not mirrored: everything stays where it is on the front): the front is a ghost. */
@@ -1096,6 +1107,11 @@ export class Engine {
         if (blob) void startDecode(l.depositId, blob);
       }
       await whenGlitterReady();
+      if (p.opening && p.burn) {
+        const under = await this.loadUnder();
+        under.underImage(p, () => this.requestRender());
+        await under.underReady();
+      }
       if (needsCandle(p)) await loadCandle();
       for (const id of p.crease?.sheets ?? []) {
         const blob = creaseMap(id) === undefined ? getAssetBlob(id) : undefined;
@@ -1114,6 +1130,15 @@ export class Engine {
    * Straight down, unless the caller asks for the `tilted` picture and the mode can make one (same size either way).
    */
   async exportPng(scale = 1, quality: ExportQuality = 'final', as?: Project, tilted?: OrbitShot | null, edit?: (input: RenderInput) => RenderInput): Promise<Blob> {
+    return (await this.exportCanvas(scale, quality, as, tilted, edit)).convertToBlob({ type: 'image/png' });
+  }
+
+  /** The same frame as exportPng, ready to use as a picture: no PNG is written and read back. */
+  async exportBitmap(scale: number, as?: Project): Promise<ImageBitmap> {
+    return (await this.exportCanvas(scale, 'final', as)).transferToImageBitmap();
+  }
+
+  private async exportCanvas(scale: number, quality: ExportQuality, as?: Project, tilted?: OrbitShot | null, edit?: (input: RenderInput) => RenderInput): Promise<OffscreenCanvas> {
     // (again while the renderer changes under us: the file must come from the one the user sees now, with its programs ready)
     for (let tries = 0; tries < 20; tries++) {
       await this.modeSettled();
@@ -1167,9 +1192,9 @@ export class Engine {
       const g = big.getContext('2d')!;
       g.imageSmoothingQuality = 'high';
       g.drawImage(c, 0, 0, want.w, want.h);
-      return big.convertToBlob({ type: 'image/png' });
+      return big;
     }
-    return c.convertToBlob({ type: 'image/png' });
+    return c;
   }
 
   /** The tilted view on screen, when there is one and it can be saved as a picture (not of the folded card: a file is always the flat one). */

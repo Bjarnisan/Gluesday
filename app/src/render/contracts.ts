@@ -42,6 +42,8 @@ export interface RenderInput {
   layers: RenderLayer[];
   /** Decoded background image (project.background.imageAssetId) or null. */
   backgroundImage: ImageBitmap | null;
+  /** A card that opens with a hole burnt through it: a picture of the page that shows through (burn/underPage.ts). */
+  underImage?: ImageBitmap | null;
   /** Windows in the card, pieces glued behind it, and the candle (model/candle.ts). Absent on a card without any of them. */
   candle?: CandleInput;
 }

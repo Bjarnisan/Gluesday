@@ -1,3 +1,4 @@
+import type { BurnMap } from './burn';
 /**
  * Core document model for a card project. Everything here is plain, serialisable JSON
  * (the project file is project.json + binary assets in a zip). Runtime-only data
@@ -217,6 +218,8 @@ export interface LayerBase {
    * written before it existed). model/grain.ts grainAngleFor adds the layer's rotation, flip and quarter turn. No UI yet (PAP-40).
    */
   grainAngle?: number;
+  /** What fire left on it (model/burn.ts), in its own coordinates: it goes where the layer goes. */
+  burn?: BurnMap;
   /** Glued behind the card (model/candle.ts): seen when the candle is lit. Absent = on the front. */
   behind?: true;
   /** Added by the little sibling (src/sibling). The value is the version. Taking its things off removes exactly these. */
@@ -1055,6 +1058,8 @@ export interface Project {
   pieceDefaults?: PieceDefaults;
   /** Peel marks left by lifted glued pieces (model/peelMarks.ts). Absent = none; never an empty list. */
   peels?: PeelMark[];
+  /** What fire left on the card itself (model/burn.ts, canvas px). Absent = never burnt. */
+  burn?: BurnMap;
   /** The card was crumpled and smoothed out again (crumple/record.ts): belongs to the sheet, so to all its pages. Absent = never. */
   crease?: CardCrease;
   /** Dry-fit moves kept with the card (DOC-089): where loose pieces sat when a move began. Capped at 200; absent = none. */

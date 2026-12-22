@@ -12,6 +12,7 @@
  * - Render view off (the project's lighting is the working view's WORK_LIGHTING): `u_flat`.
  * - No height is written and no backdrop is read: the shader outputs premultiplied colour for the pass's standard blend.
  */
+import { charTexture } from '../../burn/charTex';
 import { WORK_LIGHTING } from '../../engine/workingView';
 import { getAssetBlob } from '../../assets/assetStore';
 import type { PassContext, RenderLayer } from '../../render/contracts';
@@ -135,6 +136,8 @@ export function createGlitterPass(kit: GLKit, deps: GlitterPassDeps): GlitterPas
           .f('u_flat', flat)
           .f('u_holo', lat.ink === 'holo' ? 1 : 0)
           .f('u_opacity', opacity);
+        const char = charTexture(gl, ctx.project.burn);
+        p.tex('u_char', char.tex).f('u_charRect', ...char.rect);
         const ld = p.loc('u_dim');
         if (ld) gl.uniform2i(ld, e.w, e.h);
         deps.setLight(p, ctx);

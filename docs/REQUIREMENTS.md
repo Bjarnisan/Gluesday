@@ -52,11 +52,11 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | RND | 86 | 64 | 1 | 8 | 14 | 0 | 1 | 3 | 177 | 44 | 133 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
-| DOC | 138 | 69 | 1 | 64 | 2 | 0 | 0 | 1 | 275 | 46 | 229 |
+| DOC | 139 | 69 | 1 | 64 | 2 | 0 | 0 | 1 | 276 | 47 | 229 |
 | UI | 56 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 120 | 37 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **505** | **377** | **13** | **261** | **63** | **2** | **50** | **31** | **1302** | **288** | **1014** |
+| **Total** | **506** | **377** | **13** | **261** | **63** | **2** | **50** | **31** | **1303** | **289** | **1014** |
 
 ### Gaps (Not started)
 
@@ -7895,6 +7895,14 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: 22 Dec. The owner's answer to the moving-parts experiment: "Yes, with ready-made mechanisms".
 - Check: right-click a piece > Make it move; `app/src/mech/__tests__`; `docs/MECHANISMS.md`.
 - Evidence: `app/src/mech/`. Missing: nothing has been built in real paper, so the measures are not checked.
+
+**DOC-276 · The user burns their own card with a match** — *Met* · user
+
+- Edit > Hold a match, or right-click on the card. Press to strike, move, let go; Space or the button blows it out; arrows and Enter do the same from the keyboard. One press is one undo step; Escape takes a burning press back. The next press works at once.
+- Each material burns its own way (tissue at once, card stock after about 1 s held still, foil never, cotton wool fast, buttons and eyes blacken, hot glue browns and bubbles, glitter stays and blackens). A hole shows what is around the card: the cutting mat, or the table when it is shown. The fire goes out by itself at 42 % gone. "Burn the edges" is one click.
+- Skill is the hand: God-like burns exactly where it points. Never a flash; reduced motion keeps the flame still.
+- Source: the owner: "Yes, as a match I hold myself".
+- Evidence: `app/src/burn/`, `model/burn.ts`, `build/burnPiece.ts`, tests `burn/__tests__/burn.test.ts`; tried in a headless browser in all three renderers. Not tried: a real printer, a touch screen.
 
 ## User interface (UI)
 
