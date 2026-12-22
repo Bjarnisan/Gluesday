@@ -11,6 +11,7 @@ import { applyDeleteGroups, applyPaste, clipboardFor, planPaste, type LayerClone
 import { getPaperType } from './papers';
 import type { GroupSet } from './groups';
 import type { BurnMap } from './burn';
+import { creaseView } from '../crumple/record';
 import type { Background, ID, Layer, PeelMark, Project, RGB } from './types';
 
 export type PageId = 'front' | 'inside-left' | 'inside-right' | 'back';
@@ -137,6 +138,7 @@ export function switchPage(p: Project, page: PageId): Project {
 export function pageProject(p: Project, page: PageId): Project {
   if (!p.opening) return p;
   const next = { ...switchPage(p, page) };
+  if (p.crease) next.crease = { ...p.crease, view: creaseView(p.crease, page, p.opening.fold) };
   delete next.opening;
   return next;
 }

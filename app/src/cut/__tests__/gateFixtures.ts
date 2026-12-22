@@ -450,6 +450,8 @@ export interface Row {
   marginMean: number;
   marginSd: number;
   marginCv: number;
+  /** marginCv of the outside edge alone (without the cut holes). */
+  marginCvOuter: number;
   marginAcfHalfMm: number;
   jointsPer100: number;
   turnP90: number;
@@ -474,7 +476,7 @@ export function measure(f: Fixture, tool: CutToolId, ladder: number, seed: numbe
     fixture: f.name, tool, ladder, seed, ms: r3(run.ms),
     outers: outersOf(run.cut.rings).length, holes: holesOf(run.cut.rings).length, slits: run.cut.slits?.length ?? 0,
     lengthMm: 0, devRms: NaN, devP95: NaN, devMeanAbs: NaN, devHighPass: NaN,
-    marginMean: NaN, marginSd: NaN, marginCv: NaN, marginAcfHalfMm: NaN,
+    marginMean: NaN, marginSd: NaN, marginCv: NaN, marginCvOuter: NaN, marginAcfHalfMm: NaN,
     jointsPer100: NaN, turnP90: NaN, kinksPer100: NaN, roughP95: NaN, blotchiness: NaN, grossPer100: NaN,
     invalid: [], intended: !intended ? 'none' : run.plan && tool === 'scissors' ? 'plan' : run.intendedRings ? 'tool' : 'region',
   };
@@ -487,7 +489,7 @@ export function measure(f: Fixture, tool: CutToolId, ladder: number, seed: numbe
       jointsPer100: r3(e.joints.per100), turnP90: r3(e.joints.turnP90), kinksPer100: r3(e.joints.kinksPer100),
       roughP95: r3(e.evenness.roughP95), blotchiness: r3(e.evenness.blotchiness), grossPer100: r3(e.grossPer100),
     });
-    if (e.margin) Object.assign(row, { marginMean: r3(e.margin.mean), marginSd: r3(e.margin.sd), marginCv: r3(e.margin.cv), marginAcfHalfMm: r3(e.margin.acfHalfMm) });
+    if (e.margin) Object.assign(row, { marginMean: r3(e.margin.mean), marginSd: r3(e.margin.sd), marginCv: r3(e.margin.cv), marginCvOuter: r3(e.margin.cvOuter), marginAcfHalfMm: r3(e.margin.acfHalfMm) });
   }
   return { row, run, fx };
 }

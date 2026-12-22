@@ -12,6 +12,8 @@ import { createPortal } from 'react-dom';
 import { useStore } from '../../state/store';
 import { APP_LOGO_SEED, APP_NAME, CutoutTitle, IconButton, PaperSheet } from '../kit';
 import { STYLES } from '../../model/styles';
+import { isBehind } from '../../model/candle';
+import { behindMenuItems } from '../candle/ops';
 import { UI_THEMES } from '../theme/themes';
 import { useUiTheme } from '../theme/useUiTheme';
 import { NotepadMenu, type MenuItem } from './NotepadMenu';
@@ -29,6 +31,7 @@ import { startDrawing } from '../../drawing/start';
 import { useToolPrefs } from '../panels/toolPrefs';
 import { requestEditMode } from './ModeSwitch';
 import { tidyItems, wholeDeskItem } from '../../desk/ui/actions';
+import { crumpleItems } from '../../crumple/actions';
 import { AiStatusDialog } from '../dialogs/AiStatusDialog';
 import { useInterfaceLevel } from '../level/useInterfaceLevel';
 import { LevelSwitch } from '../level/LevelSwitch';
@@ -42,6 +45,10 @@ import { useMotionSettings } from '../../fx/settings';
 import { catMenuItems } from './catItems';
 import { BURN_TEXT, burnEdges, holdMatch } from '../../burn/session';
 import { useCat } from '../../cat/choice';
+import { aliveMenuItems } from './aliveItems';
+import { useAlive } from '../../alive/choice';
+import { siblingMenuItems } from './siblingItems';
+import { siblingPieces, useSibling } from '../../sibling/choice';
 
 /** Top menus; `code` is the Alt+letter mnemonic (by key position, so it works on any layout). */
 const MENUS = [
@@ -68,6 +75,8 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
   const themeId = useStore((s) => s.ui.theme);
   const cutLines = useStore((s) => s.ui.showCutLines);
   const renderOn = useStore((s) => s.ui.renderOn);
+  const behindView = useStore((s) => s.ui.behindView);
+  const hasBehind = useStore((s) => s.project.layers.some(isBehind));
   const handCursors = useToolPrefs((s) => s.handCursors);
   const rendererWanted = useRenderMode((s) => s.wanted);
   const canOrbit = useRenderMode((s) => s.status.canOrbit);
@@ -77,6 +86,9 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
   const opening = useStore((s) => s.project.opening);
   const motion = useMotionSettings();
   const cat = useCat();
+  const alive = useAlive((s) => s.welcome);
+  const siblingOn = useSibling((s) => s.on);
+  const siblingMade = useStore((s) => siblingPieces(s.project).length);
   const { level } = useInterfaceLevel();
   const appLook = useAppLookMenuItem();
   switch (id) {
@@ -127,6 +139,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         ...tidyItems({ desk }),
         { id: 'sep-fold', label: '', separator: true },
         ...foldItems({ opening }),
+        ...crumpleItems({ crease: card?.crease }),
         { id: 'sep4', label: '', separator: true },
         // the same choice as the status-bar chip (DOC-092); only the open menu reads the card
         { id: 'modeh', label: 'Moving a stuck piece: switch any time', heading: true },
@@ -185,6 +198,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
       return [
         A.renderViewMenuItem(renderOn),
         { id: 'cutlines', label: 'Show cut lines', checked: cutLines, action: A.toggleCutLines },
+        ...behindMenuItems(hasBehind, behindView),
         // Simple / All settings: the menu's door to the switch in this bar (checked follows it, accelerator M)
         A.levelMenuItem(level),
         A.handCursorsMenuItem(handCursors),
@@ -202,6 +216,8 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'sep-years', label: '', separator: true },
         { id: 'years', label: 'Your card in fifty years…', action: () => useStore.getState().openDialog('years'), hint: 'See how your card would age. The card itself is not changed.' },
         ...catMenuItems(cat),
+        ...aliveMenuItems(alive),
+        ...siblingMenuItems(siblingOn, siblingMade),
       ];
     case 'help':
       return [

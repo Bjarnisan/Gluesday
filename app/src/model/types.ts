@@ -11,7 +11,9 @@ import type { BurnMap } from './burn';
 import type { SnowPiece } from '../snowflake/geometry';
 import type { GroupSet } from './groups'; // (type only: groups.ts imports these types back)
 import type { StickerAttr } from './sticker';
+import type { Candle, WindowCut } from './candle'; // (type only: candle.ts imports these types back)
 import type { Desk } from '../desk/types';
+import type { CardCrease } from '../crumple/record';
 import type { Opening } from './pages'; // (type only: pages.ts imports these types back)
 
 export type ID = string;
@@ -218,6 +220,42 @@ export interface LayerBase {
   grainAngle?: number;
   /** What fire left on it (model/burn.ts), in its own coordinates: it goes where the layer goes. */
   burn?: BurnMap;
+  /** Glued behind the card (model/candle.ts): seen when the candle is lit. Absent = on the front. */
+  behind?: true;
+  /** Added by the little sibling (src/sibling). The value is the version. Taking its things off removes exactly these. */
+  sibling?: 1;
+  /** This piece belongs to something that moves: a door, a pull-up, a jumping jack, a wheel (docs/MECHANISMS.md). Absent = an ordinary piece. */
+  moves?: MoveTag;
+}
+
+export type MechKind = 'flap' | 'pullup' | 'jack' | 'wheel';
+
+/**
+ * What a piece does in a mechanism. The layers themselves are ordinary ones, drawn at rest (door shut, figure down). Where the
+ * mechanism is and how far it goes is read from where its pieces lie, so moving, turning and resizing them needs nothing here.
+ */
+export interface MoveTag {
+  v: 1;
+  /** Which mechanism: its pieces share the id. */
+  id: ID;
+  kind: MechKind;
+  /**
+   * flap: door. pullup: slider, pocket. jack: body, armL, armR, legL, legR, string, pin. wheel: disc, cover, pin.
+   * With `on`: the part this piece is stuck to ('still' = the card itself).
+   */
+  part: string;
+  /** Not a part of its own, but a piece somebody stuck to `part`. Without this, what lies under the piece decides. */
+  on?: true;
+  /** Flap: the edge it hangs from. */
+  side?: 'left' | 'right' | 'top' | 'bottom';
+  /** The part's own sheet, layer-local px at scale 1: x0, y0, x1, y1. */
+  box?: [number, number, number, number];
+  /** What it turns around, layer-local px at scale 1. */
+  at?: Vec2;
+  /** Taken off for a moment, to work behind it (the layer is hidden as well). */
+  off?: true;
+  /** Pull-up: held up to work on it, moved by this many of the pocket's own px. */
+  up?: number;
 }
 
 export interface CropRect {
@@ -335,6 +373,8 @@ export interface ShapeLayer extends LayerBase {
   snow?: SnowPiece;
   /** Layer-local px polygon for shape 'polygon' (freehand lasso cuts). */
   points?: Vec2[];
+  /** A window: this shape is a hole through the card and what lies below it (model/candle.ts). Absent = a piece of paper. */
+  window?: WindowCut;
   width: number; // natural size, px
   height: number;
   fill: { kind: 'color'; color: RGB } | { kind: 'image'; assetId: ID };
@@ -428,7 +468,7 @@ export interface GlitterLayer extends LayerBase {
 }
 
 /** What is in the craft box: things glued on that are not paper (src/craftbox). */
-export type CraftKind = 'cotton' | 'button' | 'eyes' | 'yarn';
+export type CraftKind = 'cotton' | 'button' | 'eyes' | 'yarn' | 'pin';
 
 export interface CraftLayer extends LayerBase {
   kind: 'craft';
@@ -884,8 +924,8 @@ export interface CaptureProjectView {
   lighting: { rig?: RigWhite };
 }
 
-/** 'glitter' = a glitter layer's deposit (binary, not a picture: the picture lists must skip it). */
-export type AssetKind = 'source' | 'mask' | 'generated' | 'reference' | 'texture' | 'thumbnail' | 'glitter';
+/** 'glitter' = a glitter layer's deposit, 'crease' = a crumpled sheet (binary, not pictures: the picture lists must skip them). */
+export type AssetKind = 'source' | 'mask' | 'generated' | 'reference' | 'texture' | 'thumbnail' | 'glitter' | 'audio' | 'crease';
 
 export interface AssetMeta {
   id: ID;
@@ -994,6 +1034,8 @@ export interface Project {
   background: Background;
   lighting: Lighting;
   finish: Finish;
+  /** The candle behind the card (model/candle.ts). Absent = never lit. */
+  candle?: Candle;
   /** Bottom -> top. */
   layers: Layer[];
   /** Layer groups: a sidecar over `layers` (model/groups.ts). Absent = no groups; never an empty set. */
@@ -1007,6 +1049,8 @@ export interface Project {
    * piece not named = the program chooses. `v` is the version seam.
    */
   popup?: { v: 1; stand: Record<ID, boolean> };
+  /** The singing-pet film's choices (puppet/model.ts). The card itself is not changed by them. */
+  puppet?: import('../puppet/model').PuppetSettings;
   /**
    * Card-wide piece defaults (skill, attachment). Absent or empty = use the style; an empty set is never written
    * (project/zip.ts normalizeProject removes it, state/pieceDefaults.ts removes the last field's key).
@@ -1016,6 +1060,8 @@ export interface Project {
   peels?: PeelMark[];
   /** What fire left on the card itself (model/burn.ts, canvas px). Absent = never burnt. */
   burn?: BurnMap;
+  /** The card was crumpled and smoothed out again (crumple/record.ts): belongs to the sheet, so to all its pages. Absent = never. */
+  crease?: CardCrease;
   /** Dry-fit moves kept with the card (DOC-089): where loose pieces sat when a move began. Capped at 200; absent = none. */
   dryFitMoves?: { layerId: ID; footprint: { x: number; y: number; rotation: number; w: number; h: number } }[];
   /** Editing mode (state/mode.ts): 'dry-fit' | 'stuck' | 'keeps'. Absent = derived from the pieces' glue as before. */

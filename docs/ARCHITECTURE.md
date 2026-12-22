@@ -233,7 +233,9 @@ brief lists; many files name their owning role in an `OWNER:` note.
 | Cards that open | `app/src/model/pages.ts`, `app/src/ui/pages/**` (section 4) |
 | Handwriting and drawing | `app/src/fonts/handwriting/**`, `app/src/build/{drawing,drawn,written,ink*}.ts`, `build/marks/**` (section 4) |
 | Craft box, glitter, stickers | `app/src/craftbox/**`, `app/src/glitter/**`, `app/src/model/sticker*.ts`, `app/src/sticker/**` (section 4) |
+| Parts that move | `app/src/mech/**` (docs/MECHANISMS.md) |
 | Desk and hand motion | `app/src/desk/**` (scraps beside the card), `app/src/motion/handMotion.ts` |
+| Crumpling the card | `app/src/crumple/**`, `app/src/render/creaseDraw.ts` (section 4) |
 | Rendering | `app/src/render/`: `Renderer.ts`, `light.ts`, `environment.ts`, `environmentDefs.ts`, `imperfections.ts`, `resources.ts`, `frameLru.ts`, `glkit.ts`, `contracts.ts`, `util.ts`, `shaders/*`, `capture/*` |
 | Projects | `app/src/project/`: `io.ts`, `zip.ts`, `autosave.ts`, `idb.ts`, `lifecycle.ts`, `styleSwitch.ts`, `styleFollow.ts`, `moodboard.ts`, `photos.ts`, `history/*` |
 | Diagnostics | `app/src/diag/*` (logic), `app/src/ui/diag/*` (crash screen, notes, log viewer, error boundaries) |
@@ -351,7 +353,9 @@ constant, `MAX_GROUP_DEPTH` in `model/groups.ts`; the model, the heal and the fu
 
 - **What.** A photo or scan of a drawing becomes ordinary `polygon` shape layers on the person's own card (`app/src/drawing/`,
   window `ui/dialogs/DrawingDialog.tsx`; File menu, right-click menu, the note on an empty card). Coloured areas are
-  pieces, lines are strips, a black or pencil outline stays a strip on top of the colour inside it.
+  pieces, lines are strips, a black or pencil outline stays a strip on top of the colour inside it. An outline that is
+  not coloured in is a filled shape, or (choice "Only the lines") its strips. The pieces arrive as one group, "Drawing".
+  With fewer colours, a small piece never takes the paper of what it lies on.
 - **How.** In a worker (`drawing.worker.ts`, cancel = terminate), pure: `sheet.ts` finds the sheet and flattens a
   crooked shot; `ink.ts` divides out uneven light, removes ruled lines and sorts pixels by pen; `vectorize.ts` makes
   outlines; `toPieces.ts` makes the layers. No AI, no network, and the photo is not stored in the card.
@@ -386,6 +390,27 @@ constant, `MAX_GROUP_DEPTH` in `model/groups.ts`; the model, the heal and the fu
 - **Keep.** The cat is a canvas of its own over the desk view, never part of the card or an export. It sits only on bare desk (`seat.ts`) and walks under the card and the controls. Its canvas takes no pointer input: only a click squarely on the cat, with Select or Pan, is its own. Its two choices live on the computer (`localStorage`), not in the card. Paw prints (off by default) become one undoable layer (`prints.ts`).
 - **Walk.** `gait.ts`: four beats (left hind, left front, right hind, right front), driven by distance walked, never by the clock, so a planted paw cannot slide (`gait.test.ts`). `rig.ts` bends two- and three-part legs to reach the paws; sitting down, getting up and turning round are fixed frames (`visit.ts`).
 - **Guard.** `cat/__tests__/`, `app/tests/ui/cat.mjs` (needs the dev server).
+
+### Crumpling the card
+
+Edit menu (and right-click on the card): *Crumple the card…*, *Smooth it more*, *Put the loose pieces back*. All of it is in
+`app/src/crumple/` and is loaded when it is used.
+
+- **Calculation** (`sim.ts`, `story.ts`, in `worker.ts`): a thin sheet of about 3 mm triangles with hinges that stay bent, pressed
+  into a ball by a closing sphere, opened and smoothed. It sends its frames while it works; those frames are the film. About 5 to 6 s
+  of processor time for a 5 x 7 in card. The film (`show/`) has its own small WebGL canvas over the view, with the engine's picture
+  of the card on the sheet; meanwhile the real card is lifted off the desk (`engine.liftCard`).
+- **Record** (`record.ts`): `project.crease` (version 1) names up to three sheets, stored as assets of kind `crease` (`format.ts`,
+  about 75 KB each), how much relief is left (`relief`, never under 0.24), and where each piece lay at the time. A card that was never
+  crumpled has no such key.
+- **What comes loose** (`survey.ts`, `loosen.ts`): the real glue map of every piece (kind, amount, dried or not) against how
+  sharply the sheet bent at that spot. A piece stays, hangs (turned about the glue that is left) or falls beside the card
+  (`desk/record.ts`). Tape, glue smears, glitter and craft things stay on. Only the open page has pieces that can come loose.
+- **Drawing** (`render/creaseDraw.ts`): `bake.ts` makes a slope and height map of the sheets; small programs of their own, compiled
+  the first time a creased card is drawn, shade the finished card under the current light. The piece shader knows nothing of it. The
+  creases are drawn once above everything that lay on the card then, and pieces added or moved later get none or keep their own.
+- **3D paper and Ray traced**: the scene's ground gets the height of the sheet (`heights.ts`), so everything lies on the real creased
+  sheet. The white cracks in the ink are not drawn there.
 
 ### Glue, wet and dried
 
@@ -520,6 +545,12 @@ layer). A worker that fails to start, crashes or cannot read a message makes its
   history; `film.ts` photographs the states; `sink.ts`, `mp4.ts`, `webm.ts` write the video; `ui/SendFilm.tsx`.
   **Keep:** the film shows nothing that is no longer on the card's way to the finished one (see the head of `plan.ts`).
   **Guard:** `film/__tests__/film.test.ts`, `app/tests/ui/export-film.mjs`.
+- **Singing pet** (`puppet/`, "Your pet sings" in Save or send): a film made from the card, which is not changed. The
+  choices are `project.puppet` (versioned, undoable, saved). `ui/PuppetFilm.tsx` is loaded only when chosen; `face.ts`
+  guesses eyes and mouth (no model, often wrong, the person drags the points); `barks.ts` and `pitch.ts` find barks in a
+  sound file or microphone recording and tune them; `sound.ts` is the computer-made voices; `film.ts` draws the film and
+  writes it through `film/sink.ts`. Recordings that come with the program go in `recordings.ts` with their licence and
+  credit (`ui/SoundCredits.tsx` shows them in About); there are none yet. **Guard:** `puppet/__tests__/`.
 - **Quick card** (`quick/`, design `docs/MINIMAL_VERSION.md`): occasion, skill, words and photo give a finished card.
   `composeCard.ts` is a pure function (same input, same project to the last seed); `QuickApp.tsx` the screens;
   `entry.ts` which of the two apps opens (`?demo` and `?dialog` links open the full one). **Guard:**
@@ -623,6 +654,15 @@ supplies its own back and inside, else the inside right takes a typed message); 
 cut-out kit from the built pieces' printed colour and cut outlines. A copy whose pieces the editor has not cut (another
 page) is rendered by a second engine (`engineFor.ts`). Printing (File > Print, Ctrl+P) opens the same dialog on "Print at
 home"; `ui/menus/printCard.ts` sends the pages to the browser, and `printCard(project)` prints a card with no dialog.
+
+**The card comes alive** (`app/src/alive/`, View > "Card comes alive"): after ten minutes without input (at most once a day,
+a week after "Put everything back", never with reduced motion) the lamp goes out and the pieces walk. `door.ts` is its one
+timer; `install.ts` holds it back (the paper cat's `blocked()`, plus typing, an open menu, 3D paper, Ray traced, a cat on
+the desk) and, while the lamp is out, swallows the key or click that wakes it. `plan.ts` decides where each piece ends up
+from its glue, the maker's skill and the tape rule; the card is **not touched** while the show runs (autosave, save and
+print see the card as it was) and the change is applied as one undo step only when somebody is back. `stage.ts`,
+`rules.ts`, `separate.ts`, `show.ts` and `gl.ts` draw it on a canvas of their own over the desk, loaded on use. It plays
+in the Standard look only.
 
 **Envelope** (`app/src/envelope/`, under "Send to someone"): one self-contained web page the receiver tears open. `art.ts`
 (app side, loaded on use) makes the envelope from real cards of its own (paper, tape, handwriting at the card's skill)
@@ -752,6 +792,21 @@ Each section shows when it differs from the style's scene and can go back to it.
 `app/src/ui/panels/scene/sceneOps.ts`: presets, resets, add / remove / duplicate / make-main and toggles are one undo
 step each; a LightPad drag is one step; sliders coalesce per light and field. The first edit of a card without a rig
 creates the rig in that same step. Opening the tab starts compiling the idle capture programs.
+
+### 7.5b The candle behind the card, windows and secrets
+
+What is kept (`model/candle.ts`): `Project.candle` (`v`, `on`, `light`), `ShapeLayer.window` (`v`, `tissue`: a colour, or null for an open hole) and `behind` on a piece glued behind the card. A card without any of them has none of the keys.
+
+- `Engine.renderInput` takes windows and secrets out of `layers` and hands them over as `RenderInput.candle`. The three renderers therefore draw the card as always, and `Renderer.sceneAndCandle` draws the light and the holes over the result (`candle/pass.ts`, loaded on first use). Without a candle, a window or a secret the field is absent and nothing extra runs.
+- How much light a sheet lets through is one table for all three renderers, the foam pads and the candle: `sheetTransmittance` in `model/papers.ts`. `model/transmission.ts` adds what only a light behind needs (colour, clouds, tape, glue).
+- The night camera (`nightExposure`) exposes up to 2.5 times longer for a card that lets little light through (`cardThrough`). Bright parts keep their exposure.
+- Glue is drawn from its own stroke maps (`glue/strokes.ts`), so brush marks and ridges show. The tissue behind a window (`candle/tissue.ts`) is the hole made 5 to 10 mm larger and cut with the scissors code at the card's skill.
+- The flame (`candle/flame.ts`) is a calm 12 s loop at 15 frames a second. A flicker repeats only the last pass. It stops in a hidden tab, for reduced motion, during a drag and after 60 s without input.
+- "Look behind the card" (`ui.behindView`) shows the front as a ghost and the secrets on top, not mirrored. Picking follows it (`inView`).
+- Print copies (`export/choices.ts`) put the candle out and set `print`: windows are white with a cut line. `candle/film.ts` makes the film of one loop; the send dialog offers it while the candle is lit. The other films and the card in fifty years are photographed under a lamp, with the candle out (`candleOut`).
+- A crumpled card: `filter()` multiplies the card's own creases (`CreasePass.sheet`) into the light: each facet by its angle to the flame, darker along the folds, lighter where the print cracked. While the card is being crumpled the lamp is on and the candle put aside (`ui.byLamp`, `candleOut`), so no glow is left on the empty desk.
+- Parts that move (`mech/art.ts`) are photographed by candlelight too. Windows and secrets are in every one of those pictures and never count as a piece on or over a moving part.
+- Not covered: the tilted view and the folded card standing open show neither candle nor windows; glitter does not block the light.
 
 ### 7.6 Zoom and texture classes
 
@@ -1068,6 +1123,17 @@ Code with tests that the running app does not use. Do not count on it showing in
   names).
 - **Requirements**: cite the IDs a change touches; the ledger is updated with the change ([section 12](#12-the-requirements-ledger)).
 
+## The little sibling (`app/src/sibling`)
+
+A second visitor to the desk, off unless switched on (View > Little sibling). Loaded with the app: `choice.ts` (the switch, the note's state, taking off), `install.ts` and `SiblingNote.tsx`. It uses the paper cat's door (`cat/door.ts`) with its own `DoorTimes` and rules (`door.ts`, tested without a window); while off there is no door. `visit.ts` and the rest load on the first visit.
+
+- **When**: still for 25 s, nothing open, typed, drawn or poured, no cat (each visitor's `busy` looks for the other's canvas), something done since its last visit, and no selected piece touched in the last minute. Pointer, key, wheel, drag, a change to the card or a moved view ends a visit.
+- **Shown, then added**: on the way a thing is only shown (`engine.setProject` with a card that has it, Standard view only); one `updateProject` adds it on arrival. Borrowing your piece is only ever shown, so it cannot be saved moved.
+- **Its things** are ordinary layers with `sibling: 1` and Daycare looks, in one group. `pourTarget`, the glue tool and the pen skip them, so your glitter, glue and drawing stay in layers of your own. `recordDesk` passes over them (no offcuts), and both copy rules (`state/recutRules.ts`) drop the mark. Its pour runs through `pourGlitter({ own })`, which leaves your tool settings, selection and busy flag alone and drops the result if you have moved.
+- **Where**: `places.ts` keeps off every visible piece, tape, glue and poured path; a plain shape over 55 % of the card counts as paper; a picture used as the card's paper means it adds nothing.
+- **The hand** (`hand.ts`) is construction paper cut by the app as the cat is (`cat/sprites.ts`), on its own canvas that takes no pointer input and is in no export.
+- **3D paper and Ray traced**: the hand comes, the piece appears when it arrives. Not while the card is tilted.
+
 ## Paper snowflakes (`app/src/snowflake`)
 
-A sheet folded to a 30 degree wedge, snipped, and opened out. A piece on the card is a shape layer with `snow` (versioned recipe: sheet size, seed, skill, the snips as cut, and which part this is). `geometry.ts` is pure and seeded: the snips are made once in wedge coordinates, `unfold` samples the sheet back through the twelve reflections (plus each layer's slip, which is zero on a fold) and every part that is no longer joined is its own outline. A line that goes right across the packet on its own is a trim (the offcut is binned); paper freed because snips meet is kept as pieces. `source.ts` hands the outline to the normal piece build with `punched` (the cut is already made) and `folds` (the creases: lift and groove, stamped by `rasterize.ts`). `SnowflakeDialog.tsx` is the snipping table, loaded on first use. Ways in: the Shapes flyout, the File menu, right-click on the card; a snipped piece opens again by double-click. Not done: the lace shadow from a lamp behind (needs renderer work).
+A sheet folded to a 30 degree wedge, snipped, and opened out. A piece on the card is a shape layer with `snow` (versioned recipe: sheet size, seed, skill, the snips as cut, and which part this is). `geometry.ts` is pure and seeded: the snips are made once in wedge coordinates, `unfold` samples the sheet back through the twelve reflections (plus each layer's slip, which is zero on a fold) and every part that is no longer joined is its own outline. A line that goes right across the packet on its own is a trim (the offcut is binned); paper freed because snips meet is kept as pieces. `source.ts` hands the outline to the normal piece build with `punched` (the cut is already made) and `folds` (the creases: lift and groove, stamped by `rasterize.ts`). `SnowflakeDialog.tsx` is the snipping table, loaded on first use. The sheet is unfolded in a worker (`unfold.worker.ts`), since that is seconds of pixel work for a card with a few flakes. `surprise.ts` plans the "Surprise me" snips (mixtures of rim, middle and shapes, with bridges sized by skill). The creases are both a lean in the lift field and a faint tone in the colour (the lamp alone does not show a few degrees at card size). Ways in: the Shapes flyout, the File menu, right-click on the card; a snipped piece opens again by double-click. Not done: the lace shadow from a lamp behind (needs renderer work).

@@ -15,15 +15,30 @@ export interface Choices {
   colours: 0 | 3 | 5;
   /** Keep the pencil and black pen lines as strips of dark paper. */
   penLines: boolean;
+  /** An outline drawn but not coloured in becomes a solid shape of paper; else it stays its lines. */
+  fill: boolean;
 }
 
-export const DEFAULT_CHOICES: Choices = { colours: 0, penLines: true };
+export const DEFAULT_CHOICES: Choices = { colours: 0, penLines: true, fill: true };
+
+/** Is the point inside the closed outline? */
+function inside([x, y]: Pt, ring: Pt[]): boolean {
+  let yes = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [ax, ay] = ring[i], [bx, by] = ring[j];
+    if (ay > y !== by > y && x < ax + ((y - ay) / (by - ay)) * (bx - ax)) yes = !yes;
+  }
+  return yes;
+}
+
+/** A point of the piece itself: the middle of a shape, half way along a line. */
+const middle = (i: Item): Pt => (i.kind === 'line' ? i.pts[i.pts.length >> 1] : [i.pts.reduce((s, p) => s + p[0], 0) / i.pts.length, i.pts.reduce((s, p) => s + p[1], 0) / i.pts.length]);
 
 const rgb = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 
 /** The items to cut under these choices, each with the colour of its paper. */
 export function chosen(d: Drawing, c: Choices): { item: Item; color: string }[] {
-  const items = d.items.filter((i) => c.penLines || !i.pen);
+  const items = d.items.filter((i) => (c.penLines || !i.pen) && i.only !== (c.fill ? 'lines' : 'filled'));
   let repaint = (i: Item) => i.color;
   if (c.colours) {
     // the sheets of paper on the table: one per pen, the most used first (white and black are always there)
@@ -43,7 +58,23 @@ export function chosen(d: Drawing, c: Choices): { item: Item; color: string }[] 
       return sheets.reduce((a, b) => (dist(b) < dist(a) ? b : a));
     };
   }
-  return items.map((item) => ({ item, color: repaint(item) }));
+  const out = items.map((item) => ({ item, color: repaint(item) }));
+  if (!c.colours) return out;
+  // a piece lying on another must not take the other's paper, or it vanishes into it
+  const sheets = [...new Set(out.filter((o) => o.item.ink !== 'white' && o.item.ink !== 'black').map((o) => o.color))];
+  out.forEach((top, k) => {
+    if (top.item.ink === 'white' || top.item.ink === 'black') return;
+    const at = middle(top.item);
+    // every paper it lies on (a shape may sit on a patch that sits on a larger one). A piece of about its own size under
+    // it is the same thing twice (an apple in two crayons), not its background
+    const under = new Set<string>();
+    for (let j = 0; j < k; j++) if (out[j].item.kind !== 'line' && out[j].item.area > top.item.area * 2.5 && inside(at, out[j].item.pts)) under.add(out[j].color);
+    if (!under.has(top.color)) return;
+    const own = rgb(top.item.color);
+    const dist = (s: string) => rgb(s).reduce((t, v, n) => t + (v - own[n]) ** 2, 0);
+    top.color = sheets.filter((s) => !under.has(s)).sort((a, b) => dist(a) - dist(b))[0] ?? top.item.color;
+  });
+  return out;
 }
 
 /** A line as a strip of paper: the outline `half` px either side of the path, ends slightly round. */

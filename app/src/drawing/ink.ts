@@ -17,6 +17,8 @@ export function inkOf(r: number, g: number, b: number): Ink {
   if (mx < 0.13 || (d < 0.06 && s < 0.3) || (d / (1.001 - mn) < 0.27 && s < 0.2)) return 'black';
   let hue = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
   hue *= 60;
+  // (a dark, warm red is brown crayon)
+  if (hue >= 7 && hue < 14 && mx < 0.55) return 'brown';
   if (hue < 14 || hue >= 348) return mx > 0.88 && s < 0.55 ? 'pink' : 'red';
   if (hue < 40) return mx < 0.73 ? 'brown' : 'orange';
   if (hue < 68) return mx < 0.6 ? 'brown' : 'yellow';
@@ -252,13 +254,18 @@ export function pens(data: Uint8ClampedArray, w: number, h: number): Pens {
   // (only from real black strokes, not from the dark crumbs in pressed-hard wax)
   const from: Mask = new Uint8Array(w * h);
   for (const c of components(mapMask(w * h, (i) => label[i] === BLACK), w, h, 350)) for (const i of c.px) from[i] = 1;
-  for (let it = 0; it < 14; it++) {
+  for (let it = 0; it < 70; it++) {
     const next = from.slice();
+    let grew = false;
     for (let i = w; i < w * h - w; i++) {
-      if (from[i] || label[i] <= BLACK || Math.max(soft[0][i], soft[1][i], soft[2][i]) > 0.18) continue;
-      if (from[i - 1] || from[i + 1] || from[i - w] || from[i + w]) (next[i] = 1), (label[i] = BLACK);
+      if (from[i] || label[i] <= BLACK) continue;
+      // (black felt over blue wax stays a little blue: cool, and far darker than blue alone; a warm dark is a brown)
+      const r = soft[0][i], g = soft[1][i], b = soft[2][i];
+      if (Math.max(r, g, b) > 0.18 && !(r < b && r <= 0.2 && g <= 0.22 && b <= 0.34)) continue;
+      if (from[i - 1] || from[i + 1] || from[i - w] || from[i + w]) (next[i] = 1), (label[i] = BLACK), (grew = true);
     }
     from.set(next);
+    if (!grew) break;
   }
 
   // A dark line has a body; the soft rim of a coloured stroke reads dark too but has none, and belongs to the colour.
@@ -297,10 +304,34 @@ export function pens(data: Uint8ClampedArray, w: number, h: number): Pens {
     out[i] = best;
   }
   oneCrayon(out, w, h);
+  pressedTwice(out, w, h);
 
   let empty = 0;
   for (let i = 0; i < w * h; i++) if (out[i] < 0) empty++;
   return { label: out, raw, paperShare: empty / (w * h), lined: !!rules };
+}
+
+/**
+ * One colour pressed over another (a red apple on green leaves) is nearly black where the strokes cross. A small dark
+ * patch with colour, not paper, all round it is that crossing: it takes the colour beside it.
+ */
+function pressedTwice(label: Int8Array, w: number, h: number): void {
+  const BLACK = INKS.indexOf('black');
+  for (const c of components(mapMask(w * h, (i) => label[i] === BLACK), w, h)) {
+    if (c.px.length > 600) continue;
+    const near = new Int32Array(INKS.length);
+    let all = 0, coloured = 0;
+    for (const i of c.px)
+      for (const j of [i - 3, i + 3, i - 3 * w, i + 3 * w]) {
+        const v = label[j] ?? -1;
+        if (v === BLACK) continue;
+        all++;
+        if (v >= 0) coloured++, near[v]++;
+      }
+    if (!all || coloured < all * 0.45) continue;
+    const to = near.indexOf(Math.max(...near));
+    for (const i of c.px) label[i] = to;
+  }
 }
 
 /** Pressed hard and pressed lightly, one pen reads as two neighbouring colours: where they are woven together, they are one. */

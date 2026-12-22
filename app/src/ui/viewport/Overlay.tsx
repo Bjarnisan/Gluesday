@@ -7,6 +7,7 @@
 import { memo, useLayoutEffect, useRef, type ReactNode } from 'react';
 import type { ID, Project, ShapeKind, Vec2 } from '../../model/types';
 import { groupIndex } from '../../model/groups';
+import { inView } from '../../model/candle';
 import { mat3Apply } from '../../render/glkit';
 import { cornersBox, layerFrame, layerOutlineLocal, ringsToPath, svgMatrix, type Frame, type LocalOutline } from './geometry';
 import { SHAPE_ICONS } from '../panels/shapeIcons';
@@ -36,6 +37,7 @@ export interface OverlayProps {
   /** Glue brush cursor (canvas px centre + radius in canvas px). */
   brush: { at: Vec2; radiusPx: number } | null;
   showCutLines: boolean;
+  behindView: boolean;
   /** Hide transform handles (e.g. while painting / when the tool isn't select). */
   showHandles: boolean;
   /** Bumped by the engine after every frame so freshly built outlines appear. */
@@ -230,7 +232,7 @@ function OverlayImpl(props: OverlayProps) {
   const cutLines: ReactNode[] = [];
   if (props.showCutLines) {
     for (const l of project.layers) {
-      if (!gi.visible(l)) continue;
+      if (!gi.visible(l) || !inView(l, props.behindView)) continue;
       const o = layerOutlineLocal(project, l);
       if (o) cutLines.push(outlinePath(o, `vp-cutline ${o.open ? 'is-open' : ''}`, l.id));
     }

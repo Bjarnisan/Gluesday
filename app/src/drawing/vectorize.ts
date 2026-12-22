@@ -29,6 +29,8 @@ export interface Item {
   group: number;
   /** A line in the dark pen (pencil or black): the person may leave these out. */
   pen?: boolean;
+  /** Only used when shapes are filled, or only when they are left as their lines; unset: either way. */
+  only?: 'filled' | 'lines';
   /** Height in the pile: 0 lines under shapes, 1 shapes, 2 lines on top. */
   z: number;
 }
@@ -69,7 +71,7 @@ const count = (m: Mask) => m.reduce((s, v) => s + v, 0);
 /** Every third skeleton pixel, lightly averaged: the pixel stairs go, the hand's wobble stays. */
 function easePath(p: Pt[]): Pt[] {
   const s = p.map((_, i) => {
-    const k = Math.min(3, i, p.length - 1 - i);
+    const k = Math.min(5, i, p.length - 1 - i);
     let x = 0, y = 0;
     for (let j = -k; j <= k; j++) (x += p[i + j][0]), (y += p[i + j][1]);
     return [x / (2 * k + 1), y / (2 * k + 1)] as Pt;
@@ -142,14 +144,38 @@ export function vectorize(data: Uint8ClampedArray, W: number, H: number): ReadRe
         dropped++;
         continue;
       }
-      const color = paint(INKS[ink], colourOf(mine));
+      const mean = colourOf(mine);
+      // too dark to be any colour of paper: a black pen read through warm light
+      const nearBlack = !dark && Math.max(...mean) < 0.2 && Math.max(...mean) - Math.min(...mean) < 0.07;
+      const penInk: Ink = nearBlack ? 'black' : INKS[ink];
+      const color = paint(penInk, mean);
+      const atEdge = comp.x0 < 16 || comp.y0 < 16 || comp.x1 >= SW - 16 || comp.y1 >= SH - 16;
+      if (dark) {
+        const depths = mine.map(depthAt).sort((a, b) => a - b);
+        const typical = depths[depths.length >> 1];
+        // a faint grey crumb (a crease, a shadow's corner), or a soft dark line along the sheet's edge (a folded corner)
+        if ((Math.max(bw, bh) < 55 && typical < 0.36) || (atEdge && typical < 0.5)) {
+          dropped++;
+          continue;
+        }
+      }
+      // the thumb that holds the sheet: a solid, skin-coloured thing coming in over the edge
+      if (atEdge && ['red', 'orange', 'brown', 'pink'].includes(INKS[ink]) && comp.px.length > SW * SH * 0.004 && mine.length > comp.px.length * 0.75) {
+        const [r, g, b] = mean;
+        if (r > 0.4 && r > g && g > b * 0.95 && (r - b) / r > 0.15 && (r - b) / r < 0.62) continue;
+      }
+      // (a sliver: thinner than any pen)
+      if (mine.length < 7 * Math.max(bw, bh) && Math.max(bw, bh) < 70 && Math.min(bw, bh) < 9) {
+        dropped++;
+        continue;
+      }
       // this group's own pen width: one crayon draws the grass and the sun, but not with the same pressure or tip
       const own_ = mine.filter((i) => inside[i] >= inside[i - 1] && inside[i] >= inside[i + 1] && inside[i] >= inside[i - SW] && inside[i] >= inside[i + SW]).map((i) => Math.sqrt(inside[i])).sort((a, b) => a - b);
       const width = Math.max(3, Math.min(22, 2 * (own_[Math.floor(own_.length * 0.6)] ?? inkWidth / 2)));
       const toSheet = (p: Pt): Pt => [p[0] + x0, p[1] + y0];
       const g = group++;
       const add = (kind: Item['kind'], pts: Pt[], area: number, z = 1, over: Partial<Item> = {}) => {
-        if (pts.length >= (kind === 'line' ? 2 : 3)) items.push({ kind, ink: INKS[ink], color, pts: pts.map(toSheet), width, area, group: g, z, ...over });
+        if (pts.length >= (kind === 'line' ? 2 : 3)) items.push({ kind, ink: penInk, color, pts: pts.map(toSheet), width, area, group: g, z, ...over });
       };
       const filled = fillHoles(own, w, h);
       const fa = count(filled);
@@ -205,9 +231,9 @@ export function vectorize(data: Uint8ClampedArray, W: number, H: number): ReadRe
                 const i = (((j / w) | 0) + y0) * SW + ((j % w) + x0);
                 if (i >= 0 && i < label.length && label[i] === r.top[0]) label[i] = -1;
               }
-          } else add('fill', ring, r.room.px.length, 1, { ink: 'white', color: WHITE });
+          } else add('fill', ring, r.room.px.length, 1, { ink: 'white', color: WHITE, only: 'filled' });
         }
-        for (const l of paths(skeleton(dilate(pen, w, h, 1.5), w, h), w, h, Math.max(9, width))) add('line', easePath(l), l.length * width, 2, { pen: dark });
+        for (const l of whole(paths(skeleton(dilate(pen, w, h, 1.5), w, h), w, h, Math.max(9, width)))) add('line', easePath(l), l.length * width, 2, { pen: dark });
         // what is much thicker than the line (a hub or an eye that touches it) is a piece of its own, on top
         const thick = width * 0.9 + 2;
         for (const blob of components(dilate(erode(pen, w, h, thick), w, h, thick), w, h, Math.ceil(4 * width * width))) add('dot', ringOf(maskOf(blob, w * h), w, h), blob.px.length);
@@ -235,16 +261,25 @@ export function vectorize(data: Uint8ClampedArray, W: number, H: number): ReadRe
         const reach = dilate(used, w, h, width);
         for (const r of components(rest, w, h, 4)) if (!r.px.some((i) => reach[i])) for (const i of r.px) body[i] = 1;
       }
-      for (const l of lines) add('line', easePath(l), l.length * width, hasBody ? 0 : 2, { pen: dark });
+      // an outline, not a patch: it can be a filled shape, or stay its lines
+      let covered = 0;
+      for (let i = 0; i < body.length; i++) covered += body[i] & pen[i];
+      // (the gaps left in colouring-in are slivers, the inside of an outline is one large room or a few)
+      const outlined = hasBody && covered < count(body) * 0.55 && roomArea > count(body) * 0.5;
+      const only = outlined ? ('filled' as const) : undefined;
+      // (the dark pen always lies on top; a colour that sticks out from under its own shape starts under it)
+      for (const l of hasBody ? lines : whole(lines)) add('line', easePath(l), l.length * width, hasBody && !dark ? 0 : 2, { pen: dark, only });
+      if (outlined)
+        for (const l of whole(paths(skeleton(dilate(pen, w, h, 1.5), w, h), w, h, Math.max(9, width)))) add('line', easePath(l), l.length * width, 2, { pen: dark, only: 'lines' });
       if (!hasBody) continue;
       // a shape drawn in colour with several rooms (house and roof): the frame, then one paler piece per room
       const windows = rooms.filter((r) => r.room.px.length > 2.5 * width * width);
       // (real rooms take up much of the shape; the slivers left inside colouring-in do not)
       const roomy = roomArea > fa * 0.28;
       if (roomy && windows.length >= 2 && fa < SW * SH * 0.04) {
-        add('fill', ringOf(body, w, h), count(body));
+        add('fill', ringOf(body, w, h), count(body), 1, { only });
         const pale = hex(colourOf(mine).map((v) => (v * 0.45 + 0.55) * 240));
-        for (const r of windows) add('fill', ringOf(dilate(maskOf(r.room, w * h), w, h, 2), w, h), r.room.px.length, 1, { color: pale });
+        for (const r of windows) add('fill', ringOf(dilate(maskOf(r.room, w * h), w, h, 2), w, h), r.room.px.length, 1, { color: pale, only });
       } else if (roomy && rooms.length >= 2) {
         const far = rooms.map((r) => dist2(maskOf(r.room, w * h), w, h));
         const nearest = new Float64Array(w * h).fill(1e12);
@@ -254,22 +289,55 @@ export function vectorize(data: Uint8ClampedArray, W: number, H: number): ReadRe
             const dk = Math.sqrt(far[k][i]);
             return filled[i] && dk <= nearest[i] + width * 0.8 && dk <= width * 2;
           });
-          add('fill', ringOf(face, w, h), count(face));
+          add('fill', ringOf(face, w, h), count(face), 1, { only });
         });
-      } else add('fill', ringOf(body, w, h), count(body));
+      } else add('fill', ringOf(body, w, h), count(body), 1, { only });
     }
   }
 
-  let kept = joinCrossed(items).filter((i) => i.kind !== 'line' || length(i.pts) >= 20);
-  dropped += items.length - kept.length;
-  if (kept.length > TOO_BUSY) return { ok: false, why: 'notDrawing' };
-  if (!kept.length || kept.reduce((s, i) => s + i.area, 0) < SW * SH * 0.004) return { ok: false, why: 'empty' };
-  if (kept.length > MAX_PIECES) {
-    const all = kept.length;
-    kept = [...kept].sort((a, b) => b.area - a.area).slice(0, MAX_PIECES);
-    dropped += all - kept.length;
-  }
-  return { ok: true, drawing: { w: SW, h: SH, items: order(kept), dropped } };
+  const joined = joinCrossed(items, (a, b) => {
+    // the dark pen drawn over a colour (pencil on wax) cannot be told from it: colour lies all along the gap
+    let inked = 0;
+    for (let k = 1; k < 20; k++) {
+      const x = Math.round(a[0] + ((b[0] - a[0]) * k) / 20), y = Math.round(a[1] + ((b[1] - a[1]) * k) / 20);
+      const i = y * SW + x;
+      // (colour, not another dark line: a bridge along a black line would draw it twice)
+      if (depthAt(i) > 0.3 && Math.max(share[0][i], share[1][i], share[2][i]) - Math.min(share[0][i], share[1][i], share[2][i]) > 0.12) inked++;
+    }
+    return inked >= 12;
+  }).filter((i) => i.kind !== 'line' || length(i.pts) >= 20);
+  dropped += items.length - joined.length;
+  // a short dark dash that touches no other line is a crumb (a bit of a ruled line, a crease), not a stroke
+  const lone = (i: Item) =>
+    i.kind === 'line' && i.pen === true && length(i.pts) < 34 &&
+    !joined.some((o) => o !== i && o.kind === 'line' && o.only === i.only && o.pts.some((p) => [i.pts[0], i.pts[i.pts.length - 1]].some((e) => Math.hypot(p[0] - e[0], p[1] - e[1]) < 14)));
+  for (let k = joined.length - 1; k >= 0; k--) if (lone(joined[k])) joined.splice(k, 1), dropped++;
+  // the two ways of showing outlines are counted and limited each by itself
+  const filledWay = joined.filter((i) => i.only !== 'lines');
+  if (filledWay.length > TOO_BUSY) return { ok: false, why: 'notDrawing' };
+  if (!filledWay.length || filledWay.reduce((s, i) => s + i.area, 0) < SW * SH * 0.004) return { ok: false, why: 'empty' };
+  const largest = (list: Item[]) => (list.length > MAX_PIECES ? [...list].sort((a, b) => b.area - a.area).slice(0, MAX_PIECES) : list);
+  const first = largest(filledWay);
+  dropped += filledWay.length - first.length;
+  const extra = largest(joined.filter((i) => i.only !== 'filled')).filter((i) => i.only === 'lines');
+  return { ok: true, drawing: { w: SW, h: SH, items: order([...first, ...extra]), dropped } };
+}
+
+/** Where one stroke branches off another the skeleton leaves a small gap: the branch is brought up to the stroke. */
+function whole(lines: Pt[][]): Pt[][] {
+  return lines.map((l, k) => {
+    const reach = (at: Pt): Pt | null => {
+      let best: Pt | null = null, far = 6;
+      for (let j = 0; j < k; j++)
+        for (const p of lines[j]) {
+          const d = Math.hypot(p[0] - at[0], p[1] - at[1]);
+          if (d < far) (far = d), (best = p);
+        }
+      return best;
+    };
+    const a = reach(l[0]), b = reach(l[l.length - 1]);
+    return [...(a ? [a] : []), ...l, ...(b ? [b] : [])];
+  });
 }
 
 export const length = (p: Pt[]): number => p.reduce((s, q, i) => (i ? s + Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0), 0);
@@ -278,7 +346,7 @@ export const length = (p: Pt[]): number => p.reduce((s, q, i) => (i ? s + Math.h
  * A stroke drawn across another colour comes out in two halves (the crossing reads as the other pen). Two line ends of
  * one pen that are near and carry straight on into each other are one stroke again.
  */
-function joinCrossed(items: Item[]): Item[] {
+function joinCrossed(items: Item[], underColour: (a: Pt, b: Pt) => boolean): Item[] {
   const lines = items.filter((i) => i.kind === 'line');
   const dir = (a: Pt, b: Pt): Pt => {
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
@@ -288,14 +356,16 @@ function joinCrossed(items: Item[]): Item[] {
     again = false;
     for (const a of lines) {
       for (const b of lines) {
-        if (a === b || a.ink !== b.ink || !a.pts.length || !b.pts.length) continue;
+        if (a === b || a.ink !== b.ink || a.only !== b.only || !a.pts.length || !b.pts.length) continue;
         for (const [ra, rb] of [[false, false], [false, true], [true, false], [true, true]]) {
           const p = ra ? [...a.pts].reverse() : a.pts, q = rb ? [...b.pts].reverse() : b.pts;
           const end = p[p.length - 1], start = q[0];
           const gap = Math.hypot(start[0] - end[0], start[1] - end[1]);
-          if (gap > 3.2 * a.width) continue;
+          const hidden = gap > 3.2 * a.width;
+          if (hidden && !(a.pen && gap <= 90 && underColour(end, start))) continue;
           const u = dir(p[Math.max(0, p.length - 4)], end), v = dir(start, q[Math.min(3, q.length - 1)]), j = gap > 3 ? dir(end, start) : u;
-          if (u[0] * v[0] + u[1] * v[1] < 0.8 || u[0] * j[0] + u[1] * j[1] < 0.8) continue;
+          // (under a colour a corner or a curve may be hidden too: the ends need only head roughly for each other)
+          if (hidden ? u[0] * j[0] + u[1] * j[1] < 0.4 || v[0] * j[0] + v[1] * j[1] < 0.4 : u[0] * v[0] + u[1] * v[1] < 0.8 || u[0] * j[0] + u[1] * j[1] < 0.8) continue;
           a.pts = [...p, ...q];
           a.area += b.area;
           b.pts = [];

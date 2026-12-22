@@ -3,7 +3,7 @@
  * sections. Multi-selection edits apply to all selected pieces. OWNER: panels/viewport agent.
  */
 import { isSnipped } from '../../snowflake/ops';
-import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { GlueLayer, Layer, Project } from '../../model/types';
 import { useStore } from '../../state/store';
 import { mirrorLayer, setScaleEdit } from '../../state/recutRules';
@@ -24,6 +24,9 @@ import { CraftProps } from '../../craftbox/ui';
 import { editLayers, KIND_LABEL, sameLayerExceptTransform } from './layerOps';
 import { GroupCard, GroupPosition } from './GroupCard';
 import { HoldNote } from './HoldNote';
+import { BehindSection } from '../candle/CandleControls';
+import { isBehind, isWindow } from '../../model/candle';
+import { hasMechanism } from '../../mech/tag';
 import { JumpStrip } from './JumpStrip';
 import { Setting } from '../level/Setting';
 import { LevelRoot } from '../level/LevelRoot';
@@ -39,6 +42,8 @@ const d2r = (d: number) => (d * Math.PI) / 180;
  * are usually moved, scaled and turned on the card itself) beats Glue and Height by about 100x; Glue and Height
  * start folded on flat styles. Swap entries here to change the order.
  */
+const MechPanel = lazy(() => import('../../mech/ui/MechPanel'));
+
 export const PROPS_SECTION_ORDER = ['paper', 'cut', 'position', 'glue', 'height'] as const;
 
 /** Scope ids of the sections in panel order, for the footnote (the Position section's scope id is "transform"). */
@@ -325,6 +330,8 @@ export function PropertiesPanel() {
   const single = layers.length === 1 ? layers[0] : null;
   // (handwriting is ink: no paper, cut, glue or height to set)
   const pieces = layers.filter((l) => isPieceLayer(l) && !(l.kind === 'text' && l.written));
+  // (a window has an edge that was cut, and nothing else of a piece of paper)
+  const papers = pieces.filter((l) => !isWindow(l));
   // (a snipped snowflake is already cut: no cut tool runs over it)
   const toCut = pieces.filter((l) => !isSnipped(l));
   return (
@@ -332,30 +339,36 @@ export function PropertiesPanel() {
       <LevelRoot id="props" sectionOrder={FOOTNOTE_ORDER}>
       {marker}
       <GroupCard project={project} selection={selection} />
-      {!(single?.kind === 'text' && single.written) && <HoldNote project={project} layers={layers} />}
-      <JumpStrip layers={layers} />
+      {!(single?.kind === 'text' && single.written) && !(single && (isWindow(single) || isBehind(single))) && <HoldNote project={project} layers={layers} />}
+      {hasMechanism(project.layers) && (
+        <Suspense fallback={null}>
+          <MechPanel project={project} layers={layers} />
+        </Suspense>
+      )}
+      {!(single && isWindow(single)) && <JumpStrip layers={layers} />}
       {/* the kind's own section first: the beginner's primary input (the text box, the shape, the photo) */}
       {single?.kind === 'text' && <TextPropsM project={project} layer={single} />}
       {single?.kind === 'image' && <ImagePropsM project={project} layer={single} />}
       {single?.kind === 'shape' && <ShapePropsM project={project} layer={single} />}
-      {(single?.kind === 'image' || single?.kind === 'shape') && <StickerSection layer={single} />}
-      {pieces.length > 0 && <GrainSection layers={pieces} />}
+      {(single?.kind === 'image' || single?.kind === 'shape') && !isWindow(single) && <StickerSection layer={single} />}
+      {papers.length > 0 && <GrainSection layers={papers} />}
+      {papers.length > 0 && papers.length === layers.length && <BehindSection layers={papers} />}
       {single?.kind === 'tape' && <TapePropsM layer={single} />}
       {single?.kind === 'glue' && <GluePropsM layer={single} />}
       {single?.kind === 'glitter' && <GlitterProps layer={single} />}
       {single?.kind === 'craft' && <CraftProps layer={single} />}
       {PROPS_SECTION_ORDER.map((s) =>
         s === 'paper' ? (
-          pieces.length > 0 && <PaperSectionM key={s} project={project} layers={pieces} />
+          papers.length > 0 && <PaperSectionM key={s} project={project} layers={papers} />
         ) : s === 'cut' ? (
           toCut.length > 0 && <CutSectionM key={s} project={project} layers={toCut} />
         ) : s === 'position' ? (
           // (a glitter layer has no position: its deposit is in absolute card mm and it is skipped by every move)
           single ? single.kind !== 'glitter' && <TransformSection key={s} project={project} layer={single} /> : <GroupPosition key={s} project={project} selection={selection} />
         ) : s === 'glue' ? (
-          pieces.length > 0 && <GlueSectionM key={s} project={project} layers={pieces} />
+          papers.length > 0 && <GlueSectionM key={s} project={project} layers={papers} />
         ) : (
-          pieces.length > 0 && <HeightSectionM key={s} project={project} layers={pieces} />
+          papers.length > 0 && <HeightSectionM key={s} project={project} layers={papers} />
         ),
       )}
       {single && <div className="pp-kind-note">{KIND_LABEL[single.kind]}</div>}

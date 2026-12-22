@@ -80,7 +80,11 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   'state/pieceDefaults.ts': /laidTransform\(.*effectiveLookOf\(project, l\)\.cut\.skill, project\.canvas\.dpi\)/,
   // the craft box: the ladder value sets how neatly a thing is glued and sewn (craftbox/model craftSkill)
   'craftbox/model.ts': /return layer\.look\.cut\?\.skill \?\?/,
+  // a mechanism: how it jams, catches or glides is told per ladder level (mech/physics.ts)
+  'mech/art.ts': /skill: resolveLook\(p, main\)\.cut\.skill \?\? 0\.5,/,
   'fx/director.ts': /skill:\s*look\.cut\.skill\s*,/,
+  // the card comes alive: how far a piece gets is a matter of the ladder itself (God-like 1: no mistakes, alive/plan.ts)
+  'alive/plan.ts': /skill: look\.cut\.skill, glue,/,
   // the making-of film: below Master (.75 on the ladder) one letter is laid crooked and nudged; writeJob takes the ladder
   // like build/written.ts does
   'film/film.ts': /resolveLook\(final, first\)\.cut\.skill < 0\.75;|writeJob\(p, l, resolveLook\(p, l\)\.cut\.skill, perMm\)/,

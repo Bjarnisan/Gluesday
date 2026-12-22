@@ -65,6 +65,14 @@
 .pp-restore[data-state='closing'] { pointer-events: none; animation: pp-restore-out var(--pk-motion-out) ease-in both; }
 @media (prefers-reduced-motion: reduce) { .pp-restore[data-state='closing'] { animation: none; } }
 
+/* (the card came alive: the note lies under the card, which is what it is about) */
+.pp-alive { top: auto; bottom: 98px; left: 76px; width: 224px; flex-direction: column; align-items: stretch; gap: 10px; transform: rotate(-0.8deg); animation: pp-alive-in 0.35s cubic-bezier(0.2, 1.4, 0.5, 1) both; }
+.pp-alive .pp-restore-actions { flex-direction: column; align-items: stretch; }
+@keyframes pp-alive-in { from { opacity: 0; transform: translateY(30px) rotate(-4deg); } to { opacity: 1; transform: rotate(-0.8deg); } }
+.pp-alive[data-state='closing'] { animation: pp-alive-out var(--pk-motion-out) ease-in both; }
+@keyframes pp-alive-out { to { opacity: 0; transform: translateY(30px) rotate(-4deg); } }
+@media (prefers-reduced-motion: reduce) { .pp-alive[data-state='closing'] { animation: none; } }
+
 /* ---------- toasts (little paper labels, bottom right) ---------- */
 /* over the viewport, left of the right panel (340 px) and above the zoom bar: never over the panel's controls */
 .pp-toasts { position: fixed; z-index: 1100; right: calc(var(--rp-width, 340px) + 20px); bottom: 98px; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; pointer-events: none; }

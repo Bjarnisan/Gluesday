@@ -1,0 +1,11 @@
+.puppet-face { position: relative; margin: 4px auto 8px; touch-action: none; user-select: none; }
+.puppet-face canvas { display: block; border-radius: 4px; }
+.puppet-face svg { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.puppet-face path { fill: rgba(200, 40, 50, 0.18); stroke: #fff; stroke-width: 2; stroke-dasharray: 6 4; filter: drop-shadow(0 0 1px #000); }
+.puppet-point { position: absolute; width: 24px; height: 24px; margin: -12px 0 0 -12px; padding: 0; border-radius: 50%; border: 3px solid #fff; background: rgba(200, 40, 50, 0.75); box-shadow: 0 0 0 1px #000; cursor: grab; }
+.puppet-point-eye { background: rgba(30, 90, 190, 0.75); }
+.puppet-point:focus-visible { outline: 3px solid #ffd34d; outline-offset: 2px; }
+.puppet-barks { list-style: none; margin: 0; padding: 0; }
+.puppet-barks li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.puppet-file { display: none; }
+.puppet-credits { margin-top: 8px; }

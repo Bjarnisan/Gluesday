@@ -263,6 +263,14 @@ html[data-theme='midnight'] .pk-unsaved {
     display: none;
   }
 }
+/* a menu taller than the window: two columns, read downwards (NotepadMenu counts the rows) */
+.pk-menu.is-split {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: auto auto;
+  column-gap: 18px;
+  align-content: start;
+}
 .pk-menu-rules {
   position: absolute;
   inset: 8px 3px 3px 3px;

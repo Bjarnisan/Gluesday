@@ -19,6 +19,9 @@ import type { BuiltPiece } from '../build/types';
 import type { CutToolId, PaperParams, PaperType, PrintModeId, Project, TapeKind } from '../model/types';
 import { getPaperSurface, getPaperType, sheetTransmittance, thinPaperSeeThrough, toothOf } from '../model/papers';
 import { framingOf, pictureRect } from '../model/cardFraming';
+import { candleCode } from '../candle/load';
+import { STEADY, type Flame } from '../candle/flame';
+import type { CandlePass } from '../candle/pass';
 import { paperGrainAngle } from './paperGrainAngle';
 import { InkPass } from './inkPass';
 import { GLUE_TRANSLUCENCY, PATTERN_ID, PATTERN_SHAPE, PRINT_ID, TOOL_ID, clamp, hash01, hexToRgb, marginFillRgb, matRot, matScale } from './util';
@@ -76,6 +79,8 @@ import { printRegistrationScale, thicknessFor } from './thickness';
 import { drawPeels } from './peelDraw';
 import { BurnCardPass } from './burnCard';
 import { hasHoles } from '../model/burn';
+import { creaseRuns, CreasePass, type CreaseFrame } from './creaseDraw';
+import { creaseEpoch } from '../crumple/maps';
 
 /** The card's own edge and handling skill, a LADDER value (model/skill.ts): .475 = research .7, the pre-ladder look. */
 const CARD_EDGE_SKILL = 0.475;
@@ -204,6 +209,8 @@ export interface Frame {
   info?: SceneInfo;
   /** Key of the capture that produced `out` from that scene. */
   capKey?: string | null;
+  /** The candle flame acc was lit with. */
+  flame?: Flame;
 }
 
 /** Draw counters (harness / gates: a capture-only edit must not re-render the scene). */
@@ -293,6 +300,8 @@ export class Renderer {
   static debugFlags: { noSss: boolean; maxTile: number; captureMask: boolean; presentParts: 'both' | 'desk' | 'card' | 'cardWhite'; viewReach0: boolean; viewMarginMax: number | null; viewSnapOffset: number; viewPanDraftOff: boolean; viewReachShort: number; viewRingFull: boolean } = { noSss: false, maxTile: 0, captureMask: false, presentParts: 'both', viewReach0: false, viewMarginMax: null, viewSnapOffset: 0, viewPanDraftOff: false, viewReachShort: 1, viewRingFull: false };
   /** Tiles of the last renderToPixels (frame px) and its apron (harness `tiles` scene, seam checks). */
   lastExport: { tiles: Tile[]; apronPx: number; alignPx: number; width: number; height: number } | null = null;
+  /** present() shows the bare desk: the card is in the air (crumple/show). Never touches an export. */
+  cardAway = false;
   readonly kit: GLKit;
   protected cache: PieceCache;
   protected noise: WebGLTexture;
@@ -307,6 +316,8 @@ export class Renderer {
   /** Baked peel marks of the card (render/peelBake.ts), by key of project.peels + card size; null key = none. */
   protected peelTex: { key: string; tex: WebGLTexture } | null = null;
   private burnPass: BurnCardPass | null = null;
+  /** The creases of a crumpled card (render/creaseDraw.ts); null until a card has any. */
+  private creases: CreasePass | null = null;
   /** Per-piece handling-mark uniforms (BuiltPiece objects are replaced on rebuild: never stale). */
   protected impCache = new WeakMap<BuiltPiece, { k: string; u: ImperfUniforms }>();
   /** Pending warmUp() (null: never started). */
@@ -691,7 +702,33 @@ export class Renderer {
     return f;
   }
 
+  /** The candle flame at this moment; pictures and prints use the steady one. */
+  flame: Flame = STEADY;
+  protected candlePass: CandlePass | null = null;
+
+  /** One picture of the scene: what the render mode draws, then the windows and the candle over it (candle/pass.ts). */
+  protected sceneAndCandle(input: RenderInput, reg: Region, f: Frame): SceneInfo {
+    const info = this.drawScene(input, reg, f);
+    const c = input.candle;
+    const code = c ? candleCode() : null;
+    if (c && code) {
+      this.candlePass ??= new code.CandlePass({ kit: this.kit, cache: this.cache, float: this.floatTargets, noise: () => this.noise, picture: (i) => this.bgTexture(i.backgroundImage), creases: (p) => (this.creases ??= new CreasePass(this.kit, this.floatTargets)).sheet(p) });
+      this.candlePass.after(input, c, reg, f, info.lightDir, this.flame);
+      f.flame = this.flame;
+    }
+    if (!c?.lit) this.candlePass?.rest();
+    return info;
+  }
+
+  /** The flame moved and nothing else did: only the light is drawn again. True = f.acc is new. */
+  protected relight(input: RenderInput, reg: Region, f: Frame): boolean {
+    if (!input.candle?.lit || !this.candlePass || f.flame === this.flame) return false;
+    f.flame = this.flame;
+    return this.candlePass.relight(input, input.candle, reg, f, this.flame);
+  }
+
   protected disposeFrame(f: Frame): void {
+    this.candlePass?.drop(f.acc);
     this.liveFrames.delete(f);
     this.kit.gl.deleteFramebuffer(f.hw);
     f.acc.dispose();
@@ -761,11 +798,11 @@ export class Renderer {
         let sceneRan = false;
         if (!f.info || !f.sceneKey || !sameKey(sk, f.sceneKey)) {
           this.standInDrawn = false;
-          f.info = this.drawScene(input, reg, f);
+          f.info = this.sceneAndCandle(input, reg, f);
           f.sceneKey = sk;
           f.capKey = null;
           sceneRan = true;
-        }
+        } else if (this.relight(input, reg, f)) f.capKey = null;
         const u = this.uniformsFor(input, reg, f.info);
         const marks = this.marksFor(input);
         const marksOn = marks.data.length > 0 && this.idleReady([MARKS_PROGRAM]);
@@ -1040,11 +1077,11 @@ export class Renderer {
       let sceneRan = false;
       if (!f.info || !f.sceneKey || !sameKey(sk, f.sceneKey)) {
         this.standInDrawn = false;
-        f.info = this.drawScene(input, r, f);
+        f.info = this.sceneAndCandle(input, r, f);
         f.sceneKey = sk;
         f.capKey = null;
         sceneRan = true;
-      }
+      } else if (this.relight(input, r, f)) f.capKey = null;
       const u = this.uniformsFor(input, r, f.info);
       const marks = this.marksFor(input);
       const marksOn = marks.data.length > 0 && this.idleReady([MARKS_PROGRAM]);
@@ -1229,6 +1266,11 @@ export class Renderer {
         spec, zoom: view.zoom, panX, panY, dpr: view.dpr, vpW: W, vpH: H, canvas: project.canvas,
         frameRect: fr as [number, number, number, number], tableInRender: showTable, light: deskLightFor(li), capture,
       });
+      // (a rectangle turned inside out lies infinitely far away from everything: no hole, no shadow; its middle stays, for the lamp)
+      if (this.cardAway) {
+        const [x0, y0, x1, y1] = u.u_cardRect as readonly number[];
+        u.u_cardRect = [x1 + 1e4, y1 + 1e4, x0 - 1e4, y0 - 1e4];
+      }
       const d = this.prog('render-desk').use();
       for (const { name, type } of DESK_UNIFORMS) {
         const v = u[name];
@@ -1241,7 +1283,8 @@ export class Renderer {
       gl.clearColor(0.24, 0.22, 0.2, 1);
       gl.clear(gl.COLOR_BUFFER_BIT);
     }
-    if (parts === 'desk') return;
+    if (input.candle?.lit && !this.cardAway) this.candlePass?.desk([W, H], view, project, input.candle.light, this.flame);
+    if (parts === 'desk' || this.cardAway) return;
     // (2) the CARD composite over it: premultiplied (rgb x coverage, coverage), so the card interior is the frame's own pixel
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -1396,7 +1439,7 @@ export class Renderer {
    * the same region (gate G2). `u` = the capture uniforms when the caller already computed them.
    */
   protected renderRegion(input: RenderInput, reg: Region, f: Frame, glow: GlowSource, marks: { data: Float32Array; key: string } | null, info?: SceneInfo, u?: ReturnType<Renderer['uniformsFor']>): SceneInfo {
-    const si = info ?? this.drawScene(input, reg, f);
+    const si = info ?? this.sceneAndCandle(input, reg, f);
     this.runCapture(input, reg, f, si, glow, u);
     if (marks && marks.data.length > 0 && !Renderer.debugFlags.captureMask) this.optical().marks(f.out, marks.data, marks.key, marksMap(reg));
     return si;
@@ -1455,7 +1498,7 @@ export class Renderer {
     const { fullW, fullH, sx, sy, padW, padH } = glowPrepassDims(rect, gScale);
     const f = frameOf(padW, padH);
     const reg: Region = { cx0: rect[0], cy0: rect[1], cx1: rect[0] + padW / sx, cy1: rect[1] + padH / sy, w: padW, h: padH, scale: sx, tileX: 0, tileY: 0, fullW, fullH };
-    const info = this.drawScene(input, reg, f);
+    const info = this.sceneAndCandle(input, reg, f);
     const u = this.uniformsFor(input, reg, info);
     const seed = captureSeed(input.project, renderedCapture(input.project));
     return this.optical().buildGlow({ acc: f.acc, w: padW, h: padH, tileX: 0, tileY: 0, fullW, fullH, seed }, u, exportW, exportH);
@@ -1494,6 +1537,8 @@ export class Renderer {
 
   dispose(): void {
     const gl = this.kit.gl;
+    this.candlePass?.dispose();
+    this.candlePass = null;
     this.cache.dispose();
     this.craftPass?.dispose();
     this.craftPass = null;
@@ -1514,6 +1559,8 @@ export class Renderer {
     this.peelTex = null;
     this.burnPass?.dispose();
     this.burnPass = null;
+    this.creases?.rest();
+    this.creases = null;
     if (this.osdTex) gl.deleteTexture(this.osdTex.tex);
     this.osdTex = null;
     this.paperTexture = null;
@@ -1544,11 +1591,48 @@ export class Renderer {
       finishSceneKey(p.finish), captureSceneKey(p.canvas, p.finish, rc), lightRoleKey(lightRoleOf(p)), rc.mode === 'scanner', layoutOf(p).frameRect.join(','),
       input.style, input.backgroundImage, scale, input.layers.length, glitterEpoch(), p.peels, p.burn, input.underImage,
     ];
+    if (p.crease) k.push(p.crease, creaseEpoch(), p.opening?.open);
     for (const rl of input.layers) {
       k.push(rl.layer, rl.built, rl.baseHeightMm, rl.elevationMm);
       for (let i = 0; i < 9; i++) k.push(rl.layerMatrix[i]);
     }
+    const c = input.candle;
+    if (c) {
+      k.push(c.lit, c.light, c.print, candleCode(), c.windows.length);
+      for (const w of c.windows) k.push(w.at, w.tissue, w.rl.layer, w.rl.built, ...w.rl.layerMatrix);
+      for (const rl of c.behind) k.push(rl.layer, rl.built, ...rl.layerMatrix);
+    }
     return k;
+  }
+
+  /** What draws the creases of a crumpled card, called before each layer and after the last; null for every other card. */
+  private creasesFor(project: Project, input: RenderInput, f: Frame, view: Mat3, pxPerMm: number, rig: RigGpu, restore: () => void): ((next: number) => void) | null {
+    if (!project.crease) {
+      if (this.creases) this.creases.rest();
+      this.creases = null;
+      return null;
+    }
+    const pass = (this.creases ??= new CreasePass(this.kit, this.floatTargets));
+    const runs = creaseRuns(project.crease.at, input.layers.map((rl) => rl.layer));
+    const frame: CreaseFrame = {
+      project, view, pxPerMm,
+      heights: f.hread.textures[0],
+      size: [f.w, f.h],
+      setRig: (p) => this.setRig(p, rig),
+      copyHeights: (to) => this.copyHeight(f, null, to),
+    };
+    return (next) => {
+      for (const run of runs) {
+        if (run.from === next) pass.note(frame);
+        if (run.after !== next - 1) continue;
+        restore();
+        this.cardScissor();
+        this.copyHeight(f, null);
+        this.cardScissor();
+        pass.draw(frame, run);
+        restore();
+      }
+    };
   }
 
   protected bgTexture(bmp: ImageBitmap | null): { tex: WebGLTexture; w: number; h: number } | null {
@@ -2046,7 +2130,10 @@ export class Renderer {
         drawnOn.set(on.id, list);
       }
 
-    for (const rl of input.layers) {
+    const creases = this.creasesFor(project, input, f, view, pxPerMm, rig, restore);
+    for (let i = 0; i < input.layers.length; i++) {
+      const rl = input.layers[i];
+      creases?.(i);
       const layer = rl.layer;
       // glitter slice (docs/GLITTER.md 1.10): poured glitter draws like glue (scissored to the card, no height)
       if (layer.kind === 'tape' || layer.kind === 'glue' || layer.kind === 'glitter') {
@@ -2107,12 +2194,14 @@ export class Renderer {
         this.drawPiece(ctx, f, reg, rl, piece, shadowProg, pieceProg, light, cam, cardThick, restore);
       }
       // what was drawn on this layer goes where it goes (its base matrix: the layer's, without the build scale)
-      for (const ink of drawnOn.get(rl.layer.id) ?? []) {
+      // (lettering that has let go comes in several parts, Engine.looseLetters: once, after the last)
+      for (const ink of input.layers[i + 1]?.layer === rl.layer ? [] : (drawnOn.get(rl.layer.id) ?? [])) {
         const { m } = ink.piece.ink!.on!;
         const toHost = mat3Mul(mat3Mul(rl.layerMatrix, mat3Scale(rl.built.buildScale, rl.built.buildScale)), Float32Array.from(m));
         drawInk(ink.piece, mat3Mul(mat3Mul(toHost, mat3Scale(1 / ink.scale, 1 / ink.scale)), mat3Translate(ink.piece.x, ink.piece.y)), ink.opacity);
       }
     }
+    creases?.(input.layers.length);
     try {
       restore();
       this.cardScissor();
@@ -2255,7 +2344,7 @@ export class Renderer {
       const y0 = b.r0 * ss - b.apron;
       const cy0 = r[1] + y0 / scaleY;
       const reg: Region = { cx0: r[0], cy0, cx1: r[0] + sw / scaleX, cy1: cy0 + fh / scaleY, w: sw, h: fh, scale: scaleX, tileX: 0, tileY: y0, fullW: sw, fullH: nH * ss };
-      const bi = this.drawScene(input, reg, F);
+      const bi = this.sceneAndCandle(input, reg, F);
       info ??= bi;
       ns.downsample(F.acc, b, ss);
     }
@@ -2737,13 +2826,13 @@ export class Renderer {
     f.acc.bindDrawBuffers([true, false]);
   }
 
-  protected copyHeight(f: Frame, box: [number, number, number, number] | null): void {
+  protected copyHeight(f: Frame, box: [number, number, number, number] | null, to: WebGLFramebuffer = f.hread.fbo): void {
     const gl = this.kit.gl;
     const [x0, y0, x1, y1] = box ?? [0, 0, f.w, f.h];
     gl.disable(gl.SCISSOR_TEST);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, f.acc.fbo);
     gl.readBuffer(gl.COLOR_ATTACHMENT1);
-    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, f.hread.fbo);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to);
     gl.blitFramebuffer(x0, y0, x1, y1, x0, y0, x1, y1, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     gl.readBuffer(gl.COLOR_ATTACHMENT0);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);

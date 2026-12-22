@@ -32,8 +32,11 @@ import { atPickedCentre } from '../panels/groupBox';
 import { requestTextFocus, useToolPrefs } from '../panels/toolPrefs';
 import { SHAPE_NAMES } from '../panels/shapeIcons';
 import { deskItems } from '../../desk/ui/actions';
+import { crumpleItems } from '../../crumple/actions';
 import { copySelection, hasClipboard, pastePieces, setTool } from './shortcuts';
 import { hitTestAll } from './geometry';
+import { inView, isBehind } from '../../model/candle';
+import { behindMenuItems, candlePieceItems } from '../candle/ops';
 import { zoomToFit } from './viewActions';
 import { addSticker, renderViewMenuItem } from '../menus/actions';
 import { blowGlitter, removeGlitter } from '../../glitter/actions';
@@ -41,6 +44,7 @@ import { GLITTER_TEXT } from '../../glitter/text';
 import { isStickable, pieceHold } from '../panels/holdState';
 import { fixPieces, liftTape, loosenPieces } from '../panels/holdActions';
 import { tapedSetOf } from '../../model/tapeHold';
+import { cardMoveItems, pieceMoveItems } from '../../mech/menu';
 
 export interface ContextMenuState {
   /** Viewport px where the menu opens. */
@@ -243,6 +247,9 @@ export function pieceItems(project: Project, selection: readonly ID[], hit: ID |
   }
   if (groupItems.length) items.push(...groupItems, { id: 'sg', label: '', separator: true });
 
+  // --- make it move (a group's menu is already as tall as a small window: there the craft box has the same things) ---
+  if (!groupPicked && !partial.length) items.push(...pieceMoveItems(layers, unlocked.length > 0));
+
   // --- flip ------------------------------------------------------------------------------------------------------------
   if (groupPicked) {
     // a picked group flips about the middle of its box, as one; Straighten is not offered (amendment G5)
@@ -291,6 +298,7 @@ export function pieceItems(project: Project, selection: readonly ID[], hit: ID |
       action: () => void (loose.length ? fixPieces(ids) : loosenPieces(ids)),
     });
   }
+  if (!groupPicked && !partial.length) items.push(...candlePieceItems(project, layers));
   items.push(
     {
       id: 'lock',
@@ -329,7 +337,7 @@ export function cardItems(project: Project, at: Vec2): MenuItem[] {
   const beside = at[0] < 0 || at[1] < 0 || at[0] > project.canvas.widthPx || at[1] > project.canvas.heightPx;
   const items: MenuItem[] = [...(beside ? [...deskItems(project), { id: 'desk-end', label: '', separator: true }] : []), { id: 'head', heading: true, label: 'The card' }];
   if (hasClipboard()) items.push({ id: 'paste', label: 'Paste here', icon: 'duplicate', accel: 'Ctrl+V', action: () => pastePieces(at) });
-  const pickable = (l: Layer) => gi.visible(l) && !gi.locked(l);
+  const pickable = (l: Layer) => gi.visible(l) && !gi.locked(l) && inView(l, s.ui.behindView);
   items.push(
     { id: 'text', label: 'Add lettering here', icon: 'text', action: () => void addLettering(at) },
     {
@@ -349,6 +357,7 @@ export function cardItems(project: Project, at: Vec2): MenuItem[] {
     { id: 'drawing', label: 'Turn a drawing into paper…', icon: 'scissors', action: () => void startDrawing() },
     { id: 'sticker', label: 'Add a sticker here', icon: 'shape', action: () => void addSticker(at) },
     { id: 'match', label: BURN_TEXT.match, hint: BURN_TEXT.matchHint, action: holdMatch },
+    ...(beside ? [] : cardMoveItems(at)),
     { id: 's1', label: '', separator: true },
     {
       id: 'all',
@@ -358,14 +367,16 @@ export function cardItems(project: Project, at: Vec2): MenuItem[] {
       action: () => {
         const p = st().project;
         const g = groupIndex(p);
-        st().select(p.layers.filter((l) => g.visible(l) && !g.locked(l)).map((l) => l.id));
+        st().select(p.layers.filter((l) => g.visible(l) && !g.locked(l) && inView(l, st().ui.behindView)).map((l) => l.id));
       },
     },
     { id: 'fit', label: 'Fit card', icon: 'fit', accel: 'Ctrl+0', action: () => zoomToFit() },
     { id: 'cutlines', label: 'Show cut lines', checked: s.ui.showCutLines, action: () => st().setUi({ showCutLines: !st().ui.showCutLines }) },
     renderViewMenuItem(s.ui.renderOn),
+    ...behindMenuItems(project.layers.some(isBehind), s.ui.behindView),
     { id: 's-fold', label: '', separator: true },
     ...foldItems(project),
+    ...crumpleItems(project),
   );
   // pieces that are not on the card: hidden by their own eye or by a group above them. One step shows them all: the pieces'
   // own eyes and the eyes of the groups that hide them (a group's eye never touches what was hidden by hand)

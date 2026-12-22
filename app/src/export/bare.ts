@@ -19,6 +19,7 @@ export function blankCard(project: Project): Project {
   const blank: Project = { ...project, layers: [], background: { ...project.background, imageAssetId: null } };
   delete blank.groups;
   delete blank.peels;
+  delete blank.crease; // (the creases of a white card are what is to be printed)
   delete blank.opening;
   return blank;
 }

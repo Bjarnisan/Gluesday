@@ -31,7 +31,7 @@ const FOLD_GRIP_MM = 6;
 const DEG = Math.PI / 180;
 const TAN15 = Math.tan(15 * DEG);
 /** Which way each of the twelve crease lines was folded: 1 up (mountain), 0 down (valley). */
-export const CREASE_UP = [1, 0, 1, 1, 1, 0, 1, 1, 0, 0, 0, 1];
+export const CREASE_UP = [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1];
 /** Where each layer lies in the folded stack (outer layers go further round the fold). */
 const STACK = [5, 9, 3, 1, 7, 11, 10, 6, 0, 2, 8, 4];
 
@@ -172,7 +172,7 @@ export function cutStroke(drawn: readonly Vec2[], skill: number, halfSide: numbe
   for (let i = 1; i < want.length; i++) length += Math.hypot(want[i][0] - want[i - 1][0], want[i][1] - want[i - 1][1]);
   if (length < 1.5) return null;
   if (want.length > MAX_SNIP_POINTS / 2) want = simplify(want, 0.8);
-  const trim = goesAcross(want, halfSide);
+  let trim = goesAcross(want, halfSide);
   const hand = scissorsHand(skill);
   const phase = (hashSeed('snip', round2(want[0][0]), round2(want[0][1]), round2(length)) % 1000) * 0.37;
   let got: Vec2[] = want.slice();
@@ -212,7 +212,15 @@ export function cutStroke(drawn: readonly Vec2[], skill: number, halfSide: numbe
     }
     if (got.length > 1) run(got[got.length - 1], got[Math.max(0, got.length - 3)], hand.runOnMm);
   }
+  // in from one side and out again: the straight line back misses the paper, so what is enclosed is exactly the bit cut
+  // off, and it can be cut like any hole (much cheaper than finding the offcut)
+  if (trim && chordMisses(got[0], got[got.length - 1], halfSide)) trim = false;
   return { p: flat(got), ...(runs.length ? { s: runs } : {}), ...(trim ? { trim: true as const } : {}) };
+}
+
+function chordMisses(a: Vec2, b: Vec2, halfSide: number): boolean {
+  for (let k = 0; k <= 24; k++) if (onPacket(lerp(a[0], b[0], k / 24), lerp(a[1], b[1], k / 24), halfSide, 0.6)) return false;
+  return true;
 }
 
 /** The line carried on at both ends (with `halfSide`: only an end that was left inside the paper). */
@@ -473,6 +481,12 @@ export interface Unfolded {
 const unfoldCache = new Map<string, Unfolded>();
 export const recipeKey = (r: SnowRecipe): string => `${r.seed}:${r.sizeMm}:${r.skill}:${JSON.stringify(r.snips)}`;
 
+export const remembered = (r: SnowRecipe): Unfolded | undefined => unfoldCache.get(recipeKey(r));
+export function remember(r: SnowRecipe, out: Unfolded): void {
+  unfoldCache.set(recipeKey(r), out);
+  if (unfoldCache.size > 16) unfoldCache.delete(unfoldCache.keys().next().value!);
+}
+
 /** Affine sheet -> wedge for sector k (30 degrees each, from +x): u = a x + b y + e, v = c x + d y + f. */
 export function sectorMap(k: number, slip: Slip): [number, number, number, number, number, number] {
   const t = -(30 * k + 15) * DEG;
@@ -486,8 +500,7 @@ export function sectorMap(k: number, slip: Slip): [number, number, number, numbe
 
 /** The sheet opened out again: the pieces it is in now. */
 export function unfold(recipe: SnowRecipe): Unfolded {
-  const key = recipeKey(recipe);
-  const hit = unfoldCache.get(key);
+  const hit = remembered(recipe);
   if (hit) return hit;
   const H = recipe.sizeMm / 2;
   const ppm = UNFOLD_PPM;
@@ -556,52 +569,8 @@ export function unfold(recipe: SnowRecipe): Unfolded {
     return { rings, x0: ax / ppm - H, y0: ay / ppm - H, x1: (bx + 1) / ppm - H, y1: (by + 1) / ppm - H, areaMm2: c.a / (ppm * ppm) };
   });
   const out: Unfolded = { parts, crumbs: area.length - 1 - parts.length };
-  unfoldCache.set(key, out);
-  if (unfoldCache.size > 6) unfoldCache.delete(unfoldCache.keys().next().value!);
+  remember(recipe, out);
   return out;
-}
-
-// ---------------------------------------------------------------------------
-// Surprise me
-// ---------------------------------------------------------------------------
-
-/** A handful of lines a practised crafter might draw: a shaped end, notches in both folds, a hole or two. */
-export function surpriseStrokes(seed: number, sizeMm: number): Vec2[][] {
-  const rng = new Rng(hashSeed(seed, 'surprise'));
-  const H = sizeMm / 2;
-  const out: Vec2[][] = [];
-  const edge = (x: number, side: number, outMm = 0): Vec2 => [x, side * (x * TAN15 + outMm)];
-  const end = H * rng.range(0.86, 0.98);
-  const half = end * TAN15;
-  const shape = rng.int(0, 2);
-  // the end: a point, a dome or a fish tail, from one fold to the other
-  if (shape === 0) out.push([edge(end * 0.72, -1, 3), [end, -half * 0.12], [end * 1.04, 0], [end, half * 0.1], edge(end * 0.8, 1, 3)]);
-  else if (shape === 1) out.push([edge(end * 0.84, -1, 3), [end * 0.97, -half * 0.55], [end, 0], [end * 0.97, half * 0.55], edge(end * 0.84, 1, 3)]);
-  else out.push([edge(end, -1, 3), [end * 0.97, -half * 0.5], [end * 0.8, 0], [end * 0.97, half * 0.5], edge(end, 1, 3)]);
-  // notches, taking turns on the two folds so they pass each other without meeting
-  let side = rng.chance(0.5) ? 1 : -1;
-  let x = H * rng.range(0.24, 0.3);
-  while (x < end * 0.64) {
-    const w = H * rng.range(0.06, 0.1);
-    const deep = x * TAN15 * rng.range(0.7, 1.15);
-    const lean = w * rng.range(0, 0.3);
-    const tip: Vec2 = [x + w / 2 + lean, side * (x * TAN15 - deep)];
-    if (rng.chance(0.3)) out.push([edge(x, side, 3), [tip[0] - w * 0.55, tip[1] + side * deep * 0.3], tip, [tip[0] + w * 0.2, tip[1] + side * deep * 0.45], edge(x + w, side, 3)]);
-    else out.push([edge(x, side, 3), tip, edge(x + w, side, 3)]);
-    x += w + H * rng.range(0.045, 0.07);
-    side = -side;
-  }
-  // the tip of the fold: a little star-shaped hole in the middle
-  if (rng.chance(0.75)) {
-    const r = H * rng.range(0.08, 0.15);
-    out.push([edge(r, -1, 3), [r * rng.range(0.45, 1.1), 0], edge(r, 1, 3)]);
-  }
-  return out;
-}
-
-/** Surprise me: the strokes, cut by this maker's hand. */
-export function surpriseSnips(seed: number, sizeMm: number, skill: number): Snip[] {
-  return surpriseStrokes(seed, sizeMm).flatMap((s) => cutStroke(s, skill, sizeMm / 2) ?? []);
 }
 
 /** A recipe read from a file (never trusted): undefined when it is not one this version can read. */

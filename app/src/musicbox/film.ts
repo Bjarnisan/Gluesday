@@ -7,6 +7,7 @@ import { onPage } from '../film/plan';
 import { handShadow } from '../film/props';
 import { videoSink, type Video } from '../film/sink';
 import { engine as liveEngine, type Engine } from '../engine/Engine';
+import { candleOut, isBehind } from '../model/candle';
 import { captureFor, withCapture } from '../model/capture';
 import { groupIndex } from '../model/groups';
 import { resolveLook } from '../model/look';
@@ -58,7 +59,7 @@ const materialOf = (paper: string): Material => (paper === 'foil' || paper === '
 async function photograph(eng: Engine, project: Project, id: PageId): Promise<Page> {
   const real = onPage(project, id);
   // the card under its own lamp, without the camera effects and the table of its photograph
-  const p: Project = { ...real, finish: withCapture({ ...real.finish, showSurface: false }, captureFor('clean', { clean: { vignette: 0, grain: 0 }, whiteBalance: 'mood' })) };
+  const p: Project = { ...candleOut(real), finish: withCapture({ ...real.finish, showSurface: false }, captureFor('clean', { clean: { vignette: 0, grain: 0 }, whiteBalance: 'mood' })) };
   const cw = p.canvas.widthPx, ch = p.canvas.heightPx;
   const k = Math.min((AREA.x1 - AREA.x0) / cw, (AREA.y1 - AREA.y0) / ch);
   const w = Math.round(cw * k), h = Math.round(ch * k);
@@ -70,7 +71,7 @@ async function photograph(eng: Engine, project: Project, id: PageId): Promise<Pa
   const groups = groupIndex(p);
   const pieces: Piece[] = [];
   for (const l of p.layers) {
-    if (!groups.visible(l)) continue;
+    if (!groups.visible(l) || isBehind(l)) continue;
     let rings: Pt[][] = eng.outlines(l.id).filter((r) => r.length > 2);
     const box = rings.length ? null : eng.layerBounds(l.id);
     // writing, glitter and the like have no outline: the room they take is one

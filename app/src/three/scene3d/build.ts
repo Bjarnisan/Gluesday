@@ -27,6 +27,7 @@ import { imperfections } from '../../render/imperfections';
 import { hash01 } from '../../render/util';
 import { thicknessFor } from '../../render/thickness';
 import { hashSeed } from '../../util/random';
+import { creaseHeights, type CreaseHeights } from '../../crumple/heights';
 import { bendRadiusMm, drape, GAP_MM, makeGrid, sampleGrid, soften, stamp, supportUnder, type Grid } from './heightfield';
 import { glueSolids, isSolidGlue, raiseGround, type GlueSite } from './glue';
 import { craftSolids, raiseOnCraft, type CraftSite } from './craft';
@@ -274,12 +275,16 @@ interface Cached<T> {
   value: T;
 }
 
+/** A piece that was crumpled with the card bends as sharply as the card did, mm. */
+const CREASED_MM = 2.5;
+
 export interface SceneOptions {
   /** The light to use (e.g. with the baked room's ambient). Default: computeLight(project). */
   light?: LightInfo;
 }
 
 export class SceneBuilder {
+  private crease: CreaseHeights | null = null;
   private tris = new Map<string, Cached<Tri2D | null>>();
   private meshes = new Map<string, Cached<{ mesh: Mesh3D; top: Grid | null; pads?: Solid3D['mesh'] | null }>>();
   /** What the last build did (tests, status). */
@@ -294,7 +299,10 @@ export class SceneBuilder {
     const H = project.canvas.heightPx / ppm;
     const cardPaper = getPaperType(project.background.paper.type);
     const cardThick = project.background.paper.thicknessMm ?? cardPaper.thicknessMm;
-    const bow = cardBow(project.id, W, H, cardPaper.stiffness);
+    // (a card that was crumpled: the real creased sheet, and everything on it follows)
+    const crease = (this.crease = creaseHeights(project));
+    const flat = cardBow(project.id, W, H, cardPaper.stiffness);
+    const bow = crease ? (x: number, y: number) => flat(x, y) + crease.at(x, -y) : flat;
     const ground = makeGrid(-2, -H - 2, W + 2, 2, 0);
     const inCard = (x: number, y: number) => x >= -1e-6 && x <= W + 1e-6 && y <= 1e-6 && y >= -H - 1e-6;
     for (let j = 0; j < ground.h; j++) for (let i = 0; i < ground.w; i++) {
@@ -329,7 +337,7 @@ export class SceneBuilder {
             input, what, rl, piece, mmPer: Math.sqrt(F.sx * F.sy), widthMm: W, heightMm: H,
             toWorld: (x, y) => [F.a * x * F.sx - F.c * y * F.sy + F.e, F.b * x * F.sx - F.d * y * F.sy + F.f],
             ground: (X, Y) => sampleGrid(ground, X, Y),
-            version: String(hashSeed(F.a, F.b, F.c, F.d, F.e, F.f, F.sx, F.sy, cardThick, project.id, W, H, ...placed.map((p) => p.version))),
+            version: String(hashSeed(F.a, F.b, F.c, F.d, F.e, F.f, F.sx, F.sy, cardThick, project.id, W, H, ...(crease ? [crease.key] : []), ...placed.map((p) => p.version))),
           } satisfies GlueSite);
           // (made between two sheets: over all before it, under all after it)
           solids.push(...made.map((s) => ({ ...s, above: sheets.length })));
@@ -341,7 +349,7 @@ export class SceneBuilder {
           const site: CraftSite = {
             layer: rl.layer, sprite: s, spriteVersion: rl.built.version, at: [F.a * F.sx, F.b * F.sx, -F.c * F.sy, -F.d * F.sy, F.e, F.f],
             ground: (X, Y) => sampleGrid(ground, X, Y),
-            version: String(hashSeed(cardThick, project.id, W, H, ...placed.filter((p) => p.x0 < cx + far && cx - far < p.x1 && p.y0 < cy + far && cy - far < p.y1).map((p) => p.version))),
+            version: String(hashSeed(cardThick, project.id, W, H, ...(crease ? [crease.key] : []), ...placed.filter((p) => p.x0 < cx + far && cx - far < p.x1 && p.y0 < cy + far && cy - far < p.y1).map((p) => p.version))),
           };
           const made = craftSolids(site);
           if (made.length) {
@@ -358,11 +366,11 @@ export class SceneBuilder {
           if (!box || box.x1 <= 0 || box.y0 >= 0 || box.x0 >= W || box.y1 <= -H) continue;
           const under = placed.filter((p) => p.x0 < box.x1 && box.x0 < p.x1 && p.y0 < box.y1 && box.y0 < p.y1).map((p) => p.version);
           const raise = spec.kind === 'paper' ? rl.elevationMm + (piece?.elevationMm ?? 0) : 0;
-          const key = [spec.outlineKey, F.a, F.b, F.c, F.d, F.e, F.f, raise, spec.thickness(100), cardThick, project.id, cardPaper.stiffness, W, H, ...under].join('|');
+          const key = [spec.outlineKey, F.a, F.b, F.c, F.d, F.e, F.f, raise, spec.thickness(100), cardThick, project.id, cardPaper.stiffness, W, H, ...under, ...(crease ? [crease.key, crease.creased(rl.layer)] : [])].join('|');
           used.add(spec.id);
           let hit = this.meshes.get(spec.id);
           if (!hit || hit.key !== key) {
-            const made = this.layDown(spec, raise, ground, box);
+            const made = this.layDown(spec, raise, ground, box, !!crease?.creased(rl.layer));
             hit = { key, value: made ?? { mesh: EMPTY_MESH, top: null } };
             this.meshes.set(spec.id, hit);
           }
@@ -426,7 +434,7 @@ export class SceneBuilder {
   }
 
   /** Lays one sheet on what is there; `top` = its upper face on the ground lattice. */
-  private layDown(spec: SheetSpec, raise: number, ground: Grid, box: { x0: number; y0: number; x1: number; y1: number }): { mesh: Mesh3D; top: Grid; pads: Solid3D['mesh'] | null } | null {
+  private layDown(spec: SheetSpec, raise: number, ground: Grid, box: { x0: number; y0: number; x1: number; y1: number }, creased = false): { mesh: Mesh3D; top: Grid; pads: Solid3D['mesh'] | null } | null {
     const tri = this.triFor(spec);
     if (!tri) return null;
     this.stats.meshed++;
@@ -434,7 +442,7 @@ export class SceneBuilder {
     const support = supportUnder(ground, box.x0, box.y0, box.x1, box.y1, coverOf(spec, ground.cell));
     const raised = raise >= RAISED_MM;
     // held up on pads it stays as flat as the highest thing under it asks for; glued down it follows
-    const b = drape(support, raised ? 4000 : bendRadiusMm(spec.stiffness), spec.spacing * 0.5);
+    const b = drape(support, creased ? CREASED_MM : raised ? 4000 : bendRadiusMm(spec.stiffness), spec.spacing * 0.5);
     // paper is never quite flat: a slow wave, and a hair of air under loosely glued parts
     const wave = raised ? 0.05 : spec.wave + 0.45 * raise;
     const lift = spec.lift ? new Float32Array(b.z.length) : null;
@@ -483,8 +491,8 @@ export class SceneBuilder {
       id: 'card', layerId: null, kind: 'card', piece: null,
       frame: { sx: 1, sy: 1, a: 1, b: 0, c: 0, d: 1, e: 0, f: 0, mirrored: false },
       rings: cardRings(project, W, H),
-      outlineKey: `card|${W}|${H}${project.burn ? `|${hashSeed(project.burn.data)}` : ''}`,
-      spacing: 6,
+      outlineKey: `card|${W}|${H}${this.crease ? '|creased' : ''}${project.burn ? `|${hashSeed(project.burn.data)}` : ''}`,
+      spacing: this.crease ? 1.3 : 6,
       edge: (u, v) => Math.min(u, W - u, -v, H + v),
       uvScale: [1 / W, 1 / H],
       // the card's machine direction runs along its long side
@@ -493,11 +501,11 @@ export class SceneBuilder {
       stiffness: 1, wave: 0, waveLength: 40, waveSeed: 0, raster: false, bevel: Math.min(0.12, 0.25 * thick), decal: null,
     };
     used.add('card');
-    const key = `${spec.outlineKey}|${thick}|${project.id}|${paper.stiffness}`;
+    const key = `${spec.outlineKey}|${thick}|${project.id}|${paper.stiffness}${this.crease ? `|${this.crease.key}` : ''}`;
     let hit = this.meshes.get('card');
     if (!hit || hit.key !== key) {
       this.stats.meshed++;
-      const under = makeGrid(0, -H, W, 0, 0, 2);
+      const under = makeGrid(0, -H, W, 0, 0, this.crease ? 0.5 : 2);
       for (let j = 0; j < under.h; j++) for (let i = 0; i < under.w; i++) under.z[j * under.w + i] = bow(i * under.cell, -H + j * under.cell);
       hit = { key, value: { mesh: sheetMesh(this.triFor(spec)!, spec, under), top: null } };
       this.meshes.set('card', hit);
@@ -541,7 +549,7 @@ export class SceneBuilder {
       spec.outlineKey += `|${hashSeed(burn.data)}`;
     }
     const paper = getPaperType(background.paper.type);
-    const key = [spec.outlineKey, background.paper.thicknessMm ?? paper.thicknessMm, input.project.id, paper.stiffness, W, H].join('|');
+    const key = [spec.outlineKey, background.paper.thicknessMm ?? paper.thicknessMm, input.project.id, paper.stiffness, W, H, ...(this.crease ? [this.crease.key] : [])].join('|');
     let hit = this.meshes.get(PEELS_ID);
     if (!hit || hit.key !== key) {
       const made = this.layDown(spec, 0, ground, worldBox(spec)!);

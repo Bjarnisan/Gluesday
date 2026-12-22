@@ -4,6 +4,7 @@
  * The card itself is never changed: `plan.project` is a copy, and nothing here reaches the store.
  */
 import { blankCard, isWhiteCard } from './bare';
+import { candleOf, needsCandle } from '../model/candle';
 import { captureFor, resolveCapture, withCapture } from '../model/capture';
 import { tableSwitch, type ExportFinish } from '../model/captureLayout';
 import type { OrbitShot } from '../engine/renderModes';
@@ -168,7 +169,9 @@ export function exportProject(project: Project, choice: ExportChoice, o: ExportO
     // a tilted card fills a frame of the window's shape better than one of its own
     finish = { ...finish, exportAspect: Math.min(1.5, Math.max(0.75, o.tilted.aspect)) };
   }
-  return finish === project.finish && lighting === project.lighting ? project : { ...project, finish, lighting };
+  // printed for real paper: windows are white with a line to cut along, and no candle burns (a photo print is a picture of the card)
+  const candle = isPrint(choice) && choice !== 'photo' && needsCandle(project) ? { ...candleOf(project), on: false, print: true as const } : project.candle;
+  return finish === project.finish && lighting === project.lighting && candle === project.candle ? project : { ...project, finish, lighting, ...(candle ? { candle } : {}) };
 }
 
 export interface ExportPlan {

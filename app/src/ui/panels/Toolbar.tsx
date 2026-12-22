@@ -25,6 +25,7 @@ import { GlitterFlyout } from '../../glitter/ui/GlitterFlyout';
 import { GLITTER_TEXT } from '../../glitter/text';
 import { mm } from './format';
 import { CraftFlyout } from '../../craftbox/ui';
+import { TissuePick } from '../candle/CandleControls';
 import './panels.css';
 
 /** `word` is written under the picture; `label` and the key letter are the tip. */
@@ -107,19 +108,45 @@ function LassoFlyout() {
   const card = useStore((s) => s.project.background.color);
   const color = useToolPrefs((s) => s.shapeColor);
   const handCursors = useToolPrefs((s) => s.handCursors);
+  const cut = useToolPrefs((s) => s.lassoCut);
+  const setUi = useStore((s) => s.setUi);
+  const tissue = useToolPrefs((s) => s.windowTissue);
   const set = useToolPrefs((s) => s.set);
   const pal = getStyle(styleId).palette;
   const cycle = paperColorCycle(styleId, card);
   return (
     <LevelScope id="flyout:lasso" title="Freehand cut" level="simple" chip="none">
+      {/* (one choice: what is cut out, and of which colour) */}
       <Setting level="simple">
+      <ChoiceChips<'paper' | 'window'>
+        ariaLabel="What you cut"
+        value={cut}
+        columns={2}
+        options={[
+          { value: 'paper', label: 'Paper', hint: 'A piece of coloured paper to glue on the card' },
+          { value: 'window', label: 'Window', hint: 'A hole in the card itself, with or without tissue paper behind it' },
+        ]}
+        onChange={(v) => {
+          set({ lassoCut: v });
+          setUi({ status: v === 'window' ? 'Window: draw a loop on the card, it becomes a hole in it.' : TOOL_HINTS.lasso });
+        }}
+      />
+      {cut === 'window' ? (
+        <>
+          <div className="pp-sub">Tissue paper behind it</div>
+          <TissuePick value={tissue} onChange={(c) => set({ windowTissue: c })} />
+        </>
+      ) : (
+        <>
       <div className="pp-sub">Paper colour</div>
       <ColourPick value={color} auto={cycle[0] ?? pal[0]} mix={cycle} swatches={[...new Set([...pal, ...CHRISTMAS_SWATCHES])]} autoLabel="mix it up" onChange={(c) => set({ shapeColor: c })} />
+        </>
+      )}
       </Setting>
       <Setting level="simple">
         <Toggle label="Hand cursors" checked={handCursors} onChange={(v) => set({ handCursors: v })} hint="Draw every pointer by hand: thick crayon at low skill, fine and precise at high skill" />
       </Setting>
-      <p className="tb-hint">Draw a loop on the card — a piece of paper is cut along your line.</p>
+      <p className="tb-hint">{cut === 'window' ? 'Draw a loop on the card — a hole is cut in it along your line.' : 'Draw a loop on the card — a piece of paper is cut along your line.'}</p>
     </LevelScope>
   );
 }

@@ -23,12 +23,15 @@ import { mat3Apply, mat3Invert } from '../../render/glkit';
 import type { ViewState } from '../../render/Renderer';
 import type { GlueLayer, GlueTypeId, ID, Layer, ShapeKind, TapeKind, Vec2 } from '../../model/types';
 import { getGlueType } from '../../model/glues';
+import { inView } from '../../model/candle';
+import { BehindNote } from '../candle/CandleControls';
 import { createGlueLayer, createShapeLayer, createTapeLayer } from '../../model/factory';
 import { CRAFT_DEFAULTS } from '../../craftbox/model';
 import { isDrawn, placeCraft, type CraftPick } from '../../craftbox/place';
 import { effectiveDefault } from '../../state/pieceDefaults';
 import { tapeLaid } from '../../glue/tapeSkill';
 import { DeleteFx } from '../../fx/overlay/DeleteFx';
+import { SiblingNote } from '../../sibling/SiblingNote';
 import { groupIndex, unitFor } from '../../model/groups';
 import { clampScale, groupPickedMessage, marqueePick, moveTo, rotateTo, scaleBoundsFor, scaleTo, sideHandlesAllowed, singlePickedGroup, snapshotOf, transformPlan, type ScaleBounds, type Snapshot } from './groupCanvas';
 import { mmToPx, pxToMm } from '../../model/units';
@@ -64,7 +67,11 @@ import { pourGlitter } from '../../glitter/actions';
 import { GLITTER_INKS } from '../../glitter/model';
 import { dwellAmount, dwellEnd, dwellMove, pointsToMm, startDwell, type Dwell } from '../../glitter/pourPath';
 import { GLITTER_TEXT } from '../../glitter/text';
+import { hasMechanism } from '../../mech/tag';
 import './viewport.css';
+
+/** The moving parts, only for a card that has some. */
+const MechLayer = lazy(() => import('../../mech/ui/MechLayer'));
 
 type Gesture =
   | { kind: 'pan'; sx: number; sy: number; panX: number; panY: number }
@@ -254,6 +261,10 @@ export function Viewport() {
   // stays on the full project, so toggling never refits: zoom and pan are kept and the card does not move.
   const renderOn = useStore((s) => s.ui.renderOn);
   useEffect(() => engine.setRenderOn(renderOn), [renderOn]);
+  const behindView = useStore((s) => s.ui.behindView);
+  useEffect(() => engine.setBehindView(behindView), [behindView]);
+  const byLamp = useStore((s) => s.ui.byLamp);
+  useEffect(() => engine.setByLamp(byLamp), [byLamp]);
   // which renderer draws, and the tilted view of the 3D ones (session / per-browser state, never the card)
   useRenderModeSync();
   // the cutting mat on its table around the card follows the card size and the UI look (render-desk reads
@@ -589,12 +600,12 @@ export function Viewport() {
     // (a picked glitter layer is never a glue layer, so a smear never joins it)
     // hot glue is one liquid: a bead that starts on or next to an older hot-glue smear joins that layer (even when it is
     // not the selected one), so the two melt into one mass instead of lying on top of each other as separate layers
-    let target = cur && cur.kind === 'glue' && !gi.locked(cur) && gi.visible(cur) && cur.glue === glue ? cur : undefined;
+    let target = cur && cur.kind === 'glue' && !cur.sibling && !gi.locked(cur) && gi.visible(cur) && cur.glue === glue ? cur : undefined;
     if (!target && glue === 'hot-glue') {
       const tol = mmToPx(widthMm * 3, s.project.canvas.dpi);
       for (let i = s.project.layers.length - 1; i >= 0; i--) {
         const l = s.project.layers[i];
-        if (l.kind === 'glue' && l.glue === glue && !gi.locked(l) && gi.visible(l) && hitGlue(s.project, l as GlueLayer, p[0], p[1], tol)) { target = l; break; }
+        if (l.kind === 'glue' && !l.sibling && l.glue === glue && !gi.locked(l) && gi.visible(l) && hitGlue(s.project, l as GlueLayer, p[0], p[1], tol)) { target = l; break; }
       }
     }
     if (target) {
@@ -843,7 +854,7 @@ export function Viewport() {
         const gi = groupIndex(s.project);
         const touched = s.project.layers
           .filter((l) => {
-            if (!gi.visible(l) || gi.locked(l)) return false;
+            if (!gi.visible(l) || gi.locked(l) || !inView(l, s.ui.behindView)) return false;
             const f = layerFrame(s.project, l);
             return !!f && boxesOverlap(box, cornersBox(f.corners));
           })
@@ -993,6 +1004,15 @@ export function Viewport() {
         l.width = Math.max(2, Math.round(b.x1 - b.x0));
         l.height = Math.max(2, Math.round(b.y1 - b.y0));
         l.transform = { ...l.transform, x: cx, y: cy, rotation: 0 };
+        const { lassoCut, windowTissue } = useToolPrefs.getState();
+        if (lassoCut === 'window') {
+          // (a hole is where it was drawn: nothing is laid down by hand)
+          l.name = 'Window';
+          l.window = { v: 1, tissue: windowTissue };
+          s.addLayer(l);
+          s.setUi({ tool: 'select', status: 'A window in the card. Light the candle (Render tab, Lights) to see it shine.' });
+          return;
+        }
         s.addLayer(placeByHand(l, s.project));
         s.setUi({ tool: 'select', status: 'Freehand piece cut — drag it around, or change its paper on the right' });
         return;
@@ -1152,8 +1172,10 @@ export function Viewport() {
       <canvas ref={canvas} className="viewport-canvas" />
       <DeskLayer />
       <DeleteFx />
+      <SiblingNote />
       <Overlay
         project={project}
+        behindView={behindView}
         selection={selection}
         hoverId={tool === 'select' && !active ? hoverId : null}
         zoom={zoom}
@@ -1167,6 +1189,11 @@ export function Viewport() {
         guides={guides}
         showTag={tool === 'select' && !active}
       />
+      {hasMechanism(project.layers) && (
+        <Suspense fallback={null}>
+          <MechLayer />
+        </Suspense>
+      )}
       <WritingSketch />
       <DrawSurface />
       {hud && (
@@ -1184,6 +1211,7 @@ export function Viewport() {
       )}
       <PageStrip />
       <ViewControls />
+      <BehindNote />
       <DeskBroom />
       <DeskPaper />
       <EngineStatusOverlay />
