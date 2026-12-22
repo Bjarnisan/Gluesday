@@ -9,7 +9,9 @@
  *  - `LayerBase.behind`   glued behind the card: not there by day (except where a window shows it), a silhouette or a colour
  *                         when the candle is lit.
  */
-import type { Layer, Project, RGB, ShapeLayer } from './types';
+import { getPaperType } from './papers';
+import { throughLight } from './transmission';
+import type { Layer, PaperTypeId, Project, RGB, ShapeLayer } from './types';
 
 export interface Candle {
   v: 1;
@@ -29,9 +31,6 @@ export interface WindowCut {
 /** Warm yellow: what a lit window looks like, by day too. */
 export const TISSUE_YELLOW: RGB = '#f3c34a';
 export const TISSUES: readonly RGB[] = [TISSUE_YELLOW, '#e2574c', '#f08a4b', '#7fb069', '#5b9bd5', '#b48ad6', '#f4a6b8', '#fbf6e8'];
-/** The scrap of tissue reaches this far past the hole on every side, mm. */
-export const TISSUE_MARGIN_MM = 5;
-
 export const candleOf = (p: Pick<Project, 'candle'>): Candle => p.candle ?? { v: 1, on: false, light: CANDLE_LIGHT };
 export const candleLit = (p: Pick<Project, 'candle'>): boolean => p.candle?.on === true;
 
@@ -40,6 +39,17 @@ export const isWindow = (l: Layer): l is WindowLayer => l.kind === 'shape' && !!
 /** Paper and lettering can be glued behind the card (tape, glue and craft things cannot). */
 export const canBeBehind = (l: Layer): boolean => (l.kind === 'image' || l.kind === 'text' || l.kind === 'shape') && !isWindow(l);
 export const isBehind = (l: Layer): boolean => l.behind === true && canBeBehind(l);
+
+const lum = (hex: string): number => Math.max(...[1, 3, 5].map((i) => Math.pow(parseInt(hex.slice(i, i + 2), 16) / 255, 2.2)));
+/** How much of the flame comes through the card's own sheet, 0..1: its paper, thickness and colour (`as`: on another paper). */
+export function cardThrough(p: Pick<Project, 'background'>, as?: PaperTypeId): number {
+  const { paper, color, imageAssetId } = p.background;
+  const type = getPaperType(as ?? paper.type);
+  if (type.metallic) return 0;
+  const { T, dyePower } = throughLight(type, as ? undefined : paper.thicknessMm);
+  const c = imageAssetId ? paper.tint ?? type.baseColor : color;
+  return T * Math.pow(Math.min(1, (HEX.test(c) ? lum(c) : 1) / 0.9), dyePower);
+}
 
 /** Does this card need the candle's drawing code at all? */
 export const needsCandle = (p: Pick<Project, 'candle' | 'layers'>): boolean => candleLit(p) || p.layers.some((l) => isWindow(l) || isBehind(l));

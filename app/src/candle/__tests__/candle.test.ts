@@ -13,7 +13,13 @@ import { peelsOfEdit } from '../../state/peel';
 import { useStore } from '../../state/store';
 import { paperPbr } from '../../three/material/params';
 import { FLAME_REST_MS, LOOP_S, flameAt, flameMoves } from '../flame';
-import { candlePieceItems, setBehind, setCandle, setWindow } from '../../ui/candle/ops';
+import { candlePieceItems, cardIsThick, makeCardThin, setBehind, setCandle, setWindow, thinnerHelps } from '../../ui/candle/ops';
+import { circleRing, lookFor, starRing } from '../../cut/__tests__/fixtures';
+import { bounds, pointInRings } from '../../geometry';
+import { nightExposure } from '../pass';
+import { TISSUE_MAX_MM, tissueRings } from '../tissue';
+import { sheetTransmittance } from '../../model/papers';
+import { cardThrough } from '../../model/candle';
 
 const st = () => useStore.getState();
 const card = (...layers: Layer[]): Project => ({ ...createProject(), layers });
@@ -63,6 +69,54 @@ describe('light through paper', () => {
     expect(T('printer')).toBeGreaterThan(3 * T('cardstock'));
     expect(T('cardboard')).toBe(0);
     expect(T('printer', 0.2)).toBeLessThan(T('printer'));
+  });
+});
+
+describe('a thick card', () => {
+  const on = (type: string, color = '#ffffff'): Project => { const p = card(shape()); return { ...p, background: { ...p.background, color, paper: { ...p.background.paper, type, thicknessMm: undefined } } } as Project; };
+  it('has one number for what a sheet lets through', () => {
+    for (const t of PAPER_TYPES) expect(throughLight(t, 0.2).T).toBe(sheetTransmittance(t, 0.2));
+  });
+  it('is looked at longer by the camera, thin paper and windows are not', () => {
+    expect(nightExposure(cardThrough(on('printer')))).toBeCloseTo(1, 1);
+    expect(nightExposure(cardThrough(on('cardstock')))).toBeGreaterThan(2);
+    expect(nightExposure(0)).toBeLessThanOrEqual(2.5);
+  });
+  it('"Use thinner paper" changes the sheet of the card and nothing else, in one step', () => {
+    const p = on('cardstock');
+    st().setProject(p, { resetHistory: true });
+    expect([cardIsThick(p), thinnerHelps(p), thinnerHelps(on('printer')), thinnerHelps(on('cardstock', '#101830'))]).toEqual([true, true, false, false]);
+    makeCardThin();
+    const q = st().project;
+    expect([q.background.paper.type, q.background.color, cardIsThick(q), st().past.length]).toEqual(['printer', p.background.color, false, 1]);
+    expect(q.layers).toBe(p.layers);
+    st().undo();
+    expect(st().project.background).toEqual(p.background);
+  });
+});
+
+describe('the scrap of tissue behind a window', () => {
+  const SKILLS = [0, 0.25, 0.5, 0.75, 1];
+  const holes = { circle: circleRing(30, 30, 14), star: starRing(30, 30, 20, 8) };
+  it('covers the hole with room to spare and stays within about a centimetre, at every skill', () => {
+    for (const [name, hole] of Object.entries(holes)) for (const skill of SKILLS) for (const seed of [1, 2, 3]) {
+      const r = tissueRings([hole], lookFor('scissors', skill), seed);
+      const what = `${name} ${skill} ${seed}`;
+      // 2.5 mm: how far the hand may lay it askew (pass.ts)
+      for (const [x, y] of hole) for (const [dx, dy] of [[2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]]) expect(pointInRings(x + dx, y + dy, r), what).toBe(true);
+      const a = bounds(r), b = bounds([hole]);
+      expect(Math.max(b.minX - a.minX, b.minY - a.minY, a.maxX - b.maxX, a.maxY - b.maxY), what).toBeLessThan(TISSUE_MAX_MM + 1.5);
+    }
+  });
+  it('is the same every time, uneven from a clumsy hand and even from a God-like one', () => {
+    const spread = (skill: number) => {
+      const r = tissueRings([holes.circle], lookFor('scissors', skill), 5);
+      const d = r[0].map(([x, y]) => Math.hypot(x - 30, y - 30));
+      return Math.max(...d) - Math.min(...d);
+    };
+    expect(tissueRings([holes.star], lookFor('scissors', 0), 5)).toEqual(tissueRings([holes.star], lookFor('scissors', 0), 5));
+    expect(spread(1)).toBeLessThan(0.4);
+    expect(spread(0)).toBeGreaterThan(1.5);
   });
 });
 
@@ -143,10 +197,10 @@ describe('what the user does', () => {
     expect(labels({ ...card(l), candle: { v: 1, on: false, light: 0.5 } })).toEqual(['Glue behind the card', 'Cut it out as a window']);
     expect(labels(card({ ...l, window: { v: 1, tissue: null } }))).toContain('Make it paper again');
   });
-  it('says so when the card is too thick for a secret to show through', () => {
+  it('says so when no light at all comes through to a secret', () => {
     const l = shape();
     const p = card(l);
-    for (const [type, says] of [['cardboard', 'This card is thick'], ['tissue', 'A candle or a window shows it']] as const) {
+    for (const [type, says] of [['cardboard', 'No light comes through this card'], ['cardstock', 'A candle or a window shows it'], ['tissue', 'A candle or a window shows it']] as const) {
       st().setProject({ ...p, background: { ...p.background, paper: { ...p.background.paper, type, thicknessMm: undefined } } } as Project, { resetHistory: true });
       setBehind([l.id], true);
       expect(st().ui.status).toContain(says);

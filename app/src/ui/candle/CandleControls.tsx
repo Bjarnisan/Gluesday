@@ -2,30 +2,39 @@
 import { TISSUES, TISSUE_YELLOW, candleOf, isBehind, type WindowLayer } from '../../model/candle';
 import type { Layer } from '../../model/types';
 import { useStore } from '../../state/store';
-import { Button, ColorSwatch, Slider, Toggle } from '../kit';
+import { Button, ColorSwatch, Panel, Slider, Toggle } from '../kit';
 import { LevelScope } from '../level/LevelScope';
 import { Setting } from '../level/Setting';
 import { Section } from '../panels/controls';
-import { cardIsDark, setBehind, setBehindView, setCandle, setCandleLight, setTissue } from './ops';
+import { cardIsDark, setBehind, setBehindView, setCandle, setCandleLight, setTissue, startWindow, thinnerHelps, makeCardThin } from './ops';
 import './candle.css';
 
 export function CandleSetting() {
   const candle = useStore((s) => s.project.candle);
-  const dark = useStore((s) => !!s.project.candle?.on && cardIsDark(s.project));
+  const thick = useStore((s) => !!s.project.candle?.on && cardIsDark(s.project));
+  const thinner = useStore((s) => thinnerHelps(s.project));
   const { on, light } = candleOf({ candle });
   return (
     <LevelScope id="scene-candle" title="Candle" level="simple">
-      <div className="cd-strip">
+      <Panel title="Candle" seed="candle" className="pp-section sc-sec">
       <Setting level="simple">
         <Toggle label="Candle behind the card" checked={on} onChange={setCandle} hint="Turns the lamp off and lights a candle behind the card: thin paper glows, thick card stays dark, windows shine" />
-        {dark && <p className="pp-desc sc-note" data-testid="candle-dark">This card is too thick for the light. Cut a window in it: Freehand cut, then “Window”.</p>}
+        {thick && (
+          <div className="cd-thick" data-testid="candle-thick">
+            <p className="pp-desc">{thinner ? 'This card is thick: the candle glows through it only faintly.' : 'Hardly any light comes through this card.'}</p>
+            <div className="cd-two">
+              {thinner && <Button variant="primary" onClick={makeCardThin} title="Makes the card itself of thin office paper, in the same colour. The pieces on it stay as they are.">Use thinner paper</Button>}
+              <Button variant={thinner ? 'plain' : 'primary'} onClick={startWindow} title="Freehand cut: draw a loop on the card and it becomes a hole">Cut a window</Button>
+            </div>
+          </div>
+        )}
       </Setting>
       {on && (
         <Setting level="more" changed={light !== candleOf({}).light}>
             <Slider label="Candle light" fx="roomLight" value={light} min={0} max={1} step={0.01} ends={['Dim', 'Bright']} format={(v) => `${Math.round(v * 100)}%`} hint="How brightly the candle burns" onChange={setCandleLight} />
         </Setting>
       )}
-      </div>
+      </Panel>
     </LevelScope>
   );
 }

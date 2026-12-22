@@ -1,22 +1,17 @@
-/** Tape, glue smears and craft things as flat shapes on the card: how much light they stop, how much a smear lets more through. */
+/** Tape and craft things as flat shapes on the card: how much light they stop. (Glue is drawn from its own maps, pass.ts.) */
 import { craftRings } from '../craftbox/model';
 import { layerMatrix } from '../engine/Engine';
-import { strokeOutline } from '../engine/layerGeometry';
 import { tapeOutline, tapePose } from '../glue/tapePose';
 import { TAPE_T } from '../model/transmission';
 import type { Layer, Project, Vec2 } from '../model/types';
 import { mat3Apply, type Mat3 } from '../render/glkit';
-import { GLUE_TRANSLUCENCY, clamp, hexToRgb } from '../render/util';
+import { clamp, hexToRgb } from '../render/util';
 
 export interface FlatShape {
   rings: Vec2[][];
-  /** Linear light that is let through (stop) or added (gain, as a share of what already comes through). */
+  /** Linear light that is let through. */
   rgb: [number, number, number];
-  gain: boolean;
 }
-
-/** Glue between or on sheets fills the pores; the measured rise of a pasted sheet, as a share of what it let through dry. */
-export const GLUE_GAIN = 1.1;
 
 export function flatShapes(p: Project, l: Layer): FlatShape[] {
   const k = p.canvas.dpi / 25.4;
@@ -27,20 +22,16 @@ export function flatShapes(p: Project, l: Layer): FlatShape[] {
     const ring = at(tapeOutline(tapePose(l), l.lengthMm, l.widthMm).map(([x, y]) => [x * k, y * k]));
     const T = TAPE_T[l.tape];
     const c = hexToRgb(l.color).map((v) => 1 - op + op * T * Math.pow(Math.min(1, Math.pow(v, 2.2) / 0.9), 0.5));
-    return [{ rings: [ring], rgb: [c[0], c[1], c[2]], gain: false }];
-  }
-  if (l.kind === 'glue') {
-    const g = GLUE_GAIN * GLUE_TRANSLUCENCY[l.glue] * op;
-    return g > 0 ? l.strokes.map((s): FlatShape => ({ rings: [at(strokeOutline(s.points, (s.widthMm * k) / 2))], rgb: [g, g, g], gain: true })).filter((s) => s.rings[0].length > 2) : [];
+    return [{ rings: [ring], rgb: [c[0], c[1], c[2]] }];
   }
   // a button, eyes, wool: nothing comes through
-  if (l.kind === 'craft') return [{ rings: craftRings(p, l, k).map(at), rgb: [0, 0, 0], gain: false }];
+  if (l.kind === 'craft') return [{ rings: craftRings(p, l, k).map(at), rgb: [0, 0, 0] }];
   return [];
 }
 
 /** Painted over the whole card, square roots of the values so that 8 bits hold the dark ones; null when there is nothing. */
-export function paintFlat(p: Project, layers: readonly Layer[], what: 'stop' | 'gain' | 'cover'): OffscreenCanvas | null {
-  const shapes = layers.flatMap((l) => flatShapes(p, l)).filter((s) => (what === 'gain' ? s.gain : !s.gain));
+export function paintFlat(p: Project, layers: readonly Layer[], what: 'stop' | 'cover'): OffscreenCanvas | null {
+  const shapes = layers.flatMap((l) => flatShapes(p, l));
   if (!shapes.length) return null;
   const { widthPx: W, heightPx: H } = p.canvas;
   const k = Math.min(1, 1600 / Math.max(W, H));

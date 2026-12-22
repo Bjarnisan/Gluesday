@@ -83,13 +83,30 @@ void main() {
   o = vec4(mix(vec3(1.0), u_soaks > 0.5 ? toLin(i.rgb) : vec3(1.0 - 0.9 * i.a), u_opacity), 1.0);
 }`;
 
-/** Things without a paper outline (tape, glue smears, craft things), painted flat on the card beforehand (flat.ts). */
+/** Things without a paper outline (tape, craft things), painted flat on the card beforehand (flat.ts). */
 export const FLAT_FS = /* glsl */ `${HEADER}
 in vec2 v_tex;
 out vec4 o;
 uniform vec2 u_texSize;
 uniform sampler2D u_flat;
 void main() { vec4 v = texture(u_flat, v_tex / u_texSize); o = vec4(v.rgb * v.rgb, v.r); }`;
+
+/** A smear of glue, from its own map (glue/strokes.ts): how much more light the soaked paper lets through (added). */
+export const SMEAR_FS = /* glsl */ `${HEADER}
+in vec2 v_tex;
+in vec2 v_canvas;
+out vec4 o;
+uniform vec2 u_texSize;
+uniform sampler2D u_map;
+uniform float u_gain, u_heightMm;
+uniform vec2 u_card;
+void main() {
+  if (any(lessThan(v_canvas, vec2(0.0))) || any(greaterThan(v_canvas, u_card))) discard;
+  vec4 g = texture(u_map, v_tex / u_texSize);
+  // the film and the ridges the brush left, mm: a thin film has soaked in only half, a ridge all the way
+  float mm = 0.05 * g.g + u_heightMm * g.b;
+  o = vec4(vec3(u_gain * smoothstep(0.02, 0.6, g.g) * (0.12 + 1.7 * (1.0 - exp(-mm / 0.16)))), 1.0);
+}`;
 
 /** A window resets the light to what the flame gives; also used to hide a window under the pieces above it (alpha only). */
 export const HOLE_FS = /* glsl */ `${HEADER}
@@ -116,7 +133,11 @@ out vec4 o;
 uniform vec4 u_paper;
 uniform vec4 u_base;
 uniform float u_pxPerMm, u_day;
+uniform vec2 u_texSize;
+uniform sampler2D u_cut;     // the scrap as it was cut (coverage)
 void main() {
+  float cov = texture(u_cut, v_tex / u_texSize).r;
+  if (cov < 0.004) discard;
   vec2 mm = v_canvas / u_pxPerMm + u_seed;
   // tissue is never quite flat: long soft creases
   float w = texture(u_noise, mm / (256.0 * 7.0)).r * 7.0 + texture(u_noise, mm.yx / (256.0 * 17.0)).g * 9.0;
@@ -124,10 +145,10 @@ void main() {
   float cl = clouds(v_canvas / u_pxPerMm, u_paper.z);
   if (u_day > 0.5) {
     vec3 c = u_base.rgb * (0.86 + 0.14 * cl) * (1.0 + 0.10 * crease);
-    o = vec4(toSrgb(c) * 0.86, 0.86);
+    o = vec4(toSrgb(c), 1.0) * 0.86 * cov;
     return;
   }
-  o = vec4(min(u_paper.x * pow(min(u_base.rgb / 0.9, vec3(1.0)), vec3(u_paper.y)) * cl * (1.0 - 0.16 * crease), vec3(1.0)), 1.0);
+  o = vec4(mix(vec3(1.0), min(u_paper.x * pow(min(u_base.rgb / 0.9, vec3(1.0)), vec3(u_paper.y)) * cl * (1.0 - 0.16 * crease), vec3(1.0)), cov), 1.0);
 }`;
 
 /** A piece behind the card as it is seen in an open window by day. */
@@ -195,6 +216,7 @@ uniform vec2 u_card;
 uniform float u_pxPerMm;
 uniform vec4 u_flame;       // canvas px; brightness; lean of the tip (mm)
 uniform float u_mip;        // mip whose texel is about 1.5 mm
+uniform float u_expo;       // how much longer the camera looks at a card that lets little through (pass.ts nightExposure)
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   vec4 d4 = texelFetch(u_day, p, 0);
@@ -211,9 +233,13 @@ void main() {
   float d2 = dot(q, q) / (r * r);
   float E = u_flame.z * (0.28 + 0.82 * pow(1.0 / (1.0 + d2), 1.5) + 0.55 * exp(-d2 * 9.0));
   vec3 L = T * E * 7.0 * WARM;
-  // thick card gives a breath of light at most: the eye is used to the windows
+  // the longer look at a thick card; what is bright already (a window) holds its colour, as a phone does at night
+  float longer = 1.0 + (u_expo - 1.0) * exp(-L.r * L.r); // (rises all the way: no tone turns round)
+  // (light that wandered a long way through thick paper comes out warmer: the fibres take the blue first)
+  L *= longer * vec3(1.0, pow(longer, -0.16), pow(longer, -0.5));
+  // the darkest light drowns in the dark of the room
   float m = max(L.r, 1e-5);
-  L *= m * m / (m * m + 0.24);
+  L *= m * m / (m * m + 0.24 / u_expo);
   // the flame itself, where nothing is in front of it
   float open = smoothstep(0.66, 0.80, min(T.r, min(T.g, T.b)));
   if (open > 0.0) {
@@ -232,7 +258,7 @@ void main() {
   vec3 near = 0.25 * (textureLod(u_T, uv + px * s * vec2(0.7, 0.3), u_mip).rgb + textureLod(u_T, uv + px * s * vec2(-0.3, 0.7), u_mip).rgb
     + textureLod(u_T, uv + px * s * vec2(-0.7, -0.3), u_mip).rgb + textureLod(u_T, uv + px * s * vec2(0.3, -0.7), u_mip).rgb);
   L += near * WARM * E * (0.02 + 0.13 * day);
-  L += day * (DARK + WARM * 0.022 * E);
+  L += day * (DARK * 0.65 + WARM * 0.022 * E);
   o = vec4(toSrgb(vec3(1.0) - exp(-1.2 * L)), 1.0);
 }`;
 

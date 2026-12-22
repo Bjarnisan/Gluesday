@@ -7,15 +7,19 @@
  * The light filter is kept per frame, so a flicker only runs the last program again (relight).
  */
 import type { BuiltPiece } from '../build/types';
-import { TISSUE_MARGIN_MM } from '../model/candle';
 import { framingOf, pictureRect } from '../model/cardFraming';
 import { getPaperType } from '../model/papers';
+import { cardThrough } from '../model/candle';
 import { taskSkill } from '../model/skillTasks';
-import { throughLight } from '../model/transmission';
-import type { PaperType, Project } from '../model/types';
+import { glueLayerMess } from '../glue/gluePass';
+import { glueHeightMm } from '../glue/glueMap';
+import { buildStrokeMap } from '../glue/strokes';
+import { GLUE_GAIN, throughLight } from '../model/transmission';
+import type { GlueStroke, PaperType, Project, Vec2 } from '../model/types';
+import { getStyle } from '../model/styles';
 import { effectiveDefault } from '../state/pieceDefaults';
 import type { CandleInput, RenderInput, RenderLayer } from '../render/contracts';
-import { mat3Mul, mat3Rotate, mat3Scale, mat3Translate, type GLKit, type Mat3, type Program, type RenderTarget } from '../render/glkit';
+import { mat3Apply, mat3Mul, mat3Rotate, mat3Scale, mat3Translate, type GLKit, type Mat3, type Program, type RenderTarget } from '../render/glkit';
 import { layoutOf } from '../render/capture/caps';
 import type { PieceCache } from '../render/resources';
 import { resolvePrintMode, type Region } from '../render/Renderer';
@@ -23,9 +27,10 @@ import { FULLSCREEN_VS } from '../render/shaders/finish';
 import { PIECE_VS } from '../render/shaders/piece';
 import { GLUE_TRANSLUCENCY, clamp, hexToRgb, matScale } from '../render/util';
 import { hashSeed, Rng } from '../util/random';
-import { GLUE_GAIN, paintFlat } from './flat';
+import { paintFlat } from './flat';
+import { tissueRings } from './tissue';
 import type { Flame } from './flame';
-import { CARD_FS, DESK_FS, FLAT_FS, HOLE_FS, INK_FS, LIGHT_FS, SEEN_FS, SHEET_FS, TISSUE_FS, WINDOW_FS } from './shaders';
+import { CARD_FS, DESK_FS, FLAT_FS, HOLE_FS, INK_FS, LIGHT_FS, SEEN_FS, SHEET_FS, SMEAR_FS, TISSUE_FS, WINDOW_FS } from './shaders';
 
 export interface CandleHost {
   kit: GLKit;
@@ -53,7 +58,23 @@ const LAMP_MIN_Z = 0.25;
 /** The slider: dim to bright, 1 in the middle. */
 const flameLight = (light: number): number => 0.4 + 1.2 * clamp(light, 0, 1);
 
+/**
+ * The camera at night: a card that lets little light through gets a longer exposure, up to about a stop and a quarter. Office paper
+ * (T 0.14) is the reference. What comes through stays the paper's own number: 200 g card with a flame 5 cm behind it is about
+ * as bright as a dimmed phone, 5000 lx x 0.04 / pi = 64 cd/m2.
+ */
+export const nightExposure = (through: number): number => clamp(Math.pow(0.14 / Math.max(through, 1e-3), 0.7), 1, 2.5);
+
+interface Smear {
+  tex: WebGLTexture;
+  w: number;
+  h: number;
+  m: Mat3;
+}
+
 export class CandlePass {
+  private smears = new Map<GlueStroke, { key: string; map: Smear | null }>();
+  private scraps = new Map<string, { key: string; tex: WebGLTexture; m: Mat3; w: number; h: number; seed: [number, number] } | null>();
   private kept = new Map<RenderTarget, Kept>();
   private flats = new Map<string, { key: unknown[]; tex: WebGLTexture | null }>();
   private inks = new Map<string, WebGLTexture>();
@@ -117,8 +138,12 @@ export class CandlePass {
     this.rest();
     for (const f of this.flats.values()) if (f.tex) gl.deleteTexture(f.tex);
     for (const t of this.inks.values()) gl.deleteTexture(t);
+    for (const s of this.smears.values()) if (s.map) gl.deleteTexture(s.map.tex);
+    for (const s of this.scraps.values()) if (s) gl.deleteTexture(s.tex);
     this.flats.clear();
     this.inks.clear();
+    this.smears.clear();
+    this.scraps.clear();
   }
 
   // ---------------------------------------------------------------- helpers
@@ -180,23 +205,43 @@ export class CandlePass {
     return mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y));
   }
 
-  /** The scrap of tissue behind a window: its frame in canvas px. Whoever is less handy lays it on more crookedly. */
-  private scrap(project: Project, rl: RenderLayer): { m: Mat3; w: number; h: number; seed: [number, number] } | null {
-    if (!rl.built?.pieces.length) return null;
+  /** The scrap of tissue behind a window, as it was cut (tissue.ts) and laid: whoever is less handy lays it on more crookedly. */
+  private scrap(project: Project, rl: RenderLayer) {
+    const pieces = rl.built?.pieces ?? [];
+    if (!pieces.length) return null;
+    const k = project.canvas.dpi / 25.4;
+    const look = pieces[0].look;
+    const id = rl.layer.id, key = [k, rl.layer.seed, look.cut.skill, look.cut.roughness, ...rl.layerMatrix, ...pieces.map((p) => p.version)].join('|');
+    const old = this.scraps.get(id);
+    if (old?.key === key) return old;
+    const { kit } = this.host;
+    if (old) kit.gl.deleteTexture(old.tex);
+    // the hole as it lies on the card, mm
+    const hole = pieces.flatMap((p) => p.rings).map((r) => r.map(([x, y]) => { const q = mat3Apply(rl.layerMatrix, x, y); return [q[0] / k, q[1] / k] as Vec2; }));
+    const seed = hashSeed(rl.layer.seed, 'tissue');
+    const rings = tissueRings(hole, look, seed);
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const pc of rl.built.pieces) for (const r of pc.rings) for (const [x, y] of r) {
-      x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
-    }
-    if (!(x1 > x0)) return null;
-    const s = matScale(rl.layerMatrix) || 1;
-    const pad = (TISSUE_MARGIN_MM * project.canvas.dpi) / 25.4 / s;
-    const w = x1 - x0 + 2 * pad, h = y1 - y0 + 2 * pad;
-    const rng = new Rng(hashSeed(rl.layer.seed, 'tissue'));
-    const sd = taskSkill(rl.layer.look.cut?.skill ?? effectiveDefault(project, 'skill'), 'place.piece').measures.rotSdDeg.value;
+    for (const r of rings) for (const [x, y] of r) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    if (!(x1 > x0)) { this.scraps.set(id, null); return null; }
+    x0 -= 0.5; y0 -= 0.5; x1 += 0.5; y1 += 0.5;
+    const res = Math.min(12, 1600 / Math.max(x1 - x0, y1 - y0));
+    const c = new OffscreenCanvas(Math.ceil((x1 - x0) * res), Math.ceil((y1 - y0) * res)), g = c.getContext('2d')!;
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, c.width, c.height);
+    g.setTransform(res, 0, 0, res, -x0 * res, -y0 * res);
+    g.beginPath();
+    for (const r of rings) { r.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); }
+    g.fillStyle = '#fff';
+    g.fill();
+    const rng = new Rng(seed);
+    const sd = taskSkill(look.cut.skill, 'place.piece').measures.rotSdDeg.value;
     // (never so far round that the scrap no longer covers the hole)
-    const turn = clamp((rng.float() * 2 - 1) * 1.5 * sd * (Math.PI / 180), -pad / Math.max(w, h), pad / Math.max(w, h));
-    const m = mat3Mul(mat3Mul(mat3Mul(rl.layerMatrix, mat3Translate((x0 + x1) / 2, (y0 + y1) / 2)), mat3Rotate(turn)), mat3Translate(-w / 2, -h / 2));
-    return { m, w, h, seed: [rng.float() * 200, rng.float() * 200] };
+    const most = 2.5 / (0.5 * Math.hypot(x1 - x0, y1 - y0));
+    const turn = clamp((rng.float() * 2 - 1) * 1.5 * sd * (Math.PI / 180), -most, most);
+    const m = mat3Mul(mat3Mul(mat3Mul(mat3Translate(((x0 + x1) / 2) * k, ((y0 + y1) / 2) * k), mat3Rotate(turn)), mat3Translate((-(x1 - x0) / 2) * k, (-(y1 - y0) / 2) * k)), mat3Scale(k / res, k / res));
+    const made = { key, tex: kit.texture({ width: c.width, height: c.height, source: c, mipmap: true }), m, w: c.width, h: c.height, seed: [rng.float() * 200, rng.float() * 200] as [number, number] };
+    this.scraps.set(id, made);
+    return made;
   }
 
   private tissue(project: Project, view: Mat3, rl: RenderLayer, color: string, day: boolean): void {
@@ -205,14 +250,14 @@ export class CandlePass {
     const paper = getPaperType('tissue');
     const { T, dyePower, cv } = throughLight(paper);
     this.quad(this.host.kit.program('candle-tissue', PIECE_VS, TISSUE_FS), view, s.m, s.w, s.h)
-      .tex('u_noise', this.host.noise()).f('u_seed', ...s.seed).f('u_paper', T, dyePower, cv, 1).f('u_base', ...lin(color), 1)
+      .tex('u_noise', this.host.noise()).tex('u_cut', s.tex).f('u_seed', ...s.seed).f('u_paper', T, dyePower, cv, 1).f('u_base', ...lin(color), 1)
       .f('u_pxPerMm', project.canvas.dpi / 25.4).f('u_day', day ? 1 : 0);
     this.host.kit.drawQuad();
   }
 
-  /** Tape, glue and craft things of these layers as one picture of the card (kept while they stay the same). */
-  private flat(project: Project, layers: readonly RenderLayer[], what: 'stop' | 'gain' | 'cover', slot: string): WebGLTexture | null {
-    const list = layers.map((r) => r.layer).filter((l) => l.kind === 'tape' || l.kind === 'glue' || l.kind === 'craft');
+  /** Tape and craft things of these layers as one picture of the card (kept while they stay the same). */
+  private flat(project: Project, layers: readonly RenderLayer[], what: 'stop' | 'cover', slot: string): WebGLTexture | null {
+    const list = layers.map((r) => r.layer).filter((l) => l.kind === 'tape' || l.kind === 'craft');
     const name = `${what}:${slot}`;
     const key = [project.canvas, ...list];
     const old = this.flats.get(name);
@@ -387,11 +432,40 @@ export class CandlePass {
     }
     const stop = this.flat(project, layers, 'stop', slot);
     if (stop) this.drawFlat(project, view, stop);
-    const gain = this.flat(project, layers, 'gain', slot);
-    if (gain) {
-      gl.blendFunc(gl.DST_COLOR, gl.ONE);
-      this.drawFlat(project, view, gain);
-    }
+    gl.blendFunc(gl.DST_COLOR, gl.ONE);
+    for (const rl of layers) if (rl.layer.kind === 'glue') this.smear(project, rl, view);
+  }
+
+  /** Glue laid by hand, with the marks and the thickness of its own map: the one the day picture is drawn from. */
+  private smear(project: Project, rl: RenderLayer, view: Mat3): void {
+    const l = rl.layer;
+    if (l.kind !== 'glue') return;
+    const gain = GLUE_GAIN * GLUE_TRANSLUCENCY[l.glue] * clamp(l.opacity ?? 1, 0, 1);
+    if (!(gain > 0)) return;
+    const { kit } = this.host;
+    const k = project.canvas.dpi / 25.4;
+    const mess = glueLayerMess({ project, style: getStyle(project.styleId) }, l);
+    const skill = l.laid ? l.laid.skill : effectiveDefault(project, 'skill');
+    l.strokes.forEach((s, i) => {
+      const key = [l.glue, l.seed, i, k, mess, skill, !!l.wet].join('|');
+      let hit = this.smears.get(s);
+      if (hit?.key !== key) {
+        if (hit?.map) kit.gl.deleteTexture(hit.map.tex);
+        const sm = buildStrokeMap(l.glue, s, k, hashSeed(l.seed, i), mess, skill, l.wet);
+        hit = { key, map: sm && { tex: kit.texture({ width: sm.w, height: sm.h, data: new Uint8Array(sm.data.buffer, sm.data.byteOffset, sm.data.byteLength), mipmap: true }), w: sm.w, h: sm.h, m: mat3Mul(mat3Translate(sm.x0, sm.y0), mat3Scale(sm.cell, sm.cell)) } };
+        this.smears.set(s, hit);
+        for (const [o, old] of this.smears) {
+          if (this.smears.size <= 128) break;
+          if (old.map) kit.gl.deleteTexture(old.map.tex);
+          this.smears.delete(o);
+        }
+      }
+      if (!hit.map) return;
+      const { tex, w, h, m } = hit.map;
+      this.quad(kit.program('candle-smear', PIECE_VS, SMEAR_FS), view, mat3Mul(rl.layerMatrix, m), w, h).tex('u_map', tex)
+        .f('u_gain', gain).f('u_heightMm', glueHeightMm(l.glue)).f('u_card', project.canvas.widthPx, project.canvas.heightPx);
+      kit.drawQuad();
+    });
   }
 
   /** Writing and drawing stops light too. (Drawn on a piece, it goes where that piece goes.) */
@@ -431,7 +505,8 @@ export class CandlePass {
       .f('u_map', reg.cx0, reg.cy0, (reg.cx1 - reg.cx0) / reg.w, (reg.cy1 - reg.cy0) / reg.h)
       .f('u_card', canvas.widthPx, canvas.heightPx).f('u_pxPerMm', k)
       .f('u_flame', canvas.widthPx * 0.5, canvas.heightPx * 0.6, flameLight(c.light) * flame.k, flame.lean)
-      .f('u_mip', Math.max(0, Math.log2(1.5 * k * reg.scale)));
+      .f('u_mip', Math.max(0, Math.log2(1.5 * k * reg.scale)))
+      .f('u_expo', nightExposure(cardThrough(input.project)));
     kit.drawQuad();
   }
 }
