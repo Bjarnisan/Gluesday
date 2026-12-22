@@ -3,6 +3,9 @@
  * Keep this small and dependency-free.
  */
 
+/** The texture unit left active between bindings, for uploads. WebGL2 has at least 32, a fragment shader reads at most 16 here. */
+const SPARE_UNIT = 31;
+
 interface PendingProgram {
   name: string;
   vs: string;
@@ -423,6 +426,8 @@ export class Program {
     const unit = this.nextUnit++;
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.bindTexture(gl.TEXTURE_2D, t);
+    // (a texture made while this draw is being set up is bound and unbound on the active unit: never on one the draw reads)
+    gl.activeTexture(gl.TEXTURE0 + SPARE_UNIT);
     const l = this.loc(name);
     if (l) gl.uniform1i(l, unit);
     return this;
