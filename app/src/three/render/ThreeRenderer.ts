@@ -12,6 +12,7 @@ import type { LightInfo, RenderInput } from '../../render/contracts';
 import { mat3Mul, mat3Translate } from '../../render/glkit';
 import { getPaperType } from '../../model/papers';
 import { layoutOf, renderedCapture } from '../../render/capture/caps';
+import type { RasterSpec } from '../../model/captureLayout';
 import { finishGains } from '../../render/capture/uniforms';
 import { LOG2_MAX, LOG2_MIN, LUT_SIZE, buildToneLut, type ToneLut } from '../../render/capture/toneLut';
 import { Renderer, type Frame, type Region, type RenderResult, type SceneInfo, type ViewState } from '../../render/Renderer';
@@ -21,8 +22,8 @@ import { SheetSet } from './sheets';
 import { DecalPainter } from './decals';
 import { Table } from './table';
 
-/** Passes of a settled viewport picture, of a kept export and of a small preview. */
-export const PASSES = { view: 64, final: 96, preview: 12 } as const;
+/** Passes of a settled viewport picture, of a kept export, of a small preview and of a viewport native-raster picture. */
+export const PASSES = { view: 64, final: 96, preview: 12, native: 24 } as const;
 /** Passes before the first picture of a changed scene, and per refining frame. */
 const FIRST = 4;
 const STEP = 4;
@@ -368,6 +369,20 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       .f('u_flip', flip ? 1 : 0)
       .f('u_gain', gain[0], gain[1], gain[2]);
     this.kit.drawQuad();
+  }
+
+  /**
+   * The few-pixel pictures of the native camera looks (old digicam, retro computer) are drawn once and kept by the capture stage,
+   * which would keep the first, grainy passes: they are finished at once. (Small pictures; an export asks for all passes anyway.)
+   */
+  protected override nativeScene(input: RenderInput, raster: RasterSpec, ss: number): SceneInfo {
+    const keep = this.want;
+    if (keep.spread) this.want = { passes: PASSES.native, spread: false };
+    try {
+      return super.nativeScene(input, raster, ss);
+    } finally {
+      this.want = keep;
+    }
   }
 
   // ------------------------------------------------------------------ frames: refine while nothing moves
