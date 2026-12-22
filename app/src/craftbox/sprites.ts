@@ -247,23 +247,28 @@ function stroke(cv: Canvas, pts: number[], width: number, paint: (i: number, cov
  * domed and glossy so the lamps catch them. A careful hand shows none.
  */
 function glueSquish(cv: Canvas, cx: number, cy: number, R: number, slop: number, seed: number): void {
-  if (slop < 0.18) return;
+  // (nothing shows from a Weekend crafter's hand upwards)
+  if (slop < 0.36) return;
+  const much = (slop - 0.36) / 0.64;
   const rand = rng(seed);
   const way = rand() * 6.283;
   const lobes: [number, number, number][] = [];
-  const n = 2 + Math.round(slop * 4 * (0.5 + rand()));
+  const n = 2 + Math.round(much * 4 * (0.5 + rand()));
   for (let k = 0; k < n; k++) {
-    const a = way + (rand() - 0.5) * 1.5;
-    const d = R * (0.82 + rand() * 0.34 * slop);
-    lobes.push([cx + Math.cos(a) * d, cy + Math.sin(a) * d, R * (0.14 + rand() * 0.3) * (0.45 + slop * 0.8)]);
+    const a = way + (rand() - 0.5) * 1.7;
+    const d = R * (0.84 + rand() * 0.28 * much);
+    lobes.push([cx + Math.cos(a) * d, cy + Math.sin(a) * d, R * (0.13 + rand() * 0.24) * (0.55 + much * 0.7)]);
   }
   const relief = new Float32Array(cv.n);
   const cover = new Float32Array(cv.n);
   for (let y = 0; y < cv.h; y++)
     for (let x = 0; x < cv.w; x++) {
       let f = 0;
+      // (a ragged, uneven puddle, not a row of discs)
+      const u = x + 0.5 + noise(x / (R * 0.22), y / (R * 0.22), seed + 3) * R * 0.11;
+      const v = y + 0.5 + noise(x / (R * 0.22), y / (R * 0.22), seed + 4) * R * 0.11;
       for (const [lx, ly, lr] of lobes) {
-        const q = ((x + 0.5 - lx) ** 2 + (y + 0.5 - ly) ** 2) / (lr * lr * 2.6);
+        const q = ((u - lx) ** 2 + (v - ly) ** 2) / (lr * lr * 2.6);
         if (q < 1) f += (1 - q) ** 2;
       }
       if (f < 0.3) continue;
@@ -392,7 +397,7 @@ function button(it: CraftSpec, ppm: number): Sprite {
     for (let strand = 0; strand < 2; strand++)
       sew(holes[a][0], holes[a][1], holes[b][0], holes[b][1], (strand - 0.5) * (0.32 + slop * 0.9) * ppm, lift, lift);
   // the ends a careless hand did not trim
-  if (slop > 0.3)
+  if (slop > 0.5)
     for (let k = 0; k < 2; k++) {
       const h = holes[k * 2];
       const a = rand() * 6.283;
@@ -680,20 +685,20 @@ function cotton(it: CraftSpec, ppm: number): Sprite {
         h = Math.max(h, p.h * Math.sqrt(1 - q * q));
         d = Math.max(d, 1 - smooth(0.35, 1, q));
       }
-      const lumps = 1 + 0.26 * noise(mx / 3.6, my / 3.6, it.seed + 4) + 0.1 * noise(mx / 1.4, my / 1.4, it.seed + 5);
+      const lumps = 1 + 0.22 * noise(mx / 4.2, my / 4.2, it.seed + 4) + 0.025 * noise(mx / 1.4, my / 1.4, it.seed + 5);
       vol[i] = h * lumps;
       body[i] = d;
     }
   // glue that shows beside the wool where too much was put down
-  glueSquish(cv, ox * ppm, oy * ppm, W * ppm * 0.45, slop, it.seed + 90);
+  glueSquish(cv, ox * ppm, oy * ppm, W * ppm * 0.3, slop, it.seed + 90);
   // the dense heart: thinner outwards and in patches, so the card shows through like through real wool
   for (let i = 0; i < cv.n; i++) {
     if (body[i] <= 0) continue;
     const x = i % cv.w, y = (i / cv.w) | 0;
     const patch = noise(x / ppm / 3.4, y / ppm / 3.4, it.seed + 6) * 0.7 + noise(x / ppm / 1.2, y / ppm / 1.2, it.seed + 16) * 0.3;
-    const a = clamp(Math.pow(body[i], 1.25) * (1.2 + 0.4 * patch));
+    const a = clamp(Math.pow(body[i], 1.2) * (1.22 + 0.16 * patch));
     const m = 0.02 * noise(x / ppm / 0.5, y / ppm / 0.5, it.seed + 7);
-    cv.put(i, a, [0.918 + m, 0.914 + m, 0.904 + m], vol[i] * 0.9, { gloss: 0, rough: 0.9, occ: 0.95, wrap: 1, op: 0.9 });
+    cv.put(i, a, [0.918 + m, 0.914 + m, 0.904 + m], vol[i] * 0.9, { gloss: 0, rough: 0.9, occ: 0.95, wrap: 1, op: 0.62 });
   }
   // fibres, from the bottom of the wool to its top: they are what makes it read as wool
   const area = puffs.reduce((s, p) => s + p.r * p.r * Math.PI, 0);
@@ -716,17 +721,37 @@ function cotton(it: CraftSpec, ppm: number): Sprite {
       pts.push(x, y);
     }
     // dull strands lie between bright ones
-    const tone = (rand() < 0.3 ? 0.74 : 0.9) + 0.07 * layer + rand() * 0.07;
+    const tone = (rand() < 0.22 ? 0.85 : 0.92) + 0.05 * layer + rand() * 0.05;
     const col: Rgb = [tone, tone * 0.995, tone * 0.98];
-    const alpha = escape ? 0.28 + rand() * 0.32 : 0.16 + rand() * 0.26;
+    const alpha = escape ? 0.26 + rand() * 0.3 : 0.13 + rand() * 0.2;
     stroke(cv, pts, escape ? 0.55 : 0.55 + rand() * 0.8, (i, cov) => {
       const h = vol[i] * (0.55 + 0.5 * layer) + 0.25;
-      cv.put(i, cov * alpha, col, h, { gloss: 0, rough: 0.9, occ: 0.9 + 0.1 * layer, wrap: 1, op: 0.5 });
+      cv.put(i, cov * alpha, col, h, { gloss: 0, rough: 0.9, occ: 0.9 + 0.1 * layer, wrap: 1, op: 0.32 });
     });
   }
+  // long wisps drawn out of the tuft: they are what keeps the edge airy
+  const wisps = Math.round(area * 0.22);
+  for (let k = 0; k < wisps; k++) {
+    const p = puffs[Math.floor(rand() * puffs.length)];
+    const a0 = rand() * 6.283;
+    let x = (ox + p.x + Math.cos(a0) * p.r * 0.8) * ppm, y = (oy + p.y + Math.sin(a0) * p.r * 0.8) * ppm;
+    let dir = a0 + (rand() - 0.5) * 1.8;
+    const step = ((3 + rand() * (4 + slop * 3)) * ppm) / 10;
+    const pts = [x, y];
+    for (let s = 0; s < 10; s++) {
+      dir += (rand() - 0.5) * 0.8;
+      x += Math.cos(dir) * step;
+      y += Math.sin(dir) * step;
+      pts.push(x, y);
+    }
+    const tone = 0.9 + rand() * 0.08;
+    const alpha = 0.1 + rand() * 0.2;
+    stroke(cv, pts, 0.6 + rand() * 0.5, (i, cov, t) => cv.put(i, cov * alpha * (1 - 0.6 * t), [tone, tone * 0.995, tone * 0.98], vol[i] * 0.6 + 0.3, { gloss: 0, rough: 0.9, occ: 0.95, wrap: 1, op: 0.3 }));
+  }
   // normals: the broad volume only (single fibres would glitter)
-  const smoothVol = boxBlur(boxBlur(vol, cv.w, cv.h, 4), cv.w, cv.h, 4);
-  cv.normals(1, 1.9, smoothVol);
+  const soft = Math.max(2, Math.round(0.7 * ppm));
+  const smoothVol = boxBlur(boxBlur(vol, cv.w, cv.h, soft), cv.w, cv.h, soft);
+  cv.normals(1, 1.55, smoothVol);
   // crevices between puffs, and the side away from the lamps, sit in the wool's own shade
   const broad = boxBlur(boxBlur(vol, cv.w, cv.h, 16), cv.w, cv.h, 16);
   const off = Math.round(1.6 * ppm);
