@@ -47,19 +47,20 @@ const W_OVER = 0.35;
 
 /**
  * Torn tables by level (LEVELS 0 .. .75). Hand rows J / M (x human), physical rows P (x physics).
- * 23 Dec, owner ("yes, about twice as much"): the hand rows err, bow, drift and wander make the line stray 2 x as far (measured, after the width limits) at Weekend crafter
+ * 22 Dec, owner ("yes, about twice as much"): the hand rows err, bow, drift and wander make the line stray 2 x as far (measured, after the width limits) at Weekend crafter
  * and Master (old: err .45 / .16, bow .3 / .1, drift .5 / .16, wander 1 / .32); the levels below keep theirs (.375 lies between).
+ * 22 Dec, owner ("a little less for Master"): Master strays about a third of a mm from the line on average (.625 lies between).
  */
 export const TORN = {
   pullMinMm: [7, 8.5, 10, 12, 13, 14, 15] as Level7, // F
   pullMaxMm: [15, 17, 19, 22, 25, 27, 28] as Level7, // F
   pullTurn: [0.95, 0.85, 0.75, 0.65, 0.57, 0.52, 0.5] as Level7, // F
   follow: [0.15, 0.3, 0.45, 0.6, 0.7, 0.76, 0.8] as Level7, // Q
-  errMm: [3, 2.6, 2.3, 1.9, 1.5, 0.92, 0.53] as Level7, // J
-  bowMm: [1.8, 1.3, 0.9, 0.85, 0.8, 0.5, 0.3] as Level7, // J
-  driftMm: [5, 4.2, 3.7, 2.7, 1.7, 0.95, 0.54] as Level7, // J (x size scale)
+  errMm: [3, 2.6, 2.3, 1.9, 1.5, 0.5, 0.16] as Level7, // J
+  bowMm: [1.8, 1.3, 0.9, 0.85, 0.8, 0.29, 0.1] as Level7, // J
+  driftMm: [5, 4.2, 3.7, 2.7, 1.7, 0.55, 0.17] as Level7, // J (x size scale)
   driftEllMm: [20, 22, 25, 28, 30, 30, 30] as Level7, // F
-  wanderMm: [6, 5.2, 4.7, 4, 3.2, 1.85, 1.05] as Level7, // J (fbm amplitude, RMS ~ half)
+  wanderMm: [6, 5.2, 4.7, 4, 3.2, 1.05, 0.33] as Level7, // J (fbm amplitude, RMS ~ half)
   kinkSoftMm: [0.35, 0.6, 0.9, 1.2, 1.4, 1.5, 1.6] as Level7, // Q-like (x 1.6 at God-like)
   smoothMm: [3.2, 2.9, 2.6, 2.1, 1.6, 1.4, 1.3] as Level7, // P (a tear can't make a sharp corner)
   roughMm: [1, 0.85, 0.7, 0.5, 0.4, 0.33, 0.28] as Level7, // P (fibrous roughness)

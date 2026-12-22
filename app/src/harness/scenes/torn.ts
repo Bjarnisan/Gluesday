@@ -97,6 +97,8 @@ export const scenes: Record<string, SceneFn> = {
       p.assets[image.id] = image;
       const l = createImageLayer(p, { sourceAssetId: image.id, maskAssetId: null, crop: { x: 0, y: 0, w: 1400, h: 420 }, fitFraction: 0.86 });
       put(p, l, (q.get('spaper') as PaperTypeId) ?? 'magazine', 'halftone');
+      // (with a pattern under it: torn a little inside the print, so that every pale spot is torn core and not unprinted margin)
+      if (q.get('under')) l.look.cut.marginMm = -1.5;
       out.push({ label: 'printed strip', project: p });
     }
     if (want('letter')) {

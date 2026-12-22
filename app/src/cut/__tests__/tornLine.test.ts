@@ -82,8 +82,8 @@ describe('how far a tear wanders', () => {
     }
     return Math.sqrt(mean(v.map((d) => d * d)));
   };
-  it('is twice the old amount at Weekend crafter and Master, and falls with every level', () => {
-    expect([TORN.wanderMm[4], TORN.wanderMm[6]]).toEqual([3.2, 1.05]);
+  it('is twice the old amount at Weekend crafter, a little over the old one at Master, and falls with every level', () => {
+    expect([TORN.wanderMm[4], TORN.wanderMm[6]]).toEqual([3.2, 0.33]);
     for (const t of [TORN.wanderMm, TORN.driftMm, TORN.errMm, TORN.bowMm]) for (let i = 1; i < t.length; i++) expect(t[i]).toBeLessThan(t[i - 1]);
     const c = disc(35);
     const [day, kid, week, master, god] = [0, 0.25, 0.5, 0.75, 1].map((s) => rms(c, s));
@@ -95,8 +95,8 @@ describe('how far a tear wanders', () => {
     // before (radial RMS on this circle, 12 seeds): .36 at Weekend crafter, .20 at Master, .03 at God-like
     expect(week).toBeGreaterThan(0.6);
     expect(week).toBeLessThan(0.9);
-    expect(master).toBeGreaterThan(0.33);
-    expect(master).toBeLessThan(0.52);
+    expect(master).toBeGreaterThan(0.18);
+    expect(master).toBeLessThan(0.33);
     expect(god).toBeLessThan(0.08);
   });
   it('a Master folds a straight run first: neater there than on a curve', () => {
