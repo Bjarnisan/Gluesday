@@ -34,7 +34,7 @@ fn pleats(p: vec2f, apart: f32, long: f32, seed: f32) -> f32 {
   }
   return z;
 }
-fn crepe(p: vec2f) -> f32 { return 0.06 * pleats(p, 0.42, 1.7, 3.0) + 0.042 * pleats(p + 40.0, 0.3, 1.1, 5.0) + 0.005 * vnoise(p * 9.0); }
+fn crepe(p: vec2f) -> f32 { return 0.06 * pleats(p, 0.37, 1.5, 3.0) + 0.042 * pleats(p + 40.0, 0.27, 1.0, 5.0) + 0.005 * vnoise(p * 9.0); }
 /** thr is multiplied by what is left. o, d: the ray, changed when it goes in. */
 fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, thr: ptr<function, vec3f>) -> u32 {
   let ix = tris[i].mat & MAT_IX; let M = matter[ix]; let A = attrs[i]; let w = 1.0 - h.u - h.v; let m = &scn.mats[ix];

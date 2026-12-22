@@ -14,7 +14,7 @@ import { glueMatter, tapeMatter } from './matter/table';
 import type { Quality } from './quality';
 import { finish } from '../util/steps';
 import { edgeSteps, type EdgeBody } from './shape/edges';
-import { filmSide } from './shape/film';
+import { filmSide, withoutPaintedHairs } from './shape/film';
 import { edgeLookOf } from './shape/look';
 import { envRadiance, luminance, type RtEnv, type RtMaterial, type RtMesh, type RtRigLight, type RtScene, type RtTexture, type V3 } from './scene';
 
@@ -179,7 +179,8 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
   const photo = o.quality === 'photo';
   const placed: { box: [number, number, number, number]; step: number }[] = [];
   /** A painted face, and under one that casts a shadow a second face that dims what comes up through it. */
-  const addFilm = (s: Sheet3D, film: RtFilm, ink?: Ink3D): void => {
+  const addFilm = (s: Sheet3D, painted: RtFilm, ink?: Ink3D): void => {
+    const film = photo && s.kind === 'tape' && !ink ? withoutPaintedHairs(painted, painted.crop[2] * (s.material.decal!.rect[2] - s.material.decal!.rect[0])) : painted;
     const [cx, cy, cw, ch] = film.crop, front = sheetMeshes(s)[0], uvs = ink ? inkUvs(s, ink) : front.uvs!;
     const g = s.mesh.groups[0], indices = paintedTriangles(film, uvs, s.mesh.index, g.start, g.count);
     if (!indices.length) return;
