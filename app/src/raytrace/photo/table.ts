@@ -16,7 +16,8 @@ import type { RtCamera, RtMaterial, RtMesh, RtScene, RtTexture, V3 } from '../sc
 import { FLAT } from '../skin';
 import { breathe, painted } from './heavy';
 import { MAT, matUniforms } from './matLook';
-import { LIVED_IN, WOOD } from './wood';
+import { LIVED_IN, wearUniforms } from './wear';
+import { WOOD } from './wood';
 
 const VS = `#version 300 es
 layout(location=0) in vec2 a_unit;
@@ -32,7 +33,7 @@ uniform vec2 u_mid;
 uniform float u_pix;   // mm per texel
 uniform int u_kind;
 uniform int u_what;    // 0 colour, 1 skin
-uniform float u_lived; // wood.ts LIVED_IN
+uniform float u_lived; // wear.ts LIVED_IN
 ${COLOR}
 ${NOISE}
 ${VORONOI}
@@ -42,8 +43,8 @@ ${{ wood: WOOD, mat: MAT, other: SURFACES }[look]}
 void main() {
   mat2 turn = mat2(u_turn.x, u_turn.y, -u_turn.y, u_turn.x);
   vec3 alb; vec2 grad; float gloss, rough;
-  vec2 p = laid(u_rect.xy + v_uv * u_rect.zw);
-  ${{ wood: 'photoWood(p, ', mat: 'photoMat(p, ', other: 'surface(u_kind, p, ' }[look]}u_pix, alb, grad, gloss, rough);
+  vec2 pc = u_rect.xy + v_uv * u_rect.zw, p = laid(pc);
+  ${{ wood: 'photoWood(p, pc, ', mat: 'photoMat(p, ', other: 'surface(u_kind, p, ' }[look]}u_pix, alb, grad, gloss, rough);
   if (u_what == 0) { o = vec4(toSrgb(alb), 1.0); return; }
   gloss = min(1.0, gloss); rough = min(1.0, rough);
   vec2 n = -(grad * turn) / sqrt(1.0 + dot(grad, grad));
@@ -137,7 +138,7 @@ export async function paintTable(kit: GLKit, noise: WebGLTexture, project: Proje
         .f('u_rect', ...rect).f('u_turn', ...(look === 'mat' ? [1, 0, 0, 0] : turn)).f('u_mid', w / 2, h / 2).f('u_pix', rect[2] / px)
         .i('u_what', what);
       if (look === 'other') p.i('u_kind', SURFACE_KIND[project.background.surface]);
-      else p.f('u_lived', LIVED_IN.on);
+      else for (const [name, ...value] of [['u_lived', LIVED_IN.on] as const, ...wearUniforms(project.id, w, h)]) p.f(name, ...value);
       if (look === 'mat') for (const [name, ...value] of matUniforms(mat!)) p.f(name, ...value);
       kit.drawQuad();
       await painted(gl);

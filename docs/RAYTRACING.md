@@ -285,12 +285,15 @@ with the processor almost fully taken by other programs; they have not been repe
 - **Light** (`light.ts`). The lamps of the Light tab keep their side, colour and strength, and become things in a room: a window with
   panes, a round shade, a flame. A lamp set very high comes down a little, a window much more: it shines along the table at about
   26 degrees (`windowHeight`), or a white card would show neither its bow nor its surface. How much darker the far side is stands in one
-  number, `FALL_OFF` (0.14 = 14 % less light over 150 mm); the window's distance follows from it, about 2 m. The bend of the card comes
-  on top: together at most 25 % on a bare white card (four measured in the finished picture: 24, 21, 10 and 24 %). `FALL_OFF_STRONG` is a window right beside the
-  card, not used. A white sheet at the middle of the card
+  number, `FALL_OFF` (0.24 = 24 % less light over 150 mm; `FALL_OFF_OTHER`, 0.15, for lamps and flames); the distance follows from it, about 1.2 m for
+  the window. The bend of the card comes on top: together at most 30 % on a bare white card (`MOST_DARKER`; the owner said that a photo may go over the
+  25 % that hold everywhere else, and real photos by a window lose 13 to 30 %). Four measured in the finished picture: 29, 26, 13 and 30 %; the darkest
+  corner is still 217 of 255. By candle, fire and lamp: 24 to 30 %. A white sheet at the middle of the card
   gets exactly what the Light tab says, so light falls off to one side by itself. The room (the same picture the mirrors see, without
   the lamps) gives an eighth of the light. By day the window is a little warm and the room a little cool (`WINDOW_TINT`, `ROOM_TINT`). It is drawn from by an alias table and weighed against the scattered rays, so there are no fireflies.
-  When the camera balances the white, 30 % of a warm lamp's colour stays: candlelight looks like candlelight.
+  When the camera balances the white, 30 % of a warm lamp's colour stays: candlelight looks like candlelight. And in the evening it does not make
+  the card as bright as by day (`EVENING`, 0.5 to 0.6 stops less with a lamp, candles or a fire as the main light; a dark card loses a third of that,
+  or dark letters on it would be lost). The card's own Exposure comes on top (`exposureOf`); before, a photo ignored it.
 - **Camera** (`camera.ts`). Four ready angles. The distance follows from the card, and the camera stands on the side the light comes
   from, so that it falls across the card (against a low window the table glares and colours go pale). `bright` is the exposure: the
   brightest part of a white card is about 245 of 255 and nothing is clipped, as a phone does it with a white subject. The shoulder of the
@@ -301,8 +304,11 @@ with the processor almost fully taken by other programs; they have not been repe
   grain where the saw ran along the pith rays, boards of different trees, a satin varnish that fills the vessels only partly. A vessel has
   its real size, 0.05 to 0.2 mm across, one or two pixels of a photo. So the table is painted in tiles (`tiles`), each 1.6 times as fine as the
   picture shows it there, coarse where no camera looks; before, one square was half as fine as the picture in front and the grain looked brushed on.
-  The varnish is dull enough (roughness about 0.43) that the window's light on the far side of the table leaves the wood to be seen. `LIVED_IN` (off, nobody can choose it yet) gives the
-  same table some years of use: scratches, the ring of a cup, two dents, rubbed joints; and the mat a few old cuts along its lines.
+  The varnish is dull enough (roughness about 0.43) that the window's light on the far side of the table leaves the wood to be seen.
+- **A used table** (`wear.ts`; the owner chose "used"). Scratches that waver, press now more and now less and skip; one to four dents, without a rim,
+  longer along the grain; splinters gone from the edges of the boards, no two alike; joints rubbed pale; on four tables of ten the ring of a cup,
+  always behind the card. The mat has old cuts along its lines, ink that is a little rubbed, some lint. All of it follows from the card's id (`wearOf`),
+  so a card always lies on the same table. Nothing lies under or within 14 mm of the card, and scratches fade out towards it. `LIVED_IN` turns it off, for comparing.
 - **Cutting mat** (`mat.ts`, `matLook.ts`). *Cutting mat* is the mat of the straight-down view: `workSurface.ts` says how large it is, where the
   card lies on it and which colours it has in this look, and the print is the text of `shaders/desk.ts` itself (`MAT_PRINT_FUNCS`, `MAT_INK`),
   so lines and digits are where one sees them while working. It is a body: 3 mm thick, rounded corners and edge, on the oak, which lies turned
