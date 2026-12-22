@@ -39,7 +39,16 @@ export default function YearsDialog() {
     const whole = prepare(useStore.getState().project);
     card.current = whole;
     whole.catch(() => undefined);
+    // the view's program is built meanwhile (not at once: a canvas whose view was thrown away cannot get another)
+    const soon = setTimeout(() => {
+      try {
+        if (canvas.current) view.current ??= createView(canvas.current);
+      } catch {
+        // said when the card is to be shown
+      }
+    });
     return () => {
+      clearTimeout(soon);
       stop.current?.abort();
       view.current?.dispose();
       view.current = null;
@@ -60,14 +69,12 @@ export default function YearsDialog() {
         if (!maps) made.current.set(story, (maps = await storyMaps(p, story)));
         const el = canvas.current;
         if (!live || !el) return;
-        if (!view.current) {
-          const size = frameSize(p.W, p.H);
-          const k = Math.min(1, 1500 / Math.max(size.w, size.h));
-          el.width = Math.round(size.w * k);
-          el.height = Math.round(size.h * k);
-          view.current = createView(p, el);
-        }
-        view.current.show(maps);
+        const size = frameSize(p.W, p.H);
+        const k = Math.min(1, 1500 / Math.max(size.w, size.h));
+        const [w, h] = [Math.round(size.w * k), Math.round(size.h * k)];
+        if (el.width !== w || el.height !== h) (el.width = w), (el.height = h);
+        view.current ??= createView(el);
+        view.current.show(p, maps);
         await view.current.ready();
         if (!live) return;
         setReady(maps);
