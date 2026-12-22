@@ -256,10 +256,10 @@ const N = null;
  *   chews per 100 mm     .71 +- .28    .57 +- .21    .31 +- .12                               (was from 1, .7, .4, no upper limit)
  *   chop share           .11 +- .06    .13 +- .06    .15 +- .07                               (was from .25, .2, .15)
  *   overcut share        .16 +- .08    .24 +- .09    .28 +- .10                               (was from .45, .4, .35)
- *   gross per 100 mm    1.55 +- .20   1.46 +- .17   1.45 +- .20                               (limits NOT changed: a large slip is not a small mistake, the owner is asked)
+ *   gross per 100 mm    1.55 +- .20   1.46 +- .17   1.45 +- .20                               (was from 3, 2.5, 1.5; owner, 22 Dec: "It is right as it is, change the check")
  *
  * A band is three spreads to each side (downwards as a ratio, so that it never reaches 0: a mistake that disappears always fails).
- * With the changed bands of tags a doubling or a halving fails in every one of the ten sets, and for kinks up to
+ * With the changed bands of tags and gross excursions a doubling or a halving fails in every one of the ten sets, and for kinks up to
  * .25 a doubling in 8 to 10 and a halving in 5 to 10. The rarer ones (chews, chops, overcuts, kinks from .375) are a handful of events
  * in six seeds: a trebling fails in 5 to 10 sets, a doubling in 2 to 5.
  */
@@ -284,7 +284,7 @@ const TABLE: Record<string, readonly Band[]> = {
   overcutShare: [[0.03, 0.4], [0.08, 0.5], [0.08, 0.6], [0.22, 0.5], [0.1, 0.3], [0.06, 0.2], [0, 0.1], [0, 0.05], [0, 0]],
   overcutLen: [[2, 8], [2, 7], [2, 6], [0.8, 3], [0.2, 1.2], [0, 0.8], [0, 0.5], [0, 0.5], N],
   accidentalPerM: [[3, 5], [2.5, 4], [2, 3.5], [0.4, 1.2], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]],
-  grossPer100: [[3, 10], [2.5, 8], [1.5, 6], [0.2, 1.2], [0.05, 0.5], [0, 0.3], [0, 0.1], [0, 0.05], [0, 0]],
+  grossPer100: [[1, 2.2], [1, 2], [0.95, 2.1], [0.2, 1.2], [0.05, 0.5], [0, 0.3], [0, 0.1], [0, 0.05], [0, 0]],
   mitredShare: [[0.15, 0.35], [0.2, 0.4], [0.25, 0.45], [0.5, 0.7], [0.8, 1], [0.9, 1], [0.97, 1], [1, 1], [1, 1]],
   roundArcShare: [[0, 0.1], [0, 0.1], [0, 0.1], [0, 0.05], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]],
   chewPer100: [[0.22, 1.6], [0.19, 1.25], [0.07, 0.67], N, [0, 0.3], N, [0, 0.05], N, [0, 0]],
@@ -512,9 +512,9 @@ describe.skipIf(!RUN)('scissors v2 gates', () => {
       band('G10', 'dev RMS (mm)', s, rmsV, tb('devRms', s));
       band('G10', 'p95 / RMS', s, avg(orn.map((x) => x.row.devP95 / x.row.devRms)), tb('p95OverRms', s));
       band('G10', 'high-pass residual (mm)', s, avg(orn.map((x) => x.row.devHighPass)), tb('highPass', s));
-      band('G10', 'margin CV', s, avg(orn.map((x) => x.row.marginCv)), tb('marginCv', s));
-      // (information: the row above mixes in the hole of the hanger loop, which has a border of 1 mm by design, the outside 2.5 mm)
-      band('G10', 'margin CV, outside edge only', s, avg(orn.map((x) => x.row.marginCvOuter)), tb('marginCv', s), { info: true });
+      band('G10', 'margin CV, outside edge', s, avg(orn.map((x) => x.row.marginCvOuter)), tb('marginCv', s));
+      // (information only: this one mixes in the hole of the hanger loop, which has a border of 1 mm by design, the outside 2.5 mm; owner, 22 Dec)
+      band('G10', 'margin CV, holes included', s, avg(orn.map((x) => x.row.marginCv)), tb('marginCv', s), { info: true });
       band('G10', 'margin acf half-length (mm)', s, avg(orn.map((x) => x.row.marginAcfHalfMm)), tb('acfHalf', s));
       band('G10', 'joint turn p90 (deg)', s, avg(orn.map((x) => x.row.turnP90)), tb('jointTurnP90', s));
       band('G10', 'kinks >= 8 deg per 100 mm', s, avg(orn.map((x) => x.row.kinksPer100)), tb('kinks', s));

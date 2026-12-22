@@ -277,7 +277,8 @@ describe('scissors plan', () => {
       if (env.PLAN_LOG) console.log('point', deg, JSON.stringify(g), JSON.stringify(reach(deg, 0.75)));
       expect(g.endMm, `${deg} deg`).toBeGreaterThan(0.25);
       expect(g.endMm, `${deg} deg`).toBeLessThan(0.42);
-      expect(g.mm, `${deg} deg`).toBeGreaterThan(reach(deg, 0.75).mm + 0.3);
+      // at 25 deg Master's length limit already lets the point reach as far as it should: God-like must only not be shorter (owner, 22 Dec)
+      expect(g.mm, `${deg} deg`).toBeGreaterThan(reach(deg, 0.75).mm + (deg < 25 ? 0.3 : 0));
     }
     for (const s of [0, 0.25, 0.5, 0.75]) {
       const q = scissorsPlanParams(s, ladderToResearch(s), 1, Infinity, 1);
