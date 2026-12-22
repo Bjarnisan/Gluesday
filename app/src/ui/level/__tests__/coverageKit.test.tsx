@@ -99,7 +99,7 @@ describe('budgets', () => {
     expect(targetFor('dialog:mat')?.simple).toBe(18);
     expect(targetFor('menubar')?.simple).toBe(12);
     expect(targetFor('statusbar')?.simple).toBe(3);
-    expect(targetFor('toolstrip')?.simple).toBe(8);
+    expect(targetFor('toolstrip')?.simple).toBe(9);
     expect(targetFor('viewbar')?.simple).toBe(6);
     expect(TARGETS.length).toBeGreaterThanOrEqual(30);
   });
@@ -116,14 +116,11 @@ describe('budgets', () => {
     expect(checkBudget('unknown', 6, 5).map((f) => f.message).join()).toMatch(/more than All/);
   });
 
-  it('a surface that waits for the owner keeps its ceiling: what it has now passes, one more fails, and it must be over the ceiling to be listed', () => {
-    const waiting = TARGETS.filter((t) => t.awaitingOwner);
-    expect(waiting.map((t) => t.surface)).toEqual(['tabs', 'toolstrip']); // a new name here needs the owner
-    for (const t of waiting) {
-      const now = t.awaitingOwner!.count;
-      expect(now).toBeGreaterThan(t.simple);
-      expect(checkBudget(t.surface, now, now).filter((f) => !f.share)).toEqual([]);
-      expect(checkBudget(t.surface, now + 1, now + 1).filter((f) => !f.share).map((f) => f.message).join()).toContain(`the ceiling is ${t.simple}`);
+  it('the bars that stay complete (UI-84) have the ceilings the owner set: 6 tabs, 9 tools, and one more fails', () => {
+    for (const [surface, ceiling] of [['tabs', 6], ['toolstrip', 9]] as const) {
+      expect(targetFor(surface)?.simple).toBe(ceiling);
+      expect(checkBudget(surface, ceiling, ceiling)).toEqual([]);
+      expect(checkBudget(surface, ceiling + 1, ceiling + 1).map((f) => f.message).join()).toContain(`the ceiling is ${ceiling}`);
     }
   });
 });

@@ -7,7 +7,7 @@
  *
  * A GATE since 21 Dec 2026: every finding, every missing declaration and every surface of budgets.ts without a fixture fails.
  * When it fails, change the surface (declare the control, or move it behind the chip), not the ceiling: a ceiling goes up only
- * with the owner's OK. Surfaces waiting for that OK are listed in budgets.ts (`awaitingOwner`) and printed with LEVEL_COUNTS=1.
+ * with the owner's OK.
  *
  * Common mocks of the panel tests (engine, builder, ai actions, a store hook that reads the current state because zustand
  * renders its INITIAL state on the server) are installed here, once, for every fixture below.
@@ -70,10 +70,7 @@ const countsMode = (globalThis as unknown as { process: { env: Record<string, st
 const counts: string[] = [];
 
 afterAll(() => {
-  if (countsMode) {
-    console.info(counts.join('\n'));
-    for (const t of TARGETS) if (t.awaitingOwner) console.info(`${t.surface} is over its ceiling and waits for the owner: ${t.awaitingOwner.count} of ${t.simple}, ${t.awaitingOwner.why}`);
-  }
+  if (countsMode) console.info(counts.join('\n'));
 });
 
 describe('level coverage runner', () => {

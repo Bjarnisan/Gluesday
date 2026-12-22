@@ -359,9 +359,11 @@ export function OfflineNote(props: { message: string; onRetry?: () => void }) {
       without the app: open <code>references\index.html</code> in the project folder.
       {props.onRetry && (
         <div style={{ marginTop: 6 }}>
-          <Button size="sm" icon="refresh" onClick={props.onRetry}>
-            Try again
-          </Button>
+          <Setting level="simple">
+            <Button size="sm" icon="refresh" onClick={props.onRetry}>
+              Try again
+            </Button>
+          </Setting>
         </div>
       )}
     </StickyNote>
