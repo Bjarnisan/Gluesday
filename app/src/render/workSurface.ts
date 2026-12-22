@@ -51,6 +51,18 @@ export const MAT_BEVEL_MM = 0.6;
 export const MAT_RIM_LINE_MM = 0.2;
 /** Angle rays and the protractor arc from the print origin (design 3.7; the old 100 mm diagonals go). */
 export const MAT_ANGLE_DEG: readonly number[] = [30, 45, 60];
+/** Radius of the protractor arc from the print origin; fits inside the smallest (A4, 220 mm) mat. */
+export const MAT_ARC_MM = 120;
+/** Width of the half-lines, and the dashes they are broken into: period and length. */
+export const MAT_HALF_LINE_MM = 0.16;
+export const MAT_DASH_MM = { period: 4, on: 2 } as const;
+/** The 1, 5 and 10 mm ticks: line width, and the distances from the mat's edge between which they are drawn. */
+export const MAT_TICK_LINE_MM = [0.14, 0.2, 0.26] as const;
+export const MAT_TICK_FROM_MM = 0.6;
+export const MAT_TICK_TO_MM = [1.6, 2.8, 4.2] as const;
+/** The middle of a ruler digit from the mat's edge, and the step from digit to digit. */
+export const MAT_DIGIT_IN_MM = 8.5;
+export const MAT_DIGIT_STEP_MM = 3;
 
 /** Smallest empty ring around the card in which scraps never land (docs DOC-192). */
 export const CLEAR_ZONE_MIN_MM = 8;

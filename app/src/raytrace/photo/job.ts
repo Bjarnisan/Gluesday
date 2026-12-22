@@ -5,6 +5,7 @@
 import { create } from 'zustand';
 import type { PixelImage } from '../../engine/renderModes';
 import type { Project } from '../../model/types';
+import { workSurfaceForCanvas, type WorkSurface } from '../../render/workSurface';
 import { useStore } from '../../state/store';
 import { ANGLES, type PhotoAngle } from './camera';
 import type { PhotoStudio } from './session';
@@ -63,6 +64,8 @@ let enough = false;
 const KEY = 'gluesday:photo';
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+/** The mat this card lies on in the straight-down view (ui/viewport/workSurfaceView.ts). */
+const deskOf = (p: Project): WorkSurface => workSurfaceForCanvas(p.canvas, p.desk?.left ? 'left' : 'right', useStore.getState().ui.theme);
 const cardMm = (p: Project): [number, number] => [p.canvas.widthPx / (p.canvas.dpi / 25.4), p.canvas.heightPx / (p.canvas.dpi / 25.4)];
 
 /** How long a photo takes here, ms. */
@@ -91,7 +94,7 @@ async function layOut(project: Project): Promise<void> {
   void sketchAll(card);
   try {
     const { openStudio } = await import('./session');
-    const s = await openStudio(card);
+    const s = await openStudio(card, undefined, deskOf(card));
     if (!watched) return s.close(), set({ phase: 'closed' });
     studio = s;
     set({ phase: 'ready' });
@@ -107,7 +110,7 @@ async function sketchAll(p: Project): Promise<void> {
     const { flatCard, sketch } = await import('./sketch'), flat = await flatCard(p, 700), first = get().angle;
     for (const a of [...ANGLES].sort((x, y) => Number(y.id === first) - Number(x.id === first))) {
       if (card !== p) return;
-      const px = sketch(p, flat, a, pictureSize(a, ...cardMm(p), PREVIEW.long));
+      const px = sketch(p, flat, a, pictureSize(a, ...cardMm(p), PREVIEW.long), deskOf(p).mat);
       set((o) => ({ sketches: { ...o.sketches, [a.id]: px } }));
       await new Promise((res) => setTimeout(res, 0));
     }
