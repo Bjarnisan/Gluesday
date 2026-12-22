@@ -51,10 +51,19 @@ function ProjectLifecycle() {
   return null;
 }
 
+// View > Your card in fifty years: loaded when it is opened
+const YearsDialog = lazy(() => import('./dialogs/YearsDialog'));
+
 function DialogSwitch({ dialog }: { dialog: DialogId }) {
   switch (dialog) {
     case 'new-project':
       return <NewProjectDialog />;
+    case 'years':
+      return (
+        <Suspense fallback={null}>
+          <YearsDialog />
+        </Suspense>
+      );
     case 'export':
       return <ExportDialog />;
     case 'popup':

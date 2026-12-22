@@ -7,6 +7,7 @@ import { cardSizeMm, defaultOptions, planExport, type ExportPlan } from '../expo
 import { makeFile } from '../export/run';
 import { shoot } from '../export/shot';
 import { createProject, createTapeLayer, createTextLayer, DEFAULT_LIGHTING } from '../model/factory';
+import { groupIndex } from '../model/groups';
 import { pageProject } from '../model/pages';
 import { styleDefaultOf } from '../model/pieceDefaults';
 import type { Layer, PaperTypeId, Project, TapeKind } from '../model/types';
@@ -276,12 +277,13 @@ export async function envelopeConfig(project: Project, name: string, card: Image
   if (look.lined) lining(fi);
   [paper, back, inside].forEach((b) => b?.close());
 
+  const seen = groupIndex(project);
   return {
     v: 1,
     skill,
     seed: hashSeed(7, project.id) % 10000,
     ...size,
-    glitter: project.layers.some((l) => l.kind === 'glitter' && l.visible),
+    glitter: project.layers.some((l) => l.kind === 'glitter' && seen.visible(l)),
     paper: look.color,
     tex: { front: await dataUrl(front, 0.84), outer: await dataUrl(outer, 0.8), inner: await dataUrl(inner, 0.8), flapOut: await dataUrl(flapOut, 0.8), flapIn: await dataUrl(flapIn, 0.8) },
   };

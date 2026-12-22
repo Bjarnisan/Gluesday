@@ -229,6 +229,7 @@ brief lists; many files name their owning role in an `OWNER:` note.
 | Glue and tape | `app/src/glue/**` |
 | Render modes, 3D paper | `app/src/engine/renderModes.ts`, `app/src/three/**` (section 7.0) |
 | Save or send, film, quick card | `app/src/export/**`, `app/src/film/**`, `app/src/quick/**` (section 7.1) |
+| Your card in fifty years (a view only) | `app/src/timemachine/**`, `ui/dialogs/YearsDialog.tsx` (`docs/TIME_VIEW.md`) |
 | Cards that open | `app/src/model/pages.ts`, `app/src/ui/pages/**` (section 4) |
 | Handwriting and drawing | `app/src/fonts/handwriting/**`, `app/src/build/{drawing,drawn,written,ink*}.ts`, `build/marks/**` (section 4) |
 | Craft box, glitter, stickers | `app/src/craftbox/**`, `app/src/glitter/**`, `app/src/model/sticker*.ts`, `app/src/sticker/**` (section 4) |
