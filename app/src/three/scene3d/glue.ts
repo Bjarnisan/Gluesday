@@ -56,8 +56,8 @@ const EDGE_MM = 0.41;
 const TUCK_MM = 0.02;
 
 const LOOK: Partial<Record<GlueTypeId, GlueMesh['look']>> = { 'hot-glue': 'hot', pva: 'pva', 'glitter-glue': 'glitter' };
-/** In a final picture white glue that was brushed out wide is a body too: painted, it keeps its painted shadow whatever light it lies in. */
-const SMEAR_SPACING_MM = 0.22;
+/** A final picture: nodes so close that a slanted rim has no steps, and as many cells as that takes. */
+const FINE_MM = 0.2, FINE_CELLS = 24000;
 /** Brushed out thin, glue sinks into the paper and dries dull with a broad sheen, by eye; a bead stays glossy. */
 const SMEAR_ROUGH = 0.68;
 /** What the glue is made of: scattering colour (linear), roughness, opacity of a thick part. */
@@ -88,6 +88,7 @@ export function isSolidGlue(rl: RenderLayer, piece: BuiltPiece | null, what: Dec
   if (!piece) {
     const l = rl.layer;
     if (what !== 'layer' || l.kind !== 'glue' || !l.strokes.length) return false;
+    // (white glue brushed out wide is a body there too: painted, it keeps its painted shadow whatever light it lies in)
     if (photo && l.glue === 'pva') return true;
     return l.glue === 'hot-glue' || l.glue === 'glitter-glue' || (l.glue === 'pva' && l.strokes.some((s) => s.widthMm <= BEAD_LINE_MM));
   }
@@ -178,7 +179,7 @@ export function glueSolids(site: GlueSite): Solid3D[] {
     // squeezed-out glue ends just inside the edge of the paper that is going to lie on it
     const limit = piece && what === 'under' ? (x: number, y: number) => TUCK_MM - edgeOf(piece, x, y) * site.mmPer : undefined;
     const areas = m.fields.map((q) => q.d.reduce((n, v) => n + (v > 0 ? 1 : 0), 0) * q.step * q.step), all = areas.reduce((x, y) => x + y, 0);
-    m.plans = m.fields.map((q, i) => planGlue(q, { at, W, H, spacingMm: smeared ? SMEAR_SPACING_MM : SPACING_MM[type] ?? 0.5, maxCells: Math.max(100, (MAX_CELLS * areas[i]) / all), limit }));
+    m.plans = m.fields.map((q, i) => planGlue(q, { at, W, H, spacingMm: site.photo ? FINE_MM : SPACING_MM[type] ?? 0.5, maxCells: Math.max(100, ((site.photo ? FINE_CELLS : MAX_CELLS) * areas[i]) / all), limit, fine: site.photo }));
     m.planKey = planKey;
     m.meshKey = m.siteKey = '';
   }
