@@ -93,7 +93,10 @@ void main() {
   // glue wets the fibres: the card looks a touch deeper under it
   vec3 body = satur(Cr, 1.0 + 0.12 * u_porosity) * (1.0 - 0.05 * u_porosity) * absorb;
   // milky veil: light scattered inside the gel
-  float veil = 0.035 + 0.10 * (1.0 - exp(-H / 1.1));
+  // (on white paper clear glue all but disappears: glints and a thin grey line, no cream body)
+  float onWhite = ss(0.45, 0.72, dot(Cr, vec3(0.2126, 0.7152, 0.0722)));
+  body = mix(body, Cr * (1.0 - 0.03 * ss(0.2, 1.5, H)), 0.75 * onWhite);
+  float veil = (0.035 + 0.10 * (1.0 - exp(-H / 1.1))) * (1.0 - 0.85 * onWhite);
   vec3 scat = toLin(vec3(0.95, 0.92, 0.82)) * (0.65 * diffuseL(vec3(0.0, 0.0, 1.0)) + 0.35 * diffuseL(N));
   // the room's colour tints the gel's inner scatter (a warm room warms it, a cool window cools it)
   if (u_envOn > 0.5) scat = mix(scat, scat * normalize(u_envM * envSample(N, 0.9) + 0.02) * 1.7, 0.85);
@@ -116,8 +119,8 @@ void main() {
   body *= (1.0 - 0.46 * flank) * (0.74 + 0.52 * lit);
   // thick middle: more body colour; a faint warm subsurface glow where the gel thins out towards the edge
   body *= 1.0 - 0.07 * ss(0.5, 2.5, H);
-  body += scat * 0.09 * (1.0 - ss(0.05, 0.9, H)) * ss(0.0, 0.5, D) * (1.0 - ss(0.5, 1.5, D));
-  body += Cr * absorb * (1.0 - flank) * ss(0.2, 1.0, H) * 0.22;
+  body += (1.0 - onWhite) * scat * 0.09 * (1.0 - ss(0.05, 0.9, H)) * ss(0.0, 0.5, D) * (1.0 - ss(0.5, 1.5, D));
+  body += Cr * absorb * (1.0 - flank) * ss(0.2, 1.0, H) * 0.22 * (1.0 - 0.9 * onWhite);
   vec3 gcol = body * (1.0 - F) + F * spec;
   // the room must SHOW in the bead (GLU-149): against a bright card the 4 % Fresnel image is invisible, so the curved flanks
   // carry more of the room's picture (its colour, its dark side) and its windows and lamps streak along them

@@ -48,6 +48,12 @@ export function hotHand(skill: number): HotHand {
   };
 }
 
+/** How much too much hot glue this hand lays, against the Weekend crafter's (1); 0 = just enough (God-like). */
+export function hotOverdose(skill: number): number {
+  const amount = (s: number) => Math.max(1, taskSkill(s, 'glue.hot').measures.amountFactor.value);
+  return Math.min(1.6, (amount(skill) - 1) / (amount(0.5) - 1));
+}
+
 /** The ending of the bead with this seed. */
 export function endKind(hand: BeadHand, seed: number): EndKind {
   if (hash1(101, seed) >= hotHand(hand.skill).messy) return 'plain';

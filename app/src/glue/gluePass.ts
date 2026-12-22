@@ -726,7 +726,7 @@ export function createGluePass(kit: GLKit): GluePass {
 
   function overlayFor(piece: BuiltPiece, pxPerMm: number): TexEntry | null {
     const g = piece.look.glue;
-    const key = `${piece.version}|${g.type}|${g.amount}|${g.mess}|${pxPerMm}`;
+    const key = `${piece.version}|${g.type}|${g.amount}|${g.mess}|${piece.look.cut.skill}|${pxPerMm}`;
     if (overlays.has(key)) {
       const e = overlays.get(key)!;
       if (e) e.used = ++serial;

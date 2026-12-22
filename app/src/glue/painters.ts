@@ -13,6 +13,7 @@ import { Rng } from '../util/random';
 import type { GlueField } from './field';
 import { lobeTail, renderHot, type HotBlob, type HotLobe, type HotTail } from './hotGlue';
 import { beyondPhysicsScale } from '../model/skill';
+import { hotOverdose } from './hotEnds';
 import { clamp01, lerp, noise1, noise2, smoothstep } from './noise';
 import { edt } from './sdf';
 
@@ -827,7 +828,9 @@ export function paintHotGlue(f: GlueField, a: PaintArgs): void {
   writeUnder(f, P);
   // what shows: a thin film squeezed out along the edge where a blob reaches it, lobes that oozed
   // out further (some with the pointed tail of the lifting nozzle), a few drips, a few hairs
-  const bw = lerp(0.45, 3.0, M) * lerp(0.75, 1.2, A) * lerp(0.55, 1, sz);
+  // how much too much this hand lays: 1 = Weekend crafter, 0 = God-like (nothing comes out), little at Master
+  const over = hotOverdose(a.skill ?? 0.5);
+  const bw = Math.max(0.01, lerp(0.45, 3.0, M) * lerp(0.75, 1.2, A) * lerp(0.55, 1, sz) * Math.min(1.2, over));
   const lobes: HotLobe[] = [];
   const tails: HotTail[] = [];
   const tips: [number, number, number][] = [];
@@ -841,7 +844,7 @@ export function paintHotGlue(f: GlueField, a: PaintArgs): void {
   const ls = lerp(0.6, 1, sz);
   const addLobe = (x: number, y: number, nx: number, ny: number, r: number, T: number, tailChance: number) => {
     const along = Math.atan2(ny, nx) + Math.PI / 2 + rng.gauss() * 0.35;
-    const L: HotLobe = { x, y, a: r * rng.range(1, 1.5), b: r, ang: along, T };
+    const L: HotLobe = { x, y, a: r * rng.range(1.2, 2.4), b: r * rng.range(0.65, 0.95), ang: along, T };
     lobes.push(L);
     if (rng.chance(tailChance)) {
       const t = lobeTail(rng, L, Math.atan2(ny, nx) + rng.gauss() * 1.0, ls);
@@ -851,7 +854,7 @@ export function paintHotGlue(f: GlueField, a: PaintArgs): void {
   };
   if (edges.length) {
     // oozed-out lobes, centred on the edge
-    const nOoze = countOf(rng, (M * rng.range(1.2, 4) + (M > 0.25 ? 0.6 : 0)) * cnt);
+    const nOoze = countOf(rng, (M * rng.range(1.2, 4) + (M > 0.25 ? 0.6 : 0)) * cnt * over);
     for (let i = 0; i < nOoze; i++) {
       const k = edges[rng.int(0, edges.length - 1)];
       const [ex, ey] = cellXY(f, k);
@@ -861,7 +864,8 @@ export function paintHotGlue(f: GlueField, a: PaintArgs): void {
       addLobe(ex + nx * off, ey + ny * off, nx, ny, r, Math.min(2.2, Math.max(0.5, r * rng.range(0.4, 0.7))), 0.4);
     }
     // drips on the card next to the piece
-    const nDrip = countOf(rng, M * rng.range(0.3, 2.2) * cnt);
+    // (a drop that lands beside the piece is a clumsy accident)
+    const nDrip = countOf(rng, M * rng.range(0.3, 2.2) * cnt * Math.max(0, over - 0.6));
     for (let i = 0; i < nDrip; i++) {
       const p = pointOutside(f, rng, edges, 1.8, lerp(3, 8, sz));
       if (!p) continue;
