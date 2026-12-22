@@ -2,6 +2,7 @@
  * A text layer written by hand: its strokes (fonts/handwriting) run through the drawing media (build/marks, in a
  * worker) into one transparent "ink" piece. No cutting, no glue. The writing always stays on the card.
  */
+import { groupIndex } from '../model/groups';
 import { resolveLook } from '../model/look';
 import { getPaperType } from '../model/papers';
 import { getStyle } from '../model/styles';
@@ -14,9 +15,10 @@ import type { BuiltPiece, SourceContext } from './types';
 export function paperUnder(project: Project, layer: TextLayer): PaperTypeId {
   let paper = project.background.paper.type;
   const { x, y } = layer.transform;
+  const groups = groupIndex(project);
   for (const l of project.layers) {
     if (l.id === layer.id) break;
-    if (l.kind !== 'shape' || !l.visible) continue;
+    if (l.kind !== 'shape' || !groups.visible(l)) continue;
     const s = l.transform.scale / 2;
     if (Math.abs(x - l.transform.x) < l.width * s && Math.abs(y - l.transform.y) < l.height * s) paper = resolveLook(project, l, getStyle(project.styleId)).paper.type;
   }

@@ -5,10 +5,11 @@
 import type { SceneFn } from '../main';
 import { createProject, createTextLayer } from '../../model/factory';
 import type { MarkTool } from '../../build/marks/types';
+import { SKILL_LADDER } from '../../model/skill';
 import type { Project, TextLayer } from '../../model/types';
 
 const mm = (v: number) => Math.round((v * 300) / 25.4);
-const NAMES = ['Daycare', 'Kindergarten', 'Weekend crafter', 'Master', 'God-like'];
+const NAMES = SKILL_LADDER.map((s) => s.name);
 
 function card(id: string, w: number, h: number): Project {
   const p = createProject({ styleId: 'cartoon' });
