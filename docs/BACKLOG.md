@@ -73,13 +73,12 @@ Updated 22 Dec 2026. Rewritten that day from three audits: stale, double and fin
 | "The ring animation should happen as it's lifted" (owner, 22 Dec) | Done on `team/place-motion` b1edbaa: the tear opens behind the lift. Film round 2 on the review site. Before the merge: torn halves keep their colour on the desk |
 | Folded card in 3D paper mode | `team/opening` 75b03e4: Closed, Open, Standing, both folds. Before the merge: drawings on turned pages, one light pass while moving (20 pictures a second now, goal 30) |
 | Making-of film with every kind of thing | `team/film` 43e5eef, on the review site. Before the merge: length follows the card (20 to 40 s), a better page turn, scraps stay on the table |
-| Next version, second round | `team/integrate` 50e3f92: warm start light without a Christmas tree added, two code rule breaks fixed, full test running |
 | Glitter heaps and glints | `team/glitter` 34ff90a, accepted, merge after the running test. Next: a clear sticker placed right after start must not freeze the window (up to 18 s today) |
 | Skill, still open (found while updating the documents) | Lettering scatter does not follow skill in the full program, fingerprints fade with skill, stickers get no laying slip (`laySlip.ts` unused), nothing reads the kit. Do it together with paper and glue quality, after light and paper are merged |
 | Architecture and skill documents | Updated in `team/bug-groups` 0c94db0. Next there: two missing tests, one helper for off-screen engines, dead code out |
 | Dull knife and punch, accidental slits | `team/edge-sim` c90c484, accepted, merge after the running test. Next there: hole-punch dots become round, the Q in Kinder Wobble, checks that measure the wrong thing as a separate commit |
-| Version ready for main | `team/ready` = 2b6bd92 (with light, paper and wood): 4731 passed, 2 failed (a third, a time limit in cut.test.ts, passes alone), both wait for the owner's answer about ten buttons in the tool strip (`q-craft-tool`) |
-| Next version on top of it | `team/integrate` dbcb397: ripping 211600b, waiting for effects 450c8fa, folded card e8d8404. Next batch: watercolour, edges, 3D, ray tracing, status line; then a full test |
+| Version ready for main | `team/ready` = 9ffea8a (light, paper, wood, watercolour, ripping, craft things coming off, folded cards round 3, edges with round dots, glue round 2, the line about waiting effects): 4811 passed, 2 failed, both wait for the owner's answer about ten buttons in the tool strip (`q-craft-tool`) |
+| Next version on top of it | `team/integrate` = 9ffea8a for now. Next batch: 3D (`team/three`), ray tracing (`team/raytrace`), the tissue card; then a full test |
 | Wild: pop-up card | `exp/popup` 26a75f5, on the review site as a question (`x-popup`). Nobody has built the printed sheet yet |
 | Wild: shake the card | `exp/shake` eb93b37, on the review site as a question (`x-shake`): fun only, or real damage |
 | Several photos on a quick card | Later: a third layout, so that Another one gives more than two |
