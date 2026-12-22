@@ -86,8 +86,8 @@ describe('which matter a body has', () => {
     for (const m of Object.values(MATTER)) expect(m.relief).toBeGreaterThan(0);
   });
 
-  it('glue and tape have a word of their own; duct tape and glitter glue keep the look the app paints', () => {
-    expect(['pva', 'milk', 'hot', 'glitter', 'thread'].map(glueMatter)).toEqual(['glue-dry', 'glue-wet', 'glue-hot', undefined, undefined]);
+  it('glue and tape have a word of their own; duct tape keeps the look the app paints', () => {
+    expect(['pva', 'milk', 'hot', 'glitter', 'thread'].map(glueMatter)).toEqual(['glue-dry', 'glue-wet', 'glue-hot', 'glue-glitter', undefined]);
     expect(['clear', 'masking', 'washi', 'duct', 'electrical', undefined].map(tapeMatter)).toEqual(['tape-clear', 'tape-masking', 'tape-washi', undefined, undefined, undefined]);
   });
 

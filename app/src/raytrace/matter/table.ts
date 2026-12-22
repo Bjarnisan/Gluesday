@@ -23,7 +23,7 @@ export interface PaperMatter {
 /** Glue and tape: what lets light through. */
 export interface ClearMatter {
   /** clear: a body that says how thick it is (uv.x mm, uv.y mm to its outline). film: a strip with the app's picture on it. */
-  kind: 'clear' | 'film';
+  kind: 'clear' | 'film' | 'dye' | 'wax' | 'chips' | 'gel';
   ior: number;
   /** Lost per mm, by colour. */
   eat: [number, number, number];
@@ -41,7 +41,7 @@ export interface ClearMatter {
   crepe: number;
 }
 export type PaperId = 'woolly' | 'plain' | 'card' | 'cotton' | 'pulp' | 'coated';
-export type ClearId = 'glue-dry' | 'glue-wet' | 'glue-hot' | 'tape-clear' | 'tape-masking' | 'tape-washi';
+export type ClearId = 'glue-dry' | 'glue-wet' | 'glue-hot' | 'tape-clear' | 'tape-masking' | 'tape-washi' | 'ink-felt' | 'ink-wax' | 'glitter' | 'glue-glitter';
 export type MatterId = PaperId | ClearId;
 
 export const CLEAR: Record<ClearId, ClearMatter> = {
@@ -53,12 +53,18 @@ export const CLEAR: Record<ClearId, ClearMatter> = {
   /** Creped paper soaked in gum: it scatters, so nothing below is sharp, and no skin throws light back. */
   'tape-masking': { kind: 'film', ior: 1.45, eat: [0, 0, 0], milk: 0, rough: 0.36, touch: 0, relief: 0, spread: 0.9, thick: 0.13, crepe: 1 },
   'tape-washi': { kind: 'film', ior: 1.45, eat: [0, 0, 0], milk: 0.6, rough: 0.34, touch: 0, relief: 1, spread: 0.35, thick: 0.08, crepe: 0.05 },
+  /** Drawn on the paper. Felt tip soaks in. Crayon, pencil and paint lie on top (their picture and skin say how thick and how shiny). */
+  'ink-felt': { kind: 'dye', ior: 1, eat: [0, 0, 0], milk: 0, rough: 1, touch: 0, relief: 0, spread: 0, thick: 0.01, crepe: 0 },
+  'ink-wax': { kind: 'wax', ior: 1.45, eat: [0, 0, 0], milk: 0, rough: 0.2, touch: 0, relief: 1, spread: 0, thick: 0.02, crepe: 0 },
+  /** Poured glitter (thick: how wide a flake is), and flakes in clear glue. */
+  glitter: { kind: 'chips', ior: 1, eat: [0, 0, 0], milk: 0, rough: 0, touch: 0, relief: 0, spread: 0, thick: 0.36, crepe: 0 },
+  'glue-glitter': { kind: 'gel', ior: 1.47, eat: [0.05, 0.05, 0.05], milk: 0.05, rough: 0.05, touch: 1, relief: 0, spread: 0, thick: 0, crepe: 0 },
 };
 const isClear = (m: MatterId): m is ClearId => m in CLEAR;
 /** Of a layer of tape. Duct and electrical tape: only their surface is known. */
 export const tapeMatter = (tape: string | undefined): ClearId | undefined => (tape === 'clear' || tape === 'masking' || tape === 'washi' ? `tape-${tape}` : undefined);
 /** Of a body of glue (three/scene3d/glueMesh.ts GlueMesh.look). */
-export const glueMatter = (look: string): ClearId | undefined => (look === 'pva' ? 'glue-dry' : look === 'milk' ? 'glue-wet' : look === 'hot' ? 'glue-hot' : undefined);
+export const glueMatter = (look: string): ClearId | undefined => (look === 'pva' ? 'glue-dry' : look === 'milk' ? 'glue-wet' : look === 'hot' ? 'glue-hot' : look === 'glitter' ? 'glue-glitter' : undefined);
 
 export const MATTER: Record<PaperId, PaperMatter> = {
   /** Construction paper: long, barely pressed, unevenly dyed groundwood. */
@@ -89,14 +95,14 @@ export function matterOf(paper: string, side: 'front' | 'back' | 'wall'): PaperI
 /** Floats per material in the photo shader's own table (body.ts Matter). */
 export const MATTER_FLOATS = 12;
 /** One row per material: kind, optical depth, free way mm, layer of the mat; relief, dye, gloss, f0; offset of the mat, wall, spread of its heights, unused.
- *  Clear matter: kind 2 or 3, index, milk per mm, roughness; absorption per mm, share that touches; relief, spread, thickness, crepe. */
+ *  Clear matter: kind 2 to 7, index, milk per mm, roughness; absorption per mm, share that touches; relief, spread, thickness, crepe. */
 export function matterRows(materials: readonly RtMaterial[], layers: readonly PaperMatter['mat'][]): Float32Array<ArrayBuffer> {
   const out = new Float32Array(Math.max(1, materials.length) * MATTER_FLOATS);
   materials.forEach((m, k) => {
     if (!m.matter) return;
     if (isClear(m.matter)) {
       const c = CLEAR[m.matter];
-      out.set([c.kind === 'clear' ? 2 : 3, c.ior, c.milk, c.rough, ...c.eat, c.touch, c.relief, c.spread, c.thick, c.crepe], k * MATTER_FLOATS);
+      out.set([{ clear: 2, film: 3, dye: 4, wax: 5, chips: 6, gel: 7 }[c.kind], c.ior, c.milk, c.rough, ...c.eat, c.touch, c.relief, c.spread, c.thick, c.crepe], k * MATTER_FLOATS);
       return;
     }
     const q = MATTER[m.matter];

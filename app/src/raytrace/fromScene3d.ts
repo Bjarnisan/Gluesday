@@ -194,11 +194,13 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
     const material: RtMaterial = { color: [1, 1, 1], texture: tex(film.tex), transmit: 0, thicknessMm, roughness: 0.6, f0: 0, tooth: 0, film: { crop: film.crop, shadow } };
     // (the painted relief of tape and glue is in their colour already)
     if (film.skin) material.skin = { texture: tex(film.skin), relief: ink ? 'own' : o.tape?.has(s.layerId ?? '') ? 'tape' : 'painted', metal: s.layerId && o.tape?.get(s.layerId) === 'duct' ? DUCT_METAL : 0 };
+    // (dye takes from the light what it takes from a sheet of this colour: inkFilm)
+    if (ink && photo) Object.assign(material, film.skin ? { matter: 'ink-wax' } : { matter: 'ink-felt', color: ink.under });
     if (!ink && s.layerId) Object.assign(material, { matter: tapeMatter(o.tape?.get(s.layerId)), grain: o.tapeTurn?.get(s.layerId) });
     if (!ink && s.layerId && o.glitter?.has(s.layerId)) {
       const [x0, , x1] = s.material.decal!.rect;
       material.skin = { texture: tex(flakeSkin(film.tex, cw * (x1 - x0))), relief: 'painted' };
-      material.metal = LOOSE_METAL;
+      material.metal = LOOSE_METAL; material.matter = 'glitter';
     }
     const shifted = (by: (i: number) => number): Float32Array => front.positions.map((v, i) => v + by(i));
     out.push({ ...front, uvs, positions: step ? shifted((i) => (i % 3 === 2 ? step * FILM_STEP : 0)) : front.positions, indices, material: materials.push(material) - 1 });
