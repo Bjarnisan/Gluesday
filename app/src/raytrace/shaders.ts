@@ -340,7 +340,7 @@ ${photo(CLEAR_MEET)}        let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c
       let wo = -d; let look = surfaceAt(m, p, uv, nOut, ng, wo, b, h.t);
       ${v} s = look.s; let ns = s.n; let col = look.col;
       if (b == 0u && P.tilted < 0.5 && P.c2 > 0.0) { away = vec3f((p.xy - vec2f(P.c0, P.c1)) / P.c2 * select(1.0, /*PRINT_CURL*/ 1.12, m.extra.w > 0.0), 0.0); soft = m.extra.w > 0.0; }
-      if (b == 0u) { sA += vec4f(col * thr, p.z); sN += vec4f(ns, 0.0); }
+      if (b == 0u) { sA += vec4f(col * thr${photo(' / fair')}, p.z); sN += vec4f(ns, 0.0); }
 
       ${v} up = p - ng * min(P.sink, m.thickness * 0.5); ${v} down = p - ng * (m.thickness * 0.5);
 ${photo(BODY_STEP)}

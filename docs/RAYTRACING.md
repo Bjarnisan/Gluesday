@@ -355,6 +355,8 @@ times a live one.
 - **The noise filter** treats two colours on one sheet as an edge (`COLOUR_EDGE`). Without it a red line grew along the tree's trunk.
   And it fits how light follows the slope of the paper in each neighbourhood (`RELIEF_FIT`), so relief stays and only the rest is smoothed.
   Before, 200 samples kept 1/4 of the fine tooth but 3/5 of the lumps; now both are within 5 % of 1600 samples without a filter.
+  What a sample's choice between mirror and see-through weighed is no colour, and is kept out of what the filter puts back (`fair`): the far rim
+  of dried glue was a dotted line.
 - **Colours**: a neighbouring fibre stops some light, which then takes on the dye twice. The dye is made paler by just that much
   (`STOPPED`), so that dyed and printed paper is as rich as in the live picture.
 
