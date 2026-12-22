@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { christmasEve, doorDay, normalizeAdvent, openOn, targetDay } from '../../model/advent';
+import { christmasEve, defaultAdvent, doorDay, normalizeAdvent, openOn, targetDay } from '../../model/advent';
+import { createProject } from '../../model/factory';
+import { packProject, unpackProject } from '../../project/zip';
 import { autoFill } from '../content';
 import { layoutDoors, overlap, type Box } from '../layout';
 import { wrapLines } from '../slips';
@@ -72,5 +74,14 @@ describe('what the program puts behind the doors', () => {
   it('wraps words and breaks a word too long for the slip', () => {
     expect(wrapLines('one two three', 7, (s) => s.length)).toEqual(['one two', 'three']);
     expect(wrapLines('abcdefghij', 4, (s) => s.length)).toEqual(['abcd', 'efgh', 'ij']);
+  });
+});
+
+describe('saved with the project', () => {
+  it('keeps the choices through a save and a load, and leaves the key off a card without them', () => {
+    const p = createProject();
+    expect(unpackProject(packProject(p, [])).project.advent).toBeUndefined();
+    p.advent = { ...defaultAdvent(p.id), date: '2027-03-09', doors: 7, behind: { '7': { kind: 'words', text: 'Look up.' }, '2': { kind: 'auto', shuffle: 2 } }, at: { '1': [0.25, 0.5] } };
+    expect(unpackProject(packProject(p, [])).project.advent).toEqual(p.advent);
   });
 });

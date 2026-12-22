@@ -17,16 +17,18 @@
 .advent-card g.on polygon, .advent-card g:focus-visible polygon { stroke: #ffd84d; stroke-width: 1.8; }
 .advent-card g.on circle { fill: #ffd84d; }
 .advent-when { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
-.advent-when label { display: flex; flex-direction: column; gap: 3px; }
+.advent-when label { display: flex; flex-direction: column; gap: 2px; }
+.advent-when .pk-dlg-hint { margin: 0; font-size: 0.8em; }
+.advent-right .advent-row .pk-btn { min-height: 0; }
 .advent-when input[type='date'] { font: inherit; padding: 5px 8px; border: 1px solid rgba(60, 40, 20, 0.45); border-radius: 4px; background: #fffdf6; color: #2a2118; }
 .advent-sheet { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; }
-.advent-tile { position: relative; height: 52px; padding: 2px; overflow: hidden; border: 1px solid rgba(60, 40, 20, 0.35); border-radius: 3px; background: #fffaf0; color: #2a2118; font: inherit; font-size: 10px; line-height: 1.1; cursor: pointer; display: flex; align-items: flex-end; justify-content: center; text-align: center; }
+.advent-tile { position: relative; height: 42px; padding: 2px; overflow: hidden; border: 1px solid rgba(60, 40, 20, 0.35); border-radius: 3px; background: #fffaf0; color: #2a2118; font: inherit; font-size: 10px; line-height: 1.1; cursor: pointer; display: flex; align-items: flex-end; justify-content: center; text-align: center; }
 .advent-tile b { position: absolute; left: 3px; top: 1px; font-size: 13px; z-index: 1; text-shadow: 0 0 3px #fffaf0, 0 0 3px #fffaf0; }
 .advent-tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .advent-tile.mine { background: #e2f2d5; }
 .advent-tile.on { outline: 3px solid #c8403a; outline-offset: -1px; }
 .advent-tile-auto { opacity: 0.6; }
-.advent-tile-words { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.advent-tile-words { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .advent-editor { display: flex; flex-direction: column; gap: 8px; min-height: 118px; }
 .advent-editor h3 { margin: 0; display: flex; gap: 10px; align-items: baseline; }
 .advent-photo { height: 64px; border: 3px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); }

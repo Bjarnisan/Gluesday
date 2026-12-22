@@ -22,7 +22,7 @@ import { surpriseSnips } from '../snowflake/surprise';
 import { autoFill, type Auto } from './content';
 import { rng, type Box, type DoorPlan } from './layout';
 import { buildAdventPage, pageName, type PageData, type PageDoor } from './page';
-import { canGoBehind } from './pieces';
+import { canGoBehind, picturesOf } from './pieces';
 import { keepClear, outlineBox, planDoors, skillOf } from './plan';
 import { PEEK, PEEKED, REFUSALS, drawSlip, loadHand } from './slips';
 
@@ -172,7 +172,7 @@ function print(p: Project, from: Pick<ImageLayer, 'sourceAssetId' | 'maskAssetId
 /** What a door holds in the end: the owner's choice while it still exists, else the program's. */
 function choiceFor(p: Project, b: Behind | undefined): Behind | undefined {
   if (b?.kind === 'photo' && !p.assets[b.assetId]?.width) return undefined;
-  if (b?.kind === 'piece' && !p.layers.some((l) => l.id === b.layerId && canGoBehind(l))) return undefined;
+  if (b?.kind === 'piece' && !p.layers.some((l) => l.id === b.layerId && canGoBehind(p, l))) return undefined;
   return b;
 }
 
@@ -186,7 +186,7 @@ interface Inside {
 function inside(card: Engine, p: Project, doors: DoorPlan[], k: number, s: AdventSettings, feast: boolean): Inside {
   const day: Layer[] = [];
   const lit: Layer[] = [];
-  const photos = p.layers.filter((l): l is ImageLayer => l.kind === 'image' && l.visible && !l.behind);
+  const photos = picturesOf(p);
   const auto = autoFill({ seed: s.seed, doors: doors.length, feast, pictures: photos.length > 0, shuffled: (n) => (s.behind[n]?.kind === 'auto' ? (s.behind[n] as { shuffle: number }).shuffle : 0) });
   const out: Inside['doors'] = [];
   for (const d of doors) {

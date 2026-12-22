@@ -12,7 +12,7 @@ import { useStore } from '../../state/store';
 import { Button, ChoiceChips, Dialog, DialogCloseButton, Select, Spinner, StickyNote, TextArea } from '../../ui/kit';
 import { AUTO_WORDS, autoFill, type AutoKind } from '../content';
 import { movedBox, overlap, type Box, type DoorPlan } from '../layout';
-import { canGoBehind } from '../pieces';
+import { canGoBehind, picturesOf } from '../pieces';
 import { keepClear, planDoors } from '../plan';
 import { ADVENT_ABOUT, ManyDoors, editAdvent, useMakeAdvent } from './SendAdvent';
 import './advent.css';
@@ -70,8 +70,8 @@ export default function AdventDialog() {
   }, [clear, settings.doors, settings.seed, settings.at, project.layers, project.pieceDefaults]);
   const doors = typeof plan === 'string' ? [] : plan;
 
-  const photos = project.layers.filter((l) => l.kind === 'image' && l.visible && !l.behind);
-  const pieces = project.layers.filter(canGoBehind);
+  const photos = picturesOf(project);
+  const pieces = project.layers.filter((l) => canGoBehind(project, l));
   const feast = isChristmas(target);
   const auto = autoFill({ seed: settings.seed, doors: settings.doors, feast, pictures: photos.length > 0, shuffled: (n) => (settings.behind[n]?.kind === 'auto' ? (settings.behind[n] as { shuffle: number }).shuffle : 0) });
 
@@ -188,7 +188,7 @@ export default function AdventDialog() {
     >
       <div className="advent-dialog">
         <div className="advent-left">
-          <div className="advent-card" style={{ aspectRatio: `${W} / ${H}`, width: `min(100%, calc(min(52vh, 460px) * ${W / H}))` }}>
+          <div className="advent-card" style={{ aspectRatio: `${W} / ${H}`, width: `min(100%, calc(min(46vh, 460px) * ${W / H}))` }}>
             {preview ? <img src={preview} alt="Your card" draggable={false} /> : <Spinner label="Ruling the doors…" />}
             <svg ref={svg} viewBox={`0 0 ${W} ${H}`} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setDrag(null)}>
               {doors.map((d) => {
@@ -212,6 +212,9 @@ export default function AdventDialog() {
             </button>
           )}</p>
           {typeof plan === 'string' && <p className="pk-dlg-error">{plan}</p>}
+          <StickyNote seed="advent-honest" color="#f7f0dd">
+            <span className="advent-note">{ADVENT_ABOUT}</span>
+          </StickyNote>
         </div>
         <div className="advent-right">
           <div className="advent-when">
@@ -271,9 +274,6 @@ export default function AdventDialog() {
               ))}
             {error && <p className="pk-dlg-error">{error}</p>}
           </div>
-          <StickyNote seed="advent-honest" color="#f7f0dd">
-            <span className="advent-note">{ADVENT_ABOUT}</span>
-          </StickyNote>
         </div>
       </div>
     </Dialog>
