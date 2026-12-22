@@ -38,6 +38,7 @@ export function paperDetailOf(p: PaperPbr, seed: number): RtPaper {
     lightFibres: p.lightFibres * 0.5, // (as in three/material/index.ts)
     darkFlecks: p.darkFlecks,
     fleckTint: p.fleckTint,
+    cavity: p.cavity,
     crumple: { tileMm: CRUMPLE_CELLS * p.crumpleMm, slope: p.crumpleSlope },
     seed: ((seed >>> 0) % 9973) / 9973,
   };
