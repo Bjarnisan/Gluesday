@@ -982,7 +982,7 @@ describe('tape: thickness table and edge fibres', () => {
     expect(tapeThicknessMm('masking')).toBe(0.13);
   });
 
-  it('long-edge fuzz: masking and washi (washi also long kozo hairs), duct a light fuzz, clear film a very faint glint, electrical vinyl none', () => {
+  it('long-edge fuzz: masking and washi (washi also long kozo hairs), clear film a very faint glint, duct and electrical none (factory-cut sides)', () => {
     expect(TAPE_EDGE_FIBRES.clear.L).toBeNull();
     expect(TAPE_EDGE_FIBRES.clear.S!.perMm).toBeLessThanOrEqual(1);
     expect(TAPE_EDGE_LOOK.clear!.opacity).toBeLessThanOrEqual(0.15);
@@ -994,37 +994,34 @@ describe('tape: thickness table and edge fibres', () => {
     expect(TAPE_EDGE_FIBRES.masking.S!.perMm).toBeLessThanOrEqual(4);
     expect(TAPE_EDGE_FIBRES.washi.L).not.toBeNull();
     expect(TAPE_EDGE_FIBRES.washi.L!.lenMax).toBe(1);
-    expect(TAPE_EDGE_FIBRES.duct.S!.perMm).toBeLessThanOrEqual(2);
+    expect(TAPE_EDGE_FIBRES.duct).toEqual({ S: null, L: null });
+    expect(TAPE_EDGE_LOOK.duct).toBeNull();
   });
 
-  it('the look (owner answer fibres-tape-edges): duct threads WHITE, strongly bent, little lean; masking and washi paper colour; clear much fainter than the rest', () => {
-    expect(TAPE_EDGE_LOOK.duct!.colour).toBe('white');
-    expect(TAPE_EDGE_LOOK.duct!.bend).toBeGreaterThanOrEqual(2 * EF_BEND_S);
-    expect(TAPE_EDGE_LOOK.duct!.maxAng).toBeLessThanOrEqual(0.3);
+  it('the look (owner answer fibres-tape-edges): masking and washi paper colour; clear much fainter than the rest', () => {
     for (const k of ['masking', 'washi'] as const) {
       expect(TAPE_EDGE_LOOK[k]!.colour).toBe('paper');
       expect(TAPE_EDGE_LOOK[k]!.maxAng).toBeGreaterThanOrEqual(0.7);
     }
     expect(TAPE_EDGE_LOOK.clear!.opacity).toBeLessThan(0.25 * TAPE_EDGE_LOOK.masking!.opacity);
-    for (const k of ['clear', 'masking', 'washi', 'duct'] as const) {
+    for (const k of ['clear', 'masking', 'washi'] as const) {
       const r = TAPE_EDGE_FIBRES[k];
       expect(tapeEdgeReachMm(k)).toBeGreaterThan(Math.max(r.S!.lenMax, r.L ? r.L.lenMax : 0));
       expect(tapeEdgeReachMm(k)).toBeLessThan(1.5); // inside the tape quad margin (3.2 mm)
     }
   });
 
-  it('the #defines a tape program gets carry the table exactly; electrical has none (no code)', () => {
+  it('the #defines a tape program gets carry the table exactly; electrical and duct have none (no code)', () => {
     expect(tapeEdgeDefinesGlsl('electrical')).toBe('#define TEF_ON 0');
+    expect(tapeEdgeDefinesGlsl('duct')).toBe('#define TEF_ON 0');
     const def = (k: TapeKind, n: string) => Number(tapeEdgeDefinesGlsl(k).match(new RegExp(`#define ${n} ([\\d.]+)`))![1]);
     expect(def('masking', 'TEF_PERMM')).toBe(3);
     expect(def('masking', 'TEF_PL')).toBe(0);
     expect(def('washi', 'TEF_PERMM')).toBe(2.8);
     expect(def('washi', 'TEF_PL')).toBeCloseTo(0.8 / 2.8, 3);
     expect(def('washi', 'TEF_L_LMAX')).toBe(1);
-    expect(def('duct', 'TEF_WHITE')).toBe(1);
+    expect(def('clear', 'TEF_WHITE')).toBe(1);
     expect(def('masking', 'TEF_WHITE')).toBe(0);
-    expect(def('duct', 'TEF_BEND_S')).toBe(TAPE_EDGE_LOOK.duct!.bend);
-    expect(def('duct', 'TEF_ANG')).toBe(TAPE_EDGE_LOOK.duct!.maxAng);
   });
 
   it('the capsule text a tape program includes is the piece shader\'s own (the same helper text), with only its own constants', () => {
