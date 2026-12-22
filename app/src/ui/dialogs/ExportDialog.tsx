@@ -11,6 +11,7 @@ import { isWhiteCard } from '../../export/bare';
 import { openingChoice, openExportOn } from '../../export/opening';
 import { canCopy, canShare, copyPicture, download, fmtBytes, makeFile, previewBlob, printPlan, safeName, shareFile, type MadeFile } from '../../export/run';
 import { SendFilm } from '../../film/ui/SendFilm';
+import { ENVELOPE_ABOUT, ENVELOPE_MAIL, SendEnvelope } from '../../envelope/ui/SendEnvelope';
 import { Button, ChoiceChips, Dialog, DialogCloseButton, Field, Slider, Spinner, StickyNote, TextArea, TextInput, Toggle } from '../kit';
 import { LevelScope } from '../level/LevelScope';
 import { Setting } from '../level/Setting';
@@ -36,7 +37,7 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
   const [choice, setChoice] = useState<ExportChoice | null>(first);
   const [last, setLast] = useState<ExportChoice>(first ?? 'send');
   const [changed, setChanged] = useState<Partial<ExportOptions>>({});
-  const [what, setWhat] = useState<'picture' | 'film'>('picture');
+  const [what, setWhat] = useState<'picture' | 'film' | 'envelope'>('picture');
   const [stage, setStage] = useState<string | null>(null);
   const [result, setResult] = useState<{ url: string; file: string; size: number } | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -158,6 +159,9 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
   const title = CHOICES.find((c) => c.id === choice)?.title;
   // the making-of film has its own button and its own save link: the picture's settings give way to it
   const film = choice === 'send' && what === 'film';
+  const envelope = choice === 'send' && what === 'envelope';
+  // (both make their own file with their own button)
+  const own = film || envelope;
   // at home the card goes to the printer; a file is the other way
   const home = choice === 'home';
   const whole = !!plan?.zip;
@@ -177,8 +181,8 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
             <Button variant="plain" onClick={() => setChoice(null)} disabled={!!stage} title="Choose again what it is for">
               Back
             </Button>
-            {(result || film) && <DialogCloseButton variant="plain">Done</DialogCloseButton>}
-            {!film && (
+            {(result || own) && <DialogCloseButton variant="plain">Done</DialogCloseButton>}
+            {!own && (
               <Button variant={home ? 'plain' : 'primary'} icon={home ? undefined : 'download'} size={home ? undefined : 'lg'} onClick={() => void doExport()} disabled={!!stage}>
                 {result ? 'Export again' : `Export ${whole ? 'ZIP' : FORMAT_NAME[plan.options.format]}`}
               </Button>
@@ -192,7 +196,7 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
         )
       }
     >
-      <LevelScope id="dialog:export" title="Export" level="simple" contains={choice && isPrint(choice) ? 'file type, size and camera look' : 'file type, size, table and camera look'} recap={plan && !film ? exportRecap(plan) : undefined}>
+      <LevelScope id="dialog:export" title="Export" level="simple" contains={choice && isPrint(choice) ? 'file type, size and camera look' : 'file type, size, table and camera look'} recap={plan && !own ? exportRecap(plan) : undefined}>
         {!plan || !choice || !options ? (
           <Setting level="simple">
             <h3 className="pk-exp-question">What is it for?</h3>
@@ -218,7 +222,8 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
                     />
                   )}
                 </div>
-                <p className="pk-dlg-hint pk-exp-what">{film ? 'The film ends on your card. It is made on this computer and stays here until you send it.' : describePlan(project, plan)}</p>
+                <p className="pk-dlg-hint pk-exp-what">{film ? 'The film ends on your card. It is made on this computer and stays here until you send it.' : envelope ? ENVELOPE_ABOUT : describePlan(project, plan)}</p>
+                {envelope && <p className="pk-dlg-hint pk-exp-what">{ENVELOPE_MAIL}</p>}
               </div>
             </div>
             <div className="pk-export-form">
@@ -226,12 +231,12 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
               {choice === 'send' && (
                 <Setting level="simple">
                   <div className="pk-field-label pk-np-label">What to send</div>
-                  <ChoiceChips<'picture' | 'film'> ariaLabel="What to send" value={what} onChange={setWhat} columns={2} options={[{ value: 'picture', label: 'A picture' }, { value: 'film', label: 'A film of making it', hint: 'A short stop-motion film of your card being made' }]} />
+                  <ChoiceChips<'picture' | 'film' | 'envelope'> ariaLabel="What to send" value={what} onChange={setWhat} columns={1} options={[{ value: 'picture', label: 'A picture' }, { value: 'film', label: 'A film of making it', hint: 'A short stop-motion film of your card being made' }, { value: 'envelope', label: 'In an envelope they tear open', hint: 'A web page file: your card arrives as post' }]} />
                 </Setting>
               )}
-              {film ? (
+              {own ? (
                 <Setting level="simple">
-                  <SendFilm />
+                  {film ? <SendFilm /> : <SendEnvelope />}
                 </Setting>
               ) : (
               <>

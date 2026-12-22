@@ -1,4 +1,4 @@
-/** EXPERIMENT (envelope): a very small WebGL2 renderer. Every thing on the table is a lit grid of paper with a shadow map. */
+/** The envelope page's own very small WebGL2 renderer: every thing on the table is a lit grid of paper with a shadow map. */
 export type V3 = [number, number, number];
 
 export interface Vert {
@@ -153,7 +153,7 @@ export class Renderer {
   private at: V3 = [0, 0, 0];
   private fov = 0.5;
 
-  constructor(readonly canvas: HTMLCanvasElement, noise: HTMLCanvasElement) {
+  constructor(readonly canvas: HTMLCanvasElement, noise: HTMLCanvasElement, private shadowSize = 2048) {
     const gl = canvas.getContext('webgl2', { antialias: true, preserveDrawingBuffer: true });
     if (!gl) throw new Error('This card needs WebGL2.');
     this.gl = gl;
@@ -172,7 +172,7 @@ export class Renderer {
     });
     this.depth = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, this.depth);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, 2048, 2048);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, shadowSize, shadowSize);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     this.fbo = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
@@ -200,7 +200,7 @@ export class Renderer {
     return p;
   }
 
-  texture(src: HTMLCanvasElement, repeat = false): WebGLTexture {
+  texture(src: HTMLCanvasElement | HTMLImageElement, repeat = false): WebGLTexture {
     const gl = this.gl;
     const t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t);
@@ -262,7 +262,7 @@ export class Renderer {
     };
     // shadow pass
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
-    gl.viewport(0, 0, 2048, 2048);
+    gl.viewport(0, 0, this.shadowSize, this.shadowSize);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.useProgram(this.shadowProg);
     gl.uniformMatrix4fv(gl.getUniformLocation(this.shadowProg, 'vp'), false, lvp);

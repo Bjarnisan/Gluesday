@@ -1,10 +1,10 @@
 /**
- * EXPERIMENT (envelope): the tear that follows the hand. The crack advances along the envelope; where it goes comes from the
+ * The envelope page: the tear that follows the hand. The crack advances along the envelope; where it goes comes from the
  * hand, the paper grain (which pulls it back to the straight), a low wander, and, when the pull is too fast, a dive. The two
- * edges (outline and end of the printed skin) come from cut/tornLine.ts (team/edge-sim).
+ * edges (outline and end of the printed skin) come from cut/tornLine.ts.
  */
-import { coreGap, fibreSkips } from '../cut/tornLine';
-import { mulberry32 } from '../util/random';
+import { coreGap, fibreSkips } from '../../cut/tornLine';
+import { mulberry32 } from '../../util/random';
 
 /** Column width of the envelope mesh (mm). */
 export const DS = 0.45;
@@ -53,7 +53,8 @@ export class Tear {
   /** Move the crack to column `to`. `want` = height the hand asks for, `speed` = pull speed in mm/s. */
   advance(to: number, want: number, speed: number): void {
     this.yank = Math.max(this.yank, speed);
-    const rough = Math.min(1, Math.max(0, (speed - 230) / 320));
+    // (a God-like hand never pulls too fast)
+    const rough = this.skill >= 1 ? 0 : Math.min(1, Math.max(0, (speed - 230) / 320));
     while (this.tip < Math.min(to, this.n)) {
       const i = this.tip++;
       // the grain is along x: the crack likes to run straight and only slowly turns towards the hand
