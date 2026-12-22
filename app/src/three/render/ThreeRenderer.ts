@@ -76,8 +76,39 @@ interface Sum {
   used: number;
 }
 
+type GlObject = 'Texture' | 'Framebuffer' | 'Buffer' | 'VertexArray' | 'Renderbuffer';
+
+/**
+ * three.js on the app's context, and the undo of what its constructor makes: WebGLRenderer.dispose() leaves the empty textures of
+ * its state tracker and three scratch framebuffers behind (r188), which on a shared context would pile up with every switch.
+ */
+export function threeOn(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext): { three: THREE.WebGLRenderer; free: () => void } {
+  const undo: (() => void)[] = [];
+  const spied: (() => void)[] = [];
+  const own = gl as unknown as Record<string, unknown>;
+  for (const kind of ['Texture', 'Framebuffer', 'Buffer', 'VertexArray', 'Renderbuffer'] as GlObject[]) {
+    const name = `create${kind}`;
+    const real = own[name] as (() => object | null) | undefined;
+    if (!real) continue;
+    const had = Object.prototype.hasOwnProperty.call(own, name);
+    own[name] = () => {
+      const o = real.call(gl);
+      if (o) undo.push(() => (own[`delete${kind}`] as (x: object) => void).call(gl, o));
+      return o;
+    };
+    spied.push(() => (had ? (own[name] = real) : delete own[name]));
+  }
+  try {
+    const three = new THREE.WebGLRenderer({ canvas, context: gl, antialias: false, alpha: false, preserveDrawingBuffer: true });
+    return { three, free: () => undo.splice(0).forEach((f) => f()) };
+  } finally {
+    spied.forEach((f) => f());
+  }
+}
+
 export class ThreeRenderer extends Renderer implements EngineRenderer {
   private three: THREE.WebGLRenderer;
+  private freeThree: () => void;
   private builder = new SceneBuilder();
   private lights = new SampledLights();
   private sheets = new SheetSet(this.lights.u);
@@ -106,7 +137,9 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
 
   constructor(private host: RenderModeHost) {
     super(host.kit, createGluePass(host.kit));
-    this.three = new THREE.WebGLRenderer({ canvas: host.canvas, context: host.gl, antialias: false, alpha: false, preserveDrawingBuffer: true });
+    const made = threeOn(host.canvas, host.gl);
+    this.three = made.three;
+    this.freeThree = made.free;
     this.three.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.three.toneMapping = THREE.NoToneMapping;
     this.three.autoClear = false;
@@ -458,6 +491,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.blend.quad.geometry.dispose();
     this.three.dispose();
     this.three.resetState();
+    this.freeThree();
     super.dispose();
   }
 }
