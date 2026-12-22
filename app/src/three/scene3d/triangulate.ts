@@ -44,7 +44,11 @@ export function clipRing(r: Ring, x0: number, y0: number, x1: number, y1: number
   return pts;
 }
 
-/** Takes out needles and slits thinner than `wide` (mm): paper has none, and a picture of the outline never shows them. */
+/**
+ * Takes out needles and slits thinner than `wide` (mm): paper has none, and a picture of the outline never shows them. A needle runs out
+ * and back to the same place (under 8 degrees). A blunter point is a real one, however thin its last bit: cut or torn sides have
+ * corners close to the tip, and measured from there the tip of a star is thin too.
+ */
 export function dropNeedles(r: Ring, wide = 0.04): Ring {
   const p = r.slice();
   for (let i = 0, still = 0; p.length > 3 && still < p.length; ) {
@@ -53,7 +57,7 @@ export function dropNeedles(r: Ring, wide = 0.04): Ring {
     const ux = t[0] - a[0], uy = t[1] - a[1], vx = b[0] - t[0], vy = b[1] - t[1];
     const lu = Math.hypot(ux, uy), lv = Math.hypot(vx, vy);
     // it turns back on itself, and the shorter side ends close to the longer one
-    const back = ux * vx + uy * vy < -0.9 * lu * lv && Math.abs(ux * vy - uy * vx) / Math.max(lu, lv, 1e-9) < wide;
+    const back = ux * vx + uy * vy < -0.99 * lu * lv && Math.abs(ux * vy - uy * vx) / Math.max(lu, lv, 1e-9) < wide;
     if (back) {
       p.splice(i % n, 1);
       i = (i + n - 1) % n % p.length;
