@@ -9,14 +9,18 @@
  */
 import type { ReactNode } from 'react';
 import { useLevel } from './levelStore';
+import { useScopeInfo } from './scopeContext';
 import { useInterfaceLevel } from './useInterfaceLevel';
 import './level.css';
 
 export function PeekLink(props: { scope: string; children: ReactNode }) {
   const { level } = useInterfaceLevel();
   const open = useLevel((s) => s.peeked.has(props.scope));
-  // the link is for a hidden cause: at All, or once the chip is open, the cause is on screen already
+  const here = useScopeInfo();
+  // the link is for a hidden cause: at All, once the chip is open, or when it is the section's only extra setting (then its
+  // row is shown instead of a chip), the cause is on screen already
   if (level === 'all' || open) return null;
+  if (here && here.id === props.scope && here.summary.lone && !here.showChip) return null;
   return (
     <button type="button" className="lv-peek-link" data-level-peek-link={props.scope} onClick={() => useLevel.getState().peek(props.scope, true)}>
       {props.children}

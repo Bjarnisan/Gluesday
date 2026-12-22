@@ -3,6 +3,7 @@ import { useStore } from '../../state/store';
 import { APP_LOGO_SEED, APP_NAME, Button, CutoutTitle, Dialog, DialogCloseButton, Icon, Kbd, StickyNote, type IconName } from '../kit';
 import { STYLES } from '../../model/styles';
 import { openReferenceLibrary } from '../references/ReferenceLibrary';
+import { LEVEL_KEY, LEVEL_KEY_HELP } from '../level/wording';
 import './dialogs.css';
 
 const styleList = (() => {
@@ -34,6 +35,7 @@ const KEYS: [string, string][] = [
   ['Ctrl+G / Ctrl+Shift+G', 'Group the picked pieces / ungroup them'],
   ['Click again / Alt+click', 'Pick one piece inside a group'],
   ['Alt+Shift+→ / Alt+Shift+←', 'Put the picked pieces in a group / take them out'],
+  [LEVEL_KEY, LEVEL_KEY_HELP],
   ['Alt / F10', 'Open the menus with the keyboard'],
 ];
 
@@ -77,6 +79,11 @@ export function AboutDialog() {
           </li>
         ))}
       </ol>
+      {/* help, not settings: this dialog is the same in Simple and in All settings (A14) */}
+      <p className="pk-about-levels">
+        <b>Simple and All settings:</b> the panels start out simple, with the settings that change the card most. A “more settings” button opens the rest of a section, and the All settings switch at the top shows
+        everything. Nothing is lost when a setting is hidden: it keeps its value and still shapes the card.
+      </p>
       <div className="pk-about-bottom">
         <div className="pk-about-keys">
           <div className="pk-field-label">Keyboard</div>

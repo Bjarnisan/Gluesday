@@ -80,6 +80,7 @@ layout(location=0) out vec4 o_color;
 
 uniform vec2 u_texSize;
 uniform float u_pieceScale;   // canvas px per texel
+uniform vec2 u_tilt;          // [LIGHT R-11] micro-tilt of this piece: slope added to its normal (canvas space; 0 = flat, the card)
 uniform vec4 u_pieceRotV;     // texel-space direction -> canvas direction (column-major mat2)
 #define u_pieceRot mat2(u_pieceRotV.xy, u_pieceRotV.zw)
 uniform float u_pxPerMm;      // canvas px per mm
@@ -376,13 +377,16 @@ void main() {
   if (u_surfA.w > 0.0) col *= 1.0 - smoothstep(0.45, 0.68, pf.m) * u_surfA.w * vec3(0.8, 1.0, 1.3);
   // (d) cold-press cavities: a touch darker under any light (inter-reflection), +-2.4% max
   col *= 1.0 + (ps.cell - 0.5) * min(u_surfH.w, 0.05);
+  // (e) cavities of the tooth: soft light reaches the bottom of a pore less than its rim, so the relief stays readable where no
+  //     lamp rakes it (PAP-12); a few tenths of a percent on smooth stock, never more than 3 %
+  col *= 1.0 - clamp(ps.cav * 0.5, -0.03, 0.03) * u_amb;
 
   // ---------------- printed back side: show-through, and on folded-back flaps ----------------
   vec3 backT = vec3(1.0);
 #ifndef PIECE_LEAN
   if (u_backPrint > 0 && (u_showThr > 0.001 || flap > 0.001)) {
-    // seen through the sheet the print is scattered over ~0.4 mm; on a folded-back flap it is sharp
-    backT = backPrintT(pmm, max(pixMm, mix(0.4, 0.05, flap)), u_backPrint);
+    // seen through the sheet the print spreads by about the sheet's thickness (PAP-24); on a folded-back flap it is sharp
+    backT = backPrintT(pmm, max(pixMm, mix(2.5 * u_thick, 0.05, flap)), u_backPrint);
     col *= mix(vec3(1.0), backT, u_showThr * (1.0 - flap));
   }
 #endif
@@ -584,7 +588,8 @@ void main() {
 #endif
   if (flap > 0.001) {
     // a folded-back flap: the back layer on top of the front one (KM two-layer composite)
-    vec3 backLin = kmScale(toLin(u_backC), exp((pf.f - 0.5) * 2.0 * u_surfA.x)) * backT;
+    // (a dyed-through sheet, u_backC.x < 0, has the same colour on its back: the piece's own, or the bare sheet under a print)
+    vec3 backLin = (u_backC.x < 0.0 ? (dyedLook ? col : paperLin) : kmScale(toLin(u_backC), exp((pf.f - 0.5) * 2.0 * u_surfA.x))) * backT;
     vec3 Tb = kmT(backLin, paperLin, vec3(1.0), true);
     vec3 Rb = kmR0(backLin, Tb);
     vec3 den = max(vec3(1.0) - Rb * col, vec3(0.05));
@@ -741,7 +746,7 @@ void main() {
   col *= 1.0 - dust.y;
 
   // ---------------- normal & lighting ----------------
-  vec2 gC = u_pieceRot * grad;
+  vec2 gC = u_pieceRot * grad + u_tilt;                             // [LIGHT R-11]
   vec3 N = normalize(vec3(-gC, 1.0));
   N = normalize(N + vec3(nOutC * bevel, 0.0));
   float hTop = u_baseH + u_thick + hgt;
@@ -768,7 +773,7 @@ void main() {
   vec3 impSpec = u_Lcol * u_int * u_lnorm * mix(vec3(1.0), clamp(col * 2.0, 0.0, 1.0), u_metal) * gloss
                * (scr * u_bow.w * 0.12 + fp * 0.01);
   // diffuse light sees the relief smoothed by the sheet's lateral light diffusion (u_surfHd = MTF x u_surfH)
-  vec2 gCd = u_pieceRot * (grad + ps.gd - ps.g);
+  vec2 gCd = u_pieceRot * (grad + ps.gd - ps.g) + u_tilt;           // [LIGHT R-11]
   vec3 Nd = normalize(normalize(vec3(-gCd, 1.0)) + vec3(nOutC * bevel, 0.0));
   float backW = clamp(0.35 + F.a * u_liftMm / 0.8, 0.0, 1.0) * (1.0 - flap);   // lifted / curled parts get light through the back
   Rig rg;
@@ -855,7 +860,7 @@ void main() {
     vec4 hbr = textureLod(u_hread, fuv, 0.0);
     float gap = clamp(u_baseH + F.a * u_liftMm - hbr.r / max(hbr.a, 1e-3), 0.0, 20.0);
     float gT = smoothstep(0.1, 1.2, gap);
-    float rpx = min(u_frostMax, 0.15 + 1.2 * u_thick + u_sssMm + 0.3 * gap) * u_pxPerMm * u_scale;
+    float rpx = min(u_frostMax, 1.2 * u_thick + 0.3 * gap) * u_pxPerMm * u_scale;
     vec3 below;
     if (u_Tw < 0.25 || rpx < 1.25) {
       below = toLin(textureLod(u_below, fuv, 0.0).rgb);

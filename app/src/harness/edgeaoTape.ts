@@ -7,6 +7,7 @@
  * Pure (model/factory only): the harness scene and the gate scripts (a page evaluate in the app) build the SAME card.
  * Layout is in millimetres (card 148 x 80, 300 dpi).
  */
+import { tapeLaid } from '../glue/tapeSkill';
 import { createProject, createShapeLayer, createTapeLayer } from '../model/factory';
 import { captureFinish, captureFor } from '../model/capture';
 import { isScenePresetId, presetLighting } from '../model/scene';
@@ -104,6 +105,9 @@ export function buildTapeStrip(o: TapeStripOptions = {}): Project {
     t.widthMm = o.width ?? s.w;
     t.color = COLORS[s.kind];
     t.pattern = 0;
+    // The gates measure at the NOMINAL edges (cx +- width / 2), so the strips are laid by a God-like hand: dead straight, no
+    // taper, no wrinkles. Without this the card's default skill bends the long edges by up to about 0.5 mm (glue/tapeSkill.ts).
+    t.laid = tapeLaid(1);
     t.look = { ...t.look, glue: { ...t.look.glue, lift: 0 } };
     layers.push(t);
     if (o.over) {

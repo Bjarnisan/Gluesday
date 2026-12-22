@@ -79,6 +79,11 @@ describe('the open guard in openProjectBytes (DOC-022)', () => {
     expect(s.dirty).toBe(true);
     expect(s.loaded.offset).toBe(-1);
     expect(armedOpenGuard()).toBeNull();
+    // redoing the left-out change is the file's state again (DOC-062)
+    s.redo();
+    expect(useStore.getState().dirty).toBe(false);
+    useStore.getState().undo();
+    expect(useStore.getState().dirty).toBe(true);
     // the second open of the same card is plain again
     await openProjectBytes(bytes, { savedName: 'Gamma' });
     expect(ui.asked).toHaveLength(1);

@@ -70,7 +70,11 @@ export interface UiTheme {
   chipShadow: string;
 }
 
-const SHADOW = 'drop-shadow(0 1px 1px rgba(20, 10, 0, 0.32)) drop-shadow(0 5px 7px rgba(20, 10, 0, 0.26))';
+/**
+ * Shadow of a sheet: its thickness (a hard edge in the paper's shaded colour, 1 px right and 1.5 px down at every size) and the soft
+ * shadow it casts. Two filters, as before.
+ */
+const sheetShadow = (edge: string, cast: string) => `drop-shadow(1px 1.5px 0 ${edge}) drop-shadow(${cast})`;
 const CHIP_SHADOW = 'drop-shadow(0 1px 0.6px rgba(20, 10, 0, 0.35)) drop-shadow(0 2px 3px rgba(20, 10, 0, 0.22))';
 
 export const UI_THEMES: UiTheme[] = [
@@ -125,7 +129,7 @@ export const UI_THEMES: UiTheme[] = [
     textures: { paper: 'kraft', chip: 'cardstock', desk: 'wood' },
     edges: { main: 'cut', tornChance: 0.45, amp: 4, skew: 2.5, chipAmp: 2.2 },
     tape: 'masking',
-    sheetShadow: SHADOW,
+    sheetShadow: sheetShadow('#8f6f49', '0 5px 7px rgba(20, 10, 0, 0.3)'),
     chipShadow: CHIP_SHADOW,
   },
   {
@@ -180,7 +184,7 @@ export const UI_THEMES: UiTheme[] = [
     textures: { paper: 'construction', chip: 'construction', desk: 'cutting-mat' },
     edges: { main: 'cut', tornChance: 0.12, amp: 6, skew: 4, chipAmp: 3 },
     tape: 'clear',
-    sheetShadow: 'drop-shadow(0 1px 1px rgba(0, 20, 10, 0.35)) drop-shadow(0 4px 6px rgba(0, 20, 10, 0.25))',
+    sheetShadow: sheetShadow('#c9bfa4', '0 4px 6px rgba(0, 20, 10, 0.25)'),
     chipShadow: CHIP_SHADOW,
   },
   {
@@ -234,7 +238,7 @@ export const UI_THEMES: UiTheme[] = [
     textures: { paper: 'newsprint', chip: 'notepad', desk: 'toner' },
     edges: { main: 'cut', tornChance: 0.55, amp: 3.5, skew: 3, chipAmp: 2 },
     tape: 'clear',
-    sheetShadow: 'drop-shadow(0 1px 1px rgba(0, 0, 0, 0.5)) drop-shadow(0 4px 6px rgba(0, 0, 0, 0.4))',
+    sheetShadow: sheetShadow('#b3ad9c', '0 4px 6px rgba(0, 0, 0, 0.4)'),
     chipShadow: 'drop-shadow(0 1px 0.6px rgba(0, 0, 0, 0.45)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.3))',
   },
   {
@@ -287,7 +291,7 @@ export const UI_THEMES: UiTheme[] = [
     textures: { paper: 'cardstock', chip: 'cardstock', desk: 'linen' },
     edges: { main: 'deckle', tornChance: 0.0, amp: 3, skew: 1.5, chipAmp: 1.8 },
     tape: 'washi',
-    sheetShadow: 'drop-shadow(0 1px 1px rgba(0, 15, 5, 0.4)) drop-shadow(0 5px 8px rgba(0, 15, 5, 0.32))',
+    sheetShadow: sheetShadow('#c9b995', '0 5px 8px rgba(0, 15, 5, 0.32)'),
     chipShadow: CHIP_SHADOW,
   },
   {
@@ -340,7 +344,7 @@ export const UI_THEMES: UiTheme[] = [
     textures: { paper: 'dark', chip: 'dark', desk: 'felt' },
     edges: { main: 'torn', tornChance: 1, amp: 3.5, skew: 2, chipAmp: 2.2 },
     tape: 'silver',
-    sheetShadow: 'drop-shadow(0 1px 1px rgba(0, 0, 0, 0.6)) drop-shadow(0 5px 8px rgba(0, 0, 0, 0.5))',
+    sheetShadow: sheetShadow('#6a7aa3', '0 5px 8px rgba(0, 0, 0, 0.5)'),
     chipShadow: 'drop-shadow(0 1px 0.6px rgba(0, 0, 0, 0.6)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.4))',
   },
   {
@@ -394,7 +398,7 @@ export const UI_THEMES: UiTheme[] = [
     textures: { paper: 'aged', chip: 'aged', desk: 'cork' },
     edges: { main: 'cut', tornChance: 0.3, amp: 3, skew: 2, chipAmp: 1.8 },
     tape: 'pin',
-    sheetShadow: 'drop-shadow(0 1px 1px rgba(40, 20, 5, 0.4)) drop-shadow(0 5px 7px rgba(40, 20, 5, 0.32))',
+    sheetShadow: sheetShadow('#bfae86', '0 5px 7px rgba(40, 20, 5, 0.32)'),
     chipShadow: 'drop-shadow(0 1px 0.6px rgba(40, 20, 5, 0.38)) drop-shadow(0 2px 3px rgba(40, 20, 5, 0.24))',
   },
 ];

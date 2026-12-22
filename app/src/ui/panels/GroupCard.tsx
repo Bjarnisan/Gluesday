@@ -57,7 +57,7 @@ export function GroupCard(props: { project: Project; selection: readonly ID[] })
     if (!s.group || s.groupPieces < 2) return null;
     const group = s.group;
     return (
-      <div className="pp-ingroup">
+      <div className="pp-ingroup" data-level-chrome="link">
         <span>{T.inGroup(group.name)}</span>
         <button type="button" className="pp-ingroup-link" title={T.pickWholeTitle} onClick={() => st().select(deepMembers(st().project, group.id))}>
           {T.pickWhole}

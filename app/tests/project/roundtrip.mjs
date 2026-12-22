@@ -2,9 +2,9 @@
 /**
  * End-to-end save -> load round trip of a card project in the real app (headless Edge).
  *
- *   node tests/project/roundtrip.mjs [--headed] [--shots <dir>]
+ *   node tests/project/roundtrip.mjs [--base <url>] [--headed] [--shots <dir>]
  *
- * Requires the Vite dev server on http://localhost:5173. Uses the app's own modules through
+ * Requires the Vite dev server on http://localhost:5173 (or --base). Uses the app's own modules through
  * Vite (dynamic import in the page), so it tests the same code the UI runs:
  *   1. in-memory zip round trip (buildProjectZip -> openProjectBytes): document + every asset byte
  *   2. browser download (downloadProjectFile) -> "Open file..." in the Open dialog (file chooser)
@@ -24,9 +24,12 @@ const args = process.argv.slice(2);
 const headed = args.includes('--headed');
 const shotsIdx = args.indexOf('--shots');
 const SHOTS = shotsIdx >= 0 ? args[shotsIdx + 1] : null;
-// --app: run inside the full app (http://localhost:5173/); default: the project test bench page,
+// --base <url>: the dev server to test (default http://localhost:5173; another checkout may own that port).
+const baseIdx = args.indexOf('--base');
+const SERVER = new URL(baseIdx >= 0 ? args[baseIdx + 1] : 'http://localhost:5173');
+// --app: run inside the full app; default: the project test bench page,
 // which only loads the project/IO modules (robust while other areas are mid-edit).
-const BASE = args.includes('--app') ? 'http://localhost:5173/' : 'http://localhost:5173/tests/project/index.html';
+const BASE = new URL(args.includes('--app') ? '/' : '/tests/project/index.html', SERVER).href;
 const TMP = join(tmpdir(), `gluesday-rt-${Date.now()}`);
 // where the local backend keeps saved cards (default CCC_PROJECTS_DIR)
 const PROJECTS_DIR = process.env.CCC_PROJECTS_DIR || join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'projects');
@@ -44,7 +47,7 @@ const check = (cond, name, detail) => (cond ? ok(name) : fail(name, detail));
 const browser = await chromium.launch({ channel: 'msedge', headless: !headed, args: ['--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-unsafe-swiftshader'] });
 const context = await browser.newContext({ viewport: { width: 1500, height: 950 }, acceptDownloads: true });
 // Cut the Vite HMR websocket: other agents edit files constantly and full reloads would wipe the page state mid-test.
-await context.routeWebSocket(/:5173/, () => {});
+await context.routeWebSocket(new RegExp(`:${SERVER.port}(?!\\d)`), () => {});
 const page = await context.newPage();
 // generous timeouts: other agents keep the machine (CPU + GPU) busy while this runs
 page.setDefaultTimeout(60000);
@@ -150,7 +153,7 @@ async function makeSampleProject() {
     const dep = await assets.putAsset(new Blob([depBytes], { type: 'application/x-gluesday-glitter' }), 'glitter', 'glitter.glitter', {}, depId);
     p.assets[dep.id] = dep;
     const glitter = {
-      id: 'l_glitter_rt', kind: 'glitter', v: 1, name: 'Glitter', visible: true, locked: false,
+      id: 'l_glitter_rt', kind: 'glitter', v: 2, name: 'Glitter', visible: true, locked: false,
       transform: { x: 0, y: 0, rotation: 0, scale: 1, flipX: false }, elevationMm: 0, opacity: 1, look: {}, seed: 4242,
       depositId: depId, inks: ['gold'], seq: 2, stats: { held: 1200, stray: 30, seam: 12, offCard: 800 },
       actions: [

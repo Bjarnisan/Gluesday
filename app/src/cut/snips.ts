@@ -222,9 +222,9 @@ export function snipParams(o: SnipParamInput): SnipParams {
     sigmaR: J([1, 0.8, 0.6, 0.3, 0.12, 0.08, 0.05]) * rf,
     kinkSigma: J([20, 18, 16, 13, 12, 11, 10]) * DEG,
     // the skilled hand's regrip trace (owner: Master = small but visible imperfections; God-like none, J scales to 0)
-    kinkP: J([0, 0, 0, 0, 1, 1, 0.85]),
+    kinkP: J([0, 0, 0, 0, 0.21, 0.16, 0.12]), // skill model E.1.6
     kinkPhi: J([0, 0, 0, 0, 12.5, 16, 14.5]) * DEG,
-    regripTag: J([0, 0, 0, 0, 1, 0.35, 0.04]),
+    regripTag: J([0, 0, 0, 0, 0.1, 0.04, 0.01]),
     tagMm: L([0.5, 0.5, 0.5, 0.5, 0.4, 0.48, 0.45]),
     // the hand trace (x h: none at God-like)
     // (sizes sit at the top of each level's calibrated deviation band: visible at Master, still a skilled hand)
@@ -1196,9 +1196,9 @@ export function executeRing(o: ExecOpts): ExecRing {
       X, Y, NX, NY, U, corner, pxPerMm: mm, seed: o.seed,
       // a small loop is snipped round in short straight strokes
       strokeMm: hole ? Math.min(p.traceStroke, P / 7) : p.traceStroke,
-      sigmaMm: (lettering ? 0.4 : 1) * (hole ? Math.min(0.7 * p.traceSigma, 0.06 * holeRmm) : p.traceSigma * sizeK),
+      sigmaMm: (lettering ? 0.4 + 5 * Math.max(0, 0.4 - p.ladder) : 1) * (hole ? Math.min(0.7 * p.traceSigma, 0.06 * holeRmm) : p.traceSigma * sizeK),
       // (a drawn line under the blade is followed closely; a margin is judged by eye and wanders)
-      flat: (lettering ? 0.4 : 1) * (hole ? Math.min(0.42, 1.4 * p.traceFlat) : p.traceFlat),
+      flat: (lettering ? 0.4 + 5 * Math.max(0, 0.4 - p.ladder) : 1) * (hole ? Math.min(0.42, 1.4 * p.traceFlat) : p.traceFlat),
       minStrokes: hole ? 6 : 5,
     });
   }
@@ -1866,7 +1866,8 @@ export function executeRing(o: ExecOpts): ExecRing {
     }
   }
   // (a lip folded over a thin letter stroke reads as a bite out of the letter: pictures and shapes only)
-  if (p.lipPer100 > 0 && !lettering) {
+  // (a small child's letters keep them: unreadable there is believable)
+  if (p.lipPer100 > 0 && (!lettering || p.ladder < 0.25)) {
     const sL = hash32(o.seed, S_LIP);
     const cells = Math.ceil(P / 50);
     for (let c = 0; c < cells; c++) {

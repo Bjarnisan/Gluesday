@@ -29,7 +29,7 @@ export function StickerSection(props: { layer: ImageLayer | ShapeLayer }) {
   const s = layer.sticker;
   const change = (patch: Partial<StickerAttr>, label: string, coalesce?: string) => setSticker(layer.id, { ...(s ?? DEFAULT_STICKER), ...patch }, label, coalesce);
   return (
-    <Section title="Sticker" id="sticker" level="all" className="pp-sticker">
+    <Section title="Sticker" id="sticker" level="all" sectionChanged={!!s} className="pp-sticker">
       <Setting level="more" changed={!!s}>
         <Toggle
           label="Die-cut sticker"
