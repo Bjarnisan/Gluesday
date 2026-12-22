@@ -122,7 +122,8 @@ const LayerRow = memo(function LayerRow(props: RowProps) {
   const shown = l.name || KIND_LABEL[l.kind];
   const styleId = useStore((s) => s.project.styleId);
   const pieceDefaults = useStore((s) => s.project.pieceDefaults);
-  const hold = pieceHold({ styleId, pieceDefaults }, l);
+  const editMode = useStore((s) => s.project.editMode);
+  const hold = pieceHold({ styleId, pieceDefaults, editMode }, l);
   // DOC-098: in For keeps, a glued piece that would probably tear through when lifted wears a small badge (a number: cheap to select)
   const tug = useStore((s) => {
     if (s.project.editMode !== 'keeps' || (l.kind !== 'image' && l.kind !== 'text' && l.kind !== 'shape')) return 0;
@@ -549,7 +550,7 @@ export function LayersPanel() {
                       data-state="closing"
                       data-testid="layer-row-ghost"
                       aria-hidden="true"
-                      {...({ inert: '' } as object)}
+                      inert
                       style={{ ['--lp-depth' as string]: row.depth } as React.CSSProperties}
                     >
                       <span className="lp-name-text">{row.name || (row.kind === 'group' ? 'Group' : '')}</span>

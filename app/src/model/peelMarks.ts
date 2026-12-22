@@ -15,6 +15,7 @@ import { GLUE_TYPES } from './glues';
 import { peelStrength } from './glueCure';
 import { hashSeed, mulberry32 } from '../util/random';
 import { layerScaleXY } from '../engine/layerGeometry';
+import { estimateLines } from './textWrap';
 
 /** DOC-132: a card keeps at most this many peel marks (the faintest go first). */
 export const PEEL_MAX = 1000;
@@ -146,10 +147,9 @@ export function pieceFootprint(layer: Layer, dpi: number): PeelFootprint | null 
     w = layer.width * sx * mm;
     h = layer.height * sy * mm;
   } else if (layer.kind === 'text') {
-    const lines = layer.text.split('\n');
-    const longest = Math.max(1, ...lines.map((l) => l.length));
+    const { longest, lines } = estimateLines(layer);
     w = longest * layer.sizeMm * 0.75 * sx;
-    h = (1 + (lines.length - 1) * layer.lineSpacing) * layer.sizeMm * 1.4 * sy;
+    h = (1 + (lines - 1) * layer.lineSpacing) * layer.sizeMm * 1.4 * sy;
   } else return null;
   if (!(w > 0) || !(h > 0)) return null;
   return { x: t.x * mm, y: t.y * mm, rotation: t.rotation, w, h };

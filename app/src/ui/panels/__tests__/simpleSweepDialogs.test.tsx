@@ -129,19 +129,19 @@ describe('Dialogs (UI-87)', () => {
     expect(exportRecap({ w: 3000, h: 4200, inches: '5.0 × 7.0 in', double: true, quality: 0.85 })).toBe('3000 × 4200 px (double size), prints at 5.0 × 7.0 in, JPEG quality 85%');
   });
 
-  it('New card: name, size, style and Start cutting are basic at both levels; paper, your own photo and the start mode are behind the chip (budget 7, firstcard.mjs)', () => {
+  it('New card: name, your own photo, size, style and Start cutting are basic at both levels; paper and the start mode are behind the chip (budget 8, firstcard.mjs)', () => {
     for (const level of ['simple', 'all'] as const) {
       const h = at(level, <NewProjectDialog />);
-      for (const l of ['Card name', 'Card size', 'Style', 'Start cutting']) expect(h.includes(l), `${l} at ${level}`).toBe(true);
+      for (const l of ['Card name', 'Start from my own photo', 'Card size', 'Style', 'Start cutting']) expect(h.includes(l), `${l} at ${level}`).toBe(true);
     }
-    // moved behind the chip to bring the dialog under its ceiling of 7 controls; All settings still shows them
+    // moved behind the chip to keep the dialog under its ceiling; All settings still shows them (the photo start is out: the owner asked)
     const s = at('simple', <NewProjectDialog />);
     const a = at('all', <NewProjectDialog />);
-    for (const l of ['Card paper', 'Start from my own photo…', 'New cards start in']) {
+    for (const l of ['Card paper', 'New cards start in']) {
       expect(s.includes(l), `${l} hidden at Simple`).toBe(false);
       expect(a.includes(l), `${l} at All settings`).toBe(true);
     }
-    expect(moreByScope(a)['dialog:new-card']).toBeGreaterThanOrEqual(3);
+    expect(moreByScope(a)['dialog:new-card']).toBeGreaterThanOrEqual(2);
   });
 });
 

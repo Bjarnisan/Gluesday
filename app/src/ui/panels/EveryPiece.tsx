@@ -18,6 +18,7 @@ import { Setting } from '../level/Setting';
 import { ovrLabel, Section, Stops } from './controls';
 import {
   DEFAULT_TITLE,
+  DRY_START_NOTE,
   EVERY_PIECE_INTRO,
   EVERY_PIECE_RESET_HINT,
   EVERY_PIECE_TITLE,
@@ -40,7 +41,8 @@ function resetDefaults(): void {
   if (!hasPieceDefaults(st().project.pieceDefaults)) return;
   st().updateProject(
     (d) => {
-      delete d.pieceDefaults;
+      if (d.pieceDefaults?.dryStart) d.pieceDefaults = { dryStart: true };
+      else delete d.pieceDefaults;
     },
     { label: "Default skill and attachment: the style's own" },
   );
@@ -130,7 +132,7 @@ export function EveryPieceSection(props: { project: Project }) {
           options={GLUE_TYPES.map((g) => ({ value: g.id, label: GLUE_SHORT[g.id], swatch: glueSwatch(g.id), hint: `${g.name}: ${g.description}` }))}
           onChange={(v) => setPieceDefault('glueType', v)}
         />
-        <p className="pp-desc sp-every-note">{glueNote}</p>
+        <p className="pp-desc sp-every-note">{glueNote}{d?.dryStart && !glueSet ? ` ${DRY_START_NOTE}` : ''}</p>
         {glueOwn > 0 && <OwnLine field="glueType" n={glueOwn} />}
       </Setting>
     </Section>

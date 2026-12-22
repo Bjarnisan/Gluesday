@@ -19,6 +19,7 @@ import { useMenuUi } from './menuStore';
 import * as A from './actions';
 import { EDIT_MODES, EDIT_MODE_NAME, EDIT_MODE_TIP } from '../../state/mode';
 import { cardMode } from '../panels/holdState';
+import { startCardFromPhoto } from '../dialogs/photoStart';
 import { useToolPrefs } from '../panels/toolPrefs';
 import { requestEditMode } from './ModeSwitch';
 import { tidyItems, wholeDeskItem } from '../../desk/ui/actions';
@@ -64,6 +65,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
     case 'file':
       return [
         { id: 'new', label: 'New card…', icon: 'file', accel: 'Ctrl+Alt+N', action: A.newProject },
+        { id: 'newphoto', label: 'New card from my own photo…', icon: 'image', action: () => void startCardFromPhoto(), hint: 'A new card the shape of your photo, with the photo printed on it. You can crop it.' },
         { id: 'open', label: 'Open…', icon: 'open', accel: 'Ctrl+O', action: A.openProjectDialog, hint: 'Open a card saved in the projects folder' },
         { id: 'sep1', label: '', separator: true },
         { id: 'save', label: 'Save', icon: 'save', accel: 'Ctrl+S', action: () => void A.save(), hint: 'Keeps the card with all photos, cut-outs and references' },

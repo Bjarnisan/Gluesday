@@ -17,6 +17,8 @@ import { getCutTool } from '../../model/cutTools';
 import { getPaperType } from '../../model/papers';
 import { isOverridden } from '../../model/look';
 import { letteringName } from '../../model/factory';
+import { cardWidthMm, wasArranged } from '../../model/textWrap';
+import { measureLettering, measureNow, type LetteringSize } from '../../fonts/measure';
 import { mmToPx, pxToMm } from '../../model/units';
 import { openCuttingMat } from '../ai/actions';
 import { getAssetMeta } from '../../assets/assetStore';
@@ -188,10 +190,24 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
     return () => clearTimeout(t);
   }, [focusReq]);
 
-  const setText = (v: string) =>
+  // how it is set on the card: lines (long text breaks by itself) and width, for the note below
+  const [size, setSize] = useState<LetteringSize | null>(null);
+  useEffect(() => {
+    let live = true;
+    void measureLettering(project, layer).then((s) => live && setSize(s));
+    return () => {
+      live = false;
+    };
+  }, [project, layer]);
+  const tooWide = !!size && size.widthMm > cardWidthMm(project) + 0.5;
+
+  const setText = (v: string) => {
+    // lettering the owner has moved or resized before it ever needed a second line does not start breaking by itself
+    const stopWrap = wasArranged(layer) && measureNow(project, layer)?.lines === layer.text.split('\n').length;
     edit(
       layer,
       (l) => {
+        if (stopWrap) delete l.wrap;
         const old = l.text;
         const autoName = !l.name || l.name === letteringName(old) || l.name === (old.split('\n')[0].slice(0, 24) || 'Lettering');
         l.letterColors = remapLetterColors(old, v, l.letterColors);
@@ -201,13 +217,14 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
       'Edit text',
       'text',
     );
+  };
 
   const swatches = [...new Set([...style.palette, ...CHRISTMAS_SWATCHES])];
   const font = getFont(layer.fontId);
 
   // what the "Font" backing gives for this font: the colour row shows only when a backing is actually cut
   const effBacking = layer.backing === 'font' ? (font.defaults?.backing ?? 'none') : layer.backing;
-  const multiLine = layer.text.includes('\n');
+  const multiLine = layer.text.includes('\n') || (size?.lines ?? 1) > 1;
 
   // order (plan 1.7): the text box first (the beginner's primary input), then measured impact: Letter height above
   // the (tall) font grid, the font, Line spacing, Letter spacing, Align (only with several lines), Wonkiness
@@ -218,6 +235,11 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
         <div ref={box} className="pp-textbox">
           <TextArea value={layer.text} rows={Math.min(5, Math.max(2, layer.text.split('\n').length + 1))} placeholder="Type your text…" onChange={setText} />
         </div>
+        {tooWide && (
+          <p className="pp-desc pp-too-wide" role="status">
+            This is wider than the card. Make the Letter height smaller, or split a very long word.
+          </p>
+        )}
         </Setting>
         <Setting level="simple">
         <Slider label="Letter height" fx="letterHeight" value={layer.sizeMm} min={3} max={80} step={0.5} format={mm} hint="Cap height of the letters on the card" onChange={(v) => edit(layer, (l) => void (l.sizeMm = v), 'Letter size', 'size')} />

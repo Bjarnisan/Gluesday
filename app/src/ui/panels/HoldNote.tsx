@@ -7,16 +7,17 @@
  */
 import type { Layer, Project } from '../../model/types';
 import { fixInPlace, loosen } from '../../state/pieceDefaults';
-import { isStickable, pieceHold } from './holdState';
+import { isStickable, moveNote, pieceHold } from './holdState';
+import { storedMode } from '../../state/mode';
 
-export function HoldNote({ project, layers }: { project: Pick<Project, 'styleId' | 'pieceDefaults'>; layers: Layer[] }) {
+export function HoldNote({ project, layers }: { project: Pick<Project, 'styleId' | 'pieceDefaults' | 'editMode'>; layers: Layer[] }) {
   if (!layers.length) return null;
   const stickable = layers.filter(isStickable);
   const ids = stickable.map((l) => l.id);
   const loose = stickable.filter((l) => pieceHold(project, l).kind === 'loose').length;
   const fixBtn =
     loose > 0 ? (
-      <button type="button" className="pp-hold-btn" data-testid="fix-in-place" title="Stick the piece down where it is: glue, tape or foam as the style says. It stops moving freely." onClick={() => fixInPlace(ids)}>
+      <button type="button" className="pp-hold-btn" data-testid="fix-in-place" title="Stick the piece down where it is: glue, tape or foam as the style says." onClick={() => fixInPlace(ids)}>
         Fix in place
       </button>
     ) : stickable.length > 0 ? (
@@ -29,7 +30,7 @@ export function HoldNote({ project, layers }: { project: Pick<Project, 'styleId'
     return (
       <div className={`pp-hold pp-hold-${h.kind}`} title={h.tip} data-testid="hold-note" data-level-chrome="status">
         <b>{h.text}</b>
-        <span className="pp-hold-sub">{h.kind === 'loose' ? ' · dry fit: just laid down, nothing sticks it' : isStickable(layers[0]) ? ' · stuck down' : ''}</span>
+        <span className="pp-hold-sub">{h.kind === 'loose' ? ' · just laid down, nothing holds it' : isStickable(layers[0]) ? ` · ${moveNote(storedMode(project)).short}` : ''}</span>
         {isStickable(layers[0]) && <span className="pp-hold-sub"> (change under "Stuck down with")</span>}
         {fixBtn}
       </div>
@@ -37,8 +38,8 @@ export function HoldNote({ project, layers }: { project: Pick<Project, 'styleId'
   }
   if (!stickable.length) return null;
   return (
-    <div className="pp-hold" title="Loose = a dry fit: laid down, nothing sticks it. Everything else is stuck down with glue, tape or foam pads." data-testid="hold-note" data-level-chrome="status">
-      <b>{loose === 0 ? 'All stuck down' : loose === stickable.length ? 'All loose (dry fit)' : `${loose} loose, ${stickable.length - loose} stuck down`}</b>
+    <div className="pp-hold" title="Loose = laid down, nothing holds it. Everything else is held by glue, tape or foam pads." data-testid="hold-note" data-level-chrome="status">
+      <b>{loose === 0 ? 'All held' : loose === stickable.length ? 'All loose' : `${loose} loose, ${stickable.length - loose} held`}</b>
       {loose > 0 && loose < stickable.length ? (
         <>
           <button type="button" className="pp-hold-btn" data-testid="fix-in-place" onClick={() => fixInPlace(ids)}>

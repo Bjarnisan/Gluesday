@@ -252,6 +252,11 @@ export interface TextLayer extends LayerBase {
   /** Die-cut sticker (model/sticker.ts): every letter becomes its own die-cut sticker piece. Absent = not a sticker. */
   sticker?: StickerAttr;
   text: string; // may contain \n
+  /**
+   * Lines break at spaces past `caps` cap heights (model/textWrap.ts). Set on lettering as it is added; `x`, `y` and
+   * `sizeMm` remember where and how big it was then. Absent: only the typed line breaks.
+   */
+  wrap?: { caps: number; x: number; y: number; sizeMm: number };
   fontId: string;
   /** Cap height in mm. */
   sizeMm: number;
@@ -859,6 +864,8 @@ export interface PieceDefaults {
   skill?: number;
   /** Replaces look.glue.type of the style (also its per-kind values) for pieces that follow. */
   glueType?: GlueTypeId;
+  /** The card started as a dry fit: a piece is Loose until fixed in place (not a choice of the owner's). */
+  dryStart?: true;
 }
 
 /** What a lifted piece left on the card: torn paper fibres, dried glue, or a pale scar where tape / foam sat. */
