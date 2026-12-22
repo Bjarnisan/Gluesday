@@ -90,6 +90,11 @@ describe('View menu', () => {
       'Animate removing pieces', // DOC-163
       'Lively paper', // DOC-161
       '—',
+      'Standard',
+      '3D paper',
+      'Ray traced',
+      'Tilt the card',
+      '—',
       'Fit card | Ctrl+0',
       'Show the whole desk',
       'Zoom in | Ctrl++',

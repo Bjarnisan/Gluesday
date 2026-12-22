@@ -20,6 +20,7 @@ import { useMenuUi } from './menuStore';
 import * as A from './actions';
 import { ARRANGE_HINT, arrangeCard, canArrange } from '../../state/arrange';
 import { EDIT_MODES, EDIT_MODE_NAME, EDIT_MODE_TIP } from '../../state/mode';
+import { useRenderMode } from '../../state/renderMode';
 import { cardMode } from '../panels/holdState';
 import { startCardFromPhoto } from '../dialogs/photoStart';
 import { useToolPrefs } from '../panels/toolPrefs';
@@ -62,6 +63,10 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
   const cutLines = useStore((s) => s.ui.showCutLines);
   const renderOn = useStore((s) => s.ui.renderOn);
   const handCursors = useToolPrefs((s) => s.handCursors);
+  const rendererWanted = useRenderMode((s) => s.wanted);
+  const canOrbit = useRenderMode((s) => s.status.canOrbit);
+  const tilted = useRenderMode((s) => !!s.orbit);
+  const rendererProblems = useRenderMode((s) => s.problems);
   const desk = useStore((s) => s.project.desk);
   const opening = useStore((s) => s.project.opening);
   const motion = useMotionSettings();
@@ -173,6 +178,8 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         A.handCursorsMenuItem(handCursors),
         appLook,
         ...motionMenuItems(motion),
+        { id: 'sepr', label: '', separator: true },
+        ...A.rendererMenuItems({ wanted: rendererWanted, canOrbit, tilted, problems: rendererProblems }),
         { id: 'sep', label: '', separator: true },
         { id: 'fit', label: 'Fit card', icon: 'fit', accel: 'Ctrl+0', action: A.zoomFit },
         wholeDeskItem({ desk }),

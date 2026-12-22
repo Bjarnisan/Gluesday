@@ -1,0 +1,15 @@
+﻿<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" href="data:," />
+    <title>Paper material debug</title>
+    <style>html, body { margin: 0; background: #444; color: #eee; font: 12px sans-serif; } canvas { display: block; }</style>
+  </head>
+  <body>
+    <script type="module">
+      if (new URLSearchParams(location.search).has('real')) import('/src/three/material/debug/real.ts');
+      else import('/src/three/material/debug/debug.ts');
+    </script>
+  </body>
+</html>

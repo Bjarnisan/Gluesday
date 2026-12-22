@@ -29,6 +29,7 @@ import { glueLocalBox, hitGlueStrokes, layerScaleXY, strokeOutline, type LocalBo
 import { tapeOutline, tapePose } from '../glue/tapePose';
 import { layerFootprints, layersOverlap, type Footprint } from './stacking';
 import { workingView } from './workingView';
+import { DEFAULT_RENDER_MODE, renderModeDef, type Availability, type EngineRenderer, type ExportQuality, type RenderModeId, type RenderModeModule, type RenderModeStatus, type RenderProgress } from './renderModes';
 import { gpuSlow, isViewScale, nextGpuBusy, targetViewScale, viewScale, type ViewMode } from '../render/viewRegion';
 
 /**
@@ -84,7 +85,7 @@ const SETTLE_MS = 150;
 /** Look animation: re-presents per second = 1000 / this (20 fps). */
 const LOOK_TICK_MS = 50;
 
-type WarmableRenderer = Renderer & { warmUp?: () => Promise<void> };
+type WarmableRenderer = EngineRenderer;
 
 export class Engine {
   /** Harness switches: boxStacking = the pre-R2 layer stacking by world bounding boxes (A/B renders only). */
@@ -96,7 +97,14 @@ export class Engine {
   private canvas: HTMLCanvasElement | null = null;
   private gl: WebGL2RenderingContext | null = null;
   private kit: GLKit | null = null;
-  private renderer: Renderer | null = null;
+  private renderer: EngineRenderer | null = null;
+  /** The render mode that draws (engine/renderModes.ts), the one being loaded, and why the last switch did not happen. */
+  private mode: RenderModeId = DEFAULT_RENDER_MODE;
+  private pendingMode: RenderModeId | null = null;
+  private modeError: string | null = null;
+  private modeToken = 0;
+  private modeListeners = new Set<(s: RenderModeStatus) => void>();
+  private lastModeStatus = '';
   private capturePrefetch = false;
   /** The glitter tool was used on this engine: a re-attached renderer (lost context) primes the glitter program again. */
   private glitterWanted = false;
@@ -132,6 +140,8 @@ export class Engine {
   private warming = false;
   private warmPromise: Promise<void> | null = null;
   private warmToken = 0;
+  /** Releases whoever waits for the warm-up of a renderer that is being dropped (its programs never finish). */
+  private endWarmUp: (() => void) | null = null;
   private lastStatus: EngineStatus = { warming: false, building: 0 };
   /** Pointers currently down anywhere in the window (slider / handle drags: builder burst previews; see listenPointers). */
   private pointersDown = new Set<number>();
@@ -176,14 +186,155 @@ export class Engine {
     this.canvas = canvas;
     this.gl = gl;
     this.kit = new GLKit(gl);
+    // a mode picked before the canvas was there (?renderer=, the remembered choice): the standard renderer is never built for it
+    const want = this.pendingMode;
+    this.pendingMode = null;
+    if (want && want !== DEFAULT_RENDER_MODE) {
+      this.builder.warm();
+      this.listenPointers();
+      this.warming = true;
+      this.emitStatus();
+      void this.setRenderMode(want); // it cannot run here: the standard renderer takes over
+      return;
+    }
+    this.mode = DEFAULT_RENDER_MODE;
     this.renderer = new Renderer(this.kit, createGluePass(this.kit));
     // piece workers load their modules while the shaders compile
     this.builder.warm();
     this.listenPointers();
-    this.startWarmUp(this.renderer as WarmableRenderer);
-    if (this.capturePrefetch) this.renderer.prefetchCapturePrograms();
+    this.startRenderer(this.renderer);
+  }
+
+  private startRenderer(r: EngineRenderer): void {
+    this.startWarmUp(r as WarmableRenderer);
+    if (this.capturePrefetch) r.prefetchCapturePrograms();
     if (this.glitterWanted) this.primeGlitter();
     this.requestRender();
+  }
+
+  // ---- render modes ----------------------------------------------------------------------------
+
+  /** Stops and frees the renderer that draws now, with its shader programs; the canvas and its context stay. */
+  private dropRenderer(): void {
+    if (this.settleTimer) clearTimeout(this.settleTimer);
+    this.settleTimer = 0;
+    if (this.lookTimer) clearTimeout(this.lookTimer);
+    this.lookTimer = 0;
+    if (this.gl && this.fence) this.gl.deleteSync(this.fence);
+    this.fence = null;
+    this.gpuBusy = 0;
+    this.lastFrameZoom = null;
+    this.lastFramePan = null;
+    this.lastResult = null;
+    this.cancelWarmUp();
+    this.warming = false;
+    this.renderer?.dispose();
+    this.renderer = null;
+    this.kit?.dispose();
+    this.kit = null;
+  }
+
+  private startStandard(): void {
+    if (!this.gl) return;
+    this.dropRenderer();
+    this.kit = new GLKit(this.gl);
+    this.renderer = new Renderer(this.kit, createGluePass(this.kit));
+    this.mode = DEFAULT_RENDER_MODE;
+    this.startRenderer(this.renderer);
+    this.emitStatus();
+    this.emitMode();
+  }
+
+  getRenderMode(): RenderModeId {
+    return this.mode;
+  }
+
+  /**
+   * Draws the same card with another renderer from now on (also exports). The old one keeps drawing until the new one is loaded and
+   * says it can run here; then its GPU memory is freed. The project, the piece builds, the view and the selection are not
+   * touched. The latest call wins. Before attach() it only notes the mode to start in.
+   */
+  async setRenderMode(id: RenderModeId): Promise<Availability> {
+    const token = ++this.modeToken;
+    this.modeError = null;
+    if (!this.canvas || !this.gl) {
+      this.pendingMode = id;
+      this.emitMode();
+      return { ok: true };
+    }
+    if (id === this.mode && this.renderer) {
+      this.pendingMode = null;
+      this.emitMode();
+      return { ok: true };
+    }
+    if (id === DEFAULT_RENDER_MODE) {
+      this.pendingMode = null;
+      this.startStandard();
+      return { ok: true };
+    }
+    this.pendingMode = id;
+    this.emitMode();
+    const canvas = this.canvas;
+    const gl = this.gl;
+    const fail = (reason: string): Availability => {
+      if (token === this.modeToken) {
+        this.pendingMode = null;
+        this.modeError = reason;
+        if (!this.renderer) this.startStandard();
+        this.emitMode();
+      }
+      return { ok: false, reason };
+    };
+    let mod: RenderModeModule;
+    let can: Availability;
+    try {
+      const def = renderModeDef(id);
+      if (!def) return fail('This renderer is not part of this version.');
+      mod = await def.load();
+      can = await mod.availability(gl);
+    } catch (e) {
+      console.error(`render mode ${id} failed to load`, e);
+      return fail('This renderer could not be loaded.');
+    }
+    if (token !== this.modeToken || this.canvas !== canvas) return { ok: false, reason: 'Another renderer was chosen meanwhile.' };
+    if (!can.ok) return fail(can.reason);
+    this.dropRenderer();
+    this.kit = new GLKit(gl);
+    try {
+      this.renderer = mod.create({ canvas, gl, kit: this.kit, requestRender: () => this.requestRender(), progressChanged: () => this.emitMode() });
+    } catch (e) {
+      console.error(`render mode ${id} failed to start`, e);
+      this.renderer = null;
+      return fail('This renderer could not start here.');
+    }
+    this.mode = id;
+    this.pendingMode = null;
+    this.startRenderer(this.renderer);
+    this.emitStatus();
+    this.emitMode();
+    return { ok: true };
+  }
+
+  getModeStatus(): RenderModeStatus {
+    return { mode: this.mode, pending: this.pendingMode, error: this.modeError, progress: this.modeProgress(), canOrbit: !!this.renderer?.renderOrbit };
+  }
+
+  onModeStatus(cb: (s: RenderModeStatus) => void): () => void {
+    this.modeListeners.add(cb);
+    return () => void this.modeListeners.delete(cb);
+  }
+
+  private modeProgress(): RenderProgress | null {
+    return this.renderer?.progress?.() ?? null;
+  }
+
+  private emitMode(): void {
+    if (!this.modeListeners.size) return;
+    const s = this.getModeStatus();
+    const k = JSON.stringify(s);
+    if (k === this.lastModeStatus) return;
+    this.lastModeStatus = k;
+    this.modeListeners.forEach((f) => f(s));
   }
 
   /**
@@ -252,17 +403,21 @@ export class Engine {
     this.unlistenPointers = null;
     this.pointersDown.clear();
     this.builder.setGesture(null);
-    this.warmToken++;
+    this.cancelWarmUp();
     if (this.warming) {
       this.warming = false;
       this.emitStatus();
     }
-    this.warmPromise = null;
     if (this.gl && this.fence) this.gl.deleteSync(this.fence);
     this.fence = null;
     this.lastFrameZoom = null;
     this.renderer?.dispose();
     this.renderer = null;
+    this.kit?.dispose();
+    this.modeToken++;
+    // (the same mode starts again on the next attach)
+    if (!this.pendingMode && this.mode !== DEFAULT_RENDER_MODE) this.pendingMode = this.mode;
+    this.mode = DEFAULT_RENDER_MODE;
     this.kit = null;
     this.gl = null;
     this.canvas = null;
@@ -310,6 +465,12 @@ export class Engine {
         res();
       }, WARM_TIMEOUT_MS);
     });
+    const cancelled = new Promise<void>((res) => {
+      this.endWarmUp = () => {
+        if (timer) clearTimeout(timer);
+        res();
+      };
+    });
     let warm: Promise<void>;
     try {
       warm = Promise.resolve(r.warmUp());
@@ -317,7 +478,7 @@ export class Engine {
       warm = Promise.reject(e);
     }
     const settled = warm.catch((e) => console.warn('renderer warm-up failed', e));
-    this.warmPromise = Promise.race([settled, timeout]).then(() => {
+    this.warmPromise = Promise.race([settled, timeout, cancelled]).then(() => {
       if (timer) clearTimeout(timer);
       if (token !== this.warmToken) return;
       this.warming = false;
@@ -329,6 +490,14 @@ export class Engine {
     void settled.then(() => {
       if (timedOut && token === this.warmToken) this.requestRender();
     });
+  }
+
+  /** The renderer that warms up is going away: no timer, no late frame, and nobody keeps waiting for it. */
+  private cancelWarmUp(): void {
+    this.warmToken++;
+    this.endWarmUp?.();
+    this.endWarmUp = null;
+    this.warmPromise = null;
   }
 
   // ---- view / project --------------------------------------------------------------------------
@@ -495,6 +664,18 @@ export class Engine {
     const panMoved = !zoomMoved && this.lastFramePan !== null && (this.view.panX !== this.lastFramePan[0] || this.view.panY !== this.lastFramePan[1]);
     this.lastFramePan = [this.view.panX, this.view.panY];
     const S = viewScale(this.view.zoom, dpr);
+    // the tilted view of a 3D mode draws itself onto the canvas; the straight-down path below never runs for it
+    if (this.view.orbit && this.renderer.renderOrbit) {
+      try {
+        this.lastResult = null;
+        this.renderer.renderOrbit(input, this.view, { interacting: this.interacting });
+        this.afterModeFrame();
+      } catch (e) {
+        console.error('render failed', e);
+      }
+      this.listeners.forEach((f) => f());
+      return;
+    }
     try {
       if (isViewScale(S) && this.renderer.ready) {
         // [W2] S = zoom x dpr above 1: the view frame, the visible region at S (design 3.2). Pan and wheel never set
@@ -520,10 +701,17 @@ export class Engine {
       this.renderer.gc(keep);
       this.scheduleSettle();
       this.scheduleLookTick(input);
+      this.afterModeFrame();
     } catch (e) {
       console.error('render failed', e);
     }
     this.listeners.forEach((f) => f());
+  }
+
+  /** A progressive mode asks for its next frame here; the standard renderer has neither member. */
+  private afterModeFrame(): void {
+    if (this.renderer?.wantsFrame?.()) this.requestRender();
+    if (this.renderer?.progress) this.emitMode();
   }
 
   /**
@@ -572,7 +760,7 @@ export class Engine {
    * drawn by the whole-frame path (S <= 1). { S, tileX, tileY, width, height, data }: RGBA8, row 0 = the region's top row.
    */
   readViewRegion(): { S: number; tileX: number; tileY: number; width: number; height: number; data: Uint8Array } | null {
-    return this.renderer?.readViewRegion() ?? null;
+    return this.renderer?.readViewRegion?.() ?? null;
   }
 
   // ---- hit testing / geometry ------------------------------------------------------------------
@@ -695,13 +883,19 @@ export class Engine {
    * Always the full render of the project, whatever the Render view switch says (exports, the Export dialog preview
    * and saved-file thumbnails: a toggle never changes exported pixels).
    */
-  async exportPng(scale = 1): Promise<Blob> {
-    if (!this.renderer || !this.project) throw new Error('engine not attached');
-    await this.whenWarm();
-    await this.whenIdle();
+  async exportPng(scale = 1, quality: ExportQuality = 'final'): Promise<Blob> {
+    // (again while the renderer changes under us: the file must come from the one the user sees now, with its programs ready)
+    for (let tries = 0; tries < 20; tries++) {
+      await this.modeSettled();
+      if (!this.renderer || !this.project) throw new Error('engine not attached');
+      await this.whenWarm();
+      await this.whenIdle();
+      if (!this.pendingMode && !this.warming) break;
+    }
     if (!this.renderer || !this.project) throw new Error('engine not attached');
     const want = exportSize(this.project, scale);
-    const px = this.renderer.renderToPixels(this.renderInput(this.project), scale);
+    const input = this.renderInput(this.project);
+    const px = this.renderer.renderToPixelsAsync ? await this.renderer.renderToPixelsAsync(input, scale, quality) : this.renderer.renderToPixels(input, scale, quality);
     if (px.width !== want.w || px.height !== want.h) console.warn(`export: ${px.width}x${px.height} px, outputSize says ${want.w}x${want.h}`);
     const c = new OffscreenCanvas(px.width, px.height);
     const ctx = c.getContext('2d')!;
@@ -710,6 +904,18 @@ export class Engine {
     ctx.putImageData(img, 0, 0);
     this.requestRender();
     return c.convertToBlob({ type: 'image/png' });
+  }
+
+  /** Waits for a renderer that is still being loaded (an export right after a switch uses the mode the user chose). */
+  private async modeSettled(): Promise<void> {
+    if (!this.pendingMode || !this.canvas) return;
+    await new Promise<void>((res) => {
+      const off = this.onModeStatus((s) => {
+        if (s.pending) return;
+        off();
+        res();
+      });
+    });
   }
 
   getView(): ViewState {
