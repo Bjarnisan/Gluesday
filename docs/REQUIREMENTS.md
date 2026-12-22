@@ -53,10 +53,10 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
 | DOC | 135 | 66 | 1 | 64 | 2 | 0 | 0 | 1 | 269 | 40 | 229 |
-| UI | 53 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 117 | 34 | 83 |
+| UI | 54 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 118 | 35 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **493** | **373** | **14** | **261** | **64** | **2** | **50** | **31** | **1288** | **276** | **1012** |
+| **Total** | **494** | **373** | **14** | **261** | **64** | **2** | **50** | **31** | **1289** | **277** | **1012** |
 
 ### Gaps (Not started)
 
@@ -8634,6 +8634,13 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Source: 22 Dec. "Yes, call it Light" (owner).
 - Check: Find the camera and the table from the tab strip.
 - Evidence: `app/src/ui/panels/RightPanel.tsx`, `scene/ScenePanel.tsx`; seen in a browser.
+
+**UI-119 · A word under each tool** — *Met* (owner: team/gui-answers) · user
+
+- Each tool has a short word under its picture (Select, Move view, Letters, Shapes, Cut, Tape, Glue, Glitter, Craft box). The key letter is in the tip. Where the window is too low for the words, only the pictures show; no word is ever cut.
+- Source: 22 Dec. "Yes" to a word under each tool (owner).
+- Check: Every theme, 100 to 150 % text, window 900 and 720 px high.
+- Evidence: `app/src/ui/panels/Toolbar.tsx`; browser measurement of every word.
 
 ## References, research and explainer (REF)
 

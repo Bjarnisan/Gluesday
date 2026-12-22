@@ -278,9 +278,10 @@ describe('the toolbar', () => {
     const slots = parseMarkup(h).filter((e) => (e.attrs.class ?? '').split(/\s+/).includes('tb-slot'));
     expect(slots).toHaveLength(9);
     expect(slots.length).toBeLessThanOrEqual(targetFor('toolstrip')!.simple); // (the tenth control is not a tool)
-    expect(slots[slots.length - 2].text).toContain('J');
-    expect(slots[slots.length - 1].text).toContain('C');
+    expect(slots[slots.length - 2].text).toContain('Glitter'); // (the word under the picture; the key letter is in the tip)
+    expect(slots[slots.length - 1].text).toContain('Craft box');
     expect(h).toContain('Glitter: glue, pour, blow (J)');
+    expect(h).toContain('Craft box (C)');
   });
 
   it('with the glitter tool active the flyout is open: title, steps and the active slot', () => {
