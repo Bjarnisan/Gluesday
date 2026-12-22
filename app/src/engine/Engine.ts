@@ -1064,7 +1064,7 @@ export class Engine {
    * and saved-file thumbnails: a toggle never changes exported pixels).
    * Straight down, unless the caller asks for the `tilted` picture and the mode can make one (same size either way).
    */
-  async exportPng(scale = 1, quality: ExportQuality = 'final', as?: Project, tilted?: OrbitShot | null): Promise<Blob> {
+  async exportPng(scale = 1, quality: ExportQuality = 'final', as?: Project, tilted?: OrbitShot | null, edit?: (input: RenderInput) => RenderInput): Promise<Blob> {
     // (again while the renderer changes under us: the file must come from the one the user sees now, with its programs ready)
     for (let tries = 0; tries < 20; tries++) {
       await this.modeSettled();
@@ -1078,7 +1078,9 @@ export class Engine {
     // (`as`: the throw-away copy of the card that the Export dialog renders for a choice, export/choices.ts)
     const project = as ?? this.project;
     const want = exportSize(project, scale);
-    let input = this.renderInput(project);
+    // (edit: the time view leaves single pieces out of the picture, src/timemachine/maps.ts)
+    const made = (): RenderInput => (edit ? edit(this.renderInput(project)) : this.renderInput(project));
+    let input = made();
     const draw = async () => {
       const r = this.renderer!;
       r.missedFullPiece = false;
@@ -1100,7 +1102,7 @@ export class Engine {
     for (let tries = 0; r.missedFullPiece && tries < 3; tries++) {
       while (this.renderer === r && r.pieceWait?.()) await new Promise((res) => setTimeout(res, 100));
       if (!this.renderer || !this.project) throw new Error('engine not attached');
-      input = this.renderInput(project);
+      input = made();
       ({ r, px } = await draw());
     }
     if (!tilted && (px.width !== want.w || px.height !== want.h)) console.warn(`export: ${px.width}x${px.height} px, outputSize says ${want.w}x${want.h}`);

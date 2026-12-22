@@ -30,6 +30,8 @@ export type Op =
   | { t: 'fill'; x: number; y: number; w: number; h: number; color: readonly number[] }
   /** The front or back page of the card, on the outside of the pop-up; `upsideDown`: turned half round. */
   | { t: 'cover'; side: 'front' | 'back'; x: number; y: number; w: number; h: number; upsideDown: boolean }
+  /** A bit of a piece's picture (from `sx`, `sy` mm in its box), printed at x, y. */
+  | { t: 'patch'; unit: string; sx: number; sy: number; x: number; y: number; w: number; h: number; k: number }
   /** The finished card, standing open: a picture for the guide. */
   | { t: 'view'; x: number; y: number; w: number; h: number };
 
@@ -241,8 +243,8 @@ export function planSheets(s: Solution, names: ReadonlyMap<string, string>, shee
     ops.push({ t: 'text', x: 0, y: labelY, s: `${letterOf(li)}  ${name(l)}`.slice(0, 40), size: 3.4, bold: true });
     items.push({ name: id, w: Math.max(w * k, 28), h: labelY + 1, ops });
 
-    // where glue goes on its back
-    const bk = 0.5 * k;
+    // where glue goes on its back (true size, like everything else)
+    const bk = k;
     const back: Op[] = [{ t: 'back', unit: id, x: 0, y: 0, k: bk }];
     const notes: string[] = [];
     const patch = (x0: number, x1: number, vTop: number, height: number, n: number) => back.push({ t: 'glue', x: (w / 2 - x1) * bk, y: (h - vTop) * bk, w: (x1 - x0) * bk, h: height * bk, n });
@@ -258,7 +260,7 @@ export function planSheets(s: Solution, names: ReadonlyMap<string, string>, shee
       notes.push(`strip ${num('strip', li, i)}: ${Math.round(t.b * k)} mm up, ${side}`);
     });
     const ny = h * bk + 5;
-    back.push({ t: 'text', x: 0, y: ny, s: `${letterOf(li)} from behind (half size)`, size: 3, bold: true });
+    back.push({ t: 'text', x: 0, y: ny, s: `${letterOf(li)} from behind`, size: 3, bold: true });
     notes.forEach((n, i) => back.push({ t: 'text', x: 0, y: ny + 4.2 * (i + 1), s: n, size: 2.8 }));
     items.push({ name: `${id} back`, w: Math.max(w * bk, 52), h: ny + 4.2 * notes.length + 1.5, ops: back });
 
@@ -278,19 +280,27 @@ export function planSheets(s: Solution, names: ReadonlyMap<string, string>, shee
     l.struts.forEach((t, i) => {
       const width = (t.x1 - t.x0) * k, tab = STRUT_TAB * k, span = (l.a - t.pBack) * k;
       const color = looks.colors?.get(stripKey(id, i));
-      items.push({
-        name: `${id} strip ${i}`, w: Math.max(width + 12, 18), h: 2 * tab + span + 5.5,
-        ops: [
-          ...(color ? [{ t: 'fill' as const, x: 0, y: 0, w: width, h: 2 * tab + span, color }] : []),
-          { t: 'glue', x: 0, y: 0, w: width, h: tab, n: num(t.back ? 'onPiece' : 'wall', li, i) },
-          { t: 'glue', x: 0, y: tab + span, w: width, h: tab, n: num('strip', li, i) },
-          ...rectLines(0, 0, width, 2 * tab + span),
-          { t: 'line', kind: 'mountain', x1: 0, y1: tab, x2: width, y2: tab },
-          { t: 'line', kind: 'mountain', x1: 0, y1: tab + span, x2: width, y2: tab + span },
-          { t: 'text', x: width + 1.5, y: tab + span / 2 + 1, s: `${Math.round(span)} mm`, size: 2.8 },
-          { t: 'text', x: 0, y: 2 * tab + span + 4.5, s: `${letterOf(li)} strip`, size: 3, bold: true },
-        ],
-      });
+      // an end glued on the front of a piece would show its bare back: a flap folded under it carries that piece's picture
+      const on = t.back ? s.layers.find((q) => q.piece.id === t.back)!.piece : null;
+      const flap = on ? tab : 0;
+      const under: Op[] = on
+        ? [
+            { t: 'patch', unit: on.id, sx: t.x0 - on.cx + on.w / 2, sy: on.h - t.b, x: 0, y: 0, w: width, h: tab, k },
+            ...rectLines(0, 0, width, tab, 'cut', ['bottom']),
+            { t: 'line', kind: 'mountain', x1: 0, y1: tab, x2: width, y2: tab },
+          ]
+        : [];
+      const strip: Op[] = [
+        ...(color ? [{ t: 'fill' as const, x: 0, y: 0, w: width, h: 2 * tab + span, color }] : []),
+        { t: 'glue', x: 0, y: 0, w: width, h: tab, n: num(t.back ? 'onPiece' : 'wall', li, i) },
+        { t: 'glue', x: 0, y: tab + span, w: width, h: tab, n: num('strip', li, i) },
+        ...rectLines(0, 0, width, 2 * tab + span, 'cut', on ? ['top'] : []),
+        { t: 'line', kind: 'mountain', x1: 0, y1: tab, x2: width, y2: tab },
+        { t: 'line', kind: 'mountain', x1: 0, y1: tab + span, x2: width, y2: tab + span },
+        { t: 'text', x: width + 1.5, y: tab + span / 2 + 1, s: `${Math.round(span)} mm`, size: 2.8 },
+        { t: 'text', x: 0, y: 2 * tab + span + 4.5, s: `${letterOf(li)} strip`, size: 3, bold: true },
+      ];
+      items.push({ name: `${id} strip ${i}`, w: Math.max(width + 12, 18), h: flap + 2 * tab + span + 5.5, ops: [...under, ...shifted(strip, 0, flap)] });
     });
   });
   items.sort((a, b) => b.h - a.h);
@@ -318,6 +328,8 @@ export function planSheets(s: Solution, names: ReadonlyMap<string, string>, shee
   steps.push('Print at 100 % ("Actual size") on card of 160 to 220 g/m². Check the 10 cm line.');
   steps.push('Cut along the solid lines. Score every fold with an empty pen, then fold.');
   if (halves) steps.push(`Join the card: glue tab ${num('hinge', -1)} of the floor behind the bottom edge of the wall.`);
+  if (s.moved.length) steps.push('The words that a standing piece would hide are printed on the floor, in front.');
+  if (s.layers.some((l) => l.struts.some((t) => t.back))) steps.push('A strip with a picture on an end flap: first glue that flap flat under the end, picture out.');
   steps.push('Put the pieces up one at a time, the back one first:');
   s.layers.forEach((l, li) => {
     const bits: string[] = [];

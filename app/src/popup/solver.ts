@@ -63,6 +63,60 @@ export interface Keep {
   v0: number;
   v1: number;
   strong: boolean;
+  /** Words: a standing piece may not hide them. They move to the floor, in front. */
+  words?: boolean;
+}
+
+/** Words that go from the wall to the floor: `dy` mm further down the flat card. `top`: their distance from the fold. */
+export interface Moved {
+  id: string;
+  dy: number;
+  x0: number;
+  x1: number;
+  top: number;
+  h: number;
+}
+
+/** How the card is looked at: this much wall height is lost per mm of depth (eyes 24 to 40 degrees above the floor). */
+const SIGHT = [0.45, 0.85] as const;
+
+/** Does a standing piece hide any of this box on the wall? (A little to the sides too: nobody looks dead straight.) */
+export function hidden(box: { x0: number; x1: number; v0: number; v1: number }, l: { a: number; piece: Pick<PieceIn, 'cx' | 'rects'> }): boolean {
+  let area = 0;
+  const low = SIGHT[0] * l.a, high = SIGHT[1] * l.a, side = 0.2 * l.a;
+  for (const r of l.piece.rects) {
+    const w = Math.min(box.x1, l.piece.cx + r.x1 + side) - Math.max(box.x0, l.piece.cx + r.x0 - side);
+    const h = Math.min(box.v1, r.v1 - low) - Math.max(box.v0, r.v0 - high);
+    if (w > 0 && h > 0) area = Math.max(area, w * h);
+  }
+  return area > 2;
+}
+
+/** The words that the standing pieces would hide, set down on the floor in front of them; null: there is no room. */
+function moveWords(keep: readonly Keep[], layers: readonly { a: number; piece: PieceIn }[], D: number): Moved[] | null {
+  const owners = [...new Set(keep.filter((k) => k.words && layers.some((l) => hidden(k, l))).map((k) => k.owner))];
+  const front = Math.max(0, ...layers.map((l) => l.a)) + 4;
+  const list = owners
+    .map((id) => {
+      const own = keep.filter((k) => k.owner === id);
+      const top = D - Math.max(...own.map((k) => k.v1));
+      return { id, x0: Math.min(...own.map((k) => k.x0)), x1: Math.max(...own.map((k) => k.x1)), row: top, top, h: Math.max(...own.map((k) => k.v1 - k.v0), D - Math.min(...own.map((k) => k.v0)) - top) };
+    })
+    .sort((a, b) => a.row - b.row);
+  const beside = (a: { x0: number; x1: number }, b: { x0: number; x1: number }) => a.x1 <= b.x0 || b.x1 <= a.x0;
+  // where they were, or further from the fold; one under another where they would meet
+  list.forEach((m, i) => {
+    m.top = Math.max(m.row, front);
+    for (const o of list.slice(0, i)) if (!beside(o, m)) m.top = Math.max(m.top, o.top + o.h + 3);
+  });
+  // and all of them on the floor
+  for (let i = list.length - 1; i >= 0; i--) {
+    const m = list[i];
+    m.top = Math.min(m.top, D - MARGIN - m.h);
+    for (const o of list.slice(i + 1)) if (!beside(m, o)) m.top = Math.min(m.top, o.top - 3 - m.h);
+    if (m.top < front - 1e-6) return null;
+  }
+  return list.map(({ row, ...m }) => ({ ...m, dy: m.top - row }));
 }
 
 export interface Strut {
@@ -88,7 +142,7 @@ export interface Layer {
   covers?: boolean;
 }
 
-export type Why = 'you' | 'loose' | 'small' | 'wide' | 'background' | 'sky' | 'tall' | 'room' | 'strut' | 'words' | 'foot' | 'enough';
+export type Why = 'you' | 'loose' | 'small' | 'wide' | 'background' | 'sky' | 'tall' | 'room' | 'strut' | 'words' | 'floor' | 'foot' | 'enough';
 
 export const WHY: Record<Why, string> = {
   you: 'You chose to keep it flat.',
@@ -101,6 +155,7 @@ export const WHY: Record<Why, string> = {
   room: 'There is no depth left for it between the pieces that stand.',
   strut: 'There is no spot on it for the paper strip that holds it up.',
   words: 'Its paper strip would have to cross words or a face on the back wall.',
+  floor: 'It would hide words, and there is no room for them on the floor in front.',
   foot: 'Its bottom is too thin or split to stand on.',
   enough: `${AUTO_MOST} pieces already stand; more would be fiddly to build.`,
 };
@@ -113,6 +168,8 @@ export interface Solution {
   layers: Layer[];
   /** Why each other piece stays flat. */
   flat: { id: string; why: Why }[];
+  /** Words set down on the floor because a piece would hide them on the wall. */
+  moved: Moved[];
 }
 
 /** The runs of paper along one height of the silhouette. */
@@ -197,10 +254,9 @@ function strutAt(l: Layer, behind: readonly Layer[], x: number, half: number, al
 }
 
 /** Lays out exactly these pieces, or says which one cannot be placed and why. */
-function layOut(pieces: readonly PieceIn[], D: number, keep: readonly Keep[]): { layers: Layer[] } | { fail: Why } {
+function layOut(pieces: readonly PieceIn[], D: number, keep: readonly Keep[]): { layers: Layer[]; moved: Moved[] } | { fail: Why } {
   // back to front: what lies on top in the picture stands in front; otherwise what is higher in the picture stands behind
   const ids = new Set(pieces.map((p) => p.id));
-  const wall = keep.filter((k) => !ids.has(k.owner));
   const left = [...pieces].sort((a, b) => a.bottom - b.bottom || a.z - b.z);
   const order: PieceIn[] = [];
   const placed = new Set<string>();
@@ -225,6 +281,10 @@ function layOut(pieces: readonly PieceIn[], D: number, keep: readonly Keep[]): {
     const wish = order.length < 2 ? 35 : 25 + (20 * i) / (order.length - 1);
     depth.push(Math.max(lo, Math.min(most[i], wish)));
   }
+  const moved = moveWords(keep.filter((k) => !ids.has(k.owner)), order.map((piece, i) => ({ piece, a: depth[i] })), D);
+  if (!moved) return { fail: 'floor' };
+  // what is left on the wall for the strips to keep off
+  const wall = keep.filter((k) => !ids.has(k.owner) && !moved.some((m) => m.id === k.owner));
   const byDepth = order.map((p, i) => ({ p, a: depth[i] })).sort((x, y) => x.a - y.a);
   for (const { p, a } of byDepth) {
     const f = feet(p);
@@ -256,7 +316,7 @@ function layOut(pieces: readonly PieceIn[], D: number, keep: readonly Keep[]): {
     }
     layers.push(l);
   }
-  return { layers };
+  return { layers, moved };
 }
 
 /** Why a piece can never stand on this card, whatever the others do. */
@@ -285,21 +345,23 @@ export function solve(pieces: readonly PieceIn[], W: number, D: number, keep: re
   candidates.sort((a, b) => rank(b) - rank(a) || a.z - b.z);
   let chosen: PieceIn[] = [];
   let layers: Layer[] = [];
+  let down: Moved[] = [];
   for (const p of candidates) {
     // inside the card sideways: a piece at the very edge is moved in a little
-    const moved = { ...p, cx: Math.max(p.w / 2 + 2, Math.min(W - p.w / 2 - 2, p.cx)) };
+    const inside = { ...p, cx: Math.max(p.w / 2 + 2, Math.min(W - p.w / 2 - 2, p.cx)) };
     if (p.want === undefined && chosen.length >= AUTO_MOST) {
       flat.push({ id: p.id, why: 'enough' });
       continue;
     }
-    const r = layOut([...chosen, moved], D, keep);
+    const r = layOut([...chosen, inside], D, keep);
     if ('fail' in r) flat.push({ id: p.id, why: r.fail });
     else {
-      chosen = [...chosen, moved];
+      chosen = [...chosen, inside];
       layers = r.layers;
+      down = r.moved;
     }
   }
-  return { W, D, layers, flat };
+  return { W, D, layers, flat, moved: down };
 }
 
 // ---------------------------------------------------------------------------------------------------- the shapes in space

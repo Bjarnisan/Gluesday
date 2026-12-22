@@ -35,13 +35,15 @@ export type ToolId =
 export type DialogId =
   | null
   | 'new-project'
+  | 'years' // View > Your card in fifty years (a view only)
   | 'cutting-mat' // AI selection + cut workspace for an image
   | 'generate' // local AI asset generation
   | 'export'
   | 'popup'
   | 'open-project'
   | 'about'
-  | 'references';
+  | 'references'
+  | 'drawing'; // a photo of a drawing into paper pieces (src/drawing)
 
 export interface UiState {
   theme: string; // UI theme id (see ui/theme)
