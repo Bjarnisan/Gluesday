@@ -581,6 +581,9 @@ layer). A worker that fails to start, crashes or cannot read a message makes its
   sound file or microphone recording and tune them; `sound.ts` is the computer-made voices; `film.ts` draws the film and
   writes it through `film/sink.ts`. Recordings that come with the program go in `recordings.ts` with their licence and
   credit (`ui/SoundCredits.tsx` shows them in About); the cut pieces are in `app/public/sounds/`, are fetched only when a pet sings, and the computer voice stands in if they cannot be read. **Guard:** `puppet/__tests__/`.
+- **Scissors in films** (`sound/scissors.ts`): one real CC0 recording of the blades, cut into short snips and slow closings
+  (`app/public/sounds/scissors-*.wav`), with the paper made by the computer on top (`sound/synth.ts`). A snip's time is
+  the moment the blades meet. If the pieces cannot be read, the paper alone is heard. **Guard:** `sound/__tests__/scissors.test.ts`.
 - **Quick card** (`quick/`, design `docs/MINIMAL_VERSION.md`): occasion, skill, words and photo give a finished card.
   `composeCard.ts` is a pure function (same input, same project to the last seed); `QuickApp.tsx` the screens;
   `entry.ts` which of the two apps opens (`?demo` and `?dialog` links open the full one). **Guard:**

@@ -1,27 +1,26 @@
 /**
- * Every sound of the card, made from noise, filters, ringing modes and grains. No recordings.
+ * Every sound of the card, made from noise, filters, ringing modes and grains; the one recording is the scissors' blades.
  * Pure and deterministic: the same seed gives the same samples. Skill is the card's ladder (0 Daycare .. 1 God-like).
  */
 import { add, buffer, burst, clamp, fade, filter, lerp, mode, noise, peakOf, rand, shape, SR, type Rand } from './dsp';
 import { momentaryMax } from './loudness';
+import type { Blade } from './scissors';
 
 export type SoundKind = 'snip' | 'tear' | 'peel' | 'squeeze' | 'press' | 'glitter' | 'button' | 'tapePull' | 'tapeRip' | 'pencil' | 'crayon' | 'felt' | 'paper';
 
 export interface SoundParams {
   seed: number;
   skill?: number;
-  /** Seconds the action takes. */
+  /** Seconds the action takes (snips: seconds before the blades meet). */
   dur?: number;
   /** Length of the cut or tear, mm. */
   mm?: number;
   /** Paper thickness, mm (printer paper .1, card .3). */
   thick?: number;
-  /** Snips: the blades close to the tip at the end (a clack). */
-  close?: boolean;
   /** Press: there is glue under the piece. */
   wet?: boolean;
-  /** Snips: which of the three scissors (SNIP_VOICES). */
-  voice?: SnipVoice;
+  /** Snips: the piece of the recording. */
+  blade?: Blade;
 }
 
 /** Loudest 400 ms of each sound on its own (LUFS), and the peak no sound goes over (about -2 dBFS). */
@@ -54,84 +53,32 @@ function grains(seconds: number, r: Rand, meanMs: number, unequal: number): Floa
   return out;
 }
 
-/** One blade closing on metal: inharmonic, over in a few milliseconds. */
-function clack(out: Float32Array, at: number, amp: number, r: Rand): void {
-  for (const [hz, d, a] of [[3150, 0.007, 1], [4870, 0.005, 0.7], [7230, 0.0035, 0.5], [2140, 0.004, 0.4]]) mode(out, at, hz * (0.97 + 0.06 * r()), d, amp * a);
-  burst(out, at, 0.0012, amp * 1.2, r);
-}
+/** Seconds of a snip before the blades meet: a short one, unless `dur` asks for more (a slow closing). */
+export const snipLead = (p: SoundParams): number => Math.min(p.dur ?? 0.1, p.blade ? p.blade.click / SR : Infinity);
 
-function crispSnip(p: SoundParams, r: Rand): Float32Array {
-  const s = clamp(p.skill ?? 0.5), blunt = 1 - clamp(s / 0.75), th = thickness(p);
-  const dur = clamp(p.dur ?? (p.mm ?? 12) / lerp(60, 140, s), 0.06, 0.9);
-  const close = p.close ?? s < 0.7;
-  const out = buffer(dur + 0.05);
-  // a clumsy hand bites, stops, bites again
-  const bites = blunt > 0.6 ? (r() < 0.5 ? 3 : 2) : blunt > 0.3 && r() < 0.35 ? 2 : 1;
-  const gap = bites > 1 ? 0.028 + 0.03 * blunt : 0;
-  const each = (dur - gap * (bites - 1)) / bites;
-  const smooth = clamp((s - 0.5) / 0.25);
-  const fc = 5400 - 2300 * th - 900 * blunt;
-  for (let b = 0; b < bites; b++) {
-    const g = grains(each, r, lerp(1.6, 0.5, smooth) + th, lerp(2.4, 1.5, smooth) + th);
-    const bright = filter(filter(g, 'bp', fc, 0.8), 'hp', 1400 - 600 * th);
-    const hiss = filter(filter(noise(each, r), 'hp', 3800), 'lp', 10500);
-    const body = filter(g, 'bp', 1100 - 300 * th, 1.4);
-    add(bright, hiss, 0, lerp(0.06, 0.22, smooth));
-    add(bright, body, 0, 0.25 + 1.1 * th);
-    const hand = wander(r, each, 30, 1 - 0.6 * blunt - 0.15, 1);
-    // swells as the cut nears the pivot's end of the blade, then stops short
-    shape(bright, (t) => Math.min(1, t / 0.012) * (0.55 + 0.45 * (t / each)) * clamp((each - t) / lerp(0.012, 0.05, smooth)) * hand(t));
-    add(out, bright, b * (each + gap), 0.9 + 0.4 * th);
-  }
-  // blunt blades fold the paper before they cut it: a short dry squeak
-  if (blunt > 0.5 && r() < 0.6) {
-    const q = buffer(0.07);
-    mode(q, 0, 1900 + 500 * r(), 0.03, 0.12, 0.25);
-    add(out, q, each * 0.3 * r());
-  }
-  if (close) clack(out, dur, 0.24 - 0.1 * smooth, r);
-  return out;
-}
-
-/**
- * Three scissors to choose from. A: a short dry crunch and a light click. B: two steel blades sliding past each other
- * (a rising metallic "shhk"), a firm double click where they meet. C: blunt children's scissors, mostly paper fibres.
- */
-export type SnipVoice = 'A' | 'B' | 'C';
-export const SNIP_VOICES: Record<SnipVoice, string> = { A: 'short crunch', B: 'steel blades sliding', C: 'soft, mostly paper' };
-/** Used in the films until the owner has chosen another. */
-export const SNIP_VOICE: SnipVoice = 'B';
-
-function slidingSnip(p: SoundParams, r: Rand): Float32Array {
-  const s = clamp(p.skill ?? 0.5), th = thickness(p), dur = clamp(p.dur ?? (p.mm ?? 12) / lerp(60, 140, s), 0.09, 0.9);
-  const out = buffer(dur + 0.07);
-  const g = grains(dur, r, 0.35 + th, 1.3);
-  // where the blades cross moves out towards the tips: the sound climbs
-  const rise = (t: number): number => 2600 + 3800 * (t / dur) - 700 * th;
-  const slide = add(filter(g, 'bp', rise, 2.2), filter(g, 'hp', 4200), 0, 0.3);
-  // the steel rings while it is rubbed
-  for (const [hz, a] of [[3420, 0.9], [5230, 0.7], [7810, 0.4]]) add(slide, filter(g, 'bp', hz * (0.98 + 0.04 * r()), 28), 0, a);
-  shape(slide, (t) => Math.min(1, t / 0.006) * (0.35 + 0.65 * (t / dur)) * clamp((dur - t) / 0.008));
-  add(out, slide);
-  add(out, shape(filter(filter(g, 'bp', 1100, 1.2), 'lp', 3000), (t) => clamp((dur - t) / 0.01)), 0, 0.3 + th);
-  clack(out, dur, 0.42, r);
-  clack(out, dur + 0.011, 0.2, r);
-  return out;
-}
-
-function softSnip(p: SoundParams, r: Rand): Float32Array {
-  const th = thickness(p), dur = clamp(p.dur ?? (p.mm ?? 12) / 80, 0.08, 0.9);
-  const out = buffer(dur + 0.04);
-  add(out, filter(cracks(dur, 1100, th + 0.2, r, 1), 'lp', 3600));
-  // the plastic rivet and handles: a dull knock
-  mode(out, dur, 620, 0.009, 0.25);
-  add(out, shape(filter(noise(0.02, r), 'lp', 1500), (t) => Math.min(1, t / 0.002) * Math.exp(-t / 0.004)), dur, 0.5);
-  return out;
-}
-
+/** The real blades (scissors.ts) up to where they meet, and on top the paper they go through, made here. */
 function snip(p: SoundParams, r: Rand): Float32Array {
-  const v = p.voice ?? SNIP_VOICE;
-  return v === 'A' ? crispSnip(p, r) : v === 'B' ? slidingSnip(p, r) : softSnip(p, r);
+  const s = clamp(p.skill ?? 0.5), blunt = 1 - clamp(s / 0.75), th = thickness(p), smooth = clamp((s - 0.5) / 0.25);
+  const lead = snipLead(p), blade = p.blade;
+  // never quite the same twice
+  const rate = 0.965 + 0.07 * r();
+  const out = buffer(lead + (blade ? (blade.x.length - blade.click) / SR / rate : 0.05));
+  const g = grains(lead, r, lerp(1.6, 0.5, smooth) + th, lerp(2.4, 1.5, smooth) + th);
+  const paper = filter(filter(g, 'bp', 5400 - 2300 * th - 900 * blunt, 0.8), 'hp', 1400 - 600 * th);
+  add(paper, filter(filter(noise(lead, r), 'hp', 3800), 'lp', 10500), 0, lerp(0.06, 0.22, smooth));
+  add(paper, filter(g, 'bp', 1100 - 300 * th, 1.4), 0, 0.25 + 1.1 * th);
+  // a clumsy hand cuts in jerks
+  const hand = wander(r, lead, 30, 0.85 - 0.6 * blunt, 1);
+  shape(paper, (t) => Math.min(1, t / 0.012) * (0.55 + 0.45 * (t / lead)) * clamp((lead - t) / lerp(0.012, 0.05, smooth)) * hand(t));
+  add(out, paper, 0, (0.22 + 0.1 * th) / (peakOf(paper) || 1));
+  if (blade) {
+    const from = blade.click - lead * SR * rate;
+    for (let i = 0; i < out.length; i++) {
+      const at = from + i * rate, j = Math.floor(at);
+      if (j >= 0 && j + 1 < blade.x.length) out[i] += lerp(blade.x[j], blade.x[j + 1], at - j) * Math.min(1, i / (0.006 * SR));
+    }
+  }
+  return out;
 }
 
 /** Fibres breaking: many tiny cracks, faster when the tear is faster, in stick and slip. */

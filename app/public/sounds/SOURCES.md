@@ -15,3 +15,13 @@ repaired, no metadata. About 180 KB in all. The list the program reads is `src/p
 | cat-siamese | Meow of a Siamese cat | freemaster2 | https://commons.wikimedia.org/wiki/File:Meow_of_a_Siamese_cat_-_freemaster2.wav |
 
 Licence: https://creativecommons.org/publicdomain/zero/1.0/
+## Scissors
+
+The blades in the films. Public domain (CC0 1.0), checked on its page; the owner approved this one recording. Cut into six
+short snips and three slow closings: 16-bit mono WAV at 44.1 kHz, the rumble under 120 Hz taken out, each brought to the
+same top (-3 dB), no metadata (only the fmt and data chunks). About 420 KB. The list the program reads is
+`src/sound/scissors.ts`.
+
+| Files | Recording | By | From |
+|---|---|---|---|
+| scissors-short-1 to -6, scissors-long-1 to -3 | Scissors (sound 0008) | Joseph SARDIN | https://bigsoundbank.com/scissors-s0008.html |
