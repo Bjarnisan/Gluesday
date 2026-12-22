@@ -251,6 +251,11 @@ export interface TextLayer extends LayerBase {
   /** Die-cut sticker (model/sticker.ts): every letter becomes its own die-cut sticker piece. Absent = not a sticker. */
   sticker?: StickerAttr;
   text: string; // may contain \n
+  /**
+   * Lines break at spaces past `caps` cap heights (model/textWrap.ts). Set on lettering as it is added; `x`, `y` and
+   * `sizeMm` remember where and how big it was then. Absent: only the typed line breaks.
+   */
+  wrap?: { caps: number; x: number; y: number; sizeMm: number };
   fontId: string;
   /** Cap height in mm. */
   sizeMm: number;
