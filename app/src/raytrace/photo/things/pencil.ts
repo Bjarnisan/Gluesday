@@ -35,6 +35,10 @@ export function pencil(rnd: () => number, wood: number): { length: number; paint
   const bites = Array.from({ length: rnd() < 0.7 ? 5 + Math.floor(rnd() * 7) : 0 }, () => ({ x: start + 4 + 22 * rnd(), a: rnd() * 2 * Math.PI, deep: 0.2 + 0.35 * rnd(), wide: 0.7 + rnd() }));
   const chips = Array.from({ length: 7 }, () => ({ x: start + rnd() * (length - start - 30), a: rnd() * 2 * Math.PI, long: 0.3 + 1.8 * rnd(), wide: 0.06 + 0.12 * rnd() }));
   const around = (a: number, b: number): number => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+  // where the sharpener tore the paint off a little further back: a few notches and a fine raggedness
+  const notches = Array.from({ length: 6 + Math.floor(rnd() * 6) }, () => ({ a: rnd() * 2 * Math.PI, wide: 0.04 + 0.1 * rnd(), deep: 0.1 + 0.3 * rnd() }));
+  const fine = Array.from({ length: 96 }, () => rnd());
+  const nick = (a: number): number => notches.reduce((d, n) => Math.max(d, n.deep * Math.max(0, 1 - Math.abs(around(a, n.a)) / n.wide)), 0.07 * fine[Math.floor((a / (2 * Math.PI)) * 96) % 96]);
   const dent = (x: number, a: number): number => bites.reduce((d, b) => Math.max(d, b.deep * Math.exp(-(((x - b.x) / b.wide) ** 2) - (around(a, b.a) / 0.35) ** 2)), 0);
 
   /** The six flats: radius and the way out at the angle `a` (0 = +y, a quarter turn = up; one flat lies down). */
@@ -47,9 +51,9 @@ export function pencil(rnd: () => number, wood: number): { length: number; paint
   const xs: number[] = [];
   const cone = end - CORNER / tan;
   for (let x = start; x < cone - 1; x += x < start + 30 ? 0.6 : 5) xs.push(x);
-  for (let x = cone - 1; x < end - 0.35 / tan; x += x < cone + 4 ? 0.14 : 0.6) xs.push(x);
+  for (let x = cone - 1; x < end - 0.35 / tan; x += x < cone + 4 ? 0.22 : 0.9) xs.push(x);
   xs.push(end - 0.35 / tan, end - 0.05 / tan);
-  const N = 288, ringAt = (v: number): number => xs[Math.min(xs.length - 1, Math.round(v * (xs.length - 1)))];
+  const N = 144, ringAt = (v: number): number => xs[Math.min(xs.length - 1, Math.round(v * (xs.length - 1)))];
   const radius = (x: number, a: number): number => Math.min(hex(a).r - dent(x, a), (end - x) * tan);
   const at = (u: number, v: number): { p: V3; n: V3; t: [number, number] } => {
     const a = u * 2 * Math.PI, x = ringAt(v), h = hex(a), r = radius(x, a), sharp = (end - x) * tan < h.r;
@@ -64,7 +68,7 @@ export function pencil(rnd: () => number, wood: number): { length: number; paint
     const a = u * 2 * Math.PI, i = Math.min(xs.length - 2, Math.floor(v * (xs.length - 1))), x = (xs[i] + xs[i + 1]) / 2;
     const conical = (end - x) * tan;
     if (conical < LEAD) return lead;
-    if (conical < hex(a).r - 0.02 || dent(x, a) > 0.24) return bare;
+    if (conical < hex(a).r - 0.02 + nick(a) || dent(x, a) > 0.24) return bare;
     return chips.some((c) => Math.abs(x - c.x) < c.long && Math.abs(around(a, c.a)) < c.wide) ? bare : paint;
   });
 

@@ -3,7 +3,7 @@
  * Each lies on z = 0 round its own middle.
  */
 import type { RtMaterial, V3 } from '../../scene';
-import { Body, stuff, unit } from './mesh';
+import { Body, stuff, unit, upOf } from './mesh';
 
 export interface Bit {
   body: Body;
@@ -13,52 +13,82 @@ export interface Bit {
   high: number;
 }
 
-/** The way up of a sheet given as at(u, v). */
-function upOf(at: (u: number, v: number) => V3, u: number, v: number): V3 {
-  const e = 0.01, a = at(Math.min(1, u + e), v), b = at(Math.max(0, u - e), v), p = at(u, Math.min(1, v + e)), q = at(u, Math.max(0, v - e));
-  const x = [0, 1, 2].map((k) => a[k] - b[k]), y = [0, 1, 2].map((k) => p[k] - q[k]);
-  const n = unit([x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]]);
-  return n[2] < 0 ? [-n[0], -n[1], -n[2]] : n;
+/** The edge a shape of the card left behind in the sheet it was cut from: a stretch of its outline, mm, and the way away from the shape. */
+export interface CutEdge {
+  kind: string;
+  /** How wide the shape is, mm. */
+  size: number;
+}
+
+function edgeOf(rnd: () => number, cut: CutEdge): { at: (u: number) => [number, number]; mid: [number, number] } {
+  const size = Math.max(18, cut.size);
+  if (cut.kind === 'heart') {
+    // one lobe and down the side, or the other one
+    const long = Math.min(2.1, 75 / size), from = 0.25 + 0.5 * rnd(), way = rnd() < 0.5 ? 1 : -1;
+    return {
+      at: (u) => {
+        const t = way * (from + long * u);
+        return [(16 * Math.sin(t) ** 3 * size) / 34, (-(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * size) / 34];
+      },
+      mid: [0, 0],
+    };
+  }
+  if (cut.kind === 'star') {
+    // two sides of one hollow between two points
+    const turn = rnd() * 6.3, p = (k: number, r: number): [number, number] => [r * Math.cos(turn + (k * Math.PI) / 5), r * Math.sin(turn + (k * Math.PI) / 5)];
+    const r = Math.min(size / 2, 30), [a, b, c] = [p(0, r), p(1, r * 0.45), p(2, r)];
+    return { at: (u) => (u < 0.5 ? [a[0] + (b[0] - a[0]) * 2 * u, a[1] + (b[1] - a[1]) * 2 * u] : [b[0] + (c[0] - b[0]) * (2 * u - 1), b[1] + (c[1] - b[1]) * (2 * u - 1)]), mid: [0, 0] };
+  }
+  // round things give their arc; anything else was snipped round in a gentle one
+  const r = cut.kind === 'circle' || cut.kind === 'ornament' ? size / 2 : 30 + 30 * rnd();
+  const long = Math.min(1.6, (26 + 18 * rnd()) / r), from = rnd() * 6.3;
+  return { at: (u) => [r * Math.cos(from + long * u), r * Math.sin(from + long * u)], mid: [0, 0] };
 }
 
 /**
- * An offcut: four straight cuts, long and narrow or nearly a triangle, one end lifted a little. `paper` is made like the card's own
- * materials, so it has that paper's grain and its thickness.
+ * An offcut: the hollow edge where a shape of this card was cut out, two straight snips on the other side, a point at one end.
+ * `lift`: how far its wide corner stands up (0 for one that others lie on). `paper` is made like the card's own materials.
  */
-export function scrap(rnd: () => number, paper: RtMaterial): Bit {
-  const long = 16 + 30 * rnd(), wide = 4 + 12 * rnd(), point = rnd() < 0.3;
-  const jag = (): number => (rnd() - 0.5) * 0.35;
-  const c: [number, number][] = [
-    [-long / 2 + long * jag() * 0.5, -wide / 2], [long / 2 + long * jag() * 0.5, -wide / 2 + wide * jag()],
-    [long / 2 + long * jag() * 0.5, point ? -wide / 2 + wide * (0.05 + 0.2 * rnd()) : wide / 2 + wide * jag()], [-long / 2 + long * jag() * 0.5, wide / 2],
-  ];
-  const t = Math.max(0.08, paper.thicknessMm), lift = 0.5 + 3.5 * rnd() * rnd(), twist = rnd() - 0.5, from = rnd() < 0.5 ? 0 : 1;
-  const flat = (u: number, v: number): [number, number] => [0, 1].map((k) => (1 - v) * ((1 - u) * c[0][k] + u * c[1][k]) + v * ((1 - u) * c[3][k] + u * c[2][k])) as [number, number];
-  const bend = (u: number, v: number): number => (lift * Math.max(0, Math.abs(u - from) - 0.35) ** 2 * (1 + twist * (2 * v - 1))) / 0.42;
-  const at = (u: number, v: number, z: number): V3 => [...flat(u, v), bend(u, v) + z];
-  const body = new Body();
-  for (const [z, way] of [[t, 1], [0, -1]]) body.grid(20, 6, (u, v) => ({ p: at(u, v, z), n: upOf((a, b) => at(a, b, 0), u, v).map((x) => x * way) as V3, t: [u, v] }), () => paper);
-  // the cut edges
-  const side = (from: [number, number], to: [number, number]): void => {
-    const along = (s: number): [number, number] => [from[0] + (to[0] - from[0]) * s, from[1] + (to[1] - from[1]) * s];
-    const [a, b] = [flat(...from), flat(...to)], out = unit([b[1] - a[1], a[0] - b[0], 0]);
-    body.grid(20, 1, (s, h) => ({ p: at(...along(s), h * t), n: out }), () => paper);
+export function scrap(rnd: () => number, paper: RtMaterial, cut: CutEdge, lift: number): Bit {
+  const edge = edgeOf(rnd, cut);
+  const out = (u: number): [number, number] => {
+    const a = edge.at(Math.max(0, u - 0.01)), b = edge.at(Math.min(1, u + 0.01)), p = edge.at(u), n = unit([b[1] - a[1], a[0] - b[0], 0]);
+    const way = n[0] * (p[0] - edge.mid[0]) + n[1] * (p[1] - edge.mid[1]) < 0 ? -1 : 1;
+    return [n[0] * way, n[1] * way];
   };
-  side([0, 0], [1, 0]);
-  side([1, 0], [1, 1]);
-  side([1, 1], [0, 1]);
-  side([0, 1], [0, 0]);
-  const cover = [0.1, 0.3, 0.5, 0.7, 0.9].map((u): [number, number, number] => [...flat(u, 0.5), wide * 0.65]);
+  const pushed = (u: number, d: number): [number, number] => [edge.at(u)[0] + out(u)[0] * d, edge.at(u)[1] + out(u)[1] * d];
+  const far = [pushed(0, 0.3), pushed(0.35 + 0.3 * rnd(), 7 + 8 * rnd()), pushed(1, 2 + 9 * rnd())];
+  const raw = (u: number, v: number): [number, number] => {
+    const i = u < 0.5 ? 0 : 1, k = u * 2 - i, q = edge.at(u);
+    return [0, 1].map((j) => q[j] + v * (far[i][j] + (far[i + 1][j] - far[i][j]) * k - q[j])) as [number, number];
+  };
+  const all = Array.from({ length: 21 }, (_, i) => [raw(i / 20, 0), raw(i / 20, 1)]).flat();
+  const mid = [0, 1].map((k) => (Math.min(...all.map((p) => p[k])) + Math.max(...all.map((p) => p[k]))) / 2);
+  const flat = (u: number, v: number): [number, number] => [raw(u, v)[0] - mid[0], raw(u, v)[1] - mid[1]];
+  const t = Math.max(0.08, paper.thicknessMm);
+  const at = (u: number, v: number, z: number): V3 => [...flat(u, v), (lift * Math.max(0, u - 0.6) ** 2 * (0.3 + 0.7 * v)) / 0.16 + z];
+  const body = new Body();
+  for (const [z, way] of [[t, 1], [0, -1]]) body.grid(48, 6, (u, v) => ({ p: at(u, v, z), n: upOf((a, b) => at(a, b, 0), u, v).map((x) => x * way) as V3, t: [u, v] }), () => paper);
+  // the cut edges
+  for (const [v, way] of [[0, -1], [1, 1]]) body.grid(48, 1, (u, h) => {
+    const n = out(u);
+    return { p: at(u, v, h * t), n: [n[0] * way, n[1] * way, 0] };
+  }, () => paper);
+  body.grid(6, 1, (v, h) => ({ p: at(1, v, h * t), n: unit([flat(1, 1)[1] - flat(1, 0)[1], flat(1, 0)[0] - flat(1, 1)[0], 0]) }), () => paper);
+  const cover = [0.08, 0.3, 0.5, 0.7, 0.92].map((u): [number, number, number] => {
+    const a = flat(u, 0), b = flat(u, 1);
+    return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(a[0] - b[0], a[1] - b[1]) / 2 + 1.5];
+  });
   return { body, cover, high: t + lift };
 }
 
 /**
- * A curl from the sharpener: a thin fan of wood, creased unevenly and torn at its ends, one side lifted, with the pencil's paint
+ * A curl from the sharpener: a thin fan of wood, creased unevenly and torn at its ends, with the pencil's paint
  * round its ragged, scalloped rim.
  */
 export function shaving(rnd: () => number, wood: number, paint: RtMaterial): Bit {
   const bare = stuff([1, 1, 1], 0.6, 0.03, { texture: wood });
-  const span = Math.PI * (0.35 + 0.8 * rnd()), inner = 1 + 1.5 * rnd(), outer = 8 + 3 * rnd(), cup = 0.1 + 0.3 * rnd(), lift = 4 * rnd() * rnd(), tear = rnd() * 6.3;
+  const span = Math.PI * (0.35 + 0.8 * rnd()), inner = 1 + 1.5 * rnd(), outer = 7.5 + 3 * rnd(), cup = 0.02 + 0.08 * rnd(), tear = rnd() * 6.3;
   // unevenness: a few values along the curl, taken softly
   const jag = (n: number): ((s: number) => number) => {
     const k = Array.from({ length: n + 1 }, () => rnd());
@@ -71,11 +101,13 @@ export function shaving(rnd: () => number, wood: number, paint: RtMaterial): Bit
   const rim = (s: number): number => (outer - 1.2 * Math.abs(Math.sin(s * span * 3 + tear)) - 1.7 * rough(s)) * (0.55 + 0.45 * Math.min(1, 6 * s, 6 * (1 - s)));
   const at = (s: number, v: number, z: number): V3 => {
     const a = (s - 0.5) * span + 0.12 * (end(v) - 0.5), r = inner + (rim(s) - inner) * v;
-    return [r * Math.cos(a) - outer * 0.55, r * Math.sin(a), 0.1 + (r - inner) * cup + v * (1.3 * fold(s) + lift * s * s) + z];
+    // creased so that it touches the table along its two ends and across its middle
+    const rise = (0.5 - 0.5 * Math.cos(s * 4 * Math.PI)) * (v * (0.7 + 1.8 * fold(s)) + (r - inner) * cup);
+    return [r * Math.cos(a) - outer * 0.55, r * Math.sin(a), 0.02 + rise + z];
   };
   const body = new Body(), look = (_: number, v: number): RtMaterial => (v > 0.9 ? paint : bare);
   for (const [z, way] of [[0.1, 1], [0, -1]]) body.grid(70, 12, (s, v) => ({ p: at(s, v, z), n: upOf((a, b) => at(a, b, 0), s, v).map((x) => x * way) as V3, t: [s * 0.8, v * 0.2] }), look);
-  return { body, cover: [[-outer * 0.2, 0, outer * 0.55], [outer * 0.2, 0, outer * 0.5]], high: (outer - inner) * cup + 1.3 + lift };
+  return { body, cover: [[-outer * 0.2, 0, outer * 0.55], [outer * 0.2, 0, outer * 0.5]], high: 3 };
 }
 
 /** Crumbs of wood and lead that fell beside the curls: each no more than a millimetre. */
@@ -93,23 +125,26 @@ export function crumbs(rnd: () => number, wood: number): Bit {
   return { body, cover: [[-6, 0, 7], [6, 0, 7]], high: 0.3 };
 }
 
-/** An end of thread that was snipped off, lying in loose curves. */
-export function thread(rnd: () => number, color: V3): Bit {
+/** An end of thread that was snipped off, lying in loose curves. `eye` = [x, z] of a needle it starts from, going +x. */
+export function thread(rnd: () => number, color: V3, eye?: [number, number]): Bit {
   const look = stuff(color, 0.45, 0.04), long = 55 + 60 * rnd(), R = 0.28;
   const path: [number, number][] = [[0, 0]];
-  let a = rnd() * 6.3, turn = 0;
+  let a = eye ? (rnd() - 0.5) * 0.6 : rnd() * 6.3, turn = 0;
   for (let i = 1; i <= 120; i++) {
     turn = Math.max(-0.16, Math.min(0.16, turn * 0.93 + (rnd() - 0.5) * 0.09));
     a += turn;
     path.push([path[i - 1][0] + (Math.cos(a) * long) / 120, path[i - 1][1] + (Math.sin(a) * long) / 120]);
   }
   const mid = [0, 1].map((k) => (Math.min(...path.map((p) => p[k])) + Math.max(...path.map((p) => p[k]))) / 2);
-  const at = (i: number): [number, number] => [path[i][0] - mid[0], path[i][1] - mid[1]];
+  const from = eye ? [eye[0], 0] : [-mid[0], -mid[1]];
+  const at = (i: number): [number, number] => [path[i][0] + from[0], path[i][1] + from[1]];
   const body = new Body();
   body.grid(8, 120, (u, v) => {
     const i = Math.round(v * 120), p = at(i), q = at(Math.min(120, i + 1)), o = at(Math.max(0, i - 1)), d = unit([q[0] - o[0], q[1] - o[1], 0]);
     const b = u * 2 * Math.PI, n: V3 = [-d[1] * Math.cos(b), d[0] * Math.cos(b), Math.sin(b)];
-    return { p: [p[0] + n[0] * R, p[1] + n[1] * R, R + n[2] * R], n };
+    // (from a needle it comes down from the eye to the table)
+    const z = eye ? R + eye[1] * Math.max(0, 1 - i / 8) : R;
+    return { p: [p[0] + n[0] * R, p[1] + n[1] * R, z + n[2] * R], n };
   }, () => look);
   return { body, cover: Array.from({ length: 13 }, (_, i): [number, number, number] => [...at(i * 10), 2]), high: 2 * R };
 }

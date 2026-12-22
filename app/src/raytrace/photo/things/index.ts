@@ -1,15 +1,18 @@
 /**
  * Things on the table in a photo (the switch in the photo window, off unless asked for): a used pencil, the curls from sharpening it,
- * offcuts of this card's own papers, an end of thread. All of it made here, in code; nothing has a name or a word on it. Which things
+ * offcuts of this card's own papers, an end of thread, and the tools this card took (tools.ts). All of it made here, in code; nothing has a name or a word on it. Which things
  * and where follows from the card, so the same card always gets the same. Loaded only when the switch is on.
  */
 import { hash01 } from '../../../render/util';
 import { matSdf, type WorkMat } from '../../../render/workSurface';
+import { resolveLook } from '../../../model/look';
 import type { Project } from '../../../model/types';
+import { pxPerMm } from '../../../model/units';
 import { mulberry32 } from '../../../util/random';
 import type { RtCamera, RtMaterial, RtScene, V3 } from '../../scene';
 import { ANGLES, aim } from '../camera';
-import { crumbs, scrap, shaving, thread } from './bits';
+import { crumbs, scrap, shaving, thread, type Bit, type CutEdge } from './bits';
+import { crayon, glueBottle, glueStick, needle, scissors } from './tools';
 import { linear, stuff, type Body } from './mesh';
 import { FLAT, pencil, woodTexture } from './pencil';
 import { place, type Footprint, type Ground, type Pose } from './place';
@@ -27,15 +30,50 @@ export interface ThingsAt {
   mat: WorkMat | null;
 }
 
-/** The colours of the card's own pieces, the most used first; its ground when there is nothing on it. */
-export function cardColours(p: Project): string[] {
-  const count = new Map<string, number>();
+/** What the card is made of and how: its colours and shapes, and which tools it took. */
+export interface CardFacts {
+  /** The colours of the card's own pieces, the most used first; its ground when there is nothing on it. */
+  colours: string[];
+  /** For each colour, a shape cut from it (its offcut has that edge). */
+  cuts: CutEdge[];
+  scissors: boolean;
+  glueStick: boolean;
+  glueBottle: boolean;
+  drawn: boolean;
+  sewn: boolean;
+  /** The colour of the thread it is sewn with. */
+  thread?: string;
+}
+
+export function cardFacts(p: Project): CardFacts {
+  const count = new Map<string, number>(), cut = new Map<string, CutEdge>();
+  const f: CardFacts = { colours: [], cuts: [], scissors: false, glueStick: false, glueBottle: false, drawn: false, sewn: false };
   for (const l of p.layers) {
+    if (l.visible === false) continue;
+    if (l.kind === 'craft') {
+      f.sewn ||= l.craft === 'thread' || !!l.sewn;
+      continue;
+    }
+    if (l.kind !== 'shape' && l.kind !== 'text' && l.kind !== 'image') continue;
     const c = l.kind === 'shape' && l.fill.kind === 'color' ? l.fill.color : l.kind === 'text' ? (l.palette[0] ?? null) : null;
-    if (c && l.visible !== false) count.set(c.toLowerCase(), (count.get(c.toLowerCase()) ?? 0) + 1);
+    if (c) {
+      count.set(c.toLowerCase(), (count.get(c.toLowerCase()) ?? 0) + 1);
+      if (l.kind === 'shape') cut.set(c.toLowerCase(), { kind: l.shape, size: l.width / pxPerMm(p.canvas.dpi) });
+    }
+    const look = resolveLook(p, l);
+    f.scissors ||= look.cut.tool === 'scissors';
+    f.glueStick ||= look.glue.type === 'glue-stick';
+    f.glueBottle ||= look.glue.type === 'pva';
+    if (look.glue.type === 'stitched') {
+      f.sewn = true;
+      f.thread ??= look.glue.thread ?? '#b3202a';
+    }
+    f.drawn ||= !!look.paper.marks || (l.kind === 'text' && !!l.written);
   }
-  const out = [...count].sort((a, b) => b[1] - a[1]).map(([c]) => c);
-  return out.length ? out : [p.background.color];
+  f.colours = [...count].sort((a, b) => b[1] - a[1]).map(([c]) => c);
+  if (!f.colours.length) f.colours = [p.background.color];
+  f.cuts = f.colours.map((c) => cut.get(c) ?? { kind: 'strip', size: 30 });
+  return f;
 }
 
 /** Where a point of the table shows in the first ready picture: the things are placed for that one and stay there for the others. */
@@ -67,53 +105,72 @@ export function addThings(rt: RtScene, project: Project, at: ThingsAt): Pose[] {
       return d < -r - 1 ? 1 : d > r + 1 ? -1 : 0;
     },
   };
+    // They gather beyond the card and down one side of it (the camera sees most of the table there); the rest stays empty. The
+  // lengthy ones go elsewhere only when there is no room.
+  const left = rnd() < 0.5;
+  const favour = (x: number, y: number): boolean => y < 0 || (left ? x < 0 : x > w);
+  const facts = cardFacts(project);
   const out: Pose[] = [];
-  const lay = (things: Thing[]): (Pose | null)[] => {
+  /** `on`: what they may lie on top of; `up`: how high above the table they are put. */
+  const lay = (things: Thing[], on: readonly Pose[] = [], up = 0): (Pose | null)[] => {
     const poses = place(rnd, things.map((t) => ({ ...t.foot, cover: [...t.foot.cover] })), {
       ...ground,
+      favour,
       // (what lies there already is in the way)
-      under: (x, y, r) => (out.some((o) => o.cover.some((q) => Math.hypot(q[0] - x, q[1] - y) < q[2] + r + 1)) ? 0 : ground.under(x, y, r)),
+      under: (x, y, r) => (out.some((o) => !on.includes(o) && o.cover.some((q) => Math.hypot(q[0] - x, q[1] - y) < q[2] + r + 0.5)) ? 0 : ground.under(x, y, r)),
     });
     poses.forEach((p, i) => {
       if (!p) return;
       out.push(p);
-      rt.meshes.push(...things[i].body.put(rt.materials, p.x, p.y, TABLE - (mat && !p.mat ? mat.thick : 0), p.turn));
+      rt.meshes.push(...things[i].body.put(rt.materials, p.x, p.y, TABLE + up - (mat && !p.mat ? mat.thick : 0), p.turn));
     });
     return poses;
   };
+  const one = (bit: Bit, foot: Omit<Footprint, 'cover' | 'high'>, on?: readonly Pose[], up?: number): Pose | null =>
+    lay([{ body: bit.body, foot: { ...foot, cover: bit.cover, high: bit.high } }], on, up)[0];
+  const free = (show: [number, number, number]): Omit<Footprint, 'cover' | 'high'> => ({ show, turn: 0, give: Math.PI });
 
-  // the pencil first: it is the longest and needs the most room
-  const tool = pencil(rnd, wood), level = rnd() < 0.7 ? 0 : Math.PI / 2;
+  // the long and the large first: they need the most room
+  const tool = pencil(rnd, wood);
   const along = Math.ceil(tool.length / 8);
   const [first] = lay([{
     body: tool.body,
     foot: {
       cover: Array.from({ length: along + 1 }, (_, i): [number, number, number] => [(tool.length * i) / along, 0, FLAT + 1]),
-      high: 2 * FLAT, face: [tool.length - 4, 0], show: [0.3, 0.7, 0.92], turn: level + (rnd() < 0.5 ? Math.PI : 0), give: 0.45,
+      high: 2 * FLAT, face: [tool.length - 4, 0], show: [0.3, 0.7, 0.92], turn: 0, give: Math.PI,
     },
   }]);
-  // offcuts of the papers this card is made of: their grain and thickness, in its colours
+  if (facts.scissors) one(scissors(rnd), free([0.3, 0.52, 0.75]));
+  if (facts.glueStick || facts.glueBottle) one(facts.glueStick ? glueStick(rnd) : glueBottle(rnd), free([0.3, 0.65, 1]));
+  // offcuts of the papers this card is made of: their grain and thickness, in its colours, in a small heap
   const paper = rt.materials.find((m) => m.paper && !m.film && !m.flakeMm && !m.coat && !(m.metal && m.metal > 0));
   const like = (colour: string): RtMaterial => {
     const color = linear(colour);
     return paper ? { ...paper, color, texture: undefined, skin: undefined, behind: undefined, print: undefined } : stuff(color, 0.5, 0.04, { thicknessMm: 0.25 });
   };
-  const colours = cardColours(project), many = 2 + (rnd() < 0.6 ? 1 : 0);
-  lay(Array.from({ length: many }, (_, i): Thing => {
-    const bit = scrap(rnd, like(colours[i % colours.length]));
-    return { body: bit.body, foot: { cover: bit.cover, high: bit.high, show: [0.6, 1, 1], turn: 0, give: Math.PI } };
-  }));
-  // a curl or two beside the point of the pencil
+  const many = 2 + (rnd() < 0.6 ? 1 : 0), heap: Pose[] = [];
+  for (let i = 0; i < many; i++) {
+    const k = i % facts.colours.length, sheet = like(facts.colours[k]);
+    // (only the top one has a corner up: nothing may pass through it)
+    const bit = scrap(rnd, sheet, facts.cuts[k], i === many - 1 ? 1.5 + 2.5 * rnd() : 0);
+    const pose = one(bit, { ...free([0.6, 1, 1]), by: heap.length ? [heap[0].x, heap[0].y] : undefined, spread: 24, only: i > 1 }, heap, i * (Math.max(0.08, sheet.thicknessMm) + 0.06));
+    if (pose) heap.push(pose);
+  }
+  // a curl or two by the point of the pencil
   if (first) {
     const tip: [number, number] = [first.x + Math.cos(first.turn) * tool.length, first.y + Math.sin(first.turn) * tool.length];
     lay(Array.from({ length: 3 + (rnd() < 0.5 ? 1 : 0) }, (_, i): Thing => {
       const bit = i ? shaving(rnd, wood, tool.paint) : crumbs(rnd, wood);
-      return { body: bit.body, foot: { cover: bit.cover, high: bit.high, show: [0.5, 1, 1], turn: 0, give: Math.PI, by: tip } };
+      return { body: bit.body, foot: { cover: bit.cover, high: bit.high, ...free([0.5, 1, 1]), by: tip } };
     }));
   }
-  if (rnd() < 0.55) {
-    const bit = thread(rnd, linear(colours[Math.floor(rnd() * colours.length)]));
-    lay([{ body: bit.body, foot: { cover: bit.cover, high: bit.high, show: [0.45, 0.85, 1], turn: 0, give: Math.PI } }]);
-  }
+  if (facts.drawn) one(crayon(rnd, linear(facts.colours[0])), free([0.45, 0.8, 1]));
+  const colour = linear(facts.thread ?? facts.colours[Math.floor(rnd() * facts.colours.length)]);
+  if (facts.sewn) {
+    // (one thing: the thread runs through the eye of the needle)
+    const eye = needle(rnd), tail = thread(rnd, colour, [0, 0.55]);
+    tail.body.add(eye.body);
+    one({ body: tail.body, cover: [...eye.cover, ...tail.cover], high: tail.high }, { ...free([0.5, 0.85, 1]), face: [-20, 0] });
+  } else if (rnd() < 0.45) one(thread(rnd, colour), { ...free([0.45, 0.85, 1]), only: true });
   return out;
 }

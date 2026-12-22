@@ -417,6 +417,12 @@ from chip to chip and comes out in the colour of the glue (`CHIP_GLOW`, also in 
 
 Not done yet: duct and electrical tape are as in the live picture.
 
+**Things on the table** (`photo/things/`, a switch in the photo window, off unless asked for): real bodies beyond the card and down one side
+of it. A used pencil, its shavings, offcuts with the edge a shape of this card left, sometimes a thread; scissors if the card was cut with
+them, a glue stick or bottle if glued with one, a crayon if drawn on, a needle if sewn. All made in code, placed from the card's seed,
+never on the card and never where their shadow (from the main lamp) reaches it. No new shader code; off gives the same photo byte for
+byte. Placement is decided for the first ready picture, so other pictures may see less of a thing.
+
 ## If we want a Python tracer as well
 
 **Mitsuba, for developers.** `pip install mitsuba numpy pillow` in a separate environment, never in the app's `backend\.venv`. It

@@ -14,6 +14,10 @@ export interface Footprint {
   give: number;
   /** Close to this point rather than anywhere (the curls go beside the pencil's point). */
   by?: [number, number];
+  /** How far round that point, mm (44). */
+  spread?: number;
+  /** Left out rather than put where the things do not gather. */
+  only?: boolean;
   /** A point of it, in its own frame, that the picture must show: the point of a pencil. */
   face?: [number, number];
 }
@@ -28,6 +32,8 @@ export interface Ground {
   seen: (x: number, y: number) => [number, number];
   /** Which of the two is under a circle: 1 = the mat, -1 = the wood, 0 = over the mat's edge. */
   under: (x: number, y: number, r: number) => number;
+  /** The things gather where this is true: one or two sides of the card. */
+  favour?: (x: number, y: number) => boolean;
 }
 
 export interface Pose {
@@ -54,15 +60,16 @@ export function place(rnd: () => number, things: readonly Footprint[], g: Ground
       // (both ends of a thing and its own turn are drawn every time, so that one card's draws do not depend on the ground)
       const u = rnd(), v = rnd(), k = rnd(), taste = rnd();
       const turn = t.turn + (2 * k - 1) * t.give;
-      const x = t.by ? t.by[0] + (u - 0.5) * 60 : -110 + u * (g.w + 220), y = t.by ? t.by[1] + (v - 0.5) * 60 : -110 + v * (g.h + 220);
+      const spread = t.spread ?? 44;
+      const x = t.by ? t.by[0] + (u - 0.5) * spread : -110 + u * (g.w + 220), y = t.by ? t.by[1] + (v - 0.5) * spread : -110 + v * (g.h + 220);
       const c = Math.cos(turn), s = Math.sin(turn);
       const cover = t.cover.map(([a, b, r]): [number, number, number] => [x + c * a - s * b, y + s * a + c * b, r]);
-      const gap = Math.max(GAP, 1.4 * t.high);
+      const gap = Math.max(GAP, 0.6 * t.high);
       let ok = true, shown = 0, near = 0, side = 0;
       for (const [px, py, r] of cover) {
         const d = fromCard(px, py, g.w, g.h);
         const under = g.under(px, py, r);
-        if (d < r + gap || fromCard(px + g.shadow[0] * t.high, py + g.shadow[1] * t.high, g.w, g.h) < r + 3 || !under || (side && under !== side)
+        if (d < r + gap || [0.5, 1].some((k) => fromCard(px + g.shadow[0] * t.high * k, py + g.shadow[1] * t.high * k, g.w, g.h) < r + 3) || !under || (side && under !== side)
           || taken.some((q) => Math.hypot(q[0] - px, q[1] - py) < q[2] + r + 1)) {
           ok = false;
           break;
@@ -72,9 +79,10 @@ export function place(rnd: () => number, things: readonly Footprint[], g: Ground
         const [a, b] = g.seen(px, py);
         if (Math.abs(a) < 0.97 && Math.abs(b) < 0.97) shown += 1 / cover.length;
       }
+      if (t.only && g.favour && !g.favour(x, y)) continue;
       if (t.face && g.seen(x + c * t.face[0] - s * t.face[1], y + s * t.face[0] + c * t.face[1]).some((a) => Math.abs(a) > 0.93)) continue;
       if (!ok || shown < t.show[0] - 1e-6 || shown > t.show[2] + 1e-6) continue;
-      const score = -Math.abs(shown - t.show[1]) - 0.004 * near + 0.25 * taste;
+      const score = -Math.abs(shown - t.show[1]) - 0.004 * near + 0.25 * taste - (g.favour && !g.favour(x, y) ? 3 : 0);
       if (score > top) {
         top = score;
         best = { x, y, turn, cover, mat: side > 0 };

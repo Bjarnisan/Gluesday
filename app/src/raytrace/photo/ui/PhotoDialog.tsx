@@ -172,7 +172,7 @@ export default function PhotoDialog() {
                 </Setting>
                 <Setting level="simple">
                   <Toggle label="Things on the table" checked={job.things} onChange={chooseThings} />
-                  <p className="pk-dlg-hint">A pencil, offcuts of your paper and the like lie round the card, never on it.</p>
+                  <p className="pk-dlg-hint">A pencil, offcuts of your paper and the tools you used lie beside the card, never on it.</p>
                 </Setting>
                 <p className="pk-dlg-hint">The light and the table are the ones of your card. Change them in the Light tab.</p>
               </>
