@@ -18,6 +18,7 @@ import { FILM_CONTACT } from '../../sticker/filmContact';
 import { FOIL_PATCH_GLSL, FOIL_PATCH_MM } from '../../three/material/noise';
 import { IMPERF } from './imperfections';
 import { RIG } from './rig';
+import { TEST_SWITCHES } from '../../testSwitches';
 
 export const PIECE_VS = /* glsl */ `${HEADER}
 layout(location=0) in vec2 a_unit;
@@ -943,7 +944,7 @@ export const piecePathNeedsFull = (a: { printId: number; backPrint: number; spar
 /** The identity proof's program: the shipped one plus the old torn haze (?legacytorn=1 only; see pieceFs). */
 export const PIECE_FS_LEGACY_TORN = pieceFs(true);
 /** True when the page was opened with ?legacytorn=1 (tests/fibres/identity-off.mjs). Evaluated once, at module load. */
-export const legacyTornRequested = (): boolean => typeof location !== 'undefined' && /[?&]legacytorn=1(&|$)/.test(location.search);
+export const legacyTornRequested = (): boolean => TEST_SWITCHES && typeof location !== 'undefined' && /[?&]legacytorn=1(&|$)/.test(location.search);
 
 /**
  * Height of a piece (mm above the table, premultiplied by coverage) into the accumulation target's

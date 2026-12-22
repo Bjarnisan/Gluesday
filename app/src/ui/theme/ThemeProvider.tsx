@@ -10,6 +10,7 @@ import { getDeskTexture, getMottleTexture, getPaperTexture, getTapeTexture } fro
 import { TooltipLayer } from './TooltipLayer';
 import { useCraftLook } from '../craft/craftRuntime';
 import { useMenuUi, LOCAL_DIALOGS, type LocalDialog } from '../menus/menuStore';
+import { TEST_SWITCHES } from '../../testSwitches';
 import './theme.css';
 
 function cssVars(t: UiTheme): Record<string, string> {
@@ -157,7 +158,7 @@ export function ThemeProvider(props: { children: React.ReactNode }) {
   );
 }
 
-const showGallery = typeof location !== 'undefined' && new URLSearchParams(location.search).has('kit');
+const showGallery = TEST_SWITCHES && typeof location !== 'undefined' && new URLSearchParams(location.search).has('kit');
 const KitGallery = lazy(() => import('../kit/KitGallery').then((m) => ({ default: m.KitGallery })));
 
 /** Shared SVG filters (used by icons and decorative strokes only — never on text). */

@@ -19,6 +19,7 @@ import { RealOnlyToggle } from './RealOnlyToggle';
 import { LevelScope } from '../level/LevelScope';
 import { Setting } from '../level/Setting';
 import { addLibraryImageToMoodBoard, findOnMoodBoard, removeFromMoodBoard } from '../../project/moodboard';
+import { webLink } from './link';
 import '../project/project.css';
 
 function tilt(i: number): string {
@@ -29,11 +30,16 @@ export function Credit({ img }: { img: Pick<RefImage, 'author' | 'license' | 'so
   const bits: React.ReactNode[] = [];
   if (img.author) bits.push(<span key="a">{img.author}</span>);
   if (img.license) bits.push(<span key="l">{img.license}</span>);
-  if (img.sourcePage)
+  // only a web address becomes a link, and it is written out: the reader sees where it leads before it opens
+  const link = webLink(img.sourcePage);
+  if (link)
     bits.push(
-      <a key="s" href={img.sourcePage} target="_blank" rel="noopener noreferrer">
-        source
-      </a>,
+      <span key="s">
+        source:{' '}
+        <a href={link.href} title={link.href} target="_blank" rel="noopener noreferrer">
+          {link.shown}
+        </a>
+      </span>,
     );
   if (!bits.length) return null;
   return (

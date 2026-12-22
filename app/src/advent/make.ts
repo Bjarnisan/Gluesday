@@ -5,7 +5,8 @@
  * Always drawn by the Standard renderer, on an engine of its own: 3D paper and Ray traced change nothing here (a ray traced
  * calendar would take far too long).
  */
-import { getAssetBitmap } from '../assets/assetStore';
+import { getAssetBitmap, getMaskData } from '../assets/assetStore';
+import { shownPart, type CutOut } from './shown';
 import { createCraftLayer } from '../craftbox/model';
 import { createOffscreenEngine } from '../engine/offscreen';
 import { engine, layerMatrix, type Engine } from '../engine/Engine';
@@ -13,6 +14,7 @@ import { adventOf, doorDay, isChristmas, targetDay, todayDay, type AdventSetting
 import { captureFor, withCapture } from '../model/capture';
 import { TISSUES } from '../model/candle';
 import { createImageLayer, createShapeLayer, createTextLayer } from '../model/factory';
+import { resolveLook } from '../model/look';
 import { DEFAULT_STICKER } from '../model/sticker';
 import type { ImageLayer, Layer, Project, ShapeKind, Vec2 } from '../model/types';
 import { mat3Apply } from '../render/glkit';
@@ -168,8 +170,31 @@ function print(p: Project, from: Pick<ImageLayer, 'sourceAssetId' | 'maskAssetId
   const l = createImageLayer(p, { sourceAssetId: from.sourceAssetId, maskAssetId: cutOutline ? from.maskAssetId : null, crop: { x: c.x + (c.w - cw) * at[0], y: c.y + (c.h - ch) * at[1], w: cw, h: ch } });
   l.sourceScale = Math.min(w / cw, h / ch);
   l.transform = { ...l.transform, x: cx, y: cy, rotation: turn };
+  if (cutOutline && from.maskAssetId && 'look' in from) sameCut(p, l, from as ImageLayer);
   return l;
 }
+
+/** The cut-out piece itself, whole, fitted into `w` x `h` canvas px. */
+function whole(p: Project, from: ImageLayer, cx: number, cy: number, w: number, h: number, turn: number): Layer {
+  const l = createImageLayer(p, { sourceAssetId: from.sourceAssetId, maskAssetId: from.maskAssetId, crop: from.crop });
+  l.sourceScale = Math.min(w / from.crop.w, h / from.crop.h);
+  l.transform = { ...l.transform, x: cx, y: cy, rotation: turn };
+  sameCut(p, l, from);
+  return l;
+}
+
+/**
+ * A second cut of a piece shows no more of its photo than the piece on the card does: it is cut exactly along the same
+ * outline, and the margin left around the subject is no wider on the photo than the card's (a small print would
+ * otherwise take in more of the photo with the same millimetres of margin).
+ */
+function sameCut(p: Project, l: ImageLayer, from: ImageLayer): void {
+  const onCard = from.sourceScale * Math.min(from.transform.scale, from.cutScale ?? from.transform.scale) * Math.min(1, from.transform.aspect ?? 1);
+  const margin = Math.max(0, resolveLook(p, from).cut.marginMm) * Math.min(1, l.sourceScale / Math.max(1e-6, onCard));
+  l.look = { ...l.look, cut: { ...from.look.cut, skill: 1, roughness: 0, marginMm: margin } };
+}
+
+const inset = (r: ImageLayer['crop'], by: number): ImageLayer['crop'] => ({ x: r.x + r.w * by, y: r.y + r.h * by, w: r.w * (1 - 2 * by), h: r.h * (1 - 2 * by) });
 
 /** What a door holds in the end: the owner's choice while it still exists, else the program's. */
 function choiceFor(p: Project, b: Behind | undefined): Behind | undefined {
@@ -185,7 +210,7 @@ interface Inside {
 }
 
 /** What waits behind the doors, as two sheets (by day and by candlelight). `card`: the engine that has the card's own pieces. */
-function inside(card: Engine, p: Project, doors: DoorPlan[], k: number, s: AdventSettings, feast: boolean): Inside {
+function inside(card: Engine, p: Project, doors: DoorPlan[], k: number, s: AdventSettings, feast: boolean, cuts: ReadonlyMap<string, CutOut>): Inside {
   const day: Layer[] = [];
   const lit: Layer[] = [];
   const photos = picturesOf(p);
@@ -285,7 +310,19 @@ function inside(card: Engine, p: Project, doors: DoorPlan[], k: number, s: Adven
       else {
         const turn = (r() - 0.5) * 0.22;
         day.push(shaped(p, 'rect', '#fbfaf4', cx, cy, w * 0.84, h * 0.82, turn));
-        day.push(print(p, from, cx, cy - h * 0.03, w * 0.72, h * 0.62, [0.5, 0.08], 0.8, turn, false));
+        const [pw, ph] = [w * 0.72, h * 0.62];
+        const cut = from.maskAssetId ? cuts.get(from.maskAssetId) : undefined;
+        if (!from.maskAssetId) day.push(print(p, from, cx, cy - h * 0.03, pw, ph, [0.5, 0.08], 0.8, turn, false));
+        else {
+          // a piece cut out of a photo: never more of the photo than is seen on the card (advent/shown.ts)
+          const seen = cut ? shownPart(cut, from.crop, pw / ph) : null;
+          if (seen?.rect) {
+            // a print that lies wholly inside the cut-out, cut straight and without a margin, so nothing beside it shows
+            const l = print(p, { ...from, crop: inset(seen.rect, 0.04) }, cx, cy - h * 0.03, pw, ph, [0.5, 0.5], 1, turn, false);
+            l.look = { cut: { skill: 1, marginMm: 0 } };
+            day.push(l);
+          } else day.push(whole(p, { ...from, crop: seen?.box ?? from.crop }, cx, cy - h * 0.03, pw, ph, turn));
+        }
       }
     }
   }
@@ -328,7 +365,10 @@ export async function makeAdvent(project: Project, o: AdventOptions = {}): Promi
     o.onStage?.('Hiding the surprises…');
     // (before the numbers: a piece of the card is measured while the engine still has the card's pieces)
     await draw(e, p, 0.1);
-    const ins = inside(e, p, doors, k, s, feast);
+    // the cut-outs of the card's picture pieces: a little print behind a door stays inside them
+    const cuts = new Map<string, CutOut>();
+    for (const l of picturesOf(p)) if (l.maskAssetId && !cuts.has(l.maskAssetId)) await getMaskData(l.maskAssetId).then((m) => void cuts.set(l.maskAssetId!, m), () => undefined);
+    const ins = inside(e, p, doors, k, s, feast, cuts);
     const daySheet = await draw(e, ins.day, CELL);
     const litSheet = await draw(e, ins.lit, CELL);
 

@@ -8,16 +8,20 @@
  *   ?mat=fx&img=<url>[&mask=<url>][&kind=generated][&open=0]  a real picture (served by the test runner)
  *   ?gen=1      the AI generator dialog
  *   ?assets=1   a few pictures in the project + the Assets tab
- * (dev server only; add &aidebug to use them on a production build)
- * window.__ai exposes handles for Playwright.
+ * Development server and test build only (testSwitches.ts): the program people get has none of this.
+ * window.__ai exposes handles for Playwright, there too.
  */
 import { putAsset } from '../../assets/assetStore';
 import type { AssetMeta } from '../../model/types';
 import { useStore } from '../../state/store';
+import { TEST_SWITCHES } from '../../testSwitches';
 
+/** What the cutting mat notes down for the tests; reachable from the page only where the test switches are on. */
 export const debugHandles: Record<string, unknown> = {};
-(globalThis as unknown as { __ai: Record<string, unknown> }).__ai = debugHandles;
-debugHandles.store = useStore;
+if (TEST_SWITCHES) {
+  (globalThis as unknown as { __ai: Record<string, unknown> }).__ai = debugHandles;
+  debugHandles.store = useStore;
+}
 
 function register(...metas: AssetMeta[]) {
   useStore.getState().updateProject(
@@ -257,16 +261,12 @@ async function run(params: URLSearchParams) {
   }
 }
 
-if (typeof location !== 'undefined') {
+if (TEST_SWITCHES && typeof location !== 'undefined') {
   const params = new URLSearchParams(location.search);
-  // dev server only (or a production build opened with &aidebug)
-  const allowed = import.meta.env.DEV || params.has('aidebug');
-  if (allowed) {
-    // production-build smoke tests drive save / reopen and the mood board through the real modules
-    debugHandles.projectIO = () => import('../../project/io');
-    debugHandles.moodboard = () => import('../../project/moodboard');
-  }
-  if (allowed && (params.has('mat') || params.has('gen') || params.has('assets'))) {
+  // test-build smoke tests drive save / reopen and the mood board through the real modules
+  debugHandles.projectIO = () => import('../../project/io');
+  debugHandles.moodboard = () => import('../../project/moodboard');
+  if (params.has('mat') || params.has('gen') || params.has('assets')) {
     // let the app mount first
     setTimeout(() => void run(params).catch((e) => console.error('ai debug', e)), 300);
   }
