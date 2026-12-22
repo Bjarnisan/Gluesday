@@ -62,7 +62,10 @@ export function setNewCardMode(m: EditMode): void {
 
 export const TUG_MESSAGE = 'That piece is stuck, and moving a stuck piece is not allowed on this card. Change that at the bottom to move it.';
 
-type Listener = (count: number) => void;
+export const TAPE_TUG_MESSAGE = 'Tape holds that piece to the card, so it does not slide. Lift the tape to move it.';
+
+/** `tapes`: the strips that held it (empty when it was glue and the card does not allow the move). */
+type Listener = (count: number, tapes: readonly string[]) => void;
 const listeners = new Set<Listener>();
 let tugCount = 0;
 
@@ -73,7 +76,7 @@ export function onTug(fn: Listener): () => void {
 }
 /** Refused moves so far this session. */
 export const tugs = (): number => tugCount;
-export function reportTug(): void {
+export function reportTug(tapes: readonly string[] = []): void {
   tugCount++;
-  listeners.forEach((f) => f(tugCount));
+  listeners.forEach((f) => f(tugCount, tapes));
 }

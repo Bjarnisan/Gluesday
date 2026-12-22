@@ -73,7 +73,7 @@ const RULES: ReadonlyArray<readonly [HistoryKind, RegExp]> = [
   ['visibility', /^(hide|show)\b|^light on\/off/],
   ['glue', /^(glue|pour|blow|remove glitter|fix\b|stuck down with|change glue|reset glue)|\bglitter\b/],
   ['cut', /^(cut out|re-cut|new wobble|change cut|reset cut|skill\b)/],
-  ['delete', /^(delete|remove)\b/],
+  ['delete', /^(delete|remove)\b|^lift the tape/],
   ['add', /^(add|new)\b/],
   ['import', /^(import|picture as card background|fit photo|unpin reference)/],
   ['order', /^(reorder|bring|send|height)\b/],

@@ -189,6 +189,19 @@ export function peelMarksFor(a: PeelArgs): PeelMark[] {
   return [mk(f.x, f.y, f.w * k, f.h * k, strength, kind, 0)];
 }
 
+/**
+ * The mark of a whole strip of tape pulled off the card: the same pale scar, by the same hand (tidy.peel), as tape on a
+ * piece's corners, and more of it on soft fibrous paper. God-like leaves nothing.
+ */
+export function tapeLiftMarks(a: { layerId: ID; x: number; y: number; rotation: number; lengthMm: number; widthMm: number; skill: number; paper: Pick<PaperType, 'edgeFuzz' | 'stiffness'>; seed: number; event: number }): PeelMark[] {
+  const skill = clamp01(a.skill);
+  const clumsy = peelDamage(skill, 'skinnedPaper');
+  if (clumsy <= 0) return [];
+  const fuzz = Math.min(1.4, Math.max(0, a.paper.edgeFuzz));
+  const strength = BASE['tape-corners']!.strength * clumsy * (0.6 + 0.4 * fuzz) * (1 + (1 - clamp01(a.paper.stiffness)) * 0.3);
+  return [{ x: r3(a.x), y: r3(a.y), rotation: r3(a.rotation), w: r3(a.lengthMm), h: r3(a.widthMm), kind: 'scar', strength: r3(clamp01(strength)), seed: hashSeed(a.seed, a.layerId, 'lifted', a.event), glue: 'tape-corners', layerId: a.layerId, skill: r3(skill), along: true }];
+}
+
 /** A piece that tore on its way off (fx/tear.ts). */
 export interface TornAt {
   kind: 'small' | 'half';
@@ -356,6 +369,7 @@ export function normalizePeels(raw: unknown): PeelMark[] | undefined {
       w: Math.max(0, e.w), h: Math.max(0, e.h),
       kind: e.kind as PeelKind, strength: clamp01(e.strength), seed: e.seed >>> 0,
       glue: e.glue as GlueTypeId, layerId: e.layerId, skill: clamp01(e.skill),
+      ...(e.along === true ? { along: true as const } : {}),
       ...ringsField('outline', e.outline),
       ...ringsField('within', e.within),
     });

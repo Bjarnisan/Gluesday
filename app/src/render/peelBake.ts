@@ -50,6 +50,7 @@ export function peelKey(peels: readonly PeelMark[] | undefined, widthMm: number,
     mix(p.x); mix(p.y); mix(p.rotation); mix(p.w); mix(p.h); mix(p.strength); mix(p.seed | 0);
     mix(p.kind === 'fibre-tear' ? 1 : p.kind === 'residue' ? 2 : 3);
     for (const rings of [p.outline, p.within]) if (rings) for (const r of rings) for (const q of r) (mix(q[0]), mix(q[1]));
+    if (p.along) mix(1);
     for (let i = 0; i < p.glue.length; i++) h = Math.imul(h ^ p.glue.charCodeAt(i), 16777619);
   }
   return `${peels.length}:${(h >>> 0).toString(16)}`;
@@ -336,8 +337,9 @@ function foamPads(p: PeelMark, hw: number, hh: number, s: number): Shape {
 /** out = the direction (mark axes, unit) from the piece towards this corner: the strip lay across it. */
 function tapeStrip(p: PeelMark, hw: number, hh: number, s: number, out: readonly [number, number]): Shape {
   const seed = p.seed | 0;
-  const half = Math.max(1.5, Math.min(3, Math.min(hw, hh) * 0.75));
-  const run = Math.hypot(hw, hh) * 1.15;
+  // (a whole strip lifted off keeps its own length and width; a corner mark is a short end of one)
+  const half = p.along ? Math.max(1.5, hh) : Math.max(1.5, Math.min(3, Math.min(hw, hh) * 0.75));
+  const run = p.along ? hw : Math.hypot(hw, hh) * 1.15;
   const [ox, oy] = out;
   return (u, v, o) => {
     const q = u * ox + v * oy; // across the strip
@@ -408,7 +410,7 @@ function shapeOf(p: PeelMark, peels: readonly PeelMark[]): { shape: Shape; reach
   if (p.kind === 'fibre-tear') return { shape: fibreTear(p, hw, hh, s, edge()), reach };
   if (p.glue === 'hot-glue') return { shape: hotChunk(p, hw, hh, s), reach: reach + 12 };
   if (p.glue === 'foam-pads') return { shape: foamPads(p, hw, hh, s), reach };
-  if (p.glue === 'tape-corners') return { shape: tapeStrip(p, hw, hh, s, cornerDir(p, peels)), reach: reach * 1.3 + 3 };
+  if (p.glue === 'tape-corners') return { shape: tapeStrip(p, hw, hh, s, p.along ? [0, 1] : cornerDir(p, peels)), reach: reach * 1.3 + 3 };
   if (p.kind === 'scar') return { shape: scuff(p, s, edge()), reach };
   return { shape: residue(p, s, edge()), reach };
 }

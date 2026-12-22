@@ -15,6 +15,7 @@ import type { Layer, Project } from '../../model/types';
 import type { ToolId } from '../../state/store';
 import { effectiveLook } from './layerOps';
 import { storedMode, type EditMode } from '../../state/mode';
+import { tapedSetOf } from '../../model/tapeHold';
 
 export type HoldKind = 'loose' | 'glued' | 'taped' | 'foam' | 'smear' | 'tape-strip' | 'glitter';
 
@@ -38,8 +39,16 @@ export function moveNote(editMode: EditMode | undefined): { long: string; short:
   return { long: 'Moving it peels it off and leaves a mark where it was.', short: 'moving it leaves a mark' };
 }
 
-export function pieceHold(project: Pick<Project, 'styleId' | 'pieceDefaults' | 'editMode'>, layer: Layer): Hold {
-  if (layer.kind === 'tape') return { kind: 'tape-strip', short: 'Tape', text: 'Tape strip', tip: 'A strip of tape lying on the card. It is for looks: a loose piece under it can still move until you fix it in place.' };
+/** `project.layers` given: a piece that a strip of tape holds reads as taped. */
+export function pieceHold(project: Pick<Project, 'styleId' | 'pieceDefaults' | 'editMode'> & { layers?: Project['layers']; groups?: Project['groups']; canvas?: Project['canvas'] }, layer: Layer): Hold {
+  const taped = isStickable(layer) && project.layers ? tapedSetOf(project as Project, layer.id) : undefined;
+  if (taped) {
+    const glue = effectiveLook(project, layer).glue.type;
+    const what = taped.anchors.length ? 'Tape holds it to the card.' : 'Tape joins it to other pieces: they move together.';
+    const move = storedMode(project) === 'dry-fit' || !taped.anchors.length ? 'The tape comes along when you move it.' : 'It does not slide until you lift the tape.';
+    return { kind: 'taped', short: 'Taped', text: glue === 'none' || glue === 'tape-corners' ? 'Taped' : `Glued and taped: ${getGlueType(glue).name}`, tip: `${what} ${move}` };
+  }
+  if (layer.kind === 'tape') return { kind: 'tape-strip', short: 'Tape', text: 'Tape strip', tip: 'A strip of tape. It holds the pieces it covers until you move it or lift it.' };
   if (layer.kind === 'glue') return { kind: 'smear', short: 'Smear', text: `Glue: ${getGlueType(layer.glue).name}`, tip: 'A glue smear you painted. It is for looks: a loose piece on it can still move until you fix it in place.' };
   if (layer.kind === 'glitter') return { kind: 'glitter', short: 'Glitter', text: 'Glitter', tip: 'Glitter held by the glue it sits on.' };
   if (layer.kind === 'craft') return { kind: 'glued', short: 'Glued', text: 'Glued on', tip: 'Stuck on with craft glue.' };

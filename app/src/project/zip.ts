@@ -311,6 +311,11 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     if ((layer.kind === 'glue' || layer.kind === 'tape') && isObj(v) && v.v === 1 && typeof v.skill === 'number' && Number.isFinite(v.skill)) l.laid = { v: 1, skill: Math.min(1, Math.max(0, v.skill)) };
     else delete l.laid;
   }
+  if (l.holds !== undefined) {
+    const v = l.holds;
+    if (layer.kind === 'tape' && isObj(v) && v.v === 1 && Array.isArray(v.ids)) l.holds = { v: 1, ids: v.ids.filter((id): id is string => typeof id === 'string'), card: v.card === true };
+    else delete l.holds;
+  }
   if (l.sticker !== undefined) {
     const s = canBeSticker(layer.kind) ? normalizeSticker(l.sticker) : undefined;
     if (s) l.sticker = s;

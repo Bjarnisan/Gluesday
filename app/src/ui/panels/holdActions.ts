@@ -1,8 +1,9 @@
 /**
- * "Fix in place" and "Make loose" as people use them (the piece panel, the right-click menu, a tape strip): the change itself
- * is state/pieceDefaults.ts, this adds the line that says what is different now.
+ * "Fix in place", "Make loose" and "Lift the tape" as people use them (the piece panel, the right-click menu, the note after
+ * a tug): the change to the card, and the line that says what is different now.
  */
-import type { ID } from '../../model/types';
+import type { ID, Layer, Project } from '../../model/types';
+import { tapedSets } from '../../model/tapeHold';
 import { fixInPlace, loosen } from '../../state/pieceDefaults';
 import { storedMode } from '../../state/mode';
 import { useStore } from '../../state/store';
@@ -26,5 +27,32 @@ export function loosenPieces(ids: readonly ID[]): number {
   return n;
 }
 
-/** Said after a strip of tape was laid over a piece that nothing holds. */
-export const TAPE_LAID_LOOSE = 'Tape laid. The piece under it can still move: “Fix what it crosses” on the right holds it.';
+/**
+ * Takes off the tape that holds these pieces (the strips that reach the card; for pieces only tied to each other, all of
+ * theirs). One undo step; the pieces stay picked. Returns how many strips came off.
+ */
+export function liftTape(pieceIds: readonly ID[]): number {
+  const s = useStore.getState();
+  const off = new Set(tapedSets(s.project).filter((set) => set.pieces.some((p) => pieceIds.includes(p.id))).flatMap((set) => (set.anchors.length ? set.anchors : set.tapes).map((t) => t.id)));
+  return liftStrips([...off]);
+}
+
+export function liftStrips(tapeIds: readonly ID[]): number {
+  const s = useStore.getState();
+  const n = s.project.layers.filter((l) => l.kind === 'tape' && tapeIds.includes(l.id)).length;
+  if (!n) return 0;
+  s.updateProject((d) => {
+    d.layers = d.layers.filter((l) => !(l.kind === 'tape' && tapeIds.includes(l.id)));
+  }, { label: 'Lift the tape' });
+  useStore.setState({ selection: useStore.getState().selection.filter((id) => !tapeIds.includes(id)) });
+  say(`${n === 1 ? 'Tape lifted' : `${n} strips of tape lifted`}. You can move it now. Ctrl+Z puts the tape back.`);
+  return n;
+}
+
+/** Said after a strip of tape was laid: what it holds, in the pieces' own names. */
+export function tapeLaidNote(project: Project, tape: Layer): string {
+  const holds = tape.kind === 'tape' ? tape.holds : undefined;
+  if (!holds?.ids.length) return 'Tape laid. Ctrl+Z takes it back.';
+  const what = holds.ids.length === 1 ? `“${project.layers.find((l) => l.id === holds.ids[0])?.name ?? 'the piece'}”` : `${holds.ids.length} pieces`;
+  return holds.card ? `Tape laid. It holds ${what} to the card.` : `Tape laid. It joins ${what}: ${holds.ids.length === 1 ? 'it takes the tape along' : 'they move together'}.`;
+}

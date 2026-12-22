@@ -7,7 +7,8 @@
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useStore } from '../../state/store';
-import { EDIT_MODES, EDIT_MODE_NAME, EDIT_MODE_TIP, MOVE_QUESTION, TUG_MESSAGE, moveSentence, onTug, storedMode, type EditMode } from '../../state/mode';
+import { EDIT_MODES, EDIT_MODE_NAME, EDIT_MODE_TIP, MOVE_QUESTION, TAPE_TUG_MESSAGE, TUG_MESSAGE, moveSentence, onTug, storedMode, type EditMode } from '../../state/mode';
+import { liftStrips } from '../panels/holdActions';
 import { fixInPlace } from '../../state/pieceDefaults';
 import { clearRecordedMoves, recordedMoves, replayAsGlued } from '../../state/moveRecorder';
 import { capPeels } from '../../model/peelMarks';
@@ -85,9 +86,19 @@ export async function requestEditMode(mode: EditMode): Promise<boolean> {
 /** A refused move says so next to the card too, with the way out on a button: the status line alone was missed. */
 const TUG_NOTE_MS = 6000;
 let tugNoteUntil = 0;
-function showTugNote(): void {
+function showTugNote(tapes: readonly string[]): void {
   if (Date.now() < tugNoteUntil) return; // (a drag asks many times: one note)
   tugNoteUntil = Date.now() + TUG_NOTE_MS;
+  if (tapes.length) {
+    toast('Tape holds that piece, so it does not slide.', 'warn', TUG_NOTE_MS, {
+      label: tapes.length === 1 ? 'Lift the tape' : `Lift the tape (${tapes.length} strips)`,
+      onClick: () => {
+        tugNoteUntil = 0;
+        liftStrips(tapes);
+      },
+    });
+    return;
+  }
   toast('This piece is stuck, and moving a stuck piece is not allowed.', 'warn', TUG_NOTE_MS, {
     label: 'Allow it (leaves a mark)',
     onClick: () => {
@@ -116,10 +127,10 @@ const useNarrow = (): boolean =>
 export function ModeSwitch({ shown }: { shown: EditMode }) {
   useEffect(
     () =>
-      onTug(() => {
+      onTug((_, tapes) => {
         const ui = useStore.getState().ui;
-        useStore.setState({ ui: { ...ui, status: TUG_MESSAGE } });
-        showTugNote();
+        useStore.setState({ ui: { ...ui, status: tapes.length ? TAPE_TUG_MESSAGE : TUG_MESSAGE } });
+        showTugNote(tapes);
       }),
     [],
   );
