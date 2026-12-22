@@ -25,18 +25,39 @@ struct Matter { kind: f32, depth: f32, free: f32, mat: f32, relief: f32, dye: f3
 
 export const BODY_WGSL = /* wgsl */ `
 /**
- * Slope of a sheet of foil. The app's field is flat facets, which mirror like broken glass; real foil is bent, not broken: most of its
- * creases are round, each face bows a little and only some folds are sharp. So: the field seen blurred, some of it sharp, and slow bows.
+ * Creases of foil. From scattered points three folds run out, each a ridge or a valley: pinched to nothing at the point, wider and
+ * flatter further out, until it is gone. So folds are narrow, meet in points, and the sheet between them curves smoothly.
+ */
+fn creases(p: vec2f, seed: f32) -> vec2f {
+  let i = floor(p); var s = vec2f(0.0);
+  for (var y = -2; y <= 2; y++) { for (var x = -2; x <= 2; x++) {
+    let c = i + vec2f(f32(x), f32(y)); let r = p - c - foilHash(c + seed);
+    if (dot(r, r) > 3.6) { continue; }
+    let k = foilHash(c + seed + 31.0);
+    for (var j = 0; j < 3; j++) {
+      let q = foilHash(c * 1.3 + seed + 7.7 * f32(j + 1)); let g = 6.2831853 * (k.x + (f32(j) + 0.7 * q.x) / 3.0); let u = vec2f(cos(g), sin(g));
+      let t = dot(r, u) / (0.7 + 1.2 * q.y); if (t <= 0.0 || t >= 1.0) { continue; }
+      let across = dot(r, vec2f(-u.y, u.x)) + 0.1 * sin(6.0 * t + 6.0 * q.x) * t; let w = 0.03 + 0.3 * t * (0.4 + q.x);
+      let up = select(-1.0, 1.0, fract(17.0 * q.y + 5.0 * k.y) > 0.45) * (0.35 + 0.65 * fract(9.0 * q.x + 3.0 * k.y));
+      s += vec2f(-u.y, u.x) * sign(across) * up * smoothstep(0.0, 0.06, t) * (1.0 - t) * exp(-abs(across) / w) * smoothstep(0.0, 0.02 + 0.03 * t, abs(across));
+    }
+  } }
+  return s;
+}
+/**
+ * Slope of a sheet of foil. The app's field is flat facets, which mirror like broken glass; real foil is bent, not broken. So: the field
+ * seen very blurred for the large turns, creases of two sizes over it, and slow bows.
  */
 fn foilSlope(m: Mat, p: vec2f, px: f32) -> vec2f {
   let q = p + fract(m.fleck.w * vec2f(7.13, 13.7)) * 97.0; // (the squares the field is laid in: their borders wander like creases do, and are round)
   let wander = 3.2 * vec2f(vnoise(q * 0.11 + 3.0), vnoise(q * 0.11 + 51.0)) + 0.9 * vec2f(vnoise(q * 0.45 + 7.0), vnoise(q * 0.45 + 77.0)) + 0.3 * (vec2f(walkRand(), walkRand()) - 0.5);
   let k = foilPatch((q + wander) / ${FOIL_PATCH_MM.toFixed(1)}); let fM = mat2x2f(k.x, k.y, -k.y, k.x);
   let at = fM * q + k.zw * m.incl.w * 4.0;
-  let c = (0.8 * pSlope(pTap(at, m.incl.w, 4, max(px, FOIL_ROUND))) + 0.42 * pSlope(pTap(mat2x2f(0.8, 0.6, -0.6, 0.8) * at, 0.55 * m.incl.w, 4, px)) * mat2x2f(0.8, 0.6, -0.6, 0.8)) * fM * m.relief.w;
+  let bent = q + 0.55 * vec2f(vnoise(q * 0.5 + 31.0), vnoise(q * 0.5 + 87.0)) + 0.12 * vec2f(vnoise(q * 1.9 + 5.0), vnoise(q * 1.9 + 63.0));
+  let c = (0.62 * pSlope(pTap(at, m.incl.w, 4, max(px, FOIL_ROUND))) * fM + 1.35 * creases(bent / vec2f(8.5, 6.0), 3.0) + 1.0 * (creases(MAT_TURN * bent / 3.1, 57.0) * MAT_TURN) + 0.5 * creases(bent / 1.3, 91.0) * smoothstep(0.35, 0.75, vnoise(q * 0.16 + 13.0))) * m.relief.w;
   let e = 0.05; let h = bows(q); return c + vec2f(bows(q + vec2f(e, 0.0)) - h, bows(q + vec2f(0.0, e)) - h) / e;
 }
-const FOIL_ROUND = 0.22;    // mm: how round most creases are
+const FOIL_ROUND = 0.6;    // mm: how round the large turns are
 const FOIL_ROUGH = 0.11;   // GGX alpha of rolled aluminium: a soft edge to what it mirrors
 fn bows(q: vec2f) -> f32 { return 0.5 * vnoise(q * 0.21) + 0.13 * vnoise(q * 0.6 + 9.0); }
 var<private> wr: u32;

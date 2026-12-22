@@ -336,7 +336,8 @@ Felt tip (`ink-felt`) is dye in the paper with no skin. Crayon, pencil and paint
 **Torn edges** (`tornBand()` in `materials.ts`): the pale band lies where the build says the printed skin ends (`cut/tornLine.ts`), as in
 Standard: wide on one side of a tear, nearly gone on the other. No coating there. The live picture still guesses its width.
 
-**Foil** (`foilSlope()`): the facet field of the live picture, with round creases, faces that bow and a clear lacquer that mirrors 4 % white.
+**Foil** (`foilSlope()`): the facet field of the live picture, blurred, for the large turns, and over it folds in three sizes
+(`creases()`) that are pinched where they start and run out smoothly. Slow bows, and a clear lacquer that mirrors 4 % white.
 
 **Glitter** (`glitter.ts`): six-sided chips that lie as they fell, each a small mirror. No glint is painted. Glitter card has them all over,
 poured glitter (`glitter`) where the app's picture has some, glitter glue (`glue-glitter`) in tinted gel. A chip is the same chip at any size.
