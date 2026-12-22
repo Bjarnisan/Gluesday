@@ -40,14 +40,17 @@ const at = (table: readonly number[], skill: number) => {
   return table[i] + (table[i + 1] - table[i]) * (x - i);
 };
 
-/** Half shapes, as (along the fold 0..1, depth 0..1); first and last point lie on the fold. */
+/**
+ * Half shapes, as (along the fold 0..1, depth 0..1); first and last point lie on the fold. A shape may leave the fold
+ * only once: paper shut in between it and the fold would drop out as a chip.
+ */
 const SHAPES: Record<Motif, readonly Vec2[]> = {
   diamonds: [[0, 0], [0.5, 1], [1, 0]],
   hearts: [[0, 0], [0.42, 0.72], [0.62, 0.98], [0.82, 1], [0.97, 0.78], [0.98, 0.5], [0.8, 0]],
   slits: [[0, 0], [0.07, 1], [0.93, 1], [1, 0]],
   branches: [[0, 0], [0.72, 0.8], [1, 1], [0.95, 0.72], [0.42, 0]],
   points: [[0, 0], [0.86, 1], [1, 0]],
-  moons: [[0, 0], [0.12, 0.62], [0.33, 0.95], [0.6, 0.98], [0.86, 0.66], [1, 0], [0.72, 0.42], [0.36, 0.42]],
+  moons: [[0, 0], [0.12, 0.62], [0.33, 0.95], [0.6, 0.98], [0.86, 0.66], [1, 0.3], [0.72, 0.52], [0.45, 0.38], [0.36, 0]],
 };
 
 /** The deepest the shape reaches at `u`. */
@@ -108,7 +111,9 @@ export function surpriseStrokes(seed: number, sizeMm: number, skill: number): Ve
   // ---- the rim ----
   const end = H * rng.range(0.9, 0.98);
   /** A line across the end: at t (-1 one fold .. 1 the other) it passes at g(t) of the way out. */
+  let line: readonly Vec2[] | null = null;
   const across = (g: readonly Vec2[]) => {
+    line = g;
     const pts: Vec2[] = g.map(([t, k]) => [end * k, end * k * TAN * t]);
     const first = pts[0], last = pts[pts.length - 1];
     out.push([edge(first[0], -1, 3), ...pts, edge(last[0], 1, 3)]);
@@ -153,6 +158,18 @@ export function surpriseStrokes(seed: number, sizeMm: number, skill: number): Ve
     within(0.78, 0.78);
   }
 
+  /** Is (x, y) still a bridge inside the rim line? (Else a shape there shuts a chip in between itself and the rim.) */
+  const underRim = (x: number, y: number) => {
+    if (!line) return true;
+    // the cut runs straight from point to point: where is it at this height?
+    const px = (i: number) => end * line![i][1];
+    const py = (i: number) => px(i) * TAN * line![i][0];
+    let i = 1;
+    while (i < line.length - 1 && py(i) < y) i++;
+    const f = Math.max(0, Math.min(1, (y - py(i - 1)) / (py(i) - py(i - 1) || 1)));
+    return x <= px(i - 1) + (px(i) - px(i - 1)) * f - bridge;
+  };
+
   // ---- shapes out of the folds, from the middle outwards, taking turns ----
   const start = middleOut + bridge;
   const room = Math.max(limit[0], limit[1]) - start;
@@ -191,6 +208,14 @@ export function surpriseStrokes(seed: number, sizeMm: number, skill: number): Ve
         if (f > 0.02) depth = Math.min(depth, free / f);
         if (used[i][c] > 0) clear = false;
       }
+      const fits = () => {
+        for (let xx = x0; xx <= x0 + len; xx += STEP) {
+          const d = depth * reach(shape, u(xx));
+          if (d > 0.1 && !underRim(xx, s * (xx * TAN - d))) return false;
+        }
+        return true;
+      };
+      while (clear && depth >= 0.75 * scale && !fits()) depth *= 0.85;
       if (!clear || depth < 0.75 * scale) {
         x[i] += Math.max(STEP * 4, long * 0.3);
         continue;
@@ -213,9 +238,11 @@ export function surpriseStrokes(seed: number, sizeMm: number, skill: number): Ve
  */
 export function surpriseSnips(seed: number, sizeMm: number, skill: number): Snip[] {
   const most = at(BRIDGE, skill) * Math.min(1.25, sizeMm / 90) * 0.3;
-  return surpriseStrokes(seed, sizeMm, skill).flatMap((stroke) => {
+  return surpriseStrokes(seed, sizeMm, skill).flatMap((stroke, i) => {
     const snip = cutStroke(stroke, skill, sizeMm / 2);
     if (!snip) return [];
+    // (the first two are the middle and the rim: the tip of the fold and the end are offcuts, however small the sheet)
+    if (i < 2) snip.trim = true;
     const s = snip.s?.map(([ax, ay, bx, by]) => {
       const k = Math.min(1, most / (Math.hypot(bx - ax, by - ay) || 1));
       return [ax, ay, Math.round((ax + (bx - ax) * k) * 100) / 100, Math.round((ay + (by - ay) * k) * 100) / 100];

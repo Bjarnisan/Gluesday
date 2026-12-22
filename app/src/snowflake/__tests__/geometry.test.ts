@@ -11,7 +11,7 @@ const recipe = (snips: Snip[], skill = 1, seed = 7): SnowRecipe => ({ v: 1, id: 
 const cut = (pts: Vec2[], skill = 1) => cutStroke(pts, skill, SIZE / 2)!;
 const area = (r: SnowRecipe) => unfold(r).parts.reduce((s, p) => s + p.areaMm2, 0);
 
-const recipeFor = (seed: number, skill: number): SnowRecipe => ({ v: 1, id: 't', seed, sizeMm: 90, skill, snips: surpriseSnips(seed, 90, skill) });
+const recipeFor = (seed: number, skill: number, size: number): SnowRecipe => ({ v: 1, id: 't', seed, sizeMm: size, skill, snips: surpriseSnips(seed, size, skill) });
 
 /** A notch from one fold that stops `gap` mm short of the other. */
 const notch = (x: number, side: 1 | -1, gap: number, skill = 1) => {
@@ -98,18 +98,18 @@ describe('a folded, snipped and opened-out sheet', () => {
   });
 
   it('Surprise me mostly holds together, and in the best hands always', () => {
-    const whole = (skill: number) => {
+    const whole = (skill: number, size = 90) => {
       let n = 0;
       for (let seed = 4100; seed < 4112; seed++) {
-        const u = unfold(recipeFor(seed, skill));
-        const share = u.parts.reduce((s, p) => s + p.areaMm2, 0) / (90 * 90);
-        expect(share, `skill ${skill} seed ${seed}: never a blank square, never crumbs`).toBeLessThan(0.75);
+        const u = unfold(recipeFor(seed, skill, size));
+        const share = u.parts.reduce((s, p) => s + p.areaMm2, 0) / (size * size);
+        expect(share, `skill ${skill} seed ${seed}: never a blank square, never crumbs`).toBeLessThan(0.7);
         expect(share).toBeGreaterThan(0.15);
         if (u.parts.length === 1) n++;
       }
       return n;
     };
-    expect(whole(1)).toBe(12);
+    for (const size of [60, 90, 120]) expect(whole(1, size), `God-like, ${size} mm`).toBe(12);
     expect(whole(0.5)).toBeGreaterThanOrEqual(10);
     expect(whole(0.25)).toBeGreaterThanOrEqual(8);
     expect(whole(0)).toBeGreaterThanOrEqual(8);
