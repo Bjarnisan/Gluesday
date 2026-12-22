@@ -43,6 +43,8 @@ void main() {
 
 export interface Decal3D {
   tex: WebGLTexture;
+  /** DecalSource.skin: how the film mirrors: tilt of its surface (x, y; 0.5 = none; canvas axes), how much (0.5 = as clear plastic), GGX alpha. */
+  skin?: WebGLTexture;
   key: string;
   bytes: number;
 }
@@ -54,12 +56,21 @@ export interface DecalSource {
   noise: WebGLTexture;
   fibreK: number;
   env: PassContext['env'];
+  /** The caller mirrors lamps and room in the films itself: flat ones are painted without, and say how (Decal3D.skin). */
+  skin?: boolean;
   /** The renderer's uploads of a piece. */
   gpu(rl: RenderLayer, piece: BuiltPiece): PieceGpu;
 }
 
+/** Films whose mirror image can be taken out: tape and glue without flakes (a flake is nothing but its glint). */
+function skinned(rl: RenderLayer, piece: BuiltPiece | null): boolean {
+  const { layer: l } = rl, glue = piece ? piece.look.glue.type : l.kind === 'glue' ? l.glue : null;
+  return glue ? glue !== 'glitter-glue' && glue !== 'hot-glue' : l.kind === 'tape';
+}
+
+type Made = Decal3D & { fbo: WebGLFramebuffer };
 export class DecalPainter {
-  private made = new Map<string, Decal3D & { fbo: WebGLFramebuffer }>();
+  private made = new Map<string, Made>();
   private ids = new WeakMap<object, number>();
   private n = 0;
   private flat: WebGLTexture | null = null;
@@ -89,7 +100,7 @@ export class DecalPainter {
       if (!rl || (d.what !== 'layer' && !piece)) continue;
       const [x0, y0, x1, y1] = d.rect;
       const ppm = Math.min(want, MAX_SIDE / Math.max(x1 - x0, y1 - y0));
-      const key = [this.id(rl.layer), piece?.version ?? '', this.id(rl.built), Array.from(rl.layerMatrix).join(), d.rect.join(), ppm, card.join(), lightKey, src.fibreK, this.id(src.env?.tex), rl.layer.kind === 'glitter' ? glitterEpoch() : 0].join('|');
+      const key = [this.id(rl.layer), piece?.version ?? '', this.id(rl.built), Array.from(rl.layerMatrix).join(), d.rect.join(), ppm, card.join(), lightKey, src.fibreK, this.id(src.env?.tex), rl.layer.kind === 'glitter' ? glitterEpoch() : 0, src.skin ? 1 : 0].join('|');
       let e = this.made.get(s.id);
       if (!e || e.key !== key) {
         if (e) this.free(e);
@@ -106,7 +117,7 @@ export class DecalPainter {
     return out;
   }
 
-  private paint(s: Sheet3D, rl: RenderLayer, piece: BuiltPiece | null, src: DecalSource, ppm: number, cardThick: number): Omit<Decal3D & { fbo: WebGLFramebuffer }, 'key'> {
+  private paint(s: Sheet3D, rl: RenderLayer, piece: BuiltPiece | null, src: DecalSource, ppm: number, cardThick: number): Omit<Made, 'key'> {
     const { kit } = this;
     const { gl } = kit;
     const { project } = src.input;
@@ -122,11 +133,12 @@ export class DecalPainter {
       this.flatH = cardThick;
     }
     const light: LightInfo = { ...src.light, color: [1, 1, 1], ambientColor: [1, 1, 1] };
-    const over = [0, 1].map((v) => {
+    const skin = !!src.skin && skinned(rl, piece);
+    const over = (skin ? [0, 1, 2] : [0, 1]).map((v) => {
       const target: RenderTarget = kit.target(w, h, [half, half]);
       const ctx: PassContext = {
         gl, kit, target, view, scale: ppm / k, pxPerMm: k, light, heightTex: this.flat!, targetSize: [w, h], style: src.input.style, project,
-        noiseTex: src.noise, camera: src.camera, edgeK: 0, noTapeShadow: true, fibreK: src.fibreK, env: src.env,
+        noiseTex: src.noise, camera: src.camera, edgeK: 0, noTapeShadow: true, fibreK: src.fibreK, env: src.env, mirror: skin ? (v < 2 ? 'none' : 'map') : undefined,
       };
       target.bindDrawBuffers([true, false]);
       gl.disable(gl.SCISSOR_TEST);
@@ -134,7 +146,7 @@ export class DecalPainter {
       gl.disable(gl.CULL_FACE);
       gl.colorMask(true, true, true, true);
       gl.viewport(0, 0, w, h);
-      gl.clearBufferfv(gl.COLOR, 0, [v, v, v, 1]);
+      gl.clearBufferfv(gl.COLOR, 0, v < 2 ? [v, v, v, 1] : [0.5, 0.5, 0, 1]);
       const { what } = s.material.decal!;
       const l = rl.layer;
       if (what === 'layer') {
@@ -155,15 +167,26 @@ export class DecalPainter {
     kit.program('three-decal', VS, FS).use().tex('u_black', over[0].textures[0]).tex('u_white', over[1].textures[0]).f('u_split', s.castsShadow ? 1 : 0).f('u_card', ...cardLinear(src.input));
     kit.drawQuad();
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    let own: Partial<Made> = {};
+    if (skin) {
+      const map = kit.texture({ width: w, height: h, ...half, filter: gl.LINEAR });
+      over[2].bind();
+      gl.readBuffer(gl.COLOR_ATTACHMENT0);
+      gl.bindTexture(gl.TEXTURE_2D, map);
+      gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, w, h);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      own = { skin: map };
+    }
     for (const t of over) t.dispose();
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.bindTexture(gl.TEXTURE_2D, null);
-    return { tex, fbo, bytes: w * h * 8 * 1.33 };
+    return { tex, fbo, ...own, bytes: w * h * 8 * (skin ? 2.33 : 1.33) };
   }
 
-  private free(e: { tex: WebGLTexture; fbo: WebGLFramebuffer }): void {
+  private free(e: Made): void {
+    if (e.skin) this.kit.gl.deleteTexture(e.skin);
     this.kit.gl.deleteFramebuffer(e.fbo);
     this.kit.gl.deleteTexture(e.tex);
   }

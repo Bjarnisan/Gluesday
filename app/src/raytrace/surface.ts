@@ -3,6 +3,8 @@
  * and `surfaceAt`, which puts them together at a hit. `Mat`, `P`, the textures and rand2() come from shaders.ts.
  */
 import { MOMENT_RANGE, SLOPE_RANGE } from '../three/material/noise';
+import { GLITTER_GLUE as GG } from '../three/render/markLook';
+import { FLAT } from './skin';
 
 export const SURFACE_WGSL = /* wgsl */ `const SLOPE_K = ${SLOPE_RANGE / 127}; const MOMENT_K = ${MOMENT_RANGE}.0;
 // ---- paper ----
@@ -134,9 +136,10 @@ fn flakes(mm: vec2f, size: f32, px: f32, seed: f32) -> Flakes {
 
 /**
  * n: normal of the sheen, nd: of the light that spreads inside the sheet and so sees less of the relief. Coated paper has a
- * second, mirror-like lobe (normal nc, roughness ac) that takes the share k of the surface reflection (0 = uncoated).
+ * second, mirror-like lobe (normal nc, roughness ac, reflectance fc) that takes the share k of the surface reflection (0 = uncoated)
+ * and leaves m to the first.
  */
-struct Surf { R: vec3f, T: vec3f, F0: vec3f, n: vec3f, nd: vec3f, ng: vec3f, nc: vec3f, a: f32, ac: f32, k: f32, pS: f32, pc: f32, pT: f32 };
+struct Surf { R: vec3f, T: vec3f, F0: vec3f, n: vec3f, nd: vec3f, ng: vec3f, nc: vec3f, a: f32, ac: f32, k: f32, m: f32, fc: f32, pS: f32, pc: f32, pT: f32 };
 fn schlick(f0: vec3f, c: f32) -> vec3f { return f0 + (min(vec3f(1.0), f0 * 25.0) - f0) * pow(1.0 - c, 5.0); }
 /** f * cos and the density of the direction, over the full sphere: reflection above the face, transmission below. */
 fn evalSurf(s: Surf, wo: vec3f, wi: vec3f, pdf: ptr<function, f32>) -> vec3f {
@@ -147,13 +150,13 @@ fn evalSurf(s: Surf, wo: vec3f, wi: vec3f, pdf: ptr<function, f32>) -> vec3f {
   let v = max(1e-3, dot(wo, s.n));
   let h = normalize(wi + wo);
   let nh = max(0.0, dot(s.n, h)); let vh = max(1e-4, dot(wo, h));
-  var F = (1.0 - s.k) * schlick(s.F0, vh);
+  var F = s.m * schlick(s.F0, vh);
   let D = ggxD(nh, s.a);
   var spec = F * D * ggxV(c, v, s.a) * c;
   var dens = D * nh / (4.0 * vh);
   if (s.k > 0.0) {
     let cc = max(0.0, dot(wi, s.nc)); let nhc = max(0.0, dot(s.nc, h));
-    let Fc = s.k * schlick(vec3f(0.04), vh);
+    let Fc = s.k * schlick(vec3f(s.fc), vh);
     let Dc = ggxD(nhc, s.ac);
     spec += Fc * Dc * ggxV(cc, max(1e-3, dot(wo, s.nc)), s.ac) * cc;
     F += Fc;
@@ -161,7 +164,7 @@ fn evalSurf(s: Surf, wo: vec3f, wi: vec3f, pdf: ptr<function, f32>) -> vec3f {
   }
   *pdf = (1.0 - s.pT) * (s.pS * dens + (1.0 - s.pS) * cd / PI);
   // the ink and fibres under the surface get what the surface did not reflect
-  return s.R * (1.0 - F) / PI * cd + spec;
+  return s.R * max(vec3f(0.0), 1.0 - F) / PI * cd + spec;
 }
 fn sampleSurf(s: Surf, wo: vec3f) -> vec3f {
   let q = rand2(); let u = rand2();
@@ -175,16 +178,44 @@ fn sampleSurf(s: Surf, wo: vec3f) -> vec3f {
   }
   return cosineDir(u, s.nd);
 }
+/** A point of a skin (scene.ts RtMaterial.skin; films.ts skinTexel). */
+struct Skin { n: vec3f, f0: f32, alpha: f32 };
+fn skinAt(m: Mat, q: vec2f, nOut: vec3f) -> Skin {
+  if (any(q < vec2f(0.0)) || any(q > vec2f(1.0))) { return Skin(nOut, 0.0, 1.0); }
+  let k = textureSampleLevel(atlas, samp, m.behindUv.xy + q * m.behindUv.zw, i32(m.fleck.z), 0.0);
+  let t = (k.rg / ${FLAT.toFixed(6)} - 1.0) / 0.98; let up = sqrt(max(0.0, 1.0 - dot(t, t)));
+  // (relief: laid on the mesh's own surface; whole: only the walls keep the mesh's)
+  let n = select(nOut * up + vec3f(t, 0.0), mix(nOut, vec3f(t, max(up, 0.02)), select(ramp(0.05, 0.3, nOut.z), 1.0, m.fleck.y > 3.5)), m.fleck.y > 2.5);
+  return Skin(normalize(n), 0.08 * k.b, max(k.a, 0.02));
+}
+const GEL_SHEEN = 0.06;
+/** The flake at a point of glitter glue (solidLook.ts gsFlake): three random numbers, how much of a mirror it is, what it hides. */
+struct Gel { h: vec3f, mirror: f32, cover: f32 };
+fn gelHash(q: vec2f) -> vec3f { var p = fract(vec3f(q.xyx) * vec3f(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
+fn gelAt(m: Mat, p: vec3f, uv: vec2f, n: vec3f) -> Gel {
+  // (seen from above a flank is short: the flakes run on down it)
+  let q = (p.xy - m.fibre.xy - 0.2 * n.xy * p.z) / m.extra.x + 2048.0 + m.fibre.z; let c = floor(q);
+  var h = vec3f(0.0); var best = 9.0;
+  for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) {
+    let o = c + vec2f(f32(i), f32(j)); let d = o + 0.15 + 0.7 * gelHash(o + 0.37).xy - q; let r = dot(d, d);
+    if (r < best) { best = r; h = gelHash(o + 71.7); }
+  } }
+  let mirror = 1.0 - ramp(0.12, 0.27, best); let dense = 0.45 + 0.55 * uv.y;
+  let hide = select(mix(${GG.cover[1]}, ${GG.cover[0]} * dense, mirror), 1.0, m.fibre.w > 0.5);
+  return Gel(h, mirror, m.relief.y * ramp(0.0, 0.1, uv.x) * hide);
+}
 /** What the eye or a bounced ray meets at a point: the light laws of the sheet there, and its colour (for the noise filter). */
 struct Look { s: Surf, col: vec3f };
-fn surfaceAt(m: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b: u32, dist: f32) -> Look {
-  var ns = nOut;
+fn surfaceAt(m0: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b: u32, dist: f32) -> Look {
+  var m = m0;
+  var ns = nOut; var side = ng;
   var s: Surf;
   var col = m.color;
   if (m.layer >= 0) {
     col *= textureSampleLevel(atlas, samp, m.uv.xy + uv * m.uv.zw, m.layer, 0.0).rgb;
   }
   col = min(col, vec3f(0.97));
+  s.m = -1.0; s.fc = 0.04;
   if ((P.flags & F_WHITE) != 0u) { col = vec3f(0.8); }
   if (m.tooth > 0.0 && b == 0u) {
     let e = 0.03; let q = p.xy; let h0 = tooth(q);
@@ -224,11 +255,27 @@ fn surfaceAt(m: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b: 
     }
   } else {
     s.ac = m.coat.y;
-    if (m.extra.x > 0.0 && b == 0u) {   // flakes in glue
-      let f = flakes(p.xy, m.extra.x, select(P.view.z, 2.0 * length(P.camRight) * dist, P.tilted > 0.5) / f32(P.size.x), m.fleck.w);
-      ns = normalize(nOut - vec3f(f.tilt, 0.0)); nd = normalize(nOut - vec3f(f.tilt * 0.3, 0.0));
-      col = min(col * (0.4 + 1.6 * f.bright * f.bright) * (1.0 - 0.8 * f.dark), vec3f(0.97));
-      alpha = min(1.0, sqrt(0.05 * 0.05 + f.rest));
+    if (b == 0u) {
+      if (m.fleck.y > 0.5) {
+        // a skin: relief, and how much it mirrors (films have cut their uv already)
+        let k = skinAt(m, select(uv, (uv - m.fibre.xy) / m.fibre.zw, m.fibre.z > 0.0), nOut);
+        ns = k.n; nd = select(nOut, k.n, m.fleck.y > 1.5); m.f0 = k.f0; alpha = k.alpha;
+        nd = normalize(mix(nd, vec3f(0.0, 0.0, 1.0), m.fleck.x));
+        // (light comes through wool: its walls away from the lamp are not dark)
+        if (m.fleck.x > 0.0) { side = normalize(mix(ng, vec3f(0.0, 0.0, 1.0), 0.9)); }
+      } else if (m.relief.x > 1.5) {
+        // flakes under a glossy dome of gel, which has a broad pale sheen
+        let k = gelAt(m, p, uv, nOut);
+        ns = normalize(nOut + k.mirror * vec3f((k.h.xy - 0.5) * ${GG.tilt}, 0.0)); nd = ns;
+        s.m = 1.0; s.k = 1.0; s.fc = select(GEL_SHEEN, 0.04, m.fibre.w > 0.5); s.ac = 0.25; coatK = -1.0;
+        // a flake that mirrors a lamp is nearly white (1.5 and 0.2: matched by eye to 3D paper)
+        s.F0 = min(vec3f(1.0), 1.5 * metal * k.cover * mix(col, vec3f(1.0), 0.2 * k.mirror)); metal = 0.0; col *= 1.0 - m.metal;
+      } else if (m.relief.y > 0.0) {
+        // clear glue: round the sharp glint a broad soft one, and light that goes round inside
+        s.m = 1.0; s.k = m.incl.z; s.ac = 0.176; coatK = -1.0;
+        nd = normalize(0.35 * nOut + vec3f(0.0, 0.0, 0.65));
+      }
+      if (m.extra.z > 0.0) { let z = max(nOut.z, 0.15); ns = normalize(vec3f(m.extra.z * nOut.xy, z)); nd = ns; nc = ns; }
     }
   }
   // the other side of the sheet at this point
@@ -252,11 +299,13 @@ fn surfaceAt(m: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b: 
   s.R = max(col * 0.02, (k1 - sqrt(max(vec3f(0.0), k1 * k1 - 3.2 * (col - 0.8 * s.T * s.T)))) / 1.6);
   s.T = m.transmit * sqrt(min(col, other));
   if ((P.flags & F_WHITE) != 0u) { s.T = vec3f(0.0); s.R = col; }
-  s.F0 = mix(vec3f(m.f0), col, metal); s.R *= 1.0 - metal; s.T *= 1.0 - metal;
-  s.n = ns; s.nd = nd; s.ng = ng; s.nc = nc; s.a = max(0.02, alpha); s.ac = max(0.02, s.ac); s.k = coatK;
+  if (coatK < 0.0) { coatK = s.k; } else { s.m = 1.0 - coatK; }
+  if (m.relief.x < 1.5 || b > 0u || m.paper > 0.5) { s.F0 = mix(vec3f(m.f0), col, metal); if (m.paper < 0.5 && b == 0u) { s.F0 += m.fleck.w * col; } }
+  s.R *= 1.0 - metal; s.T *= 1.0 - metal;
+  s.n = ns; s.nd = nd; s.ng = side; s.nc = nc; s.a = max(0.02, alpha); s.ac = max(0.02, s.ac); s.k = coatK;
   let lr = max(s.R.x, max(s.R.y, s.R.z)); let lt = max(s.T.x, max(s.T.y, s.T.z));
   let cosv = clamp(dot(wo, ns), 0.0, 1.0);
-  let Fv = (1.0 - coatK) * schlick(s.F0, cosv); let Fc = coatK * schlick(vec3f(0.04), cosv).x;
+  let Fv = s.m * schlick(s.F0, cosv); let Fc = coatK * schlick(vec3f(s.fc), cosv).x;
   let F = max(Fv.x, max(Fv.y, Fv.z)) + Fc;
   s.pS = select(0.0, clamp(F / (F + lr), 0.05, 1.0), F > 0.0);
   s.pc = select(0.0, clamp(Fc / max(F, 1e-6), 0.05, 0.95), coatK > 1e-4);

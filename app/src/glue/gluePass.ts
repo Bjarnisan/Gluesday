@@ -426,7 +426,8 @@ export function createGluePass(kit: GLKit): GluePass {
 
   function restore(ctx: PassContext) {
     ctx.target.bindDrawBuffers([true, false]);
-    gl.enable(gl.BLEND);
+    if (ctx.mirror === 'map') gl.disable(gl.BLEND);
+    else gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   }
 
@@ -445,7 +446,8 @@ export function createGluePass(kit: GLKit): GluePass {
       .f('u_amb', li.ambient)
       .f('u_int', li.intensity)
       .f('u_soft', li.softness)
-      .f('u_lnorm', lightNorm(li));
+      .f('u_lnorm', lightNorm(li))
+      .f('u_mirror', ctx.mirror === 'map' ? 2 : ctx.mirror === 'none' ? 1 : 0);
     const c = ctx.camera ?? camera(ctx);
     p.f('u_cam', c[0], c[1], c[2]);
     // the room environment, for the glossy hot glue only (declared in hotGlueShader.ts): u_envOn 0 keeps the old look
@@ -646,7 +648,7 @@ export function createGluePass(kit: GLKit): GluePass {
 
   function drawSeam(ctx: PassContext, top: StripFrame, under: StripFrame, kind: TapeSpec['kind'], skill: number, m: Mat3, opacity: number) {
     const ov = tapeOverlap(top, under, kind, { skill });
-    if (!ov.polygon.length) return;
+    if (!ov.polygon.length || ctx.mirror === 'map') return;
     const hw = top.widthMm / 2, hl = top.lengthMm / 2;
     const corners: [number, number][] = [mat3Apply(m, -hl, -hw), mat3Apply(m, hl, -hw), mat3Apply(m, -hl, hw), mat3Apply(m, hl, hw)];
     if (!targetBox(ctx, corners, 2)) return;

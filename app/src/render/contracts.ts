@@ -189,6 +189,11 @@ export interface PassContext {
   edgeClip?: [number, number, number];
   /** True: the tape draws no shadow of its own (the 3D renderer: the strip in the scene casts the real one). */
   noTapeShadow?: boolean;
+  /**
+   * For a renderer that mirrors lamps and room in tape and glue itself. 'none': they are painted without any mirror image. 'map': instead of
+   * the colour, how they mirror (three/render/decals.ts Decal3D.skin). Absent: as the eye sees them.
+   */
+  mirror?: 'none' | 'map';
   /** The baked room environment (the skybox) for glossy glue (hot glue reflects it): texture, below-horizon radiance, env -> output matrix (3x3). Absent: no environment. */
   env?: { tex: WebGLTexture; floor: readonly number[]; m: ArrayLike<number> };
   /** The frame's layers in draw order (hot glue is pressed flat by pieces lying on it and steps over pieces under it). */
