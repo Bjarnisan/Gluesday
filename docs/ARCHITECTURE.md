@@ -235,6 +235,7 @@ brief lists; many files name their owning role in an `OWNER:` note.
 | Craft box, glitter, stickers | `app/src/craftbox/**`, `app/src/glitter/**`, `app/src/model/sticker*.ts`, `app/src/sticker/**` (section 4) |
 | Parts that move | `app/src/mech/**` (docs/MECHANISMS.md) |
 | Desk and hand motion | `app/src/desk/**` (scraps beside the card), `app/src/motion/handMotion.ts` |
+| How a plain sheet lies | `app/src/sheet/**`, `app/src/render/sheetDraw.ts` (section 7.1) |
 | Crumpling the card | `app/src/crumple/**`, `app/src/render/creaseDraw.ts` (section 4) |
 | Rendering | `app/src/render/`: `Renderer.ts`, `light.ts`, `environment.ts`, `environmentDefs.ts`, `imperfections.ts`, `resources.ts`, `frameLru.ts`, `glkit.ts`, `contracts.ts`, `util.ts`, `shaders/*`, `capture/*` |
 | Projects | `app/src/project/`: `io.ts`, `zip.ts`, `autosave.ts`, `idb.ts`, `lifecycle.ts`, `styleSwitch.ts`, `styleFollow.ts`, `moodboard.ts`, `photos.ts`, `history/*` |
@@ -391,6 +392,13 @@ constant, `MAX_GROUP_DEPTH` in `model/groups.ts`; the model, the heal and the fu
   `candle/flat.ts` `paintShine` lights them (and those of sewn things).
 - **Keep.** Holes in the card are drawn under every piece; a card without pins takes none of these paths. Shine is the
   lighter of two, never their sum, so that close holes do not read as an open window.
+- **With the rest of the card.** A spot under a pin picture is the card's: the holes take no part in the fire's grid (so
+  no spill lies "on" them), burn where the card burns, and are drawn left for right on the back of the leaf of a card that
+  opens. The layers made for pierced pieces carry the piece's burn and stain. Pins cannot be part of a mechanism; a part
+  that moves takes the holes it was pricked with.
+- **The flame** (`candle/flame.ts`) is a place as well as a brightness. The light pass moves its source with it; where a
+  hole is (noted in the alpha of the light filter) each one also changes by itself. A still screen and every still
+  picture use `STEADY`, the middle.
 - **Guard.** `craftbox/__tests__/pins.test.ts`.
 
 ### Glitter and stickers
@@ -604,6 +612,7 @@ the render scale (`app/src/render/contracts.ts` has the details):
   buffer), a height copy, then the piece overlay (tape corners, glitter-glue beads, hot-glue blobs);
 - tape layers and glue-brush layers (`glue/gluePass.ts`);
 - craft box layers (`craftbox/`, section 4) and glitter layers (`glitter/render/`);
+- the shape of the card's own sheet (below);
 - the capture stage (7.3), then `present()`: the desk (it follows the UI theme when the card's own table is not shown),
   the card's drop shadow and the finished image with pan and zoom.
 
@@ -612,6 +621,18 @@ in highlights) and height (mm above the table, read by shadows). Passes that onl
 attachment (`target.bindDrawBuffers([true, false])`). Paper micro-structure, formation, wear and crumple textures are
 baked on the GPU (`render/resources.ts`, `render/imperfections.ts`) instead of being computed per pixel in the piece
 shader. While the user drags, the engine renders at a lower resolution (`engine.setInteracting`).
+
+**The sheet at rest** (`app/src/sheet/`, RND-179). A card on a table is not flat. `sheetAtRest` is the one description of how it lies, pure and
+seeded by the project id: one bend about the grain, a corner or two that lift, waves of some 60 mm, cockle on thin paper, all resting on
+the table, plus the clouds of the pulp (a tone, at most 1 %). It gives height, slope and tone at any mm. `card.ts` has the numbers per
+paper and `cardSheet(project)`, which is null when the card lies dead flat: `handling` 0, a crumpled card (it has its own shape), or
+`finish.pressed` (set by `export/shot.ts` when the picture is ink for a printer or a cut-out kit). Skill makes it flatter or more bent,
+never quite flat; a scanner lid presses it to a quarter.
+
+`render-sheet` (`render/sheetDraw.ts`) draws it as one quad over the finished card: the light on the bent sheet divided by the light on a
+flat one, with the same lamps and room, so everything glued down follows and what stands on foam does not. The map (1 texel per mm) is
+baked once per sheet. The shadow on the table and on the desk reads the height of the card's edge at 16 points (`rimOf`, `sheetRim`).
+3D paper and Ray traced still have a bow of their own (`cardBow`, `raytrace/shape/life.ts`).
 
 ### 7.2 The light rig and the room
 
@@ -622,7 +643,7 @@ from the top; `elevationDeg`), strength, softness and the amount of room light. 
 - the main light's kind, colour temperature (Kelvin) and distance;
 - up to 3 fill lights (`FillLight`: kind, on / off, 1800 to 10000 K, strength, softness, direction, distance 300 to
   8000 mm or infinitely far; at most one fill casts a real shadow), so at most 4 lights;
-- evenness (the flat white card varies by at most 12 % x `unevenness`), the room (`environmentId`, its rotation or
+- evenness (the flat white card varies by at most 12 % x `unevenness`; the bend of the sheet, 7.1, comes on top and is not capped), the room (`environmentId`, its rotation or
   "follow the main light"), reflection strength, the room's tree lights and their palette, the photographer;
 - the Mood: white balance (auto, or a camera Kelvin), the grade (-0.5 frosty .. 0 neutral .. 0.5 "Christmas warm" ..
   1 very warm) and exposure (+-1 stop).

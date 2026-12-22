@@ -20,7 +20,7 @@ import { Renderer, type Frame, type Region, type RenderResult, type SceneInfo, t
 import { mat3Mul, mat3Translate } from '../render/glkit';
 import { SceneBuilder, type Scene3D } from '../three/scene3d';
 import { FilmReader, type RtFilm } from './films';
-import { fromScene3D, type AdapterOptions } from './fromScene3d';
+import { fromScene3D, fromScene3DSteps, type AdapterOptions } from './fromScene3d';
 import { aim, ANGLES, type PhotoAngle } from './photo/camera';
 import { breathe, givenUp, heavy } from './photo/heavy';
 import { keptWarmth, makeSky, ROOM_SHARE, placeLamps, roomYaw } from './photo/light';
@@ -32,7 +32,7 @@ import { RoomBaker } from './room';
 import { luminance, type RtCamera, type RtScene, type RtTexture, type V3 } from './scene';
 import type { Quality } from './quality';
 import { LIFE } from './shape/life';
-import { RayTracer, sheetFlags, type Pictures } from './tracer';
+import { RayTracer, sheetFlags } from './tracer';
 
 /** Samples per pixel of a settled viewport picture, a kept export and a small preview. */
 export const SAMPLES = { view: 256, final: 256, preview: 32 } as const;
@@ -323,7 +323,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     if (!films) {
       const missed = this.missedFullPiece;
       this.missedFullPiece = false;
-      films = this.paintFilms(scene, j.input, pxPerMm);
+      films = this.paintFilms(scene, j.input, pxPerMm, quality);
       // a clear sticker was painted without its shine, its program is still compiling: wait for it (Standard's picture shows)
       const wait = this.missedFullPiece ? this.pieceWait() : null;
       this.missedFullPiece = missed;
@@ -331,7 +331,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
         await wait;
         // (an export has taken the tracer meanwhile, or the card has changed: work() comes back to the view)
         if (this.gone || (!tile && (this.exporting || this.job !== j))) return;
-        films = this.paintFilms(scene, j.input, pxPerMm);
+        films = this.paintFilms(scene, j.input, pxPerMm, quality);
       }
     }
     const t2 = performance.now();
@@ -354,8 +354,9 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     await new Promise((res) => setTimeout(res, 0));
   }
 
-  private adapt(scene: Scene3D, input: RenderInput): Pick<AdapterOptions, 'seed' | 'tape' | 'glitter' | 'cardPicture'> {
-    return { seed: hashSeed(input.project.id, 'raytrace'), tape: new Map(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), glitter: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null) };
+  private adapt(scene: Scene3D, input: RenderInput): Pick<AdapterOptions, 'seed' | 'tape' | 'tapeTurn' | 'glitter' | 'cardPicture'> {
+    return { seed: hashSeed(input.project.id, 'raytrace'), tapeTurn: new Map(input.layers.map(({ layer: l, layerMatrix: m }) => [l.id, Math.atan2(m[1], m[0])])),
+      tape: new Map(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), glitter: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null) };
   }
 
   // ------------------------------------------------------------------ a photo (photo/)
@@ -402,8 +403,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     };
     if (!this.staged || !same(this.staged.key, key)) {
       const films = await this.photoFilms(scene, input, pxPerMm, rest);
-      const rt = fromScene3D(scene, { quality: 'photo', ...this.adapt(scene, input), view, films, ground: { color: [0.5, 0.5, 0.5] } });
-      await rest();
+      const rt = await this.gently(fromScene3DSteps(scene, { quality: 'photo', ...this.adapt(scene, input), view, films, ground: { color: [0.5, 0.5, 0.5] } }), rest);
       const warm = keptWarmth(scene.rig);
       for (const l of lamps.lamps) l.radiance = l.radiance.map((x, c) => x * warm[c]) as V3;
       for (const l of lamps.suns) l.color = l.color.map((x, c) => x * warm[c]) as V3;
@@ -416,12 +416,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       const white = lamps.white / (1 - ROOM_SHARE);
       const sheets = await heavy('sheets', { meshes: rt.meshes, flags: sheetFlags(rt.materials) }, on?.signal);
       const t = await tracer(), todo = t.pictures(rt.textures);
-      let pictures: Pictures | undefined;
-      while (!pictures) {
-        const r = todo.next();
-        if (r.done) pictures = r.value;
-        await breathe();
-      }
+      const pictures = await this.gently(todo, breathe); // (to the end: they are on the graphics card)
       if (on?.signal?.aborted) return pictures.atlas.destroy(), Promise.reject(givenUp());
       this.staged = null;
       t.setScene({ ...rt, lights: lamps.lamps, rigLights: lamps.suns, sky, room: undefined, exposure: 0.89 / Math.max(1e-6, white), camera: own.camera }, width, height, { bounces: 16 }, { sheets, pictures });
@@ -430,22 +425,20 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     return develop(await tracer(), samples, on);
   }
 
-  /** The sheets of a photo, laid down a few at a time: the builder keeps what it has made, so the page can answer in between. */
+  /** Work that stops now and then, so that the page can answer. */
+  private async gently<T>(steps: Generator<void, T>, rest: () => Promise<void>): Promise<T> {
+    for (;;) {
+      const r = steps.next();
+      if (r.done) return r.value;
+      await rest();
+    }
+  }
+
+  /** The sheets of a photo; the same ones for every picture of this card. */
   private async photoSheets(input: RenderInput, rest: () => Promise<void>): Promise<Scene3D> {
     if (this.photoOf?.input === input) return this.photoOf.scene;
     await this.progSoon('render-env-bake'); // (sceneLight)
-    const o = { light: this.lightOf(input), photo: LIFE }, n = input.layers.length, steps = Math.min(n, 10);
-    for (let k = 1; k < steps; k++) {
-      this.photoBuilder.build({ ...input, layers: input.layers.slice(0, Math.round((n * k) / steps)) }, o);
-      await rest();
-    }
-    const scene = this.photoBuilder.build(input, o), S = scene.sheets.length;
-    await rest();
-    // (the bodies of their edges are kept with the sheets: fromScene3d.ts)
-    for (let a = 0; a < S; a += 6) {
-      fromScene3D({ ...scene, sheets: scene.sheets.slice(a, a + 6), solids: [], inks: [] }, { quality: 'photo', ...this.adapt(scene, input), view: { x: 0, y: 0, width: 1, height: 1 }, films: new Map(), ground: { color: [0.5, 0.5, 0.5] } });
-      await rest();
-    }
+    const scene = await this.gently(this.photoBuilder.buildSteps(input, { light: this.lightOf(input), photo: LIFE }), rest);
     this.photoOf = { input, scene };
     return scene;
   }
@@ -457,14 +450,14 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     await rest();
     for (const [i, s] of scene.sheets.entries()) {
       if (!s.material.decal) continue;
-      this.paintFilms({ ...scene, sheets: scene.sheets.slice(0, i + 1) }, input, pxPerMm);
+      this.paintFilms({ ...scene, sheets: scene.sheets.slice(0, i + 1) }, input, pxPerMm, 'photo');
       await rest();
     }
-    let films = this.paintFilms(scene, input, pxPerMm);
+    let films = this.paintFilms(scene, input, pxPerMm, 'photo');
     for (let tries = 0; this.missedFullPiece && tries < 3; tries++) {
       await this.pieceWait();
       this.missedFullPiece = false;
-      films = this.paintFilms(scene, input, pxPerMm);
+      films = this.paintFilms(scene, input, pxPerMm, 'photo');
     }
     return films;
   }
@@ -483,9 +476,11 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   }
 
   /** Tape, glue, glitter and what has no shape, as the app paints them, at least as sharp as the picture. */
-  private paintFilms(scene: Scene3D, input: RenderInput, pxPerMm: number): Map<string, RtFilm> {
+  private paintFilms(scene: Scene3D, input: RenderInput, pxPerMm: number, quality: Quality = 'live'): Map<string, RtFilm> {
     const { project } = input;
-    const { light, cam } = this.sceneLight(input, scene.cardThicknessMm);
+    const { light: real, cam } = this.sceneLight(input, scene.cardThicknessMm);
+    // (in a photo the relief is lit by the photo's own light: it is painted as if the lamp hung straight above)
+    const light = quality === 'photo' ? { ...real, dir: [0, 0, 1] as [number, number, number], intensity: real.intensity * real.dir[2] } : real;
     const room = light.rig!.envOn > 0.5 ? this.envFrame : null;
     return this.films.sync(scene, {
       input, light, camera: cam, noise: this.noise, fibreK: this.fibreStrength(project),

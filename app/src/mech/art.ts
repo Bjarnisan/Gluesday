@@ -11,6 +11,7 @@ import { lightVector } from '../fx/overlay/paint';
 import { captureFor, withCapture } from '../model/capture';
 import { candleLit, isOfTheCard } from '../model/candle';
 import { groupIndex } from '../model/groups';
+import { isPins } from '../craftbox/pins';
 import { resolveLook } from '../model/look';
 import type { ID, Layer, Project, Vec2 } from '../model/types';
 import { punchPart } from './burnt';
@@ -157,7 +158,8 @@ async function paint(project: Project, o: ArtOptions): Promise<Art | null> {
     const byId = new Map(p.layers.map((l) => [l.id, l]));
     const shot = async (ids: readonly ID[]): Promise<ImageBitmap> => {
       // (what is cut out of the card or glued behind it belongs to every picture: by candlelight it shows through the parts too)
-      const want = new Set([...ids, ...p.layers.filter(isOfTheCard).map((l) => l.id)]);
+      // (and the pin picture's layers: they are what gives a pricked part its own holes, craftbox/pins.ts punctureLayers)
+      const want = new Set([...ids, ...p.layers.filter((l) => isOfTheCard(l) || isPins(l)).map((l) => l.id)]);
       return createImageBitmap(await e.exportPng(o.scale, 'final', { ...p, layers: p.layers.filter((l) => want.has(l.id)) }));
     };
     const first = await shot(base);

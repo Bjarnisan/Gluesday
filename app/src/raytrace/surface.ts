@@ -2,7 +2,7 @@
  * WGSL of the paper itself, spliced into the tracer (shaders.ts): relief and colour detail, the reflection and transmission laws,
  * and `surfaceAt`, which puts them together at a hit. `Mat`, `P`, the textures and rand2() come from shaders.ts.
  */
-import { MOMENT_RANGE, SLOPE_RANGE } from '../three/material/noise';
+import { FOIL_PATCH_MM, MOMENT_RANGE, SLOPE_RANGE } from '../three/material/noise';
 import { TOOTH_CELLS } from '../three/material/textures';
 import { GLITTER_GLUE as GG } from '../three/render/markLook';
 import { FLAT } from './skin';
@@ -23,6 +23,15 @@ fn pSlope(t: vec4f) -> vec2f { return (t.rg * 255.0 - 128.0) * SLOPE_K; }
 fn pRest(t: vec4f, s: vec2f) -> f32 { return max(t.b * MOMENT_K - dot(s, s), 0.0); }
 fn pH(v: f32) -> f32 { return (v - 0.5) * 6.0; }
 fn pTap(q: vec2f, tile: f32, layer: i32, px: f32) -> vec4f { return textureSampleLevel(paperTex, paperSamp, q / tile, layer, max(0.0, log2(px * 1024.0 / tile))); }
+// (foil in irregular patches, each turned and shifted its own way: FOIL_PATCH_GLSL of three/material/noise.ts)
+fn foilHash(c: vec2f) -> vec2f { var q = fract(c.xyx * vec3f(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
+fn foilPatch(p: vec2f) -> vec4f {
+  let i = floor(p); let f = p - i; var id = i; var best = 9.0;
+  for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) {
+    let o = vec2f(f32(x), f32(y)); let d = o + foilHash(i + o) - f; let q = dot(d, d); if (q < best) { best = q; id = i + o; }
+  } }
+  let a = 6.2831853 * foilHash(id + 17.0).x; return vec4f(cos(a), sin(a), foilHash(id + 71.0));
+}
 /** The paper seen from px mm per pixel: slopes for the sheen (xy) and the diffuse light (zw), colour and gloss changes. */
 struct Detail { slope: vec4f, crumple: vec2f, h: vec2f, form: f32, rest: f32, dye: f32, light: f32, dark: f32, gloss: f32 };
 fn paperDetail(m: Mat, p: vec2f, px: f32) -> Detail {
@@ -39,8 +48,10 @@ fn paperDetail(m: Mat, p: vec2f, px: f32) -> Detail {
   if (m.relief.w > 0.0) {
     // (foil: the flat facets and pointed creases of the 3D paper and Standard modes)
     let ly = select(3, 4, m.metal > 0.5 && m.extra.x == 0.0);
-    let tC = pTap(q, m.incl.w, ly, px); let tD = pTap(R * q, m.incl.w * 1.37, ly, px); let c1 = pSlope(tC); let c2 = pSlope(tD);
-    let c = (c1 * 0.8 + (c2 * R) * 0.6) * m.relief.w;
+    var fM = mat2x2f(1.0, 0.0, 0.0, 1.0); var fq = q;
+    if (ly == 4) { let k = foilPatch(q / ${FOIL_PATCH_MM.toFixed(1)}); fM = mat2x2f(k.x, k.y, -k.y, k.x); fq = fM * q + k.zw * m.incl.w * 4.0; }
+    let tC = pTap(fq, m.incl.w, ly, px); let tD = pTap(R * fq, m.incl.w * 1.37, ly, px); let c1 = pSlope(tC); let c2 = pSlope(tD);
+    let c = ((c1 * 0.8 + (c2 * R) * 0.6) * fM) * m.relief.w;
     d.crumple = c; d.slope += vec4f(c, c); d.rest += m.relief.w * m.relief.w * (0.64 * pRest(tC, c1) + 0.36 * pRest(tD, c2));
   }
   d.dye = m.form.y * form + m.form.z * blotch - m.fibre.w * (hF + 0.25 * hT);

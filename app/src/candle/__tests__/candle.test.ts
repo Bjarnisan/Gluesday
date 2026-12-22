@@ -12,7 +12,7 @@ import { normalizeProject } from '../../project/zip';
 import { peelsOfEdit } from '../../state/peel';
 import { useStore } from '../../state/store';
 import { paperPbr } from '../../three/material/params';
-import { FLAME_REST_MS, LOOP_S, flameAt, flameMoves } from '../flame';
+import { FLAME_REST_MS, LOOP_S, flameAt, flameMoves, STEADY } from '../flame';
 import { candlePieceItems, cardIsThick, makeCardThin, setBehind, setCandle, setWindow, thinnerHelps } from '../../ui/candle/ops';
 import { circleRing, lookFor, starRing } from '../../cut/__tests__/fixtures';
 import { bounds, pointInRings } from '../../geometry';
@@ -150,6 +150,20 @@ describe('the flame', () => {
     }
     expect(step).toBeLessThan(0.05); // (no flashing)
     expect(flameAt(LOOP_S).k).toBeCloseTo(flameAt(0).k, 9);
+  });
+  it('wanders a few mm with the flame, without a jump, and the loop closes', () => {
+    let step = 0, far = 0;
+    for (let t = 0; t < LOOP_S; t += 1 / 15) {
+      const a = flameAt(t), b = flameAt(t + 1 / 15);
+      step = Math.max(step, Math.hypot(b.x - a.x, b.y - a.y));
+      far = Math.max(far, Math.hypot(a.x, a.y));
+    }
+    expect(far).toBeGreaterThan(1.5);
+    expect(far).toBeLessThan(6);
+    expect(step).toBeLessThan(1.2);
+    expect(flameAt(LOOP_S).x).toBeCloseTo(flameAt(0).x, 9);
+    expect(flameAt(LOOP_S).y).toBeCloseTo(flameAt(0).y, 9);
+    expect([STEADY.x, STEADY.y, STEADY.k]).toEqual([0, 0, 1]);
   });
   it('stands still in a hidden tab, for reduced motion, while something is dragged and when nobody is there', () => {
     const on = { lit: true, hidden: false, reducedMotion: false, sinceInputMs: 0, busy: false };

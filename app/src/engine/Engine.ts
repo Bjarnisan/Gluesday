@@ -1178,6 +1178,8 @@ export class Engine {
     // (`as`: the throw-away copy of the card that the Export dialog renders for a choice, export/choices.ts)
     // (a crumpled card without a table: a straight edge, unless the file may be see-through, render/edgeWarp.ts)
     const project = tilted ? as ?? this.project : forFile(as ?? this.project);
+    // (whenIdle waited for what the card on screen needs; a copy with the candle lit may be the first to need it)
+    if (needsCandle(project)) await loadCandle();
     const want = exportSize(project, scale);
     // (edit: the time view leaves single pieces out of the picture, src/timemachine/maps.ts)
     const made = (): RenderInput => (edit ? edit(this.renderInput(project)) : this.renderInput(project));

@@ -145,7 +145,7 @@ export function makeMechanism(p: Project, a: MakeArgs): Made {
   const W = p.canvas.widthPx / k;
   const H = p.canvas.heightPx / k;
   const id = newId('m_');
-  const picked = p.layers.filter((l) => a.pick.includes(l.id) && l.kind !== 'glitter' && l.kind !== 'glue' && !(l.moves && !l.moves.on));
+  const picked = p.layers.filter((l) => a.pick.includes(l.id) && l.kind !== 'glitter' && l.kind !== 'glue' && !(l.kind === 'craft' && l.craft === 'pins') && !(l.moves && !l.moves.on));
   const b = union(picked.map((l) => a.boxOf(l.id)));
   const box = b && { x0: b.x0 / k, y0: b.y0 / k, x1: b.x1 / k, y1: b.y1 / k };
   const at: Vec2 = a.at ? [a.at[0] / k, a.at[1] / k] : [W / 2, H / 2];
