@@ -40,8 +40,8 @@ export function shadowMap(fields: Float32Array, w: number, h: number, pad: numbe
     }
   }
   if (!any) return { data, liftTop: 0 };
-  // a mean over the bending length, of the paper only: an edge keeps its height
-  const r = Math.max(1, Math.round((0.5 * bend) / CELL));
+  // a mean over the bending length, of the paper only (wider would press the corners flat)
+  const r = Math.max(1, Math.round((0.35 * bend) / CELL));
   for (let n = 0; n < 2; n++) { blur(v, gw, gh, r); blur(c, gw, gh, r); }
   const lift = carryOut(v, c, gw, gh);
   let liftTop = 0;
