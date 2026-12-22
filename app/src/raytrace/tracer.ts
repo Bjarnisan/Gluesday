@@ -273,6 +273,10 @@ export class RayTracer {
       if (p) scn.set([p.fibre.tileMm, p.fibre.slope, p.fibre.diffuse, p.fibre.cv, p.tooth.tileMm, p.tooth.slope, p.tooth.diffuse, p.crumple.slope,
         p.form.tileMm, p.form.mottleCv, p.form.blotchCv, p.form.glossMottle, p.lightFibres, p.darkFlecks, 0, p.crumple.tileMm, ...p.fleckTint, p.seed], o + 16);
       if (m.film) scn.set([...m.film.crop, m.film.under ? 1 : 0], o + 16);
+      const i = m.print, c = m.coat;
+      if (i) scn.set([i.absorption, i.floor, i.cellMm, i.dotGain, ...i.sheet, { ink: 1, photocopy: 2, screen: 3 }[i.kind]], o + 36);
+      if (c) scn.set([c.sigmaUm, c.alpha, c.peelSlope, c.peelTileMm], o + 44);
+      scn.set([m.flakeMm ?? 0, p?.cavity ?? 0], o + 48);
     });
 
     const bytes = scn.byteLength + pages * PAGE * PAGE * 4;

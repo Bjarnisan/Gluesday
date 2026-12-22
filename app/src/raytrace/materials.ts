@@ -2,15 +2,21 @@
 import { fbm2D } from '../geometry/noise';
 import { resolvePrintMode } from '../render/Renderer';
 import { paperPbr, type PaperPbr } from '../three/material/params';
+import { TOOTH_CELLS } from '../three/material/textures';
 import type { Sheet3D } from '../three/scene3d';
 import { paperDetailOf } from './paper';
-import type { RtMaterial, RtTexture, V3 } from './scene';
+import type { RtMaterial, RtPrint, RtTexture, V3 } from './scene';
 
 const v3 = (a: readonly number[]): V3 => [a[0], a[1], a[2]];
 const dec = (v: number): number => (v <= 10.31 ? v / 3294.6 : Math.pow((v / 255 + 0.055) / 1.055, 2.4));
 /** One-way transmittance of a tape: crepe paper, rice paper, films. */
 const TAPE_T: Record<string, number> = { masking: 0.4, washi: 0.45, clear: 0.85, duct: 0.03, electrical: 0.01 };
 const enc = (v: number): number => Math.round(255 * Math.min(1, Math.max(0, v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055)));
+
+/** How much of a foil is mirror, and how much deeper its crumples are drawn than in the 3D paper mode. */
+const FOIL_METAL = 0.5, FOIL_CRUMPLE = 4;
+/** Glitter chips are partly mirror: the paper type's own metallic share. */
+const GLITTER_METAL = 0.6;
 
 const faces = new WeakMap<object, { key: string; tex: RtTexture }>();
 
@@ -67,6 +73,13 @@ function faceTexture(s: Sheet3D, pbr: PaperPbr): RtTexture | null {
   return tex;
 }
 
+/** The print on a face, for the shader: dots, toner and ink in the fibres (faceTexture holds the continuous tone). */
+export function printOf(p: PaperPbr, sheet: V3): RtPrint | undefined {
+  if (p.print === 'none') return undefined;
+  const kind = p.print === 'photocopy' ? 'photocopy' : p.print === 'ink' ? 'ink' : 'screen';
+  return { kind, absorption: p.inkAbsorption, floor: p.inkFloor, cellMm: 25.4 / p.lpi, dotGain: p.dotGain, sheet };
+}
+
 export interface SheetLook {
   front: RtMaterial;
   back: RtMaterial;
@@ -87,19 +100,30 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
   const surface = (side: 'front' | 'back' | 'wall'): Omit<RtMaterial, 'color'> => {
     const p = paperPbr(m.gloss === m.paper.gloss ? m.paper : { ...m.paper, gloss: m.gloss }, side, { thicknessMm: m.thicknessMm, print });
     const coated = p.coatSigmaUm > 0;
+    const paper = side === 'wall' ? undefined : paperDetailOf(p, m.seed);
+    // (the tracer's room is smooth, nine numbers: a mirror shows little of it and none of its contrast. Some diffuse light and
+    // deeper crumples make foil read as it does in the 3D paper mode, which has a sharp environment picture)
+    if (paper && p.metalness > 0) paper.crumple.slope *= FOIL_CRUMPLE;
     return {
-      thicknessMm: m.thicknessMm, tooth: 0, netColor: true, metal: p.metalness,
-      // (a coating's narrow highlight stands in for the wide one under it; the tracer has one lobe)
-      roughness: coated ? Math.max(0.03, p.coatRoughness ** 2 + 0.25 * p.coatSigmaUm) : p.roughness ** 2,
-      f0: 0.04 * (coated ? 1 : p.specular),
+      thicknessMm: m.thicknessMm, tooth: 0, metal: p.metalness * FOIL_METAL,
+      // as in three/material/index.ts: a glossy coating's sheen is not part of the paper's colour
+      netColor: !(coated && p.coatSigmaUm < 0.3),
+      roughness: p.roughness ** 2,
+      f0: 0.04 * p.specular,
+      coat: coated ? { sigmaUm: p.coatSigmaUm, alpha: p.coatRoughness ** 2, peelSlope: p.peelSlope, peelTileMm: TOOTH_CELLS * p.peelMm } : undefined,
+      flakeMm: p.flakeMm,
+      ...(p.flakeMm > 0 ? { metal: GLITTER_METAL } : {}),
       transmit: side === 'wall' ? 0 : p.transmittance,
-      paper: side === 'wall' ? undefined : paperDetailOf(p, m.seed),
+      paper,
     };
   };
   const up = m.backUp ? 'back' : 'front';
-  const face = s.kind === 'card' ? (o.cardPicture ?? null) : faceTexture(s, paperPbr(m.paper, up, { print }));
+  const upPbr = paperPbr(m.paper, up, { print });
+  const face = s.kind === 'card' ? (o.cardPicture ?? null) : faceTexture(s, upPbr);
+  // (a silhouette and a back side are plain paper; the card's own picture is shown as it is)
+  const printed = s.kind !== 'card' && face && !m.backUp && print !== 'silhouette' ? printOf(upPbr, v3(m.faceColor)) : undefined;
   return {
-    front: { ...surface(up), color: v3(m.faceColor) },
+    front: { ...surface(up), color: v3(m.faceColor), print: printed },
     back: { ...surface(m.backUp ? 'front' : 'back'), color: v3(m.backColor) },
     wall: { ...surface('wall'), thicknessMm: 0.1, color: v3(m.coreColor) },
     face,

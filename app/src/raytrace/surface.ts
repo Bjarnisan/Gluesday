@@ -21,7 +21,7 @@ fn pRest(t: vec4f, s: vec2f) -> f32 { return max(t.b * MOMENT_K - dot(s, s), 0.0
 fn pH(v: f32) -> f32 { return (v - 0.5) * 6.0; }
 fn pTap(q: vec2f, tile: f32, layer: i32, px: f32) -> vec4f { return textureSampleLevel(paperTex, paperSamp, q / tile, layer, max(0.0, log2(px * 1024.0 / tile))); }
 /** The paper seen from px mm per pixel: slopes for the sheen (xy) and the diffuse light (zw), colour and gloss changes. */
-struct Detail { slope: vec4f, rest: f32, dye: f32, light: f32, dark: f32, gloss: f32 };
+struct Detail { slope: vec4f, crumple: vec2f, h: vec2f, form: f32, rest: f32, dye: f32, light: f32, dark: f32, gloss: f32 };
 fn paperDetail(m: Mat, p: vec2f, px: f32) -> Detail {
   let R = mat2x2f(0.8, 0.6, -0.6, 0.8);
   let q = p + fract(m.fleck.w * vec2f(7.13, 13.7)) * 97.0;
@@ -30,12 +30,13 @@ fn paperDetail(m: Mat, p: vec2f, px: f32) -> Detail {
   let hF = pH(tF.a); let hT = (pH(tT.a) + pH(tU.a)) * 0.7071;
   let tM = pTap(q, m.form.x, 2, px); let form = pH(tM.r); let blotch = pH(pTap(R * q, m.form.x * 1.7, 2, px).a);
   var d: Detail;
+  d.h = vec2f(hF, hT); d.form = form; d.crumple = vec2f(0.0);
   d.slope = vec4f(sF * m.fibre.y + sT2 * m.relief.y, sF * (m.fibre.y * m.fibre.z) + sT2 * (m.relief.y * m.relief.z));
   d.rest = m.fibre.y * m.fibre.y * pRest(tF, sF) + m.relief.y * m.relief.y * 0.5 * (pRest(tT, sT) + pRest(tU, sU));
   if (m.relief.w > 0.0) {
     let tC = pTap(q, m.incl.w, 3, px); let tD = pTap(R * q, m.incl.w * 1.37, 3, px); let c1 = pSlope(tC); let c2 = pSlope(tD);
     let c = (c1 * 0.8 + (c2 * R) * 0.6) * m.relief.w;
-    d.slope += vec4f(c, c); d.rest += m.relief.w * m.relief.w * (0.64 * pRest(tC, c1) + 0.36 * pRest(tD, c2));
+    d.crumple = c; d.slope += vec4f(c, c); d.rest += m.relief.w * m.relief.w * (0.64 * pRest(tC, c1) + 0.36 * pRest(tD, c2));
   }
   d.dye = m.form.y * form + m.form.z * blotch - m.fibre.w * (hF + 0.25 * hT);
   d.light = tM.g * m.incl.x; d.dark = min(1.0, tM.b * m.incl.y); d.gloss = clamp(1.0 + m.form.w * 0.5 * form, 0.6, 1.6);
@@ -49,8 +50,93 @@ fn cosineDir(u: vec2f, n: vec3f) -> vec3f { let r = sqrt(u.x); let a = 2.0 * PI 
 fn ggxD(c: f32, a: f32) -> f32 { let k = c * c * (a * a - 1.0) + 1.0; return a * a / (PI * k * k); }
 fn ggxV(l: f32, v: f32, a: f32) -> f32 { let a2 = a * a; return 0.5 / max(1e-6, l * sqrt(v * v * (1.0 - a2) + a2) + v * sqrt(l * l * (1.0 - a2) + a2)); }
 
-/** n: normal of the sheen, nd: of the light that spreads inside the sheet and so sees less of the relief. */
-struct Surf { R: vec3f, T: vec3f, F0: vec3f, n: vec3f, nd: vec3f, ng: vec3f, a: f32, pS: f32, pT: f32 };
+// ---- print (P_INK, P_COPY, P_SCREEN of three/material/glsl.ts) ----
+/** One halftone plate: coverage a as round dots on a turned grid; below about 3 px per cell it fades to the flat tone. */
+fn plate(mm: vec2f, ang: f32, a: f32, px: f32, cell: f32) -> f32 {
+  let c = cos(ang); let s = sin(ang);
+  let q = mat2x2f(c, s, -s, c) * mm / cell;
+  let spot = 0.5 + 0.25 * (cos(2.0 * PI * q.x) + cos(2.0 * PI * q.y));
+  let lo = min(a, 1.0 - a);
+  var v = lo * (1.52 - 1.04 * lo);
+  v = select(1.0 - v, v, a <= 0.5);
+  // (narrower than three's edge: the jittered camera rays already average over a pixel)
+  let w = px / cell * 0.9;
+  return mix(smoothstep(-w, w, spot - 1.0 + v), a, smoothstep(0.25, 0.45, px / cell));
+}
+/** Ink transmittance T: the same mean colour, as four plates. */
+fn halftone(T: vec3f, mm: vec2f, px: f32, ink: vec4f) -> vec3f {
+  let cell = ink.z;
+  let vis = 1.0 - smoothstep(0.25, 0.45, px / cell);
+  if (vis <= 0.0) { return T; }
+  let k = 1.0 - max(max(T.r, T.g), T.b);
+  let cmy = clamp((1.0 - T - k) / max(1.0 - k, 1e-3), vec3f(0.0), vec3f(1.0));
+  let kc = clamp(k / (1.0 - ink.y), 0.0, 1.0);
+  var a = vec4f(plate(mm, 0.2618, cmy.x, px, cell), plate(mm, 1.309, cmy.y, px, cell), plate(mm, 0.0, cmy.z, px, cell), plate(mm, 0.7854, kc, px, cell));
+  // light spreads under the dots (optical gain): the paper between them is never clean white
+  a = mix(a, vec4f(cmy, kc), ink.w);
+  return mix(T, (1.0 - a.xyz) * (1.0 - a.w * (1.0 - ink.y)), vis);
+}
+/**
+ * The print in the paper. col is the continuous tone already on the sheet (materials.ts: ink times paper, with the floor of
+ * black ink), so the ink is taken out of it, drawn as dots or toner and wicked into the fibres, and put back. Bare paper
+ * (ink 1) comes out as it went in.
+ */
+fn printInPaper(m: Mat, col: vec3f, mm: vec2f, q: Detail, px: f32) -> vec3f {
+  let lowest = m.ink.y;
+  let was = clamp(col / max(m.sheet.rgb, vec3f(1e-3)), vec3f(max(lowest, 1e-3)), vec3f(1.0));
+  var t = clamp((was - lowest) / (1.0 - lowest), vec3f(0.0), vec3f(1.0));
+  if (m.sheet.w > 2.5) { t = halftone(t, mm, px, m.ink); }
+  else if (m.sheet.w > 1.5) { t = vec3f(smoothstep(0.05, 0.4, dot(t, vec3f(0.2126, 0.7152, 0.0722)) + 0.02 * q.h.x)); }
+  // hills and dense clumps take a little less ink, valleys a little more
+  t = pow(max(t, vec3f(1e-4)), vec3f(1.0 - m.ink.x * (0.05 * q.h.x + 0.05 * q.h.y + 0.04 * q.form)));
+  return col * (lowest + (1.0 - lowest) * t) / was;
+}
+
+// ---- glitter (P_FLAKES) ----
+fn hash4(p: vec2f) -> vec4f {
+  var q = fract(vec4f(p.xyxy) * vec4f(0.1031, 0.1030, 0.0973, 0.1099));
+  q += dot(q, q.wzxy + 33.33);
+  return fract((q.xxyz + q.yzzw) * q.zywx);
+}
+/** A layer of tilted mirror chips: their normal tilt, how dark the gaps, how bright the chip, and the spread left unresolved. */
+struct Flakes { tilt: vec2f, dark: f32, bright: f32, rest: f32 };
+const FLAKE_TILT = 0.42;
+fn flakes(mm: vec2f, size: f32, px: f32, seed: f32) -> Flakes {
+  // a cell is never smaller than about 1.5 px: it then stands for many chips, whose spread moves into the roughness
+  let lod = max(log2(px * 1.5 / size), 0.0);
+  let l0 = floor(lod);
+  let R = mat2x2f(0.8, 0.6, -0.6, 0.8);
+  var r = Flakes(vec2f(0.0), 0.0, 0.0, 0.0);
+  for (var i = 0; i < 2; i++) {
+    let w = select(lod - l0, 1.0 - (lod - l0), i == 0);
+    if (w <= 0.0) { continue; }
+    let level = l0 + f32(i);
+    let g = R * mm / (size * exp2(level));
+    let id = floor(g);
+    let o = step(vec2f(0.5), fract(g)) * 2.0 - 1.0;
+    var best = 9.0; var h = vec4f(0.5);
+    for (var k = 0; k < 4; k++) {
+      let c = id + vec2f(f32(k & 1), f32(k >> 1)) * o;
+      let q = hash4(c + 17.0 * f32(i) + seed * vec2f(91.0, 173.0));
+      let dv = g - c - 0.5 - (q.xy - 0.5) * 0.8;
+      let d = dot(dv, dv);
+      if (d < best) { best = d; h = hash4(c * 1.7 + 5.3); }
+    }
+    let n = exp2(0.5 * level);   // fewer extremes when a cell is many chips
+    let rr = sqrt(-2.0 * log(1.0 - 0.999 * h.x)) * FLAKE_TILT * 0.7071;
+    r.tilt += w * rr * vec2f(cos(2.0 * PI * h.y), sin(2.0 * PI * h.y)) / n;
+    r.rest += w * FLAKE_TILT * FLAKE_TILT * (1.0 - 1.0 / (n * n));
+    r.dark += w * mix(0.2, smoothstep(0.2, 0.5, best), 1.0 / n);
+    r.bright += w * mix(0.5, h.z, 1.0 / n);
+  }
+  return r;
+}
+
+/**
+ * n: normal of the sheen, nd: of the light that spreads inside the sheet and so sees less of the relief. Coated paper has a
+ * second, mirror-like lobe (normal nc, roughness ac) that takes the share k of the surface reflection (0 = uncoated).
+ */
+struct Surf { R: vec3f, T: vec3f, F0: vec3f, n: vec3f, nd: vec3f, ng: vec3f, nc: vec3f, a: f32, ac: f32, k: f32, pS: f32, pc: f32, pT: f32 };
 fn schlick(f0: vec3f, c: f32) -> vec3f { return f0 + (min(vec3f(1.0), f0 * 25.0) - f0) * pow(1.0 - c, 5.0); }
 /** f * cos and the density of the direction, over the full sphere: reflection above the face, transmission below. */
 fn evalSurf(s: Surf, wo: vec3f, wi: vec3f, pdf: ptr<function, f32>) -> vec3f {
@@ -61,18 +147,31 @@ fn evalSurf(s: Surf, wo: vec3f, wi: vec3f, pdf: ptr<function, f32>) -> vec3f {
   let v = max(1e-3, dot(wo, s.n));
   let h = normalize(wi + wo);
   let nh = max(0.0, dot(s.n, h)); let vh = max(1e-4, dot(wo, h));
-  let F = schlick(s.F0, vh);
+  var F = (1.0 - s.k) * schlick(s.F0, vh);
   let D = ggxD(nh, s.a);
-  *pdf = (1.0 - s.pT) * (s.pS * D * nh / (4.0 * vh) + (1.0 - s.pS) * cd / PI);
+  var spec = F * D * ggxV(c, v, s.a) * c;
+  var dens = D * nh / (4.0 * vh);
+  if (s.k > 0.0) {
+    let cc = max(0.0, dot(wi, s.nc)); let nhc = max(0.0, dot(s.nc, h));
+    let Fc = s.k * schlick(vec3f(0.04), vh);
+    let Dc = ggxD(nhc, s.ac);
+    spec += Fc * Dc * ggxV(cc, max(1e-3, dot(wo, s.nc)), s.ac) * cc;
+    F += Fc;
+    dens = mix(dens, Dc * nhc / (4.0 * vh), s.pc);
+  }
+  *pdf = (1.0 - s.pT) * (s.pS * dens + (1.0 - s.pS) * cd / PI);
   // the ink and fibres under the surface get what the surface did not reflect
-  return s.R * (1.0 - F) / PI * cd + F * D * ggxV(c, v, s.a) * c;
+  return s.R * (1.0 - F) / PI * cd + spec;
 }
 fn sampleSurf(s: Surf, wo: vec3f) -> vec3f {
   let q = rand2(); let u = rand2();
   if (q.x < s.pT) { return cosineDir(u, -s.ng); }
   if (q.y < s.pS) {
-    let c = sqrt((1.0 - u.x) / (1.0 + (s.a * s.a - 1.0) * u.x)); let r = sqrt(max(0.0, 1.0 - c * c)); let a = 2.0 * PI * u.y;
-    return reflect(-wo, normalize(basis(s.n) * vec3f(r * cos(a), r * sin(a), c)));
+    // the share pc of the sheen samples goes to the coating's lobe
+    let coat = q.y < s.pS * s.pc;
+    let al = select(s.a, s.ac, coat); let axis = select(s.n, s.nc, coat);
+    let c = sqrt((1.0 - u.x) / (1.0 + (al * al - 1.0) * u.x)); let r = sqrt(max(0.0, 1.0 - c * c)); let a = 2.0 * PI * u.y;
+    return reflect(-wo, normalize(basis(axis) * vec3f(r * cos(a), r * sin(a), c)));
   }
   return cosineDir(u, s.nd);
 }
@@ -92,18 +191,43 @@ fn surfaceAt(m: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b: 
     let g = vec2f(tooth(q + vec2f(e, 0.0)) - h0, tooth(q + vec2f(0.0, e)) - h0) / e * m.tooth;
     ns = normalize(ns - vec3f(g, 0.0));
   }
-  var nd = ns; var alpha = m.rough;
+  var nd = ns; var alpha = m.rough; var metal = m.metal;
+  // the mirror share of a coating: near zero looking straight down on magazine paper, large at grazing (Oittinen 1981)
+  var nc = nOut; var coatK = 0.0; var cavity = 1.0;
+  if (m.coat.x > 0.0) { let x = 22.848 * m.coat.x * clamp(dot(wo, nOut), 0.0, 1.0); coatK = exp(-x * x); }
   if (m.paper > 0.5 && b == 0u) {
     let px = select(P.view.z, 2.0 * length(P.camRight) * dist, P.tilted > 0.5) / f32(P.size.x);
     let q = paperDetail(m, p.xy, px);
+    if (m.sheet.w > 0.5 && (P.flags & F_WHITE) == 0u) { col = printInPaper(m, col, p.xy, q, px); }
     // dye follows the fibre mass: more fibre is darker and more saturated, so the change is an exponent; white stays white
     let od = max(-log(max(dot(col, vec3f(0.2126, 0.7152, 0.0722)), 1e-3)), 0.35);
     col = pow(max(col, vec3f(1e-4)), vec3f(clamp(1.0 + q.dye / od, 0.5, 1.5)));
     col = mix(col, pow(col, vec3f(0.75)), q.light) * mix(vec3f(1.0), m.fleck.rgb, q.dark);
     ns = normalize(nOut - vec3f(q.slope.xy, 0.0)); nd = normalize(nOut - vec3f(q.slope.zw, 0.0));
     alpha = min(1.0, sqrt(alpha * alpha * q.gloss * q.gloss + q.rest));
+    // valleys are a little darker (the mean is 1, so the sheet as a whole is not); three/material darkens the room's light
+    // fully and the lamps' half, together about this much
+    cavity = 1.0 + 0.6 * (clamp(1.0 + m.extra.y * (min(0.7 * q.h.y + 0.4 * q.h.x, 0.6) + 0.1), 0.6, 1.05) - 1.0);
+    if (m.coat.x > 0.0) {
+      // orange peel of the coating, and the sheet's crumples
+      let tP = pTap(p.xy + fract(m.fleck.w * vec2f(3.71, 9.17)) * 53.0, m.coat.w, 1, px); let sP = pSlope(tP);
+      nc = normalize(nOut - vec3f(sP * m.coat.z + q.crumple, 0.0));
+      s.ac = sqrt(m.coat.y * m.coat.y + m.coat.z * m.coat.z * pRest(tP, sP));
+    }
+    if (m.extra.x > 0.0) {
+      let f = flakes(p.xy, m.extra.x, px, m.fleck.w);
+      ns = normalize(nOut - vec3f(f.tilt, 0.0)); nd = normalize(nOut - vec3f(f.tilt * 0.3, 0.0));
+      col = min(mix(col, vec3f(dot(col, vec3f(0.2126, 0.7152, 0.0722))), 0.1) * (0.75 + 0.5 * f.bright) * (1.0 - 0.55 * f.dark), vec3f(0.97));
+      // (less mirror than three/material: the tracer's smooth room gives a mirror chip less to reflect)
+      metal = m.metal;
+      alpha = min(1.0, sqrt(0.05 * 0.05 + q.rest + f.rest));
+    }
+  } else { s.ac = m.coat.y; }
+  if (m.net > 0.5) {
+    let e = mix(m.f0, 0.04, coatK) * (1.0 - metal) * clamp(1.49 - 1.17 * mix(alpha, s.ac, coatK), 0.35, 1.0);
+    col = max((col - e) / (1.0 - e), 0.15 * col);
   }
-  if (m.net > 0.5) { let e = m.f0 * (1.0 - m.metal) * clamp(1.49 - 1.17 * alpha, 0.35, 1.0); col = max((col - e) / (1.0 - e), 0.15 * col); }
+  col *= cavity;
 
   // ink sits on one side, so light crossing the sheet passes it once, light coming back passes it twice
   s.T = m.transmit * sqrt(col);
@@ -111,11 +235,14 @@ fn surfaceAt(m: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b: 
   let k1 = 1.0 + 0.8 * col;
   s.R = max(col * 0.02, (k1 - sqrt(max(vec3f(0.0), k1 * k1 - 3.2 * (col - 0.8 * s.T * s.T)))) / 1.6);
   if ((P.flags & F_WHITE) != 0u) { s.T = vec3f(0.0); s.R = col; }
-  s.F0 = mix(vec3f(m.f0), col, m.metal); s.R *= 1.0 - m.metal; s.T *= 1.0 - m.metal;
-  s.n = ns; s.nd = nd; s.ng = ng; s.a = max(0.02, alpha);
+  s.F0 = mix(vec3f(m.f0), col, metal); s.R *= 1.0 - metal; s.T *= 1.0 - metal;
+  s.n = ns; s.nd = nd; s.ng = ng; s.nc = nc; s.a = max(0.02, alpha); s.ac = max(0.02, s.ac); s.k = coatK;
   let lr = max(s.R.x, max(s.R.y, s.R.z)); let lt = max(s.T.x, max(s.T.y, s.T.z));
-  let Fv = schlick(s.F0, clamp(dot(wo, ns), 0.0, 1.0)); let F = max(Fv.x, max(Fv.y, Fv.z));
+  let cosv = clamp(dot(wo, ns), 0.0, 1.0);
+  let Fv = (1.0 - coatK) * schlick(s.F0, cosv); let Fc = coatK * schlick(vec3f(0.04), cosv).x;
+  let F = max(Fv.x, max(Fv.y, Fv.z)) + Fc;
   s.pS = select(0.0, clamp(F / (F + lr), 0.05, 1.0), F > 0.0);
+  s.pc = select(0.0, clamp(Fc / max(F, 1e-6), 0.05, 0.95), coatK > 1e-4);
   s.pT = lt / max(1e-6, lt + lr + F);
   return Look(s, col);
 }
