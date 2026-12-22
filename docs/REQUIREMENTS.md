@@ -44,7 +44,7 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 
 | Area | Met | Partly met | In progress | Designed | Planned | Not started | Standing rule | Superseded | Total | User | Deduced |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| CUT | 42 | 76 | 2 | 30 | 21 | 0 | 0 | 6 | 177 | 40 | 137 |
+| CUT | 43 | 76 | 1 | 30 | 21 | 0 | 0 | 6 | 177 | 40 | 137 |
 | SKL | 19 | 21 | 0 | 21 | 4 | 0 | 1 | 8 | 74 | 15 | 59 |
 | PAP | 15 | 30 | 0 | 3 | 13 | 0 | 0 | 1 | 62 | 12 | 50 |
 | GLU | 26 | 46 | 4 | 68 | 5 | 0 | 0 | 0 | 149 | 49 | 100 |
@@ -56,7 +56,7 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | UI | 54 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 118 | 35 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **494** | **374** | **14** | **261** | **63** | **2** | **50** | **31** | **1289** | **277** | **1012** |
+| **Total** | **495** | **374** | **13** | **261** | **63** | **2** | **50** | **31** | **1289** | **277** | **1012** |
 
 ### Gaps (Not started)
 
@@ -699,7 +699,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Below God-like the scissor margin is not an even band: it is wider where the shape is awkward and tighter on easy convex runs, and never looks like a sticker outline or vector stroke.
 - Source: Deduced from U001 (17 Dec); U041 (18 Dec); realistic-cutting brief; work log 8 §5 (diagnosis of U041): An even white band at skill 1 / margin 3 mm was the clearest 'computer-generated' tell.
 - Check: Margin coefficient of variation > 0 at every level below God-like on the ornament harness; visual review.
-- Evidence: margin CV is above 0 at every level below God-like on the ornament (gates.test.ts:494, G10: 0.40 Daycare, 0.15 at 0.375, 0.087 Weekend crafter, 0.024 Master, 0.122 at 0.875); the plan stage has no margin noise and the margin widens where the cut is awkward (plan.ts:1213 awkwardness, snips.ts:722,954 cautious offset toward the waste), so the old shape-blind noise table is no longer the scissors margin. Missing: margins at Master paper artist and God-like are still too even (known gap, calibration pass) and G10 misses at 0.875 and at God-like (CV 0.122 and 0.125 against bands 0.008-0.035 and 0-0.01); no recorded visual review.
+- Evidence: margin CV is above 0 at every level below God-like on the ornament (gates.test.ts:494, G10: 0.62 Daycare, 0.57 Kindergarten, 0.28 at 0.375, 0.13 Weekend crafter, 0.039 Master, 0.123 at 0.875); the plan stage has no margin noise and the margin widens where the cut is awkward (plan.ts:1213 awkwardness, snips.ts:722,954 cautious offset toward the waste), so the old shape-blind noise table is no longer the scissors margin. Missing: margins at Master paper artist and God-like are still too even (known gap, calibration pass) and G10 misses at 0.875 and at God-like (CV 0.122 and 0.125 against bands 0.008-0.035 and 0-0.01); no recorded visual review.
 - Note: Checked 18 Dec: The G10 CV at 0.875 and God-like is higher than the band while the owner's gap statement says 'too even'; the value depends on the fixture (a plain ornament gave 0.03 and 0.01 in the owner's margin run), so the two should be reconciled in the calibration pass.
 
 **CUT-015 · Scissors cut the way people do** — *Partly met* (owner: build order: W2 csg, then scissors calibration pass after W6) · deduced
@@ -1905,12 +1905,12 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: Mean and 95th percentile of the distance to the line at Master.
 - Evidence: `app/src/cut/__tests__/tools.test.ts` "torn and burned: Master within the design gates" (measured 0.34 and 0.82 mm).
 
-**CUT-175 · Uneven paper border round a scissor cut** — *In progress* (owner: team/edge-sim, waiting for the owner) · deduced
+**CUT-175 · Uneven paper border round a scissor cut** — *Met* (owner: team/edge-sim) · deduced
 
-- The strip of paper left round a picture is uneven the way a hand leaves it: from 0.2 to 2.2 times the margin, wide here and hardly any there, slowly changing. It follows the Roughness slider and gets smaller with skill, almost even at Master. Letters and God-like keep their even border.
-- Source: Deduced from CUT-014 (the even white band is the clearest sign of a computer).
-- Check: The border stays between 0.2 and 2.2 times the margin; Master almost even; letters and God-like unchanged.
-- Evidence: `app/src/cut/plan.ts` slowBorder, BORDER_SLOW, BORDER_MIN, BORDER_MAX, BORDER_ROUGH; `app/src/cut/__tests__/plan.test.ts` "the paper border is uneven". Waiting for the owner: whether they want it this uneven, and with it the margin limits of the gates, which stay as they were and fail until then.
+- The strip of paper left round a picture is uneven the way a hand leaves it, and skill decides how much: very uneven at Daycare and Kindergarten (from 0.2 to 2.2 times the margin, wide here and hardly any there, slowly changing), close to even at Weekend crafter, even above, smooth in between. It follows the Roughness slider. Letters and God-like keep their even border.
+- Source: Deduced from CUT-014 (the even white band is the clearest sign of a computer). The owner on the review site (q-border): "I like the idea, but at weekend crafter level it should be close to even. Very uneven for kindergarten though".
+- Check: The border stays between 0.2 and 2.2 times the margin; the widest part is more than 3 times the narrowest at Kindergarten and less than 2.2 times at Weekend crafter; the margin limits of the gates at Weekend crafter, 0.625 and Master are the old ones and hold; letters and God-like unchanged.
+- Evidence: `app/src/cut/plan.ts` slowBorder, BORDER_SLOW, BORDER_MIN, BORDER_MAX, BORDER_ROUGH; `app/src/cut/__tests__/plan.test.ts` "the paper border". Widest against narrowest round the 80 mm tree, 8 seeds: 7.2 Daycare, 6.5 Kindergarten, 2.8 at 0.375, 1.9 Weekend crafter (5.4 before the answer), 1.6 Master.
 
 **CUT-176 · Lip of a dull craft knife or punch** — *Met* (owner: team/edge-sim) · deduced
 
