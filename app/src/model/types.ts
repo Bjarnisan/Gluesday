@@ -296,6 +296,8 @@ export interface ShapeLayer extends LayerBase {
   shape: ShapeKind;
   /** Layer-local px polygon for shape 'polygon' (freehand lasso cuts). */
   points?: Vec2[];
+  /** EXPERIMENT (lantern): openings cut out of a 'polygon' shape, layer-local px (windows). */
+  holes?: Vec2[][];
   width: number; // natural size, px
   height: number;
   fill: { kind: 'color'; color: RGB } | { kind: 'image'; assetId: ID };
