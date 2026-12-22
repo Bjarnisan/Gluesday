@@ -56,6 +56,8 @@ export interface Plan {
   ey: [number, number];
   /** Nodes inside. */
   cells: number;
+  /** Made for a final picture (PlanOptions.fine). */
+  fine?: boolean;
 }
 
 export interface PlanOptions {
@@ -68,6 +70,8 @@ export interface PlanOptions {
   maxCells: number;
   /** Extra limit of the outline at a layer point, mm (+ = glue may be here). */
   limit?: (x: number, y: number) => number;
+  /** For a final picture: levels out over the same width whatever the spacing, and its shading runs smoothly round the rim. */
+  fine?: boolean;
 }
 
 export function planGlue(f: HeightField, o: PlanOptions): Plan | null {
@@ -89,7 +93,7 @@ export function planGlue(f: HeightField, o: PlanOptions): Plan | null {
   const N = nx * ny;
   const p: Plan = {
     nx, ny, s, xy: new Float32Array(2 * N), d: new Float32Array(N), z: new Float32Array(N), d0: new Float32Array(N), z0: new Float32Array(N), extra: new Float32Array(N), near: new Uint8Array(N),
-    ex: [a / lx, b / lx], ey: [c / ly, d / ly], cells: 0,
+    ex: [a / lx, b / lx], ey: [c / ly, d / ly], cells: 0, ...(o.fine ? { fine: true } : {}),
   };
   const tiny = 0.06 * s;
   for (let j = 0, k = 0; j < ny; j++)
@@ -162,10 +166,13 @@ export function groundUnder(p: Plan, ground: Ground): Float32Array {
   return g;
 }
 
+/** Rounds of soften() that reach as far as `n` do on the usual lattice. */
+const passes = (p: Plan, n: number): number => (p.fine ? Math.min(120, Math.round(n * (0.45 / p.s) ** 2)) : n);
+
 /** What the top of the glue follows: it was liquid, so it levels out over a step of paper instead of copying it. */
 function filled(p: Plan, g: Float32Array): Float32Array {
   const a = g.slice();
-  soften(p, a, 12, () => true);
+  soften(p, a, passes(p, 12), () => true);
   return a;
 }
 
@@ -197,7 +204,7 @@ export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' |
     const level = g[k] + (soft[k] - g[k]) * Math.min(1, Math.max(0, p.d0[k] / 1.2));
     face[k] = Math.max(level + p.z0[k], g[k] + 0.5 * p.z0[k]);
   }
-  soften(p, face, 2, (k) => p.d0[k] > 1.5 * p.s);
+  soften(p, face, passes(p, 2), (k) => p.d0[k] > 1.5 * p.s);
   for (let k = 0; k < top.length; k++) if (p.near[k]) top[k] = Math.max(face[k] - p.z0[k] + p.z[k], g[k] + 0.25 * p.z[k] + 0.005);
   // slope of the top along the lattice
   const gx = new Float32Array(d.length), gy = new Float32Array(d.length);
@@ -212,6 +219,8 @@ export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' |
       gx[k] = diff(1);
       gy[k] = diff(nx);
     }
+  // (beside the rim there are neighbours on one side only: unsoftened, a highlight there is a row of steps)
+  if (p.fine) for (const a of [gx, gy]) soften(p, a, 4, () => true);
   const pos: number[] = [], nor: number[] = [], glue: number[] = [], low: number[] = [], tri: number[] = [];
   const add = (X: number, Y: number, zt: number, zb: number, sx: number, sy: number, t: number, D: number, e: number): number => {
     const n = low.length;

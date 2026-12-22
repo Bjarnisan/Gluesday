@@ -13,8 +13,9 @@ import { sheetMaterials } from './materials';
 import { DRIED, WET, domed } from './matter/bead';
 import { glueMatter, tapeMatter } from './matter/table';
 import type { Quality } from './quality';
-import { edgeBody } from './shape/edges';
-import { filmSide } from './shape/film';
+import { finish } from '../util/steps';
+import { edgeSteps, type EdgeBody } from './shape/edges';
+import { filmSide, withoutPaintedHairs } from './shape/film';
 import { edgeLookOf } from './shape/look';
 import { envRadiance, luminance, type RtEnv, type RtMaterial, type RtMesh, type RtRigLight, type RtScene, type RtTexture, type V3 } from './scene';
 
@@ -109,14 +110,17 @@ function inkUvs(s: Sheet3D, q: Ink3D): Float32Array {
 }
 
 /** The bodies a final picture gets on top (shape/), kept as long as the sheet they are on. */
-const edges = new WeakMap<object, ReturnType<typeof edgeBody>>();
-function edgeOf(s: Sheet3D): ReturnType<typeof edgeBody> {
+const edges = new WeakMap<object, EdgeBody>();
+function* edgeOf(s: Sheet3D): Generator<void, EdgeBody> {
   let e = edges.get(s.mesh);
-  if (!e) edges.set(s.mesh, (e = edgeBody(sheetMeshes(s)[2], edgeLookOf(s))));
+  if (!e) edges.set(s.mesh, (e = yield* edgeSteps(sheetMeshes(s)[2], edgeLookOf(s))));
   return e;
 }
 /** A loose fibre: so thin that a ray must not start far inside it. */
 const FIBRE_MM = 0.012;
+/** The loose fibres of a tear have the paper's own colour, only lighter: measured on reference 03 rainbow-dyed-through (green, in the light:
+ * a sixth brighter and 0.01 to 0.03 of white in it). */
+const FIBRE_LIGHT = 1.15, FIBRE_PALE = 0.04;
 
 /** Glue rougher than this was brushed out and dried dull: it must not get the glossy, clear look of a bead (matter). */
 const DULL_GLUE = 0.5;
@@ -143,6 +147,11 @@ function glueUvs(g: GlueMesh): Float32Array {
 }
 
 export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
+  return finish(fromScene3DSteps(sc, o));
+}
+
+/** The same in small parts, one sheet at a time, for a page that has to answer in between. */
+export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<void, RtScene> {
   const materials: RtMaterial[] = [];
   const textures: RtTexture[] = [];
   const out: RtMesh[] = [];
@@ -172,7 +181,8 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
   const photo = o.quality === 'photo';
   const placed: { box: [number, number, number, number]; step: number }[] = [];
   /** A painted face, and under one that casts a shadow a second face that dims what comes up through it. */
-  const addFilm = (s: Sheet3D, film: RtFilm, ink?: Ink3D): void => {
+  const addFilm = (s: Sheet3D, painted: RtFilm, ink?: Ink3D): void => {
+    const film = photo && s.kind === 'tape' && !ink ? withoutPaintedHairs(painted, painted.crop[2] * (s.material.decal!.rect[2] - s.material.decal!.rect[0])) : painted;
     const [cx, cy, cw, ch] = film.crop, front = sheetMeshes(s)[0], uvs = ink ? inkUvs(s, ink) : front.uvs!;
     const g = s.mesh.groups[0], indices = paintedTriangles(film, uvs, s.mesh.index, g.start, g.count);
     if (!indices.length) return;
@@ -249,6 +259,7 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
 
   const onPads = new Set(sc.solids.filter((x) => x.kind === 'foam').map((x) => x.id));
   for (const [n, s] of sc.sheets.entries()) {
+    yield;
     addInks(n);
     const m = s.material;
     if (o.films && m.decal) {
@@ -268,10 +279,11 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
     const pic = s.kind === 'card' && face ? m.picture : null;
     const uvs = pic ? ms[0].uvs!.map((u, i) => u * pic.scale[i & 1] + pic.offset[i & 1]) : ms[0].uvs;
     out.push({ ...ms[0], uvs, material: front }, { ...ms[1], uvs, material: back });
-    const edge = photo ? edgeOf(s) : null;
+    const edge = photo ? yield* edgeOf(s) : null;
     out.push({ ...(edge?.side ?? ms[2]), material: wall });
-    if (edge?.hairs) out.push({ ...edge.hairs, material: add({ ...look.wall, thicknessMm: FIBRE_MM }) });
+    if (edge?.hairs) out.push({ ...edge.hairs, material: add({ ...look.wall, thicknessMm: FIBRE_MM, ...(m.cut === 'torn' ? { color: look.wall.color.map((c) => Math.min(0.92, c * FIBRE_LIGHT + (1 - c) * FIBRE_PALE)) as V3 } : {}) }) });
   }
+  yield;
   addInks(Infinity);
   for (const s of sc.solids) {
     if (s.skin && s.mesh.uv) {

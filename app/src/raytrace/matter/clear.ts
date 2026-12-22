@@ -22,19 +22,22 @@ fn fresnel(c: f32, eta: f32) -> f32 {   // eta: index of the side the ray is on 
   let t = sqrt(1.0 - s2); let a = (eta * c - t) / (eta * c + t); let b = (c - eta * t) / (c + eta * t); return 0.5 * (a * a + b * b);
 }
 /**
- * Creped paper: pleats across the strip, sharp on top and wide below, each with a run of its own. p: mm, x along the strip. Height, mm.
+ * Creped paper: short folds across the strip that lie scattered and run into each other, every one leaning a little and steeper on one side.
+ * p: mm, x along the strip. apart, long: mm. Height, 0..1.
  */
-fn pleats(p: vec2f, apart: f32) -> f32 {
-  let x = (p.x + 0.55 * apart * vnoise(vec2f(p.y * 1.3, p.x * 0.7)) + 1.1 * apart * vnoise(vec2f(p.y * 0.31 + 7.0, p.x * 0.16))) / apart;
-  var z = 0.0;
+fn pleats(p: vec2f, apart: f32, long: f32, seed: f32) -> f32 {
+  let x = p.x / apart + 0.35 * vnoise(vec2f(p.x * 0.5 + seed, p.y * 0.8)); var z = 0.0;
   for (var k = -1; k <= 1; k++) {
-    let i = floor(x) + f32(k); let r = hash4(vec2f(i, 3.0 + apart)); let f = x - i - 0.25 - 0.5 * r.x;
-    let run = smoothstep(-0.35, 0.45, vnoise(vec2f(i * 5.37, p.y * (1.1 + 0.9 * r.y) + i * 3.7)));
-    z = max(z, run * (0.45 + 0.55 * r.z) * exp(-abs(f) * 4.2 / (0.6 + 0.8 * r.w)));
+    let i = floor(x) + f32(k); let y = p.y / long + 17.0 * hash4(vec2f(i, seed)).x;   // (every column starts somewhere else, or they would stand in rows)
+    for (var m = -1; m <= 1; m++) {
+      let j = floor(y) + f32(m); let r = hash4(vec2f(i + 3.0 * seed, j)); let s = y - j - r.y; let v = s / (0.35 + 0.6 * r.w);
+      let f = x - i - r.x + (r.z - 0.5) * 0.42 * s * long / apart;
+      z = max(z, (0.62 + 0.38 * fract(r.x * 7.31 + r.w * 3.7)) * max(0.0, 1.0 - v * v) * exp(-abs(f) * select(2.1, 4.4, f > 0.0)));
+    }
   }
   return z;
 }
-fn crepe(p: vec2f) -> f32 { return 0.085 * pleats(p, 0.46) + 0.035 * pleats(p + 40.0, 0.25) + 0.006 * vnoise(p * 9.0); }
+fn crepe(p: vec2f) -> f32 { return 0.06 * pleats(p, 0.37, 1.5, 3.0) + 0.042 * pleats(p + 40.0, 0.27, 1.0, 5.0) + 0.005 * vnoise(p * 9.0); }
 /** thr is multiplied by what is left. o, d: the ray, changed when it goes in. */
 fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, thr: ptr<function, vec3f>) -> u32 {
   let ix = tris[i].mat & MAT_IX; let M = matter[ix]; let A = attrs[i]; let w = 1.0 - h.u - h.v; let m = &scn.mats[ix];
@@ -91,7 +94,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     let e = 0.02; let z = crepe(p); let s = vec2f(crepe(p + vec2f(e, 0.0)) - z, crepe(p + vec2f(0.0, e)) - z) / e * M.pad1;
     n = normalize(n - vec3f(cs * s.x + vec2f(-cs.y, cs.x) * s.y, 0.0)); if (dot(n, -*d) < 0.05) { n = nOut; }
     // thicker in the folds, thin in between
-    let fold = 1.0 + 3.0 * (z - 0.03); milk = 1.0 - pow(max(1e-3, 1.0 - milk), max(0.6, fold)); own = pow(max(own, vec3f(1e-3)), vec3f(clamp(1.3 - 6.0 * z, 0.8, 1.3)));
+    let fold = 1.0 + 4.2 * (z - 0.032); milk = 1.0 - pow(max(1e-3, 1.0 - milk), max(0.6, fold)); own = pow(max(own, vec3f(1e-3)), vec3f(clamp(1.39 - 8.4 * z, 0.8, 1.35)));
   }
   own = min(own, vec3f(0.97));
   if (film && M.free > 0.0) {

@@ -6,7 +6,9 @@
  */
 import { fbm2D } from '../../geometry/noise';
 import { mulberry32 } from '../../util/random';
+import { finish } from '../../util/steps';
 import type { RtMesh } from '../scene';
+import { wedge } from './tear';
 
 export interface EdgeLook {
   /** mm: how far the side bulges in the middle, how uneven it is, how high the burr stands over the face. */
@@ -20,6 +22,8 @@ export interface EdgeLook {
   hairR: number;
   /** Fibres also grow this far in from the edge (a torn band), mm. */
   band: number;
+  /** ... or as wide as the band is at this uv (a tear with two lines), on its slope of a sheet `thick` mm. */
+  tear?: { gap: (u: number, v: number) => number; thick: number };
   seed: number;
 }
 
@@ -71,8 +75,20 @@ export function hair(s: Soup, x: number, y: number, z: number, dx: number, dy: n
   }
 }
 
+export interface EdgeBody {
+  side: RtMesh;
+  hairs: RtMesh | null;
+}
+/** Shreds per square mm of torn band. */
+const SHREDS = 48;
+/** Columns between two stops of edgeSteps(). */
+const STOP = 500;
+
 /** `frays`: edges facing this way have fibres. `wall`: 4 vertices per outline edge (three/scene3d/build.ts sheetMesh): top a, bottom a, bottom b, top b, normals outward. */
-export function edgeBody(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: number) => boolean = () => true): { side: RtMesh; hairs: RtMesh | null } {
+export const edgeBody = (wall: RtMesh, o: EdgeLook, frays?: (nx: number, ny: number) => boolean): EdgeBody => finish(edgeSteps(wall, o, frays));
+
+/** edgeBody() in small parts. */
+export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: number) => boolean = () => true): Generator<void, EdgeBody> {
   const { positions: P, normals: N, uvs: T, indices } = wall;
   const side = new Soup(), hairs = new Soup(), rnd = mulberry32(o.seed);
   const firsts: number[] = [];
@@ -90,7 +106,7 @@ export function edgeBody(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: numb
     return l.length !== 2 || N[3 * l[0]] * N[3 * l[1]] + N[3 * l[0] + 1] * N[3 * l[1] + 1] + N[3 * l[0] + 2] * N[3 * l[1] + 2] < 0.995;
   };
   const rows = ROWS.length;
-  let owed = rnd();
+  let owed = rnd(), strewn = 0, done = 0;
   for (const q of firsts) {
     const a = 3 * q, b = 3 * (q + 1), c = 3 * (q + 2), d = 3 * (q + 3);
     const len = Math.hypot(P[c] - P[b], P[c + 1] - P[b + 1]);
@@ -118,7 +134,12 @@ export function edgeBody(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: numb
       out[3] = nx;
       out[4] = ny;
     };
-    const cols = Math.max(1, Math.ceil(len / STEP_MM)), first = side.p.length / 3, h = 0.02 / len;
+    const cols = Math.max(1, Math.ceil(len / STEP_MM));
+    if ((done += cols) > STOP) {
+      done = 0;
+      yield;
+    }
+    const first = side.p.length / 3, h = 0.02 / len;
     const turned = (P[d + 1] - P[a + 1]) * (P[b + 2] - P[a + 2]) * N[a] - (P[d] - P[a]) * (P[b + 2] - P[a + 2]) * N[a + 1] < 0;
     const m = [0, 0, 0, 0, 0], l0 = m.slice(), l1 = m.slice(), u0 = m.slice(), u1 = m.slice();
     for (let i = 0; i <= cols; i++) for (let r = 0; r < rows; r++) {
@@ -144,11 +165,19 @@ export function edgeBody(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: numb
     }
     // the fibres
     if (!frays(N[a], N[a + 1])) continue;
+    const gap = o.tear && T ? o.tear.gap((T[2 * q] + T[2 * q + 6]) / 2, (T[2 * q + 1] + T[2 * q + 7]) / 2) : 0;
     for (owed += len * o.hairs; owed >= 1; owed--) {
       where(rnd(), 0.1 + 0.7 * rnd(), m);
-      const back = o.band * rnd() ** 2, long = Math.min(o.hairMax, -Math.log(1 - 0.999 * rnd()) * o.hairMm), turn = (rnd() - 0.5) * 2.6;
+      const back = o.tear ? gap * rnd() : o.band * rnd() ** 2, long = Math.min(o.hairMax, -Math.log(1 - 0.999 * rnd()) * o.hairMm), turn = (rnd() - 0.5) * 2.6;
       const ca = Math.cos(turn), sa = Math.sin(turn);
-      hair(hairs, m[0] - m[3] * back, m[1] - m[4] * back, m[2] + (back > 0 ? 0.006 : 0), m[3] * ca - m[4] * sa, m[3] * sa + m[4] * ca, long, o.hairR * (0.7 + 0.6 * rnd()), rnd);
+      hair(hairs, m[0] - m[3] * back, m[1] - m[4] * back, (o.tear && back > 0 ? mix(a, d, 2, 0.5) + o.tear.thick * (wedge(gap, back) - wedge(gap, 0)) + 0.004 : m[2] + (back > 0 ? 0.006 : 0)), m[3] * ca - m[4] * sa, m[3] * sa + m[4] * ca, long, o.hairR * (0.7 + 0.6 * rnd()), rnd);
+    }
+    // shreds that lie on the band the way it was pulled, some of them standing up where the skin ends (reference 03 rainbow-dyed-through)
+    for (strewn += o.tear ? len * gap * SHREDS : 0; strewn >= 1; strewn--) {
+      where(rnd(), 0.5, m);
+      const lip = rnd() < 0.25, back = gap * (lip ? 0.92 + 0.12 * rnd() : rnd()), long = Math.min(0.7, 0.07 - 0.12 * Math.log(1 - 0.999 * rnd())), turn = (rnd() + rnd() + rnd() - 1.5) * (lip ? 1.6 : 1.1);
+      const ca = Math.cos(turn), sa = Math.sin(turn);
+      hair(hairs, m[0] - m[3] * back, m[1] - m[4] * back, mix(a, d, 2, 0.5) + o.tear!.thick * (wedge(gap, back) - wedge(gap, 0) + 0.05) + (lip ? 0.02 : 0.006), m[3] * ca - m[4] * sa, m[3] * sa + m[4] * ca, long, 0.005 + 0.008 * rnd() ** 2, rnd);
     }
   }
   return { side: side.mesh(), hairs: hairs.i.length ? hairs.mesh() : null };

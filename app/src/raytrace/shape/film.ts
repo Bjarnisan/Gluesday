@@ -36,6 +36,49 @@ export function heightsOf(m: Pick<RtMesh, 'positions' | 'indices'>, box: readonl
   };
 }
 
+/** A painted fibre is thinner than this, mm. */
+const PAINTED_MM = 0.18;
+const bald = new WeakMap<object, RtFilm>();
+
+/**
+ * The same strip without the loose fibres painted along its edge: seen from close by they lie there as flat pale teeth, and edgeBody() makes
+ * real ones. What is thinner than PAINTED_MM goes, and the rim takes the paint from just inside.
+ */
+export function withoutPaintedHairs(film: RtFilm, widthMm: number): RtFilm {
+  const old = bald.get(film.tex);
+  if (old) return old;
+  const { width: W, height: H, data } = film.tex, r = Math.min(6, Math.floor((PAINTED_MM / widthMm) * W / 2));
+  if (r < 1) return film;
+  // (how far the paint reaches in all four directions: rows, then columns)
+  const inner = new Uint8Array(W * H), row = new Uint8Array(W * H);
+  let top = 0;
+  for (let i = 3; i < data.length; i += 4) top = Math.max(top, data[i]);
+  const run = (from: (k: number) => boolean, to: Uint8Array, n: number, m: number, a: number, b: number): void => {
+    for (let j = 0; j < m; j++) for (let i = 0, s = 0; i < n + r; i++) {
+      s = i < n && from(j * b + i * a) ? s + 1 : 0;
+      if (i >= r && s > 2 * r) to[j * b + (i - r) * a] = 1;
+    }
+  };
+  run((k) => data[4 * k + 3] > top / 2, row, W, H, 1, W);
+  run((k) => row[k] === 1, inner, H, W, W, 1);
+  const out = new Uint8Array(data.length), skin = film.skin && Uint8Array.from(film.skin.data);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let at = inner[y * W + x] ? y * W + x : -1;
+    for (let q = 1, best = 1e9; at < 0 && q <= r; q++) for (let b = -q; b <= q; b++) for (let a = -q; a <= q; a++) {
+      const X = x + a, Y = y + b, d = a * a + b * b;
+      if (Math.max(Math.abs(a), Math.abs(b)) === q && X >= 0 && Y >= 0 && X < W && Y < H && d < best && inner[Y * W + X]) { best = d; at = Y * W + X; }
+    }
+    const k = 4 * (y * W + x);
+    if (at >= 0) for (let c = 0; c < 4; c++) {
+      out[k + c] = data[4 * at + c];
+      if (skin) skin[k + c] = film.skin!.data[4 * at + c];
+    } else if (skin) skin[k + 2] = 0; // (nothing there that mirrors either: skin.ts)
+  }
+  const made = { ...film, tex: { ...film.tex, data: out }, ...(skin ? { skin: { ...film.skin!, data: skin } } : {}) };
+  bald.set(film.tex, made);
+  return made;
+}
+
 /** `rect`: what the picture's uv 0..1 covers, canvas mm (Decal.rect). */
 export function filmSide(front: RtMesh, film: RtFilm, rect: readonly [number, number, number, number], thicknessMm: number, look: EdgeLook): { side: RtMesh; hairs: RtMesh | null; color: V3 } | null {
   const { width: W, height: H, data } = film.tex, [cx, cy, cw, ch] = film.crop, rw = rect[2] - rect[0], rh = rect[3] - rect[1];
