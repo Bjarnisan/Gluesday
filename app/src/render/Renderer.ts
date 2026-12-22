@@ -2365,7 +2365,6 @@ export class Renderer {
         .f('u_tintOn', tintOn ? 1 : 0)
         .tex('u_below', tintOn ? this.colorRead(f).textures[0] : this.cache.dummyTex())
         .tex('u_albedo', tex.albedo)
-        .f('u_imgMap', 0, 0, 1 / piece.width, 1 / piece.height)
         .f('u_Tw', so.T)
         .f('u_dyeP', so.p)
         .f('u_dyed', so.dyed ? 1 : 0)

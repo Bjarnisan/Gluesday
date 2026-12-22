@@ -12,7 +12,7 @@ const left = (to: number, s: number, floor: number, thru = false): number => to 
 
 describe('stacked shadows of one lamp', () => {
   it('the shader has this law', () => {
-    expect(SHADOW_FS).toContain('vec3(To.x) - s * (u_thru > 0.5 ? To.x * (vec3(1.0) - floorT) : max(vec3(To.x) - floorT, vec3(0.0)))');
+    expect(SHADOW_FS).toContain('To.x - s * max(To.x - floorT * mix(1.0, To.x, u_thru), 0.0)');
   });
 
   it('a second full shadow takes nothing more: the strongest blocker wins, in any order', () => {
