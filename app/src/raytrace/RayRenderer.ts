@@ -27,6 +27,8 @@ import { develop, type PhotoHooks } from './photo/take';
 import { environmentDef } from '../render/environmentDefs';
 import { RoomBaker } from './room';
 import { luminance, type RtCamera, type RtScene, type RtTexture, type V3 } from './scene';
+import type { Quality } from './quality';
+import { LIFE } from './shape/life';
 import { RayTracer } from './tracer';
 
 /** Samples per pixel of a settled viewport picture, a kept export and a small preview. */
@@ -79,6 +81,8 @@ interface Job {
   /** Canvas px rect, or a tilted camera. */
   rect: Box;
   camera?: RtCamera;
+  /** Absent: live. */
+  quality?: Quality;
   w: number;
   h: number;
 }
@@ -90,13 +94,15 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   private surface: OffscreenCanvas | null = null;
   private gpu: GPUCanvasContext | null = null;
   private builder = new SceneBuilder();
+  /** The sheets of a final picture (shape/): a set of their own, so that the view keeps its. */
+  private photoBuilder = new SceneBuilder();
   private job: Job | null = null;
   /** The job the tracer holds, and the picture made from it. */
   private traced: { job: Job; scene: unknown[] } | null = null;
   private films: FilmReader;
   private rooms: RoomBaker;
   /** The sheets the tracer holds, the films painted for them, and how sharp those are (px per mm). */
-  private held: { sheets: Scene3D; films: Map<string, RtFilm>; pxPerMm: number } | null = null;
+  private held: { sheets: Scene3D; films: Map<string, RtFilm>; pxPerMm: number; quality: Quality } | null = null;
   private pic: { pic: Pic; job: Job; samples: number } | null = null;
   /** Pictures of an export under way: they replace the viewport's. */
   private exportPics: Pic[] | null = null;
@@ -298,9 +304,10 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     // how many pixels a mm of the card gets
     const c = j.camera;
     const pxPerMm = c ? (w * Math.max(1e-3, -c.forward[2])) / (2 * Math.hypot(...c.right) * Math.max(1, c.eye[2])) : w / view.width;
-    const old = this.traced && same(this.traced.scene, j.scene) && t.stats ? this.held : null;
+    const quality = j.quality ?? 'live';
+    const old = this.traced && same(this.traced.scene, j.scene) && t.stats && this.held?.quality === quality ? this.held : null;
     const t0 = performance.now();
-    const scene = old?.sheets ?? this.builder.build(j.input, { light: j.light });
+    const scene = old?.sheets ?? (quality === 'photo' ? this.photoBuilder.build(j.input, { light: j.light, photo: LIFE }) : this.builder.build(j.input, { light: j.light }));
     const t1 = performance.now();
     // (a closer look at the same card wants sharper films; one from further away keeps them. An export has its own sharpness:
     // the file must not depend on how close the user has looked)
@@ -322,10 +329,10 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const t2 = performance.now();
     const sameSheets = !!old && films.size === old.films.size && [...films.keys()].every((id) => old.films.has(id));
     const kept = sameSheets && [...films].every(([id, f]) => old.films.get(id) === f);
-    this.held = { sheets: scene, films, pxPerMm: tile ? pxPerMm : Math.max(pxPerMm, old?.pxPerMm ?? 0) };
+    this.held = { sheets: scene, films, pxPerMm: tile ? pxPerMm : Math.max(pxPerMm, old?.pxPerMm ?? 0), quality };
     if (kept) t.setView(view, w, h, j.camera);
     else {
-      const rt = fromScene3D(scene, { ...this.adapt(scene, j.input), view, films, room: this.rooms.get(j.input.project, scene.rig, scene.cardThicknessMm), ground: this.groundOf(j.input) });
+      const rt = fromScene3D(scene, { quality, ...this.adapt(scene, j.input), view, films, room: this.rooms.get(j.input.project, scene.rig, scene.cardThicknessMm), ground: this.groundOf(j.input) });
       const t3 = performance.now();
       if (sameSheets && rt.materials.length === t.materialCount) {
         t.setLook(rt);
@@ -352,7 +359,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
 
   async photo(input: RenderInput, angle: PhotoAngle, size: { width: number; height: number; samples: number }, on?: PhotoHooks): Promise<PixelImage> {
     const { project } = input, { width, height, samples } = size;
-    const scene = this.builder.build(input, { light: this.lightOf(input) });
+    const scene = this.photoBuilder.build(input, { light: this.lightOf(input), photo: LIFE });
     const w = scene.widthMm, h = scene.heightMm, top = scene.cardThicknessMm;
     const lamps = placeLamps(scene.rig, [w / 2, h / 2, top]);
     const camera = aim(angle, w, h, top, width / height, lamps.key?.dir[0]);
@@ -363,7 +370,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       this.missedFullPiece = false;
       films = this.paintFilms(scene, input, pxPerMm);
     }
-    const rt = fromScene3D(scene, { ...this.adapt(scene, input), view: { x: 0, y: 0, width: w, height: h }, films, ground: { color: [0.5, 0.5, 0.5] } });
+    const rt = fromScene3D(scene, { quality: 'photo', ...this.adapt(scene, input), view: { x: 0, y: 0, width: w, height: h }, films, ground: { color: [0.5, 0.5, 0.5] } });
     const warm = keptWarmth(scene.rig);
     for (const l of lamps.lamps) l.radiance = l.radiance.map((x, c) => x * warm[c]) as V3;
     for (const l of lamps.suns) l.color = l.color.map((x, c) => x * warm[c]) as V3;

@@ -96,8 +96,8 @@ export function paintTable(kit: GLKit, noise: WebGLTexture, project: Project, ri
   });
 }
 
-/** The table's top is this far under the card's back (mm): no card lies quite flat, a little light gets in under its edges. */
-const GAP_MM = 0.25;
+/** The table's top is this far under the lowest point of the card's back (mm). The card bows by itself (shape/life.ts), so its edges stand higher. */
+const GAP_MM = 0.05;
 
 /** Puts the table under the card, in place of the plain ground fromScene3D lays (its first mesh and material). */
 export function layTable(rt: RtScene, table: Patch[]): void {

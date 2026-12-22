@@ -267,6 +267,25 @@ times a live one.
 
 Not done yet: foil, glitter, tape, glue and drawn strokes are as in the live picture.
 
+### Paper as a body, in photo quality (`raytrace/shape/`)
+
+Live quality is untouched: its meshes are the same to the last bit. With quality `photo` a scene builder of its own gets
+`SceneOptions.photo` (`three/scene3d/photo.ts`), and `fromScene3D` gets `quality: 'photo'`.
+
+- `life.ts` gives sheets their height: a long bend and slow swells of the card, loose parts that curl up from where the glue map says
+  they are held, cockling along the grain where glue was wet, a rim that waves from the scissors. Tape has pinched wrinkles, trapped air
+  and ends that do not lie down, and holds down what it goes over. Small pieces lie flatter. Everything comes from seeds and from the
+  skill; God-like keeps a tenth of it.
+- `edges.ts` replaces the smooth wall of a cut by an uneven, bulging one with a burr and loose fibres (three-sided hairs, 5-6 µm thick
+  each way). It keeps the rims of both faces exactly and only stands outwards, so nothing gapes. `look.ts` holds the numbers per tool.
+- `film.ts` traces the outline of the painted tape and gives it a side as thick as the tape.
+- The burr's inner flank looks back over the face. Its normals must follow the winding, not "outwards": faces are one-sided, so a wrong
+  one is a hole, seen as broken white lines along the cut.
+- `scripts/raytrace-shape.mjs` shoots close-ups in either quality under a low lamp.
+
+Demo card: about 440,000 triangles instead of 35,000 (torn all round: about a million). The search tree is still built in script on the
+page: 2-3 s for the first, 9 s for the second, during which the page stands still.
+
 ## If we want a Python tracer as well
 
 **Mitsuba, for developers.** `pip install mitsuba numpy pillow` in a separate environment, never in the app's `backend\.venv`. It

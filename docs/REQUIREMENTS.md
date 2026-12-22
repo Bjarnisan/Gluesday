@@ -49,14 +49,14 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | PAP | 16 | 30 | 0 | 3 | 13 | 0 | 0 | 1 | 63 | 13 | 50 |
 | GLU | 26 | 46 | 4 | 68 | 5 | 0 | 0 | 0 | 149 | 49 | 100 |
 | CLR | 6 | 12 | 0 | 13 | 0 | 0 | 0 | 0 | 31 | 3 | 28 |
-| RND | 86 | 64 | 2 | 8 | 14 | 0 | 1 | 3 | 178 | 45 | 133 |
+| RND | 86 | 64 | 3 | 8 | 14 | 0 | 1 | 3 | 179 | 46 | 133 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
 | DOC | 141 | 72 | 1 | 64 | 2 | 0 | 0 | 1 | 281 | 52 | 229 |
 | UI | 56 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 120 | 37 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **508** | **380** | **14** | **261** | **63** | **2** | **50** | **31** | **1309** | **295** | **1014** |
+| **Total** | **508** | **380** | **15** | **261** | **63** | **2** | **50** | **31** | **1310** | **296** | **1014** |
 
 ### Gaps (Not started)
 
@@ -5265,6 +5265,13 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: deduced from U080 and the foam pad fix.
 - Check: One definition in the code.
 - Evidence: `candle.test.ts` ("has one number for what a sheet lets through"); `app/src/glue/__tests__`.
+
+**RND-179 · A plain sheet of paper looks like a real sheet** — *In progress* (owner: team/plain-paper, research/paper-samples) · user
+
+- A bare sheet is not flat and not one even tone: it bows a little, lifts at an edge or corner and has faint slow waves, so light slides over it. Close up, white card and copy paper stay nearly smooth. Each paper type follows real samples.
+- Deduced: one shared description of the sheet at rest for Standard, 3D paper and Ray traced; every cut piece is a piece of its own sheet; print and the cut-out kit stay flat; no blur, no added grey noise; the default card still reads as clean and white.
+- Source: 22 Dec, U084. Measured first: over areas of 4 mm and up our card varies by 0.3-0.6 %, real sheets in photos by 3-4 %.
+- Check: a bare card beside a real blank sheet, same crop.
 
 **RND-178 · A ray traced final picture that passes for a photo** — *In progress* (owner: team/ray-photo, team/ray-matter, team/ray-shape) · user
 
@@ -10917,3 +10924,11 @@ Carried by: DOC-283. The owner's answer to the toy theatre experiment.
 > Can you work on making the ray tracing way more realistic? I'm fine with it taking 10+ minutes to render the card
 
 Carried by: RND-178.
+
+### U084 · 22 Dec 2026 (time not recorded)
+
+> I think the paper is also unnaturally flat and uniform
+
+> Work on making a plain piece of paper as realistic as possible. Find samples of different types of paper
+
+Carried by: RND-179.
