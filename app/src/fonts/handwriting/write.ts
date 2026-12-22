@@ -41,15 +41,15 @@ export interface Written {
 /** Values at Daycare, Kindergarten, Weekend crafter, Master, God-like. */
 const LEVELS = {
   size: [1.3, 1.12, 1, 1, 1], // Daycare writes big
-  sizeVar: [0.3, 0.14, 0.05, 0.012, 0],
-  turn: [0.3, 0.11, 0.035, 0.006, 0],
-  seat: [0.2, 0.085, 0.025, 0.004, 0], // baseline jumps, share of the cap height
-  uphill: [7, 2.6, 0.9, 0.15, 0], // degrees
-  jitter: [2.1, 0.75, 0.3, 0.05, 0], // each corner and curve point, glyph units
-  lift: [2.2, 0.6, 0.18, 0, 0], // strokes of one letter do not meet
-  mirror: [0.16, 0.02, 0, 0, 0],
+  sizeVar: [0.3, 0.15, 0.1, 0.015, 0],
+  turn: [0.3, 0.12, 0.075, 0.008, 0],
+  seat: [0.2, 0.09, 0.055, 0.005, 0], // baseline jumps, share of the cap height
+  uphill: [7, 2.8, 1.7, 0.2, 0], // degrees
+  jitter: [2.1, 0.85, 0.6, 0.06, 0], // each corner and curve point, glyph units
+  lift: [2.2, 0.65, 0.45, 0, 0], // strokes of one letter do not meet
+  mirror: [0.25, 0.1, 0, 0, 0], // TXT-17, of the letters that can be told apart mirrored
   restart: [0.16, 0.025, 0, 0, 0],
-  slant: [0, 0.02, 0.15, 0.1, 0.1],
+  slant: [0, 0.03, 0.22, 0.1, 0.1],
   gap: [3.6, 3.5, 2.6, 2.9, 2.9],
 } satisfies Record<string, number[]>;
 
@@ -64,7 +64,7 @@ const TIP: Record<MarkTool, [number, number, number]> = {
   // share of the cap height, thinnest mm, thickest mm
   felt: [0.1, 0.6, 2.6],
   crayon: [0.17, 1.2, 3.8],
-  pencil: [0.07, 0.55, 1.3],
+  pencil: [0.09, 0.75, 1.7],
   poster: [0.18, 1.4, 5.5],
 };
 export const tipWidth = (tool: MarkTool, capMm: number): number => Math.max(TIP[tool][1], Math.min(TIP[tool][2], TIP[tool][0] * capMm));
@@ -124,7 +124,8 @@ function letter(ch: string, o: WriteOptions, index: number, capMm: number, hand:
     lo = Math.min(lo, x);
     hi = Math.max(hi, x);
   }
-  return { ch, strokes, curve, width: hi - lo, left: lo };
+  const tuck = ch === 'j' ? 2.5 * k : 0; // the tail hangs under the letter before
+  return { ch, strokes, curve, width: hi - lo - tuck, left: lo + tuck };
 }
 
 export function writeText(o: WriteOptions): Written {
@@ -133,7 +134,7 @@ export function writeText(o: WriteOptions): Written {
   const hr = mulberry32(o.handSeed >>> 0);
   const hand = { slant: (hr() - 0.5) * 0.1, wide: 0.9 + hr() * 0.2 };
   const gap = (level('gap', s) * capMm) / 15 + o.letterSpacing * capMm * 0.6;
-  const space = (7 * capMm) / 15;
+  const space = (10 * capMm) / 15;
   const tip = tipWidth(o.tool, capMm);
   const gr = mulberry32(hashSeed(o.seed, 'gaps'));
 
@@ -173,13 +174,17 @@ export function writeText(o: WriteOptions): Written {
 
   const advance = capMm * Math.max(o.lineSpacing, 1.15 + level('seat', s));
   const widest = Math.max(0, ...lines.map((l) => l.width));
-  const top = -((lines.length - 1) * advance + capMm) / 2;
+  // a line moves further down when a tail above would run into an accent (Å, É) below it
+  const reach = (ln: (typeof lines)[number], pick: (...v: number[]) => number) => pick(0, ...ln.items.flatMap(({ l }) => l.strokes.flatMap((st) => st.map((p) => p[1]))));
+  const baselines: number[] = [0];
+  for (let i = 1; i < lines.length; i++) baselines.push(baselines[i - 1] + Math.max(advance, reach(lines[i - 1], Math.max) - reach(lines[i], Math.min) + tip + 0.04 * capMm));
+  const top = -(baselines[baselines.length - 1] + capMm) / 2;
   const strokes: MarkStroke[] = [];
   const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
   const slope = Math.tan((level('uphill', s) * (0.7 + 0.6 * hr()) * Math.PI) / 180);
   lines.forEach((ln, li) => {
     const x0 = o.align === 'left' ? -widest / 2 : o.align === 'right' ? widest / 2 - ln.width : -ln.width / 2;
-    const base = top + capMm + li * advance + (ln.width / 2) * slope; // uphill around the line's middle
+    const base = top + capMm + baselines[li] +(ln.width / 2) * slope; // uphill around the line's middle
     for (const { l, x, n } of ln.items) {
       const color = o.colorOf(n);
       l.strokes.forEach((st, si) => {
@@ -192,12 +197,15 @@ export function writeText(o: WriteOptions): Written {
           box[2] = Math.max(box[2], p[0]);
           box[3] = Math.max(box[3], p[1]);
         }
+        // a full stop or the dot of an i is pressed down and turned, or it would be next to nothing
+        const dot = path.every((p) => Math.hypot(p[0] - path[0][0], p[1] - path[0][1]) < 0.12 * capMm);
         strokes.push({
           tool: o.tool,
           color,
-          widthMm: tip,
+          widthMm: dot ? tip * 1.2 : tip,
           // God-like presses evenly; everyone else lets the hand decide
-          points: s >= 0.999 ? path.map((p) => [p[0], p[1], 0.85]) : path,
+          // (writing with a pencil, one bears down harder than when shading)
+          points: dot || o.tool === 'pencil' ? path.map((p) => [p[0], p[1], 1]) : s >= 0.999 ? path.map((p) => [p[0], p[1], 0.85]) : path,
           skill: s,
           shake: s >= 0.999 ? 0 : capMm / 15,
           seed: hashSeed(o.seed, n, si) % 100000,

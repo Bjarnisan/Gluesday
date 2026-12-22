@@ -256,7 +256,8 @@ function felt(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
 
 function poster(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
   const edge = noise2(seed + 1);
-  const f = footprint(c, path, st.widthMm / 2, 0.12, 0.35, (x, y) => [(edge(x * 1.1, y * 1.1) - 0.5) * 0.7, (edge(y * 1.1 + 4, x * 1.1) - 0.5) * 0.7]);
+  const rag = 0.7 * Math.min(1, st.widthMm / 4.5); // a small brush has a finer edge
+  const f = footprint(c, path, st.widthMm / 2, 0.12, 0.35, (x, y) => [(edge(x * 1.1, y * 1.1) - 0.5) * rag, (edge(y * 1.1 + 4, x * 1.1) - 0.5) * rag]);
   if (!f) return;
   const col = hexLin(st.color);
   const hair = noise1(seed + 4), grain = noise2(seed + 2), tone = noise2(seed + 3);

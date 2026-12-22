@@ -223,7 +223,7 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
         <Setting level="simple">
         <TextModeChips layer={layer} />
         </Setting>
-        {layer.written ? <WrittenControls layer={layer} swatches={style.palette} /> : (<>
+        {layer.written ? <WrittenControls project={project} layer={layer} swatches={style.palette} /> : (<>
         <Setting level="simple">
         <Slider label="Letter height" fx="letterHeight" value={layer.sizeMm} min={3} max={80} step={0.5} format={mm} hint="Cap height of the letters on the card" onChange={(v) => edit(layer, (l) => void (l.sizeMm = v), 'Letter size', 'size')} />
         </Setting>

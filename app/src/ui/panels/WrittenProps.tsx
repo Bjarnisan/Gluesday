@@ -1,11 +1,15 @@
 /** "Write a message": the text layer's handwriting mode (fonts/handwriting), shown inside the text tool's panel. */
 import type { Draft } from 'immer';
 import type { MarkTool } from '../../build/marks/types';
-import type { TextLayer } from '../../model/types';
-import { ChoiceChips, ColorSwatch, Slider, CHRISTMAS_SWATCHES } from '../kit';
+import { isOverridden } from '../../model/look';
+import { formatSkill, SKILL_LADDER } from '../../model/skill';
+import type { Project, TextLayer } from '../../model/types';
+import { Button, ChoiceChips, ColorSwatch, Slider, CHRISTMAS_SWATCHES } from '../kit';
 import { Setting } from '../level/Setting';
+import { Stops } from './controls';
 import { mm, pct } from './format';
-import { editLayers } from './layerOps';
+import { editLayers, effectiveLook } from './layerOps';
+import { SKILL_STOPS } from './LookSections';
 
 const PENS: { value: MarkTool; label: string; hint: string }[] = [
   { value: 'felt', label: 'Felt-tip', hint: 'Soaks into the paper' },
@@ -50,10 +54,21 @@ export function TextModeChips({ layer }: { layer: TextLayer }) {
   );
 }
 
-export function WrittenControls({ layer, swatches }: { layer: TextLayer; swatches: string[] }) {
+export function WrittenControls({ project, layer, swatches }: { project: Project; layer: TextLayer; swatches: string[] }) {
   const color = layer.palette[0] ?? '#222222';
+  const skill = effectiveLook(project, layer).cut.skill;
+  const setSkill = (v: number, coalesce?: string) => edit(layer, (l) => void (l.look.cut = { ...l.look.cut, skill: v }), 'Skill', coalesce);
   return (
     <>
+      <Setting level="simple">
+        <Slider label="Skill" fx="skill" value={skill} min={0} max={1} step={0.01} ends={[SKILL_LADDER[0].name, SKILL_LADDER[SKILL_LADDER.length - 1].name]} format={formatSkill} hint="Who is writing" onChange={(v) => setSkill(v, 'written-skill')} />
+        <Stops stops={SKILL_STOPS} value={skill} onPick={(v) => setSkill(v)} />
+        {isOverridden(layer, 'cut', 'skill') && (
+          <Button size="sm" variant="plain" onClick={() => edit(layer, (l) => void delete l.look.cut?.skill, 'Skill follows the card')}>
+            Follow the card’s skill
+          </Button>
+        )}
+      </Setting>
       <Setting level="simple">
         <Slider label="Writing size" fx="letterHeight" value={layer.sizeMm} min={3} max={40} step={0.5} format={mm} hint="Height of a capital letter" onChange={(v) => edit(layer, (l) => void (l.sizeMm = v), 'Writing size', 'size')} />
       </Setting>

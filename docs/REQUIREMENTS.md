@@ -5586,6 +5586,13 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Check: Count mirrored letters over many seeds at both levels.
 - Evidence: Running on team/craft.
 
+**TXT-18 · Write a message by hand** — *In progress* (owner: team/crayon) · user
+
+- The text tool can write its text by hand with crayon, felt-tip, coloured pencil or poster paint, in a chosen colour and size, stroke by stroke in one hand per card, in Gluesday's own single-stroke alphabet (Norwegian letters and common accents included). Skill sets the hand; long text breaks into more lines; no typed character ever disappears.
+- Source: 22 Dec. "Yes, both drawing and handwriting" (owner; relayed by the coordinator with the brief for it).
+- Check: fonts/handwriting/__tests__/write.test.ts; harness scenes writing, writing-chart, writing-tools.
+- Evidence: Built and seen on team/crayon at five levels, not yet on main.
+
 ### Superseded in TXT
 
 - **TXT-14 · Text Wonkiness neat on the right** (user) — superseded by UI-96. Was: The text Wonkiness slider is flipped so that neat is on the right. Source: U042, 18 Dec. Note: Withdrawn by U064 (18 Dec): the owner was wrong about the direction; a slider must match what its title says (right = more of it). See UI-96.

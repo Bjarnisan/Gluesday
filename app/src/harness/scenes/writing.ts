@@ -38,10 +38,19 @@ export const scenes: Record<string, SceneFn> = {
     return [0, 1, 2, 3, 4]
       .filter((i) => one === null || +one === i)
       .map((i) => {
-        const p = card(`writing_${i}`, 127, 88);
-        write(p, 'Dear Grandma,\nmerry Christmas! Thank you for the warm socks.\nLove from Ole ♥', tool, q.get('color') ?? '#1c3f94', 7, 63.5, 44, i / 4);
+        const p = card(`writing_${i}`, 127, 104);
+        write(p, 'Dear Grandma,\nmerry Christmas! Thank you for the warm socks.\nLove from Ole ♥', tool, q.get('color') ?? '#1c3f94', 7, 63.5, 52, i / 4);
         return { label: NAMES[i], project: p };
       });
+  },
+  'writing-tools'(q) {
+    const skill = parseFloat(q.get('skill') ?? '0.25');
+    const pens: [MarkTool, string][] = [['felt', '#c01c6a'], ['crayon', '#c8202c'], ['pencil', '#1c4aa8'], ['poster', '#14632c']];
+    return pens.map(([tool, color]) => {
+      const p = card(`writing_${tool}`, 100, 62);
+      write(p, 'God jul, Bestemor!\nKlem fra Åse', tool, color, 9, 50, 31, skill);
+      return { label: tool, project: p };
+    });
   },
   'writing-chart'(q) {
     const tool = (q.get('tool') ?? 'felt') as MarkTool;
