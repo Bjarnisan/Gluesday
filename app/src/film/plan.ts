@@ -81,7 +81,7 @@ export function motionOf(l: Layer): Motion {
     case 'text':
       return l.written ? (l.written.strokes ? 'strokes' : 'write') : 'letters';
     case 'craft':
-      return (l.craft === 'yarn' || l.craft === 'cotton') && l.path && l.path.length > 1 ? 'line' : 'craft';
+      return l.craft === 'thread' || l.craft === 'pins' || ((l.craft === 'yarn' || l.craft === 'cotton') && l.path && l.path.length > 1) ? 'line' : 'craft';
     case 'image':
     case 'shape':
       return l.sticker ? 'sticker' : 'cut';
@@ -103,6 +103,10 @@ export function traceFrames(l: Layer, strokes?: number): number {
     const n = l.written.strokes ? (strokes ?? l.written.strokes.length) * 4 : Math.round(letters(l) * 1.6);
     return Math.min(28, Math.max(8, n));
   }
+  // (sewing is worth watching: a longer line, more frames)
+  if (l.kind === 'craft' && l.craft === 'thread') return Math.min(30, Math.max(14, Math.round(l.word ? l.word.length * 4 : (l.path?.length ?? 0) / 3)));
+  // (the needle pricks fast: a second or so, however many holes)
+  if (l.kind === 'craft' && l.craft === 'pins') return Math.min(30, Math.max(12, Math.round((l.holes?.length ?? 0) / 24) + 10));
   return 10;
 }
 

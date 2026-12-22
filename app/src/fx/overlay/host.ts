@@ -2,7 +2,10 @@
 import { engine, layerMatrix } from '../../engine/Engine';
 import type { BuiltPiece } from '../../build/types';
 import { groupIndex } from '../../model/groups';
-import type { Layer } from '../../model/types';
+import type { Layer, Project } from '../../model/types';
+import { resolveLook } from '../../model/look';
+import { threadStrokes } from '../../craftbox/model';
+import { seamLines, SEAM_INSET_MM, SEAM_THREAD } from '../../craftbox/stitches';
 import { mat3Apply } from '../../render/glkit';
 import type { Corner, Pt } from '../types';
 import type { CardPiece, StageHost } from './stage';
@@ -15,10 +18,16 @@ function piecesOf(dpi: number, layer: Layer): CardPiece[] {
   const toMm = (rings: readonly (readonly (readonly [number, number])[])[]): Pt[][] => rings.map((r) => r.map(([x, y]): Pt => [x * mm, y * mm]));
   if (layer.kind === 'glitter') return [];
   // (a craft box thing is never peeled, but it lands, and it stays put when the paper under it leaves)
+  // (holes are not a thing that is put down or carried: nothing flies in, no shadow round them)
+  if (layer.kind === 'craft' && layer.craft === 'pins') return [];
   if (layer.kind === 'craft') {
     const rings = toMm(engine.outlines(layer.id));
     if (!rings.length) return [];
     const m = layerMatrix(layer, null);
+    if (layer.craft === 'thread') {
+      const at = threadStrokes(layer, 1 / mm).flat().map(([x, y]): Pt => { const [px, py] = mat3Apply(m, x, y); return [px * mm, py * mm]; });
+      return [{ key: 'main', rings, print: null, ...(at.length > 1 ? { line: { points: at, widthMm: 6, thread: layer.color } } : {}) }];
+    }
     const points = layer.path?.map(([x, y]): Pt => { const [px, py] = mat3Apply(m, x, y); return [px * mm, py * mm]; });
     return [{ key: 'main', rings, print: null, ...(points ? { line: { points, widthMm: layer.sizeMm * 1.3 * Math.abs(layer.transform.scale) } } : {}) }];
   }
@@ -61,8 +70,15 @@ function liftedCorner(layer: Layer): Corner | undefined {
   return layer.transform.flipX ? ([1, 0, 3, 2] as const)[c] : c;
 }
 
+/** A sewn piece and the way the needle goes round it. */
+function seamOf(project: Project, layer: Layer): CardPiece[] {
+  const thread = resolveLook(project, layer).glue.thread ?? SEAM_THREAD;
+  return piecesOf(project.canvas.dpi, layer).map((p) => ({ ...p, line: { points: seamLines(p.rings, SEAM_INSET_MM).flat(), widthMm: 5, thread } }));
+}
+
 export function engineHost(source: () => HTMLCanvasElement | null): StageHost {
   return {
+    seam: seamOf,
     source,
     view: () => engine.getView(),
     pieces: (p, layer) => piecesOf(p.canvas.dpi, layer),

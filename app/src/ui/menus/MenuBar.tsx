@@ -44,6 +44,7 @@ import { motionMenuItems } from './motionItems';
 import { useMotionSettings } from '../../fx/settings';
 import { catMenuItems } from './catItems';
 import { BURN_TEXT, burnEdges, holdMatch } from '../../burn/session';
+import { SPILL_TEXT, spillCocoa } from '../../spill/session';
 import { useCat } from '../../cat/choice';
 import { aliveMenuItems } from './aliveItems';
 import { useAlive } from '../../alive/choice';
@@ -110,6 +111,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         // there is no Add menu: Add sticker sits with the other things that bring something onto the card (same at every level)
         { id: 'sticker', label: 'Add sticker', icon: 'shape', action: () => void A.addSticker(), hint: 'A die-cut sticker with a white border (Add > Sticker)' },
         { id: 'snowflake', label: 'Fold a snowflake…', icon: 'scissors', action: () => openSnowflake(), hint: 'Fold a sheet, snip it with the scissors and open it out' },
+        { id: 'show', label: 'Put on a show…', icon: 'theatre', action: () => useStore.getState().openDialog('show'), hint: 'A toy theatre in which the things on your card act a little play' },
         { id: 'export', label: 'Save or send…', icon: 'export', accel: 'Ctrl+E', action: A.exportImage, hint: 'A picture, a PDF or a film: to keep, send, post or print' },
         { id: 'print', label: 'Print…', icon: 'file', accel: 'Ctrl+P', action: A.print, hint: 'Print the card on your own printer: flat, folded, pop-up or as a cut-out kit' },
       ];
@@ -136,6 +138,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'sep-fire', label: '', separator: true },
         { id: 'match', label: BURN_TEXT.match, action: holdMatch, hint: BURN_TEXT.matchHint },
         { id: 'burnedges', label: BURN_TEXT.edges, action: () => void burnEdges(), hint: BURN_TEXT.edgesHint },
+        { id: 'cocoa', label: SPILL_TEXT.menu, action: spillCocoa, hint: SPILL_TEXT.hint },
         ...tidyItems({ desk }),
         { id: 'sep-fold', label: '', separator: true },
         ...foldItems({ opening }),

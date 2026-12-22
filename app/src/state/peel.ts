@@ -10,6 +10,7 @@ import { isBehind, isWindow } from '../model/candle';
 import { getPaperType } from '../model/papers';
 import { resolveLook } from '../model/look';
 import { beneathMarks, capPeels, liftedBy, peelMarksFor, pieceFootprint, tornMark } from '../model/peelMarks';
+import { isSewnThing, sewnThingMarks } from '../craftbox/sewn';
 import type { PeelMark, Project } from '../model/types';
 import { slid } from '../mech/tag';
 import { isCut } from '../fx/intent';
@@ -30,8 +31,8 @@ function lockForKeeps(prev: Project, next: Project): Project {
   let refused = false;
   const layers = next.layers.map((n) => {
     const l = prev.layers.find((x) => x.id === n.id);
-    if (!l || l === n || (l.kind !== 'image' && l.kind !== 'text' && l.kind !== 'shape')) return n;
-    if (!liftedBy(l, after.get(l.id)) || resolveLook(prev, l).glue.type === 'none' || slid(l, n)) return n;
+    if (!l || l === n || (l.kind !== 'image' && l.kind !== 'text' && l.kind !== 'shape' && !isSewnThing(l))) return n;
+    if (!liftedBy(l, after.get(l.id)) || (l.kind !== 'craft' && resolveLook(prev, l).glue.type === 'none') || slid(l, n)) return n;
     refused = true;
     const back = { ...n, transform: l.transform };
     // nothing else changed: the very layer the card had (so a refused move is a true no-op the store can skip)
@@ -58,16 +59,23 @@ export function peelsOfEdit(prev: Project, next: Project, continuing = false, no
   for (const l of prev.layers) {
     const n = after.get(l.id);
     if (n === l) continue;
+    // thread sewn into the card (a line, a word, a button): cut to move it, and the holes stay
+    if (isSewnThing(l)) {
+      if (liftedBy(l, n)) out.push(...sewnThingMarks(prev, l, (prev.peels?.length ?? 0) + out.length));
+      continue;
+    }
     if (l.kind !== 'image' && l.kind !== 'text' && l.kind !== 'shape') continue;
     if (isWindow(l) || isBehind(l)) continue; // (a hole, or on the back: nothing comes off the front)
-    if (!liftedBy(l, n) || slid(l, n)) continue;
     const look = resolveLook(prev, l);
+    // (another holding method on a sewn piece: its thread is cut where it lies)
+    const unsewn = look.glue.type === 'stitched' && n !== undefined && resolveLook(next, n).glue.type !== 'stitched';
+    if (!unsewn && (!liftedBy(l, n) || slid(l, n))) continue;
     if (look.glue.type === 'none') continue;
     const fp = pieceFootprint(l, prev.canvas.dpi);
     if (!fp) continue;
     const event = (prev.peels?.length ?? 0) + out.length;
     const { skill } = look.cut; // (the ladder value, as peelMarksFor wants it)
-    const args = { layerId: l.id, glue: look.glue.type, skill, paper: getPaperType(look.paper.type), footprint: fp, seed: l.seed, event, ageSeconds: ageOf(l, now) };
+    const args = { layerId: l.id, glue: look.glue.type, stitch: look.glue.stitch, skill, paper: getPaperType(look.paper.type), footprint: fp, seed: l.seed, event, ageSeconds: ageOf(l, now) };
     const own = peelMarksFor(args);
     out.push(...own);
     // taken off for good (not moved, not cut to the clipboard), it may tear: a patch of bare fibres stays where it did
@@ -90,6 +98,20 @@ export function peelsOfEdit(prev: Project, next: Project, continuing = false, no
   return out;
 }
 
+/** A piece whose thread was cut for good keeps its needle holes (not in a dry fit, which leaves no trace). */
+function keepHoles(prev: Project, next: Project): Project {
+  if (prev.layers === next.layers || storedMode(prev) === 'dry-fit') return next;
+  let changed = false;
+  const layers = next.layers.map((n) => {
+    if (n.pricked || (n.kind !== 'image' && n.kind !== 'text' && n.kind !== 'shape')) return n;
+    const l = prev.layers.find((x) => x.id === n.id);
+    if (!l || l === n || resolveLook(prev, l).glue.type !== 'stitched' || resolveLook(next, n).glue.type === 'stitched') return n;
+    changed = true;
+    return { ...n, pricked: true as const };
+  });
+  return changed ? { ...next, layers } : next;
+}
+
 /** `next` with the marks of the edit added (the same object when it leaves none). */
 export function withPeels(prev: Project, next: Project, continuing = false): Project {
   if (lettingGo()) return next; // (it came off by itself)
@@ -98,6 +120,7 @@ export function withPeels(prev: Project, next: Project, continuing = false): Pro
   next = layTape(prev, next);
   recordLooseMoves(prev, next, continuing); // loose pieces' moves, for 'as if glued all along' (state/moveRecorder.ts)
   const add = [...peelsOfEdit(prev, next, continuing), ...tapeMarksOfEdit(prev, next, continuing)];
+  next = keepHoles(prev, next);
   if (!add.length) return next;
   return { ...next, peels: capPeels([...(next.peels ?? []), ...add]) };
 }

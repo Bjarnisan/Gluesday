@@ -25,6 +25,7 @@ import { flipPicked, labelName, setUnitsLocked, setUnitsVisible } from '../../st
 import { NotepadMenu, type MenuItem } from '../menus/NotepadMenu';
 import { GROUP_WORDS, groupMenuItems, groupMenuState } from '../menus/groupMenu';
 import { BURN_TEXT, holdMatch } from '../../burn/session';
+import { SPILL_TEXT, spillCocoa } from '../../spill/session';
 import { openCuttingMat } from '../ai/actions';
 import { startDrawing } from '../../drawing/start';
 import { addLettering, deleteSelection, duplicateSelection, editLayers, exactDuplicateSelection, KIND_LABEL, nextPaperColor, recutLayers, restackSelection } from '../panels/layerOps';
@@ -357,6 +358,7 @@ export function cardItems(project: Project, at: Vec2): MenuItem[] {
     { id: 'drawing', label: 'Turn a drawing into paper…', icon: 'scissors', action: () => void startDrawing() },
     { id: 'sticker', label: 'Add a sticker here', icon: 'shape', action: () => void addSticker(at) },
     { id: 'match', label: BURN_TEXT.match, hint: BURN_TEXT.matchHint, action: holdMatch },
+    { id: 'cocoa', label: SPILL_TEXT.menu, hint: SPILL_TEXT.hint, action: spillCocoa },
     ...(beside ? [] : cardMoveItems(at)),
     { id: 's1', label: '', separator: true },
     {

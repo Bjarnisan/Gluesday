@@ -30,6 +30,7 @@ uniform float u_up;           // relief; below 0 on the other side of the paper
 uniform float u_pxPerMm;
 uniform float u_crack;        // 0..1 how much the print has cracked
 uniform float u_pass;
+uniform float u_wave;         // > 0: the waves of a wet card; how much they are made of, and written for a blend that can also brighten
 uniform vec4 u_lPos[RIG_N];
 uniform vec4 u_lCol[RIG_N];
 uniform vec4 u_lFall[RIG_N];
@@ -94,6 +95,12 @@ void main() {
   if (u_pass < 0.5) {
     vec3 k = lit / max(flatL, vec3(1e-3));
     o_color = vec4(mix(pow(k, vec3(1.0 / 2.2)), vec3(1.0), hole), 1.0);
+    if (u_wave > 0.0) {
+      // (a soft room nearly hides so gentle a slope: the main lamp's side of each wave is told apart as the eye does)
+      vec2 to = u_lPos[0].xy - P.xy * u_lPos[0].w;
+      float side = dot(-g, to / max(length(to), 1e-4));
+      o_color.rgb = max(pow(max(1.0 + (k - 1.0) * u_wave, vec3(0.0)), vec3(1.0 / 2.2)) * (1.0 + 0.3 * side), 0.0) * 0.5;
+    }
   } else {
     if (crack < 0.004) discard;
     vec3 core = vec3(0.86, 0.82, 0.74) * (0.88 + 0.2 * noise(mm * 11.0));

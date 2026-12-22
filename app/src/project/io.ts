@@ -15,6 +15,7 @@
  *
  * When the backend (FastAPI on :8765) is not running, saving falls back to a browser download.
  */
+import { cutOut } from '../crumple/record';
 import type { AssetMeta, ID, Project } from '../model/types';
 import { forgetSaved, useStore, withStepIds } from '../state/store';
 import { clearAssets, getAssetBlob, getAssetMeta, hasAsset, putAsset, registerAsset } from '../assets/assetStore';
@@ -178,7 +179,7 @@ export async function makeThumbnail(project: Project): Promise<Uint8Array | null
     const scale = Math.min(0.25, 400 / long);
     // the first render after opening a card builds every piece (masks, SDFs, fonts) and can take
     // a while on a busy GPU; a save without a thumbnail is still a good save
-    const blob = await withTimeout(engine.exportPng(scale), 25_000);
+    const blob = await withTimeout(project.crease ? engine.exportPng(scale, 'final', cutOut(project)) : engine.exportPng(scale), 25_000);
     if (!blob) {
       console.warn('thumbnail: render timed out, saving without a preview');
       return null;

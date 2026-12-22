@@ -74,6 +74,8 @@ export function glueSwatch(id: GlueTypeId): string {
       return 'radial-gradient(circle at 40% 40%, #fff 0 15%, rgba(240,240,230,.75) 25% 45%, transparent 55%), #c7bda9';
     case 'foam-pads':
       return 'linear-gradient(#fff, #fff) 3px 2px / 8px 8px no-repeat, linear-gradient(#fff, #fff) 15px 2px / 8px 8px no-repeat, #9a8f7c';
+    case 'stitched':
+      return 'repeating-linear-gradient(90deg, #b3262c 0 5px, transparent 5px 8px) center / 100% 3px no-repeat, #d9cfbf';
     case 'tape-corners':
       return 'linear-gradient(135deg, transparent 30%, rgba(242,234,208,.95) 30% 70%, transparent 70%), #cfc5b4';
   }

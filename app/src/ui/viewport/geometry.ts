@@ -7,7 +7,7 @@ import { engine, layerMatrix } from '../../engine/Engine';
 import { tapeLocalBox } from '../../engine/layerGeometry';
 import { tapeOutline, tapePose } from '../../glue/tapePose';
 import { isPieceLayer } from '../../build/builder';
-import { craftLocalBox, craftRings } from '../../craftbox/model';
+import { craftLocalBox, craftSelectionRings } from '../../craftbox/model';
 import { mat3Apply, mat3Invert, type Mat3 } from '../../render/glkit';
 import type { BuiltLayer } from '../../build/types';
 import { groupIndex } from '../../model/groups';
@@ -256,7 +256,7 @@ export function layerOutlineLocal(p: Project, l: Layer): LocalOutline | null {
     return { d: ringsToPath([ring], true), rings: [ring], m, open: false };
   }
   if (l.kind === 'craft') {
-    const rings = craftRings(p, l, pxPerMm(p.canvas.dpi));
+    const rings = craftSelectionRings(p, l, pxPerMm(p.canvas.dpi));
     return { d: ringsToPath(rings, true), rings, m: layerMatrix(l, null), open: false };
   }
   if (l.kind === 'glue') {

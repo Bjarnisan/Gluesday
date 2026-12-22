@@ -19,6 +19,8 @@ import type { RenderInput, RenderLayer } from '../render/contracts';
 import { resolvePrintMode } from '../render/Renderer';
 import { getPaperType } from '../model/papers';
 import * as M from './model';
+import { stainTint } from '../build/spillPiece';
+import type { SpillMap } from '../model/spill';
 
 // ---- the engine that draws the flat card ---------------------------------------------------------
 
@@ -58,6 +60,8 @@ interface Patch {
   rgba: Uint8ClampedArray;
   /** mm * 25 from its own cut edge (null: near enough to the middle). */
   edge: Uint8ClampedArray | null;
+  /** RGB: what spilt cocoa multiplies the colour by (white = clean). Absent: none on it. */
+  stain?: Uint8ClampedArray;
 }
 
 export interface Unit {
@@ -73,6 +77,8 @@ export interface Unit {
   /** Median years it holds (Infinity: it cannot let go). */
   holds: number;
   heavy: number;
+  /** How much longer it stays for its size (model.stickiness). */
+  stay: number;
   /** Colour comes from the lit picture, not from the maps (tape, glue, glitter: see-through). */
   lit: boolean;
   /** Ink drawn on top of a piece: it goes where that piece goes. */
@@ -140,6 +146,22 @@ function piecePatch(p: BuiltPiece, m: Mat3, W: number, H: number, pxmm: number):
   return { x: at.box[0], y: at.box[1], w: at.box[2], h: at.box[3], rgba: at.data, edge: dist };
 }
 
+/** The cocoa on a raster of a layer's pieces, placed on the card like the raster itself. */
+function stainOn(patch: Patch, map: SpillMap, buildScale: number, x: number, y: number, w: number, h: number, mat: Mat3, W: number, H: number, pxmm: number): Patch {
+  const data = stainTint(x, y, w, h, { map, buildScale, pxPerMm: pxmm * buildScale, tag: '' });
+  if (!data) return patch;
+  const img = new ImageData(w, h);
+  img.data.set(data);
+  const at = placed(img, mat, x, y, W, H);
+  if (!at) return patch;
+  const d = at.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const a = d[i + 3] / 255;
+    for (let c = 0; c < 3; c++) d[i + c] = d[i + c] * a + 255 * (1 - a);
+  }
+  return { ...patch, stain: d };
+}
+
 function pathPatch(box: Box, draw: (g: OffscreenCanvasRenderingContext2D) => void): Patch {
   const [x, y, w, h] = box;
   const g = scratch(w, h);
@@ -168,7 +190,7 @@ const WHAT: Record<string, string> = { image: 'a picture comes loose', text: 'a 
 function unitsOf(project: Project, input: RenderInput, W: number, H: number): Unit[] {
   const pxmm = project.canvas.dpi / 25.4;
   const units: Unit[] = [];
-  const base = { piece: -1, ink: 0, holds: Infinity, heavy: 0, lit: false, drawn: false, glitter: false, fix: M.materialIndex('nothing'), what: '' };
+  const base = { piece: -1, ink: 0, holds: Infinity, heavy: 0, stay: 1, lit: false, drawn: false, glitter: false, fix: M.materialIndex('nothing'), what: '' };
   for (const rl of input.layers) {
     const l: Layer = rl.layer;
     const built: BuiltLayer | null = rl.built;
@@ -214,19 +236,24 @@ function unitsOf(project: Project, input: RenderInput, W: number, H: number): Un
     const m = rl.layerMatrix;
     if (l.kind === 'craft') {
       const s = built.craft;
-      if (!s) continue;
+      // (holes are part of the paper: they age with it and never come off)
+      if (!s || l.craft === 'pins') continue;
       const img = new ImageData(s.w, s.h);
       img.data.set(s.alb);
       const at = placed(img, m, s.x0, s.y0, W, H);
       if (!at) continue;
+      const plain: Patch = { x: at.box[0], y: at.box[1], w: at.box[2], h: at.box[3], rgba: at.data, edge: null };
+      const patch = l.spill ? stainOn(plain, l.spill, built.buildScale, s.x0, s.y0, s.w, s.h, m, W, H, pxmm) : plain;
       for (let i = 3; i < at.data.length; i += 4) if (at.data[i] < 110) at.data[i] = 0;
-      const glue = resolveLook(project, l).glue.type;
-      units.push({ ...base, layerId: l.id, patches: [{ x: at.box[0], y: at.box[1], w: at.box[2], h: at.box[3], rgba: at.data, edge: null }], cls: M.materialIndex(l.craft), fix: M.glueClass(glue), holds: M.GLUE_YEARS[glue], heavy: l.craft === 'button' || l.craft === 'eyes' ? 1 : 0.5, what: WHAT[l.craft], skill: craftSkill(project, l) });
+      // (thread, and a button sewn on, are held by stitches: nothing to let go of)
+      const glue = l.craft === 'thread' || l.sewn ? 'stitched' : resolveLook(project, l).glue.type;
+      units.push({ ...base, layerId: l.id, patches: [patch], cls: M.materialIndex(l.craft === 'thread' ? 'yarn' : l.craft), fix: M.glueClass(glue), holds: M.GLUE_YEARS[glue], heavy: l.craft === 'button' || l.craft === 'eyes' ? 1 : 0.5, what: WHAT[l.craft], skill: craftSkill(project, l) });
       continue;
     }
     built.pieces.forEach((p, i) => {
-      const patch = piecePatch(p, m, W, H, pxmm);
-      if (!patch) return;
+      const drawn = piecePatch(p, m, W, H, pxmm);
+      if (!drawn) return;
+      const patch = l.spill && !p.paper.metallic ? stainOn(drawn, l.spill, built.buildScale, p.x, p.y, p.width, p.height, m, W, H, pxmm) : drawn;
       const look = p.look;
       const written = l.kind === 'text' ? l.written : undefined;
       const picture = l.kind === 'image' || (l.kind === 'shape' && l.fill.kind === 'image');
@@ -236,6 +263,13 @@ function unitsOf(project: Project, input: RenderInput, W: number, H: number): Un
       const glue = look.glue.type;
       units.push({ ...base, layerId: l.id, piece: i, patches: [patch], cls, ink, skill: look.cut.skill, fix: M.glueClass(glue), holds: p.ink ? Infinity : M.GLUE_YEARS[glue], lit: false, drawn: !!p.ink, what: WHAT[l.kind] });
     });
+  }
+  for (const u of units) {
+    const layer = input.layers.find((r) => r.layer.id === u.layerId)!.layer;
+    let area = 0;
+    const { rgba } = u.patches[0];
+    for (let i = 3; i < rgba.length; i += 4) if (rgba[i] >= 128) area++;
+    u.stay = M.stickiness(area / (pxmm * pxmm), layer.kind === 'text' && !u.drawn && !layer.written);
   }
   return units;
 }
@@ -317,6 +351,8 @@ export interface Surface {
   a: Uint8Array;
   m: Uint8Array;
   k: Uint8Array;
+  /** what cocoa multiplies the pieces' own colour by (white = none); absent when no piece has any */
+  s?: Uint8Array;
 }
 
 export interface StoryMaps {
@@ -334,7 +370,7 @@ export interface StoryMaps {
 const MAX = 63;
 
 /** A share of `top`'s pixels that lie on `low` (sampled). */
-function restsOn(top: Unit, low: Unit): number {
+export function restsOn(top: Unit, low: Unit): number {
   const a = top.patches[0], b = low.patches[0];
   if (a.x >= b.x + b.w || b.x >= a.x + a.w || a.y >= b.y + b.h || b.y >= a.y + a.h) return 0;
   let all = 0, on = 0;
@@ -351,24 +387,67 @@ function restsOn(top: Unit, low: Unit): number {
 /** A piece with this much of another one stuck on it is held by it. */
 const HELD = 0.12;
 
+const keyOf = (p: Pick<Prepared, 'project'>, u: Unit) => `${p.project.id}/${u.layerId}/${u.piece}`;
+
+/** Whether `above` is a thing that holds `u` down. Ink goes with its piece; a glue smear holds nothing. */
+const holding = (above: Unit, u: Unit) => !above.drawn && !(above.lit && !above.own) && above.layerId !== u.layerId;
+
 /**
  * Which units let go, when, in this story: the same card and story always give the same answer. A piece cannot leave
  * before what is stuck on top of it has.
  */
 export function fallPlan(p: Pick<Prepared, 'project' | 'units'>, story: M.Story): Map<Unit, number> {
-  const at = p.units.map((u) => (Number.isFinite(u.holds) ? M.fallYear(u.holds, u.skill, story, `${p.project.id}/${u.layerId}/${u.piece}`, u.heavy) : Infinity));
+  const at = p.units.map((u) => (Number.isFinite(u.holds) ? M.fallYear(u.holds, u.skill, story, keyOf(p, u), u.heavy, u.stay) : Infinity));
   // from the top down, so that a stack is held from its top
   for (let i = p.units.length - 2; i >= 0; i--) {
     if (!Number.isFinite(at[i])) continue;
     for (let j = i + 1; j < p.units.length; j++) {
-      const above = p.units[j];
-      // ink goes with its piece; a glue smear is not a thing that holds another down
-      if (above.drawn || (above.lit && !above.own) || above.layerId === p.units[i].layerId || at[j] <= at[i]) continue;
-      if (restsOn(above, p.units[i]) > HELD) at[i] = at[j];
+      if (!holding(p.units[j], p.units[i]) || at[j] <= at[i]) continue;
+      if (restsOn(p.units[j], p.units[i]) > HELD) at[i] = at[j];
     }
   }
   const out = p.units.map((u, i) => [u, at[i]] as [Unit, number]).filter(([, y]) => Number.isFinite(y));
   return new Map(out.sort((a, b) => a[1] - b[1]).slice(0, MAX));
+}
+
+/** Which of the pieces that stay come to hang by one corner, and when: only ones with nothing stuck on them. */
+export function hangPlan(p: Pick<Prepared, 'project' | 'units'>, story: M.Story, fallen: ReadonlyMap<Unit, number>): Map<Unit, number> {
+  const out: [Unit, number][] = [];
+  p.units.forEach((u, i) => {
+    // paper pieces only: tape, glue and the craft things have no corner to hang by
+    if (u.lit || u.drawn || u.piece < 0 || fallen.has(u) || !Number.isFinite(u.holds)) return;
+    const at = M.hangYear(M.holdYears(u.holds, u.skill, story, keyOf(p, u), u.heavy, u.stay), keyOf(p, u));
+    if (!Number.isFinite(at) || p.units.slice(i + 1).some((above) => holding(above, u) && !fallen.has(above) && restsOn(above, u) > 0.03)) return;
+    out.push([u, at]);
+  });
+  return new Map(out.sort((a, b) => a[1] - b[1]).slice(0, Math.max(0, MAX - fallen.size)));
+}
+
+/** The point of a patch that lies farthest towards (sx, sy): where a corner of the piece is. */
+function cornerOf(p: Patch, sx: number, sy: number): [number, number] {
+  let best = -Infinity, at: [number, number] = [p.x, p.y];
+  for (let y = 0; y < p.h; y += 2)
+    for (let x = 0; x < p.w; x += 2)
+      if (p.rgba[(y * p.w + x) * 4 + 3] >= 128 && x * sx + y * sy > best) (best = x * sx + y * sy), (at = [p.x + x, p.y + y]);
+  return at;
+}
+
+/** Where a piece that hangs by one corner has got to: turned about that corner, as an offset of its middle. */
+function hung(patch: Patch, id: M.StoryId, pxmm: number, r: (w: string) => number): { dx: number; dy: number; turn: number } {
+  const cx = patch.x + patch.w / 2, cy = patch.y + patch.h / 2;
+  const side = r('corner') < 0.5 ? -1 : 1;
+  // on the fridge the card stands, and the piece swings down from an upper corner; lying flat it is only nudged round
+  const up = id === 'fridge' || r('end') < 0.5 ? -1 : 1;
+  const [px, py] = cornerOf(patch, side, up);
+  // a large sheet has not the room to swing far
+  const small = Math.max(0.35, Math.min(1, Math.sqrt((300 * pxmm * pxmm) / (patch.w * patch.h))));
+  let turn: number;
+  if (id === 'fridge') {
+    const down = Math.PI / 2 - Math.atan2(cy - py, cx - px);
+    turn = Math.max(-0.7, Math.min(0.7, down * (0.6 + 0.3 * r('swing')))) * small;
+  } else turn = side * (0.12 + 0.22 * r('swing')) * small;
+  const c = Math.cos(turn), s = Math.sin(turn), vx = cx - px, vy = cy - py;
+  return { dx: c * vx - s * vy - vx, dy: s * vx + c * vy - vy, turn };
 }
 
 /** Pixels within `r` px of a patch. */
@@ -475,6 +554,12 @@ function lay(s: Surface, u: Unit, W: number, H: number, id: number, near: Patch 
           a[o + 1] += (p.rgba[q + 1] - a[o + 1]) * t;
           a[o + 2] += (p.rgba[q + 2] - a[o + 2]) * t;
         }
+        if (s.s) {
+          // (as the colour above is laid; what is pictured as lit keeps no stain of its own)
+          if (u.lit) {
+            if (owns) s.s[o] = s.s[o + 1] = s.s[o + 2] = 255;
+          } else for (let c = 0; c < 3; c++) s.s[o + c] += ((p.stain ? p.stain[q + c] : 255) - s.s[o + c]) * (al / 255);
+        }
         if (al >= 128) {
           if (!u.drawn) (m[o] = u.cls), (m[o + 3] = rate), (k[o] = p.edge ? p.edge[q / 4] : 255);
           k[o + 2] = u.ink;
@@ -486,7 +571,9 @@ function lay(s: Surface, u: Unit, W: number, H: number, id: number, near: Patch 
 export async function storyMaps(p: Prepared, id: M.StoryId): Promise<StoryMaps> {
   const story = M.STORIES[id];
   const { W, H, pxmm, project } = p;
-  const plan = fallPlan(p, story);
+  const fallen = fallPlan(p, story);
+  const hanging = hangPlan(p, story, fallen);
+  const plan = new Map([...fallen, ...hanging]);
   const loose = [...plan.keys()];
   const number = new Map(loose.map((u, i) => [u, i + 1]));
   // the picture without the loose pieces (and without the glitter)
@@ -505,6 +592,7 @@ export async function storyMaps(p: Prepared, id: M.StoryId): Promise<StoryMaps> 
     }));
   }
   const top = cardSurface(p, p.lit), back = cardSurface(p, under);
+  if (p.units.some((u) => u.patches.some((q) => q.stain))) (top.s = new Uint8Array(W * H * 4).fill(255)), (back.s = new Uint8Array(W * H * 4).fill(255));
   const b = new Uint8Array(W * H * 4);
   const fall = new Float32Array((MAX + 1) * 4);
   const fallers: Faller[] = [];
@@ -525,9 +613,13 @@ export async function storyMaps(p: Prepared, id: M.StoryId): Promise<StoryMaps> 
       for (let x = 0, o = ((patch.y + y) * W + patch.x) * 4; x < patch.w; x++, o += 4) if (patch.rgba[(y * patch.w + x) * 4 + 3] > 24 && !back.m[o + 1]) back.m[o + 1] = n;
 
     const at = plan.get(u)!;
-    captions.push({ at, text: u.what });
-    const key = `${project.id}/${u.layerId}/${u.piece}`;
-    const r = (w: string) => M.seeded(key, id, w);
+    const hangs = hanging.has(u);
+    captions.push({ at, text: hangs ? 'a piece swings loose by one corner' : u.what });
+    const r = (w: string) => M.seeded(keyOf(p, u), id, w);
+    if (hangs) {
+      fallers.push({ id: n, at, cx: patch.x + patch.w / 2, cy: patch.y + patch.h / 2, ...hung(patch, id, pxmm, r), own: [0, 0, 0, 0], falls: false, rx: patch.w / 2 + 2, ry: patch.h / 2 + 2 });
+      continue;
+    }
     const cx = patch.x + patch.w / 2, cy = patch.y + patch.h / 2;
     const sign = r('side') < 0.5 ? -1 : 1;
     // in a box a loose piece stays where it is shaken to; glued paper on a fridge often only slides

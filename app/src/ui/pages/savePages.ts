@@ -4,6 +4,7 @@
  */
 import { zipSync } from 'fflate';
 import { drawFold } from './foldLine';
+import { cutOut, straightEdge } from '../../crumple/record';
 import { createOffscreenEngine } from '../../engine/offscreen';
 import { captureFor, resolveCapture, withCapture } from '../../model/capture';
 import { PAGE_IDS, pageLabel, pageProject, SHEET } from '../../model/pages';
@@ -41,7 +42,7 @@ export async function renderPages(project: Project, onStage: (text: string) => v
     }
     onStage('The open card…');
     const halves: ImageBitmap[] = [];
-    for (const page of SHEET[opening.fold].inside) halves.push(await createImageBitmap(await render(flat(pageProject(project, page)))));
+    for (const page of SHEET[opening.fold].inside) halves.push(await createImageBitmap(await render(flat(pageProject(straightEdge(project), page)))));
     const [a, b] = halves;
     const side = opening.fold === 'side';
     const c = new OffscreenCanvas(side ? a.width + b.width : a.width, side ? a.height : a.height + b.height);
@@ -63,7 +64,7 @@ export async function savePages(): Promise<void> {
   if (!project.opening) return;
   const say = (status: string) => useStore.getState().setUi({ status });
   try {
-    const files = await renderPages(project, say);
+    const files = await renderPages(cutOut(project), say);
     const name = `${sanitizeProjectName(st.savedName ?? project.name) || 'card'} - pages.zip`;
     // (the pictures are compressed already)
     const url = URL.createObjectURL(new Blob([zipSync(files, { level: 0 }) as Uint8Array<ArrayBuffer>], { type: 'application/zip' }));

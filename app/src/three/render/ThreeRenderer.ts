@@ -12,6 +12,7 @@ import type { LightInfo, RenderInput, RenderLayer } from '../../render/contracts
 import type { CaptureSettings } from '../../model/types';
 import { mat3Mul, mat3Translate } from '../../render/glkit';
 import { getPaperType } from '../../model/papers';
+import { straightEdge } from '../../crumple/record';
 import { hasHoles } from '../../model/burn';
 import { layoutOf, renderedCapture } from '../../render/capture/caps';
 import { edgeOcclusionSoft } from '../../render/edgeOcclusion';
@@ -179,6 +180,11 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.three.resetState();
   }
 
+  /** The sheets themselves have the wavy edge of a crumpled card (scene3d/build.ts). */
+  protected override bentIn(): boolean {
+    return true;
+  }
+
   // ------------------------------------------------------------------ the scene, straight down
   protected override drawScene(input: RenderInput, reg: Region, f: Frame): SceneInfo {
     const { project } = input;
@@ -250,6 +256,9 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const old = this.scene;
     const { pose } = this;
     const key = super.sceneKey(input, 0);
+    // (a crumpled card that stands open: its leaves meet at a straight fold)
+    if (pose && input.project.crease) input = { ...input, project: straightEdge(input.project) };
+    if (input.project.crease) key.push(!!pose);
     const same = !!old && old.key.length === key.length && key.every((v, i) => v === old.key[i]);
     const built = same ? old.built : this.builder.build(input, { light });
     const scene = same && old.pose === pose?.key ? old.scene : pose ? pose.apply(built, input, light) : built;

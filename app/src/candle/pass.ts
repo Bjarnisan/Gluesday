@@ -7,6 +7,7 @@
  * The light filter is kept per frame, so a flicker only runs the last program again (relight).
  */
 import type { BuiltPiece } from '../build/types';
+import { OUT_MM, type CreaseEdge } from '../crumple/edge';
 import { framingOf, pictureRect } from '../model/cardFraming';
 import { getPaperType } from '../model/papers';
 import { cardThrough } from '../model/candle';
@@ -28,10 +29,10 @@ import { FULLSCREEN_VS } from '../render/shaders/finish';
 import { PIECE_VS } from '../render/shaders/piece';
 import { GLUE_TRANSLUCENCY, clamp, hexToRgb, matScale } from '../render/util';
 import { hashSeed, Rng } from '../util/random';
-import { paintFlat } from './flat';
+import { paintFlat, paintShine } from './flat';
 import { tissueRings } from './tissue';
 import type { Flame } from './flame';
-import { BURN_FS, CARD_FS, CREASES_FS, DESK_FS, FLAT_FS, HOLE_FS, INK_FS, LIGHT_FS, SEEN_FS, SHEET_FS, SMEAR_FS, TISSUE_FS, WINDOW_FS } from './shaders';
+import { BURN_FS, CARD_FS, CREASES_FS, DESK_FS, FLAT_FS, HOLE_FS, INK_FS, LIGHT_BENT_FS, LIGHT_FS, SEEN_FS, SHEET_FS, SMEAR_FS, TISSUE_FS, WINDOW_FS } from './shaders';
 
 export interface CandleHost {
   kit: GLKit;
@@ -40,6 +41,8 @@ export interface CandleHost {
   noise(): WebGLTexture;
   picture(input: RenderInput): { tex: WebGLTexture; w: number; h: number } | null;
   creases(project: Project): ReturnType<CreasePass['sheet']>;
+  /** The card's cocoa stain as the flat picture multiplies by it; null on a clean card. */
+  spill(project: Project): WebGLTexture | null;
   /** The card's burn as a texture over the card (rgb multiplies, a = hole); null for a card that was never on fire. */
   burn(project: Project): WebGLTexture | null;
 }
@@ -82,6 +85,9 @@ export class CandlePass {
   private kept = new Map<RenderTarget, Kept>();
   private flats = new Map<string, { key: unknown[]; tex: WebGLTexture | null }>();
   private inks = new Map<string, WebGLTexture>();
+
+  /** A crumpled card whose edge is wavy in the picture already: the way back to the flat card, as a texture. */
+  bent: { edge: CreaseEdge; tex: WebGLTexture } | null = null;
 
   constructor(private host: CandleHost) {}
 
@@ -260,15 +266,17 @@ export class CandlePass {
   }
 
   /** Tape and craft things of these layers as one picture of the card (kept while they stay the same). */
-  private flat(project: Project, layers: readonly RenderLayer[], what: 'stop' | 'cover', slot: string): WebGLTexture | null {
-    const list = layers.map((r) => r.layer).filter((l) => l.kind === 'tape' || l.kind === 'craft');
+  private flat(project: Project, layers: readonly RenderLayer[], what: 'stop' | 'cover' | 'shine', slot: string): WebGLTexture | null {
+    // (who covers a hole matters as much as the holes: a card without any keys on nothing)
+    const holed = what === 'shine' && layers.some((r) => r.built?.craft?.holes) ? layers : [];
+    const list = what === 'shine' ? [] : layers.map((r) => r.layer).filter((l) => l.kind === 'tape' || l.kind === 'craft');
     const name = `${what}:${slot}`;
-    const key = [project.canvas, ...list];
+    const key = [project.canvas, ...list, ...holed.flatMap((r) => [r.built, r.layer])];
     const old = this.flats.get(name);
     if (old && old.key.length === key.length && old.key.every((v, i) => v === key[i])) return old.tex;
     const gl = this.host.kit.gl;
     if (old?.tex) gl.deleteTexture(old.tex);
-    const c = list.length ? paintFlat(project, list, what) : null;
+    const c = what === 'shine' ? (holed.length ? paintShine(project, holed) : null) : list.length ? paintFlat(project, list, what) : null;
     const tex = c ? this.host.kit.texture({ width: c.width, height: c.height, source: c, mipmap: true }) : null;
     this.flats.set(name, { key, tex });
     return tex;
@@ -381,6 +389,7 @@ export class CandlePass {
     this.card(input, view, W, H, k);
     gl.enable(gl.BLEND);
     if (project.crease) this.creases(project, view, W, H, k);
+    if (project.spill) this.stained(project, view, W, H);
     if (project.burn) this.burnt(project, view, W, H);
     let from = 0;
     c.windows.forEach((w, i) => {
@@ -390,6 +399,12 @@ export class CandlePass {
       this.hole(project, view, reg, w.rl);
     });
     this.sheets(input, input.layers.slice(from), view, reg, 'top');
+    // light through needle holes, over everything that lies on the card (what covers a hole is told by paintShine)
+    const shine = this.flat(project, input.layers, 'shine', 'all');
+    if (shine) {
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      this.drawFlat(project, view, shine);
+    }
     // behind the card: everything there is in the way of the light, whatever lies in front (a product has no order)
     this.sheets(input, c.behind, view, reg, 'behind');
     if (project.crease) this.movedCreases(input, c, view, reg, k);
@@ -451,6 +466,19 @@ export class CandlePass {
         kit.drawQuad();
       }
     }
+  }
+
+  /** A cocoa stain stops more of the light than it looks to by day (as a scorch does; no holes: the alpha is opaque). */
+  private stained(project: Project, view: Mat3, W: number, H: number): void {
+    const { kit } = this.host;
+    const gl = kit.gl;
+    const tex = this.host.spill(project);
+    if (!tex) return;
+    const p = this.quad(kit.program('candle-burn', PIECE_VS, BURN_FS), view, mat3Translate(0, 0), W, H).tex('u_burn', tex).f('u_card', W, H);
+    gl.blendFunc(gl.DST_COLOR, gl.ZERO);
+    p.f('u_pass', 0);
+    kit.drawQuad();
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   }
 
   /** Holes and scorched paper of a card that was on fire. (Pieces have theirs in their own pictures.) */
@@ -559,8 +587,10 @@ export class CandlePass {
     const kept = this.kept.get(t.acc)!;
     const k = canvas.dpi / 25.4;
     t.acc.bindDrawBuffers([true, false]);
-    kit.program('candle-light', FULLSCREEN_VS, LIGHT_FS).use()
-      .tex('u_day', kept.day.textures[0]).tex('u_T', kept.T.textures[0])
+    const { bent } = this;
+    const p = (bent ? kit.program('candle-light-bent', FULLSCREEN_VS, LIGHT_BENT_FS) : kit.program('candle-light', FULLSCREEN_VS, LIGHT_FS)).use();
+    if (bent) p.tex('u_edge', bent.tex).f('u_cardMm', bent.edge.widthMm, bent.edge.heightMm).f('u_outMm', OUT_MM);
+    p.tex('u_day', kept.day.textures[0]).tex('u_T', kept.T.textures[0])
       .f('u_map', reg.cx0, reg.cy0, (reg.cx1 - reg.cx0) / reg.w, (reg.cy1 - reg.cy0) / reg.h)
       .f('u_card', canvas.widthPx, canvas.heightPx).f('u_pxPerMm', k)
       .f('u_flame', canvas.widthPx * 0.5, canvas.heightPx * 0.6, flameLight(c.light) * flame.k, flame.lean)

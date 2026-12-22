@@ -51,12 +51,17 @@ export function pieceHold(project: Pick<Project, 'styleId' | 'pieceDefaults' | '
   if (layer.kind === 'tape') return { kind: 'tape-strip', short: 'Tape', text: 'Tape strip', tip: 'A strip of tape. It holds the pieces it covers until you move it or lift it.' };
   if (layer.kind === 'glue') return { kind: 'smear', short: 'Smear', text: `Glue: ${getGlueType(layer.glue).name}`, tip: 'A glue smear you painted. It is for looks: a loose piece on it can still move until you fix it in place.' };
   if (layer.kind === 'glitter') return { kind: 'glitter', short: 'Glitter', text: 'Glitter', tip: 'Glitter held by the glue it sits on.' };
-  if (layer.kind === 'craft') return { kind: 'glued', short: 'Glued', text: 'Glued on', tip: 'Stuck on with craft glue.' };
+  if (layer.kind === 'craft' && layer.craft === 'pins') return { kind: 'glued', short: 'Pricked', text: 'Pricked', tip: 'Holes through the paper. They stay where they were made.' };
+  if (layer.kind === 'craft')
+    return layer.craft === 'thread' || layer.sewn
+      ? { kind: 'glued', short: 'Sewn', text: 'Sewn on', tip: `Sewn through the card. ${moveNote(storedMode(project)).long}` }
+      : { kind: 'glued', short: 'Glued', text: 'Glued on', tip: 'Stuck on with craft glue.' };
   const id = effectiveLook(project, layer).glue.type;
   const def = getGlueType(id);
   if (id === 'none') return { kind: 'loose', short: 'Loose', text: 'Loose', tip: 'Nothing holds this piece, it is just laid on the card: it moves freely and leaves no mark.' };
   const move = moveNote(storedMode(project)).long;
   if (id === 'tape-corners') return { kind: 'taped', short: 'Taped', text: 'Taped', tip: `Held by tape across the edges. ${move}` };
+  if (id === 'stitched') return { kind: 'glued', short: 'Sewn', text: 'Sewn on', tip: `Held by thread at the stitches. ${move}` };
   if (id === 'foam-pads') return { kind: 'foam', short: 'Foam', text: 'Foam pads', tip: `Held on foam pads, raised a little. ${move}` };
   // "Glued" beside "Dry fit" reads as two opposite answers
   if (storedMode(project) === 'dry-fit') return { kind: 'glued', short: 'Glue', text: `Glue: ${def.name}`, tip: `Has ${def.name.toLowerCase()} on it. Change it under "Stuck down with". ${move}` };

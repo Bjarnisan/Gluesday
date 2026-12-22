@@ -13,9 +13,13 @@ import type { GlueLayer, Layer, Project, TapeLayer } from '../model/types';
 import type { BuiltLayer } from '../build/types';
 import { LayerBuilder, isBuiltLayer, isPieceLayer } from '../build/builder';
 import { craftLocalBox, craftRings, hitCraft } from '../craftbox/model';
+import { seamLayer } from '../craftbox/seamLayer';
+import { backLayers } from '../craftbox/backSide';
+import { isPins, punctureLayers } from '../craftbox/pins';
 import { GLKit, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate, type Mat3 } from '../render/glkit';
 import { Renderer, type RenderResult, type ViewState } from '../render/Renderer';
 import { exportSize } from '../render/capture/caps';
+import { forFile } from '../render/edgeWarp';
 import { createGluePass } from '../glue/gluePass';
 import type { CandleInput, RenderInput, RenderLayer } from '../render/contracts';
 import { FLAME_FPS, STEADY, flameAt, flameMoves, type Flame } from '../candle/flame';
@@ -44,6 +48,11 @@ import { gpuSlow, isViewScale, nextGpuBusy, targetViewScale, viewScale, type Vie
  * scale * aspect, the vertical one scale (Transform.aspect), both over the build scale of the pieces; the
  * rotation comes after the stretch, so the stretch follows the layer's own axes.
  */
+/** Layers that are drawn and built but are in no list: what shows through from behind, and the holes of pierced pieces. */
+function extraLayers(p: Project): Layer[] {
+  return [...backLayers(p), ...punctureLayers(p).values()];
+}
+
 export function layerMatrix(layer: Layer, built: BuiltLayer | null | undefined): Mat3 {
   const t = layer.transform;
   const [kx, ky] = layerScaleXY(t, built ? built.buildScale : 1);
@@ -608,7 +617,7 @@ export class Engine {
     await this.whenIdle();
     await Promise.all(projects.flatMap((p) => {
       const gi = groupIndex(p);
-      return p.layers.filter((l) => gi.visible(l)).map((l) => this.builder.ensure(p, l));
+      return [...p.layers.filter((l) => gi.visible(l)), ...extraLayers(p)].map((l) => this.builder.ensure(p, l));
     }));
     return Promise.all(projects.map(async (p) => {
       const input = this.renderInput(this.renderOn ? p : workingView(p));
@@ -625,10 +634,12 @@ export class Engine {
   setProject(p: Project): void {
     if (p === this.project) return;
     this.project = p;
-    const ids = new Set(p.layers.map((l) => l.id));
+    const behind = extraLayers(p);
+    const ids = new Set([...p.layers, ...behind].map((l) => l.id));
     this.builder.prune(ids);
     const gi = groupIndex(p); // (a piece hidden by its group is not built either)
     for (const l of p.layers) if (gi.visible(l)) void this.builder.ensure(p, l);
+    for (const l of behind) void this.builder.ensure(p, l);
     // a card that has glitter on it compiles the flake program ahead of its first draw (a card without glitter never does)
     if (!this.glitterWanted && p.layers.some((l) => l.kind === 'glitter')) this.primeGlitter();
     if (needsCandle(p) && !candleCode()) void loadCandle().then(() => this.requestRender());
@@ -707,7 +718,18 @@ export class Engine {
     const gi = groupIndex(project);
     const windows: CandleInput['windows'] = [];
     const behind: RenderLayer[] = [];
-    for (const layer of project.layers) {
+    // (the back of what is sewn through from the page behind lies under everything on this one)
+    for (const layer of backLayers(project)) {
+      const built = this.builder.latest(layer.id);
+      if (!built) continue;
+      const rl: RenderLayer = { layer, built, baseHeightMm: 0, elevationMm: 0, layerMatrix: layerMatrix(layer, built) };
+      if (layer.kind === 'craft') layers.push(rl);
+      else if (built.seam) layers.push(seamLayer(rl));
+    }
+    // pin holes (craftbox/pins.ts): those in the card lie under everything, a pierced piece shows its own on top
+    const punct = punctureLayers(project);
+    const ordered = project.layers.some(isPins) ? [...project.layers.filter(isPins), ...project.layers.filter((l) => !isPins(l))] : project.layers;
+    for (const layer of ordered) {
       if (!gi.visible(layer)) continue;
       const built = isBuiltLayer(layer) ? this.builder.latest(layer.id) ?? null : null;
       if (isBuiltLayer(layer) && !built) continue;
@@ -737,6 +759,10 @@ export class Engine {
       const rl: RenderLayer = { layer, built, baseHeightMm: base, elevationMm, layerMatrix: m };
       if (project.crease?.letters && built) layers.push(...this.looseLetters(project, rl));
       else layers.push(rl);
+      if (built?.seam) layers.push(seamLayer(rl));
+      const holed = punct.get(layer.id);
+      const marks = holed && this.builder.latest(holed.id);
+      if (holed && marks) layers.push({ layer: holed, built: marks, baseHeightMm: base, elevationMm, layerMatrix: layerMatrix(holed, marks) });
     }
     const bgImage = project.background.imageAssetId && this.bgImage?.id === project.background.imageAssetId ? this.bgImage.bmp : null;
     // a hole through a folded card: the page behind shows (burn/underPage.ts, loaded only then)
@@ -1095,7 +1121,7 @@ export class Engine {
       const face = p.background.imageAssetId;
       if (face && this.bgImage?.id !== face) await getAssetBitmap(face).then((bmp) => void (this.bgImage = { id: face, bmp }), () => {});
       const gi = groupIndex(p);
-      await Promise.all(p.layers.filter((l) => gi.visible(l)).map((l) => this.builder.ensure(p, l)));
+      await Promise.all([...p.layers.filter((l) => gi.visible(l)), ...extraLayers(p)].map((l) => this.builder.ensure(p, l)));
       // glitter deposits: start the decode of any visible one that is not in memory (after an Undo, a Redo or a reopen it may
       // have been evicted, and the draw only ASKS for a decode), then wait for every decode in flight, so a frame drawn after
       // this (an export) never meets a layer whose flakes are not ready: the draw skips such a layer and the frame is final
@@ -1150,7 +1176,8 @@ export class Engine {
     }
     if (!this.renderer || !this.project) throw new Error('engine not attached');
     // (`as`: the throw-away copy of the card that the Export dialog renders for a choice, export/choices.ts)
-    const project = as ?? this.project;
+    // (a crumpled card without a table: a straight edge, unless the file may be see-through, render/edgeWarp.ts)
+    const project = tilted ? as ?? this.project : forFile(as ?? this.project);
     const want = exportSize(project, scale);
     // (edit: the time view leaves single pieces out of the picture, src/timemachine/maps.ts)
     const made = (): RenderInput => (edit ? edit(this.renderInput(project)) : this.renderInput(project));

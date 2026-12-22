@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { craftCursorCss } from './src/ui/craft/cursorWords.ts';
 import { envelopePlayer } from './envelopePlugin.ts';
 import { mechPage } from './mechPlugin.ts';
+import { adventPage } from './adventPlugin.ts';
 import { resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -51,7 +52,7 @@ function buildInfo(): { version: string; time: string; git: string } {
 // Python AI/project backend on 127.0.0.1:8765. Production: `npm run build` emits dist/,
 // which the backend serves directly.
 export default defineConfig({
-  plugins: [react(), craftCursorCss(), envelopePlayer(), mechPage()],
+  plugins: [react(), craftCursorCss(), envelopePlayer(), mechPage(), adventPage()],
   define: {
     __GLUESDAY_BUILD__: JSON.stringify(buildInfo()),
   },

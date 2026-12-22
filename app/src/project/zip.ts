@@ -17,11 +17,14 @@ import { normalizeSnow } from '../snowflake/geometry';
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import type { AssetMeta, CraftKind, CraftLayer, ID, Layer, PhotoAdjust, Project, ShapeKind } from '../model/types';
 import { CRAFT_DEFAULTS, CRAFT_KINDS } from '../craftbox/model';
+import { MOST_HOLES } from '../craftbox/pins';
 import { normalizeMoveTag } from '../mech/tag';
 import { normalizeAdjust } from '../color/adjust';
 import { wrapGrainAngle } from '../model/grain';
 import { canBeSticker, normalizeSticker } from '../model/sticker';
+import { normalizeAdvent } from '../model/advent';
 import { normalizeCandle, sanitizeCandleFields } from '../model/candle';
+import { normalizeShow } from '../model/show';
 import { createGlueLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer, DEFAULT_PROJECT_NAME, PROJECT_FORMAT } from '../model/factory';
 import { normalizeRig, rigFromLegacy } from '../model/scene';
 import { normalizeFraming } from '../model/cardFraming';
@@ -31,6 +34,7 @@ import { DEFAULT_STYLE_ID } from '../model/styleIds';
 import { normalizePieceDefaults } from '../model/pieceDefaults';
 import { normalizePeels } from '../model/peelMarks';
 import { normalizeBurn } from '../model/burn';
+import { normalizeSpill } from '../model/spill';
 import { CREASE_MIME, normalizeCrease } from '../crumple/record';
 import { normalizeDesk } from '../desk/log';
 import { normalizePuppet } from '../puppet/model';
@@ -307,6 +311,11 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     if (b) l.burn = b;
     else delete l.burn;
   }
+  if (l.spill !== undefined) {
+    const s = normalizeSpill(l.spill);
+    if (s) l.spill = s;
+    else delete l.spill;
+  }
   if (l.photoAdjust !== undefined) {
     const n = layer.kind === 'image' && isObj(l.photoAdjust) ? normalizeAdjust(l.photoAdjust as PhotoAdjust) : undefined;
     if (n) l.photoAdjust = n;
@@ -485,6 +494,12 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
     } as unknown as Layer;
     sanitizeLayerOptionals(layer);
     if (layer.kind === 'craft') sanitizeCraft(layer);
+    if (layer.pricked !== true) delete layer.pricked;
+    if (layer.punctures !== undefined) {
+      const kept = isObj(layer.punctures) ? Object.entries(layer.punctures).slice(0, 200).map(([k, v]) => [k, sanitizeHoles(v)] as const).filter(([, v]) => v.length) : [];
+      if (kept.length) layer.punctures = Object.fromEntries(kept);
+      else delete layer.punctures;
+    }
     if (layer.kind === 'shape' && layer.snow !== undefined) {
       const snow = normalizeSnow(layer.snow);
       if (snow) layer.snow = snow;
@@ -518,6 +533,9 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   // what fire left on the card (model/burn.ts)
   const burn = normalizeBurn(json.burn);
   if (burn) p.burn = burn;
+  // what spilt cocoa left on the card (model/spill.ts)
+  const spill = normalizeSpill(json.spill);
+  if (spill) p.spill = spill;
   // creases (crumple/record.ts): never trusted; without its sheet the card is smooth. A piece that fell off is read as a piece on the card is
   const crease = normalizeCrease(json.crease, (id) => p.assets[id]?.kind === 'crease', (l) => normalizeProject({ ...json, crease: undefined, opening: undefined, desk: undefined, groups: undefined, peels: undefined, layers: [l] }, []).layers[0] ?? null);
   if (crease) p.crease = crease;
@@ -529,8 +547,12 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
     for (const [id, v] of Object.entries(json.popup.stand)) if (typeof v === 'boolean') stand[id] = v;
     if (Object.keys(stand).length) p.popup = { v: 1, stand };
   }
+  const show = normalizeShow(json.show);
+  if (show) p.show = show;
   const puppet = normalizePuppet(json.puppet, p.assets);
   if (puppet) p.puppet = puppet;
+  const advent = normalizeAdvent(json.advent, p.assets);
+  if (advent) p.advent = advent;
   const desk = normalizeDesk(json.desk, new Set(allLayers(p).map((l) => l.id)));
   if (desk) p.desk = desk;
   // dry-fit moves kept with the card (DOC-089): never trusted; none valid leaves the key off
@@ -560,7 +582,7 @@ function readOpening(p: Project, json: Record<string, unknown>, raw: Record<stri
     if (id === open || !isObj(page)) continue;
     const face = isObj(page.face) ? page.face : {};
     const bg = { ...(isObj(json.background) ? json.background : {}), imageAssetId: null, imageZoom: undefined, imageOffset: undefined, ...face };
-    const one = normalizeProject({ ...json, opening: undefined, crease: undefined, desk: undefined, layers: page.layers, groups: page.groups, peels: page.peels, burn: page.burn, background: bg }, warnings, read);
+    const one = normalizeProject({ ...json, opening: undefined, crease: undefined, desk: undefined, layers: page.layers, groups: page.groups, peels: page.peels, burn: page.burn, spill: page.spill, background: bg }, warnings, read);
     const content: PageContent = {
       face: { color: one.background.color, imageAssetId: one.background.imageAssetId, ...normalizeFraming(bg) },
       layers: one.layers.map((l) => (taken.has(l.id) ? { ...l, id: newId('l_') } : l)),
@@ -569,6 +591,7 @@ function readOpening(p: Project, json: Record<string, unknown>, raw: Record<stri
     if (one.groups) content.groups = one.groups;
     if (one.peels) content.peels = one.peels;
     if (one.burn) content.burn = one.burn;
+    if (one.spill) content.spill = one.spill;
     parked[id] = content;
   }
   return { v: OPENING_VERSION, fold: raw.fold === 'top' ? 'top' : 'side', open, parked };
@@ -616,6 +639,14 @@ function kindDefaults(p: Project, raw: Record<string, unknown>): Record<string, 
   }
 }
 
+/** Pin holes of an untrusted file: whole triples of finite numbers, not too many. */
+function sanitizeHoles(v: unknown): number[] {
+  const a = Array.isArray(v) ? v.slice(0, MOST_HOLES * 3) : [];
+  const out: number[] = [];
+  for (let i = 0; i + 2 < a.length; i += 3) if (a.slice(i, i + 3).every((n) => typeof n === 'number' && Number.isFinite(n)) && a[i + 2] > 0 && a[i + 2] < 100) out.push(a[i], a[i + 1], a[i + 2]);
+  return out;
+}
+
 /** A craft layer of an untrusted file: its size, colour and drawn line within sane bounds. */
 function sanitizeCraft(l: CraftLayer): void {
   const d = CRAFT_DEFAULTS[l.craft];
@@ -624,8 +655,15 @@ function sanitizeCraft(l: CraftLayer): void {
   if (typeof l.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(l.color)) l.color = d.color;
   if (l.craft === 'yarn') l.yarn = l.yarn === 'cord' ? 'cord' : 'wool';
   else delete l.yarn;
+  if (l.craft === 'thread') l.stitch = l.stitch === 'running' || l.stitch === 'cross' ? l.stitch : 'back';
+  else delete l.stitch;
+  if (l.craft === 'thread' && typeof l.word === 'string' && l.word.trim()) l.word = l.word.slice(0, 40);
+  else delete l.word;
+  if (l.craft === 'pins') l.holes = sanitizeHoles(l.holes);
+  else delete l.holes;
+  if (!(l.craft === 'button' && typeof l.sewn === 'string' && /^#[0-9a-f]{6}$/i.test(l.sewn))) delete l.sewn;
   const path = Array.isArray(l.path) ? l.path.filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])).slice(0, 2000) : [];
-  if (path.length > 1 && (l.craft === 'yarn' || l.craft === 'cotton')) l.path = path;
+  if (path.length > 1 && !l.word && (l.craft === 'yarn' || l.craft === 'cotton' || l.craft === 'thread')) l.path = path;
   else delete l.path;
 }
 
@@ -656,6 +694,7 @@ export function referencedAssetIds(p: Project): Set<ID> {
   }
   if (p.background.imageAssetId) ids.add(p.background.imageAssetId);
   if (p.puppet?.mine) ids.add(p.puppet.mine.assetId); // the pet's barks, for the singing film
+  for (const b of Object.values(p.advent?.behind ?? {})) if (b.kind === 'photo') ids.add(b.assetId); // behind the advent doors
   for (const page of Object.values(p.opening?.parked ?? {})) if (page.face.imageAssetId) ids.add(page.face.imageAssetId);
   for (const r of p.referenceAssetIds) ids.add(r);
   return ids;

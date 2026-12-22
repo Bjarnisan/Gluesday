@@ -49,14 +49,14 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | PAP | 16 | 30 | 0 | 3 | 13 | 0 | 0 | 1 | 63 | 13 | 50 |
 | GLU | 26 | 46 | 4 | 68 | 5 | 0 | 0 | 0 | 149 | 49 | 100 |
 | CLR | 6 | 12 | 0 | 13 | 0 | 0 | 0 | 0 | 31 | 3 | 28 |
-| RND | 86 | 64 | 1 | 8 | 14 | 0 | 1 | 3 | 177 | 44 | 133 |
+| RND | 86 | 64 | 2 | 8 | 14 | 0 | 1 | 3 | 178 | 45 | 133 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
-| DOC | 139 | 69 | 1 | 64 | 2 | 0 | 0 | 1 | 276 | 47 | 229 |
+| DOC | 141 | 72 | 1 | 64 | 2 | 0 | 0 | 1 | 281 | 52 | 229 |
 | UI | 56 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 120 | 37 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **506** | **377** | **13** | **261** | **63** | **2** | **50** | **31** | **1303** | **289** | **1014** |
+| **Total** | **508** | **380** | **14** | **261** | **63** | **2** | **50** | **31** | **1309** | **295** | **1014** |
 
 ### Gaps (Not started)
 
@@ -5266,6 +5266,12 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Check: One definition in the code.
 - Evidence: `candle.test.ts` ("has one number for what a sheet lets through"); `app/src/glue/__tests__`.
 
+**RND-178 · A ray traced final picture that passes for a photo** — *In progress* (owner: team/ray-photo, team/ray-matter, team/ray-shape) · user
+
+- The final picture in Ray traced may take ten minutes or more. Paper has thickness, fibres and bends; tape and glue are real bodies; light comes from a believable room and falls on a card lying on a real table, seen through a camera. The view while you work stays fast.
+- Source: U083.
+- Check: Side by side with real photos of handmade cards at the same size, a fresh viewer cannot quickly say which is the computer picture.
+
 ### Superseded in RND
 
 - **RND-009 · New cards default to diorama** (deduced) — superseded by RND-008. Was: New cards default to the diorama (2.5D) style. Source: work log 8 §3, §5. Note: Superseded by U040: the default is the basic Cut & Glue style. HEAD still behaves this way until the render-defaults job lands.
@@ -7444,10 +7450,10 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 **DOC-270 · The pet in the picture sings, with real recorded barks** — *Partly met* · user
 
-- "Your pet sings" in Save or send makes a film from the card without changing it: scissors cut the mouth, a split pin holds the jaw, the pet barks a tune, a letter jumps for every note and the jaw falls off (not at God-like). The person's own pet can be used from a sound file or the microphone. Not met: no recordings of real animals come with the program; its dog and cat voices are computer-made until the owner approves recordings that are free to use.
+- "Your pet sings" in Save or send makes a film from the card without changing it: scissors cut the mouth, a split pin holds the jaw, the pet barks a tune, a letter jumps for every note and the jaw falls off (not at God-like). The dog and cat voices are six public domain (CC0) recordings the owner approved, cut into single barks and meows (about 180 KB, fetched only when a pet sings), a small pet singing with the high ones and a big one with the low ones; other animals, or a file that cannot be read, get the computer-made voice; the person's own pet can be used from a sound file or the microphone. Not met: nobody has listened to it yet.
 - Source: U078.
 - Check: Make the film from a photo of a dog; listen to it.
-- Evidence: `app/src/puppet/` and `app/src/puppet/__tests__/puppet.test.ts`; films checked by eye in a headless browser. Nobody has listened to the sound, and no real bark or microphone has been tried.
+- Evidence: `app/src/puppet/`, `app/public/sounds/SOURCES.md` and `app/src/puppet/__tests__/` (pitch, loudness, full scale and joins measured); films checked by eye in a headless browser. Nobody has listened to the sound, and no real microphone has been tried.
 
 **DOC-262 · A film of how the card was made** — *Met* · deduced
 
@@ -7885,9 +7891,10 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 **DOC-273 · The card can be crumpled into a ball, thrown and smoothed out again** — *Met* · user
 
 - The user's own card is squeezed into a ball, thrown, picked up and smoothed; the film is the real calculation, not a prepared one. The creases are saved with the card and show on screen, in export and in print. What comes loose follows the real glue. One undo brings the card back, and it can be stopped at any time.
-- Source: 22 Dec. The owner's answer to the crumple experiment: "Yes, with the ball and the throw".
+- The outline stays wavy and the corners bent on the desk, in all three renderers, in saved pictures, films and the envelope. In print and in the cut-out kit it is straight, so that it fits the paper.
+- Source: 22 Dec. The owner's answers: to the crumple experiment "Yes, with the ball and the throw"; about the edges "Yes on the screen, straight in print".
 - Check: Edit > Crumple the card…; `app/src/crumple/__tests__`.
-- Evidence: `app/src/crumple/`, `render/creaseDraw.ts`. Open: the outline stays straight in Standard.
+- Evidence: `app/src/crumple/`, `render/creaseDraw.ts`, `render/edgeWarp.ts`, `crumple/__tests__/edge.test.ts`.
 
 **DOC-274 · Cards with parts that move, from ready-made mechanisms** — *Partly met* · user
 
@@ -7896,6 +7903,24 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: right-click a piece > Make it move; `app/src/mech/__tests__`; `docs/MECHANISMS.md`.
 - Evidence: `app/src/mech/`. Missing: nothing has been built in real paper, so the measures are not checked.
 
+**DOC-281 · Sewing on the card: lines, words, buttons, and stitches instead of glue** — *Partly met* · user
+
+- Craft box > Needle and thread: drag to sew a line or round a shape, click a piece to sew it on, or type a word and click. Stitch (running, back, cross) and thread colour. A button can be sewn on through its holes.
+- A sewn piece is held at the stitches (also chosen under "Stuck down with"); moving it cuts the thread and leaves holes, under the same three rules as a glued piece.
+- The needle goes in and out on screen (a click skips it) and in films. Skill: Daycare tangled with torn holes but readable, God-like even. A card that opens shows the back inside. The cut-out kit prints the line dotted with holes to prick.
+- Source: 22 Dec. The owner's answer to the sewing experiment: "Yes, sew lines, words and buttons, and pieces instead of glue".
+- Check: `app/src/craftbox/__tests__/stitches.test.ts`; sew a heart, a word and a button.
+- Evidence: `app/src/craftbox/` (stitches, thread, sewn). Missing: nothing sewn in real paper to compare; a sewn piece's edges barely lift.
+
+**DOC-284 · Pictures made of pin holes that shine by candlelight** — *Partly met* · user
+
+- Craft box > Pin holes: drag to prick a line, click for one hole, click a piece to prick round it (a little outside its edge, or through it), or type a word and click. Size of the needle (Pin, Needle, Awl), then how close together. No ready-made patterns.
+- By day each hole is a small dark point in a raised rim (pricked from the back), so the picture is faint. With the candle each hole is a point of light with its own size and a soft glow, brighter near the flame, and it flickers. The first holes offer "Light the candle to see it".
+- The pin goes through everything glued there: a moved piece takes its holes, the card keeps its own; a hole later glued over goes dark. Skill: Daycare uneven with torn holes and strays, God-like perfectly even. The holes are saved (version 1) and undone like any change. The cut-out kit prints dots to prick; the making-of film shows the needle.
+- Source: 22 Dec. The owner's answer: "Yes, with a needle tool". "You draw freely, or prick around one of your pieces."
+- Check: `app/src/craftbox/__tests__/pins.test.ts`; prick a tree and a word, light the candle.
+- Evidence: `app/src/craftbox/` (pins, pinSprite), `candle/flat.ts`, `ui/viewport/pinTool.ts`; tried in headless Edge. Missing: nothing pricked in real paper to compare; holes in a piece on a moving part were not tried.
+
 **DOC-276 · The user burns their own card with a match** — *Met* · user
 
 - Edit > Hold a match, or right-click on the card. Press to strike, move, let go; Space or the button blows it out; arrows and Enter do the same from the keyboard. One press is one undo step; Escape takes a burning press back. The next press works at once.
@@ -7903,6 +7928,34 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Skill is the hand: God-like burns exactly where it points. Never a flash; reduced motion keeps the flame still.
 - Source: the owner: "Yes, as a match I hold myself".
 - Evidence: `app/src/burn/`, `model/burn.ts`, `build/burnPiece.ts`, tests `burn/__tests__/burn.test.ts`; tried in a headless browser in all three renderers. Not tried: a real printer, a touch screen.
+
+**DOC-280 · Spill cocoa on the card, as a real part of it** — *Partly met* · user
+
+- The owner saw the experiment and answered "Yes, as a real part of the card": the stain is saved and is there in pictures, films and what you send; the wet cocoa and the towel are made better.
+- Deduced: stored per card, per piece and per page with a version and a check on load; one undo step; every renderer shows it; a slid piece takes its part and leaves a clean patch; waves as relief; "Spill cocoa" beside "Hold a match", by keyboard too; skill follows the card; a card without a stain is unchanged.
+- Evidence: `app/src/spill`, `app/src/model/spill.ts`, `app/src/spill/__tests__`, `docs/experiments/SPILL.md`; used headless in Edge. Round 2: the stain runs right up to every piece (spill/wick.ts), a printed white card keeps it, felt tip blooms. Looked at headless: home print, envelope opened, making-of film frame, fifty years picture, folded card, glitter and tape, then crumple, then burn. In fifty years the cocoa stays brown on a coloured piece while its ink fades; a piece the wet glue slid leaves no torn mark. Partly: candle film, music box and a folded card in 3D paper were not looked at.
+
+**DOC-282 · An advent calendar made from the card, with the user's own things behind the doors** — *Met* · user
+
+- Save or send > Send to someone > An advent calendar: one press saves one web page file. "Choose what is behind the doors…" shows the card with its doors and all doors as a small sheet; each door takes a photo, a few words, a piece of the card, or stays a surprise of the program's that can be shuffled. A door can be dragged elsewhere. Kept in the project (`advent`, version 1), with undo.
+- It counts down to Christmas Eve or any day, with 7, 12 or 24 doors. When several doors would be open at once the dialog says so and offers next year or fewer doors from today.
+- A door not yet due rattles, somebody looks out, and it can be peeked behind by holding it down, which leaves the PEEKED tape. The dialog says that a curious person can find a way to see everything, and that photos and words are inside the file.
+- Doors keep off lettering, windows and faces (the singing pet's marked face, else a guess); they may lie on a flat paper cut-out. They are spread over the card and never overlap: a dragged door stays, and those in its way move. 24 doors is the default, offered all year (coordinator's decision, the owner can change it).
+- On a phone, a tap on a door smaller than a finger first brings the card closer (doors at least 44 px), a drag slides it, "Whole card" goes back.
+- A photo is redrawn before it goes into the file: no camera data or position (tried with a made JPEG that had both).
+- The page works by touch and keyboard, keeps still with reduced motion, draws nothing when nothing moves, remembers opened doors where the browser lets it, and asks nothing of the internet.
+- Source: the owner: "Yes, and I choose what is behind the doors".
+- Evidence: `app/src/advent/`, `model/advent.ts`, tests `advent/__tests__/layout.test.ts`; tried in headless Edge, the receiver's page also at phone size with touch. Not tried: a real phone, Safari, Firefox, a screen reader.
+
+**DOC-283 · The things on the card put on a show in a toy theatre, to watch and to send as a film** — *Met* · user
+
+- File > Put on a show: a cast list with a picture of each piece (the hero, also acts, scenery, stays out), suggested by the program; one press starts. Save or send > Send to someone > A show: the film, MP4 (WebM where the browser cannot), with the craft sounds and one switch for them. The show is silent in the program.
+- You choose who the hero is. The choice is kept in the card (`show`, version 1) and undone like any change. What is stuck onto a figure (eyes, buttons, stickers, hand lettering, tape) travels with it; a group plays as one.
+- Skill is the stagehand: two or three mishaps at Daycare, different from card to card, none at Master and God-like. Fourteen troubles and fifteen mishaps. After the bow the curtain shuts and the greeting is the last thing seen in front of it; a card with no words ends on "THE END", one with no figure has a short show.
+- Hands stay out of the picture except where a mishap needs one, and then it is a paper glove on a paper sleeve.
+- Nothing of it is loaded before a show is asked for. The card is only read, in every renderer.
+- Source: the owner: "Yes, to watch and to send as a film"; "you choose who the hero is, and save the show as a film; the hands are made better or kept out of the picture."
+- Evidence: `app/src/theatre/`, `model/show.ts`, tests `theatre/__tests__`; tried in a headless browser in all three renderers; also a card that opens (the show is made from its front), 41 pieces, cancelling a film halfway, sound off, a changed cast saved and reopened, Simple and All settings. A figure that turns round shows the back of its own paper with the stick taped on. Not tried: a phone, a touch screen.
 
 ## User interface (UI)
 
@@ -10851,3 +10904,15 @@ Carried by: RND-175, RND-177, CUT-178, DOC-275. The question was whether the can
 > I really liked the effect of the candle giving of light
 
 Carried by: RND-175, RND-176. Said about the experiment where one blows on the card. Blowing itself got a No.
+
+### U082 · 22 Dec 2026 (time not recorded)
+
+> Yes, to watch and to send as a film
+
+Carried by: DOC-283. The owner's answer to the toy theatre experiment.
+
+### U083 · 22 Dec 2026 (time not recorded)
+
+> Can you work on making the ray tracing way more realistic? I'm fine with it taking 10+ minutes to render the card
+
+Carried by: RND-178.

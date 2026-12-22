@@ -99,6 +99,7 @@ export interface CreaseFrame {
 }
 
 export class CreasePass {
+  private waves: { map: CreaseMap; tex: WebGLTexture } | null = null;
   private tex: { key: string; tex: WebGLTexture; w: number; h: number } | null = null;
   private before: { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number } | null = null;
 
@@ -122,6 +123,13 @@ export class CreasePass {
     const gl = this.kit.gl;
     if (this.tex) gl.deleteTexture(this.tex.tex);
     const m = merged(maps);
+    const tex = this.upload(m);
+    this.tex = { key, tex, w: m.width, h: m.height };
+    return tex;
+  }
+
+  private upload(m: CreaseMap): WebGLTexture {
+    const gl = this.kit.gl;
     const tex = gl.createTexture()!;
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -133,7 +141,6 @@ export class CreasePass {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    this.tex = { key, tex, w: m.width, h: m.height };
     return tex;
   }
 
@@ -167,6 +174,45 @@ export class CreasePass {
     return { tex, toMap: onMap(project, fx, fy), turn: [fx ? -1 : 1, 0, 0, fy ? -1 : 1], relief: up * c.relief, up };
   }
 
+  /** Waves of a card that was wet (spill/relief.ts), over everything on it: the same lamps, no cracks. */
+  drawWaves(f: CreaseFrame, m: CreaseMap): void {
+    const { kit } = this;
+    const { gl } = kit;
+    if (this.waves?.map !== m) {
+      if (this.waves) gl.deleteTexture(this.waves.tex);
+      this.waves = { map: m, tex: this.upload(m) };
+    }
+    const { widthPx: W, heightPx: H } = f.project.canvas;
+    try {
+      const p = kit.program('render-crease', CREASE_VS, CREASE_FS);
+      p.use();
+      f.setRig(p);
+      p.tex('u_map', this.waves.tex)
+        .tex('u_hread', f.heights)
+        .tex('u_before', f.heights)
+        .f('u_masked', 0)
+        .mat3('u_view', f.view)
+        .f('u_size', W, H)
+        .mat3('u_toMap', onMap(f.project, false, false))
+        .f('u_turn', 1, 0, 0, 1)
+        .f('u_up', 1)
+        .f('u_pxPerMm', f.pxPerMm)
+        .f('u_mapMm', W / f.pxPerMm, H / f.pxPerMm, W / f.pxPerMm / m.width)
+        .f('u_crack', 0)
+        .f('u_wave', 1.6)
+        .f('u_burnRect', 0, 0, 0, 0)
+        .f('u_pass', 0);
+      gl.enable(gl.BLEND);
+      // (2 x what is written x what is there: the side towards the lamp brightens)
+      gl.blendFuncSeparate(gl.DST_COLOR, gl.SRC_COLOR, gl.ZERO, gl.ONE);
+      kit.drawQuad();
+    } catch (e) {
+      console.error('waves failed', e);
+    } finally {
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    }
+  }
+
   draw(f: CreaseFrame, run: CreaseRun): void {
     const { kit } = this;
     const { gl } = kit;
@@ -198,7 +244,8 @@ export class CreasePass {
         .f('u_up', up * c.relief)
         .f('u_pxPerMm', f.pxPerMm)
         .f('u_mapMm', W / f.pxPerMm, H / f.pxPerMm, W / f.pxPerMm / this.tex!.w)
-        .f('u_crack', up < 0 ? 0.5 : 1);
+        .f('u_crack', up < 0 ? 0.5 : 1)
+        .f('u_wave', 0);
       if (f.project.burn) {
         const burnt = charTexture(gl, f.project.burn);
         p.tex('u_burn', burnt.tex).f('u_burnRect', ...burnt.rect).f('u_holeH', f.cardH + 0.02);
@@ -230,5 +277,7 @@ export class CreasePass {
     this.freeBefore();
     if (this.tex) this.kit.gl.deleteTexture(this.tex.tex);
     this.tex = null;
+    if (this.waves) this.kit.gl.deleteTexture(this.waves.tex);
+    this.waves = null;
   }
 }

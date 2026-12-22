@@ -16,14 +16,15 @@ export interface View {
   canvas: OffscreenCanvas | HTMLCanvasElement;
   /** Waits (the first time only) for the graphics card to get the program ready, without freezing the window. */
   ready(): Promise<void>;
-  show(maps: StoryMaps): void;
+  show(card: Prepared, maps: StoryMaps): void;
   draw(years: number): void;
   dispose(): void;
 }
 
-const NAMES = ['u_c', 'u_a', 'u_m', 'u_k', 'u_c2', 'u_a2', 'u_m2', 'u_k2', 'u_b'];
+const NAMES = ['u_c', 'u_a', 'u_m', 'u_k', 'u_c2', 'u_a2', 'u_m2', 'u_k2', 'u_b', 'u_s', 'u_s2'];
 
-export function createView(card: Prepared, canvas: OffscreenCanvas | HTMLCanvasElement): View {
+/** The program starts to be built at once, so it can be made while the card is still being drawn. */
+export function createView(canvas: OffscreenCanvas | HTMLCanvasElement): View {
   const got = canvas.getContext('webgl2', { premultipliedAlpha: false, preserveDrawingBuffer: true, antialias: false });
   if (!got) throw new Error('This browser cannot draw the view (no WebGL2).');
   const gl = got as WebGL2RenderingContext;
@@ -44,8 +45,8 @@ export function createView(card: Prepared, canvas: OffscreenCanvas | HTMLCanvasE
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1]), gl.STATIC_DRAW);
   const u = (n: string) => gl.getUniformLocation(prog, n);
 
-  const { W, H, pxmm } = card;
-  if (Math.max(W, H) > gl.getParameter(gl.MAX_TEXTURE_SIZE)) throw new Error('The card is too large for this graphics card.');
+  // of the card that is shown
+  let W = 1, H = 1, pxmm = 1;
   const noise = gl.createTexture()!;
   let textures: WebGLTexture[] = [];
   const makeTextures = () => NAMES.map((name, unit) => {
@@ -53,7 +54,7 @@ export function createView(card: Prepared, canvas: OffscreenCanvas | HTMLCanvasE
     const t = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, t);
     // colours are smoothed, numbers (which piece, which material) never
-    const smooth = name === 'u_c' || name === 'u_c2' || name === 'u_a' || name === 'u_a2';
+    const smooth = name === 'u_c' || name === 'u_c2' || name === 'u_a' || name === 'u_a2' || name === 'u_s' || name === 'u_s2';
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, smooth ? gl.LINEAR : gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, smooth ? gl.LINEAR : gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -81,7 +82,7 @@ export function createView(card: Prepared, canvas: OffscreenCanvas | HTMLCanvasE
 
   /** Once the program is there. */
   let set = false;
-  let asked: StoryMaps | null = null;
+  let asked: [Prepared, StoryMaps] | null = null;
   const setUp = () => {
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(`time view program: ${gl.getProgramInfoLog(prog)} ${gl.getShaderInfoLog(fragment)}`);
     gl.useProgram(prog);
@@ -90,12 +91,9 @@ export function createView(card: Prepared, canvas: OffscreenCanvas | HTMLCanvasE
     gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
     textures = makeTextures();
     gl.uniform1i(u('u_noise'), NAMES.length);
-    gl.uniform2f(u('u_card'), W, H);
-    gl.uniform1f(u('u_pxmm'), pxmm);
     gl.uniform4fv(u('u_mat'), MATERIALS.flatMap((m) => [m.fade, m.yellow, m.amount, m.wear]));
     gl.uniform4fv(u('u_ink'), INKS.flatMap((m) => [m.fade, m.r, m.g, m.b]));
     gl.uniform1fv(u('u_inkWear'), INKS.map((m) => m.wear));
-    gl.uniform3f(u('u_glint'), ...card.glint);
     set = true;
   };
 
@@ -113,13 +111,25 @@ export function createView(card: Prepared, canvas: OffscreenCanvas | HTMLCanvasE
       if (parallel) while (!gl.getProgramParameter(prog, parallel.COMPLETION_STATUS_KHR) && !gl.isContextLost()) await new Promise((r) => setTimeout(r, 60));
       if (set) return;
       setUp();
-      if (asked) self.show(asked);
+      if (asked) self.show(...asked);
     },
-    show(next) {
-      if (!set) return void (asked = next);
+    show(card, next) {
+      if (!set) return void (asked = [card, next]);
+      ({ W, H, pxmm } = card);
+      if (Math.max(W, H) > gl.getParameter(gl.MAX_TEXTURE_SIZE)) throw new Error('The card is too large for this graphics card.');
+      gl.uniform2f(u('u_card'), W, H);
+      gl.uniform1f(u('u_pxmm'), pxmm);
+      gl.uniform3f(u('u_glint'), ...card.glint);
       maps = next;
       const { top, under, story } = next;
       [top.c.data, top.a, top.m, top.k, under.c.data, under.a, under.m, under.k, next.b].forEach((d, i) => upload(i, d));
+      [top.s, under.s].forEach((d, i) => {
+        if (d) return upload(9 + i, d);
+        // no cocoa: one white pixel says so
+        gl.activeTexture(gl.TEXTURE0 + 9 + i);
+        gl.bindTexture(gl.TEXTURE_2D, textures[9 + i]);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
+      });
       scatter(Math.floor(seeded(card.project.id, story.id) * 1e9));
       gl.uniform1i(u('u_story'), STORY_IDS.indexOf(story.id));
       for (const [name, v] of [['u_light', story.light], ['u_warmth', story.warmth], ['u_dust', story.dust], ['u_fox', story.foxing], ['u_wear', story.wear], ['u_oil', story.oil], ['u_coffee', story.coffeeAt], ['u_folds', story.folds ? 1 : 0]] as const) gl.uniform1f(u(name), v);

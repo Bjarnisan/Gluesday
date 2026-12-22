@@ -78,7 +78,7 @@ export function lightKey(project: Project): number {
 /** Everything that changes pixels of the built pieces. */
 export function buildKey(project: Project, layer: Layer): string {
   // a craft thing: only its shape, never its place (craftbox/model.ts craftSpec)
-  if (layer.kind === 'craft') return JSON.stringify([craftSpec(project, layer, buildScaleFor(layer)), buildScaleFor(layer), project.canvas.dpi, ...(layer.burn ? [layer.burn] : [])]);
+  if (layer.kind === 'craft') return JSON.stringify([craftSpec(project, layer, buildScaleFor(layer)), buildScaleFor(layer), project.canvas.dpi, ...(layer.burn ? [layer.burn] : []), ...(layer.spill ? [layer.spill] : [])]);
   const look = resolveLook(project, layer);
   const { transform, name, visible, locked, opacity, elevationMm, ...rest } = layer;
   const light = layer.kind === 'text' ? lightKey(project) : null;
@@ -551,7 +551,11 @@ export class LayerBuilder {
       if (layer.burn) {
         const { burnSprite } = await import('./burnPiece');
         const bpmm = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;
-        craft = burnSprite(sprite, { map: layer.burn, buildScale, pxPerMm: bpmm, tag: '' }, layer.craft === 'cotton' || layer.craft === 'yarn');
+        craft = burnSprite(sprite, { map: layer.burn, buildScale, pxPerMm: bpmm, tag: '' }, layer.craft === 'cotton' || layer.craft === 'yarn' || layer.craft === 'thread');
+      }
+      if (layer.spill) {
+        const { spillSprite } = await import('./spillPiece');
+        craft = spillSprite(craft, { map: layer.spill, buildScale, pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm, tag: '' });
       }
       return { layerId: layer.id, buildScale, pieces: [], craft, version: `:${hashString(key)}${preview ? ':lo' : ''}`, preview: preview || undefined };
     }
@@ -597,15 +601,31 @@ export class LayerBuilder {
       if (layer.written.strokes) pieces.push(...(await buildDrawn(project, layer, layer.written.strokes, ctx, inkPx)));
       else pieces.push(await buildWritten(project, layer, ctx, inkPx, hashString(key)));
     }
+    // what spilt cocoa left on it (build/spillPiece.ts, loaded only for a stained layer)
+    if (layer.spill) {
+      const { spillPieces } = await import('./spillPiece');
+      const spmm = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;
+      pieces.splice(0, pieces.length, ...spillPieces(pieces, { map: layer.spill, buildScale, pxPerMm: spmm, tag: `s${hashString(layer.spill.data)}` }));
+    }
     // what fire left on it (build/burnPiece.ts, loaded only for a burnt layer)
     if (layer.burn) {
       const { burnPieces } = await import('./burnPiece');
       const bpmm = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;
       pieces.splice(0, pieces.length, ...burnPieces(pieces, { map: layer.burn, buildScale, pxPerMm: bpmm, tag: `b${hashString(layer.burn.data)}` }));
     }
+    // needle and thread round the edge (or the holes it left): loaded only for such a piece
+    let seam: import('../craftbox/sprites').Sprite | undefined;
+    if (look.glue.type === 'stitched' || layer.pricked) {
+      const { seamSpec } = await import('../craftbox/sewn');
+      const spec = seamSpec(look, layer.seed, pieces, canvasPxPerMm * buildScale, look.glue.type !== 'stitched', layer.reverse);
+      if (spec) seam = (await buildCraft(spec, canvasPxPerMm * buildScale, factor, pool, signal, preview ? 1 : 0)).sprite;
+    // (cotton thread burns with the paper it lies on)
+    if (seam && layer.burn) seam = (await import('./burnPiece')).burnSprite(seam, { map: layer.burn, buildScale, pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm, tag: '' }, true);
+    }
     const t3 = nowMs();
     Object.assign(timing, { path: stats.path, piecesMs: t3 - t2, workerMs: stats.workerMs, totalMs: t3 - t0, pieces: pieces.length });
-    return { layerId: layer.id, buildScale, pieces, version: `${layer.id}:${hashString(key)}${preview ? ':lo' : ''}`, preview: preview || undefined };
+    // (seen from behind there is no piece, only its thread)
+    return { layerId: layer.id, buildScale, pieces: layer.reverse ? [] : pieces, ...(seam ? { seam } : {}), version: `${layer.id}:${hashString(key)}${preview ? ':lo' : ''}`, preview: preview || undefined };
   }
 }
 
