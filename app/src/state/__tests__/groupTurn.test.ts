@@ -63,6 +63,22 @@ describe('turnPicked', () => {
     expect(st().ui.status).toBe('Turned “Snowman” 15° to the right');
   });
 
+  // the box of turned pieces does not turn with them, so its centre has moved when the next turn is asked for
+  it('left then right comes back although the box centre measured in between is another one; so does flip, turn, back, flip', () => {
+    snow();
+    st().select(['a', 'b']);
+    const pose = () => ['a', 'b'].flatMap((id) => [layer(id).transform.x, layer(id).transform.y, layer(id).transform.rotation]);
+    const was = pose();
+    turnPicked(-RIGHT, [200, 0]);
+    turnPicked(RIGHT, [203, 7]);
+    pose().forEach((v, i) => expect(v).toBeCloseTo(was[i], 9));
+    flipPicked(200);
+    turnPicked(RIGHT, [200, 0]);
+    turnPicked(-RIGHT, [197, -4]);
+    flipPicked(204);
+    pose().forEach((v, i) => expect(v).toBeCloseTo(was[i], 9));
+  });
+
   it('left is a negative angle; left then right comes back to where it started; two undo steps', () => {
     snow();
     st().select(['a', 'b']);
