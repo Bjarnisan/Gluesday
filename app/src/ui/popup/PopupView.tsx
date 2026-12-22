@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Engine } from '../../engine/Engine';
 import type { Project } from '../../model/types';
+import { framing } from '../../popup/frame';
 import { popupScenes, type ScenePlan } from '../../popup/scene';
 import { Spinner } from '../kit';
 
@@ -21,7 +22,7 @@ interface Props {
   handle: { current: ViewHandle | null };
 }
 
-const EYE = { yawDeg: -18, tiltDeg: 60, zoom: 0.92 };
+const EYE = { yawDeg: -10, tiltDeg: 60, zoom: 1 };
 const NO_3D = 'The 3D picture cannot be shown on this computer. The pieces and the sheets work all the same.';
 
 export function PopupView({ plain, plan, open, handle }: Props) {
@@ -40,7 +41,15 @@ export function PopupView({ plain, plan, open, handle }: Props) {
     if (!e || !now.current.plan) return;
     const key = `popup|${++now.current.n}`;
     const { plan: p, open: o } = now.current;
-    e.setScenePose({ key, apply: (_scene, input, light) => scenes.current(input, light, p!, (o * Math.PI) / 2, key) });
+    // the whole card in the window at every opening, whatever its format
+    const c = canvas.current!;
+    const { W, D } = p!.solution;
+    const f = framing(W, D, c.clientWidth / Math.max(1, c.clientHeight), eye.current.yawDeg, eye.current.tiltDeg);
+    e.setScenePose({ key, apply: (_scene, input, light) => {
+      const scene = scenes.current(input, light, p!, (o * Math.PI) / 2, key);
+      return { ...scene, camera: { ...scene.camera, target: f.target } };
+    } });
+    e.setView({ orbit: { yawDeg: eye.current.yawDeg, tiltDeg: eye.current.tiltDeg, zoom: f.zoom } });
   };
 
   useEffect(() => {
@@ -107,7 +116,7 @@ export function PopupView({ plain, plan, open, handle }: Props) {
     const o = eye.current;
     o.yawDeg = Math.max(-80, Math.min(80, o.yawDeg - ev.movementX * 0.4));
     o.tiltDeg = Math.max(20, Math.min(80, o.tiltDeg - ev.movementY * 0.3));
-    engine.current.setView({ orbit: { ...o } });
+    pose();
   };
 
   return (
