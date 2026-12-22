@@ -35,4 +35,4 @@ References were cited from memory and not looked up.
 
 ## Not done
 
-Handwriting and glitter do not move when their glue gives way. Lifted corners are only shown while wet. In the fifty years picture, the stain on a coloured piece ages like that piece's ink.
+Handwriting and glitter do not move when their glue gives way. Lifted corners are only shown while wet.
