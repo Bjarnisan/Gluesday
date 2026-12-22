@@ -5278,6 +5278,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - The final picture in Ray traced may take ten minutes or more. Paper has thickness, fibres and bends; tape and glue are real bodies; light comes from a believable room and falls on a card lying on a real table, seen through a camera. The view while you work stays fast.
 - Source: U083.
 - Check: Side by side with real photos of handmade cards at the same size, a fresh viewer cannot quickly say which is the computer picture.
+- Evidence so far (light, camera, table): View > Take a photo…; `app/src/raytrace/photo/__tests__/photo.test.ts`, `app/scripts/photo-ui.mjs`, docs/RAYTRACING.md "Taking a photo". Not yet judged by a fresh viewer.
 
 ### Superseded in RND
 

@@ -42,6 +42,7 @@ const DevProbe = import.meta.env.DEV ? lazy(() => import('../diag/devCrash')) : 
 // the quick card (docs/MINIMAL_VERSION.md): the other way in, loaded when it is shown
 // the pop-up card (popup/): loaded when it is asked for
 const PopupDialog = lazy(() => import('./popup/PopupDialog'));
+const PhotoDialog = lazy(() => import('../raytrace/photo/ui/PhotoDialog'));
 const SnowflakeDialog = lazy(() => import('../snowflake/SnowflakeDialog'));
 const AdventDialog = lazy(() => import('../advent/ui/AdventDialog'));
 // the toy theatre (theatre/): nothing of it is loaded until a show is asked for
@@ -86,6 +87,12 @@ function DialogSwitch({ dialog }: { dialog: DialogId }) {
       return (
         <Suspense fallback={null}>
           <PopupDialog />
+        </Suspense>
+      );
+    case 'take-photo':
+      return (
+        <Suspense fallback={null}>
+          <PhotoDialog />
         </Suspense>
       );
     case 'show':

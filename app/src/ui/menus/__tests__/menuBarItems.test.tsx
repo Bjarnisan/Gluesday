@@ -94,6 +94,7 @@ describe('View menu', () => {
       '3D paper',
       'Ray traced',
       'Tilt the card',
+      'Take a photo…', // RND-178
       '—',
       'Fit card | Ctrl+0',
       'Show the whole desk',
