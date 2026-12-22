@@ -22,7 +22,7 @@ export interface SpillOpts {
  */
 function stain<T extends Uint8Array | Uint8ClampedArray>(src: T, x: number, y: number, w: number, h: number, g: SpillGrid, o: SpillOpts, make: (s: T) => T): T | null {
   let out: T | null = null;
-  const t: Tint = { mul: [1, 1, 1], add: 0 };
+  const t: Tint = { mul: [1, 1, 1], add: [0, 0, 0] };
   const jitter = o.pxPerMm / o.buildScale;
   // only where the grid lies
   const i0 = Math.max(0, Math.floor((g.x0 - g.cell) * o.buildScale - x - 2 * o.pxPerMm)), i1 = Math.min(w, Math.ceil((g.x0 + (g.w + 1) * g.cell) * o.buildScale - x + 2 * o.pxPerMm));
@@ -33,7 +33,7 @@ function stain<T extends Uint8Array | Uint8ClampedArray>(src: T, x: number, y: n
       if (!src[q + 3]) continue;
       if (!tintAt(g, (x + i + 0.5) / o.buildScale, (y + j + 0.5) / o.buildScale, (x + i) / o.pxPerMm, (y + j) / o.pxPerMm, jitter, t)) continue;
       out ??= make(src);
-      for (let c = 0; c < 3; c++) out[q + c] = src[q + c] * t.mul[c] + t.add;
+      for (let c = 0; c < 3; c++) out[q + c] = src[q + c] * t.mul[c] + t.add[c];
     }
   return out;
 }
@@ -58,14 +58,14 @@ export function bakeCardSpill(map: SpillMap, w: number, h: number, texelsPerPx: 
   const g = decodeSpill(map);
   const mul = new Uint8ClampedArray(w * h * 4).fill(255);
   const add = new Uint8ClampedArray(w * h * 4);
-  const t: Tint = { mul: [1, 1, 1], add: 0 };
+  const t: Tint = { mul: [1, 1, 1], add: [0, 0, 0] };
   for (let j = 0; j < h; j++)
     for (let i = 0; i < w; i++) {
       if (!tintAt(g, (i + 0.5) / texelsPerPx, (j + 0.5) / texelsPerPx, i / pxPerMm, j / pxPerMm, pxPerMm / texelsPerPx, t)) continue;
       const q = 4 * (j * w + i);
       for (let c = 0; c < 3; c++) {
         mul[q + c] = t.mul[c] * 255;
-        add[q + c] = t.add;
+        add[q + c] = t.add[c];
       }
     }
   return { mul, add };
