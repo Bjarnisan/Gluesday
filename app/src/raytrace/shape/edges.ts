@@ -8,6 +8,7 @@ import { fbm2D } from '../../geometry/noise';
 import { mulberry32 } from '../../util/random';
 import { finish } from '../../util/steps';
 import type { RtMesh } from '../scene';
+import { wedge } from './tear';
 
 export interface EdgeLook {
   /** mm: how far the side bulges in the middle, how uneven it is, how high the burr stands over the face. */
@@ -21,6 +22,8 @@ export interface EdgeLook {
   hairR: number;
   /** Fibres also grow this far in from the edge (a torn band), mm. */
   band: number;
+  /** ... or as wide as the band is at this uv (a tear with two lines), on its slope of a sheet `thick` mm. */
+  tear?: { gap: (u: number, v: number) => number; thick: number };
   seed: number;
 }
 
@@ -76,6 +79,8 @@ export interface EdgeBody {
   side: RtMesh;
   hairs: RtMesh | null;
 }
+/** Shreds per square mm of torn band. */
+const SHREDS = 26;
 /** Columns between two stops of edgeSteps(). */
 const STOP = 500;
 
@@ -101,7 +106,7 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
     return l.length !== 2 || N[3 * l[0]] * N[3 * l[1]] + N[3 * l[0] + 1] * N[3 * l[1] + 1] + N[3 * l[0] + 2] * N[3 * l[1] + 2] < 0.995;
   };
   const rows = ROWS.length;
-  let owed = rnd(), done = 0;
+  let owed = rnd(), strewn = 0, done = 0;
   for (const q of firsts) {
     const a = 3 * q, b = 3 * (q + 1), c = 3 * (q + 2), d = 3 * (q + 3);
     const len = Math.hypot(P[c] - P[b], P[c + 1] - P[b + 1]);
@@ -160,11 +165,19 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
     }
     // the fibres
     if (!frays(N[a], N[a + 1])) continue;
+    const gap = o.tear && T ? o.tear.gap((T[2 * q] + T[2 * q + 6]) / 2, (T[2 * q + 1] + T[2 * q + 7]) / 2) : 0;
     for (owed += len * o.hairs; owed >= 1; owed--) {
       where(rnd(), 0.1 + 0.7 * rnd(), m);
-      const back = o.band * rnd() ** 2, long = Math.min(o.hairMax, -Math.log(1 - 0.999 * rnd()) * o.hairMm), turn = (rnd() - 0.5) * 2.6;
+      const back = o.tear ? gap * rnd() : o.band * rnd() ** 2, long = Math.min(o.hairMax, -Math.log(1 - 0.999 * rnd()) * o.hairMm), turn = (rnd() - 0.5) * 2.6;
       const ca = Math.cos(turn), sa = Math.sin(turn);
-      hair(hairs, m[0] - m[3] * back, m[1] - m[4] * back, m[2] + (back > 0 ? 0.006 : 0), m[3] * ca - m[4] * sa, m[3] * sa + m[4] * ca, long, o.hairR * (0.7 + 0.6 * rnd()), rnd);
+      hair(hairs, m[0] - m[3] * back, m[1] - m[4] * back, (o.tear && back > 0 ? mix(a, d, 2, 0.5) + o.tear.thick * (wedge(gap, back) - wedge(gap, 0)) + 0.004 : m[2] + (back > 0 ? 0.006 : 0)), m[3] * ca - m[4] * sa, m[3] * sa + m[4] * ca, long, o.hairR * (0.7 + 0.6 * rnd()), rnd);
+    }
+    // shreds that lie on the band: bundles, thicker and longer than what stands out, every way but mostly the way it was pulled
+    for (strewn += o.tear ? len * gap * SHREDS : 0; strewn >= 1; strewn--) {
+      where(rnd(), 0.5, m);
+      const back = gap * rnd(), long = Math.min(0.9, 0.09 - 0.17 * Math.log(1 - 0.999 * rnd())), turn = (rnd() - 0.5) * Math.PI * (rnd() < 0.5 ? 0.9 : 2);
+      const ca = Math.cos(turn), sa = Math.sin(turn);
+      hair(hairs, m[0] - m[3] * back, m[1] - m[4] * back, mix(a, d, 2, 0.5) + o.tear!.thick * (wedge(gap, back) - wedge(gap, 0) + 0.05) + 0.006, m[3] * ca - m[4] * sa, m[3] * sa + m[4] * ca, long, 0.006 + 0.008 * rnd() ** 2, rnd);
     }
   }
   return { side: side.mesh(), hairs: hairs.i.length ? hairs.mesh() : null };

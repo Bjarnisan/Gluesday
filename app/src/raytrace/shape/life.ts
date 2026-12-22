@@ -14,6 +14,7 @@ import { glueCockleFactor } from '../../glue/glueMap';
 import type { PhotoShape } from '../../three/scene3d/photo';
 import { cardSheet } from '../../sheet/card';
 import { bentTip, cardOutline, wearOf } from './outline';
+import { tearOf } from './tear';
 import { hashSeed, mulberry32 } from '../../util/random';
 
 /** By level: Daycare, Kindergarten, Weekend crafter, Master, God-like. God-like is laid by a perfect hand, but it is still paper. */
@@ -96,7 +97,7 @@ const PEEL = 0.075, CURL_MM = 48;
 const HIGHEST_MM = 1.1;
 
 export const LIFE: PhotoShape = {
-  key: 'life9',
+  key: 'life10',
   cellMm: 0.2,
   // (the one sheet of all render modes; it takes the place of the scene's own small bow)
   bow(project, W, H) {
@@ -105,6 +106,7 @@ export const LIFE: PhotoShape = {
   },
   rimMm: 0.22,
   rim: (skill, d) => 1 - (0.12 + 0.12 * Math.min(1, messOf(skill))) * Math.max(0, 1 - d / 0.22),
+  tear: tearOf,
   tape(l) {
     const seed = hashSeed(l.seed, 'tape-life'), rnd = mulberry32(seed), messy = messOf(l.laid?.skill ?? 0.5), half = l.lengthMm / 2, wide = l.widthMm / 2;
     // a hand lays a strip with a few pinched wrinkles across it and some trapped air; its ends do not lie down quite

@@ -5,6 +5,15 @@
 import type { BuiltPiece } from '../../build/types';
 import type { Project, TapeLayer } from '../../model/types';
 
+/** A torn edge as a shape, at sheet mm. */
+export interface Tear {
+  /** What is left of the sheet's thickness there, as a share. */
+  share(u: number, v: number): number;
+  /** Where the mesh needs to be this fine to show it. */
+  fine(u: number, v: number): boolean;
+  fineMm: number;
+}
+
 export interface PhotoShape {
   /** Part of every mesh key. */
   key: string;
@@ -15,6 +24,8 @@ export interface PhotoShape {
   /** Thickness of a cut sheet at so far from its edge, as a share: the blades squeeze the rim. `rimMm`: that wide. */
   rimMm: number;
   rim(skill: number, edgeMm: number): number;
+  /** The torn edge of a piece. `field`: a channel of its fields at sheet mm; `mm`: per texel. */
+  tear(field: (ch: number, u: number, v: number) => number, mm: number, seed: number): Tear;
   /** Height of a strip of tape over what carries it: u along it, v across, mm. */
   tape(l: TapeLayer): (u: number, v: number, edgeMm: number) => number;
   /** Height (mm, never below 0) a piece rises over what carries it, at sheet mm (u right, v up) and its distance to the outline. */

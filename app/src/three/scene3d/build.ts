@@ -36,7 +36,7 @@ import { glueSolids, isSolidGlue, raiseGround, type GlueSite } from './glue';
 import { craftSolids, raiseOnCraft, type CraftSite } from './craft';
 import { prisms, type Block } from './solids';
 import { cleanRings, clipRing, triangulateSheet, type Tri2D } from './triangulate';
-import type { PhotoShape } from './photo';
+import type { PhotoShape, Tear } from './photo';
 import type { AreaLight3D, Decal, Ink3D, Mesh3D, Scene3D, Sheet3D, SheetMaterial, Solid3D } from './types';
 
 /** Height (mm) of a fully lifted corner (fields.A = 1), as the standard renderer lights it. */
@@ -121,7 +121,9 @@ interface SheetSpec {
   uvScale: [number, number];
   /** Grain direction in sheet mm (radians). */
   grain: number;
-  thickness: (edgeMm: number) => number;
+  /** At so far from the edge, and at sheet mm (a torn edge in a final picture is another one at every spot). */
+  thickness: (edgeMm: number, u?: number, v?: number) => number;
+  tear?: Tear;
   /** How it bends: PaperType.stiffness; height (mm) and length of its slow wave; extra height at sheet mm. */
   stiffness: number;
   wave: number;
@@ -187,7 +189,7 @@ function sheetMesh(tri: Tri2D, s: SheetSpec, bottom: Grid | number): Mesh3D {
     const X = F.a * u + F.c * v + F.e, Y = F.b * u + F.d * v + F.f;
     const d = onRim[i] ? 0 : Math.max(0, s.edge(u, v));
     const z = zAt(X, Y);
-    position.set([X + F.a * inX[i] + F.c * inY[i], Y + F.b * inX[i] + F.d * inY[i], z + s.thickness(d)], 3 * i);
+    position.set([X + F.a * inX[i] + F.c * inY[i], Y + F.b * inX[i] + F.d * inY[i], z + s.thickness(d, u, v)], 3 * i);
     position.set([X, Y, z], 3 * (n + i));
     let gx = 0, gy = 0;
     if (typeof bottom !== 'number') {
@@ -196,7 +198,12 @@ function sheetMesh(tri: Tri2D, s: SheetSpec, bottom: Grid | number): Mesh3D {
     }
     let l = 1 / Math.hypot(gx, gy, 1);
     normal.set([gx * l, gy * l, -l], 3 * (n + i));
-    if (taper) {
+    if (s.tear) {
+      const h = 0.05, t = s.thickness(100), tu = (t * (s.tear.share(u + h, v) - s.tear.share(u - h, v))) / (2 * h), tv = (t * (s.tear.share(u, v + h) - s.tear.share(u, v - h))) / (2 * h);
+      gx += F.a * tu + F.c * tv;
+      gy += F.b * tu + F.d * tv;
+      l = 1 / Math.hypot(gx, gy, 1);
+    } else if (taper) {
       // the torn bevel tilts the face: slope of the thickness along the way in from the edge
       const gu = (s.edge(u + H, v) - s.edge(u - H, v)) / (2 * H), gv = (s.edge(u, v + H) - s.edge(u, v - H)) / (2 * H);
       const st = (s.thickness(d + H) - s.thickness(Math.max(0, d - H))) / (d < H ? H + d : 2 * H);
@@ -505,7 +512,7 @@ export class SceneBuilder {
     const hit = this.tris.get(spec.id), key = `${spec.outlineKey}${this.photo ? `|${this.photo.key}` : ''}`;
     if (hit && hit.key === key) return hit.value;
     this.stats.triangulated++;
-    const value = triangulateSheet(cleanRings(spec.rings, OUTLINE_EPS_MM), spec.spacing, spec.edge, this.photo && (spec.kind === 'paper' || spec.kind === 'flap') ? this.photo.rimMm : 0);
+    const value = triangulateSheet(cleanRings(spec.rings, OUTLINE_EPS_MM), spec.spacing, spec.edge, this.photo && (spec.kind === 'paper' || spec.kind === 'flap') ? this.photo.rimMm : 0, spec.tear && { mm: spec.tear.fineMm, at: spec.tear.fine });
     this.tris.set(spec.id, { key, value });
     return value;
   }
@@ -569,7 +576,7 @@ export class SceneBuilder {
     for (let j = 0; j < b.h; j++)
       for (let i = 0; i < b.w; i++) {
         const [u, v] = toSheet(F, b.x0 + i * b.cell, b.y0 + j * b.cell);
-        top.z[j * b.w + i] = b.z[j * b.w + i] + spec.thickness(Math.max(0, spec.edge(u, v)));
+        top.z[j * b.w + i] = b.z[j * b.w + i] + spec.thickness(Math.max(0, spec.edge(u, v)), u, v);
       }
     // each pad stands on the highest paper under it and ends a hair below the sheet
     const blocks: Block[] = [];
@@ -689,7 +696,8 @@ export class SceneBuilder {
     const torn = look.cut.tool === 'torn';
     const band = torn ? tornBand(paper) : 0;
     // torn paper thins out towards the edge: fibres pull out of the sheet instead of ending in a wall
-    const thickness = torn ? (d: number) => thick * (0.22 + 0.78 * smooth(0, band, d)) : this.photo ? (d: number) => thick * this.photo!.rim(look.cut.skill, d) : () => thick;
+    const tear = torn && this.photo ? this.photo.tear((ch, u, v) => fieldAt(piece, ch, u / F.sx, -v / F.sy), Math.sqrt(F.sx * F.sy), hashSeed(piece.seed, piece.key, 'tear')) : undefined;
+    const thickness = tear ? (_: number, u?: number, v?: number) => (u === undefined ? thick : thick * tear.share(u, v!)) : torn ? (d: number) => thick * (0.22 + 0.78 * smooth(0, band, d)) : this.photo ? (d: number) => thick * this.photo!.rim(look.cut.skill, d) : () => thick;
     const mm = Math.sqrt(F.sx * F.sy);
     const toMm = (r: readonly (readonly number[])[], ox: number, oy: number): Ring => r.map(([x, y]) => [(x - ox) * F.sx, -(y - oy) * F.sy]);
     const id = `${rl.layer.id}/${piece.key}`;
@@ -706,7 +714,7 @@ export class SceneBuilder {
       // a blade or a tear never leaves a square wall: scissors squeeze it, about a third of the thickness
       bevel: torn ? 0 : Math.min(0.1, 0.45 * thick),
     };
-    const base = { ...bends, layerId: rl.layer.id, piece, frame: F, uvScale: [1 / (piece.width * F.sx), 1 / (piece.height * F.sy)] as [number, number], grain, thickness, spacing };
+    const base = { ...bends, layerId: rl.layer.id, piece, frame: F, uvScale: [1 / (piece.width * F.sx), 1 / (piece.height * F.sy)] as [number, number], grain, thickness, tear, spacing };
     // the card's edge trims what hangs over it
     let rings = piece.rings.filter((r) => r.length > 2).map((r) => toMm(r, piece.x, piece.y));
     const { clipped, key: clipKey } = trim(rings, F, W, H);
@@ -722,7 +730,7 @@ export class SceneBuilder {
     if (look.paper.clearFilm) {
       // see-through film, ink and air bubbles under it: a picture on a real sheet with the outline of the sticker
       const spec: SheetSpec = {
-        ...base, id, kind: 'paper', rings, outlineKey: shape, edge, thickness: () => STICKER_MM, stiffness: 0.12, wave: 0.02, bevel: 0,
+        ...base, id, kind: 'paper', rings, outlineKey: shape, edge, thickness: () => STICKER_MM, tear: undefined, stiffness: 0.12, wave: 0.02, bevel: 0,
         decal: { what: 'flat', rect: [0, 0, 1, 1], opacity: rl.layer.opacity ?? 1 },
       };
       const b = worldBox(spec);
