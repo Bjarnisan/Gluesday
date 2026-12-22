@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { packStroke } from '../../build/drawing';
 import { createProject, createShapeLayer, createTextLayer } from '../../model/factory';
 import { grainAngleFor } from '../../model/grain';
-import type { Project } from '../../model/types';
+import type { Layer, Project } from '../../model/types';
 import { chooseOutcome } from '../../fx/outcome';
 import { planPiece } from '../../fx/plan';
 import { tearOf } from '../../fx/tear';
@@ -59,7 +59,7 @@ describe('a torn piece on the desk', () => {
       expect(area(event)).toBeCloseTo(ringArea(planned(p, 'small').parts[0].outline), -2);
       const [scrap] = deskScene(next).scraps.filter((s) => s.kind === 'piece');
       expect(scrap.rip?.length).toBeGreaterThan(0);
-      expect(normalizeDesk(next.desk)?.events).toContainEqual(event);
+      expect(normalizeDesk(next.desk, undefined, (l) => l as Layer)?.events).toContainEqual(event);
     });
   }
 
@@ -78,7 +78,7 @@ describe('a torn piece on the desk', () => {
       expect(event.flip).toBe(true);
       expect(event.ink).toHaveLength(1);
       expect(area(event) / areaOf(describePiece(p, { ...l, cutScale: undefined } as never)!.out)).toBeGreaterThan(0.9); // (at most a bite short)
-      expect(normalizeDesk(next.desk)?.events).toContainEqual(event);
+      expect(normalizeDesk(next.desk, undefined, (l) => l as Layer)?.events).toContainEqual(event);
       for (const s of deskScene(next).scraps) {
         expect(s.faceDown).toBe(false);
         if (s.kind === 'piece' || s.kind === 'half') expect(s.ink).toEqual(event.ink);

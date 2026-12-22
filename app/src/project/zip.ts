@@ -37,6 +37,7 @@ import { normalizeBurn } from '../model/burn';
 import { normalizeSpill } from '../model/spill';
 import { CREASE_MIME, normalizeCrease } from '../crumple/record';
 import { normalizeDesk } from '../desk/log';
+import { normalizeFromDesk } from '../model/fromDesk';
 import { normalizePuppet } from '../puppet/model';
 import { normalizeDryFitMoves, recordedMoves, setRecordedMoves } from '../state/moveRecorder';
 import { DAMAGED_GROUPS_WARNING, groupsDamaged, normalizeGroups } from '../model/groupsHeal';
@@ -306,6 +307,11 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     else delete l.paintSubject;
   }
   delete l.photoAdjustBypass; // "Show original" is never a saved state
+  if (l.fromDesk !== undefined) {
+    const f = normalizeFromDesk(l.fromDesk);
+    if (f) l.fromDesk = f;
+    else delete l.fromDesk;
+  }
   if (l.burn !== undefined) {
     const b = normalizeBurn(l.burn);
     if (b) l.burn = b;
@@ -537,7 +543,9 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   const spill = normalizeSpill(json.spill);
   if (spill) p.spill = spill;
   // creases (crumple/record.ts): never trusted; without its sheet the card is smooth. A piece that fell off is read as a piece on the card is
-  const crease = normalizeCrease(json.crease, (id) => p.assets[id]?.kind === 'crease', (l) => normalizeProject({ ...json, crease: undefined, opening: undefined, desk: undefined, groups: undefined, peels: undefined, layers: [l] }, []).layers[0] ?? null);
+  // (a piece that is kept off the card, read by the same rules as one on it)
+  const readLayer = (l: unknown) => normalizeProject({ ...json, crease: undefined, opening: undefined, desk: undefined, groups: undefined, peels: undefined, layers: [l] }, []).layers[0] ?? null;
+  const crease = normalizeCrease(json.crease, (id) => p.assets[id]?.kind === 'crease', readLayer);
   if (crease) p.crease = crease;
   // scraps on the desk (desk/log.ts, DOC-201): never trusted; nothing valid leaves the key off
   if (isObj(json.opening)) p.opening = readOpening(p, json, json.opening, warnings, read);
@@ -553,7 +561,7 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   if (puppet) p.puppet = puppet;
   const advent = normalizeAdvent(json.advent, p.assets);
   if (advent) p.advent = advent;
-  const desk = normalizeDesk(json.desk, new Set(allLayers(p).map((l) => l.id)));
+  const desk = normalizeDesk(json.desk, new Set(allLayers(p).map((l) => l.id)), readLayer);
   if (desk) p.desk = desk;
   // dry-fit moves kept with the card (DOC-089): never trusted; none valid leaves the key off
   const dry = normalizeDryFitMoves(json.dryFitMoves);
@@ -684,7 +692,9 @@ function mergeObj<T extends object>(def: T, v: unknown): T {
 export function referencedAssetIds(p: Project): Set<ID> {
   const ids = new Set<ID>();
   for (const id of p.crease?.sheets ?? []) ids.add(id);
-  for (const l of [...allLayers(p), ...(p.crease?.fell ?? []).map((f) => f.layer)]) {
+  // (pieces on the desk can be fetched back: their pictures stay in the file until the desk is cleaned)
+  const onDesk = (p.desk?.events ?? []).flatMap((e) => (e.k === 'discard' && e.src ? [e.src] : []));
+  for (const l of [...allLayers(p), ...(p.crease?.fell ?? []).map((f) => f.layer), ...onDesk]) {
     if (l.kind === 'image') {
       ids.add(l.sourceAssetId);
       if (l.maskAssetId) ids.add(l.maskAssetId);

@@ -7475,6 +7475,14 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: G11 UI tests.
 - Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `app/src/desk/`, DeskLayer and DeskBroom mounted in `Viewport.tsx`; tests `desk/__tests__/{controls,motion,place,session,shapes}`. 
 
+**Owner, 22 Dec · Fetch a thrown-away piece back** — *Partly met* (owner: team/desk-scraps) · user (number to be given at merge)
+
+- "Should you be able to pick up pieces from the desk and use them again?" "Yes, as it lies there" ("Like a real desk. Torn stays torn").
+- A deleted piece is dragged from the desk back onto the card and glued down as it lay: turned as it lay, only the torn half or letter that was taken, a crumpled ball flattened with its creases. One undo step. Also from the broom and the desk's right-click menu ("Put back on the card: …"). Escape or letting go off the card leaves it.
+- The torn edge is the same on the desk and on the card: a pale core on a printed piece, hardly any rim on a piece that shows only its own colour (as the program's own tear cut draws it).
+- Check: `desk/__tests__/putBack.test.ts`; headless browser at 1440 (Daycare) and 1024 (Master), desk and card side by side.
+- Missing: not by dragging in 3D paper and Ray traced; offcuts, tape wads and backings cannot be taken; a half or a letter comes back without the pen lines drawn on the piece; creases are drawn on the piece, not simulated like the card's; pieces thrown away before this cannot be taken; the dents of pieces that lay on top are not kept; in the tilted views a fetched half shows no core along its tear.
+
 **DOC-206 · 'Scraps in the picture' toggle** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
 - Scraps are not in exports or captured photos by default; a per-card 'Scraps in the picture' toggle (Render tab, Camera > Table) turns the table on and widens the card framing margin so nearby scraps are in shot; surrounds without a table never show scraps.
