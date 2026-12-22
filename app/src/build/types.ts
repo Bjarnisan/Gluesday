@@ -73,6 +73,11 @@ export interface PieceSource {
    * one from paperSeed / seed.
    */
   grainAngle?: number;
+  /**
+   * A sheet that was folded and opened out again (snowflake/): creases every 30 degrees from (x, y) in mask px, out to
+   * `radius`; the paper rises towards the mountain folds by `lift` (share of the renderer's full lift) at the rim.
+   */
+  folds?: { x: number; y: number; radius: number; lift: number };
 }
 
 /** Output of a cut tool, in the same mask px coordinates as the source (may extend outside the mask bounds). */

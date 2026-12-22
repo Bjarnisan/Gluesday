@@ -35,6 +35,7 @@ export type DialogId =
   | null
   | 'new-project'
   | 'cutting-mat' // AI selection + cut workspace for an image
+  | 'snowflake' // fold, snip, unfold (snowflake/SnowflakeDialog)
   | 'generate' // local AI asset generation
   | 'export'
   | 'popup'

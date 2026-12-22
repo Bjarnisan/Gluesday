@@ -2,6 +2,7 @@
  * Kind-specific properties: lettering, paper shapes, tape, glue-brush layers, photo cut-outs.
  * OWNER: panels/viewport agent.
  */
+import { openSnowflake } from '../../snowflake/ops';
 import { useEffect, useRef, useState } from 'react';
 import type { Draft } from 'immer';
 import type { GlueLayer, ImageLayer, Layer, Project, ShapeLayer, TapeKind, TapeLayer, TextLayer } from '../../model/types';
@@ -353,6 +354,9 @@ export function ShapeProps(props: { project: Project; layer: ShapeLayer }) {
   return (
     <Section title="Paper shape" id="shape" level="simple" className="pp-shape">
       <Setting level="simple">
+      {layer.snow ? (
+        <Button icon="scissors" onClick={() => openSnowflake(layer.id)}>Snip it again</Button>
+      ) : (
       <ShapePicker
         value={layer.shape}
         render={(k) => (
@@ -363,6 +367,7 @@ export function ShapeProps(props: { project: Project; layer: ShapeLayer }) {
         gridClass="pp-shapes"
         before={layer.shape === 'polygon' ? ['polygon'] : []}
       />
+      )}
       </Setting>
       <Setting level="simple">
       <div className="pp-frow pp-tint">
