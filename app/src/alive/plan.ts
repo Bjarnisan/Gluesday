@@ -7,7 +7,8 @@
  */
 import { resolveLook } from '../model/look';
 import { groupIndex } from '../model/groups';
-import { capPeels, pieceFootprint } from '../model/peelMarks';
+import { capPeels } from '../model/peelMarks';
+import { tapedSets } from '../model/tapeHold';
 import { peelsOfEdit } from '../state/peel';
 import { storedMode } from '../state/mode';
 import type { GlueTypeId, ID, Layer, Project } from '../model/types';
@@ -36,29 +37,14 @@ export interface PieceInfo {
 
 export const isPiece = (l: Layer): boolean => l.kind === 'image' || l.kind === 'text' || l.kind === 'shape';
 
-/** Pieces a strip of tape lies on (by upright boxes of the pieces, along the strip's middle line). */
+/** Pieces that tape holds (model/tapeHold.ts), and whatever is grouped with them: a group does not come apart around them. */
 function tapedIds(p: Project): Set<ID> {
-  const out = new Set<ID>();
-  const mm = 25.4 / p.canvas.dpi;
   const gi = groupIndex(p);
-  p.layers.forEach((t, i) => {
-    if (t.kind !== 'tape' || !gi.visible(t)) return;
-    const c = Math.cos(t.transform.rotation), s = Math.sin(t.transform.rotation);
-    for (let f = -0.5; f <= 0.5; f += 0.05) {
-      const x = t.transform.x * mm + c * f * t.lengthMm * t.transform.scale;
-      const y = t.transform.y * mm + s * f * t.lengthMm * t.transform.scale;
-      for (let j = i - 1; j >= 0; j--) {
-        const l = p.layers[j];
-        const fp = isPiece(l) ? pieceFootprint(l, p.canvas.dpi) : null;
-        if (!fp) continue;
-        const dx = x - fp.x, dy = y - fp.y, k = Math.cos(fp.rotation), m = Math.sin(fp.rotation);
-        if (Math.abs(dx * k + dy * m) <= fp.w / 2 && Math.abs(dy * k - dx * m) <= fp.h / 2) out.add(l.id);
-      }
-    }
-  });
+  const out = new Set<ID>(tapedSets(p).flatMap((s) => s.pieces.map((l) => l.id)));
+  const groups = new Set([...out].flatMap((id) => gi.ancestors(id).at(-1) ?? []));
+  for (const l of p.layers) if (groups.has(gi.ancestors(l.id).at(-1)!)) out.add(l.id);
   return out;
 }
-
 /** The pieces on the card that are on screen, bottom first. */
 export function piecesOf(p: Project): PieceInfo[] {
   const gi = groupIndex(p);
