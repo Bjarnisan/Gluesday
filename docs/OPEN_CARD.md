@@ -34,6 +34,7 @@ Turning a page is not an undo step and does not make a saved card "changed".
 | colour of the face, printed picture and its framing | size, light, camera, style, skill and other piece defaults |
 
 A page not yet used has the paper's own colour; on dyed-through paper it has the card's colour.
+The style is the card's: changing it recolours every page and restyles their pieces, in one undo step.
 
 ## The fold
 
@@ -48,8 +49,10 @@ A page not yet used has the paper's own colour; on dyed-through paper it has the
 
 ## In the interface
 
-A card gets pages from Edit, or from the menu on the bare card: "Fold the card". Only then a small strip of four pages
-appears at the bottom of the card view. A single card shows nothing new.
+A card gets pages from the New card dialog ("Folding", single card by default), from Edit, or from the menu on the
+bare card: "Fold the card". Only then a small strip of four pages
+appears at the bottom of the card view, with a small real render of each page, made when the browser is idle. Fit
+leaves room for it. A single card shows nothing new.
 
 - Click a page to turn to it. PageUp and PageDown turn too.
 - A piece's menu has "Move to" and "Copy to" for the other three pages. The piece keeps its place on the page.
@@ -58,7 +61,9 @@ appears at the bottom of the card view. A single card shows nothing new.
 ## Export
 
 "Save every page" in the strip gives one zip: a PNG per page and the open spread (the two inside pages side by side, or
-one above the other, with the fold line). The Export dialog stays as it is and exports the open page. Anything else that
+one above the other, with the fold). The fold is a soft valley in one sheet (`ui/pages/foldLine.ts`): the side
+facing the lamp a little lighter, the other darker, a broken line of worn fibres at the bottom, more crooked for
+young hands. The Export dialog stays as it is and exports the open page. Anything else that
 needs a page calls `pageProject(project, page)`, which returns an ordinary single card.
 
 ## The 3D opening view (later, Three.js)
@@ -69,8 +74,7 @@ which panel.
 
 ## Known limits of this version
 
-- A change of style restyles lettering and the face colour of the open page only. Looks that follow the style, and the
-  paper, change on every page.
-- The pictures in the page strip are the schematic ones of the History tab, not real renders.
+- A crooked fold shows in the open spread only (off centre, askew, wavy). The spread's outer edges stay a rectangle:
+  closed edges that do not meet need the opening view.
 - The thumbnail of a saved file shows the page that was open.
 - The saved undo history grows faster on a card where you turn pages often.

@@ -9,6 +9,7 @@
  */
 import type { Draft } from 'immer';
 import type { Background } from '../model/types';
+import { allLayers, openPage, PAGE_IDS, pageContent, type PageContent, type PageId } from '../model/pages';
 import { useStore } from '../state/store';
 import { applyStyle, projectScene, styleScene } from '../model/factory';
 import { getStyle } from '../model/styles';
@@ -31,8 +32,18 @@ export function applyProjectStyle(id: string): boolean {
     return false;
   }
   const next = applyStyle(cur, style.id);
+  // a card that opens: the style is the card's, so every face takes its colour (the paper is one sheet already)
+  const parked: Partial<Record<PageId, PageContent>> = {};
+  if (cur.opening) {
+    for (const id of PAGE_IDS) {
+      if (id === openPage(cur)) continue;
+      const c = pageContent(cur, id);
+      parked[id] = { ...c, face: { ...c.face, color: next.background.color } };
+    }
+  }
   s.updateProject(
     (d) => {
+      if (d.opening) d.opening.parked = parked as Draft<typeof parked>;
       d.styleId = next.styleId;
       d.background = next.background as Draft<Background>;
       d.lighting = next.lighting;
@@ -40,7 +51,7 @@ export function applyProjectStyle(id: string): boolean {
     },
     { label: `Style: ${style.name}` },
   );
-  const overridden = cur.layers.filter((l) => Object.values(l.look).some((sec) => sec && Object.keys(sec).length)).length;
+  const overridden = allLayers(cur).filter((l) => Object.values(l.look).some((sec) => sec && Object.keys(sec).length)).length;
   // sections of the render environment set by hand (they stay). Old cards without a rig: their
   // lamp counts only when it was edited (an untouched one follows the style), and their paper look
   // (no handling marks) is not worth a mention.
