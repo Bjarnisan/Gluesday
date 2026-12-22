@@ -21,10 +21,10 @@ export function CandleSetting() {
         <Toggle label="Candle behind the card" checked={on} onChange={setCandle} hint="Turns the lamp off and lights a candle behind the card: thin paper glows, thick card stays dark, windows shine" />
         {thick && (
           <div className="cd-thick" data-testid="candle-thick">
-            <p className="pp-desc">{thinner ? 'This card is thick: the candle glows through it only faintly.' : 'Hardly any light comes through this card.'}</p>
+            <p className="pp-desc">{thinner ? 'This card is thick. A window lets the candle shine.' : 'Hardly any light comes through this card. A window lets the candle shine.'}</p>
             <div className="cd-two">
-              {thinner && <Button variant="primary" onClick={makeCardThin} title="Makes the card itself of thin office paper, in the same colour. The pieces on it stay as they are.">Use thinner paper</Button>}
-              <Button variant={thinner ? 'plain' : 'primary'} onClick={startWindow} title="Freehand cut: draw a loop on the card and it becomes a hole">Cut a window</Button>
+              <Button variant="primary" onClick={startWindow} title="Freehand cut: draw a loop on the card and it becomes a hole">Cut a window</Button>
+              {thinner && <Button variant="plain" onClick={makeCardThin} title="Makes the card itself of thin office paper, in the same colour. The pieces on it stay as they are.">Use thinner paper</Button>}
             </div>
           </div>
         )}

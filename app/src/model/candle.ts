@@ -51,6 +51,9 @@ export function cardThrough(p: Pick<Project, 'background'>, as?: PaperTypeId): n
   return T * Math.pow(Math.min(1, (HEX.test(c) ? lum(c) : 1) / 0.9), dyePower);
 }
 
+/** The same card with the candle out: for a picture that is taken under a lamp (the films, the card in fifty years). */
+export const candleOut = <P extends Pick<Project, 'candle'>>(p: P): P => (p.candle?.on ? { ...p, candle: { ...p.candle, on: false } } : p);
+
 /** Does this card need the candle's drawing code at all? */
 export const needsCandle = (p: Pick<Project, 'candle' | 'layers'>): boolean => candleLit(p) || p.layers.some((l) => isWindow(l) || isBehind(l));
 

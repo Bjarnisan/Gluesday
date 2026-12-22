@@ -19,7 +19,7 @@ import { bounds, pointInRings } from '../../geometry';
 import { nightExposure } from '../pass';
 import { TISSUE_MAX_MM, tissueRings } from '../tissue';
 import { sheetTransmittance } from '../../model/papers';
-import { cardThrough } from '../../model/candle';
+import { candleOut, cardThrough } from '../../model/candle';
 
 const st = () => useStore.getState();
 const card = (...layers: Layer[]): Project => ({ ...createProject(), layers });
@@ -118,6 +118,14 @@ describe('the scrap of tissue behind a window', () => {
     expect(spread(1)).toBeLessThan(0.4);
     expect(spread(0)).toBeGreaterThan(1.5);
   });
+});
+
+it('films and the card in fifty years are photographed with the candle out, and an ordinary card is not touched', () => {
+  const p = card(shape());
+  expect(candleOut(p)).toBe(p);
+  const lit = { ...p, candle: { v: 1 as const, on: true, light: 0.7 } };
+  expect(candleOut(lit).candle).toEqual({ v: 1, on: false, light: 0.7 });
+  expect(lit.candle.on).toBe(true);
 });
 
 describe('the flame', () => {

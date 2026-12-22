@@ -14,6 +14,7 @@ import { groupIndex } from '../model/groups';
 import { resolveLook } from '../model/look';
 import type { Layer, Project } from '../model/types';
 import { mat3Apply, type Mat3 } from '../render/glkit';
+import { candleOut } from '../model/candle';
 import type { RenderInput, RenderLayer } from '../render/contracts';
 import { resolvePrintMode } from '../render/Renderer';
 import { getPaperType } from '../model/papers';
@@ -43,7 +44,7 @@ function drawEngine(): { get: () => Promise<Engine>; dispose: () => void } {
 /** The card with nothing photographed about it: its own light, no camera look, no table. */
 function flatCard(p: Project): Project {
   const capture = captureFor('clean', { clean: { vignette: 0, grain: 0 }, whiteBalance: 'mood', seed: resolveCapture(p.finish).seed });
-  return { ...p, finish: withCapture({ ...p.finish, showSurface: false }, capture) };
+  return { ...candleOut(p), finish: withCapture({ ...p.finish, showSurface: false }, capture) };
 }
 
 // ---- patches: a small mask (and colour) somewhere on the card ------------------------------------

@@ -746,11 +746,13 @@ creates the rig in that same step. Opening the tab starts compiling the idle cap
 What is kept (`model/candle.ts`): `Project.candle` (`v`, `on`, `light`), `ShapeLayer.window` (`v`, `tissue`: a colour, or null for an open hole) and `behind` on a piece glued behind the card. A card without any of them has none of the keys.
 
 - `Engine.renderInput` takes windows and secrets out of `layers` and hands them over as `RenderInput.candle`. The three renderers therefore draw the card as always, and `Renderer.sceneAndCandle` draws the light and the holes over the result (`candle/pass.ts`, loaded on first use). Without a candle, a window or a secret the field is absent and nothing extra runs.
-- How much light a sheet lets through is one table for all three renderers and the candle: `model/transmission.ts`.
+- How much light a sheet lets through is one table for all three renderers, the foam pads and the candle: `sheetTransmittance` in `model/papers.ts`. `model/transmission.ts` adds what only a light behind needs (colour, clouds, tape, glue).
+- The night camera (`nightExposure`) exposes up to 2.5 times longer for a card that lets little light through (`cardThrough`). Bright parts keep their exposure.
+- Glue is drawn from its own stroke maps (`glue/strokes.ts`), so brush marks and ridges show. The tissue behind a window (`candle/tissue.ts`) is the hole made 5 to 10 mm larger and cut with the scissors code at the window's skill.
 - The flame (`candle/flame.ts`) is a calm 12 s loop at 15 frames a second. A flicker repeats only the last pass. It stops in a hidden tab, for reduced motion, during a drag and after 60 s without input.
 - "Look behind the card" (`ui.behindView`) shows the front as a ghost and the secrets on top, not mirrored. Picking follows it (`inView`).
-- Print copies (`export/choices.ts`) put the candle out and set `print`: windows are white with a cut line. `candle/film.ts` makes the film of one loop.
-- Not covered: the tilted view and the folded card standing open show neither candle nor windows; glitter does not block the light; glue is drawn as plain strokes in the light.
+- Print copies (`export/choices.ts`) put the candle out and set `print`: windows are white with a cut line. `candle/film.ts` makes the film of one loop; the send dialog offers it while the candle is lit. The other films and the card in fifty years are photographed under a lamp, with the candle out (`candleOut`).
+- Not covered: the tilted view and the folded card standing open show neither candle nor windows; glitter does not block the light.
 
 ### 7.6 Zoom and texture classes
 
