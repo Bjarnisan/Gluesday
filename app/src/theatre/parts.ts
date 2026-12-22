@@ -79,6 +79,34 @@ const trace = (g: CanvasRenderingContext2D, rings: Ring[]): void => {
   }
 };
 
+/**
+ * A greeting's letter on a slightly bigger piece of cream paper, so that it reads against the red curtain whatever colour
+ * it was cut from.
+ */
+function letterOf(render: CanvasImageSource, k: number, ring: Ring[]): Picture | null {
+  const b = boxOf(ring);
+  const rim = Math.min(1.3, 0.14 * (b.y1 - b.y0));
+  const grown = { x0: b.x0 - rim, y0: b.y0 - rim, x1: b.x1 + rim, y1: b.y1 + rim };
+  const cut = cutOut(render, k, grown, (g) => {
+    trace(g, ring);
+    g.lineWidth = 2 * rim;
+    g.lineJoin = 'round';
+    g.stroke();
+    g.fill('evenodd');
+  });
+  if (!cut) return null;
+  const g = cut.image.getContext('2d')!;
+  g.globalCompositeOperation = 'source-in';
+  g.fillStyle = '#f4efe2';
+  g.fillRect(0, 0, cut.image.width, cut.image.height);
+  g.globalCompositeOperation = 'source-over';
+  g.setTransform(k, 0, 0, k, -cut.box.x0 * k, -cut.box.y0 * k);
+  trace(g, ring);
+  g.clip('evenodd');
+  g.drawImage(render, 0, 0, (render as ImageBitmap).width / k, (render as ImageBitmap).height / k);
+  return cut;
+}
+
 /** Cuts `render` along the mask drawn by `paint` (both in card mm over `box`); the outline is read back off the mask. */
 function cutOut(render: CanvasImageSource, k: number, box: Unit['box'], paint: (g: CanvasRenderingContext2D, mask: HTMLCanvasElement) => void): Picture | null {
   const m = 1.5;
@@ -234,7 +262,7 @@ export async function readCard(project: Project, signal?: AbortSignal): Promise<
         const each = pieceRings.get(l.id);
         if (each && !l.written) {
           for (const piece of each) {
-            const cut = cutOut(shot, k, boxOf(piece), (g) => (trace(g, piece), g.fill('evenodd')));
+            const cut = letterOf(shot, k, piece);
             if (cut) letters.push({ ...cut, unit: unit.id });
           }
         } else {
