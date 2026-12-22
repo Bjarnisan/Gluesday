@@ -9,7 +9,7 @@ import { groupIndex } from '../model/groups';
 import type { ID, Layer, Project, Transform } from '../model/types';
 import type { Desk, DeskEvent } from '../desk/types';
 
-export const FPS = 10;
+export const FPS = 12;
 export const INTRO_POSES = 6;
 export const END_POSES = 24;
 
@@ -24,7 +24,8 @@ export interface FilmItem {
   gone: number;
 }
 
-export type BeatKind = 'add' | 'move' | 'remove';
+/** 'retext' = the words of a lettering layer are changed (only with mistakes shown). */
+export type BeatKind = 'add' | 'move' | 'remove' | 'retext';
 export interface Beat {
   kind: BeatKind;
   ids: ID[];
@@ -38,7 +39,9 @@ export interface Script {
   items: FilmItem[];
   beats: Beat[];
   /** The card with these pieces on it. `moved` = pieces still at their first place; `binned` = mistakes already taken off. */
-  state: (present: ReadonlySet<ID>, unmoved: ReadonlySet<ID>, binned: ReadonlySet<ID>) => Project;
+  state: (present: ReadonlySet<ID>, unmoved: ReadonlySet<ID>, binned: ReadonlySet<ID>, stale?: ReadonlySet<ID>) => Project;
+  /** Lettering with a retext beat: it starts with its earlier words. */
+  rewrites: ID[];
   /** Pieces that lie on the card before the first beat (left out of the story). */
   startWith: ID[];
   /** Pieces with a move beat: they start at their first place. */
@@ -55,9 +58,42 @@ export interface ScriptOptions {
 
 const NAMES: Record<Layer['kind'], string> = { image: 'Photo', text: 'Lettering', shape: 'Shape', tape: 'Tape', glue: 'Glue', glitter: 'Glitter', craft: 'Craft box' };
 
-export const poseCost = (beat: Pick<Beat, 'kind' | 'style'>, first: Layer): number => {
+/** Frames from the hand taking a piece of a row to the piece lying glued on its spot. */
+export const LAND = 3;
+
+/** Cut-out lettering is put down letter by letter (words that are written by hand are not pieces). */
+export const inLetters = (l: Layer): boolean => l.kind === 'text' && !(l as { written?: unknown }).written;
+
+export interface Row {
+  /** Frames before the first piece is taken: the sheet comes and is cut. */
+  lead: number;
+  /** The frame (after the lead) at which the hand takes each piece. */
+  starts: number[];
+  /** Frames after the lead until the last piece lies. */
+  frames: number;
+}
+
+/**
+ * Pieces laid in a row: the first ones one at a time, then faster and faster, several to a frame in a long text. Lead
+ * included, a word of nine takes 1.5 s and nothing takes more than 2.5 s. `quick` = a step that only gets little time.
+ */
+export function rowPlan(n: number, quick = false, sheet = !quick): Row {
+  const window = n > 1 ? Math.min(quick ? 7 : 23, Math.round((n - 1) * 1.4)) : 0;
+  const starts = Array.from({ length: n }, (_, i) => (i ? Math.round(window * (i / (n - 1)) ** 0.6) : 0));
+  return { lead: sheet ? 3 : 0, starts, frames: window + LAND + 1 };
+}
+
+const letters = (l: Layer): number => (l.kind === 'text' ? l.text.replace(/\s/g, '').length : 1);
+
+export const poseCost = (beat: Pick<Beat, 'kind' | 'style'> & Partial<Pick<Beat, 'ids'>>, first: Layer): number => {
   if (beat.kind === 'move') return 7;
+  if (beat.kind === 'retext') return 24;
   if (beat.kind === 'remove') return beat.style === 'full' ? 13 : 8;
+  const many = beat.ids?.length ?? 1;
+  if (inLetters(first) || (many > 1 && beat.style === 'full')) {
+    const r = rowPlan(Math.max(many, letters(first)), beat.style === 'short', beat.style === 'full' && many === 1);
+    return r.lead + r.frames;
+  }
   if (beat.style === 'short') return 5;
   if (first.kind === 'glue') return 9;
   if (first.kind === 'glitter') return 9;
@@ -116,6 +152,8 @@ export function filmScript(history: readonly Project[], o: ScriptOptions = {}): 
 
   let beats: Beat[] = [];
   const movers: ID[] = [];
+  // earlier words of a lettering layer (an earlier picture of a piece: only with mistakes on)
+  const earlier = new Map<ID, Layer>();
   const far = final.canvas.widthPx * 0.03;
   for (const it of used) {
     // (a button or a bit of yarn is not cut from a sheet: it is only carried in)
@@ -124,6 +162,16 @@ export function filmScript(history: readonly Project[], o: ScriptOptions = {}): 
     if (it.mistake) beats.push({ kind: 'remove', ids: it.ids, style, at: it.gone });
     else if (it.ids.length === 1) {
       const id = it.ids[0];
+      const now = finals.get(id)!;
+      if (o.mistakes && inLetters(now) && now.kind === 'text') {
+        let at = 0;
+        same.forEach((p, i) => {
+          const l = p.layers.find((x) => x.id === id);
+          // (a beginning of the final words is only typing in progress)
+          if (l?.kind === 'text' && l.text.trim() && !now.text.startsWith(l.text)) (earlier.set(id, l), (at = i + 1));
+        });
+        if (at) beats.push({ kind: 'retext', ids: it.ids, style: 'full', at });
+      }
       const a = born.get(id)!.first.transform, z = finals.get(id)!.transform;
       if (Math.hypot(a.x - z.x, a.y - z.y) > far) {
         let at = it.at;
@@ -136,13 +184,13 @@ export function filmScript(history: readonly Project[], o: ScriptOptions = {}): 
       }
     }
   }
-  const order: Record<BeatKind, number> = { remove: 0, add: 1, move: 2 };
+  const order: Record<BeatKind, number> = { remove: 0, add: 1, retext: 2, move: 3 };
   beats.sort((a, b) => a.at - b.at || order[a.kind] - order[b.kind]);
 
   // fit into the time: the less important pieces only get carried in, then several at once
   const room = (o.seconds ?? 20) * FPS - INTRO_POSES - END_POSES;
   const total = (): number => beats.reduce((n, b) => n + poseCost(b, layer(b.ids[0])), 0);
-  const demote = beats.filter((b) => b.kind !== 'move').slice(1).sort((a, b) => rank(layer(a.ids[0])) - rank(layer(b.ids[0])));
+  const demote = beats.filter((b) => b.kind === 'add' || b.kind === 'remove').slice(1).sort((a, b) => rank(layer(a.ids[0])) - rank(layer(b.ids[0])));
   for (const b of demote) {
     if (total() <= room) break;
     b.style = 'short';
@@ -168,9 +216,10 @@ export function filmScript(history: readonly Project[], o: ScriptOptions = {}): 
   }
 
   const events = final.desk?.events ?? [];
-  const state = (present: ReadonlySet<ID>, unmoved: ReadonlySet<ID>, binned: ReadonlySet<ID>): Project => {
+  const state = (present: ReadonlySet<ID>, unmoved: ReadonlySet<ID>, binned: ReadonlySet<ID>, stale?: ReadonlySet<ID>): Project => {
     const layers: Layer[] = final.layers
       .filter((l) => present.has(l.id) && finals.has(l.id))
+      .map((l) => (stale?.has(l.id) && earlier.has(l.id) ? { ...earlier.get(l.id)!, transform: l.transform } : l))
       .map((l) => (unmoved.has(l.id) ? { ...l, transform: born.get(l.id)!.first.transform as Transform } : l));
     for (const id of present) {
       if (inFinal.has(id)) continue;
@@ -197,5 +246,5 @@ export function filmScript(history: readonly Project[], o: ScriptOptions = {}): 
     return card;
   };
 
-  return { items, beats, state, startWith, movers, layer };
+  return { items, beats, state, startWith, movers, rewrites: [...earlier.keys()], layer };
 }

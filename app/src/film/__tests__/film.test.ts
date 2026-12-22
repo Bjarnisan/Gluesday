@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Project } from '../../model/types';
 import { writeMp4 } from '../mp4';
-import { END_POSES, FPS, filmScript, INTRO_POSES, poseCost } from '../plan';
+import { END_POSES, FPS, filmScript, inLetters, INTRO_POSES, LAND, poseCost, rowPlan } from '../plan';
 import { writeWebm } from '../webm';
 
 const layer = (id: string, x = 500, more: object = {}) => ({ id, kind: 'shape', name: id, visible: true, transform: { x, y: 0, rotation: 0, scale: 1 }, ...more });
@@ -50,6 +50,37 @@ describe('film script', () => {
     const poses = s.beats.reduce((n, x) => n + poseCost(x, s.layer(x.ids[0])), INTRO_POSES + END_POSES);
     expect(poses).toBeLessThanOrEqual(21 * FPS);
     expect(s.beats.flatMap((x) => x.ids).sort()).toEqual(many.map((l) => l.id).sort());
+  });
+});
+
+describe('rows of letters', () => {
+  it('lays a word of nine in 1 to 1.5 s and a long text in at most 2.5 s', () => {
+    const took = (n: number) => (rowPlan(n).lead + rowPlan(n).frames) / FPS;
+    expect(took(9)).toBeGreaterThanOrEqual(1);
+    expect(took(9)).toBeLessThanOrEqual(1.5);
+    for (const n of [1, 2, 24, 60, 300]) expect(took(n)).toBeLessThanOrEqual(2.5);
+  });
+  it('takes every letter once, faster and faster, and leaves time for the last to lie', () => {
+    const r = rowPlan(9);
+    const gaps = r.starts.slice(1).map((s, i) => s - r.starts[i]);
+    expect(r.starts).toHaveLength(9);
+    expect(gaps[0]).toBeGreaterThan(gaps[gaps.length - 1]);
+    gaps.forEach((g, i) => i && expect(g).toBeLessThanOrEqual(gaps[i - 1]));
+    expect(r.frames).toBe(r.starts[8] + LAND + 1);
+  });
+  const word = (text: string, more: object = {}) => ({ ...layer('t'), kind: 'text', text, ...more }) as unknown as ReturnType<typeof layer>;
+  it('costs lettering by its letters and leaves hand written words alone', () => {
+    expect(poseCost({ kind: 'add', style: 'full', ids: ['t'] }, word('MERRY XMAS') as never)).toBe(18);
+    expect(inLetters(word('hi', { written: {} }) as never)).toBe(false);
+  });
+  it('shows changed words only with mistakes on, and not for typing', () => {
+    const history = [card([]), card([word('MER')]), card([word('MERRY')]), card([word('MERRY')]), card([word('MARRY')])];
+    expect(kinds(filmScript(history))).toEqual(['add t']);
+    const s = filmScript(history, { mistakes: true });
+    expect(kinds(s)).toEqual(['add t', 'retext t']);
+    const textAt = (stale: string[]) => (s.state(new Set(['t']), new Set(), new Set(), new Set(stale)).layers[0] as { text?: string }).text;
+    expect([textAt(['t']), textAt([])]).toEqual(['MERRY', 'MARRY']);
+    expect(filmScript(history.slice(0, 3), { mistakes: true }).rewrites).toEqual([]);
   });
 });
 
