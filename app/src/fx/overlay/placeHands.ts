@@ -58,7 +58,7 @@ export class BringingHand {
   /** So much further out than the hand alone, so that a big piece starts out of view too. */
   private readonly ahead: number;
 
-  constructor(private readonly who: Who, private readonly room: Room, private readonly things: Coming[]) {
+  constructor(private readonly who: Who, private readonly room: Room, private readonly things: Coming[], private readonly there = false) {
     this.overMs = Math.max(...things.map((t) => t.startMs + t.ms));
     const one = things[0];
     this.endMs = (this.single && one.how === 'drop' ? one.startMs : this.overMs) + GO_MS;
@@ -85,7 +85,7 @@ export class BringingHand {
 
   /** How far off its way the piece still is, because the hand that has it is only just coming. */
   shift(t: number): Pt {
-    if (!this.carries) return [0, 0];
+    if (!this.carries || this.there) return [0, 0];
     const s = this.things[0].startMs, away = awayAt(t - (s - COME_MS), COME_MS, Infinity, 1);
     if (away <= 0) return [0, 0];
     const arm = armAt(this.grip, this.room, this.who.left), d = away * (arm.gone + this.ahead);

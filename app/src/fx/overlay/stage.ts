@@ -20,6 +20,9 @@ import type { Eye } from '../../ui/pages/card3d/project';
 import { cssOf, groundOf, laidFlat, riseOf, type Ground } from './ground';
 import { lightVector, Painter, Pictures } from './paint';
 import { dryRing, PICK_CAP_MS, pickMs, tuftSprite, type CraftPlay } from './pickOff';
+import { handsWanted } from '../../hands/settings';
+import { lazyHands, roomOf, whose } from '../../hands/who';
+import type { LeaveHands } from './leaveHands';
 import { patchOf, ringsPath, spriteOf, takeShot, type Canvas, type PrintSource, type Sprite, type View } from './sprites';
 
 /** A layer on the card as one or more cut pieces (each letter of a word is one), card mm. */
@@ -52,6 +55,9 @@ export interface StageHost {
   now(): number;
   raf(fn: () => void): number;
 }
+
+/** View > Show hands: loaded when it is on, never otherwise. */
+export const leaveHands = lazyHands(() => import('./leaveHands'));
 
 const MM_IN = 25.4;
 /** The old frame gives way to the new one under a leaving piece. */
@@ -119,6 +125,9 @@ interface Leave {
   capMs: number;
   /** The engine has drawn the card without the pieces: when. */
   t0: number | null;
+  /** With hands: they come first (`leadMs` before the paper moves) and are the last to go. */
+  leadMs: number;
+  hands?: LeaveHands | null;
   /** Set by a later delete: from `at` on, when it was `t` ms along, it runs `rate` times as fast. */
   hurry?: { at: number; t: number; rate: number };
   /** Tilted: landed, and lying there until the picture has the scraps: since when, and for how many frames. */
@@ -148,6 +157,8 @@ export class OverlayStage implements Stage {
   private lastReal = 0;
   /** The tilted view: the piece of table the canvas is. */
   private ground: Ground | null = null;
+  /** The view of the picture that is being drawn. */
+  private seen: { project: Project; view: View; centre: Pt } | null = null;
   readonly liftedCorner?: Stage['liftedCorner'];
 
   constructor(private readonly canvas: Canvas, private readonly host: StageHost) {
@@ -192,7 +203,7 @@ export class OverlayStage implements Stage {
   /** How far into its course a delete is. */
   private along(j: Leave, now: number): number {
     if (j.t0 === null) return 0;
-    return j.hurry ? j.hurry.t + (now - j.hurry.at) * j.hurry.rate : now - j.t0;
+    return j.hurry ? j.hurry.t + (now - j.hurry.at) * j.hurry.rate : now - j.t0 - j.leadMs;
   }
 
   // ---- a delete ----------------------------------------------------------------------------------------------------------------
@@ -246,18 +257,20 @@ export class OverlayStage implements Stage {
     }
     // many at once: the largest few move, the rest just fade (all their pictures at once would take too long to make)
     if (job.items.length > 1) for (const p of [...plans].filter((p) => p.full).sort((a, b) => b.plan.areaMm2 - a.plan.areaMm2).slice(MOST_FULL)) p.full = false;
+    // (hands are drawn for straight down only)
+    const hands = job.fadeMs === null && frame && !frame.tilted && handsWanted() ? leaveHands() : null, leadMs = hands?.LEAD_MS ?? 0;
     // the desk hears of every piece, also when nothing is animated
     const landed = new Map<PiecePlan, string[]>();
     if (job.stepId)
       for (const p of plans) {
         const desk = deskPieces(p.plan, job.stepId, p.item.paper);
         landed.set(p.plan, desk.map((d) => d.id));
-        const inMs = job.fadeMs ?? p.startMs + (p.full ? p.plan.time.totalMs : REST_MS);
+        const inMs = job.fadeMs ?? leadMs + p.startMs + (p.full ? p.plan.time.totalMs : REST_MS);
         for (const piece of desk) emitRemoved({ type: 'leaving', piece, inMs });
       }
 
     const capMs = job.items.some((i) => rips(i.outcome)) ? HALF_CAP_MS : crafts.length ? Math.max(CAP_MS, PICK_CAP_MS) : CAP_MS;
-    const entry: Leave = { type: 'leave', show, patch: null, prev, bornAt: this.tick(), seenReal: this.host.now(), spentMs: 0, capMs, t0: null, prepare: null };
+    const entry: Leave = { type: 'leave', show, patch: null, prev, bornAt: this.tick(), seenReal: this.host.now(), spentMs: 0, capMs: capMs + (hands ? leadMs + hands.TAIL_MS : 0), t0: null, prepare: null, leadMs };
     // bottom to top, as they lie
     const ordered = plans.sort((a, b) => a.item.z - b.item.z);
     show.plays = ordered.map((p): Play => ({ pics: null as unknown as Pictures, startMs: p.startMs, covers: null, layerId: p.item.layer.id, landed: landed.get(p.plan) ?? [], done: false }));
@@ -297,6 +310,11 @@ export class OverlayStage implements Stage {
         const all = pieces.flatMap((p) => p.rings);
         return { layer: c.layer, holds: c.holds, seed: c.seed, rings: all, line: pieces[0].line ?? null, sprite: c.layer.craft === 'cotton' ? tuftSprite(prev, c.layer, shot, view) : spriteOf(shot, view, all, null, null), card, dry: dryRing(prev, c.layer) };
       });
+      const src = this.host.source();
+      if (hands && src) {
+        const moving = ordered.flatMap((p, i) => (p.full ? [{ plan: p.plan, startMs: p.startMs, bar: (which: 'pull' | 'second') => show.plays[i].pics.bar(which) }] : []));
+        if (moving.length + show.picks.length) entry.hands = new hands.LeaveHands(whose(prev), roomOf(src.width, src.height, this.host.view().dpr, [view.ox, view.oy], view.k, prev), view, moving, show.picks);
+      }
     };
     this.jobs.push(entry);
     this.start();
@@ -413,13 +431,13 @@ export class OverlayStage implements Stage {
       if (j.t0 !== null) j.spentMs += Math.min(STALL_MS, real - j.seenReal);
       j.seenReal = real;
       // (one ms over: now - (now - total) can round to a hair under total, and the job would never end)
-      if (j.spentMs >= j.capMs) [j.t0, j.hurry] = [now - j.show.totalMs - 1, undefined];
+      if (j.spentMs >= j.capMs) [j.t0, j.hurry, j.hands] = [now - j.leadMs - j.show.totalMs - 1, undefined, null];
       if (j.t0 === null && now - j.bornAt > (this.host.waits?.() ? SLOW_WAIT_MS : ENGINE_WAIT_MS)) j.t0 = now;
       if (j.t0 !== null) this.land(j, this.along(j, now));
     }
     this.jobs = this.jobs.filter((j) => {
       if (j.type === 'back') return !this.backOver(j, now);
-      if (j.t0 === null || this.along(j, now) < j.show.totalMs) return true;
+      if (j.t0 === null || this.along(j, now) < Math.max(j.show.totalMs, j.hurry ? 0 : (j.hands?.endMs ?? 0))) return true;
       if (this.stillLies(j, now)) return true;
       this.keep(j.show);
       return false;
@@ -435,10 +453,13 @@ export class OverlayStage implements Stage {
     }
     this.canvas.style.display = 'block';
     const dpi = project.canvas.dpi;
+    const view = g ? onGround(g) : this.viewOf(dpi);
+    const centre: Pt = g ? [g.eye.x, g.eye.y] : [(project.canvas.widthPx * MM_IN) / dpi / 2, (project.canvas.heightPx * MM_IN) / dpi / 2];
+    this.seen = { project, view, centre };
     this.painter.begin(w, h, {
-      view: g ? onGround(g) : this.viewOf(dpi),
+      view,
       light: lightVector(project.lighting.azimuthDeg, project.lighting.elevationDeg),
-      centre: g ? [g.eye.x, g.eye.y] : [(project.canvas.widthPx * MM_IN) / dpi / 2, (project.canvas.heightPx * MM_IN) / dpi / 2],
+      centre,
       tilt: g ? { eyeMm: g.eye.z, rise: riseOf(project) } : undefined,
     });
     for (const j of this.jobs) j.type === 'leave' ? this.drawLeave(j, now) : this.drawBack(j, now);
@@ -456,7 +477,19 @@ export class OverlayStage implements Stage {
     const { show } = j;
     if (j.patch) this.painter.still(j.patch, 1 - clamp01(t / (show.fadeMs ?? PATCH_MS)));
     // (until the clock starts the last frame itself is the first frame)
-    if (t > 0 || !j.patch) this.drawShow(show, t, true);
+    const src = this.host.source(), { hands } = j;
+    if (!hands || !src || this.ground) return void ((t > 0 || !j.patch) && this.drawShow(show, t, true));
+    const { project, view, centre } = this.seen!, x = this.canvas.getContext('2d')!, room = roomOf(src.width, src.height, this.host.view().dpr, [view.ox, view.oy], view.k, project);
+    // (a piece whose fingers are under it is drawn as soon as they come)
+    if (j.t0 !== null) hands.draw(x, room, view, centre, t, true);
+    this.drawShow(show, t, true);
+    if (j.t0 !== null) hands.draw(x, room, view, centre, t, false);
+    x.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  /** A press of the pointer: nobody wants a hand where they click. The paper goes on its way. */
+  dropHands(): void {
+    for (const j of this.jobs) if (j.type === 'leave') j.hands = null;
   }
 
   private drawShow(show: Show, t: number, forwards = false): void {

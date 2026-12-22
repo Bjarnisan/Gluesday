@@ -13,7 +13,7 @@ import { clamp01, smooth, type Pt } from '../types';
 import { patchOf, ringsPath, spriteOf, takeShot, type Canvas, type Sprite, type View } from './sprites';
 import type { StageHost } from './stage';
 import { drawNeedle, needleHeld, sewMs } from './needle';
-import { handsWanted, useHands } from '../../hands/settings';
+import { handsWanted, taken, useHands } from '../../hands/settings';
 import type { BringingHand, CarryingHand, Room, Who } from './placeHands';
 
 /** View > Show hands: loaded when it is on, never otherwise. */
@@ -90,6 +90,8 @@ interface Arrival {
   totalMs: number;
   skill: number;
   hand?: BringingHand;
+  /** A hand has been carrying it with the pointer: it is there already. */
+  held?: boolean;
 }
 interface Carry {
   ids: ID[];
@@ -118,12 +120,12 @@ export class Arrivals {
     return src && { w: src.width, h: src.height, mm: v.k, dpr: this.host.view().dpr, card: { x: v.ox, y: v.oy, w: mm(p.canvas.widthPx), h: mm(p.canvas.heightPx) } };
   }
 
-  /** Called at once after the edit, while the engine's picture is still the one from before. */
-  arrive(project: Project, ids: ID[], skill: number): void {
+  /** Called at once after the edit, while the engine's picture is still the one from before. `held`: the pointer let go of it just now. */
+  arrive(project: Project, ids: ID[], skill: number, held = false): void {
     this.finish();
     const src = this.host.source();
     if (!src || src.width <= 1) return;
-    this.arrival = { ids, project, before: takeShot(src), view: this.view(project.canvas.dpi), manner: mannerOf(skill), bornAt: this.host.now(), pieces: null, t0: 0, totalMs: 0, skill };
+    this.arrival = { ids, project, before: takeShot(src), view: this.view(project.canvas.dpi), manner: mannerOf(skill), bornAt: this.host.now(), pieces: null, t0: 0, totalMs: 0, skill, held };
     this.start();
   }
 
@@ -198,7 +200,7 @@ export class Arrivals {
     // (several needles at once are more than one hand can hold)
     const h = found.length > 1 && (a.sewing || found.some((f) => howOf(f.layer, !!f.piece.line) === 'sew')) ? null : handsNow(), slower = h?.SLOWER ?? 1;
     // (with a hand: it has to come first)
-    const starts = arriveStarts(found.length, a.manner).map((s) => (h ? h.COME_MS + s * slower : s));
+    const starts = arriveStarts(found.length, a.manner).map((s) => (h ? (a.held ? 0 : h.COME_MS) + s * slower : s));
     const shot = takeShot(src);
     a.pieces = found.map(({ layer, piece }, i): Piece => {
       const how: How = a.sewing ? 'sew' : howOf(layer, !!piece.line);
@@ -225,8 +227,9 @@ export class Arrivals {
       a.hand = new h.BringingHand(whoOf(shown, a.skill), room, a.pieces.map((p) => {
         const s = p.tape === null ? null : strip(p.rings, p.tape);
         return { rings: p.rings.map((r) => r.map(px)), how: p.how, tape: !!s, line: s ? [px(s.at(s.lo, (s.y0 + s.y1) / 2)), px(s.at(s.hi, (s.y0 + s.y1) / 2))] : p.line && p.line.points.length > 1 ? p.line.points.map(px) : null, startMs: p.startMs, ms: p.ms, needle: p.how === 'sew' && p.line ? (u) => px(needleHeld(p.line!.points, u / SEWN, p.line!.thread ?? '')) : undefined };
-      }));
+      }), a.held);
     }
+    if (a.held) taken();
   }
 
   private paint(now: number, engineDrew: boolean): void {

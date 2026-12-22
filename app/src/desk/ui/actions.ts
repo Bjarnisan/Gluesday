@@ -9,6 +9,7 @@ import type { MenuItem } from '../../ui/menus/NotepadMenu';
 import { cleanDesk, setSwitch, tidyDesk, type DeskSwitch } from '../log';
 import { putBackScrap, scrapName, takeable } from '../putBack';
 import { deskScene, sceneBox, type SceneOutlines } from '../scene';
+import { fromTheHand } from '../../hands/settings';
 import { fetching, getPileUp, setPileUp } from '../session';
 import type { Desk, PlacedScrap } from '../types';
 
@@ -71,9 +72,11 @@ export function putBack(key: string, at?: readonly [number, number]): boolean {
   const total = all.filter((x) => x.event === scrap.event).length + ((s.project.desk?.events.find((e) => e.id === scrap.event) as { taken?: string[] }).taken?.length ?? 0);
   const name = scrapName(s.project, scrap);
   let id: string | null = null;
-  fetching(() => s.updateProject((d: Draft<Project>) => {
+  const back = (): void => fetching(() => s.updateProject((d: Draft<Project>) => {
     id = putBackScrap(d as Project, { scrap, total, at, now: Date.now() });
   }, { label: 'Put back on the card' }));
+  if (at) fromTheHand(back);
+  else back();
   if (!id) return false;
   useStore.getState().select([id]);
   say(`Put back: ${name}. Undo reverses it`);

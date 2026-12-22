@@ -8546,7 +8546,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Deduced: off at first; one shared set of hands for the whole program, cut at the card's skill level; they never catch the pointer or hide what must be clicked; none with less motion.
 - Source: review site, 22 Dec: "Make it an option. Will have to add hand for all the other stuff as well then".
 - Check: a film of each animation with the switch on; pictures unchanged with it off.
-- Evidence so far: three example films (3143fb19). Steps 1 to 3 of 5 (branch team/hands): the switch and the card colour in the View menu, the crumple film, laying, dropping, sticking, taping and moving pieces, and the tools (pens, glue, glitter tube, needle, match, mug, snowflake). A piece is placed in about 1 second (owner, 22 Dec: "A little faster, about 1 second"). Which hand does what, or why none: docs/HANDS.md. Tests: app/src/hands/__tests__, app/src/fx/__tests__/placeHands.test.ts. Open: steps 4 (deleting), 5 (receiver pages and films).
+- Evidence so far: three example films (3143fb19). Steps 1 to 4 of 5 (branch team/hands): the switch and the card colour in the View menu, the crumple film, laying, dropping, sticking, taping and moving pieces, and the tools (pens, glue, glitter tube, needle, match, mug, snowflake), every way of taking a piece off, the broom, and taking a piece back from the desk. A piece is placed in about 1 second (owner, 22 Dec: "A little faster, about 1 second"). Which hand does what, or why none: docs/HANDS.md. Tests: app/src/hands/__tests__, app/src/fx/__tests__/placeHands.test.ts. Open: step 5 (receiver pages and films).
 
 ### Superseded in UI
 
