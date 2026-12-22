@@ -172,7 +172,7 @@ export function OpenProjectDialog(props: { initialListing?: BackendListing } = {
           <div className="pp-empty pp-sheeted">
             <PrintSheet seed="empty-note" edges={TORN_BOTTOM} />
             <h4>Saved cards are out of reach</h4>
-            The local backend isn’t running, so cards saved in <code>projects\</code> can’t be listed. Restart Gluesday to see them, or open a
+            The part of Gluesday that keeps saved cards isn’t running. Restart Gluesday to see them, or open a
             downloaded <b>.gluesday</b> (or older <b>.xmascard</b>) file with <b>Open file…</b>.
           </div>
         )}

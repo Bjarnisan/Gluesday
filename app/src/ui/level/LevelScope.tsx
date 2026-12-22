@@ -42,6 +42,8 @@ export interface LevelScopeProps {
   /** One quiet line while the chip is closed, for where a hidden default shapes the result (Generate, Export). */
   recap?: string;
   chip?: 'auto' | 'manual' | 'none';
+  /** The content is a list whose rows always show (`data-level-chrome="row"`): `all` Settings alone in it are no mistake. */
+  rows?: boolean;
   /** The section differs from the style (A2): the chip says "(differs from the style)" and a hidden section is listed as "(changed)". */
   sectionChanged?: boolean;
   children?: ReactNode;
@@ -80,7 +82,7 @@ function ActiveScope(p: LevelScopeProps & { id: string; level: SectionLevel }) {
   const noun = p.noun ?? 'settings';
   // at All the Settings have already dropped out of the store; do not wait for that to show in the numbers
   const summary = simpleUi && !sectionHidden ? snap : EMPTY_SUMMARY;
-  const shape = simpleUi && !sectionHidden ? scopeShape(summary, chip) : NO_SHAPE;
+  const shape = simpleUi && !sectionHidden ? scopeShape(summary, chip, p.rows) : NO_SHAPE;
   const { showChip, chipOnly, frameHidden } = shape;
   if (frameHidden) {
     warnMissingDeclaration(`scope-empty:${p.id}`, `The scope "${p.title}" is simple but has no simple or more Settings (only all): its frame is hidden in Simple. Declare it level="all", or give it a simple Setting.`);

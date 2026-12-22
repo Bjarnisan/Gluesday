@@ -27,7 +27,8 @@ describe('layer row exit', () => {
     expect(panel).toMatch(/useExitList\(rows, \(r\) => r\.id, EXIT_MS \+ 120\)/);
     expect(panel).toMatch(/byId\.has\(row\.id\) \|\| groupIds\.has\(row\.id\)/);
     expect(panel).toMatch(/aria-hidden="true"/);
-    expect(panel).toMatch(/inert: ''/);
+    // (a boolean attribute: React 19 reads inert="" as false)
+    expect(panel).toMatch(/^\s*inert\r?$/m);
     const css = read('panels/layersTree.css');
     expect(css).toMatch(/\.lp-ghost\[data-state='closing'\] \{ animation: lp-row-out var\(--pk-motion-out\)/);
     expect(css).toMatch(/prefers-reduced-motion: reduce\) \{ \.lp-tree \.lp-row\.lp-ghost\[data-state='closing'\] \{ animation: none/);

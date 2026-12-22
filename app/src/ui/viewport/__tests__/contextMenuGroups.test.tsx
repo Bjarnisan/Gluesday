@@ -62,7 +62,7 @@ beforeEach(() => {
   st().setUi({ status: 'Ready' });
 });
 
-const TODAY = ['New wobble', 'Duplicate', 'Duplicate exactly', 'Copy', 'Cut', 'Bring to front', 'Bring forward', 'Send backward', 'Send to back', 'Flip (mirror)', 'Straighten', 'Lock in place', 'Hide', 'Delete'];
+const TODAY = ['New wobble', 'Duplicate', 'Duplicate exactly', 'Copy', 'Cut', 'Bring to front', 'Bring forward', 'Send backward', 'Send to back', 'Flip (mirror)', 'Straighten', 'Make loose', 'Lock in place', 'Hide', 'Delete'];
 
 describe('a flat card keeps today\'s menu', () => {
   it('one piece: the same items, in the same order, with the same keys', () => {
@@ -77,7 +77,7 @@ describe('a flat card keeps today\'s menu', () => {
     open(['a', 'b', 'c']);
     const it = items(['a', 'b']);
     expect(heading(it)).toBe('2 pieces');
-    expect(labels(it)).toEqual(['New wobble', 'Duplicate', 'Duplicate exactly', 'Copy', 'Cut', 'Bring to front', 'Bring forward', 'Send backward', 'Send to back', 'Group', 'Flip (mirror)', 'Straighten', 'Lock in place', 'Hide', 'Delete']);
+    expect(labels(it)).toEqual(['New wobble', 'Duplicate', 'Duplicate exactly', 'Copy', 'Cut', 'Bring to front', 'Bring forward', 'Send backward', 'Send to back', 'Group', 'Flip (mirror)', 'Straighten', 'Make loose', 'Lock in place', 'Hide', 'Delete']);
     expect(byId(it, 'group')).toMatchObject({ accel: 'Ctrl+G', hint: 'Keep the picked pieces together so they move as one' });
   });
 

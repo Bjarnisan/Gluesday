@@ -135,6 +135,8 @@ export interface BuiltPiece {
 }
 
 export interface BuiltLayer {
+  /** Craft box layers (no paper pieces): the thing as a relief sprite, in build px around the layer's origin. */
+  craft?: import('../craftbox/sprites').Sprite;
   layerId: ID;
   /**
    * Scale the pieces were rasterised at (builder.buildScaleFor: scale * max(1, aspect), bucketed). The renderer scales

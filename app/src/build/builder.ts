@@ -29,12 +29,19 @@ import { buildWritten, writtenKey } from './written';
 import { letteringSources } from '../fonts/lettering';
 import { shapeSources } from './shapes';
 import { applySticker } from './stickerSource';
+import { craftSpec } from '../craftbox/model';
+import { buildCraft } from '../craftbox/build';
 import { BuildCancelledError, buildPieces, yieldToMain, type BuildPiecesStats } from './pieceJobs';
 import { getPiecePool, registerImageBlob } from './worker/pool';
 import { getAssetBitmap, getAssetBlob } from '../assets/assetStore';
 
 export function isPieceLayer(l: Layer): boolean {
   return l.kind === 'image' || l.kind === 'text' || l.kind === 'shape';
+}
+
+/** Layers the builder makes something for: paper pieces, and craft box things (a sprite, no pieces). */
+export function isBuiltLayer(l: Layer): boolean {
+  return isPieceLayer(l) || l.kind === 'craft';
 }
 
 /** Quantise scale to 1/8-octave steps to limit rebuilds while scaling. */
@@ -69,6 +76,8 @@ export function lightKey(project: Project): number {
 
 /** Everything that changes pixels of the built pieces. */
 export function buildKey(project: Project, layer: Layer): string {
+  // a craft thing: only its shape, never its place (craftbox/model.ts craftSpec)
+  if (layer.kind === 'craft') return JSON.stringify([craftSpec(project, layer, buildScaleFor(layer)), buildScaleFor(layer), project.canvas.dpi]);
   const look = resolveLook(project, layer);
   const { transform, name, visible, locked, opacity, elevationMm, ...rest } = layer;
   const light = layer.kind === 'text' ? lightKey(project) : null;
@@ -278,7 +287,7 @@ export class LayerBuilder {
    * (or a newer one if the layer changed again meanwhile; null if the build failed).
    */
   ensure(project: Project, layer: Layer): Promise<BuiltLayer | null> {
-    if (!isPieceLayer(layer)) return Promise.resolve(null);
+    if (!isBuiltLayer(layer)) return Promise.resolve(null);
     const key = buildKey(project, layer);
     const st = this.stateOf(layer.id);
     if (st.target !== key) {
@@ -527,6 +536,13 @@ export class LayerBuilder {
     const full = buildScaleFor(layer);
     const buildScale = preview ? full * PREVIEW_FACTOR : full;
     const canvasPxPerMm = pxPerMm(project.canvas.dpi);
+    if (layer.kind === 'craft') {
+      const spec = craftSpec(project, layer, buildScale);
+      const t = nowMs();
+      const { sprite, path } = await buildCraft(spec, canvasPxPerMm * buildScale, this.useWorkers ? getPiecePool() : null, signal, preview ? 1 : 0);
+      Object.assign(timing, { path, piecesMs: nowMs() - t, totalMs: nowMs() - t0 });
+      return { layerId: layer.id, buildScale, pieces: [], craft: sprite, version: `:${hashString(key)}${preview ? ':lo' : ''}`, preview: preview || undefined };
+    }
     const ctx: SourceContext = { project, style, pxPerMm: canvasPxPerMm, buildScale, look };
     let sources: PieceSource[] = [];
     if (layer.kind === 'image') sources = await imageSources(layer, ctx);

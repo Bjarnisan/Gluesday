@@ -223,7 +223,7 @@ describe('photo: Paper, Cut, Glue, Position bodies (P2, P5, P10, P14)', () => {
     const L = setup();
     const s = sectionOf(render([L.img.id]), 'pp-image');
     expect(s).toContain('pp-image-row');
-    expect(s).toContain('Edit cut-out (AI)…');
+    expect(s).toContain('Change the cut-out…');
     expect(s).toMatch(/\d+ dpi/);
     expect(s).not.toContain('<br');
   });

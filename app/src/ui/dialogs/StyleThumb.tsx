@@ -296,7 +296,7 @@ function Scrapbook({ s }: { s: ProjectStyle }) {
       <rect x="22" y="14" width="26" height="9" fill="#c94f4f" opacity="0.7" transform="rotate(-38 35 18)" />
       <rect x="92" y="80" width="26" height="9" fill="#c94f4f" opacity="0.7" transform="rotate(-38 105 84)" />
       <text x="122" y="83" textAnchor="middle" fontFamily="Caveat" fontSize="13" fill="#5b3a29" transform="rotate(-4 122 80)">
-        Xmas ’86
+        June ’86
       </text>
     </>
   );

@@ -156,7 +156,7 @@ export function ExportDialog() {
               { value: 'jpeg', label: 'JPEG · small', icon: 'camera', hint: 'Smaller file — good for sending by message or e-mail' },
             ]}
           />
-          <p className="pk-dlg-hint">{fmt === 'png' ? 'Best quality, keeps every paper fibre — use this for printing.' : 'Much smaller file — good for sending by message or e-mail.'}</p>
+          <p className="pk-dlg-hint">{fmt === 'png' ? 'Best quality, keeps every paper fibre. To print on your own printer, use File ▸ Print… instead.' : 'Much smaller file — good for sending by message or e-mail.'}</p>
           </Setting>
           <Setting level="more">
             <Slider label="JPEG quality" fx="jpeg" value={quality} min={0.6} max={1} step={0.01} onChange={setQuality} format={(v) => `${Math.round(v * 100)}%`} ends={['Smaller file', 'Sharper']} disabled={fmt !== 'jpeg'} hint={fmt === 'jpeg' ? undefined : 'Only for JPEG: a PNG keeps everything'} />
