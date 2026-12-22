@@ -4,7 +4,6 @@
  * graphics card as pictures, sharp round the card and coarser further away. A photo has tables of its own (photo/table.ts).
  */
 import type { Project } from '../model/types';
-import { DESK_FLAT_LEVEL } from '../render/deskPass';
 import { matMesh, paintDesk, type DeskRect } from '../render/deskSheet';
 import type { GLKit, RenderTarget } from '../render/glkit';
 import { COLOR, HEADER, NOISE, VORONOI } from '../render/shaders/common';
@@ -68,8 +67,8 @@ function pixels(gl: WebGL2RenderingContext, t: RenderTarget, turned: boolean): R
   return { width, height, data };
 }
 
-/** (the tracer lights it: only the colours are painted, as bright as the desk is straight down) */
-const EVEN: DeskLight = { dir: [0, 0, 1], col: [0, 0, 0], amb: [DESK_FLAT_LEVEL, DESK_FLAT_LEVEL, DESK_FLAT_LEVEL], dist: 900 };
+/** (the tracer lights it, and the camera look brings it to the brightness of the desk straight down: only the colours are painted) */
+const EVEN: DeskLight = { dir: [0, 0, 1], col: [0, 0, 0], amb: [1, 1, 1], dist: 900 };
 /** Longest side of the pictures of the mat, of the table near it and of the rest (a page of the tracer's pictures is 4096 px, with a rim). */
 const MAT_PX = 4088, NEAR_PX = 2600, FAR_PX = 1400;
 
