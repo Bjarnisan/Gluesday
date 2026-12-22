@@ -391,6 +391,13 @@ constant, `MAX_GROUP_DEPTH` in `model/groups.ts`; the model, the heal and the fu
   `candle/flat.ts` `paintShine` lights them (and those of sewn things).
 - **Keep.** Holes in the card are drawn under every piece; a card without pins takes none of these paths. Shine is the
   lighter of two, never their sum, so that close holes do not read as an open window.
+- **With the rest of the card.** A spot under a pin picture is the card's: the holes take no part in the fire's grid (so
+  no spill lies "on" them), burn where the card burns, and are drawn left for right on the back of the leaf of a card that
+  opens. The layers made for pierced pieces carry the piece's burn and stain. Pins cannot be part of a mechanism; a part
+  that moves takes the holes it was pricked with.
+- **The flame** (`candle/flame.ts`) is a place as well as a brightness. The light pass moves its source with it; where a
+  hole is (noted in the alpha of the light filter) each one also changes by itself. A still screen and every still
+  picture use `STEADY`, the middle.
 - **Guard.** `craftbox/__tests__/pins.test.ts`.
 
 ### Glitter and stickers

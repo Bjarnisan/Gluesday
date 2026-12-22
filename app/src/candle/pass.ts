@@ -402,7 +402,8 @@ export class CandlePass {
     // light through needle holes, over everything that lies on the card (what covers a hole is told by paintShine)
     const shine = this.flat(project, input.layers, 'shine', 'all');
     if (shine) {
-      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      // (alpha: 1 less the hole, a note for the light pass of where the flame may play on a hole of its own)
+      gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
       this.drawFlat(project, view, shine);
     }
     // behind the card: everything there is in the way of the light, whatever lies in front (a product has no order)
@@ -593,7 +594,8 @@ export class CandlePass {
     p.tex('u_day', kept.day.textures[0]).tex('u_T', kept.T.textures[0])
       .f('u_map', reg.cx0, reg.cy0, (reg.cx1 - reg.cx0) / reg.w, (reg.cy1 - reg.cy0) / reg.h)
       .f('u_card', canvas.widthPx, canvas.heightPx).f('u_pxPerMm', k)
-      .f('u_flame', canvas.widthPx * 0.5, canvas.heightPx * 0.6, flameLight(c.light) * flame.k, flame.lean)
+      .f('u_flame', canvas.widthPx * 0.5 + flame.x * k, canvas.heightPx * 0.6 + flame.y * k, flameLight(c.light) * flame.k, flame.lean)
+      .f('u_waver', flame.x, flame.y, flame.k)
       .f('u_mip', Math.max(0, Math.log2(1.5 * k * reg.scale)))
       .f('u_expo', nightExposure(cardThrough(input.project)));
     kit.drawQuad();

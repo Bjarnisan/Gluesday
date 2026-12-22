@@ -65,6 +65,8 @@ function footprint(layer: Layer, shapes: Shapes, project: Project, w: number, h:
   const built = shapes.built(layer);
   if (!built) return out;
   const lm = shapes.matrix(layer, built);
+  // (pin holes are not a thing lying on the card: nothing there to burn, to shield the paper or to take a spill)
+  if (layer.kind === 'craft' && layer.craft === 'pins') return out;
   if (layer.kind === 'craft') {
     // cotton wool goes up at once, wool smoulders, buttons and eyes only melt and blacken
     const sp = built.craft;
@@ -339,7 +341,8 @@ export function burnResult(g: CardGrid, shapes: Shapes): BurnResult {
     const burn = mapOf(layer.burn, x0, y0, cell, Math.min(2000, Math.ceil((x1 - x0) / cell)), Math.min(2000, Math.ceil((y1 - y0) / cell)), (x, y) => {
       const i = cellAt(...mat3Apply(m, x, y));
       // beyond the paper's own outline lies what was smeared out round it (glue): that goes where what it lies on goes
-      let k = l ?? topAt(i);
+      // (holes pricked in the card go where the card goes)
+      let k = layer.kind === 'craft' && layer.craft === 'pins' ? 0 : (l ?? topAt(i));
       while (k > 0 && i >= 0 && !sim.mat[k][i]) k--;
       return stateAt(k, i);
     });

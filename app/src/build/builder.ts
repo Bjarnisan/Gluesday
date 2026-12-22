@@ -551,7 +551,7 @@ export class LayerBuilder {
       if (layer.burn) {
         const { burnSprite } = await import('./burnPiece');
         const bpmm = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;
-        craft = burnSprite(sprite, { map: layer.burn, buildScale, pxPerMm: bpmm, tag: '' }, layer.craft === 'cotton' || layer.craft === 'yarn' || layer.craft === 'thread');
+        craft = burnSprite(sprite, { map: layer.burn, buildScale, pxPerMm: bpmm, tag: '' }, layer.craft === 'cotton' || layer.craft === 'yarn' || layer.craft === 'thread' || layer.craft === 'pins');
       }
       if (layer.spill) {
         const { spillSprite } = await import('./spillPiece');

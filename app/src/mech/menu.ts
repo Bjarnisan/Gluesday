@@ -23,7 +23,7 @@ const AROUND: Record<MechKind, string> = { flap: 'Hide it behind a door', pullup
 
 /** "Make it move" for picked pieces. Nothing for a part of a mechanism, for glue and for glitter. */
 export function pieceMoveItems(layers: readonly Layer[], free: boolean): MenuItem[] {
-  if (!layers.length || layers.some((l) => l.kind === 'glue' || l.kind === 'glitter' || (l.moves && !l.moves.on))) return [];
+  if (!layers.length || layers.some((l) => l.kind === 'glue' || l.kind === 'glitter' || (l.kind === 'craft' && l.craft === 'pins') || (l.moves && !l.moves.on))) return [];
   const items: MenuItem[] = MECH_READY.map((k) => ({ id: `move-${k}`, label: AROUND[k], icon: k, hint: MECH_HINTS[k], action: () => void addMoving(k) }));
   if (layers.length === 1) items.splice(1, 0, { id: 'move-own', label: 'Open it like a door', hint: 'The piece itself is the door: it hangs by its left edge.', action: () => void addMoving('flap', { own: true }) });
   return [{ id: 'moves', label: 'Make it move', disabled: !free, submenu: items }];
