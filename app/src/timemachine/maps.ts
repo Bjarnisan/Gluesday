@@ -220,8 +220,9 @@ function unitsOf(project: Project, input: RenderInput, W: number, H: number): Un
       const at = placed(img, m, s.x0, s.y0, W, H);
       if (!at) continue;
       for (let i = 3; i < at.data.length; i += 4) if (at.data[i] < 110) at.data[i] = 0;
-      const glue = resolveLook(project, l).glue.type;
-      units.push({ ...base, layerId: l.id, patches: [{ x: at.box[0], y: at.box[1], w: at.box[2], h: at.box[3], rgba: at.data, edge: null }], cls: M.materialIndex(l.craft), fix: M.glueClass(glue), holds: M.GLUE_YEARS[glue], heavy: l.craft === 'button' || l.craft === 'eyes' ? 1 : 0.5, what: WHAT[l.craft], skill: craftSkill(project, l) });
+      // (thread, and a button sewn on, are held by stitches: nothing to let go of)
+      const glue = l.craft === 'thread' || l.sewn ? 'stitched' : resolveLook(project, l).glue.type;
+      units.push({ ...base, layerId: l.id, patches: [{ x: at.box[0], y: at.box[1], w: at.box[2], h: at.box[3], rgba: at.data, edge: null }], cls: M.materialIndex(l.craft === 'thread' ? 'yarn' : l.craft), fix: M.glueClass(glue), holds: M.GLUE_YEARS[glue], heavy: l.craft === 'button' || l.craft === 'eyes' ? 1 : 0.5, what: WHAT[l.craft], skill: craftSkill(project, l) });
       continue;
     }
     built.pieces.forEach((p, i) => {
