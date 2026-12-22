@@ -167,6 +167,37 @@ describe('scissors plan', () => {
         }
   });
 
+  it('the paper border is uneven: wide here, hardly any there; a Master almost even; letters and God-like as before', () => {
+    const src = treeSrc(80), m = 1;
+    const S = Math.round(80 * MM), pad = Math.round(S * 0.25);
+    const tree = treeRing(S, pad, pad);
+    const border = (s: number, seed: number) => {
+      const p = planScissors(src, MM, opts(src, s, m, { seed }))!;
+      expect(validity(p), `ladder ${s} seed ${seed}`).toEqual([]);
+      const v: number[] = [];
+      for (const r of p.rings) if (!r.hole) r.pts.forEach((q, i) => { if (r.kind[i] === 0) v.push(distToRing(q, tree) / MM); });
+      v.sort((a, b) => a - b);
+      return { lo: v[Math.floor(0.03 * v.length)], hi: v[Math.floor(0.93 * v.length)], min: v[0], max: v[v.length - 1], mean: v.reduce((a, b) => a + b, 0) / v.length };
+    };
+    const seeds = [1, 2, 3, 4, 5, 6, 7, 8];
+    const at = (s: number) => {
+      const b = seeds.map((q) => border(s, q));
+      const mean = (f: (x: (typeof b)[number]) => number) => b.reduce((t, x) => t + f(x), 0) / b.length;
+      return { ratio: mean((x) => x.hi / Math.max(0.05, x.lo)), min: Math.min(...b.map((x) => x.min)), max: Math.max(...b.map((x) => x.max)), mean: mean((x) => x.mean) };
+    };
+    const week = at(0.5), master = at(0.75);
+    if (env.PLAN_LOG) console.log('border', JSON.stringify({ week, master, kid: at(0.25) }));
+    expect(week.ratio).toBeGreaterThan(3);
+    expect(week.min).toBeGreaterThan(0.1); // (.2 x margin, less what the resampling of the line takes)
+    expect(week.mean).toBeGreaterThan(0.7);
+    expect(week.mean).toBeLessThan(1.6);
+    expect(master.ratio).toBeLessThan(1.8);
+    // letters: the slow part is off (what is left is the old quick one, at most .3 x margin)
+    const text = { ...src, lettering: true };
+    const v = planScissors(text, MM, opts(text, 0.5, m))!.rings.filter((r) => !r.hole).flatMap((r) => r.pts.filter((_q, i) => r.kind[i] === 0).map((q) => distToRing(q, tree) / MM));
+    expect(Math.min(...v)).toBeGreaterThan(0.6 * m);
+  });
+
   it('tree: kids bridge the tier notches, skilled hands go in and leave V points', () => {
     const src = treeSrc(80);
     const kinds = (s: number) => {

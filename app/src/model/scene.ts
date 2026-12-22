@@ -273,9 +273,9 @@ export function isScenePresetId(id: string): boolean {
   return SCENE_PRESETS.some((p) => p.id === id);
 }
 
-/** The preset with this id; unknown ids give the first preset ('christmas-evening'). */
+/** The preset with this id; unknown ids give the plain default ('daylight-window', the default style's scene). */
 export function getPreset(id: string): ScenePreset {
-  return SCENE_PRESETS.find((p) => p.id === id) ?? SCENE_PRESETS[0];
+  return SCENE_PRESETS.find((p) => p.id === id) ?? SCENE_PRESETS.find((p) => p.id === 'daylight-window')!;
 }
 
 export interface PresetLightingOver {

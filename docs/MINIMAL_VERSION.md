@@ -550,7 +550,7 @@ Not tried at all: landscape cards, several photos, faces, square photos, the pri
 | Where is skill chosen? | Beside the finished card, Weekend crafter already chosen. Shown as the default on the plan; no objection. |
 | May Daycare words be unreadable here too? | **Yes, the same as today.** |
 | Capital letters? | **Capitals** from Weekend crafter up. |
-| Which themes? | **These ten, and 17 May next.** |
+| Which themes? | **These ten, and 17 May next.** (Built.) |
 
 ### What changed in the plan when it was built
 
@@ -567,7 +567,11 @@ These win over the text above where they disagree.
 - **The tiles** are ordinary buttons; the arrow keys walk over them as they lie.
 - **Small windows**: below 860 px, and on an upright tablet, the card is on top, the actions for a picked thing come right under it, and Save picture and Print stay at the bottom.
 - **Print** goes through the browser at true size for now (`quick/output.ts`, `printCard`). The export work on team/print-send can take over inside that one function.
-- **Not built yet**: the printed note for long text, several photos, the small-photo warning, 17 May.
+- **Printed note** (6.4): when the cut-out letters would be under 6.5 mm (5 mm without a good first line) or on more than 4 lines, the first line or sentence is cut out and the rest is printed in typewriter letters on a paper that is glued on. No word is added or lost. The note has the lowest part of the card to itself; the rest is laid out above it. The step with whole words on paper strips (5 to 8 mm) is not built.
+- **Small photos** (5.2): under 100 dots per inch the photo gets a smaller place (down to three quarters), and a line under it says that it will look a little soft on paper; under 60 the line says blurred. It is worked out from the size the photo has on the card at the moment, so it goes away when the photo is made smaller. Both limits are still estimates: nobody has printed and compared.
+- **17 May** is the eleventh tile, first from 15 April to 17 May. The flag and the ribbon rosette have one right colour each: no "Another colour", and no red card under them.
+- **New baby at Daycare** says "Hello baby" / "Hei baby": the longer greeting could not even be guessed there.
+- **Not built yet**: several photos.
 
 ### Where it is
 
@@ -576,7 +580,7 @@ The code is in `app/src/quick`: `composeCard.ts` (one pure function), `QuickApp.
 With the dev server running, from `app`:
 
 ```
-node tests/quick/screens.mjs --out <folder> --base <address> [--only mouse,keys,photo,small]
+node tests/quick/screens.mjs --out <folder> --base <address> [--only mouse,keys,photo,long,small]
 node tests/quick/grid.mjs --out <folder>
 node tests/quick/tiles.mjs
 ```

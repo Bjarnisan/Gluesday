@@ -537,7 +537,10 @@ export class Renderer {
   /** Starts the full piece program's compile in the driver's worker threads (non-blocking), a little after the first frame. */
   protected prefetchFullPiece(): void {
     if (!LEAN_PIECE || this.kit.gl.isContextLost() || this.kit.isReady(...PIECE_FULL)) return;
-    this.kit.programAsync(...PIECE_FULL).catch((e: unknown) => console.error('[renderer] full piece program', e));
+    this.kit.programAsync(...PIECE_FULL).catch((e: unknown) => {
+      // (a throw-away renderer, the making-of film's, may give its context back while this is still compiling)
+      if (!this.kit.gl.isContextLost()) console.error('[renderer] full piece program', e);
+    });
   }
 
   protected prog(name: string): Program {
@@ -2282,7 +2285,7 @@ export class Renderer {
     p.f('u_efS', ...(u.cs as [number, number, number, number]))
       .f('u_efS2', u.cs2[0], u.cs2[1], q.anisotropy, u.cs2[3])
       .f('u_efL', ...(u.cl as [number, number, number, number]))
-      .f('u_efL2', u.cl2[0], u.cl2[1], 0, u.cl2[3])
+      .f('u_efL2', u.cl2[0], u.cl2[1], u.cl2[2], u.cl2[3])
       .f('u_efGen', ...(u.gen as [number, number, number, number]))
       .f('u_efA', q.setting, seed, q.opacity, q.reachMm)
       .f('u_efB', q.rimMm, q.bandFrac, q.bandMm, q.colour === 'ash' ? 1 : 0);

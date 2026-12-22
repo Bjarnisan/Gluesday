@@ -21,7 +21,7 @@ vi.hoisted(() => {
 vi.mock('../../../engine/Engine', () => ({ effectiveElevationMm: () => 0, engine: {} }));
 vi.mock('../../ai/actions', () => ({ openCuttingMat: () => undefined }));
 // the middle of the picked box comes from the canvas geometry: a fixed one here (the box centre x is 500)
-vi.mock('../../panels/groupBox', () => ({ pickedBoxCentre: () => [500, 400] }));
+vi.mock('../../panels/groupBox', () => ({ atPickedCentre: (act: (c: number[]) => void) => act([500, 400]) }));
 
 import { endCoalesce, useStore } from '../../../state/store';
 import { mk, type MkOpts, type Spec } from '../../../model/__tests__/groupsKit';

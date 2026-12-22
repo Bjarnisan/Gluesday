@@ -34,7 +34,8 @@ import type { InterfaceLevel } from '../../level/levels';
 import { createProject, createTextLayer } from '../../../model/factory';
 import { LetterColors } from '../LetterColors';
 import { Toolbar } from '../Toolbar';
-import { ExportDialog, exportRecap } from '../../dialogs/ExportDialog';
+import { ExportDialog } from '../../dialogs/ExportDialog';
+import { defaultOptions, exportRecap, planExport } from '../../../export/choices';
 import { NewProjectDialog } from '../../dialogs/NewProjectDialog';
 import { generateRecap } from '../../ai/GenerateDialog';
 import { matToolLevel } from '../../ai/CuttingMat';
@@ -110,23 +111,33 @@ describe('Tool flyouts (UI-87)', () => {
 });
 
 describe('Dialogs (UI-87)', () => {
-  it('Export: file name, format and the Export button are basic at both levels; size and JPEG quality are one chip, the same for both formats', () => {
+  it('Export: the first page asks what it is for, at both levels, with the six choices and no settings', () => {
     for (const level of ['simple', 'all'] as const) {
       const h = at(level, <ExportDialog />);
-      expect(h.includes('>Format<'), level).toBe(true);
+      for (const l of ['What is it for?', 'Send to someone', 'Post online', 'Print at home', 'Photo shop', 'Print shop', 'Just the picture']) expect(h, `${l} at ${level}`).toContain(l);
+      expect(h).not.toContain('File name');
+      expect(has(h, 'JPEG quality'), level).toBe(false);
+    }
+  });
+  it('Export: after the choice, the file name and Export are basic; file type, quality, size, table and camera look are behind one chip', () => {
+    for (const level of ['simple', 'all'] as const) {
+      const h = at(level, <ExportDialog initialChoice="picture" />);
       expect(h).toContain('File name');
       expect(h).toContain('Export PNG');
-      expect(h.includes('1× · '), `size at ${level}`).toBe(level === 'all');
-      expect(has(h, 'JPEG quality'), `JPEG quality at ${level}`).toBe(level === 'all');
+      for (const l of ['File type', 'JPEG quality', 'Extra sharp', 'Table and card shadow', 'Light and camera as on screen']) expect(h.includes(l), `${l} at ${level}`).toBe(level === 'all');
     }
     // PNG is chosen: the quality row is there but off, and says why
-    const a = at('all', <ExportDialog />);
+    const a = at('all', <ExportDialog initialChoice="picture" />);
     expect(a).toContain('Only for JPEG: a PNG keeps everything');
-    expect(moreByScope(a)['dialog:export']).toBe(2);
+    expect(moreByScope(a)['dialog:export']).toBe(5);
+    // printing offers no table
+    expect(at('all', <ExportDialog initialChoice="home" />)).not.toContain('Table and card shadow');
   });
   it('Export: the line under the chip says what the hidden settings are set to', () => {
-    expect(exportRecap({ w: 1500, h: 2100, inches: '5.0 × 7.0 in', double: false, quality: null })).toBe('1500 × 2100 px, prints at 5.0 × 7.0 in');
-    expect(exportRecap({ w: 3000, h: 4200, inches: '5.0 × 7.0 in', double: true, quality: 0.85 })).toBe('3000 × 4200 px (double size), prints at 5.0 × 7.0 in, JPEG quality 85%');
+    const p = createProject();
+    const recap = (c: 'picture' | 'send') => exportRecap(planExport(p, c, { ...defaultOptions(c, p), table: false }));
+    expect(recap('picture')).toBe('PNG, 1500 × 2100 px, 300 dpi');
+    expect(recap('send')).toBe('JPEG, 1463 × 2048 px, 293 dpi, JPEG quality 90%');
   });
 
   it('New card: name, your own photo, size, style and Start cutting are basic at both levels; paper and the start mode are behind the chip (budget 8, firstcard.mjs)', () => {

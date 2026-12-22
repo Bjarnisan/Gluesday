@@ -117,8 +117,9 @@ describe('AI status (R20-R21)', () => {
 });
 
 describe('Export (R25-R27)', () => {
-  it('renders, with the file name box and the export button', () => {
-    const html = renderToStaticMarkup(<ExportDialog />);
+  it('asks what it is for first; then the file name box and the export button', () => {
+    expect(renderToStaticMarkup(<ExportDialog />)).toContain('What is it for?');
+    const html = renderToStaticMarkup(<ExportDialog initialChoice="picture" />);
     expect(html).toContain('File name');
     expect(html).toContain('Export PNG');
   });
@@ -127,7 +128,8 @@ describe('Export (R25-R27)', () => {
     const src = await readSrc('ui/dialogs/ExportDialog.tsx');
     expect(src).toMatch(/ends=\{\['Smaller file', 'Sharper'\]\}/);
     expect(src).not.toMatch(/'smaller', 'sharper'/);
-    expect(src).toMatch(/useEffect\(\(\) => setResult\(null\), \[fmt, scale, quality, name\]\)/);
+    expect(src).toMatch(/useEffect\(\(\) => setResult\(null\), \[settingsKey\]\)/);
+    expect(src).toMatch(/const settingsKey = JSON\.stringify\(\[choice, options, name\]\)/);
     expect(src).toMatch(/<TextInput value=\{name\}.* autoFocus\b.*\/>/);
   });
 });
