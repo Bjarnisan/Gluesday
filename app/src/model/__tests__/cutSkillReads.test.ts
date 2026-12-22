@@ -53,6 +53,7 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   // handwriting and drawing: the hand (fonts/handwriting, build/marks) is calibrated on the ladder itself
   'build/written.ts': /skill:\s*look\.cut\.skill\s*,/,
   'ui/panels/WrittenProps.tsx': /const skill = effectiveLook\(project, layer\)\.cut\.skill;/,
+  'ui/viewport/DrawSurface.tsx': /const skill = resolveLook\(p, layer, getStyle\(p\.styleId\)\)\.cut\.skill;/,
   // mirrored letters are a matter of the ladder level (none from Weekend crafter up)
   'fonts/layout.ts': /mirrorChance\(env\.ctx\.look\.cut\.skill\)/,
   // wet glue: wetSkillMult takes the ladder value (Daycare 0 .. God-like 1) and maps it to 1.5x .. 0.5x

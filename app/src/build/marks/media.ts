@@ -168,11 +168,12 @@ function crayon(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
     // grooves ploughed by grit on the tip: thin lines along the drag, broken every few mm
     const groove = 1.3 * smooth(0.25, 0.75, facet(u * 6.5 + 120 + 0.7 * drag(s / 4 + 33))) * smooth(-0.5, 0.3, drag(s / 5 + u * 2.3));
     const passes = f.cur[fk] + 0.6 * f.prev[fk];
-    const P = 0.07 - 0.2 * groove + f.prs[fk] * Math.min(1, f.cur[fk] * 1.4) + lane + 0.14 * Math.min(1, f.prev[fk]) + 0.1 * Math.min(1, c.thick[k]);
-    // noise stretched along the stroke: wax is dragged, not dabbed
-    const smear = fine((s / 4) % 512, u * st.widthMm * 7 + 17);
-    const tw = 0.42 + 0.3 * c.rough; // how much the paper's tooth (not the tip's drag) decides
-    const H = c.hgt[k] * tw + (0.8 - tw) * smear + 0.1 * fine(x * 7, y * 7) + 0.1 * clump(x * 2.2, y * 2.2);
+    const P = 0.03 - 0.24 * groove + f.prs[fk] * Math.min(1, f.cur[fk] * 1.4) + lane + 0.14 * Math.min(1, f.prev[fk]) + 0.1 * Math.min(1, c.thick[k]);
+    // the wax is dragged, not dabbed: what sticks is drawn out into streaks along the stroke (long ones with finer
+    // ones inside them), and the paper's tooth only breaks those up
+    const smear = 0.7 * fine((s / 9) % 512, u * st.widthMm * 2.6 + 17) + 0.3 * fine((s / 3) % 512, u * st.widthMm * 6.5 + 63);
+    const tw = 0.2 + 0.24 * c.rough; // how much the paper's tooth (not the tip's drag) decides
+    const H = c.hgt[k] * tw + (0.86 - tw) * (0.5 + (smear - 0.5) * 2.6) + 0.01 + 0.06 * fine(x * 7, y * 7) + 0.08 * clump(x * 2.2, y * 2.2);
     // wax reaches down as far as the pressure lets it; smooth paper has nothing to skip
     const th = 0.5 + (0.98 - P - 0.5) * (0.45 + 0.55 * c.rough) - 0.26 * (1 - c.rough);
     const contact = smooth(th - 0.11, th + 0.13, H) * Math.min(1, passes * 1.6);
@@ -180,7 +181,7 @@ function crayon(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
     const a = Math.min(0.96, contact * (0.82 + 0.14 * f.prs[fk]) + film);
     if (a <= 0.003) return;
     // thicker wax = deeper colour
-    const deep = 1.04 - 0.34 * clamp01(0.65 * c.thick[k] + contact * (f.prs[fk] - 0.55) + 0.25 * Math.max(0, lane * 3));
+    const deep = 1.06 - 0.46 * clamp01(0.7 * c.thick[k] + contact * (f.prs[fk] - 0.55) + 0.25 * Math.max(0, lane * 3));
     over(c, k, col, a, deep * (0.93 + 0.14 * clump(x * 1.3 + 11, y * 1.3)));
     c.thick[k] = Math.min(1.5, c.thick[k] + contact * (0.35 + 0.5 * f.prs[fk]));
     c.shine[k] = Math.max(c.shine[k] * (1 - a), contact * (0.4 + 0.6 * f.prs[fk] * clamp01(c.hgt[k] + 0.25)));
@@ -254,7 +255,7 @@ function felt(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
     // a fast, light stroke on rough stock skips the deepest pits
     d *= 1 - 0.55 * c.rough * smooth(0.22, 0.02, c.hgt[k]) * (1 - f.prs[fk] * 0.6) * (s / L > 0.02 ? 1 : 0);
     // the fibre tip is not evenly wet: lighter lanes run along the drag
-    d *= 1 + 0.09 * lanes(u * 9 + 31 + s / 60) - 0.3 * smooth(0.1, 0.7, lanes(u * 5.5 + 140 + s / 18)) * smooth(-0.6, 0.4, lanes(s / 11 + 200));
+    d *= 1 + 0.14 * lanes(u * 9 + 31 + s / 60) - (st.clean ? 0.15 : 0.62) * smooth(0.0, 0.55, lanes(u * 5.5 + 140 + s / 40)) * smooth(-0.7, 0.3, lanes(s / 17 + 200));
     d *= 0.95 * (1 - 0.8 * Math.min(1, c.thick[k])); // wax resists water-based ink
     // the sheet is already full where ink was laid before: an overlap is only somewhat darker
     const had = c.ink[k];

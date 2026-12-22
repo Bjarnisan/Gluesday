@@ -24,6 +24,7 @@ import { resolveLook } from '../model/look';
 import { getStyle } from '../model/styles';
 import { pxPerMm } from '../model/units';
 import { imageBuildScaleCap, imageSources, layerCutGrain } from './imageSources';
+import { buildDrawn } from './drawn';
 import { buildWritten, writtenKey } from './written';
 import { letteringSources } from '../fonts/lettering';
 import { shapeSources } from './shapes';
@@ -579,7 +580,11 @@ export class LayerBuilder {
     );
     if (setGrain !== undefined) for (const p of pieces) p.grainAngle = setGrain;
     // handwriting is ink, not cut pieces (build/written.ts)
-    if (layer.kind === 'text' && layer.written) pieces.push(await buildWritten(project, layer, ctx, preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm, hashString(key)));
+    if (layer.kind === 'text' && layer.written) {
+      const inkPx = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;
+      if (layer.written.strokes) pieces.push(...(await buildDrawn(project, layer, layer.written.strokes, ctx, inkPx)));
+      else pieces.push(await buildWritten(project, layer, ctx, inkPx, hashString(key)));
+    }
     const t3 = nowMs();
     Object.assign(timing, { path: stats.path, piecesMs: t3 - t2, workerMs: stats.workerMs, totalMs: t3 - t0, pieces: pieces.length });
     return { layerId: layer.id, buildScale, pieces, version: `${layer.id}:${hashString(key)}${preview ? ':lo' : ''}`, preview: preview || undefined };

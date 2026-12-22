@@ -59,7 +59,7 @@ export async function buildWritten(project: Project, layer: TextLayer, ctx: Sour
     scale: Math.max(0.05, layer.transform.scale),
     pxPerMm,
     paper,
-  });
+  }, layer.id);
   const [a, b, c, d] = ink.box;
   const { width, height } = ink;
   return {
