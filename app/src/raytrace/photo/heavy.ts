@@ -42,6 +42,16 @@ export function heavy<K extends keyof HeavyJobs>(what: K, ask: HeavyJobs[K]['ask
   });
 }
 
+/** Waits, beside the page, until the graphics card has done what it was told: reading a picture back earlier would hold everything up. */
+export async function painted(gl: WebGL2RenderingContext): Promise<void> {
+  const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  if (!f) return;
+  gl.flush();
+  // (not for ever: a lost context never answers, and what reads next says so)
+  for (const t = performance.now(); gl.clientWaitSync(f, 0, 0) === gl.TIMEOUT_EXPIRED && performance.now() - t < 20000; ) await new Promise((r) => setTimeout(r, 4));
+  gl.deleteSync(f);
+}
+
 const message = (then: () => void): void => {
   const c = new MessageChannel();
   c.port1.onmessage = () => {

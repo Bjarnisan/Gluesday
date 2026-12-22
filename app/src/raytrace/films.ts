@@ -180,6 +180,7 @@ export class FilmReader {
   private painter: DecalPainter;
   private flats: FlatPainter;
   private made = new Map<string, { key: string; film: RtFilm | null }>();
+  private room = new Map<string, Uint8Array<ArrayBuffer>>();
   /** Pictures read back so far (tests, docs). */
   reads = 0;
 
@@ -191,12 +192,7 @@ export class FilmReader {
 
   /** The painted films by sheet id; one with nothing on it is left out. The same film object = the same picture. */
   sync(scene: Scene3D, src: DecalSource, pxPerMm: number): Map<string, RtFilm> {
-    const out = new Map<string, RtFilm>();
-    // For a tape the painter widens the lamp until the pass draws no shadow, and that also spreads the lamp's gloss over the whole
-    // strip: clear tape turns grey on dark paper. As a film it is painted in the real light, with the pass's faint shadow at lifted ends.
-    const sheets = scene.sheets.map((s) => (s.kind === 'tape' ? { ...s, kind: 'film' as const } : s));
-    const decals = this.painter.sync({ ...scene, sheets }, { ...src, skin: true }, pxPerMm);
-    this.flats.sync(scene, src.input, pxPerMm, decals);
+    const out = new Map<string, RtFilm>(), decals = this.paint(scene, src, pxPerMm);
     for (const [id, d] of decals) {
       let e = this.made.get(id);
       if (!e || e.key !== d.key) this.made.set(id, (e = { key: d.key, film: this.read(d.tex, d.skin) }));
@@ -204,6 +200,16 @@ export class FilmReader {
     }
     for (const id of this.made.keys()) if (!decals.has(id)) this.made.delete(id);
     return out;
+  }
+
+  /** Only paints them: who then waits for the graphics card (photo/heavy.ts `painted`) does not stand still in sync(). */
+  paint(scene: Scene3D, src: DecalSource, pxPerMm: number): ReturnType<DecalPainter['sync']> {
+    // For a tape the painter widens the lamp until the pass draws no shadow, and that also spreads the lamp's gloss over the whole
+    // strip: clear tape turns grey on dark paper. As a film it is painted in the real light, with the pass's faint shadow at lifted ends.
+    const sheets = scene.sheets.map((s) => (s.kind === 'tape' ? { ...s, kind: 'film' as const } : s));
+    const decals = this.painter.sync({ ...scene, sheets }, { ...src, skin: true }, pxPerMm);
+    this.flats.sync(scene, src.input, pxPerMm, decals);
+    return decals;
   }
 
   private read(tex: WebGLTexture, skin?: WebGLTexture): RtFilm | null {
@@ -216,7 +222,10 @@ export class FilmReader {
   private draw(name: string, fs: string, tex: WebGLTexture, w: number, h: number): Uint8Array {
     const { kit } = this, { gl } = kit;
     const t = kit.target(w, h, [{ internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, filter: gl.NEAREST }]);
-    const out = new Uint8Array(w * h * 4);
+    // (one buffer for all of them, cutFilm copies what it keeps: a new one of tens of MB each time has the page collecting garbage for a second)
+    const n = w * h * 4, kept = this.room.get(name);
+    if (!kept || kept.length < n) this.room.set(name, new Uint8Array(n));
+    const out = this.room.get(name)!.subarray(0, n);
     try {
       t.bind();
       for (const c of [gl.BLEND, gl.SCISSOR_TEST, gl.DEPTH_TEST, gl.CULL_FACE]) gl.disable(c);
@@ -237,5 +246,6 @@ export class FilmReader {
     this.painter.dispose();
     this.flats.dispose();
     this.made.clear();
+    this.room.clear();
   }
 }
