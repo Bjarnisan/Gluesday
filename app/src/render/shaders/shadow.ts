@@ -3,7 +3,14 @@
  * (shadow slots / caster transmittance: LIGHTS).
  *
  * One shadow slot per draw (the key light; the renderer draws the one fill that casts a shadow as a
- * second multiplicative pass, Renderer.drawPiece). For each receiver pixel p (height hr from the height
+ * second multiplicative pass, Renderer.drawPiece).
+ *
+ * Stacked pieces: one lamp cannot be blocked twice. The height buffer's G and B hold how much of shadow slot 0's and slot 1's lamp
+ * still reaches the topmost surface (1 = all of it; painting a piece writes 1: a new surface). Ordinary paper takes
+ * what is left down to its own full shadow and never below (the strongest blocker wins); tissue, vellum and clear film multiply. The colour pass scales
+ * the receiver by new light / old light; the same program then stores the new state (u_slot.y 1, drawn into G or B alone).
+ *
+ * For each receiver pixel p (height hr from the height
  * buffer) the caster point is q = p + L.xy/L.z * (hc - hr), with a per-pixel direction for finite
  * lights: the piece coverage around q, blurred by a penumbra that grows with the height difference,
  * removes that light's share per channel (u_sTint: coloured shadows). Translucent casters let their
@@ -43,6 +50,9 @@ uniform float u_liftMm;
 uniform vec4 u_sPos[1];       // this pass's shadow slot: light position mm (w 1) or direction (w 0)
 uniform vec4 u_sPar[1];       // x: penumbra slope (tangent of the source's half-angle); y: softness for the edge ring (eoSoft)
 uniform vec3 u_sTint[1];      // per-channel fraction of that light a full shadow removes
+uniform vec3 u_sOther;        // the other slot's tint (0 when the rig has one shadow lamp)
+uniform vec2 u_slot;          // x: this pass's slot (0 / 1); y: 1 = write the lamp's transmission instead of the colour
+uniform float u_thru;         // 1 = a sheet that really lets light through (T >= TRANSMIT_MIN_T, clear film): stacked shadows multiply
 uniform float u_strength;     // light.ts castShadowStrength: about 1 x opacity
 uniform float u_softMul;      // light.ts castShadowSoftTrim: 0.8 .. 1.2
 uniform float u_edgeK;        // Edge shadow strength (finish.edgeOcclusion * capture trim * opacity); 0 after the first slot
@@ -157,7 +167,13 @@ void main() {
   ao *= 1.0 - u_Tw;                                  // ambient light passes through a translucent sheet
   // under a high sheet, light bounced around the room fills the shadow in: by the ambient share of this light, not by a constant
   float fill = 0.5 * (1.0 - dot(u_sTint[0], vec3(0.2126, 0.7152, 0.0722))) * (1.0 - exp(-dh2 / 14.0));
-  vec3 rem = u_sTint[0] * (s * u_strength * (1.0 - fill));
+  vec3 floorT = max(vec3(1.0) - (vec3(1.0) - Tq) * (u_strength * (1.0 - fill)), vec3(0.0));   // the lamp's light left in this caster's full shadow
+  vec2 To = u_slot.x > 0.5 ? hb.bg : hb.gb;              // what still reached this surface: of this lamp, of the other one
+  // the caster takes what is left down to ITS full shadow, by its coverage, never below: full shadows do not add up, and two soft
+  // edges that cross still blend smoothly (a plain min leaves a light seam between them)
+  vec3 Tn = vec3(To.x) - s * (u_thru > 0.5 ? To.x * (vec3(1.0) - floorT) : max(vec3(To.x) - floorT, vec3(0.0)));
+  if (u_slot.y > 0.5) { o = vec4(dot(Tn, vec3(0.2126, 0.7152, 0.0722))); return; }   // the state pass
+  vec3 before = vec3(1.0) - u_sTint[0] * (1.0 - To.x) - u_sOther * (1.0 - To.y);
   // the cast shadow removes direct light, the edge shadow only the ambient share (1 - sTint): nothing is counted twice
   // the receiver's colour tints the ring (saturation-limited, exactly 1 on neutral paper); only the ambient term, never the cast shadow
   vec3 aoT = vec3(ao);
@@ -171,7 +187,7 @@ void main() {
     rc *= rc;
     aoT *= 1.0 - BOUNCE_K * (rc - dot(rc, vec3(0.2126, 0.7152, 0.0722)));
   }
-  vec3 f = vec3(1.0) - rem * (1.0 - Tq) - (vec3(1.0) - u_sTint[0]) * aoT;
+  vec3 f = vec3(1.0) - (u_sTint[0] * (vec3(To.x) - Tn) + (vec3(1.0) - u_sTint[0]) * aoT) / max(before, vec3(0.02));
   f = clamp(f, 0.0, 1.0);
   if (min(f.r, min(f.g, f.b)) > 0.999) discard;
   o = vec4(pow(f, vec3(1.0 / 2.2)), 1.0);

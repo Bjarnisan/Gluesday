@@ -27,7 +27,7 @@ import { fragMap } from './fragMap';
 import { EF_REACH_MAX_MM, edgeFibresOn, edgeFibresStrength, packEdgeFibreUniforms, resolveEdgeFibres, type EdgeFibreParams } from './edgeFibres';
 import { bladeSharpnessFor } from '../cut/scale';
 import { SHADOW_FS, SHADOW_VS } from './shaders/shadow';
-import { TABLE_FS, TABLE_VS } from './shaders/surface';
+import { LIT_FS, TABLE_FS, TABLE_LIT_FS, TABLE_VS } from './shaders/surface';
 import { DESK_FS, DESK_UNIFORMS, DESK_VS } from './shaders/desk';
 import { deskCaptureFor, deskFrameUniforms, deskLightFor, surfaceForView } from './deskPass';
 import { isWorkingView } from '../engine/workingView';
@@ -88,6 +88,8 @@ export const RENDER_PROGRAMS: readonly [string, string, string][] = [
   ...CAPTURE_PROGRAMS_SRC,
   ['render-shadow', SHADOW_VS, SHADOW_FS],
   ['render-height', PIECE_VS, HEIGHT_FS],
+  ['render-table-lit', TABLE_VS, TABLE_LIT_FS],
+  ['render-lit', SHADOW_VS, LIT_FS],
   ['render-paper-bake', FULLSCREEN_VS, BAKE_FS],
   ['render-paper2-bake', FULLSCREEN_VS, PAPER2_BAKE_FS],
   ['render-wear-bake', FULLSCREEN_VS, WEAR_BAKE_FS],
@@ -1572,6 +1574,19 @@ export class Renderer {
       .f('u_envGain', r.envGain);
   }
 
+  /** The layer's w x h rectangle (canvas px, centre origin) becomes a surface both shadow lamps reach (shaders/shadow.ts). */
+  private markLit(f: Frame, view: Mat3, rl: { layerMatrix: Mat3 }, w: number, h: number): void {
+    const gl = this.kit.gl;
+    gl.disable(gl.BLEND);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f.hw);
+    gl.viewport(0, 0, f.w, f.h);
+    gl.colorMask(false, true, true, false);
+    this.prog('render-lit').use().mat3('u_view', view).mat3('u_piece', rl.layerMatrix).f('u_quadMin', -w / 2, -h / 2).f('u_quadMax', w / 2, h / 2);
+    this.kit.drawQuad();
+    gl.colorMask(true, true, true, true);
+  }
+
   /** Shadow slots (key + at most one fill) for the table's card shadow. */
   private setShadowSlots(p: Program, r: RigGpu): void {
     p.i('u_nS', r.shadow.n).f4v('u_sPos', r.shadow.pos).f4v('u_sPar', r.shadow.par).f3v('u_sTint', r.shadow.tint);
@@ -1580,7 +1595,10 @@ export class Renderer {
   /** Shadow slot k of the rig into the piece shadow program's single slot (one draw per slot). */
   private setShadowSlot(p: Program, r: RigGpu, k: number): void {
     const s = r.shadow;
+    const j = 3 * (1 - k);
+    const two = s.n > 1;
     p.f4v('u_sPos', s.pos.subarray(4 * k, 4 * k + 4)).f4v('u_sPar', s.par.subarray(4 * k, 4 * k + 4)).f3v('u_sTint', s.tint.subarray(3 * k, 3 * k + 3));
+    p.f('u_sOther', two ? s.tint[j] : 0, two ? s.tint[j + 1] : 0, two ? s.tint[j + 2] : 0).f('u_slot', k, 0);
   }
 
   private setPaper(
@@ -1744,11 +1762,12 @@ export class Renderer {
     // (the closed lid presses on the glass: as high as the highest paper, sharp; the open void is far away)
     const surroundH = surround === 'scanner-lid' ? maxH : surround === 'scanner-void' || surround === 'black' ? -SCANNER_VOID_MM : showTable ? 0 : cardThick;
     const fullCard = surroundH !== cardThick;
-    gl.clearBufferfv(gl.COLOR, 1, [surroundH, 0, 0, 1]);
+    // (G, B: how much of the two shadow lamps reaches the surface, shaders/shadow.ts: everything is lit to begin with)
+    gl.clearBufferfv(gl.COLOR, 1, [surroundH, 1, 1, 1]);
     if (fullCard && cardBox[2] > cardBox[0] && cardBox[3] > cardBox[1]) {
       gl.enable(gl.SCISSOR_TEST);
       gl.scissor(cardBox[0], cardBox[1], cardBox[2] - cardBox[0], cardBox[3] - cardBox[1]);
-      gl.clearBufferfv(gl.COLOR, 1, [cardThick, 0, 0, 1]);
+      gl.clearBufferfv(gl.COLOR, 1, [cardThick, 1, 1, 1]);
       gl.disable(gl.SCISSOR_TEST);
     }
     f.acc.bindDrawBuffers([true, false]);
@@ -1769,6 +1788,28 @@ export class Renderer {
       this.setLight(tp, light, cam);
       this.setShadowSlots(tp, rig);
       kit.drawQuad();
+      // the card already blocks its lamps there: a raised piece at the edge must not darken the table a second time
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f.hw);
+      gl.viewport(0, 0, f.w, f.h);
+      gl.colorMask(false, true, true, false);
+      const tl = this.prog('render-table-lit');
+      tl.use()
+        .mat3('u_view', view)
+        .f('u_rect', reg.cx0, reg.cy0, reg.cx1, reg.cy1)
+        .f('u_cardSize', W, H)
+        .f('u_pxPerMm', pxPerMm)
+        .f('u_cardH', cardThick + 1.2)
+        .f('u_shadowStr', castShadowStrength(style.shadowStrength));
+      tl.i('u_nS', rig.shadow.n).f4v('u_sPos', rig.shadow.pos).f4v('u_sPar', rig.shadow.par);
+      kit.drawQuad();
+      if (cardBox[2] > cardBox[0] && cardBox[3] > cardBox[1]) {
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor(cardBox[0], cardBox[1], cardBox[2] - cardBox[0], cardBox[3] - cardBox[1]);
+        gl.clearBufferfv(gl.COLOR, 0, [cardThick, 1, 1, 1]);
+        gl.disable(gl.SCISSOR_TEST);
+      }
+      gl.colorMask(true, true, true, true);
+      f.acc.bindDrawBuffers([true, false]);
     }
 
     // ---- background card (the piece program with u_card = 1)
@@ -1914,8 +1955,11 @@ export class Renderer {
       if (layer.kind === 'tape' || layer.kind === 'glue' || layer.kind === 'glitter') {
         try {
           restore();
-          if (layer.kind === 'tape') this.glue.drawTapeLayer(ctx, layer, rl);
-          else if (layer.kind === 'glitter') {
+          if (layer.kind === 'tape') {
+            this.glue.drawTapeLayer(ctx, layer, rl);
+            // the strip is a new, fully lit surface (clear tape is not: the shadows below show through it)
+            if (layer.tape !== 'clear' && (layer.opacity ?? 1) > 0.5) this.markLit(f, view, rl, layer.lengthMm * pxPerMm, layer.widthMm * pxPerMm);
+          } else if (layer.kind === 'glitter') {
             this.cardScissor();
             this.glue.drawGlitterLayer?.(ctx, layer, rl);
           } else {
@@ -2284,14 +2328,17 @@ export class Renderer {
       const [qx0, qy0, qx1, qy1] = quad(0);
       // edge shadow tint: the receiver's colour (a read copy of the colour target under the quad); none when the edge shadow is off
       const tintOn = edgeK > 0.001;
-      if (tintOn) {
-        const qc = [mat3Apply(m, qx0, qy0), mat3Apply(m, qx1, qy0), mat3Apply(m, qx0, qy1), mat3Apply(m, qx1, qy1)];
-        const tb = [
+      const quadBox = (q: [number, number, number, number]): [number, number, number, number] => {
+        const qc = [mat3Apply(m, q[0], q[1]), mat3Apply(m, q[2], q[1]), mat3Apply(m, q[0], q[3]), mat3Apply(m, q[2], q[3])];
+        return [
           clamp(Math.floor((Math.min(...qc.map((c) => c[0])) - reg.cx0) * reg.scale) - 1, 0, reg.w),
           clamp(Math.floor((Math.min(...qc.map((c) => c[1])) - reg.cy0) * reg.scale) - 1, 0, reg.h),
           clamp(Math.ceil((Math.max(...qc.map((c) => c[0])) - reg.cx0) * reg.scale) + 1, 0, reg.w),
           clamp(Math.ceil((Math.max(...qc.map((c) => c[1])) - reg.cy0) * reg.scale) + 1, 0, reg.h),
-        ] as [number, number, number, number];
+        ];
+      };
+      if (tintOn) {
+        const tb = quadBox([qx0, qy0, qx1, qy1]);
         if (tb[2] > tb[0] && tb[3] > tb[1]) this.copyColor(f, tb);
       }
       restore();
@@ -2329,14 +2376,36 @@ export class Renderer {
         .f('u_covPad', tex.covPad)
         .f('u_maxLod', Math.max(0, Math.log2(Math.max(2, tex.covPad + pad)) - 1.1))
         .f('u_clip', this.clip[0], this.clip[1], this.clip[2]);
+      // (the few percent that ordinary card lets through leave it scattered: they cannot draw the shape of the piece above it)
+      const thru = so.T >= TRANSMIT_MIN_T || !!look.paper.clearFilm;
+      shadowProg.f('u_thru', thru ? 1 : 0);
       this.setShadowSlot(shadowProg, rig, 0);
       kit.drawQuad();
+      // store what is left of this lamp under the piece's shadow, so that the next piece's shadow of the SAME lamp only takes what
+      // is still there (shaders/shadow.ts): down to its own full shadow for ordinary paper and card, multiplied for a sheet that lets light through (thru)
+      const storeLit = (k: number, q: [number, number, number, number]) => {
+        const b = quadBox(q);
+        if (strength <= 0.001 || b[2] <= b[0] || b[3] <= b[1]) return;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, f.hw);
+        gl.viewport(0, 0, f.w, f.h);
+        gl.colorMask(false, k === 0, k === 1, false);
+        gl.disable(gl.BLEND);
+        shadowProg.f('u_slot', k, 1).f('u_edgeK', 0).f('u_tintOn', 0);
+        kit.drawQuad();
+        gl.colorMask(true, true, true, true);
+        this.copyHeight(f, b);
+        restore();
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.DST_COLOR, gl.ZERO);
+      };
+      storeLit(0, [qx0, qy0, qx1, qy1]);
       // the fill that casts a shadow: a second multiplicative pass (its own caster point, no 2nd edge shadow)
       for (let k = 1; strength > 0.001 && k < rig.shadow.n; k++) {
         const qk = quad(k);
         shadowProg.f('u_edgeK', 0).f('u_tintOn', 0).f('u_quadMin', qk[0], qk[1]).f('u_quadMax', qk[2], qk[3]);
         this.setShadowSlot(shadowProg, rig, k);
         kit.drawQuad();
+        storeLit(k, qk);
       }
     }
 
@@ -2441,6 +2510,8 @@ export class Renderer {
     // 3b. its height (own single-attachment framebuffer on the height texture; same blend)
     gl.bindFramebuffer(gl.FRAMEBUFFER, f.hw);
     gl.viewport(0, 0, f.w, f.h);
+    // (clear film is no new surface for the shadow lamps: the shadows below show through it, G and B stay)
+    if (look.paper.clearFilm) gl.colorMask(true, false, false, true);
     this.prog('render-height')
       .use()
       .tex('u_fields', tex.fields)
@@ -2457,6 +2528,7 @@ export class Renderer {
       .f('u_thick', thick)
       .f('u_clip', this.clip[0], this.clip[1], this.clip[2], this.clip[3]);
     kit.drawQuad();
+    gl.colorMask(true, true, true, true);
 
     // 4. height copy for the next shadows
     const hb = tbox(0);

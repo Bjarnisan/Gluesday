@@ -932,10 +932,13 @@ void main() {
 
   // ---- surface below (height buffer): the tape bridges steps instead of hugging them
   float hU = 0.0, gap = 0.0;
+  float keyLeft = 1.0;                                   // how much of the main lamp reaches the surface below (render/shaders/shadow.ts)
   vec2 grad = vec2(0.0);
   bool tent = u_hasHeight > 0.5 && u_tentOn > 0.5;
   if (u_hasHeight > 0.5) {
-    hU = texture(u_height, uvT).r;
+    vec4 hb0 = texture(u_height, uvT);
+    hU = hb0.r;
+    keyLeft = hb0.g;
     if (tent) {
       // tape height from the tent field (smooth, drapes over big steps at a limited slope)
       float T = max(tentAt(p).y, hU);
@@ -1002,6 +1005,7 @@ void main() {
     float sc = covAt(ps, soft);
     shadow = sc * shOp * (1.0 - 0.4 * u_soft) * ss(0.0, 0.12, hc);
   }
+  shadow *= keyLeft;                                     // where a piece already blocks the lamp the strip takes nothing more
 #if TAPE_DEBUG == 5
   shadow = 0.0;
 #endif
