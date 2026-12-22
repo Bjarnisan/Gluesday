@@ -46,6 +46,10 @@ export interface OrbitView {
   tiltDeg: number;
   /** Magnification; 1 = the card fits the window. */
   zoom: number;
+  /** Where the card's middle is, from the middle of the window, in shares of its width and height (on the way from and to straight down). */
+  pan?: readonly [number, number];
+  /** The eye is moved by the program, which waits for each picture: a renderer whose pictures begin as noise can finish them a little. */
+  gliding?: boolean;
 }
 
 /** A tilted view to save as a picture. */
@@ -103,6 +107,8 @@ export interface EngineRenderer {
   /** Progressive modes: true = draw another frame of the same scene (asked after every present). A mode whose picture arrives
    *  later (backend) returns false and calls host.requestRender() when it does. */
   wantsFrame?(): boolean;
+  /** Modes whose picture comes later: the one on screen shows what was asked for last. Absent: always. */
+  current?(): boolean;
   /** Progressive modes: how far the picture is; null = nothing to report. host.progressChanged() re-reads it between frames. */
   progress?(): RenderProgress | null;
   /** Draws the tilted view straight onto the canvas (ViewState.orbit is set). Absent = the mode has no tilted view. */

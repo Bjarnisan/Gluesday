@@ -8,6 +8,7 @@ import { sheetsOf } from '../../papermill/sheets';
 import { setLaid } from '../../papermill/tilted';
 import { paint } from '../../papermill/ui/DeskPaper';
 import { useStore } from '../../state/store';
+import { useRenderMode } from '../../state/renderMode';
 import { onLanded, withoutFlying } from '../flying';
 import type { Desk, DeskScene } from '../types';
 import { makeDeskTop, type LyingSheet } from './deskTop';
@@ -30,11 +31,11 @@ function pictureOfSheet(s: HandSheet): HTMLCanvasElement {
  * The pictures printed on the scraps, as copies of its own. (The desk is read back from its canvas, and a browser that has drawn a picture
  * on such a canvas samples that picture a little differently ever after: the straight-down view, which shares the originals, would change.)
  */
-const copies = new Map<ID, ImageBitmap | null>();
+const copies = new Map<ID, ImageBitmap | 'loading' | null>();
 const copyOf = (redraw: () => void): PictureSource => (id) => {
   const hit = copies.get(id);
-  if (hit !== undefined) return hit;
-  copies.set(id, null);
+  if (hit !== undefined) return hit === 'loading' ? null : hit;
+  copies.set(id, 'loading');
   Promise.resolve(getAssetBlob(id)).then((b) => createImageBitmap(b!)).then(
     (b) => {
       // (straight again before it came)
@@ -42,14 +43,16 @@ const copyOf = (redraw: () => void): PictureSource => (id) => {
       copies.set(id, b);
       redraw();
     },
-    () => undefined, // (not in this card: blank paper)
+    () => (copies.set(id, null), redraw()), // (not in this card: blank paper)
   );
   return null;
 };
 function dropCopies(): void {
-  copies.forEach((b) => b?.close());
+  copies.forEach((b) => b !== 'loading' && b?.close());
   copies.clear();
 }
+
+const setDeskComing = (on: boolean): void => useRenderMode.getState().setDeskComing(on);
 
 export function useTiltedDesk(tilted: boolean, scene: DeskScene, desk: Desk | undefined): void {
   // (something landed, or a picture that was still loading has come)
@@ -62,15 +65,23 @@ export function useTiltedDesk(tilted: boolean, scene: DeskScene, desk: Desk | un
     if (!tilted) {
       setLaid([]);
       dropCopies();
+      setDeskComing(false);
       return engine.setView({ desk: undefined });
     }
+    const picture = copyOf(() => setNews((n) => n + 1));
+    // (all prints are there before anything is laid: no scrap is blank first)
+    const prints = scene.scraps.flatMap((s) => s.paper.pic?.a ?? []);
+    prints.forEach(picture);
+    const coming = prints.some((id) => copies.get(id) === 'loading');
+    setDeskComing(coming);
+    if (coming) return;
     const { project, ui } = useStore.getState();
     const size = { w: window.innerWidth, h: window.innerHeight }, el = document.querySelector('.viewport-canvas')?.parentElement;
     if (el) Object.assign(size, { w: el.clientWidth, h: el.clientHeight });
     const view = { zoom: ui.zoom, panX: ui.panX, panY: ui.panY, dpi: project.canvas.dpi, cardW: project.canvas.widthPx };
     const lying = sheetsOf(project).map((s, i): LyingSheet => ({ ...lyingOf(s, i, view, size), picture: pictureOfSheet(s) }));
     const { light } = deskViewOf(project, ui, size, 1, renderOn);
-    const top = makeDeskTop(`desk${++made}`, withoutFlying(scene, desk?.events), lying, light.dir, copyOf(() => setNews((n) => n + 1)));
+    const top = makeDeskTop(`desk${++made}`, withoutFlying(scene, desk?.events), lying, light.dir, picture);
     setLaid(lying);
     engine.setView({ desk: top ?? undefined });
   }, [tilted, scene, desk, sheets, lighting, renderOn, news]);

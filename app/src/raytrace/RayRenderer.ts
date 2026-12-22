@@ -21,6 +21,11 @@ import { mat3Mul, mat3Translate } from '../render/glkit';
 import { SceneBuilder, type Scene3D } from '../three/scene3d';
 import type { DecalSource } from '../three/render/decals';
 import type { DeskTop } from '../desk/top';
+import { liesOnMat } from '../render/deskSheet';
+import { surfaceForView } from '../render/deskPass';
+import { photographTilted, wholeWindow } from '../render/tiltedLook';
+import { isViewScale, viewScale } from '../render/viewRegion';
+import type { WorkSurface } from '../render/workSurface';
 import { layDesk } from './desk';
 import { FilmReader, type RtFilm } from './films';
 import { fromScene3D, fromScene3DSteps, type AdapterOptions } from './fromScene3d';
@@ -31,10 +36,9 @@ import { takeTracer, tracerFor } from './photo/ready';
 import { keptWarmth, makeSky, placeLamps, ROOM_SHARE, roomYaw } from './photo/light';
 import { tapePrograms } from './photo/programs';
 import { footprint, layTable, onMat, paintTable, tablePrograms, tiles } from './photo/table';
+import { layTilted, paintMat, paintTilted, TABLE_PROGRAM, type Tilted } from './table';
 import { develop, type PhotoHooks } from './photo/take';
 import { environmentDef } from '../render/environmentDefs';
-import { surfaceForView } from '../render/deskPass';
-import type { WorkSurface } from '../render/workSurface';
 import { RoomBaker } from './room';
 import { luminance, type RtCamera, type RtScene, type RtTexture, type V3 } from './scene';
 import type { Quality } from './quality';
@@ -91,8 +95,11 @@ interface Job {
   /** Canvas px rect, or a tilted camera. */
   rect: Box;
   camera?: RtCamera;
-  /** What lies beside the card (tilted view). */
+  /** What lies beside the card, and the mat under it (tilted view); no mat: the table the user chose. */
   desk?: DeskTop;
+  mat?: WorkSurface | null;
+  /** The next picture is only asked for when this one is there (OrbitView.gliding). */
+  calm?: boolean;
   /** Absent: live. */
   quality?: Quality;
   w: number;
@@ -294,7 +301,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       if (this.gone || this.failed || this.job !== j || this.exporting) continue;
       const shown = this.pic?.job === j ? this.pic.samples : 0;
       const orbit = !!j.camera;
-      if (t.samples >= (orbit ? 1 : FIRST) && t.samples > shown && (t.samples >= shown * 1.6 || t.samples >= SAMPLES.view)) {
+      if (t.samples >= (orbit ? (j.calm ? 2 : 1) : FIRST) && t.samples > shown && (t.samples >= shown * 1.6 || t.samples >= SAMPLES.view)) {
         if (!shown) this.infoRt.firstMs = this.infoRt.traceMs;
         const tp = performance.now();
         this.publish(j);
@@ -345,7 +352,11 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     this.held = { sheets: scene, films, pxPerMm: tile ? pxPerMm : Math.max(pxPerMm, old?.pxPerMm ?? 0), quality };
     if (kept) t.setView(view, w, h, j.camera);
     else {
-      const rt = layDesk(fromScene3D(scene, { quality, ...this.adapt(scene, j.input), view, films, room: this.rooms.get(j.input.project, scene.rig, scene.cardThicknessMm), ground: this.groundOf(j.input) }), j.desk);
+      const table = j.camera && !tile ? await this.tableOf(j.input.project, j.mat ?? null) : null;
+      if (this.gone || (table && (this.exporting || this.job !== j))) return;
+      const lying = fromScene3D(scene, { quality, ...this.adapt(scene, j.input), view, films, room: this.rooms.get(j.input.project, scene.rig, scene.cardThicknessMm), ground: table ? { color: [0.3, 0.3, 0.3] } : this.groundOf(j.input) });
+      if (table) layTilted(lying, table);
+      const rt = layDesk(lying, j.desk, j.mat);
       const t3 = performance.now();
       if (sameSheets && rt.materials.length === t.materialCount) {
         t.setLook(rt);
@@ -553,6 +564,16 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     return tex;
   }
 
+  /** The table of the tilted view (table.ts), painted again only for another table or card. */
+  private async tableOf(p: Project, mat: WorkSurface | null): Promise<Tilted> {
+    const key = mat ? [JSON.stringify(mat)] : [p.id, p.background.surface, p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi];
+    if (this.table && same(this.table.key, key)) return this.table.laid;
+    if (!mat) await this.kit.programAsync(...TABLE_PROGRAM);
+    this.table = { key, laid: mat ? paintMat(this.kit, mat) : paintTilted(this.kit, this.noise, p) };
+    return this.table.laid;
+  }
+  private table: { key: unknown[]; laid: Tilted } | null = null;
+
   /** The table, as the standard renderer paints it with nothing on the card and no shadow; its light is already near 1. */
   private groundOf(input: RenderInput): AdapterOptions['ground'] {
     const { project } = input;
@@ -590,6 +611,10 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   }
 
   // ------------------------------------------------------------------ Engine: progress, exports, tilted view
+  current(): boolean {
+    return !!this.failed || !this.job || this.pic?.job === this.job;
+  }
+
   wantsFrame(): boolean {
     return false; // finished pictures ask for their frame themselves
   }
@@ -661,22 +686,48 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const out: [number, number, number] = [Math.sin(tilt) * Math.sin(yaw), Math.sin(tilt) * Math.cos(yaw), Math.cos(tilt)];
     const right: [number, number, number] = [Math.cos(yaw), -Math.sin(yaw), 0];
     const down: [number, number, number] = [Math.cos(tilt) * Math.sin(yaw), Math.cos(tilt) * Math.cos(yaw), -Math.sin(tilt)];
+    // (the middle of the card may be beside the middle of the window: the same picture, moved)
+    const [panX, panY] = view.orbit.pan ?? [0, 0];
     const camera: RtCamera = {
       eye: [cw / 2 + out[0] * dist, ch / 2 + out[1] * dist, out[2] * dist],
-      forward: [-out[0], -out[1], -out[2]],
+      forward: out.map((v, i) => -v - 2 * half * (panX * aspect * right[i] + panY * down[i])) as [number, number, number],
       right: right.map((v) => v * half * aspect) as [number, number, number],
       down: down.map((v) => v * half) as [number, number, number],
     };
     const k = Math.min(opts.interacting ? 0.5 : 1, Math.sqrt(VIEW_MAX_PX / (W * H)));
     const rect: Box = [0, 0, W, H];
     const { desk } = view;
-    this.ask({ scene: desk ? [...this.lookKey(input), desk.version] : this.lookKey(input), input, light: this.lightOf(input), rect, camera, desk, w: Math.max(8, Math.round(W * k)), h: Math.max(8, Math.round(H * k)) });
+    const mat = liesOnMat(project) ? surfaceForView(view.workSurface, project.canvas) : null;
+    this.ask({ mat, calm: view.orbit.gliding, scene: [...this.lookKey(input), desk?.version, mat && `${mat.look} ${mat.handed}`], input, light: this.lightOf(input), rect, camera, desk, w: Math.max(8, Math.round(W * k)), h: Math.max(8, Math.round(H * k)) });
+    // (the first tilted picture takes a while: until then the card is seen straight down)
+    if (!this.pic?.job.camera && !this.failed && tiltDeg === 0) return this.flatMeanwhile(input, { ...view, orbit: undefined });
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, W, H);
     gl.disable(gl.SCISSOR_TEST);
     gl.clearColor(0.24, 0.22, 0.2, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    if (this.pic?.job.camera) this.lay({ ...this.pic.pic, rect, clip: rect }, rect, null);
+    if (!this.pic?.job.camera) return;
+    // through the camera look, as the straight-down picture
+    if (this.through?.w !== W || this.through.h !== H) {
+      if (this.through) this.disposeFrame(this.through);
+      this.through = this.makeFrame(W, H);
+    }
+    const f = this.through, thick = project.background.paper.thicknessMm ?? getPaperType(project.background.paper.type).thicknessMm;
+    this.lay({ ...this.pic.pic, rect, clip: rect }, rect, f);
+    f.acc.bindDrawBuffers([false, true]);
+    gl.clearBufferfv(gl.COLOR, 1, [thick, 0, 0, 1]);
+    f.acc.bindDrawBuffers([true, false]);
+    const capture = photographTilted(this.optical(), f, input, this.lightOf(input), thick);
+    this.present(...wholeWindow(f, input, view, capture));
+  }
+
+  /** Where the tilted picture passes through the capture stage. */
+  private through: Frame | null = null;
+
+  private flatMeanwhile(input: RenderInput, view: ViewState): void {
+    const S = viewScale(view.zoom, view.dpr);
+    this.armed = false;
+    this.present(isViewScale(S) ? super.renderView(input, view, { scale: S, draft: false }) : super.render(input, Math.max(0.05, Math.min(1, view.zoom * view.dpr * 1.25))), view, input);
   }
 
   override dispose(): void {
@@ -689,6 +740,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     void this.photoTracer?.tracer.then((t) => t.dispose(), () => undefined);
     this.tracer = null;
     this.films.dispose();
+    if (this.through) this.disposeFrame(this.through);
     super.dispose();
   }
 }

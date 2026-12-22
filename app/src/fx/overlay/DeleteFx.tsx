@@ -12,6 +12,7 @@ import { Mood } from '../mood';
 import { watchMood } from '../moodWatch';
 import { engineHost } from './host';
 import { OverlayStage } from './stage';
+import { useRenderMode } from '../../state/renderMode';
 
 export function DeleteFx() {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -41,7 +42,7 @@ function PlaceFx() {
     const canvas = ref.current;
     if (!canvas?.getContext('2d')) return;
     const stage = new Arrivals(canvas, engineHost(() => canvas.parentElement?.querySelector<HTMLCanvasElement>('.viewport-canvas') ?? null));
-    const off = installArrivals(useStore, stage, prefersReducedMotion);
+    const off = installArrivals(useStore, stage, () => prefersReducedMotion() || !!useRenderMode.getState().orbit); // (they are drawn for straight down)
     return () => {
       off();
       stage.finish();

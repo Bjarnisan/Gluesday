@@ -72,8 +72,11 @@ export interface PrintSource {
 
 const MAX_PX = 6_000_000;
 
-/** The piece alone: the shot inside its outline, and its own print where something lay on top or it was off screen. */
-export function spriteOf(shot: Canvas, view: View, rings: Pt[][], covers: Path2D | null, print: PrintSource | null): Sprite {
+/**
+ * The piece alone: the shot inside its outline, and its own print where something lay on top or it was off screen.
+ * `printed`: from the print alone, if there is one (a tilted shot is coarse, and shows the sides of the paper).
+ */
+export function spriteOf(shot: Canvas, view: View, rings: Pt[][], covers: Path2D | null, print: PrintSource | null, printed = false): Sprite {
   const b = ringBounds(rings);
   let x0 = Math.floor(b.x0 * view.k + view.ox) - 1, y0 = Math.floor(b.y0 * view.k + view.oy) - 1;
   let w = Math.ceil(b.x1 * view.k + view.ox) + 1 - x0, h = Math.ceil(b.y1 * view.k + view.oy) + 1 - y0;
@@ -89,7 +92,7 @@ export function spriteOf(shot: Canvas, view: View, rings: Pt[][], covers: Path2D
   const outside = x0 < 0 || y0 < 0 || x0 + w > shot.width || y0 + h > shot.height;
   const mm = (): void => x.setTransform(view.k, 0, 0, view.k, view.ox - x0, view.oy - y0);
   const outline = ringsPath(rings);
-  if (print && (covers || outside)) {
+  if (print && (covers || outside || printed)) {
     mm();
     x.save();
     x.clip(outline, 'evenodd');
@@ -107,6 +110,7 @@ export function spriteOf(shot: Canvas, view: View, rings: Pt[][], covers: Path2D
     }
     x.restore();
     matchTone(x, c, shot, view, x0, y0, thinRings(rings), covers);
+    if (printed) return { canvas: c, k: view.k, x: (x0 - view.ox) / view.k, y: (y0 - view.oy) / view.k };
   }
   // the shot goes on top, wherever nothing covered the piece
   const [s, sx] = newCanvas(w, h);

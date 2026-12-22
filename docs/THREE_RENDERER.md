@@ -34,9 +34,19 @@ Keep it as a mode of its own beside Standard. It is not ready to replace it: see
 5. **Frame** (`render/ThreeRenderer.ts`). Extends the standard `Renderer` and replaces only the scene passes. Zoom, pan, borders, capture looks and tiled export are inherited. The straight-down view is orthographic, so overlays and clicking match exactly.
 6. **Desk** (`desk/top.ts`, `render/desk.ts`, `raytrace/desk.ts`). Straight down, scraps and handmade sheets are painted over the viewport. In the tilted view they are handed to the renderer (`ViewState.desk`) and lie on its table at the same place, in 3D paper and in the live ray traced view.
    - All that is flat is one painted picture on the table, with its shadows. Balls and wads are bodies. Their contact shadow is painted in 3D paper (the shadow maps are for the card) and traced in the ray tracer.
+   - It has the light of the middle of the card everywhere, as the desk is painted straight down. With the lamp's own fall-off it came out about 14 % too dark.
+   - What lies beside the mat lies on the table, 3 mm lower; a sheet over the edge steps down there.
    - A click on a handmade sheet opens its menu where the sheet is seen, unless the card hides that spot; dragging still turns the view.
    - A folded card brings the desk along. A page that opens over a ball presses it, and a ball with no room left is not drawn.
    - Pictures printed on scraps are decoded a second time for this. Drawing the shared ones on a canvas that is read back changes how the browser samples them afterwards, and with it the straight-down view.
+
+7. **Work mat** (`render/deskSheet.ts`, `three/render/workDesk.ts`, `raytrace/table.ts`). The tilted views show the mat of the straight-down view: same size, place, print, look and hand.
+   - All its numbers are in `render/workSurface.ts`. The straight-down desk shader itself paints it into three pictures (the mat, the table near it, the rest), without corners darkened or grain. In 3D paper they have smaller copies and 16-fold directional filtering, so far lines get thin and pale instead of jagged.
+   - The mat is a body of 3 mm with a rounded edge. The table goes over into a quiet dark from 420 to 900 mm from the card.
+   - If the card is shown on a table the user chose (wood, linen, felt, kraft), that surface is there instead.
+   - The shadow maps cover the card and 20 mm round it. For a card that stands they reach as far as its shadow falls, at most 250 mm.
+8. **Tilting** (`ui/viewport/tiltMove.ts`). The eye starts exactly above, where the straight-down picture was taken from, and moves in about half a second. It waits until the first tilted picture and the things on the desk are ready, and it takes its next step only when the last picture is finished, so nothing jumps. With reduced motion it switches at once.
+9. **Deleting while tilted** (`fx/overlay/ground.ts`). The rip, crumple and scatter animations are drawn in the perspective of the table and end where the scraps then lie.
 
 ### Colours
 
@@ -70,8 +80,8 @@ A colour is what one sees of a thing in even light. Three causes made colours pa
 | Print screens | posterize falls back to plain print; risograph uses a coarse halftone |
 | Capture looks, straight down | yes, inherited |
 | Capture looks, tilted | camera, film (also instant, black and white), phone, VHS and clean. Scanner, CRT, old compact camera and computer graphics show as clean. No depth of field, dust or VHS movement |
-| Table | yes |
-| Scraps, balls and handmade sheets on the desk | yes, also tilted and with a folded card. The card's own shadow falls on them only within 20 mm of the card. Not in exported pictures |
+| Table, work mat | yes, the same as straight down |
+| Scraps, balls and handmade sheets on the desk | yes, also tilted and with a folded card. The card's shadow falls on them, also that of a standing card in low light. Not in exported pictures |
 | Peel marks on the card | yes, flat |
 | Edge shadow setting | yes, also on a card that stands. It takes colour from the piece beside it with Standard's own share; beside a yellow piece it is still a little less warm, because the true shadow of the lamps lies under it |
 | Dull knife and punch, drawn template line | yes |
@@ -91,6 +101,7 @@ RTX 3080, on a computer at 100 % CPU load from other work, so times are upper li
 | Viewport: first picture after a change | not measured | 21 to 54 ms |
 | Viewport: finished (64 passes) | not measured | 0.3 to 0.7 s |
 | First build of a card with much glue | not measured | 0.8 s; 2.5 to 3.4 s with 27 long lines (most of it is the app painting the strokes) |
+| A picture while turning the tilted card | - | 18 ms, with the real mat as without it (the screen's own pace) |
 | Graphics memory, card fitted / tilted | not measured | 135 / 170 MB (own estimate) |
 | Peak texture memory while exporting, scale 1 / 2 | 348 / 962 MB | 536 / 1375 MB |
 | Graphics memory, zoomed in | not measured | about 400 MB (own estimate) |
