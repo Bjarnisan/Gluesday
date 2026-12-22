@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" href="data:," />
+    <title>Burn (experiment)</title>
+    <style>
+      html, body { margin: 0; background: #1c130d; }
+      #out { display: block; width: 100vw; max-width: 1280px; margin: 0 auto; touch-action: none; }
+      #log { position: fixed; bottom: 4px; left: 8px; color: #cbb; font: 12px monospace; white-space: pre; }
+    </style>
+  </head>
+  <body>
+    <canvas id="out"></canvas>
+    <div id="log"></div>
+    <script type="module" src="/src/burn/main.ts"></script>
+  </body>
+</html>
