@@ -7,6 +7,7 @@ import type { ProjectStyle, RGB, TapeKind } from '../model/types';
 import { Rng, hashSeed } from '../util/random';
 import { fbm1, noise1 } from './noise';
 import { MAX_WRINKLES, type TapeHand } from './tapeSkill';
+import { kitUse } from '../model/skillTasks';
 
 export const TAPE_KIND_ID: Record<TapeKind, number> = { clear: 0, masking: 1, washi: 2, duct: 3, electrical: 4 };
 
@@ -86,10 +87,12 @@ export function tapeSpec(kind: TapeKind, lengthMm: number, widthMm: number, colo
   // duct tape draws its end styles from its own generator, so every other draw of `rng` (angles, lifts,
   // creases, bubbles) stays exactly where it was
   const ductRng = kind === 'duct' ? new Rng(hashSeed(seed, 'tape-duct-end')) : null;
+  const dispenser = !hand || kitUse(hand.skill, 'tapeDispenser', seed) >= 0.5;
   const end = (): EndStyle => {
     switch (kind) {
       case 'clear':
-        return rng.chance(0.72) ? 1 : 0;
+        // (the teeth are the dispenser's: a hand without one snips the tape off with scissors)
+        return rng.chance(0.72) && dispenser ? 1 : 0;
       case 'masking':
         return rng.chance(0.9) ? 2 : 0;
       case 'washi':
@@ -107,7 +110,8 @@ export function tapeSpec(kind: TapeKind, lengthMm: number, widthMm: number, colo
   const e1: EndStyle = clean ? (end(), 0) : end();
   const skew = hand ? hand.skew : 1;
   // (a scrim tear follows a thread: about 1 degree off square)
-  const ang = (e: EndStyle) => rng.gauss() * (e === 0 ? 0.12 : e === 1 ? 0.16 : e === 4 ? 0.017 : 0.14) * skew + 0;
+  // (a dispenser's cutter lies square across the tape: a strip pulled off it leans half as much as one nobody laid)
+  const ang = (e: EndStyle) => rng.gauss() * (e === 0 ? 0.12 : e === 1 ? (hand ? 0.08 : 0.16) : e === 4 ? 0.017 : 0.14) * skew + 0;
   const lift = (): [number, number] => (rng.chance(0.25 + liftAmount * 0.5) ? [rng.range(0.1, 0.35 + liftAmount * 0.9), rng.range(3, 9)] : [0, 4]);
   const l0 = lift();
   const l1 = lift();
@@ -265,7 +269,7 @@ export function tapeProfile(spec: TapeSpec): TapeProfile {
     const tear = spec.tear ?? 1;
     const waver = spec.waver ?? 0;
     const jag = spec.jag ?? 0;
-    const jg = jag > 0 ? jagged(y, s + 21, style === 4 ? 0.6 : 2.4) * jag * (style === 0 ? 1 : style === 1 ? 0.5 : 0.6) : 0;
+    const jg = jag > 0 ? jagged(y, s + 21, style === 4 ? 0.6 : 2.4) * jag * (style === 0 ? 1 : 0.6) : 0;
     switch (style) {
       case 0:
         // a scissors cut: nearly straight; a careless hand wobbles the line (spec.waver mm)
@@ -273,7 +277,8 @@ export function tapeProfile(spec: TapeSpec): TapeProfile {
       case 1: {
         // dispenser teeth: sharp zig-zag, ~1.15 mm pitch
         const t = Math.abs(((y / 1.15 + (s % 97) * 0.013) % 1 + 1) % 1 - 0.5) * 2;
-        return base + jg + (t * 0.5 + (noise1(y * 3.0, s + 5) - 0.5) * 0.08) * tear;
+        // (no snips here, whoever pulls: spec.jag is a hand with scissors)
+        return base + (t * 0.5 + (noise1(y * 3.0, s + 5) - 0.5) * 0.08) * tear;
       }
       case 2:
         // laid by a hand: an uneven tear (a scoop or two, ragged stretches between quieter ones), not a row of even teeth

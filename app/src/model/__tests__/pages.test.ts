@@ -106,6 +106,16 @@ describe('the fold of the open spread', () => {
     expect(at(0.25).second).toBeNull();
   });
 
+  it('a bone folder makes the fold sharp and even; nobody below has one', () => {
+    expect([0, 0.25, 0.5].map((s) => at(s).width)).toEqual([1, 1, 1]);
+    for (const s of [0.7, 0.75, 1]) {
+      expect(at(s).width).toBeLessThan(1);
+      expect(at(s).soft(at(s).seed % 50)).toBe(1);
+    }
+    // narrower: less shade is left a few mm away
+    expect(Math.abs(valleyShade(6, 1, at(0.75).width))).toBeLessThan(Math.abs(valleyShade(6, 1, 1)));
+  });
+
   it('is a soft valley: the side facing the lamp lighter, the other darker, fading out within a few mm', () => {
     // (lamp +1: the lamp stands on the d > 0 side, so the d < 0 panel faces it)
     expect(valleyShade(-3, 1)).toBeGreaterThan(0);

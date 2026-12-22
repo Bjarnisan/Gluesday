@@ -17,9 +17,8 @@ import type { GluePassApi, LightInfo, PassContext, PieceGpu, RenderInput, Render
 import { GLKit, RenderTarget, mat3Invert, mat3Mul, mat3Scale, mat3Translate, mat3Apply, type Mat3, type Program } from './glkit';
 import type { BuiltPiece } from '../build/types';
 import type { CutToolId, PaperParams, PaperType, PrintModeId, Project, TapeKind } from '../model/types';
-import { getPaperSurface, getPaperType, thinPaperSeeThrough, toothOf } from '../model/papers';
+import { getPaperSurface, getPaperType, sheetTransmittance, thinPaperSeeThrough, toothOf } from '../model/papers';
 import { framingOf, pictureRect } from '../model/cardFraming';
-import { sheetTransmittance } from '../model/transmission';
 import { candleCode } from '../candle/load';
 import { STEADY, type Flame } from '../candle/flame';
 import type { CandlePass } from '../candle/pass';
@@ -36,6 +35,7 @@ import { bladeLip, bladeSharpnessFor } from '../cut/scale';
 import { SHADOW_FS, SHADOW_VS } from './shaders/shadow';
 import { LIT_FS, TABLE_FS, TABLE_LIT_FS, TABLE_VS } from './shaders/surface';
 import { CARD_LIFT_MM, tablePlacement } from './tablePlace';
+import { tapePressedTop } from './tapePress';
 import { DESK_FS, DESK_UNIFORMS, DESK_VS } from './shaders/desk';
 import { deskCaptureFor, deskFrameUniforms, deskLightFor, surfaceForView } from './deskPass';
 import { isWorkingView } from '../engine/workingView';
@@ -74,6 +74,7 @@ import {
   VIEW_PAN_MIN_SLACK, panDraftScaleFor, panDraftWanted, viewPlan, viewScale, type ViewRegion,
 } from './viewRegion';
 import { beyondHumanScale, ladderToResearch } from '../model/skill';
+import { styleDefaultOf } from '../model/pieceDefaults';
 import { printRegistrationScale, thicknessFor } from './thickness';
 import { drawPeels } from './peelDraw';
 
@@ -261,9 +262,8 @@ function sceneMaxH(input: RenderInput, cardThick: number): number {
  * opaque) and blurs it (T >= 0.25).
  */
 function sheetOptics(paper: PaperType, pp: PaperParams, print: Exclude<PrintModeId, 'auto'>) {
-  const s = Renderer.debugFlags.noSss ? { T: 0, ellMm: 0, wrap: 0, edgeGlow: 0 } : getPaperSurface(paper.id).sss;
-  const thick = pp.thicknessMm ?? paper.thicknessMm;
-  const T = sheetTransmittance(s.T, thick, paper.thicknessMm);
+  const s = Renderer.debugFlags.noSss ? { ellMm: 0, wrap: 0, edgeGlow: 0 } : getPaperSurface(paper.id).sss;
+  const T = Renderer.debugFlags.noSss ? 0 : sheetTransmittance(paper, pp.thicknessMm);
   const dyed = print === 'none' || print === 'posterize' || print === 'silhouette';
   const pKM = Math.min(12, 0.6 + 0.45 * (1 / Math.max(T, 0.02) - 1));
   return { T, p: dyed ? Math.min(2.5, pKM) : pKM, dyed, transmit: T >= TRANSMIT_MIN_T, blur: T >= 0.25, ellMm: s.ellMm, wrap: s.wrap, edgeGlow: s.edgeGlow };
@@ -1702,7 +1702,7 @@ export class Renderer {
     p.f('u_base', Math.min(base[0] * tone, 1), Math.min(base[1] * tone, 1), Math.min(base[2] * tone, 1))
       .f('u_coreC', core[0], core[1], core[2])
       .f('u_backC', back[0], back[1], back[2])
-      .f('u_thick', thicknessFor(paper, cut['skill'], thickSeed, pp.thicknessMm ?? paper.thicknessMm))
+      .f('u_thick', thicknessFor(paper, cut['skill'], thickSeed, pp.thicknessMm ?? paper.thicknessMm, pp.evenness))
       .f('u_gloss', gloss)
       .f('u_rough', specRough)
       .f('u_fibScale', fs)
@@ -1985,6 +1985,7 @@ export class Renderer {
         paper: cardPaper,
         paperParams: bgp.paper,
         skill: CARD_EDGE_SKILL,
+        maker: project.pieceDefaults?.skill ?? styleDefaultOf(project.styleId, 'skill'),
         glueAmount: 1,
         print,
         kind: 'card',
@@ -2073,7 +2074,7 @@ export class Renderer {
         try {
           restore();
           if (layer.kind === 'tape') {
-            this.glue.drawTapeLayer(ctx, layer, rl);
+            this.glue.drawTapeLayer(ctx, layer, rl, tapePressedTop(input.layers, rl, cardThick, pxPerMm));
             // the strip is a new, fully lit surface (clear tape is not: the shadows below show through it)
             if (layer.tape !== 'clear' && (layer.opacity ?? 1) > 0.5) this.markLit(f, view, rl, layer.lengthMm * pxPerMm, layer.widthMm * pxPerMm);
           } else if (layer.kind === 'glitter') {
@@ -2414,7 +2415,7 @@ export class Renderer {
     const { project, style } = ctx;
     const pxPerMm = ctx.pxPerMm;
     // shadow coverage border: wide enough for the penumbra of a piece ~40 mm above what it shades
-    const tex = this.cache.get(piece, Math.min(320, Math.ceil(12 * pxPerMm)));
+    const tex = this.cache.get(piece, Math.min(320, Math.ceil(12 * pxPerMm)), (2.4 + 4 * piece.paper.stiffness) * pxPerMm * (rl.built?.buildScale ?? 1)); // (bend: as in 3D paper)
     const m = mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y));
     const gpu: PieceGpu = { albedo: tex.albedo, fields: tex.fields, glue: tex.glue, matrix: m, width: piece.width, height: piece.height };
     const look = piece.look;
@@ -2464,6 +2465,7 @@ export class Renderer {
     // 2. shadow (one per shadow slot; translucent casters let their filtered light through: casterT)
     const softMul = castShadowSoftTrim(style.shadowSoftness);
     const maxDh = top + LIFT_MM;
+    const liftMm = LIFT_MM * (0.7 + 0.3 * (1 - paper.stiffness)); // (as the piece itself is drawn, below)
     const strength = castShadowStrength(style.shadowStrength, opacity);
     // the edge shadow (docs/EDGE_OCCLUSION.md): its own setting, independent of the cast shadow's strength
     const edgeK = this.edgeStrength(project) * opacity;
@@ -2523,7 +2525,8 @@ export class Renderer {
         .f('u_pieceScale', ps)
         .f('u_pxPerMm', pxPerMm)
         .f('u_casterH', top)
-        .f('u_liftMm', LIFT_MM)
+        .f('u_liftMm', liftMm)
+        .f('u_liftTop', 1.01 * liftMm * tex.liftTop)
         .f('u_strength', strength)
         .f('u_softMul', softMul)
         .f('u_edgeK', edgeK)
@@ -2635,7 +2638,7 @@ export class Renderer {
       .f('u_padShow', tex.glue ? foamPadShow(look, paper) : 0)
       .f('u_hotShow', tex.glue ? hotGlueShow(look, paper) : 0)
       .f('u_feather', tex.glue ? inkFeatherShow(look, paper) : 0)
-      .f('u_ageTint', tex.glue ? adhesiveAgeTint(look) : 0)
+      .f('u_ageTint', tex.glue ? adhesiveAgeTint(look, paper) : 0)
       .f('u_bubble', tex.glue ? pressBubbleShow(look) : 0)
       .f('u_foilWarp', tex.glue ? hotGlueFoilWarp(look, paper) : 0)
       .f('u_gCurl', tex.glue ? glitterGlueCurl(look, paper) : 0)

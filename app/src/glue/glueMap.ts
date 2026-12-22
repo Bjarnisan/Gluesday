@@ -47,6 +47,7 @@ import type { GlueParams, GlueTypeId, PaperType, PieceLook } from '../model/type
 import { beyondHumanScale, beyondPhysicsScale, ladderToResearch } from '../model/skill';
 import { taskSkill } from '../model/skillTasks';
 import { cockleRidgeAngle } from '../model/grain';
+import { isOpaqueSheet } from '../model/papers';
 import { hashSeed } from '../util/random';
 import { pressingSpreadScale, pressingWetScale } from './contact';
 import { GlueField } from './field';
@@ -168,11 +169,12 @@ function curlHand(skill: number, physical: number): number {
 }
 
 /**
- * How much of a foam pad shows through the paper above it (0 = nothing, the opaque papers): thin and translucent paper
- * lets the white pad lighten the spot. Only foam pads; the pad's footprint comes from the glue map's R channel.
+ * How much of a foam pad shows through the paper above it: see-through paper (tissue, vellum, newspaper, parchment) lets the
+ * white pad lighten the spot. 0 for opaque paper, by the renderer's own rule (papers.ts isOpaqueSheet: office, magazine and
+ * wrapping paper too): there a pad only lifts the piece. The pad's footprint comes from the glue map's R channel.
  */
 export function foamPadShow(look: PieceLook, paper: PaperType): number {
-  if (look.glue.type !== 'foam-pads') return 0;
+  if (look.glue.type !== 'foam-pads' || isOpaqueSheet(paper, look.paper?.thicknessMm)) return 0;
   return Math.min(0.4, (paper.translucency * 0.5 + paper.showThrough) * 0.7);
 }
 
@@ -272,12 +274,13 @@ export function glossySlideSmear(look: PieceLook, paper: PaperType): number {
 
 /**
  * Adhesive yellowing with age: how strongly the glue footprint under the paper turns yellow-brown (0 = nothing).
- * Rubber cement yellows most, foam pads and tape adhesive medium, glue stick / PVA / hot glue not at all. Scales with the
+ * Rubber cement yellows most, foam pads (under see-through paper only: foamPadShow) and tape adhesive medium, glue stick / PVA / hot glue not at all. Scales with the
  * paper's aging slider; exactly 0 when aging is 0. Capped at 0.75 (raised from 0.5 / k 0.5 and 0.3 after the 21 Dec look check: 2.5/255 was invisible).
  */
-export function adhesiveAgeTint(look: PieceLook): number {
+export function adhesiveAgeTint(look: PieceLook, paper: PaperType): number {
   const aging = look.paper?.aging ?? 0;
   if (!(aging > 0)) return 0;
+  if (look.glue.type === 'foam-pads' && isOpaqueSheet(paper, look.paper?.thicknessMm)) return 0;
   const k = look.glue.type === 'rubber-cement' ? 0.75 : look.glue.type === 'foam-pads' || look.glue.type === 'tape-corners' ? 0.45 : 0;
   return Math.min(0.75, k * Math.min(1, aging));
 }

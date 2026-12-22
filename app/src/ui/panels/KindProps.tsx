@@ -13,6 +13,7 @@ import { setWindow } from '../candle/ops';
 import { FONTS, getFont, type CutoutFont } from '../../fonts/registry';
 import { autoBackingFor } from '../../fonts/backings';
 import { EM } from '../../fonts/layout';
+import { handWonkiness } from '../../fonts/setByHand';
 import { renderFontPreview } from '../../fonts/preview';
 import { getStyle } from '../../model/styles';
 import { getGlueType } from '../../model/glues';
@@ -25,7 +26,7 @@ import { measureLettering, measureNow, type LetteringSize } from '../../fonts/me
 import { mmToPx, pxToMm } from '../../model/units';
 import { openCuttingMat } from '../ai/actions';
 import { getAssetMeta } from '../../assets/assetStore';
-import { NumField, Row, Section } from './controls';
+import { NumField, ovrLabel, Row, Section } from './controls';
 import { Setting } from '../level/Setting';
 import { PhotoColourSection } from './PhotoColourSection';
 import { editLayers,effectiveLook, fontOverride } from './layerOps';
@@ -109,7 +110,6 @@ function FontPicker(props: { project: Project; layer: TextLayer }) {
       layer,
       (l) => {
         l.fontId = f.id;
-        if (f.defaults?.jitter !== undefined) l.jitter = f.defaults.jitter;
         if (f.defaults?.backing) l.backing = 'font';
         const setOvr = (sec: 'cut' | 'paper', key: string, v: unknown) => {
           const cur = { ...((l.look[sec] as Record<string, unknown> | undefined) ?? {}) };
@@ -286,7 +286,7 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
           </Setting>
         )}
         <Setting level="more">
-        <Slider label="Wonkiness" fx="wonkiness" value={layer.jitter} min={0} max={1} step={0.01} ends={['Neat', 'Ransom note']} format={pct} valueText={(v) => `${Math.round(v * 100)} percent wonky`} hint="Random rotation, baseline and size per letter" onChange={(v) => edit(layer, (l) => void (l.jitter = v), 'Wonkiness', 'jitter')} />
+        <Slider label={ovrLabel('Wonkiness', layer.jitter !== undefined, () => edit(layer, (l) => void delete l.jitter, 'Wonkiness follows skill'), 'Set on this lettering — click to let the skill level decide again')} fx="wonkiness" value={layer.jitter ?? handWonkiness(effectiveLook(project, layer).cut.skill)} min={0} max={1} step={0.01} ends={['Neat', 'Ransom note']} format={pct} valueText={(v) => `${Math.round(v * 100)} percent wonky`} hint={layer.jitter === undefined ? 'Turn, height and size of each letter. The skill level decides until you move it' : 'Turn, height and size of each letter'} onChange={(v) => edit(layer, (l) => void (l.jitter = v), 'Wonkiness', 'jitter')} />
         </Setting>
         </>)}
       </Section>

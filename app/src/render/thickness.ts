@@ -4,13 +4,16 @@
  * A real sheet varies about +-4 % in caliper across the stock, so two pieces cut from the same paper are never
  * exactly equally thick. That variation (like a printer's registration error and dot pitch) is PHYSICAL, the
  * material's and the machine's, not the hand's: God-like does not remove it, it only multiplies it by
- * beyondPhysicsScale (0.75 at God-like, exactly 1 up to Master paper artist).
+ * beyondPhysicsScale (0.75 at God-like, exactly 1 up to Master paper artist). Cheap paper varies more: look.paper.evenness
+ * (model/materials.ts), 1 for the stock of a Weekend crafter and up.
  */
 import { beyondHumanScale, beyondPhysicsScale } from '../model/skill';
 import { hash01 } from './util';
 
 /** Half range of the caliper variation between pieces of one paper (+-4 %). */
 export const THICKNESS_JITTER = 0.04;
+/** Extra variation of the least even paper, as a multiple (evenness 0.4 = Daycare: +-9 %). */
+const UNEVEN_CALIPER = 2;
 
 /**
  * Relative thickness offset of one piece (-0.04..+0.04), fixed by seed and paper. A missing or non-finite seed
@@ -23,10 +26,10 @@ export function thicknessJitter(seed: number | undefined, paper: { id: string })
 
 /**
  * The thickness (mm) of one piece: the paper's constant (or `baseMm`, a user override) times 1 + jitter x
- * beyondPhysicsScale(skill). `skill` is a LADDER value. No seed: exactly the constant.
+ * beyondPhysicsScale(skill), and more for a paper of low `evenness`. `skill` is a LADDER value. No seed: exactly the constant.
  */
-export function thicknessFor(paper: { id: string; thicknessMm: number }, skill: number, seed?: number, baseMm: number = paper.thicknessMm): number {
-  return baseMm * (1 + thicknessJitter(seed, paper) * beyondPhysicsScale(skill));
+export function thicknessFor(paper: { id: string; thicknessMm: number }, skill: number, seed?: number, baseMm: number = paper.thicknessMm, evenness = 1): number {
+  return baseMm * (1 + thicknessJitter(seed, paper) * beyondPhysicsScale(skill) * (1 + UNEVEN_CALIPER * (1 - evenness)));
 }
 
 /** Typical misregistration of the printer's colour plates (mm) at Master paper artist, by kind of print. */

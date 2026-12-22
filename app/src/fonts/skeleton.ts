@@ -346,6 +346,8 @@ export interface SampleOpts {
   /** Coarse mode: place arc vertices on multiples of arcStepDeg (+ phase) for symmetric polygons. */
   coarse?: boolean;
   phaseDeg?: number;
+  /** Coarse mode, 0..1: at 1 the corners lie outside the arc, so every facet touches it and no short, almost straight facet is left where the arc begins. */
+  tangent?: number;
   /** Even mode: split every arc into equal parts of at most ~arcStepDeg (full circles start half a step late). */
   even?: boolean;
   /** Horizontal stretch of the skeleton (wider letters for heavy strokes). */
@@ -395,7 +397,8 @@ export function sampleStroke(st: SkelStroke, o: SampleOpts): Polyline {
         marks.push(a);
       }
       if (dir < 0) marks.reverse();
-      for (const a of marks) push(at(a));
+      const out = 1 + (o.tangent ?? 0) * (1 / Math.cos((step / 2) * D) - 1);
+      for (const a of marks) push([g.cx + out * g.rx * Math.cos(a * D), g.cy + out * g.ry * Math.sin(a * D)]);
     } else {
       const n = Math.max(2, Math.ceil(Math.abs(sweep) / o.arcStepDeg));
       for (let k = 1; k < n; k++) push(at(g.a0 + (sweep * k) / n));

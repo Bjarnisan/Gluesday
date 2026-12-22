@@ -4,8 +4,8 @@
  * Sources: references/research/RENDER_REALISM.md (R-05, R-09, R-13, R-16, R-18).
  */
 import type { PaperType, PrintModeId } from '../../model/types';
-import { getPaperSurface, toothOf } from '../../model/papers';
-import { dyePowerOf, sheetTransmittance, transmissionCv } from '../../model/transmission';
+import { getPaperSurface, sheetTransmittance, toothOf } from '../../model/papers';
+import { dyePowerOf, transmissionCv } from '../../model/transmission';
 
 export type PaperSide = 'front' | 'back' | 'wall';
 /** Printing screen drawn on the albedo. 'ink' = continuous tone soaked into the fibres. */
@@ -112,7 +112,7 @@ export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { th
   const gloss = plain ? (side === 'back' && paper.id === 'glossy-photo' ? 0.15 : 0.03) : paper.gloss;
   const fibre = side === 'wall' ? 0.8 : plainBack ? 0.2 : paper.fiberStrength;
   const ell = Math.max(0.02, s.sss.ellMm);
-  const T = side === 'wall' ? 0 : sheetTransmittance(s.sss.T, thick, paper.thicknessMm);
+  const T = side === 'wall' ? 0 : sheetTransmittance(paper, thick);
   const toothMm = clamp(paper.fiberScaleMm * 1.6, 0.35, 1.1);
   const fibreScale = clamp(paper.fiberScaleMm / 0.35, 0.8, 1.6);
   const bump = plain ? 0.06 : s.bump[0];

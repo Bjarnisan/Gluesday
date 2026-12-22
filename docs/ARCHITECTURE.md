@@ -599,6 +599,14 @@ cut-out kit from the built pieces' printed colour and cut outlines. A copy whose
 page) is rendered by a second engine (`engineFor.ts`). Printing (File > Print, Ctrl+P) opens the same dialog on "Print at
 home"; `ui/menus/printCard.ts` sends the pages to the browser, and `printCard(project)` prints a card with no dialog.
 
+**Envelope** (`app/src/envelope/`, under "Send to someone"): one self-contained web page the receiver tears open. `art.ts`
+(app side, loaded on use) makes the envelope from real cards of its own (paper, tape, handwriting at the card's skill)
+and the card's finished pictures; `page.ts` puts them into the HTML with a Content-Security-Policy that allows only the
+page's own script and style by hash; `player/` is what runs in the receiver's browser (its own small WebGL2 renderer and
+the tear). `app/envelopePlugin.ts` bundles `player/` into the `virtual:envelope-player` module (text and hashes), so the
+player must import nothing that does not belong in the file. The file may hold pictures only: never project data, file
+names or typed text (the name on the envelope is part of its picture).
+
 ### 7.4 Render programs, rules and the compile budget
 
 | Program | What | Compiled |

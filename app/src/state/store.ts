@@ -38,6 +38,7 @@ export type DialogId =
   | 'cutting-mat' // AI selection + cut workspace for an image
   | 'generate' // local AI asset generation
   | 'export'
+  | 'popup'
   | 'open-project'
   | 'about'
   | 'references';

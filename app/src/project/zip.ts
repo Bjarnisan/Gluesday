@@ -11,6 +11,7 @@
  * 'xmascard' in project.json. They have the same layout and are still listed, opened and
  * imported everywhere; new files are always written as `.gluesday` / format 'gluesday'.
  */
+import { TAPE_LAID_VERSION } from '../glue/tapeSkill';
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import type { AssetMeta, CraftKind, CraftLayer, ID, Layer, PhotoAdjust, Project, ShapeKind } from '../model/types';
 import { CRAFT_DEFAULTS, CRAFT_KINDS } from '../craftbox/model';
@@ -309,10 +310,17 @@ export function sanitizeLayerOptionals(layer: Layer): void {
   // the hand that laid a tape strip or squeezed a glue smear (skill ladder value): a bad value is dropped (= the project's default)
   if (l.laid !== undefined) {
     const v = l.laid;
-    if ((layer.kind === 'glue' || layer.kind === 'tape') && isObj(v) && v.v === 1 && typeof v.skill === 'number' && Number.isFinite(v.skill)) l.laid = { v: 1, skill: Math.min(1, Math.max(0, v.skill)) };
+    // a smear has one version of the record; tape has had TAPE_LAID_VERSION of them (glue/tapeSkill.ts)
+    const known = isObj(v) && (layer.kind === 'glue' ? v.v === 1 : layer.kind === 'tape' && (v.v === 1 || v.v === TAPE_LAID_VERSION));
+    if (known && isObj(v) && typeof v.skill === 'number' && Number.isFinite(v.skill)) l.laid = { v: v.v as 1 | 2, skill: Math.min(1, Math.max(0, v.skill)) };
     else delete l.laid;
   }
   sanitizeCandleFields(layer);
+  if (l.holds !== undefined) {
+    const v = l.holds;
+    if (layer.kind === 'tape' && isObj(v) && v.v === 1 && Array.isArray(v.ids)) l.holds = { v: 1, ids: v.ids.filter((id): id is string => typeof id === 'string'), card: v.card === true };
+    else delete l.holds;
+  }
   if (l.sticker !== undefined) {
     const s = canBeSticker(layer.kind) ? normalizeSticker(l.sticker) : undefined;
     if (s) l.sticker = s;
@@ -481,6 +489,12 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   if (peels) p.peels = peels;
   // scraps on the desk (desk/log.ts, DOC-201): never trusted; nothing valid leaves the key off
   if (isObj(json.opening)) p.opening = readOpening(p, json, json.opening, warnings, read);
+  // pop-up choices: never trusted; none valid, or a newer version, leaves the key off (the program chooses again)
+  if (isObj(json.popup) && json.popup.v === 1 && isObj(json.popup.stand)) {
+    const stand: Record<string, boolean> = {};
+    for (const [id, v] of Object.entries(json.popup.stand)) if (typeof v === 'boolean') stand[id] = v;
+    if (Object.keys(stand).length) p.popup = { v: 1, stand };
+  }
   const desk = normalizeDesk(json.desk, new Set(allLayers(p).map((l) => l.id)));
   if (desk) p.desk = desk;
   // dry-fit moves kept with the card (DOC-089): never trusted; none valid leaves the key off
