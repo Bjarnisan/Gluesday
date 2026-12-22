@@ -3,6 +3,8 @@
  * Pure number work on Float32Arrays; world millimetres, y up.
  */
 
+import { finish } from '../../util/steps';
+
 export const CELL_MM = 0.4;
 /** Air between two sheets (the glue film): keeps them from touching anywhere between mesh points. */
 export const GAP_MM = 0.02;
@@ -139,10 +141,14 @@ export function bendRadiusMm(stiffness: number): number {
  * no tighter than its bend radius allows and never dips below what it lies on. `reachMm`: half the mesh spacing (the support is
  * widened by it, so straight mesh edges cannot cut through a step).
  */
-export function drape(support: Grid, radiusMm: number, reachMm: number): Grid {
+export const drape = (support: Grid, radiusMm: number, reachMm: number): Grid => finish(drapeSteps(support, radiusMm, reachMm));
+
+/** drape() in small parts. */
+export function* drapeSteps(support: Grid, radiusMm: number, reachMm: number): Generator<void, Grid> {
   const { w, h, cell } = support;
   const s = support.z.slice();
   maxFilter(s, w, h, Math.max(1, Math.ceil(reachMm / cell)));
+  yield;
   let lo = Infinity, hi = -Infinity;
   for (const v of s) if (v > NONE / 2) {
     if (v < lo) lo = v;
@@ -153,14 +159,17 @@ export function drape(support: Grid, radiusMm: number, reachMm: number): Grid {
   const k = (cell * cell) / (2 * radiusMm);
   const b = s.slice();
   parabolaMax(b, w, h, k);
+  yield;
   for (let i = 0; i < b.length; i++) b[i] = -b[i];
   parabolaMax(b, w, h, k);
+  yield;
   for (let i = 0; i < b.length; i++) b[i] = Math.max(lo, -b[i]);
   // round the kinks at the high edges, then push out what that sank below the support
   const r = Math.max(1, Math.round(Math.min(2.4, 0.5 + 0.12 * Math.sqrt(radiusMm)) / cell));
   blur(b, w, h, r);
   const d = new Float32Array(b.length);
   for (let pass = 0; pass < 3; pass++) {
+    yield;
     let any = 0;
     for (let i = 0; i < b.length; i++) {
       d[i] = s[i] > NONE / 2 ? Math.max(0, s[i] - b[i]) : 0;
@@ -168,6 +177,7 @@ export function drape(support: Grid, radiusMm: number, reachMm: number): Grid {
     }
     if (any < 0.002) break;
     maxFilter(d, w, h, r);
+    yield;
     blur(d, w, h, r);
     for (let i = 0; i < b.length; i++) b[i] += d[i];
   }
