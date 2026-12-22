@@ -500,6 +500,14 @@ void main() {
   } else {
     // dried: both flanks of the low rim read a little darker than the card, whichever way the lamp is
     col *= 1.0 - 0.13 * tilt * cover;
+    // on white card the darkening and the reflections above all but vanish: there a dried film is known by its soft edge
+    // (a little shade on the side away from the lamp, a little light on the side towards it, each about half a millimetre
+    // wide: not an outline) and by its gloss (the brush ridges that face the lamp catch it)
+    float onWhite = ss(0.45, 0.72, dot(C, vec3(0.2126, 0.7152, 0.0722)));
+    vec2 toLamp = normalize(Lt.xy + vec2(1e-5));
+    float dd = ss(0.03, 0.35, mapAt(v_tex + toLamp * 0.45 / u_mmPerTexel).g) - ss(0.03, 0.35, mapAt(v_tex - toLamp * 0.45 / u_mmPerTexel).g);
+    col *= 1.0 - onWhite * (0.025 * cover + 0.07 * max(dd, 0.0));
+    col += (vec3(1.0) - col) * onWhite * (0.18 * max(-dd, 0.0) + 0.25 * cover * ss(0.004, 0.06, dot(nt.xy, toLamp)));
   }
   col *= 1.0 - 0.25 * sh;
 #elif GT == 3
