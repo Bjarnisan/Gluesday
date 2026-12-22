@@ -55,6 +55,9 @@ export type PaperTypeId =
   | 'vellum'
   | 'wrapping'
   | 'parchment'
+  | 'recycled'
+  | 'crepe'
+  | 'washi'
   | 'handmade'; // a sheet made from the desk's scraps (Project.sheets, papermill/)
 
 export type GlueTypeId =

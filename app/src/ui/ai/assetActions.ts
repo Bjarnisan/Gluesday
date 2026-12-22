@@ -39,7 +39,7 @@ export function aiMaskOf(project: { assets: Record<ID, AssetMeta> }, assetId: ID
 }
 
 /** Coloured, dyed-through papers nobody would run through a printer for a full-bleed picture. */
-const UNPRINTABLE: ReadonlySet<PaperTypeId> = new Set<PaperTypeId>(['construction', 'tissue', 'wrapping', 'glitter', 'foil']);
+const UNPRINTABLE: ReadonlySet<PaperTypeId> = new Set<PaperTypeId>(['construction', 'tissue', 'crepe', 'wrapping', 'glitter', 'foil']);
 
 function lightness(hex: RGB): number {
   const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex);

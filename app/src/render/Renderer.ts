@@ -16,7 +16,7 @@
 import type { GluePassApi, LightInfo, PassContext, PieceGpu, RenderInput, RenderLayer, RigGpu } from './contracts';
 import { GLKit, RenderTarget, mat3Invert, mat3Mul, mat3Scale, mat3Translate, mat3Apply, type Mat3, type Program } from './glkit';
 import type { BuiltPiece } from '../build/types';
-import type { CutToolId, PaperParams, PaperType, PrintModeId, Project, TapeKind } from '../model/types';
+import type { CutToolId, PaperParams, PaperType, PaperTypeId, PrintModeId, Project, TapeKind } from '../model/types';
 import { fineOf, formationOf, gainOf, getPaperSurface, grainOf, getPaperType, paleFibresOf, paleness, sheetTransmittance, specksOf, thinPaperSeeThrough, toothOf, whiteness } from '../model/papers';
 import { framingOf, pictureRect } from '../model/cardFraming';
 import { candleCode } from '../candle/load';
@@ -42,6 +42,7 @@ import { isWorkingView } from '../engine/workingView';
 import type { DeskTop } from '../desk/top';
 import type { WorkSurface } from './workSurface';
 import { facetData } from '../three/material/noise';
+import { paperTile, standardTile, tileTone } from '../three/material/paperTiles';
 import { BAKE_FS, CRUMPLE_BAKE_FS, FULLSCREEN_VS, PAPER2_BAKE_FS, PRESENT_FS, PRESENT_VIEW_FS, PRESENT_VS } from './shaders/finish';
 import { LOOK_EXPORT_FS, PRESENT_LOOK_FS, PRESENT_LOOK_VIEW_FS } from './shaders/screenLook';
 import { lookTimeFor, screenLookFor, type ScreenLook } from './capture/screenLook';
@@ -333,6 +334,7 @@ export class Renderer {
   /** Baked tileable crumple crease network (same lifecycle as paperTexture). */
   protected crumpleTexture: WebGLTexture | null = null;
   private foilTexture: WebGLTexture | null = null;
+  private ownTiles = new Map<PaperTypeId, WebGLTexture>();
   /** Baked tileable wear texture: dust / lint, micro-scratches, dents (same lifecycle as paperTexture). */
   protected wearTexture: WebGLTexture | null = null;
   /** Baked peel marks of the card (render/peelBake.ts), by key of project.peels + card size; null key = none. */
@@ -635,6 +637,15 @@ export class Renderer {
   /** The same, waited for without blocking the page. */
   protected progSoon(name: string): Promise<Program> {
     return this.kit.programAsync(...(PROG[name] as [string, string, string]));
+  }
+
+  /** The sheet's fine structure: the shared tile, or the paper's own (three/material/paperTiles.ts), made when it is first drawn. */
+  protected paperOf(id: PaperTypeId): WebGLTexture {
+    const t = paperTile(id);
+    if (!t) return this.paper();
+    let tex = this.ownTiles.get(id);
+    if (!tex) this.ownTiles.set(id, (tex = this.kit.texture({ width: t.n, height: t.n, data: standardTile(t), wrap: this.kit.gl.REPEAT, filter: this.kit.gl.LINEAR, mipmap: true })));
+    return tex;
   }
 
   protected paper(): WebGLTexture {
@@ -1684,6 +1695,7 @@ export class Renderer {
     if (this.paperTexture2) gl.deleteTexture(this.paperTexture2);
     if (this.crumpleTexture) gl.deleteTexture(this.crumpleTexture);
     if (this.foilTexture) gl.deleteTexture(this.foilTexture);
+    for (const t of this.ownTiles.values()) gl.deleteTexture(t);
     if (this.wearTexture) gl.deleteTexture(this.wearTexture);
     if (this.peelTex) gl.deleteTexture(this.peelTex.tex);
     this.peelTex = null;
@@ -1706,6 +1718,7 @@ export class Renderer {
     this.paperTexture2 = null;
     this.crumpleTexture = null;
     this.foilTexture = null;
+    this.ownTiles.clear();
     this.wearTexture = null;
     this.lastResult = null;
     this.opticalStage?.dispose();
@@ -1929,6 +1942,8 @@ export class Renderer {
     const gain = own && plain > 0 ? gainOf(surf, 0.2126 * own[0] + 0.7152 * own[1] + 0.0722 * own[2], pale) : 1;
     // no two pieces are quite the same shade, about +-0.6 L*
     const shade = own && thickSeed !== undefined ? 1 + (((thickSeed * 977.13) % 1) - 0.5) * 0.036 * gain * plain * Math.min(ts, 1) : 1;
+    // (a tile of its own covers more of the sheet than the shader reckons with: the sheet keeps its colour)
+    const keep = 1 / tileTone(paper.id, own ?? [base[0] ** 2.2, base[1] ** 2.2, base[2] ** 2.2], surf.fleckTint, surf.albedo[1] * ts, surf.albedo[2] * ts);
     const light = Math.min(1, Math.max(0, (baseLum - 0.3) / 0.5));
     const hairK = 0.5 + 0.5 * Math.min(1, Math.max(0, (baseLum - 0.01) / 0.09));
     p.f('u_base', Math.min(base[0] * tone, 1), Math.min(base[1] * tone, 1), Math.min(base[2] * tone, 1))
@@ -1958,7 +1973,7 @@ export class Renderer {
       .f('u_surfHd', hT * mtf(1.3), hF * mtf(0.15), hK * mtf(0.35), hC * mtf(1.7))
       .f('u_surfA', form * ts, (paleFibresOf(surf, pale) / gain) * ts, surf.albedo[2] * ts, surf.albedo[3] * ts)
       .f('u_surfA2', toothOf(surf, pale) * ts, (surf.whiteFormation + (0.35 * form - surf.whiteFormation) * plain) * ts, surf.glossMottle, surf.peel)
-      .f('u_mottle', 1 - 0.7 * plain, light * light * (3 - 2 * light) * (1 - plain) - 0.42 * gain * plain, grainOf(surf, pale) / Math.max(toothOf(surf, pale), 1e-6), shade)
+      .f('u_mottle', 1 - 0.7 * plain, light * light * (3 - 2 * light) * (1 - plain) - 0.42 * gain * plain, grainOf(surf, pale) / Math.max(toothOf(surf, pale), 1e-6), shade * keep)
       .f('u_fine', specksOf(surf, pale, gain) * ts, fineOf(surf, plain))
       .f('u_formMm', surf.formMm)
       .f('u_grainV', tex.grain[0], tex.grain[1])
@@ -2167,7 +2182,7 @@ export class Renderer {
       const dummy = this.cache.dummyTex();
       cp.use()
         .tex('u_noise', this.noise)
-        .tex('u_paperTex', this.paper())
+        .tex('u_paperTex', this.paperOf(cardPaper.id))
         .tex('u_paperTex2', this.paper2())
         .tex('u_crumple', cardPaper.id === 'foil' ? this.foilRelief() : this.crumple())
         .tex('u_wearTex', this.wear())
@@ -2934,7 +2949,7 @@ export class Renderer {
       .f('u_imgMap', 0, 0, 1 / piece.width, 1 / piece.height)
       .f('u_marginC', ...marginUniform(look.cut.marginFill, look.paper.tint ?? paper.baseColor, paper))
       .tex('u_noise', this.noise)
-      .tex('u_paperTex', this.paper())
+      .tex('u_paperTex', this.paperOf(paper.id))
       .tex('u_paperTex2', this.paper2())
       .tex('u_crumple', paper.id === 'foil' ? this.foilRelief() : this.crumple())
       .tex('u_wearTex', this.wear())

@@ -201,9 +201,17 @@ const FRAG_SURFACE = /* glsl */ `
   vec4 tT = texture2D( pToothTex, mm / pTooth.x + pOffset.zw );
   // second, turned and smaller tap: the two tiles never line up again
   mat2 R = mat2( 0.8, 0.6, -0.6, 0.8 );
-  vec4 tU = texture2D( pToothTex, R * mm / ( pTooth.x * 0.61 ) + pOffset.wx );
+  #ifdef P_OWN
+    // (strands and ridges keep their direction: turned 6 degrees only, as in Standard)
+    mat2 Q = mat2( 0.9945, 0.1045, -0.1045, 0.9945 );
+    float qS = 0.77;
+  #else
+    mat2 Q = R;
+    float qS = 0.61;
+  #endif
+  vec4 tU = texture2D( pToothTex, Q * mm / ( pTooth.x * qS ) + pOffset.wx );
   vec2 sF = pSlope( tF ), sT = pSlope( tT ), sU = pSlope( tU );
-  vec2 sT2 = ( sT + sU * R ) * 0.7071;
+  vec2 sT2 = ( sT + sU * Q ) * 0.7071;
   float hF = pH( tF.a ), hT = ( pH( tT.a ) + pH( tU.a ) ) * 0.7071;
   float a2 = pFibre.y * pFibre.y * pRest( tF, sF ) + pTooth.y * pTooth.y * 0.5 * ( pRest( tT, sT ) + pRest( tU, sU ) );
   vec2 sSpec = sF * pFibre.y + sT2 * pTooth.y;
@@ -266,6 +274,9 @@ const FRAG_SURFACE = /* glsl */ `
 
   // --- formation
   vec4 tM = texture2D( pFormTex, mm / pForm.x + pOffset.yw );
+  #ifdef P_OWN
+    tM.gb = max( tM.gb, 0.85 * texture2D( pFormTex, Q * mm / ( pForm.x * qS ) + pOffset.zy ).gb );
+  #endif
   float form = pH( tM.r );
   #if !defined( P_WALL )
     float blotch = pH( texture2D( pFormTex, R * mm / ( pForm.x * 1.7 ) + pOffset.zx ).a );
@@ -396,6 +407,9 @@ const FRAG_SURFACE = /* glsl */ `
       pTrans *= clamp( 1.0 - 0.35 * pThin.z * ( form + 0.5 * blotch ), 0.3, 1.7 );
     #else
       pTrans *= clamp( 1.0 - pThin.z * ( form + 0.5 * blotch ), 0.3, 1.7 );
+    #endif
+    #ifdef P_OWN
+      pTrans *= 1.0 - P_OWN * max( tM.g, tM.b );
     #endif
     #ifdef P_BACKINK
       pTrans *= sqrt( backInk );

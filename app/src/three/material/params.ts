@@ -105,6 +105,9 @@ export function coherentFraction(sigmaUm: number, c: number): number {
  */
 const SMOOTH_TOOTH: Partial<Record<string, number>> = { cardstock: 0.08, printer: 0.055 };
 
+/** Slope of the papers with a tile of their own (paperTiles.ts), RMS: crepe's folds are steep. */
+const OWN_SLOPE: Partial<Record<string, number>> = { washi: 0.075, crepe: 0.36, recycled: 0.06 };
+
 const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
 
 /** `pale`: how light the sheet's own colour is (papers.ts paleness): deep colours show the fibres and the clouds more. `lum`: its luminance. */
@@ -154,7 +157,7 @@ export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { th
     fibreSlope: metal > 0 || isGlitter ? 0 : 0.01 + 0.3 * fibre,
     fibreDiffuse: reliefMtf(0.2 * fibreScale, ell),
     toothMm,
-    toothSlope: metal > 0 || isGlitter ? 0 : 0.24 * bump + 1.8 * cells,
+    toothSlope: metal > 0 || isGlitter ? 0 : (side === 'wall' ? undefined : OWN_SLOPE[paper.id]) ?? 0.24 * bump + 1.8 * cells,
     toothDiffuse: reliefMtf(toothMm, ell),
     cavity: metal > 0 ? 0 : clamp(0.015 + 0.8 * (0.35 * bump + 0.8 * cells), 0.01, 0.07),
     crumpleSlope: Math.hypot(crinkle, wrinkle),
@@ -166,9 +169,9 @@ export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { th
       clamp(0.003 + 0.012 * Math.sqrt(s.albedo[0]), 0.003, 0.008) * (opts.pale === undefined ? 1 : formationOf(s, opts.pale) / Math.max(s.albedo[0], 1e-6)) * gain),
     blotchCv: plain ? 0 : 0.15 * s.albedo[3],
     fibreCv: metal > 0 ? 0 : RAW_PULP[paper.id]?.[1] ?? clamp((0.045 + 0.045 * dyed) * (opts.pale === undefined ? s.toothAlbedo : grainOf(s, opts.pale)), 0, 0.018 + 0.018 * dyed) * gain,
-    lightFibres: plain ? 0 : opts.pale === undefined ? s.albedo[1] : paleFibresOf(s, opts.pale) * (1 + 3 * dyed),
+    lightFibres: plain ? 0 : paper.id in OWN_SLOPE ? 1.8 * s.albedo[1] * (1 + 1.5 * dyed) : opts.pale === undefined ? s.albedo[1] : paleFibresOf(s, opts.pale) * (1 + 3 * dyed),
     specks: plain || opts.pale === undefined ? 0 : 8 * specksOf(s, opts.pale, gain),
-    darkFlecks: plain ? 0 : 2 * s.albedo[2],
+    darkFlecks: plain ? 0 : (paper.id in OWN_SLOPE ? 1 : 2) * s.albedo[2],
     fleckTint: s.fleckTint,
     grazing: metal > 0 || isGlitter ? 0 : clamp(0.55 + 0.5 * (s.sss.T / 0.2), 0.55, 1) * (gloss > 0.4 ? 0.5 : 1),
     transmittance: T < 0.03 ? 0 : T,
