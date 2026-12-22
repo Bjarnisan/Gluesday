@@ -283,10 +283,10 @@ describe('glue solids', { timeout: 60000 }, () => {
     const line = (q: Solid3D[]) => q.find((s) => s.id === 'glue-0#layer-glue0')!;
     expect(line(lifted).mesh).not.toBe(line(first).mesh);
     expect(sizeOf(line(lifted)).z1).toBeGreaterThan(sizeOf(line(first)).z1 + 0.05);
-    // (the drops of the other piece stay as they are, and the shape of the lifted one is not worked out again)
+    // (the drops of the other piece stay as they are; the bead is pressed by the step it now crosses, so its shape is worked out again)
     const drops = (q: Solid3D[]) => q.find((s) => s.layerId === 'layer-1')!;
     expect(drops(lifted).mesh).toBe(drops(first).mesh);
-    expect([glueStats.fields, glueStats.plans]).toEqual([before.fields, before.plans]);
+    expect([glueStats.fields, glueStats.plans]).toEqual([before.fields + 1, before.plans + 1]);
   });
 
   it('fades with its layer and keeps to a sensible number of triangles', async () => {

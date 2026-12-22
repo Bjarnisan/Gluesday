@@ -78,8 +78,10 @@ export const LIGHT_SOURCE_MM: Readonly<Record<Exclude<LightKind, 'sun'>, readonl
 export const SUN_TAN: readonly [number, number] = [0.0047, 0.12];
 /** No shadow is sharper than a source of 2.3 degrees unless the source really is tiny (RND-061; Rademacher et al. 2001). */
 export const MIN_SOURCE_TAN = 0.02;
+/** The window's cap. ONE number for the choice between 15 and 25 %: above 0.2 the daylight window also moves to 500 mm, or the light would not use it. */
+export const WINDOW_CAP: number = 0.15;
 /** Largest card-wide luminance range at unevenness 1, by the kind of the main light (owner, U071: candle 50, lamp and fire 25, window 15 %). */
-export const FALLOFF_CAP: Readonly<Record<LightKind, number>> = { lamp: 0.25, fire: 0.25, fairy: 0.25, candle: 0.5, window: 0.15, softbox: 0.15, sun: 0.15 };
+export const FALLOFF_CAP: Readonly<Record<LightKind, number>> = { lamp: 0.25, fire: 0.25, fairy: 0.25, candle: 0.5, window: WINDOW_CAP, softbox: 0.15, sun: 0.15 };
 /** LIGHT_KINDS keys in order (index = kind index for the renderer). */
 export const LIGHT_KIND_ORDER = Object.keys(LIGHT_KINDS) as LightKind[];
 
@@ -112,6 +114,7 @@ export interface EnvironmentMeta {
 }
 
 export const ENVIRONMENTS: EnvironmentMeta[] = [
+  { id: 'warm-evening',      name: 'Warm evening',    description: 'Evening, warm lamps, dusk window',                                    hasFairy: false, ambientK: 2700, swatch: ['#3a2418', '#c27a3a', '#ffd9a0'] },
   { id: 'christmas-evening', name: 'Living room',     description: 'Evening, warm lamps, a Christmas tree with fairy lights, dusk window', hasFairy: true,  ambientK: 2700, swatch: ['#3a2418', '#c27a3a', '#ffd9a0'] },
   { id: 'fireside',          name: 'Fireside',        description: 'Dim warm room, fire glow low on one side, mantel garland',             hasFairy: true,  ambientK: 2050, swatch: ['#1c120c', '#7a3412', '#ff9a3c'] },
   { id: 'candles',           name: 'Candles',         description: 'Night, a few candles, warm garland, black window',                      hasFairy: true,  ambientK: 1900, swatch: ['#0e0a08', '#3a2010', '#ffb347'] },
@@ -169,6 +172,12 @@ const F = (id: string, kind: LightKind, kelvin: number, az: number, el: number, 
  * as data for the Camera section but applying a preset does not change camera or table.
  */
 export const SCENE_PRESET_DATA: ScenePresetData[] = [
+  // "Christmas evening" without anything of Christmas: the same lamp, window and mood, a plain lamp where the tree lights were
+  { id: 'warm-evening', name: 'Warm evening', description: 'Table lamp and dusk window on a quiet evening.',
+    main: { kind: 'lamp', kelvin: 2800, azimuthDeg: 135, elevationDeg: 42, distanceMm: 1400, intensity: 1.0, softness: 0.5 },
+    fills: [F('f_side', 'lamp', 2300, 20, 25, 1300, 0.25, 0.95), F('f_win', 'window', 4000, 250, 30, 3000, 0.12, 1.0, true)],
+    ambient: 0.32, environmentId: 'warm-evening', reflection: 1, unevenness: 0.8, grade: 0.5, photographer: true, fairyPalette: 'warm',
+    camera: { mode: 'photo', vignette: 0.3, grain: 0.14 }, surface: 'wood' },
   { id: 'christmas-evening', name: 'Christmas evening', description: 'Table lamp and tree lights on a winter evening.',
     main: { kind: 'lamp', kelvin: 2800, azimuthDeg: 135, elevationDeg: 42, distanceMm: 1400, intensity: 1.0, softness: 0.5 },
     fills: [F('f_tree', 'fairy', 2300, 20, 25, 1300, 0.25, 0.95), F('f_win', 'window', 4000, 250, 30, 3000, 0.12, 1.0, true)],
@@ -185,8 +194,9 @@ export const SCENE_PRESET_DATA: ScenePresetData[] = [
     ambient: 0.2, environmentId: 'candles', reflection: 1, unevenness: 1, grade: 0.7, photographer: true, fairyPalette: 'warm',
     camera: { mode: 'photo', vignette: 0.4, grain: 0.18 }, surface: 'wood' },
   { id: 'daylight-window', name: 'Daylight window', description: 'Soft daylight from a big window, white walls.',
-    main: { kind: 'window', kelvin: 6000, azimuthDeg: 165, elevationDeg: 35, distanceMm: 1800, intensity: 1.0, softness: 0.85 },
-    fills: [F('f_bounce', 'window', 5200, 340, 30, 2500, 0.2, 1.0)],
+    // 1.2 m: a card near the window, so the light falls off visibly over it; the bounce is the warm room (REALISM_GAPS.md G1, brief 2)
+    main: { kind: 'window', kelvin: 6000, azimuthDeg: 165, elevationDeg: 35, distanceMm: WINDOW_CAP > 0.2 ? 500 : 1200, intensity: 1.0, softness: 0.85 },
+    fills: [F('f_bounce', 'window', 4000, 340, 30, 900, 0.3, 1.0)],
     ambient: 0.45, environmentId: 'daylight-window', reflection: 1, unevenness: 0.7, grade: 0.1, photographer: true, fairyPalette: 'warm',
     camera: { mode: 'photo', vignette: 0.15, grain: 0.08 }, surface: 'linen' },
   { id: 'snowy-day', name: 'Snowy day', description: 'Cold snow light, a warm lamp opposite.',
@@ -223,18 +233,19 @@ export const PRESET_RIG_CONSTANTS = {
 
 /**
  * Per-style scene: preset + today's main light (so shadows look as before) + grade (+ optional unevenness).
- * Lead decision: the Christmas styles (diorama, victorian, rustic) start at the "Christmas warm"
- * chip (grade 0.5); every other style starts Neutral (grade 0).
+ * Lead decision: the warm styles (diorama, victorian, rustic) start at grade 0.5 (the "Christmas warm"
+ * chip); every other style starts Neutral (grade 0). The program is for all occasions, so no style starts
+ * with anything of Christmas in the room.
  */
 export const STYLE_SCENES: Record<string, { preset: ScenePresetId; az: number; el: number; int: number; soft: number; amb: number; grade: number; unevenness?: number }> = {
   // Cut & Glue (the default style): natural, even daylight
-  cutglue:      { preset: 'daylight-window',   az: 120, el: 55, int: 1,    soft: 0.8,  amb: 0.5,  grade: 0, unevenness: 0.5 },
-  diorama:     { preset: 'christmas-evening', az: 125, el: 45, int: 1,    soft: 0.5,  amb: 0.35, grade: 0.5 },
+  cutglue:      { preset: 'daylight-window',   az: 120, el: 55, int: 1,    soft: 0.8,  amb: 0.5,  grade: 0, unevenness: 1 },
+  diorama:     { preset: 'warm-evening',      az: 125, el: 45, int: 1,    soft: 0.5,  amb: 0.35, grade: 0.5 },
   cartoon:      { preset: 'studio',            az: 115, el: 68, int: 0.95, soft: 0.75, amb: 0.55, grade: 0, unevenness: 0.2 },
   kindergarten: { preset: 'kitchen-table',     az: 110, el: 55, int: 1,    soft: 0.6,  amb: 0.45, grade: 0 },
   zine:         { preset: 'studio',            az: 100, el: 70, int: 1,    soft: 0.8,  amb: 0.5,  grade: 0 }, // scan finish: scanner rig while in scan
   scrapbook:    { preset: 'daylight-window',   az: 130, el: 50, int: 1,    soft: 0.6,  amb: 0.4,  grade: 0 },
-  victorian:    { preset: 'christmas-evening', az: 120, el: 50, int: 1,    soft: 0.5,  amb: 0.4,  grade: 0.5 },
+  victorian:    { preset: 'warm-evening',      az: 120, el: 50, int: 1,    soft: 0.5,  amb: 0.4,  grade: 0.5 },
   // unevenness 0.55 (the fireside preset has 0.8): with the film vignette the corners do not go dark
   rustic:       { preset: 'cosy-fireside',     az: 140, el: 38, int: 1.05, soft: 0.45, amb: 0.33, grade: 0.5, unevenness: 0.55 },
   matisse:      { preset: 'daylight-window',   az: 110, el: 60, int: 1,    soft: 0.8,  amb: 0.5,  grade: 0 },

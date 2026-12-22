@@ -1,6 +1,6 @@
 /**
  * noiseH: the infinite-zoom core library (design docs/ZOOM_TEXTURES.md 3.4, amendments Z3 and Z7).
- * OWNER: renderer agent. Used by render-desk, render-detail and the later zoom lanes; NOT registered anywhere yet.
+ * OWNER: renderer agent. Used by render-desk (in the renderer), render-detail (not yet) and the later zoom lanes.
  *
  * GLSL chunks (strings) for programs that must look right at every zoom. Rules of every function in here:
  *   1. A function of ABSOLUTE mm and of the pixel size `pixMm` (mm per device pixel) only. A lattice is never divided

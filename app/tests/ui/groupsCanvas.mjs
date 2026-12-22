@@ -1271,7 +1271,25 @@ await scenario(browser, 'C10', 'the walk-through of section 11 on the flat demo 
         return `error: ${String(e).slice(0, 80)}`;
       }
     });
-  const png0 = await pngHash();
+  // An export of an unchanged card is not always bit-equal from the GPU: about one take in a hundred has a handful of
+  // channel values one level off (measured with 500 exports in a row, no edit between them). So the pictures are compared
+  // exactly, never with a tolerance, but over several takes: the reference is a picture that came out twice, and "the same"
+  // is one of five takes being that picture bit for bit. A real difference is in every take and still fails.
+  const usualExport = async () => {
+    const seen = new Set();
+    let h = '';
+    for (let i = 0; i < 5; i++) {
+      h = await pngHash();
+      if (seen.has(h)) return h;
+      seen.add(h);
+    }
+    return h;
+  };
+  const exportsAs = async (ref) => {
+    for (let i = 0; i < 5; i++) if ((await pngHash()) === ref) return true;
+    return false;
+  };
+  const png0 = await usualExport();
   info('C10', `export hash of the flat card: ${png0}`);
   const tree = await pointOn(page, 'l3');
   const bauble = await pointOn(page, 'l4');
@@ -1286,7 +1304,7 @@ await scenario(browser, 'C10', 'the walk-through of section 11 on the flat demo 
   check('C10', 'step 2: Ctrl+G groups them; "Undo Group 2 pieces" in the Edit menu', s.label === 'Group 2 pieces' && gl(s).length === 1, s.label);
   check('C10', 'step 2: the status line says to press F2', /^Grouped 2 pieces as “Group 1” — press F2 to name it/.test(s.status), s.status);
   check('C10', 'step 2: the render of the card is identical (same pieces, same places, same visibility)', (await renderOf()) === render0);
-  check('C10', 'step 2: an export of the card is pixel-identical before and after grouping', !png0.startsWith('error') && (await pngHash()) === png0, png0);
+  check('C10', 'step 2: an export of the card is pixel-identical before and after grouping', !png0.startsWith('error') && (await exportsAs(png0)), png0);
   const o = await overlay(page);
   check('C10', 'step 2: one box, the tag "Group 1 · 2 pieces", two member outlines', o.frames === 1 && o.tags[0]?.text === 'Group 1 · 2 pieces' && o.members === 2, o);
   await openEdit(page);
@@ -1319,7 +1337,7 @@ await scenario(browser, 'C10', 'the walk-through of section 11 on the flat demo 
   await nextFrames(page, 3);
   // 6: eye hides both
   const eye = page.locator('.lp-list [data-node-id=g_1] .lp-cell-eye button');
-  const pngShown = await pngHash();
+  const pngShown = await usualExport();
   await eye.click();
   await nextFrames(page, 3);
   s = await snap(page);
@@ -1331,7 +1349,7 @@ await scenario(browser, 'C10', 'the walk-through of section 11 on the flat demo 
   check('C10', 'step 6: the canvas does not answer on their places', (await pointOn(page, 'l3', { locked: false })) === null);
   await eye.click();
   await nextFrames(page, 3);
-  check('C10', 'step 6: showing it again gives back the very same export', (await pngHash()) === pngShown, pngShown);
+  check('C10', 'step 6: showing it again gives back the very same export', await exportsAs(pngShown), pngShown);
   await nextFrames(page, 3);
   const lockBtn = page.locator('.lp-list [data-node-id=g_1] .lp-cell-lock button');
   await lockBtn.click();

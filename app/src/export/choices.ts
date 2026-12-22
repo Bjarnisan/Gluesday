@@ -5,7 +5,7 @@
  */
 import { blankCard, isWhiteCard } from './bare';
 import { captureFor, resolveCapture, withCapture } from '../model/capture';
-import type { ExportFinish } from '../model/captureLayout';
+import { tableSwitch, type ExportFinish } from '../model/captureLayout';
 import type { Project } from '../model/types';
 import { CANVAS_PRESETS, MM_PER_INCH, mmToPx, pxToMm } from '../model/units';
 import { exportSize, renderedCapture } from '../render/capture/caps';
@@ -117,7 +117,7 @@ export function defaultOptions(choice: ExportChoice, project: Project): ExportOp
   return {
     format: formatsFor(choice, make)[0],
     quality: print ? 0.95 : choice === 'send' ? 0.9 : 0.92,
-    table: choice === 'send' || choice === 'post' ? true : choice === 'picture' ? project.finish.showSurface : false,
+    table: choice === 'send' || choice === 'post' ? true : choice === 'picture' ? tableSwitch(project.finish) : false,
     look: print ? 'plain' : 'card',
     detail: 1,
     small: true,
@@ -145,7 +145,7 @@ export function cameraLookName(project: Project): string | null {
 export function exportProject(project: Project, choice: ExportChoice, o: ExportOptions): Project {
   let finish: ExportFinish = project.finish;
   let lighting = project.lighting;
-  if (o.table !== finish.showSurface) finish = { ...finish, showSurface: o.table };
+  if (o.table !== tableSwitch(finish)) finish = { ...finish, showSurface: o.table };
   if (o.look === 'plain') {
     finish = withCapture(finish, captureFor('clean', { clean: { vignette: 0, grain: 0 }, seed: resolveCapture(finish).seed }));
     // for paper in the hand the light is even and white: the real room brings its own

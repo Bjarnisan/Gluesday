@@ -44,14 +44,17 @@ const code = (line: string): string => (/^\s*(\*|\/\*\*?)/.test(line) ? '' : lin
  */
 const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   // the handling marks take the ladder value and convert inside imperfections() (checked below)
-  'render/Renderer.ts': /skill:\s*look\.cut\.skill\s*,/,
+  // the lip of a dull knife or punch: bladeLip looks the blade up by ladder level (cut/scale.ts)
+  'render/Renderer.ts': /skill:\s*look\.cut\.skill\s*,|bladeLip\('punch', look\.cut\.skill\) : look\.cut\.tool === 'knife' \? bladeLip\('knife', look\.cut\.skill\)/,
   // clear film: how well the sticker was rubbed down is a plain 0..1 of the ladder (sticker/filmContact.ts)
   'build/stickerSource.ts': /filmSkill: src\.look\.cut\.skill/,
   // the cutting mat compares and copies ladder with ladder
   'ui/ai/CuttingMat.tsx': /Math\.abs\(m\.skill - s\.cut\.skill\)/,
   'ui/ai/mat/place.ts': /skill:\s*look\.cut\.skill\s*,/,
+  // lifted corners: model/skillTasks.ts taskSkill takes the ladder value
+  'build/cornerLift.ts': /taskSkill\(look\.cut\.skill, 'glue\.stick'\)/,
   // handwriting and drawing: the hand (fonts/handwriting, build/marks) is calibrated on the ladder itself
-  'build/written.ts': /skill:\s*look\.cut\.skill\s*,/,
+  'build/written.ts': /writeJob\(project, layer, look\.cut\.skill, pxPerMm\)/,
   'ui/panels/WrittenProps.tsx': /const skill = effectiveLook\(project, layer\)\.cut\.skill;/,
   'ui/viewport/DrawSurface.tsx': /const skill = resolveLook\(p, layer, getStyle\(p\.styleId\)\)\.cut\.skill;/,
   // mirrored letters are a matter of the ladder level (none from Weekend crafter up)
@@ -69,6 +72,9 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   'fx/director.ts': /skill:\s*look\.cut\.skill\s*,/,
   // whether it tears on its way off: tearOdds takes the ladder value (God-like never)
   'fx/tear.ts': /skill:\s*look\.cut\.skill\s*,/,
+  // the making-of film: below Master (.75 on the ladder) one letter is laid crooked and nudged; writeJob takes the ladder
+  // like build/written.ts does
+  'film/film.ts': /resolveLook\(final, first\)\.cut\.skill < 0\.75;|writeJob\(p, l, resolveLook\(p, l\)\.cut\.skill, perMm\)/,
   // the 3D sheet's thickness: thicknessFor takes the ladder value (render/thickness.ts, beyondPhysicsScale)
   'three/scene3d/build.ts': /thicknessFor\(paper, look\.cut\.skill,/,
   // the piece defaults only show, compare and store ladder values (the style's own skill for display; skip a no-op)

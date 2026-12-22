@@ -1,5 +1,5 @@
 /**
- * The 8 procedural rooms around the card (render data, not the model: names, descriptions and
+ * The 9 procedural rooms around the card (render data, not the model: names, descriptions and
  * hasFairy live in model/sceneData.ts ENVIRONMENTS). OWNER: ENVIRONMENT. Baked by render/environment.ts.
  *
  * Authoring conventions (design appendix E section 4):
@@ -81,7 +81,7 @@ export interface EnvironmentDef {
 /** The room yaw is measured from here: rooms are authored with the main light at this azimuth (= sceneData AUTHOR_KEY_AZ). */
 export const ENV_AUTHOR_KEY_AZ = 120;
 
-export const ENVIRONMENT_DEFS: Record<Exclude<EnvironmentId, 'plain'>, EnvironmentDef> = {
+const ROOMS: Record<Exclude<EnvironmentId, 'plain' | 'warm-evening'>, EnvironmentDef> = {
   studio: {
     id: 'studio',
     // dark grey studio (black ceiling and flags: crinkled foil facets go near black, measured P5 <= .15);
@@ -197,6 +197,14 @@ export const ENVIRONMENT_DEFS: Record<Exclude<EnvironmentId, 'plain'>, Environme
     linkEmit: 0.68,
     linkK: 6600,
   },
+};
+
+// the living room of "christmas-evening" without its tree: walls, lamps and window are the same, so the light on the card is too
+const { dots: _tree, ...livingRoom } = ROOMS['christmas-evening'];
+
+export const ENVIRONMENT_DEFS: Record<Exclude<EnvironmentId, 'plain'>, EnvironmentDef> = {
+  ...ROOMS,
+  'warm-evening': { ...livingRoom, id: 'warm-evening' },
 };
 
 /** The room definition of an environment id, or null for 'plain' / unknown ids (no bake). */

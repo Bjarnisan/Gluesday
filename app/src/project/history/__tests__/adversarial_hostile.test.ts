@@ -47,7 +47,7 @@ function read(bytes: Uint8Array) {
   const up = unpackProject(bytes);
   const raw = makeRaw(bytes);
   const reg = new Set(up.assets.keys());
-  return { up, raw, res: readFileHistory(raw, up.project, { renamedFrom: null, isRegistered: (id) => reg.has(id), now: () => performance.now() }), peek: peekFileHistory(raw) };
+  return { up, raw, res: readFileHistory(raw, up.project, { renamedFrom: null, isRegistered: (id) => reg.has(id) }), peek: peekFileHistory(raw) };
 }
 const step = (d: unknown, i = 0) => ({ id: `h_x${i}`, label: 'Hostile', at: 1, d });
 
@@ -123,7 +123,7 @@ describe('h1-verify: hostile history.json never throws and the card still opens'
   });
 });
 
-describe('h1-verify: absurd but well-formed steps are cut by time, not left to block opening', () => {
+describe('h1-verify: absurd but well-formed steps are refused, not left to block opening', () => {
   it('one step that adds 400,000 pieces (fits 16 MB, under the per-step node limit)', () => {
     const layers = Array.from({ length: 400_000 }, (_, i) => ({ id: `l${i}`, kind: 'tape' }));
     const text = hist({ undo: [step({ c: { layers: { t: 'a', v: layers } } }), step({ s: { name: 'B' } }, 1), step({ s: { name: 'C' } }, 2)], redo: [step({ s: { name: 'R' } }, 3)] });
@@ -131,49 +131,30 @@ describe('h1-verify: absurd but well-formed steps are cut by time, not left to b
     const t0 = performance.now();
     const { res } = read(withHistory(text));
     const ms = performance.now() - t0;
-    // the budget is 1.5 s for the whole restore; one step may overrun it, but not by an order of magnitude
     console.log(`400k-piece step: ${ms.toFixed(0)} ms, kept ${res.past.length}+${res.future.length}, problems ${JSON.stringify(res.problems)}`);
-    expect(ms).toBeLessThan(20_000); // 2.4 s on the verify machine: one step is not bounded by the 1.5 s budget
-    // h1-fix (H1V-5): when that one step alone overran the budget it is not kept as an undo step
-    if (res.past.length === 0) expect(res.problems[0]).toMatch(/undo step 1: restoring this step took too long/);
+    // it is counted before it is read, so it can never be one Undo away from the engine; the other side is whole
+    expect(res.past).toEqual([]);
+    expect(res.left).toEqual({ undo: 3, redo: 0, reason: 'work' });
+    expect(res.problems).toEqual(['undo step 1: far more than a card holds, it and older steps left out']);
+    expect(res.future.map((e) => e.project.name)).toEqual(['R']);
     // building + zipping + reading 16 MB takes 5+ s when the whole suite runs in parallel: not the 5 s default
   }, 60_000);
 
-  it('a single step that alone overruns the time budget is dropped, not installed one Undo from the engine (fake clock)', () => {
-    const text = hist({ undo: [step({ s: { name: 'A' } }), step({ s: { name: 'B' } }, 1), step({ s: { name: 'C' } }, 2)], redo: [step({ s: { name: 'R' } }, 3)] });
-    const bytes = withHistory(text);
-    const up = unpackProject(bytes);
-    const raw = makeRaw(bytes);
-    const parsed = JSON.parse(text) as Any;
-    let clock = 0;
-    const deps = {
-      // restoring the state named "B" takes 2 s (as the 400,000-piece step did); everything else 1 ms
-      normalize: (r: unknown, w: string[]) => {
-        const p = normalizeProject(r, w);
-        clock += p.name === 'B' ? 2000 : 1;
-        return p;
-      },
-      pin: (r: unknown) => pinRawSnapshot(r, up.project.id, CARD_LAYER_KINDS),
-      newStepId: () => `h_n${clock}`,
-      now: () => clock,
-    };
-    const r = restoreHistory(JSON.parse(raw.projectJsonText), up.project, parsed.undo, parsed.redo, deps);
-    expect(r.past.map((e) => e.project.name)).toEqual(['A']);
-    expect(r.left).toEqual({ undo: 2, redo: 1, reason: 'time' });
-    expect(r.problems[0]).toMatch(/^undo step 2: restoring this step took too long/);
-    expect(r.problems[1]).toMatch(/^redo step 1: restoring took too long/);
-    // a step just under the budget is kept
-    clock = 0;
-    const r2 = restoreHistory(JSON.parse(raw.projectJsonText), up.project, parsed.undo.slice(0, 2), [], {
-      ...deps,
-      normalize: (x: unknown, w: string[]) => {
-        const p = normalizeProject(x, w);
-        clock += p.name === 'B' ? 1400 : 1;
-        return p;
-      },
-    });
-    expect(r2.past.map((e) => e.project.name)).toEqual(['B', 'A']);
-    expect(r2.left).toEqual({ undo: 0, redo: 0, reason: null });
+  it('steps that are heavy only together stop where the limit is, and the nearest are kept', () => {
+    const parsed = JSON.parse(hist({ undo: [step({ s: { name: 'A' } }), step({ s: { name: 'B' } }, 1), step({ s: { name: 'C' } }, 2)], redo: [step({ s: { name: 'R' } }, 3)] })) as Any;
+    const main = unpackProject(good).project;
+    const deps = (maxWork: number) => ({ normalize: (r: unknown, w: string[]) => normalizeProject(r, w), pin: (r: unknown) => pinRawSnapshot(r, main.id, CARD_LAYER_KINDS), newStepId: () => 'h_n', maxWork });
+    const base = JSON.parse(new TextDecoder().decode(projectJson)) as unknown;
+    const whole = restoreHistory(base, main, parsed.undo, parsed.redo, deps(Infinity));
+    expect(whole.left).toEqual({ undo: 0, redo: 0, reason: null });
+    let last = 0;
+    for (const max of [1, 200, 400, 800, 1600]) {
+      const r = restoreHistory(base, main, parsed.undo, parsed.redo, deps(max));
+      expect(r.past.length).toBeGreaterThanOrEqual(last);
+      expect(r.past.map((e) => e.project.name)).toEqual(['C', 'B', 'A'].slice(3 - r.past.length));
+      last = r.past.length;
+    }
+    expect(last).toBe(3);
   });
 });
 
@@ -256,7 +237,7 @@ describe('h1-verify: the base check', () => {
     const other = new Uint8Array(projectJson);
     other[other.length - 3] ^= 1;
     const raw: UnpackedRaw = { ...makeRaw(good), projectJson: other };
-    const res = readFileHistory(raw, unpackProject(good).project, { renamedFrom: null, isRegistered: () => true, now: () => performance.now() });
+    const res = readFileHistory(raw, unpackProject(good).project, { renamedFrom: null, isRegistered: () => true });
     expect(res.past).toEqual([]);
     expect(res.problems[0]).toMatch(/another version of this card/);
     expect(historyBaseOf(projectJson, 'x', 0).fnv).not.toBe(historyBaseOf(other, 'x', 0).fnv);

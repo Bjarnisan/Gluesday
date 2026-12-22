@@ -14,7 +14,10 @@ export interface GlueMesh {
   position: Float32Array;
   normal: Float32Array;
   index: Uint32Array;
-  look: 'hot' | 'pva' | 'glitter' | 'thread';
+  /** milk: white glue that is still wet, opaque. */
+  look: 'hot' | 'pva' | 'milk' | 'glitter' | 'thread';
+  /** Glitter glue still wet: its flakes lie in milk. */
+  wet?: boolean;
   /** Indices of the part seen from above; the rest is the underside. */
   topCount: number;
   /** Per vertex: thickness mm, distance to the outline mm, haze or density of flakes 0..1, slope of the top (tangent). */
@@ -184,7 +187,7 @@ function soften(p: Plan, a: Float32Array, times: number, which: (k: number) => b
   }
 }
 
-export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' | 'opacity' | 'seed' | 'origin'>): GlueMesh | null {
+export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' | 'opacity' | 'seed' | 'origin' | 'wet'>): GlueMesh | null {
   const { nx, ny, d } = p;
   const soft = filled(p, g);
   // top: where the glue ends above; face: the surface it is shaded as

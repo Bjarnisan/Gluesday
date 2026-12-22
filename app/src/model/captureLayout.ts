@@ -44,6 +44,15 @@ export function captureShowsTable(f: Finish): boolean {
   return captureSurround(f, resolveCapture(f)) === 'table';
 }
 
+/**
+ * The stored "Show the table" switch itself, whatever the capture draws right now. For code that sets the switch on a
+ * copy of the card (export/choices.ts): a studio picture shows no table while the switch is on, and would show it as
+ * soon as the capture changes to a clean one.
+ */
+export function tableSwitch(f: Finish): boolean {
+  return f.showSurface;
+}
+
 /** Backdrop the table plane shows instead of a table texture (render-table flat-albedo path). */
 export function captureBackdrop(c: CaptureSettings): null | { kind: Exclude<RenderBackdrop, 'table'>; colour: string } {
   if (c.mode !== 'render' || c.render.backdrop === 'table') return null;

@@ -12,7 +12,7 @@
 import { log } from '../../diag/log';
 import type { Project } from '../../model/types';
 import { newId } from '../../util/random';
-import { normalizeProject } from '../zip';
+import { normalizeProject, type LayerMemo } from '../zip';
 import { encodeHistorySides } from './diff';
 import { logWarnings, projectNeeds } from './file';
 import {
@@ -186,12 +186,12 @@ export function restoreRecordHistory(rec: { project: Project; history?: unknown 
       return report(without());
     }
     const brokenAtOpen = new Set(projectNeeds(main).filter((id) => !deps.isRegistered(id)));
+    const read: LayerMemo = new WeakMap();
     const rdeps: RestoreDeps<Project> = {
-      normalize: (r, w) => normalizeProject(r, w),
+      normalize: (r, w) => normalizeProject(r, w, read),
       pin: (r) => pinRawSnapshot(r, main.id, CARD_LAYER_KINDS),
       check: makePictureCheck(projectNeeds, (id) => deps.isRegistered(id), brokenAtOpen),
       newStepId: () => newId('h_'),
-      now: nowMs,
     };
     const restored = restoreHistory(rawProject, main, h.undo, h.redo, rdeps);
     problems.push(...restored.problems);

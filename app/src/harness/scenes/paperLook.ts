@@ -3,10 +3,12 @@
  *   paper-cockle  a plain 90 x 70 mm sheet stuck down with far too much wet glue, low lamp (glue=, skill=, el=)
  *   paper-edge    a square of plain paper on plain paper: the edge lip of gate RG4 (paper=, color=, bg=, bgpaper=, tool=, print=1: a dark print)
  *   paper-tint    a printed ramp: K, C, M, Y, C+M solids over their linear 50 % tints (gates RG15, RG16; paper=, mode=, lpi=)
+ *   paper-photo   a sample picture on a whole sheet of a paper (photo=, paper=watercolor, mode=, mask=1: cut out, style=cutglue)
  */
 import type { SceneFn } from '../main';
 import { createImageLayer, createProject, createShapeLayer } from '../../model/factory';
 import { putAsset } from '../../assets/assetStore';
+import { ornamentPhoto, samplePhoto, treePhoto } from '../testImages';
 import type { CutToolId, GlueTypeId, Layer, LookOverrides, PaperTypeId, PrintModeId, Project } from '../../model/types';
 
 const mm = (v: number) => Math.round((v * 300) / 25.4);
@@ -63,6 +65,27 @@ export const scenes: Record<string, SceneFn> = {
       glue: { type: 'glue-stick', amount: 0.4, mess: 0, lift: 0 },
     });
     p.layers.push(s);
+    return p;
+  },
+
+  async 'paper-photo'(q) {
+    const name = q.get('photo') ?? 'cat-tabby';
+    const a = name === 'tree' ? await treePhoto() : name === 'ornament' ? await ornamentPhoto() : await samplePhoto(`${name}.jpg`);
+    if (!a) throw new Error(`no sample picture ${name}`);
+    const p = createProject({ styleId: q.get('style') ?? 'cutglue' });
+    p.canvas = { widthPx: mm(110), heightPx: mm(150), dpi: 300, presetId: 'custom' };
+    p.id = `scene_photo_${name}`;
+    p.assets[a.image.id] = a.image;
+    if (a.mask) p.assets[a.mask.id] = a.mask;
+    const w = a.image.width ?? 900, h = a.image.height ?? 900;
+    const l = createImageLayer(p, { sourceAssetId: a.image.id, maskAssetId: q.get('mask') === '1' ? (a.mask?.id ?? null) : null, crop: { x: 0, y: 0, w, h }, fitFraction: 0.86 });
+    l.transform = { ...l.transform, x: p.canvas.widthPx / 2, y: p.canvas.heightPx / 2, rotation: 0 };
+    setLook(l, {
+      cut: { tool: 'scissors', skill: 0.6, marginMm: q.get('mask') === '1' ? 2 : 0 },
+      paper: { type: (q.get('paper') as PaperTypeId) ?? 'watercolor', printMode: (q.get('mode') as PrintModeId) ?? 'auto', wrinkle: 0, aging: 0 },
+      glue: { type: 'glue-stick', amount: 0.4, mess: 0, lift: 0.1 },
+    });
+    p.layers.push(l);
     return p;
   },
 

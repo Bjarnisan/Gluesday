@@ -9,6 +9,7 @@ import { getStyle } from '../model/styles';
 import type { PaperTypeId, Project, TextLayer } from '../model/types';
 import { hashSeed } from '../util/random';
 import { inkOffThread } from './inkClient';
+import type { WriteJob } from './inkRun';
 import type { BuiltPiece, SourceContext } from './types';
 
 /** The sheet the writing lands on: a paper shape under the middle of the text, else the card. */
@@ -32,16 +33,16 @@ export function writtenKey(project: Project, layer: TextLayer): unknown[] {
   return [project.canvas.widthPx, project.canvas.heightPx, project.id, paperUnder(project, layer), scale, Math.round(x / step), Math.round(y / step)];
 }
 
-export async function buildWritten(project: Project, layer: TextLayer, ctx: SourceContext, pxPerMm: number, hash: string | number): Promise<BuiltPiece> {
-  const look = ctx.look;
+/** The job of writing a layer out (also the making-of film's way to the strokes). */
+export function writeJob(project: Project, layer: TextLayer, skill: number, pxPerMm: number): WriteJob {
   const perMm = project.canvas.dpi / 25.4;
   const paper = paperUnder(project, layer);
-  const ink = await inkOffThread({
+  return {
     write: {
       text: layer.text,
       tool: layer.written!.tool,
       sizeMm: layer.sizeMm,
-      skill: look.cut.skill,
+      skill,
       handSeed: hashSeed(0, project.id, 'hand'),
       seed: layer.seed,
       align: layer.align,
@@ -59,7 +60,13 @@ export async function buildWritten(project: Project, layer: TextLayer, ctx: Sour
     scale: Math.max(0.05, layer.transform.scale),
     pxPerMm,
     paper,
-  }, layer.id);
+  };
+}
+
+export async function buildWritten(project: Project, layer: TextLayer, ctx: SourceContext, pxPerMm: number, hash: string | number): Promise<BuiltPiece> {
+  const look = ctx.look;
+  const paper = paperUnder(project, layer);
+  const ink = await inkOffThread(writeJob(project, layer, look.cut.skill, pxPerMm), layer.id);
   const [a, b, c, d] = ink.box;
   const { width, height } = ink;
   return {
