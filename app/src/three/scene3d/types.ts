@@ -33,6 +33,8 @@ export interface Mesh3D {
   paperMm: Float32Array;
   /** Distance to the nearest cut edge, mm (0 on the outline and on walls, clamped at the piece's pad). */
   edgeMm: Float32Array;
+  /** vec2: where the point was, world x and y, before the page it is on was turned: what Ink3D.toUv reads. Absent = position. */
+  inkXY?: Float32Array;
   index: Uint32Array;
   /** Index ranges (start / count in INDICES), always front, back, wall in this order. */
   groups: { part: SheetPart; start: number; count: number }[];

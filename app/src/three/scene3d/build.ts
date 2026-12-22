@@ -318,7 +318,7 @@ export class SceneBuilder {
         const glue = (what: Decal['what']): Solid3D[] => {
           if (!isSolidGlue(rl, piece, what)) return [];
           const made = glueSolids({
-            what, rl, piece, mmPer: Math.sqrt(F.sx * F.sy), widthMm: W, heightMm: H,
+            input, what, rl, piece, mmPer: Math.sqrt(F.sx * F.sy), widthMm: W, heightMm: H,
             toWorld: (x, y) => [F.a * x * F.sx - F.c * y * F.sy + F.e, F.b * x * F.sx - F.d * y * F.sy + F.f],
             ground: (X, Y) => sampleGrid(ground, X, Y),
             version: String(hashSeed(F.a, F.b, F.c, F.d, F.e, F.f, F.sx, F.sy, cardThick, project.id, W, H, ...placed.map((p) => p.version))),

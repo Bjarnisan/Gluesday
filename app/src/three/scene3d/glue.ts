@@ -10,18 +10,22 @@
  *   glueMesh.ts    heights -> meshes
  */
 import type { BuiltPiece } from '../../build/types';
-import { glitterColorFor } from '../../glue/gluePass';
+import { glitterColorFor, glueLayerMess, hotPress } from '../../glue/gluePass';
+import { hotCluster } from '../../glue/hotMerge';
 import type { HotStringPath } from '../../glue/hotStringMap';
-import type { GlueTypeId, RGB3 } from '../../model/types';
-import type { RenderLayer } from '../../render/contracts';
+import type { GlueLayer, GlueTypeId, RGB3 } from '../../model/types';
+import type { RenderInput, RenderLayer } from '../../render/contracts';
+import { effectiveDefault } from '../../state/pieceDefaults';
 import { hashSeed } from '../../util/random';
-import { layerFields, layerStrings, pieceField, pieceStrings, type HeightField } from './glueField';
+import { hotLayer, layerFields, pieceField, pieceStrings, type GlueHand, type HeightField } from './glueField';
 import { groundUnder, isGlueMesh, meshGlue, meshThreads, planGlue, type Affine, type GlueMesh, type Plan } from './glueMesh';
 import type { Grid } from './heightfield';
 import type { Decal, Solid3D } from './types';
 
 /** Where glue goes. Called once per place: before a piece is laid down ('under'), after it ('over'), and for a glue layer ('layer'). */
 export interface GlueSite {
+  /** The whole card: the default skill, and what a bead of hot glue touches. Absent = a middling hand and nothing else there. */
+  input?: Pick<RenderInput, 'project' | 'style' | 'layers'>;
   what: Decal['what'];
   rl: RenderLayer;
   /** null for a layer of its own. */
@@ -54,6 +58,7 @@ const LOOK: Partial<Record<GlueTypeId, GlueMesh['look']>> = { 'hot-glue': 'hot',
 const STUFF: Record<GlueMesh['look'], { color: RGB3; roughness: number; opacity: number }> = {
   hot: { color: [0.89, 0.83, 0.65], roughness: 0.17, opacity: 0.15 },
   pva: { color: [0.72, 0.72, 0.67], roughness: 0.2, opacity: 0.08 },
+  milk: { color: [0.847, 0.847, 0.818], roughness: 0.16, opacity: 1 },
   glitter: { color: [0.5, 0.5, 0.5], roughness: 0.35, opacity: 1 },
   thread: { color: [0.93, 0.91, 0.83], roughness: 0.25, opacity: 0.6 },
 };
@@ -84,6 +89,25 @@ export function isSolidGlue(rl: RenderLayer, piece: BuiltPiece | null, what: Dec
   return type === 'hot-glue' || type === 'glitter-glue' || (type === 'pva' && what === 'under' && hasBody(piece));
 }
 
+/** null: this layer draws nothing, its beads melted into those of a layer above. */
+function handOf(site: GlueSite, l: GlueLayer, ppm: number): { hand: GlueHand; key: string } | null {
+  const { input, rl } = site;
+  if (!input) return { hand: { skill: 0.5, mess: 0.5 }, key: '' };
+  const { project } = input;
+  const skillOf = (q: GlueLayer) => (q.laid ? q.laid.skill : effectiveDefault(project, 'skill')); // (LADDER values)
+  const hand: GlueHand = { skill: skillOf(l), mess: glueLayerMess(input, l) };
+  const key: (string | number)[] = [hand.skill, hand.mess];
+  if (l.glue === 'hot-glue') {
+    const cluster = hotCluster(project, l.id, ppm, skillOf);
+    if (!cluster) return null;
+    const beads = cluster.strokes.length ? cluster.strokes : l.strokes;
+    const press = hotPress({ layers: input.layers, pxPerMm: ppm }, l, beads, rl);
+    Object.assign(hand, { beads, press: press.input });
+    key.push(press.key, hashSeed(JSON.stringify(beads)));
+  }
+  return { hand, key: key.join('|') };
+}
+
 /** What was made last at one place. */
 interface Made {
   fieldKey: string;
@@ -108,7 +132,8 @@ export function glueSolids(site: GlueSite): Solid3D[] {
   const t0 = now();
   const l = rl.layer;
   const type = piece ? piece.look.glue.type : l.kind === 'glue' ? l.glue : 'none';
-  const look = LOOK[type];
+  const wet = piece ? !!piece.look.glue.wet : l.kind === 'glue' && !!l.wet;
+  const look = type === 'pva' && wet ? 'milk' : LOOK[type];
   if (!look) return [];
   const [e, f] = site.toWorld(0, 0), [ax, ay] = site.toWorld(1, 0), [bx, by] = site.toWorld(0, 1);
   const at: Affine = [ax - e, ay - f, bx - e, by - f, e, f];
@@ -121,7 +146,9 @@ export function glueSolids(site: GlueSite): Solid3D[] {
   if (!slots) made.set(owner, (slots = new Map()));
   const slot = `${l.id}|${what}`;
   let m = slots.get(slot);
-  const fieldKey = `${type}|${ppm}|${piece ? piece.version : l.seed}`;
+  const maker = !piece && l.kind === 'glue' ? handOf(site, l, ppm) : undefined;
+  if (maker === null) return [];
+  const fieldKey = `${type}|${ppm}|${wet}|${piece ? piece.version : `${l.seed}|${maker?.key}`}`;
   if (!m || m.fieldKey !== fieldKey) {
     glueStats.fields++;
     let fields: HeightField[] = [];
@@ -131,8 +158,8 @@ export function glueSolids(site: GlueSite): Solid3D[] {
       if (one) fields = [one];
       if (type === 'hot-glue' && what === 'over') strings = pieceStrings(piece, ppm);
     } else if (l.kind === 'glue') {
-      fields = layerFields(l, ppm);
-      if (type === 'hot-glue') strings = layerStrings(l.strokes, ppm, l.seed);
+      if (type === 'hot-glue') ({ fields, hairs: strings } = hotLayer(l, ppm, maker!.hand));
+      else fields = layerFields(l, ppm, maker!.hand);
     }
     m = { fieldKey, fields, strings, planKey: '', plans: [], siteKey: '', meshKey: '', solids: [] };
     slots.set(slot, m);
@@ -169,7 +196,7 @@ export function glueSolids(site: GlueSite): Solid3D[] {
       ...STUFF[mesh.look], ...(look === 'glitter' ? { color: glitterRgb(l.seed) } : {}), ior: 1.49,
     });
     m.solids = m.plans.flatMap((p, i) => {
-      const mesh = p && meshGlue(p, grounds[i], { look, opacity, seed, origin: [e, f] });
+      const mesh = p && meshGlue(p, grounds[i], { look, wet, opacity, seed, origin: [e, f] });
       return mesh ? [solid(`glue${i}`, mesh)] : [];
     });
     const hair = m.strings.length ? meshThreads(m.strings, at, W, H, ground, { opacity, seed, origin: [e, f] }) : null;
