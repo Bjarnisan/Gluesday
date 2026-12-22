@@ -1,0 +1,47 @@
+/**
+ * What a photo is going to show, at once: the card as the program draws it, seen from where the camera will be, on a plain table. It
+ * stands in the frame until the first traced picture is there, a few seconds later.
+ */
+import { engine } from '../../engine/Engine';
+import type { PixelImage } from '../../engine/renderModes';
+import type { Project } from '../../model/types';
+import { computeLight } from '../../render/light';
+import { hexToRgb } from '../../render/util';
+import { aim, type PhotoAngle } from './camera';
+import { placeLamps } from './light';
+
+/** Mean colour of each table. */
+const TABLE: Record<string, string> = { wood: '#8a6343', 'cutting-mat': '#2f6b4a', linen: '#b9ad98', 'kraft-desk': '#a98357', felt: '#7a2c30', none: '#8a6343' };
+
+/** The card alone, about `long` pixels high or wide. */
+export async function flatCard(p: Project, long: number): Promise<PixelImage> {
+  const flat = { ...p, finish: { ...p.finish, mode: 'clean', capture: undefined, vignette: 0, grain: 0, showSurface: false } as Project['finish'] };
+  const b = await createImageBitmap(await engine.exportPng(Math.min(1, long / Math.max(p.canvas.widthPx, p.canvas.heightPx)), 'preview', flat));
+  const x = new OffscreenCanvas(b.width, b.height).getContext('2d', { willReadFrequently: true })!;
+  x.drawImage(b, 0, 0);
+  return { width: b.width, height: b.height, data: new Uint8Array(x.getImageData(0, 0, b.width, b.height).data.buffer) };
+}
+
+/** `card` seen from `angle`, in a picture of w x h pixels. */
+export function sketch(p: Project, card: PixelImage, angle: PhotoAngle, size: { width: number; height: number }): PixelImage {
+  const { width: W, height: H } = size, mm = 25.4 / p.canvas.dpi, w = p.canvas.widthPx * mm, h = p.canvas.heightPx * mm;
+  const key = placeLamps(computeLight(p, { cardThickMm: 0.3 }).rig!, [w / 2, h / 2, 0.3]).key?.dir ?? [-0.6, -0.4, 0.7];
+  const { eye, forward: f, right: r, down: d } = aim(angle, w, h, 0.3, W / H, key[0]);
+  const table = hexToRgb(TABLE[p.background.surface] ?? TABLE.wood).map((v) => v * 255), out = new Uint8Array(W * H * 4);
+  // (a soft shadow on the side away from the light)
+  const sx = -key[0] * 2.5, sy = -key[1] * 2.5, soft = 5;
+  for (let j = 0, o = 0; j < H; j++) for (let i = 0; i < W; i++, o += 4) {
+    const a = ((i + 0.5) / W) * 2 - 1, b = ((j + 0.5) / H) * 2 - 1, z = f[2] + r[2] * a + d[2] * b, t = z < -1e-4 ? -eye[2] / z : 1e5;
+    const x = eye[0] + (f[0] + r[0] * a + d[0] * b) * t, y = eye[1] + (f[1] + r[1] * a + d[1] * b) * t;
+    out[o + 3] = 255;
+    if (x >= 0 && y >= 0 && x < w && y < h) {
+      const u = Math.min(card.width - 1.001, Math.max(0, (x / w) * card.width - 0.5)), v = Math.min(card.height - 1.001, Math.max(0, (y / h) * card.height - 0.5));
+      const x0 = Math.floor(u), y0 = Math.floor(v), fx = u - x0, fy = v - y0, at = 4 * (y0 * card.width + x0), below = at + 4 * card.width;
+      for (let c = 0; c < 3; c++) out[o + c] = (card.data[at + c] * (1 - fx) + card.data[at + 4 + c] * fx) * (1 - fy) + (card.data[below + c] * (1 - fx) + card.data[below + 4 + c] * fx) * fy;
+      continue;
+    }
+    const far = Math.hypot(Math.max(-(x - sx), x - sx - w, 0), Math.max(-(y - sy), y - sy - h, 0)), dark = 1 - 0.55 * Math.max(0, 1 - far / soft) ** 2;
+    for (let c = 0; c < 3; c++) out[o + c] = table[c] * dark;
+  }
+  return { width: W, height: H, data: out };
+}

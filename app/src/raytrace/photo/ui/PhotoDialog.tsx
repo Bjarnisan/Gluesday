@@ -47,10 +47,10 @@ export default function PhotoDialog() {
     };
   }, []);
 
-  const { phase, picture, previews } = job;
+  const { phase, picture, previews, sketches } = job;
   const taking = phase === 'taking', done = phase === 'done';
   const angle = ANGLES.find((a) => a.id === job.angle)!;
-  const shown = picture ?? previews[job.angle] ?? null;
+  const real = picture ?? previews[job.angle] ?? null, shown = real ?? sketches[job.angle] ?? null;
   const time = guessMs(job.quality, job.speed);
 
   const name = () => `${safeName(useStore.getState().project.name)} photo`;
@@ -119,6 +119,11 @@ export default function PhotoDialog() {
         <div className="photo">
           <div className="photo-view">
             {shown ? <Picture px={shown} label={done ? 'Your photo' : taking ? 'The photo so far' : `Your card, ${angle.name.toLowerCase()}`} /> : phase !== 'failed' && <Spinner label={phase === 'ready' ? 'Setting up the camera…' : 'Laying your card on the table…'} />}
+            {shown && !real && phase !== 'failed' && (
+              <span className="photo-soon">
+                <Spinner label="Working out the light…" />
+              </span>
+            )}
           </div>
           <div className="photo-side">
             {phase === 'failed' ? (
@@ -151,7 +156,7 @@ export default function PhotoDialog() {
                   <div className="photo-angles" role="radiogroup" aria-label="Where is the camera?">
                     {ANGLES.map((a) => (
                       <button key={a.id} type="button" role="radio" aria-checked={a.id === job.angle} className={`photo-angle ${a.id === job.angle ? 'is-active' : ''}`} onClick={() => chooseAngle(a.id)} title={a.about}>
-                        <span className="photo-thumb">{previews[a.id] && <Picture px={previews[a.id]} label="" />}</span>
+                        <span className="photo-thumb">{(previews[a.id] ?? sketches[a.id]) && <Picture px={previews[a.id] ?? sketches[a.id]} label="" />}</span>
                         <span>{a.name}</span>
                       </button>
                     ))}

@@ -18,6 +18,19 @@
   border: 8px solid #fffdf8;
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 6px 16px rgb(0 0 0 / 0.22);
 }
+.photo-view > * {
+  grid-area: 1 / 1;
+}
+/* on the picture that stands in for the photo: what is still going on */
+.photo-soon {
+  align-self: end;
+  margin-bottom: 22px;
+  padding: 6px 14px;
+  border-radius: 4px;
+  background: #fffdf8;
+  color: #33291f;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+}
 .photo-angles {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
