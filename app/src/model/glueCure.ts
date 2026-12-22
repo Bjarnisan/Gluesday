@@ -10,6 +10,7 @@ import { TASKS, taskSkill } from './skillTasks';
 
 /** Seconds a glue needs to set (0 = it grips at once). Tunable. */
 export const SET_SECONDS: Record<GlueTypeId, number> = {
+  stitched: 0,
   none: 0,
   'glue-stick': 30,
   pva: 600,
@@ -56,6 +57,7 @@ export function settingSummary(glues: readonly GlueTypeId[]): string {
 
 /** How firmly each glue holds (0..1) when set; tape and foam come off easily, hot glue and PVA do not. */
 const GRIP: Record<GlueTypeId, number> = {
+  stitched: 1,
   none: 0,
   'glue-stick': 0.35,
   pva: 0.9,

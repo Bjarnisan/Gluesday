@@ -13,6 +13,7 @@ import type { GlueLayer, Layer, Project, TapeLayer } from '../model/types';
 import type { BuiltLayer } from '../build/types';
 import { LayerBuilder, isBuiltLayer, isPieceLayer } from '../build/builder';
 import { craftLocalBox, craftRings, hitCraft } from '../craftbox/model';
+import { seamLayer } from '../craftbox/seamLayer';
 import { GLKit, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate, type Mat3 } from '../render/glkit';
 import { Renderer, type RenderResult, type ViewState } from '../render/Renderer';
 import { exportSize } from '../render/capture/caps';
@@ -737,6 +738,7 @@ export class Engine {
       const rl: RenderLayer = { layer, built, baseHeightMm: base, elevationMm, layerMatrix: m };
       if (project.crease?.letters && built) layers.push(...this.looseLetters(project, rl));
       else layers.push(rl);
+      if (built?.seam) layers.push(seamLayer(rl));
     }
     const bgImage = project.background.imageAssetId && this.bgImage?.id === project.background.imageAssetId ? this.bgImage.bmp : null;
     // a hole through a folded card: the page behind shows (burn/underPage.ts, loaded only then)

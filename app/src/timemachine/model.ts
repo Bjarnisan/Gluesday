@@ -182,6 +182,8 @@ export const glitterShed = (skill: number): number => knots([0.8, 0.6, 0.4, 0.22
 
 /** Median years a fixing holds a piece, for a Weekend crafter in a quiet room. */
 export const GLUE_YEARS: Record<GlueTypeId, number> = {
+  // (cotton thread outlives every glue here)
+  stitched: 260,
   none: 0.6,
   'glue-stick': 45,
   pva: 220,

@@ -28,6 +28,8 @@ import { BehindNote } from '../candle/CandleControls';
 import { createGlueLayer, createShapeLayer, createTapeLayer } from '../../model/factory';
 import { CRAFT_DEFAULTS } from '../../craftbox/model';
 import { isDrawn, placeCraft, type CraftPick } from '../../craftbox/place';
+import { isStickable } from '../panels/holdState';
+import { setLook } from '../panels/layerOps';
 import { effectiveDefault } from '../../state/pieceDefaults';
 import { tapeLaid } from '../../glue/tapeSkill';
 import { DeleteFx } from '../../fx/overlay/DeleteFx';
@@ -524,7 +526,7 @@ export function Viewport() {
         return;
       case 'craft': {
         const pick = craftPick();
-        if (!isDrawn(pick.craft)) {
+        if (!isDrawn(pick.craft) || (pick.craft === 'thread' && pick.word?.trim())) {
           stickCraft(pick, [p]);
           return;
         }
@@ -548,7 +550,21 @@ export function Viewport() {
   const craftPick = (): CraftPick => {
     const t = useToolPrefs.getState();
     const d = CRAFT_DEFAULTS[t.craftKind];
-    return { craft: t.craftKind, sizeMm: t.craftSizes[t.craftKind] ?? d.sizeMm, color: t.craftColors[t.craftKind] ?? d.color, yarn: t.craftYarn };
+    return { craft: t.craftKind, sizeMm: t.craftSizes[t.craftKind] ?? d.sizeMm, color: t.craftColors[t.craftKind] ?? d.color, yarn: t.craftYarn, stitch: t.craftStitch, word: t.craftWord };
+  };
+
+  /** A click with the needle on a piece: it is sewn on (the same holding method as "Stuck down with"). */
+  const sewPieceAt = (p: Vec2, pick: CraftPick) => {
+    const s = st();
+    const hit = hitTestAll(s.project, p[0], p[1], { tolPx: 3 / s.ui.zoom });
+    const l = s.project.layers.find((x) => x.id === hit);
+    if (!l || !isStickable(l)) {
+      s.setUi({ status: 'Drag to sew a line, or click a piece to sew it on' });
+      return;
+    }
+    setLook([l.id], 'glue', { type: 'stitched', thread: pick.color, stitch: pick.stitch });
+    s.select([l.id]);
+    s.setUi({ status: 'Sewn on: held at the stitches' });
   };
 
   /** Sticks a craft box thing on the card; the tool stays in hand for the next one. */
@@ -556,7 +572,10 @@ export function Viewport() {
     const s = st();
     const l = placeCraft(pick, points, 10 / s.ui.zoom);
     if (!l) {
-      s.setUi({ status: 'Drag to lay the yarn along a line' });
+      setPreview(null);
+      // a click with the needle on a piece sews that piece on
+      if (pick.craft === 'thread') void sewPieceAt(points[0], pick);
+      else s.setUi({ status: 'Drag to lay the yarn along a line' });
       return;
     }
     // what was drawn or clicked stays on screen until the first build of the thing is there to take over
@@ -570,7 +589,7 @@ export function Viewport() {
     const off = engine.builder.onBuilt((id) => void (id === l.id && release()));
     s.addLayer(l);
     void engine.builder.ensure(st().project, l).then(release);
-    s.setUi({ status: `Glued on: ${l.name.toLowerCase()}` });
+    s.setUi({ status: pick.craft === 'thread' ? (l.kind === 'craft' && l.word ? 'Sewn' : 'Sewn. Click a piece to sew it on') : `Glued on: ${l.name.toLowerCase()}` });
   };
 
   /** A drag in the Pour step: the stream follows the pointer; the pour itself is made when the pointer is released. */

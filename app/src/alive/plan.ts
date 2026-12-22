@@ -16,6 +16,7 @@ import type { GlueTypeId, ID, Layer, Project } from '../model/types';
 import { hashSeed, mulberry32 } from '../util/random';
 
 export const LOOSENESS: Record<GlueTypeId, number> = {
+  stitched: 0.1,
   none: 1,
   spray: 0.8,
   'glue-stick': 0.65,

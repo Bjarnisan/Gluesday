@@ -4,7 +4,9 @@
  * on every selected piece. OWNER: panels/viewport agent.
  */
 import { useRef } from 'react';
-import type { CutParams, CutToolId, GlueParams, GlueTypeId, ID, Layer, PaperParams, PaperTypeId, PrintModeId, Project } from '../../model/types';
+import type { CutParams, CutToolId, GlueParams, GlueTypeId, ID, Layer, PaperParams, PaperTypeId, PrintModeId, Project, StitchKind } from '../../model/types';
+import { STITCH_KINDS } from '../../craftbox/model';
+import { SEAM_THREAD } from '../../craftbox/stitches';
 import { isOverridden } from '../../model/look';
 import { inkBleedSliderShown } from '../../build/watercolour';
 import { PIECE_DEFAULT_LOOK, type PieceDefaultField } from '../../model/pieceDefaults';
@@ -86,6 +88,8 @@ export const PRINT_MODES: { value: PrintModeId; label: string; hint: string }[] 
   { value: 'none', label: 'As-is (no print effect)', hint: 'Colours and pictures shown exactly as they are; colour fills look like dyed paper' },
 ];
 
+const THREADS = ['#b3262c', '#2f6b45', '#d0a63a', '#ece8de', '#2f5f9e', '#8a5a36', '#222226'];
+
 export const GLUE_SHORT: Record<GlueTypeId, string> = {
   none: 'Loose',
   'glue-stick': 'Glue stick',
@@ -96,6 +100,7 @@ export const GLUE_SHORT: Record<GlueTypeId, string> = {
   'hot-glue': 'Hot glue',
   'foam-pads': 'Foam pads',
   'tape-corners': 'Tape',
+  stitched: 'Sewn',
 };
 
 /**
@@ -423,6 +428,7 @@ export function GlueSection(props: Props) {
   const reset = (f: keyof GlueParams) => () => setLook(ids, 'glue', { [f]: undefined } as Partial<GlueParams>);
   const L = (text: string, f: keyof GlueParams) => ovrLabel(text, ovr(f), reset(f));
   const loose = look.type === 'none';
+  const sewn = look.type === 'stitched';
   const glueState = followState(project, layers, 'glue', 'type');
   // on flat styles the glue barely shows: the section starts folded (a caret the user
   // clicked is remembered and wins)
@@ -457,6 +463,13 @@ export function GlueSection(props: Props) {
         <p className="pp-desc">{mixed('type') ? 'The selected pieces are stuck down with different glues: pick one for all of them.' : getGlueType(look.type).description}</p>
       </div>
       </Setting>
+      {sewn && (
+        <Setting level={gl} changed={ovr('stitch') || ovr('thread')} keepWhen>
+          <div className="pp-sub">{L('Stitch', 'stitch')}</div>
+          <ChoiceChips<StitchKind> ariaLabel="Stitch" value={mixed('stitch') ? ('' as StitchKind) : (look.stitch ?? 'running')} columns={3} options={[...STITCH_KINDS]} onChange={(v) => set({ stitch: v })} />
+          <ColorSwatch label="Thread colour" color={look.thread ?? SEAM_THREAD} swatches={THREADS} onChange={(c) => set({ thread: c }, 'thread')} />
+        </Setting>
+      )}
       {(look.type === 'pva' || look.type === 'glitter-glue') && (
         <Setting level="more" changed={ovr('wet')}>
         <div className="pp-sub">{L('Wet or dried', 'wet')}</div>
@@ -472,7 +485,7 @@ export function GlueSection(props: Props) {
         />
         </Setting>
       )}
-      {!loose && (
+      {!loose && !sewn && (
         <Setting level="more" changed={ovr('mess')}>
         <Slider
           label={L('Mess', 'mess')}
@@ -502,7 +515,7 @@ export function GlueSection(props: Props) {
         onChange={(v) => set({ lift: v }, 'lift')}
       />
       </Setting>
-      {!loose && (
+      {!loose && !sewn && (
         <Setting level="more" changed={ovr('pressing')}>
         <Slider
           label={L('Pressing', 'pressing')}

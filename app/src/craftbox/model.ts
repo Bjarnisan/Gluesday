@@ -5,10 +5,20 @@
  */
 import { glueLocalBox, strokeOutline, type LocalBox } from '../engine/layerGeometry';
 import { resolveLook } from '../model/look';
-import type { CraftKind, CraftLayer, Project, Vec2 } from '../model/types';
+import type { CraftKind, CraftLayer, Project, StitchKind, Vec2 } from '../model/types';
+import { wordLines } from './stitches';
 import { newId, randomSeed } from '../util/random';
 
-export const CRAFT_KINDS: readonly CraftKind[] = ['cotton', 'button', 'eyes', 'yarn', 'pin'];
+export const CRAFT_KINDS: readonly CraftKind[] = ['cotton', 'button', 'eyes', 'yarn', 'pin', 'thread'];
+
+/** Capital height of a sewn word (mm at scale 1). */
+export const WORD_CAP_MM = 14;
+export const STITCH_KINDS: readonly { value: StitchKind; label: string; hint: string }[] = [
+  { value: 'back', label: 'Back stitch', hint: 'An unbroken line, stitch against stitch.' },
+  { value: 'running', label: 'Running stitch', hint: 'In and out: a dashed line.' },
+  { value: 'cross', label: 'Cross stitch', hint: 'A row of little crosses.' },
+];
+
 
 export const CRAFT_DEFAULTS: Record<CraftKind, { name: string; sizeMm: number; color: string; minMm: number; maxMm: number }> = {
   cotton: { name: 'Cotton wool', sizeMm: 26, color: '#f6f5f2', minMm: 8, maxMm: 60 },
@@ -16,10 +26,17 @@ export const CRAFT_DEFAULTS: Record<CraftKind, { name: string; sizeMm: number; c
   eyes: { name: 'Googly eyes', sizeMm: 10, color: '#ffffff', minMm: 5, maxMm: 24 },
   yarn: { name: 'Yarn', sizeMm: 2.4, color: '#b3262c', minMm: 1, maxMm: 5 },
   pin: { name: 'Split pin', sizeMm: 5.5, color: '#c99a3c', minMm: 4, maxMm: 12 },
+  thread: { name: 'Needle and thread', sizeMm: 0.85, color: '#b3262c', minMm: 0.5, maxMm: 1.6 },
 };
 
+/** The lines a needle and thread layer is sewn along, layer-local canvas px. */
+export function threadStrokes(layer: CraftLayer, pxPerMm: number): Vec2[][] {
+  if (layer.word) return wordLines(layer.word, WORD_CAP_MM * pxPerMm);
+  return layer.path?.length ? [layer.path] : [];
+}
+
 /** A new craft layer at (x, y) canvas px. `path` is relative to (x, y). */
-export function createCraftLayer(craft: CraftKind, x: number, y: number, opts: Partial<Pick<CraftLayer, 'sizeMm' | 'color' | 'yarn' | 'path' | 'name' | 'seed'>> = {}): CraftLayer {
+export function createCraftLayer(craft: CraftKind, x: number, y: number, opts: Partial<Pick<CraftLayer, 'sizeMm' | 'color' | 'yarn' | 'path' | 'name' | 'seed' | 'stitch' | 'word' | 'sewn'>> = {}): CraftLayer {
   const d = CRAFT_DEFAULTS[craft];
   return {
     id: newId('l_'),
@@ -38,6 +55,9 @@ export function createCraftLayer(craft: CraftKind, x: number, y: number, opts: P
     color: opts.color ?? d.color,
     ...(craft === 'yarn' ? { yarn: opts.yarn ?? 'wool' } : {}),
     ...(opts.path ? { path: opts.path } : {}),
+    ...(craft === 'thread' ? { stitch: opts.stitch ?? 'back' } : {}),
+    ...(opts.word ? { word: opts.word } : {}),
+    ...(opts.sewn ? { sewn: opts.sewn } : {}),
   };
 }
 
@@ -59,6 +79,8 @@ export function craftTopMm(craft: CraftKind, sizeMm: number): number {
       return sizeMm * 2.4;
     case 'pin':
       return sizeMm * 0.14 + 0.2;
+    case 'thread':
+      return sizeMm * 1.8;
   }
 }
 
@@ -75,6 +97,15 @@ export interface CraftSpec {
   yarn?: 'cord' | 'wool';
   /** Build px around the origin. */
   path?: [number, number][];
+  /** Needle and thread: the lines (build px), the stitch, and how big the smallest readable thing is (mm). */
+  strokes?: [number, number][][];
+  stitch?: StitchKind;
+  room?: number;
+  /** A seam round a piece (no knots hang out at corners), its holes alone, or its reverse. */
+  seam?: boolean;
+  show?: 'holes' | 'back';
+  /** Button: the colour of the thread it is sewn on with. */
+  sewn?: string;
   /** Eyes: the way "down" lies in the sprite (radians), for the loose pupils. */
   down?: number;
 }
@@ -83,7 +114,13 @@ export function craftSpec(project: Project, layer: CraftLayer, buildScale: numbe
   const t = layer.transform;
   const spec: CraftSpec = { kind: layer.craft, x: 0, y: 0, sizeMm: layer.sizeMm, color: layer.color, seed: layer.seed >>> 0, skill: craftSkill(project, layer) };
   if (layer.craft === 'yarn') spec.yarn = layer.yarn ?? 'wool';
-  if (layer.path?.length) spec.path = layer.path.map(([x, y]) => [x * buildScale, y * buildScale]);
+  if (layer.craft === 'thread') {
+    const px = project.canvas.dpi / 25.4;
+    spec.strokes = threadStrokes(layer, px).map((l) => l.map(([x, y]) => [x * buildScale, y * buildScale]));
+    spec.stitch = layer.stitch ?? 'back';
+    spec.room = layer.word ? WORD_CAP_MM : 40;
+  } else if (layer.path?.length) spec.path = layer.path.map(([x, y]) => [x * buildScale, y * buildScale]);
+  if (layer.craft === 'button' && layer.sewn) spec.sewn = layer.sewn;
   if (layer.craft === 'eyes') {
     // (in steps of 15 degrees: turning a pair of eyes builds it again now and then, so the pupils still hang down)
     const step = Math.PI / 12;
@@ -132,6 +169,7 @@ const bandMm = (l: CraftLayer): number => (l.craft === 'cotton' ? l.sizeMm * 0.3
 /** Outline rings in layer-local canvas px (scale 1). */
 export function craftRings(project: Project, layer: CraftLayer, pxPerMm: number): Vec2[][] {
   const S = layer.sizeMm * pxPerMm;
+  if (layer.craft === 'thread') return threadStrokes(layer, pxPerMm).map((l) => strokeOutline(l, 1.4 * pxPerMm));
   if (layer.craft === 'button' || layer.craft === 'pin') return [circle(0, 0, S / 2)];
   if (layer.craft === 'eyes') return eyePair(layer.sizeMm, craftSkill(project, layer), layer.seed >>> 0).map((e) => circle(e.x * pxPerMm, e.y * pxPerMm, e.r * pxPerMm));
   if (layer.path?.length) return [strokeOutline(layer.path, bandMm(layer) * pxPerMm)];
@@ -140,6 +178,11 @@ export function craftRings(project: Project, layer: CraftLayer, pxPerMm: number)
 
 /** Box of a craft layer in its own coordinates. */
 export function craftLocalBox(project: Project, layer: CraftLayer, pxPerMm: number): LocalBox {
+  if (layer.craft === 'thread') {
+    const lines = threadStrokes(layer, pxPerMm);
+    if (lines.length) return glueLocalBox(lines.map((points) => ({ points, widthMm: 3 })), pxPerMm)!;
+    return { x0: -1, y0: -1, x1: 1, y1: 1 };
+  }
   if (layer.path?.length) return glueLocalBox([{ points: layer.path, widthMm: bandMm(layer) * 2 }], pxPerMm)!;
   const pts = craftRings(project, layer, pxPerMm).flat();
   const xs = pts.map((p) => p[0]);
@@ -156,6 +199,10 @@ export function hitCraft(project: Project, layer: CraftLayer, pxPerMm: number, x
     return Math.hypot(ax + dx * t - x, ay + dy * t - y) <= r;
   };
   const path = layer.path;
+  if (layer.craft === 'thread') {
+    const r = 1.8 * pxPerMm + tol;
+    return threadStrokes(layer, pxPerMm).some((l) => l.some((p, i) => near(p[0], p[1], (l[i + 1] ?? p)[0], (l[i + 1] ?? p)[1], r)));
+  }
   if (path?.length && (layer.craft === 'yarn' || layer.craft === 'cotton')) {
     const r = bandMm(layer) * pxPerMm + tol;
     return path.some((p, i) => near(p[0], p[1], (path[i + 1] ?? p)[0], (path[i + 1] ?? p)[1], r));

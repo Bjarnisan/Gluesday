@@ -85,6 +85,7 @@ export type IconName =
   | 'button'
   | 'eyes'
   | 'yarn'
+  | 'thread'
   | 'glitter'
   // things that move (mech/)
   | 'flap'
@@ -634,6 +635,11 @@ function build(): Record<IconName, Part[]> {
       { d: circle(12, 7.4, 3.5, 12), c: 'paper' },
       { d: star(12, 7.4, 2.6, 1.1, 5, -90, 0.04), c: 'green' },
       { d: circle(12, 13.6, 1.2, 9), c: 'metal' },
+    ],
+    // needle and thread (added last, same reason): a needle across, red thread through its eye
+    thread: [
+      { d: poly([[18.6, 3], [21, 5.4], [6.4, 19], [3, 21], [5, 17.6]], 0.03), c: 'metal' },
+      { d: line([[18.4, 5.8], [20.6, 10], [15, 11.6], [17.6, 17], [13.4, 19.6], [9.4, 17.8]]), c: 'red', line: 1.7, noEdge: true },
     ],
   };
 }
