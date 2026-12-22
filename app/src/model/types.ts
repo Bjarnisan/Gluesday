@@ -466,7 +466,7 @@ export interface SceneRig {
   key: { kind: LightKind; kelvin: number; distanceMm: number };
   /** 0..3 fills. MAX_FILLS 3, so at most 4 lights (the shader loop bound RIG_N = 4). */
   fills: FillLight[];
-  /** 0 perfectly even .. 1 natural. Card-wide flat-white luminance range <= 12 % x unevenness. */
+  /** 0 perfectly even .. 1 natural. Card-wide flat-white luminance range <= the main light's cap (scene.ts falloffCap) x unevenness. */
   unevenness: number;
   environmentId: EnvironmentId;
   /** Room yaw, degrees. null = follow the main light: yaw = key azimuth - 120 (rooms are authored for key az 120). */

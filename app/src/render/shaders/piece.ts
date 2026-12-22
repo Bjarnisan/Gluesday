@@ -80,6 +80,7 @@ layout(location=0) out vec4 o_color;
 
 uniform vec2 u_texSize;
 uniform float u_pieceScale;   // canvas px per texel
+uniform vec2 u_tilt;          // [LIGHT R-11] micro-tilt of this piece: slope added to its normal (canvas space; 0 = flat, the card)
 uniform vec4 u_pieceRotV;     // texel-space direction -> canvas direction (column-major mat2)
 #define u_pieceRot mat2(u_pieceRotV.xy, u_pieceRotV.zw)
 uniform float u_pxPerMm;      // canvas px per mm
@@ -693,7 +694,7 @@ void main() {
   col *= 1.0 - dust.y;
 
   // ---------------- normal & lighting ----------------
-  vec2 gC = u_pieceRot * grad;
+  vec2 gC = u_pieceRot * grad + u_tilt;                             // [LIGHT R-11]
   vec3 N = normalize(vec3(-gC, 1.0));
   vec2 nOutC = u_pieceRot * nOut;
   N = normalize(N + vec3(nOutC * bevel, 0.0));
@@ -721,7 +722,7 @@ void main() {
   vec3 impSpec = u_Lcol * u_int * u_lnorm * mix(vec3(1.0), clamp(col * 2.0, 0.0, 1.0), u_metal) * gloss
                * (scr * u_bow.w * 0.12 + fp * 0.01);
   // diffuse light sees the relief smoothed by the sheet's lateral light diffusion (u_surfHd = MTF x u_surfH)
-  vec2 gCd = u_pieceRot * (grad + ps.gd - ps.g);
+  vec2 gCd = u_pieceRot * (grad + ps.gd - ps.g) + u_tilt;           // [LIGHT R-11]
   vec3 Nd = normalize(normalize(vec3(-gCd, 1.0)) + vec3(nOutC * bevel, 0.0));
   float backW = clamp(0.35 + F.a * u_liftMm / 0.8, 0.0, 1.0) * (1.0 - flap);   // lifted / curled parts get light through the back
   Rig rg;
