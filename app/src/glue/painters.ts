@@ -191,6 +191,71 @@ function squeezeBead(
   }
 }
 
+/**
+ * White glue pressed out from under a piece: beads and gaps, most on the side that was pressed hardest, almost none on the
+ * far side. A clumsy hand has put on more of it, more unevenly; a skilled one little and nearly even. Rounded everywhere.
+ */
+function pressedOut(f: GlueField, P: Float32Array, widthMm: number, hNorm: number, seed: number, skill: number, minW: number): void {
+  if (widthMm <= 0.02) return;
+  const much = lerp(1.0, 0.4, clamp01(skill)), uneven = lerp(1, 0.35, clamp01(skill));
+  const n = f.sd.length, maxW = widthMm * much * 3.4 + f.mm;
+  const phi = new Rng(seed).range(0, Math.PI * 2), px = Math.cos(phi), py = Math.sin(phi);
+  const cover = new Float32Array(n), tall = new Float32Array(n);
+  for (let k = 0; k < n; k++) {
+    const sd = f.sd[k];
+    if (sd >= f.mm || sd < -maxW) continue;
+    const ni = sd < 0 ? f.nearestInside[k] : k;
+    if (ni < 0 || P[ni] <= 0.02) continue;
+    const [nx, ny] = cellXY(f, ni), [x, y] = cellXY(f, k);
+    const d = Math.hypot(x - nx, y - ny) || 1;
+    const side = 0.5 + 0.5 * (((x - nx) * px + (y - ny) * py) / d);
+    const patch = noise2(nx * 0.11 + 7, ny * 0.11, seed + 5) + uneven * 0.5 * (side - 0.55);
+    const keep = smoothstep(0.36, 0.54, patch);
+    const lump = smoothstep(0.3, 0.75, noise2(nx * 0.32, ny * 0.32, seed));
+    const bw = P[ni] * widthMm * much * keep * (0.45 + 1.3 * uneven * lump + 0.55 * (1 - uneven)) * (1 + uneven * (side - 0.5));
+    if (bw < minW) continue;
+    const t = Math.max(0, -sd) / bw;
+    if (t >= 1) continue;
+    cover[k] = 1;
+    tall[k] = hNorm * Math.min(1, bw / Math.max(widthMm, 0.3)) * Math.sqrt(1 - t * t) * (1 - 0.3 * t);
+  }
+  // surface tension: no corner sharper than the bead is wide
+  const r = Math.max(1, Math.round(0.4 / f.mm));
+  const c = boxBlur(cover, f.w, f.h, r), h = boxBlur(tall, f.w, f.h, r);
+  for (let k = 0; k < n; k++) {
+    if (c[k] <= 0.2) continue;
+    const s = smoothstep(0.3, 0.7, c[k]);
+    if (s > f.surf[k]) f.surf[k] = s;
+    if (h[k] > f.height[k]) f.height[k] = h[k];
+  }
+}
+
+/** Two box blurs of radius r cells, zero outside. */
+function boxBlur(src: Float32Array, w: number, rows: number, r: number): Float32Array {
+  const tmp = new Float32Array(src.length), out = new Float32Array(src.length);
+  let from = src;
+  for (let pass = 0; pass < 2; pass++) {
+    for (let y = 0; y < rows; y++) {
+      let sum = 0;
+      for (let x = -r; x < w; x++) {
+        if (x + r < w) sum += from[y * w + x + r];
+        if (x - r - 1 >= 0) sum -= from[y * w + x - r - 1];
+        if (x >= 0) tmp[y * w + x] = sum / (2 * r + 1);
+      }
+    }
+    for (let x = 0; x < w; x++) {
+      let sum = 0;
+      for (let y = -r; y < rows; y++) {
+        if (y + r < rows) sum += tmp[(y + r) * w + x];
+        if (y - r - 1 >= 0) sum -= tmp[(y - r - 1) * w + x];
+        if (y >= 0) out[y * w + x] = sum / (2 * r + 1);
+      }
+    }
+    from = out;
+  }
+  return out;
+}
+
 /** Thin squeeze line (glue that oozed a fraction of a mm out from under the edge). */
 function edgeLine(f: GlueField, P: Float32Array, strength: number, widthMm: number): void {
   if (strength <= 0) return;
@@ -652,7 +717,7 @@ export function paintPva(f: GlueField, a: PaintArgs): void {
   // squeeze-out bead: glue pushed out where the spread patch meets the edge
   // (a small piece gets a small dot of glue: a narrower bead)
   const bw = lerp(0.18, 2.3, M) * lerp(0.7, 1.2, A) * (1 - 0.35 * porous) * lerp(0.55, 1, sz) * (a.spread ?? 1);
-  squeezeBead(f, P, bw, { seed: rng.int(0, 1 << 30), hNorm: lerp(0.35, 1, M), lumpy: 0.3, minW: 0.12, physics: physicsOf(a) });
+  pressedOut(f, P, bw, lerp(0.35, 1, M), rng.int(0, 1 << 30), a.skill ?? 0.5, 0.12 * physicsOf(a));
   edgeLine(f, P, 0.25 * (0.3 + M), 0.2);
   const edges = edgeCells(f);
   smudges(f, rng, edges, countOf(rng, M * rng.range(0.5, 3.5) * cnt), 0.45, sz);

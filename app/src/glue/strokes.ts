@@ -85,7 +85,9 @@ interface StrokeParam {
 function paintPvaStroke(f: GlueField, rng: Rng, P: StrokeParam): void {
   const { best, S, T, n, halfW, total, sd } = P;
   const hand = P.hand ?? beadHand(0.5);
-  const beadness = smoothstep(6, 3.5, halfW * 2);
+  // (a dab is a bead whatever its size: there was no stroke to brush it out)
+  const dab = total < halfW;
+  const beadness = dab ? 1 : smoothstep(6, 3.5, halfW * 2);
   const tail = Math.min(total * 0.35, rng.range(4, 8));
   for (let k = 0; k < n; k++) {
     const walk = P.walk;
@@ -98,7 +100,7 @@ function paintPvaStroke(f: GlueField, rng: Rng, P: StrokeParam): void {
     const wob = (2 * (noise1(s * 0.22, sd) - 0.5) * lerp(0.1, 0.25, beadness) + 2 * (noise1(s * 0.9, sd + 7) - 0.5) * 0.04 * (1 - beadness)) * hand.wobble;
     const rag = hand.rag > 0 && tailT < 1 ? 1 + hand.rag * 2 * (noise1(s * 1.3, sd + 31) - 0.5) * (1 - tailT) * beadness : 1;
     const w = halfW * (1 + wob) * startBlob * lerp(1, 0.5 + 0.5 * tailT, beadness) * rag * pressureFactor(hand, noise1(s * 0.11, sd + 21)) * (walk ? walk.widen[j] : 1);
-    const av = Math.abs(lv - (noise1(s * 0.1, sd + 3) - 0.5) * halfW * 0.3 * hand.wobble);
+    const av = dab ? best[k] : Math.abs(lv - (noise1(s * 0.1, sd + 3) - 0.5) * halfW * 0.3 * hand.wobble * smoothstep(0, 2, Math.min(s, total - s)));
     if (av > w + 0.2) continue;
     // coverage edge in mm (not relative to the width): a wide smear still has a crisp edge
     let cov = smoothstep(w + 0.12, w - 0.28, av);
@@ -225,12 +227,13 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
     let a = Math.hypot(end[0] - from[0], end[1] - from[1]) > 0.5 ? Math.atan2(end[1] - from[1], end[0] - from[0]) : r.range(0, Math.PI * 2);
     // (a dab's thread is short against the dab; a line has already thinned where it ends)
     const single = from === ptsMm[0] && Math.hypot(end[0] - from[0], end[1] - from[1]) <= 2;
-    const len = halfW * dot * r.range(0.8, 2) + (single ? 1.5 : 3);
+    // (two dabs in three have slumped back without one)
+    const len = single ? (r.float() < 0.35 ? halfW * dot * r.range(0.25, 0.8) + 0.6 : 0) : halfW * dot * r.range(0.5, 1.3) + 1.5;
     const root = halfW * dot * (single ? 0.7 : 0.42);
-    const bend = r.range(-0.9, 0.9);
+    const bend = r.range(0.6, 2.2) * (r.float() < 0.5 ? -1 : 1);
     let x = end[0], y = end[1];
     pull = [];
-    for (let i = 0; i <= 14; i++) {
+    for (let i = 0; i <= 14 && len > 0; i++) {
       pull.push([x, y, root * (1 - i / 14) ** 1.6 + 0.14]);
       x += (Math.cos(a) * len) / 14;
       y += (Math.sin(a) * len) / 14;
@@ -371,7 +374,7 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
         const startBlob = 1 + 0.35 * Math.exp(-s / 1.5);
         const tailT = total < halfW ? 1 : clamp01((total - s) / Math.min(4, total * 0.3));
         const w = halfW * (1 - lumpy + 2 * lumpy * noise1(s * 0.22, sd)) * startBlob * (0.5 + 0.5 * tailT);
-        const av = Math.abs(lv - (noise1(s * 0.1, sd + 3) - 0.5) * halfW * 0.3);
+        const av = total < halfW ? best[k] : Math.abs(lv - (noise1(s * 0.1, sd + 3) - 0.5) * halfW * 0.3 * smoothstep(0, 2, Math.min(s, total - s)));
         if (av < w) {
           const t = av / w;
           const prof = Math.sqrt(1 - t * t);
@@ -477,7 +480,7 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
       const d = Math.hypot(x - ax - vx * u, y - ay - vy * u) / lerp(ar, br, u);
       if (d >= 1) return;
       f.surf[k] = Math.max(f.surf[k], smoothstep(1, 0.7, d));
-      f.height[k] = Math.max(f.height[k], Math.min(0.75, lerp(ar, br, u) / 1.6) * Math.sqrt(1 - d * d));
+      f.height[k] = Math.max(f.height[k], Math.min(0.4, lerp(ar, br, u) / 2.4) * Math.sqrt(1 - d * d));
       if (type === 'glitter-glue') f.glit[k] = Math.max(f.glit[k], smoothstep(1, 0.7, d));
     });
   }

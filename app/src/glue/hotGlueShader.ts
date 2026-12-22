@@ -138,8 +138,10 @@ void main() {
   // on white card a thin grey line is what is left of the edge
   gcol *= 1.0 - 0.1 * onWhite * (1.0 - ss(0.0, 0.45, D));
   if (u_envOn > 0.5) {
-    vec3 room = hgRoom(R, 0.04 + 0.2 * (1.0 - nv));
-    gcol = mix(gcol, room, 0.015 + 0.06 * flank);
+    // (a gentle flank shows the window out of focus: no hard-edged patch of it)
+    vec3 room = hgRoom(R, 0.04 + 0.2 * (1.0 - nv) + 0.2 * (1.0 - flank));
+    // (only the heart of a window shows, fading off: in full, a flat flank facing one turns into a pale block)
+    gcol = mix(gcol, room * room / (room + 4.0), 0.015 + 0.06 * flank);
     gcol += min(max(room - 1.0, 0.0), 0.6) * 0.04;
   }
 #else

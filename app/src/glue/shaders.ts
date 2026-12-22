@@ -474,17 +474,29 @@ void main() {
   vec3 envF = envL(R, 0.25, 1.0) - roomL(R) * mix(0.6, 0.2, tilt);
   float gF = film * (1.0 - 0.5 * u_porosity) * (1.0 - bc);
   col = col * (1.0 - F * max(bc, gF)) + F * (envB * bc + envF * gF);
-  float cover = max(bc, u_wet > 0.5 ? ss(0.3, 0.75, film) : ss(0.03, 0.22, film));
+  float cover = max(bc, ss(0.03, 0.22, film));
   if (u_wet > 0.5) {
-    // still wet: opaque white past 0.1 mm, a bluish translucent feather at the very edge, a hard glint and the window
-    float body = cover * (1.0 - exp(-max(h0, 0.05) * 30.0));
-    vec3 milk = toLin(mix(vec3(0.80, 0.84, 0.90), vec3(0.93, 0.93, 0.915), ss(0.05, 0.35, h0))) * diffuseL(N) * (1.0 - 0.45 * ss(0.03, 0.6, 1.0 - nt.z) - 0.14 * dot(-nt.xy, ldir) * -1.0);
-    vec3 glint = F * (specL(R, 0.03, 16.0) + specL(R, 0.14, 2.5) + roomL(R) * 0.35);
+    // still wet: opaque white with a smooth outline (from the coverage, not the height, whose edge shows the map's cells),
+    // its slopes taken over half a millimetre; a soft contact shadow on the side away from the lamp and no line elsewhere
+    float fw = clamp(fwidth(film), 0.04, 0.3);
+    float wc = ss(0.5 - fw, 0.5 + fw, film);
+    vec2 away = normalize(Lt.xy + vec2(1e-5)) / u_mmPerTexel;
+    float shade = 0.5 * ss(0.35, 0.8, mapAt(v_tex + away * 0.3).g) + 0.5 * ss(0.35, 0.8, mapAt(v_tex + away * 0.75).g);
+    float ew = 0.45 / u_mmPerTexel;
+    vec2 gw = vec2(hAt(v_tex + vec2(ew, 0.0)) - hAt(v_tex - vec2(ew, 0.0)), hAt(v_tex + vec2(0.0, ew)) - hAt(v_tex - vec2(0.0, ew))) / 0.9;
+    vec3 ntw = normalize(vec3(-gw, 1.0));
+    vec3 Nw = normalize(vec3(u_rot * ntw.xy, ntw.z));
+    vec3 Rw = reflect(-V, Nw);
+    float Fw = fres(clamp(dot(Nw, V), 0.0, 1.0), 0.045);
+    vec3 milk = toLin(vec3(0.93, 0.93, 0.915)) * diffuseL(Nw);
+    vec3 glint = Fw * (specL(Rw, 0.03, 16.0) + specL(Rw, 0.14, 2.5) + roomL(Rw) * 0.35);
+    vec3 under = C * (1.0 - 0.22 * shade);
 #if GT == 2
-    col = mix(col, milk + glint, body);
+    col = mix(under, milk + glint, wc);
 #else
-    col = mix(col, milk, 0.4 * body) + glint * body;
+    col = mix(under, mix(col, milk, 0.4) + glint, wc);
 #endif
+    sh = 0.0;
   } else {
     // dried: both flanks of the low rim read a little darker than the card, whichever way the lamp is
     col *= 1.0 - 0.13 * tilt * cover;
