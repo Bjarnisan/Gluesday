@@ -22,6 +22,7 @@ import type { ID, Project } from '../../model/types';
 import { computeLight } from '../../render/light';
 import { hexToRgb } from '../../render/util';
 import { letGo } from '../../state/letGo';
+import { useRenderMode } from '../../state/renderMode';
 import { endCoalesce, useStore } from '../../state/store';
 import { prefersReducedMotion } from '../../ui/kit/useExit';
 import { toast } from '../../ui/project/overlays';
@@ -86,7 +87,11 @@ export async function crumpleShow(seed = randomSeed()): Promise<Outcome | null> 
   };
 
   try {
-    if (!reduced) zoomToFit();
+    if (!reduced) {
+      // (the film is seen from straight above)
+      useRenderMode.getState().setOrbit(null);
+      zoomToFit();
+    }
     await engine.whenIdle();
     check();
     // ---- what is there: glue, print, pieces
@@ -197,7 +202,7 @@ function follow(worker: Worker, survey: Survey, seed: number, project: Project):
 /** The card as it is lit now, without camera and table. */
 async function cardPicture(p: Project): Promise<ImageBitmap> {
   const scale = Math.min(1, CARD_PX / Math.max(p.canvas.widthPx, p.canvas.heightPx));
-  const blob = await engine.exportPng(scale, 'final', { ...p, finish: { ...p.finish, mode: 'clean', capture: undefined, vignette: 0, grain: 0, showSurface: false } as Project['finish'] });
+  const blob = await engine.exportPng(scale, engine.getModeStatus().mode === 'raytrace' ? 'preview' : 'final', { ...p, finish: { ...p.finish, mode: 'clean', capture: undefined, vignette: 0, grain: 0, showSurface: false } as Project['finish'] });
   return createImageBitmap(blob);
 }
 
