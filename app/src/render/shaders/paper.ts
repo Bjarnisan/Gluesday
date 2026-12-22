@@ -25,6 +25,8 @@ uniform vec4 u_surfH;           // bump amplitudes (mm): tooth, fibres, flecks, 
 uniform vec4 u_surfHd;          // relief seen by DIFFUSE light: u_surfH x the sheet's lateral-diffusion MTF
 uniform vec4 u_surfA;           // albedo: formation density (KM), light inclusions, dark inclusions, large mottle (x strength)
 uniform vec4 u_surfA2;          // tooth density (KM, x strength), white formation (x strength), gloss mottle, peel slope RMS
+uniform vec2 u_fine;            // undyed specks of a deep coloured sheet; share of fine fibre in the grain; 0 = none
+uniform vec4 u_mottle;          // share of that density that is dye; how much of it is plain light and dark (white: +, dyed: -); the tooth's part in that (x); shade of this piece (x)
 uniform sampler2D u_paperTex2;  // 1024^2 tileable formation: R flocs, G mottle, BA coating peel slope (mipmapped)
 uniform float u_formMm;         // floc size (mm); u_paperTex2 tile = 8 x u_formMm
 uniform vec2 u_grainV;          // machine (grain) direction in piece mm space (unit)
@@ -358,12 +360,14 @@ vec3 screenT(bool riso, vec3 i1, vec3 i2, vec3 i3, vec3 img, vec2 pmm, float cel
   vec3 c = cov.xyz * (0.82 + 0.18 * mot) * (1.0 - skip * 0.7);
   return mix(vec3(1.0), RISO_A, c.x) * mix(vec3(1.0), RISO_B, c.y) * mix(vec3(1.0), RISO_C, c.z);
 }
-vec3 inkjetT(vec3 lin, vec2 pmm, float tooth, float absorb, float pixMm) {
+vec3 inkjetT(vec3 lin, vec2 pmm, float tooth, float floc, float absorb, float pixMm) {
   float dmin = 0.022 + 0.06 * absorb;
   vec3 T = mix(vec3(dmin), vec3(1.0), lin);
   T = satur(T, 1.0 - 0.15 * absorb);
-  // ink density follows the paper formation a little (wicking into fibre clumps), no hard specks
-  T = pow(T, vec3(1.0 + (tooth - 0.5) * 0.12 * absorb));
+  // the ink soaks in unevenly: denser in fibre clumps (1 to 3 mm) and bundles, and the drops (~0.08 mm) scatter. An exponent on
+  // the transmittance, so bare paper and pale tints stay clean. Soft: no hard specks
+  float drops = (vnoise(pmm / 0.08) - 0.5) * (1.0 - smoothstep(0.03, 0.09, pixMm));
+  T = pow(T, vec3(1.0 + ((tooth - 0.5) * 0.22 + (floc - 0.5) * 0.14 + drops * 0.2) * absorb));
   // print-head banding: faint, along the paper
   float band = (vnoise(vec2(0.0, pmm.y / 0.42)) - 0.5) * 0.03 + sin(pmm.y * 6.2832 / 2.54) * 0.006;
   T *= 1.0 + band * (1.0 - luma(T)) * 1.5;

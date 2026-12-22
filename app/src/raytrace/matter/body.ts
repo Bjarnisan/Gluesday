@@ -10,7 +10,9 @@
  * scattered there, not lost.
  */
 import { CLEAR_OUT, CLEAR_WGSL } from './clear';
+import { WOOL_FIBRE, WOOL_WGSL } from './wool';
 import { MAT_HEIGHT, MAT_MM, MAT_SLOPE } from './fibres';
+import { GLEAM_WGSL } from './gleam';
 import { GLITTER_WGSL } from './glitter';
 import { MATTER_FLOATS } from './table';
 import { FOIL_PATCH_MM } from '../../three/material/noise';
@@ -166,7 +168,8 @@ fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f3
   let d0 = dyeAt(m, M, uv, p.xy, px, f0);
   // a fibre that took up less dye is paler, one that took more deeper
   // (uneven dye makes a sheet paler on average, dark colours most: the mean stays what the sheet looks like)
-  let lc = log(clamp(d0.base, vec3f(0.006), vec3f(1.0))); let ds = M.dye * TONE_SD * lc;
+  let lc = vec3f(log(clamp(dot(d0.base, vec3f(0.2126, 0.7152, 0.0722)), 0.02, 1.0)));   // (darker and lighter, in one hue: more and less dye made yellow orange and green)
+    let ds = M.dye * TONE_SD * lc;
   let a = absorption(M.depth, clamp(d0.base * exp(clamp(M.dye * f0.tone, -0.8, 0.9) * lc - 0.5 * ds * ds), vec3f(0.0), vec3f(1.0)));
   let least = min(a.x, min(a.y, a.z));
   var q = vec3f(0.0); var way = 0.0; var side = 0;   // 0 lost, 1 front, 2 back
@@ -219,7 +222,7 @@ fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f3
   if (abs(e.ng.z) > 0.5) { e.n = normalize(e.n - vec3f(f1.slope * sign(e.ng.z), 0.0)); }
   return e;
 }
-${GLITTER_WGSL}${CLEAR_WGSL}${CLEAR_OUT}`;
+${GLEAM_WGSL}${GLITTER_WGSL}${WOOL_WGSL}${CLEAR_WGSL}${CLEAR_OUT}`;
 
 /** In the noise filter: two colours on one sheet are an edge too (light scatters from one into the other, and would be smeared on). */
 export const COLOUR_EDGE = /* wgsl */ `    if (k != i) { w *= exp(-5.0 * max(0.0, length(log(alb(i)) - log(alb(k))) - 0.3)); }
@@ -243,8 +246,8 @@ export const RELIEF_FIT = /* wgsl */ `  {
 `;
 
 /** In main(), at the start of every stretch of the path. */
-export const BODY_START = /* wgsl */ `      over.on = 0u; skinHit = 0u; wr = hash(pixSeed ^ hash(sampleIx * 0x9e3779b9u + b * 0x51ed270bu));
-      even = vec3f(-1.0); if (b == 0u) { let at = hash(pixSeed + 77u); even = fract(vec3f(f32(at & 1023u), f32((at >> 10u) & 1023u), f32((at >> 20u) & 1023u)) / 1024.0 + f32(sampleIx) * vec3f(0.8191725, 0.6710436, 0.5497005)); }
+export const BODY_START = /* wgsl */ `      over.on = 0u; skinHit = 0u; fair = 1.0; wr = hash(pixSeed ^ hash(sampleIx * 0x9e3779b9u + b * 0x51ed270bu));
+      even = -1.0; if (b == 0u) { even = fract(f32(hash(pixSeed + 77u) >> 12u) / 1048576.0 + f32(sampleIx) * 0.618034); }
 `;
 
 /** In main(), after the surface is known: chooses between outside and inside, and moves the point to where the light comes out. */
@@ -254,7 +257,9 @@ export const BODY_STEP = /* wgsl */ `
       // (tape that stands off the paper: air in between)
       if (over.on == 1u && over.film && dot(over.p - p, over.ng) > over.deep + 0.1) { over.on = 2u; }
       // (the noise filter goes by the top of a clear body, whatever each ray does there: else it takes the two for noise)
-      if (b == 0u && skinHit != 0u) { sN += vec4f(skinN - ns, 0.0); } else if (b == 0u && over.on != 0u && over.ior > 1.0) { sN += vec4f(over.n - ns, 0.0); }
+      if (b == 0u && skinHit != 0u) { sN += vec4f(select(skinN, vec3f(0.0, 0.0, 1.0), skinHit == 4u) - ns, 0.0); } else if (b == 0u && over.on != 0u && over.ior > 1.0) { sN += vec4f(over.n - ns, 0.0); }
+/*?wool*/      if (b == 0u && skinHit == 0u && abs(m.thickness - ${WOOL_FIBRE}) < 1e-5) { sN += vec4f(vec3f(0.0, 0.0, 1.0) - ns, 0.0); }   // (fibres thinner than a pixel: one soft ground to the noise filter)
+      if (skinHit == 4u) { p = woolP; ng = woolNg; up = p + ng * 1e-3; down = p; }/*!*/
       if (skinHit != 0u) {
         s.n = skinN; s.nd = skinN; s.ng = ng; s.k = 0.0; s.pT = 0.0; s.T = vec3f(0.0); s.wc = 0.0;
         if (skinHit == 2u) { s.R = vec3f(0.0); s.m = 1.0; s.F0 = vec3f(1.0); s.a = skinA; s.pS = 1.0; s.w = sharpness(skinA); }
@@ -275,12 +280,12 @@ export const BODY_STEP = /* wgsl */ `
         let k = chipAt(p.xy, m.extra.x * 1.25, m.fleck.w, 3, 0.95, 0.42, NONE, vec2f(0.0), mat2x2f(0.0, 0.0, 0.0, 0.0));
         var dye = m.color; if (m.layer >= 0) { dye *= textureSampleLevel(atlas, samp, m.uv.xy + uv * m.uv.zw, m.layer, 0.0).rgb; }
         s.k = 0.0; s.T = vec3f(0.0); s.pT = 0.0;
-        if (k.on && walkRand() < CHIP_GLOW) { s.m = 0.0; s.F0 = vec3f(0.0); s.pS = 0.0; s.R = 0.85 * dye; s.n = nOut; s.nd = nOut; }
+        if (k.on && walkRand() < CARD_GLOW) { s.m = 0.0; s.F0 = vec3f(0.0); s.pS = 0.0; s.R = min(1.5 * dye, vec3f(0.92)); s.n = nOut; s.nd = nOut; }
         else if (k.on) {
           var bent = normalize(nOut - vec3f(k.lean * sign(ng.z), 0.0)); if (dot(bent, wo) < 0.05) { bent = nOut; }
           s.n = bent; s.nd = bent; s.a = CHIP_ROUGH; s.w = 1.0; s.m = 1.0; s.R = vec3f(0.0); s.pS = 1.0; s.F0 = chipMirrors(dye, clamp(dot(bent, wo), 0.0, 1.0), k.deep);
-        } else { s.m = 0.0; s.F0 = vec3f(0.0); s.pS = 0.0; s.R = 0.25 * dye; s.n = nOut; s.nd = nOut; }
-        if (b == 0u) { sN += vec4f(s.n - ns, 0.0); sA += vec4f(thr * (s.F0 + s.R - col), 0.0); }
+        } else { s.m = 0.0; s.F0 = vec3f(0.0); s.pS = 0.0; s.R = 0.8 * dye; s.n = nOut; s.nd = nOut; }
+        if (b == 0u) { sN += vec4f(s.n - ns, 0.0); sA += vec4f(thr / fair * (s.F0 + s.R - col), 0.0); }
       }
 /*!*/      if (paint.x < 0.0 && matter[ix].kind == 1.0 && (P.flags & F_WHITE) == 0u) {
         let M = matter[ix]; fibres = M;
@@ -300,7 +305,7 @@ export const BODY_STEP = /* wgsl */ `
             s.a = mix(s.a, 0.3, thick); s.F0 = mix(s.F0, vec3f(0.035), thick); s.n = normalize(mix(s.n, ns, 0.6 * thick));
           }
           // (what the noise filter knows of the paper: its shine is part of the colour, and fibres are no noise)
-          if (b == 0u && (over.on == 0u || over.ior == 1.0)) { sA += vec4f(thr * M.f0, 0.0); sN += vec4f(s.n - ns, 0.0); }
+          if (b == 0u && (over.on == 0u || over.ior == 1.0)) { sA += vec4f(thr / fair * M.f0, 0.0); sN += vec4f(s.n - ns, 0.0); }
         }
         if (over.on == 1u) { s.m = 0.0; s.k = 0.0; }   // (wetted: no skin of its own)
         let shineF = s.m * schlick(s.F0, clamp(dot(wo, s.n), 0.0, 1.0)) + s.k * schlick(vec3f(s.fc), clamp(dot(wo, s.nc), 0.0, 1.0)); let shine = max(shineF.x, max(shineF.y, shineF.z));
@@ -330,8 +335,8 @@ export const BODY_STEP = /* wgsl */ `
       }
 `;
 /** In main(), before the next ray starts: light stopped between the fibres is scattered once more there. */
-export const BODY_BOUNCE = /* wgsl */ `
+export const BODY_BOUNCE = /* wgsl */ `      gleam = min(vec3f(1.0), gMirror / max(f, vec3f(1e-9)));
       if (!fibresLet(p, wi, ng)) {
-        thr *= max(col, vec3f(0.02)); wi = cosineDir(rand2(), ng); mirrored = vec3f(0.0);
+        thr *= max(col, vec3f(0.02)); wi = cosineDir(rand2(), ng); mirrored = vec3f(0.0); gleam = vec3f(0.0);
       }
 `;

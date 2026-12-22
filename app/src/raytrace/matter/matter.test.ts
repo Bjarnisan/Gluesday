@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { tornBand } from '../materials';
 import type { RtMaterial, RtMesh, V3 } from '../scene';
 import { denoiseWgsl, traceWgsl } from '../shaders';
+import { backPage, pageInk } from './backPage';
 import { DRIED, brushedOut, domed } from './bead';
 import { MATS, MAT_SLOPE, fibreMat, matTexels } from './fibres';
 import { CLEAR, MATTER, MATTER_FLOATS, glueMatter, matterOf, matterRows, photoMaterial, tapeMatter } from './table';
+import { woolHairs, woolMap } from './wool';
 import { COLOURS, DEPTHS, absorptionTable, depthAt, sheetOf, walks } from './walk';
 
 describe('light inside a sheet', () => {
@@ -86,6 +88,31 @@ describe('smooth card', () => {
   });
 });
 
+describe('cotton wool', () => {
+  // a tent, 10 x 10 mm and 4 high, on a card at 1 mm
+  const positions = new Float32Array([0, 0, 1, 10, 0, 1, 10, 10, 1, 0, 10, 1, 5, 5, 5]), normals = new Float32Array(15).map((_, i) => (i % 3 === 2 ? 1 : 0)), indices = new Uint32Array([0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4]);
+  it('has a map of its heights, clear outside of it', () => {
+    const { tex, box, low, high } = woolMap({ positions, indices }, 12);
+    expect([low, high]).toEqual([1, 4]);
+    const at = (x: number, y: number): number => (tex.data[4 * (Math.round(((y - box[1]) / box[3]) * tex.height - 0.5) * tex.width + Math.round(((x - box[0]) / box[2]) * tex.width - 0.5)) + 3] / 255) * high;
+    expect(at(5, 5)).toBeGreaterThan(3.9);
+    expect(at(2.5, 5)).toBeCloseTo(2, 0);
+    expect(at(-0.15, 5)).toBe(0);
+  });
+  it('has the same loose fibres every time, near it and nowhere else', () => {
+    const m = { positions, normals, indices }, a = woolHairs(m, 12, 5);
+    expect(woolHairs(m, 12, 5)).toEqual(a);
+    expect(woolHairs(m, 12, 6).positions).not.toEqual(a.positions);
+    expect(a.indices.length).toBeGreaterThan(1000);
+    for (let i = 0; i < a.positions.length; i++) { expect(Number.isFinite(a.positions[i])).toBe(true); expect(Math.abs(a.positions[i] - 5)).toBeLessThan(5 + 8); }
+  });
+  it('is in a photo of a card that has some, and never in the live picture', () => {
+    expect(traceWgsl('live')).not.toContain('meetWool');
+    expect(traceWgsl('photo', new Set(['clear']))).not.toContain('meetWool');
+    expect(traceWgsl('photo', new Set(['clear', 'wool']))).toContain('return meetWool(');
+  });
+});
+
 describe('which matter a body has', () => {
   it('papers have one, foil and glitter have none in front and are paper behind and at the cut', () => {
     expect(matterOf('construction', 'front')).toBe('woolly');
@@ -119,8 +146,8 @@ describe('which matter a body has', () => {
     const base = { color: [1, 1, 1], transmit: 0, thicknessMm: 0.1 } as unknown as RtMaterial;
     const rows = matterRows([{ ...base, matter: 'glue-dry' }, { ...base, matter: 'tape-masking' }], ['coarse', 'fine']);
     expect([rows[0], rows[MATTER_FLOATS]]).toEqual([2, 3]);
-    // (what light goes into bends it; dye in the paper and loose flakes are no bodies)
-    for (const m of Object.values(CLEAR)) if (m.kind !== 'dye' && m.kind !== 'chips') expect(m.ior).toBeGreaterThan(1.3);
+    // (what light goes into bends it; dye in the paper, loose flakes and loose fibres are no bodies)
+    for (const m of Object.values(CLEAR)) if (m.kind !== 'dye' && m.kind !== 'chips' && m.kind !== 'wool') expect(m.ior).toBeGreaterThan(1.3);
     const hides = (id: 'glue-dry' | 'glue-wet', mm: number): number => 1 - Math.exp(-CLEAR[id].milk * mm);
     expect(hides('glue-dry', 1.5)).toBeLessThan(0.05);
     expect(hides('glue-wet', 0.4)).toBeGreaterThan(0.95);
@@ -194,5 +221,33 @@ describe('the bare band along a tear', () => {
     expect(rim[1]).toBeGreaterThan(inside[1]);
     expect(inside[1]).toBeGreaterThan(red[1]);
     expect(rim[0] - rim[1]).toBeGreaterThan(0.8 * (red[0] - red[1]) - 0.05);
+  });
+});
+
+describe('what shiny things mirror in a photo', () => {
+  it('is there in a photo only, and only for what a sharp mirror sends on', () => {
+    expect(traceWgsl('live')).not.toMatch(/gleam/i);
+    const photo = traceWgsl('photo');
+    expect(photo).toContain('gleam = min(vec3f(1.0), gMirror');
+    expect(photo.match(/gleamL\(/g)).toHaveLength(2); // (what it is, and one place that asks)
+    expect(photo).toContain('sky += gleam * gleamL(o, d)');
+  });
+});
+
+describe('the page on the back of a newspaper', () => {
+  const share = (f: (x: number, y: number) => number): number => { let n = 0, k = 0; for (let y = 0; y < 60; y += 0.2) for (let x = 0; x < 44; x += 0.1) (n += f(x, y)), k++; return n / k; };
+  it('shows through thin printed paper, and only there', () => {
+    const news = backPage({ id: 'newspaper', showThrough: 0.22 }, 0.07, 5)!;
+    expect(1 - share(news)).toBeGreaterThan(0.02);
+    expect(1 - share(news)).toBeLessThan(0.12);
+    for (let i = 0; i < 4000; i++) { const v = news(i * 0.013, i * 0.031); expect(v).toBeGreaterThanOrEqual(1 - 0.22 * 0.9 - 1e-6); expect(v).toBeLessThanOrEqual(1); }
+    expect(backPage({ id: 'printer', showThrough: 0.22 }, 0.1, 5)).toBeNull();
+    expect(backPage({ id: 'newspaper', showThrough: 0 }, 0.07, 5)).toBeNull();
+  });
+  it('is lines of marks with space between, the same every time', () => {
+    const line = (y: number): number => { let n = 0; for (let x = 0; x < 44; x += 0.05) n += pageInk(x, y, 0.1); return n; };
+    let empty = 0; for (let y = 0; y < 96; y += 0.2) if (line(y) === 0) empty++;
+    expect(empty / 480).toBeGreaterThan(0.15); // (the space between lines)
+    expect(line(4.5)).toBe(line(4.5));
   });
 });

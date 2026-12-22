@@ -53,6 +53,7 @@ export interface PiecePlan {
   parts: PartPlan[];
   /** See PlanArgs.tint. */
   tint?: string;
+  own?: boolean;
   /** The desk has a place for every part: the picture ends there. */
   toDesk?: boolean;
 }
@@ -79,6 +80,10 @@ export interface PlanArgs {
   flipX?: boolean;
   /** The torn edge the desk has recorded, own frame (torn.ts): used as it is. */
   torn?: Pt[];
+  /** The piece shows its own colour and no print (cut/tornLine.ts showsOwnColour). */
+  own?: boolean;
+  /** Where that frame's origin (the layer's) lies on the card, mm. */
+  origin?: Pt;
   /** The colour the sheet is, when it is one plain colour: what a dyed sheet's back shows. */
   tint?: string;
 }
@@ -194,7 +199,7 @@ export function planPiece(args: PlanArgs): PiecePlan {
   if (inHalf && parts.length > 1) parts[1].rest = besideRest(parts[0], parts[1], a.card);
   const lies = a.lies;
   if (lies && lies.length >= parts.length) parts.forEach((p, i) => (p.rest = lies[i]));
-  return { id: a.id, layerId: a.layerId, kind: a.kind, outcome: o, paper, rings: a.rings, centre, areaMm2, diagMm, time, start, pull, tear, scrap, parts, tint: a.tint, toDesk: !!lies && lies.length >= parts.length };
+  return { id: a.id, layerId: a.layerId, kind: a.kind, outcome: o, paper, rings: a.rings, centre, areaMm2, diagMm, time, start, pull, tear, scrap, parts, tint: a.tint, own: a.own, toDesk: !!lies && lies.length >= parts.length };
 }
 
 /** The tear at the card: torn.ts in the piece's own frame, turned (and mirrored) back onto the card. */
@@ -204,7 +209,10 @@ function ripOff(a: PlanArgs, o: Outcome, paper: PaperFx, bitten: boolean): Pt[] 
   const g = a.grainAngle - a.rotation;
   const path = a.torn ?? tornPath({ rings: own, corner: ownCorner(o.corner, !!a.flipX), bite: bitten ? o.scrap : 0, grainAngle: a.flipX ? Math.PI - g : g, paper, seed: a.tearSeed ?? o.seed });
   const back = path.map(([x, y]): Pt => [x * m * c - y * s, x * m * s + y * c]);
-  return a.flipX ? back.reverse() : back; // (mirroring swaps left and right)
+  // (a recorded edge is measured from the layer's origin, not from the card's)
+  const [ox, oy] = (a.torn && a.origin) || [0, 0];
+  const at = back.map(([x, y]): Pt => [x + ox, y + oy]);
+  return a.flipX ? at.reverse() : at; // (mirroring swaps left and right)
 }
 
 /** Where the second half lies: next to the first one, along the card's edge, just as clear of the card. */

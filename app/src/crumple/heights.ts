@@ -1,5 +1,6 @@
 /** The creased card as a height over the table, for the modes that draw real sheets (three/scene3d). Reads what is baked; never bakes. */
 import type { ID, Layer, Project } from '../model/types';
+import type { CreaseMap } from './bake';
 import { creaseMap } from './maps';
 import { creaseView } from './record';
 import { spillRelief } from '../spill/relief';
@@ -14,9 +15,9 @@ export interface CreaseHeights {
   creased(l: Layer): boolean;
 }
 
-/** Null without creases, and while they are being read (a frame follows as soon as they are, maps.ts). */
-export function creaseHeights(p: Project): CreaseHeights | null {
-  const folds = foldHeights(p);
+/** Null without creases, and while they are being read (a frame follows as soon as they are, maps.ts). `as`: another reading of a baked map. */
+export function creaseHeights(p: Project, as?: (m: CreaseMap) => CreaseMap): CreaseHeights | null {
+  const folds = foldHeights(p, as);
   const waves = hasSpill(p) ? spillRelief(p) : null;
   if (!waves || (p.crease && !folds)) return folds;
   // (a card that was wet, spill/relief.ts: the same sheets follow its waves; lifted so that no trough goes under the table)
@@ -41,14 +42,14 @@ const ids = new WeakMap<object, number>();
 let made = 0;
 const waveId = (m: object): number => ids.get(m) ?? (ids.set(m, ++made), made);
 
-function foldHeights(p: Pick<Project, 'crease' | 'canvas' | 'opening'>): CreaseHeights | null {
+function foldHeights(p: Pick<Project, 'crease' | 'canvas' | 'opening'>, as: (m: CreaseMap) => CreaseMap = (m) => m): CreaseHeights | null {
   const c = p.crease;
   if (!c) return null;
   const maps = c.sheets.map((id: ID) => creaseMap(id));
   if (!maps.length || maps.some((m) => m === undefined)) return null;
   const { fx, fy, up } = creaseView(c, p.opening?.open, p.opening?.fold);
   const W = (p.canvas.widthPx * 25.4) / p.canvas.dpi, H = (p.canvas.heightPx * 25.4) / p.canvas.dpi;
-  const layers = maps.flatMap((m, i) => (m ? [{ m, k: 0.65 ** (maps.length - 1 - i) * c.relief }] : []));
+  const layers = maps.flatMap((m, i) => (m ? [{ m: as(m), k: 0.65 ** (maps.length - 1 - i) * c.relief }] : []));
   const h = (x: number, y: number): number => {
     const u = fx ? 1 - x / W : x / W, v = fy ? 1 - y / H : y / H;
     let z = 0;

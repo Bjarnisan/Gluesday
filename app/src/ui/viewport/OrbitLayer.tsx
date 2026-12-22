@@ -12,6 +12,7 @@ import { needsCandle } from '../../model/candle';
 import { Button } from '../kit';
 import { wheelPixels, wheelZoomFactor } from './wheelZoom';
 import { sheetSeenAt, useTiltPick } from '../../papermill/tilted';
+import { layCardFlat as leave, stopTilting } from './tiltMove';
 
 const DEG_PER_PX = 0.35;
 const KEY_STEP_PX = 14;
@@ -19,11 +20,11 @@ const KEY_STEP_PX = 14;
 const CLICK_PX = 4;
 
 function turn(dx: number, dy: number, zoomBy = 1): void {
+  stopTilting();
   const s = useRenderMode.getState();
-  if (s.orbit) s.setOrbit({ yawDeg: s.orbit.yawDeg - dx * DEG_PER_PX, tiltDeg: s.orbit.tiltDeg - dy * DEG_PER_PX, zoom: s.orbit.zoom * zoomBy });
+  if (s.orbit) s.setOrbit({ pan: s.orbit.pan, yawDeg: s.orbit.yawDeg - dx * DEG_PER_PX, tiltDeg: s.orbit.tiltDeg - dy * DEG_PER_PX, zoom: s.orbit.zoom * zoomBy });
 }
 
-const leave = () => useRenderMode.getState().setOrbit(null);
 
 export const OrbitLayer = memo(function OrbitLayer() {
   const on = useRenderMode((s) => !!s.orbit && s.status.canOrbit);

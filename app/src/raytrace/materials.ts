@@ -1,13 +1,15 @@
 /** What a sheet of the 3D scene is made of, for the tracer: its three materials and the picture printed on its face. */
 import { TORN_LINE_BIAS } from '../build/rasterize';
 import { fbm2D } from '../geometry/noise';
-import { isOpaqueSheet } from '../model/papers';
+import { meanColor } from '../build/pieceColour';
+import { isOpaqueSheet, paleness, whiteness } from '../model/papers';
 import { resolvePrintMode } from '../render/Renderer';
 import { paperPbr, type PaperPbr } from '../three/material/params';
 import { TAPE_T } from '../model/transmission';
 import type { TapeKind } from '../model/types';
 import { TOOTH_CELLS } from '../three/material/textures';
 import type { Sheet3D } from '../three/scene3d';
+import { backPage } from './matter/backPage';
 import { matterOf } from './matter/table';
 import { paperDetailOf } from './paper';
 import type { RtMaterial, RtPrint, RtTexture, V3 } from './scene';
@@ -21,6 +23,9 @@ const enc = (v: number): number => Math.round(255 * Math.min(1, Math.max(0, v <=
 const FOIL_METAL = 0.93, FOIL_CRUMPLE = 1.3;
 /** Glitter chips are partly mirror: the paper type's own metallic share. */
 const GLITTER_METAL = 0.65;
+
+/** Photo quality: the clouds of a dyed sheet, times those of a white one (measured beside Standard: 1 to 3 % over 1 to 8 mm). */
+const DYED_CLOUDS = 2.3;
 
 const faces = new WeakMap<object, { key: string; tex: RtTexture }>();
 
@@ -54,7 +59,8 @@ function faceTexture(s: Sheet3D, pbr: PaperPbr, photo = false): RtTexture | null
   const m = s.material;
   if (!m.albedo) return null;
   const silhouette = s.piece ? resolvePrintMode(s.piece.look.paper, m.paper) === 'silhouette' : false;
-  const key = [s.materialVersion, m.mmPerTexel, m.tornBandMm, m.coreColor, m.backUp, silhouette, photo].join('|');
+  const page = photo && !m.backUp ? backPage(m.paper, m.thicknessMm, m.seed, s.piece?.look.paper.showThrough) : null;
+  const key = [s.materialVersion, s.piece?.look.cut?.marginFill, m.mmPerTexel, m.tornBandMm, m.coreColor, m.backUp, silhouette, photo, page ? m.thicknessMm : 0].join('|');
   const hit = faces.get(m.albedo);
   if (hit && hit.key === key) return hit.tex;
   const { width, height, data } = m.albedo;
@@ -65,22 +71,28 @@ function faceTexture(s: Sheet3D, pbr: PaperPbr, photo = false): RtTexture | null
   const flat = silhouette || m.backUp;
   // a printed picture is what the ink lets through on this sheet's own colour, and black ink is never quite black
   const ink = !flat && pbr.print !== 'none' ? m.faceColor.map((c) => Uint8Array.from({ length: 256 }, (_, v) => enc(c * (pbr.inkFloor + (1 - pbr.inkFloor) * dec(v))))) : null;
-  if (f || flat || ink) {
+  // (alpha = the drawn shape. A tear wanders outside it, and with no margin fill the print goes on there: so does its ink)
+  const runs = s.piece?.look.cut?.marginFill === 'source' && !s.piece.look.paper.clearFilm;
+  if (f || flat || ink || page) {
     for (let i = 0; i < width * height; i++) {
       let r = flat ? plain[0] : data[4 * i], g = flat ? plain[1] : data[4 * i + 1], b = flat ? plain[2] : data[4 * i + 2];
-      if (ink && data[4 * i + 3] > 0) {
-        const k = data[4 * i + 3] / 255;
+      if (ink && (runs || data[4 * i + 3] > 0)) {
+        const k = runs ? 1 : data[4 * i + 3] / 255;
         r += (ink[0][r] - r) * k;
         g += (ink[1][g] - g) * k;
         b += (ink[2][b] - b) * k;
       }
+      if (page) {
+        const k = page((i % width) * m.mmPerTexel, Math.floor(i / width) * m.mmPerTexel);
+        if (k < 1) (r = enc(k * dec(r))), (g = enc(k * dec(g))), (b = enc(k * dec(b)));
+      }
       let bare = 0;
       if (f) {
-        if (photo && m.tornBandMm > 0) {
-          // (the second line rides in G, below 0: build/rasterize.ts)
+        if (m.tornBandMm > 0 && (photo || f[4 * i + 1] < -0.5)) {
+          // (the second line rides in G, below 0: build/rasterize.ts. The same band in the view and in the photo)
           if (f[4 * i + 1] < -0.5) {
             const c: V3 = [dec(r), dec(g), dec(b)];
-            bare = tornBand(c, m.coreColor, f[4 * i] * m.mmPerTexel, (f[4 * i + 1] + TORN_LINE_BIAS) * m.mmPerTexel, Math.min(1, Math.max(0, -f[4 * i + 2])), !ink);
+            bare = tornBand(c, m.coreColor, f[4 * i] * m.mmPerTexel, (f[4 * i + 1] + TORN_LINE_BIAS) * m.mmPerTexel, Math.min(1, Math.max(0, -f[4 * i + 2])), !ink) * (photo ? 1 : 0);
             r = enc(c[0]); g = enc(c[1]); b = enc(c[2]);
           }
         } else if (m.tornBandMm > 0) {
@@ -136,11 +148,14 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
     return { front: tape, back: tape, wall: tape, face: null };
   }
   const print = s.piece ? resolvePrintMode(s.piece.look.paper, m.paper) : undefined;
+  // (a piece without a print is cut from paper of its own colour: its clouds and pale fibres are those of a sheet dyed like that)
+  const pale = s.piece && !m.backUp && (print === 'none' || print === 'silhouette') ? paleness(...(print === 'none' && s.piece.albedo ? meanColor(s.piece) : v3(m.faceColor))) : undefined;
   const surface = (side: 'front' | 'back' | 'wall'): Omit<RtMaterial, 'color'> => {
-    const p = paperPbr(m.gloss === m.paper.gloss ? m.paper : { ...m.paper, gloss: m.gloss }, side, { thicknessMm: m.thicknessMm, print });
+    const p = paperPbr(m.gloss === m.paper.gloss ? m.paper : { ...m.paper, gloss: m.gloss }, side, { thicknessMm: m.thicknessMm, print, pale: side === 'front' ? pale : undefined });
     const coated = p.coatSigmaUm > 0;
     const paper = side === 'wall' ? undefined : paperDetailOf(p, m.seed);
     if (paper && p.metalness > 0) paper.crumple.slope *= FOIL_CRUMPLE;
+    if (paper && o.quality === 'photo' && side === 'front' && pale !== undefined) paper.form.mottleCv *= 1 + (DYED_CLOUDS - 1) * (1 - whiteness(pale));
     return {
       thicknessMm: m.thicknessMm, tooth: 0, metal: p.metalness * FOIL_METAL,
       // as in three/material/index.ts: a glossy coating's sheen is not part of the paper's colour

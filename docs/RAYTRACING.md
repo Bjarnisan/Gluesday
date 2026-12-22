@@ -189,7 +189,9 @@ light over an eye is left out.
   relief is still painted for the card's light, and glue ridges throw no shadow.
 - Poured glitter keeps its painted colours, and each flake also gets a mirror of its own direction (`flakeSkin` in `films.ts`), so glints
   move with the tilt. The mirrors are not the very flakes that were painted. The glints of clear stickers are still painted.
-- Cotton wool has no real light inside it. Its walls away from the lamp are lit as if they faced up, and its loose fibres shade half as much.
+- Cotton wool has no real light inside it in the live picture. Its walls away from the lamp are lit as if they faced up, and its loose
+  fibres shade half as much. In a photo it is a cloud (`matter/wool.ts`): light goes in, is turned from fibre to fibre and comes out
+  elsewhere, its outside is thin haze, and loose fibres curl on it. How deep a point lies is looked up in a map of its heights.
 - On a folded corner the print on its hidden side does not tint the light that comes through.
 - The thin ghost of the back print, and paler paper at grazing angles.
 - The halftone cell size is one value for all pieces.
@@ -260,6 +262,17 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   taken off first, from the colour and from the gloss: from close by they were flat white teeth. The soft rim of the picture is kept, the traced
   side is evened out, and the face ends exactly where the side stands (`rimOf`, read by `meetClear` in `matter/clear.ts`): each of the three
   alone left a fine regular saw along the straight side.
+- `creases.ts` is a crumpled card. The baked creases hold the paper twice: slopes with every fold drawn out sharp (what Standard lights) and
+  the height of the simulation's mesh, blunt. Sheets built on that height looked like heavy cloth. The height is now fitted to the slopes
+  (least squares, held to the old height beyond 4 mm), the mesh is 0.32 mm fine along the folds only, and pieces that were on the card when it
+  was crumpled take the very same folds. Where print broke, the white core shows (`Scene3D.cracks`), as in Standard.
+- `onGlue.ts`: a bead is laid with a flat top and then drawn up into a dome (`matter/bead.ts`). Poured glitter was drowned in it: films now ride up on
+  the dome, and paper and craft things press it flat under them.
+- Clear film gets no side (it was a dark line), and the cloth threads painted at the torn ends of duct tape go whole: their thick bits stayed as loose crumbs.
+- The cut side of a burnt card is charred wherever the outline is no longer the card's own (`fromScene3d.ts` `charredWall`).
+- Thread and yarn have light and grooves painted in; traced light darkened them a second time. `craft.ts` `evened` takes most of the painted shade back,
+  and their sides are whole (the soft rim of the picture, drawn down the sides, was a comb of white lines).
+- A photo always shows the page that is open, as one flat sheet: folded, standing, pop-up cards and open doors are not built for it.
 - The burr's inner flank looks back over the face. Its normals must follow the winding, not "outwards": faces are one-sided, so a wrong
   one is a hole, seen as broken white lines along the cut.
 - `scripts/raytrace-shape.mjs` shoots close-ups in either quality under a low lamp.
@@ -380,10 +393,26 @@ times a live one.
 - **The noise filter** treats two colours on one sheet as an edge (`COLOUR_EDGE`). Without it a red line grew along the tree's trunk.
   And it fits how light follows the slope of the paper in each neighbourhood (`RELIEF_FIT`), so relief stays and only the rest is smoothed.
   Before, 200 samples kept 1/4 of the fine tooth but 3/5 of the lumps; now both are within 5 % of 1600 samples without a filter.
+  What a sample's choice between mirror and see-through weighed is no colour, and is kept out of what the filter puts back (`fair`): the far rim
+  of dried glue was a dotted line.
 - **Colours**: a neighbouring fibre stops some light, which then takes on the dye twice. The dye is made paler by just that much
   (`STOPPED`), so that dyed and printed paper is as rich as in the live picture.
 
 Glossy photo paper keeps the coating it has in the live picture; the photo's own room gives it a window to mirror.
+
+**What shiny things mirror in a photo** (`gleam.ts`). The room of a photo gives an eighth of the light and is an even haze, 6 to 18 % as bright as a
+white card, and the window is forty times brighter than white: foil was black but for the facets that faced the window. So by day there
+are more windows, a lit ceiling and a lamp over the table, and only the sharp part of a mirror's reflection sees them (as the sharp room of the live
+picture). Paper, shadows and colours do not change. The windows are narrow: a wide one lay over a whole piece of glossy paper as an even veil. In the
+evening rooms there is what their own lamps light: the wall behind each, as bright as the lamp makes a card, and the ceiling, with a round pool from a lamp shade.
+
+Hot glue is milky and bulges like a drop (`HOT` in `bead.ts`); dried white glue is clear and touches about a third of the paper below. Where all of it
+touched, the light that its skin threw back down made white card beige.
+
+Newspaper and magazine paper show the page on their back (`backPage.ts`, drawn into the picture of the piece), as in Standard.
+
+A piece without a print is a sheet dyed in its own colour: its clouds and pale fibres come from `model/papers.ts` (`paleness`), and it varies in how light it is, never in hue.
+In a photo the clouds of a dyed sheet are 2.3 times stronger (`DYED_CLOUDS` in `materials.ts`; to be replaced by `gainOf` once that is merged).
 
 - A bead of white glue bulges like a drop (`bead.ts`): a flat clear top would mirror the whole window and look painted white.
 - White glue brushed out thin (`glue-smear`, `brushedOut()` in `bead.ts`) is seen by its shine: a smooth film, a low rim where the edge
@@ -406,6 +435,12 @@ Chips in glue lie at every depth and lean up to about 40 degrees. Light is bent 
 from chip to chip and comes out in the colour of the glue (`CHIP_GLOW`, also in a heap of loose glitter).
 
 Not done yet: duct and electrical tape are as in the live picture.
+
+**Things on the table** (`photo/things/`, a switch in the photo window, off unless asked for): real bodies beyond the card and down one side
+of it. A used pencil, its shavings, offcuts with the edge a shape of this card left, sometimes a thread; scissors if the card was cut with
+them, a glue stick or bottle if glued with one, a crayon if drawn on, a needle if sewn. All made in code, placed from the card's seed,
+never on the card and never where their shadow (from the main lamp) reaches it. No new shader code; off gives the same photo byte for
+byte. Placement is decided for the first ready picture, so other pictures may see less of a thing.
 
 ## If we want a Python tracer as well
 

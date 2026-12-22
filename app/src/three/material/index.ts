@@ -22,6 +22,7 @@ import { patchShader, tiles } from './glsl';
 import { mulberry32 } from './noise';
 import { paperPbr, type PaperPbr, type PaperPrint, type PaperSide } from './params';
 import { disposePaperTextures as disposeTextures, facetTexture, paperTextures } from './textures';
+import { gainOf, getPaperSurface, paleness, whiteness } from '../../model/papers';
 
 export { paperPbr };
 
@@ -86,8 +87,10 @@ export interface PaperMaterials {
 
 function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
   const own = new Color((o.dyed ? o.coreColor : o.sheetColor) ?? o.paper.baseColor);
-  const baseLum = side === 'front' ? 0.2126 * own.r + 0.7152 * own.g + 0.0722 * own.b : undefined;
-  const p = paperPbr(o.paper, side, { thicknessMm: o.thicknessMm, print: side === 'front' ? o.print : undefined, lpi: o.lpi, wrinkle: o.wrinkle, baseLum });
+  const pale = side === 'front' ? paleness(own.r, own.g, own.b) : undefined;
+  const lum = 0.2126 * own.r + 0.7152 * own.g + 0.0722 * own.b;
+  const p = paperPbr(o.paper, side, { thicknessMm: o.thicknessMm, print: side === 'front' ? o.print : undefined, lpi: o.lpi, wrinkle: o.wrinkle, pale, lum });
+  const dyed = pale === undefined ? 0 : 1 - whiteness(pale);
   const t = paperTextures();
   const color = (side === 'front' ? o.sheetColor : side === 'back' ? o.backColor : o.coreColor) ?? p.colorHex;
   const albedo = side === 'front' && o.print !== 'silhouette' ? o.albedo : side === 'back' ? o.backAlbedo : null;
@@ -106,6 +109,8 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
     pFleckTint: { value: new Vector3(...p.fleckTint) },
     pCoat: { value: new Vector4(p.coatSigmaUm, p.peelSlope, tiles.tooth(p.peelMm), p.showThrough) },
     pSheetCol: { value: new Color(color) },
+    // no two pieces are quite the same shade (as Renderer.setPaper)
+    pShade: { value: new Vector2(1 + (r() - 0.5) * 0.036 * (pale === undefined ? 1 : gainOf(getPaperSurface(o.paper.id), lum, pale)) * dyed, p.specks) },
   };
   if (albedo) {
     defines.P_ALBEDO = '';

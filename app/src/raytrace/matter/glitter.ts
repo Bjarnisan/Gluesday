@@ -35,6 +35,8 @@ fn chipAt(mm: vec2f, size: f32, seed: f32, layers: i32, fill: f32, lean: f32, pi
 }
 /** In a heap much of what a chip mirrors is the next chip, and that one's light in turn: this share comes back from all sides, in their colour. */
 const CHIP_GLOW = 0.5;
+/** The same for glitter card, where they lie flat in dyed glue, close together: the sheet has its colour, with sparks on it. */
+const CARD_GLOW = 0.68;
 /** What a chip of this colour mirrors: the metal through its dye, and the bare plastic over it. Deep in the heap it gets less light. */
 fn chipMirrors(dye: vec3f, c: f32, deep: f32) -> vec3f { let skin = schlick(vec3f(0.04), c).x; return (skin + (1.0 - skin) * (1.0 - skin) * schlick(min(dye, vec3f(0.92)), c)) * pow(0.72, deep); }
 /** How far one mm on the card is in the uv of a triangle (its two columns). */

@@ -17,7 +17,7 @@ import type { GluePassApi, LightInfo, PassContext, PieceGpu, RenderInput, Render
 import { GLKit, RenderTarget, mat3Invert, mat3Mul, mat3Scale, mat3Translate, mat3Apply, type Mat3, type Program } from './glkit';
 import type { BuiltPiece } from '../build/types';
 import type { CutToolId, PaperParams, PaperType, PrintModeId, Project, TapeKind } from '../model/types';
-import { getPaperSurface, getPaperType, sheetTransmittance, thinPaperSeeThrough, toothOf } from '../model/papers';
+import { fineOf, formationOf, gainOf, getPaperSurface, grainOf, getPaperType, paleFibresOf, paleness, sheetTransmittance, specksOf, thinPaperSeeThrough, toothOf, whiteness } from '../model/papers';
 import { framingOf, pictureRect } from '../model/cardFraming';
 import { candleCode } from '../candle/load';
 import { STEADY, type Flame } from '../candle/flame';
@@ -87,7 +87,8 @@ import { SpillCardPass } from './spillCard';
 import { spillRelief } from '../spill/relief';
 import { cardSheet, type CardSheet } from '../sheet/card';
 import type { LiftedCorner } from '../sheet/sheet';
-import { cornerOf, SheetPass, setCorner, setRim, sheetLight } from './sheetDraw';
+import { meanColor } from '../build/pieceColour';
+import { bendLight, cornerOf, SheetPass, setCorner, setRim, sheetLight } from './sheetDraw';
 import { SHEET_FS, SHEET_VS } from './shaders/sheet';
 import { CORNER_KEEP_FS, CornerKeep, type Box4 } from './cornerKeep';
 import { hasSpill } from '../model/spill';
@@ -164,7 +165,7 @@ export interface ViewState {
   /** The mat and table the card lies on in the viewport (render/workSurface.ts; follows the UI look; missing = the Kraft look's). */
   workSurface?: WorkSurface;
   /** Tilted look at the card (3D render modes only, engine/renderModes.ts). Absent = straight down. */
-  orbit?: { yawDeg: number; tiltDeg: number; zoom: number };
+  orbit?: { yawDeg: number; tiltDeg: number; zoom: number; pan?: readonly [number, number]; gliding?: boolean };
   /** What lies on the desk beside the card, for the tilted look only (desk/top.ts); straight down it is painted over the viewport. */
   desk?: DeskTop;
 }
@@ -1890,6 +1891,7 @@ export class Renderer {
     print: Exclude<PrintModeId, 'auto'>,
     tex: { strength: number; grain: [number, number] },
     thickSeed?: number, // per-piece caliper variation (render/thickness.ts); absent = the paper's constant
+    own?: readonly [number, number, number] | null, // linear colour of an unprinted sheet where it is not `base` (a yellow star on white stock)
   ): void {
     const surf = getPaperSurface(paper.id);
     const { skill: regLadder } = cut; // a LADDER value: printRegistrationScale takes the ladder (render/thickness.ts)
@@ -1919,6 +1921,15 @@ export class Renderer {
     // pale fibre hairs in a near-black sheet: half the contrast (real black stock is a fine felt, not
     // light scratches: critic paper-I)
     const baseLum = 0.2126 * base[0] ** 2.2 + 0.7152 * base[1] ** 2.2 + 0.0722 * base[2] ** 2.2;
+    const pale = own ? paleness(own[0], own[1], own[2]) : paleness(base[0] ** 2.2, base[1] ** 2.2, base[2] ** 2.2);
+    // coloured card is uneven in how light it is, not in its hue (REAL: the yellow and blue card of references/11 scissor-cut-teardrops). Dye
+    // density alone moves only the blue of a yellow sheet: it mottled orange and green
+    const plain = print === 'none' ? 1 - whiteness(pale) : 0, form = formationOf(surf, pale);
+    // set by what the eye sees: a percentage of a dark blue is next to nothing (papers.ts gainOf). White: 1
+    const gain = own && plain > 0 ? gainOf(surf, 0.2126 * own[0] + 0.7152 * own[1] + 0.0722 * own[2], pale) : 1;
+    // no two pieces are quite the same shade, about +-0.6 L*
+    const shade = own && thickSeed !== undefined ? 1 + (((thickSeed * 977.13) % 1) - 0.5) * 0.036 * gain * plain * Math.min(ts, 1) : 1;
+    const light = Math.min(1, Math.max(0, (baseLum - 0.3) / 0.5));
     const hairK = 0.5 + 0.5 * Math.min(1, Math.max(0, (baseLum - 0.01) / 0.09));
     p.f('u_base', Math.min(base[0] * tone, 1), Math.min(base[1] * tone, 1), Math.min(base[2] * tone, 1))
       .f('u_coreC', core[0], core[1], core[2])
@@ -1945,8 +1956,10 @@ export class Renderer {
       .f('u_envTap', gloss >= 0.3 || (paper.metallic ?? 0) > 0 || (paper.sparkle ?? 0) > 0 ? 1 : 0)
       .f('u_surfH', hT, hF, hK, hC)
       .f('u_surfHd', hT * mtf(1.3), hF * mtf(0.15), hK * mtf(0.35), hC * mtf(1.7))
-      .f('u_surfA', surf.albedo[0] * ts, surf.albedo[1] * ts, surf.albedo[2] * ts, surf.albedo[3] * ts)
-      .f('u_surfA2', toothOf(surf, baseLum) * ts, surf.whiteFormation * ts, surf.glossMottle, surf.peel)
+      .f('u_surfA', form * ts, (paleFibresOf(surf, pale) / gain) * ts, surf.albedo[2] * ts, surf.albedo[3] * ts)
+      .f('u_surfA2', toothOf(surf, pale) * ts, (surf.whiteFormation + (0.35 * form - surf.whiteFormation) * plain) * ts, surf.glossMottle, surf.peel)
+      .f('u_mottle', 1 - 0.7 * plain, light * light * (3 - 2 * light) * (1 - plain) - 0.42 * gain * plain, grainOf(surf, pale) / Math.max(toothOf(surf, pale), 1e-6), shade)
+      .f('u_fine', specksOf(surf, pale, gain) * ts, fineOf(surf, plain))
       .f('u_formMm', surf.formMm)
       .f('u_grainV', tex.grain[0], tex.grain[1])
       .f('u_pattern', pat ? PATTERN_ID[pat.kind] : 0, pat?.pitchMm ?? 1, (pat?.slope ?? 0) * rs)
@@ -2608,7 +2621,8 @@ export class Renderer {
   protected pieceImperf(project: Project, rl: RenderLayer, piece: BuiltPiece, print: Exclude<PrintModeId, 'auto'>, mmPerTex: number): ImperfUniforms {
     const handling = project.finish.handling ?? 0;
     const scan = renderedCapture(project).mode === 'scanner';
-    const key = `${handling}|${scan}|${print}|${mmPerTex.toFixed(5)}|${rl.layer.id}`;
+    const even = bendLight(project.lighting.rig?.unevenness ?? 1);
+    const key = `${handling}|${scan}|${even}|${print}|${mmPerTex.toFixed(5)}|${rl.layer.id}`;
     const hit = this.impCache.get(piece);
     if (hit && hit.k === key) return hit.u;
     const { look } = piece;
@@ -2625,6 +2639,7 @@ export class Renderer {
       pieceKey: `${piece.seed}:${piece.key}`,
       sizeMm: [(piece.width - 2 * piece.pad) * mmPerTex, (piece.height - 2 * piece.pad) * mmPerTex],
       scan,
+      light: even,
     });
     this.impCache.set(piece, { k: key, u });
     return u;
@@ -2981,7 +2996,7 @@ export class Renderer {
     this.setPaper(prog, paper, look.paper, { ...look.cut, lip }, base, print, {
       strength: project.finish.paperTexture ?? 1,
       grain: [Math.cos(ga), Math.sin(ga)],
-    }, hash01(piece.seed, piece.key, 'caliper'));
+    }, hash01(piece.seed, piece.key, 'caliper'), print === 'none' ? meanColor(piece) : null);
     const imp = this.pieceImperf(project, rl, piece, print, mmPerTex);
     setImperfections(prog, imp, scratchGlint(imp, rot, light.dir));
     kit.drawQuad();
