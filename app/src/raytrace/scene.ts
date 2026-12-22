@@ -38,6 +38,32 @@ export interface RtMaterial {
   /** The colour is what a flat sheet LOOKS like, sheen included (as the app's colours are): the tracer takes the sheen out. */
   netColor?: boolean;
   paper?: RtPaper;
+  print?: RtPrint;
+  coat?: RtCoat;
+  /** Size of the glitter flakes, mm; 0 or none = no glitter. */
+  flakeMm?: number;
+}
+
+/** How the picture on the face is printed; the picture itself already holds the continuous tone on the sheet. */
+export interface RtPrint {
+  kind: 'ink' | 'photocopy' | 'screen';
+  absorption: number;
+  /** Lightest reflectance of full black ink, relative to the paper. */
+  floor: number;
+  /** Cell of the halftone screen, mm. */
+  cellMm: number;
+  dotGain: number;
+  /** Colour of the unprinted sheet. */
+  sheet: V3;
+}
+
+/** The mirror-like second lobe of coated paper. */
+export interface RtCoat {
+  sigmaUm: number;
+  /** GGX alpha of the coating. */
+  alpha: number;
+  peelSlope: number;
+  peelTileMm: number;
 }
 
 export interface RtMesh {
@@ -91,6 +117,8 @@ export interface RtPaper {
   lightFibres: number;
   darkFlecks: number;
   fleckTint: V3;
+  /** Darkening of the valleys. */
+  cavity?: number;
   crumple: { tileMm: number; slope: number };
   /** Offset of the pattern, 0..1. */
   seed: number;

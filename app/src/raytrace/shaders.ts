@@ -20,7 +20,7 @@ export const PARAMS_BYTES = 192;
 export const LIGHT_FLOATS = 20;
 import { SURFACE_WGSL } from './surface';
 
-export const MATERIAL_FLOATS = 36;
+export const MATERIAL_FLOATS = 52;
 export const MAX_LIGHTS = 8;
 
 const COMMON = /* wgsl */ `
@@ -43,7 +43,8 @@ struct Node { min0: vec3f, ref0: u32, max0: vec3f, n0: u32, min1: vec3f, ref1: u
 struct Tri { v0: vec3f, mat: u32, e1: vec3f, pad1: f32, e2: vec3f, pad2: f32 };
 struct Attr { n0: vec3f, u0: f32, n1: vec3f, v0: f32, n2: vec3f, u1: f32, v1: f32, u2: f32, v2: f32, pad: f32 };
 struct Mat { color: vec3f, transmit: f32, uv: vec4f, layer: i32, thickness: f32, rough: f32, f0: f32, tooth: f32, metal: f32, net: f32, paper: f32,
-  fibre: vec4f, relief: vec4f, form: vec4f, incl: vec4f, fleck: vec4f };
+  fibre: vec4f, relief: vec4f, form: vec4f, incl: vec4f, fleck: vec4f,
+  ink: vec4f, sheet: vec4f, coat: vec4f, extra: vec4f };
 /**
  * kind 0: rectangle, u and v half extents, physical falloff. kind 1: a disc lamp of the card's light rig, dir towards it
  * from the card centre, u = (radius, D^2 + a^2, a^2), v = (tau, dir.z, 0), rad = what a white flat sheet at the card centre
