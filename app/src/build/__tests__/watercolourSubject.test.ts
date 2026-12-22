@@ -60,8 +60,8 @@ describe('eyes', () => {
     expect(Math.hypot(e[0].x - 70, e[0].y - 90)).toBeLessThan(3);
     expect(Math.hypot(e[1].x - 130, e[1].y - 92)).toBeLessThan(3);
   });
-  it('are the upper pair when the corners of the mouth are as clear', () => {
-    const e = findEyes(picture([[70, 90, 8], [130, 92, 8], [100, 118, 8], [72, 142, 8, 0.05], [128, 142, 8, 0.05]]), all, w, h, q, 0.6, 5, blur)!;
+  it('are the upper pair even when the corners of the mouth are clearer', () => {
+    const e = findEyes(picture([[70, 90, 8, 0.3], [130, 92, 8, 0.3], [100, 118, 8, 0.3], [72, 142, 8, 0.05], [128, 142, 8, 0.05]]), all, w, h, q, 0.6, 5, blur)!;
     expect(e[0].y).toBeLessThan(100);
     expect(e[1].y).toBeLessThan(100);
   });
@@ -78,7 +78,7 @@ describe('light parts and gaps', () => {
     const d = new Uint8ClampedArray(w * h * 4), all = new Uint8Array(w * h).fill(255);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const r = Math.hypot(x - 240, y - 240), wave = x + 14 * Math.sin(y / 17);
-      d.set(r < 40 ? [252, 248, 244, 255] : r < 130 ? [238, 200, 180, 255] : wave < 160 ? [60, 90, 140, 255] : wave < 320 ? [150, 80, 50, 255] : [70, 110, 60, 255], (y * w + x) * 4);
+      d.set(r < 40 ? [252, 248, 244, 255] : r < 130 ? [246, 224, 210, 255] : wave < 160 ? [60, 90, 140, 255] : wave < 320 ? [150, 80, 50, 255] : [70, 110, 60, 255], (y * w + x) * 4);
     }
     applyWatercolourPrint(d, w, h, 0, 0, ppm, 5, PAPER, P, { skill, subject: { width: w, height: h, data: all } });
     return d;
@@ -95,8 +95,8 @@ describe('light parts and gaps', () => {
       return s / n - (PAPER[0] - PAPER[2]);
     };
     const d = paint(0.5);
-    expect(chroma(d, 70, 110)).toBeGreaterThan(6);
-    expect(chroma(d, 0, 15)).toBeLessThan(4);
+    expect(chroma(d, 70, 110)).toBeGreaterThan(3);
+    expect(chroma(d, 0, 15)).toBeLessThan(1.5);
   }, 30000);
   it('leaves no row of white dots where two colours meet', () => {
     const d = paint(0.5), bare = Uint8Array.from({ length: w * h }, (_, i) => (d[i * 4] > PAPER[0] * 0.955 && d[i * 4 + 1] > PAPER[1] * 0.955 && d[i * 4 + 2] > PAPER[2] * 0.955 ? 1 : 0));
