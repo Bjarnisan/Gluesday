@@ -1939,7 +1939,22 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: 22 Dec. Asked on the review site "Should the white strip along a torn edge be wider?", after pictures in Standard, 3D paper and Ray traced: "Yes, wider everywhere" (owner).
 - Check: On a torn sheet of 80 mm the widest places are over 1.6 and under 3.3 mm and a tenth of the edge has under 0.2 mm; the mean falls from Kindergarten over Weekend crafter to Master; a letter stroke of 4.5 mm gains less than 0.12 mm; Standard, 3D paper, Ray traced and its photo draw the same strip.
 - Evidence: `app/src/cut/tornLine.ts` coreGap (`wide`, `across`, `turn`, WIDE_MAX_MM), `app/src/cut/torn.ts` TORN.wide and lostRuns, `app/src/build/rasterize.ts` stampTornLine, `app/src/build/burnPiece.ts` STRIP_BURNS, `app/src/raytrace/materials.ts` faceTexture. Tests: `tornLine.test.ts` "wide in places and nearly gone in others", "a wide band is broader across the fibres", "a barb the hand made keeps its print", "a wide band runs out where the back skin takes over", "fire takes the strip where it burns", "is carried in the G field below 0"; `materials.test.ts` "draws the torn band where the second line says". Mean width round the 80 mm tree, 4 seeds, before and after: Daycare 0.62 and 0.87 mm, Kindergarten 0.57 and 0.86, Weekend crafter 0.46 and 0.75, Master 0.41 and 0.64, God-like 0.45 and 0.68; one place in a hundred is wider than 2.3 mm at Weekend crafter (1.2 before).
-- Note: These are the pieces. A card whose own edge is torn is torn only in Standard, with a guessed narrow strip; in 3D paper and Ray traced it is a plain rectangle. At Daycare a curl of the paper of about 1 mm can still be bare all through.
+- Note: These are the pieces. For the card's own torn edge see CUT-180. At Daycare a curl of the paper of about 1 mm can still be bare all through.
+
+**CUT-180 · The card's own torn edge is a real tear** — *Partly met* (owner: team/card-tear) · user
+
+- A card with a torn edge has one torn outline and one pale strip, made the way the pieces' are: they follow the paper and the skill of the card and are the same each time for the same card. Every way of showing the card uses them. A card with any other edge looks as it did, and pieces near the edge keep lying as they do.
+- Source: 22 Dec, "Yes, wider everywhere" (owner, see CUT-179); worked out from it: the card's strip was a guess in Standard only.
+- Check: Turn the table on, choose a torn card edge and change paper and skill. The outline reaches the card's rectangle and never goes beyond it; pieces, glue and shadow end at it; a crumpled or burnt card keeps it.
+- Evidence: `app/src/cut/cardTear.ts`, `app/src/build/cardEdgeField.ts`, `app/src/render/cardTearTex.ts`, `app/src/render/shaders/cardTear.ts`. Tests: `cardTear.test.ts`, `cardEdgeField.test.ts`, `cornerKeep.test.ts`. Exported pictures of cards with the other edges, before and after: the same, except single pixels that differ by 1 of 255.
+- Note: Missing: 3D paper, Ray traced and its photo (there the card is a plain rectangle), print, the cut-out sheet and folding cards, whose fold is never torn. A card with no picture on it counts as dyed through, so its strip is narrow and only a little paler.
+
+**CUT-181 · A white border stops the torn strip before the picture** — *Met* (owner: team/card-tear) · deduced
+
+- Where a white border is asked for, a torn piece's pale strip stays in the border and does not eat into the picture. A Daycare hand may just touch it.
+- Source: 22 Dec, deduced from CUT-179: a person tears round the picture and stops before it.
+- Check: A torn bauble with a white border keeps its whole outline at Weekend crafter and above.
+- Evidence: `app/src/cut/torn.ts` (keepMm, outsidePicture). Test: `tornLine.test.ts` "with a white border the strip stays outside the picture": at most 0.28 mm into the picture at Daycare, 0.05 at Kindergarten and Weekend crafter, 0 above.
 
 ### Superseded in CUT
 
