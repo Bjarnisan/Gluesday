@@ -226,6 +226,26 @@ own face, but still meets a neighbour that touches or dips in slightly. This als
 meshes usually show. A depth of 0.05 mm made contact shadows of thin sheets too wide; 0.015 and 0.004 mm are nearly equal
 (0.31 % and 0.30 % from Mitsuba), and 0.015 tolerates more overlap. No leaks were seen on the demo card.
 
+### Photo quality: paper as a body
+
+Only in photo quality (`RayTracer.create('photo')`); the live shader is word for word what it was. All of it is in `raytrace/matter/`.
+
+- **Which matter a body has** is one word, `RtMaterial.matter`, and one small table, `table.ts`. Whoever makes a new body picks a word.
+- **Light walks inside the sheet** (`body.ts`). It goes in, is turned at every fibre and comes out beside the point it went in, on the back,
+  or through the cut edge. How often it is turned follows from how much light the paper type lets through. How much of each colour is lost
+  comes from a table made by the same walk (`walk.ts`), so a sheet keeps the colour the app gives it (test: within 0.02).
+- **Fibres are laid one by one** (`fibres.ts`): a coarse mat for construction, watercolour and kraft paper, a fine one for printer paper and
+  card. 10 mm tiles, 0.005 mm per texel, two of unlike size over each other. Fibres shade each other and take dye unevenly.
+- **Ink** is passed once going in and once coming out, and follows the height of the fibres.
+
+What the eye decided, against real photos: how flat each paper is pressed, how uneven the dye is, and the shine of a fibre. The last is
+0.015 to 0.019, not the 0.04 of cellulose: with 0.04 every deep colour got a grey haze that photos of dyed card do not have.
+
+Getting ready takes 10 to 18 s the first time (compiling the shader is most of it, the fibre mats about 4 s). A sample costs about 1.5 to 3
+times a live one.
+
+Not done yet: foil, glitter, tape, glue and drawn strokes are as in the live picture.
+
 ## If we want a Python tracer as well
 
 **Mitsuba, for developers.** `pip install mitsuba numpy pillow` in a separate environment, never in the app's `backend\.venv`. It
