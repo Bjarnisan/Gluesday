@@ -5,7 +5,7 @@
 import { COLOR, HEADER, NOISE, VORONOI } from './common';
 import { LIGHT_UNIFORMS } from './paper';
 import { RIG } from './rig';
-import { CARD_LIFT_MM } from '../tablePlace';
+import { SHEET_RIM } from './sheet';
 
 /** Needs NOISE, COLOR. kind: 0 none (studio paper), 1 wood, 2 cutting-mat, 3 linen, 4 kraft-desk, 5 felt. */
 export const SURFACES = /* glsl */ `
@@ -199,20 +199,15 @@ void main() {
 
 /** The card's shadow on the table: coverage 0..1 for the lamp lp (slot position / direction) with penumbra slope sl. */
 const CARD_SHADOW = /* glsl */ `
-uniform vec4 u_lift;
-uniform vec2 u_wave;
+${SHEET_RIM}
 float boxSd(vec2 pmm) {
   vec2 hm = u_cardSize * 0.5 / u_pxPerMm;
   vec2 d = abs(pmm - hm) - hm;
   return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); // + outside
 }
-/** Height (mm) of the card's edge nearest to pmm: two waves along the edge, and the lifted corners (render/tablePlace.ts). */
+/** Height (mm) of the card's edge nearest to pmm: where the sheet bends up, its shadow opens (sheet/sheet.ts). */
 float cardLift(vec2 pmm) {
-  vec2 s = u_cardSize / u_pxPerMm;
-  vec2 t = clamp(pmm, vec2(0.0), s);
-  float w = 0.5 + 0.25 * (sin(dot(t, vec2(0.071, 0.083)) + u_wave.x) + sin(dot(t, vec2(0.118, -0.097)) + u_wave.y));
-  vec4 d = vec4(length(t), length(t - vec2(s.x, 0.0)), length(t - vec2(0.0, s.y)), length(t - s)) / 38.0;
-  return u_cardH + ${CARD_LIFT_MM.wave.toFixed(2)} * w + dot(u_lift, exp(-d * d));
+  return u_cardH + sheetRim(clamp(pmm * u_pxPerMm / u_cardSize, 0.0, 1.0));
 }
 float cardShadow(vec2 pmm, float h, vec4 lp, float sl) {
   vec3 d = lp.xyz - vec3(pmm, 0.0) * lp.w;

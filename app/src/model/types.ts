@@ -669,6 +669,8 @@ export interface Finish {
   paperTexture?: number;
   /** 0..1 handling marks (dust, fingerprints, dents, bows, dye-lot drift, kids' trace lines). Absent = 0, bit-exact off. */
   handling?: number;
+  /** Never saved: this render is ink for a printer or a pattern, so the sheet lies dead flat and unshaded (sheet/card.ts). */
+  pressed?: true;
   /**
    * 0..2 "Edge shadow": the soft shadow where one piece lies on another (render/edgeOcclusion.ts). 1 = like real paper,
    * 0 = off. A new card or a file without the field gets the style's value (STYLE_FINISH_EXTRA); a finish built with
