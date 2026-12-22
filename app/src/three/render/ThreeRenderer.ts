@@ -9,12 +9,14 @@ import * as THREE from 'three';
 import { createGluePass } from '../../glue/gluePass';
 import type { EngineRenderer, ExportQuality, PixelImage, RenderModeHost, RenderProgress } from '../../engine/renderModes';
 import type { LightInfo, RenderInput } from '../../render/contracts';
+import type { CaptureSettings } from '../../model/types';
 import { mat3Mul, mat3Translate } from '../../render/glkit';
 import { getPaperType } from '../../model/papers';
 import { layoutOf, renderedCapture } from '../../render/capture/caps';
+import { hash01 } from '../../render/util';
+import { legacyLook, resolveCapture, withCapture } from '../../model/capture';
 import type { RasterSpec } from '../../model/captureLayout';
-import { finishGains } from '../../render/capture/uniforms';
-import { LOG2_MAX, LOG2_MIN, LUT_SIZE, buildToneLut, type ToneLut } from '../../render/capture/toneLut';
+import { captureUniforms } from '../../render/capture/uniforms';
 import { Renderer, type Frame, type Region, type RenderResult, type SceneInfo, type ViewState } from '../../render/Renderer';
 import { SceneBuilder, hexLinear, type Scene3D } from '../scene3d';
 import { SampledLights, sample2, type Bounds2 } from './lighting';
@@ -40,28 +42,17 @@ uniform vec3 u_around;
 uniform float u_aroundH;
 uniform float u_h;
 uniform float u_flip;
-uniform vec3 u_gain;
-uniform sampler2D u_lut;
-uniform vec3 u_toneZero;
-uniform float u_toneOn;
+uniform float u_flat;
 layout(location=0) out vec4 o_color;
 layout(location=1) out vec4 o_height;
 vec3 enc(vec3 v) { return mix(v * 12.92, 1.055 * pow(v, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, v)); }
-/** The clean look's own tone curve (capture/toneLut.ts), for the tilted view: straight down the capture stage applies it. */
-vec3 tone(vec3 x) {
-  const float N = ${LUT_SIZE}.0, LO = float(${LOG2_MIN}), SPAN = float(${LOG2_MAX - LOG2_MIN});
-  vec3 t = (0.5 + (N - 1.0) * clamp((log2(max(x, vec3(1e-12))) - LO) / SPAN, 0.0, 1.0)) / N;
-  vec3 e = enc(max(vec3(texture(u_lut, vec2(t.r, 0.5)).r, texture(u_lut, vec2(t.g, 0.5)).g, texture(u_lut, vec2(t.b, 0.5)).b), vec3(0.0)));
-  return mix(mix(u_toneZero, e, clamp(enc(x) / enc(vec3(exp2(LO))), 0.0, 1.0)), e, step(vec3(exp2(LO)), x));
-}
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   if (u_flip > 0.5) p.y = int(u_h) - 1 - p.y;
   vec4 c = texelFetch(u_sum, p, 0);
-  vec3 v = max(c.rgb + u_around * (1.0 - c.a), vec3(0.0)) * u_gain;
-  o_color = vec4(u_toneOn > 0.5 ? tone(v) : enc(v), 1.0);
+  o_color = vec4(enc(max(c.rgb + u_around * (1.0 - c.a), vec3(0.0))), 1.0);
   vec4 z = texelFetch(u_z, p, 0);
-  o_height = vec4(z.a > 0.5 ? z.r : u_aroundH, 0.0, 0.0, 1.0);
+  o_height = vec4(z.a > 0.5 && u_flat < 0.5 ? z.r : u_aroundH, 0.0, 0.0, 1.0);
 }`;
 
 const TARGET: THREE.RenderTargetOptions = { type: THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false };
@@ -126,7 +117,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   });
   private blend: { mat: THREE.ShaderMaterial; quad: THREE.Mesh; scene: THREE.Scene; cam: THREE.OrthographicCamera };
   private env3: THREE.ExternalTexture | null = null;
-  private lut: { tex: WebGLTexture; key: string } | null = null;
+  /** Where the tilted picture passes through the capture stage (the size of the canvas). */
+  private tilted: Frame | null = null;
   private sums: Sum[] = [];
   private clock = 0;
   private scene: { key: unknown[]; scene: Scene3D; epoch: number } | null = null;
@@ -343,8 +335,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     return s;
   }
 
-  /** The average into the bound framebuffer. */
-  private resolve(s: Sum, around: readonly number[], aroundH: number, flip: boolean, look?: { gain: readonly number[]; lut: ToneLut }): void {
+  /** The average into the bound framebuffer. `flatH`: the height picture says `aroundH` everywhere (tilted view). */
+  private resolve(s: Sum, around: readonly number[], aroundH: number, flip: boolean, flatH = false): void {
     const raw = (t: THREE.Texture) => (this.three.properties.get(t) as { __webglTexture: WebGLTexture }).__webglTexture;
     const gl = this.kit.gl;
     gl.disable(gl.DEPTH_TEST);
@@ -352,22 +344,14 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     gl.disable(gl.CULL_FACE);
     gl.disable(gl.BLEND);
     gl.colorMask(true, true, true, true);
-    if (look && this.lut?.key !== look.lut.key) {
-      if (this.lut) gl.deleteTexture(this.lut.tex);
-      this.lut = { tex: this.kit.floatTexture(LUT_SIZE, 1, look.lut.data, gl.LINEAR), key: look.lut.key };
-    }
-    const gain = look?.gain ?? [1, 1, 1], zero = look?.lut.zero ?? [0, 0, 0];
     this.kit.program('three-resolve', RESOLVE_VS, RESOLVE_FS).use()
-      .tex('u_lut', this.lut?.tex ?? raw(s.z.texture))
-      .f('u_toneOn', look ? 1 : 0)
-      .f('u_toneZero', zero[0], zero[1], zero[2])
       .tex('u_sum', raw(s.mean.texture))
       .tex('u_z', raw(s.z.texture))
       .f('u_around', around[0], around[1], around[2])
       .f('u_aroundH', aroundH)
       .f('u_h', s.h)
       .f('u_flip', flip ? 1 : 0)
-      .f('u_gain', gain[0], gain[1], gain[2]);
+      .f('u_flat', flatH ? 1 : 0);
     this.kit.drawQuad();
   }
 
@@ -401,6 +385,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   }
 
   private beginView(): void {
+    this.freeTilted();
     this.want = { passes: PASSES.view, spread: true };
     this.pending = null;
   }
@@ -483,11 +468,49 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const lit: Bounds2 = { x0: -m, x1: scene.widthMm + m, y0: -scene.heightMm - m, y1: m };
     const sum = this.accumulate(scene, `orbit|${yawDeg.toFixed(2)}|${tiltDeg.toFixed(2)}|${zoom.toFixed(3)}`, w, h, aim, lit);
     if (opts.interacting) this.pending = null;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, w, h);
-    // (the capture look is a picture from straight above: here it is always the clean one, with its white balance, mood and tone)
-    const { wb, grade } = finishGains(renderedCapture(project), { ...light.rig!, lightDir: [light.dir[0], light.dir[1], light.dir[2]] });
-    this.resolve(sum, [0.045, 0.04, 0.035], 0, false, { gain: wb, lut: buildToneLut('clean', grade) });
+    this.photograph(input, view, sum, light, cardThick);
+  }
+
+  /**
+   * The tilted picture through the capture stage: a camera's look (camera, film, phone; VHS with its screen look) is taken of the
+   * card from here too. A flatbed scanner, a photocopier and a TV screen are not ways to look at a tilted card, and the old digicam
+   * and computer pictures are made on their own pixel grid from above: for those this is the clean look.
+   * No depth of field (the height picture is flat: the capture's focus is by height above the card, not by distance).
+   */
+  private photograph(input: RenderInput, view: ViewState, sum: Sum, light: LightInfo, cardThick: number): void {
+    const { project } = input;
+    const rig = light.rig!;
+    const w = sum.w, h = sum.h;
+    if (!this.tilted || this.tilted.w !== w || this.tilted.h !== h) {
+      this.freeTilted();
+      this.tilted = this.makeFrame(w, h);
+    }
+    const f = this.tilted;
+    f.acc.bindDrawBuffers([true, true]);
+    this.resolve(sum, [0.045, 0.04, 0.035], cardThick, true, true);
+    f.acc.bindDrawBuffers([true, false]);
+    const c = tiltedCapture(renderedCapture(project));
+    // (target px per canvas px, as if the card filled the window: what sizes grain and lens softness)
+    const scale = Math.min(w / project.canvas.widthPx, h / project.canvas.heightPx);
+    const all = [0, 0, w / scale, h / scale];
+    // (the same seed as straight down: Renderer.ts captureSeed, which is not exported)
+    const seed = c.seed > 0 ? c.seed : Math.floor(hash01(project.id, 'grain') * 65535);
+    const u = captureUniforms(c, {
+      scale, pxPerMm: project.canvas.dpi / 25.4, frameW: w, frameRect: all, imageRect: all, seed, legacy: legacyLook(project.finish),
+      maxH: cardThick, cardH: cardThick, lampFalloff: rig.lampFalloff, finishWbS: rig.finishWbS, lightDir: light.dir,
+      sceneWhite: rig.sceneWhite, mWhite: rig.mWhite, classic: rig.classic,
+    });
+    this.optical().run({ acc: f.acc, w, h, tileX: 0, tileY: 0, fullW: w, fullH: h, seed }, f.out, u, u.glowAmt > 0 ? 'own' : null);
+    // the card composite draws it one to one over the whole canvas ('print': no fading margin); only VHS brings a screen look
+    const vhs = resolveCapture(project.finish).mode === 'vhs';
+    const shown = vhs ? input : { ...input, project: { ...project, finish: withCapture(project.finish, c) } };
+    const whole: [number, number, number, number] = [0, 0, w, h];
+    this.present({ texture: f.out.textures[0], width: w, height: h, rect: whole, frameRect: whole, presentAs: 'print' }, { ...view, zoom: 1 / view.dpr, panX: 0, panY: 0, orbit: undefined }, shown);
+  }
+
+  private freeTilted(): void {
+    if (this.tilted) this.disposeFrame(this.tilted);
+    this.tilted = null;
   }
 
   // ------------------------------------------------------------------ memory
@@ -505,7 +528,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.decals.dispose();
     this.table.dispose();
     this.lights.dispose();
-    if (this.lut) this.kit.gl.deleteTexture(this.lut.tex);
+    this.freeTilted();
     this.freeTargets();
     this.heightMat.dispose();
     this.blend.mat.dispose();
@@ -515,6 +538,12 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.freeThree();
     super.dispose();
   }
+}
+
+/** The capture that is taken of the tilted card: the chosen one if it is a camera, else the clean look (photograph). */
+export function tiltedCapture(c: CaptureSettings): CaptureSettings {
+  const camera = c.mode === 'film' || c.mode === 'phone' || (c.mode === 'camera' && c.camera.body !== 'compact');
+  return camera || c.mode === 'clean' ? c : { ...c, mode: 'clean' };
 }
 
 /** The card-plane rectangle whose light matters for what is seen in `b`: paper above it is seen where its rays cross the plane. */
