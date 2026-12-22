@@ -882,11 +882,11 @@ function oneColour(p: BuiltPiece): boolean {
   return v;
 }
 
-/** The lip a dull blade left, as Renderer.ts has it: the dots of the Hole-Punch font come out of a punch, whatever cuts the other letters. */
-function bladeLipOf(rl: RenderLayer, piece: BuiltPiece): number {
+/** The lip a dull blade left, as Renderer.ts has it: punched dots come out of a punch, whatever tool is chosen. */
+function bladeLipOf(piece: BuiltPiece): number {
   const { cut, paper } = piece.look;
   if (paper.clearFilm) return 0;
-  if (rl.layer.kind === 'text' && rl.layer.fontId === 'punch-dots' && (cut.tool === 'scissors' || cut.tool === 'knife')) return bladeLip('punch', cut.skill);
+  if (cut.punched) return bladeLip('punch', cut.skill);
   return cut.tool === 'knife' ? bladeLip('knife', cut.skill) : 0;
 }
 
@@ -928,7 +928,7 @@ function pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: F
     backUp: spec.kind === 'flap',
     cut: look.cut.tool,
     tornBandMm: look.cut.tool === 'torn' ? tornBand(paper) : 0,
-    lip: bladeLipOf(rl, piece),
+    lip: bladeLipOf(piece),
     trace: traceOf(rl, piece, print, handling, Math.sqrt(F.sx * F.sy)),
     translucency: T > 0 ? 1 / (1 + (1 / T - 1) * (thick / paper.thicknessMm)) : 0,
     gloss: look.paper.gloss ?? paper.gloss,

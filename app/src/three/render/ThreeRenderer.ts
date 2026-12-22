@@ -14,6 +14,7 @@ import { mat3Mul, mat3Translate } from '../../render/glkit';
 import { getPaperType } from '../../model/papers';
 import { layoutOf, renderedCapture } from '../../render/capture/caps';
 import { edgeOcclusionSoft } from '../../render/edgeOcclusion';
+import { tablePlacement } from '../../render/tablePlace';
 import { hash01 } from '../../render/util';
 import { legacyLook, resolveCapture, withCapture } from '../../model/capture';
 import type { RasterSpec } from '../../model/captureLayout';
@@ -160,7 +161,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.world.add(this.sheets.group);
     this.world.add(this.table.mesh);
     this.decals = new DecalPainter(this.kit, this.glue);
-    this.flats = new FlatPainter(this.kit, (input, reg) => this.standardScene(input, reg), (f) => this.disposeFrame(f));
+    this.flats = new FlatPainter(this.kit, (input, reg) => this.standardScene(input, reg), (f) => this.disposeFrame(f), () => !!this.pieceWait());
     const mat = new THREE.ShaderMaterial({
       uniforms: { t: { value: null }, a: { value: 1 } },
       vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
@@ -186,7 +187,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const { light, cam } = this.sceneLight(input, cardThick);
     const onTable = layoutOf(project).surround === 'table';
     const scene = this.sceneFor(input, light, cam, reg.w / ((reg.cx1 - reg.cx0) * (25.4 / project.canvas.dpi)));
-    this.setTable(scene, onTable ? project.background.surface : null, 200);
+    this.setTable(scene, project, onTable ? project.background.surface : null, 200);
     this.sheets.showCardEdge(onTable);
     const k = 25.4 / project.canvas.dpi;
     const b: Bounds2 = { x0: reg.cx0 * k, x1: reg.cx1 * k, y0: -reg.cy1 * k, y1: -reg.cy0 * k };
@@ -289,10 +290,10 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     return scene;
   }
 
-  private setTable(s: Scene3D, surface: string | null, reach: number): void {
+  private setTable(s: Scene3D, project: RenderInput['project'], surface: string | null, reach: number): void {
     if (!surface) return this.table.set(null);
     if (!this.noise3 || this.noise3.sourceTexture !== this.noise) this.noise3 = new THREE.ExternalTexture(this.noise);
-    this.table.set({ surface, noise: this.noise3, widthMm: s.widthMm, heightMm: s.heightMm, reach });
+    this.table.set({ surface, noise: this.noise3, widthMm: s.widthMm, heightMm: s.heightMm, reach, turn: tablePlacement(project.id, s.widthMm, s.heightMm).turn });
   }
 
   /** What shows where there is no paper. */
@@ -529,7 +530,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const { light, cam } = this.sceneLight(input, cardThick);
     const scene = this.sceneFor(input, light, cam, pxPerMm);
     // (without a table of its own the card lies on the work mat, as in the straight-down view)
-    this.setTable(scene, layoutOf(project).surround === 'table' ? project.background.surface : 'cutting-mat', 900);
+    this.setTable(scene, project, layoutOf(project).surround === 'table' ? project.background.surface : 'cutting-mat', 900);
     this.sheets.showCardEdge(true);
     const { yawDeg, tiltDeg, zoom } = orbit;
     const c = this.eye;

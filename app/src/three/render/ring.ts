@@ -24,6 +24,8 @@ uniform vec2 mmPerUv;
 uniform vec4 light;             // tau x, tau y, softness, strength
 varying vec2 at;
 ${edgeOcclusionGlsl()}
+// (what hangs high above, as a leaf of an open card, makes no edge here: its shadow is a true one)
+bool onTop(vec4 q, vec4 low) { return q.g > low.g + 0.5 && q.r > low.r + 0.005 && q.r < low.r + 5.0; }
 vec2 spiral(float i, float n) { float a = 2.39996323 * i; return sqrt((i + 0.5) / n) * vec2(cos(a), sin(a)); }
 void main() {
   // the lower side of a step, up to one texel into the upper sheet: what is between two texels then never mixes with 'no ring'
@@ -39,7 +41,7 @@ void main() {
   for (int i = 0; i < 20; i++) {
     vec2 o = spiral(float(i), 20.0);
     vec4 q = textureLod(tops, at + o * (EO_RCAP + 0.3) / mmPerUv, 0.0);
-    if (q.g > low.g + 0.5 && q.r > low.r + 0.005) {
+    if (onTop(q, low)) {
       float w = 1.2 - length(o);
       n += w; h += w * (q.r - low.r); k += w * q.b;
     }
@@ -52,8 +54,8 @@ void main() {
   for (int i = 0; i < 40; i++) {
     vec2 o = at + spiral(float(i), 40.0) * R / mmPerUv;
     vec4 a = textureLod(tops, o, 0.0), b = textureLod(tops, o + lean / mmPerUv, 0.0);
-    if (a.g > low.g + 0.5 && a.r > low.r + 0.005) c0 += 1.0 / 40.0;
-    if (b.g > low.g + 0.5 && b.r > low.r + 0.005) c += 1.0 / 40.0;
+    if (onTop(a, low)) c0 += 1.0 / 40.0;
+    if (onTop(b, low)) c += 1.0 / 40.0;
   }
   // (a high step already has much of this from the sampled sky)
   float ao = eoAoFloor(eoAo(c, h, light.w * k), c0, h, light.w * k);

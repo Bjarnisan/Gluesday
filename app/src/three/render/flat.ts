@@ -69,12 +69,15 @@ void main() {
 }`;
 
 export class FlatPainter {
-  private made = new Map<string, Decal3D & { fbo: WebGLFramebuffer }>();
+  private made = new Map<string, Decal3D & { fbo: WebGLFramebuffer; early?: boolean; base: string }>();
   private ids = new WeakMap<object, number>();
   private n = 0;
 
-  /** `draw`: the standard renderer's scene passes into a new frame; `free` gives the frame back. */
-  constructor(private kit: GLKit, private draw: (input: RenderInput, reg: Region) => Frame, private free: (f: Frame) => void) {}
+  /**
+   * `draw`: the standard renderer's scene passes into a new frame; `free` gives the frame back; `waiting`: a part of that renderer is
+   * still being compiled, and what it draws now may lack something (Renderer.pieceWait): such a picture is painted again afterwards.
+   */
+  constructor(private kit: GLKit, private draw: (input: RenderInput, reg: Region) => Frame, private free: (f: Frame) => void, private waiting: () => boolean = () => false) {}
 
   private id(o: object | null | undefined): number {
     if (!o) return 0;
@@ -97,9 +100,11 @@ export class FlatPainter {
       const what = rl ? [this.id(rl.layer), this.id(rl.built), Array.from(rl.layerMatrix).join()] : [this.id(project.peels), this.id(project.background)];
       const key = ['flat', ...what, d.rect.join(), ppm, s.castsShadow, project.background.color, this.id(input.backgroundImage), this.id(project.lighting), this.id(input.style), project.background.paper.type].join('|');
       let e = this.made.get(s.id);
-      if (!e || e.key !== key) {
+      if (!e || e.base !== key || (e.early && !this.waiting())) {
+        const again = e?.base === key;
         if (e) this.drop(e);
-        e = { ...(rl ? this.paint(s, rl, input, ppm) : this.paintPeels(s, input, ppm)), key };
+        const made = rl ? this.paint(s, rl, input, ppm) : this.paintPeels(s, input, ppm);
+        e = { ...made, base: key, key: again ? `${key}|again` : key, early: this.waiting() };
         this.made.set(s.id, e);
       }
       seen.add(s.id);

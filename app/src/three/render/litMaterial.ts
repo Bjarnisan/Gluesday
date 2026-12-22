@@ -92,6 +92,10 @@ vec3 gdRoomAt(vec3 R, float rough) {
 
 const LOOP = /* glsl */ `
 #include <lights_fragment_begin>
+// what the relief of a surface takes from the light on average, given back: a sheet is as light as its colour says
+#ifndef GD_GAIN
+#define GD_GAIN 1.0
+#endif
 // the sheet itself, without the relief of its fibres: what light can reach it at all
 vec3 gdNw = normalize((vec4(nonPerturbedNormal, 0.0) * viewMatrix).xyz);
 float gdSky = 0.0;
@@ -116,7 +120,7 @@ vec3 gdAll = vec3(0.0), gdKeep = vec3(0.0); // light on a flat sheet in the open
     vec4 lp = gdPos[i];
     vec3 d = lp.xyz - gdW * lp.w;
     vec3 L = normalize(d);
-    vec3 E = gdCol[i] * gdDim;
+    vec3 E = gdCol[i] * (gdDim * GD_GAIN);
     if (gdFall[i].w > 0.0) E *= pow(max(L.z, 1e-3) * gdFall[i].z * gdFall[i].x / (dot(d, d) + gdFall[i].y), gdFall[i].w);
     float lit = dot(gdNw, L) > 0.0 ? gdLit(i, gdW, gdNw) : 0.0;
     #ifdef P_THIN

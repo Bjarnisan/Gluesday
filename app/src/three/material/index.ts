@@ -85,7 +85,9 @@ export interface PaperMaterials {
 }
 
 function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
-  const p = paperPbr(o.paper, side, { thicknessMm: o.thicknessMm, print: side === 'front' ? o.print : undefined, lpi: o.lpi, wrinkle: o.wrinkle });
+  const own = new Color((o.dyed ? o.coreColor : o.sheetColor) ?? o.paper.baseColor);
+  const baseLum = side === 'front' ? 0.2126 * own.r + 0.7152 * own.g + 0.0722 * own.b : undefined;
+  const p = paperPbr(o.paper, side, { thicknessMm: o.thicknessMm, print: side === 'front' ? o.print : undefined, lpi: o.lpi, wrinkle: o.wrinkle, baseLum });
   const t = paperTextures();
   const color = (side === 'front' ? o.sheetColor : side === 'back' ? o.backColor : o.coreColor) ?? p.colorHex;
   const albedo = side === 'front' && o.print !== 'silhouette' ? o.albedo : side === 'back' ? o.backAlbedo : null;
