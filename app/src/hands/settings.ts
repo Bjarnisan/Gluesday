@@ -55,6 +55,6 @@ export const handsWanted = (): boolean => useHands.getState().on && !prefersRedu
 
 export const HANDS_TEXT = {
   show: 'Show hands',
-  showHint: 'Hands cut out of card do the work when the card is crumpled and when pieces are placed or moved',
+  showHint: 'Hands cut out of card do the work: they place and move pieces, hold the pens and the glue, and crumple the card',
   card: 'Card for the hands',
 } as const;

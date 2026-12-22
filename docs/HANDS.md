@@ -13,6 +13,10 @@ scissors at the card's skill level. The code is in `app/src/hands/`.
 | `fold.ts` | Folds a hand in space for scenes with depth: every finger goes down until it touches. |
 | `flat.ts` | Draws a hand on a flat canvas over the card, with its shadow. |
 | `path.ts` | The way of a hand: in from the nearest edge, work, out again. |
+| `hold.ts` | A hand, or a hand with a tool, at a point of a flat view: size, arm, see-through. Here is **`PLACE_MS`**, the one number for the pace. |
+| `tools.ts` | Crayon, felt-tip, pencil, brush, glue, glitter tube and broom, cut out of card. The glue is the plain one of the pointer drawing. |
+| `atPointer.ts`, `ToolHand.tsx` | The hand that holds the tool the person works with. |
+| `who.ts` | Whose hands they are, and loading them for another scene only when the switch is on. |
 
 Poses: **open** (closes round a thing), **flat** (smooths, presses down), **pinch** (fingers under, thumb over), **point** (one
 finger), **grip** (round a tool). The leading hand is the right one, or the left one when the card says "I cut with my left hand".
@@ -24,8 +28,10 @@ finger), **grip** (round a tool). The leading hand is the right one, or the left
 2. It never takes the pointer. Where the person's own pointer does the work, the hand follows and never leads.
 3. Less motion: no hands. Turned off: nothing is loaded and nothing is drawn.
 4. A hand is drawn on the canvas of the animation, so it is never in an export or a print. (The films of step 5 are the exception: they are made with hands or without.)
-5. The paper decides. A hand follows the motion that is there; no animation gets longer because of it, except placing: a piece
-   takes about 1.6 seconds with a hand and 0.7 without, because the hand has to come and go.
+5. The paper decides. A hand follows the motion that is there; no animation gets longer because of it, except where the
+   hand has to come and go. A piece takes about 1 second with a hand (the owner's choice) and 0.7 without: 0.22 s to come, 0.6 s for the
+   work, 0.18 s to leave. All of it follows from `PLACE_MS` in `hold.ts`, and every other hand over the card comes and goes as fast.
+6. Over a card that is small for a hand, the hand is smaller and comes in over the nearer edge, so that little of the card is covered.
 
 ## Every animation
 
@@ -44,17 +50,17 @@ Step 1 to 5 is the order of work. "-" in the last column: no hand is planned.
 | Yarn is laid along its line | `fx/overlay/arrivals.ts` | leading | pinch at its end | 2 |
 | Moving a piece with the pointer | `fx/overlay/arrivals.ts` | leading | pinch at the edge of the piece | 2 |
 | Letters that come one by one | `fx/overlay/arrivals.ts` | leading | one hand for all of them: point goes from letter to letter | 2 |
-| Glue under a new piece | `fx/overlay/arrivals.ts` | leading | grip round the bottle | 3 |
-| Sewing on | `fx/overlay/needle.ts` | leading | pinch at the needle | 3 |
-| Glue stroke, glue gun, pen, brush | `ui/viewport/`, `glue/` | leading | grip; the tip of the tool is at the pointer | 3 |
-| Glitter: pour, shake | `glitter/` | leading | grip round the pot | 3 |
+| Glue under a new piece | `fx/overlay/arrivals.ts` | no hand: a bottle that comes and goes first would double the second a piece takes | - | - |
+| Sewing on, pricking holes | `fx/overlay/needle.ts` | leading; none when several pieces are sewn at once | pinch at the end of the needle | 3 |
+| Glue stroke, pen, brush | `hands/ToolHand.tsx` | leading | grip; the tip of the tool is at the pointer; waits 0.65 s for the next stroke | 3 |
+| Glitter: pour | `hands/ToolHand.tsx` | leading | grip round the tube, shaking it a little above the card | 3 |
 | Glitter: blow | `glitter/` | no hand, because it is breath | - | - |
 | Match | `burn/BurnLayer.tsx` | leading | pinch at the end of the match | 3 |
 | Candle behind the card (a light, nothing is moved) | `candle/` | no hand, because it stands behind the card | - | - |
 | Candle film: the candle is lit | `candle/film.ts` | leading | pinch at the match | 5 |
 | Scissors on the cutting mat | `ui/ai/mat/` | no hand, because the line under the pointer has to be seen | - | - |
-| Mug of cocoa | `spill/SpillLayer.tsx` | leading | grip at the handle; the knock is the side of the hand | 3 |
-| Snowflake: fold, snip, open | `snowflake/` | both | flat to fold; no hand while snipping, because the pointer is the scissors | 3 |
+| Mug of cocoa | `spill/SpillLayer.tsx` | leading | grip at the handle; flat for the knock and for the paper towel | 3 |
+| Snowflake: fold, snip, open | `snowflake/hands.ts` | both, turn about | pinch at the edge that moves; no hand while snipping, because the pointer is the scissors | 3 |
 | Delete: rip | `fx/rip.ts` | both | pinch on both sides of the tear | 4 |
 | Delete: crumple a piece | `fx/crumple.ts` | leading | open, closing | 4 |
 | Delete: peel or pick off | `fx/overlay/pickOff.ts` | leading | pinch | 4 |
