@@ -5,6 +5,7 @@
 import { COLOR, HEADER, NOISE, VORONOI } from './common';
 import { LIGHT_UNIFORMS } from './paper';
 import { RIG } from './rig';
+import { CARD_LIFT_MM } from '../tablePlace';
 
 /** Needs NOISE, COLOR. kind: 0 none (studio paper), 1 wood, 2 cutting-mat, 3 linen, 4 kraft-desk, 5 felt. */
 export const SURFACES = /* glsl */ `
@@ -198,16 +199,27 @@ void main() {
 
 /** The card's shadow on the table: coverage 0..1 for the lamp lp (slot position / direction) with penumbra slope sl. */
 const CARD_SHADOW = /* glsl */ `
+uniform vec4 u_lift;
+uniform vec2 u_wave;
 float boxSd(vec2 pmm) {
   vec2 hm = u_cardSize * 0.5 / u_pxPerMm;
   vec2 d = abs(pmm - hm) - hm;
   return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); // + outside
 }
+/** Height (mm) of the card's edge nearest to pmm: two waves along the edge, and the lifted corners (render/tablePlace.ts). */
+float cardLift(vec2 pmm) {
+  vec2 s = u_cardSize / u_pxPerMm;
+  vec2 t = clamp(pmm, vec2(0.0), s);
+  float w = 0.5 + 0.25 * (sin(dot(t, vec2(0.071, 0.083)) + u_wave.x) + sin(dot(t, vec2(0.118, -0.097)) + u_wave.y));
+  vec4 d = vec4(length(t), length(t - vec2(s.x, 0.0)), length(t - vec2(0.0, s.y)), length(t - s)) / 38.0;
+  return u_cardH + ${CARD_LIFT_MM.wave.toFixed(2)} * w + dot(u_lift, exp(-d * d));
+}
 float cardShadow(vec2 pmm, vec4 lp, float sl) {
   vec3 d = lp.xyz - vec3(pmm, 0.0) * lp.w;
   vec2 dir = d.xy / max(d.z, 0.12 * length(d));
-  float pen = 0.5 + u_cardH * (0.1077 + 1.538 * sl);   // == classic mix(0.2,0.6,soft)
-  return 1.0 - smoothstep(-pen, pen, boxSd(pmm + dir * u_cardH));
+  float h = cardLift(pmm);
+  float pen = 0.12 + h * (0.1077 + 1.538 * sl);
+  return 1.0 - smoothstep(-pen, pen, boxSd(pmm + dir * h));
 }`;
 
 /** A new surface (a tape strip) gets all of both shadow lamps: 1 into the height buffer's G and B. */
@@ -242,7 +254,8 @@ uniform int u_surface;
 uniform vec2 u_cardSize;    // canvas px
 uniform float u_pxPerMm;
 uniform float u_scale;
-uniform float u_cardH;      // mm: height of the card's shadow caster (thickness + curl)
+uniform float u_cardH;      // mm: the card's top where its edge rests on the table
+uniform vec4 u_turn;        // the table under the card: cos, sin, shift mm (render/tablePlace.ts)
 uniform float u_shadowStr;
 uniform int u_nS;           // shadow slots (key + one fill), Renderer.setShadowSlots
 uniform vec4 u_sPos[2];     // light position mm (w 1) or direction (w 0)
@@ -259,7 +272,10 @@ void main() {
   vec2 pmm = v_canvas / u_pxPerMm;
   float pixMm = 1.0 / (u_scale * u_pxPerMm);
   vec3 alb; vec2 grad; float gloss, rough;
-  surface(u_surface, pmm, pixMm, alb, grad, gloss, rough);
+  mat2 turn = mat2(u_turn.x, u_turn.y, -u_turn.y, u_turn.x);
+  vec2 mid = u_cardSize * 0.5 / u_pxPerMm;
+  surface(u_surface, turn * (pmm - mid) + mid + u_turn.zw, pixMm, alb, grad, gloss, rough);
+  grad = grad * turn;
   vec3 N = normalize(vec3(-grad, 1.0));
   vec3 P = vec3(pmm, 0.0);
   Rig rg;
@@ -270,8 +286,10 @@ void main() {
     if (k >= u_nS) break;
     f -= u_sTint[k] * (cardShadow(pmm, u_sPos[k], u_sPar[k].x) * u_shadowStr);
   }
-  float ao = 1.0 - smoothstep(0.0, 1.2 + u_cardH * 0.8, boxSd(pmm));
-  f *= 1.0 - ao * 0.3 * u_shadowStr;
+  // contact shade: deep where the edge rests on the table, light gets in where it is lifted
+  float h = cardLift(pmm);
+  float ao = 1.0 - smoothstep(0.0, 0.7 + 0.5 * h, boxSd(pmm));
+  f *= 1.0 - ao * 0.32 / (1.0 + 0.7 * h) * u_shadowStr;
   lit *= f;
   o_color = vec4(toSrgb(lit), 1.0);
 }`;

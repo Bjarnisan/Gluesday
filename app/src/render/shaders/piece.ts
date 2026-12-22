@@ -58,7 +58,7 @@ float cardSdfAt(vec2 t, vec2 sizePx, int tool, bool cut) {
   vec2 hm = sizePx * 0.5 / u_pxPerMm;
   vec2 c = t / u_pxPerMm - hm;
   vec2 d = abs(c) - hm;
-  float r = 0.6;
+  float r = 0.1; // mm: a guillotine leaves sharp corners
   vec2 dr = d + r;
   float sd = -(length(max(dr, 0.0)) + min(max(dr.x, dr.y), 0.0) - r);
   return cut ? sd - cardDisp(c, d, tool) : sd;
