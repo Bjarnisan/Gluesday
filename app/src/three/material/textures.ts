@@ -10,13 +10,13 @@
  */
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, RGBAFormat, UnsignedByteType } from 'three';
 import type { Texture } from 'three';
-import { addNoise, blur, crumpleHeight, facetHeight, layFibres, mulberry32, packRelief, packScalar, strokes } from './noise';
+import { FACET_CELLS, addNoise, blur, crumpleHeight, facetData, layFibres, mulberry32, packRelief, packScalar, strokes } from './noise';
 
 export const FIBRE_TILE_MM = 12.288;
 export const TOOTH_CELLS = 32;
 export const FORM_CELLS = 12;
 export const CRUMPLE_CELLS = 8;
-export const FACET_CELLS = 6;
+export { FACET_CELLS, facetData };
 
 export interface PaperTextures {
   fibre: Texture;
@@ -81,10 +81,6 @@ export function formData(n = 1024): Uint8Array<ArrayBuffer> {
 
 export function crumpleData(n = 512): Uint8Array<ArrayBuffer> {
   return packRelief(blur(crumpleHeight(n, mulberry32(51)), n, Math.round(n / 200)), n);
-}
-
-export function facetData(n = 1024): Uint8Array<ArrayBuffer> {
-  return packRelief(blur(facetHeight(n, FACET_CELLS, mulberry32(67)), n, Math.max(1, Math.round(n / 512))), n);
 }
 
 let shared: PaperTextures | null = null;

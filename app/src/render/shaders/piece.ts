@@ -406,7 +406,18 @@ void main() {
   float lostSlope = 0.0;         // crumple facets finer than a pixel (reflection blur; ENVIRONMENT fills it in)
 
   // ---------------- crumple / creases / crinkle ----------------
-  if (u_wrinkle > 0.002 || u_crinkle > 0.0) {
+  if (u_foil > 0.0) {
+    // foil: the facet field of 3D paper and Ray traced (flat facets, creases that meet in points), two sizes turned against each other
+    mat2 R = mat2(0.8, 0.6, -0.6, 0.8);
+    vec2 uv = pmm / FOIL_TILE_MM, ux = vec2(pixMm / FOIL_TILE_MM, 0.0), uy = ux.yx;
+    vec2 s1 = textureGrad(u_crumple, uv, ux, uy).rg;
+    vec2 s2 = textureGrad(u_crumple, R * uv / 1.37, R * ux / 1.37, R * uy / 1.37).rg;
+    s1 = (s1 * 255.0 - 128.0) / 127.0 * 4.0;
+    s2 = (s2 * 255.0 - 128.0) / 127.0 * 4.0;
+    grad += (s1 * 0.8 + (s2 * R) * 0.6) * u_foil * (1.0 + u_wrinkle);
+    // (the facets average darker than the flat colour, a saturated one more: this keeps each foil's mean as it was)
+    col *= mix(1.42, 1.06, smoothstep(0.15, 0.4, luma(col)));  // foil gain
+  } else if (u_wrinkle > 0.002 || u_crinkle > 0.0) {
     // reflattened crumple: big planar facets (2-4 cm), secondary creases, fine wrinkles; foil and
     // tissue crinkle into small facets (foil: each mirrors a different part of the room)
     // (three evaluations shared between crumple and crinkle: compile cost)

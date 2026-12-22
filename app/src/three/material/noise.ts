@@ -244,6 +244,14 @@ export function facetHeight(n: number, cells: number, rnd: () => number): Float3
   return h;
 }
 
+/** Facets per tile of facetData. */
+export const FACET_CELLS = 6;
+
+/** The relief of foil and of a flattened sheet, packed as packRelief. Used by 3D paper, Ray traced and Standard's foil. */
+export function facetData(n = 1024): Uint8Array<ArrayBuffer> {
+  return packRelief(blur(facetHeight(n, FACET_CELLS, mulberry32(67)), n, Math.max(1, Math.round(n / 512))), n);
+}
+
 /** Slopes are stored as (value * 127 + 128) / 255 with this many RMS units at full scale. */
 export const SLOPE_RANGE = 4;
 /** Full scale of the squared slope length (RMS units squared; its mean is 1). */
