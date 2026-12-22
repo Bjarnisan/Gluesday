@@ -5,8 +5,8 @@
  *   fibre    1024^2, FIBRE_TILE_MM wide: crossing 40 um fibres            RG slope, B slope^2, A height
  *   tooth    512^2, TOOTH_CELLS bumps per tile (felt tooth, cold press, coating peel)      same packing
  *   form     1024^2, FORM_CELLS flocs per tile   R flocs, G light fibres, B dark shives, A large mottle
- *   crumple  512^2, about 8 facets per tile: tissue, foil                 same packing as fibre
- *   facets   1024^2, FACET_CELLS large facets per tile: crumpled sheets   same packing; made when the first such sheet appears
+ *   crumple  512^2, about 8 soft facets per tile: tissue                   same packing as fibre
+ *   facets   1024^2, FACET_CELLS large facets per tile: foil, crumpled sheets   same packing; made when the first such sheet appears
  */
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, RGBAFormat, UnsignedByteType } from 'three';
 import type { Texture } from 'three';
@@ -90,7 +90,7 @@ export function facetData(n = 1024): Uint8Array<ArrayBuffer> {
 let shared: PaperTextures | null = null;
 let facets: Texture | null = null;
 
-/** Relief of a crumpled and flattened sheet (paper.wrinkle). */
+/** Relief of foil, and of a crumpled and flattened sheet (paper.wrinkle). */
 export function facetTexture(): Texture {
   return (facets ??= tex(facetData(), 1024, 'paper-facets'));
 }

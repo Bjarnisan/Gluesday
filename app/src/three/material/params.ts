@@ -40,7 +40,7 @@ export interface PaperPbr {
   /** Facets of tissue and foil, and of any crumpled sheet (option `wrinkle`). */
   crumpleSlope: number;
   crumpleMm: number;
-  /** The relief is flat facets with sharp folds (a crumpled sheet), not the fine crinkle of tissue and foil. */
+  /** The relief is flat facets with sharp folds (foil, any crumpled sheet), not the soft crinkle of tissue. */
   facets: boolean;
   /** Colour: coefficient of variation of the 1-20 mm formation mottle, of slow blotches and of single fibres. */
   formMm: number;
@@ -116,13 +116,15 @@ export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { th
   const isGlitter = flakeMm > 0;
   const mode = opts.print ?? (paper.defaultPrint === 'auto' ? 'inkjet' : paper.defaultPrint);
   const print = side === 'wall' ? 'none' : PRINT[mode];
-  const crinkle = plain && !paper.dyedThrough && paper.id !== 'foil' && paper.id !== 'wrapping' ? 0 : s.crinkle * (metal > 0 ? 0.07 : 0.18);
+  // foil: RMS facet tilt ~18 deg, the steepest 30-40 (references/08 metallic-foil__crinkled-flattened-foil). Shallower, and a tilted
+  // card mirrors one spot of the room: a flat brown or a flat yellow sheet.
+  const crinkle = plain && !paper.dyedThrough && paper.id !== 'foil' && paper.id !== 'wrapping' ? 0 : s.crinkle * (metal > 0 ? 0.8 : 0.18);
   // crumpled and flattened again: stiff stock breaks into larger facets
-  const wrinkle = side === 'wall' ? 0 : clamp(opts.wrinkle ?? 0, 0, 1) * (metal > 0 ? 0.2 : 0.55);
+  const wrinkle = side === 'wall' ? 0 : clamp(opts.wrinkle ?? 0, 0, 1) * (metal > 0 ? 0.25 : 0.55);
   const lpi = opts.lpi ?? (mode === 'riso' ? 55 : print === 'newsprint' ? 125 : 150);
   return {
     colorHex: side === 'front' ? paper.baseColor : side === 'back' ? paper.backColor : paper.coreColor,
-    roughness: metal > 0 ? 0.16 : isGlitter ? 0.55 : clamp(0.92 - 0.5 * Math.pow(gloss, 0.6), 0.4, 0.95),
+    roughness: metal > 0 ? 0.13 : isGlitter ? 0.55 : clamp(0.92 - 0.5 * Math.pow(gloss, 0.6), 0.4, 0.95),
     specular: side === 'wall' ? 0.35 : 0.55 + 0.45 * Math.sqrt(gloss),
     metalness: metal,
     coatSigmaUm: plain || metal > 0 ? 0 : (COAT_SIGMA_UM[paper.id] ?? 0),
@@ -138,8 +140,8 @@ export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { th
     toothDiffuse: reliefMtf(toothMm, ell),
     cavity: metal > 0 ? 0 : clamp(0.015 + 0.8 * (0.35 * bump + (plain ? 0 : 0.8 * s.bump[3])), 0.01, 0.07),
     crumpleSlope: Math.hypot(crinkle, wrinkle),
-    crumpleMm: wrinkle > crinkle ? 9 + 8 * paper.stiffness : metal > 0 ? 7 : 8,
-    facets: wrinkle > crinkle,
+    crumpleMm: metal > 0 ? 4.8 : wrinkle > crinkle ? 9 + 8 * paper.stiffness : 8,
+    facets: metal > 0 || wrinkle > crinkle,
     formMm: s.formMm,
     mottleCv: metal > 0 ? 0 : RAW_PULP[paper.id]?.[0] ?? clamp(0.003 + 0.02 * s.albedo[0], 0.003, 0.008),
     blotchCv: plain ? 0 : 0.15 * s.albedo[3],

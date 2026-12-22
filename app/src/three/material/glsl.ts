@@ -105,6 +105,7 @@ float pCav = 1.0;
 vec3 pCoatN;
 float pCoatA2 = 0.0;       // extra coat alpha^2 from unresolved peel
 float pCoatK = 0.0;
+float pFold = 0.0;         // foil: how much of what this facet mirrors is other foil
 
 float pLuma( vec3 c ) { return dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); }
 vec2 pSlope( vec4 t ) { return ( t.rg * 255.0 - 128.0 ) * ${f(SLOPE_RANGE / 127)}; }
@@ -404,7 +405,19 @@ const FRAG_SURFACE = /* glsl */ `
     float q = 22.848 * pCoat.x * NV;
     pCoatK = exp( - q * q );
   }
+  #ifdef P_CRUMPLE
+    vec3 flatN = normal;
+  #endif
   normal = normalize( normal - gX * sSpec.x - gY * sSpec.y );
+  #ifdef P_CRUMPLE
+    if ( metalnessFactor > 0.5 ) {
+      // a foil facet turned away from the eye is hidden behind its fold: turn it back toward the eye (else it mirrors like white glass)
+      normal = normalize( normal + V * ( 2.0 * max( 0.2 - dot( normal, V ), 0.0 ) ) );
+      // a facet that looks along the sheet mirrors the next fold, not the room: gold in gold, darker and deeper
+      float low = - 0.8 * pH( tC.a ) - 0.6 * pH( tD.a );      // SD 1; the bottom of a fold sees less of the room
+      pFold = 1.0 - smoothstep( -0.05, 0.6, dot( reflect( - V, normal ), flatN ) - 0.22 * max( low - 0.4, 0.0 ) );
+    }
+  #endif
   // valleys are darker under soft light; fades by itself in distant mips, where the height averages to zero
   // (+ 0.1: its mean is 1, so it does not darken the sheet as a whole)
   pCav *= clamp( 1.0 + pTooth.w * ( min( 0.7 * hT + 0.4 * hF, 0.6 ) + 0.1 ), 0.6, 1.05 );
@@ -412,6 +425,12 @@ const FRAG_SURFACE = /* glsl */ `
 `;
 
 const FRAG_COAT = /* glsl */ `
+#ifdef P_CRUMPLE
+  vec3 pAgain = mix( vec3( 1.0 ), diffuseColor.rgb * 0.22, pFold );
+  material.specularColor *= pAgain;
+  material.specularColorBlended *= pAgain;
+  material.specularF90 *= 1.0 - 0.85 * pFold;
+#endif
 #ifdef USE_CLEARCOAT
   material.clearcoat = pCoatK;
   material.clearcoatRoughness = pow( min( pow2( pow2( clearcoatRoughness ) ) + pCoatA2, 1.0 ), 0.25 ) + geometryRoughness;
