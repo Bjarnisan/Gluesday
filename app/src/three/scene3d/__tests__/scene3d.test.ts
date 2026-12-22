@@ -7,7 +7,7 @@ import { createProject, createShapeLayer, createTapeLayer } from '../../../model
 import type { Project, ShapeKind, ShapeLayer } from '../../../model/types';
 import type { RenderInput } from '../../../render/contracts';
 import { SceneBuilder, ambientAt, buildScene3D, irradianceAt, type Mesh3D, type Scene3D, type Sheet3D } from '..';
-import { cardBow } from '../build';
+import { cardSheet } from '../../../sheet/card';
 import { dropNeedles, triangulateSheet } from '../triangulate';
 import { bendRadiusMm, drape, makeGrid, soften } from '../heightfield';
 
@@ -280,24 +280,41 @@ describe('sheets', { timeout: 60000 }, () => {
     }
   });
 
-  it('the card bows by less than a millimetre and never sinks into the table', async () => {
-    const [card] = buildScene3D(await inputFor([])).sheets;
-    let lo = Infinity, hi = -Infinity;
-    for (let k = 2; k < card.mesh.position.length; k += 3) {
-      lo = Math.min(lo, card.mesh.position[k]);
-      hi = Math.max(hi, card.mesh.position[k]);
+  it('the card lies as its sheet says, on the table and not in it; never handled, or for the folded card, it is flat', async () => {
+    const input = await inputFor([{ x: 0.5, y: 0.5 }]), t = buildScene3D(input).cardThicknessMm;
+    const of = (tweak: (p: Project) => void, flat = false) => {
+      const project = structuredClone(input.project);
+      tweak(project);
+      const { mesh } = buildScene3D({ ...input, project }, { flat }).sheets[0], v = mesh.position, s = cardSheet(project)?.sheet;
+      let hi = 0, off = 0, turn = 0;
+      for (let k = 0; k < v.length; k += 3) {
+        const up = mesh.normal[k + 2] > 0.5, z = v[k + 2] - (up ? t : 0);
+        if (Math.abs(mesh.normal[k + 2]) < 0.5) continue;
+        expect(z).toBeGreaterThan(-1e-4);
+        hi = Math.max(hi, z);
+        if (!s) continue;
+        off = Math.max(off, Math.abs(z - s.height(v[k], -v[k + 1])));
+        if (up && v[k] > 1 && v[k] < s.w - 1 && v[k + 1] < -1 && -v[k + 1] < s.h - 1) turn = Math.max(turn, Math.abs(-mesh.normal[k] / mesh.normal[k + 2] - s.slope(v[k], -v[k + 1])[0]));
+      }
+      return { hi, off, turn };
+    };
+    for (const id of ['a', 'b', 'c', 'd']) {
+      const a = of((p) => void (p.id = id));
+      expect(a.hi).toBeGreaterThan(1.5);
+      expect(a.off).toBeLessThan(0.05);
+      expect(a.turn).toBeLessThan(0.02);
+      expect(of((p) => void ((p.id = id), (p.pieceDefaults = { ...p.pieceDefaults, skill: 1 }))).hi).toBeLessThan(a.hi);
     }
-    expect(lo).toBeGreaterThanOrEqual(0);
-    expect(hi - card.material.thicknessMm).toBeGreaterThan(0.2);
-    expect(hi - card.material.thicknessMm).toBeLessThan(1);
-    for (let i = 0; i < 200; i++) {
-      const bow = cardBow(`card-${i}`, 148, 210, i % 2);
-      for (let x = 0; x <= 148; x += 14.8)
-        for (let y = 0; y >= -210; y -= 21) {
-          expect(bow(x, y)).toBeGreaterThanOrEqual(0);
-          expect(bow(x, y)).toBeLessThan(1.1);
-        }
-    }
+    expect(of((p) => void (p.finish.handling = 0)).hi).toBeLessThan(1e-4);
+    expect(of(() => undefined, true).hi).toBeLessThan(1e-4);
+  });
+
+  it('another hand bends the card another way: everything on it is laid down again, and only then', async () => {
+    const input = await inputFor([{ x: 0.5, y: 0.5 }]), b = new SceneBuilder(), first = b.build(input);
+    expect(b.build(input).sheets.map((s) => s.meshVersion)).toEqual(first.sheets.map((s) => s.meshVersion));
+    expect(b.stats.meshed).toBe(0);
+    const next = b.build({ ...input, project: { ...input.project, finish: { ...input.project.finish, handling: 0.6 } } });
+    next.sheets.forEach((s, i) => expect(s.meshVersion).not.toBe(first.sheets[i].meshVersion));
   });
 
   it('tape is a strip lying over the step of the paper under it; films are thin, cast no shadow and take no room', async () => {

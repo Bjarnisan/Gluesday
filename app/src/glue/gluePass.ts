@@ -1097,6 +1097,8 @@ export function createGluePass(kit: GLKit): GluePass {
       }
     },
 
+    hasGlueDomes: (ctx: PassContext) => domes.has(ctx),
+
     drawGlueDomes(ctx: PassContext) {
       const list = domes.get(ctx);
       if (!list) return;

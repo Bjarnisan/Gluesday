@@ -15,11 +15,12 @@ import type { LightInfo, RenderInput } from '../../../render/contracts';
 import { useRenderMode } from '../../../state/renderMode';
 import { useStore } from '../../../state/store';
 import { SceneBuilder, type Scene3D } from '../../../three/scene3d';
-import { cardBow } from '../../../three/scene3d/build';
+import { smoothed } from '../../../three/scene3d/heightfield';
+import { panelSheet } from '../../../sheet/card';
 import type { OrbitView, ScenePose } from '../../../engine/renderModes';
 import { foldShape } from '../foldLine';
 import { showPage } from '../pageOps';
-import { crumpleOf, edgeIn, faceMid, poseBook, restAngle, type Book, type Pose, type Turn, type V3 } from './book';
+import { bentOf, crumpleOf, edgeIn, faceMid, poseBook, restAngle, type Book, type Pose, type Turn, type V3 } from './book';
 import { swingStep, trail, type Swing } from './motion';
 
 export type CardPose = 'closed' | 'open' | 'standing';
@@ -63,9 +64,16 @@ interface Live {
   raf: number;
   last: number;
   /** Made at the first draw, when the light is known. */
-  made: { book: Book; lightKey: string; shut: number; wide: number; turn: Turn; standYaw: number } | null;
+  made: { book: Book; flat: Flat; lightKey: string; shut: number; wide: number; turn: Turn; standYaw: number } | null;
   /** The last picture's frame: what the grip is drawn from. */
   seen: { target: V3; widthMm: number; heightMm: number; edge: V3[] } | null;
+}
+
+/** The page that is open as a flat card has it (the book bends it): made again when it has changed. */
+interface Flat { builder: SceneBuilder; of: string; scene: Scene3D | null }
+function flattened(f: Flat, open: Scene3D, input: RenderInput, light: LightInfo): Scene3D {
+  if (!f.scene || f.of !== open.version) Object.assign(f, { of: open.version, scene: f.builder.build(input, { light, flat: true }) });
+  return f.scene!;
 }
 
 let live: Live | null = null;
@@ -113,7 +121,7 @@ function crumpled(v: Live, fold: 'side' | 'top', W: number, H: number): Book['cr
 }
 
 /** The book and how it stands to the lamp, from the four page scenes. */
-function make(v: Live, open: Scene3D, light: LightInfo): NonNullable<Live['made']> {
+function make(v: Live, open: Scene3D, input: RenderInput, light: LightInfo): NonNullable<Live['made']> {
   const front = v.inputs.front.project;
   const paper = getPaperType(front.background.paper.type);
   const fold = v.project.opening!.fold;
@@ -123,12 +131,13 @@ function make(v: Live, open: Scene3D, light: LightInfo): NonNullable<Live['made'
   const shownPage = openPage(v.project);
   const builder = new SceneBuilder();
   const pages = {} as Record<PageId, Scene3D>;
-  for (const page of PAGE_IDS) pages[page] = page === shownPage ? open : builder.build({ ...v.inputs[page], project: straightEdge(v.inputs[page].project) }, { light });
+  const sheet = panelSheet(front), flat: Flat = { builder: new SceneBuilder(), of: '', scene: null };
+  for (const page of PAGE_IDS) pages[page] = page === shownPage ? (sheet ? flattened(flat, open, input, light) : open) : builder.build({ ...v.inputs[page], project: straightEdge(v.inputs[page].project) }, { light, flat: true });
   // the same crease the flat spread draws; `at` is measured across the middle of the sheet, towards the resting page
   const shape = foldShape(front);
   const slope = (shape.at(60) - shape.at(-60)) / 120;
   const crease = { off: shape.at(0), skew: Math.atan(fold === 'side' ? -slope : slope) };
-  const book: Book = { fold, W, H, t, pages, bow: cardBow(front.id, W, H, paper.stiffness), crease, crumple: crumpled(v, fold, W, H) };
+  const book: Book = { fold, W, H, t, pages, crease, crumple: sheet ? bentOf({ fold, W, H }, smoothed((x, y) => sheet.height(x, -y), 0, -H, W, 0, 2)) : crumpled(v, fold, W, H) };
   const skill = v.project.pieceDefaults?.skill ?? styleDefaultOf(v.project.styleId, 'skill');
   const spring = SPRING[0] + (SPRING[1] - SPRING[0]) * skill;
   const shut = restAngle(book, spring), wide = Math.PI - spring * 0.8;
@@ -143,7 +152,7 @@ function make(v: Live, open: Scene3D, light: LightInfo): NonNullable<Live['made'
   const lamp = stood.scene.lights.find((l) => l.position)?.position;
   const lampAt = lamp ? Math.atan2(lamp[1] - pivot[1], lamp[0] - pivot[0]) : (3 * Math.PI) / 4;
   const want = lampAt + 0.5;
-  return { book, lightKey: lightKeyOf(light), shut, wide, turn: { angle: want - faces, pivot }, standYaw: ((want * 180) / Math.PI + 90 - 25) % 360 };
+  return { book, flat, lightKey: lightKeyOf(light), shut, wide, turn: { angle: want - faces, pivot }, standYaw: ((want * 180) / Math.PI + 90 - 25) % 360 };
 }
 
 const provider = (v: Live): ScenePose => ({
@@ -154,9 +163,9 @@ const provider = (v: Live): ScenePose => ({
     const shown = openPage(v.project);
     return PAGE_IDS.filter((p) => p !== shown).flatMap((p) => v.inputs[p].layers);
   },
-  apply(scene, _input, light) {
-    if (!v.made || v.made.lightKey !== lightKeyOf(light) || (v.project.crease && !v.made.book.crumple)) v.made = make(v, scene, light);
-    else v.made.book.pages[openPage(v.project)] = scene;
+  apply(scene, input, light) {
+    if (!v.made || v.made.lightKey !== lightKeyOf(light) || (v.project.crease && !v.made.book.crumple)) v.made = make(v, scene, input, light);
+    else v.made.book.pages[openPage(v.project)] = v.made.book.crumple?.gentle ? flattened(v.made.flat, scene, input, light) : scene;
     const posed = poseBook(v.made.book, poseOf(v), this.key, v.made.turn);
     const [x, y, z] = posed.scene.camera.target;
     const up = smooth(v.stand), by = ABOVE_STRIP * posed.scene.heightMm;

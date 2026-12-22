@@ -36,8 +36,8 @@ void main() {
   gl_Position = vec4((u_view * vec3(c.xy, 1.0)).xy, 0.0, 1.0);
 }`;
 
-/** Canvas-px card outline helpers (shared with nothing else, kept here for the piece program). */
-const CARD_SDF = /* glsl */ `${SHEET_CORNER}
+/** Canvas-px card outline helpers (the piece program, and render/cornerKeep.ts). */
+export const CARD_SDF = /* glsl */ `${SHEET_CORNER}
 /** How far (mm) the card's cut edge lies inside its nominal rectangle. All tools share 3 noise taps. */
 float cardDisp(vec2 c, vec2 d, int tool) {
   if (tool == 8 || tool == 4) return 0.0;
