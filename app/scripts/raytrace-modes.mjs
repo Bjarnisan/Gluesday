@@ -5,7 +5,6 @@
  *   node scripts/raytrace-modes.mjs [--base http://localhost:5184] [--out <folder for screenshots>]
  */
 import { chromium } from 'playwright-core';
-import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; };
@@ -24,15 +23,31 @@ async function open(init) {
   await page.evaluate(() => window.__engine.whenIdle());
   return page;
 }
-const shot = async (page) => createHash('sha256').update(await page.locator('canvas').first().screenshot()).digest('hex');
+/** Every pixel of a picture as one short text. */
+const HASH = `async (img) => {
+  const c = new OffscreenCanvas(img.width, img.height).getContext('2d');
+  c.drawImage(img, 0, 0);
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', c.getImageData(0, 0, img.width, img.height).data))).join();
+}`;
+/**
+ * The card on screen, exactly as it was last drawn, once nothing changes any more. Not a screenshot: the browser rounds some
+ * hundred pixels of one differently from time to time, without a new drawing. And nothing is drawn for this: a fault that
+ * only the first drawing has must show.
+ */
+const view = async (page) => {
+  let last = '', same = 0;
+  for (let k = 0; k < 60; k++) {
+    const now = await page.evaluate(async (hash) => `${/cutting…/i.test(document.body.innerText)} ${await eval(hash)(document.querySelector('canvas'))}`, HASH);
+    same = now === last && now.startsWith('false') ? same + 1 : 0;
+    if (same === 3) return now;
+    last = now;
+    await page.waitForTimeout(500);
+  }
+  check('the card comes to rest', false);
+  return last;
+};
 /** The full-size export's pixels (the view alone could hide a change that only shows at full size). */
-const exported = async (page) => createHash('sha256').update(await page.evaluate(async () => {
-  const bmp = await createImageBitmap(await window.__engine.exportPng(1));
-  const c = new OffscreenCanvas(bmp.width, bmp.height).getContext('2d');
-  c.drawImage(bmp, 0, 0);
-  const h = await crypto.subtle.digest('SHA-256', c.getImageData(0, 0, bmp.width, bmp.height).data);
-  return Array.from(new Uint8Array(h)).join();
-})).digest('hex');
+const exported = (page) => page.evaluate(async (hash) => eval(hash)(await createImageBitmap(await window.__engine.exportPng(1))), HASH);
 /** Waits for a traced picture made after now: ms until the first one, ms until it is finished. */
 const traced = (page, act) => page.evaluate(async (act) => {
   const e = window.__engine, t0 = performance.now();
@@ -51,8 +66,7 @@ const traced = (page, act) => page.evaluate(async (act) => {
 }, act.toString());
 try {
   const page = await open();
-  await page.waitForTimeout(500);
-  const std = await shot(page), stdFile = await exported(page);
+  const std = await view(page), stdFile = await exported(page);
   let r = await traced(page, (e) => e.setRenderMode('raytrace'));
   check('switch to ray traced', r.done > 0, JSON.stringify(r));
   if (out) await page.screenshot({ path: join(out, 'modes-traced.png') });
@@ -73,12 +87,16 @@ try {
 
   const again = await open();
   await traced(again, (e) => e.setRenderMode('raytrace'));
-  check('(the traced card is a different picture)', (await shot(again)) !== std);
+  check('(the traced card is a different picture)', (await view(again)) !== std);
   check('(its export too)', (await exported(again)) !== stdFile);
   await again.evaluate(() => window.__engine.setRenderMode('standard'));
   await again.evaluate(() => window.__engine.whenWarm());
-  await again.waitForTimeout(1500);
-  check('Standard is the same picture afterwards', (await shot(again)) === std);
+  const back = await view(again);
+  check('Standard is the same picture afterwards', back === std);
+  // (the comparison above cannot see a fault of the first drawing when both pictures are first drawings)
+  await again.evaluate(() => { const e = window.__engine; for (const f of e.renderer.liveFrames) f.sceneKey = f.capKey = null; e.requestRender(); });
+  await again.waitForTimeout(500);
+  check('drawing it once more changes nothing', (await view(again)) === back);
   check('Standard exports the same picture afterwards', (await exported(again)) === stdFile);
   await again.close();
 
