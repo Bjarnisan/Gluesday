@@ -3,16 +3,16 @@
  * on release it becomes one stroke of the drawing layer (one undo step) and is rendered with its real medium.
  */
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { packStroke } from '../../build/drawing';
+import { packStroke, type StoredStroke } from '../../build/drawing';
 import type { MarkTool } from '../../build/marks/types';
-import { layerMatrix } from '../../engine/Engine';
+import { engine, layerMatrix } from '../../engine/Engine';
 import { createTextLayer } from '../../model/factory';
 import { groupIndex } from '../../model/groups';
 import { resolveLook } from '../../model/look';
 import { getStyle } from '../../model/styles';
 import type { TextLayer } from '../../model/types';
 import { useStore } from '../../state/store';
-import { mat3Apply, mat3Invert } from '../../render/glkit';
+import { mat3Apply, mat3Invert, mat3Mul } from '../../render/glkit';
 import { Button, ChoiceChips, ColorSwatch, Slider, CHRISTMAS_SWATCHES } from '../kit';
 import { mm } from '../panels/format';
 import { TIP_MM, useDraw } from './drawStore';
@@ -27,6 +27,38 @@ const PENS: { value: MarkTool; label: string }[] = [
 
 /** [canvas x, canvas y, pen pressure?] */
 type Point = number[];
+
+/** The cut pieces the stroke (canvas px, tip `pad` wide) crosses, topmost first, as the stroke stores them. */
+function piecesUnder(drawing: TextLayer, points: Point[], pad: number): NonNullable<StoredStroke['on']> {
+  const p = useStore.getState().project;
+  const perMm = p.canvas.dpi / 25.4;
+  const groups = groupIndex(p);
+  const own = layerMatrix(drawing, null);
+  const inv = mat3Invert(own);
+  const xs = points.map((q) => q[0]), ys = points.map((q) => q[1]);
+  const x0 = Math.min(...xs) - pad, x1 = Math.max(...xs) + pad, y0 = Math.min(...ys) - pad, y1 = Math.max(...ys) + pad;
+  return [...p.layers].reverse().flatMap((l) => {
+    if (!(l.kind === 'image' || l.kind === 'shape' || (l.kind === 'text' && !l.written)) || !groups.visible(l)) return [];
+    const rings = engine.outlines(l.id);
+    const all = rings.flat();
+    if (!all.length || all.every(([x]) => x < x0) || all.every(([x]) => x > x1) || all.every(([, y]) => y < y0) || all.every(([, y]) => y > y1)) return [];
+    const r = rings.map((ring) => {
+      const out: number[] = [];
+      let lx = Infinity, ly = Infinity;
+      for (const [x, y] of ring) {
+        const [u, v] = mat3Apply(inv, x, y);
+        const a = Math.round((u / perMm) * 10), b = Math.round((v / perMm) * 10);
+        if (Math.abs(a - lx) < 4 && Math.abs(b - ly) < 4) continue;
+        out.push(a, b);
+        lx = a;
+        ly = b;
+      }
+      return out;
+    }).filter((ring) => ring.length >= 6);
+    const m = Array.from(mat3Mul(mat3Invert(layerMatrix(l, null)), own), (v) => Math.round(v * 1e6) / 1e6);
+    return r.length ? [{ id: l.id, m, r }] : [];
+  });
+}
 
 /** Adds the stroke to the drawing on top of the pile, or starts a new drawing there. */
 export function addStroke(points: Point[]): void {
@@ -53,6 +85,8 @@ export function addStroke(points: Point[]): void {
   });
   const skill = resolveLook(p, layer, getStyle(p.styleId)).cut.skill;
   const stroke = packStroke(tool, color, widthMm, local, skill, Math.floor(Math.random() * 1e6));
+  const on = piecesUnder(layer, points, widthMm * perMm);
+  if (on.length) stroke.on = on;
   if (onTop) s.updateProject((d) => void (d.layers.find((l) => l.id === layer.id) as TextLayer).written!.strokes!.push(stroke), { label: 'Draw' });
   else s.addLayer({ ...layer, written: { v: 1, tool, strokes: [stroke] } }, { select: false });
 }

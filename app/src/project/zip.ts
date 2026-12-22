@@ -292,11 +292,19 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     if (typeof v === 'number' && Number.isFinite(v)) glue.pressing = Math.min(1, Math.max(0, v));
     else delete glue.pressing;
   }
+  if (glue && glue.wet !== undefined && glue.wet !== true) delete glue.wet;
+  if (l.wet !== undefined && !(layer.kind === 'glue' && l.wet === true)) delete l.wet;
   const paper = isObj(l.look) && isObj((l.look as Record<string, unknown>).paper) ? ((l.look as Record<string, unknown>).paper as Record<string, unknown>) : undefined;
   if (paper && paper.inkBleed !== undefined) {
     const v = paper.inkBleed;
     if (typeof v === 'number' && Number.isFinite(v)) paper.inkBleed = Math.min(1, Math.max(0, v));
     else delete paper.inkBleed;
+  }
+  // the hand that laid a tape strip or squeezed a glue smear (skill ladder value): a bad value is dropped (= the project's default)
+  if (l.laid !== undefined) {
+    const v = l.laid;
+    if ((layer.kind === 'glue' || layer.kind === 'tape') && isObj(v) && v.v === 1 && typeof v.skill === 'number' && Number.isFinite(v.skill)) l.laid = { v: 1, skill: Math.min(1, Math.max(0, v.skill)) };
+    else delete l.laid;
   }
   if (l.sticker !== undefined) {
     const s = canBeSticker(layer.kind) ? normalizeSticker(l.sticker) : undefined;
@@ -361,6 +369,9 @@ export function normalizeProject(json: unknown, warnings: string[] = []): Projec
     if (typeof json.finish.handling !== 'number') p.finish.handling = 0; // old file: no handling marks
     if (typeof json.finish.paperTexture !== 'number') p.finish.paperTexture = 1; // old file: calibrated texture
   }
+
+  // the quick card's own note: kept as it is; quick/meta.ts reads it and trusts nothing in it
+  if (isObj(json.quick) && json.quick.v === 1) p.quick = json.quick as { v: number };
 
   if (isObj(json.assets)) {
     for (const [id, m] of Object.entries(json.assets)) {

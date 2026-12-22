@@ -369,20 +369,52 @@ export function fineWork(recipe: Recipe, card: Card, words: readonly Run[], foca
   const block = text.length ? around(text) : undefined;
   const hero = focal && extent(focal);
   const margin = 6 * S;
-  const add = (x: number, y: number, size: number, rot: number, rank: number, clearOfHero = false): void => {
+  const add = (x: number, y: number, size: number, rot: number, rank: number): boolean => {
     const e = { x, y, w: size, h: size };
-    if (x < margin + size / 2 || x > card.w - margin - size / 2 || y < margin + size / 2 || y > card.h - margin - size / 2) return;
-    if (block && overlapArea({ ...e, w: size + 4 * S, h: size + 4 * S }, block) > 0) return;
-    if (clearOfHero && hero && overlapArea(e, hero) > 0.15 * size * size) return;
+    if (x < margin + size / 2 || x > card.w - margin - size / 2 || y < margin + size / 2 || y > card.h - margin - size / 2) return false;
+    if (block && overlapArea({ ...e, w: size + 4 * S, h: size + 4 * S }, block) > 0) return false;
+    // never on each other: an even row, or none
+    if (out.some((q) => Math.hypot(q.x - x, q.y - y) < 0.42 * (q.size + size))) return false;
     out.push({ x, y, size, rot, rank });
+    return true;
   };
   if (recipe.id === 'wreath' && block) {
     const rx = card.w / 2 - margin - 6 * S, ry = Math.min(card.h / 2 - margin - 6 * S, rx * 1.25);
-    const n = 26;
-    for (let i = 0; i < n; i++) {
-      const a = ((i + 0.5) / n) * 2 * Math.PI - Math.PI / 2;
-      const inner = i % 2 ? 0.96 : 1.03;
-      add(card.w / 2 + Math.cos(a) * rx * inner, block.y + Math.sin(a) * ry * inner, [12, 8, 10, 7][i % 4] * S, a + Math.PI / 2, i % 4, true);
+    // the free stretches of the ring (the main thing and the words may interrupt it), each filled from end to end with
+    // one and the same gap, and alike from both ends
+    const N = 720, near = 10 * S;
+    const at = (i: number, wide = 1): [number, number, number] => { const a = (i / N) * 2 * Math.PI - Math.PI / 2; return [card.w / 2 + Math.cos(a) * rx * wide, block.y + Math.sin(a) * ry * wide, a]; };
+    const free = Array.from({ length: N }, (_, i) => {
+      const [x, y] = at(i), e = { x, y, w: near, h: near };
+      return (!hero || overlapArea(e, hero) <= 0.02 * near * near) && overlapArea({ x, y, w: near + 3 * S, h: near + 3 * S }, block) === 0 &&
+        y - near * 0.6 > margin && y + near * 0.6 < card.h - margin;
+    });
+    const step = (i: number): number => { const [x, y] = at(i), [u, v] = at(i + 1); return Math.hypot(u - x, v - y); };
+    const sizes = (n: number, k: number, closed: boolean): number => [12, 8, 10, 7][(closed ? k : Math.min(k, n - 1 - k)) % 4] * S;
+    const start = free.indexOf(false);
+    const closed = start < 0;
+    for (let i = 0; i < N; ) {
+      const from = closed ? 0 : start + i;
+      let to = from;
+      while (to < from + N && free[to % N]) to++;
+      i += to - from + 1;
+      let long = 0;
+      for (let k = from; k < to - (closed ? 0 : 1); k++) long += step(k);
+      if (long < 14 * S) continue;
+      const need = (n: number): number => { let t = 0; for (let k = 0; k < (closed ? n : n - 1); k++) t += (sizes(n, k, closed) + sizes(n, (k + 1) % n, closed)) / 2; return t; };
+      let n = closed ? 4 : 2;
+      while (need(n + (closed ? 4 : 1)) + (n + (closed ? 4 : 0)) * 2.6 * S <= long) n += closed ? 4 : 1;
+      const gap = (long - need(n)) / (closed ? n : n - 1);
+      let k = 0, gone = 0, next = 0;
+      for (let q = from; q <= to && k < n; q++) {
+        if (gone >= next - 1e-6 || q === to) {
+          const [x, y, a] = at(q % N, k % 2 ? 0.97 : 1.02);
+          add(x, y, sizes(n, k, closed), a + Math.PI / 2, k % 4);
+          next += (sizes(n, k, closed) + sizes(n, (k + 1) % n, closed)) / 2 + gap;
+          k++;
+        }
+        gone += step(q);
+      }
     }
   } else if (!hero) {
     if (!block) return out;
@@ -395,25 +427,32 @@ export function fineWork(recipe: Recipe, card: Card, words: readonly Run[], foca
     const ox = middle ? (mirrored ? -1 : 1) : hero.x < card.w / 2 ? 1 : -1;
     const oy = block && block.y < hero.y ? 1 : -1;
     const swag = (sx: number, sy: number, n: number, biggest: number): void => {
-      const rx = hero.w / 2 + (square ? 0 : biggest * 0.2), ry = hero.h / 2 + (square ? 0 : biggest * 0.2);
+      const rx = hero.w / 2 + (square ? 0 : biggest * 0.3), ry = hero.h / 2 + (square ? 0 : biggest * 0.3);
+      // every second piece is a small one between two larger, so that it reads as a spray and not as a row of buttons
+      const sizeAt = (k: number): number => biggest * (1 - (k / (n + 1)) * 0.62) * (k % 2 ? 0.6 : 1);
       for (const dir of [1, -1]) {
         let a = Math.atan2(sy * 0.75 * ry, sx * rx), far = 0;
         for (let k = 0; k <= n; k++) {
-          const size = biggest * (1 - (k / (n + 1)) * 0.68);
+          const size = sizeAt(k);
           if (k || dir > 0) {
+            let laid: boolean;
             if (square) {
               // along the two edges that meet in the corner
               const x = hero.x + sx * (rx - (dir > 0 ? far : 0)), y = hero.y + sy * (ry - (dir > 0 ? 0 : far));
-              add(x, y, size, Math.atan2(sy, sx) + dir * k * 0.35, k);
-            } else add(hero.x + Math.cos(a) * rx * (k % 2 ? 1.05 : 1), hero.y + Math.sin(a) * ry * (k % 2 ? 1.05 : 1), size, a + (dir * Math.PI) / 2, k);
+              const off = (k % 4 === 1 ? 0.3 : k % 4 === 3 ? -0.2 : 0) * biggest;
+              laid = add(x + (dir > 0 ? 0 : sx * off), y + (dir > 0 ? sy * off : 0), size, Math.atan2(sy, sx) + dir * k * 0.35, k);
+            } else laid = add(hero.x + Math.cos(a) * rx * (k % 4 === 1 ? 1.06 : 1), hero.y + Math.sin(a) * ry * (k % 4 === 1 ? 1.06 : 1), size, a + (dir * Math.PI) / 2, k);
+            // the arm ends where something is in the way: no hole in the row
+            if (!laid && k) break;
           }
-          const step = size * 0.82;
+          // the same gap between all of them, measured along the curve
+          const step = (size + sizeAt(k + 1)) / 2 + 0.6 * S;
           far += step;
-          a += (dir * step) / Math.hypot(rx * Math.sin(a), ry * Math.cos(a));
+          for (let i = 0; i < 12; i++) a += (dir * step) / 12 / Math.hypot(rx * Math.sin(a), ry * Math.cos(a));
         }
       }
     };
-    swag(ox, oy, 7, 16 * S);
+    swag(ox, oy, square ? 6 : 7, 17 * S);
     swag(-ox, -oy, 2, 9 * S);
   }
   return out.sort((a, b) => a.size - b.size);
