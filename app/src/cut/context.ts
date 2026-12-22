@@ -26,6 +26,8 @@ export interface ToolContext {
   debug?: { events: { kind: string; x: number; y: number }[] };
   rough: number;
   marginMm: number;
+  /** How far (mask px) a point lies outside the picture; set only where the look asks for a white or paper-coloured border round it. */
+  outsidePicture?: (x: number, y: number) => number;
   seed: number;
   rng: Rng;
   paper: PaperType;
