@@ -87,6 +87,9 @@ left out); below about 1 is not visible, 5 is plain to see. `scripts/raytrace-re
 | Standard, exported | 1.24 | 6.5 | 2.38 | 8.8 |
 
 - All four were first brought to the reference's white level. The first row compares like with like: the light is right.
+- What remains in the first row comes from two choices of ours. With the same two choices in Mitsuba the median difference is 0.06
+  and 0.09. (1) Light that comes through a printed sheet from behind is not tinted by the ink, so shadows under lifted printed
+  pieces are slightly too grey. (2) A lamp gives a flat sheet 1.1 % less than its stated strength.
 - Much of what is left in the three export rows is the camera curve and paper detail, which the reference does not have. They
   rank the modes; they are not the tracer's error.
 - **3D paper is as close to the reference as Ray traced is, by these numbers.** By eye it differs where light goes *through* paper:
@@ -145,6 +148,9 @@ owner's 15 % limit on uneven light and needs the owner's decision.
 - **Glue, tape and glitter are pictures, not shapes.** The app's own passes paint them, and the tracer lays them on the card as
   see-through films. They cast and receive shadows, but the highlights in them are painted for the card's light: they do not move
   when the card is tilted, and glue ridges throw no shadow.
+- Clear tape and glue look slightly yellow-brown on dark paper.
+- Not tested: films in the tilted view, duct and electrical tape, hot glue, glitter glue, exports above scale 1.
+- Ink does not tint light that comes through a printed sheet from behind (see "Against the reference").
 - The thin ghost of the back print, and paler paper at grazing angles.
 - The halftone cell size is one value for all pieces.
 - The table is Standard's own picture of it, laid flat: it receives shadows but has no relief.
@@ -206,6 +212,7 @@ the yardstick, but not worth much more work.
 | Near window and a gentler tone curve | small | flat white card is what gives the picture away most |
 | Glue ridges and tape creases as shapes in `scene3d` | medium | helps both 3D modes; team/three has begun with glue |
 | Light through thin paper in 3D paper | small to medium | its largest remaining error |
+| Ink tints light from behind: let through by the darker of the two faces | small | the tracer's largest known error |
 | Finer triangles where paper bends | small | removes the facets |
 
 **Risks**
