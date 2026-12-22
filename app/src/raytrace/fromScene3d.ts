@@ -10,6 +10,7 @@ import { isGlueMesh, type GlueMesh } from '../three/scene3d/glueMesh';
 import { hardSkin, isSoft, softSkin } from './craft';
 import { flakeSkin, inkFilm, paintedTriangles, type RtFilm } from './films';
 import { sheetMaterials } from './materials';
+import { glueMatter, tapeMatter } from './matter/table';
 import { envRadiance, luminance, type RtEnv, type RtMaterial, type RtMesh, type RtRigLight, type RtScene, type RtTexture, type V3 } from './scene';
 
 export interface AdapterOptions {
@@ -168,6 +169,7 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
     const material: RtMaterial = { color: [1, 1, 1], texture: tex(film.tex), transmit: 0, thicknessMm, roughness: 0.6, f0: 0, tooth: 0, film: { crop: film.crop, shadow } };
     // (the painted relief of tape and glue is in their colour already)
     if (film.skin) material.skin = { texture: tex(film.skin), relief: ink ? 'own' : o.tape?.has(s.layerId ?? '') ? 'tape' : 'painted', metal: s.layerId && o.tape?.get(s.layerId) === 'duct' ? DUCT_METAL : 0 };
+    if (!ink && s.layerId) material.matter = tapeMatter(o.tape?.get(s.layerId));
     if (!ink && s.layerId && o.glitter?.has(s.layerId)) {
       const [x0, , x1] = s.material.decal!.rect;
       material.skin = { texture: tex(flakeSkin(film.tex, cw * (x1 - x0))), relief: 'painted' };
@@ -240,7 +242,7 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
     }
     const glue = isGlueMesh(s.mesh) ? s.mesh : null;
     const base = { transmit: 0, thicknessMm: 0.3, tooth: 0, roughness: glue ? s.roughness ** 2 : Math.max(0.05, s.roughness), f0: ((s.ior - 1) / (s.ior + 1)) ** 2 };
-    materials.push({ ...base, color: v3(s.color), opacity: s.opacity, ...(glue && glueMaterial(glue, v3(s.color), s.opacity)) });
+    materials.push({ ...base, color: v3(s.color), opacity: s.opacity, ...(glue && { ...glueMaterial(glue, v3(s.color), s.opacity), matter: glueMatter(glue.look) }) });
     // (what a point of glue needs to know: glueUvs)
     out.push({ positions: down(s.mesh.position), normals: down(s.mesh.normal), uvs: glue ? glueUvs(glue) : undefined, indices: s.mesh.index, material: materials.length - 1 });
   }

@@ -1,0 +1,94 @@
+/**
+ * WGSL of what lies on paper and lets light through (photo quality): glue, dried or wet, and tape.
+ *
+ * A ray that meets it is mirrored by its skin, or goes in, bent, and is tinted by the way it has inside. Scattering stuff in it (milk, crepe
+ * paper, print) may send it back before it reaches the paper. Light that comes out of the paper below meets the skin from inside, and more
+ * than half of it is thrown back down: that is why paper under glue looks darker and deeper (body.ts BODY_STEP goes round until it is out).
+ * Where a tape does not touch, there is air in between and the paper stays pale.
+ */
+export const CLEAR_WGSL = /* wgsl */ `
+/** The clear matter over the paper this ray is in. on: 0 none, 1 touching, 2 with air between. film: it is a strip of tape. */
+struct Over { on: u32, p: vec3f, n: vec3f, ng: vec3f, deep: f32, ior: f32, eat: vec3f, film: bool };
+var<private> over: Over;
+/** What the ray does at the skin: 0 it is not there, 1 it went in, 2 mirrored, 3 scattered back. */
+var<private> skinN: vec3f;
+var<private> skinA: f32;
+var<private> skinHit: u32;
+fn fresnel(c: f32, eta: f32) -> f32 {   // eta: index of the side the ray is on over that of the other
+  let s2 = eta * eta * (1.0 - c * c); if (s2 >= 1.0) { return 1.0; }
+  let t = sqrt(1.0 - s2); let a = (eta * c - t) / (eta * c + t); let b = (c - eta * t) / (c + eta * t); return 0.5 * (a * a + b * b);
+}
+/** thr is multiplied by what is left. o, d: the ray, changed when it goes in. */
+fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, thr: ptr<function, vec3f>) -> u32 {
+  let ix = tris[i].mat & MAT_IX; let M = matter[ix]; let A = attrs[i]; let w = 1.0 - h.u - h.v; let m = &scn.mats[ix];
+  let ng = normalize(cross(tris[i].e1, tris[i].e2)); let nOut = normalize(A.n0 * w + A.n1 * h.u + A.n2 * h.v);
+  let uv = vec2f(A.u0, A.v0) * w + vec2f(A.u1, A.v1) * h.u + vec2f(A.u2, A.v2) * h.v;
+  // (for clear matter the row reads: kind, index, milk per mm, roughness; absorption per mm, share that touches; relief, spread, thickness)
+  let ior = M.depth; let eat = vec3f(M.relief, M.dye, M.gloss);
+  if (ng.z < 0.0) { return 0u; }   // the underside: light from the paper is dealt with from above
+  var n = nOut; let alpha = M.mat; var deep = M.sd; var milk = 0.0; var own = (*m).color; var there = 1.0; var f0 = 0.04;
+  let film = M.kind > 2.5;
+  if (!film) {
+    deep = max(uv.x, 0.0); milk = 1.0 - exp(-M.free * deep);
+    there = (*m).relief.y * ramp(0.0, 0.22, uv.y) * ramp(0.0, 0.03, deep);
+  } else {
+    let q = (uv - (*m).fibre.xy) / (*m).fibre.zw;
+    if (any(q < vec2f(0.0)) || any(q > vec2f(1.0))) { return 0u; }
+    let c = textureSampleLevel(atlas, samp, (*m).uv.xy + q * (*m).uv.zw, (*m).layer, 0.0);
+    let k = skinAt(*m, q, nOut); n = normalize(mix(nOut, k.n, M.seed)); if (n.z < 0.05) { n = nOut; }
+    milk = c.a; own = c.rgb / max(c.a, 1e-3); f0 = k.f0; there = select(0.0, 1.0, c.a > 0.004 || k.f0 > 0.002);
+  }
+  if (there <= 0.0 || walkRand() >= there) { return 0u; }
+  own = min(own, vec3f(0.97));
+  let wo = -*d; let c = clamp(dot(wo, n), 0.02, 1.0);
+  let F = select(fresnel(c, 1.0 / ior), schlick(vec3f(f0), c).x, film);
+  let q = clamp(5.0 * F, 0.1, 0.85);
+  skinN = n; skinA = alpha;
+  if (walkRand() < q) { *thr *= F / q; return 2u; }
+  *thr *= (1.0 - F) / (1.0 - q);
+  if (walkRand() < milk) { *thr *= own; return 3u; }
+  // in: bent towards the normal, and spread by what is in it
+  let eta = 1.0 / ior; let ct = sqrt(1.0 - eta * eta * (1.0 - c * c));
+  var t = eta * *d + (eta * c - ct) * n;
+  if (M.wall > 0.0) { let a = 2.0 * PI * walkRand(); let r = M.wall * sqrt(-log(1.0 - walkRand())); t += basis(ng) * vec3f(r * cos(a), r * sin(a), 0.0); }
+  t = normalize(t); if (dot(t, ng) > -0.05) { t = normalize(t - ng * (dot(t, ng) + 0.2)); }
+  let p = *o + *d * h.t; *o = p - ng * 1e-4; *d = t;
+  *thr *= exp(-eat * deep / max(0.2, -dot(t, ng)));
+  let touch = select(2u, 1u, walkRand() < M.f0);
+  if (over.on == 0u) { over = Over(touch, p, n, ng, deep, ior, eat, film); }
+  else { over.eat = (over.eat * over.deep + eat * deep) / max(over.deep + deep, 1e-4); over.deep += deep; }
+  return 1u;
+}
+`;
+
+/** In the loop over the films a ray passes, first thing: `F` is the triangle, `h` the hit. */
+export const CLEAR_MEET = /* wgsl */ `
+        if (matter[F.mat & MAT_IX].kind > 1.5) {
+          let does = meetClear(h.tri, h, &o, &d, &thr);
+          if (does > 1u) { skinHit = does; paint = vec3f(0.5); break; }
+          if (does == 1u) { h = traceRay(o, d, 1e-5, 1e29, false, NONE); } else { h = traceRay(o, d, h.t, 1e29, false, h.tri); }
+          continue;
+        }
+`;
+
+/** Once light has come out of the paper (e): is it out of the clear matter as well? If not, `again` is where it goes in again. */
+export const CLEAR_OUT = /* wgsl */ `
+fn leaveClear(e: Exit, ix: u32, thr: ptr<function, vec3f>, again: ptr<function, Exit>) -> bool {
+  if (over.on != 1u) { *thr *= exp(-over.eat * over.deep * 1.6); return true; }
+  let c = sqrt(max(1e-4, walkRand())); let way = over.deep / c;
+  *thr *= exp(-over.eat * way);
+  if (walkRand() >= fresnel(c, over.ior)) { return true; }
+  // thrown back: it lands beside
+  *thr *= exp(-over.eat * way);
+  let far = min(2.0 * over.deep * sqrt(1.0 - c * c) / c, 4.0);
+  if (far > 0.015) {
+    let a = 2.0 * PI * walkRand(); let to = e.p + (basis(e.ng) * vec3f(cos(a), sin(a), 0.0)) * far;
+    let h = solidBelow(to + e.ng * 0.05, -e.ng, 0.15);
+    if (h.tri != NONE && (tris[h.tri].mat & MAT_IX) == ix) {
+      let A = attrs[h.tri]; let w = 1.0 - h.u - h.v;
+      (*again).p = to + e.ng * (0.05 - h.t); (*again).uv = vec2f(A.u0, A.v0) * w + vec2f(A.u1, A.v1) * h.u + vec2f(A.u2, A.v2) * h.v;
+    }
+  }
+  return false;
+}
+`;

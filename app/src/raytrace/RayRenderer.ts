@@ -20,6 +20,7 @@ import { mat3Mul, mat3Translate } from '../render/glkit';
 import { SceneBuilder, type Scene3D } from '../three/scene3d';
 import { FilmReader, type RtFilm } from './films';
 import { fromScene3D, type AdapterOptions } from './fromScene3d';
+import type { Quality } from './quality';
 import { RoomBaker } from './room';
 import type { RtCamera, RtScene, RtTexture } from './scene';
 import { RayTracer } from './tracer';
@@ -348,9 +349,11 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   }
 
   /** Tape, glue, glitter and what has no shape, as the app paints them, at least as sharp as the picture. */
-  private paintFilms(scene: Scene3D, input: RenderInput, pxPerMm: number): Map<string, RtFilm> {
+  private paintFilms(scene: Scene3D, input: RenderInput, pxPerMm: number, quality: Quality = 'live'): Map<string, RtFilm> {
     const { project } = input;
-    const { light, cam } = this.sceneLight(input, scene.cardThicknessMm);
+    const { light: real, cam } = this.sceneLight(input, scene.cardThicknessMm);
+    // (in a photo the relief is lit by the photo's own light: it is painted as if the lamp hung straight above)
+    const light = quality === 'photo' ? { ...real, dir: [0, 0, 1] as [number, number, number] } : real;
     const room = light.rig!.envOn > 0.5 ? this.envFrame : null;
     return this.films.sync(scene, {
       input, light, camera: cam, noise: this.noise, fibreK: this.fibreStrength(project),

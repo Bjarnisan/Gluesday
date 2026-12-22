@@ -25,7 +25,8 @@
 export const PARAMS_BYTES = 192;
 export const LIGHT_FLOATS = 20;
 import { GLITTER_GLUE as GG } from '../three/render/markLook';
-import { BODY_BINDINGS, BODY_BOUNCE, BODY_STEP, BODY_WGSL } from './matter/body';
+import { BODY_BINDINGS, BODY_BOUNCE, BODY_START, BODY_STEP, BODY_WGSL } from './matter/body';
+import { CLEAR_MEET } from './matter/clear';
 import type { Quality } from './quality';
 import { SURFACE_WGSL } from './surface';
 
@@ -267,10 +268,10 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     var mirrored = vec3f(0.0);   // share of the ray that left a sharp reflection: it sees the room as a mirror does
     for (var b = 0u; b <= P.bounces; b++) {
       var h = traceRay(o, d, 0.0, 1e29, false, NONE);
-      var paint = vec3f(-1.0);
+${photo(BODY_START)}      var paint = vec3f(-1.0);
       for (var f = 0u; h.tri != NONE; f++) {
         let F = tris[h.tri]; if ((F.mat & FILM) == 0u) { break; }
-        let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c.a; let big = max(c.r, max(c.g, c.b));
+${photo(CLEAR_MEET)}        let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c.a; let big = max(c.r, max(c.g, c.b));
         let body = &scn.mats[F.mat & MAT_IX];
         if ((*body).relief.x > 1.5) {
           // flakes in gel: a flake or the gel's shine, or the card between them
