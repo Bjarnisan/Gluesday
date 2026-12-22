@@ -1,9 +1,10 @@
 /**
- * Cut-out lettering stays readable (normal suite): every capital and digit keeps its open notches and counters at every
- * size and level. A clumsy hand shows in HOW a notch is cut, never in whether it is there.
+ * Cut-out lettering (normal suite). From Weekend crafter down to ladder .4 every letter stays readable: a clumsy hand
+ * shows in HOW a notch is cut, never in whether it is there. Below that a small child's letters get hard to read on
+ * purpose, unevenly: at Daycare some are a struggle and others still come out, at Kindergarten only the odd one.
  *
  * A letter's "bays" are the connected parts of its convex hull that are not ink (notches and counters), eroded so that a
- * wobbly edge does not count. Every bay must stay partly open (paper cut away) after the cut.
+ * wobbly edge does not count. A bay is lost when the cut leaves almost none of it open.
  */
 import { describe, expect, it } from 'vitest';
 import type { PieceSource } from '../../build/types';
@@ -13,7 +14,7 @@ import { letteringPieces, MM, runCut } from './gateFixtures';
 
 const CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const SIZES = [10, 14, 18, 24, 30];
-const LEVELS = [0, 0.25, 0.5, 0.75, 1];
+const LEVELS = [0.4, 0.5, 0.75, 1];
 const SEEDS = [1234, 77];
 const FONT = 'snip-block';
 
@@ -130,20 +131,45 @@ function worstBay(src: PieceSource, capMm: number): number {
   return worst;
 }
 
-describe('cut-out lettering keeps its notches and counters', () => {
+/** Letters of CHARS with a lost bay, as a share. */
+async function lostShare(size: number, level: number, font = FONT): Promise<{ share: number; lost: string[] }> {
+  const lost: string[] = [];
+  let n = 0;
+  for (const seed of SEEDS) {
+    const pieces = await letteringPieces(CHARS, size, font, 'scissors', level, seed);
+    expect(pieces.length).toBe(CHARS.length);
+    n += pieces.length;
+    pieces.forEach((p, i) => {
+      const w = worstBay(p, size);
+      if (w < (level < 0.4 ? 0.2 : 0.35)) lost.push(`${CHARS[i]}@${level}/${seed}:${w.toFixed(2)}`);
+    });
+  }
+  return { share: lost.length / n, lost };
+}
+
+describe('cut-out lettering keeps its notches and counters from ladder .4 up', () => {
   for (const size of SIZES)
-    it(`${size} mm capitals and digits, all levels`, { timeout: 120_000 }, async () => {
+    it(`${size} mm capitals and digits`, { timeout: 120_000 }, async () => {
       const bad: string[] = [];
-      for (const level of LEVELS)
-        for (const seed of SEEDS) {
-          const pieces = await letteringPieces(CHARS, size, FONT, 'scissors', level, seed);
-          expect(pieces.length).toBe(CHARS.length);
-          pieces.forEach((p, i) => {
-            const w = worstBay(p, size);
-            // (a Daycare hole is small and off centre but there; a neater hand keeps more of it)
-            if (w < (level < 0.25 ? 0.2 : 0.35)) bad.push(`${CHARS[i]}@${level}/${seed}:${w.toFixed(2)}`);
-          });
-        }
+      for (const level of LEVELS) bad.push(...(await lostShare(size, level)).lost);
       expect(bad).toEqual([]);
+    });
+
+  // (headline is cut with a .5 mm margin, which by itself shuts the narrowest apertures)
+  it('other cut fonts at Weekend crafter', { timeout: 120_000 }, async () => {
+    const bad: string[] = [];
+    for (const font of ['kinder-wobble', 'pinked-block']) bad.push(...(await lostShare(18, 0.5, font)).lost.map((x) => `${font} ${x}`));
+    expect(bad).toEqual([]);
+  });
+});
+
+describe("a small child's lettering is hard to read, unevenly", () => {
+  for (const size of SIZES)
+    it(`${size} mm: many letters lost at Daycare, few at Kindergarten`, { timeout: 120_000 }, async () => {
+      const daycare = (await lostShare(size, 0)).share, kinder = (await lostShare(size, 0.25)).share;
+      expect(daycare).toBeGreaterThan(0.15);
+      expect(daycare).toBeLessThan(0.8);
+      expect(kinder).toBeLessThan(0.3);
+      expect(kinder).toBeLessThan(daycare);
     });
 });

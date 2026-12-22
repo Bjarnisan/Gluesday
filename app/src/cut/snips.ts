@@ -1196,9 +1196,9 @@ export function executeRing(o: ExecOpts): ExecRing {
       X, Y, NX, NY, U, corner, pxPerMm: mm, seed: o.seed,
       // a small loop is snipped round in short straight strokes
       strokeMm: hole ? Math.min(p.traceStroke, P / 7) : p.traceStroke,
-      sigmaMm: (lettering ? 0.4 : 1) * (hole ? Math.min(0.7 * p.traceSigma, 0.06 * holeRmm) : p.traceSigma * sizeK),
+      sigmaMm: (lettering ? 0.4 + 5 * Math.max(0, 0.4 - p.ladder) : 1) * (hole ? Math.min(0.7 * p.traceSigma, 0.06 * holeRmm) : p.traceSigma * sizeK),
       // (a drawn line under the blade is followed closely; a margin is judged by eye and wanders)
-      flat: (lettering ? 0.4 : 1) * (hole ? Math.min(0.42, 1.4 * p.traceFlat) : p.traceFlat),
+      flat: (lettering ? 0.4 + 5 * Math.max(0, 0.4 - p.ladder) : 1) * (hole ? Math.min(0.42, 1.4 * p.traceFlat) : p.traceFlat),
       minStrokes: hole ? 6 : 5,
     });
   }
@@ -1866,7 +1866,8 @@ export function executeRing(o: ExecOpts): ExecRing {
     }
   }
   // (a lip folded over a thin letter stroke reads as a bite out of the letter: pictures and shapes only)
-  if (p.lipPer100 > 0 && !lettering) {
+  // (a small child's letters keep them: unreadable there is believable)
+  if (p.lipPer100 > 0 && (!lettering || p.ladder < 0.25)) {
     const sL = hash32(o.seed, S_LIP);
     const cells = Math.ceil(P / 50);
     for (let c = 0; c < cells; c++) {
