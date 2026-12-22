@@ -36,6 +36,8 @@ export interface DeskPaper {
   c?: RGB | RGB[];
   /** The photo printed on it: asset id, crop in source px, and the printed size in mm (centred on the piece's frame). */
   pic?: { a: ID; crop: [number, number, number, number]; w: number; h: number };
+  /** It shows its own colour and no print: a tear has only a barely paler rim (absent = only on a dyed sheet). */
+  own?: true;
   /** Grain angle in the piece's frame, radians (absent = 0). */
   g?: number;
 }

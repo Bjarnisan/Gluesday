@@ -5,6 +5,7 @@
  *
  * It decides nothing about what lies where; a WebGL pass in the renderer can take its place behind the same interface.
  */
+import { dyedRim } from '../../cut/tornLine';
 import { getPaperType } from '../../model/papers';
 import type { GlueTypeId, ID, RGB, TapeKind } from '../../model/types';
 import { hashSeed, mulberry32 } from '../../util/random';
@@ -461,8 +462,10 @@ export class DeskPaint2D implements DeskPainter {
     };
     /** The bare lip of a tear: on one face only. */
     const lip = (which: 'cut' | 'rip', top: boolean): void => {
-      const w = t.tearCoreMm * (top ? 1 : 0.28);
-      const core = t.dyedThrough ? mix(colour, '#ffffff', 0.24) : t.coreColor;
+      // (as wide as on the card; a piece in its own colour has the same narrow, barely paler rim as there)
+      const own = s.paper.own || (t.dyedThrough && !s.paper.pic);
+      const w = t.tearCoreMm * (top ? 1 : 0.28) * (own ? 0.35 : 0.55);
+      const core = own ? `#${dyedRim(rgbOf(colour).map((v) => v * 255) as [number, number, number]).map((v) => v.toString(16).padStart(2, '0')).join('')}` : t.coreColor;
       strip(which, w * 1.2, lit(core, rgb, 0.93), 0.5);
       strip(which, w * 0.75, lit(core, rgb, 1.03), 0.9);
     };

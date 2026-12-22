@@ -3,8 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { keptPieces } from '../../build/keptPiece';
 import type { BuiltPiece } from '../../build/types';
 import { createProject, createShapeLayer } from '../../model/factory';
+import { resolveLook } from '../../model/look';
+import { getPaperType } from '../../model/papers';
 import { normalizeFromDesk } from '../../model/fromDesk';
 import type { Project } from '../../model/types';
+import PIECE_SHADER from '../../render/shaders/piece.ts?raw';
 import { tearOf } from '../../fx/tear';
 import { normalizeProject } from '../../project/zip';
 import { putBackScrap, takeable } from '../putBack';
@@ -86,17 +89,48 @@ describe('putting a thrown-away piece back', () => {
     expect(normalizeFromDesk({ v: 1, keep: [[0, 0, Number.NaN, 1, 2, 2]] })).toBeUndefined();
   });
 
-  it('cuts the built piece to the kept part and shows bare paper along the tear', () => {
-    const w = 40, h = 20;
+  /** A square of paper, 30 mm, of which the left 20 mm are kept: torn along x = 20 mm, cut everywhere else. */
+  function half(printMode: 'photo' | 'silhouette') {
+    const k = 8, w = 30 * k, h = 30 * k;
     const fields = new Float32Array(w * h * 4);
-    for (let k = 0; k < w * h; k++) fields[4 * k] = 3;
-    const piece = { key: 'main', x: 0, y: 0, width: w, height: h, pad: 4, albedo: { width: w, height: h, data: new Uint8ClampedArray(w * h * 4).fill(200) }, fields, glue: null, rings: [], version: 'v' } as unknown as BuiltPiece;
-    const [out] = keptPieces([piece], { map: { v: 1, keep: [[0, 0, 20, 0, 20, 20, 0, 20]], torn: [[20, 0, 20, 20]] }, buildScale: 1, pxPerMm: 4, tag: 't' });
-    const at = (x: number, y: number) => 4 * (y * w + x);
-    expect(out.fields[at(5, 10)]).toBeGreaterThan(0);
-    expect(out.fields[at(30, 10)]).toBeLessThan(0);
-    expect(out.fields[at(19, 10) + 1]).toBeLessThan(-23); // (outside the printed skin)
-    expect(Math.max(...out.rings.flat().map((p) => p[0]))).toBeLessThan(22);
-    expect(out.version).not.toBe('v');
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) fields[4 * (y * w + x)] = Math.min(x, y, w - x, h - y) - 4;
+    const p = createProject();
+    const look = resolveLook(p, createShapeLayer(p, 'rect'));
+    const piece = { key: 'main', x: 0, y: 0, width: w, height: h, pad: 4, albedo: { width: w, height: h, data: new Uint8ClampedArray(w * h * 4).fill(200) }, fields, glue: null, rings: [], version: 'v', paper: getPaperType('construction'), look: { ...look, paper: { ...look.paper, printMode } } } as unknown as BuiltPiece;
+    const [out] = keptPieces([piece], { map: { v: 1, keep: [[0, 0, 160, 0, 160, 240, 0, 240]], torn: [[160, 0, 160, 240]] }, buildScale: 1, pxPerMm: k, tag: 't' });
+    return { out, k, w, g: (x: number, y: number) => out.fields[4 * (y * w + x) + 1], d: (x: number, y: number) => out.fields[4 * (y * w + x)] };
+  }
+  /** Along the run at column x0: how far (px) from the outline the printed skin ends, row by row. */
+  const band = (t: ReturnType<typeof half>) =>
+    Array.from({ length: 160 }, (_, i) => {
+      const y = 40 + i;
+      let x = 200;
+      while (x > 0 && t.d(x, y) <= 0) x--; // the outline
+      let n = 0;
+      while (n < 40 && t.g(x - n, y) < -0.5 && t.g(x - n, y) + 24 <= 0) n++; // past the skin: bare paper
+      return { x, n };
+    });
+
+  it('shows the core along the torn run and nothing of it along a cut one', () => {
+    const t = half('photo');
+    const rows = band(t);
+    expect(rows.reduce((a, r) => a + r.n, 0) / rows.length).toBeGreaterThan(1.5); // px of bare paper, 0.2 mm
+    for (let y = 40; y < 200; y++) expect(t.g(5, y)).toBe(0); // (the cut edge on the far side: no second line)
+    // and the outline is frayed, not ruled
+    const xs = rows.map((r) => r.x);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(2);
+    expect(t.d(5, 100)).toBe(1);
+    expect(t.out.version).not.toBe('v');
+    expect(t.d(230, 100)).toBeLessThan(0);
+  });
+
+  it('gives a dyed sheet the narrow rim of its own tear cut', () => {
+    const mean = (t: ReturnType<typeof half>) => band(t).reduce((a, r) => a + r.n, 0) / 160;
+    expect(mean(half('silhouette'))).toBeLessThan(mean(half('photo')));
+  });
+
+  it('is drawn as torn by the piece shader, whatever cut the rest of the piece', () => {
+    expect(PIECE_SHADER).toContain('torn = torn || (!card && F.g < -0.5);');
+    expect(PIECE_SHADER).toContain('cutEdge(torn ? 2 : u_tool,');
   });
 });

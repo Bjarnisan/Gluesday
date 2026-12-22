@@ -210,6 +210,31 @@ export function coreGap(o: CoreGapInput): CoreGap {
 }
 
 /**
+ * Whether a piece shows its own colour and no print (the piece shader's `dyedLook`): a tear then has only a narrow, barely
+ * paler rim, whatever sheet it is. `mode`: the look's print mode; `fallback`: what 'auto' means on its paper.
+ */
+export const showsOwnColour = (mode: string | undefined, fallback: string): boolean => {
+  const m = mode === undefined || mode === 'auto' ? fallback : mode;
+  return m === 'none' || m === 'posterize' || m === 'silhouette';
+};
+
+/**
+ * The rim of a tear on a sheet that is dyed through, as the piece shader draws it (render/shaders/piece.ts, dyedLook): the
+ * sheet's own colour, a little duller and lighter where the loose fibres scatter. For what paints without the shader (the
+ * desk's scraps and the delete animation). Colour in and out: 0..255.
+ */
+export function dyedRim(rgb: readonly [number, number, number]): [number, number, number] {
+  const lin = rgb.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+  const luma = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+  const t = Math.min(1, luma / 0.2), k = 0.45 + 0.55 * t * t * (3 - 2 * t);
+  return lin.map((c) => {
+    const dull = c + (luma - c) * 0.12;
+    const v = c + (dull + (1 - dull) * 0.09 - c) * k;
+    return Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055));
+  }) as [number, number, number];
+}
+
+/**
  * How ragged the fine edge is by direction (mean about 1): `across` = |sin| of the angle between the edge and the grain, `ratio` =
  * PaperGrain.tearRatio. Fibres that lie across the tear are pulled out whole, fibres along it part cleanly; across : along =
  * sqrt(ratio), 1.6 : 1 on newspaper and 1.1 : 1 on office paper.
