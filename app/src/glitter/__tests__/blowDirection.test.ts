@@ -50,12 +50,12 @@ const REPINNED: Record<string, string> = {
   'piece 1 normal': '4ec74941',
   'piece 1 hard': 'e2609292',
   // Re-pinned 22 Dec 2026: flakes that come down close together now clump (skill cohesion). God-like (1) has none and is unchanged.
-  'glue 0 normal': '98b513a2',
-  'glue 0.5 gentle': '10fd3776',
-  'glue 0.5 hard': 'f6254bf6',
-  'glue 0.5 normal': '9bfd1496',
-  'piece 0 normal': '89d9abf1',
-  'piece 0.5 normal': 'f5cbd4f8',
+  'glue 0 normal': '875c9d61',
+  'glue 0.5 gentle': '9de5e27a',
+  'glue 0.5 hard': '51b3d766',
+  'glue 0.5 normal': '42188e42',
+  'piece 0 normal': '6b0be684',
+  'piece 0.5 normal': '79e55d',
 };
 
 describe('the top direction is the blow it always was', () => {

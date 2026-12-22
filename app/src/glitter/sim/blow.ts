@@ -755,9 +755,9 @@ export class BlowJob implements SimJob {
     let j = Math.min(lat.h - 1, Math.floor(y / p));
     const co = this.p.effects.cohesion ?? 0;
     if (co > 0 && !lat.data[j * lat.w + i] && draw(fh, 900) < co) {
-      const start = Math.floor(draw(fh, 901) * 8);
-      for (let t = 0; t < 8; t++) {
-        const [di, dj] = AROUND[(start + t) % 8];
+      const start = fh >>> 29;
+      for (let t = 0; t < 3; t++) {
+        const [di, dj] = AROUND[(start + 3 * t) & 7];
         const ni = i + 2 * di;
         const nj = j + 2 * dj;
         if (ni < 0 || nj < 0 || ni >= lat.w || nj >= lat.h || !lat.data[nj * lat.w + ni] || lat.data[(j + dj) * lat.w + i + di]) continue;
