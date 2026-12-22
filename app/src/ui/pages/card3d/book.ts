@@ -244,7 +244,8 @@ function carry(b: Book, pose: Pose): (p: V3, n: V3) => void {
       p[1] += (Hc / 2) * stand;
     } else {
       // a tent: the fold on top, both free edges on the table
-      const r = -(Math.PI - pose.theta / 2) * stand;
+      // (the resting panel ends half the opening off the upright, so the other one stands as steep on its side)
+      const r = (-(Math.PI + pose.theta) / 2) * stand;
       spin(p, 0, 2, Wc, b.t, r);
       spin(n, 0, 2, 0, 0, r);
     }

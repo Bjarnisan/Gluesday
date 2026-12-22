@@ -195,17 +195,8 @@ export function stand(project: Project, card: FoldedCard, shot: CardShot, lampAz
   const loose = up && shot.angle === undefined ? LOOSE * (2 * (hashSeed(project.id, 'put down') / 4294967296) - 1) : 0;
   const theta = opened(reachOf(project, b), (shot.angle ?? nominalTarget(shot.pose, fold)) + loose);
   const placed = placedPages(b, { theta, lag: 0, stand: up ? 1 : 0, flip: 0 });
-  // (the book's tent has its fold right above the middle of its feet only when it is open at a right angle: book.ts carry)
-  const askew = up && fold === 'top' ? theta - Math.PI / 2 : 0, ca = Math.cos(askew), sa = Math.sin(askew);
-  const map = (page: PageId): Map3 => {
-    const f = placed(page);
-    return !askew ? f : (x, y, z, nx, ny, nz, p, n) => {
-      f(x, y, z, nx, ny, nz, p, n);
-      for (const v of [p, n]) [v[1], v[2]] = [ca * v[1] - sa * v[2], sa * v[1] + ca * v[2]];
-    };
-  };
   const raw = pagesOf((page): Map3 => {
-    const f = map(page), lift = liftOf(b, page), { now, gentle } = lift;
+    const f = placed(page), lift = liftOf(b, page), { now, gentle } = lift;
     return (x, y, z, nx, ny, nz, p, n) => {
       const h = lift(x, y, z);
       if (now && gentle) {

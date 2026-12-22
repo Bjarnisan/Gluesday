@@ -383,9 +383,6 @@ Not yet: doors and other moving parts (photographed shut, also when somebody wor
 calendar. The window says so in a sentence (`notYet` in `photo/job.ts`). There is no quick sketch of a standing card: the frame shows a
 spinner until the first small picture.
 
-Known in 3D paper, not changed: `carry()` in `book.ts` sets a tent upright exactly only at a right angle; at others its back edge hangs over
-the table. The photo corrects this for itself (`askew` in `stand`).
-
 ### Photo quality: paper as a body
 
 Only in photo quality (`RayTracer.create('photo')`); the live shader has nothing of it. All of it is in `raytrace/matter/`.
