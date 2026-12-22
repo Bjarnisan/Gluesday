@@ -20,6 +20,7 @@ import { useMenuUi } from './menuStore';
 import * as A from './actions';
 import { ARRANGE_HINT, arrangeCard, canArrange } from '../../state/arrange';
 import { EDIT_MODES, EDIT_MODE_NAME, EDIT_MODE_TIP } from '../../state/mode';
+import { useRenderMode } from '../../state/renderMode';
 import { cardMode } from '../panels/holdState';
 import { startCardFromPhoto } from '../dialogs/photoStart';
 import { useToolPrefs } from '../panels/toolPrefs';
@@ -29,6 +30,9 @@ import { AiStatusDialog } from '../dialogs/AiStatusDialog';
 import { useInterfaceLevel } from '../level/useInterfaceLevel';
 import { LevelSwitch } from '../level/LevelSwitch';
 import { useAppLookMenuItem } from '../craft/craftMenu';
+import { openQuick } from '../../quick/entry';
+import { QuickLink } from '../../quick/QuickLink';
+import { T as QUICK_TEXT } from '../../quick/text';
 import './menus.css';
 import { motionMenuItems } from './motionItems';
 import { useMotionSettings } from '../../fx/settings';
@@ -59,6 +63,10 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
   const cutLines = useStore((s) => s.ui.showCutLines);
   const renderOn = useStore((s) => s.ui.renderOn);
   const handCursors = useToolPrefs((s) => s.handCursors);
+  const rendererWanted = useRenderMode((s) => s.wanted);
+  const canOrbit = useRenderMode((s) => s.status.canOrbit);
+  const tilted = useRenderMode((s) => !!s.orbit);
+  const rendererProblems = useRenderMode((s) => s.problems);
   const desk = useStore((s) => s.project.desk);
   const opening = useStore((s) => s.project.opening);
   const motion = useMotionSettings();
@@ -68,6 +76,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
     case 'file':
       return [
         { id: 'new', label: 'New card…', icon: 'file', accel: 'Ctrl+Alt+N', action: A.newProject },
+        { id: 'quick', label: QUICK_TEXT.menu, icon: 'magic', action: () => void openQuick(), hint: QUICK_TEXT.menuHint },
         { id: 'newphoto', label: 'New card from my own photo…', icon: 'image', action: () => void startCardFromPhoto(), hint: 'A new card the shape of your photo, with the photo printed on it. You can crop it.' },
         { id: 'open', label: 'Open…', icon: 'open', accel: 'Ctrl+O', action: A.openProjectDialog, hint: 'Open a card saved in the projects folder' },
         { id: 'sep1', label: '', separator: true },
@@ -80,8 +89,8 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'import', label: 'Import photos…', icon: 'image', accel: 'Ctrl+I', action: () => void A.importPhotos() },
         // there is no Add menu: Add sticker sits with the other things that bring something onto the card (same at every level)
         { id: 'sticker', label: 'Add sticker', icon: 'shape', action: () => void A.addSticker(), hint: 'A die-cut sticker with a white border (Add > Sticker)' },
-        { id: 'export', label: 'Export image…', icon: 'export', accel: 'Ctrl+E', action: A.exportImage, hint: 'A picture file (PNG or JPEG) to keep, send or take to a print shop' },
-        { id: 'print', label: 'Print…', icon: 'file', accel: 'Ctrl+P', action: () => void A.print(), hint: 'Print the card on your own printer, at its real size' },
+        { id: 'export', label: 'Save or send…', icon: 'export', accel: 'Ctrl+E', action: A.exportImage, hint: 'A picture, a PDF or a film: to keep, send, post or print' },
+        { id: 'print', label: 'Print…', icon: 'file', accel: 'Ctrl+P', action: A.print, hint: 'Print the card on your own printer: flat, folded or as a cut-out kit' },
       ];
     case 'edit': {
       // (the labels are shown as the steps wrote them: "Undo Group 2 pieces", "Undo Hide group “Sleigh”": no lower-casing, which
@@ -169,6 +178,8 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         A.handCursorsMenuItem(handCursors),
         appLook,
         ...motionMenuItems(motion),
+        { id: 'sepr', label: '', separator: true },
+        ...A.rendererMenuItems({ wanted: rendererWanted, canOrbit, tilted, problems: rendererProblems }),
         { id: 'sep', label: '', separator: true },
         { id: 'fit', label: 'Fit card', icon: 'fit', accel: 'Ctrl+0', action: A.zoomFit },
         wholeDeskItem({ desk }),
@@ -447,10 +458,11 @@ export function MenuBar() {
       <div className="pk-quick">
         {/* Simple / All settings: always on screen, never squeezed (the card name gives way first) */}
         <LevelSwitch />
+        <QuickLink />
         <IconButton icon="undo" label="Undo (Ctrl+Z)" size="sm" onClick={A.undo} disabled={!canUndo} />
         <IconButton icon="redo" label="Redo (Ctrl+Y)" size="sm" onClick={A.redo} disabled={!canRedo} />
         <IconButton icon="save" label="Save (Ctrl+S)" size="sm" onClick={() => void A.save()} />
-        <IconButton icon="export" label="Export image (Ctrl+E)" size="sm" onClick={A.exportImage} />
+        <IconButton icon="export" label="Save or send (Ctrl+E)" size="sm" onClick={A.exportImage} />
       </div>
       {local === 'ai-status' && createPortal(<AiStatusDialog />, document.body)}
     </div>

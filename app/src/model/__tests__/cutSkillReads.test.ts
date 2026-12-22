@@ -53,17 +53,24 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   // handwriting and drawing: the hand (fonts/handwriting, build/marks) is calibrated on the ladder itself
   'build/written.ts': /skill:\s*look\.cut\.skill\s*,/,
   'ui/panels/WrittenProps.tsx': /const skill = effectiveLook\(project, layer\)\.cut\.skill;/,
+  'ui/viewport/DrawSurface.tsx': /const skill = resolveLook\(p, layer, getStyle\(p\.styleId\)\)\.cut\.skill;/,
   // mirrored letters are a matter of the ladder level (none from Weekend crafter up)
   'fonts/layout.ts': /mirrorChance\(env\.ctx\.look\.cut\.skill\)/,
   // wet glue: wetSkillMult takes the ladder value (Daycare 0 .. God-like 1) and maps it to 1.5x .. 0.5x
   // (pressBubbleShow reads the ladder skill on purpose: beyondHumanScale converts it itself and (1 - skill) is the plain 0..1 clumsiness)
-  'glue/glueMap.ts': /wetSkillMult\(look\.cut\.skill\)|beyondHumanScale\(look\.cut\.skill\)|skill: args\.look\.cut\.skill,/, // last: PaintArgs.skill, a deliberate raw ladder pass-through (painters.ts physicsOf -> beyondPhysicsScale)
+  // the overlay cache key only tells hands apart
+  'glue/gluePass.ts': /piece\.look\.cut\.skill\}\|/,
+  'glue/glueMap.ts': /wetSkillMult\(look\.cut\.skill\)|beyondHumanScale\(look\.cut\.skill\)|(curlHand|slip)\(look\.cut\.skill|skill: args\.look\.cut\.skill,/, // curlHand / slip: the task curves (model/skillTasks) take the ladder;  // last: PaintArgs.skill, a deliberate raw ladder pass-through (painters.ts physicsOf -> beyondPhysicsScale)
   // snowflake: the ladder value feeds beyondHumanScale / beyondPhysicsScale (God-like: no layer slip, scissors limit x.75)
   'build/shapes.ts': /const ladder = look\.cut\.skill;/,
   // delete motion: OutcomeInput.skill is the ladder value (tugRisk takes the ladder; care = the ladder less the mood)
   // the craft box: the ladder value sets how neatly a thing is glued and sewn (craftbox/model craftSkill)
   'craftbox/model.ts': /return layer\.look\.cut\?\.skill \?\?/,
   'fx/director.ts': /skill:\s*look\.cut\.skill\s*,/,
+  // the making-of film: below Master (.75 on the ladder) one letter is laid crooked and nudged
+  'film/film.ts': /resolveLook\(final, first\)\.cut\.skill < 0\.75;/,
+  // the 3D sheet's thickness: thicknessFor takes the ladder value (render/thickness.ts, beyondPhysicsScale)
+  'three/scene3d/build.ts': /thicknessFor\(paper, look\.cut\.skill,/,
   // the piece defaults only show, compare and store ladder values (the style's own skill for display; skip a no-op)
   'model/pieceDefaults.ts': /(\?\? s\.look\.cut\.skill;|d\.skill !== look\.cut\.skill)/,
 };

@@ -12,7 +12,7 @@
  * imported everywhere; new files are always written as `.gluesday` / format 'gluesday'.
  */
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
-import type { AssetMeta, CraftKind, CraftLayer, ID, Layer, PhotoAdjust, Project } from '../model/types';
+import type { AssetMeta, CraftKind, CraftLayer, ID, Layer, PhotoAdjust, Project, ShapeKind } from '../model/types';
 import { CRAFT_DEFAULTS, CRAFT_KINDS } from '../craftbox/model';
 import { normalizeAdjust } from '../color/adjust';
 import { wrapGrainAngle } from '../model/grain';
@@ -292,11 +292,19 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     if (typeof v === 'number' && Number.isFinite(v)) glue.pressing = Math.min(1, Math.max(0, v));
     else delete glue.pressing;
   }
+  if (glue && glue.wet !== undefined && glue.wet !== true) delete glue.wet;
+  if (l.wet !== undefined && !(layer.kind === 'glue' && l.wet === true)) delete l.wet;
   const paper = isObj(l.look) && isObj((l.look as Record<string, unknown>).paper) ? ((l.look as Record<string, unknown>).paper as Record<string, unknown>) : undefined;
   if (paper && paper.inkBleed !== undefined) {
     const v = paper.inkBleed;
     if (typeof v === 'number' && Number.isFinite(v)) paper.inkBleed = Math.min(1, Math.max(0, v));
     else delete paper.inkBleed;
+  }
+  // the hand that laid a tape strip or squeezed a glue smear (skill ladder value): a bad value is dropped (= the project's default)
+  if (l.laid !== undefined) {
+    const v = l.laid;
+    if ((layer.kind === 'glue' || layer.kind === 'tape') && isObj(v) && v.v === 1 && typeof v.skill === 'number' && Number.isFinite(v.skill)) l.laid = { v: 1, skill: Math.min(1, Math.max(0, v.skill)) };
+    else delete l.laid;
   }
   if (l.sticker !== undefined) {
     const s = canBeSticker(layer.kind) ? normalizeSticker(l.sticker) : undefined;
@@ -362,6 +370,9 @@ export function normalizeProject(json: unknown, warnings: string[] = []): Projec
     if (typeof json.finish.paperTexture !== 'number') p.finish.paperTexture = 1; // old file: calibrated texture
   }
 
+  // the quick card's own note: kept as it is; quick/meta.ts reads it and trusts nothing in it
+  if (isObj(json.quick) && json.quick.v === 1) p.quick = json.quick as { v: number };
+
   if (isObj(json.assets)) {
     for (const [id, m] of Object.entries(json.assets)) {
       if (!isObj(m)) continue;
@@ -422,6 +433,8 @@ export function normalizeProject(json: unknown, warnings: string[] = []): Projec
     } as unknown as Layer;
     sanitizeLayerOptionals(layer);
     if (layer.kind === 'craft') sanitizeCraft(layer);
+    // a shape this version does not have (the removed second gift shape among them) opens as the gift
+    if (layer.kind === 'shape' && !Object.prototype.hasOwnProperty.call(SHAPE_KINDS, layer.shape)) layer.shape = 'gift';
     // glitter: clamped on the ASSEMBLED layer (the spread above lets the raw fields override kindDefaults), after
     // p.assets is filled, so a deposit the file does not describe is dropped
     p.layers.push(layer.kind === 'glitter' ? normalizeGlitterLayer(layer, p.assets) : layer);
@@ -483,6 +496,14 @@ function readOpening(p: Project, json: Record<string, unknown>, raw: Record<stri
   }
   return { v: OPENING_VERSION, fold: raw.fold === 'top' ? 'top' : 'side', open, parked };
 }
+
+/** Every shape there is (the type checker keeps this list whole). */
+const SHAPE_KINDS: Record<ShapeKind, true> = {
+  rect: true, circle: true, star: true, heart: true, tree: true, snowflake: true, ornament: true, stocking: true, bell: true,
+  'candy-cane': true, gift: true, moon: true, polygon: true, balloon: true, cake: true, flower: true, leaf: true, egg: true,
+  rabbit: true, pumpkin: true, bat: true, sun: true, cloud: true, house: true, bird: true, boat: true, 'star-hole': true,
+  crescent: true, lantern: true, diya: true, mortarboard: true, dreidel: true, hanukkiah: true,
+};
 
 /** Kind-specific fields a layer of this kind needs (used to fill gaps in old/partial files). */
 function kindDefaults(p: Project, raw: Record<string, unknown>): Record<string, unknown> {

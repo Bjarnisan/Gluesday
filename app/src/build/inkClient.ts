@@ -1,20 +1,74 @@
 /**
  * Asks the ink worker to write. Where there are no workers (tests), or the worker fails, the same function runs here.
+ * A message that takes a while is pencilled in first: `useSketch` holds its strokes until the ink is there.
  */
+import { create } from 'zustand';
 import { runInk, type InkJob, type InkResult } from './inkRun';
+
+export interface Sketch {
+  color: string;
+  /** [x, y, ...] in layer-local mm. */
+  points: number[][];
+}
+
+/** Layer id -> the pencil lines to show while its ink is being drawn. */
+export const useSketch = create<Record<string, Sketch[]>>(() => ({}));
+
+/** A quick job shows nothing: the ink is there before a sketch would be seen. */
+const SKETCH_AFTER_MS = 250;
+
+interface Waiting {
+  resolve: (i: InkResult) => void;
+  reject: (e: Error) => void;
+  layer?: string;
+  timer?: ReturnType<typeof setTimeout>;
+  /** What this job pencilled in. */
+  key?: string;
+}
 
 let worker: Worker | null = null;
 let broken = false;
 let nextId = 0;
-const waiting = new Map<number, { resolve: (i: InkResult) => void; reject: (e: Error) => void }>();
+const waiting = new Map<number, Waiting>();
+/** Per layer: the job whose sketch is up, and what has already been inked (a second, softer render adds nothing). */
+const shown = new Map<string, number>();
+const inked = new Map<string, string>();
+
+function settle(id: number): Waiting | undefined {
+  const w = waiting.get(id);
+  waiting.delete(id);
+  if (!w?.layer) return w;
+  clearTimeout(w.timer);
+  if (w.key) inked.set(w.layer, w.key);
+  if (shown.get(w.layer) === id) {
+    shown.delete(w.layer);
+    const rest = { ...useSketch.getState() };
+    delete rest[w.layer];
+    useSketch.setState(rest, true);
+  }
+  return w;
+}
 
 function start(): Worker | null {
   if (worker || broken || typeof Worker === 'undefined') return worker;
   try {
     worker = new Worker(new URL('./inkWorker.ts', import.meta.url), { type: 'module' });
-    worker.onmessage = ({ data }: MessageEvent<{ id: number; ink?: InkResult; error?: string }>) => {
-      const w = waiting.get(data.id);
-      waiting.delete(data.id);
+    worker.onmessage = ({ data }: MessageEvent<{ id: number; ink?: InkResult; sketch?: Sketch[]; error?: string }>) => {
+      const { id, sketch } = data;
+      if (sketch) {
+        const w = waiting.get(id);
+        if (w?.layer) {
+          const layer = w.layer;
+          w.key = JSON.stringify(sketch);
+          if (inked.get(layer) !== w.key)
+            w.timer = setTimeout(() => {
+              shown.set(layer, id);
+              useSketch.setState({ [layer]: sketch });
+            }, SKETCH_AFTER_MS);
+        }
+        return;
+      }
+      const w = settle(id);
       if (data.ink) w?.resolve(data.ink);
       else w?.reject(new Error(data.error));
     };
@@ -22,8 +76,7 @@ function start(): Worker | null {
       broken = true;
       worker?.terminate();
       worker = null;
-      for (const w of waiting.values()) w.reject(new Error('ink worker failed'));
-      waiting.clear();
+      for (const id of [...waiting.keys()]) settle(id)?.reject(new Error('ink worker failed'));
     };
   } catch {
     broken = true;
@@ -31,13 +84,14 @@ function start(): Worker | null {
   return worker;
 }
 
-export async function inkOffThread(job: InkJob): Promise<InkResult> {
+/** `layer`: whose sketch to show meanwhile (written messages only). */
+export async function inkOffThread(job: InkJob, layer?: string): Promise<InkResult> {
   const w = start();
   if (!w) return runInk(job);
   const id = ++nextId;
   try {
     return await new Promise<InkResult>((resolve, reject) => {
-      waiting.set(id, { resolve, reject });
+      waiting.set(id, { resolve, reject, layer });
       w.postMessage({ id, job });
     });
   } catch (e) {

@@ -1,6 +1,6 @@
 # Minimal version: pick an occasion, get a finished card
 
-Status: a spec. No app code is written. The pictures of screens are mock-ups. The cards in them are real renders by the existing app, made with the rules below by a prototype script (`docs/mockups/minimal/sample-cards.mjs`).
+Status: approved by the owner on 22 Dec 2026 and being built (answers and changes: section 12). This text is the plan; no app code was written when it was made. The pictures of screens are mock-ups. The cards in them are real renders by the existing app, made with the rules below by a prototype script (`docs/mockups/minimal/sample-cards.mjs`).
 
 Owner's request: "a minimum version where I want as little choice as possible. Just good defaults depending on theme and skill level picked".
 
@@ -541,23 +541,51 @@ Not tried at all: landscape cards, several photos, faces, square photos, the pri
 
 ---
 
-## 12. Questions for the owner
+## 12. The owner's answers (22 Dec 2026)
 
-1. **What opens first?** (a) The minimal version, with "Full Gluesday" one click away; the app remembers which one was used last. (b) Today's start, with the minimal version as one large button. (c) A question at the first start.
-   *Recommended: (a).* The person who needs it most is the one who would not find it.
-2. **Card size?** (a) 5 x 7 in for all. (b) A6 (105 x 148 mm) in Europe, 5 x 7 in elsewhere. (c) Ask when printing.
-   *Recommended: (a) now.* All places are drawn for it. A6 has nearly the same proportions and can follow.
-3. **Where is skill chosen?** (a) Beside the finished card, Weekend crafter already chosen. (b) On the first screen, together with the theme.
-   *Recommended: (a).* The effect is seen on one's own card, and it can be ignored.
-4. **May Daycare words be unreadable here too?** (a) Yes, as in the full app. (b) Messy, but always readable. (c) As (a), and the words are also printed small on the card.
-   *Recommended: (a).* It is chosen on purpose and seen at once. The first card is always Weekend crafter.
-5. **Capital letters?** (a) All capitals from Weekend crafter up. (b) As typed.
-   *Recommended: (a).* Small letters grow by about half. The cost: a person who types "Ella" sees "ELLA".
-6. **Which themes?** (a) The ten here. (b) Replace "Just because" with 17 May. (c) Fewer, six.
-   *Recommended: (a),* and 17 May as the first addition, shown in first place in May.
+| Question | Answer |
+|---|---|
+| What opens first? | **Ask the first time**: one question at the first start, quick card or full app. After that the program opens the one used last. |
+| Card size? | 5 x 7 in. Shown as the default on the plan; no objection. |
+| Where is skill chosen? | Beside the finished card, Weekend crafter already chosen. Shown as the default on the plan; no objection. |
+| May Daycare words be unreadable here too? | **Yes, the same as today.** |
+| Capital letters? | **Capitals** from Weekend crafter up. |
+| Which themes? | **These ten, and 17 May next.** (Built.) |
 
----
+### What changed in the plan when it was built
 
+These win over the text above where they disagree.
+
+- **Layouts** come from `model/compositionRecipes.ts` and `model/compose.ts` (docs/research/COMPOSITION.md), not from the five layouts in section 6. They differ by skill, which was the weak point of the samples.
+- **Colours, motifs and greetings** come from `model/occasions.ts` (docs/research/OCCASIONS.md). The colour table in 4.2 was the first draft. The four themes that file does not have (Invitation, Congratulations, Thinking of you, Just because) are added in the same form.
+- **No zigzag letters** at Master (`pinked-block`): they look wrong.
+- **Turn and slip** come from `model/skillTasks.ts`.
+- **Master's letters** are solid and raised, on a rim of the card's own paper. The stencil letters looked like a stencil. God-like keeps the folded letters.
+- **Long greetings**: when the letters would be lower than 10 mm, a shorter default is used ("Congrats", "Godt jobbet"). Words a person typed are never changed.
+- **Covered words** and things off the card happen at Daycare only.
+- **What is remembered** when the card is made again (Another one, other skill, other photo): shapes, colours and things taken off. Places and sizes are not, because the layout is new.
+- **The tiles** are ordinary buttons; the arrow keys walk over them as they lie.
+- **Small windows**: below 860 px, and on an upright tablet, the card is on top, the actions for a picked thing come right under it, and Save picture and Print stay at the bottom.
+- **Print** goes through the browser at true size for now (`quick/output.ts`, `printCard`). The export work on team/print-send can take over inside that one function.
+- **Printed note** (6.4): when the cut-out letters would be under 6.5 mm (5 mm without a good first line) or on more than 4 lines, the first line or sentence is cut out and the rest is printed in typewriter letters on a paper that is glued on. No word is added or lost. The note has the lowest part of the card to itself; the rest is laid out above it. The step with whole words on paper strips (5 to 8 mm) is not built.
+- **Small photos** (5.2): under 100 dots per inch the photo gets a smaller place (down to three quarters), and a line under it says that it will look a little soft on paper; under 60 the line says blurred. It is worked out from the size the photo has on the card at the moment, so it goes away when the photo is made smaller. Both limits are still estimates: nobody has printed and compared.
+- **17 May** is the eleventh tile, first from 15 April to 17 May. The flag and the ribbon rosette have one right colour each: no "Another colour", and no red card under them.
+- **New baby at Daycare** says "Hello baby" / "Hei baby": the longer greeting could not even be guessed there.
+- **Not built yet**: several photos.
+
+### Where it is
+
+The code is in `app/src/quick`: `composeCard.ts` (one pure function), `QuickApp.tsx` (the screen), `text.ts` (every text), `entry.ts` (what opens first). `?view=ask`, `?view=quick` and `?view=full` choose the view by hand. A browser run by a test script opens the full app on the dev server, so the older browser tests still work.
+
+With the dev server running, from `app`:
+
+```
+node tests/quick/screens.mjs --out <folder> --base <address> [--only mouse,keys,photo,long,small]
+node tests/quick/grid.mjs --out <folder>
+node tests/quick/tiles.mjs
+```
+
+The tile pictures are made by the last script. **Run it again when `composeCard`, a recipe or an occasion changes**, or the tiles will show another card than the one that is made.
 ## 13. Making the pictures again
 
 With the app's dev server running, from the repository root (paths are examples):

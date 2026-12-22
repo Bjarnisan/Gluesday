@@ -24,6 +24,9 @@ const SANCTIONED: Record<string, string> = {
   'ui/panels/GroupRow.tsx': 'the row of a group draws its OWN eye and lock',
   'ui/panels/GroupCard.tsx': 'the group card disables Turn and Flip while the group itself is locked',
   'ui/panels/treeWords.ts': 'the words of the eye and lock titles',
+  'three/render/litMaterial.ts': 'not a piece: the light record of a Three.js shader',
+  'three/render/sheets.ts': 'not a piece: Three.js meshes and materials',
+  'three/render/table.ts': 'not a piece: the Three.js mesh of the table',
 };
 
 /** Files still to be routed through the group index. Empty on purpose. */

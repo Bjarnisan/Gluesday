@@ -1,0 +1,194 @@
+/** The choices of the quick card on top of composeCard: what a change touches, what it leaves alone, what a file may hold. */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Layer, Project } from '../../model/types';
+import { normalizeProject } from '../../project/zip';
+import { useStore } from '../../state/store';
+import { anotherColour, anotherOne, anotherShape, change, changeOccasion, greetingLang, partOf, placePart, setAskFirst, startCard, takeOff, wordsFor } from '../actions';
+import { startView } from '../entry';
+import { inputOf, isAsMade, photoOnPaper, quickOf } from '../meta';
+import { trustedBox } from '../photo';
+import { LEVEL_NAMES } from '../text';
+import { QUICK_THEMES } from '../themes';
+import type { LevelId } from '../../model/compositionRecipes';
+
+vi.mock('../note', () => ({ ensureNote: () => Promise.resolve() })); // it draws, and there is no canvas here
+
+const card = (): Project => useStore.getState().project;
+const q = () => quickOf(card())!;
+const by = (p: Project): Map<string, Layer> => new Map(p.layers.map((l) => [l.id, l]));
+const LEVELS = Object.keys(LEVEL_NAMES) as LevelId[];
+
+beforeEach(() => {
+  setAskFirst(() => Promise.reject(new Error('asked')));
+  startCard({ theme: 'birthday', skill: 'weekend', lang: 'en' });
+});
+
+describe('the first start', () => {
+  it('asks once, then opens what was used last', () => {
+    expect(startView('', null, false)).toBe('ask');
+    expect(startView('', 'quick', false)).toBe('quick');
+    expect(startView('', 'full', false)).toBe('full');
+    expect(startView('', 'nonsense', false)).toBe('ask');
+  });
+  it('leaves links into the full app and its tests alone', () => {
+    expect(startView('?dialog=export', null, false)).toBe('full');
+    expect(startView('', null, true)).toBe('full');
+    expect(startView('?view=ask', 'full', true)).toBe('ask');
+  });
+  it('greets in Norwegian on a Norwegian computer', () => {
+    expect(greetingLang(['nb-NO', 'en'])).toBe('nb');
+    expect(greetingLang(['nn'])).toBe('nb');
+    expect(greetingLang(['no'])).toBe('nb');
+    expect(greetingLang(['en-GB', 'nb'])).toBe('en');
+    expect(greetingLang([])).toBe('en');
+  });
+});
+
+describe('choices', () => {
+  it('every card says what can be picked, and is as it was made', () => {
+    for (const t of QUICK_THEMES) for (const skill of LEVELS) {
+      startCard({ theme: t.occasion.id, skill });
+      const ids = q().parts.flatMap((p) => p.ids);
+      expect(new Set(ids).size, `${t.occasion.id} ${skill}`).toBe(ids.length);
+      expect(q().parts.some((p) => p.role === 'words0')).toBe(true);
+      expect(isAsMade(card()), `${t.occasion.id} ${skill}`).toBe(true);
+    }
+  });
+
+  it('a change to one thing leaves every other piece where it is', async () => {
+    const before = by(card()), part = partOf(card(), 'small0')!;
+    await anotherShape('small0');
+    expect(partOf(card(), 'small0')!.shape).not.toBe(part.shape);
+    const colour = partOf(card(), 'small0')!.colour;
+    await anotherColour('small0');
+    expect(partOf(card(), 'small0')!.colour).not.toBe(colour);
+    const others = card().layers.filter((l) => !partOf(card(), 'small0')!.ids.includes(l.id));
+    expect(others.length).toBeGreaterThan(3);
+    for (const l of others) expect(l, l.name).toEqual(before.get(l.id));
+    useStore.getState().undo();
+    useStore.getState().undo();
+    expect(partOf(card(), 'small0')!.shape).toBe(part.shape);
+  });
+
+  it('what was moved, pulled and taken off stays when the words change', async () => {
+    placePart('hero', [40, 120], 1);
+    placePart('hero', [42, 118], 0.8);
+    takeOff('small0');
+    expect(isAsMade(card())).toBe(true);
+    const first = card().layers.find((l) => l.id === partOf(card(), 'hero')!.ids[0])!;
+    await change({ words: 'Happy birthday Ella' }, 'Words');
+    const again = card().layers.find((l) => l.id === first.id)!;
+    expect(again.transform.x).toBeCloseTo((42 * 300) / 25.4, 3);
+    expect(again.transform.y).toBeCloseTo((118 * 300) / 25.4, 3);
+    if (first.kind === 'shape' && again.kind === 'shape') expect(Math.abs(first.width - again.width)).toBeLessThanOrEqual(1);
+    expect(partOf(card(), 'small0')).toBeUndefined();
+    expect(JSON.stringify(card().layers.filter((l) => l.kind === 'text').map((l) => l.text))).toMatch(/ELLA/);
+  });
+
+  it('another one keeps words, skill and what was taken off, but not the old places', async () => {
+    await change({ words: 'Hurra' }, 'Words');
+    placePart('hero', [20, 20], 1);
+    takeOff('small1');
+    await anotherOne();
+    expect(q().words).toBe('Hurra');
+    expect(q().take).toBe(1);
+    expect(q().edits?.hero).toBeUndefined();
+    expect(q().edits?.small1).toEqual({ off: true });
+  });
+
+  it('a card with a printed note can be moved, saved and laid out again', async () => {
+    const words = 'Happy birthday Ella!\n' + 'We hope you have a lovely day with cake and all your friends. '.repeat(3);
+    await change({ words }, 'Words');
+    expect(partOf(card(), 'note')?.ids.length).toBeGreaterThan(0);
+    placePart('note', [60, 140], 0.9);
+    expect(isAsMade(card())).toBe(true);
+    expect(isAsMade(normalizeProject(JSON.parse(JSON.stringify(card()))))).toBe(true);
+    await anotherOne();
+    expect(q().words).toBe(words);
+    expect(partOf(card(), 'note')).toBeDefined();
+  });
+
+  it('says how a small photo looks on paper, at the size it has now', () => {
+    const asset = { id: 'a1', kind: 'source' as const, name: 'cat', mime: 'image/jpeg', createdAt: 0 };
+    const at = (width: number, height: number): string => { startCard({ theme: 'birthday', skill: 'weekend', photo: { asset: { ...asset, width, height } } }); return photoOnPaper(card()); };
+    expect(at(1600, 2000)).toBe('fine');
+    expect(at(120, 160)).toBe('blurred');
+    placePart('photo', [60, 80], 0.3);
+    expect(photoOnPaper(card())).toBe('fine');
+    startCard({ theme: 'birthday', skill: 'weekend' });
+    expect(photoOnPaper(card())).toBe('fine');
+  });
+
+  it('asks before it lays out a card again that was changed in the full app', async () => {
+    useStore.getState().updateProject((d) => void (d.layers[1].transform.x += 80), { label: 'Move' });
+    expect(isAsMade(card())).toBe(false);
+    await expect(anotherOne()).rejects.toThrow('asked');
+    setAskFirst(() => Promise.resolve(false));
+    const old = card();
+    expect(await anotherOne()).toBe(false);
+    expect(card()).toBe(old);
+    setAskFirst(() => Promise.resolve(true));
+    expect(await anotherOne()).toBe(true);
+    // moving a thing does not lay the card out again: no question
+    setAskFirst(() => Promise.reject(new Error('asked')));
+    placePart('hero', [30, 30], 1);
+  });
+
+  it('another occasion changes the greeting inside the words, not the name', async () => {
+    expect(wordsFor('Happy birthday Ella', 'birthday', 'get-well', 'en')).toBe('Get well soon Ella');
+    expect(wordsFor('Kos deg!', 'birthday', 'get-well', 'nb')).toBe('Kos deg!');
+    await change({ words: 'happy birthday Ella' }, 'Words');
+    await changeOccasion('get-well');
+    expect(q().theme).toBe('get-well');
+    expect(q().words).toBe('Get well soon Ella');
+  });
+
+  it('leaves no scraps, peel marks or groups of pieces that are gone', async () => {
+    for (let i = 0; i < 4; i++) await anotherOne();
+    takeOff('small0');
+    expect(card().desk).toBeUndefined();
+    expect(card().peels).toBeUndefined();
+    const ids = new Set(card().layers.map((l) => l.id));
+    for (const id of Object.keys(card().groups?.parent ?? {})) expect(ids.has(id) || card().groups!.list.some((g) => g.id === id)).toBe(true);
+  });
+});
+
+describe('in a file', () => {
+  it('survives saving and opening', async () => {
+    await change({ words: 'Til Åse', letters: 1, ink: 2, set: 1 }, 'x');
+    placePart('hero', [40, 120], 1.2);
+    const back = normalizeProject(JSON.parse(JSON.stringify(card())));
+    expect(quickOf(back)).toEqual(q());
+    expect(isAsMade(back)).toBe(true);
+  });
+
+  it('trusts nothing it reads', () => {
+    expect(quickOf({ quick: { v: 2, theme: 'birthday', skill: 'weekend' } })).toBeNull();
+    expect(quickOf({ quick: { v: 1, theme: 'nope', skill: 'weekend' } })).toBeNull();
+    expect(quickOf({ quick: { v: 1, theme: 'birthday', skill: 'constructor' } })).toBeNull();
+    const odd = quickOf({ quick: { v: 1, theme: 'birthday', skill: 'god', take: -4, set: 1e9, edits: { hero: { shape: 'x', size: NaN, at: ['a', 1] }, __proto__: { off: true }, zz: { off: true } }, parts: [null, { role: 'hero', label: 'H', ids: [1, 'a'] }], photo: { asset: 7 } } })!;
+    expect(odd.take).toBe(0);
+    expect(odd.edits).toBeUndefined();
+    expect(odd.parts).toEqual([{ role: 'hero', label: 'H', ids: ['a'] }]);
+    expect(odd.photo).toBeUndefined();
+    expect(inputOf({ ...card(), quick: { v: 9 } })).toBeNull();
+  });
+});
+
+describe('a cut-out is trusted only when it is one whole thing', () => {
+  const W = 100, H = 100;
+  const mask = (...boxes: [number, number, number, number][]) => {
+    const data = new Uint8Array(W * H);
+    for (const [x0, y0, x1, y1] of boxes) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) data[y * W + x] = 255;
+    return { width: W, height: H, data };
+  };
+  it('takes a thing that stands on the bottom edge', () => expect(trustedBox(mask([20, 20, 70, 100]))).toEqual({ x: 20, y: 20, w: 50, h: 80 }));
+  it('drops specks beside it', () => expect(trustedBox(mask([20, 20, 70, 100], [90, 5, 93, 8]))).toEqual({ x: 20, y: 20, w: 50, h: 80 }));
+  it('refuses the rest', () => {
+    expect(trustedBox(mask())).toBeNull();
+    expect(trustedBox(mask([20, 0, 70, 90]))).toBeNull(); // cut off at the top
+    expect(trustedBox(mask([0, 40, 100, 100]))).toBeNull(); // touches both sides
+    expect(trustedBox(mask([40, 40, 60, 60]))).toBeNull(); // too small
+    expect(trustedBox(mask([10, 10, 45, 90], [55, 10, 90, 80]))).toBeNull(); // two things
+  });
+});

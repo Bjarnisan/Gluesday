@@ -132,6 +132,8 @@ export interface GlueParams {
    * defaultPressing); an explicit value equal to that default changes nothing.
    */
   pressing?: number;
+  /** White and glitter glue still wet: opaque and glossy. Absent = dried (the default at every skill level). */
+  wet?: boolean;
 }
 
 export interface PieceLook {
@@ -280,7 +282,7 @@ export interface TextLayer extends LayerBase {
   /** Optional backing behind each letter. 'font' = whatever the font prefers. */
   backing: 'font' | 'none' | 'chip' | 'outline';
   /** Written by hand instead of cut from paper (fonts/handwriting). Absent = cut-out letters. v: version seam. */
-  written?: { v: 1; tool: import('../build/marks/types').MarkTool };
+  written?: { v: 1; tool: import('../build/marks/types').MarkTool; strokes?: import('../build/drawing').StoredStroke[] };
   /** Colour of backing chips/outlines (null = font decides / per-letter random). */
   backingColor: RGB | null;
 }
@@ -304,7 +306,7 @@ export type ShapeKind =
 
 export type MotifKind =
   | 'balloon' | 'cake' | 'flower' | 'leaf' | 'egg' | 'rabbit' | 'pumpkin' | 'bat' | 'sun' | 'cloud' | 'house'
-  | 'bird' | 'boat' | 'star-hole' | 'crescent' | 'lantern' | 'present' | 'diya' | 'mortarboard' | 'dreidel' | 'hanukkiah';
+  | 'bird' | 'boat' | 'star-hole' | 'crescent' | 'lantern' | 'diya' | 'mortarboard' | 'dreidel' | 'hanukkiah';
 
 /** A shape cut from (usually unprinted) coloured paper: South Park style building blocks. */
 export interface ShapeLayer extends LayerBase {
@@ -348,6 +350,10 @@ export interface GlueLayer extends LayerBase {
   kind: 'glue';
   glue: GlueTypeId;
   strokes: GlueStroke[];
+  /** Still wet (white and glitter glue): absent = dried. */
+  wet?: boolean;
+  /** The hand that squeezed the beads: the skill ladder value, version seam. Absent = the project's default skill (glue/strokeHand.ts). */
+  laid?: { v: 1; skill: number };
 }
 
 /** One pour (or the blow) of a glitter layer: the recipe, kept for a later replay (not replayed yet). */
@@ -451,6 +457,7 @@ export type EnvironmentId =
   | 'plain'
   | 'studio'
   | 'daylight-window'
+  | 'warm-evening'
   | 'christmas-evening'
   | 'fireside'
   | 'kitchen-morning'
@@ -462,6 +469,7 @@ export type FairyPalette = 'warm' | 'multi' | 'cool';
 
 /** Preset ids (data in model/sceneData.ts). Stored as string in SceneRig.presetId; unknown ids load as null. */
 export type ScenePresetId =
+  | 'warm-evening'
   | 'christmas-evening'
   | 'cosy-fireside'
   | 'candlelight'
@@ -960,6 +968,8 @@ export interface Project {
   editMode?: 'dry-fit' | 'stuck' | 'keeps';
   /** Scraps on the desk around the card: a seeded event log (desk/types.ts). Absent = clean desk, default settings. */
   desk?: Desk;
+  /** What the quick card was made from (quick/composeCard.ts QuickMeta). Absent = not a quick card. The full app keeps it and never reads it. */
+  quick?: { v: number };
   /** Metadata of binary assets stored in the project (originals, masks, generated, references). */
   assets: Record<ID, AssetMeta>;
   /** Mood-board / reference images kept with the project. */

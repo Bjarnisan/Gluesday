@@ -185,7 +185,7 @@ describe('presets', () => {
     expect(presetStatus(s)).toEqual({ id: 'christmas-evening', changed: true });
     // a style's own scene (its preset with the style's main light) counts as unchanged
     const def = styleScene('diorama');
-    expect(presetStatus(def, def)).toEqual({ id: 'christmas-evening', changed: false });
+    expect(presetStatus(def, def)).toEqual({ id: 'warm-evening', changed: false });
     expect(presetStatus({ ...def, lighting: classic() }, def)).toEqual({ id: null, changed: false });
   });
 });

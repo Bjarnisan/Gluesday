@@ -1,13 +1,15 @@
-/** The whole job of a written layer, free of the DOM: lay the text out, keep it on the card, draw it. */
+/** The whole job of a written or drawn layer, free of the DOM: lay it out, draw it. */
 import { writeText, type WriteOptions } from '../fonts/handwriting/write';
 import { getPaperType } from '../model/papers';
 import type { PaperTypeId } from '../model/types';
+import { unpackStroke, type StoredStroke } from './drawing';
 import { renderInk, type Ink } from './marks/media';
+import type { MarkStroke } from './marks/types';
 
 /** Margin kept free along the card's edges, mm. */
 export const MARGIN = 4;
 
-export interface InkJob {
+export interface WriteJob {
   write: Omit<WriteOptions, 'colorOf' | 'maxWidthMm' | 'maxHeightMm'>;
   palette: string[];
   letterColors: (string | null)[];
@@ -22,6 +24,16 @@ export interface InkJob {
   paper: PaperTypeId;
 }
 
+/** One stroke of a free drawing. */
+export interface StrokeJob {
+  stroke: StoredStroke;
+  pxPerMm: number;
+  paper: PaperTypeId;
+  seed: number;
+}
+
+export type InkJob = WriteJob | StrokeJob;
+
 export interface InkResult extends Ink {
   /** Texel rect, layer-local build px. */
   x: number;
@@ -35,7 +47,23 @@ export interface InkResult extends Ink {
 /** How far to move a span [a, b] to lie inside [lo, hi] (centred when it cannot). */
 const inside = (a: number, b: number, lo: number, hi: number): number => (b - a > hi - lo ? (lo + hi - a - b) / 2 : a < lo ? lo - a : b > hi ? hi - b : 0);
 
-export function runInk(j: InkJob): InkResult {
+/** The texel rect round `box` (layer-local build px), with the strokes drawn into it. */
+function render(box: InkResult['box'], pxPerMm: number, paper: PaperTypeId, seed: number, strokes: MarkStroke[]): InkResult {
+  const x = Math.floor(box[0]), y = Math.floor(box[1]);
+  const width = Math.max(4, Math.ceil(box[2]) - x), height = Math.max(4, Math.ceil(box[3]) - y);
+  return { ...renderInk(width, height, x, y, pxPerMm, getPaperType(paper), seed, strokes), x, y, width, height, box };
+}
+
+/** `onLaid` gets a written message's strokes as soon as they are laid out, before the slow drawing. */
+export function runInk(j: InkJob, onLaid?: (strokes: MarkStroke[]) => void): InkResult {
+  if ('stroke' in j) {
+    const st = unpackStroke(j.stroke);
+    // room for the tip, a brush's rag and a child's wobble
+    const pad = st.widthMm * 0.7 + 2 * (st.shake ?? 0) + 1;
+    const xs = st.points.map((p) => p[0]), ys = st.points.map((p) => p[1]);
+    const k = j.pxPerMm;
+    return render([(Math.min(...xs) - pad) * k, (Math.min(...ys) - pad) * k, (Math.max(...xs) + pad) * k, (Math.max(...ys) + pad) * k], k, j.paper, j.seed, [st]);
+  }
   const { cardW, cardH, cx, cy, scale, pxPerMm } = j;
   const palette = j.palette.length ? j.palette : ['#222222'];
   const text = writeText({
@@ -48,8 +76,6 @@ export function runInk(j: InkJob): InkResult {
   const dx = inside(text.box[0], text.box[2], (MARGIN - cx) / scale, (cardW - MARGIN - cx) / scale);
   const dy = inside(text.box[1], text.box[3], (MARGIN - cy) / scale, (cardH - MARGIN - cy) / scale);
   const strokes = text.strokes.map((s) => ({ ...s, points: s.points.map(([x, y, ...p]) => [x + dx, y + dy, ...p]) }));
-  const box: InkResult['box'] = [(text.box[0] + dx) * pxPerMm, (text.box[1] + dy) * pxPerMm, (text.box[2] + dx) * pxPerMm, (text.box[3] + dy) * pxPerMm];
-  const x = Math.floor(box[0]), y = Math.floor(box[1]);
-  const width = Math.max(4, Math.ceil(box[2]) - x), height = Math.max(4, Math.ceil(box[3]) - y);
-  return { ...renderInk(width, height, x, y, pxPerMm, getPaperType(j.paper), j.write.seed, strokes), x, y, width, height, box };
+  onLaid?.(strokes);
+  return render([(text.box[0] + dx) * pxPerMm, (text.box[1] + dy) * pxPerMm, (text.box[2] + dx) * pxPerMm, (text.box[3] + dy) * pxPerMm], pxPerMm, j.paper, j.write.seed, strokes);
 }

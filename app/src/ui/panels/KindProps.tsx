@@ -32,7 +32,7 @@ import { ShapePicker } from './ShapePicker';
 import { glueSwatch, tapeSwatch } from './swatches';
 import { GLUE_SHORT } from './LookSections';
 import { LetterColors } from './LetterColors';
-import { TextModeChips, WrittenControls } from './WrittenProps';
+import { DrawingSection, TextModeChips, WrittenControls } from './WrittenProps';
 import { mm, mult, pct } from './format';
 
 function edit<L extends Layer>(layer: L, recipe: (l: Draft<L>) => void, label: string, coalesce?: string) {
@@ -74,7 +74,7 @@ function FontPreview(props: { font: CutoutFont; colors: string[] }) {
     previewQueue = previewQueue.then(async () => {
       if (!alive) return;
       try {
-        const c = await renderFontPreview(props.font.id, 'Noel', { height: 40, colors: props.colors });
+        const c = await renderFontPreview(props.font.id, 'Hello', { height: 40, colors: props.colors });
         const u = c.toDataURL();
         previewCache.set(key, u);
         if (alive) setUrl(u);
@@ -86,7 +86,7 @@ function FontPreview(props: { font: CutoutFont; colors: string[] }) {
       alive = false;
     };
   }, [key]);
-  return url ? <img className="pp-font-img" src={url} alt="" draggable={false} /> : <span className="pp-font-ph">Noel</span>;
+  return url ? <img className="pp-font-img" src={url} alt="" draggable={false} /> : <span className="pp-font-ph">Hello</span>;
 }
 
 function FontPicker(props: { project: Project; layer: TextLayer }) {
@@ -230,6 +230,8 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
 
   // order (plan 1.7): the text box first (the beginner's primary input), then measured impact: Letter height above
   // the (tall) font grid, the font, Line spacing, Letter spacing, Align (only with several lines), Wonkiness
+  if (layer.written?.strokes) return <DrawingSection layer={layer} />;
+
   return (
     <>
       <Section title="Lettering" id="text" level="simple" className="pp-text">
@@ -475,6 +477,20 @@ export function GlueProps(props: { layer: GlueLayer }) {
           useToolPrefs.getState().set({ glueType: v });
         }}
       />
+      {(layer.glue === 'pva' || layer.glue === 'glitter-glue') && (
+        <Setting level="more">
+        <ChoiceChips
+          ariaLabel="Wet or dried"
+          value={layer.wet ? 'wet' : 'dry'}
+          columns={2}
+          options={[
+            { value: 'dry', label: 'Dried', hint: 'Set hard: clear and low' },
+            { value: 'wet', label: 'Still wet', hint: 'Just squeezed out: white, shiny and raised' },
+          ]}
+          onChange={(v) => edit(layer, (l) => void (v === 'wet' ? (l.wet = true) : delete l.wet), 'Wet or dried glue')}
+        />
+        </Setting>
+      )}
       <p className="pp-desc">
         {layer.strokes.length} stroke{layer.strokes.length === 1 ? '' : 's'}. Paint with the glue brush (G) to add more.
       </p>

@@ -36,6 +36,8 @@ import { Overlay, selectionFrame, type Preview } from './Overlay';
 import { hitGlue, hitTestAll, layerFrame, layerWorldBox, pointInPoly, polygonArea, simplifyClosed, wrapAngle, cornersBox, boxesOverlap, deg, rad, type Box } from './geometry';
 import { cancelSmoothZoom, clampPan, fitKey, registerViewportElement, zoomSmoothBy, zoomToFit } from './viewActions';
 import { useWorkSurfaceSync } from './workSurfaceView';
+import { primeRenderMode, useRenderModeSync } from './renderModeSync';
+import { OrbitLayer } from './OrbitLayer';
 import { isSidewaysWheel, wheelPixels, wheelZoomFactor } from './wheelZoom';
 import { installShortcuts } from './shortcuts';
 import { EmptyState } from './EmptyState';
@@ -51,6 +53,8 @@ import { edgeGeometry, edgeTravel, formatSizeMm, stretchMulti, stretchSingle, ty
 import { ContextMenu, type ContextMenuState } from './ContextMenu';
 import { requestTextFocus, tapeKindDef, useToolPrefs } from '../panels/toolPrefs';
 import { addLettering, duplicateSelection, nextPaperColor } from '../panels/layerOps';
+import { DrawSurface } from './DrawSurface';
+import { WritingSketch } from './WritingSketch';
 import { pourGlitter } from '../../glitter/actions';
 import { GLITTER_INKS } from '../../glitter/model';
 import { dwellAmount, dwellEnd, dwellMove, pointsToMm, startDwell, type Dwell } from '../../glitter/pourPath';
@@ -198,6 +202,7 @@ export function Viewport() {
 
   // ---- engine ------------------------------------------------------------------------------
   useEffect(() => {
+    primeRenderMode();
     if (canvas.current) engine.attach(canvas.current);
     registerViewportElement(wrap.current);
     const ro = new ResizeObserver(() => engine.requestRender());
@@ -239,6 +244,8 @@ export function Viewport() {
   // stays on the full project, so toggling never refits: zoom and pan are kept and the card does not move.
   const renderOn = useStore((s) => s.ui.renderOn);
   useEffect(() => engine.setRenderOn(renderOn), [renderOn]);
+  // which renderer draws, and the tilted view of the 3D ones (session / per-browser state, never the card)
+  useRenderModeSync();
   // the cutting mat on its table around the card follows the card size and the UI look (render-desk reads
   // ViewState.workSurface; one hook, ui/viewport/workSurfaceView.ts)
   useWorkSurfaceSync();
@@ -527,7 +534,17 @@ export function Viewport() {
       s.setUi({ status: 'Drag to lay the yarn along a line' });
       return;
     }
+    // what was drawn or clicked stays on screen until the first build of the thing is there to take over
+    const widthPx = mmToPx(pick.craft === 'cotton' ? pick.sizeMm * 0.6 : pick.sizeMm, s.project.canvas.dpi);
+    const held: Preview = { kind: 'pour', points: isDrawn(pick.craft) ? points.slice() : [points[0]], widthPx, color: pick.color };
+    setPreview(held);
+    const release = () => {
+      off();
+      requestAnimationFrame(() => requestAnimationFrame(() => setPreview((now) => (now === held ? null : now))));
+    };
+    const off = engine.builder.onBuilt((id) => void (id === l.id && release()));
     s.addLayer(l);
+    void engine.builder.ensure(st().project, l).then(release);
     s.setUi({ status: `Glued on: ${l.name.toLowerCase()}` });
   };
 
@@ -577,6 +594,8 @@ export function Viewport() {
     const l = createGlueLayer(s.project);
     l.glue = glue;
     l.name = `${glueName(glue)} smear`;
+    // the hand that squeezes it is kept with the layer, so a later change of the default skill leaves this glue alone
+    l.laid = { v: 1, skill: effectiveDefault(s.project, 'skill') };
     const lp = mat3Apply(mat3Invert(layerMatrix(l, null)), p[0], p[1]);
     l.strokes = [{ points: [lp], widthMm }];
     s.updateProject((d) => void d.layers.push(l as never), { label: 'Glue smear', coalesce: key });
@@ -1103,6 +1122,8 @@ export function Viewport() {
         guides={guides}
         showTag={tool === 'select' && !active}
       />
+      <WritingSketch />
+      <DrawSurface />
       {hud && (
         <div className="vp-hud" style={{ left: hud.x + 16, top: hud.y + 18 }}>
           {hud.text}
@@ -1110,6 +1131,7 @@ export function Viewport() {
       )}
       {/* (not while a drawing tool is in hand: the note would lie over the spot to draw on and swallow the click) */}
       {project.layers.length === 0 && !project.background.imageAssetId && (!project.opening || project.opening.open === 'front') && !active && !menu && (tool === 'select' || tool === 'pan') && <EmptyState />}
+      <OrbitLayer />
       <PageStrip />
       <ViewControls />
       <DeskBroom />

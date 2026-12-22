@@ -8,7 +8,7 @@ import type { SourceContext } from '../build/types';
 import type { ShapeKind, ShapeLayer } from '../model/types';
 
 const KINDS: ShapeKind[] = ['rect', 'circle', 'star', 'heart', 'tree', 'snowflake', 'ornament', 'stocking', 'bell', 'candy-cane', 'gift', 'moon', 'polygon',
-  'balloon', 'cake', 'flower', 'leaf', 'egg', 'rabbit', 'pumpkin', 'bat', 'sun', 'cloud', 'house', 'bird', 'boat', 'star-hole', 'crescent', 'lantern', 'present', 'diya', 'mortarboard', 'dreidel', 'hanukkiah'];
+  'balloon', 'cake', 'flower', 'leaf', 'egg', 'rabbit', 'pumpkin', 'bat', 'sun', 'cloud', 'house', 'bird', 'boat', 'star-hole', 'crescent', 'lantern', 'diya', 'mortarboard', 'dreidel', 'hanukkiah'];
 
 function ctx(): SourceContext {
   return {

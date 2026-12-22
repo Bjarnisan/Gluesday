@@ -27,14 +27,14 @@ void main() {
   if (ink.a < 0.004) discard;
   vec4 m = texture(u_map, uv);
   vec2 e = 1.0 / u_texSize;
-  // map 1.0 = thickness 1.5 of a unit about 0.11 mm high
+  // map 1.0 = thickness 1.5 of a unit about 0.11 mm high, lit as if 0.26 mm
   vec2 g = vec2(texture(u_map, uv + vec2(e.x, 0.0)).r - texture(u_map, uv - vec2(e.x, 0.0)).r,
-                texture(u_map, uv + vec2(0.0, e.y)).r - texture(u_map, uv - vec2(0.0, e.y)).r) * (1.5 * 0.11 * 0.5 * u_pxPerMm);
+                texture(u_map, uv + vec2(0.0, e.y)).r - texture(u_map, uv - vec2(0.0, e.y)).r) * (1.5 * 0.26 * 0.5 * u_pxPerMm); // (exaggerated: wax this thin would hardly show)
   vec3 n = normalize(vec3(-g, 1.0));
   float diff = max(dot(n, u_light), 0.0) / max(u_light.z, 0.2);
-  float shade = clamp(1.0 + (diff - 1.0) * 0.55, 0.72, 1.28);
+  float shade = clamp(1.0 + (diff - 1.0) * 0.6, 0.66, 1.36);
   vec3 h = normalize(u_light + vec3(0.0, 0.0, 1.0));
-  float spec = m.g * pow(max(dot(n, h), 0.0), 40.0) * 0.16;
+  float spec = m.g * pow(max(dot(n, h), 0.0), 22.0) * 0.3;
   o = vec4(ink.rgb * shade + spec * ink.a, ink.a) * u_opacity;
 }`;
 
@@ -56,9 +56,9 @@ export class InkPass {
       const make = (data: Uint8ClampedArray) =>
         this.kit.texture({ width: piece.width, height: piece.height, data: new Uint8Array(data.buffer, data.byteOffset, data.byteLength), filter: gl.LINEAR });
       t = { ink: make(piece.albedo.data), map: make(piece.ink!.map) };
-      // a handful of texts per card: drop the ones not drawn lately
+      // a text is one texture pair, a drawing one per stroke: drop the ones not drawn lately
       for (const [k, old] of this.tex) {
-        if (this.tex.size < 12) break;
+        if (this.tex.size < 600) break;
         gl.deleteTexture(old.ink);
         gl.deleteTexture(old.map);
         this.tex.delete(k);

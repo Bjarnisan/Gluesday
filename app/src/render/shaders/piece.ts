@@ -194,6 +194,9 @@ void main() {
     F = textureLod(u_fields, v_tex / u_texSize, lodF);
   }
   float e = F.r * mmPerTex;
+  // B < 0: the edge of a tear where the BACK skin is the missing one (build/rasterize.ts stampThin)
+  float tornBack = clamp(-F.b, 0.0, 1.0);
+  F.b = max(F.b, 0.0);
   // overcut slits (scissor snips, knife overruns, over-tears): the lips lie against each other, so a
   // slit reads as a continuous dark hairline (the groove in B, drawn below), not as a gap. Its stamped
   // gap (build/rasterize.ts stampSlit: steep, ~1 texel wide) aliased into dashed white / dark lines
@@ -215,6 +218,8 @@ void main() {
   if (!card) {
     vec4 Fx = textureLod(u_fields, (v_tex + vec2(stepT, 0.0)) / u_texSize, lodF);
     vec4 Fy = textureLod(u_fields, (v_tex + vec2(0.0, stepT)) / u_texSize, lodF);
+    Fx.b = max(Fx.b, 0.0);
+    Fy.b = max(Fy.b, 0.0);
     gX = (Fx - F) / stepT;
     gY = (Fy - F) / stepT;
     vec2 gS = vec2(gX.r, gY.r);
@@ -457,13 +462,12 @@ void main() {
     if (u_hotShow > 0.0) {
       col *= 1.0 - g0 * u_hotShow * 0.35;
     }
-    // foil over hot glue: the soft sheet is pushed up over each bead (raised bump, steep rim) and dents around it; the rim
-    // catches a bright specular glint (reuses g0/gx/gy: no new sample; u_foilWarp = 0 skips it exactly)
+    // foil over hot glue: the soft sheet is pushed up over each bead in a soft bulge that the light reveals (no painted ring;
+    // reuses g0/gx/gy: no new sample; u_foilWarp = 0 skips it exactly)
     if (u_foilWarp > 0.0) {
-      vec2 fg = vec2(gx - g0, gy - g0) / (gs * mmPerTex) * (0.9 * u_foilWarp);
-      grad += fg * min(1.0, 1.0 / max(length(fg), 1e-4));
+      vec2 fg = vec2(gx - g0, gy - g0) / (gs * mmPerTex) * (0.4 * u_foilWarp);
+      grad += fg * min(1.0, 0.45 / max(length(fg), 1e-4));
       hgt += g0 * 0.3 * u_foilWarp;
-      col *= 1.0 + clamp(length(vec2(gx - g0, gy - g0)) * 8.0, 0.0, 1.0) * 1.0 * u_foilWarp;
     }
     // dried glitter glue shrinks and pulls thin paper toward the glitter side: a broad, gentle tilt rising to the glued rim
     // and a slight lift (reuses g0/gx/gy; capped slope; u_gCurl = 0 skips it exactly)
@@ -539,15 +543,9 @@ void main() {
       // a glue blob or the lanes of a glue stick (the 4 mm patch map drew both: a contour map, a washboard)
       float wc = textureLod(u_glue, uv, wl + 1.8).r;
       float amp = u_wet * 0.8;
-      vec3 ch;
-      if (u_efS2.z > 0.0) {
-        // grained paper (u_efS2.z = anisotropy): ridges run ACROSS the grain (glue/glueMap.ts glueCockleRidgeAngle):
-        // the buckle field is elongated along its own x, so feed it the grain frame turned a quarter, gradient turned back
-        ch = cockleHD(vec2(-ps.q.y, ps.q.x), u_wet);
-        ch.yz = vec2(ch.z, -ch.y);
-      } else {
-        ch = cockleHD(ps.q, u_wet);
-      }
+      // ridges run ALONG the grain (glue/glueMap.ts glueCockleRidgeAngle): the sheet swells across its fibres, is held, and
+      // buckles under that squeeze. ps.q is in the grain frame and the buckle field is elongated along its own x
+      vec3 ch = cockleHD(ps.q, u_wet);
       ch.yz = grainToPmm(ch.yz);
       // buckles are gentle: their slope is capped at ~6 deg (critic regress-F3)
       vec2 cg = ch.yz * (wc * amp);
@@ -649,9 +647,7 @@ void main() {
   // white is +30 % LINEAR on a dark dye, a +8-13 % sRGB rim on both sides of every cut: critic paper-E;
   // real cut construction paper shows no light rim, references/08 construction-paper photos.)
   // A tear pulls fibres apart and shows a lighter fibrous band (dark paper stays darkish)
-  vec3 coreLin = dyedLook
-    ? (torn ? mix(col, vec3(1.0), 0.16 * mix(0.45, 1.0, smoothstep(0.0, 0.2, luma(col)))) : col)
-    : coreC * (1.0 - u_aging * 0.15 * vec3(0.0, 0.1, 0.25));
+  vec3 coreLin = dyedLook ? col : coreC * (1.0 - u_aging * 0.15 * vec3(0.0, 0.1, 0.25));
   float alpha = 1.0, bevel = 0.0, sheen = 0.0, lip = 0.0;
   vec2 nOutC = u_pieceRot * nOut;
   // the wall shows only where it faces the camera (which stands over the card's middle): at most tan(20 deg) at a corner
@@ -677,8 +673,47 @@ void main() {
   // signed-distance field the shadow and glue passes read is untouched), and a thin band just inside the cut is a little
   // lighter where it faces a lamp (below, with the lit wall). Both are 0 with Edge fibres 0: eC is then exactly e.
   float eC = e;
+  // a torn piece's second line rides in G, below 0 (build/rasterize.ts TORN_LINE_BIAS); no other piece has G < 0
+  float frontE = torn && F.g < -0.5 ? (F.g + 24.0) * mmPerTex : 1e3;
+  // where the back skin came away the print runs to the outline (no core band); between the two lines only the front skin is
+  // left: from about half the sheet to a third of it at the rim, so it lies lower, curls a little and lets what is below through
+  float thinS = 0.0;
+  if (tornBack > 0.0 && frontE < 1e2) {
+    // (the sheet thins out over 1.3 mm, from 0.6 mm inside the line where the back skin ends: a wedge, not a step)
+    float s = clamp((0.6 - frontE) / 1.3, 0.0, 1.0);
+    float thin = tornBack * s * s * (3.0 - 2.0 * s);
+    vec2 gF = vec2(gX.g, gY.g);
+    float curl = 0.3 * smoothstep(0.35, 0.75, pf.f);
+    grad += gF * (tornBack * u_thick * 2.8 * s * (1.0 - s) - thin * s * curl);
+    hgt -= thin * 0.6 * u_thick;
+    // share of the sheet that is left (at the rim at most ~0.06 mm of fibres), and by how much a scatterer that thin transmits more
+    float share = mix(1.0, min(0.3, 0.06 / u_thick), thin);
+    float rT = 1.0 / mix(share, 1.0, u_Tw);
+    // in and out again; x 5: light bounces between the strip and what is below, and reaches it from the side of the rim
+    float Tl = mix(u_Tw, luma(Tsh), 0.3) * rT;
+    thinS = thin * min(Tl * Tl * 5.0, 0.4) * (1.0 - step(0.5, u_transmit));
+#ifndef PIECE_LEAN
+    if (u_transmit > 0.5) {
+      col *= (1.0 - u_Tw * rT) / max(1.0 - u_Tw, 0.05);   // what goes through is not reflected
+      Tsh *= rT;
+    }
+#endif
+    coreLin = mix(coreLin, col, 0.85 * tornBack);
+    frontE += 60.0 * tornBack;
+  }
+  // dyed paper: the torn rim is the same colour, a little lighter and duller because loose fibres scatter the light (measured on a
+  // real photo of torn dyed paper: 10 to 25 sRGB levels), strongest at the outline and gone where the skin ends: no line there
+  // (the loose fibres of a strip without its back skin are the paper's own, thin and light, with a little of the ink on them)
+  vec3 looseLin = tornBack > 0.0 && !dyedLook ? mix(coreC, col, 0.35 * tornBack) : coreLin;
+  if (dyedLook && torn) {
+    float lc = luma(col), k = mix(0.45, 1.0, smoothstep(0.0, 0.2, lc)) * (1.0 - tornBack);
+    vec3 dull = mix(col, vec3(lc), 0.12);
+    float rim = frontE < 1e2 ? clamp(-frontE / max(e - frontE, 0.05), 0.0, 1.0) : 1.0;
+    coreLin = mix(col, mix(dull, vec3(1.0), 0.05), rim * k);
+    looseLin = mix(col, mix(dull, vec3(1.0), 0.09), k);
+  }
   if (efEdge && u_efB.x > 0.0 && e < 0.5) eC = e + edgeRim(pmm + nOut * e, u_efA.y, u_efB.x);
-  if (!card || edgeOn) cutEdge(u_tool, eC, pmm, nOut, pixMm, ps.tooth, coreLin, bandMax, wallT, col, alpha, grad, hgt, bevel, sheen, lip);
+  if (!card || edgeOn) cutEdge(u_tool, eC, pmm, nOut, pixMm, ps.tooth, coreLin, bandMax, frontE, dyedLook ? 1.0 : 0.0, wallT, col, alpha, grad, hgt, bevel, sheen, lip);
   // the closed slit itself, fading towards its tip with B: a cut is a dark hairline (the shadow between
   // the lips); an over-tear shows its fibrous light core with the dark hairline in the middle
   float slitL = slitC * smoothstep(0.45, 0.9, F.b);
@@ -686,13 +721,20 @@ void main() {
   float geomA = alpha;
   float fibA = 0.0;
   ${legacyTorn ? 'if (torn) fibA = tornFibres(e, pmm, nOut, pixMm) * (1.0 - alpha);' : ''}
-  // the hair field: only where a hair can be (outside the cut up to the reach, and the anti-aliased ramp)
-  if (efReach > 0.0 && e < pixMm) {
-    vec2 efTng = vec2(-nOut.y, nOut.x);
-    float efLg = efGrain(efTng.x, efTng.y, u_grainV.x, u_grainV.y, u_efS2.z);
-    float efCov = edgeHairs(pmm + nOut * e, efTng, max(-e, 0.0), u_efS, u_efS2, u_efL, u_efL2, u_efGen, efLg, pixMm, u_efA.y);
-    // a see-through sheet's fibres are see-through
-    fibA = max(fibA, efCov * u_efA.z * (1.0 - alpha) * (0.6 + 0.4 * (1.0 - u_Tw)));
+  // the hair field: only where a hair can be: outside the cut up to the reach (and the anti-aliased ramp), and on a tear also over
+  // the printed skin beside the core band, where the fibres of the core stand out as well (one call site for both: compile cost)
+  bool efIn = e >= pixMm;
+  if (efReach > 0.0 && (!efIn || (frontE > -pixMm && frontE < min(efReach, 22.0 * mmPerTex)))) {
+    // efN points from the core over the skin (inside) or off the sheet (outside); efD = distance from the root along it
+    vec2 efN = efIn ? vec2(gX.g, gY.g) / max(length(vec2(gX.g, gY.g)), 1e-4) : nOut;
+    float efD = efIn ? frontE : -e;
+    vec2 efTng = vec2(-efN.y, efN.x);
+    float efLg = efGrain(efTng.x, efTng.y, u_grainV.x, u_grainV.y, u_efL2.z);
+    float efCov = edgeHairs(pmm - efN * efD + (efIn ? 37.3 : 0.0), efTng, max(efD, 0.0), u_efS, u_efS2, u_efL, u_efL2, u_efGen, efLg, pixMm, u_efA.y) * u_efA.z;
+    // (inside they lie on the paper: part of its colour, lit with it) a see-through sheet's fibres are see-through
+    // (its own hairs, not the outer ones run through; fewer show where the core is only a thread)
+    if (efIn) col = mix(col, looseLin, efCov * (dyedLook ? 0.4 : 0.85) * smoothstep(0.02, 0.3, e - frontE));
+    else fibA = max(fibA, efCov * (1.0 - alpha) * (0.6 + 0.4 * (1.0 - u_Tw)));
   }
   // ---------------- dust, lint, dirt specks (lie on top of everything) ----------------
   // (unconditional: with handling 0 both factors are exactly 0, so col is unchanged bit for bit)
@@ -789,7 +831,9 @@ void main() {
   }
 #endif
   if (fibA > 0.0) {
-    vec3 fibCol = (u_efB.w > 0.5 ? vec3(0.3) : dyedLook ? mix(coreLin, vec3(0.9), 0.3) : coreLin * 0.96) * rg.eflat * mix(0.5, 1.0, side);  // (on a wall away from the light they stand in the sheet's own shadow)
+    vec3 fibCol = (u_efB.w > 0.5 ? vec3(0.3) : dyedLook ? mix(looseLin, vec3(0.9), torn ? 0.1 : 0.3) : looseLin * 0.96) * rg.eflat * mix(mix(0.5, 0.85, tornBack), 1.0, side);  // (on a wall away from the light they stand in the sheet's own shadow)
+    fibA *= 1.0 - 0.45 * tornBack;   // half see-through, and never darker than the piece
+    fibCol = mix(fibCol, max(fibCol, lit), tornBack);
     float outA = alpha + fibA;
     lit = (lit * alpha + fibCol * fibA) / max(outA, 1e-4);
     alpha = outA;
@@ -803,7 +847,7 @@ void main() {
   // ---------------- output ----------------
   // u_seeThru: the cheap see-through of thin office / magazine / wrapping paper: the fixed-function blend (ONE, ONE_MINUS_SRC_ALPHA)
   // keeps this fraction of the framebuffer below (no read copy, no blur, no apron); exactly x 1.0 when 0
-  float aOut = clamp(alpha * u_opacity * (1.0 - u_legacyTr * 0.82 * (1.0 - flap * 0.5)) * (1.0 - u_seeThru), 0.0, 1.0);
+  float aOut = clamp(alpha * u_opacity * (1.0 - u_legacyTr * 0.82 * (1.0 - flap * 0.5)) * (1.0 - max(u_seeThru, thinS)), 0.0, 1.0);
   float aFull = aOut;
   float glint = 0.0;
   vec4 film = vec4(0.12, 0.0, 0.0, 0.0);   // clear film: strength without ink, deeper colour, relief light and shade (sticker/filmContact.ts)
@@ -904,5 +948,7 @@ void main() {
   if (a < 0.002) discard;
   float flap = clamp(F.g, 0.0, 1.0);
   float h = u_baseH + u_thick * (1.0 + flap) + F.a * u_liftMm - clamp(F.b, 0.0, 1.0) * 0.03;
+  // the strip of a tear where the back skin is gone is half as thick: its shadow is thinner too
+  if (F.g < -0.5) h -= 0.6 * u_thick * clamp(-F.b, 0.0, 1.0) * smoothstep(-0.6, 0.7, -(F.g + 24.0) * mmPerTex);
   o = vec4(h * a, a, a, a);   // [LIGHT] G, B: how much of the two shadow lamps reaches this new surface (all of it; see shadow.ts)
 }`;

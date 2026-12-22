@@ -52,11 +52,11 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | RND | 83 | 64 | 1 | 8 | 14 | 0 | 1 | 3 | 174 | 43 | 131 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
-| DOC | 119 | 61 | 1 | 64 | 2 | 0 | 0 | 1 | 248 | 34 | 214 |
+| DOC | 128 | 65 | 1 | 64 | 2 | 0 | 0 | 1 | 261 | 37 | 224 |
 | UI | 52 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 116 | 33 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **466** | **365** | **14** | **263** | **66** | **2** | **50** | **31** | **1257** | **266** | **991** |
+| **Total** | **475** | **369** | **14** | **263** | **66** | **2** | **50** | **31** | **1270** | **269** | **1001** |
 
 ### Gaps (Not started)
 
@@ -407,6 +407,8 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **DOC-239** · Side handles and groups (owner: build order: layer groups G1 to G3 (before Wave 1): the 20-member drag re-cuts nothing until release (with GRP-15).
 - **DOC-244** · Saved cards keep 150 undo steps by default (owner: build order: H3a, W2): See the row for what is still missing.
 - **DOC-246** · History steps preview when hovering (owner: hover preview): See the row for what is still missing.
+- **DOC-254** · Print a folded card: not tried on a real printer.
+- **DOC-258** · Printing leaves a white card’s paper bare: not tried on a real printer.
 
 **User interface (UI)**: 35 rows
 
@@ -3294,7 +3296,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Wet glue cockles paper with a wavelength of 3-30 mm by thickness and crests running along the grain; once dried the cockle amplitude is ≤ 0.5x the wet amplitude, and firmer pressing smooths it.
 - Source: Deduced from contact design §3.2 U3 cockle (CR-02); contact design §11.2 G20: Serves U014 (wet glue) and U020 (paper is anisotropic: wet paper expands across the grain).
 - Check: Gate G20 on printer + PVA, glueWet 1 vs 0 and Pressing 0 vs 1.
-- Evidence: `app/src/render/shaders/paper.ts:184-213` cockleHD (buckles 5-50 mm, elongated along the grain); `app/src/render/shaders/piece.ts:393-412`; `app/src/glue/glueMap.ts:126-129` glueCockleFactor (wet glues x paper cockle x amount). Update 21 Dec (seen: no; probe hashes moved, no framed look of the ridges): on grained papers (anisotropy > 0) the cockle field is now turned a quarter in `render/shaders/piece.ts`, so ridges run ACROSS the grain (glueCockleRidgeAngle), via the existing u_efS2.z strength; strength 0 keeps the old code path. Missing: No wet vs dried amplitude (dried <= 0.5x), no smoothing by pressing, wavelength not set by thickness, gate G20. Designed in contact design §3.2 U3 (CR-02); build W3 rc U3 and W5 glue-wet.
+- Evidence: `app/src/render/shaders/paper.ts:184-213` cockleHD (buckles 5-50 mm, elongated along the grain); `app/src/render/shaders/piece.ts:393-412`; `app/src/glue/glueMap.ts:126-129` glueCockleFactor (wet glues x paper cockle x amount). Update 21 Dec (seen: no; probe hashes moved, no framed look of the ridges): on grained papers the cockle field was turned a quarter, so ridges ran across the grain. Corrected 22 Dec: ridges run ALONG the grain as required (`render/shaders/piece.ts` cockle block, `model/grain.ts` cockleRidgeAngle, `grain.test.ts`); seen by the lead's team in a newsprint picture pair, not by the owner. Missing: No wet vs dried amplitude (dried <= 0.5x), no smoothing by pressing, wavelength not set by thickness, gate G20. Designed in contact design §3.2 U3 (CR-02); build W3 rc U3 and W5 glue-wet.
 - Note: Tissue (< 0.05 mm) uses locked creases.
 
 **GLU-061 · Cockle cells about 30 mm** — *Partly met* (owner: build order) · deduced
@@ -4771,14 +4773,14 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - The render environment offers preset choices, including a warmer Christmas look.
 - Source: U004, 17 Dec. 'For Christmas we want a bit warmer colors'.
 - Check: A preset list exists and includes a warm Christmas preset.
-- Evidence: `app/src/model/sceneData.ts:80` ('Christmas warm' chip), :152-193 (presets, Christmas evening :153); `app/src/render/__tests__/light.test.ts:139` 'has the 8 presets'.
+- Evidence: `app/src/model/sceneData.ts:80` ('Christmas warm' chip), :152-193 (presets, Christmas evening :153); `app/src/render/__tests__/light.test.ts:139` 'has the 9 presets'.
 
-**RND-080 · Eight scene presets** — *Met* · deduced
+**RND-080 · Nine scene presets** — *Met* · deduced
 
-- Eight scene presets: Christmas evening, Cosy fireside, Candlelight, Daylight window, Snowy day, Kitchen table, Studio and Scanner lamp.
+- Nine scene presets: Warm evening (nothing of Christmas; the start of Diorama and Victorian, lead decision: the program is for all occasions), Christmas evening, Cosy fireside, Candlelight, Daylight window, Snowy day, Kitchen table, Studio and Scanner lamp.
 - Source: Deduced from work log 5 §3: U004: 'Let's add some choices'.
-- Check: Render tab Presets shows the eight, with thumbnails.
-- Evidence: `app/src/render/__tests__/light.test.ts:139` 'has the 8 presets'; `app/src/model/sceneData.ts:152-193`.
+- Check: Render tab Presets shows the nine, with thumbnails.
+- Evidence: `app/src/render/__tests__/light.test.ts:139` 'has the 9 presets'; `app/src/model/sceneData.ts:152-193`.
 
 **RND-081 · Presets change lights, room, mood only** — *Met* · deduced
 
@@ -5593,6 +5595,18 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Check: fonts/handwriting/__tests__/write.test.ts; harness scenes writing, writing-chart, writing-tools.
 - Master writes calligraphy (broad nib, joined letters), God-like the same flawlessly. A long message keeps its size and takes more lines; when the card is full it stays on the card, crammed smaller at the end (below Master) or written smaller throughout.
 - Evidence: Built and seen on team/crayon at five levels, not yet on main.
+- A message that takes a while is pencilled in faintly at once; the ink follows.
+
+**TXT-19 · Draw by hand** — *In progress* (owner: team/crayon) · user
+
+- Free drawing on the card and over pieces with crayon, felt-tip, coloured pencil or poster paint, in a chosen colour and tip width. One undo step per stroke; strokes stored compactly with a version field; a new stroke renders only itself. Crayon is dragged along the stroke, wax and paint relief follows the lamp.
+- Drawing is in the text tool, "Write & draw" (no room for a tenth tool).
+- Rule for ink on pieces: at the moment a stroke is drawn it is parted along the cut outlines of the pieces then under it (photo, paper shape, cut lettering; the topmost wins). Each part goes with its piece: moved, turned, resized, hidden or deleted with it, and drawn right after it, so whatever lies over the piece covers the ink too. The rest stays on the card. One undo still takes back the whole stroke. A duplicated piece does not carry the ink; tape, glue, glitter and craft things take none (the ink stays on the card under them).
+- Felt-tip over crayon is repelled by the wax (it takes in the paper between the streaks); crayon over paint catches only on the ridges; paint covers both. Within one drawing layer.
+- A drawn line is never shaken by skill; skill only changes how evenly a mouse line's pressure varies, and God-like has clean edges.
+- Source: 22 Dec. "Yes, both drawing and handwriting" (owner; relayed by the coordinator).
+- Check: build/__tests__/drawing.test.ts, inkMix.test.ts; harness scene crayon-draw.
+- Evidence: Built and walked through headless on team/crayon, not yet on main.
 
 ### Superseded in TXT
 
@@ -7390,7 +7404,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - These write each member's own transform exactly as a multi-selection does today, around the centre of the group's box; one drag is one undo step; a scale past +-13 % of the cut size re-cuts each piece once on release inside the same step. Flip group mirrors positions and flips pieces; tape and glue mirror exactly. Glue smears follow by position only, as in any multi-selection.
 - Source: Deduced from U056 (the layer-group design, docs/LAYER_GROUPS.md).
 - Check: GRP-14, GRP-15: baked results equal the multi-selection, flip twice is identity, D5 gate.
-- Evidence: Built on 19 Dec (lane G3): dragging, the brass pin (turn), the corner chips (scale) and the side chips write each moved piece's own transform with the multi-pick recipes in `app/src/ui/viewport/groupCanvas.ts` (`moveTo`, `scaleTo`, `rotateTo`, `scaleBoundsFor`, `clampScale`: one scale factor, clamped once against the most restrictive piece); the gestures keep the labels Move, Rotate, Scale and Stretch and are one undo step each. Turn left 15, Turn right 15 and Flip are `state/groupTurn.ts` and `flipPicked`, pivoting on the same box the canvas draws (`pickedBoxCentre` uses `frameMemberIds`). `groupCanvas.test.ts` (43 tests, incl. 60-seed property tests: locked pieces byte-identical after move, scale and turn; turn then back and scale then 1/f return to the start within 1e-6; the clamped factor reaches every piece equally). Headless on 19 Dec (lane H, `app/tests/ui/groupsCanvas.mjs` C3, C4, C5, C6): real drags of the card, the brass pin, a corner chip and a side chip move, turn, scale and stretch both pieces of the demo group by the same amount in one undo step labelled Move, Rotate, Scale, Stretch (undo and redo restore exactly), arrow nudges move the group (Nudge), Flip group twice returns tree, tape and glue within half a pixel, glue and tape move as one cluster, a click on the pin or a chip without a drag makes no step. Missing: the re-cut on release inside the same step (GRP-15, D5: the store has no commit hook for it yet).
+- Evidence: Built on 19 Dec (lane G3): dragging, the brass pin (turn), the corner chips (scale) and the side chips write each moved piece's own transform with the multi-pick recipes in `app/src/ui/viewport/groupCanvas.ts` (`moveTo`, `scaleTo`, `rotateTo`, `scaleBoundsFor`, `clampScale`: one scale factor, clamped once against the most restrictive piece); the gestures keep the labels Move, Rotate, Scale and Stretch and are one undo step each. Turn left 15, Turn right 15 and Flip are `state/groupTurn.ts` and `flipPicked`, pivoting on the same box the canvas draws (`pickedBoxCentre` uses `frameMemberIds`). `groupCanvas.test.ts` (43 tests, incl. 60-seed property tests: locked pieces byte-identical after move, scale and turn; turn then back and scale then 1/f return to the start within 1e-6; the clamped factor reaches every piece equally). Headless on 19 Dec (lane H, `app/tests/ui/groupsCanvas.mjs` C3, C4, C5, C6): real drags of the card, the brass pin, a corner chip and a side chip move, turn, scale and stretch both pieces of the demo group by the same amount in one undo step labelled Move, Rotate, Scale, Stretch (undo and redo restore exactly), arrow nudges move the group (Nudge), Flip group twice returns tree, tape and glue within half a pixel, glue and tape move as one cluster, a click on the pin or a chip without a drag makes no step. Since 22 Dec: flipping again, or turning on or back, goes about the same line or point while the pieces are as the last one left them, and Flip and Turn wait for a cut that is under way before measuring the box (`atPickedCentre`). Tests: `state/__tests__/groupOps.test.ts` "twice returns the originals even when the line measured the second time is another one" and "a group that was changed after a flip mirrors about the line measured now"; `state/__tests__/groupTurn.test.ts` "left then right comes back although the box centre measured in between is another one"; `ui/panels/__tests__/groupBox.test.ts`; `project/__tests__/redoInFile.io.test.ts` "a card with a group, saved and opened again". Missing: the re-cut on release inside the same step (GRP-15, D5: the store has no commit hook for it yet).
 
 **DOC-220 · Picking groups on the card** — *Met* (owner: build order: layer groups G1 to G3 (before Wave 1)) · deduced
 
@@ -7587,6 +7601,77 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: owner, 21 Dec: "the history section should also be themed and have a little icon next to each change to show the type of change".
 - Check: `ui/panels/__tests__/historyKind.test.ts` (every real undo label and its kind), `historyPanel.test.tsx` (one icon with data-kind per row, not a control); look at it by hand in each look.
 - Evidence: Built 21 Dec, seen: yes (21 Dec round 4: icons for move, rotate, colour, glue, text, add, hide, delete, start in Kraft and Midnight; the icon on the yellow current row was pale on yellow in Midnight, fixed in `history.css`). `ui/panels/historyKind.ts` (classifier from the label, because history entries carry only a label), `HistoryKindIcon.tsx` (stroke glyphs in currentColor), `HistoryPanel.tsx`, `history.css`. The kit's `Icon` set was not extended: it is multi-coloured paper cut-outs and a test pins its last icon.
+
+**DOC-249 · A card that opens has four pages** — *Met* · user
+
+- Front, inside left, inside right and back can all be designed. A single card stays as simple as before and renders pixel for pixel the same.
+- Source: U072. Design: `docs/OPEN_CARD.md`.
+- Check: `app/src/model/__tests__/pages.test.ts`; identity captures of the demo, edges, tape and bare probes equal to main (22 Dec).
+- Evidence: `app/src/model/pages.ts`, `app/src/project/zip.ts` (readOpening).
+
+**DOC-250 · Working across pages** — *Met* · deduced
+
+- A page strip appears only on a folded card, with small real renders made when idle. Fit leaves room for it. Turning a page is no undo step; undo and redo work across pages and show the page of the change. Pieces move or copy to another page in the same place. A piece does not cross the fold.
+- Evidence: `app/src/ui/pages/`. Not seen by the owner.
+
+**DOC-251 · Style and paper belong to the whole card** — *Met* · deduced
+
+- Changing the style recolours and restyles all pages in one undo step. Colour and printed picture are per page; paper, size, light, camera and skill are per card. (Default decided by the lead; the owner can change it.)
+- Evidence: `app/src/project/styleSwitch.ts`, `styleFollow.ts`; test "a style is the card's".
+
+**DOC-252 · Folding is offered for a new card** — *Partly met* · deduced
+
+- A new card starts as a single card and is folded afterwards: Edit menu or the card's own menu, "Fold the card" (menus are the same in Simple and All settings).
+- Missing: a choice in the New card dialog. A tenth control there breaks the dialog's Simple budget (at most half of All once All has 10 controls, and Simple has 8), so it needs the owner's say.
+- Evidence: `app/src/ui/pages/pageMenu.ts`.
+
+**DOC-253 · The fold of the open spread looks like one scored sheet** — *Partly met* · deduced
+
+- A soft valley a few mm to each side, the side facing the lamp lighter and the other darker, with a thin broken line of worn fibres; never one even line. The fold is a straight line at every level (wander under 0.3 mm: a wavy one reads as a tear). Daycare folds off centre and askew, presses it unevenly and often leaves a failed second crease with a small buckle; Kindergarten slightly askew with one soft stretch; Master square.
+- Source: `docs/research/PAPER_BENDING.md` 3.2 and 5; the owner's complaint about creases drawn as one even line.
+- Evidence: `app/src/ui/pages/foldLine.ts`. Missing: not seen by the owner; no 3D opening view; no crack on dark printed card.
+
+**DOC-254 · Print a folded card** — *Partly met* · user
+
+- Folded once, on A4 or Letter or as a print-shop file with 3 mm bleed and marks. The back and inside are the card’s own pages; without pages the inside takes a typed message or is blank.
+- Source: the owner: "Yes, with a blank inside or a typed message".
+- Evidence: `app/src/export/fold.ts`, `paperPlan.ts`, `app/src/export/__tests__/fold.test.ts`, `app/tests/ui/export-paper.mjs`, `export-pages.mjs`. Missing: not tried on a real printer (duplex side, true size).
+
+**DOC-255 · The saved file has the card’s true size** — *Met* · deduced
+
+- PNG and JPEG carry their DPI; a PDF page is the card in millimetres.
+- Evidence: `app/src/export/imageMeta.ts`, `pdf.ts`, `__tests__/export.test.ts`, `app/tests/ui/export.mjs`.
+
+**DOC-256 · Save or send asks what the file is for** — *Met* · deduced
+
+- Send, post, print at home, photo shop, print shop, just the picture: each starts with good settings; the settings are one step away; sizes in mm (inch). Copy and Share where the browser can. The card itself is never changed.
+- Source: `docs/research/PRINT_AND_SEND.md` T1, T2. Evidence: `app/src/export/choices.ts`, `ui/dialogs/ExportDialog.tsx`, `app/tests/ui/export.mjs`.
+
+**DOC-257 · A cut-out kit to make the card again** — *Met* · user
+
+- Every visible piece once, in colour, at true size, with a thin cutting line, and a numbered guide in glueing order.
+- Source: the owner: "Yes, pieces printed in colour".
+- Evidence: `app/src/export/kit.ts`, `kitDraw.ts`, `__tests__/kit.test.ts`. Glue and tape are listed, not shown.
+
+**DOC-258 · Printing leaves a white card’s paper bare** — *Partly met* · deduced
+
+- For Print at home and Print shop (and the kit’s guide) the picture is divided by the blank card under the same light: blank card is 255, shadows, glue and tape keep their strength. A coloured card keeps its colour to the edge. Send, Post and Photo shop are as on screen.
+- Evidence: `app/src/export/bare.ts`, `shot.ts`, `__tests__/bare.test.ts`, `app/tests/ui/export-white.mjs`. Missing: not tried on a real printer.
+
+**DOC-259 · A coloured folded card is coloured all over** — *Met* · deduced
+
+- Unused back and inside are printed in the card’s colour; "Save ink" under more settings leaves them white (a default the owner can change).
+- Evidence: `app/src/export/choices.ts` (planFolded), `__tests__/bare.test.ts`.
+
+**DOC-260 · The typed message reads well** — *Met* · deduced
+
+- Capitals 5 mm for a few words down to 4 mm for a long text, over two thirds of the page width; smaller only when it would not fit; light letters on a dark card.
+- Evidence: `app/src/export/paperDraw.ts` (messagePicture), `__tests__/bare.test.ts`.
+
+**DOC-261 · One way to print** — *Met* · deduced
+
+- File > Print, Ctrl+P and the minimal version go through the same code; the menu opens Save or send on Print at home.
+- Evidence: `app/src/ui/menus/printCard.ts`, `app/src/quick/output.ts`, `app/tests/ui/export-pages.mjs`.
 
 ## User interface (UI)
 
@@ -10467,5 +10552,8 @@ Carried by: RND-158 to RND-164. Designed in `docs/EDGE_FIBRES.md`; measured on 1
 
 Carried by: RND-165, RND-166, RND-167, RND-168, RND-169, RND-170, PAP-56, GLU-122, GLU-123, GLU-124, GLU-125, GLU-126, GLU-127, GLU-128, UI-103, UI-104, UI-105, UI-106, UI-107, UI-108, SKL-70, DOC-244, DOC-245, AI-17, NFR-149, REF-50, and notes on RND-133, RND-134, RND-139, RND-140, RND-142, RND-150, RND-153, RND-154, RND-158, RND-163, GLU-108, GLU-121, DOC-054, DOC-081, DOC-104, DOC-185, DOC-191, UI-90, CUT-047. The owner answered all 76 open questions on the questions page; the four notes above (typos included) are binding and override the chosen option where they differ. Every answer and its consequence is in `docs/DECISIONS.md`. Only the history default (DOC-244) was built; the rest is decision only.
 
+### U072 · 22 Dec 2026 (time not recorded) · answered on the questions page
 
+> All four pages at once
 
+Carried by: DOC-249 to DOC-254. The question was what a card that opens should let one design (front, inside left, inside right, back).
