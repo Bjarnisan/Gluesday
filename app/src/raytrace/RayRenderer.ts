@@ -181,7 +181,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
 
   /** What decides the traced light: everything the scene reads, without the frame's scale. */
   private lookKey(input: RenderInput): unknown[] {
-    return super.sceneKey(input, 0);
+    return super.sceneKey({ ...input, candle: undefined }, 0); // (windows and the candle are drawn over it: nothing to trace again)
   }
 
   private lightOf(input: RenderInput): LightInfo {

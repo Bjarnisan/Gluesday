@@ -68,6 +68,7 @@ import {
   toggleLight,
   SECTION_NAME,
 } from './sceneOps';
+import { CandleSetting } from '../../candle/CandleControls';
 import './scene.css';
 
 export { SURFACES } from './CaptureControls';
@@ -354,6 +355,7 @@ function LightsSection(props: { scene: SceneState; def: SceneState; changed: boo
       canReset={props.changed}
       resetHint="Use the style's lights again"
     >
+      <CandleSetting onStart={startInteractive} />
       {props.lamp && <LampNote info={props.lamp} shipped={props.shipped} scope="scene-lights" linkText="show my lights" />}
       {flashTakesSlot && <p className="pp-desc sc-note sc-flash-note">The flash uses one light slot: your dimmest extra light is off while it is on.</p>}
       <fieldset className="sc-fieldset" disabled={scanned}>

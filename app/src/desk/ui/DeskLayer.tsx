@@ -11,6 +11,7 @@ import type { ID, Layer, Project } from '../../model/types';
 import { layoutOf } from '../../render/capture/caps';
 import { deskLightFor } from '../../render/deskPass';
 import { computeLight } from '../../render/light';
+import { candleLit } from '../../model/candle';
 import { useStore } from '../../state/store';
 import { prefersReducedMotion } from '../../ui/kit/useExit';
 import { onLanded, withoutFlying } from '../flying';
@@ -86,6 +87,7 @@ export function DeskLayer() {
   const project = useStore((s) => s.project);
   const zoom = useStore((s) => s.ui.zoom), panX = useStore((s) => s.ui.panX), panY = useStore((s) => s.ui.panY);
   const renderOn = useStore((s) => s.ui.renderOn);
+  const dark = useStore((s) => candleLit(s.project) && s.ui.renderOn && !s.ui.behindView); // (only the candle behind the card is lit)
   const [tick, setTick] = useState(0);
 
   // recording: on while the viewport is there
@@ -194,5 +196,5 @@ export function DeskLayer() {
     };
   }, []);
 
-  return <canvas ref={canvas} className="desk-canvas" aria-hidden="true" data-testid="desk-canvas" />;
+  return <canvas ref={canvas} className={dark ? 'desk-canvas is-dark' : 'desk-canvas'} aria-hidden="true" data-testid="desk-canvas" />;
 }

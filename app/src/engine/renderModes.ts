@@ -18,6 +18,7 @@ import type { GLKit } from '../render/glkit';
 import type { LightInfo, RenderInput, RenderLayer } from '../render/contracts';
 import type { Scene3D } from '../three/scene3d/types';
 import type { RenderResult, ViewState } from '../render/Renderer';
+import type { Flame } from '../candle/flame';
 
 export type RenderModeId = 'standard' | 'three' | 'raytrace';
 export const DEFAULT_RENDER_MODE: RenderModeId = 'standard';
@@ -85,6 +86,8 @@ export interface EngineRenderer {
   prefetchCapturePrograms(): void;
   primeGlitter(): Promise<void>;
   lookAnimates?(input: RenderInput): boolean;
+  /** The candle flame at this moment (candle/flame.ts); the next render shows it. */
+  flame?: Flame;
   readViewRegion?(): { S: number; tileX: number; tileY: number; width: number; height: number; data: Uint8Array } | null;
   /** render/Renderer.ts pieceFor: draw without a feature while its program compiles, never wait for it on the main thread. */
   deferFullPiece?: boolean;

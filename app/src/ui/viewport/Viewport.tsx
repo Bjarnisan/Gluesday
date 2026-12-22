@@ -21,6 +21,8 @@ import { mat3Apply, mat3Invert } from '../../render/glkit';
 import type { ViewState } from '../../render/Renderer';
 import type { GlueLayer, GlueTypeId, ID, Layer, ShapeKind, TapeKind, Vec2 } from '../../model/types';
 import { getGlueType } from '../../model/glues';
+import { inView } from '../../model/candle';
+import { BehindNote } from '../candle/CandleControls';
 import { createGlueLayer, createShapeLayer, createTapeLayer } from '../../model/factory';
 import { CRAFT_DEFAULTS } from '../../craftbox/model';
 import { isDrawn, placeCraft, type CraftPick } from '../../craftbox/place';
@@ -245,6 +247,8 @@ export function Viewport() {
   // stays on the full project, so toggling never refits: zoom and pan are kept and the card does not move.
   const renderOn = useStore((s) => s.ui.renderOn);
   useEffect(() => engine.setRenderOn(renderOn), [renderOn]);
+  const behindView = useStore((s) => s.ui.behindView);
+  useEffect(() => engine.setBehindView(behindView), [behindView]);
   // which renderer draws, and the tilted view of the 3D ones (session / per-browser state, never the card)
   useRenderModeSync();
   // the cutting mat on its table around the card follows the card size and the UI look (render-desk reads
@@ -827,7 +831,7 @@ export function Viewport() {
         const gi = groupIndex(s.project);
         const touched = s.project.layers
           .filter((l) => {
-            if (!gi.visible(l) || gi.locked(l)) return false;
+            if (!gi.visible(l) || gi.locked(l) || !inView(l, s.ui.behindView)) return false;
             const f = layerFrame(s.project, l);
             return !!f && boxesOverlap(box, cornersBox(f.corners));
           })
@@ -977,6 +981,15 @@ export function Viewport() {
         l.width = Math.max(2, Math.round(b.x1 - b.x0));
         l.height = Math.max(2, Math.round(b.y1 - b.y0));
         l.transform = { ...l.transform, x: cx, y: cy, rotation: 0 };
+        const { lassoCut, windowTissue } = useToolPrefs.getState();
+        if (lassoCut === 'window') {
+          // (a hole is where it was drawn: nothing is laid down by hand)
+          l.name = 'Window';
+          l.window = { v: 1, tissue: windowTissue };
+          s.addLayer(l);
+          s.setUi({ tool: 'select', status: 'A window in the card. Light the candle (Render tab, Lights) to see it shine.' });
+          return;
+        }
         s.addLayer(placeByHand(l, s.project));
         s.setUi({ tool: 'select', status: 'Freehand piece cut — drag it around, or change its paper on the right' });
         return;
@@ -1120,6 +1133,7 @@ export function Viewport() {
       <DeleteFx />
       <Overlay
         project={project}
+        behindView={behindView}
         selection={selection}
         hoverId={tool === 'select' && !active ? hoverId : null}
         zoom={zoom}
@@ -1145,6 +1159,7 @@ export function Viewport() {
       <OrbitLayer />
       <PageStrip />
       <ViewControls />
+      <BehindNote />
       <DeskBroom />
       <EngineStatusOverlay />
       {menu && <ContextMenu key={`${menu.x},${menu.y}`} state={menu} onClose={closeMenu} />}

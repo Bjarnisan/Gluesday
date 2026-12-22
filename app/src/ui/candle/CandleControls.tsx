@@ -1,0 +1,81 @@
+/** The candle's switch (Render tab, Lights), a window's tissue, "glued behind the card", and the note while looking behind it. */
+import { TISSUES, TISSUE_YELLOW, candleOf, isBehind, type WindowLayer } from '../../model/candle';
+import type { Layer } from '../../model/types';
+import { useStore } from '../../state/store';
+import { Button, ColorSwatch, Slider, Toggle } from '../kit';
+import { Setting } from '../level/Setting';
+import { Section } from '../panels/controls';
+import { cardIsDark, setBehind, setBehindView, setCandle, setCandleLight, setTissue } from './ops';
+import './candle.css';
+
+export function CandleSetting(props: { onStart(): void }) {
+  const candle = useStore((s) => s.project.candle);
+  const dark = useStore((s) => !!s.project.candle?.on && cardIsDark(s.project));
+  const { on, light } = candleOf({ candle });
+  return (
+    <>
+      <Setting level="simple">
+        <Toggle label="Candle behind the card" checked={on} onChange={setCandle} hint="Turns the lamp off and lights a candle behind the card: thin paper glows, thick card stays dark, windows shine" />
+        {dark && <p className="pp-desc sc-note" data-testid="candle-dark">This card is too thick for the light. Cut a window in it: Freehand cut, then “Window”.</p>}
+      </Setting>
+      {on && (
+        <Setting level="more" changed={light !== candleOf({}).light}>
+          <div onPointerDown={props.onStart}>
+            <Slider label="Candle light" fx="roomLight" value={light} min={0} max={1} step={0.01} ends={['Dim', 'Bright']} format={(v) => `${Math.round(v * 100)}%`} hint="How brightly the candle burns" onChange={setCandleLight} />
+          </div>
+        </Setting>
+      )}
+    </>
+  );
+}
+
+/** What is behind a window: nothing, or tissue paper of a colour. */
+export function TissuePick(props: { value: string | null; onChange(c: string | null): void }) {
+  return (
+    <div className="tb-colour">
+      <ColorSwatch color={props.value ?? TISSUE_YELLOW} swatches={[...TISSUES]} onChange={props.onChange} label="Tissue paper colour" className={props.value ? undefined : 'cd-no-tissue'} />
+      <Button size="sm" variant={props.value ? 'plain' : 'chip'} active={!props.value} onClick={() => props.onChange(props.value ? null : TISSUE_YELLOW)} title="Nothing behind the window: you look straight through">
+        open hole
+      </Button>
+    </div>
+  );
+}
+
+export function WindowTissue(props: { layer: WindowLayer }) {
+  return (
+    <Setting level="simple">
+      <div className="pp-sub">Tissue paper behind the window</div>
+      <TissuePick value={props.layer.window.tissue} onChange={(c) => setTissue(props.layer.id, c)} />
+    </Setting>
+  );
+}
+
+export function BehindSection(props: { layers: Layer[] }) {
+  const { layers } = props;
+  const view = useStore((s) => s.ui.behindView);
+  const on = layers.every(isBehind);
+  return (
+    <Section title="Behind the card" id="behind" level={on ? 'simple' : 'all'} sectionChanged={on} className="pp-behind">
+      <Setting level={on ? 'simple' : 'more'} changed={on}>
+        <Toggle label="Glue behind the card" checked={on} onChange={(v) => setBehind(layers.map((l) => l.id), v)} hint="A secret: by day nobody sees it. With a candle behind the card it shows through thin paper and in windows." />
+        {on && (
+          <Button size="sm" active={view} onClick={() => setBehindView(!view)}>
+            {view ? 'Back to the front' : 'Look behind the card'}
+          </Button>
+        )}
+      </Setting>
+    </Section>
+  );
+}
+
+/** Over the card while its back is shown: where you are, and the way out. */
+export function BehindNote() {
+  const on = useStore((s) => s.ui.behindView);
+  if (!on) return null;
+  return (
+    <div className="cd-note vp-ui" role="status" onPointerDown={(e) => e.stopPropagation()}>
+      <span>Behind the card. What you add now is glued here.</span>
+      <Button size="sm" onClick={() => setBehindView(false)}>Back to the front</Button>
+    </div>
+  );
+}

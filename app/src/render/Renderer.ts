@@ -19,6 +19,10 @@ import type { BuiltPiece } from '../build/types';
 import type { CutToolId, PaperParams, PaperType, PrintModeId, Project, TapeKind } from '../model/types';
 import { getPaperSurface, getPaperType, thinPaperSeeThrough, toothOf } from '../model/papers';
 import { framingOf, pictureRect } from '../model/cardFraming';
+import { sheetTransmittance } from '../model/transmission';
+import { candleCode } from '../candle/load';
+import { STEADY, type Flame } from '../candle/flame';
+import type { CandlePass } from '../candle/pass';
 import { paperGrainAngle } from './paperGrainAngle';
 import { InkPass } from './inkPass';
 import { GLUE_TRANSLUCENCY, PATTERN_ID, PATTERN_SHAPE, PRINT_ID, TOOL_ID, clamp, hash01, hexToRgb, marginFillRgb, matRot, matScale } from './util';
@@ -200,6 +204,8 @@ export interface Frame {
   info?: SceneInfo;
   /** Key of the capture that produced `out` from that scene. */
   capKey?: string | null;
+  /** The candle flame acc was lit with. */
+  flame?: Flame;
 }
 
 /** Draw counters (harness / gates: a capture-only edit must not re-render the scene). */
@@ -257,7 +263,7 @@ function sceneMaxH(input: RenderInput, cardThick: number): number {
 function sheetOptics(paper: PaperType, pp: PaperParams, print: Exclude<PrintModeId, 'auto'>) {
   const s = Renderer.debugFlags.noSss ? { T: 0, ellMm: 0, wrap: 0, edgeGlow: 0 } : getPaperSurface(paper.id).sss;
   const thick = pp.thicknessMm ?? paper.thicknessMm;
-  const T = s.T > 0 ? 1 / (1 + (1 / s.T - 1) * (thick / paper.thicknessMm)) : 0;
+  const T = sheetTransmittance(s.T, thick, paper.thicknessMm);
   const dyed = print === 'none' || print === 'posterize' || print === 'silhouette';
   const pKM = Math.min(12, 0.6 + 0.45 * (1 / Math.max(T, 0.02) - 1));
   return { T, p: dyed ? Math.min(2.5, pKM) : pKM, dyed, transmit: T >= TRANSMIT_MIN_T, blur: T >= 0.25, ellMm: s.ellMm, wrap: s.wrap, edgeGlow: s.edgeGlow };
@@ -687,7 +693,33 @@ export class Renderer {
     return f;
   }
 
+  /** The candle flame at this moment; pictures and prints use the steady one. */
+  flame: Flame = STEADY;
+  protected candlePass: CandlePass | null = null;
+
+  /** One picture of the scene: what the render mode draws, then the windows and the candle over it (candle/pass.ts). */
+  protected sceneAndCandle(input: RenderInput, reg: Region, f: Frame): SceneInfo {
+    const info = this.drawScene(input, reg, f);
+    const c = input.candle;
+    const code = c ? candleCode() : null;
+    if (c && code) {
+      this.candlePass ??= new code.CandlePass({ kit: this.kit, cache: this.cache, float: this.floatTargets, noise: () => this.noise, picture: (i) => this.bgTexture(i.backgroundImage) });
+      this.candlePass.after(input, c, reg, f, info.lightDir, this.flame);
+      f.flame = this.flame;
+    }
+    if (!c?.lit) this.candlePass?.rest();
+    return info;
+  }
+
+  /** The flame moved and nothing else did: only the light is drawn again. True = f.acc is new. */
+  protected relight(input: RenderInput, reg: Region, f: Frame): boolean {
+    if (!input.candle?.lit || !this.candlePass || f.flame === this.flame) return false;
+    f.flame = this.flame;
+    return this.candlePass.relight(input, input.candle, reg, f, this.flame);
+  }
+
   protected disposeFrame(f: Frame): void {
+    this.candlePass?.drop(f.acc);
     this.liveFrames.delete(f);
     this.kit.gl.deleteFramebuffer(f.hw);
     f.acc.dispose();
@@ -757,11 +789,11 @@ export class Renderer {
         let sceneRan = false;
         if (!f.info || !f.sceneKey || !sameKey(sk, f.sceneKey)) {
           this.standInDrawn = false;
-          f.info = this.drawScene(input, reg, f);
+          f.info = this.sceneAndCandle(input, reg, f);
           f.sceneKey = sk;
           f.capKey = null;
           sceneRan = true;
-        }
+        } else if (this.relight(input, reg, f)) f.capKey = null;
         const u = this.uniformsFor(input, reg, f.info);
         const marks = this.marksFor(input);
         const marksOn = marks.data.length > 0 && this.idleReady([MARKS_PROGRAM]);
@@ -1036,11 +1068,11 @@ export class Renderer {
       let sceneRan = false;
       if (!f.info || !f.sceneKey || !sameKey(sk, f.sceneKey)) {
         this.standInDrawn = false;
-        f.info = this.drawScene(input, r, f);
+        f.info = this.sceneAndCandle(input, r, f);
         f.sceneKey = sk;
         f.capKey = null;
         sceneRan = true;
-      }
+      } else if (this.relight(input, r, f)) f.capKey = null;
       const u = this.uniformsFor(input, r, f.info);
       const marks = this.marksFor(input);
       const marksOn = marks.data.length > 0 && this.idleReady([MARKS_PROGRAM]);
@@ -1237,6 +1269,7 @@ export class Renderer {
       gl.clearColor(0.24, 0.22, 0.2, 1);
       gl.clear(gl.COLOR_BUFFER_BIT);
     }
+    if (input.candle?.lit) this.candlePass?.desk([W, H], view, project, input.candle.light, this.flame);
     if (parts === 'desk') return;
     // (2) the CARD composite over it: premultiplied (rgb x coverage, coverage), so the card interior is the frame's own pixel
     gl.enable(gl.BLEND);
@@ -1392,7 +1425,7 @@ export class Renderer {
    * the same region (gate G2). `u` = the capture uniforms when the caller already computed them.
    */
   protected renderRegion(input: RenderInput, reg: Region, f: Frame, glow: GlowSource, marks: { data: Float32Array; key: string } | null, info?: SceneInfo, u?: ReturnType<Renderer['uniformsFor']>): SceneInfo {
-    const si = info ?? this.drawScene(input, reg, f);
+    const si = info ?? this.sceneAndCandle(input, reg, f);
     this.runCapture(input, reg, f, si, glow, u);
     if (marks && marks.data.length > 0 && !Renderer.debugFlags.captureMask) this.optical().marks(f.out, marks.data, marks.key, marksMap(reg));
     return si;
@@ -1451,7 +1484,7 @@ export class Renderer {
     const { fullW, fullH, sx, sy, padW, padH } = glowPrepassDims(rect, gScale);
     const f = frameOf(padW, padH);
     const reg: Region = { cx0: rect[0], cy0: rect[1], cx1: rect[0] + padW / sx, cy1: rect[1] + padH / sy, w: padW, h: padH, scale: sx, tileX: 0, tileY: 0, fullW, fullH };
-    const info = this.drawScene(input, reg, f);
+    const info = this.sceneAndCandle(input, reg, f);
     const u = this.uniformsFor(input, reg, info);
     const seed = captureSeed(input.project, renderedCapture(input.project));
     return this.optical().buildGlow({ acc: f.acc, w: padW, h: padH, tileX: 0, tileY: 0, fullW, fullH, seed }, u, exportW, exportH);
@@ -1490,6 +1523,8 @@ export class Renderer {
 
   dispose(): void {
     const gl = this.kit.gl;
+    this.candlePass?.dispose();
+    this.candlePass = null;
     this.cache.dispose();
     this.craftPass?.dispose();
     this.craftPass = null;
@@ -1541,6 +1576,12 @@ export class Renderer {
     for (const rl of input.layers) {
       k.push(rl.layer, rl.built, rl.baseHeightMm, rl.elevationMm);
       for (let i = 0; i < 9; i++) k.push(rl.layerMatrix[i]);
+    }
+    const c = input.candle;
+    if (c) {
+      k.push(c.lit, c.light, c.print, candleCode(), c.windows.length);
+      for (const w of c.windows) k.push(w.at, w.tissue, w.rl.layer, w.rl.built, ...w.rl.layerMatrix);
+      for (const rl of c.behind) k.push(rl.layer, rl.built, ...rl.layerMatrix);
     }
     return k;
   }
@@ -2234,7 +2275,7 @@ export class Renderer {
       const y0 = b.r0 * ss - b.apron;
       const cy0 = r[1] + y0 / scaleY;
       const reg: Region = { cx0: r[0], cy0, cx1: r[0] + sw / scaleX, cy1: cy0 + fh / scaleY, w: sw, h: fh, scale: scaleX, tileX: 0, tileY: y0, fullW: sw, fullH: nH * ss };
-      const bi = this.drawScene(input, reg, F);
+      const bi = this.sceneAndCandle(input, reg, F);
       info ??= bi;
       ns.downsample(F.acc, b, ss);
     }

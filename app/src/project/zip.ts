@@ -17,6 +17,7 @@ import { CRAFT_DEFAULTS, CRAFT_KINDS } from '../craftbox/model';
 import { normalizeAdjust } from '../color/adjust';
 import { wrapGrainAngle } from '../model/grain';
 import { canBeSticker, normalizeSticker } from '../model/sticker';
+import { normalizeCandle, sanitizeCandleFields } from '../model/candle';
 import { createGlueLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer, DEFAULT_PROJECT_NAME, PROJECT_FORMAT } from '../model/factory';
 import { normalizeRig, rigFromLegacy } from '../model/scene';
 import { normalizeFraming } from '../model/cardFraming';
@@ -311,6 +312,7 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     if ((layer.kind === 'glue' || layer.kind === 'tape') && isObj(v) && v.v === 1 && typeof v.skill === 'number' && Number.isFinite(v.skill)) l.laid = { v: 1, skill: Math.min(1, Math.max(0, v.skill)) };
     else delete l.laid;
   }
+  sanitizeCandleFields(layer);
   if (l.sticker !== undefined) {
     const s = canBeSticker(layer.kind) ? normalizeSticker(l.sticker) : undefined;
     if (s) l.sticker = s;
@@ -466,6 +468,9 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   if (groupsDamaged(json.groups, g.groups, g.layers !== p.layers)) warnings.push(DAMAGED_GROUPS_WARNING);
   p.layers = g.layers;
   if (g.groups) p.groups = g.groups;
+
+  const candle = normalizeCandle(json.candle);
+  if (candle) p.candle = candle;
 
   // piece defaults (skill, attachment): never trusted; an empty or garbage set leaves the key off the project
   const pd = normalizePieceDefaults(json.pieceDefaults);

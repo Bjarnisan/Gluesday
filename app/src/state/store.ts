@@ -9,6 +9,7 @@ import { create } from 'zustand';
 import { produce, type Draft } from 'immer';
 import type { ID, Layer, Project } from '../model/types';
 import { createProject, startLoose } from '../model/factory';
+import { canBeBehind } from '../model/candle';
 import { getNewCardMode, tugs } from './mode';
 import { healAfterProduce, normalizeProjectGroups } from '../model/groupsHeal';
 import { followGlitter } from '../glitter/follow';
@@ -65,6 +66,8 @@ export interface UiState {
    * render), never part of the project, never in the undo history. Exports always use the full render.
    */
   renderOn: boolean;
+  /** The viewport shows what is glued behind the card (model/candle.ts). Session-only, like renderOn. */
+  behindView: boolean;
 }
 
 export interface HistoryEntry {
@@ -273,6 +276,7 @@ export const useStore = create<AppState>((set, get) => ({
     busy: null,
     showCutLines: false,
     renderOn: initialRenderOn(),
+    behindView: false,
   },
   past: [],
   future: [],
@@ -293,6 +297,7 @@ export const useStore = create<AppState>((set, get) => ({
       past: opts?.resetHistory === false ? get().past : [],
       future: [],
       historyLeft: null,
+      ...(get().ui.behindView ? { ui: { ...get().ui, behindView: false } } : {}),
     });
   },
 
@@ -373,6 +378,7 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   addLayer(layer, opts) {
+    if (get().ui.behindView && canBeBehind(layer)) layer = { ...layer, behind: true };
     get().updateProject(
       (d) => {
         const idx = opts?.index ?? d.layers.length;

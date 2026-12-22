@@ -6,7 +6,10 @@ import { useEffect, useRef, useState } from 'react';
 import type { Draft } from 'immer';
 import type { GlueLayer, ImageLayer, Layer, Project, ShapeLayer, TapeKind, TapeLayer, TextLayer } from '../../model/types';
 import { useStore } from '../../state/store';
-import { Button, ChoiceChips, ColorSwatch, Slider, TextArea, CHRISTMAS_SWATCHES } from '../kit';
+import { Button, ChoiceChips, ColorSwatch, Slider, TextArea, Toggle, CHRISTMAS_SWATCHES } from '../kit';
+import { isWindow } from '../../model/candle';
+import { WindowTissue } from '../candle/CandleControls';
+import { setWindow } from '../candle/ops';
 import { FONTS, getFont, type CutoutFont } from '../../fonts/registry';
 import { autoBackingFor } from '../../fonts/backings';
 import { EM } from '../../fonts/layout';
@@ -351,7 +354,7 @@ export function ShapeProps(props: { project: Project; layer: ShapeLayer }) {
   const scx = sc * (layer.transform.aspect ?? 1);
   const color = layer.fill.kind === 'color' ? layer.fill.color : '#cccccc';
   return (
-    <Section title="Paper shape" id="shape" level="simple" className="pp-shape">
+    <Section title={isWindow(layer) ? 'Window' : 'Paper shape'} id="shape" level="simple" className="pp-shape">
       <Setting level="simple">
       <ShapePicker
         value={layer.shape}
@@ -364,11 +367,16 @@ export function ShapeProps(props: { project: Project; layer: ShapeLayer }) {
         before={layer.shape === 'polygon' ? ['polygon'] : []}
       />
       </Setting>
+      {isWindow(layer) ? <WindowTissue layer={layer} /> : (
       <Setting level="simple">
       <div className="pp-frow pp-tint">
         <span className="pp-sub">Paper colour</span>
         <ColorSwatch color={color} swatches={swatches} label="Shape colour" onChange={(c) => edit(layer, (l) => void (l.fill = { kind: 'color', color: c }), 'Shape colour', 'shape-color')} />
       </div>
+      </Setting>
+      )}
+      <Setting level="more" changed={isWindow(layer)}>
+        <Toggle label="Window in the card" checked={isWindow(layer)} onChange={(v) => setWindow(layer.id, v)} hint="Not a piece of paper but a hole in this shape, through the card and what lies under it" />
       </Setting>
       {/* sizes as they are on the card (natural size × the piece's scale). `all`: Position has the same Width and Height */}
       <Setting level="all">

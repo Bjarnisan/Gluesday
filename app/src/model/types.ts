@@ -9,6 +9,7 @@
  */
 import type { GroupSet } from './groups'; // (type only: groups.ts imports these types back)
 import type { StickerAttr } from './sticker';
+import type { Candle, WindowCut } from './candle'; // (type only: candle.ts imports these types back)
 import type { Desk } from '../desk/types';
 import type { Opening } from './pages'; // (type only: pages.ts imports these types back)
 
@@ -205,6 +206,8 @@ export interface LayerBase {
    * written before it existed). model/grain.ts grainAngleFor adds the layer's rotation, flip and quarter turn. No UI yet (PAP-40).
    */
   grainAngle?: number;
+  /** Glued behind the card (model/candle.ts): seen when the candle is lit. Absent = on the front. */
+  behind?: true;
 }
 
 export interface CropRect {
@@ -320,8 +323,8 @@ export interface ShapeLayer extends LayerBase {
   shape: ShapeKind;
   /** Layer-local px polygon for shape 'polygon' (freehand lasso cuts). */
   points?: Vec2[];
-  /** EXPERIMENT (lantern): openings cut out of a 'polygon' shape, layer-local px (windows). */
-  holes?: Vec2[][];
+  /** A window: this shape is a hole through the card and what lies below it (model/candle.ts). Absent = a piece of paper. */
+  window?: WindowCut;
   width: number; // natural size, px
   height: number;
   fill: { kind: 'color'; color: RGB } | { kind: 'image'; assetId: ID };
@@ -955,6 +958,8 @@ export interface Project {
   background: Background;
   lighting: Lighting;
   finish: Finish;
+  /** The candle behind the card (model/candle.ts). Absent = never lit. */
+  candle?: Candle;
   /** Bottom -> top. */
   layers: Layer[];
   /** Layer groups: a sidecar over `layers` (model/groups.ts). Absent = no groups; never an empty set. */
