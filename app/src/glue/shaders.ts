@@ -744,7 +744,14 @@ float covFlat(vec2 p, float aa) {
   float e0 = -u_len * 0.5 + pr.r, e1 = u_len * 0.5 - pr.g;
   return ss(hw + aa, hw - aa, abs(p.y)) * ss(e0 - aa, e0 + aa, p.x) * ss(e1 + aa, e1 - aa, p.x);
 }
-float covAt(vec2 p, float aa) { return covFlat(p, aa) * (1.0 - foldCut(p, aa)); }
+// one straight piece of a pinched strip (tapePose): x = where the pleat crosses it, y = which side of it is drawn here
+// (-1 before, +1 beyond, 0 = the strip is in one piece), z = the long edge the pleat is widest at
+uniform vec3 u_part;
+float partCov(vec2 p, float aa) {
+  if (u_part.y == 0.0) return 1.0;
+  return ss(-aa, aa, (p.x - u_part.x) * u_part.y + (u_part.y < 0.0 ? 0.15 : 0.0));
+}
+float covAt(vec2 p, float aa) { return covFlat(p, aa) * (1.0 - foldCut(p, aa)) * partCov(p, aa); }
 
 // The coverage of the strip inside a disc of radius R around q (mm): the exact half-plane disc profile (eoRamp) across the width
 // and at each end, multiplied, so a long edge has the piece ring's profile and a corner the quarter-plane value. The slit edge (hw)
@@ -924,9 +931,14 @@ void main() {
     hA = min(1.0, hcov * TEF_OP * min(1.4, 0.6 + 0.4 * u_efK)) * (1.0 - cov) * step(0.0001, u_efK) * step(-aa, dE);
   }
 #endif
-  // ---- the folded end: cut off beyond the line, and the cut piece mirrored back onto the strip (the flap)
+  float pk = partCov(p, aa);
+  cov *= pk;
+  fib *= pk;
+  hA *= pk;
+  // ---- the folded end: cut off beyond the line and folded under, sticky side to sticky side. Over the strip that is a
+  // doubled band (flapD); where the skewed fold lets the under layer peek past a long side, its sticky face shows (flap)
   float fd = dot(u_fold.xy, p) - u_fold.z;
-  float flap = 0.0, flapSh = 0.0;
+  float flap = 0.0, flapD = 0.0;
   if (u_fold.w > 0.5) {
     float kept = 1.0 - foldCut(p, aa);
     cov *= kept;
@@ -934,11 +946,9 @@ void main() {
     hA *= kept;
     if (fd < 0.5) {
       float inW = ss(hw + aa, hw - aa, abs(p.y));
-      flap = covFlat(p - 2.0 * min(fd, 0.0) * u_fold.xy, aa) * inW * kept;
-      // the flap stands a hair off the strip: a soft shadow along its free edges, away from the light
-      vec2 q = p + normalize(Lt.xy + vec2(1e-4)) * 0.45;
-      float fq = dot(u_fold.xy, q) - u_fold.z;
-      flapSh = covFlat(q - 2.0 * min(fq, 0.0) * u_fold.xy, aa + 0.25) * step(fq, 0.0) * (1.0 - flap) * cov;
+      float under = covFlat(p - 2.0 * min(fd, 0.0) * u_fold.xy, aa) * kept * pk;
+      flapD = under * inW;
+      flap = under * (1.0 - inW) * ss(hw + 1.6, hw + 1.2, abs(p.y));
     }
   }
   float lift = liftAt(p.x);
@@ -1034,7 +1044,9 @@ void main() {
     vec2 bd = abs(v_canvas - u_eoClip.xy * 0.5) - u_eoClip.xy * 0.5;
     ringAo *= 1.0 - u_eoClip.z * step(0.0, max(bd.x, bd.y));
   }
-  ringAo *= 1.0 - foldCut(p, aa);
+  ringAo *= (1.0 - foldCut(p, aa)) * pk;
+  // the pinch's ridge stands up over the first part of the strip and shades it on the side away from the light
+  if (u_part.y > 0.5) shadow = max(shadow, 0.4 * (0.5 + clamp(Lt.x, 0.0, 0.5)) * exp(-pow((u_part.x - p.x) / 0.7, 2.0)) * step(p.x, u_part.x) * ss(hw + aa, hw - aa, abs(p.y)));
   float tot = clamp(max(cov + fib + hA, flap), 0.0, 1.0);
   if (tot < 0.002 && shadow < 0.002 && ringAo < 0.002) discard;
 
@@ -1327,10 +1339,40 @@ void main() {
     col *= (1.0 - 0.07 * pleat) * (1.0 - 0.28 * pleatSh);
     col += vec3(TK == 0 ? 0.04 : 0.09) * pleatHi * diffuseL(vec3(0.0, 0.0, 1.0));
   }
-  // ---- the turned-over end: the sticky back (no print; shinier and a little darker than the face), its fold, some lint
+  // ---- the pinch: a small pleat across the strip, standing up where the tape stuck to itself (the far piece draws it)
+  if (u_part.y > 0.5) {
+    float t = clamp((p.y * u_part.z + u_wid * 0.5) / u_wid, 0.0, 1.0);   // 0 at the narrow end of the pleat, 1 at the wide end
+    float rw = mix(0.8, 2.0, t);
+    float s = (p.x - u_part.x + (vn(vec2(p.y * 0.6, u_seed)) - 0.5) * 0.35) / rw;
+    if (s < 1.6) {
+      float band = ss(1.05, 0.85, s);
+      float amb = diffuseL(vec3(0.0, 0.0, 1.0)).g;
+#if TK != 0 && TK != 4
+      col = mix(col, toLin(u_col) * diffuseL(n), 0.35 * band);             // two layers: less shows through
+#endif
+      col *= 1.0 - 0.55 * cos(3.14159 * clamp(s, 0.0, 1.0)) * Lt.x * band;  // the two slopes of the ridge
+      col += (TK == 4 ? 0.035 : 0.11) * amb * exp(-pow((s - 0.45) / 0.17, 2.0));   // crest
+      col *= 1.0 - 0.22 * exp(-pow((s - 1.12) / 0.22, 2.0));                // the groove behind it
+    }
+  }
+  // ---- the folded end, sticky side against sticky side: a doubled band of the tape's own back, edges not quite lined up
   if (u_fold.w > 0.5) {
-    col *= 1.0 - 0.3 * flapSh;
     float lit = diffuseL(vec3(0.0, 0.0, 1.0)).g;
+    vec2 ps = p - 2.0 * min(fd, 0.0) * u_fold.xy;
+    vec4 prF = prof(ps.y);
+    float edgeD = u_fold.x > 0.0 ? u_len * 0.5 - prF.g - ps.x : ps.x + u_len * 0.5 - prF.r;  // from the under layer's end edge
+#if TK == 0
+    col = mix(col, toLin(vec3(0.8, 0.81, 0.8)) * lit, 0.12 * flapD);
+#elif TK != 4
+    col = mix(col, toLin(u_col) * diffuseL(n), (TK == 2 ? 0.4 : 0.6) * flapD);
+#endif
+    col *= 1.0 - flapD * (0.05 + 0.2 * exp(-pow(edgeD / 0.28, 2.0)) + 0.1 * exp(-pow((abs(ps.y) - halfW(ps.x)) / 0.22, 2.0)));
+    col += flapD * (TK == 4 ? 0.02 : 0.06) * lit * exp(-pow((edgeD - 0.5) / 0.25, 2.0));
+    // the fold itself is round: it catches the light on one side of the line
+    float ridge = exp(-pow((fd + 0.35) / 0.35, 2.0)) * (1.0 - step(0.0, fd));
+    col *= 1.0 + 0.3 * ridge * dot(u_fold.xy, Lt.xy) - 0.04 * ridge;
+    col += (TK == 4 ? 0.02 : 0.05) * lit * ridge;
+    // the sliver of sticky side where the fold is skewed: a little darker and shinier than the face, a fibre or two
     vec3 gloss = envL(reflect(-V, N), 0.2, 1.3);
 #if TK == 0
     vec3 back = mix(col, toLin(vec3(0.74, 0.75, 0.73)) * lit, 0.3) + 0.1 * gloss;
@@ -1339,23 +1381,12 @@ void main() {
 #elif TK == 2
     vec3 back = mix(toLin(mix(u_col, vec3(0.84, 0.82, 0.74), 0.45)) * lit, Cs, 0.2) + 0.07 * gloss;
 #elif TK == 3
-    vec3 back = toLin(vec3(0.63, 0.61, 0.55)) * lit * (0.92 + 0.16 * vn(p * vec2(1.2, 2.5) + u_seed)) + 0.1 * gloss;
+    vec3 back = toLin(vec3(0.63, 0.61, 0.55)) * lit + 0.1 * gloss;
 #else
     vec3 back = toLin(vec3(0.11, 0.105, 0.1)) * lit + 0.12 * gloss;
 #endif
-    // one wide soft sheen across the flap (the glue is a smooth glossy film)
-    back += 0.06 * lit * exp(-pow((fd + 3.0) / 2.6, 2.0));
-    // fresh tape is almost clean: a few fibres, picked up mostly along the free edge (the end that was held)
-    vec2 ps = p - 2.0 * min(fd, 0.0) * u_fold.xy;
-    vec4 prF = prof(ps.y);
-    float edgeD = u_fold.x > 0.0 ? u_len * 0.5 - prF.g - ps.x : ps.x + u_len * 0.5 - prF.r;
-    float nearFree = exp(-max(edgeD, 0.0) / 1.5);
-    float lint = ss(0.90, 0.97, vn(p * vec2(3.7, 3.1) + u_seed * 7.0)) * 0.35 * (0.08 + 0.92 * nearFree)
-      + ss(0.035, 0.0, abs(vn(p * 0.55 + u_seed * 11.0) - 0.5)) * ss(0.70, 0.78, vn(p * 0.4 + u_seed * 5.0)) * 0.45 * (0.15 + 0.85 * nearFree);
+    float lint = ss(0.90, 0.97, vn(p * vec2(3.7, 3.1) + u_seed * 7.0)) * 0.35 * exp(-max(edgeD, 0.0) / 1.5);
     back = mix(back, toLin(vec3(0.34, 0.31, 0.27)) * lit, lint * mv);
-    // the fold itself is round: it catches the light on one side of the line
-    float ridge = exp(-pow((fd + 0.3) / 0.3, 2.0));
-    back *= 1.0 + 0.22 * ridge * dot(u_fold.xy, Lt.xy) - 0.05 * ridge;
     col = mix(col, back, flap);
   }
 #if TEF_ON

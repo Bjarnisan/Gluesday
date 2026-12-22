@@ -174,8 +174,8 @@ export const WASHI_POINT_CHANCE = 0.12;
 export const END_FOLD_CHANCE = [0.25, 0.125, 0, 0, 0] as const;
 
 /**
- * The end a clumsy hand let touch itself (docs/SKILL_MODEL.md C.11): one end only, its last 4 to 12 mm doubled back
- * askew by 10 to 40 degrees, and only on strips over 25 mm. Its own hash of the seed; the chance falls with the skill,
+ * The end a clumsy hand let touch itself (docs/SKILL_MODEL.md C.11): one end only, its last 4 to 12 mm folded under,
+ * sticky side to sticky side, a few degrees askew (so a sliver of glue peeks out at one side), only on strips over 25 mm. Its own hash of the seed; the chance falls with the skill,
  * so for one strip a fold only goes away as the hand gets better.
  */
 function endFold(hand: TapeHand, lengthMm: number, widthMm: number, seed: number, kind: TapeKind): { line: [number, number, number]; end: 0 | 1; lift: number; reach: number } | null {
@@ -187,7 +187,7 @@ function endFold(hand: TapeHand, lengthMm: number, widthMm: number, seed: number
   const end: 0 | 1 = r.chance(0.5) ? 0 : 1;
   const out = end === 0 ? -1 : 1;
   const a = r.range(4, Math.min(12, lengthMm * 0.25));
-  const askew = ((r.range(10, 40) * Math.PI) / 180) * (r.chance(0.5) ? 1 : -1);
+  const askew = ((r.range(2.5, 8) * Math.PI) / 180) * (r.chance(0.5) ? 1 : -1);
   // the fold line's normal points at the end that was turned over; it crosses the centre line a mm inside that end
   const nx = out * Math.cos(askew), ny = Math.sin(askew);
   const reach = a + 0.5 * widthMm * Math.abs(Math.tan(askew)) + 2;
