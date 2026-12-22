@@ -5,7 +5,7 @@
 import { COLOR, HEADER, NOISE, VORONOI } from './common';
 import { LIGHT_UNIFORMS } from './paper';
 import { RIG } from './rig';
-import { SHEET_RIM } from './sheet';
+import { SHEET_CORNER, SHEET_RIM } from './sheet';
 
 /** Needs NOISE, COLOR. kind: 0 none (studio paper), 1 wood, 2 cutting-mat, 3 linen, 4 kraft-desk, 5 felt. */
 export const SURFACES = /* glsl */ `
@@ -233,12 +233,16 @@ uniform int u_nS;
 uniform vec4 u_sPos[2];
 uniform vec4 u_sPar[2];
 ${CARD_SHADOW}
+${SHEET_CORNER}
 void main() {
+  // (with a corner: only the table that shows because the outline is drawn back there)
+  if (u_corner.w > 0.0) { vec2 e = min(v_canvas, u_cardSize - v_canvas); if (min(e.x, e.y) > cornerIn(v_canvas) * u_pxPerMm) discard; }
   vec2 p = v_canvas / u_pxPerMm;
   float h = cardLift(p);
   float a = cardShadow(p, h, u_sPos[0], u_sPar[0].x) * u_shadowStr;
   float b = u_nS > 1 ? cardShadow(p, h, u_sPos[1], u_sPar[1].x) * u_shadowStr : 0.0;
   o = vec4(1.0, 1.0 - a, 1.0 - b, 1.0);
+  o.r = 0.0;   // the height of the table, written only at the corner
 }`;
 
 export const TABLE_FS = /* glsl */ `${HEADER}

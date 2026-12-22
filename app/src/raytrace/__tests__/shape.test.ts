@@ -4,14 +4,15 @@ import { createGlueLayer, createProject, createShapeLayer, createTapeLayer, crea
 import type { ShapeLayer } from '../../model/types';
 import type { RenderInput } from '../../render/contracts';
 import { SceneBuilder, type Scene3D, type Sheet3D } from '../../three/scene3d';
-import { fromScene3D } from '../fromScene3d';
+import { fromScene3D, fromScene3DSteps } from '../fromScene3d';
 import type { RtMesh, RtScene } from '../scene';
 import { setSeededRandom } from '../../util/random';
 import { edgeBody } from '../shape/edges';
 import { heightsOf } from '../shape/film';
 import { edgeLookOf } from '../shape/look';
 import { LIFE } from '../shape/life';
-import { restHeight, restOf } from '../shape/rest';
+import { cardOutline, wearOf } from '../shape/outline';
+import { cardSheet } from '../../sheet/card';
 
 let E: typeof import('../../engine/Engine');
 beforeAll(async () => {
@@ -68,6 +69,27 @@ describe('the bodies of a final picture', { timeout: 90000 }, () => {
     expect(traced(plain, 'live').meshes.length).toBeLessThan(p.meshes.length);
   });
 
+  it('come out the same in small steps, with other cards built in between', async () => {
+    const i = await input(0.5), j = await input(1, 'torn', 2), whole = photo(i), other = photo(j), b = new SceneBuilder();
+    const one = b.buildSteps(i, { photo: LIFE }), two = b.buildSteps(j, { photo: LIFE });
+    let x = one.next(), y = two.next(), n = 0;
+    while (!x.done || !y.done) {
+      if (!x.done) x = one.next();
+      if (!y.done) y = two.next();
+      if (n++ === 9) b.build(i); // (a live scene, without any of it)
+    }
+    expect(n).toBeGreaterThan(20);
+    for (const [got, want] of [[x.value, whole], [y.value, other]]) {
+      expect(got.sheets.map((s) => s.id)).toEqual(want.sheets.map((s) => s.id));
+      got.sheets.forEach((s, k) => expect(s.mesh.position).toEqual(want.sheets[k].mesh.position));
+    }
+    const o = { quality: 'photo' as const, ground: { color: [0.3, 0.3, 0.3] as [number, number, number] }, view: { x: 0, y: 0, width: whole.widthMm, height: whole.heightMm }, seed: 1 };
+    const steps = fromScene3DSteps(whole, o), all = fromScene3D(whole, o);
+    let z = steps.next();
+    while (!z.done) z = steps.next();
+    expect(z.value.meshes.map((m) => m.positions)).toEqual(all.meshes.map((m) => m.positions));
+  });
+
   it('lie on each other and never in each other; a better hand lays them flatter, yet not flat', async () => {
     const rise: number[] = [];
     // (10: a card whose tape end once seemed to dip into the paper)
@@ -90,28 +112,57 @@ describe('the bodies of a final picture', { timeout: 90000 }, () => {
     expect(rise[1]).toBeLessThan(0.7);
   });
 
-  it('lay a bare sheet down so that it touches the table, bends gently and has a corner off it', () => {
-    for (const [W, H, stiffness] of [[127, 177.8, 0.7], [297, 210, 0.3], [40, 40, 0.7]]) for (let seed = 1; seed <= 20; seed++) {
-      const z = restHeight(restOf(seed, W, H, stiffness), W, H), again = restHeight(restOf(seed, W, H, stiffness), W, H);
-      let low = Infinity, high = 0, steep = 0, same = true;
-      // (to the very edges: that is where a sheet with its middle up stands)
-      const n = Math.ceil(W / 1.5), m = Math.ceil(H / 1.5);
-      for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) {
-        const x = (i / n) * W, y = (j / m) * H, h = z(x, y);
-        same &&= again(x, y) === h;
-        low = Math.min(low, h);
-        high = Math.max(high, h);
-        steep = Math.max(steep, Math.hypot(z(x + 0.5, y) - h, z(x, y + 0.5) - h) * 2);
+  it('bend the card as the one sheet of all modes says, once, and again when the hand changes', async () => {
+    const p = createProject({ dpi: 100 });
+    p.id = 'bare';
+    const b = new SceneBuilder(), of = (skill: number): Scene3D => ((p.pieceDefaults = { skill }), b.build(E.engine.renderInput({ ...p }), { photo: LIFE }));
+    const tops: number[] = [];
+    for (const skill of [0.5, 1]) {
+      const sc = of(skill), s = cardSheet({ ...p })!.sheet, g = sc.sheets[0].mesh.groups[0], v = sc.sheets[0].mesh.position;
+      let off = 0, top = 0;
+      for (const k of sc.sheets[0].mesh.index.subarray(g.start, g.start + g.count)) {
+        // (but for the one bent tip)
+        const x = v[3 * k], y = -v[3 * k + 1];
+        if (Math.min(x, sc.widthMm - x) + Math.min(y, sc.heightMm - y) > 14) off = Math.max(off, Math.abs(v[3 * k + 2] - sc.cardThicknessMm - s.height(x, y)));
+        top = Math.max(top, v[3 * k + 2]);
       }
-      expect(same).toBe(true);
-      expect(low).toBeGreaterThanOrEqual(0);
-      expect(low).toBeLessThan(0.05);
-      // (a card seen to be bent, not a scroll: a guard, not a measured limit)
-      expect(high).toBeLessThan(13);
-      expect(steep).toBeLessThan(0.5);
-      if (W === 127) expect(high).toBeGreaterThan(2);
-      if (W === 40) expect(high).toBeLessThan(2);
+      expect(off).toBeLessThan(0.1);
+      tops.push(top);
     }
+    expect(tops[1]).toBeLessThan(tops[0]);
+  });
+
+  it('wear the outline of a handled card a little, never outside its size, and not at all in a perfect hand', () => {
+    expect(cardOutline('a', 127, 178, 0)).toHaveLength(4);
+    for (const id of ['a', 'b', 'c', 'd', 'e', 'f']) for (const wear of [0.5, 1, 1.9]) {
+      const r = cardOutline(id, 127, 178, wear);
+      expect(r).toEqual(cardOutline(id, 127, 178, wear));
+      let most = 0;
+      for (const [x, y] of r) {
+        const d = Math.min(x, 127 - x, -y, 178 + y);
+        expect(d).toBeGreaterThanOrEqual(-1e-9);
+        most = Math.max(most, d);
+      }
+      // (a guard: worn, not nibbled)
+      expect(most).toBeGreaterThan(0.03);
+      expect(most).toBeLessThan(0.7);
+    }
+    const p = createProject({ dpi: 100 });
+    p.finish = { ...p.finish, handling: 0.25 };
+    expect(wearOf({ ...p, pieceDefaults: { skill: 0 } })).toBeGreaterThan(wearOf({ ...p, pieceDefaults: { skill: 0.75 } }));
+    expect(wearOf({ ...p, pieceDefaults: { skill: 1 } })).toBe(0);
+  });
+
+  it('lay a piece on a bent card as closely as on a flat one', async () => {
+    const i = await input(0.5), rises: number[][] = [];
+    for (const bend of [0, 0.0012]) {
+      // (paper without a life of its own: what is left is how the piece is laid down)
+      const sc = new SceneBuilder().build(i, { photo: { ...LIFE, piece: () => () => 0, bow: (p, W, H) => ({ ...LIFE.bow(p, W, H), key: `bend${bend}`, z: (x) => bend * x * x }) } });
+      rises.push(gaps(sc, sc.sheets.find((s) => s.layerId === 'a' && s.kind === 'paper')!, [sc.sheets[0]]).sort((a, b) => b - a));
+    }
+    // (the highest twentieth: its tips)
+    const tips = rises.map((g) => mean(g.slice(0, Math.ceil(g.length / 20))));
+    expect(tips[1]).toBeLessThan(tips[0] + 0.03);
   });
 
   it('glue letters down: each touches the card, no two alike, flatter with skill', async () => {

@@ -12,6 +12,7 @@ import { allGone, hasHoles } from '../model/burn';
 import type { EngineRenderer, ExportQuality, PixelImage, RenderModeHost, RenderProgress } from '../engine/renderModes';
 import { createGluePass } from '../glue/gluePass';
 import { getPaperType } from '../model/papers';
+import type { Project } from '../model/types';
 import { hashSeed } from '../util/random';
 import type { LightInfo, RenderInput } from '../render/contracts';
 import { exportSize, layoutOf } from '../render/capture/caps';
@@ -19,17 +20,19 @@ import { Renderer, type Frame, type Region, type RenderResult, type SceneInfo, t
 import { mat3Mul, mat3Translate } from '../render/glkit';
 import { SceneBuilder, type Scene3D } from '../three/scene3d';
 import { FilmReader, type RtFilm } from './films';
-import { fromScene3D, type AdapterOptions } from './fromScene3d';
-import { aim, type PhotoAngle } from './photo/camera';
-import { keptWarmth, makeSky, ROOM_SHARE, placeLamps, roomYaw } from './photo/light';
-import { footprint, layTable, paintTable } from './photo/table';
+import { fromScene3D, fromScene3DSteps, type AdapterOptions } from './fromScene3d';
+import { aim, ANGLES, type PhotoAngle } from './photo/camera';
+import { breathe, givenUp, heavy } from './photo/heavy';
+import { keptWarmth, makeSky, placeLamps, roomYaw } from './photo/light';
+import { tapePrograms } from './photo/programs';
+import { footprint, layTable, paintTable, tableProgram } from './photo/table';
 import { develop, type PhotoHooks } from './photo/take';
 import { environmentDef } from '../render/environmentDefs';
 import { RoomBaker } from './room';
 import { luminance, type RtCamera, type RtScene, type RtTexture, type V3 } from './scene';
 import type { Quality } from './quality';
 import { LIFE } from './shape/life';
-import { RayTracer } from './tracer';
+import { RayTracer, sheetFlags } from './tracer';
 
 /** Samples per pixel of a settled viewport picture, a kept export and a small preview. */
 export const SAMPLES = { view: 256, final: 256, preview: 32 } as const;
@@ -128,6 +131,11 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     super(host.kit, createGluePass(host.kit));
     this.films = new FilmReader(this.kit, this.glue, (input, reg) => this.standardScene(input, reg), (f) => this.disposeFrame(f), () => !!this.pieceWait());
     this.rooms = new RoomBaker(this.kit, () => this.prog('render-env-bake'));
+    if (host.photo) {
+      this.photoTracer = RayTracer.create('photo');
+      this.photoTracer.catch(() => undefined); // (told when the photo is asked for)
+      return;
+    }
     RayTracer.create().then(
       (t) => {
         if (this.gone) return t.dispose();
@@ -357,36 +365,103 @@ export class RayRenderer extends Renderer implements EngineRenderer {
    * not on screen (photo/session.ts).
    */
   private photoTracer: Promise<RayTracer> | null = null;
+  /** The scene the photo tracer holds: what it was made for, and all but the camera of it. */
+  private staged: { key: unknown[]; view: RtScene['view'] } | null = null;
+
+  /** What a photo of this card needs from the driver, asked for before anything else (it takes seconds and runs beside the page). */
+  photoSoon(project: Project, warm: Promise<void>): void {
+    this.photoWarm = warm;
+    for (const p of [tableProgram(project), ...tapePrograms(project)]) this.kit.programAsync(...p).catch(() => undefined); // (told at the draw)
+  }
+
+  /** The app's own programs are compiled. */
+  private photoWarm: Promise<void> = Promise.resolve();
 
   async photo(input: RenderInput, angle: PhotoAngle, size: { width: number; height: number; samples: number }, on?: PhotoHooks): Promise<PixelImage> {
-    const { project } = input, { width, height, samples } = size;
-    const scene = this.photoBuilder.build(input, { light: this.lightOf(input), photo: LIFE });
-    const w = scene.widthMm, h = scene.heightMm, top = scene.cardThicknessMm;
+    const { width, height, samples } = size, rest = async (): Promise<void> => {
+      await breathe();
+      if (on?.signal?.aborted) throw givenUp();
+    };
+    const scene = await this.photoSheets(input, rest);
+    const w = scene.widthMm, h = scene.heightMm, top = scene.cardThicknessMm, long = Math.max(width, height);
     const lamps = placeLamps(scene.rig, [w / 2, h / 2, top]);
-    const camera = aim(angle, w, h, top, width / height, lamps.key?.dir[0]);
-    const pxPerMm = width / (2 * Math.hypot(...camera.right) * Math.hypot(camera.eye[0] - camera.lens!.at[0], camera.eye[1] - camera.lens!.at[1], camera.eye[2] - top));
+    const from = (a: PhotoAngle, aspect: number): { camera: RtCamera; pxPerMm: number; seen: number } => {
+      const camera = aim(a, w, h, top, aspect, lamps.key?.dir[0]), px = aspect > 1 ? long : long * aspect;
+      return { camera, pxPerMm: px / (2 * Math.hypot(...camera.right) * Math.hypot(camera.eye[0] - camera.lens!.at[0], camera.eye[1] - camera.lens!.at[1], camera.eye[2] - top)), seen: footprint(camera, [w / 2, h / 2], 900) + 5 };
+    };
+    const own = from(angle, width / height);
+    // (the small pictures of all the angles are taken of one and the same scene, sharp enough for each of them)
+    const small = long <= 700, all = small ? ANGLES.map((a) => from(a, w > h ? 4 / 3 : 3 / 4)) : [own];
+    // (the table as sharp as the picture needs it: a square under the card, one to the edges of the picture, one for what lies beyond)
+    const near = 0.5 * Math.max(w, h) + 45, seen = Math.max(near + 20, ...all.map((x) => x.seen)), pxPerMm = Math.max(...all.map((x) => x.pxPerMm)), sharp = small ? 1400 : 3900;
+    const key = [input, pxPerMm, seen, sharp], view = { x: 0, y: 0, width: w, height: h };
+    const tracer = async (): Promise<RayTracer> => {
+      this.photoTracer ??= RayTracer.create('photo');
+      const t = await this.photoTracer.catch((e: unknown) => ((this.photoTracer = null), Promise.reject(e)));
+      if (t.lost) return (this.photoTracer = this.staged = null), Promise.reject(new Error('The graphics card is busy with something else. Try once more.'));
+      return t;
+    };
+    if (!this.staged || !same(this.staged.key, key)) {
+      const films = await this.photoFilms(scene, input, pxPerMm, rest);
+      const rt = await this.gently(fromScene3DSteps(scene, { quality: 'photo', ...this.adapt(scene, input), view, films, ground: { color: [0.5, 0.5, 0.5] } }), rest);
+      const warm = keptWarmth(scene.rig);
+      for (const l of lamps.lamps) l.radiance = l.radiance.map((x, c) => x * warm[c]) as V3;
+      for (const l of lamps.suns) l.color = l.color.map((x, c) => x * warm[c]) as V3;
+      const room = this.rooms.bare(input.project, scene.rig, roomYaw(scene.rig, lamps.key), environmentDef('daylight-window')!);
+      for (let i = 0; i < room.data.length; i++) if (i % 4 < 3) room.data[i] *= warm[i % 4];
+      layTable(rt, await paintTable(this.kit, this.noise, input.project, [{ half: near, px: sharp }, { half: seen, px: sharp }, { half: 1500, px: 1000 }]));
+      await rest();
+      const sky = makeSky(room.data, room.size, lamps.white, lamps.room);
+      // (exposure 1 = a white card under the lamps and the room shows as white; the camera gives it a little less, or white paper would have no light and dark)
+      const white = lamps.white / (1 - lamps.room);
+      const sheets = await heavy('sheets', { meshes: rt.meshes, flags: sheetFlags(rt.materials) }, on?.signal);
+      const t = await tracer(), todo = t.pictures(rt.textures);
+      const pictures = await this.gently(todo, breathe); // (to the end: they are on the graphics card)
+      if (on?.signal?.aborted) return pictures.atlas.destroy(), Promise.reject(givenUp());
+      this.staged = null;
+      t.setScene({ ...rt, lights: lamps.lamps, rigLights: lamps.suns, sky, room: undefined, exposure: 0.89 / Math.max(1e-6, white), camera: own.camera }, width, height, { bounces: 16 }, { sheets, pictures });
+      this.staged = { key, view };
+    } else (await tracer()).setView(view, width, height, own.camera);
+    const t = await tracer();
+    t.bright = angle.bright;
+    return develop(t, samples, on);
+  }
+
+  /** Work that stops now and then, so that the page can answer. */
+  private async gently<T>(steps: Generator<void, T>, rest: () => Promise<void>): Promise<T> {
+    for (;;) {
+      const r = steps.next();
+      if (r.done) return r.value;
+      await rest();
+    }
+  }
+
+  /** The sheets of a photo; the same ones for every picture of this card. */
+  private async photoSheets(input: RenderInput, rest: () => Promise<void>): Promise<Scene3D> {
+    if (this.photoOf?.input === input) return this.photoOf.scene;
+    await this.progSoon('render-env-bake'); // (sceneLight)
+    const scene = await this.gently(this.photoBuilder.buildSteps(input, { light: this.lightOf(input), photo: LIFE }), rest);
+    this.photoOf = { input, scene };
+    return scene;
+  }
+  private photoOf: { input: RenderInput; scene: Scene3D } | null = null;
+
+  /** Its painted films, one after the other (the painter keeps them too). */
+  private async photoFilms(scene: Scene3D, input: RenderInput, pxPerMm: number, rest: () => Promise<void>): Promise<Map<string, RtFilm>> {
+    await Promise.all([this.photoWarm, ...[tableProgram(input.project), ...tapePrograms(input.project)].map((p) => this.kit.programAsync(...p))]);
+    await rest();
+    for (const [i, s] of scene.sheets.entries()) {
+      if (!s.material.decal) continue;
+      this.paintFilms({ ...scene, sheets: scene.sheets.slice(0, i + 1) }, input, pxPerMm, 'photo');
+      await rest();
+    }
     let films = this.paintFilms(scene, input, pxPerMm, 'photo');
     for (let tries = 0; this.missedFullPiece && tries < 3; tries++) {
       await this.pieceWait();
       this.missedFullPiece = false;
       films = this.paintFilms(scene, input, pxPerMm, 'photo');
     }
-    const rt = fromScene3D(scene, { quality: 'photo', ...this.adapt(scene, input), view: { x: 0, y: 0, width: w, height: h }, films, ground: { color: [0.5, 0.5, 0.5] } });
-    const warm = keptWarmth(scene.rig);
-    for (const l of lamps.lamps) l.radiance = l.radiance.map((x, c) => x * warm[c]) as V3;
-    for (const l of lamps.suns) l.color = l.color.map((x, c) => x * warm[c]) as V3;
-    const room = this.rooms.bare(project, scene.rig, roomYaw(scene.rig, lamps.key), environmentDef('daylight-window')!);
-    // (the table as sharp as the picture needs it: a square under the card, one to the edges of the picture, one for what lies beyond)
-    const near = 0.5 * Math.max(w, h) + 45, seen = Math.max(near + 20, footprint(camera, [w / 2, h / 2], 900) + 5);
-    for (let i = 0; i < room.data.length; i++) if (i % 4 < 3) room.data[i] *= warm[i % 4];
-    layTable(rt, paintTable(this.kit, this.noise, project, [{ half: near, px: 3900 }, { half: seen, px: 3900 }, { half: 1500, px: 1000 }]));
-    // (exposure 1 = a white card under the lamps and the room shows as white; the camera gives it a little less, or white paper would have no light and dark)
-    const sky = makeSky(room.data, room.size, lamps.white);
-    const white = lamps.white / (1 - ROOM_SHARE);
-    this.photoTracer ??= RayTracer.create('photo');
-    const tracer = await this.photoTracer.catch((e: unknown) => ((this.photoTracer = null), Promise.reject(e)));
-    if (tracer.lost) return (this.photoTracer = null), Promise.reject(new Error('The graphics card is busy with something else. Try once more.'));
-    return develop(tracer, { ...rt, lights: lamps.lamps, rigLights: lamps.suns, sky, room: undefined, exposure: 0.89 / Math.max(1e-6, white), camera }, width, height, samples, on);
+    return films;
   }
 
   /** The standard renderer's own picture of a scene, for what has no shape in 3D (three/render/flat.ts). */

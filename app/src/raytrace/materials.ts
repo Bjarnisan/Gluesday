@@ -1,4 +1,5 @@
 /** What a sheet of the 3D scene is made of, for the tracer: its three materials and the picture printed on its face. */
+import { TORN_LINE_BIAS } from '../build/rasterize';
 import { fbm2D } from '../geometry/noise';
 import { isOpaqueSheet } from '../model/papers';
 import { resolvePrintMode } from '../render/Renderer';
@@ -23,12 +24,33 @@ const GLITTER_METAL = 0.65;
 
 const faces = new WeakMap<object, { key: string; tex: RtTexture }>();
 
+const step3 = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** Alpha of a face where the printed skin is torn off (photo quality): no coating there. */
+export const BARE = 128;
+/**
+ * Photo quality: a texel of the torn band, linear. The build knows where the printed skin ends (cut/tornLine.ts): wide on one side of
+ * a tear and nearly gone on the other. e, front: mm to the outline and to the end of that skin, inside positive. back: 1 = here the
+ * back came away instead, and the print runs to the edge. dyed: the paper has one colour through and through, and is only paler there,
+ * since loose fibres scatter more; else its core shows. Returns the share of the texel that is bare.
+ */
+export function tornBand(col: V3, core: V3, e: number, front: number, back: number, dyed: boolean): number {
+  if (dyed) {
+    const lum = 0.2126 * col[0] + 0.7152 * col[1] + 0.0722 * col[2];
+    const k = (0.45 + 0.55 * step3(0, 0.2, lum)) * (1 - back) * Math.min(1, Math.max(0, -front / Math.max(e - front, 0.05)));
+    for (let c = 0; c < 3; c++) { const dull = col[c] + 0.12 * (lum - col[c]); col[c] += (dull + 0.07 * (1 - dull) - col[c]) * k; }
+    return front < 0 ? 1 - back : 0;
+  }
+  const k = (1 - step3(-0.05, 0.05, front)) * (1 - back);
+  for (let c = 0; c < 3; c++) col[c] += (core[c] - col[c]) * k;
+  return k;
+}
+
 /** The printed face of a piece: its print, the bare core along a torn edge, dark creases. Null = plain paper colour. */
-function faceTexture(s: Sheet3D, pbr: PaperPbr): RtTexture | null {
+function faceTexture(s: Sheet3D, pbr: PaperPbr, photo = false): RtTexture | null {
   const m = s.material;
   if (!m.albedo) return null;
   const silhouette = s.piece ? resolvePrintMode(s.piece.look.paper, m.paper) === 'silhouette' : false;
-  const key = [s.materialVersion, m.mmPerTexel, m.tornBandMm, m.coreColor, m.backUp, silhouette].join('|');
+  const key = [s.materialVersion, m.mmPerTexel, m.tornBandMm, m.coreColor, m.backUp, silhouette, photo].join('|');
   const hit = faces.get(m.albedo);
   if (hit && hit.key === key) return hit.tex;
   const { width, height, data } = m.albedo;
@@ -48,8 +70,16 @@ function faceTexture(s: Sheet3D, pbr: PaperPbr): RtTexture | null {
         g += (ink[1][g] - g) * k;
         b += (ink[2][b] - b) * k;
       }
+      let bare = 0;
       if (f) {
-        if (m.tornBandMm > 0) {
+        if (photo && m.tornBandMm > 0) {
+          // (the second line rides in G, below 0: build/rasterize.ts)
+          if (f[4 * i + 1] < -0.5) {
+            const c: V3 = [dec(r), dec(g), dec(b)];
+            bare = tornBand(c, m.coreColor, f[4 * i] * m.mmPerTexel, (f[4 * i + 1] + TORN_LINE_BIAS) * m.mmPerTexel, Math.min(1, Math.max(0, -f[4 * i + 2])), !ink);
+            r = enc(c[0]); g = enc(c[1]); b = enc(c[2]);
+          }
+        } else if (m.tornBandMm > 0) {
           const d = f[4 * i] * m.mmPerTexel;
           if (d < m.tornBandMm * 2) {
             const x = (i % width) * m.mmPerTexel, y = Math.floor(i / width) * m.mmPerTexel;
@@ -68,7 +98,7 @@ function faceTexture(s: Sheet3D, pbr: PaperPbr): RtTexture | null {
       out[4 * i] = r;
       out[4 * i + 1] = g;
       out[4 * i + 2] = b;
-      out[4 * i + 3] = 255;
+      out[4 * i + 3] = bare > 0.5 ? BARE : 255;
     }
   }
   const tex = { width, height, data: out };
@@ -91,7 +121,7 @@ export interface SheetLook {
   face: RtTexture | null;
 }
 
-export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; tape?: ReadonlyMap<string, string> }, onPads = false): SheetLook {
+export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; tape?: ReadonlyMap<string, string>; quality?: 'live' | 'photo' }, onPads = false): SheetLook {
   const m = s.material;
   // light from under a raised piece, blocked where a foam pad is, would draw the pads on its face: opaque paper lets none through
   const dense = onPads && isOpaqueSheet(m.paper, m.thicknessMm);
@@ -123,7 +153,7 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
   };
   const up = m.backUp ? 'back' : 'front';
   const upPbr = paperPbr(m.paper, up, { print });
-  const face = s.kind === 'card' ? (o.cardPicture ?? null) : faceTexture(s, upPbr);
+  const face = s.kind === 'card' ? (o.cardPicture ?? null) : faceTexture(s, upPbr, o.quality === 'photo');
   // (a silhouette and a back side are plain paper; the card's own picture is shown as it is)
   const printed = s.kind !== 'card' && face && !m.backUp && print !== 'silhouette' ? printOf(upPbr, v3(m.faceColor)) : undefined;
   return {

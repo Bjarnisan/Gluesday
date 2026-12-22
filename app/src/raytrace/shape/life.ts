@@ -1,5 +1,5 @@
 /**
- * The life in a sheet of paper, for the final picture: how a card lies (rest.ts), how the parts of a piece that no glue holds curl up, how wet
+ * The life in a sheet of paper, for the final picture: how the parts of a piece that no glue holds curl up, how wet
  * glue cockles it and how the scissors leave its rim wavy. The scene builder (three/scene3d/build.ts, SceneOptions.photo) adds these
  * heights to the shape a piece takes on what lies under it, so everything that is laid on it later follows.
  *
@@ -11,10 +11,10 @@
 import type { BuiltPiece } from '../../build/types';
 import { fbm2D } from '../../geometry/noise';
 import { glueCockleFactor } from '../../glue/glueMap';
-import type { Project } from '../../model/types';
 import type { PhotoShape } from '../../three/scene3d/photo';
+import { cardSheet } from '../../sheet/card';
+import { bentTip, cardOutline, wearOf } from './outline';
 import { hashSeed, mulberry32 } from '../../util/random';
-import { restHeight, restOf } from './rest';
 
 /** By level: Daycare, Kindergarten, Weekend crafter, Master, God-like. God-like is laid by a perfect hand, but it is still paper. */
 const MESSY = [1.8, 1.4, 1, 0.45, 0.1];
@@ -96,12 +96,12 @@ const PEEL = 0.075, CURL_MM = 48;
 const HIGHEST_MM = 1.1;
 
 export const LIFE: PhotoShape = {
-  key: 'life7',
+  key: 'life9',
   cellMm: 0.2,
-  // (rest.ts; its numbers may come from anywhere. The usual small bow of the card is part of it already, so `base` is not added)
-  bow(project: Project, W, H, stiffness) {
-    const z = restHeight(restOf(hashSeed(project.id, 'rest'), W, H, stiffness), W, H);
-    return (x, y) => z(x, -y);
+  // (the one sheet of all render modes; it takes the place of the scene's own small bow)
+  bow(project, W, H) {
+    const s = cardSheet(project), wear = s ? wearOf(project) : 0, tip = bentTip(project.id, W, H, wear);
+    return { key: `${s?.key ?? 'flat'}|${wear}`, z: s ? (x, y) => s.sheet.height(x, -y) + tip(x, -y) : () => 0, outline: cardOutline(project.id, W, H, wear) };
   },
   rimMm: 0.22,
   rim: (skill, d) => 1 - (0.12 + 0.12 * Math.min(1, messOf(skill))) * Math.max(0, 1 - d / 0.22),

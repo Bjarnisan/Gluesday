@@ -38,10 +38,12 @@ try {
   await page.getByRole('dialog', { name: 'Take a photo' }).waitFor();
   const t0 = Date.now();
   await page.waitForFunction(() => document.querySelector('.photo-view canvas'), null, { timeout: 60000 });
+  console.log(`     the card stands in the frame after ${Date.now() - t0} ms`);
+  await shot('2-waiting');
+  await page.waitForFunction(() => !document.querySelector('.photo-soon'), null, { timeout: 60000 });
   console.log(`     first picture after ${Date.now() - t0} ms`);
   await gap('while the card is laid out');
-  await page.waitForFunction(() => document.querySelectorAll('.photo-thumb canvas').length === 4, null, { timeout: 60000 });
-  console.log(`     all four angles after ${Date.now() - t0} ms`);
+  await page.waitForTimeout(3000);
   await gap('while the angles are drawn');
   await shot('2-choose');
   await page.getByRole('radio', { name: 'Close up' }).click();

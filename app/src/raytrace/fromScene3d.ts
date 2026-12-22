@@ -10,9 +10,11 @@ import { isGlueMesh, type GlueMesh } from '../three/scene3d/glueMesh';
 import { hardSkin, isSoft, softSkin } from './craft';
 import { flakeSkin, inkFilm, paintedTriangles, type RtFilm } from './films';
 import { sheetMaterials } from './materials';
+import { DRIED, WET, domed } from './matter/bead';
 import { glueMatter, tapeMatter } from './matter/table';
 import type { Quality } from './quality';
-import { edgeBody } from './shape/edges';
+import { finish } from '../util/steps';
+import { edgeSteps, type EdgeBody } from './shape/edges';
 import { filmSide } from './shape/film';
 import { edgeLookOf } from './shape/look';
 import { envRadiance, luminance, type RtEnv, type RtMaterial, type RtMesh, type RtRigLight, type RtScene, type RtTexture, type V3 } from './scene';
@@ -108,14 +110,16 @@ function inkUvs(s: Sheet3D, q: Ink3D): Float32Array {
 }
 
 /** The bodies a final picture gets on top (shape/), kept as long as the sheet they are on. */
-const edges = new WeakMap<object, ReturnType<typeof edgeBody>>();
-function edgeOf(s: Sheet3D): ReturnType<typeof edgeBody> {
+const edges = new WeakMap<object, EdgeBody>();
+function* edgeOf(s: Sheet3D): Generator<void, EdgeBody> {
   let e = edges.get(s.mesh);
-  if (!e) edges.set(s.mesh, (e = edgeBody(sheetMeshes(s)[2], edgeLookOf(s))));
+  if (!e) edges.set(s.mesh, (e = yield* edgeSteps(sheetMeshes(s)[2], edgeLookOf(s))));
   return e;
 }
 /** A loose fibre: so thin that a ray must not start far inside it. */
 const FIBRE_MM = 0.012;
+/** One fibre of a tear holds little dye: so much nearer to white than the paper, by eye. */
+const FIBRE_PALE = 0.3;
 
 /** Glue rougher than this was brushed out and dried dull: it must not get the glossy, clear look of a bead (matter). */
 const DULL_GLUE = 0.5;
@@ -142,6 +146,11 @@ function glueUvs(g: GlueMesh): Float32Array {
 }
 
 export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
+  return finish(fromScene3DSteps(sc, o));
+}
+
+/** The same in small parts, one sheet at a time, for a page that has to answer in between. */
+export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<void, RtScene> {
   const materials: RtMaterial[] = [];
   const textures: RtTexture[] = [];
   const out: RtMesh[] = [];
@@ -193,11 +202,13 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
     const material: RtMaterial = { color: [1, 1, 1], texture: tex(film.tex), transmit: 0, thicknessMm, roughness: 0.6, f0: 0, tooth: 0, film: { crop: film.crop, shadow } };
     // (the painted relief of tape and glue is in their colour already)
     if (film.skin) material.skin = { texture: tex(film.skin), relief: ink ? 'own' : o.tape?.has(s.layerId ?? '') ? 'tape' : 'painted', metal: s.layerId && o.tape?.get(s.layerId) === 'duct' ? DUCT_METAL : 0 };
+    // (dye takes from the light what it takes from a sheet of this colour: inkFilm)
+    if (ink && photo) Object.assign(material, film.skin ? { matter: 'ink-wax' } : { matter: 'ink-felt', color: ink.under });
     if (!ink && s.layerId) Object.assign(material, { matter: tapeMatter(o.tape?.get(s.layerId)), grain: o.tapeTurn?.get(s.layerId) });
     if (!ink && s.layerId && o.glitter?.has(s.layerId)) {
       const [x0, , x1] = s.material.decal!.rect;
       material.skin = { texture: tex(flakeSkin(film.tex, cw * (x1 - x0))), relief: 'painted' };
-      material.metal = LOOSE_METAL;
+      material.metal = LOOSE_METAL; material.matter = 'glitter';
     }
     const shifted = (by: (i: number) => number): Float32Array => front.positions.map((v, i) => v + by(i));
     out.push({ ...front, uvs, positions: step ? shifted((i) => (i % 3 === 2 ? step * FILM_STEP : 0)) : front.positions, indices, material: materials.push(material) - 1 });
@@ -246,6 +257,7 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
 
   const onPads = new Set(sc.solids.filter((x) => x.kind === 'foam').map((x) => x.id));
   for (const [n, s] of sc.sheets.entries()) {
+    yield;
     addInks(n);
     const m = s.material;
     if (o.films && m.decal) {
@@ -265,10 +277,11 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
     const pic = s.kind === 'card' && face ? m.picture : null;
     const uvs = pic ? ms[0].uvs!.map((u, i) => u * pic.scale[i & 1] + pic.offset[i & 1]) : ms[0].uvs;
     out.push({ ...ms[0], uvs, material: front }, { ...ms[1], uvs, material: back });
-    const edge = photo ? edgeOf(s) : null;
+    const edge = photo ? yield* edgeOf(s) : null;
     out.push({ ...(edge?.side ?? ms[2]), material: wall });
-    if (edge?.hairs) out.push({ ...edge.hairs, material: add({ ...look.wall, thicknessMm: FIBRE_MM }) });
+    if (edge?.hairs) out.push({ ...edge.hairs, material: add({ ...look.wall, thicknessMm: FIBRE_MM, ...(m.cut === 'torn' ? { color: look.wall.color.map((c) => c + (0.85 - c) * FIBRE_PALE) as V3 } : {}) }) });
   }
+  yield;
   addInks(Infinity);
   for (const s of sc.solids) {
     if (s.skin && s.mesh.uv) {
@@ -279,7 +292,11 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
     const base = { transmit: 0, thicknessMm: 0.3, tooth: 0, roughness: glue ? s.roughness ** 2 : Math.max(0.05, s.roughness), f0: ((s.ior - 1) / (s.ior + 1)) ** 2 };
     materials.push({ ...base, color: v3(s.color), opacity: s.opacity, ...(glue && { ...glueMaterial(glue, v3(s.color), s.opacity, s.roughness), matter: s.roughness > DULL_GLUE ? undefined : glueMatter(glue.look) }) });
     // (what a point of glue needs to know: glueUvs)
-    out.push({ positions: down(s.mesh.position), normals: down(s.mesh.normal), uvs: glue ? glueUvs(glue) : undefined, indices: s.mesh.index, material: materials.length - 1 });
+    const body: RtMesh = { positions: down(s.mesh.position), normals: down(s.mesh.normal), uvs: glue ? glueUvs(glue) : undefined, indices: s.mesh.index, material: materials.length - 1 };
+    const is = photo && glue ? materials[body.material].matter : undefined;
+    const bead = is === 'glue-dry' || is === 'glue-wet' || is === 'glue-glitter' ? domed(body, glue!.topCount, is === 'glue-dry' ? DRIED : WET) : body;
+    // (the uv of glitter glue has no thickness to raise)
+    out.push(is === 'glue-glitter' ? { ...bead, uvs: body.uvs } : bead);
   }
 
   const rigLights: RtRigLight[] = sc.lights
