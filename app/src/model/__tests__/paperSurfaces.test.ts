@@ -2,7 +2,7 @@
  * Paper surface data the shaders rely on (model/papers.ts PAPER_SURFACES; render/shaders/paper.ts paperForm).
  */
 import { describe, expect, it } from 'vitest';
-import { PAPER_SURFACES, eyeGain, fineOf, formationOf, getPaperSurface, grainOf, paleness, specksOf, toothOf } from '../papers';
+import { PAPER_SURFACES, eyeGain, fineOf, formationOf, gainOf, getPaperSurface, grainOf, paleness, specksOf, toothOf } from '../papers';
 
 /** paperForm: the resolved fraction of the coating peel at a pixel footprint (mm). */
 const peelVis = (pixMm: number, formMm: number) => {
@@ -78,6 +78,12 @@ describe('dark dyed paper', () => {
     }
     expect(eyeGain(0.9)).toBe(1);
     expect(eyeGain(0)).toBeLessThanOrEqual(2.6);
+  });
+  it('only papers with a dyed value of their own are strengthened: tissue and construction were set on coloured sheets', () => {
+    expect(gainOf(PAPER_SURFACES.printer, LUM.blue, 0.05)).toBeCloseTo(eyeGain(LUM.blue), 12);
+    expect(gainOf(PAPER_SURFACES.printer, 0.9, 0.9)).toBe(1);
+    expect(gainOf(PAPER_SURFACES.tissue, LUM.blue, 0.05)).toBe(1);
+    expect(gainOf(PAPER_SURFACES.construction, LUM.blue, 0.05)).toBe(1);
   });
   it('coloured copy paper has the grain of coloured card; white copy paper stays as it is', () => {
     const p = PAPER_SURFACES.printer, c = PAPER_SURFACES.cardstock;

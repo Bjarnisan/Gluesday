@@ -303,10 +303,16 @@ export const grainOf = (s: PaperSurface, pale: number): number => (s.grainDyed =
  */
 export const eyeGain = (lum: number): number => Math.min(2.6, Math.max(1, (0.5 / Math.max(lum, 1e-3)) ** 0.45));
 
+/**
+ * eyeGain for a sheet of this luminance and paleness: 1 on white, and on a paper without a dyed value of its own (tissue, construction,
+ * kraft): the strengths of those were set on coloured sheets.
+ */
+export const gainOf = (s: PaperSurface, lum: number, pale: number): number => (s.formDyed === undefined ? 1 : 1 + (eyeGain(lum) - 1) * (1 - whiteness(pale)));
+
 /** Share of fine fibre in its grain (PaperSurface.fine): raw pulp has it in every colour, a dyed sheet has 0.6, white 0. */
 export const fineOf = (s: PaperSurface, dyed: number): number => s.fine ?? 0.6 * dyed;
 
-/** Undyed specks, 0.1 to 0.3 mm: nothing on yellow, plain to see on deep blue (same photo). `gain`: eyeGain of the sheet. */
+/** Undyed specks, 0.1 to 0.3 mm: nothing on yellow, plain to see on deep blue (same photo). `gain`: gainOf the sheet. */
 export const specksOf = (s: PaperSurface, pale: number, gain: number): number => 0.05 * grainOf(s, pale) * (gain - 1);
 
 /** Thickest sheet (mm) that lets the card below show faintly through (office 0.1, magazine 0.07, wrapping 0.06). */

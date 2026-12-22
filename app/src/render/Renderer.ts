@@ -17,7 +17,7 @@ import type { GluePassApi, LightInfo, PassContext, PieceGpu, RenderInput, Render
 import { GLKit, RenderTarget, mat3Invert, mat3Mul, mat3Scale, mat3Translate, mat3Apply, type Mat3, type Program } from './glkit';
 import type { BuiltPiece } from '../build/types';
 import type { CutToolId, PaperParams, PaperType, PrintModeId, Project, TapeKind } from '../model/types';
-import { eyeGain, fineOf, formationOf, getPaperSurface, grainOf, getPaperType, paleFibresOf, paleness, sheetTransmittance, specksOf, thinPaperSeeThrough, toothOf, whiteness } from '../model/papers';
+import { fineOf, formationOf, gainOf, getPaperSurface, grainOf, getPaperType, paleFibresOf, paleness, sheetTransmittance, specksOf, thinPaperSeeThrough, toothOf, whiteness } from '../model/papers';
 import { framingOf, pictureRect } from '../model/cardFraming';
 import { candleCode } from '../candle/load';
 import { STEADY, type Flame } from '../candle/flame';
@@ -1925,8 +1925,8 @@ export class Renderer {
     // coloured card is uneven in how light it is, not in its hue (REAL: the yellow and blue card of references/11 scissor-cut-teardrops). Dye
     // density alone moves only the blue of a yellow sheet: it mottled orange and green
     const plain = print === 'none' ? 1 - whiteness(pale) : 0, form = formationOf(surf, pale);
-    // set by what the eye sees: a percentage of a dark blue is next to nothing (papers.ts eyeGain). White: 1
-    const gain = own && plain > 0 ? 1 + (eyeGain(0.2126 * own[0] + 0.7152 * own[1] + 0.0722 * own[2]) - 1) * plain : 1;
+    // set by what the eye sees: a percentage of a dark blue is next to nothing (papers.ts gainOf). White: 1
+    const gain = own && plain > 0 ? gainOf(surf, 0.2126 * own[0] + 0.7152 * own[1] + 0.0722 * own[2], pale) : 1;
     // no two pieces are quite the same shade, about +-0.6 L*
     const shade = own && thickSeed !== undefined ? 1 + (((thickSeed * 977.13) % 1) - 0.5) * 0.036 * gain * plain * Math.min(ts, 1) : 1;
     const light = Math.min(1, Math.max(0, (baseLum - 0.3) / 0.5));
