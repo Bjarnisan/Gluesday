@@ -174,6 +174,12 @@ export function roughFactor(rough: number): number {
   return r <= 0.5 ? 0.6 + 0.8 * r : 1.0 + 4 * (r - 0.5);
 }
 
+/** SKL-70: how much more the widened Roughness slider wanders than the frozen pre-v2 0.6 + 0.8 r (1 up to r = 0.5). */
+export function wanderGain(rough: number): number {
+  const r = Math.min(1, Math.max(0, Number.isFinite(rough) ? rough : 0));
+  return roughFactor(r) / (0.6 + 0.8 * r);
+}
+
 /** Piecewise-linear lookup of a 7-value table at LEVELS by ladder value s (clamped to [0, .75]). */
 export function atLevel(s: number, v: Level7): number {
   const x = Math.min(0.75, Math.max(0, Number.isFinite(s) ? s : 0)) * 8; // 0..6

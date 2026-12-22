@@ -19,6 +19,7 @@ import {
   SCENE_PRESETS,
   cardUnevenness,
   envYawDeg,
+  falloffCap,
   getPreset,
   kelvinToWarmth,
   legacyWarmth,
@@ -125,11 +126,11 @@ describe('scene.ts pure helpers (contract section 3)', () => {
     expect(getPreset('christmas-evening').lighting.rig.fills[0].kelvin).toBe(2300);
   });
 
-  it('cardUnevenness of every preset on a 5x7 card is subtle and inside the cap', () => {
+  it('cardUnevenness of every preset on a 5x7 card is inside the cap of its main light', () => {
     for (const p of SCENE_PRESETS) {
       const u = cardUnevenness(p.lighting, CARD_5X7);
       expect(u, p.id).toBeGreaterThanOrEqual(0);
-      expect(u, p.id).toBeLessThanOrEqual(0.06 * p.lighting.rig.unevenness + 1e-9);
+      expect(u, p.id).toBeLessThanOrEqual(falloffCap(p.lighting.rig.key.kind, p.lighting.rig.unevenness) / 2 + 1e-9);
     }
   });
 });
