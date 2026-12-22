@@ -78,8 +78,10 @@ export const LIGHT_SOURCE_MM: Readonly<Record<Exclude<LightKind, 'sun'>, readonl
 export const SUN_TAN: readonly [number, number] = [0.0047, 0.12];
 /** No shadow is sharper than a source of 2.3 degrees unless the source really is tiny (RND-061; Rademacher et al. 2001). */
 export const MIN_SOURCE_TAN = 0.02;
+/** The window's cap. ONE number for the choice between 15 and 25 %: above 0.2 the daylight window also moves to 500 mm, or the light would not use it. */
+export const WINDOW_CAP: number = 0.15;
 /** Largest card-wide luminance range at unevenness 1, by the kind of the main light (owner, U071: candle 50, lamp and fire 25, window 15 %). */
-export const FALLOFF_CAP: Readonly<Record<LightKind, number>> = { lamp: 0.25, fire: 0.25, fairy: 0.25, candle: 0.5, window: 0.15, softbox: 0.15, sun: 0.15 };
+export const FALLOFF_CAP: Readonly<Record<LightKind, number>> = { lamp: 0.25, fire: 0.25, fairy: 0.25, candle: 0.5, window: WINDOW_CAP, softbox: 0.15, sun: 0.15 };
 /** LIGHT_KINDS keys in order (index = kind index for the renderer). */
 export const LIGHT_KIND_ORDER = Object.keys(LIGHT_KINDS) as LightKind[];
 
@@ -186,7 +188,7 @@ export const SCENE_PRESET_DATA: ScenePresetData[] = [
     camera: { mode: 'photo', vignette: 0.4, grain: 0.18 }, surface: 'wood' },
   { id: 'daylight-window', name: 'Daylight window', description: 'Soft daylight from a big window, white walls.',
     // 1.2 m: a card near the window, so the light falls off visibly over it; the bounce is the warm room (REALISM_GAPS.md G1, brief 2)
-    main: { kind: 'window', kelvin: 6000, azimuthDeg: 165, elevationDeg: 35, distanceMm: 1200, intensity: 1.0, softness: 0.85 },
+    main: { kind: 'window', kelvin: 6000, azimuthDeg: 165, elevationDeg: 35, distanceMm: WINDOW_CAP > 0.2 ? 500 : 1200, intensity: 1.0, softness: 0.85 },
     fills: [F('f_bounce', 'window', 4000, 340, 30, 900, 0.3, 1.0)],
     ambient: 0.45, environmentId: 'daylight-window', reflection: 1, unevenness: 0.7, grade: 0.1, photographer: true, fairyPalette: 'warm',
     camera: { mode: 'photo', vignette: 0.15, grain: 0.08 }, surface: 'linen' },

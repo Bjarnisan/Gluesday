@@ -59,6 +59,9 @@ function styleFinish(id: string, f: Pick<Finish, 'mode' | 'vignette' | 'grain' |
  */
 const XMAS = ['#e8413f', '#34964f', '#e8b23a', '#f4efe2', '#8fb8e8', '#c0c6cc'];
 
+/** The default Cut & Glue card's paper (sheet and colour). ONE value for the choice between white and cream. */
+export const CARD_WHITE = '#f6f3ec';
+
 export const STYLES: ProjectStyle[] = [
   {
     // The basic Gluesday activity and the DEFAULT style (DEFAULT_STYLE_ID): pictures printed at home on plain
@@ -86,7 +89,7 @@ export const STYLES: ProjectStyle[] = [
     shadowSoftness: 0.45,
     // about +-1.7 degrees: placed by hand
     placementJitter: 0.03,
-    background: { paper: { type: 'cardstock', tint: '#f6f3ec', printMode: 'none', halftoneLpi: 150, wrinkle: 0, aging: 0 }, color: '#f6f3ec', edge: 'clean', surface: 'wood' },
+    background: { paper: { type: 'cardstock', tint: CARD_WHITE, printMode: 'none', halftoneLpi: 150, wrinkle: 0, aging: 0 }, color: CARD_WHITE, edge: 'clean', surface: 'wood' },
     lighting: styleLighting('cutglue'),
     finish: styleFinish('cutglue', { mode: 'photo', vignette: 0.12, grain: 0.08, showSurface: false }),
     fontId: 'snip-block',
