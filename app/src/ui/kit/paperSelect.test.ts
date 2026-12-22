@@ -103,11 +103,13 @@ describe('menuPlacement (inside the viewport)', () => {
 describe('source-level wiring', () => {
   let tsx = '';
   let css = '';
+  let paper = '';
   let index = '';
   let history = '';
   beforeAll(async () => {
     tsx = await readSrc('ui/kit/PaperSelect.tsx');
     css = await readSrc('ui/kit/kit.css');
+    paper = await readSrc('ui/kit/paper.css');
     index = await readSrc('ui/kit/index.tsx');
     history = await readSrc('ui/panels/HistoryPanel.tsx');
   });
@@ -117,6 +119,10 @@ describe('source-level wiring', () => {
   });
   it('handles Up/Down/Home/End/Enter/Escape/Tab and outside clicks', () => {
     for (const s of ["'Escape'", "'Enter'", "'Tab'", "'ArrowDown'", 'listboxTarget', 'typeahead(', "'pointerdown'"]) expect(tsx).toContain(s);
+  });
+  it('Alt+Down is not hidden from the menu bar, which else takes the released Alt for a tap and opens File', () => {
+    expect(tsx).toMatch(/if \(!e\.altKey\) e\.stopPropagation\(\);\s*openAt\(picked\);/);
+    expect(tsx).toMatch(/e\.altKey && e\.key === 'ArrowUp'/);
   });
   it('the kit index re-exports it', () => expect(index).toContain("export { PaperSelect, type PaperSelectOption } from './PaperSelect';"));
   it('the History panel uses it, with its old label and no native select', () => {
@@ -130,11 +136,12 @@ describe('source-level wiring', () => {
     return css.slice(i, css.indexOf('}', i));
   };
   it('the CSS uses the chip tokens, 44 px rows, a focus ring, and respects reduced motion', () => {
-    expect(rule('.pk-psel-btn::before')).toContain('var(--ui-chip)');
+    expect(rule('.pk-psel-btn')).toContain('--chip-paper: var(--ui-chip)');
     expect(rule('.pk-psel-btn')).toContain('var(--ui-chip-ink)');
-    expect(rule('.pk-psel-btn::before')).toContain('clip-path: var(--chip-clip)');
     expect(rule('.pk-psel-opt')).toContain('min-height: 44px');
-    expect(rule('.pk-psel-btn:focus-visible')).toContain('var(--ui-focus)');
+    // its paper and its focus stitches are the kit's (paper.css), shared with every button
+    expect(paper).toMatch(/\.pk-psel-btn[^{]*\)::before \{[^}]*background-color: var\(--chip-paper\)/);
+    expect(paper).toMatch(/\.pk-psel-btn[^{]*\):focus-visible \{[^}]*var\(--ui-focus\)/);
     const rm = css.slice(css.lastIndexOf('@media (prefers-reduced-motion: reduce)'));
     expect(rm).toMatch(/\.pk-psel-pop,[\s\S]*?animation: none/);
   });
