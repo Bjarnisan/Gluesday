@@ -140,7 +140,7 @@ export async function lightInfo(page) {
     const d = pos[3] === 0 ? [pos[0], pos[1], pos[2]] : [pos[0] - cx, pos[1] - cy, pos[2] - cardThick];
     const tl = Math.hypot(d[0], d[1]) / Math.max(d[2], 0.12 * Math.hypot(d[0], d[1], d[2]));
     return {
-      n: L.shadow.n, pos, par, tint, tl, soft: eo.edgeOcclusionSoft(par[0]), ambient: tint.map((t) => 1 - t),
+      n: L.shadow.n, pos, par, tint, tl, soft: eo.edgeOcclusionSoft(par[1]), ambient: tint.map((t) => 1 - t),
       K: eo.edgeOcclusionStrength(project.finish, caps.renderedCapture(project)),
       dirXY: [d[0], d[1]],
     };

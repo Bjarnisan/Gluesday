@@ -452,7 +452,7 @@ export function createGluePass(kit: GLKit): GluePass {
     const k = off ? 0 : Math.max(0, ctx.edgeK ?? 0);
     const li = ctx.light;
     const sh = li.rig?.shadow;
-    const soft = sh ? edgeOcclusionSoft(sh.par[0]) : Math.min(1, Math.max(0, li.softness));
+    const soft = sh ? edgeOcclusionSoft(sh.par[1]) : Math.min(1, Math.max(0, li.softness));
     const key = li.intensity * li.dir[2];
     const share = li.ambient / Math.max(1e-3, li.ambient + key);
     const amb: [number, number, number] = sh ? [1 - sh.tint[0], 1 - sh.tint[1], 1 - sh.tint[2]] : [share, share, share];

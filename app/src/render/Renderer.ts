@@ -864,7 +864,7 @@ export class Renderer {
   private keySoftness(project: Project, cardThick: number): number {
     const c = this.ringSoftCache;
     if (c && c.lighting === project.lighting && c.finish === project.finish && c.card === cardThick) return c.soft;
-    const soft = edgeOcclusionSoft(computeLight(project, { cardThickMm: cardThick }).rig!.shadow.par[0]);
+    const soft = edgeOcclusionSoft(computeLight(project, { cardThickMm: cardThick }).rig!.shadow.par[1]);
     this.ringSoftCache = { lighting: project.lighting, finish: project.finish, card: cardThick, soft };
     return soft;
   }

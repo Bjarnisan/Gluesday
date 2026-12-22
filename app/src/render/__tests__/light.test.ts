@@ -204,6 +204,7 @@ describe('rig projects', () => {
         expect(Math.abs(Math.tan(r.shape[0]) - r.shadow.par[0])).toBeLessThan(1e-6);
         expect(r.shadow.par[0]).toBeGreaterThanOrEqual(last);
         if (kind !== 'candle' && kind !== 'fairy') expect(r.shadow.par[0]).toBeGreaterThanOrEqual(0.02 - 1e-7);
+        expect(r.shadow.par[1]).toBeCloseTo(0.06 + 0.26 * soft, 6); // the edge ring keeps following the softness setting
         last = r.shadow.par[0];
       }
     }

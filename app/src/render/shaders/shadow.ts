@@ -41,7 +41,7 @@ uniform float u_pxPerMm;
 uniform float u_casterH;      // mm, top of the (unlifted) piece
 uniform float u_liftMm;
 uniform vec4 u_sPos[1];       // this pass's shadow slot: light position mm (w 1) or direction (w 0)
-uniform vec4 u_sPar[1];       // x: penumbra slope (tangent of the source's half-angle)
+uniform vec4 u_sPar[1];       // x: penumbra slope (tangent of the source's half-angle); y: softness for the edge ring (eoSoft)
 uniform vec3 u_sTint[1];      // per-channel fraction of that light a full shadow removes
 uniform float u_strength;     // light.ts castShadowStrength: about 1 x opacity
 uniform float u_softMul;      // light.ts castShadowSoftTrim: 0.8 .. 1.2
@@ -140,7 +140,7 @@ void main() {
   if (u_edgeK > 0.0) {
     float eoH = dh2;                                      // step height, lift included
     vec2 eoTau = d / u_pxPerMm;                           // the key's horizontal reach per mm of height (0 overhead)
-    float eoShift = eoShiftMm(eoH, eoSoft(u_sPar[0].x), length(eoTau));
+    float eoShift = eoShiftMm(eoH, eoSoft(u_sPar[0].y), length(eoTau));
     float eoC = covAt(v_canvas + eoDir(eoTau) * (eoShift * u_pxPerMm), eoR(eoH) * u_pxPerMm);
     // omnidirectional floor (owner 20 Dec): the same ring with the centre ON the pixel (symmetric on every side, also the lit one)
     float eoC0 = covAt(v_canvas, eoR(eoH) * u_pxPerMm);

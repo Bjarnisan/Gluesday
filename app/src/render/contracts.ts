@@ -97,7 +97,7 @@ export interface RigGpu {
     n: number;
     /** 2 x vec4. */
     pos: Float32Array;
-    /** 2 x vec4, x = penumbra slope. */
+    /** 2 x vec4: x = penumbra slope; y = the softness setting as 0.06 + 0.26 x softness (the edge ring reads it: edgeOcclusionSoft). */
     par: Float32Array;
     /** 2 x vec3. */
     tint: Float32Array;

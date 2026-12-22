@@ -373,10 +373,10 @@ export function legacyRig(project: Project): RigGpu {
   const sPos = new Float32Array(8);
   sPos.set([L[0], L[1], L[2], 0]);
   const sPar = new Float32Array(8);
-  sPar[0] = 0.06 + 0.26 * soft;
+  sPar[0] = sPar[1] = 0.06 + 0.26 * soft;
   if (flash) {
     sPos.set(pos.subarray(4, 8), 4);
-    sPar[4] = penumbraOf(flash.sizeMm, fD);
+    sPar[4] = sPar[5] = penumbraOf(flash.sizeMm, fD);
     for (let c = 0; c < 3; c++) tint[3 + c] = clamp((fc[c] * Ef) / tot(c), 0, 1);
   }
   // photo finish: the old camera white balance keeps 40 % of the lamp's cast (reference value: the capture pass
@@ -724,6 +724,8 @@ function computeRig(project: Project, cardThickMm: number, env?: EnvAmbient): { 
   slots.forEach((i, kk) => {
     sPos.set(pos.subarray(i * 4, i * 4 + 4), kk * 4);
     sPar[kk * 4] = L[i].s.flash ? L[i].s.flash!.penumbra : L[i].srcTan;
+    // y: the edge ring's softness (edgeOcclusionSoft): the light's softness setting, not its size in mm
+    sPar[kk * 4 + 1] = L[i].s.flash ? L[i].s.flash!.penumbra : 0.06 + 0.26 * L[i].soft;
     for (let c = 0; c < 3; c++) sTint[kk * 3 + c] = clamp(colV[i][c] / Math.max(Etot[c], 1e-6), 0, 1);
   });
 
