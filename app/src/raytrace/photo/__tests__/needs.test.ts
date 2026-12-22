@@ -35,6 +35,9 @@ describe('what a card needs of the shader', () => {
     expect(needsOf([{ ...sheet, paper, metal: 0.9 }])).toEqual(set('foil'));
     expect(needsOf([{ ...sheet, paper, metal: 0.65, flakeMm: 0.2 }])).toEqual(set('chips'));
     expect(needsOf([{ ...sheet, matter: 'glue-dry', opacity: 0.5 }])).toEqual(set('clear'));
+    expect(needsOf([{ ...sheet, matter: 'glue-smear', opacity: 0.5 }])).toEqual(set('clear'));
+    expect(needsOf([{ ...sheet, matter: 'glue-glitter', gel: { origin: [0, 0], seed: 1, wet: false } }])).toEqual(set('clear', 'chips'));
+    expect(needsOf([{ ...sheet, matter: 'tape-clear' }])).toEqual(set('clear'));
     expect(needsOf([{ ...sheet, matter: 'ink-wax' }])).toEqual(set('clear', 'marks'));
     expect(needsOf([{ ...sheet, matter: 'tape-washi' }])).toEqual(set('clear', 'crepe'));
     expect(needsOf([{ ...sheet, opacity: 0.5 }])).toEqual(set('solid'));

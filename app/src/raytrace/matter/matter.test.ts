@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { tornBand } from '../materials';
 import type { RtMaterial, RtMesh, V3 } from '../scene';
 import { denoiseWgsl, traceWgsl } from '../shaders';
-import { DRIED, domed } from './bead';
+import { DRIED, brushedOut, domed } from './bead';
 import { MATS, MAT_SLOPE, fibreMat, matTexels } from './fibres';
 import { CLEAR, MATTER, MATTER_FLOATS, glueMatter, matterOf, matterRows, photoMaterial, tapeMatter } from './table';
 import { COLOURS, DEPTHS, absorptionTable, depthAt, sheetOf, walks } from './walk';
@@ -66,6 +66,26 @@ describe('fibre mats', () => {
   });
 });
 
+describe('smooth card', () => {
+  it('has fine tooth and no lumps: heights averaged over half a mm say next to nothing', () => {
+    const m = 2048, { height: H } = fibreMat(m, MATS.fine, 101), b = Math.round((0.5 * m) / 10), k = Math.floor(m / b);
+    let broad = 0;
+    for (let y = 0; y < k; y++) for (let x = 0; x < k; x++) {
+      let s = 0;
+      for (let j = 0; j < b; j++) for (let i = 0; i < b; i++) s += H[(y * b + j) * m + x * b + i];
+      broad += (s / b / b) ** 2;
+    }
+    // (mm. With swells left in, which looked like a plastered wall in a photo, it was 0.0059)
+    expect(Math.sqrt(broad / k / k)).toBeLessThan(0.0025);
+  });
+
+  it('keeps its tooth in the noise filter of a photo', () => {
+    expect(denoiseWgsl('photo')).toContain('- bx * m.x - by * m.y');
+    expect(denoiseWgsl('live')).not.toContain('nm +=');
+    expect(traceWgsl('photo')).toContain('fibreLod = matLod(pxMm)');
+  });
+});
+
 describe('which matter a body has', () => {
   it('papers have one, foil and glitter have none in front and are paper behind and at the cut', () => {
     expect(matterOf('construction', 'front')).toBe('woolly');
@@ -89,7 +109,9 @@ describe('which matter a body has', () => {
   });
 
   it('glue and tape have a word of their own; duct tape keeps the look the app paints', () => {
-    expect(['pva', 'milk', 'hot', 'glitter', 'thread'].map(glueMatter)).toEqual(['glue-dry', 'glue-wet', 'glue-hot', 'glue-glitter', undefined]);
+    expect(['pva', 'milk', 'hot', 'glitter', 'thread'].map((l) => glueMatter(l))).toEqual(['glue-dry', 'glue-wet', 'glue-hot', 'glue-glitter', undefined]);
+    expect(glueMatter('pva', true)).toBe('glue-smear');
+    expect(glueMatter('milk', true)).toBe('glue-wet');
     expect(['clear', 'masking', 'washi', 'duct', 'electrical', undefined].map(tapeMatter)).toEqual(['tape-clear', 'tape-masking', 'tape-washi', undefined, undefined, undefined]);
   });
 
@@ -140,6 +162,18 @@ describe('a bead of white glue', () => {
     expect(z(0) - z(12)).toBeLessThanOrEqual(DRIED.highest + 1e-6);
     expect(m.normals[2]).toBeGreaterThan(0.99);
     expect(m.normals[3 * (1 + 10 * 36)]).toBeGreaterThan(0.2);
+  });
+
+  it('brushed out it stays flat, knows how far the outline is, and has a low rim just inside it', () => {
+    const flat = disc(), m = brushedOut(flat, flat.indices.length), at = (ring: number): number => (ring === 0 ? 0 : 1 + (ring - 1) * 36);
+    expect(m.positions).toEqual(flat.positions);
+    for (let r = 1; r <= 12; r++) expect(m.uvs![2 * at(r) + 1]).toBeLessThan(m.uvs![2 * at(r - 1) + 1]);
+    expect(m.uvs![2 * at(12) + 1]).toBe(0);
+    expect(m.normals[2]).toBeGreaterThan(0.99);
+    let steep = 0;
+    for (let i = 0; i < m.normals.length; i += 3) steep = Math.max(steep, Math.hypot(m.normals[i], m.normals[i + 1]) / m.normals[i + 2]);
+    expect(steep).toBeGreaterThan(0.05);
+    expect(steep).toBeLessThan(0.7);
   });
 });
 

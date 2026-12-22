@@ -22,15 +22,18 @@ fn fresnel(c: f32, eta: f32) -> f32 {   // eta: index of the side the ray is on 
   let t = sqrt(1.0 - s2); let a = (eta * c - t) / (eta * c + t); let b = (c - eta * t) / (c + eta * t); return 0.5 * (a * a + b * b);
 }
 /**
- * Creped paper: pleats across the strip, sharp on top and wide below, each with a run of its own. p: mm, x along the strip. Height, mm.
+ * Creped paper: short folds across the strip that lie scattered and run into each other, every one leaning a little and steeper on one side.
+ * p: mm, x along the strip. apart, long: mm. Height, 0..1.
  */
-fn pleats(p: vec2f, apart: f32) -> f32 {
-  let x = (p.x + 0.55 * apart * vnoise(vec2f(p.y * 1.3, p.x * 0.7)) + 1.1 * apart * vnoise(vec2f(p.y * 0.31 + 7.0, p.x * 0.16))) / apart;
-  var z = 0.0;
+fn pleats(p: vec2f, apart: f32, long: f32, seed: f32) -> f32 {
+  let x = p.x / apart + 0.35 * vnoise(vec2f(p.x * 0.5 + seed, p.y * 0.8)); var z = 0.0;
   for (var k = -1; k <= 1; k++) {
-    let i = floor(x) + f32(k); let r = hash4(vec2f(i, 3.0 + apart)); let f = x - i - 0.25 - 0.5 * r.x;
-    let run = smoothstep(-0.35, 0.45, vnoise(vec2f(i * 5.37, p.y * (1.8 + 1.4 * r.y) + i * 3.7)));
-    z = max(z, run * (0.45 + 0.55 * r.z) * exp(-abs(f) * 4.2 / (0.6 + 0.8 * r.w)));
+    let i = floor(x) + f32(k); let y = p.y / long + 17.0 * hash4(vec2f(i, seed)).x;   // (every column starts somewhere else, or they would stand in rows)
+    for (var m = -1; m <= 1; m++) {
+      let j = floor(y) + f32(m); let r = hash4(vec2f(i + 3.0 * seed, j)); let s = y - j - r.y; let v = s / (0.35 + 0.6 * r.w);
+      let f = x - i - r.x + (r.z - 0.5) * 0.42 * s * long / apart;
+      z = max(z, (0.62 + 0.38 * fract(r.x * 7.31 + r.w * 3.7)) * max(0.0, 1.0 - v * v) * exp(-abs(f) * select(2.1, 4.4, f > 0.0)));
+    }
   }
   return z;
 }
@@ -39,11 +42,17 @@ fn crepe(p: vec2f, e: f32) -> vec3f {
   var z = vec3f(0.0);
   for (var k = 0; k < 3; k++) {
     let q = p + vec2f(select(0.0, e, k == 1), select(0.0, e, k == 2)); var h = 0.0;
-    for (var j = 0; j < 2; j++) { h += select(0.03, 0.062, j == 0) * pleats(q + select(40.0, 0.0, j == 0), select(0.2, 0.34, j == 0)); }
+    for (var j = 0; j < 2; j++) { let a = j == 0; h += select(0.042, 0.06, a) * pleats(q + select(40.0, 0.0, a), select(0.27, 0.37, a), select(1.0, 1.5, a), select(5.0, 3.0, a)); }
     z[k] = h + 0.005 * vnoise(q * 9.0);
   }
   return z;
 }
+/** Card that got wet under glue and dried: slope of its slow waves at a point. */
+fn cockle(p: vec2f) -> vec2f {
+  let e = 0.1; var h = vec3f(0.0); for (var k = 0; k < 3; k++) { let q = p + vec2f(select(0.0, e, k == 1), select(0.0, e, k == 2)); h[k] = 6.0 * vnoise(q * 0.16 + 21.0) + 1.6 * vnoise(q * 0.42 + 5.0); }
+  return (h.yz - h.x) / e;
+}
+var<private> cockled: f32;   // how much, under the clear body just passed
 /** thr is multiplied by what is left. o, d: the ray, changed when it goes in. */
 fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, thr: ptr<function, vec3f>) -> u32 {
   let ix = tris[i].mat & MAT_IX; let M = matter[ix]; let A = attrs[i]; let w = 1.0 - h.u - h.v; let m = &scn.mats[ix];
@@ -52,6 +61,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
   // (for clear matter the row reads: kind, index, milk per mm, roughness; absorption per mm, share that touches; relief, spread, thickness)
   let ior = M.depth; var eat = vec3f(M.relief, M.dye, M.gloss);
   if (ng.z < 0.0) { return 0u; }   // the underside: light from the paper is dealt with from above
+  if ((M.kind == 2.0 || M.kind == 7.0) && dot(*d, ng) > 0.0) { return 0u; }   // (out through the far flank of a bead: it was inside already)
 /*?chips*/  if (M.kind == 6.0) {
     // loose glitter: the app's picture says where it lies and in what colour
     let q = (uv - (*m).fibre.xy) / (*m).fibre.zw; var J = uvPerMm(i); J[0] /= (*m).fibre.zw; J[1] /= (*m).fibre.zw;
@@ -60,6 +70,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     var bent = normalize(nOut - vec3f(k.lean, 0.0)); if (dot(bent, -*d) < 0.05) { bent = nOut; }
     // (the picture is painted with its shade in it: a dark flake there is one that mirrors nothing, not one of dark metal)
     var dye = c.rgb / max(c.a, 1e-3); let most = max(dye.x, max(dye.y, dye.z)); dye *= clamp(0.8 / max(most, 0.01), 1.0, 3.0);
+    if (walkRand() < CHIP_GLOW) { *thr *= 0.85 * min(dye, vec3f(0.92)); skinN = nOut; return 3u; }
     *thr *= chipMirrors(dye, clamp(dot(bent, -*d), 0.0, 1.0), k.deep); skinN = bent; skinA = CHIP_ROUGH; return 2u;
   }/*!*/
   let gel = M.kind == 7.0; let wet = gel && (*m).fibre.w > 0.5;
@@ -68,8 +79,15 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
   if (!film) {
     deep = max(uv.x, 0.0); there = (*m).relief.y * ramp(0.0, 0.22, uv.y) * ramp(0.0, 0.03, deep);
     // (the mesh of glitter glue says how far the outline is and how close the flakes lie)
-    if (gel) { there = (*m).relief.y * ramp(0.0, 0.1, uv.x); deep = min(0.5 * uv.x, 0.4); eat -= 0.7 * log(max(own, vec3f(0.03))); }
+    if (gel) { there = (*m).relief.y * ramp(0.0, 0.1, uv.x); deep = min(0.5 * uv.x, 0.4); eat -= 1.1 * log(max(own, vec3f(0.03))); }
     milk = 1.0 - exp(-select(M.free, 6.0, wet) * deep);
+    cockled = 0.0;
+    if (!gel && M.seed > 0.0) {
+      // a smear: its skin lies on the waves of the card and on the fibres
+      let at = (*o + *d * h.t).xy; cockled = M.seed * ramp(0.0, 1.2, uv.y);
+      var F = Matter(); F.mat = 1.0; F.relief = 0.04; F.seed = 3.0;
+      n = normalize(n - vec3f(cockled * cockle(at) + matTap(F, at, 0.0).slope, 0.0));
+    }
   } else {
     let q = (uv - (*m).fibre.xy) / (*m).fibre.zw;
     if (any(q < vec2f(0.0)) || any(q > vec2f(1.0))) { return 0u; }
@@ -77,6 +95,8 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     let k = skinAt(*m, q, nOut); // (wax is a few hundredths of a mm high, the app's map draws it taller to be seen; paint, the glossier of the two, stands higher)
     n = normalize(mix(nOut, k.n, select(M.seed, mix(0.7, 0.26, ramp(0.25, 0.7, k.alpha)), M.kind > 4.5))); if (n.z < 0.05) { n = nOut; }
     milk = c.a; own = c.rgb / max(c.a, 1e-3); f0 = k.f0; k0A = k.alpha; there = select(0.0, 1.0, c.a > 0.004 || k.f0 > 0.002);
+    // (a tape ends where its side stands, not a texel further on: that was a pale stepped line along it)
+    if (M.kind < 3.5 && c.a < (*m).color.x) { return 0u; }
   }
 /*?marks*/  if (M.kind > 3.5 && film) {
     // drawn on: the fibres of the paper decide how it takes (fine ones, whatever the sheet)
@@ -100,7 +120,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     let e = 0.02; let zs = crepe(p, e); let z = zs.x; let s = (zs.yz - z) / e * M.pad1;
     n = normalize(n - vec3f(cs * s.x + vec2f(-cs.y, cs.x) * s.y, 0.0)); if (dot(n, -*d) < 0.05) { n = nOut; }
     // thicker in the folds, thin in between
-    let fold = 1.0 + 4.2 * (z - 0.021); milk = 1.0 - pow(max(1e-3, 1.0 - milk), max(0.6, fold)); own = pow(max(own, vec3f(1e-3)), vec3f(clamp(1.3 - 8.4 * z, 0.8, 1.3)));
+    let fold = 1.0 + 4.2 * (z - 0.032); milk = 1.0 - pow(max(1e-3, 1.0 - milk), max(0.6, fold)); own = pow(max(own, vec3f(1e-3)), vec3f(clamp(1.39 - 8.4 * z, 0.8, 1.35)));
   }/*!*/
   own = min(own, vec3f(0.97));
   if (film && M.free > 0.0) {
@@ -108,8 +128,14 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     // gives the colour of the tape. (2.85: how often the thickness is passed there and back, see below and leaveClear)
     eat -= log(mix(vec3f(1.0), max(own, vec3f(0.01)), milk)) / (2.85 * deep); milk *= 1.0 - M.free;
   }
+/*?chips*/  var k: Chip;
+  if (gel) {
+    // chips strewn in it at every depth, leaning up to 40 degrees. The glue dried down over them, so its skin rises and falls with the top ones
+    k = chipAt((*o + *d * h.t).xy - 0.12 * n.xy, (*m).extra.x * 1.3, (*m).fibre.z + 1.3, 3, 0.4 + 0.4 * uv.y, 0.55, NONE, vec2f(0.0), mat2x2f(0.0, 0.0, 0.0, 0.0));
+    if (k.on && !wet) { n = normalize(n - vec3f(k.lean * 0.45 * pow(0.5, k.deep), 0.0)); }
+  }/*!*/
   // (at the skyline a smooth normal may look away from the eye: turn it back until it just does not)
-  let wo = -*d; let side = dot(wo, n); if (side < 0.06) { n = normalize(n + wo * (0.08 - side)); }
+  let wo = -*d; let side = dot(wo, n); let least = select(0.06, 0.3, M.kind == 2.0 && M.seed > 0.0); if (side < least) { n = normalize(n + wo * (least + 0.02 - side)); } // (a smear is too thin to have a skyline)
   // (and what it mirrors must not lie inside the body)
   let r0 = reflect(*d, n); let low = dot(r0, ng); if (low < 0.02) { n = normalize(wo + normalize(r0 + ng * (0.03 - low))); }
   let c = clamp(dot(wo, n), 0.02, 1.0);
@@ -119,12 +145,15 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
   if (evenRand(1u) < q) { *thr *= F / q; return 2u; }
   *thr *= (1.0 - F) / (1.0 - q);
 /*?chips*/  if (gel) {
-    // chips strewn in it: one near the top is seen, through the bent light that goes in and out (so it seems to lean more than it does)
-    let mm = (*o + *d * h.t).xy - 0.12 * n.xy; let k = chipAt(mm, (*m).extra.x * 1.3, (*m).fibre.z + 1.3, 2, 0.25 + 0.4 * uv.y, 0.62, NONE, vec2f(0.0), mat2x2f(0.0, 0.0, 0.0, 0.0));
+    // light is bent on its way in, mirrored by a chip and bent again on its way out; from a steep chip it does not get out at once, but goes from chip to chip until it does: that is the colour between the sparks
     if (k.on && !(wet && walkRand() < 0.35)) {
-      var bent = normalize(n - vec3f(k.lean, 0.0)); if (dot(bent, wo) < 0.05) { bent = n; }
+      let e1 = 1.0 / ior; let inside = normalize(e1 * *d + (e1 * c - sqrt(1.0 - e1 * e1 * (1.0 - c * c))) * n);
+      let back = reflect(inside, normalize(vec3f(-k.lean, 1.0))); let cb = dot(back, n); let s2 = ior * ior * (1.0 - cb * cb);
+      let gone = exp(-eat * (0.12 + 0.15 * k.deep));
+      if (cb < 0.05 || s2 > 0.97 || walkRand() < CHIP_GLOW) { *thr *= 0.9 * min(own, vec3f(0.92)) * gone; skinN = normalize(mix(n, vec3f(0.0, 0.0, 1.0), 0.45)); return 3u; }
+      let outside = normalize(ior * back + (sqrt(1.0 - s2) - ior * cb) * n); let bent = normalize(outside + wo);
       // (in glue the bare plastic of a chip mirrors nothing: they bend light alike. Its glint is coloured by the dye and by the gel over it)
-      *thr *= min(own, vec3f(0.92)) * pow(0.62, k.deep) * exp(-eat * (0.12 + 0.15 * k.deep)); skinN = bent; skinA = CHIP_ROUGH; return 2u;
+      *thr *= min(own, vec3f(0.92)) * pow(0.62, k.deep) * gone; skinN = bent; skinA = CHIP_ROUGH; return 2u;
     }
   }/*!*/
   // (milk is lit through and through: it shades softer than its skin bends)

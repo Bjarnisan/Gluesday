@@ -9,14 +9,14 @@ import { CLEAR_GLUE, GLITTER_GLUE, MILK_GLUE } from '../three/render/markLook';
 import { isGlueMesh, type GlueMesh } from '../three/scene3d/glueMesh';
 import { hardSkin, isSoft, softSkin } from './craft';
 import { flakeSkin, inkFilm, paintedTriangles, type RtFilm } from './films';
-import { sheetMaterials } from './materials';
-import { DRIED, WET, domed } from './matter/bead';
+import { paleFibres, sheetMaterials } from './materials';
+import { DRIED, WET, brushedOut, domed } from './matter/bead';
 import { glueMatter, tapeMatter } from './matter/table';
 import type { Quality } from './quality';
 import { finish } from '../util/steps';
 import { edgeSteps, type EdgeBody } from './shape/edges';
-import { filmSide } from './shape/film';
-import { edgeLookOf } from './shape/look';
+import { filmSide, rimOf, withoutPaintedHairs } from './shape/film';
+import { edgeLookOf, feltColour } from './shape/look';
 import { envRadiance, luminance, type RtEnv, type RtMaterial, type RtMesh, type RtRigLight, type RtScene, type RtTexture, type V3 } from './scene';
 
 export interface AdapterOptions {
@@ -118,10 +118,8 @@ function* edgeOf(s: Sheet3D): Generator<void, EdgeBody> {
 }
 /** A loose fibre: so thin that a ray must not start far inside it. */
 const FIBRE_MM = 0.012;
-/** One fibre of a tear holds little dye: so much nearer to white than the paper, by eye. */
-const FIBRE_PALE = 0.3;
 
-/** Glue rougher than this was brushed out and dried dull: it must not get the glossy, clear look of a bead (matter). */
+/** Glue rougher than this was brushed out and dried dull: a film, not the glossy body of a bead. */
 const DULL_GLUE = 0.5;
 
 /** What of glue differs from any other solid. */
@@ -180,7 +178,8 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
   const photo = o.quality === 'photo';
   const placed: { box: [number, number, number, number]; step: number }[] = [];
   /** A painted face, and under one that casts a shadow a second face that dims what comes up through it. */
-  const addFilm = (s: Sheet3D, film: RtFilm, ink?: Ink3D): void => {
+  const addFilm = (s: Sheet3D, painted: RtFilm, ink?: Ink3D): void => {
+    const film = photo && s.kind === 'tape' && !ink ? withoutPaintedHairs(painted, painted.crop[2] * (s.material.decal!.rect[2] - s.material.decal!.rect[0])) : painted;
     const [cx, cy, cw, ch] = film.crop, front = sheetMeshes(s)[0], uvs = ink ? inkUvs(s, ink) : front.uvs!;
     const g = s.mesh.groups[0], indices = paintedTriangles(film, uvs, s.mesh.index, g.start, g.count);
     if (!indices.length) return;
@@ -205,6 +204,8 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     // (dye takes from the light what it takes from a sheet of this colour: inkFilm)
     if (ink && photo) Object.assign(material, film.skin ? { matter: 'ink-wax' } : { matter: 'ink-felt', color: ink.under });
     if (!ink && s.layerId) Object.assign(material, { matter: tapeMatter(o.tape?.get(s.layerId)), grain: o.tapeTurn?.get(s.layerId) });
+    // (a tape takes its colour from its picture; here goes how opaque that must be for the strip to be there: meetClear in matter/clear.ts)
+    if (photo && !ink && s.kind === 'tape') { const rim = rimOf(film.tex.data, 3, 4) / 255; material.color = [rim, rim, rim]; }
     if (!ink && s.layerId && o.glitter?.has(s.layerId)) {
       const [x0, , x1] = s.material.decal!.rect;
       material.skin = { texture: tex(flakeSkin(film.tex, cw * (x1 - x0))), relief: 'painted' };
@@ -279,7 +280,8 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     out.push({ ...ms[0], uvs, material: front }, { ...ms[1], uvs, material: back });
     const edge = photo ? yield* edgeOf(s) : null;
     out.push({ ...(edge?.side ?? ms[2]), material: wall });
-    if (edge?.hairs) out.push({ ...edge.hairs, material: add({ ...look.wall, thicknessMm: FIBRE_MM, ...(m.cut === 'torn' ? { color: look.wall.color.map((c) => c + (0.85 - c) * FIBRE_PALE) as V3 } : {}) }) });
+    if (edge?.felt) out.push({ ...edge.felt, material: add({ ...look.wall, thicknessMm: FIBRE_MM, color: feltColour(paleFibres(look.wall.color, 0.02)) }) });
+    if (edge?.hairs) out.push({ ...edge.hairs, material: add({ ...look.wall, thicknessMm: FIBRE_MM, ...(m.cut === 'torn' ? { color: feltColour(paleFibres(look.wall.color)) } : {}) }) });
   }
   yield;
   addInks(Infinity);
@@ -290,11 +292,11 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     }
     const glue = isGlueMesh(s.mesh) ? s.mesh : null;
     const base = { transmit: 0, thicknessMm: 0.3, tooth: 0, roughness: glue ? s.roughness ** 2 : Math.max(0.05, s.roughness), f0: ((s.ior - 1) / (s.ior + 1)) ** 2 };
-    materials.push({ ...base, color: v3(s.color), opacity: s.opacity, ...(glue && { ...glueMaterial(glue, v3(s.color), s.opacity, s.roughness), matter: s.roughness > DULL_GLUE ? undefined : glueMatter(glue.look) }) });
+    materials.push({ ...base, color: v3(s.color), opacity: s.opacity, ...(glue && { ...glueMaterial(glue, v3(s.color), s.opacity, s.roughness), matter: glueMatter(glue.look, s.roughness > DULL_GLUE) }) });
     // (what a point of glue needs to know: glueUvs)
     const body: RtMesh = { positions: down(s.mesh.position), normals: down(s.mesh.normal), uvs: glue ? glueUvs(glue) : undefined, indices: s.mesh.index, material: materials.length - 1 };
     const is = photo && glue ? materials[body.material].matter : undefined;
-    const bead = is === 'glue-dry' || is === 'glue-wet' || is === 'glue-glitter' ? domed(body, glue!.topCount, is === 'glue-dry' ? DRIED : WET) : body;
+    const bead = is === 'glue-dry' || is === 'glue-wet' || is === 'glue-glitter' ? domed(body, glue!.topCount, is === 'glue-dry' ? DRIED : WET) : is === 'glue-smear' ? brushedOut(body, glue!.topCount) : body;
     // (the uv of glitter glue has no thickness to raise)
     out.push(is === 'glue-glitter' ? { ...bead, uvs: body.uvs } : bead);
   }
