@@ -92,6 +92,7 @@ var<private> uvMm: mat2x2f;
 /** Ink creeps along the fibres before it dries: the picture is looked up a little beside the point, so edges in it fray. mm */
 const CREEP = 0.05;
 const INK_UNEVEN = 0.2;
+const TIPS = 0.0095;   // how much the pale tips add on average: taken off everywhere, so that a print keeps its colour
 fn dyeAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
   // the clouds of a sheet (where fibres lie closer) and how high this fibre stands, in its own spread
   var cloud = 0.0; var blotch = 0.0; let high = clamp(f.h / max(1e-5, M.sd * M.relief), -4.0, 4.0);
@@ -117,9 +118,9 @@ fn dyeAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
   var ink = clamp(col / max(bare, vec3f(1e-3)), vec3f(1e-3), vec3f(1.0));
   // no two fibres take the same amount, and the densest clumps drink most. (the last term keeps the mean what it was)
   let li = log(ink); let ds = INK_UNEVEN * TONE_SD * li;
-  ink = min(vec3f(1.0), exp(li * (1.0 + clamp(INK_UNEVEN * f.tone, -0.45, 0.6) + 0.045 * clamp(blotch + 0.6 * cloud, -2.5, 2.5)) - 0.5 * ds * ds));
+  ink = min(vec3f(1.0), exp(li * (1.0 + clamp(INK_UNEVEN * f.tone, -0.45, 0.6) + 0.045 * clamp(blotch + 0.6 * cloud - 0.35, -2.5, 2.5)) - 0.5 * ds * ds));
   // the tips of the fibres that stand out most were hardly wetted
-  ink = mix(ink, vec3f(1.0), 0.16 * smoothstep(1.9, 3.0, high));
+  ink = max(0.7 * ink, mix(ink, vec3f(1.0), 0.16 * smoothstep(1.9, 3.0, high) - TIPS));
   return Dye(min(bare, vec3f(0.97)), mix(ink, vec3f(1.0), 0.3 * smoothstep(2.5, 3.4, -high - 0.2 * blotch)));
 }
 /** Where light that went in comes out: the point, the surface there, what is left of each colour. */
@@ -241,6 +242,8 @@ export const BODY_STEP = /* wgsl */ `
         uvMm = mat2x2f(0.0, 0.0, 0.0, 0.0);
         if (m.sheet.w > 0.5 && abs(ng.z) > 0.5) { uvMm = uvPerMm(h.tri); }
         let pxMm = select(P.view.z, 2.0 * length(P.camRight) * h.t, P.tilted > 0.5) / f32(P.size.x);
+        // where the printed skin is torn off (materials.ts BARE) there is no coating
+        if (s.k > 0.0 && m.layer >= 0) { let a = textureSampleLevel(atlas, samp, m.uv.xy + uv * m.uv.zw, m.layer, 0.0).a; if (a > 0.4 && a < 0.6) { s.k = 0.0; s.m = 1.0; } }
         // the outside: each fibre with its own small shine
         if (M.wall < 0.5) {
           let f = matTap(M, p.xy, 0.0); fibreH = f.h;

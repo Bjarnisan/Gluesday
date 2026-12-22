@@ -304,7 +304,22 @@ times a live one.
 
 Glossy photo paper keeps the coating it has in the live picture; the photo's own room gives it a window to mirror.
 
-Not done yet: glitter, foil's own matter, duct and electrical tape and drawn strokes are as in the live picture.
+- A bead of white glue bulges like a drop (`bead.ts`): a flat clear top would mirror the whole window and look painted white.
+- Washi is mostly stained clear paper (`milk` = the share that is stain), so writing below shows through in the colour of the tape.
+
+**Ink** (`dyeAt()` in `body.ts`): each fibre takes a little more or less of it, the tallest tips stay paler, and edges in a print creep
+about 0.05 mm along the fibres (`CREEP`, less for toner). The mean colour is kept. Toner has a smooth, slightly glossy skin where it is thick.
+Felt tip (`ink-felt`) is dye in the paper with no skin. Crayon, pencil and paint (`ink-wax`) lie on top: they catch on what stands up.
+
+**Torn edges** (`tornBand()` in `materials.ts`): the pale band lies where the build says the printed skin ends (`cut/tornLine.ts`), as in
+Standard: wide on one side of a tear, nearly gone on the other. No coating there. The live picture still guesses its width.
+
+**Foil** (`foilSlope()`): the facet field of the live picture, with round creases, faces that bow and a clear lacquer that mirrors 4 % white.
+
+**Glitter** (`glitter.ts`): six-sided chips that lie as they fell, each a small mirror. No glint is painted. Glitter card has them all over,
+poured glitter (`glitter`) where the app's picture has some, glitter glue (`glue-glitter`) in tinted gel. A chip is the same chip at any size.
+
+Not done yet: duct and electrical tape are as in the live picture.
 
 ## If we want a Python tracer as well
 
