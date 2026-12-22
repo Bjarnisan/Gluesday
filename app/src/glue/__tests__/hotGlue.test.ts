@@ -279,7 +279,7 @@ describe('hot glue brush strokes and edge overlay', () => {
     }
   });
 
-  it('overlay blobs over the piece edge are 3-9 mm wide (8-70 mm2) and 0.4-2.4 mm thick; none for a tidy gluer', () => {
+  it('overlay: the climbing blobs show on the paper only (the rest is one mass with the squeeze-out), 0.4-2.4 mm thick; none for a tidy gluer', () => {
     const ring: [number, number][] = [];
     for (let i = 0; i < 10; i++) {
       const a = -Math.PI / 2 + (i * Math.PI) / 5;
@@ -297,15 +297,32 @@ describe('hot glue brush strokes and edge overlay', () => {
       const again = buildOverlayMap(piece(1, seed), PPM)!;
       expect(ov.data.every((v, i) => v === again.data[i])).toBe(true);
       const cellMm = ov.cell / PPM;
-      let inside = 0, maxT = 0;
+      // glue of the overlay further than 0.6 mm from the paper would be a second layer over the squeeze-out
+      const offPaper = (x: number, y: number): boolean => {
+        let odd = false, near = Infinity;
+        for (let i = 0; i < ring.length; i++) {
+          const ax = ring[i][0] / PPM, ay = ring[i][1] / PPM;
+          const bx = ring[(i + 1) % ring.length][0] / PPM, by = ring[(i + 1) % ring.length][1] / PPM;
+          if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) odd = !odd;
+          const u = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)));
+          near = Math.min(near, Math.hypot(x - ax - (bx - ax) * u, y - ay - (by - ay) * u));
+        }
+        return !odd && near > 0.6;
+      };
+      let inside = 0, maxT = 0, stray = 0;
       for (let k = 0; k < ov.w * ov.h; k++) {
-        if (hotDecodeD(ov.data[k * 4 + 1] / 255) > 0) inside++;
+        if (hotDecodeD(ov.data[k * 4 + 1] / 255) > 0) {
+          inside++;
+          if (offPaper(((k % ov.w) + 0.5) * cellMm, (Math.floor(k / ov.w) + 0.5) * cellMm)) stray++;
+        }
         maxT = Math.max(maxT, (ov.data[k * 4 + 2] / 255) * HOT_HEIGHT_MM);
       }
       const area = inside * cellMm * cellMm;
-      expect(area).toBeGreaterThan(8);
+      expect(area).toBeGreaterThan(0.3);
+      expect(stray).toBe(0);
       expect(area).toBeLessThan(250);   // up to ~3 overlapping blobs
-      expect(maxT).toBeGreaterThan(0.4);
+      // (on the paper only the flank of a blob may show: thinner than its crest)
+      expect(maxT).toBeGreaterThan(0.2);
       expect(maxT).toBeLessThanOrEqual(HOT_HEIGHT_MM);
     }
     expect(made).toBeGreaterThan(3);
