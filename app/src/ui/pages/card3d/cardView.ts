@@ -27,12 +27,14 @@ export const useCardView = create<{ pose: CardPose | null }>(() => ({ pose: null
 interface Eye { yaw: number; tilt: number; zoom: number }
 
 const LOOK: Record<CardPose, Eye> = {
-  closed: { yaw: -18, tilt: 38, zoom: 1.45 },
-  open: { yaw: -8, tilt: 24, zoom: 1.2 },
-  standing: { yaw: -20, tilt: 70, zoom: 1.2 },
+  closed: { yaw: -18, tilt: 36, zoom: 1.2 },
+  open: { yaw: -6, tilt: 24, zoom: 1.08 },
+  standing: { yaw: -20, tilt: 70, zoom: 1.05 },
 };
+/** The page strip lies over the bottom of the view: the eye aims below the card, so that it shows above the strip. */
+const ABOVE_STRIP = 0.13;
 /** Straight down on one page, as it is edited. */
-const FLAT: Eye = { yaw: 0, tilt: 0, zoom: 1.5 };
+const FLAT: Eye = { yaw: 0, tilt: 0, zoom: 1.3 };
 const MOVE_S = 0.9;
 const SPRING = [0.11, 0.035] as const; // the crease's spring back, Daycare to God-like
 
@@ -127,8 +129,11 @@ const provider = (v: Live): ScenePose => ({
     if (!v.made || v.made.lightKey !== lightKeyOf(light)) v.made = make(v, scene, light);
     else v.made.book.pages[openPage(v.project)] = scene;
     const posed = poseBook(v.made.book, poseOf(v), this.key, v.made.turn);
-    v.seen = { target: posed.scene.camera.target, widthMm: posed.scene.widthMm, heightMm: posed.scene.heightMm, edge: posed.edge };
-    return { ...posed.scene, flatGlow: false as const };
+    const [x, y, z] = posed.scene.camera.target;
+    const up = smooth(v.stand), by = ABOVE_STRIP * v.made.book.H;
+    const target: V3 = [x, y - by * (1 - up), z - by * up];
+    v.seen = { target, widthMm: posed.scene.widthMm, heightMm: posed.scene.heightMm, edge: posed.edge };
+    return { ...posed.scene, camera: { ...posed.scene.camera, target }, flatGlow: false as const };
   },
 });
 
