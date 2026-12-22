@@ -7,6 +7,8 @@ import type { PixelImage } from '../../engine/renderModes';
 import type { Project } from '../../model/types';
 import type { RayRenderer } from '../RayRenderer';
 import type { PhotoAngle } from './camera';
+import { needsOfCard } from './needs';
+import { tracerSoon } from './ready';
 import type { PhotoHooks } from './take';
 
 export interface PhotoStudio {
@@ -17,9 +19,9 @@ export interface PhotoStudio {
 
 /** Cuts and glues the copy once; any number of photos can then be taken of it, one after the other. */
 export async function openStudio(project: Project): Promise<PhotoStudio> {
+  tracerSoon(needsOfCard(project)); // (the driver builds the shader meanwhile)
   const off = createOffscreenEngine(true);
   try {
-    // (the driver builds the shaders meanwhile)
     off.engine.setProject(project);
     const { renderer, input } = await off.engine.readyToDraw(project, false);
     const { mode, error } = off.engine.getModeStatus();
