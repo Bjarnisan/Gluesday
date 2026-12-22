@@ -96,6 +96,10 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
 }
 `;
 
+/** In filmAt(): what a clear body takes from light that passes on its way to a lamp. No more than its skin mirrors and its milk stops. */
+export const CLEAR_DIMS = /* wgsl */ `  if (matter[tris[i].mat & MAT_IX].kind == 2.0) { return vec4f(0.0, 0.0, 0.0, (*m).relief.y * (1.0 - 0.94 * exp(-matter[tris[i].mat & MAT_IX].free * max(0.0, A.u0 * (1.0 - u - v) + A.u1 * u + A.u2 * v)))); }
+`;
+
 /** In the loop over the films a ray passes, first thing: `F` is the triangle, `h` the hit. */
 export const CLEAR_MEET = /* wgsl */ `
         if (matter[F.mat & MAT_IX].kind > 1.5) {
