@@ -39,6 +39,12 @@ fn pleats(p: vec2f, apart: f32, long: f32, seed: f32) -> f32 {
 }
 fn crepe(p: vec2f) -> f32 { return 0.06 * pleats(p, 0.37, 1.5, 3.0) + 0.042 * pleats(p + 40.0, 0.27, 1.0, 5.0) + 0.005 * vnoise(p * 9.0); }
 /** thr is multiplied by what is left. o, d: the ray, changed when it goes in. */
+/** Card that got wet under glue and dried: slope of its slow waves at a point. */
+fn cockle(p: vec2f) -> vec2f {
+  let e = 0.1; let h = cockleH(p); return vec2f(cockleH(p + vec2f(e, 0.0)) - h, cockleH(p + vec2f(0.0, e)) - h) / e;
+}
+fn cockleH(p: vec2f) -> f32 { return 6.0 * vnoise(p * 0.16 + 21.0) + 1.6 * vnoise(p * 0.42 + 5.0); }
+var<private> cockled: f32;   // how much, under the clear body just passed
 fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, thr: ptr<function, vec3f>) -> u32 {
   let ix = tris[i].mat & MAT_IX; let M = matter[ix]; let A = attrs[i]; let w = 1.0 - h.u - h.v; let m = &scn.mats[ix];
   let ng = normalize(cross(tris[i].e1, tris[i].e2)); let nOut = normalize(A.n0 * w + A.n1 * h.u + A.n2 * h.v);
@@ -46,6 +52,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
   // (for clear matter the row reads: kind, index, milk per mm, roughness; absorption per mm, share that touches; relief, spread, thickness)
   let ior = M.depth; var eat = vec3f(M.relief, M.dye, M.gloss);
   if (ng.z < 0.0) { return 0u; }   // the underside: light from the paper is dealt with from above
+  if ((M.kind == 2.0 || M.kind == 7.0) && dot(*d, ng) > 0.0) { return 0u; }   // (out through the far flank of a bead: it was inside already)
   if (M.kind == 6.0) {
     // loose glitter: the app's picture says where it lies and in what colour
     let q = (uv - (*m).fibre.xy) / (*m).fibre.zw; var J = uvPerMm(i); J[0] /= (*m).fibre.zw; J[1] /= (*m).fibre.zw;
@@ -65,6 +72,13 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     // (the mesh of glitter glue says how far the outline is and how close the flakes lie)
     if (gel) { there = (*m).relief.y * ramp(0.0, 0.1, uv.x); deep = min(0.5 * uv.x, 0.4); eat -= 1.1 * log(max(own, vec3f(0.03))); }
     milk = 1.0 - exp(-select(M.free, 6.0, wet) * deep);
+    cockled = 0.0;
+    if (!gel && M.seed > 0.0) {
+      // a smear: its skin lies on the waves of the card and on the fibres
+      let at = (*o + *d * h.t).xy; cockled = M.seed * ramp(0.0, 1.2, uv.y);
+      var F = Matter(); F.mat = 1.0; F.relief = 0.04; F.seed = 3.0;
+      n = normalize(n - vec3f(cockled * cockle(at) + matTap(F, at, 0.0).slope, 0.0));
+    }
   } else {
     let q = (uv - (*m).fibre.xy) / (*m).fibre.zw;
     if (any(q < vec2f(0.0)) || any(q > vec2f(1.0))) { return 0u; }
@@ -112,7 +126,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     if (k.on && !wet) { n = normalize(n - vec3f(k.lean * 0.45 * pow(0.5, k.deep), 0.0)); }
   }
   // (at the skyline a smooth normal may look away from the eye: turn it back until it just does not)
-  let wo = -*d; let side = dot(wo, n); if (side < 0.06) { n = normalize(n + wo * (0.08 - side)); }
+  let wo = -*d; let side = dot(wo, n); let least = select(0.06, 0.3, M.kind == 2.0 && M.seed > 0.0); if (side < least) { n = normalize(n + wo * (least + 0.02 - side)); } // (a smear is too thin to have a skyline)
   // (and what it mirrors must not lie inside the body)
   let r0 = reflect(*d, n); let low = dot(r0, ng); if (low < 0.02) { n = normalize(wo + normalize(r0 + ng * (0.03 - low))); }
   let c = clamp(dot(wo, n), 0.02, 1.0);
