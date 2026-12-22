@@ -966,6 +966,8 @@ export interface Project {
   editMode?: 'dry-fit' | 'stuck' | 'keeps';
   /** Scraps on the desk around the card: a seeded event log (desk/types.ts). Absent = clean desk, default settings. */
   desk?: Desk;
+  /** What the quick card was made from (quick/composeCard.ts QuickMeta). Absent = not a quick card. The full app keeps it and never reads it. */
+  quick?: { v: number };
   /** Metadata of binary assets stored in the project (originals, masks, generated, references). */
   assets: Record<ID, AssetMeta>;
   /** Mood-board / reference images kept with the project. */

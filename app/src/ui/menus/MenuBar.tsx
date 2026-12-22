@@ -29,6 +29,9 @@ import { AiStatusDialog } from '../dialogs/AiStatusDialog';
 import { useInterfaceLevel } from '../level/useInterfaceLevel';
 import { LevelSwitch } from '../level/LevelSwitch';
 import { useAppLookMenuItem } from '../craft/craftMenu';
+import { openQuick } from '../../quick/entry';
+import { QuickLink } from '../../quick/QuickLink';
+import { T as QUICK_TEXT } from '../../quick/text';
 import './menus.css';
 import { motionMenuItems } from './motionItems';
 import { useMotionSettings } from '../../fx/settings';
@@ -68,6 +71,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
     case 'file':
       return [
         { id: 'new', label: 'New card…', icon: 'file', accel: 'Ctrl+Alt+N', action: A.newProject },
+        { id: 'quick', label: QUICK_TEXT.menu, icon: 'magic', action: () => void openQuick(), hint: QUICK_TEXT.menuHint },
         { id: 'newphoto', label: 'New card from my own photo…', icon: 'image', action: () => void startCardFromPhoto(), hint: 'A new card the shape of your photo, with the photo printed on it. You can crop it.' },
         { id: 'open', label: 'Open…', icon: 'open', accel: 'Ctrl+O', action: A.openProjectDialog, hint: 'Open a card saved in the projects folder' },
         { id: 'sep1', label: '', separator: true },
@@ -447,6 +451,7 @@ export function MenuBar() {
       <div className="pk-quick">
         {/* Simple / All settings: always on screen, never squeezed (the card name gives way first) */}
         <LevelSwitch />
+        <QuickLink />
         <IconButton icon="undo" label="Undo (Ctrl+Z)" size="sm" onClick={A.undo} disabled={!canUndo} />
         <IconButton icon="redo" label="Redo (Ctrl+Y)" size="sm" onClick={A.redo} disabled={!canRedo} />
         <IconButton icon="save" label="Save (Ctrl+S)" size="sm" onClick={() => void A.save()} />
