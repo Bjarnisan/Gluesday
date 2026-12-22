@@ -108,6 +108,8 @@ export interface PaperParams {
   thicknessMm?: number;
   gloss?: number;
   showThrough?: number;
+  /** 0..1 how alike the sheets and spots of this paper are (model/materials.ts: cheap stock varies in thickness, colour and how it takes ink); undefined = 1. */
+  evenness?: number;
   /** Watercolour paper only (slider Water): how much water it is painted with, 0..1 (0 = a crisp print, undefined / 0.5 = the designed look, 1 = twice as much). */
   inkBleed?: number;
   /** EXPERIMENT (exp/crayon): hand-drawn crayon / felt-tip / pencil / paint strokes (build/marks). */
@@ -281,8 +283,8 @@ export interface TextLayer extends LayerBase {
   palette: RGB[];
   /** Per-character overrides by index into `text` (used in 'custom' mode; null = palette colour). */
   letterColors: (RGB | null)[];
-  /** 0..1 rotation / baseline / size randomness per letter. */
-  jitter: number;
+  /** Wonkiness 0..1: rotation / baseline / size randomness per letter. Absent = as straight as the piece's skill sets letters (fonts/setByHand.ts). */
+  jitter?: number;
   /** Optional backing behind each letter. 'font' = whatever the font prefers. */
   backing: 'font' | 'none' | 'chip' | 'outline';
   /** Written by hand instead of cut from paper (fonts/handwriting). Absent = cut-out letters. v: version seam. */
@@ -970,6 +972,11 @@ export interface Project {
   groups?: GroupSet;
   /** A card that opens (model/pages.ts): the other pages of the folded sheet. Absent = a single card. */
   opening?: Opening;
+  /**
+   * Pop-up card (popup/): the person's own choices of what stands, by layer id (popup/units.ts Unit.id). Absent, or a
+   * piece not named = the program chooses. `v` is the version seam.
+   */
+  popup?: { v: 1; stand: Record<ID, boolean> };
   /**
    * Card-wide piece defaults (skill, attachment). Absent or empty = use the style; an empty set is never written
    * (project/zip.ts normalizeProject removes it, state/pieceDefaults.ts removes the last field's key).

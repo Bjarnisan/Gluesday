@@ -3,6 +3,7 @@
  * per-letter colours. Font-independent; fonts supply glyph boxes (fonts/common.ts GlyphBox).
  */
 import type { PieceSource, Ring } from '../build/types';
+import { makerOf } from '../model/maker';
 import { breakAtSpaces } from '../model/textWrap';
 import type { RGB, TextLayer, Vec2 } from '../model/types';
 import { hashSeed, Rng } from '../util/random';
@@ -10,6 +11,7 @@ import type { GlyphBox, InkProfile, LetterEnv, PlacedGlyph } from './common';
 import { colorDistance } from './common';
 import { matMul, matRotate, matScale, matTranslate, type Mat } from './geom';
 import { hasSkeleton } from './skeleton';
+import { handSetting, WONK } from './setByHand';
 
 /** One em in cap units (letterSpacing is given in em). */
 export const EM = 1.4;
@@ -208,6 +210,8 @@ export function layoutText(layer: TextLayer, font: LayoutFont, env: LetterEnv): 
   const cutSeedBase = env.ctx.look.cut.seed ?? layer.seed;
   // a small child cuts some letters the wrong way round (seeded by the letter; New wobble draws again)
   const pMirror = mirrorChance(env.ctx.look.cut.skill);
+  // no Wonkiness of its own: the hand decides how straight the letters stand (fonts/setByHand.ts)
+  const hand = layer.jitter === undefined ? handSetting(env.ctx.look.cut.skill, layer.seed, makerOf(env.ctx.project).lineSign, fj) : null;
   const mirrored = (ch: string, o: number): boolean => MIRRORABLE.has(ch) && new Rng(hashSeed(cutSeedBase, 'mirror', ch, o)).float() < pMirror;
 
   interface Item {
@@ -280,7 +284,7 @@ export function layoutText(layer: TextLayer, font: LayoutFont, env: LetterEnv): 
     const max = layer.wrap.caps;
     lines.splice(0, lines.length, ...lines.flatMap((line) => breakAtSpaces(line, (it) => it.kind === 'space', place, max)));
   }
-  const widths = lines.map(place);
+  const widths = lines.map((line, li) => (hand ? hand.setGaps(line, li, place(line)) : place(line)));
   const blockW = Math.max(0, ...widths);
   const n = lines.length;
   const lastBaseline = (n - 1) * lineAdv;
@@ -293,14 +297,20 @@ export function layoutText(layer: TextLayer, font: LayoutFont, env: LetterEnv): 
     const lw = widths[li];
     const x0 = layer.align === 'left' ? -blockW / 2 : layer.align === 'right' ? blockW / 2 - lw : -lw / 2;
     const base = li * lineAdv - cy;
+    const letters = line.filter((it) => it.kind === 'glyph').length;
     for (const it of line) {
       if (it.kind !== 'glyph') continue;
       const box = it.box!;
       const r = new Rng(hashSeed(layer.seed, 'jit', it.ch, it.occurrence));
-      const rot = (r.float() * 2 - 1) * jitEff * ((12 * Math.PI) / 180) * (fj.rot ?? 1);
-      const dy = (r.float() * 2 - 1) * jitEff * 0.07 * (fj.baseline ?? 1);
-      const dx = (r.float() * 2 - 1) * jitEff * 0.03 * (fj.x ?? 1);
-      const size = 1 + (r.float() * 2 - 1) * jitEff * 0.08 * (fj.size ?? 1);
+      let rot = (r.float() * 2 - 1) * jitEff * ((WONK.rotDeg * Math.PI) / 180) * (fj.rot ?? 1);
+      let dy = (r.float() * 2 - 1) * jitEff * WONK.baseline * (fj.baseline ?? 1);
+      let dx = (r.float() * 2 - 1) * jitEff * WONK.x * (fj.x ?? 1);
+      let size = 1 + (r.float() * 2 - 1) * jitEff * WONK.size * (fj.size ?? 1);
+      if (hand) {
+        ({ rot, dy, size } = hand.letter(it.ch, it.occurrence));
+        dy += hand.drift(li, letters, lw > 0 ? (it.x + box.advance / 2) / lw - 0.5 : 0);
+        dx = 0;
+      }
       const penX = (x0 + it.x + dx) * cap;
       const penY = (base + dy) * cap;
       const c: Vec2 = [box.advance / 2, -0.5];

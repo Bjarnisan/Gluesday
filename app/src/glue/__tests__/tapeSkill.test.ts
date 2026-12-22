@@ -101,6 +101,14 @@ describe('tape laid by a hand', () => {
     for (let i = 1; i < r.length; i++) expect(r[i]).toBeLessThan(r[i - 1]);
   });
 
+  it('has toothed ends only when the maker has a dispenser, and those are never jagged by snips', () => {
+    const ends = (skill: number) => Array.from({ length: 60 }, (_, i) => tapeSpec('clear', 50, 19, '#f4f1e6', 0, 100 + i, 0.35, tapeHand(skill)).ends).flat();
+    for (const s of [0, 0.25, 0.39]) expect(ends(s)).not.toContain(1);
+    for (const s of [0.4, 0.5, 0.75]) expect(ends(s).filter((e) => e === 1).length).toBeGreaterThan(60);
+    const spec = { ...tapeSpec('clear', 50, 19, '#f4f1e6', 0, 7, 0.35, tapeHand(0.5)), ends: [1, 1] as [1, 1] };
+    expect(tapeProfile({ ...spec, jag: 2 }).data).toEqual(tapeProfile({ ...spec, jag: 0 }).data);
+  });
+
   it('is exactly straight and square at God-like: no tear, no angle, no wrinkles, no lifted end', () => {
     for (const kind of kinds)
       for (let seed = 1; seed <= 12; seed++) {

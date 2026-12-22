@@ -16,7 +16,7 @@ import { createTextLayer, fitLetteringSize } from '../../model/factory';
 import { newWrap } from '../../model/textWrap';
 import { getStyle } from '../../model/styles';
 import { resolveLook } from '../../model/look';
-import { withoutDefaultedFields } from '../../model/pieceDefaults';
+import { withDefaults } from '../../fonts/common';
 import { getFont } from '../../fonts/registry';
 import { requestTextFocus, useToolPrefs } from './toolPrefs';
 
@@ -216,19 +216,7 @@ export function nudgeSelection(dx: number, dy: number): void {
  */
 export function effectiveLook(project: Pick<Project, 'styleId' | 'pieceDefaults'>, layer: Layer): PieceLook {
   const look = resolveLook(project, layer);
-  if (layer.kind !== 'text') return look;
-  // (a project default beats the font's suggestion: the same rule as the builder)
-  const fl = withoutDefaultedFields(getFont(layer.fontId).look, project.pieceDefaults);
-  if (!fl) return look;
-  const out: PieceLook = { cut: { ...look.cut }, paper: { ...look.paper }, glue: { ...look.glue } };
-  for (const sec of ['cut', 'paper', 'glue'] as const) {
-    const d = fl[sec] as Record<string, unknown> | undefined;
-    if (!d) continue;
-    const lo = (layer.look[sec] ?? {}) as Record<string, unknown>;
-    const o = out[sec] as unknown as Record<string, unknown>;
-    for (const k of Object.keys(d)) if (lo[k] === undefined && d[k] !== undefined) o[k] = d[k];
-  }
-  return out;
+  return layer.kind === 'text' ? withDefaults(look, getFont(layer.fontId).look, layer.look, project.pieceDefaults) : look;
 }
 
 /**

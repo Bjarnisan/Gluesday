@@ -481,6 +481,12 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   if (peels) p.peels = peels;
   // scraps on the desk (desk/log.ts, DOC-201): never trusted; nothing valid leaves the key off
   if (isObj(json.opening)) p.opening = readOpening(p, json, json.opening, warnings, read);
+  // pop-up choices: never trusted; none valid, or a newer version, leaves the key off (the program chooses again)
+  if (isObj(json.popup) && json.popup.v === 1 && isObj(json.popup.stand)) {
+    const stand: Record<string, boolean> = {};
+    for (const [id, v] of Object.entries(json.popup.stand)) if (typeof v === 'boolean') stand[id] = v;
+    if (Object.keys(stand).length) p.popup = { v: 1, stand };
+  }
   const desk = normalizeDesk(json.desk, new Set(allLayers(p).map((l) => l.id)));
   if (desk) p.desk = desk;
   // dry-fit moves kept with the card (DOC-089): never trusted; none valid leaves the key off

@@ -12,6 +12,9 @@ import { inkOffThread } from './inkClient';
 import type { WriteJob } from './inkRun';
 import type { BuiltPiece, SourceContext } from './types';
 
+/** Wonkiness of handwriting that has none of its own: it comes on top of the skill of the hand (fonts/handwriting). */
+export const WRITTEN_WONKINESS = 0.4;
+
 /** The sheet the writing lands on: a paper shape under the middle of the text, else the card. */
 export function paperUnder(project: Project, layer: TextLayer): PaperTypeId {
   let paper = project.background.paper.type;
@@ -48,7 +51,7 @@ export function writeJob(project: Project, layer: TextLayer, skill: number, pxPe
       align: layer.align,
       letterSpacing: layer.letterSpacing,
       lineSpacing: layer.lineSpacing,
-      wonkiness: layer.jitter,
+      wonkiness: layer.jitter ?? WRITTEN_WONKINESS,
     },
     palette: layer.palette,
     letterColors: layer.letterColors,
