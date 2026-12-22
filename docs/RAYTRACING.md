@@ -72,9 +72,9 @@ development server): choosing the mode 4.3 s to the first traced picture and 6.6
 of 1500 x 2100 px 6.7 s and of 3000 x 4200 px 27 s. With the processor at 100 % it was 7.2, 10.2, 1.1, 3.9, 8.3 and 34 s. Until the first
 traced picture Standard's own is shown.
 
-Relief and shine for ink, tape and glue (later the same day) cost about 0.2 s more to compile the shaders (2.9 to 3.15 s). Nothing else got clearly
-slower: old and new built app in turns, 4 rounds, the processor at 100 % from other programs, median. Switch in a new browser 9.4 s before and
-10.2 s after to the first picture, 12.1 and 13.6 s to the finished one (ranges overlap for the first picture, not for the finished one); a second switch 8.0 and 7.9 s, 11.9 and 11.0 s;
+Relief and shine for ink, tape and glue (later the same day) cost about 0.2 s more to compile the shaders (2.9 to 3.15 s), and the first
+switch in a new browser is probably 1-1.5 s slower. The rest is as fast as before. Old and new built app in turns, 4 rounds, the processor at 100 % from other programs, median. Switch in a new browser 9.4 s before and
+10.2 s after to the first picture, 12.1 and 13.6 s to the finished one (the ranges just overlap: 11.3-13.2 and 13.1-14.8 s); a second switch 8.0 and 7.9 s, 11.9 and 11.0 s;
 export of 1500 x 2100 px 8.9 and 8.8 s. Edits varied too much to compare (1.3-7.2 s). On a less busy machine the new version has not been timed.
 
 The mode is loaded when it is chosen. Standard loads as much as before, 3D paper 2 kB more, and both start as fast as without it (built
