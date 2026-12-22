@@ -119,7 +119,7 @@ if (!only || only === 'app') {
       for (const mode of ['standard', 'three', 'raytrace']) {
         const page = await browser.newPage({ viewport: { width: 1600, height: 1100 } });
         page.on('pageerror', (e) => console.log(`[pageerror] ${e.message}`));
-        await page.goto(`${base}/?demo=1&ids=fixed&renderer=${mode}`);
+        await page.goto(`${base}/?demo=1&ids=fixed&renderer=${mode}`, { timeout: 180000 });
         await page.waitForFunction(() => window.__store?.getState().project.layers.length > 5, null, { timeout: 120000 });
         await setup(page, card);
         await settle(page);
@@ -160,6 +160,8 @@ if (!only || only === 'mitsuba') {
     py(['mitsuba_render.py', grt, join(dir, 'ref'), ...size, '--spp', `${spp}`, '--shadow-mask']);
     // the same with the browser tracer's lamp formula: separates that one formula from everything else
     py(['mitsuba_render.py', grt, join(dir, 'ref-tracerlamp'), ...size, '--spp', `${spp}`, '--lamp-norm', 'off']);
+    // and with its way of colouring light that crosses a sheet: what is left is the tracer itself
+    py(['mitsuba_render.py', grt, join(dir, 'ref-entered'), ...size, '--spp', `${spp}`, '--lamp-norm', 'off', '--through', 'entered']);
   }
 }
 if (!only || only === 'compare') py(['compare.py', out, `${spp}`, ...cards]);
