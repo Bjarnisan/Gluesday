@@ -11,8 +11,8 @@ export interface Look {
 }
 
 /**
- * Casts the shadow of a sheet. A painted film lets light through where it is thin: so many texels of the map stay open there. They
- * change from pass to pass, so the average is a shadow of the film's density.
+ * Casts the shadow of a sheet. A painted film lets light through where it is thin: in each pass it casts only where it is denser than
+ * that pass's threshold, the same one everywhere, so the average is a shadow of the film's density without any pattern.
  */
 export function casterFor(pass: { value: number }, film: THREE.Texture | null): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -25,9 +25,8 @@ export function casterFor(pass: { value: number }, film: THREE.Texture | null): 
 void main() {
 #ifdef GD_FILM
   float t = 1.0 - texture2D(gdFilm, vUvT).a;
-  // (golden-ratio steps: after any number of passes each texel was open for its share of them)
-  float n = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))) + 0.61803399 * gdPass);
-  if (n < t) discard;
+  // (golden-ratio steps: any run of passes spreads its thresholds evenly)
+  if (fract(0.5 + 0.61803399 * gdPass) < t) discard;
 #endif
   gl_FragColor = vec4(1.0);
 }`,
