@@ -7,6 +7,7 @@
  * Physical sizes (margins, thickness, tape width...) are stored in millimetres and
  * converted with model/units.ts. Angles are radians unless the name says Deg.
  */
+import type { SnowPiece } from '../snowflake/geometry';
 import type { GroupSet } from './groups'; // (type only: groups.ts imports these types back)
 import type { StickerAttr } from './sticker';
 import type { Desk } from '../desk/types';
@@ -327,6 +328,8 @@ export interface ShapeLayer extends LayerBase {
   /** Die-cut sticker (model/sticker.ts). Absent = not a sticker. */
   sticker?: StickerAttr;
   shape: ShapeKind;
+  /** A snowflake the user folded and snipped (shape 'snowflake'): the cuts, and which of the pieces this is. */
+  snow?: SnowPiece;
   /** Layer-local px polygon for shape 'polygon' (freehand lasso cuts). */
   points?: Vec2[];
   width: number; // natural size, px

@@ -22,6 +22,8 @@ import { boundsOf, ellipseRing, noise2, normalizeEvenOdd, orientCW, rasterizeRin
 import { colorDistance, MASK_PAD, paperThicknessMm, pieceFromMask, pieceFromRings, pieceFromUnion, shade } from '../fonts/common';
 import { designFlake, rasterizeFlake } from '../fonts/snowflake';
 import { isMotifKind, motifRings } from './motifs';
+import { snowSource } from '../snowflake/source';
+import type { SnowPiece } from '../snowflake/geometry';
 
 // ---------------------------------------------------------------------------------------------
 // Parts
@@ -584,6 +586,12 @@ export async function shapeSources(layer: ShapeLayer, ctx: SourceContext): Promi
     if (isMain && cover) p.fill = coverFill(cover, W, H, p.originX, p.originY);
     return p;
   };
+
+  // folded, snipped and unfolded by the user (snowflake/)
+  if (layer.snow) {
+    const p = finish(snowSource(layer as ShapeLayer & { snow: SnowPiece }, ctx, { kind: 'color', color: main }, look, pieceSeed('main')), true);
+    return p ? [p] : [];
+  }
 
   if (layer.shape === 'snowflake') {
     const p = finish(snowflakePiece(layer, ctx, W, H, main, look, pieceSeed('main')), true);

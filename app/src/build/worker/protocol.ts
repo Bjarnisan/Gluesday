@@ -106,6 +106,7 @@ export interface WireSource {
   seed: number;
   paperSeed?: number;
   grainAngle?: number;
+  folds?: PieceSource['folds'];
 }
 
 /** BuiltPiece without the objects the main thread re-attaches (look, paper) and with packed rings. */

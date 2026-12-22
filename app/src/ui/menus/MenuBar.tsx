@@ -5,6 +5,7 @@
  * accelerators.
  * OWNER: UI theme agent.
  */
+import { openSnowflake } from '../../snowflake/ops';
 import { foldItems } from '../pages/pageMenu';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -40,6 +41,8 @@ import { motionMenuItems } from './motionItems';
 import { useMotionSettings } from '../../fx/settings';
 import { catMenuItems } from './catItems';
 import { useCat } from '../../cat/choice';
+import { aliveMenuItems } from './aliveItems';
+import { useAlive } from '../../alive/choice';
 
 /** Top menus; `code` is the Alt+letter mnemonic (by key position, so it works on any layout). */
 const MENUS = [
@@ -75,6 +78,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
   const opening = useStore((s) => s.project.opening);
   const motion = useMotionSettings();
   const cat = useCat();
+  const alive = useAlive((s) => s.welcome);
   const { level } = useInterfaceLevel();
   const appLook = useAppLookMenuItem();
   switch (id) {
@@ -95,6 +99,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'import', label: 'Import photos…', icon: 'image', accel: 'Ctrl+I', action: () => void A.importPhotos() },
         // there is no Add menu: Add sticker sits with the other things that bring something onto the card (same at every level)
         { id: 'sticker', label: 'Add sticker', icon: 'shape', action: () => void A.addSticker(), hint: 'A die-cut sticker with a white border (Add > Sticker)' },
+        { id: 'snowflake', label: 'Fold a snowflake…', icon: 'scissors', action: () => openSnowflake(), hint: 'Fold a sheet, snip it with the scissors and open it out' },
         { id: 'export', label: 'Save or send…', icon: 'export', accel: 'Ctrl+E', action: A.exportImage, hint: 'A picture, a PDF or a film: to keep, send, post or print' },
         { id: 'print', label: 'Print…', icon: 'file', accel: 'Ctrl+P', action: A.print, hint: 'Print the card on your own printer: flat, folded, pop-up or as a cut-out kit' },
       ];
@@ -196,6 +201,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'sep-years', label: '', separator: true },
         { id: 'years', label: 'Your card in fifty years…', action: () => useStore.getState().openDialog('years'), hint: 'See how your card would age. The card itself is not changed.' },
         ...catMenuItems(cat),
+        ...aliveMenuItems(alive),
       ];
     case 'help':
       return [

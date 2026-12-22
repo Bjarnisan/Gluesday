@@ -12,6 +12,7 @@
  *  - text / shape / lasso / tape / glue tools
  *  - drag & drop or paste photos -> import + cutting mat
  */
+import { isSnipped, openSnowflake } from '../../snowflake/ops';
 import { placeByHand } from '../../state/placeByHand';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { commitRecuts, holdCut, scaleStartOf, type ScaleStart } from './recutEdit';
@@ -1056,6 +1057,8 @@ export function Viewport() {
       requestTextFocus();
     } else if (l.kind === 'image') {
       openCuttingMat({ layerId: l.id });
+    } else if (isSnipped(l)) {
+      openSnowflake(l.id);
     }
   };
 

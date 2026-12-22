@@ -2,6 +2,7 @@
  * Properties of the selected piece(s): transform, height, cut, paper, glue, and the kind-specific
  * sections. Multi-selection edits apply to all selected pieces. OWNER: panels/viewport agent.
  */
+import { isSnipped } from '../../snowflake/ops';
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { GlueLayer, Layer, Project } from '../../model/types';
 import { useStore } from '../../state/store';
@@ -324,6 +325,8 @@ export function PropertiesPanel() {
   const single = layers.length === 1 ? layers[0] : null;
   // (handwriting is ink: no paper, cut, glue or height to set)
   const pieces = layers.filter((l) => isPieceLayer(l) && !(l.kind === 'text' && l.written));
+  // (a snipped snowflake is already cut: no cut tool runs over it)
+  const toCut = pieces.filter((l) => !isSnipped(l));
   return (
     <div className="pp" key={single?.id ?? 'multi'}>
       <LevelRoot id="props" sectionOrder={FOOTNOTE_ORDER}>
@@ -345,7 +348,7 @@ export function PropertiesPanel() {
         s === 'paper' ? (
           pieces.length > 0 && <PaperSectionM key={s} project={project} layers={pieces} />
         ) : s === 'cut' ? (
-          pieces.length > 0 && <CutSectionM key={s} project={project} layers={pieces} />
+          toCut.length > 0 && <CutSectionM key={s} project={project} layers={toCut} />
         ) : s === 'position' ? (
           // (a glitter layer has no position: its deposit is in absolute card mm and it is skipped by every move)
           single ? single.kind !== 'glitter' && <TransformSection key={s} project={project} layer={single} /> : <GroupPosition key={s} project={project} selection={selection} />

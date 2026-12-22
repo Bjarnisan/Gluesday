@@ -15,6 +15,7 @@
  *  albedo  = FillSpec + margin fill (source / white / paper colour); alpha = subject mask.
  *  version = deterministic content hash.
  */
+import { CREASE_UP } from '../snowflake/geometry';
 import type { BuiltPiece, CutResult, PieceSource, Ring } from './types';
 import type { GlueTypeId, PaperType, PieceLook, Vec2 } from '../model/types';
 import { getInkBleed, getPaperType } from '../model/papers';
@@ -141,6 +142,7 @@ export function rasterizeFields(src: PieceSource, cut: CutResult, pxPerMm: numbe
   lap('glue');
   computeLift(fields, glue, w, h, ox, oy, mm, src.look, paper, src.seed, cut);
   if (src.look.paper.sheet) sheetRelief(src.look.paper.sheet, fields, w, h, ox, oy, mm, src.paperSeed ?? src.seed);
+  if (src.folds) stampFolds(fields, w, h, ox, oy, mm, src.folds);
   lap('lift');
   return { src, cut, paper, rect, fields, glue, pxPerMm };
 }
@@ -182,6 +184,42 @@ export function rasterizeFinish(st: RasterStage, albedoBase?: Uint8ClampedArray)
     version,
   };
 }
+/**
+ * The folds of an opened-out sheet: the paper rises from each valley to each mountain crease, more the further from the
+ * middle (flat facets, so the light catches them differently), with a faint line in every crease.
+ */
+function stampFolds(F: Float32Array, w: number, h: number, ox: number, oy: number, mm: number, folds: NonNullable<PieceSource['folds']>): void {
+  const sector = Math.PI / 6;
+  const lineW = 0.6 * mm, flank = 5 * mm;
+  for (let j = 0; j < h; j++) {
+    const y = oy + j + 0.5 - folds.y;
+    for (let i = 0; i < w; i++) {
+      const k = (j * w + i) * 4;
+      if (F[k] < -2) continue;
+      const x = ox + i + 0.5 - folds.x;
+      const r = Math.hypot(x, y);
+      let a = Math.atan2(y, x) / sector;
+      if (a < 0) a += 12;
+      const s = Math.floor(a) % 12, t = a - Math.floor(a);
+      const up = CREASE_UP[s] + (CREASE_UP[(s + 1) % 12] - CREASE_UP[s]) * t;
+      // the crease it is nearest to: a little ridge (folded up) or furrow (folded down) with a flank on each side. Both
+      // neighbours count, or there would be a step half way between them near the middle of the sheet
+      const near = CREASE_UP[t < 0.5 ? s : (s + 1) % 12];
+      const d = r * Math.sin(Math.min(t, 1 - t) * sector);
+      let ridge = 0;
+      for (let n = 0; n < 2; n++) {
+        const off = r * Math.sin((n ? 1 - t : t) * sector);
+        if (off < flank) ridge += (1 - off / flank) ** 2 * (CREASE_UP[(s + n) % 12] ? 1 : -1);
+      }
+      ridge = Math.max(-1, Math.min(1, ridge)) * Math.min(1, r / (8 * mm));
+      // the sheet as a whole does not lie flat again: it stands off more towards the rim, more beside an upward fold
+      const lift = folds.lift * ((0.3 + 0.7 * up) * Math.min(1, r / folds.radius) + 0.5 * (1 + ridge));
+      F[k + 3] = Math.min(1, F[k + 3] + lift);
+      if (d < lineW) F[k + 2] = Math.max(F[k + 2], (near ? 0.06 : 0.085) * (1 - d / lineW) * Math.min(1, r / (4 * mm)));
+    }
+  }
+}
+
 /** Offset of the torn front line in the G field (shaders/piece.ts TORN_LINE_BIAS is the same number): keeps G below 0. */
 export const TORN_LINE_BIAS = 24;
 const TORN_LINE_MIN = -7, TORN_LINE_MAX = 23;
@@ -821,7 +859,7 @@ function contentVersion(src: PieceSource, cut: CutResult, w: number, h: number, 
   let hh = 0x811c9dc5 | 0;
   const words: number[] = [w, h, ox, oy, pad, src.seed | 0];
   if (src.paperSeed !== undefined) words.push(src.paperSeed | 0);
-  const str = src.key + JSON.stringify(src.look) + src.elevationMm;
+  const str = src.key + JSON.stringify(src.look) + src.elevationMm + (src.folds ? JSON.stringify(src.folds) : '');
   for (let i = 0; i < str.length; i++) words.push(str.charCodeAt(i));
   const q = (v: number) => Math.round(v * 64) | 0;
   for (const r of cut.rings) {
