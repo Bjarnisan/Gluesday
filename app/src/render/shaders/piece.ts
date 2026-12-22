@@ -370,11 +370,11 @@ void main() {
   //     one barely ((1-R)/(1+R)): the hue/saturation mottle of dyed paper and of ink on uncoated stock
   //     (a deep dye saturates the fibres: K/S swings less there, or navy mottles 5 x as much as yellow; R-05)
   float dens = ((pf.f - 0.5) * 2.0 * u_surfA.x + (ps.tooth - 0.5) * 2.0 * u_surfA2.x) * (0.45 + 0.55 * smoothstep(0.0, 0.35, luma(col)));
-  col = kmScale(col, exp(dens));
+  col = kmScale(col, exp(dens * u_mottle.x));
   // achromatic part for white / undyed sheets (flocs: a little more opaque, lighter), and the felted
   // tooth on light sheets, where KM barely moves a near-white: albedo, so a soft, high key cannot
   // flatten it (critic paper-A/B; mean-preserving)
-  col *= 1.0 + ((pf.f - 0.5) * 2.0 * u_surfA2.y + (ps.tooth - 0.5) * 0.6 * u_surfA2.x) * smoothstep(0.3, 0.8, luma(paperLin));
+  col *= 1.0 + ((pf.f - 0.5) * 2.0 * u_surfA2.y + (ps.tooth - 0.5) * 0.6 * u_surfA2.x) * u_mottle.y;   // (a dyed sheet the other way: where there is more fibre it is darker, in one hue)
   // (b) inclusions, normalised so the sheet's average colour stays its base colour.
   //     Light: pale fibre hairs and undyed specks on top (they show the paper even over ink).
   //     Dark: dye-dense fibres, shives.
@@ -811,7 +811,9 @@ void main() {
   float side = clamp(luma(rg.rim) / max(luma(rg.eflat), 1e-3), 0.0, 1.0);
   float nap = efEdge ? u_efB.y * (1.0 - smoothstep(0.0, max(u_efB.z, 1e-3), eC)) : 0.0;
   lit *= 1.0 + nap * side;
-  vec3 wallL = min(wallC * min(rg.rim * 1.2 + rg.eflat * 0.3, rg.eflat * 1.25), mix(lit * 0.92, vec3(8.0), side));
+  // (a squeezed lip is round, not a wall: on the lamp's side part of it still looks up, so it is about as light as the face. On printed paper
+  // that part still carries its ink: only the wall below it is white)
+  vec3 wallL = min(wallC * min(rg.rim * 1.2 + rg.eflat * (dyedLook ? 0.3 + 0.35 * smoothstep(0.0, 0.3, side) : 0.3), rg.eflat * 1.25), mix(lit * 0.92, vec3(8.0), side));
   lit = mix(lit, wallL, lip * (1.0 - flap));
   // the cut lip of a clear film keeps its highlight where the base colour fades to see-through
   if (u_clear > 0.0) clearHi += rg.rim * (bevel * 0.1 * (dyedLook ? 1.0 - smoothstep(0.0, 0.08, luma(col)) : 1.0 - luma(col) * 0.7) * (1.0 - flap));

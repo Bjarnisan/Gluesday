@@ -175,6 +175,8 @@ export interface PaperSurface {
    * references/11 hand-cut__letter-o-from-scissor-cut-teardrops). Dyed office paper stays smooth (same folder, orange letters).
    */
   toothDyed?: number;
+  /** Formation density of a DYED sheet (default albedo[0]): the cloudy 2 to 8 mm mottle of coloured card, measured on the same photo. */
+  formDyed?: number;
   /** Achromatic formation for white / undyed sheets (relative, x (F-0.5)*2). */
   whiteFormation: number;
   /** Relative gloss variation with formation (coated stock). */
@@ -219,9 +221,9 @@ const SURF = (s: Partial<PaperSurface>): PaperSurface => ({
 const SSS = (T: number, ellMm: number, wrap: number, edgeGlow: number): PaperSss => ({ T, ellMm, wrap, edgeGlow });
 
 export const PAPER_SURFACES: Record<PaperTypeId, PaperSurface> = {
-  cardstock:      SURF({ formMm: 4, albedo: [0.05, 0.05, 0.15, 0], toothAlbedo: 0.11, toothDyed: 0.36, whiteFormation: 0.012, glossMottle: 0.05, bump: [0.2, 0.03, 0.006, 0], fibreTint: [1, 1, 0.98], fleckTint: [0.55, 0.53, 0.5], sss: SSS(0.04, 0.1, 0.1, 0.12) }),
+  cardstock:      SURF({ formMm: 4, albedo: [0.05, 0.05, 0.15, 0], toothAlbedo: 0.11, toothDyed: 0.36, formDyed: 0.13, whiteFormation: 0.012, glossMottle: 0.05, bump: [0.2, 0.03, 0.006, 0], fibreTint: [1, 1, 0.98], fleckTint: [0.55, 0.53, 0.5], sss: SSS(0.04, 0.1, 0.1, 0.12) }),
   construction:   SURF({ formMm: 4, tone: 1.006, albedo: [0.036, 0.03, 0.35, 0], toothAlbedo: 0.12, whiteFormation: 0, bump: [0.12, 0.025, 0.01, 0], fleckTint: [0.45, 0.42, 0.4], sss: SSS(0.08, 0.1, 0.15, 0.12) }),
-  printer:        SURF({ formMm: 3, albedo: [0.07, 0.012, 0.08, 0], toothAlbedo: 0.08, whiteFormation: 0.014, bump: [0.18, 0.025, 0.005, 0], sss: SSS(0.14, 0.07, 0.12, 0.06) }),
+  printer:        SURF({ formMm: 3, albedo: [0.07, 0.012, 0.08, 0], toothAlbedo: 0.08, formDyed: 0.12, whiteFormation: 0.014, bump: [0.18, 0.025, 0.005, 0], sss: SSS(0.14, 0.07, 0.12, 0.06) }),
   // (formMm 2: the coating's orange peel is a 0.5-2 mm ripple in the reflection, critic paper-K. At formMm 3
   // the 2-6 mm part (SD 2.4 levels in the studio key's highlight) read as soft blotches; now 1.3, while the
   // 0.5-2 mm ripple stays at SD ~3.4 from export scale 0.5 to 1.5 and fades into roughness below)
@@ -258,12 +260,25 @@ export function sheetTransmittance(paper: PaperType, thicknessMm: number = paper
 /** Opaque paper: what holds a piece up (a foam pad) never shows on its face. */
 export const isOpaqueSheet = (paper: PaperType, thicknessMm?: number): boolean => sheetTransmittance(paper, thicknessMm) < TRANSMIT_MIN_T;
 
-/** The tooth contrast of a sheet of this colour (linear luminance): PaperSurface.toothDyed on a deep colour, toothAlbedo on white. */
-export function toothOf(s: PaperSurface, baseLum: number): number {
-  if (s.toothDyed === undefined) return s.toothAlbedo;
-  const t = Math.min(1, Math.max(0, (baseLum - 0.35) / 0.4));
-  return s.toothDyed + (s.toothAlbedo - s.toothDyed) * t * t * (3 - 2 * t);
+/** How light a sheet of this linear colour is as paper: a bright yellow is dyed as much as a red, though it is nearly as light as white. */
+export const paleness = (r: number, g: number, b: number): number => 0.5 * (0.2126 * r + 0.7152 * g + 0.0722 * b) + 0.5 * Math.min(r, g, b);
+
+/** 0 = a dyed sheet, 1 = a white one, by its paleness. */
+export function whiteness(pale: number): number {
+  const t = Math.min(1, Math.max(0, (pale - 0.35) / 0.4));
+  return t * t * (3 - 2 * t);
 }
+
+const byDye = (dyed: number | undefined, white: number, pale: number): number => {
+  if (dyed === undefined) return white;
+  return dyed + (white - dyed) * whiteness(pale);
+};
+
+/** The tooth contrast of a sheet of this paleness: PaperSurface.toothDyed on a deep colour, toothAlbedo on white. */
+export const toothOf = (s: PaperSurface, pale: number): number => byDye(s.toothDyed, s.toothAlbedo, pale);
+
+/** Its cloudiness: PaperSurface.formDyed on a deep colour, albedo[0] on white. */
+export const formationOf = (s: PaperSurface, pale: number): number => byDye(s.formDyed, s.albedo[0], pale);
 
 /** Thickest sheet (mm) that lets the card below show faintly through (office 0.1, magazine 0.07, wrapping 0.06). */
 export const SEE_THROUGH_MAX_THICK_MM = 0.1;

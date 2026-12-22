@@ -8,6 +8,7 @@
  * or `buildScene3D(input)` for one scene.
  */
 import type { BuiltPiece } from '../../build/types';
+import { meanColor } from '../../build/pieceColour';
 import { fbm2D } from '../../geometry/noise';
 import { marchingSquares } from '../../geometry/contour';
 import { decodeBurn, hasHoles, sampleBurn } from '../../model/burn';
@@ -575,7 +576,7 @@ export class SceneBuilder {
     }
     yield* this.pause();
     // (every wave above only adds height, so a piece would float: glued down, it touches somewhere)
-    if (this.photo && spec.piece && spec.life && !raised) {
+    if (spec.piece && !raised && (spec.life || !this.photo)) {
       let gap = Infinity;
       for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) {
         const [u, v] = toSheet(F, b.x0 + i * b.cell, b.y0 + j * b.cell);
@@ -721,9 +722,11 @@ export class SceneBuilder {
     const grain = -paperGrainAngle(piece, (hash01(lid, 'grain') < 0.5 ? 0 : Math.PI / 2) + (hash01(lid, piece.key, 'gw') - 0.5) * 0.07);
     const liftMm = LIFT_MM * (0.7 + 0.3 * (1 - paper.stiffness));
     const field = (ch: number, u: number, v: number) => fieldAt(piece, ch, u / F.sx, -v / F.sy);
+    // how far it leaves the flat goes with its size: a letter hardly, a big tree a little
+    const own = 0.4 + 0.9 * smooth(14, 40, Math.max(piece.width - 2 * piece.pad, piece.height - 2 * piece.pad) * mm);
     const bends = {
       // (a hand-glued piece is never flat: its tone drifts, ref 08 kids-cutout-collage-flowers)
-      stiffness: paper.stiffness, wave: 0.1 + 0.16 * paper.cockle, waveLength: 22 + 26 * paper.stiffness, waveSeed: hashSeed(piece.seed, piece.key, 'warp'), raster: true, decal: null,
+      stiffness: paper.stiffness, wave: (0.1 + 0.16 * paper.cockle) * own, waveLength: (22 + 26 * paper.stiffness) * 0.7, waveSeed: hashSeed(piece.seed, piece.key, 'warp'), raster: true, decal: null,
       // a blade or a tear never leaves a square wall: scissors squeeze it, about a third of the thickness
       bevel: torn ? 0 : Math.min(0.1, 0.45 * thick),
     };
@@ -988,25 +991,6 @@ function worldBox(s: SheetSpec): { x0: number; y0: number; x1: number; y1: numbe
       x0 = Math.min(x0, X); y0 = Math.min(y0, Y); x1 = Math.max(x1, X); y1 = Math.max(y1, Y);
     }
   return x1 > x0 ? { x0, y0, x1, y1 } : null;
-}
-
-/** Mean colour (linear) of the opaque part of a piece's picture. */
-const meanCache = new WeakMap<BuiltPiece, RGB3>();
-function meanColor(p: BuiltPiece): RGB3 {
-  let v = meanCache.get(p);
-  if (!v) {
-    const d = p.albedo.data;
-    const s = [0, 0, 0];
-    let n = 0;
-    const step = 4 * Math.max(1, Math.floor(d.length / 4 / 20000));
-    for (let i = 0; i < d.length; i += step) {
-      if (d[i + 3] < 200) continue;
-      for (let c = 0; c < 3; c++) s[c] += srgbToLinear(d[i + c] / 255);
-      n++;
-    }
-    meanCache.set(p, (v = n ? [s[0] / n, s[1] / n, s[2] / n] : [0.8, 0.8, 0.8]));
-  }
-  return v;
 }
 
 /**

@@ -50,6 +50,7 @@ export interface ImperfInput {
   pieceKey: string; // `${piece.seed}:${piece.key}`
   sizeMm: [number, number]; // outline bbox in mm (piece texture minus the pad)
   scan: boolean; // flatbed: the lid presses the work flat
+  light?: number; // how much of a piece's bend shows in the light (Evenness, sheetDraw.ts bendLight), default all
 }
 
 /** How often a hand of this ladder value leaves a print, against Daycare (1): the sticky fingers of the `tidy.hands` task. */
@@ -57,6 +58,11 @@ export function printRate(ladder: number): number {
   const rate = (s: number) => taskSkill(s, 'tidy.hands').faults.fingerprint.rate;
   return rate(ladder) / rate(0);
 }
+
+const smooth = (a: number, b: number, x: number): number => {
+  const t = clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
 
 export function imperfections(i: ImperfInput): ImperfUniforms {
   const h = clamp(i.handling, 0, 1);
@@ -106,8 +112,11 @@ export function imperfections(i: ImperfInput): ImperfUniforms {
   const L = Math.max(i.sizeMm[0], i.sizeMm[1], 5);
   const l = L / 2;
   const held = 1.2 - 0.5 * clamp(i.glueAmount, 0, 1);
-  const sag = h * P.bow * (card ? 0.6 : 1.2 * clamp(L / 60, 0.3, 2) * held) * (i.scan ? 0.3 : 1);
-  let kap = Math.min((2 * sag) / (l * l), 0.035 / l);
+  const shown = card ? 1 : clamp(i.light ?? 1, 0, 1);
+  // (a glued piece keeps a bend that goes with its size: a letter next to none, a big tree a little. Being lightly handled hardly helps it)
+  const big = smooth(8, 30, L);
+  const sag = card ? h * P.bow * 0.6 : (0.3 + 0.7 * big) * Math.sqrt(h) * P.bow * (1.2 + 1.2 * smooth(30, 80, L)) * clamp(L / 60, 0.3, 2) * held;
+  let kap = Math.min((2 * sag) / (l * l), (card ? 0.035 : 0.004 + 0.031 * big) / l) * (i.scan ? 0.3 : 1) * shown;
   if (r('bs') < 0.2) kap = -kap; // 20 % domed instead of edges-up
   const ba = r('ba') * Math.PI,
     c = Math.cos(ba),
@@ -122,7 +131,13 @@ export function imperfections(i: ImperfInput): ImperfUniforms {
     const a = r('bn') * Math.PI * 2;
     bend = [Math.cos(a), Math.sin(a), (r('bd') - 0.5) * 0.6 * l, (0.012 + 0.018 * r('bm')) * (r('bv') < 0.5 ? 1 : -1)];
     bendW = 1.5 + 2.5 * r('bw');
+  } else if (!card && !i.scan && human > 0) {
+    // it went down from one side to the other, so one half lies a little differently from the other: a wide, very shallow turn
+    const a = r('bn') * Math.PI * 2;
+    bend = [Math.cos(a), Math.sin(a), (r('bd') - 0.5) * 0.7 * l, smooth(14, 55, L) * (0.05 + 0.04 * r('bm')) * human * Math.min(1, h / 0.25) * (r('bv') < 0.5 ? 1 : -1)];
+    bendW = 4 + 4 * r('bw');
   }
+  bend[3] *= shown;
 
   // dye lot: one per sheet (layer + paper + tint), plus +-0.5 % across the sheet; the card is the reference
   let dyeMul: [number, number, number] = [1, 1, 1];
