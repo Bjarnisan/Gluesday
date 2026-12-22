@@ -135,7 +135,11 @@ export function CraftProps(props: { layer: CraftLayer }) {
       {layer.craft === 'thread' ? (
         <>
           <Stitch value={layer.stitch ?? 'back'} onChange={(v) => edit((l) => void (l.stitch = v), 'Stitch')} />
-          {layer.word !== undefined && <Word value={layer.word} placeholder="a word" onChange={(v) => v.trim() && edit((l) => void (l.word = v), 'Word')} />}
+          {layer.word !== undefined && <Word value={layer.word} placeholder="a word" onChange={(v) => v.trim() && edit((l) => {
+            // (a name the user gave stays)
+            if (l.name === `Sewn "${l.word}"`) l.name = `Sewn "${v}"`;
+            l.word = v;
+          }, 'Word')} />}
         </>
       ) : (
         <Setting level="simple">
