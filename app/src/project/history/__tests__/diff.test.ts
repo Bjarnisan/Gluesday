@@ -20,7 +20,6 @@ describe.each([1, 2, 3, 7, 42])('contract A, seed %i (180 random edits, 5 redo s
     normalize: (raw) => ({ ...JSON.parse(JSON.stringify(raw)), mixer: { master: 0.5 } }),
     pin: (raw) => pinRawSnapshot(raw, 'p_test', KINDS),
     newStepId: () => `n_${clock++}`,
-    now: () => 0,
   };
   const mainN = deps.normalize(base, []);
   const orig = countDistinct([current, ...past.map((e) => e.project), ...future.map((e) => e.project)]);
