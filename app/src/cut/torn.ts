@@ -23,11 +23,11 @@ import { area, removeSelfIntersections, resample, signedArea, smoothRingVar, typ
 import { LoopFbm, LoopNoise } from '../geometry/noise';
 import { hashSeed, mulberry32 } from '../util/random';
 import { analyzeRaw, arcAt, planStrokes } from './path';
-import { grainPull, getPaperGrain } from '../model/grain';
+import { GRAIN_PULL_MAX_MM, getPaperGrain } from '../model/grain';
 import { grainFactor, type ToolContext } from './context';
 import { insideField, ringHalfWidths } from './width';
 import { inradius } from './region';
-import { grainAlong, grossAmplitudeScale, grossHalfBandMm, TOOL_FACTOR, roughFactor, type Level7 } from './scale';
+import { grainAlong, grossAmplitudeScale, grossHalfBandMm, TOOL_FACTOR, roughFactor, wanderGain, type Level7 } from './scale';
 import { ArcDrift, bumpProfile, grossPool, legacyWander, LATERAL_CAP_FRAC, nearestVertex, row, softCap, toolSkill } from './toolRegion';
 
 /** Fractions of the local paper width the tear may use (each side). */
@@ -91,6 +91,7 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
   const gross = grossPool(rings, mm, hashSeed(ctx.seed, 'torn-gross'), k, grossHalfBandMm('torn', k.r), size, TOOL_FACTOR.torn.kGross);
   // the legacy region bias (a bigger piece when cutting with a margin), x human
   const lw = legacyWander('torn', k.r, ctx.rough, ctx.marginMm, ctx.featureMm ?? Infinity);
+  lw.unevenMm *= wanderGain(ctx.rough); // SKL-70
   const biasMm = lw.unevenBias * lw.unevenMm * h;
   rings.forEach((ring, ri) => {
     const isHole = signedArea(ring) < 0;
@@ -207,6 +208,13 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
     // occasional bigger "rips" where the tear jumped (steps of 0.5-2 mm over a short distance)
     const rip = new LoopNoise(seed ^ 0x1b873593, L, (9 + 9 * Math.min(1, k.s / 0.75)) * mm);
     const disp = new Float64Array(info.n);
+    // Grain (PAP-38): how strongly this hand and paper feel it, 0..1 (0 = off, grainless paper or God-like)
+    // (a careful tearer pulls slowly and short, so the fibres take less of the line)
+    const grain = ctx.grainPullMm && ctx.grainAngle !== undefined ? Math.min(1, ctx.grainPullMm / GRAIN_PULL_MAX_MM) * (1 - 0.45 * Math.min(1, k.s / 0.75)) : 0;
+    const gx = Math.cos(ctx.grainAngle ?? 0), gy = Math.sin(ctx.grainAngle ?? 0);
+    // fibre steps: their spacing along the grain (longer on long-fibre papers) and its irregularity
+    const stepLen = (getPaperGrain(paper.id).longFibre ? 3.6 : 2.4) * mm;
+    const stepWarp = grain > 0 ? new LoopNoise(seed ^ 0x3c6ef372, L, 7 * mm) : null;
     // gross lurches of this ring (anchored to region points)
     const gHere = gross.filter((g) => g.ring === ri);
     const gk = gHere.map((g) => ({ g, s0: info.s[nearestVertex(info.pts, g.x, g.y)] }));
@@ -221,15 +229,30 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
       const tv = teeth.at(s);
       // hand: drift + wander + gross + bias, softly capped by the local width (small work)
       let handv = biasMm * mm + wander.at(s) * wanderAmp * gf + (drift ? drift.at(s) * gf : 0);
-      // the tear follows the fibres a little (long-fibre papers more: x1.5)
-      if (ctx.grainPullMm && ctx.grainAngle !== undefined) handv += grainPull(t[0], t[1], info.nrm[i][0], info.nrm[i][1], ctx.grainAngle, ctx.grainPullMm * mm * (ctx.paper.id && getPaperGrain(ctx.paper.id).longFibre ? 1.5 : 1));
       for (const { g, s0 } of gk) {
         let d = s - s0;
         if (d > L / 2) d -= L;
         else if (d < -L / 2) d += L;
         if (Math.abs(d) < (g.lenMm * mm) / 2) handv += (g.kind === 'in' ? -1 : 1) * g.ampMm * mm * (g.kind === 'lurch' ? 1 - Math.abs(d) / ((g.lenMm * mm) / 2) : bumpProfile(d, g.lenMm * mm));
       }
-      disp[i] = softCap(handv, LATERAL_CAP_FRAC * w) + rough.at(s) * Math.min(roughAmp * (0.75 + 0.25 * gf), W_ROUGH * w) + ripv + Math.max(0, tv) * tv * Math.min(teethAmp * 3, W_TEETH * w);
+      // Grain: a tear running across the fibres is ragged, along them clean; at a slant it goes in STEPS, running
+      // with the fibres for a few mm and then jumping across them (the sawtooth a real torn page shows).
+      let ragged = 1;
+      let step = 0;
+      if (stepWarp) {
+        const across = Math.abs(t[0] * gy - t[1] * gx);
+        ragged = 1 + grain * (1.5 * across - 0.7);
+        const q = (info.pts[i][0] * gx + info.pts[i][1] * gy) / stepLen + 1.1 * stepWarp.at(s);
+        const f = q - Math.floor(q);
+        // (a long ramp and a short jump back: never a vertical wall)
+        const saw = f < 0.85 ? f / 0.85 - 0.5 : 0.5 - (f - 0.85) / 0.15;
+        const lean = info.nrm[i][0] * gx + info.nrm[i][1] * gy;
+        // (some steps catch, most barely: never a regular row of teeth)
+        step = grain * (0.12 + 0.55 * Math.abs(stepWarp.at(s * 1.9 + 3 * mm))) * stepLen * lean * saw;
+        const lim = 0.1 * w;
+        step = step > lim ? lim : step < -lim ? -lim : step;
+      }
+      disp[i] = softCap(handv, LATERAL_CAP_FRAC * w) + rough.at(s) * Math.min(roughAmp * (0.75 + 0.25 * gf) * ragged, W_ROUGH * w) + ripv + Math.max(0, tv) * tv * Math.min(teethAmp * 3 * ragged, W_TEETH * w) + step;
     }
     // tear-outs (thumb-pinch bites into the paper, often into the subject) and chunks missing, never through a
     // narrow part

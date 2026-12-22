@@ -706,14 +706,14 @@ export const TAPE_EDGE_FIBRES: Readonly<Record<TapeKind, TapeEdgeRow>> = {
   electrical: { S: null, L: null },
   masking: { S: { perMm: 3, lenMin: 0.05, lenMax: 0.3 }, L: null },
   washi: { S: { perMm: 2, lenMin: 0.1, lenMax: 0.6 }, L: { perMm: 0.8, lenMed: 0.2, lenMax: 1 } },
-  duct: { S: { perMm: 1.5, lenMin: 0.2, lenMax: 0.6 }, L: null },
+  duct: { S: null, L: null }, // duct tape's long sides are factory cut: threads only at torn ends
 };
 
 /**
  * How a tape's long-edge hairs look (owner answer fibres-tape-edges, docs/EDGE_FIBRES.md 14): the colour of the hair (the tape's own
- * paper colour for masking and washi; WHITE for duct, the scrim yarn and not the grey film; a faint white glint for clear), the width
- * W (mm), the largest lean from the edge normal (rad), the curl as a share of the length (`bend`, `bendL` for the long class) and the
- * opacity at full coverage. Duct threads are soft, strongly bent and lean little: they are cloth, they lie over rather than stand out.
+ * paper colour for masking and washi; a faint white glint for clear), the width W (mm), the largest lean from the edge normal (rad),
+ * the curl as a share of the length (`bend`, `bendL` for the long class) and the opacity at full coverage. Duct and electrical tape
+ * have clean factory-cut sides.
  */
 export interface TapeEdgeLook {
   colour: 'paper' | 'white';
@@ -728,7 +728,7 @@ export const TAPE_EDGE_LOOK: Readonly<Record<TapeKind, TapeEdgeLook | null>> = {
   electrical: null,
   masking: { colour: 'paper', W: 0.014, maxAng: 0.8, bend: 0.25, bendL: 0.5, opacity: 0.55 },
   washi: { colour: 'paper', W: 0.012, maxAng: 0.8, bend: 0.3, bendL: 0.5, opacity: 0.55 },
-  duct: { colour: 'white', W: 0.045, maxAng: 0.25, bend: 0.7, bendL: 0.7, opacity: 0.6 },
+  duct: null,
 };
 /** How far past the long edge a tape hair can reach (mm): the longest hair of the row plus the tip pad. */
 export function tapeEdgeReachMm(kind: TapeKind): number {

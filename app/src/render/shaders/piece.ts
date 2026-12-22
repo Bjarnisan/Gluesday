@@ -80,6 +80,7 @@ layout(location=0) out vec4 o_color;
 
 uniform vec2 u_texSize;
 uniform float u_pieceScale;   // canvas px per texel
+uniform vec2 u_tilt;          // [LIGHT R-11] micro-tilt of this piece: slope added to its normal (canvas space; 0 = flat, the card)
 uniform vec4 u_pieceRotV;     // texel-space direction -> canvas direction (column-major mat2)
 #define u_pieceRot mat2(u_pieceRotV.xy, u_pieceRotV.zw)
 uniform float u_pxPerMm;      // canvas px per mm
@@ -582,7 +583,8 @@ void main() {
 #endif
   if (flap > 0.001) {
     // a folded-back flap: the back layer on top of the front one (KM two-layer composite)
-    vec3 backLin = kmScale(toLin(u_backC), exp((pf.f - 0.5) * 2.0 * u_surfA.x)) * backT;
+    // (a dyed-through sheet, u_backC.x < 0, has the same colour on its back: the piece's own, or the bare sheet under a print)
+    vec3 backLin = (u_backC.x < 0.0 ? (dyedLook ? col : paperLin) : kmScale(toLin(u_backC), exp((pf.f - 0.5) * 2.0 * u_surfA.x))) * backT;
     vec3 Tb = kmT(backLin, paperLin, vec3(1.0), true);
     vec3 Rb = kmR0(backLin, Tb);
     vec3 den = max(vec3(1.0) - Rb * col, vec3(0.05));
@@ -695,7 +697,7 @@ void main() {
   col *= 1.0 - dust.y;
 
   // ---------------- normal & lighting ----------------
-  vec2 gC = u_pieceRot * grad;
+  vec2 gC = u_pieceRot * grad + u_tilt;                             // [LIGHT R-11]
   vec3 N = normalize(vec3(-gC, 1.0));
   N = normalize(N + vec3(nOutC * bevel, 0.0));
   float hTop = u_baseH + u_thick + hgt;
@@ -722,7 +724,7 @@ void main() {
   vec3 impSpec = u_Lcol * u_int * u_lnorm * mix(vec3(1.0), clamp(col * 2.0, 0.0, 1.0), u_metal) * gloss
                * (scr * u_bow.w * 0.12 + fp * 0.01);
   // diffuse light sees the relief smoothed by the sheet's lateral light diffusion (u_surfHd = MTF x u_surfH)
-  vec2 gCd = u_pieceRot * (grad + ps.gd - ps.g);
+  vec2 gCd = u_pieceRot * (grad + ps.gd - ps.g) + u_tilt;           // [LIGHT R-11]
   vec3 Nd = normalize(normalize(vec3(-gCd, 1.0)) + vec3(nOutC * bevel, 0.0));
   float backW = clamp(0.35 + F.a * u_liftMm / 0.8, 0.0, 1.0) * (1.0 - flap);   // lifted / curled parts get light through the back
   Rig rg;

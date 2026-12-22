@@ -54,6 +54,8 @@ export interface PieceSource {
   look: PieceLook;
   /** Extra elevation relative to the layer (e.g. a letter raised above its backing chip). mm. */
   elevationMm: number;
+  /** A letter of a text layer: below ladder .4 the cut may make it hard to read. */
+  lettering?: boolean;
   /** Override of look.cut.marginMm (e.g. lettering usually 0). */
   marginMm?: number;
   seed: number;
