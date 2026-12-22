@@ -259,6 +259,12 @@ export function compose(recipe: Recipe, level: LevelId, seed: number, input: Com
       return;
     }
     let box = slots[i % slots.length];
+    if (level === 'weekend' && recipe.id === 'hero-over-words' && focal && i < 2) {
+      // a pair at the foot of the main thing, not one in each top corner: that looks like a template
+      const side = mirrored ? -1 : 1;
+      const k = i ? 0.75 : 1.25;
+      box = { x: heroRect.x - side * heroRect.w * (i ? 0.54 : 0.44), y: heroRect.y + heroRect.h / 2 - box.h * (i ? 1.35 : 0.35), w: box.w * k, h: box.h * k };
+    }
     const extra = Math.floor(i / slots.length);
     if (extra && isMaster(level) && LOPSIDED.has(recipe.id)) {
       // small satellites above the pieces already there: one group, not strays
@@ -310,6 +316,71 @@ export function compose(recipe: Recipe, level: LevelId, seed: number, input: Com
   const low = placed.filter((q) => under.has(q.id));
   const rest = placed.filter((q) => !under.has(q.id));
   return { orientation, mirrored, placed: [...low, ...rest], words };
+}
+
+/** One small piece of the fine work: ank 0 is the largest, in the middle of the swag. */
+export interface Fine { x: number; y: number; size: number; rot: number; rank: number }
+
+/**
+ * What only the God-like level does: many small pieces in graded sizes. A swag that hugs the open side of the main thing
+ * with a small answer opposite; a closed ring round the words (wreath); a graded row above and below a card of words.
+ * `focal` is the main thing with its mats; `square` = it has corners. Smallest first: the gluing order.
+ */
+export function fineWork(recipe: Recipe, card: Card, words: readonly Run[], focal: Placed | undefined, square: boolean, mirrored: boolean): Fine[] {
+  const S = Math.min(card.w, card.h) / 100;
+  const out: Fine[] = [];
+  const text = words.map((w) => extent(w));
+  const block = text.length ? around(text) : undefined;
+  const hero = focal && extent(focal);
+  const margin = 6 * S;
+  const add = (x: number, y: number, size: number, rot: number, rank: number, clearOfHero = false): void => {
+    const e = { x, y, w: size, h: size };
+    if (x < margin + size / 2 || x > card.w - margin - size / 2 || y < margin + size / 2 || y > card.h - margin - size / 2) return;
+    if (block && overlapArea({ ...e, w: size + 4 * S, h: size + 4 * S }, block) > 0) return;
+    if (clearOfHero && hero && overlapArea(e, hero) > 0.15 * size * size) return;
+    out.push({ x, y, size, rot, rank });
+  };
+  if (recipe.id === 'wreath' && block) {
+    const rx = card.w / 2 - margin - 6 * S, ry = Math.min(card.h / 2 - margin - 6 * S, rx * 1.25);
+    const n = 26;
+    for (let i = 0; i < n; i++) {
+      const a = ((i + 0.5) / n) * 2 * Math.PI - Math.PI / 2;
+      const inner = i % 2 ? 0.96 : 1.03;
+      add(card.w / 2 + Math.cos(a) * rx * inner, block.y + Math.sin(a) * ry * inner, [12, 8, 10, 7][i % 4] * S, a + Math.PI / 2, i % 4, true);
+    }
+  } else if (!hero) {
+    if (!block) return out;
+    for (const dir of [-1, 1]) {
+      const y = block.y + dir * (block.h / 2 + 11 * S);
+      for (let k = -4; k <= 4; k++) add(card.w / 2 + Math.sign(k) * (Math.abs(k) * 10 - k * k * 0.45) * S, y, (11 - Math.abs(k) * 1.6) * S, k * 0.2, Math.abs(k));
+    }
+  } else {
+    const middle = Math.abs(hero.x - card.w / 2) < 3 * S;
+    const ox = middle ? (mirrored ? -1 : 1) : hero.x < card.w / 2 ? 1 : -1;
+    const oy = block && block.y < hero.y ? 1 : -1;
+    const swag = (sx: number, sy: number, n: number, biggest: number): void => {
+      const rx = hero.w / 2 + (square ? 0 : biggest * 0.2), ry = hero.h / 2 + (square ? 0 : biggest * 0.2);
+      for (const dir of [1, -1]) {
+        let a = Math.atan2(sy * 0.75 * ry, sx * rx), far = 0;
+        for (let k = 0; k <= n; k++) {
+          const size = biggest * (1 - (k / (n + 1)) * 0.68);
+          if (k || dir > 0) {
+            if (square) {
+              // along the two edges that meet in the corner
+              const x = hero.x + sx * (rx - (dir > 0 ? far : 0)), y = hero.y + sy * (ry - (dir > 0 ? 0 : far));
+              add(x, y, size, Math.atan2(sy, sx) + dir * k * 0.35, k);
+            } else add(hero.x + Math.cos(a) * rx * (k % 2 ? 1.05 : 1), hero.y + Math.sin(a) * ry * (k % 2 ? 1.05 : 1), size, a + (dir * Math.PI) / 2, k);
+          }
+          const step = size * 0.82;
+          far += step;
+          a += (dir * step) / Math.hypot(rx * Math.sin(a), ry * Math.cos(a));
+        }
+      }
+    };
+    swag(ox, oy, 7, 16 * S);
+    swag(-ox, -oy, 2, 9 * S);
+  }
+  return out.sort((a, b) => a.size - b.size);
 }
 
 /** Pieces stand clear of the words, and either clearly apart or clearly overlapping each other. */
