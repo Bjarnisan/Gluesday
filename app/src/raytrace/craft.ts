@@ -60,7 +60,7 @@ export function hardSkin(s: Skin3D): HardSkin {
 }
 
 /** How much of the shade painted on a round thread is taken back where real light falls on it. */
-const EVEN = 0.8;
+const EVEN = 0.55;
 /** Lower than this (mm) there are pricked holes: they stay dark. */
 const LOW_MM = 0.05;
 /**
