@@ -130,7 +130,7 @@ export function tapeSpec(kind: TapeKind, lengthMm: number, widthMm: number, colo
   const color2 = washiInk(color, rng);
   const sheet = (seed % 997) + rng.float();
   const endAngles: [number, number] = [ang(e0), ang(e1)];
-  const folded = hand ? endFold(hand, lengthMm, widthMm, seed, kind, endAngles) : null;
+  const folded = hand ? endFold(hand, lengthMm, widthMm, seed, kind) : null;
   // (a folded end does not stick: it stands a little off the paper)
   if (folded) {
     const i = folded.end * 2;
@@ -158,47 +158,27 @@ export function tapeSpec(kind: TapeKind, lengthMm: number, widthMm: number, colo
 }
 
 /** Chance that a strip has an end folded in on itself, at the ladder knots (Daycare .. God-like). */
-export const END_FOLD_CHANCE = [0.25, 0.1, 0.03, 0, 0] as const;
+export const END_FOLD_CHANCE = [0.25, 0.125, 0, 0, 0] as const;
 
 /**
- * The end a clumsy hand let touch itself: mostly one corner turned over, sometimes the whole end a little askew.
- * Its own hash of the seed; the chance falls with the skill, so for one strip a fold only goes away as the hand gets better.
+ * The end a clumsy hand let touch itself (docs/SKILL_MODEL.md C.11): one end only, its last 4 to 12 mm doubled back
+ * askew by 10 to 40 degrees, and only on strips over 25 mm. Its own hash of the seed; the chance falls with the skill,
+ * so for one strip a fold only goes away as the hand gets better.
  */
-function endFold(hand: TapeHand, lengthMm: number, widthMm: number, seed: number, kind: TapeKind, angles: [number, number]): { line: [number, number, number]; end: 0 | 1; lift: number; reach: number } | null {
+function endFold(hand: TapeHand, lengthMm: number, widthMm: number, seed: number, kind: TapeKind): { line: [number, number, number]; end: 0 | 1; lift: number; reach: number } | null {
   const t = Math.min(1, Math.max(0, hand.skill)) * 4;
   const k = Math.min(3, Math.floor(t));
   const chance = END_FOLD_CHANCE[k] + (END_FOLD_CHANCE[k + 1] - END_FOLD_CHANCE[k]) * (t - k);
   const r = new Rng(hashSeed(seed, 'tape-end-fold', kind));
-  if (hand.clean || r.float() >= chance) return null;
+  if (hand.clean || lengthMm <= 25 || r.float() >= chance) return null;
   const end: 0 | 1 = r.chance(0.5) ? 0 : 1;
   const out = end === 0 ? -1 : 1;
-  const xEnd = (y: number): number => out * (lengthMm / 2) + Math.tan(angles[end]) * y;
-  const hw = widthMm / 2;
-  const whole = r.chance(0.3);
-  const cs = r.chance(0.5) ? 1 : -1;
-  let a: number, p1: [number, number], p2: [number, number], tip: [number, number];
-  if (whole) {
-    a = Math.min(lengthMm * 0.2, r.range(3, 6));
-    const slant = r.range(0.25, 0.7);
-    p1 = [xEnd(cs * hw) - out * a, cs * hw];
-    p2 = [xEnd(-cs * hw) - out * a * (1 - slant), -cs * hw];
-    tip = [xEnd(0), 0];
-  } else {
-    a = Math.min(lengthMm * 0.25, r.range(4, 9));
-    const b = widthMm * r.range(0.4, 0.8);
-    p1 = [xEnd(cs * hw) - out * a, cs * hw];
-    p2 = [xEnd(cs * (hw - b)), cs * (hw - b)];
-    tip = [xEnd(cs * hw), cs * hw];
-  }
-  let nx = p2[1] - p1[1], ny = p1[0] - p2[0];
-  const len = Math.hypot(nx, ny) || 1;
-  nx /= len;
-  ny /= len;
-  if (nx * (tip[0] - p1[0]) + ny * (tip[1] - p1[1]) < 0) {
-    nx = -nx;
-    ny = -ny;
-  }
-  return { line: [nx, ny, nx * p1[0] + ny * p1[1]], end, lift: r.range(0.35, 0.8), reach: a + 3 };
+  const a = r.range(4, Math.min(12, lengthMm * 0.25));
+  const askew = ((r.range(10, 40) * Math.PI) / 180) * (r.chance(0.5) ? 1 : -1);
+  // the fold line's normal points at the end that was turned over; it crosses the centre line a mm inside that end
+  const nx = out * Math.cos(askew), ny = Math.sin(askew);
+  const reach = a + 0.5 * widthMm * Math.abs(Math.tan(askew)) + 2;
+  return { line: [nx, ny, nx * out * (lengthMm / 2 - a)], end, lift: r.range(0.35, 0.8), reach };
 }
 
 function ductLongSides(seed: number): [boolean, boolean] {

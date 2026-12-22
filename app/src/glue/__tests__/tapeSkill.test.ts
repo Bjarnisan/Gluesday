@@ -6,7 +6,7 @@ import type { TapeKind } from '../../model/types';
 import gluePassSource from '../gluePass.ts?raw';
 
 const LEVELS = [0, 0.25, 0.5, 0.75, 1];
-const KEYS = ['tear', 'waver', 'skew', 'wave', 'wrinkles', 'wrinkleStrength', 'jag', 'taper', 'press', 'curl', 'bubbles', 'bunch'] as const;
+const KEYS = ['tear', 'waver', 'skew', 'wrinkles', 'wrinkleStrength', 'jag', 'press', 'curl', 'bubbles', 'bunch'] as const;
 
 describe('tape skill table', () => {
   it('never rises with the level and is exactly zero at God-like', () => {
@@ -16,6 +16,7 @@ describe('tape skill table', () => {
       expect(v[0]).toBeGreaterThan(v[3]);
       expect(v[4]).toBe(0);
     }
+    expect(LEVELS.map((s) => tapeHand(s).wave + tapeHand(s).taper)).toEqual([0, 0, 0, 0, 0]); // one roll width at every level
     expect(tapeHand(1).clean).toBe(true);
     expect(tapeHand(0.75).clean).toBe(false);
   });
@@ -53,9 +54,23 @@ describe('tape width and folded ends', () => {
     expect(count(0)).toBeLessThan(0.31);
     expect(count(0.25)).toBeGreaterThan(0.06);
     expect(count(0.25)).toBeLessThan(0.14);
-    expect(count(0.5)).toBeLessThan(0.06);
+    expect(count(0.5)).toBe(0);
     expect(count(0.75)).toBe(0);
     expect(count(1)).toBe(0);
+  });
+
+  it('folds back 4 to 12 mm, askew by 10 to 40 degrees, and never on a short strip', () => {
+    for (let seed = 1; seed <= 400; seed++) {
+      expect(tapeSpec('masking', 24, 19, '#e6d9b3', 0, seed, 0.35, tapeHand(0)).fold).toBeUndefined();
+      const f = tapeSpec('masking', 60, 19, '#e6d9b3', 0, seed, 0.35, tapeHand(0)).fold;
+      if (!f) continue;
+      const askew = (Math.asin(Math.abs(f[1])) * 180) / Math.PI;
+      expect(askew).toBeGreaterThan(9.9);
+      expect(askew).toBeLessThan(40.1);
+      const depth = 30 - Math.abs(f[2] / f[0]);
+      expect(depth).toBeGreaterThan(3.9);
+      expect(depth).toBeLessThan(12.1);
+    }
   });
 
   it('never carries a width change: no spec has waviness or taper', () => {

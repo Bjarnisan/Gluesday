@@ -34,21 +34,21 @@ export const CUT_WAVER_MM = [1.4, 0.9, 0.35, 0.08, 0.08] as const;
 /** Multiplier on the angle an end is off square (the crooked line). */
 export const END_SKEW = [3, 2, 1, 0.3, 0.3] as const;
 /** Waviness (mm, each side) of the long edges: the strip was not pulled straight. */
-export const EDGE_WAVE_MM = [1.1, 0.7, 0.3, 0.07, 0.07] as const;
+export const EDGE_WAVE_MM = [0, 0, 0, 0, 0] as const; // tape is slit to one width: nothing at any level (docs/SKILL_MODEL.md D.2)
 /** Jaggedness (mm) of a cut or tear: the snips of a clumsy hand, a polyline of straight bits along the end. */
 export const CUT_JAG_MM = [1.3, 0.85, 0.35, 0.07, 0.07] as const;
 /** Taper (mm, half width at one end minus the other): the strip was pulled at an angle and is narrower at one end. */
-export const TAPER_MM = [1.6, 1.0, 0.4, 0.08, 0.08] as const;
+export const TAPER_MM = [0, 0, 0, 0, 0] as const;
 /** Uneven pressure: slope of the low-frequency stretch / bunch of the film (0 = pressed flat). */
 export const PRESS = [0.34, 0.24, 0.13, 0.04, 0.04] as const;
 /** Multiplier on how far the very tips curl up (the glued underside holds the rest flat). */
 export const TIP_CURL = [1.9, 1.5, 1, 0.7, 0.7] as const;
 /** Expected air bubbles under a strip. */
-export const BUBBLES_PER_STRIP = [2.4, 1.6, 0.8, 0.2, 0.2] as const;
+export const BUBBLES_PER_STRIP = [2.2, 1.55, 0.25, 0.1, 0.1] as const;
 /** Chance that a wrinkle comes with a parallel neighbour (bunched film). */
 export const BUNCH_CHANCE = [0.7, 0.5, 0.25, 0.05, 0.05] as const;
 /** Expected number of wrinkles (creases across the strip) on a 40 mm strip. */
-export const WRINKLES_PER_40MM = [6, 4, 2, 0.5, 0.5] as const;
+export const WRINKLES_PER_40MM = [4.5, 3.2, 0.4, 0.1, 0.1] as const;
 /** Strength of a wrinkle (1 = the old crease strength). */
 export const WRINKLE_STRENGTH = [1.6, 1.3, 0.9, 0.5, 0.5] as const;
 /** Most wrinkles a strip can show (the shader's crease array). */

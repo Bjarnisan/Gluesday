@@ -1327,21 +1327,21 @@ void main() {
     col *= (1.0 - 0.07 * pleat) * (1.0 - 0.28 * pleatSh);
     col += vec3(TK == 0 ? 0.04 : 0.09) * pleatHi * diffuseL(vec3(0.0, 0.0, 1.0));
   }
-  // ---- the turned-over end: the sticky back (no print on it), its rounded fold, a bit of lint
+  // ---- the turned-over end: the sticky back (no print; shinier and a little darker than the face), its fold, some lint
   if (u_fold.w > 0.5) {
     col *= 1.0 - 0.3 * flapSh;
     float lit = diffuseL(vec3(0.0, 0.0, 1.0)).g;
-    vec3 gloss = envL(reflect(-V, N), 0.3, 1.0);
+    vec3 gloss = envL(reflect(-V, N), 0.2, 1.3);
 #if TK == 0
-    vec3 back = mix(col, toLin(vec3(0.86, 0.87, 0.86)) * lit, 0.3) + 0.06 * gloss;
+    vec3 back = mix(col, toLin(vec3(0.74, 0.75, 0.73)) * lit, 0.3) + 0.1 * gloss;
 #elif TK == 1
-    vec3 back = toLin(u_col * vec3(0.95, 0.9, 0.76)) * lit + 0.035 * gloss;
+    vec3 back = toLin(u_col * vec3(0.9, 0.85, 0.71)) * lit + 0.08 * gloss;
 #elif TK == 2
-    vec3 back = mix(toLin(mix(u_col, vec3(0.93, 0.91, 0.84), 0.45)) * lit, Cs, 0.2) + 0.03 * gloss;
+    vec3 back = mix(toLin(mix(u_col, vec3(0.84, 0.82, 0.74), 0.45)) * lit, Cs, 0.2) + 0.07 * gloss;
 #elif TK == 3
-    vec3 back = toLin(vec3(0.7, 0.68, 0.62)) * lit * (0.92 + 0.16 * vn(p * vec2(1.2, 2.5) + u_seed)) + 0.05 * gloss;
+    vec3 back = toLin(vec3(0.63, 0.61, 0.55)) * lit * (0.92 + 0.16 * vn(p * vec2(1.2, 2.5) + u_seed)) + 0.1 * gloss;
 #else
-    vec3 back = toLin(vec3(0.17, 0.16, 0.15)) * lit + 0.07 * gloss;
+    vec3 back = toLin(vec3(0.11, 0.105, 0.1)) * lit + 0.12 * gloss;
 #endif
     // lint and a hair or two caught on the adhesive
     float lint = ss(0.86, 0.94, vn(p * vec2(3.7, 3.1) + u_seed * 7.0)) * 0.4
