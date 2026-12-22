@@ -121,7 +121,8 @@ function drawStretched(g: CanvasRenderingContext2D, src: HTMLCanvasElement, aspe
   g.restore();
 }
 
-function PieceThumb(props: { layerId: string; wide?: boolean; aspect?: number }) {
+/** `tint`: a flat shape of glitter paper is coloured here, as its built picture is the pale sheet under the flakes. */
+function PieceThumb(props: { layerId: string; wide?: boolean; aspect?: number; tint?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [version, setVersion] = useState(() => engine.builder.latest(props.layerId)?.version ?? '');
   useEffect(() => {
@@ -144,12 +145,19 @@ function PieceThumb(props: { layerId: string; wide?: boolean; aspect?: number })
     const t = setTimeout(() => {
       try {
         drawStretched(g, drawBuilt(built, dpr, !!props.wide), props.aspect ?? 1);
+        if (props.tint) {
+          g.save();
+          g.globalCompositeOperation = 'source-atop';
+          g.fillStyle = props.tint;
+          g.fillRect(0, 0, c.width, c.height);
+          g.restore();
+        }
       } catch {
         /* ignore */
       }
     }, 0);
     return () => clearTimeout(t);
-  }, [version, props.layerId, props.wide, props.aspect]);
+  }, [version, props.layerId, props.wide, props.aspect, props.tint]);
   return <canvas ref={ref} className="lp-thumb-canvas" style={{ width: SIZE, height: SIZE }} />;
 }
 
@@ -225,9 +233,12 @@ function ThumbImpl(props: { layer: Layer; dpi: number }) {
       </span>
     );
   }
+  // (a shape cut from glitter paper with nothing printed on it, as the cat's paw prints are)
+  const paper = l.kind === 'image' ? l.look.paper : undefined;
+  const tint = paper?.type === 'glitter' && paper.printMode === 'silhouette' ? (paper.tint ?? undefined) : undefined;
   return (
     <span className="lp-thumb">
-      <PieceThumb layerId={l.id} wide={l.kind === 'text'} aspect={l.transform.aspect} />
+      <PieceThumb layerId={l.id} wide={l.kind === 'text' || !!tint} aspect={l.transform.aspect} tint={tint} />
       {l.kind === 'shape' && !engine.builder.latest(l.id) && <ShapeGlyph kind={l.shape} size={26} color={l.fill.kind === 'color' ? l.fill.color : undefined} />}
     </span>
   );

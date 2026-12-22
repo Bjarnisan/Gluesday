@@ -53,10 +53,10 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
 | DOC | 134 | 66 | 1 | 64 | 2 | 0 | 0 | 1 | 268 | 39 | 229 |
-| UI | 52 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 116 | 33 | 83 |
+| UI | 53 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 117 | 34 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **490** | **374** | **14** | **261** | **63** | **2** | **50** | **31** | **1285** | **273** | **1012** |
+| **Total** | **491** | **374** | **14** | **261** | **63** | **2** | **50** | **31** | **1286** | **274** | **1012** |
 
 ### Gaps (Not started)
 
@@ -8311,6 +8311,13 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Source: 22 Dec. "and I want a different agent to work on a spec for how to make a minimum version where I want as little choice as possible. Just good defaults depending on theme and skill level picked" (owner; docs/BACKLOG.md).
 - Check: The spec is delivered and commented on.
 - Evidence: Running on team/minimal-spec.
+
+**UI-118 · A paper cat lives on the desk** — *Met* (owner: team/cat) · user
+
+- On for everyone: it visits by itself until told to stay away. It strolls in, bats a paper ball and sits on bare desk, cut at the card's skill level; a click pets it; typing or clicking beside it sends it off. It never touches the card, takes a click, a key or focus, or appears in an export; at most every ten minutes, never in the first minutes, during a drag, an export or a dialog. "Tell it to stay away" sits beside it, View > Paper cat invites it back (remembered on the computer, not in the card). With reduced motion it comes only when called. Glitter paw prints on the card are off unless turned on, and are left only when it leaves by itself. With no bare desk it stays away.
+- Source: 22 Dec. The owner's yes to the paper cat experiment: "Yes, on for everyone".
+- Check: `app/tests/ui/cat.mjs` in the real app; `app/src/cat/__tests__/`.
+- Evidence: `app/src/cat/`; tests `door.test.ts`, `seat.test.ts`, `app/tests/ui/cat.mjs`; commit 0f368ea.
 
 ### Superseded in UI
 

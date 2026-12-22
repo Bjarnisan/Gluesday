@@ -14,11 +14,13 @@ import { bodyOf, catParts, COL, propParts, rand, TOES } from './shapes';
 import { makeSprites, type Sprites } from './sprites';
 import { catItems, drawItems, restPose } from './rig';
 import { drawBall } from './ball';
-import { findSeat, halfSeat, inside, type Rect, type Seat } from './seat';
+import { findSeat, halfSeat, inside, type Rect, type Seat, type TagSize } from './seat';
 import { printOnCard } from './prints';
 
 export interface VisitOptions {
   reducedMotion: boolean;
+  /** Called from the menu: someone is waiting for it. */
+  invited: boolean;
   /** Asked once the pieces are cut: may it still walk in? */
   stillWanted(): boolean;
   onGone(): void;
@@ -35,6 +37,24 @@ const FPS = 12;
 const STAY_S = 45;
 const DOZE_S = 14;
 
+/** Cutting goes on a step at a time: only while the hands are still, unless someone is waiting for the cat. */
+let hurry = false;
+const waiting = (): boolean => hurry;
+let quiet: () => boolean = () => true;
+async function pause(): Promise<void> {
+  while (!hurry && !quiet()) await new Promise((res) => setTimeout(res, 500));
+  await new Promise<void>((res) => {
+    if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(() => res(), { timeout: hurry ? 50 : 2000 });
+    else setTimeout(res, 16);
+  });
+}
+
+/** Before a visit is due: cut the pieces now, so that nothing has to be done when it comes. */
+export async function prepare(still: () => boolean): Promise<void> {
+  quiet = still;
+  await spritesFor(cardSkill());
+}
+
 /** Cut once per skill level and kept. */
 const made = new Map<string, Promise<Sprites>>();
 function cutOnce(key: string, make: () => Promise<Sprites>): Promise<Sprites> {
@@ -46,8 +66,8 @@ function cutOnce(key: string, make: () => Promise<Sprites>): Promise<Sprites> {
   return s;
 }
 async function spritesFor(skill: number): Promise<Sprites> {
-  const all = new Map(await cutOnce('props', () => makeSprites(propParts(), 0.55)));
-  for (const part of await cutOnce(`cat${skill}`, () => makeSprites(catParts(skill), skill))) all.set(...part);
+  const all = new Map(await cutOnce('props', () => makeSprites(propParts(), 0.55, pause, waiting)));
+  for (const part of await cutOnce(`cat${skill}`, () => makeSprites(catParts(skill), skill, pause, waiting))) all.set(...part);
   return all;
 }
 const cardSkill = (): number => {
@@ -102,21 +122,48 @@ export async function visit(o: VisitOptions): Promise<Visit | null> {
   if (!vp) return null;
   const skill = cardSkill();
   // somewhere to sit first (nothing is cut out if the card fills the desk)
-  const look = (): { r: DOMRect; keep: Rect[]; seat: Seat | null } => {
+  const look = (): { r: DOMRect; keep: Rect[]; seat: Seat | null; wide: boolean } => {
     const r = vp.getBoundingClientRect();
     const keep = keepOut();
-    return { r, keep, seat: findSeat({ w: r.width, h: r.height }, [...keep, ...controls(vp)], (x, y) => bareAt(vp, r.left + x, r.top + y)) };
+    const taken = [...keep, ...controls(vp)];
+    const find = (wide: boolean): Seat | null => findSeat({ w: r.width, h: r.height }, taken, (x, y) => bareAt(vp, r.left + x, r.top + y), (size) => tagSize(size, wide));
+    // (a narrower tag where the desk is tight)
+    const roomy = find(true);
+    return { r, keep, seat: roomy ?? find(false), wide: !!roomy };
   };
   if (!look().seat) return null;
-  const sprites = await spritesFor(skill);
+  hurry = o.invited;
+  const sprites = await spritesFor(skill).finally(() => (hurry = false));
   if (!o.stillWanted() || !vp.isConnected) return null;
   const at = look();
-  return at.seat ? play(vp, at.r, at.keep, at.seat, sprites, skill, o) : null;
+  return at.seat ? play(vp, at.r, at.keep, at.seat, at.wide, sprites, skill, o) : null;
+}
+
+/** The paper tag, in the app's own typeface and note paper. `wide`: room for a line of words; otherwise no wider than the cat. */
+function makeTag(size: number, wide: boolean): HTMLDivElement {
+  const tag = document.createElement('div');
+  tag.dataset.testid = 'paper-cat-tag';
+  tag.style.cssText =
+    'position:fixed;display:none;z-index:41;background:var(--ui-note,#f4eedd);color:var(--ui-note-ink,#2b2320);padding:4px 6px;font:var(--ui-font-size,13px)/1.3 var(--ui-font,sans-serif);box-shadow:2px 3px 6px rgba(0,0,0,.35);transform:rotate(-1.2deg);border-radius:2px;width:max-content;text-align:center';
+  tag.style.maxWidth = `max(${Math.round(2 * halfSeat(size))}px, ${wide ? 13 : 0}em)`;
+  tag.innerHTML = `<button type="button" tabindex="-1" style="font:inherit;color:inherit;background:none;border:0;padding:2px 4px;cursor:pointer;text-decoration:underline">${CAT_TEXT.stayAway}</button><label style="display:none;cursor:pointer;padding:2px 4px"><input type="checkbox" tabindex="-1"> ${CAT_TEXT.tagPrints}</label>`;
+  return tag;
+}
+
+/** How much room the tag takes beside a cat of this size (it depends on the app's typeface and text size). */
+function tagSize(size: number, wide: boolean): TagSize {
+  const tag = makeTag(size, wide);
+  tag.style.display = 'block';
+  tag.style.visibility = 'hidden';
+  document.body.appendChild(tag);
+  const out = { w: tag.offsetWidth, h: tag.offsetHeight };
+  tag.remove();
+  return out;
 }
 
 type State = 'come' | 'sit' | 'sleep' | 'go';
 
-function play(vp: HTMLElement, r: DOMRect, keep: Rect[], seat: Seat, sprites: Sprites, skill: number, o: VisitOptions): Visit {
+function play(vp: HTMLElement, r: DOMRect, keep: Rect[], seat: Seat, wide: boolean, sprites: Sprites, skill: number, o: VisitOptions): Visit {
   const calm = o.reducedMotion;
   const W = r.width, H = r.height, size = seat.size;
   const dpr = window.devicePixelRatio || 1;
@@ -155,12 +202,7 @@ function play(vp: HTMLElement, r: DOMRect, keep: Rect[], seat: Seat, sprites: Sp
   let swallow = false;
 
   // ---- the paper tag under it --------------------------------------------------------------------
-  const tag = document.createElement('div');
-  tag.dataset.testid = 'paper-cat-tag';
-  tag.style.cssText =
-    'position:fixed;display:none;z-index:41;background:#f4eedd;color:#2b2320;padding:4px 6px;font:13px/1.3 Georgia,serif;box-shadow:2px 3px 6px rgba(0,0,0,.35);transform:rotate(-1.2deg);border-radius:2px;width:max-content;text-align:center';
-  tag.style.maxWidth = `px`;
-  tag.innerHTML = `<button type="button" tabindex="-1" style="font:inherit;color:inherit;background:none;border:0;padding:2px 4px;cursor:pointer;text-decoration:underline">${CAT_TEXT.stayAway}</button><label style="display:none;cursor:pointer;padding:2px 4px"><input type="checkbox" tabindex="-1"> ${CAT_TEXT.tagPrints}</label>`;
+  const tag = makeTag(size, wide);
   // (pressing on it must not take the focus from what the person was doing)
   tag.addEventListener('mousedown', (e) => e.preventDefault());
   document.body.appendChild(tag);
@@ -259,6 +301,8 @@ function play(vp: HTMLElement, r: DOMRect, keep: Rect[], seat: Seat, sprites: Sp
       swallow = true;
       eat(e);
       if (e.button === 2) {
+        // (opened, it grows downwards only: no wider than the room that was found for it)
+        if (more.style.display === 'none') tag.style.width = getComputedStyle(tag).width;
         more.style.display = 'block';
         until = t + STAY_S;
       } else {
