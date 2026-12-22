@@ -1,20 +1,22 @@
 /**
- * The four shared detail textures. Made once per page (about 0.3 s of CPU, on first use), shared by every piece and paper type:
+ * The shared detail textures. Made once per page (about 0.3 s of CPU, on first use), shared by every piece and paper type:
  * the papers differ only in scale and amplitude, pieces in offset and grain angle (uniforms).
  *
  *   fibre    1024^2, FIBRE_TILE_MM wide: crossing 40 um fibres            RG slope, B slope^2, A height
  *   tooth    512^2, TOOTH_CELLS bumps per tile (felt tooth, cold press, coating peel)      same packing
  *   form     1024^2, FORM_CELLS flocs per tile   R flocs, G light fibres, B dark shives, A large mottle
- *   crumple  512^2, about 8 facets per tile                               same packing as fibre
+ *   crumple  512^2, about 8 facets per tile: tissue, foil                 same packing as fibre
+ *   facets   1024^2, FACET_CELLS large facets per tile: crumpled sheets   same packing; made when the first such sheet appears
  */
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, RGBAFormat, UnsignedByteType } from 'three';
 import type { Texture } from 'three';
-import { addNoise, blur, crumpleHeight, layFibres, mulberry32, packRelief, packScalar, strokes } from './noise';
+import { addNoise, blur, crumpleHeight, facetHeight, layFibres, mulberry32, packRelief, packScalar, strokes } from './noise';
 
 export const FIBRE_TILE_MM = 12.288;
 export const TOOTH_CELLS = 32;
 export const FORM_CELLS = 12;
 export const CRUMPLE_CELLS = 8;
+export const FACET_CELLS = 6;
 
 export interface PaperTextures {
   fibre: Texture;
@@ -81,7 +83,17 @@ export function crumpleData(n = 512): Uint8Array<ArrayBuffer> {
   return packRelief(blur(crumpleHeight(n, mulberry32(51)), n, Math.round(n / 200)), n);
 }
 
+export function facetData(n = 1024): Uint8Array<ArrayBuffer> {
+  return packRelief(blur(facetHeight(n, FACET_CELLS, mulberry32(67)), n, Math.max(1, Math.round(n / 512))), n);
+}
+
 let shared: PaperTextures | null = null;
+let facets: Texture | null = null;
+
+/** Relief of a crumpled and flattened sheet (paper.wrinkle). */
+export function facetTexture(): Texture {
+  return (facets ??= tex(facetData(), 1024, 'paper-facets'));
+}
 
 /** The shared set (made on first use). Never disposed with a piece: call disposePaperTextures when the renderer goes away. */
 export function paperTextures(): PaperTextures {
@@ -95,6 +107,8 @@ export function paperTextures(): PaperTextures {
 }
 
 export function disposePaperTextures(): void {
+  facets?.dispose();
+  facets = null;
   if (!shared) return;
   for (const t of Object.values(shared)) t.dispose();
   shared = null;

@@ -37,8 +37,11 @@ export interface PaperPbr {
   toothDiffuse: number;
   /** Darkening of the valleys under soft light. */
   cavity: number;
+  /** Facets of tissue and foil, and of any crumpled sheet (option `wrinkle`). */
   crumpleSlope: number;
   crumpleMm: number;
+  /** The relief is flat facets with sharp folds (a crumpled sheet), not the fine crinkle of tissue and foil. */
+  facets: boolean;
   /** Colour: coefficient of variation of the 1-20 mm formation mottle, of slow blotches and of single fibres. */
   formMm: number;
   mottleCv: number;
@@ -53,8 +56,8 @@ export interface PaperPbr {
   transmittance: number;
   dyePower: number;
   transmissionCv: number;
-  /** Fraction of the card below that is seen through the sheet (needs the transmission pass); 0 = none. */
-  seeThrough: number;
+  /** What lies below is seen through the sheet (tissue, vellum). */
+  seeThrough: boolean;
   /** Share of the back print that ghosts through under front light. */
   showThrough: number;
   thicknessMm: number;
@@ -71,7 +74,7 @@ export interface PaperPbr {
 }
 
 /** Undyed wood pulp is visibly uneven: CV of formation and of single fibres (photos: kraft strip 3 %, box liner 4.5 %, newsprint). */
-const RAW_PULP: Partial<Record<string, [number, number]>> = { kraft: [0.018, 0.03], cardboard: [0.02, 0.03], newspaper: [0.009, 0.08], parchment: [0.012, 0.02] };
+const RAW_PULP: Partial<Record<string, [number, number]>> = { kraft: [0.018, 0.03], cardboard: [0.02, 0.03], newspaper: [0.009, 0.05], parchment: [0.012, 0.02] };
 
 const COAT_SIGMA_UM: Partial<Record<string, number>> = {
   'glossy-photo': 0.03,
@@ -93,7 +96,7 @@ export function coherentFraction(sigmaUm: number, c: number): number {
 
 const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
 
-export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { thicknessMm?: number; print?: Exclude<PrintModeId, 'auto'> } = {}): PaperPbr {
+export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { thicknessMm?: number; print?: Exclude<PrintModeId, 'auto'>; lpi?: number; wrinkle?: number } = {}): PaperPbr {
   const s = getPaperSurface(paper.id);
   const thick = opts.thicknessMm ?? paper.thicknessMm;
   const coatedFront = COAT_SIGMA_UM[paper.id] !== undefined || (paper.metallic ?? 0) > 0;
@@ -113,6 +116,10 @@ export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { th
   const isGlitter = flakeMm > 0;
   const mode = opts.print ?? (paper.defaultPrint === 'auto' ? 'inkjet' : paper.defaultPrint);
   const print = side === 'wall' ? 'none' : PRINT[mode];
+  const crinkle = plain && !paper.dyedThrough && paper.id !== 'foil' && paper.id !== 'wrapping' ? 0 : s.crinkle * (metal > 0 ? 0.07 : 0.18);
+  // crumpled and flattened again: stiff stock breaks into larger facets
+  const wrinkle = side === 'wall' ? 0 : clamp(opts.wrinkle ?? 0, 0, 1) * (metal > 0 ? 0.2 : 0.55);
+  const lpi = opts.lpi ?? (mode === 'riso' ? 55 : print === 'newsprint' ? 125 : 150);
   return {
     colorHex: side === 'front' ? paper.baseColor : side === 'back' ? paper.backColor : paper.coreColor,
     roughness: metal > 0 ? 0.16 : isGlitter ? 0.55 : clamp(0.92 - 0.5 * Math.pow(gloss, 0.6), 0.4, 0.95),
@@ -130,8 +137,9 @@ export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { th
     toothSlope: metal > 0 || isGlitter ? 0 : 0.24 * bump + (plain ? 0 : 1.8 * s.bump[3]),
     toothDiffuse: reliefMtf(toothMm, ell),
     cavity: metal > 0 ? 0 : clamp(0.015 + 0.8 * (0.35 * bump + (plain ? 0 : 0.8 * s.bump[3])), 0.01, 0.07),
-    crumpleSlope: plain && !paper.dyedThrough && paper.id !== 'foil' && paper.id !== 'wrapping' ? 0 : s.crinkle * (metal > 0 ? 0.07 : 0.18),
-    crumpleMm: metal > 0 ? 7 : 8,
+    crumpleSlope: Math.hypot(crinkle, wrinkle),
+    crumpleMm: wrinkle > crinkle ? 9 + 8 * paper.stiffness : metal > 0 ? 7 : 8,
+    facets: wrinkle > crinkle,
     formMm: s.formMm,
     mottleCv: metal > 0 ? 0 : RAW_PULP[paper.id]?.[0] ?? clamp(0.003 + 0.02 * s.albedo[0], 0.003, 0.008),
     blotchCv: plain ? 0 : 0.15 * s.albedo[3],
@@ -144,12 +152,12 @@ export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { th
     dyePower: paper.dyedThrough ? 0.8 : 0.5,
     // CV = F b s w; F falls with the square root of the grammage, 80 g/m2 office paper is the reference (Norman & Wahren 1973)
     transmissionCv: clamp(0.08 * Math.sqrt(0.1 / Math.max(0.02, thick)), 0.03, 0.16),
-    // white tissue lets 10-15 % of a cloth's colour through (references/08 tissue-paper__translucent-sheets-overlap)
-    seeThrough: side === 'wall' || T < 0.3 ? 0 : paper.id === 'tissue' ? 0.4 * T * T : 0.9 * T * T,
+    seeThrough: side !== 'wall' && T >= 0.3,
     showThrough: side === 'wall' ? 0 : paper.showThrough,
     thicknessMm: thick,
     print,
-    lpi: print === 'newsprint' ? 100 : mode === 'riso' ? 55 : 150,
+    // (newsprint screens are a step coarser, as in the flat renderer)
+    lpi: Math.max(20, print === 'newsprint' ? 0.8 * lpi : lpi),
     dotGain: print === 'newsprint' ? 0.26 : print === 'halftone' ? 0.16 : 0,
     inkAbsorption: mode === 'photo' ? 0.3 * paper.inkAbsorption : paper.inkAbsorption,
     inkFloor: print === 'newsprint' ? 0.14 : 0.012 + 0.05 * paper.inkAbsorption,

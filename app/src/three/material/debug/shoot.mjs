@@ -18,7 +18,8 @@ try {
   page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && console.log(`[${m.type()}] ${m.text().slice(0, 1500)}`));
   page.on('pageerror', (e) => console.log(`[pageerror] ${e.message}`));
   await page.route('**/ref/**', (r) => r.fulfill({ path: join(refDir, normalize(decodeURIComponent(new URL(r.request().url()).pathname.slice(5)))) }));
-  await page.goto('http://localhost:5189/materialdebug.html', { waitUntil: 'load', timeout: 120000 });
+  // (real-* shots draw whole cards with the app's own Engine, on their own page: do not mix them with the others)
+  await page.goto(`http://localhost:5189/materialdebug.html${names[0]?.startsWith('real-') ? '?real=1' : ''}`, { waitUntil: 'load', timeout: 120000 });
   await page.waitForFunction(() => window.__shots, null, { timeout: 120000 });
   for (const n of names.length ? names : await page.evaluate(() => Object.keys(window.__shots))) {
     const t = Date.now();

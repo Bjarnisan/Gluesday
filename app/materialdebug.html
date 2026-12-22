@@ -7,6 +7,9 @@
     <style>html, body { margin: 0; background: #444; color: #eee; font: 12px sans-serif; } canvas { display: block; }</style>
   </head>
   <body>
-    <script type="module" src="/src/three/material/debug/debug.ts"></script>
+    <script type="module">
+      if (new URLSearchParams(location.search).has('real')) import('/src/three/material/debug/real.ts');
+      else import('/src/three/material/debug/debug.ts');
+    </script>
   </body>
 </html>

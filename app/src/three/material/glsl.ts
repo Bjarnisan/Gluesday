@@ -2,14 +2,15 @@
  * GLSL of the 3D paper material, and where it is spliced into three.js' MeshPhysicalMaterial (r188).
  *
  * WHY onBeforeCompile AND NOT A NODE MATERIAL: the app's canvas is WebGL2, and node materials need WebGPURenderer (whose WebGL
- * fallback compiles larger programs). Patching the stock shader keeps three's own area lights, shadow maps, environment map and
- * transmission pass, and only the diffuse law and the surface inputs are ours. The price is a fixed three version: every splice
+ * fallback compiles larger programs). Patching the stock shader keeps three's own area lights, shadow maps and environment map,
+ * and only the diffuse law and the surface inputs are ours. The price is a fixed three version: every splice
  * checks its anchor and throws with a clear message when three changed (patchShader; unit test in __tests__).
  *
- * Defines: P_WALL, P_ALBEDO, P_INK, P_COPY (photocopy toner), P_SCREEN, P_THIN, P_SEE, P_CRUMPLE, P_FLAKES, P_BACKINK, P_FIELDS, P_TORN, P_NO_ENV_DIFFUSE.
+ * Defines: P_WALL, P_ALBEDO, P_INK, P_COPY (photocopy toner), P_SCREEN, P_THIN, P_SEE, P_CRUMPLE, P_FLAKES, P_BACKINK, P_FIELDS, P_TORN, P_WEAR, P_EDGE
+ * (needs aEdgeMm), P_NO_ENV_DIFFUSE.
  */
 import { ShaderChunk } from 'three';
-import { CRUMPLE_CELLS, FIBRE_TILE_MM, FORM_CELLS, TOOTH_CELLS } from './textures';
+import { CRUMPLE_CELLS, FACET_CELLS, FIBRE_TILE_MM, FORM_CELLS, TOOTH_CELLS } from './textures';
 import { MOMENT_RANGE, SLOPE_RANGE } from './noise';
 
 const f = (v: number): string => (Number.isInteger(v) ? `${v}.0` : String(v));
@@ -18,7 +19,7 @@ const VERT_PARS = /* glsl */ `
 attribute vec2 aPaperMm;
 varying vec2 vPaperMm;
 varying vec2 vSheetUv;
-#ifdef P_TORN
+#ifdef P_EDGE
 attribute float aEdgeMm;
 varying float vEdgeMm;
 #endif
@@ -36,7 +37,7 @@ vec3 pShadowShift(mat4 m, vec3 n, float bias) {
 const VERT_MAIN = /* glsl */ `
 vPaperMm = aPaperMm;
 vSheetUv = uv;
-#ifdef P_TORN
+#ifdef P_EDGE
 vEdgeMm = aEdgeMm;
 #endif
 `;
@@ -67,7 +68,9 @@ uniform sampler2D pBackAlbedo;
 uniform vec4 pThin;        // T, dye power, T formation CV, ambient light from behind 0..1
 #endif
 #ifdef P_SEE
-uniform vec2 pSee;         // fraction seen through, blur mm
+uniform vec2 pSee;         // light left on what lies below, blur mm
+uniform sampler2D pBehind;
+uniform float pBehindSrgb;
 #endif
 #ifdef P_CRUMPLE
 uniform sampler2D pCrumpleTex;
@@ -80,9 +83,15 @@ uniform vec3 pFlakeCol;
 #ifdef P_FIELDS
 uniform sampler2D pFields;
 #endif
-#ifdef P_TORN
+#ifdef P_EDGE
 varying float vEdgeMm;
+#endif
+#ifdef P_TORN
 uniform vec4 pTorn;        // core colour, band mm
+#endif
+#ifdef P_WEAR
+uniform vec2 pWear;        // wrinkle, aging
+uniform vec3 pCoreCol;
 #endif
 #ifdef P_WALL
 uniform vec2 pWall;        // thickness mm, darker centre ply
@@ -102,6 +111,11 @@ vec2 pSlope( vec4 t ) { return ( t.rg * 255.0 - 128.0 ) * ${f(SLOPE_RANGE / 127)
 // variance of the slope this mip level no longer resolves (LEAN)
 float pRest( vec4 t, vec2 s ) { return max( t.b * ${f(MOMENT_RANGE)} - dot( s, s ), 0.0 ); }
 float pH( float v ) { return ( v - 0.5 ) * 6.0; }
+// Kubelka-Munk: reflectance over black of a sheet that shows colour C on white and lets T through
+vec3 pR0( vec3 C, vec3 T ) {
+  vec3 b = 1.0 + C * 0.9;
+  return clamp( ( b - sqrt( max( b * b - 3.6 * ( C - T * T * 0.9 ), 0.0 ) ) ) / 1.8, 0.0, 1.0 );
+}
 
 #ifdef P_FLAKES
 vec4 pHash4( vec2 p ) {
@@ -186,6 +200,19 @@ const FRAG_SURFACE = /* glsl */ `
     a2 += pCrumple.y * pCrumple.y * ( 0.64 * pRest( tC, sC1 ) + 0.36 * pRest( tD, sC2 ) );
   #endif
 
+  // screen derivatives -> derivatives per mm of paper
+  float jd = mx.x * my.y - mx.y * my.x;
+  jd = sign( jd ) / max( abs( jd ), 1e-12 );
+  #define P_PER_MM( v ) ( vec2( dFdx( v ) * my.y - dFdy( v ) * mx.y, dFdy( v ) * mx.x - dFdx( v ) * my.x ) * jd )
+  #ifdef P_FIELDS
+    // a crease is a shallow groove: one flank catches the light, the other is in shade
+    float crease = clamp( texture2D( pFields, vSheetUv ).r, 0.0, 1.0 );
+    vec2 sG = - 0.06 * P_PER_MM( crease );
+    sG *= min( 1.0, 0.6 / max( length( sG ), 1e-6 ) );
+    sSpec += sG;
+    sDiff += sG;
+  #endif
+
   // --- formation
   vec4 tM = texture2D( pFormTex, mm / pForm.x + pOffset.yw );
   float form = pH( tM.r );
@@ -222,6 +249,10 @@ const FRAG_SURFACE = /* glsl */ `
       #endif
       float dens = 1.0 - pLuma( inkT );
       // ink wicks into the fibres: hills and dense clumps take a little less, valleys a little more
+      #ifdef P_WEAR
+        // print fades with age, blue first
+        inkT = mix( inkT, vec3( 1.0 ), pWear.y * vec3( 0.12, 0.15, 0.24 ) );
+      #endif
       inkT = pow( max( inkT, vec3( 1e-4 ) ), vec3( 1.0 - pInk.x * ( 0.05 * hF + 0.05 * hT + 0.04 * form ) ) );
       inkT = pInk.y + ( 1.0 - pInk.y ) * inkT;
       col *= inkT;
@@ -233,12 +264,40 @@ const FRAG_SURFACE = /* glsl */ `
     col *= 1.0 - pCoat.w * ( 1.0 - backInk );
   #endif
   #ifdef P_TORN
-    float band = pTorn.w * ( 0.75 + 0.12 * hT + 0.2 * blotch );
-    float tornK = 1.0 - smoothstep( band - 0.05 - 0.5 * px, band + 0.05 + 0.5 * px, vEdgeMm + 0.06 * hF );
+    // a tear runs through the sheet at a slant: the core shows wide on the side it was pulled from and hardly at all on the other
+    vec2 en = P_PER_MM( vEdgeMm );
+    float lean = dot( en, vec2( cos( pOffset.x * 6.2831853 ), sin( pOffset.x * 6.2831853 ) ) ) / max( length( en ), 1e-3 );
+    float slow = pH( texture2D( pFormTex, mm / 110.0 + pOffset.yx ).a );
+    float mid2 = pH( texture2D( pToothTex, mm / 75.0 + pOffset.wy ).a );
+    float band = pTorn.w * clamp( 0.5 + 0.35 * lean + 0.22 * slow + 0.2 * mid2 + 0.07 * hT, 0.05, 1.5 );
+    float tornK = 1.0 - smoothstep( band - 0.04 - 0.5 * px, band + 0.04 + 0.5 * px, vEdgeMm + 0.03 * hF );
     col = mix( col, pTorn.rgb, tornK );
   #endif
   #ifdef P_FIELDS
-    col *= 1.0 - 0.35 * clamp( texture2D( pFields, vSheetUv ).r, 0.0, 1.0 );
+    col *= 1.0 - 0.3 * crease * crease;
+  #endif
+  #ifdef P_WEAR
+    #if defined( P_CRUMPLE ) && ( defined( P_INK ) || defined( P_SCREEN ) )
+      // the print cracks off the sharpest ridges
+      float RD = max( 0.2, px );
+      #define P_BEND( ax ) ( pSlope( texture2D( pCrumpleTex, ( mm + RD * ax ) / pCrumple.x + pOffset.yz ) ) - pSlope( texture2D( pCrumpleTex, ( mm - RD * ax ) / pCrumple.x + pOffset.yz ) ) )
+      float bend = - ( P_BEND( vec2( 1.0, 0.0 ) ).x + P_BEND( vec2( 0.0, 1.0 ) ).y ) / ( 2.0 * RD );
+      col = mix( col, pCoreCol, min( pWear.x * pWear.x, 0.65 ) * smoothstep( 1.8, 3.4, bend + 0.35 * hF + 0.35 * hT ) );
+    #endif
+    if ( pWear.y > 0.0 ) {
+      // yellowing from the edges inwards, a brown rim, foxing (as render/shaders/paper.ts applyAging)
+      float an = clamp( 0.5 + 0.2 * blotch, 0.0, 1.0 );
+      #ifdef P_EDGE
+        float ed = max( vEdgeMm, 0.0 );
+      #else
+        float ed = 1e3;
+      #endif
+      float eAge = exp( - ed / ( 2.0 + 6.0 * an ) );
+      col *= mix( vec3( 1.0 ), vec3( 1.0, 0.78, 0.48 ), min( 0.85 * pWear.y * ( 0.3 + 0.7 * eAge ) * ( 0.55 + 0.9 * an ), 0.92 ) );
+      col *= mix( vec3( 1.0 ), vec3( 0.78, 0.62, 0.42 ), 0.6 * exp( - ed / ( 0.6 + 1.6 * an ) ) * smoothstep( 0.3, 0.9, pWear.y ) );
+      float fox = smoothstep( 2.3, 3.0, pH( texture2D( pToothTex, R * mm / 40.0 + pOffset.zy ).a ) + 0.5 * blotch );
+      col *= mix( vec3( 1.0 ), vec3( 0.74, 0.55, 0.36 ), 0.6 * fox * smoothstep( 0.2, 0.8, pWear.y ) );
+    }
   #endif
 
   #ifdef P_WALL
@@ -259,15 +318,21 @@ const FRAG_SURFACE = /* glsl */ `
   // --- light through the sheet
   #ifdef P_THIN
     pTrans = pThin.x * pow( clamp( pSheetCol / 0.9, 0.0, 1.0 ), vec3( pThin.y ) ) * sqrt( inkT );
-    pTrans *= clamp( 1.0 - pThin.z * ( form + 0.5 * blotch ), 0.3, 1.7 );
+    #ifdef P_SEE
+      // (lying on paper, light crosses twice and is evened out on the way: the clouds are fainter than against a lamp)
+      pTrans *= clamp( 1.0 - 0.35 * pThin.z * ( form + 0.5 * blotch ), 0.3, 1.7 );
+    #else
+      pTrans *= clamp( 1.0 - pThin.z * ( form + 0.5 * blotch ), 0.3, 1.7 );
+    #endif
     #ifdef P_BACKINK
       pTrans *= sqrt( backInk );
     #endif
   #endif
   #ifdef P_SEE
-    pSeeT = pSee.x * col * inkT / 0.9 * clamp( 1.0 - pThin.z * form, 0.3, 1.7 );
-    // the given colour is the sheet on white: take away what will come back from below
-    col = max( col - pSeeT * 0.88, 0.0 );
+    // the given colour is the sheet on white: over black it is darker, and what lies below is added in FRAG_SEE. The light below
+    // already lost what this sheet's shadow took (pSee.x is left), so only the rest of T * T is due.
+    pSeeT = pTrans * pTrans / pSee.x;
+    col = pR0( col, pTrans );
   #endif
 
   // the surface reflection is part of a matte paper's measured colour: keep a flat, evenly lit sheet at its own colour
@@ -365,16 +430,22 @@ if ( pThin.w > 0.0 ) reflectedLight.indirectDiffuse += getIBLIrradiance( - pNd )
 #endif
 `;
 
-/** What lies below a tissue or vellum sheet, from three's transmission buffer: added to (not mixed with) the sheet's own light. */
+/** What lies below a tissue or vellum sheet (behind.ts), blurred by the sheet and the gap: added to the sheet's own light. */
 const FRAG_SEE = /* glsl */ `
 #ifdef P_SEE
 {
-  material.transmissionAlpha = 1.0;
-  vec4 ndc = projectionMatrix * vec4( - vViewPosition, 1.0 );
-  vec2 suv = ndc.xy / ndc.w * 0.5 + 0.5;
+  vec2 texel = 1.0 / vec2( textureSize( pBehind, 0 ) );
   float pxMm = max( length( dFdx( vPaperMm ) ), length( dFdy( vPaperMm ) ) );
-  float lod = clamp( log2( max( pSee.y / max( pxMm, 1e-5 ), 1.0 ) ), 0.0, 7.0 );
-  totalDiffuse += textureBicubic( transmissionSamplerMap, suv, lod ).rgb * pSeeT;
+  float rad = min( pSee.y / max( pxMm, 1e-5 ), 14.0 );
+  vec3 below = vec3( 0.0 );
+  for ( int i = 0; i < 16; i ++ ) {
+    float r = rad * sqrt( ( float( i ) + 0.5 ) / 16.0 ), a = 2.3999632 * float( i );
+    vec3 c = texture2D( pBehind, ( gl_FragCoord.xy + r * vec2( cos( a ), sin( a ) ) ) * texel ).rgb;
+    below += pBehindSrgb > 0.5 ? mix( c / 12.92, pow( ( c + 0.055 ) / 1.055, vec3( 2.4 ) ), step( 0.04045, c ) ) : c;
+  }
+  below /= 16.0;
+  // light goes back and forth between the sheet and what it lies on
+  totalDiffuse += below * pSeeT / ( 1.0 - diffuseColor.rgb * min( below / pSee.x, 0.9 ) );
 }
 #endif
 `;
@@ -440,4 +511,5 @@ export const tiles = {
   tooth: (cellMm: number): number => TOOTH_CELLS * cellMm,
   form: (flocMm: number): number => FORM_CELLS * flocMm,
   crumple: (cellMm: number): number => CRUMPLE_CELLS * cellMm,
+  facets: (cellMm: number): number => FACET_CELLS * cellMm,
 };
