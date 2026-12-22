@@ -1,5 +1,6 @@
 /** Every text of the quick card, in one place (English; greetings on the cards have their own languages, model/occasions.ts). */
 import type { LevelId } from '../model/compositionRecipes';
+import { SKILL_LADDER } from '../model/skill';
 
 export const T = {
   askTitle: 'How do you want to start?',
@@ -77,4 +78,4 @@ export const T = {
   describe: (occasion: string, level: string, words: string) => `${occasion} card, ${level}${words ? `, words: ${words}` : ', no words'}`,
 } as const;
 
-export const LEVEL_NAMES: Record<LevelId, string> = { daycare: 'Daycare', kindergarten: 'Kindergarten', weekend: 'Weekend crafter', master: 'Master paper artist', god: 'God-like' };
+export const LEVEL_NAMES = Object.fromEntries(SKILL_LADDER.map((s) => [s.id, s.name])) as Record<LevelId, string>;

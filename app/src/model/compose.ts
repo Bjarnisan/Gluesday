@@ -167,8 +167,8 @@ export function compose(recipe: Recipe, level: LevelId, seed: number, input: Com
   }
 
   const placed: Placed[] = [];
-  const fixed: Placed[] = pieces.filter((p) => p.locked).map((p) => ({ id: p.id, ...p.locked! }));
-  const free = pieces.filter((p) => !p.locked);
+  const fixed: Placed[] = pieces.filter((p) => p.locked).map((p) => ({ id: p.id, ...p.locked! })); // own flag: a fixed place on the card, not a layer's lock
+  const free = pieces.filter((p) => !p.locked); // own flag: the same
 
   const put = (p: Piece, box: Rect, scale: number, opts: { scatter?: number; tilt?: boolean } = {}): Placed => {
     const size = fit(p.aspect, box);

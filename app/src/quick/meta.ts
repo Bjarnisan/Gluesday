@@ -1,6 +1,7 @@
 /** Reads the quick card's note in a project (it may come from a file, so nothing in it is trusted) and makes the card's input again. */
 import { STOCK, type Stock } from '../model/occasions';
 import type { LevelId } from '../model/compositionRecipes';
+import { groupIndex } from '../model/groups';
 import type { ID, Layer, Project } from '../model/types';
 import { composeCard, type QuickEdit, type QuickInput, type QuickMeta, type QuickPart, type QuickPhoto } from './composeCard';
 import { motifRing } from './motifs';
@@ -90,17 +91,17 @@ export function inputOf(project: Project): QuickInput | null {
 }
 
 /** The values that tell whether a piece is as it was made: those that must be alike, and lengths that may differ by a rounding. */
-function gist(l: Layer): { same: string; near: number[] } {
+function gist(l: Layer, shown: boolean): { same: string; near: number[] } {
   const t = l.transform;
   const [own, sizes] =
     l.kind === 'shape' ? [[l.fill], [l.width, l.height]]
     : l.kind === 'text' ? [[l.text, l.fontId, l.palette], [l.sizeMm * 10]]
     : l.kind === 'image' ? [[l.sourceAssetId, l.maskAssetId ?? null, l.crop], [l.sourceScale * l.crop.w]]
     : [[], []];
-  return { same: JSON.stringify([l.id, l.kind, l.visible, !!t.flipX, own, l.look]), near: [t.x, t.y, t.rotation * 500, t.scale * 500, ...sizes] };
+  return { same: JSON.stringify([l.id, l.kind, shown, !!t.flipX, own, l.look]), near: [t.x, t.y, t.rotation * 500, t.scale * 500, ...sizes] };
 }
-const asMade = (a: Layer, b: Layer): boolean => {
-  const p = gist(a), q = gist(b);
+const asMade = (a: Layer, b: Layer, shownA: boolean, shownB: boolean): boolean => {
+  const p = gist(a, shownA), q = gist(b, shownB);
   return p.same === q.same && p.near.every((v, i) => Math.abs(v - q.near[i]) <= 2.5);
 };
 /** False when the card was changed in the full app: laying it out again would lose that work. */
@@ -108,5 +109,6 @@ export function isAsMade(project: Project): boolean {
   const input = inputOf(project);
   if (!input) return false;
   const again = composeCard(input);
-  return again.background.color === project.background.color && again.layers.length === project.layers.length && again.layers.every((l, i) => asMade(l, project.layers[i]));
+  const was = groupIndex(again), is = groupIndex(project);
+  return again.background.color === project.background.color && again.layers.length === project.layers.length && again.layers.every((l, i) => asMade(l, project.layers[i], was.visible(l), is.visible(project.layers[i])));
 }
