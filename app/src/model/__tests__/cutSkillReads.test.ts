@@ -52,7 +52,7 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   'ui/ai/CuttingMat.tsx': /Math\.abs\(m\.skill - s\.cut\.skill\)/,
   'ui/ai/mat/place.ts': /skill:\s*look\.cut\.skill\s*,/,
   // handwriting and drawing: the hand (fonts/handwriting, build/marks) is calibrated on the ladder itself
-  'build/written.ts': /skill:\s*look\.cut\.skill\s*,/,
+  'build/written.ts': /writeJob\(project, layer, look\.cut\.skill, pxPerMm\)/,
   'ui/panels/WrittenProps.tsx': /const skill = effectiveLook\(project, layer\)\.cut\.skill;/,
   'ui/viewport/DrawSurface.tsx': /const skill = resolveLook\(p, layer, getStyle\(p\.styleId\)\)\.cut\.skill;/,
   // mirrored letters are a matter of the ladder level (none from Weekend crafter up)
