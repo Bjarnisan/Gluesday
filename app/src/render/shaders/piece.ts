@@ -668,8 +668,10 @@ void main() {
   // signed-distance field the shadow and glue passes read is untouched), and a thin band just inside the cut is a little
   // lighter where it faces a lamp (below, with the lit wall). Both are 0 with Edge fibres 0: eC is then exactly e.
   float eC = e;
+  // a torn piece's second line rides in G, below 0 (build/rasterize.ts TORN_LINE_BIAS); no other piece has G < 0
+  float frontE = torn && F.g < -0.5 ? (F.g + 24.0) * mmPerTex : 1e3;
   if (efEdge && u_efB.x > 0.0 && e < 0.5) eC = e + edgeRim(pmm + nOut * e, u_efA.y, u_efB.x);
-  if (!card || edgeOn) cutEdge(u_tool, eC, pmm, nOut, pixMm, ps.tooth, coreLin, bandMax, wallT, col, alpha, grad, hgt, bevel, sheen, lip);
+  if (!card || edgeOn) cutEdge(u_tool, eC, pmm, nOut, pixMm, ps.tooth, coreLin, bandMax, frontE, wallT, col, alpha, grad, hgt, bevel, sheen, lip);
   // the closed slit itself, fading towards its tip with B: a cut is a dark hairline (the shadow between
   // the lips); an over-tear shows its fibrous light core with the dark hairline in the middle
   float slitL = slitC * smoothstep(0.45, 0.9, F.b);
@@ -677,13 +679,20 @@ void main() {
   float geomA = alpha;
   float fibA = 0.0;
   ${legacyTorn ? 'if (torn) fibA = tornFibres(e, pmm, nOut, pixMm) * (1.0 - alpha);' : ''}
-  // the hair field: only where a hair can be (outside the cut up to the reach, and the anti-aliased ramp)
-  if (efReach > 0.0 && e < pixMm) {
-    vec2 efTng = vec2(-nOut.y, nOut.x);
-    float efLg = efGrain(efTng.x, efTng.y, u_grainV.x, u_grainV.y, u_efS2.z);
-    float efCov = edgeHairs(pmm + nOut * e, efTng, max(-e, 0.0), u_efS, u_efS2, u_efL, u_efL2, u_efGen, efLg, pixMm, u_efA.y);
-    // a see-through sheet's fibres are see-through
-    fibA = max(fibA, efCov * u_efA.z * (1.0 - alpha) * (0.6 + 0.4 * (1.0 - u_Tw)));
+  // the hair field: only where a hair can be: outside the cut up to the reach (and the anti-aliased ramp), and on a tear also over
+  // the printed skin beside the core band, where the fibres of the core stand out as well (one call site for both: compile cost)
+  bool efIn = e >= pixMm;
+  if (efReach > 0.0 && (!efIn || (frontE > -pixMm && frontE < min(efReach, 22.0 * mmPerTex)))) {
+    // efN points from the core over the skin (inside) or off the sheet (outside); efD = distance from the root along it
+    vec2 efN = efIn ? vec2(gX.g, gY.g) / max(length(vec2(gX.g, gY.g)), 1e-4) : nOut;
+    float efD = efIn ? frontE : -e;
+    vec2 efTng = vec2(-efN.y, efN.x);
+    float efLg = efGrain(efTng.x, efTng.y, u_grainV.x, u_grainV.y, u_efL2.z);
+    float efCov = edgeHairs(pmm - efN * efD + (efIn ? 37.3 : 0.0), efTng, max(efD, 0.0), u_efS, u_efS2, u_efL, u_efL2, u_efGen, efLg, pixMm, u_efA.y) * u_efA.z;
+    // (inside they lie on the paper: part of its colour, lit with it) a see-through sheet's fibres are see-through
+    // (its own hairs, not the outer ones run through; fewer show where the core is only a thread)
+    if (efIn) col = mix(col, coreLin, efCov * 0.85 * smoothstep(0.02, 0.3, e - frontE));
+    else fibA = max(fibA, efCov * (1.0 - alpha) * (0.6 + 0.4 * (1.0 - u_Tw)));
   }
   // ---------------- dust, lint, dirt specks (lie on top of everything) ----------------
   // (unconditional: with handling 0 both factors are exactly 0, so col is unchanged bit for bit)

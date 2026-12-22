@@ -116,12 +116,12 @@ export function rasterizeFields(src: PieceSource, cut: CutResult, pxPerMm: numbe
   signedDistance(cut.rings, w, h, ox, oy, rect.pad, fields, 4);
   lap('sdf');
 
+  // ---- the second line of a tear (G below 0; torn pieces have no flaps). Before the slits: their lips have no core band
+  if (cut.front?.length && !cut.flaps.length) stampTornLine(cut.front, fields, w, h, ox, oy);
   // ---- slits: subtract thin capsules, darken (B)
   for (const s of cut.slits) stampSlit(s.points, s.widthPx, fields, w, h, ox, oy, mm);
   // ---- flaps (G) unioned into R
   for (const f of cut.flaps) stampFlap(f, fields, w, h, ox, oy);
-  // ---- the second line of a tear (G below 0; torn pieces have no flaps)
-  if (cut.front?.length && !cut.flaps.length) stampTornLine(cut.front, fields, w, h, ox, oy);
   // ---- creases (B)
   const creaseW = Math.min(0.8, Math.max(0.3, 0.3 + paper.thicknessMm * 1.2)) * mm;
   for (const c of cut.creases) stampCrease(c.a, c.b, c.strength, creaseW, fields, w, h, ox, oy);

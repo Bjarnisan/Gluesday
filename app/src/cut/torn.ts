@@ -24,7 +24,7 @@ import type { CutResult } from '../build/types';
 import type { Vec2 } from '../model/types';
 import { area, removeSelfIntersections, resample, signedArea, smoothRingVar, type Ring } from '../geometry/polygon';
 import { LoopFbm, LoopNoise } from '../geometry/noise';
-import { coreGap, fibreSkips, grainTurn, TEAR_LEAVES_LINE } from './tornLine';
+import { coreGap, fibreSkips, grainTurn, raggedness, TEAR_LEAVES_LINE } from './tornLine';
 import { hashSeed, mulberry32 } from '../util/random';
 import { analyzeRaw, arcAt, planStrokes } from './path';
 import { GRAIN_PULL_MAX_MM, getPaperGrain } from '../model/grain';
@@ -66,7 +66,12 @@ export const TORN = {
   chunkPer100: [0.5, 0.4, 0.3, 0.12, 0.04, 0, 0] as Level7, // M
   overTear: [0.35, 0.3, 0.24, 0.12, 0.04, 0, 0] as Level7, // M (per pull boundary)
   core: [1.35, 1.25, 1.15, 1.0, 0.9, 0.85, 0.8] as Level7, // F (white core width factor)
-  skipMm: 0.075, // x physics (mean sideways skip of the fine edge when a clump of fibres comes out; the same for every hand)
+  skipMm: 0.11, // x physics (mean sideways skip of the fine edge when a clump of fibres comes out; the same for every hand)
+};
+
+const smooth01 = (x: number): number => {
+  const t = x < 0 ? 0 : x > 1 ? 1 : x;
+  return t * t * (3 - 2 * t);
 };
 
 export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
@@ -89,7 +94,7 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
   // front skin is pulled back
   const coreMm = Math.min(paper.tearCoreMm * F(TORN.core), 0.25 * (ctx.featureMm ?? Infinity));
   const side = 2 * Math.PI * mulberry32(hashSeed(ctx.seed, 'torn-side'))();
-  const skipMm = TORN.skipMm * ps * (0.65 + 0.35 * fibre) * Math.min(1.5, rf);
+  const skipMm = TORN.skipMm * ps * (0.65 + 0.35 * fibre) * Math.min(1.5, rf / roughFactor(0.2)); // (1 at the default Roughness)
   const size = ctx.sizeMm ?? 100;
   const sizeScale = Math.min(1, Math.max(0.25, grossAmplitudeScale(size)));
   const ev = (kind: string, q: Vec2, spanMm?: number) => {
@@ -128,8 +133,8 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
     const probe = 0.5 * Math.max(sigBase / W_SMOOTH, (wanderAmp + driftAmp) / LATERAL_CAP_FRAC, roughAmp / W_ROUGH, errAmp / W_ERR, biteMax / W_BITE, 4 * mm);
     // a hole (letter counter) is also limited by its own size
     const holeW = isHole ? 2 * inradius(ring) : Infinity;
-    const widths = (pts: Vec2[], nrm: Vec2[], spacing: number, stride: number): Float64Array => {
-      const hw = field ? ringHalfWidths(field, pts, nrm, spacing, probe, { stride, minWinPx: 1.2 * mm }) : new Float64Array(pts.length).fill(probe);
+    const widths = (pts: Vec2[], nrm: Vec2[], spacing: number, stride: number, fromOutside = false): Float64Array => {
+      const hw = field ? ringHalfWidths(field, pts, nrm, spacing, probe, { stride, minWinPx: 1.2 * mm, fromOutside }) : new Float64Array(pts.length).fill(probe);
       for (let i = 0; i < hw.length; i++) hw[i] = Math.min(2 * hw[i], holeW);
       return hw;
     };
@@ -211,6 +216,9 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
     const info = analyzeRaw(fr, fine);
     const L = info.L;
     const Wf = widths(fr, info.nrm, fine, Math.max(1, Math.round((0.3 * mm) / fine)));
+    // the fine detail and the core band take the width of the paper even where the hand wandered outside the drawn line (Wf is ~0
+    // there, which left those stretches as smooth as a scissor cut); the hand's own wander keeps its old limit
+    const Wd = widths(fr, info.nrm, fine, Math.max(1, Math.round((0.3 * mm) / fine)), true);
     const wander = new LoopFbm(seed, L, { wavelength: 52 * mm, minWavelength: 8 * mm, hurst: 0.85 });
     const drift = driftAmp > 0 ? new ArcDrift(hashSeed(seed, 'drift'), L, driftAmp, F(TORN.driftEllMm) * mm, Math.max(fine, (F(TORN.driftEllMm) * mm) / 4)) : null;
     const rough = new LoopFbm(seed ^ 0x2545f491, L, { wavelength: roughWl, minWavelength: 0.09 * mm, hurst: 0.68 });
@@ -226,13 +234,14 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
     // fibre steps: their spacing along the grain (longer on long-fibre papers) and its irregularity
     const stepLen = (getPaperGrain(paper.id).longFibre ? 3.6 : 2.4) * mm;
     const stepWarp = TEAR_LEAVES_LINE && grain > 0 ? new LoopNoise(seed ^ 0x3c6ef372, L, 7 * mm) : null;
+    const raggedAt = (i: number) => (grain > 0 ? raggedness(Math.abs(info.tan[i][0] * gy - info.tan[i][1] * gx), tearRatio) : 1);
     // gross lurches of this ring (anchored to region points)
     const gHere = gross.filter((g) => g.ring === ri);
     const gk = gHere.map((g) => ({ g, s0: info.s[nearestVertex(info.pts, g.x, g.y)] }));
     for (const { g, s0 } of gk) ev('gross', info.pts[Math.min(info.n - 1, Math.round(s0 / fine))] ?? info.pts[0], g.lenMm);
     for (let i = 0; i < info.n; i++) {
       const s = info.s[i];
-      const w = Wf[i];
+      const w = Wf[i], wd = Wd[i];
       // tears along the grain are straighter
       const t = info.tan[i];
       const gf = grainFactor(Math.atan2(t[1], t[0]), ctx.grainAngle, along);
@@ -247,9 +256,8 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
       }
       // Grain: a tear running across the fibres is ragged, along them clean; at a slant it goes in STEPS, running
       // with the fibres for a few mm and then jumping across them (the sawtooth a real torn page shows).
-      let ragged = 1;
       let step = 0;
-      if (grain > 0) ragged = 1 + grain * (1.5 * Math.abs(t[0] * gy - t[1] * gx) - 0.7);
+      const ragged = raggedAt(i);
       if (stepWarp) {
         const q = (info.pts[i][0] * gx + info.pts[i][1] * gy) / stepLen + 1.1 * stepWarp.at(s);
         const f = q - Math.floor(q);
@@ -263,7 +271,7 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
         const lim = 0.1 * w;
         step = step > lim ? lim : step < -lim ? -lim : step;
       }
-      disp[i] = softCap(handv, LATERAL_CAP_FRAC * w) + rough.at(s) * Math.min(roughAmp * (0.75 + 0.25 * gf) * ragged, W_ROUGH * w) + ripv + skips[i] * mm * Math.min(ragged, (W_TEETH * w) / (2.5 * Math.max(1e-6, skipMm * mm))) + step;
+      disp[i] = softCap(handv, LATERAL_CAP_FRAC * w) + rough.at(s) * Math.min(roughAmp * (0.75 + 0.25 * gf) * ragged, W_ROUGH * wd) + ripv + skips[i] * mm * Math.min(ragged, (W_TEETH * wd) / (2.5 * Math.max(1e-6, skipMm * mm))) + step;
     }
     // tear-outs (thumb-pinch bites into the paper, often into the subject) and chunks missing, never through a
     // narrow part
@@ -301,9 +309,9 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
       pulls: kinks.map((kb) => Math.min(info.n - 1, Math.max(0, Math.round((kb * ratio) / fine)))),
       normal: (i) => info.nrm[i],
       side,
-      widthMm: (i) => Wf[i] / mm,
-      grain,
-      across: (i) => Math.abs(info.tan[i][0] * gy - info.tan[i][1] * gx),
+      // (measured only up to 2 x probe: from there on the width limits nothing)
+      widthMm: (i) => Wd[i] / mm + 20 * smooth01((Wd[i] / (2 * probe) - 0.75) / 0.25),
+      ragged: raggedAt,
     });
     const pts: Vec2[] = new Array(info.n);
     const inner: Vec2[] = new Array(info.n);

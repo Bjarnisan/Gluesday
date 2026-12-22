@@ -18,6 +18,7 @@
  */
 import type { CaptureSettings, CutToolId, Finish, PaperTypeId, RenderVariant, TapeKind } from '../model/types';
 import { getPaperType } from '../model/papers';
+import { getPaperGrain } from '../model/grain';
 import { anisotropyOf, fuzzOf } from '../cut/scale';
 
 // ---------------------------------------------------------------------------------------------------------- constants
@@ -89,7 +90,10 @@ export const EF_ZONE_U0 = 0.35;
 export const EF_ZONE_LEN = 0.6;
 /** Zone class index in the hash key (S = 0, L = 1, zones = 2). */
 export const EF_ZONE_CLS = 2;
-/** Across the grain the fringe is longer: x (1 + EF_GRAIN_K * across) on papers with anisotropy >= EF_GRAIN_MIN. */
+/**
+ * Across the grain the fringe is longer: x (1 + k * across). On a tear k = the paper's fringeFactor - 1 (model/grain.ts); a blade
+ * cuts most fibres short, so there k = EF_GRAIN_K, and only on papers with anisotropy >= EF_GRAIN_MIN (efGrainK).
+ */
 export const EF_GRAIN_K = 0.5;
 export const EF_GRAIN_MIN = 0.8;
 /** Rim micro-roughness: two octaves of 2-D value noise (wavelengths in mm) and their weights. */
@@ -171,11 +175,14 @@ export const efLen = (lmed: number, lmin: number, lmax: number, mul: number, u1:
 export const efBand = (b: number, C: number): boolean => Math.abs(b) <= 0.5 * C;
 /** Probability threshold of a hair (the draw hj.w must be <= it). */
 export const efThr = (p: number, zm: number): number => Math.min(1, p * zm);
-/** Length gain across the grain, from the tangent (tx, ty), the grain direction (gx, gy) (piece mm, unit) and the paper's anisotropy. */
-export const efGrain = (tx: number, ty: number, gx: number, gy: number, aniso: number): number => {
+/** Length gain across the grain, from the tangent (tx, ty), the grain direction (gx, gy) (piece mm, unit) and the gain k straight across (efGrainK). */
+export const efGrain = (tx: number, ty: number, gx: number, gy: number, k: number): number => {
   const across = Math.abs(ty * gx - tx * gy);
-  return 1 + (aniso >= EF_GRAIN_MIN ? EF_GRAIN_K * across : 0);
+  return 1 + k * across;
 };
+/** The gain `k` of efGrain for a tool on a paper. */
+export const efGrainK = (tool: EdgeFibreTool, paper: PaperTypeId): number =>
+  tool === 'torn' || tool === 'deckle' ? getPaperGrain(paper).fringeFactor - 1 : anisotropyOf(paper) >= EF_GRAIN_MIN ? EF_GRAIN_K : 0;
 /** Zone strength 0..1 from the zone draw `zh` (hash12 of the 8 mm zone cell of the root): 0 outside a zone. */
 export const efZoneU = (zh: number, rate: number): number => (zh < rate ? EF_ZONE_U0 + ((1 - EF_ZONE_U0) * zh) / Math.max(rate, 1e-4) : 0);
 /** Probability gain of a zone of strength u: 1 + (mult - 1) u (mult 3 = three times the long hairs at full strength). */
@@ -385,8 +392,10 @@ export interface EdgeFibreParams {
   bandFrac: number;
   bandMm: number;
   colour: 'core' | 'ash';
-  /** Anisotropy of the paper (the grain rule applies from EF_GRAIN_MIN). */
+  /** Anisotropy of the paper (0..1). */
   anisotropy: number;
+  /** Length gain of the fringe straight across the grain (efGrainK). */
+  grainK: number;
   /** The farthest a hair reaches from the edge (mm), 0 when off. */
   reachMm: number;
 }
@@ -458,6 +467,7 @@ export function resolveEdgeFibres(tool: EdgeFibreTool, paper: PaperTypeId, sharp
     bandMm: row.bandMm,
     colour: row.colour,
     anisotropy: anisotropyOf(paper),
+    grainK: efGrainK(tool, paper),
     reachMm: reach,
   };
 }
@@ -762,7 +772,7 @@ float efClump(float zc) { return EF_CLUMP0 + EF_CLUMP1 * zc; }
 float efLen(float lmed, float lmin, float lmax, float mul, float u1, float u2, float u3) { return clamp(lmed * mul * exp(EF_LENEXP * (u1 + u2 + u3 - 1.5)), lmin, lmax); }
 bool efBand(float b, float C) { return abs(b) <= 0.5 * C; }
 float efThr(float p, float zm) { return min(1.0, p * zm); }
-float efGrain(float tx, float ty, float gx, float gy, float aniso) { float across = abs(ty * gx - tx * gy); return 1.0 + (aniso >= EF_GRAIN_MIN ? EF_GRAIN_K * across : 0.0); }
+float efGrain(float tx, float ty, float gx, float gy, float k) { return 1.0 + k * abs(ty * gx - tx * gy); }
 float efZoneU(float zh, float rate) { return zh < rate ? EF_ZONE_U0 + (1.0 - EF_ZONE_U0) * zh / max(rate, 0.0001) : 0.0; }
 float efZoneP(float u, float mult) { return 1.0 + (mult - 1.0) * u; }
 float efZoneLen(float u) { return 1.0 + EF_ZONE_LEN * u; }
@@ -889,7 +899,7 @@ export function packEdgeFibreUniforms(q: EdgeFibreParams): { cs: number[]; cs2: 
     cs: [q.S.C, q.S.p, q.S.n, q.S.lenMed],
     cs2: [q.S.lenMin, q.S.lenMax, 0, q.S.bend],
     cl: [q.L.C, q.L.p, q.L.n, q.L.lenMed],
-    cl2: [q.L.lenMin, q.L.lenMax, 0, q.L.bend],
+    cl2: [q.L.lenMin, q.L.lenMax, q.grainK, q.L.bend],
     gen: [q.W, q.maxAng, q.zoneRate, q.zoneMult],
   };
 }

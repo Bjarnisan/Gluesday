@@ -74,15 +74,14 @@ export interface CoreGapInput {
   side: number;
   /** Local width of the paper (mm) at a sample: the band takes at most BAND_WIDTH_SHARE of it. */
   widthMm: (i: number) => number;
-  /** 0..1 how much the grain matters here, and |sin| of the angle between edge and grain at a sample. */
-  grain?: number;
-  across?: (i: number) => number;
+  /** Raggedness of the fine detail at a sample (raggedness() by grain direction); absent = 1. */
+  ragged?: (i: number) => number;
 }
 
 /** Largest share of the local paper width the pale band may take on one side (letters stay readable). */
 export const BAND_WIDTH_SHARE = 0.13;
 /** Share of `coreMm` a pull keeps when the front skin was NOT pulled back: a thin, broken, hairy line, never nothing. */
-export const CLOSED_PULL = 0.17;
+export const CLOSED_PULL = 0.25;
 
 export interface CoreGap {
   /** Distance (mm) from the outline inwards to the end of the printed skin, per sample (>= 0). */
@@ -107,19 +106,17 @@ export function coreGap(o: CoreGapInput): CoreGap {
     const mid = o.normal(Math.floor((a + b) / 2) % n);
     const lean = mid[0] * sx + mid[1] * sy + 0.22 + 0.45 * gauss();
     const t = Math.min(1, Math.max(0, (lean + 0.45) / 0.9));
-    const w = CLOSED_PULL + (1.12 - CLOSED_PULL) * t * t * (3 - 2 * t);
+    const w = CLOSED_PULL + (0.78 - CLOSED_PULL) * t * t * (3 - 2 * t);
     for (let i = a; i < b; i++) gap[i % n] = w * c;
   }
   relaxLoop(gap, (0.9 * c) / ds);
   // 2. the ply bond varies: the split zone swells and pinches over 1 to 3 band widths. 3. the front skin has its own fibres
   const bond = new LoopFbm((o.seed ^ 0x1f83d9ab) >>> 0, L, { wavelength: Math.max(1.2, 3.4 * c), minWavelength: Math.max(0.25, 0.4 * c), hurst: 0.45 });
   const own = fibreSkips((o.seed ^ 0x2b3e6c1f) >>> 0, n, ds, o.skipMm);
-  const g = o.grain ?? 0;
   const floor = Math.min(0.07, 0.06 * c + 0.01);
   for (let i = 0; i < n; i++) {
-    const rough = g > 0 && o.across ? 1 + g * (0.9 * o.across(i) - 0.45) : 1;
     // (a closed pull varies less in mm but more in proportion: it breaks up, it does not swell)
-    let v = gap[i] * Math.exp(0.95 * bond.at(i * ds) - 0.16) + own[i] * rough * Math.min(1, 0.35 + gap[i] / c);
+    let v = gap[i] * Math.exp(0.6 * bond.at(i * ds) - 0.08) + own[i] * (o.ragged ? o.ragged(i) : 1) * Math.min(1, 0.45 + gap[i] / c);
     // soft floor: thin and broken, hardly ever gone
     v = v > floor ? v : floor * Math.max(0, 1 + 0.35 * (v / floor - 1));
     gap[i] = v;
@@ -143,17 +140,28 @@ export function coreGap(o: CoreGapInput): CoreGap {
     }
   };
   const spike = new Float64Array(n);
-  add(spike, 34, [0.16, 0.5], [0.5 * c, 2.1 * c], 1.35);
-  add(tongue, 26, [0.25, 0.8], [0.25 * c, 0.95 * c], 1.1);
+  add(spike, 70, [0.14, 0.42], [0.5 * c, 1.8 * c], 1.35);
+  add(tongue, 55, [0.2, 0.6], [0.25 * c, 0.9 * c], 1.15);
   for (let i = 0; i < n; i++) {
     const cap = BAND_WIDTH_SHARE * o.widthMm(i);
     tongue[i] = Math.min(tongue[i], 0.5 * cap);
     // (soft cap: a band pressed against its limit keeps its shape instead of going flat)
-    const v = gap[i] + spike[i];
+    // (and a bulge stops near 1.7 x the core width: the sheet does not peel for millimetres)
+    const v = 1.7 * c * Math.tanh(gap[i] / (1.7 * c)) + spike[i];
     gap[i] = v < 0.6 * cap ? v : cap * (1 - 0.4 * Math.exp(-(v / Math.max(1e-6, cap) - 0.6) / 0.4));
     gap[i] += tongue[i];
   }
   return { gap, tongue };
+}
+
+/**
+ * How ragged the fine edge is by direction (mean about 1): `across` = |sin| of the angle between the edge and the grain, `ratio` =
+ * PaperGrain.tearRatio. Fibres that lie across the tear are pulled out whole, fibres along it part cleanly; across : along =
+ * sqrt(ratio), 1.6 : 1 on newspaper and 1.1 : 1 on office paper.
+ */
+export function raggedness(across: number, ratio: number): number {
+  const R = Math.sqrt(Math.max(1, ratio));
+  return (2 * (1 + (R - 1) * across)) / (1 + R);
 }
 
 /**

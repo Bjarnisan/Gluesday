@@ -1,0 +1,154 @@
+/** The second line of a tear (cut/tornLine.ts): references/research/EDGE_SIMULATION.md. Set TORN_STATS=1 to print the numbers. */
+import { describe, expect, it } from 'vitest';
+import { area, signedArea, type Ring } from '../../geometry/polygon';
+import { Rng } from '../../util/random';
+import { getPaperType } from '../../model/papers';
+import type { PaperTypeId } from '../../model/types';
+import { rasterizePiece, TORN_LINE_BIAS } from '../../build/rasterize';
+import { cutPiece } from '..';
+import { tornCut } from '../torn';
+import { BAND_WIDTH_SHARE, coreGap, fibreSkips, grainTurn, raggedness, TEAR_LEAVES_LINE } from '../tornLine';
+import type { ToolContext } from '../context';
+import { skillScales } from '../scale';
+import { lookFor, MM, treeSource } from './fixtures';
+
+const env: Record<string, string | undefined> = (globalThis as unknown as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
+
+const rect = (w: number, h: number): Ring => {
+  const out: Ring = [];
+  const P: [number, number][] = [[0, 0], [w, 0], [w, h], [0, h]];
+  P.forEach((p, i) => {
+    const q = P[(i + 1) % 4], n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) * 2);
+    for (let k = 0; k < n; k++) out.push([200 + (p[0] + ((q[0] - p[0]) * k) / n) * MM, 200 + (p[1] + ((q[1] - p[1]) * k) / n) * MM]);
+  });
+  return out;
+};
+function ctxOf(paper: PaperTypeId, extra: Partial<ToolContext> = {}, ladder = 0.5): ToolContext {
+  const sk = skillScales(ladder);
+  const seed = extra.seed ?? 1234;
+  return {
+    pxPerMm: MM, skill: sk.r, ladder, human: sk.human, physics: sk.physics, anisotropy: 0.5, sizeMm: 80, bladeSharpness: 0.9,
+    rough: 0.2, marginMm: 0, seed, rng: new Rng(seed), paper: getPaperType(paper), look: lookFor('torn', ladder), featureMm: 30, grainAngle: 0, ...extra,
+  };
+}
+
+/** Distance (mm) from each point of `a` (every `step`th) to the polyline `b`. */
+function dists(a: Ring, b: Ring, step = 4): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < a.length; i += step) {
+    let m = Infinity;
+    for (let j = 0; j < b.length; j++) {
+      const p = b[j], q = b[(j + 1) % b.length], ex = q[0] - p[0], ey = q[1] - p[1], L2 = ex * ex + ey * ey;
+      const t = L2 > 0 ? Math.min(1, Math.max(0, ((a[i][0] - p[0]) * ex + (a[i][1] - p[1]) * ey) / L2)) : 0;
+      m = Math.min(m, Math.hypot(a[i][0] - p[0] - ex * t, a[i][1] - p[1] - ey * t));
+    }
+    out.push(m / MM);
+  }
+  return out;
+}
+/** SD (mm) of a closed line about its own smoothed course (moving average over `win` mm). */
+function fineSd(r: Ring, win = 3): number {
+  let L = 0;
+  for (let i = 0; i < r.length; i++) L += Math.hypot(r[(i + 1) % r.length][0] - r[i][0], r[(i + 1) % r.length][1] - r[i][1]);
+  const h = Math.max(1, Math.round((win * MM) / (L / r.length) / 2));
+  let s = 0;
+  const n = r.length;
+  for (let i = 0; i < n; i += 3) {
+    let x = 0, y = 0;
+    for (let k = -h; k <= h; k++) {
+      const p = r[(((i + k) % n) + n) % n];
+      x += p[0];
+      y += p[1];
+    }
+    s += ((r[i][0] - x / (2 * h + 1)) ** 2 + (r[i][1] - y / (2 * h + 1)) ** 2) / 2;
+  }
+  return Math.sqrt(s / Math.ceil(n / 3)) / MM;
+}
+const mean = (v: readonly number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+const sd = (v: readonly number[]) => Math.sqrt(mean(v.map((x) => (x - mean(v)) ** 2)));
+const quant = (v: readonly number[], q: number) => [...v].sort((a, b) => a - b)[Math.floor(q * (v.length - 1))];
+
+describe('the second line of a tear', () => {
+  it('runs inside the outline, one ring per ring, with the same winding, and is deterministic', () => {
+    const hole = rect(8, 8).map(([x, y]) => [x + 20 * MM, y + 12 * MM] as [number, number]).reverse();
+    const cut = tornCut([rect(80, 40), hole], ctxOf('cardstock'));
+    const again = tornCut([rect(80, 40), hole], ctxOf('cardstock'));
+    expect(cut.front).toBeDefined();
+    expect(cut.front!.length).toBe(cut.rings.length);
+    expect(again.front).toEqual(cut.front);
+    cut.rings.forEach((r, i) => expect(Math.sign(signedArea(cut.front![i]))).toBe(Math.sign(signedArea(r))));
+    // the skin is smaller than the outline, the hole in the skin is bigger than the hole in the sheet
+    expect(area(cut.front![0])).toBeLessThan(area(cut.rings[0]));
+    expect(area(cut.front![1])).toBeGreaterThan(area(cut.rings[1]));
+  });
+
+  it('band statistics like the real tears: varied, one-sided, hardly ever gone', () => {
+    const all: number[] = [], cv: number[] = [];
+    for (let seed = 1; seed <= 6; seed++) {
+      const cut = tornCut([rect(80, 40)], ctxOf('cardstock', { seed }));
+      const d = dists(cut.rings[0], cut.front![0]);
+      all.push(...d);
+      cv.push(sd(d) / mean(d));
+      if (env.TORN_STATS) console.log(seed, 'band mean', mean(d).toFixed(2), 'cv', (sd(d) / mean(d)).toFixed(2), 'q05', quant(d, 0.05).toFixed(3), 'q50', quant(d, 0.5).toFixed(2), 'max', Math.max(...d).toFixed(2), 'fine SD outline', fineSd(cut.rings[0]).toFixed(3), 'front', fineSd(cut.front![0]).toFixed(3));
+    }
+    expect(mean(all)).toBeGreaterThan(0.35);
+    expect(mean(all)).toBeLessThan(1.1);
+    expect(mean(cv)).toBeGreaterThan(0.4);
+    expect(mean(cv)).toBeLessThan(0.95);
+    // rarely vanishes: under 6 % of the edge shows less than 0.04 mm of core
+    expect(all.filter((v) => v < 0.04).length / all.length).toBeLessThan(0.06);
+  });
+
+  it('takes at most its share of a narrow part: a small letter stroke keeps its print', () => {
+    const cut = tornCut([rect(20, 3)], ctxOf('printer', { featureMm: 3, sizeMm: 20 }));
+    expect(area(cut.front![0]) / area(cut.rings[0])).toBeGreaterThan(0.6);
+    const g = coreGap({ seed: 5, n: 2000, ds: 0.04, coreMm: 1.2, skipMm: 0.07, pulls: [0, 500, 1300], normal: () => [1, 0], side: 0, widthMm: () => 2 });
+    // (a tongue sticks out of the outline: it may add half a share)
+    expect(Math.max(...g.gap)).toBeLessThanOrEqual(1.5 * BAND_WIDTH_SHARE * 2 + 1e-9);
+    expect(Math.min(...g.gap)).toBeGreaterThanOrEqual(0);
+  });
+
+  it('fibre skips close around the ring and have fat tails', () => {
+    const s = fibreSkips(9, 6000, 0.04, 0.075);
+    expect(Math.abs(s[0] - s[5999])).toBeLessThan(0.35);
+    const v = Array.from(s), m = mean(v), q = sd(v);
+    expect(q).toBeGreaterThan(0.08);
+    expect(q).toBeLessThan(0.35);
+    expect(mean(v.map((x) => ((x - m) / q) ** 4))).toBeGreaterThan(2.2);
+  });
+
+  it('grain: across the fibres the edge is more ragged, by the root of the tear ratio; leaving the line is off', () => {
+    expect(raggedness(1, 2.6) / raggedness(0, 2.6)).toBeCloseTo(Math.sqrt(2.6), 6);
+    expect(raggedness(0.5, 1)).toBe(1);
+    expect(grainTurn(0.6, 1)).toBe(0);
+    expect(grainTurn(0.6, 2.8)).toBeGreaterThan(grainTurn(0.6, 1.3));
+    expect(grainTurn(0.3, 2.8)).toBeLessThanOrEqual(0.3);
+    expect(TEAR_LEAVES_LINE).toBe(false);
+  });
+
+  it('is carried in the G field below 0 and never where a flap would be read', () => {
+    const src = treeSource(30, lookFor('torn', 0.5));
+    const cut = cutPiece(src, MM);
+    const p = rasterizePiece(src, cut, MM);
+    let lo = Infinity, hi = -Infinity, seen = 0;
+    for (let i = 0; i < p.width * p.height; i++) {
+      const R = p.fields[i * 4], G = p.fields[i * 4 + 1];
+      lo = Math.min(lo, G);
+      hi = Math.max(hi, G);
+      if (R > 2 && G + TORN_LINE_BIAS < -1) seen++;
+    }
+    expect(hi).toBeLessThanOrEqual(-1);
+    expect(lo).toBeGreaterThanOrEqual(-31);
+    expect(seen).toBeGreaterThan(50); // core: inside the outline, outside the printed skin
+  });
+
+  it.skipIf(!env.TORN_STATS)('time for a 280 mm outline', () => {
+    const t: number[] = [];
+    for (let i = 0; i < 12; i++) {
+      const t0 = performance.now();
+      tornCut([rect(90, 50)], ctxOf('cardstock', { seed: i + 1 }));
+      t.push(performance.now() - t0);
+    }
+    console.log('tornCut 280 mm: median', quant(t, 0.5).toFixed(0), 'ms, best', Math.min(...t).toFixed(0), 'ms');
+  });
+});
