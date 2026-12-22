@@ -8,13 +8,14 @@ import { resolveLook } from '../model/look';
 import type { CraftKind, CraftLayer, Project, Vec2 } from '../model/types';
 import { newId, randomSeed } from '../util/random';
 
-export const CRAFT_KINDS: readonly CraftKind[] = ['cotton', 'button', 'eyes', 'yarn'];
+export const CRAFT_KINDS: readonly CraftKind[] = ['cotton', 'button', 'eyes', 'yarn', 'pin'];
 
 export const CRAFT_DEFAULTS: Record<CraftKind, { name: string; sizeMm: number; color: string; minMm: number; maxMm: number }> = {
   cotton: { name: 'Cotton wool', sizeMm: 26, color: '#f6f5f2', minMm: 8, maxMm: 60 },
   button: { name: 'Button', sizeMm: 13, color: '#c23b33', minMm: 6, maxMm: 30 },
   eyes: { name: 'Googly eyes', sizeMm: 10, color: '#ffffff', minMm: 5, maxMm: 24 },
   yarn: { name: 'Yarn', sizeMm: 2.4, color: '#b3262c', minMm: 1, maxMm: 5 },
+  pin: { name: 'Split pin', sizeMm: 5.5, color: '#c99a3c', minMm: 4, maxMm: 12 },
 };
 
 /** A new craft layer at (x, y) canvas px. `path` is relative to (x, y). */
@@ -56,6 +57,8 @@ export function craftTopMm(craft: CraftKind, sizeMm: number): number {
       return sizeMm * 0.45;
     case 'yarn':
       return sizeMm * 2.4;
+    case 'pin':
+      return sizeMm * 0.14 + 0.2;
   }
 }
 
@@ -129,7 +132,7 @@ const bandMm = (l: CraftLayer): number => (l.craft === 'cotton' ? l.sizeMm * 0.3
 /** Outline rings in layer-local canvas px (scale 1). */
 export function craftRings(project: Project, layer: CraftLayer, pxPerMm: number): Vec2[][] {
   const S = layer.sizeMm * pxPerMm;
-  if (layer.craft === 'button') return [circle(0, 0, S / 2)];
+  if (layer.craft === 'button' || layer.craft === 'pin') return [circle(0, 0, S / 2)];
   if (layer.craft === 'eyes') return eyePair(layer.sizeMm, craftSkill(project, layer), layer.seed >>> 0).map((e) => circle(e.x * pxPerMm, e.y * pxPerMm, e.r * pxPerMm));
   if (layer.path?.length) return [strokeOutline(layer.path, bandMm(layer) * pxPerMm)];
   return [circle(0, 0, S * 0.45)];
@@ -165,5 +168,5 @@ export function hitCraft(project: Project, layer: CraftLayer, pxPerMm: number, x
     if (b.fell) return [a, b].some((e) => near(...at(e), ...at(e), e.r * pxPerMm + tol));
     return near(...at(a), ...at(b), Math.min(a.r, b.r) * pxPerMm + tol) || [a, b].some((e) => near(...at(e), ...at(e), e.r * pxPerMm + tol));
   }
-  return Math.hypot(x, y) <= S * (layer.craft === 'button' ? 0.5 : 0.45) + tol;
+  return Math.hypot(x, y) <= S * (layer.craft === 'button' || layer.craft === 'pin' ? 0.5 : 0.45) + tol;
 }

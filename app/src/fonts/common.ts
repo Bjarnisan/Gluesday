@@ -9,6 +9,7 @@ import type { LookOverrides, PieceDefaults, PieceLook, RGB, TextLayer, Vec2 } fr
 import { retypePaper } from '../model/materials';
 import { withoutDefaultedFields } from '../model/pieceDefaults';
 import { getPaperType } from '../model/papers';
+import { beyondHumanScale } from '../model/skill';
 import { applyMat, boundsOf, normalizeEvenOdd, rasterizeRings, traceMask, translateRings, type Mat, type Rect } from './geom';
 
 /** Ink profile used for optical kerning: per horizontal band min/max ink x (glyph space). */
@@ -95,6 +96,13 @@ export function pieceLook(env: LetterEnv, extra?: LookOverrides): PieceLook {
   if (extra) l = withDefaults(l, extra, env.layer.look, pd);
   return l;
 }
+
+/**
+ * How much of the hand is left in a letter that was drawn on the paper before it was cut: uneven stems and holes, a foot trimmed
+ * askew. 1 up to Master paper artist, 0 at God-like, where the typeface comes out exactly as it was designed. (A font that is
+ * only asked which letters it has gets no card with the question.)
+ */
+export const drawnByHand = (env: LetterEnv): number => ((env.ctx as SourceContext | undefined) ? beyondHumanScale(pieceLook(env).cut.skill) : 1);
 
 /**
  * The layer's paper is cut as a plain silhouette (print mode 'silhouette': nothing printed, the

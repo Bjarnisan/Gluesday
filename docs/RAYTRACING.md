@@ -72,6 +72,11 @@ development server): choosing the mode 4.3 s to the first traced picture and 6.6
 of 1500 x 2100 px 6.7 s and of 3000 x 4200 px 27 s. With the processor at 100 % it was 7.2, 10.2, 1.1, 3.9, 8.3 and 34 s. Until the first
 traced picture Standard's own is shown.
 
+Relief and shine for ink, tape and glue (later the same day) cost about 0.2 s more to compile the shaders (2.9 to 3.15 s), and the first
+switch in a new browser is probably 1-1.5 s slower. The rest is as fast as before. Old and new built app in turns, 4 rounds, the processor at 100 % from other programs, median. Switch in a new browser 9.4 s before and
+10.2 s after to the first picture, 12.1 and 13.6 s to the finished one (the ranges just overlap: 11.3-13.2 and 13.1-14.8 s); a second switch 8.0 and 7.9 s, 11.9 and 11.0 s;
+export of 1500 x 2100 px 8.9 and 8.8 s. Edits varied too much to compare (1.3-7.2 s). On a less busy machine the new version has not been timed.
+
 The mode is loaded when it is chosen. Standard loads as much as before, 3D paper 2 kB more, and both start as fast as without it (built
 app, 5 starts each in turns, median: Standard 1.9 s with and 1.8 s without, 3D paper 3.6 s with and without).
 
@@ -104,7 +109,8 @@ left out); below about 1 is not visible, 5 is plain to see. `scripts/raytrace-re
   rank the modes; they are not the tracer's error.
 - **3D paper is as close to the reference as Ray traced is, by these numbers.** By eye it differs where light goes *through* paper:
   the tissue moon is clearly too dark in it, and right in Ray traced.
-- **Standard is about twice as far off in the shadows.**
+- **Standard was about twice as far off in the shadows** when this was measured. Its shadows have changed since (they now
+  follow the lifted paper, see below) and the comparison has not been run again.
 - The reference draws no tape, glue or print detail; tape and glue are left out of the numbers.
 
 ## What looks better, honestly
@@ -113,9 +119,12 @@ Same card, light from low on the left, pieces glued loosely. Compared with real 
 22 foam-raised card with mats and cut-outs, 16 stacked prints in hard sun).
 
 **Clearly better than Standard**
-- **Shadows belong to the paper.** Standard draws one shadow copy of a piece, shifted by one distance. It floats beside flat parts
-  and is too short at lifted corners. Traced shadows start as a thin dark line where the paper is glued and grow wider and softer
-  where it lifts, as in the photos. This is the biggest single gain.
+- **Shadows come from the real shape.** Standard works each shadow out from a piece's outline and height map
+  (ender/shaders/shadow.ts, ender/shadowMap.ts): it follows the ray to the lamp up to where it meets the lifted sheet,
+  starts at the edge that lies down, gets softer with height, and adds a separate darkening round the edge for the room light.
+  That is one lamp and one fill from outlines, with no light bouncing between the pieces. Traced shadows come from the shape
+  itself, under every lamp and the whole room. (Before 22 December Standard drew one shifted copy of a piece, and the gain was
+  much larger.)
 - Pieces shade each other and the light bounces between them, without tuning.
 - Tape and tissue let the real thing below show through, darker where they lie on dark paper.
 - The card can be tilted, with the same light.
@@ -157,16 +166,15 @@ owner's 15 % limit on uneven light and needs the owner's decision.
 
 No kind of layer is left out. `everyKind.test.ts` checks that each one reaches the tracer, `scripts/raytrace-kinds.mjs` that it shows
 in the picture. What has no shape in the shared 3D scene (clear stickers, the marks of lifted pieces, any new kind) is a flat picture
-made by Standard, with its shadow painted in. Buttons, eyes, yarn and wool have their real shape (`craft.ts`); their finest relief, and the
-way a clear dome bends the light over an eye, are left out. Handwriting and drawing lie on the paper and bend with it, without relief or shine.
+made by Standard, with its shadow painted in. Buttons, eyes, yarn and wool have their real shape (`craft.ts`); the way a clear dome bends the
+light over an eye is left out, and the eye mirrors the lamp but not the window's panes: the traced room is nine smooth numbers.
 
 - **Flat glue, tape and glitter are pictures, not shapes.** (Hot glue, thick white glue and glitter glue are real shapes: tinted by
   their thickness, with a shine; they do not bend the light behind them.) The app's own passes paint the pictures, and the tracer lays them on the card as
-  see-through films. They cast and receive shadows, but the highlights in them are painted for the card's light: they do not move
-  when the card is tilted, and glue ridges throw no shadow.
-- Clear tape and glue look slightly yellow-brown on dark paper.
-- Cotton wool looks harder than it is: no light goes round inside it.
-- Not tested: films in the tilted view, duct and electrical tape.
+  see-through films. They cast and receive shadows, and their highlights are traced, so they move when the card is tilted. Their
+  relief is still painted for the card's light, and glue ridges throw no shadow.
+- The glints of poured glitter and of clear stickers are painted: they stay when the card is tilted.
+- Cotton wool has no real light inside it. Its walls away from the lamp are lit as if they faced up, and its loose fibres shade half as much.
 - On a folded corner the print on its hidden side does not tint the light that comes through.
 - The thin ghost of the back print, and paler paper at grazing angles.
 - The halftone cell size is one value for all pieces.
@@ -181,6 +189,10 @@ way a clear dome bends the light over an eye, are left out. Handwriting and draw
   being refined. One that cannot be traced fails with a message; it never silently becomes a Standard picture.
 - `fromScene3d.ts` turns the shared 3D scene into the tracer's. `paper.ts` takes the 3D paper mode's own numbers and textures,
   `materials.ts` and `surface.ts` add ink, toner, halftone, coating, foil and flakes, `films.ts` adds tape, glue and glitter.
+- A second picture beside a film's colour, its *skin* (`skin.ts`), says which way each point leans, how much it mirrors and how sharply.
+  Ink gets it from its mark map, tape and flat glue from the app's own glue pass (`u_mirror` in `glue/shaders.ts`), craft box things from
+  their pictures. The numbers for ink and glue are shared with 3D paper (`three/render/markLook.ts`).
+- Films can lie at the same height. A ray passes them in the order of their numbers, so none is skipped.
 - Folds show the piece's own colour when the paper is dyed through, and the white back when it is printed.
 - `tracer.ts` and `shaders.ts` trace in short slices (about 28 ms), so the page stays usable. The random numbers are seeded: the
   same card gives the same picture on the same machine, but for a step or two of 255 in about a hundred pixels (the samples are

@@ -103,7 +103,7 @@ function isBackground(it: Item, W: number, H: number): boolean {
 interface Sorted { units: Unit[]; loose: Item[]; followers: Map<Item, Unit> }
 
 /** What moves with what. */
-export function sortPieces(project: Project, outlines: Outlines): Sorted {
+export function sortPieces(project: Project, outlines: Outlines, tied: readonly (readonly ID[])[] = []): Sorted {
   const { widthPx: W, heightPx: H } = project.canvas;
   const gi = groupIndex(project);
   const items: Item[] = [];
@@ -115,8 +115,18 @@ export function sortPieces(project: Project, outlines: Outlines): Sorted {
   });
 
   const byGroup = new Map<ID, Item[]>();
+  const topOf = (id: ID): ID => gi.ancestors(id).at(-1) ?? id;
+  // pieces joined by tape (and their groups) go as one
+  const join = new Map<ID, ID>();
+  const tieRoot = (id: ID): ID => (join.has(id) ? tieRoot(join.get(id)!) : id);
+  for (const set of tied) {
+    for (const id of set.slice(1)) {
+      const a = tieRoot(topOf(set[0])), b = tieRoot(topOf(id));
+      if (a !== b) join.set(b, a);
+    }
+  }
   for (const it of items) {
-    const top = gi.ancestors(it.layer.id).at(-1) ?? it.layer.id;
+    const top = tieRoot(topOf(it.layer.id));
     byGroup.set(top, [...(byGroup.get(top) ?? []), it]);
   }
   const units: Unit[] = [];
@@ -235,6 +245,8 @@ function pickRecipe(level: LevelId, seed: number, has: { hero: boolean; strips: 
 }
 
 export interface ArrangeOptions {
+  /** Sets of layers joined by tape (model/tapeHold.ts): each moves as one. */
+  tied?: readonly (readonly ID[])[];
   seed: number;
   /** The recipe of the arrangement on the card now, so the next one differs. */
   previous?: string;
@@ -249,7 +261,7 @@ export function arrange(project: Project, outlines: Outlines, opts: ArrangeOptio
   const card = { w: W / pxmm, h: H / pxmm };
   const level = opts.level ?? arrangeLevel(project);
   const child = level === 'daycare' || level === 'kindergarten';
-  const { units, loose, followers } = sortPieces(project, outlines);
+  const { units, loose, followers } = sortPieces(project, outlines, opts.tied);
   const none: ArrangeResult = { transforms: new Map(), recipe: null, notes: ['Nothing to arrange: there are no loose or unlocked pieces on the card'] };
   const free = units.filter((u) => !u.fixed);
   if (!free.length) return none;

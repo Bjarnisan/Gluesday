@@ -7,7 +7,7 @@ import type { ProjectStyle, RGB, TapeKind } from '../model/types';
 import { Rng, hashSeed } from '../util/random';
 import { fbm1, noise1 } from './noise';
 import { MAX_WRINKLES, type TapeHand } from './tapeSkill';
-import { kitFor } from '../model/skillTasks';
+import { kitUse } from '../model/skillTasks';
 
 export const TAPE_KIND_ID: Record<TapeKind, number> = { clear: 0, masking: 1, washi: 2, duct: 3, electrical: 4 };
 
@@ -87,7 +87,7 @@ export function tapeSpec(kind: TapeKind, lengthMm: number, widthMm: number, colo
   // duct tape draws its end styles from its own generator, so every other draw of `rng` (angles, lifts,
   // creases, bubbles) stays exactly where it was
   const ductRng = kind === 'duct' ? new Rng(hashSeed(seed, 'tape-duct-end')) : null;
-  const dispenser = !hand || kitFor(hand.skill).tapeDispenser;
+  const dispenser = !hand || kitUse(hand.skill, 'tapeDispenser', seed) >= 0.5;
   const end = (): EndStyle => {
     switch (kind) {
       case 'clear':

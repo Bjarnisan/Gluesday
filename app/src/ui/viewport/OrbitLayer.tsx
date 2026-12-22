@@ -6,6 +6,8 @@
 import { memo, useEffect, useRef } from 'react';
 import { engine } from '../../engine/Engine';
 import { useRenderMode } from '../../state/renderMode';
+import { useStore } from '../../state/store';
+import { needsCandle } from '../../model/candle';
 import { Button } from '../kit';
 import { wheelPixels, wheelZoomFactor } from './wheelZoom';
 
@@ -36,6 +38,7 @@ export const OrbitLayer = memo(function OrbitLayer() {
 
 function OrbitSheet() {
   const ref = useRef<HTMLDivElement>(null);
+  const candle = useStore((s) => needsCandle(s.project));
   const drag = useRef<{ id: number; x: number; y: number } | null>(null);
   useEffect(() => {
     const el = ref.current;
@@ -100,7 +103,7 @@ function OrbitSheet() {
       }}
     >
       <div className="vp-orbit-bar">
-        <span>Drag to tilt the card</span>
+        <span>Drag to tilt the card{candle && '. Candle and windows show straight down only'}</span>
         <Button size="sm" title="Back to the view in which you edit (Esc)" onClick={leave}>
           Straight down
         </Button>

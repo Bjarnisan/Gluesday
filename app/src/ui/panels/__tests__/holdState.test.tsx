@@ -63,7 +63,7 @@ describe('pieceHold', () => {
     expect(tip()).toMatch(/leaves a mark/);
     expect(tip('stuck')).toMatch(/leaves a mark/);
     expect(tip('dry-fit')).toMatch(/leaves no mark/);
-    expect(tip('keeps')).toMatch(/locked/);
+    expect(tip('keeps')).toMatch(/not allowed/);
   });
 });
 
@@ -79,8 +79,8 @@ describe('cardMode', () => {
     p.layers = [shapeWith(p, 'pva'), shapeWith(p, 'pva')];
     expect(cardMode(p, 'select', 'x').id).toBe('stuck');
     p.layers = [shapeWith(p, 'pva'), shapeWith(p, 'none'), shapeWith(p, 'none')];
-    expect(cardMode(p, 'select', 'x')).toMatchObject({ id: 'mixed', text: 'Stuck down: 1 of 3 held' });
-    expect(cardMode({ ...p, editMode: 'dry-fit' }, 'select', 'x')).toMatchObject({ id: 'dry-fit', text: 'Dry fit: pieces move freely' });
+    expect(cardMode(p, 'select', 'x')).toMatchObject({ id: 'mixed', text: '1 of 3 pieces stuck' });
+    expect(cardMode({ ...p, editMode: 'dry-fit' }, 'select', 'x')).toMatchObject({ id: 'dry-fit', text: 'Pieces move freely' });
   });
   it('a glue, glitter or tape tool in hand is Gluing, whatever the pieces are', () => {
     const p = createProject();
@@ -96,7 +96,8 @@ describe('what the owner sees', () => {
     const html = renderToStaticMarkup(<StatusBar />);
     expect(html).toMatch(/data-testid="mode-chip"/);
     expect(html).toContain('pk-mode-dry-fit');
-    expect(html).toContain('Dry fit: nothing stuck, pieces move freely');
+    expect(html).toContain('Nothing stuck yet');
+    expect(html).toContain('Moving a stuck piece:');
   });
   it('the piece panel note shows the picked piece state', () => {
     const p = createProject();

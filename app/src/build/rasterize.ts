@@ -15,9 +15,13 @@
  *  albedo  = FillSpec + margin fill (source / white / paper colour); alpha = subject mask.
  *  version = deterministic content hash.
  */
+import { CREASE_UP } from '../snowflake/geometry';
 import type { BuiltPiece, CutResult, PieceSource, Ring } from './types';
 import type { GlueTypeId, PaperType, PieceLook, Vec2 } from '../model/types';
 import { getInkBleed, getPaperType } from '../model/papers';
+import { MASTER_LEVEL } from '../model/skill';
+import { sheetAlbedo, sheetRelief } from '../papermill/maps';
+import { applyHomePrint, homePrintKind } from './homePrint';
 import { applyWatercolourPrint, inkBleedScale } from './watercolour';
 import { stampCornerLifts } from './cornerLift';
 import { applyMarks } from './marks/media';
@@ -95,6 +99,14 @@ export function rasterizePiece(src: PieceSource, cut: CutResult, pxPerMm: number
   return rasterizeFinish(rasterizeFields(src, cut, pxPerMm, opts), opts.albedoBase);
 }
 
+/**
+ * A careful hand cuts its foam pads down and keeps them under the piece: drop whatever of them sticks out (the glue
+ * map's G and B; the part under the paper, in R, stays). Below Master paper artist the pads may still peep out.
+ */
+export function tuckPads(glue: Uint8ClampedArray): void {
+  for (let k = 0; k < glue.length; k += 4) glue[k + 1] = glue[k + 2] = 0;
+}
+
 /** First half of rasterizePiece: everything but the albedo + version (the worker can overlap the picture drawing with it). */
 export function rasterizeFields(src: PieceSource, cut: CutResult, pxPerMm: number, opts: RasterizeOptions = {}): RasterStage {
   const paper = getPaperType(src.look.paper.type);
@@ -136,8 +148,11 @@ export function rasterizeFields(src: PieceSource, cut: CutResult, pxPerMm: numbe
   const glueArgs: GlueMapArgs & { groupRings?: Ring[][] } = { cut, rectX: ox, rectY: oy, width: w, height: h, look: src.look, paper, pxPerMm: mm, seed: src.seed };
   if (opts.groupRings) glueArgs.groupRings = opts.groupRings;
   const glue = buildGlueMap(glueArgs);
+  if (glue && src.look.glue.type === 'foam-pads' && src.look.cut.skill >= MASTER_LEVEL) tuckPads(glue);
   lap('glue');
   computeLift(fields, glue, w, h, ox, oy, mm, src.look, paper, src.seed, cut);
+  if (src.look.paper.sheet) sheetRelief(src.look.paper.sheet, fields, w, h, ox, oy, mm, src.paperSeed ?? src.seed);
+  if (src.folds) stampFolds(fields, w, h, ox, oy, mm, src.folds);
   lap('lift');
   return { src, cut, paper, rect, fields, glue, pxPerMm };
 }
@@ -155,6 +170,7 @@ export function rasterizeFinish(st: RasterStage, albedoBase?: Uint8ClampedArray)
   };
   // ---- albedo
   const albedo = buildAlbedo(src, paper, w, h, ox, oy, albedoBase, st.pxPerMm);
+  if (src.folds) shadeFolds(albedo, w, h, ox, oy, st.pxPerMm, src.folds);
   lap('albedo');
 
   const rings: Ring[] = cut.rings.map((r) => r.map(([x, y]) => [x + src.originX, y + src.originY] as Vec2));
@@ -179,6 +195,72 @@ export function rasterizeFinish(st: RasterStage, albedoBase?: Uint8ClampedArray)
     version,
   };
 }
+/**
+ * The folds of an opened-out sheet: the paper rises from each valley to each mountain crease, more the further from the
+ * middle (flat facets, so the light catches them differently), with a faint line in every crease.
+ */
+/**
+ * The same facets in the colour of the paper, faintly: the lamp alone shows a few degrees of lean too little to see across
+ * the card (in any renderer), and a folded sheet never looks one even tone.
+ */
+function shadeFolds(rgba: Uint8ClampedArray, w: number, h: number, ox: number, oy: number, mm: number, folds: NonNullable<PieceSource['folds']>): void {
+  const sector = Math.PI / 6;
+  for (let j = 0; j < h; j++) {
+    const y = oy + j + 0.5 - folds.y;
+    for (let i = 0; i < w; i++) {
+      const k = (j * w + i) * 4;
+      if (!rgba[k + 3]) continue;
+      const x = ox + i + 0.5 - folds.x;
+      const r = Math.hypot(x, y);
+      let a = Math.atan2(y, x) / sector;
+      if (a < 0) a += 12;
+      const s = Math.floor(a) % 12, t = a - Math.floor(a);
+      // one facet lighter, the next darker; more where the fold runs across the light from the upper left
+      const tone = (n: number) => (n % 2 ? 1 : -1) * (0.026 + 0.022 * Math.abs(Math.sin((n + 0.5) * sector - Math.PI / 4)));
+      // (the two meet softly over a millimetre)
+      const off = r * Math.min(t, 1 - t) * sector;
+      const blend = Math.max(0, 0.5 - off / mm);
+      const near = t < 0.5 ? s + 11 : s + 1;
+      const v = (tone(s) * (1 - blend) + tone(near % 12) * blend) * Math.min(1, r / (3 * mm));
+      for (let c = 0; c < 3; c++) rgba[k + c] = v > 0 ? rgba[k + c] + (255 - rgba[k + c]) * v * 1.6 : rgba[k + c] * (1 + v);
+    }
+  }
+}
+/** How far a mountain crease stands above the valleys beside it (lift units; one is about 2.5 mm): the facets lean 5 to 10 degrees. */
+const FOLD_PLEAT = 0.5;
+function stampFolds(F: Float32Array, w: number, h: number, ox: number, oy: number, mm: number, folds: NonNullable<PieceSource['folds']>): void {
+  const sector = Math.PI / 6;
+  const lineW = 0.6 * mm, flank = 5 * mm;
+  for (let j = 0; j < h; j++) {
+    const y = oy + j + 0.5 - folds.y;
+    for (let i = 0; i < w; i++) {
+      const k = (j * w + i) * 4;
+      if (F[k] < -2) continue;
+      const x = ox + i + 0.5 - folds.x;
+      const r = Math.hypot(x, y);
+      let a = Math.atan2(y, x) / sector;
+      if (a < 0) a += 12;
+      const s = Math.floor(a) % 12, t = a - Math.floor(a);
+      // the crease it is nearest to: a little ridge (folded up) or furrow (folded down) with a flank on each side. Both
+      // neighbours count, or there would be a step half way between them near the middle of the sheet
+      const near = CREASE_UP[t < 0.5 ? s : (s + 1) % 12];
+      const d = r * Math.sin(Math.min(t, 1 - t) * sector);
+      let ridge = 0;
+      for (let n = 0; n < 2; n++) {
+        const off = r * Math.sin((n ? 1 - t : t) * sector);
+        if (off < flank) ridge += (1 - off / flank) ** 2 * (CREASE_UP[(s + n) % 12] ? 1 : -1);
+      }
+      ridge = Math.max(-1, Math.min(1, ridge)) * Math.min(1, r / (8 * mm));
+      // the sheet does not lie flat again: it stays pleated, every twelfth a flat facet leaning against its neighbours
+      // (mountain and valley in turn), so that the lamp finds them even from across the card
+      const rise = s % 2 ? t : 1 - t;
+      const pleat = FOLD_PLEAT * rise * Math.min(1, r / (10 * mm));
+      F[k + 3] = Math.min(1, F[k + 3] + folds.lift * 0.2 * (1 + ridge) + pleat);
+      if (d < lineW) F[k + 2] = Math.max(F[k + 2], (near ? 0.06 : 0.085) * (1 - d / lineW) * Math.min(1, r / (4 * mm)));
+    }
+  }
+}
+
 /** Offset of the torn front line in the G field (shaders/piece.ts TORN_LINE_BIAS is the same number): keeps G below 0. */
 export const TORN_LINE_BIAS = 24;
 const TORN_LINE_MIN = -7, TORN_LINE_MAX = 23;
@@ -668,8 +750,10 @@ function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, o
   const look = src.look;
   const paperColor = look.paper.tint ?? paper.baseColor;
   const data = base ?? drawFillBase(src, paper, w, h, ox, oy);
+  // handmade paper: a coloured fill becomes the sheet itself; a picture or print lies on it
+  if (look.paper.sheet && pxPerMm) sheetAlbedo(look.paper.sheet, data, w, h, ox, oy, pxPerMm, src.paperSeed ?? src.seed, src.fill.kind === 'color');
   if (pxPerMm && typeof OffscreenCanvas !== 'undefined') {
-    paintOnWatercolour(src, paper, data, w, h, ox, oy, pxPerMm);
+    if (!paintOnWatercolour(src, paper, data, w, h, ox, oy, pxPerMm)) printAtHome(src, paper, data, w, h, ox, oy, pxPerMm);
     // drawn over the print or the painting, so not in drawFillBase either: the painter would repaint the strokes
     const marks = src.look.paper.marks;
     if (marks) applyMarks(data, w, h, ox + src.originX, oy + src.originY, pxPerMm, paper, src.paperSeed ?? src.seed, src.key, src.grainAngle ?? 0, marks);
@@ -722,20 +806,30 @@ function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, o
 
 /**
  * Pictures and colours on absorbent paper are painted (build/watercolour.ts); papers without a row there stay untouched. Runs
- * here and not in drawFillBase because the painter needs the cut-out mask, which the split build does not send along.
+ * here and not in drawFillBase because the painter needs the cut-out mask, which the split build does not send along. True = painted.
  */
-function paintOnWatercolour(src: PieceSource, paper: PaperType, data: Uint8ClampedArray, w: number, h: number, ox: number, oy: number, pxPerMm: number): void {
+function paintOnWatercolour(src: PieceSource, paper: PaperType, data: Uint8ClampedArray, w: number, h: number, ox: number, oy: number, pxPerMm: number): boolean {
   const bleed = getInkBleed(paper.id);
   const look = src.look.paper, mode = look.printMode;
   // look.paper.inkBleed: undefined / 0.5 = the designed look, 0 = crisp (untouched), 1 = twice as much water
   const ink = inkBleedScale(look.inkBleed);
-  if (!bleed || !(ink > 0) || look.clearFilm === true || mode === 'none' || mode === 'silhouette') return;
+  if (!bleed || !(ink > 0) || look.clearFilm === true || mode === 'none' || mode === 'silhouette') return false;
   applyWatercolourPrint(data, w, h, ox, oy, pxPerMm, src.paperSeed ?? src.seed, hexRgb(look.tint ?? paper.baseColor), { ...bleed, amount: bleed.amount * ink }, {
     skill: src.look.cut.skill,
     uniform: src.fill.kind === 'color',
     mask: src.mask,
     subject: src.subject,
   });
+  return true;
+}
+
+/** A picture off a home printer: how badly it came out is the maker's skill (model/materials.ts printFaults). */
+function printAtHome(src: PieceSource, paper: PaperType, data: Uint8ClampedArray, w: number, h: number, ox: number, oy: number, pxPerMm: number): void {
+  const look = src.look.paper;
+  if (!look.printFaults || src.fill.kind !== 'image' || look.clearFilm === true) return;
+  const mode = look.printMode === 'auto' ? paper.defaultPrint : look.printMode;
+  const kind = homePrintKind(mode === 'auto' ? 'inkjet' : mode);
+  if (kind) applyHomePrint(data, w, h, ox, oy, pxPerMm, src.paperSeed ?? src.seed, hexRgb(look.tint ?? paper.baseColor), look.printFaults, kind);
 }
 
 /** The piece's fill (picture / colour / printed) drawn over its texture rect, RGBA, before margin fill + alpha. */
@@ -806,7 +900,7 @@ function contentVersion(src: PieceSource, cut: CutResult, w: number, h: number, 
   let hh = 0x811c9dc5 | 0;
   const words: number[] = [w, h, ox, oy, pad, src.seed | 0];
   if (src.paperSeed !== undefined) words.push(src.paperSeed | 0);
-  const str = src.key + JSON.stringify(src.look) + src.elevationMm;
+  const str = src.key + JSON.stringify(src.look) + src.elevationMm + (src.folds ? JSON.stringify(src.folds) : '');
   for (let i = 0; i < str.length; i++) words.push(str.charCodeAt(i));
   const q = (v: number) => Math.round(v * 64) | 0;
   for (const r of cut.rings) {

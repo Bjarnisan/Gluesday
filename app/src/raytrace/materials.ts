@@ -1,7 +1,10 @@
 /** What a sheet of the 3D scene is made of, for the tracer: its three materials and the picture printed on its face. */
 import { fbm2D } from '../geometry/noise';
+import { isOpaqueSheet } from '../model/papers';
 import { resolvePrintMode } from '../render/Renderer';
 import { paperPbr, type PaperPbr } from '../three/material/params';
+import { TAPE_T } from '../model/transmission';
+import type { TapeKind } from '../model/types';
 import { TOOTH_CELLS } from '../three/material/textures';
 import type { Sheet3D } from '../three/scene3d';
 import { paperDetailOf } from './paper';
@@ -9,8 +12,6 @@ import type { RtMaterial, RtPrint, RtTexture, V3 } from './scene';
 
 const v3 = (a: readonly number[]): V3 => [a[0], a[1], a[2]];
 const dec = (v: number): number => (v <= 10.31 ? v / 3294.6 : Math.pow((v / 255 + 0.055) / 1.055, 2.4));
-/** One-way transmittance of a tape: crepe paper, rice paper, films. */
-const TAPE_T: Record<string, number> = { masking: 0.4, washi: 0.45, clear: 0.85, duct: 0.03, electrical: 0.01 };
 const enc = (v: number): number => Math.round(255 * Math.min(1, Math.max(0, v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055)));
 
 /** How much of a foil is mirror, and how much deeper its crumples are drawn than in the 3D paper mode. */
@@ -88,10 +89,12 @@ export interface SheetLook {
   face: RtTexture | null;
 }
 
-export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; tape?: ReadonlyMap<string, string> }): SheetLook {
+export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; tape?: ReadonlyMap<string, string> }, onPads = false): SheetLook {
   const m = s.material;
+  // light from under a raised piece, blocked where a foam pad is, would draw the pads on its face: opaque paper lets none through
+  const dense = onPads && isOpaqueSheet(m.paper, m.thicknessMm);
   if (s.kind === 'tape') {
-    const t = TAPE_T[o.tape?.get(s.layerId ?? '') ?? 'masking'] ?? 0.4;
+    const t = TAPE_T[(o.tape?.get(s.layerId ?? '') ?? 'masking') as TapeKind] ?? 0.4;
     const crepe = paperPbr({ ...m.paper, fiberStrength: 0.3 });
     const tape: RtMaterial = { color: v3(m.faceColor), transmit: t, thicknessMm: m.thicknessMm, roughness: Math.max(0.1, 0.6 - 0.6 * m.gloss), f0: 0.04, tooth: 0, netColor: true, paper: m.gloss > 0.3 ? undefined : paperDetailOf(crepe, m.seed) };
     return { front: tape, back: tape, wall: tape, face: null };
@@ -113,7 +116,7 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
       coat: coated ? { sigmaUm: p.coatSigmaUm, alpha: p.coatRoughness ** 2, peelSlope: p.peelSlope, peelTileMm: TOOTH_CELLS * p.peelMm } : undefined,
       flakeMm: p.flakeMm,
       ...(p.flakeMm > 0 ? { metal: GLITTER_METAL } : {}),
-      transmit: side === 'wall' ? 0 : p.transmittance,
+      transmit: side === 'wall' || dense ? 0 : p.transmittance,
       paper,
     };
   };

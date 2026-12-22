@@ -30,6 +30,16 @@ describe('cutFilm', () => {
     expect(cutFilm(new Uint8Array(400), 10, 10)).toBeNull();
   });
 
+  it('keeps what only mirrors, and cuts the skin as the paint', () => {
+    const skin = new Uint8Array(200 * 100 * 4);
+    skin.set([188, 188, 90, 40], 4 * (70 * 200 + 120));
+    const f = cutFilm(picture(200, 100, 50, 20, 90, 60), 200, 100, skin)!;
+    expect(f.crop).toEqual([49 / 200, 19 / 100, 73 / 200, 53 / 100]);
+    expect([f.skin!.width, f.skin!.height]).toEqual([f.tex.width, f.tex.height]);
+    const at = 4 * ((70 - 19) * 73 + 120 - 49);
+    expect(Array.from(f.skin!.data.subarray(at, at + 4))).toEqual([188, 188, 90, 40]);
+  });
+
   it('drops the triangles without paint and no others', () => {
     const f = cutFilm(picture(256, 256, 10, 10, 60, 60), 256, 256)!;
     expect(f.cells).toHaveLength(FILM_CELLS ** 2);

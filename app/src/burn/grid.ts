@@ -1,0 +1,383 @@
+/**
+ * The user's own card laid out on the fire's grid: what lies where, stacked how high, of which paper; and after the
+ * fire, what that means for the card and each layer (model/burn.ts maps, shrunk tape, spread glue). No DOM.
+ */
+import { decodeBurn, emptyGrid, encodeBurn, mirrorBurn, sampleBurn, type BurnMap } from '../model/burn';
+import { groupIndex } from '../model/groups';
+import { openPage, pageContent, type PageId } from '../model/pages';
+import { getPaperType } from '../model/papers';
+import { pxPerMm } from '../model/units';
+import { mat3Apply, mat3Invert, mat3Mul, mat3Translate, type Mat3 } from '../render/glkit';
+import { tapeOutline, tapePose } from '../glue/tapePose';
+import { pointInRing } from '../geometry/polygon';
+import type { BuiltLayer } from '../build/types';
+import type { Layer, PaperType, Project } from '../model/types';
+import { HOLE_F, LEVELS, MAT, Sim, incombustible } from './sim';
+
+/** What the engine knows about a layer's shape (engine/Engine.ts builder.latest and layerMatrix). */
+export interface Shapes {
+  built(layer: Layer): BuiltLayer | undefined;
+  matrix(layer: Layer, built: BuiltLayer | undefined): Mat3;
+}
+
+export interface CardGrid {
+  project: Project;
+  sim: Sim;
+  /** One cell in mm and in canvas px. */
+  cellMm: number;
+  cellPx: number;
+  /** Stacking level (1..3) of each visible layer; the card is 0. */
+  level: Map<string, number>;
+  /** The cells each paper or tape layer covers. */
+  foot: Map<string, number[]>;
+}
+
+export function materialOf(p: PaperType): number {
+  if (p.metallic) return MAT.foil;
+  if (p.id === 'tissue' || p.id === 'vellum') return MAT.tissue;
+  if (p.thicknessMm >= 0.25) return MAT.card;
+  return p.dyedThrough ? MAT.construction : MAT.paper;
+}
+
+/** How fast a sheet of this thickness burns beside the usual one of its kind. */
+export function rateOf(mat: number, thicknessMm: number): number {
+  const usual = mat === MAT.card ? 0.3 : mat === MAT.construction ? 0.22 : mat === MAT.tissue ? 0.04 : 0.1;
+  return Math.min(1.5, Math.max(0.4, Math.sqrt(usual / Math.max(0.02, thicknessMm))));
+}
+
+/** The cells of one layer: `core` on the paper, `rim` within a millimetre of it. */
+function footprint(layer: Layer, shapes: Shapes, project: Project, w: number, h: number, cellPx: number) {
+  const out = new Map<number, { core: boolean; mat: number; rate: number }>();
+  const k = pxPerMm(project.canvas.dpi);
+  const scan = (xs: number[], ys: number[], at: (x: number, y: number, i: number) => void): void => {
+    const i0 = Math.max(0, Math.floor(Math.min(...xs) / cellPx) - 2), i1 = Math.min(w - 1, Math.ceil(Math.max(...xs) / cellPx) + 2);
+    const j0 = Math.max(0, Math.floor(Math.min(...ys) / cellPx) - 2), j1 = Math.min(h - 1, Math.ceil(Math.max(...ys) / cellPx) + 2);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) at((i + 0.5) * cellPx, (j + 0.5) * cellPx, j * w + i);
+  };
+  if (layer.kind === 'tape') {
+    const m = shapes.matrix(layer, undefined);
+    const ring = tapeOutline(tapePose(layer), layer.lengthMm, layer.widthMm).map(([x, y]) => mat3Apply(m, x * k, y * k));
+    scan(ring.map((p) => p[0]), ring.map((p) => p[1]), (x, y, i) => {
+      if (pointInRing(x, y, ring)) out.set(i, { core: true, mat: MAT.tape, rate: 1 });
+    });
+    return out;
+  }
+  const built = shapes.built(layer);
+  if (!built) return out;
+  const lm = shapes.matrix(layer, built);
+  if (layer.kind === 'craft') {
+    // cotton wool goes up at once, wool smoulders, buttons and eyes only melt and blacken
+    const sp = built.craft;
+    if (!sp) return out;
+    const mat = layer.craft === 'cotton' ? MAT.tissue : layer.craft === 'yarn' ? MAT.construction : MAT.plastic;
+    const inv = mat3Invert(mat3Mul(lm, mat3Translate(sp.x0, sp.y0)));
+    const c = [[0, 0], [sp.w, 0], [0, sp.h], [sp.w, sp.h]].map(([x, y]) => mat3Apply(lm, sp.x0 + x, sp.y0 + y));
+    scan(c.map((q) => q[0]), c.map((q) => q[1]), (x, y, i) => {
+      const [u, v] = mat3Apply(inv, x, y);
+      const a = Math.floor(u), b = Math.floor(v);
+      if (a >= 0 && b >= 0 && a < sp.w && b < sp.h && sp.alb[4 * (b * sp.w + a) + 3] > 127) out.set(i, { core: true, mat, rate: 1 });
+    });
+    return out;
+  }
+  for (const p of built.pieces) {
+    if (p.ink) continue;
+    const m = mat3Mul(lm, mat3Translate(p.x, p.y));
+    const inv = mat3Invert(m);
+    const mat = materialOf(p.paper), rate = rateOf(mat, p.look.paper.thicknessMm ?? p.paper.thicknessMm);
+    const c = [mat3Apply(m, 0, 0), mat3Apply(m, p.width, 0), mat3Apply(m, 0, p.height), mat3Apply(m, p.width, p.height)];
+    scan(c.map((q) => q[0]), c.map((q) => q[1]), (x, y, i) => {
+      const [u, v] = mat3Apply(inv, x, y);
+      const a = Math.floor(u), b = Math.floor(v);
+      if (a < 0 || b < 0 || a >= p.width || b >= p.height) return;
+      const sd = p.fields[4 * (b * p.width + a)];
+      if (sd < -0.9 * k) return;
+      const had = out.get(i);
+      if (!had?.core) out.set(i, { core: sd > 0, mat, rate });
+    });
+  }
+  return out;
+}
+
+export function buildGrid(project: Project, shapes: Shapes): CardGrid {
+  const k = pxPerMm(project.canvas.dpi);
+  const wMm = project.canvas.widthPx / k, hMm = project.canvas.heightPx / k;
+  const cellMm = Math.max(0.5, Math.sqrt((wMm * hMm) / 90000));
+  const cellPx = cellMm * k;
+  const w = Math.ceil(wMm / cellMm), h = Math.ceil(hMm / cellMm);
+  const sim = new Sim(w, h, cellMm);
+  const cardPaper = getPaperType(project.background.paper.type);
+  const cardMat = materialOf(cardPaper);
+  sim.mat[0].fill(cardMat);
+  sim.rate[0].fill(rateOf(cardMat, project.background.paper.thicknessMm ?? cardPaper.thicknessMm));
+  const old = project.burn ? decodeBurn(project.burn) : null;
+  const load = (l: number, i: number, scorch: number, gone: number, melt: number): void => {
+    if (gone > 0.5) sim.f[l][i] = 0;
+    if (incombustible(sim.mat[l][i])) sim.Tmax[i] = Math.max(sim.Tmax[i], scorch / 1.3 + (sim.mat[l][i] === MAT.foil ? 0.12 : 0.18));
+    else sim.c[l][i] = Math.max(sim.c[l][i], Math.min(1, scorch / 0.85));
+    sim.melt[i] = Math.max(sim.melt[i], melt);
+  };
+  if (old)
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < w; i++) {
+        const x = (i + 0.5) * cellPx, y = (j + 0.5) * cellPx;
+        load(0, j * w + i, sampleBurn(old, old.scorch, x, y), sampleBurn(old, old.gone, x, y), sampleBurn(old, old.melt, x, y));
+      }
+
+  const level = new Map<string, number>();
+  const foot = new Map<string, number[]>();
+  const top = new Uint8Array(w * h);
+  const gi = groupIndex(project);
+  for (const layer of project.layers) {
+    if (!gi.visible(layer)) continue;
+    const cells = layer.kind === 'tape' || layer.kind === 'image' || layer.kind === 'text' || layer.kind === 'shape' || layer.kind === 'craft' ? footprint(layer, shapes, project, w, h, cellPx) : null;
+    if (!cells?.size) continue;
+    let under = 0;
+    for (const [i, c] of cells) if (c.core && top[i] > under) under = top[i];
+    const l = Math.min(LEVELS - 1, under + 1);
+    level.set(layer.id, l);
+    foot.set(layer.id, [...cells.keys()]);
+    const burn = layer.burn ? decodeBurn(layer.burn) : null;
+    const inv = burn ? mat3Invert(shapes.matrix(layer, undefined)) : null;
+    for (const [i, c] of cells) {
+      if (c.core) top[i] = Math.max(top[i], l);
+      else if (sim.mat[l][i]) continue;
+      sim.mat[l][i] = c.mat;
+      sim.rate[l][i] = c.rate;
+      if (burn && inv) {
+        const [x, y] = mat3Apply(inv, ((i % w) + 0.5) * cellPx, (Math.floor(i / w) + 0.5) * cellPx);
+        load(l, i, sampleBurn(burn, burn.scorch, x, y), sampleBurn(burn, burn.gone, x, y), sampleBurn(burn, burn.melt, x, y));
+      }
+    }
+  }
+  return { project, sim, cellMm, cellPx, level, foot };
+}
+
+/** How brown a spot of a level is; the card stays cleaner under what was glued on it. */
+export function scorchAt(g: CardGrid, l: number, i: number): number {
+  const s = g.sim.scorch(l, i);
+  if (l === 0) for (let k = 1; k < LEVELS; k++) if (g.sim.mat[k][i] && !incombustible(g.sim.mat[k][i])) return s * 0.6;
+  return s;
+}
+
+export const goneAt = (sim: Sim, l: number, i: number): number => (sim.mat[l][i] ? Math.min(1, Math.max(0, (1 - sim.f[l][i]) * 1.5 - 0.25)) : 0);
+
+/** How much of the card itself is burnt right through, 0..1. */
+export const cardGone = (sim: Sim): number => sim.cardGone();
+
+/** A map made from `read` over a box of `w` x `h` cells, never less than what was there; null = nothing new. */
+function mapOf(
+  old: BurnMap | undefined,
+  x0: number, y0: number, cell: number, w: number, h: number,
+  read: (x: number, y: number) => [number, number, number],
+): BurnMap | null {
+  const g = emptyGrid(x0, y0, cell, w, h);
+  const was = old ? decodeBurn(old) : null;
+  let fresh = false;
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++) {
+      const x = x0 + (i + 0.5) * cell, y = y0 + (j + 0.5) * cell;
+      const k = j * w + i;
+      const now = read(x, y);
+      [g.scorch, g.gone, g.melt].forEach((ch, c) => {
+        const before = was ? Math.round(sampleBurn(was, c === 0 ? was.scorch : c === 1 ? was.gone : was.melt, x, y) * 255) : 0;
+        const v = Math.round(now[c] * 255);
+        if (v > before + 14) fresh = true;
+        // (coarse steps: smaller files, and no visible banding in brown paper)
+        ch[k] = Math.max(before, v < 10 ? 0 : v > 246 ? 255 : v & ~3);
+      });
+    }
+  return fresh ? encodeBurn(g) : null;
+}
+
+export interface LayerChange {
+  id: string;
+  burn?: BurnMap;
+  remove?: boolean;
+  /** Tape: the shrunk strip. */
+  tape?: { lengthMm: number; widthMm: number; color: string };
+  /** Hot glue and other smears: run and spread, and gone where the paper under them is. */
+  strokes?: { points: [number, number][]; widthMm: number }[];
+}
+
+export interface BurnResult {
+  card?: BurnMap;
+  layers: LayerChange[];
+  /** The other face of the same sheet (a card that opens). */
+  back?: { page: PageId; burn: BurnMap };
+}
+
+const BACK: Record<'side' | 'top', Record<PageId, PageId>> = {
+  side: { front: 'inside-left', 'inside-left': 'front', 'inside-right': 'back', back: 'inside-right' },
+  top: { front: 'inside-right', 'inside-right': 'front', 'inside-left': 'back', back: 'inside-left' },
+};
+
+function darker(hex: string, t: number): string {
+  const n = parseInt(hex.slice(1, 7), 16);
+  const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v, i) => Math.round(v * (1 - t * [0.45, 0.65, 0.78][i])));
+  return `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** What the fire on `g` changes on the card. */
+export function burnResult(g: CardGrid, shapes: Shapes): BurnResult {
+  const { project, sim, cellPx } = g;
+  const { w, h } = sim;
+  const k = pxPerMm(project.canvas.dpi);
+  const cellAt = (x: number, y: number): number => {
+    const i = Math.floor(x / cellPx), j = Math.floor(y / cellPx);
+    return i < 0 || j < 0 || i >= w || j >= h ? -1 : j * w + i;
+  };
+  const stateAt = (l: number, i: number): [number, number, number] => (i < 0 || !sim.mat[l][i] ? [0, 0, 0] : [scorchAt(g, l, i), goneAt(sim, l, i), sim.melt[i]]);
+  const topAt = (i: number): number => {
+    for (let l = LEVELS - 1; l > 0; l--) if (i >= 0 && sim.mat[l][i]) return l;
+    return 0;
+  };
+  const out: BurnResult = { layers: [] };
+  // one cell wider than the card all round: a map is read as unburnt beyond its own edge, which would leave a thread of
+  // paper along the card's edge where the fire took it all
+  const card = mapOf(project.burn, -cellPx, -cellPx, cellPx, w + 2, h + 2, (x, y) => {
+    const i = Math.min(w - 1, Math.max(0, Math.floor(x / cellPx))), j = Math.min(h - 1, Math.max(0, Math.floor(y / cellPx)));
+    return stateAt(0, j * w + i);
+  });
+  if (card) out.card = card;
+
+  const gi = groupIndex(project);
+  for (const layer of project.layers) {
+    if (!gi.visible(layer) || layer.kind === 'glitter') continue;
+    const l = g.level.get(layer.id);
+    const cells = g.foot.get(layer.id);
+    if (cells && l !== undefined) {
+      const gone = cells.reduce((n, i) => n + (sim.f[l][i] <= 0 ? 1 : 0), 0) / cells.length;
+      if (gone > 0.92) {
+        out.layers.push({ id: layer.id, remove: true });
+        continue;
+      }
+    }
+    // a pin or a button holds on to paper: with none left under it, it drops off (it never hangs over a hole)
+    if (layer.kind === 'craft' && cells && l !== undefined && incombustible(sim.mat[l][cells[0]])) {
+      // (looked for round about it: its own head shields the dot of paper right under it)
+      let cx = 0, cy = 0, r = 0;
+      for (const c of cells) (cx += c % w), (cy += Math.floor(c / w));
+      (cx /= cells.length), (cy /= cells.length);
+      for (const c of cells) r = Math.max(r, Math.hypot((c % w) - cx, Math.floor(c / w) - cy));
+      let held = 0, was = 0;
+      for (let a = 0; a < 16; a++) {
+        const x = Math.round(cx + Math.cos((a * Math.PI) / 8) * (r + 3)), y = Math.round(cy + Math.sin((a * Math.PI) / 8) * (r + 3));
+        if (x < 0 || y < 0 || x >= w || y >= h) continue;
+        const paper = (k: number): boolean => k !== l && !!sim.mat[k][y * w + x] && !incombustible(sim.mat[k][y * w + x]);
+        if (sim.mat.some((_, k) => paper(k))) was++;
+        if (sim.mat.some((_, k) => paper(k) && sim.f[k][y * w + x] >= HOLE_F)) held++;
+      }
+      if (was && held < 0.35 * was) {
+        out.layers.push({ id: layer.id, remove: true });
+        continue;
+      }
+    }
+    if (layer.kind === 'tape') {
+      if (!cells) continue;
+      let heat = 0;
+      for (const i of cells) heat += Math.min(1, Math.max(0, (sim.Tmax[i] - 0.2) * 2));
+      heat /= cells.length;
+      if (heat > 0.04) {
+        out.layers.push({ id: layer.id, tape: { lengthMm: layer.lengthMm * (1 - 0.45 * heat), widthMm: layer.widthMm * (1 - 0.15 * heat), color: darker(layer.color, Math.min(0.8, heat * 0.9)) } });
+      }
+      continue;
+    }
+    const m = shapes.matrix(layer, undefined);
+    if (layer.kind === 'glue') {
+      let changed = false;
+      const strokes: { points: [number, number][]; widthMm: number }[] = [];
+      for (const s of layer.strokes) {
+        let melt = 0;
+        const at = s.points.map((p) => cellAt(...mat3Apply(m, p[0], p[1])));
+        for (const i of at) if (i >= 0) melt = Math.max(melt, sim.melt[i]);
+        // half the bead: where the paper is gone that far round, the glue went with it
+        const r = s.widthMm * 0.45 * k;
+        const lost = ([x, y]: readonly number[]): boolean => {
+          // hot glue is tough: it stays, browned and bubbled
+          if (layer.glue === 'hot-glue') return false;
+          const [cx, cy] = mat3Apply(m, x, y);
+          return [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].some(([dx, dy]) => {
+            const i = cellAt(cx + dx, cy + dy);
+            return i >= 0 && sim.f[0][i] <= 0 && topAt(i) === 0;
+          });
+        };
+        let run: [number, number][] = [];
+        const flush = (): void => {
+          if (!run.length) return;
+          // it sags: the bead runs out a little flatter and wider, down the card
+          strokes.push({ points: run.map((p) => [p[0], p[1] + melt * 0.8 * k]), widthMm: s.widthMm * (1 + 0.25 * melt) });
+          run = [];
+        };
+        s.points.forEach((p) => {
+          if (lost(p)) {
+            changed = true;
+            flush();
+          } else run.push([p[0], p[1]]);
+        });
+        flush();
+        if (melt > 0.15) changed = true;
+      }
+      if (changed) out.layers.push(strokes.length ? { id: layer.id, strokes } : { id: layer.id, remove: true });
+      continue;
+    }
+    // paper, handwriting, craft box: a map in the layer's own coordinates
+    const built = shapes.built(layer);
+    if (!built) continue;
+    const full = shapes.matrix(layer, built);
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    const boxes = built.craft ? [{ x: built.craft.x0, y: built.craft.y0, width: built.craft.w, height: built.craft.h }] : built.pieces;
+    for (const p of boxes) {
+      x0 = Math.min(x0, p.x / built.buildScale);
+      y0 = Math.min(y0, p.y / built.buildScale);
+      x1 = Math.max(x1, (p.x + p.width) / built.buildScale);
+      y1 = Math.max(y1, (p.y + p.height) / built.buildScale);
+    }
+    if (!(x1 > x0) || !full) continue;
+    // canvas px per local unit
+    const s = Math.sqrt(Math.abs(m[0] * m[4] - m[1] * m[3])) || 1;
+    const cell = cellPx / s;
+    const burn = mapOf(layer.burn, x0, y0, cell, Math.min(2000, Math.ceil((x1 - x0) / cell)), Math.min(2000, Math.ceil((y1 - y0) / cell)), (x, y) => {
+      const i = cellAt(...mat3Apply(m, x, y));
+      // beyond the paper's own outline lies what was smeared out round it (glue): that goes where what it lies on goes
+      let k = l ?? topAt(i);
+      while (k > 0 && i >= 0 && !sim.mat[k][i]) k--;
+      return stateAt(k, i);
+    });
+    if (burn) out.layers.push({ id: layer.id, burn });
+  }
+
+  if (project.opening && out.card) {
+    const page = BACK[project.opening.fold][openPage(project)];
+    const axis = project.opening.fold === 'side' ? 'x' : 'y';
+    const mirrored = mirrorBurn(out.card, axis === 'x' ? project.canvas.widthPx : project.canvas.heightPx, axis);
+    const was = pageContent(project, page).burn;
+    const a = decodeBurn(mirrored);
+    out.back = {
+      page,
+      burn: was
+        ? (mapOf(was, a.x0, a.y0, a.cell, a.w, a.h, (x, y) => [sampleBurn(a, a.scorch, x, y), sampleBurn(a, a.gone, x, y), sampleBurn(a, a.melt, x, y)]) ?? was)
+        : mirrored,
+    };
+  }
+  return out;
+}
+
+/** Writes a result into a draft of the project (one undo step: the caller's updateProject). */
+export function writeBurn(d: Project, r: BurnResult): void {
+  if (r.card) d.burn = r.card;
+  if (r.back && d.opening) {
+    const content = pageContent(d, r.back.page);
+    d.opening.parked[r.back.page] = { ...content, burn: r.back.burn };
+  }
+  const by = new Map(r.layers.map((c) => [c.id, c]));
+  d.layers = d.layers.filter((l) => !by.get(l.id)?.remove);
+  for (const l of d.layers) {
+    const c = by.get(l.id);
+    if (!c) continue;
+    if (c.burn) l.burn = c.burn;
+    if (c.tape && l.kind === 'tape') Object.assign(l, c.tape);
+    if (c.strokes && l.kind === 'glue') l.strokes = c.strokes;
+  }
+}
+
+export const changesAnything = (r: BurnResult): boolean => !!r.card || r.layers.length > 0;

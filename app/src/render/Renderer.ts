@@ -17,8 +17,11 @@ import type { GluePassApi, LightInfo, PassContext, PieceGpu, RenderInput, Render
 import { GLKit, RenderTarget, mat3Invert, mat3Mul, mat3Scale, mat3Translate, mat3Apply, type Mat3, type Program } from './glkit';
 import type { BuiltPiece } from '../build/types';
 import type { CutToolId, PaperParams, PaperType, PrintModeId, Project, TapeKind } from '../model/types';
-import { getPaperSurface, getPaperType, thinPaperSeeThrough, toothOf } from '../model/papers';
+import { getPaperSurface, getPaperType, sheetTransmittance, thinPaperSeeThrough, toothOf } from '../model/papers';
 import { framingOf, pictureRect } from '../model/cardFraming';
+import { candleCode } from '../candle/load';
+import { STEADY, type Flame } from '../candle/flame';
+import type { CandlePass } from '../candle/pass';
 import { paperGrainAngle } from './paperGrainAngle';
 import { InkPass } from './inkPass';
 import { GLUE_TRANSLUCENCY, PATTERN_ID, PATTERN_SHAPE, PRINT_ID, TOOL_ID, clamp, hash01, hexToRgb, marginFillRgb, matRot, matScale } from './util';
@@ -32,6 +35,7 @@ import { bladeLip, bladeSharpnessFor } from '../cut/scale';
 import { SHADOW_FS, SHADOW_VS } from './shaders/shadow';
 import { LIT_FS, TABLE_FS, TABLE_LIT_FS, TABLE_VS } from './shaders/surface';
 import { CARD_LIFT_MM, tablePlacement } from './tablePlace';
+import { tapePressedTop } from './tapePress';
 import { DESK_FS, DESK_UNIFORMS, DESK_VS } from './shaders/desk';
 import { deskCaptureFor, deskFrameUniforms, deskLightFor, surfaceForView } from './deskPass';
 import { isWorkingView } from '../engine/workingView';
@@ -73,6 +77,10 @@ import { beyondHumanScale, ladderToResearch } from '../model/skill';
 import { styleDefaultOf } from '../model/pieceDefaults';
 import { printRegistrationScale, thicknessFor } from './thickness';
 import { drawPeels } from './peelDraw';
+import { BurnCardPass } from './burnCard';
+import { hasHoles } from '../model/burn';
+import { creaseRuns, CreasePass, type CreaseFrame } from './creaseDraw';
+import { creaseEpoch } from '../crumple/maps';
 
 /** The card's own edge and handling skill, a LADDER value (model/skill.ts): .475 = research .7, the pre-ladder look. */
 const CARD_EDGE_SKILL = 0.475;
@@ -201,6 +209,8 @@ export interface Frame {
   info?: SceneInfo;
   /** Key of the capture that produced `out` from that scene. */
   capKey?: string | null;
+  /** The candle flame acc was lit with. */
+  flame?: Flame;
 }
 
 /** Draw counters (harness / gates: a capture-only edit must not re-render the scene). */
@@ -256,9 +266,8 @@ function sceneMaxH(input: RenderInput, cardThick: number): number {
  * opaque) and blurs it (T >= 0.25).
  */
 function sheetOptics(paper: PaperType, pp: PaperParams, print: Exclude<PrintModeId, 'auto'>) {
-  const s = Renderer.debugFlags.noSss ? { T: 0, ellMm: 0, wrap: 0, edgeGlow: 0 } : getPaperSurface(paper.id).sss;
-  const thick = pp.thicknessMm ?? paper.thicknessMm;
-  const T = s.T > 0 ? 1 / (1 + (1 / s.T - 1) * (thick / paper.thicknessMm)) : 0;
+  const s = Renderer.debugFlags.noSss ? { ellMm: 0, wrap: 0, edgeGlow: 0 } : getPaperSurface(paper.id).sss;
+  const T = Renderer.debugFlags.noSss ? 0 : sheetTransmittance(paper, pp.thicknessMm);
   const dyed = print === 'none' || print === 'posterize' || print === 'silhouette';
   const pKM = Math.min(12, 0.6 + 0.45 * (1 / Math.max(T, 0.02) - 1));
   return { T, p: dyed ? Math.min(2.5, pKM) : pKM, dyed, transmit: T >= TRANSMIT_MIN_T, blur: T >= 0.25, ellMm: s.ellMm, wrap: s.wrap, edgeGlow: s.edgeGlow };
@@ -291,6 +300,8 @@ export class Renderer {
   static debugFlags: { noSss: boolean; maxTile: number; captureMask: boolean; presentParts: 'both' | 'desk' | 'card' | 'cardWhite'; viewReach0: boolean; viewMarginMax: number | null; viewSnapOffset: number; viewPanDraftOff: boolean; viewReachShort: number; viewRingFull: boolean } = { noSss: false, maxTile: 0, captureMask: false, presentParts: 'both', viewReach0: false, viewMarginMax: null, viewSnapOffset: 0, viewPanDraftOff: false, viewReachShort: 1, viewRingFull: false };
   /** Tiles of the last renderToPixels (frame px) and its apron (harness `tiles` scene, seam checks). */
   lastExport: { tiles: Tile[]; apronPx: number; alignPx: number; width: number; height: number } | null = null;
+  /** present() shows the bare desk: the card is in the air (crumple/show). Never touches an export. */
+  cardAway = false;
   readonly kit: GLKit;
   protected cache: PieceCache;
   protected noise: WebGLTexture;
@@ -304,6 +315,9 @@ export class Renderer {
   protected wearTexture: WebGLTexture | null = null;
   /** Baked peel marks of the card (render/peelBake.ts), by key of project.peels + card size; null key = none. */
   protected peelTex: { key: string; tex: WebGLTexture } | null = null;
+  private burnPass: BurnCardPass | null = null;
+  /** The creases of a crumpled card (render/creaseDraw.ts); null until a card has any. */
+  private creases: CreasePass | null = null;
   /** Per-piece handling-mark uniforms (BuiltPiece objects are replaced on rebuild: never stale). */
   protected impCache = new WeakMap<BuiltPiece, { k: string; u: ImperfUniforms }>();
   /** Pending warmUp() (null: never started). */
@@ -688,7 +702,33 @@ export class Renderer {
     return f;
   }
 
+  /** The candle flame at this moment; pictures and prints use the steady one. */
+  flame: Flame = STEADY;
+  protected candlePass: CandlePass | null = null;
+
+  /** One picture of the scene: what the render mode draws, then the windows and the candle over it (candle/pass.ts). */
+  protected sceneAndCandle(input: RenderInput, reg: Region, f: Frame): SceneInfo {
+    const info = this.drawScene(input, reg, f);
+    const c = input.candle;
+    const code = c ? candleCode() : null;
+    if (c && code) {
+      this.candlePass ??= new code.CandlePass({ kit: this.kit, cache: this.cache, float: this.floatTargets, noise: () => this.noise, picture: (i) => this.bgTexture(i.backgroundImage), creases: (p) => (this.creases ??= new CreasePass(this.kit, this.floatTargets)).sheet(p), burn: (p) => p.burn ? (this.burnPass ??= new BurnCardPass(this.kit)).mask(p.burn, p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4, !!getPaperType(p.background.paper.type).metallic) : null });
+      this.candlePass.after(input, c, reg, f, info.lightDir, this.flame);
+      f.flame = this.flame;
+    }
+    if (!c?.lit) this.candlePass?.rest();
+    return info;
+  }
+
+  /** The flame moved and nothing else did: only the light is drawn again. True = f.acc is new. */
+  protected relight(input: RenderInput, reg: Region, f: Frame): boolean {
+    if (!input.candle?.lit || !this.candlePass || f.flame === this.flame) return false;
+    f.flame = this.flame;
+    return this.candlePass.relight(input, input.candle, reg, f, this.flame);
+  }
+
   protected disposeFrame(f: Frame): void {
+    this.candlePass?.drop(f.acc);
     this.liveFrames.delete(f);
     this.kit.gl.deleteFramebuffer(f.hw);
     f.acc.dispose();
@@ -758,11 +798,11 @@ export class Renderer {
         let sceneRan = false;
         if (!f.info || !f.sceneKey || !sameKey(sk, f.sceneKey)) {
           this.standInDrawn = false;
-          f.info = this.drawScene(input, reg, f);
+          f.info = this.sceneAndCandle(input, reg, f);
           f.sceneKey = sk;
           f.capKey = null;
           sceneRan = true;
-        }
+        } else if (this.relight(input, reg, f)) f.capKey = null;
         const u = this.uniformsFor(input, reg, f.info);
         const marks = this.marksFor(input);
         const marksOn = marks.data.length > 0 && this.idleReady([MARKS_PROGRAM]);
@@ -1037,11 +1077,11 @@ export class Renderer {
       let sceneRan = false;
       if (!f.info || !f.sceneKey || !sameKey(sk, f.sceneKey)) {
         this.standInDrawn = false;
-        f.info = this.drawScene(input, r, f);
+        f.info = this.sceneAndCandle(input, r, f);
         f.sceneKey = sk;
         f.capKey = null;
         sceneRan = true;
-      }
+      } else if (this.relight(input, r, f)) f.capKey = null;
       const u = this.uniformsFor(input, r, f.info);
       const marks = this.marksFor(input);
       const marksOn = marks.data.length > 0 && this.idleReady([MARKS_PROGRAM]);
@@ -1226,6 +1266,11 @@ export class Renderer {
         spec, zoom: view.zoom, panX, panY, dpr: view.dpr, vpW: W, vpH: H, canvas: project.canvas,
         frameRect: fr as [number, number, number, number], tableInRender: showTable, light: deskLightFor(li), capture,
       });
+      // (a rectangle turned inside out lies infinitely far away from everything: no hole, no shadow; its middle stays, for the lamp)
+      if (this.cardAway) {
+        const [x0, y0, x1, y1] = u.u_cardRect as readonly number[];
+        u.u_cardRect = [x1 + 1e4, y1 + 1e4, x0 - 1e4, y0 - 1e4];
+      }
       const d = this.prog('render-desk').use();
       for (const { name, type } of DESK_UNIFORMS) {
         const v = u[name];
@@ -1238,7 +1283,8 @@ export class Renderer {
       gl.clearColor(0.24, 0.22, 0.2, 1);
       gl.clear(gl.COLOR_BUFFER_BIT);
     }
-    if (parts === 'desk') return;
+    if (input.candle?.lit && !this.cardAway) this.candlePass?.desk([W, H], view, project, input.candle.light, this.flame);
+    if (parts === 'desk' || this.cardAway) return;
     // (2) the CARD composite over it: premultiplied (rgb x coverage, coverage), so the card interior is the frame's own pixel
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -1393,7 +1439,7 @@ export class Renderer {
    * the same region (gate G2). `u` = the capture uniforms when the caller already computed them.
    */
   protected renderRegion(input: RenderInput, reg: Region, f: Frame, glow: GlowSource, marks: { data: Float32Array; key: string } | null, info?: SceneInfo, u?: ReturnType<Renderer['uniformsFor']>): SceneInfo {
-    const si = info ?? this.drawScene(input, reg, f);
+    const si = info ?? this.sceneAndCandle(input, reg, f);
     this.runCapture(input, reg, f, si, glow, u);
     if (marks && marks.data.length > 0 && !Renderer.debugFlags.captureMask) this.optical().marks(f.out, marks.data, marks.key, marksMap(reg));
     return si;
@@ -1452,7 +1498,7 @@ export class Renderer {
     const { fullW, fullH, sx, sy, padW, padH } = glowPrepassDims(rect, gScale);
     const f = frameOf(padW, padH);
     const reg: Region = { cx0: rect[0], cy0: rect[1], cx1: rect[0] + padW / sx, cy1: rect[1] + padH / sy, w: padW, h: padH, scale: sx, tileX: 0, tileY: 0, fullW, fullH };
-    const info = this.drawScene(input, reg, f);
+    const info = this.sceneAndCandle(input, reg, f);
     const u = this.uniformsFor(input, reg, info);
     const seed = captureSeed(input.project, renderedCapture(input.project));
     return this.optical().buildGlow({ acc: f.acc, w: padW, h: padH, tileX: 0, tileY: 0, fullW, fullH, seed }, u, exportW, exportH);
@@ -1491,6 +1537,8 @@ export class Renderer {
 
   dispose(): void {
     const gl = this.kit.gl;
+    this.candlePass?.dispose();
+    this.candlePass = null;
     this.cache.dispose();
     this.craftPass?.dispose();
     this.craftPass = null;
@@ -1509,6 +1557,10 @@ export class Renderer {
     if (this.wearTexture) gl.deleteTexture(this.wearTexture);
     if (this.peelTex) gl.deleteTexture(this.peelTex.tex);
     this.peelTex = null;
+    this.burnPass?.dispose();
+    this.burnPass = null;
+    this.creases?.rest();
+    this.creases = null;
     if (this.osdTex) gl.deleteTexture(this.osdTex.tex);
     this.osdTex = null;
     this.paperTexture = null;
@@ -1537,13 +1589,51 @@ export class Renderer {
     const k: unknown[] = [
       p.id, p.styleId, p.canvas, p.background, p.lighting,
       finishSceneKey(p.finish), captureSceneKey(p.canvas, p.finish, rc), lightRoleKey(lightRoleOf(p)), rc.mode === 'scanner', layoutOf(p).frameRect.join(','),
-      input.style, input.backgroundImage, scale, input.layers.length, glitterEpoch(), p.peels,
+      input.style, input.backgroundImage, scale, input.layers.length, glitterEpoch(), p.peels, p.burn, input.underImage,
     ];
+    if (p.crease) k.push(p.crease, creaseEpoch(), p.opening?.open);
     for (const rl of input.layers) {
       k.push(rl.layer, rl.built, rl.baseHeightMm, rl.elevationMm);
       for (let i = 0; i < 9; i++) k.push(rl.layerMatrix[i]);
     }
+    const c = input.candle;
+    if (c) {
+      k.push(c.lit, c.light, c.print, candleCode(), c.windows.length);
+      for (const w of c.windows) k.push(w.at, w.tissue, w.rl.layer, w.rl.built, ...w.rl.layerMatrix);
+      for (const rl of c.behind) k.push(rl.layer, rl.built, ...rl.layerMatrix);
+    }
     return k;
+  }
+
+  /** What draws the creases of a crumpled card, called before each layer and after the last; null for every other card. */
+  private creasesFor(project: Project, input: RenderInput, f: Frame, view: Mat3, pxPerMm: number, rig: RigGpu, restore: () => void): ((next: number) => void) | null {
+    if (!project.crease) {
+      if (this.creases) this.creases.rest();
+      this.creases = null;
+      return null;
+    }
+    const pass = (this.creases ??= new CreasePass(this.kit, this.floatTargets));
+    const runs = creaseRuns(project.crease.at, input.layers.map((rl) => rl.layer));
+    const frame: CreaseFrame = {
+      project, view, pxPerMm,
+      heights: f.hread.textures[0],
+      size: [f.w, f.h],
+      cardH: project.background.paper.thicknessMm ?? getPaperType(project.background.paper.type).thicknessMm,
+      setRig: (p) => this.setRig(p, rig),
+      copyHeights: (to) => this.copyHeight(f, null, to),
+    };
+    return (next) => {
+      for (const run of runs) {
+        if (run.from === next) pass.note(frame);
+        if (run.after !== next - 1) continue;
+        restore();
+        this.cardScissor();
+        this.copyHeight(f, null);
+        this.cardScissor();
+        pass.draw(frame, run);
+        restore();
+      }
+    };
   }
 
   protected bgTexture(bmp: ImageBitmap | null): { tex: WebGLTexture; w: number; h: number } | null {
@@ -1807,15 +1897,16 @@ export class Renderer {
     }
     f.acc.bindDrawBuffers([true, false]);
 
-    // ---- table
-    if (showTable) {
+    // ---- table (also under a hole burnt through the card: without a table in the picture, the cutting mat lies there)
+    const burntThrough = hasHoles(project.burn);
+    if (showTable || burntThrough) {
       const place = tablePlacement(project.id, W / pxPerMm, H / pxPerMm);
       const tp = this.prog('render-table');
       tp.use()
         .tex('u_noise', this.noise)
         .mat3('u_view', view)
         .f('u_rect', reg.cx0, reg.cy0, reg.cx1, reg.cy1)
-        .i('u_surface', SURFACE_ID[bgp.surface] ?? 1)
+        .i('u_surface', SURFACE_ID[showTable ? bgp.surface : 'cutting-mat'] ?? 1)
         .f('u_cardSize', W, H)
         .f('u_pxPerMm', pxPerMm)
         .f('u_scale', scale)
@@ -1858,9 +1949,11 @@ export class Renderer {
     {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      if (burntThrough) (this.burnPass ??= new BurnCardPass(kit)).keepUnder(f.acc);
       const img = this.bgTexture(input.backgroundImage);
       let print = resolvePrintMode(bgp.paper, cardPaper);
-      if (!img) print = 'none';
+      // (a card of handmade paper: the sheet lies on it as it is, nothing was printed)
+      if (!img || (!bgp.imageAssetId && bgp.paper.sheetId)) print = 'none';
       else if (print === 'none') print = 'photo';
       const cp = this.pieceFor(cardPaper, print, false, pieceProg);
       let imgMap: [number, number, number, number] = [0, 0, 1, 1];
@@ -1961,6 +2054,17 @@ export class Renderer {
         width: W, height: H, pxPerMm, view, base: img ? hexToRgb(bgp.paper.tint ?? cardPaper.baseColor) : bgc,
         core: hexToRgb(cardPaper.coreColor), dyedThrough: cardPaper.dyedThrough, light: light.dir, image: img ? img.tex : null, imgMap,
       }, dummy);
+      // what fire left on the card (render/burnCard.ts)
+      if (project.burn) {
+        try {
+          (this.burnPass ??= new BurnCardPass(kit)).draw(project.burn, {
+            view, widthPx: W, heightPx: H, pxPerMm, foil: !!cardPaper.metallic, light: light.dir, inside: input.underImage ?? null,
+          });
+        } catch (e) {
+          console.error('burn marks failed', e);
+          gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        }
+      }
     }
     this.copyHeight(f, null);
 
@@ -2027,14 +2131,17 @@ export class Renderer {
         drawnOn.set(on.id, list);
       }
 
-    for (const rl of input.layers) {
+    const creases = this.creasesFor(project, input, f, view, pxPerMm, rig, restore);
+    for (let i = 0; i < input.layers.length; i++) {
+      const rl = input.layers[i];
+      creases?.(i);
       const layer = rl.layer;
       // glitter slice (docs/GLITTER.md 1.10): poured glitter draws like glue (scissored to the card, no height)
       if (layer.kind === 'tape' || layer.kind === 'glue' || layer.kind === 'glitter') {
         try {
           restore();
           if (layer.kind === 'tape') {
-            this.glue.drawTapeLayer(ctx, layer, rl);
+            this.glue.drawTapeLayer(ctx, layer, rl, tapePressedTop(input.layers, rl, cardThick, pxPerMm));
             // the strip is a new, fully lit surface (clear tape is not: the shadows below show through it)
             if (layer.tape !== 'clear' && (layer.opacity ?? 1) > 0.5) this.markLit(f, view, rl, layer.lengthMm * pxPerMm, layer.widthMm * pxPerMm);
           } else if (layer.kind === 'glitter') {
@@ -2088,12 +2195,14 @@ export class Renderer {
         this.drawPiece(ctx, f, reg, rl, piece, shadowProg, pieceProg, light, cam, cardThick, restore);
       }
       // what was drawn on this layer goes where it goes (its base matrix: the layer's, without the build scale)
-      for (const ink of drawnOn.get(rl.layer.id) ?? []) {
+      // (lettering that has let go comes in several parts, Engine.looseLetters: once, after the last)
+      for (const ink of input.layers[i + 1]?.layer === rl.layer ? [] : (drawnOn.get(rl.layer.id) ?? [])) {
         const { m } = ink.piece.ink!.on!;
         const toHost = mat3Mul(mat3Mul(rl.layerMatrix, mat3Scale(rl.built.buildScale, rl.built.buildScale)), Float32Array.from(m));
         drawInk(ink.piece, mat3Mul(mat3Mul(toHost, mat3Scale(1 / ink.scale, 1 / ink.scale)), mat3Translate(ink.piece.x, ink.piece.y)), ink.opacity);
       }
     }
+    creases?.(input.layers.length);
     try {
       restore();
       this.cardScissor();
@@ -2236,7 +2345,7 @@ export class Renderer {
       const y0 = b.r0 * ss - b.apron;
       const cy0 = r[1] + y0 / scaleY;
       const reg: Region = { cx0: r[0], cy0, cx1: r[0] + sw / scaleX, cy1: cy0 + fh / scaleY, w: sw, h: fh, scale: scaleX, tileX: 0, tileY: y0, fullW: sw, fullH: nH * ss };
-      const bi = this.drawScene(input, reg, F);
+      const bi = this.sceneAndCandle(input, reg, F);
       info ??= bi;
       ns.downsample(F.acc, b, ss);
     }
@@ -2375,7 +2484,7 @@ export class Renderer {
     const { project, style } = ctx;
     const pxPerMm = ctx.pxPerMm;
     // shadow coverage border: wide enough for the penumbra of a piece ~40 mm above what it shades
-    const tex = this.cache.get(piece, Math.min(320, Math.ceil(12 * pxPerMm)));
+    const tex = this.cache.get(piece, Math.min(320, Math.ceil(12 * pxPerMm)), (2.4 + 4 * piece.paper.stiffness) * pxPerMm * (rl.built?.buildScale ?? 1)); // (bend: as in 3D paper)
     const m = mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y));
     const gpu: PieceGpu = { albedo: tex.albedo, fields: tex.fields, glue: tex.glue, matrix: m, width: piece.width, height: piece.height };
     const look = piece.look;
@@ -2425,6 +2534,7 @@ export class Renderer {
     // 2. shadow (one per shadow slot; translucent casters let their filtered light through: casterT)
     const softMul = castShadowSoftTrim(style.shadowSoftness);
     const maxDh = top + LIFT_MM;
+    const liftMm = LIFT_MM * (0.7 + 0.3 * (1 - paper.stiffness)); // (as the piece itself is drawn, below)
     const strength = castShadowStrength(style.shadowStrength, opacity);
     // the edge shadow (docs/EDGE_OCCLUSION.md): its own setting, independent of the cast shadow's strength
     const edgeK = this.edgeStrength(project) * opacity;
@@ -2484,7 +2594,8 @@ export class Renderer {
         .f('u_pieceScale', ps)
         .f('u_pxPerMm', pxPerMm)
         .f('u_casterH', top)
-        .f('u_liftMm', LIFT_MM)
+        .f('u_liftMm', liftMm)
+        .f('u_liftTop', 1.01 * liftMm * tex.liftTop)
         .f('u_strength', strength)
         .f('u_softMul', softMul)
         .f('u_edgeK', edgeK)
@@ -2596,7 +2707,7 @@ export class Renderer {
       .f('u_padShow', tex.glue ? foamPadShow(look, paper) : 0)
       .f('u_hotShow', tex.glue ? hotGlueShow(look, paper) : 0)
       .f('u_feather', tex.glue ? inkFeatherShow(look, paper) : 0)
-      .f('u_ageTint', tex.glue ? adhesiveAgeTint(look) : 0)
+      .f('u_ageTint', tex.glue ? adhesiveAgeTint(look, paper) : 0)
       .f('u_bubble', tex.glue ? pressBubbleShow(look) : 0)
       .f('u_foilWarp', tex.glue ? hotGlueFoilWarp(look, paper) : 0)
       .f('u_gCurl', tex.glue ? glitterGlueCurl(look, paper) : 0)
@@ -2716,13 +2827,13 @@ export class Renderer {
     f.acc.bindDrawBuffers([true, false]);
   }
 
-  protected copyHeight(f: Frame, box: [number, number, number, number] | null): void {
+  protected copyHeight(f: Frame, box: [number, number, number, number] | null, to: WebGLFramebuffer = f.hread.fbo): void {
     const gl = this.kit.gl;
     const [x0, y0, x1, y1] = box ?? [0, 0, f.w, f.h];
     gl.disable(gl.SCISSOR_TEST);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, f.acc.fbo);
     gl.readBuffer(gl.COLOR_ATTACHMENT1);
-    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, f.hread.fbo);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to);
     gl.blitFramebuffer(x0, y0, x1, y1, x0, y0, x1, y1, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     gl.readBuffer(gl.COLOR_ATTACHMENT0);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);

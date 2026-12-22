@@ -12,6 +12,7 @@ import { type GLKit, type Mat3, type Program, mat3Apply, mat3Invert, mat3Mul, ma
 import type { BuiltPiece } from '../build/types';
 import type { GlitterLayer, GlueLayer, GlueTypeId, TapeLayer } from '../model/types';
 import { GLITTER_PROGRAM, createGlitterPass } from '../glitter/render/glitterPass';
+import { charTexture } from '../burn/charTex';
 import { GLITTER_SLOTS_FS, GLITTER_SLOTS_VS } from '../glitter/render/shaders';
 import { getPaperType } from '../model/papers';
 import { resolveLook } from '../model/look';
@@ -312,6 +313,7 @@ export function createGluePass(kit: GLKit): GluePass {
     spec: TapeSpec,
     reach: number,
     tpmm: number,
+    top: number,
   ): { tex: WebGLTexture; grid: [number, number, number]; n: [number, number] } | null {
     if (!kit.colorBufferFloat) return null;
     const [x0, y0, x1, y1] = q;
@@ -334,6 +336,7 @@ export function createGluePass(kit: GLKit): GluePass {
       .mat3('u_mm2t', mm2t)
       .f('u_targetSize', W, H)
       .f('u_grid', x0, y0, cell)
+      .f('u_top', top)
       .f('u_half', Math.max(0.5, spec.lengthMm / 2 - 0.6), Math.max(0.3, spec.widthMm / 2 - 0.25));
     kit.drawQuad();
     const jfa = timed('program glue-tent-jfa', () => kit.program('glue-tent-jfa', COPY_VS, TENT_JFA_FS));
@@ -426,7 +429,8 @@ export function createGluePass(kit: GLKit): GluePass {
 
   function restore(ctx: PassContext) {
     ctx.target.bindDrawBuffers([true, false]);
-    gl.enable(gl.BLEND);
+    if (ctx.mirror === 'map') gl.disable(gl.BLEND);
+    else gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   }
 
@@ -445,7 +449,8 @@ export function createGluePass(kit: GLKit): GluePass {
       .f('u_amb', li.ambient)
       .f('u_int', li.intensity)
       .f('u_soft', li.softness)
-      .f('u_lnorm', lightNorm(li));
+      .f('u_lnorm', lightNorm(li))
+      .f('u_mirror', ctx.mirror === 'map' ? 2 : ctx.mirror === 'none' ? 1 : 0);
     const c = ctx.camera ?? camera(ctx);
     p.f('u_cam', c[0], c[1], c[2]);
     // the room environment, for the glossy hot glue only (declared in hotGlueShader.ts): u_envOn 0 keeps the old look
@@ -538,6 +543,8 @@ export function createGluePass(kit: GLKit): GluePass {
       .f('u_glitter', gc[0], gc[1], gc[2])
       .f('u_holo', glit.holo)
       .f('u_opacity', o.opacity ?? 1);
+    const char = charTexture(gl, ctx.project.burn);
+    p.tex('u_char', char.tex).f('u_charRect', ...char.rect);
     setMat2(p, 'u_rot', normRot(m2));
     setMat2(p, 'u_t2t', t2t);
     setLight(p, ctx);
@@ -549,7 +556,7 @@ export function createGluePass(kit: GLKit): GluePass {
    * `reach` (mm) > 0 drapes the tape over big height steps with the tent field (costs ~8 tiny
    * passes); 0 uses a cheap local ring (fine for tape over flat-glued paper).
    */
-  function drawTape(ctx: PassContext, spec: TapeSpec, m: Mat3, opacity = 1, reach = 0, part: [number, number, number] = [0, 0, 0]) {
+  function drawTape(ctx: PassContext, spec: TapeSpec, m: Mat3, opacity = 1, reach = 0, part: [number, number, number] = [0, 0, 0], pressedTop = Infinity) {
     const ring = tapeRing(ctx);
     // room for the shadow of tape spanning a step (offset ~ step height / tan(light elevation)), and for the edge-shadow ring
     // (reach EDGE_AO_REACH_MM at most: the same margin as a piece's shadow quad)
@@ -574,7 +581,7 @@ export function createGluePass(kit: GLKit): GluePass {
     const hp = Math.ceil(1.6 * tpmm) + 2;
     const [W, H] = ctx.targetSize;
     const ht = heightFor(ctx, [Math.max(0, box[0] - hp), Math.max(0, box[1] - hp), Math.min(W, box[2] + hp), Math.min(H, box[3] + hp)]);
-    const tent = ht.has && reach > 0 ? buildTent(ctx, ht.tex, m, [x0, y0, x1, y1], spec, reach, tpmm) : null;
+    const tent = ht.has && reach > 0 ? buildTent(ctx, ht.tex, m, [x0, y0, x1, y1], spec, reach, tpmm, Math.min(pressedTop, 1e4)) : null;
     grab(ctx, box);
     const col = hexToRgb(spec.color);
     const col2 = hexToRgb(spec.color2);
@@ -600,6 +607,7 @@ export function createGluePass(kit: GLKit): GluePass {
       .f('u_longOn', longEdges ? 1 : 0)
       .f('u_longSides', longEdges?.edges[0] ? 1 : 0, longEdges?.edges[1] ? 1 : 0)
       .f('u_hasHeight', ht.has)
+      .f('u_top', Math.min(pressedTop, 1e4))
       .f('u_targetSize', ctx.targetSize[0], ctx.targetSize[1])
       .f('u_tpmm', tpmm)
       .f('u_pxPerMm', ctx.pxPerMm)
@@ -646,7 +654,7 @@ export function createGluePass(kit: GLKit): GluePass {
 
   function drawSeam(ctx: PassContext, top: StripFrame, under: StripFrame, kind: TapeSpec['kind'], skill: number, m: Mat3, opacity: number) {
     const ov = tapeOverlap(top, under, kind, { skill });
-    if (!ov.polygon.length) return;
+    if (!ov.polygon.length || ctx.mirror === 'map') return;
     const hw = top.widthMm / 2, hl = top.lengthMm / 2;
     const corners: [number, number][] = [mat3Apply(m, -hl, -hw), mat3Apply(m, hl, -hw), mat3Apply(m, -hl, hw), mat3Apply(m, hl, hw)];
     if (!targetBox(ctx, corners, 2)) return;
@@ -989,7 +997,7 @@ export function createGluePass(kit: GLKit): GluePass {
       }
     },
 
-    drawTapeLayer(ctx: PassContext, layer: TapeLayer, rl: RenderLayer) {
+    drawTapeLayer(ctx: PassContext, layer: TapeLayer, rl: RenderLayer, pressedTop = Infinity) {
       enter();
       try {
         const lift = layer.look.glue?.lift ?? 0.3;
@@ -999,7 +1007,7 @@ export function createGluePass(kit: GLKit): GluePass {
         const pose = tapePose(layer);
         for (const q of tapeParts(pose, spec.widthMm)) {
           const side = pose?.pinch?.side ?? 0;
-          drawTape(ctx, spec, mat3Mul(flat, q.m), layer.opacity, TENT_REACH_LAYER, [q.x, q.keep, side]);
+          drawTape(ctx, spec, mat3Mul(flat, q.m), layer.opacity, TENT_REACH_LAYER, [q.x, q.keep, side], pressedTop);
         }
         const m = mat3Mul(flat, tapeParts(pose, spec.widthMm)[0].m);
         // a tape strip laid across an earlier tape layer of this frame: the doubled film is denser (tapeSeam). Frames in mm of this render.

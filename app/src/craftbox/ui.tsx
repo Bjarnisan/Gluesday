@@ -7,6 +7,8 @@ import { editLayers } from '../ui/panels/layerOps';
 import { mm } from '../ui/panels/format';
 import type { CraftKind, CraftLayer } from '../model/types';
 import { CRAFT_DEFAULTS, CRAFT_KINDS } from './model';
+import { MECH_NAMES } from '../mech/tag';
+import { MECH_HINTS, MECH_READY, addMoving } from '../mech/menu';
 import './craftbox.css';
 
 export const CRAFT_HINTS: Record<CraftKind, string> = {
@@ -14,15 +16,17 @@ export const CRAFT_HINTS: Record<CraftKind, string> = {
   button: 'Click where the button goes.',
   eyes: 'Click where the pair of eyes goes.',
   yarn: 'Drag to lay yarn along your line.',
+  pin: 'Click where the split pin goes through the paper.',
 };
 
-const SIZE_LABEL: Record<CraftKind, string> = { cotton: 'Width of the tuft', button: 'Button size', eyes: 'Size of each eye', yarn: 'Thickness' };
+const SIZE_LABEL: Record<CraftKind, string> = { cotton: 'Width of the tuft', button: 'Button size', eyes: 'Size of each eye', yarn: 'Thickness', pin: 'Size of the head' };
 
 const SWATCHES: Record<CraftKind, string[]> = {
   cotton: ['#f6f5f2', '#f4c9d2', '#c5dcf0', '#f4e3a1', '#c9e3bd'],
   button: ['#c23b33', '#ece8de', '#e6dcc2', '#2f5f9e', '#2f6b45', '#e0a526', '#222226', '#8a5a36'],
   eyes: [],
   yarn: ['#b3262c', '#2f6b45', '#d0a63a', '#ece8de', '#2f5f9e', '#8a5a36', '#222226'],
+  pin: ['#c99a3c', '#b9bcc0', '#b3262c', '#2f6b45', '#2f5f9e', '#ece8de'],
 };
 
 function Colour(props: { craft: CraftKind; value: string; onChange: (c: string) => void }) {
@@ -68,6 +72,15 @@ export function CraftFlyout() {
             <Button key={k} className="cb-thing" active={craft === k} title={CRAFT_HINTS[k]} onClick={() => set({ craftKind: k })}>
               <Icon name={k} size={34} />
               <span>{CRAFT_DEFAULTS[k].name}</span>
+            </Button>
+          ))}
+        </div>
+        <div className="pp-sub">Parts that move</div>
+        <div className="cb-things cb-moves">
+          {MECH_READY.map((k) => (
+            <Button key={k} className="cb-thing" title={MECH_HINTS[k]} onClick={() => void addMoving(k)}>
+              <Icon name={k} size={34} />
+              <span>{MECH_NAMES[k]}</span>
             </Button>
           ))}
         </div>

@@ -8,6 +8,7 @@
  *    shader programs (Renderer.warmUp, non-blocking), `building` = layers waiting for a build.
  *    While warming no frames are rendered (a render would force a blocking compile).
  */
+import { cardSheetImage } from '../papermill/maps';
 import type { GlueLayer, Layer, Project, TapeLayer } from '../model/types';
 import type { BuiltLayer } from '../build/types';
 import { LayerBuilder, isBuiltLayer, isPieceLayer } from '../build/builder';
@@ -16,7 +17,11 @@ import { GLKit, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Trans
 import { Renderer, type RenderResult, type ViewState } from '../render/Renderer';
 import { exportSize } from '../render/capture/caps';
 import { createGluePass } from '../glue/gluePass';
-import type { RenderInput, RenderLayer } from '../render/contracts';
+import type { CandleInput, RenderInput, RenderLayer } from '../render/contracts';
+import { FLAME_FPS, STEADY, flameAt, flameMoves, type Flame } from '../candle/flame';
+import { candleCode, loadCandle } from '../candle/load';
+import { candleOf, inView, isBehind, isWindow, needsCandle } from '../model/candle';
+import { prefersReducedMotion } from '../ui/kit/useExit';
 import { getStyle } from '../model/styles';
 import { groupIndex } from '../model/groups';
 import { resolveLook } from '../model/look';
@@ -24,11 +29,13 @@ import { getAssetBitmap, getAssetBlob } from '../assets/assetStore';
 import { getPaperType } from '../model/papers';
 import { pxPerMm } from '../model/units';
 import { setPieceOutlineSource } from '../model/peelMarks';
+import type { LetterPose } from '../crumple/record';
+import { creaseMap, onCreasesReady, startBake, whenCreasesReady } from '../crumple/maps';
 import { depositCache, isBadDeposit, onGlitterDecoded, startDecode, whenGlitterReady } from '../glitter/deposit/cache';
 import { glueLocalBox, hitGlueStrokes, layerScaleXY, strokeOutline, type LocalBox } from './layerGeometry';
 import { tapeOutline, tapePose } from '../glue/tapePose';
 import { layerFootprints, layersOverlap, type Footprint } from './stacking';
-import { workingView } from './workingView';
+import { isWorkingView, workingView } from './workingView';
 import { DEFAULT_RENDER_MODE, renderModeDef, type Availability, type EngineRenderer, type ExportQuality, type OrbitShot, type RenderModeId, type RenderModeModule, type RenderModeStatus, type RenderProgress, type ScenePose } from './renderModes';
 import { gpuSlow, isViewScale, nextGpuBusy, targetViewScale, viewScale, type ViewMode } from '../render/viewRegion';
 
@@ -143,6 +150,16 @@ export class Engine {
   private settleTimer: ReturnType<typeof setTimeout> | 0 = 0;
   /** Pending look animation tick (VHS 'Animate': the card composite is presented again, nothing else is re-rendered). */
   private lookTimer: ReturnType<typeof setTimeout> | 0 = 0;
+  /** The candle's flame (candle/flame.ts): its clock runs only while it is seen to move. */
+  private flameTimer: ReturnType<typeof setTimeout> | 0 = 0;
+  private flameClock = 0;
+  private flameRests = false;
+  private lastInputAt = 0;
+  /** The flame in files; a film moves it on from picture to picture. */
+  exportFlame: Flame = STEADY;
+  /** Look behind the card: the front is a ghost, what is glued behind is shown and can be clicked. Viewport only. */
+  private behindView = false;
+  private ghosts = new WeakMap<object, object>();
   private listeners = new Set<() => void>();
   private statusListeners = new Set<(s: EngineStatus) => void>();
   private warming = false;
@@ -164,9 +181,10 @@ export class Engine {
    * `viewport: false` = an offscreen engine (the History hover preview): it never draws viewport frames (requestRender is a
    * no-op), only exportPng(). The live engine is `new Engine()` and behaves exactly as before.
    */
-  constructor(private readonly opts: { viewport?: boolean } = {}) {
+  constructor(private readonly opts: { viewport?: boolean; aside?: boolean } = {}) {
     // peel marks take the shape of the piece that was lifted: its cut outline, in the piece's own axes (model/peelMarks.ts)
-    if (opts.viewport !== false)
+    // (`aside`: a second view of a copy of the card, e.g. the pop-up's picture; the card on screen keeps its own hooks)
+    if (opts.viewport !== false && !opts.aside)
       setPieceOutlineSource((layer, dpi) => {
         const built = this.builder.latest(layer.id);
         if (!built) return null;
@@ -183,6 +201,7 @@ export class Engine {
       });
     this.builder.onBuilt(() => this.requestRender());
     onGlitterDecoded(() => this.requestRender()); // a glitter deposit finished decoding: draw it
+    onCreasesReady(() => this.requestRender());
     this.builder.onStatus(() => this.emitStatus());
   }
 
@@ -255,6 +274,7 @@ export class Engine {
     this.settleTimer = 0;
     if (this.lookTimer) clearTimeout(this.lookTimer);
     this.lookTimer = 0;
+    this.stopFlame();
     if (this.gl && this.fence) this.gl.deleteSync(this.fence);
     this.fence = null;
     this.gpuBusy = 0;
@@ -391,6 +411,7 @@ export class Engine {
     let keyTimer: ReturnType<typeof setTimeout> | 0 = 0;
     const sync = () => this.builder.setGesture(this.pointersDown.size > 0 || performance.now() - lastKey < KEY_INPUT_MS);
     const down = (e: PointerEvent) => {
+      this.noteInput();
       this.pointersDown.add(e.pointerId);
       sync();
     };
@@ -399,10 +420,12 @@ export class Engine {
       sync();
     };
     const move = (e: PointerEvent) => {
+      this.noteInput();
       // released outside the window (no pointerup arrived)
       if (e.buttons === 0 && this.pointersDown.delete(e.pointerId)) sync();
     };
     const key = () => {
+      this.noteInput();
       lastKey = performance.now();
       sync();
       if (keyTimer) clearTimeout(keyTimer);
@@ -423,7 +446,11 @@ export class Engine {
     window.addEventListener('pointermove', move, opts);
     window.addEventListener('keydown', key, opts);
     window.addEventListener('blur', reset);
+    const seen = () => this.noteInput(); // (the flame stops in a hidden tab)
+    const doc = typeof document === 'undefined' ? null : document;
+    doc?.addEventListener?.('visibilitychange', seen);
     this.unlistenPointers = () => {
+      doc?.removeEventListener?.('visibilitychange', seen);
       window.removeEventListener('pointerdown', down, opts);
       window.removeEventListener('pointerup', up, opts);
       window.removeEventListener('pointercancel', up, opts);
@@ -586,7 +613,7 @@ export class Engine {
     return Promise.all(projects.map(async (p) => {
       const input = this.renderInput(this.renderOn ? p : workingView(p));
       const id = p.background.imageAssetId;
-      return { ...input, backgroundImage: id ? await getAssetBitmap(id).catch(() => null) : null };
+      return { ...input, backgroundImage: id ? await getAssetBitmap(id).catch(() => null) : cardSheetImage(p) };
     }));
   }
 
@@ -604,6 +631,7 @@ export class Engine {
     for (const l of p.layers) if (gi.visible(l)) void this.builder.ensure(p, l);
     // a card that has glitter on it compiles the flake program ahead of its first draw (a card without glitter never does)
     if (!this.glitterWanted && p.layers.some((l) => l.kind === 'glitter')) this.primeGlitter();
+    if (needsCandle(p) && !candleCode()) void loadCandle().then(() => this.requestRender());
     if (p.background.imageAssetId && this.bgImage?.id !== p.background.imageAssetId) {
       const id = p.background.imageAssetId;
       getAssetBitmap(id).then((bmp) => {
@@ -628,6 +656,20 @@ export class Engine {
     this.requestRender();
   }
 
+  /** The lamp in the room is on for a moment (crumpling the card): the window shows the card as if the candle were out. Exports are not touched. */
+  setByLamp(on: boolean): void {
+    if (on === this.byLamp) return;
+    this.byLamp = on;
+    this.requestRender();
+  }
+  private byLamp = false;
+
+  setBehindView(on: boolean): void {
+    if (on === this.behindView) return;
+    this.behindView = on;
+    this.requestRender();
+  }
+
   isRenderOn(): boolean {
     return this.renderOn;
   }
@@ -636,6 +678,13 @@ export class Engine {
   releaseGpu(): void {
     this.renderer?.gc(new Set());
   }
+
+  /** The card is in the air (crumple/show): the viewport shows the bare desk where it lay. Exports are not touched. */
+  liftCard(up: boolean): void {
+    this.lifted = up;
+    this.requestRender();
+  }
+  private lifted = false;
 
   requestRender(): void {
     if (this.raf || this.opts.viewport === false) return;
@@ -651,16 +700,26 @@ export class Engine {
    * every layer whose bounding box touches its own. `Engine.debugFlags.boxStacking` restores the old box test
    * (harness `stack=box`: A/B renders against images made before the fix).
    */
-  renderInput(project: Project): RenderInput {
+  renderInput(project: Project, behindView = false, byLamp = false): RenderInput {
     const style = getStyle(project.styleId);
     const layers: RenderLayer[] = [];
     const placed: { fp: Footprint[]; box: Box; top: number }[] = [];
     const gi = groupIndex(project);
+    const windows: CandleInput['windows'] = [];
+    const behind: RenderLayer[] = [];
     for (const layer of project.layers) {
       if (!gi.visible(layer)) continue;
       const built = isBuiltLayer(layer) ? this.builder.latest(layer.id) ?? null : null;
       if (isBuiltLayer(layer) && !built) continue;
       const m = layerMatrix(layer, built);
+      if (isWindow(layer)) {
+        windows.push({ rl: { layer, built, baseHeightMm: 0, elevationMm: 0, layerMatrix: m }, at: layers.length, tissue: layer.window.tissue });
+        continue;
+      }
+      if (isBehind(layer)) {
+        behind.push({ layer, built, baseHeightMm: 0, elevationMm: 0, layerMatrix: m });
+        continue;
+      }
       // (a craft thing rests on the height under it, which the renderer reads itself: it takes no part in the stacking)
       const box = built && !built.craft ? worldBox(built, m) : null;
       const fp = built && !built.craft ? this.footprints(built, m) : null;
@@ -675,10 +734,66 @@ export class Engine {
         const thick = Math.max(0, ...built.pieces.map((p) => p.paper.thicknessMm + p.elevationMm));
         placed.push({ fp, box, top: base + elevationMm + thick });
       }
-      layers.push({ layer, built, baseHeightMm: base, elevationMm, layerMatrix: m });
+      const rl: RenderLayer = { layer, built, baseHeightMm: base, elevationMm, layerMatrix: m };
+      if (project.crease?.letters && built) layers.push(...this.looseLetters(project, rl));
+      else layers.push(rl);
     }
     const bgImage = project.background.imageAssetId && this.bgImage?.id === project.background.imageAssetId ? this.bgImage.bmp : null;
-    return { project, style, layers, backgroundImage: bgImage };
+    // a hole through a folded card: the page behind shows (burn/underPage.ts, loaded only then)
+    let underImage: ImageBitmap | null = null;
+    if (project.opening && project.burn) {
+      if (this.under) underImage = this.under.underImage(project, () => this.requestRender());
+      else void this.loadUnder().then(() => this.requestRender());
+    }
+    const { on, light } = candleOf(project);
+    const lit = on && !behindView && !byLamp && !isWorkingView(project);
+    const candle: CandleInput | undefined = lit || windows.length ? { lit, light, print: project.candle?.print === true, windows, behind } : undefined;
+    if (behindView) return this.backOf({ project, style, layers, backgroundImage: null, candle }, behind);
+    const card = { project, style, layers, backgroundImage: bgImage ?? cardSheetImage(project), underImage };
+    return candle ? { ...card, candle } : card;
+  }
+
+  private under: typeof import('../burn/underPage') | null = null;
+  private async loadUnder(): Promise<typeof import('../burn/underPage')> {
+    return (this.under ??= await import('../burn/underPage'));
+  }
+
+  /** Looking behind the card (not mirrored: everything stays where it is on the front): the front is a ghost. */
+  private backOf(input: RenderInput, behind: RenderLayer[]): RenderInput {
+    const ghost = <T extends object>(o: T, make: (o: T) => T): T => {
+      let g = this.ghosts.get(o) as T | undefined;
+      if (!g) this.ghosts.set(o, (g = make(o)));
+      return g;
+    };
+    const front = input.layers.map((rl) => ({ ...rl, layer: ghost(rl.layer, (l) => ({ ...l, opacity: 0.16 * (l.opacity ?? 1) })) }));
+    const top = Math.max(0, ...front.map((r) => r.baseHeightMm + r.elevationMm));
+    return {
+      ...input,
+      project: { ...input.project, background: ghost(input.project.background, (b) => ({ ...b, imageAssetId: null })) },
+      layers: [...front, ...behind.map((rl) => ({ ...rl, baseHeightMm: top }))],
+      candle: input.candle && { ...input.candle, behind: [] },
+    };
+  }
+
+  private letterCache = new WeakMap<BuiltLayer, { at: object; out: { built: BuiltLayer; pose: LetterPose | null }[] }>();
+  /** Lettering of a crumpled card: the letters that let go hang where they hang, or are gone (crumple/record.ts). */
+  private looseLetters(project: Project, rl: RenderLayer): RenderLayer[] {
+    const loose = project.crease!.letters![rl.layer.id];
+    if (!loose || rl.layer.kind !== 'text' || rl.layer.text !== loose.text) return [rl];
+    const built = rl.built!;
+    let hit = this.letterCache.get(built);
+    if (!hit || hit.at !== loose) {
+      const no = (key: string): string => /\d+$/.exec(key)?.[0] ?? key;
+      const out = [{ built: { ...built, pieces: built.pieces.filter((p) => !loose.at[no(p.key)]) }, pose: null as LetterPose | null }];
+      for (const [k, pose] of Object.entries(loose.at)) if (!pose.gone) out.push({ built: { ...built, pieces: built.pieces.filter((p) => no(p.key) === k) }, pose });
+      this.letterCache.set(built, (hit = { at: loose, out: out.filter((o) => o.built.pieces.length) }));
+    }
+    return hit.out.map(({ built: part, pose }) => {
+      if (!pose) return { ...rl, built: part };
+      const p = part.pieces[0];
+      const [x, y] = mat3Apply(rl.layerMatrix, p.x + p.width / 2, p.y + p.height / 2);
+      return { ...rl, built: part, layerMatrix: mat3Mul(mat3Mul(mat3Mul(mat3Translate(x + pose.dx, y + pose.dy), mat3Rotate(pose.turn)), mat3Translate(-x, -y)), rl.layerMatrix) };
+    });
   }
 
   private footprints(built: BuiltLayer, m: Mat3): Footprint[] {
@@ -698,7 +813,45 @@ export class Engine {
     return v;
   }
 
-  private frame(): void {
+  // ---- the candle's flame ----------------------------------------------------------------------
+  private noteInput(): void {
+    this.lastInputAt = performance.now();
+    // (it stays `resting` until a frame really starts the flame again: one that comes to nothing, while programs compile, must not end it)
+    if (this.flameRests) this.requestRender();
+  }
+
+  private stopFlame(): void {
+    if (this.flameTimer) clearTimeout(this.flameTimer);
+    this.flameTimer = 0;
+  }
+
+  /** While the candle is lit and somebody looks, the light is drawn again a few times a second (Renderer.relight: one pass). */
+  private scheduleFlame(input: RenderInput): void {
+    this.stopFlame();
+    this.flameRests = false;
+    if (!input.candle?.lit || !candleCode()) return;
+    const still = prefersReducedMotion();
+    if (still && this.renderer) this.renderer.flame = STEADY;
+    if (!flameMoves({ lit: true, hidden: document.visibilityState === 'hidden', reducedMotion: still, sinceInputMs: performance.now() - this.lastInputAt, busy: this.interacting })) {
+      this.flameRests = !this.interacting;
+      return;
+    }
+    const next = (): void => {
+      this.flameTimer = 0;
+      if (!this.renderer) return;
+      if (this.raf || this.interacting || this.warming) {
+        this.flameTimer = setTimeout(next, 1000 / FLAME_FPS); // (not now: another frame is on its way, or none can be drawn)
+        return;
+      }
+      this.flameClock += 1 / FLAME_FPS;
+      this.renderer.flame = flameAt(this.flameClock);
+      this.frame(true);
+    };
+    this.flameTimer = setTimeout(next, 1000 / FLAME_FPS);
+  }
+
+  /** `quiet`: only the flame moved. */
+  private frame(quiet = false): void {
     if (!this.renderer || !this.project || !this.canvas) return;
     // rendering now would compile the remaining shader programs synchronously (frozen UI)
     if (this.warming) return;
@@ -714,7 +867,7 @@ export class Engine {
     this.view.viewportH = c.clientHeight;
     this.view.dpr = dpr;
     // render view off: the working view (same layers and builds, plain work light, Clean capture, no table)
-    const input = this.renderInput(this.renderOn ? this.project : workingView(this.project));
+    const input = this.renderInput(this.renderOn ? this.project : workingView(this.project), this.behindView, this.byLamp);
     // [W2] did the GPU finish the last frame before this one started? (a fence, never waited for)
     const gl = this.gl;
     if (gl && this.fence) {
@@ -760,13 +913,17 @@ export class Engine {
         scale = Math.max(0.05, scale);
         this.lastResult = this.renderer.render(input, scale);
       }
+      this.renderer.cardAway = this.lifted;
       this.renderer.present(this.lastResult, this.view, input);
       if (gl) this.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       // GPU memory hygiene
       const keep = new Set<string>();
       for (const rl of input.layers) rl.built?.pieces.forEach((p) => keep.add(p.version));
+      if (input.candle) for (const rl of [...input.candle.behind, ...input.candle.windows.map((w) => w.rl)]) rl.built?.pieces.forEach((p) => keep.add(p.version));
       for (const rl of input.layers) if (rl.built?.craft) keep.add(rl.built.version);
       this.renderer.gc(keep);
+      this.scheduleFlame(input);
+      if (quiet) return;
       this.scheduleSettle();
       this.scheduleLookTick(input);
       this.afterModeFrame();
@@ -805,7 +962,7 @@ export class Engine {
       const r = this.renderer;
       const project = this.project;
       if (!r || !project || !this.lastResult || this.raf || this.interacting || this.warming) return;
-      const next = this.renderInput(this.renderOn ? project : workingView(project));
+      const next = this.renderInput(this.renderOn ? project : workingView(project), this.behindView, this.byLamp);
       try {
         r.present(this.lastResult, this.view, next);
       } catch (e) {
@@ -850,7 +1007,7 @@ export class Engine {
     const gi = groupIndex(p);
     for (let i = p.layers.length - 1; i >= 0; i--) {
       const l = p.layers[i];
-      if (!gi.visible(l) || (gi.locked(l) && !opts.includeLocked)) continue;
+      if (!gi.visible(l) || (gi.locked(l) && !opts.includeLocked) || !inView(l, this.behindView)) continue;
       if (l.kind === 'tape') {
         const [lx, ly] = mat3Apply(mat3Invert(layerMatrix(l, null)), x, y);
         // (the strip as it lies: turned and pinched by the hand, glue/tapePose.ts)
@@ -950,6 +1107,17 @@ export class Engine {
         if (blob) void startDecode(l.depositId, blob);
       }
       await whenGlitterReady();
+      if (p.opening && p.burn) {
+        const under = await this.loadUnder();
+        under.underImage(p, () => this.requestRender());
+        await under.underReady();
+      }
+      if (needsCandle(p)) await loadCandle();
+      for (const id of p.crease?.sheets ?? []) {
+        const blob = creaseMap(id) === undefined ? getAssetBlob(id) : undefined;
+        if (blob) void startBake(id, blob);
+      }
+      if (p.crease) await whenCreasesReady();
       if (this.project === p) return;
     }
   }
@@ -961,7 +1129,16 @@ export class Engine {
    * and saved-file thumbnails: a toggle never changes exported pixels).
    * Straight down, unless the caller asks for the `tilted` picture and the mode can make one (same size either way).
    */
-  async exportPng(scale = 1, quality: ExportQuality = 'final', as?: Project, tilted?: OrbitShot | null): Promise<Blob> {
+  async exportPng(scale = 1, quality: ExportQuality = 'final', as?: Project, tilted?: OrbitShot | null, edit?: (input: RenderInput) => RenderInput): Promise<Blob> {
+    return (await this.exportCanvas(scale, quality, as, tilted, edit)).convertToBlob({ type: 'image/png' });
+  }
+
+  /** The same frame as exportPng, ready to use as a picture: no PNG is written and read back. */
+  async exportBitmap(scale: number, as?: Project): Promise<ImageBitmap> {
+    return (await this.exportCanvas(scale, 'final', as)).transferToImageBitmap();
+  }
+
+  private async exportCanvas(scale: number, quality: ExportQuality, as?: Project, tilted?: OrbitShot | null, edit?: (input: RenderInput) => RenderInput): Promise<OffscreenCanvas> {
     // (again while the renderer changes under us: the file must come from the one the user sees now, with its programs ready)
     for (let tries = 0; tries < 20; tries++) {
       await this.modeSettled();
@@ -975,10 +1152,14 @@ export class Engine {
     // (`as`: the throw-away copy of the card that the Export dialog renders for a choice, export/choices.ts)
     const project = as ?? this.project;
     const want = exportSize(project, scale);
-    let input = this.renderInput(project);
+    // (edit: the time view leaves single pieces out of the picture, src/timemachine/maps.ts)
+    const made = (): RenderInput => (edit ? edit(this.renderInput(project)) : this.renderInput(project));
+    let input = made();
     const draw = async () => {
       const r = this.renderer!;
       r.missedFullPiece = false;
+      const flame = r.flame;
+      r.flame = this.exportFlame;
       // a file is always the flat card, also while the folded card is being looked at
       const posed = this.scenePose ? (r as { pose?: ScenePose }) : null;
       if (posed) posed.pose = undefined;
@@ -987,6 +1168,7 @@ export class Engine {
         return { r, px };
       } finally {
         if (posed) posed.pose = this.scenePose ?? undefined;
+        r.flame = flame;
       }
     };
     let { r, px } = await draw();
@@ -994,7 +1176,7 @@ export class Engine {
     for (let tries = 0; r.missedFullPiece && tries < 3; tries++) {
       while (this.renderer === r && r.pieceWait?.()) await new Promise((res) => setTimeout(res, 100));
       if (!this.renderer || !this.project) throw new Error('engine not attached');
-      input = this.renderInput(project);
+      input = made();
       ({ r, px } = await draw());
     }
     if (!tilted && (px.width !== want.w || px.height !== want.h)) console.warn(`export: ${px.width}x${px.height} px, outputSize says ${want.w}x${want.h}`);
@@ -1010,9 +1192,9 @@ export class Engine {
       const g = big.getContext('2d')!;
       g.imageSmoothingQuality = 'high';
       g.drawImage(c, 0, 0, want.w, want.h);
-      return big.convertToBlob({ type: 'image/png' });
+      return big;
     }
-    return c.convertToBlob({ type: 'image/png' });
+    return c;
   }
 
   /** The tilted view on screen, when there is one and it can be saved as a picture (not of the folded card: a file is always the flat one). */

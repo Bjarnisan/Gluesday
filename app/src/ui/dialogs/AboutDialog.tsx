@@ -5,6 +5,7 @@ import { STYLES } from '../../model/styles';
 import { openReferenceLibrary } from '../references/ReferenceLibrary';
 import { LEVEL_KEY, LEVEL_KEY_HELP } from '../level/wording';
 import './dialogs.css';
+import { SoundCredits } from '../../puppet/ui/SoundCredits';
 
 const styleList = (() => {
   const names = STYLES.map((s) => s.name);
@@ -13,11 +14,11 @@ const styleList = (() => {
 
 const STEPS: { icon: IconName; title: string; text: string }[] = [
   { icon: 'palette', title: 'Pick a style', text: `File → New card, or the Style menu at any time: ${styleList}.` },
-  { icon: 'image', title: 'Bring in your photo', text: 'File → New card from my own photo makes the whole photo the card. AI → Cut out a photo takes one person or thing out of it. You can also drop a picture on the card.' },
+  { icon: 'image', title: 'Bring in your photo', text: 'File → New card from my own photo makes the whole photo the card. AI → Cut out a photo takes one person or thing out of it. File → Turn a drawing into paper remakes a drawing as paper pieces. You can also drop a picture on the card.' },
   { icon: 'text', title: 'Add letters & shapes', text: 'Use the tool strip on the left for cut-out lettering (every letter its own colour), paper shapes, freehand cuts, tape and glue smears.' },
   { icon: 'scissors', title: 'Neat or messy', text: 'Click a piece, then “Cut: neat or messy” on the right. Skill to the left gives wobbly, messy cuts, to the right neat ones. The Style tab has the same slider for all pieces at once.' },
-  { icon: 'glue', title: 'Move it, then stick it down', text: 'Drag pieces where you want them. “Fix in place” on the right sticks a piece down: move it after that and it leaves a mark. Tape and glue smears are for looks, they do not hold a piece by themselves.' },
-  { icon: 'light', title: 'Change the light', text: 'The Render tab on the right has the lamps, the room and the camera. Try a preset first.' },
+  { icon: 'glue', title: 'Move it, then stick it down', text: 'Drag pieces where you want them. “Fix in place” on the right sticks a piece down: move it after that and it leaves a mark. Tape holds what it covers until you lift it. A glue smear is for looks.' },
+  { icon: 'light', title: 'Change the light', text: 'The Light tab on the right has the lamps, the room, the camera and the table. Try a preset first.' },
   { icon: 'magic', title: 'Need more bits?', text: 'AI → Make a picture with AI… makes stars, ornaments or anything else on this computer, ready to print and cut.' },
   { icon: 'export', title: 'Save, send or print', text: 'Ctrl+S keeps the card so you can change it later. Ctrl+E makes a picture, a PDF or a film to send. Ctrl+P prints the card at its real size.' },
 ];
@@ -88,6 +89,7 @@ export function AboutDialog() {
         <b>Simple and All settings:</b> the panels start out simple, with the settings that change the card most. A “more settings” button opens the rest of a section, and the All settings switch at the top shows
         everything. Nothing is lost when a setting is hidden: it keeps its value and still shapes the card.
       </p>
+      <SoundCredits />
       <div className="pk-about-bottom">
         <div className="pk-about-keys">
           <div className="pk-field-label">Keyboard</div>

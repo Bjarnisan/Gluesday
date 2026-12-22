@@ -6,6 +6,7 @@ import type { CutToolId, ID, Layer, PieceLook, Project, RGB, Vec2 } from '../mod
 import { resolveLook } from '../model/look';
 import { pieceFootprint } from '../model/peelMarks';
 import { layerScaleXY } from '../engine/layerGeometry';
+import { resolveLetterColors } from '../fonts/layout';
 import { compactOutline, type Box } from './geometry';
 import type { DeskOutline, DeskPaper } from './types';
 
@@ -40,12 +41,11 @@ function cutSize(l: Layer): [number, number] {
 }
 
 /** Colour of the letter a built piece shows (piece keys are `g<index in the text>`, `chip<index>`...). */
-function letterColour(l: Extract<Layer, { kind: 'text' }>, key: string, nth: number): RGB {
+function letterColour(l: Extract<Layer, { kind: 'text' }>, key: string, nth: number, colours: readonly (RGB | null)[]): RGB {
   const m = /(\d+)$/.exec(key);
   const i = m ? Number(m[1]) : nth;
   if (!key.startsWith('g') && l.backingColor) return l.backingColor;
-  const own = l.colorMode === 'custom' ? l.letterColors[i] : null;
-  return own ?? (l.colorMode === 'single' ? l.palette[0] : l.palette[i % Math.max(1, l.palette.length)]) ?? '#ffffff';
+  return colours[i] ?? l.palette[0] ?? '#ffffff';
 }
 
 /** A stand-in outline from the size of the layer, for a piece that was never built (hidden, or no engine). */
@@ -84,23 +84,25 @@ function roughOutline(project: Project, l: PaperLayer): { rings: Vec2[][]; key: 
 
 /**
  * Describes a piece as cut. With `built` the outline is the real one; without it a rough stand-in (only right for a piece
- * nobody ever saw: callers that can wait for the build should).
+ * nobody ever saw: callers that can wait for the build should). `only`: just these letters.
  */
-export function describePiece(project: Project, layer: PaperLayer, built?: BuiltOutline): PieceDesc | null {
+export function describePiece(project: Project, layer: PaperLayer, built?: BuiltOutline, only?: (key: string) => boolean): PieceDesc | null {
   const look = built?.pieces[0]?.look ?? resolveLook(project, layer);
   const [sx, sy] = cutSize(layer);
   const mm = mmPerPx(project);
   const usable = built && built.buildScale > 0 && built.pieces.some((p) => p.rings.length);
   const kx = usable ? (sx * mm) / built.buildScale : 1;
   const ky = usable ? (sy * mm) / built.buildScale : 1;
-  const parts = usable ? built.pieces.map((p) => ({ key: p.key, rings: p.rings.map((r) => r.map(([x, y]) => [x * kx, y * ky] as Vec2)) })) : roughOutline(project, layer);
+  const all = usable ? built.pieces.map((p) => ({ key: p.key, rings: p.rings.map((r) => r.map(([x, y]) => [x * kx, y * ky] as Vec2)) })) : roughOutline(project, layer);
 
+  const parts = only ? all.filter((p) => only(p.key)) : all;
   const out: DeskOutline = [];
   const colours: RGB[] = [];
+  const own = layer.kind === 'text' ? resolveLetterColors(layer) : []; // (the same answer the letters were cut with: spaces do not count)
   parts.forEach((p, i) => {
     for (const piece of compactOutline(p.rings)) {
       out.push(piece);
-      if (layer.kind === 'text') colours.push(letterColour(layer, p.key, i));
+      if (layer.kind === 'text') colours.push(letterColour(layer, p.key, i, own));
     }
   });
   if (!out.length) return null;

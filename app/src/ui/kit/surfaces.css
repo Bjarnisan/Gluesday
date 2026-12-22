@@ -173,11 +173,6 @@
   z-index: 3;
 }
 
-/* the key letters on the tools are written on note paper, so they take its ink (on Midnight the sheet ink is as light as the note) */
-.toolbar .tb-key {
-  color: var(--ui-note-ink);
-}
-
 /* ------------------------------------------------------------------ kit controls whose own file moved or filtered the box (UI-06) */
 /* a letter's colour chip is the coloured paper itself; while its menu is open the paper is up, the box stays */
 .pk-color-btn.pk-color-btn.pp-letter-chip {

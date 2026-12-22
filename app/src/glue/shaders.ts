@@ -66,6 +66,8 @@ uniform vec3 u_Lcol;     // key light colour (linear)
 uniform vec3 u_Acol;     // ambient colour (linear)
 uniform float u_amb, u_int, u_soft, u_lnorm;
 uniform vec3 u_cam;      // camera position (canvas mm x,y; height mm)
+uniform float u_mirror;  // PassContext.mirror: 0 as seen, 1 nothing is mirrored, 2 say how it would be
+float mirrored() { return u_mirror > 0.5 ? 0.0 : 1.0; }
 vec3 diffuseL(vec3 N) {
   return (u_Acol * u_amb * (0.55 + 0.45 * N.z) + u_Lcol * u_int * max(dot(N, u_L), 0.0)) * u_lnorm;
 }
@@ -78,19 +80,23 @@ vec3 envL(vec3 R, float rough, float lamp) {
   float ceil = ss(-0.25, 1.0, R.z);
   vec3 W = normalize(vec3(-u_L.y, u_L.x, 0.9));
   float win = ss(cos(0.5 + blur), cos(max(0.5 - blur, 0.0)), dot(R, W));
-  return u_Lcol * box * u_int * (4.5 * lamp / (1.0 + rough * 5.0)) + u_Acol * (ceil * (0.22 + 0.5 * u_amb) + win * 0.35 * u_amb);
+  return mirrored() * (u_Lcol * box * u_int * (4.5 * lamp / (1.0 + rough * 5.0)) + u_Acol * (ceil * (0.22 + 0.5 * u_amb) + win * 0.35 * u_amb));
 }
 /** Smooth highlight lobe of the lamp (for curved glossy beads, where a hard-edged box looks like paint). */
 vec3 specL(vec3 R, float rough, float lamp) {
   float a = mix(0.06, 0.22, u_soft);
   float k = 0.5 * a * a + rough * rough;
   float lobe = exp(-(1.0 - dot(R, u_L)) / k);
-  return u_Lcol * u_int * lobe * lamp;
+  return mirrored() * u_Lcol * u_int * lobe * lamp;
 }
 /** Room reflection without the lamp. */
 vec3 roomL(vec3 R) {
   float ceil = ss(-0.25, 1.0, R.z);
-  return u_Acol * ceil * (0.22 + 0.5 * u_amb);
+  return mirrored() * u_Acol * ceil * (0.22 + 0.5 * u_amb);
+}
+/** u_mirror 2 (Decal3D.skin): surface N, reflecting (much) times what clear plastic does, GGX alpha a, where the thing covers what is there. */
+vec4 mirrorMap(vec4 there, vec3 N, float much, float a, float cover) {
+  return mix(there, vec4(0.5 + 0.5 * N.xy, 0.5 * clamp(much, 0.0, 2.0), a), clamp(cover, 0.0, 1.0));
 }
 `;
 
@@ -121,6 +127,7 @@ uniform mat3 u_mm2t;       // tape mm -> target px
 uniform vec2 u_targetSize;
 uniform vec3 u_grid;       // x0, y0 (tape mm of texel corner 0,0), cell mm
 uniform vec2 u_half;       // supported footprint half extents (mm)
+uniform float u_top;       // the paper is pressed down to this height (mm; render/tapePress.ts)
 out vec4 o;
 void main() {
   vec2 q = u_grid.xy + gl_FragCoord.xy * u_grid.z;
@@ -131,6 +138,7 @@ void main() {
       vec2 tp = (u_mm2t * vec3(s, 1.0)).xy;
       h = max(h, texture(u_height, tp / u_targetSize).r);
     }
+  h = min(h, u_top);
   bool sup = abs(q.x) < u_half.x && abs(q.y) < u_half.y;
   o = vec4(h, sup ? h : -1000.0, gl_FragCoord.xy);
 }`;
@@ -345,6 +353,10 @@ vec4 glitterFlakes(vec2 pmm, float dens, float tpmm, vec3 V, vec3 N) {
 }
 #endif
 
+#if GT != 6
+uniform sampler2D u_char;      // the card's burn marks (burn/charTex.ts): R = how brown
+uniform vec4 u_charRect;       // x0, y0, width, height in canvas px; width 0 = none
+#endif
 #if GT == 4
 /** Spray overspray droplets: x = droplet coverage, y = glint. */
 vec2 speckles(vec2 pmm, float dens, float tpmm, vec3 V) {
@@ -410,6 +422,7 @@ void main() {
   vec3 C = toLin(texture(u_backdrop, fc / u_targetSize).rgb);
   vec3 col = C;
   float film = m.g, bead = m.b;
+  vec3 Ng = N; float gMuch = 0.0, gA = 0.3;   // for mirrorMap
   float mv = ss(3.0, 9.0, tpmm);   // micro detail visibility
   vec2 ldir = normalize(Lt.xy + vec2(1e-5));
 
@@ -427,6 +440,7 @@ void main() {
   float lump = ss(0.08, 0.5, bead);
   col = mix(col, toLin(vec3(0.9, 0.89, 0.86)) * diffuseL(N), 0.55 * lump);
   col += fres(nv, 0.04) * envL(R, 0.2, 1.5) * lump;
+  Ng = Nm; gMuch = max(0.35 * gloss, lump); gA = 0.25;
 #elif GT == 2 || GT == 5
   // ---------------- PVA (dried clear, glossy) / glitter gel
   float bc = ss(0.0, 0.05, bead);
@@ -474,6 +488,7 @@ void main() {
   vec3 envF = envL(R, 0.25, 1.0) - roomL(R) * mix(0.6, 0.2, tilt);
   float gF = film * (1.0 - 0.5 * u_porosity) * (1.0 - bc);
   col = col * (1.0 - F * max(bc, gF)) + F * (envB * bc + envF * gF);
+  gMuch = max(bc, gF); gA = mix(0.15, 0.06, thick);
   float cover = max(bc, ss(0.03, 0.22, film));
   if (u_wet > 0.5) {
     // still wet: opaque white with a smooth outline (from the coverage, not the height, whose edge shows the map's cells),
@@ -497,6 +512,7 @@ void main() {
     col = mix(under, mix(col, milk, 0.4) + glint, wc);
 #endif
     sh = 0.0;
+    Ng = Nw; gMuch = wc; gA = 0.06;
   } else {
     // dried: both flanks of the low rim read a little darker than the card, whichever way the lamp is
     col *= 1.0 - 0.13 * tilt * cover;
@@ -522,6 +538,7 @@ void main() {
   vec3 cA = toLin(mix(vec3(0.88, 0.83, 0.70), vec3(0.76, 0.69, 0.55), vn(pmm * 3.1)));
   col = mix(col, cA * diffuseL(N), crumb * 0.72);
   col += fres(nv, 0.04) * (specL(R, 0.15, 4.0) + roomL(R)) * crumb;
+  gMuch = max(0.6 * fl, crumb); gA = 0.2;
   col *= 1.0 - 0.4 * sh;
 #elif GT == 4
   // ---------------- spray adhesive: overspray mist + tacky sheen + fine droplet speckle
@@ -545,6 +562,7 @@ void main() {
   float bc = ss(0.0, 0.08, bead);
   col += fres(nv, 0.04) * envL(R, 0.03, 4.0) * bc;
   col *= mix(1.0, 0.7, ss(0.1, 0.6, 1.0 - nt.z) * bc);
+  Ng = Nm; gMuch = max(0.4 * fm, bc); gA = 0.21;
 #elif GT == 7
   // ---------------- foam pad poking out from under the piece (references 07 foam tape / pads):
   // closed-cell PE foam: a fine honeycomb of ~0.25 mm cells (shallow dimples, slightly darker
@@ -600,10 +618,17 @@ void main() {
     dust = max(dust, fib * 0.8);
   }
   col = mix(col, toLin(vec3(0.38, 0.36, 0.33)) * diffuseL(N), dust * top * 0.75);
+  Ng = Nm; gMuch = 0.6 * top; gA = 0.21;
   col *= 1.0 - 0.55 * sh;
 #endif
+  // over a burnt spot: glue browns with the paper, glitter glue turns black
+  if (u_charRect.z > 0.0 && gMuch > 0.004) {
+    float burnt = ss(0.3, 0.9, textureLod(u_char, (v_canvas - u_charRect.xy) / u_charRect.zw, 0.0).r);
+    col *= mix(vec3(1.0), GT == 5 ? vec3(0.15) : vec3(0.42, 0.2, 0.07), burnt);
+  }
   col = mix(C, col, clamp(u_opacity, 0.0, 1.0));
   o = vec4(toSrgb(col), 1.0);
+  if (u_mirror > 1.5) o = mirrorMap(texture(u_backdrop, fc / u_targetSize), Ng, gMuch * clamp(u_opacity, 0.0, 1.0), gA, step(0.004, gMuch));
 }
 #endif
 `;
@@ -684,6 +709,7 @@ uniform vec4 u_fold;         // an end folded onto itself (tapeLook.endFold): li
 uniform float u_press;       // slope of the uneven pressure: low-frequency stretch and bunching of the film (skill; 0 = pressed flat)
 uniform vec4 u_bubble[3];
 uniform float u_porosity, u_aging, u_hasHeight, u_opacity;
+uniform float u_top;       // the paper under the strip is pressed down to this height (mm)
 uniform sampler2D u_tent;    // tent field (see TENT_*): r = surface mm, g = tape mm
 uniform float u_tentOn;      // 1 = use the tent field, 0 = small local ring (flat pieces)
 uniform vec3 u_tentGrid;     // x0, y0 (mm), cell (mm)
@@ -999,7 +1025,7 @@ void main() {
   bool tent = u_hasHeight > 0.5 && u_tentOn > 0.5;
   if (u_hasHeight > 0.5) {
     vec4 hb0 = texture(u_height, uvT);
-    hU = hb0.r;
+    hU = min(hb0.r, u_top);
     keyLeft = hb0.g;
     if (tent) {
       // tape height from the tent field (smooth, drapes over big steps at a limited slope)
@@ -1200,6 +1226,7 @@ void main() {
   vec3 R = reflect(-V, N);
   vec3 col;
   float de = hw - abs(p.y);
+  vec3 Ng = N; float gMuch = 0.0, gA = 0.3;   // for mirrorMap
 
 #if TK == 0
   // ---------------- clear (cellophane) tape: nearly invisible where stuck; edges, sheen, air gaps
@@ -1248,6 +1275,7 @@ void main() {
   float F = fres(dot(Nw, V), 0.04) * 0.75;
   vec3 refl = envL(reflect(-V, Nw), mix(0.04, 0.4, u_matte), 1.6) * streak;
   col = under * (1.0 - F) + F * refl;
+  Ng = Nw; gMuch = 0.75 * streak; gA = 0.03 + 0.3 * u_matte;
   // edges catch the light a little
   col += u_Lcol * u_int * max(edgeLine, endLine) * 0.035;
   col += F * envL(R, 0.05, 3.0) * creaseLine * 0.8;
@@ -1285,6 +1313,7 @@ void main() {
 #endif
   col *= mix(vec3(1.0), clamp(Cs / max(Wp, vec3(1e-3)), 0.0, 1.1), clamp(trans, 0.0, 0.8));
   col += fres(dot(Nm, V), 0.03) * envL(reflect(-V, Nm), 0.8, 0.4) * 0.3;
+  Ng = Nm; gMuch = 0.25; gA = 0.4;
   col *= 1.0 - 0.06 * creaseLine;
 #elif TK == 2
   // ---------------- washi: thin translucent printed paper
@@ -1312,6 +1341,7 @@ void main() {
   float trans = mix(0.47, 0.24, ink) * (1.0 - 0.3 * ss(0.1, 1.0, gapAll)) * (1.0 - 0.5 * ss(0.8, 6.0, gapAll)) * (1.0 - 0.07 * fibA) + 0.3 * fib * (1.0 - cov);
   col = lit * mix(vec3(1.0), clamp(Cs / max(Wp, vec3(1e-3)), 0.0, 1.1), clamp(trans, 0.0, 0.85));
   col += fres(dot(Nm, V), 0.035) * envL(reflect(-V, Nm), 0.6, 0.5) * 0.4;
+  Ng = Nm; gMuch = 0.35; gA = 0.3;
 #elif TK == 3
   // ---------------- duct tape: glossy plastic over a woven scrim
   // The cloth scrim shows through the film (references/28-duct-tape-tears, photos of silver duct tape):
@@ -1360,6 +1390,7 @@ void main() {
   col = mix(col, cot, fib * (1.0 - cov));
   col *= 1.0 - 0.12 * creaseLine;
   col += 0.25 * envL(R, 0.1, 2.0) * creaseLine * Fv;
+  Ng = Ns; gMuch = 1.25 * cov; gA = 0.24;
 #else
   // ---------------- electrical tape: glossy vinyl
   vec3 nm = n + vec3(0.0, (vn(vec2(p.y * 1.5, p.x * 0.05 + u_seed)) - 0.5) * 0.06, 0.0);
@@ -1370,6 +1401,7 @@ void main() {
   col = alb * diffuseL(Nm);
   float F = fres(dot(Nm, V), 0.05);
   col = col * (1.0 - F) + F * envL(reflect(-V, Nm), 0.08, 2.5);
+  Ng = Nm; gMuch = 1.25; gA = 0.05;
 #endif
   // the doubled band: less shows through, a touch darker, a step with its shadow and lit edge
   if (pleat + pleatSh > 0.0) {
@@ -1449,6 +1481,7 @@ void main() {
   vec3 outc = mix(Cs, col, tot);
   outc = mix(C, outc, clamp(u_opacity, 0.0, 1.0));
   o = vec4(toSrgb(outc), 1.0);
+  if (u_mirror > 1.5) o = mirrorMap(texture(u_backdrop, gl_FragCoord.xy / u_targetSize), Ng, gMuch, gA, tot * u_opacity);
 #if TAPE_DEBUG == 1
   o = vec4(gap / 3.0, fract(hU), shadow, 1.0);
 #elif TAPE_DEBUG == 2

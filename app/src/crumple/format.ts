@@ -1,0 +1,83 @@
+/**
+ * The crumpled sheet as a file (assets/<id>.creases): the mesh, the height of every point once the card had settled, how sharply
+ * every hinge had been bent in the ball, and where the paper shows white when it cracks. Little endian, about 90 KB for a card.
+ */
+import { hingesOf } from './sim';
+
+export interface CreaseSheet {
+  /** Card size, mm. */
+  w: number;
+  h: number;
+  /** mm, origin at the card centre, y up. */
+  mat: Float32Array;
+  tris: Uint32Array;
+  /** Per hinge: opposite, opposite, edge a, edge b (sim.ts hingesOf: made from `tris`, not stored). */
+  bend: Uint32Array;
+  /** Height of the settled sheet over the table per point, mm. */
+  z: Float32Array;
+  /** Per hinge: sharpest bend in the ball, and what is left of it (rad). */
+  peak: Float32Array;
+  rest: Float32Array;
+  /** 1 where the top paper has a white core under its print or coating (first row at the top of the card). */
+  core: { w: number; h: number; data: Uint8Array };
+}
+
+const MAGIC = 0x31524347; // 'GCR1'
+const Z_UNIT = 0.002;
+const ANGLE_UNIT = 2.8 / 127;
+const MAX_POINTS = 60000;
+
+export function encodeSheet(s: CreaseSheet): Uint8Array {
+  const nv = s.mat.length / 2, nt = s.tris.length / 3, nb = s.peak.length;
+  const bits = Math.ceil(s.core.data.length / 8);
+  const out = new Uint8Array(32 + nv * 6 + nt * 6 + nb * 2 + bits);
+  const d = new DataView(out.buffer);
+  d.setUint32(0, MAGIC, true);
+  d.setFloat32(4, s.w, true);
+  d.setFloat32(8, s.h, true);
+  d.setUint32(12, nv, true);
+  d.setUint32(16, nt, true);
+  d.setUint32(20, nb, true);
+  d.setUint16(24, s.core.w, true);
+  d.setUint16(26, s.core.h, true);
+  let o = 32;
+  const q = (v: number, lo: number, hi: number) => Math.round(Math.min(hi, Math.max(lo, v)));
+  for (let i = 0; i < nv; i++, o += 6) {
+    d.setUint16(o, q((s.mat[i * 2] / s.w + 0.5) * 65535, 0, 65535), true);
+    d.setUint16(o + 2, q((s.mat[i * 2 + 1] / s.h + 0.5) * 65535, 0, 65535), true);
+    d.setInt16(o + 4, q(s.z[i] / Z_UNIT, -32767, 32767), true);
+  }
+  for (const t of s.tris) d.setUint16(o, t, true), (o += 2);
+  for (const v of s.peak) d.setInt8(o++, q(v / ANGLE_UNIT, -127, 127));
+  for (const v of s.rest) d.setInt8(o++, q(v / ANGLE_UNIT, -127, 127));
+  s.core.data.forEach((v, i) => v && (out[o + (i >> 3)] |= 1 << (i & 7)));
+  return out;
+}
+
+/** Throws on anything that is not a whole sheet. */
+export function decodeSheet(bytes: Uint8Array): CreaseSheet {
+  const d = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (bytes.length < 32 || d.getUint32(0, true) !== MAGIC) throw new Error('not a crumpled sheet');
+  const w = d.getFloat32(4, true), h = d.getFloat32(8, true);
+  const nv = d.getUint32(12, true), nt = d.getUint32(16, true), nb = d.getUint32(20, true);
+  const cw = d.getUint16(24, true), ch = d.getUint16(26, true);
+  if (!(w > 1 && h > 1 && w < 5000 && h < 5000) || nv < 3 || nv > MAX_POINTS || nt > 3 * nv || nb > 4 * nv) throw new Error('damaged sheet');
+  if (bytes.length !== 32 + nv * 6 + nt * 6 + nb * 2 + Math.ceil((cw * ch) / 8)) throw new Error('damaged sheet');
+  const mat = new Float32Array(nv * 2), z = new Float32Array(nv);
+  let o = 32;
+  for (let i = 0; i < nv; i++, o += 6) {
+    mat[i * 2] = (d.getUint16(o, true) / 65535 - 0.5) * w;
+    mat[i * 2 + 1] = (d.getUint16(o + 2, true) / 65535 - 0.5) * h;
+    z[i] = d.getInt16(o + 4, true) * Z_UNIT;
+  }
+  const tris = new Uint32Array(nt * 3);
+  for (let i = 0; i < tris.length; i++, o += 2) if ((tris[i] = d.getUint16(o, true)) >= nv) throw new Error('damaged sheet');
+  const { bend } = hingesOf(tris, nv);
+  if (bend.length !== nb * 4) throw new Error('damaged sheet');
+  const peak = new Float32Array(nb), rest = new Float32Array(nb);
+  for (let i = 0; i < nb; i++) peak[i] = d.getInt8(o++) * ANGLE_UNIT;
+  for (let i = 0; i < nb; i++) rest[i] = d.getInt8(o++) * ANGLE_UNIT;
+  const data = new Uint8Array(cw * ch);
+  for (let i = 0; i < data.length; i++) data[i] = (bytes[o + (i >> 3)] >> (i & 7)) & 1;
+  return { w, h, mat, tris, bend, z, peak, rest, core: { w: cw, h: ch, data } };
+}

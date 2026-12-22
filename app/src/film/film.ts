@@ -14,6 +14,7 @@ import type { DeskScene, PlacedScrap } from '../desk/types';
 import { deskViewOf } from '../desk/ui/DeskLayer';
 import { DeskPaint2D } from '../desk/ui/paint2d';
 import { engine as liveEngine, layerMatrix, type Engine } from '../engine/Engine';
+import { candleOut } from '../model/candle';
 import { captureFor, withCapture } from '../model/capture';
 import { resolveLook } from '../model/look';
 import { allLayers, type PageId } from '../model/pages';
@@ -205,7 +206,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
   let script = parts[0];
   // the card under its own lamp, without the camera effects and the table of its photograph
   const lens = withCapture({ ...real.finish, showSurface: false }, captureFor('clean', { clean: { vignette: 0, grain: 0 }, whiteBalance: 'mood' }));
-  const final: Project = { ...real, finish: lens };
+  const final: Project = { ...candleOut(real), finish: lens };
   const mm = 25.4 / final.canvas.dpi;
   let cardH = Math.round(H * 0.84), cardW = Math.round((cardH * final.canvas.widthPx) / final.canvas.heightPx);
   if (cardW > W * 0.5) (cardW = Math.round(W * 0.5)), (cardH = Math.round((cardW * final.canvas.heightPx) / final.canvas.widthPx));
@@ -244,7 +245,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       const key = [[...on], [...unmoved].filter((id) => on.has(id)), [...binned], [...stale].filter((id) => on.has(id)), [...(only ?? [])].map(([id, keep]) => `${id}:${[...keep].sort()}`), [...shown].map(([id, n]) => `${id}=${n}`)].map((a) => a.sort().join()).join('|');
       const hit = photos.get(key);
       if (hit) return (photos.delete(key), photos.set(key, hit), hit);
-      const p: Project = { ...script.state(on, unmoved, binned, stale, shown), finish: lens };
+      const p: Project = { ...candleOut(script.state(on, unmoved, binned, stale, shown)), finish: lens };
       eng.setProject(p);
       if (only) {
         // built whole first, then photographed with only those letters: their places, shadows and glue are the final ones

@@ -7,12 +7,16 @@ import { create } from 'zustand';
 import type { CraftKind, GlueTypeId, RGB, TapeKind } from '../../model/types';
 import { DEFAULT_GLITTER_INK, GLITTER_AMOUNT_DEFAULT, GLITTER_STREAM_DEFAULT_MM, MIX_SHARE_OFF, type GlitterSize, type GlitterStrength } from '../../glitter/model';
 import type { GlitterStep } from '../../glitter/text';
+import { TISSUE_YELLOW } from '../../model/candle';
 
 export interface ToolPrefs {
   /** Glue type painted by the glue brush (new glue layers). */
   glueType: GlueTypeId;
   /** Colour for new shapes / lasso pieces. null = cycle through the project style palette. */
   shapeColor: RGB | null;
+  /** The freehand cut makes a piece of paper, or a window in the card with this tissue behind it (null = an open hole). */
+  lassoCut: 'paper' | 'window';
+  windowTissue: RGB | null;
   /** Colour for new tape (null = the tape kind's natural colour). */
   tapeColor: RGB | null;
   /** Incremented to ask the text properties to focus (and select) their text field. */
@@ -49,6 +53,8 @@ export interface ToolPrefs {
 export const useToolPrefs = create<ToolPrefs>((set) => ({
   glueType: 'glue-stick',
   shapeColor: null,
+  lassoCut: 'paper',
+  windowTissue: TISSUE_YELLOW,
   tapeColor: null,
   focusTextReq: 0,
   renamingId: null,

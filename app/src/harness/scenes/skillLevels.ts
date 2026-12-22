@@ -2,7 +2,7 @@
  * The same card made by a hand of each skill level: only the card-wide skill differs, so whatever changes in the picture is
  * the skill's.
  *   skill-levels   a photo cut-out, a big rectangle cut with a knife and stuck down with white glue, a star, a sticker, a strip
- *                  of tape and lettering. Params: skills=0,0.25 (subset), style=<id>, text=, font=<id>, glue=<id>, tape=<kind>,
+ *                  of tape and lettering. Params: skills=0,0.25 (any values), style=<id>, text=, font=<id>, glue=<id>, tape=<kind>,
  *                  handling=<0..1>.
  *   node scripts/shot.mjs "scene=skill-levels&scale=0.3&cols=5" out.png
  */
@@ -56,7 +56,7 @@ async function levelCard(params: URLSearchParams, skill: number): Promise<Projec
 export const scenes: Record<string, SceneFn> = {
   async 'skill-levels'(params) {
     const want = params.get('skills')?.split(',').map(Number);
-    const levels = SKILL_LADDER.filter((l) => !want || want.includes(l.value));
-    return Promise.all(levels.map(async (l) => ({ label: l.name, project: await levelCard(params, l.value) })));
+    const levels = want ?? SKILL_LADDER.map((l) => l.value);
+    return Promise.all(levels.map(async (v) => ({ label: SKILL_LADDER.find((l) => l.value === v)?.name ?? String(v), project: await levelCard(params, v) })));
   },
 };
