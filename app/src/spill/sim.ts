@@ -1,5 +1,5 @@
 /**
- * EXPERIMENT (spill): cocoa on a card, as a grid. Pure (no DOM).
+ * Cocoa on a card, as a grid. Pure (no DOM).
  *
  *   on top:  a thin film of depth h (mm), moved by "virtual pipes" with momentum between neighbour cells; it only wets a
  *            dry cell when it stands higher than a pinning threshold (surface tension), which gives the rounded front
@@ -250,6 +250,7 @@ export class Spill {
         head[k] = g.z[k] + h[k] - 0.18 * lap - this.tiltX * i * g.cell - this.tiltY * j * g.cell;
       }
     const damp = Math.exp(-dt * 20);
+    const tipped = Math.hypot(this.tiltX, this.tiltY);
     const gain = 17 * dt;
     let grew0 = i0, grew1 = i1, grewa = j0, grewb = j1;
     for (let pass = 0; pass < 2; pass++) {
@@ -268,7 +269,9 @@ export class Spill {
           }
           if (h[dst] <= DRY_H) {
             // the front: it has to stand high enough to wet new ground, and wax asks for much more
-            const need = (g.wax[dst] ? 2.6 : pin[dst]) * (1 - 0.75 * Math.min(1, this.wetMax[dst])) * (g.onCard[dst] ? 1 : 0.7);
+            let need = (g.wax[dst] ? 2.6 : pin[dst]) * (1 - 0.75 * Math.min(1, this.wetMax[dst])) * (g.onCard[dst] ? 1 : 0.7);
+            // tipped, the front breaks into fingers: a few lanes down the slope give way, the rest hold back
+            if (tipped) need *= noise((((dst % W) * this.tiltY - ((dst / W) | 0) * this.tiltX) / tipped) * g.cell * 0.22, 0.5, 23) > 0.66 ? 0.12 : 1.7;
             dH = dH > need ? dH - need : dH < -need ? dH + need : 0;
           }
           let v = f[k] * damp + gain * dH * Math.min(1, hs * 0.9);
@@ -503,18 +506,23 @@ export class Spill {
   }
 
   /**
-   * A paper towel pressed flat: `weight` says where its quilting touches (0..1) for a cell.
-   * `move` (mm) drags what is under it along, and roughs up the paper.
+   * A paper towel pressed flat. It drinks what stands on the paper and part of what is in it, so a quick hand leaves
+   * a much paler stain; what has dried stays. `rub` (mm) drags what is under it along and roughs up the paper.
+   * `took` hears where on the towel (mm from its middle) the brown went. Returns the liquid drunk, mm^3.
    */
-  dab(cx: number, cy: number, half: number, rub: { dx: number; dy: number } | null, press: number, rough = 1): number {
-    const { g, h, p, s, q } = this;
+  dab(cx: number, cy: number, half: number, rub: { dx: number; dy: number } | null, press: number, rough = 1, took?: (x: number, y: number, amount: number) => void): number {
+    const { g, h, p, s, q, d } = this;
     const W = g.w;
     let soaked = 0;
-    const cells: number[] = [];
+    const cells: number[] = [], weight: number[] = [];
     this.disc(cx, cy, half * 1.3, (k) => {
       const i = k % W, j = (k / W) | 0;
       const x = g.x0 + (i + 0.5) * g.cell - cx, y = g.y0 + (j + 0.5) * g.cell - cy;
-      if (Math.max(Math.abs(x), Math.abs(y)) <= half * (0.92 + 0.16 * noise(x / 4, y / 4, 17))) cells.push(k);
+      // a crumpled sheet in a hand: no sharp square, and it touches unevenly
+      const edge = half * (0.85 + 0.3 * noise(x / 6 + 9, y / 6 + 9, 17)) - Math.max(Math.abs(x), Math.abs(y)) * 0.6 - Math.hypot(x, y) * 0.4;
+      if (edge <= 0) return;
+      cells.push(k);
+      weight.push(Math.min(1, edge / 5) * (0.7 + 0.3 * noise((x + cx) / 2.3, (y + cy) / 2.3, 19)));
     });
     if (rub) {
       const oi = Math.round(rub.dx / g.cell), oj = Math.round(rub.dy / g.cell);
@@ -523,12 +531,12 @@ export class Spill {
         cells.forEach((k, n) => {
           const to = k + oi + oj * W;
           if (to < W || to >= this.n - W) return;
-          const [a, b, c, e] = src[n];
-          h[k] -= a * 0.75; h[to] += a * 0.75;
-          p[k] -= b * 0.75; p[to] += b * 0.75;
-          q[k] -= c * 0.4; q[to] += c * 0.4;
+          const [a, b, c, e] = src[n], m = weight[n];
+          h[k] -= a * 0.75 * m; h[to] += a * 0.75 * m;
+          p[k] -= b * 0.75 * m; p[to] += b * 0.75 * m;
+          q[k] -= c * 0.45 * m; q[to] += c * 0.45 * m;
           if (g.cap[to] > 0) {
-            const move = Math.min(e * 0.2, g.cap[to] - s[to]);
+            const move = Math.min(e * 0.25 * m, g.cap[to] - s[to]);
             if (move > 0) {
               s[k] -= move;
               s[to] += move;
@@ -536,29 +544,37 @@ export class Spill {
             }
           }
           if (a + e > 0.05) this.filmMax[to] = Math.max(this.filmMax[to], 0.3);
-          this.pill[k] = Math.min(1, this.pill[k] + (g.onCard[k] && s[k] > 0.05 ? 0.06 : 0.008) * rough);
+          if (g.onCard[k] && s[k] + h[k] > 0.03) this.pill[k] = Math.min(1, this.pill[k] + 0.12 * rough * m);
         });
         this.grow(this.bx0 + Math.min(0, oi), this.by0 + Math.min(0, oj), this.bx1 + Math.max(0, oi), this.by1 + Math.max(0, oj));
       }
     }
-    for (const k of cells) {
-      const i = k % W, j = (k / W) | 0;
-      // the towel's quilting: dimples drink more, which leaves their print in the stain
-      const x = (i + 0.5) * g.cell, y = (j + 0.5) * g.cell;
-      const quilt = 0.45 + 0.55 * Math.abs(Math.sin((x + y) * 0.9) * Math.sin((x - y) * 0.9)) ** 0.3;
-      const th = h[k] * Math.min(1, press * quilt);
+    cells.forEach((k, n) => {
+      const a = Math.min(1, press * weight[n]);
+      let brown = 0, water = 0;
       if (h[k] > 0) {
-        p[k] -= (p[k] / h[k]) * th;
+        const th = h[k] * a, c = (p[k] / h[k]) * th;
+        p[k] -= c;
         h[k] -= th;
-        soaked += th;
+        water += th;
+        brown += c;
       }
-      const ts = s[k] * press * quilt * 0.35;
       if (s[k] > 0) {
-        q[k] -= q[k] * press * quilt * 0.22 * Math.min(1, s[k] * 4);
+        const wet = Math.min(1, s[k] * 6);
+        // the brown that is still adrift in wet fibres comes out with the water
+        const back = q[k] * a * wet * 0.55, dried = d[k] * a * wet * 0.25;
+        q[k] -= back;
+        d[k] -= dried;
+        brown += back + dried;
+        const ts = s[k] * a * 0.6;
         s[k] -= ts;
-        soaked += ts;
+        water += ts;
       }
-    }
+      soaked += water;
+      if (took && brown + water > 0.002) took(g.x0 + ((k % W) + 0.5) * g.cell - cx, g.y0 + (((k / W) | 0) + 0.5) * g.cell - cy, brown * 0.9 + water * 0.25);
+      // the furthest reach is what the outline is drawn from: where the towel got there first, it stays faint
+      if (a > 0.5 && s[k] < 0.5 * (g.cap[k] || 1)) this.filmMax[k] *= 1 - a * 0.5;
+    });
     this.tideStale = true;
     return soaked * g.cell * g.cell;
   }

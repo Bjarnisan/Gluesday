@@ -16,7 +16,7 @@ import { isSnipped, openSnowflake } from '../../snowflake/ops';
 import { placeByHand } from '../../state/placeByHand';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useBurn } from '../../burn/session';
-import { SPILL_ON } from '../../spill/switch';
+import { useSpill } from '../../spill/session';
 import { commitRecuts, holdCut, scaleStartOf, type ScaleStart } from './recutEdit';
 import { continueLastStep, markHistory, rewindTo, useStore, type AppState, type HistoryMark } from '../../state/store';
 import { engine, layerMatrix } from '../../engine/Engine';
@@ -190,6 +190,7 @@ export function Viewport() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const project = useStore((s) => s.project);
   const matchOut = useBurn((s) => s.on);
+  const mugOut = useSpill((s) => s.on);
   const selection = useStore((s) => s.selection);
   const zoom = useStore((s) => s.ui.zoom);
   const panX = useStore((s) => s.ui.panX);
@@ -1211,7 +1212,11 @@ export function Viewport() {
           <BurnLayer />
         </Suspense>
       )}
-      {SPILL_ON && (<Suspense fallback={null}><SpillLayer /></Suspense>)}
+      {mugOut && (
+        <Suspense fallback={null}>
+          <SpillLayer />
+        </Suspense>
+      )}
       <PageStrip />
       <ViewControls />
       <BehindNote />

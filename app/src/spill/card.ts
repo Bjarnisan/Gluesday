@@ -1,5 +1,5 @@
 /**
- * EXPERIMENT (spill): the user's own card as ground for the liquid, and the pictures the live view draws it from.
+ * The user's own card as ground for the liquid, and the pictures the live view draws it from.
  * Who lies where comes from the fire's grid (burn/grid.ts); wax and felt tip are found in the app's own pictures, as
  * what changes when that layer is left out.
  */
@@ -12,8 +12,7 @@ import { allGone } from '../model/burn';
 import { layoutOf } from '../render/capture/caps';
 import { resolveLook } from '../model/look';
 import { pxPerMm } from '../model/units';
-import { useStore } from '../state/store';
-import { effectiveDefault } from '../state/pieceDefaults';
+import { yieldToMain } from '../build/pieceJobs';
 import type { Layer, Project } from '../model/types';
 import { emptyGround, type Ground } from './sim';
 
@@ -45,6 +44,13 @@ export interface Card {
   /** slot x 10 and level x 40 as drawn outlines, finer than the cells */
   ids: HTMLCanvasElement;
   pieces: Piece[];
+  /** Everything that lies on the card, lowest first: its box in its own coordinates, and whether cocoa stays on it. */
+  owners: { id: string; takes: boolean; box: [number, number, number, number] }[];
+  /** Who lies on top, `fine` places per mm: 0 = the bare card, else 1 + the place in `owners`. */
+  owner: Uint16Array;
+  ownerW: number;
+  ownerH: number;
+  fine: number;
   w: number;
   h: number;
 }
@@ -95,7 +101,11 @@ export async function readCard(widthPx: number): Promise<Card> {
 
   const scale = Math.min(1, widthPx / p.canvas.widthPx);
   const finish = plain(p);
-  const shoot = (layers: Layer[]) => engine.exportBitmap(scale, { ...p, finish, layers });
+  // (one picture per task: the window must answer between them)
+  const shoot = async (layers: Layer[]) => {
+    await yieldToMain();
+    return engine.exportBitmap(scale, { ...p, finish, layers });
+  };
   const top = Math.max(0, ...burn.level.values());
   const levels: ImageBitmap[] = [];
   for (let l = 0; l <= top; l++) levels.push(await shoot(p.layers.filter((x) => (burn.level.get(x.id) ?? 0) <= l)));
@@ -127,6 +137,7 @@ export async function readCard(widthPx: number): Promise<Card> {
   const burnW = burn.sim.w;
   const order = [...p.layers].filter((l) => burn.level.has(l.id)).sort((a, b) => burn.level.get(a.id)! - burn.level.get(b.id)!);
   for (const layer of order) {
+    await yieldToMain();
     const feet = new Set(burn.foot.get(layer.id));
     const level = burn.level.get(layer.id)!;
     const built = layer.kind === 'tape' ? undefined : engine.builder.latest(layer.id);
@@ -155,12 +166,12 @@ export async function readCard(widthPx: number): Promise<Card> {
       pieces.push({ id: layer.id, slot, level, cx, cy, soluble: SOLUBLE[glue] ?? 0.1, cells });
     }
     for (const c of cells) {
-      ground.z[c] = 0.35 + 0.32 * level;
+      ground.z[c] = 0.35 + 0.5 * level;
       meta[c * 4] = slot;
       meta[c * 4 + 1] = level;
       ground.dyeLeft[c] = 0;
-      if (!kind || paper?.metallic) {
-        // tape and foil: water runs over them and leaves nothing
+      if (!kind || paper?.metallic || ('sticker' in layer && layer.sticker)) {
+        // tape, foil and stickers: water runs over them and leaves nothing
         ground.cap[c] = 0;
         ground.rate[c] = 0;
         meta[c * 4 + 3] = 255;
@@ -209,6 +220,54 @@ export async function readCard(widthPx: number): Promise<Card> {
   }
   ig.putImageData(px, 0, 0);
 
+  // who lies on top, finer than the cells: what a piece covers stays clean on the card
+  const ownerW = ids.width, ownerH = ids.height;
+  const owner = new Uint16Array(ownerW * ownerH);
+  const owners: Card['owners'] = [];
+  const sheet = document.createElement('canvas');
+  sheet.width = ownerW;
+  sheet.height = ownerH;
+  const og = sheet.getContext('2d', { willReadFrequently: true })!;
+  for (const layer of order) {
+    await yieldToMain();
+    const built = layer.kind === 'tape' ? undefined : engine.builder.latest(layer.id);
+    const m = layerMatrix(layer, built);
+    og.clearRect(0, 0, ownerW, ownerH);
+    const box: [number, number, number, number] = [1e9, 1e9, -1e9, -1e9];
+    const fill = (ring: [number, number][]) => {
+      og.beginPath();
+      for (const [x, y] of ring) og.lineTo((x / k) * fine, (y / k) * fine);
+      og.closePath();
+      og.fill();
+    };
+    const grow = (x: number, y: number) => {
+      box[0] = Math.min(box[0], x);
+      box[1] = Math.min(box[1], y);
+      box[2] = Math.max(box[2], x);
+      box[3] = Math.max(box[3], y);
+    };
+    let takes = layer.kind !== 'tape' && !('sticker' in layer && layer.sticker);
+    if (layer.kind === 'tape') fill(tapeOutline(tapePose(layer), layer.lengthMm, layer.widthMm).map(([x, y]) => mat3Apply(m, x * k, y * k)));
+    else if (built?.craft) {
+      const s = built.craft, b = built.buildScale;
+      const corners: [number, number][] = [[0, 0], [s.w, 0], [s.w, s.h], [0, s.h]].map(([x, y]) => [s.x0 + x, s.y0 + y]);
+      for (const [x, y] of corners) grow(x / b, y / b);
+      fill(corners.map(([x, y]) => mat3Apply(m, x, y)));
+    } else {
+      for (const q of built?.pieces ?? [])
+        if (!q.ink) {
+          if (q.paper.metallic) takes = false;
+          for (const ring of q.rings) {
+            for (const [x, y] of ring) grow(x / built!.buildScale, y / built!.buildScale);
+            fill(ring.map(([x, y]) => mat3Apply(m, x, y)));
+          }
+        }
+    }
+    const a = og.getImageData(0, 0, ownerW, ownerH).data;
+    owners.push({ id: layer.id, takes: takes && box[2] > box[0], box });
+    for (let i = 0; i < owner.length; i++) if (a[i * 4 + 3] > 127) owner[i] = owners.length;
+  }
+
   // drawings: what the picture loses without that layer
   for (const layer of p.layers) {
     const what = marksOf(layer);
@@ -236,7 +295,7 @@ export async function readCard(widthPx: number): Promise<Card> {
     }
     without.close();
   }
-  return { project: p, ground, levels, under, meta, ids, pieces, w, h };
+  return { project: p, ground, levels, under, meta, ids, pieces, owners, owner, ownerW, ownerH, fine, w, h };
 }
 
 /** What a colour can give off: its absorbance, when it is a colour at all. */
@@ -249,5 +308,3 @@ function dye(g: Ground, c: number, r: number, gr: number, b: number, strength: n
   g.dye[c * 3 + 2] = s * Math.min(2, -Math.log(Math.max(0.12, b / 245)));
   g.dyeLeft[c] = 1;
 }
-
-export const skillOfCard = (): number => effectiveDefault(useStore.getState().project, 'skill');

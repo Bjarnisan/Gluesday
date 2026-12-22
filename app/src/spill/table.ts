@@ -1,5 +1,5 @@
 /**
- * EXPERIMENT (spill): everything that happens on the desk, without React: the mug and its falls, the liquid, the
+ * Everything that happens on the desk, without React: the mug and its falls, the liquid, the
  * marshmallows, pieces that come unstuck, the paper towel, drying, and keeping the result.
  */
 import { pxPerMm } from '../model/units';
@@ -8,7 +8,7 @@ import type { Project } from '../model/types';
 import { readCard, type Card } from './card';
 import { MugView, MUG_H, MUG_R, type MugPose } from './mug';
 import { Spill } from './sim';
-import { decodeMarks, encodeMarks, keep, spillOf, type Moved, type SpillRecord } from './store';
+import { keep, type Moved } from './keep';
 import { SpillView } from './view';
 
 export type Phase = 'clean' | 'wet' | 'drying' | 'dry';
@@ -33,7 +33,7 @@ export function amountFor(skill: number): { kind: 'flood' | 'drop' | 'never'; vo
   if (skill < 0.4) return { kind: 'flood', volume: 10000, say: 'Most of the mug.' };
   if (skill < 0.65) return { kind: 'flood', volume: 4200, say: 'A good slosh.' };
   if (skill < 0.95) return { kind: 'drop', volume: 110, say: 'You catch it. One drop gets away.' };
-  return { kind: 'never', volume: 0, say: 'God-like never spills. You may set the mug down, once, where you like.' };
+  return { kind: 'never', volume: 0, say: 'God-like never spills. Click where the mug should stand: it leaves a neat ring.' };
 }
 
 export class Table {
@@ -45,17 +45,13 @@ export class Table {
   phase: Phase = 'clean';
   mode: Mode = 'idle';
   skill = 0.5;
-  /** hands picked in the bar, not the card's own */
-  chosen = false;
   tilt: [number, number] = [0, 0];
   pointer: { x: number; y: number } | null = null;
   pressed = false;
-  /** headless filming: time only moves when asked */
-  manual = false;
   say: (s: string) => void = () => {};
   changed: () => void = () => {};
 
-  private moved: Moved[] = [];
+  private moved: (Moved & { lift: number })[] = [];
   private loose: number[] = [];
   private mallows: Mallow[] = [];
   private mug: MugPose = { x: 0, y: 0, dx: -1, dy: 0.3, tip: 0, spin: 2.6, fill: 1, lift: 0 };
@@ -65,12 +61,15 @@ export class Table {
   private time = 0;
   private wetFor = 0;
   private dirty = true;
-  private kept: SpillRecord | undefined;
+  /** the pictures are older than the card: read it again before the next thing */
+  private stale = false;
+  /** the live picture stays a moment after drying, until the card itself has the stain */
+  private linger = 0;
   private seen: Project | null = null;
   private reading: Promise<void> | null = null;
-  private soaked = 0;
   private lastPointer: { x: number; y: number } | null = null;
   private counter = 1;
+  private towelInk: HTMLCanvasElement | null = null;
 
   /** Another card is on the desk: the view must be stepped back again. */
   refit = true;
@@ -92,27 +91,31 @@ export class Table {
     s.setUi({ zoom, panX: (width - (w + 74) * next) / 2, panY: Math.max(16, (height - 60 - h * next) / 2) });
   }
 
-  /** Reads the card (again) and puts back on it what the project has. */
+  /** Reads the card (again). */
   prepare(): Promise<void> {
     if (this.reading) return this.reading;
     this.reading = (async () => {
-      const ui = useStore.getState().ui;
-      const project = useStore.getState().project;
-      const onScreen = project.canvas.widthPx * ui.zoom * Math.min(window.devicePixelRatio || 1, 1.5);
-      const card = await readCard(clamp(onScreen, 1000, 1800));
-      const fresh = !this.card;
-      this.card = card;
-      this.sim = new Spill(card.ground);
-      this.view.setCard(card);
-      this.seen = card.project;
-      this.restore(spillOf(card.project));
-      if (fresh) {
-        const [w, h] = this.cardMm();
-        this.home = { x: w + 40, y: h * 0.24 };
-        this.mug = { ...this.mug, ...this.home };
-        this.aim();
+      try {
+        const ui = useStore.getState().ui;
+        const project = useStore.getState().project;
+        const onScreen = project.canvas.widthPx * ui.zoom * Math.min(window.devicePixelRatio || 1, 1.5);
+        const card = await readCard(clamp(onScreen, 1000, 1800));
+        const fresh = !this.card;
+        this.card = card;
+        this.sim = new Spill(card.ground);
+        this.view.setCard(card);
+        this.seen = project;
+        this.stale = false;
+        this.reset();
+        if (fresh) {
+          const [w, h] = this.cardMm();
+          this.home = { x: w + 40, y: h * 0.24 };
+          this.mug = { ...this.mug, ...this.home };
+          this.aim();
+        }
+      } finally {
+        this.reading = null;
       }
-      this.reading = null;
     })();
     return this.reading;
   }
@@ -125,46 +128,60 @@ export class Table {
     this.mug.dy = ty / l;
   }
 
-  private restore(r: SpillRecord | undefined): void {
-    const sim = this.sim!, card = this.card!;
-    this.kept = r;
-    sim.restore(r ? decodeMarks(r.data, sim.n) : null);
-    this.moved = card.pieces.map((p) => r?.moved.find((m) => m.id === p.id) ?? { id: p.id, dx: 0, dy: 0, rot: 0, lift: 0 });
-    this.loose = card.pieces.map(() => 0);
+  /** A dry table: nothing poured that has not been kept. */
+  private reset(): void {
+    this.sim?.restore(null);
+    this.moved = (this.card?.pieces ?? []).map((p) => ({ id: p.id, dx: 0, dy: 0, rot: 0, lift: 0 }));
+    this.loose = this.moved.map(() => 0);
     this.mallows = [];
     this.drop = [0, 0, 0, 0];
     this.tilt = [0, 0];
-    this.phase = r ? 'dry' : 'clean';
+    this.phase = 'clean';
     this.dirty = true;
+  }
+
+  /** The card was read before the last thing that was kept: read it again, then do it. */
+  private fresh(then: () => void): boolean {
+    if (!this.stale && this.card) return true;
+    void this.prepare().then(() => {
+      then();
+      this.changed();
+    });
+    return false;
   }
 
   // --- what the user does -------------------------------------------------
 
   knock(): void {
-    if (!this.sim || this.act) return;
+    if (this.act || !this.fresh(() => this.knock())) return;
     const a = amountFor(this.skill);
-    this.mode = 'idle';
     this.say(a.say);
+    if (a.kind === 'never') {
+      this.mode = 'ring';
+      this.changed();
+      return;
+    }
+    this.mode = 'idle';
     this.aim();
     this.act = { kind: a.kind === 'flood' ? 'knock' : 'jolt', t: 0, poured: 0 };
     this.changed();
   }
 
   ringMode(): void {
-    if (!this.sim || this.act) return;
+    if (this.act) return;
     this.mode = this.mode === 'ring' ? 'idle' : 'ring';
-    this.say(this.mode === 'ring' ? 'Click where the mug should stand.' : '');
+    this.say(this.mode === 'ring' ? 'Click where the mug should stand, or move it with the arrows and press Enter.' : '');
     this.changed();
   }
 
   towelMode(): void {
     this.mode = this.mode === 'towel' ? 'idle' : 'towel';
-    this.say(this.mode === 'towel' ? (this.skill < 0.4 ? 'Press and rub.' : 'Press to dab. Lift before you move.') : '');
+    this.say(this.mode === 'towel' ? (this.skill < 0.4 ? 'Press and rub.' : 'Press to dab. Be quick.') : '');
     this.changed();
   }
 
   setDown(x: number, y: number): void {
-    if (!this.sim || this.act) return;
+    if (this.act || !this.fresh(() => this.setDown(x, y))) return;
     this.mode = 'idle';
     this.act = { kind: 'ring', t: 0, poured: 0, to: { x, y } };
     this.say('');
@@ -181,24 +198,34 @@ export class Table {
 
   /** Takes back what has not been kept yet. */
   cancel(): boolean {
-    if (this.phase !== 'wet' && this.phase !== 'drying' && !this.act) return false;
+    if (this.phase === 'clean' && !this.act) return false;
     this.act = null;
     this.mug = { ...this.mug, ...this.home, tip: 0, lift: 0, fill: 1 };
-    this.restore(this.kept);
+    this.reset();
     this.say('Taken back.');
     this.changed();
     return true;
   }
 
+  /** What has been poured becomes part of the card (one undo step). */
   commit(label = 'Spill cocoa'): void {
-    const sim = this.sim;
-    if (!sim || (this.phase !== 'wet' && this.phase !== 'drying')) return;
-    const record: SpillRecord = { v: 1, n: this.counter++, data: encodeMarks(sim.snapshot(), sim.n), moved: this.moved.filter((m) => m.dx || m.dy || m.rot || m.lift).map((m) => ({ ...m })) };
-    this.kept = record;
-    keep(record, label);
+    const { sim, card } = this;
+    if (!sim || !card || this.phase === 'clean') return;
+    keep(card, sim.snapshot(), this.moved, label);
     this.seen = useStore.getState().project;
-    this.phase = 'dry';
+    this.stale = true;
+    this.phase = 'clean';
     this.mallows = [];
+    this.moved = this.moved.map((m) => ({ ...m, dx: 0, dy: 0, rot: 0, lift: 0 }));
+    this.linger = 0.9;
+  }
+
+  /** Leaving: what is still wet dries at once and is kept. */
+  finish(): void {
+    if (!this.sim || this.phase === 'clean') return;
+    this.act = null;
+    for (let i = 0; i < 700 && this.sim.wetness() >= 0.02; i++) this.sim.dry(0.08);
+    this.commit();
   }
 
   // --- time ---------------------------------------------------------------
@@ -287,7 +314,7 @@ export class Table {
     m.lift = t < 1.15 ? Math.sin(Math.PI * clamp(t / 0.55)) * 40 : Math.sin(Math.PI * clamp((t - 1.15) / 0.7)) * 40;
     if (t > 0.6 && !a.done) {
       a.done = true;
-      sim.ring(to.x, to.y, MUG_R - 1.5, clamp(1 - this.skill / 0.9), 3 + this.counter);
+      sim.ring(to.x, to.y, MUG_R - 1.5, clamp(1 - this.skill / 0.9), 3 + this.counter++);
       this.wetNow();
     }
     if (t > 1.9) {
@@ -365,30 +392,38 @@ export class Table {
     const far = Math.hypot(dx, dy);
     const rub = neat < 0.99 && far > sim.g.cell * 0.6 ? { dx: dx * (1 - neat), dy: dy * (1 - neat) } : null;
     if (first || rub || far < sim.g.cell * 0.6) {
-      const got = sim.dab(at.x, at.y, 24, rub, first ? 0.82 : dt * 1.5, (1 - neat) ** 2);
-      this.soaked = Math.min(1, this.soaked + got / 5000);
+      const towel = (this.towelInk ??= Object.assign(document.createElement('canvas'), { width: 96, height: 96 })).getContext('2d')!;
+      // the towel browns exactly where it drank
+      sim.dab(at.x, at.y, 24, rub, first ? 0.9 : dt * 2.5, (1 - neat) ** 2, (x, y, took) => {
+        towel.fillStyle = `rgba(122,72,36,${Math.min(0.5, took * 0.8)})`;
+        towel.fillRect(48 + x * 2 - 1.5, 48 + y * 2 - 1.5, 3.5, 3.5);
+      });
     }
     // (a small move adds up until it is worth a cell)
     if (first || rub) this.lastPointer = { ...at };
     this.dirty = true;
-    if (this.phase === 'dry' && sim.wetness() > 0.05) this.wetNow();
   }
 
   /** One frame of `dt` seconds, then the pictures. */
   tick(dt: number, el: HTMLElement): void {
     const state = useStore.getState();
-    if (this.card && state.project !== this.seen && !this.reading) {
-      const p = state.project, was = this.seen!;
-      this.seen = p;
-      this.act = null;
-      this.mug = { ...this.mug, ...this.home, tip: 0, lift: 0, fill: 1 };
-      if (p.id !== was.id) {
+    if (this.seen && state.project !== this.seen && !this.reading) {
+      // the card was changed under the liquid (undo, another card, a piece moved): what is not kept is gone
+      if (state.project.id !== this.seen.id) {
         this.card = null;
         this.refit = true;
-        void this.prepare().then(() => this.changed());
-      } else if (p.layers !== was.layers || p.background !== was.background || p.canvas !== was.canvas) void this.prepare().then(() => this.changed());
-      else this.restore(spillOf(p));
-      this.say('');
+      }
+      this.seen = state.project;
+      this.stale = true;
+      this.act = null;
+      this.linger = 0;
+      this.mug = { ...this.mug, ...this.home, tip: 0, lift: 0, fill: 1 };
+      this.reset();
+      this.view.canvas.style.visibility = 'hidden';
+      this.changed();
+    }
+    if (this.linger > 0 && (this.linger -= dt) <= 0) {
+      this.reset();
       this.changed();
     }
     const sim = this.sim, card = this.card;
@@ -405,7 +440,7 @@ export class Table {
       this.unstick(dt);
       this.dirty = true;
       this.wetFor += dt;
-      if (!this.manual && this.wetFor > 25 && this.mode !== 'towel') this.dry();
+      if (this.wetFor > 25 && this.mode !== 'towel') this.dry();
     } else if (this.phase === 'drying') {
       for (let i = 0; i < 2; i++) sim.dry(dt * 2.2);
       this.unstick(dt);
@@ -415,7 +450,7 @@ export class Table {
       if (sim.wetness() < 0.02) {
         this.commit();
         this.tilt = [0, 0];
-        this.say('Dry. Ctrl+Z gives you the clean card back.');
+        this.say('Dry. It is part of your card now. Ctrl+Z takes it back.');
         this.changed();
       }
     }
@@ -439,13 +474,14 @@ export class Table {
   }
 
   private draw(el: HTMLElement): void {
+    // (without the pictures: only the mug and the towel)
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     const width = Math.round(el.clientWidth * dpr), height = Math.round(el.clientHeight * dpr);
     const at = this.place();
     const origin: [number, number] = [at.origin[0] * dpr, at.origin[1] * dpr];
     const ppm = at.ppm * dpr;
     const [w, h] = this.cardMm();
-    const live = this.sim!.touched || this.drop[3] > 0 || this.tilt[0] !== 0 || this.tilt[1] !== 0;
+    const live = (this.phase !== 'clean' && this.sim!.touched) || this.linger > 0 || this.drop[3] > 0;
     this.view.canvas.style.visibility = live ? 'visible' : 'hidden';
     if (live) {
       this.view.draw(this.sim!, { width, height, origin, ppm, card: [w, h], tilt: this.tilt, moved: this.moved, mallows: this.mallows, drop: this.drop, changed: this.dirty });
@@ -507,24 +543,12 @@ export class Table {
         g.arc(x + ox - 0.4 * ppm, y - 0.5 * ppm, 0.55 * ppm, 0, 7);
         g.fill();
       }
-    if (this.soaked > 0) {
-      // what it has drunk shows through
-      for (let i = 0; i < 26; i++) {
-        const x = Math.sin(i * 7.31) * 0.36 * s, y = Math.sin(i * 3.77 + 1) * 0.36 * s;
-        const r = s * (0.08 + 0.14 * Math.abs(Math.sin(i * 5.1))) * Math.min(1, this.soaked * 1.6);
-        const grad = g.createRadialGradient(x, y, 0, x, y, r);
-        grad.addColorStop(0, `rgba(140,88,45,${0.2 * Math.min(1, this.soaked * 2)})`);
-        grad.addColorStop(0.8, `rgba(120,72,35,${0.25 * Math.min(1, this.soaked * 2)})`);
-        grad.addColorStop(1, 'rgba(120,72,35,0)');
-        g.fillStyle = grad;
-        g.save();
-        g.translate(x, y);
-        g.rotate(i * 2.3);
-        g.scale(1, 0.45 + 0.5 * Math.abs(Math.sin(i * 1.9)));
-        g.translate(-x, -y);
-        g.fillRect(x - r, y - r, r * 2, r * 2);
-        g.restore();
-      }
+    if (this.towelInk) {
+      g.globalCompositeOperation = 'multiply';
+      g.filter = `blur(${0.8 * ppm}px)`;
+      g.drawImage(this.towelInk, -s / 2, -s / 2, s, s);
+      g.filter = 'none';
+      g.globalCompositeOperation = 'source-over';
     }
     // the fold
     g.strokeStyle = 'rgba(110,95,70,0.25)';

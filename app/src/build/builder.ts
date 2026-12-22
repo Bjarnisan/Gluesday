@@ -78,7 +78,7 @@ export function lightKey(project: Project): number {
 /** Everything that changes pixels of the built pieces. */
 export function buildKey(project: Project, layer: Layer): string {
   // a craft thing: only its shape, never its place (craftbox/model.ts craftSpec)
-  if (layer.kind === 'craft') return JSON.stringify([craftSpec(project, layer, buildScaleFor(layer)), buildScaleFor(layer), project.canvas.dpi, ...(layer.burn ? [layer.burn] : [])]);
+  if (layer.kind === 'craft') return JSON.stringify([craftSpec(project, layer, buildScaleFor(layer)), buildScaleFor(layer), project.canvas.dpi, ...(layer.burn ? [layer.burn] : []), ...(layer.spill ? [layer.spill] : [])]);
   const look = resolveLook(project, layer);
   const { transform, name, visible, locked, opacity, elevationMm, ...rest } = layer;
   const light = layer.kind === 'text' ? lightKey(project) : null;
@@ -553,6 +553,10 @@ export class LayerBuilder {
         const bpmm = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;
         craft = burnSprite(sprite, { map: layer.burn, buildScale, pxPerMm: bpmm, tag: '' }, layer.craft === 'cotton' || layer.craft === 'yarn');
       }
+      if (layer.spill) {
+        const { spillSprite } = await import('./spillPiece');
+        craft = spillSprite(craft, { map: layer.spill, buildScale, pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm, tag: '' });
+      }
       return { layerId: layer.id, buildScale, pieces: [], craft, version: `:${hashString(key)}${preview ? ':lo' : ''}`, preview: preview || undefined };
     }
     const ctx: SourceContext = { project, style, pxPerMm: canvasPxPerMm, buildScale, look };
@@ -596,6 +600,12 @@ export class LayerBuilder {
       const inkPx = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;
       if (layer.written.strokes) pieces.push(...(await buildDrawn(project, layer, layer.written.strokes, ctx, inkPx)));
       else pieces.push(await buildWritten(project, layer, ctx, inkPx, hashString(key)));
+    }
+    // what spilt cocoa left on it (build/spillPiece.ts, loaded only for a stained layer)
+    if (layer.spill) {
+      const { spillPieces } = await import('./spillPiece');
+      const spmm = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;
+      pieces.splice(0, pieces.length, ...spillPieces(pieces, { map: layer.spill, buildScale, pxPerMm: spmm, tag: `s${hashString(layer.spill.data)}` }));
     }
     // what fire left on it (build/burnPiece.ts, loaded only for a burnt layer)
     if (layer.burn) {

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { emptyGround, Spill } from '../sim';
-import { decodeMarks, encodeMarks } from '../store';
 
 function paper(w = 90, h = 90) {
   const g = emptyGround(w, h, 1);
@@ -65,16 +64,24 @@ describe('spill', () => {
     expect(s.tide[45 * 90 + edge]).toBeGreaterThan(3 * s.tide[45 * 90 + Math.round((45 + edge) / 2)]);
   });
 
-  it('a towel takes liquid away, and the marks can be kept and read back', () => {
+  it('a quick towel takes most of the liquid and leaves a paler stain than none', () => {
+    const left = (towel: boolean): number => {
+      const s = new Spill(paper());
+      s.pour(45, 45, 8, 1500);
+      run(s, 0.4);
+      if (towel) s.dab(45, 45, 24, null, 0.9);
+      run(s, 2);
+      for (let i = 0; i < 900; i++) s.dry(1 / 15);
+      return total(s.snapshot().stain);
+    };
+    expect(left(true)).toBeLessThan(left(false) * 0.5);
+  });
+
+  it('a towel takes liquid away', () => {
     const s = new Spill(paper());
     s.pour(45, 45, 8, 1500);
     const before = total(s.h);
     expect(s.dab(45, 45, 20, null, 0.8)).toBeGreaterThan(0);
     expect(total(s.h)).toBeLessThan(before * 0.6);
-    const m = s.snapshot();
-    const back = decodeMarks(encodeMarks(m, s.n), s.n)!;
-    // (the stain saturates long before 2.8, so nothing above that is kept)
-    const kept = m.stain.map((v) => Math.min(v, 255 / 90));
-    expect(Math.abs(total(back.stain) - total(kept))).toBeLessThan(total(kept) * 0.1);
   });
 });

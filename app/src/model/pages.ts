@@ -11,6 +11,7 @@ import { applyDeleteGroups, applyPaste, clipboardFor, planPaste, type LayerClone
 import { getPaperType } from './papers';
 import type { GroupSet } from './groups';
 import type { BurnMap } from './burn';
+import type { SpillMap } from './spill';
 import { creaseView } from '../crumple/record';
 import type { Background, ID, Layer, PeelMark, Project, RGB } from './types';
 
@@ -33,6 +34,7 @@ export interface PageContent {
   groups?: GroupSet;
   peels?: PeelMark[];
   burn?: BurnMap;
+  spill?: SpillMap;
 }
 
 export interface Opening {
@@ -96,6 +98,7 @@ function openContent(p: Project): PageContent {
   if (p.groups) c.groups = p.groups;
   if (p.peels) c.peels = p.peels;
   if (p.burn) c.burn = p.burn;
+  if (p.spill) c.spill = p.spill;
   return c;
 }
 
@@ -107,7 +110,7 @@ export function pageContent(p: Project, page: PageId): PageContent {
 
 function isUnused(p: Project, c: PageContent): boolean {
   const fresh = freshFace(p);
-  return !c.layers.length && !c.peels && !c.burn && !c.face.imageAssetId && c.face.color === fresh.color;
+  return !c.layers.length && !c.peels && !c.burn && !c.spill && !c.face.imageAssetId && c.face.color === fresh.color;
 }
 
 function withOpenContent(p: Project, c: PageContent, opening: Opening): Project {
@@ -115,9 +118,11 @@ function withOpenContent(p: Project, c: PageContent, opening: Opening): Project 
   delete next.groups;
   delete next.peels;
   delete next.burn;
+  delete next.spill;
   if (c.groups) next.groups = c.groups;
   if (c.peels) next.peels = c.peels;
   if (c.burn) next.burn = c.burn;
+  if (c.spill) next.spill = c.spill;
   return next;
 }
 

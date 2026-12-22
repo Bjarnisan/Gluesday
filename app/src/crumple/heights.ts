@@ -2,6 +2,8 @@
 import type { ID, Layer, Project } from '../model/types';
 import { creaseMap } from './maps';
 import { creaseView } from './record';
+import { spillRelief } from '../spill/relief';
+import { hasSpill } from '../model/spill';
 
 export interface CreaseHeights {
   /** Changes whenever the heights do. */
@@ -13,7 +15,33 @@ export interface CreaseHeights {
 }
 
 /** Null without creases, and while they are being read (a frame follows as soon as they are, maps.ts). */
-export function creaseHeights(p: Pick<Project, 'crease' | 'canvas' | 'opening'>): CreaseHeights | null {
+export function creaseHeights(p: Project): CreaseHeights | null {
+  const folds = foldHeights(p);
+  const waves = hasSpill(p) ? spillRelief(p) : null;
+  if (!waves || (p.crease && !folds)) return folds;
+  // (a card that was wet, spill/relief.ts: the same sheets follow its waves; lifted so that no trough goes under the table)
+  let low = 0;
+  for (let i = 2; i < waves.data.length; i += 4) low = Math.min(low, waves.data[i]);
+  const W = (p.canvas.widthPx * 25.4) / p.canvas.dpi, H = (p.canvas.heightPx * 25.4) / p.canvas.dpi;
+  const wave = (x: number, y: number): number => {
+    const a = Math.min(waves.width - 1.001, Math.max(0, (x / W) * waves.width - 0.5)), b = Math.min(waves.height - 1.001, Math.max(0, (y / H) * waves.height - 0.5));
+    const i = Math.floor(a), j = Math.floor(b), s = a - i, t = b - j;
+    const o = (j * waves.width + i) * 4 + 2, r = waves.width * 4;
+    const d = waves.data;
+    return (d[o] * (1 - s) + d[o + 4] * s) * (1 - t) + (d[o + r] * (1 - s) + d[o + r + 4] * s) * t - low;
+  };
+  return {
+    key: [folds?.key, waveId(waves)].join('|'),
+    at: folds ? (x, y) => folds.at(x, y) + wave(x, y) : wave,
+    creased: (l) => !!l.spill || !!folds?.creased(l),
+  };
+}
+
+const ids = new WeakMap<object, number>();
+let made = 0;
+const waveId = (m: object): number => ids.get(m) ?? (ids.set(m, ++made), made);
+
+function foldHeights(p: Pick<Project, 'crease' | 'canvas' | 'opening'>): CreaseHeights | null {
   const c = p.crease;
   if (!c) return null;
   const maps = c.sheets.map((id: ID) => creaseMap(id));
