@@ -14,6 +14,8 @@ const smooth = (x: number): number => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 
 const lerp = (a: number, b: number, k: number): number => a + (b - a) * k;
 const TABLE = -30;
 const FEET = [-118, -59, 0, 59, 118];
+/** The paper gloves against the size they are drawn at. */
+const GLOVE = 0.66;
 const HEX = /^#[0-9a-f]{6}$/i;
 
 interface ActorMesh {
@@ -267,6 +269,9 @@ export function buildShow(r: Renderer, parts: Parts, play: Play) {
     g.fillStyle = paper;
     g.fillRect(0, 0, blank.width, blank.height);
     g.globalCompositeOperation = 'source-atop';
+    g.globalAlpha = 0.17;
+    g.drawImage(c.image, 0, 0);
+    g.globalAlpha = 1;
     g.fillStyle = 'rgba(208,176,118,0.85)';
     g.translate(blank.width / 2, blank.height * 0.8);
     g.rotate(-0.12);
@@ -298,11 +303,11 @@ export function buildShow(r: Renderer, parts: Parts, play: Play) {
       }
     };
     const cuff: Ring = [[56, 18], [70, 19], [72, -19], [58, -18]];
-    const sleeve: Ring = [[68, 16], [240, 26], [240, -30], [68, -16]];
+    const sleeve: Ring = [[68, 16], [640, 40], [640, -46], [68, -16]];
     return [
       ...flat([sleeve], sleeveColour, -1, 2, (g) => {
         g.fillStyle = 'rgba(255,240,210,0.35)';
-        for (let x = 80; x < 240; x += 22) g.fillRect(x, -40, 7, 80);
+        for (let x = 80; x < 640; x += 22) g.fillRect(x, -60, 7, 120);
       }),
       ...flat([hand], '#efe3c8', 1.4, 2, lines, 1.2),
       ...flat([cuff], '#f6f1e4', 3, 2),
@@ -468,7 +473,8 @@ export function buildShow(r: Renderer, parts: Parts, play: Play) {
         const tr = tracks.get(id)!;
         if (off(tr)) continue;
         const p = poseAt(tr, t, play.clumsy);
-        const m = chain(move(p.x, p.y, p.z), rotY(p.yaw), rotZ(p.roll));
+        const size = x.e.kind === 'glove' ? GLOVE : 1;
+        const m = chain(move(p.x, p.y, p.z), rotY(p.yaw), rotZ(p.roll), scaleBy(size, size));
         for (const it of x.items) items.push({ ...it, model: mul(m, it.model ?? move(0, 0, 0)) });
         if (tr.held === 'thread' && x.e.kind !== 'zed') thread(apply(m, [0, x.e.h * 0.9, 0]));
         if (x.e.kind === 'match') {
@@ -481,7 +487,7 @@ export function buildShow(r: Renderer, parts: Parts, play: Play) {
         const out = smooth((t - 3.1) / 0.45);
         const at: V3 = [186 + out * 120, 128 - 62 * open - out * 30, 16];
         ribbon(threadB, [[164, yarnAt(164), -5], [196, 158, 11], at], 1.8, eye);
-        const m = chain(move(at[0] - 8, at[1], at[2]), rotZ(-0.2));
+        const m = chain(move(at[0] - 8, at[1], at[2]), rotZ(-0.2), scaleBy(GLOVE, GLOVE));
         for (const it of cordGlove) items.push({ ...it, model: mul(m, it.model ?? move(0, 0, 0)) });
       }
       items.push(fill(sticks, stickB), fill(threads, threadB));
@@ -522,7 +528,7 @@ export function buildShow(r: Renderer, parts: Parts, play: Play) {
             const u = age - delay;
             if (u < 0) continue;
             const y = e.y - u * speed;
-            if (y > 2) flake(rainB, e.x + dx, y, e.z + dz, 1.3, 0, 0, 3.2);
+            if (y > 2) flake(rainB, e.x + dx, y, e.z + dz, 1.9, 0, 0, 3.6);
             else if (u < e.y / speed + 0.5) flake(rainB, e.x + dx, 0.6 + (i % 5) * 0.1, e.z + dz, 2, i, -PI / 2);
           }
         } else {

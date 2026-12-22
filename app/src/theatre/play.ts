@@ -233,11 +233,12 @@ export function writePlay(things: readonly Thing[], skill: number, seed = cardSe
   const young = clumsy > 0.6;
   let dark: Play['dark'];
   const marks: Play['marks'] = {};
-  /** A paper glove reaches in from a wing to (x, y), does something, and leaves. */
-  const glove = (from: 1 | -1, x: number, y: number, z: number, t0: number, t1: number): void => {
-    const id = extra('glove', 92, 40, from * 262, { y, z, yaw: from > 0 ? 0 : PI }, 'glove', t0, t1 + 0.45);
-    move(id, t0, t0 + 0.45, { x, y });
-    move(id, t1, t1 + 0.45, { x: from * 262, roll: 0 });
+  /** A paper glove reaches down from above to (x, y), does something, and goes back up. Its sleeve leans to `side`. */
+  const glove = (side: 1 | -1, x: number, y: number, z: number, t0: number, t1: number): void => {
+    const roll = side > 0 ? 1.15 : PI - 1.15;
+    const id = extra('glove', 92, 40, x + side * 70, { y: 330, z, roll }, 'glove', t0, t1 + 0.55);
+    move(id, t0, t0 + 0.55, { x, y });
+    move(id, t1, t1 + 0.55, { x: x + side * 70, y: 330 });
   };
 
   // --- the curtain goes up ---
@@ -436,29 +437,29 @@ export function writePlay(things: readonly Thing[], skill: number, seed = cardSe
     t += 3.6;
   } else if (trouble === 'rain') {
     const hx = at(H.id).x;
-    const c = extra('cloud', 82, 40, -enter * WING, { y: 168, z: -34 }, 'thread', t);
+    const c = extra('cloud', 82, 40, -enter * WING, { y: 138, z: -30 }, 'thread', t);
     move(c, t, t + 1.2, { x: hx });
-    effects.push({ kind: 'rain', t: t + 1.0, dur: 1.8, x: hx, y: 166, z: -34 });
+    effects.push({ kind: 'rain', t: t + 1.0, dur: 1.8, x: hx, y: 140, z: -30 });
     lines.push('A cloud comes to see.');
     move(H.id, t + 1.3, t + 1.8, { pitch: 0.35, roll: 0.12 });
     const under = stageX(trees.length ? at(trees[0].id).x : hx - enter * 90);
     move(H.id, t + 1.9, t + 2.6, { x: under, pitch: 0, roll: 0 }, { walk: true });
     move(c, t + 2.2, t + 3.0, { x: under });
-    effects.push({ kind: 'rain', t: t + 2.9, dur: 0.6, x: under, y: 166, z: -34 });
+    effects.push({ kind: 'rain', t: t + 2.9, dur: 0.6, x: under, y: 140, z: -30 });
     move(c, t + 3.3, t + 4.3, { x: enter * WING, y: 190 });
     move(H.id, t + 3.4, t + 4.1, { x: heroMark }, { walk: true });
     t += 4.2;
   } else if (trouble === 'parcel') {
     const hx = at(H.id).x;
     const box = extra('parcel', 46, 42, hx, { y: 260, z: -34 }, 'thread', t, t + 2.75);
-    move(box, t, t + 1.4, { y: H.h + 18 });
+    move(box, t, t + 1.4, { y: Math.min(H.h + 18, 134) });
     lines.push('A parcel comes down.');
     move(box, t + 1.55, t + 1.85, { y: H.h - 6 }, { snap: true });
     move(H.id, t + 1.85, t + 2.05, { roll: 0.2 });
     move(H.id, t + 2.05, t + 2.25, { roll: -0.2 });
     move(H.id, t + 2.25, t + 2.45, { roll: 0 });
-    move(box, t + 2.2, t + 2.7, { y: H.h + 30, roll: 0.5 });
-    effects.push({ kind: 'burst', t: t + 2.72, dur: 2, x: hx, y: H.h + 46, z: -30 });
+    move(box, t + 2.2, t + 2.7, { y: Math.min(H.h + 30, 140), roll: 0.5 });
+    effects.push({ kind: 'burst', t: t + 2.72, dur: 2, x: hx, y: Math.min(H.h + 46, 156), z: -30 });
     lines.push('Surprise!');
     hop(H.id, t + 2.85, 26);
     if (friend) hop(friend.id, t + 3.05, 26);
@@ -468,8 +469,9 @@ export function writePlay(things: readonly Thing[], skill: number, seed = cardSe
     const hook = extra('hook', 14, 18, hx, { y: 260, z: -38 }, 'thread', t, t + 3.5);
     move(hook, t, t + 0.9, { y: H.h - 8 });
     lines.push('Something hooks on.');
-    move(hook, t + 1.0, t + 1.8, { y: H.h + 62 });
-    move(H.id, t + 1.0, t + 1.8, { y: 70 });
+    const up = clamp(172 - H.h, 24, 70);
+    move(hook, t + 1.0, t + 1.8, { y: H.h - 8 + up });
+    move(H.id, t + 1.0, t + 1.8, { y: up });
     move(H.id, t + 1.8, t + 2.2, { x: stageX(hx - enter * 40), roll: 0.45 });
     move(H.id, t + 2.2, t + 2.7, { x: stageX(hx + enter * 14), roll: -0.4 });
     move(hook, t + 1.8, t + 2.2, { x: stageX(hx - enter * 40) });
@@ -526,7 +528,9 @@ export function writePlay(things: readonly Thing[], skill: number, seed = cardSe
   if (has('tips') && hero) {
     marks.tips = t;
     move(H.id, t, t + 0.55, { roll: enter * 1.45 }, { snap: true });
-    glove(enter, clamp(at(H.id).x + enter * (H.h * 0.35 + 20), -150, 150), 34, -26, t + 0.55, t + 1.55);
+    // (toppled that way, its head lies on the other side from where it came)
+    const head = (-enter) as 1 | -1;
+    glove(head, clamp(at(H.id).x + head * H.h * 0.3, -135, 135), H.h * 0.5, -26, t + 0.45, t + 1.45);
     move(H.id, t + 1.1, t + 1.65, { roll: 0 });
     lines.push(`The ${nice(H.name)} topples. A glove helps.`);
     t += 2.1;
@@ -546,7 +550,7 @@ export function writePlay(things: readonly Thing[], skill: number, seed = cardSe
     const s = [...scenery, ...sky][Math.floor(chance() * (scenery.length + sky.length))];
     const p = at(s.id);
     const from: 1 | -1 = p.x >= 0 ? 1 : -1;
-    glove(from, p.x + from * (s.w * 0.4 + 34), p.y + s.h * 0.45, p.z + 30, t, t + 1.3);
+    glove(from, clamp(p.x, -135, 135), p.y + s.h * 0.8, p.z + 14, t, t + 1.3);
     move(s.id, t + 0.5, t + 1.2, { roll: p.roll + from * 0.55 });
     if (hero) {
       move(H.id, t + 0.6, t + 0.9, { yaw: PI });
@@ -573,9 +577,9 @@ export function writePlay(things: readonly Thing[], skill: number, seed = cardSe
     const match = extra('match', 5, 40, x + 60, { y: -28, z: 30, roll: 0.9 }, 'glove', t + 0.6, t + 2.3);
     move(match, t + 0.7, t + 1.3, { x: x + 14, y: -12 });
     move(match, t + 1.85, t + 2.3, { x: x + 110, y: -28 });
-    const g = extra('glove', 80, 34, x + 100, { y: -16, z: 34 }, 'glove', t + 0.6, t + 2.3);
-    move(g, t + 0.7, t + 1.3, { x: x + 40, y: -2 });
-    move(g, t + 1.85, t + 2.3, { x: x + 150, y: -20 });
+    const g = extra('glove', 92, 40, x + 300, { y: -10, z: 34, roll: 0.06 }, 'glove', t + 0.5, t + 2.4);
+    move(g, t + 0.6, t + 1.3, { x: x + 36, y: -6 });
+    move(g, t + 1.85, t + 2.4, { x: x + 300, y: -10 });
     if (hero) {
       move(H.id, t + 0.2, t + 0.5, { pitch: 0.4 });
       move(H.id, t + 1.8, t + 2.15, { pitch: 0 });

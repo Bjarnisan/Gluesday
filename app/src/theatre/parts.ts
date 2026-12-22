@@ -309,7 +309,8 @@ export function stageParts(card: Card, choice?: ShowChoice): Parts {
     const sort = p.unit.sort;
     const role: Role = part === 'scenery' ? (sort === 'tree' || sort === 'house' || sort === 'sky' ? sort : (p.box.y0 + p.box.y1) / 2 / H < 0.34 ? 'sky' : 'house') : sort === 'prop' ? 'prop' : 'figure';
     let [lo, hi] = SIZE[role];
-    if (part === 'hero') (lo = Math.max(lo, 100)), (hi = Math.max(hi, 128));
+    // (tall enough to be the hero, short enough to jump under the arch)
+    if (part === 'hero') (lo = Math.max(lo, 96)), (hi = 116);
     const s = Math.min(Math.min(Math.max(bh * S, lo), hi) / bh, (part === 'hero' || part === 'actor' ? 130 : 170) / bw);
     cuts.push({
       thing: { id: p.unit.id, role, lead: part === 'hero', name: p.unit.name, w: bw * s, h: bh * s, x: ((p.box.x0 + p.box.x1) / 2 / W - 0.5) * 280, y: Math.max(0, (1 - p.box.y1 / H) * 200) },
