@@ -4,7 +4,7 @@ import type { MenuItem } from '../ui/menus/NotepadMenu';
 import { MECH_NAMES } from './tag';
 
 /** The ones that are finished. */
-export const MECH_READY: readonly MechKind[] = ['flap', 'pullup'];
+export const MECH_READY: readonly MechKind[] = ['flap', 'pullup', 'jack', 'wheel'];
 
 export const MECH_HINTS: Record<MechKind, string> = {
   flap: 'A paper door that opens. With a piece picked: it hides behind the door.',

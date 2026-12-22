@@ -58,6 +58,7 @@ export default function MechLayer() {
   const show = useMech((s) => s.show);
   const canvas = useRef<HTMLCanvasElement>(null);
   const live = useRef<{ player: Player; art: Art; layers: Project['layers'] } | null>(null);
+  const stuck = useRef(new Set<string>());
   const raf = useRef(0);
   const soft = useRef(null as unknown as HTMLCanvasElement);
   soft.current ??= document.createElement('canvas');
@@ -81,6 +82,12 @@ export default function MechLayer() {
   const stop = useCallback(() => {
     cancelAnimationFrame(raf.current);
     raf.current = 0;
+    // (what stuck is still free for the next pull, also when that comes after the parts were put away)
+    live.current?.player.motions.forEach((q, i) => {
+      const { id } = live.current!.art.resolved.mechs[i];
+      if (q.jammed) stuck.current.add(id);
+      else stuck.current.delete(id);
+    });
     live.current = null;
     setOn(false);
   }, []);
@@ -170,7 +177,11 @@ export default function MechLayer() {
     try {
       const art = await artFor(s.project, scaleFor(s.ui.zoom));
       if (!art || useStore.getState().project.layers !== s.project.layers) return null;
-      if (!live.current) live.current = { player: new Player(art.config, art.pictures), art, layers: s.project.layers };
+      if (!live.current) {
+        const player = new Player(art.config, art.pictures);
+        art.resolved.mechs.forEach((m, i) => (player.motions[i].jammed = stuck.current.has(m.id)));
+        live.current = { player, art, layers: s.project.layers };
+      }
       setOn(true);
       return live.current.player;
     } catch (e) {
@@ -244,7 +255,8 @@ export default function MechLayer() {
   const k = project.canvas.dpi / 25.4;
   const toScreen = ([x, y]: Vec2): Vec2 => [x * zoom + panX, y * zoom + panY];
   const cardMm = (e: { clientX: number; clientY: number }): Vec2 => {
-    const r = canvas.current!.getBoundingClientRect();
+    // (the canvas itself has no place on the screen while it is hidden)
+    const r = canvas.current!.parentElement!.getBoundingClientRect();
     return [(e.clientX - r.left - panX) / zoom / k, (e.clientY - r.top - panY) / zoom / k];
   };
 
@@ -301,6 +313,7 @@ function Handle(props: {
   const { mech } = props;
   const drag = useRef<{ id: number; from: Vec2; to: Vec2; sx: number; sy: number; moved: boolean; player: Player | null; i: number } | null>(null);
   const skipClick = useRef(false);
+  const [held, setHeld] = useState(false);
   const [name, tip] = HINTS[mech.kind];
   const now = useRef(props);
   now.current = props;
@@ -323,15 +336,16 @@ function Handle(props: {
   return (
     <button
       type="button"
-      className={`mech-handle vp-ui is-${mech.kind} ${props.busy ? 'is-busy' : ''}`}
+      className={`mech-handle vp-ui is-${mech.kind} ${props.busy ? 'is-busy' : ''} ${held ? 'pk-no-tip' : ''}`}
       style={{ transform: `translate(${props.x}px, ${props.y}px) translate(-50%, -50%)` }}
-      title={props.on ? undefined : tip}
+      data-tip={props.on ? undefined : tip}
       aria-label={`${mech.name}: ${name.toLowerCase()}`}
       data-testid={`mech-handle-${mech.kind}`}
       onPointerEnter={props.warm}
       onPointerDown={(e) => {
         e.stopPropagation();
         if (e.button !== 0) return;
+        setHeld(true);
         e.currentTarget.setPointerCapture(e.pointerId);
         const at = props.cardMm(e);
         const d = { id: e.pointerId, from: at, to: at, sx: e.clientX, sy: e.clientY, moved: false, player: null as Player | null, i: -1 };
@@ -364,6 +378,7 @@ function Handle(props: {
       onPointerUp={() => {
         const d = drag.current;
         drag.current = null;
+        setHeld(false);
         skipClick.current = !!d?.moved;
         if (d?.moved) {
           d.player?.release();
@@ -373,6 +388,7 @@ function Handle(props: {
       onPointerCancel={() => {
         drag.current?.player?.release();
         drag.current = null;
+        setHeld(false);
         props.run();
       }}
       onClick={() => {
