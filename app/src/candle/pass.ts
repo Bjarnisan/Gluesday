@@ -210,8 +210,8 @@ export class CandlePass {
     const pieces = rl.built?.pieces ?? [];
     if (!pieces.length) return null;
     const k = project.canvas.dpi / 25.4;
-    const look = pieces[0].look;
-    const id = rl.layer.id, key = [k, rl.layer.seed, look.cut.skill, look.cut.roughness, ...rl.layerMatrix, ...pieces.map((p) => p.version)].join('|');
+    const look = pieces[0].look, skill = effectiveDefault(project, 'skill');
+    const id = rl.layer.id, key = [k, rl.layer.seed, skill, look.cut.roughness, ...rl.layerMatrix, ...pieces.map((p) => p.version)].join('|');
     const old = this.scraps.get(id);
     if (old?.key === key) return old;
     const { kit } = this.host;
@@ -219,7 +219,7 @@ export class CandlePass {
     // the hole as it lies on the card, mm
     const hole = pieces.flatMap((p) => p.rings).map((r) => r.map(([x, y]) => { const q = mat3Apply(rl.layerMatrix, x, y); return [q[0] / k, q[1] / k] as Vec2; }));
     const seed = hashSeed(rl.layer.seed, 'tissue');
-    const rings = tissueRings(hole, look, seed);
+    const rings = tissueRings(hole, look, skill, seed);
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const r of rings) for (const [x, y] of r) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
     if (!(x1 > x0)) { this.scraps.set(id, null); return null; }
@@ -234,7 +234,7 @@ export class CandlePass {
     g.fillStyle = '#fff';
     g.fill();
     const rng = new Rng(seed);
-    const sd = taskSkill(look.cut.skill, 'place.piece').measures.rotSdDeg.value;
+    const sd = taskSkill(skill, 'place.piece').measures.rotSdDeg.value;
     // (never so far round that the scrap no longer covers the hole)
     const most = 2.5 / (0.5 * Math.hypot(x1 - x0, y1 - y0));
     const turn = clamp((rng.float() * 2 - 1) * 1.5 * sd * (Math.PI / 180), -most, most);

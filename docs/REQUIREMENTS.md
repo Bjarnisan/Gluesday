@@ -1928,7 +1928,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 
 **CUT-178 · A window in the card** — *Met* (owner: team/lantern) · user
 
-- Freehand cut can cut a window instead of paper. Behind it goes tissue paper in a colour of choice, or nothing. The scrap of tissue is cut by the same hand as the window: it follows the shape, 5 to 10 mm larger, uneven from a beginner and even at God-like, and always covers the hole.
+- Freehand cut can cut a window instead of paper. Behind it goes tissue paper in a colour of choice, or nothing. The scrap of tissue is cut with the skill of the card: it follows the shape, 5 to 10 mm larger, uneven from a beginner and even at God-like, and always covers the hole.
 - Source: U078.
 - Check: Freehand cut, "Window", draw a loop.
 - Evidence: `app/src/candle/tissue.ts`; `candle.test.ts` ("the scrap of tissue behind a window").

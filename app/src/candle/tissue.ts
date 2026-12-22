@@ -1,5 +1,5 @@
 /**
- * The scrap of tissue paper behind a window: cut a little larger than the hole, following its shape, by whoever cut the window.
+ * The scrap of tissue paper behind a window: cut a little larger than the hole, following its shape, by whoever makes the card.
  * Nobody cuts a scrap that ends up behind the card as carefully as the hole itself, so the line keeps its distance only
  * roughly (5 to 10 mm); then the app's own scissors follow it. God-like keeps an even margin. Pure.
  */
@@ -21,9 +21,8 @@ const PX = 5;
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
-/** `hole`: the window's outline in mm. The scrap in the same mm (it may be more than one, for a window in parts). */
-export function tissueRings(hole: readonly Ring[], look: PieceLook, seed: number): Ring[] {
-  const skill = look.cut.skill;
+/** `hole`: the window's outline in mm. `skill`: the card's (0 Daycare .. 1 God-like). The scrap in the same mm (it may be more than one, for a window in parts). */
+export function tissueRings(hole: readonly Ring[], look: PieceLook, skill: number, seed: number): Ring[] {
   const human = beyondHumanScale(skill); // 0 for God-like
   const rough = human * lerp(1, 0.35, Math.min(1, skill / 0.75));
   const base = offsetOuter(hole, NEAT_MM);
@@ -43,12 +42,12 @@ export function tissueRings(hole: readonly Ring[], look: PieceLook, seed: number
       at += Math.hypot(b[0] - a[0], b[1] - a[1]);
     }
     if (pts.length < 3) return;
-    out.push(...scissors(pts, look, s));
+    out.push(...scissors(pts, look, skill, s));
   });
   return out.length ? out : base;
 }
 
-function scissors(ring: Ring, look: PieceLook, seed: number): Ring[] {
+function scissors(ring: Ring, look: PieceLook, skill: number, seed: number): Ring[] {
   const b = bounds([ring]);
   const pad = 4;
   const x0 = b.minX - pad, y0 = b.minY - pad;
@@ -58,7 +57,7 @@ function scissors(ring: Ring, look: PieceLook, seed: number): Ring[] {
   const mask: Raster = { width: w, height: h, data: Uint8Array.from(cov, (v) => Math.round(v * 255)) };
   const cut = cutPiece({
     key: 'tissue', mask, outline: [outline], originX: 0, originY: 0, fill: { kind: 'color', color: '#ffffff' }, elevationMm: 0, marginMm: 0, seed,
-    look: { ...look, paper: { ...look.paper, type: 'tissue', thicknessMm: undefined }, cut: { ...look.cut, tool: 'scissors', punched: undefined, marginMm: 0, seed } },
+    look: { ...look, paper: { ...look.paper, type: 'tissue', thicknessMm: undefined }, cut: { ...look.cut, skill, tool: 'scissors', punched: undefined, marginMm: 0, seed } },
   }, PX);
   return cut.rings.filter((r) => r.length >= 3).map((r) => r.map(([x, y]) => [x / PX + x0, y / PX + y0] as Vec2));
 }

@@ -100,7 +100,7 @@ describe('the scrap of tissue behind a window', () => {
   const holes = { circle: circleRing(30, 30, 14), star: starRing(30, 30, 20, 8) };
   it('covers the hole with room to spare and stays within about a centimetre, at every skill', () => {
     for (const [name, hole] of Object.entries(holes)) for (const skill of SKILLS) for (const seed of [1, 2, 3]) {
-      const r = tissueRings([hole], lookFor('scissors', skill), seed);
+      const r = tissueRings([hole], lookFor('scissors', skill), skill, seed);
       const what = `${name} ${skill} ${seed}`;
       // 2.5 mm: how far the hand may lay it askew (pass.ts)
       for (const [x, y] of hole) for (const [dx, dy] of [[2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]]) expect(pointInRings(x + dx, y + dy, r), what).toBe(true);
@@ -110,11 +110,11 @@ describe('the scrap of tissue behind a window', () => {
   });
   it('is the same every time, uneven from a clumsy hand and even from a God-like one', () => {
     const spread = (skill: number) => {
-      const r = tissueRings([holes.circle], lookFor('scissors', skill), 5);
+      const r = tissueRings([holes.circle], lookFor('scissors', skill), skill, 5);
       const d = r[0].map(([x, y]) => Math.hypot(x - 30, y - 30));
       return Math.max(...d) - Math.min(...d);
     };
-    expect(tissueRings([holes.star], lookFor('scissors', 0), 5)).toEqual(tissueRings([holes.star], lookFor('scissors', 0), 5));
+    expect(tissueRings([holes.star], lookFor('scissors', 0), 0, 5)).toEqual(tissueRings([holes.star], lookFor('scissors', 0), 0, 5));
     expect(spread(1)).toBeLessThan(0.4);
     expect(spread(0)).toBeGreaterThan(1.5);
   });
