@@ -18,12 +18,12 @@ function card(wet?: unknown): Project {
   piece.look = resolveLook(p, piece);
   if (wet !== undefined) {
     smear.wet = wet as boolean;
-    piece.look.glue.wet = wet as boolean;
+    piece.look.glue!.wet = wet as boolean;
   }
   p.layers.push(smear, piece);
   return p;
 }
-const choices = (p: Project) => [(p.layers[0] as GlueLayer).wet, p.layers[1].look?.glue.wet];
+const choices = (p: Project) => [(p.layers[0] as GlueLayer).wet, p.layers[1].look?.glue?.wet];
 
 describe('still wet glue: the look', () => {
   it('the surface shader gets a higher, glossy glue when wet', () => {
