@@ -39,6 +39,8 @@ const OUTLINE_EPS_MM = 0.015;
 const RAISED_MM = 1;
 /** Glue smears and glitter: a film on the paper. */
 const FILM_MM = 0.02;
+/** The film with the marks of lifted pieces. */
+export const PEELS_ID = 'card#peels';
 /** Vinyl of a clear sticker. */
 const STICKER_MM = 0.08;
 /** Kinds of layers made of sheets and glue here; craft box things have craft.ts, every other one is laid down as a flat picture (flatSpec). */
@@ -303,6 +305,8 @@ export class SceneBuilder {
     const placed: { x0: number; y0: number; x1: number; y1: number; version: string }[] = [];
     let topMm = cardThick;
     const inks: Ink3D[] = [];
+    const marks = this.peelFilm(input, W, H, ground, used);
+    if (marks) sheets.push(marks);
 
     for (const rl of input.layers) {
       if ((rl.layer.opacity ?? 1) <= 0.001) continue;
@@ -516,6 +520,38 @@ export class SceneBuilder {
     };
   }
 
+  /** What lifted pieces left on the card (project.peels): a film over the box around all marks, painted from the app's own (render/flat.ts). */
+  private peelFilm(input: RenderInput, W: number, H: number, ground: Grid, used: Set<string>): Sheet3D | null {
+    const { peels, background } = input.project;
+    if (!peels?.length) return null;
+    let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const p of peels) {
+      const r = 0.5 * Math.hypot(p.w, p.h) + 2;
+      x0 = Math.min(x0, p.x - r); y0 = Math.min(y0, p.y - r); x1 = Math.max(x1, p.x + r); y1 = Math.max(y1, p.y + r);
+    }
+    const spec = this.box(PEELS_ID, null, [x0, y0, x1, y1], W, H, 'flat', 1);
+    if (!spec) return null;
+    used.add(PEELS_ID);
+    const paper = getPaperType(background.paper.type);
+    const key = [spec.outlineKey, background.paper.thicknessMm ?? paper.thicknessMm, input.project.id, paper.stiffness, W, H].join('|');
+    let hit = this.meshes.get(PEELS_ID);
+    if (!hit || hit.key !== key) {
+      const made = this.layDown(spec, 0, ground, worldBox(spec)!);
+      hit = { key, value: made ?? { mesh: EMPTY_MESH, top: null } };
+      this.meshes.set(PEELS_ID, hit);
+    }
+    if (!hit.value.mesh.index.length) return null;
+    const face: RGB3 = [0.9, 0.9, 0.88];
+    return {
+      id: PEELS_ID, layerId: null, kind: 'film', mesh: hit.value.mesh, meshVersion: String(hashSeed(key)), materialVersion: String(hashSeed(...peels.flatMap((p) => [p.seed, p.strength, p.x, p.y]))),
+      material: {
+        paper: getPaperType('printer'), thicknessMm: FILM_MM, faceColor: face, coreColor: face, backColor: face, albedo: null, picture: null, fields: null, mmPerTexel: 1,
+        decal: spec.decal, backUp: false, cut: 'clean', tornBandMm: 0, translucency: 0, gloss: 0.1, metallic: 0, seed: hashSeed(PEELS_ID),
+      },
+      piece: null, castsShadow: false,
+    };
+  }
+
   /** The sheets of a piece: itself, then its folded-over flaps. */
   private specs(rl: RenderLayer, piece: BuiltPiece, F: Frame, W: number, H: number): SheetSpec[] {
     const paper = piece.paper;
@@ -593,7 +629,7 @@ export class SceneBuilder {
   }
 
   /** A film over a box of the card (canvas mm), painted by the app's glue passes. */
-  private box(id: string, layerId: string, r: [number, number, number, number], W: number, H: number, what: Decal['what'], opacity: number): SheetSpec | null {
+  private box(id: string, layerId: string | null, r: [number, number, number, number], W: number, H: number, what: Decal['what'], opacity: number): SheetSpec | null {
     const [x0, y0, x1, y1] = [Math.max(0, r[0]), Math.max(0, r[1]), Math.min(W, r[2]), Math.min(H, r[3])];
     if (!(x1 - x0 > 0.5) || !(y1 - y0 > 0.5)) return null;
     const rect: Decal['rect'] = [x0, y0, x1, y1];

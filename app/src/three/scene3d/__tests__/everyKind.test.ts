@@ -63,6 +63,17 @@ describe('every kind of thing in 3D', () => {
     expect(s.sheets.map((q) => [q.id, q.material.decal?.what])).toEqual([['card', undefined], ['odd', 'flat']]);
   });
 
+  it('marks of lifted pieces are a film on the card, under everything else', () => {
+    const mark = { x: 40, y: 50, w: 20, h: 10, rotation: 30, kind: 'residue', strength: 0.6, seed: 3, glue: 'pva', layerId: 'gone', skill: 0.2 } as const;
+    const s = buildScene3D({ ...input, project: { ...input.project, peels: [mark, { ...mark, x: 60, seed: 4 }] } });
+    expect(s.sheets[1]).toMatchObject({ id: 'card#peels', layerId: null, kind: 'film', castsShadow: false });
+    const [x0, y0, x1, y1] = s.sheets[1].material.decal!.rect;
+    expect([x0 < 30, y0 < 45, x1 > 70, y1 > 55]).toEqual([true, true, true, true]);
+    expect(s.sheets.length).toBe(scene.sheets.length + 1);
+    // nothing else moves
+    expect(s.sheets[2].meshVersion).toBe(scene.sheets[1].meshVersion);
+    expect(s.version).not.toBe(scene.version);
+  });
   describe('craft box things have real thickness', () => {
     const body = (s: Scene3D, id: string) => s.solids.find((q) => q.id === `${id}#body`)!;
     const range = (p: Float32Array, k: number) => {

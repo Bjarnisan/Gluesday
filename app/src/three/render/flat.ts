@@ -3,15 +3,23 @@
  * on a black card, and both cards empty. The four pictures give its colour (the lamps divided out) and how much is seen through it, so
  * mixed that it looks the same on a card of this colour; that film then lies on the paper and is lit in 3D. Whatever the standard renderer can draw therefore shows in 3D too.
  *
+ * The marks lifted pieces left on the card (project.peels) come the same way, from the real card with and without them: they are made of
+ * its own colour, so black and white cards would not show them.
+ *
  * What stays baked in: the relief shading and the shadow the thing throws on the card.
  */
 import type { RenderInput, RenderLayer } from '../../render/contracts';
 import type { GLKit } from '../../render/glkit';
 import type { Frame, Region } from '../../render/Renderer';
 import { getPaperType } from '../../model/papers';
+import { PEELS_ID } from '../scene3d/build';
 import type { Scene3D, Sheet3D } from '../scene3d';
 import type { Decal3D } from './decals';
 import { cardLinear, SRGB_MIX, toSrgb } from './mixing';
+
+type Painted = Omit<Decal3D & { fbo: WebGLFramebuffer }, 'key'>;
+/** The scene alone: no camera, no table. */
+const BARE: RenderInput['project']['finish'] = { mode: 'clean', vignette: 0, grain: 0, showSurface: false };
 
 /** Painted resolutions (px per mm) and the longest side: four whole scenes are drawn for one picture. */
 const LEVELS = [6, 12, 16];
@@ -42,6 +50,24 @@ void main() {
   o = vec4(c.rgb / max(gmLin(W), vec3(0.05)) * c.a, u_split > 0.5 ? 1.0 - sqrt(1.0 - c.a) : c.a);
 }`;
 
+/** The marks: colours of the card with (w) and without (C) them, as reflectances (over the lit white card W), and the thinnest film that turns C into w. */
+const PEEL_FS = `#version 300 es
+precision highp float;
+uniform sampler2D u_with;
+uniform sampler2D u_none;
+uniform sampler2D u_noneW;
+layout(location=0) out vec4 o;
+${SRGB_MIX}
+vec3 at(sampler2D s) { return gmLin(max(texelFetch(s, ivec2(gl_FragCoord.xy), 0).rgb, vec3(0.0))); }
+void main() {
+  vec3 W = max(at(u_noneW), vec3(0.05));
+  vec3 w = min(at(u_with) / W, vec3(1.0)), C = min(at(u_none) / W, vec3(0.98));
+  vec3 q = mix((w - C) / (1.0 - C), 1.0 - w / max(C, vec3(1e-3)), step(w, C));
+  float a = clamp(max(q.r, max(q.g, q.b)), 0.0, 1.0);
+  if (a < 0.003) { o = vec4(0.0); return; }
+  o = vec4(max(w - C * (1.0 - a), vec3(0.0)), a);
+}`;
+
 export class FlatPainter {
   private made = new Map<string, Decal3D & { fbo: WebGLFramebuffer }>();
   private ids = new WeakMap<object, number>();
@@ -65,14 +91,15 @@ export class FlatPainter {
       const d = s.material.decal;
       if (d?.what !== 'flat') continue;
       const rl = input.layers.find((l) => l.layer.id === s.layerId);
-      if (!rl) continue;
+      if (!rl && s.id !== PEELS_ID) continue;
       const side = Math.max(d.rect[2] - d.rect[0], d.rect[3] - d.rect[1]);
       const ppm = Math.min(LEVELS.find((l) => l >= pxPerMm * 0.9) ?? LEVELS[LEVELS.length - 1], MAX_SIDE / side);
-      const key = ['flat', this.id(rl.layer), this.id(rl.built), Array.from(rl.layerMatrix).join(), d.rect.join(), ppm, s.castsShadow, project.background.color, this.id(input.backgroundImage), this.id(project.lighting), this.id(input.style), project.background.paper.type].join('|');
+      const what = rl ? [this.id(rl.layer), this.id(rl.built), Array.from(rl.layerMatrix).join()] : [this.id(project.peels), this.id(project.background)];
+      const key = ['flat', ...what, d.rect.join(), ppm, s.castsShadow, project.background.color, this.id(input.backgroundImage), this.id(project.lighting), this.id(input.style), project.background.paper.type].join('|');
       let e = this.made.get(s.id);
       if (!e || e.key !== key) {
         if (e) this.drop(e);
-        e = { ...this.paint(s, rl, input, ppm), key };
+        e = { ...(rl ? this.paint(s, rl, input, ppm) : this.paintPeels(s, input, ppm)), key };
         this.made.set(s.id, e);
       }
       seen.add(s.id);
@@ -85,25 +112,46 @@ export class FlatPainter {
       }
   }
 
-  private paint(s: Sheet3D, rl: RenderLayer, input: RenderInput, ppm: number): Omit<Decal3D & { fbo: WebGLFramebuffer }, 'key'> {
-    const { kit } = this;
-    const { gl } = kit;
-    const { project } = input;
+  /** The part of the card under the film, as the standard renderer frames it. */
+  private region(s: Sheet3D, input: RenderInput, ppm: number): Region {
     const [x0, y0, x1, y1] = s.material.decal!.rect;
     const w = Math.max(2, Math.round((x1 - x0) * ppm)), h = Math.max(2, Math.round((y1 - y0) * ppm));
-    const k = project.canvas.dpi / 25.4;
-    const reg: Region = { cx0: x0 * k, cy0: y0 * k, cx1: x1 * k, cy1: y1 * k, w, h, scale: ppm / k, tileX: 0, tileY: 0, fullW: w, fullH: h };
+    const k = input.project.canvas.dpi / 25.4;
+    return { cx0: x0 * k, cy0: y0 * k, cx1: x1 * k, cy1: y1 * k, w, h, scale: ppm / k, tileX: 0, tileY: 0, fullW: w, fullH: h };
+  }
+
+  private paintPeels(s: Sheet3D, input: RenderInput, ppm: number): Painted {
+    const { project } = input;
+    const reg = this.region(s, input, ppm);
+    const shot = (over: Partial<RenderInput['project']>, image: RenderInput['backgroundImage']) =>
+      this.draw({ ...input, layers: [], backgroundImage: image, project: { ...project, finish: BARE, ...over } }, reg);
+    const none = { peels: undefined };
+    const frames = [shot({}, input.backgroundImage), shot(none, input.backgroundImage), shot({ ...none, background: { ...project.background, imageAssetId: null, color: '#ffffff' } }, null)];
+    return this.film(reg, frames, 'three-peels', PEEL_FS, ['u_with', 'u_none', 'u_noneW']);
+  }
+
+  private paint(s: Sheet3D, rl: RenderLayer, input: RenderInput, ppm: number): Painted {
+    const { project } = input;
+    const reg = this.region(s, input, ppm);
     const alone: RenderLayer = { ...rl, baseHeightMm: 0, built: s.piece && rl.built ? { ...rl.built, pieces: rl.built.pieces.filter((p) => p.key === s.piece!.key) } : rl.built };
     const paper = getPaperType(project.background.paper.type).metallic ? { ...project.background.paper, type: 'cardstock' as const } : project.background.paper;
     const shot = (color: string, layers: RenderLayer[]) =>
       this.draw(
         {
           ...input, layers, backgroundImage: null,
-          project: { ...project, peels: undefined, background: { ...project.background, imageAssetId: null, color, paper }, finish: { mode: 'clean', vignette: 0, grain: 0, showSurface: false } },
+          project: { ...project, peels: undefined, background: { ...project.background, imageAssetId: null, color, paper }, finish: BARE },
         },
         reg,
       );
     const frames = [shot('#000000', [alone]), shot('#ffffff', [alone]), shot('#000000', []), shot('#ffffff', [])];
+    const c = cardLinear(input).map(toSrgb);
+    return this.film(reg, frames, 'three-flat', FS, ['u_black', 'u_white', 'u_noneB', 'u_noneW'], (p) => p.f('u_split', s.castsShadow ? 1 : 0).f('u_card', c[0], c[1], c[2]));
+  }
+
+  /** Mixes the pictures into one see-through one and gives their frames back. */
+  private film({ w, h }: Region, frames: Frame[], name: string, fs: string, inputs: string[], more?: (p: ReturnType<GLKit['program']>) => void): Painted {
+    const { kit } = this;
+    const { gl } = kit;
     const tex = kit.texture({ width: w, height: h, internalFormat: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT, filter: gl.LINEAR });
     const fbo = gl.createFramebuffer()!;
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
@@ -114,11 +162,9 @@ export class FlatPainter {
     gl.disable(gl.SCISSOR_TEST);
     gl.disable(gl.DEPTH_TEST);
     gl.colorMask(true, true, true, true);
-    const p = kit.program('three-flat', VS, FS).use();
-    ['u_black', 'u_white', 'u_noneB', 'u_noneW'].forEach((n, i) => p.tex(n, frames[i].acc.textures[0]));
-    p.f('u_split', s.castsShadow ? 1 : 0);
-    const c = cardLinear(input).map(toSrgb);
-    p.f('u_card', c[0], c[1], c[2]);
+    const p = kit.program(name, VS, fs).use();
+    inputs.forEach((n, i) => p.tex(n, frames[i].acc.textures[0]));
+    more?.(p);
     kit.drawQuad();
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     frames.forEach((f) => this.free(f));
