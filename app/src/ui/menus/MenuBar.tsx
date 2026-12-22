@@ -77,7 +77,8 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'import', label: 'Import photos…', icon: 'image', accel: 'Ctrl+I', action: () => void A.importPhotos() },
         // there is no Add menu: Add sticker sits with the other things that bring something onto the card (same at every level)
         { id: 'sticker', label: 'Add sticker', icon: 'shape', action: () => void A.addSticker(), hint: 'A die-cut sticker with a white border (Add > Sticker)' },
-        { id: 'export', label: 'Export image…', icon: 'export', accel: 'Ctrl+E', action: A.exportImage },
+        { id: 'export', label: 'Export image…', icon: 'export', accel: 'Ctrl+E', action: A.exportImage, hint: 'A picture file (PNG or JPEG) to keep, send or take to a print shop' },
+        { id: 'print', label: 'Print…', icon: 'file', accel: 'Ctrl+P', action: () => void A.print(), hint: 'Print the card on your own printer, at its real size' },
       ];
     case 'edit': {
       // (the labels are shown as the steps wrote them: "Undo Group 2 pieces", "Undo Hide group “Sleigh”": no lower-casing, which
@@ -173,7 +174,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
     case 'help':
       return [
         { id: 'refs', label: 'Reference library', icon: 'book', action: () => void A.openReferences(), description: 'Photos of real cuts, glue and paper' },
-        { id: 'about', label: 'How to & about', icon: 'help', action: A.about },
+        { id: 'about', label: 'How to make a card…', icon: 'help', action: A.about },
         { id: 'sep', label: '', separator: true },
         { id: 'crashlog', label: 'Crash log…', icon: 'file', action: () => void A.crashLog(), description: 'What happened, so a crash can be fixed' },
         { id: 'logfolder', label: 'Open log folder', icon: 'open', action: () => void A.openLogFolder(), hint: 'Shows the log files on this computer' },

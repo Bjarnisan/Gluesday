@@ -38,8 +38,8 @@ export function moveNote(editMode: EditMode | undefined): { long: string; short:
 }
 
 export function pieceHold(project: Pick<Project, 'styleId' | 'pieceDefaults' | 'editMode'>, layer: Layer): Hold {
-  if (layer.kind === 'tape') return { kind: 'tape-strip', short: 'Tape', text: 'Tape strip', tip: 'A strip of tape lying on the card. It holds whatever it crosses.' };
-  if (layer.kind === 'glue') return { kind: 'smear', short: 'Smear', text: `Glue: ${getGlueType(layer.glue).name}`, tip: 'A glue smear you painted. It holds the pieces on it.' };
+  if (layer.kind === 'tape') return { kind: 'tape-strip', short: 'Tape', text: 'Tape strip', tip: 'A strip of tape lying on the card. It is for looks: a loose piece under it can still move until you fix it in place.' };
+  if (layer.kind === 'glue') return { kind: 'smear', short: 'Smear', text: `Glue: ${getGlueType(layer.glue).name}`, tip: 'A glue smear you painted. It is for looks: a loose piece on it can still move until you fix it in place.' };
   if (layer.kind === 'glitter') return { kind: 'glitter', short: 'Glitter', text: 'Glitter', tip: 'Glitter held by the glue it sits on.' };
   const id = effectiveLook(project, layer).glue.type;
   const def = getGlueType(id);

@@ -46,3 +46,8 @@
 .gl-dir:focus-visible { outline: 3px solid var(--ui-accent, #b3202a); outline-offset: 2px; }
 .gl-dir.is-active { border-color: var(--ui-accent, #b3202a); background: var(--ui-accent, #b3202a); color: var(--ui-paper, #fffdf6); box-shadow: 0 0 0 2px var(--ui-paper, #fffdf6), 0 0 0 4px var(--ui-accent, #b3202a); }
 .gl-dir-name { display: flex; align-items: center; justify-content: center; text-align: center; font-size: 13px; line-height: 1.1; color: var(--ui-ink-soft, #6b5a48); }
+
+/* 1. 2. 3.: the three are steps to do in order, not three choices (the empty text after the slash keeps the number out of the name) */
+.gl-steps { counter-reset: gl-step; }
+.gl-steps [role='radio'] { counter-increment: gl-step; }
+.gl-steps [role='radio'] .pk-btn-label::before { content: counter(gl-step) '. ' / ''; }

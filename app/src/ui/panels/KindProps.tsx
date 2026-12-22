@@ -520,7 +520,7 @@ export function ImageProps(props: { project: Project; layer: ImageLayer }) {
       <Setting level="simple">
       <div className="pp-frow pp-image-row">
         <Button size="sm" icon="magic" variant="primary" onClick={() => openCuttingMat({ layerId: layer.id })} title="Change what is cut out (AI selection) on the cutting mat">
-          Edit cut-out (AI)…
+          Change the cut-out…
         </Button>
         <span
           className={`pp-soft pp-image-dpi ${effDpi < 150 ? 'is-warn' : ''}`}

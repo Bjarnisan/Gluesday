@@ -165,11 +165,18 @@ html[data-theme='newsprint'] .rp-tabs .pk-tab { padding-left: 4px; padding-right
 /* 4-column chip grids: slightly smaller labels so names like "Watercolour" fit */
 .pp-paper .pk-chip, .pp-cut-tools .pk-chip { font-size: 14px; padding-left: 3px; padding-right: 3px; }
 .pp-cut-tools .pk-chip .pk-icon { font-size: 20px; }
-.pp-hold { margin: 2px 14px 6px; padding: 3px 8px; font-size: 14px; color: var(--ui-ink, #2b2119); border: 1px solid var(--ui-ink-soft, #6b5a48); background: transparent; }
+.pp-hold { margin: 2px 14px 6px; padding: 3px 8px; font-size: 14px; color: var(--ui-ink, #2b2119); border: 1px dashed var(--ui-ink-soft, #6b5a48); background: var(--ui-chip, #e8d9b5); }
 .pp-hold-glued, .pp-hold-taped, .pp-hold-foam { background: var(--ui-chip, #e8d9b5); border-color: transparent; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.25); }
 .pp-hold-sub { color: var(--ui-ink-soft, #6b5a48); }
 .pp-hold-btn { margin-left: 8px; padding: 1px 8px; font: inherit; color: var(--ui-ink, #2b2119); background: var(--ui-chip, #e8d9b5); border: 1px solid var(--ui-ink-soft, #6b5a48); cursor: pointer; }
 .pp-hold-btn:hover { filter: brightness(0.95); }
+.pp-hold-link { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
+.pp-hold-link:focus-visible, .pp-jump-btn:focus-visible { outline: 2px dashed var(--ui-focus, #c33); outline-offset: 1px; }
+/* the names of the setting groups; stays in sight while the panel scrolls, except in a low window where every row counts */
+.pp-jump { display: flex; flex-wrap: wrap; gap: 3px; margin: 0 0 2px; padding: 8px 12px 4px; background: var(--ui-board, #d9c7a3); }
+.pp-jump-btn { padding: 4px 6px; font: inherit; font-size: 13px; line-height: 1.2; color: var(--ui-ink, #2b2119); background: var(--ui-chip, #e8d9b5); border: 1px solid var(--ui-ink-soft, #6b5a48); border-radius: var(--ui-radius, 2px); cursor: pointer; }
+.pp-jump-btn:hover { filter: brightness(0.95); }
+@media (min-height: 700px) { .pp-jump { position: sticky; top: 0; z-index: 4; } }
 .pp-kind-note { margin: 2px 14px; font-size: 12px; text-align: right; color: var(--ui-ink-soft, #6b5a48); opacity: 0.6; }
 /* photo cut-out: the button and the print resolution on one row */
 .pp-image-row { align-items: center; justify-content: flex-start; gap: 8px; }

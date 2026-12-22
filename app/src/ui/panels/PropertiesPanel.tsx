@@ -22,6 +22,7 @@ import { GlitterProps } from '../../glitter/ui/GlitterProps';
 import { editLayers, KIND_LABEL, sameLayerExceptTransform } from './layerOps';
 import { GroupCard, GroupPosition } from './GroupCard';
 import { HoldNote } from './HoldNote';
+import { JumpStrip } from './JumpStrip';
 import { Setting } from '../level/Setting';
 import { LevelRoot } from '../level/LevelRoot';
 import { heightSectionLevel, isDepthStyle } from './heightLevel';
@@ -327,6 +328,7 @@ export function PropertiesPanel() {
       {marker}
       <GroupCard project={project} selection={selection} />
       <HoldNote project={project} layers={layers} />
+      <JumpStrip layers={layers} />
       {/* the kind's own section first: the beginner's primary input (the text box, the shape, the photo) */}
       {single?.kind === 'text' && <TextPropsM project={project} layer={single} />}
       {single?.kind === 'image' && <ImagePropsM project={project} layer={single} />}

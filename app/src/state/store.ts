@@ -265,7 +265,7 @@ export const useStore = create<AppState>((set, get) => ({
     previewScale: 1,
     rightTab: 'layers',
     shapeKind: 'star',
-    tapeKind: 'clear',
+    tapeKind: 'masking', // (clear tape hardly shows on white paper: the first strip looked as if nothing had happened)
     glueBrushMm: 12,
     status: 'Ready',
     busy: null,
