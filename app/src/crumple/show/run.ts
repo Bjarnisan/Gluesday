@@ -307,6 +307,8 @@ async function play(stage: Stage, story: Story, survey: Survey, project: Project
   let finish: Finish | null = null, finishing = false, sinceSkip = 0, leantThen = 1;
   let now = 0, waited = 0, at = 0, shown = false, folded = false, lined = false;
   let loose: Loose | null = null, asked = false, sorted = false;
+  // (crumpled before: it starts with the outline it has)
+  const was = placesOf(project, story, survey);
   let last = performance.now();
   try {
     for (;;) {
@@ -356,6 +358,7 @@ async function play(stage: Stage, story: Story, survey: Survey, project: Project
       else lean(1 - (1 - farthest) * ease((now - 0.3) / 2));
       const v = view();
       const bits = (loose as Loose | null)?.fly(now, pose.pos, v) ?? [];
+      if (was && now < WAS_S) settle(pose.pos, was, 1 - ease((now - PULLED_S) / (WAS_S - PULLED_S)), eyeOver(w, h));
       const turned = end?.plan ? ease((now - end.from) / TURNS_S) : 0;
       if (turned) settle(pose.pos, end!.plan!, turned, eyeOver(w, h));
       stage.draw({ ...pose, bits, now: loose ? now : 0, after: turned }, v);
@@ -379,6 +382,8 @@ async function play(stage: Stage, story: Story, survey: Survey, project: Project
 
 /** The hands take hold of the sheet: until then it lies as it lay. */
 const PULLED_S = 0.42;
+/** By then nothing is left of the outline it had before. */
+const WAS_S = 0.8;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The end: the sheet of the film becomes the card that stays
@@ -398,16 +403,22 @@ interface Finish {
 async function finishOf(story: Story, survey: Survey, project: Project): Promise<Finish> {
   await startBake(story.id, blobOf(story));
   const next = produce(project, (d) => applyCrumple(d as Project, creaseMeta(story.id, 0), story.fates!));
-  const edge = creaseEdge(next);
+  const plan = placesOf(next, story, survey) ?? Float32Array.from(story.sheet!.mat);
+  const picture = await cardPicture(candleOut(st().ui.renderOn ? next : workingView(next)));
+  return { from: 0, picture, plan };
+}
+/** Where the card is drawn with its wavy edge; null = its edge is straight. */
+function placesOf(p: Project, story: Story, survey: Survey): Float32Array | null {
+  const edge = creaseEdge(p);
+  if (!edge) return null;
   const { mat } = story.sheet!;
   const plan = Float32Array.from(mat);
-  if (edge) for (let i = 0; i < plan.length; i += 2) {
+  for (let i = 0; i < plan.length; i += 2) {
     const [dx, dy] = edge.shift(survey.w / 2 + mat[i], survey.h / 2 - mat[i + 1]);
     plan[i] += dx;
     plan[i + 1] -= dy;
   }
-  const picture = await cardPicture(candleOut(st().ui.renderOn ? next : workingView(next)));
-  return { from: 0, picture, plan };
+  return plan;
 }
 /** Moves the points `k` of the way to where the card has them (seen from the eye of the film). */
 function settle(pos: Float32Array, plan: Float32Array, k: number, eye: number): void {

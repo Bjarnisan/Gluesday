@@ -117,9 +117,9 @@ float shade(int i, vec3 P){
   float dz=uHand[i].z-P.z;
   vec2 h=(P+uL*(dz/max(uL.z,0.35))).xy-uHand[i].xy;
   vec2 p=vec2((h.x*uHow[i].x+h.y*uHow[i].y)*uHow[i].z, h.y*uHow[i].x-h.x*uHow[i].y);
-  float soft=3.0+0.26*dz;
+  float soft=3.0+0.26*dz+0.3*max(0.0,-14.0-p.y);
   float near=exp(-dz/13.0), tip=smoothstep(26.0,58.0,p.y+22.0*uHow[i].w);
-  float arm=smoothstep(-108.0,-14.0,p.y);
+  float arm=smoothstep(-92.0,-6.0,p.y);
   return (0.17+0.07*near+0.42*near*tip)*arm*(1.0-smoothstep(-soft,soft,palm(p,uHow[i].w)));
 }
 void main(){
