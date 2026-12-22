@@ -91,6 +91,11 @@ export function DeskLayer() {
   const tilted = useRenderMode((s) => !!s.orbit && s.status.canOrbit);
   const dark = useStore((s) => candleLit(s.project) && s.ui.renderOn && !s.ui.behindView) && !tilted; // (only the candle behind the card is lit; the tilted view is by day)
   const [tick, setTick] = useState(0);
+  // one mark for everything that lies or walks on the desk: scraps, handmade sheets, the cat (desk.css)
+  useLayoutEffect(() => {
+    document.documentElement.toggleAttribute('data-desk-night', dark);
+    return () => document.documentElement.removeAttribute('data-desk-night');
+  }, [dark]);
 
   // recording: on while the viewport is there
   useEffect(() => {
@@ -198,5 +203,5 @@ export function DeskLayer() {
     };
   }, []);
 
-  return <canvas ref={canvas} className={dark ? 'desk-canvas is-dark' : 'desk-canvas'} aria-hidden="true" data-testid="desk-canvas" />;
+  return <canvas ref={canvas} className="desk-canvas" aria-hidden="true" data-testid="desk-canvas" />;
 }
