@@ -45,11 +45,30 @@ describe('a picture off a home printer', () => {
       }
   });
 
-  it('leans towards two of the inks, and a copy stays grey', () => {
-    const cast = (d: Uint8ClampedArray) => { const m = [0, 1, 2].map((c) => (PAPER[c] - mean(d, c)) / (PAPER[c] - 80)); return Math.max(...m) - Math.min(...m); };
+  it('no ink runs out: skin and green keep their hue between the bands, at the top as at the bottom, clogged lines included', () => {
+    // the share of each ink that is left in a row: the same for all three wherever no band lies
+    const left = (d: Uint8ClampedArray, rgb: number[], y: number) => [0, 1, 2].map((c) => (PAPER[c] - d[(y * W + 30) * 4 + c]) / (PAPER[c] - rgb[c]));
+    const spread = (v: number[]) => Math.max(...v) - Math.min(...v);
+    for (const rgb of [[196, 140, 112], [40, 110, 60], [80, 80, 80]] as [number, number, number][])
+      for (const amount of [0.5, 1])
+        for (let seed = 1; seed < 24; seed++) {
+          const d = run(flat(rgb), amount, seed), rows = Array.from({ length: H }, (_, y) => left(d, rgb, y));
+          // (half a step of 255 of the faintest ink is 0.01 of it)
+          const even = rows.map((v) => spread(v) < 0.012 * (250 - 80) / Math.min(...rgb.map((c, i) => PAPER[i] - c)));
+          const share = (a: number, b: number) => even.slice(a, b).filter(Boolean).length / (b - a);
+          expect(share(0, H)).toBeGreaterThan(0.55); // the bands are the rest: about a third
+          expect(Math.abs(share(0, 5 * PPM * 5) - share(H - 5 * PPM * 5, H))).toBeLessThan(0.2);
+          // the whole picture leans no further than its bands do: a light band is a little yellow, nothing else has a colour
+          const m = [0, 1, 2].map((c) => (PAPER[c] - mean(d, c)) / (PAPER[c] - rgb[c]));
+          expect(Math.abs(m[0] - m[1])).toBeLessThan(0.012);
+          expect(spread(m)).toBeLessThan(0.05 * amount + 0.012);
+        }
+  });
+
+  it('a copy stays grey', () => {
     for (let seed = 1; seed < 12; seed++) {
-      expect(cast(run(flat([80, 80, 80]), 1, seed))).toBeGreaterThan(0.15);
-      expect(cast(run(flat([80, 80, 80]), 1, seed, 'toner'))).toBeLessThan(0.02);
+      const d = run(flat([80, 80, 80]), 1, seed, 'toner'), m = [0, 1, 2].map((c) => (PAPER[c] - mean(d, c)) / (PAPER[c] - 80));
+      expect(Math.max(...m) - Math.min(...m)).toBeLessThan(0.02);
     }
   });
 
