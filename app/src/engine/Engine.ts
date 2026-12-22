@@ -207,6 +207,7 @@ export class Engine {
   }
 
   private startRenderer(r: EngineRenderer): void {
+    r.deferFullPiece = true;
     this.startWarmUp(r as WarmableRenderer);
     if (this.capturePrefetch) r.prefetchCapturePrograms();
     if (this.glitterWanted) this.primeGlitter();
@@ -734,8 +735,16 @@ export class Engine {
     this.listeners.forEach((f) => f());
   }
 
+  /** The compile whose end already has a frame asked for (Renderer.pieceWait). */
+  private pieceWaited: Promise<void> | null = null;
+
   /** A progressive mode asks for its next frame here; the standard renderer has neither member. */
   private afterModeFrame(): void {
+    const wait = this.renderer?.pieceWait?.();
+    if (wait && wait !== this.pieceWaited) {
+      this.pieceWaited = wait;
+      void wait.then(() => this.requestRender());
+    }
     if (this.renderer?.wantsFrame?.()) this.requestRender();
     if (this.renderer?.progress) this.emitMode();
   }
@@ -922,15 +931,27 @@ export class Engine {
     // (`as`: the throw-away copy of the card that the Export dialog renders for a choice, export/choices.ts)
     const project = as ?? this.project;
     const want = exportSize(project, scale);
-    const input = this.renderInput(project);
-    // a file is always the flat card, also while the folded card is being looked at
-    const posed = this.scenePose ? (this.renderer as { pose?: ScenePose }) : null;
-    if (posed) posed.pose = undefined;
-    let px;
-    try {
-      px = this.renderer.renderToPixelsAsync ? await this.renderer.renderToPixelsAsync(input, scale, quality) : this.renderer.renderToPixels(input, scale, quality);
-    } finally {
-      if (posed) posed.pose = this.scenePose ?? undefined;
+    let input = this.renderInput(project);
+    const draw = async () => {
+      const r = this.renderer!;
+      r.missedFullPiece = false;
+      // a file is always the flat card, also while the folded card is being looked at
+      const posed = this.scenePose ? (r as { pose?: ScenePose }) : null;
+      if (posed) posed.pose = undefined;
+      try {
+        const px = r.renderToPixelsAsync ? await r.renderToPixelsAsync(input, scale, quality) : r.renderToPixels(input, scale, quality);
+        return { r, px };
+      } finally {
+        if (posed) posed.pose = this.scenePose ?? undefined;
+      }
+    };
+    let { r, px } = await draw();
+    // an export never leaves a feature out: wait (without blocking) for the program the frame missed, then draw again
+    for (let tries = 0; r.missedFullPiece && tries < 3; tries++) {
+      while (this.renderer === r && r.pieceWait?.()) await new Promise((res) => setTimeout(res, 100));
+      if (!this.renderer || !this.project) throw new Error('engine not attached');
+      input = this.renderInput(project);
+      ({ r, px } = await draw());
     }
     if (px.width !== want.w || px.height !== want.h) console.warn(`export: ${px.width}x${px.height} px, outputSize says ${want.w}x${want.h}`);
     const c = new OffscreenCanvas(px.width, px.height);
