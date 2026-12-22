@@ -19,6 +19,7 @@
  *  - tape: the strip across each corner: adhesive with sharp long edges, torn ends, skinned fibres when ripped.
  * Not done yet (DOC rows say so): grain following the paper, coating pick, remnants in the piece's colours, dents.
  */
+import { cornerOf } from '../model/peelMarks';
 import type { PeelMark } from '../model/types';
 
 /** Texels per card mm of the bake, at most; the long side is capped at PEEL_MAX_SIDE texels. */
@@ -48,6 +49,7 @@ export function peelKey(peels: readonly PeelMark[] | undefined, widthMm: number,
   for (const p of peels) {
     mix(p.x); mix(p.y); mix(p.rotation); mix(p.w); mix(p.h); mix(p.strength); mix(p.seed | 0);
     mix(p.kind === 'fibre-tear' ? 1 : p.kind === 'residue' ? 2 : 3);
+    for (const rings of [p.outline, p.within]) if (rings) for (const r of rings) for (const q of r) (mix(q[0]), mix(q[1]));
     for (let i = 0; i < p.glue.length; i++) h = Math.imul(h ^ p.glue.charCodeAt(i), 16777619);
   }
   return `${peels.length}:${(h >>> 0).toString(16)}`;
@@ -104,6 +106,58 @@ function insideBox(u: number, v: number, hw: number, hh: number, seed: number, a
   return -(sd + (fbm(u * 0.9, v * 0.9, seed + 7) - 0.5) * 2 * amp + (vn(u * 5, v * 5, seed + 8) - 0.5) * 0.25);
 }
 
+/** Glue squeezes a little past the cut edge (mm). */
+const SPILL_MM = 0.3;
+const SDF_MM = 0.3;
+
+/** Signed distance to an outline (mm, > 0 inside), sampled from a grid: even-odd over all rings. */
+function ringField(rings: readonly (readonly (readonly [number, number])[])[]): (u: number, v: number) => number {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const r of rings) for (const [x, y] of r) (x0 = Math.min(x0, x)), (y0 = Math.min(y0, y)), (x1 = Math.max(x1, x)), (y1 = Math.max(y1, y));
+  x0 -= 2; y0 -= 2; x1 += 2; y1 += 2;
+  const step = Math.max(SDF_MM, Math.max(x1 - x0, y1 - y0) / 320);
+  const nx = Math.ceil((x1 - x0) / step) + 2, ny = Math.ceil((y1 - y0) / step) + 2;
+  const grid = new Float32Array(nx * ny);
+  const seg: number[] = [];
+  for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) seg.push(r[j][0], r[j][1], r[i][0] - r[j][0], r[i][1] - r[j][1]);
+  for (let gy = 0; gy < ny; gy++) {
+    const y = y0 + gy * step;
+    for (let gx = 0; gx < nx; gx++) {
+      const x = x0 + gx * step;
+      let d2 = Infinity, inside = false;
+      for (let k = 0; k < seg.length; k += 4) {
+        const ax = seg[k], ay = seg[k + 1], dx = seg[k + 2], dy = seg[k + 3];
+        const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+        const ex = x - ax - t * dx, ey = y - ay - t * dy;
+        d2 = Math.min(d2, ex * ex + ey * ey);
+        if (ay > y !== ay + dy > y && x < ax + (dx * (y - ay)) / dy) inside = !inside;
+      }
+      grid[gy * nx + gx] = (inside ? 1 : -1) * Math.sqrt(d2);
+    }
+  }
+  return (u, v) => {
+    const fx = (u - x0) / step, fy = (v - y0) / step;
+    if (fx < 0 || fy < 0 || fx >= nx - 1 || fy >= ny - 1) return -2;
+    const ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy, i = iy * nx + ix;
+    return (grid[i] * (1 - tx) + grid[i + 1] * tx) * (1 - ty) + (grid[i + nx] * (1 - tx) + grid[i + nx + 1] * tx) * ty;
+  };
+}
+
+/** mm inside where the glue was: the piece's cut outline (a little over its edge), or its box when the mark has no outline. */
+type Edge = (u: number, v: number, seed: number, amp: number) => number;
+
+function edgeOf(p: PeelMark, hw: number, hh: number): Edge {
+  if (!p.outline) return (u, v, seed, amp) => insideBox(u, v, hw, hh, seed, amp);
+  const own = ringField(p.outline);
+  const within = p.within ? ringField(p.within) : null;
+  return (u, v, seed, amp) => {
+    let e = own(u, v) + SPILL_MM;
+    if (within) e = Math.min(e, within(u, v));
+    if (e < -amp - 0.3) return -1;
+    return e + (fbm(u * 0.9, v * 0.9, seed + 7) - 0.5) * 1.2 * amp + (vn(u * 5, v * 5, seed + 8) - 0.5) * 0.25;
+  };
+}
+
 /** A broken, uneven tide line just inside the outline (e = mm inside): wet glue dries from the edge in. */
 function tideAt(u: number, v: number, e: number, seed: number): number {
   const wide = 0.35 + 1.5 * vn(u * 0.17 + 3, v * 0.17 + 8, seed + 11) ** 2;
@@ -136,13 +190,13 @@ function pullAxes(hw: number, hh: number, seed: number): (u: number, v: number) 
   return (u, v) => [(u - sx * hw) * dx + (v - sy * hh) * dy, -(u - sx * hw) * dy + (v - sy * hh) * dx];
 }
 
-function fibreTear(p: PeelMark, hw: number, hh: number, s: number): Shape {
+function fibreTear(p: PeelMark, hw: number, hh: number, s: number, edge: Edge): Shape {
   const seed = p.seed | 0;
   const axes = pullAxes(hw, hh, seed);
   const cover = 0.08 + 0.55 * clamp01(s);
   const t = 0.5 + (0.45 - cover) * 0.5;
   return (u, v, o) => {
-    const e = insideBox(u, v, hw, hh, seed, 0.35);
+    const e = edge(u, v, seed, 0.35);
     if (e <= 0) return;
     const [al, ac] = axes(u, v);
     // tongues: the islands are longer along the pull than across it; the start corner tears most
@@ -180,14 +234,14 @@ function fibreTear(p: PeelMark, hw: number, hh: number, s: number): Shape {
   };
 }
 
-function residue(p: PeelMark, hw: number, hh: number, s: number): Shape {
+function residue(p: PeelMark, s: number, edge: Edge): Shape {
   const seed = p.seed | 0;
   const cement = p.glue === 'rubber-cement', spray = p.glue === 'spray', glitter = p.glue === 'glitter-glue';
   const amp = 0.2 + 1.1 * s;
   const a = hash2(5, 6, seed) * Math.PI; // the direction of the stick strokes
   const ca = Math.cos(a), sa = Math.sin(a);
   return (u, v, o) => {
-    const e = insideBox(u, v, hw, hh, seed, spray ? 0.6 : 0.3);
+    const e = edge(u, v, seed, spray ? 0.6 : 0.3);
     if (e <= 0) return;
     const inside = smooth(0, 0.2, e);
     if (spray) {
@@ -256,11 +310,15 @@ function foamPads(p: PeelMark, hw: number, hh: number, s: number): Shape {
   const cx = Math.max(0, hw - half - 1.5), cy = Math.max(0, hh - half - 1.5);
   const cover = Math.min(0.7, 0.1 + 3.4 * s); // DOC-121: crumbs over 30-70 %; a clean lift leaves few
   const t = 0.5 + (0.5 - cover) * 0.5;
+  // (on a cut-out shape the pads sit where it has paper: toward the far points of its outline)
+  const centre = (sx: number, sy: number): readonly [number, number] => (p.outline ? cornerOf(p.outline, sx, sy, p.w, p.h) : [sx * cx, sy * cy]);
+  const centres = [centre(-1, -1), centre(1, -1), centre(-1, 1), centre(1, 1)];
   return (u, v, o) => {
     const sx = u < 0 ? -1 : 1, sy = v < 0 ? -1 : 1;
     const q = 8 + (sx > 0 ? 1 : 0) + (sy > 0 ? 2 : 0);
     const a = (hash2(q, 1, seed) - 0.5) * 0.24; // each pad was pressed down a little turned
-    const du = u - sx * cx - (hash2(q, 2, seed) - 0.5), dv = v - sy * cy - (hash2(q, 3, seed) - 0.5);
+    const [px, py] = centres[(sx > 0 ? 1 : 0) + (sy > 0 ? 2 : 0)];
+    const du = u - px - (hash2(q, 2, seed) - 0.5), dv = v - py - (hash2(q, 3, seed) - 0.5);
     const e = insideBox(du * Math.cos(a) + dv * Math.sin(a), -du * Math.sin(a) + dv * Math.cos(a), half, half, seed + q, 0.2);
     if (e <= 0) return;
     const inside = smooth(0, 0.15, e);
@@ -309,10 +367,10 @@ function tapeStrip(p: PeelMark, hw: number, hh: number, s: number, out: readonly
 }
 
 /** What a God-like hand leaves of a PVA bond: a faint scuff inside a ghost of the outline. */
-function scuff(p: PeelMark, hw: number, hh: number, s: number): Shape {
+function scuff(p: PeelMark, s: number, edge: Edge): Shape {
   const seed = p.seed | 0;
   return (u, v, o) => {
-    const e = insideBox(u, v, hw, hh, seed, 0.25);
+    const e = edge(u, v, seed, 0.25);
     if (e <= 0) return;
     const inside = smooth(0, 0.2, e);
     const streak = smooth(0.58, 0.8, vn(u * 1.2, v * 7, seed + 6) * 0.6 + vn(u * 4, v * 18, seed + 8) * 0.4);
@@ -343,13 +401,16 @@ function cornerDir(p: PeelMark, peels: readonly PeelMark[]): [number, number] {
 function shapeOf(p: PeelMark, peels: readonly PeelMark[]): { shape: Shape; reach: number } {
   const hw = p.w / 2, hh = p.h / 2;
   const s = clamp01(p.strength);
-  const reach = Math.hypot(hw, hh) + 2;
-  if (p.kind === 'fibre-tear') return { shape: fibreTear(p, hw, hh, s), reach };
+  let far = Math.hypot(hw, hh);
+  if (p.outline) for (const r of p.outline) for (const [x, y] of r) far = Math.max(far, Math.hypot(x, y));
+  const reach = far + 2;
+  const edge = (): Edge => edgeOf(p, hw, hh);
+  if (p.kind === 'fibre-tear') return { shape: fibreTear(p, hw, hh, s, edge()), reach };
   if (p.glue === 'hot-glue') return { shape: hotChunk(p, hw, hh, s), reach: reach + 12 };
   if (p.glue === 'foam-pads') return { shape: foamPads(p, hw, hh, s), reach };
   if (p.glue === 'tape-corners') return { shape: tapeStrip(p, hw, hh, s, cornerDir(p, peels)), reach: reach * 1.3 + 3 };
-  if (p.kind === 'scar') return { shape: scuff(p, hw, hh, s), reach };
-  return { shape: residue(p, hw, hh, s), reach };
+  if (p.kind === 'scar') return { shape: scuff(p, s, edge()), reach };
+  return { shape: residue(p, s, edge()), reach };
 }
 
 /**

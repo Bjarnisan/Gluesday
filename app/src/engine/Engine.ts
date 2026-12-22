@@ -22,6 +22,7 @@ import { resolveLook } from '../model/look';
 import { getAssetBitmap, getAssetBlob } from '../assets/assetStore';
 import { getPaperType } from '../model/papers';
 import { pxPerMm } from '../model/units';
+import { setPieceOutlineSource } from '../model/peelMarks';
 import { depositCache, isBadDeposit, onGlitterDecoded, startDecode, whenGlitterReady } from '../glitter/deposit/cache';
 import { glueLocalBox, hitGlueStrokes, layerScaleXY, strokeOutline, type LocalBox } from './layerGeometry';
 import { tapeOutline, tapePose } from '../glue/tapePose';
@@ -145,6 +146,22 @@ export class Engine {
    * no-op), only exportPng(). The live engine is `new Engine()` and behaves exactly as before.
    */
   constructor(private readonly opts: { viewport?: boolean } = {}) {
+    // peel marks take the shape of the piece that was lifted: its cut outline, in the piece's own axes (model/peelMarks.ts)
+    if (opts.viewport !== false)
+      setPieceOutlineSource((layer, dpi) => {
+        const built = this.builder.latest(layer.id);
+        if (!built) return null;
+        const m = layerMatrix(layer, built), t = layer.transform, k = 25.4 / Math.max(1, dpi);
+        const c = Math.cos(t.rotation), s = Math.sin(t.rotation);
+        return built.pieces.flatMap((pc) =>
+          pc.rings.map((ring) =>
+            ring.map(([rx, ry]): [number, number] => {
+              const [x, y] = mat3Apply(m, rx, ry);
+              return [((x - t.x) * c + (y - t.y) * s) * k, (-(x - t.x) * s + (y - t.y) * c) * k];
+            }),
+          ),
+        );
+      });
     this.builder.onBuilt(() => this.requestRender());
     onGlitterDecoded(() => this.requestRender()); // a glitter deposit finished decoding: draw it
     this.builder.onStatus(() => this.emitStatus());

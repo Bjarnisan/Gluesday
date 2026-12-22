@@ -885,6 +885,10 @@ export interface PeelMark {
   layerId: ID;
   /** The skill (ladder 0..1) of the hand that lifted it. */
   skill: number;
+  /** The piece's cut outline: rings of [u, v] mm in the mark's own axes (from x, y, before rotation). Absent = the w x h box. */
+  outline?: Vec2[][];
+  /** A mark on the piece beneath: only what also lies inside this outline (same axes). */
+  within?: Vec2[][];
 }
 
 export interface Project {

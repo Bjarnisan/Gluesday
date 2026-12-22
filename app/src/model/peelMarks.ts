@@ -10,7 +10,7 @@
  *    leaves small marks, a Master at most a faint scar (PVA no longer tears fibres), God-like (1) nothing at all.
  *  - Paper decides how much fibre tears: fuzzy soft pulp tears most, coated or stiff stock least.
  */
-import type { GlueTypeId, ID, Layer, PaperType, PeelKind, PeelMark, Project } from './types';
+import type { GlueTypeId, ID, Layer, PaperType, PeelKind, PeelMark, Project, Vec2 } from './types';
 import { GLUE_TYPES } from './glues';
 import { peelDamage, peelStrength } from './glueCure';
 import { hashSeed, mulberry32 } from '../util/random';
@@ -32,6 +32,60 @@ export interface PeelFootprint {
   rotation: number;
   w: number;
   h: number;
+  /** The cut outline in the piece's own axes (mm from the centre), when the piece has been built. */
+  outline?: Vec2[][];
+}
+
+/** Where the cut outlines of built pieces come from (the engine registers it): piece axes, mm from the centre; null = not built. */
+export type PieceOutlineSource = (layer: Layer, dpi: number) => Vec2[][] | null;
+let outlineSource: PieceOutlineSource | null = null;
+export const setPieceOutlineSource = (source: PieceOutlineSource | null): void => void (outlineSource = source);
+
+/** Most points a mark keeps of an outline (all rings together), and the spacing they are thinned to at first (mm). */
+export const OUTLINE_POINTS = 260;
+const OUTLINE_STEP_MM = 0.4;
+
+/** The rings thinned to a few hundred points, rounded to 0.01 mm. */
+function thinRings(rings: readonly Vec2[][]): Vec2[][] | undefined {
+  for (let step = OUTLINE_STEP_MM; step < 50; step *= 1.4) {
+    const out: Vec2[][] = [];
+    let n = 0;
+    for (const ring of rings) {
+      const keep: Vec2[] = [];
+      for (const [x, y] of ring) {
+        const last = keep[keep.length - 1];
+        if (!last || Math.hypot(x - last[0], y - last[1]) >= step) keep.push([Math.round(x * 100) / 100, Math.round(y * 100) / 100]);
+      }
+      if (keep.length >= 3) {
+        out.push(keep);
+        n += keep.length;
+      }
+    }
+    if (n <= OUTLINE_POINTS) return out.length ? out : undefined;
+  }
+  return undefined;
+}
+
+function insideRings(rings: readonly Vec2[][], x: number, y: number): boolean {
+  let inside = false;
+  for (const r of rings)
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++)
+      if (r[i][1] > y !== r[j][1] > y && x < ((r[j][0] - r[i][0]) * (y - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) inside = !inside;
+  return inside;
+}
+
+/** A point of the piece near its (sx, sy) corner: the outline point furthest that way, drawn a quarter back in. */
+export function cornerOf(rings: readonly Vec2[][], sx: number, sy: number, w: number, h: number): Vec2 {
+  let best: Vec2 = [0, 0], score = -Infinity;
+  for (const r of rings)
+    for (const p of r) {
+      const s = (sx * p[0]) / (w || 1) + (sy * p[1]) / (h || 1);
+      if (s > score) {
+        score = s;
+        best = p;
+      }
+    }
+  return [best[0] * 0.75, best[1] * 0.75];
 }
 
 export interface PeelArgs {
@@ -96,6 +150,8 @@ export function peelMarksFor(a: PeelArgs): PeelMark[] {
     glue: a.glue,
     layerId: a.layerId,
     skill: r3(skill),
+    // a glue spread over the whole piece leaves the piece's own shape, never its box
+    ...(f.outline && a.glue !== 'tape-corners' && a.glue !== 'hot-glue' ? { outline: f.outline } : {}),
   });
   const at = (u: number, v: number): [number, number] => {
     // (u, v) in the piece's own axes, mm from the centre -> card mm
@@ -108,7 +164,7 @@ export function peelMarksFor(a: PeelArgs): PeelMark[] {
     let i = 0;
     for (const sx of [-1, 1])
       for (const sy of [-1, 1]) {
-        const [x, y] = at((sx * (f.w - size)) / 2, (sy * (f.h - size)) / 2);
+        const [x, y] = f.outline ? at(...cornerOf(f.outline, sx, sy, f.w, f.h)) : at((sx * (f.w - size)) / 2, (sy * (f.h - size)) / 2);
         out.push(mk(x, y, size, size, strength * (0.8 + 0.4 * rng()), 'scar', i++));
       }
     return out;
@@ -117,14 +173,19 @@ export function peelMarksFor(a: PeelArgs): PeelMark[] {
     const n = 2 + Math.floor(rng() * 3);
     const out: PeelMark[] = [];
     for (let i = 0; i < n; i++) {
-      const [x, y] = at((rng() - 0.5) * f.w * 0.7, (rng() - 0.5) * f.h * 0.7);
+      let u = (rng() - 0.5) * f.w * 0.7, v = (rng() - 0.5) * f.h * 0.7;
+      // (the chunks lie on the piece: try again when the spot is outside its cut outline)
+      for (let t = 0; f.outline && t < 20 && !insideRings(f.outline, u, v); t++) [u, v] = [(rng() - 0.5) * f.w * 0.8, (rng() - 0.5) * f.h * 0.8];
+      const [x, y] = at(u, v);
       const d = (3 + rng() * 4) * (0.5 + 0.5 * clumsy);
       out.push(mk(x, y, d, d, strength * (0.8 + 0.4 * rng()), 'residue', i));
     }
     return out;
   }
   const cover = Math.sqrt(0.3 + 0.7 * clumsy);
-  return [mk(f.x, f.y, f.w * cover, f.h * cover, strength, kind, 0)];
+  // (with its outline the mark keeps the piece's shape and size; without one the box shrinks with a neater hand)
+  const k = f.outline ? 1 : cover;
+  return [mk(f.x, f.y, f.w * k, f.h * k, strength, kind, 0)];
 }
 
 /**
@@ -149,7 +210,9 @@ export function pieceFootprint(layer: Layer, dpi: number): PeelFootprint | null 
     h = (1 + (lines.length - 1) * layer.lineSpacing) * layer.sizeMm * 1.4 * sy;
   } else return null;
   if (!(w > 0) || !(h > 0)) return null;
-  return { x: t.x * mm, y: t.y * mm, rotation: t.rotation, w, h };
+  const rings = outlineSource?.(layer, dpi);
+  const outline = rings ? thinRings(rings) : undefined;
+  return { x: t.x * mm, y: t.y * mm, rotation: t.rotation, w, h, ...(outline ? { outline } : {}) };
 }
 
 /** The upright bounding box of a turned box (card mm). */
@@ -176,9 +239,18 @@ export function beneathMarks(marks: readonly PeelMark[], beneathId: ID, beneath:
     const a = boundsOf(m.x, m.y, m.rotation, m.w, m.h);
     const x0 = Math.max(a.x0, b.x0), x1 = Math.min(a.x1, b.x1), y0 = Math.max(a.y0, b.y0), y1 = Math.min(a.y1, b.y1);
     if (!(x1 > x0) || !(y1 > y0) || (x1 - x0) * (y1 - y0) < BENEATH_MIN_AREA) return;
+    const cx = r3((x0 + x1) / 2), cy = r3((y0 + y1) / 2);
+    // both outlines into the new mark's (upright) axes
+    const move = (rings: readonly Vec2[][], x: number, y: number, rot: number): Vec2[][] => {
+      const c = Math.cos(rot), s = Math.sin(rot);
+      return rings.map((r) => r.map(([u, v]): Vec2 => [r3(x + u * c - v * s - cx), r3(y + u * s + v * c - cy)]));
+    };
+    const hw = beneath.w / 2, hh = beneath.h / 2;
+    const under: Vec2[][] = beneath.outline ?? [[[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]]];
     out.push({
       ...m,
-      x: r3((x0 + x1) / 2), y: r3((y0 + y1) / 2), rotation: 0, w: r3(x1 - x0), h: r3(y1 - y0),
+      ...(m.outline ? { outline: move(m.outline, m.x, m.y, m.rotation), within: move(under, beneath.x, beneath.y, beneath.rotation) } : {}),
+      x: cx, y: cy, rotation: 0, w: r3(x1 - x0), h: r3(y1 - y0),
       strength: r3(clamp01(m.strength * BENEATH_STRENGTH)),
       seed: hashSeed(m.seed, beneathId, 'beneath', i),
       layerId: beneathId,
@@ -215,6 +287,17 @@ const KINDS: ReadonlySet<string> = new Set(['fibre-tear', 'residue', 'scar']);
 const GLUE_IDS: ReadonlySet<string> = new Set(GLUE_TYPES.map((g) => g.id));
 const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
+/** An untrusted outline: rings of finite points, within the point budget; anything else is dropped. */
+function ringsField(key: 'outline' | 'within', raw: unknown): Partial<Record<'outline' | 'within', Vec2[][]>> {
+  if (!Array.isArray(raw)) return {};
+  let n = 0;
+  for (const r of raw) {
+    if (!Array.isArray(r) || r.length < 3 || !r.every((p) => Array.isArray(p) && p.length === 2 && fin(p[0]) && fin(p[1]))) return {};
+    n += r.length;
+  }
+  return n > 0 && n <= 4 * OUTLINE_POINTS ? { [key]: raw as Vec2[][] } : {};
+}
+
 /**
  * Validates an untrusted `peels` value (project.json): invalid entries are dropped, numbers clamped, capped at PEEL_MAX;
  * an empty result is undefined (never an empty list).
@@ -232,6 +315,8 @@ export function normalizePeels(raw: unknown): PeelMark[] | undefined {
       w: Math.max(0, e.w), h: Math.max(0, e.h),
       kind: e.kind as PeelKind, strength: clamp01(e.strength), seed: e.seed >>> 0,
       glue: e.glue as GlueTypeId, layerId: e.layerId, skill: clamp01(e.skill),
+      ...ringsField('outline', e.outline),
+      ...ringsField('within', e.within),
     });
   }
   return out.length ? capPeels(out) : undefined;
