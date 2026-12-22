@@ -23,6 +23,7 @@ import { getGlueType } from '../../model/glues';
 import { createGlueLayer, createShapeLayer, createTapeLayer } from '../../model/factory';
 import { effectiveDefault } from '../../state/pieceDefaults';
 import { tapeLaid } from '../../glue/tapeSkill';
+import { DeleteFx } from '../../fx/overlay/DeleteFx';
 import { groupIndex, unitFor } from '../../model/groups';
 import { clampScale, groupPickedMessage, marqueePick, moveTo, rotateTo, scaleBoundsFor, scaleTo, sideHandlesAllowed, singlePickedGroup, snapshotOf, transformPlan, type ScaleBounds, type Snapshot } from './groupCanvas';
 import { mmToPx, pxToMm } from '../../model/units';
@@ -1036,6 +1037,7 @@ export function Viewport() {
     >
       <canvas ref={canvas} className="viewport-canvas" />
       <DeskLayer />
+      <DeleteFx />
       <Overlay
         project={project}
         selection={selection}

@@ -27,6 +27,8 @@ import { useInterfaceLevel } from '../level/useInterfaceLevel';
 import { LevelSwitch } from '../level/LevelSwitch';
 import { useAppLookMenuItem } from '../craft/craftMenu';
 import './menus.css';
+import { motionMenuItems } from './motionItems';
+import { useMotionSettings } from '../../fx/settings';
 
 /** Top menus; `code` is the Alt+letter mnemonic (by key position, so it works on any layout). */
 const MENUS = [
@@ -55,6 +57,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
   const renderOn = useStore((s) => s.ui.renderOn);
   const handCursors = useToolPrefs((s) => s.handCursors);
   const desk = useStore((s) => s.project.desk);
+  const motion = useMotionSettings();
   const { level } = useInterfaceLevel();
   const appLook = useAppLookMenuItem();
   switch (id) {
@@ -156,6 +159,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         A.levelMenuItem(level),
         A.handCursorsMenuItem(handCursors),
         appLook,
+        ...motionMenuItems(motion),
         { id: 'sep', label: '', separator: true },
         { id: 'fit', label: 'Fit card', icon: 'fit', accel: 'Ctrl+0', action: A.zoomFit },
         wholeDeskItem({ desk }),

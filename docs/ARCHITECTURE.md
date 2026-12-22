@@ -231,6 +231,7 @@ brief lists; many files name their owning role in an `OWNER:` note.
 | AI frontend | `app/src/ai/*` (API client, status polling, mask operations, magic wand), `app/src/ui/ai/**` (cutting mat, generate dialog, assets panel) |
 | Assets | `app/src/assets/assetStore.ts` (bytes of photos, masks, generated pictures, references) |
 | UI shell | `app/src/ui/App.tsx`, `ui/kit/**` (paper-styled components), `ui/theme/**` (six UI themes), `ui/menus/**`, `ui/dialogs/**`, `ui/panels/**` (toolbar, layers, properties, style, `scene/` = the Render tab), `ui/viewport/**`, `ui/project/**`, `ui/references/**` |
+| Delete motion | `app/src/fx/`: how a removed piece leaves (`outcome.ts`, seeded), its course (`plan.ts`, `pose.ts`, `rip.ts`, `crumple.ts`, `timing.ts`), pace and frustration in memory only (`mood.ts`), store watcher (`director.ts`), desk events (`events.ts`, `onRemoved`), 2D-canvas player (`overlay/**`). Decoration only: it never edits the card |
 | Harness and debug pages | `app/src/harness/**` |
 | Backend | `backend/server.py`, `guard.py`, `applog.py`, `projects.py`, `references.py`, `download_models.py`, `ai/*` |
 

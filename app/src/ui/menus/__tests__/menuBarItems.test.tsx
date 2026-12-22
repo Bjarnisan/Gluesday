@@ -87,6 +87,8 @@ describe('View menu', () => {
       'All settings | M',
       'Hand cursors',
       'App look',
+      'Animate removing pieces', // DOC-163
+      'Lively paper', // DOC-161
       '—',
       'Fit card | Ctrl+0',
       'Show the whole desk',
