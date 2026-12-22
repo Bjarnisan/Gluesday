@@ -29,6 +29,7 @@ import { normalizeDesk } from '../desk/log';
 import { normalizeDryFitMoves, recordedMoves, setRecordedMoves } from '../state/moveRecorder';
 import { DAMAGED_GROUPS_WARNING, groupsDamaged, normalizeGroups } from '../model/groupsHeal';
 import { newId } from '../util/random';
+import { allLayers, OPENING_VERSION, PAGE_IDS, type Opening, type PageContent, type PageId } from '../model/pages';
 import { ASPECT_MAX, ASPECT_MIN } from '../engine/layerGeometry';
 import { createGlitterLayer, GLITTER_MIME, normalizeGlitterLayer } from '../glitter/model';
 import { FILE_HISTORY_READ_MAX_BYTES, type UnpackedRaw, type ZipHooks } from './history/format';
@@ -440,7 +441,8 @@ export function normalizeProject(json: unknown, warnings: string[] = []): Projec
   const peels = normalizePeels(json.peels);
   if (peels) p.peels = peels;
   // scraps on the desk (desk/log.ts, DOC-201): never trusted; nothing valid leaves the key off
-  const desk = normalizeDesk(json.desk, new Set(p.layers.map((l) => l.id)));
+  if (isObj(json.opening)) p.opening = readOpening(p, json, json.opening, warnings);
+  const desk = normalizeDesk(json.desk, new Set(allLayers(p).map((l) => l.id)));
   if (desk) p.desk = desk;
   // dry-fit moves kept with the card (DOC-089): never trusted; none valid leaves the key off
   const dry = normalizeDryFitMoves(json.dryFitMoves);
@@ -452,6 +454,34 @@ export function normalizeProject(json: unknown, warnings: string[] = []): Projec
     p.referenceAssetIds = (json.referenceAssetIds as unknown[]).filter((x): x is string => typeof x === 'string' && x in p.assets);
   }
   return p;
+}
+
+/**
+ * The other pages of a card that opens. Each parked page is read by the same rules as a single card, by reading a card
+ * that has that page's pieces. A newer version is refused: half reading it would lose pages at the next save.
+ */
+function readOpening(p: Project, json: Record<string, unknown>, raw: Record<string, unknown>, warnings: string[]): Opening {
+  if (num(raw.v, 0) > OPENING_VERSION) throw new ProjectFileError('This card was folded by a newer version of Gluesday.');
+  const open = PAGE_IDS.includes(raw.open as PageId) ? (raw.open as PageId) : 'front';
+  const parked: Opening['parked'] = {};
+  const taken = new Set(p.layers.map((l) => l.id));
+  const pages = isObj(raw.parked) ? raw.parked : {};
+  for (const id of PAGE_IDS) {
+    const page = pages[id];
+    if (id === open || !isObj(page)) continue;
+    const face = isObj(page.face) ? page.face : {};
+    const bg = { ...(isObj(json.background) ? json.background : {}), imageAssetId: null, imageZoom: undefined, imageOffset: undefined, ...face };
+    const one = normalizeProject({ ...json, opening: undefined, desk: undefined, layers: page.layers, groups: page.groups, peels: page.peels, background: bg }, warnings);
+    const content: PageContent = {
+      face: { color: one.background.color, imageAssetId: one.background.imageAssetId, ...normalizeFraming(bg) },
+      layers: one.layers.map((l) => (taken.has(l.id) ? { ...l, id: newId('l_') } : l)),
+    };
+    for (const l of content.layers) taken.add(l.id);
+    if (one.groups) content.groups = one.groups;
+    if (one.peels) content.peels = one.peels;
+    parked[id] = content;
+  }
+  return { v: OPENING_VERSION, fold: raw.fold === 'top' ? 'top' : 'side', open, parked };
 }
 
 /** Kind-specific fields a layer of this kind needs (used to fill gaps in old/partial files). */
@@ -514,10 +544,10 @@ function mergeObj<T extends object>(def: T, v: unknown): T {
   return out as T;
 }
 
-/** Asset ids the project's layers/background/mood board reference. */
+/** Asset ids the project's layers/background/mood board reference, on every page. */
 export function referencedAssetIds(p: Project): Set<ID> {
   const ids = new Set<ID>();
-  for (const l of p.layers) {
+  for (const l of allLayers(p)) {
     if (l.kind === 'image') {
       ids.add(l.sourceAssetId);
       if (l.maskAssetId) ids.add(l.maskAssetId);
@@ -525,6 +555,7 @@ export function referencedAssetIds(p: Project): Set<ID> {
     else if (l.kind === 'glitter' && l.depositId) ids.add(l.depositId);
   }
   if (p.background.imageAssetId) ids.add(p.background.imageAssetId);
+  for (const page of Object.values(p.opening?.parked ?? {})) if (page.face.imageAssetId) ids.add(page.face.imageAssetId);
   for (const r of p.referenceAssetIds) ids.add(r);
   return ids;
 }

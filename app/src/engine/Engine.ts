@@ -669,6 +669,9 @@ export class Engine {
     for (let guard = 0; guard < 100; guard++) {
       const p = this.project;
       if (!p) return;
+      // the card's printed picture too (an export just after a page turn or a load must not come out blank)
+      const face = p.background.imageAssetId;
+      if (face && this.bgImage?.id !== face) await getAssetBitmap(face).then((bmp) => void (this.bgImage = { id: face, bmp }), () => {});
       const gi = groupIndex(p);
       await Promise.all(p.layers.filter((l) => gi.visible(l)).map((l) => this.builder.ensure(p, l)));
       // glitter deposits: start the decode of any visible one that is not in memory (after an Undo, a Redo or a reopen it may
