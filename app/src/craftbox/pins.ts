@@ -90,7 +90,7 @@ export function prickHoles(spec: PrickSpec): number[] {
     const hole = (p: P): void => {
       const x = p[0] + (rand() - 0.5) * 2 * jit, y = p[1] + (rand() - 0.5) * 2 * jit;
       const r = R * (1 + (rand() - 0.5) * 0.5 * slop);
-      put(x, y, r, spec.size * 0.6);
+      put(x, y, r, Math.min(spec.size * 1.2, spec.gap * 0.6));
       if (spec.skill >= 0.15) return;
       // Daycare: a hole that was pushed twice and tore, and one that went in beside the line
       if (rand() < 0.07) put(x + (rand() < 0.5 ? -1 : 1) * R * 1.1, y + (rand() - 0.5) * R * 2, r * 1.15, R * 0.5);

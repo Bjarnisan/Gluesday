@@ -44,7 +44,7 @@ export function prickPlan(lines: readonly (readonly (readonly [number, number])[
 }
 
 /** Thread through the card itself: a sewn line or word, or a button that is sewn on. */
-export const isSewnThing = (l: Layer): l is CraftLayer => l.kind === 'craft' && (l.craft === 'thread' || (l.craft === 'button' && l.sewn !== undefined));
+export const isSewnThing = (l: Layer): l is CraftLayer => l.kind === 'craft' && (l.craft === 'thread' || l.craft === 'pins' || (l.craft === 'button' && l.sewn !== undefined));
 
 /** The holes the card keeps where a sewn thing was. */
 export function sewnThingMarks(project: Project, l: CraftLayer, event: number): PeelMark[] {
@@ -52,7 +52,9 @@ export function sewnThingMarks(project: Project, l: CraftLayer, event: number): 
   const pxMm = project.canvas.dpi / 25.4;
   const skill = craftSkill(project, l);
   let points: Vec2[];
-  if (l.craft === 'button') {
+  if (l.craft === 'pins') {
+    points = (l.holes ?? []).flatMap((v, i, h): Vec2[] => (i % 3 === 0 ? [[v / pxMm, h[i + 1] / pxMm]] : [])).slice(0, 600);
+  } else if (l.craft === 'button') {
     // the thread went through the card under two of its holes
     const d = l.sizeMm * 0.16;
     points = [[-d, -d], [d, d], [d, -d], [-d, d]];

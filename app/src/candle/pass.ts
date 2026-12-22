@@ -263,10 +263,11 @@ export class CandlePass {
 
   /** Tape and craft things of these layers as one picture of the card (kept while they stay the same). */
   private flat(project: Project, layers: readonly RenderLayer[], what: 'stop' | 'cover' | 'shine', slot: string): WebGLTexture | null {
-    const holed = what === 'shine' ? layers.filter((r) => r.built?.craft?.holes) : [];
+    // (who covers a hole matters as much as the holes: a card without any keys on nothing)
+    const holed = what === 'shine' && layers.some((r) => r.built?.craft?.holes) ? layers : [];
     const list = what === 'shine' ? [] : layers.map((r) => r.layer).filter((l) => l.kind === 'tape' || l.kind === 'craft');
     const name = `${what}:${slot}`;
-    const key = [project.canvas, ...list, ...holed.map((r) => r.built)];
+    const key = [project.canvas, ...list, ...holed.flatMap((r) => [r.built, r.layer])];
     const old = this.flats.get(name);
     if (old && old.key.length === key.length && old.key.every((v, i) => v === key[i])) return old.tex;
     const gl = this.host.kit.gl;
@@ -394,6 +395,12 @@ export class CandlePass {
       this.hole(project, view, reg, w.rl);
     });
     this.sheets(input, input.layers.slice(from), view, reg, 'top');
+    // light through needle holes, over everything that lies on the card (what covers a hole is told by paintShine)
+    const shine = this.flat(project, input.layers, 'shine', 'all');
+    if (shine) {
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      this.drawFlat(project, view, shine);
+    }
     // behind the card: everything there is in the way of the light, whatever lies in front (a product has no order)
     this.sheets(input, c.behind, view, reg, 'behind');
     if (project.crease) this.movedCreases(input, c, view, reg, k);
@@ -508,11 +515,6 @@ export class CandlePass {
     }
     const stop = this.flat(project, layers, 'stop', slot);
     if (stop) this.drawFlat(project, view, stop);
-    const shine = this.flat(project, layers, 'shine', slot);
-    if (shine) {
-      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      this.drawFlat(project, view, shine);
-    }
     gl.blendFunc(gl.DST_COLOR, gl.ONE);
     for (const rl of layers) if (rl.layer.kind === 'glue') this.smear(project, rl, view);
   }

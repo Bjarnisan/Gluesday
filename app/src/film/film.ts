@@ -922,6 +922,17 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         const m = layerMatrix(layer, null);
         return threadStrokes(layer, perMm).map((l) => ({ lines: [l.map(([x, y]): Pt => { const [u, v] = mat3Apply(m, x, y); return [cardX + u * k, cardY + v * k]; })], w: 4.5 * perMm * k, thread: layer.color }));
       }
+      if (layer.kind === 'craft' && layer.craft === 'pins') {
+        // one way through the holes in the order they were pricked: a needle without thread
+        const m = layerMatrix(layer, null);
+        const line: Pt[] = [];
+        const h = layer.holes ?? [];
+        for (let i = 0; i < h.length; i += 3) {
+          const [u, v] = mat3Apply(m, h[i], h[i + 1]);
+          line.push([cardX + u * k, cardY + v * k]);
+        }
+        return line.length ? [{ lines: [line], w: 4 * perMm * k, thread: 'none' }] : [];
+      }
       if (layer.kind === 'craft' && layer.path) {
         const m = layerMatrix(layer, null);
         const line = layer.path.map(([x, y]): Pt => {

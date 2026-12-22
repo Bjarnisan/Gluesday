@@ -216,7 +216,8 @@ function unitsOf(project: Project, input: RenderInput, W: number, H: number): Un
     const m = rl.layerMatrix;
     if (l.kind === 'craft') {
       const s = built.craft;
-      if (!s) continue;
+      // (holes are part of the paper: they age with it and never come off)
+      if (!s || l.craft === 'pins') continue;
       const img = new ImageData(s.w, s.h);
       img.data.set(s.alb);
       const at = placed(img, m, s.x0, s.y0, W, H);
