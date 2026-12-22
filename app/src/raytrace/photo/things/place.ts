@@ -60,7 +60,11 @@ export function sliver(cover: readonly [number, number, number][], high: number,
   for (const [x, y, r] of cover) {
     if (within(x, y, high / 2, 0.97)) inside++;
     // (the edge of a wide or tall thing may show while the line through its middle does not)
-    for (const [a, b] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) any ||= within(x + a, y + b, 0, 1) || within(x + a, y + b, high, 1);
+    for (let k = 0; k <= 16; k++) {
+      // (its middle, and sixteen points round it)
+      const a = k < 16 ? r * Math.cos((k * Math.PI) / 8) : 0, b = k < 16 ? r * Math.sin((k * Math.PI) / 8) : 0;
+      any ||= within(x + a, y + b, 0, 1.02) || within(x + a, y + b, high, 1.02);
+    }
   }
   return any && inside < 0.34 * cover.length;
 }
