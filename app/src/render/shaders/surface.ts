@@ -29,8 +29,7 @@ void surface(int kind, vec2 pmm, float pixMm, out vec3 alb, out vec2 grad, out f
     vec2 g = vec2(pmm.x + bh.x * 3000.0, py + bh.y * 400.0);
     // ring coordinate: a slow, large warp makes the lines flow and close into cathedral arches
     float warp = (fbm3(g * vec2(0.0016, 0.0055) + bh.zw * 9.0) - 0.5) * 150.0
-               + (fbm3(g * vec2(0.009, 0.03) + 3.0) - 0.5) * 9.0
-               + (vnoise(g * vec2(0.05, 0.2) + 5.0) - 0.5) * 0.8;
+               + (fbm3(g * vec2(0.009, 0.03) + 3.0) - 0.5) * 9.0;
     float spacing = 1.5 + 1.9 * bh.z;
     float rc = (g.y + warp) / spacing;
     // growth rings are not evenly spaced: wide and narrow years come in runs
@@ -42,7 +41,7 @@ void surface(int kind, vec2 pmm, float pixMm, out vec3 alb, out vec2 grad, out f
     // latewood: gradual darkening through the ring, soft end at the ring boundary; most rings
     // faint, a few strong
     float lw = smoothstep(1.0 - rw, 1.0 - rw * 0.3, rf) * (1.0 - smoothstep(0.93, 1.0, rf));
-    lw *= 0.2 + 0.8 * rh.y * rh.y;
+    lw *= 0.1 + 0.9 * rh.y * rh.y * rh.y;
     float rVis = 1.0 - smoothstep(0.2, 0.55, pixMm / spacing);
     lw = mix(rw * 0.3, lw, rVis);
     // fine streaks along the grain (follow the warped rings)
@@ -50,18 +49,19 @@ void surface(int kind, vec2 pmm, float pixMm, out vec3 alb, out vec2 grad, out f
     float streak = fbmLod(gs, pixMm * 1.6, 4);
     // broad soft bands a few rings wide (what reads from afar), fading in and out along the board
     float band = fbm3(vec2(g.x * 0.0035 + 2.0, rc * 0.22 + bh.x * 5.0));
-    // open pores: short dark dashes along the grain, mostly in the earlywood
-    float poreN = vnoise(vec2(g.x * 0.55, (g.y + warp) * 9.0) + 11.0);
-    float pores = mix(0.05, smoothstep(0.76, 0.9, poreN) * (1.0 - 0.6 * lw), 1.0 - smoothstep(0.035, 0.1, pixMm));
     float figure = fbm3(g * vec2(0.003, 0.012) + 7.0);
+    // open pores: dark dashes along the grain, 3 to 15 mm long and 0.15 to 0.4 mm wide, crowded along the year rings;
+    // still there at normal zoom (what makes wood read as wood, not as a drawing)
+    float poreN = vnoise(vec2(g.x * 0.13 + (g.y + warp) * 1.0, (g.y + warp) * 2.9) + 11.0);
+    float pores = mix(0.22, smoothstep(0.56 - pixMm, 0.86 + pixMm, poreN), 1.0 - smoothstep(0.1, 0.4, pixMm)) * (0.3 + 0.9 * smoothstep(0.35, 0.65, band + 0.3 * (figure - 0.5)));
     // pale lacquered oak: a muted honey-beige, not orange
-    vec3 earlyC = vec3(0.79, 0.68, 0.53);
-    vec3 lateC = vec3(0.63, 0.51, 0.38);
-    vec3 c = mix(earlyC, lateC, clamp(lw * 0.6 + (streak - 0.5) * 0.3 + (band - 0.5) * 0.55, 0.0, 1.0));
-    c *= 1.0 - pores * 0.12;
-    c *= 0.94 + 0.12 * figure;
+    vec3 earlyC = vec3(0.8, 0.68, 0.515);
+    vec3 lateC = vec3(0.64, 0.505, 0.36);
+    vec3 c = mix(earlyC, lateC, clamp(0.12 + lw * 0.42 * smoothstep(0.2, 0.75, band) + (streak - 0.5) * 0.42 + (band - 0.5) * 0.75, 0.0, 1.0));
+    c *= 1.0 - pores * vec3(0.17, 0.21, 0.25);
+    c *= 0.88 + 0.24 * figure;
     // boards differ a little in tone
-    c *= vec3(1.0) + (ph.w - 0.5) * vec3(0.08, 0.09, 0.12) + (bh.w - 0.5) * 0.05;
+    c *= vec3(1.0) + (ph.w - 0.5) * vec3(0.13, 0.16, 0.2) + (bh.w - 0.5) * 0.08;
     // seams between boards and butt joints (tight, slightly darkened, eased edges)
     float sw = 0.18;
     float seam = smoothstep(0.0, sw + pixMm, py) * smoothstep(0.0, sw + pixMm, pw - py);
@@ -290,6 +290,9 @@ void main() {
   // contact shade: deep where the edge rests on the table, light gets in where it is lifted
   float ao = 1.0 - smoothstep(0.0, 0.7 + 0.5 * h, boxSd(pmm));
   f *= 1.0 - ao * 0.32 / (1.0 + 0.7 * h) * u_shadowStr;
+  // lacquer: one wide soft shine on the side of the window
+  vec2 toKey = u_sPos[0].xy - mid * u_sPos[0].w;
+  f *= 1.0 + 0.4 * gloss * clamp(dot(pmm - mid, toKey) / max(length(toKey) * length(mid), 1.0), -0.6, 1.0);
   lit *= f;
   o_color = vec4(toSrgb(lit), 1.0);
 }`;
