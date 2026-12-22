@@ -628,6 +628,9 @@ interface CornerFit {
   i1: number;
   /** Intersection of the plan's own runs before i0 and after i1. */
   X: Vec2;
+  /** Where the offset of the corner itself lies, and how far X may be from it (px). */
+  E: Vec2;
+  tolPx: number;
   /** Directions of those runs. */
   d1: Vec2;
   d2: Vec2;
@@ -721,7 +724,9 @@ function fitCorner(w: WRing, hash: PointHash, c: Corner, job: RingJob, ctx: Stag
   if (sign * turn < 20 * RAD) return null;
   const X = lineX(P(i0), d1, P(i1), d2);
   if (!X || X.t < -sp || X.s > sp) return null;
-  return { i0, i1, X: X.x, d1, d2, turn };
+  // where the offset of the corner itself lies
+  const e = bl > 1e-6 ? (dirS * Math.abs(mPx)) / (sharp ? Math.sin(half) : 1) : 0;
+  return { i0, i1, X: X.x, E: [c.c[0] + bx * e, c.c[1] + by * e], tolPx: 0.4 * mm + rcPx * (1 / Math.cos(Math.min(th, 160 * RAD) / 2) - 1), d1, d2, turn };
 }
 
 /** Step 2: convex corners -> one mitre (MITRE) or a flat at D_max (two FLATs). */
@@ -1185,8 +1190,12 @@ function vStage(w: WRing, job: RingJob, ctx: StageCtx): WRing {
     if (c.turn > -25 * RAD) continue;
     const fit = fitCorner(w, hash, c, job, ctx);
     if (!fit) continue;
-    const { i0, i1, X } = fit;
+    const { i0, i1 } = fit;
     if (!spanFree(used, i0, i1)) continue;
+    // in a narrow wedge the two runs are nearly parallel and cross far beyond the corner (the counter of a Q, between the wall and
+    // the tail, ran out through the stroke): the point stays at the corner
+    const far = Math.hypot(fit.X[0] - fit.E[0], fit.X[1] - fit.E[1]), kX = far > fit.tolPx ? fit.tolPx / far : 1;
+    const X: Vec2 = kX < 1 ? [fit.E[0] + (fit.X[0] - fit.E[0]) * kX, fit.E[1] + (fit.X[1] - fit.E[1]) * kX] : fit.X;
     let skip = false, bottom = false;
     for (let i = i0; i <= i1; i++) {
       const k = w.kind[wrap(i, n)];
