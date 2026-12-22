@@ -11,6 +11,10 @@ export const AGAIN_MS: [number, number] = [10 * 60_000, 20 * 60_000];
 /** Hands must have been still this long. */
 export const QUIET_MS = 8_000;
 export const RETRY_MS = 20_000;
+/** The pieces are cut this long before a visit is due, one at a time while the hands are still. */
+export const PREPARE_LEAD_MS = 90_000;
+/** How still is still enough to cut one piece. */
+export const IDLE_MS = 1_500;
 
 export type CallResult = 'came' | 'no-room' | 'busy' | 'here';
 
@@ -24,6 +28,8 @@ export interface DoorDeps {
   /** When the last visit ended (kept on this computer, so that a reload does not bring it back sooner). */
   lastVisit: { get(): number; set(t: number): void };
   visit(o: VisitOptions): Promise<Visit | null>;
+  /** Cuts the pieces ahead of time, doing each step only when `quiet()`. */
+  prepare(quiet: () => boolean): Promise<void>;
 }
 
 export function createDoor(deps: DoorDeps) {
@@ -51,6 +57,14 @@ export function createDoor(deps: DoorDeps) {
     if (disposed || here || coming || !deps.welcome() || deps.reducedMotion()) return;
     const last = deps.lastVisit.get();
     const at = last ? Math.max(firstAt, last + between(AGAIN_MS)) : firstAt;
+    const early = at - PREPARE_LEAD_MS - deps.now();
+    if (early <= 0) return getReady(at);
+    timer = setTimeout(() => getReady(at), early);
+  }
+
+  const quiet = (): boolean => !hands && deps.now() - inputAt >= IDLE_MS && !deps.busy(false);
+  function getReady(at: number): void {
+    deps.prepare(quiet).catch((e) => console.warn('paper cat', e));
     wait(at - deps.now());
   }
 
@@ -64,6 +78,7 @@ export function createDoor(deps: DoorDeps) {
     try {
       v = await deps.visit({
         reducedMotion: deps.reducedMotion(),
+        invited,
         // while the cat was being cut out: did the person go back to work, or open something?
         stillWanted: () => !disposed && (invited || (deps.welcome() && inputAt === asked && !hands)) && !deps.busy(invited),
         onGone: () => {

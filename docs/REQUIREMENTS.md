@@ -46,17 +46,17 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | CUT | 43 | 76 | 1 | 30 | 21 | 0 | 0 | 6 | 177 | 40 | 137 |
 | SKL | 19 | 21 | 0 | 21 | 4 | 0 | 1 | 8 | 74 | 15 | 59 |
-| PAP | 15 | 30 | 0 | 3 | 13 | 0 | 0 | 1 | 62 | 12 | 50 |
+| PAP | 16 | 30 | 0 | 3 | 13 | 0 | 0 | 1 | 63 | 13 | 50 |
 | GLU | 26 | 46 | 4 | 68 | 5 | 0 | 0 | 0 | 149 | 49 | 100 |
 | CLR | 6 | 12 | 0 | 13 | 0 | 0 | 0 | 0 | 31 | 3 | 28 |
 | RND | 83 | 64 | 1 | 8 | 14 | 0 | 1 | 3 | 174 | 43 | 131 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
 | DOC | 135 | 66 | 1 | 64 | 2 | 0 | 0 | 1 | 269 | 40 | 229 |
-| UI | 54 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 118 | 35 | 83 |
+| UI | 55 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 119 | 36 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **495** | **374** | **13** | **261** | **63** | **2** | **50** | **31** | **1289** | **277** | **1012** |
+| **Total** | **497** | **374** | **13** | **261** | **63** | **2** | **50** | **31** | **1291** | **279** | **1012** |
 
 ### Gaps (Not started)
 
@@ -8338,6 +8338,14 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Source: 22 Dec. "and I want a different agent to work on a spec for how to make a minimum version where I want as little choice as possible. Just good defaults depending on theme and skill level picked" (owner; docs/BACKLOG.md).
 - Check: The spec is delivered and commented on.
 - Evidence: Running on team/minimal-spec.
+
+**UI-121 · A paper cat lives on the desk** — *Met* (owner: team/cat) · user
+
+- On for everyone: it visits by itself until told to stay away. It strolls in, bats a paper ball and sits on bare desk, cut at the card's skill level; a click pets it; typing or clicking beside it sends it off. It never touches the card, takes a click, a key or focus, or appears in an export; at most every ten minutes, never in the first minutes, during a drag, an export or a dialog. "Tell it to stay away" sits beside it, View > Paper cat invites it back (remembered on the computer, not in the card). With reduced motion it comes only when called. Glitter paw prints on the card are off unless turned on, and are left only when it leaves by itself. With no bare desk it stays away.
+- It walks like a cat: jointed legs, footfalls left hind, left front, right hind, right front, two or three paws down, no sliding; sitting down, getting up and turning have their own frames; the far legs are a shade darker; lower skill levels keep split pins and wobbly pieces.
+- Source: 22 Dec. The owner's yes to the paper cat experiment: "Yes, on for everyone"; then "Can you make the legs nice when it walks".
+- Check: `app/tests/ui/cat.mjs` in the real app; `app/src/cat/__tests__/`.
+- Evidence: `app/src/cat/`; tests `door.test.ts`, `seat.test.ts`, `gait.test.ts`, `app/tests/ui/cat.mjs`; commit 0f368ea.
 
 ### Superseded in UI
 
