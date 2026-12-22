@@ -30,7 +30,7 @@ export interface PhotoAngle {
 
 /** The first one is what you get without choosing. */
 export const ANGLES: readonly PhotoAngle[] = [
-  { id: 'table', name: 'On the table', about: 'The whole card, seen from your chair', yaw: -3, tilt: 36, roll: -1.2, view: 42, margin: 0.09, bright: 0.93, blur: 0.0007 },
+  { id: 'table', name: 'On the table', about: 'The whole card, seen from your chair', yaw: -3, tilt: 36, roll: -1.2, view: 42, margin: 0.09, bright: 0.93, blur: 0.0003 },
   { id: 'close', name: 'Close up', about: 'Near the paper, the back a little soft', yaw: -12, tilt: 52, roll: -1, view: 36, margin: 0, at: [0.5, 0.62], span: 0.85, bright: 0.92, blur: 0.0035 },
   { id: 'above', name: 'From above', about: 'Straight down, with some table round it', yaw: 4, tilt: 3, roll: 0, view: 34, margin: 0.12, bright: 0.94, blur: 0.0003 },
   { id: 'card', name: 'Only the card', about: 'Straight down to its edges, for printing', yaw: 0, tilt: 0, roll: 0, view: 14, margin: 0, bright: 0.95, blur: 0, clean: true },

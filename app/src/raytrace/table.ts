@@ -73,6 +73,6 @@ export function paintTilted(kit: GLKit, noise: WebGLTexture, project: Project): 
   };
   return RINGS(Math.max(w, h)).map(({ half, px }): Patch => {
     const rect: Patch['rect'] = [w / 2 - half, h / 2 - half, 2 * half, 2 * half];
-    return { rect, colour: paint(rect, px, 0), skin: paint(rect, px, 1) };
+    return { rect, tile: rect, colour: paint(rect, px, 0), skin: paint(rect, px, 1) };
   });
 }
