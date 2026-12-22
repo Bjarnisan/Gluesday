@@ -103,15 +103,16 @@ float dlKeyGain(vec2 pc, float hGuess, float e, DlMat m, DlLight lt, out float h
 vec3 dlMirror(vec3 R, float rough, DlLight lt) {
   float a = lt.lampR + rough * 1.2;
   float c = dot(R, lt.L);
-  float disc = smoothstep(cos(a * 1.25), cos(a * 0.75), c);
-  float lampRad = lt.key / max(a * a * lt.L.z, 1e-3);   // radiance of the lamp over the radiance of white paper
+  // (a wide soft edge, so that the image of the lamp fades at both ends instead of stopping)
+  float disc = smoothstep(cos(a * 1.5), cos(a * 0.5), c);
+  float lampRad = min(lt.key / max(a * a * lt.L.z, 1e-3), 40.0);   // radiance of the lamp over the radiance of white paper
   // the room: brighter ceiling, a dim floor of walls, and one window (a broad bright patch to one side)
   float up = smoothstep(-0.2, 0.9, R.z);
   vec3 wdir = normalize(vec3(-0.75, 0.25, 0.6));
   float win = smoothstep(0.80 - rough, 0.93 + rough * 0.2, dot(R, wdir));
   // straight up is the camera and whoever holds it: darker, so a flat film seen from above mirrors little
   float self = 1.0 - 0.7 * smoothstep(0.90, 0.985, R.z);
-  float room = lt.amb * (0.25 + 1.1 * up * self) + lt.amb * 3.5 * win;
+  float room = lt.amb * (0.25 + 1.1 * up * self) + lt.amb * 2.8 * win;
   return vec3(lampRad * disc + room);
 }
 

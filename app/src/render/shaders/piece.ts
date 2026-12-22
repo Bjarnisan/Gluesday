@@ -457,13 +457,12 @@ void main() {
     if (u_hotShow > 0.0) {
       col *= 1.0 - g0 * u_hotShow * 0.35;
     }
-    // foil over hot glue: the soft sheet is pushed up over each bead (raised bump, steep rim) and dents around it; the rim
-    // catches a bright specular glint (reuses g0/gx/gy: no new sample; u_foilWarp = 0 skips it exactly)
+    // foil over hot glue: the soft sheet is pushed up over each bead in a soft bulge that the light reveals (no painted ring;
+    // reuses g0/gx/gy: no new sample; u_foilWarp = 0 skips it exactly)
     if (u_foilWarp > 0.0) {
-      vec2 fg = vec2(gx - g0, gy - g0) / (gs * mmPerTex) * (0.9 * u_foilWarp);
-      grad += fg * min(1.0, 1.0 / max(length(fg), 1e-4));
+      vec2 fg = vec2(gx - g0, gy - g0) / (gs * mmPerTex) * (0.4 * u_foilWarp);
+      grad += fg * min(1.0, 0.45 / max(length(fg), 1e-4));
       hgt += g0 * 0.3 * u_foilWarp;
-      col *= 1.0 + clamp(length(vec2(gx - g0, gy - g0)) * 8.0, 0.0, 1.0) * 1.0 * u_foilWarp;
     }
     // dried glitter glue shrinks and pulls thin paper toward the glitter side: a broad, gentle tilt rising to the glued rim
     // and a slight lift (reuses g0/gx/gy; capped slope; u_gCurl = 0 skips it exactly)
@@ -539,15 +538,9 @@ void main() {
       // a glue blob or the lanes of a glue stick (the 4 mm patch map drew both: a contour map, a washboard)
       float wc = textureLod(u_glue, uv, wl + 1.8).r;
       float amp = u_wet * 0.8;
-      vec3 ch;
-      if (u_efS2.z > 0.0) {
-        // grained paper (u_efS2.z = anisotropy): ridges run ACROSS the grain (glue/glueMap.ts glueCockleRidgeAngle):
-        // the buckle field is elongated along its own x, so feed it the grain frame turned a quarter, gradient turned back
-        ch = cockleHD(vec2(-ps.q.y, ps.q.x), u_wet);
-        ch.yz = vec2(ch.z, -ch.y);
-      } else {
-        ch = cockleHD(ps.q, u_wet);
-      }
+      // ridges run ALONG the grain (glue/glueMap.ts glueCockleRidgeAngle): the sheet swells across its fibres, is held, and
+      // buckles under that squeeze. ps.q is in the grain frame and the buckle field is elongated along its own x
+      vec3 ch = cockleHD(ps.q, u_wet);
       ch.yz = grainToPmm(ch.yz);
       // buckles are gentle: their slope is capped at ~6 deg (critic regress-F3)
       vec2 cg = ch.yz * (wc * amp);
