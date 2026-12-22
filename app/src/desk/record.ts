@@ -16,6 +16,7 @@ import { getPaperType } from '../model/papers';
 import { layerScaleXY } from '../engine/layerGeometry';
 import { GLITTER_INKS } from '../glitter/model';
 import { hashSeed } from '../util/random';
+import { ripsInHalf } from '../fx/tear';
 import { decideDiscard } from './discard';
 import { emptyDesk, nextNo, settle } from './log';
 import { cutKey, describePiece, isPaperPiece, type OutlineSource, type PieceDesc } from './piece';
@@ -96,6 +97,7 @@ export function recordDesk(prev: Project, next: Project, ctx: RecordContext = {}
     const look = resolveLook(prev, l);
     const n = nextNo(desk);
     const how = decideDiscard({
+      torn: ripsInHalf(prev, l, n, next.updatedAt),
       skill: tidiness, glued: look.glue.type !== 'none' && prev.editMode !== 'dry-fit', thicknessMm: look.paper.thicknessMm ?? getPaperType(d.paper.t).thicknessMm,
       mood: ctx.mood ?? 0, sticker: !!l.sticker && !l.sticker.liner, parts: d.out.length, seed: hashSeed(prev.id, n, 'how', l.id, l.seed),
     });

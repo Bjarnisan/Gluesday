@@ -7,6 +7,7 @@ import type { StoreApi } from 'zustand';
 import type { AppState } from '../state/store';
 import { storedMode } from '../state/mode';
 import { effectiveDefault } from '../state/pieceDefaults';
+import { deskScene } from '../desk/scene';
 import { groupIndex } from '../model/groups';
 import { resolveLook } from '../model/look';
 import { grainAngleFor } from '../model/grain';
@@ -18,6 +19,7 @@ import { isCut } from './intent';
 import { CALM, type EditOp, type Mood, type MoodReading } from './mood';
 import { chooseOutcome, cornerOfMark } from './outcome';
 import { outcomesOf, rememberOutcomes } from './registry';
+import type { Rest } from './rest';
 import { useMotionSettings } from './settings';
 import { FADE_MS, JUMP_FADE_MS, stagger } from './timing';
 import type { Corner, FxKind, Outcome } from './types';
@@ -33,6 +35,22 @@ export interface Leaving {
   startMs: number;
   /** false = one of many small ones: a short lift and fade. */
   full: boolean;
+  /** Where the desk has put its scraps of this piece: the moving picture ends there. */
+  lies?: Rest[];
+}
+
+/** The places of the scraps a delete step has just left on the desk, by layer. */
+function placesOf(prev: Project, next: Project, ids: ReadonlySet<ID>): Map<ID, Rest[]> {
+  const out = new Map<ID, Rest[]>();
+  const was = new Set(prev.desk?.events);
+  for (const e of next.desk?.events ?? []) {
+    if (e.k !== 'discard' || was.has(e) || !ids.has(e.of)) continue;
+    const layer = prev.layers.find((l) => l.id === e.of)!;
+    // (a scrap's place depends on itself alone, DOC-201: the desk with only this event puts it where the whole desk does)
+    const scraps = deskScene({ ...next, desk: { ...next.desk!, events: [e] } }).scraps;
+    out.set(e.of, scraps.map((s): Rest => ({ at: [s.x, s.y], turn: s.rot - layer.transform.rotation })));
+  }
+  return out;
 }
 export interface LeaveJob {
   stepId: string;
@@ -87,6 +105,8 @@ export function outcomesFor(c: CardChange, prev: Project, next: Project, mood: M
     const f = pieceFootprint(layer, prev.canvas.dpi);
     const mark = marks.filter((m) => m.layerId === layer.id).sort((a, b) => b.strength - a.strength)[0];
     const h = layer.kind === 'text' ? layer.sizeMm : (f?.h ?? 20);
+    // what the desk wrote down about this delete, if it keeps the scraps
+    const thrown = next.desk?.events.find((e) => e.k === 'discard' && e.of === layer.id && !prev.desk?.events.includes(e));
     out.set(
       layer.id,
       chooseOutcome({
@@ -101,6 +121,7 @@ export function outcomesFor(c: CardChange, prev: Project, next: Project, mood: M
         skill: look.cut.skill,
         ...mood,
         cut,
+        thrown: thrown?.k === 'discard' ? thrown.how : undefined,
         seed,
         markCorner: mark ? cornerOfMark(mark.seed) : kind === 'sticker' ? liftedCorner?.(layer) : undefined,
       }),
@@ -170,6 +191,7 @@ export function installDirector(store: Pick<StoreApi<AppState>, 'subscribe'>, op
       return f ? f.w * f.h : l.kind === 'tape' ? l.lengthMm * l.widthMm : 100;
     };
     const slots = new Map(stagger(shown.map((g) => ({ id: g.layer.id, z: g.z, areaMm2: areaOf(g.layer) }))).map((s) => [s.id, s] as const));
+    const places = c.kind === 'jump' ? undefined : placesOf(prev.project, next.project, new Set(slots.keys()));
     stage.leave({
       stepId: c.kind === 'jump' ? '' : c.stepId,
       prev: prev.project,
@@ -179,7 +201,7 @@ export function installDirector(store: Pick<StoreApi<AppState>, 'subscribe'>, op
       items: shown.map(({ layer, z }): Leaving => {
         const slot = slots.get(layer.id)!;
         const paper = layer.kind === 'tape' || layer.kind === 'glue' || layer.kind === 'glitter' ? 'magazine' : resolveLook(prev.project, layer).paper.type;
-        return { layer, z, kind: kindOf(layer)!, outcome: outcomes.get(layer.id)!, paper, grainAngle: grainAngleFor(layer), startMs: slot.startMs, full: slot.full };
+        return { layer, z, kind: kindOf(layer)!, outcome: outcomes.get(layer.id)!, paper, grainAngle: grainAngleFor(layer), startMs: slot.startMs, full: slot.full, lies: places?.get(layer.id) };
       }),
     });
   };

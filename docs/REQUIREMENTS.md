@@ -6689,6 +6689,8 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 **DOC-140 · Rips can leave a glued scrap** — *Designed* (owner: build order: L1-L3, UI design) · deduced
 
+- **Changed by the owner, 22 Dec** (pieces "sometimes rip a bit and sometimes rip in half where a second peel is done"): a small rip is a corner that stays behind for a moment and follows, or a short tear; a rip in half takes a second peel and lands as two scraps. About 1 in 4 small and 1 in 8 in half for a glued ordinary piece; never for loose pieces, removable or fresh glue, or God-like (fx/tear.ts, tear.test.ts). No scrap is left glued on the card by the animation.
+
 - In glued modes a rip can leave a scrap glued on the card (5-45 % of the piece's area); the scrap then is a mark: it stays in every glued mode, and the scrap that flies off, the hole in the piece and the marks on the card always agree (one shared 'stayed on the card' test).
 - Source: Deduced from U016 (18 Dec); U019 (18 Dec); UI motion design §1.4.1, §1.9: Delete animation and peel marks must tell the same story.
 - Check: G-D6 scrap share within 7 points of sf; visual check that scrap and hole match.
@@ -6730,6 +6732,8 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 **DOC-145 · Delete outcome probabilities** — *Designed* (owner: build order: L1-L3, UI design) · deduced
 
+- Changed 22 Dec (DOC-140): a calm Weekend crafter, printer paper and glue stick is now about 60 % neat, not 86 %. When the desk has recorded the delete, the animation takes the manner and the place from it.
+
 - Delete outcome probabilities combine paper and glue, glue state, skill/care, tidiness, editing mode, pace, frustration and a seed, using the formulas in the motion contract.
 - Source: Deduced from U019 (18 Dec); U021 (18 Dec); UI motion design §1.3: The user asked for randomness plus pace and frustration effects on top of physical behaviour.
 - Check: Sampled table matches the contract (e.g. calm Weekend crafter, printer paper, glue stick: 86 % neat).
@@ -6737,6 +6741,8 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Note: Undo and For keeps parts must agree with the mark design.
 
 **DOC-146 · Tissue rips; card rarely crumples** — *Designed* (owner: build order: L1-L3, UI design) · deduced
+
+- Changed 22 Dec (DOC-140): tissue still rips at least 90 % of the time, except God-like (never); "leaves a scrap at least 70 %" no longer applies.
 
 - Glued tissue rips at least 90 % of the time and leaves a scrap at least 70 %; cardstock crumples at most 30 % even when wild and bends rather than peels.
 - Source: Deduced from U019 (18 Dec); UI motion design §1.6, gate G-D3: Paper character drives the delete.
@@ -6825,6 +6831,8 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Note: Undo and For keeps parts must agree with the mark design.
 
 **DOC-157 · Calm deletes neat; frantic ones messy** — *Designed* (owner: build order: L1-L3, UI design) · deduced
+
+- Changed 22 Dec (DOC-140): rips count against "neat", so the 80 % now applies to loose pieces and to the disposal of pieces that do not rip.
 
 - A calm Weekend crafter's deletes are neat (lift/peel/bend then aside) at least 80 % of the time, the chance of a neat delete never rises with pace or frustration, and a fast, frustrated user gets messy deletes at least 50 % of the time.
 - Source: Deduced from U021 (18 Dec); UI motion design §5 gate G-D2: Testable form of 'both should increase chance of ripping, crumbling'.
@@ -6946,6 +6954,8 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 **DOC-172 · Delete animation timing** — *Designed* (owner: build order: L1-L3, UI design) · deduced
 
+- Changed by the owner, 22 Dec: a delete is over within 1 s, also for several pieces; 1.5 s if it rips. One piece moves at most 850 ms (1250 ms in half), a later delete hurries earlier ones to 150 ms.
+
 - A deleted piece is off the card within about 250-400 ms; whole delete animations last 160-950 ms, undo of a delete plays backwards in ≤ 400 ms, and reduced motion gives one fade of ≤ 100 ms.
 - Source: Deduced from U019 (18 Dec); UI motion design §1.7, gate G-D8: Quick and never blocking.
 - Check: G-D8 timeline totals.
@@ -7009,6 +7019,8 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Note: Undo and For keeps parts must agree with the mark design.
 
 **DOC-180 · Deleting letters, tape and glue** — *Designed* (owner: build order: L1-L3, UI design) · deduced
+
+- Changed 22 Dec (DOC-140): tape and stickers (DOC-184) may rarely (4 %) leave a torn bit that follows.
 
 - Deleted lettering animates per letter (up to 10 per layer), small letters bend, and crumples become flicks; tape peels and wads into a sticky lump and never rips at the card; glue strokes wipe away; hidden and locked layers do not animate.
 - Source: Deduced from U019 (18 Dec); UI motion design §1.11: Special kinds need sensible behaviour.

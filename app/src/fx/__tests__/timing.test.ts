@@ -9,13 +9,13 @@ import { mulberry32 } from '../../util/random';
 const o = (over: Partial<Outcome> = {}): Outcome => ({ removal: 'peel', disposal: 'aside', seed: 5, corner: 0, scrap: 0, parts: 1, tempo: 0, ...over });
 
 describe('timeline', () => {
-  it('DOC-172: off the card within 400 ms, 160-950 ms in all, undo in at most 400 ms, reduced motion in at most 100 ms', () => {
+  it('DOC-172: off the card within 400 ms, 160-850 ms in all, undo in at most 400 ms, reduced motion in at most 100 ms', () => {
     for (const removal of REMOVALS) for (const disposal of DISPOSALS) for (const diag of [8, 60, 300]) for (const tempo of [0, 1]) for (let seed = 0; seed < 20; seed++)
       for (const kind of ['paper', 'sticker', 'tape'] as const) {
         const t = timelineFor(o({ removal, disposal, seed, tempo }), diag, kind);
         expect(t.removeMs).toBeLessThanOrEqual(400);
         expect(t.totalMs).toBeGreaterThanOrEqual(160);
-        expect(t.totalMs).toBeLessThanOrEqual(950);
+        expect(t.totalMs).toBeLessThanOrEqual(850);
         expect(reverseMs(t.totalMs)).toBeLessThanOrEqual(400);
       }
     expect(FADE_MS).toBeLessThanOrEqual(100);

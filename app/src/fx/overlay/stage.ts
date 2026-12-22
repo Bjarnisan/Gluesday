@@ -12,7 +12,7 @@ import type { Leaving, LeaveJob, Stage } from '../director';
 import { emitRemoved } from '../events';
 import { letterOutcome } from '../outcome';
 import { ringBounds } from '../rip';
-import { jerky, LAST_START_MS, LETTERS_MAX, poseMs, reverseMs, reverseTime } from '../timing';
+import { HALF_MAX_MS, jerky, LAST_START_MS, LETTERS_MAX, poseMs, reverseMs, reverseTime, TOTAL_MAX_MS } from '../timing';
 import { clamp01, smooth, type Corner, type Pt } from '../types';
 import { grainAngleFor } from '../../model/grain';
 import { lightVector, Painter, Pictures } from './paint';
@@ -49,6 +49,8 @@ const MOST_STEP_MS = 80;
 /** Never wait longer than this for the engine. */
 const ENGINE_WAIT_MS = 250;
 const BACK_WAIT_MS = 2500;
+/** A new delete hurries the earlier ones along: what is left of them takes at most this long. */
+const HURRY_MS = 150;
 /** The many small pieces of a very large delete. */
 const REST_MS = 170;
 /** Undo pictures kept: this many steps and this many px. */
@@ -84,6 +86,8 @@ interface Leave {
   bornAt: number;
   /** The engine has drawn the card without the pieces: when. */
   t0: number | null;
+  /** Set by a later delete: from `at` on, when it was `t` ms along, it runs `rate` times as fast. */
+  hurry?: { at: number; t: number; rate: number };
 }
 interface Back {
   type: 'back';
@@ -131,6 +135,12 @@ export class OverlayStage implements Stage {
     return this.clock;
   }
 
+  /** How far into its course a delete is. */
+  private along(j: Leave, now: number): number {
+    if (j.t0 === null) return 0;
+    return j.hurry ? j.hurry.t + (now - j.hurry.at) * j.hurry.rate : now - j.t0;
+  }
+
   // ---- a delete ----------------------------------------------------------------------------------------------------------------
 
   leave(job: LeaveJob): void {
@@ -147,6 +157,13 @@ export class OverlayStage implements Stage {
     const rings = [...parts.values()].flatMap((p) => p.flatMap((c) => c.rings));
     const show: Show = { stepId: job.stepId, plays: [], rest: null, rings, ids: new Set(parts.keys()), stepMs: poseMs(job.skill), totalMs: job.fadeMs ?? 0, fadeMs: job.fadeMs };
     this.dropBacks(show.ids);
+    const now = this.tick();
+    for (const j of this.jobs) {
+      if (j.type !== 'leave' || j.t0 === null || j.hurry) continue;
+      const t = this.along(j, now);
+      const left = j.show.totalMs - t;
+      if (left > HURRY_MS) j.hurry = { at: now, t, rate: left / HURRY_MS };
+    }
 
     const lowest = Math.min(...job.items.map((i) => i.z));
     const stays = new Set(next.layers.map((l) => l.id));
@@ -163,8 +180,9 @@ export class OverlayStage implements Stage {
       ps.forEach((piece, i) => {
         const b = ringBounds(piece.rings);
         const outcome = item.kind === 'letter' ? letterOutcome(item.outcome, piece.key, Math.min(b.x1 - b.x0, b.y1 - b.y0)) : item.outcome;
-        const plan = planPiece({ id: `${item.layer.id}${ps.length > 1 ? `:${piece.key}` : ''}`, layerId: item.layer.id, kind: item.kind, outcome, paper: item.paper, rings: piece.rings, rotation: item.layer.transform.rotation, grainAngle: item.layer.transform.rotation + grainAngleFor(item.layer), card });
         const startMs = Math.min(LAST_START_MS, item.startMs + (big ? i * 22 : 0));
+        const maxMs = (outcome.removal === 'rip' && outcome.parts > 1 ? HALF_MAX_MS : TOTAL_MAX_MS) - startMs;
+        const plan = planPiece({ maxMs, lies: ps.length === 1 ? item.lies : undefined, id: `${item.layer.id}${ps.length > 1 ? `:${piece.key}` : ''}`, layerId: item.layer.id, kind: item.kind, outcome, paper: item.paper, rings: piece.rings, rotation: item.layer.transform.rotation, grainAngle: item.layer.transform.rotation + grainAngleFor(item.layer), card });
         plans.push({ item, piece, startMs, full: item.full && (!big || big.has(piece)), plan });
       });
       if (big) letters += big.size;
@@ -240,7 +258,7 @@ export class OverlayStage implements Stage {
     const src = this.host.source();
     const shown = this.host.shown();
     const cover = src && src.width > 1 && shown ? patchOf(src, this.viewOf(shown.canvas.dpi), show.rings) : null;
-    const fromMs = running ? Math.min(show.totalMs, now - running.t0!) : show.totalMs;
+    const fromMs = running ? Math.min(show.totalMs, this.along(running, now)) : show.totalMs;
     const plain = job.fadeMs !== null || show.fadeMs !== null || !show.plays.some((p) => p.pics);
     show.stepMs = poseMs(job.skill);
     for (const p of show.plays) p.done = false;
@@ -315,11 +333,11 @@ export class OverlayStage implements Stage {
       if (j.type !== 'leave') continue;
       j.prepare?.();
       if (j.t0 === null && now - j.bornAt > ENGINE_WAIT_MS) j.t0 = now;
-      if (j.t0 !== null) this.land(j, now - j.t0);
+      if (j.t0 !== null) this.land(j, this.along(j, now));
     }
     this.jobs = this.jobs.filter((j) => {
       if (j.type === 'back') return !this.backOver(j, now);
-      if (j.t0 === null || now - j.t0 < j.show.totalMs) return true;
+      if (j.t0 === null || this.along(j, now) < j.show.totalMs) return true;
       this.keep(j.show);
       return false;
     });
@@ -340,7 +358,7 @@ export class OverlayStage implements Stage {
   }
 
   private drawLeave(j: Leave, now: number): void {
-    const t = j.t0 === null ? 0 : now - j.t0;
+    const t = this.along(j, now);
     const { show } = j;
     if (j.patch) this.painter.still(j.patch, 1 - clamp01(t / (show.fadeMs ?? PATCH_MS)));
     // (until the clock starts the last frame itself is the first frame)

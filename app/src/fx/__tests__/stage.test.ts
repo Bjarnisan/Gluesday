@@ -6,7 +6,7 @@ import type { LeaveJob } from '../director';
 import { onRemoved, type RemovedEvent } from '../events';
 import { chooseOutcome } from '../outcome';
 import { OverlayStage, type StageHost } from '../overlay/stage';
-import { UNDO_MAX_MS } from '../timing';
+import { HALF_MAX_MS, TOTAL_MAX_MS, UNDO_MAX_MS } from '../timing';
 import type { Outcome, Pt } from '../types';
 
 let draws = 0;
@@ -118,6 +118,34 @@ describe('a delete', () => {
     }
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
+  });
+
+  it('a rip in half plays both peels and lands both parts; several deletes at once are over in time', () => {
+    const warn = vi.spyOn(console, 'warn');
+    const s = new OverlayStage(fakeCanvas(), host);
+    shown = without('p0', 'p1', 'p2');
+    s.leave(job(['p0', 'p1', 'p2']));
+    step(TOTAL_MAX_MS + 100, true);
+    expect(s.busy).toBe(false);
+    events = [];
+    shown = without('p1');
+    s.leave(job(['p1'], {}, { removal: 'rip', disposal: 'aside', parts: 2, scrap: 0 }));
+    step(HALF_MAX_MS + 100, true);
+    expect(s.busy).toBe(false);
+    expect(types().filter((t) => t === 'landed')).toHaveLength(2);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('a delete while one is running hurries the first one along', () => {
+    const s = new OverlayStage(fakeCanvas(), host);
+    shown = without('p1');
+    s.leave(job(['p1'], {}, { removal: 'rip', disposal: 'aside', parts: 2, scrap: 0 }));
+    step(200, true);
+    shown = without('p0', 'p1');
+    s.leave(job(['p0'], { stepId: 's2', prev: without('p1') }));
+    step(240, true);
+    expect(events.filter((e) => e.type === 'landed' && e.stepId === 's1')).toHaveLength(2);
   });
 
   it('DOC-172: a long pause of the page does not swallow the motion', () => {

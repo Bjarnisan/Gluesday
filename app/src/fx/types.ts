@@ -5,6 +5,7 @@
  * crumpled, torn up, flicked away, ...). Which pair plays is an `Outcome`: chosen once per piece and action from a seed,
  * then kept with the undo step (fx/registry.ts), so redo and undo show exactly what was seen. Lengths are mm on the card.
  */
+import type { DiscardManner } from '../desk/types';
 import type { EditMode } from '../state/mode';
 import type { GlueTypeId, PaperTypeId, Vec2 } from '../model/types';
 
@@ -34,7 +35,7 @@ export interface Outcome {
   corner: Corner;
   /** Share of the piece's area that stays glued to the card (0 = none; DOC-140). */
   scrap: number;
-  /** How many parts leave the card (1 = whole). */
+  /** How many parts leave the card (1 = whole). Removal 'rip' with 2: in half; with 1: a corner stays behind (scrap > 0) or a short tear. */
   parts: 1 | 2 | 3 | 4;
   /** 0 unhurried .. 1 brisk: only ever makes the motion quicker (DOC-159). Not written by encodeOutcome. */
   tempo: number;
@@ -62,6 +63,8 @@ export interface OutcomeInput {
   frustration: number;
   /** Cut (Ctrl+X) instead of Delete. */
   cut?: boolean;
+  /** How the desk says it was thrown away, when it has recorded this delete: that is what will then lie there. */
+  thrown?: DiscardManner;
   seed: number;
   /** The corner the peel marks start from, when the lift left any. */
   markCorner?: Corner;

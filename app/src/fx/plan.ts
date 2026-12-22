@@ -9,9 +9,9 @@ import { hashSeed, mulberry32 } from '../util/random';
 import { crumpleMesh, type CrumpleMesh } from './crumple';
 import type { DeskPiece } from './events';
 import { paperFx, type PaperFx } from './paperFx';
-import { restOf, type Rest } from './rest';
+import { CLEAR_MM, restOf, type Rest } from './rest';
 import { areaSamples, crackSteps, FAR_MM, inRings, ringBounds, ripToShare, sidePolygon, type CrackStep } from './rip';
-import { timelineFor, type Timeline } from './timing';
+import { fitTimeline, timelineFor, type Timeline } from './timing';
 import { clamp, type Corner, type FxKind, type Outcome, type Pt } from './types';
 
 /** One side of a tear. */
@@ -48,6 +48,8 @@ export interface PiecePlan {
   /** What stays glued to the card. */
   scrap: { sides: Side[]; outline: Pt[][]; centre: Pt; radiusMm: number } | null;
   parts: PartPlan[];
+  /** A short tear into the piece (a small rip that leaves it whole): from its edge to the tip, card mm. */
+  nick: Pt[] | null;
 }
 
 export interface PlanArgs {
@@ -63,6 +65,10 @@ export interface PlanArgs {
   /** Grain on the card, radians. */
   grainAngle: number;
   card: { wMm: number; hMm: number };
+  /** The longest this piece may take, ms. */
+  maxMs?: number;
+  /** Where the desk has put its scraps of this piece (absent, or too few: the plan's own places). */
+  lies?: Rest[];
 }
 
 /** A corner of the piece's own (turned) box. */
@@ -112,7 +118,7 @@ export function planPiece(args: PlanArgs): PiecePlan {
   const diagMm = Math.hypot(w, h);
   const { at: centre, share } = centreOf(a.rings);
   const areaMm2 = Math.max(1, w * h * share);
-  const time = timelineFor(o, diagMm, a.kind);
+  const time = fitTimeline(timelineFor(o, diagMm, a.kind), a.maxMs ?? Infinity);
   const rng = mulberry32(hashSeed(o.seed, 'plan'));
   const start = cornerPoint(a.rings, a.rotation, o.corner);
   const pull = Math.atan2(centre[1] - start[1], centre[0] - start[0]) + (rng() - 0.5) * 0.35;
@@ -123,8 +129,11 @@ export function planPiece(args: PlanArgs): PiecePlan {
   let tear: PiecePlan['tear'] = null;
   let scrap: PiecePlan['scrap'] = null;
   const uShare = 0.36 + 0.28 * rng();
-  if (o.removal === 'rip' || o.disposal === 'tear-up') {
-    const path = tearAt(a.rings, start, o.scrap > 0 ? o.scrap : uShare, o.seed);
+  const inHalf = o.removal === 'rip' && o.parts > 1;
+  const nick = o.removal === 'rip' && !inHalf && !o.scrap ? nickOf(a.rings, a.rotation, o.corner, start, centre, o.seed) : null;
+  if (inHalf || (o.removal === 'rip' && o.scrap > 0) || o.disposal === 'tear-up') {
+    // (a piece torn in half tears across its long side, as it lies on the desk afterwards)
+    const path = tearAt(a.rings, inHalf ? longEnd(a.rings, a.rotation, start) : start, o.scrap > 0 ? o.scrap : uShare, o.seed);
     const [L, R] = halves(path);
     const inside = path.filter((p) => inRings(a.rings, p[0], p[1])).length;
     const step = path.length > 1 ? Math.hypot(path[path.length >> 1][0] - path[(path.length >> 1) - 1][0], path[path.length >> 1][1] - path[(path.length >> 1) - 1][1]) : 1;
@@ -166,10 +175,64 @@ export function planPiece(args: PlanArgs): PiecePlan {
       return { sides, outline, centre: at, radiusMm, rest: restOf(o, at, radiusMm, a.card, i), mesh };
     })
     .filter((p): p is PartPlan => !!p);
-  return { id: a.id, layerId: a.layerId, kind: a.kind, outcome: o, paper, rings: a.rings, centre, areaMm2, diagMm, time, start, pull, tear, scrap, parts };
+  // the two halves land beside each other
+  if (inHalf && parts.length > 1) parts[1].rest = besideRest(parts[0], parts[1], a.card);
+  const lies = a.lies;
+  if (lies && lies.length >= parts.length) parts.forEach((p, i) => (p.rest = lies[i]));
+  return { id: a.id, layerId: a.layerId, kind: a.kind, outcome: o, paper, rings: a.rings, centre, areaMm2, diagMm, time, start, pull, tear, scrap, parts, nick };
 }
 
-/** The desk's side of a plan: every part as it will lie, and the scrap that stays. Nothing for Cut or wiped glue. */
+/** The middle of the end of the piece nearest the corner that is pulled, along its longer side. */
+function longEnd(rings: Pt[][], rotation: number, from: Pt): Pt {
+  const [a, b, c, d] = ([0, 1, 2, 3] as const).map((k) => cornerPoint(rings, rotation, k));
+  const mid = (p: Pt, q: Pt): Pt => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+  const wide = Math.hypot(b[0] - a[0], b[1] - a[1]) >= Math.hypot(d[0] - a[0], d[1] - a[1]);
+  const ends = wide ? [mid(a, d), mid(b, c)] : [mid(a, b), mid(d, c)];
+  const far = (p: Pt): number => Math.hypot(p[0] - from[0], p[1] - from[1]);
+  return far(ends[0]) <= far(ends[1]) ? ends[0] : ends[1];
+}
+
+/** A short, crooked tear from the edge near the pulled corner towards the middle. */
+function nickOf(rings: Pt[][], rotation: number, corner: Corner, start: Pt, centre: Pt, seed: number): Pt[] {
+  const rng = mulberry32(hashSeed(seed, 'nick'));
+  const next = cornerPoint(rings, rotation, ((corner + 1) % 4) as Corner);
+  const u = 0.25 + 0.4 * rng();
+  const aim: Pt = [start[0] + (next[0] - start[0]) * u, start[1] + (next[1] - start[1]) * u];
+  let mouth = rings[0][0], best = Infinity;
+  // (the point of the outline nearest to there, edges walked in small steps)
+  for (const r of rings)
+    r.forEach((p, i) => {
+      const q = r[(i + 1) % r.length];
+      const n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1])));
+      for (let k = 0; k < n; k++) {
+        const x = p[0] + ((q[0] - p[0]) * k) / n, y = p[1] + ((q[1] - p[1]) * k) / n;
+        const d = Math.hypot(x - aim[0], y - aim[1]);
+        if (d < best) (best = d), (mouth = [x, y]);
+      }
+    });
+  const b = ringBounds(rings);
+  const reach = Math.hypot(centre[0] - mouth[0], centre[1] - mouth[1]);
+  const length = Math.min(reach * 0.8, clamp(0.4 * Math.min(b.x1 - b.x0, b.y1 - b.y0), 3, 16));
+  const h = Math.atan2(centre[1] - mouth[1], centre[0] - mouth[0]) + (rng() - 0.5) * 0.7;
+  return [0, 1, 2, 3, 4, 5].map((i): Pt => {
+    const s = (length * i) / 5, side = i && i < 5 ? (rng() - 0.5) * 0.22 * length : 0;
+    return [mouth[0] + Math.cos(h) * s - Math.sin(h) * side, mouth[1] + Math.sin(h) * s + Math.cos(h) * side];
+  });
+}
+
+/** Where the second half lies: next to the first one, along the card's edge, just as clear of the card. */
+function besideRest(first: PartPlan, second: PartPlan, card: { wMm: number; hMm: number }): Rest {
+  const [x, y] = first.rest.at;
+  const beside = x < 0 || x > card.wMm;
+  const step = 0.8 * (first.radiusMm + second.radiusMm) + 2;
+  const out = second.radiusMm + CLEAR_MM + 6;
+  const at: Pt = beside
+    ? [x < 0 ? Math.min(x, -out) : Math.max(x, card.wMm + out), y + (y > card.hMm / 2 ? -step : step)]
+    : [x + (x > card.wMm / 2 ? -step : step), y < 0 ? Math.min(y, -out) : Math.max(y, card.hMm + out)];
+  return { at, turn: first.rest.turn * -0.6 };
+}
+
+/** The desk's side of a plan: every part as it will lie (a corner left behind goes with its piece). Nothing for Cut or wiped glue. */
 export function deskPieces(p: PiecePlan, stepId: string, paper: PaperTypeId): DeskPiece[] {
   if (p.outcome.disposal === 'hand' || p.outcome.disposal === 'gone') return [];
   const { tempo: _tempo, ...outcome } = p.outcome;
@@ -184,7 +247,6 @@ export function deskPieces(p: PiecePlan, stepId: string, paper: PaperTypeId): De
     turn: q.rest.turn,
     sizeMm: 2 * q.radiusMm,
   }));
-  if (p.scrap) out.push({ ...common, id: `${stepId}/${p.id}/scrap`, form: 'scrap', outline: around(p.scrap.outline, p.scrap.centre), at: p.scrap.centre, turn: 0, sizeMm: 2 * p.scrap.radiusMm });
   return out;
 }
 export { FAR_MM };
