@@ -80,7 +80,7 @@ export function isSolidGlue(rl: RenderLayer, piece: BuiltPiece | null, what: Dec
     return l.glue === 'hot-glue' || l.glue === 'glitter-glue' || (l.glue === 'pva' && l.strokes.some((s) => s.widthMm <= BEAD_LINE_MM));
   }
   const type = piece.look.glue.type;
-  if (what === 'layer' || (what === 'under' && !piece.glue)) return false;
+  if (what === 'layer' || what === 'flat' || (what === 'under' && !piece.glue)) return false;
   return type === 'hot-glue' || type === 'glitter-glue' || (type === 'pva' && what === 'under' && hasBody(piece));
 }
 
@@ -126,7 +126,7 @@ export function glueSolids(site: GlueSite): Solid3D[] {
     glueStats.fields++;
     let fields: HeightField[] = [];
     let strings: HotStringPath[] = [];
-    if (piece && what !== 'layer') {
+    if (piece && what !== 'layer' && what !== 'flat') {
       const one = pieceField(piece, what, ppm);
       if (one) fields = [one];
       if (type === 'hot-glue' && what === 'over') strings = pieceStrings(piece, ppm);
