@@ -20,6 +20,7 @@ import type { CutToolId, PaperParams, PaperType, PrintModeId, Project, TapeKind 
 import { getPaperSurface, getPaperType, thinPaperSeeThrough } from '../model/papers';
 import { framingOf, pictureRect } from '../model/cardFraming';
 import { paperGrainAngle } from './paperGrainAngle';
+import { InkPass } from './inkPass';
 import { GLUE_TRANSLUCENCY, PATTERN_ID, PATTERN_SHAPE, PRINT_ID, TOOL_ID, clamp, hash01, hexToRgb, marginFillRgb, matRot, matScale } from './util';
 import { TRANSMIT_MIN_T, ambientColor, computeLight, effectiveLighting, lightNorm, lightRoleKey, lightRoleOf } from './light';
 import { HEIGHT_FS, PIECE_FS, PIECE_FS_LEAN, PIECE_FS_LEGACY_TORN, PIECE_VS, legacyTornRequested, piecePathNeedsFull } from './shaders/piece';
@@ -1930,6 +1931,14 @@ export class Renderer {
       }
       if (!rl.built) continue;
       for (const piece of rl.built.pieces) {
+        if (piece.ink) {
+          // handwriting: ink over whatever is there (render/inkPass.ts)
+          restore();
+          this.cardScissor();
+          (this.inkPass ??= new InkPass(this.kit)).draw(piece, mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y)), ctx.view, light, ctx.pxPerMm, rl.layer.opacity ?? 1);
+          restore();
+          continue;
+        }
         this.drawPiece(ctx, f, reg, rl, piece, shadowProg, pieceProg, light, cam, cardThick, restore);
       }
     }
@@ -2183,6 +2192,8 @@ export class Renderer {
       .f('u_efA', q.setting, seed, q.opacity, q.reachMm)
       .f('u_efB', q.rimMm, q.bandFrac, q.bandMm, q.colour === 'ash' ? 1 : 0);
   }
+
+  private inkPass: InkPass | null = null;
 
   private drawPiece(
     ctx: PassContext,

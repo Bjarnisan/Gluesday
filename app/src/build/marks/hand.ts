@@ -60,8 +60,9 @@ export function handStroke(st: MarkStroke, index: number): Sample[] {
   const shaky = Math.pow(1 - skill, 1.5);
   const nx = [noise1(seed + 1), noise1(seed + 2), noise1(seed + 3)];
   const ny = [noise1(seed + 4), noise1(seed + 5), noise1(seed + 6)];
-  const amp = [0.12 + 1.1 * shaky, 0.03 + 0.5 * shaky, 0.015 + 0.12 * shaky];
-  const per = [14, 4, 1.1];
+  const k = st.shake ?? 1;
+  const amp = [0.12 + 1.1 * shaky, 0.03 + 0.5 * shaky, 0.015 + 0.12 * shaky].map((a) => a * k);
+  const per = [14, 4, 1.1].map((p) => p * Math.max(0.25, Math.min(1, k)));
   const np = noise1(seed + 7);
   const out: Sample[] = [];
   for (let i = 0; i < raw.length; i++) {

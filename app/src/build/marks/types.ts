@@ -10,6 +10,8 @@ export interface MarkStroke {
   points: number[][];
   /** Skill ladder 0..1: how steady the hand is. Default 0.5. */
   skill?: number;
+  /** Size of the hand's wobble (1 = a free drawing; letters use cap height / 15, 0 = perfectly steady). */
+  shake?: number;
   seed?: number;
 }
 

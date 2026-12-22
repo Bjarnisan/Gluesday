@@ -7,7 +7,13 @@ import type { SceneFn } from '../main';
 import { createProject, createShapeLayer } from '../../model/factory';
 import type { Layer, PaperTypeId, Project } from '../../model/types';
 import type { Marks, MarkStroke } from '../../build/marks/types';
-import { write } from '../../build/marks/lettering';
+import { writeText } from '../../fonts/handwriting/write';
+
+/** One line of handwriting with its left end on the baseline at (x, y). */
+function write(text: string, x: number, y: number, capMm: number, o: { tool: MarkStroke['tool']; color: string; widthMm: number; skill: number; seed: number }): MarkStroke[] {
+  const w = writeText({ text, tool: o.tool, sizeMm: capMm, skill: o.skill, handSeed: 7, seed: o.seed, maxWidthMm: 1000, align: 'left', letterSpacing: 0, lineSpacing: 1.35, wonkiness: 0.4, colorOf: () => o.color });
+  return w.strokes.map((s) => ({ ...s, widthMm: o.widthMm, points: s.points.map(([px, py, ...r]) => [px + x - w.box[0], py + y - capMm / 2, ...r]) }));
+}
 
 const mm = (v: number) => Math.round((v * 300) / 25.4);
 const AZ = 125;

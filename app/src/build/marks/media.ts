@@ -278,19 +278,8 @@ function poster(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
 
 const MEDIA = { crayon, felt, pencil, poster };
 
-export function applyMarks(
-  data: Uint8ClampedArray,
-  w: number,
-  h: number,
-  ox: number,
-  oy: number,
-  pxPerMm: number,
-  paper: PaperType,
-  seed: number,
-  key: string,
-  grainAngle: number,
-  marks: Marks,
-): void {
+/** The paper's heights under a w x h rect (and its character), for running strokes over it. */
+function prepare(w: number, h: number, ox: number, oy: number, pxPerMm: number, paper: PaperType, seed: number, key: string, grainAngle: number): Ctx {
   const n = w * h;
   const c: Ctx = {
     w, h, ox, oy, pxmm: pxPerMm,
@@ -303,10 +292,6 @@ export function applyMarks(
     rough: PAPER_ROUGH[paper.id] ?? 0.5,
     absorb: paper.inkAbsorption,
   };
-  const table = Float32Array.from({ length: 256 }, (_, i) => lin(i));
-  for (let i = 0; i < n; i++) for (let q = 0; q < 3; q++) c.img[i * 3 + q] = table[data[i * 4 + q]];
-  const orig = c.img.slice();
-
   // the paper position of a texel, as render-piece computes it (v_tex * mmPerTex + u_seedOff)
   const offx = hash01(seed, key, 'x') * 400, offy = hash01(seed, key, 'y') * 400;
   const sample = toothSampler(paper.fiberScaleMm, [Math.cos(grainAngle), Math.sin(grainAngle)]);
@@ -328,11 +313,83 @@ export function applyMarks(
   mean /= n;
   const sd = Math.sqrt(Math.max(1e-8, sq / n - mean * mean));
   for (let i = 0; i < n; i++) c.hgt[i] = 1 / (1 + Math.exp((-1.8 * (c.hgt[i] - mean)) / sd));
+  return c;
+}
 
-  marks.strokes.forEach((st, index) => {
+/** Runs the strokes over whatever is in c.img. */
+function draw(c: Ctx, strokes: MarkStroke[]): void {
+  c.thick.fill(0);
+  c.shine.fill(0);
+  c.ink.fill(0);
+  strokes.forEach((st, index) => {
     const path = handStroke(st, index);
     if (path.length) MEDIA[st.tool](c, st, path, (st.seed ?? 1) * 977 + index * 53);
   });
+}
+
+export interface Ink {
+  /** RGBA8. multiply: rgb = what the ink lets through (sRGB), a = coverage. Else premultiplied colour + alpha. */
+  rgba: Uint8ClampedArray;
+  /** RGBA8 mark map: R = thickness of wax / paint, G = shine. The renderer lights it (render/inkPass.ts). */
+  map: Uint8ClampedArray;
+  multiply: boolean;
+}
+
+/** Strokes as a transparent layer of their own, to be laid over the card or a piece. One tool per call. */
+export function renderInk(w: number, h: number, ox: number, oy: number, pxPerMm: number, paper: PaperType, seed: number, strokes: MarkStroke[]): Ink {
+  const n = w * h;
+  const multiply = strokes[0]?.tool === 'felt';
+  const c = prepare(w, h, ox, oy, pxPerMm, paper, seed, 'ink', 0);
+  const enc = (v: number) => Math.pow(clamp01(v), 1 / 2.2) * 255;
+  const rgba = new Uint8ClampedArray(n * 4);
+  const map = new Uint8ClampedArray(n * 4);
+  c.img.fill(1);
+  draw(c, strokes);
+  for (let i = 0; i < n; i++) {
+    map[i * 4] = (c.thick[i] / 1.5) * 255;
+    map[i * 4 + 1] = c.shine[i] * 255;
+    map[i * 4 + 3] = 255;
+  }
+  if (multiply) {
+    for (let i = 0; i < n; i++) {
+      for (let q = 0; q < 3; q++) rgba[i * 4 + q] = enc(c.img[i * 3 + q]);
+      rgba[i * 4 + 3] = 255 - Math.min(rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2]);
+    }
+  } else {
+    // opaque media: run once over white and once over black; the difference is how much shows through
+    const white = c.img.slice();
+    c.img.fill(0);
+    draw(c, strokes);
+    for (let i = 0; i < n; i++) {
+      const k = i * 3;
+      const a = clamp01(1 - (white[k] - c.img[k] + white[k + 1] - c.img[k + 1] + white[k + 2] - c.img[k + 2]) / 3);
+      if (a < 0.004) continue;
+      for (let q = 0; q < 3; q++) rgba[i * 4 + q] = enc(c.img[k + q] / a) * a;
+      rgba[i * 4 + 3] = a * 255;
+    }
+  }
+  return { rgba, map, multiply };
+}
+
+export function applyMarks(
+  data: Uint8ClampedArray,
+  w: number,
+  h: number,
+  ox: number,
+  oy: number,
+  pxPerMm: number,
+  paper: PaperType,
+  seed: number,
+  key: string,
+  grainAngle: number,
+  marks: Marks,
+): void {
+  const n = w * h;
+  const c = prepare(w, h, ox, oy, pxPerMm, paper, seed, key, grainAngle);
+  const table = Float32Array.from({ length: 256 }, (_, i) => lin(i));
+  for (let i = 0; i < n; i++) for (let q = 0; q < 3; q++) c.img[i * 3 + q] = table[data[i * 4 + q]];
+  const orig = c.img.slice();
+  draw(c, marks.strokes);
 
   // relief and shine of what lies on the paper (baked: the light direction is the card's)
   const az = ((marks.azimuthDeg ?? 125) * Math.PI) / 180;

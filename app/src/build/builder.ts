@@ -24,6 +24,7 @@ import { resolveLook } from '../model/look';
 import { getStyle } from '../model/styles';
 import { pxPerMm } from '../model/units';
 import { imageBuildScaleCap, imageSources, layerCutGrain } from './imageSources';
+import { buildWritten, paperUnder } from './written';
 import { letteringSources } from '../fonts/lettering';
 import { shapeSources } from './shapes';
 import { applySticker } from './stickerSource';
@@ -70,7 +71,9 @@ export function buildKey(project: Project, layer: Layer): string {
   const look = resolveLook(project, layer);
   const { transform, name, visible, locked, opacity, elevationMm, ...rest } = layer;
   const light = layer.kind === 'text' ? lightKey(project) : null;
-  return JSON.stringify([rest, look, buildScaleFor(layer), project.canvas.dpi, project.styleId, light]);
+  // handwriting also depends on the card's width (line breaks), the card's hand and the paper it lies on
+  const written = layer.kind === 'text' && layer.written ? [project.canvas.widthPx, project.id, paperUnder(project, layer), transform.scale] : null;
+  return JSON.stringify([rest, look, buildScaleFor(layer), project.canvas.dpi, project.styleId, light, ...(written ? [written] : [])]);
 }
 
 /** Edits closer together than this (ms) form a burst (slider drag). */
@@ -526,7 +529,7 @@ export class LayerBuilder {
     const ctx: SourceContext = { project, style, pxPerMm: canvasPxPerMm, buildScale, look };
     let sources: PieceSource[] = [];
     if (layer.kind === 'image') sources = await imageSources(layer, ctx);
-    else if (layer.kind === 'text') sources = await letteringSources(layer, ctx);
+    else if (layer.kind === 'text' && !layer.written) sources = await letteringSources(layer, ctx);
     else if (layer.kind === 'shape') sources = await shapeSources(layer, ctx);
     const setGrain = layerCutGrain(layer);
     if (setGrain !== undefined) for (const s of sources) s.grainAngle = setGrain;
@@ -559,6 +562,8 @@ export class LayerBuilder {
       stats,
     );
     if (setGrain !== undefined) for (const p of pieces) p.grainAngle = setGrain;
+    // handwriting is ink, not cut pieces (build/written.ts)
+    if (layer.kind === 'text' && layer.written) pieces.push(buildWritten(project, layer, ctx, preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm, hashString(key)));
     const t3 = nowMs();
     Object.assign(timing, { path: stats.path, piecesMs: t3 - t2, workerMs: stats.workerMs, totalMs: t3 - t0, pieces: pieces.length });
     return { layerId: layer.id, buildScale, pieces, version: `${layer.id}:${hashString(key)}${preview ? ':lo' : ''}`, preview: preview || undefined };

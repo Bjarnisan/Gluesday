@@ -29,6 +29,7 @@ import { SHAPE_NAMES, SHAPE_TOOL_KINDS, ShapeGlyph } from './shapeIcons';
 import { glueSwatch, tapeSwatch } from './swatches';
 import { GLUE_SHORT } from './LookSections';
 import { LetterColors } from './LetterColors';
+import { TextModeChips, WrittenControls } from './WrittenProps';
 import { mm, mult, pct } from './format';
 
 function edit<L extends Layer>(layer: L, recipe: (l: Draft<L>) => void, label: string, coalesce?: string) {
@@ -220,6 +221,10 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
         </div>
         </Setting>
         <Setting level="simple">
+        <TextModeChips layer={layer} />
+        </Setting>
+        {layer.written ? <WrittenControls layer={layer} swatches={style.palette} /> : (<>
+        <Setting level="simple">
         <Slider label="Letter height" fx="letterHeight" value={layer.sizeMm} min={3} max={80} step={0.5} format={mm} hint="Cap height of the letters on the card" onChange={(v) => edit(layer, (l) => void (l.sizeMm = v), 'Letter size', 'size')} />
         </Setting>
         <Setting level="simple">
@@ -255,10 +260,12 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
         <Setting level="more">
         <Slider label="Wonkiness" fx="wonkiness" value={layer.jitter} min={0} max={1} step={0.01} ends={['Neat', 'Ransom note']} format={pct} valueText={(v) => `${Math.round(v * 100)} percent wonky`} hint="Random rotation, baseline and size per letter" onChange={(v) => edit(layer, (l) => void (l.jitter = v), 'Wonkiness', 'jitter')} />
         </Setting>
+        </>)}
       </Section>
 
-      <LetterColors project={project} layer={layer} />
+      {!layer.written && <LetterColors project={project} layer={layer} />}
 
+      {!layer.written && (
       <Section title="Backing" id="text-backing" level="simple" collapsible className="pp-text-backing">
         <Setting level="more">
         <div className="pp-sub">Behind each letter</div>
@@ -287,6 +294,7 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
           </Setting>
         )}
       </Section>
+      )}
     </>
   );
 }

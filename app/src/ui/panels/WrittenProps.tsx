@@ -1,0 +1,101 @@
+/** "Write a message": the text layer's handwriting mode (fonts/handwriting), shown inside the text tool's panel. */
+import type { Draft } from 'immer';
+import type { MarkTool } from '../../build/marks/types';
+import type { TextLayer } from '../../model/types';
+import { ChoiceChips, ColorSwatch, Slider, CHRISTMAS_SWATCHES } from '../kit';
+import { Setting } from '../level/Setting';
+import { mm, pct } from './format';
+import { editLayers } from './layerOps';
+
+const PENS: { value: MarkTool; label: string; hint: string }[] = [
+  { value: 'felt', label: 'Felt-tip', hint: 'Soaks into the paper' },
+  { value: 'crayon', label: 'Crayon', hint: 'Waxy, skips over the paper’s grain' },
+  { value: 'pencil', label: 'Pencil', hint: 'A thin coloured pencil' },
+  { value: 'poster', label: 'Paint', hint: 'Thick poster paint with a brush' },
+];
+
+/** A message is written much smaller than a cut-out title. */
+export const MESSAGE_CAP_MM = 9;
+
+function edit(layer: TextLayer, recipe: (l: Draft<TextLayer>) => void, label: string, coalesce?: string): void {
+  editLayers([layer.id], (l) => recipe(l as Draft<TextLayer>), label, coalesce);
+}
+
+export function TextModeChips({ layer }: { layer: TextLayer }) {
+  return (
+    <ChoiceChips<'cut' | 'write'>
+      ariaLabel="How the text is made"
+      value={layer.written ? 'write' : 'cut'}
+      columns={2}
+      options={[
+        { value: 'cut', label: 'Cut-out letters', hint: 'Each letter cut from paper and glued on' },
+        { value: 'write', label: 'Write a message', hint: 'Written by hand, straight onto the card' },
+      ]}
+      onChange={(v) =>
+        edit(
+          layer,
+          (l) => {
+            if (v === 'cut') {
+              delete l.written;
+              return;
+            }
+            l.written = { v: 1, tool: 'felt' };
+            l.colorMode = 'single';
+            l.sizeMm = Math.min(l.sizeMm, MESSAGE_CAP_MM);
+          },
+          v === 'cut' ? 'Cut-out letters' : 'Write a message',
+        )
+      }
+    />
+  );
+}
+
+export function WrittenControls({ layer, swatches }: { layer: TextLayer; swatches: string[] }) {
+  const color = layer.palette[0] ?? '#222222';
+  return (
+    <>
+      <Setting level="simple">
+        <Slider label="Writing size" fx="letterHeight" value={layer.sizeMm} min={3} max={40} step={0.5} format={mm} hint="Height of a capital letter" onChange={(v) => edit(layer, (l) => void (l.sizeMm = v), 'Writing size', 'size')} />
+      </Setting>
+      <Setting level="simple">
+        <div className="pp-sub">Write with</div>
+        <ChoiceChips<MarkTool> ariaLabel="Write with" value={layer.written!.tool} columns={4} options={PENS} onChange={(v) => edit(layer, (l) => void (l.written = { v: 1, tool: v }), 'Pen')} />
+      </Setting>
+      <Setting level="simple">
+        <div className="pp-frow pp-tint">
+          <span className="pp-sub">Colour</span>
+          <ColorSwatch
+            color={color}
+            swatches={[...new Set([...swatches, ...CHRISTMAS_SWATCHES, '#1c3f94', '#1a1a1a'])]}
+            label="Writing colour"
+            onChange={(c) => edit(layer, (l) => {
+              l.palette = [c];
+              l.colorMode = 'single';
+              l.letterColors = [];
+            }, 'Writing colour', 'written-color')}
+          />
+        </div>
+      </Setting>
+      <Setting level="more">
+        <Slider label="Line spacing" fx="lineSpacing" value={layer.lineSpacing} min={1} max={3} step={0.05} format={(v) => `${v.toFixed(2)}×`} hint="Gap between the lines" onChange={(v) => edit(layer, (l) => void (l.lineSpacing = v), 'Line spacing', 'lines')} />
+      </Setting>
+      <Setting level="more">
+        <div className="pp-sub">Align</div>
+        <ChoiceChips<TextLayer['align']>
+          ariaLabel="Align"
+          value={layer.align}
+          columns={3}
+          options={[
+            { value: 'left', label: 'Left' },
+            { value: 'center', label: 'Centre' },
+            { value: 'right', label: 'Right' },
+          ]}
+          onChange={(v) => edit(layer, (l) => void (l.align = v), 'Align')}
+        />
+      </Setting>
+      <Setting level="more">
+        <Slider label="Wonkiness" fx="wonkiness" value={layer.jitter} min={0} max={1} step={0.01} format={pct} hint="How much the letters turn and jump (on top of the skill level)" onChange={(v) => edit(layer, (l) => void (l.jitter = v), 'Wonkiness', 'jitter')} />
+      </Setting>
+    </>
+  );
+}
