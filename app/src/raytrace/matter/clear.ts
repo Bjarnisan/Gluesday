@@ -111,10 +111,11 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
   *thr *= (1.0 - F) / (1.0 - q);
   if (gel) {
     // chips strewn in it: one near the top is seen, through the bent light that goes in and out (so it seems to lean more than it does)
-    let mm = (*o + *d * h.t).xy - 0.12 * n.xy; let k = chipAt(mm, (*m).extra.x * 1.3, (*m).fibre.z + 1.3, 2, 0.25 + 0.4 * uv.y, 0.5, NONE, vec2f(0.0), mat2x2f(0.0, 0.0, 0.0, 0.0));
+    let mm = (*o + *d * h.t).xy - 0.12 * n.xy; let k = chipAt(mm, (*m).extra.x * 1.3, (*m).fibre.z + 1.3, 2, 0.25 + 0.4 * uv.y, 0.62, NONE, vec2f(0.0), mat2x2f(0.0, 0.0, 0.0, 0.0));
     if (k.on && !(wet && walkRand() < 0.35)) {
       var bent = normalize(n - vec3f(k.lean, 0.0)); if (dot(bent, wo) < 0.05) { bent = n; }
-      *thr *= chipMirrors(own, clamp(dot(bent, wo), 0.0, 1.0), k.deep); skinN = bent; skinA = CHIP_ROUGH; return 2u;
+      // (in glue the bare plastic of a chip mirrors nothing: they bend light alike. Its glint is coloured by the dye and by the gel over it)
+      *thr *= min(own, vec3f(0.92)) * pow(0.62, k.deep) * exp(-eat * (0.12 + 0.15 * k.deep)); skinN = bent; skinA = CHIP_ROUGH; return 2u;
     }
   }
   // (milk is lit through and through: it shades softer than its skin bends)

@@ -284,7 +284,9 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
     // (what a point of glue needs to know: glueUvs)
     const body: RtMesh = { positions: down(s.mesh.position), normals: down(s.mesh.normal), uvs: glue ? glueUvs(glue) : undefined, indices: s.mesh.index, material: materials.length - 1 };
     const is = photo && glue ? materials[body.material].matter : undefined;
-    out.push(is === 'glue-dry' || is === 'glue-wet' ? domed(body, glue!.topCount, is === 'glue-wet' ? WET : DRIED) : body);
+    const bead = is === 'glue-dry' || is === 'glue-wet' || is === 'glue-glitter' ? domed(body, glue!.topCount, is === 'glue-dry' ? DRIED : WET) : body;
+    // (the uv of glitter glue has no thickness to raise)
+    out.push(is === 'glue-glitter' ? { ...bead, uvs: body.uvs } : bead);
   }
 
   const rigLights: RtRigLight[] = sc.lights
