@@ -16,7 +16,8 @@ import type { GlueTypeId, RGB3 } from '../../model/types';
 import type { RenderLayer } from '../../render/contracts';
 import { hashSeed } from '../../util/random';
 import { layerFields, layerStrings, pieceField, pieceStrings, type HeightField } from './glueField';
-import { groundUnder, meshGlue, meshThreads, planGlue, type Affine, type GlueMesh, type Plan } from './glueMesh';
+import { groundUnder, isGlueMesh, meshGlue, meshThreads, planGlue, type Affine, type GlueMesh, type Plan } from './glueMesh';
+import type { Grid } from './heightfield';
 import type { Decal, Solid3D } from './types';
 
 /** Where glue goes. Called once per place: before a piece is laid down ('under'), after it ('over'), and for a glue layer ('layer'). */
@@ -40,13 +41,13 @@ export interface GlueSite {
 
 /** Up to this width (mm) a drawn line of white glue is a round bead; wider ones are brushed out flat (strokes.ts paintPvaStroke). */
 const BEAD_LINE_MM = 5;
-/** Node spacing of the meshes (mm), and the most cells of one (two triangles above and two below each). */
-const SPACING_MM: Partial<Record<GlueTypeId, number>> = { 'hot-glue': 0.42, pva: 0.36, 'glitter-glue': 0.38 };
+/** Node spacing of the meshes (mm), and the most cells of one place, all strokes together (two triangles above and two below each). */
+const SPACING_MM: Partial<Record<GlueTypeId, number>> = { 'hot-glue': 0.5, pva: 0.45, 'glitter-glue': 0.5 };
 const MAX_CELLS = 5000;
 /** A cell of the builder's ground (build.ts CELL_MM 0.4) and a little. */
 const EDGE_MM = 0.41;
-/** How far (mm) glue reaches in under the edge of its piece. */
-const TUCK_MM = 0.12;
+/** How far (mm) glue reaches in under the edge of its piece: it is higher than most paper is thick, so no more than hides the seam. */
+const TUCK_MM = 0.02;
 
 const LOOK: Partial<Record<GlueTypeId, GlueMesh['look']>> = { 'hot-glue': 'hot', pva: 'pva', 'glitter-glue': 'glitter' };
 /** What the glue is made of: scattering colour (linear), roughness, opacity of a thick part. */
@@ -90,6 +91,8 @@ interface Made {
   strings: HotStringPath[];
   planKey: string;
   plans: (Plan | null)[];
+  /** site.version and the layer at the last call: quick to compare. */
+  siteKey: string;
   meshKey: string;
   solids: Solid3D[];
 }
@@ -131,7 +134,7 @@ export function glueSolids(site: GlueSite): Solid3D[] {
       fields = layerFields(l, ppm);
       if (type === 'hot-glue') strings = layerStrings(l.strokes, ppm, l.seed);
     }
-    m = { fieldKey, fields, strings, planKey: '', plans: [], meshKey: '', solids: [] };
+    m = { fieldKey, fields, strings, planKey: '', plans: [], siteKey: '', meshKey: '', solids: [] };
     slots.set(slot, m);
   }
   const planKey = [...at, W, H].join();
@@ -139,16 +142,23 @@ export function glueSolids(site: GlueSite): Solid3D[] {
     glueStats.plans++;
     // squeezed-out glue ends just inside the edge of the paper that is going to lie on it
     const limit = piece && what === 'under' ? (x: number, y: number) => TUCK_MM - edgeOf(piece, x, y) * site.mmPer : undefined;
-    m.plans = m.fields.map((q) => planGlue(q, { at, W, H, spacingMm: SPACING_MM[type] ?? 0.4, maxCells: MAX_CELLS, limit }));
+    const areas = m.fields.map((q) => q.d.reduce((n, v) => n + (v > 0 ? 1 : 0), 0) * q.step * q.step), all = areas.reduce((x, y) => x + y, 0);
+    m.plans = m.fields.map((q, i) => planGlue(q, { at, W, H, spacingMm: SPACING_MM[type] ?? 0.5, maxCells: Math.max(100, (MAX_CELLS * areas[i]) / all), limit }));
     m.planKey = planKey;
-    m.meshKey = '';
+    m.meshKey = m.siteKey = '';
   }
+  const opacity = l.opacity ?? 1;
+  const siteKey = [site.version, opacity, l.seed].join('|');
+  if (m.siteKey === siteKey) {
+    glueStats.ms += now() - t0;
+    return m.solids;
+  }
+  m.siteKey = siteKey;
   // (sampled over the card only: at its very edge the table would be mixed in)
   const ground = (X: number, Y: number) => site.ground(Math.min(Math.max(X, EDGE_MM), W - EDGE_MM), Math.min(Math.max(Y, EDGE_MM - H), -EDGE_MM));
-  // (what really lies under the glue, not site.version: that one changes with every piece on the card)
+  // (site.version changes with every piece on the card: look what really lies under the glue)
   const grounds = m.plans.map((p) => (p ? groundUnder(p, ground) : new Float32Array(0)));
   const under = Float32Array.from(m.strings.flatMap((s) => s.pts.map(([x, y]) => ground(...site.toWorld(x, y)))));
-  const opacity = l.opacity ?? 1;
   const meshKey = [opacity, l.seed, hashOf(under), ...grounds.map(hashOf)].join('|');
   if (m.meshKey !== meshKey) {
     glueStats.meshes++;
@@ -170,6 +180,60 @@ export function glueSolids(site: GlueSite): Solid3D[] {
   return m.solids;
 }
 
+/**
+ * Raises the builder's ground to the top of these solids, so that paper, tape and glue put down later lie on the glue instead of being
+ * pierced by it. Hairs are left out: paper presses them flat. Returns where each solid is, its highest point and its version.
+ */
+export function raiseGround(g: Grid, solids: readonly Solid3D[]): GlueTop[] {
+  return solids.flatMap((s) => {
+    const m = s.mesh;
+    if (!isGlueMesh(m) || m.look === 'thread') return [];
+    const grid = [g.x0, g.y0, g.w, g.h, g.cell].join();
+    let c = tops.get(m);
+    if (c?.grid !== grid) tops.set(m, (c = topOf(m, g, grid)));
+    for (let k = 0; k < c.at.length; k++) if (c.z[k] > g.z[c.at[k]]) g.z[c.at[k]] = c.z[k];
+    return [{ ...c.box, version: s.meshVersion }];
+  });
+}
+
+export interface GlueTop {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  /** Highest point, mm. */
+  top: number;
+  version: string;
+}
+/** Per mesh: the nodes of the ground under it and its height there. */
+const tops = new WeakMap<GlueMesh, { grid: string; box: Omit<GlueTop, 'version'>; at: number[]; z: number[] }>();
+
+function topOf(m: GlueMesh, g: Grid, grid: string) {
+  const { position: p, index } = m;
+  const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity, top: -Infinity };
+  for (let k = 0; k < p.length; k += 3) {
+    box.x0 = Math.min(box.x0, p[k]); box.x1 = Math.max(box.x1, p[k]);
+    box.y0 = Math.min(box.y0, p[k + 1]); box.y1 = Math.max(box.y1, p[k + 1]);
+    box.top = Math.max(box.top, p[k + 2]);
+  }
+  const at: number[] = [], z: number[] = [];
+  for (let t = 0; t < m.topCount; t += 3) {
+    const a = 3 * index[t], b = 3 * index[t + 1], c = 3 * index[t + 2];
+    const ax = (p[a] - g.x0) / g.cell, ay = (p[a + 1] - g.y0) / g.cell, bx = (p[b] - g.x0) / g.cell, by = (p[b + 1] - g.y0) / g.cell;
+    const cx = (p[c] - g.x0) / g.cell, cy = (p[c + 1] - g.y0) / g.cell;
+    const det = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+    if (Math.abs(det) < 1e-9) continue;
+    const i1 = Math.min(g.w - 1, Math.floor(Math.max(ax, bx, cx))), j1 = Math.min(g.h - 1, Math.floor(Math.max(ay, by, cy)));
+    for (let j = Math.max(0, Math.ceil(Math.min(ay, by, cy))); j <= j1; j++)
+      for (let i = Math.max(0, Math.ceil(Math.min(ax, bx, cx))); i <= i1; i++) {
+        const u = ((bx - i) * (cy - j) - (by - j) * (cx - i)) / det, v = ((cx - i) * (ay - j) - (cy - j) * (ax - i)) / det;
+        if (u < -1e-6 || v < -1e-6 || u + v > 1 + 1e-6) continue;
+        at.push(j * g.w + i);
+        z.push(u * p[a + 2] + v * p[b + 2] + (1 - u - v) * p[c + 2]);
+      }
+  }
+  return { grid, box, at, z };
+}
 /** Distance (texels) to the cut edge of the paper, + inside it. */
 function edgeOf(p: BuiltPiece, x: number, y: number): number {
   const u = x - 0.5, v = y - 0.5;

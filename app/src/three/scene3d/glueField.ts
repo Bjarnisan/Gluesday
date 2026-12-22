@@ -129,6 +129,9 @@ export function pieceField(piece: BuiltPiece, what: 'under' | 'over', pxPerMm: n
   return o ? heightField({ ...o, x0: 0, y0: 0 }, type, 1 / pxPerMm) : null;
 }
 
+/** Fields of single strokes: one more line does not make the others again. */
+const strokeFields = new WeakMap<GlueStroke, { key: string; field: HeightField | null }>();
+
 /** The strokes of a glue layer: hot glue melts into one body, the gels keep one each (as gluePass.ts draws them). */
 export function layerFields(layer: GlueLayer, pxPerMm: number): HeightField[] {
   if (layer.glue === 'hot-glue') {
@@ -137,10 +140,15 @@ export function layerFields(layer: GlueLayer, pxPerMm: number): HeightField[] {
     return f ? [f] : [];
   }
   return layer.strokes.flatMap((s, i) => {
-    // (mess changes only the glue stick, cement and spray strokes)
-    const m = buildStrokeMap(layer.glue, s, pxPerMm, hashSeed(layer.seed, i));
-    const f = m && heightField(m, layer.glue, 1 / pxPerMm);
-    return f ? [f] : [];
+    const seed = hashSeed(layer.seed, i), key = `${layer.glue}|${pxPerMm}|${seed}`;
+    let hit = strokeFields.get(s);
+    if (hit?.key !== key) {
+      // (mess changes only the glue stick, cement and spray strokes)
+      const m = buildStrokeMap(layer.glue, s, pxPerMm, seed);
+      hit = { key, field: m && heightField(m, layer.glue, 1 / pxPerMm) };
+      strokeFields.set(s, hit);
+    }
+    return hit.field ? [hit.field] : [];
   });
 }
 

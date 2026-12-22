@@ -31,9 +31,10 @@ function vertex(sh: Shader, m: GlueMesh): void {
 /**
  * three's direct light for glue. The lamp's own reflection is kept in gsGlint: litBy() leaves it out when the lamps are painted in the
  * room map, which is too soft for something as small and glossy as a bead (the painted glue keeps its glint too).
- * `inside`: light goes round inside clear glue, so its veil is lit from everywhere, not only from the side of the surface.
+ * `inside`: light goes round inside clear glue, so its veil is lit from everywhere, not only from the side of the surface. `soft`: how
+ * much of a broad soft reflection there is round the sharp glint.
  */
-const direct = (inside: boolean) => /* glsl */ `#include <lights_physical_pars_fragment>
+const direct = (inside: boolean, soft = 0) => /* glsl */ `#include <lights_physical_pars_fragment>
 vec3 gsGlint = vec3(0.0);
 int gsLight = 0;
 void gsDirect(const in IncidentLight dl, const in vec3 gp, const in vec3 gn, const in vec3 gv, const in vec3 cn, const in PhysicalMaterial m, inout ReflectedLight r) {
@@ -44,7 +45,7 @@ void gsDirect(const in IncidentLight dl, const in vec3 gp, const in vec3 gn, con
     // round the sharp glint a broad soft one: the shade of the lamp, and glue that is never quite smooth
     PhysicalMaterial soft = m;
     soft.roughness = 0.42;
-    gsGlint += 0.6 * dl.color * saturate(dot(gn, dl.direction)) * BRDF_GGX(dl.direction, gv, gn, soft);` : ''}
+    gsGlint += ${soft.toFixed(3)} * dl.color * saturate(dot(gn, dl.direction)) * BRDF_GGX(dl.direction, gv, gn, soft);` : ''}
   }${inside ? `
   vec3 up = normalize((viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
   float w = 0.65 * saturate(dot(up, dl.direction)) + 0.35 * saturate(dot(gn, dl.direction));
@@ -62,11 +63,17 @@ interface Clear {
   flank: number;
   /** The card looks deeper where it is wet or varnished. */
   wet: number;
+  /** Broad soft reflection of the lamp (direct()). */
+  soft: number;
+  /** Pale line where light is caught in a steep edge. */
+  rim: number;
+  /** Share of the room's reflection: dried white glue sinks into the paper and is duller than its beads. */
+  room: number;
 }
 /** Numbers of the painted glue (hotGlueShader.ts, shaders.ts GT 2). */
 const CLEAR: Partial<Record<GlueMesh['look'], Clear>> = {
-  hot: { absorb: [0.012, 0.052, 0.19], veil: [0.015, 0.1], flank: 0.42, wet: 0.03 },
-  pva: { absorb: [0.01, 0.03, 0.09], veil: [0.005, 0.05], flank: 0.36, wet: 0.07 },
+  hot: { absorb: [0.012, 0.052, 0.19], veil: [0.015, 0.1], flank: 0.42, wet: 0.03, soft: 0.6, rim: 0.16, room: 1 },
+  pva: { absorb: [0.01, 0.03, 0.09], veil: [0, 0.02], flank: 0.36, wet: 0.09, soft: 0.2, rim: 0.03, room: 0.35 },
 };
 const vec = (v: readonly number[]) => `vec3(${v.map((x) => x.toFixed(4)).join()})`;
 
@@ -121,12 +128,12 @@ void main() {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\n${VARY}\n${TOOLS}`)
       .replace('#include <color_fragment>', /* glsl */ `
-float gsVeil = ${c.veil[0].toFixed(3)} + ${c.veil[1].toFixed(3)} * (1.0 - exp(-max(vGlue.x, 0.0) / 1.1))${m.look === 'pva' ? ' + 0.1 * vGlue.z' : ''};
+float gsVeil = ${c.veil[0].toFixed(3)} + ${c.veil[1].toFixed(3)} * (1.0 - exp(-max(vGlue.x, 0.0) / 1.1))${m.look === 'pva' ? ' + 0.05 * vGlue.z' : ''};
 // a thin pale line where light is caught in a steep edge
-gsVeil += 0.16 * gsRamp(0.0, 0.05, vGlue.y) * (1.0 - gsRamp(0.08, 0.32, vGlue.y)) * gsRamp(0.2, 0.9, vGlue.w);
+gsVeil += ${c.rim.toFixed(3)} * gsRamp(0.0, 0.05, vGlue.y) * (1.0 - gsRamp(0.08, 0.32, vGlue.y)) * gsRamp(0.2, 0.9, vGlue.w);
 diffuseColor.rgb *= gsVeil;`)
-      .replace('#include <lights_physical_pars_fragment>', direct(true))
-      .replace('#include <opaque_fragment>', 'outgoingLight = (outgoingLight + gsGlint) * gsBody.z;\n#include <opaque_fragment>');
+      .replace('#include <lights_physical_pars_fragment>', direct(true, c.soft))
+      .replace('#include <opaque_fragment>', `outgoingLight = (outgoingLight - ${(1 - c.room).toFixed(3)} * reflectedLight.indirectSpecular + gsGlint) * gsBody.z;\n#include <opaque_fragment>`);
   };
   own.customProgramCacheKey = () => `gluesday-glue-own-${m.look}`;
   return { materials: [through, own], caster: glueCaster(pass, m), dispose: () => park(through, own) };
