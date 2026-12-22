@@ -45,16 +45,24 @@ import { noiseH } from './noiseH';
 import { SHEET_RIM } from './sheet';
 import {
   MAT_ANGLE_DEG,
+  MAT_ARC_MM,
   MAT_BEVEL_MM,
   MAT_BOLD_EVERY_MM,
+  MAT_DASH_MM,
+  MAT_DIGIT_IN_MM,
   MAT_DIGIT_MM,
+  MAT_DIGIT_STEP_MM,
   MAT_DIGIT_STROKE_MM,
   MAT_GRID_MM,
   MAT_HALF_GRID_MM,
+  MAT_HALF_LINE_MM,
   MAT_RIM_LINE_MM,
   MAT_RULER_BAND_MM,
   MAT_THICK_MM,
+  MAT_TICK_FROM_MM,
+  MAT_TICK_LINE_MM,
   MAT_TICK_MM,
+  MAT_TICK_TO_MM,
   type Rgb,
   type TableKind,
   type WorkSurface,
@@ -69,8 +77,6 @@ export const DESK_SIDE_MM = 1.0;
 export const DESK_CARD_HEIGHT_MM = 1.2;
 /** The same where a bent sheet (sheet/sheet.ts) touches the mat; its rim adds to it. */
 export const DESK_CARD_REST_MM = 0.45;
-/** Radius of the protractor arc from the print origin (mm); fits inside the smallest (A4, 220 mm) mat. */
-export const DESK_ARC_MM = 120;
 /** The edge ramp of every anti-aliased edge, in device pixels (one pixel plus a little, so that sub-pixel features stay band-limited). */
 export const DESK_EDGE_PX = 1.3;
 /** Table kind index in the shader. */
@@ -120,7 +126,7 @@ vec2 deskShadow(float d0, float dc, float h, float size, float soft, float softK
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** Constants of the program that are not per look, interpolated from workSurface.ts (the spec stays the one source). */
-function deskConstants(): string {
+export function deskConstants(): string {
   if (MAT_ANGLE_DEG.length !== 3) throw new Error('desk: the ray lanes are packed as a vec3');
   const rayX = MAT_ANGLE_DEG.map((a) => gf(Math.cos((a * Math.PI) / 180))).join(', ');
   const rayY = MAT_ANGLE_DEG.map((a) => gf(Math.sin((a * Math.PI) / 180))).join(', ');
@@ -136,7 +142,7 @@ const float K_TICK = ${gf(MAT_TICK_MM)};
 const float K_BAND = ${gf(MAT_RULER_BAND_MM)};
 const float K_DIGIT = ${gf(MAT_DIGIT_MM)};
 const float K_STROKE = ${gf(MAT_DIGIT_STROKE_MM)};
-const float K_ARC = ${gf(DESK_ARC_MM)};
+const float K_ARC = ${gf(MAT_ARC_MM)};
 const vec3 K_RAYX = vec3(${rayX});   // cos / sin of the three printed angles\nconst vec3 K_RAYY = vec3(${rayY});
 `;
 }
@@ -212,9 +218,13 @@ vec3 gLc;  // key irradiance at this pixel: the key colour with a very gentle fa
 
 `;
 
-/** Helper functions of the program (everything except main). */
-const DESK_FUNCS = `
-float stp(float x, float edge, float e) { return smoothstep(edge - 0.5 * e, edge + 0.5 * e, x); }
+const TICK_TO = `vec3(${MAT_TICK_TO_MM.map(gf).join(', ')})`;
+/**
+ * The mat's print by itself, for whoever draws the same mat in another way (a photo of the card). MAT_PRINT_FUNCS needs deskConstants()
+ * and noiseH(['sdDigit']); MAT_INK are the lines of main that work out `ink` (0..1) from mp (mat-local mm, y up), pix and e (mm per pixel, the edge
+ * ramp), G.x (the rubber's grain, -1..1), u_matRect and u_matPar.
+ */
+export const MAT_PRINT_FUNCS = `float stp(float x, float edge, float e) { return smoothstep(edge - 0.5 * e, edge + 0.5 * e, x); }
 
 // A line of width w centred on distance 0 (d = distance to the centre, >= 0), edge ramp e: area preserving (w / we).
 float lineCov1(float d, float w, float e) {
@@ -240,7 +250,7 @@ vec4 gridCov4(vec4 x, vec4 period, vec4 w, float pix, float e, vec4 skip) {
 float eFor(float w, float pix, float e) { return e * (1.0 + 1.1 * (1.0 - smoothstep(0.8, 2.6, w / pix))); }
 float gridCov(float x, float period, float w, float pix, float e) { return gridCov4(vec4(x), vec4(period), vec4(w), pix, e, vec4(0.0)).x; }
 // Ruler tick lengths for the three tick families: (1 mm, 5 mm, 10 mm) from the strip's edge, soft ends.
-vec3 tickLen3(float t, float e) { return smoothstep(0.6 - 0.5 * e, 0.6 + 0.5 * e, vec3(t)) * (1.0 - smoothstep(vec3(1.6, 2.8, 4.2) - 0.5 * e, vec3(1.6, 2.8, 4.2) + 0.5 * e, vec3(t))); }
+vec3 tickLen3(float t, float e) { return smoothstep(${gf(MAT_TICK_FROM_MM)} - 0.5 * e, ${gf(MAT_TICK_FROM_MM)} + 0.5 * e, vec3(t)) * (1.0 - smoothstep(${TICK_TO} - 0.5 * e, ${TICK_TO} + 0.5 * e, vec3(t))); }
 // rounded box with outward gradient: x = signed distance (<0 inside), yz = outward unit gradient
 vec3 sdRBoxG(vec2 p, vec2 hb, float r) {
   vec2 q = abs(p) - hb + r;
@@ -265,7 +275,45 @@ float printInk(vec2 q, float pix, float e, float lw, float bw, vec4 b) {
   float arc = 1.0 - 0.55 * step(0.0, q.x) * step(0.0, q.y) * lineCov1(abs(length(q) - K_ARC), w8, we);
   return 1.0 - keep * ray.x * ray.y * ray.z * arc;
 }
-// Scratches: one set of rows 22 degrees off the grid (so they never look like a printed line), at most one hairline segment
+`;
+export const MAT_INK = `    float matW = u_matRect.z - u_matRect.x, matHt = u_matRect.w - u_matRect.y;
+    vec2 q = mp + vec2(1.0, 0.8) * (0.03 * G.x);                 // ragged ink edges (about 8 um)
+    float inGrid = stp(mp.x, K_BAND, e) * (1.0 - stp(mp.y, matHt - K_BAND, e));
+    // ruler strips along the top and left edges: ticks every 1, 5, 10 mm and a numeral every 10 mm (cm)
+    bool topStrip = mp.y > matHt - K_BAND;
+    bool leftStrip = mp.x < K_BAND;
+    bool strip = topStrip || leftStrip;
+    float along = topStrip ? mp.x : mp.y;
+    float tdist = topStrip ? matHt - mp.y : mp.x;
+    // one gridCov4 for both: in a strip the ticks (1, 5, 10 mm), elsewhere the half lines and the dashes
+    vec4 bc = gridCov4(strip ? vec4(along) : vec4(q - K_HALF, q.yx), strip ? vec4(K_TICK, K_HALF, K_GRID, 1.0) : vec4(K_GRID, K_GRID, ${gf(MAT_DASH_MM.period)}, ${gf(MAT_DASH_MM.period)}),
+                       strip ? vec4(${MAT_TICK_LINE_MM.map(gf).join(', ')}, 0.0) : vec4(${gf(MAT_HALF_LINE_MM)}, ${gf(MAT_HALF_LINE_MM)}, ${gf(MAT_DASH_MM.on)}, ${gf(MAT_DASH_MM.on)}), pix, e, strip ? vec4(K_HALF / K_TICK, K_GRID / K_HALF, 0.0, 0.0) : vec4(0.0));
+    float ink = printInk(q, pix, e, u_matPar.z, u_matPar.w, bc) * inGrid;
+    float tk = 0.0, num = 0.0;
+    if (strip) {
+      vec3 tv = bc.xyz * tickLen3(tdist, e);
+      tk = 1.0 - (1.0 - tv.x) * (1.0 - tv.y) * (1.0 - tv.z);
+      float numVis = smoothstep(2.0, 3.5, K_DIGIT / pix);
+      if (numVis > 0.0) {
+        int n = int(floor(along / K_GRID + 0.5));
+        vec2 loc = topStrip ? vec2(mp.x - float(n) * K_GRID, mp.y - (matHt - ${gf(MAT_DIGIT_IN_MM)})) : vec2(mp.x - ${gf(MAT_DIGIT_IN_MM)}, mp.y - float(n) * K_GRID);
+        int cnt = n < 10 ? 1 : (n < 100 ? 2 : 3);
+        int slot = int(floor((loc.x + ${gf(MAT_DIGIT_STEP_MM / 2)} * float(cnt)) / ${gf(MAT_DIGIT_STEP_MM)}));
+        float dc = -${gf(MAT_DIGIT_STEP_MM / 2)} * float(cnt) + (float(slot) + 0.5) * ${gf(MAT_DIGIT_STEP_MM)};
+        int pw = cnt - 1 - slot;
+        int dv = pw == 2 ? 100 : (pw == 1 ? 10 : 1);
+        float dd = sdDigit(vec2(loc.x - dc, loc.y), (n / dv) % 10, 0.5 * (K_DIGIT - K_STROKE), K_STROKE);   // outer height = K_DIGIT
+        float lim = topStrip ? matW - 6.0 : matHt - K_BAND - 5.0;
+        bool valid = n >= 1 && float(n) * K_GRID < lim && slot >= 0 && slot < cnt;
+        num = valid ? smoothstep(0.5 * e, -0.5 * e, dd) * numVis : 0.0;
+      }
+    }
+    ink = 1.0 - (1.0 - ink) * (1.0 - 0.9 * tk) * (1.0 - 0.92 * num);
+`;
+
+/** Helper functions of the program (everything except main). */
+const DESK_FUNCS = `
+${MAT_PRINT_FUNCS}// Scratches: one set of rows 22 degrees off the grid (so they never look like a printed line), at most one hairline segment
 // per 14 mm of a 6 mm row, 40 um wide, 3 to 8 mm long, about one per 30 cm^2. p in mm. Area preserving, so a sub-pixel scar
 // only dims a little. Two hashes, no noise call (compile budget).
 float scars(vec2 p, float e, float seed) {
@@ -432,40 +480,7 @@ void main() {
     float bev = stp(dm, -K_BEVEL, e);                           // 1 in the bevel band (the outer 0.6 mm), 0 on the flat top
     vec3 alb = matLin * (1.0 + 0.19 * G.x);
     alb = mix(alb, vec3(0.62), 0.4 * S);                         // pale lint (specks of about 60 um)
-    float matW = u_matRect.z - u_matRect.x, matHt = u_matRect.w - u_matRect.y;
-    vec2 q = mp + vec2(1.0, 0.8) * (0.03 * G.x);                 // ragged ink edges (about 8 um)
-    float inGrid = stp(mp.x, K_BAND, e) * (1.0 - stp(mp.y, matHt - K_BAND, e));
-    // ruler strips along the top and left edges: ticks every 1, 5, 10 mm and a numeral every 10 mm (cm)
-    bool topStrip = mp.y > matHt - K_BAND;
-    bool leftStrip = mp.x < K_BAND;
-    bool strip = topStrip || leftStrip;
-    float along = topStrip ? mp.x : mp.y;
-    float tdist = topStrip ? matHt - mp.y : mp.x;
-    // one gridCov4 for both: in a strip the ticks (1, 5, 10 mm), elsewhere the half lines and the dashes
-    vec4 bc = gridCov4(strip ? vec4(along) : vec4(q - K_HALF, q.yx), strip ? vec4(K_TICK, K_HALF, K_GRID, 1.0) : vec4(K_GRID, K_GRID, 4.0, 4.0),
-                       strip ? vec4(0.14, 0.2, 0.26, 0.0) : vec4(0.16, 0.16, 2.0, 2.0), pix, e, strip ? vec4(K_HALF / K_TICK, K_GRID / K_HALF, 0.0, 0.0) : vec4(0.0));
-    float ink = printInk(q, pix, e, u_matPar.z, u_matPar.w, bc) * inGrid;
-    float tk = 0.0, num = 0.0;
-    if (strip) {
-      vec3 tv = bc.xyz * tickLen3(tdist, e);
-      tk = 1.0 - (1.0 - tv.x) * (1.0 - tv.y) * (1.0 - tv.z);
-      float numVis = smoothstep(2.0, 3.5, K_DIGIT / pix);
-      if (numVis > 0.0) {
-        int n = int(floor(along / K_GRID + 0.5));
-        vec2 loc = topStrip ? vec2(mp.x - float(n) * K_GRID, mp.y - (matHt - 8.5)) : vec2(mp.x - 8.5, mp.y - float(n) * K_GRID);
-        int cnt = n < 10 ? 1 : (n < 100 ? 2 : 3);
-        int slot = int(floor((loc.x + 1.5 * float(cnt)) / 3.0));
-        float dc = -1.5 * float(cnt) + (float(slot) + 0.5) * 3.0;
-        int pw = cnt - 1 - slot;
-        int dv = pw == 2 ? 100 : (pw == 1 ? 10 : 1);
-        float dd = sdDigit(vec2(loc.x - dc, loc.y), (n / dv) % 10, 0.5 * (K_DIGIT - K_STROKE), K_STROKE);   // outer height = K_DIGIT
-        float lim = topStrip ? matW - 6.0 : matHt - K_BAND - 5.0;
-        bool valid = n >= 1 && float(n) * K_GRID < lim && slot >= 0 && slot < cnt;
-        num = valid ? smoothstep(0.5 * e, -0.5 * e, dd) * numVis : 0.0;
-      }
-    }
-    ink = 1.0 - (1.0 - ink) * (1.0 - 0.9 * tk) * (1.0 - 0.92 * num);
-    ink *= 1.0 - bev;
+${MAT_INK}    ink *= 1.0 - bev;
     alb = mix(alb, toLin(u_inkCol) * (1.0 + 0.06 * G.x), ink);
     alb *= 1.0 - 0.35 * SC;                                       // healed scars: cuts through the print too
     alb *= 1.0 + 0.25 * bev;                                      // worn, paler bevel
