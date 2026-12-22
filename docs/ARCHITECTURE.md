@@ -438,12 +438,15 @@ Edit menu (and right-click on the card): *Crumple the card…*, *Smooth it more*
   of the picture upwards (`survey.ts sight`: print, and pieces that will probably stay on) is taken. The eye of the film rises with the
   size of the card (`eyeOver`), as the throw does.
 - **The film** (`show/`): `run.ts` plays the frames on their own clock, `stage.ts` draws them on a small WebGL canvas over the view, with
-  the engine's picture of the card on the sheet and the hands as shadows only (pale and without an edge, dark only under finger tips that touch, gone past the wrist); the real card is
+  the engine's picture of the card on the sheet and the hands as shadows only (pale and without an edge at a distance, clearly dark where palm and fingers close round the paper, gone past the wrist); the real card is
   lifted off the desk meanwhile (`engine.liftCard`). Over the last 1.5 s every point moves to where the card will be drawn (`edge.ts`) and
   the film's light gives way to a picture of the finished card, so the last frame is that card (`Finish`); the start does the same
   the other way round when the card was crumpled before. `bits.ts`: when a loose piece comes off (at the press that tore it, or a bounce) and how it flutters down to
-  where `desk/record.ts` puts it. The view leans back for the throw (`ui.zoom`, `panX`, `panY`) and is put back in every case. If the
-  throw is not worked out yet the hands go on kneading. *Skip* goes to the end as soon as the shortened calculation is done; *Stop* and Esc
+  where `desk/record.ts` puts it. The view leans back for the throw (`ui.zoom`, `panX`, `panY`) and is put back in every case. The film's
+  time (`clock.ts`) goes at most 0.05 s on per picture, so a page that stalls delays the film and never skips any of it. Whenever there is
+  nothing more to play yet the hands go on kneading; at the end the palm strokes once more until the picture of the card is there. Work on the
+  main thread is done in pieces between two pictures, the programs that draw creases are compiled before the film starts
+  (`engine.creasesSoon`), and the lifted card is not drawn again behind it. *Skip* goes to the end as soon as the shortened calculation is done; *Stop* and Esc
   leave the card as it was.
 - **Record** (`record.ts`): `project.crease` (version 1) names up to three sheets, stored as assets of kind `crease` (`format.ts`,
   about 75 KB each), how much relief is left (`relief`, never under 0.24), and where each piece lay at the time. A card that was never
@@ -650,9 +653,12 @@ flat one, with the same lamps and room, so everything glued down follows and wha
 baked once per sheet. The shadow on the table and on the desk reads the height of the card's edge at 16 points (`rimOf`, `sheetRim`). The outline draws back by up
 to 0.8 mm at the corner that stands highest (`liftedCorner`, `SHEET_CORNER`: in the card's own cut edge with a table in the picture, in the
 card composite without one); full Evenness makes it straight again. Pieces that hang over, their heights and their shadows end at the
-same outline. Glue, ink, glitter and craft-box things are still cut at the plain rectangle. `sheetLight` decides how much of the bend's light is seen: none at full Evenness, and otherwise so much of its
+same outline. Glue, ink, glitter and the marks on the card are cut at the plain rectangle, and what they leave outside the lifted outline is put back (`render/cornerKeep.ts`). `sheetLight` decides how much of the bend's light is seen: none at full Evenness, and otherwise so much of its
 steady change from side to side that lamp and bend together stay between 10 and 14 % (a lamp that changes more by itself keeps its own).
-3D paper and Ray traced still have a bow of their own (`cardBow`, `raytrace/shape/life.ts`).
+3D paper lays its card mesh on the same sheet (`scene3d/build.ts`; `cardSheet().key` is part of every mesh key), and glued paper, tape and glue
+follow the bend: each lies as close as on a flat card (`everyKind.test.ts`). Ray traced does the same through `raytrace/shape/life.ts`, with a worn
+tip on top. `SceneOptions.flat` leaves the card flat for whoever bends it afterwards: the pop-up (still flat) and the folded card, whose panels
+bend by `panelSheet` (long bends only, growing from the fold; the panel underneath half as much, `card3d/book.ts` `bentOf`).
 
 ### 7.2 The light rig and the room
 

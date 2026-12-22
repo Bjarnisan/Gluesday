@@ -102,6 +102,18 @@ export const EYE = 620;
 /** A large card is thrown higher and farther, so it is watched from higher up. */
 export const eyeOver = (w: number, h: number): number => EYE * Math.max(1, Math.sqrt((w * h) / (127 * 177.8)));
 
+/** Smoothed, and somebody is still waiting for the card: the palm goes over it again. `t`: since it began, s; null = it is done. */
+export function oneMoreStroke(t: number, w: number, h: number): [Hand, Hand] | null {
+  const IN = 0.4, OVER = 1.05, OUT = 0.35;
+  if (t >= IN + OVER + OUT) return null;
+  const [x0, y0, x1, y1, turn] = STROKES[0];
+  const sx = w / 127, sy = h / 177.8;
+  const come = ease(t / IN), u = ease((t - IN) / OVER), go = ease((t - IN - OVER) / OUT);
+  const down = come * (1 - go);
+  const none: Hand = { x: -400 * sx, y: -300 * sy, z: 90, turn: 0, curl: 0, on: 0 };
+  return [none, { x: mix(mix(150, x0, come), x1, u) * sx + 60 * sx * go, y: (mix(y0 - 90 * (1 - come), y1, u) + 60 * go) * sy, z: 7 + 70 * (1 - down), turn, curl: 0, on: Math.min(1, down * 3) }];
+}
+
 interface Plate { n: V3; at: number }
 /** The inside of a closing hand: flat plates all round, each a little further in or out than its neighbours. */
 function grip(rnd: () => number, count: number): Plate[] {

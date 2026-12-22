@@ -7,6 +7,7 @@
  * Only the paper near the edge is moved; the middle of the card stays where it is, dot for dot. Pure.
  */
 import type { Project } from '../model/types';
+import { finish } from '../util/steps';
 import type { CreaseRim } from './bake';
 import { creaseMap } from './maps';
 import { creaseView } from './record';
@@ -57,7 +58,7 @@ export interface RimSheet {
  * A little smoother (0.7 mm), and more so where the paper is folded so steeply that two places of it would lie on one: a picture cannot
  * show the one under the other, its edge would look chewed.
  */
-function unfold(d: Float32Array, w: number, h: number, mx: number, my: number): void {
+function* unfold(d: Float32Array, w: number, h: number, mx: number, my: number): Generator<void> {
   const R = 3, tmp = new Float32Array(d.length), old = new Float32Array(d.length);
   const moved: number[] = [];
   for (let j = R; j < h - R; j++) for (let i = R; i < w - R; i++) if (d[(j * w + i) * 2] || d[(j * w + i) * 2 + 1]) moved.push(j * w + i);
@@ -75,6 +76,7 @@ function unfold(d: Float32Array, w: number, h: number, mx: number, my: number): 
   }
   const mark = new Uint8Array(w * h);
   for (let pass = 1; pass < 14; pass++) {
+    if (pass % 3 === 1) yield;
     const steep: number[] = [];
     for (const t of moved) {
       const o = t * 2;
@@ -99,7 +101,9 @@ function unfold(d: Float32Array, w: number, h: number, mx: number, my: number): 
   }
 }
 
-export function edgeOf(key: string, W: number, H: number, sheets: readonly RimSheet[], fx = false, fy = false, up: 1 | -1 = 1): CreaseEdge {
+export const edgeOf = (...a: Parameters<typeof edgeSteps>): CreaseEdge => finish(edgeSteps(...a));
+/** In small pieces, a few ms each. */
+function* edgeSteps(key: string, W: number, H: number, sheets: readonly RimSheet[], fx = false, fy = false, up: 1 | -1 = 1): Generator<void, CreaseEdge> {
   const deep = Math.min(DEEP_MM, 0.42 * Math.min(W, H)), most = Math.min(12, 0.1 * Math.min(W, H));
   const rims = sheets.map(({ rim, relief }) => ({ at: sampler(rim.width, rim.height, rim.data, 3), rim, relief }));
   const sum = (x: number, y: number): [number, number, number] => {
@@ -136,15 +140,19 @@ export function edgeOf(key: string, W: number, H: number, sheets: readonly RimSh
   const data = new Float32Array(w * h * 4);
   // the shift on the same grid, so that all the rest only looks things up
   const fwd = new Float32Array(w * h * 2);
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) fwd.set(moved((i + 0.5) * mx - OUT_MM, (j + 0.5) * my - OUT_MM), (j * w + i) * 2);
-  unfold(fwd, w, h, mx, my);
+  for (let j = 0; j < h; j++) {
+    if (j % 60 === 59) yield;
+    for (let i = 0; i < w; i++) fwd.set(moved((i + 0.5) * mx - OUT_MM, (j + 0.5) * my - OUT_MM), (j * w + i) * 2);
+  }
+  yield* unfold(fwd, w, h, mx, my);
   const at = sampler(w, h, fwd, 2);
   const shift = (x: number, y: number): [number, number] => {
     const a = (x + OUT_MM) / mx - 0.5, b = (y + OUT_MM) / my - 0.5;
     const ax = at(a, b, 0), ay = at(a, b, 1);
     return x < 0 || y < 0 || x > W || y > H ? [ax, ay] : [Math.min(W - x, Math.max(-x, ax)), Math.min(H - y, Math.max(-y, ay))];
   };
-  for (let j = 0; j < h; j++)
+  for (let j = 0; j < h; j++) {
+    if (j % 60 === 0) yield;
     for (let i = 0; i < w; i++) {
       const o = (j * w + i) * 4;
       const x = (i + 0.5) * mx - OUT_MM, y = (j + 0.5) * my - OUT_MM;
@@ -165,6 +173,7 @@ export function edgeOf(key: string, W: number, H: number, sheets: readonly RimSh
       const z = sum(Math.min(W, Math.max(0, qx)), Math.min(H, Math.max(0, qy)))[2];
       data[o + 2] = Math.max(0, up > 0 ? z : top - z);
     }
+  }
   const reach = (x0: number, y0: number, x1: number, y1: number): number => {
     let m = 0;
     for (let j = Math.max(0, Math.floor((y0 + OUT_MM) / my)); j < Math.min(h, (y1 + OUT_MM) / my); j++)
@@ -181,7 +190,28 @@ export function edgeOf(key: string, W: number, H: number, sheets: readonly RimSh
 const made: CreaseEdge[] = [];
 
 /** Null: the outline is straight (no creases, a picture for paper, creases that are still being read). */
-export function creaseEdge(p: Pick<Project, 'crease' | 'canvas' | 'opening'>): CreaseEdge | null {
+export function creaseEdge(p: Creased): CreaseEdge | null {
+  const e = wanted(p);
+  if (!e) return null;
+  return 'next' in e.edge ? keep(finish(e.edge)) : e.edge;
+}
+/** Works it out ahead, without holding up the page: `pause` between the pieces. */
+export async function creaseEdgeSoon(p: Creased, pause: () => Promise<unknown>): Promise<void> {
+  const e = wanted(p);
+  if (!e || !('next' in e.edge)) return;
+  let r = e.edge.next();
+  for (; !r.done; r = e.edge.next()) await pause();
+  if (!made.some((q) => q.key === e.key)) keep(r.value);
+}
+
+type Creased = Pick<Project, 'crease' | 'canvas' | 'opening'>;
+function keep(e: CreaseEdge): CreaseEdge {
+  made.unshift(e);
+  made.length = Math.min(made.length, 5);
+  return e;
+}
+/** The one that is there already, or the work that makes it. */
+function wanted(p: Creased): { key: string; edge: CreaseEdge | Generator<void, CreaseEdge> } | null {
   const c = p.crease;
   if (!c || c.edge === 'straight') return null;
   const maps = c.sheets.map((id) => creaseMap(id));
@@ -191,11 +221,5 @@ export function creaseEdge(p: Pick<Project, 'crease' | 'canvas' | 'opening'>): C
   const { fx, fy, up } = creaseView(c, p.opening?.open, p.opening?.fold);
   const W = (p.canvas.widthPx * 25.4) / p.canvas.dpi, H = (p.canvas.heightPx * 25.4) / p.canvas.dpi;
   const key = [c.sheets.join(), c.relief, fx, fy, up, W, H].join('|');
-  let e = made.find((q) => q.key === key);
-  if (!e) {
-    e = edgeOf(key, W, H, sheets, fx, fy, up);
-    made.unshift(e);
-    made.length = Math.min(made.length, 5);
-  }
-  return e;
+  return { key, edge: made.find((q) => q.key === key) ?? edgeSteps(key, W, H, sheets, fx, fy, up) };
 }

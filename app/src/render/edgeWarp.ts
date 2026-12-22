@@ -42,6 +42,9 @@ export function forFile(p: Project): Project {
 export type Holes = WebGLTexture | null;
 
 export class EdgeWarp {
+  /** As CreasePass.soon. */
+  static soon = (kit: GLKit): Promise<unknown> => Promise.all([kit.programAsync('crease-edge-sheet', FULLSCREEN_VS, EDGE_SHEET_FS), kit.programAsync('crease-edge-scene', FULLSCREEN_VS, EDGE_SCENE_FS)]);
+
   private map: { key: string; tex: WebGLTexture } | null = null;
   private copy: RenderTarget | null = null;
   private tables = new Map<RenderTarget, RenderTarget>();

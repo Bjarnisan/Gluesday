@@ -25,18 +25,45 @@ struct Matter { kind: f32, depth: f32, free: f32, mat: f32, relief: f32, dye: f3
 
 export const BODY_WGSL = /* wgsl */ `
 /**
- * Slope of a sheet of foil. The app's field is flat facets, which mirror like broken glass; real foil is bent, not broken: most of its
- * creases are round, each face bows a little and only some folds are sharp. So: the field seen blurred, some of it sharp, and slow bows.
+ * Creases of foil. From scattered points three folds run out, each a ridge or a valley: pinched to nothing at the point, wider and
+ * flatter further out, until it is gone. So folds are narrow, meet in points, and the sheet between them curves smoothly.
+ */
+fn creases(p: vec2f, seed: f32) -> vec2f {
+  let i = floor(p); var s = vec2f(0.0);
+  for (var y = -2; y <= 2; y++) { for (var x = -2; x <= 2; x++) {
+    let c = i + vec2f(f32(x), f32(y)); let r = p - c - foilHash(c + seed);
+    if (dot(r, r) > 3.6) { continue; }
+    let k = foilHash(c + seed + 31.0);
+    for (var j = 0; j < 3; j++) {
+      let q = foilHash(c * 1.3 + seed + 7.7 * f32(j + 1)); let g = 6.2831853 * (k.x + (f32(j) + 0.7 * q.x) / 3.0); let u = vec2f(cos(g), sin(g));
+      let t = dot(r, u) / (0.7 + 1.2 * q.y); if (t <= 0.0 || t >= 1.0) { continue; }
+      let across = dot(r, vec2f(-u.y, u.x)) + 0.1 * sin(6.0 * t + 6.0 * q.x) * t; let w = 0.03 + 0.3 * t * (0.4 + q.x);
+      let up = select(-1.0, 1.0, fract(17.0 * q.y + 5.0 * k.y) > 0.45) * (0.35 + 0.65 * fract(9.0 * q.x + 3.0 * k.y));
+      s += vec2f(-u.y, u.x) * sign(across) * up * smoothstep(0.0, 0.06, t) * (1.0 - t) * exp(-abs(across) / w) * smoothstep(0.0, 0.02 + 0.03 * t, abs(across));
+    }
+  } }
+  return s;
+}
+/**
+ * Slope of a sheet of foil. The app's field is flat facets, which mirror like broken glass; real foil is bent, not broken. So: the field
+ * seen very blurred for the large turns, creases of two sizes over it, and slow bows.
  */
 fn foilSlope(m: Mat, p: vec2f, px: f32) -> vec2f {
   let q = p + fract(m.fleck.w * vec2f(7.13, 13.7)) * 97.0; // (the squares the field is laid in: their borders wander like creases do, and are round)
   let wander = 3.2 * vec2f(vnoise(q * 0.11 + 3.0), vnoise(q * 0.11 + 51.0)) + 0.9 * vec2f(vnoise(q * 0.45 + 7.0), vnoise(q * 0.45 + 77.0)) + 0.3 * (vec2f(walkRand(), walkRand()) - 0.5);
   let k = foilPatch((q + wander) / ${FOIL_PATCH_MM.toFixed(1)}); let fM = mat2x2f(k.x, k.y, -k.y, k.x);
   let at = fM * q + k.zw * m.incl.w * 4.0;
-  let c = (0.8 * pSlope(pTap(at, m.incl.w, 4, max(px, FOIL_ROUND))) + 0.42 * pSlope(pTap(mat2x2f(0.8, 0.6, -0.6, 0.8) * at, 0.55 * m.incl.w, 4, px)) * mat2x2f(0.8, 0.6, -0.6, 0.8)) * fM * m.relief.w;
-  let e = 0.05; let h = bows(q); return c + vec2f(bows(q + vec2f(e, 0.0)) - h, bows(q + vec2f(0.0, e)) - h) / e;
+  let bent = q + 0.55 * vec2f(vnoise(q * 0.5 + 31.0), vnoise(q * 0.5 + 87.0)) + 0.12 * vec2f(vnoise(q * 1.9 + 5.0), vnoise(q * 1.9 + 63.0));
+  var c = 0.62 * pSlope(pTap(at, m.incl.w, 4, max(px, FOIL_ROUND))) * fM;
+  // (loops, not calls side by side: the driver copies what is called into every place that calls)
+  for (var i = 0; i < 3; i++) {
+    let f = creases(select(select(bent / 1.3, MAT_TURN * bent / 3.1, i == 1), bent / vec2f(8.5, 6.0), i == 0), select(select(91.0, 57.0, i == 1), 3.0, i == 0));
+    c += select(select(0.5 * smoothstep(0.35, 0.75, vnoise(q * 0.16 + 13.0)) * f, f * MAT_TURN, i == 1), 1.35 * f, i == 0);
+  }
+  let e = 0.05; var h = vec3f(0.0); for (var i = 0; i < 3; i++) { h[i] = bows(q + vec2f(select(0.0, e, i == 1), select(0.0, e, i == 2))); }
+  return c * m.relief.w + (h.yz - h.x) / e;
 }
-const FOIL_ROUND = 0.22;    // mm: how round most creases are
+const FOIL_ROUND = 0.6;    // mm: how round the large turns are
 const FOIL_ROUGH = 0.11;   // GGX alpha of rolled aluminium: a soft edge to what it mirrors
 fn bows(q: vec2f) -> f32 { return 0.5 * vnoise(q * 0.21) + 0.13 * vnoise(q * 0.6 + 9.0); }
 var<private> wr: u32;
@@ -54,6 +81,8 @@ fn matTap(M: Matter, p: vec2f, lod: f32) -> Fibre {
   let b = textureSampleLevel(matTex, paperSamp, (MAT_TURN * q) / ${(MAT_MM * 1.31).toFixed(3)} + 0.37, ly, lod) * 255.0 / 127.0 - 1.003937;
   return Fibre((a.xy + (b.xy * MAT_TURN) * 0.76) * (0.75 * ${MAT_SLOPE} * M.relief), 0.75 * (a.z + b.z), (a.w + b.w) * (0.75 * ${MAT_HEIGHT} * M.relief));
 }
+/** What is finer than two pixels is no bump in the picture: it is averaged away. px: mm per pixel */
+fn matLod(px: f32) -> f32 { return clamp(log2(px * ${(2048 / MAT_MM).toFixed(1)}) - 0.6, 0.0, 5.0); }
 /** Is the way from the height of the point out along w free of higher fibres? */
 fn fibresOpen(M: Matter, p: vec2f, h0: f32, w: vec3f, ng: vec3f) -> bool {
   if (M.relief <= 0.0 || abs(ng.z) < 0.5) { return true; }
@@ -64,7 +93,7 @@ fn fibresOpen(M: Matter, p: vec2f, h0: f32, w: vec3f, ng: vec3f) -> bool {
   for (var i = 0; i < 9; i++) {
     let h = h0 + 0.0008 + x * rise;
     if (h > top) { return true; }
-    if (matTap(M, p + dir * x, 0.0).h > h) { return false; }
+    if (matTap(M, p + dir * x, fibreLod).h > h) { return false; }
     x *= 1.45;
   }
   return true;
@@ -72,6 +101,7 @@ fn fibresOpen(M: Matter, p: vec2f, h0: f32, w: vec3f, ng: vec3f) -> bool {
 /** The fibres the light comes out of, and how high it does: where the next rays start. Height over 0.5: outside of them (a cut, the back). */
 var<private> fibres: Matter;
 var<private> fibreH: f32;
+var<private> fibreLod: f32;
 /** Does a ray that leaves here towards w get past the higher fibres round it? */
 fn fibresLet(p: vec3f, w: vec3f, ng: vec3f) -> bool { return fibreH > 0.5 || fibres.kind < 0.5 || fibresOpen(fibres, p.xy, fibreH, w, ng); }
 fn absorption(depth: f32, col: vec3f) -> vec3f {
@@ -132,7 +162,7 @@ fn solidBelow(o: vec3f, d: vec3f, far: f32) -> Hit {
 }
 fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f32) -> Exit {
   let M = matter[ix];
-  let f0 = matTap(M, p.xy, 0.0);
+  let f0 = matTap(M, p.xy, fibreLod);
   let d0 = dyeAt(m, M, uv, p.xy, px, f0);
   // a fibre that took up less dye is paler, one that took more deeper
   // (uneven dye makes a sheet paler on average, dark colours most: the mean stays what the sheet looks like)
@@ -159,21 +189,18 @@ fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f3
   if (side == 2 && m.transmit < 0.01) { e.w = vec3f(0.0); return e; }
   var uv1 = uv;
   if (far > 0.012) {
-    let h = solidBelow(p + off + ng * 0.02, -ng, 0.09);
-    if (h.tri != NONE && (tris[h.tri].mat & MAT_IX) == ix) {
-      let T = tris[h.tri]; let A = attrs[h.tri]; let w0 = 1.0 - h.u - h.v;
-      e.p = T.v0 + T.e1 * h.u + T.e2 * h.v; e.n = normalize(A.n0 * w0 + A.n1 * h.u + A.n2 * h.v); e.ng = normalize(cross(T.e1, T.e2));
-      uv1 = vec2f(A.u0, A.v0) * w0 + vec2f(A.u1, A.v1) * h.u + vec2f(A.u2, A.v2) * h.v;
-    } else {
-      // over the edge: it left through the cut (or, going in at the cut, through a face)
-      let out = off / far; let deep = m.thickness * walkRand();
-      let k = solidBelow(p + off - ng * deep, -out, far);
-      if (k.tri != NONE) {
-        let T = tris[k.tri]; let A = attrs[k.tri]; let w0 = 1.0 - k.u - k.v;
-        e.p = T.v0 + T.e1 * k.u + T.e2 * k.v; e.n = normalize(A.n0 * w0 + A.n1 * k.u + A.n2 * k.v); e.ng = normalize(cross(T.e1, T.e2)); e.mat = T.mat & MAT_IX; e.h = 1.0;
-        return e;
+    // (one place that searches, gone through twice: see the loop over the films in shaders.ts)
+    var from_ = p + off + ng * 0.02; var to_ = -ng; var reach = 0.09;
+    for (var cut = 0; cut < 2; cut++) {
+      let h = solidBelow(from_, to_, reach);
+      if (h.tri != NONE && (cut == 1 || (tris[h.tri].mat & MAT_IX) == ix)) {
+        let T = tris[h.tri]; let A = attrs[h.tri]; let w0 = 1.0 - h.u - h.v;
+        e.p = T.v0 + T.e1 * h.u + T.e2 * h.v; e.n = normalize(A.n0 * w0 + A.n1 * h.u + A.n2 * h.v); e.ng = normalize(cross(T.e1, T.e2));
+        if (cut == 1) { e.mat = T.mat & MAT_IX; e.h = 1.0; return e; }
+        uv1 = vec2f(A.u0, A.v0) * w0 + vec2f(A.u1, A.v1) * h.u + vec2f(A.u2, A.v2) * h.v; break;
       }
-      if (side == 1) { e.p = p; }
+      // over the edge: it left through the cut (or, going in at the cut, through a face)
+      if (cut == 0) { from_ = p + off - ng * (m.thickness * walkRand()); to_ = -(off / far); reach = far; }
     }
   }
   if (side == 2) {
@@ -186,7 +213,7 @@ fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f3
     }
     return e;
   }
-  let f1 = matTap(M, e.p.xy, 0.0); e.h = f1.h;
+  let f1 = matTap(M, e.p.xy, fibreLod); e.h = f1.h;
   let d1 = dyeAt(m, M, uv1, e.p.xy, px, f1); e.w *= sqrt(d1.ink);
   e.uv = uv1;
   if (abs(e.ng.z) > 0.5) { e.n = normalize(e.n - vec3f(f1.slope * sign(e.ng.z), 0.0)); }
@@ -196,6 +223,23 @@ ${GLITTER_WGSL}${CLEAR_WGSL}${CLEAR_OUT}`;
 
 /** In the noise filter: two colours on one sheet are an edge too (light scatters from one into the other, and would be smeared on). */
 export const COLOUR_EDGE = /* wgsl */ `    if (k != i) { w *= exp(-5.0 * max(0.0, length(log(alb(i)) - log(alb(k))) - 0.3)); }
+`;
+
+/**
+ * In the noise filter: how light follows the slope of the paper is fitted to the pixels around (a plane through them, least squares), and
+ * the pixel gets what its own slope says. So the tooth of a sheet stays, fine and coarse alike, and only what does not go with it is noise.
+ */
+export const RELIEF_SUMS = /* wgsl */ `  var nm = vec2f(0.0); var nn = vec3f(0.0); var cx = vec3f(0.0); var cy = vec3f(0.0);
+`;
+export const RELIEF_TAP = /* wgsl */ `    let dn = nq.xy - n.xy; nm += w * dn; nn += w * vec3f(dn.x * dn.x, dn.y * dn.y, dn.x * dn.y); cx += w * dn.x * s.rgb; cy += w * dn.y * s.rgb;
+`;
+export const RELIEF_FIT = /* wgsl */ `  {
+    // (seen from the pixel's own slope: the value at 0 is wanted)
+    let m = nm / ws; let v = nn / ws - vec3f(m * m, m.x * m.y) + vec3f(2e-6, 2e-6, 0.0); let det = v.x * v.y - v.z * v.z;
+    let gx = cx / ws - m.x * r.rgb; let gy = cy / ws - m.y * r.rgb;
+    let bx = (v.y * gx - v.z * gy) / det; let by = (v.x * gy - v.z * gx) / det;
+    let at = r.rgb - bx * m.x - by * m.y; r = vec4f(clamp(at, 0.6 * r.rgb, 1.6 * r.rgb), r.w);
+  }
 `;
 
 /** In main(), at the start of every stretch of the path. */
@@ -220,33 +264,34 @@ export const BODY_STEP = /* wgsl */ `
         if (over.on == 1u) { s.m = 0.0; s.k = 0.0; s.F0 = vec3f(0.0); s.pS = 0.0; }
         thr *= (1.0 - over.milk) * exp(-over.eat * over.deep * 1.6); up = over.p;
       }
-      if (paint.x < 0.0 && skinHit == 0u && m.paper > 0.5 && m.metal > 0.5 && m.extra.x == 0.0 && abs(ng.z) > 0.5) {
+/*?foil*/      if (paint.x < 0.0 && skinHit == 0u && m.paper > 0.5 && m.metal > 0.5 && m.extra.x == 0.0 && abs(ng.z) > 0.5) {
         let px = select(P.view.z, 2.0 * length(P.camRight) * h.t, P.tilted > 0.5) / f32(P.size.x);
         let bent = normalize(nOut - vec3f(foilSlope(m, p.xy, px) * sign(ng.z), 0.0));
         if (dot(bent, wo) > 0.02) { s.n = bent; s.nd = bent; if (b == 0u) { sN += vec4f(bent - ns, 0.0); } }
         s.a = FOIL_ROUGH; s.w = sharpness(s.a); s.F0 = 0.04 + 0.92 * (s.F0 - 0.012) / 0.988;   // (under a clear lacquer, which mirrors white)
       }
-      if (paint.x < 0.0 && skinHit == 0u && m.paper > 0.5 && m.extra.x > 0.0 && abs(ng.z) > 0.5) {
+/*!*//*?chips*/      if (paint.x < 0.0 && skinHit == 0u && m.paper > 0.5 && m.extra.x > 0.0 && abs(ng.z) > 0.5) {
         // glitter card: chips all over, in dyed glue
         let k = chipAt(p.xy, m.extra.x * 1.25, m.fleck.w, 3, 0.95, 0.42, NONE, vec2f(0.0), mat2x2f(0.0, 0.0, 0.0, 0.0));
         var dye = m.color; if (m.layer >= 0) { dye *= textureSampleLevel(atlas, samp, m.uv.xy + uv * m.uv.zw, m.layer, 0.0).rgb; }
         s.k = 0.0; s.T = vec3f(0.0); s.pT = 0.0;
-        if (k.on) {
+        if (k.on && walkRand() < CHIP_GLOW) { s.m = 0.0; s.F0 = vec3f(0.0); s.pS = 0.0; s.R = 0.85 * dye; s.n = nOut; s.nd = nOut; }
+        else if (k.on) {
           var bent = normalize(nOut - vec3f(k.lean * sign(ng.z), 0.0)); if (dot(bent, wo) < 0.05) { bent = nOut; }
           s.n = bent; s.nd = bent; s.a = CHIP_ROUGH; s.w = 1.0; s.m = 1.0; s.R = vec3f(0.0); s.pS = 1.0; s.F0 = chipMirrors(dye, clamp(dot(bent, wo), 0.0, 1.0), k.deep);
         } else { s.m = 0.0; s.F0 = vec3f(0.0); s.pS = 0.0; s.R = 0.25 * dye; s.n = nOut; s.nd = nOut; }
         if (b == 0u) { sN += vec4f(s.n - ns, 0.0); sA += vec4f(thr * (s.F0 + s.R - col), 0.0); }
       }
-      if (paint.x < 0.0 && matter[ix].kind == 1.0 && (P.flags & F_WHITE) == 0u) {
+/*!*/      if (paint.x < 0.0 && matter[ix].kind == 1.0 && (P.flags & F_WHITE) == 0u) {
         let M = matter[ix]; fibres = M;
         uvMm = mat2x2f(0.0, 0.0, 0.0, 0.0);
         if (m.sheet.w > 0.5 && abs(ng.z) > 0.5) { uvMm = uvPerMm(h.tri); }
-        let pxMm = select(P.view.z, 2.0 * length(P.camRight) * h.t, P.tilted > 0.5) / f32(P.size.x);
+        let pxMm = select(P.view.z, 2.0 * length(P.camRight) * h.t, P.tilted > 0.5) / f32(P.size.x); fibreLod = matLod(pxMm);
         // where the printed skin is torn off (materials.ts BARE) there is no coating
         if (s.k > 0.0 && m.layer >= 0) { let a = textureSampleLevel(atlas, samp, m.uv.xy + uv * m.uv.zw, m.layer, 0.0).a; if (a > 0.4 && a < 0.6) { s.k = 0.0; s.m = 1.0; } }
         // the outside: each fibre with its own small shine
         if (M.wall < 0.5) {
-          let f = matTap(M, p.xy, 0.0); fibreH = f.h;
+          let f = matTap(M, p.xy, fibreLod); fibreH = f.h;
           if (abs(ng.z) > 0.5) { s.n = normalize(s.n - vec3f(f.slope * sign(ng.z), 0.0)); }
           if (s.k <= 0.0) { s.a = M.gloss; s.F0 = vec3f(M.f0); }
           // toner is plastic, melted on: smooth and a little glossy where it lies thick
@@ -268,7 +313,7 @@ export const BODY_STEP = /* wgsl */ `
             e = bodyWalk(m, ix, last.p, last.uv, nOut, ng, pxMm); thr *= e.w;
             if (over.on == 0u || e.back || e.mat != ix || max(thr.x, max(thr.y, thr.z)) < 1e-4) { break; }
             last.p = e.p; last.uv = e.uv;
-            if (leaveClear(e, ix, &thr, &last)) { break; }
+            /*?clear*/if (leaveClear(e, ix, &thr, &last)) { break; }/*!*/
           }
           if (max(thr.x, max(thr.y, thr.z)) < 1e-4) { break; }
           p = e.p; ng = e.ng; fibreH = e.h; fibres = matter[e.mat];
@@ -279,7 +324,7 @@ export const BODY_STEP = /* wgsl */ `
             // out of the skin of what lies on it
             let beside = vec3f((e.p - over.p).xy, 0.0); up = over.p + select(vec3f(0.0), beside, length(beside) < 3.0);
             // (clear glue does not shade its bed: that lies flat below and gets its light through it. Tape scatters, and does)
-            fibreH = 1.0; s.n = select(e.ng, over.n, over.film); s.nd = s.n;
+            fibreH = 1.0; s.n = select(e.ng, over.n, over.film); if (cockled > 0.0 && !over.film) { s.n = normalize(s.n - vec3f(cockled * cockle(e.p.xy), 0.0)); } s.nd = s.n;
           }
         }
       }

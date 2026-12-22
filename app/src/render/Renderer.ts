@@ -89,6 +89,7 @@ import { cardSheet, type CardSheet } from '../sheet/card';
 import type { LiftedCorner } from '../sheet/sheet';
 import { cornerOf, SheetPass, setCorner, setRim, sheetLight } from './sheetDraw';
 import { SHEET_FS, SHEET_VS } from './shaders/sheet';
+import { CORNER_KEEP_FS, CornerKeep, type Box4 } from './cornerKeep';
 import { hasSpill } from '../model/spill';
 import { creaseEpoch } from '../crumple/maps';
 
@@ -118,6 +119,7 @@ export const RENDER_PROGRAMS: readonly [string, string, string][] = [
   ['render-table-lit', TABLE_VS, TABLE_LIT_FS],
   ['render-lit', SHADOW_VS, LIT_FS],
   ['render-sheet', SHEET_VS, SHEET_FS],
+  ['render-corner-keep', SHEET_VS, CORNER_KEEP_FS],
   ['render-paper-bake', FULLSCREEN_VS, BAKE_FS],
   ['render-paper2-bake', FULLSCREEN_VS, PAPER2_BAKE_FS],
   ['render-wear-bake', FULLSCREEN_VS, WEAR_BAKE_FS],
@@ -398,6 +400,9 @@ export class Renderer {
   private corner: LiftedCorner | null = null;
   /** Enables a scissor to the card rect for glue passes when the table is shown (set per frame). */
   protected cardScissor: () => void = () => {};
+  /** Before something is drawn that must stay on the card: keeps the table beside a corner that stands up. Call what it gives afterwards. */
+  private holdCorner: (box: Box4 | null) => () => void = () => () => {};
+  private cornerKeep: CornerKeep | null = null;
   /** The room around the card: baked radiance map + SH ambient (ENVIRONMENT; re-baked only when its content changes). */
   readonly env: EnvironmentMaps;
   /** This frame's room map and floor for setLight (null: classic / 'plain', a dummy is bound). */
@@ -774,6 +779,9 @@ export class Renderer {
   }
 
   // ---- a crumpled card: its wavy outline (render/edgeWarp.ts)
+  creasesSoon(): Promise<unknown> {
+    return Promise.all([CreasePass.soon(this.kit), EdgeWarp.soon(this.kit)]);
+  }
   private edges(): EdgeWarp {
     return (this.edgeWarp ??= new EdgeWarp(this.kit, this.floatTargets));
   }
@@ -1685,6 +1693,9 @@ export class Renderer {
     this.creases?.rest();
     this.creases = null;
     this.sheetPass?.rest();
+    this.cornerKeep?.rest();
+    this.cornerKeep = null;
+    this.holdCorner = () => () => {};
     this.sheetPass = null;
     this.edgeWarp?.rest();
     this.edgeWarp = null;
@@ -2225,7 +2236,13 @@ export class Renderer {
       });
       setImperfections(cp, cardImp, scratchGlint(cardImp, [1, 0, 0, 1], light.dir));
       kit.drawQuad();
+      if (onSurface && this.corner) {
+        const keep = (this.cornerKeep ??= new CornerKeep(kit, this.floatTargets)), corner = this.corner;
+        this.holdCorner = (box) =>
+          keep.keep({ acc: f.acc, x0: reg.cx0, y0: reg.cy0, scale, view, noise: this.noise, corner, size: [W, H], pxPerMm, tool: this.clip[3] }, box) ?? (() => {});
+      } else this.holdCorner = () => () => {};
       // peel marks on the card (render/peelDraw.ts)
+      const marked = project.peels?.length || project.spill || project.burn ? this.holdCorner(null) : null;
       this.peelTex = drawPeels(kit, project.peels, this.peelTex, {
         width: W, height: H, pxPerMm, view, base: img ? hexToRgb(bgp.paper.tint ?? cardPaper.baseColor) : bgc,
         core: hexToRgb(cardPaper.coreColor), dyedThrough: cardPaper.dyedThrough, light: light.dir, image: img ? img.tex : null, imgMap,
@@ -2243,6 +2260,7 @@ export class Renderer {
           gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         }
       }
+      marked?.();
     }
     this.copyHeight(f, null);
 
@@ -2293,9 +2311,11 @@ export class Renderer {
 
     const drawInk = (piece: BuiltPiece, m: Mat3, opacity: number) => {
       restore();
+      const back = this.holdCorner(boxOf(m, piece.width, piece.height, 0));
       this.cardScissor();
       (this.inkPass ??= new InkPass(this.kit)).draw(piece, m, ctx.view, light, ctx.pxPerMm, opacity);
       restore();
+      back();
     };
     // drawing on a piece: drawn right after that piece (so it goes where the piece goes, under whatever lies over it);
     // gone or hidden piece: not drawn
@@ -2323,11 +2343,17 @@ export class Renderer {
             // the strip is a new, fully lit surface (clear tape is not: the shadows below show through it)
             if (layer.tape !== 'clear' && (layer.opacity ?? 1) > 0.5) this.markLit(f, view, rl, layer.lengthMm * pxPerMm, layer.widthMm * pxPerMm);
           } else if (layer.kind === 'glitter') {
+            const back = this.holdCorner(null);
             this.cardScissor();
             this.glue.drawGlitterLayer?.(ctx, layer, rl);
+            restore();
+            back();
           } else {
+            const back = this.holdCorner(null);
             this.cardScissor();
             this.glue.drawGlueLayer(ctx, layer, rl);
+            restore();
+            back();
           }
         } catch (e) {
           console.error('glue pass failed', e);
@@ -2393,8 +2419,11 @@ export class Renderer {
     }
     try {
       restore();
+      const back = this.glue.hasGlueDomes?.(ctx) ? this.holdCorner(null) : null;
       this.cardScissor();
       this.glue.drawGlueDomes?.(ctx);
+      restore();
+      back?.();
     } catch (e) {
       console.error('glue pass failed', e);
     }
@@ -2693,11 +2722,17 @@ export class Renderer {
     const opacity = clamp(rl.layer.opacity ?? 1, 0, 1);
     if (opacity <= 0.001) return;
 
+    // (how far its glue can be squeezed out and pull threads)
+    const reach = boxOf(m, piece.width, piece.height, 12 * ctx.pxPerMm);
+
     // 1. glue on the surface below
     try {
       restore();
+      const back = this.holdCorner(reach);
       this.cardScissor();
       this.glue.drawGlueUnderlay(ctx, piece, gpu, rl);
+      restore();
+      back();
     } catch (e) {
       console.error('glue underlay failed', e);
     }
@@ -2980,8 +3015,11 @@ export class Renderer {
     // 5. overlay (tape corners, glitter beads, hot glue over the edge)
     try {
       restore();
+      const back = this.holdCorner(reach);
       this.cardScissor();
       this.glue.drawPieceOverlay(ctx, piece, gpu, rl);
+      restore();
+      back();
     } catch (e) {
       console.error('glue overlay failed', e);
     }
@@ -3029,6 +3067,12 @@ export class Renderer {
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
     f.acc.bindDrawBuffers([true, false]);
   }
+}
+
+/** Canvas px box around w x h texels and `more` px beyond. */
+function boxOf(m: Mat3, w: number, h: number, more: number): Box4 {
+  const x = [0, m[0] * w, m[3] * h, m[0] * w + m[3] * h], y = [0, m[1] * w, m[4] * h, m[1] * w + m[4] * h];
+  return [m[6] + Math.min(...x) - more, m[7] + Math.min(...y) - more, m[6] + Math.max(...x) + more, m[7] + Math.max(...y) + more];
 }
 
 /** True when the matrix's two axes have different scale factors (a layer stretched by Transform.aspect). */

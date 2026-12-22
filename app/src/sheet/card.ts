@@ -9,7 +9,7 @@ const FORMS: Partial<Record<PaperTypeId, SheetForm>> = {
   // stiff: one clean bend, a corner, hardly a wave
   cardstock: { bow: 4.4, corner: 4.4, cornerRun: 58, most: 6.5, hold: 0.7, waves: 0.6, waveMm: 54, cockle: 0.012, cockleMm: 11, cloud: 0.003, cloudMm: 16 },
   // office paper: soft, takes up damp; never quite down at the edges
-  printer: { bow: 3.6, corner: 5, cornerRun: 54, most: 7, hold: 0.6, waves: 0.65, waveMm: 41, cockle: 0.02, cockleMm: 13, cloud: 0.003, cloudMm: 12 },
+  printer: { bow: 3.3, corner: 3.6, cornerRun: 54, most: 5, hold: 0.6, waves: 0.65, waveMm: 41, cockle: 0.02, cockleMm: 13, cloud: 0.003, cloudMm: 12 },
 };
 
 export function sheetForm(p: PaperType): SheetForm {
@@ -31,6 +31,14 @@ export function cardSheetSpec(p: Project, underLid = false): SheetSpec | null {
   const mm = 25.4 / p.canvas.dpi, w = p.canvas.widthPx * mm, h = p.canvas.heightPx * mm;
   const bend = bendOf(p.pieceDefaults?.skill ?? styleDefaultOf(p.styleId, 'skill')) * Math.min(1.5, Math.sqrt(handling / USUAL_HANDLING)) * (underLid ? UNDER_LID : 1);
   return { seed: p.id, w, h, grain: w >= h ? 'x' : 'y', form: sheetForm(getPaperType(p.background.paper.type)), bend };
+}
+
+/** A fold holds a sheet: each panel bends a little less than a loose card does. */
+const FOLDED = 0.9;
+/** One panel of a folded card: the same paper with its long bends only. */
+export function panelSheet(p: Project): SheetAtRest | null {
+  const s = cardSheetSpec(p);
+  return s && sheetAtRest({ ...s, bend: FOLDED * s.bend, form: { ...s.form, hold: 0, cockle: 0 } });
 }
 
 export interface CardSheet {

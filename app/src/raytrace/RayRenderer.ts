@@ -25,6 +25,8 @@ import { FilmReader, type RtFilm } from './films';
 import { fromScene3D, fromScene3DSteps, type AdapterOptions } from './fromScene3d';
 import { aim, ANGLES, type PhotoAngle } from './photo/camera';
 import { breathe, givenUp, heavy } from './photo/heavy';
+import { needsOf, needsOfCard, type Need } from './photo/needs';
+import { covers, takeTracer } from './photo/ready';
 import { keptWarmth, makeSky, placeLamps, ROOM_SHARE, roomYaw } from './photo/light';
 import { tapePrograms } from './photo/programs';
 import { footprint, layTable, paintTable, tableProgram } from './photo/table';
@@ -135,11 +137,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     super(host.kit, createGluePass(host.kit));
     this.films = new FilmReader(this.kit, this.glue, (input, reg) => this.standardScene(input, reg), (f) => this.disposeFrame(f), () => !!this.pieceWait());
     this.rooms = new RoomBaker(this.kit, () => this.prog('render-env-bake'));
-    if (host.photo) {
-      this.photoTracer = RayTracer.create('photo');
-      this.photoTracer.catch(() => undefined); // (told when the photo is asked for)
-      return;
-    }
+    if (host.photo) return; // (its tracer: photoSoon)
     RayTracer.create().then(
       (t) => {
         if (this.gone) return t.dispose();
@@ -368,13 +366,14 @@ export class RayRenderer extends Renderer implements EngineRenderer {
    * The card on its table, in a room, through a lens (RND-178). Minutes of work with a tracer of its own: ask it of a renderer that is
    * not on screen (photo/session.ts).
    */
-  private photoTracer: Promise<RayTracer> | null = null;
+  private photoTracer: ReturnType<typeof takeTracer> | null = null;
   /** The scene the photo tracer holds: what it was made for, and all but the camera of it. */
   private staged: { key: unknown[]; view: RtScene['view'] } | null = null;
 
   /** What a photo of this card needs from the driver, asked for before anything else (it takes seconds and runs beside the page). */
   photoSoon(project: Project, warm: Promise<void>): void {
     this.photoWarm = warm;
+    this.photoTracer ??= takeTracer(needsOfCard(project));
     for (const p of [tableProgram(project), ...tapePrograms(project)]) this.kit.programAsync(...p).catch(() => undefined); // (told at the draw)
   }
 
@@ -399,9 +398,15 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     // (the table as sharp as the picture needs it: a square under the card, one to the edges of the picture, one for what lies beyond)
     const near = 0.5 * Math.max(w, h) + 45, seen = Math.max(near + 20, ...all.map((x) => x.seen)), pxPerMm = Math.max(...all.map((x) => x.pxPerMm)), sharp = small ? 1400 : 3900;
     const key = [input, pxPerMm, seen, sharp], view = { x: 0, y: 0, width: w, height: h };
-    const tracer = async (): Promise<RayTracer> => {
-      this.photoTracer ??= RayTracer.create('photo');
-      const t = await this.photoTracer.catch((e: unknown) => ((this.photoTracer = null), Promise.reject(e)));
+    const tracer = async (needs: ReadonlySet<Need> = new Set()): Promise<RayTracer> => {
+      const had = this.photoTracer;
+      if (had && !covers(had.needs, needs)) {
+        // (something on the card that its description does not tell: rare, and the driver starts once more)
+        void had.tracer.then((t) => t.dispose(), () => undefined);
+        this.photoTracer = this.staged = null;
+      }
+      this.photoTracer ??= takeTracer(new Set([...(had?.needs ?? []), ...needs]));
+      const t = await this.photoTracer.tracer.catch((e: unknown) => ((this.photoTracer = null), Promise.reject(e)));
       if (t.lost) return (this.photoTracer = this.staged = null), Promise.reject(new Error('The graphics card is busy with something else. Try once more.'));
       return t;
     };
@@ -419,7 +424,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       // (exposure 1 = a white card under the lamps and the room shows as white; the camera gives it a little less, or white paper would have no light and dark)
       const white = lamps.white / (1 - ROOM_SHARE);
       const sheets = await heavy('sheets', { meshes: rt.meshes, flags: sheetFlags(rt.materials) }, on?.signal);
-      const t = await tracer(), todo = t.pictures(rt.textures);
+      const t = await tracer(needsOf(rt.materials)), todo = t.pictures(rt.textures);
       const pictures = await this.gently(todo, breathe); // (to the end: they are on the graphics card)
       if (on?.signal?.aborted) return pictures.atlas.destroy(), Promise.reject(givenUp());
       this.staged = null;
@@ -428,6 +433,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     } else (await tracer()).setView(view, width, height, own.camera);
     const t = await tracer();
     t.bright = angle.bright;
+    t.sensor = small || angle.clean ? 0 : 1; // (made smaller, the grain of a photo is gone)
     return develop(t, samples, on);
   }
 
@@ -670,7 +676,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     if (this.pic) this.kit.gl.deleteTexture(this.pic.pic.tex);
     this.pic = null;
     this.tracer?.dispose();
-    void this.photoTracer?.then((t) => t.dispose(), () => undefined);
+    void this.photoTracer?.tracer.then((t) => t.dispose(), () => undefined);
     this.tracer = null;
     this.films.dispose();
     super.dispose();

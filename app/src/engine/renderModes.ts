@@ -98,6 +98,8 @@ export interface EngineRenderer {
   missedFullPiece?: boolean;
   pieceWait?(): Promise<void> | null;
   pieceStandIn?(): boolean;
+  /** The card is about to be crumpled: compile what draws its creases, without holding up the page. */
+  creasesSoon?(): Promise<unknown>;
   /** Progressive modes: true = draw another frame of the same scene (asked after every present). A mode whose picture arrives
    *  later (backend) returns false and calls host.requestRender() when it does. */
   wantsFrame?(): boolean;

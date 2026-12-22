@@ -27,16 +27,17 @@ import { cameraFor, resolvePrintMode } from '../../render/Renderer';
 import { imperfections } from '../../render/imperfections';
 import { hash01 } from '../../render/util';
 import { thicknessFor } from '../../render/thickness';
+import { cardSheet, type CardSheet } from '../../sheet/card';
 import { hashSeed } from '../../util/random';
 import { finish } from '../../util/steps';
 import type { CreaseEdge } from '../../crumple/edge';
 import { creaseHeights, type CreaseHeights } from '../../crumple/heights';
-import { bendRadiusMm, drape, GAP_MM, makeGrid, sampleGrid, soften, stamp, supportUnder, type Grid } from './heightfield';
+import { bendRadiusMm, drape, GAP_MM, makeGrid, sampleGrid, smoothed, soften, stamp, supportUnder, type Grid } from './heightfield';
 import { glueSolids, isSolidGlue, raiseGround, type GlueSite } from './glue';
 import { craftSolids, raiseOnCraft, type CraftSite } from './craft';
 import { prisms, type Block } from './solids';
-import { cleanRings, clipRing, triangulateSheet, type Tri2D } from './triangulate';
-import type { PhotoShape } from './photo';
+import { cleanRings, clipRing, triangulateSteps, type Tri2D } from './triangulate';
+import type { PhotoShape, Tear } from './photo';
 import type { AreaLight3D, Decal, Ink3D, Mesh3D, Scene3D, Sheet3D, SheetMaterial, Solid3D } from './types';
 
 /** Height (mm) of a fully lifted corner (fields.A = 1), as the standard renderer lights it. */
@@ -121,7 +122,9 @@ interface SheetSpec {
   uvScale: [number, number];
   /** Grain direction in sheet mm (radians). */
   grain: number;
-  thickness: (edgeMm: number) => number;
+  /** At so far from the edge, and at sheet mm (a torn edge in a final picture is another one at every spot). */
+  thickness: (edgeMm: number, u?: number, v?: number) => number;
+  tear?: Tear;
   /** How it bends: PaperType.stiffness; height (mm) and length of its slow wave; extra height at sheet mm. */
   stiffness: number;
   wave: number;
@@ -187,8 +190,8 @@ function sheetMesh(tri: Tri2D, s: SheetSpec, bottom: Grid | number): Mesh3D {
     const X = F.a * u + F.c * v + F.e, Y = F.b * u + F.d * v + F.f;
     const d = onRim[i] ? 0 : Math.max(0, s.edge(u, v));
     const z = zAt(X, Y);
-    position.set([X + F.a * inX[i] + F.c * inY[i], Y + F.b * inX[i] + F.d * inY[i], z + s.thickness(d)], 3 * i);
-    position.set([X, Y, z], 3 * (n + i));
+    position.set([X + F.a * inX[i] + F.c * inY[i], Y + F.b * inX[i] + F.d * inY[i], z + s.thickness(d, u, v)], 3 * i);
+    position.set([X, Y, s.tear ? z + s.thickness(100) * s.tear.hollow(u, v) : z], 3 * (n + i));
     let gx = 0, gy = 0;
     if (typeof bottom !== 'number') {
       gx = (zAt(X + H, Y) - zAt(X - H, Y)) / (2 * H);
@@ -196,7 +199,12 @@ function sheetMesh(tri: Tri2D, s: SheetSpec, bottom: Grid | number): Mesh3D {
     }
     let l = 1 / Math.hypot(gx, gy, 1);
     normal.set([gx * l, gy * l, -l], 3 * (n + i));
-    if (taper) {
+    if (s.tear) {
+      const h = 0.05, t = s.thickness(100), tu = (t * (s.tear.share(u + h, v) - s.tear.share(u - h, v))) / (2 * h), tv = (t * (s.tear.share(u, v + h) - s.tear.share(u, v - h))) / (2 * h);
+      gx += F.a * tu + F.c * tv;
+      gy += F.b * tu + F.d * tv;
+      l = 1 / Math.hypot(gx, gy, 1);
+    } else if (taper) {
       // the torn bevel tilts the face: slope of the thickness along the way in from the edge
       const gu = (s.edge(u + H, v) - s.edge(u - H, v)) / (2 * H), gv = (s.edge(u, v + H) - s.edge(u, v - H)) / (2 * H);
       const st = (s.thickness(d + H) - s.thickness(Math.max(0, d - H))) / (d < H ? H + d : 2 * H);
@@ -293,13 +301,27 @@ export interface SceneOptions {
   light?: LightInfo;
   /** For a final picture: sheets with a life of their own, on a finer lattice. */
   photo?: PhotoShape;
+  /** The card itself dead flat: for whoever bends it afterwards (the folded card, the pop-up). */
+  flat?: boolean;
 }
+
+/** The card's sheet (sheet/card.ts) is asked for its height this far apart, mm: its narrowest fold is some 13 mm wide. */
+const SHEET_STEP_MM = 2;
 
 export class SceneBuilder {
   private crease: CreaseHeights | null = null;
   private photo: PhotoShape | null = null;
   /** Strips of tape still to come (photo): what they go over is held down. */
   private strips: Strip[] = [];
+  /** The card's own bend as a part of every mesh key; '' = flat. */
+  private lies = '';
+  private sheetAt: { key: string; z: (x: number, y: number) => number } | null = null;
+  /** Height of the card's sheet at world x, y. */
+  private bendOf(s: CardSheet): (x: number, y: number) => number {
+    if (this.sheetAt?.key !== s.key) this.sheetAt = { key: s.key, z: smoothed((x, y) => s.sheet.height(x, -y), 0, -s.sheet.h, s.sheet.w, 0, SHEET_STEP_MM) };
+    const { z } = this.sheetAt;
+    return (x, y) => Math.max(0, z(x, y));
+  }
   private tris = new Map<string, Cached<Tri2D | null>>();
   private meshes = new Map<string, Cached<{ mesh: Mesh3D; top: Grid | null; pads?: Solid3D['mesh'] | null }>>();
   /** What the last build did (tests, status). */
@@ -327,14 +349,21 @@ export class SceneBuilder {
     return finish(this.buildSteps(input, opts));
   }
 
-  /** The bare card's own heights on the ground lattice (photo: fine, and slow to work out). */
+  /** The bare card's own heights on the ground lattice, as if it went on beyond its edge (slow to work out). */
   private bare: { key: string; z: Float32Array } | null = null;
 
   /** Lets the caller go on, and finds the builder as it was left: another card may have been built in between. */
   private *pause(): Generator<void, void> {
-    const { crease, photo, strips, bare } = this;
+    const { crease, photo, strips, bare, lies } = this;
     yield;
-    Object.assign(this, { crease, photo, strips, bare });
+    Object.assign(this, { crease, photo, strips, bare, lies });
+  }
+  private *inParts<T>(work: Generator<void, T>): Generator<void, T> {
+    for (;;) {
+      const r = work.next();
+      if (r.done) return r.value;
+      yield* this.pause();
+    }
   }
 
   /** build() in small parts, for a page that has to answer in between. The same scene. */
@@ -351,22 +380,27 @@ export class SceneBuilder {
     const crease = (this.crease = creaseHeights(project));
     const lies = opts.photo?.bow(project, W, H), photo = (this.photo = opts.photo ? { ...opts.photo, key: `${opts.photo.key}|${lies!.key}` } : null);
     this.strips = photo ? stripsOf(input, ppm) : [];
-    const flat = lies?.z ?? cardBow(project.id, W, H, cardPaper.stiffness);
+    // (one sheet in every render mode: sheet/card.ts; crumpled, or never handled: none)
+    const sheet = lies || opts.flat ? null : cardSheet(project);
+    this.lies = sheet?.key ?? '';
+    const flat = lies?.z ?? (sheet ? this.bendOf(sheet) : () => 0);
     const bow = crease ? (x: number, y: number) => flat(x, y) + crease.at(x, -y) : flat;
     const ground = makeGrid(-2, -H - 2, W + 2, 2, 0, photo?.cellMm);
     const inCard = (x: number, y: number) => x >= -1e-6 && x <= W + 1e-6 && y <= 1e-6 && y >= -H - 1e-6;
-    const bareKey = [project.id, W, H, cardPaper.stiffness, cardThick, crease?.key, photo?.key, ground.cell].join('|');
-    if (photo && this.bare?.key === bareKey) ground.z.set(this.bare.z);
-    else for (let j = 0; j < ground.h; j++) {
-      if (photo && j % 64 === 63) yield* this.pause();
+    const bareKey = [project.id, W, H, cardPaper.stiffness, cardThick, crease?.key, photo?.key, this.lies, ground.cell].join('|');
+    const known = this.bare?.key === bareKey ? this.bare.z : null, z = known ?? new Float32Array(ground.z.length);
+    for (let j = 0; j < ground.h; j++) {
+      if (photo && !known && j % 64 === 63) yield* this.pause();
       for (let i = 0; i < ground.w; i++) {
-        const x = ground.x0 + i * ground.cell, y = ground.y0 + j * ground.cell;
-        if (inCard(x, y)) ground.z[j * ground.w + i] = cardThick + bow(x, y);
+        const k = j * ground.w + i, x = ground.x0 + i * ground.cell, y = ground.y0 + j * ground.cell;
+        if (!known) z[k] = cardThick + bow(x, y);
+        // (beside it lies the table; the bend itself goes on, for what reaches over the edge)
+        if (inCard(x, y)) ground.z[k] = z[k];
       }
     }
-    if (photo && this.bare?.key !== bareKey) this.bare = { key: bareKey, z: ground.z.slice() };
+    if (!known) this.bare = { key: bareKey, z };
     const used = new Set<string>();
-    const sheets: Sheet3D[] = [this.cardSheet(input, W, H, cardThick, bow, used, lies?.outline)];
+    const sheets: Sheet3D[] = [yield* this.cardSheet(input, W, H, cardThick, bow, used, lies?.outline)];
     yield* this.pause();
     const solids: Solid3D[] = [];
     /** World boxes of what is placed, for "what lies under this piece" in the mesh keys. */
@@ -401,7 +435,7 @@ export class SceneBuilder {
             input, what, photo: !!photo, rl, piece, mmPer: Math.sqrt(F.sx * F.sy), widthMm: W, heightMm: H,
             toWorld: (x, y) => [F.a * x * F.sx - F.c * y * F.sy + F.e, F.b * x * F.sx - F.d * y * F.sy + F.f],
             ground: (X, Y) => sampleGrid(ground, X, Y),
-            version: String(hashSeed(F.a, F.b, F.c, F.d, F.e, F.f, F.sx, F.sy, cardThick, project.id, W, H, ...(crease ? [crease.key] : []), ...placed.map((p) => p.version))),
+            version: String(hashSeed(F.a, F.b, F.c, F.d, F.e, F.f, F.sx, F.sy, cardThick, project.id, W, H, this.lies, ...(crease ? [crease.key] : []), ...placed.map((p) => p.version))),
           } satisfies GlueSite);
           // (made between two sheets: over all before it, under all after it)
           solids.push(...made.map((s) => ({ ...s, above: sheets.length })));
@@ -413,7 +447,7 @@ export class SceneBuilder {
           const site: CraftSite = {
             layer: rl.layer, sprite: s, spriteVersion: rl.built.version, at: [F.a * F.sx, F.b * F.sx, -F.c * F.sy, -F.d * F.sy, F.e, F.f],
             ground: (X, Y) => sampleGrid(ground, X, Y),
-            version: String(hashSeed(cardThick, project.id, W, H, ...(crease ? [crease.key] : []), ...placed.filter((p) => p.x0 < cx + far && cx - far < p.x1 && p.y0 < cy + far && cy - far < p.y1).map((p) => p.version))),
+            version: String(hashSeed(cardThick, project.id, W, H, this.lies, ...(crease ? [crease.key] : []), ...placed.filter((p) => p.x0 < cx + far && cx - far < p.x1 && p.y0 < cy + far && cy - far < p.y1).map((p) => p.version))),
           };
           const made = craftSolids(site);
           if (made.length) {
@@ -432,7 +466,7 @@ export class SceneBuilder {
           if (!box || box.x1 <= 0 || box.y0 >= 0 || box.x0 >= W || box.y1 <= -H) continue;
           const under = placed.filter((p) => p.x0 < box.x1 && box.x0 < p.x1 && p.y0 < box.y1 && box.y0 < p.y1).map((p) => p.version);
           const raise = spec.kind === 'paper' ? rl.elevationMm + (piece?.elevationMm ?? 0) : 0;
-          const key = [spec.outlineKey, F.a, F.b, F.c, F.d, F.e, F.f, raise, spec.thickness(100), cardThick, project.id, cardPaper.stiffness, W, H, ...under, ...(crease ? [crease.key, crease.creased(rl.layer)] : []), ...(photo ? [photo.key, ...(piece ? this.strips.map((s) => s.key) : [])] : [])].join('|');
+          const key = [spec.outlineKey, F.a, F.b, F.c, F.d, F.e, F.f, raise, spec.thickness(100), cardThick, project.id, cardPaper.stiffness, W, H, this.lies, ...under, ...(crease ? [crease.key, crease.creased(rl.layer)] : []), ...(photo ? [photo.key, ...(piece ? this.strips.map((s) => s.key) : [])] : [])].join('|');
           used.add(spec.id);
           let hit = this.meshes.get(spec.id);
           if (!hit || hit.key !== key) {
@@ -500,19 +534,19 @@ export class SceneBuilder {
     };
   }
 
-  private triFor(spec: SheetSpec): Tri2D | null {
+  private *triFor(spec: SheetSpec): Generator<void, Tri2D | null> {
     // (a final picture has finer ones of the same outline)
     const hit = this.tris.get(spec.id), key = `${spec.outlineKey}${this.photo ? `|${this.photo.key}` : ''}`;
     if (hit && hit.key === key) return hit.value;
     this.stats.triangulated++;
-    const value = triangulateSheet(cleanRings(spec.rings, OUTLINE_EPS_MM), spec.spacing, spec.edge, this.photo && (spec.kind === 'paper' || spec.kind === 'flap') ? this.photo.rimMm : 0);
+    const value = yield* this.inParts(triangulateSteps(cleanRings(spec.rings, OUTLINE_EPS_MM), spec.spacing, spec.edge, this.photo && (spec.kind === 'paper' || spec.kind === 'flap') ? this.photo.rimMm : 0, spec.tear && { mm: spec.tear.fineMm, at: spec.tear.fine }));
     this.tris.set(spec.id, { key, value });
     return value;
   }
 
   /** Lays one sheet on what is there; `top` = its upper face on the ground lattice. */
   private *layDown(spec: SheetSpec, raise: number, ground: Grid, box: { x0: number; y0: number; x1: number; y1: number }, creased = false): Generator<void, { mesh: Mesh3D; top: Grid; pads: Solid3D['mesh'] | null } | null> {
-    const tri = this.triFor(spec);
+    const tri = yield* this.triFor(spec);
     if (!tri) return null;
     yield* this.pause();
     this.stats.meshed++;
@@ -521,12 +555,13 @@ export class SceneBuilder {
     yield* this.pause();
     const raised = raise >= RAISED_MM;
     // held up on pads it stays as flat as the highest thing under it asks for; glued down it follows
-    // (photo: glued paper follows the long bend of the card. Laid over the bent card itself, drape() would round every edge down to the lowest
+    // (glued paper follows the long bend of the card. Laid over the bent card itself, drape() would round every edge down to the lowest
     // spot under the piece and lift it again too far: thin tips stood half a millimetre up)
-    const bent = this.photo && !this.crease && this.bare ? new Float32Array(support.z.length) : null;
+    const bent = (this.photo || this.lies) && !this.crease && this.bare ? new Float32Array(support.z.length) : null;
     if (bent) {
-      const bare = { ...ground, z: this.bare!.z };
-      for (let j = 0; j < support.h; j++) for (let i = 0; i < support.w; i++) bent[j * support.w + i] = sampleGrid(bare, support.x0 + i * support.cell, support.y0 + j * support.cell);
+      // (the support is a cut out of the ground's own lattice)
+      const { z } = this.bare!, i0 = Math.round((support.x0 - ground.x0) / ground.cell), j0 = Math.round((support.y0 - ground.y0) / ground.cell);
+      for (let j = 0; j < support.h; j++) for (let i = 0; i < support.w; i++) bent[j * support.w + i] = z[Math.min(ground.h - 1, j0 + j) * ground.w + Math.min(ground.w - 1, i0 + i)];
     }
     const b = drape(bent ? { ...support, z: support.z.map((z, i) => z - bent[i]) } : support, creased ? CREASED_MM : raised ? 4000 : bendRadiusMm(spec.stiffness), spec.spacing * 0.5);
     if (bent) for (let i = 0; i < bent.length; i++) b.z[i] += bent[i];
@@ -569,7 +604,7 @@ export class SceneBuilder {
     for (let j = 0; j < b.h; j++)
       for (let i = 0; i < b.w; i++) {
         const [u, v] = toSheet(F, b.x0 + i * b.cell, b.y0 + j * b.cell);
-        top.z[j * b.w + i] = b.z[j * b.w + i] + spec.thickness(Math.max(0, spec.edge(u, v)));
+        top.z[j * b.w + i] = b.z[j * b.w + i] + spec.thickness(Math.max(0, spec.edge(u, v)), u, v);
       }
     // each pad stands on the highest paper under it and ends a hair below the sheet
     const blocks: Block[] = [];
@@ -588,7 +623,7 @@ export class SceneBuilder {
     return { mesh, top, pads: blocks.length ? prisms(blocks) : null };
   }
 
-  private cardSheet(input: RenderInput, W: number, H: number, thick: number, bow: (x: number, y: number) => number, used: Set<string>, outline?: Ring): Sheet3D {
+  private *cardSheet(input: RenderInput, W: number, H: number, thick: number, bow: (x: number, y: number) => number, used: Set<string>, outline?: Ring): Generator<void, Sheet3D> {
     const { project } = input;
     const bg = project.background;
     const paper = getPaperType(bg.paper.type);
@@ -597,8 +632,8 @@ export class SceneBuilder {
       frame: { sx: 1, sy: 1, a: 1, b: 0, c: 0, d: 1, e: 0, f: 0, mirrored: false },
       // (fire and creases make an outline of their own)
       rings: outline && !project.burn && !this.crease ? [outline] : cardRings(project, W, H),
-      outlineKey: `card|${W}|${H}${this.crease ? '|creased' : ''}${project.burn ? `|${hashSeed(project.burn.data)}` : ''}`,
-      spacing: this.crease ? 1.3 : this.photo ? 2 : 6,
+      outlineKey: `card|${W}|${H}${this.crease ? '|creased' : this.lies ? '|bent' : ''}${project.burn ? `|${hashSeed(project.burn.data)}` : ''}`,
+      spacing: this.crease ? 1.3 : this.photo ? 2 : this.lies ? 3 : 6,
       edge: (u, v) => Math.min(u, W - u, -v, H + v),
       uvScale: [1 / W, 1 / H],
       // the card's machine direction runs along its long side
@@ -607,13 +642,13 @@ export class SceneBuilder {
       stiffness: 1, wave: 0, waveLength: 40, waveSeed: 0, raster: false, bevel: Math.min(0.12, 0.25 * thick), decal: null,
     };
     used.add('card');
-    const key = `${spec.outlineKey}|${thick}|${project.id}|${paper.stiffness}${this.crease ? `|${this.crease.key}` : ''}${this.photo ? `|${this.photo.key}` : ''}`;
+    const key = `${spec.outlineKey}|${thick}|${project.id}|${paper.stiffness}|${this.lies}${this.crease ? `|${this.crease.key}` : ''}${this.photo ? `|${this.photo.key}` : ''}`;
     let hit = this.meshes.get('card');
     if (!hit || hit.key !== key) {
       this.stats.meshed++;
-      const under = makeGrid(0, -H, W, 0, 0, this.crease || this.photo ? 0.5 : 2);
+      const under = makeGrid(0, -H, W, 0, 0, this.crease || this.photo ? 0.5 : this.lies ? 1 : 2);
       for (let j = 0; j < under.h; j++) for (let i = 0; i < under.w; i++) under.z[j * under.w + i] = bow(i * under.cell, -H + j * under.cell);
-      hit = { key, value: { mesh: sheetMesh(this.triFor(spec)!, spec, under), top: null } };
+      hit = { key, value: { mesh: sheetMesh((yield* this.triFor(spec))!, spec, under), top: null } };
       this.meshes.set('card', hit);
     }
     const img = input.backgroundImage;
@@ -661,7 +696,7 @@ export class SceneBuilder {
       spec.outlineKey += '|creased';
     }
     const paper = getPaperType(background.paper.type);
-    const key = [spec.outlineKey, background.paper.thicknessMm ?? paper.thicknessMm, input.project.id, paper.stiffness, W, H, ...(this.crease ? [this.crease.key] : []), ...(this.photo ? [this.photo.key] : [])].join('|');
+    const key = [spec.outlineKey, background.paper.thicknessMm ?? paper.thicknessMm, input.project.id, paper.stiffness, W, H, this.lies, ...(this.crease ? [this.crease.key] : []), ...(this.photo ? [this.photo.key] : [])].join('|');
     let hit = this.meshes.get(PEELS_ID);
     if (!hit || hit.key !== key) {
       // (it is the card's own face: on creased paper it goes down into every crease, under the pieces)
@@ -689,7 +724,8 @@ export class SceneBuilder {
     const torn = look.cut.tool === 'torn';
     const band = torn ? tornBand(paper) : 0;
     // torn paper thins out towards the edge: fibres pull out of the sheet instead of ending in a wall
-    const thickness = torn ? (d: number) => thick * (0.22 + 0.78 * smooth(0, band, d)) : this.photo ? (d: number) => thick * this.photo!.rim(look.cut.skill, d) : () => thick;
+    const tear = torn && this.photo ? this.photo.tear((ch, u, v) => fieldAt(piece, ch, u / F.sx, -v / F.sy), Math.sqrt(F.sx * F.sy), hashSeed(piece.seed, piece.key, 'tear')) : undefined;
+    const thickness = tear ? (_: number, u?: number, v?: number) => (u === undefined ? thick : thick * tear.share(u, v!)) : torn ? (d: number) => thick * (0.22 + 0.78 * smooth(0, band, d)) : this.photo ? (d: number) => thick * this.photo!.rim(look.cut.skill, d) : () => thick;
     const mm = Math.sqrt(F.sx * F.sy);
     const toMm = (r: readonly (readonly number[])[], ox: number, oy: number): Ring => r.map(([x, y]) => [(x - ox) * F.sx, -(y - oy) * F.sy]);
     const id = `${rl.layer.id}/${piece.key}`;
@@ -706,7 +742,7 @@ export class SceneBuilder {
       // a blade or a tear never leaves a square wall: scissors squeeze it, about a third of the thickness
       bevel: torn ? 0 : Math.min(0.1, 0.45 * thick),
     };
-    const base = { ...bends, layerId: rl.layer.id, piece, frame: F, uvScale: [1 / (piece.width * F.sx), 1 / (piece.height * F.sy)] as [number, number], grain, thickness, spacing };
+    const base = { ...bends, layerId: rl.layer.id, piece, frame: F, uvScale: [1 / (piece.width * F.sx), 1 / (piece.height * F.sy)] as [number, number], grain, thickness, tear, spacing };
     // the card's edge trims what hangs over it
     let rings = piece.rings.filter((r) => r.length > 2).map((r) => toMm(r, piece.x, piece.y));
     const { clipped, key: clipKey } = trim(rings, F, W, H);
@@ -722,7 +758,7 @@ export class SceneBuilder {
     if (look.paper.clearFilm) {
       // see-through film, ink and air bubbles under it: a picture on a real sheet with the outline of the sticker
       const spec: SheetSpec = {
-        ...base, id, kind: 'paper', rings, outlineKey: shape, edge, thickness: () => STICKER_MM, stiffness: 0.12, wave: 0.02, bevel: 0,
+        ...base, id, kind: 'paper', rings, outlineKey: shape, edge, thickness: () => STICKER_MM, tear: undefined, stiffness: 0.12, wave: 0.02, bevel: 0,
         decal: { what: 'flat', rect: [0, 0, 1, 1], opacity: rl.layer.opacity ?? 1 },
       };
       const b = worldBox(spec);
@@ -866,23 +902,6 @@ function looseUnder(strips: readonly Strip[], X: number, Y: number): number {
     k = Math.min(k, 0.1 + 0.9 * smooth(-0.5, 7, Math.hypot(Math.max(0, Math.abs(u) - s.hu), Math.max(0, Math.abs(v) - s.hv))));
   }
   return k;
-}
-
-/**
- * A card never lies quite flat: it bows by some tenths of a millimetre along one direction and twists a little, which is what makes the
- * tone of a real one drift from side to side (ref 08 kids-cutout-collage-flowers). Never below the table.
- */
-export function cardBow(id: string, W: number, H: number, stiffness: number): (x: number, y: number) => number {
-  const mm = 0.35 + 0.5 * (1 - stiffness);
-  const dir = Math.PI * hash01(id, 'bow'), up = hash01(id, 'bow-up') < 0.5;
-  const twist = 0.5 * (hash01(id, 'bow-twist') - 0.5);
-  const c = Math.cos(dir), s = Math.sin(dir), R = 0.5 * Math.hypot(W, H);
-  return (x, y) => {
-    const u = (x - W / 2) / R, v = (y + H / 2) / R;
-    const p = u * c + v * s;
-    // (edges up or middle up; the twist adds 0 .. mm / 4)
-    return mm * ((up ? p * p : 1 - p * p) + twist * (u * v + (twist > 0 ? 0.5 : -0.5)));
-  };
 }
 
 /** An ink piece on each of `sheets` it reaches. `m`: its texels -> canvas px. */
