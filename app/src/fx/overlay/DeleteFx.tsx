@@ -5,7 +5,9 @@
 import { useEffect, useRef } from 'react';
 import { useStore } from '../../state/store';
 import { prefersReducedMotion } from '../../ui/kit/useExit';
+import { installArrivals } from '../arriveDirector';
 import { installDirector } from '../director';
+import { Arrivals } from './arrivals';
 import { Mood } from '../mood';
 import { watchMood } from '../moodWatch';
 import { engineHost } from './host';
@@ -22,5 +24,28 @@ export function DeleteFx() {
     const stops = [installDirector(useStore, { stage, mood, now, reducedMotion: prefersReducedMotion }), watchMood(mood, now), () => stage.dispose()];
     return () => stops.forEach((f) => f());
   }, []);
-  return <canvas ref={ref} width={1} height={1} aria-hidden="true" data-testid="delete-fx" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'none', pointerEvents: 'none' }} />;
+  return (
+    <>
+      <canvas ref={ref} width={1} height={1} aria-hidden="true" data-testid="delete-fx" style={OVER} />
+      <PlaceFx />
+    </>
+  );
+}
+
+const OVER = { position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'none', pointerEvents: 'none' } as const;
+
+/** New pieces coming down and carried ones lifting (fx/arriveMotion.ts), on a canvas of their own. */
+function PlaceFx() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas?.getContext('2d')) return;
+    const stage = new Arrivals(canvas, engineHost(() => canvas.parentElement?.querySelector<HTMLCanvasElement>('.viewport-canvas') ?? null));
+    const off = installArrivals(useStore, stage, prefersReducedMotion);
+    return () => {
+      off();
+      stage.finish();
+    };
+  }, []);
+  return <canvas ref={ref} width={1} height={1} aria-hidden="true" data-testid="place-fx" style={OVER} />;
 }
