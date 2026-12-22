@@ -7,7 +7,7 @@ import { luminance, type RtCamera, type RtScene, type V3 } from '../../scene';
 import { PARAMS_BYTES, traceWgsl } from '../../shaders';
 import { aim, ANGLES } from '../camera';
 import { aboutTime, guessMs, pictureSize } from '../job';
-import { aliasTable, FALL_OFF, fallOff, flatOf, glow, keptWarmth, lowered, makeSky, placeLamps, ROOM_SHARE, SHAPE, SKY_CELLS, skyFlat } from '../light';
+import { aliasTable, FALL_OFF, FALL_OFF_OTHER, fallOff, flatOf, glow, keptWarmth, lowered, makeSky, placeLamps, ROOM_SHARE, SHAPE, SKY_CELLS, skyFlat } from '../light';
 import { footprint, layTable, tiles, type Patch } from '../table';
 import { PHOTO_PRESENT_WGSL } from '../wgsl';
 
@@ -90,6 +90,12 @@ describe('the lamps', () => {
       expect(el).toBeGreaterThan(8);
       expect(el).toBeLessThan(32);
       expect(fallOff(k, mid)).toBeLessThan(FALL_OFF + 0.005);
+    }
+  });
+  it('lamps, candles and a fire stand far enough away as well', () => {
+    for (const id of ['warm-evening', 'candlelight', 'cosy-fireside']) {
+      const mid: V3 = [74, 105, 0.3];
+      expect(fallOff(placeLamps(rigOf(id), mid).lamps[0], mid)).toBeLessThan(FALL_OFF_OTHER + 0.005);
     }
   });
   it('a high lamp comes down, a low one stays', () => {

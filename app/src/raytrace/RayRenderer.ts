@@ -33,7 +33,7 @@ import { aim, ANGLES, type PhotoAngle } from './photo/camera';
 import { breathe, givenUp, heavy, painted } from './photo/heavy';
 import { needsOf, needsOfCard, type Need } from './photo/needs';
 import { takeTracer, tracerFor } from './photo/ready';
-import { keptWarmth, makeSky, placeLamps, ROOM_SHARE, roomYaw } from './photo/light';
+import { exposureOf, keptWarmth, makeSky, placeLamps, ROOM_SHARE, roomYaw } from './photo/light';
 import { tapePrograms } from './photo/programs';
 import { footprint, layTable, onMat, paintTable, tablePrograms, tiles } from './photo/table';
 import { layTilted, paintMat, paintTilted, TABLE_PROGRAM, type Tilted } from './table';
@@ -437,7 +437,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       await rest();
       const sky = makeSky(room.data, room.size, lamps.white);
       // (exposure 1 = a white card under the lamps and the room shows as white; the camera gives it a little less, or white paper would have no light and dark)
-      const white = lamps.white / (1 - ROOM_SHARE);
+      const white = lamps.white / (1 - ROOM_SHARE) / exposureOf(lamps.key, input.project);
       const sheets = await heavy('sheets', { meshes: rt.meshes, flags: sheetFlags(rt.materials) }, on?.signal);
       const t = await tracer(needsOf(rt.materials)), todo = t.pictures(rt.textures);
       const pictures = await this.gently(todo, breathe); // (to the end: they are on the graphics card)
