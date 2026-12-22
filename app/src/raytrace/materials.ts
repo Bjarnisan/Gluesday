@@ -66,7 +66,7 @@ function faceTexture(s: Sheet3D, pbr: PaperPbr, photo = false, shade = 1): RtTex
   if (!m.albedo) return null;
   const silhouette = s.piece ? resolvePrintMode(s.piece.look.paper, m.paper) === 'silhouette' : false;
   const page = photo && !m.backUp ? backPage(m.paper, m.thicknessMm, s.piece ? [hash01(s.piece.seed, s.piece.key, 'x') * 400, hash01(s.piece.seed, s.piece.key, 'y') * 400] : [0, 0], s.piece?.look.paper.showThrough) : null;
-  const key = [s.materialVersion, m.mmPerTexel, m.tornBandMm, m.coreColor, m.backUp, silhouette, photo, page ? m.thicknessMm : 0, shade].join('|');
+  const key = [s.materialVersion, s.piece?.look.cut?.marginFill, m.mmPerTexel, m.tornBandMm, m.coreColor, m.backUp, silhouette, photo, page ? m.thicknessMm : 0, shade].join('|');
   const hit = faces.get(m.albedo);
   if (hit && hit.key === key) return hit.tex;
   const { width, height, data } = m.albedo;
@@ -77,11 +77,13 @@ function faceTexture(s: Sheet3D, pbr: PaperPbr, photo = false, shade = 1): RtTex
   const flat = silhouette || m.backUp;
   // a printed picture is what the ink lets through on this sheet's own colour, and black ink is never quite black
   const ink = !flat && pbr.print !== 'none' ? m.faceColor.map((c) => Uint8Array.from({ length: 256 }, (_, v) => enc(c * (pbr.inkFloor + (1 - pbr.inkFloor) * dec(v))))) : null;
+  // (alpha = the drawn shape. A tear wanders outside it, and with no margin fill the print goes on there: so does its ink)
+  const runs = s.piece?.look.cut?.marginFill === 'source' && !s.piece.look.paper.clearFilm;
   if (f || flat || ink || page || shade !== 1) {
     for (let i = 0; i < width * height; i++) {
       let r = flat ? plain[0] : data[4 * i], g = flat ? plain[1] : data[4 * i + 1], b = flat ? plain[2] : data[4 * i + 2];
-      if (ink && data[4 * i + 3] > 0) {
-        const k = data[4 * i + 3] / 255;
+      if (ink && (runs || data[4 * i + 3] > 0)) {
+        const k = runs ? 1 : data[4 * i + 3] / 255;
         r += (ink[0][r] - r) * k;
         g += (ink[1][g] - g) * k;
         b += (ink[2][b] - b) * k;
@@ -92,11 +94,11 @@ function faceTexture(s: Sheet3D, pbr: PaperPbr, photo = false, shade = 1): RtTex
       }
       let bare = 0;
       if (f) {
-        if (photo && m.tornBandMm > 0) {
-          // (the second line rides in G, below 0: build/rasterize.ts)
+        if (m.tornBandMm > 0 && (photo || f[4 * i + 1] < -0.5)) {
+          // (the second line rides in G, below 0: build/rasterize.ts. The same band in the view and in the photo)
           if (f[4 * i + 1] < -0.5) {
             const c: V3 = [dec(r), dec(g), dec(b)];
-            bare = tornBand(c, m.coreColor, f[4 * i] * m.mmPerTexel, (f[4 * i + 1] + TORN_LINE_BIAS) * m.mmPerTexel, Math.min(1, Math.max(0, -f[4 * i + 2])), !ink);
+            bare = tornBand(c, m.coreColor, f[4 * i] * m.mmPerTexel, (f[4 * i + 1] + TORN_LINE_BIAS) * m.mmPerTexel, Math.min(1, Math.max(0, -f[4 * i + 2])), !ink) * (photo ? 1 : 0);
             r = enc(c[0]); g = enc(c[1]); b = enc(c[2]);
           }
         } else if (m.tornBandMm > 0) {

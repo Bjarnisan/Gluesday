@@ -38,6 +38,8 @@ export interface PhotoJob {
   phase: 'closed' | 'opening' | 'ready' | 'taking' | 'done' | 'failed';
   angle: string;
   quality: QualityId;
+  /** "Things on the table" (things/): off unless asked for. */
+  things: boolean;
   /** Small pictures of the ready angles, as they come. */
   previews: Record<string, PixelImage>;
   /** What stands in for them until then: the card as the program draws it, seen from there (sketch.ts). */
@@ -51,7 +53,7 @@ export interface PhotoJob {
   speed: number | null;
 }
 
-export const usePhoto = create<PhotoJob>(() => ({ phase: 'closed', angle: ANGLES[0].id, quality: 'good', previews: {}, sketches: {}, picture: null, progress: { share: 0, leftMs: null }, note: null, speed: null }));
+export const usePhoto = create<PhotoJob>(() => ({ phase: 'closed', angle: ANGLES[0].id, quality: 'good', things: false, previews: {}, sketches: {}, picture: null, progress: { share: 0, leftMs: null }, note: null, speed: null }));
 const set = usePhoto.setState, get = usePhoto.getState;
 
 let card: Project | null = null;
@@ -79,8 +81,8 @@ export async function openPhoto(project: Project): Promise<void> {
   watched = true;
   if (get().phase === 'taking' || get().phase === 'done' || get().phase === 'opening') return;
   try {
-    const kept = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { angle?: string; quality?: string } | null;
-    if (kept) set({ angle: ANGLES.find((a) => a.id === kept.angle)?.id ?? ANGLES[0].id, quality: QUALITIES.find((q) => q.id === kept.quality)?.id ?? 'good' });
+    const kept = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { angle?: string; quality?: string; things?: boolean } | null;
+    if (kept) set({ angle: ANGLES.find((a) => a.id === kept.angle)?.id ?? ANGLES[0].id, quality: QUALITIES.find((q) => q.id === kept.quality)?.id ?? 'good', things: kept.things === true });
   } catch {
     /* storage blocked: the first ones */
   }
@@ -155,7 +157,8 @@ async function lookAround(): Promise<void> {
       for (const a of [...ANGLES].sort((x, y) => Number(y.id === first) - Number(x.id === first))) {
         if (get().previews[a.id]) continue;
         const size = pictureSize(a, ...cardMm(p), PREVIEW.long);
-        const px = await s.take(a, { ...size, samples: PREVIEW.samples }, { signal, progress: measure });
+        const things = get().things, px = await s.take(a, { ...size, samples: PREVIEW.samples, things }, { signal, progress: measure });
+        if (things !== get().things) return;
         set((o) => ({ previews: { ...o.previews, [a.id]: px } }));
       }
     });
@@ -166,7 +169,7 @@ async function lookAround(): Promise<void> {
 
 const remember = (): void => {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ angle: get().angle, quality: get().quality }));
+    localStorage.setItem(KEY, JSON.stringify({ angle: get().angle, quality: get().quality, things: get().things }));
   } catch {
     /* storage blocked */
   }
@@ -183,6 +186,12 @@ export function chooseQuality(quality: QualityId): void {
   remember();
 }
 
+export function chooseThings(things: boolean): void {
+  set({ things, previews: {} });
+  remember();
+  if (get().phase === 'ready') void lookAround();
+}
+
 export async function takePhoto(): Promise<void> {
   const s = studio, p = card;
   if (!s || !p || get().phase !== 'ready') return;
@@ -195,7 +204,7 @@ export async function takePhoto(): Promise<void> {
   const awake = await (navigator as { wakeLock?: { request(k: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock?.request('screen').catch(() => null);
   try {
     await only(async (signal) => {
-      const picture = await s.take(angle, { ...size, samples: q.samples }, {
+      const picture = await s.take(angle, { ...size, samples: q.samples, things: get().things }, {
         signal,
         enough: () => enough,
         progress: (o) => {
