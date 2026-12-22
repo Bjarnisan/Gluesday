@@ -25,7 +25,7 @@ export function edgeLookOf(s: Sheet3D): EdgeLook {
   const m = s.material, t = m.thicknessMm, fuzz = m.paper.edgeFuzz, seed = m.seed ^ 0x2e6b;
   // the card came from a machine; a folded-over flap was cut with its piece
   const mess = s.kind === 'card' ? 0.4 : messOf(s.piece?.look.cut.skill ?? 0.5), some = 0.35 + 0.65 * mess;
-  if (m.cut === 'torn') return { bulge: 0.01, rough: 0.05 + 0.1 * t, burr: 0.02, hairs: 28 + 10 * fuzz, hairMm: 0.03 + 0.04 * m.paper.tearFiberMm, hairMax: 0.36 * m.paper.tearFiberMm, hairR: 0.0045, band: 0.6 * m.tornBandMm, tear: tearLines(s), seed };
+  if (m.cut === 'torn') return { bulge: 0.01, rough: 0.05 + 0.1 * t, burr: 0.02, hairs: 60 + 20 * fuzz, hairMm: 0.04 + 0.035 * m.paper.tearFiberMm, hairMax: 0.3 * m.paper.tearFiberMm, hairR: 0.0038, band: 0.6 * m.tornBandMm, tear: tearLines(s), seed };
   const clean = m.cut === 'laser' || m.cut === 'clean' ? 0.35 : m.cut === 'knife' ? 0.55 : 1;
   return {
     bulge: 0.05 * t, rough: (0.006 + 0.09 * t) * some * clean, burr: Math.min(0.045, 0.012 + 0.11 * t) * some * clean,

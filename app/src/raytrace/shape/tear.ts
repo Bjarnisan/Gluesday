@@ -18,15 +18,13 @@ const smooth = (a: number, b: number, x: number): number => {
 };
 
 /** Mesh width on the band, mm. */
-const FINE_MM = 0.1;
+const FINE_MM = 0.07;
 /** Share of the sheet left at the end of the skin. */
-const STEP = 0.84;
-/** A sheet splits into about so many layers. */
-const PLIES = 5;
+const STEP = 0.82;
 
 /** Share of the sheet that is left `e` mm in from the outline on a band `gap` mm wide: a wide band runs out thin, a closed tear is nearly a wall. */
 export function wedge(gap: number, e: number): number {
-  const rim = 0.72 - 0.56 * smooth(0.03, 0.55, gap);
+  const rim = 0.74 - 0.5 * smooth(0.05, 1.3, gap);
   return rim + (STEP - rim) * Math.min(1, Math.max(0, e / Math.max(gap, 0.02))) ** 0.8;
 }
 
@@ -57,11 +55,10 @@ export function tearOf(field: (ch: number, u: number, v: number) => number, mm: 
       if (second > -0.5 || (second + TORN_LINE_BIAS) * mm > 1.5) return 1;
       const edge = field(0, u, v), b = bandAt(edge, second, field(2, u, v), mm);
       const e = Math.max(0, edge * mm);
-      // the sheet came apart in plies, each with a ragged end of its own, and lost fibres in clumps
-      const skew = 0.2 * fbm2D(u, v, seed, 0.8, 3), w = wedge(b.gap, e) + skew, ply = w * PLIES - 0.5, whole = Math.floor(ply);
-      const flat = (whole + 0.5 + smooth(0.3, 0.7, ply - whole)) / PLIES, rough = 0.09 * fbm2D(u, v, seed ^ 0x35, 0.24, 2);
+      // felt: bumps no wider than a few fibres, hardly anything larger
+      const felt = 0.05 * fbm2D(u, v, seed, 0.9, 2) + 0.13 * fbm2D(u, v, seed ^ 0x35, 0.15, 2);
       const skin = smooth(-0.07, 0.03, b.front);
-      const open = Math.min(0.93, Math.max(0.1, wedge(b.gap, e) + (0.3 * w + 0.7 * flat - wedge(b.gap, e) + rough) * smooth(0.04, 0.3, b.gap)));
+      const open = Math.min(0.93, Math.max(0.1, wedge(b.gap, e) + felt * smooth(0.03, 0.2, b.gap)));
       const shown = open + (1 - open) * skin;
       return b.back > 0 ? shown + (1 - lost(b.front) * sag(u, v, seed) - shown) * b.back : shown;
     },
