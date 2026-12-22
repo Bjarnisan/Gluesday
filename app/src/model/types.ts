@@ -286,7 +286,13 @@ export type ShapeKind =
   | 'candy-cane'
   | 'gift'
   | 'moon'
-  | 'polygon';
+  | 'polygon'
+  // paper-cut motifs: outlines in model/occasions.ts MOTIFS
+  | MotifKind;
+
+export type MotifKind =
+  | 'balloon' | 'cake' | 'flower' | 'leaf' | 'egg' | 'rabbit' | 'pumpkin' | 'bat' | 'sun' | 'cloud' | 'house'
+  | 'bird' | 'boat' | 'star-hole' | 'crescent' | 'lantern' | 'present' | 'diya' | 'mortarboard' | 'dreidel' | 'hanukkiah';
 
 /** A shape cut from (usually unprinted) coloured paper: South Park style building blocks. */
 export interface ShapeLayer extends LayerBase {

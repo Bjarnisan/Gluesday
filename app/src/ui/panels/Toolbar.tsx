@@ -11,7 +11,8 @@ import type { GlueTypeId, ShapeKind, TapeKind } from '../../model/types';
 import { getGlueType } from '../../model/glues';
 import { getStyle } from '../../model/styles';
 import { PAINTABLE_GLUES, TAPE_KINDS, tapeKindDef, useToolPrefs } from './toolPrefs';
-import { SHAPE_NAMES, SHAPE_TOOL_KINDS, ShapeGlyph } from './shapeIcons';
+import { SHAPE_NAMES, ShapeGlyph } from './shapeIcons';
+import { ShapePicker } from './ShapePicker';
 import { glueSwatch, tapeSwatch } from './swatches';
 import { GLUE_SHORT } from './LookSections';
 import { paperColorCycle } from './layerOps';
@@ -70,14 +71,16 @@ function ShapeFlyout() {
   return (
     <LevelScope id="flyout:shape" title="Paper shape" level="simple" chip="none">
       <Setting level="simple">
-      <div className="tb-shapes">
-        {SHAPE_TOOL_KINDS.map((k) => (
+      <ShapePicker
+        value={shapeKind}
+        render={(k) => (
           <Button key={k} className="tb-shape" active={shapeKind === k} title={SHAPE_NAMES[k]} onClick={() => setUi({ shapeKind: k })}>
             <ShapeGlyph kind={k} size={24} />
             <span className="tb-shape-name">{SHAPE_NAMES[k]}</span>
           </Button>
-        ))}
-      </div>
+        )}
+        gridClass="tb-shapes"
+      />
       </Setting>
       <Setting level="simple">
       <div className="pp-sub">Paper colour</div>
