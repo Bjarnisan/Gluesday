@@ -501,11 +501,10 @@ export function paintHotStroke(f: GlueField, P: HotStrokeParam): void {
     const swell = 1 + ridge.ridgeCv * (1.1 * pull + 1.2 * (noise1(s / 4, seed + 47) - 0.5)) + 0.05 * (noise2(s * 0.7, u * 1.6, seed + 49) - 0.5);
     const round = flat ? flat.round[k] : 1;
     // (base below the thickness the map can code, so that the swells are not clipped flat)
-    let h = Tm * 0.8 * Math.min(1, 0.35 + (w / widen / Math.max(halfW, 0.3)) * 0.65) * Math.max(0.25, swell) * (1 - q * q) * round;
+    let h = Tm * 0.8 * Math.min(1, 0.35 + (w / widen / Math.max(halfW, 0.3)) * 0.65) * (step ? Math.max(0.25, swell) + (1 - Math.max(0.25, swell)) * 0.85 * step.calm[at] : Math.max(0.25, swell)) * (1 - q * q) * round;
     if (step) {
-      // squashed or stretched by the step, with the nozzle's furrow; riding the paper's height (compressed: the map codes 2.4 mm)
+      // squashed or stretched by the step, with the nozzle's furrow (the paper's own height is not part of the glue's)
       h *= step.thick[at] * (1 - 0.3 * step.groove[at] * Math.exp(-u * u * 12));
-      h += Math.min(0.3, 0.12 * step.base[at]);
     }
     put(acc, k, d, Math.min(HOT_HEIGHT_MM * 0.95, h));
   }
