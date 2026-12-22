@@ -35,6 +35,8 @@ export interface StoryResult {
   sheet: Sheet;
   /** Height over the table of the settled card, per point (mm). */
   z: Float32Array;
+  /** How far it has moved in the plane, per point (x, y; mm). */
+  off: Float32Array;
   /** Per hinge: the sharpest it was bent in the ball, and what is left of it (rad, + = a ridge towards the printed side). */
   peak: Float32Array;
   rest: Float32Array;
@@ -266,7 +268,10 @@ export function runStory(input: StoryInput, emit: (f: StoryFrame) => void, tell:
     );
     if (s % 16 === 0) snap('smooth', 1);
   }
-  const z = new Float32Array(n);
-  for (let i = 0; i < n; i++) z[i] = cloth.x[i * 3 + 2];
-  return { sheet, z, peak: Float32Array.from(peak), rest: Float32Array.from(cloth.rest) };
+  const z = new Float32Array(n), off = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) {
+    z[i] = cloth.x[i * 3 + 2];
+    for (let c = 0; c < 2; c++) off[i * 2 + c] = cloth.x[i * 3 + c] - mat[i * 2 + c];
+  }
+  return { sheet, z, off, peak: Float32Array.from(peak), rest: Float32Array.from(cloth.rest) };
 }

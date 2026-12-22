@@ -29,6 +29,7 @@ import { BehindNote } from '../candle/CandleControls';
 import { createGlueLayer, createShapeLayer, createTapeLayer } from '../../model/factory';
 import { CRAFT_DEFAULTS } from '../../craftbox/model';
 import { isDrawn, placeCraft, type CraftPick } from '../../craftbox/place';
+import { prickAt } from './pinTool';
 import { isStickable } from '../panels/holdState';
 import { setLook } from '../panels/layerOps';
 import { effectiveDefault } from '../../state/pieceDefaults';
@@ -529,7 +530,7 @@ export function Viewport() {
         return;
       case 'craft': {
         const pick = craftPick();
-        if (!isDrawn(pick.craft) || (pick.craft === 'thread' && pick.word?.trim())) {
+        if (!isDrawn(pick.craft) || (pick.craft === 'thread' && pick.word?.trim()) || (pick.craft === 'pins' && useToolPrefs.getState().pinWord.trim())) {
           stickCraft(pick, [p]);
           return;
         }
@@ -577,6 +578,11 @@ export function Viewport() {
   /** Sticks a craft box thing on the card; the tool stays in hand for the next one. */
   const stickCraft = (pick: CraftPick, points: Vec2[]) => {
     const s = st();
+    if (pick.craft === 'pins') {
+      prickAt(points, s.ui.zoom);
+      setPreview(null);
+      return;
+    }
     const l = placeCraft(pick, points, 10 / s.ui.zoom);
     if (!l) {
       setPreview(null);

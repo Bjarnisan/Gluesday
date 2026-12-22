@@ -21,7 +21,7 @@ export interface View {
   dispose(): void;
 }
 
-const NAMES = ['u_c', 'u_a', 'u_m', 'u_k', 'u_c2', 'u_a2', 'u_m2', 'u_k2', 'u_b'];
+const NAMES = ['u_c', 'u_a', 'u_m', 'u_k', 'u_c2', 'u_a2', 'u_m2', 'u_k2', 'u_b', 'u_s', 'u_s2'];
 
 /** The program starts to be built at once, so it can be made while the card is still being drawn. */
 export function createView(canvas: OffscreenCanvas | HTMLCanvasElement): View {
@@ -54,7 +54,7 @@ export function createView(canvas: OffscreenCanvas | HTMLCanvasElement): View {
     const t = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, t);
     // colours are smoothed, numbers (which piece, which material) never
-    const smooth = name === 'u_c' || name === 'u_c2' || name === 'u_a' || name === 'u_a2';
+    const smooth = name === 'u_c' || name === 'u_c2' || name === 'u_a' || name === 'u_a2' || name === 'u_s' || name === 'u_s2';
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, smooth ? gl.LINEAR : gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, smooth ? gl.LINEAR : gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -123,6 +123,13 @@ export function createView(canvas: OffscreenCanvas | HTMLCanvasElement): View {
       maps = next;
       const { top, under, story } = next;
       [top.c.data, top.a, top.m, top.k, under.c.data, under.a, under.m, under.k, next.b].forEach((d, i) => upload(i, d));
+      [top.s, under.s].forEach((d, i) => {
+        if (d) return upload(9 + i, d);
+        // no cocoa: one white pixel says so
+        gl.activeTexture(gl.TEXTURE0 + 9 + i);
+        gl.bindTexture(gl.TEXTURE_2D, textures[9 + i]);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
+      });
       scatter(Math.floor(seeded(card.project.id, story.id) * 1e9));
       gl.uniform1i(u('u_story'), STORY_IDS.indexOf(story.id));
       for (const [name, v] of [['u_light', story.light], ['u_warmth', story.warmth], ['u_dust', story.dust], ['u_fox', story.foxing], ['u_wear', story.wear], ['u_oil', story.oil], ['u_coffee', story.coffeeAt], ['u_folds', story.folds ? 1 : 0]] as const) gl.uniform1f(u(name), v);

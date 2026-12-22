@@ -22,11 +22,13 @@ import { mat3Invert, mat3Mul, mat3Scale, mat3Translate, type Mat3 } from '../../
 import { computeLight } from '../../render/light';
 import { paperGrainAngle } from '../../render/paperGrainAngle';
 import { layoutOf } from '../../render/capture/caps';
+import { wavyEdge } from '../../render/edgeWarp';
 import { cameraFor, resolvePrintMode } from '../../render/Renderer';
 import { imperfections } from '../../render/imperfections';
 import { hash01 } from '../../render/util';
 import { thicknessFor } from '../../render/thickness';
 import { hashSeed } from '../../util/random';
+import type { CreaseEdge } from '../../crumple/edge';
 import { creaseHeights, type CreaseHeights } from '../../crumple/heights';
 import { bendRadiusMm, drape, GAP_MM, makeGrid, sampleGrid, soften, stamp, supportUnder, type Grid } from './heightfield';
 import { glueSolids, isSolidGlue, raiseGround, type GlueSite } from './glue';
@@ -300,6 +302,24 @@ export class SceneBuilder {
   /** What the last build did (tests, status). */
   stats = { meshed: 0, triangulated: 0, ms: 0 };
 
+  /** The meshes with the paper near the edge where a crumpled card really has it, by the flat mesh they are made from. */
+  private bent = new WeakMap<object, { key: string; mesh: object }>();
+  private bend<M extends { position: Float32Array; inkXY?: Float32Array }>(mesh: M, edge: CreaseEdge): M {
+    const old = this.bent.get(mesh);
+    if (old?.key === edge.key) return old.mesh as M;
+    const src = mesh.position, position = src.slice(), inkXY = new Float32Array((src.length / 3) * 2);
+    for (let i = 0, k = 0; i < src.length; i += 3) {
+      const [dx, dy] = edge.shift(src[i], -src[i + 1]);
+      position[i] += dx;
+      position[i + 1] -= dy;
+      inkXY[k++] = src[i];
+      inkXY[k++] = src[i + 1];
+    }
+    const made = { ...mesh, position, ...('paperMm' in mesh ? { inkXY } : {}) };
+    this.bent.set(mesh, { key: edge.key, mesh: made });
+    return made;
+  }
+
   build(input: RenderInput, opts: SceneOptions = {}): Scene3D {
     const t0 = typeof performance === 'undefined' ? 0 : performance.now();
     this.stats = { meshed: 0, triangulated: 0, ms: 0 };
@@ -420,6 +440,13 @@ export class SceneBuilder {
     }
     for (const s of solids) for (let k = 2; k < s.mesh.position.length; k += 3) if (s.mesh.position[k] > topMm) topMm = s.mesh.position[k];
     for (const map of [this.tris, this.meshes] as Map<string, unknown>[]) for (const k of [...map.keys()]) if (!used.has(k)) map.delete(k);
+
+    // (its outline: everything was laid out on the flat card, now what is near the edge goes where the edge is)
+    const edge = crease ? wavyEdge(project)?.edge : undefined;
+    if (edge) for (const s of [...sheets, ...solids]) {
+      s.mesh = this.bend(s.mesh, edge);
+      s.meshVersion += `~${hashSeed(edge.key)}`;
+    }
 
     const light = opts.light ?? computeLight(project, { cardThickMm: cardThick });
     const rig = light.rig!;

@@ -6,6 +6,7 @@
 import { eyePair, type CraftSpec } from './model';
 import { STITCH_MM } from './stitches';
 import { threadSprite } from './thread';
+import { pinSprite } from './pinSprite';
 
 export interface Sprite {
   /** Build px of the sprite's top left corner, around the layer's origin. */
@@ -23,7 +24,7 @@ export interface Sprite {
   ext: Uint8Array;
   /** true: it follows the height under each pixel (yarn drapes over paper edges). */
   drape: boolean;
-  /** Needle holes through the paper, x, y pairs in the sprite's px space (build px): a candle shines through them. */
+  /** Holes through the paper, x, y, radius in the sprite's px space (build px): a candle shines through them. */
   holes?: Float32Array;
 }
 
@@ -918,6 +919,8 @@ export function buildSprite(it: CraftSpec, pxPerMm: number, fine = 1): Sprite {
       return cotton(it, pxPerMm, fine);
     case 'pin':
       return pin(it, pxPerMm);
+    case 'pins':
+      return pinSprite(it.holes ?? [], pxPerMm);
     case 'thread':
       return threadSprite(
         { strokes: it.strokes ?? [], stitch: it.stitch ?? 'back', color: it.color, sizeMm: it.sizeMm, skill: it.skill, seed: it.seed, len: it.len ?? STITCH_MM, room: it.room ?? 40, seam: it.seam, show: it.show },

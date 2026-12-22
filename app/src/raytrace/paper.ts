@@ -1,6 +1,6 @@
 /** The 3D paper material's own numbers and textures (three/material), in the form the tracer reads: both 3D modes show one paper. */
 import type { PaperPbr } from '../three/material/params';
-import { CRUMPLE_CELLS, FIBRE_TILE_MM, FORM_CELLS, TOOTH_CELLS, crumpleData, fibreData, formData, toothData } from '../three/material/textures';
+import { CRUMPLE_CELLS, FIBRE_TILE_MM, FORM_CELLS, TOOTH_CELLS, crumpleData, facetData, fibreData, formData, toothData } from '../three/material/textures';
 import type { RtPaper } from './scene';
 
 /** Level 0 is n x n RGBA8; every further level averages 2 x 2 texels, down to 1 x 1. */
@@ -25,9 +25,9 @@ export function doubled(a: Uint8Array<ArrayBuffer>, n: number): Uint8Array<Array
 }
 
 let made: Uint8Array<ArrayBuffer>[][] | null = null;
-/** Fibre, tooth, formation, crumple: 1024 px each, with their mip levels. Made once per page. */
+/** Fibre, tooth, formation, crumple, foil facets: 1024 px each, with their mip levels. Made once per page. */
 export function paperLevels(): Uint8Array<ArrayBuffer>[][] {
-  return (made ??= [fibreData(1024), toothData(1024), formData(1024), doubled(crumpleData(512), 512)].map((d) => mipChain(d, 1024)));
+  return (made ??= [fibreData(1024), toothData(1024), formData(1024), doubled(crumpleData(512), 512), facetData(1024)].map((d) => mipChain(d, 1024)));
 }
 
 export function paperDetailOf(p: PaperPbr, seed: number): RtPaper {

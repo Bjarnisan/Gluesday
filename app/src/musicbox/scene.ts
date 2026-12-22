@@ -77,11 +77,14 @@ const enter = (g: Ctx, m: Mount): void => {
 /** A crooked comb plucks a little early at one end: each row's holes are shifted to meet its own tooth. */
 const tipShift = (row: number, c: Craft): number => -Math.sin(c.crook) * rowV(row);
 
-/** The strip from `u0` to `u1`. */
-function strip(g: Ctx, p: BoxPose, u0: number, u1: number): void {
+/** The strip from `u0` to `u1`; with `edge` it begins along that line instead (where it goes through the slit). */
+function strip(g: Ctx, p: BoxPose, u0: number, u1: number, edge?: readonly [number, number][]): void {
   g.save();
   g.beginPath();
-  g.rect(u0, -HALF - 30, u1 - u0, 2 * HALF + 60);
+  if (edge) {
+    [...edge, [u1, edge[edge.length - 1][1]], [u1, edge[0][1]]].forEach(([u, v], i) => g[i ? 'lineTo' : 'moveTo'](u, v));
+    g.closePath();
+  } else g.rect(u0, -HALF - 30, u1 - u0, 2 * HALF + 60);
   g.clip();
   g.save();
   shadow(g, 9, 6, 10, 0.4);
@@ -135,28 +138,43 @@ export function paintUnder(g: Ctx, m: Mount, p: BoxPose): void {
   g.restore();
 }
 
-/** The slit cut in the card: a dark slot, its lips as clean as the hand that cut it. */
-function slit(g: Ctx, c: Craft): void {
+/** The line of the slit, as straight as the hand that cut it. */
+function slitLine(c: Craft): [number, number][] {
   const r = rng(19);
-  const lip = (side: number): [number, number][] =>
-    Array.from({ length: 13 }, (_, i): [number, number] => {
-      const v = -HALF - 9 + (i / 12) * (2 * HALF + 18);
-      const end = i === 0 || i === 12;
-      return [SLIT_U + Math.tan(c.crook) * v * 0.6 + (end ? 0 : side * 5) + (r() - 0.5) * 9 * c.rough, v];
-    });
-  const a = lip(-1), b = lip(1).reverse();
+  return Array.from({ length: 15 }, (_, i): [number, number] => {
+    const v = -HALF - 9 + (i / 14) * (2 * HALF + 18);
+    return [SLIT_U + Math.tan(c.crook) * v * 0.5 + (i === 0 || i === 14 ? 0 : (r() - 0.5) * 6 * c.rough), v];
+  });
+}
+
+/**
+ * A knife cut through the card: a hair of a line, the lip that catches the light and, where the lip stands between the
+ * light and the strip, a thin shadow on the strip. `lit` is -1 when the fitting is turned to face the other way.
+ */
+function slit(g: Ctx, line: readonly [number, number][], lit: 1 | -1): void {
+  const along = (du: number, style: string, width: number): void => {
+    g.beginPath();
+    line.forEach(([u, v], i) => g[i ? 'lineTo' : 'moveTo'](u + du, v));
+    g.strokeStyle = style;
+    g.lineWidth = width;
+    g.stroke();
+  };
+  g.lineJoin = 'round';
+  // (only the part over the strip throws its shadow on it)
+  g.save();
   g.beginPath();
-  [...a, ...b].forEach(([u, v], i) => g[i ? 'lineTo' : 'moveTo'](u, v));
-  g.closePath();
-  g.fillStyle = 'rgba(35,20,10,0.88)';
-  g.fill();
-  g.strokeStyle = 'rgba(255,255,250,0.95)';
-  g.lineWidth = 2.5;
-  g.stroke();
+  g.rect(SLIT_U - 40, -HALF, 80, 2 * HALF);
+  g.clip();
+  const a = lit > 0 ? 1 : 0.4;
+  along(2, `rgba(40,22,8,${0.22 * a})`, 3);
+  along(4.5, `rgba(40,22,8,${0.1 * a})`, 3);
+  g.restore();
+  along(-1.4, 'rgba(255,255,255,0.95)', 1.4);
+  along(0, 'rgba(70,52,36,0.8)', 1.2);
 }
 
 /** A flat steel comb: cool grey, brushed along the teeth, a light upper edge on each tooth and a dark lower one. */
-function comb(g: Ctx, p: BoxPose): void {
+function comb(g: Ctx, p: BoxPose, lit: 1 | -1): void {
   const c = p.craft, top = -HALF - 16, bottom = HALF + 16;
   g.save();
   g.translate(PLUCK_U, 0);
@@ -186,7 +204,7 @@ function comb(g: Ctx, p: BoxPose): void {
     g.save();
     tooth(row, dv);
     g.clip();
-    const gr = g.createLinearGradient(0, v - 5, 0, v + 5);
+    const gr = g.createLinearGradient(0, v - 5 * lit, 0, v + 5 * lit);
     for (const [at, col] of [[0, '#f6f9fc'], [0.3, '#bac1ca'], [0.75, '#7a828c'], [1, '#474e57']] as const) gr.addColorStop(at, col);
     g.fillStyle = gr;
     g.fillRect(rootU(row) - 4, v - 14, PLUCK_U - rootU(row) + 16, 28);
@@ -215,7 +233,7 @@ function comb(g: Ctx, p: BoxPose): void {
   g.save();
   shadow(g, 7, 5, 9);
   plate();
-  const gr = g.createLinearGradient(PLATE_U, 0, rootU(14), 0);
+  const gr = g.createLinearGradient(lit > 0 ? PLATE_U : rootU(14), 0, lit > 0 ? rootU(14) : PLATE_U, 0);
   for (const [at, col] of [[0, '#6f7782'], [0.2, '#c9d0d8'], [0.33, '#f1f4f8'], [0.5, '#a9b1bb'], [1, '#858e99']] as const) gr.addColorStop(at, col);
   g.fillStyle = gr;
   g.fill();
@@ -276,11 +294,11 @@ function comb(g: Ctx, p: BoxPose): void {
 }
 
 /** The rubber roller that grips the strip: its ridges roll exactly as far as the paper under it moves. */
-function roller(g: Ctx, p: BoxPose): void {
+function roller(g: Ctx, p: BoxPose, lit: 1 | -1): void {
   const u = ROLL_U, r = ROLL_R, v0 = -HALF - 7, v1 = HALF + 7;
   const turn = (-p.s * SLOT_PX) / r;
   const across = (stops: readonly (readonly [number, string])[], wide = r): CanvasGradient => {
-    const gr = g.createLinearGradient(u - wide, 0, u + wide, 0);
+    const gr = g.createLinearGradient(u - wide * lit, 0, u + wide * lit, 0);
     for (const [at, c] of stops) gr.addColorStop(at, c);
     return gr;
   };
@@ -306,7 +324,7 @@ function roller(g: Ctx, p: BoxPose): void {
 }
 
 /** The crank on the roller's axle: a cardboard cog, its split pin through the card, an arm and a red knob. */
-function crank(g: Ctx, p: BoxPose): void {
+function crank(g: Ctx, p: BoxPose, lit: 1 | -1): void {
   const a = (-p.s * SLOT_PX) / ROLL_R, x = ROLL_U, y = CRANK_V;
   const off = p.craft.rough * 3;
   g.save();
@@ -347,7 +365,7 @@ function crank(g: Ctx, p: BoxPose): void {
   g.restore();
   g.fillStyle = 'rgba(255,255,255,0.35)';
   g.beginPath();
-  g.arc(kx - 5, ky - 5, 6, 0, 7);
+  g.arc(kx - 5 * lit, ky - 5 * lit, 6, 0, 7);
   g.fill();
   // the split pin
   g.fillStyle = '#c9a44e';
@@ -365,16 +383,13 @@ function crank(g: Ctx, p: BoxPose): void {
 /** What lies on top of the card. Paint it after the card. */
 export function paintOver(g: Ctx, m: Mount, p: BoxPose): void {
   enter(g, m);
-  slit(g, p.craft);
-  strip(g, p, SLIT_U, 1600);
-  // the strip dips into the slit
-  const dip = g.createLinearGradient(SLIT_U, 0, SLIT_U + 24, 0);
-  dip.addColorStop(0, 'rgba(40,22,8,0.6)');
-  dip.addColorStop(1, 'rgba(40,22,8,0)');
-  g.fillStyle = dip;
-  g.fillRect(SLIT_U, -HALF, 24, 2 * HALF);
-  roller(g, p);
-  comb(g, p);
-  crank(g, p);
+  // turned to face left, the parts' own shading is turned back: the light stays where it is
+  const lit = Math.cos(m.angle) < -0.5 ? -1 : 1;
+  const line = slitLine(p.craft);
+  strip(g, p, SLIT_U, 1600, line);
+  slit(g, line, lit);
+  roller(g, p, lit);
+  comb(g, p, lit);
+  crank(g, p, lit);
   g.restore();
 }

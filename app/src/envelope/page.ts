@@ -26,7 +26,7 @@ const CAPTION: Record<PagePicture['id'], string> = { front: 'Front', inside: 'In
 
 /** Only what a canvas makes may go into the page. */
 function picture(src: string): string {
-  if (!/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(src)) throw new Error('Not a picture');
+  if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(src)) throw new Error('Not a picture');
   return src;
 }
 
@@ -39,7 +39,7 @@ export function buildPage(config: EnvelopeConfig, pictures: readonly PagePicture
   // (a data block is not run; "<" escaped all the same)
   const json = JSON.stringify(config).replace(/</g, '\\u003c');
   const figures = pictures
-    .map(({ id, src }) => `<figure id="p-${id}"><figcaption>${CAPTION[id]}</figcaption><img src="${picture(src)}" alt="${CAPTION[id]} of the card"><a class="save" download="card-${id}.jpg" hidden>Save this picture</a></figure>`)
+    .map(({ id, src }) => `<figure id="p-${id}"><figcaption>${CAPTION[id]}</figcaption><img src="${picture(src)}" alt="${CAPTION[id]} of the card"><a class="save" download="card-${id}.${/^data:image\/(\w+)/.exec(src)![1].replace('jpeg', 'jpg')}" hidden>Save this picture</a></figure>`)
     .join('\n');
   // (the script comes after the page it works on; without scripts the pictures simply show)
   return `<!doctype html>

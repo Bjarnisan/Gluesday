@@ -6,6 +6,7 @@
  * The light is many small lamps, each with a shadow map of the moving mesh, added up: the crevices of the ball are dark because the
  * folds are in the way of the light. A slow graphics card gets fewer lamps (`samples`).
  */
+import { EYE_MM } from '../edge';
 import type { StoryFrame } from '../story';
 
 export type V3 = [number, number, number];
@@ -35,8 +36,6 @@ const norm = (a: V3): V3 => {
 };
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
-/** The eye is this far above the table, mm. */
-export const EYE_MM = 620;
 const HEAD = '#version 300 es\nprecision highp float;\n';
 const MESH_VS = `${HEAD}
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec2 aUv;

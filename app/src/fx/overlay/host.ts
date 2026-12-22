@@ -18,6 +18,8 @@ function piecesOf(dpi: number, layer: Layer): CardPiece[] {
   const toMm = (rings: readonly (readonly (readonly [number, number])[])[]): Pt[][] => rings.map((r) => r.map(([x, y]): Pt => [x * mm, y * mm]));
   if (layer.kind === 'glitter') return [];
   // (a craft box thing is never peeled, but it lands, and it stays put when the paper under it leaves)
+  // (holes are not a thing that is put down or carried: nothing flies in, no shadow round them)
+  if (layer.kind === 'craft' && layer.craft === 'pins') return [];
   if (layer.kind === 'craft') {
     const rings = toMm(engine.outlines(layer.id));
     if (!rings.length) return [];

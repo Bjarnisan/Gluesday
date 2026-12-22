@@ -134,7 +134,7 @@ Same card, light from low on the left, pieces glued loosely. Compared with real 
 
 **Still behind Standard**
 - Wrinkles from wet glue and creases in tape that lies over an edge are weaker or missing: the shared 3D scene has no such shapes.
-- Foil creases are soft and rounded, not the flat sharp-edged facets of real foil and of Standard.
+- Glitter card is darker than in Standard in the dim rooms (studio, fireside, candles, flatbed scanner).
 - Curved thin paper can show small flat facets close up (the scene's triangles are about 1 mm).
 
 Some of what Standard has more of is not realism. Its pale scratches on dyed letters are listed as a fault in
@@ -164,6 +164,11 @@ a room (256 x 256, `room.ts`), baked by Standard's own environment code when the
 a window where the key lamp is, a ceiling lamp, walls, a floor and two dark things. Only the sharp part of a surface's mirror
 reflection looks into it (roughness under 0.15 fully, over 0.4 not at all), and only bounces that left a mirror do. Matte paper and
 the white card are unchanged. Lamps are still sampled directly, so the room adds the window frame and walls round their highlights.
+
+Straight down, the rays are parallel, but the room is looked up as a mirror seen from Standard's camera above the card would
+(`away` in `shaders.ts`). Three things are matched by eye to Standard and are not physics: a photo print takes in a little less of a
+bright window than a mirror (`soft`), some chips of glitter card are turned to the main lamp and whitened (`GLINT_SHARE`), and
+glitter glue keeps less of its painted colour (`GEL_DEEP`, `GEL_TINT`). Foil uses the facet field of 3D paper and Standard.
 
 ## What ray tracing cannot fix
 
@@ -221,7 +226,7 @@ own face, but still meets a neighbour that touches or dips in slightly. This als
 meshes usually show. A depth of 0.05 mm made contact shadows of thin sheets too wide; 0.015 and 0.004 mm are nearly equal
 (0.31 % and 0.30 % from Mitsuba), and 0.015 tolerates more overlap. No leaks were seen on the demo card.
 
-### Paper as a body, in photo quality (`raytrace/shape/`)
+### Photo quality: the shape of sheets and tape (`raytrace/shape/`)
 
 Live quality is untouched: its meshes are the same to the last bit. With quality `photo` a scene builder of its own gets
 `SceneOptions.photo` (`three/scene3d/photo.ts`), and `fromScene3D` gets `quality: 'photo'`.
@@ -239,6 +244,26 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
 
 Demo card: about 440,000 triangles instead of 35,000 (torn all round: about a million). The search tree is still built in script on the
 page: 2-3 s for the first, 9 s for the second, during which the page stands still.
+
+### Photo quality: paper as a body
+
+Only in photo quality (`RayTracer.create('photo')`); the live shader is word for word what it was. All of it is in `raytrace/matter/`.
+
+- **Which matter a body has** is one word, `RtMaterial.matter`, and one small table, `table.ts`. Whoever makes a new body picks a word.
+- **Light walks inside the sheet** (`body.ts`). It goes in, is turned at every fibre and comes out beside the point it went in, on the back,
+  or through the cut edge. How often it is turned follows from how much light the paper type lets through. How much of each colour is lost
+  comes from a table made by the same walk (`walk.ts`), so a sheet keeps the colour the app gives it (test: within 0.02).
+- **Fibres are laid one by one** (`fibres.ts`): a coarse mat for construction, watercolour and kraft paper, a fine one for printer paper and
+  card. 10 mm tiles, 0.005 mm per texel, two of unlike size over each other. Fibres shade each other and take dye unevenly.
+- **Ink** is passed once going in and once coming out, and follows the height of the fibres.
+
+What the eye decided, against real photos: how flat each paper is pressed, how uneven the dye is, and the shine of a fibre. The last is
+0.015 to 0.019, not the 0.04 of cellulose: with 0.04 every deep colour got a grey haze that photos of dyed card do not have.
+
+Getting ready takes 10 to 18 s the first time (compiling the shader is most of it, the fibre mats about 4 s). A sample costs about 1.5 to 3
+times a live one.
+
+Not done yet: foil, glitter, tape, glue and drawn strokes are as in the live picture.
 
 ## If we want a Python tracer as well
 

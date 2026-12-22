@@ -26,6 +26,8 @@ export interface Picture {
 
 export interface Player extends Picture {
   unit: Unit;
+  /** The colour of the paper's back where the piece is cut from coloured paper; printed things have a pale one. */
+  dyed?: string;
 }
 
 export interface Card {
@@ -50,6 +52,7 @@ export interface Cut {
   image: HTMLCanvasElement;
   /** Outline in stage mm: x from the middle of the piece, y up from its bottom edge. */
   rings: Ring[];
+  dyed?: string;
 }
 
 export interface Parts {
@@ -253,7 +256,8 @@ export async function readCard(project: Project, signal?: AbortSignal): Promise<
       });
       if (!pic) continue;
       if (unit.kind === 'thing') {
-        players.push({ ...pic, unit });
+        const base = list.find((l) => l.kind === 'image' || l.kind === 'shape');
+        players.push({ ...pic, unit, dyed: base?.kind === 'shape' && base.fill.kind === 'color' ? base.fill.color : undefined });
         continue;
       }
       greetings.push({ ...pic, unit });
@@ -344,6 +348,7 @@ export function stageParts(card: Card, choice?: ShowChoice): Parts {
       thing: { id: p.unit.id, role, lead: part === 'hero', name: p.unit.name, w: bw * s, h: bh * s, x: ((p.box.x0 + p.box.x1) / 2 / W - 0.5) * 280, y: Math.max(0, (1 - p.box.y1 / H) * 200) },
       image: p.image,
       rings: place(p, s),
+      dyed: p.dyed,
     });
   }
   // the greeting keeps its own layout, as one block in the middle of the shut curtain

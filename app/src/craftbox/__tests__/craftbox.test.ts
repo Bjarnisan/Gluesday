@@ -10,6 +10,9 @@ import { spriteTiles } from '../tiles';
 const project = createProject();
 const pick = (craft: CraftLayer['craft']) => ({ craft, sizeMm: CRAFT_DEFAULTS[craft].sizeMm, color: CRAFT_DEFAULTS[craft].color, yarn: 'wool' as const });
 const line: Vec2[] = [[100, 100], [300, 140], [500, 100]];
+/** Pin holes are not laid down as one thing (the needle tool makes them), so a few are pricked here. */
+const put = (craft: CraftLayer['craft'], points: Vec2[]): CraftLayer =>
+  craft === 'pins' ? createCraftLayer('pins', points[0][0], points[0][1], { holes: [0, 0, 6, 40, 8, 6, 80, 0, 6] }) : placeCraft(pick(craft), points, 10)!;
 
 describe('placing', () => {
   it('buttons and eyes go where the click is, however the pointer moved', () => {
@@ -76,7 +79,7 @@ function visibleBox(s: Sprite, ppm: number): number[] {
 describe('building', () => {
   it('every kind builds a sprite that holds something, inside its box', () => {
     for (const craft of CRAFT_KINDS) {
-      const l = placeCraft(pick(craft), craft === 'yarn' || craft === 'thread' ? line : [[0, 0]], 10)!;
+      const l = put(craft, craft === 'yarn' || craft === 'thread' ? line : [[0, 0]]);
       const s = buildSprite(craftSpec(project, l, 1), 4);
       const tiles = spriteTiles(s, 4);
       expect(tiles.length).toBeGreaterThan(0);
@@ -91,7 +94,7 @@ describe('building', () => {
       it(`the coarse first look covers the same ground as the full build: ${craft}, ${level}`, () => {
         const card = skill === undefined ? project : { ...project, pieceDefaults: { ...project.pieceDefaults, skill } };
         for (let n = 1; n <= 25; n++) {
-          const l = { ...placeCraft(pick(craft), craft === 'yarn' || craft === 'cotton' || craft === 'thread' ? line : [[0, 0]], 10)!, seed: n * 7919 };
+          const l = { ...put(craft, craft === 'yarn' || craft === 'cotton' || craft === 'thread' ? line : [[0, 0]]), seed: n * 7919 };
           const seen = (scale: number) => visibleBox(buildSprite(craftSpec(card, l, scale), 8 * scale, scale), 8 * scale);
           const full = seen(1), coarse = seen(0.3);
           full.forEach((v, k) => expect(Math.abs(v - coarse[k]), `seed ${l.seed} edge ${k}`).toBeLessThan(2));
@@ -108,7 +111,7 @@ describe('building', () => {
 
 describe('saving', () => {
   it('a craft layer comes back from the file as it went in', () => {
-    const layers = CRAFT_KINDS.map((c) => placeCraft(pick(c), c === 'yarn' || c === 'cotton' || c === 'thread' ? line : [[40, 50]], 10)!);
+    const layers = CRAFT_KINDS.map((c) => put(c, c === 'yarn' || c === 'cotton' || c === 'thread' ? line : [[40, 50]]));
     const back = unpackProject(packProject({ ...project, layers }, [])).project.layers as CraftLayer[];
     const seen = (l: CraftLayer) => [l.kind, l.craft, l.v, l.sizeMm, l.color, l.yarn, l.path?.length, l.seed];
     expect(back.map(seen)).toEqual(layers.map(seen));
