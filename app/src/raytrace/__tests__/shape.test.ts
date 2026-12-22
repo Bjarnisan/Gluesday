@@ -1,6 +1,6 @@
 /** The bodies of a final picture (shape/): the same every time, never through each other, closed at the rims, neater with skill. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { createProject, createShapeLayer, createTapeLayer, createTextLayer } from '../../model/factory';
+import { createGlueLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer } from '../../model/factory';
 import type { ShapeLayer } from '../../model/types';
 import type { RenderInput } from '../../render/contracts';
 import { SceneBuilder, type Scene3D, type Sheet3D } from '../../three/scene3d';
@@ -141,6 +141,30 @@ describe('the bodies of a final picture', { timeout: 90000 }, () => {
     expect(mids[1]).toBeGreaterThan(mids[2]);
     // (they stood at 0.4 mm once, and looked like tiles)
     expect(mids[1]).toBeLessThan(0.15);
+  });
+
+  it('make a smear of white glue a thin body, which live keeps as the painted film', async () => {
+    for (const glue of ['pva', 'glue-stick'] as const) {
+      const body = glue === 'pva' ? 1 : 0; // (a stick leaves too little to have a height)
+      setSeededRandom(4);
+      const p = createProject({ dpi: 150 }), k = 150 / 25.4;
+      p.layers = [{ ...createGlueLayer(p), glue, strokes: [{ widthMm: 9, points: [[30 * k, 60 * k], [45 * k, 62 * k], [62 * k, 58 * k]] }] }];
+      setSeededRandom(null);
+      await E.engine.builder.ensure(p, p.layers[0]);
+      const i = E.engine.renderInput(p), live = new SceneBuilder().build(i), sc = photo(i);
+      expect(live.solids.length).toBe(0);
+      expect(live.sheets.filter((s) => s.kind === 'film').length).toBe(1);
+      expect(sc.solids.length).toBe(body);
+      expect(sc.sheets.filter((s) => s.kind === 'film').length).toBe(1 - body);
+      if (!body) continue;
+      // thin, and dull: it was rubbed in, not squeezed out as a bead
+      const g = sc.solids[0].mesh as { glue?: Float32Array };
+      let top = 0;
+      for (let v = 0; v < g.glue!.length; v += 4) top = Math.max(top, g.glue![v]);
+      expect(top).toBeGreaterThan(0.05);
+      expect(top).toBeLessThan(0.7);
+      expect(sc.solids[0].roughness).toBeGreaterThan(0.5);
+    }
   });
 
   it('close the cut edge from rim to rim, outwards only', async () => {

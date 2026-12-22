@@ -373,9 +373,9 @@ export class SceneBuilder {
         const F = frameOf(m, ppm);
         if (!(F.sx > 0) || !(F.sy > 0)) continue;
         const glue = (what: Decal['what']): Solid3D[] => {
-          if (!isSolidGlue(rl, piece, what)) return [];
+          if (!isSolidGlue(rl, piece, what, !!photo)) return [];
           const made = glueSolids({
-            input, what, rl, piece, mmPer: Math.sqrt(F.sx * F.sy), widthMm: W, heightMm: H,
+            input, what, photo: !!photo, rl, piece, mmPer: Math.sqrt(F.sx * F.sy), widthMm: W, heightMm: H,
             toWorld: (x, y) => [F.a * x * F.sx - F.c * y * F.sy + F.e, F.b * x * F.sx - F.d * y * F.sy + F.f],
             ground: (X, Y) => sampleGrid(ground, X, Y),
             version: String(hashSeed(F.a, F.b, F.c, F.d, F.e, F.f, F.sx, F.sy, cardThick, project.id, W, H, ...(crease ? [crease.key] : []), ...placed.map((p) => p.version))),
@@ -401,8 +401,10 @@ export class SceneBuilder {
           }
         }
         const squeezed = piece ? glue('under') : [];
+        // (a trace too thin to be a body stays a painted film)
+        const smear = photo && !piece && rl.layer.kind === 'glue' ? glue('layer') : null;
         for (const spec of piece ? this.specs(rl, piece, F, W, H) : shaped ? this.filmSpecs(rl, F, W, H, ppm) : this.flatSpec(rl, F, W, H)) {
-          if (spec.decal && isSolidGlue(rl, piece, spec.decal.what)) continue;
+          if (spec.decal && (smear ? smear.length > 0 : isSolidGlue(rl, piece, spec.decal.what))) continue;
           const box = worldBox(spec);
           if (!box || box.x1 <= 0 || box.y0 >= 0 || box.x0 >= W || box.y1 <= -H) continue;
           const under = placed.filter((p) => p.x0 < box.x1 && box.x0 < p.x1 && p.y0 < box.y1 && box.y0 < p.y1).map((p) => p.version);
@@ -430,7 +432,7 @@ export class SceneBuilder {
           if (hit.value.pads) solids.push({ id: `${spec.id}#foam`, layerId: rl.layer.id, kind: 'foam', above: sheets.length - 1, mesh: hit.value.pads, meshVersion: version, color: [0.86, 0.86, 0.83], roughness: 0.95, opacity: 1, ior: 1.45 });
         }
         // what comes later lies on the glue (but glue squeezed out from under a piece does not lift that piece)
-        placed.push(...raiseGround(ground, [...squeezed, ...glue(piece ? 'over' : 'layer')]));
+        placed.push(...raiseGround(ground, [...squeezed, ...(smear ?? glue(piece ? 'over' : 'layer'))]));
       }
     }
     for (const rl of input.layers) {

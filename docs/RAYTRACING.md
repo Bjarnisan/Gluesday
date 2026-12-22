@@ -241,6 +241,8 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   skill; God-like keeps a tenth of it.
 - `edges.ts` replaces the smooth wall of a cut by an uneven, bulging one with a burr and loose fibres (three-sided hairs, 5-6 µm thick
   each way). It keeps the rims of both faces exactly and only stands outwards, so nothing gapes. `look.ts` holds the numbers per tool.
+- White glue brushed out on the card is a thin body too, from the same height maps as the beads (`three/scene3d/glue.ts`). Painted, it
+  brought hard dark lines along its rim that no lamp in the photo made.
 - `film.ts` traces the outline of the painted tape and gives it a side as thick as the tape.
 - The burr's inner flank looks back over the face. Its normals must follow the winding, not "outwards": faces are one-sided, so a wrong
   one is a hole, seen as broken white lines along the cut.
