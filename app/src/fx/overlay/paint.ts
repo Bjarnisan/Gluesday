@@ -11,6 +11,7 @@ import { addAngles, droopAngles, foldAngleDeg, foldRestDeg, peelAngles, poseFrom
 import { crackAt, gapAt, inRings, ringBounds } from '../rip';
 import { posedTime } from '../timing';
 import { clamp, clamp01, lerp, smooth, type Pt } from '../types';
+import { drawPick, type CraftPlay } from './pickOff';
 import { makeBar, makePart, newCanvas, type Bar, type Canvas, type Ctx, type PartPicture, type Sprite, type View } from './sprites';
 
 /** Where the light comes from (the card's main light), and the viewer: straight above the card's centre. */
@@ -165,6 +166,11 @@ export class Painter {
     }
     this.ctx.setTransform(1, 0, 0, 1, 0, 0);
     this.ctx.clearRect(0, 0, w, h);
+  }
+
+  /** A craft box thing on its way off (pickOff.ts). */
+  pick(play: CraftPlay, t: number, alpha: number): void {
+    drawPick(this.ctx, this.scene, play, t, alpha);
   }
 
   /** A picture lying still on the card. Drawn on whole pixels when the view has not changed since it was taken. */

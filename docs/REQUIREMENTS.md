@@ -7157,6 +7157,10 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 **DOC-180 · Deleting letters, tape and glue** — *Met* (owner: build order: L1-L3, UI design) · deduced
 
 - Changed 22 Dec (DOC-140): tape and stickers (DOC-184) may rarely (4 %) leave a torn bit that follows.
+- Changed 22 Dec (DOC-140): craft box things leave with their own motion, about 1 s: a button or googly eyes are tugged off and leave their glue blob for a moment, yarn is pulled off along its line, cotton comes off in one tuft with a few fibres left. Glue holds them by the paper rule (loose, removable or fresh glue lets go at once, no blob). Undo plays it back. No desk scrap (`fx/pickMotion.ts`, `fx/overlay/pickOff.ts`).
+- Changed 22 Dec (DOC-140): a small rip leaves no new part thinner than about 1 mm; it moves to another corner or side, or bites less (`fx/torn.ts`).
+- Changed 22 Dec (DOC-140): a deleted paper piece's scrap shows the last picture from its delete (embossing, ink, colour). Kept in memory only: after reopening, the desk paints it from outline and paper (`desk/pictures.ts`).
+- Changed 22 Dec (DOC-140): a finger pressing a sticker down no longer darkens it.
 
 - Deleted lettering animates per letter (up to 10 per layer), small letters bend, and crumples become flicks; tape peels and wads into a sticky lump and never rips at the card; glue strokes wipe away; hidden and locked layers do not animate.
 - Source: Deduced from U019 (18 Dec); UI motion design §1.11: Special kinds need sensible behaviour.

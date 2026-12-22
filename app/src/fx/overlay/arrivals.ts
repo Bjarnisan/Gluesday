@@ -266,7 +266,8 @@ export class Arrivals {
       x.drawImage(s.canvas, s.x * v.k + v.ox - cx, s.y * v.k + v.oy - cy);
       x.shadowColor = 'transparent';
       x.globalAlpha = 1;
-      if (pose.push > 0.02) this.press(x, v, p.rings, pose.at, pose.push);
+      // (a sticker takes no shade from the finger: it presses the air out, the sticker stays as bright as it is)
+      if (pose.push > 0.02 && p.how !== 'stick') this.press(x, v, p.rings, pose.at, pose.push);
     }
   }
 
@@ -315,6 +316,6 @@ export class Arrivals {
       for (const p of pieces) x.fill(ringsPath(p.rings), 'evenodd');
       x.restore();
     }
-    if (s.push > 0.02) for (const p of pieces) this.press(x, v, p.rings, [0.5, 0.5], s.push);
+    if (s.push > 0.02) for (const l of layers) if (howOf(l, false) !== 'stick') for (const p of this.host.pieces(shown, l)) this.press(x, v, p.rings, [0.5, 0.5], s.push);
   }
 }

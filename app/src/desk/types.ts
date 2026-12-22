@@ -216,6 +216,8 @@ export interface ScrapShape {
   clear?: boolean;
   /** Pen lines on it, in the frame of the piece (as `outline + off`). */
   ink?: DeskInk[];
+  /** The name of its last picture from the delete, if one is at hand (desk/pictures.ts). */
+  shot?: string;
   /** Drawn mirrored, face and all (a piece that was mirrored on the card). */
   flip?: boolean;
   /** Thrown further than usual, 0..1. */

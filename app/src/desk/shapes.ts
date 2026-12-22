@@ -173,6 +173,10 @@ const awayFrom = (torn: number[]): ((p: Vec2) => boolean) => {
 
 /** A deleted piece on the desk. */
 export function discardScraps(ev: DiscardEvent): ScrapShape[] {
+  return shapesOf(ev).map((s) => (s.kind === 'piece' || s.kind === 'half' || s.kind === 'letter' ? { ...s, shot: s.key } : s));
+}
+
+function shapesOf(ev: DiscardEvent): ScrapShape[] {
   const pieces = unpackOutline(ev.out);
   if (!pieces.length) return [];
   const total = pieces.reduce((s, p) => s + paperArea(p), 0);
