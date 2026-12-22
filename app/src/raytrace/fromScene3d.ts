@@ -17,6 +17,7 @@ import { finish } from '../util/steps';
 import { edgeSteps, type EdgeBody } from './shape/edges';
 import { filmSide, rimOf, withoutPaintedHairs } from './shape/film';
 import { edgeLookOf, feltColour } from './shape/look';
+import { lifted, pressed, type Rise } from './shape/onGlue';
 import { envRadiance, luminance, type RtEnv, type RtMaterial, type RtMesh, type RtRigLight, type RtScene, type RtTexture, type V3 } from './scene';
 
 export interface AdapterOptions {
@@ -119,6 +120,19 @@ function* edgeOf(s: Sheet3D): Generator<void, EdgeBody> {
 /** A loose fibre: so thin that a ray must not start far inside it. */
 const FIBRE_MM = 0.012;
 
+/** Paper that fire has eaten into. */
+const CHAR: V3 = [0.012, 0.01, 0.009];
+/** The cut side of a burnt card: where the outline is no longer the card's own, fire made it. */
+function charredWall(m: RtMesh, w: number, h: number): [RtMesh, RtMesh] {
+  const parts: [number[], number[]] = [[], []], { positions: P, indices: I } = m;
+  for (let t = 0; t < I.length; t += 3) {
+    let x = 0, y = 0;
+    for (let c = 0; c < 3; c++) { x += P[3 * I[t + c]] / 3; y += P[3 * I[t + c] + 1] / 3; }
+    parts[Math.min(x, y, w - x, h - y) > 0.25 ? 1 : 0].push(I[t], I[t + 1], I[t + 2]);
+  }
+  return parts.map((p) => ({ ...m, indices: Uint32Array.from(p) })) as [RtMesh, RtMesh];
+}
+
 /** Glue rougher than this was brushed out and dried dull: a film, not the glossy body of a bead. */
 const DULL_GLUE = 0.5;
 
@@ -177,10 +191,22 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
 
   const photo = o.quality === 'photo';
   const placed: { box: [number, number, number, number]; step: number }[] = [];
+  /** The beads of glue as they dry, and how far they rise over the flat top that things were laid on. */
+  const beads = new Map<Solid3D, RtMesh>(), rises: { above: number; rise: Rise }[] = [];
+  if (photo) for (const [n, s] of sc.solids.entries()) {
+    const glue = !s.skin && isGlueMesh(s.mesh) ? s.mesh : null, is = glue ? glueMatter(glue.look, s.roughness > DULL_GLUE) : undefined;
+    if (!glue || (is !== 'glue-dry' && is !== 'glue-wet' && is !== 'glue-glitter')) continue;
+    yield;
+    const flat: RtMesh = { positions: down(s.mesh.position), normals: down(s.mesh.normal), uvs: glueUvs(glue), indices: s.mesh.index, material: 0 };
+    const above = s.above ?? 0, over = [...sc.sheets.slice(above).filter((q) => q.kind !== 'film').map((q) => sheetMeshes(q)[1]), ...sc.solids.slice(n + 1).filter((q) => q.kind === 'craft' && q.skin?.part === 'body').map((q): RtMesh => ({ positions: down(q.mesh.position), normals: flat.normals, indices: q.mesh.index, material: 0 }))];
+    const made = pressed(flat, domed(flat, glue.topCount, is === 'glue-dry' ? DRIED : WET), glue.topCount, over);
+    beads.set(s, made.bead);
+    rises.push({ above, rise: made.rise });
+  }
   /** A painted face, and under one that casts a shadow a second face that dims what comes up through it. */
   const addFilm = (s: Sheet3D, painted: RtFilm, ink?: Ink3D): void => {
     const film = photo && s.kind === 'tape' && !ink ? withoutPaintedHairs(painted, painted.crop[2] * (s.material.decal!.rect[2] - s.material.decal!.rect[0])) : painted;
-    const [cx, cy, cw, ch] = film.crop, front = sheetMeshes(s)[0], uvs = ink ? inkUvs(s, ink) : front.uvs!;
+    const [cx, cy, cw, ch] = film.crop, flat = sheetMeshes(s)[0], front = rises.length && !ink && s.kind === 'film' ? lifted(flat, rises.flatMap((q) => (q.above <= sc.sheets.indexOf(s) ? [q.rise] : []))) : flat, uvs = ink ? inkUvs(s, ink) : front.uvs!;
     const g = s.mesh.groups[0], indices = paintedTriangles(film, uvs, s.mesh.index, g.start, g.count);
     if (!indices.length) return;
     let box: [number, number, number, number];
@@ -282,7 +308,9 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     const uvs = pic ? ms[0].uvs!.map((u, i) => u * pic.scale[i & 1] + pic.offset[i & 1]) : ms[0].uvs;
     out.push({ ...ms[0], uvs, material: front }, { ...ms[1], uvs, material: back });
     const edge = photo ? yield* edgeOf(s) : null;
-    out.push({ ...(edge?.side ?? ms[2]), material: wall });
+    const side = edge?.side ?? ms[2], [plain, burnt] = photo && m.charred ? charredWall(side, sc.widthMm, sc.heightMm) : [side, null];
+    if (plain.indices.length) out.push({ ...plain, material: wall });
+    if (burnt) out.push({ ...burnt, material: add({ ...look.wall, transmit: 0, color: CHAR, matter: undefined }) });
     if (edge?.felt) out.push({ ...edge.felt, material: add({ ...look.wall, thicknessMm: FIBRE_MM, color: feltColour(paleFibres(look.wall.color, 0.02)) }) });
     if (edge?.hairs) out.push({ ...edge.hairs, material: add({ ...look.wall, thicknessMm: FIBRE_MM, ...(m.cut === 'torn' ? { color: feltColour(paleFibres(look.wall.color)) } : {}) }) });
   }
@@ -298,8 +326,8 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     materials.push({ ...base, color: v3(s.color), opacity: s.opacity, ...(glue && { ...glueMaterial(glue, v3(s.color), s.opacity, s.roughness), matter: glueMatter(glue.look, s.roughness > DULL_GLUE) }) });
     // (what a point of glue needs to know: glueUvs)
     const body: RtMesh = { positions: down(s.mesh.position), normals: down(s.mesh.normal), uvs: glue ? glueUvs(glue) : undefined, indices: s.mesh.index, material: materials.length - 1 };
-    const is = photo && glue ? materials[body.material].matter : undefined;
-    const bead = is === 'glue-dry' || is === 'glue-wet' || is === 'glue-glitter' ? domed(body, glue!.topCount, is === 'glue-dry' ? DRIED : WET) : is === 'glue-smear' ? brushedOut(body, glue!.topCount) : body;
+    const is = photo && glue ? materials[body.material].matter : undefined, dried = beads.get(s);
+    const bead = dried ? { ...dried, material: body.material } : is === 'glue-smear' ? brushedOut(body, glue!.topCount) : body;
     // (the uv of glitter glue has no thickness to raise)
     out.push(is === 'glue-glitter' ? { ...bead, uvs: body.uvs } : bead);
   }

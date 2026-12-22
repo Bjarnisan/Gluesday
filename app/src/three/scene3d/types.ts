@@ -101,6 +101,8 @@ export interface SheetMaterial {
   /** 0 matte .. 1 mirror coating; metallic 0..1. */
   gloss: number;
   metallic: number;
+  /** Fire has eaten into it: a side that is not on the card's own outline is charred. */
+  charred?: boolean;
   decal: Decal | null;
   /** Offsets of procedural texture, so two sheets never show the same patch. */
   seed: number;

@@ -4,6 +4,7 @@
  */
 import type { BuiltPiece } from '../../build/types';
 import type { Project, TapeLayer } from '../../model/types';
+import type { CreaseHeights } from '../../crumple/heights';
 
 /** A torn edge as a shape, at sheet mm. */
 export interface Tear {
@@ -15,6 +16,11 @@ export interface Tear {
   fineMm: number;
 }
 
+/** A crumpled card, and where it has a fold (card mm, y down). */
+export interface Folds extends CreaseHeights {
+  sharp(x: number, y: number): boolean;
+}
+
 export interface PhotoShape {
   /** Part of every mesh key. */
   key: string;
@@ -22,6 +28,9 @@ export interface PhotoShape {
   cellMm: number;
   /** The card's own height over the table at world x, y, what it depends on, and the card's outline (mm, y up). */
   bow(project: Project, W: number, H: number): { key: string; z(x: number, y: number): number; outline: [number, number][] };
+  /** The heights of a crumpled card, in small parts; null without creases. The mesh is `foldMm` fine at a fold. */
+  folds(project: Project): Generator<void, Folds | null>;
+  foldMm: number;
   /** Thickness of a cut sheet at so far from its edge, as a share: the blades squeeze the rim. `rimMm`: that wide. */
   rimMm: number;
   rim(skill: number, edgeMm: number): number;
