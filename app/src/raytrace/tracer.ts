@@ -310,6 +310,8 @@ export class RayTracer {
   }
 
   private lightPower = 0;
+  /** Photo: how much light the camera takes in; 1 = white paper is nearly the white of the picture. */
+  bright = 1;
   /** Photo: how much darker the corners of the picture are (the lens), 0..1. */
   corner = 0;
   private topMm = 1;
@@ -374,11 +376,11 @@ export class RayTracer {
     const f = new Float32Array(buf), u = new Uint32Array(buf);
     u.set([W, H, this.row, this.samples], 0);
     f.set([s.view.x, s.view.y, s.view.width, s.view.height], 4);
-    f.set([...s.env.zenith, s.cameraHeightMm, ...s.env.horizon, this.exposure], 8);
+    f.set([...s.env.zenith, s.cameraHeightMm, ...s.env.horizon, this.exposure * this.bright], 8);
     f.set([...(s.env.side?.radiance ?? [0, 0, 0]), o.sinkMm, ...(s.env.side?.dir ?? [0, 0, 1])], 16);
     u.set([s.seed >>> 0, this.spp, o.bounces, s.lights.length + (s.rigLights?.length ?? 0), (s.env.sh ? 1 : 0) | (o.white ? 2 : 0) | (s.room && this.quality === 'live' ? 4 : 0)], 23);
     // (a photo has no use for the one path in a million that finds a flame in a mirror by chance)
-    f.set([this.topMm + 10, this.lightPower, (this.quality === 'photo' ? 25 : 1e6) / this.exposure], 28);
+    f.set([this.topMm + 10, this.lightPower, (this.quality === 'photo' ? 25 : 1e6) / this.exposure], 28); // (not `bright`: the same rays, however much of them the camera takes in)
     u[31] = rows;
     if (s.camera) f.set([...s.camera.eye, 1, ...s.camera.forward, 0, ...s.camera.right, 0, ...s.camera.down, 0], 32);
     else if (s.room) [f[39], f[43], f[47]] = s.room.eye;

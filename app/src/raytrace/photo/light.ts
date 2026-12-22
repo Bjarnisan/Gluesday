@@ -19,9 +19,15 @@ export const ROOM_SHARE = 0.13;
 /** How a lamp's rectangle glows (RtLight.shape, glow()). */
 export const SHAPE = { plain: 0, window: 1, round: 2 } as const;
 
+/**
+ * The most light that may be lost over 150 mm of table, going away from the window (0.4 = the far side gets 40 % less). The one number
+ * for "one side of the picture is darker": the window stands as far away as it takes, whatever its height. Smaller = more even.
+ */
+export const FALL_OFF = 0.4;
+
 /** Lamps stand on or near the table, mm: closest and furthest, and how large they are for the softness that was set. */
 const PLACE: Record<LightKind | 'flash', { near: number; far: number; size: number; tall: number; shape: number }> = {
-  window: { near: 480, far: 1500, size: 0.62, tall: 1.35, shape: SHAPE.window },
+  window: { near: 480, far: 1500, size: 0.62, tall: 1.35, shape: SHAPE.window }, // (near: see FALL_OFF)
   softbox: { near: 800, far: 1400, size: 0.7, tall: 1, shape: SHAPE.plain },
   lamp: { near: 450, far: 750, size: 0.55, tall: 0.8, shape: SHAPE.round },
   sun: { near: 1e6, far: 1e6, size: 1, tall: 1, shape: SHAPE.plain },
@@ -62,6 +68,12 @@ export function flatOf(l: Pick<RtLight, 'center' | 'u' | 'v' | 'dir' | 'shape'>,
 /** A window or a lamp is seldom above the table: what is set higher than 33 degrees comes down, more the higher it is. */
 export const lowered = (elDeg: number): number => (elDeg <= 33 ? elDeg : 33 + (elDeg - 33) * 0.25);
 
+/**
+ * A window beside a table shines along it: about 20 degrees at the sill's height. Only then a white sheet shows that it is bowed and
+ * what its surface is like; from higher up it is an even white.
+ */
+export const windowHeight = (elDeg: number): number => (elDeg <= 18 ? elDeg : 18 + (elDeg - 18) * 0.1);
+
 const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
 
 export interface Placed {
@@ -71,6 +83,12 @@ export interface Placed {
   key: EnvLamp | null;
   /** What a white sheet at the middle of the card shows of all of them. */
   white: number;
+}
+
+/** The share of its light that is lost over 150 mm of table round `mid`, going away from it. */
+export function fallOff(l: RtLight, mid: V3): number {
+  const x = l.center[0] - mid[0], y = l.center[1] - mid[1], q = 75 / Math.max(1e-6, Math.hypot(x, y));
+  return 1 - flatOf(l, [mid[0] - x * q, mid[1] - y * q, mid[2]]) / Math.max(1e-12, flatOf(l, [mid[0] + x * q, mid[1] + y * q, mid[2]]));
 }
 
 /** The rig's lamps as things round the table. `mid` = the middle of the card's face, mm. */
@@ -91,19 +109,24 @@ export function placeLamps(rig: RigGpu, mid: V3): Placed {
       return;
     }
     const k = PLACE[l.kind], az = Math.atan2(l.dir[1], l.dir[0]), set = (Math.asin(clamp(l.dir[2], 0.05, 1)) * 180) / Math.PI;
-    const el = ((l.kind === 'flash' ? set : lowered(set)) * Math.PI) / 180;
+    const el = ((l.kind === 'flash' ? set : l.kind === 'window' && !wall ? windowHeight(set) : lowered(set)) * Math.PI) / 180;
     const p = rig.pos.subarray(4 * i, 4 * i + 4);
     const far = p[3] > 0.5 ? Math.hypot(p[0] - mid[0], p[1] - mid[1], p[2] - mid[2]) : 1e9;
-    const D = clamp(far, wall ? 1200 : k.near, k.far), to: V3 = [Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el)];
-    const r = D * Math.tan(clamp(l.half, 0.012, 0.6)) * k.size;
+    const to: V3 = [Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el)];
     const right: V3 = [-Math.sin(az), Math.cos(az), 0];
     // a window stands upright in its wall, a lamp looks at the card
     const upright = l.kind === 'window' || l.kind === 'fire';
     const dir: V3 = upright ? [-Math.cos(az), -Math.sin(az), 0] : [-to[0], -to[1], -to[2]];
     const up: V3 = upright ? [0, 0, 1] : [-Math.sin(el) * Math.cos(az), -Math.sin(el) * Math.sin(az), Math.cos(el)];
-    // (a window that would reach below the table is cut off there)
-    const tall = upright ? Math.min(r * k.tall, to[2] * D - 40) : r * k.tall;
-    const lamp: RtLight = { center: [mid[0] + to[0] * D, mid[1] + to[1] * D, mid[2] + to[2] * D], u: right.map((x) => x * r) as V3, v: up.map((x) => x * tall) as V3, dir, radiance: [0, 0, 0], shape: wall ? SHAPE.plain : k.shape };
+    const at = (D: number): RtLight => {
+      const r = D * Math.tan(clamp(l.half, 0.012, 0.6)) * k.size;
+      // (a window that would reach below the table is cut off there)
+      const tall = upright ? Math.min(r * k.tall, to[2] * D * 0.92) : r * k.tall;
+      return { center: [mid[0] + to[0] * D, mid[1] + to[1] * D, mid[2] + to[2] * D], u: right.map((x) => x * r) as V3, v: up.map((x) => x * tall) as V3, dir, radiance: [0, 0, 0], shape: wall ? SHAPE.plain : k.shape };
+    };
+    let near = wall ? 1200 : k.near;
+    if (l.kind === 'window' && !wall) for (let a = near, b = k.far, n = 0; n < 9; n++) fallOff(at((near = (a + b) / 2)), mid) > FALL_OFF ? (a = near) : (b = near);
+    const lamp = at(clamp(far, near, k.far));
     const g = Math.max(1e-9, flatOf(lamp, mid));
     lamp.radiance = flat.map((x) => x / g) as V3;
     lamps.push(lamp);

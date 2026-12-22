@@ -422,7 +422,9 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       t.setScene({ ...rt, lights: lamps.lamps, rigLights: lamps.suns, sky, room: undefined, exposure: 0.89 / Math.max(1e-6, white), camera: own.camera }, width, height, { bounces: 16 }, { sheets, pictures });
       this.staged = { key, view };
     } else (await tracer()).setView(view, width, height, own.camera);
-    return develop(await tracer(), samples, on);
+    const t = await tracer();
+    t.bright = angle.bright;
+    return develop(t, samples, on);
   }
 
   /** Work that stops now and then, so that the page can answer. */
