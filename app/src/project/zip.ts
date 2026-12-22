@@ -12,7 +12,7 @@
  * imported everywhere; new files are always written as `.gluesday` / format 'gluesday'.
  */
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
-import type { AssetMeta, CraftKind, CraftLayer, ID, Layer, PhotoAdjust, Project } from '../model/types';
+import type { AssetMeta, CraftKind, CraftLayer, ID, Layer, PhotoAdjust, Project, ShapeKind } from '../model/types';
 import { CRAFT_DEFAULTS, CRAFT_KINDS } from '../craftbox/model';
 import { normalizeAdjust } from '../color/adjust';
 import { wrapGrainAngle } from '../model/grain';
@@ -433,6 +433,8 @@ export function normalizeProject(json: unknown, warnings: string[] = []): Projec
     } as unknown as Layer;
     sanitizeLayerOptionals(layer);
     if (layer.kind === 'craft') sanitizeCraft(layer);
+    // a shape this version does not have (the removed second gift shape among them) opens as the gift
+    if (layer.kind === 'shape' && !Object.prototype.hasOwnProperty.call(SHAPE_KINDS, layer.shape)) layer.shape = 'gift';
     // glitter: clamped on the ASSEMBLED layer (the spread above lets the raw fields override kindDefaults), after
     // p.assets is filled, so a deposit the file does not describe is dropped
     p.layers.push(layer.kind === 'glitter' ? normalizeGlitterLayer(layer, p.assets) : layer);
@@ -494,6 +496,14 @@ function readOpening(p: Project, json: Record<string, unknown>, raw: Record<stri
   }
   return { v: OPENING_VERSION, fold: raw.fold === 'top' ? 'top' : 'side', open, parked };
 }
+
+/** Every shape there is (the type checker keeps this list whole). */
+const SHAPE_KINDS: Record<ShapeKind, true> = {
+  rect: true, circle: true, star: true, heart: true, tree: true, snowflake: true, ornament: true, stocking: true, bell: true,
+  'candy-cane': true, gift: true, moon: true, polygon: true, balloon: true, cake: true, flower: true, leaf: true, egg: true,
+  rabbit: true, pumpkin: true, bat: true, sun: true, cloud: true, house: true, bird: true, boat: true, 'star-hole': true,
+  crescent: true, lantern: true, diya: true, mortarboard: true, dreidel: true, hanukkiah: true,
+};
 
 /** Kind-specific fields a layer of this kind needs (used to fill gaps in old/partial files). */
 function kindDefaults(p: Project, raw: Record<string, unknown>): Record<string, unknown> {

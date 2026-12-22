@@ -173,6 +173,8 @@ export function QuickStage(props: {
     if (!part || part.role === 'card') { onPick('card'); return; }
     onPick(part.role);
     setAt(part.role);
+    // arrow keys and Delete work on what was clicked
+    requestAnimationFrame(() => buttons.current.get(part.role)?.focus({ preventScroll: true }));
     const box = boxes.get(part.role);
     if (!box) return;
     holder.current!.setPointerCapture(e.pointerId);

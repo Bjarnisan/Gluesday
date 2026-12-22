@@ -136,7 +136,7 @@ describe('legacyRig: the exact classic lamp', () => {
 
 describe('rig projects', () => {
   const presets = SCENE_PRESETS.map((s) => s.id);
-  it('has the 8 presets', () => expect(presets.length).toBe(8));
+  it('has the 9 presets', () => expect(presets.length).toBe(9));
 
   for (const id of presets) {
     it(`${id}: collapsed key keeps the lightNorm promise; the card centre shows its albedo`, () => {

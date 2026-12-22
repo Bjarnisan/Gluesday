@@ -45,7 +45,7 @@ describe('sceneData (contract section 2)', () => {
 
   it('every preset is valid: known room and kinds, <= 3 fills, at most one shadow fill, never a fairy shadow', () => {
     const envIds = new Set(ENVIRONMENTS.map((e) => e.id));
-    expect(SCENE_PRESET_DATA.map((p) => p.id)).toEqual(['christmas-evening', 'cosy-fireside', 'candlelight', 'daylight-window', 'snowy-day', 'kitchen-table', 'studio', 'scanner']);
+    expect(SCENE_PRESET_DATA.map((p) => p.id)).toEqual(['warm-evening', 'christmas-evening', 'cosy-fireside', 'candlelight', 'daylight-window', 'snowy-day', 'kitchen-table', 'studio', 'scanner']);
     for (const p of SCENE_PRESET_DATA) {
       expect(envIds.has(p.environmentId)).toBe(true);
       expect(p.main.kind in LIGHT_KINDS).toBe(true);
@@ -65,7 +65,14 @@ describe('sceneData (contract section 2)', () => {
     }
   });
 
-  it('lead decision: Christmas styles start at the "Christmas warm" chip, the rest Neutral', () => {
+  // changed (lead): the program is for all occasions, so these styles keep the warm grade but start in a room with nothing of Christmas
+  it('lead decision: the warm styles start at grade 0.5 with no tree or coloured lights in the room, the rest Neutral', () => {
+    for (const id of ['diorama', 'victorian', 'rustic']) {
+      const p = SCENE_PRESET_DATA.find((q) => q.id === STYLE_SCENES[id].preset)!;
+      expect(p.fairyPalette, id).toBe('warm');
+      expect(p.fills.map((f) => f.kind), id).not.toContain('fairy');
+      expect(p.environmentId, id).not.toBe('christmas-evening');
+    }
     const warm = GRADE_CHIPS.find((c) => c.label === 'Christmas warm')!.grade;
     for (const [id, s] of Object.entries(STYLE_SCENES)) expect(s.grade).toBe(['diorama', 'victorian', 'rustic'].includes(id) ? warm : 0);
   });
@@ -110,7 +117,8 @@ describe('scene.ts pure helpers (contract section 3)', () => {
     const v = sceneLights(p.lighting);
     expect(v.map((s) => s.id)).toEqual(['key', 'f_tree', 'f_win']);
     expect(v.map((s) => s.shadows)).toEqual([true, false, true]);
-    expect(getPreset('nope').id).toBe('christmas-evening');
+    // changed (lead): an unknown preset id gives the plain default, not Christmas evening (the program is for all occasions)
+    expect(getPreset('nope').id).toBe('daylight-window');
   });
 
   it('presetLighting deep-copies, applies the style main light and rotates the fills', () => {

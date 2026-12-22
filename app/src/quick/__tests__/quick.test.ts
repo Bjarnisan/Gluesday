@@ -1,15 +1,17 @@
 /** The choices of the quick card on top of composeCard: what a change touches, what it leaves alone, what a file may hold. */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Layer, Project } from '../../model/types';
 import { normalizeProject } from '../../project/zip';
 import { useStore } from '../../state/store';
 import { anotherColour, anotherOne, anotherShape, change, changeOccasion, greetingLang, partOf, placePart, setAskFirst, startCard, takeOff, wordsFor } from '../actions';
 import { startView } from '../entry';
-import { inputOf, isAsMade, quickOf } from '../meta';
+import { inputOf, isAsMade, photoOnPaper, quickOf } from '../meta';
 import { trustedBox } from '../photo';
 import { LEVEL_NAMES } from '../text';
 import { QUICK_THEMES } from '../themes';
 import type { LevelId } from '../../model/compositionRecipes';
+
+vi.mock('../note', () => ({ ensureNote: () => Promise.resolve() })); // it draws, and there is no canvas here
 
 const card = (): Project => useStore.getState().project;
 const q = () => quickOf(card())!;
@@ -92,6 +94,29 @@ describe('choices', () => {
     expect(q().take).toBe(1);
     expect(q().edits?.hero).toBeUndefined();
     expect(q().edits?.small1).toEqual({ off: true });
+  });
+
+  it('a card with a printed note can be moved, saved and laid out again', async () => {
+    const words = 'Happy birthday Ella!\n' + 'We hope you have a lovely day with cake and all your friends. '.repeat(3);
+    await change({ words }, 'Words');
+    expect(partOf(card(), 'note')?.ids.length).toBeGreaterThan(0);
+    placePart('note', [60, 140], 0.9);
+    expect(isAsMade(card())).toBe(true);
+    expect(isAsMade(normalizeProject(JSON.parse(JSON.stringify(card()))))).toBe(true);
+    await anotherOne();
+    expect(q().words).toBe(words);
+    expect(partOf(card(), 'note')).toBeDefined();
+  });
+
+  it('says how a small photo looks on paper, at the size it has now', () => {
+    const asset = { id: 'a1', kind: 'source' as const, name: 'cat', mime: 'image/jpeg', createdAt: 0 };
+    const at = (width: number, height: number): string => { startCard({ theme: 'birthday', skill: 'weekend', photo: { asset: { ...asset, width, height } } }); return photoOnPaper(card()); };
+    expect(at(1600, 2000)).toBe('fine');
+    expect(at(120, 160)).toBe('blurred');
+    placePart('photo', [60, 80], 0.3);
+    expect(photoOnPaper(card())).toBe('fine');
+    startCard({ theme: 'birthday', skill: 'weekend' });
+    expect(photoOnPaper(card())).toBe('fine');
   });
 
   it('asks before it lays out a card again that was changed in the full app', async () => {

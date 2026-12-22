@@ -4,7 +4,7 @@
  */
 import { zipSync } from 'fflate';
 import { drawFold } from './foldLine';
-import { Engine } from '../../engine/Engine';
+import { Engine, engine } from '../../engine/Engine';
 import { captureFor, resolveCapture, withCapture } from '../../model/capture';
 import { PAGE_IDS, pageLabel, pageProject, SHEET } from '../../model/pages';
 import type { Project } from '../../model/types';
@@ -27,6 +27,8 @@ export async function renderPages(project: Project, onStage: (text: string) => v
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 16;
   eng.attach(canvas);
+  // (drawn the way the user sees the card)
+  if (eng.getRenderMode() !== engine.getRenderMode()) await eng.setRenderMode(engine.getRenderMode());
   const render = async (p: Project): Promise<Blob> => {
     eng.setProject(p);
     const png = await eng.exportPng(1);

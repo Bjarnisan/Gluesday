@@ -8,6 +8,7 @@ import type { AssetMeta, ImageLayer, TextLayer } from '../../model/types';
 import { composeCard, cropFor, measureLettering, pickRecipe, type QuickProject } from '../composeCard';
 import { measurePuffy, puffyWidth } from '../letterWidths';
 import { motifRing } from '../motifs';
+import { splitWords } from '../noteText';
 import { QUICK_THEMES, themeById, tilesFor } from '../themes';
 
 const LEVELS: LevelId[] = ['daycare', 'kindergarten', 'weekend', 'master', 'god'];
@@ -17,9 +18,9 @@ const texts = (p: QuickProject): TextLayer[] => p.layers.filter((l): l is TextLa
 const letters = (p: QuickProject): string => texts(p).map((l) => l.text).join('').replace(/\s/g, '').toUpperCase();
 
 describe('themes', () => {
-  it('has ten tiles, each with shapes that exist and greetings in both languages', () => {
-    expect(QUICK_THEMES).toHaveLength(10);
-    expect(new Set(IDS).size).toBe(10);
+  it('has eleven tiles, each with shapes that exist and greetings in both languages', () => {
+    expect(QUICK_THEMES).toHaveLength(11);
+    expect(new Set(IDS).size).toBe(11);
     for (const t of QUICK_THEMES) {
       expect(t.occasion.en).toHaveLength(3);
       expect(t.occasion.nb).toHaveLength(3);
@@ -31,7 +32,9 @@ describe('themes', () => {
     expect(tilesFor(new Date(2026, 11, 22)).soon).toBe('christmas');
     expect(tilesFor(new Date(2026, 11, 25)).soon).toBeNull();
     expect(tilesFor(new Date(2026, 5, 1)).themes[0].occasion.id).toBe('birthday');
-    expect(tilesFor(new Date(2026, 5, 1)).themes).toHaveLength(10);
+    expect(tilesFor(new Date(2026, 5, 1)).themes).toHaveLength(11);
+    expect(tilesFor(new Date(2027, 4, 17)).soon).toBe('may-17');
+    expect(tilesFor(new Date(2027, 4, 18)).soon).toBeNull();
   });
 
   it('keeps thinking of you sober at every level', () => {
@@ -123,6 +126,64 @@ describe('composeCard', () => {
     for (const ch of 'ABCDEFGHIJKLMNOPQRSTUVWXYZÆØÅÖÄÜÉ0123456789.,!?&-:') expect(puffyWidth(ch), ch).toBeCloseTo(ttBox('luckiest-guy', ch, 1, 0.07)!.advance, 1);
     expect(measurePuffy('A\nMW', 0, 1.3).w).toBeCloseTo(1.14 + 1.31 + 0.12 + 0.34, 2);
     expect(measurePuffy('', 0, 1.3)).toEqual({ w: 0, h: 0 });
+  });
+
+  it('a new baby gets a shorter greeting at Daycare, and only there', () => {
+    expect(composeCard({ theme: 'new-baby', skill: 'daycare' }).quick.greeting).toBe('Hello baby');
+    expect(composeCard({ theme: 'new-baby', skill: 'daycare', lang: 'nb' }).quick.greeting).toBe('Hei baby');
+    expect(composeCard({ theme: 'new-baby', skill: 'kindergarten' }).quick.greeting).toBe('Hello little one');
+    expect(letters(composeCard({ theme: 'new-baby', skill: 'daycare', words: 'Hello little one' }))).toBe('HELLOLITTLEONE');
+  });
+
+  it('a Norwegian flag is always red, white and blue, at every size and on every card', () => {
+    for (const skill of LEVELS) for (const take of [0, 1, 2, 3, 4]) {
+      const p = composeCard({ theme: 'may-17', skill, take });
+      const flags = p.quick.parts.filter((x) => x.shape === 'flag');
+      if (take === 0) expect(flags.length, skill).toBeGreaterThan(0);
+      for (const f of flags) {
+        const fills = p.layers.filter((l) => f.ids.includes(l.id)).map((l) => (l.kind === 'shape' && (l.fill as { color?: string }).color) || '');
+        const wanted = [STOCK.red, STOCK.white, STOCK.white, STOCK.navy, STOCK.navy, STOCK.brown];
+        expect(fills.slice(-6), `${skill} ${take}`).toEqual(wanted);
+      }
+      expect(p.background.color).not.toBe(STOCK.red);
+    }
+  });
+
+  it('prints a long text on a note under the card, and loses no word', () => {
+    const long = 'Dear Grandma, thank you so much for the lovely mittens you knitted for me. They are warm and exactly the right size, and I wear them every single day on the way to school. I hope we see you at Easter! Love from Bjørg and Åse';
+    for (const theme of IDS) for (const skill of LEVELS) for (const words of [long, `Hurra!\n${long.slice(0, 200)}`, 'x'.repeat(300), 'a\n'.repeat(150)]) {
+      const p = composeCard({ theme, skill, words }), note = p.quick.note!, where = `${theme} ${skill} ${words.slice(0, 12)}`;
+      expect(note, where).toBeDefined();
+      const all = (texts(p).map((l) => l.text).join('') + note.lines.join('')).replace(/\s/g, '').toUpperCase();
+      expect(all, where).toBe(words.replace(/\s/g, '').toUpperCase());
+      const l = p.layers.find((x): x is ImageLayer => x.kind === 'image')!, mm = 300 / 25.4;
+      expect(l.crop.w * l.sourceScale / mm).toBeCloseTo(note.w, 0);
+      expect(note.w, where).toBeLessThanOrEqual(p.canvas.widthPx / mm - 20);
+      expect(l.transform.y / mm + note.h / 2, where).toBeLessThan(p.canvas.heightPx / mm - 2);
+      expect(p.assets[note.asset]).toMatchObject({ width: l.crop.w, height: l.crop.h });
+      if (skill !== 'daycare') for (const t of texts(p)) expect(t.transform.y + measureLettering(p, t).h / 2, where).toBeLessThan(l.transform.y - (note.h / 2 - 3) * mm);
+    }
+    expect(composeCard({ theme: 'birthday', skill: 'weekend', words: 'Happy birthday Ella' }).quick.note).toBeUndefined();
+  });
+
+  it('cuts out the first line or sentence', () => {
+    expect(splitWords('Happy birthday!\nMay your day be good')).toEqual({ head: 'Happy birthday!', rest: 'May your day be good' });
+    expect(splitWords('Hurra for 17. mai i dag! Vi feirer')).toEqual({ head: 'Hurra for 17. mai i dag!', rest: 'Vi feirer' });
+    expect(splitWords('Kjære mormor, tusen takk for')).toEqual({ head: 'Kjære mormor,', rest: 'tusen takk for' });
+    expect(splitWords('no stop in here at all')).toEqual({ head: '', rest: 'no stop in here at all' });
+  });
+
+  it('gives a small photo a smaller place, never a larger one', () => {
+    const wide = (w: number, h: number, whole: boolean): number => {
+      const asset = { ...photo, width: w, height: h }, mask = { ...asset, id: 'm1', kind: 'mask' } as AssetMeta;
+      const p = composeCard({ theme: 'birthday', skill: 'weekend', photo: { asset, ...(whole ? {} : { cutout: { mask, box: { x: 0, y: 0, w, h } } }) } });
+      const l = p.layers.find((x): x is ImageLayer => x.kind === 'image')!;
+      return l.crop.w * l.sourceScale;
+    };
+    for (const whole of [true, false]) {
+      expect(wide(120, 160, whole) / wide(1200, 1600, whole)).toBeCloseTo(0.75, 1);
+      expect(wide(900, 1200, whole)).toBeCloseTo(wide(1200, 1600, whole), 0);
+    }
   });
 
   it('makes a card without words', () => {
