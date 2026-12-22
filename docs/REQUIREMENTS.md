@@ -4771,14 +4771,14 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - The render environment offers preset choices, including a warmer Christmas look.
 - Source: U004, 17 Dec. 'For Christmas we want a bit warmer colors'.
 - Check: A preset list exists and includes a warm Christmas preset.
-- Evidence: `app/src/model/sceneData.ts:80` ('Christmas warm' chip), :152-193 (presets, Christmas evening :153); `app/src/render/__tests__/light.test.ts:139` 'has the 8 presets'.
+- Evidence: `app/src/model/sceneData.ts:80` ('Christmas warm' chip), :152-193 (presets, Christmas evening :153); `app/src/render/__tests__/light.test.ts:139` 'has the 9 presets'.
 
-**RND-080 · Eight scene presets** — *Met* · deduced
+**RND-080 · Nine scene presets** — *Met* · deduced
 
-- Eight scene presets: Christmas evening, Cosy fireside, Candlelight, Daylight window, Snowy day, Kitchen table, Studio and Scanner lamp.
+- Nine scene presets: Warm evening (nothing of Christmas; the start of Diorama and Victorian, lead decision: the program is for all occasions), Christmas evening, Cosy fireside, Candlelight, Daylight window, Snowy day, Kitchen table, Studio and Scanner lamp.
 - Source: Deduced from work log 5 §3: U004: 'Let's add some choices'.
-- Check: Render tab Presets shows the eight, with thumbnails.
-- Evidence: `app/src/render/__tests__/light.test.ts:139` 'has the 8 presets'; `app/src/model/sceneData.ts:152-193`.
+- Check: Render tab Presets shows the nine, with thumbnails.
+- Evidence: `app/src/render/__tests__/light.test.ts:139` 'has the 9 presets'; `app/src/model/sceneData.ts:152-193`.
 
 **RND-081 · Presets change lights, room, mood only** — *Met* · deduced
 
