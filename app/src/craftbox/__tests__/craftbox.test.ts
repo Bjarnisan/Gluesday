@@ -54,6 +54,26 @@ describe('building', () => {
       expect(box.x1).toBeGreaterThan(box.x0);
     }
   });
+  it('the coarse first look covers the same ground as the full build', () => {
+    for (const craft of CRAFT_KINDS) {
+      const l = placeCraft(pick(craft), craft === 'yarn' || craft === 'cotton' ? line : [[0, 0]], 10)!;
+      // where the solid part lies, in mm around the layer's origin
+      const solid = (scale: number) => {
+        const ppm = 8 * scale;
+        const s = buildSprite(craftSpec(project, l, scale), ppm, scale);
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (let i = 0; i < s.w * s.h; i++) {
+          if (s.alb[4 * i + 3] < 200) continue;
+          const x = (s.x0 + (i % s.w)) / ppm, y = (s.y0 + Math.floor(i / s.w)) / ppm;
+          x0 = Math.min(x0, x), y0 = Math.min(y0, y), x1 = Math.max(x1, x), y1 = Math.max(y1, y);
+        }
+        return [x0, y0, x1, y1];
+      };
+      const full = solid(1), coarse = solid(0.3);
+      // (2 mm: the loose fibres at a yarn end fall differently on a coarser grid)
+      full.forEach((v, k) => expect(Math.abs(v - coarse[k]), `${craft} edge ${k}`).toBeLessThan(2));
+    }
+  });
   it('moving a thing does not change what is built', () => {
     for (const craft of CRAFT_KINDS) {
       const a = createCraftLayer(craft, 10, 10, {});

@@ -4,9 +4,12 @@ import type { PieceWorkerPool } from '../build/worker/pool';
 import type { CraftSpec } from './model';
 import { buildSprite, type Sprite } from './sprites';
 
-export async function buildCraft(spec: CraftSpec, pxPerMm: number, pool: PieceWorkerPool | null, signal: AbortSignal, priority: number): Promise<{ sprite: Sprite; path: string }> {
+/** The coarse first look of a new thing is built at this fraction of the size (a twelfth of the px). */
+export const CRAFT_PREVIEW_FACTOR = 0.3;
+
+export async function buildCraft(spec: CraftSpec, pxPerMm: number, fine: number, pool: PieceWorkerPool | null, signal: AbortSignal, priority: number): Promise<{ sprite: Sprite; path: string }> {
   if (pool) {
-    const job = pool.submit((id) => ({ type: 'craft', id, spec, pxPerMm }), { priority });
+    const job = pool.submit((id) => ({ type: 'craft', id, spec, pxPerMm, fine }), { priority });
     const stop = () => job.cancel();
     signal.addEventListener('abort', stop);
     try {
@@ -21,5 +24,5 @@ export async function buildCraft(spec: CraftSpec, pxPerMm: number, pool: PieceWo
     }
   }
   if (signal.aborted) throw new BuildCancelledError();
-  return { sprite: buildSprite(spec, pxPerMm), path: pool ? 'main-fallback' : 'main' };
+  return { sprite: buildSprite(spec, pxPerMm, fine), path: pool ? 'main-fallback' : 'main' };
 }

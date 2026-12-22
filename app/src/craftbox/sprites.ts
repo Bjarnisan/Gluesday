@@ -67,6 +67,8 @@ export function hexRgb(hex: string): Rgb {
 /** Working buffers: premultiplied-over compositing of fragments, back to front. */
 class Canvas {
   readonly n: number;
+  /** Below 1 in a coarse first look: widths given in full-size px shrink with it, so the thing keeps its density. */
+  fine = 1;
   col: Float32Array;
   a: Float32Array;
   top: Float32Array;
@@ -218,7 +220,8 @@ function bleed(col: Float32Array, a: Float32Array, w: number, h: number): void {
 }
 
 /** A thin anti-aliased stroke through points (canvas-local px). */
-function stroke(cv: Canvas, pts: number[], width: number, paint: (i: number, cov: number, t: number, across: number) => void): void {
+function stroke(cv: Canvas, pts: number[], fullWidth: number, paint: (i: number, cov: number, t: number, across: number) => void): void {
+  const width = fullWidth * cv.fine;
   const half = width / 2;
   const segs = pts.length / 2 - 1;
   for (let s = 0; s < segs; s++) {
@@ -235,8 +238,8 @@ function stroke(cv: Canvas, pts: number[], width: number, paint: (i: number, cov
         if (t < 0 && s > 0) continue;
         if (t >= 1 && s < segs - 1) continue;
         t = clamp(t);
-        const d = Math.hypot(px - dx * t, py - dy * t);
-        const cov = clamp(half + 0.5 - d) * Math.min(1, width);
+        const ex = px - dx * t, ey = py - dy * t;
+        const cov = clamp(half + 0.5 - Math.sqrt(ex * ex + ey * ey)) * Math.min(1, width);
         if (cov > 0) paint(y * cv.w + x, cov, (s + t) / segs, clamp((px * dy - py * dx) / Math.sqrt(l2) / Math.max(half, 0.5), -1, 1));
       }
   }
@@ -346,7 +349,8 @@ function button(it: CraftSpec, ppm: number): Sprite {
       if (cov <= 0) continue;
       let hole = 1e9;
       for (const [hx, hy] of holes) hole = Math.min(hole, Math.hypot(x + 0.5 - hx, y + 0.5 - hy) - holeR);
-      cov *= clamp(hole + 0.5);
+      // (glued flat, a button's holes are dim pits: the card does not shine through them)
+      const pit = clamp(0.5 - hole);
       const q = r / R;
       // a fat rounded rim, a step down into a shallow dish
       const dish = 0.6 + 0.06 * q * q;
@@ -360,7 +364,8 @@ function button(it: CraftSpec, ppm: number): Sprite {
       const mx = px / ppm, my = py / ppm;
       const marble = noise(mx * 0.7, my * 0.28, it.seed) * 0.09 + noise(mx * 3, my * 3, it.seed + 5) * 0.025;
       const col: Rgb = [colour[0] * (1 + marble), colour[1] * (1 + marble * 1.3), colour[2] * (1 + marble * 1.3)];
-      cv.put(i, cov, col, gap + h + lean, { gloss: 0.5, rough: 0.24, bot: gap + lean, occ: hole < holeR ? 0.82 : 1, op: 1 });
+      for (let j = 0; j < 3; j++) col[j] *= 1 - 0.68 * pit;
+      cv.put(i, cov, col, gap + h + lean, { gloss: 0.5 * (1 - pit), rough: 0.24, bot: gap + lean, occ: hole < holeR ? 0.82 : 1, op: 1 });
       cv.top[i] = gap + h + lean;
     }
   // normals of the plastic only (the glue keeps its own outside it)
@@ -376,7 +381,7 @@ function button(it: CraftSpec, ppm: number): Sprite {
   // matching thread: the button's own colour, a shade apart so the stitch still reads
   const thread: Rgb = neat ? (colour.map((v) => v * (light ? 0.74 : 0.62)) as Rgb) : drawn;
   const lift = tilt + T * 0.6 + gap;
-  const sew = (ax: number, ay: number, bx: number, by: number, bow: number, h0: number, h1: number) => {
+  const sew = (ax: number, ay: number, bx: number, by: number, bow: number, h0: number, h1: number, width = 0.42, tied = false) => {
     const dx = bx - ax, dy = by - ay;
     const len = Math.hypot(dx, dy) || 1;
     const pts: number[] = [];
@@ -385,10 +390,16 @@ function button(it: CraftSpec, ppm: number): Sprite {
       const b = Math.sin(Math.PI * t) * bow + (k % 12 ? (rand() - 0.5) * slop * 0.25 * ppm : 0);
       pts.push(lerp(ax, bx, t) - (dy / len) * b, lerp(ay, by, t) + (dx / len) * b);
     }
-    stroke(cv, pts, 0.42 * ppm, (i, cov, t, across) => {
+    // the shade the thread lays on the button beside it
+    stroke(cv, pts.map((v, k) => v + (k % 2 ? 0.3 : 0.2) * ppm), width * ppm * 1.15, (i, cov) => {
+      if (body[i]) for (let j = 0; j < 3; j++) cv.col[3 * i + j] *= 1 - 0.34 * cov;
+    });
+    stroke(cv, pts, width * ppm, (i, cov, t, across) => {
       const hump = Math.sin(Math.PI * clamp(t, 0.04, 0.96));
       const round = Math.sqrt(1 - across * across * 0.8);
-      const shade = (0.66 + 0.34 * hump) * (0.9 + 0.1 * Math.sin(t * 34 + across * 2.5));
+      // darker where it dips into the hole, and the twist of the thread across it
+      const dip = tied ? 0.45 + 0.55 * smooth(0, 0.24, Math.min(t, 1 - t)) : 0.66 + 0.34 * hump;
+      const shade = dip * (0.82 + 0.18 * Math.sin(t * 26 + across * 3.4)) * (0.8 + 0.2 * round);
       cv.put(i, cov, [thread[0] * shade, thread[1] * shade, thread[2] * shade], lerp(h0, h1, t) + 0.2 * hump + 0.12 * round, { gloss: 0.05, rough: 0.6, occ: 0.6 + 0.4 * round, op: 0.8 });
       cv.nx[i] = lerp(cv.nx[i], (dy / len) * across * 0.75, cov);
       cv.ny[i] = lerp(cv.ny[i], (-dx / len) * across * 0.75, cov);
@@ -398,9 +409,11 @@ function button(it: CraftSpec, ppm: number): Sprite {
     });
   };
   const pairs = neat ? ([[0, 2], [1, 3]] as const) : slop > 0.55 && rand() < 0.6 ? ([[0, 2]] as const) : ([[0, 1], [3, 2]] as const);
+  // an everyday hand pulls one plain stitch through each pair of holes; a master and a small child double it
+  const plain = !neat && slop <= 0.55;
   for (const [a, b] of pairs)
-    for (let strand = 0; strand < 2; strand++)
-      sew(holes[a][0], holes[a][1], holes[b][0], holes[b][1], (strand - 0.5) * (neat ? 0.46 : 0.32 + slop * 0.9) * ppm, lift, lift);
+    if (plain) sew(holes[a][0], holes[a][1], holes[b][0], holes[b][1], (rand() - 0.5) * 0.25 * ppm, lift, lift, 0.62, true);
+    else for (let strand = 0; strand < 2; strand++) sew(holes[a][0], holes[a][1], holes[b][0], holes[b][1], (strand - 0.5) * (neat ? 0.46 : 0.32 + slop * 0.9) * ppm, lift, lift);
   // the ends a careless hand did not trim
   if (slop > 0.5)
     for (let k = 0; k < 2; k++) {
@@ -494,20 +507,21 @@ function resample(path: [number, number][], step: number): [number, number][] {
     }
   }
   dense.push(path[path.length - 1]);
+  // points at exact distances along the curve, so that a coarse build has the same ones as the full build
   const out: [number, number][] = [dense[0]];
-  let acc = 0;
+  let done = 0, next = step;
   for (let i = 1; i < dense.length; i++) {
-    acc += Math.hypot(dense[i][0] - dense[i - 1][0], dense[i][1] - dense[i - 1][1]);
-    if (acc >= step) {
-      out.push(dense[i]);
-      acc = 0;
-    }
+    const [ax, ay] = dense[i - 1];
+    const dx = dense[i][0] - ax, dy = dense[i][1] - ay;
+    const d = Math.sqrt(dx * dx + dy * dy);
+    for (; d > 0 && next <= done + d; next += step) out.push([ax + (dx * (next - done)) / d, ay + (dy * (next - done)) / d]);
+    done += d;
   }
   return out;
 }
 
 /** 'cord': a tight hard twist. 'wool': soft knitting yarn, plump loose plies in a haze of fine fibres. */
-function yarn(it: CraftSpec, ppm: number): Sprite {
+function yarn(it: CraftSpec, ppm: number, fine: number): Sprite {
   const path: [number, number][] = it.path && it.path.length > 1 ? it.path : [[-25 * ppm, 0], [25 * ppm, 0]];
   const soft = it.yarn !== 'cord';
   const slop = 1 - it.skill;
@@ -527,6 +541,7 @@ function yarn(it: CraftSpec, ppm: number): Sprite {
   const pad = Math.ceil(r * 3 + 5 * ppm + (slop <= 0.15 ? it.sizeMm * 3.4 * ppm : 0));
   const x0 = Math.floor(Math.min(...xs)) - pad, y0 = Math.floor(Math.min(...ys)) - pad;
   const cv = new Canvas(x0, y0, Math.ceil(Math.max(...xs)) + pad - x0, Math.ceil(Math.max(...ys)) + pad - y0, ppm);
+  cv.fine = fine;
   const colour = hexRgb(it.color);
   const total = (laid.length - 1) * 0.5;
   // stretches that never touched the glue stand off the card and throw their own shadow
@@ -548,11 +563,24 @@ function yarn(it: CraftSpec, ppm: number): Sprite {
     const len = Math.hypot(dx, dy) || 1;
     const tx = dx / len, ty = dy / len;
     const R = r * 1.35;
+    // a segment paints its own stretch (more where the line bends), not the whole round neighbourhood
+    const spill = (a: number, b: number) => {
+      if (a < 0 || b >= pts.length) return Infinity;
+      const ux = pts[b][0] - pts[a][0], uy = pts[b][1] - pts[a][1];
+      const l = Math.sqrt(ux * ux + uy * uy) || 1;
+      return (ux * tx + uy * ty) / l < 0.5 ? Infinity : ((R * Math.abs(ux * ty - uy * tx)) / l + 1.5) / len;
+    };
+    const before = spill(s - 1, s), after = spill(s + 1, s + 2);
+    const far = r * thin * 1.75;
     for (let y = Math.max(0, Math.floor(Math.min(ay, by) - R)); y <= Math.min(cv.h - 1, Math.max(ay, by) + R); y++)
       for (let x = Math.max(0, Math.floor(Math.min(ax, bx) - R)); x <= Math.min(cv.w - 1, Math.max(ax, bx) + R); x++) {
         const px = x + 0.5 - ax, py = y + 0.5 - ay;
-        const t = clamp((px * tx + py * ty) / len);
-        const d = Math.hypot(px - dx * t, py - dy * t);
+        const along0 = (px * tx + py * ty) / len;
+        if (along0 < -before || along0 > 1 + after) continue;
+        const t = clamp(along0);
+        const ex = px - dx * t, ey = py - dy * t;
+        const d = Math.sqrt(ex * ex + ey * ey);
+        if (d > far) continue;
         const sm = (s + t) * 0.5; // mm along the strand
         const side = px * ty - py * tx > 0 ? 1 : -1;
         const endThin = 0.7 + 0.3 * smooth(0, 3, Math.min(sm, total - sm));
@@ -640,7 +668,7 @@ function yarn(it: CraftSpec, ppm: number): Sprite {
     }
     const tone = 0.9 + rand() * 0.35;
     stroke(cv, pts, wide, (i, cov) => {
-      if (cv.a[i] > 0.95 && rand() > 0.3) return;
+      if (cv.a[i] > 0.95 && (Math.imul(i, 2654435761 | 0) >>> 0) > 0.3 * 4294967296) return;
       const flat = cv.a[i] < 0.3;
       cv.put(i, cov * alpha, [colour[0] * tone + 0.04, colour[1] * tone + 0.04, colour[2] * tone + 0.04], h, { gloss: 0, rough: 0.8, occ: 0.95, wrap: 0.7, op: 0.5 });
       if (flat) {
@@ -664,14 +692,14 @@ function yarn(it: CraftSpec, ppm: number): Sprite {
   for (const [end, prev] of bows ? [] : ([[laid[0], laid[Math.min(3, laid.length - 1)]], [laid[laid.length - 1], laid[Math.max(0, laid.length - 4)]]] as const)) {
     const dir = Math.atan2(end[1] - prev[1], end[0] - prev[0]);
     for (let k = 0; k < (soft ? 22 : 9) + slop * 14; k++)
-      hair(end[0] - x0 + (rand() - 0.5) * r, end[1] - y0 + (rand() - 0.5) * r, dir + (rand() - 0.5) * (0.7 + slop * 1.4), 0.8 + rand() * (1.4 + slop * 3), (r / ppm) * (0.5 + rand()), soft ? 0.55 : 0.75, 0.9 + rand() * r * 0.14);
+      hair(end[0] - x0 + (rand() - 0.5) * r, end[1] - y0 + (rand() - 0.5) * r, dir + (rand() - 0.5) * (0.7 + slop * 1.4), 0.8 + rand() * (1.4 + slop * 3), (r / ppm) * (0.5 + rand()), soft ? 0.55 : 0.75, 0.9 + (rand() * r * 0.14) / fine);
   }
   return cv.sprite(true);
 }
 
 /* ------------------------------------------------------------------ cotton wool */
 
-function cotton(it: CraftSpec, ppm: number): Sprite {
+function cotton(it: CraftSpec, ppm: number, fine: number): Sprite {
   const rand = rng(it.seed);
   const slop = 1 - it.skill;
   const W = it.sizeMm;
@@ -707,6 +735,7 @@ function cotton(it: CraftSpec, ppm: number): Sprite {
   const minY = Math.min(...puffs.map((p) => p.y - p.r)) - stray, maxY = Math.max(...puffs.map((p) => p.y + p.r)) + stray;
   const x0 = Math.floor(minX * ppm), y0 = Math.floor(minY * ppm);
   const cv = new Canvas(x0, y0, Math.ceil((maxX - minX) * ppm), Math.ceil((maxY - minY) * ppm), ppm);
+  cv.fine = fine;
   const ox = -x0 / ppm, oy = -y0 / ppm;
   // the soft volume: rounded puffs with a lumpy, torn outline
   const vol = new Float32Array(cv.n);
@@ -720,8 +749,10 @@ function cotton(it: CraftSpec, ppm: number): Sprite {
       const wy = my + noise(mx / 3.4, my / 3.4, it.seed + 2) * 2.1 + noise(mx / 1.1, my / 1.1, it.seed + 3) * 0.8;
       let h = 0, d = 0;
       for (const p of puffs) {
-        const q = Math.hypot(wx - p.x, wy - p.y) / (p.r * 1.12);
-        if (q >= 1) continue;
+        const ux = wx - p.x, uy = wy - p.y, pr = p.r * 1.12;
+        const q2 = (ux * ux + uy * uy) / (pr * pr);
+        if (q2 >= 1) continue;
+        const q = Math.sqrt(q2);
         h = Math.max(h, p.h * Math.sqrt(1 - q * q));
         d = Math.max(d, 1 - smooth(0.35, 1, q));
       }
@@ -803,21 +834,22 @@ function cotton(it: CraftSpec, ppm: number): Sprite {
       // (the card's main light comes from the upper left)
       const up = smoothVol[clamp(y - off, 0, cv.h - 1) * cv.w + clamp(x - off, 0, cv.w - 1)];
       const behind = clamp((up - smoothVol[i]) / 2.2);
-      cv.occ[i] = clamp(cv.occ[i] * (1 - 0.16 * crevice - 0.15 * behind) + 0.06 * clamp((vol[i] - broad[i]) / 1.4));
+      cv.occ[i] = clamp(cv.occ[i] * (1 - 0.22 * crevice - 0.25 * behind) + 0.06 * clamp((vol[i] - broad[i]) / 1.4));
       cv.bot[i] = 0;
     }
   return cv.sprite(false);
 }
 
-export function buildSprite(it: CraftSpec, pxPerMm: number): Sprite {
+/** `fine` below 1: a coarse first look, at that fraction of the px per mm of the full build. */
+export function buildSprite(it: CraftSpec, pxPerMm: number, fine = 1): Sprite {
   switch (it.kind) {
     case 'button':
       return button(it, pxPerMm);
     case 'eyes':
       return eyes(it, pxPerMm);
     case 'yarn':
-      return yarn(it, pxPerMm);
+      return yarn(it, pxPerMm, fine);
     case 'cotton':
-      return cotton(it, pxPerMm);
+      return cotton(it, pxPerMm, fine);
   }
 }

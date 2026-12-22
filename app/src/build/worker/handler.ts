@@ -82,7 +82,7 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
         return;
       case 'craft': {
         const t0 = now();
-        const sprite = buildSprite(m.spec, m.pxPerMm);
+        const sprite = buildSprite(m.spec, m.pxPerMm, m.fine);
         post({ type: 'craft', id: m.id, sprite, ms: now() - t0 }, [sprite.alb.buffer, sprite.nrm.buffer, sprite.geo.buffer, sprite.ext.buffer] as ArrayBuffer[]);
         return;
       }

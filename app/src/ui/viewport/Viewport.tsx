@@ -526,7 +526,17 @@ export function Viewport() {
       s.setUi({ status: 'Drag to lay the yarn along a line' });
       return;
     }
+    // what was drawn or clicked stays on screen until the first build of the thing is there to take over
+    const widthPx = mmToPx(pick.craft === 'cotton' ? pick.sizeMm * 0.6 : pick.sizeMm, s.project.canvas.dpi);
+    const held: Preview = { kind: 'pour', points: isDrawn(pick.craft) ? points.slice() : [points[0]], widthPx, color: pick.color };
+    setPreview(held);
+    const release = () => {
+      off();
+      requestAnimationFrame(() => requestAnimationFrame(() => setPreview((now) => (now === held ? null : now))));
+    };
+    const off = engine.builder.onBuilt((id) => void (id === l.id && release()));
     s.addLayer(l);
+    void engine.builder.ensure(st().project, l).then(release);
     s.setUi({ status: `Glued on: ${l.name.toLowerCase()}` });
   };
 
