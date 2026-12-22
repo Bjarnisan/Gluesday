@@ -2,7 +2,7 @@
  * The same card made by a hand of each skill level: only the card-wide skill differs, so whatever changes in the picture is
  * the skill's.
  *   skill-levels   a photo cut-out, a big rectangle cut with a knife and stuck down with white glue, a star, a sticker, a strip
- *                  of tape and lettering. Params: skills=0,0.25 (subset), style=<id>, text=, font=<id>, glue=<id>.
+ *                  of tape and lettering. Params: skills=0,0.25 (subset), style=<id>, text=, font=<id>, glue=<id>, tape=<kind>.
  *   node scripts/shot.mjs "scene=skill-levels&scale=0.3&cols=5" out.png
  */
 import type { SceneFn } from '../main';
@@ -43,7 +43,7 @@ async function levelCard(params: URLSearchParams, skill: number): Promise<Projec
   const heart = cut('heart', '#c8102e', 0.7, 0.5, 22, 22);
   heart.sticker = { outlineMm: 1.5, backing: 'white', gloss: 0.8 };
   heart.transform = laidTransform(heart.transform, heart.id, skill, p.canvas.dpi);
-  Object.assign(add(createTapeLayer(p, 0, 0), 0.5, 0.1), { tape: 'masking', color: '#e6d9b3', lengthMm: 60, laid: tapeLaid(skill) });
+  Object.assign(add(createTapeLayer(p, 0, 0), 0.5, 0.1), { tape: params.get('tape') ?? 'masking', color: '#e6d9b3', lengthMm: 60, laid: tapeLaid(skill) });
   const words = add(createTextLayer(p, params.get('text') ?? 'HAPPY\nBIRTHDAY'), 0.5, 0.8);
   const font = params.get('font');
   if (font) words.fontId = font;
