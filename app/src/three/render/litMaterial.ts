@@ -59,7 +59,8 @@ float gdLit(int i, vec3 P, vec3 N) {
   vec4 c = gdMat[i] * vec4(Q, 1.0);
   vec3 u = c.xyz / c.w * 0.5 + 0.5;
   if (any(lessThan(u.xy, vec2(0.0006))) || any(greaterThan(u.xy, vec2(0.9994)))) return 1.0;
-  return texture(gdShadow, vec3(gdTile[i].xy + u.xy * gdTile[i].zw, u.z));
+  // (the table beside the mat lies lower than the map reaches: a depth over 1 would count as covered)
+  return texture(gdShadow, vec3(gdTile[i].xy + u.xy * gdTile[i].zw, min(u.z, 1.0)));
 }
 ${TINT}
 /** Each page has a tile of the maps below. */

@@ -588,8 +588,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       c.setViewOffset(w, h, jx - panX * w, jy - panY * h, w, h);
       return c;
     };
-    const m = 20;
-    const lit: Bounds2 = { x0: -m, x1: scene.widthMm + m, y0: -scene.heightMm - m, y1: m };
+    const lit = standingBounds(scene);
     const sum = this.accumulate(scene, `orbit|${yawDeg.toFixed(2)}|${tiltDeg.toFixed(2)}|${zoom.toFixed(3)}|${panX.toFixed(4)}|${panY.toFixed(4)}|${c.fov.toFixed(3)}|${desk?.version ?? ''}`, w, h, aim, lit);
     return { sum, light, cardThick };
   }
@@ -669,6 +668,22 @@ function cardHalf(c: THREE.PerspectiveCamera, s: Scene3D): [number, number] {
  */
 export function frameHalf(card: readonly [number, number], up: number, window: number, aspect: number): number {
   return Math.max(Math.min(card[1], up), Math.min(card[0], up * window) / aspect);
+}
+
+/** What the shadow maps of the tilted view cover: the card and 20 mm round it, and as far as the shadow of a standing one falls (at most 250 mm). */
+export function standingBounds(s: Pick<Scene3D, 'widthMm' | 'heightMm' | 'topMm' | 'lights'>): Bounds2 {
+  const b = { x0: 0, x1: s.widthMm, y0: -s.heightMm, y1: 0 };
+  for (const { direction: [x, y, z] } of s.lights) {
+    const far = (v: number): number => Math.max(-250, Math.min(250, (-v / Math.max(z, 0.05)) * s.topMm));
+    const dx = far(x), dy = far(y);
+    b.x0 = Math.min(b.x0, dx);
+    b.x1 = Math.max(b.x1, s.widthMm + dx);
+    b.y0 = Math.min(b.y0, dy - s.heightMm);
+    b.y1 = Math.max(b.y1, dy);
+  }
+  // (a low flat card keeps its sharp maps)
+  const flat = s.topMm < 20 ? { x0: 0, x1: s.widthMm, y0: -s.heightMm, y1: 0 } : b;
+  return { x0: flat.x0 - 20, x1: flat.x1 + 20, y0: flat.y0 - 20, y1: flat.y1 + 20 };
 }
 
 /** The card-plane rectangle whose light matters for what is seen in `b`: paper above it is seen where its rays cross the plane. */
