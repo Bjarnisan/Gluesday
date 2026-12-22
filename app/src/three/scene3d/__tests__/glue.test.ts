@@ -7,8 +7,9 @@ import { createProject, createShapeLayer } from '../../../model/factory';
 import type { GlueLayer, GlueStroke, GlueTypeId, Project, ShapeKind, ShapeLayer } from '../../../model/types';
 import type { RenderInput } from '../../../render/contracts';
 import { SceneBuilder, buildScene3D, type Mesh3D, type Scene3D, type Sheet3D, type Solid3D } from '..';
-import { glueStats, isSolidGlue } from '../glue';
+import { glueStats, isSolidGlue, raiseGround } from '../glue';
 import { isGlueMesh } from '../glueMesh';
+import { makeGrid } from '../heightfield';
 
 let E: typeof import('../../../engine/Engine');
 
@@ -203,15 +204,44 @@ describe('glue solids', { timeout: 60000 }, () => {
     expect(high['glitter-glue']).toBeLessThan(high['hot-glue']);
   });
 
-  it('squeezed-out glue ends just inside the edge of its paper', async () => {
-    const scene = buildScene3D(await inputFor([{ x: 0.5, y: 0.5, glue: 'hot-glue' }]));
-    const under = glueOf(scene).find((s) => s.id.includes('#under'))!;
+  it.each(['hot-glue', 'pva', 'glitter-glue'] as const)('squeezed-out %s never comes up through its own paper', async (glue) => {
+    const scene = buildScene3D(await inputFor([{ x: 0.5, y: 0.5, glue, rotation: 0.3 }]));
+    const m = glueOf(scene).find((s) => s.id.includes('#under'))!.mesh;
+    if (!isGlueMesh(m)) throw new Error('no glue mesh');
     const paper = scene.sheets.find((s) => s.layerId === 'layer-0' && s.kind !== 'film')!;
-    const p = under.mesh.position;
-    let covered = 0, n = 0;
-    for (let k = 0; k < p.length / 2; k += 9, n++) if (frontAt(paper, p[k], p[k + 1]) !== null) covered++;
+    let covered = 0, through = 0, n = 0;
+    // in the middle and near the corners of every triangle seen from above
+    const at = (t: number, w: number[], q: number) => w[0] * m.position[3 * m.index[t] + q] + w[1] * m.position[3 * m.index[t + 1] + q] + w[2] * m.position[3 * m.index[t + 2] + q];
+    for (let t = 0; t < m.topCount; t += 3)
+      for (const w of [[0.34, 0.33, 0.33], [0.9, 0.05, 0.05], [0.05, 0.9, 0.05], [0.05, 0.05, 0.9]]) {
+        n++;
+        const top = frontAt(paper, at(t, w, 0), at(t, w, 1));
+        if (top === null) continue;
+        covered++;
+        if (at(t, w, 2) > top) through++;
+      }
+    // (it does reach under: the seam is hidden)
     expect(covered).toBeGreaterThan(0);
-    expect(covered / n).toBeLessThan(0.35);
+    expect(through / n, `${through} of ${covered} of ${n}`).toBeLessThan(0.003);
+  });
+
+  it('the raised ground is as high as the glue, and as it was beside it', async () => {
+    const scene = buildScene3D(await inputFor([], [{ glue: 'hot-glue', strokes: [{ widthMm: 5, points: wave(20, 60, 60) }] }]));
+    const glue = glueOf(scene);
+    const m = glue[0].mesh;
+    if (!isGlueMesh(m)) throw new Error('no glue mesh');
+    const g = makeGrid(-2, -scene.heightMm - 2, scene.widthMm + 2, 2, 0);
+    const [box] = raiseGround(g, glue);
+    expect(box.top).toBeCloseTo(sizeOf(glue[0]).z1, 5);
+    let on = 0, worst = 0;
+    for (let j = 0; j < g.h; j += 3)
+      for (let i = 0; i < g.w; i += 3) {
+        const z = heightAt(m, 0, m.topCount, g.x0 + i * g.cell, g.y0 + j * g.cell);
+        worst = Math.max(worst, Math.abs(g.z[j * g.w + i] - (z ?? 0)));
+        if (z !== null) on++;
+      }
+    expect(on).toBeGreaterThan(100);
+    expect(worst).toBeLessThan(1e-3);
   });
 
   it('only glue with a body is solid; then its film is left out', async () => {
