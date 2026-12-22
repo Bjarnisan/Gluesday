@@ -9,18 +9,21 @@ import { creaseHeights } from '../../crumple/heights';
 import { getPaperType } from '../../model/papers';
 import type { Project } from '../../model/types';
 import { cardSheet } from '../../sheet/card';
+import { deskHeight } from '../../desk/top';
+import { liesOnMat } from '../../render/deskSheet';
+import { currentWorkSurface } from '../../ui/viewport/workSurfaceView';
 import { smooth } from '../types';
 
-/** How high the card's face is over the table at card mm: a bent or crumpled sheet. Beside the card it runs down to 0. */
+/** How high the card's face is over the mat at card mm: a bent or crumpled sheet. Beside the card it runs down to 0, beside the mat the table is lower. */
 export type Rise = (x: number, y: number) => number;
 const RUNS_OUT_MM = 25;
 export function riseOf(p: Project): Rise {
   const mm = 25.4 / p.canvas.dpi, w = p.canvas.widthPx * mm, h = p.canvas.heightPx * mm;
   const paper = p.background.paper, thick = paper.thicknessMm ?? getPaperType(paper.type).thicknessMm;
-  const sheet = cardSheet(p)?.sheet, folds = creaseHeights(p);
+  const sheet = cardSheet(p)?.sheet, folds = creaseHeights(p), mat = liesOnMat(p) ? currentWorkSurface() : null;
   return (x, y) => {
     const cx = Math.min(w, Math.max(0, x)), cy = Math.min(h, Math.max(0, y)), beside = Math.hypot(x - cx, y - cy);
-    if (beside >= RUNS_OUT_MM) return 0;
+    if (beside >= RUNS_OUT_MM) return deskHeight(mat, x, y);
     return (thick + Math.max(0, sheet?.height(cx, cy) ?? 0) + (folds?.at(cx, cy) ?? 0)) * (1 - smooth(beside / RUNS_OUT_MM));
   };
 }

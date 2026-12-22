@@ -48,6 +48,8 @@ export interface OrbitView {
   zoom: number;
   /** Where the card's middle is, from the middle of the window, in shares of its width and height (on the way from and to straight down). */
   pan?: readonly [number, number];
+  /** The eye is moved by the program, which waits for each picture: a renderer whose pictures begin as noise can finish them a little. */
+  gliding?: boolean;
 }
 
 /** A tilted view to save as a picture. */

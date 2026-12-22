@@ -45,7 +45,7 @@ export function clampOrbit(o: OrbitView): OrbitView {
   const yaw = ((((o.yawDeg + 180) % 360) + 360) % 360) - 180;
   const tiltDeg = Math.min(ORBIT_MAX_TILT, Math.max(0, o.tiltDeg));
   // (on the way from or to straight down: as near as that view is)
-  if (o.pan) return { yawDeg: yaw, tiltDeg, zoom: o.zoom, pan: o.pan };
+  if (o.pan) return { yawDeg: yaw, tiltDeg, zoom: o.zoom, pan: o.pan, gliding: o.gliding };
   return { yawDeg: yaw, tiltDeg, zoom: Math.min(12, Math.max(0.4, o.zoom)) };
 }
 
@@ -70,6 +70,9 @@ export interface RenderModeState {
   /** The tilted view was asked for and its first picture is not there yet: on screen is still the card straight down. */
   waiting: boolean;
   setWaiting(on: boolean): void;
+  /** The things on the desk are still being got ready for the tilted view. */
+  deskComing: boolean;
+  setDeskComing(on: boolean): void;
   choose(id: RenderModeId): void;
   setOrbit(o: OrbitView | null): void;
   /** From the Engine. */
@@ -87,6 +90,10 @@ export const useRenderMode = create<RenderModeState>((set, get) => ({
   waiting: false,
   setWaiting(on) {
     if (get().waiting !== on) set({ waiting: on });
+  },
+  deskComing: false,
+  setDeskComing(on) {
+    if (get().deskComing !== on) set({ deskComing: on });
   },
   choose(id) {
     remember(id);

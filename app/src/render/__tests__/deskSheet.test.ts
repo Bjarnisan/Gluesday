@@ -14,7 +14,7 @@ describe('the mat as a body', () => {
     expect(Math.min(...ys)).toBeCloseTo(s.mat.y, 3);
     expect(Math.max(...ys)).toBeCloseTo(s.mat.y + s.mat.h, 3);
     expect(Math.max(...zs)).toBe(0);
-    expect(Math.min(...zs)).toBeCloseTo(-MAT_THICK_MM, 5);
+    expect(Math.min(...zs)).toBeLessThan(-MAT_THICK_MM); // (it stands on the table)
   });
 
   it('every face looks outwards, for an eye that has y up', () => {

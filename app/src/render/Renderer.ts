@@ -164,7 +164,7 @@ export interface ViewState {
   /** The mat and table the card lies on in the viewport (render/workSurface.ts; follows the UI look; missing = the Kraft look's). */
   workSurface?: WorkSurface;
   /** Tilted look at the card (3D render modes only, engine/renderModes.ts). Absent = straight down. */
-  orbit?: { yawDeg: number; tiltDeg: number; zoom: number; pan?: readonly [number, number] };
+  orbit?: { yawDeg: number; tiltDeg: number; zoom: number; pan?: readonly [number, number]; gliding?: boolean };
   /** What lies on the desk beside the card, for the tilted look only (desk/top.ts); straight down it is painted over the viewport. */
   desk?: DeskTop;
 }

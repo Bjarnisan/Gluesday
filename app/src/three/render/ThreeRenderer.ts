@@ -14,13 +14,11 @@ import { mat3Mul, mat3Translate } from '../../render/glkit';
 import { getPaperType } from '../../model/papers';
 import { straightEdge } from '../../crumple/record';
 import { hasHoles } from '../../model/burn';
-import { layoutOf, renderedCapture } from '../../render/capture/caps';
+import { layoutOf } from '../../render/capture/caps';
 import { edgeOcclusionSoft } from '../../render/edgeOcclusion';
 import { tablePlacement } from '../../render/tablePlace';
-import { hash01 } from '../../render/util';
-import { legacyLook, resolveCapture, withCapture } from '../../model/capture';
+import { resolveCapture } from '../../model/capture';
 import type { RasterSpec } from '../../model/captureLayout';
-import { captureUniforms } from '../../render/capture/uniforms';
 import { screenLookFor } from '../../render/capture/screenLook';
 import { Renderer, type Frame, type Region, type RenderResult, type SceneInfo, type ViewState } from '../../render/Renderer';
 import { SceneBuilder, hexLinear, type Scene3D } from '../scene3d';
@@ -33,6 +31,7 @@ import { Table } from './table';
 import { fadeAt, ROUND_IT, WorkDesk } from './workDesk';
 import { deskLightFor, surfaceForView } from '../../render/deskPass';
 import { liesOnMat } from '../../render/deskSheet';
+import { photographTilted, wholeWindow } from '../../render/tiltedLook';
 import { computeLight } from '../../render/light';
 import { DeskThings } from './desk';
 import type { DeskTop } from '../../desk/top';
@@ -518,12 +517,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const tilt = this.drawTilted(input, view.orbit, w, h, w / h, 12, view.desk);
     if (opts.interacting) this.pending = null;
     const { frame, capture } = this.photograph(input, tilt);
-    // the card composite draws it one to one over the whole canvas ('print': no fading margin); only VHS brings a screen look
-    const { project } = input;
-    const vhs = resolveCapture(project.finish).mode === 'vhs';
-    const shown = vhs ? input : { ...input, project: { ...project, finish: withCapture(project.finish, capture) } };
-    const whole: [number, number, number, number] = [0, 0, w, h];
-    this.present({ texture: frame.out.textures[0], width: w, height: h, rect: whole, frameRect: whole, presentAs: 'print' }, { ...view, zoom: 1 / view.dpr, panX: 0, panY: 0, orbit: undefined }, shown);
+    this.present(...wholeWindow(frame, input, view, capture));
   }
 
   /** The mat of the view that was drawn last: a picture of the tilted view has the same. */
@@ -569,7 +563,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     // (a card that is not one of ours, the pop-up, stands in the middle of it)
     const [mx, my] = this.pose?.desk ?? (this.pose && mat ? [scene.camera.target[0] - mat.mat.cx, scene.camera.target[1] + mat.mat.cy] : [0, 0]);
     this.work.show(mat && { spec: mat, light: deskLightFor(computeLight(project)), at: [mx, my], tiltDeg: orbit.tiltDeg, size: [w, h] });
-    this.desk.show(desk ?? null, this.pose?.desk, this.ringLight.dir, this.pose && scene.sheets.filter((s) => s.kind === 'card').map((s) => s.mesh));
+    this.desk.show(desk ?? null, this.pose?.desk, this.ringLight.dir, this.pose && scene.sheets.filter((s) => s.kind === 'card').map((s) => s.mesh), mat);
     const { yawDeg, tiltDeg, zoom } = orbit;
     const c = this.eye;
     const yaw = (yawDeg * Math.PI) / 180, tilt = (tiltDeg * Math.PI) / 180;
@@ -600,15 +594,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     return { sum, light, cardThick };
   }
 
-  /**
-   * The tilted picture through the capture stage: a camera's look (camera, film, phone; VHS with its screen look) is taken of the
-   * card from here too. A flatbed scanner, a photocopier and a TV screen are not ways to look at a tilted card, and the old digicam
-   * and computer pictures are made on their own pixel grid from above: for those this is the clean look.
-   * No depth of field (the height picture is flat: the capture's focus is by height above the card, not by distance).
-   */
+  /** The tilted picture through the capture stage (render/tiltedLook.ts). */
   private photograph(input: RenderInput, { sum, light, cardThick }: Tilted): { frame: Frame; capture: CaptureSettings } {
-    const { project } = input;
-    const rig = light.rig!;
     const w = sum.w, h = sum.h;
     if (!this.tilted || this.tilted.w !== w || this.tilted.h !== h) {
       this.freeTilted();
@@ -618,19 +605,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     f.acc.bindDrawBuffers([true, true]);
     this.resolve(sum, [...ROUND_IT], cardThick, true, true);
     f.acc.bindDrawBuffers([true, false]);
-    const c = tiltedCapture(renderedCapture(project));
-    // (target px per canvas px, as if the card filled the window: what sizes grain and lens softness)
-    const scale = Math.min(w / project.canvas.widthPx, h / project.canvas.heightPx);
-    const all = [0, 0, w / scale, h / scale];
-    // (the same seed as straight down: Renderer.ts captureSeed, which is not exported)
-    const seed = c.seed > 0 ? c.seed : Math.floor(hash01(project.id, 'grain') * 65535);
-    const u = captureUniforms(c, {
-      scale, pxPerMm: project.canvas.dpi / 25.4, frameW: w, frameRect: all, imageRect: all, seed, legacy: legacyLook(project.finish),
-      maxH: cardThick, cardH: cardThick, lampFalloff: rig.lampFalloff, finishWbS: rig.finishWbS, lightDir: light.dir,
-      sceneWhite: rig.sceneWhite, mWhite: rig.mWhite, classic: rig.classic,
-    });
-    this.optical().run({ acc: f.acc, w, h, tileX: 0, tileY: 0, fullW: w, fullH: h, seed }, f.out, u, u.glowAmt > 0 ? 'own' : null);
-    return { frame: f, capture: c };
+    return { frame: f, capture: photographTilted(this.optical(), f, input, light, cardThick) };
   }
 
   private freeTilted(): void {
@@ -694,12 +669,6 @@ function cardHalf(c: THREE.PerspectiveCamera, s: Scene3D): [number, number] {
  */
 export function frameHalf(card: readonly [number, number], up: number, window: number, aspect: number): number {
   return Math.max(Math.min(card[1], up), Math.min(card[0], up * window) / aspect);
-}
-
-/** The capture that is taken of the tilted card: the chosen one if it is a camera, else the clean look (photograph). */
-export function tiltedCapture(c: CaptureSettings): CaptureSettings {
-  const camera = c.mode === 'film' || c.mode === 'phone' || (c.mode === 'camera' && c.camera.body !== 'compact');
-  return camera || c.mode === 'clean' ? c : { ...c, mode: 'clean' };
 }
 
 /** The card-plane rectangle whose light matters for what is seen in `b`: paper above it is seen where its rays cross the plane. */

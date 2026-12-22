@@ -25,5 +25,5 @@ it('between: begins and ends where it says, and the last view has no shift', () 
   const a = straightDown({ zoom: 1, panX: 10, panY: 20, viewportW: 900, viewportH: 700 }, canvas), b = { yawDeg: -24, tiltDeg: 48, zoom: 1 };
   expect(between(a, b, 0).zoom).toBeCloseTo(a.zoom, 9);
   expect(between(a, b, 0).pan![0]).toBeCloseTo(a.pan![0], 9);
-  expect(between(a, b, 1)).toEqual(b);
+  expect(between(a, b, 1)).toMatchObject({ ...b, pan: [0, 0] });
 });

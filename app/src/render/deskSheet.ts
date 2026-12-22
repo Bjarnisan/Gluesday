@@ -74,7 +74,8 @@ export function matMesh({ mat: m }: Pick<WorkSurface, 'mat'>): MatMesh {
   loop(MAT_BEVEL_MM, 0, 0, 1, 0);
   loop(0, -BEVEL_DROP_MM, s, s, 0);
   loop(0, -BEVEL_DROP_MM, 1, 0, 1);
-  loop(0, -m.thick, 1, 0, 2);
+  // (a little into the table, or light creeps in under it)
+  loop(0, -m.thick - 0.3, 1, 0, 2);
   const at = (k: number, i: number): number => 1 + k * n + (i % n);
   for (let i = 0; i < n; i++) {
     indices.push(0, at(0, i + 1), at(0, i));

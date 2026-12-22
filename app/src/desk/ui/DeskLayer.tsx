@@ -183,7 +183,8 @@ export function DeskLayer() {
   }, [scene, card]);
 
   useLayoutEffect(() => paint.current(), [tilted]);
-  useTiltedDesk(tilted, scene, card.desk);
+  // (laid while the first tilted picture is still being made)
+  useTiltedDesk(useRenderMode((s) => !!s.orbit && s.status.canOrbit), scene, card.desk);
 
   // the view: a quick picture at once, in step with the card; the full one when it rests
   const { canvas: cv, lighting, finish } = project;

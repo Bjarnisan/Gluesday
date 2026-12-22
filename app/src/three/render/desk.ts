@@ -4,7 +4,8 @@
  * (lighting.ts), and would lose their sharpness if they had to reach over the whole desk.
  */
 import * as THREE from 'three';
-import { pressed, roomUnder, type DeskTop, type V3 } from '../../desk/top';
+import { besideMat, deskHeight, matLines, pressed, roomUnder, type DeskTop, type V3 } from '../../desk/top';
+import type { WorkSurface } from '../../render/workSurface';
 import type { LightUniforms } from './lighting';
 import { litBy } from './litMaterial';
 
@@ -17,6 +18,8 @@ interface Laid { key: string; meshes: THREE.Mesh[]; drop: (() => void)[] }
 
 export class DeskThings {
   readonly group = new THREE.Group();
+  /** The desk with what lies beside the mat put on the table. */
+  private lying: { key: string; desk: DeskTop } | null = null;
   private flat: Laid | null = null;
   private bodies: Laid | null = null;
   /** Kept: a card that opens lays its desk anew in every frame, and the last material of a kind takes its program along. */
@@ -29,15 +32,17 @@ export class DeskThings {
 
   /**
    * `at`: where the desk's (0, 0) is in the world. `lamp`: direction to the key light (world). `card`: the sheets of a folded card, which
-   * can come down on what lies there. Null: nothing there.
+   * can come down on what lies there. `mat`: what lies beside it is lower. Null: nothing there.
    */
-  show(desk: DeskTop | null, at: readonly [number, number] = [0, 0], lamp: readonly [number, number, number] = [0, 0, 1], card?: Parameters<typeof roomUnder>[1]): void {
+  show(desk: DeskTop | null, at: readonly [number, number] = [0, 0], lamp: readonly [number, number, number] = [0, 0, 1], card?: Parameters<typeof roomUnder>[1], mat?: WorkSurface | null): void {
     if (!desk) return this.clear();
-    const key = [desk.version, ...at].join('|');
-    if (this.flat?.key !== key) this.flat = this.lay(this.flat, key, (add, drop) => layFlat(desk, at, this.u, add, drop));
+    const key = [desk.version, ...at, mat && [mat.mat.x, mat.mat.y, mat.mat.w, mat.mat.h]].join('|');
+    if (this.lying?.key !== key) this.lying = { key, desk: besideMat(desk, mat) };
+    desk = this.lying.desk;
+    if (this.flat?.key !== key) this.flat = this.lay(this.flat, key, (add, drop) => layFlat(this.lying!.desk, at, mat, this.u, add, drop));
     const room = card && desk.feet.length ? roomUnder(desk.feet, card, at).map((k) => Math.round(200 * k) / 200) : [];
     const own = [key, ...lamp.map((v) => v.toFixed(4)), ...room].join('|');
-    if (this.bodies?.key !== own) this.bodies = this.lay(this.bodies, own, (add) => layBodies(room.length ? pressed(desk, room) : desk, at, lamp, (this.foot ??= footMaterial()), (c) => this.paperOf(c), add));
+    if (this.bodies?.key !== own) this.bodies = this.lay(this.bodies, own, (add) => layBodies(room.length ? pressed(this.lying!.desk, room) : this.lying!.desk, at, lamp, (this.foot ??= footMaterial()), (c) => this.paperOf(c), add));
   }
 
   private paperOf(color: V3): THREE.Material {
@@ -88,7 +93,7 @@ export class DeskThings {
 type Add = (g: THREE.BufferGeometry, m: THREE.Material, order: number) => void;
 
 /** (seen through, so drawn after the card, which is nearer: before all other films) */
-function layFlat(desk: DeskTop, at: readonly [number, number], u: LightUniforms, add: Add, drop: (() => void)[]): void {
+function layFlat(desk: DeskTop, at: readonly [number, number], mat: WorkSurface | null | undefined, u: LightUniforms, add: Add, drop: (() => void)[]): void {
   if (!desk.flat) return;
   const { rect: [x0, y0, x1, y1], width, height, data } = desk.flat;
   const map = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.UnsignedByteType);
@@ -100,10 +105,19 @@ function layFlat(desk: DeskTop, at: readonly [number, number], u: LightUniforms,
   map.needsUpdate = true;
   drop.push(() => map.dispose());
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute([x0, y0, x1, y0, x0, y1, x1, y1].flatMap((v, i, a) => (i % 2 ? [] : [v + at[0], at[1] - a[i + 1], FLAT_Z])), 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 1, 1], 2));
-  g.setIndex([0, 2, 1, 1, 2, 3]);
+  const xs = [x0, ...matLines(mat, 'x', x0, x1), x1], ys = [y0, ...matLines(mat, 'y', y0, y1), y1], position: number[] = [], uv: number[] = [], index: number[] = [];
+  for (let j = 0; j + 1 < ys.length; j++) for (let i = 0; i + 1 < xs.length; i++) {
+    const n = position.length / 3, z = FLAT_Z + deskHeight(mat, (xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2);
+    for (const y of [ys[j], ys[j + 1]]) for (const x of [xs[i], xs[i + 1]]) {
+      position.push(x + at[0], at[1] - y, z);
+      uv.push((x - x0) / (x1 - x0), (y - y0) / (y1 - y0));
+    }
+    index.push(n, n + 2, n + 1, n + 1, n + 2, n + 3);
+  }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(position.map((_v, i) => (i % 3 === 2 ? 1 : 0)), 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
   const m = new THREE.MeshPhysicalMaterial({
     map, transparent: true, depthWrite: false, roughness: 0.8, specularIntensity: 0,
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
@@ -135,7 +149,7 @@ function footGeometry(feet: DeskTop['feet'], at: readonly [number, number], [lx,
     const x = f.x + at[0], y = at[1] - f.y, long = (0.6 * f.h * reach) / f.r;
     // in radii, along the shadow and across it
     for (const [a, b] of [[-1.6, -1.6], [long + 1.6, -1.6], [-1.6, 1.6], [long + 1.6, 1.6]]) {
-      position.push(x + f.r * (a * dx - b * dy), y + f.r * (a * dy + b * dx), FOOT_Z);
+      position.push(x + f.r * (a * dx - b * dy), y + f.r * (a * dy + b * dx), FOOT_Z + (f.z ?? 0));
       foot.push(a, b, long);
     }
     index.push(4 * i, 4 * i + 1, 4 * i + 2, 4 * i + 2, 4 * i + 1, 4 * i + 3);
