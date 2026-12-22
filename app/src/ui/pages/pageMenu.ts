@@ -2,19 +2,24 @@
 import { openPage, PAGE_IDS, pageLabel } from '../../model/pages';
 import type { Project } from '../../model/types';
 import type { MenuItem } from '../menus/NotepadMenu';
+import { useStore } from '../../state/store';
 import { fold, makeSingle, sendSelection } from './pageOps';
+
+const popup: MenuItem = { id: 'popup', label: 'Pop-up card…', action: () => useStore.getState().openDialog('popup') };
 
 export function foldItems(p: Pick<Project, 'opening'>): MenuItem[] {
   if (!p.opening) {
     return [
       { id: 'fold-side', label: 'Fold the card: opens at the side', action: () => fold('side') },
       { id: 'fold-top', label: 'Fold the card: opens upwards', action: () => fold('top') },
+      popup,
     ];
   }
   const other = p.opening.fold === 'side' ? 'top' : 'side';
   return [
     { id: 'fold-change', label: other === 'side' ? 'Fold at the side instead' : 'Fold at the top instead', action: () => fold(other) },
     { id: 'fold-off', label: 'Make it a single card…', action: () => void makeSingle() },
+    popup,
   ];
 }
 
