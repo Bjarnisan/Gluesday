@@ -189,6 +189,8 @@ export interface PassContext {
   edgeClip?: [number, number, number];
   /** The baked room environment (the skybox) for glossy glue (hot glue reflects it): texture, below-horizon radiance, env -> output matrix (3x3). Absent: no environment. */
   env?: { tex: WebGLTexture; floor: readonly number[]; m: ArrayLike<number> };
+  /** The frame's layers in draw order (hot glue is pressed flat by pieces lying on it and steps over pieces under it). */
+  layers?: readonly RenderLayer[];
 }
 
 /** Textures of a piece, uploaded by the renderer. */
@@ -213,6 +215,8 @@ export interface GluePassApi {
   drawPieceOverlay(ctx: PassContext, piece: BuiltPiece, gpu: PieceGpu, layer: RenderLayer): void;
   drawTapeLayer(ctx: PassContext, layer: TapeLayer, rl: RenderLayer): void;
   drawGlueLayer(ctx: PassContext, layer: GlueLayer, rl: RenderLayer): void;
+  /** After all layers: the soft rise of the pieces that lie on hot glue. */
+  drawGlueDomes?(ctx: PassContext): void;
   /** Poured glitter (docs/GLITTER.md 1.8): drawn after the glue layers, scissored to the card, writes no height. */
   drawGlitterLayer?(ctx: PassContext, layer: GlitterLayer, rl: RenderLayer): void;
   /** Compile/prime the glue programs ahead of the first frame (Renderer.warmUp awaits it). */

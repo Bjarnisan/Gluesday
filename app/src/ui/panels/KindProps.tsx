@@ -32,6 +32,7 @@ import { ShapePicker } from './ShapePicker';
 import { glueSwatch, tapeSwatch } from './swatches';
 import { GLUE_SHORT } from './LookSections';
 import { LetterColors } from './LetterColors';
+import { DrawingSection, TextModeChips, WrittenControls } from './WrittenProps';
 import { mm, mult, pct } from './format';
 
 function edit<L extends Layer>(layer: L, recipe: (l: Draft<L>) => void, label: string, coalesce?: string) {
@@ -229,6 +230,8 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
 
   // order (plan 1.7): the text box first (the beginner's primary input), then measured impact: Letter height above
   // the (tall) font grid, the font, Line spacing, Letter spacing, Align (only with several lines), Wonkiness
+  if (layer.written?.strokes) return <DrawingSection layer={layer} />;
+
   return (
     <>
       <Section title="Lettering" id="text" level="simple" className="pp-text">
@@ -242,6 +245,10 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
           </p>
         )}
         </Setting>
+        <Setting level="simple">
+        <TextModeChips layer={layer} />
+        </Setting>
+        {layer.written ? <WrittenControls project={project} layer={layer} swatches={style.palette} /> : (<>
         <Setting level="simple">
         <Slider label="Letter height" fx="letterHeight" value={layer.sizeMm} min={3} max={80} step={0.5} format={mm} hint="Cap height of the letters on the card" onChange={(v) => edit(layer, (l) => void (l.sizeMm = v), 'Letter size', 'size')} />
         </Setting>
@@ -278,10 +285,12 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
         <Setting level="more">
         <Slider label="Wonkiness" fx="wonkiness" value={layer.jitter} min={0} max={1} step={0.01} ends={['Neat', 'Ransom note']} format={pct} valueText={(v) => `${Math.round(v * 100)} percent wonky`} hint="Random rotation, baseline and size per letter" onChange={(v) => edit(layer, (l) => void (l.jitter = v), 'Wonkiness', 'jitter')} />
         </Setting>
+        </>)}
       </Section>
 
-      <LetterColors project={project} layer={layer} />
+      {!layer.written && <LetterColors project={project} layer={layer} />}
 
+      {!layer.written && (
       <Section title="Backing" id="text-backing" level="simple" collapsible className="pp-text-backing">
         <Setting level="more">
         <div className="pp-sub">Behind each letter</div>
@@ -310,6 +319,7 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
           </Setting>
         )}
       </Section>
+      )}
     </>
   );
 }
@@ -467,6 +477,20 @@ export function GlueProps(props: { layer: GlueLayer }) {
           useToolPrefs.getState().set({ glueType: v });
         }}
       />
+      {(layer.glue === 'pva' || layer.glue === 'glitter-glue') && (
+        <Setting level="more">
+        <ChoiceChips
+          ariaLabel="Wet or dried"
+          value={layer.wet ? 'wet' : 'dry'}
+          columns={2}
+          options={[
+            { value: 'dry', label: 'Dried', hint: 'Set hard: clear and low' },
+            { value: 'wet', label: 'Still wet', hint: 'Just squeezed out: white, shiny and raised' },
+          ]}
+          onChange={(v) => edit(layer, (l) => void (v === 'wet' ? (l.wet = true) : delete l.wet), 'Wet or dried glue')}
+        />
+        </Setting>
+      )}
       <p className="pp-desc">
         {layer.strokes.length} stroke{layer.strokes.length === 1 ? '' : 's'}. Paint with the glue brush (G) to add more.
       </p>

@@ -19,6 +19,7 @@ import type { BuiltPiece, CutResult, PieceSource, Ring } from './types';
 import type { GlueTypeId, PaperType, PieceLook, Vec2 } from '../model/types';
 import { getInkBleed, getPaperType } from '../model/papers';
 import { applyWatercolourPrint, inkBleedScale } from './watercolour';
+import { applyMarks } from './marks/media';
 import { buildGlueMap, glueOutsetMm, type GlueMapArgs } from '../glue/glueMap';
 import { bounds, pointInRing } from '../geometry/polygon';
 import { rasterizeInside, boxBlur } from '../geometry/raster';
@@ -748,6 +749,7 @@ export function drawFillBase(src: PieceSource, paper: PaperType, w: number, h: n
       const [pr, pg, pb] = hexRgb(paperColor);
       applyWatercolourPrint(data, w, h, ox, oy, pxPerMm, src.paperSeed ?? src.seed, [pr, pg, pb], { ...bleed, amount: bleed.amount * inkScale }, src.grainAngle);
     }
+    if (src.look.paper.marks && pxPerMm) applyMarks(data, w, h, ox + src.originX, oy + src.originY, pxPerMm, paper, src.paperSeed ?? src.seed, src.key, src.grainAngle ?? 0, src.look.paper.marks);
     if (clearFilm && f.kind === 'printed') {
       // under-ink colour = the film's own colour: rgb = film + (ink - film) x coverage; the alpha stays the coverage
       const [fr, fg, fb] = hexRgb(f.paperColor);

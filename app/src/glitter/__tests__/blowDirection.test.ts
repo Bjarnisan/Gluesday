@@ -47,11 +47,15 @@ const GOLDEN_TOP: Record<string, string> = {
  * (the seam rules changed) and the hard blow (it now tears flakes off the glue). Every other case above is still the old blow, byte for byte.
  */
 const REPINNED: Record<string, string> = {
-  'glue 0.5 hard': '7602315c',
-  'piece 0 normal': '57d0c139',
-  'piece 0.5 normal': '3405065c',
   'piece 1 normal': '4ec74941',
   'piece 1 hard': 'e2609292',
+  // Re-pinned 22 Dec 2026: flakes that come down close together now clump (skill cohesion). God-like (1) has none and is unchanged.
+  'glue 0 normal': '875c9d61',
+  'glue 0.5 gentle': '9de5e27a',
+  'glue 0.5 hard': '51b3d766',
+  'glue 0.5 normal': '42188e42',
+  'piece 0 normal': '6b0be684',
+  'piece 0.5 normal': '79e55d',
 };
 
 describe('the top direction is the blow it always was', () => {
