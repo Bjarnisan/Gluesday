@@ -70,6 +70,7 @@ import {
   VIEW_PAN_MIN_SLACK, panDraftScaleFor, panDraftWanted, viewPlan, viewScale, type ViewRegion,
 } from './viewRegion';
 import { beyondHumanScale, ladderToResearch } from '../model/skill';
+import { styleDefaultOf } from '../model/pieceDefaults';
 import { printRegistrationScale, thicknessFor } from './thickness';
 import { drawPeels } from './peelDraw';
 
@@ -1661,7 +1662,7 @@ export class Renderer {
     p.f('u_base', Math.min(base[0] * tone, 1), Math.min(base[1] * tone, 1), Math.min(base[2] * tone, 1))
       .f('u_coreC', core[0], core[1], core[2])
       .f('u_backC', back[0], back[1], back[2])
-      .f('u_thick', thicknessFor(paper, cut['skill'], thickSeed, pp.thicknessMm ?? paper.thicknessMm))
+      .f('u_thick', thicknessFor(paper, cut['skill'], thickSeed, pp.thicknessMm ?? paper.thicknessMm, pp.evenness))
       .f('u_gloss', gloss)
       .f('u_rough', specRough)
       .f('u_fibScale', fs)
@@ -1944,6 +1945,7 @@ export class Renderer {
         paper: cardPaper,
         paperParams: bgp.paper,
         skill: CARD_EDGE_SKILL,
+        maker: project.pieceDefaults?.skill ?? styleDefaultOf(project.styleId, 'skill'),
         glueAmount: 1,
         print,
         kind: 'card',

@@ -110,9 +110,10 @@ export const skillValue = (l: LevelId): number => SKILL_LADDER.find((s) => s.id 
 
 /**
  * How the paper is worked at each level (spec 5.1: the kindergarten, cutglue and diorama styles' own values).
+ * wrinkle, mess, lift and amount are what model/materials.ts gives this style at the same level (a test compares them).
  * margin: paper left round a cut-out; the skilled cut just inside the edge, so no rim of the background is left.
  */
-const HAND: Record<LevelId, { margin: number; rough: number; wrinkle: number; mess: number; lift: number; amount: number; jitter: number }> = {
+export const HAND: Record<LevelId, { margin: number; rough: number; wrinkle: number; mess: number; lift: number; amount: number; jitter: number }> = {
   daycare: { margin: 5, rough: 0.6, wrinkle: 0.34, mess: 0.8, lift: 0.45, amount: 0.95, jitter: 1 },
   kindergarten: { margin: 3.5, rough: 0.4, wrinkle: 0.2, mess: 0.45, lift: 0.28, amount: 0.8, jitter: 0.75 },
   weekend: { margin: 1, rough: 0.12, wrinkle: 0.06, mess: 0.05, lift: 0.06, amount: 0.5, jitter: 0.36 },
