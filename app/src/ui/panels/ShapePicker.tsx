@@ -6,7 +6,7 @@ import { SHAPE_COMMON, SHAPE_GROUPS } from './shapeIcons';
 
 const groupOf = (k: ShapeKind) => SHAPE_GROUPS.find((g) => g.kinds.includes(k))?.id;
 
-export function ShapePicker(props: { value: ShapeKind; render: (k: ShapeKind) => ReactNode; gridClass: string; before?: ShapeKind[] }) {
+export function ShapePicker(props: { value: ShapeKind; render: (k: ShapeKind) => ReactNode; gridClass: string; before?: ShapeKind[]; extra?: ReactNode }) {
   const own = groupOf(props.value);
   const [state, setState] = useState({ group: own ?? SHAPE_GROUPS[0].id, value: props.value });
   // a shape picked elsewhere brings its group into view
@@ -14,7 +14,7 @@ export function ShapePicker(props: { value: ShapeKind; render: (k: ShapeKind) =>
   const group = SHAPE_GROUPS.find((g) => g.id === state.group) ?? SHAPE_GROUPS[0];
   return (
     <>
-      <div className={props.gridClass}>{[...(props.before ?? []), ...SHAPE_COMMON].map(props.render)}</div>
+      <div className={props.gridClass}>{[...(props.before ?? []), ...SHAPE_COMMON].map(props.render)}{props.extra}</div>
       <Select value={group.id} hint="More shapes" options={SHAPE_GROUPS.map((g) => ({ value: g.id, label: g.label }))} onChange={(id) => setState({ group: id, value: props.value })} />
       <div className={props.gridClass}>{group.kinds.map(props.render)}</div>
     </>

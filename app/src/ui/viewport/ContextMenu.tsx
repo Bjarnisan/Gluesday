@@ -10,6 +10,7 @@
  * Menus never follow the Simple / All level (docs/SIMPLE_INTERFACE.md section 10).
  * OWNER: panels/viewport agent.
  */
+import { isSnipped, openSnowflake } from '../../snowflake/ops';
 import { foldItems, pageSendItems } from '../pages/pageMenu';
 import { placeByHand } from '../../state/placeByHand';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -155,6 +156,9 @@ export function pieceItems(project: Project, selection: readonly ID[], hit: ID |
         requestTextFocus();
       },
     });
+  }
+  if (isSnipped(single)) {
+    items.push({ id: 'snip-again', label: 'Snip it again…', icon: 'scissors', action: () => openSnowflake(single.id) });
   }
   if (single?.kind === 'image') {
     items.push({ id: 'edit-cut', label: 'Change the cut-out…', icon: 'magic', action: () => openCuttingMat({ layerId: single.id }) });
@@ -342,6 +346,7 @@ export function cardItems(project: Project, at: Vec2): MenuItem[] {
         st().addLayer(placeByHand(l, p));
       },
     },
+    { id: 'snowflake', label: 'Fold a snowflake…', icon: 'scissors', action: () => openSnowflake() },
     { id: 'photo', label: 'Cut out a photo…', icon: 'scissors', action: () => openCuttingMat({}) },
     { id: 'drawing', label: 'Turn a drawing into paper…', icon: 'scissors', action: () => void startDrawing() },
     { id: 'sticker', label: 'Add a sticker here', icon: 'shape', action: () => void addSticker(at) },

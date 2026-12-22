@@ -4,7 +4,7 @@
  */
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore, type ToolId } from '../../state/store';
-import { Button, ChoiceChips, ColorSwatch, IconButton, PaperSheet, Panel, Slider, Toggle, CHRISTMAS_SWATCHES, type IconName } from '../kit';
+import { Button, ChoiceChips, ColorSwatch, Icon, IconButton, PaperSheet, Panel, Slider, Toggle, CHRISTMAS_SWATCHES, type IconName } from '../kit';
 import { useUiTheme } from '../theme/useUiTheme';
 import { boardEdgeKind } from '../theme/themes';
 import type { GlueTypeId, ShapeKind, TapeKind } from '../../model/types';
@@ -16,6 +16,7 @@ import { ShapePicker } from './ShapePicker';
 import { glueSwatch, tapeSwatch } from './swatches';
 import { GLUE_SHORT } from './LookSections';
 import { paperColorCycle } from './layerOps';
+import { openSnowflake } from '../../snowflake/ops';
 import { setTool, TOOL_HINTS } from '../viewport/shortcuts';
 import { startDrawing } from '../viewport/drawStore';
 import { LevelScope } from '../level/LevelScope';
@@ -85,6 +86,12 @@ function ShapeFlyout() {
           </Button>
         )}
         gridClass="tb-shapes"
+        extra={
+          <Button key="snip-your-own" className="tb-shape" title="Fold a sheet, snip it and open it out: your own snowflake" onClick={() => openSnowflake()}>
+            <Icon name="scissors" size={24} />
+            <span className="tb-shape-name">Snip one</span>
+          </Button>
+        }
       />
       </Setting>
       <Setting level="simple">

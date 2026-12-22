@@ -380,6 +380,13 @@ constant, `MAX_GROUP_DEPTH` in `model/groups.ts`; the model, the heal and the fu
   `docs/STICKERS_DESIGN.md`). **Guard:** `model/__tests__/sticker.test.ts`, `stickerContour.test.ts`,
   `build/__tests__/stickerSource.test.ts`. The laying slip is not switched on (section 13).
 
+### The paper cat
+
+- **What.** A cut-paper cat that visits the desk (`app/src/cat/`). Only the door loads with the app (`choice.ts`, `door.ts`, `install.ts`: one sleeping timeout and passive listeners). `visit.ts` is imported 90 s before a visit is due; the pieces are then cut one at a time in idle moments by an offscreen engine (`sprites.ts`), once per skill level.
+- **Keep.** The cat is a canvas of its own over the desk view, never part of the card or an export. It sits only on bare desk (`seat.ts`) and walks under the card and the controls. Its canvas takes no pointer input: only a click squarely on the cat, with Select or Pan, is its own. Its two choices live on the computer (`localStorage`), not in the card. Paw prints (off by default) become one undoable layer (`prints.ts`).
+- **Walk.** `gait.ts`: four beats (left hind, left front, right hind, right front), driven by distance walked, never by the clock, so a planted paw cannot slide (`gait.test.ts`). `rig.ts` bends two- and three-part legs to reach the paws; sitting down, getting up and turning round are fixed frames (`visit.ts`).
+- **Guard.** `cat/__tests__/`, `app/tests/ui/cat.mjs` (needs the dev server).
+
 ### Glue, wet and dried
 
 - **What.** White glue and glitter glue can be left "Still wet": `wet: true` on a piece's glue look or on a glue brush
@@ -474,6 +481,11 @@ layer). A worker that fails to start, crashes or cannot read a message makes its
 
 ---
 
+### Handmade paper (`app/src/papermill`)
+
+"New paper" on the desk turns the scraps into a sheet. `Project.sheets` (`{v:1, list}`) keeps only each sheet's recipe (seed, skill, pulp colour, bit colours, place on the desk); `maps.ts` makes colour and height (200 mm square, 8 px/mm) from it, the same every time. A piece uses a sheet through `look.paper {type:'handmade', sheetId}`; `resolveLook` attaches the recipe, and `build/rasterize.ts` lays colour and lumps on the piece, in the piece workers too. A card of a sheet gets its picture from `cardSheetImage` as the background image of the render. `warm.worker.ts` draws the maps ahead, so laying a sheet on the card does not stall. `handmade` is deliberately not in `PAPER_TYPES`: it exists only as a sheet the user made.
+
+---
 ## 7. Rendering
 
 ### 7.0 Render modes
@@ -1042,3 +1054,7 @@ Code with tests that the running app does not use. Do not count on it showing in
 - **UI text** is plain, friendly English and names no brands or products (a test checks the Render tab's camera
   names).
 - **Requirements**: cite the IDs a change touches; the ledger is updated with the change ([section 12](#12-the-requirements-ledger)).
+
+## Paper snowflakes (`app/src/snowflake`)
+
+A sheet folded to a 30 degree wedge, snipped, and opened out. A piece on the card is a shape layer with `snow` (versioned recipe: sheet size, seed, skill, the snips as cut, and which part this is). `geometry.ts` is pure and seeded: the snips are made once in wedge coordinates, `unfold` samples the sheet back through the twelve reflections (plus each layer's slip, which is zero on a fold) and every part that is no longer joined is its own outline. A line that goes right across the packet on its own is a trim (the offcut is binned); paper freed because snips meet is kept as pieces. `source.ts` hands the outline to the normal piece build with `punched` (the cut is already made) and `folds` (the creases: lift and groove, stamped by `rasterize.ts`). `SnowflakeDialog.tsx` is the snipping table, loaded on first use. Ways in: the Shapes flyout, the File menu, right-click on the card; a snipped piece opens again by double-click. Not done: the lace shadow from a lamp behind (needs renderer work).

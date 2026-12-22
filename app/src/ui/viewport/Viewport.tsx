@@ -12,6 +12,7 @@
  *  - text / shape / lasso / tape / glue tools
  *  - drag & drop or paste photos -> import + cutting mat
  */
+import { isSnipped, openSnowflake } from '../../snowflake/ops';
 import { placeByHand } from '../../state/placeByHand';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { commitRecuts, holdCut, scaleStartOf, type ScaleStart } from './recutEdit';
@@ -51,6 +52,7 @@ import { ViewControls } from './ViewControls';
 import { PageStrip } from '../pages/PageStrip';
 import { DeskLayer } from '../../desk/ui/DeskLayer';
 import { DeskBroom } from '../../desk/ui/DeskBroom';
+import { DeskPaper } from '../../papermill/ui/DeskPaper';
 import { EngineStatusOverlay } from './EngineStatus';
 import { cardTargets, pieceTargets, snapMove, type SnapGuide, type SnapTarget } from './snap';
 import { edgeGeometry, edgeTravel, formatSizeMm, stretchMulti, stretchSingle, type EdgeGeom, type EdgeIndex, type MultiLayer, type StretchBase } from './stretch';
@@ -1068,6 +1070,8 @@ export function Viewport() {
       requestTextFocus();
     } else if (l.kind === 'image') {
       openCuttingMat({ layerId: l.id });
+    } else if (isSnipped(l)) {
+      openSnowflake(l.id);
     }
   };
 
@@ -1186,6 +1190,7 @@ export function Viewport() {
       <ViewControls />
       <BehindNote />
       <DeskBroom />
+      <DeskPaper />
       <EngineStatusOverlay />
       {menu && <ContextMenu key={`${menu.x},${menu.y}`} state={menu} onClose={closeMenu} />}
       {dropHint && (

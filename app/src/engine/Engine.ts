@@ -8,6 +8,7 @@
  *    shader programs (Renderer.warmUp, non-blocking), `building` = layers waiting for a build.
  *    While warming no frames are rendered (a render would force a blocking compile).
  */
+import { cardSheetImage } from '../papermill/maps';
 import type { GlueLayer, Layer, Project, TapeLayer } from '../model/types';
 import type { BuiltLayer } from '../build/types';
 import { LayerBuilder, isBuiltLayer, isPieceLayer } from '../build/builder';
@@ -609,7 +610,7 @@ export class Engine {
     return Promise.all(projects.map(async (p) => {
       const input = this.renderInput(this.renderOn ? p : workingView(p));
       const id = p.background.imageAssetId;
-      return { ...input, backgroundImage: id ? await getAssetBitmap(id).catch(() => null) : null };
+      return { ...input, backgroundImage: id ? await getAssetBitmap(id).catch(() => null) : cardSheetImage(p) };
     }));
   }
 
@@ -722,7 +723,8 @@ export class Engine {
     const lit = on && !behindView && !isWorkingView(project);
     const candle: CandleInput | undefined = lit || windows.length ? { lit, light, print: project.candle?.print === true, windows, behind } : undefined;
     if (behindView) return this.backOf({ project, style, layers, backgroundImage: null, candle }, behind);
-    return candle ? { project, style, layers, backgroundImage: bgImage, candle } : { project, style, layers, backgroundImage: bgImage };
+    const card = { project, style, layers, backgroundImage: bgImage ?? cardSheetImage(project) };
+    return candle ? { ...card, candle } : card;
   }
 
   /** Looking behind the card (not mirrored: everything stays where it is on the front): the front is a ghost. */

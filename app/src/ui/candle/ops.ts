@@ -36,6 +36,7 @@ export function makeCardThin(): void {
   st().updateProject((p) => {
     p.background.paper.type = THIN;
     delete p.background.paper.thicknessMm;
+    delete p.background.paper.sheetId; // (no longer the handmade sheet)
   }, { label: 'Thinner paper for the card' });
   st().setUi({ status: 'The card is thin office paper now: the candle shines through it' });
 }

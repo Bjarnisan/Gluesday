@@ -1900,7 +1900,8 @@ export class Renderer {
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       const img = this.bgTexture(input.backgroundImage);
       let print = resolvePrintMode(bgp.paper, cardPaper);
-      if (!img) print = 'none';
+      // (a card of handmade paper: the sheet lies on it as it is, nothing was printed)
+      if (!img || (!bgp.imageAssetId && bgp.paper.sheetId)) print = 'none';
       else if (print === 'none') print = 'photo';
       const cp = this.pieceFor(cardPaper, print, false, pieceProg);
       let imgMap: [number, number, number, number] = [0, 0, 1, 1];
