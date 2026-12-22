@@ -78,9 +78,9 @@ export const LIGHT_SOURCE_MM: Readonly<Record<Exclude<LightKind, 'sun'>, readonl
 export const SUN_TAN: readonly [number, number] = [0.0047, 0.12];
 /** No shadow is sharper than a source of 2.3 degrees unless the source really is tiny (RND-061; Rademacher et al. 2001). */
 export const MIN_SOURCE_TAN = 0.02;
-/** The window's cap. ONE number for the choice between 15 and 25 %: above 0.2 the daylight window also moves to 500 mm, or the light would not use it. */
-export const WINDOW_CAP: number = 0.15;
-/** Largest card-wide luminance range at unevenness 1, by the kind of the main light (owner, U071: candle 50, lamp and fire 25, window 15 %). */
+/** The window's cap (owner, 22 Dec: "Raise it to 25 %", was 15). Above 0.2 the daylight window also moves to 500 mm, or the light would not use it. */
+export const WINDOW_CAP: number = 0.25;
+/** Largest card-wide luminance range at unevenness 1, by the kind of the main light (owner, U071: candle 50, lamp and fire 25; window 25 since 22 Dec). */
 export const FALLOFF_CAP: Readonly<Record<LightKind, number>> = { lamp: 0.25, fire: 0.25, fairy: 0.25, candle: 0.5, window: WINDOW_CAP, softbox: 0.15, sun: 0.15 };
 /** LIGHT_KINDS keys in order (index = kind index for the renderer). */
 export const LIGHT_KIND_ORDER = Object.keys(LIGHT_KINDS) as LightKind[];
