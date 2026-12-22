@@ -181,7 +181,7 @@ async function play(): Promise<void> {
   };
   top.addEventListener('pointerup', let_go);
   top.addEventListener('pointercancel', let_go);
-  addEventListener('keydown', async (e) => {
+  window.addEventListener('keydown', async (e: KeyboardEvent) => {
     if (e.key !== 's') return;
     stage = await Stage.make(stage.skill > 0.5 ? 0.06 : 0.95, renderer);
     mech = new Mechanism(stage.skill);
