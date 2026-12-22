@@ -15,7 +15,12 @@ uniform vec3 gdCol[${MAX_SAMPLES}];
 uniform vec4 gdFall[${MAX_SAMPLES}];
 uniform mat4 gdMat[${MAX_SAMPLES}];
 uniform vec4 gdTile[${MAX_SAMPLES}];
+#define GD_LIT
 uniform highp sampler2DShadow gdShadow;
+uniform highp sampler2D gdGlow;
+uniform mat4 gdGlowMat;
+uniform int gdGlowOn;
+uniform float gdGlowTexel;
 uniform float gdBias;
 uniform float gdTexel;
 uniform vec3 gdBounce;
@@ -27,6 +32,9 @@ uniform vec3 gdEnvFloor;
 uniform mat3 gdEnvM;
 uniform vec4 gdRoom;
 uniform vec4 gdKey;
+#ifdef P_THIN
+uniform float pThickMm;
+#endif
 #define u_envTex gdEnvTex
 #define u_envFloor gdEnvFloor
 ${ENV_SAMPLE}
@@ -39,6 +47,14 @@ float gdLit(int i, vec3 P, vec3 N) {
   vec3 u = c.xyz / c.w * 0.5 + 0.5;
   if (any(lessThan(u.xy, vec2(0.0006))) || any(greaterThan(u.xy, vec2(0.9994)))) return 1.0;
   return texture(gdShadow, vec3(gdTile[i].xy + u.xy * gdTile[i].zw, u.z));
+}
+/** What the thin sheet above this point (in this pass's direction) lets through; 0 under open sky or thick paper. */
+vec3 gdThrough(vec3 P, vec3 N) {
+  if (gdGlowOn == 0) return vec3(0.0);
+  vec2 u = (gdGlowMat * vec4(P, 1.0)).xy * 0.5 + 0.5;
+  if (any(lessThan(u, vec2(0.001))) || any(greaterThan(u, vec2(0.999)))) return vec3(0.0);
+  vec4 g = textureLod(gdGlow, u, 0.0);
+  return g.a > P.z + 0.015 + gdGlowTexel * min(2.0, length(N.xy) / max(abs(N.z), 0.2)) ? g.rgb : vec3(0.0);
 }
 /** What a glossy sheet mirrors: the app's baked room, or its plain grey one. World direction, y up. */
 vec3 gdRoomAt(vec3 R, float rough) {
@@ -59,6 +75,7 @@ const LOOP = /* glsl */ `
 // the sheet itself, without the relief of its fibres: what light can reach it at all
 vec3 gdNw = normalize((vec4(nonPerturbedNormal, 0.0) * viewMatrix).xyz);
 float gdSky = 0.0;
+vec3 gdAll = vec3(0.0), gdKeep = vec3(0.0); // light on a flat sheet in the open; what bounces into full shadow
 {
   vec2 gdo = gdW.xy - gdOcc.xy;
   float gdDim = 1.0 - gdOcc.w * exp(-dot(gdo, gdo) * gdOcc.z);
@@ -70,7 +87,13 @@ float gdSky = 0.0;
     vec3 E = gdCol[i] * gdDim;
     if (gdFall[i].w > 0.0) E *= pow(max(L.z, 1e-3) * gdFall[i].z * gdFall[i].x / (dot(d, d) + gdFall[i].y), gdFall[i].w);
     float lit = dot(gdNw, L) > 0.0 ? gdLit(i, gdW, gdNw) : 0.0;
+    #ifdef P_THIN
+    // a thin sheet that leans away from the light is lit from behind and glows: what matters is whether its other side is in the light
+    if (dot(gdNw, L) <= 0.0) lit = gdLit(i, gdW - gdNw * (2.0 * pThickMm), -gdNw);
+    #endif
     bool sky = i >= gdLamps;
+    gdAll += E;
+    if (sky) gdKeep += E * gdBounce;
     if (sky) gdSky += lit / float(gdN - gdLamps);
     // (light off the neighbouring paper keeps crevices from going black)
     vec3 v = sky ? mix(gdBounce, vec3(1.0), lit) : vec3(lit);
@@ -91,6 +114,7 @@ float gdSky = 0.0;
       #endif
     }
   }
+  irradiance += PI * gdAll * gdThrough(gdW, gdNw);
   // light from below: off the card and the table
   irradiance += PI * gdBounce * (0.5 - 0.5 * gdNw.z) * gdDim;
 }
@@ -99,7 +123,9 @@ float gdSky = 0.0;
   float gdOpen = mix(0.35, 1.0, gdSky);
   radiance += gdRoomAt(reflect(-Vw, normalize((vec4(geometryNormal, 0.0) * viewMatrix).xyz)), material.roughness) * gdOpen;
   #ifdef USE_CLEARCOAT
-  clearcoatRadiance += gdRoomAt(reflect(-Vw, normalize((vec4(geometryClearcoatNormal, 0.0) * viewMatrix).xyz)), material.clearcoatRoughness) * gdOpen;
+  // (a lamp mirrored in the coating is brighter than a camera records next to white paper: roll it off, or the print turns pale)
+  vec3 gdCoat = gdRoomAt(reflect(-Vw, normalize((vec4(geometryClearcoatNormal, 0.0) * viewMatrix).xyz)), material.clearcoatRoughness) * gdOpen;
+  clearcoatRadiance += gdCoat / (1.0 + 0.15 * gdCoat);
   #endif
 }
 `;

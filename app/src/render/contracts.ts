@@ -97,7 +97,7 @@ export interface RigGpu {
     n: number;
     /** 2 x vec4. */
     pos: Float32Array;
-    /** 2 x vec4, x = penumbra slope. */
+    /** 2 x vec4: x = penumbra slope; y = the softness setting as 0.06 + 0.26 x softness (the edge ring reads it: edgeOcclusionSoft). */
     par: Float32Array;
     /** 2 x vec3. */
     tint: Float32Array;
@@ -119,6 +119,8 @@ export interface RigGpu {
   k: number;
   tau: number;
   flatRange: number;
+  /** The same range with the pure inverse-square falloff (before the cap). */
+  physRange: number;
   /**
    * [A4] [RV4] Linear rgb, luminance 1: the white at the card centre BEFORE the camera matrix M, incl. a capture's
    * flash. Classic: the lamp colour (today's u_wb basis), mixed with the flash when one is on. The capture pass
@@ -185,6 +187,8 @@ export interface PassContext {
   fibreK?: number;
   /** The card rectangle (canvas px w, h) and 1 when the table shows (a piece's ring stops at the card edge; the tape's ring too). */
   edgeClip?: [number, number, number];
+  /** True: the tape draws no shadow of its own (the 3D renderer: the strip in the scene casts the real one). */
+  noTapeShadow?: boolean;
   /** The baked room environment (the skybox) for glossy glue (hot glue reflects it): texture, below-horizon radiance, env -> output matrix (3x3). Absent: no environment. */
   env?: { tex: WebGLTexture; floor: readonly number[]; m: ArrayLike<number> };
 }

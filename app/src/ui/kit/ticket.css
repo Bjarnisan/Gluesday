@@ -1,0 +1,124 @@
+/*
+ * Ticket strip (UI-14): one strip of card, perforated between its tickets. The boxes never move; a hovered ticket's paper folds up at
+ * its perforation (never anywhere else), the picked ticket is another paper pressed flat into the strip.
+ * The second selector is the status bar's mode switch (menus/ModeSwitch.tsx), which draws its own markup.
+ */
+.pk-tickets,
+.pk-statusbar .pk-mode-switch {
+  display: inline-flex;
+  gap: 0;
+  max-width: 100%;
+  isolation: isolate;
+}
+:is(.pk-ticket, .pk-statusbar .pk-mode-opt) {
+  --chip-paper: var(--ui-chip);
+  --pk-edge: color-mix(in srgb, var(--chip-paper) var(--pk-edge-mix), var(--pk-edge-tone));
+  --pk-t: var(--pk-hover-out);
+  --fold: 0deg;
+  --press: 0;
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin: 0;
+  border: 0;
+  background: none;
+  color: var(--ui-chip-ink);
+  font-family: var(--ui-font);
+  line-height: 1.15;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pk-ticket {
+  min-height: 34px;
+  padding: 5px 14px 6px;
+  font-size: var(--ui-font-size);
+}
+.pk-tickets-sm .pk-ticket {
+  min-height: 28px;
+  padding: 3px 11px 4px;
+  font-size: 15px;
+}
+.pk-statusbar .pk-mode-opt {
+  min-height: 24px;
+  padding: 1px 7px 2px;
+}
+.pk-ticket .pk-icon {
+  width: 1.2em;
+  height: 1.2em;
+}
+:is(.pk-ticket, .pk-statusbar .pk-mode-opt)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-color: var(--chip-paper);
+  background-image: var(--chip-light), var(--tex-chip);
+  background-size: 100% 100%, 256px 256px;
+  box-shadow:
+    inset 1px 1.5px 2px rgb(var(--pk-cast) / calc(var(--press) * 0.5)),
+    0 calc(1.5px - var(--press) * 1px) 0 var(--pk-edge),
+    0 calc(2.5px - var(--press) * 2px) 2px rgb(var(--pk-cast) / 0.32);
+  transform: perspective(220px) rotateY(var(--fold));
+  transform-origin: 0 50%;
+  transition: transform var(--pk-t) ease-out, box-shadow var(--pk-t) ease-out;
+}
+/* the two ends of the strip have the bite of a ticket */
+:is(.pk-ticket, .pk-statusbar .pk-mode-opt):first-child::before {
+  border-radius: 5px 0 0 5px;
+  corner-shape: scoop;
+  transform-origin: 100% 50%;
+}
+:is(.pk-ticket, .pk-statusbar .pk-mode-opt):last-child::before {
+  border-radius: 0 5px 5px 0;
+  corner-shape: scoop;
+}
+/* the perforation: a row of holes on the line between two tickets */
+:is(.pk-ticket, .pk-statusbar .pk-mode-opt):not(:first-child)::after {
+  content: '';
+  position: absolute;
+  left: -1.5px;
+  top: 2px;
+  bottom: 1px;
+  width: 3px;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(circle, rgb(var(--pk-cast) / 0.72) 0 1px, rgb(var(--pk-cast) / 0) 1.5px) 0 0 / 3px 4.5px repeat-y;
+}
+:is(.pk-ticket, .pk-statusbar .pk-mode-opt):hover:not(:disabled) {
+  --fold: calc(-1 * var(--fold-max, 4.5deg));
+  --pk-t: var(--pk-hover-in);
+}
+:is(.pk-ticket, .pk-statusbar .pk-mode-opt):first-child:hover:not(:disabled) {
+  --fold: var(--fold-max, 4.5deg);
+}
+:is(.pk-ticket.is-active, .pk-statusbar .pk-mode-opt.on) {
+  --chip-paper: var(--ui-accent);
+  --press: 1;
+  color: var(--ui-accent-ink);
+}
+:is(.pk-ticket.is-active, .pk-statusbar .pk-mode-opt.on):is(:hover, *):not(:disabled) {
+  --fold: 0deg;
+}
+:is(.pk-ticket, .pk-statusbar .pk-mode-opt):active:active:active:not(:disabled) {
+  --fold: 0deg;
+  --press: 1;
+  --pk-t: var(--pk-press-in);
+}
+:is(.pk-ticket, .pk-statusbar .pk-mode-opt):focus-visible {
+  outline: 2px dashed var(--ui-focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px var(--pk-halo);
+  z-index: 3;
+}
+.pk-ticket:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.pk-ticket, .pk-statusbar .pk-mode-opt)::before {
+    transition: none;
+  }
+}

@@ -203,8 +203,9 @@ describe('F1 tables: every paper and tool has a row, reach and cell rules hold',
       const r = TOOL_ROWS[tool];
       return { s: r.S ? (r.S.p * r.S.n) / r.S.C : 0 };
     };
-    expect(dens('torn').s).toBeCloseTo(12.75, 6); // F1b calibration: 0.85 x 3 / 0.2 (the design 0.6: 9 per mm; a person sees about half of the drawn hairs at S 8: the G1 count is 6.4 per mm)
-    expect(dens('deckle').s).toBeCloseTo(9, 6); // the design's 9 per mm, on the wider cell the leaning-hair rule needs
+    // 22 Dec, fitted to a real tear: longer and stronger fuzz than before (12.75 and 9 per mm of 0.1 mm fuzz), 0.86 x 3 / 0.256
+    expect(dens('torn').s).toBeCloseTo(10.08, 2);
+    expect(dens('deckle').s).toBeCloseTo(10.08, 2);
     expect(dens('scissors').s).toBeCloseTo(7.5, 5); // F1 calibration: 0.6 x 2 / 0.16 (cell 0.16, median 0.08: the design's 0.03 to 0.14 mm fuzz was below the resolved floor)
     expect(dens('pinking').s).toBeCloseTo((0.7 / 0.6) * dens('scissors').s, 5);
     expect(dens('knife').s).toBeCloseTo(6, 5); // 0.42 x 2 / 0.14
@@ -479,7 +480,7 @@ describe('F4 the GLSL text (interpolated into the piece shader by lane F1)', () 
     expect(u.cs).toHaveLength(4);
     expect(u.gen).toEqual([TOOL_ROWS.torn.W, TOOL_ROWS.torn.maxAng, q('torn', 'printer').zoneRate, TOOL_ROWS.torn.zoneMult]);
     expect(u.cs[2]).toBe(3);
-    expect(u.cl[2]).toBe(2);
+    expect(u.cl[2]).toBe(1); // the long hairs are rare: one candidate per cell
   });
 });
 
@@ -538,6 +539,10 @@ describe('F5 statistics of the reference against the REAL bands of section 11.2 
     expect(s.medLong).toBeGreaterThanOrEqual(0.25);
     expect(s.medLong).toBeLessThanOrEqual(0.55);
     expect(s.p95).toBeLessThanOrEqual(1.0);
+    // the real tear (references/03 white-core__black-paper-jagged-tear-white-fibres): 0.13 to 0.27 hairs of 0.5 mm or more per mm
+    const half = expectedHairsPerMm(q('torn', 'printer', 0.8, 1), 0.5).long;
+    expect(half).toBeGreaterThanOrEqual(0.13);
+    expect(half).toBeLessThanOrEqual(0.27);
   });
 
   it('scissors Master on printer: 2.5 to 6 per mm, median length 0.05 to 0.15, p95 <= 0.5', () => {
@@ -982,7 +987,7 @@ describe('tape: thickness table and edge fibres', () => {
     expect(tapeThicknessMm('masking')).toBe(0.13);
   });
 
-  it('long-edge fuzz: masking and washi (washi also long kozo hairs), duct a light fuzz, clear film a very faint glint, electrical vinyl none', () => {
+  it('long-edge fuzz: masking and washi (washi also long kozo hairs), clear film a very faint glint, duct and electrical none (factory-cut sides)', () => {
     expect(TAPE_EDGE_FIBRES.clear.L).toBeNull();
     expect(TAPE_EDGE_FIBRES.clear.S!.perMm).toBeLessThanOrEqual(1);
     expect(TAPE_EDGE_LOOK.clear!.opacity).toBeLessThanOrEqual(0.15);
@@ -994,37 +999,34 @@ describe('tape: thickness table and edge fibres', () => {
     expect(TAPE_EDGE_FIBRES.masking.S!.perMm).toBeLessThanOrEqual(4);
     expect(TAPE_EDGE_FIBRES.washi.L).not.toBeNull();
     expect(TAPE_EDGE_FIBRES.washi.L!.lenMax).toBe(1);
-    expect(TAPE_EDGE_FIBRES.duct.S!.perMm).toBeLessThanOrEqual(2);
+    expect(TAPE_EDGE_FIBRES.duct).toEqual({ S: null, L: null });
+    expect(TAPE_EDGE_LOOK.duct).toBeNull();
   });
 
-  it('the look (owner answer fibres-tape-edges): duct threads WHITE, strongly bent, little lean; masking and washi paper colour; clear much fainter than the rest', () => {
-    expect(TAPE_EDGE_LOOK.duct!.colour).toBe('white');
-    expect(TAPE_EDGE_LOOK.duct!.bend).toBeGreaterThanOrEqual(2 * EF_BEND_S);
-    expect(TAPE_EDGE_LOOK.duct!.maxAng).toBeLessThanOrEqual(0.3);
+  it('the look (owner answer fibres-tape-edges): masking and washi paper colour; clear much fainter than the rest', () => {
     for (const k of ['masking', 'washi'] as const) {
       expect(TAPE_EDGE_LOOK[k]!.colour).toBe('paper');
       expect(TAPE_EDGE_LOOK[k]!.maxAng).toBeGreaterThanOrEqual(0.7);
     }
     expect(TAPE_EDGE_LOOK.clear!.opacity).toBeLessThan(0.25 * TAPE_EDGE_LOOK.masking!.opacity);
-    for (const k of ['clear', 'masking', 'washi', 'duct'] as const) {
+    for (const k of ['clear', 'masking', 'washi'] as const) {
       const r = TAPE_EDGE_FIBRES[k];
       expect(tapeEdgeReachMm(k)).toBeGreaterThan(Math.max(r.S!.lenMax, r.L ? r.L.lenMax : 0));
       expect(tapeEdgeReachMm(k)).toBeLessThan(1.5); // inside the tape quad margin (3.2 mm)
     }
   });
 
-  it('the #defines a tape program gets carry the table exactly; electrical has none (no code)', () => {
+  it('the #defines a tape program gets carry the table exactly; electrical and duct have none (no code)', () => {
     expect(tapeEdgeDefinesGlsl('electrical')).toBe('#define TEF_ON 0');
+    expect(tapeEdgeDefinesGlsl('duct')).toBe('#define TEF_ON 0');
     const def = (k: TapeKind, n: string) => Number(tapeEdgeDefinesGlsl(k).match(new RegExp(`#define ${n} ([\\d.]+)`))![1]);
     expect(def('masking', 'TEF_PERMM')).toBe(3);
     expect(def('masking', 'TEF_PL')).toBe(0);
     expect(def('washi', 'TEF_PERMM')).toBe(2.8);
     expect(def('washi', 'TEF_PL')).toBeCloseTo(0.8 / 2.8, 3);
     expect(def('washi', 'TEF_L_LMAX')).toBe(1);
-    expect(def('duct', 'TEF_WHITE')).toBe(1);
+    expect(def('clear', 'TEF_WHITE')).toBe(1);
     expect(def('masking', 'TEF_WHITE')).toBe(0);
-    expect(def('duct', 'TEF_BEND_S')).toBe(TAPE_EDGE_LOOK.duct!.bend);
-    expect(def('duct', 'TEF_ANG')).toBe(TAPE_EDGE_LOOK.duct!.maxAng);
   });
 
   it('the capsule text a tape program includes is the piece shader\'s own (the same helper text), with only its own constants', () => {

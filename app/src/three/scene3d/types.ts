@@ -111,6 +111,8 @@ export interface Solid3D {
   id: string;
   layerId: string | null;
   kind: 'foam' | 'glue' | 'bead';
+  /** How many sheets (Scene3D.sheets) lie below it: a renderer that draws see-through glue in order draws it after those. Set by the builder. */
+  above?: number;
   mesh: { position: Float32Array; normal: Float32Array; index: Uint32Array };
   meshVersion: string;
   /** Linear RGB, roughness 0..1, opacity 0..1 (1 = opaque), index of refraction. */

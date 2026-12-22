@@ -7,20 +7,29 @@
  *   m.dispose();                                                 // the textures you passed in stay yours
  *
  * Geometry attributes: position, normal, uv (0..1 into the albedo), aPaperMm (vec2: mm on the flat sheet, x along the grain;
- * walls: x along the cut, y depth from the front face), and aEdgeMm (float) only for torn edges (tornBandMm > 0). World unit = mm.
+ * walls: x along the cut, y depth from the front face), and aEdgeMm (float, mm to the cut edge) for torn or aged sheets. World unit = mm.
+ *
+ * SEE-THROUGH sheets (tissue, vellum) are drawn in the transparent queue: set renderOrder to the stacking order.
  *
  * COLOUR: colours and textures go in as sRGB (textures with colorSpace = SRGBColorSpace), shading is linear. A flat matte sheet
  * under uniform white light of radiance 1 comes out at its own colour. Tone mapping is the renderer's business.
  */
-import { Color, FrontSide, MeshDepthMaterial, MeshPhysicalMaterial, NoColorSpace, SRGBColorSpace, Vector2, Vector3, Vector4 } from 'three';
+import { Color, FrontSide, MeshDepthMaterial, MeshPhysicalMaterial, NoBlending, NoColorSpace, SRGBColorSpace, Vector2, Vector3, Vector4 } from 'three';
 import type { ColorRepresentation, IUniform, Texture } from 'three';
 import type { PaperType, PrintModeId } from '../../model/types';
+import { behindUniforms, copyBehind, disposeBehind } from './behind';
 import { patchShader, tiles } from './glsl';
 import { mulberry32 } from './noise';
 import { paperPbr, type PaperPbr, type PaperPrint, type PaperSide } from './params';
-import { disposePaperTextures, paperTextures } from './textures';
+import { disposePaperTextures as disposeTextures, facetTexture, paperTextures } from './textures';
 
-export { disposePaperTextures, paperPbr };
+export { paperPbr };
+
+/** Frees what all paper materials share. */
+export function disposePaperTextures(): void {
+  disposeTextures();
+  disposeBehind();
+}
 export type { PaperPbr, PaperPrint, PaperSide };
 
 export interface PaperMaterialOptions {
@@ -40,6 +49,11 @@ export interface PaperMaterialOptions {
   backAlbedo?: Texture | null;
   /** resolvePrintMode(...) of the piece; default: the paper type's own. riso is drawn as a coarse halftone, posterize as 'none'. */
   print?: Exclude<PrintModeId, 'auto'>;
+  /** Screen of the halftone-like print modes, lines per inch. */
+  lpi?: number;
+  /** 0..1: crumpled and flattened again; yellowed and faded (PaperParams). */
+  wrinkle?: number;
+  aging?: number;
   thicknessMm?: number;
   /** Darkness of creases and slits, 0..1 in the red channel (BuiltPiece.fields B). */
   fields?: Texture | null;
@@ -63,7 +77,7 @@ export interface PaperMaterials {
 }
 
 function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
-  const p = paperPbr(o.paper, side, { thicknessMm: o.thicknessMm, print: side === 'front' ? o.print : undefined });
+  const p = paperPbr(o.paper, side, { thicknessMm: o.thicknessMm, print: side === 'front' ? o.print : undefined, lpi: o.lpi, wrinkle: o.wrinkle });
   const t = paperTextures();
   const color = (side === 'front' ? o.sheetColor : side === 'back' ? o.backColor : o.coreColor) ?? p.colorHex;
   const albedo = side === 'front' && o.print !== 'silhouette' ? o.albedo : side === 'back' ? o.backAlbedo : null;
@@ -102,16 +116,21 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
     uniforms.pThin = { value: new Vector4(p.transmittance, p.dyePower, p.transmissionCv, o.backLight ?? 0) };
     uniforms.pThickMm = { value: p.thicknessMm };
   }
-  const see = p.seeThrough > 0 && side === 'front';
+  const see = p.seeThrough;
   if (see) {
     defines.P_SEE = '';
-    // the partial shadow of the sheet (`shadow`) already dims the direct light below by T: do not count it twice
-    uniforms.pSee = { value: new Vector2(p.seeThrough / (0.6 * p.transmittance + 0.4), p.thicknessMm + 0.3 * (o.gapMm ?? 0.1) + (o.paper.id === 'vellum' ? 0.15 : 0)) };
+    // the sheet's own shadow leaves T of the lamps and the sky, and the light bounced between the papers
+    Object.assign(uniforms, behindUniforms);
+    uniforms.pSee = { value: new Vector2(0.8 * p.transmittance + 0.2, p.thicknessMm + 0.3 * (o.gapMm ?? 0.1) + (o.paper.id === 'vellum' ? 0.15 : 0)) };
   }
   if (p.crumpleSlope > 0) {
     defines.P_CRUMPLE = '';
-    uniforms.pCrumpleTex = { value: t.crumple };
-    uniforms.pCrumple = { value: new Vector2(tiles.crumple(p.crumpleMm), p.crumpleSlope) };
+    uniforms.pCrumpleTex = { value: p.facets ? facetTexture() : t.crumple };
+    uniforms.pCrumple = { value: new Vector2(p.facets ? tiles.facets(p.crumpleMm) : tiles.crumple(p.crumpleMm), p.crumpleSlope) };
+  }
+  if (p.waveSlope > 0) {
+    defines.P_WAVE = '';
+    uniforms.pWave = { value: new Vector2(tiles.tooth(18), p.waveSlope) };
   }
   if (p.flakeMm > 0) {
     defines.P_FLAKES = '';
@@ -127,9 +146,20 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
       defines.P_FIELDS = '';
       uniforms.pFields = { value: o.fields };
     }
+    const aging = Math.min(1, Math.max(0, o.aging ?? 0));
+    const wrinkle = Math.min(1, Math.max(0, o.wrinkle ?? 0));
+    const core = new Color(o.coreColor ?? o.paper.coreColor);
+    if (aging > 0.001 || wrinkle > 0.001) {
+      defines.P_WEAR = '';
+      uniforms.pWear = { value: new Vector2(wrinkle, aging) };
+      uniforms.pCoreCol = { value: core };
+      if (aging > 0.001) defines.P_EDGE = '';
+    }
     if (o.tornBandMm) {
-      defines.P_TORN = '';
-      const c = new Color(o.coreColor ?? o.paper.coreColor);
+      defines.P_TORN = defines.P_EDGE = '';
+      const c = core.clone();
+      // dyed fibres pulled apart scatter more: a slightly paler fringe (dark paper stays dark)
+      if (o.paper.dyedThrough) c.lerp(new Color(1, 1, 1), 0.16 * (0.45 + 0.55 * Math.min(1, (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 0.2)));
       uniforms.pTorn = { value: new Vector4(c.r, c.g, c.b, o.tornBandMm) };
     }
   }
@@ -141,10 +171,14 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
     specularIntensity: p.specular,
     clearcoat: p.coatSigmaUm > 0 ? 1 : 0,
     clearcoatRoughness: p.coatRoughness,
-    // three's transmission pass supplies what lies below; the mix itself is ours (glsl.ts FRAG_SEE)
-    transmission: see ? 1 : 0,
     side: FrontSide,
   });
+  if (see) {
+    // drawn after everything opaque, bottom to top, over a copy of what is there (behind.ts); it replaces the pixel, no blending
+    m.transparent = true;
+    m.blending = NoBlending;
+    m.onBeforeRender = (gl) => copyBehind(gl);
+  }
   m.name = `paper-${o.paper.id}-${side}`;
   m.defines = { ...m.defines, ...defines };
   m.userData.paperPbr = p;
@@ -153,7 +187,7 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
     Object.assign(shader.uniforms, uniforms);
     patchShader(shader);
   };
-  m.customProgramCacheKey = () => 'gluesday-paper-1';
+  m.customProgramCacheKey = () => 'gluesday-paper-2';
   return m;
 }
 

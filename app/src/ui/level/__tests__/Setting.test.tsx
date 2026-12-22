@@ -19,6 +19,9 @@ const scope = (children: ReactNode) => <LevelScope id="props:paper" title="Paper
 
 beforeEach(() => resetDeclarationWarnings({ echo: false }));
 
+/** What the types no longer allow, and the run time must survive: no level. */
+const UNDECLARED = {} as { level: 'simple' };
+
 describe('Setting', () => {
   it('shown: a wrapper that adds no box, with data-level (the declared value) and data-changed', () => {
     const h = at('simple', scope(<Setting level="simple" changed><b>Print</b></Setting>));
@@ -96,16 +99,16 @@ describe('Setting', () => {
     expect(html(<Setting level="all"><i>x</i></Setting>)).toContain('<i>x</i>');
   });
 
-  it('inside a scope with no declared level (rollout) every Setting is shown: nothing hides yet', () => {
-    const inert = <LevelScope id="props:old" title="Old"><Setting level="all"><i>A</i></Setting><Setting level="more"><i>B</i></Setting></LevelScope>;
+  it('inside a scope with no level at run time every Setting is shown: a mistake never hides', () => {
+    const inert = <LevelScope {...UNDECLARED} id="props:old" title="Old"><Setting level="all"><i>A</i></Setting><Setting level="more"><i>B</i></Setting></LevelScope>;
     const h = at('simple', inert);
     expect(h).toContain('<i>A</i>');
     expect(h).toContain('<i>B</i>');
     expect(h).not.toContain('data-level-scope'); // it has no scope to name
   });
 
-  it('a Setting with no level is simple and is noted once per scope (rollout: level is optional for now)', () => {
-    const a = at('simple', scope(<><Setting><i>one</i></Setting><Setting><i>two</i></Setting></>));
+  it('a Setting with no level is simple and is noted once per scope (the types ask for it; the run time survives without)', () => {
+    const a = at('simple', scope(<><Setting {...UNDECLARED}><i>one</i></Setting><Setting {...UNDECLARED}><i>two</i></Setting></>));
     expect(a).toContain('<i>one</i>');
     expect(a).toContain('<i>two</i>');
     expect(a).toContain('data-level="simple"');

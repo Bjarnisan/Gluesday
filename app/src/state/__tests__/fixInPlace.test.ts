@@ -2,7 +2,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createProject, createShapeLayer, startLoose } from '../../model/factory';
 import { resolveLook } from '../../model/look';
 import { useStore } from '../store';
-import { fixInPlace, loosen } from '../pieceDefaults';
+import { fixInPlace, loosen, setPieceDefault } from '../pieceDefaults';
+import { applyProjectStyle } from '../../project/styleSwitch';
+import { getStyle } from '../../model/styles';
+import { hasPieceDefaults } from '../../model/pieceDefaults';
+import { packProject, unpackProject } from '../../project/zip';
 
 function freshCard(styleId = 'cutglue') {
   const p = startLoose(createProject({ styleId }));
@@ -44,16 +48,45 @@ describe('Loose by default, Fix in place', () => {
     expect(loosen([a])).toBe(0);
   });
 
-  it('a fixed piece keeps its glue when the card default changes later', () => {
+  it('the starting Loose is not a choice of the owner: nothing is "set by you"', () => {
+    freshCard();
+    const d = useStore.getState().project.pieceDefaults;
+    expect(d).toEqual({ dryStart: true });
+    expect(hasPieceDefaults(d)).toBe(false);
+  });
+
+  it('a style change applies its glue to fixed pieces; loose pieces stay loose and nothing is reported as kept', () => {
+    const { a, b } = freshCard('cutglue');
+    fixInPlace([a]);
+    applyProjectStyle('diorama');
+    expect(glueOf(a)).toBe(getStyle('diorama').lookByKind?.shape?.glue?.type ?? getStyle('diorama').look.glue.type);
+    expect(glueOf(b)).toBe('none');
+    expect(useStore.getState().ui.status).not.toMatch(/attachment/);
+    fixInPlace([b]);
+    expect(glueOf(b)).toBe(glueOf(a));
+  });
+
+  it("the owner's glue for every piece covers loose and fixed pieces; taking it back restores them", () => {
     const { a, b } = freshCard();
     fixInPlace([a]);
-    const kept = glueOf(a);
-    const p = useStore.getState().project;
-    useStore.getState().updateProject((d) => {
-      d.pieceDefaults = { glueType: 'pva' };
-    });
-    expect(glueOf(a)).toBe(kept);
-    expect(glueOf(b)).toBe('pva');
-    expect(p).toBeTruthy();
+    const style = glueOf(a);
+    setPieceDefault('glueType', 'pva');
+    expect([glueOf(a), glueOf(b)]).toEqual(['pva', 'pva']);
+    setPieceDefault('glueType', undefined);
+    expect([glueOf(a), glueOf(b)]).toEqual([style, 'none']);
+  });
+
+  it('Fix in place under a chosen "no glue" default gives the piece a glue of its own', () => {
+    const { a, b } = freshCard();
+    setPieceDefault('glueType', 'none');
+    expect(fixInPlace([a])).toBe(1);
+    expect(glueOf(a)).not.toBe('none');
+    expect(glueOf(b)).toBe('none');
+  });
+
+  it('the dry start is kept in a saved card', () => {
+    freshCard();
+    const back = unpackProject(packProject(useStore.getState().project, [])).project;
+    expect(back.pieceDefaults).toEqual({ dryStart: true });
   });
 });

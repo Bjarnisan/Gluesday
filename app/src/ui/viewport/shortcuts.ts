@@ -9,6 +9,7 @@
 import { continueLastStep, useStore, type ToolId } from '../../state/store';
 import type { Layer } from '../../model/types';
 import { groupIndex, selectionUnits } from '../../model/groups';
+import { fromHand, keepInHand } from '../../desk/session';
 import { copyPicked, groupSelection, pasteClipboard, putInGroupAbove, takeOutOfGroup, ungroupSelection, type Clipboard } from '../../state/groupOps';
 import { cloneLayer, copyStatus, deleteSelection, duplicateSelection, exactDuplicateSelection, nudgeSelection, restackSelection } from '../panels/layerOps';
 import { requestTextFocus, useToolPrefs } from '../panels/toolPrefs';
@@ -22,14 +23,14 @@ import { blowGlitter } from '../../glitter/actions';
 const TOOL_KEYS: Record<string, ToolId> = { v: 'select', h: 'pan', t: 'text', s: 'shape', l: 'lasso', p: 'tape', g: 'glue', j: 'glitter' };
 
 export const TOOL_HINTS: Record<ToolId, string> = {
-  // (section 8 of docs/LAYER_GROUPS.md, with Alt where the first text said Ctrl: amendment G6)
-  select: 'Select: click a piece to pick it — a grouped piece picks its whole group (click again for one level down, Alt+click picks just the piece). Drag to move (snaps to the card edges, centre and other pieces — hold Alt to move freely), corner chips scale, the brass pin rotates (Shift = 15° steps). Alt-drag copies.',
+  // short on purpose: it is read on one line of the status bar. Groups, Alt and Shift are in Help > How to make a card (AboutDialog KEYS)
+  select: 'Click a piece to pick it, drag it to move it. Corner squares resize, the round pin turns.',
   pan: 'Pan: drag to slide the card around. Wheel zooms. (Hold Space for this anywhere.)',
   text: 'Letters: click on the card to place cut-out lettering, then type in the panel on the right.',
-  shape: 'Shape: drag to cut a paper shape (Shift keeps it square). Pick the shape in the flyout.',
+  shape: 'Shape: pick one on the left, then drag on the card to cut it (or click for a standard size).',
   lasso: 'Freehand: draw a loop around — it is cut out of coloured paper along your line.',
-  tape: 'Tape: drag from one end of the strip to the other.',
-  glue: 'Glue brush: paint glue smears. Brush size and glue type are in the flyout.',
+  tape: 'Tape: drag from one end of the strip to the other, or click for a short piece.',
+  glue: 'Glue brush: paint glue smears. Brush size and kind of glue are next to the tool.',
   glitter: 'Glitter: paint glue, pour glitter on it, then blow the loose glitter off towards the top (press B).',
 };
 
@@ -295,7 +296,7 @@ export function installShortcuts(h: ShortcutHooks): () => void {
  * partly copied group pastes as loose pieces). A cut deletes with the delete rules (locked pieces stay) in one step.
  */
 export function copySelection(cut = false): void {
-  const r = copyPicked(cut);
+  const r = keepInHand(cut, () => copyPicked(cut)); // (cut pieces stay in the hand: no scraps on the desk)
   if (r.clipboard) clipboard = r.clipboard;
 }
 
@@ -325,8 +326,9 @@ export function pastePieces(at?: [number, number], exact = false): void {
   if (!clipboard || !clipboard.layers.length) return;
   // (whole groups come back as new groups, "X copy"; the copies get fresh ids and seeds from `cloneLayer`, outside the recipe;
   // imperfect copies unless `exact`: Ctrl+Shift+V, CUT-109)
-  const r = pasteClipboard(
-    clipboard,
+  const held = clipboard;
+  const r = fromHand(() => pasteClipboard(
+    held,
     (l) => cloneLayer(s.project, l, at ? 0 : 6, exact ? 'exact' : 'imperfect'),
     at
       ? (copies) => {
@@ -336,7 +338,7 @@ export function pastePieces(at?: [number, number], exact = false): void {
           return copies.map((l) => ({ ...l, transform: { ...l.transform, x: l.transform.x + at[0] - cx, y: l.transform.y + at[1] - cy } }) as Layer);
         }
       : undefined,
-  );
+  ));
   // the next paste lands a bit further along
   if (r.clipboard) clipboard = r.clipboard;
   if (exact && r.pasted.length) continueLastStep('Paste exact copy', `paste-exact:${r.pasted.join(',')}`);

@@ -1,0 +1,291 @@
+/*
+ * The paper of every control (UI-02 to UI-09). One idea: the control's BOX (hit area, label, focus ring) never moves, turns or gets a
+ * filter; behind the label lies its PAPER, a single ::before layer that is cut (border-radius + corner-shape), has a visible edge of
+ * constant thickness on its lower right and a shadow (plain box-shadows), lifts on hover and is pressed flat.
+ * Tilt, edge roughness, offset and tape mess are custom properties (paperCraft.ts explains them and holds the caps).
+ */
+:root {
+  /* the craft: today's look is the default (kit/paperCraft.ts) */
+  --pk-tilt: 1;
+  --pk-rough: 1;
+  --pk-offset: 0px;
+  --pk-tape-mess: 1;
+  /* paper motion (UI-05): the same at every craft level, always smooth */
+  --pk-hover-in: 100ms;
+  --pk-hover-out: 140ms;
+  --pk-press-in: 60ms;
+  /* per-look tokens (theme.css sets them where a look needs others) */
+  --pk-edge-tone: #2e1a08; /* what a cut edge in shade is mixed with */
+  --pk-edge-mix: 62%; /* how much of the paper's own colour stays in its edge */
+  --pk-cast: 20 10 0; /* shadow colour */
+  --pk-halo: #fffdf7; /* the paper ring behind the focus stitches */
+  --pk-vellum: rgba(255, 255, 255, 0.3); /* the thin see-through slip under plain buttons */
+}
+
+/* ------------------------------------------------------------------ the paper layer */
+:is(.pk-btn, .pk-iconbtn, .pk-chip, .pk-tab, .pk-dialog-close, .pk-color-btn, .pk-color-cell, .pk-psel-btn, .pk-ticket, .pk-cutout-strip) {
+  --pk-edge: color-mix(in srgb, var(--chip-paper) var(--pk-edge-mix), var(--pk-edge-tone));
+  /* the state of the paper: its height over the sheet below, and how much of its thickness shows */
+  --pk-z: 1.5px;
+  --pk-ply: 1;
+  --pk-t: var(--pk-hover-out);
+}
+:is(.pk-btn, .pk-iconbtn, .pk-chip, .pk-tab, .pk-dialog-close, .pk-color-btn, .pk-color-cell, .pk-psel-btn, .pk-cutout-strip)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-color: var(--chip-paper);
+  background-image: var(--chip-light), var(--tex-chip);
+  background-size: 100% 100%, 256px 256px;
+  border-radius: var(--chip-r, 44% 1.4px 38% 1.8px / 1.6px 40% 1.2px 46%);
+  corner-shape: bevel;
+  /* thickness: 1 px right, 1.5 px down at every size (UI-09) */
+  box-shadow:
+    calc(1px * var(--pk-ply)) calc(1.5px * var(--pk-ply)) 0 var(--pk-edge),
+    calc(1px * var(--pk-ply)) calc(1.5px * var(--pk-ply) + var(--pk-z) * 0.4) 1px rgb(var(--pk-cast) / 0.34),
+    calc(1px + var(--pk-z) * 0.4) calc(1px + var(--pk-z)) calc(1.5px + var(--pk-z)) rgb(var(--pk-cast) / 0.28);
+  transform:
+    translate(
+      clamp(-1.5px, var(--chip-ox, 0) * var(--pk-offset), 1.5px),
+      calc(clamp(-1.5px, var(--chip-oy, 0) * var(--pk-offset), 1.5px) + 0.75px - var(--pk-z) * 0.5)
+    )
+    rotate(clamp(-1 * var(--chip-cap, 1.4deg), var(--chip-rot, 0deg) * var(--pk-tilt), var(--chip-cap, 1.4deg)));
+  transition: transform var(--pk-t) ease-out, box-shadow var(--pk-t) ease-out;
+}
+/* controls drawn without a cut of their own still differ from their neighbours */
+:is(.pk-btn, .pk-iconbtn, .pk-chip):nth-child(even)::before {
+  border-radius: var(--chip-r, 1.6px 42% 1.4px 36% / 38% 1.2px 44% 1.8px);
+}
+
+/* hover lifts the paper (the shadow grows), pressing puts it flat on the sheet */
+:is(.pk-btn, .pk-iconbtn, .pk-chip, .pk-tab, .pk-dialog-close, .pk-color-btn, .pk-color-cell, .pk-psel-btn):hover:not(:disabled, [aria-disabled='true']) {
+  --pk-z: 4.5px;
+  --pk-t: var(--pk-hover-in);
+}
+/* selected: another paper, glued on flat, with a tick */
+:is(.pk-btn, .pk-iconbtn, .pk-chip).is-active {
+  --pk-z: 0.5px;
+}
+:is(.pk-btn, .pk-iconbtn, .pk-chip).is-active:hover:not(:disabled) {
+  --pk-z: 1.5px;
+}
+:is(.pk-btn, .pk-iconbtn, .pk-psel-btn):disabled {
+  --pk-z: 0px;
+  --pk-ply: 0.5;
+}
+
+/* the tick of a selected paper, drawn in its ink */
+:is(.pk-btn, .pk-iconbtn, .pk-chip).is-active::after {
+  content: '';
+  position: absolute;
+  right: 2px;
+  top: 1px;
+  width: 12px;
+  height: 10px;
+  background: currentColor;
+  pointer-events: none;
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 11'%3E%3Cpath d='M1.5 6 L4.8 9.3 L11.8 1.4' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  -webkit-mask: var(--tick) center/contain no-repeat;
+  mask: var(--tick) center/contain no-repeat;
+  opacity: 0.9;
+}
+:is(.pk-iconbtn, .pk-size-sm).is-active::after {
+  right: 1px;
+  width: 10px;
+  height: 8px;
+}
+.pk-btn-plain.is-active::after,
+.pk-iconbtn-plain.is-active::after {
+  content: none;
+}
+
+/* pressed flat. Last and heaviest of the states, so it wins over hover and selected */
+:is(.pk-btn, .pk-iconbtn, .pk-chip, .pk-tab, .pk-dialog-close, .pk-color-btn, .pk-color-cell, .pk-psel-btn):active:active:active:not(:disabled, [aria-disabled='true']) {
+  --pk-z: 0px;
+  --pk-ply: 0.3;
+  --pk-t: var(--pk-press-in);
+}
+
+/* ------------------------------------------------------------------ focus: stitches in the focus colour on a ring of plain paper,
+   so the ring reads on any sheet, board or desk */
+:is(.pk-btn, .pk-iconbtn, .pk-chip, .pk-tab, .pk-dialog-close, .pk-color-btn, .pk-color-cell, .pk-psel-btn, .pk-switch):focus-visible {
+  outline: 2px dashed var(--ui-focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px var(--pk-halo);
+  z-index: 3;
+}
+
+/* ------------------------------------------------------------------ other papers */
+/* plain: a thin see-through slip, so even a quiet button is a piece of paper; hovering runs the highlighter over it */
+.pk-btn-plain,
+.pk-iconbtn-plain {
+  --chip-paper: var(--pk-vellum);
+  --pk-edge: rgb(var(--pk-cast) / 0.24);
+  --pk-z: 0px;
+  --pk-ply: 0.6;
+}
+:is(.pk-btn-plain, .pk-iconbtn-plain)::before {
+  background-image: none;
+}
+:is(.pk-btn-plain, .pk-iconbtn-plain):hover:not(:disabled) {
+  --pk-z: 1.5px;
+}
+:is(.pk-btn-plain, .pk-iconbtn-plain):is(:hover:not(:disabled), .is-active)::before {
+  background-image: linear-gradient(var(--ui-highlight), var(--ui-highlight));
+}
+/* tape: its ragged ends are a clip-path (which would cut a shadow off), so the shadow is a second, plain layer */
+.pk-btn-tape::before {
+  border-radius: 0;
+  clip-path: var(--tape-clip);
+  background-color: var(--pk-tape-paper, var(--ui-tape));
+  background-image: var(--tex-tape), linear-gradient(180deg, rgba(255, 255, 255, 0.25), rgba(255, 255, 255, 0) 40%, rgba(0, 0, 0, 0.05));
+  background-size: 96px 48px, 100% 100%;
+  transform: translateY(calc(0.75px - var(--pk-z) * 0.5)) rotate(calc(var(--chip-rot, 0deg) * var(--pk-tape-mess)));
+}
+.pk-btn-tape::after {
+  content: '';
+  position: absolute;
+  inset: 1px 4px;
+  z-index: -2;
+  pointer-events: none;
+  box-shadow: 0 calc(0.5px + var(--pk-z) * 0.5) calc(1px + var(--pk-z) * 0.5) rgb(var(--pk-cast) / 0.42);
+  transition: box-shadow var(--pk-t) ease-out;
+}
+
+/* index flags: the flag's box and words stay put (UI-26); its paper drops behind the board or is pulled up */
+.pk-tab {
+  --tab-drop: 4px;
+}
+.pk-tab.is-active {
+  --tab-drop: 0px;
+}
+.pk-tab::before {
+  transform:
+    translateY(calc(var(--tab-drop) + 0.75px - var(--pk-z) * 0.5))
+    rotate(clamp(-1 * var(--chip-cap, 1.4deg), var(--chip-rot, 0deg) * var(--pk-tilt), var(--chip-cap, 1.4deg)));
+}
+
+/* (the flag in front is pulled up over the 180 ms of a tab swap, the old one drops back in 140: UI-24, UI-25) */
+.pk-tab.is-active:is(:hover, *) {
+  --pk-z: 2.5px;
+  --pk-t: var(--pk-motion-in);
+}
+
+/* a paint sample: a white card with the colour printed on it. The print moves with its card */
+.pk-color-btn {
+  --chip-paper: #fffdf7;
+}
+.pk-color-btn::before {
+  background-image: none;
+}
+.pk-color-btn::after {
+  content: '';
+  position: absolute;
+  inset: 4px 4px 7px 4px;
+  z-index: -1;
+  clip-path: var(--chip-clip);
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+  transform: translateY(calc(0.75px - var(--pk-z) * 0.5)) rotate(clamp(-1 * var(--chip-cap, 1.4deg), var(--chip-rot, 0deg) * var(--pk-tilt), var(--chip-cap, 1.4deg)));
+  transition: transform var(--pk-t) ease-out;
+}
+.pk-color-cell {
+  --chip-paper: var(--swatch);
+  position: relative;
+  isolation: isolate;
+}
+.pk-color-cell::before {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 30%, rgba(0, 0, 0, 0) 70%, rgba(0, 0, 0, 0.12));
+  background-size: 100% 100%;
+}
+.pk-color-cell.is-active::after {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 2px #fffdf7, inset 0 0 0 3.5px rgba(0, 0, 0, 0.55);
+}
+
+/* ------------------------------------------------------------------ fields: a slip of notepad paper you write on. An <input> has no
+   ::before, so the paper is the field itself: it never moves, only its edge and shadow are drawn */
+.pk-input {
+  --pk-edge: color-mix(in srgb, var(--ui-input) var(--pk-edge-mix), var(--pk-edge-tone));
+  border-radius: var(--chip-r, 44% 1.4px 38% 1.8px / 1.6px 40% 1.2px 46%);
+  corner-shape: bevel;
+  box-shadow:
+    inset 0 -2px 0 var(--ui-line),
+    1px 1.5px 0 var(--pk-edge),
+    1px 2px 1.5px rgb(var(--pk-cast) / 0.36);
+  transition: box-shadow var(--pk-hover-out) ease-out;
+}
+.pk-input:hover:not(:disabled) {
+  box-shadow:
+    inset 0 -2px 0 var(--ui-ink-soft),
+    1px 1.5px 0 var(--pk-edge),
+    2px 4px 4px rgb(var(--pk-cast) / 0.34);
+}
+.pk-input:focus {
+  /* a pen line under the words, and the same stitches as everywhere else */
+  outline: 2px dashed var(--ui-focus);
+  outline-offset: 1px;
+  box-shadow:
+    inset 0 -3px 0 var(--ui-focus),
+    0 0 0 4px var(--pk-halo);
+}
+
+/* ------------------------------------------------------------------ sticky papers and the paper menu */
+.pk-sticky-paper,
+.pk-tooltip-paper {
+  --pk-edge: color-mix(in srgb, var(--note, var(--ui-note)) var(--pk-edge-mix), var(--pk-edge-tone));
+  box-shadow: 0.5px 1px 0 var(--pk-edge), 0 1px 1.5px rgb(var(--pk-cast) / 0.3), 0 9px 8px -7px rgb(var(--pk-cast) / 0.6);
+}
+.pk-sticky-paper {
+  transform: rotate(clamp(-1.2deg, var(--chip-rot, 0deg) * var(--pk-tilt), 1.2deg));
+}
+.pk-psel-pop {
+  --pk-edge: color-mix(in srgb, var(--ui-chip) var(--pk-edge-mix), var(--pk-edge-tone));
+  border-radius: var(--chip-r, 2px);
+  corner-shape: bevel;
+  box-shadow: 1px 1.5px 0 var(--pk-edge), 1px 3px 2px rgb(var(--pk-cast) / 0.3), 3px 8px 12px rgb(var(--pk-cast) / 0.4);
+}
+
+/* ------------------------------------------------------------------ sliders: a long strip glued on the sheet, a shorter coloured one on it */
+.pk-range-strip,
+.pk-range-fill {
+  --pk-edge: color-mix(in srgb, var(--ui-input) var(--pk-edge-mix), var(--pk-edge-tone));
+  border-radius: var(--strip-r, 2px);
+  corner-shape: bevel;
+  box-shadow: inset 0 1px 1.5px rgb(var(--pk-cast) / 0.22), 0.7px 1.2px 0 var(--pk-edge), 0.7px 2px 1px rgb(var(--pk-cast) / 0.36);
+}
+.pk-range-fill {
+  --pk-edge: color-mix(in srgb, var(--ui-accent) var(--pk-edge-mix), var(--pk-edge-tone));
+  border-radius: var(--fill-r, 2px);
+  box-shadow: 0.7px 1.2px 0 var(--pk-edge), 0.7px 2px 1px rgb(var(--pk-cast) / 0.36);
+}
+
+/* ------------------------------------------------------------------ small parts: a tiny filter follows their odd shapes (8 to 20 px, never a
+   control's box): the tick box, the switch tab */
+.pk-toggle-paper {
+  filter: drop-shadow(1px 1.4px 0 color-mix(in srgb, var(--ui-input) var(--pk-edge-mix), var(--pk-edge-tone)));
+}
+.pk-switch-thumb {
+  --pk-edge: color-mix(in srgb, var(--ui-chip) var(--pk-edge-mix), var(--pk-edge-tone));
+  filter: drop-shadow(0.8px 1.2px 0 var(--pk-edge)) drop-shadow(0 1px 1px rgb(var(--pk-cast) / 0.45));
+}
+.pk-switch:hover:not(:disabled) .pk-switch-thumb {
+  filter: drop-shadow(0.8px 1.2px 0 var(--pk-edge)) drop-shadow(1px 2.5px 1.5px rgb(var(--pk-cast) / 0.45));
+}
+.pk-switch:active:not(:disabled) .pk-switch-thumb {
+  filter: drop-shadow(0.3px 0.4px 0 var(--pk-edge)) drop-shadow(0 0.5px 0.5px rgb(var(--pk-cast) / 0.45));
+}
+
+/* ------------------------------------------------------------------ Less motion: papers change state at once */
+@media (prefers-reduced-motion: reduce) {
+  :is(.pk-btn, .pk-iconbtn, .pk-chip, .pk-tab, .pk-dialog-close, .pk-color-btn, .pk-color-cell, .pk-psel-btn, .pk-ticket)::before,
+  .pk-btn-tape::after,
+  .pk-color-btn::after,
+  .pk-input {
+    transition: none;
+  }
+}

@@ -1,13 +1,9 @@
 /**
- * Rollout safety of the level kit (docs/SIMPLE_INTERFACE.md amendment A1): while the surfaces are swept one lane at a time,
- * `level` and `id` are OPTIONAL everywhere. A missing declaration changes nothing on screen; it is noted ONCE, here:
- *  - `missingDeclarations()` lists every one seen (the coverage runner reports them: a warning now, a failure once the last
- *    surface has landed);
+ * The run-time net under the required `level` and `id` of the level kit (docs/SIMPLE_INTERFACE.md amendment A1). The types ask
+ * for both and levelCoverage.test.tsx fails without them; one that is missing all the same (a cast, a spread) changes nothing on
+ * screen: everything shows. It is noted ONCE, here:
+ *  - `missingDeclarations()` lists every one seen (the coverage test fails on any);
  *  - in the dev server the first sighting of each also goes to the console as one warning (deduplicated by key).
- *
- * The step that makes `level` and `id` required is: make the props required in Setting / LevelScope / Section (grep
- * ROLLOUT-OPTIONAL for every place), delete this file, and turn the coverage runner's WARN_MODE (levelCoverage.test.tsx)
- * and budgets.ts BUDGET_MODE to 'fail'.
  */
 
 const seen = new Map<string, string>();

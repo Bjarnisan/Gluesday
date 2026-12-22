@@ -22,8 +22,10 @@ import { resolveLook } from '../model/look';
 import { getAssetBitmap, getAssetBlob } from '../assets/assetStore';
 import { getPaperType } from '../model/papers';
 import { pxPerMm } from '../model/units';
+import { setPieceOutlineSource } from '../model/peelMarks';
 import { depositCache, isBadDeposit, onGlitterDecoded, startDecode, whenGlitterReady } from '../glitter/deposit/cache';
-import { glueLocalBox, hitGlueStrokes, layerScaleXY, strokeOutline, tapeLocalBox, type LocalBox } from './layerGeometry';
+import { glueLocalBox, hitGlueStrokes, layerScaleXY, strokeOutline, type LocalBox } from './layerGeometry';
+import { tapeOutline, tapePose } from '../glue/tapePose';
 import { layerFootprints, layersOverlap, type Footprint } from './stacking';
 import { workingView } from './workingView';
 import { DEFAULT_RENDER_MODE, renderModeDef, type Availability, type EngineRenderer, type ExportQuality, type RenderModeId, type RenderModeModule, type RenderModeStatus, type RenderProgress } from './renderModes';
@@ -137,6 +139,8 @@ export class Engine {
   private warming = false;
   private warmPromise: Promise<void> | null = null;
   private warmToken = 0;
+  /** Releases whoever waits for the warm-up of a renderer that is being dropped (its programs never finish). */
+  private endWarmUp: (() => void) | null = null;
   private lastStatus: EngineStatus = { warming: false, building: 0 };
   /** Pointers currently down anywhere in the window (slider / handle drags: builder burst previews; see listenPointers). */
   private pointersDown = new Set<number>();
@@ -152,6 +156,22 @@ export class Engine {
    * no-op), only exportPng(). The live engine is `new Engine()` and behaves exactly as before.
    */
   constructor(private readonly opts: { viewport?: boolean } = {}) {
+    // peel marks take the shape of the piece that was lifted: its cut outline, in the piece's own axes (model/peelMarks.ts)
+    if (opts.viewport !== false)
+      setPieceOutlineSource((layer, dpi) => {
+        const built = this.builder.latest(layer.id);
+        if (!built) return null;
+        const m = layerMatrix(layer, built), t = layer.transform, k = 25.4 / Math.max(1, dpi);
+        const c = Math.cos(t.rotation), s = Math.sin(t.rotation);
+        return built.pieces.flatMap((pc) =>
+          pc.rings.map((ring) =>
+            ring.map(([rx, ry]): [number, number] => {
+              const [x, y] = mat3Apply(m, rx, ry);
+              return [((x - t.x) * c + (y - t.y) * s) * k, (-(x - t.x) * s + (y - t.y) * c) * k];
+            }),
+          ),
+        );
+      });
     this.builder.onBuilt(() => this.requestRender());
     onGlitterDecoded(() => this.requestRender()); // a glitter deposit finished decoding: draw it
     this.builder.onStatus(() => this.emitStatus());
@@ -205,8 +225,7 @@ export class Engine {
     this.lastFrameZoom = null;
     this.lastFramePan = null;
     this.lastResult = null;
-    this.warmToken++;
-    this.warmPromise = null;
+    this.cancelWarmUp();
     this.warming = false;
     this.renderer?.dispose();
     this.renderer = null;
@@ -383,17 +402,17 @@ export class Engine {
     this.unlistenPointers = null;
     this.pointersDown.clear();
     this.builder.setGesture(null);
-    this.warmToken++;
+    this.cancelWarmUp();
     if (this.warming) {
       this.warming = false;
       this.emitStatus();
     }
-    this.warmPromise = null;
     if (this.gl && this.fence) this.gl.deleteSync(this.fence);
     this.fence = null;
     this.lastFrameZoom = null;
     this.renderer?.dispose();
     this.renderer = null;
+    this.kit?.dispose();
     this.modeToken++;
     // (the same mode starts again on the next attach)
     if (!this.pendingMode && this.mode !== DEFAULT_RENDER_MODE) this.pendingMode = this.mode;
@@ -445,6 +464,12 @@ export class Engine {
         res();
       }, WARM_TIMEOUT_MS);
     });
+    const cancelled = new Promise<void>((res) => {
+      this.endWarmUp = () => {
+        if (timer) clearTimeout(timer);
+        res();
+      };
+    });
     let warm: Promise<void>;
     try {
       warm = Promise.resolve(r.warmUp());
@@ -452,7 +477,7 @@ export class Engine {
       warm = Promise.reject(e);
     }
     const settled = warm.catch((e) => console.warn('renderer warm-up failed', e));
-    this.warmPromise = Promise.race([settled, timeout]).then(() => {
+    this.warmPromise = Promise.race([settled, timeout, cancelled]).then(() => {
       if (timer) clearTimeout(timer);
       if (token !== this.warmToken) return;
       this.warming = false;
@@ -464,6 +489,14 @@ export class Engine {
     void settled.then(() => {
       if (timedOut && token === this.warmToken) this.requestRender();
     });
+  }
+
+  /** The renderer that warms up is going away: no timer, no late frame, and nobody keeps waiting for it. */
+  private cancelWarmUp(): void {
+    this.warmToken++;
+    this.endWarmUp?.();
+    this.endWarmUp = null;
+    this.warmPromise = null;
   }
 
   // ---- view / project --------------------------------------------------------------------------
@@ -740,8 +773,8 @@ export class Engine {
       if (!gi.visible(l) || (gi.locked(l) && !opts.includeLocked)) continue;
       if (l.kind === 'tape') {
         const [lx, ly] = mat3Apply(mat3Invert(layerMatrix(l, null)), x, y);
-        const b = tapeLocalBox(l, pxmm);
-        if (lx >= b.x0 && lx <= b.x1 && ly >= b.y0 && ly <= b.y1) return l.id;
+        // (the strip as it lies: turned and pinched by the hand, glue/tapePose.ts)
+        if (pointInRings([tapeRingPx(l, pxmm)], lx, ly)) return l.id;
         continue;
       }
       if (l.kind === 'glue') {
@@ -769,9 +802,8 @@ export class Engine {
     const l = p?.layers.find((x) => x.id === layerId);
     if (!p || !l) return [];
     if (l.kind === 'tape') {
-      const b = tapeLocalBox(l, pxPerMm(p.canvas.dpi));
       const m = layerMatrix(l, null);
-      return [boxCorners(b).map(([x, y]) => mat3Apply(m, x, y))];
+      return [tapeRingPx(l, pxPerMm(p.canvas.dpi)).map(([x, y]) => mat3Apply(m, x, y))];
     }
     if (l.kind === 'glue') {
       const m = layerMatrix(l, null);
@@ -789,7 +821,11 @@ export class Engine {
     const p = this.project;
     const l = p?.layers.find((x) => x.id === layerId);
     if (!p || !l) return null;
-    if (l.kind === 'tape' || l.kind === 'glue') {
+    if (l.kind === 'tape') {
+      const m = layerMatrix(l, null);
+      return ptsBox(tapeRingPx(l, pxPerMm(p.canvas.dpi)).map(([x, y]) => mat3Apply(m, x, y)));
+    }
+    if (l.kind === 'glue') {
       const b = localBoxOf(p, l);
       if (!b) return null;
       const m = layerMatrix(l, null);
@@ -829,10 +865,14 @@ export class Engine {
    * and saved-file thumbnails: a toggle never changes exported pixels).
    */
   async exportPng(scale = 1, quality: ExportQuality = 'final'): Promise<Blob> {
-    await this.modeSettled();
-    if (!this.renderer || !this.project) throw new Error('engine not attached');
-    await this.whenWarm();
-    await this.whenIdle();
+    // (again while the renderer changes under us: the file must come from the one the user sees now, with its programs ready)
+    for (let tries = 0; tries < 20; tries++) {
+      await this.modeSettled();
+      if (!this.renderer || !this.project) throw new Error('engine not attached');
+      await this.whenWarm();
+      await this.whenIdle();
+      if (!this.pendingMode && !this.warming) break;
+    }
     if (!this.renderer || !this.project) throw new Error('engine not attached');
     const want = exportSize(this.project, scale);
     const input = this.renderInput(this.project);
@@ -864,9 +904,13 @@ export class Engine {
   }
 }
 
-function localBoxOf(p: Project, l: TapeLayer | GlueLayer): LocalBox | null {
-  const k = pxPerMm(p.canvas.dpi);
-  return l.kind === 'tape' ? tapeLocalBox(l, k) : glueLocalBox(l.strokes, k);
+/** A tape strip's outline in layer-local px, as the hand laid it. */
+function tapeRingPx(l: TapeLayer, k: number): [number, number][] {
+  return tapeOutline(tapePose(l), l.lengthMm, l.widthMm).map(([x, y]) => [x * k, y * k]);
+}
+
+function localBoxOf(p: Project, l: GlueLayer): LocalBox | null {
+  return glueLocalBox(l.strokes, pxPerMm(p.canvas.dpi));
 }
 
 function boxCorners(b: LocalBox): [number, number][] {

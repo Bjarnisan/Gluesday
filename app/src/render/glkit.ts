@@ -22,6 +22,8 @@ export class GLKit {
   private programs = new Map<string, Program>();
   private pending = new Map<string, PendingProgram>();
   private pollTimer = 0;
+  private disposed = false;
+  private readonly quadBuffer: WebGLBuffer;
   readonly quadVao: WebGLVertexArrayObject;
   readonly floatLinear: boolean;
   readonly colorBufferFloat: boolean;
@@ -49,6 +51,7 @@ export class GLKit {
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.bindVertexArray(null);
+    this.quadBuffer = buf;
     this.quadVao = vao;
   }
 
@@ -85,7 +88,9 @@ export class GLKit {
    * ready (rejects with the compile/link log on failure). With KHR_parallel_shader_compile the
    * driver compiles on worker threads (several programs in parallel) and completion is polled
    * (COMPLETION_STATUS_KHR, non-blocking) every ~16 ms; without it, one pending program is
-   * finished per poll tick so the page stays responsive between programs.
+   * finished per poll tick so the page stays responsive between programs. On a disposed kit, and for
+   * programs still compiling when it is disposed, the promise never settles: whoever asked was disposed
+   * with it, so nothing is logged and no continuation runs against freed objects.
    */
   programAsync(name: string, vs: string, fs: string): Promise<Program> {
     const ready = this.programs.get(name);
@@ -93,6 +98,7 @@ export class GLKit {
     const pend = this.pending.get(name);
     if (pend && pend.vs === vs && pend.fs === fs) return pend.promise;
     if (pend) this.dropPending(pend);
+    if (this.disposed) return new Promise<Program>(() => {});
     const gl = this.gl;
     const v = gl.createShader(gl.VERTEX_SHADER)!;
     gl.shaderSource(v, vs);
@@ -183,12 +189,16 @@ export class GLKit {
     return prog;
   }
 
-  private dropPending(p: PendingProgram): void {
+  private freePending(p: PendingProgram): void {
     const gl = this.gl;
     this.pending.delete(p.name);
     gl.deleteShader(p.shaders[0]);
     gl.deleteShader(p.shaders[1]);
     gl.deleteProgram(p.program);
+  }
+
+  private dropPending(p: PendingProgram): void {
+    this.freePending(p);
     p.reject(new Error(`program ${p.name} replaced while compiling`));
   }
 
@@ -296,12 +306,15 @@ export class GLKit {
 
   /** Frees the programs and the quad (a render mode was switched off; the context lives on). The kit is unusable afterwards. */
   dispose(): void {
+    this.disposed = true;
     if (this.pollTimer) clearTimeout(this.pollTimer);
     this.pollTimer = 0;
-    for (const p of [...this.pending.values()]) this.dropPending(p);
+    // (leaving on purpose is not an error: these are dropped without rejecting)
+    for (const p of [...this.pending.values()]) this.freePending(p);
     for (const p of this.programs.values()) p.dispose();
     this.programs.clear();
     this.gl.deleteVertexArray(this.quadVao);
+    this.gl.deleteBuffer(this.quadBuffer);
   }
 
   /** True if the sized internal format is colour-renderable here (WebGL2 core + enabled extensions). */

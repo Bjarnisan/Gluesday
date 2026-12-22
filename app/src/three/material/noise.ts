@@ -195,6 +195,55 @@ export function crumpleHeight(n: number, rnd: () => number): Float32Array {
   });
   return h;
 }
+/**
+ * A sheet crumpled into a ball and flattened again: flat facets between straight folds, at three sizes (references/05
+ * crumpled__white-paper-reflattened-facets). A jittered grid of heights, each cell split along a random diagonal (more jitter would make slivers so steep that they outweigh all other facets).
+ */
+export function facetHeight(n: number, cells: number, rnd: () => number): Float32Array {
+  const h = new Float32Array(n * n);
+  [1, 2.2, 4.5].forEach((k, level) => {
+    const c = Math.round(cells * k);
+    const px = new Float32Array(c * c), py = new Float32Array(c * c), z = new Float32Array(c * c);
+    for (let i = 0; i < z.length; i++) {
+      px[i] = (rnd() - 0.5) * 0.44;
+      py[i] = (rnd() - 0.5) * 0.44;
+      z[i] = ((rnd() - 0.5) * [1, 0.7, 0.45][level]) / c;
+    }
+    const layer = new Float32Array(n * n);
+    const s = n / c;
+    const vert = (i: number, j: number): [number, number, number] => {
+      const q = ((j + c) % c) * c + ((i + c) % c);
+      return [(i + px[q]) * s, (j + py[q]) * s, z[q]];
+    };
+    const fill = (a: number[], b: number[], d: number[]) => {
+      const area = (b[0] - a[0]) * (d[1] - a[1]) - (d[0] - a[0]) * (b[1] - a[1]);
+      if (Math.abs(area) < 1e-6) return;
+      for (let y = Math.floor(Math.min(a[1], b[1], d[1])); y <= Math.max(a[1], b[1], d[1]); y++) {
+        for (let x = Math.floor(Math.min(a[0], b[0], d[0])); x <= Math.max(a[0], b[0], d[0]); x++) {
+          const u = ((x - a[0]) * (d[1] - a[1]) - (d[0] - a[0]) * (y - a[1])) / area;
+          const v = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / area;
+          if (u < -1e-4 || v < -1e-4 || u + v > 1.0001) continue;
+          layer[((y + n) % n) * n + ((x + n) % n)] = a[2] + u * (b[2] - a[2]) + v * (d[2] - a[2]);
+        }
+      }
+    };
+    for (let j = 0; j < c; j++) {
+      for (let i = 0; i < c; i++) {
+        const [a, b, d, e] = [vert(i, j), vert(i + 1, j), vert(i, j + 1), vert(i + 1, j + 1)];
+        if (rnd() < 0.5) {
+          fill(a, b, e);
+          fill(a, e, d);
+        } else {
+          fill(a, b, d);
+          fill(b, e, d);
+        }
+      }
+    }
+    for (let i = 0; i < h.length; i++) h[i] += layer[i];
+  });
+  return h;
+}
+
 /** Slopes are stored as (value * 127 + 128) / 255 with this many RMS units at full scale. */
 export const SLOPE_RANGE = 4;
 /** Full scale of the squared slope length (RMS units squared; its mean is 1). */

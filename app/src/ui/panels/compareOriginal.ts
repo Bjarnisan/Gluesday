@@ -1,7 +1,8 @@
 /**
- * "Show original" (CLR-24): hold to see the unadjusted photo. A module-level store remembers which layer is being compared; the
- * layer carries the transient `photoAdjustBypass` flag meanwhile (build/imageSources.ts builds without photoAdjust; buildKey
- * sees the flag, so the piece rebuilds). The flag is set and cleared with `noHistory`: no undo step. Release always clears it.
+ * "Show original" (CLR-24): see the unadjusted photo (toggle button, or hold the backslash key). A module-level store remembers
+ * which layer is being compared; the layer carries the transient `photoAdjustBypass` flag meanwhile (build/imageSources.ts builds
+ * without photoAdjust; buildKey sees the flag, so the piece rebuilds). The flag is set and cleared with `noHistory`: no undo
+ * step. Moving a slider or leaving the panel always clears it, and project files never keep it.
  */
 import { useSyncExternalStore } from 'react';
 import { useStore } from '../../state/store';

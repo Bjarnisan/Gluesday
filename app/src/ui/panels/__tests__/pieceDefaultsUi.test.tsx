@@ -499,7 +499,7 @@ describe('The card: a picture of your own', () => {
 
   it('the picture row declares its level (basic)', () => {
     open();
-    expect(styleTab()).toMatch(/<div class="lv-setting" data-level="simple"[^>]*><div class="sp-pic">/);
+    expect(styleTab()).toMatch(/<div class="lv-setting" data-level="simple"[^>]*>(?:(?!data-level=)[\s\S])*<div class="sp-pic">/);
   });
 });
 

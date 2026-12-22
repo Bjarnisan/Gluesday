@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
 import { LevelScope } from '../level/LevelScope';
+import { MoreSettings } from '../level/MoreSettings';
 import { Setting } from '../level/Setting';
 import { Button, ChoiceChips, Dialog, IconButton, Panel, Select, Slider, Spinner, TextInput, Toggle, type IconName } from '../kit';
 import type { CutToolId, ImageLayer, PaperTypeId, PieceLook } from '../../model/types';
@@ -92,6 +93,15 @@ const SHORT_TOOL: Record<CutToolId, string> = {
   laser: 'Laser',
 };
 
+/**
+ * Simple shows AI select, Brush and Eraser (docs/SIMPLE_INTERFACE.md section 7); the others are behind the strip's chip, and the
+ * tool in your hand always shows. Without the AI helper the Lasso takes the place of AI select: that is the tool the mat picks then.
+ */
+export function matToolLevel(t: MatTool, aiOff: boolean): 'simple' | 'more' {
+  if (t === 'brush' || t === 'eraser') return 'simple';
+  return t === (aiOff ? 'lasso' : 'ai') ? 'simple' : 'more';
+}
+
 const MAT_TOOLS: { id: MatTool; icon: IconName; label: string; key: string }[] = [
   { id: 'ai', icon: 'magic', label: 'AI select: click the thing, drag a box (A)', key: 'a' },
   { id: 'brush', icon: 'brush', label: 'Brush: paint the selection on (B)', key: 'b' },
@@ -136,7 +146,8 @@ function useDocTick(doc: MatDoc | null): number {
   return tick;
 }
 
-export function CuttingMat() {
+/** `initialDoc`: a picture that is already on the mat (the level coverage test renders the mat without loading one). */
+export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
   const storeArgs = useStore((s) => s.ui.dialogArgs) as MatArgs;
   const matOpen = useStore((s) => s.ui.dialog === 'cutting-mat');
   // the store resets dialogArgs to {} the moment the mat closes; the dialog host keeps this sheet mounted for its exit, which
@@ -156,7 +167,7 @@ export function CuttingMat() {
   );
 
   const [sourceId, setSourceId] = useState<string | null>(editLayer?.sourceAssetId ?? args.assetId ?? null);
-  const [doc, setDoc] = useState<MatDoc | null>(null);
+  const [doc, setDoc] = useState<MatDoc | null>(props.initialDoc ?? null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const tick = useDocTick(doc);
@@ -511,7 +522,7 @@ export function CuttingMat() {
     if (!doc) return;
     const sel = subjectFromPlainBackground(doc.rgba(), doc.W, doc.H, Math.max(10, wandTol));
     if (!sel) {
-      setAiError('The background isn’t one plain colour, so the picture can’t be cut out automatically without the AI. Use the lasso, magic wand or brush.');
+      setAiError('The background has more than one colour, so the subject can’t be found without the AI. Draw around it with the Lasso, or paint over it with the Brush.');
       return;
     }
     setAiError(null);
@@ -715,6 +726,7 @@ export function CuttingMat() {
   const stripRoom = rootH - barH - 20;
   const compact = stripRoom < 640;
   const veryCompact = stripRoom < 470;
+  const aiOff = !segOk && (ai.state === 'online' || ai.state === 'offline');
 
   return (
     <Dialog title={title} onClose={requestClose} width="95vw" className="cm-dialog">
@@ -770,23 +782,42 @@ export function CuttingMat() {
           <>
             {/* left tool strip */}
             <Panel className={`cm-tools ${compact ? 'is-compact' : ''}`} seed="mat-tools" tape="none">
+              <LevelScope id="dialog:mat-tools" title="Selection tools" level="simple" chip="manual" noun="tools">
               <div className="cm-tools-col" role="toolbar" aria-label="Selection tools">
                 {MAT_TOOLS.map((t) => (
-                  <IconButton key={t.id} icon={t.icon} label={t.label} active={tool === t.id} size={compact ? 'sm' : undefined} onClick={() => chooseTool(t.id)} />
+                  <Setting key={t.id} level={matToolLevel(t.id, aiOff)} keepWhen={tool === t.id}>
+                  <IconButton icon={t.icon} label={t.label} active={tool === t.id} size={compact ? 'sm' : undefined} onClick={() => chooseTool(t.id)} />
+                  </Setting>
                 ))}
                 <div className="cm-tools-sep" />
+                <Setting level="simple">
                 <IconButton icon="undo" label={doc.undoLabel ? `Undo ${doc.undoLabel} (Ctrl+Z)` : 'Undo'} disabled={!doc.canUndo} size={compact ? 'sm' : undefined} onClick={undo} />
+                </Setting>
+                <Setting level="simple">
                 <IconButton icon="redo" label={doc.redoLabel ? `Redo ${doc.redoLabel} (Ctrl+Shift+Z)` : 'Redo'} disabled={!doc.canRedo} size={compact ? 'sm' : undefined} onClick={redo} />
+                </Setting>
                 <div className="cm-tools-sep" />
-                {!veryCompact && <IconButton icon="zoom-in" label="Zoom in (mouse wheel)" size="sm" onClick={() => canvasRef.current?.zoomBy(1.25)} />}
-                {!veryCompact && <IconButton icon="zoom-out" label="Zoom out (mouse wheel)" size="sm" onClick={() => canvasRef.current?.zoomBy(0.8)} />}
+                {!veryCompact && (
+                  <Setting level="more">
+                    <IconButton icon="zoom-in" label="Zoom in (mouse wheel)" size="sm" onClick={() => canvasRef.current?.zoomBy(1.25)} />
+                  </Setting>
+                )}
+                {!veryCompact && (
+                  <Setting level="more">
+                    <IconButton icon="zoom-out" label="Zoom out (mouse wheel)" size="sm" onClick={() => canvasRef.current?.zoomBy(0.8)} />
+                  </Setting>
+                )}
+                <Setting level="simple">
                 <IconButton icon="fit" label="Fit photo (F)" size="sm" onClick={() => canvasRef.current?.fit()} />
+                </Setting>
                 <span className="cm-zoom">{zoomPct}%</span>
+                <MoreSettings />
               </div>
+              </LevelScope>
             </Panel>
 
             {/* floating status chips on the mat */}
-            <div className="cm-float cm-float-top">
+            <div className="cm-float cm-float-top" data-level-chrome="note">
               <AiChip state={ai.state} message={ai.message} prep={prepState} segOk={segOk} warming={modelWarming(ai.health, 'segment')} />
               {aiBusy && (
                 <span className="cm-chip cm-chip-busy">
@@ -798,7 +829,7 @@ export function CuttingMat() {
               )}
             </div>
             {(aiError || note) && (
-              <div className={`cm-note ${aiError ? 'is-error' : ''}`} role={aiError ? 'alert' : 'status'}>
+              <div className={`cm-note ${aiError ? 'is-error' : ''}`} role={aiError ? 'alert' : 'status'} data-level-chrome="note">
                 <span>{aiError ?? note}</span>
                 <button type="button" className="cm-chip-x" onClick={() => (aiError ? setAiError(null) : setNote(null))} aria-label="Dismiss">
                   ×
@@ -807,16 +838,20 @@ export function CuttingMat() {
             )}
             <div className="cm-hint">{HINTS[tool]}</div>
 
-            {/* right side: paper notes */}
+            {/* right side: paper notes. One scope for them and the cut bar: Simple keeps what every cut-out needs, the rest is
+                behind one chip in "Touch up" */}
+            <LevelScope id="dialog:mat" title="Cutting mat" level="simple" chip="manual" contains="add or subtract, grow, invert, smooth, view, cut line">
             <div className="cm-side">
               <Panel
                 title="Picture"
                 className="cm-sec"
                 actions={
                   !editLayer && (
-                    <Button size="sm" variant="plain" icon="image" onClick={() => setSourceId(null)} title="Choose another picture">
-                      Change
-                    </Button>
+                    <Setting level="simple">
+                      <Button size="sm" variant="plain" icon="image" onClick={() => setSourceId(null)} title="Choose another picture">
+                        Change
+                      </Button>
+                    </Setting>
                   )
                 }
               >
@@ -842,28 +877,40 @@ export function CuttingMat() {
                 {!segOk && (
                   <div className="cm-offline">
                     {ai.state === 'online' ? aiUnavailableMsg() : AI_OFFLINE_MESSAGE}
-                    <div className="cm-muted">Meanwhile, the lasso, magic wand, brush and “plain background” work without it.</div>
-                    <Button size="sm" icon="refresh" onClick={() => void refreshAiStatus()}>
-                      Check again
-                    </Button>
+                    <div className="cm-muted">You can still cut by hand: draw around the thing with the Lasso, or paint over it with the Brush.</div>
+                    {/* `all`: the mat looks for the helper by itself every few seconds */}
+                    <Setting level="all">
+                      <Button size="sm" icon="refresh" onClick={() => void refreshAiStatus()}>
+                        Check again
+                      </Button>
+                    </Setting>
                   </div>
                 )}
                 <div className="cm-row">
+                  <Setting level="simple">
                   <Button size="sm" icon="magic" variant="primary" onClick={() => void autoSubject()} disabled={!!aiBusy} title={mattingOk ? 'Let the AI find the main subject' : 'No AI: selects everything that is not the plain background colour'}>
-                    {mattingOk ? 'Auto subject' : 'Auto subject (plain bg)'}
+                    {mattingOk ? 'Find the subject' : 'Find the subject (plain background)'}
                   </Button>
+                  </Setting>
+                  {/* without the AI, Auto subject does exactly this */}
+                  <Setting level={mattingOk ? 'simple' : 'more'}>
                   <Button size="sm" onClick={plainBackground} title="Select everything that differs from the plain background colour along the edges (works without AI)">
                     Plain background
                   </Button>
+                  </Setting>
                 </div>
                 {textOk && (
+                  <Setting level="more">
                   <div className="cm-row cm-find">
                     <TextInput value={findText} onChange={setFindText} placeholder="Describe it: “the red bauble”" onEnter={onFind} />
                     <Button size="sm" onClick={onFind} disabled={!findText.trim() || !!aiBusy}>
                       Find
                     </Button>
                   </div>
+                  </Setting>
                 )}
+                {/* a mode other than Add changes what the next click does: then it is never hidden */}
+                <Setting level="more" keepWhen={mode !== 'add'}>
                 <div className="cm-label">New selections</div>
                 <ChoiceChips<CombineMode>
                   value={mode}
@@ -878,7 +925,9 @@ export function CuttingMat() {
                     { value: 'replace', label: 'Replace', hint: 'New selections replace the old one' },
                   ]}
                 />
+                </Setting>
                 {session && session.candidates.length > 1 && session.union && (
+                  <Setting level="simple">
                   <div className="cm-cands">
                     <div className="cm-label">
                       Found {session.candidates.length - 1} — pick one, several or all:
@@ -907,8 +956,10 @@ export function CuttingMat() {
                       })}
                     </div>
                   </div>
+                  </Setting>
                 )}
                 {session && session.candidates.length > 1 && !session.union && (
+                  <Setting level="simple">
                   <div className="cm-cands">
                     <div className="cm-label">The AI has a few ideas — pick one:</div>
                     <div className="cm-cand-row">
@@ -917,22 +968,25 @@ export function CuttingMat() {
                       ))}
                     </div>
                   </div>
+                  </Setting>
                 )}
                 {session && (session.points.length > 0 || session.box) && (
                   <div className="cm-row cm-muted">
                     {session.points.filter((p) => p.label).length} in · {session.points.filter((p) => !p.label).length} out{session.box ? ' · box' : ''}
-                    <Button size="sm" variant="plain" onClick={() => doc.endSession()} title="Keep this selection and start a fresh AI selection">
-                      Done
-                    </Button>
+                    <Setting level="more">
+                      <Button size="sm" variant="plain" onClick={() => doc.endSession()} title="Keep this selection and start a fresh AI selection">
+                        Done
+                      </Button>
+                    </Setting>
                   </div>
                 )}
               </Panel>
 
               <Panel title="Touch up" className="cm-sec">
-                <LevelScope id="dialog:mat-touchup" title="Touch up" level="simple" contains="smoothing, view colour, dotted outline">
-                {(tool === 'brush' || tool === 'eraser') && <Slider label="Brush size" fx="brush" value={brushPx} min={2} max={BRUSH_MAX_PX} step={1} onChange={setBrushPx} format={(v) => `${Math.round(v)} px`} />}
+                {(tool === 'brush' || tool === 'eraser') && <Setting level="simple"><Slider label="Brush size" fx="brush" value={brushPx} min={2} max={BRUSH_MAX_PX} step={1} onChange={setBrushPx} format={(v) => `${Math.round(v)} px`} /></Setting>}
                 {tool === 'wand' && (
                   <>
+                    <Setting level="simple">
                     <Slider
                       label="Colour range"
                       fx="tolerance"
@@ -945,9 +999,13 @@ export function CuttingMat() {
                       ends={['Exact', 'Similar colours']}
                       hint="How close a colour must be to the one you clicked to be selected"
                     />
+                    </Setting>
+                    <Setting level="simple">
                     <Toggle label="Only touching pixels" checked={wandContiguous} onChange={setWandContiguous} />
+                    </Setting>
                   </>
                 )}
+                <Setting level="more">
                 <div className="cm-row">
                   <Slider label="Grow / shrink by" fx="grow" value={growMm} min={0.2} max={8} step={0.1} onChange={setGrowMm} format={(v) => `${v.toFixed(1)} mm`} />
                 </div>
@@ -958,21 +1016,30 @@ export function CuttingMat() {
                   <Button size="sm" disabled={empty} onClick={() => op(`Shrink ${growMm.toFixed(1)} mm`, (d) => growMask(d.mask, -growMm * workPxPerMm))}>
                     Shrink
                   </Button>
-                  <Button size="sm" disabled={empty} onClick={() => op('Fill holes', (d) => fillHoles(d.mask))} title="Fill gaps inside the selection">
-                    Fill holes
-                  </Button>
                 </div>
+                </Setting>
                 {/* whole-selection actions sit above the fine smoothing (impact order) */}
                 <div className="cm-row">
-                  <Button size="sm" onClick={() => op('Invert', (d) => invertMask(d.mask))} title="Ctrl+I">
-                    Invert
-                  </Button>
-                  <Button size="sm" onClick={() => op('Select all', (d) => d.mask.data.fill(255))}>
-                    All
-                  </Button>
-                  <Button size="sm" variant="danger" disabled={empty} onClick={() => op('Clear selection', (d) => d.mask.data.fill(0))} title="Ctrl+D">
-                    Clear
-                  </Button>
+                  <Setting level="more">
+                    <Button size="sm" disabled={empty} onClick={() => op('Fill holes', (d) => fillHoles(d.mask))} title="Fill gaps inside the selection">
+                      Fill holes
+                    </Button>
+                  </Setting>
+                  <Setting level="more">
+                    <Button size="sm" onClick={() => op('Invert', (d) => invertMask(d.mask))} title="Ctrl+I">
+                      Invert
+                    </Button>
+                  </Setting>
+                  <Setting level="more">
+                    <Button size="sm" onClick={() => op('Select all', (d) => d.mask.data.fill(255))}>
+                      All
+                    </Button>
+                  </Setting>
+                  <Setting level="more">
+                    <Button size="sm" variant="danger" disabled={empty} onClick={() => op('Clear selection', (d) => d.mask.data.fill(0))} title="Ctrl+D">
+                      Clear
+                    </Button>
+                  </Setting>
                 </div>
                 <Setting level="more">
                 <Slider label="Feather / smooth outline" fx="feather" value={smoothAmt} min={1} max={12} step={0.5} onChange={setSmoothAmt} format={(v) => v.toFixed(1)} hint="Rounds off jaggies and AI noise in the outline" />
@@ -980,6 +1047,10 @@ export function CuttingMat() {
                   <Button size="sm" disabled={empty} onClick={() => op('Smooth', (d) => smoothMask(d.mask, smoothAmt * Math.max(1, d.W / 900)))}>
                     Smooth
                   </Button>
+                </div>
+                </Setting>
+                <Setting level="more">
+                <div className="cm-row">
                   <Button size="sm" disabled={empty} onClick={() => op('Clean specks', (d) => removeSpecks(d.mask, Math.round(d.W * d.H * 0.0004)))} title="Remove stray islands and pinholes">
                     Clean specks
                   </Button>
@@ -992,10 +1063,12 @@ export function CuttingMat() {
                     const what = t === 'dim' ? 'Darken what is not selected' : `Tint the selection ${t}`;
                     return <button key={t} type="button" className={`cm-tint cm-tint-${t} ${tint === t ? 'is-active' : ''}`} onClick={() => setTint(t)} title={what} aria-label={what} aria-pressed={tint === t} />;
                   })}
-                  <Toggle label="Dotted outline" hint="Moving dotted line around the selection" checked={showAnts} onChange={setShowAnts} />
                 </div>
                 </Setting>
-                </LevelScope>
+                <Setting level="more">
+                  <Toggle label="Dotted outline" hint="Moving dotted line around the selection" checked={showAnts} onChange={setShowAnts} />
+                </Setting>
+                <MoreSettings />
               </Panel>
 
             </div>
@@ -1003,6 +1076,7 @@ export function CuttingMat() {
             {/* bottom strip: how it gets cut + commit */}
             <Panel className="cm-cutbar" seed="mat-cutbar" tape="none">
               <div className="cm-cutbar-tools">
+                <Setting level="simple">
                 <span className="cm-cutbar-title">Cut with</span>
                 <ChoiceChips<CutToolId>
                   value={mat.tool}
@@ -1012,9 +1086,11 @@ export function CuttingMat() {
                   }}
                   options={CUT_TOOLS.map((t) => ({ value: t.id, label: SHORT_TOOL[t.id], hint: t.description, icon: TOOL_ICONS[t.id] }))}
                 />
+                </Setting>
               </div>
               {/* same names and order as the Cut section: the margin changes the piece most */}
               <div className="cm-cutbar-sliders">
+                <Setting level="simple">
                 <Slider
                   label="Margin around the subject"
                   fx="margin"
@@ -1032,20 +1108,30 @@ export function CuttingMat() {
                   valueText={marginValueText}
                   hint={`${cutTool.name}: people usually leave about ${cutTool.defaultMarginMm} mm around the subject. Below zero the cut goes inside the outline`}
                 />
+                </Setting>
+                <Setting level="simple">
                 <Slider label="Skill" fx="skill" value={mat.skill} min={0} max={1} step={0.01} ends={[SKILL_LADDER[0].name, SKILL_LADDER[SKILL_LADDER.length - 1].name]} onChange={(v) => setMat((m) => ({ ...m, skill: v }))} format={formatSkill} valueText={formatSkill} />
+                </Setting>
               </div>
               <div className="cm-cutbar-paper">
+                <Setting level="simple">
                 <Select<PaperTypeId> label="Printed on" value={mat.paper} onChange={(v) => setMat((m) => ({ ...m, paper: v }))} options={PAPER_TYPES.map((p) => ({ value: p.id, label: p.name, hint: p.description }))} />
+                </Setting>
                 <div className="cm-row">
-                  <Toggle label="Cut line" checked={showPreview} onChange={setShowPreview} hint="Show where the paper will be cut (P)" />
-                  <Button size="sm" icon="refresh" onClick={() => setSeed(randomSeed())} title="Cut it again: same tool, a new random wobble">
-                    New wobble
-                  </Button>
+                  {/* switched off it stays in view: the line is missing from the mat for a reason you can see */}
+                  <Setting level="more" keepWhen={!showPreview}>
+                    <Toggle label="Cut line" checked={showPreview} onChange={setShowPreview} hint="Show where the paper will be cut (P)" />
+                  </Setting>
+                  <Setting level="more">
+                    <Button size="sm" icon="refresh" onClick={() => setSeed(randomSeed())} title="Cut it again: same tool, a new random wobble">
+                      New wobble
+                    </Button>
+                  </Setting>
                 </div>
               </div>
               <div className="cm-cutbar-go">
                 {confirmClose ? (
-                  <div className="cm-confirm">
+                  <div className="cm-confirm" data-level-chrome="note">
                     <span>Throw away this selection?</span>
                     <Button size="sm" onClick={() => setConfirmClose(false)}>
                       Keep cutting
@@ -1056,19 +1142,24 @@ export function CuttingMat() {
                   </div>
                 ) : (
                   <>
+                    <Setting level="simple">
                     <Button variant="primary" size="lg" icon="scissors" disabled={!canCommit} onClick={() => void commit()}>
                       {committing ? 'Cutting…' : editLayer ? 'Re-cut it' : empty ? 'Cut out the whole photo' : 'Cut it out & place on card'}
                     </Button>
+                    </Setting>
                     <div className="cm-cutbar-sub">
                       {previewError ? `Cut preview unavailable: ${previewError}` : isStyleDefault(mat, styleLook) ? 'Following the project style' : 'Custom for this piece'}
-                      <button type="button" className="cm-link" onClick={requestClose}>
-                        {args.returnTo === 'generate' ? 'Back to the AI pictures' : 'Cancel'}
-                      </button>
+                      <Setting level="simple">
+                        <button type="button" className="cm-link" onClick={requestClose}>
+                          {args.returnTo === 'generate' ? 'Back to the AI pictures' : 'Cancel'}
+                        </button>
+                      </Setting>
                     </div>
                   </>
                 )}
               </div>
             </Panel>
+            </LevelScope>
           </>
         )}
         {dragOver && <div className="cm-dropzone">Drop the picture on the mat</div>}
@@ -1232,31 +1323,37 @@ function SourcePicker(props: { loading: boolean; error: string | null; onPick: (
   const project = useStore((s) => s.project);
   const pics = pictureAssets(project);
   return (
+    <LevelScope id="dialog:mat-picker" title="Choose a picture" level="simple" chip="none">
     <div className="cm-picker">
       <Panel title="What are we cutting out?" className="cm-picker-panel">
         {props.loading && <Spinner label="Laying the picture on the mat…" />}
         {props.error && <div className="cm-note is-error cm-note-inline">{props.error}</div>}
         <div className="cm-row">
-          <Button variant="primary" icon="open" onClick={props.onImport}>
-            Import photos…
-          </Button>
-          <Button icon="sparkle" onClick={props.onGenerate}>
-            Make a picture with AI…
-          </Button>
+          <Setting level="simple">
+            <Button variant="primary" icon="open" onClick={props.onImport}>
+              Import photos…
+            </Button>
+          </Setting>
+          <Setting level="simple">
+            <Button icon="sparkle" onClick={props.onGenerate}>
+              Make a picture with AI…
+            </Button>
+          </Setting>
         </div>
         <div className="cm-muted">…or paste a picture (Ctrl+V), or drop photo files onto the mat.</div>
         {pics.length > 0 && (
-          <>
+          <Setting level="simple">
             <div className="cm-label">Pictures in this project</div>
             <div className="cm-picker-grid">
               {pics.map((a) => (
                 <PickerItem key={a.id} id={a.id} name={a.name} kind={a.kind} onPick={props.onPick} />
               ))}
             </div>
-          </>
+          </Setting>
         )}
       </Panel>
     </div>
+    </LevelScope>
   );
 }
 

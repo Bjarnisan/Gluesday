@@ -15,7 +15,7 @@ import { PAPER_TYPES, getPaperType } from '../../model/papers';
 import { GLUE_TYPES, getGlueType } from '../../model/glues';
 import { getStyle } from '../../model/styles';
 import { defaultPressing } from '../../glue/contact';
-import { formatSkill, skillName, SKILL_END_NAMES, SKILL_LADDER } from '../../model/skill';
+import { formatSkill, skillName, SKILL_END_NAMES, SKILL_LADDER, SKILL_WORDS } from '../../model/skill';
 import { Button, ChoiceChips, ColorSwatch, Select, Slider, type IconName } from '../kit';
 import { ovrLabel, Section, Stops } from './controls';
 import { customNowStatus, defaultValueName, followAgainStatus, isNoopPick, type FollowChoice } from './defaultsText';
@@ -79,7 +79,7 @@ export const PRINT_MODES: { value: PrintModeId; label: string; hint: string }[] 
   // (the id stays 'riso': stored projects keep working; the shown name is generic, no trade names: NFR-036)
   { value: 'riso', label: 'Stencil print (two inks)', hint: 'Two or three bright inks, grainy, slightly out of line' },
   { value: 'posterize', label: 'Flat colours', hint: 'Posterised flat colour areas (construction-paper cartoon)' },
-  { value: 'silhouette', label: 'Plain paper â€” not printed', hint: 'The picture is not printed: the piece is plain paper (its own colour and texture) cut to the outline' },
+  { value: 'silhouette', label: 'Plain paper — not printed', hint: 'The picture is not printed: the piece is plain paper (its own colour and texture) cut to the outline' },
   { value: 'none', label: 'As-is (no print effect)', hint: 'Colours and pictures shown exactly as they are; colour fills look like dyed paper' },
 ];
 
@@ -240,7 +240,9 @@ export function CutSection(props: Props) {
       </div>
       <p className="pp-desc">{mixed('tool') ? 'The selected pieces are cut with different tools: pick one for all of them.' : tool.description}</p>
       </Setting>
-      {/* Skill follows the card-wide default (Style tab) or is the piece's own: the chips replace the round reset mark here */}
+      {/* Skill follows the card-wide default (Style tab) or is the piece's own: the chips replace the round reset mark here. The
+          chips, the slider and its five stops are one Setting */}
+      <Setting level="simple" changed={ovr('skill')}>
       <FollowRow
         field="skill"
         state={skillState}
@@ -262,8 +264,10 @@ export function CutSection(props: Props) {
           hint={`Who cut it: ${SKILL_END_NAMES[0]} = wobbly, chunky, notched, uneven margins; ${SKILL_END_NAMES[1]} = no mistakes at all, slightly better than the tool physically allows`}
           onChange={(v) => set({ skill: v }, 'skill')}
         />
+        <p className="pp-desc">{SKILL_WORDS}</p>
         <Stops stops={SKILL_STOPS} value={look.skill} onPick={(v) => (isNoopPick(skillState, mixed('skill'), Math.abs(v - look.skill) < 1e-9) ? undefined : set({ skill: v }))} />
       </div>
+      </Setting>
       {/* every slider reads like its title: more to the right (Roughness: Clean to Ragged) */}
       <Setting level="more" changed={ovr('roughness')}>
       <Slider
@@ -320,13 +324,12 @@ export function PaperSection(props: Props) {
   // the paper colour shows only under a printed photo: letters and shapes take their colour from the lettering
   // colours / the shape's paper colour
   const hasPrint = layers.some((l) => l.kind === 'image');
-  // a paper shape is plain coloured paper: how it is printed and what paper it is are polish (behind the chip), a changed one stays
-  const plainOnly = layers.every((l) => l.kind === 'shape');
-  const pl: 'simple' | 'more' = plainOnly ? 'more' : 'simple';
+  // Simple shows what the paper IS for every kind of piece (glitter or kraft letters are a first-card step); how it is printed,
+  // and the paper's own colour under a photo, are one chip away: the style and the paper already chose them to match
   // order: measured impact x how often it is used; Dot size sits under Print, which switches it on
   return (
     <Section title="Paper" id="paper" level="simple" collapsible onReset={() => resetLook(ids, 'paper')} canReset={any} className="pp-paper">
-      <Setting level={pl} changed={ovr('printMode')} keepWhen={plainOnly && ovr('printMode')}>
+      <Setting level="more" changed={ovr('printMode')}>
       <Select<PrintModeId>
         label={L(mixed('printMode') ? 'Print (mixed)' : 'Print', 'printMode')}
         value={look.printMode}
@@ -340,8 +343,8 @@ export function PaperSection(props: Props) {
       />
       </Setting>
       {halftone && (
-        <Setting level="simple" changed={ovr('halftoneLpi')}>
-        // right = bigger dots (UI-96): the slider shows the dot pitch in mm (25.4 / lines per inch), the model keeps lines per inch
+        <Setting level="more" changed={ovr('halftoneLpi')}>
+        {/* right = bigger dots (UI-96): the slider shows the dot pitch in mm (25.4 / lines per inch), the model keeps lines per inch */}
         <Slider
           label={L('Dot size', 'halftoneLpi')}
           fx="dots"
@@ -361,7 +364,7 @@ export function PaperSection(props: Props) {
         </Setting>
       )}
       {hasPrint && (
-        <Setting level="simple" changed={ovr('tint')}>
+        <Setting level="more" changed={ovr('tint')}>
         <div className="pp-frow pp-tint">
           <span className="pp-sub">{L(mixed('tint') ? 'Paper colour (mixed)' : 'Paper colour', 'tint')}</span>
           <ColorSwatch color={look.tint ?? pt.baseColor} label="Paper colour" swatches={getStyle(project.styleId).palette.concat(['#ffffff', '#f4efe2', '#111111', '#b58a5a'])} onChange={(c) => set({ tint: c }, 'tint')} />
@@ -371,7 +374,7 @@ export function PaperSection(props: Props) {
         </div>
         </Setting>
       )}
-      <Setting level={pl} changed={ovr('type')} keepWhen={plainOnly && ovr('type')}>
+      <Setting level="simple" changed={ovr('type')}>
       <div className="pp-sub">{L('Printed on', 'type')}</div>
       <ChoiceChips<PaperTypeId>
         value={mixed('type') ? ('' as PaperTypeId) : look.type}
@@ -419,18 +422,15 @@ export function GlueSection(props: Props) {
   return (
     <Section title="Glue" id="glue" level="simple" collapsible defaultCollapsed={flat} onReset={() => resetLook(ids, 'glue')} canReset={any} className="pp-glue">
       {/* the label has no round reset mark: the Follow default / Custom chips below say whether it is the piece's own */}
-      <Setting level={gl} keepWhen={keep}>
+      <Setting level={gl} changed={ovr('type')} keepWhen={keep}>
       <div className="pp-sub">Stuck down with</div>
-      </Setting>
       <FollowRow
-        level={gl}
         field="glueType"
         state={glueState}
         valueName={mixed('type') ? null : defaultValueName('glueType', look.type)}
         onChoose={(c) => chooseFollow(ids, 'glueType', glueState, c)}
         onOpenStyleTab={openStyleTab}
       />
-      <Setting level={gl} keepWhen={keep}>
       <div className={glueState === 'follow' ? 'pp-follow-on' : undefined}>
         <ChoiceChips<GlueTypeId>
           value={mixed('type') ? ('' as GlueTypeId) : look.type}

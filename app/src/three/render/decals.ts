@@ -117,13 +117,11 @@ export class DecalPainter {
       this.flatH = cardThick;
     }
     const light: LightInfo = { ...src.light, color: [1, 1, 1], ambientColor: [1, 1, 1] };
-    // (at this softness the tape pass draws no shadow of its own: 1 - 0.4 x 2.5; the strip in the scene casts the real one)
-    if (s.kind === 'tape') light.softness = 2.5;
     const over = [0, 1].map((v) => {
       const target: RenderTarget = kit.target(w, h, [half, half]);
       const ctx: PassContext = {
         gl, kit, target, view, scale: ppm / k, pxPerMm: k, light, heightTex: this.flat!, targetSize: [w, h], style: src.input.style, project,
-        noiseTex: src.noise, camera: src.camera, edgeK: 0, fibreK: src.fibreK, env: src.env,
+        noiseTex: src.noise, camera: src.camera, edgeK: 0, noTapeShadow: true, fibreK: src.fibreK, env: src.env,
       };
       target.bindDrawBuffers([true, false]);
       gl.disable(gl.SCISSOR_TEST);
