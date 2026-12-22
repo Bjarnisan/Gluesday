@@ -14,7 +14,8 @@ import { prefersReducedMotion } from '../ui/kit/useExit';
 import { pourGlitter } from '../glitter/actions';
 import type { Draft } from 'immer';
 import type { Visit, VisitOptions } from '../cat/visit';
-import type { GlueLayer, ID, Layer, Project, Transform, Vec2 } from '../model/types';
+import type { GlueLayer, ID, Layer, Project, TextLayer, Transform, Vec2 } from '../model/types';
+import { unpackStroke } from '../build/drawing';
 import { SIBLING_TEXT, useSibling } from './choice';
 import { borrowable, decide, newMind, remember, type Mind, type Wish } from './mind';
 import { findSpot, takenBoxes, type Box } from './places';
@@ -93,6 +94,7 @@ interface Plan {
   wish: Wish;
   thing?: Thing;
   glue?: GlueLayer;
+  name?: TextLayer;
   src?: Layer;
 }
 
@@ -143,7 +145,7 @@ function plan(wishes: Wish[], p: Project): Plan[] {
       if (found) out.push({ wish, glue: puddle(p, found.at, r) });
     } else {
       const found = spot(SIGN_W, SIGN_H, [card.w, card.h], 1.5, [1, 0.75, 0.6]);
-      if (found) out.push({ wish, glue: signature(p, found.at, r, found.k) });
+      if (found) out.push({ wish, name: signature(p, found.at, r, found.k) });
     }
   };
   wishes.forEach(one);
@@ -343,11 +345,14 @@ export async function visit(o: VisitOptions): Promise<Visit | null> {
     const to: Vec2 = [l.transform.x, l.transform.y];
     says = words;
     if (!calm) {
-      await move(to, 1.1, {
-        pose: 'pinch',
-        lift: 0.3,
-        with: () => show(withLayer({ ...l, transform: { ...l.transform, x: hand.x, y: hand.y } })),
-      });
+      const held = () => show(withLayer({ ...l, transform: { ...l.transform, x: hand.x, y: hand.y } }));
+      // a new piece takes a moment to cut: have it in its fingers before it sets off (2.5 s at most)
+      hand.pose = 'pinch';
+      held();
+      let cut = false, waited = 0;
+      void engine.whenIdle().then(() => (cut = true));
+      await during((dt) => (waited += dt) > 2.5 || cut);
+      await move(to, 1.1, { pose: 'pinch', lift: 0.3, with: held });
       show(withLayer(l));
     } else await move(to, 0, { pose: 'open', lift: 0.3 });
     await pat(to);
@@ -375,7 +380,37 @@ export async function visit(o: VisitOptions): Promise<Visit | null> {
     show(null);
   }
 
-  async function act({ wish, thing, glue, src }: Plan): Promise<void> {
+  /** Writes its name with a crayon, one line after the other. */
+  async function scribble(layer: TextLayer, words: string): Promise<void> {
+    const all = layer.written!.strokes!;
+    const marks = all.map(unpackStroke);
+    const total = marks.reduce((a, m) => a + m.points.length, 0);
+    const perMm = p0.canvas.dpi / 25.4;
+    const tip = ([x, y]: number[]): Vec2 => [p0.canvas.widthPx / 2 + x * perMm, p0.canvas.heightPx / 2 + y * perMm];
+    says = words;
+    await move(tip(marks[0].points[0]), 0.8, { pose: 'point', lift: 0.15 });
+    if (!calm)
+      await move(tip(marks[0].points[0]), 1.8, {
+        wobble: 0,
+        lift: 0,
+        with: (u) => {
+          let left = Math.max(2, Math.round(u * total));
+          const strokes: typeof all = [];
+          for (let i = 0; i < all.length && left > 0; i++) {
+            const n = Math.max(2, Math.min(left, marks[i].points.length));
+            strokes.push({ ...all[i], p: all[i].p.slice(0, n * 2) });
+            [hand.x, hand.y] = tip(marks[i].points[n - 1]);
+            left -= marks[i].points.length;
+          }
+          show(withLayer({ ...layer, written: { ...layer.written!, strokes } }));
+        },
+      });
+    else await wait(0.6);
+    keepIt(layer);
+    show(null);
+  }
+
+  async function act({ wish, thing, glue, name, src }: Plan): Promise<void> {
     if (thing) {
       const words = { sun: 'a sun!', heart: 'for you', scrap: 'a present', copy: 'me too!', treat: 'yours is nice' }[wish.kind as 'sun'];
       await bring(thing, words);
@@ -394,8 +429,8 @@ export async function visit(o: VisitOptions): Promise<Visit | null> {
       await move([was.x, was.y + mm(4)], 0.9, { lift: 0.2, with: held, wobble: 0 });
       show(null);
       await pat([was.x, was.y]);
-    } else if (wish.kind === 'sign' && glue) {
-      await squeeze(glue, 'I DID IT');
+    } else if (wish.kind === 'sign' && name) {
+      await scribble(name, 'I DID IT');
       await wait(1);
     } else if (wish.kind === 'glitter' && glue) {
       await squeeze(glue, 'glue!');

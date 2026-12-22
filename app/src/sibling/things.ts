@@ -3,7 +3,8 @@
  * construction paper, far too much school glue), marked as its own (`sibling: 1`).
  */
 import { createGlueLayer, createShapeLayer, createTextLayer } from '../model/factory';
-import { glitterColorFor } from '../glue/gluePass';
+import { packStroke } from '../build/drawing';
+import { TIP_MM } from '../ui/viewport/drawStore';
 import { DEFAULT_STICKER } from '../model/sticker';
 import type { GlueLayer, Layer, LookOverrides, Project, ShapeLayer, TextLayer, Vec2 } from '../model/types';
 import { mmToPx } from '../model/units';
@@ -114,23 +115,37 @@ export function puddlePath(p: Project, g: GlueLayer): Vec2[] {
 export const SIGN_W = 36;
 export const SIGN_H = 20;
 
-/** The wobbly signature "ME", its E the wrong way round, in red glitter glue, around `c`, `k` times the usual size. */
-export function signature(p: Project, c: Vec2, r: Rnd, k = 1): GlueLayer {
-  const l = createGlueLayer(p);
-  l.glue = 'glitter-glue';
-  l.laid = { v: 1, skill: 0 };
-  // (a glitter-glue colour follows the seed: look for a red one)
-  for (let s = 1; s < 400; s++)
-    if (glitterColorFor(s).c === '#c8283c') {
-      l.seed = s;
-      break;
+/**
+ * The wobbly signature "ME", its E the wrong way round, in purple crayon (a drawing of the app's own), around `c`,
+ * `k` times the usual size.
+ */
+export function signature(p: Project, c: Vec2, r: Rnd, k = 1): TextLayer {
+  const perMm = p.canvas.dpi / 25.4;
+  // (a drawing lies over the whole card: its points are mm from the card's middle)
+  const mx = (c[0] - p.canvas.widthPx / 2) / perMm, my = (c[1] - p.canvas.heightPx / 2) / perMm;
+  const at = ([x, y]: Vec2): number[] => [mx + (x - 14) * k + (r() - 0.5) * 0.9, my + (y - (x - 14) * 0.1) * k + (r() - 0.5) * 0.9];
+  /** A line through these corners, a few wobbly points to each stretch. */
+  const stroke = (pts: Vec2[]) => {
+    const points = [at(pts[0])];
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, ay] = pts[i - 1], [bx, by] = pts[i];
+      for (let n = 1; n <= 4; n++) points.push(at([ax + ((bx - ax) * n) / 4, ay + ((by - ay) * n) / 4]));
     }
-  const at = (x: number, y: number): Vec2 => [c[0] + mmToPx((x - 14) * k + (r() - 0.5) * 1.2, p.canvas.dpi), c[1] + mmToPx((y - (x - 14) * 0.1) * k + (r() - 0.5) * 1.2, p.canvas.dpi)];
-  const stroke = (pts: Vec2[]) => ({ widthMm: 2.4 * k,points: pts.flatMap(([x, y], i): Vec2[] => (i ? [at((pts[i - 1][0] + x) / 2, (pts[i - 1][1] + y) / 2), at(x, y)] : [at(x, y)])) });
-  l.strokes = [
-    stroke([[0, 6], [1, -6], [5, 1], [9, -7], [11, 5]]),
-    stroke([[18, -6], [28, -6], [27.5, 6], [18, 6.5]]),
-    stroke([[27.5, -0.5], [20, 0]]),
-  ];
+    return packStroke('crayon', FAVOURITE, TIP_MM.crayon * 1.3 * k, points, 0, Math.floor(r() * 1e6));
+  };
+  const l = createTextLayer(p, ' ');
+  l.text = '';
+  l.written = {
+    v: 1,
+    tool: 'crayon',
+    strokes: [
+      stroke([[0, 6], [1, -6], [5, 1], [9, -7], [11, 5]]),
+      // (the E, the wrong way round)
+      stroke([[18, -7], [28, -6], [27.5, 6], [18, 6.5]]),
+      stroke([[27.5, -0.5], [20, 0]]),
+    ],
+  };
+  l.look = structuredClone(DAYCARE);
+  l.transform = { ...l.transform, x: p.canvas.widthPx / 2, y: p.canvas.heightPx / 2, rotation: 0, scale: 1 };
   return own(l, 'Its name on your card');
 }

@@ -4,6 +4,7 @@
  */
 import { create } from 'zustand';
 import { useStore } from '../state/store';
+import { allLayers } from '../model/pages';
 import type { ID, Project } from '../model/types';
 
 export const SIBLING_KEY = 'gluesday.sibling';
@@ -72,8 +73,8 @@ export function takeOffSibling(ids?: readonly ID[]): number {
   st.updateProject(
     (d) => {
       d.layers = d.layers.filter((l) => !gone.has(l.id));
-      // (its glitter is in layers of its own, so its records can go with them)
-      for (const dep of deposits) if (!d.layers.some((l) => l.kind === 'glitter' && l.depositId === dep)) delete d.assets[dep];
+      // (its glitter is in layers of its own, so its records can go with them, unless a copy of yours still uses one)
+      for (const dep of deposits) if (!allLayers(d).some((l) => l.kind === 'glitter' && l.depositId === dep)) delete d.assets[dep];
     },
     { label: "Take off your sibling's things" },
   );

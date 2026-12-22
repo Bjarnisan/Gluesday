@@ -257,6 +257,12 @@ export function recordDesk(prev: Project, next: Project, ctx: RecordContext = {}
   for (const l of next.layers) {
     const was = before.get(l.id);
     if (was === l) continue;
+    // the little sibling brings its things finished: no offcuts, drips or spilled specks of theirs land on your desk
+    if (l.sibling) {
+      const its = (e: DeskEvent): boolean => e.k === 'discard' && e.of === l.id;
+      if (!was && desk.events.some(its)) desk = { ...desk, events: desk.events.filter((e) => !its(e)) };
+      continue;
+    }
 
     // 2. what arrived
     if (!was) {

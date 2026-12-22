@@ -6,6 +6,8 @@ vi.mock('../../engine/Engine', () => ({ effectiveElevationMm: () => 0.15, layerM
 import { pourGlitter, pourTarget, setGlitterEnv } from '../../glitter/actions';
 import { createProject, createShapeLayer } from '../../model/factory';
 import { resolveLook } from '../../model/look';
+import { recordDesk } from '../../desk/record';
+import { cloneLayer } from '../../ui/panels/layerOps';
 import { normalizeProject } from '../../project/zip';
 import { getStyle } from '../../model/styles';
 import { mat3Identity } from '../../render/glkit';
@@ -76,6 +78,28 @@ describe('little sibling: glitter of its own', () => {
 });
 
 describe('little sibling: its pieces', () => {
+  it('leave nothing on your desk, while a piece of yours still leaves its offcuts', () => {
+    const before = createProject();
+    const its = sun(before, () => 0.5).layer;
+    const after = { ...before, layers: [its] };
+    expect(recordDesk(before, after).project.desk).toBeUndefined();
+    const yours = createShapeLayer(before, 'star');
+    expect(recordDesk(before, { ...before, layers: [yours] }).project.desk?.events.map((e) => e.k)).toContain('cut');
+  });
+
+  it('a copy you make of one is yours: taking its things off leaves the copy', () => {
+    st().updateProject((d) => void d.layers.push(sun(d as never, () => 0.5).layer as never), { label: 'add' });
+    const its = st().project.layers[0];
+    for (const mode of ['imperfect', 'exact'] as const) {
+      const copy = cloneLayer(st().project, its, 4, mode);
+      expect(copy.sibling).toBeUndefined();
+      st().updateProject((d) => void d.layers.push(structuredClone(copy) as never), { label: 'Duplicate' });
+    }
+    expect(takeOffSibling()).toBe(1);
+    expect(st().project.layers).toHaveLength(2);
+    expect(st().project.layers.some((l) => l.id === its.id)).toBe(false);
+  });
+
   it('stay marked through saving and opening; a mark that is not version 1 is dropped', () => {
     const p = createProject();
     const a = sun(p, () => 0.5).layer;

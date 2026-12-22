@@ -150,6 +150,7 @@ export function imperfectCopy(src: Layer, o: CopyOptions): ImperfectCopy {
   const c = structuredClone(src) as Layer;
   const rnd = mulberry32(hashSeed(o.copySeed, 'copy'));
   c.id = o.id;
+  delete c.sibling; // a copy you make is yours, also of the little sibling's things
   c.name = cleanName(src.name);
   c.look = { ...c.look, cut: { ...c.look.cut, seed: hashSeed(o.copySeed, 'cut', src.look.cut?.seed ?? src.seed) } };
   const w = (placingWobbleDeg(o.skill) * Math.PI) / 180;
@@ -174,6 +175,7 @@ export function imperfectCopy(src: Layer, o: CopyOptions): ImperfectCopy {
 export function exactCopy(src: Layer, id: string, offsetPx: number): Layer {
   const c = structuredClone(src) as Layer;
   c.id = id;
+  delete c.sibling;
   c.transform = { ...c.transform, x: c.transform.x + offsetPx, y: c.transform.y + offsetPx };
   c.locked = false; // own flag: a copy starts unlocked
   return c;
