@@ -9,8 +9,8 @@ about 1.5x between runs.
 **Yes, in the browser, with nothing to install.** "Ray traced" is a third choice in the render mode switch, beside Standard and
 3D paper. It is our own path tracer in WebGPU compute shaders (`app/src/raytrace/`).
 
-- First traced picture about 1 s after an edit, finished about 2.5-3 s after it (demo card, 1.1 million pixel view).
-- A 1500 x 2100 px export at 256 samples takes about 6 s (up to 15 s while other programs load the machine). Noise is then below one step of 255.
+- First traced picture about 1 s after an edit, finished 2.5-4 s after it (demo card, 1.1 million pixel view).
+- A 1500 x 2100 px export at 256 samples takes about 8 s, one of 3000 x 4200 px about 34 s. Noise is then below one step of 255.
 - As fast as the two professional tracers we tried on the RTX hardware, and the same picture: within 0.3 % of Mitsuba 3
   on a test scene, and hard to tell apart by eye on two real cards.
 
@@ -66,6 +66,13 @@ difference from that program's own 1024-sample picture, in steps of 255. "Filter
 | First traced picture after a zoom (sheets are kept) | 0.4 s |
 | Finished (256 samples) after an edit | 2.4-2.8 s |
 | First traced picture after choosing the mode | 4-5.5 s |
+
+Again on 22 December with 12 bounces, more kinds of layer and the processor at 100 % from other programs (median of 5, development
+server): choosing the mode 7.2 s to the first traced picture and 10.2 s to the finished one, an edit 1.1 s and 3.9 s, an export of
+1500 x 2100 px 8.3 s and of 3000 x 4200 px 33.6 s. Until the first traced picture Standard's own is shown.
+
+The mode is loaded when it is chosen. Standard starts with the same files as before (1 kB more), 3D paper with 3 kB more; both start
+as fast as without it (built app, 7 starts each in turns: median 2.4 s and 2.7 s without, 4.2 s and 4.8 s without).
 
 ### Is it right?
 
@@ -156,7 +163,9 @@ made by Standard, with its shadow painted in. Handwriting and drawing lie on the
   see-through films. They cast and receive shadows, but the highlights in them are painted for the card's light: they do not move
   when the card is tilted, and glue ridges throw no shadow.
 - Clear tape and glue look slightly yellow-brown on dark paper.
-- Not tested: films in the tilted view, duct and electrical tape, hot glue, glitter glue, exports above scale 1.
+- The marks that a peeled-off piece leaves on the card are not drawn, in 3D paper neither. They are no layer, and the shared scene
+  does not carry them.
+- Not tested: films in the tilted view, duct and electrical tape.
 - On a folded corner the print on its hidden side does not tint the light that comes through.
 - The thin ghost of the back print, and paler paper at grazing angles.
 - The halftone cell size is one value for all pieces.
@@ -167,12 +176,14 @@ made by Standard, with its shadow painted in. Handwriting and drawing lie on the
 
 - `mode.ts` tells the switch whether WebGPU is there, and why not if it is missing. `RayRenderer.ts` extends the standard Renderer:
   Standard's picture shows at once, and the traced one replaces it as it improves. An edit starts it again, a zoom reuses the
-  sheets. An export that cannot be traced fails with a message; it never silently becomes a Standard picture.
+  sheets. An export is always traced to the end, also when it is asked for while the view is still
+  being refined. One that cannot be traced fails with a message; it never silently becomes a Standard picture.
 - `fromScene3d.ts` turns the shared 3D scene into the tracer's. `paper.ts` takes the 3D paper mode's own numbers and textures,
   `materials.ts` and `surface.ts` add ink, toner, halftone, coating, foil and flakes, `films.ts` adds tape, glue and glitter.
 - Folds show the piece's own colour when the paper is dyed through, and the white back when it is printed.
 - `tracer.ts` and `shaders.ts` trace in short slices (about 28 ms), so the page stays usable. The random numbers are seeded: the
-  same card gives the same picture on the same machine.
+  same card gives the same picture on the same machine, but for a step or two of 255 in about a hundred pixels (the samples are
+  summed in batches as large as the time allows).
 - Checks: `scripts/raytrace-modes.mjs` drives the switch like a user, `scripts/raytrace-app.mjs` renders and exports the app's
   card, `scripts/raytrace-lab.mjs` measures speed and noise, `scripts/raytrace-ref.mjs` compares all modes with Mitsuba.
 
