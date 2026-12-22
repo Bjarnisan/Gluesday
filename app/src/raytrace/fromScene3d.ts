@@ -180,6 +180,7 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
     }
   };
 
+  const onPads = new Set(sc.solids.filter((x) => x.kind === 'foam').map((x) => x.id));
   for (const [n, s] of sc.sheets.entries()) {
     addInks(n);
     const m = s.material;
@@ -189,7 +190,7 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
       continue;
     }
     if (s.kind === 'film') continue;
-    const look = sheetMaterials(s, o);
+    const look = sheetMaterials(s, o, onPads.has(`${s.id}#foam`));
     const face = look.face;
     const add = (x: RtMaterial): number => materials.push(x) - 1;
     const printed: RtMaterial = face ? { ...look.front, color: [1, 1, 1], texture: tex(face) } : look.front;
