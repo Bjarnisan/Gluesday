@@ -9,6 +9,7 @@ import { captureFor, legacyLook, withCapture } from '../../model/capture';
 import type { Lighting, Project } from '../../model/types';
 import { WORK_CAPTURE, WORK_LIGHTING, isWorkingView, workingView } from '../../engine/workingView';
 import { renderedCapture } from '../capture/caps';
+import { WHITE_EXPOSURE } from '../capture/toneLut';
 import { captureUniforms } from '../capture/uniforms';
 import { computeLight } from '../light';
 import { deskCaptureFor, deskCaptureFromUniforms, deskFrameUniforms, deskToneFit, type DeskCaptureArgs } from '../deskPass';
@@ -26,6 +27,9 @@ const base = createProject({ styleId: 'diorama' });
 /** Neutral light (no mood grade): a Clean capture is then exactly the identity. */
 const neutral: Project = { ...base, lighting: WORK_LIGHTING as Lighting };
 
+/** A Clean capture under a neutral light: the exposure of the white shoulder (the card and its table get it too), nothing else. */
+const EXPOSED = { ...DESK_CAPTURE_OFF, misc: [1, 1, 0, 0], wb: [WHITE_EXPOSURE, WHITE_EXPOSURE, WHITE_EXPOSURE] };
+
 describe('desk capture: off where the desk must stay plain', () => {
   it('the working view (Render off) is the plain desk, even when the source project has a heavy capture', () => {
     const src = withCap(base, 'film', { film: { stock: 'highspeed', grain: 1 } });
@@ -33,8 +37,8 @@ describe('desk capture: off where the desk must stay plain', () => {
     expect(isWorkingView(w)).toBe(true);
     expect(isWorkingView(src)).toBe(false);
     expect(deskCaptureFor(argsFor(w))).toBe(DESK_CAPTURE_OFF);
-    // and its capture really is the identity, so the guard is not the only thing keeping it clean
-    expect(deskCaptureFor({ ...argsFor(w), working: false })).toBe(DESK_CAPTURE_OFF);
+    // and its capture really is plain (only the exposure), so the guard is not the only thing keeping it clean
+    expect(deskCaptureFor({ ...argsFor(w), working: false })).toEqual(EXPOSED);
     expect(WORK_CAPTURE.mode).toBe('clean');
   });
 
@@ -48,16 +52,16 @@ describe('desk capture: off where the desk must stay plain', () => {
     expect(Object.keys(deskUniforms(spec, { zoom: 1, dpr: 1, panX: 0, panY: 0, pxPerMm: 300 / 25.4, vpW: 10, vpH: 10 })).sort()).toEqual(DESK_UNIFORMS.map((d) => d.name).sort());
   });
 
-  it('a Clean capture without grain under a neutral light leaves the desk as it was (a mood grade does reach it, like the card)', () => {
+  it('a Clean capture without grain under a neutral light leaves the desk as it was, but for the exposure (a mood grade does reach it, like the card)', () => {
     expect(deskCaptureFor(argsFor(withCap(base, 'clean', { clean: { vignette: 0, grain: 0 } }))).grade[0]).not.toBe(1);
     const p = withCap(neutral, 'clean', { clean: { vignette: 0, grain: 0 } });
-    expect(deskCaptureFor(argsFor(p))).toBe(DESK_CAPTURE_OFF);
+    expect(deskCaptureFor(argsFor(p))).toEqual(EXPOSED);
   });
 
   it('a rig-less light, or lens parts alone (a Clean vignette), do not finish the desk', () => {
     expect(deskCaptureFor({ ...argsFor(neutral), rig: undefined })).toBe(DESK_CAPTURE_OFF);
     const vig = withCap(neutral, 'clean', { clean: { vignette: 1, grain: 0 } });
-    expect(deskCaptureFor(argsFor(vig))).toBe(DESK_CAPTURE_OFF);
+    expect(deskCaptureFor(argsFor(vig))).toEqual(EXPOSED);
   });
 });
 
@@ -71,7 +75,7 @@ describe('desk capture: on in the Render view', () => {
     expect(d.noise[1]).toBeGreaterThan(0);
     expect(d.noise[1]).toBeCloseTo(u.noise[1], 9);
     expect(d.noise[2]).toBeCloseTo(u.noise[2], 9);
-    expect(d.tone).toEqual([0.18, 0.012, 0.975, 1]);
+    expect(d.tone).toEqual([0.18, 0.012, 0.975, 2]);
   });
 
   it('lens parts stay off the desk: nothing of vignette, glow, lens or depth of field is in the uniforms', () => {

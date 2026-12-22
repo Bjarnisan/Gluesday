@@ -17,7 +17,7 @@
  * see tests/zoom/detail-harness.mjs (contact sheets, E_fine gate). Mean preserving by construction: every term is zero
  * mean, so the multiplier averages to 1 and there is no brightness pop where the pass starts.
  */
-import { getPaperSurface, getPaperType } from '../model/papers';
+import { getPaperSurface, getPaperType, toothOf } from '../model/papers';
 import type { CutToolId, PaperTypeId } from '../model/types';
 import type { LightInfo, RigGpu } from './contracts';
 
@@ -359,7 +359,7 @@ export function detailParamsFor(inp: DetailInput): DetailParams {
   const hT = surf.bump[0] * f * (0.5 + paper.roughness) * rs; // = u_surfH.x
   const hF = surf.bump[1] * f * (0.2 + 0.5 * paper.fiberStrength) * rs; // = u_surfH.y
   const toothSdHeight = 0.18 * hT * K_TOOTH_H;
-  const a2x = surf.toothAlbedo * ts;
+  const a2x = toothOf(surf, baseL) * ts;
   const smoothW = smoothstep(0.3, 0.8, baseL);
   const toothSdAlb = a2x * (0.108 * smoothW + 0.18 * (1 - Math.min(1, baseL))) * K_TOOTH_ALB;
   const machine = MACHINE_GRAIN.has(inp.paperId);

@@ -2,7 +2,7 @@
  * Paper surface data the shaders rely on (model/papers.ts PAPER_SURFACES; render/shaders/paper.ts paperForm).
  */
 import { describe, expect, it } from 'vitest';
-import { PAPER_SURFACES, getPaperSurface } from '../papers';
+import { PAPER_SURFACES, getPaperSurface, toothOf } from '../papers';
 
 /** paperForm: the resolved fraction of the coating peel at a pixel footprint (mm). */
 const peelVis = (pixMm: number, formMm: number) => {
@@ -28,5 +28,27 @@ describe('paper surfaces', () => {
       expect(s.peel, id).toBeGreaterThanOrEqual(0);
       expect(s.peel, id).toBeLessThan(0.05);
     }
+  });
+});
+
+/** A dyed craft card shows its fibre bundles more than a white one; other papers have one value for every colour. */
+describe('toothOf', () => {
+  it('goes from toothDyed on a deep colour to toothAlbedo on white, evenly', () => {
+    const c = PAPER_SURFACES.cardstock;
+    expect(toothOf(c, 0.05)).toBe(c.toothDyed);
+    expect(toothOf(c, 0.9)).toBeCloseTo(c.toothAlbedo, 12);
+    let last = Infinity;
+    for (let l = 0; l <= 1; l += 0.05) {
+      const v = toothOf(c, l);
+      expect(v).toBeLessThanOrEqual(last + 1e-12);
+      last = v;
+    }
+  });
+  it('is the same for every colour where the paper has no dyed value', () => {
+    for (const l of [0, 0.4, 1]) expect(toothOf(PAPER_SURFACES.printer, l)).toBe(PAPER_SURFACES.printer.toothAlbedo);
+  });
+  it('dyed office paper stays smoother than dyed card, and its pale hairs are hardly there', () => {
+    expect(toothOf(PAPER_SURFACES.printer, 0.1)).toBeLessThan(toothOf(PAPER_SURFACES.cardstock, 0.1) / 3);
+    expect(PAPER_SURFACES.printer.albedo[1]).toBeLessThan(0.02);
   });
 });
