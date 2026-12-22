@@ -165,7 +165,9 @@ function GlueFlyout() {
 function TextFlyout() {
   return (
     <>
-      <Button onClick={startDrawing}>Draw by hand</Button>
+      <Setting level="simple">
+        <Button onClick={startDrawing}>Draw by hand</Button>
+      </Setting>
       <p className="tb-hint">Or click on the card to place words, then type in the Lettering box on the right. There you choose cut-out letters or a message written by hand.</p>
     </>
   );

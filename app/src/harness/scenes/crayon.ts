@@ -118,6 +118,9 @@ export const scenes: Record<string, SceneFn> = {
     ].map((s) => packStroke(s.tool, s.color, s.widthMm, s.points.map(([x, y]) => [x - 50, y - 35]), skill, s.seed ?? 1));
     Object.assign(l, { id: 'draw', seed: 9, text: '', written: { v: 1, tool: 'crayon', strokes } });
     l.transform = { ...l.transform, x: mm(50), y: mm(35), rotation: 0, scale: 1 };
+    // a cut square and star under the drawing (the drawing goes over pieces too)
+    piece(p, 'rect', '#f4f2ea', 'construction', 40, 38, 30, 40, 0.08);
+    piece(p, 'star', '#2c5c9e', 'construction', 80, 40, 34, 34, -0.1);
     p.layers.push(l);
     return p;
   },
