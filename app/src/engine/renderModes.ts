@@ -84,6 +84,7 @@ export interface EngineRenderer {
   deferFullPiece?: boolean;
   missedFullPiece?: boolean;
   pieceWait?(): Promise<void> | null;
+  pieceStandIn?(): boolean;
   /** Progressive modes: true = draw another frame of the same scene (asked after every present). A mode whose picture arrives
    *  later (backend) returns false and calls host.requestRender() when it does. */
   wantsFrame?(): boolean;
