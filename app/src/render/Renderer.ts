@@ -1607,7 +1607,8 @@ export class Renderer {
     const pat = surf.pattern;
     const gloss = pp.gloss ?? paper.gloss;
     const core = hexToRgb(paper.coreColor);
-    const back = hexToRgb(paper.backColor);
+    // a dyed-through sheet has its own colour on the back, not the catalogue's (a green piece folded over red)
+    const back = paper.dyedThrough ? [-1, -1, -1] : hexToRgb(paper.backColor);
     // laminated foil is a slightly hazy mirror (rolled film), not optically flat
     const specRough = clamp(0.03 + (1 - gloss) * 0.8 + paper.roughness * 0.15, (paper.metallic ?? 0) > 0.5 ? 0.09 : 0.03, 1);
     // average tone of the textured sheet (papers.ts PaperSurface.tone), with the texture strength
