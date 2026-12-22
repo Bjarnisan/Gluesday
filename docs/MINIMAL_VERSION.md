@@ -560,6 +560,28 @@ These win over the text above where they disagree.
 - **Colours, motifs and greetings** come from `model/occasions.ts` (docs/research/OCCASIONS.md). The colour table in 4.2 was the first draft. The four themes that file does not have (Invitation, Congratulations, Thinking of you, Just because) are added in the same form.
 - **No zigzag letters** at Master (`pinked-block`): they look wrong.
 - **Turn and slip** come from `model/skillTasks.ts`.
+- **Master's letters** are solid and raised, on a rim of the card's own paper. The stencil letters looked like a stencil. God-like keeps the folded letters.
+- **Long greetings**: when the letters would be lower than 10 mm, a shorter default is used ("Congrats", "Godt jobbet"). Words a person typed are never changed.
+- **Covered words** and things off the card happen at Daycare only.
+- **What is remembered** when the card is made again (Another one, other skill, other photo): shapes, colours and things taken off. Places and sizes are not, because the layout is new.
+- **The tiles** are ordinary buttons; the arrow keys walk over them as they lie.
+- **Small windows**: below 860 px, and on an upright tablet, the card is on top, the actions for a picked thing come right under it, and Save picture and Print stay at the bottom.
+- **Print** goes through the browser at true size for now (`quick/output.ts`, `printCard`). The export work on team/print-send can take over inside that one function.
+- **Not built yet**: the printed note for long text, several photos, the small-photo warning, 17 May.
+
+### Where it is
+
+The code is in `app/src/quick`: `composeCard.ts` (one pure function), `QuickApp.tsx` (the screen), `text.ts` (every text), `entry.ts` (what opens first). `?view=ask`, `?view=quick` and `?view=full` choose the view by hand. A browser run by a test script opens the full app on the dev server, so the older browser tests still work.
+
+With the dev server running, from `app`:
+
+```
+node tests/quick/screens.mjs --out <folder> --base <address> [--only mouse,keys,photo,small]
+node tests/quick/grid.mjs --out <folder>
+node tests/quick/tiles.mjs
+```
+
+The tile pictures are made by the last script. **Run it again when `composeCard`, a recipe or an occasion changes**, or the tiles will show another card than the one that is made.
 ## 13. Making the pictures again
 
 With the app's dev server running, from the repository root (paths are examples):
