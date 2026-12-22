@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Time machine (experiment)</title>
+    <style>
+      body { margin: 0; background: #2b2622; color: #f1e6d2; font: 14px sans-serif; text-align: center; }
+      canvas#view { max-width: 100%; max-height: calc(100vh - 60px); }
+      p { margin: 10px; }
+      input[type='range'] { width: 50%; vertical-align: middle; }
+    </style>
+  </head>
+  <body>
+    <p>
+      <select id="story"></select>
+      <label>Years <input id="years" type="range" min="0" max="50" step="0.5" value="0" /></label>
+    </p>
+    <canvas id="view" width="1280" height="960"></canvas>
+    <script type="module" src="/src/timemachine/page.ts"></script>
+  </body>
+</html>
