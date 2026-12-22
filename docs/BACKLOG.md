@@ -78,12 +78,12 @@ Updated 22 Dec 2026. Rewritten that day from three audits: stale, double and fin
 | Skill, still open (found while updating the documents) | Lettering scatter does not follow skill in the full program, fingerprints fade with skill, stickers get no laying slip (`laySlip.ts` unused), nothing reads the kit. Do it together with paper and glue quality, after light and paper are merged |
 | Architecture and skill documents | Updated in `team/bug-groups` 0c94db0. Next there: two missing tests, one helper for off-screen engines, dead code out |
 | Dull knife and punch, accidental slits | `team/edge-sim` c90c484, accepted, merge after the running test. Next there: hole-punch dots become round, the Q in Kinder Wobble, checks that measure the wrong thing as a separate commit |
-| Version ready for main | `team/ready` = 2259692: 4707 passed, 2 failed, both wait for the owner's answer about ten buttons in the tool strip (`q-craft-tool`) |
-| Next version on top of it | `team/integrate` 2b6bd92: light, paper and wood 2520372. Full test running. Then watercolour |
+| Version ready for main | `team/ready` = 2b6bd92 (with light, paper and wood): 4731 passed, 2 failed (a third, a time limit in cut.test.ts, passes alone), both wait for the owner's answer about ten buttons in the tool strip (`q-craft-tool`) |
+| Next version on top of it | `team/integrate` dbcb397: ripping 211600b, waiting for effects 450c8fa, folded card e8d8404. Next batch: watercolour, edges, 3D, ray tracing, status line; then a full test |
 | Wild: pop-up card | `exp/popup` 26a75f5, on the review site as a question (`x-popup`). Nobody has built the printed sheet yet |
 | Wild: shake the card | `exp/shake` eb93b37, on the review site as a question (`x-shake`): fun only, or real damage |
 | Several photos on a quick card | Later: a third layout, so that Another one gives more than two |
-| Folded card in 3D, round 2 | `team/opening` b8f54c0: drawings land right on turned pages. Merge after the running test. Then: the back page of a card that opens upwards is upside down, also in print, and gets turned |
+| Folded card in 3D, round 2 | `team/opening` b8f54c0: drawings land right on turned pages. Merged. Round 3, e8d8404: the back page of a card that opens upwards was upside down in 3D only (the print was right) and is turned; a standing card can be dragged |
 | Making-of film, round 2 | `team/film` 7bb2db0, accepted, merge after the running test: page turn over the fold, length follows the card (up to 40 s), every page filmed. Left: the film of a card that opens upwards, after the back page is turned; clear glue is hard to see on white |
 | Watercolour, round 2 | `team/watercolour-paint` f1a1275, accepted, on the review site: subject from the cut-out finder, eyes, five clear levels, rims on plain shapes. Goes in with light and paper. Left: a thin wash on light skin, white dots between colours |
 | Glue, round 3 | `team/glue` 251fe67 merged into the next version: hot glue is one mass round the paper, tips on wet dabs. Next: scalloped edge on a big dab, clear glue more visible on white paper |
