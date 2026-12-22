@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TAPE_TENT_REACH_MM, alignFor, apronFor, captureReachMm, gatherLevel, planCapture, regionReachMm, tileGrid, viewApron, viewReachMm } from '../capture/plan';
 import { EDGE_AO_REACH_MM } from '../edgeOcclusion';
 import { captureFor, captureFromLegacy } from '../../model/capture';
-import { captureLayout, captureRaster } from '../../model/captureLayout';
+import { captureLayout, nativeGrid as captureRaster } from '../../model/captureLayout';
 import type { Finish } from '../../model/types';
 
 const CARD = { widthPx: 1500, heightPx: 2100, dpi: 300 };
@@ -81,7 +81,7 @@ describe('capture plan: alignment, apron, tiles [R2] [RV10]', () => {
     const reachPx = ex.reachMm * (CARD.dpi / 25.4) * 2;
     expect(ex.apronPx).toBeGreaterThanOrEqual(reachPx + 3 * 2 ** (gatherLevel(reachPx) + 1));
     expect([gatherLevel(1), gatherLevel(4), gatherLevel(8.1), gatherLevel(1e4)]).toEqual([0, 0, 2, 5]);
-    const vhs = planCapture(p, captureFor('vhs'), 1, 1, { export: true, tiled: true });
+    const vhs = planCapture(p, captureFor('camera', { camera: { body: 'compact' } }), 1, 1, { export: true, tiled: true });
     expect(vhs.raster).not.toBeNull();
     expect(vhs.apronPx).toBe(0);
     const clean = planCapture(p, captureFromLegacy({ mode: 'clean', vignette: 0.1, grain: 0.1 }), 1, 1, { export: true, tiled: false });

@@ -20,6 +20,7 @@
  */
 import { produce, type Draft } from 'immer';
 import { useStore } from './store';
+import { asCut } from '../fx/intent';
 import { directChildren, groupIndex, newGroupId, piecesOf, selectionUnits, ungroupTargets } from '../model/groups';
 import {
   GROUP_MESSAGES,
@@ -507,7 +508,7 @@ export function copyPicked(cut = false): OpResult & { clipboard: Clipboard | nul
   if (!selection.length) return { ok: true, changed: false, clipboard: null };
   const clipboard = clipboardFor(project, selection);
   if (!clipboard.layers.length) return { ok: true, changed: false, clipboard: null };
-  if (cut) deletePicked();
+  if (cut) asCut(deletePicked);
   const message = `${cut ? 'Cut' : 'Copied'} ${count(clipboard.layers.length, 'piece')}`;
   say(message);
   return { ok: true, changed: cut, message, clipboard };

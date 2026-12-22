@@ -9,8 +9,11 @@ import { Section } from '../../panels/controls';
 import {
   analyzeSurface,
   chipAndFoldSections,
+  countControls,
+  countSettings,
   disabledByHidden,
   emptySections,
+  hiddenByScope,
   isOrderedSubset,
   parseMarkup,
   renderToStaticMarkup,
@@ -19,7 +22,7 @@ import {
   uncoveredControls,
 } from './coverageKit';
 import { surface as good } from './surfaces/_selftest';
-import { BUDGET_MODE, MAX_SIMPLE_SHARE, SHARE_FROM_ALL_COUNT, TARGETS, checkBudget, targetFor } from '../budgets';
+import { MAX_SIMPLE_SHARE, SHARE_FROM_ALL_COUNT, TARGETS, checkBudget, targetFor } from '../budgets';
 
 describe('parseMarkup', () => {
   it('builds elements with attributes, ancestors, text and void elements', () => {
@@ -96,7 +99,7 @@ describe('budgets', () => {
     expect(targetFor('dialog:mat')?.simple).toBe(18);
     expect(targetFor('menubar')?.simple).toBe(12);
     expect(targetFor('statusbar')?.simple).toBe(3);
-    expect(targetFor('toolstrip')?.simple).toBe(8);
+    expect(targetFor('toolstrip')?.simple).toBe(9);
     expect(targetFor('viewbar')?.simple).toBe(6);
     expect(TARGETS.length).toBeGreaterThanOrEqual(30);
   });
@@ -113,8 +116,60 @@ describe('budgets', () => {
     expect(checkBudget('unknown', 6, 5).map((f) => f.message).join()).toMatch(/more than All/);
   });
 
-  it('is a gate now (every surface firstcard.mjs counts is within its ceiling at both viewport sizes)', () => {
-    expect(BUDGET_MODE).toBe('fail');
+  it('the bars that stay complete (UI-84) have the ceilings the owner set: 6 tabs, 9 tools, and one more fails', () => {
+    for (const [surface, ceiling] of [['tabs', 6], ['toolstrip', 9]] as const) {
+      expect(targetFor(surface)?.simple).toBe(ceiling);
+      expect(checkBudget(surface, ceiling, ceiling)).toEqual([]);
+      expect(checkBudget(surface, ceiling + 1, ceiling + 1).map((f) => f.message).join()).toContain(`the ceiling is ${ceiling}`);
+    }
+  });
+});
+
+describe('counting: one Setting is one control, and the chips and lone rows of the live app count too', () => {
+  const S = (level: string, scope: string, inner: string, more = '') => `<div class="lv-setting" data-level="${level}" data-level-scope="${scope}"${more}>${inner}</div>`;
+  const btn = (t: string) => `<button>${t}</button>`;
+
+  it('a Setting with five buttons is one; the buttons outside a Setting are one each; roving options are one stop', () => {
+    const els = parseMarkup(S('simple', 'a', btn('1') + btn('2') + btn('3')) + btn('X') + '<button role="radio" tabindex="-1">r</button><button role="tab" tabindex="-1">t</button>');
+    expect(countSettings(els)).toBe(1);
+    expect(countControls(els)).toBe(3); // the Setting, X, the tab (the tabs of a row count one by one)
+  });
+  it('a Setting inside a Setting is not counted again, and its text is not part of the outer label', () => {
+    const els = parseMarkup(S('simple', 'a', `Cards ${S('all', 'a', btn('Delete'))} end`));
+    expect(countSettings(els)).toBe(1);
+    expect(settingLabels(els)).toEqual(['Cards end', 'Delete']);
+  });
+  it('two hidden `more` settings are one chip; a single one is shown as its row (A10)', () => {
+    const basic = S('simple', 'dialog:x', btn('Go'));
+    const two = analyzeSurface({ id: 'x', unit: 'interactive' }, { simple: basic, all: basic + S('more', 'dialog:x', btn('A')) + S('more', 'dialog:x', btn('B')) });
+    expect(two.simpleCount).toBe(2); // Go and the chip
+    const one = analyzeSurface({ id: 'x', unit: 'settings' }, { simple: basic, all: basic + S('more', 'dialog:x', btn('A')) });
+    expect(one.simpleCount).toBe(2); // Go and the row itself
+    const chipInPanel = analyzeSurface({ id: 'x', unit: 'settings' }, { simple: basic, all: basic + S('more', 'dialog:x', btn('A')) + S('more', 'dialog:x', btn('B')) });
+    expect(chipInPanel.simpleCount).toBe(1); // in a panel the chip is not a Setting
+  });
+  it('a kept setting is not hidden; a changed `all` one counts as `more`; a whole `all` section has no chip', () => {
+    const all = parseMarkup(S('more', 'a', btn('kept'), ' data-keep="true"') + S('all', 'a', btn('changed'), ' data-changed="true"') + S('all', 'a', btn('quiet')) + S('more', 'h', btn('in Height'), ' data-level-section="all"'));
+    const [a, h] = hiddenByScope(all);
+    expect([a.more.length, a.all.length, a.section]).toEqual([1, 1, false]);
+    expect(h.section).toBe(true);
+  });
+  it('stranded: a scope with no chip must not hide `more` settings', () => {
+    const none = ' data-level-chips="none"';
+    const r = analyzeSurface({ id: 'x' }, { simple: S('simple', 'l', btn('row'), none), all: S('simple', 'l', btn('row'), none) + S('more', 'l', btn('A'), none) + S('more', 'l', btn('B'), none) });
+    expect(r.findings.map((f) => f.rule)).toContain('stranded');
+  });
+  it('a bar that never follows the switch must be the same at both levels', () => {
+    const r = analyzeSurface({ id: 'x', chrome: true }, { simple: btn('a'), all: btn('a') + btn('b') });
+    expect(r.findings.map((f) => f.rule)).toEqual(['order']);
+  });
+  it('a section whose settings are all `more` is a header with its chip, not an empty section', () => {
+    const sec = (body: string) => `<section class="pk-panel pp-section "><header class="pk-panel-head"><h3>Lights</h3></header><div class="pk-panel-body">${body}</div></section>`;
+    expect(emptySections(parseMarkup(sec('')), parseMarkup(sec(S('more', 'l', btn('Aim')))))).toHaveLength(0);
+    expect(emptySections(parseMarkup(sec('')), parseMarkup(sec(S('all', 'l', btn('Aim')))))).toHaveLength(1);
+  });
+  it('a file picker that is not drawn and the lines of a log are not controls', () => {
+    expect(uncoveredControls(parseMarkup('<input type="file" hidden=""/><div role="log" tabindex="0"><details><summary>line</summary></details></div>'))).toEqual([]);
   });
 });
 

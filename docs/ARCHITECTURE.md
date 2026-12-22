@@ -231,6 +231,7 @@ brief lists; many files name their owning role in an `OWNER:` note.
 | AI frontend | `app/src/ai/*` (API client, status polling, mask operations, magic wand), `app/src/ui/ai/**` (cutting mat, generate dialog, assets panel) |
 | Assets | `app/src/assets/assetStore.ts` (bytes of photos, masks, generated pictures, references) |
 | UI shell | `app/src/ui/App.tsx`, `ui/kit/**` (paper-styled components), `ui/theme/**` (six UI themes), `ui/menus/**`, `ui/dialogs/**`, `ui/panels/**` (toolbar, layers, properties, style, `scene/` = the Render tab), `ui/viewport/**`, `ui/project/**`, `ui/references/**` |
+| Delete motion | `app/src/fx/`: how a removed piece leaves (`outcome.ts`, seeded), its course (`plan.ts`, `pose.ts`, `rip.ts`, `crumple.ts`, `timing.ts`), pace and frustration in memory only (`mood.ts`), store watcher (`director.ts`), desk events (`events.ts`, `onRemoved`), 2D-canvas player (`overlay/**`). Decoration only: it never edits the card |
 | Harness and debug pages | `app/src/harness/**` |
 | Backend | `backend/server.py`, `guard.py`, `applog.py`, `projects.py`, `references.py`, `download_models.py`, `ai/*` |
 
@@ -341,6 +342,14 @@ that is stored (`look.cut.skill`, the cutting mat) is a ladder value from 0 to 1
 - **UI.** `SKILL_CHIPS` (stop chips with the full name and description as tooltip), `skillLabel` ("Weekend crafter +"
   between stops) and `formatSkill` ("Weekend crafter · 50"). Like every slider, skill reads like its title: more
   skill is on the right.
+- **UI craft** (`app/src/ui/craft/`). The app's own paper looks as well made as the card's skill, or as a level pinned in
+  View > App look (`gluesday.ui.look`). `craft.ts` turns the skill into named amounts and publishes them as CSS custom
+  properties on `<html>`; `CRAFT_VARS` is the one list of them. Weekend crafter is the plain look: multipliers 1, flaws 0. They
+  are for looks only, never for a box, a font or a hit area; `data-craft-geometry="fixed"` keeps a part out of it. Changes play as a
+  paper wave (`makerSignal.ts` decides when, `wave.ts` how); a new kit piece whose paper is its `::before` joins with
+  `data-craft-piece`.
+- **Pointers.** `app/src/ui/craft/cursors.ts` owns every mouse pointer. Write plain CSS (`cursor: pointer`): a Vite plugin in
+  `cursorWords.ts` routes the word through a custom property. Inline styles use `cursorVar('pointer')`. A test scans for others.
 
 ---
 
@@ -645,10 +654,13 @@ download when the backend is not running; dropping a project file opens it, drop
 a temporary file, checks that it is a zip with a `project.json` and no unsafe paths, and keeps the previous version in
 `projects\.backups\`; a delete moves the file to `projects\.trash\` (newest 40 entries, 30 days).
 
-### Undo history in the file: built, not wired in yet
+### Undo and redo history in the file
 
-Today undo lives only in memory ([section 4](#undo)). The codec for history in saved files and in the autosave is
-built and unit-tested in `app/src/project/history/` but no app module imports it yet:
+Saved files and the autosave carry the undo and redo steps (`project/io.ts`, `project/autosave.ts`, History panel). A
+card counts as unchanged only when both its state and its redo list equal what was saved or opened (`isCleanState`;
+DOC-062): save, edit, undo is "unsaved". With "Saved cards keep: Off" the file holds no redo steps, so they are not
+compared. A redo step that would bring back a picture the card no longer has is not written. The code is in
+`app/src/project/history/`:
 
 | Module | What |
 |---|---|
@@ -660,8 +672,7 @@ built and unit-tested in `app/src/project/history/` but no app module imports it
 | `nav.ts`, `prefs.ts` | Undo / redo by n steps, History list rows; the "Saved cards keep: Off / 20 / 50 / 150 steps" preference (default 150 since 19 Dec, owner decision history-steps) |
 | `plan.ts`, `openGuard.ts` | Crash restore: offering the card "without the last change", and asking before opening a card that crashed |
 
-The wiring (save and open, autosave, the store API and the History panel) is tracked as DOC-046 to DOC-061 in the
-ledger, and the panel is part of the history design ([section 14](#14-designed-not-built-yet)).
+Requirements: DOC-046 to DOC-063 in the ledger.
 
 ### Versions and compatibility
 

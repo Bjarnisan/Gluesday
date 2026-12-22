@@ -220,8 +220,18 @@ function grid(kind: RasterSpec['kind'], rect: Rect, pitchW: number, par: number,
   return { kind, rect, nativeW, nativeH, pixelW: w / nativeW, pixelH: h / nativeH, supersample, downsample: down, upsample: up };
 }
 
-/** The native grid of a capture, or null for optical modes. */
+/**
+ * The native raster PASS of a capture (NativeStage), or null. Only the 2000s digicam has one. VHS, CRT and 90s computer
+ * art are drawn by the card composite (render/shaders/screenLook.ts) over a full-resolution scene, which quantises to
+ * nativeGrid() itself; early 3D is not shipped.
+ */
 export function captureRaster(layout: CaptureLayout, c: CaptureSettings): RasterSpec | null {
+  const g = nativeGrid(layout, c);
+  return g && g.kind === 'digicam' ? g : null;
+}
+
+/** The native pixel grid of a capture, or null for optical modes. */
+export function nativeGrid(layout: CaptureLayout, c: CaptureSettings): RasterSpec | null {
   const r = layout.sceneRect;
   const w = r[2] - r[0];
   const h = r[3] - r[1];

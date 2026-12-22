@@ -266,14 +266,17 @@ export function NewProjectDialog() {
     >
       {/* Simple (budget 7): name, size, style, Cancel, Start and the X, plus ONE chip for the rest (paper, your own photo, the
           editing mode, the app look). Paper and the photo stay in view whenever the card needs them (a photo is chosen). */}
-      <LevelScope id="dialog:new-card" title="New card" level="simple" chip="manual" contains="card paper, your own photo, editing mode">
+      <LevelScope id="dialog:new-card" title="New card" level="simple" chip="manual" contains="card paper, your own photo, editing mode" recap={startIn === 'dry-fit' ? undefined : `New cards start in ${EDIT_MODE_NAME[startIn]}.`}>
       <div className="pk-np">
         <div className="pk-np-side">
-          <Field label="Card name">
-            <TextInput value={name} onChange={setName} onEnter={() => void create()} maxLength={80} placeholder={DEFAULT_PROJECT_NAME} autoFocus />
-          </Field>
+          <Setting level="simple">
+            <Field label="Card name">
+              <TextInput value={name} onChange={setName} onEnter={() => void create()} maxLength={80} placeholder={DEFAULT_PROJECT_NAME} autoFocus />
+            </Field>
+          </Setting>
           <div className="pk-field-label pk-np-label">{photo ? 'Card from your photo' : 'Card size'}</div>
           {photo && photoMm ? (
+            <Setting level="simple">
             <div className="pk-photo" data-photo-card>
               <PhotoCropper url={photo.url} imgW={photo.w} imgH={photo.h} crop={crop} onChange={setCrop} />
               <div className="pk-photo-size" aria-live="polite">
@@ -298,13 +301,16 @@ export function NewProjectDialog() {
               </div>
               <p className="pk-photo-note">Drag the bright box to move it and its handles to crop. The card gets the shape of the box. You can still move and zoom the picture later in the Style tab.</p>
             </div>
+            </Setting>
           ) : (
             <>
+              <Setting level="simple">
               <div ref={sizes} className="pk-size-grid" role="radiogroup" aria-label="Card size" onKeyDown={onSizeKey}>
                 {CANVAS_PRESETS.map((c) => (
                   <SizeCard key={c.id} id={c.id} name={c.name} w={c.widthMm} h={c.heightMm} active={c.id === preset} onPick={() => setPreset(c.id)} />
                 ))}
               </div>
+              </Setting>
               <Setting level="more" keepWhen={!!photoProblem}>
                 <div className="pk-photo-row">
                   <Button icon="image" onClick={() => void choosePhoto()} title="Use one of your own photos as the card, with the card taking the photo's shape. You can crop it.">
@@ -335,6 +341,7 @@ export function NewProjectDialog() {
         </div>
         <div className="pk-np-main">
           <div className="pk-field-label pk-np-label">Style</div>
+          <Setting level="simple">
           <div ref={group} className="pk-style-grid" role="radiogroup" aria-label="Card style" onKeyDown={onStyleKey}>
             {STYLES.map((s, i) => (
               <button
@@ -359,6 +366,7 @@ export function NewProjectDialog() {
               </button>
             ))}
           </div>
+          </Setting>
           {chosen && (
             <div className="pk-style-caption" aria-live="polite">
               <span className="pk-style-caption-name">

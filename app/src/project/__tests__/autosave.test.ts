@@ -759,6 +759,21 @@ describe('autosave keeps the undo history too (DOC-057) and restores it (DOC-024
     expect(st().project.name).toBe('Three');
   });
 
+  it('edit and undo between two writes: the record takes the new redo step although the card is the same', async () => {
+    const a = await newSession('s-a');
+    setCard(a, 'Card', ['p1']);
+    const st = () => a.store.useStore.getState();
+    expect(await a.as.autosaveNow()).toBe(true);
+    const card = st().project;
+    st().updateProject((d) => void (d.name = 'x'), { label: 'Rename x' });
+    st().undo();
+    expect(st().project).toBe(card);
+    expect(a.as.hasUnautosavedChanges()).toBe(true);
+    expect(await a.as.autosaveNow()).toBe(true);
+    expect(hmain('s-a')!.history!.redo).toHaveLength(1);
+    expect(a.as.hasUnautosavedChanges()).toBe(false);
+  });
+
   it('a record without history (older version) restores with empty history', async () => {
     await crashedWithSteps();
     const { history: _h, ...noHistory } = hmain('s-a')!;

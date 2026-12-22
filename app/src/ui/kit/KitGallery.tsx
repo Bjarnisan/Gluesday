@@ -3,7 +3,7 @@
  * OWNER: UI theme agent.
  */
 import type React from 'react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   APP_LOGO_SEED,
   APP_NAME,
@@ -27,6 +27,7 @@ import {
   TextArea,
   TextInput,
   THUMB_FX,
+  TicketStrip,
   Toggle,
   type ThumbFxKey,
 } from './index';
@@ -75,6 +76,34 @@ export function SliderKnobs() {
   );
 }
 
+/**
+ * The four craft variables of paper.css, live on <html>: how the kit looks with neater or messier hands. Today's look is 1, 1, 0 px, 1.
+ * ?craft=<n> opens the page with tilt, roughness and tape mess at n (and the offset at n - 1 px), for screenshots of the extremes.
+ */
+const CRAFT_VARS = [
+  { name: '--pk-tilt', label: 'Tilt', fx: 'wonkiness', unit: '', max: 6, base: 1 },
+  { name: '--pk-rough', label: 'Edge roughness', fx: 'roughness', unit: '', max: 6, base: 1 },
+  { name: '--pk-offset', label: 'Offset (px)', fx: 'margin', unit: 'px', max: 3, base: 0 },
+  { name: '--pk-tape-mess', label: 'Tape mess', fx: 'mess', unit: '', max: 4, base: 1 },
+] as const satisfies readonly { name: string; label: string; fx: ThumbFxKey; unit: string; max: number; base: number }[];
+
+function CraftVars() {
+  const [vals, setVals] = useState<number[]>(() => {
+    const n = Number(new URLSearchParams(location.search).get('craft') ?? NaN);
+    return CRAFT_VARS.map((c) => (Number.isFinite(n) ? (c.unit ? Math.max(0, n - 1) : n) : c.base));
+  });
+  useEffect(() => {
+    CRAFT_VARS.forEach((c, i) => document.documentElement.style.setProperty(c.name, `${vals[i]}${c.unit}`));
+  }, [vals]);
+  return (
+    <Panel title="Craft variables">
+      {CRAFT_VARS.map((c, i) => (
+        <Slider key={c.name} label={c.label} fx={c.fx} value={vals[i]} min={0} max={c.max} step={0.1} defaultValue={c.base} onChange={(v) => setVals((cur) => cur.map((x, k) => (k === i ? v : x)))} />
+      ))}
+    </Panel>
+  );
+}
+
 export function KitGallery() {
   const [skill, setSkill] = useState(0.62);
   const [tool, setTool] = useState('scissors');
@@ -84,6 +113,8 @@ export function KitGallery() {
   const [color, setColor] = useState('#b3202a');
   const [paper, setPaper] = useState('cardstock');
   const [text, setText] = useState('Merry Christmas');
+  const [mode, setMode] = useState('stuck');
+  const [day, setDay] = useState('day');
   const theme = useStore((s) => s.ui.theme);
   const setUi = useStore((s) => s.setUi);
   return (
@@ -172,6 +203,32 @@ export function KitGallery() {
           <StickyNote>Tip: hold <Kbd>Shift</Kbd> while dragging to keep things straight.</StickyNote>
           <Spinner label="Cutting it out…" />
         </Panel>
+        <Panel title="Ticket strips">
+          <TicketStrip
+            ariaLabel="Editing mode"
+            value={mode}
+            onChange={setMode}
+            options={[
+              { value: 'dry-fit', label: 'Dry fit' },
+              { value: 'stuck', label: 'Stuck down' },
+              { value: 'keeps', label: 'For keeps' },
+            ]}
+          />
+          <div style={{ height: 10 }} />
+          <TicketStrip
+            ariaLabel="Light"
+            size="sm"
+            value={day}
+            onChange={setDay}
+            options={[
+              { value: 'day', label: 'Day', icon: 'light' },
+              { value: 'snow', label: 'Snow', icon: 'snowflake' },
+              { value: 'fire', label: 'Fireside', icon: 'flame' },
+              { value: 'none', label: 'None' },
+            ]}
+          />
+        </Panel>
+        <CraftVars />
         <Panel title="Note" tone="note">
           A sticky-note toned panel for hints.
         </Panel>
