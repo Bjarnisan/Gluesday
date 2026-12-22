@@ -217,10 +217,10 @@ describe('level budgets', () => {
     return html(<GlitterFlyout />, level);
   };
 
-  it('the budget rows are in budgets.ts: flyout 4 and Properties 3, and the tool strip stays at 8', () => {
+  it('the budget rows are in budgets.ts: flyout 4 and Properties 3, and the tool strip is at the 9 the owner set', () => {
     expect(targetFor('flyout:glitter')?.simple).toBe(4);
     expect(targetFor('props:glitter')?.simple).toBe(3);
-    expect(targetFor('toolstrip')?.simple).toBe(8);
+    expect(targetFor('toolstrip')?.simple).toBe(9);
     expect(TARGETS.filter((t) => t.surface === 'flyout:glitter')).toHaveLength(1);
   });
 
@@ -277,7 +277,7 @@ describe('the toolbar', () => {
     const h = html(<Toolbar />);
     const slots = parseMarkup(h).filter((e) => (e.attrs.class ?? '').split(/\s+/).includes('tb-slot'));
     expect(slots).toHaveLength(8);
-    expect(slots).toHaveLength(targetFor('toolstrip')!.simple);
+    expect(slots.length).toBeLessThanOrEqual(targetFor('toolstrip')!.simple); // (the ninth control is not a tool)
     const last = slots[slots.length - 1];
     expect(last.text).toContain('J');
     expect(h).toContain('Glitter: glue, pour, blow (J)');

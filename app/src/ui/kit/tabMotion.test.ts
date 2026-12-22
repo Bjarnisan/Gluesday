@@ -12,6 +12,7 @@ const cwd = (globalThis as unknown as { process: { cwd(): string } }).process.cw
 const UI = (cwd.endsWith('/src') ? cwd : cwd + '/src') + '/ui';
 const read = (f: string) => fs.readFileSync(`${UI}/${f}`, 'utf8');
 const kit = read('kit/kit.css');
+const paper = read('kit/paper.css');
 const panels = read('panels/panels.css');
 const rp = read('panels/RightPanel.tsx');
 
@@ -26,11 +27,13 @@ describe('tab motion', () => {
   it('no craft-level selector changes a duration (UI-32)', () => {
     expect(panels + kit).not.toMatch(/data-(craft|skill)[^{]*\{[^}]*(duration|animation|transition)/);
   });
-  it('flag transitions animate transform and filter only, and Less motion turns them off (UI-24)', () => {
-    expect(kit).toMatch(/\.pk-tab \{\s*transition: transform var\(--pk-motion-in\)[^;]*filter var\(--pk-motion-in\)[^;]*;\s*\}/);
-    const reduce = kit.slice(kit.lastIndexOf('@media (prefers-reduced-motion: reduce)', kit.indexOf('.pk-tab:active,\n  .pk-tab:not')));
-    expect(kit).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.pk-tab,[\s\S]*?transition: none/);
-    expect(reduce.length).toBeGreaterThan(0);
+  it('flag transitions animate only the transform and shadow of the paper, and Less motion turns them off (UI-24)', () => {
+    // the flag's paper (::before) moves; the flag itself has no transition at all, so its words and hit area stay put (UI-26)
+    expect(paper).toMatch(/\.pk-tab,[^{]*\)::before \{[^}]*transition: transform var\(--pk-t\) ease-out, box-shadow var\(--pk-t\) ease-out;/);
+    expect(paper).toMatch(/\.pk-tab\.is-active:is\(:hover, \*\) \{[^}]*--pk-t: var\(--pk-motion-in\)/);
+    expect(kit).not.toMatch(/\.pk-tab(?:\.[\w-]+|:[\w-]+)* \{[^}]*\btransition:/);
+    const reduce = paper.slice(paper.lastIndexOf('@media (prefers-reduced-motion: reduce)'));
+    expect(reduce).toMatch(/\.pk-tab,[^{]*\)::before,[^{]*\{\s*transition: none/);
   });
   it('flags sit in equal fixed slots (UI-26)', () => {
     expect(panels).toMatch(/\.rp-tabs \.pk-tab \{ flex: 1 1 0; \}/);

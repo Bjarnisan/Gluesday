@@ -20,18 +20,22 @@ import {
 } from '../../project/io';
 import { getRecoveryInfo, restoreRecoveryNow, discardRecovery } from '../../project/autosave';
 import { confirmBox, timeAgo } from './overlays';
+import { LevelScope } from '../level/LevelScope';
+import { Setting } from '../level/Setting';
 import { isProjectFile } from '../../project/photos';
 import { PROJECT_FILE_ACCEPT } from '../../project/zip';
+import { cursorVar } from '../craft/cursors';
 import './project.css';
 
 function tilt(i: number): string {
   return `${(((i * 47) % 7) - 3) * 0.55}deg`;
 }
 
-export function OpenProjectDialog() {
+/** `initialListing`: a list that is already there (the level coverage test renders the dialog without a backend). */
+export function OpenProjectDialog(props: { initialListing?: BackendListing } = {}) {
   const close = useStore((s) => s.closeDialog);
   const savedName = useStore((s) => s.savedName);
-  const [listing, setListing] = useState<BackendListing | null>(null);
+  const [listing, setListing] = useState<BackendListing | null>(props.initialListing ?? null);
   const [recovery, setRecovery] = useState<{ name: string; savedAt: number; layers: number } | null>(null);
   const [filter, setFilter] = useState('');
   const [opening, setOpening] = useState<string | null>(null);
@@ -138,18 +142,30 @@ export function OpenProjectDialog() {
         onDragLeave={() => setDropping(false)}
         onDrop={onDrop}
       >
+        {/* Simple: open a file, find a card, the cards. Save current, Refresh and the ✕ on a card are upkeep: All settings only */}
+        <LevelScope id="dialog:open" title="Open a card" level="simple" chip="none">
         <div className="pp-open-bar">
-          <Button icon="open" variant="primary" onClick={openFile}>
-            Open file…
-          </Button>
-          <Button icon="save" onClick={() => void saveProject().then(refresh)} title="Save the card that is open now">
-            Save current card
-          </Button>
-          <Button icon="refresh" variant="plain" onClick={refresh} title="Refresh the list">
-            Refresh
-          </Button>
+          <Setting level="simple">
+            <Button icon="open" variant="primary" onClick={openFile}>
+              Open file…
+            </Button>
+          </Setting>
+          <Setting level="all">
+            <Button icon="save" onClick={() => void saveProject().then(refresh)} title="Save the card that is open now">
+              Save current card
+            </Button>
+          </Setting>
+          <Setting level="all">
+            <Button icon="refresh" variant="plain" onClick={refresh} title="Refresh the list">
+              Refresh
+            </Button>
+          </Setting>
           <span className="pp-spacer" />
-          {(listing?.projects.length ?? 0) > 6 && <TextInput value={filter} onChange={setFilter} placeholder="Find a card…" />}
+          {(listing?.projects.length ?? 0) > 6 && (
+            <Setting level="simple">
+              <TextInput value={filter} onChange={setFilter} placeholder="Find a card…" />
+            </Setting>
+          )}
         </div>
 
         {backendDown && (
@@ -169,11 +185,12 @@ export function OpenProjectDialog() {
         )}
 
         {(listing || recovery) && (
+          <Setting level="simple">
           <div className="pp-grid">
             {recovery && (
               <div className="pp-card pp-sheeted" style={{ ['--r' as string]: '-1.5deg' } as React.CSSProperties}>
                 <PrintSheet seed="recovery" color="var(--ui-note)" edges={NOTEPAD} curl />
-                <button type="button" className="pp-card-thumb" style={{ cursor: 'pointer' }} onClick={restore} title="Restore the unsaved autosave">
+                <button type="button" className="pp-card-thumb" style={{ cursor: cursorVar('pointer') }} onClick={restore} title="Restore the unsaved autosave">
                   <span className="pp-card-ph">↻</span>
                 </button>
                 <span className="pp-card-name">{recovery.name}</span>
@@ -224,6 +241,7 @@ export function OpenProjectDialog() {
                   <span>{p.updatedAt ? timeAgo(p.updatedAt) : ''}</span>
                   <span>{p.size ? formatBytes(p.size) : ''}</span>
                 </span>
+                <Setting level="all">
                 <button
                   type="button"
                   className="pp-card-del"
@@ -236,9 +254,11 @@ export function OpenProjectDialog() {
                 >
                   ✕
                 </button>
+                </Setting>
               </div>
             ))}
           </div>
+          </Setting>
         )}
 
         {listing?.available && listing.projects.length === 0 && !recovery && (
@@ -249,6 +269,7 @@ export function OpenProjectDialog() {
           </div>
         )}
         {listing?.available && listing.projects.length > 0 && shown.length === 0 && <p className="pp-hint">No card matches “{filter}”.</p>}
+        </LevelScope>
       </div>
     </Dialog>
   );

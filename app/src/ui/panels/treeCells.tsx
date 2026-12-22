@@ -99,6 +99,7 @@ export function TreeRow(props: TreeRowProps) {
   const isGroup = row.kind === 'group';
   return (
     <div
+      data-level-chrome="row"
       className={`lp-row ${props.className} ${props.drop?.edge ? `drop-${props.drop.edge}` : ''} ${props.drop?.refused ? 'drop-refused' : ''}`}
       draggable={!props.renaming}
       onDragStart={(e) => handlers.dragStart(row.id, e)}

@@ -80,14 +80,18 @@ beforeEach(() => {
 });
 
 describe('View menu', () => {
-  it('Render view and Show cut lines first, then All settings, Fit card, the zooms and Print size', () => {
+  it('Render view and Show cut lines first, then All settings, Fit card, the whole desk, the zooms and Print size', () => {
     expect(dropdown('view')).toEqual([
       'Render view | R',
       'Show cut lines',
       'All settings | M',
       'Hand cursors',
+      'App look',
+      'Animate removing pieces', // DOC-163
+      'Lively paper', // DOC-161
       '—',
       'Fit card | Ctrl+0',
+      'Show the whole desk',
       'Zoom in | Ctrl++',
       'Zoom out | Ctrl+−',
       'Actual pixels (100%) | Ctrl+1',

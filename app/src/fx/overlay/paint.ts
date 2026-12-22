@@ -1,0 +1,610 @@
+/**
+ * Draws a plan at one moment (DOC-142, 143, 158, 164, 166..171, 174, 175, 180, 184). Everything is worked out from the time
+ * alone, so the same code plays a delete forwards and its undo backwards. Canvas 2D.
+ */
+import { getPaperType } from '../../model/papers';
+import { crumpleAt } from '../crumple';
+import { kinks } from '../damage';
+import { droopShare } from '../paperFx';
+import type { PartPlan, PiecePlan } from '../plan';
+import { addAngles, droopAngles, foldAngleDeg, foldRestDeg, peelAngles, poseFromAngles, type Strip } from '../pose';
+import { crackAt, gapAt, inRings, ringBounds } from '../rip';
+import { posedTime } from '../timing';
+import { clamp, clamp01, lerp, smooth, type Pt } from '../types';
+import { makeBar, makePart, newCanvas, type Bar, type Canvas, type Ctx, type PartPicture, type Sprite, type View } from './sprites';
+
+/** Where the light comes from (the card's main light), and the viewer: straight above the card's centre. */
+export interface Scene {
+  view: View;
+  /** Unit vector towards the light, y down, z up. */
+  light: [number, number, number];
+  centre: Pt;
+}
+export const EYE_MM = 620;
+
+export function lightVector(azimuthDeg: number, elevationDeg: number): [number, number, number] {
+  const a = (azimuthDeg * Math.PI) / 180, e = (clamp(elevationDeg, 15, 85) * Math.PI) / 180;
+  return [Math.cos(a) * Math.cos(e), -Math.sin(a) * Math.cos(e), Math.sin(e)];
+}
+
+/** The pictures of one plan, made when they are first needed. */
+export class Pictures {
+  private bars = new Map<string, Bar>();
+  private parts = new Map<number, PartPicture>();
+  private balls = new Map<number, { canvas: Canvas; k: number; mm: number }>();
+  constructor(readonly sprite: Sprite, readonly plan: PiecePlan) {}
+  bar(which: 'pull' | 'whole' | 'left' | 'right'): Bar {
+    let b = this.bars.get(which);
+    if (!b) {
+      const p = this.plan;
+      if (which === 'pull') b = makeBar(this.sprite, p, p.pull, []);
+      else {
+        const path = p.tear!.path;
+        const along = Math.atan2(path[path.length - 1][1] - path[0][1], path[path.length - 1][0] - path[0][0]);
+        b = makeBar(this.sprite, p, along, which === 'whole' ? [] : [{ path, left: which === 'left' }]);
+      }
+      this.bars.set(which, b);
+    }
+    return b;
+  }
+  part(i: number): PartPicture {
+    let q = this.parts.get(i);
+    if (!q) this.parts.set(i, (q = makePart(this.sprite, this.plan, this.plan.parts[i])));
+    return q;
+  }
+  ball(i: number, make: () => { canvas: Canvas; k: number; mm: number }): { canvas: Canvas; k: number; mm: number } {
+    let q = this.balls.get(i);
+    if (!q) this.balls.set(i, (q = make()));
+    return q;
+  }
+  /** Rough memory in px. */
+  get px(): number {
+    let n = this.sprite.canvas.width * this.sprite.canvas.height;
+    for (const b of this.bars.values()) n += 2 * b.front.width * b.front.height;
+    for (const p of this.parts.values()) n += p.front.width * p.front.height;
+    return n;
+  }
+}
+
+/** How many flat strips a bent sheet of this length is drawn in: enough to look round, few for a small letter. */
+export const stripsFor = (L: number): number => clamp(2 * Math.round(L / 2.6), 10, 26);
+const SHADOW_RES = 1 / 6;
+const LIFT_MM = 9;
+
+interface WholePose {
+  strips: Strip[];
+  /** Bar start (halfway up), card mm, and the bar's angle. */
+  o: Pt;
+  angle: number;
+  /** Height added to every strip, mm. */
+  z: number;
+}
+
+/** Angles of the sheet while it comes off the card, `u` 0..1 through the removal. */
+export function removalAngles(p: PiecePlan, L: number, u: number): { angles: number[]; anchor: number; z: number } {
+  const o = p.outcome;
+  const N = stripsFor(L);
+  if (u <= 0) return { angles: new Array<number>(N).fill(0), anchor: 0, z: 0 };
+  if (o.removal === 'peel') {
+    const front = L * lerp(u, u * u, 0.45);
+    const tight = p.kind === 'sticker' || p.kind === 'tape' ? 0.45 : 1;
+    const r = Math.min(p.paper.curlRadiusMm * tight, L * 0.42);
+    const most = lerp(2.5, 0.55, smooth((u - 0.5) / 0.5));
+    return { angles: peelAngles(N, L, front, r, most), anchor: front, z: 0 };
+  }
+  if (o.removal === 'bend') {
+    // it bends as one piece, then the far end lets go and it springs flat (or keeps a kink)
+    const front = L * smooth(u / 0.72);
+    const most = 0.8 * (1 - 0.35 * p.paper.stiffness);
+    const off = clamp01((u - 0.72) / 0.28);
+    const spring = off <= 0 ? 1 : Math.exp(-3.2 * off) * Math.cos(off * 5.5);
+    const angles = peelAngles(N, L, front, L * 0.95, most).map((a) => a * spring);
+    if (kinks(o, p.paper.id)) {
+      const k = smooth((u - 0.3) / 0.3) * ((foldRestDeg(0.5) * Math.PI) / 180);
+      for (let i = 0; i < N / 2; i++) angles[i] += k * (0.35 + 0.65 * spring);
+    }
+    return { angles, anchor: front, z: LIFT_MM * smooth(off) };
+  }
+  return { angles: new Array<number>(N).fill(0), anchor: 0, z: LIFT_MM * smooth(u) };
+}
+
+const mid = (s: readonly Strip[]): { x: number; z: number } => {
+  let x = 0, z = 0;
+  for (const q of s) {
+    x += (q.x0 + q.x1) / 2 / s.length;
+    z += (q.z0 + q.z1) / 2 / s.length;
+  }
+  return { x, z };
+};
+
+export class Painter {
+  private scratch: [Canvas, Ctx] = newCanvas(1, 1);
+  private shadow: [Canvas, Ctx] = newCanvas(1, 1);
+  private scene!: Scene;
+  private w = 0;
+  private h = 0;
+  /** Device px touched on the scratch by the piece being drawn. */
+  private box = { x0: 0, y0: 0, x1: 0, y1: 0 };
+  /** The same on the coarse shadow canvas. */
+  private low = { x0: 0, y0: 0, x1: 0, y1: 0 };
+  private high = 0;
+
+  constructor(private readonly ctx: Ctx) {}
+
+  begin(w: number, h: number, scene: Scene): void {
+    this.scene = scene;
+    if (this.w !== w || this.h !== h) {
+      this.w = w;
+      this.h = h;
+      this.scratch = newCanvas(w, h);
+      this.shadow = newCanvas(w * SHADOW_RES, h * SHADOW_RES);
+    }
+    this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    this.ctx.clearRect(0, 0, w, h);
+  }
+
+  /** A picture lying still on the card. Drawn on whole pixels when the view has not changed since it was taken. */
+  still(s: Sprite, alpha: number, c = this.ctx): void {
+    if (alpha <= 0) return;
+    const { view } = this.scene;
+    const r = view.k / s.k;
+    const x = s.x * view.k + view.ox, y = s.y * view.k + view.oy;
+    c.globalAlpha = alpha;
+    if (Math.abs(r - 1) < 1e-6) {
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.drawImage(s.canvas, Math.round(x), Math.round(y));
+    } else {
+      c.setTransform(r, 0, 0, r, x, y);
+      c.drawImage(s.canvas, 0, 0);
+    }
+    c.globalAlpha = 1;
+  }
+
+  // ---- low level: one transform for the picture and its shadow -----------------------------------------------------------
+
+  private put(x: Ctx, res: number, at: Pt, angle: number, z: number, shadow: boolean): void {
+    const { view, centre, light } = this.scene;
+    let k = view.k, px = at[0], py = at[1];
+    if (shadow) {
+      const f = Math.min(2.2, 1 / light[2]);
+      px -= light[0] * f * z;
+      py -= light[1] * f * z;
+    } else {
+      const q = EYE_MM / (EYE_MM - Math.min(z, EYE_MM * 0.6));
+      px = centre[0] + (px - centre[0]) * q;
+      py = centre[1] + (py - centre[1]) * q;
+      k *= q;
+    }
+    const c = Math.cos(angle) * k * res, s = Math.sin(angle) * k * res;
+    x.setTransform(c, s, -s, c, (px * view.k + view.ox) * res, (py * view.k + view.oy) * res);
+  }
+
+  private open(plan: PiecePlan, reachMm: number, at: Pt, z: number): void {
+    const { view } = this.scene;
+    this.high = Math.max(0, z);
+    const r = (reachMm * view.k * EYE_MM) / (EYE_MM - Math.min(z + reachMm, EYE_MM * 0.5)) + 8;
+    const [x0, y0] = [Math.min(at[0], plan.centre[0]), Math.min(at[1], plan.centre[1])];
+    const [x1, y1] = [Math.max(at[0], plan.centre[0]), Math.max(at[1], plan.centre[1])];
+    const grow = 1.25; // (perspective moves things away from the centre)
+    const cx = this.w / 2, cy = this.h / 2;
+    const X = (v: number, o: number, c: number): number => c + (v * view.k + o - c) * grow;
+    this.box = {
+      x0: clamp(Math.floor(Math.min(X(x0, view.ox, cx), x0 * view.k + view.ox) - r), 0, this.w),
+      y0: clamp(Math.floor(Math.min(X(y0, view.oy, cy), y0 * view.k + view.oy) - r), 0, this.h),
+      x1: clamp(Math.ceil(Math.max(X(x1, view.ox, cx), x1 * view.k + view.ox) + r), 0, this.w),
+      y1: clamp(Math.ceil(Math.max(X(y1, view.oy, cy), y1 * view.k + view.oy) + r), 0, this.h),
+    };
+    const [, s] = this.scratch;
+    s.setTransform(1, 0, 0, 1, 0, 0);
+    s.globalCompositeOperation = 'source-over';
+    s.globalAlpha = 1;
+    s.clearRect(this.box.x0, this.box.y0, this.box.x1 - this.box.x0, this.box.y1 - this.box.y0);
+    // (a shadow falls beside the paper, further away the higher it is)
+    const far = Math.min(2.2, 1 / this.scene.light[2]) * (Math.max(0, z) + reachMm * 0.8) * view.k;
+    const [sc, sh] = this.shadow;
+    this.low = {
+      x0: Math.max(0, Math.floor((this.box.x0 - far) * SHADOW_RES) - 1),
+      y0: Math.max(0, Math.floor((this.box.y0 - far) * SHADOW_RES) - 1),
+      x1: Math.min(sc.width, Math.ceil((this.box.x1 + far) * SHADOW_RES) + 1),
+      y1: Math.min(sc.height, Math.ceil((this.box.y1 + far) * SHADOW_RES) + 1),
+    };
+    sh.setTransform(1, 0, 0, 1, 0, 0);
+    sh.globalCompositeOperation = 'source-over';
+    sh.globalAlpha = 1;
+    sh.clearRect(this.low.x0, this.low.y0, this.low.x1 - this.low.x0, this.low.y1 - this.low.y0);
+  }
+
+  /** Puts the finished piece (shadow first) on the overlay. `covers`: what still lies on top of it, with its strength. */
+  private close(alpha: number, covers: { path: Path2D; k: number } | null): void {
+    const { x0, y0, x1, y1 } = this.box;
+    const { low } = this;
+    const lw = low.x1 - low.x0, lh = low.y1 - low.y0;
+    if ((x1 <= x0 || y1 <= y0) && (lw <= 0 || lh <= 0)) return;
+    const { view } = this.scene;
+    const [s, sx] = this.scratch;
+    const [sc, sh] = this.shadow;
+    sh.setTransform(1, 0, 0, 1, 0, 0);
+    sh.globalAlpha = 1;
+    sh.globalCompositeOperation = 'source-in';
+    sh.fillStyle = '#140d08';
+    if (lw > 0 && lh > 0) sh.fillRect(low.x0, low.y0, lw, lh);
+    if (covers && covers.k > 0) {
+      for (const [x, res] of [[sx, 1], [sh, SHADOW_RES]] as const) {
+        x.setTransform(view.k * res, 0, 0, view.k * res, view.ox * res, view.oy * res);
+        x.globalCompositeOperation = 'destination-out';
+        x.globalAlpha = covers.k;
+        x.fill(covers.path);
+        x.globalAlpha = 1;
+      }
+    }
+    const c = this.ctx;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    // four shifted copies smooth the coarse shadow; it gets fainter as the paper rises
+    const strength = (0.34 * alpha) / (1 + this.high / 90);
+    c.globalAlpha = 1 - Math.pow(1 - strength, 1 / 4);
+    const d = 0.4 / SHADOW_RES;
+    for (const [dx, dy] of [[-d, -d], [d, -d], [-d, d], [d, d]]) {
+      if (lw > 0 && lh > 0) c.drawImage(sc, low.x0, low.y0, lw, lh, low.x0 / SHADOW_RES + dx, low.y0 / SHADOW_RES + dy, lw / SHADOW_RES, lh / SHADOW_RES);
+    }
+    c.globalAlpha = alpha;
+    if (x1 > x0 && y1 > y0) c.drawImage(s, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
+    c.globalAlpha = 1;
+  }
+
+  /** Light on a surface with this normal, next to the same paper lying flat. */
+  private lit(nx: number, ny: number, nz: number): number {
+    const l = this.scene.light;
+    const s = nz < 0 ? -1 : 1;
+    return clamp(0.4 + (0.6 * s * (nx * l[0] + ny * l[1] + nz * l[2])) / l[2], 0.35, 1.3);
+  }
+  private static tone(x: Ctx, rel: number): boolean {
+    if (Math.abs(rel - 1) < 0.015) return false;
+    x.fillStyle = rel < 1 ? '#1a120c' : '#fffdf8';
+    x.globalAlpha = rel < 1 ? (1 - rel) * 0.62 : (rel - 1) * 0.55;
+    return true;
+  }
+
+  private bar(b: Bar, p: WholePose, shift?: (s: Strip) => { v: number; z: number } | null): void {
+    const order = p.strips.map((s, i) => ({ s, i })).sort((a, c) => a.s.z0 + a.s.z1 - c.s.z0 - c.s.z1 || Math.abs(c.s.angle) - Math.abs(a.s.angle));
+    const cs = Math.cos(p.angle), sn = Math.sin(p.angle);
+    const ds = b.L / p.strips.length;
+    for (const pass of [0, 1] as const) {
+      const [, x] = pass ? this.scratch : this.shadow;
+      for (const { s } of order) {
+        const m = shift?.(s);
+        if (m === null) continue;
+        const z = p.z + (s.z0 + s.z1) / 2 + (m?.z ?? 0);
+        const back = Math.cos(s.angle) < 0;
+        const xa = Math.min(s.x0, s.x1), w = Math.abs(s.x1 - s.x0);
+        this.put(x, pass ? 1 : SHADOW_RES, p.o, p.angle, z, !pass);
+        const v = m?.v ?? 0;
+        // half a device px more on both sides hides the seams
+        // (a slanted strip throws its shadow as far as it is high: neighbours must still meet)
+        const e = pass ? 0.6 / this.scene.view.k : Math.abs(s.z1 - s.z0) * Math.min(2.2, 1 / this.scene.light[2]) * 0.6 + 0.2;
+        const src = s.s0 * b.k, sw = Math.min(ds * b.k, b.front.width - src);
+        if (sw <= 0) continue;
+        x.save();
+        if (back) {
+          x.transform(-1, 0, 0, 1, 2 * xa + w, 0);
+        }
+        x.globalAlpha = pass ? 1 : clamp01(z / 4);
+        x.drawImage(back && pass ? b.back : b.front, src, 0, sw, b.front.height, xa - e, v - b.W / 2, w + 2 * e, b.W);
+        x.restore();
+        if (pass) {
+          const sa = -Math.sin(s.angle);
+          if (Painter.tone(x, this.lit(sa * cs, sa * sn, Math.cos(s.angle)) * (back ? 0.93 : 1))) {
+            x.globalCompositeOperation = 'source-atop';
+            x.fillRect(xa - e, v - b.W / 2, w + 2 * e, b.W);
+            x.globalCompositeOperation = 'source-over';
+          }
+          x.globalAlpha = 1;
+        }
+      }
+    }
+  }
+
+  private flat(q: PartPicture, at: Pt, turn: number, z: number): void {
+    for (const pass of [0, 1] as const) {
+      const [, x] = pass ? this.scratch : this.shadow;
+      this.put(x, pass ? 1 : SHADOW_RES, at, turn, z, !pass);
+      x.globalAlpha = pass ? 1 : clamp01(z / 4);
+      x.drawImage(q.front, -q.wMm / 2, -q.hMm / 2, q.wMm, q.hMm);
+      x.globalAlpha = 1;
+    }
+  }
+
+  private mesh(plan: PiecePlan, part: PartPlan, q: PartPicture, k: number, at: Pt, turn: number, z: number, target?: { x: Ctx; k: number; mm: number }): void {
+    const m = part.mesh!;
+    const pts = crumpleAt(m, k);
+    const paper = getPaperType(plan.paper.id);
+    const solid = smooth((k - 0.35) / 0.35);
+    const tris = m.triangles
+      .map((t) => {
+        const [a, b, c] = [pts[t[0]], pts[t[1]], pts[t[2]]];
+        const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        const l = Math.hypot(nx, ny, nz) || 1;
+        // was it turned over? (compare with its flat orientation)
+        const [fa, fb, fc] = [m.flat[t[0]], m.flat[t[1]], m.flat[t[2]]];
+        const f = (fb[0] - fa[0]) * (fc[1] - fa[1]) - (fb[1] - fa[1]) * (fc[0] - fa[0]);
+        const paperHere = [fa, fb, fc, [(fa[0] + fb[0] + fc[0]) / 3, (fa[1] + fb[1] + fc[1]) / 3] as const].filter(([px, py]) => inRings(part.outline, part.centre[0] + px * 0.98, part.centre[1] + py * 0.98)).length;
+        return { t, a, b, c, in: paperHere, n: [nx / l, ny / l, nz / l] as const, back: nz * f < 0, z: (a[2] + b[2] + c[2]) / 3 };
+      })
+      .sort((a, b) => a.z - b.z);
+    const cs = Math.cos(turn), sn = Math.sin(turn);
+    if (!target && solid < 0.5) {
+      // still nearly flat: the shadow of the real outline
+      const [, sh] = this.shadow;
+      this.put(sh, SHADOW_RES, at, turn, z, true);
+      sh.globalAlpha = clamp01((z + k * 6) / 5);
+      const s = 1 - 0.55 * k;
+      sh.drawImage(q.front, (-q.wMm / 2) * s, (-q.hMm / 2) * s, q.wMm * s, q.hMm * s);
+      sh.globalAlpha = 1;
+    } else if (!target) {
+      const [, sh] = this.shadow;
+      this.put(sh, SHADOW_RES, at, turn, z, true);
+      sh.globalAlpha = clamp01((z + k * 6) / 5);
+      sh.beginPath();
+      for (const { a, b, c, in: inside } of tris) {
+        if (inside < 2) continue;
+        sh.moveTo(a[0], a[1]);
+        sh.lineTo(b[0], b[1]);
+        sh.lineTo(c[0], c[1]);
+        sh.closePath();
+      }
+      sh.fill('nonzero');
+      sh.globalAlpha = 1;
+    }
+    const x = target?.x ?? this.scratch[1];
+    if (target) x.setTransform(target.k, 0, 0, target.k, (target.mm / 2) * target.k, (target.mm / 2) * target.k);
+    else this.put(x, 1, at, turn, z, false);
+    const pattern = x.createPattern(q.front, 'no-repeat')!;
+    const e = 0.7 / (target?.k ?? this.scene.view.k);
+    for (const { t, a, b, c, n, back, in: inside } of tris) {
+      const [fa, fb, fc] = [m.flat[t[0]], m.flat[t[1]], m.flat[t[2]]];
+      const det = (fb[0] - fa[0]) * (fc[1] - fa[1]) - (fc[0] - fa[0]) * (fb[1] - fa[1]);
+      if (Math.abs(det) < 1e-6) continue;
+      // flat mm -> now
+      const a11 = ((b[0] - a[0]) * (fc[1] - fa[1]) - (c[0] - a[0]) * (fb[1] - fa[1])) / det;
+      const a12 = ((c[0] - a[0]) * (fb[0] - fa[0]) - (b[0] - a[0]) * (fc[0] - fa[0])) / det;
+      const a21 = ((b[1] - a[1]) * (fc[1] - fa[1]) - (c[1] - a[1]) * (fb[1] - fa[1])) / det;
+      const a22 = ((c[1] - a[1]) * (fb[0] - fa[0]) - (b[1] - a[1]) * (fc[0] - fa[0])) / det;
+      const tx = a[0] - a11 * fa[0] - a12 * fa[1], ty = a[1] - a21 * fa[0] - a22 * fa[1];
+      const gx = (a[0] + b[0] + c[0]) / 3, gy = (a[1] + b[1] + c[1]) / 3;
+      const grow = ([px, py]: readonly number[]): Pt => {
+        const d = Math.hypot(px - gx, py - gy) || 1;
+        return [px + ((px - gx) / d) * e, py + ((py - gy) / d) * e];
+      };
+      const [p0, p1, p2] = [grow(a), grow(b), grow(c)];
+      x.beginPath();
+      x.moveTo(p0[0], p0[1]);
+      x.lineTo(p1[0], p1[1]);
+      x.lineTo(p2[0], p2[1]);
+      x.closePath();
+      if (solid > 0 && inside > 1) {
+        // a ball shows both sides of the paper, and no holes
+        x.globalAlpha = solid;
+        x.fillStyle = back ? paper.backColor : paper.coreColor;
+        x.fill();
+      }
+      x.globalAlpha = back ? 0.12 + 0.88 * (1 - solid) : 1;
+      const iq = 1 / q.k;
+      pattern.setTransform(new DOMMatrix([a11 * iq, a21 * iq, a12 * iq, a22 * iq, tx - (a11 * q.wMm) / 2 - (a12 * q.hMm) / 2, ty - (a21 * q.wMm) / 2 - (a22 * q.hMm) / 2]));
+      x.fillStyle = pattern;
+      x.fill();
+      const rel = lerp(1, this.lit(n[0] * cs - n[1] * sn, n[0] * sn + n[1] * cs, n[2]), clamp01(k * 3));
+      if (inside > 0 && Painter.tone(x, rel)) {
+        x.globalCompositeOperation = 'source-atop';
+        x.fill();
+        x.globalCompositeOperation = 'source-over';
+      }
+      x.globalAlpha = 1;
+    }
+  }
+
+  private ball(pics: Pictures, i: number, at: Pt, turn: number, z: number): void {
+    const part = pics.plan.parts[i];
+    const b = pics.ball(i, () => {
+      const mm = part.mesh!.ballMm + 2;
+      const k = Math.min(this.scene.view.k, 500 / mm);
+      const [canvas, x] = newCanvas(mm * k, mm * k);
+      this.mesh(pics.plan, part, pics.part(i), 1, [0, 0], 0, 0, { x, k, mm });
+      return { canvas, k, mm };
+    });
+    this.flat({ front: b.canvas, k: b.k, wMm: b.mm, hMm: b.mm }, at, turn, z);
+  }
+
+  // ---- one leaving piece ---------------------------------------------------------------------------------------------------
+
+  /**
+   * The piece `t` ms into its delete. `stepMs`: how long one pose is held (stop-motion at low skill): only the shape steps,
+   * travel and fades never do. `covers`: outlines still lying on top of it.
+   */
+  piece(pics: Pictures, t: number, stepMs: number, covers: Path2D | null, alpha = 1): void {
+    const p = pics.plan;
+    if (t <= 0) {
+      if (!covers) return this.still(pics.sprite, alpha);
+      this.open(p, p.diagMm, p.centre, 0);
+      this.still(pics.sprite, 1, this.scratch[1]);
+      this.close(alpha, { path: covers, k: 1 });
+      return;
+    }
+    const { removeMs, totalMs } = p.time;
+    if (p.outcome.removal === 'wipe') return this.wipe(pics, clamp01(t / totalMs), alpha);
+    const v = clamp01((t - removeMs) / (totalMs - removeMs));
+    const td = posedTime(t, stepMs, t >= removeMs ? totalMs : removeMs);
+    const vd = clamp01((td - removeMs) / (totalMs - removeMs));
+    const cover = covers ? { path: covers, k: 1 - smooth(v / 0.35) } : null;
+    // it settles on the desk and hands over to it
+    const a = alpha * (p.outcome.disposal === 'hand' ? 1 - smooth((v - 0.1) / 0.9) : 1 - smooth((t - (totalMs - 80)) / 80));
+
+    if (p.outcome.removal === 'rip') {
+      this.scrap(pics, t, alpha, covers);
+      if (t < removeMs) {
+        this.open(p, p.diagMm, p.centre, 12);
+        this.tearing(pics, crackAt(p.tear!.crack, td), 0, !!p.scrap, p.centre, 0);
+        this.close(alpha, cover);
+        return;
+      }
+      this.parts(pics, v, vd, a, cover, 0);
+      return;
+    }
+    if (p.outcome.disposal === 'tear-up') {
+      const f = clamp01((p.tear!.toMs - removeMs) / (totalMs - removeMs));
+      if (t < p.tear!.toMs) {
+        const flatten = 1 - smooth(vd / (f * 0.35));
+        this.open(p, p.diagMm, p.centre, 14);
+        if (flatten > 0.02) this.whole(pics, td, 0, 0, flatten);
+        else this.tearing(pics, crackAt(p.tear!.crack, td - p.tear!.fromMs), LIFT_MM, false, p.centre, 0);
+        this.close(alpha, cover);
+      } else this.parts(pics, (v - f) / (1 - f), (vd - f) / (1 - f), a, cover, LIFT_MM);
+      return;
+    }
+    if (p.outcome.disposal === 'crumple' || p.outcome.disposal === 'wad') {
+      if (v < 0.1) {
+        this.open(p, p.diagMm, p.centre, 14);
+        this.whole(pics, td, 0, 0, 1 - smooth(vd / 0.1));
+        this.close(alpha, cover);
+      } else this.parts(pics, (v - 0.1) / 0.9, clamp01((vd - 0.1) / 0.9), a, cover, LIFT_MM);
+      return;
+    }
+    const go = p.outcome.disposal === 'flick' ? 1 - (1 - v) * (1 - v) : p.outcome.disposal === 'fold' ? smooth((v - 0.3) / 0.7) : smooth(v);
+    const at = this.restPoint(p, p.parts[0], go);
+    this.open(p, p.diagMm, at, 40);
+    this.whole(pics, td, v, go, 1);
+    this.close(a, cover);
+  }
+
+  private restPoint(p: PiecePlan, part: PartPlan, go: number): Pt {
+    if (p.outcome.disposal === 'hand') return part.centre;
+    return [lerp(part.centre[0], part.rest.at[0], go), lerp(part.centre[1], part.rest.at[1], go)];
+  }
+
+  /** The sheet in one piece: coming off (v = 0) and then on its way (`go` = share of the way). `bent` scales its bend. */
+  private whole(pics: Pictures, td: number, v: number, go: number, bent: number): void {
+    const p = pics.plan;
+    const b = pics.bar('pull');
+    const { removeMs } = p.time;
+    const u = clamp01(td / removeMs);
+    const N = stripsFor(b.L);
+    const r = removalAngles(p, b.L, u);
+    if (u < 1) {
+      this.bar(b, { strips: poseFromAngles(r.angles, b.L, r.anchor), o: b.o, angle: b.angle, z: r.z });
+      return;
+    }
+    const o = p.outcome;
+    const end = poseFromAngles(r.angles, b.L, b.L);
+    const endMid = mid(end);
+    let angles = r.angles.map((a) => a * bent * (1 - smooth(v * 2.4)));
+    const hangs = Math.sin(Math.PI * clamp01(v)) * (p.outcome.disposal === 'hand' ? 0.4 : 1);
+    if (hangs > 0 && o.removal !== 'lift') angles = addAngles(angles, droopAngles(N, droopShare(p.paper.id, b.L) * hangs));
+    let z = lerp(Math.max(r.z, endMid.z), 0, smooth(v)) * bent + LIFT_MM * (1 - bent);
+    if (o.disposal === 'aside') z += 14 * Math.sin(Math.PI * v);
+    if (o.disposal === 'flick') z += 45 * Math.sin(Math.PI * v);
+    if (o.disposal === 'hand') z = lerp(z, 0, 0) + 70 * smooth(v);
+    if (o.disposal === 'fold') {
+      // the far half swings under, sticky side in, is pressed shut and opens a little again
+      const shut = smooth(v / 0.32);
+      const open = p.kind === 'sticker' ? foldAngleDeg((v - 0.4) * (p.time.totalMs - removeMs), foldRestDeg(0.75)) * 0.6 : 0;
+      for (let i = N / 2; i < N; i++) angles[i] -= shut * (Math.PI - (open * Math.PI) / 180);
+      z += 8 + 30 * Math.sin(Math.PI * smooth((v - 0.3) / 0.7));
+    }
+    const strips = poseFromAngles(angles, b.L, 0);
+    const low = Math.min(...strips.map((s) => Math.min(s.z0, s.z1)));
+    for (const s of strips) { s.z0 -= low; s.z1 -= low; }
+    const m = mid(strips);
+    const part = p.parts[0];
+    const c = Math.cos(b.angle), s = Math.sin(b.angle);
+    // the middle of the sheet as it left the card, then along the way to its rest
+    const from: Pt = [b.o[0] + c * endMid.x, b.o[1] + s * endMid.x];
+    const flatMid: Pt = [b.o[0] + (c * b.L) / 2, b.o[1] + (s * b.L) / 2];
+    const k = o.disposal === 'hand' ? 0 : go;
+    const settle = Math.max(1 - bent, k);
+    const at: Pt = [lerp(from[0], flatMid[0], settle) + (part.rest.at[0] - part.centre[0]) * k, lerp(from[1], flatMid[1], settle) + (part.rest.at[1] - part.centre[1]) * k];
+    const turn = b.angle + part.rest.turn * k;
+    this.bar(b, { strips, o: [at[0] - Math.cos(turn) * m.x, at[1] - Math.sin(turn) * m.x], angle: turn, z });
+  }
+
+  /** Two lips parting behind the crack tip. `held`: the left one is glued down. */
+  private tearing(pics: Pictures, tip: number, z: number, held: boolean, _at: Pt, _turn: number): void {
+    const p = pics.plan;
+    const whole = pics.bar('whole'), left = pics.bar('left'), right = pics.bar('right');
+    const spread = clamp(p.diagMm * 0.12, 2, 9);
+    // where the tear enters and leaves the piece along the bar
+    const c = Math.cos(whole.angle), n = Math.sin(whole.angle);
+    const along = p.tear!.path.filter(([x, y]) => inRings(p.rings, x, y)).map(([x, y]) => (x - whole.o[0]) * c + (y - whole.o[1]) * n);
+    const [first, last] = along.length ? [Math.min(...along), Math.max(...along)] : [0, whole.L];
+    const share = clamp01(tip / p.tear!.lengthMm);
+    const at = tip <= 0 ? -1 : share >= 1 ? whole.L + 1 : lerp(first, last, share);
+    const strips = poseFromAngles(new Array<number>(2 * stripsFor(whole.L)).fill(0), whole.L, 0);
+    const pose = { strips, o: whole.o, angle: whole.angle, z };
+    if (held) this.bar(left, pose, (s) => (s.s0 < at ? { v: 0, z: 0 } : null));
+    else this.bar(left, pose, (s) => (s.s0 < at ? { v: -gapAt(at - s.s0, spread, whole.L) / 2, z: gapAt(at - s.s0, 2, whole.L) } : null));
+    this.bar(whole, pose, (s) => (s.s0 >= at ? { v: 0, z: 0 } : null));
+    this.bar(right, pose, (s) => (s.s0 < at ? { v: gapAt(at - s.s0, spread, whole.L) * (held ? 1 : 0.5), z: gapAt(at - s.s0, 8, whole.L) } : null));
+  }
+
+  /** What stays glued down: it lies there (under whatever lay on it) and gives way to the marks at the very end. */
+  private scrap(pics: Pictures, t: number, alpha: number, covers: Path2D | null): void {
+    const p = pics.plan;
+    if (!p.scrap || t < p.time.removeMs) return;
+    const b = pics.bar('left');
+    this.open(p, p.diagMm, p.centre, 0);
+    const x = this.scratch[1];
+    this.put(x, 1, b.o, b.angle, 0, false);
+    x.drawImage(b.front, 0, -b.W / 2, b.L, b.W);
+    this.close(alpha * (1 - smooth((t - (p.time.totalMs - 120)) / 120)), covers ? { path: covers, k: 1 } : null);
+  }
+
+  /** The parts of a torn piece, or a sheet being squeezed: `v` 0..1 from now to rest. */
+  private parts(pics: Pictures, v0: number, vd0: number, alpha: number, cover: { path: Path2D; k: number } | null, from: number): void {
+    const p = pics.plan;
+    const v = clamp01(v0), vd = clamp01(vd0);
+    const balls = p.parts.some((q) => q.mesh);
+    const spread = p.tear ? clamp(p.diagMm * 0.12, 2, 9) * 0.45 : 0;
+    p.parts.forEach((part, i) => {
+      const squeeze = balls ? clamp01(vd / 0.52) : 0;
+      const go = balls ? smooth((v - 0.42) / 0.58) : p.outcome.disposal === 'flick' ? 1 - (1 - v) * (1 - v) : smooth(v);
+      // parts drift apart at once, before they are thrown
+      const d = Math.hypot(part.centre[0] - p.centre[0], part.centre[1] - p.centre[1]) || 1;
+      const push = p.parts.length > 1 || p.scrap ? spread * (1 - go) * (1 + v) : 0;
+      const at: Pt = [
+        lerp(part.centre[0], part.rest.at[0], go) + ((part.centre[0] - p.centre[0]) / d) * push,
+        lerp(part.centre[1], part.rest.at[1], go) + ((part.centre[1] - p.centre[1]) / d) * push,
+      ];
+      const turn = part.rest.turn * go;
+      const arc = balls ? 60 : p.outcome.disposal === 'flick' ? 45 : p.outcome.disposal === 'tear-up' ? 26 : 12;
+      const z = lerp(Math.max(from, 5), 0, go) + arc * Math.sin(Math.PI * go) + (balls ? 6 * Math.sin(Math.PI * squeeze) : 0);
+      this.open(p, Math.max(part.radiusMm, balls && squeeze < 1 ? p.diagMm * 0.6 : 0) + 4, at, z);
+      if (part.mesh && squeeze >= 1) this.ball(pics, i, at, turn, z + part.mesh.ballMm / 2);
+      else if (part.mesh) this.mesh(p, part, pics.part(i), squeeze, at, turn, z);
+      else this.flat(pics.part(i), at, turn, z);
+      this.close(alpha, cover);
+    });
+  }
+
+  /** A glue stroke is wiped off: a cloth passes over it and leaves a last thin smear. */
+  private wipe(pics: Pictures, u: number, alpha: number): void {
+    const p = pics.plan;
+    const b = ringBounds(p.rings);
+    const { view } = this.scene;
+    const [s, x] = this.scratch;
+    this.open(p, p.diagMm, p.centre, 0);
+    x.setTransform(view.k, 0, 0, view.k, view.ox, view.oy);
+    x.drawImage(pics.sprite.canvas, pics.sprite.x, pics.sprite.y, pics.sprite.canvas.width / pics.sprite.k, pics.sprite.canvas.height / pics.sprite.k);
+    const c = Math.cos(p.pull), n = Math.sin(p.pull);
+    const reach = p.diagMm / 2 + 3;
+    const at = lerp(-reach, reach + 14, u);
+    const [cx, cy] = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2];
+    const g = x.createLinearGradient(cx + c * (at - 14), cy + n * (at - 14), cx + c * at, cy + n * at);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(0.6, 'rgba(0,0,0,0.22)');
+    g.addColorStop(1, 'rgba(0,0,0,1)');
+    x.globalCompositeOperation = 'destination-in';
+    x.fillStyle = g;
+    x.fillRect(b.x0 - 20, b.y0 - 20, b.x1 - b.x0 + 40, b.y1 - b.y0 + 40);
+    x.globalCompositeOperation = 'source-over';
+    void s;
+    this.close(alpha, null);
+  }
+}

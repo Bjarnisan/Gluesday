@@ -143,6 +143,7 @@ export function LetterColors(props: { project: Project; layer: TextLayer }) {
 
   return (
     <Section title="Letter colours" id="text-colors" level="simple" collapsible className="pp-text-colors">
+      <Setting level="simple">
       <div className="pp-letters" role="group" aria-label="Colour of each letter">
         {letterTokens(chars).map((tok) =>
           tok.kind === 'break' ? (
@@ -206,14 +207,17 @@ export function LetterColors(props: { project: Project; layer: TextLayer }) {
         {!chars.some((c) => c.trim()) && <span className="pp-soft">Type some text first.</span>}
       </div>
       <p className="pp-desc pp-letters-hint">Click a letter to pick its paper.</p>
+      </Setting>
       {/* order: the palette (presets, then its colours), how letters get their colour, then the
           one-off actions */}
+      <Setting level="simple">
       <div className="pp-sub">Palette</div>
       <div className="pp-presets" role="group" aria-label="Palette presets">
         {presets.map((p) => (
           <PresetStrip key={p.id} name={p.name} colors={p.colors} active={activePreset === p.id} onPick={() => setPalette(p.colors, `Palette: ${p.name}`)} />
         ))}
       </div>
+      </Setting>
       <Setting level="more">
       <div className="pp-palette">
         {palette.map((c, i) => (
@@ -236,12 +240,17 @@ export function LetterColors(props: { project: Project; layer: TextLayer }) {
         )}
       </div>
       </Setting>
+      <Setting level="more">
       <div className="pp-sub">How letters get their colour</div>
       <ChoiceChips<TextColorMode> value={layer.colorMode} columns={2} options={COLOR_MODES} onChange={(v) => edit(layer, (l) => void (l.colorMode = v), 'Colour mode')} />
+      </Setting>
       <div className="pp-actions pp-letter-actions">
+        <Setting level="more">
         <Button size="sm" icon="sparkle" onClick={shuffle} title="Give every letter a random colour from the palette">
           Shuffle
         </Button>
+        </Setting>
+        <Setting level="simple">
         <ColorSwatch
           color={palette[0] ?? '#b3202a'}
           label="One colour for every letter"
@@ -263,6 +272,7 @@ export function LetterColors(props: { project: Project; layer: TextLayer }) {
         >
           <span className="pp-onecolour-label">One colour…</span>
         </ColorSwatch>
+        </Setting>
         <Setting level="more">
         <Button
           size="sm"

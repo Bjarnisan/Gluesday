@@ -13,6 +13,7 @@ import { tugs } from './mode';
 import { healAfterProduce, normalizeProjectGroups } from '../model/groupsHeal';
 import { followGlitter } from '../glitter/follow';
 import { withPeels } from './peel';
+import { withDesk } from '../desk/session';
 import { newId } from '../util/random';
 import { isCleanState, offsetOf, shiftHistory } from '../project/history/nav';
 import { getFileHistorySteps } from '../project/history/prefs';
@@ -342,7 +343,8 @@ export const useStore = create<AppState>((set, get) => ({
     })));
     if (edited === prev) return;
     const tugsBefore = tugs();
-    const next = withPeels(prev, edited, !!coalesce);
+    // (withDesk: cuts and deletes leave their scraps on the desk in this same step; off until the app starts it)
+    const next = withDesk(prev, withPeels(prev, edited, !!coalesce));
     // (a move refused in For keeps changed nothing but updatedAt: no undo step, nothing to save)
     if (tugs() !== tugsBefore && sameIgnoringUpdatedAt(prev, next)) return;
     if (opts?.noHistory) {

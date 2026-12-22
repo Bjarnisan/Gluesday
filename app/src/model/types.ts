@@ -9,6 +9,7 @@
  */
 import type { GroupSet } from './groups'; // (type only: groups.ts imports these types back)
 import type { StickerAttr } from './sticker';
+import type { Desk } from '../desk/types';
 
 export type ID = string;
 /** CSS hex colour '#rrggbb'. */
@@ -914,6 +915,8 @@ export interface Project {
   dryFitMoves?: { layerId: ID; footprint: { x: number; y: number; rotation: number; w: number; h: number } }[];
   /** Editing mode (state/mode.ts): 'dry-fit' | 'stuck' | 'keeps'. Absent = derived from the pieces' glue as before. */
   editMode?: 'dry-fit' | 'stuck' | 'keeps';
+  /** Scraps on the desk around the card: a seeded event log (desk/types.ts). Absent = clean desk, default settings. */
+  desk?: Desk;
   /** Metadata of binary assets stored in the project (originals, masks, generated, references). */
   assets: Record<ID, AssetMeta>;
   /** Mood-board / reference images kept with the project. */
