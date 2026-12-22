@@ -21,7 +21,7 @@ import { effectiveDefault } from '../state/pieceDefaults';
 import type { CandleInput, RenderInput, RenderLayer } from '../render/contracts';
 import { mat3Apply, mat3Mul, mat3Rotate, mat3Scale, mat3Translate, type GLKit, type Mat3, type Program, type RenderTarget } from '../render/glkit';
 import { layoutOf } from '../render/capture/caps';
-import type { CreasePass } from '../render/creaseDraw';
+import { creaseRuns, takenAlong, type CreasePass } from '../render/creaseDraw';
 import type { PieceCache } from '../render/resources';
 import { resolvePrintMode, type Region } from '../render/Renderer';
 import { FULLSCREEN_VS } from '../render/shaders/finish';
@@ -392,6 +392,7 @@ export class CandlePass {
     this.sheets(input, input.layers.slice(from), view, reg, 'top');
     // behind the card: everything there is in the way of the light, whatever lies in front (a product has no order)
     this.sheets(input, c.behind, view, reg, 'behind');
+    if (project.crease) this.movedCreases(input, c, view, reg, k);
     gl.blendFunc(gl.DST_COLOR, gl.ZERO);
     for (const w of c.windows) if (w.tissue) this.tissue(project, view, w.rl, w.tissue, false);
     gl.disable(gl.BLEND);
@@ -422,8 +423,34 @@ export class CandlePass {
     if (!s) return;
     kit.gl.blendFunc(kit.gl.DST_COLOR, kit.gl.ZERO);
     this.quad(kit.program('candle-creases', PIECE_VS, CREASES_FS), view, mat3Translate(0, 0), W, H)
-      .tex('u_map', s.tex).mat3('u_toMap', s.toMap).f('u_turn', ...s.turn).f('u_relief', s.relief).f('u_pxPerMm', k).f('u_flame', W * 0.5, H * 0.6);
+      .tex('u_map', s.tex).mat3('u_toMap', s.toMap).f('u_turn', ...s.turn).f('u_relief', s.relief).f('u_pxPerMm', k).f('u_flame', W * 0.5, H * 0.6)
+      .tex('u_fields', this.host.cache.dummyTex()).f('u_k', 0);
     kit.drawQuad();
+  }
+
+  /** A creased piece that lies somewhere else now takes its folds along (as by day, render/creaseDraw.ts). */
+  private movedCreases(input: RenderInput, c: CandleInput, view: Mat3, reg: Region, k: number): void {
+    const { kit } = this.host;
+    const { project } = input;
+    const at = project.crease!.at;
+    const layers = [...input.layers, ...c.behind];
+    const moved = creaseRuns(at, layers.map((rl) => rl.layer)).filter((r) => r.moved);
+    const s = moved.length ? this.host.creases(project) : null;
+    if (!s) return;
+    const { widthPx: W, heightPx: H } = project.canvas;
+    kit.gl.blendFunc(kit.gl.DST_COLOR, kit.gl.ZERO);
+    for (const run of moved) {
+      const rl = layers[run.from];
+      const along = takenAlong(s.toMap, s.turn, run.moved!);
+      for (const piece of rl.built?.pieces ?? []) {
+        if (piece.ink) continue;
+        const tex = this.pieceTex(piece, project), m = this.matrix(rl, piece);
+        this.quad(kit.program('candle-creases', PIECE_VS, CREASES_FS), view, m, piece.width, piece.height)
+          .tex('u_map', s.tex).mat3('u_toMap', along.toMap).f('u_turn', ...along.turn).f('u_relief', s.relief).f('u_pxPerMm', k).f('u_flame', W * 0.5, H * 0.6)
+          .tex('u_fields', tex.fields).f('u_k', reg.scale * matScale(m));
+        kit.drawQuad();
+      }
+    }
   }
 
   /** Holes and scorched paper of a card that was on fire. (Pieces have theirs in their own pictures.) */

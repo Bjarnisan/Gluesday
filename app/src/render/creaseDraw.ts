@@ -50,6 +50,18 @@ export function creaseRuns(at: CardCrease['at'], layers: readonly { id: ID; tran
   return runs;
 }
 
+/**
+ * A piece that was moved after the crumpling took its creases along: the way from canvas px now to the map (`toMap`), and the
+ * turn from a slope in the map to a slope on the canvas (2x2, by columns).
+ */
+export function takenAlong(toMap: Mat3, turn: readonly number[], moved: { was: Transform; is: Transform }): { toMap: Mat3; turn: [number, number, number, number] } {
+  const back = mat3Mul(place(moved.was), mat3Invert(place(moved.is)));
+  // slope (a row vector) goes with the inverse transpose of the way there: grad_now = back^T grad_then
+  const [a, b, , d, e] = back;
+  const [m0, , , m3] = turn;
+  return { toMap: mat3Mul(toMap, back), turn: [a * m0, d * m0, b * m3, e * m3] };
+}
+
 /** Several times crumpled: the new creases over what is left of the older ones. */
 function merged(maps: CreaseMap[]): CreaseMap {
   const top = maps[maps.length - 1];
@@ -147,12 +159,12 @@ export class CreasePass {
   }
 
   /** The creases of the card itself, for whoever else draws with them (the candle behind it); null while they are being read. */
-  sheet(project: Project): { tex: WebGLTexture; toMap: Mat3; turn: [number, number]; relief: number; up: 1 | -1 } | null {
+  sheet(project: Project): { tex: WebGLTexture; toMap: Mat3; turn: [number, number, number, number]; relief: number; up: 1 | -1 } | null {
     const c = project.crease;
     const tex = c && this.texture(c);
     if (!tex) return null;
     const { fx, fy, up } = creaseView(c, project.opening?.open, project.opening?.fold);
-    return { tex, toMap: onMap(project, fx, fy), turn: [fx ? -1 : 1, fy ? -1 : 1], relief: up * c.relief, up };
+    return { tex, toMap: onMap(project, fx, fy), turn: [fx ? -1 : 1, 0, 0, fy ? -1 : 1], relief: up * c.relief, up };
   }
 
   draw(f: CreaseFrame, run: CreaseRun): void {
@@ -167,12 +179,9 @@ export class CreasePass {
     let toMap = onMap(f.project, fx, fy);
     const turn = [fx ? -1 : 1, 0, 0, fy ? -1 : 1];
     if (run.moved) {
-      const back = mat3Mul(place(run.moved.was), mat3Invert(place(run.moved.is)));
-      toMap = mat3Mul(toMap, back);
-      // slope (a row vector) goes with the inverse transpose of the way there: grad_now = back^T grad_then
-      const [a, b, , d, e] = back;
-      const [m0, , , m3] = turn;
-      turn.splice(0, 4, a * m0, d * m0, b * m3, e * m3);
+      const along = takenAlong(toMap, turn, run.moved);
+      toMap = along.toMap;
+      turn.splice(0, 4, ...along.turn);
     }
     try {
       const p = kit.program('render-crease', CREASE_VS, CREASE_FS);

@@ -78,19 +78,26 @@ in vec2 v_canvas;
 out vec4 o;
 uniform sampler2D u_map;     // slope x, slope y (mm per mm, y down), height mm, distance to a crack mm (crumple/bake.ts)
 uniform mat3 u_toMap;
-uniform vec2 u_turn, u_flame;
+uniform vec4 u_turn;         // slope of the map -> slope on the canvas (2x2, by columns)
+uniform vec2 u_flame;
 uniform float u_relief, u_pxPerMm;
+in vec2 v_tex;
+uniform sampler2D u_fields;  // only for a piece that was moved: its outline (u_k > 0), so it takes its own creases along
+uniform vec2 u_texSize;
+uniform float u_k;
 void main() {
+  float cov = u_k > 0.0 ? clamp(texture(u_fields, v_tex / u_texSize).r * u_k + 0.5, 0.0, 1.0) : 1.0;
+  if (cov < 0.004) discard;
   vec2 uv = (u_toMap * vec3(v_canvas, 1.0)).xy;
   vec4 m = texture(u_map, uv);
-  vec2 g = m.xy * u_turn * u_relief;
+  vec2 g = (m.x * u_turn.xy + m.y * u_turn.zw) * u_relief;
   // a facet turned to the flame catches more of it than one turned away (part of the light comes from everywhere behind)
   float turned = clamp(1.0 - 0.75 * dot(g, (v_canvas - u_flame) / u_pxPerMm) / 80.0, 0.45, 1.6);
   // where the paper is bent sharply its fibres are broken and matted: a thin dark line
   float bend = abs(textureLod(u_map, uv, 3.0).z - m.z) * abs(u_relief);
   // where the print has cracked off there is only bare paper in the way
   float crack = smoothstep(0.08, -0.08, m.w);
-  o = vec4(vec3(turned * (1.0 - 0.45 * (1.0 - exp(-bend / 0.12))) * (1.0 + 0.5 * crack)), 1.0);
+  o = vec4(mix(vec3(1.0), vec3(turned * (1.0 - 0.45 * (1.0 - exp(-bend / 0.12))) * (1.0 + 0.5 * crack)), cov), 1.0);
 }`;
 
 /** What fire left on the card, in the light that comes through (burn/): pass 0 multiplies the brown rim in, pass 1 opens the
