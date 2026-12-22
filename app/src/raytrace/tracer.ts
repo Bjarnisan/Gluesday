@@ -336,6 +336,10 @@ export class RayTracer {
   corner = 0;
   /** Photo: how much of a phone's camera shows, 0..1: a little grain where it is dark, its sharpening. */
   sensor = 0;
+  /** Photo: how little light the phone had to work with, 0 by day to 1 by a candle: more grain. */
+  night = 0;
+  /** Photo: how the camera took white, rgb. */
+  balance: readonly [number, number, number] = [1.015, 1, 0.968];
   private topMm = 1;
 
   /** Same sheets, another part of the card (or another camera) or size. Restarts. */
@@ -467,10 +471,10 @@ export class RayTracer {
 
   private draw(enc: GPUCommandEncoder, view: GPUTextureView, denoised: boolean): void {
     const src = denoised ? this.denoise(enc, this.samples) : this.img!.acc;
-    const ub = this.device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true });
+    const photo = this.quality === 'photo', ub = this.device.createBuffer({ size: photo ? 48 : 32, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true });
     const m = ub.getMappedRange();
     new Uint32Array(m).set([this.width, this.height]);
-    if (this.quality === 'photo') new Float32Array(m).set([this.corner, denoised ? 1 : 0, this.sensor, ((this.scene!.seed ?? 0) >>> 0) % 65521], 2);
+    if (photo) new Float32Array(m).set([this.corner, denoised ? 1 : 0, this.sensor, ((this.scene!.seed ?? 0) >>> 0) % 65521, this.night, 0, ...this.balance], 2);
     else new Float32Array(m)[2] = denoised ? 1 : 1 / this.samples;
     ub.unmap();
     const pass = enc.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });

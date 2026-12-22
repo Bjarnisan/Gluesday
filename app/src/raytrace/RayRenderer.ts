@@ -31,6 +31,7 @@ import { layDesk } from './desk';
 import { FilmReader, type RtFilm } from './films';
 import { fromScene3D, fromScene3DSteps, type AdapterOptions } from './fromScene3d';
 import { aim, ANGLES, STANDING, type Body, type PhotoAngle } from './photo/camera';
+import { casual, nightOf, whiteOf, type Take } from './photo/casual';
 import { breathe, givenUp, heavy, painted } from './photo/heavy';
 import { needsOf, needsOfCard, type Need } from './photo/needs';
 import { takeTracer, tracerFor } from './photo/ready';
@@ -425,21 +426,28 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   /** The app's own programs are compiled. */
   private photoWarm: Promise<void> = Promise.resolve();
 
-  async photo(input: RenderInput, angle: PhotoAngle, size: { width: number; height: number; samples: number; things?: boolean }, on?: PhotoHooks): Promise<PixelImage> {
-    const { width, height, samples, things } = size, rest = async (): Promise<void> => {
+  async photo(input: RenderInput, angle: PhotoAngle, size: { width: number; height: number; samples: number; things?: boolean; take?: Take }, on?: PhotoHooks): Promise<PixelImage> {
+    const { width, height, samples, things, take } = size, rest = async (): Promise<void> => {
       await breathe();
       if (on?.signal?.aborted) throw givenUp();
     };
-    const { w, h, top, rig, lamps, body, angles, gain, beside, lay } = this.photoFolded ? await this.photoPosed(this.photoFolded, rest) : await this.photoFlat(input, rest), long = Math.max(width, height);
+    const { w, h, top, rig, lamps, body, angles: ready, gain, beside, lay } = this.photoFolded ? await this.photoPosed(this.photoFolded, rest) : await this.photoFlat(input, rest), long = Math.max(width, height);
     const from = (a: PhotoAngle, aspect: number): { camera: RtCamera; pxPerMm: number; seen: number } => {
       const camera = aim(a, w, h, top, aspect, lamps.key?.dir[0], body), px = aspect > 1 ? long : long * aspect;
       return { camera, pxPerMm: px / (2 * Math.hypot(...camera.right) * Math.hypot(camera.eye[0] - camera.lens!.at[0], camera.eye[1] - camera.lens!.at[1], camera.eye[2] - top)), seen: footprint(camera, [w / 2, h / 2], 900) + 5 };
     };
+    // (held by hand: shot number `take` of this card; without a number exactly as asked for)
+    const folded = this.photoFolded, words = folded ? [] : take?.words;
+    const held = (a: PhotoAngle): PhotoAngle => (!take ? a : casual(a, folded?.project.id ?? input.project.id, take.n, { w, h, aspect: width / height, words, lightX: lamps.key?.dir[0], standing: folded?.shot.pose === 'standing' }));
+    const angles = ready.map(held), asked = angle;
+    angle = held(asked);
     const own = from(angle, width / height);
     // (the small pictures of all the angles are taken of one and the same scene, sharp enough for each of them)
     const small = long <= 700, all = small ? angles.map((a) => from(a, a.id === angle.id ? width / height : width > height ? 4 / 3 : 3 / 4)) : [own];
-    const seen = Math.max(0.5 * Math.max(w, h) + 65, ...all.map((x) => x.seen)), pxPerMm = Math.max(...all.map((x) => x.pxPerMm));
-    const key = [input, pxPerMm, seen, small ? '' : `${angle.id} ${width} ${height}`, JSON.stringify(this.photoFolded?.shot), ...(things ? ['things'] : [])], view = { x: 0, y: 0, width: w, height: h };
+    // (and in steps, so that "Another shot" is of that same scene too)
+    const steps = (v: number, by: number): number => (small && take ? by ** Math.ceil(Math.log(v) / Math.log(by)) : v);
+    const seen = steps(Math.max(0.5 * Math.max(w, h) + 65, ...all.map((x) => x.seen)), 1.6), pxPerMm = steps(Math.max(...all.map((x) => x.pxPerMm)), 1.4);
+    const key = [input, pxPerMm, seen, small && !(folded && things) ? undefined : take?.n, small ? '' : `${angle.id} ${width} ${height}`, JSON.stringify(this.photoFolded?.shot), ...(things ? ['things'] : [])], view = { x: 0, y: 0, width: w, height: h };
     const tracer = async (needs: ReadonlySet<Need> = new Set()): Promise<RayTracer> => {
       const held = tracerFor(this.photoTracer, needs, takeTracer);
       if (held !== this.photoTracer) this.staged = null;
@@ -473,6 +481,8 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     } else (await tracer()).setView(view, width, height, own.camera);
     const t = await tracer();
     t.bright = angle.bright;
+    t.night = nightOf(lamps.key?.kind);
+    t.balance = whiteOf(angle, t.night);
     t.sensor = small || angle.clean ? 0 : 1; // (made smaller, the grain of a photo is gone)
     return develop(t, samples, on);
   }

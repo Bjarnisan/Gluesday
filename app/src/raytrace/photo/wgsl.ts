@@ -100,22 +100,28 @@ export const PHOTO_SKY = /* wgsl */ `
  * mostly, so that a strong red stays the red it is and does not turn pink. White paper by a window is a hair warm.
  *
  * Then the sensor and the phone behind it. Grain as measured in photos of paper on tables (the smoothest places of 70 of them, the calmer
- * quarter): one to one and a half steps of 255 where it is dark, next to none on white, neighbouring dots a little alike. And the phone's
- * sharpening: a narrow edge gets a trace of an outline. No blur is added.
+ * quarter): one to one and a half steps of 255 where it is dark, next to none on white, neighbouring dots a little alike. That is what one sees
+ * close up. Made small, as photos are looked at, it is gone, and what is left in a real one is coarser: where little light fell the phone
+ * smooths the finest grain away and leaves soft spots, of colour more than of light (BLOTCH, at 1200 dots long: in the darks 1 to 2 steps of
+ * light and nearly as much of colour, on white paper next to nothing; by lamp light the most). And the phone's sharpening: every clear edge gets an outline
+ * as wide as a dot of the small picture, 8 to 14 % of its step; what is as faint as the grain of paper is left alone. No blur is added.
  */
 export const PHOTO_PRESENT_WGSL = /* wgsl */ `
-struct V { size: vec2u, corner: f32, filtered: f32, sensor: f32, seed: f32, pad0: f32, pad1: f32 };
+struct V { size: vec2u, corner: f32, filtered: f32, sensor: f32, seed: f32, night: f32, pad: f32, balance: vec4f };
 @group(0) @binding(0) var<uniform> V0: V;
 @group(0) @binding(1) var<storage, read> img: array<vec4f>;
 @group(0) @binding(2) var<storage, read> aux: array<vec4f>;
 @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(f32((i << 1u) & 2u) * 2.0 - 1.0, f32(i & 2u) * 2.0 - 1.0, 0.0, 1.0); }
-fn roll(y: f32) -> f32 { let x = 0.42 * pow(max(y, 0.0) / 0.42, 1.2); let k = 0.74; if (x <= k) { return x; } let r = 1.0 - k; return k + r * (1.0 - exp(-(x - k) / r)); }
+fn curve(y: f32) -> f32 { let x = 0.42 * pow(max(y, 0.0) / 0.42, 1.2); let k = 0.74; if (x <= k) { return x; } let r = 1.0 - k; return k + r * (1.0 - exp(-(x - k) / r)); }
+/** (a sensor is full at some point: from here on, white is white) */
+const FULL = 1.7;
+fn roll(y: f32) -> f32 { return curve(y) / curve(FULL); }
 fn dither(p: vec2u) -> f32 { var x = (p.x * 0x9e3779b1u) ^ (p.y * 0x85ebca77u); x ^= x >> 15u; x *= 0x2c1b3c6du; x ^= x >> 12u; x *= 0x297a2d39u; x ^= x >> 15u; return f32(x) * 2.3283064365386963e-10 - 0.5; }
 /** What the camera makes of the light at a dot. */
 fn developed(at: vec2i) -> vec3f {
   let q = vec2u(clamp(at, vec2i(0), vec2i(V0.size) - 1)); let i = q.y * V0.size.x + q.x;
   let e = ((vec2f(q) + 0.5) / vec2f(V0.size) - 0.5) * vec2f(V0.size) / length(vec2f(V0.size)) * 2.0;
-  var c = max(img[i].rgb, vec3f(0.0)) / select(max(1.0, aux[i * 2u + 1u].w), 1.0, V0.filtered > 0.5) * (1.0 - V0.corner * dot(e, e)) * vec3f(1.015, 1.0, 0.968);
+  var c = max(img[i].rgb, vec3f(0.0)) / select(max(1.0, aux[i * 2u + 1u].w), 1.0, V0.filtered > 0.5) * (1.0 - V0.corner * dot(e, e)) * V0.balance.rgb;
   let top = max(max(c.r, c.g), max(c.b, 1e-6));
   let each = vec3f(roll(c.r), roll(c.g), roll(c.b)); let whole = c * roll(top) / top;
   c = clamp(mix(whole, each, 0.35), vec3f(0.0), vec3f(1.0));
@@ -133,6 +139,13 @@ fn grain(p: vec2i) -> vec3f {
   let q = vec2u(p + 7) + vec2u(u32(V0.seed) * 131u, u32(V0.seed) * 71u);
   return (vec3f(dither(q), dither(q + vec2u(50021u, 7u)), dither(q + vec2u(13u, 60013u))) + vec3f(dither(q + vec2u(9001u, 3001u)), dither(q + vec2u(4003u, 20011u)), dither(q + vec2u(31013u, 17u)))) * 2.4495;
 }
+const HALO = 0.3; const HALO_FROM = 0.02; const HALO_MOST = 0.05;
+const BLOTCH = 1.4; const BLOTCH_COLOUR = 1.35;  // steps of 255
+/** Soft spots of about so many dots (cell), spread 1. */
+fn spots(p: vec2f, cell: f32, salt: i32) -> vec3f {
+  let q = p / cell; let i = vec2i(floor(q)) + salt; let f = q - floor(q); let s = f * f * (3.0 - 2.0 * f);
+  return 1.346 * mix(mix(grain(i), grain(i + vec2i(1, 0)), s.x), mix(grain(i + vec2i(0, 1)), grain(i + vec2i(1, 1)), s.x), s.y);
+}
 @fragment fn fs(@builtin(position) p: vec4f) -> @location(0) vec4f {
   let q = min(vec2u(p.xy), V0.size - 1u); let at = vec2i(q);
   var s = developed(at);
@@ -147,6 +160,15 @@ fn grain(p: vec2i) -> vec3f {
     // (0.834: the 3 x 3 dots above add up to a spread of 1.2)
     let much = GRAIN * (0.45 + 0.55 * smoothstep(0.0, 0.18, y0)) * sqrt(max(0.0, 1.0 - y0)) * 0.834 / 255.0 * V0.sensor;
     s += much * (vec3f(g.x) + GRAIN_COLOUR * vec3f(g.y, -0.5 * (g.y + g.z), g.z));
+    // the same at the size the picture is looked at
+    let unit = f32(max(V0.size.x, V0.size.y)) / 3000.0; let far = max(1, i32(round(2.0 * unit)));
+    var round_ = 0.0; var wr = 0.0;
+    for (var y = -2; y <= 2; y++) { for (var x = -2; x <= 2; x++) { let w = exp(-f32(x * x + y * y) / 2.6); round_ += w * dot(developed(at + far * vec2i(x, y)), LUM); wr += w; } }
+    let step_ = y0 - round_ / wr;
+    s += sign(step_) * min(HALO * max(0.0, abs(step_) - HALO_FROM), HALO_MOST) * V0.sensor;
+    let light = spots(p.xy, 2.7 * unit, 911).x; let tone = 0.75 * spots(p.xy, 5.5 * unit, 3571).yz + 0.66 * spots(p.xy, 13.0 * unit, 7907).yz;
+    let bare = smoothstep(0.0, 0.05, y0) * 0.6 + 0.4; let more = V0.sensor * mix(1.0, 1.7, V0.night) / 255.0;
+    s += bare * more * (BLOTCH * exp(-y0 * y0 / 0.11) * vec3f(light) + BLOTCH_COLOUR * exp(-y0 * y0 / 0.25) * vec3f(tone.x, -0.35 * (tone.x + tone.y), tone.y));
   }
   return vec4f(s + dither(q) / 255.0, 1.0);
 }

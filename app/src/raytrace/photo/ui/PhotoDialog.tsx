@@ -11,7 +11,7 @@ import { LevelScope } from '../../../ui/level/LevelScope';
 import { Setting } from '../../../ui/level/Setting';
 import type { CardPose } from '../../../ui/pages/card3d/cardView';
 import { anglesOf } from '../camera';
-import { aboutTime, another, chooseAngle, choosePose, chooseQuality, chooseThings, giveUp, guessMs, leavePhoto, notYet, openPhoto, putAway, QUALITIES, stopAndKeep, takePhoto, usePhoto, type QualityId } from '../job';
+import { aboutTime, another, anotherShot, chooseAngle, choosePose, chooseQuality, chooseThings, giveUp, guessMs, leavePhoto, notYet, openPhoto, putAway, QUALITIES, stopAndKeep, takePhoto, usePhoto, type QualityId } from '../job';
 import './photo.css';
 
 /** As the page strip names them. */
@@ -36,7 +36,7 @@ function Picture(props: { px: PixelImage; label: string }) {
 async function toBlob(px: PixelImage, type: 'image/jpeg' | 'image/png'): Promise<Blob> {
   const c = new OffscreenCanvas(px.width, px.height);
   c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
-  return c.convertToBlob({ type, quality: 0.95 });
+  return c.convertToBlob({ type, quality: 0.93 }); // (as phones save theirs)
 }
 
 /** At 250 dots to the inch, which nobody sees any more. */
@@ -176,6 +176,18 @@ export default function PhotoDialog() {
                     ))}
                   </div>
                   <p className="pk-dlg-hint">{angle.about}.</p>
+                  {!angle.clean && (
+                    <div className="photo-shots">
+                      <Button size="sm" onClick={() => anotherShot()} disabled={phase !== 'ready'} title="The camera is held a little differently: nearer, more crooked, from higher up">
+                        Another shot
+                      </Button>
+                      {job.take > 0 && (
+                        <Button size="sm" variant="plain" onClick={() => anotherShot(-1)} disabled={phase !== 'ready'}>
+                          The one before
+                        </Button>
+                      )}
+                    </div>
+                  )}
                 </Setting>
                 <Setting level="simple">
                   <div className="pk-field-label pk-np-label">How good?</div>

@@ -1,0 +1,100 @@
+/**
+ * Nobody holds a camera twice in the same way. Every card has its own way of being photographed (from its id, so always the same one),
+ * and "Another shot" takes the next: a little crooked, off the middle, from higher up or lower down, nearer with a wider view as phones
+ * have, and a white that is a trace too warm or too cool. All of the card stays in the picture, and close up no word is cut off.
+ */
+import type { LightKind } from '../../model/types';
+import { hash32 } from '../../cut/scale';
+import type { V3 } from '../scene';
+import { aim, type PhotoAngle } from './camera';
+
+/** Which way of holding the camera (0 is the card's own), and where the words on the card are, mm: x0 y0 x1 y1. */
+export interface Take {
+  n: number;
+  words: readonly (readonly number[])[];
+}
+
+type Range = readonly [number, number];
+interface Hand {
+  /** Added to the angle's own turn, lean and crookedness, degrees. */
+  yaw: Range;
+  tilt: Range;
+  roll: Range;
+  view: Range;
+  margin: Range;
+}
+
+const HANDS: Record<string, Hand> = {
+  table: { yaw: [-12, 14], tilt: [-17, 13], roll: [-2.8, 5.2], view: [40, 60], margin: [0.04, 0.09] },
+  close: { yaw: [-8, 22], tilt: [-12, 3], roll: [-3, 5], view: [36, 52], margin: [0, 0] },
+  above: { yaw: [-9, 5], tilt: [0, 11], roll: [-3.5, 3.5], view: [36, 56], margin: [0.05, 0.11] },
+};
+const HANDS_STANDING: Record<string, Hand> = {
+  table: { yaw: [-11, 11], tilt: [-9, 6], roll: [-2, 3.6], view: [28, 42], margin: [0.06, 0.12] },
+  close: { yaw: [-6, 12], tilt: [-5, 4], roll: [-2, 3.5], view: [28, 38], margin: [0, 0] },
+  above: { yaw: [-10, 6], tilt: [-8, 6], roll: [-3, 3], view: [30, 44], margin: [0.06, 0.12] },
+};
+
+const hashed = (s: string): number => [...s].reduce((h, c) => hash32(h, c.charCodeAt(0)), 7);
+const mix = ([a, b]: Range, t: number): number => a + (b - a) * t;
+/** Numbers 0..1 of one shot. The next shot of the same card is always clearly another one (golden steps), never nearly the same. */
+function dice(seed: number, take: number): (k: number) => number {
+  return (k) => (hash32(seed, k) / 4294967296 + take * [0.618034, 0.754878, 0.56984, 0.819173, 0.671044][k % 5]) % 1;
+}
+
+/** Air round a word, mm: cut letters stand out a little from where they were typed. */
+const AIR = 3;
+/** No word is cut by the edge of the picture: each is in it, or not at all. */
+export function keepsWords(a: PhotoAngle, w: number, h: number, aspect: number, words: Take['words'], lightX = -1): boolean {
+  const c = aim(a, w, h, 0.3, aspect, lightX), dot = (x: V3, y: V3): number => x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
+  return words.every((b) => {
+    const [x0, y0, x1, y1] = b.map((v, i) => v + (i < 2 ? -AIR : AIR));
+    let inside = 0, n = 0;
+    for (let i = 0; i <= 8; i++) for (let j = 0; j <= 2; j++, n++) {
+      const d: V3 = [x0 + ((x1 - x0) * i) / 8 - c.eye[0], y0 + ((y1 - y0) * j) / 2 - c.eye[1], 0.3 - c.eye[2]], f = dot(d, c.forward);
+      if (f > 0 && Math.abs(dot(d, c.right) / f / dot(c.right, c.right)) < 0.98 && Math.abs(dot(d, c.down) / f / dot(c.down, c.down)) < 0.98) inside++;
+    }
+    return inside === 0 || inside === n;
+  });
+}
+
+/** Shot number `take` (0, 1, 2…) of a card from an angle. `card`: its size in mm and its words; without words when it is folded up. */
+export function casual(a: PhotoAngle, id: string, take: number, card: { w: number; h: number; aspect: number; words?: Take['words']; lightX?: number; standing?: boolean }): PhotoAngle {
+  const hand = (card.standing ? HANDS_STANDING : HANDS)[a.id];
+  if (!hand || a.clean) return a;
+  const seed = hash32(hashed(id), hashed(a.id)), held = (n: number): PhotoAngle => {
+    const u = dice(seed, n);
+    return {
+      ...a, yaw: a.yaw + mix(hand.yaw, u(0)), tilt: Math.max(0, a.tilt + mix(hand.tilt, u(1))), roll: a.roll + mix(hand.roll, u(2)), view: mix(hand.view, u(3)), margin: mix(hand.margin, u(4)),
+      off: a.at ? undefined : [2 * u(5) - 1, 2 * u(6) - 1], at: a.at && [mix([0.34, 0.66], u(5)), mix([0.34, 0.7], u(6))], span: a.at && mix([0.68, 0.95], u(7)),
+      bright: a.bright * mix([0.965, 1.02], u(8)), white: [2 * u(9) - 1, 2 * u(10) - 1],
+    };
+  };
+  const words = card.words ?? [];
+  if (!a.at || !words.length) return held(take);
+  // close up: of a few ways to hold it, the first that cuts no word; none does: step back until all words are in
+  const fine = (x: PhotoAngle): boolean => keepsWords(x, card.w, card.h, card.aspect, words, card.lightX);
+  for (let k = 0; k < 40; k++) {
+    const x = held(take + 1000 * k);
+    if (fine(x)) return x;
+  }
+  const x = held(take), y0 = Math.min(...words.map((q) => q[1])), y1 = Math.max(...words.map((q) => q[3]));
+  for (let span = 1; span < 1.7; span += 0.1) for (const y of [(y0 + y1) / 2 / card.h, 0.5]) {
+    const back = { ...x, at: [0.5, y] as [number, number], span };
+    if (fine(back)) return back;
+  }
+  return x;
+}
+
+/** How little light the phone has to work with: grain. */
+const DARK: Partial<Record<LightKind | 'flash', number>> = { window: 0.12, lamp: 0.65, fairy: 0.8, fire: 0.85, candle: 1 };
+export const nightOf = (kind?: LightKind | 'flash'): number => (kind && DARK[kind]) ?? 0;
+
+/**
+ * What the camera takes for white, rgb. In photos of white paper by day red is 2 below to 10 above green, blue 15 below to 5 above; never
+ * just right. By lamp light it is only ever too warm: that stays as it is.
+ */
+export function whiteOf(a: Pick<PhotoAngle, 'white'>, night: number): V3 {
+  const [warm, green] = a.white ?? [0, 0], w = warm * (1 - 0.6 * night), g = green * (1 - 0.5 * night);
+  return [1.015 * (1 + 0.02 * w - 0.004 * g), 1 + 0.009 * g, 0.968 * (1 - 0.055 * w)];
+}

@@ -18,6 +18,8 @@ export interface PhotoAngle {
   view: number;
   /** Table round the card, as a share of the picture. */
   margin: number;
+  /** How far the card is off the middle, -1..1 of that margin across and down (casual.ts). */
+  off?: [number, number];
   /** The point of the card in the middle of the picture, 0..1 across and down; none = all of the card shows. */
   at?: [number, number];
   /** How much of the card's width shows, with `at`. */
@@ -26,15 +28,17 @@ export interface PhotoAngle {
   bright: number;
   /** The blur at the card's far corner, as a share of the picture's long side. */
   blur: number;
+  /** What the camera takes for white: too warm (+) or too cool, and too green (+), -1..1 (casual.ts). */
+  white?: [number, number];
   /** No traces of a camera at all: neither grain nor its sharpening. */
   clean?: boolean;
 }
 
 /** The first one is what you get without choosing. */
 export const ANGLES: readonly PhotoAngle[] = [
-  { id: 'table', name: 'On the table', about: 'The whole card, seen from your chair', yaw: -3, tilt: 36, roll: -1.2, view: 42, margin: 0.09, bright: 0.93, blur: 0.0003 },
+  { id: 'table', name: 'On the table', about: 'The whole card, seen from your chair', yaw: -3, tilt: 36, roll: -1.2, view: 42, margin: 0.09, bright: 0.93, blur: 0.0008 },
   { id: 'close', name: 'Close up', about: 'Near the paper, the back a little soft', yaw: -12, tilt: 52, roll: -1, view: 36, margin: 0, at: [0.5, 0.62], span: 0.85, bright: 0.92, blur: 0.0035 },
-  { id: 'above', name: 'From above', about: 'Straight down, with some table round it', yaw: 4, tilt: 3, roll: 0, view: 34, margin: 0.12, bright: 0.94, blur: 0.0003 },
+  { id: 'above', name: 'From above', about: 'Straight down, with some table round it', yaw: 4, tilt: 3, roll: 0, view: 34, margin: 0.12, bright: 0.94, blur: 0.0004 },
   { id: 'card', name: 'Only the card', about: 'Straight down to its edges, for printing', yaw: 0, tilt: 0, roll: 0, view: 14, margin: 0, bright: 0.95, blur: 0, clean: true },
 ];
 
@@ -88,6 +92,7 @@ export function aim(a: PhotoAngle, w: number, h: number, z: number, aspect: numb
   const corners = body?.points ?? [[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]): V3 => [x, y, z]);
   let at: V3 = body ? body.face : [w * (a.at?.[0] ?? 0.5), h * (a.at?.[1] ?? 0.5), z], dist = a.at ? ((body?.wide ?? w) * (a.span ?? 1)) / (2 * hx) : (w + h) / long;
   // all four corners in the picture, as much table on both sides: a few rounds of looking and stepping
+  const off = (a.off ?? [0, 0]).map((v) => v * Math.max(0, 2 * a.margin - 0.04)); // (never nearer to the edge than 2 % of the picture)
   for (let i = 0; i < 24 && !a.at; i++) {
     const eye = add(at, out, dist);
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -95,7 +100,7 @@ export function aim(a: PhotoAngle, w: number, h: number, z: number, aspect: numb
       const p = add(c, eye, -1), f = dot(p, forward), x = dot(p, right) / f / hx, y = dot(p, down) / f / hy;
       x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
     }
-    const move = add(mul(right, ((x0 + x1) * hx * dist) / 2), down, ((y0 + y1) * hy * dist) / 2);
+    const move = add(mul(right, ((x0 + x1 - 2 * off[0]) * hx * dist) / 2), down, ((y0 + y1 - 2 * off[1]) * hy * dist) / 2);
     at = add(add(at, move), out, -move[2] / out[2]); // (stay in the plane of the card)
     dist *= Math.max(x1 - x0, y1 - y0) / 2 / (1 - 2 * a.margin);
   }

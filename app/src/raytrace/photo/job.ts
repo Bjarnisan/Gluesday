@@ -11,7 +11,9 @@ import { workSurfaceForCanvas, type WorkSurface } from '../../render/workSurface
 import { useStore } from '../../state/store';
 import { thetaNow, useCardView, type CardPose } from '../../ui/pages/card3d/cardView';
 import { nominalTarget } from '../../ui/pages/card3d/folded';
+import { layerWorldBox } from '../../ui/viewport/geometry';
 import { ANGLES, anglesOf, shotSize, type CardShot, type PhotoAngle } from './camera';
+import { casual } from './casual';
 import type { PhotoStudio } from './session';
 
 export type QualityId = 'quick' | 'good' | 'best';
@@ -46,6 +48,8 @@ export interface PhotoJob {
   quality: QualityId;
   /** "Things on the table" (things/): off unless asked for. */
   things: boolean;
+  /** "Another shot": how the camera is held this time (casual.ts), 0 is the card's own way. */
+  take: number;
   /** Small pictures of the ready angles, as they come. */
   previews: Record<string, PixelImage>;
   /** What stands in for them until then: the card as the program draws it, seen from there (sketch.ts). */
@@ -59,7 +63,7 @@ export interface PhotoJob {
   speed: number | null;
 }
 
-export const usePhoto = create<PhotoJob>(() => ({ phase: 'closed', angle: ANGLES[0].id, shot: null, quality: 'good', things: false, previews: {}, sketches: {}, picture: null, progress: { share: 0, leftMs: null }, note: null, speed: null }));
+export const usePhoto = create<PhotoJob>(() => ({ phase: 'closed', angle: ANGLES[0].id, shot: null, quality: 'good', things: false, take: 0, previews: {}, sketches: {}, picture: null, progress: { share: 0, leftMs: null }, note: null, speed: null }));
 const set = usePhoto.setState, get = usePhoto.getState;
 
 let card: Project | null = null;
@@ -77,6 +81,11 @@ const message = (e: unknown): string => (e instanceof Error ? e.message : String
 /** The mat this card lies on in the straight-down view (ui/viewport/workSurfaceView.ts). */
 const deskOf = (p: Project): WorkSurface => workSurfaceForCanvas(p.canvas, p.desk?.left ? 'left' : 'right', useStore.getState().ui.theme);
 const sizeOf = (p: Project, a: PhotoAngle, long: number): { width: number; height: number } => pictureSize(a, ...shotSize(p, get().shot), long);
+/** Where the words on the card are, mm. */
+export const wordsOn = (p: Project): number[][] => p.layers.filter((l) => l.kind === 'text' && l.visible).flatMap((l) => {
+  const b = layerWorldBox(p, l), mm = 25.4 / p.canvas.dpi;
+  return b ? [[b.x0 * mm, b.y0 * mm, b.x1 * mm, b.y1 * mm]] : [];
+});
 /** The ready angles for this card, the chosen one first. */
 const angles = (): PhotoAngle[] => [...anglesOf(get().shot)].sort((x, y) => Number(y.id === get().angle) - Number(x.id === get().angle));
 
@@ -119,7 +128,7 @@ export async function openPhoto(project: Project): Promise<void> {
   } catch {
     /* storage blocked: the first ones */
   }
-  set({ shot: shotNow(project) });
+  set({ shot: shotNow(project), take: 0 });
   await layOut(project);
 }
 
@@ -153,10 +162,10 @@ async function sketchAll(p: Project): Promise<void> {
   // (a card that is not one sheet lying there: the frame says that it is being folded up)
   if (get().shot) return;
   try {
-    const { flatCard, sketch } = await import('./sketch'), flat = await flatCard(p, 700);
+    const { flatCard, sketch, lightFrom } = await import('./sketch'), flat = await flatCard(p, 700), { take } = get(), [w, h] = shotSize(p, null), words = wordsOn(p), lightX = lightFrom(p)[0];
     for (const a of angles()) {
-      if (card !== p) return;
-      const px = sketch(p, flat, a, sizeOf(p, a, PREVIEW.long), deskOf(p).mat);
+      if (card !== p || get().take !== take) return;
+      const size = sizeOf(p, a, PREVIEW.long), px = sketch(p, flat, casual(a, p.id, take, { w, h, aspect: size.width / size.height, words, lightX }), size, deskOf(p).mat);
       set((o) => ({ sketches: { ...o.sketches, [a.id]: px } }));
       await new Promise((res) => setTimeout(res, 0));
     }
@@ -200,8 +209,8 @@ async function lookAround(): Promise<void> {
       for (const a of angles()) {
         if (get().previews[a.id]) continue;
         const size = sizeOf(p, a, PREVIEW.long);
-        const things = get().things, px = await s.take(a, { ...size, samples: PREVIEW.samples, things }, { signal, progress: measure });
-        if (things !== get().things) return;
+        const { things, take } = get(), px = await s.take(a, { ...size, samples: PREVIEW.samples, things, take: { n: take, words: wordsOn(p) } }, { signal, progress: measure });
+        if (things !== get().things || take !== get().take) return;
         set((o) => ({ previews: { ...o.previews, [a.id]: px } }));
       }
     });
@@ -234,6 +243,14 @@ export function choosePose(pose: CardPose): void {
   if (get().phase === 'ready') void lookAround();
 }
 
+/** "Another shot": the camera is held differently, from everywhere (or as it was before). */
+export function anotherShot(step: 1 | -1 = 1): void {
+  if (get().phase !== 'ready' || !card) return;
+  set({ take: Math.max(0, get().take + step), previews: {}, sketches: {} });
+  void sketchAll(card);
+  void lookAround();
+}
+
 export function chooseQuality(quality: QualityId): void {
   set({ quality });
   remember();
@@ -257,7 +274,7 @@ export async function takePhoto(): Promise<void> {
   const awake = await (navigator as { wakeLock?: { request(k: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock?.request('screen').catch(() => null);
   try {
     await only(async (signal) => {
-      const picture = await s.take(angle, { ...size, samples: q.samples, things: get().things }, {
+      const picture = await s.take(angle, { ...size, samples: q.samples, things: get().things, take: { n: get().take, words: wordsOn(p) } }, {
         signal,
         enough: () => enough,
         progress: (o) => {

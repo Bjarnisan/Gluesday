@@ -6,6 +6,7 @@ import { computeLight } from '../../../render/light';
 import { luminance, type RtCamera, type RtScene, type V3 } from '../../scene';
 import { PARAMS_BYTES, traceWgsl } from '../../shaders';
 import { aim, ANGLES } from '../camera';
+import { casual, keepsWords, nightOf, whiteOf } from '../casual';
 import { aboutTime, guessMs, pictureSize } from '../job';
 import { aliasTable, FALL_OFF, FALL_OFF_OTHER, fallOff, flatOf, glow, keptWarmth, lowered, makeSky, placeLamps, ROOM_SHARE, SHAPE, SKY_CELLS, skyFlat } from '../light';
 import { footprint, layTable, tiles, type Patch } from '../table';
@@ -66,6 +67,47 @@ describe('the camera', () => {
     expect(rt.meshes.map((m) => m.material)).toEqual([0, 1]);
     expect(r).toBeGreaterThan(105);
     expect(r).toBeLessThan(900);
+  });
+});
+
+describe('held by hand', () => {
+  const shots = (a: (typeof ANGLES)[number], w: number, h: number, id: string, words?: number[][]) =>
+    Array.from({ length: 12 }, (_, n) => casual(a, id, n, { w, h, aspect: w > h ? 4 / 3 : 3 / 4, words }));
+  it('every shot shows all of the card, off the middle and crooked, never two alike', () => {
+    for (const [w, h] of [[127, 178], [210, 148], [105, 297]]) for (const a of ANGLES.filter((x) => !x.at && !x.clean)) for (const id of ['a', 'b7', 'card-3']) {
+      const all = shots(a, w, h, id);
+      for (const s of all) {
+        const c = aim(s, w, h, 0.3, w > h ? 4 / 3 : 3 / 4), at = [[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]) => seen(c, [x, y, 0.3])).flat().map(Math.abs);
+        expect(Math.max(...at)).toBeLessThan(0.985);
+        expect(s.tilt).toBeLessThan(55);
+      }
+      for (let i = 1; i < all.length; i++) expect(Math.abs(all[i].yaw - all[i - 1].yaw) + Math.abs(all[i].tilt - all[i - 1].tilt)).toBeGreaterThan(4);
+    }
+  });
+  it('the same card and number is the same shot, another card another one', () => {
+    expect(shots(ANGLES[0], 127, 178, 'x')).toEqual(shots(ANGLES[0], 127, 178, 'x'));
+    expect(shots(ANGLES[0], 127, 178, 'x')[0]).not.toEqual(shots(ANGLES[0], 127, 178, 'y')[0]);
+  });
+  it('close up cuts no word off', () => {
+    const close = ANGLES.find((a) => a.at)!;
+    for (const words of [[[12, 149, 115, 161]], [[8, 10, 119, 30], [20, 150, 100, 165]], [[10, 60, 117, 110]]]) for (const s of shots(close, 127, 178, 'words', words)) {
+      expect(keepsWords(s, 127, 178, 0.75, words)).toBe(true);
+    }
+  });
+  it('"Only the card" is held by nobody', () => {
+    const a = ANGLES.find((x) => x.clean)!;
+    expect(casual(a, 'x', 3, { w: 127, h: 178, aspect: 0.7 })).toBe(a);
+  });
+  it('white is never far off, and lamp light stays warm', () => {
+    for (const w of [-1, 0, 1]) for (const g of [-1, 0, 1]) for (const night of [0, 1]) {
+      const [r, gg, b] = whiteOf({ white: [w, g] }, night);
+      expect(r / gg).toBeGreaterThan(0.98);
+      expect(r / gg).toBeLessThan(1.05);
+      expect(b / gg).toBeGreaterThan(0.89);
+      expect(b / gg).toBeLessThan(night ? 1.01 : 1.04);
+    }
+    expect(nightOf('candle')).toBeGreaterThan(nightOf('window'));
+    expect(nightOf(undefined)).toBe(0);
   });
 });
 

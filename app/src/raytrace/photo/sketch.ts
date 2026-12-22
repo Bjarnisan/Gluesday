@@ -23,10 +23,16 @@ export async function flatCard(p: Project, long: number): Promise<PixelImage> {
   return { width: b.width, height: b.height, data: new Uint8Array(x.getImageData(0, 0, b.width, b.height).data.buffer) };
 }
 
+/** Which way the light comes from, as in the photo. */
+export function lightFrom(p: Project): readonly number[] {
+  const mm = 25.4 / p.canvas.dpi;
+  return placeLamps(computeLight(p, { cardThickMm: 0.3 }).rig!, [(p.canvas.widthPx * mm) / 2, (p.canvas.heightPx * mm) / 2, 0.3]).key?.dir ?? [-0.6, -0.4, 0.7];
+}
+
 /** `card` seen from `angle`, in a picture of w x h pixels. */
 export function sketch(p: Project, card: PixelImage, angle: PhotoAngle, size: { width: number; height: number }, mat: WorkMat): PixelImage {
   const { width: W, height: H } = size, mm = 25.4 / p.canvas.dpi, w = p.canvas.widthPx * mm, h = p.canvas.heightPx * mm;
-  const key = placeLamps(computeLight(p, { cardThickMm: 0.3 }).rig!, [w / 2, h / 2, 0.3]).key?.dir ?? [-0.6, -0.4, 0.7];
+  const key = lightFrom(p);
   const { eye, forward: f, right: r, down: d } = aim(angle, w, h, 0.3, W / H, key[0]);
   const table = hexToRgb(TABLE[p.background.surface] ?? TABLE.wood).map((v) => v * 255), out = new Uint8Array(W * H * 4);
   const green = p.background.surface === 'cutting-mat' ? mat.colour.map((v) => v * 255) : null;
