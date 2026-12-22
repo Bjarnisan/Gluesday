@@ -5,6 +5,8 @@ import { Rng } from '../../util/random';
 import { getPaperType } from '../../model/papers';
 import type { PaperTypeId } from '../../model/types';
 import { rasterizePiece, TORN_LINE_BIAS } from '../../build/rasterize';
+import { burnPieces } from '../../build/burnPiece';
+import { emptyGrid, encodeBurn } from '../../model/burn';
 import { cutPiece } from '..';
 import { TORN, tornCut } from '../torn';
 import { BAND_WIDTH_SHARE, coreGap, fibreSkips, raggedness, tornKinds, WIDE_MAX_MM, type CoreGapInput } from '../tornLine';
@@ -176,6 +178,42 @@ describe('the second line of a tear', () => {
     const stroke = { widthMm: () => 4.5, coreMm: 0.6 };
     expect(Math.max(...gapOf({ ...stroke, wide }))).toBeLessThanOrEqual(1.5 * BAND_WIDTH_SHARE * 4.5 + 1e-9);
     expect(mean(gapOf({ ...stroke, wide })) - mean(gapOf(stroke))).toBeLessThan(0.12); // mm
+  });
+
+  it('a wide band runs out where the back skin takes over, and is not chopped off', () => {
+    const n = 6000, ds = 0.05, pulls = Array.from({ length: 20 }, (_, i) => i * 300);
+    let steepest = 0, swaps = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const a = tornKinds(seed * 7919, n, ds, pulls), b = tornKinds(seed * 7919, n, ds, pulls, 5);
+      expect(b.back).toEqual(a.back); // the same stretches as ever
+      for (let i = 0; i < n; i++) {
+        if (b.back[i]) continue;
+        if (b.back[(i + 1) % n]) { swaps++; expect(b.open[i]).toBeLessThan(0.02); }
+        steepest = Math.max(steepest, Math.abs(b.open[(i + 1) % n] - b.open[i]) / ds);
+      }
+    }
+    expect(swaps).toBeGreaterThan(20);
+    expect(steepest).toBeLessThan(1.5 / 3 + 0.01); // per mm (0.9 with the short one): at least 3 mm to close
+  });
+
+  it('fire takes the strip where it burns, and leaves it alone everywhere else', () => {
+    const src = { ...treeSource(40, lookFor('torn', 0.5)), seed: 5 };
+    src.look = { ...src.look, paper: { ...src.look.paper, type: 'printer', printMode: 'inkjet' } };
+    const p = rasterizePiece(src, cutPiece(src, MM), MM);
+    // a hole over the lower right quarter of the piece (cells of 1 mm)
+    const w = Math.ceil(p.width / MM), h = Math.ceil(p.height / MM), g = emptyGrid(p.x, p.y, MM, w, h), far = 6;
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (i > w / 2 && j > h / 2) g.gone[j * w + i] = g.scorch[j * w + i] = 255;
+    const [b] = burnPieces([p], { map: encodeBurn(g), buildScale: 1, pxPerMm: MM, tag: 'x' });
+    expect(b.paper.coreColor).toBe(p.paper.coreColor); // (it went to char, and with it the strip all the way round)
+    let kept = 0, near = 0;
+    for (let y = 0; y < p.height; y++) for (let x = 0; x < p.width; x++) {
+      const q = 4 * (y * p.width + x), i = x / MM - w / 2, j = y / MM - h / 2;
+      if (p.fields[q] <= 0 || p.fields[q + 1] + TORN_LINE_BIAS > -1) continue; // (not in the strip)
+      if (i < -far || j < -far) { kept++; expect(b.fields[q + 1]).toBe(p.fields[q + 1]); }
+      else if (i > 2 && j > 2) { near++; expect(b.fields[q + 1]).toBe(-1); }
+    }
+    expect(kept).toBeGreaterThan(500);
+    expect(near).toBeGreaterThan(100);
   });
 
   it('a barb the hand made keeps its print: the band is made to fit it', () => {

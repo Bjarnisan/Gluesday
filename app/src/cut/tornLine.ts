@@ -57,14 +57,16 @@ export const BACK_SHARE = 1 / 3;
 const BACK_CYCLE_MM = 95;
 /** The two skins meet where front and back swap: the gap closes over this distance (mm) on either side. */
 const SWAP_MM = 1.7;
+/** With `wide`: a wide band runs out over this much instead (mm, times 0.6 to 1.6): closed in SWAP_MM it looked chopped off. */
+const WIDE_SWAP_MM = 5;
 
 /**
  * Which skin is missing along the ring (owner 22 Dec: "it shouldn't always be front side ripping off. Sometimes it's the back
  * side"). `back` 1 = the front skin runs to the outline and the back is gone: print to the very edge, a thinner strip.
  * Long stretches of one kind that swap where the hand takes a new grip (the nearest pull boundary); `open` falls to 0 at each swap;
- * `swapMm` is the distance along the tear to the nearest one (at most 3 mm).
+ * `swapMm` is the distance along the tear to the nearest one (at most 3 mm). `taperMm`: how far the pale band takes to close.
  */
-export function tornKinds(seed: number, n: number, ds: number, pulls: readonly number[]): { back: Uint8Array; open: Float64Array; swapMm: Float64Array } {
+export function tornKinds(seed: number, n: number, ds: number, pulls: readonly number[], taperMm = SWAP_MM): { back: Uint8Array; open: Float64Array; swapMm: Float64Array } {
   const back = new Uint8Array(n), open = new Float64Array(n).fill(1), swapMm = new Float64Array(n).fill(3);
   const r = mulberry32((seed ^ 0x6a09e667) >>> 0);
   const L = n * ds;
@@ -91,8 +93,11 @@ export function tornKinds(seed: number, n: number, ds: number, pulls: readonly n
     for (let i = 0; i < k; i++) back[(a + i) % n] = 1;
     const w = Math.ceil(3 / ds);
     for (const c of [a, a + k]) {
-      for (let i = -w; i <= w; i++) {
-        const x = Math.min(1, Math.abs(i * ds) / SWAP_MM), z = (((c + i) % n) + n) % n;
+      // (not from r: the kinds must fall the same with and without a longer taper)
+      const taper = taperMm > SWAP_MM ? taperMm * (0.6 + mulberry32((seed ^ (0x51ed270b + c)) >>> 0)()) : SWAP_MM;
+      const far = Math.min(n >> 1, Math.max(w, Math.ceil(taper / ds)));
+      for (let i = -far; i <= far; i++) {
+        const z = (((c + i) % n) + n) % n, x = Math.min(1, Math.abs(i * ds) / (back[z] ? SWAP_MM : taper));
         open[z] = Math.min(open[z], x * x * (3 - 2 * x));
         swapMm[z] = Math.min(swapMm[z], Math.abs(i * ds));
       }
@@ -164,7 +169,7 @@ export function coreGap(o: CoreGapInput): CoreGap {
   const W = Math.max(1, o.wide ?? 1), k = Math.min(1, W - 1), mix = (a: number, b: number) => a + (b - a) * k;
   const gap = new Float64Array(n), tongue = new Float64Array(n);
   if (!(c > 0) || n < 8) return { gap, tongue, back: new Uint8Array(n), swapMm: new Float64Array(n).fill(3) };
-  const { back, open, swapMm } = tornKinds(o.seed, n, ds, o.pulls);
+  const { back, open, swapMm } = tornKinds(o.seed, n, ds, o.pulls, mix(SWAP_MM, WIDE_SWAP_MM));
   const L = n * ds;
   const r = mulberry32((o.seed ^ 0x5f356495) >>> 0);
   const gauss = () => Math.sqrt(-2 * Math.log(1 - r() * 0.999999)) * Math.cos(2 * Math.PI * r());
