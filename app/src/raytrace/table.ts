@@ -27,7 +27,8 @@ out vec4 o;
 uniform vec4 u_rect;   // the part painted: x, y, width, height, canvas mm
 uniform vec4 u_turn;   // how the card lies on the table (tablePlace.ts)
 uniform vec2 u_mid;
-uniform float u_pix;   // mm per texel
+uniform vec4 u_pix;    // mm per texel of the inner, middle and outer square; w: of this one
+uniform vec2 u_half;   // half the side of the inner and the middle one
 uniform int u_kind;
 uniform int u_what;    // 0 colour, 1 skin (skin.ts skinTexel)
 ${COLOR}
@@ -37,7 +38,10 @@ ${SURFACES}
 void main() {
   mat2 turn = mat2(u_turn.x, u_turn.y, -u_turn.y, u_turn.x);
   vec3 alb; vec2 grad; float gloss, rough;
-  surface(u_kind, turn * (u_rect.xy + v_uv * u_rect.zw - u_mid) + u_mid + u_turn.zw, u_pix, alb, grad, gloss, rough);
+  vec2 at = u_rect.xy + v_uv * u_rect.zw - u_mid;
+  // (what is too fine to see is left out, more of it further away: the same on both sides of the edge of a square, or the edge shows)
+  float r = length(at), fine = mix(mix(u_pix.x, u_pix.y, smoothstep(0.5, 1.0, r / u_half.x)), u_pix.z, smoothstep(0.55, 1.0, r / u_half.y));
+  surface(u_kind, turn * at + u_mid + u_turn.zw, max(fine, u_pix.w), alb, grad, gloss, rough);
   if (u_what == 0) { o = vec4(toSrgb(alb), 1.0); return; }
   vec2 n = -(grad * turn) / sqrt(1.0 + dot(grad, grad));
   o = vec4(toSrgb(vec3(${FLAT.toFixed(6)} * (1.0 + 0.98 * clamp(n, -1.0, 1.0)), 0.5 * min(1.0, gloss))), rough * rough);
@@ -88,6 +92,7 @@ const RINGS = (long: number): { half: number; px: number }[] => [{ half: FADE_MM
 export function paintTilted(kit: GLKit, noise: WebGLTexture, project: Project): Tilted {
   const { gl } = kit, dpmm = project.canvas.dpi / 25.4, w = project.canvas.widthPx / dpmm, h = project.canvas.heightPx / dpmm;
   const { turn } = tablePlacement(project.id, w, h), kind = SURFACE_KIND[project.background.surface] ?? 1;
+  const rings = RINGS(Math.max(w, h)), [outer, middle, inner] = rings.map((r) => (2 * r.half) / r.px);
   const paint = (rect: DeskRect, px: number, what: number): RtTexture => {
     const t = kit.target(px, px, [{ internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE }]);
     t.bind();
@@ -95,12 +100,12 @@ export function paintTilted(kit: GLKit, noise: WebGLTexture, project: Project): 
     gl.colorMask(true, true, true, true);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
     kit.program(...TABLE_PROGRAM).use().tex('u_noise', noise)
-      .f('u_rect', ...rect).f('u_turn', ...turn).f('u_mid', w / 2, h / 2).f('u_pix', rect[2] / px).i('u_kind', kind).i('u_what', what);
+      .f('u_rect', ...rect).f('u_turn', ...turn).f('u_mid', w / 2, h / 2).f('u_pix', inner, middle, outer, rect[2] / px).f('u_half', rings[2].half, rings[1].half).i('u_kind', kind).i('u_what', what);
     kit.drawQuad();
     return pixels(gl, t, false);
   };
   // (inside each other, a hair apart)
-  return { parts: RINGS(Math.max(w, h)).map(({ half, px }, i): Part => {
+  return { parts: rings.map(({ half, px }, i): Part => {
     const rect: DeskRect = [w / 2 - half, h / 2 - half, 2 * half, 2 * half];
     return { rect, z: -0.11 + 0.03 * i, colour: paint(rect, px, 0), skin: paint(rect, px, 1) };
   }) };

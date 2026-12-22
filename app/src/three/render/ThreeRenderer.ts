@@ -579,7 +579,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     c.position.set(target.x + dist * Math.sin(tilt) * Math.sin(yaw), target.y - dist * Math.sin(tilt) * Math.cos(yaw), target.z + dist * Math.cos(tilt));
     c.up.set(-Math.sin(yaw), Math.cos(yaw), 0);
     if (tilt > 0.02) c.up.set(0, 0, 1);
-    c.near = Math.max(2, dist - diag);
+    // (from low down the table at the lower edge of the picture is much nearer than the card)
+    c.near = Math.max(2, Math.min(dist - diag, 0.1 * dist));
     c.far = dist + 6 * diag;
     c.lookAt(target);
     c.updateMatrixWorld();
