@@ -1,25 +1,44 @@
 /**
- * How a clear sticker film touches the paper under it (GLU-128; owner review 22 Dec 2026). The adhesive wets out the high
- * points of the sheet: there the film is clear and the paper's colour looks deeper. Over the valleys a thin film of air
- * scatters light, so the film looks milky and paler. Pressing harder reaches further down. Where the film bridges a step
- * (the edge of a piece under it) a pale air line stays.
+ * How a clear adhesive film (a clear sticker; clear tape can use the same) touches what is under it (GLU-128; owner reviews
+ * 22 Dec 2026). The adhesive wets out the high points of the sheet: there the film is clear and the paper's colour looks
+ * deeper. Over the valleys a thin film of air scatters light, so the film looks milky and paler.
  *
- * The height is the card sheet's own: the same two taps of u_paperTex with the card paper's amplitudes, offset and grain as
- * the card draw (PAPER_SURFACE paperSurf), so the clear spots sit on the bumps one sees. Over another piece the height is
- * the card's, not that piece's (same statistics).
+ *   - rubbing it down follows finger strokes; the better the maker (skill ladder, 0 Daycare .. 1 God-like) the more of
+ *     the film is reached and the harder. God-like leaves only the deepest hollows, Weekend crafter is the middle look
+ *   - Kindergarten and Daycare leave unstuck pockets (middle, one edge, elsewhere): cloudy, soft edged, slightly raised so
+ *     the lamp catches them; Daycare more and larger, one of them creased
+ *   - where the film crosses the edge of a piece under it, it drapes over the step: a thin raised line with a highlight and
+ *     a small shade, sharper the thinner the film and stronger the thicker the piece, and a strip of trapped air along the
+ *     low side, narrower the better the maker
+ *
+ * Everything is placed by the seed and measured from the film's centre, so a level only changes how much, never where.
+ * The paper height is the card sheet's own: the same two taps of u_paperTex with the card paper's amplitudes, offset and
+ * grain as the card draw (PAPER_SURFACE paperSurf). Over another piece the mottle is the card's (same statistics).
  */
 import { getPaperSurface, getPaperType } from '../model/papers';
 import type { PaperParams } from '../model/types';
 import type { Program } from '../render/glkit';
 
-/** Needs PAPER_UNIFORMS (u_paperTex, u_paperTex2) before it, and u_pxPerMm, u_scale, u_hread, u_targetSize. */
+/** Needs PAPER_UNIFORMS and LIGHT_UNIFORMS (u_paperTex, u_paperTex2, u_L) before it, and u_pxPerMm, u_scale, u_hread, u_targetSize. */
 export const FILM_CONTACT = /* glsl */ `
 uniform vec4 u_filmU;   // the sheet under: seed offset (mm), fibre scale, roughness 0 (smooth) .. 1
 uniform vec4 u_filmH;   // its height amplitudes (mm)
-uniform vec3 u_filmG;   // its grain direction, and how hard the sticker was rubbed down 0..1
-/** x: film strength where there is no ink (0 clear .. 1 white vinyl), y: how much deeper the colour below looks. */
-vec2 filmContact(vec2 canvasMm, float pixMm) {
-  vec2 v = canvasMm + u_filmU.xy;
+uniform vec4 u_filmG;   // its grain direction, the maker's skill 0..1, the film's thickness (mm)
+uniform vec4 u_filmS;   // the film's centre and half size (canvas mm)
+uniform float u_filmK;  // its seed, 0..1
+/** Height under this pixel, offset by d canvas mm. */
+float filmH(vec2 d) {
+  vec4 s = textureLod(u_hread, (gl_FragCoord.xy + d * u_pxPerMm * u_scale) / u_targetSize, 0.0);
+  return s.r / max(s.a, 1e-3);
+}
+vec4 filmRand(float i) { return fract(sin(vec4(1.0, 2.0, 3.0, 4.0) * (i * 17.31 + u_filmK * 43.7)) * 437.585); }
+/**
+ * x: film strength where there is no ink (0 clear .. 1 white), y: how much deeper the colour below looks,
+ * z: light the film's relief catches (added), w: its shade (darkens). z and w lie over ink too.
+ */
+vec4 filmContact(vec2 p, float pixMm) {
+  float s = u_filmG.z;
+  vec2 v = p + u_filmU.xy;
   vec2 q = vec2(dot(v, u_filmG.xy), dot(v, vec2(-u_filmG.y, u_filmG.x)));
   float tile = u_filmU.z * 48.0;
   float tile2 = tile * 0.77;
@@ -29,21 +48,90 @@ vec2 filmContact(vec2 canvasMm, float pixMm) {
   // the sheet's uneven formation (a few mm) lifts whole patches into contact: this is what reads at normal size
   float floc = textureGrad(u_paperTex2, q / 34.0, vec2(pixMm / 34.0, 0.0), vec2(0.0, pixMm / 34.0)).r;
   float n = h / max(0.2 * (abs(u_filmH.x) + abs(u_filmH.w)), 1e-5) + (floc - 0.5) * 1.8;
-  float c = smoothstep(-1.7, 1.7, n + (u_filmG.z - 0.6) * 1.8);
-  float film = mix(0.12, mix(0.25, 0.04, c), u_filmU.w);
-  // a step under the film (the edge of a piece): air is held along its foot
-  vec2 fuv = gl_FragCoord.xy / u_targetSize;
-  vec2 r = 0.45 * u_pxPerMm * u_scale / u_targetSize;
-  vec4 h0 = textureLod(u_hread, fuv, 0.0);
-  float here = h0.r / max(h0.a, 1e-3);
-  float top = here;
-  for (int i = 0; i < 4; i++) {
-    vec2 o = i < 2 ? vec2(float(i * 2 - 1), 0.0) : vec2(0.0, float(i * 2 - 5));
-    vec4 s = textureLod(u_hread, fuv + o * r, 0.0);
-    top = max(top, s.r / max(s.a, 1e-3));
+
+  // finger strokes from around the middle outwards: rubbed there, less between them; wider the better the maker
+  vec2 half_ = max(u_filmS.zw, vec2(1.0));
+  vec2 o = p - u_filmS.xy;
+  vec2 uvf = o / half_;
+  float rubbed = 0.0;
+  float turn = filmRand(0.0).x * 6.2831853;
+  for (int i = 0; i < 5; i++) {
+    vec4 r = filmRand(float(i) + 1.0);
+    float ang = turn + float(i) * 1.2566 + (r.x - 0.5) * 0.7;
+    vec2 from = (r.yz - 0.5) * 0.35;
+    vec2 ab = vec2(cos(ang), sin(ang)) * (0.75 + 0.3 * r.w);
+    vec2 ap = uvf - from;
+    float t = clamp(dot(ap, ab) / dot(ab, ab), 0.0, 1.0);
+    float wid = 0.1 + 0.36 * s;
+    rubbed = max(rubbed, 1.0 - smoothstep(wid * 0.55, wid * 1.3, length(ap - ab * t) + (floc - 0.5) * 0.12));
   }
-  film = max(film, 0.4 * smoothstep(0.05, 0.14, top - here));
-  return vec2(film, 0.08 * c * u_filmU.w);
+  rubbed = mix(rubbed, 1.0, smoothstep(0.8, 1.0, s));
+  float bias = s < 0.5 ? mix(-0.25, 0.1, s * 2.0) : s < 0.75 ? mix(0.1, 0.9, s * 4.0 - 2.0) : mix(0.9, 2.8, s * 4.0 - 3.0);
+  bias += (rubbed - 0.6) * 2.1 * (1.0 - 0.7 * smoothstep(0.75, 1.0, s));
+  float c = smoothstep(-1.7, 1.7, n + bias);
+  float film = mix(0.12, mix(0.29 - 0.06 * s, 0.035, c), u_filmU.w);
+  // smooth sheets too show where nobody rubbed
+  film += 0.13 * (1.0 - rubbed) * (1.0 - s);
+
+  vec2 ld = normalize(u_L.xy + vec2(1e-4));
+  float light = 0.0;
+  float shade = 0.0;
+  // unstuck pockets (careless hands only): always the same places, the level sets how many and how large
+  float loose = 1.0 - smoothstep(0.27, 0.46, s);
+  if (loose > 0.0) {
+    int count = s < 0.12 ? 6 : 4;
+    float size = mix(1.15, 0.95, clamp(s * 4.0, 0.0, 1.0)) * min(half_.x, half_.y);
+    for (int i = 0; i < 6; i++) {
+      if (i >= count) break;
+      vec4 r = filmRand(float(i) + 11.0);
+      float ang = turn + float(i) * 2.4 + (r.x - 0.5) * 0.8;   // spread around, never in one heap
+      // 0: in the middle; 1: at one edge; the rest anywhere
+      float far = i == 0 ? 0.3 * r.y : i == 1 ? 0.85 : 0.6 + 0.25 * r.y;
+      vec2 c0 = vec2(cos(ang), sin(ang)) * far * half_;
+      float rad = (0.15 + 0.1 * r.z) * size * (i < 2 ? 1.2 : 1.0);
+      float an = r.w * 3.1415927;
+      vec2 ax = vec2(cos(an), sin(an));
+      vec2 d = o - c0;
+      vec2 e = vec2(dot(d, ax) * 0.75, dot(d, vec2(-ax.y, ax.x)) * 1.25);
+      float dist = length(e) / rad * (1.0 + 0.3 * (floc - 0.5)) + 0.05 * (b.r - 0.5);
+      float cl = (1.0 - smoothstep(0.82, 1.04, dist)) * loose;
+      if (cl <= 0.0) continue;
+      film = mix(film, max(film, 0.5 + 0.06 * (1.0 - c) * u_filmU.w), cl);
+      // a low dome: its rim facing the lamp catches it, the far rim is in its own shade
+      float rim = 4.0 * cl * (1.0 - cl);
+      float face = dot(d / max(length(d), 1e-3), ld);
+      light = max(light, rim * max(face, 0.0) * 0.24);
+      shade = max(shade, rim * max(-face, 0.0) * 0.3);
+      if (i == 0 && s < 0.12) {
+        // a crease across the middle pocket: a sharp fold, lit on one flank, dark on the other
+        float dl = dot(d, vec2(-ax.y, ax.x)) + (floc - 0.5) * 0.3;
+        float along = 1.0 - smoothstep(0.7, 1.5, abs(dot(d, ax)) / rad);
+        float w = max(0.22, pixMm);
+        light = max(light, 0.17 * along * exp(-dl * dl / (w * w)));
+        shade = max(shade, 0.2 * along * exp(-(dl - 2.0 * w) * (dl - 2.0 * w) / (w * w)));
+      }
+    }
+  }
+
+  // the edge of a piece under the film: the film drapes over it
+  float e = max(0.2 + u_filmG.w, pixMm);
+  float here = filmH(vec2(0.0));
+  float xm = filmH(vec2(-e, 0.0)), xp = filmH(vec2(e, 0.0)), ym = filmH(vec2(0.0, -e)), yp = filmH(vec2(0.0, e));
+  float up = max(max(xm, xp), max(ym, yp)) - here;   // the step above this pixel: we are on its low side
+  float down = here - min(min(xm, xp), min(ym, yp)); // the step below it: we are on its crest
+  vec2 g = vec2(xp - xm, yp - ym);
+  float face = dot(-g / max(length(g), 1e-4), ld);
+  float crest = smoothstep(0.015, 0.22, down);
+  float foot = smoothstep(0.015, 0.22, up);
+  light = max(light, crest * (0.17 + 0.14 * face));
+  shade = max(shade, foot * (0.4 - 0.12 * face));
+  // trapped air along the low side, past the foot of the ridge
+  float wide = (0.14 + 1.0 * pow(1.0 - s, 1.4)) * (0.5 + floc);
+  float top = max(max(filmH(vec2(-wide, 0.0)), filmH(vec2(wide, 0.0))), max(filmH(vec2(0.0, -wide)), filmH(vec2(0.0, wide))));
+  top = max(top, max(max(filmH(vec2(wide * 0.6)), filmH(vec2(-wide * 0.6))), max(filmH(vec2(wide * 0.6, -wide * 0.6)), filmH(vec2(-wide * 0.6, wide * 0.6)))));
+  float air = smoothstep(0.02, 0.12, top - here) * (1.0 - foot);
+  film = mix(film, max(film, 0.46 - 0.3 * s), air);
+  return vec4(film, 0.08 * c * u_filmU.w, light, shade);
 }
 `;
 
@@ -53,16 +141,22 @@ export const filmRoughness = (reliefMm: number): number => {
   return t * t * (3 - 2 * t);
 };
 
-export interface FilmUnder {
+export interface FilmContactParams {
+  /** The sheet under the film (the card's paper). */
   paper: PaperParams;
-  /** The card draw's seed offset (mm). */
+  /** That sheet's draw: seed offset (mm) and grain direction, and the project's paper-texture strength. */
   seedOff: [number, number];
-  /** The card draw's grain direction. */
   grain: [number, number];
-  /** The project's paper-texture strength. */
   textureStrength: number;
-  /** 0..1 how hard the sticker was rubbed down. */
-  pressing: number;
+  /** The maker's skill, 0 Daycare .. 1 God-like. */
+  skill: number;
+  /** The film's thickness in mm (vinyl sticker about 0.1, clear tape about 0.05). */
+  filmMm: number;
+  /** The film's centre and half size in canvas mm. */
+  centre: [number, number];
+  half: [number, number];
+  /** 0..1, places the strokes and pockets; the same seed puts them in the same places at every skill. */
+  seed: number;
 }
 
 /** Height amplitudes [tooth, fibres, flecks, cells] of the sheet, as Renderer.setPaper computes u_surfH. */
@@ -74,9 +168,12 @@ export function underAmplitudes(paper: PaperParams, textureStrength: number): [n
   return [b[0] * fs * (0.5 + t.roughness) * rs, b[1] * fs * (0.2 + 0.5 * t.fiberStrength) * rs, b[2] * fs * rs, b[3] * fs * rs];
 }
 
-export function setFilmContact(p: Program, u: FilmUnder): void {
+/** Sets FILM_CONTACT's uniforms. The program must have u_hread bound to the height of what is below. */
+export function setFilmContact(p: Program, u: FilmContactParams): void {
   const h = underAmplitudes(u.paper, u.textureStrength);
   p.f('u_filmU', u.seedOff[0], u.seedOff[1], getPaperType(u.paper.type).fiberScaleMm, filmRoughness(h[0] + h[3]))
     .f('u_filmH', h[0], h[1], h[2], h[3])
-    .f('u_filmG', u.grain[0], u.grain[1], Math.max(0, Math.min(1, u.pressing)));
+    .f('u_filmG', u.grain[0], u.grain[1], Math.max(0, Math.min(1, u.skill)), u.filmMm)
+    .f('u_filmS', u.centre[0], u.centre[1], u.half[0], u.half[1])
+    .f('u_filmK', u.seed);
 }
