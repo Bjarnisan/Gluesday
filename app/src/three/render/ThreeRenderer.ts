@@ -9,12 +9,17 @@ import * as THREE from 'three';
 import { createGluePass } from '../../glue/gluePass';
 import type { EngineRenderer, ExportQuality, PixelImage, RenderModeHost, RenderProgress } from '../../engine/renderModes';
 import type { LightInfo, RenderInput } from '../../render/contracts';
+import { mat3Mul, mat3Translate } from '../../render/glkit';
 import { getPaperType } from '../../model/papers';
-import { layoutOf } from '../../render/capture/caps';
+import { layoutOf, renderedCapture } from '../../render/capture/caps';
+import { finishGains } from '../../render/capture/uniforms';
+import { LOG2_MAX, LOG2_MIN, LUT_SIZE, buildToneLut, type ToneLut } from '../../render/capture/toneLut';
 import { Renderer, type Frame, type Region, type RenderResult, type SceneInfo, type ViewState } from '../../render/Renderer';
 import { SceneBuilder, hexLinear, type Scene3D } from '../scene3d';
 import { SampledLights, sample2, type Bounds2 } from './lighting';
 import { SheetSet } from './sheets';
+import { DecalPainter } from './decals';
+import { Table } from './table';
 
 /** Passes of a settled viewport picture, of a kept export and of a small preview. */
 export const PASSES = { view: 64, final: 96, preview: 12 } as const;
@@ -34,14 +39,26 @@ uniform vec3 u_around;
 uniform float u_aroundH;
 uniform float u_h;
 uniform float u_flip;
+uniform vec3 u_gain;
+uniform sampler2D u_lut;
+uniform vec3 u_toneZero;
+uniform float u_toneOn;
 layout(location=0) out vec4 o_color;
 layout(location=1) out vec4 o_height;
+vec3 enc(vec3 v) { return mix(v * 12.92, 1.055 * pow(v, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, v)); }
+/** The clean look's own tone curve (capture/toneLut.ts), for the tilted view: straight down the capture stage applies it. */
+vec3 tone(vec3 x) {
+  const float N = ${LUT_SIZE}.0, LO = float(${LOG2_MIN}), SPAN = float(${LOG2_MAX - LOG2_MIN});
+  vec3 t = (0.5 + (N - 1.0) * clamp((log2(max(x, vec3(1e-12))) - LO) / SPAN, 0.0, 1.0)) / N;
+  vec3 e = enc(max(vec3(texture(u_lut, vec2(t.r, 0.5)).r, texture(u_lut, vec2(t.g, 0.5)).g, texture(u_lut, vec2(t.b, 0.5)).b), vec3(0.0)));
+  return mix(mix(u_toneZero, e, clamp(enc(x) / enc(vec3(exp2(LO))), 0.0, 1.0)), e, step(vec3(exp2(LO)), x));
+}
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   if (u_flip > 0.5) p.y = int(u_h) - 1 - p.y;
   vec4 c = texelFetch(u_sum, p, 0);
-  vec3 v = max(c.rgb + u_around * (1.0 - c.a), vec3(0.0));
-  o_color = vec4(mix(v * 12.92, 1.055 * pow(v, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, v)), 1.0);
+  vec3 v = max(c.rgb + u_around * (1.0 - c.a), vec3(0.0)) * u_gain;
+  o_color = vec4(u_toneOn > 0.5 ? tone(v) : enc(v), 1.0);
   vec4 z = texelFetch(u_z, p, 0);
   o_height = vec4(z.a > 0.5 ? z.r : u_aroundH, 0.0, 0.0, 1.0);
 }`;
@@ -64,6 +81,9 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   private builder = new SceneBuilder();
   private lights = new SampledLights();
   private sheets = new SheetSet(this.lights.u);
+  private table = new Table(this.lights.u);
+  private decals: DecalPainter;
+  private noise3: THREE.ExternalTexture | null = null;
   private world = new THREE.Scene();
   private ortho = new THREE.OrthographicCamera();
   private eye = new THREE.PerspectiveCamera(30, 1, 10, 5000);
@@ -74,9 +94,10 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   });
   private blend: { mat: THREE.ShaderMaterial; quad: THREE.Mesh; scene: THREE.Scene; cam: THREE.OrthographicCamera };
   private env3: THREE.ExternalTexture | null = null;
+  private lut: { tex: WebGLTexture; key: string } | null = null;
   private sums: Sum[] = [];
   private clock = 0;
-  private scene: { key: unknown; scene: Scene3D } | null = null;
+  private scene: { key: unknown[]; scene: Scene3D; epoch: number } | null = null;
   /** Passes wanted now, and whether they may be spread over frames. */
   private want: { passes: number; spread: boolean } = { passes: PASSES.view, spread: true };
   private pending: { n: number; of: number } | null = null;
@@ -93,6 +114,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.three.info.autoReset = false;
     this.world.matrixWorldAutoUpdate = false;
     this.world.add(this.sheets.group);
+    this.world.add(this.table.mesh);
+    this.decals = new DecalPainter(this.kit, this.glue);
     const mat = new THREE.ShaderMaterial({
       uniforms: { t: { value: null }, a: { value: 1 } },
       vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
@@ -116,7 +139,9 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const cardThick = project.background.paper.thicknessMm ?? getPaperType(project.background.paper.type).thicknessMm;
     this.stats.sceneRenders++;
     const { light, cam } = this.sceneLight(input, cardThick);
-    const scene = this.sceneFor(input, light, cardThick);
+    const onTable = layoutOf(project).surround === 'table';
+    const scene = this.sceneFor(input, light, cam, reg.w / ((reg.cx1 - reg.cx0) * (25.4 / project.canvas.dpi)));
+    this.setTable(scene, onTable ? project.background.surface : null, 200);
     const k = 25.4 / project.canvas.dpi;
     const b: Bounds2 = { x0: reg.cx0 * k, x1: reg.cx1 * k, y0: -reg.cy1 * k, y1: -reg.cy0 * k };
     const c = this.ortho;
@@ -147,15 +172,28 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     };
   }
 
-  private sceneFor(input: RenderInput, light: LightInfo, cardThick: number): Scene3D {
-    const key = [...this.sceneKey(input, 0), light];
-    const old = this.scene;
-    if (old && Array.isArray(old.key) && old.key.length === key.length && key.every((v, i) => v === (old.key as unknown[])[i])) return old.scene;
+  /** The scene, its painted films as sharp as `pxPerMm` asks for, and the light on it. */
+  private sceneFor(input: RenderInput, light: LightInfo, camera: [number, number, number], pxPerMm: number): Scene3D {
     const t0 = performance.now();
-    const scene = this.builder.build(input, { light });
+    const old = this.scene;
+    const key = this.sceneKey(input, 0);
+    const same = !!old && old.key.length === key.length && key.every((v, i) => v === old.key[i]);
+    const scene = same ? old.scene : this.builder.build(input, { light });
+    const env = light.rig!.envOn > 0.5 && this.envFrame ? { tex: this.envFrame.tex, floor: this.envFrame.floor, m: light.rig!.envM } : undefined;
+    const films = this.decals.sync(
+      scene,
+      {
+        input, light, camera, noise: this.noise, fibreK: this.fibreStrength(input.project), env,
+        gpu: (rl, piece) => {
+          const t = this.cache.get(piece, Math.min(320, Math.ceil((12 * input.project.canvas.dpi) / 25.4)));
+          return { albedo: t.albedo, fields: t.fields, glue: t.glue, matrix: mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y)), width: piece.width, height: piece.height };
+        },
+      },
+      pxPerMm,
+    );
     this.three.resetState();
-    this.sheets.sync(scene);
-    this.scene = { key, scene };
+    const changed = this.sheets.sync(scene, films);
+    this.scene = { key, scene, epoch: (old?.epoch ?? 0) + (changed ? 1 : 0) };
     this.info3.sceneMs = performance.now() - t0;
     // room and bounce
     const u = this.lights.u;
@@ -174,8 +212,13 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const amb = light.ambientColor ?? this.ambient;
     u.gdRoom.value.set(amb[0], amb[1], amb[2], light.ambient);
     u.gdKey.value.set(light.dir[0], -light.dir[1], light.dir[2], rig.roomWin);
-    void cardThick;
     return scene;
+  }
+
+  private setTable(s: Scene3D, surface: string | null, reach: number): void {
+    if (!surface) return this.table.set(null);
+    if (!this.noise3 || this.noise3.sourceTexture !== this.noise) this.noise3 = new THREE.ExternalTexture(this.noise);
+    this.table.set({ surface, noise: this.noise3, widthMm: s.widthMm, heightMm: s.heightMm, reach });
   }
 
   /** What shows where there is no paper. */
@@ -189,7 +232,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   /** Brings the average of this view up to what is wanted now. */
   private accumulate(scene: Scene3D, view: string, w: number, h: number, aim: (jx: number, jy: number) => THREE.Camera, lit: Bounds2): Sum {
     const t3 = this.three;
-    const key = `${scene.version}|${view}|${w}x${h}`;
+    const key = `${scene.version}|${this.scene?.epoch}|${view}|${w}x${h}`;
     let s = this.sums.find((x) => x.key === key);
     if (!s) {
       s = this.sums.find((x) => x.w === w && x.h === h) ?? this.newSum(w, h);
@@ -209,14 +252,17 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       }
       if (s.n === 0) {
         this.world.overrideMaterial = this.heightMat;
+        this.sheets.showFilms(false);
         t3.setRenderTarget(s.z);
         t3.clear(true, true, false);
         t3.render(this.world, aim(0, 0));
         this.world.overrideMaterial = null;
+        this.sheets.showFilms(true);
       }
       for (let i = 0; i < run; i++) {
         const n = s.n;
-        this.lights.pass(t3, this.world, scene, n, lit);
+        this.sheets.startPass(n);
+        this.lights.pass(t3, this.sheets.casters, scene, n, lit);
         // a soft pixel: offsets with a tent profile of one pixel each way
         const [a, b] = sample2(n, 0);
         const tent = (q: number) => (q < 0.5 ? Math.sqrt(2 * q) - 1 : 1 - Math.sqrt(2 - 2 * q));
@@ -260,7 +306,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   }
 
   /** The average into the bound framebuffer. */
-  private resolve(s: Sum, around: readonly number[], aroundH: number, flip: boolean): void {
+  private resolve(s: Sum, around: readonly number[], aroundH: number, flip: boolean, look?: { gain: readonly number[]; lut: ToneLut }): void {
     const raw = (t: THREE.Texture) => (this.three.properties.get(t) as { __webglTexture: WebGLTexture }).__webglTexture;
     const gl = this.kit.gl;
     gl.disable(gl.DEPTH_TEST);
@@ -268,13 +314,22 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     gl.disable(gl.CULL_FACE);
     gl.disable(gl.BLEND);
     gl.colorMask(true, true, true, true);
+    if (look && this.lut?.key !== look.lut.key) {
+      if (this.lut) gl.deleteTexture(this.lut.tex);
+      this.lut = { tex: this.kit.floatTexture(LUT_SIZE, 1, look.lut.data, gl.LINEAR), key: look.lut.key };
+    }
+    const gain = look?.gain ?? [1, 1, 1], zero = look?.lut.zero ?? [0, 0, 0];
     this.kit.program('three-resolve', RESOLVE_VS, RESOLVE_FS).use()
+      .tex('u_lut', this.lut?.tex ?? raw(s.z.texture))
+      .f('u_toneOn', look ? 1 : 0)
+      .f('u_toneZero', zero[0], zero[1], zero[2])
       .tex('u_sum', raw(s.mean.texture))
       .tex('u_z', raw(s.z.texture))
       .f('u_around', around[0], around[1], around[2])
       .f('u_aroundH', aroundH)
       .f('u_h', s.h)
-      .f('u_flip', flip ? 1 : 0);
+      .f('u_flip', flip ? 1 : 0)
+      .f('u_gain', gain[0], gain[1], gain[2]);
     this.kit.drawQuad();
   }
 
@@ -341,8 +396,10 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const cardThick = project.background.paper.thicknessMm ?? getPaperType(project.background.paper.type).thicknessMm;
     this.want = { passes: PASSES.view, spread: true };
     this.pending = null;
-    const { light } = this.sceneLight(input, cardThick);
-    const scene = this.sceneFor(input, light, cardThick);
+    const { light, cam } = this.sceneLight(input, cardThick);
+    const scene = this.sceneFor(input, light, cam, 12);
+    // (without a table of its own the card lies on the work mat, as in the straight-down view)
+    this.setTable(scene, layoutOf(project).surround === 'table' ? project.background.surface : 'cutting-mat', 900);
     const { yawDeg, tiltDeg, zoom } = view.orbit;
     const c = this.eye;
     const yaw = (yawDeg * Math.PI) / 180, tilt = (tiltDeg * Math.PI) / 180;
@@ -364,18 +421,20 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       c.setViewOffset(w, h, jx, jy, w, h);
       return c;
     };
-    const m = 12;
+    const m = 20;
     const lit: Bounds2 = { x0: -m, x1: scene.widthMm + m, y0: -scene.heightMm - m, y1: m };
     const sum = this.accumulate(scene, `orbit|${yawDeg.toFixed(2)}|${tiltDeg.toFixed(2)}|${zoom.toFixed(3)}`, w, h, aim, lit);
     if (opts.interacting) this.pending = null;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, w, h);
-    this.resolve(sum, [0.045, 0.04, 0.035], 0, false);
+    // (the capture look is a picture from straight above: here it is always the clean one, with its white balance, mood and tone)
+    const { wb, grade } = finishGains(renderedCapture(project), { ...light.rig!, lightDir: [light.dir[0], light.dir[1], light.dir[2]] });
+    this.resolve(sum, [0.045, 0.04, 0.035], 0, false, { gain: wb, lut: buildToneLut('clean', grade) });
   }
 
   // ------------------------------------------------------------------ memory
   private bytes3(): number {
-    let n = this.lights.bytes + this.sheets.bytes;
+    let n = this.lights.bytes + this.sheets.bytes + this.decals.bytes;
     for (const s of this.sums) n += s.w * s.h * (16 + 8 + 4);
     if (this.one) n += this.one.width * this.one.height * 12;
     return n;
@@ -385,7 +444,10 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.three.resetState();
     this.three.setRenderTarget(null);
     this.sheets.dispose();
+    this.decals.dispose();
+    this.table.dispose();
     this.lights.dispose();
+    if (this.lut) this.kit.gl.deleteTexture(this.lut.tex);
     for (const s of this.sums.splice(0)) {
       s.mean.dispose();
       s.z.dispose();

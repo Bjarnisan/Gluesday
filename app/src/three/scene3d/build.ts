@@ -10,7 +10,7 @@
 import type { BuiltPiece } from '../../build/types';
 import { fbm2D } from '../../geometry/noise';
 import { marchingSquares } from '../../geometry/contour';
-import type { Ring } from '../../geometry/polygon';
+import { pointInRing, type Ring } from '../../geometry/polygon';
 import { framingOf, pictureRect } from '../../model/cardFraming';
 import { getPaperSurface, getPaperType } from '../../model/papers';
 import type { RGB3 } from '../../model/types';
@@ -23,7 +23,8 @@ import { cameraFor, resolvePrintMode } from '../../render/Renderer';
 import { hash01 } from '../../render/util';
 import { thicknessFor } from '../../render/thickness';
 import { hashSeed } from '../../util/random';
-import { bendRadiusMm, drape, makeGrid, sampleGrid, stamp, supportUnder, type Grid } from './heightfield';
+import { bendRadiusMm, drape, GAP_MM, makeGrid, sampleGrid, soften, stamp, supportUnder, type Grid } from './heightfield';
+import { prisms, type Block } from './solids';
 import { cleanRings, clipRing, triangulateSheet, type Tri2D } from './triangulate';
 import type { AreaLight3D, Decal, Mesh3D, Scene3D, Sheet3D, SheetMaterial, Solid3D } from './types';
 
@@ -113,6 +114,8 @@ interface SheetSpec {
   /** Width (mm) of the slanted rim a blade leaves: the core shows there. */
   bevel: number;
   decal: Decal | null;
+  /** Outlines (sheet mm) of the foam pads holding it up. */
+  pads?: Ring[];
 }
 
 const cross2 = (ax: number, ay: number, bx: number, by: number) => ax * by - ay * bx;
@@ -266,7 +269,7 @@ export interface SceneOptions {
 
 export class SceneBuilder {
   private tris = new Map<string, Cached<Tri2D | null>>();
-  private meshes = new Map<string, Cached<{ mesh: Mesh3D; top: Grid | null }>>();
+  private meshes = new Map<string, Cached<{ mesh: Mesh3D; top: Grid | null; pads?: Solid3D['mesh'] | null }>>();
   /** What the last build did (tests, status). */
   stats = { meshed: 0, triangulated: 0, ms: 0 };
 
@@ -279,11 +282,15 @@ export class SceneBuilder {
     const H = project.canvas.heightPx / ppm;
     const cardPaper = getPaperType(project.background.paper.type);
     const cardThick = project.background.paper.thicknessMm ?? cardPaper.thicknessMm;
+    const bow = cardBow(project.id, W, H, cardPaper.stiffness);
     const ground = makeGrid(-2, -H - 2, W + 2, 2, 0);
     const inCard = (x: number, y: number) => x >= -1e-6 && x <= W + 1e-6 && y <= 1e-6 && y >= -H - 1e-6;
-    for (let j = 0; j < ground.h; j++) for (let i = 0; i < ground.w; i++) if (inCard(ground.x0 + i * ground.cell, ground.y0 + j * ground.cell)) ground.z[j * ground.w + i] = cardThick;
+    for (let j = 0; j < ground.h; j++) for (let i = 0; i < ground.w; i++) {
+      const x = ground.x0 + i * ground.cell, y = ground.y0 + j * ground.cell;
+      if (inCard(x, y)) ground.z[j * ground.w + i] = cardThick + bow(x, y);
+    }
     const used = new Set<string>();
-    const sheets: Sheet3D[] = [this.cardSheet(input, W, H, cardThick, used)];
+    const sheets: Sheet3D[] = [this.cardSheet(input, W, H, cardThick, bow, used)];
     const solids: Solid3D[] = [];
     /** World boxes of what is placed, for "what lies under this piece" in the mesh keys. */
     const placed: { x0: number; y0: number; x1: number; y1: number; version: string }[] = [];
@@ -300,7 +307,7 @@ export class SceneBuilder {
           if (!box || box.x1 <= 0 || box.y0 >= 0 || box.x0 >= W || box.y1 <= -H) continue;
           const under = placed.filter((p) => p.x0 < box.x1 && box.x0 < p.x1 && p.y0 < box.y1 && box.y0 < p.y1).map((p) => p.version);
           const raise = spec.kind === 'paper' ? rl.elevationMm + (piece?.elevationMm ?? 0) : 0;
-          const key = [spec.outlineKey, F.a, F.b, F.c, F.d, F.e, F.f, raise, spec.thickness(100), cardThick, W, H, ...under].join('|');
+          const key = [spec.outlineKey, F.a, F.b, F.c, F.d, F.e, F.f, raise, spec.thickness(100), cardThick, project.id, cardPaper.stiffness, W, H, ...under].join('|');
           used.add(spec.id);
           let hit = this.meshes.get(spec.id);
           if (!hit || hit.key !== key) {
@@ -320,6 +327,7 @@ export class SceneBuilder {
             materialVersion: [piece?.version ?? '', spec.decal ? spec.decal.rect : '', material.faceColor, material.thicknessMm, material.backUp].join('|'), material, piece,
             castsShadow: spec.kind !== 'film',
           });
+          if (hit.value.pads) solids.push({ id: `${spec.id}#foam`, layerId: rl.layer.id, kind: 'foam', mesh: hit.value.pads, meshVersion: version, color: [0.86, 0.86, 0.83], roughness: 0.95, opacity: 1, ior: 1.45 });
         }
       }
     }
@@ -330,7 +338,7 @@ export class SceneBuilder {
     const cam = cameraFor(project);
     this.stats.ms = typeof performance === 'undefined' ? 0 : performance.now() - t0;
     return {
-      version: String(hashSeed(...sheets.map((s) => `${s.id}:${s.meshVersion}:${s.materialVersion}`), rigKey(rig))),
+      version: String(hashSeed(...sheets.map((s) => `${s.id}:${s.meshVersion}:${s.materialVersion}`), solids.length, rigKey(rig))),
       widthMm: W, heightMm: H, cardThicknessMm: cardThick, topMm,
       table: layoutOf(project).surround === 'table',
       sheets, solids,
@@ -351,7 +359,7 @@ export class SceneBuilder {
   }
 
   /** Lays one sheet on what is there; `top` = its upper face on the ground lattice. */
-  private layDown(spec: SheetSpec, raise: number, ground: Grid, box: { x0: number; y0: number; x1: number; y1: number }): { mesh: Mesh3D; top: Grid } | null {
+  private layDown(spec: SheetSpec, raise: number, ground: Grid, box: { x0: number; y0: number; x1: number; y1: number }): { mesh: Mesh3D; top: Grid; pads: Solid3D['mesh'] | null } | null {
     const tri = this.triFor(spec);
     if (!tri) return null;
     this.stats.meshed++;
@@ -362,13 +370,20 @@ export class SceneBuilder {
     const b = drape(support, raised ? 4000 : bendRadiusMm(spec.stiffness), spec.spacing * 0.5);
     // paper is never quite flat: a slow wave, and a hair of air under loosely glued parts
     const wave = raised ? 0.05 : spec.wave + 0.45 * raise;
+    const lift = spec.lift ? new Float32Array(b.z.length) : null;
     for (let j = 0; j < b.h; j++)
       for (let i = 0; i < b.w; i++) {
         const X = b.x0 + i * b.cell, Y = b.y0 + j * b.cell;
         const [u, v] = toSheet(F, X, Y);
         const w = wave > 0 ? Math.max(0, 0.5 + 0.6 * fbm2D(u, v, spec.waveSeed, spec.waveLength, 2)) : 0;
-        b.z[j * b.w + i] += wave * w + (spec.lift ? spec.lift(u, v) : 0) + (raised ? raise : 0);
+        if (lift) lift[j * b.w + i] = spec.lift!(u, v);
+        b.z[j * b.w + i] += wave * w + (raised ? raise : 0);
       }
+    // (a loose edge bows up over some millimetres, tissue less, card more)
+    if (lift) {
+      soften(lift, support, 2.4 + 4 * spec.stiffness);
+      for (let i = 0; i < lift.length; i++) b.z[i] += lift[i];
+    }
     const mesh = sheetMesh(tri, spec, b);
     const top: Grid = { ...b, z: new Float32Array(b.z.length) };
     for (let j = 0; j < b.h; j++)
@@ -376,10 +391,24 @@ export class SceneBuilder {
         const [u, v] = toSheet(F, b.x0 + i * b.cell, b.y0 + j * b.cell);
         top.z[j * b.w + i] = b.z[j * b.w + i] + spec.thickness(Math.max(0, spec.edge(u, v)));
       }
-    return { mesh, top };
+    // each pad stands on the highest paper under it and ends a hair below the sheet
+    const blocks: Block[] = [];
+    for (const r of raised ? spec.pads ?? [] : []) {
+      const ring = r.map(([u, v]) => [F.a * u + F.c * v + F.e, F.b * u + F.d * v + F.f] as [number, number]);
+      let z0 = -Infinity, z1 = Infinity;
+      const see = (x: number, y: number) => {
+        z0 = Math.max(z0, sampleGrid(ground, x, y));
+        z1 = Math.min(z1, sampleGrid(b, x, y));
+      };
+      for (const [x, y] of ring) see(x, y);
+      const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]);
+      for (let x = Math.min(...xs); x < Math.max(...xs); x += ground.cell) for (let y = Math.min(...ys); y < Math.max(...ys); y += ground.cell) if (pointInRing(x, y, ring)) see(x, y);
+      if (z1 - z0 > 0.3) blocks.push({ ring, z0: z0 + GAP_MM, z1: z1 - GAP_MM });
+    }
+    return { mesh, top, pads: blocks.length ? prisms(blocks) : null };
   }
 
-  private cardSheet(input: RenderInput, W: number, H: number, thick: number, used: Set<string>): Sheet3D {
+  private cardSheet(input: RenderInput, W: number, H: number, thick: number, bow: (x: number, y: number) => number, used: Set<string>): Sheet3D {
     const { project } = input;
     const bg = project.background;
     const paper = getPaperType(bg.paper.type);
@@ -397,11 +426,13 @@ export class SceneBuilder {
       stiffness: 1, wave: 0, waveLength: 40, waveSeed: 0, raster: false, bevel: Math.min(0.12, 0.25 * thick), decal: null,
     };
     used.add('card');
-    const key = `${spec.outlineKey}|${thick}`;
+    const key = `${spec.outlineKey}|${thick}|${project.id}|${paper.stiffness}`;
     let hit = this.meshes.get('card');
     if (!hit || hit.key !== key) {
       this.stats.meshed++;
-      hit = { key, value: { mesh: sheetMesh(this.triFor(spec)!, spec, 0), top: null } };
+      const under = makeGrid(0, -H, W, 0, 0, 2);
+      for (let j = 0; j < under.h; j++) for (let i = 0; i < under.w; i++) under.z[j * under.w + i] = bow(i * under.cell, -H + j * under.cell);
+      hit = { key, value: { mesh: sheetMesh(this.triFor(spec)!, spec, under), top: null } };
       this.meshes.set('card', hit);
     }
     const img = input.backgroundImage;
@@ -445,7 +476,8 @@ export class SceneBuilder {
     const liftMm = LIFT_MM * (0.7 + 0.3 * (1 - paper.stiffness));
     const field = (ch: number, u: number, v: number) => fieldAt(piece, ch, u / F.sx, -v / F.sy);
     const bends = {
-      stiffness: paper.stiffness, wave: 0.03 + 0.1 * paper.cockle, waveLength: 22 + 26 * paper.stiffness, waveSeed: hashSeed(piece.seed, piece.key, 'warp'), raster: true, decal: null,
+      // (a hand-glued piece is never flat: its tone drifts, ref 08 kids-cutout-collage-flowers)
+      stiffness: paper.stiffness, wave: 0.1 + 0.16 * paper.cockle, waveLength: 22 + 26 * paper.stiffness, waveSeed: hashSeed(piece.seed, piece.key, 'warp'), raster: true, decal: null,
       // a blade or a tear never leaves a square wall: scissors squeeze it, about a third of the thickness
       bevel: torn ? 0 : Math.min(0.1, 0.45 * thick),
     };
@@ -462,12 +494,20 @@ export class SceneBuilder {
       const X = F.a * u + F.c * v + F.e, Y = F.b * u + F.d * v + F.f;
       return Math.min(d, X, W - X, -Y, H + Y);
     };
-    const under = piece.glue && shows(piece, 1) ? this.film(rl, piece, F, W, H, 'under') : null;
+    const foam = look.glue.type === 'foam-pads' && !!piece.glue;
+    const under = piece.glue && !foam && shows(piece, 1) ? this.film(rl, piece, F, W, H, 'under') : null;
     if (under) out.push(under);
     // (a flap's own rise belongs to the flap, not to the paper it was folded from)
     const flaps = hasFlap(piece);
     const lift = (u: number, v: number) => liftMm * Math.max(0, field(3, u, v)) * (flaps ? 1 - smooth(0.05, 0.6, field(1, u, v)) : 1);
-    out.push({ ...base, id, kind: 'paper', rings, outlineKey: shape, edge, lift });
+    let pads: Ring[] | undefined;
+    if (foam) {
+      // the glue map has each pad: the part under the paper in R, what sticks out in G
+      const g = new Float32Array(piece.width * piece.height);
+      for (let i = 0; i < g.length; i++) g[i] = (piece.glue![4 * i] + piece.glue![4 * i + 1]) / 255;
+      pads = trim(marchingSquares(g, piece.width, piece.height, 0.5, { minVertices: 4 }).map((r) => toMm(r, 0, 0)), F, W, H).clipped;
+    }
+    out.push({ ...base, id, kind: 'paper', rings, outlineKey: shape, edge, lift, pads });
     if (flaps) {
       const g = new Float32Array(piece.width * piece.height);
       for (let i = 0; i < g.length; i++) g[i] = piece.fields[4 * i + 1];
@@ -528,7 +568,9 @@ export class SceneBuilder {
     }
     if (l.kind !== 'tape') return [];
     const hu = 0.5 * Math.max(1, l.lengthMm) * ppm * F.sx, hv = 0.5 * Math.max(1, l.widthMm) * ppm * F.sy;
-    const { clipped, key } = trim([[[-hu, -hv], [hu, -hv], [hu, hv], [-hu, hv]]], F, W, H);
+    // (torn ends and frayed sides reach past the nominal strip: room for them, the film says where the tape ends)
+    const mu = hu + 3, mv = hv + 1;
+    const { clipped, key } = trim([[[-mu, -mv], [mu, -mv], [mu, mv], [-mu, mv]]], F, W, H);
     if (!clipped.length) return [];
     const thick = TAPE_MM[l.tape] ?? 0.1;
     const edge = (u: number, v: number) => {
@@ -548,6 +590,23 @@ export class SceneBuilder {
     spec.decal!.rect = [b.x0 - 1, -b.y1 - 1, b.x1 + 1, -b.y0 + 1];
     return [spec];
   }
+}
+
+/**
+ * A card never lies quite flat: it bows by some tenths of a millimetre along one direction and twists a little, which is what makes the
+ * tone of a real one drift from side to side (ref 08 kids-cutout-collage-flowers). Never below the table.
+ */
+export function cardBow(id: string, W: number, H: number, stiffness: number): (x: number, y: number) => number {
+  const mm = 0.35 + 0.5 * (1 - stiffness);
+  const dir = Math.PI * hash01(id, 'bow'), up = hash01(id, 'bow-up') < 0.5;
+  const twist = 0.5 * (hash01(id, 'bow-twist') - 0.5);
+  const c = Math.cos(dir), s = Math.sin(dir), R = 0.5 * Math.hypot(W, H);
+  return (x, y) => {
+    const u = (x - W / 2) / R, v = (y + H / 2) / R;
+    const p = u * c + v * s;
+    // (edges up or middle up; the twist adds 0 .. mm / 4)
+    return mm * ((up ? p * p : 1 - p * p) + twist * (u * v + (twist > 0 ? 0.5 : -0.5)));
+  };
 }
 
 const EMPTY_MESH: Mesh3D = {
@@ -628,6 +687,25 @@ function worldBox(s: SheetSpec): { x0: number; y0: number; x1: number; y1: numbe
   return x1 > x0 ? { x0, y0, x1, y1 } : null;
 }
 
+/** Mean colour (linear) of the opaque part of a piece's picture. */
+const meanCache = new WeakMap<BuiltPiece, RGB3>();
+function meanColor(p: BuiltPiece): RGB3 {
+  let v = meanCache.get(p);
+  if (!v) {
+    const d = p.albedo.data;
+    const s = [0, 0, 0];
+    let n = 0;
+    const step = 4 * Math.max(1, Math.floor(d.length / 4 / 20000));
+    for (let i = 0; i < d.length; i += step) {
+      if (d[i + 3] < 200) continue;
+      for (let c = 0; c < 3; c++) s[c] += srgbToLinear(d[i + c] / 255);
+      n++;
+    }
+    meanCache.set(p, (v = n ? [s[0] / n, s[1] / n, s[2] / n] : [0.8, 0.8, 0.8]));
+  }
+  return v;
+}
+
 function pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: Frame): SheetMaterial {
   const { look, paper } = piece;
   const lay = rl.layer;
@@ -636,12 +714,14 @@ function pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: F
   const fill = print === 'silhouette' && paper.dyedThrough && !lay.look.paper?.tint && lay.kind === 'shape' && lay.fill.kind === 'color' ? lay.fill.color : null;
   const own = fill ?? look.paper.tint;
   const face = hexLinear(own ?? paper.baseColor);
+  // a letter in one colour on dyed-through paper is cut from paper of that colour: so are its edge and its back
+  const dyed = lay.kind === 'text' && paper.dyedThrough && print === 'none' ? meanColor(piece) : face;
   const thick = spec.thickness(100);
   const T = getPaperSurface(paper.id).sss.T;
   return {
     paper, thicknessMm: thick, faceColor: face,
-    coreColor: paper.dyedThrough ? face : hexLinear(paper.coreColor),
-    backColor: paper.dyedThrough ? face : hexLinear(paper.backColor),
+    coreColor: paper.dyedThrough ? dyed : hexLinear(paper.coreColor),
+    backColor: paper.dyedThrough ? dyed : hexLinear(paper.backColor),
     albedo: piece.albedo,
     picture: null,
     fields: { width: piece.width, height: piece.height, data: piece.fields },

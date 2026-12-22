@@ -44,6 +44,28 @@ export function clipRing(r: Ring, x0: number, y0: number, x1: number, y1: number
   return pts;
 }
 
+/** Takes out needles and slits thinner than `wide` (mm): paper has none, and a picture of the outline never shows them. */
+export function dropNeedles(r: Ring, wide = 0.04): Ring {
+  const p = r.slice();
+  for (let i = 0, still = 0; p.length > 3 && still < p.length; ) {
+    const n = p.length;
+    const a = p[(i + n - 1) % n], t = p[i % n], b = p[(i + 1) % n];
+    const ux = t[0] - a[0], uy = t[1] - a[1], vx = b[0] - t[0], vy = b[1] - t[1];
+    const lu = Math.hypot(ux, uy), lv = Math.hypot(vx, vy);
+    // it turns back on itself, and the shorter side ends close to the longer one
+    const back = ux * vx + uy * vy < -0.9 * lu * lv && Math.abs(ux * vy - uy * vx) / Math.max(lu, lv, 1e-9) < wide;
+    if (back) {
+      p.splice(i % n, 1);
+      i = (i + n - 1) % n % p.length;
+      still = 0;
+    } else {
+      i = (i + 1) % n;
+      still++;
+    }
+  }
+  return p;
+}
+
 /** Cleans rings for meshing: simplified to `eps`, snapped, no repeats, no self-crossings, no crumbs. */
 export function cleanRings(rings: readonly Ring[], eps: number, minArea = 0.02): Ring[] {
   const out: Ring[] = [];
@@ -52,6 +74,7 @@ export function cleanRings(rings: readonly Ring[], eps: number, minArea = 0.02):
     let s = rdp(r, eps, true).map(([x, y]) => [snap(x), snap(y)] as [number, number]) as Ring;
     s = dedupe(s, 0.5 / Q, true);
     if (s.length < 3) continue;
+    s = dropNeedles(s);
     s = dedupe(removeSelfIntersections(s).map(([x, y]) => [snap(x), snap(y)] as [number, number]) as Ring, 0.5 / Q, true);
     if (s.length >= 3 && Math.abs(signedArea(s)) >= minArea) out.push(s);
   }

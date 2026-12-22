@@ -158,6 +158,24 @@ export function drape(support: Grid, radiusMm: number, reachMm: number): Grid {
   return { ...support, z: b };
 }
 
+/**
+ * Bends `a` (same lattice as `support`) no tighter than paper does: a mean over `mm` each way, of the paper only (`support` is NONE
+ * beside it), so an edge keeps its height. Values stay between the smallest and largest of the paper.
+ */
+export function soften(a: Float32Array, support: Grid, mm: number): void {
+  const { w, h, cell } = support;
+  const r = Math.round(mm / cell / 2);
+  if (r < 1) return;
+  const c = new Float32Array(a.length);
+  for (let i = 0; i < a.length; i++) {
+    c[i] = support.z[i] > NONE / 2 ? 1 : 0;
+    a[i] *= c[i];
+  }
+  blur(a, w, h, r);
+  blur(c, w, h, r);
+  for (let i = 0; i < a.length; i++) a[i] = c[i] > 1e-4 ? Math.max(0, a[i] / c[i]) : 0;
+}
+
 /** The part of `g` under a box, with NONE wherever `covers` says there is no paper. */
 export function supportUnder(g: Grid, x0: number, y0: number, x1: number, y1: number, covers: (x: number, y: number) => boolean): Grid {
   const i0 = Math.max(0, Math.floor((x0 - g.x0) / g.cell) - 1);
