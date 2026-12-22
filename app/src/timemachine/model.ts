@@ -27,7 +27,7 @@ export interface Story {
   folds: boolean;
   /** Year a coffee cup is put down on it (0 = never). */
   coffeeAt: number;
-  /** How long things hold here, against a quiet room. */
+  /** How long things hold here (only the order between the places means anything). */
   hold: number;
   captions: [number, string][];
 }
@@ -35,22 +35,22 @@ export interface Story {
 export const STORIES: Record<StoryId, Story> = {
   fridge: {
     id: 'fridge', name: 'On the fridge in the sun', words: 'Held by a magnet in a sunny kitchen.',
-    light: 3, warmth: 1.2, dust: 1, foxing: 0.03, wear: 0, oil: 0, folds: false, coffeeAt: 0, hold: 0.9,
+    light: 3, warmth: 1.2, dust: 1, foxing: 0.03, wear: 0, oil: 0, folds: false, coffeeAt: 0, hold: 0.36,
     captions: [[0.5, 'up on the fridge'], [12, 'the sun has been busy'], [40, 'nobody takes it down']],
   },
   shoebox: {
     id: 'shoebox', name: 'In a shoebox', words: 'Put away in the dark, in a warm attic.',
-    light: 0.002, warmth: 1.6, dust: 0.25, foxing: 0.17, wear: 0.1, oil: 0, folds: false, coffeeAt: 0, hold: 1.3,
+    light: 0.002, warmth: 1.6, dust: 0.25, foxing: 0.17, wear: 0.1, oil: 0, folds: false, coffeeAt: 0, hold: 0.5,
     captions: [[0.5, 'put away safe'], [44, 'found in the attic']],
   },
   wallet: {
     id: 'wallet', name: 'In a wallet', words: 'Folded twice and carried around.',
-    light: 0.05, warmth: 1.4, dust: 0.1, foxing: 0.02, wear: 1, oil: 1, folds: true, coffeeAt: 0, hold: 0.7,
+    light: 0.05, warmth: 1.4, dust: 0.1, foxing: 0.02, wear: 1, oil: 1, folds: true, coffeeAt: 0, hold: 0.28,
     captions: [[0.5, 'folded to fit'], [30, 'opened a thousand times']],
   },
   table: {
     id: 'table', name: 'With a coffee ring', words: 'Left on the kitchen table.',
-    light: 0.5, warmth: 1.1, dust: 0.45, foxing: 0.04, wear: 0.15, oil: 0.25, folds: false, coffeeAt: 3, hold: 1,
+    light: 0.5, warmth: 1.1, dust: 0.45, foxing: 0.04, wear: 0.15, oil: 0.25, folds: false, coffeeAt: 3, hold: 0.4,
     captions: [[0.5, 'left on the table'], [3, 'somebody puts their coffee on it'], [30, 'still on the table']],
   },
 };
@@ -174,38 +174,61 @@ const knots = (v: readonly number[], s: number): number => {
 /** How fast the materials of this skill level age (cheap paper and ink at Daycare, archival at God-like). */
 export const agingRate = (skill: number): number => knots([1.7, 1.35, 1, 0.65, 0.25], skill);
 /** How much longer than a Weekend crafter's this glue holds. */
-export const holdScale = (skill: number): number => knots([0.25, 0.5, 1, 2.2, 1000], skill);
+export const holdScale = (skill: number): number => knots([0.4, 0.45, 1, 1.5, 1000], skill);
 /** Part of the glitter that has let go after fifty years. */
 export const glitterShed = (skill: number): number => knots([0.8, 0.6, 0.4, 0.22, 0.04], skill);
 
 // ---- falling ------------------------------------------------------------------------------------
 
-/** Median years a fixing holds a piece, for a Weekend crafter in a quiet room. */
+/**
+ * How long a fixing holds a piece, before the place and the piece are counted in (Weekend crafter). Chosen so that about
+ * a third of the pieces of an ordinary card let go in fifty years on the fridge (docs/TIME_VIEW.md has the counts).
+ */
 export const GLUE_YEARS: Record<GlueTypeId, number> = {
   none: 0.6,
-  'glue-stick': 45,
-  pva: 220,
-  'rubber-cement': 12,
-  spray: 24,
-  'glitter-glue': 60,
-  'hot-glue': 28,
-  'foam-pads': 22,
-  'tape-corners': 16,
+  'glue-stick': 80,
+  pva: 140,
+  'rubber-cement': 24,
+  spray: 48,
+  'glitter-glue': 120,
+  'hot-glue': 56,
+  'foam-pads': 44,
+  'tape-corners': 32,
 };
-export const TAPE_YEARS: Record<TapeKind, number> = { clear: 16, masking: 12, washi: 40, duct: 45, electrical: 20 };
+export const TAPE_YEARS: Record<TapeKind, number> = { clear: 32, masking: 24, washi: 80, duct: 80, electrical: 40 };
+
+/**
+ * How much longer a piece stays for its size: a small one has little pulling on its glue, a large sheet cockles and
+ * works itself free. Cut letters are dabbed all over, so the greeting is the last to go.
+ */
+export const stickiness = (areaMm2: number, letter: boolean): number => Math.max(0.85, Math.min(2.2, Math.pow(500 / Math.max(1, areaMm2), 0.4))) * (letter ? 1.6 : 1);
 
 /** A number 0..1 that depends only on the words given: the same card and story age the same way every time. */
 export const seeded = (...words: (string | number)[]): number => (hashSeed(0, words.join('|')) % 100003) / 100003;
 
 /**
  * The year this thing lets go (Infinity: not within the fifty years). `medianYears` from the glue or tape, `heavy` 0..1 for
- * things that pull on their glue (buttons).
+ * things that pull on their glue (buttons), `stay` from stickiness().
  */
-export function fallYear(medianYears: number, skill: number, story: Story, key: string, heavy = 0): number {
+export function fallYear(medianYears: number, skill: number, story: Story, key: string, heavy = 0, stay = 1): number {
+  const at = holdYears(medianYears, skill, story, key, heavy, stay);
+  return at < YEARS_MAX - 1 ? Math.max(0.3, at) : Infinity;
+}
+
+/** The same without the end of the slider: how long it would hold. */
+export function holdYears(medianYears: number, skill: number, story: Story, key: string, heavy = 0, stay = 1): number {
   // a spread of roughly one half to two around the median
   const spread = Math.exp(1.3 * (seeded(key, story.id, 'a') + seeded(key, story.id, 'b') - 1));
-  const at = medianYears * holdScale(skill) * story.hold * (1 - 0.4 * heavy) * spread;
-  return at < YEARS_MAX - 1 ? Math.max(0.3, at) : Infinity;
+  return medianYears * holdScale(skill) * story.hold * (1 - 0.4 * heavy) * stay * spread;
+}
+
+/**
+ * The year a piece that stays on comes loose at all but one corner (Infinity: never). It is one that would have gone
+ * had it held a little less well.
+ */
+export function hangYear(holds: number, key: string): number {
+  const at = 0.55 * holds;
+  return holds >= YEARS_MAX - 1 && at < YEARS_MAX - 5 && seeded(key, 'hang') < 0.7 ? at : Infinity;
 }
 
 export const yearsLabel = (t: number): string => {

@@ -9,8 +9,8 @@ const even = (v: number) => Math.round(v / 2) * 2;
 function viewOf(card: Prepared, maps: StoryMaps, longSide: number): View {
   const size = frameSize(card.W, card.H);
   const k = Math.min(1, longSide / Math.max(size.w, size.h));
-  const view = createView(card, new OffscreenCanvas(even(size.w * k), even(size.h * k)));
-  view.show(maps);
+  const view = createView(new OffscreenCanvas(even(size.w * k), even(size.h * k)));
+  view.show(card, maps);
   return view;
 }
 

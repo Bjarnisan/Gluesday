@@ -147,6 +147,12 @@ export interface RtRigLight {
   falloff: { d2a2: number; a2: number; tau: number } | null;
 }
 
+/** What mirrors see (room.ts): the upper hemisphere, hemi-octahedral, linear rgb in output units, 4 floats a texel. */
+export interface RtRoom {
+  size: number;
+  data: Float32Array<ArrayBuffer>;
+}
+
 export interface RtEnv {
   /** Radiance straight up and at the horizon; blended with the sine of the height. */
   zenith: V3;
@@ -190,6 +196,8 @@ export interface RtScene {
   lights: RtLight[];
   rigLights?: RtRigLight[];
   env: RtEnv;
+  /** Sharp reflections see this instead of `env`; diffuse light and matte paper do not. */
+  room?: RtRoom;
   /** Fixed output gain; without it a flat white sheet in the middle of the view shows as white. */
   exposure?: number;
   /** What the straight-down picture shows, mm. */

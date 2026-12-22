@@ -1054,6 +1054,8 @@ export interface Project {
   popup?: { v: 1; stand: Record<ID, boolean> };
   /** The singing-pet film's choices (puppet/model.ts). The card itself is not changed by them. */
   puppet?: import('../puppet/model').PuppetSettings;
+  /** What was chosen for the advent calendar (model/advent.ts). Absent = the program's own choices. */
+  advent?: import('./advent').AdventSettings;
   /**
    * Card-wide piece defaults (skill, attachment). Absent or empty = use the style; an empty set is never written
    * (project/zip.ts normalizeProject removes it, state/pieceDefaults.ts removes the last field's key).

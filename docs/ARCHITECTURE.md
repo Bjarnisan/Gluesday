@@ -550,7 +550,7 @@ layer). A worker that fails to start, crashes or cannot read a message makes its
   guesses eyes and mouth (no model, often wrong, the person drags the points); `barks.ts` and `pitch.ts` find barks in a
   sound file or microphone recording and tune them; `sound.ts` is the computer-made voices; `film.ts` draws the film and
   writes it through `film/sink.ts`. Recordings that come with the program go in `recordings.ts` with their licence and
-  credit (`ui/SoundCredits.tsx` shows them in About); there are none yet. **Guard:** `puppet/__tests__/`.
+  credit (`ui/SoundCredits.tsx` shows them in About); the cut pieces are in `app/public/sounds/`, are fetched only when a pet sings, and the computer voice stands in if they cannot be read. **Guard:** `puppet/__tests__/`.
 - **Quick card** (`quick/`, design `docs/MINIMAL_VERSION.md`): occasion, skill, words and photo give a finished card.
   `composeCard.ts` is a pure function (same input, same project to the last seed); `QuickApp.tsx` the screens;
   `entry.ts` which of the two apps opens (`?demo` and `?dialog` links open the full one). **Guard:**

@@ -23,7 +23,30 @@ only the year changes: one shader pass, so the slider follows the hand. The colo
 Everything random is seeded from the card's id and the story: the same card ages the same way every time.
 
 A piece does not let go while something stuck on top of it still holds (a strip of tape, another piece), so a stack
-leaves from the top down.
+leaves from the top down. Small pieces hold longer than large sheets, and cut letters longer still, so the greeting is
+the last to go. Some paper pieces that stay come loose at all but one corner: on the fridge they swing down, lying flat
+they are only nudged round. Nothing with something stuck on it does that.
+
+## How much comes off
+
+The owner chose "about half as much" as the first version: you still see what the card was, and some bright shapes.
+Counted over eleven cards (ten quick cards, one per occasion, made at each level, and one busy card with every material),
+pieces that have let go after fifty years, first version -> now:
+
+| Level | Fridge | Shoebox | Wallet | Coffee ring |
+|---|---|---|---|---|
+| Daycare | 55 % -> 62 % | 32 % -> 41 % | 69 % -> 73 % | 52 % -> 53 % |
+| Kindergarten | 24 % -> 49 % | 15 % -> 33 % | 31 % -> 65 % | 17 % -> 41 % |
+| Weekend crafter | 63 % -> 31 % | 28 % -> 14 % | 82 % -> 40 % | 51 % -> 25 % |
+| Master paper artist | 14 % -> 15 % | 2 % -> 4 % | 25 % -> 22 % | 10 % -> 10 % |
+| God-like | 0 -> 0 | 0 -> 0 | 0 -> 0 | 0 -> 0 |
+
+Letters gone at Weekend crafter: fridge 64 % -> 16 %, shoebox 35 % -> 3 %, wallet 88 % -> 26 %, coffee ring 50 % -> 10 %.
+The halving is of all the cards together. A card made mostly of large shapes drops less: the busy card went from
+25 to 17 of 34 pieces on the fridge and from 27 to 18 in a wallet; a birthday card from 11 to 5 of 25 and 14 to 6.
+
+In the first version a Weekend crafter's card lost more than a Kindergarten one, because the younger styles use white
+glue and the others a glue stick; the two now hold closer to each other, so the order is that of the skill levels.
 
 Film: up to 1280 px on the long side, 24 frames a second, about 13 seconds, webm or mp4 as the browser can write it
 (about 6 MB as webm for a busy card).
@@ -31,7 +54,7 @@ Film: up to 1280 px on the long side, 24 frames a second, about 13 seconds, webm
 ## Skill
 
 The maker's skill level sets how fast the materials age (x1.7 Daycare, x1 Weekend crafter, x0.25 God-like: cheap or
-archival stock) and how long glue and tape hold (x0.25, x0.5, x1, x2.2, x1000). God-like loses no piece within fifty
+archival stock) and how long glue and tape hold (x0.4, x0.45, x1, x1.5, x1000). God-like loses no piece within fifty
 years but still fades and yellows.
 
 ## Known and guessed
@@ -61,9 +84,10 @@ Nothing here has been compared with real old cards. Treat every number as a plau
   150, watercolour paper dye 150, wax crayon 250. They follow the order above; the values are not measured.
 - Years for most of the yellowing in a dry dark room: newsprint 9, construction 16, kraft 35, cardstock 90, printer
   120, cotton watercolour paper 400.
-- Median years a fixing holds paper (Weekend crafter, quiet room): loose 0.6, rubber cement 12, tape corners 16, foam
-  pads 22, spray 24, hot glue 28, glue stick 45, glitter glue 60, white glue 220; tape: masking 12, clear 16,
-  electrical 20, washi 40, duct 45.
+- Years a fixing holds paper (before the place, the size and the skill are counted in): loose 0.6, rubber cement 24,
+  tape corners 32, foam pads 44, spray 48, hot glue 56, glue stick 80, glitter glue 120, white glue 140; tape: masking
+  24, clear 32, electrical 40, washi and duct 80. The places multiply by 0.28 (wallet) to 0.5 (shoebox). These are not
+  lifetimes from any source: they are set to give the counts above.
 - Everything about coffee, dust, grease, creases, cotton, eyes, buttons, yarn and foil.
 
 ## Limits
