@@ -326,6 +326,13 @@ describe('the bodies of a final picture', { timeout: 90000 }, () => {
     for (let y = 10; y < 30; y++) for (let x = 5; x < 75; x++) faint.set([200, 200, 200, x > 30 && x < 36 && y > 15 && y < 21 ? 220 : 24], 4 * (y * W + x));
     const clear = withoutPaintedHairs({ tex: { width: W, height: H, data: faint }, crop: [0, 0, 1, 1] } as unknown as RtFilm, 80 * 0.045).tex.data;
     expect([clear[4 * (20 * W + 50) + 3], clear[4 * (12 * W + 8) + 3], clear[4 * (18 * W + 33) + 3]]).toEqual([24, 24, 220]);
+    // duct tape: the thick place of a painted thread, torn off from the strip, is no crumb left lying there
+    const cloth = new Uint8Array(W * H * 4);
+    for (let y = 5; y < 35; y++) for (let x = 5; x < 60; x++) cloth.set([150, 150, 150, 255], 4 * (y * W + x));
+    for (let y = 16; y < 24; y++) for (let x = 66; x < 75; x++) cloth.set([220, 220, 220, 255], 4 * (y * W + x));
+    for (let y = 19; y < 21; y++) for (let x = 60; x < 66; x++) cloth.set([220, 220, 220, 255], 4 * (y * W + x));
+    const duct = withoutPaintedHairs({ tex: { width: W, height: H, data: cloth }, crop: [0, 0, 1, 1] } as unknown as RtFilm, 80 * 0.045).tex.data;
+    expect([duct[4 * (20 * W + 70) + 3], duct[4 * (20 * W + 40) + 3]]).toEqual([0, 255]);
     // (the picture other modes use is left alone)
     expect(data[4 * (31 * W + 20) + 3]).toBe(255);
   });

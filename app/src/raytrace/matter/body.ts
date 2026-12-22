@@ -224,7 +224,7 @@ export const COLOUR_EDGE = /* wgsl */ `    if (k != i) { w *= exp(-5.0 * max(0.0
 
 /** In main(), at the start of every stretch of the path. */
 export const BODY_START = /* wgsl */ `      over.on = 0u; skinHit = 0u; wr = hash(pixSeed ^ hash(sampleIx * 0x9e3779b9u + b * 0x51ed270bu));
-      even = vec3f(-1.0); if (b == 0u) { let at = hash(pixSeed + 77u); even = fract(vec3f(f32(at & 1023u), f32((at >> 10u) & 1023u), f32((at >> 20u) & 1023u)) / 1024.0 + f32(sampleIx) * vec3f(0.8191725, 0.6710436, 0.5497005)); }
+      even = -1.0; if (b == 0u) { even = fract(f32(hash(pixSeed + 77u) >> 12u) / 1048576.0 + f32(sampleIx) * 0.618034); }
 `;
 
 /** In main(), after the surface is known: chooses between outside and inside, and moves the point to where the light comes out. */

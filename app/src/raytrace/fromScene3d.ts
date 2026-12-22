@@ -214,8 +214,11 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     const shifted = (by: (i: number) => number): Float32Array => front.positions.map((v, i) => v + by(i));
     out.push({ ...front, uvs, positions: step ? shifted((i) => (i % 3 === 2 ? step * FILM_STEP : 0)) : front.positions, indices, material: materials.push(material) - 1 });
     if (!shadow) return;
-    if (photo && s.kind === 'tape') {
-      const seed = s.material.seed, e = filmSide(front, film, s.material.decal!.rect, thicknessMm, { bulge: 0.004, rough: 0.012, burr: 0.006, hairs: 5, hairMm: 0.16, hairMax: 0.9, hairR: 0.008, band: 0, seed });
+    // (clear film has no side to be seen: a wall there was a dark line)
+    const kind = o.tape?.get(s.layerId ?? '');
+    if (photo && s.kind === 'tape' && kind !== 'clear') {
+      // (and only tape of paper has fibres)
+      const seed = s.material.seed, e = filmSide(front, film, s.material.decal!.rect, thicknessMm, { bulge: 0.004, rough: 0.012, burr: 0.006, hairs: kind === 'duct' || kind === 'electrical' ? 0 : 5, hairMm: 0.16, hairMax: 0.9, hairR: 0.008, band: 0, seed });
       if (e) {
         const base: RtMaterial = { color: e.color, transmit: 0, thicknessMm: 0.06, roughness: 0.6, f0: 0.04, tooth: 0 };
         out.push({ ...e.side, material: materials.push(base) - 1 });
