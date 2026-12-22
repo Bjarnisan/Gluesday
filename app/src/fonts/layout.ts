@@ -186,6 +186,16 @@ export function letterColor(layer: TextLayer, index: number, letter: number, ch:
   }
 }
 
+/** The letters and digits small children write backwards. */
+const MIRRORABLE = new Set([...'SsNnZzJj37']);
+
+/** Chance that such a letter comes out mirrored: 25 % at Daycare, 10 % at Kindergarten, none from Weekend crafter up. */
+export function mirrorChance(skill: number): number {
+  const s = Math.max(0, Math.min(1, skill));
+  if (s >= 0.5) return 0;
+  return s < 0.25 ? 0.25 - 0.6 * s : 0.1 * (1 - (s - 0.25) / 0.25);
+}
+
 export function layoutText(layer: TextLayer, font: LayoutFont, env: LetterEnv): LayoutResult {
   // '\r' is skipped but still counted, so indices match `[...layer.text]` (code points)
   const text = layer.text;
@@ -195,6 +205,9 @@ export function layoutText(layer: TextLayer, font: LayoutFont, env: LetterEnv): 
   const fj = font.jitter ?? {};
   const jitEff = Math.max(jit, fj.min ?? 0);
   const cutSeedBase = env.ctx.look.cut.seed ?? layer.seed;
+  // a small child cuts some letters the wrong way round (seeded by the letter; New wobble draws again)
+  const pMirror = mirrorChance(env.ctx.look.cut.skill);
+  const mirrored = (ch: string, o: number): boolean => MIRRORABLE.has(ch) && new Rng(hashSeed(cutSeedBase, 'mirror', ch, o)).float() < pMirror;
 
   interface Item {
     kind: 'glyph' | 'space';
@@ -288,7 +301,7 @@ export function layoutText(layer: TextLayer, font: LayoutFont, env: LetterEnv): 
       // glyph space -> layer px: T(pen + c*cap) R(rot) S(cap*size) T(-c)
       const mat: Mat = matMul(
         matTranslate(penX + c[0] * cap, penY + c[1] * cap),
-        matMul(matRotate(rot), matMul(matScale(cap * size), matTranslate(-c[0], -c[1]))),
+        matMul(matRotate(rot), matMul(matScale(cap * size * (mirrored(it.ch, it.occurrence) ? -1 : 1), cap * size), matTranslate(-c[0], -c[1]))),
       );
       const color = letterColor(layer, it.index, it.letter, it.ch, it.occurrence, prevColor);
       prevColor = color;
