@@ -28,7 +28,7 @@ export const SHAPE = { plain: 0, window: 1, round: 2 } as const;
  * for "one side of the picture is darker": the window stands as far away as it takes, whatever its height. How the card bends comes on
  * top of it. EVEN: lamps and bend together stay under 25 % on a bare white card. STRONG: a window right beside the card.
  */
-export const FALL_OFF_EVEN = 0.15, FALL_OFF_STRONG = 0.4;
+export const FALL_OFF_EVEN = 0.14, FALL_OFF_STRONG = 0.4;
 /** The one that holds. (Not STRONG unless the owner says that a photo may go over 25 %.) */
 export const FALL_OFF: number = FALL_OFF_EVEN;
 

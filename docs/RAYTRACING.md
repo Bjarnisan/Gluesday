@@ -264,16 +264,17 @@ page: 2-3 s for the first, 9 s for the second, during which the page stands stil
 
 - **Light** (`light.ts`). The lamps of the Light tab keep their side, colour and strength, and become things in a room: a window with
   panes, a round shade, a flame. A lamp set very high comes down a little, a window much more: it shines along the table at about
-  30 degrees (`windowHeight`), or a white card would show neither its bow nor its surface. How much darker the far side is stands in one
-  number, `FALL_OFF` (0.1 = 10 % less light over 150 mm); the window's distance follows from it, nearly 3 m. The bend of the card comes
-  on top: together at most 25 % on a bare white card (four measured: 24, 23, 12 and 23 %). `FALL_OFF_STRONG` is a window right beside the
+  26 degrees (`windowHeight`), or a white card would show neither its bow nor its surface. How much darker the far side is stands in one
+  number, `FALL_OFF` (0.14 = 14 % less light over 150 mm); the window's distance follows from it, about 2 m. The bend of the card comes
+  on top: together at most 25 % on a bare white card (four measured in the finished picture: 24, 21, 10 and 24 %). `FALL_OFF_STRONG` is a window right beside the
   card, not used. A white sheet at the middle of the card
   gets exactly what the Light tab says, so light falls off to one side by itself. The room (the same picture the mirrors see, without
-  the lamps) gives an eighth of the light, a fifth beside a window. It is drawn from by an alias table and weighed against the scattered rays, so there are no fireflies.
+  the lamps) gives an eighth of the light. By day the window is a little warm and the room a little cool (`WINDOW_TINT`, `ROOM_TINT`). It is drawn from by an alias table and weighed against the scattered rays, so there are no fireflies.
   When the camera balances the white, 30 % of a warm lamp's colour stays: candlelight looks like candlelight.
 - **Camera** (`camera.ts`). Four ready angles. The distance follows from the card, and the camera stands on the side the light comes
-  from, so that it falls across the card (against a low window the table glares and colours go pale). `bright` is the exposure: white
-  paper comes out at about 200 to 225 of 255, as in photos of real white sheets, so there is room for light and dark on it. The lens opening follows from how much blur the furthest corner may have (0.07 % of the picture on the first angle).
+  from, so that it falls across the card (against a low window the table glares and colours go pale). `bright` is the exposure: the
+  brightest part of a white card is about 245 of 255 and nothing is clipped, as a phone does it with a white subject. The shoulder of the
+  curve begins late, or glue and the surface of the paper would drown in the white. The lens opening follows from how much blur the furthest corner may have (0.07 % of the picture on the first angle).
   *Only the card* is straight down, cropped to the edges, without blur. The curve adds contrast round the middle and rolls off to white.
 - **Table** (`table.ts`, `wood.ts`). The program's own surfaces with relief and shine. Wood keeps its boards, joints and tones, and
   gets the grain of a sawn log: year rings as tilted cylinders, rows of open vessels.
