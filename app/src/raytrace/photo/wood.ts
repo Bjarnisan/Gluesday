@@ -5,6 +5,10 @@
  * of wide vessels every spring; cut open lengthwise they are the fine dark dashes, crowded along each ring. Sizes are real ones: a
  * vessel is 0.05-0.2 mm wide, so the table is painted at the scale of the picture (table.ts `tiles`) and nothing here is widened to show.
  */
+
+/** The same table after some years of use (0 = off, 1 = on). Nobody can choose it yet: a question to the owner. */
+export const LIVED_IN = { on: 0 };
+
 export const WOOD = /* glsl */ `
 /** Value noise that never repeats (vnoise comes round after 256 cells: a few centimetres of fibres). */
 float grain(vec2 p) {
@@ -44,6 +48,51 @@ float scratch(vec2 p, float cell, float seed, float pix) {
   vec2 d = vec2(cos(a), sin(a)), q = p - (id + 0.5) * cell;
   float t = dot(q, d), y = dot(q, vec2(-d.y, d.x)) + 0.004 * t * t * (h.w - 0.5);
   return covers(y, 0.02, max(pix, 0.04)) * (1.0 - smoothstep(0.6, 1.0, abs(t) / l)) * h.w;
+}
+/**
+ * Years of use, all of it faint: scratches that went through the varnish, the ring of a cup half under the card, two small dents,
+ * joints rubbed bare. Ring and dents lie round the card (laid() of table.ts), so that they are in the picture. by: mm to the board's edges.
+ */
+void livedIn(vec2 pmm, vec4 by, float pix, inout vec3 c, inout vec2 grad, inout float gloss, inout float rough) {
+  float s = 0.0;
+  for (int k = 0; k < 2; k++) {
+    float cell = k == 0 ? 96.0 : 57.0;
+    vec2 p = pmm + float(k) * 23.0, id = floor(p / cell);
+    vec4 h = hash42(id + 61.0 + float(k) * 9.0);
+    if (h.x > 0.55) continue;
+    float a = h.y * 6.283, l = cell * mix(0.12, 0.42, h.z);
+    vec2 d = vec2(cos(a), sin(a)), q = p - (id + 0.5) * cell;
+    float t = dot(q, d), y = dot(q, vec2(-d.y, d.x)) + 0.006 * t * t * (h.w - 0.5);
+    float deep = smoothstep(0.15, 0.6, grain(vec2(t * 0.35, h.w * 90.0)));
+    s = max(s, covers(y, 0.03 + 0.04 * h.w, max(pix, 0.04)) * (1.0 - smoothstep(0.55, 1.0, abs(t) / l)) * deep);
+  }
+  c *= 1.0 + s * vec3(0.12, 0.135, 0.15);
+  gloss *= 1.0 - 0.6 * s;
+  rough += 0.2 * s;
+  // the cup: a thin line where the drop dried, darker outside, broken where the cup did not touch
+  vec2 q = pmm - laid(vec2(2.0 * u_mid.x - 4.0, 21.0));
+  float r = length(q), a = atan(q.y, q.x), wob = (vnoise(vec2(a * 2.2 + 9.0, 3.0)) - 0.5) * 0.9;
+  float ring = exp(-pow((r - 38.5 - wob) / 0.55, 2.0)) + 0.45 * exp(-pow((r - 36.6 - wob * 0.6) / 1.3, 2.0));
+  ring *= mix(0.25, 1.0, smoothstep(0.30, 0.62, vnoise(vec2(a * 1.7 + 4.0, 8.0)))) * (0.75 + 0.5 * grain(pmm * vec2(0.5, 2.6)));
+  c *= 1.0 - ring * vec3(0.10, 0.135, 0.17);
+  gloss *= 1.0 - 0.35 * min(1.0, ring);
+  // dents: something fell on it. The varnish held, so they show by their light and little else
+  for (int k = 0; k < 2; k++) {
+    vec2 e = pmm - laid(k == 0 ? vec2(0.22 * u_mid.x, 2.0 * u_mid.y + 19.0) : vec2(2.0 * u_mid.x + 17.0, 1.12 * u_mid.y));
+    float w = k == 0 ? 2.1 : 1.5, d = length(e * vec2(0.72, 1.0)) * (0.85 + 0.3 * vnoise(vec2(atan(e.y, e.x) * 1.4, float(k) * 5.0 + 2.0))) / w;
+    // (a flat bottom and a rim: 0.07 mm deep, a wall 0.4 of its width)
+    float t = clamp((d - 0.6) / 0.4, 0.0, 1.0);
+    grad += normalize(e + 1e-5) * (6.0 * t * (1.0 - t)) * 0.07 / (0.4 * w) * 1.6;
+    c *= 1.0 - 0.03 * (1.0 - t);
+  }
+  // joints: the edges of the boards are rubbed paler, here and there a splinter is gone
+  float edge = min(min(by.x, by.y), min(by.z, by.w)), rub = vnoise(vec2(pmm.x * 0.045, pmm.y * 0.045) + 70.0);
+  float bare = (1.0 - smoothstep(0.1, 0.5 + 1.6 * rub * rub, edge)) * smoothstep(0.3, 0.7, rub);
+  float chip = (1.0 - smoothstep(0.25, 0.4 + 0.02, edge / (0.4 + 1.3 * grain(pmm * vec2(0.6, 1.1))))) * smoothstep(0.80, 0.88, grain(pmm * vec2(0.16, 0.05) + 40.0));
+  c = mix(c, c * vec3(1.13, 1.15, 1.17), bare) * (1.0 - 0.5 * chip);
+  gloss *= 1.0 - 0.6 * max(bare, chip);
+  // hands and sleeves have dulled it unevenly
+  rough += 0.05 * smoothstep(0.45, 0.7, fbm3(pmm * 0.011 + 12.0));
 }
 void photoWood(vec2 pmm, float pixMm, out vec3 alb, out vec2 grad, out float gloss, out float rough) {
   // ---- the boards, as in surface()
@@ -111,7 +160,6 @@ void photoWood(vec2 pmm, float pixMm, out vec3 alb, out vec2 grad, out float glo
   vec4 sm = smoothstep(0.0, 0.16 + pixMm, vec4(py, pw - py, jx, jl - jx));
   float seam = sm.x * sm.y * sm.z * sm.w;
   c *= mix(0.22, 1.0, seam);
-  alb = toLin(c);
   // lacquer lies thin: it sinks into the vessels and swells with the summer wood
   float round_ = smoothstep(0.0, 0.8, pw - py) - smoothstep(0.0, 0.8, py);
   grad = vec2(0.0, (e1 * 0.09 + e2 * 0.05) * seeP + fine * 0.02 - round_ * 0.12 + broad * 0.012);
@@ -121,5 +169,7 @@ void photoWood(vec2 pmm, float pixMm, out vec3 alb, out vec2 grad, out float glo
   float worn = scratch(pmm, 71.0, 2.0, pixMm) + scratch(pmm + 31.0, 43.0, 8.0, pixMm);
   gloss = 0.50 * (1.0 - 0.75 * pores) * (1.0 + 0.08 * fleck) * (1.0 - 0.3 * worn) * mix(0.3, 1.0, seam);
   rough = 0.40 + 0.08 * (cloud + 0.5) - 0.05 * summer + 0.2 * pores + 0.12 * worn;
+  if (u_lived > 0.5) livedIn(pmm, vec4(py, pw - py, jx, jl - jx), pixMm, c, grad, gloss, rough);
+  alb = toLin(c);
 }
 `;

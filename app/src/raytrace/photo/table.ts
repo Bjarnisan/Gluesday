@@ -12,7 +12,7 @@ import { SURFACE_KIND } from '../../three/render/table';
 import type { RtCamera, RtMaterial, RtMesh, RtScene, RtTexture } from '../scene';
 import { FLAT } from '../skin';
 import { breathe, painted } from './heavy';
-import { WOOD } from './wood';
+import { LIVED_IN, WOOD } from './wood';
 
 const VS = `#version 300 es
 layout(location=0) in vec2 a_unit;
@@ -28,14 +28,17 @@ uniform vec2 u_shine;  // times the table's own gloss and roughness
 uniform float u_pix;   // mm per texel
 uniform int u_kind;
 uniform int u_what;    // 0 colour, 1 skin
+uniform float u_lived; // wood.ts LIVED_IN
 ${COLOR}
 ${NOISE}
 ${VORONOI}
+/** A place on the canvas (mm) -> on the table. */
+vec2 laid(vec2 q) { return mat2(u_turn.x, u_turn.y, -u_turn.y, u_turn.x) * (q - u_mid) + u_mid + u_turn.zw; }
 ${wood ? WOOD : SURFACES}
 void main() {
   mat2 turn = mat2(u_turn.x, u_turn.y, -u_turn.y, u_turn.x);
   vec3 alb; vec2 grad; float gloss, rough;
-  vec2 p = turn * (u_rect.xy + v_uv * u_rect.zw - u_mid) + u_mid + u_turn.zw;
+  vec2 p = laid(u_rect.xy + v_uv * u_rect.zw);
   ${wood ? 'photoWood(p, u_pix, alb, grad, gloss, rough);' : 'surface(u_kind, p, u_pix, alb, grad, gloss, rough);'}
   if (u_what == 0) { o = vec4(toSrgb(alb), 1.0); return; }
   gloss = min(1.0, gloss * u_shine.x); rough = min(1.0, rough * u_shine.y);
@@ -123,7 +126,8 @@ export async function paintTable(kit: GLKit, noise: WebGLTexture, project: Proje
       const p = kit.program(...tableProgram(project)).use().tex('u_noise', noise)
         .f('u_rect', ...rect).f('u_turn', ...turn).f('u_mid', w / 2, h / 2).f('u_shine', ...(SHINE[surface] ?? [1, 1])).f('u_pix', rect[2] / px)
         .i('u_what', what);
-      if (!wood) p.i('u_kind', SURFACE_KIND[surface]);
+      if (wood) p.f('u_lived', LIVED_IN.on);
+      else p.i('u_kind', SURFACE_KIND[surface]);
       kit.drawQuad();
       await painted(gl);
       const data = new Uint8Array(px * px * 4);
