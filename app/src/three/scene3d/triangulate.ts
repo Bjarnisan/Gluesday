@@ -6,6 +6,7 @@
  * Coordinates are snapped to a 1/10000 mm lattice: the orientation tests are then exact in doubles. Pure and deterministic.
  */
 import { Earcut } from 'three/src/extras/Earcut.js';
+import { finish } from '../../util/steps';
 import { dedupe, nestingDepths, pointInRing, rdp, removeSelfIntersections, signedArea, type Ring } from '../../geometry/polygon';
 
 const Q = 1e4;
@@ -301,7 +302,10 @@ class Mesher {
  * Meshes `rings` (even-odd, cleaned by cleanRings, y up) with edges of about `spacing` mm. `inner(x, y)`: distance to the outline
  * in mm (+ inside); `rim`: a row of points this far in from the outline; lattice points closer than 0.45 spacing to it are left out. `fine`: where the lattice is that much finer. null when nothing is left to mesh.
  */
-export function triangulateSheet(rings: readonly Ring[], spacing: number, inner: (x: number, y: number) => number, rim = 0, fine?: { mm: number; at: (x: number, y: number) => boolean }): Tri2D | null {
+export const triangulateSheet = (...a: Parameters<typeof triangulateSteps>): Tri2D | null => finish(triangulateSteps(...a));
+
+/** triangulateSheet() in small parts. */
+export function* triangulateSteps(rings: readonly Ring[], spacing: number, inner: (x: number, y: number) => number, rim = 0, fine?: { mm: number; at: (x: number, y: number) => boolean }): Generator<void, Tri2D | null> {
   if (!rings.length) return null;
   const depth = nestingDepths(rings);
   const xy: number[] = [];
@@ -343,11 +347,14 @@ export function triangulateSheet(rings: readonly Ring[], spacing: number, inner:
   if (fine) {
     // (before the wide lattice, while the walk from point to point is short; to and fro for the same reason)
     const step = fine.mm, n = Math.ceil((x1 - x0) / step);
-    for (let y = y0 + step * 0.4, r = 0; y < y1; y += step * 0.866, r++) for (let i = 0; i < n; i++) {
+    yield;
+    for (let y = y0 + step * 0.4, r = 0, seen = 0; y < y1; y += step * 0.866, r++) for (let i = 0; i < n; i++) {
+      if (++seen % 20000 === 0) yield;
       const k = r % 2 ? n - 1 - i : i, x = x0 + step * (k + (r % 2 ? 0.27 : 0.77)), yy = y + (x - x0) * 0.013;
       if (fine.at(x, yy) && inner(x, yy) > 0.4 * step) m.insert(x, yy);
     }
   }
+  if (fine) yield;
   const dy = spacing * 0.866;
   let row = 0;
   for (let y = y0 + dy * 0.5; y < y1; y += dy, row++) {

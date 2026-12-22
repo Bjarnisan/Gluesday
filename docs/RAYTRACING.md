@@ -247,14 +247,28 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   skill; God-like keeps a tenth of it.
 - `edges.ts` replaces the smooth wall of a cut by an uneven, bulging one with a burr and loose fibres (three-sided hairs, 5-6 µm thick
   each way). It keeps the rims of both faces exactly and only stands outwards, so nothing gapes. `look.ts` holds the numbers per tool.
+- `tear.ts` is the torn edge as a shape. It asks nothing new: the piece's fields already hold both lines of a tear (`cut/tornLine.ts`), and
+  Standard draws its pale band from them, so a tear is as wide and on the same side in every mode. Between the lines the sheet has split:
+  a small step where the printed skin ends, then rough plies down to a thin rim, on a mesh of 0.1 mm, with shreds lying across it. Where the
+  BACK skin came away the print runs to the outline; that paper is missing from below, so the face stays up and there is air under it
+  (taken off the top, stars and letters looked like clay). Heights by eye; the colour of the band is `materials.ts`.
 - White glue brushed out on the card is a thin body too, from the same height maps as the beads (`three/scene3d/glue.ts`). Painted, it
   brought hard dark lines along its rim that no lamp in the photo made.
-- `film.ts` traces the outline of the painted tape and gives it a side as thick as the tape.
+- `film.ts` traces the outline of the painted tape and gives it a side as thick as the tape. The loose fibres painted along the edge are
+  taken off first, from the colour and from the gloss: from close by they were flat white teeth.
 - The burr's inner flank looks back over the face. Its normals must follow the winding, not "outwards": faces are one-sided, so a wrong
   one is a hole, seen as broken white lines along the cut.
 - `scripts/raytrace-shape.mjs` shoots close-ups in either quality under a low lamp.
 
-Demo card: about 440,000 triangles instead of 35,000 (torn all round: about a million). The search tree is still built in script on the
+Graphics memory while a photo of 1400 x 1050 is taken (every buffer and texture together, highest at once):
+
+| Card | Triangles | Memory |
+|---|---|---|
+| Demo card (7 layers) | 448,000 (live 35,000) | 632 MB |
+| Birthday example (13 layers) | 577,000 | 651 MB |
+| Demo card, everything torn | 1,134,000, half of it loose fibres | 722 MB |
+| Demo card three times over, a third torn, wet glue (21 layers) | 1,689,000 | 802 MB |
+ The search tree is still built in script on the
 page: 2-3 s for the first, 9 s for the second, during which the page stands still.
 
 ## Taking a photo (`raytrace/photo/`)
@@ -316,7 +330,8 @@ times a live one.
   light back, on the way in and on the way out. A glue body says how thick it is (uv.x, mm) and how far its outline is (uv.y, mm).
 - Paper that is wetted throws light against the skin from below, and more than half of it comes back down. That is why paper under dried
   glue or well pressed tape is darker and deeper in colour. Tape more than 0.1 mm off the paper has air under it, and stays pale.
-- Masking tape has its crepe as real relief (`crepe()`), not as painted light. For a photo the app's picture of a tape is painted as if
+- Masking tape has its crepe as real relief (`crepe()`), not as painted light: short folds of 1 to 2 mm that lie scattered, lean a little and are
+  steeper on one side (reference 07 crepe-roll-texture, set beside it at the same strip width). Folds in fixed columns stood in rows. For a photo the app's picture of a tape is painted as if
   the lamp hung straight above; the photo's own light does the rest.
 - **The noise filter** treats two colours on one sheet as an edge (`COLOUR_EDGE`). Without it a red line grew along the tree's trunk.
 - **Colours**: a neighbouring fibre stops some light, which then takes on the dye twice. The dye is made paler by just that much
