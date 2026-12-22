@@ -457,6 +457,7 @@ export type EnvironmentId =
   | 'plain'
   | 'studio'
   | 'daylight-window'
+  | 'warm-evening'
   | 'christmas-evening'
   | 'fireside'
   | 'kitchen-morning'
@@ -468,6 +469,7 @@ export type FairyPalette = 'warm' | 'multi' | 'cool';
 
 /** Preset ids (data in model/sceneData.ts). Stored as string in SceneRig.presetId; unknown ids load as null. */
 export type ScenePresetId =
+  | 'warm-evening'
   | 'christmas-evening'
   | 'cosy-fireside'
   | 'candlelight'
