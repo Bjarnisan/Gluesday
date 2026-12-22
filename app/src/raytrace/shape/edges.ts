@@ -80,7 +80,7 @@ export interface EdgeBody {
   hairs: RtMesh | null;
 }
 /** Shreds per square mm of torn band. */
-const SHREDS = 26;
+const SHREDS = 48;
 /** Columns between two stops of edgeSteps(). */
 const STOP = 500;
 
@@ -172,12 +172,12 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
       const ca = Math.cos(turn), sa = Math.sin(turn);
       hair(hairs, m[0] - m[3] * back, m[1] - m[4] * back, (o.tear && back > 0 ? mix(a, d, 2, 0.5) + o.tear.thick * (wedge(gap, back) - wedge(gap, 0)) + 0.004 : m[2] + (back > 0 ? 0.006 : 0)), m[3] * ca - m[4] * sa, m[3] * sa + m[4] * ca, long, o.hairR * (0.7 + 0.6 * rnd()), rnd);
     }
-    // shreds that lie on the band: bundles, thicker and longer than what stands out, every way but mostly the way it was pulled
+    // shreds that lie on the band the way it was pulled, some of them standing up where the skin ends (reference 03 rainbow-dyed-through)
     for (strewn += o.tear ? len * gap * SHREDS : 0; strewn >= 1; strewn--) {
       where(rnd(), 0.5, m);
-      const back = gap * rnd(), long = Math.min(0.9, 0.09 - 0.17 * Math.log(1 - 0.999 * rnd())), turn = (rnd() - 0.5) * Math.PI * (rnd() < 0.5 ? 0.9 : 2);
+      const lip = rnd() < 0.25, back = gap * (lip ? 0.92 + 0.12 * rnd() : rnd()), long = Math.min(0.7, 0.07 - 0.12 * Math.log(1 - 0.999 * rnd())), turn = (rnd() + rnd() + rnd() - 1.5) * (lip ? 1.6 : 1.1);
       const ca = Math.cos(turn), sa = Math.sin(turn);
-      hair(hairs, m[0] - m[3] * back, m[1] - m[4] * back, mix(a, d, 2, 0.5) + o.tear!.thick * (wedge(gap, back) - wedge(gap, 0) + 0.05) + 0.006, m[3] * ca - m[4] * sa, m[3] * sa + m[4] * ca, long, 0.006 + 0.008 * rnd() ** 2, rnd);
+      hair(hairs, m[0] - m[3] * back, m[1] - m[4] * back, mix(a, d, 2, 0.5) + o.tear!.thick * (wedge(gap, back) - wedge(gap, 0) + 0.05) + (lip ? 0.02 : 0.006), m[3] * ca - m[4] * sa, m[3] * sa + m[4] * ca, long, 0.005 + 0.008 * rnd() ** 2, rnd);
     }
   }
   return { side: side.mesh(), hairs: hairs.i.length ? hairs.mesh() : null };
