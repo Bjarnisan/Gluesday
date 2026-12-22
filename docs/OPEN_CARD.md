@@ -74,7 +74,7 @@ needs a page calls `pageProject(project, page)`, which returns an ordinary singl
 ## The folded card in 3D
 
 Only in the 3D paper mode, only for a folded card: Closed, Open and Standing beside the page strip. The outer edge of the
-front can be dragged. A page in the strip turns the card to that page and editing goes on flat; so does Escape.
+front can be dragged: lying, it falls open or shut; standing, it stays as far open as it was left. A page in the strip turns the card to that page and editing goes on flat; so does Escape.
 
 `ui/pages/card3d`: `book.ts` turns the four page scenes into one folded sheet at any angle (pure geometry, both folds),
 `cardView.ts` moves it and hands it to the renderer through `ThreeRenderer.pose`, `project.ts` places the grip. Nothing
@@ -84,8 +84,7 @@ Drawing and handwriting stay on their own page's leaf, and every kind of layer i
 folds (`card3d/__tests__/everyKindPosed.test.ts`). While the card moves a picture gets one light pass (hard shadow
 edges); it softens when it stops.
 
-Not yet: light through paper on the folded sheet (off), relief of crayon and paint lit for the turned page (it is lit as
-if the page lay flat), dragging the edge of a standing card.
+Not yet: light through paper on the folded sheet (off).
 
 ## Known limits of this version
 

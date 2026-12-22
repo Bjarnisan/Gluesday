@@ -5,14 +5,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useRenderMode } from '../../../state/renderMode';
-import { edgeAt, holdEdge, leaveCardView, lyingNow, onCardMove, seenNow, showCard, thetaNow, useCardView, type CardPose } from './cardView';
+import { edgeAt, holdable, holdEdge, leaveCardView,onCardMove, seenNow, showCard, thetaNow, useCardView, type CardPose } from './cardView';
 import { eyeProjector } from './project';
 import './card3d.css';
 
 const POSES: { id: CardPose; label: string; title: string }[] = [
   { id: 'closed', label: 'Closed', title: 'See the card folded shut' },
   { id: 'open', label: 'Open', title: 'See the card lying open; drag its outer edge to swing it' },
-  { id: 'standing', label: 'Standing', title: 'See the card stood up' },
+  { id: 'standing', label: 'Standing', title: 'See the card stood up; drag its outer edge to draw it together or apart' },
 ];
 
 export function CardViewControl() {
@@ -58,7 +58,7 @@ function EdgeGrip() {
   };
   useEffect(() => {
     const draw = () => {
-      const p = lyingNow() ? project() : null;
+      const p = holdable() ? project() : null;
       setPoints(p ? p.seen.edge.map((q) => p.at(q).map((n) => n.toFixed(1)).join()).join(' ') : '');
     };
     draw();

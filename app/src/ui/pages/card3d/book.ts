@@ -386,6 +386,32 @@ export function freeEdge(b: Book, pose: Pose): V3[] {
   });
 }
 
+/**
+ * The free edge where `poseBook` puts it, standing too (rested on the table, turned to the lamp), without building the
+ * card: what a hand on the edge is matched against. The card's lowest point is at one of its sides' ends.
+ */
+export function edgeIn(b: Book, pose: Pose, turn?: Turn): V3[] {
+  const edge = freeEdge(b, pose);
+  if (pose.stand <= 0 && pose.flip <= 0) return edge;
+  const { Wc, Hc } = bookSize(b);
+  const after = carry(b, pose);
+  const n: V3 = [0, 0, 1];
+  let low = Math.min(...edge.map((p) => p[2]));
+  // the spine and the resting side
+  for (const x of [Wc, 2 * Wc])
+    for (const y of [-Hc, 0]) {
+      const p: V3 = [x, y, 0];
+      after(p, n);
+      world(b, p, n);
+      low = Math.min(low, p[2]);
+    }
+  for (const p of edge) {
+    p[2] -= low;
+    if (turn) spin(p, 0, 1, turn.pivot[0], turn.pivot[1], turn.angle * pose.stand);
+  }
+  return edge;
+}
+
 /** The whole card at one pose. `key` names the pose (meshes are rebuilt when it changes). */
 export function poseBook(b: Book, pose: Pose, key: string, turn?: Turn): Posed {
   const { W, H, t, fold } = b;
