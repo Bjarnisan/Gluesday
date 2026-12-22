@@ -16,9 +16,9 @@ const enc = (v: number): number => Math.round(255 * Math.min(1, Math.max(0, v <=
 
 /** How much of a foil is mirror (the rest keeps a facet that looks into a dark corner from going black), and how much deeper its crumples
  * are drawn than in the 3D paper mode: the eye looks straight down with parallel rays, so only the crumples tell the facets apart. */
-const FOIL_METAL = 0.85, FOIL_CRUMPLE = 1.5;
+const FOIL_METAL = 0.93, FOIL_CRUMPLE = 1.3;
 /** Glitter chips are partly mirror: the paper type's own metallic share. */
-const GLITTER_METAL = 0.85;
+const GLITTER_METAL = 0.65;
 
 const faces = new WeakMap<object, { key: string; tex: RtTexture }>();
 
@@ -112,7 +112,7 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
       netColor: !(coated && p.coatSigmaUm < 0.3),
       roughness: p.roughness ** 2,
       f0: 0.04 * p.specular,
-      coat: coated ? { sigmaUm: p.coatSigmaUm, alpha: p.coatRoughness ** 2, peelSlope: p.peelSlope, peelTileMm: TOOTH_CELLS * p.peelMm } : undefined,
+      coat: coated ? { sigmaUm: p.coatSigmaUm, alpha: p.coatRoughness ** 2, peelSlope: p.peelSlope, peelTileMm: TOOTH_CELLS * p.peelMm, waveSlope: p.waveSlope } : undefined,
       flakeMm: p.flakeMm,
       ...(p.flakeMm > 0 ? { metal: GLITTER_METAL } : {}),
       transmit: side === 'wall' || dense ? 0 : p.transmittance,
