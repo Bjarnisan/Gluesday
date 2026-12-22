@@ -1,7 +1,7 @@
 /**
  * The four pages of a card that opens, at the bottom of the card view. Nothing at all on a single card.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { openPage, PAGE_IDS, pageContent, pageLabel, type PageId } from '../../model/pages';
 import type { Project } from '../../model/types';
 import { useStore } from '../../state/store';
@@ -35,11 +35,47 @@ function Thumb({ project, page, picture }: { project: Project; page: PageId; pic
   return <canvas ref={ref} width={w * 2} height={h * 2} style={{ width: w, height: h }} aria-hidden="true" />;
 }
 
+/** Air between the strip and the view controls, px. */
+const AIR = 8;
+
+/** How far (px) the strip has to move up to clear the view controls beside it: not at all while both fit side by side. */
+export function stripLift(strip: { left: number; width: number }, controls: { left: number; height: number }): number {
+  return strip.left + strip.width + AIR > controls.left ? controls.height + AIR : 0;
+}
+
+/**
+ * Keeps the strip clear of the view controls in the same corner. Measured, not a window width: the room depends on the side panels, the
+ * strip is wider with the folded card's buttons in it, and the controls with larger text.
+ */
+function useClearOfControls(strip: React.RefObject<HTMLElement | null>, shown: boolean): void {
+  useLayoutEffect(() => {
+    const el = strip.current;
+    const host = el?.parentElement;
+    const controls = host?.querySelector<HTMLElement>('.vp-viewctl');
+    if (!shown || !el || !host || !controls) return;
+    const place = () => {
+      const up = stripLift({ left: el.offsetLeft, width: el.offsetWidth }, { left: controls.offsetLeft, height: controls.offsetHeight });
+      host.style.setProperty('--pages-lift', `${up}px`);
+      host.style.setProperty('--pages-height', `${el.offsetHeight}px`);
+    };
+    place();
+    const ro = new ResizeObserver(place);
+    for (const e of [host, el, controls]) ro.observe(e);
+    return () => {
+      ro.disconnect();
+      host.style.removeProperty('--pages-lift');
+      host.style.removeProperty('--pages-height');
+    };
+  }, [strip, shown]);
+}
+
 export function PageStrip() {
+  const strip = useRef<HTMLElement>(null);
   const project = useStore((s) => s.project);
   const [saving, setSaving] = useState(false);
   const folded = !!project.opening;
   const pictures = usePageThumbs(project);
+  useClearOfControls(strip, folded);
 
   useEffect(() => {
     if (!folded) return;
@@ -57,7 +93,7 @@ export function PageStrip() {
   const { fold } = project.opening;
   const open = openPage(project);
   return (
-    <nav className="page-strip" aria-label="Pages of the card" onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()}>
+    <nav ref={strip} className="page-strip" aria-label="Pages of the card" onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()}>
       {PAGE_IDS.map((page) => (
         <button key={page} type="button" className="page-strip-page" aria-current={page === open ? 'page' : undefined} onClick={() => (useCardView.getState().pose ? goToPage(page) : showPage(page))}>
           <Thumb project={project} page={page} picture={pictures[page]} />
