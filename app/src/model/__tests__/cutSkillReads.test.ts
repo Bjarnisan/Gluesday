@@ -51,6 +51,8 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   // the cutting mat compares and copies ladder with ladder
   'ui/ai/CuttingMat.tsx': /Math\.abs\(m\.skill - s\.cut\.skill\)/,
   'ui/ai/mat/place.ts': /skill:\s*look\.cut\.skill\s*,/,
+  // lifted corners: model/skillTasks.ts taskSkill takes the ladder value
+  'build/cornerLift.ts': /taskSkill\(look\.cut\.skill, 'glue\.stick'\)/,
   // handwriting and drawing: the hand (fonts/handwriting, build/marks) is calibrated on the ladder itself
   'build/written.ts': /skill:\s*look\.cut\.skill\s*,/,
   'ui/panels/WrittenProps.tsx': /const skill = effectiveLook\(project, layer\)\.cut\.skill;/,

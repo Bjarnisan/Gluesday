@@ -189,7 +189,7 @@ uniform vec3 u_ambCol;      // ambient irradiance (linear)
 uniform float u_lightDist;  // key light distance above the card centre (mm): only the highlight uses it
 uniform vec4 u_post;        // x vignette strength, y dither amplitude (LSB), z edge ramp (device px), w unused
 uniform vec4 u_capMisc;     // x capture finishing on (0: the desk is exactly the plain desk), y push contrast about 0.42
-uniform vec4 u_capTone;     // tone curve (encoded): x S-curve strength, y black lift, z scale, w shoulder on
+uniform vec4 u_capTone;     // tone curve (encoded): x S-curve strength, y black lift, z scale, w shoulder (0 none, 1 from 0.86, 2 from 0.90: toneLut.ts)
 uniform vec4 u_capTone2;    // x fade lift, y fade scale, z saturation (linear), w phone shadow lift
 uniform vec3 u_capWb;       // white-balance gain (linear, before the tone)
 uniform vec3 u_capGrade;    // mood grade (gain on the encoded result)
@@ -291,7 +291,8 @@ vec3 deskTone(vec3 e) {
   ec = min(e, vec3(1.0));
   e += (ec * ec * (3.0 - 2.0 * ec) - e) * u_capTone.x * (1.0 - step(vec3(1.0), e));
   e = u_capTone.y + u_capTone.z * e;
-  vec3 sh = mix(e, vec3(0.86) + (1.0 - exp(-(e - 0.86) * 4.0)) * 0.14, step(vec3(0.86), e) * u_capTone.w);
+  vec2 kn = u_capTone.w > 1.5 ? vec2(0.9, 10.0) : vec2(0.86, 4.0);   // knee, steepness
+  vec3 sh = mix(e, kn.x + (1.0 - exp(-(e - kn.x) * kn.y)) * (1.0 - kn.x), step(vec3(kn.x), e) * min(u_capTone.w, 1.0));
   return (u_capTone2.x + u_capTone2.y * sh) * u_capGrade;
 }
 vec3 deskCapture(vec3 lin, vec2 fd) {

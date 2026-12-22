@@ -381,6 +381,9 @@ likely) with no glue within about 3 mm; gathers at the maker's weak corner. *Loo
 lift with its own small shadow. *Rate:* 0.38 / 0.30 / 0.05 / 0.03 of corners. *Support:* 20 to 40 % of corners at
 0.5 to 3 mm for children, under 3 % and at most 0.2 mm for experts [M: `references/06-glue-adhesives` notes;
 `lifted-edges__ransom-letters-lifted-corners`].
+*As built* (`app/src/build/cornerLift.ts`): the gap from `skillTasks.ts` is multiplied by 1.8, so the tip stands about 0.3 to
+0.7 mm at Weekend crafter, because the table's own 0.17 to 0.38 mm could not be seen in the picture. One corner of a
+piece, seldom two; none at God-like.
 
 **C.13 Start blob and squeeze-out** (marks). The bottle is squeezed before it moves, or an air bubble burps out, so
 a blob sits where each line starts (0.83 / 0.64 / 0.18 / 0.10 per start; 2.4 down to 1.3 times the bead width).

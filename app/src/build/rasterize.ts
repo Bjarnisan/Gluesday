@@ -19,6 +19,7 @@ import type { BuiltPiece, CutResult, PieceSource, Ring } from './types';
 import type { GlueTypeId, PaperType, PieceLook, Vec2 } from '../model/types';
 import { getInkBleed, getPaperType } from '../model/papers';
 import { applyWatercolourPrint, inkBleedScale } from './watercolour';
+import { stampCornerLifts } from './cornerLift';
 import { applyMarks } from './marks/media';
 import { buildGlueMap, glueOutsetMm, type GlueMapArgs } from '../glue/glueMap';
 import { bounds, pointInRing } from '../geometry/polygon';
@@ -624,6 +625,7 @@ function computeLift(
       }
     }
   }
+  stampCornerLifts(F, glue, w, h, ox, oy, mm, look, paper, seed, cut.rings); // (all its inputs are in contentVersion already)
   // dog-ear flaps never lie flat: they rise towards their tip
   if (hasFlaps) {
     for (const f of cut.flaps) {

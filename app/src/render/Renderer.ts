@@ -31,6 +31,7 @@ import { EF_REACH_MAX_MM, edgeFibresOn, edgeFibresStrength, packEdgeFibreUniform
 import { bladeLip, bladeSharpnessFor } from '../cut/scale';
 import { SHADOW_FS, SHADOW_VS } from './shaders/shadow';
 import { LIT_FS, TABLE_FS, TABLE_LIT_FS, TABLE_VS } from './shaders/surface';
+import { CARD_LIFT_MM, tablePlacement } from './tablePlace';
 import { DESK_FS, DESK_UNIFORMS, DESK_VS } from './shaders/desk';
 import { deskCaptureFor, deskFrameUniforms, deskLightFor, surfaceForView } from './deskPass';
 import { isWorkingView } from '../engine/workingView';
@@ -1767,6 +1768,7 @@ export class Renderer {
 
     // ---- table
     if (showTable) {
+      const place = tablePlacement(project.id, W / pxPerMm, H / pxPerMm);
       const tp = this.prog('render-table');
       tp.use()
         .tex('u_noise', this.noise)
@@ -1776,7 +1778,10 @@ export class Renderer {
         .f('u_cardSize', W, H)
         .f('u_pxPerMm', pxPerMm)
         .f('u_scale', scale)
-        .f('u_cardH', cardThick + 1.2)
+        .f('u_turn', ...place.turn)
+        .f('u_lift', ...place.lift)
+        .f('u_wave', ...place.wave)
+        .f('u_cardH', cardThick + CARD_LIFT_MM.rest)
         .f('u_shadowStr', castShadowStrength(style.shadowStrength));
       this.setLight(tp, light, cam);
       this.setShadowSlots(tp, rig);
@@ -1791,7 +1796,9 @@ export class Renderer {
         .f('u_rect', reg.cx0, reg.cy0, reg.cx1, reg.cy1)
         .f('u_cardSize', W, H)
         .f('u_pxPerMm', pxPerMm)
-        .f('u_cardH', cardThick + 1.2)
+        .f('u_lift', ...place.lift)
+        .f('u_wave', ...place.wave)
+        .f('u_cardH', cardThick + CARD_LIFT_MM.rest)
         .f('u_shadowStr', castShadowStrength(style.shadowStrength));
       tl.i('u_nS', rig.shadow.n).f4v('u_sPos', rig.shadow.pos).f4v('u_sPar', rig.shadow.par);
       kit.drawQuad();

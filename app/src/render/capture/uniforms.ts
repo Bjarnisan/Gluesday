@@ -14,7 +14,7 @@ import { LEGACY_PHOTO, LEGACY_SCAN_NOISE_BASE, activeStamp, fallbackEnvInfo, gra
 import { INSTANT_BORDER, filmStampPlacement, stampTextHeight, type CaptureLayout } from '../../model/captureLayout';
 import { mulberry32 } from '../../util/random';
 import { kelvinRgb as lightKelvinRgb } from '../light';
-import { NO_TONE_PARAMS, type ToneCurve, type ToneParams } from './toneLut';
+import { NO_TONE_PARAMS, WHITE_EXPOSURE, type ToneCurve, type ToneParams } from './toneLut';
 import { FORMAT_GRAIN, GRAIN_TEXELS_35MM } from './grain';
 import { ADVANCE, glyphCodes } from './glyphs';
 import {
@@ -228,7 +228,7 @@ export const FILM_VIG = 0.8;
 /** [A5] Date-stamp LED: linear emission of the core (#FF7A1A) and its glow. */
 export const STAMP_INTENSITY = 1.4;
 /** [A6] Phone sensor noise: luma sd at mid-grey (encoded) = base + perLowLight * lowLight; chroma ratios; blotch size. */
-export const PHONE_NOISE = { base: 0.8 / 255, perLowLight: 6.5 / 255, chroma: [1.0, 1.3] as const, texelsPer1920: 0.35 } as const;
+export const PHONE_NOISE = { base: 0.4 / 255, perLowLight: 2.2 / 255, chroma: [0.5, 0.6] as const, texelsPer1920: 0.7, texelsDim: 0.2 } as const;
 
 /** RND-120: read noise over shot noise, b / a in the raw model var = a y + b (linear signal y). */
 export const CAMERA_READ_RATIO = 0.02;
@@ -438,6 +438,8 @@ export function captureUniforms(c: CaptureSettings, fi: CaptureFrameInfo): Captu
     u.noise = [a, 0, 0, 0];
     lumaSd = a * SD_UNI;
   }
+  // the curves that keep the shading of white paper (toneLut.ts whiteShoulder) get it a little darker
+  if (u.curve === 'clean' || u.curve === 'camera' || u.curve === 'phone') u.wb = u.wb.map((v) => v * WHITE_EXPOSURE) as V3;
   // (CP-07) the retired FINISH_FS had no dither: an old (capture-less) file keeps its exact noise (gate P noise +-10 %)
   u.dither = fi.legacy ? 0 : ditherFor(lumaSd);
   u.needsLin = u.gather === 1 || u.sharp > 0 || u.glowAmt > 0 || u.edge[0] > 0;
@@ -522,9 +524,9 @@ function phoneUniforms(c: CaptureSettings, u: CaptureUniforms, imgW: number, pxP
   u.sharpEnc = true;
   u.vig = [0.6 * p.vignette, 0.3, 1.45, 1.5];
   u.vigG = 1;
-  // sensor noise left after the phone's own noise reduction: soft blotches, chroma blotchier than luma
+  // sensor noise left after the phone's own noise reduction: soft grains, with less colour than brightness (real phones: REALISM_GAPS.md G6)
   const sd = PHONE_NOISE.base + PHONE_NOISE.perLowLight * p.lowLight;
-  const g = grainScaleFor(PHONE_NOISE.texelsPer1920 * 1920, imgW);
+  const g = grainScaleFor((PHONE_NOISE.texelsPer1920 + (PHONE_NOISE.texelsDim - PHONE_NOISE.texelsPer1920) * p.lowLight) * 1920, imgW);
   u.fg = [sd * GRAIN_CAL, g.tpp, g.lod, 0];
   u.fgC = [PHONE_NOISE.chroma[0], PHONE_NOISE.chroma[1], 0.5, 0];
   return sd;
