@@ -127,6 +127,8 @@ export interface SnipParams {
   notch: number;
   chew: number;
   overshoot: number;
+  /** The least inward turn (rad, over seven joints) at which the blade runs straight on. */
+  overshootTurn: number;
   // corners
   chop: number;
   chopChord: [number, number];
@@ -240,6 +242,7 @@ export function snipParams(o: SnipParamInput): SnipParams {
     notch: J([0.12, 0.1, 0.09, 0.06, 0.08, 0.03, 0]) * rf,
     chew: Math.min(0.5, 0.4 * dull2 * rf),
     overshoot: J([0.35, 0.32, 0.3, 0.2, 0.08, 0.04, 0]),
+    overshootTurn: L([3, 3, 3, 3, 30, 30, 30]) * DEG,
     chop: J([0.35, 0.3, 0.25, 0.15, 0.05, 0.02, 0]) * (thick && s < 0.375 ? 1.3 : 1),
     chopChord: pair([2, 1.8, 1.6, 1, 0.5, 0.3, 0.3], [4, 3.5, 2.8, 2, 1.2, 0.8, 0.8]),
     chopAsym: [J([15, 15, 15, 8, 4, 2, 2]) * DEG, J([28, 28, 28, 20, 12, 8, 8]) * DEG],
@@ -1716,9 +1719,10 @@ export function executeRing(o: ExecOpts): ExecRing {
       }
     }
     // concave join: the blade ran straight on into the paper
+    // (from Weekend crafter up only a real corner does that: the hand follows a gentle bend, such as a border that narrows)
     let tw = 0;
     for (let j = k - 3; j <= k + 3; j++) tw += TURN[W(j)];
-    if (tw < -3 * DEG && rng.chance(p.overshoot)) {
+    if (tw < -p.overshootTurn && rng.chance(p.overshoot)) {
       const L = slitCap(evCap(k, rng.range(0.3, 2) * (1 - 0.7 * p.r)));
       if (L > 0.05) {
         const J = evalU(u);
