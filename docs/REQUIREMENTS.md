@@ -52,11 +52,11 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | RND | 86 | 64 | 3 | 8 | 14 | 0 | 1 | 3 | 179 | 46 | 133 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
-| DOC | 141 | 72 | 1 | 64 | 2 | 0 | 0 | 1 | 281 | 52 | 229 |
+| DOC | 140 | 73 | 1 | 64 | 2 | 0 | 0 | 1 | 281 | 52 | 229 |
 | UI | 56 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 120 | 37 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **508** | **380** | **15** | **261** | **63** | **2** | **50** | **31** | **1310** | **296** | **1014** |
+| **Total** | **507** | **381** | **15** | **261** | **63** | **2** | **50** | **31** | **1310** | **296** | **1014** |
 
 ### Gaps (Not started)
 
@@ -5270,7 +5270,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 
 - A bare sheet is not flat and not one even tone: it bows a little, lifts at an edge or corner and has faint slow waves, so light slides over it. Close up, white card and copy paper stay nearly smooth. Each paper type follows real samples.
 - Deduced: one shared description of the sheet at rest for Standard, 3D paper and Ray traced; every cut piece is a piece of its own sheet; print and the cut-out kit stay flat; no blur, no added grey noise; the default card still reads as clean and white.
-- Source: 22 Dec, U084. Measured first: over areas of 4 mm and up our card varies by 0.3-0.6 %, real sheets in photos by 3-4 %.
+- Source: 22 Dec, U084. Measured first: over areas of 4 mm and up our card varies by 0.3-0.6 % (0.13 % in a ray traced photo), real sheets in photos by roughly 1-3 %, bowing and camera included (docs/research/PAPER_SAMPLES.md).
 - Check: a bare card beside a real blank sheet, same crop.
 
 **RND-178 · A ray traced final picture that passes for a photo** — *In progress* (owner: team/ray-photo, team/ray-matter, team/ray-shape) · user
@@ -7896,13 +7896,14 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: the owner's words were "Yes, build it".
 - Evidence: `app/src/drawing`, `ui/dialogs/DrawingDialog.tsx`, `drawing/__tests__/vectorize.test.ts`. Missing: only tried on pictures made by a program, never on a real photo of a real drawing.
 
-**DOC-273 · The card can be crumpled into a ball, thrown and smoothed out again** — *Met* · user
+**DOC-273 · The card can be crumpled into a ball, thrown and smoothed out again** — *Partly met* · user
 
 - The user's own card is squeezed into a ball, thrown, picked up and smoothed; the film is the real calculation, not a prepared one. The creases are saved with the card and show on screen, in export and in print. What comes loose follows the real glue. One undo brings the card back, and it can be stopped at any time.
 - The outline stays wavy and the corners bent on the desk, in all three renderers, in saved pictures, films and the envelope. In print and in the cut-out kit it is straight, so that it fits the paper.
 - Source: 22 Dec. The owner's answers: to the crumple experiment "Yes, with the ball and the throw"; about the edges "Yes on the screen, straight in print".
 - Check: Edit > Crumple the card…; `app/src/crumple/__tests__`.
-- Evidence: `app/src/crumple/`, `render/creaseDraw.ts`, `render/edgeWarp.ts`, `crumple/__tests__/edge.test.ts`.
+- Evidence: `app/src/crumple/`, `render/creaseDraw.ts`, `render/edgeWarp.ts`, `crumple/__tests__/edge.test.ts`, `ui/pages/card3d/__tests__/crumpled.test.ts`.
+- Missing: the edge is still straight in a JPEG or a post without a table, in the two inside pages as one picture, in VHS and CRT looks without a table, in the advent calendar, while a match is held or parts move, at the start of a second crumple, and on cards crumpled before 22 Dec. The handles round a picked piece, and where a click finds it, are at the flat place (a few mm off at the corners). White cracks are missing in 3D paper and Ray traced, and in Standard they show white over burnt paper and cocoa that came later. Letters shift 2 to 3 dots while the film fades out. Shadows under raised edges are stronger in Standard than in the 3D modes. Not tried: a real printer, a touch screen.
 
 **DOC-274 · Cards with parts that move, from ready-made mechanisms** — *Partly met* · user
 

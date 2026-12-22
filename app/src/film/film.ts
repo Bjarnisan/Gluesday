@@ -12,6 +12,7 @@ import { seamLines, SEAM_INSET_MM, SEAM_THREAD } from '../craftbox/stitches';
 import { drawNeedle } from '../fx/overlay/needle';
 import { cardSkill, eventsFrom, type Cue, type TimedCue } from '../sound/filmSound';
 import { mix, type SoundEvent } from '../sound/mix';
+import { loadBlades } from '../sound/scissors';
 import { deskScene, placedRings } from '../desk/scene';
 import type { DeskScene, PlacedScrap } from '../desk/types';
 import { deskViewOf } from '../desk/ui/DeskLayer';
@@ -203,6 +204,9 @@ function tidyScene(scene: DeskScene, cardX: number, cardY: number, cardW: number
   });
   return { ...scene, scraps };
 }
+
+/** A cut at least this long round (mm) is one slow closing of the scissors, not two snips. */
+const LONG_CUT_MM = 220;
 
 export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
   const t0 = performance.now();
@@ -1189,13 +1193,15 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         const torn = look.cut.tool === 'torn';
         const thick = getPaperType(look.paper.type).thicknessMm ?? 0.1;
         const along = s.rings.reduce((n, r) => n + lengthOf(r), 0) * (mm / k);
-        // two snips in four pictures: open, shut, open, shut. A torn edge is pulled apart the whole way.
+        // two snips in four pictures: open, shut, open, shut; a long cut is one slow closing over all four. A torn edge is
+        // pulled apart the whole way.
+        const long = !torn && along >= LONG_CUT_MM;
         for (const [i, t] of [0.2, 0.46, 0.73, 0.96].entries()) {
           pose(before, before);
           sheet(s, layer, b, 0, false);
-          cutting(s, b.dx, b.dy, t, i % 2 ? 0.05 : 0.27, torn);
+          cutting(s, b.dx, b.dy, t, long ? 0.27 - (0.22 * i) / 3 : i % 2 ? 0.05 : 0.27, torn);
           if (torn) cue({ kind: 'tear', key: layer.id, x: s.cx + b.dx, mm: along / 4, thick });
-          else if (!(i % 2)) cue({ kind: 'snip', x: s.cx + b.dx, mm: along / 2, thick, frames: 2 });
+          else if (long ? !i : !(i % 2)) cue({ kind: 'snip', x: s.cx + b.dx, mm: long ? along : along / 2, thick, frames: long ? 4 : 2 });
           await emit(label);
         }
       }
@@ -1478,7 +1484,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
     }
 
     const events = o.sound ? eventsFrom(cues, { skill: cardSkill(final) }) : [];
-    const video = await sink.finish(o.sound ? mix(events, frames / FPS) : undefined);
+    const video = await sink.finish(o.sound ? mix(events, frames / FPS, await loadBlades()) : undefined);
     o.onProgress?.(1);
     painter.dispose();
     for (const p of photos.values()) p.img.close();
