@@ -269,12 +269,13 @@ tree: the worker's own time):
 
 | Card | Triangles | Memory | Search tree |
 |---|---|---|---|
-| Demo card (7 layers) | 443,000 (live 35,000) | 630 MB | 2.1 s |
-| Birthday example (13 layers) | 575,000 | 650 MB | 2.0 s |
-| Demo card, everything torn | 1,537,000, more than half of it loose fibres | 773 MB | 4.9 s |
-| Demo card three times over, a third torn, wet glue (21 layers) | 2,092,000 | 853 MB | 12 s |
+| Demo card (7 layers) | 441,000 (live 35,000) | 630 MB | 2.1-2.8 s |
+| Birthday example (13 layers) | 576,000 | 650 MB | 2.0 s |
+| Demo card, everything torn | 1,535,000, more than half of it loose fibres | 773 MB | 4.9-14.6 s |
+| Demo card three times over, a third torn, wet glue (21 layers) | 2,087,000 | 853 MB | 12-14 s |
 
-The search tree is built by a worker (`photo/heavy.ts`): the page goes on meanwhile.
+The search tree is built by a worker (`photo/heavy.ts`): the page goes on meanwhile. Where two times are given, the longer ones were taken
+with the processor almost fully taken by other programs; they have not been repeated on a quiet machine.
 
 ## Taking a photo (`raytrace/photo/`)
 
