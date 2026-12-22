@@ -14,7 +14,7 @@ import { LEGACY_PHOTO, LEGACY_SCAN_NOISE_BASE, activeStamp, fallbackEnvInfo, gra
 import { INSTANT_BORDER, filmStampPlacement, stampTextHeight, type CaptureLayout } from '../../model/captureLayout';
 import { mulberry32 } from '../../util/random';
 import { kelvinRgb as lightKelvinRgb } from '../light';
-import { NO_TONE_PARAMS, type ToneCurve, type ToneParams } from './toneLut';
+import { NO_TONE_PARAMS, WHITE_EXPOSURE, type ToneCurve, type ToneParams } from './toneLut';
 import { FORMAT_GRAIN, GRAIN_TEXELS_35MM } from './grain';
 import { ADVANCE, glyphCodes } from './glyphs';
 import {
@@ -438,6 +438,8 @@ export function captureUniforms(c: CaptureSettings, fi: CaptureFrameInfo): Captu
     u.noise = [a, 0, 0, 0];
     lumaSd = a * SD_UNI;
   }
+  // the curves that keep the shading of white paper (toneLut.ts whiteShoulder) get it a little darker
+  if (u.curve === 'clean' || u.curve === 'camera' || u.curve === 'phone') u.wb = u.wb.map((v) => v * WHITE_EXPOSURE) as V3;
   // (CP-07) the retired FINISH_FS had no dither: an old (capture-less) file keeps its exact noise (gate P noise +-10 %)
   u.dither = fi.legacy ? 0 : ditherFor(lumaSd);
   u.needsLin = u.gather === 1 || u.sharp > 0 || u.glowAmt > 0 || u.edge[0] > 0;
