@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LevelId } from '../../model/compositionRecipes';
+import { extent } from '../../model/compose';
 import { STOCK } from '../../model/occasions';
 import { loadFace, setFontBytesLoader } from '../../fonts/fontFiles';
 import { ttBox } from '../../fonts/printFonts';
@@ -146,6 +147,23 @@ describe('composeCard', () => {
         expect(fills.slice(-6), `${skill} ${take}`).toEqual(wanted);
       }
       expect(p.background.color).not.toBe(STOCK.red);
+    }
+  });
+
+  it('nothing lies on a flag or grows from its pole, from Weekend crafter up', () => {
+    const mm = 300 / 25.4;
+    for (const skill of ['weekend', 'master', 'god'] as const) for (const lang of ['en', 'nb'] as const) for (let take = 0; take < 6; take++) {
+      const p = composeCard({ theme: 'may-17', skill, take, lang });
+      const rooms = p.quick.parts.filter((x) => /^(hero|small)/.test(x.role)).map((x) => {
+        const b = p.layers.filter((l) => x.ids.includes(l.id)).flatMap((l) => (l.kind === 'shape' ? [extent({ ...l.transform, w: l.width, h: l.height, rot: l.transform.rotation })] : []));
+        return { x, x0: Math.min(...b.map((r) => r.x - r.w / 2)), x1: Math.max(...b.map((r) => r.x + r.w / 2)), y0: Math.min(...b.map((r) => r.y - r.h / 2)), y1: Math.max(...b.map((r) => r.y + r.h / 2)) };
+      });
+      rooms.forEach((a, i) => rooms.slice(i + 1).forEach((b) => {
+        // a small flag may lie over the edge of the rosette
+        if (a.x.shape !== 'flag' && (b.x.shape !== 'flag' || a.x.role === 'hero')) return;
+        const apart = Math.max(b.x0 - a.x1, a.x0 - b.x1, b.y0 - a.y1, a.y0 - b.y1) / mm;
+        expect(apart, `${skill} ${lang} ${take} ${p.quick.recipe} ${a.x.role} ${b.x.role}`).toBeGreaterThan(0.5);
+      }));
     }
   });
 

@@ -422,6 +422,9 @@ function makeCard(input: QuickInput, greeting: string, split?: { head: string; r
   }
   /** Things that hang together, the main one first: they move as one when they lie on the words. */
   const units: Layer[][] = [];
+  /** The small pieces so far: they may overlap in a cluster, but nothing touches a flag or seems to grow from its pole. */
+  const heroAt = plan.placed.find((p) => p.id === 'hero');
+  const laid: { room: Rect; flag: boolean }[] = heroAt && ownHero === 'flag' ? [{ room: extent({ ...heroAt, w: heroAt.w * 1.1, h: heroAt.h * 1.1 }), flag: true }] : [];
   for (const p of plan.placed) {
     const from = layers.length;
     // what lies on a mat goes with it
@@ -450,7 +453,13 @@ function makeCard(input: QuickInput, greeting: string, split?: { head: string; r
     else if (p.id.startsWith('small')) {
       const i = Number(p.id.slice(5));
       if (!child(skill) && !clear(p, plan.placed, plan.words, area)) continue;
-      const id = edits[p.id]?.shape ?? smallAt(i);
+      const own = smallAt(i), id = edits[p.id]?.shape ?? own;
+      // the layout's own shape decides, so that another shape in its place moves nothing
+      if (!child(skill)) {
+        const near = laid.filter((q) => own === 'flag' || q.flag).map((q) => q.room);
+        if (near.length && !apart(p, near, plan.placed, plan.words, area)) continue;
+        laid.push({ room: extent(p), flag: own === 'flag' });
+      }
       part = { shape: id, colour: motif(id, inPlace(p, id, smallAt(i)), false, i + take, onStrip(p, plan.placed) ? stripHex : cardHex, chosen(p.id, onStrip(p, plan.placed) ? stripHex : cardHex)) };
     }
     const own = p.id === 'hero' || p.id === 'photo' || p.id.startsWith('small') ? made(part.shape ? labelOf(part.shape) : 'Photo', from, part) : layers.slice(from);
@@ -469,7 +478,9 @@ function makeCard(input: QuickInput, greeting: string, split?: { head: string; r
       if (e?.off) return;
       begin(`fine${i}`);
       const k = f.rank % kinds.length, id = e?.shape ?? kinds[k], a = motifAspect(id), from = layers.length;
-      const p: Placed = { id: 'fine', x: f.x, y: f.y, w: a > 1 ? f.size : f.size * a, h: a > 1 ? f.size / a : f.size, rot: hasUp(id) ? 0 : f.rot };
+      // a swag with flags in it needs air, or its leaves grow from the poles
+      const size = f.size * (kinds.includes('flag') && recipe.id !== 'wreath' ? 0.8 : 1);
+      const p: Placed = { id: 'fine', x: f.x, y: f.y, w: a > 1 ? size : size * a, h: a > 1 ? size / a : size, rot: hasUp(id) ? 0 : f.rot };
       const colour = motif(id, p, false, k + take, onStrip(p, plan.placed) ? stripHex : cardHex, chosen(role, onStrip(p, plan.placed) ? stripHex : cardHex));
       made(labelOf(id), from, { shape: id, colour });
     });
@@ -652,6 +663,35 @@ function clear(p: Placed, all: readonly Placed[], words: readonly Run[], card: {
     if (overlapArea(e, core) <= 0.28 * e.w * e.h) return true;
     p.x += dx * 1.5;
     p.y += dy * 1.5;
+  }
+  return false;
+}
+
+/** Moves a small piece clear of `near`: across to the other side of the main thing, else to the nearest free place, a little smaller if it must; false = there is none. */
+function apart(p: Placed, near: readonly Rect[], all: readonly Placed[], words: readonly Run[], card: { w: number; h: number }): boolean {
+  const main = all.find((q) => q.id === 'hero' || q.id === 'photo'), hero = main && extent(main);
+  const gap = 4, edge = 6, was = { ...p };
+  const free = (): boolean => {
+    const e = extent(p), wide = { ...e, w: e.w + 2 * gap, h: e.h + 2 * gap };
+    if (e.x - e.w / 2 < edge || e.x + e.w / 2 > card.w - edge || e.y - e.h / 2 < edge || e.y + e.h / 2 > card.h - edge) return false;
+    return !near.some((r) => overlapArea(wide, r) > 0) && !words.some((w) => overlapArea(wide, extent(w)) > 0) && (!hero || overlapArea(e, hero) <= 0.3 * e.w * e.h);
+  };
+  if (free()) return true;
+  if (hero) {
+    p.x = 2 * hero.x - was.x;
+    if (free()) return true;
+  }
+  for (const k of [1, 0.85, 0.7]) {
+    Object.assign(p, { w: was.w * k, h: was.h * k });
+    const e = extent(p);
+    let best: { x: number; y: number; far: number } | null = null;
+    for (let y = edge + e.h / 2; y <= card.h - edge - e.h / 2; y += 1.5) for (let x = edge + e.w / 2; x <= card.w - edge - e.w / 2; x += 1.5) {
+      const far = Math.hypot(x - was.x, y - was.y);
+      if (best && far >= best.far) continue;
+      Object.assign(p, { x, y });
+      if (free()) best = { x, y, far };
+    }
+    if (best) { Object.assign(p, { x: best.x, y: best.y }); return true; }
   }
   return false;
 }
