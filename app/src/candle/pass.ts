@@ -21,6 +21,7 @@ import { effectiveDefault } from '../state/pieceDefaults';
 import type { CandleInput, RenderInput, RenderLayer } from '../render/contracts';
 import { mat3Apply, mat3Mul, mat3Rotate, mat3Scale, mat3Translate, type GLKit, type Mat3, type Program, type RenderTarget } from '../render/glkit';
 import { layoutOf } from '../render/capture/caps';
+import type { CreasePass } from '../render/creaseDraw';
 import type { PieceCache } from '../render/resources';
 import { resolvePrintMode, type Region } from '../render/Renderer';
 import { FULLSCREEN_VS } from '../render/shaders/finish';
@@ -30,7 +31,7 @@ import { hashSeed, Rng } from '../util/random';
 import { paintFlat } from './flat';
 import { tissueRings } from './tissue';
 import type { Flame } from './flame';
-import { CARD_FS, DESK_FS, FLAT_FS, HOLE_FS, INK_FS, LIGHT_FS, SEEN_FS, SHEET_FS, SMEAR_FS, TISSUE_FS, WINDOW_FS } from './shaders';
+import { CARD_FS, CREASES_FS, DESK_FS, FLAT_FS, HOLE_FS, INK_FS, LIGHT_FS, SEEN_FS, SHEET_FS, SMEAR_FS, TISSUE_FS, WINDOW_FS } from './shaders';
 
 export interface CandleHost {
   kit: GLKit;
@@ -38,6 +39,7 @@ export interface CandleHost {
   float: boolean;
   noise(): WebGLTexture;
   picture(input: RenderInput): { tex: WebGLTexture; w: number; h: number } | null;
+  creases(project: Project): ReturnType<CreasePass['sheet']>;
 }
 interface Target {
   acc: RenderTarget;
@@ -376,6 +378,7 @@ export class CandlePass {
     gl.clear(gl.COLOR_BUFFER_BIT);
     this.card(input, view, W, H, k);
     gl.enable(gl.BLEND);
+    if (project.crease) this.creases(project, view, W, H, k);
     let from = 0;
     c.windows.forEach((w, i) => {
       this.sheets(input, input.layers.slice(from, w.at), view, reg, `f${i}`);
@@ -406,6 +409,17 @@ export class CandlePass {
       .tex('u_noise', this.host.noise()).tex('u_img', img ? img.tex : this.host.cache.dummyTex())
       .f('u_hasImg', img ? 1 : 0).f('u_imgMap', ...((r ? [r.x, r.y, 1 / r.w, 1 / r.h] : [0, 0, 1, 1]) as [number, number, number, number]))
       .f('u_seed', 11, 47).f('u_paper', paper.metallic ? 0 : T, dyePower, cv, 1).f('u_base', ...lin(img ? b.paper.tint ?? paper.baseColor : b.color), 1).f('u_pxPerMm', k);
+    kit.drawQuad();
+  }
+
+  /** A card that was crumpled (crumple/): every facet stands at its own angle to the flame, and the folds let less through. */
+  private creases(project: Project, view: Mat3, W: number, H: number, k: number): void {
+    const { kit } = this.host;
+    const s = this.host.creases(project);
+    if (!s) return;
+    kit.gl.blendFunc(kit.gl.DST_COLOR, kit.gl.ZERO);
+    this.quad(kit.program('candle-creases', PIECE_VS, CREASES_FS), view, mat3Translate(0, 0), W, H)
+      .tex('u_map', s.tex).mat3('u_toMap', s.toMap).f('u_turn', ...s.turn).f('u_relief', s.relief).f('u_pxPerMm', k).f('u_flame', W * 0.5, H * 0.6);
     kit.drawQuad();
   }
 

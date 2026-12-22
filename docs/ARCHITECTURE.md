@@ -233,7 +233,9 @@ brief lists; many files name their owning role in an `OWNER:` note.
 | Cards that open | `app/src/model/pages.ts`, `app/src/ui/pages/**` (section 4) |
 | Handwriting and drawing | `app/src/fonts/handwriting/**`, `app/src/build/{drawing,drawn,written,ink*}.ts`, `build/marks/**` (section 4) |
 | Craft box, glitter, stickers | `app/src/craftbox/**`, `app/src/glitter/**`, `app/src/model/sticker*.ts`, `app/src/sticker/**` (section 4) |
+| Parts that move | `app/src/mech/**` (docs/MECHANISMS.md) |
 | Desk and hand motion | `app/src/desk/**` (scraps beside the card), `app/src/motion/handMotion.ts` |
+| Crumpling the card | `app/src/crumple/**`, `app/src/render/creaseDraw.ts` (section 4) |
 | Rendering | `app/src/render/`: `Renderer.ts`, `light.ts`, `environment.ts`, `environmentDefs.ts`, `imperfections.ts`, `resources.ts`, `frameLru.ts`, `glkit.ts`, `contracts.ts`, `util.ts`, `shaders/*`, `capture/*` |
 | Projects | `app/src/project/`: `io.ts`, `zip.ts`, `autosave.ts`, `idb.ts`, `lifecycle.ts`, `styleSwitch.ts`, `styleFollow.ts`, `moodboard.ts`, `photos.ts`, `history/*` |
 | Diagnostics | `app/src/diag/*` (logic), `app/src/ui/diag/*` (crash screen, notes, log viewer, error boundaries) |
@@ -388,6 +390,27 @@ constant, `MAX_GROUP_DEPTH` in `model/groups.ts`; the model, the heal and the fu
 - **Keep.** The cat is a canvas of its own over the desk view, never part of the card or an export. It sits only on bare desk (`seat.ts`) and walks under the card and the controls. Its canvas takes no pointer input: only a click squarely on the cat, with Select or Pan, is its own. Its two choices live on the computer (`localStorage`), not in the card. Paw prints (off by default) become one undoable layer (`prints.ts`).
 - **Walk.** `gait.ts`: four beats (left hind, left front, right hind, right front), driven by distance walked, never by the clock, so a planted paw cannot slide (`gait.test.ts`). `rig.ts` bends two- and three-part legs to reach the paws; sitting down, getting up and turning round are fixed frames (`visit.ts`).
 - **Guard.** `cat/__tests__/`, `app/tests/ui/cat.mjs` (needs the dev server).
+
+### Crumpling the card
+
+Edit menu (and right-click on the card): *Crumple the card…*, *Smooth it more*, *Put the loose pieces back*. All of it is in
+`app/src/crumple/` and is loaded when it is used.
+
+- **Calculation** (`sim.ts`, `story.ts`, in `worker.ts`): a thin sheet of about 3 mm triangles with hinges that stay bent, pressed
+  into a ball by a closing sphere, opened and smoothed. It sends its frames while it works; those frames are the film. About 5 to 6 s
+  of processor time for a 5 x 7 in card. The film (`show/`) has its own small WebGL canvas over the view, with the engine's picture
+  of the card on the sheet; meanwhile the real card is lifted off the desk (`engine.liftCard`).
+- **Record** (`record.ts`): `project.crease` (version 1) names up to three sheets, stored as assets of kind `crease` (`format.ts`,
+  about 75 KB each), how much relief is left (`relief`, never under 0.24), and where each piece lay at the time. A card that was never
+  crumpled has no such key.
+- **What comes loose** (`survey.ts`, `loosen.ts`): the real glue map of every piece (kind, amount, dried or not) against how
+  sharply the sheet bent at that spot. A piece stays, hangs (turned about the glue that is left) or falls beside the card
+  (`desk/record.ts`). Tape, glue smears, glitter and craft things stay on. Only the open page has pieces that can come loose.
+- **Drawing** (`render/creaseDraw.ts`): `bake.ts` makes a slope and height map of the sheets; small programs of their own, compiled
+  the first time a creased card is drawn, shade the finished card under the current light. The piece shader knows nothing of it. The
+  creases are drawn once above everything that lay on the card then, and pieces added or moved later get none or keep their own.
+- **3D paper and Ray traced**: the scene's ground gets the height of the sheet (`heights.ts`), so everything lies on the real creased
+  sheet. The white cracks in the ink are not drawn there.
 
 ### Glue, wet and dried
 
@@ -781,6 +804,8 @@ What is kept (`model/candle.ts`): `Project.candle` (`v`, `on`, `light`), `ShapeL
 - The flame (`candle/flame.ts`) is a calm 12 s loop at 15 frames a second. A flicker repeats only the last pass. It stops in a hidden tab, for reduced motion, during a drag and after 60 s without input.
 - "Look behind the card" (`ui.behindView`) shows the front as a ghost and the secrets on top, not mirrored. Picking follows it (`inView`).
 - Print copies (`export/choices.ts`) put the candle out and set `print`: windows are white with a cut line. `candle/film.ts` makes the film of one loop; the send dialog offers it while the candle is lit. The other films and the card in fifty years are photographed under a lamp, with the candle out (`candleOut`).
+- A crumpled card: `filter()` multiplies the card's own creases (`CreasePass.sheet`) into the light: each facet by its angle to the flame, darker along the folds, lighter where the print cracked. While the card is being crumpled the lamp is on and the candle put aside (`ui.byLamp`, `candleOut`), so no glow is left on the empty desk.
+- Parts that move (`mech/art.ts`) are photographed by candlelight too. Windows and secrets are in every one of those pictures and never count as a piece on or over a moving part.
 - Not covered: the tilted view and the folded card standing open show neither candle nor windows; glitter does not block the light.
 
 ### 7.6 Zoom and texture classes

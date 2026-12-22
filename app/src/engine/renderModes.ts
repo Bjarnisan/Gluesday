@@ -75,6 +75,8 @@ export interface EngineRenderer {
   render(input: RenderInput, scale: number): RenderResult;
   /** The visible region at zoom x dpr above 1. */
   renderView(input: RenderInput, view: ViewState, want: { scale: number; draft: boolean; panning?: boolean }): RenderResult;
+  /** present() leaves the card out: it is in the air (Engine.liftCard). A renderer without a desk of its own can ignore it. */
+  cardAway?: boolean;
   /** Puts the last result on the canvas. */
   present(result: RenderResult, view: ViewState, input: RenderInput): void;
   /** Export pixels, exportSize(project, scale) large. */

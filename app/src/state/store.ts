@@ -72,6 +72,8 @@ export interface UiState {
   renderOn: boolean;
   /** The viewport shows what is glued behind the card (model/candle.ts). Session-only, like renderOn. */
   behindView: boolean;
+  /** The lamp in the room is on although the candle is lit: while the card is being crumpled (crumple/show). Session-only. */
+  byLamp: boolean;
 }
 
 export interface HistoryEntry {
@@ -281,6 +283,7 @@ export const useStore = create<AppState>((set, get) => ({
     showCutLines: false,
     renderOn: initialRenderOn(),
     behindView: false,
+    byLamp: false,
   },
   past: [],
   future: [],

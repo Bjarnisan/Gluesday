@@ -129,7 +129,7 @@ export class FlatPainter {
     const { project } = input;
     const reg = this.region(s, input, ppm);
     const shot = (over: Partial<RenderInput['project']>, image: RenderInput['backgroundImage']) =>
-      this.draw({ ...input, layers: [], backgroundImage: image, project: { ...project, finish: BARE, ...over } }, reg);
+      this.draw({ ...input, layers: [], backgroundImage: image, project: { ...project, crease: undefined, finish: BARE, ...over } }, reg);
     const none = { peels: undefined };
     const frames = [shot({}, input.backgroundImage), shot(none, input.backgroundImage), shot({ ...none, background: { ...project.background, imageAssetId: null, color: '#ffffff' } }, null)];
     return this.film(reg, frames, 'three-peels', PEEL_FS, ['u_with', 'u_none', 'u_noneW']);
@@ -144,7 +144,7 @@ export class FlatPainter {
       this.draw(
         {
           ...input, layers, backgroundImage: null,
-          project: { ...project, peels: undefined, background: { ...project.background, imageAssetId: null, color, paper }, finish: BARE },
+          project: { ...project, peels: undefined, crease: undefined, background: { ...project.background, imageAssetId: null, color, paper }, finish: BARE },
         },
         reg,
       );

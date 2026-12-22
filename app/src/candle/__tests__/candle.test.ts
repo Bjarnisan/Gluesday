@@ -182,6 +182,10 @@ describe('what the renderer is told', () => {
     expect(ids(back.layers)).toEqual(ids(back.layers.slice(0, 1)).concat(p.layers[1].id));
     expect(back.layers[0].layer.opacity).toBeLessThan(0.3);
   });
+  it('the lamp is on while the card is being crumpled: no candle, but the windows stay', () => {
+    const p: Project = { ...card(shape(), { ...shape(), window: { v: 1, tissue: null } }), candle: { v: 1, on: true, light: 0.5 } };
+    expect(engine.renderInput(p, false, true).candle).toMatchObject({ lit: false, windows: [{ at: 1 }] });
+  });
   it('a print for real paper has no candle and says so; a picture keeps it', () => {
     const p: Project = { ...card({ ...shape(), window: { v: 1, tissue: null } }), candle: { v: 1, on: true, light: 0.5 } };
     const home = exportProject(p, 'home', defaultOptions('home', p));

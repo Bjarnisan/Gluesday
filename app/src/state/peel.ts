@@ -11,8 +11,10 @@ import { getPaperType } from '../model/papers';
 import { resolveLook } from '../model/look';
 import { beneathMarks, capPeels, liftedBy, peelMarksFor, pieceFootprint, tornMark } from '../model/peelMarks';
 import type { PeelMark, Project } from '../model/types';
+import { slid } from '../mech/tag';
 import { isCut } from '../fx/intent';
 import { tearOf } from '../fx/tear';
+import { lettingGo } from './letGo';
 import { reportTug, storedMode } from './mode';
 import { holdByTape, layTape, tapeMarksOfEdit } from './tapeRule';
 import { recordLooseMoves } from './moveRecorder';
@@ -29,7 +31,7 @@ function lockForKeeps(prev: Project, next: Project): Project {
   const layers = next.layers.map((n) => {
     const l = prev.layers.find((x) => x.id === n.id);
     if (!l || l === n || (l.kind !== 'image' && l.kind !== 'text' && l.kind !== 'shape')) return n;
-    if (!liftedBy(l, after.get(l.id)) || resolveLook(prev, l).glue.type === 'none') return n;
+    if (!liftedBy(l, after.get(l.id)) || resolveLook(prev, l).glue.type === 'none' || slid(l, n)) return n;
     refused = true;
     const back = { ...n, transform: l.transform };
     // nothing else changed: the very layer the card had (so a refused move is a true no-op the store can skip)
@@ -58,7 +60,7 @@ export function peelsOfEdit(prev: Project, next: Project, continuing = false, no
     if (n === l) continue;
     if (l.kind !== 'image' && l.kind !== 'text' && l.kind !== 'shape') continue;
     if (isWindow(l) || isBehind(l)) continue; // (a hole, or on the back: nothing comes off the front)
-    if (!liftedBy(l, n)) continue;
+    if (!liftedBy(l, n) || slid(l, n)) continue;
     const look = resolveLook(prev, l);
     if (look.glue.type === 'none') continue;
     const fp = pieceFootprint(l, prev.canvas.dpi);
@@ -90,6 +92,7 @@ export function peelsOfEdit(prev: Project, next: Project, continuing = false, no
 
 /** `next` with the marks of the edit added (the same object when it leaves none). */
 export function withPeels(prev: Project, next: Project, continuing = false): Project {
+  if (lettingGo()) return next; // (it came off by itself)
   next = holdByTape(prev, next); // taped pieces stay, or take their tape along (state/tapeRule.ts)
   next = lockForKeeps(prev, next);
   next = layTape(prev, next);

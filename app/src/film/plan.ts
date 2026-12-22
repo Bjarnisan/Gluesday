@@ -383,6 +383,7 @@ function pageScript(history: readonly Project[], o: ScriptOptions): Script {
     const card: Project = { ...final, layers, desk };
     delete card.groups;
     delete card.peels;
+    delete card.crease; // (crumpled after it was made)
     delete card.dryFitMoves;
     return card;
   };

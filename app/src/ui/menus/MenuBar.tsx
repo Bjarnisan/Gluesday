@@ -31,6 +31,7 @@ import { startDrawing } from '../../drawing/start';
 import { useToolPrefs } from '../panels/toolPrefs';
 import { requestEditMode } from './ModeSwitch';
 import { tidyItems, wholeDeskItem } from '../../desk/ui/actions';
+import { crumpleItems } from '../../crumple/actions';
 import { AiStatusDialog } from '../dialogs/AiStatusDialog';
 import { useInterfaceLevel } from '../level/useInterfaceLevel';
 import { LevelSwitch } from '../level/LevelSwitch';
@@ -134,6 +135,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         ...tidyItems({ desk }),
         { id: 'sep-fold', label: '', separator: true },
         ...foldItems({ opening }),
+        ...crumpleItems({ crease: card?.crease }),
         { id: 'sep4', label: '', separator: true },
         // the same choice as the status-bar chip (DOC-092); only the open menu reads the card
         { id: 'modeh', label: 'Moving a stuck piece: switch any time', heading: true },

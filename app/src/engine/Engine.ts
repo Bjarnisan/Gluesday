@@ -29,6 +29,8 @@ import { getAssetBitmap, getAssetBlob } from '../assets/assetStore';
 import { getPaperType } from '../model/papers';
 import { pxPerMm } from '../model/units';
 import { setPieceOutlineSource } from '../model/peelMarks';
+import type { LetterPose } from '../crumple/record';
+import { creaseMap, onCreasesReady, startBake, whenCreasesReady } from '../crumple/maps';
 import { depositCache, isBadDeposit, onGlitterDecoded, startDecode, whenGlitterReady } from '../glitter/deposit/cache';
 import { glueLocalBox, hitGlueStrokes, layerScaleXY, strokeOutline, type LocalBox } from './layerGeometry';
 import { tapeOutline, tapePose } from '../glue/tapePose';
@@ -199,6 +201,7 @@ export class Engine {
       });
     this.builder.onBuilt(() => this.requestRender());
     onGlitterDecoded(() => this.requestRender()); // a glitter deposit finished decoding: draw it
+    onCreasesReady(() => this.requestRender());
     this.builder.onStatus(() => this.emitStatus());
   }
 
@@ -653,6 +656,14 @@ export class Engine {
     this.requestRender();
   }
 
+  /** The lamp in the room is on for a moment (crumpling the card): the window shows the card as if the candle were out. Exports are not touched. */
+  setByLamp(on: boolean): void {
+    if (on === this.byLamp) return;
+    this.byLamp = on;
+    this.requestRender();
+  }
+  private byLamp = false;
+
   setBehindView(on: boolean): void {
     if (on === this.behindView) return;
     this.behindView = on;
@@ -668,6 +679,13 @@ export class Engine {
     this.renderer?.gc(new Set());
   }
 
+  /** The card is in the air (crumple/show): the viewport shows the bare desk where it lay. Exports are not touched. */
+  liftCard(up: boolean): void {
+    this.lifted = up;
+    this.requestRender();
+  }
+  private lifted = false;
+
   requestRender(): void {
     if (this.raf || this.opts.viewport === false) return;
     this.raf = requestAnimationFrame(() => {
@@ -682,7 +700,7 @@ export class Engine {
    * every layer whose bounding box touches its own. `Engine.debugFlags.boxStacking` restores the old box test
    * (harness `stack=box`: A/B renders against images made before the fix).
    */
-  renderInput(project: Project, behindView = false): RenderInput {
+  renderInput(project: Project, behindView = false, byLamp = false): RenderInput {
     const style = getStyle(project.styleId);
     const layers: RenderLayer[] = [];
     const placed: { fp: Footprint[]; box: Box; top: number }[] = [];
@@ -716,11 +734,13 @@ export class Engine {
         const thick = Math.max(0, ...built.pieces.map((p) => p.paper.thicknessMm + p.elevationMm));
         placed.push({ fp, box, top: base + elevationMm + thick });
       }
-      layers.push({ layer, built, baseHeightMm: base, elevationMm, layerMatrix: m });
+      const rl: RenderLayer = { layer, built, baseHeightMm: base, elevationMm, layerMatrix: m };
+      if (project.crease?.letters && built) layers.push(...this.looseLetters(project, rl));
+      else layers.push(rl);
     }
     const bgImage = project.background.imageAssetId && this.bgImage?.id === project.background.imageAssetId ? this.bgImage.bmp : null;
     const { on, light } = candleOf(project);
-    const lit = on && !behindView && !isWorkingView(project);
+    const lit = on && !behindView && !byLamp && !isWorkingView(project);
     const candle: CandleInput | undefined = lit || windows.length ? { lit, light, print: project.candle?.print === true, windows, behind } : undefined;
     if (behindView) return this.backOf({ project, style, layers, backgroundImage: null, candle }, behind);
     const card = { project, style, layers, backgroundImage: bgImage ?? cardSheetImage(project) };
@@ -742,6 +762,27 @@ export class Engine {
       layers: [...front, ...behind.map((rl) => ({ ...rl, baseHeightMm: top }))],
       candle: input.candle && { ...input.candle, behind: [] },
     };
+  }
+
+  private letterCache = new WeakMap<BuiltLayer, { at: object; out: { built: BuiltLayer; pose: LetterPose | null }[] }>();
+  /** Lettering of a crumpled card: the letters that let go hang where they hang, or are gone (crumple/record.ts). */
+  private looseLetters(project: Project, rl: RenderLayer): RenderLayer[] {
+    const loose = project.crease!.letters![rl.layer.id];
+    if (!loose || rl.layer.kind !== 'text' || rl.layer.text !== loose.text) return [rl];
+    const built = rl.built!;
+    let hit = this.letterCache.get(built);
+    if (!hit || hit.at !== loose) {
+      const no = (key: string): string => /\d+$/.exec(key)?.[0] ?? key;
+      const out = [{ built: { ...built, pieces: built.pieces.filter((p) => !loose.at[no(p.key)]) }, pose: null as LetterPose | null }];
+      for (const [k, pose] of Object.entries(loose.at)) if (!pose.gone) out.push({ built: { ...built, pieces: built.pieces.filter((p) => no(p.key) === k) }, pose });
+      this.letterCache.set(built, (hit = { at: loose, out: out.filter((o) => o.built.pieces.length) }));
+    }
+    return hit.out.map(({ built: part, pose }) => {
+      if (!pose) return { ...rl, built: part };
+      const p = part.pieces[0];
+      const [x, y] = mat3Apply(rl.layerMatrix, p.x + p.width / 2, p.y + p.height / 2);
+      return { ...rl, built: part, layerMatrix: mat3Mul(mat3Mul(mat3Mul(mat3Translate(x + pose.dx, y + pose.dy), mat3Rotate(pose.turn)), mat3Translate(-x, -y)), rl.layerMatrix) };
+    });
   }
 
   private footprints(built: BuiltLayer, m: Mat3): Footprint[] {
@@ -815,7 +856,7 @@ export class Engine {
     this.view.viewportH = c.clientHeight;
     this.view.dpr = dpr;
     // render view off: the working view (same layers and builds, plain work light, Clean capture, no table)
-    const input = this.renderInput(this.renderOn ? this.project : workingView(this.project), this.behindView);
+    const input = this.renderInput(this.renderOn ? this.project : workingView(this.project), this.behindView, this.byLamp);
     // [W2] did the GPU finish the last frame before this one started? (a fence, never waited for)
     const gl = this.gl;
     if (gl && this.fence) {
@@ -861,6 +902,7 @@ export class Engine {
         scale = Math.max(0.05, scale);
         this.lastResult = this.renderer.render(input, scale);
       }
+      this.renderer.cardAway = this.lifted;
       this.renderer.present(this.lastResult, this.view, input);
       if (gl) this.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       // GPU memory hygiene
@@ -909,7 +951,7 @@ export class Engine {
       const r = this.renderer;
       const project = this.project;
       if (!r || !project || !this.lastResult || this.raf || this.interacting || this.warming) return;
-      const next = this.renderInput(this.renderOn ? project : workingView(project), this.behindView);
+      const next = this.renderInput(this.renderOn ? project : workingView(project), this.behindView, this.byLamp);
       try {
         r.present(this.lastResult, this.view, next);
       } catch (e) {
@@ -1055,6 +1097,11 @@ export class Engine {
       }
       await whenGlitterReady();
       if (needsCandle(p)) await loadCandle();
+      for (const id of p.crease?.sheets ?? []) {
+        const blob = creaseMap(id) === undefined ? getAssetBlob(id) : undefined;
+        if (blob) void startBake(id, blob);
+      }
+      if (p.crease) await whenCreasesReady();
       if (this.project === p) return;
     }
   }

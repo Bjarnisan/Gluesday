@@ -47,6 +47,8 @@ void main() {
   vec3 c = u_base.w > 0.5 ? u_base.rgb : toLin(texture(u_albedo, uv).rgb) * u_tint;
   vec3 t = u_paper.x * pow(min(c / 0.9, vec3(1.0)), vec3(u_paper.y)) * clouds(v_canvas / u_pxPerMm, u_paper.z);
   t *= 1.0 + u_glueGain * texture(u_glue, uv).r;
+  // a fold that was opened out again: a thin line of broken, matted fibres
+  t *= 1.0 - 0.38 * (1.0 - exp(-max(F.b, 0.0) / 0.05));
   // folded over: twice the paper
   t = mix(t, t * u_paper.x, clamp(F.g, 0.0, 1.0));
   o = vec4(mix(vec3(1.0), min(t, vec3(1.0)), cov), 1.0);
@@ -68,6 +70,27 @@ void main() {
   vec3 c = u_base.rgb;
   if (u_hasImg > 0.5) c *= toLin(texture(u_img, (v_canvas - u_imgMap.xy) * u_imgMap.zw).rgb);
   o = vec4(u_paper.x * pow(min(c / 0.9, vec3(1.0)), vec3(u_paper.y)) * clouds(v_canvas / u_pxPerMm, u_paper.z), 1.0);
+}`;
+
+/** The creases of a crumpled card, in the light that comes through it (multiplied into the card's own filter). */
+export const CREASES_FS = /* glsl */ `${HEADER}
+in vec2 v_canvas;
+out vec4 o;
+uniform sampler2D u_map;     // slope x, slope y (mm per mm, y down), height mm, distance to a crack mm (crumple/bake.ts)
+uniform mat3 u_toMap;
+uniform vec2 u_turn, u_flame;
+uniform float u_relief, u_pxPerMm;
+void main() {
+  vec2 uv = (u_toMap * vec3(v_canvas, 1.0)).xy;
+  vec4 m = texture(u_map, uv);
+  vec2 g = m.xy * u_turn * u_relief;
+  // a facet turned to the flame catches more of it than one turned away (part of the light comes from everywhere behind)
+  float turned = clamp(1.0 - 0.75 * dot(g, (v_canvas - u_flame) / u_pxPerMm) / 80.0, 0.45, 1.6);
+  // where the paper is bent sharply its fibres are broken and matted: a thin dark line
+  float bend = abs(textureLod(u_map, uv, 3.0).z - m.z) * abs(u_relief);
+  // where the print has cracked off there is only bare paper in the way
+  float crack = smoothstep(0.08, -0.08, m.w);
+  o = vec4(vec3(turned * (1.0 - 0.45 * (1.0 - exp(-bend / 0.12))) * (1.0 + 0.5 * crack)), 1.0);
 }`;
 
 /** Ink: a felt tip colours the light, crayon and paint stop most of it. */

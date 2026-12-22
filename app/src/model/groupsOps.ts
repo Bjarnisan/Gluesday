@@ -41,6 +41,7 @@ import {
   type GroupSet,
 } from './groups';
 import { relinearise } from './groupsHeal';
+import { ownMechanisms } from '../mech/tag';
 import type { ID, Layer, Project, Vec2 } from './types';
 
 // ---------------------------------------------------------------------------
@@ -585,6 +586,7 @@ export function planDuplicate(p: Project, ids: readonly ID[], cloner: LayerClone
   const pieces = new Set<ID>();
   for (const u of units) for (const x of piecesOf(p, u)) pieces.add(x);
   const layers = p.layers.filter((l) => pieces.has(l.id)).map((l) => ({ from: l.id, layer: cloner(l) }));
+  ownMechanisms(layers.map((x) => x.layer));
   const order: ID[] = [];
   const outermost = new Set<ID>();
   const collect = (g: ID): void => {
@@ -742,6 +744,7 @@ function clipDepth(clip: Clipboard): number {
 export function planPaste(p: Project, clip: Clipboard, cloner: LayerCloner, maxDepth: number = MAX_GROUP_DEPTH): PastePlan | Refusal {
   if (!clip.layers.length) return refuse(GROUP_MESSAGES.nothingToPaste);
   const layers = clip.layers.map((l) => ({ from: l.id, layer: cloner(l) }));
+  ownMechanisms(layers.map((x) => x.layer));
   const gs = clip.groups && clipDepth(clip) <= maxDepth ? clip.groups : null;
   const idOf = new Map<ID, ID>();
   for (const x of layers) idOf.set(x.from, x.layer.id);

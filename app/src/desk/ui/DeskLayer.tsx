@@ -89,7 +89,7 @@ export function DeskLayer() {
   const zoom = useStore((s) => s.ui.zoom), panX = useStore((s) => s.ui.panX), panY = useStore((s) => s.ui.panY);
   const renderOn = useStore((s) => s.ui.renderOn);
   const tilted = useRenderMode((s) => !!s.orbit && s.status.canOrbit);
-  const dark = useStore((s) => candleLit(s.project) && s.ui.renderOn && !s.ui.behindView) && !tilted; // (only the candle behind the card is lit; the tilted view is by day)
+  const dark = useStore((s) => candleLit(s.project) && s.ui.renderOn && !s.ui.behindView && !s.ui.byLamp) && !tilted; // (only the candle behind the card is lit; the tilted view is by day)
   const [tick, setTick] = useState(0);
   // one mark for everything that lies or walks on the desk: scraps, handmade sheets, the cat (desk.css)
   useLayoutEffect(() => {
