@@ -426,8 +426,10 @@ Edit menu (and right-click on the card): *Crumple the card…*, *Smooth it more*
   the edge (26 mm in) is drawn there, the middle stays dot for dot. Never outside the flat card. Standard paints the card flat as
   always and then moves the finished picture (`render/edgeWarp.ts`: in the scene when a table is around the card, when the picture is
   laid on the desk otherwise); the 3D modes move the points of their sheets (`three/scene3d/build.ts`). Straight by `straightEdge`:
-  print, cut-out kit, the two inside pages in one picture, moving parts, the standing card. A file without a table: see-through beyond
+  print, cut-out kit, the two inside pages in one picture, moving parts, the advent calendar. A file without a table: see-through beyond
   the edge if it was asked for with `cutOut` (PNG, envelope, thumbnails, films), else straight. `crease.edge` is never stored.
+  The 3D card view (closed, open, standing) makes its own four faces: `ui/pages/card3d/book.ts crumpleOf` gives them the creases and
+  the outline, running out to nothing at the fold. The outline drawn round a picked piece follows too (`viewport/geometry.ts followEdge`).
   Without creases nothing of this runs or is compiled.
 
 ### Glue, wet and dried

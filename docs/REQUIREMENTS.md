@@ -7888,13 +7888,14 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: the owner's words were "Yes, build it".
 - Evidence: `app/src/drawing`, `ui/dialogs/DrawingDialog.tsx`, `drawing/__tests__/vectorize.test.ts`. Missing: only tried on pictures made by a program, never on a real photo of a real drawing.
 
-**DOC-273 · The card can be crumpled into a ball, thrown and smoothed out again** — *Met* · user
+**DOC-273 · The card can be crumpled into a ball, thrown and smoothed out again** — *Partly met* · user
 
 - The user's own card is squeezed into a ball, thrown, picked up and smoothed; the film is the real calculation, not a prepared one. The creases are saved with the card and show on screen, in export and in print. What comes loose follows the real glue. One undo brings the card back, and it can be stopped at any time.
 - The outline stays wavy and the corners bent on the desk, in all three renderers, in saved pictures, films and the envelope. In print and in the cut-out kit it is straight, so that it fits the paper.
 - Source: 22 Dec. The owner's answers: to the crumple experiment "Yes, with the ball and the throw"; about the edges "Yes on the screen, straight in print".
 - Check: Edit > Crumple the card…; `app/src/crumple/__tests__`.
-- Evidence: `app/src/crumple/`, `render/creaseDraw.ts`, `render/edgeWarp.ts`, `crumple/__tests__/edge.test.ts`.
+- Evidence: `app/src/crumple/`, `render/creaseDraw.ts`, `render/edgeWarp.ts`, `crumple/__tests__/edge.test.ts`, `ui/pages/card3d/__tests__/crumpled.test.ts`.
+- Missing: the edge is still straight in a JPEG or a post without a table, in the two inside pages as one picture, in VHS and CRT looks without a table, in the advent calendar, while a match is held or parts move, at the start of a second crumple, and on cards crumpled before 22 Dec. The handles round a picked piece, and where a click finds it, are at the flat place (a few mm off at the corners). White cracks are missing in 3D paper and Ray traced, and in Standard they show white over burnt paper and cocoa that came later. Letters shift 2 to 3 dots while the film fades out. Shadows under raised edges are stronger in Standard than in the 3D modes. Not tried: a real printer, a touch screen.
 
 **DOC-274 · Cards with parts that move, from ready-made mechanisms** — *Partly met* · user
 

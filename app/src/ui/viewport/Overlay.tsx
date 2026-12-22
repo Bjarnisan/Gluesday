@@ -9,7 +9,7 @@ import type { ID, Project, ShapeKind, Vec2 } from '../../model/types';
 import { groupIndex } from '../../model/groups';
 import { inView } from '../../model/candle';
 import { mat3Apply } from '../../render/glkit';
-import { cornersBox, layerFrame, layerOutlineLocal, ringsToPath, svgMatrix, type Frame, type LocalOutline } from './geometry';
+import { cornersBox, followEdge, layerFrame, layerOutlineLocal, ringsToPath, svgMatrix, type Frame, type LocalOutline } from './geometry';
 import { SHAPE_ICONS } from '../panels/shapeIcons';
 import { isMotifKind } from '../../build/motifs';
 import type { SnapGuide } from './snap';
@@ -235,11 +235,16 @@ function OverlayImpl(props: OverlayProps) {
     <path key={key} className={className} d={o.d} transform={svgMatrix(o.m, zoom, panX, panY)} />
   );
 
+  const outlineOf = (l: Project['layers'][number]) => {
+    const o = layerOutlineLocal(project, l);
+    return o && followEdge(project, o);
+  };
+
   const cutLines: ReactNode[] = [];
   if (props.showCutLines) {
     for (const l of project.layers) {
       if (!gi.visible(l) || !inView(l, props.behindView)) continue;
-      const o = layerOutlineLocal(project, l);
+      const o = outlineOf(l);
       if (o) cutLines.push(outlinePath(o, `vp-cutline ${o.open ? 'is-open' : ''}`, l.id));
     }
   }
@@ -248,7 +253,7 @@ function OverlayImpl(props: OverlayProps) {
   const hover: ReactNode[] = [];
   for (const id of hoverIdsFor(project, hoverId, selection)) {
     const l = byId.get(id);
-    const o = l && gi.visible(l) ? layerOutlineLocal(project, l) : null;
+    const o = l && gi.visible(l) ? outlineOf(l) : null;
     if (o) hover.push(outlinePath(o, `vp-hover ${o.open ? 'is-open' : ''}`, id));
   }
 
@@ -259,7 +264,7 @@ function OverlayImpl(props: OverlayProps) {
   for (const id of selection) {
     const l = byId.get(id);
     if (!l || !gi.visible(l)) continue;
-    const o = layerOutlineLocal(project, l);
+    const o = outlineOf(l);
     if (!o) continue;
     sel.push(
       <g key={id} className={`vp-sel ${o.open ? 'is-open' : ''} ${gi.locked(l) ? 'is-locked' : ''} ${members.has(id) ? 'is-member' : ''}`}>

@@ -55,6 +55,8 @@ async function address(c: OffscreenCanvas, type: 'image/jpeg' | 'image/webp', qu
 }
 
 /** The card with no table, camera or frame around it. */
+/** Other paper than the card's own: nothing that has happened to the card (burnt, crumpled, stained, peeled) is on it. */
+const unhurt = (p: Project): Project => ({ ...p, burn: undefined, crease: undefined, spill: undefined, peels: undefined });
 const clean = (p: Project): Project => ({ ...p, finish: withCapture({ ...p.finish, showSurface: false }, captureFor('clean', { clean: { vignette: 0, grain: 0 } })) });
 
 async function draw(e: Engine, p: Project, scale: number): Promise<OffscreenCanvas> {
@@ -288,7 +290,7 @@ function inside(card: Engine, p: Project, doors: DoorPlan[], k: number, s: Adven
     }
   }
   const base = clean(p);
-  const bare: Project = { ...base, groups: undefined, burn: undefined, crease: undefined, peels: undefined, opening: undefined };
+  const bare: Project = { ...unhurt(base), groups: undefined, opening: undefined };
   const background = { ...base.background, imageAssetId: null, color: '#d9c49a', paper: { ...base.background.paper, type: 'kraft' as const, tint: null } };
   return { day: { ...bare, background, layers: day, candle: undefined }, lit: { ...bare, background, layers: lit, candle: { v: 1, on: true, light: 0.62 } }, doors: out };
 }
@@ -337,9 +339,9 @@ export async function makeAdvent(project: Project, o: AdventOptions = {}): Promi
     const numbers = nums.map((x) => cutOut(e, sheet, [x.disc, x.text], FRONT, 2));
 
     // brown paper for the table, the back of the card's own paper, eyes from the craft box, and what falls on the day
-    const table = await draw(e, { ...p, groups: undefined, layers: [], canvas: { ...p.canvas, widthPx: 2200, heightPx: 1500 }, background: { ...p.background, imageAssetId: null, color: '#6f4f33', edge: 'clean', paper: { ...p.background.paper, type: 'kraft', tint: null, wrinkle: 0.25 } } }, 0.6);
+    const table = await draw(e, { ...unhurt(p), groups: undefined, layers: [], canvas: { ...p.canvas, widthPx: 2200, heightPx: 1500 }, background: { ...p.background, imageAssetId: null, color: '#6f4f33', edge: 'clean', paper: { ...p.background.paper, type: 'kraft', tint: null, wrinkle: 0.25 } } }, 0.6);
     const printed = !!p.background.imageAssetId;
-    const back = await draw(e, { ...p, groups: undefined, layers: [], canvas: { ...p.canvas, widthPx: 700, heightPx: 700 }, background: { ...p.background, imageAssetId: null, color: printed ? '#f6f2e8' : p.background.color, edge: 'clean' } }, 0.6);
+    const back = await draw(e, { ...unhurt(p), groups: undefined, layers: [], canvas: { ...p.canvas, widthPx: 700, heightPx: 700 }, background: { ...p.background, imageAssetId: null, color: printed ? '#f6f2e8' : p.background.color, edge: 'clean' } }, 0.6);
     const small: Project = { ...p, groups: undefined, canvas: { ...p.canvas, widthPx: 900, heightPx: 600 }, background: { ...p.background, imageAssetId: null, color: '#14100e' }, layers: [] };
     const eyes = createCraftLayer('eyes', 450, 300, { sizeMm: 11, seed: 100 });
     eyes.look = { cut: { skill: 1 } };
