@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Cut + rasterize the pieces of one layer, in the piece workers when available, otherwise on the
  * main thread. Both paths run the same cutPiece / rasterizePiece code and produce bit-identical
  * pieces (same albedo, fields, glue map and version hash).
@@ -183,6 +183,7 @@ function toWire(src: PieceSource, pool: PieceWorkerPool): { wire: WireSource; ne
       fill,
       look: src.look,
       elevationMm: src.elevationMm,
+      lettering: src.lettering,
       marginMm: src.marginMm,
       seed: src.seed,
       paperSeed: src.paperSeed,

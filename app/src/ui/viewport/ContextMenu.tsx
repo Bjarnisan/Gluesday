@@ -11,6 +11,7 @@
  * OWNER: panels/viewport agent.
  */
 import { foldItems, pageSendItems } from '../pages/pageMenu';
+import { placeByHand } from '../../state/placeByHand';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useExit } from '../kit/useExit';
 import { useStore } from '../../state/store';
@@ -314,7 +315,7 @@ export function cardItems(project: Project, at: Vec2): MenuItem[] {
         const l = createShapeLayer(p, shape, nextPaperColor());
         l.width = l.height = Math.round(p.canvas.widthPx * 0.22);
         l.transform = { ...l.transform, x: at[0], y: at[1] };
-        st().addLayer(l);
+        st().addLayer(placeByHand(l, p));
       },
     },
     { id: 'photo', label: 'Cut out a photo…', icon: 'scissors', action: () => openCuttingMat({}) },
