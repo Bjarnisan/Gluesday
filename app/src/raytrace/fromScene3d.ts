@@ -11,7 +11,8 @@ import { hardSkin, isSoft, softSkin } from './craft';
 import { flakeSkin, inkFilm, paintedTriangles, type RtFilm } from './films';
 import { sheetMaterials } from './materials';
 import type { Quality } from './quality';
-import { edgeBody } from './shape/edges';
+import { finish } from '../util/steps';
+import { edgeSteps, type EdgeBody } from './shape/edges';
 import { filmSide } from './shape/film';
 import { edgeLookOf } from './shape/look';
 import { envRadiance, luminance, type RtEnv, type RtMaterial, type RtMesh, type RtRigLight, type RtScene, type RtTexture, type V3 } from './scene';
@@ -105,10 +106,10 @@ function inkUvs(s: Sheet3D, q: Ink3D): Float32Array {
 }
 
 /** The bodies a final picture gets on top (shape/), kept as long as the sheet they are on. */
-const edges = new WeakMap<object, ReturnType<typeof edgeBody>>();
-function edgeOf(s: Sheet3D): ReturnType<typeof edgeBody> {
+const edges = new WeakMap<object, EdgeBody>();
+function* edgeOf(s: Sheet3D): Generator<void, EdgeBody> {
   let e = edges.get(s.mesh);
-  if (!e) edges.set(s.mesh, (e = edgeBody(sheetMeshes(s)[2], edgeLookOf(s))));
+  if (!e) edges.set(s.mesh, (e = yield* edgeSteps(sheetMeshes(s)[2], edgeLookOf(s))));
   return e;
 }
 /** A loose fibre: so thin that a ray must not start far inside it. */
@@ -136,6 +137,11 @@ function glueUvs(g: GlueMesh): Float32Array {
 }
 
 export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
+  return finish(fromScene3DSteps(sc, o));
+}
+
+/** The same in small parts, one sheet at a time, for a page that has to answer in between. */
+export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<void, RtScene> {
   const materials: RtMaterial[] = [];
   const textures: RtTexture[] = [];
   const out: RtMesh[] = [];
@@ -239,6 +245,7 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
 
   const onPads = new Set(sc.solids.filter((x) => x.kind === 'foam').map((x) => x.id));
   for (const [n, s] of sc.sheets.entries()) {
+    yield;
     addInks(n);
     const m = s.material;
     if (o.films && m.decal) {
@@ -258,10 +265,11 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
     const pic = s.kind === 'card' && face ? m.picture : null;
     const uvs = pic ? ms[0].uvs!.map((u, i) => u * pic.scale[i & 1] + pic.offset[i & 1]) : ms[0].uvs;
     out.push({ ...ms[0], uvs, material: front }, { ...ms[1], uvs, material: back });
-    const edge = photo ? edgeOf(s) : null;
+    const edge = photo ? yield* edgeOf(s) : null;
     out.push({ ...(edge?.side ?? ms[2]), material: wall });
     if (edge?.hairs) out.push({ ...edge.hairs, material: add({ ...look.wall, thicknessMm: FIBRE_MM }) });
   }
+  yield;
   addInks(Infinity);
   for (const s of sc.solids) {
     if (s.skin && s.mesh.uv) {

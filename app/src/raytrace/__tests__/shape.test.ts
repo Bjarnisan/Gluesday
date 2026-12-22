@@ -4,7 +4,7 @@ import { createGlueLayer, createProject, createShapeLayer, createTapeLayer, crea
 import type { ShapeLayer } from '../../model/types';
 import type { RenderInput } from '../../render/contracts';
 import { SceneBuilder, type Scene3D, type Sheet3D } from '../../three/scene3d';
-import { fromScene3D } from '../fromScene3d';
+import { fromScene3D, fromScene3DSteps } from '../fromScene3d';
 import type { RtMesh, RtScene } from '../scene';
 import { setSeededRandom } from '../../util/random';
 import { edgeBody } from '../shape/edges';
@@ -66,6 +66,27 @@ describe('the bodies of a final picture', { timeout: 90000 }, () => {
     p.meshes.forEach((m, k) => expect(q.meshes[k].positions).toEqual(m.positions));
     // (absent = live)
     expect(traced(plain, 'live').meshes.length).toBeLessThan(p.meshes.length);
+  });
+
+  it('come out the same in small steps, with other cards built in between', async () => {
+    const i = await input(0.5), j = await input(1, 'torn', 2), whole = photo(i), other = photo(j), b = new SceneBuilder();
+    const one = b.buildSteps(i, { photo: LIFE }), two = b.buildSteps(j, { photo: LIFE });
+    let x = one.next(), y = two.next(), n = 0;
+    while (!x.done || !y.done) {
+      if (!x.done) x = one.next();
+      if (!y.done) y = two.next();
+      if (n++ === 9) b.build(i); // (a live scene, without any of it)
+    }
+    expect(n).toBeGreaterThan(20);
+    for (const [got, want] of [[x.value, whole], [y.value, other]]) {
+      expect(got.sheets.map((s) => s.id)).toEqual(want.sheets.map((s) => s.id));
+      got.sheets.forEach((s, k) => expect(s.mesh.position).toEqual(want.sheets[k].mesh.position));
+    }
+    const o = { quality: 'photo' as const, ground: { color: [0.3, 0.3, 0.3] as [number, number, number] }, view: { x: 0, y: 0, width: whole.widthMm, height: whole.heightMm }, seed: 1 };
+    const steps = fromScene3DSteps(whole, o), all = fromScene3D(whole, o);
+    let z = steps.next();
+    while (!z.done) z = steps.next();
+    expect(z.value.meshes.map((m) => m.positions)).toEqual(all.meshes.map((m) => m.positions));
   });
 
   it('lie on each other and never in each other; a better hand lays them flatter, yet not flat', async () => {

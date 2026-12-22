@@ -28,6 +28,7 @@ import { imperfections } from '../../render/imperfections';
 import { hash01 } from '../../render/util';
 import { thicknessFor } from '../../render/thickness';
 import { hashSeed } from '../../util/random';
+import { finish } from '../../util/steps';
 import type { CreaseEdge } from '../../crumple/edge';
 import { creaseHeights, type CreaseHeights } from '../../crumple/heights';
 import { bendRadiusMm, drape, GAP_MM, makeGrid, sampleGrid, soften, stamp, supportUnder, type Grid } from './heightfield';
@@ -323,6 +324,21 @@ export class SceneBuilder {
   }
 
   build(input: RenderInput, opts: SceneOptions = {}): Scene3D {
+    return finish(this.buildSteps(input, opts));
+  }
+
+  /** The bare card's own heights on the ground lattice (photo: fine, and slow to work out). */
+  private bare: { key: string; z: Float32Array } | null = null;
+
+  /** Lets the caller go on, and finds the builder as it was left: another card may have been built in between. */
+  private *pause(): Generator<void, void> {
+    const { crease, photo, strips } = this;
+    yield;
+    Object.assign(this, { crease, photo, strips });
+  }
+
+  /** build() in small parts, for a page that has to answer in between. The same scene. */
+  *buildSteps(input: RenderInput, opts: SceneOptions = {}): Generator<void, Scene3D> {
     const t0 = typeof performance === 'undefined' ? 0 : performance.now();
     this.stats = { meshed: 0, triangulated: 0, ms: 0 };
     const { project } = input;
@@ -339,12 +355,19 @@ export class SceneBuilder {
     const bow = crease ? (x: number, y: number) => flat(x, y) + crease.at(x, -y) : flat;
     const ground = makeGrid(-2, -H - 2, W + 2, 2, 0, photo?.cellMm);
     const inCard = (x: number, y: number) => x >= -1e-6 && x <= W + 1e-6 && y <= 1e-6 && y >= -H - 1e-6;
-    for (let j = 0; j < ground.h; j++) for (let i = 0; i < ground.w; i++) {
-      const x = ground.x0 + i * ground.cell, y = ground.y0 + j * ground.cell;
-      if (inCard(x, y)) ground.z[j * ground.w + i] = cardThick + bow(x, y);
+    const bareKey = [project.id, W, H, cardPaper.stiffness, cardThick, crease?.key, photo?.key, ground.cell].join('|');
+    if (photo && this.bare?.key === bareKey) ground.z.set(this.bare.z);
+    else for (let j = 0; j < ground.h; j++) {
+      if (photo && j % 64 === 63) yield* this.pause();
+      for (let i = 0; i < ground.w; i++) {
+        const x = ground.x0 + i * ground.cell, y = ground.y0 + j * ground.cell;
+        if (inCard(x, y)) ground.z[j * ground.w + i] = cardThick + bow(x, y);
+      }
     }
+    if (photo && this.bare?.key !== bareKey) this.bare = { key: bareKey, z: ground.z.slice() };
     const used = new Set<string>();
     const sheets: Sheet3D[] = [this.cardSheet(input, W, H, cardThick, bow, used)];
+    yield* this.pause();
     const solids: Solid3D[] = [];
     /** World boxes of what is placed, for "what lies under this piece" in the mesh keys. */
     const placed: { x0: number; y0: number; x1: number; y1: number; version: string }[] = [];
@@ -413,12 +436,13 @@ export class SceneBuilder {
           used.add(spec.id);
           let hit = this.meshes.get(spec.id);
           if (!hit || hit.key !== key) {
-            const made = this.layDown(spec, raise, ground, box, !!crease?.creased(rl.layer));
+            const made = yield* this.layDown(spec, raise, ground, box, !!crease?.creased(rl.layer));
             hit = { key, value: made ?? { mesh: EMPTY_MESH, top: null } };
             this.meshes.set(spec.id, hit);
           }
           const { mesh, top } = hit.value;
           if (!mesh.index.length || !top) continue;
+          yield* this.pause();
           if (spec.kind !== 'film') stamp(ground, top, coverOf(spec, 0.5 * ground.cell));
           const version = String(hashSeed(key));
           if (spec.kind !== 'film') placed.push({ ...box, version });
@@ -432,7 +456,9 @@ export class SceneBuilder {
           if (hit.value.pads) solids.push({ id: `${spec.id}#foam`, layerId: rl.layer.id, kind: 'foam', above: sheets.length - 1, mesh: hit.value.pads, meshVersion: version, color: [0.86, 0.86, 0.83], roughness: 0.95, opacity: 1, ior: 1.45 });
         }
         // what comes later lies on the glue (but glue squeezed out from under a piece does not lift that piece)
+        yield* this.pause();
         placed.push(...raiseGround(ground, [...squeezed, ...(smear ?? glue(piece ? 'over' : 'layer'))]));
+        yield* this.pause();
       }
     }
     for (const rl of input.layers) {
@@ -475,24 +501,28 @@ export class SceneBuilder {
   }
 
   private triFor(spec: SheetSpec): Tri2D | null {
-    const hit = this.tris.get(spec.id);
-    if (hit && hit.key === spec.outlineKey) return hit.value;
+    // (a final picture has finer ones of the same outline)
+    const hit = this.tris.get(spec.id), key = `${spec.outlineKey}${this.photo ? `|${this.photo.key}` : ''}`;
+    if (hit && hit.key === key) return hit.value;
     this.stats.triangulated++;
     const value = triangulateSheet(cleanRings(spec.rings, OUTLINE_EPS_MM), spec.spacing, spec.edge, this.photo && (spec.kind === 'paper' || spec.kind === 'flap') ? this.photo.rimMm : 0);
-    this.tris.set(spec.id, { key: spec.outlineKey, value });
+    this.tris.set(spec.id, { key, value });
     return value;
   }
 
   /** Lays one sheet on what is there; `top` = its upper face on the ground lattice. */
-  private layDown(spec: SheetSpec, raise: number, ground: Grid, box: { x0: number; y0: number; x1: number; y1: number }, creased = false): { mesh: Mesh3D; top: Grid; pads: Solid3D['mesh'] | null } | null {
+  private *layDown(spec: SheetSpec, raise: number, ground: Grid, box: { x0: number; y0: number; x1: number; y1: number }, creased = false): Generator<void, { mesh: Mesh3D; top: Grid; pads: Solid3D['mesh'] | null } | null> {
     const tri = this.triFor(spec);
     if (!tri) return null;
+    yield* this.pause();
     this.stats.meshed++;
     const F = spec.frame;
     const support = supportUnder(ground, box.x0, box.y0, box.x1, box.y1, coverOf(spec, ground.cell + (spec.over ?? 0)));
+    yield* this.pause();
     const raised = raise >= RAISED_MM;
     // held up on pads it stays as flat as the highest thing under it asks for; glued down it follows
     const b = drape(support, creased ? CREASED_MM : raised ? 4000 : bendRadiusMm(spec.stiffness), spec.spacing * 0.5);
+    yield* this.pause();
     // paper is never quite flat: a slow wave, and a hair of air under loosely glued parts
     const wave = raised ? 0.05 : spec.wave + 0.45 * raise;
     const lift = spec.lift ? new Float32Array(b.z.length) : null;
@@ -504,6 +534,7 @@ export class SceneBuilder {
         if (lift) lift[j * b.w + i] = spec.lift!(u, v);
         b.z[j * b.w + i] += wave * w + (raised ? raise : 0);
       }
+    yield* this.pause();
     // (a loose edge bows up over some millimetres, tissue less, card more)
     if (lift) {
       soften(lift, support, 2.4 + 4 * spec.stiffness);
@@ -513,6 +544,7 @@ export class SceneBuilder {
       const [u, v] = toSheet(F, b.x0 + i * b.cell, b.y0 + j * b.cell);
       b.z[j * b.w + i] += spec.life(u, v, spec.edge(u, v)) * (spec.piece ? looseUnder(this.strips, b.x0 + i * b.cell, b.y0 + j * b.cell) : 1);
     }
+    yield* this.pause();
     // (every wave above only adds height, so a piece would float: glued down, it touches somewhere)
     if (this.photo && spec.piece && spec.life && !raised) {
       let gap = Infinity;
@@ -522,7 +554,9 @@ export class SceneBuilder {
       }
       if (gap < Infinity && gap > SETTLED_MM) for (let i = 0; i < b.z.length; i++) b.z[i] -= gap - SETTLED_MM;
     }
+    yield* this.pause();
     const mesh = sheetMesh(tri, spec, b);
+    yield* this.pause();
     const top: Grid = { ...b, z: new Float32Array(b.z.length) };
     for (let j = 0; j < b.h; j++)
       for (let i = 0; i < b.w; i++) {
@@ -618,11 +652,11 @@ export class SceneBuilder {
       spec.outlineKey += '|creased';
     }
     const paper = getPaperType(background.paper.type);
-    const key = [spec.outlineKey, background.paper.thicknessMm ?? paper.thicknessMm, input.project.id, paper.stiffness, W, H, ...(this.crease ? [this.crease.key] : [])].join('|');
+    const key = [spec.outlineKey, background.paper.thicknessMm ?? paper.thicknessMm, input.project.id, paper.stiffness, W, H, ...(this.crease ? [this.crease.key] : []), ...(this.photo ? [this.photo.key] : [])].join('|');
     let hit = this.meshes.get(PEELS_ID);
     if (!hit || hit.key !== key) {
       // (it is the card's own face: on creased paper it goes down into every crease, under the pieces)
-      const made = this.layDown(spec, 0, ground, worldBox(spec)!, !!this.crease);
+      const made = finish(this.layDown(spec, 0, ground, worldBox(spec)!, !!this.crease));
       hit = { key, value: made ?? { mesh: EMPTY_MESH, top: null } };
       this.meshes.set(PEELS_ID, hit);
     }
