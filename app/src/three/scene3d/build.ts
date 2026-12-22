@@ -350,6 +350,12 @@ export class SceneBuilder {
     const inks: Ink3D[] = [];
     const marks = this.peelFilm(input, W, H, ground, used);
     if (marks) sheets.push(marks);
+    // (in steep folds the film stands a little clear of the paper: the pieces lie on it, not in it)
+    const film = marks && crease ? this.meshes.get(PEELS_ID)?.value.top : null;
+    if (marks && film) {
+      stamp(ground, film, inCard);
+      placed.push({ x0: 0, y0: -H, x1: W, y1: 0, version: marks.meshVersion });
+    }
 
     for (const rl of input.layers) {
       if ((rl.layer.opacity ?? 1) <= 0.001) continue;
@@ -593,11 +599,17 @@ export class SceneBuilder {
       spec.outlineKey += `|${hashSeed(burn.data)}`;
     }
     if (spill) spec.outlineKey += `|${hashSeed(spill.data)}`;
+    if (this.crease) {
+      // (coarser it would stand clear of the valleys, and over the pieces that lie in them)
+      spec.spacing = Math.min(1, spec.spacing);
+      spec.outlineKey += '|creased';
+    }
     const paper = getPaperType(background.paper.type);
     const key = [spec.outlineKey, background.paper.thicknessMm ?? paper.thicknessMm, input.project.id, paper.stiffness, W, H, ...(this.crease ? [this.crease.key] : [])].join('|');
     let hit = this.meshes.get(PEELS_ID);
     if (!hit || hit.key !== key) {
-      const made = this.layDown(spec, 0, ground, worldBox(spec)!);
+      // (it is the card's own face: on creased paper it goes down into every crease, under the pieces)
+      const made = this.layDown(spec, 0, ground, worldBox(spec)!, !!this.crease);
       hit = { key, value: made ?? { mesh: EMPTY_MESH, top: null } };
       this.meshes.set(PEELS_ID, hit);
     }
