@@ -139,10 +139,22 @@ diffuseColor.rgb *= gsVeil;`)
   return { materials: [through, own], caster: glueCaster(pass, m), dispose: () => park(through, own) };
 }
 
+/** White glue still wet: opaque milk under a wet skin. */
+function milkLook(s: Solid3D, m: GlueMesh, pass: { value: number }): Look {
+  const mat = new THREE.MeshPhysicalMaterial({ ...NEARER, color: linear(s.color), roughness: s.roughness, ior: s.ior, transparent: m.opacity < 1, opacity: m.opacity });
+  mat.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <lights_physical_pars_fragment>', direct(false))
+      .replace('#include <opaque_fragment>', 'outgoingLight += gsGlint;\n#include <opaque_fragment>');
+  };
+  mat.customProgramCacheKey = () => 'gluesday-glue-milk';
+  return { materials: [mat], caster: glueCaster(pass, m), dispose: () => park(mat) };
+}
+
 /** Flakes in gel: each a little mirror of its own tilt under a clear skin. */
 function glitterLook(s: Solid3D, m: GlueMesh, pass: { value: number }): Look {
   const mat = new THREE.MeshPhysicalMaterial({
-    ...NEARER, color: linear(s.color), roughness: s.roughness, metalness: 0.6, clearcoat: 1, clearcoatRoughness: 0.18, ior: s.ior, transparent: true, opacity: m.opacity,
+    ...NEARER, color: linear(s.color), roughness: s.roughness, metalness: m.wet ? 0.25 : 0.6, clearcoat: 1, clearcoatRoughness: 0.18, ior: s.ior, transparent: true, opacity: m.opacity,
   });
   mat.onBeforeCompile = (sh) => {
     vertex(sh, m);
@@ -168,13 +180,15 @@ vec4 gsFlake(vec2 p) {
 vec4 gsF = gsFlake((vAt.xy - gsBody.xy - 1.2 * vUp.xy * vAt.z) / 0.2 + 2048.0 + gsBody.w);
 float gsMirror = 1.0 - gsRamp(0.1, 0.35, gsF.w);
 diffuseColor.rgb *= mix(0.12, 0.25 + 0.8 * gsF.z * gsF.z, gsMirror);
-diffuseColor.a *= gsRamp(0.0, 0.1, vGlue.y) * (0.4 + 0.6 * vGlue.z);`)
+diffuseColor.a *= gsRamp(0.0, 0.1, vGlue.y) * ${m.wet ? '1.0' : '(0.4 + 0.6 * vGlue.z)'};${m.wet ? `
+// still wet: seen through milk
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.847, 0.847, 0.818), 0.4);` : ''}`)
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
 normal = normalize(normal + gsMirror * (viewMatrix * vec4((gsF.xy - 0.5) * 0.9, 0.0, 0.0)).xyz);`)
       .replace('#include <lights_physical_pars_fragment>', direct(false))
       .replace('#include <opaque_fragment>', 'outgoingLight += gsGlint;\n#include <opaque_fragment>');
   };
-  mat.customProgramCacheKey = () => 'gluesday-glue-glitter';
+  mat.customProgramCacheKey = () => `gluesday-glue-glitter-${!!m.wet}`;
   return { materials: [mat], caster: glueCaster(pass, m), dispose: () => park(mat) };
 }
 
@@ -189,6 +203,7 @@ function threadLook(s: Solid3D, m: GlueMesh, pass: { value: number }): Look {
 const DENSE: Record<GlueMesh['look'], string> = {
   hot: '0.06 * gsRamp(0.0, 0.3, vGlue.x) + 0.12 * (1.0 - exp(-vGlue.x)) + 0.3 * gsRamp(0.25, 1.4, vGlue.w)',
   pva: '0.05 * gsRamp(0.0, 0.3, vGlue.x) + 0.25 * gsRamp(0.25, 1.4, vGlue.w)',
+  milk: '1.0',
   glitter: '0.95 * gsRamp(0.0, 0.1, vGlue.x)',
   thread: '0.5',
 };
@@ -217,7 +232,8 @@ export function solidLook(s: Solid3D, pass: { value: number }): Look {
   if (isGlueMesh(s.mesh)) {
     const c = CLEAR[s.mesh.look];
     if (c) return clearLook(s, s.mesh, c, pass);
-    return s.mesh.look === 'glitter' ? glitterLook(s, s.mesh, pass) : threadLook(s, s.mesh, pass);
+    const { look } = s.mesh;
+    return (look === 'glitter' ? glitterLook : look === 'milk' ? milkLook : threadLook)(s, s.mesh, pass);
   }
   const m = new THREE.MeshPhysicalMaterial({ color: linear(s.color), roughness: s.roughness, ior: s.ior });
   return { materials: [m], caster: casterFor(pass, null), dispose: () => m.dispose() };

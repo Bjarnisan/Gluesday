@@ -29,6 +29,13 @@ Keep it as a mode of its own beside Standard. It is not ready to replace it: see
    - `scene3d/__tests__/everyKind.test.ts` checks every kind on one card (`harness/scenes/everyKind.ts`).
 5. **Frame** (`render/ThreeRenderer.ts`). Extends the standard `Renderer` and replaces only the scene passes. Zoom, pan, borders, capture looks and tiled export are inherited. The straight-down view is orthographic, so overlays and clicking match exactly.
 
+### Colours
+
+A colour is what one sees of a thing in even light. Three causes made colours paler here than in Standard; they are corrected where they arise:
+- The room with its lamps is a picture that surfaces mirror. A matte surface has a lobe as wide as its facets lean (`litMaterial.ts gdRoomAt`); before, a lamp showed as a pale patch on matte paper.
+- The reflection off a matte surface belongs to its colour already, so it is taken out of what scatters below the surface.
+- The app mixes colours in sRGB, Three.js in linear light: `mixing.ts` finds the colour and the coverage that look the same on the sheet below. Films (tape) let through what all three colours let through; the rest is in their own colour.
+
 ## Parity with Standard
 
 | Feature | 3D paper |
@@ -43,7 +50,7 @@ Keep it as a mode of its own beside Standard. It is not ready to replace it: see
 | Handwriting and drawing | yes, on the sheet, with relief |
 | Stickers | white: as a sheet of its own. Clear: flat picture |
 | Buttons, eyes, cotton, yarn | flat picture (fallback); no thickness when tilted |
-| Wet glue | drawn as dried: clear instead of white |
+| Wet glue | yes: white glue is opaque, white and higher until it dries; glitter glue lies in milk |
 | Foil | yes, with sharp facets. It has no really dark spots (real crinkled foil: 7 % of it is nearly black), because the reflected room is bright |
 | Creases | drawn, not in the geometry |
 | Corrugated card | flat; no flutes at the edge |
@@ -82,6 +89,5 @@ The lamps have real positions, and this renderer reads them, their falloff and t
 
 ## Next
 
-- The wandering glue lines (`team/glue`): `glueField.ts` has to pass skill, wetness and pressing on to the app's stroke maps, take the hairs from `hotEnds.ts`, and melt touching layers into one as the app does.
 - Torn edges as two crack lines (`CutResult.front`, `team/edge-sim`): the front and back outline of the sheet, instead of today's evenly thinned edge.
 - Peel marks, creases as geometry, and a darker corner in the reflected room for foil.
