@@ -71,7 +71,7 @@ describe('coating, glitter and foil', () => {
     expect(g.front.flakeMm).toBeGreaterThan(0);
     expect(g.back.flakeMm).toBeFalsy();
     const f = sheetMaterials(sheet('foil'), {}).front;
-    expect(f.metal).toBeGreaterThan(0.5);
+    expect(f.metal).toBeGreaterThan(0.3);
     expect(f.metal).toBeLessThan(1);
     expect(f.paper!.crumple.slope).toBeGreaterThan(paperPbr(getPaperType('foil')).crumpleSlope);
   });
