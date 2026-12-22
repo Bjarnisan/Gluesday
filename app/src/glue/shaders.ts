@@ -1343,10 +1343,16 @@ void main() {
 #else
     vec3 back = toLin(vec3(0.11, 0.105, 0.1)) * lit + 0.12 * gloss;
 #endif
-    // lint and a hair or two caught on the adhesive
-    float lint = ss(0.86, 0.94, vn(p * vec2(3.7, 3.1) + u_seed * 7.0)) * 0.4
-      + ss(0.05, 0.0, abs(vn(p * 0.55 + u_seed * 11.0) - 0.5)) * ss(0.62, 0.72, vn(p * 0.4 + u_seed * 5.0)) * 0.7;
-    back = mix(back, toLin(vec3(0.3, 0.27, 0.24)) * lit, lint * mv);
+    // one wide soft sheen across the flap (the glue is a smooth glossy film)
+    back += 0.06 * lit * exp(-pow((fd + 3.0) / 2.6, 2.0));
+    // fresh tape is almost clean: a few fibres, picked up mostly along the free edge (the end that was held)
+    vec2 ps = p - 2.0 * min(fd, 0.0) * u_fold.xy;
+    vec4 prF = prof(ps.y);
+    float edgeD = u_fold.x > 0.0 ? u_len * 0.5 - prF.g - ps.x : ps.x + u_len * 0.5 - prF.r;
+    float nearFree = exp(-max(edgeD, 0.0) / 1.5);
+    float lint = ss(0.90, 0.97, vn(p * vec2(3.7, 3.1) + u_seed * 7.0)) * 0.35 * (0.08 + 0.92 * nearFree)
+      + ss(0.035, 0.0, abs(vn(p * 0.55 + u_seed * 11.0) - 0.5)) * ss(0.70, 0.78, vn(p * 0.4 + u_seed * 5.0)) * 0.45 * (0.15 + 0.85 * nearFree);
+    back = mix(back, toLin(vec3(0.34, 0.31, 0.27)) * lit, lint * mv);
     // the fold itself is round: it catches the light on one side of the line
     float ridge = exp(-pow((fd + 0.3) / 0.3, 2.0));
     back *= 1.0 + 0.22 * ridge * dot(u_fold.xy, Lt.xy) - 0.05 * ridge;
