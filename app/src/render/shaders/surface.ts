@@ -196,6 +196,44 @@ void main() {
   gl_Position = vec4((u_view * vec3(c, 1.0)).xy, 0.0, 1.0);
 }`;
 
+/** The card's shadow on the table: coverage 0..1 for the lamp lp (slot position / direction) with penumbra slope sl. */
+const CARD_SHADOW = /* glsl */ `
+float boxSd(vec2 pmm) {
+  vec2 hm = u_cardSize * 0.5 / u_pxPerMm;
+  vec2 d = abs(pmm - hm) - hm;
+  return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); // + outside
+}
+float cardShadow(vec2 pmm, vec4 lp, float sl) {
+  vec3 d = lp.xyz - vec3(pmm, 0.0) * lp.w;
+  vec2 dir = d.xy / max(d.z, 0.12 * length(d));
+  float pen = 0.5 + u_cardH * (0.1077 + 1.538 * sl);   // == classic mix(0.2,0.6,soft)
+  return 1.0 - smoothstep(-pen, pen, boxSd(pmm + dir * u_cardH));
+}`;
+
+/** A new surface (a tape strip) gets all of both shadow lamps: 1 into the height buffer's G and B. */
+export const LIT_FS = /* glsl */ `${HEADER}
+out vec4 o;
+void main() { o = vec4(1.0); }`;
+
+/** How much of the two shadow lamps still reaches the table beside the card, into the height buffer's G and B (shaders/shadow.ts). */
+export const TABLE_LIT_FS = /* glsl */ `${HEADER}
+in vec2 v_canvas;
+out vec4 o;
+uniform vec2 u_cardSize;
+uniform float u_pxPerMm;
+uniform float u_cardH;
+uniform float u_shadowStr;
+uniform int u_nS;
+uniform vec4 u_sPos[2];
+uniform vec4 u_sPar[2];
+${CARD_SHADOW}
+void main() {
+  vec2 p = v_canvas / u_pxPerMm;
+  float a = cardShadow(p, u_sPos[0], u_sPar[0].x) * u_shadowStr;
+  float b = u_nS > 1 ? cardShadow(p, u_sPos[1], u_sPar[1].x) * u_shadowStr : 0.0;
+  o = vec4(1.0, 1.0 - a, 1.0 - b, 1.0);
+}`;
+
 export const TABLE_FS = /* glsl */ `${HEADER}
 in vec2 v_canvas;
 // (single output: the table's height, 0, is a clear; see piece.ts HEIGHT_FS for why no MRT)
@@ -216,11 +254,7 @@ ${VORONOI}
 ${LIGHT_UNIFORMS}
 ${RIG}
 ${SURFACES}
-float boxSd(vec2 pmm) {
-  vec2 hm = u_cardSize * 0.5 / u_pxPerMm;
-  vec2 d = abs(pmm - hm) - hm;
-  return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); // + outside
-}
+${CARD_SHADOW}
 void main() {
   vec2 pmm = v_canvas / u_pxPerMm;
   float pixMm = 1.0 / (u_scale * u_pxPerMm);
@@ -234,12 +268,7 @@ void main() {
   vec3 f = vec3(1.0);
   for (int k = 0; k < 2; k++) {
     if (k >= u_nS) break;
-    vec4 lp = u_sPos[k];
-    vec3 d = lp.xyz - vec3(pmm, 0.0) * lp.w;
-    vec2 dir = d.xy / max(d.z, 0.12 * length(d));
-    float pen = 0.5 + u_cardH * (0.1077 + 1.538 * u_sPar[k].x);   // == classic mix(0.2,0.6,soft)
-    float s = 1.0 - smoothstep(-pen, pen, boxSd(pmm + dir * u_cardH));
-    f -= u_sTint[k] * (s * u_shadowStr);
+    f -= u_sTint[k] * (cardShadow(pmm, u_sPos[k], u_sPar[k].x) * u_shadowStr);
   }
   float ao = 1.0 - smoothstep(0.0, 1.2 + u_cardH * 0.8, boxSd(pmm));
   f *= 1.0 - ao * 0.3 * u_shadowStr;

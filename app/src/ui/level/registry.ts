@@ -95,10 +95,10 @@ export interface ScopeShape {
   frameHidden: boolean;
 }
 
-/** What a SHOWN scope looks like at Simple, from what its Settings add up to. `chip` is the scope's chip mode. Pure. */
-export function scopeShape(s: ScopeSummary, chip: 'auto' | 'manual' | 'none'): ScopeShape {
+/** What a SHOWN scope looks like at Simple, from what its Settings add up to. `chip` is the scope's chip mode. `rows`: a list whose rows always show, so its frame does too. Pure. */
+export function scopeShape(s: ScopeSummary, chip: 'auto' | 'manual' | 'none', rows = false): ScopeShape {
   const showChip = chip !== 'none' && s.more >= 2;
-  return { showChip, chipOnly: showChip && !s.hasSimple, frameHidden: s.total > 0 && !s.hasSimple && s.more === 0 };
+  return { showChip, chipOnly: showChip && !s.hasSimple, frameHidden: !rows && s.total > 0 && !s.hasSimple && s.more === 0 };
 }
 
 export interface ScopeStore {

@@ -9,7 +9,7 @@ import { create } from 'zustand';
 import { produce, type Draft } from 'immer';
 import type { ID, Layer, Project } from '../model/types';
 import { createProject, startLoose } from '../model/factory';
-import { tugs } from './mode';
+import { getNewCardMode, tugs } from './mode';
 import { healAfterProduce, normalizeProjectGroups } from '../model/groupsHeal';
 import { followGlitter } from '../glitter/follow';
 import { withPeels } from './peel';
@@ -250,7 +250,8 @@ export function initialRenderOn(
   return stored ?? true;
 }
 export const useStore = create<AppState>((set, get) => ({
-  project: startLoose(createProject()),
+  // (the first blank card starts in the same editing mode as a new one from the New card window)
+  project: { ...startLoose(createProject()), editMode: getNewCardMode() },
   savedName: null,
   dirty: false,
   selection: [],
@@ -265,7 +266,7 @@ export const useStore = create<AppState>((set, get) => ({
     previewScale: 1,
     rightTab: 'layers',
     shapeKind: 'star',
-    tapeKind: 'clear',
+    tapeKind: 'masking', // (clear tape hardly shows on white paper: the first strip looked as if nothing had happened)
     glueBrushMm: 12,
     status: 'Ready',
     busy: null,

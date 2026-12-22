@@ -133,6 +133,37 @@ export function craftEase(skill: number): string {
   return 'cubic-bezier(0.2, 0.8, 0.3, 1)';
 }
 
+/**
+ * The paper controls' own four inputs (kit/paperCraft.ts), made from the amounts above: this is where skill reaches what
+ * is really drawn. At Weekend crafter they are the kit's defaults, at God-like everything is straight. Clumsier than today
+ * is damped, so it stays a hint; the kit's caps hold on top.
+ */
+export function paperCssVars(skill: number): Record<'--pk-tilt' | '--pk-rough' | '--pk-offset' | '--pk-tape-mess', string> {
+  const v = craftValues(skill);
+  const soft = (x: number, over: number): number => (x > 1 ? 1 + (x - 1) * over : x);
+  const n = (x: number): string => String(Math.round(x * 100) / 100);
+  // (the edge amount never reaches 0, the paper's own fine edge; here God-like is cut dead straight)
+  const rough = v.edge > 1 ? soft(v.edge, 0.7) : Math.max(0, (v.edge - 0.15) / 0.85);
+  return {
+    '--pk-tilt': n(soft(v.tilt, 0.6)),
+    '--pk-rough': n(rough),
+    '--pk-offset': `${n(v.offset * 0.6)}px`,
+    '--pk-tape-mess': n(soft(v.tapeTilt, 0.6)),
+  };
+}
+
+/**
+ * The strips of paper behind panel titles are glued on a little askew by small hands. Only the strip turns, never the words.
+ * (Nothing at all applies from Weekend crafter up, so there the page is drawn exactly as without this.)
+ */
+export function craftLabelCss(): string {
+  const turn = (sign: number) => `rotate: calc(var(--craft-label-tilt) * ${sign});`;
+  return (
+    `:root[data-craft-askew] .pk-panel-title::before, :root[data-craft-askew] .pk-panel-title::after { ${turn(1)} }\n` +
+    `:root[data-craft-askew] .pk-panel:nth-child(even) .pk-panel-title::before, :root[data-craft-askew] .pk-panel:nth-child(even) .pk-panel-title::after { ${turn(-1)} }\n`
+  );
+}
+
 /** The properties and their values at a skill. `part` 'live': only those that may follow a drag. */
 export function craftCssVars(skill: number, part: 'all' | 'live' = 'all'): Record<string, string> {
   const s = clamp01(isSkill(skill) ? skill : DEFAULT_UI_SKILL);
@@ -167,6 +198,12 @@ export function craftShapeChange(from: number, to: number): [Record<string, stri
     before[d.css] = `${a[k]}${d.unit}`;
     after[d.css] = `${b[k]}${d.unit}`;
   }
+  const [was, now] = [paperCssVars(from), paperCssVars(to)];
+  for (const k of Object.keys(now) as (keyof typeof now)[]) {
+    if (was[k] === now[k]) continue;
+    before[k] = was[k];
+    after[k] = now[k];
+  }
   return [before, after];
 }
 
@@ -178,5 +215,6 @@ export function craftStyleText(): string {
       : `@property ${v.name} { syntax: '${v.unit === 'deg' ? '<angle>' : v.unit === 'px' ? '<length>' : '<number>'}'; inherits: true; initial-value: ${v.today}; }`,
   );
   const fixed = CRAFT_KNOBS.filter((k) => DEFS[k].when === 'cut').map((k) => `${DEFS[k].css}: ${DEFS[k].at[2]}${DEFS[k].unit};`);
-  return `${reg.join('\n')}\n${FIXED_GEOMETRY_SELECTOR} { ${fixed.join(' ')} }\n`;
+  const paper = Object.entries(paperCssVars(TODAY_LOOK_SKILL)).map(([k, x]) => `${k}: ${x};`);
+  return `${reg.join('\n')}\n${FIXED_GEOMETRY_SELECTOR} { ${[...fixed, ...paper].join(' ')} }\n`;
 }

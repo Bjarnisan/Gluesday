@@ -7,6 +7,7 @@
  * region, so the piece count and chips are not announced on every change.
  * OWNER: UI theme agent.
  */
+import { useEffect } from 'react';
 import { useStore } from '../../state/store';
 import { getStyle } from '../../model/styles';
 import { isWarming } from '../../ai/status';
@@ -22,10 +23,12 @@ import { useToolPrefs } from '../panels/toolPrefs';
 import { getGlueType } from '../../model/glues';
 import { storedMode } from '../../state/mode';
 import { ModeSwitch } from './ModeSwitch';
+import { installStatusFeedback } from './statusFeedback';
 import './menus.css';
 
 export function StatusBar() {
   const theme = useUiTheme();
+  useEffect(installStatusFeedback, []);
   const status = useStore((s) => s.ui.status);
   const busy = useStore((s) => s.ui.busy);
   const styleId = useStore((s) => s.project.styleId);
