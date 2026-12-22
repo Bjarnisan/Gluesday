@@ -1,71 +1,64 @@
-/** Export the card to PNG/JPEG (1× = card DPI, 2× = double). OWNER: UI theme agent. */
+/**
+ * Export: "What is it for?" first, then one short page for that choice. The settings behind it (format, size, table,
+ * camera look) start right and sit one chip away. What each choice means: export/choices.ts. OWNER: UI theme agent.
+ */
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
-import { exportSize } from '../../render/capture/caps';
-import { Button, ChoiceChips, Dialog, DialogCloseButton, Field, Slider, Spinner, StickyNote, TextInput } from '../kit';
+import { CHOICES, FORMAT_NAME, PHOTO_PAPERS, PHOTO_TRIM_MM, POST_SHAPES, defaultOptions, describePlan, exportRecap, formatsFor, isPrint, planExport, type ExportChoice, type ExportFormat, type ExportOptions, type PhotoPaper, type PostShape } from '../../export/choices';
+import { canCopy, canShare, copyPicture, download, fmtBytes, makeFile, previewBlob, safeName, shareFile, type MadeFile } from '../../export/run';
+import { Button, ChoiceChips, Dialog, DialogCloseButton, Field, Slider, Spinner, StickyNote, TextInput, Toggle } from '../kit';
 import { LevelScope } from '../level/LevelScope';
 import { Setting } from '../level/Setting';
 import './dialogs.css';
 
-type Fmt = 'png' | 'jpeg';
-type Scale = '1' | '2';
+const FORMAT_HINT: Record<ExportFormat, string> = {
+  png: 'Keeps every paper fibre, large file',
+  jpeg: 'Much smaller file',
+  pdf: 'A page of exactly the right size, for printing',
+};
 
-function safeName(s: string): string {
-  return s.trim().replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ') || 'card';
-}
-
-async function toJpeg(png: Blob, quality: number): Promise<Blob> {
-  const bmp = await createImageBitmap(png);
-  const c = new OffscreenCanvas(bmp.width, bmp.height);
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, bmp.width, bmp.height);
-  ctx.drawImage(bmp, 0, 0);
-  bmp.close();
-  return c.convertToBlob({ type: 'image/jpeg', quality });
-}
-
-function fmtBytes(n: number): string {
-  if (n > 1e6) return `${(n / 1e6).toFixed(1)} MB`;
-  return `${Math.round(n / 1e3)} kB`;
-}
-
-/** What the hidden settings of the Export dialog are set to, in one line. `quality` is null for a PNG. */
-export function exportRecap(o: { w: number; h: number; inches: string; double: boolean; quality: number | null }): string {
-  return `${o.w} × ${o.h} px${o.double ? ' (double size)' : ''}, prints at ${o.inches}${o.quality == null ? '' : `, JPEG quality ${Math.round(o.quality * 100)}%`}`;
-}
-
-export function ExportDialog() {
+/** `initialChoice` opens the second page straight away (tests). */
+export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
   const close = useStore((s) => s.closeDialog);
   const project = useStore((s) => s.project);
   const [name, setName] = useState(safeName(project.name));
-  const [fmt, setFmt] = useState<Fmt>('png');
-  const [scale, setScale] = useState<Scale>('1');
-  const [quality, setQuality] = useState(0.92);
+  const [choice, setChoice] = useState<ExportChoice | null>(props.initialChoice ?? null);
+  const [last, setLast] = useState<ExportChoice>(props.initialChoice ?? 'send');
+  const [changed, setChanged] = useState<Partial<ExportOptions>>({});
   const [stage, setStage] = useState<string | null>(null);
-  const [result, setResult] = useState<{ url: string; file: string; size: number; w: number; h: number } | null>(null);
+  const [result, setResult] = useState<{ url: string; file: string; size: number } | null>(null);
+  const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const urls = useRef<string[]>([]);
+  const made = useRef<{ key: string; file: MadeFile } | null>(null);
+
+  const options: ExportOptions | null = choice ? { ...defaultOptions(choice, project), ...changed } : null;
+  const plan = choice && options ? planExport(project, choice, options) : null;
+  const settingsKey = JSON.stringify([choice, options, name]);
+  const set = (patch: Partial<ExportOptions>) => setChanged((c) => ({ ...c, ...patch }));
+  const pick = (c: ExportChoice) => {
+    setChanged({});
+    setLast(c);
+    setChoice(c);
+  };
+
   // a changed setting makes the last "Saved …" note stale: drop it, so the button says "Export …" again
-  useEffect(() => setResult(null), [fmt, scale, quality, name]);
-
-  const { widthPx, heightPx, dpi } = project.canvas;
-  const k = scale === '2' ? 2 : 1;
-  // [A3] the exported picture is the capture's frame (with the table around the card when it is shown)
-  const out1 = exportSize(project, 1);
-  const out2 = exportSize(project, 2);
-  const { w: outW, h: outH } = k === 2 ? out2 : out1;
-  const inches = `${(out1.w / dpi).toFixed(1)} × ${(out1.h / dpi).toFixed(1)} in`;
-  const longPx = Math.max(out1.w, out1.h);
-
-  // small preview of what will be exported
+  useEffect(() => setResult(null), [settingsKey]);
   useEffect(() => {
+    setNote(null);
+    setError(null);
+  }, [settingsKey]);
+
+  // small preview of the file that will come out
+  const previewKey = JSON.stringify([choice, options?.table, options?.look, options?.detail, options?.small, options?.shape, options?.paper]);
+  useEffect(() => {
+    if (!plan) return;
     let alive = true;
+    setPreview(null);
     (async () => {
       try {
-        const { engine } = await import('../../engine/Engine');
-        const blob = await engine.exportPng(Math.min(1, 420 / longPx));
+        const blob = await previewBlob(plan, 420);
         if (!alive) return;
         const u = URL.createObjectURL(blob);
         urls.current.push(u);
@@ -77,34 +70,17 @@ export function ExportDialog() {
     return () => {
       alive = false;
     };
-  }, [widthPx, heightPx, longPx]);
+  }, [previewKey, project]);
 
   useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), []);
 
-  const doExport = async () => {
+  /** Runs one of the three ways out (save, copy, share) with the spinner and the error line around it. */
+  const run = async (label: string, work: () => Promise<void>) => {
     setError(null);
-    setResult(null);
+    setNote(null);
+    setStage(label);
     try {
-      setStage('Gluing everything down…');
-      const { engine } = await import('../../engine/Engine');
-      await new Promise((r) => setTimeout(r, 30));
-      let blob = await engine.exportPng(k);
-      if (fmt === 'jpeg') {
-        setStage('Pressing it into a JPEG…');
-        blob = await toJpeg(blob, quality);
-      }
-      setStage('Handing it over…');
-      const file = `${safeName(name)}.${fmt === 'jpeg' ? 'jpg' : 'png'}`;
-      const url = URL.createObjectURL(blob);
-      urls.current.push(url);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = file;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setResult({ url, file, size: blob.size, w: outW, h: outH });
-      useStore.getState().setUi({ status: `Exported ${file} (${outW}×${outH}, ${fmtBytes(blob.size)})` });
+      await work();
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       setError(msg);
@@ -114,6 +90,49 @@ export function ExportDialog() {
     }
   };
 
+  const fileNow = async (): Promise<MadeFile> => {
+    if (made.current?.key === settingsKey && made.current.file) return made.current.file;
+    const file = await makeFile(plan!, name);
+    made.current = { key: settingsKey, file };
+    return file;
+  };
+  // the card may have changed since the last file was made
+  useEffect(() => {
+    made.current = null;
+  }, [project]);
+
+  const doExport = () =>
+    plan &&
+    run('Gluing everything down…', async () => {
+      setResult(null);
+      await new Promise((r) => setTimeout(r, 30));
+      const f = await fileNow();
+      const url = URL.createObjectURL(f.blob);
+      urls.current.push(url);
+      download(url, f.file);
+      setResult({ url, file: f.file, size: f.blob.size });
+      useStore.getState().setUi({ status: `Exported ${f.file} (${f.width}×${f.height}, ${fmtBytes(f.blob.size)})` });
+    });
+
+  const doCopy = () => {
+    if (!plan) return;
+    // the clipboard is asked at once (inside the click); the picture follows
+    const copied = copyPicture(plan);
+    void run('Copying the picture…', async () => {
+      await copied;
+      setNote('Copied. Paste it into a message or an e-mail.');
+    });
+  };
+
+  const doShare = () =>
+    plan &&
+    run('Getting it ready to share…', async () => {
+      if ((await shareFile(await fileNow())) === 'again') setNote('It is ready. Press Share once more.');
+    });
+
+  const share = choice && !isPrint(choice) && canShare();
+  const title = CHOICES.find((c) => c.id === choice)?.title;
+
   return (
     <Dialog
       title="Export image"
@@ -121,74 +140,127 @@ export function ExportDialog() {
       onClose={close}
       width={760}
       footer={
-        <>
-          {stage && <Spinner label={stage} />}
-          <DialogCloseButton variant="plain">{result ? 'Done' : 'Cancel'}</DialogCloseButton>
-          <Button variant="primary" icon="download" size="lg" onClick={() => void doExport()} disabled={!!stage}>
-            {result ? 'Export again' : `Export ${fmt.toUpperCase()}`}
-          </Button>
-        </>
+        !plan ? (
+          <DialogCloseButton variant="plain">Cancel</DialogCloseButton>
+        ) : (
+          <>
+            {stage && <Spinner label={stage} />}
+            <Button variant="plain" onClick={() => setChoice(null)} disabled={!!stage} title="Choose again what it is for">
+              Back
+            </Button>
+            {result && <DialogCloseButton variant="plain">Done</DialogCloseButton>}
+            <Button variant="primary" icon="download" size="lg" onClick={() => void doExport()} disabled={!!stage}>
+              {result ? 'Export again' : `Export ${FORMAT_NAME[plan.options.format]}`}
+            </Button>
+          </>
+        )
       }
     >
-      <div className="pk-export">
-        <div className="pk-export-preview">
-          <div className="pk-export-photo">
-            {preview ? <img src={preview} alt="Card preview" /> : preview === '' ? <span className="pk-dlg-hint">Preview not available</span> : <Spinner label="Developing preview…" />}
+      <LevelScope id="dialog:export" title="Export" level="simple" contains={choice && isPrint(choice) ? 'file type, size and camera look' : 'file type, size, table and camera look'} recap={plan ? exportRecap(plan) : undefined}>
+        {!plan || !choice || !options ? (
+          <Setting level="simple">
+            <h3 className="pk-exp-question">What is it for?</h3>
+            <div className="pk-exp-choices">
+              {CHOICES.map((c) => (
+                <Button key={c.id} size="lg" className="pk-exp-choice" autoFocus={c.id === last} onClick={() => pick(c.id)}>
+                  <b>{c.title}</b> <span>{c.about}</span>
+                </Button>
+              ))}
+            </div>
+          </Setting>
+        ) : (
+          <div className="pk-export">
+            <div className="pk-export-preview">
+              <div className="pk-exp-shown">
+                <div className="pk-exp-file">
+                  {preview ? <img src={preview} alt="How the file will look" /> : preview === '' ? <span className="pk-dlg-hint">Preview not available</span> : <Spinner label="Developing preview…" />}
+                  {preview && choice === 'photo' && (
+                    <span
+                      className="pk-exp-trim"
+                      aria-hidden
+                      style={{ left: `${(100 * PHOTO_TRIM_MM) / plan.widthMm}%`, right: `${(100 * PHOTO_TRIM_MM) / plan.widthMm}%`, top: `${(100 * PHOTO_TRIM_MM) / plan.heightMm}%`, bottom: `${(100 * PHOTO_TRIM_MM) / plan.heightMm}%` }}
+                    />
+                  )}
+                </div>
+                <p className="pk-dlg-hint pk-exp-what">{describePlan(project, plan)}</p>
+              </div>
+            </div>
+            <div className="pk-export-form">
+              <h3 className="pk-exp-question">{title}</h3>
+              <Setting level="simple">
+                <Field label="File name">
+                  <TextInput value={name} onChange={setName} onEnter={() => void doExport()} maxLength={100} autoFocus ariaLabel="File name" />
+                </Field>
+              </Setting>
+              {choice === 'post' && (
+                <Setting level="simple">
+                  <div className="pk-field-label pk-np-label">Shape of the post</div>
+                  <ChoiceChips<PostShape> ariaLabel="Shape of the post" value={options.shape} onChange={(shape) => set({ shape })} columns={4} options={(Object.keys(POST_SHAPES) as PostShape[]).map((v) => ({ value: v, label: POST_SHAPES[v].label, hint: `${v}, ${POST_SHAPES[v].w} × ${POST_SHAPES[v].h}` }))} />
+                </Setting>
+              )}
+              {choice === 'photo' && (
+                <Setting level="simple">
+                  <div className="pk-field-label pk-np-label">Print size</div>
+                  <ChoiceChips<PhotoPaper> ariaLabel="Print size" value={options.paper} onChange={(paper) => set({ paper })} columns={2} options={(Object.keys(PHOTO_PAPERS) as PhotoPaper[]).map((v) => ({ value: v, label: PHOTO_PAPERS[v].name, hint: `${PHOTO_PAPERS[v].shortMm} × ${PHOTO_PAPERS[v].longMm} mm` }))} />
+                </Setting>
+              )}
+              {(canCopy() || share) && (
+                <Setting level="simple">
+                  <div className="pk-exp-pass">
+                    <span className="pk-dlg-hint">Or without a file:</span>
+                    {canCopy() && (
+                      <Button icon="duplicate" onClick={doCopy} disabled={!!stage}>
+                        Copy picture
+                      </Button>
+                    )}
+                    {share && (
+                      <Button onClick={() => void doShare()} disabled={!!stage}>
+                        Share…
+                      </Button>
+                    )}
+                  </div>
+                </Setting>
+              )}
+              <Setting level="more">
+                <div className="pk-field-label pk-np-label">File type</div>
+                <ChoiceChips<ExportFormat> ariaLabel="File type" value={options.format} onChange={(format) => set({ format })} columns={formatsFor(choice).length} options={formatsFor(choice).map((v) => ({ value: v, label: FORMAT_NAME[v], hint: FORMAT_HINT[v] }))} />
+              </Setting>
+              <Setting level="more">
+                <Slider label="JPEG quality" fx="jpeg" value={options.quality} min={0.6} max={1} step={0.01} onChange={(quality) => set({ quality })} format={(v) => `${Math.round(v * 100)}%`} ends={['Smaller file', 'Sharper']} disabled={options.format === 'png'} hint={options.format === 'png' ? 'Only for JPEG: a PNG keeps everything' : undefined} />
+              </Setting>
+              {choice === 'send' && (
+                <Setting level="more">
+                  <Toggle label="Small enough to send" checked={options.small} onChange={(small) => set({ small })} />
+                </Setting>
+              )}
+              {(choice === 'home' || choice === 'shop' || choice === 'picture') && (
+                <Setting level="more">
+                  <div className="pk-field-label pk-np-label">Size</div>
+                  <ChoiceChips<'1' | '2'> ariaLabel="Size" value={options.detail === 2 ? '2' : '1'} onChange={(v) => set({ detail: v === '2' ? 2 : 1 })} columns={2} options={[{ value: '1', label: `Normal · ${project.canvas.dpi} dpi` }, { value: '2', label: `Extra sharp · ${project.canvas.dpi * 2} dpi`, hint: 'Four times the dots, slower' }]} />
+                </Setting>
+              )}
+              {!isPrint(choice) && (
+                <Setting level="more">
+                  <Toggle label="Table and card shadow" checked={options.table} onChange={(table) => set({ table })} />
+                </Setting>
+              )}
+              <Setting level="more">
+                <Toggle label="Light and camera as on screen" hint="Keeps the lamp colour, grain, darker corners and the camera look" checked={options.look === 'card'} onChange={(v) => set({ look: v ? 'card' : 'plain' })} />
+              </Setting>
+              {result && (
+                <StickyNote seed="export-done" color="#d9f2c4">
+                  Saved <b>{result.file}</b> ({fmtBytes(result.size)}) to your downloads.{' '}
+                  <a href={result.url} download={result.file}>
+                    Download again
+                  </a>
+                </StickyNote>
+              )}
+              {note && <p className="pk-dlg-hint" role="status">{note}</p>}
+              {error && <p className="pk-dlg-error">Export failed: {error}</p>}
+            </div>
           </div>
-        </div>
-        <div className="pk-export-form">
-          {/* Simple: name, format, Export. Size and JPEG quality sit behind one chip that is there for both formats (the row under
-              your hand never turns into something else); the recap says what they are set to, so nothing hidden is a surprise */}
-          <LevelScope id="dialog:export" title="Export" level="simple" contains="picture size, JPEG quality" recap={exportRecap({ w: outW, h: outH, inches, double: scale === '2', quality: fmt === 'jpeg' ? quality : null })}>
-          <Setting level="simple">
-          <Field label="File name">
-            <TextInput value={name} onChange={setName} onEnter={() => void doExport()} maxLength={100} autoFocus ariaLabel="File name" />
-          </Field>
-          </Setting>
-          <Setting level="simple">
-          <div className="pk-field-label pk-np-label">Format</div>
-          <ChoiceChips<Fmt>
-            value={fmt}
-            onChange={setFmt}
-            columns={2}
-            options={[
-              { value: 'png', label: 'PNG · lossless', icon: 'image', hint: 'Best quality, larger file — good for printing' },
-              { value: 'jpeg', label: 'JPEG · small', icon: 'camera', hint: 'Smaller file — good for sending by message or e-mail' },
-            ]}
-          />
-          <p className="pk-dlg-hint">{fmt === 'png' ? 'Best quality, keeps every paper fibre — use this for printing.' : 'Much smaller file — good for sending by message or e-mail.'}</p>
-          </Setting>
-          <Setting level="more">
-            <Slider label="JPEG quality" fx="jpeg" value={quality} min={0.6} max={1} step={0.01} onChange={setQuality} format={(v) => `${Math.round(v * 100)}%`} ends={['Smaller file', 'Sharper']} disabled={fmt !== 'jpeg'} hint={fmt === 'jpeg' ? undefined : 'Only for JPEG: a PNG keeps everything'} />
-          </Setting>
-          <Setting level="more">
-          <div className="pk-field-label pk-np-label">Size</div>
-          <ChoiceChips<Scale>
-            value={scale}
-            onChange={setScale}
-            columns={2}
-            options={[
-              { value: '1', label: `1× · ${dpi} dpi`, hint: `${out1.w} × ${out1.h} px` },
-              { value: '2', label: `2× · ${dpi * 2} dpi`, hint: `${out2.w} × ${out2.h} px — extra crisp, slower` },
-            ]}
-          />
-          <p className="pk-dlg-hint">
-            {outW} × {outH} px · prints at {inches}
-            {scale === '2' ? ' — extra crisp, takes a little longer' : ''}
-          </p>
-          </Setting>
-          </LevelScope>
-          {result && (
-            <StickyNote seed="export-done" color="#d9f2c4">
-              Saved <b>{result.file}</b> ({fmtBytes(result.size)}) to your downloads.{' '}
-              <a href={result.url} download={result.file}>
-                Download again
-              </a>
-            </StickyNote>
-          )}
-          {error && <p className="pk-dlg-error">Export failed: {error}</p>}
-        </div>
-      </div>
+        )}
+      </LevelScope>
     </Dialog>
   );
 }

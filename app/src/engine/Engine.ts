@@ -655,13 +655,15 @@ export class Engine {
    * Always the full render of the project, whatever the Render view switch says (exports, the Export dialog preview
    * and saved-file thumbnails: a toggle never changes exported pixels).
    */
-  async exportPng(scale = 1): Promise<Blob> {
+  async exportPng(scale = 1, as?: Project): Promise<Blob> {
     if (!this.renderer || !this.project) throw new Error('engine not attached');
     await this.whenWarm();
     await this.whenIdle();
     if (!this.renderer || !this.project) throw new Error('engine not attached');
-    const want = exportSize(this.project, scale);
-    const px = this.renderer.renderToPixels(this.renderInput(this.project), scale);
+    // (`as`: the throw-away copy of the card that the Export dialog renders for a choice, export/choices.ts)
+    const project = as ?? this.project;
+    const want = exportSize(project, scale);
+    const px = this.renderer.renderToPixels(this.renderInput(project), scale);
     if (px.width !== want.w || px.height !== want.h) console.warn(`export: ${px.width}x${px.height} px, outputSize says ${want.w}x${want.h}`);
     const c = new OffscreenCanvas(px.width, px.height);
     const ctx = c.getContext('2d')!;

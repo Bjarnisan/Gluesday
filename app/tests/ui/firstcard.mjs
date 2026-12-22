@@ -410,9 +410,12 @@ async function firstCard(browser, size) {
     await exp.waitFor({ timeout: 20000 });
     await sleep(800);
     await dialogCount(page, tag, 'Export', BUDGET['dialog:export']);
-    await exp.getByRole('radio', { name: /JPEG/ }).or(exp.getByRole('button', { name: /JPEG · small/ })).first().click();
+    // the first page asks what it is for; "Send to someone" gives a JPEG with good settings
+    await exp.getByRole('button', { name: /^Send to someone/ }).click();
+    await sleep(800);
+    await dialogCount(page, tag, 'Export, after the choice', BUDGET['dialog:export']);
     const recap = await exp.locator('.lv-recap').textContent().catch(() => '');
-    check(`${tag} export: the line under the chip says what is hidden ("${recap}")`, /px.*prints at.*JPEG quality 92%/.test(recap ?? ''));
+    check(`${tag} export: the line under the chip says what is hidden ("${recap}")`, /^JPEG, \d+ × \d+ px, \d+ dpi, JPEG quality 90%/.test(recap ?? ''));
     await picture('export');
     const dl = page.waitForEvent('download', { timeout: 90000 }).catch(() => null);
     await exp.getByRole('button', { name: /^Export JPEG/ }).click();
