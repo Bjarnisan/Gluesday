@@ -8,7 +8,7 @@ import { ambientAt, type Ink3D, type Scene3D, type Sheet3D, type Skin3D, type So
 import { CLEAR_GLUE, GLITTER_GLUE, MILK_GLUE } from '../three/render/markLook';
 import { isGlueMesh, type GlueMesh } from '../three/scene3d/glueMesh';
 import { hardSkin, isSoft, softSkin } from './craft';
-import { inkFilm, paintedTriangles, type RtFilm } from './films';
+import { flakeSkin, inkFilm, paintedTriangles, type RtFilm } from './films';
 import { sheetMaterials } from './materials';
 import { envRadiance, luminance, type RtEnv, type RtMaterial, type RtMesh, type RtRigLight, type RtScene, type RtTexture, type V3 } from './scene';
 
@@ -20,14 +20,20 @@ export interface AdapterOptions {
   /** What to show, canvas mm. */
   view: RtScene['view'];
   seed: number;
+  /** What mirrors see (room.ts). */
+  room?: RtScene['room'];
   /** Which tape a tape layer is (the scene does not say). */
   tape?: ReadonlyMap<string, string>;
+  /** Which layers are loose (poured) glitter. */
+  glitter?: ReadonlySet<string>;
   /** The painted tape, glue and glitter by sheet id (films.ts). Without it tape is a plain strip, glue and glitter are left out. */
   films?: ReadonlyMap<string, RtFilm>;
 }
 
 /** Duct tape mirrors 0.45 of its colour; painted without its sheen it shows 0.7 of it (glue/shaders.ts TK 3). */
 const DUCT_METAL = 0.45 / 0.7;
+/** How much of a loose glitter flake is mirror; the rest shows its painted colour. */
+const LOOSE_METAL = 0.6;
 /** Cotton wool: this share of its light goes round inside it (three/render/craftLook.ts). */
 const WOOL_ROUND = 0.47;
 /** ... and this share of what falls on it comes through. */
@@ -162,6 +168,11 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
     const material: RtMaterial = { color: [1, 1, 1], texture: tex(film.tex), transmit: 0, thicknessMm, roughness: 0.6, f0: 0, tooth: 0, film: { crop: film.crop, shadow } };
     // (the painted relief of tape and glue is in their colour already)
     if (film.skin) material.skin = { texture: tex(film.skin), relief: ink ? 'own' : 'painted', metal: s.layerId && o.tape?.get(s.layerId) === 'duct' ? DUCT_METAL : 0 };
+    if (!ink && s.layerId && o.glitter?.has(s.layerId)) {
+      const [x0, , x1] = s.material.decal!.rect;
+      material.skin = { texture: tex(flakeSkin(film.tex, cw * (x1 - x0))), relief: 'painted' };
+      material.metal = LOOSE_METAL;
+    }
     const shifted = (by: (i: number) => number): Float32Array => front.positions.map((v, i) => v + by(i));
     out.push({ ...front, uvs, positions: step ? shifted((i) => (i % 3 === 2 ? step * FILM_STEP : 0)) : front.positions, indices, material: materials.push(material) - 1 });
     if (!shadow) return;
@@ -237,5 +248,5 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
   const rigLights: RtRigLight[] = sc.lights
     .filter((l) => luminance(v3(l.color)) > 1e-5)
     .map((l) => ({ position: l.position ? v3(l.position, true) : null, direction: v3(l.direction, true), color: v3(l.color), radius: l.radius, falloff: l.falloff }));
-  return { meshes: out, materials, textures, lights: [], rigLights, env: roomRadiance(sc.ambientSh), exposure: 1, view: o.view, cameraHeightMm: 0, seed: o.seed };
+  return { meshes: out, materials, textures, lights: [], rigLights, env: roomRadiance(sc.ambientSh), room: o.room, exposure: 1, view: o.view, cameraHeightMm: 0, seed: o.seed };
 }
