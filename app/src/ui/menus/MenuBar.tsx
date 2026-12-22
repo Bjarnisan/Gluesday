@@ -38,6 +38,8 @@ import { motionMenuItems } from './motionItems';
 import { useMotionSettings } from '../../fx/settings';
 import { catMenuItems } from './catItems';
 import { useCat } from '../../cat/choice';
+import { aliveMenuItems } from './aliveItems';
+import { useAlive } from '../../alive/choice';
 
 /** Top menus; `code` is the Alt+letter mnemonic (by key position, so it works on any layout). */
 const MENUS = [
@@ -73,6 +75,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
   const opening = useStore((s) => s.project.opening);
   const motion = useMotionSettings();
   const cat = useCat();
+  const alive = useAlive((s) => s.welcome);
   const { level } = useInterfaceLevel();
   const appLook = useAppLookMenuItem();
   switch (id) {
@@ -191,6 +194,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'z100', label: 'Actual pixels (100%)', icon: 'image', accel: 'Ctrl+1', action: A.zoomActual },
         { id: 'zprint', label: 'Print size', icon: 'file', action: A.zoomPrintSize, hint: 'About the size the card will be printed' },
         ...catMenuItems(cat),
+        ...aliveMenuItems(alive),
       ];
     case 'help':
       return [
