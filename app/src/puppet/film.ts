@@ -8,7 +8,7 @@ import { getAssetBlob } from '../assets/assetStore';
 import { engine as liveEngine, layerMatrix, type Engine } from '../engine/Engine';
 import { table } from '../film/film';
 import { FPS } from '../film/plan';
-import { handShadow, makeProps, type Prop } from '../film/props';
+import { handShadow, type Prop } from '../film/props';
 import { videoSink, type Video } from '../film/sink';
 import { captureFor, withCapture } from '../model/capture';
 import { createProject, createShapeLayer, createTextLayer, fitLetteringSize } from '../model/factory';
@@ -42,7 +42,9 @@ export interface PuppetResult extends Video {
   report: SoundReport;
 }
 
-const W = 1280, H = 896, RES = 1.5;
+const W = 1280, H = 896;
+/** A split pin's head at card size. */
+const PIN_MM = 4.2;
 type Ctx = CanvasRenderingContext2D;
 
 const canvasOf = (w: number, h: number): [HTMLCanvasElement, Ctx] => {
@@ -67,55 +69,71 @@ const lerp = (a: number, b: number, u: number): number => a + (b - a) * u;
 const clamp = (v: number, lo = 0, hi = 1): number => Math.max(lo, Math.min(hi, v));
 const ease = (u: number): number => clamp(u) * clamp(u) * (3 - 2 * clamp(u));
 
-/** A sheet of paper bits, each photographed on its own under the card's lamp. Outline px = film px. */
-interface Bit {
+/** Paper bits, each photographed on its own under the card's lamp. Outline px = film px, (0, 0) = the bit's own middle. */
+interface Part {
   pts: Vec2[];
   colour: string;
   paper: PaperTypeId;
 }
-const round = (rx: number, ry: number, n = 48): Vec2[] => Array.from({ length: n }, (_, i): Vec2 => [rx * Math.cos((i / n) * Math.PI * 2), ry * Math.sin((i / n) * Math.PI * 2)]);
-const bar = (w: number, h: number): Vec2[] => [[-w, -h * 0.4], [-w + h, -h], [w - h, -h], [w, -h * 0.4], [w, h * 0.4], [w - h, h], [-w + h, h], [-w, h * 0.4]];
+const round = (rx: number, ry: number, n = 48, cx = 0, cy = 0): Vec2[] => Array.from({ length: n }, (_, i): Vec2 => [cx + rx * Math.cos((i / n) * Math.PI * 2), cy + ry * Math.sin((i / n) * Math.PI * 2)]);
+/** A ring as one outline: round the outside, a hair-thin slit in, round the inside the other way. */
+const ring = (cx: number, cy: number, rx: number, ry: number, ix: number, iy: number): Vec2[] => [...round(rx, ry, 40, cx, cy), [cx + rx, cy], [cx + ix, cy], ...round(ix, iy, 40, cx, cy).reverse(), [cx + ix, cy]];
+const flip = (pts: Vec2[]): Vec2[] => pts.map(([x, y]) => [x, -y] as Vec2).reverse();
+/** One half of a pair of paper scissors, pivot at (0, 0): a long pointed blade ahead, the shank crossing to a finger ring behind. */
+const BLADE: Vec2[] = [[104, 1], [70, -5], [30, -10], [6, -11], [-9, -7], [-11, 2], [2, 6], [40, 4], [80, 3]];
+const SHANK: Vec2[] = [[-2, -7], [-12, 3], [-46, 24], [-53, 15], [-13, -7]];
+const FINGER: Vec2[] = ring(-70, 27, 27, 19, 17, 11);
+const STEEL = '#c9ced6', GRIP = '#b4372c';
+const half = (turn: (p: Vec2[]) => Vec2[]): Part[] => [
+  { pts: turn(SHANK), colour: STEEL, paper: 'foil' },
+  { pts: turn(BLADE), colour: STEEL, paper: 'foil' },
+  { pts: turn(FINGER), colour: GRIP, paper: 'cardstock' },
+];
 const BITS = {
-  mouth: { pts: [[-220, -220], [220, -220], [220, 220], [-220, 220]] as Vec2[], colour: '#8c2230', paper: 'construction' },
-  tongue: { pts: round(90, 70), colour: '#e8808f', paper: 'construction' },
-  white: { pts: round(80, 80), colour: '#f6f2e6', paper: 'cardstock' },
-  pupil: { pts: round(80, 80), colour: '#171311', paper: 'construction' },
-  brad: { pts: round(60, 60), colour: '#d5a640', paper: 'foil' },
-  leg: { pts: bar(46, 8), colour: '#b98a2c', paper: 'foil' },
-} satisfies Record<string, Bit>;
+  mouth: [{ pts: [[-220, -220], [220, -220], [220, 220], [-220, 220]] as Vec2[], colour: '#8c2230', paper: 'construction' }],
+  tongue: [{ pts: round(90, 70), colour: '#e8808f', paper: 'construction' }],
+  white: [{ pts: round(80, 80), colour: '#f6f2e6', paper: 'cardstock' }],
+  pupil: [{ pts: round(80, 80), colour: '#171311', paper: 'construction' }],
+  brass: [{ pts: round(60, 60), colour: '#d5a640', paper: 'foil' }],
+  bladeA: half((p) => p),
+  bladeB: half(flip),
+} satisfies Record<string, Part[]>;
 type BitName = keyof typeof BITS;
 
-async function makeBits(eng: Engine, like: Project): Promise<Record<BitName, Prop>> {
+async function makeBits(eng: Engine, like: Project, res: number): Promise<Record<BitName, Prop>> {
   const SIZE = 600;
   const sheet = createProject({ name: 'bits', styleId: like.styleId, sizeMm: { w: (SIZE * 25.4) / like.canvas.dpi, h: (SIZE * 25.4) / like.canvas.dpi } });
   const out = {} as Record<BitName, Prop>;
   for (const name of Object.keys(BITS) as BitName[]) {
-    const bit: Bit = BITS[name];
-    const l: ShapeLayer = {
-      ...createShapeLayer(sheet, 'polygon', bit.colour),
-      id: `bit_${name}`,
-      points: bit.pts,
+    const layers: ShapeLayer[] = (BITS[name] as Part[]).map((part, i) => ({
+      ...createShapeLayer(sheet, 'polygon', part.colour),
+      id: `bit_${name}_${i}`,
+      points: part.pts,
       width: 200,
       height: 200,
-      seed: 31,
+      seed: 31 + i,
       elevationMm: 0.2,
       transform: { x: SIZE / 2, y: SIZE / 2, rotation: 0, scale: 1, flipX: false },
-      look: { paper: { type: bit.paper }, cut: { marginMm: 0, skill: 0.95 } } as ShapeLayer['look'],
-    };
-    eng.setProject({ ...sheet, layers: [l], lighting: like.lighting, finish: like.finish });
-    const photo = await createImageBitmap(await eng.exportPng(1));
-    const rings = eng.outlines(l.id).filter((r) => r.length > 2);
+      look: { paper: { type: part.paper }, cut: { marginMm: 0, skill: 0.95 } } as ShapeLayer['look'],
+    }));
+    eng.setProject({ ...sheet, layers, lighting: like.lighting, finish: like.finish });
+    const photo = await createImageBitmap(await eng.exportPng(res));
+    const rings = layers.flatMap((l) => eng.outlines(l.id)).filter((r) => r.length > 2);
     const xs = rings.flatMap((r) => r.map((p) => p[0])), ys = rings.flatMap((r) => r.map((p) => p[1]));
     const x0 = Math.floor(Math.min(...xs)), y0 = Math.floor(Math.min(...ys));
     const w = Math.ceil(Math.max(...xs)) - x0, h = Math.ceil(Math.max(...ys)) - y0;
-    const [img, g] = canvasOf(w, h);
+    const [img, g] = canvasOf(w * res, h * res);
+    g.scale(res, res);
     g.translate(-x0, -y0);
-    trace(g, rings);
-    g.fill();
+    for (const l of layers) {
+      trace(g, eng.outlines(l.id));
+      g.fill();
+    }
     g.globalCompositeOperation = 'source-in';
-    g.drawImage(photo, 0, 0);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.drawImage(photo, x0 * res, y0 * res, img.width, img.height, 0, 0, img.width, img.height);
     photo.close();
-    out[name] = { img, ox: w / 2, oy: h / 2, w, h };
+    out[name] = { img, ox: SIZE / 2 - x0, oy: SIZE / 2 - y0, w, h };
   }
   return out;
 }
@@ -161,22 +179,52 @@ export async function makePuppetFilm(o: PuppetOptions): Promise<PuppetResult> {
   const bare = jawShape(left, right, chin);
   const jaw: Jaw = jawShape(left, right, chin, rough * bare.height * 0.12, (card.layers.find((l) => l.id === pet.id)?.seed ?? 5) % 97);
 
-  // the words: the card's own lettering, or words put there for the film
-  let lettering: TextLayer[] = s.words.trim() ? [] : letterings(card);
+  // while it sings the face fills the picture: the box round the head, and the lettering that fits with it
+  const apart = Math.max(8, Math.hypot(eyes[1][0] - eyes[0][0], eyes[1][1] - eyes[0][1]));
+  const faceX = (eyes[0][0] + eyes[1][0] + chin[0] * 2) / 4;
+  const eyeY = (eyes[0][1] + eyes[1][1]) / 2;
+  const chinY = chin[1] + jaw.height * 0.45;
+  const halfW = Math.max(apart * 1.5, jaw.width * 1.1, 30);
+  let top = eyeY - apart * 1.25, bottom = chinY;
+  const pxPerMm = cardW / ((card.canvas.widthPx * 25.4) / card.canvas.dpi);
+
+  // the words: the card's own lettering when it is by the face, else words put under the chin for the film
+  const tall0 = bottom - top;
+  let lettering: TextLayer[] = s.words.trim()
+    ? []
+    : letterings(card).filter((l) => {
+        const y = cardY + l.transform.y * k;
+        return y > top - tall0 * 0.25 && y < bottom + tall0 * 0.45 && Math.abs(cardX + l.transform.x * k - faceX) < halfW * 1.2;
+      });
   const filmCard: Project = { ...card, layers: card.layers };
+  for (const l of lettering) {
+    const y = cardY + l.transform.y * k, tallL = l.sizeMm * pxPerMm * l.transform.scale * l.text.split('\n').length;
+    (top = Math.min(top, y - tallL * 0.7)), (bottom = Math.max(bottom, y + tallL * 0.7));
+  }
   if (!lettering.length) {
     const words = (s.words.trim() || TUNES[s.tune].words).toUpperCase();
-    const lines = words.length > 9 ? words.replace(/\s+/g, '\n') : words;
+    const lines = words.length > 16 ? words.replace(/\s+/g, '\n') : words;
     const l = createTextLayer(card, lines);
     l.id = 'puppet_words';
     l.seed = 4711;
-    l.sizeMm = fitLetteringSize(card, lines, l.letterSpacing, undefined, 0.8);
-    const low = (chin[1] - cardY) / cardH < 0.62;
-    l.transform = { ...l.transform, x: card.canvas.widthPx / 2, y: card.canvas.heightPx * (low ? 0.84 : 0.16), rotation: 0 };
+    // small words must still be read: a stencil letter keeps the holes of a B, a hand-cut one this small loses them
+    l.fontId = 'stencil-cut';
+    const share = clamp((halfW * 1.9) / cardW, 0.18, 0.8);
+    l.sizeMm = fitLetteringSize(card, lines, l.letterSpacing, undefined, share);
+    const tallL = l.sizeMm * pxPerMm * lines.split('\n').length * 1.15;
+    const y = clamp(chinY + tallL * 0.65, cardY + tallL * 0.6, cardY + cardH - tallL * 0.6);
+    const x = clamp(faceX, cardX + (share * cardW) / 2, cardX + cardW - (share * cardW) / 2);
+    l.sizeMm *= 3; // cut larger and printed small
+    l.transform = { ...l.transform, x: (x - cardX) / k, y: (y - cardY) / k, rotation: 0, scale: 1 / 3 };
     l.elevationMm = 0.3;
     filmCard.layers = [...card.layers, l];
     lettering = [l];
+    bottom = Math.max(bottom, y + tallL * 0.55);
   }
+  const zoom = clamp(Math.min((W * 0.94) / (halfW * 2), (H * 0.94) / (bottom - top)), 1, 3.6);
+  const singing = { x: faceX, y: (top + bottom) / 2, z: zoom };
+  // the card is photographed as finely as the camera comes near it
+  const res = clamp(zoom, 1.5, 3.2);
 
   const sink = await videoSink(W, H, FPS, o.format, t.end / FPS, o.sound);
   const EngineCtor = liveEngine.constructor as new (opts: { viewport?: boolean }) => Engine;
@@ -188,8 +236,7 @@ export async function makePuppetFilm(o: PuppetOptions): Promise<PuppetResult> {
 
   try {
     eng.attach(gl);
-    const props = await makeProps(eng, card, [], RES);
-    const bits = await makeBits(eng, card);
+    const bits = await makeBits(eng, card, res);
     const hand = handShadow();
     const wood = table();
 
@@ -198,10 +245,10 @@ export async function makePuppetFilm(o: PuppetOptions): Promise<PuppetResult> {
       stop();
       const p: Project = { ...filmCard, layers };
       eng.setProject(p);
-      const whole = await createImageBitmap(await eng.exportPng(k * RES));
+      const whole = await createImageBitmap(await eng.exportPng(k * res));
       const fr = layoutOf(p).frameRect;
-      const [c, g] = canvasOf(cardW * RES, cardH * RES);
-      g.drawImage(whole, Math.max(0, Math.round(-fr[0] * k * RES)), Math.max(0, Math.round(-fr[1] * k * RES)), c.width, c.height, 0, 0, c.width, c.height);
+      const [c, g] = canvasOf(cardW * res, cardH * res);
+      g.drawImage(whole, Math.max(0, Math.round(-fr[0] * k * res)), Math.max(0, Math.round(-fr[1] * k * res)), c.width, c.height, 0, 0, c.width, c.height);
       whole.close();
       return c;
     };
@@ -228,18 +275,29 @@ export async function makePuppetFilm(o: PuppetOptions): Promise<PuppetResult> {
     // what lies above the singing picture stays above its mouth
     // (the card's own photo lies under everything)
     const upTo = still.slice(0, pet.id ? still.findIndex((l) => l.id === pet.id) + 1 : 0);
+    // (asked of the engine while it still holds the whole card)
+    const overRings = still.slice(upTo.length).map((l) => eng.outlines(l.id).map((r) => r.map((q) => film(q))).filter((r) => r.length > 2));
     const under = upTo.length < still.length ? await photo(upTo) : base;
     let above: HTMLCanvasElement | null = null;
     if (under !== base) {
+      // where a piece above changes the picture (soft shadows too), and all of its paper, whatever its colour
+      const [m, mg] = canvasOf(base.width, base.height);
+      mg.drawImage(under, 0, 0);
+      mg.globalCompositeOperation = 'difference';
+      mg.drawImage(base, 0, 0);
+      const d = mg.getImageData(0, 0, m.width, m.height);
+      for (let i = 0; i < d.data.length; i += 4) d.data[i + 3] = d.data[i] + d.data[i + 1] + d.data[i + 2] > 30 ? 255 : 0;
+      mg.globalCompositeOperation = 'source-over';
+      mg.putImageData(d, 0, 0);
+      mg.setTransform(res, 0, 0, res, -cardX * res, -cardY * res);
+      for (const rings of overRings) {
+        trace(mg, rings);
+        mg.fill('nonzero');
+      }
       const [c, g] = canvasOf(base.width, base.height);
-      g.drawImage(under, 0, 0);
-      g.globalCompositeOperation = 'difference';
       g.drawImage(base, 0, 0);
-      const d = g.getImageData(0, 0, c.width, c.height);
-      const top = base.getContext('2d')!.getImageData(0, 0, c.width, c.height);
-      for (let i = 0; i < d.data.length; i += 4) top.data[i + 3] = d.data[i] + d.data[i + 1] + d.data[i + 2] > 30 ? 255 : 0;
-      g.globalCompositeOperation = 'source-over';
-      g.putImageData(top, 0, 0);
+      g.globalCompositeOperation = 'destination-in';
+      g.drawImage(m, 0, 0);
       above = c;
     }
 
@@ -248,8 +306,8 @@ export async function makePuppetFilm(o: PuppetOptions): Promise<PuppetResult> {
       const pts = clips[0].flat();
       const x = Math.floor(Math.min(...pts.map((p) => p[0]))) - 2, y = Math.floor(Math.min(...pts.map((p) => p[1]))) - 2;
       const w = Math.ceil(Math.max(...pts.map((p) => p[0]))) + 2 - x, h = Math.ceil(Math.max(...pts.map((p) => p[1]))) + 2 - y;
-      const [c, g] = canvasOf(w * RES, h * RES);
-      g.setTransform(RES, 0, 0, RES, -x * RES, -y * RES);
+      const [c, g] = canvasOf(w * res, h * res);
+      g.setTransform(res, 0, 0, res, -x * res, -y * res);
       for (const rings of clips) {
         trace(g, rings);
         g.clip('nonzero');
@@ -265,23 +323,15 @@ export async function makePuppetFilm(o: PuppetOptions): Promise<PuppetResult> {
     const [out, g] = canvasOf(W, H);
     const rnd = seeded(1224);
     const cam = { x: W / 2, y: H / 2, z: 1 };
-    const faceX = (eyes[0][0] + eyes[1][0] + chin[0] * 2) / 4;
-    const faceY = ((eyes[0][1] + eyes[1][1]) / 2 + chin[1]) / 2;
-    const tall = Math.max(chin[1] - Math.min(eyes[0][1], eyes[1][1]), jaw.width, 40);
-    const close = clamp((H * 0.4) / tall, 1, 2.8);
-    // while it sings: as near as keeps the face, every letter and the place the jaw falls in the picture
-    // (the top of the head is about as far above the eyes as they are apart)
-    const head = Math.min(eyes[0][1], eyes[1][1]) - Math.hypot(eyes[1][0] - eyes[0][0], eyes[1][1] - eyes[0][1]) * 1.3;
-    const seen: P[] = [[faceX, Math.max(cardY, head)], ...eyes, chin, [jaw.centre[0] - jaw.width, jaw.centre[1] + jaw.height], [jaw.centre[0] + jaw.width, jaw.centre[1]], ...letterArt.flatMap((a): P[] => [[a.x, a.y - 30], [a.x + a.w, a.y + a.h]])];
-    if (falls) seen.push([jaw.centre[0] - jaw.width, Math.min(H - 20, Math.max(cardY + cardH + jaw.height, jaw.centre[1] + jaw.height * 2.3))]);
-    const xs = seen.map((p) => p[0]), ys = seen.map((p) => p[1]);
-    const singing = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2, z: clamp(Math.min((W * 0.86) / (Math.max(...xs) - Math.min(...xs)), (H * 0.86) / (Math.max(...ys) - Math.min(...ys))), 1, 1.9) };
+    // line widths meant for a whole card would be coarse close up
+    const fine = 1 / Math.max(1, zoom * 0.55);
 
-    const shade = (alpha: number, blur: number, dx: number, dy: number): void => {
+    /** A shadow given in film px. Small paper bits keep theirs modest when the camera is close (`near`). */
+    const shade = (alpha: number, blur: number, dx: number, dy: number, near = Math.min(cam.z, 2)): void => {
       g.shadowColor = `rgba(20,8,0,${alpha})`;
-      g.shadowBlur = blur * cam.z;
-      g.shadowOffsetX = dx * cam.z;
-      g.shadowOffsetY = dy * cam.z;
+      g.shadowBlur = blur * near;
+      g.shadowOffsetX = dx * near;
+      g.shadowOffsetY = dy * near;
     };
     /** A bit of paper, `wide` film px across. */
     const bit = (p: Prop, x: number, y: number, wide: number, rot = 0, lift = 2): void => {
@@ -293,29 +343,74 @@ export async function makePuppetFilm(o: PuppetOptions): Promise<PuppetResult> {
       g.drawImage(p.img, -p.ox * k2, -p.oy * k2, p.w * k2, p.h * k2);
       g.restore();
     };
-    // (in proportion to the mouth: the camera is closest on the smallest ones)
-    const sc = clamp(jaw.width / 130, 0.45, 2.2);
+    // the scissors, in proportion to the mouth; their shadow lies on the photo, a little way off
+    const sc = clamp(jaw.width / 80, 0.3, 2.4);
     const scissors = (tip: P, a: number, open: number): void => {
       g.save();
       g.translate(tip[0], tip[1]);
       g.rotate(a);
       g.scale(sc, sc);
-      g.translate(-30, 0);
-      for (const [i, side] of [[0, -1], [1, 1]] as const) {
-        const p = props.scissors[i];
+      g.translate(-52, 0); // the paper is cut about half way along the blades
+      for (const [p, side] of [[bits.bladeA, -1], [bits.bladeB, 1]] as const) {
         g.save();
         g.rotate(side * open);
-        shade(0.4, 6, 6, 10);
+        shade(0.5, 5 * sc, 9 * sc, 13 * sc, cam.z);
         g.drawImage(p.img, -p.ox, -p.oy, p.w, p.h);
         g.restore();
       }
-      bit(bits.brad, 0, 0, 9, 0, 1);
+      shade(0.4, 2 * sc, sc, 2 * sc, cam.z);
+      g.drawImage(bits.brass.img, -6, -6, 12, 12);
       g.restore();
     };
-    const finger = (x: number, y: number, a = 1): void => {
+    const finger = (x: number, y: number, size: number): void => {
       g.save();
-      g.globalAlpha = 0.27 * a;
-      g.drawImage(hand.img, x - hand.ox * 0.9, y - hand.oy * 0.9, hand.w * 0.9, hand.h * 0.9);
+      g.globalAlpha = 0.27;
+      g.drawImage(hand.img, x - hand.ox * size, y - hand.oy * size, hand.w * size, hand.h * size);
+      g.restore();
+    };
+    /** A split pin: a domed brass head `d` across, and (while it is not through the paper) its two flat legs. */
+    const pin = (x: number, y: number, d: number, lift: number, legs: number, rot: number, splay: number): void => {
+      g.save();
+      g.translate(x, y);
+      if (legs > 0) {
+        g.save();
+        g.rotate(rot);
+        for (const side of [-1, 1]) {
+          g.save();
+          g.rotate(side * splay);
+          shade(0.4, lift * 0.5, lift * 0.3, lift * 0.5);
+          const w = d * 0.3, long = d * 1.7 * legs;
+          const metal = g.createLinearGradient(side < 0 ? -w : 0, 0, side < 0 ? 0 : w, 0);
+          metal.addColorStop(0, '#8a6420');
+          metal.addColorStop(0.45, '#f0d37a');
+          metal.addColorStop(1, '#a97c2a');
+          g.fillStyle = metal;
+          g.beginPath();
+          g.moveTo(side < 0 ? -w : 0, 0);
+          g.lineTo(side < 0 ? 0 : w, 0);
+          g.lineTo(side < 0 ? 0 : w * 0.7, long);
+          g.lineTo(side < 0 ? -w * 0.7 : 0, long);
+          g.fill();
+          g.restore();
+        }
+        g.restore();
+      }
+      const r = d / 2;
+      shade(0.55, 1 + lift * 0.6, lift * 0.35 + r * 0.15, lift * 0.55 + r * 0.25);
+      g.fillStyle = '#9a7128';
+      g.beginPath();
+      g.arc(0, 0, r, 0, Math.PI * 2);
+      g.fill();
+      g.shadowColor = 'transparent';
+      g.clip();
+      g.drawImage(bits.brass.img, -r, -r, d, d);
+      const dome = g.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.05, 0, 0, r);
+      dome.addColorStop(0, 'rgba(255,250,220,0.95)');
+      dome.addColorStop(0.3, 'rgba(255,220,130,0.3)');
+      dome.addColorStop(0.75, 'rgba(120,80,20,0.15)');
+      dome.addColorStop(1, 'rgba(60,35,5,0.7)');
+      g.fillStyle = dome;
+      g.fillRect(-r, -r, d, d);
       g.restore();
     };
 
@@ -339,7 +434,7 @@ export async function makePuppetFilm(o: PuppetOptions): Promise<PuppetResult> {
     const slit = (pts: readonly P[], strength: number): void => {
       g.save();
       g.lineJoin = g.lineCap = 'round';
-      for (const [off, style, width] of [[1.1, `rgba(255,250,238,${0.9 * strength})`, 2.2], [0, `rgba(35,18,8,${0.85 * strength})`, 1.6]] as const) {
+      for (const [off, style, width] of [[1.1 * fine, `rgba(255,250,238,${0.9 * strength})`, 2.2 * fine], [0, `rgba(35,18,8,${0.85 * strength})`, 1.6 * fine]] as const) {
         g.translate(off, off);
         g.strokeStyle = style;
         g.lineWidth = width;
@@ -350,9 +445,8 @@ export async function makePuppetFilm(o: PuppetOptions): Promise<PuppetResult> {
     };
 
     // eyes
-    const apart = Math.max(8, Math.hypot(eyes[1][0] - eyes[0][0], eyes[1][1] - eyes[0][1]));
     const white = [1, 1].map((v, i) => clamp(apart * 0.2 * s.eyeSize * (v + (i ? rough * 0.5 : -rough * 0.15)), 4, 90));
-    const brad = clamp(jaw.width * 0.11, 10, 44);
+    const brad = PIN_MM * pxPerMm;
 
     /** The jaw at picture n: how far turned, where its rest point `jaw.pin` is, and how high it floats. */
     const jawAt = (n: number): { rot: number; at: P; lift: number } => {
@@ -404,8 +498,8 @@ export async function makePuppetFilm(o: PuppetOptions): Promise<PuppetResult> {
       // the shadow of the upper lip, and the white core of the cut paper
       g.save();
       g.strokeStyle = '#f4efe2';
-      g.lineWidth = 2.4;
-      shade(0.55, 7, 2, 6);
+      g.lineWidth = 2.4 * fine;
+      shade(0.55, 7 * fine, 2 * fine, 6 * fine, cam.z);
       strokePath(g, jaw.line);
       g.restore();
       g.restore();
@@ -419,10 +513,9 @@ export async function makePuppetFilm(o: PuppetOptions): Promise<PuppetResult> {
 
     for (let n = 0; n < t.end; n++) {
       stop();
-      // camera
-      const near = n >= 4 && n < t.sing - 5;
-      // the whole card first, then close for the cutting, then as close as the song allows
-      const aim = n < 4 ? { x: W / 2, y: H / 2, z: 1 } : near ? { x: faceX, y: faceY, z: close } : singing;
+      // camera: the face large from the first snip to the end of the song, the whole card to begin with and to end with
+      const wide = n < 4 || n >= (falls ? t.snap - 2 : t.songEnd + 4);
+      const aim = wide ? { x: W / 2, y: H / 2, z: 1 } : singing;
       cam.z += (aim.z - cam.z) * 0.3;
       cam.x += (clamp(aim.x, W / 2 / aim.z, W - W / 2 / aim.z) - cam.x) * 0.3;
       cam.y += (clamp(aim.y, H / 2 / aim.z, H - H / 2 / aim.z) - cam.y) * 0.3;
@@ -442,10 +535,8 @@ export async function makePuppetFilm(o: PuppetOptions): Promise<PuppetResult> {
 
       const isCut = n >= t.cutDone;
       const j = jawAt(n);
-      if (isCut) {
-        fillHole();
-        if (above) g.drawImage(above, cardX, cardY, cardW, cardH);
-        // the jaw
+      const loose = n >= t.snap;
+      const drawJaw = (): void => {
         g.save();
         g.translate(j.at[0], j.at[1]);
         g.rotate(j.rot);
@@ -464,9 +555,31 @@ export async function makePuppetFilm(o: PuppetOptions): Promise<PuppetResult> {
         g.restore();
         g.restore();
         if (!moved) slit(way, 0.7);
+      };
+      const drawPin = (): void => {
+        if (n < t.pinIn - 2) return;
+        const press = n === t.pinIn - 2 ? 1 : n === t.pinIn - 1 ? 0.5 : 0;
+        let at: P = isCut && !loose ? onJaw(jaw.pin, n) : jaw.pin;
+        // the legs go through the paper and are folded back behind it; they show again when the pin falls out
+        let legs = press, rot = -0.35, lift = 1 + press * 12, splay = 0.06;
+        if (loose) {
+          const i = n - t.snap, u = Math.min(1, i / (t.pinLands - t.snap));
+          const rest: P = [clamp(jaw.pin[0] + jaw.width * 0.8, brad, W - brad), Math.min(H - brad * 2, cardY + cardH + brad * 1.6)];
+          const hop = i < 2 ? -38 * (i + 1) : i === t.pinLands - t.snap + 2 ? -22 : 0;
+          at = [lerp(jaw.pin[0], rest[0], u) + (i > t.pinLands - t.snap + 2 ? 14 : 0), lerp(jaw.pin[1], rest[1], u * u) + hop];
+          (legs = 1), (rot = 0.9 + Math.min(i, 9) * 1.9), (splay = 0.45);
+          lift = i < 6 ? 14 - i * 2 : 1.5;
+        }
+        pin(at[0], at[1], brad * (1 + press * 0.15), lift, legs, rot, splay);
+        if (press) finger(at[0] + brad * 0.3, at[1] + brad * 0.3, brad / 40);
+      };
+
+      // what is on the picture itself; pieces lying over the picture are over all of it
+      if (isCut) {
+        fillHole();
+        if (!loose) drawJaw();
       } else if (n >= t.snips[0] - 2) {
-        const at = along(snipsDone(n));
-        slit(at.done, 1);
+        slit(along(snipsDone(n)).done, 1);
       }
 
       // the eyes are glued on after the pin, and look at what happens
@@ -474,9 +587,9 @@ export async function makePuppetFilm(o: PuppetOptions): Promise<PuppetResult> {
         const late = n - (t.pinIn + 4);
         eyes.forEach((e, i) => {
           if (late < i * 2) return;
-          const drop = late - i * 2 === 0 ? 14 : 0;
           const r = white[i];
-          bit(bits.white, e[0], e[1] - drop, r * 2, 0, 3 + drop * 0.5);
+          const drop = late - i * 2 === 0 ? r : 0;
+          bit(bits.white, e[0], e[1] - drop, r * 2, 0, (3 + drop * 0.5) * fine);
           let look: P = [0, 0.1];
           if (n >= t.glance && n < t.sing - 1) look = n < t.glance + 4 ? [0.9, 0.1] : [-0.6, 0.1];
           if (n >= t.snap && n < t.lookDown) look = [0, -0.45];
@@ -488,56 +601,46 @@ export async function makePuppetFilm(o: PuppetOptions): Promise<PuppetResult> {
           }
           const reach = r * 0.45;
           const wander = skill >= 1 ? 0 : rough * r * 0.35 * (i ? -1 : 1);
-          bit(bits.pupil, e[0] + look[0] * reach + wander, e[1] - drop + look[1] * reach, r * 1.05, 0, 1);
+          bit(bits.pupil, e[0] + look[0] * reach + wander, e[1] - drop + look[1] * reach, r * 1.05, 0, fine);
         });
       }
 
-      // the split pin
-      if (n >= t.pinIn - 2) {
-        const press = n === t.pinIn - 2 ? 1 : n === t.pinIn - 1 ? 0.5 : 0;
-        let at: P = isCut && n < t.snap ? onJaw(jaw.pin, n) : jaw.pin;
-        let rot = 0.5 + (isCut ? j.rot * 2 : 0), lift = 2 + press * 12;
-        if (n >= t.snap) {
-          const i = n - t.snap, u = Math.min(1, i / (t.pinLands - t.snap));
-          const rest: P = [clamp(jaw.pin[0] + jaw.width * 0.8, brad, W - brad), Math.min(H - brad, cardY + cardH + brad * 1.6)];
-          const hop = i < 2 ? -38 * (i + 1) : i === t.pinLands - t.snap + 2 ? -22 : 0;
-          at = [lerp(jaw.pin[0], rest[0], u) + (i > t.pinLands - t.snap + 2 ? 14 : 0), lerp(jaw.pin[1], rest[1], u * u) + hop];
-          rot = 0.5 + Math.min(i, 9) * 1.9;
-          lift = i < 6 ? 14 - i * 2 : 2;
-        }
-        const size = brad * (1 + press * 0.3);
-        bit(bits.brad, at[0], at[1], size, 0, lift);
-        bit(bits.leg, at[0], at[1], size * 0.62, rot, 1);
-        if (press) finger(at[0] + size * 0.3, at[1] + size * 0.3);
-      }
+      if (!loose) drawPin();
+      if (above) g.drawImage(above, cardX, cardY, cardW, cardH);
 
       // the letters, one jumping for every note
       const noteNow = t.notes.findIndex((q) => n >= q.start && n < q.start + q.frames);
       letterArt.forEach((a, i) => {
         let dy = 0, rot = 0, lift = 1.5;
-        if (noteNow >= 0 && n < t.snap && noteNow % letterArt.length === i) {
+        if (noteNow >= 0 && !loose && noteNow % letterArt.length === i) {
           const m = n - t.notes[noteNow].start;
           if (m < 3) {
-            const high = Math.min(52, Math.max(18, a.h * 0.6));
+            const high = clamp(a.h * 0.6, 6, 52);
             dy = -high * [1, 0.45, -0.06][m];
             rot = [0.13, -0.07, 0][m] * (i % 2 ? 1 : -1);
-            lift = [14, 7, 1.5][m];
+            lift = [14, 7, 1.5][m] * fine;
           }
         } else if (n >= t.jawLands && n < t.jawLands + 2) dy = n === t.jawLands ? -9 : 2;
         g.save();
         g.translate(a.x + a.w / 2, a.y + a.h / 2 + dy);
         g.rotate(rot);
-        shade(0.4, 1.5 + lift, lift * 0.55, lift * 0.8);
+        shade(0.4, 1.5 * fine + lift, lift * 0.55, lift * 0.8);
         g.drawImage(a.img, -a.w / 2, -a.h / 2, a.w, a.h);
         g.restore();
       });
 
+      // what has come off lies on top of everything
+      if (loose) {
+        drawJaw();
+        drawPin();
+      }
+
       // the scissors at work
       if (!isCut && n >= t.snips[0] - 4) {
         const at = along(n < t.snips[0] - 2 ? 0 : snipsDone(n));
-        const open = t.snips.includes(n) ? 0.05 : 0.28;
+        const open = t.snips.includes(n) ? 0.05 : 0.3;
         scissors(at.tip, at.dir, open);
-        finger(at.tip[0] - Math.cos(at.dir) * 80 * sc + 6, at.tip[1] - Math.sin(at.dir) * 80 * sc + 14);
+        finger(at.tip[0] - Math.cos(at.dir) * 122 * sc, at.tip[1] - Math.sin(at.dir) * 122 * sc, 0.4 * sc);
       }
 
       g.setTransform(1, 0, 0, 1, 0, 0);

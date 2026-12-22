@@ -108,6 +108,15 @@ describe('guessing the face', () => {
     expect(face.left[1] * 200).toBeGreaterThan(105);
     expect(face.chin[1]).toBeGreaterThan(face.left[1]);
   });
+  it('puts the mouth above a tongue under the nose, not below it', () => {
+    const p = picture([[75, 70, 6], [125, 70, 6], [100, 95, 8]]);
+    for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) if (Math.hypot(x - 100, y - 122) <= 10) p.data.set([215, 100, 120, 255], (y * p.w + x) * 4);
+    const { face } = suggestFace(p, { x: 0, y: 0, w: 200, h: 200 });
+    expect(face.left[1] * 200).toBeLessThan(114); // the top of the tongue is at 112
+    expect(face.left[1] * 200).toBeGreaterThan(95);
+    expect(face.chin[1] * 200).toBeGreaterThan(132); // and it ends at 132
+    expect(face.left[0] + face.right[0]).toBeCloseTo(1, 1); // as far to either side
+  });
   it('says so when there is no face', () => {
     expect(suggestFace(picture([]), { x: 0, y: 0, w: 200, h: 200 }).found).toBe(false);
   });

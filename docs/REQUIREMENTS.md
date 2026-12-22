@@ -7414,6 +7414,13 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: Cut several sheets and look at where their scraps lie.
 - Evidence: Running on team/desk-groups. See DOC-185 to DOC-206.
 
+**DOC-270 · The pet in the picture sings, with real recorded barks** — *Partly met* · user
+
+- "Your pet sings" in Save or send makes a film from the card without changing it: scissors cut the mouth, a split pin holds the jaw, the pet barks a tune, a letter jumps for every note and the jaw falls off (not at God-like). The person's own pet can be used from a sound file or the microphone. Not met: no recordings of real animals come with the program; its dog and cat voices are computer-made until the owner approves recordings that are free to use.
+- Source: U078.
+- Check: Make the film from a photo of a dog; listen to it.
+- Evidence: `app/src/puppet/` and `app/src/puppet/__tests__/puppet.test.ts`; films checked by eye in a headless browser. Nobody has listened to the sound, and no real bark or microphone has been tried.
+
 **DOC-262 · A film of how the card was made** — *Met* · deduced
 
 - A stop-motion film (12 pictures a second) replays the undo history: pieces are cut, glued, carried and pressed by a hand's shadow. Deleted and hidden pieces are not in it unless mistakes are turned on.
@@ -10739,3 +10746,9 @@ Carried by: DOC-249 to DOC-254. The question was what a card that opens should l
 > Can you place the letters quickly one by one?
 
 Carried by: DOC-263 (and DOC-264). Said about the making-of film.
+
+### U078 · 22 Dec 2026 (time not recorded) · chosen
+
+> Yes, but with real recorded barks
+
+Carried by: DOC-270. The owner's answer to the singing-pet experiment.
