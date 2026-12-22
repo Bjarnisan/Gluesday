@@ -20,6 +20,7 @@ export const NEEDS = [
   'dots', // printed as dots
   'wool', // cotton wool
   'solid', // see-through bodies no matter is known for: threads of hot glue
+  'leaf', // a card that does not lie flat: its pages have axes of their own
 ] as const;
 export type Need = (typeof NEEDS)[number];
 
@@ -47,6 +48,7 @@ export function needsOf(materials: readonly RtMaterial[]): Set<Need> {
     else if (m.paper && (m.metal ?? 0) > 0) out.add('foil');
     if (m.coat) out.add('coat');
     if (m.print?.kind === 'screen') out.add('dots');
+    if (m.leaf) out.add('leaf');
   }
   return out;
 }
@@ -64,11 +66,12 @@ const WORDS: Partial<Record<string, Need[]>> = {
 
 /**
  * A guess from the card's own words, before anything is cut or glued, so that the driver can start at once. What the finished sheets
- * turn out to need besides is added then (RayRenderer.ts).
+ * turn out to need besides is added then (RayRenderer.ts). `stands`: it is a folded card, photographed as one.
  */
-export function needsOfCard(p: Project): Set<Need> {
+export function needsOfCard(p: Project, stands = false): Set<Need> {
   const out = new Set<Need>(), add = (...x: (Need[] | undefined)[]): void => x.forEach((l) => l?.forEach((n) => out.add(n)));
   add(WORDS[p.background.paper.type]);
+  if (stands) out.add('leaf');
   const groups = groupIndex(p);
   for (const l of p.layers) {
     if (!groups.visible(l)) continue;

@@ -6,7 +6,8 @@
  * UNITS. As everywhere in the tracer: a white sheet at the middle of the card, under all of the light, shows about 1.
  */
 import { AUTHOR_KEY_AZ } from '../../model/sceneData';
-import type { LightKind } from '../../model/types';
+import type { EnvironmentId, LightKind, Project } from '../../model/types';
+import { hexToRgb } from '../../render/util';
 import type { RigGpu } from '../../render/contracts';
 import { lampsFromRig, type EnvLamp } from '../../render/environment';
 import { luminance, type RtLight, type RtRigLight, type V3 } from '../scene';
@@ -26,11 +27,16 @@ export const SHAPE = { plain: 0, window: 1, round: 2 } as const;
 /**
  * The most light that may be lost over 150 mm of table, going away from the window (0.4 = the far side gets 40 % less). The one number
  * for "one side of the picture is darker": the window stands as far away as it takes, whatever its height. How the card bends comes on
- * top of it. EVEN: lamps and bend together stay under 25 % on a bare white card. STRONG: a window right beside the card.
+ * top of it. OTHER: for lamps, candles and a fire. The photo is darker then and the soft shoulder of the curve hides less of it, so it takes less to
+ * come to the same in the finished picture.
  */
-export const FALL_OFF_EVEN = 0.14, FALL_OFF_STRONG = 0.4;
-/** The one that holds. (Not STRONG unless the owner says that a photo may go over 25 %.) */
-export const FALL_OFF: number = FALL_OFF_EVEN;
+export const FALL_OFF = 0.24, FALL_OFF_OTHER = 0.15;
+/**
+ * The most by which one side of a bare white card may be darker than the other in the finished photo, lamps and bend together. Only here:
+ * everywhere else the limit is 25 %. Real photos of a sheet by a window lose 13 to 30 % from side to side (more only right beside the window),
+ * so this is the end of what is usual, and the dark corner is still white paper. (Measured by hand in finished pictures; see docs/RAYTRACING.md.)
+ */
+export const MOST_DARKER = 0.3;
 
 /** Lamps stand on or near the table, mm: closest and furthest, and how large they are for the softness that was set. */
 const PLACE: Record<LightKind | 'flash', { near: number; far: number; size: number; tall: number; shape: number }> = {
@@ -77,7 +83,7 @@ export const lowered = (elDeg: number): number => (elDeg <= 33 ? elDeg : 33 + (e
 
 /**
  * A window shines along the table: about 26 degrees. From higher up a white sheet is an even white; lower down every bend of it counts
- * so much more that one side of the card goes dark (lamps and bend together: at most 25 %).
+ * so much more that one side of the card goes dark (MOST_DARKER).
  */
 export const windowHeight = (elDeg: number): number => (elDeg <= 23 ? elDeg : 23 + (elDeg - 23) * 0.1);
 
@@ -135,7 +141,8 @@ export function placeLamps(rig: RigGpu, mid: V3): Placed {
       return { center: [mid[0] + to[0] * D, mid[1] + to[1] * D, mid[2] + to[2] * D], u: right.map((x) => x * r) as V3, v: up.map((x) => x * tall) as V3, dir, radiance: [0, 0, 0], shape: wall ? SHAPE.plain : k.shape };
     };
     let near = wall ? 1200 : k.near;
-    if (l.kind === 'window' && !wall) for (let a = near, b = 4000, n = 0; n < 10; n++) fallOff(at((near = (a + b) / 2)), mid) > FALL_OFF ? (a = near) : (b = near);
+    const most = l.kind === 'window' ? FALL_OFF : FALL_OFF_OTHER;
+    if (l.kind !== 'flash' && !wall && fallOff(at(clamp(far, near, Math.max(near, k.far))), mid) > most) for (let a = near, b = 4000, n = 0; n < 10; n++) fallOff(at((near = (a + b) / 2)), mid) > most ? (a = near) : (b = near);
     const lamp = at(clamp(far, near, Math.max(near, k.far)));
     const g = Math.max(1e-9, flatOf(lamp, mid));
     lamp.radiance = flat.map((x, c) => (x / g) * (l.kind === 'window' && day ? (wall ? ROOM_TINT : WINDOW_TINT)[c] : 1)) as V3;
@@ -157,6 +164,23 @@ export function keptWarmth(rig: Pick<RigGpu, 'col' | 'emit' | 'classic'>): V3 {
   if (a < 1e-5 || b < 1e-5) return [1, 1, 1];
   const t = own.map((x, c) => clamp(((x / a) * b) / Math.max(1e-5, seen[c]), 0.1, 4) ** KEPT) as V3, l = luminance(t);
   return t.map((x) => x / l) as V3;
+}
+
+/** Rooms in which it is evening (model/sceneData.ts ENVIRONMENTS). A lamp in the kitchen or over a scanner says nothing about the hour. */
+const EVENING_ROOMS: readonly EnvironmentId[] = ['warm-evening', 'christmas-evening', 'fireside', 'candles'];
+/**
+ * A camera makes a white card white, by day and by candlelight, and then a photo taken in the evening does not feel like one. So with these
+ * as the main lamp it stops short of that, by so many stops: one sees that it is evening, and still sees all of the card.
+ */
+export const EVENING: Partial<Record<LightKind | 'flash', number>> = { lamp: 0.5, fairy: 0.55, candle: 0.6, fire: 0.6 };
+/**
+ * What the light is multiplied with after the camera has set itself: evening, and on top of it the card's own Exposure. By day, untouched: 1.
+ * A dark card is not made much darker still, as a camera would not: dark letters on it have to be seen.
+ */
+export function exposureOf(key: Pick<EnvLamp, 'kind'> | null, { lighting: { rig }, background }: Pick<Project, 'lighting' | 'background'>): number {
+  const evening = key && (key.kind !== 'lamp' || (rig && EVENING_ROOMS.includes(rig.environmentId))) ? EVENING[key.kind] ?? 0 : 0;
+  const t = background.imageAssetId ? 1 : clamp((luminance(hexToRgb(background.color).map((v) => v ** 2.2) as V3) - 0.02) / 0.23, 0, 1);
+  return 2 ** (clamp(rig?.exposureEv ?? 0, -1, 1) - evening * (0.35 + 0.65 * t));
 }
 
 /** How far the room is turned so that its window side is where the main lamp is. */

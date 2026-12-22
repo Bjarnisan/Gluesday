@@ -12,6 +12,7 @@ import { allGone, hasHoles } from '../model/burn';
 import type { EngineRenderer, ExportQuality, PixelImage, RenderModeHost, RenderProgress } from '../engine/renderModes';
 import { createGluePass } from '../glue/gluePass';
 import { getPaperType } from '../model/papers';
+import { PAGE_IDS, type PageId } from '../model/pages';
 import type { Project } from '../model/types';
 import { hashSeed } from '../util/random';
 import type { LightInfo, RenderInput } from '../render/contracts';
@@ -29,11 +30,11 @@ import type { WorkSurface } from '../render/workSurface';
 import { layDesk } from './desk';
 import { FilmReader, type RtFilm } from './films';
 import { fromScene3D, fromScene3DSteps, type AdapterOptions } from './fromScene3d';
-import { aim, ANGLES, type PhotoAngle } from './photo/camera';
+import { aim, ANGLES, STANDING, type Body, type PhotoAngle } from './photo/camera';
 import { breathe, givenUp, heavy, painted } from './photo/heavy';
 import { needsOf, needsOfCard, type Need } from './photo/needs';
 import { takeTracer, tracerFor } from './photo/ready';
-import { keptWarmth, makeSky, placeLamps, ROOM_SHARE, roomYaw } from './photo/light';
+import { exposureOf, keptWarmth, makeSky, placeLamps, ROOM_SHARE, roomYaw } from './photo/light';
 import { tapePrograms } from './photo/programs';
 import { footprint, layTable, onMat, paintTable, tablePrograms, tiles } from './photo/table';
 import { layTilted, paintMat, paintTilted, TABLE_PROGRAM, type Tilted } from './table';
@@ -43,6 +44,7 @@ import { RoomBaker } from './room';
 import { luminance, type RtCamera, type RtScene, type RtTexture, type V3 } from './scene';
 import type { Quality } from './quality';
 import { LIFE } from './shape/life';
+import { addFold, bend, exposed, foldedCard, join, otherSide, stand, type CardShot, type FoldedCard, type Pages } from './shape/standing';
 import { RayTracer, sheetFlags } from './tracer';
 
 /** Samples per pixel of a settled viewport picture, a kept export and a small preview. */
@@ -105,6 +107,25 @@ interface Job {
   w: number;
   h: number;
 }
+
+/** What a photo is taken of. */
+interface Subject {
+  /** Room it takes on the table, mm, and the height of the middle of its face. */
+  w: number;
+  h: number;
+  top: number;
+  rig: Scene3D['rig'];
+  lamps: ReturnType<typeof placeLamps>;
+  body?: Body;
+  angles: readonly PhotoAngle[];
+  /** How much more light it gets on what it shows than a sheet that lies: the camera takes in less. */
+  gain: number;
+  /** The middle of the card from where it would be if it lay there as one page, mm. */
+  beside: [number, number];
+  lay(pxPerMm: number, view: RtScene['view']): Promise<RtScene>;
+}
+/** A folded card to be photographed: its pages as cards of their own, and how it stands. */
+export interface FoldedShot { project: Project; pages: Pages<RenderInput>; shot: CardShot }
 
 const same = (a: readonly unknown[], b: readonly unknown[]): boolean => a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
 
@@ -385,7 +406,8 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   private staged: { key: unknown[]; view: RtScene['view'] } | null = null;
 
   /** What a photo of this card needs from the driver, asked for before anything else (it takes seconds and runs beside the page). */
-  photoSoon(project: Project, warm: Promise<void>, needs: ReadonlySet<Need> = needsOfCard(project), desk?: WorkSurface): void {
+  photoSoon(project: Project, warm: Promise<void>, needs: ReadonlySet<Need> = needsOfCard(project), desk?: WorkSurface, folded?: FoldedShot): void {
+    this.photoFolded = folded ?? null;
     this.photoWarm = warm;
     this.photoDesk = desk;
     this.photoTracer ??= takeTracer(needs);
@@ -394,6 +416,12 @@ export class RayRenderer extends Renderer implements EngineRenderer {
 
   /** The mat of the straight-down view. */
   private photoDesk?: WorkSurface;
+  /** The card is folded, and photographed so (shape/standing.ts). */
+  private photoFolded: FoldedShot | null = null;
+  /** The next photo is of the same card, standing or lying otherwise. */
+  photoPose(shot: CardShot): void {
+    if (this.photoFolded) this.photoFolded = { ...this.photoFolded, shot };
+  }
   /** The app's own programs are compiled. */
   private photoWarm: Promise<void> = Promise.resolve();
 
@@ -402,18 +430,16 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       await breathe();
       if (on?.signal?.aborted) throw givenUp();
     };
-    const scene = await this.photoSheets(input, rest);
-    const w = scene.widthMm, h = scene.heightMm, top = scene.cardThicknessMm, long = Math.max(width, height);
-    const lamps = placeLamps(scene.rig, [w / 2, h / 2, top]);
+    const { w, h, top, rig, lamps, body, angles, gain, beside, lay } = this.photoFolded ? await this.photoPosed(this.photoFolded, rest) : await this.photoFlat(input, rest), long = Math.max(width, height);
     const from = (a: PhotoAngle, aspect: number): { camera: RtCamera; pxPerMm: number; seen: number } => {
-      const camera = aim(a, w, h, top, aspect, lamps.key?.dir[0]), px = aspect > 1 ? long : long * aspect;
+      const camera = aim(a, w, h, top, aspect, lamps.key?.dir[0], body), px = aspect > 1 ? long : long * aspect;
       return { camera, pxPerMm: px / (2 * Math.hypot(...camera.right) * Math.hypot(camera.eye[0] - camera.lens!.at[0], camera.eye[1] - camera.lens!.at[1], camera.eye[2] - top)), seen: footprint(camera, [w / 2, h / 2], 900) + 5 };
     };
     const own = from(angle, width / height);
     // (the small pictures of all the angles are taken of one and the same scene, sharp enough for each of them)
-    const small = long <= 700, all = small ? ANGLES.map((a) => from(a, w > h ? 4 / 3 : 3 / 4)) : [own];
+    const small = long <= 700, all = small ? angles.map((a) => from(a, a.id === angle.id ? width / height : width > height ? 4 / 3 : 3 / 4)) : [own];
     const seen = Math.max(0.5 * Math.max(w, h) + 65, ...all.map((x) => x.seen)), pxPerMm = Math.max(...all.map((x) => x.pxPerMm));
-    const key = [input, pxPerMm, seen, small ? '' : `${angle.id} ${width} ${height}`, ...(things ? ['things'] : [])], view = { x: 0, y: 0, width: w, height: h };
+    const key = [input, pxPerMm, seen, small ? '' : `${angle.id} ${width} ${height}`, JSON.stringify(this.photoFolded?.shot), ...(things ? ['things'] : [])], view = { x: 0, y: 0, width: w, height: h };
     const tracer = async (needs: ReadonlySet<Need> = new Set()): Promise<RayTracer> => {
       const held = tracerFor(this.photoTracer, needs, takeTracer);
       if (held !== this.photoTracer) this.staged = null;
@@ -423,27 +449,26 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       return t;
     };
     if (!this.staged || !same(this.staged.key, key)) {
-      const films = await this.photoFilms(scene, input, pxPerMm, rest);
-      const rt = await this.gently(fromScene3DSteps(scene, { quality: 'photo', ...this.adapt(scene, input), view, films, ground: { color: [0.5, 0.5, 0.5] } }), rest);
-      const warm = keptWarmth(scene.rig);
+      const rt = await lay(pxPerMm, view);
+      const warm = keptWarmth(rig);
       for (const l of lamps.lamps) l.radiance = l.radiance.map((x, c) => x * warm[c]) as V3;
       for (const l of lamps.suns) l.color = l.color.map((x, c) => x * warm[c]) as V3;
-      const room = this.rooms.bare(input.project, scene.rig, roomYaw(scene.rig, lamps.key), environmentDef('daylight-window')!);
+      const room = this.rooms.bare(input.project, rig, roomYaw(rig, lamps.key), environmentDef('daylight-window')!);
       for (let i = 0; i < room.data.length; i++) if (i % 4 < 3) room.data[i] *= warm[i % 4] * lamps.roomTint[i % 4];
-      const mat = onMat(input.project) ? surfaceForView(this.photoDesk, input.project.canvas).mat : null;
+      const cut = onMat(input.project) ? surfaceForView(this.photoDesk, input.project.canvas).mat : null, mat = cut && this.photoFolded ? { ...cut, x: cut.x + beside[0], y: cut.y + beside[1] } : cut;
       layTable(rt, await paintTable(this.kit, this.noise, input.project, tiles(all.map((x) => ({ camera: x.camera, tall: height })), [w / 2, h / 2], seen, mat), mat), mat);
       // ("Things on the table": loaded only when it is on; a sun alone has no lamp in the room)
-      if (things) (await import('./photo/things')).addThings(rt, input.project, { w, h, top, mat, lamp: lamps.lamps[0] ? ([w / 2, h / 2, top].map((m, k) => lamps.lamps[0].center[k] - m) as V3) : lamps.suns[0]?.direction });
+      if (things) (await import('./photo/things')).addThings(rt, input.project, { w, h, top, mat, stands: body && { body, angle: angles[0], aspect: width > height ? 4 / 3 : 3 / 4 }, lamp: lamps.lamps[0] ? ([w / 2, h / 2, top].map((m, k) => lamps.lamps[0].center[k] - m) as V3) : lamps.suns[0]?.direction });
       await rest();
       const sky = makeSky(room.data, room.size, lamps.white);
       // (exposure 1 = a white card under the lamps and the room shows as white; the camera gives it a little less, or white paper would have no light and dark)
-      const white = lamps.white / (1 - ROOM_SHARE);
+      const white = lamps.white / (1 - ROOM_SHARE) / exposureOf(lamps.key, input.project);
       const sheets = await heavy('sheets', { meshes: rt.meshes, flags: sheetFlags(rt.materials) }, on?.signal);
       const t = await tracer(needsOf(rt.materials)), todo = t.pictures(rt.textures);
       const pictures = await this.gently(todo, breathe); // (to the end: they are on the graphics card)
       if (on?.signal?.aborted) return pictures.atlas.destroy(), Promise.reject(givenUp());
       this.staged = null;
-      t.setScene({ ...rt, lights: lamps.lamps, rigLights: lamps.suns, sky, room: undefined, exposure: 0.89 / Math.max(1e-6, white), camera: own.camera }, width, height, { bounces: 16 }, { sheets, pictures });
+      t.setScene({ ...rt, lights: lamps.lamps, rigLights: lamps.suns, sky, room: undefined, exposure: 0.89 / Math.max(1e-6, white * gain), camera: own.camera }, width, height, { bounces: 16 }, { sheets, pictures });
       this.staged = { key, view };
     } else (await tracer()).setView(view, width, height, own.camera);
     const t = await tracer();
@@ -451,6 +476,49 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     t.sensor = small || angle.clean ? 0 : 1; // (made smaller, the grain of a photo is gone)
     return develop(t, samples, on);
   }
+
+  /** A card of one sheet, lying on the table. */
+  private async photoFlat(input: RenderInput, rest: () => Promise<void>): Promise<Subject> {
+    const scene = await this.photoSheets(input, rest), w = scene.widthMm, h = scene.heightMm, top = scene.cardThicknessMm;
+    return {
+      w, h, top, rig: scene.rig, lamps: placeLamps(scene.rig, [w / 2, h / 2, top]), angles: ANGLES, gain: 1, beside: [0, 0],
+      lay: async (pxPerMm, view) => {
+        const films = await this.photoFilms(scene, input, pxPerMm, rest);
+        return this.gently(fromScene3DSteps(scene, { quality: 'photo', ...this.adapt(scene, input), view, films, ground: { color: [0.5, 0.5, 0.5] } }), rest);
+      },
+    };
+  }
+
+  /** A folded card as it stands or lies: its four pages on one sheet. */
+  private async photoPosed(f: FoldedShot, rest: () => Promise<void>): Promise<Subject> {
+    await this.progSoon('render-env-bake');
+    const card = (this.posedCard ??= await this.gently(foldedCard(f.project, f.pages, this.lightOf(f.pages.front)), rest)), { W, H, t } = card.book, { rig } = card.scenes.front;
+    // (the lamps stand round the middle of one page: now round the middle of the card as it stands there)
+    const lamps = placeLamps(rig, [W / 2, H / 2, t]), key = lamps.key?.dir ?? [-0.6, -0.4, 0.7], at = stand(f.project, card, f.shot, Math.atan2(key[1], key[0]));
+    const beside: [number, number] = [(at.w - W) / 2, (at.h - H) / 2];
+    for (const l of lamps.lamps) l.center = [l.center[0] + beside[0], l.center[1] + beside[1], l.center[2]];
+    const pictures = new Map<PageId, RtTexture | null>();
+    const picture = (page: PageId): RtTexture | null => {
+      if (!pictures.has(page)) pictures.set(page, this.cardPicture(card.scenes[page].sheets[0].material.picture?.image ?? null));
+      return pictures.get(page)!;
+    };
+    return {
+      w: at.w, h: at.h, top: at.face[2], rig, lamps, angles: at.yaw === undefined ? ANGLES : STANDING, beside, gain: exposed(at, lamps),
+      body: { points: at.points, face: at.face, wide: W, yaw: at.yaw },
+      lay: async (pxPerMm, view) => {
+        const parts: RtScene[] = [];
+        for (const page of PAGE_IDS) {
+          const scene = card.scenes[page], input = card.inputs[page], films = await this.photoFilms(scene, input, pxPerMm, rest);
+          const rt = await this.gently(fromScene3DSteps(scene, { quality: 'photo', ...this.adapt(scene, input), cardPicture: picture(page), otherSide: otherSide(card, page, picture), view, films, ground: { color: [0.5, 0.5, 0.5] } }), rest);
+          addFold(rt, f.project, card, page);
+          await this.gently(bend(rt, card, at, page), rest);
+          parts.push(rt);
+        }
+        return join(parts[0], parts);
+      },
+    };
+  }
+  private posedCard: FoldedCard | null = null;
 
   /** Work that stops now and then, so that the page can answer. */
   private async gently<T>(steps: Generator<void, T>, rest: () => Promise<void>): Promise<T> {

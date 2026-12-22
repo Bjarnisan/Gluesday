@@ -159,7 +159,7 @@ fn dyeAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
 struct Exit { p: vec3f, n: vec3f, ng: vec3f, w: vec3f, h: f32, back: bool, mat: u32, uv: vec2f };
 fn solidBelow(o: vec3f, d: vec3f, far: f32) -> Hit {
   var h = Hit(0.0, NONE, 0.0, 0.0);
-  for (var i = 0; i < 13; i++) { h = traceRay(o, d, h.t, far, false, h.tri); if (h.tri == NONE || (tris[h.tri].mat & FILM) == 0u) { break; } }
+  for (var i = 0; i < 13; i++) { h = traceRay(/*?leaf*/outPos(/*!*/o/*?leaf*/)/*!*/, /*?leaf*/outDir(/*!*/d/*?leaf*/)/*!*/, h.t, far, false, h.tri); if (h.tri == NONE || (tris[h.tri].mat & FILM) == 0u) { break; } }
   return h;
 }
 fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f32) -> Exit {
@@ -198,7 +198,7 @@ fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f3
       let h = solidBelow(from_, to_, reach);
       if (h.tri != NONE && (cut == 1 || (tris[h.tri].mat & MAT_IX) == ix)) {
         let T = tris[h.tri]; let A = attrs[h.tri]; let w0 = 1.0 - h.u - h.v;
-        e.p = T.v0 + T.e1 * h.u + T.e2 * h.v; e.n = normalize(A.n0 * w0 + A.n1 * h.u + A.n2 * h.v); e.ng = normalize(cross(T.e1, T.e2));
+        e.p = /*?leaf*/inPos(/*!*/T.v0 + T.e1 * h.u + T.e2 * h.v/*?leaf*/)/*!*/; e.n = normalize(/*?leaf*/inDir(/*!*/A.n0 * w0 + A.n1 * h.u + A.n2 * h.v/*?leaf*/)/*!*/); e.ng = normalize(/*?leaf*/inDir(/*!*/cross(T.e1, T.e2)/*?leaf*/)/*!*/);
         if (cut == 1) { e.mat = T.mat & MAT_IX; e.h = 1.0; return e; }
         uv1 = vec2f(A.u0, A.v0) * w0 + vec2f(A.u1, A.v1) * h.u + vec2f(A.u2, A.v2) * h.v; break;
       }

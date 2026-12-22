@@ -36,6 +36,33 @@ fn skySample(u: vec2f, v: vec2f) -> vec3f {
 }
 struct Shade { org: vec3f, far: f32, to: vec3f, light: vec3f };
 fn disc(u: vec2f) -> vec2f { let r = sqrt(u.x); let a = 2.0 * PI * u.y; return r * vec2f(cos(a), sin(a)); }
+/*?leaf*/
+/**
+ * A CARD THAT STANDS. Paper, glue, tape, wool: everything here was written for a sheet that lies, x right, y down, z up out of it. So a hit
+ * on a page of a folded card is worked out as if that page lay flat: the ray, and all that is remembered of its way, is turned into the
+ * page's own axes when it gets there (enterLeaf), and out again to look for the next thing it meets, for the lamps and for the room.
+ * The rows stand behind the materials (P.lens.y), one per material (shape/standing.ts leafAt).
+ */
+var<private> leafR: mat3x3f;
+var<private> leafT: vec3f;
+var<private> leafNo: f32;   // 0: the table, and whatever lies as the world does
+fn inDir(v: vec3f) -> vec3f { return leafR * v; }
+fn inPos(p: vec3f) -> vec3f { return leafR * p + leafT; }
+fn outDir(v: vec3f) -> vec3f { return v * leafR; }
+fn outPos(p: vec3f) -> vec3f { return (p - leafT) * leafR; }
+/** A direction of the world as the page of material ix has it, wherever the ray is. */
+fn ownDir(ix: u32, v: vec3f) -> vec3f { let F = &scn.mats[u32(P.lens.y) + ix]; return vec3f(dot((*F).color, v), dot((*F).uv.xyz, v), dot((*F).fibre.xyz, v)); }
+fn enterLeaf(ix: u32) -> bool {
+  let F = &scn.mats[u32(P.lens.y) + ix]; if ((*F).relief.x == leafNo) { return false; }
+  let p = outPos(over.p); let n = outDir(over.n); let ng = outDir(over.ng);
+  leafR = transpose(mat3x3f((*F).color, (*F).uv.xyz, (*F).fibre.xyz)); leafT = vec3f((*F).transmit, (*F).uv.w, (*F).fibre.w); leafNo = (*F).relief.x;
+  over.p = inPos(p); over.n = inDir(n); over.ng = inDir(ng);
+  return true;
+}
+fn triIn(t: Tri) -> Tri { var o = t; o.e1 = inDir(t.e1); o.e2 = inDir(t.e2); return o; }
+/** A lamp as the page sees it. */
+fn lampIn(l: Light) -> Light { var o = l; o.center = inPos(l.center); o.dir = inDir(l.dir); if (l.kind < 0.5) { o.u = inDir(l.u); o.v = inDir(l.v); } return o; }
+/*!*/
 `;
 
 /** Camera: from a point of the lens through the point of the focal plane that the pixel sees (q = -1..1 over the picture). */
@@ -54,17 +81,17 @@ export const PHOTO_LAMP = 'shades[0] = Shade(org, r * 0.99999, wi, thr * f * gai
 /** The room as a light source: one more shadow ray, weighed against the scattered ray that may find it too. */
 export const PHOTO_SKY = /* wgsl */ `
       {
-        let u1 = rand2(); let u2 = rand2(); let wi = skySample(u1, u2); let ps = skyPdf(wi);
+        let u1 = rand2(); let u2 = rand2(); let wi = /*?leaf*/inDir(/*!*/skySample(u1, u2)/*?leaf*/)/*!*/; let ps = skyPdf(/*?leaf*/outDir(/*!*/wi/*?leaf*/)/*!*/);
         var pb = 0.0; let f = evalSurf(s, wo, wi, &pb);
         if (ps > 0.0 && max(f.x, max(f.y, f.z)) > 0.0) {
           let org = select(down, up, dot(wi, ng) > 0.0);
           // (a lamp hides the wall behind it)
-          if (lampHit(org, wi, 1e29).w == 0.0) { shades[1] = Shade(org, 1e29, wi, thr * f * skyL(wi) * (ps / (ps * ps + pb * pb))); }
+          if (lampHit(/*?leaf*/outPos(/*!*/org/*?leaf*/)/*!*/, /*?leaf*/outDir(/*!*/wi/*?leaf*/)/*!*/, 1e29).w == 0.0) { shades[1] = Shade(org, 1e29, wi, thr * f * skyL(/*?leaf*/outDir(/*!*/wi/*?leaf*/)/*!*/) * (ps / (ps * ps + pb * pb))); }
         }
       }
       for (var k = 0; k < 2; k++) {
         let q = shades[k]; if (q.far <= 0.0) { continue; }
-        if (traceRay(q.org, q.to, 0.0, q.far, true, NONE).tri == NONE && fibresLet(p, q.to, ng)) { L += min(q.light * open, vec3f(P.clampL)); }
+        if (traceRay(/*?leaf*/outPos(/*!*/q.org/*?leaf*/)/*!*/, /*?leaf*/outDir(/*!*/q.to/*?leaf*/)/*!*/, 0.0, q.far, true, NONE).tri == NONE && fibresLet(p, q.to, ng)) { L += min(q.light * open, vec3f(P.clampL)); }
       }`;
 
 /**

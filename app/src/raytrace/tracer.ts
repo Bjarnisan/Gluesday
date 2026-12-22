@@ -255,7 +255,18 @@ export class RayTracer {
     const room = dev.createTexture({ size: [side, side], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     if (seen) dev.queue.writeTexture({ texture: room }, Uint16Array.from(seen.data, half), { bytesPerRow: side * 8 }, [side, side]);
 
-    const scn = new Float32Array(MATS_AT + scene.materials.length * MATERIAL_FLOATS);
+    // (behind the materials, for a card that stands: how the page each is on lies, photo/wgsl.ts A CARD THAT STANDS)
+    const count = scene.materials.length, standing = this.needs.has('leaf') && this.quality === 'photo';
+    const scn = new Float32Array(MATS_AT + (standing ? 2 : 1) * count * MATERIAL_FLOATS);
+    if (standing) {
+      const numbers = new Map<readonly number[], number>();
+      scene.materials.forEach(({ leaf }, k) => {
+        if (leaf && !numbers.has(leaf)) numbers.set(leaf, numbers.size + 1);
+        const [a, b, c] = [0, 4, 8].map((i) => (leaf ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]).slice(i, i + 4)), o = MATS_AT + (count + k) * MATERIAL_FLOATS;
+        scn.set([...a, ...b], o);
+        scn.set([...c, leaf ? numbers.get(leaf)! : 0], o + 16);
+      });
+    }
     const scnI = new Int32Array(scn.buffer);
     let power = 0;
     scene.rigLights?.forEach((l, k) => {
@@ -304,7 +315,10 @@ export class RayTracer {
       const h = m.behind, ht = h?.texture;
       scn.set(h ? [...h.color, ht === undefined ? -1 : slots[ht].page] : [0, 0, 0, -2], o + 52);
       const at = (i: number): number[] => [slots[i].x / PAGE, slots[i].y / PAGE, scene.textures[i].width / PAGE, scene.textures[i].height / PAGE];
-      if (ht !== undefined) scn.set(at(ht), o + 56);
+      if (ht !== undefined) {
+        const [x, y, w, hh] = at(ht), [u0, du, v0, dv] = h!.uv ?? [0, 1, 0, 1];
+        scn.set([x + u0 * w, y + v0 * hh, du * w, dv * hh], o + 56);
+      }
       if (m.skin) { // (fleck.y: 0 = none)
         scn.set([m.skin.round ?? 0, { painted: 1, tape: 1.2, own: 2, whole: 3, soft: 4 }[m.skin.relief], slots[m.skin.texture].page, m.skin.metal ?? 0], o + 32);
         scn.set(at(m.skin.texture), o + 56);
@@ -393,7 +407,7 @@ export class RayTracer {
     if (s.camera) f.set([...s.camera.eye, 1, ...s.camera.forward, 0, ...s.camera.right, 0, ...s.camera.down, 0], 32);
     else if (s.room) [f[39], f[43], f[47]] = s.room.eye;
     const lens = s.camera?.lens;
-    if (lens) f.set([lens.radius, 0, 0, 0, ...lens.normal, lens.normal[0] * lens.at[0] + lens.normal[1] * lens.at[1] + lens.normal[2] * lens.at[2]], 48);
+    if (lens) f.set([lens.radius, s.materials.length, 0, 0, ...lens.normal, lens.normal[0] * lens.at[0] + lens.normal[1] * lens.at[1] + lens.normal[2] * lens.at[2]], 48);
     this.device.queue.writeBuffer(this.params, 0, buf);
     const enc = this.device.createCommandEncoder();
     const pass = enc.beginComputePass();
