@@ -133,7 +133,7 @@ const provider = (v: Live): ScenePose => ({
     else v.made.book.pages[openPage(v.project)] = scene;
     const posed = poseBook(v.made.book, poseOf(v), this.key, v.made.turn);
     const [x, y, z] = posed.scene.camera.target;
-    const up = smooth(v.stand), by = ABOVE_STRIP * v.made.book.H;
+    const up = smooth(v.stand), by = ABOVE_STRIP * posed.scene.heightMm;
     const target: V3 = [x, y - by * (1 - up), z - by * up];
     v.seen = { target, widthMm: posed.scene.widthMm, heightMm: posed.scene.heightMm, edge: posed.edge };
     // (the first picture can be long in coming: the grip is drawn when it is there, not when it was asked for)
@@ -179,7 +179,7 @@ function tick(now: number): void {
     const k = smooth(v.eye.k);
     const around = ((to.yaw - v.eye.from.yaw + 540) % 360) - 180;
     // (a card that opens upwards is twice as tall open: a step back)
-    const back = v.project.opening!.fold === 'top' && pose === 'open' ? 0.86 : 1;
+    const back = v.project.opening!.fold === 'top' && pose === 'open' ? 0.78 : 1;
     useRenderMode.getState().setOrbit({ yawDeg: v.eye.from.yaw + around * k, tiltDeg: v.eye.from.tilt + (to.tilt - v.eye.from.tilt) * k, zoom: v.eye.from.zoom + (to.zoom * back - v.eye.from.zoom) * k });
     turning = true;
     if (v.eye.k >= 1) v.eye = null;
