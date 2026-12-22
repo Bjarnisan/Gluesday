@@ -290,7 +290,10 @@ export async function readCard(widthPx: number): Promise<Card> {
         ground.dyeLeft[c] = 0;
         ground.z[c] += 0.12;
         meta[c * 4 + 2] = 255;
-      } else dye(ground, c, picture[q], picture[q + 1], picture[q + 2], 1.5);
+      } else {
+        dye(ground, c, picture[q], picture[q + 1], picture[q + 2], 1.5);
+        if (ground.dyeLeft[c] > 0) ground.felt[c] = 1;
+      }
     }
     if (what === 'wax') {
       const a = read(without, ids.width, ids.height), b = read(levels[top], ids.width, ids.height);
