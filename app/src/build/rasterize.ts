@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Rasterises a cut into GPU-ready textures. OWNER: geometry/cut agent.
  *
  *  rect    = bounds(rings, flaps, slits) + pad (room for shadows, fibres, glue smears; at least
@@ -18,7 +18,7 @@
 import type { BuiltPiece, CutResult, PieceSource, Ring } from './types';
 import type { GlueTypeId, PaperType, PieceLook, Vec2 } from '../model/types';
 import { getInkBleed, getPaperType } from '../model/papers';
-import { applyWatercolourPrint, inkBleedScale } from './watercolour';
+import { applyWatercolourPrint, inkBleedScale, isRectangularPiece } from './watercolour';
 import { buildGlueMap, glueOutsetMm, type GlueMapArgs } from '../glue/glueMap';
 import { bounds, pointInRing } from '../geometry/polygon';
 import { rasterizeInside, boxBlur } from '../geometry/raster';
@@ -703,7 +703,7 @@ export function drawFillBase(src: PieceSource, paper: PaperType, w: number, h: n
     const inkScale = inkBleedScale(ink);
     if (bleed && inkScale > 0 && pxPerMm && !clearFilm && pm !== 'none' && pm !== 'silhouette') {
       const [pr, pg, pb] = hexRgb(paperColor);
-      applyWatercolourPrint(data, w, h, ox, oy, pxPerMm, src.paperSeed ?? src.seed, [pr, pg, pb], { ...bleed, amount: bleed.amount * inkScale }, src.grainAngle, f.kind === 'color');
+      applyWatercolourPrint(data, w, h, ox, oy, pxPerMm, src.paperSeed ?? src.seed, [pr, pg, pb], { ...bleed, amount: bleed.amount * inkScale, fade: isRectangularPiece(src.mask) ? bleed.fade : 0 }, src.grainAngle, f.kind === 'color');
     }
     if (clearFilm && f.kind === 'printed') {
       // under-ink colour = the film's own colour: rgb = film + (ink - film) x coverage; the alpha stays the coverage

@@ -89,6 +89,26 @@ export function inkBleedSliderShown(hasPrint: boolean, paperType: string): boole
   return hasPrint && paperType === 'watercolor';
 }
 
+/**
+ * Whether the cut piece is a plain rectangle (a whole picture). Only then may the wash run out towards the corners: on a
+ * die-cut shape that would bleach whatever part of the subject reaches into them.
+ */
+export function isRectangularPiece(mask: { width: number; height: number; data: ArrayLike<number> }): boolean {
+  const N = 48;
+  let inside = 0, x0 = N, x1 = -1, y0 = N, y1 = -1;
+  for (let j = 0; j < N; j++) {
+    for (let i = 0; i < N; i++) {
+      if (mask.data[Math.floor(((j + 0.5) * mask.height) / N) * mask.width + Math.floor(((i + 0.5) * mask.width) / N)] < 128) continue;
+      inside++;
+      if (i < x0) x0 = i;
+      if (i > x1) x1 = i;
+      if (j < y0) y0 = j;
+      if (j > y1) y1 = j;
+    }
+  }
+  return inside > 0 && inside >= 0.95 * (x1 - x0 + 1) * (y1 - y0 + 1);
+}
+
 /** ln of a channel value as a transmittance (1..255 -> ln(v/255)). */
 const LN = new Float32Array(256);
 for (let v = 0; v < 256; v++) LN[v] = Math.log(Math.max(v, 1) / 255);

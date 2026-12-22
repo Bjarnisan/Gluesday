@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyWatercolourPrint, boxRadiusFor, inkBleedScale, inkBleedSliderShown } from '../watercolour';
+import { applyWatercolourPrint, boxRadiusFor, inkBleedScale, inkBleedSliderShown, isRectangularPiece } from '../watercolour';
 import { getInkBleed } from '../../model/papers';
 
 function tile(w: number, h: number): Uint8ClampedArray {
@@ -124,6 +124,14 @@ describe('watercolour print', () => {
       inner += d[(y * w + 40) * 4];
     }
     expect(rim).toBeLessThan((inner / (h - 20)) * 0.92);
+  });
+  it('only a rectangular piece (a whole picture) may run out at its corners', () => {
+    const mask = (inside: (x: number, y: number) => boolean) => ({ width: 100, height: 100, data: Uint8Array.from({ length: 10000 }, (_, i) => (inside(i % 100, Math.floor(i / 100)) ? 255 : 0)) });
+    expect(isRectangularPiece(mask(() => true))).toBe(true);
+    expect(isRectangularPiece(mask((x, y) => x >= 10 && x < 90 && y >= 5 && y < 95))).toBe(true);
+    expect(isRectangularPiece(mask((x, y) => Math.hypot(x - 50, y - 50) < 45))).toBe(false);
+    expect(isRectangularPiece(mask((x, y) => y > x))).toBe(false);
+    expect(isRectangularPiece(mask(() => false))).toBe(false);
   });
   it('box radius grows with sigma', () => {
     expect(boxRadiusFor(0)).toBe(0);
