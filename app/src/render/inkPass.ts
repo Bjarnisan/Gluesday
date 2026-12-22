@@ -56,9 +56,9 @@ export class InkPass {
       const make = (data: Uint8ClampedArray) =>
         this.kit.texture({ width: piece.width, height: piece.height, data: new Uint8Array(data.buffer, data.byteOffset, data.byteLength), filter: gl.LINEAR });
       t = { ink: make(piece.albedo.data), map: make(piece.ink!.map) };
-      // a handful of texts per card: drop the ones not drawn lately
+      // a text is one texture pair, a drawing one per stroke: drop the ones not drawn lately
       for (const [k, old] of this.tex) {
-        if (this.tex.size < 12) break;
+        if (this.tex.size < 600) break;
         gl.deleteTexture(old.ink);
         gl.deleteTexture(old.map);
         this.tex.delete(k);

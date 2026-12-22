@@ -272,7 +272,7 @@ export interface TextLayer extends LayerBase {
   /** Optional backing behind each letter. 'font' = whatever the font prefers. */
   backing: 'font' | 'none' | 'chip' | 'outline';
   /** Written by hand instead of cut from paper (fonts/handwriting). Absent = cut-out letters. v: version seam. */
-  written?: { v: 1; tool: import('../build/marks/types').MarkTool };
+  written?: { v: 1; tool: import('../build/marks/types').MarkTool; strokes?: import('../build/drawing').StoredStroke[] };
   /** Colour of backing chips/outlines (null = font decides / per-letter random). */
   backingColor: RGB | null;
 }

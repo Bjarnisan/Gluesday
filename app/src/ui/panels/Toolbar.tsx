@@ -16,6 +16,7 @@ import { glueSwatch, tapeSwatch } from './swatches';
 import { GLUE_SHORT } from './LookSections';
 import { paperColorCycle } from './layerOps';
 import { setTool, TOOL_HINTS } from '../viewport/shortcuts';
+import { startDrawing } from '../viewport/drawStore';
 import { LevelScope } from '../level/LevelScope';
 import { Setting } from '../level/Setting';
 import { GlitterFlyout } from '../../glitter/ui/GlitterFlyout';
@@ -26,7 +27,7 @@ import './panels.css';
 const TOOLS: { id: ToolId; icon: IconName; label: string; key: string }[] = [
   { id: 'select', icon: 'select', label: 'Select & move', key: 'V' },
   { id: 'pan', icon: 'pan', label: 'Pan', key: 'H / Space' },
-  { id: 'text', icon: 'text', label: 'Cut-out letters', key: 'T' },
+  { id: 'text', icon: 'text', label: 'Write & draw', key: 'T' },
   { id: 'shape', icon: 'shape', label: 'Cut a paper shape', key: 'S' },
   { id: 'lasso', icon: 'scissors', label: 'Freehand cut', key: 'L' },
   { id: 'tape', icon: 'tape', label: 'Tape', key: 'P' },
@@ -162,7 +163,12 @@ function GlueFlyout() {
 }
 
 function TextFlyout() {
-  return <p className="tb-hint">Click on the card to place cut-out letters, then type in the Lettering box on the right (it gets the focus). Double-click lettering to edit it again.</p>;
+  return (
+    <>
+      <Button onClick={startDrawing}>Draw by hand</Button>
+      <p className="tb-hint">Or click on the card to place words, then type in the Lettering box on the right. There you choose cut-out letters or a message written by hand.</p>
+    </>
+  );
 }
 
 const FLYOUTS: Partial<Record<ToolId, { title: string; body: () => ReactNode; className?: string; reservePx?: number }>> = {
@@ -170,7 +176,7 @@ const FLYOUTS: Partial<Record<ToolId, { title: string; body: () => ReactNode; cl
   lasso: { title: 'Freehand cut', body: () => <LassoFlyout /> },
   tape: { title: 'Tape', body: () => <TapeFlyout /> },
   glue: { title: 'Glue brush', body: () => <GlueFlyout /> },
-  text: { title: 'Letters', body: () => <TextFlyout /> },
+  text: { title: 'Write & draw', body: () => <TextFlyout /> },
   glitter: { title: GLITTER_TEXT.title, body: () => <GlitterFlyout />, className: 'gl-wide', reservePx: 560 },
 };
 

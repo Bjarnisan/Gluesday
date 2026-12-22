@@ -29,7 +29,7 @@ import { SHAPE_NAMES, SHAPE_TOOL_KINDS, ShapeGlyph } from './shapeIcons';
 import { glueSwatch, tapeSwatch } from './swatches';
 import { GLUE_SHORT } from './LookSections';
 import { LetterColors } from './LetterColors';
-import { TextModeChips, WrittenControls } from './WrittenProps';
+import { DrawingSection, TextModeChips, WrittenControls } from './WrittenProps';
 import { mm, mult, pct } from './format';
 
 function edit<L extends Layer>(layer: L, recipe: (l: Draft<L>) => void, label: string, coalesce?: string) {
@@ -212,6 +212,8 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
 
   // order (plan 1.7): the text box first (the beginner's primary input), then measured impact: Letter height above
   // the (tall) font grid, the font, Line spacing, Letter spacing, Align (only with several lines), Wonkiness
+  if (layer.written?.strokes) return <DrawingSection layer={layer} />;
+
   return (
     <>
       <Section title="Lettering" id="text" level="simple" className="pp-text">

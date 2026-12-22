@@ -6,6 +6,8 @@ import { formatSkill, SKILL_LADDER } from '../../model/skill';
 import type { Project, TextLayer } from '../../model/types';
 import { Button, ChoiceChips, ColorSwatch, Slider, CHRISTMAS_SWATCHES } from '../kit';
 import { Setting } from '../level/Setting';
+import { startDrawing } from '../viewport/drawStore';
+import { Section } from './controls';
 import { Stops } from './controls';
 import { mm, pct } from './format';
 import { editLayers, effectiveLook } from './layerOps';
@@ -51,6 +53,21 @@ export function TextModeChips({ layer }: { layer: TextLayer }) {
         )
       }
     />
+  );
+}
+
+/** The panel of a drawing layer. */
+export function DrawingSection({ layer }: { layer: TextLayer }) {
+  const n = layer.written?.strokes?.length ?? 0;
+  return (
+    <Section title="Drawing" id="text" level="simple" className="pp-text">
+      <Setting level="simple">
+        <p className="tb-hint">
+          {n} {n === 1 ? 'stroke' : 'strokes'}. Undo takes them back one at a time.
+        </p>
+        <Button onClick={startDrawing}>Keep drawing</Button>
+      </Setting>
+    </Section>
   );
 }
 
