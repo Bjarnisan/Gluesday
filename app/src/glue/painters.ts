@@ -121,7 +121,8 @@ function edgeCrumbs(
     let d = lerp(o.dMin, o.dMax, t * t);
     let r = lerp(o.rMin, o.rMax, rng.float() ** 2);
     if (o.big && rng.chance(o.big)) r *= 1.6;
-    if (o.touching) d = Math.min(d, r * 0.6);
+    // (the cell itself may lie off the paper: count that too, or "touching" still floats)
+    if (o.touching) d = Math.min(d, r * 0.25 + f.sd[k]);
     // elongated along the edge (rolled / dragged along it); stamped at full resolution
     const ang = Math.atan2(ny, nx) + Math.PI / 2 + rng.gauss() * 0.5;
     f.stamps.push({
