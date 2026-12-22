@@ -9,6 +9,7 @@ import { exportSize } from '../render/capture/caps';
 import { mat3Apply } from '../render/glkit';
 import { lightVector } from '../fx/overlay/paint';
 import { captureFor, withCapture } from '../model/capture';
+import { candleLit, isOfTheCard } from '../model/candle';
 import { groupIndex } from '../model/groups';
 import { resolveLook } from '../model/look';
 import type { ID, Layer, Project, Vec2 } from '../model/types';
@@ -111,6 +112,10 @@ export function layOut(p: Project, geo: Geo, r: Resolved): { base: ID[]; runs: {
   const runs: { mech: number; part: string; ids: ID[]; still: boolean }[] = [];
   const at = new Map(r.mechs.map((m, i) => [m.id, i]));
   for (const l of layers) {
+    if (isOfTheCard(l)) {
+      base.push(l.id); // (a hole in the sheet, or glued behind it: never lies over a part that moves)
+      continue;
+    }
     const c = r.carrier.get(l.id);
     const last = runs[runs.length - 1];
     if (c && !STILL_PARTS.includes(c.part)) {
@@ -150,7 +155,8 @@ async function paint(project: Project, o: ArtOptions): Promise<Art | null> {
     const { base, runs } = layOut(p, geo, r);
     const byId = new Map(p.layers.map((l) => [l.id, l]));
     const shot = async (ids: readonly ID[]): Promise<ImageBitmap> => {
-      const want = new Set(ids);
+      // (what is cut out of the card or glued behind it belongs to every picture: by candlelight it shows through the parts too)
+      const want = new Set([...ids, ...p.layers.filter(isOfTheCard).map((l) => l.id)]);
       return createImageBitmap(await e.exportPng(o.scale, 'final', { ...p, layers: p.layers.filter((l) => want.has(l.id)) }));
     };
     const first = await shot(base);
@@ -189,7 +195,7 @@ async function paint(project: Project, o: ArtOptions): Promise<Art | null> {
           const x = c.getContext('2d')!;
           x.drawImage(front.canvas, 0, 0);
           x.globalCompositeOperation = 'source-in';
-          x.fillStyle = '#efeae0';
+          x.fillStyle = candleLit(p) ? '#2b2119' : '#efeae0';
           x.fillRect(0, 0, c.width, c.height);
           x.globalCompositeOperation = 'source-over';
           x.drawImage(other.canvas, 0, 0);

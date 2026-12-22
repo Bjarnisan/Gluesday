@@ -1,0 +1,8 @@
+.cd-note {
+  position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 5;
+  display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 14px; white-space: nowrap;
+  font-size: 14px; color: #2b2119; background: #f6edd6; border-radius: 3px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+.cd-thick .pp-desc { margin: 4px 0 6px; }
+.cd-two { display: flex; flex-wrap: wrap; gap: 8px; }
+.cd-no-tissue { opacity: 0.45; }

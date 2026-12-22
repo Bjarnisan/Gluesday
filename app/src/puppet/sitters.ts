@@ -2,6 +2,7 @@
  * What on a card can sing: a picture piece, or the photo the card itself is printed with ("New card from my own photo"
  * makes that one). And the lettering whose letters can jump. Light: the film window needs it before the film is loaded.
  */
+import { isOfTheCard } from '../model/candle';
 import { framingOf, pictureRect } from '../model/cardFraming';
 import { groupIndex } from '../model/groups';
 import { inLetters } from '../film/plan';
@@ -64,7 +65,7 @@ function ofCard(p: Project): Sitter | null {
 /** The biggest first. */
 export function sitters(p: Project): Sitter[] {
   const groups = groupIndex(p);
-  const all = p.layers.filter((l): l is ImageLayer => l.kind === 'image' && groups.visible(l)).map((l, i) => ofLayer(p, l, i));
+  const all = p.layers.filter((l): l is ImageLayer => l.kind === 'image' && groups.visible(l) && !isOfTheCard(l)).map((l, i) => ofLayer(p, l, i));
   return [...all, ofCard(p)].filter((s): s is Sitter => !!s).sort((a, b) => b.area - a.area);
 }
 

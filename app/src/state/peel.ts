@@ -6,6 +6,7 @@
  * very same project update, so the move and its marks are ONE undo step. A run of coalesced edits (a drag) leaves its marks
  * on the first tick only, at the place the piece started from.
  */
+import { isBehind, isWindow } from '../model/candle';
 import { getPaperType } from '../model/papers';
 import { resolveLook } from '../model/look';
 import { beneathMarks, capPeels, liftedBy, peelMarksFor, pieceFootprint, tornMark } from '../model/peelMarks';
@@ -58,6 +59,7 @@ export function peelsOfEdit(prev: Project, next: Project, continuing = false, no
     const n = after.get(l.id);
     if (n === l) continue;
     if (l.kind !== 'image' && l.kind !== 'text' && l.kind !== 'shape') continue;
+    if (isWindow(l) || isBehind(l)) continue; // (a hole, or on the back: nothing comes off the front)
     if (!liftedBy(l, n) || slid(l, n)) continue;
     const look = resolveLook(prev, l);
     if (look.glue.type === 'none') continue;
@@ -75,7 +77,7 @@ export function peelsOfEdit(prev: Project, next: Project, continuing = false, no
     const i = prev.layers.indexOf(l);
     for (let j = i - 1; j >= 0; j--) {
       const under = prev.layers[j];
-      if (under.kind !== 'image' && under.kind !== 'text' && under.kind !== 'shape') continue;
+      if ((under.kind !== 'image' && under.kind !== 'text' && under.kind !== 'shape') || isWindow(under) || isBehind(under)) continue;
       const ufp = pieceFootprint(under, prev.canvas.dpi);
       if (!ufp) continue;
       const hit = beneathMarks(own, under.id, ufp);

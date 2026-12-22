@@ -6,6 +6,7 @@
  * far, a God-like hand's not at all. Held fast (never moved): locked, taped, hot glue, and on a For keeps card every glued piece.
  */
 import { resolveLook } from '../model/look';
+import { isOfTheCard } from '../model/candle';
 import { groupIndex } from '../model/groups';
 import { capPeels } from '../model/peelMarks';
 import { tapedSets } from '../model/tapeHold';
@@ -35,7 +36,7 @@ export interface PieceInfo {
   taped: boolean;
 }
 
-export const isPiece = (l: Layer): boolean => l.kind === 'image' || l.kind === 'text' || l.kind === 'shape';
+export const isPiece = (l: Layer): boolean => (l.kind === 'image' || l.kind === 'text' || l.kind === 'shape') && !isOfTheCard(l);
 
 /** Pieces that tape holds (model/tapeHold.ts), and whatever is grouped with them: a group does not come apart around them. */
 function tapedIds(p: Project): Set<ID> {

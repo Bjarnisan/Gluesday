@@ -67,6 +67,10 @@ function merged(maps: CreaseMap[]): CreaseMap {
   return { ...top, data };
 }
 
+/** Canvas px -> uv of the map. */
+const onMap = ({ canvas }: Project, fx: boolean, fy: boolean): Mat3 =>
+  mat3Mul(mat3Mul(mat3Translate(fx ? 1 : 0, fy ? 1 : 0), mat3Scale(fx ? -1 : 1, fy ? -1 : 1)), mat3Scale(1 / canvas.widthPx, 1 / canvas.heightPx));
+
 export interface CreaseFrame {
   project: Project;
   view: Mat3;
@@ -139,6 +143,15 @@ export class CreasePass {
     f.copyHeights(this.before.fbo);
   }
 
+  /** The creases of the card itself, for whoever else draws with them (the candle behind it); null while they are being read. */
+  sheet(project: Project): { tex: WebGLTexture; toMap: Mat3; turn: [number, number]; relief: number; up: 1 | -1 } | null {
+    const c = project.crease;
+    const tex = c && this.texture(c);
+    if (!tex) return null;
+    const { fx, fy, up } = creaseView(c, project.opening?.open, project.opening?.fold);
+    return { tex, toMap: onMap(project, fx, fy), turn: [fx ? -1 : 1, fy ? -1 : 1], relief: up * c.relief, up };
+  }
+
   draw(f: CreaseFrame, run: CreaseRun): void {
     const { kit } = this;
     const { gl } = kit;
@@ -148,8 +161,7 @@ export class CreasePass {
     const { widthPx: W, heightPx: H } = f.project.canvas;
     const { fx, fy, up } = creaseView(c, f.project.opening?.open, f.project.opening?.fold);
     // canvas px now -> canvas px when it was crumpled -> uv (mirrored on the other side of the paper)
-    let toMap = mat3Scale(1 / W, 1 / H);
-    toMap = mat3Mul(mat3Mul(mat3Translate(fx ? 1 : 0, fy ? 1 : 0), mat3Scale(fx ? -1 : 1, fy ? -1 : 1)), toMap);
+    let toMap = onMap(f.project, fx, fy);
     const turn = [fx ? -1 : 1, 0, 0, fy ? -1 : 1];
     if (run.moved) {
       const back = mat3Mul(place(run.moved.was), mat3Invert(place(run.moved.is)));

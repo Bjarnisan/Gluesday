@@ -12,6 +12,8 @@ import { createPortal } from 'react-dom';
 import { useStore } from '../../state/store';
 import { APP_LOGO_SEED, APP_NAME, CutoutTitle, IconButton, PaperSheet } from '../kit';
 import { STYLES } from '../../model/styles';
+import { isBehind } from '../../model/candle';
+import { behindMenuItems } from '../candle/ops';
 import { UI_THEMES } from '../theme/themes';
 import { useUiTheme } from '../theme/useUiTheme';
 import { NotepadMenu, type MenuItem } from './NotepadMenu';
@@ -72,6 +74,8 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
   const themeId = useStore((s) => s.ui.theme);
   const cutLines = useStore((s) => s.ui.showCutLines);
   const renderOn = useStore((s) => s.ui.renderOn);
+  const behindView = useStore((s) => s.ui.behindView);
+  const hasBehind = useStore((s) => s.project.layers.some(isBehind));
   const handCursors = useToolPrefs((s) => s.handCursors);
   const rendererWanted = useRenderMode((s) => s.wanted);
   const canOrbit = useRenderMode((s) => s.status.canOrbit);
@@ -190,6 +194,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
       return [
         A.renderViewMenuItem(renderOn),
         { id: 'cutlines', label: 'Show cut lines', checked: cutLines, action: A.toggleCutLines },
+        ...behindMenuItems(hasBehind, behindView),
         // Simple / All settings: the menu's door to the switch in this bar (checked follows it, accelerator M)
         A.levelMenuItem(level),
         A.handCursorsMenuItem(handCursors),

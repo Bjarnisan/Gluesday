@@ -10,6 +10,7 @@ import { table } from '../film/film';
 import { FPS } from '../film/plan';
 import { handShadow, type Prop } from '../film/props';
 import { videoSink, type Video } from '../film/sink';
+import { candleOut } from '../model/candle';
 import { captureFor, withCapture } from '../model/capture';
 import { createProject, createShapeLayer, createTextLayer, fitLetteringSize } from '../model/factory';
 import type { Layer, PaperTypeId, Project, ShapeLayer, TextLayer, Vec2 } from '../model/types';
@@ -156,7 +157,7 @@ export async function makePuppetFilm(o: PuppetOptions): Promise<PuppetResult> {
   const t0 = performance.now();
   const s = o.settings;
   const lens = withCapture({ ...o.project.finish, showSurface: false }, captureFor('clean', { clean: { vignette: 0, grain: 0 }, whiteBalance: 'mood' }));
-  const card: Project = { ...o.project, finish: lens };
+  const card: Project = { ...candleOut(o.project), finish: lens };
   const pet = sitters(card).find((q) => q.id === s.layerId);
   if (!pet) throw new Error('The picture that was to sing is no longer on the card.');
 

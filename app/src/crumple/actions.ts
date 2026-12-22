@@ -4,6 +4,7 @@
  */
 import { resolveLook } from '../model/look';
 import { groupIndex } from '../model/groups';
+import { isOfTheCard } from '../model/candle';
 import type { ID, Project } from '../model/types';
 import { useStore } from '../state/store';
 import { fixInPlace } from '../state/pieceDefaults';
@@ -17,7 +18,7 @@ const st = () => useStore.getState();
 /** Pieces that only lie on the card. */
 export function looseIds(p: Project): ID[] {
   const gi = groupIndex(p);
-  return p.layers.filter((l) => gi.visible(l) && (l.kind === 'image' || l.kind === 'shape' || (l.kind === 'text' && !l.written)) && (p.editMode === 'dry-fit' || resolveLook(p, l).glue.type === 'none')).map((l) => l.id);
+  return p.layers.filter((l) => gi.visible(l) && !isOfTheCard(l) && (l.kind === 'image' || l.kind === 'shape' || (l.kind === 'text' && !l.written)) && (p.editMode === 'dry-fit' || resolveLook(p, l).glue.type === 'none')).map((l) => l.id);
 }
 
 export async function crumpleCard(): Promise<void> {

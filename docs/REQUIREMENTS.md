@@ -44,19 +44,19 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 
 | Area | Met | Partly met | In progress | Designed | Planned | Not started | Standing rule | Superseded | Total | User | Deduced |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| CUT | 43 | 76 | 1 | 30 | 21 | 0 | 0 | 6 | 177 | 40 | 137 |
+| CUT | 44 | 76 | 1 | 30 | 21 | 0 | 0 | 6 | 178 | 41 | 137 |
 | SKL | 19 | 21 | 0 | 21 | 4 | 0 | 1 | 8 | 74 | 15 | 59 |
 | PAP | 16 | 30 | 0 | 3 | 13 | 0 | 0 | 1 | 63 | 13 | 50 |
 | GLU | 26 | 46 | 4 | 68 | 5 | 0 | 0 | 0 | 149 | 49 | 100 |
 | CLR | 6 | 12 | 0 | 13 | 0 | 0 | 0 | 0 | 31 | 3 | 28 |
-| RND | 83 | 64 | 1 | 8 | 14 | 0 | 1 | 3 | 174 | 43 | 131 |
+| RND | 86 | 64 | 1 | 8 | 14 | 0 | 1 | 3 | 177 | 44 | 133 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
-| DOC | 137 | 69 | 1 | 64 | 2 | 0 | 0 | 1 | 274 | 45 | 229 |
+| DOC | 138 | 69 | 1 | 64 | 2 | 0 | 0 | 1 | 275 | 46 | 229 |
 | UI | 56 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 120 | 37 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **500** | **377** | **13** | **261** | **63** | **2** | **50** | **31** | **1297** | **285** | **1012** |
+| **Total** | **505** | **377** | **13** | **261** | **63** | **2** | **50** | **31** | **1302** | **288** | **1014** |
 
 ### Gaps (Not started)
 
@@ -1925,6 +1925,13 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: Deduced from the punch task of the skill model ("the tool makes the shape; the hand only places it", `app/src/model/skillTasks.ts`).
 - Check: Every dot round from Weekend crafter up; the mean distance from the grid falls from level to level.
 - Evidence: `app/src/fonts/punch.ts` DOT_OFF, BITTEN, isPunch; `CutParams.punched`, set at build time only; `app/src/fonts/punch.test.ts` "a paper punch makes the shape".
+
+**CUT-178 · A window in the card** — *Met* (owner: team/lantern) · user
+
+- Freehand cut can cut a window instead of paper. Behind it goes tissue paper in a colour of choice, or nothing. The scrap of tissue is cut with the skill of the card: it follows the shape, 5 to 10 mm larger, uneven from a beginner and even at God-like, and always covers the hole.
+- Source: U080.
+- Check: Freehand cut, "Window", draw a loop.
+- Evidence: `app/src/candle/tissue.ts`; `candle.test.ts` ("the scrap of tissue behind a window").
 
 ### Superseded in CUT
 
@@ -5238,6 +5245,27 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Check: Switch modes on the same card.
 - Evidence: Running on the three and raytrace branches.
 
+**RND-175 · A candle behind the card** — *Met* (owner: team/lantern) · user
+
+- A candle can be lit behind the card. The room goes dark, the light comes through the paper as much as that paper really lets through, and it flickers calmly. The default card and light are unchanged while it is out.
+- Source: U080, U081.
+- Check: Light tab, "Candle behind the card". Compare the default card with the candle out against the version before. By candlelight: a crumpled card, a door over a window, a jumping jack, a snowflake.
+- Evidence: `app/src/candle/`, `app/src/model/candle.ts`; `app/src/candle/__tests__/candle.test.ts`.
+
+**RND-176 · The first look at the candle is a good one, on thick card too** — *Met* (owner: team/lantern) · deduced
+
+- A card of 200 to 250 g glows warmly around the flame: the paper keeps its own transmittance (0.04), the camera exposes longer (at most 2.5 times). While the card is thick, two buttons stand under the switch: "Cut a window" first, because it looks best, then "Use thinner paper" (one undo step, changes only the sheet of the card). On a dark card, where thin paper would not help, only the window is offered.
+- Source: deduced from U081. A dark card and nothing else is no candle light.
+- Check: Light the candle on the default card.
+- Evidence: `nightExposure` in `app/src/candle/pass.ts`, `makeCardThin` and `startWindow` in `app/src/ui/candle/ops.ts`; `candle.test.ts` ("a thick card").
+
+**RND-177 · One number for what a sheet lets through** — *Met* (owner: team/lantern) · deduced
+
+- The renderers, the foam pads and the candle ask one function (`sheetTransmittance` in `app/src/model/papers.ts`). Foam pads never show through opaque paper and add no light.
+- Source: deduced from U080 and the foam pad fix.
+- Check: One definition in the code.
+- Evidence: `candle.test.ts` ("has one number for what a sheet lets through"); `app/src/glue/__tests__`.
+
 ### Superseded in RND
 
 - **RND-009 · New cards default to diorama** (deduced) — superseded by RND-008. Was: New cards default to the diorama (2.5D) style. Source: work log 8 §3, §5. Note: Superseded by U040: the default is the basic Cut & Glue style. HEAD still behaves this way until the render-defaults job lands.
@@ -7462,6 +7490,13 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: deduced from DOC-264 and from message apps refusing larger files.
 - Check: Make a film of a busy card with every kind of thing and look at its length and size.
 - Evidence: `filmScript` and `filmSeconds` in `app/src/film/plan.ts`; `videoSink` in `app/src/film/sink.ts`; `film.test.ts` ("gets longer with the card").
+
+**DOC-275 · Secret messages behind the card** — *Met* (owner: team/lantern) · user
+
+- A piece can be glued behind the card. By day nothing of it shows; by candlelight it is a shadow in the paper or in a window. "Look behind the card" shows and edits them. They are saved and go through undo.
+- Source: U080.
+- Check: Right-click a piece, glue it behind the card, light the candle.
+- Evidence: `app/src/ui/candle/ops.ts`, `app/src/candle/pass.ts`; `candle.test.ts`.
 
 ### Superseded in DOC
 
@@ -10795,3 +10830,15 @@ Carried by: DOC-270. The owner's answer to the singing-pet experiment.
 > Yes, and it can fall apart
 
 Carried by: DOC-271. The question was about paper snowflakes as a part of the app.
+
+### U080 · 22 Dec 2026 (time not recorded)
+
+> Yes, with a window tool and secret messages
+
+Carried by: RND-175, RND-177, CUT-178, DOC-275. The question was whether the candle behind the card should be built.
+
+### U081 · 22 Dec 2026 (time not recorded)
+
+> I really liked the effect of the candle giving of light
+
+Carried by: RND-175, RND-176. Said about the experiment where one blows on the card. Blowing itself got a No.

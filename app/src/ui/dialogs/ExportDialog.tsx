@@ -10,6 +10,7 @@ import { SHEETS, type SheetId } from '../../export/fold';
 import { isWhiteCard } from '../../export/bare';
 import { openingChoice, openExportOn } from '../../export/opening';
 import { canCopy, canShare, copyPicture, download, fmtBytes, makeFile, previewBlob, printPlan, safeName, shareFile, type MadeFile } from '../../export/run';
+import { candleLit } from '../../model/candle';
 import { SendFilm, type FilmKind } from '../../film/ui/SendFilm';
 import { ENVELOPE_ABOUT, ENVELOPE_MAIL, SendEnvelope } from '../../envelope/ui/SendEnvelope';
 import { MOVING_ABOUT, MOVING_MAIL, SendMoving } from '../../mech/send/SendMoving';
@@ -240,7 +241,7 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
               {choice === 'send' && (
                 <Setting level="simple">
                   <div className="pk-field-label pk-np-label">What to send</div>
-                  <ChoiceChips<'picture' | FilmKind | 'envelope' | 'sings' | 'moving'> ariaLabel="What to send" value={what} onChange={setWhat} columns={2} options={[{ value: 'picture', label: 'A picture' }, { value: 'making', label: 'A film of making it', hint: 'A short stop-motion film of your card being made' }, { value: 'box', label: 'A music box', hint: 'A film in which your card plays itself as a tune' }, { value: 'sings', label: 'Your pet sings', hint: 'A film: the pet in a picture on your card barks or meows a song' }, { value: 'envelope', label: 'In an envelope they tear open', hint: 'A web page file: your card arrives as post' }, ...(moves ? [{ value: 'moving' as const, label: 'A card they can move', hint: 'A web page file: they move the parts themselves' }] : [])]} />
+                  <ChoiceChips<'picture' | FilmKind | 'envelope' | 'sings' | 'moving'> ariaLabel="What to send" value={what} onChange={setWhat} columns={2} options={[{ value: 'picture', label: 'A picture' }, ...(candleLit(project) ? [{ value: 'candle' as const, label: 'The candle burning', hint: 'A film of your card in the dark with the candle flickering behind it' }] : []), { value: 'making', label: 'A film of making it', hint: 'A short stop-motion film of your card being made' }, { value: 'box', label: 'A music box', hint: 'A film in which your card plays itself as a tune' }, { value: 'sings', label: 'Your pet sings', hint: 'A film: the pet in a picture on your card barks or meows a song' }, { value: 'envelope', label: 'In an envelope they tear open', hint: 'A web page file: your card arrives as post' }, ...(moves ? [{ value: 'moving' as const, label: 'A card they can move', hint: 'A web page file: they move the parts themselves' }] : [])]} />
                 </Setting>
               )}
               {own ? (
@@ -250,7 +251,7 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
                       <PuppetFilm />
                     </Suspense>
                   ) : film ? (
-                    <SendFilm kind={what === 'box' ? 'box' : 'making'} />
+                    <SendFilm kind={what as FilmKind} />
                   ) : moving ? (
                     <SendMoving />
                   ) : (

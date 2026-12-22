@@ -7,6 +7,7 @@
 import { useStore } from '../../state/store';
 import { openExportOn } from '../../export/opening';
 import { groupIndex } from '../../model/groups';
+import { inView } from '../../model/candle';
 import { applyProjectStyle as sharedApplyProjectStyle } from '../../project/styleSwitch';
 import { useMenuUi } from './menuStore';
 import { getUiTheme } from '../theme/themes';
@@ -223,7 +224,7 @@ export function selectNone() {
 export function selectAll() {
   const p = st().project;
   const gi = groupIndex(p);
-  st().select(p.layers.filter((l) => gi.visible(l) && !gi.locked(l)).map((l) => l.id));
+  st().select(p.layers.filter((l) => gi.visible(l) && !gi.locked(l) && inView(l, st().ui.behindView)).map((l) => l.id));
 }
 
 // ---------------------------------------------------------------------------

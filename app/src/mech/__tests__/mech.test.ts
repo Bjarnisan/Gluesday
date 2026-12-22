@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { packProject, unpackProject } from '../../project/zip';
 import { withPeels } from '../../state/peel';
 import type { Layer, MechKind, Project, ShapeLayer, Vec2 } from '../../model/types';
+import { layOut } from '../art';
 import { apply, inv } from '../frames';
 import { Player } from '../player';
 import { FOOT_MM, STOP_MM, makeMechanism } from '../make';
@@ -100,6 +101,19 @@ describe('dressing it with own pieces', () => {
     const beside = piece(p, 'Beside', 600 / k + 50, 700 / k, 8, 8);
     const r = read({ ...p, layers: [...p.layers, on, onTop, beside] });
     expect([on, onTop, beside].map((l) => rides(r, l.id))).toEqual([true, true, false]);
+  });
+
+  it('a window and a secret under a door belong to the card, never to the door or on top of it', () => {
+    const p = put(card(), 'flap', { at: [600, 700] });
+    const b = boxOf(p, named(p, 'Door').id)!;
+    const k = p.canvas.dpi / 25.4;
+    const at = (name: string) => piece(p, name, (b.x0 + b.x1) / 2 / k, (b.y0 + b.y1) / 2 / k, 8, 8);
+    const hole = { ...at('hole'), window: { v: 1, tissue: null } } as Layer, secret = { ...at('secret'), behind: true } as Layer;
+    const q = { ...p, layers: [...p.layers, hole, secret] };
+    const { base, runs } = layOut(q, geoFor(q), read(q));
+    expect(base).toEqual(expect.arrayContaining([hole.id, secret.id]));
+    expect(runs.flatMap((r) => r.ids)).not.toContain(hole.id);
+    expect(runs.flatMap((r) => r.ids)).not.toContain(secret.id);
   });
 
   it('a piece can be told what it is stuck to', () => {

@@ -7,6 +7,7 @@ import { layerMatrix } from '../engine/Engine';
 import { createOffscreenEngine } from '../engine/offscreen';
 import { mat3Apply } from '../render/glkit';
 import { exportSize } from '../render/capture/caps';
+import { candleOut } from '../model/candle';
 import { captureFor, withCapture } from '../model/capture';
 import { groupIndex } from '../model/groups';
 import type { GlueTypeId, ID, Layer, Project } from '../model/types';
@@ -65,7 +66,7 @@ export async function buildStage(p: Project, change: Change, scale: number, stil
   try {
     // the card alone, from straight above, without the camera's effects and the table of its photograph
     const finish = withCapture({ ...p.finish, showSurface: false }, captureFor('clean', { clean: { vignette: 0, grain: 0 }, whiteBalance: 'mood' }));
-    const card: Project = { ...p, finish };
+    const card: Project = { ...candleOut(p), finish };
     const want = exportSize(card, scale);
     const render = async (q: Project): Promise<ImageBitmap> => {
       off.engine.setProject(q);

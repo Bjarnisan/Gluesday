@@ -17,7 +17,11 @@ import { GLKit, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Trans
 import { Renderer, type RenderResult, type ViewState } from '../render/Renderer';
 import { exportSize } from '../render/capture/caps';
 import { createGluePass } from '../glue/gluePass';
-import type { RenderInput, RenderLayer } from '../render/contracts';
+import type { CandleInput, RenderInput, RenderLayer } from '../render/contracts';
+import { FLAME_FPS, STEADY, flameAt, flameMoves, type Flame } from '../candle/flame';
+import { candleCode, loadCandle } from '../candle/load';
+import { candleOf, inView, isBehind, isWindow, needsCandle } from '../model/candle';
+import { prefersReducedMotion } from '../ui/kit/useExit';
 import { getStyle } from '../model/styles';
 import { groupIndex } from '../model/groups';
 import { resolveLook } from '../model/look';
@@ -31,7 +35,7 @@ import { depositCache, isBadDeposit, onGlitterDecoded, startDecode, whenGlitterR
 import { glueLocalBox, hitGlueStrokes, layerScaleXY, strokeOutline, type LocalBox } from './layerGeometry';
 import { tapeOutline, tapePose } from '../glue/tapePose';
 import { layerFootprints, layersOverlap, type Footprint } from './stacking';
-import { workingView } from './workingView';
+import { isWorkingView, workingView } from './workingView';
 import { DEFAULT_RENDER_MODE, renderModeDef, type Availability, type EngineRenderer, type ExportQuality, type OrbitShot, type RenderModeId, type RenderModeModule, type RenderModeStatus, type RenderProgress, type ScenePose } from './renderModes';
 import { gpuSlow, isViewScale, nextGpuBusy, targetViewScale, viewScale, type ViewMode } from '../render/viewRegion';
 
@@ -146,6 +150,16 @@ export class Engine {
   private settleTimer: ReturnType<typeof setTimeout> | 0 = 0;
   /** Pending look animation tick (VHS 'Animate': the card composite is presented again, nothing else is re-rendered). */
   private lookTimer: ReturnType<typeof setTimeout> | 0 = 0;
+  /** The candle's flame (candle/flame.ts): its clock runs only while it is seen to move. */
+  private flameTimer: ReturnType<typeof setTimeout> | 0 = 0;
+  private flameClock = 0;
+  private flameRests = false;
+  private lastInputAt = 0;
+  /** The flame in files; a film moves it on from picture to picture. */
+  exportFlame: Flame = STEADY;
+  /** Look behind the card: the front is a ghost, what is glued behind is shown and can be clicked. Viewport only. */
+  private behindView = false;
+  private ghosts = new WeakMap<object, object>();
   private listeners = new Set<() => void>();
   private statusListeners = new Set<(s: EngineStatus) => void>();
   private warming = false;
@@ -260,6 +274,7 @@ export class Engine {
     this.settleTimer = 0;
     if (this.lookTimer) clearTimeout(this.lookTimer);
     this.lookTimer = 0;
+    this.stopFlame();
     if (this.gl && this.fence) this.gl.deleteSync(this.fence);
     this.fence = null;
     this.gpuBusy = 0;
@@ -396,6 +411,7 @@ export class Engine {
     let keyTimer: ReturnType<typeof setTimeout> | 0 = 0;
     const sync = () => this.builder.setGesture(this.pointersDown.size > 0 || performance.now() - lastKey < KEY_INPUT_MS);
     const down = (e: PointerEvent) => {
+      this.noteInput();
       this.pointersDown.add(e.pointerId);
       sync();
     };
@@ -404,10 +420,12 @@ export class Engine {
       sync();
     };
     const move = (e: PointerEvent) => {
+      this.noteInput();
       // released outside the window (no pointerup arrived)
       if (e.buttons === 0 && this.pointersDown.delete(e.pointerId)) sync();
     };
     const key = () => {
+      this.noteInput();
       lastKey = performance.now();
       sync();
       if (keyTimer) clearTimeout(keyTimer);
@@ -428,7 +446,11 @@ export class Engine {
     window.addEventListener('pointermove', move, opts);
     window.addEventListener('keydown', key, opts);
     window.addEventListener('blur', reset);
+    const seen = () => this.noteInput(); // (the flame stops in a hidden tab)
+    const doc = typeof document === 'undefined' ? null : document;
+    doc?.addEventListener?.('visibilitychange', seen);
     this.unlistenPointers = () => {
+      doc?.removeEventListener?.('visibilitychange', seen);
       window.removeEventListener('pointerdown', down, opts);
       window.removeEventListener('pointerup', up, opts);
       window.removeEventListener('pointercancel', up, opts);
@@ -609,6 +631,7 @@ export class Engine {
     for (const l of p.layers) if (gi.visible(l)) void this.builder.ensure(p, l);
     // a card that has glitter on it compiles the flake program ahead of its first draw (a card without glitter never does)
     if (!this.glitterWanted && p.layers.some((l) => l.kind === 'glitter')) this.primeGlitter();
+    if (needsCandle(p) && !candleCode()) void loadCandle().then(() => this.requestRender());
     if (p.background.imageAssetId && this.bgImage?.id !== p.background.imageAssetId) {
       const id = p.background.imageAssetId;
       getAssetBitmap(id).then((bmp) => {
@@ -630,6 +653,20 @@ export class Engine {
   setRenderOn(on: boolean): void {
     if (on === this.renderOn) return;
     this.renderOn = on;
+    this.requestRender();
+  }
+
+  /** The lamp in the room is on for a moment (crumpling the card): the window shows the card as if the candle were out. Exports are not touched. */
+  setByLamp(on: boolean): void {
+    if (on === this.byLamp) return;
+    this.byLamp = on;
+    this.requestRender();
+  }
+  private byLamp = false;
+
+  setBehindView(on: boolean): void {
+    if (on === this.behindView) return;
+    this.behindView = on;
     this.requestRender();
   }
 
@@ -663,16 +700,26 @@ export class Engine {
    * every layer whose bounding box touches its own. `Engine.debugFlags.boxStacking` restores the old box test
    * (harness `stack=box`: A/B renders against images made before the fix).
    */
-  renderInput(project: Project): RenderInput {
+  renderInput(project: Project, behindView = false, byLamp = false): RenderInput {
     const style = getStyle(project.styleId);
     const layers: RenderLayer[] = [];
     const placed: { fp: Footprint[]; box: Box; top: number }[] = [];
     const gi = groupIndex(project);
+    const windows: CandleInput['windows'] = [];
+    const behind: RenderLayer[] = [];
     for (const layer of project.layers) {
       if (!gi.visible(layer)) continue;
       const built = isBuiltLayer(layer) ? this.builder.latest(layer.id) ?? null : null;
       if (isBuiltLayer(layer) && !built) continue;
       const m = layerMatrix(layer, built);
+      if (isWindow(layer)) {
+        windows.push({ rl: { layer, built, baseHeightMm: 0, elevationMm: 0, layerMatrix: m }, at: layers.length, tissue: layer.window.tissue });
+        continue;
+      }
+      if (isBehind(layer)) {
+        behind.push({ layer, built, baseHeightMm: 0, elevationMm: 0, layerMatrix: m });
+        continue;
+      }
       // (a craft thing rests on the height under it, which the renderer reads itself: it takes no part in the stacking)
       const box = built && !built.craft ? worldBox(built, m) : null;
       const fp = built && !built.craft ? this.footprints(built, m) : null;
@@ -692,7 +739,29 @@ export class Engine {
       else layers.push(rl);
     }
     const bgImage = project.background.imageAssetId && this.bgImage?.id === project.background.imageAssetId ? this.bgImage.bmp : null;
-    return { project, style, layers, backgroundImage: bgImage ?? cardSheetImage(project) };
+    const { on, light } = candleOf(project);
+    const lit = on && !behindView && !byLamp && !isWorkingView(project);
+    const candle: CandleInput | undefined = lit || windows.length ? { lit, light, print: project.candle?.print === true, windows, behind } : undefined;
+    if (behindView) return this.backOf({ project, style, layers, backgroundImage: null, candle }, behind);
+    const card = { project, style, layers, backgroundImage: bgImage ?? cardSheetImage(project) };
+    return candle ? { ...card, candle } : card;
+  }
+
+  /** Looking behind the card (not mirrored: everything stays where it is on the front): the front is a ghost. */
+  private backOf(input: RenderInput, behind: RenderLayer[]): RenderInput {
+    const ghost = <T extends object>(o: T, make: (o: T) => T): T => {
+      let g = this.ghosts.get(o) as T | undefined;
+      if (!g) this.ghosts.set(o, (g = make(o)));
+      return g;
+    };
+    const front = input.layers.map((rl) => ({ ...rl, layer: ghost(rl.layer, (l) => ({ ...l, opacity: 0.16 * (l.opacity ?? 1) })) }));
+    const top = Math.max(0, ...front.map((r) => r.baseHeightMm + r.elevationMm));
+    return {
+      ...input,
+      project: { ...input.project, background: ghost(input.project.background, (b) => ({ ...b, imageAssetId: null })) },
+      layers: [...front, ...behind.map((rl) => ({ ...rl, baseHeightMm: top }))],
+      candle: input.candle && { ...input.candle, behind: [] },
+    };
   }
 
   private letterCache = new WeakMap<BuiltLayer, { at: object; out: { built: BuiltLayer; pose: LetterPose | null }[] }>();
@@ -733,7 +802,45 @@ export class Engine {
     return v;
   }
 
-  private frame(): void {
+  // ---- the candle's flame ----------------------------------------------------------------------
+  private noteInput(): void {
+    this.lastInputAt = performance.now();
+    // (it stays `resting` until a frame really starts the flame again: one that comes to nothing, while programs compile, must not end it)
+    if (this.flameRests) this.requestRender();
+  }
+
+  private stopFlame(): void {
+    if (this.flameTimer) clearTimeout(this.flameTimer);
+    this.flameTimer = 0;
+  }
+
+  /** While the candle is lit and somebody looks, the light is drawn again a few times a second (Renderer.relight: one pass). */
+  private scheduleFlame(input: RenderInput): void {
+    this.stopFlame();
+    this.flameRests = false;
+    if (!input.candle?.lit || !candleCode()) return;
+    const still = prefersReducedMotion();
+    if (still && this.renderer) this.renderer.flame = STEADY;
+    if (!flameMoves({ lit: true, hidden: document.visibilityState === 'hidden', reducedMotion: still, sinceInputMs: performance.now() - this.lastInputAt, busy: this.interacting })) {
+      this.flameRests = !this.interacting;
+      return;
+    }
+    const next = (): void => {
+      this.flameTimer = 0;
+      if (!this.renderer) return;
+      if (this.raf || this.interacting || this.warming) {
+        this.flameTimer = setTimeout(next, 1000 / FLAME_FPS); // (not now: another frame is on its way, or none can be drawn)
+        return;
+      }
+      this.flameClock += 1 / FLAME_FPS;
+      this.renderer.flame = flameAt(this.flameClock);
+      this.frame(true);
+    };
+    this.flameTimer = setTimeout(next, 1000 / FLAME_FPS);
+  }
+
+  /** `quiet`: only the flame moved. */
+  private frame(quiet = false): void {
     if (!this.renderer || !this.project || !this.canvas) return;
     // rendering now would compile the remaining shader programs synchronously (frozen UI)
     if (this.warming) return;
@@ -749,7 +856,7 @@ export class Engine {
     this.view.viewportH = c.clientHeight;
     this.view.dpr = dpr;
     // render view off: the working view (same layers and builds, plain work light, Clean capture, no table)
-    const input = this.renderInput(this.renderOn ? this.project : workingView(this.project));
+    const input = this.renderInput(this.renderOn ? this.project : workingView(this.project), this.behindView, this.byLamp);
     // [W2] did the GPU finish the last frame before this one started? (a fence, never waited for)
     const gl = this.gl;
     if (gl && this.fence) {
@@ -801,8 +908,11 @@ export class Engine {
       // GPU memory hygiene
       const keep = new Set<string>();
       for (const rl of input.layers) rl.built?.pieces.forEach((p) => keep.add(p.version));
+      if (input.candle) for (const rl of [...input.candle.behind, ...input.candle.windows.map((w) => w.rl)]) rl.built?.pieces.forEach((p) => keep.add(p.version));
       for (const rl of input.layers) if (rl.built?.craft) keep.add(rl.built.version);
       this.renderer.gc(keep);
+      this.scheduleFlame(input);
+      if (quiet) return;
       this.scheduleSettle();
       this.scheduleLookTick(input);
       this.afterModeFrame();
@@ -841,7 +951,7 @@ export class Engine {
       const r = this.renderer;
       const project = this.project;
       if (!r || !project || !this.lastResult || this.raf || this.interacting || this.warming) return;
-      const next = this.renderInput(this.renderOn ? project : workingView(project));
+      const next = this.renderInput(this.renderOn ? project : workingView(project), this.behindView, this.byLamp);
       try {
         r.present(this.lastResult, this.view, next);
       } catch (e) {
@@ -886,7 +996,7 @@ export class Engine {
     const gi = groupIndex(p);
     for (let i = p.layers.length - 1; i >= 0; i--) {
       const l = p.layers[i];
-      if (!gi.visible(l) || (gi.locked(l) && !opts.includeLocked)) continue;
+      if (!gi.visible(l) || (gi.locked(l) && !opts.includeLocked) || !inView(l, this.behindView)) continue;
       if (l.kind === 'tape') {
         const [lx, ly] = mat3Apply(mat3Invert(layerMatrix(l, null)), x, y);
         // (the strip as it lies: turned and pinched by the hand, glue/tapePose.ts)
@@ -986,6 +1096,7 @@ export class Engine {
         if (blob) void startDecode(l.depositId, blob);
       }
       await whenGlitterReady();
+      if (needsCandle(p)) await loadCandle();
       for (const id of p.crease?.sheets ?? []) {
         const blob = creaseMap(id) === undefined ? getAssetBlob(id) : undefined;
         if (blob) void startBake(id, blob);
@@ -1022,6 +1133,8 @@ export class Engine {
     const draw = async () => {
       const r = this.renderer!;
       r.missedFullPiece = false;
+      const flame = r.flame;
+      r.flame = this.exportFlame;
       // a file is always the flat card, also while the folded card is being looked at
       const posed = this.scenePose ? (r as { pose?: ScenePose }) : null;
       if (posed) posed.pose = undefined;
@@ -1030,6 +1143,7 @@ export class Engine {
         return { r, px };
       } finally {
         if (posed) posed.pose = this.scenePose ?? undefined;
+        r.flame = flame;
       }
     };
     let { r, px } = await draw();

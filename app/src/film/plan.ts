@@ -5,6 +5,7 @@
  * Privacy first: the film shows each piece of the finished card AS IT IS NOW (content, crop, mask), never an earlier picture
  * of it. Deleted and hidden pieces, their scraps and the marks they left are not in the film at all unless `mistakes` is on.
  */
+import { isOfTheCard } from '../model/candle';
 import { groupIndex } from '../model/groups';
 import { PAGE_IDS, pageProject, type PageId } from '../model/pages';
 import type { ID, Layer, Project, Transform } from '../model/types';
@@ -242,6 +243,7 @@ function pageScript(history: readonly Project[], o: ScriptOptions): Script {
     const mistake = !inFinal.has(id);
     if (mistake ? !o.mistakes || !b.shown : !finals.has(id)) continue;
     const layer = mistake ? b.last : finals.get(id)!;
+    if (isOfTheCard(layer)) continue; // (there from the start)
     const name = layer.name || NAMES[layer.kind];
     // several pieces that arrived in one step (a paste, a duplicate) arrive together
     const mate = !mistake && b.at > 0 ? byStep.get(b.at) : undefined;

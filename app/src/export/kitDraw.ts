@@ -6,6 +6,7 @@ import { layerMatrix, type Engine } from '../engine/Engine';
 import { onEngine } from './engineFor';
 import { shoot } from './shot';
 import { layerScaleXY } from '../engine/layerGeometry';
+import { isBehind, isWindow } from '../model/candle';
 import { groupIndex } from '../model/groups';
 import type { BuildGuide } from '../mech/build';
 import { hasMechanism } from '../mech/tag';
@@ -55,6 +56,10 @@ async function collect(engine: Engine, project: Project): Promise<{ pieces: KitP
     else if (layer.kind === 'craft') extras.add('the craft box things (buttons, yarn, cotton wool or eyes)');
     else if (layer.kind === 'text' && layer.written) extras.add('a pen, for the handwriting');
     if (layer.kind !== 'image' && layer.kind !== 'text' && layer.kind !== 'shape') continue;
+    if (isWindow(layer)) {
+      extras.add(layer.window.tissue ? 'a knife for the windows and tissue paper to glue behind them' : 'a knife for the windows');
+      continue;
+    }
     const built = engine.builder.latest(layer.id);
     if (!built) throw new Error('A piece is still being cut. Try again in a moment.');
     const m = layerMatrix(layer, built);
@@ -69,7 +74,7 @@ async function collect(engine: Engine, project: Project): Promise<{ pieces: KitP
       const ys = points.map((p) => p[1]);
       const box = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
       const [cx, cy] = mat3Apply(m, box.x + box.w / 2, box.y + box.h / 2);
-      pieces.push({ n: pieces.length + 1, layer: layer.id, name: layer.name, piece, kx, ky, flipX: !!t.flipX, box, at: [pxToMm(cx, dpi), pxToMm(cy, dpi)] });
+      pieces.push({ n: pieces.length + 1, layer: layer.id, name: isBehind(layer) ? `${layer.name} (behind the card)` : layer.name, piece, kx, ky, flipX: !!t.flipX, box, at: [pxToMm(cx, dpi), pxToMm(cy, dpi)] });
     }
   }
   const moving = hasMechanism(project.layers) ? await movingParts(engine, project, pieces) : null;
@@ -266,7 +271,7 @@ export async function makeKit(project: Project, cardMm: [number, number], sheet:
   // ---- the guide: the finished card with the numbers, then what else is needed
   const shot = async (p: Project) => createImageBitmap(await shoot(p, Math.min(1, 1600 / Math.max(p.canvas.widthPx, p.canvas.heightPx)), true));
   const finished = await shot(project);
-  const face = await shot({ ...project, layers: [] });
+  const face = await shot({ ...project, layers: project.layers.filter(isWindow) });
   const printFace = !isPlain(face);
   const [guide, g] = page(sheet);
   const picW = Math.min(s.shortMm - 2 * SHEET_MARGIN_MM, cw * scale, 150);

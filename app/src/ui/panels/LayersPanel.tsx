@@ -9,6 +9,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { createPortal } from 'react-dom';
 import { ContextMenu, type ContextMenuState } from '../viewport/ContextMenu';
 import { piecesOf, ungroupTargets } from '../../model/groups';
+import { isBehind, isWindow } from '../../model/candle';
 import type { ID, Layer } from '../../model/types';
 import { deletePicked, groupSelection, moveRelative, putInGroupAbove, takeOutOfGroup, ungroupSelection } from '../../state/groupOps';
 import { getClosedGroups, setGroupClosed, useGroupUi, visibleRows, type VisibleRow } from '../../state/groupUi';
@@ -189,17 +190,22 @@ const LayerRow = memo(function LayerRow(props: RowProps) {
           if (commit && value.trim() && value !== l.name) editLayers([l.id], (d) => void (d.name = value.trim()), 'Rename');
         }}
       />
-      {!(l.kind === 'text' && l.written) && (
+      {!(l.kind === 'text' && l.written) && !isWindow(l) && !isBehind(l) && (
       <span className={`lp-hold lp-hold-${hold.kind}`} title={hold.tip}>
         {hold.short}
       </span>
+      )}
+      {(isBehind(l) || isWindow(l)) && (
+        <span className="lp-hold" title={isWindow(l) ? 'A hole through the card' : 'Glued behind the card: a candle shows it'}>
+          {isWindow(l) ? 'window' : 'behind'}
+        </span>
       )}
       {tug > TUG_BADGE_RISK && (
         <span className="lp-tug" data-testid="tug-badge" title="Peels off, may tear: thin paper and strong glue">
           may tear
         </span>
       )}
-      {l.kind === 'tape' || l.kind === 'glue' || l.kind === 'glitter' || l.kind === 'craft' ? (
+      {l.kind === 'tape' || l.kind === 'glue' || l.kind === 'glitter' || l.kind === 'craft' || isWindow(l) || isBehind(l) ? (
         // tape, glue and glitter lie flat on whatever is below: no height
         <span className="lp-height" aria-hidden />
       ) : (

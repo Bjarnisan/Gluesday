@@ -17,6 +17,7 @@ import { DeskPaint2D } from '../../desk/ui/paint2d';
 import type { DeskScene, PlacedScrap } from '../../desk/types';
 import { engine } from '../../engine/Engine';
 import { workingView } from '../../engine/workingView';
+import { candleOut } from '../../model/candle';
 import { getPaperType } from '../../model/papers';
 import type { ID, Project } from '../../model/types';
 import { computeLight } from '../../render/light';
@@ -85,6 +86,8 @@ export async function crumpleShow(seed = randomSeed()): Promise<Outcome | null> 
     if (stopped) throw new Stopped();
   };
 
+  // nobody crumples paper over a flame: it is put aside, and the lamp is on until the card lies there again
+  st().setUi({ behindView: false, byLamp: true });
   try {
     if (!reduced) {
       // (the film is seen from straight above)
@@ -102,7 +105,7 @@ export async function crumpleShow(seed = randomSeed()): Promise<Outcome | null> 
       await until(() => !!story.bytes || !!story.failed || stopped);
       check();
     } else {
-      const seen = st().ui.renderOn ? project : workingView(project);
+      const seen = candleOut(st().ui.renderOn ? project : workingView(project));
       const picture = await cardPicture(seen);
       check();
       await until(() => !!story.sheet || !!story.failed || stopped);
@@ -145,6 +148,7 @@ export async function crumpleShow(seed = randomSeed()): Promise<Outcome | null> 
     offStore();
     window.removeEventListener('keydown', key, true);
     engine.liftCard(false);
+    st().setUi({ byLamp: false });
     stage?.dispose();
     box.close();
     running = null;
@@ -308,7 +312,7 @@ async function play(stage: Stage, story: Story, survey: Survey, project: Project
   // ---- thrown. Meanwhile: the picture of the card as it will be, and where the pieces that came off will lie
   const next = produce(project, (d) => applyCrumple(d as Project, creaseMeta(story.id, 0), story.fates!));
   const bare: Project = { ...next, crease: next.crease && { ...next.crease, sheets: [] } };
-  const later = cardPicture(st().ui.renderOn ? bare : workingView(bare)).then(
+  const later = cardPicture(candleOut(st().ui.renderOn ? bare : workingView(bare))).then(
     (b) => (stopped() ? b.close() : (stage.setCard(b), b.close())),
     (e) => console.warn('crumple: no second picture', e),
   );

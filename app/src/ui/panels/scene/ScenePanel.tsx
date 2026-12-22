@@ -68,6 +68,7 @@ import {
   toggleLight,
   SECTION_NAME,
 } from './sceneOps';
+import { CandleSetting } from '../../candle/CandleControls';
 import './scene.css';
 
 export { SURFACES } from './CaptureControls';
@@ -758,6 +759,7 @@ export function ScenePanel() {
       </div>
       <LevelRoot id="render" sectionOrder={['scene-presets', 'scene-mood', 'scene-camera', 'scene-lights', 'scene-paper', 'scene-room']}>
       {!renderOn && <RenderOffNote />}
+      <CandleSetting />
       {/* by how much each changes the picture: the mood and the camera first, then the lights, the paper and the room */}
       <PresetsSection scene={scene} def={def} shipped={caps.shipped} />
       <MoodSection scene={scene} changed={changed.mood} deviceDrawn={deviceWhiteBalanceDrawn(caps)} />

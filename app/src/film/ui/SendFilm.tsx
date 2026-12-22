@@ -20,7 +20,15 @@ interface Made {
   sound: boolean;
 }
 
-export type FilmKind = 'making' | 'box';
+export type FilmKind = 'making' | 'box' | 'candle';
+
+const TITLE: Record<FilmKind, string> = { making: 'A film of making it', box: 'A music box', candle: 'The candle burning' };
+const ABOUT: Record<FilmKind, string> = {
+  making: 'A short stop-motion film of your card being cut, glued and pressed down.',
+  box: 'The outlines of your card become a tune, punched into a paper strip and played on a music box. A careful maker plays it right; a young one hits some wrong notes.',
+  candle: 'Your card in the dark with the candle flickering behind it. It has no beginning and no end, so it can play over and over. It is silent.',
+};
+const FILE: Record<FilmKind, string> = { making: 'making of', box: 'music box', candle: 'candle' };
 
 const safeName = (s: string): string => s.trim().replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ') || 'card';
 
@@ -64,10 +72,10 @@ export function SendFilm({ kind }: { kind: FilmKind }) {
     setProgress(0);
     try {
       const shared = { sound: heard, signal: ctl.signal, onProgress: (p: number) => job.current === ctl && setProgress(p) };
-      const r = kind === 'box' ? await (await import('../../musicbox/film')).makeMusicBox({ project, ...shared }) : await (await import('../film')).makeFilm({ history, mistakes, leftOut, ...shared });
+      const r = kind === 'candle' ? { ...(await (await import('../../candle/film')).flameFilm(project, shared)), sound: false } : kind === 'box' ? await (await import('../../musicbox/film')).makeMusicBox({ project, ...shared }) : await (await import('../film')).makeFilm({ history, mistakes, leftOut, ...shared });
       if (ctl.signal.aborted) return;
       const url = URL.createObjectURL(new Blob([r.bytes.slice().buffer as ArrayBuffer], { type: r.mime }));
-      setMade({ url, file: `${safeName(project.name)} - ${kind === 'box' ? 'music box' : 'making of'}.${r.ext}`, ext: r.ext, size: r.bytes.length, seconds: r.seconds, sound: r.sound });
+      setMade({ url, file: `${safeName(project.name)} - ${FILE[kind]}.${r.ext}`, ext: r.ext, size: r.bytes.length, seconds: r.seconds, sound: r.sound });
     } catch (e) {
       if (!ctl.signal.aborted) setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -94,16 +102,16 @@ export function SendFilm({ kind }: { kind: FilmKind }) {
   };
 
   return (
-    <section className="film-send" aria-label={kind === 'box' ? 'A music box film' : 'A film of making it'}>
-      <h3 className="pk-field-label">{kind === 'box' ? 'A music box' : 'A film of making it'}</h3>
-      <p className="pk-dlg-hint">
-        {kind === 'making'
-          ? 'A short stop-motion film of your card being cut, glued and pressed down.'
-          : 'The outlines of your card become a tune, punched into a paper strip and played on a music box. A careful maker plays it right; a young one hits some wrong notes.'}
-      </p>
+    <section className="film-send" aria-label={kind === 'box' ? 'A music box film' : TITLE[kind]}>
+      <h3 className="pk-field-label">{TITLE[kind]}</h3>
+      <p className="pk-dlg-hint">{ABOUT[kind]}</p>
+      {kind !== 'candle' && (
+      <>
       <Toggle label="Sound" checked={heard} onChange={setSound} disabled={busy || support === 'silent'} hint={kind === 'making' ? 'Scissors, tearing, glue and the rest, in the film only. The program itself stays quiet.' : 'The tune, in the film only. The program itself stays quiet.'} />
       {support === 'silent' && <p className="pk-dlg-hint">This browser cannot put sound in a film that phones can play, so the film will be silent. An up to date Edge or Chrome on Windows or a Mac can.</p>}
       {support === 'webm' && heard && <p className="pk-dlg-hint">This browser cannot make an MP4. The film with sound will be a WebM file, which many iPhones will not play.</p>}
+      </>
+      )}
       {kind === 'making' && (
         <>
           <Toggle label="Show my mistakes" checked={mistakes} onChange={setMistakes} hint="Pieces you deleted are peeled off on film. Check the list first: a deleted photo would be seen." disabled={busy} />

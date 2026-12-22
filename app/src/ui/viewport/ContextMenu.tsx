@@ -34,6 +34,8 @@ import { deskItems } from '../../desk/ui/actions';
 import { crumpleItems } from '../../crumple/actions';
 import { copySelection, hasClipboard, pastePieces, setTool } from './shortcuts';
 import { hitTestAll } from './geometry';
+import { inView, isBehind } from '../../model/candle';
+import { behindMenuItems, candlePieceItems } from '../candle/ops';
 import { zoomToFit } from './viewActions';
 import { addSticker, renderViewMenuItem } from '../menus/actions';
 import { blowGlitter, removeGlitter } from '../../glitter/actions';
@@ -295,6 +297,7 @@ export function pieceItems(project: Project, selection: readonly ID[], hit: ID |
       action: () => void (loose.length ? fixPieces(ids) : loosenPieces(ids)),
     });
   }
+  if (!groupPicked && !partial.length) items.push(...candlePieceItems(project, layers));
   items.push(
     {
       id: 'lock',
@@ -333,7 +336,7 @@ export function cardItems(project: Project, at: Vec2): MenuItem[] {
   const beside = at[0] < 0 || at[1] < 0 || at[0] > project.canvas.widthPx || at[1] > project.canvas.heightPx;
   const items: MenuItem[] = [...(beside ? [...deskItems(project), { id: 'desk-end', label: '', separator: true }] : []), { id: 'head', heading: true, label: 'The card' }];
   if (hasClipboard()) items.push({ id: 'paste', label: 'Paste here', icon: 'duplicate', accel: 'Ctrl+V', action: () => pastePieces(at) });
-  const pickable = (l: Layer) => gi.visible(l) && !gi.locked(l);
+  const pickable = (l: Layer) => gi.visible(l) && !gi.locked(l) && inView(l, s.ui.behindView);
   items.push(
     { id: 'text', label: 'Add lettering here', icon: 'text', action: () => void addLettering(at) },
     {
@@ -362,12 +365,13 @@ export function cardItems(project: Project, at: Vec2): MenuItem[] {
       action: () => {
         const p = st().project;
         const g = groupIndex(p);
-        st().select(p.layers.filter((l) => g.visible(l) && !g.locked(l)).map((l) => l.id));
+        st().select(p.layers.filter((l) => g.visible(l) && !g.locked(l) && inView(l, st().ui.behindView)).map((l) => l.id));
       },
     },
     { id: 'fit', label: 'Fit card', icon: 'fit', accel: 'Ctrl+0', action: () => zoomToFit() },
     { id: 'cutlines', label: 'Show cut lines', checked: s.ui.showCutLines, action: () => st().setUi({ showCutLines: !st().ui.showCutLines }) },
     renderViewMenuItem(s.ui.renderOn),
+    ...behindMenuItems(project.layers.some(isBehind), s.ui.behindView),
     { id: 's-fold', label: '', separator: true },
     ...foldItems(project),
     ...crumpleItems(project),

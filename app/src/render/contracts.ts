@@ -42,6 +42,20 @@ export interface RenderInput {
   layers: RenderLayer[];
   /** Decoded background image (project.background.imageAssetId) or null. */
   backgroundImage: ImageBitmap | null;
+  /** Windows in the card, pieces glued behind it, and the candle (model/candle.ts). Absent on a card without any of them. */
+  candle?: CandleInput;
+}
+
+/** None of these layers is in RenderInput.layers: every render mode draws the card without them, candle/pass.ts adds them. */
+export interface CandleInput {
+  lit: boolean;
+  /** Candlelight, 0..1. */
+  light: number;
+  /** A picture for a printer: windows are white with a line to cut along. */
+  print: boolean;
+  /** `at`: how many of RenderInput.layers lie below the window (it is cut through those). */
+  windows: { rl: RenderLayer; at: number; tissue: string | null }[];
+  behind: RenderLayer[];
 }
 
 /**
