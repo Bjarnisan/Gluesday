@@ -57,6 +57,9 @@ export function normalizeMoveTag(raw: unknown): MoveTag | null {
   return out;
 }
 
+/** Did it only slide in its pocket (held up to work on, or put back)? It is not glued to the card, so it tears nothing. */
+export const slid = (l: Pick<Layer, 'moves'>, n: Pick<Layer, 'moves'> | undefined): boolean => !!n && (l.moves?.up ?? 0) !== (n.moves?.up ?? 0);
+
 export const hasMechanism = (layers: readonly Layer[]): boolean => layers.some((l) => l.moves !== undefined && !l.moves.on);
 
 /**

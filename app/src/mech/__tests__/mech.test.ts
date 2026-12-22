@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { packProject, unpackProject } from '../../project/zip';
+import { withPeels } from '../../state/peel';
 import type { Layer, MechKind, Project, ShapeLayer, Vec2 } from '../../model/types';
-import { apply } from '../frames';
+import { apply, inv } from '../frames';
+import { Player } from '../player';
 import { FOOT_MM, STOP_MM, makeMechanism } from '../make';
 import { Motion } from '../physics';
 import { rides } from '../resolve';
@@ -148,6 +150,17 @@ describe('what real paper cannot do', () => {
     expect(words(moved(put(card(), 'flap'), -900, 0))).toMatch(/hangs from the edge/);
     expect(words(moved(put(card(), 'wheel'), 900, 0))).toMatch(/pin has no card behind it/);
   });
+  it('a piece that is its own door but hangs by a thread', () => {
+    const c = card();
+    const own = { ...(piece(c, 'Tree', 60, 80, 40, 40) as ShapeLayer), shape: 'polygon' as const };
+    const k = c.canvas.dpi / 25.4;
+    // (a wide foot with thin ends: 4 mm of paper where it folds at the side, 25 mm at the bottom)
+    own.points = [[-20, 18], [-8, 13], [0, -20], [8, 13], [20, 18], [20, 20], [-20, 20]].map(([x, y]): Vec2 => [x * k, y * k]);
+    const p = put({ ...c, layers: [own] }, 'flap', { pick: [own.id], own: true });
+    expect(words(p)).toMatch(/“Tree” has hardly any paper where it folds/);
+    p.layers[0].moves = { ...p.layers[0].moves!, side: 'bottom' };
+    expect(words(p)).toBe('');
+  });
   it('a piece stuck across the door', () => {
     const p = put(card(), 'flap', { at: [600, 700] });
     const k = p.canvas.dpi / 25.4;
@@ -266,6 +279,27 @@ describe('following the hand', () => {
   });
 });
 
+describe('arms and legs', () => {
+  it('go outward, also when the whole figure is turned and mirrored', () => {
+    const p = put(card(), 'jack');
+    const mirror = (l: Layer): Layer => ({ ...l, transform: { ...l.transform, x: -l.transform.x, rotation: -l.transform.rotation, flipX: !l.transform.flipX } });
+    for (const q of [p, { ...p, layers: p.layers.map(mirror) }]) {
+      const m = read(q).mechs[0];
+      const parts = [...m.parts].filter(([part]) => part !== 'string').map(([part, f]) => ({ mech: 0, part, m: f, box: [0, 0, 1, 1] as [number, number, number, number], pic: 0 }));
+      const cv = () => ({ width: 1, height: 1 }) as OffscreenCanvas;
+      const pl = new Player({ v: 1, w: 1, h: 1, skill: 1, light: [0, 0, 1], order: [], parts, mechs: [{ ...m, seed: 1 }] }, [], cv);
+      pl.motions[0].grab();
+      pl.motions[0].drag(1);
+      for (let i = 0; i < 90; i++) pl.step(1 / 60);
+      for (const { part, m: f } of parts) {
+        const now = (pl as unknown as { sheet(i: number, part: string): { m: typeof f } }).sheet(0, part).m;
+        const away = (g: typeof f) => Math.abs(apply(inv(m.frame), apply(g, [0, 25]))[0]);
+        expect(away(now), part).toBeGreaterThan(away(f) + 5);
+      }
+    }
+  });
+});
+
 describe('open to work on it, and put back', () => {
   const work = (p: Project, open: boolean): Project => {
     const r = read(p);
@@ -293,6 +327,16 @@ describe('open to work on it, and put back', () => {
     expect(order(back)).toEqual(['Pull-up strip', 'Star', 'Nose', 'Pocket']);
     expect(named(back, 'Star').transform.y).toBeCloseTo(named(p, 'Star').transform.y, 6);
     expect(read(back).mechs[0].problems).toEqual([]);
+  });
+  it('holding it up tears nothing off the card, not even in For keeps', () => {
+    const p = put(card(), 'pullup');
+    for (const editMode of ['stuck', 'keeps'] as const) {
+      const before = { ...p, editMode } as Project;
+      const up = work(before, true);
+      const next = withPeels(before, up);
+      expect(next.peels).toBeUndefined();
+      expect(named(next, 'Star').transform.y).toBeLessThan(named(p, 'Star').transform.y);
+    }
   });
   it('for giving away everything is put back; a card with nothing open is the very same card', () => {
     const p = put(card(), 'wheel');

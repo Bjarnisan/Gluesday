@@ -4,6 +4,7 @@ import { groupIndex, pruneGroups } from '../model/groups';
 import { relinearise } from '../model/groupsHeal';
 import type { GroupSet } from '../model/groups';
 import type { ID, Layer, MechKind, MoveTag, Project, ShapeLayer, Vec2 } from '../model/types';
+import { storedMode } from '../state/mode';
 import { effectiveDefault } from '../state/pieceDefaults';
 import { useStore } from '../state/store';
 import { nextPaperColor, paperColorCycle } from '../ui/panels/layerOps';
@@ -45,6 +46,10 @@ export async function addMechanism(kind: MechKind, opts: { at?: Vec2; own?: bool
   const { project, selection } = st();
   const gi = groupIndex(project);
   const pick = opts.ignorePick ? [] : project.layers.filter((l) => selection.includes(l.id) && gi.visible(l) && !gi.locked(l)).map((l) => l.id);
+  if (pick.length && (kind === 'pullup' || kind === 'wheel') && storedMode(project) === 'keeps') {
+    say('This card is glued for keeps: the piece cannot be taken off to go there. Choose Stuck down first.');
+    return null;
+  }
   const geo = geoOf(engine, project);
   const pal = paperColorCycle(project.styleId, project.background.color);
   const first = nextPaperColor();

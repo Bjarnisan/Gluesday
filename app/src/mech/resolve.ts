@@ -244,6 +244,10 @@ function check(p: Project, m: Mech, layers: readonly Layer[], carrier: ReadonlyM
 
   if (m.kind === 'flap') {
     if (!onCard(apply(m.frame, [0, -m.wid / 2])) || !onCard(apply(m.frame, [0, m.wid / 2]))) say('The door hangs from the edge of the card, or beyond it. The strip it is glued by needs card behind it.');
+    const door = mine.find((q) => q.l.moves && !q.l.moves.on && q.l.moves.part === 'door');
+    let held = 0;
+    if (door) for (let y = -m.wid / 2 + 0.5; y < m.wid / 2; y++) if (door.rings.some((r) => inside(r, ...apply(m.frame, [0, y])))) held++;
+    if (door && held < Math.min(8, m.wid * 0.4)) say(`${quote(door.l)} has hardly any paper where it folds, so it would tear off. Hang it from another edge, or hide it behind a door instead.`);
     const doorAt = layers.findIndex((l) => l.moves?.id === m.id && !l.moves.on && l.moves.part === 'door');
     for (const q of all) {
       if (carrier.get(q.l.id)?.part === 'door' || layers.indexOf(q.l) < doorAt) continue;

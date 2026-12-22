@@ -17,6 +17,8 @@ traced. Without a tag on the card nothing of `mech/` but `tag.ts`, `menu.ts` and
 | `player.ts` | draws the moving card on a 2D canvas from finished pictures (also in the receiver's page) |
 | `art.ts` | makes those pictures with the program's own renderer |
 | `work.ts` | takes the door or cover off, holds the figure up, and puts it back |
+| `send/` | the file for the receiver |
+| `build.ts` | folds, holes and steps for the cut-out kit |
 | `ui/` | the yellow handle on the card, and the note in the panel |
 
 A piece rides on what lies under its middle, as with glue. `moves.on` says it outright ("This piece is stuck to").
@@ -33,6 +35,16 @@ A piece rides on what lies under its middle, as with glue. `moves.on` says it ou
 
 Below 0.3 the first pull jams halfway; letting go and pulling again always reaches the end. Up to 0.8 it may catch for a
 moment. God-like glides. At Daycare tape holds it together.
+
+## Giving it away
+
+Save or send > Send to someone > "A card they can move" (only there when something moves). One web page file, made like the
+envelope's: `mechPlugin.ts` builds `send/main.ts` into text, `send/page.ts` puts it in a page with a Content-Security-Policy
+by hash. In it: pictures from a canvas, measures, the script. Not in it: names, the project, anything typed, any address.
+`bareConfig` copies field by field, so a new field stays out until somebody adds it there.
+
+Print at home > Cut-out kit prints the parts with fold lines, crosses for the pins and rings for the string, and a page of
+steps (`export/kitDraw.ts`).
 
 ## Limits
 

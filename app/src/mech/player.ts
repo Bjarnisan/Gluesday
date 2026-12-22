@@ -298,13 +298,14 @@ export class Player {
     if (part === 'string') return { m: mul(base, shift(0, q.pos * m.travel)), axis: 'y', flat: true, z: 0.6, profile: (u) => ({ at: u, z: 0.6, slope: 0 }) };
     const n = ['armL', 'armR', 'legL', 'legR'].indexOf(part);
     const s = this.swing[i][Math.max(0, n)];
-    const dir = part.endsWith('L') ? 1 : -1;
-    // the drawing may be mirrored (a turned over figure): outward stays outward
-    const mirrored = base[0] * base[3] - base[1] * base[2] < 0 ? -1 : 1;
+    // outward is away from the string, also when the figure or one limb was mirrored
+    const [side] = apply(inv(m.frame), [base[4], base[5]]);
+    const flips = (base[0] * base[3] - base[1] * base[2]) * (m.frame[0] * m.frame[3] - m.frame[1] * m.frame[2]) < 0;
+    const dir = side < 0 !== flips ? 1 : -1;
     const reach = part.startsWith('arm') ? 1.95 : 0.95;
     const bow = clamp(s.v, -8, 8) * 0.35 * (0.4 + loose);
     return {
-      m: mul(base, turn(dir * mirrored * s.a * reach)),
+      m: mul(base, turn(dir * s.a * reach)),
       axis: 'y',
       flat: Math.abs(bow) < 0.05,
       z: 0.8,
@@ -527,17 +528,20 @@ export class Player {
       t2.fill();
       t2.globalCompositeOperation = 'source-over';
     }
+    if (lead) {
+      // the scored line it folds at (only where there is paper)
+      const wid = this.c.mechs[p.mech].wid / 2;
+      t2.setTransform(1, 0, 0, 1, 0, 0);
+      t2.globalCompositeOperation = 'source-atop';
+      t2.lineWidth = Math.max(0.6, 0.25 * px);
+      t2.strokeStyle = 'rgba(20,12,6,0.35)';
+      t2.beginPath();
+      t2.moveTo(...corner(0, -wid, 0.3, -1));
+      t2.lineTo(...corner(0, wid, 0.3, -1));
+      t2.stroke();
+      t2.globalCompositeOperation = 'source-over';
+    }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(this.tmp, 0, 0);
-    if (lead) {
-      // the scored line it folds at
-      const wid = this.c.mechs[p.mech].wid / 2;
-      ctx.lineWidth = Math.max(0.6, 0.25 * px);
-      ctx.strokeStyle = 'rgba(20,12,6,0.35)';
-      ctx.beginPath();
-      ctx.moveTo(...corner(0, -wid, 0.3, -1));
-      ctx.lineTo(...corner(0, wid, 0.3, -1));
-      ctx.stroke();
-    }
   }
 }
