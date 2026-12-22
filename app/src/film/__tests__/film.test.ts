@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LayerKind, Project } from '../../model/types';
 import { writeMp4 } from '../mp4';
-import { END_POSES, FPS, filmScript, inLetters, INTRO_POSES, LAND, motionOf, poseCost, rowPlan, type Motion } from '../plan';
+import { END_POSES, FPS, filmScript, filmSeconds, inLetters, INTRO_POSES, LAND, motionOf, poseCost, rowPlan, type Motion } from '../plan';
 import { writeWebm } from '../webm';
 
 const layer = (id: string, x = 500, more: object = {}) => ({ id, kind: 'shape', name: id, visible: true, transform: { x, y: 0, rotation: 0, scale: 1 }, ...more });
@@ -48,8 +48,27 @@ describe('film script', () => {
     const many = Array.from({ length: 60 }, (_, i) => layer(`l${i}`));
     const s = filmScript([card([]), ...many.map((_, i) => card(many.slice(0, i + 1)))]);
     const poses = s.beats.reduce((n, x) => n + poseCost(x, s.layer(x.ids[0])), INTRO_POSES + END_POSES);
-    expect(poses).toBeLessThanOrEqual(21 * FPS);
+    expect(poses).toBeLessThanOrEqual(41 * FPS);
     expect(s.beats.flatMap((x) => x.ids).sort()).toEqual(many.map((l) => l.id).sort());
+  });
+  it('gets longer with the card, from all in full up to 40 s', () => {
+    const made = (n: number) => {
+      const many = Array.from({ length: n }, (_, i) => layer(`l${i}`, 500, { sticker: {} }));
+      return filmScript([card([]), ...many.map((_, i) => card(many.slice(0, i + 1)))]);
+    };
+    const full = (s: ReturnType<typeof filmScript>) => s.beats.every((b) => b.style === 'full');
+    expect(filmSeconds(made(4))).toBeLessThan(20);
+    const busy = made(25); // 25 stickers: more than 20 s, and all of it fits in full
+    expect(filmSeconds(busy)).toBeGreaterThan(20);
+    expect(full(busy)).toBe(true);
+    expect(filmSeconds(made(80))).toBeGreaterThan(35);
+    expect(filmSeconds(made(80))).toBeLessThanOrEqual(40);
+  });
+  it('rubs out changed handwriting and writes it again', () => {
+    const hand = (text: string) => ({ ...layer('t'), kind: 'text', text, written: { tool: 'felt' } }) as unknown as ReturnType<typeof layer>;
+    const history = [card([]), card([hand('to Sam')]), card([hand('to Kim')])];
+    expect(kinds(filmScript(history))).toEqual(['add t']);
+    expect(kinds(filmScript(history, { mistakes: true }))).toEqual(['add t', 'retext t']);
   });
 });
 

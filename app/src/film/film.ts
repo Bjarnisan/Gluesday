@@ -14,12 +14,12 @@ import { DeskPaint2D } from '../desk/ui/paint2d';
 import { engine as liveEngine, layerMatrix, type Engine } from '../engine/Engine';
 import { captureFor, withCapture } from '../model/capture';
 import { resolveLook } from '../model/look';
-import { allLayers } from '../model/pages';
+import { allLayers, type PageId } from '../model/pages';
 import type { ID, Layer, Project } from '../model/types';
 import { carryPose, easeInOut, glueZigzag, liftShadow, liftView, lineUpTo, peelFold, pressPose, seeded, type Pt } from '../motion/handMotion';
 import { layoutOf } from '../render/capture/caps';
 import { mat3Apply } from '../render/glkit';
-import { END_POSES, FPS, filmScript, inLetters, INTRO_POSES, LAND, motionOf, onPage, poseCost, rowPlan, traced, traceFrames, type Beat, type ScriptOptions } from './plan';
+import { END_POSES, FPS, filmScript, filmSeconds, inLetters, INTRO_POSES, LAND, motionOf, onPage, PAGE_HOLD, poseCost, rowPlan, traced, traceFrames, type Beat, type ScriptOptions } from './plan';
 import { handShadow, makeProps, type Prop } from './props';
 import { videoSink, type Video } from './sink';
 
@@ -47,6 +47,8 @@ type Ctx = CanvasRenderingContext2D;
 interface Photo {
   img: ImageBitmap;
   outlines: Map<ID, Pt[][]>;
+  /** Each layer's pieces of paper (a letter and its backing are two), each with its outline and counters. */
+  paper: Map<ID, Pt[][][]>;
   /** Lettering: every letter's paper (glyph and backing), in reading order. */
   letters: Map<ID, Letter[]>;
   /** Writing and drawing: the strokes in the order they were made. */
@@ -80,6 +82,8 @@ interface Sprite {
   cx: number;
   cy: number;
   rings: Pt[][];
+  /** The outlines piece by piece, so that the middle of an A stays on the sheet it was cut from. */
+  parts: Pt[][][];
   colour: string;
 }
 interface Cam {
@@ -202,7 +206,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
   const k = cardW / final.canvas.widthPx; // film px per canvas px
   const benchRight = !!final.desk?.left;
 
-  const sink = await videoSink(W, H, FPS, o.format);
+  const sink = await videoSink(W, H, FPS, o.format, filmSeconds(whole));
   const EngineCtor = liveEngine.constructor as new (opts: { viewport?: boolean }) => Engine;
   const eng = new EngineCtor({ viewport: false });
   const glCanvas = document.createElement('canvas');
@@ -225,6 +229,8 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
     const shown = new Map<ID, number>();
     const photos = new Map<string, Photo>();
     const stale = new Set<ID>(script.rewrites);
+    /** The offcuts of the pages already made: they lie on the table, not on the card, so they stay. */
+    const lying: PlacedScrap[] = [];
     /** `only`: of these lettering layers, just the letters named are on the card yet. */
     const photo = async (on: ReadonlySet<ID> = present, only?: ReadonlyMap<ID, ReadonlySet<string>>): Promise<Photo> => {
       stop();
@@ -253,10 +259,12 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       const img = await createImageBitmap(whole, Math.max(0, Math.round(-f[0] * k * RES)), Math.max(0, Math.round(-f[1] * k * RES)), Math.round(cardW * RES), Math.round(cardH * RES));
       whole.close();
       const outlines = new Map<ID, Pt[][]>(p.layers.map((l) => [l.id, eng.outlines(l.id).map((r) => r.map(([x, y]): Pt => [cardX + x * k, cardY + y * k]))]));
-      const scene = tidyScene(deskScene(p, (l) => eng.builder.latest(l.id)), cardX, cardY, cardW, k / mm);
+      const own = tidyScene(deskScene(p, (l) => eng.builder.latest(l.id)), cardX, cardY, cardW, k / mm);
+      const scene: DeskScene = lying.length ? { ...own, scraps: [...lying, ...own.scraps] } : own;
       const letters = new Map<ID, Letter[]>();
+      const paper = new Map<ID, Pt[][][]>();
       for (const l of p.layers) {
-        const built = inLetters(l) ? eng.builder.latest(l.id) : undefined;
+        const built = l.kind === 'image' || l.kind === 'shape' || l.kind === 'text' ? eng.builder.latest(l.id) : undefined;
         if (!built) continue;
         const m = layerMatrix(l, built);
         const by = new Map<string, Pt[][][]>();
@@ -264,10 +272,11 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
           const rings = pc.rings.map((r) => r.map(([x, y]): Pt => {
             const [px, py] = mat3Apply(m, x, y);
             return [cardX + px * k, cardY + py * k];
-          }));
+          })).filter((r) => r.length > 2);
           by.set(letterKey(pc.key), [...(by.get(letterKey(pc.key)) ?? []), rings]);
         }
-        letters.set(l.id, [...by].sort((a, b) => Number(a[0]) - Number(b[0])).map(([key, parts]) => ({ key, parts })));
+        paper.set(l.id, [...by.values()].flat());
+        if (inLetters(l)) letters.set(l.id, [...by].sort((a, b) => Number(a[0]) - Number(b[0])).map(([key, parts]) => ({ key, parts })));
       }
       const ways = new Map<ID, Way[]>();
       const perMm = p.canvas.dpi / 25.4;
@@ -299,7 +308,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
           return { lines, w: wide(s.widthMm) };
         }));
       }
-      const made = { img, outlines, letters, ways, scene, project: p };
+      const made = { img, outlines, paper, letters, ways, scene, project: p };
       photos.set(key, made);
       if (photos.size > 10) {
         const oldest = photos.keys().next().value!;
@@ -337,7 +346,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
     };
 
     /** A new pose: the camera moves a little, the table is laid, then the offcuts and the card. */
-    const pose = (desk: Photo, card: Photo | null, cardDx = 0, cardDy = 0, turned = 1): void => {
+    const pose = (desk: Photo, card: Photo | null, cardDx = 0, cardDy = 0): void => {
       cam.x += (aim.x - cam.x) * 0.3;
       cam.y += (aim.y - cam.y) * 0.3;
       cam.z += (aim.z - cam.z) * 0.3;
@@ -353,12 +362,12 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       if (!card) return;
       g.save();
       shade('rgba(20,8,0,0.5)', 16, 5, 8);
-      g.drawImage(card.img, cardX + cardDx + (cardW * (1 - turned)) / 2, cardY + cardDy, cardW * turned, cardH);
+      g.drawImage(card.img, cardX + cardDx, cardY + cardDy, cardW, cardH);
       g.restore();
     };
 
     let frames = 0;
-    let planned = INTRO_POSES + END_POSES + parts.reduce((n, part) => n + part.beats.reduce((m, b) => m + poseCost(b, part.layer(b.ids[0])), 16), 0);
+    let planned = INTRO_POSES + END_POSES + parts.reduce((n, part) => n + part.beats.reduce((m, b) => m + poseCost(b, part.layer(b.ids[0])), PAGE_HOLD + 3), 0);
     const emit = async (label: string): Promise<void> => {
       stop();
       const flick = (rnd() - 0.5) * 0.045;
@@ -400,7 +409,9 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         const u = cardX + x0 / RES, v = cardY + y0 / RES, s = cardX + x1 / RES, t = cardY + y1 / RES;
         rings = [[[u, v], [s, v], [s, t], [u, t]]];
       }
-      return cutOut(on, rings, [rings], 'nonzero', mask);
+      const s = cutOut(on, rings, [rings], 'nonzero', mask);
+      const paper = on.paper.get(id);
+      return paper?.length && !mask ? { ...s, parts: paper } : s;
     };
 
     /** The part of a photograph inside the outlines (each of `parts` on its own, so a letter on a backing stays whole). */
@@ -421,7 +432,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         }
       cg.globalCompositeOperation = 'source-in';
       cg.drawImage(on.img, cardX, cardY, cardW, cardH);
-      return { img: c, x, y, w, h, rings, cx: x + w / 2, cy: y + h / 2, colour: averageColour(c) };
+      return { img: c, x, y, w, h, rings, parts, cx: x + w / 2, cy: y + h / 2, colour: averageColour(c) };
     };
 
     /** A layer as the things of a row: its letters, or the whole piece. */
@@ -541,10 +552,19 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         cg.fillStyle = shine;
         cg.fillRect(0, 0, b.w, b.h);
       }
+      /** The pieces that are gone, as one shape: an A leaves its middle behind; a letter and its backing are one hole. */
+      const gone = (ox: number, oy: number, colour: string): HTMLCanvasElement => {
+        const [m, mg] = canvasOf(b.w * RES, b.h * RES);
+        mg.scale(RES, RES);
+        mg.fillStyle = colour;
+        for (const part of s.parts) {
+          trace(mg, part, ox, oy);
+          mg.fill('evenodd');
+        }
+        return m;
+      };
       if (hole && sticker) {
-        trace(cg, s.rings, b.w / 2 - s.cx, b.h / 2 - s.cy);
-        cg.fillStyle = 'rgba(110,120,140,0.10)';
-        cg.fill('evenodd');
+        cg.drawImage(gone(b.w / 2 - s.cx, b.h / 2 - s.cy, 'rgba(110,120,140,0.10)'), 0, 0, b.w, b.h);
       } else if (hole) {
         // through the hole: the table, in the shade of the sheet
         g.save();
@@ -554,27 +574,19 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         g.fillStyle = 'rgba(20,8,0,0.3)';
         g.fillRect(x, y, b.w, b.h);
         g.restore();
-        cg.globalCompositeOperation = 'destination-out';
+        // the cut edge, so an empty hole does not read as faint print (the half of the line inside the hole goes with it)
+        cg.strokeStyle = 'rgba(50,35,20,0.5)';
+        cg.lineWidth = 2;
         trace(cg, s.rings, b.w / 2 - s.cx, b.h / 2 - s.cy);
-        // (a letter and its backing both have an outline: together they are one hole, not two that cancel. The fill must
-        // be opaque: a hole is punched only as far as the fill is, and the last speckle's colour was nearly clear)
-        cg.fillStyle = '#000';
-        cg.fill('nonzero');
+        cg.stroke();
+        cg.globalCompositeOperation = 'destination-out';
+        cg.drawImage(gone(b.w / 2 - s.cx, b.h / 2 - s.cy, '#000'), 0, 0, b.w, b.h);
       }
       g.save();
       shade('rgba(20,8,0,0.45)', 8, 3, 5);
       g.drawImage(c, x, y, b.w, b.h);
       g.restore();
-      if (hole) {
-        // the cut edge, so an empty hole does not read as faint print
-        g.save();
-        g.strokeStyle = 'rgba(50,35,20,0.45)';
-        g.lineWidth = 1;
-        trace(g, s.rings, b.dx + slide, b.dy);
-        g.stroke();
-        g.restore();
-        return;
-      }
+      if (hole) return;
       g.drawImage(s.img, s.x + b.dx + slide, s.y + b.dy, s.w, s.h);
       if (sticker) return;
       g.save();
@@ -728,6 +740,28 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       const id = beat.ids[0];
       const label = `change the words of ${script.layer(id).name || 'the lettering'}`;
       const before = await photo();
+      const layer = script.layer(id);
+      if (motionOf(layer) === 'write') {
+        const were = waysOf(layer, before, null);
+        present.delete(id);
+        const bare = await photo();
+        const span = (ways: readonly Way[]): void => {
+          const xs = ways.flatMap((w) => w.lines[0].map((p) => p[0])), ys = ways.flatMap((w) => w.lines[0].map((p) => p[1]));
+          if (!xs.length) return;
+          const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
+          look(Math.min(...xs) + w / 2, Math.min(...ys) + h / 2, Math.max(w, h));
+        };
+        span(were);
+        // (the desk stays as it is meanwhile: the lettering is not gone from it)
+        await trail(before, bare, were, 7, label, undefined, before);
+        stale.delete(id);
+        present.add(id);
+        const after = await photo();
+        const now = waysOf(script.layer(id), after, null);
+        span(now);
+        await trail(bare, after, now, traceFrames(layer), label, undefined, after);
+        return;
+      }
       const old = await unitsOf(id, before);
       stale.delete(id);
       const after = await photo();
@@ -794,7 +828,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
      * From `base` to `top` along the strokes, one after the other, the hand's shadow at the tip. Only what lies under the
      * line so far is taken from `top`; the last frames show all of it.
      */
-    const trail = async (base: Photo, top: Photo, ways: readonly Way[], frames: number, label: string, flecks?: string): Promise<void> => {
+    const trail = async (base: Photo, top: Photo, ways: readonly Way[], frames: number, label: string, flecks?: string, desk?: Photo): Promise<void> => {
       const lengths = ways.map((w) => Math.max(4, lengthOf(w.lines[0] ?? [])));
       const total = lengths.reduce((a, b) => a + b, 0);
       const [mask, mg] = canvasOf(cardW * RES, cardH * RES);
@@ -823,7 +857,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         pg.drawImage(top.img, 0, 0);
         pg.globalCompositeOperation = 'destination-in';
         pg.drawImage(mask, 0, 0);
-        pose(base, base);
+        pose(desk ?? base, base);
         g.drawImage(part, cardX, cardY, cardW, cardH);
         if (flecks) {
           g.fillStyle = flecks;
@@ -833,7 +867,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         await emit(label);
       }
       for (let i = 0; i < 2; i++) {
-        pose(top, top);
+        pose(desk ?? top, top);
         if (!i && ways.length) finger(tip[0] + 46, tip[1] + 34, 0.6);
         await emit(label);
       }
@@ -939,6 +973,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         for (const id of beat.ids) units.push(...(await unitsOf(id, after)));
         const whole = beat.ids.length === 1 ? spriteOf(beat.ids[0], after, before) : null;
         if (beat.style === 'full' && whole) {
+          if (inLetters(layer)) whole.parts = units.flatMap((u) => u.s.parts);
           const b = clearOf(whole, benchFor(whole));
           look(whole.cx + b.dx * 0.3, whole.cy + b.dy * 0.3, big(whole));
           await layRow(units, { label, after, from: b, quick: false, sheetOf: { s: whole, layer, b } });
@@ -1206,14 +1241,85 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       unmoved.clear();
       return photo();
     };
-    const turnPage = (from: Photo, to: Photo): Promise<void> =>
-      [0.72, 0.36, 0.05, -0.05, -0.36, -0.72].reduce(async (done, t) => {
-        await done;
-        const on = t > 0 ? from : to;
-        pose(on, on, 0, 0, Math.abs(t));
-        finger(cardX + cardW / 2 + (cardW / 2) * t, cardY + cardH * 0.7);
+    /**
+     * The card's leaf swinging on its fold, seen at `angle` from lying closed (0) to lying open (180), with a little
+     * perspective: the free edge comes towards the camera. It shows `face`, past upright the plain back of its paper.
+     */
+    const leaf = (face: Photo, angle: number, paper: string): void => {
+      const top = final.opening?.fold === 'top';
+      const long = top ? cardH : cardW, across = top ? cardW : cardH;
+      const hinge = top ? cardY : cardX;
+      const middle = top ? cardX + cardW / 2 : cardY + cardH / 2;
+      const c = Math.cos(angle), up = Math.sin(angle);
+      /** Where the leaf is at `u` (0 the fold, 1 the free edge): along the card, and half its width there. */
+      const at = (u: number): [number, number] => {
+        const z = u * long * up, p = (long * 5) / (long * 5 - z);
+        const mid = hinge + long / 2;
+        return [mid + (hinge + u * long * c - mid) * p, (across / 2) * p];
+      };
+      const put = (a: number, half: number): Pt => (top ? [middle + half, a] : [a, middle + half]);
+      // its shadow on whatever lies under it: further off the higher the leaf is
+      const lift = long * up;
+      const [far, half] = at(1);
+      g.save();
+      g.filter = `blur(${Math.round(4 + lift * 0.03)}px)`;
+      g.fillStyle = 'rgba(20,8,0,0.34)';
+      trace(g, [[put(hinge, -across / 2), put(far, -half), put(far, half), put(hinge, across / 2)].map(([x, y], i): Pt => (i === 1 || i === 2 ? [x + lift * 0.22, y + lift * 0.14] : [x, y]))]);
+      g.fill();
+      g.restore();
+      // the leaf, slice by slice from the fold
+      const n = 90;
+      const img = face.img;
+      for (let i = 0; i < n; i++) {
+        const [a0, h0] = at(i / n), [a1] = at((i + 1) / n);
+        const from = Math.min(a0, a1), size = Math.abs(a1 - a0) + 0.8;
+        if (c <= 0.05) {
+          g.fillStyle = paper;
+          if (top) g.fillRect(middle - h0, from, 2 * h0, size);
+          else g.fillRect(from, middle - h0, size, 2 * h0);
+        } else if (top) g.drawImage(img, 0, (i / n) * img.height, img.width, img.height / n, middle - h0, from, 2 * h0, size);
+        else g.drawImage(img, (i / n) * img.width, 0, img.width / n, img.height, from, middle - h0, size, 2 * h0);
+      }
+      const outline: Pt[] = [put(hinge, -across / 2), put(far, -half), put(far, half), put(hinge, across / 2)];
+      g.save();
+      trace(g, [outline]);
+      g.fillStyle = `rgba(20,8,0,${0.04 + 0.22 * up})`;
+      g.fill();
+      g.restore();
+      // the thickness of the paper along the free edge, and the crease it swings on
+      g.save();
+      g.lineCap = 'round';
+      for (const [width, style, ends] of [[5, '#d9d0bd', [put(far, -half), put(far, half)]], [2, 'rgba(60,40,20,0.55)', [put(hinge, -across / 2), put(hinge, across / 2)]]] as const) {
+        g.lineWidth = width;
+        g.strokeStyle = style;
+        g.beginPath();
+        g.moveTo(...ends[0]);
+        g.lineTo(...ends[1]);
+        g.stroke();
+      }
+      g.restore();
+      const tip = put(far, half * 0.55);
+      finger(tip[0] + 4, tip[1], 0.9);
+    };
+    /** To the front or the back the card closes over its fold (the new page is on the leaf); else it opens (the old one is). */
+    const turnPage = async (from: Photo, to: Photo, page: PageId): Promise<void> => {
+      const closes = page === 'front' || page === 'back';
+      const paper = averageColour((() => {
+        const [c, cg] = canvasOf(cardW, cardH);
+        cg.drawImage(from.img, 0, 0, cardW, cardH);
+        return c;
+      })());
+      for (const degrees of closes ? [135, 93, 40] : [40, 93, 135]) {
+        pose(to, closes ? from : to);
+        leaf(closes ? to : from, (degrees * Math.PI) / 180, paper);
         await emit('turn the page');
-      }, Promise.resolve());
+      }
+      if (closes) {
+        // and down it goes: the page lies where the old one did
+        pose(to, to);
+        await emit('turn the page');
+      }
+    };
 
     let ended: Photo | null = null;
     for (const [i, part] of parts.entries()) {
@@ -1228,6 +1334,8 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       for (const id of part.rewrites) stale.add(id);
       // (a drawing is not there before its first stroke)
       for (const b of part.beats) if (b.kind === 'add' && b.upto !== undefined) shown.set(b.ids[0], 0);
+      // what was cut off so far stays on the table
+      if (ended) lying.splice(0, lying.length, ...ended.scene.scraps);
       // another page is another card to the camera: nothing kept from the last one
       for (const p of photos.values()) if (p !== ended) p.img.close();
       photos.clear();
@@ -1241,7 +1349,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
           await emit('the card');
         }
       } else {
-        await turnPage(ended, first);
+        await turnPage(ended, first, part.page!);
         ended.img.close();
       }
       for (const beat of part.beats) await playBeat(beat);
@@ -1249,8 +1357,8 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       // the page as it ended, seen whole, before it is turned
       ended = await complete();
       aim = wide;
-      for (let n = 0; n < 10; n++) {
-        if (n === 9) Object.assign(cam, wide);
+      for (let n = 0; n < PAGE_HOLD; n++) {
+        if (n === PAGE_HOLD - 1) Object.assign(cam, wide);
         pose(ended, ended);
         await emit(`page done ${part.page}`);
       }

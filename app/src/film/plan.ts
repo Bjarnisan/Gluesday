@@ -13,6 +13,12 @@ import type { Desk, DeskEvent } from '../desk/types';
 export const FPS = 12;
 export const INTRO_POSES = 6;
 export const END_POSES = 24;
+/** Pictures of the card being folded to its next page, and of the page as it ended, before that. */
+export const TURN_POSES = 3;
+export const PAGE_HOLD = 8;
+/** How long a film may get when no length is asked for: what the card needs, within these. */
+export const SHORT_SECONDS = 20;
+export const LONG_SECONDS = 40;
 
 export interface FilmItem {
   key: string;
@@ -60,7 +66,7 @@ export interface Script {
 export interface ScriptOptions {
   mistakes?: boolean;
   leftOut?: ReadonlySet<string>;
-  /** Aim of the whole film, seconds. */
+  /** Aim of the whole film, seconds. Left out: as long as the card needs, from 20 up to 40 s. */
   seconds?: number;
 }
 
@@ -128,8 +134,9 @@ const letters = (l: Layer): number => (l.kind === 'text' ? l.text.replace(/\s/g,
 
 export const poseCost = (beat: Pick<Beat, 'kind' | 'style'> & Partial<Pick<Beat, 'ids' | 'from' | 'upto'>>, first: Layer): number => {
   if (beat.kind === 'move') return 7;
-  if (beat.kind === 'retext') return 24;
-  if (beat.kind === 'remove') return beat.style === 'full' ? 13 : 8;
+  // (handwriting is rubbed out and written again)
+  if (beat.kind === 'retext') return motionOf(first) === 'write' ? 9 + traceFrames(first) + 2 : 24;
+  if (beat.kind === 'remove') return traced(motionOf(first)) ? (beat.style === 'full' ? 9 : 6) : beat.style === 'full' ? 13 : 8;
   const many = beat.ids?.length ?? 1;
   const motion = motionOf(first);
   if (motion === 'letters' || (many > 1 && beat.style === 'full')) {
@@ -138,15 +145,21 @@ export const poseCost = (beat: Pick<Beat, 'kind' | 'style'> & Partial<Pick<Beat,
   }
   if (traced(motion)) return beat.style === 'short' ? 7 : traceFrames(first, beat.upto === undefined ? undefined : beat.upto - (beat.from ?? 0)) + 2;
   // (a sticker still comes off its sheet and is pressed on, only quicker; glue is still squeezed out)
-  if (beat.style === 'short') return motion === 'sticker' ? 6 : motion === 'glue' ? 3 : 5;
+  if (beat.style === 'short') return motion === 'glue' ? 3 : 5;
   if (motion === 'whole') return 5;
   if (motion === 'glue') return 9;
   if (motion === 'craft') return 7;
-  if (motion === 'tape' || motion === 'sticker') return 12;
+  if (motion === 'tape') return 11;
+  if (motion === 'sticker') return 14;
   return 17;
 };
 
-const rank = (l: Layer): number => (l.kind === 'text' ? 6 : l.kind === 'image' ? 5 : l.kind === 'shape' || l.kind === 'craft' ? 4 : l.kind === 'tape' ? 3 : 2) * 10 + Math.min(9, Math.abs(l.transform.scale) * 3);
+/** Who keeps the full motion longest when time is short: handwriting and drawing, stickers, craft box things first. */
+const rank = (l: Layer): number => {
+  const m = motionOf(l);
+  const by = m === 'write' || m === 'strokes' ? 9 : m === 'sticker' ? 8 : l.kind === 'craft' ? 7 : l.kind === 'text' ? 6 : l.kind === 'image' ? 5 : l.kind === 'shape' ? 4 : l.kind === 'tape' ? 3 : 2;
+  return by * 10 + Math.min(9, Math.abs(l.transform.scale) * 3);
+};
 
 /** One page as a card of its own. Before a card could open, only the front was there. */
 export function onPage(p: Project, page: PageId): Project {
@@ -158,16 +171,38 @@ export function onPage(p: Project, page: PageId): Project {
   return blank;
 }
 
-/** A card with pages: every page as it was made, in the order they were begun, and the front last. */
+const posesOf = (s: Script): number => s.beats.reduce((n, beat) => n + poseCost(beat, s.layer(beat.ids[0])), 0);
+
+/** How long the film of this script will be, seconds. */
+export function filmSeconds(s: Script): number {
+  const parts = s.pages ?? [s];
+  return (INTRO_POSES + END_POSES + (parts.length - 1) * (TURN_POSES + PAGE_HOLD) + parts.reduce((n, part) => n + posesOf(part), 0)) / FPS;
+}
+
+/**
+ * The film's script. A card with pages has every page as it was made, in the order they were begun, and the front last.
+ * The time goes to the pages by what each would take with everything in full.
+ */
 export function filmScript(history: readonly Project[], o: ScriptOptions = {}): Script {
   const final = history[history.length - 1];
-  if (!final.opening) return pageScript(history, o);
-  const count = (page: PageId): number => onPage(final, page).layers.length;
-  const begun = (page: PageId): number => history.findIndex((p) => p.id === final.id && onPage(p, page).layers.length > 0);
-  const inside = PAGE_IDS.filter((page) => page !== 'front' && begun(page) >= 0 && (count(page) > 0 || o.mistakes)).sort((a, b) => begun(a) - begun(b));
-  const order: PageId[] = [...inside, 'front'];
-  const all = order.reduce((n, page) => n + count(page), 0) || 1;
-  const parts = order.map((page): Script => ({ ...pageScript(history.map((p) => onPage(p, page)), { ...o, seconds: Math.max(5, ((o.seconds ?? 20) * count(page)) / all) }), page }));
+  let order: PageId[] = ['front'];
+  if (final.opening) {
+    const count = (page: PageId): number => onPage(final, page).layers.length;
+    const begun = (page: PageId): number => history.findIndex((p) => p.id === final.id && onPage(p, page).layers.length > 0);
+    const inside = PAGE_IDS.filter((page) => page !== 'front' && begun(page) >= 0 && (count(page) > 0 || o.mistakes)).sort((a, b) => begun(a) - begun(b));
+    order = [...inside, 'front'];
+  }
+  const histories = order.map((page) => (final.opening ? history.map((p) => onPage(p, page)) : history));
+  const full = histories.map((h) => posesOf(pageScript(h, { ...o, seconds: 1e6 })));
+  const all = full.reduce((a, b) => a + b, 0);
+  const around = INTRO_POSES + END_POSES, between = (order.length - 1) * (TURN_POSES + PAGE_HOLD);
+  const seconds = o.seconds ?? Math.min(LONG_SECONDS, Math.max(SHORT_SECONDS, (all + around + between) / FPS));
+  const room = seconds * FPS - around - between;
+  const parts = order.map((page, i): Script => {
+    const share = all <= room || !all ? full[i] : Math.max(36, (room * full[i]) / all);
+    return { ...pageScript(histories[i], { ...o, seconds: (order.length > 1 ? share + around : seconds * FPS) / FPS }), page };
+  });
+  if (!final.opening) return parts[0];
   const front = parts[parts.length - 1];
   return {
     ...front,
@@ -179,6 +214,7 @@ export function filmScript(history: readonly Project[], o: ScriptOptions = {}): 
   };
 }
 
+/** One page as a card of its own. */
 function pageScript(history: readonly Project[], o: ScriptOptions): Script {
   const final = history[history.length - 1];
   const same = history.filter((p) => p.id === final.id);
@@ -254,12 +290,12 @@ function pageScript(history: readonly Project[], o: ScriptOptions): Script {
     else if (it.ids.length === 1) {
       const id = it.ids[0];
       const now = finals.get(id)!;
-      if (o.mistakes && inLetters(now) && now.kind === 'text') {
+      if (o.mistakes && now.kind === 'text' && !now.written?.strokes) {
         let at = 0;
         same.forEach((p, i) => {
           const l = p.layers.find((x) => x.id === id);
           // (a beginning of the final words is only typing in progress)
-          if (l?.kind === 'text' && l.text.trim() && !now.text.startsWith(l.text)) (earlier.set(id, l), (at = i + 1));
+          if (l?.kind === 'text' && !l.written === !now.written && l.text.trim() && !now.text.startsWith(l.text)) (earlier.set(id, l), (at = i + 1));
         });
         if (at) beats.push({ kind: 'retext', ids: it.ids, style: 'full', at });
       }

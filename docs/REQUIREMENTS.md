@@ -52,11 +52,11 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | RND | 83 | 64 | 1 | 8 | 14 | 0 | 1 | 3 | 174 | 43 | 131 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
-| DOC | 132 | 65 | 2 | 64 | 2 | 0 | 0 | 1 | 266 | 38 | 228 |
+| DOC | 134 | 65 | 1 | 64 | 2 | 0 | 0 | 1 | 267 | 38 | 229 |
 | UI | 52 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 116 | 33 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **479** | **369** | **15** | **263** | **66** | **2** | **50** | **31** | **1275** | **270** | **1005** |
+| **Total** | **481** | **369** | **14** | **263** | **66** | **2** | **50** | **31** | **1276** | **270** | **1006** |
 
 ### Gaps (Not started)
 
@@ -7324,23 +7324,31 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 **DOC-264 · Every kind of thing arrives in its own way, and none is missing** — *Met* · deduced
 
-- Handwriting and drawing appear stroke by stroke in the order made, with the hand at the tip; yarn is laid along its line; buttons, eyes and cotton are set down by hand; stickers come off a sheet and are pressed on; glitter is sprinkled; anything without a motion of its own is carried in whole. In a short film a busy card's steps are quicker.
+- Handwriting and drawing appear stroke by stroke in the order made, with the hand at the tip; yarn is laid along its line; buttons, eyes and cotton are set down by hand; stickers come off a sheet and are pressed on; glitter is sprinkled; anything without a motion of its own is carried in whole. When a card needs more than the longest film, the less important steps are quicker. With mistakes on, removed writing, yarn and glitter are brushed away along their line, and changed handwritten words are rubbed out and written again.
 - Source: deduced from U077 and the kinds of thing on the card. A film that drops a piece, or lets it pop in, does not show how the card was made.
 - Check: `node tests/film/everyKind.mjs <url> <folder>` in a browser: every layer can be seen in the last picture of its page.
 - Evidence: `motionOf` in `app/src/film/plan.ts`; `film.test.ts` ("every kind of layer"); `app/tests/film/everyKind.mjs`.
 
 **DOC-265 · A card with several pages shows each page and ends on the front** — *Met* · deduced
 
-- Each page that has something on it is made in turn, in the order they were begun, the page is turned, and the front comes last.
+- Each page that has something on it is made in turn, in the order they were begun, and the front comes last. Between pages the card opens or closes over its fold, and the offcuts already on the table stay there.
 - Source: deduced from DOC-249 (all four pages can be designed).
 - Check: Make a film of a folded card with things inside and on the back.
 - Evidence: `filmScript` in `app/src/film/plan.ts`; `film.test.ts` ("films every page of a card"); `app/tests/film/everyKind.mjs`.
 
-**DOC-266 · The film is offered where a card is sent** — *In progress* (owner: team/print-send) · deduced
+**DOC-266 · The film is offered where a card is sent** — *Met* · deduced
 
 - The Export dialog offers the film with a list of steps to leave out, progress, cancel and a preview.
 - Source: deduced from DOC-262: a film nobody can make from the app is not a feature.
-- Evidence: the piece is `app/src/film/ui/SendFilm.tsx`; team/print-send builds the dialog around it.
+- Check: `node tests/ui/export-film.mjs --out <folder> --base <url>`: the film is made and plays in the dialog.
+- Evidence: `app/src/film/ui/SendFilm.tsx`; `app/tests/ui/export-film.mjs`.
+
+**DOC-267 · The film is as long as the card needs and small enough to send** — *Met* · deduced
+
+- A small card's film is short; a busy card's grows up to 40 s so that writing, stickers and craft things get their full motion. The dialog says how long it will be. A long film gets fewer bits per second, to stay under about 16 MB.
+- Source: deduced from DOC-264 and from message apps refusing larger files.
+- Check: Make a film of a busy card with every kind of thing and look at its length and size.
+- Evidence: `filmScript` and `filmSeconds` in `app/src/film/plan.ts`; `videoSink` in `app/src/film/sink.ts`; `film.test.ts` ("gets longer with the card").
 
 ### Superseded in DOC
 
