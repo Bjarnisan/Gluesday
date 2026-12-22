@@ -1,7 +1,7 @@
 /** What is held by thread: the seam round a sewn piece, and the holes sewn things leave in the card. Pure. */
 import type { BuiltPiece } from '../build/types';
 import { holeMark } from '../model/peelMarks';
-import type { CraftLayer, Layer, PeelMark, PieceLook, Project, Vec2 } from '../model/types';
+import type { CraftLayer, Layer, PeelMark, PieceLook, Project, StitchKind, Vec2 } from '../model/types';
 import { craftSkill, threadStrokes, WORD_CAP_MM, WORD_STITCH_MM, type CraftSpec } from './model';
 import { seamLines, sew, SEAM_INSET_MM, SEAM_ROOM_MM, SEAM_THREAD, SEAM_THREAD_MM, STITCH_MM } from './stitches';
 
@@ -31,6 +31,14 @@ export function seamSpec(look: PieceLook, seed: number, pieces: readonly BuiltPi
     seam: true,
     ...(holes ? { show: reverse ? ('backHoles' as const) : ('holes' as const) } : reverse ? { show: 'back' as const } : {}),
   };
+}
+
+/** What the cut-out kit prints for a seam or a sewn line: the way of the thread and the holes to prick (any unit of `lines`, mm for the holes' spacing). */
+export function prickPlan(lines: readonly (readonly (readonly [number, number])[])[], stitch: StitchKind, skill: number, seed: number, word: boolean, seam: boolean): { lines: Vec2[][]; holes: Vec2[] } {
+  const own = lines.map((l) => l.map(([x, y]): Vec2 => [x, y]));
+  const len = word ? WORD_STITCH_MM : STITCH_MM;
+  const holes = sew({ stitch, lines: own, skill, seed: seed >>> 0, len, room: seam ? SEAM_ROOM_MM : word ? WORD_CAP_MM : 40, r: SEAM_THREAD_MM / 2, ...(seam ? { seam: true } : {}) }).holes;
+  return { lines: own, holes: holes.map((h): Vec2 => [h.x, h.y]) };
 }
 
 /** Thread through the card itself: a sewn line or word, or a button that is sewn on. */

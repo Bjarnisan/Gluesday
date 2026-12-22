@@ -3,6 +3,10 @@
  * card's own face when it is not plain white, and a guide with a picture of the finished card that shows the numbers.
  */
 import { layerMatrix, type Engine } from '../engine/Engine';
+import { craftSkill, threadStrokes } from '../craftbox/model';
+import { prickPlan } from '../craftbox/sewn';
+import { seamLines, SEAM_INSET_MM } from '../craftbox/stitches';
+import { resolveLook } from '../model/look';
 import { onEngine } from './engineFor';
 import { shoot } from './shot';
 import { layerScaleXY } from '../engine/layerGeometry';
@@ -28,6 +32,8 @@ interface KitPiece {
   layer: ID;
   /** Where to fold it and where a pin or a string goes through (moving parts), build px. */
   marks?: { kind: 'fold' | 'pin' | 'string'; pts: [number, number][] }[];
+  /** A sewn piece: the dotted way of the thread and the holes to prick, build px. */
+  prick?: { lines: [number, number][][]; holes: [number, number][] };
   name: string;
   piece: BuiltPiece;
   /** Build px to card mm. */
@@ -53,7 +59,10 @@ async function collect(engine: Engine, project: Project): Promise<{ pieces: KitP
     if (layer.kind === 'craft' && layer.moves && !layer.moves.on) continue;
     if (layer.kind === 'tape') extras.add('sticky tape');
     else if (layer.kind === 'glitter') extras.add('glitter');
-    else if (layer.kind === 'craft') extras.add('the craft box things (buttons, yarn, cotton wool or eyes)');
+    else if (layer.kind === 'craft') {
+      if (layer.craft === 'thread' || layer.sewn) extras.add('a needle and thread');
+      if (layer.craft !== 'thread') extras.add('the craft box things (buttons, yarn, cotton wool or eyes)');
+    }
     else if (layer.kind === 'text' && layer.written) extras.add('a pen, for the handwriting');
     if (layer.kind !== 'image' && layer.kind !== 'text' && layer.kind !== 'shape') continue;
     if (isWindow(layer)) {
@@ -74,7 +83,16 @@ async function collect(engine: Engine, project: Project): Promise<{ pieces: KitP
       const ys = points.map((p) => p[1]);
       const box = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
       const [cx, cy] = mat3Apply(m, box.x + box.w / 2, box.y + box.h / 2);
-      pieces.push({ n: pieces.length + 1, layer: layer.id, name: isBehind(layer) ? `${layer.name} (behind the card)` : layer.name, piece, kx, ky, flipX: !!t.flipX, box, at: [pxToMm(cx, dpi), pxToMm(cy, dpi)] });
+      let prick: KitPiece['prick'];
+      const look = resolveLook(project, layer);
+      if (look.glue.type === 'stitched') {
+        extras.add('a needle and thread');
+        const ppm = kx > 0 ? 1 / kx : 1; // build px per card mm
+        const plan = prickPlan(seamLines(piece.rings.map((r) => r.map(([x, y]): [number, number] => [x / ppm, y / ppm])), SEAM_INSET_MM), look.glue.stitch ?? 'running', look.cut.skill, layer.seed, false, true);
+        const back = ([x, y]: [number, number]): [number, number] => [x * ppm, y * ppm];
+        prick = { lines: plan.lines.map((l) => l.map(back)), holes: plan.holes.map(back) };
+      }
+      pieces.push({ ...(prick ? { prick } : {}), n: pieces.length + 1, layer: layer.id, name: isBehind(layer) ? `${layer.name} (behind the card)` : layer.name, piece, kx, ky, flipX: !!t.flipX, box, at: [pxToMm(cx, dpi), pxToMm(cy, dpi)] });
     }
   }
   const moving = hasMechanism(project.layers) ? await movingParts(engine, project, pieces) : null;
@@ -159,7 +177,48 @@ function drawPiece(ctx: OffscreenCanvasRenderingContext2D, k: KitPiece, cx: numb
     }
     ctx.setLineDash([]);
   }
+  if (k.prick) drawPrick(ctx, k.prick, px(1) * mm);
   ctx.restore();
+}
+
+/** A dotted line with a ring at every hole; `mm`: one printed millimetre in the units of the points. Dark on white, to show on any paper. */
+function drawPrick(ctx: OffscreenCanvasRenderingContext2D, plan: NonNullable<KitPiece['prick']>, mm: number): void {
+  ctx.lineCap = 'round';
+  ctx.setLineDash([0.01 * mm, 1.1 * mm]);
+  for (const [color, w] of [['#ffffff', 0.75], ['#222222', 0.4]] as const) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = w * mm;
+    ctx.beginPath();
+    for (const l of plan.lines) l.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  for (const [x, y] of plan.holes) {
+    ctx.beginPath();
+    ctx.arc(x, y, 0.55 * mm, 0, 2 * Math.PI);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.lineWidth = 0.28 * mm;
+    ctx.strokeStyle = '#222222';
+    ctx.stroke();
+  }
+}
+
+/** The lines and words sewn into the card itself, in card mm. */
+function cardPrick(project: Project): NonNullable<KitPiece['prick']>[] {
+  const seen = groupIndex(project);
+  const pxMm = project.canvas.dpi / 25.4;
+  return project.layers.flatMap((l) => {
+    if (l.kind !== 'craft' || l.craft !== 'thread' || !seen.visible(l)) return [];
+    const m = layerMatrix(l, null);
+    const lines = threadStrokes(l, pxMm).map((s) => s.map(([x, y]): [number, number] => [x / pxMm, y / pxMm]));
+    const plan = prickPlan(lines, l.stitch ?? 'back', craftSkill(project, l), l.seed, !!l.word, false);
+    const at = ([x, y]: [number, number]): [number, number] => {
+      const [cx, cy] = mat3Apply(m, x * pxMm, y * pxMm);
+      return [cx / pxMm, cy / pxMm];
+    };
+    return [{ lines: plan.lines.map((s) => s.map(at)), holes: plan.holes.map(at) }];
+  });
 }
 
 /** The page about the parts that move: how each is put together. */
@@ -272,7 +331,8 @@ export async function makeKit(project: Project, cardMm: [number, number], sheet:
   const shot = async (p: Project) => createImageBitmap(await shoot(p, Math.min(1, 1600 / Math.max(p.canvas.widthPx, p.canvas.heightPx)), true));
   const finished = await shot(project);
   const face = await shot({ ...project, layers: project.layers.filter(isWindow) });
-  const printFace = !isPlain(face);
+  const threads = cardPrick(project);
+  const printFace = !isPlain(face) || threads.length > 0;
   const [guide, g] = page(sheet);
   const picW = Math.min(s.shortMm - 2 * SHEET_MARGIN_MM, cw * scale, 150);
   const k = picW / cw;
@@ -296,6 +356,7 @@ export async function makeKit(project: Project, cardMm: [number, number], sheet:
   const all = ['scissors', 'a glue stick', ...extras];
   const words = [
     'Cut the pieces out along the thin lines. Glue them on in number order, 1 first.',
+    ...(extras.includes('a needle and thread') ? ['Where there is a dotted line, prick the holes with the needle and sew through them instead of gluing.'] : []),
     ...(moving ? [`Not the parts that move: how they are put together is on the next sheet.${moving.inside.length ? ' It also names the pieces hidden behind them.' : ''}`] : []),
     printFace ? `The card itself: cut out the last sheet (${size}).` : `The card itself: white card stock, ${size}.`,
     `You also need: ${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}.`,
@@ -344,6 +405,10 @@ export async function makeKit(project: Project, cardMm: [number, number], sheet:
     ctx.strokeStyle = '#555555';
     ctx.lineWidth = px(0.25);
     ctx.strokeRect(x, y, px(cw * scale), px(ch * scale));
+    for (const plan of threads) {
+      const to = ([u, v]: [number, number]): [number, number] => [x + px(u * scale), y + px(v * scale)];
+      drawPrick(ctx, { lines: plan.lines.map((l) => l.map(to)), holes: plan.holes.map(to) }, px(1));
+    }
     pages.push(c);
   }
   finished.close();
