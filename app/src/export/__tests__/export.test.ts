@@ -31,6 +31,27 @@ const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...c
 /** SOI, the JFIF header a browser writes (aspect 1:1, no unit), a scan, EOI. */
 const JPG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0xff, 0xda, 0, 2, 9, 0xff, 0xd9]);
 
+describe('a tilted card', () => {
+  const tilted = { yawDeg: 20, tiltDeg: 40, zoom: 1, aspect: 1.4 };
+  const plan = (choice: ExportChoice, over: Partial<ExportOptions> = {}, card = createProject()) => planExport(card, choice, { ...defaultOptions(choice, card), tilted, ...over });
+
+  it('is saved tilted as a picture, never on paper', () => {
+    for (const c of ['send', 'post', 'picture'] as const) {
+      expect(plan(c).tilted).toEqual(tilted);
+      expect(describePlan(createProject(), plan(c))).toContain('tilted as on screen');
+    }
+    for (const c of ['home', 'photo', 'shop'] as const) expect(plan(c).tilted ?? null).toBeNull();
+    expect(plan('send', { tilted: null }).tilted ?? null).toBeNull();
+  });
+
+  it('on its table the picture has the shape of the window, a post its own', () => {
+    const p = plan('send', { small: false });
+    expect(p.width / p.height).toBeCloseTo(1.4, 1);
+    const post = plan('post', { shape: '1:1' });
+    expect([post.width, post.height]).toEqual([1080, 1080]);
+  });
+});
+
 describe('DPI in the file', () => {
   it('PNG: one pHYs chunk after IHDR, 300 dpi = 11811 px per metre, with a valid CRC', () => {
     expect(pxPerMetre(300)).toBe(11811);

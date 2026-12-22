@@ -38,6 +38,7 @@ import { cancelSmoothZoom, clampPan, fitKey, registerViewportElement, zoomSmooth
 import { useWorkSurfaceSync } from './workSurfaceView';
 import { primeRenderMode, useRenderModeSync } from './renderModeSync';
 import { OrbitLayer } from './OrbitLayer';
+import { useRenderMode } from '../../state/renderMode';
 import { isSidewaysWheel, wheelPixels, wheelZoomFactor } from './wheelZoom';
 import { installShortcuts } from './shortcuts';
 import { EmptyState } from './EmptyState';
@@ -276,6 +277,17 @@ export function Viewport() {
     return () => el.removeEventListener('wheel', onWheel);
   }, []);
 
+  /** Forgets a shape, cut, strip or pour that is only half drawn. */
+  const dropDrawing = (): boolean => {
+    const k = gesture.current?.kind;
+    if (k !== 'shape' && k !== 'lasso' && k !== 'tape' && k !== 'marquee' && k !== 'pour' && k !== 'craft') return false;
+    gesture.current = null;
+    setPreview(null);
+    setActive(null);
+    setHud(null);
+    return true;
+  };
+
   // ---- keyboard + paste ------------------------------------------------------------------------
   useEffect(
     () =>
@@ -297,14 +309,7 @@ export function Viewport() {
             setGuides(null);
             return true;
           }
-          if (g.kind === 'shape' || g.kind === 'lasso' || g.kind === 'tape' || g.kind === 'marquee' || g.kind === 'pour' || g.kind === 'craft') {
-            gesture.current = null;
-            setPreview(null);
-            setActive(null);
-            setHud(null);
-            return true;
-          }
-          return false;
+          return dropDrawing();
         },
         pasteFiles: (files) => void importAndCut(files),
       }),
@@ -1000,6 +1005,12 @@ export function Viewport() {
       }
     }
   };
+
+  // Another renderer, or the tilted view over the card, in the middle of a drag: a moved piece stays where it is by then, half a drawing goes.
+  const drawnBy = useRenderMode((s) => `${s.status.mode}|${!!s.orbit && s.status.canOrbit}`);
+  useEffect(() => {
+    if (gesture.current && !dropDrawing()) finish(null);
+  }, [drawnBy]);
 
   const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (wrap.current?.hasPointerCapture(e.pointerId)) wrap.current.releasePointerCapture(e.pointerId);

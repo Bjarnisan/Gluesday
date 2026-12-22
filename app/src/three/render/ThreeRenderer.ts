@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import { createGluePass } from '../../glue/gluePass';
-import type { EngineRenderer, ExportQuality, PixelImage, RenderModeHost, RenderProgress } from '../../engine/renderModes';
+import type { EngineRenderer, ExportQuality, OrbitShot, OrbitView, PixelImage, RenderModeHost, RenderProgress } from '../../engine/renderModes';
 import type { LightInfo, RenderInput, RenderLayer } from '../../render/contracts';
 import type { CaptureSettings } from '../../model/types';
 import { mat3Mul, mat3Translate } from '../../render/glkit';
@@ -17,6 +17,7 @@ import { hash01 } from '../../render/util';
 import { legacyLook, resolveCapture, withCapture } from '../../model/capture';
 import type { RasterSpec } from '../../model/captureLayout';
 import { captureUniforms } from '../../render/capture/uniforms';
+import { screenLookFor } from '../../render/capture/screenLook';
 import { Renderer, type Frame, type Region, type RenderResult, type SceneInfo, type ViewState } from '../../render/Renderer';
 import { SceneBuilder, hexLinear, type Scene3D } from '../scene3d';
 import { SampledLights, sample2, type Bounds2 } from './lighting';
@@ -55,6 +56,11 @@ void main() {
   vec4 z = texelFetch(u_z, p, 0);
   o_height = vec4(z.a > 0.5 && u_flat < 0.5 ? z.r : u_aroundH, 0.0, 0.0, 1.0);
 }`;
+
+/** Pixels of a tilted picture at most (it is drawn in one piece, some 60 bytes each); the Engine enlarges it when more are asked for. */
+const TILTED_MAX_PX = 9e6;
+/** Upright field of view of the tilted view (degrees). */
+const ORBIT_FOV = 28;
 
 const TARGET: THREE.RenderTargetOptions = { type: THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false };
 
@@ -464,27 +470,68 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   // ------------------------------------------------------------------ tilted view
   renderOrbit(input: RenderInput, view: ViewState, opts: { interacting: boolean }): void {
     if (!this.ready || !view.orbit) return;
-    const { project } = input;
-    const gl = this.kit.gl;
     const w = Math.max(1, Math.round(view.viewportW * view.dpr));
     const h = Math.max(1, Math.round(view.viewportH * view.dpr));
-    const cardThick = project.background.paper.thicknessMm ?? getPaperType(project.background.paper.type).thicknessMm;
     this.want = { passes: PASSES.view, spread: true };
     this.pending = null;
     // (a card that is opening is another scene in every frame: one pass each, or it stutters)
     if (opts.interacting && this.pose) this.want.first = 1;
+    const tilt = this.drawTilted(input, view.orbit, w, h, w / h, 12);
+    if (opts.interacting) this.pending = null;
+    const { frame, capture } = this.photograph(input, tilt);
+    // the card composite draws it one to one over the whole canvas ('print': no fading margin); only VHS brings a screen look
+    const { project } = input;
+    const vhs = resolveCapture(project.finish).mode === 'vhs';
+    const shown = vhs ? input : { ...input, project: { ...project, finish: withCapture(project.finish, capture) } };
+    const whole: [number, number, number, number] = [0, 0, w, h];
+    this.present({ texture: frame.out.textures[0], width: w, height: h, rect: whole, frameRect: whole, presentAs: 'print' }, { ...view, zoom: 1 / view.dpr, panX: 0, panY: 0, orbit: undefined }, shown);
+  }
+
+  /** The tilted view as a picture: from the same place, its frame drawn round what of the card shows in the window. */
+  orbitToPixels(input: RenderInput, shot: OrbitShot, w: number, h: number, quality: ExportQuality = 'final'): PixelImage {
+    const gl = this.kit.gl;
+    const most = Math.min(8192, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number);
+    const k = Math.min(1, Math.sqrt(TILTED_MAX_PX / (w * h)), most / w, most / h);
+    const pw = Math.max(1, Math.round(w * k)), ph = Math.max(1, Math.round(h * k));
+    const keep = this.want;
+    const pending = this.pending;
+    this.want = { passes: PASSES[quality], spread: false };
+    this.freeTilted();
+    try {
+      const mm = (25.4 * Math.min(input.project.canvas.widthPx, input.project.canvas.heightPx)) / input.project.canvas.dpi;
+      const { frame } = this.photograph(input, this.drawTilted(input, shot, pw, ph, shot.aspect, Math.min(24, Math.max(12, Math.min(pw, ph) / mm))));
+      const data = new Uint8Array(pw * ph * 4);
+      frame.out.bind();
+      gl.readPixels(0, 0, pw, ph, gl.RGBA, gl.UNSIGNED_BYTE, data);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      const look = screenLookFor(resolveCapture(input.project.finish));
+      if (look.kind > 0 && resolveCapture(input.project.finish).mode === 'vhs') this.lookPixels(data, pw, ph, look, most);
+      return { width: pw, height: ph, data };
+    } finally {
+      this.want = keep;
+      this.pending = pending;
+      this.freeTilted();
+      this.freeTargets();
+    }
+  }
+
+  /** Draws the card from the side into a picture of w x h. `window`: the shape of the window the view is seen in (OrbitShot.aspect). */
+  private drawTilted(input: RenderInput, orbit: OrbitView, w: number, h: number, window: number, pxPerMm: number): Tilted {
+    const { project } = input;
+    const cardThick = project.background.paper.thicknessMm ?? getPaperType(project.background.paper.type).thicknessMm;
     const { light, cam } = this.sceneLight(input, cardThick);
-    const scene = this.sceneFor(input, light, cam, 12);
+    const scene = this.sceneFor(input, light, cam, pxPerMm);
     // (without a table of its own the card lies on the work mat, as in the straight-down view)
     this.setTable(scene, layoutOf(project).surround === 'table' ? project.background.surface : 'cutting-mat', 900);
     this.sheets.showCardEdge(true);
-    const { yawDeg, tiltDeg, zoom } = view.orbit;
+    const { yawDeg, tiltDeg, zoom } = orbit;
     const c = this.eye;
     const yaw = (yawDeg * Math.PI) / 180, tilt = (tiltDeg * Math.PI) / 180;
     const diag = Math.hypot(scene.widthMm, scene.heightMm);
-    c.fov = 28;
+    c.fov = ORBIT_FOV;
     c.aspect = w / h;
-    const fit = (0.56 * diag) / Math.tan((c.fov * Math.PI) / 360) / Math.min(1, c.aspect);
+    const up = Math.tan((ORBIT_FOV * Math.PI) / 360);
+    const fit = (0.56 * diag) / up / Math.min(1, window);
     const dist = fit / zoom;
     const target = new THREE.Vector3(...scene.camera.target);
     // tilt 0 = straight down with the card's top up; yaw turns round the card's normal
@@ -495,15 +542,15 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     c.far = dist + 6 * diag;
     c.lookAt(target);
     c.updateMatrixWorld();
+    if (Math.abs(window - c.aspect) > 1e-6) c.fov = (360 / Math.PI) * Math.atan(frameHalf(cardHalf(c, scene), up, window, c.aspect));
     const aim = (jx: number, jy: number) => {
       c.setViewOffset(w, h, jx, jy, w, h);
       return c;
     };
     const m = 20;
     const lit: Bounds2 = { x0: -m, x1: scene.widthMm + m, y0: -scene.heightMm - m, y1: m };
-    const sum = this.accumulate(scene, `orbit|${yawDeg.toFixed(2)}|${tiltDeg.toFixed(2)}|${zoom.toFixed(3)}`, w, h, aim, lit);
-    if (opts.interacting) this.pending = null;
-    this.photograph(input, view, sum, light, cardThick);
+    const sum = this.accumulate(scene, `orbit|${yawDeg.toFixed(2)}|${tiltDeg.toFixed(2)}|${zoom.toFixed(3)}|${c.fov.toFixed(3)}`, w, h, aim, lit);
+    return { sum, light, cardThick };
   }
 
   /**
@@ -512,7 +559,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
    * and computer pictures are made on their own pixel grid from above: for those this is the clean look.
    * No depth of field (the height picture is flat: the capture's focus is by height above the card, not by distance).
    */
-  private photograph(input: RenderInput, view: ViewState, sum: Sum, light: LightInfo, cardThick: number): void {
+  private photograph(input: RenderInput, { sum, light, cardThick }: Tilted): { frame: Frame; capture: CaptureSettings } {
     const { project } = input;
     const rig = light.rig!;
     const w = sum.w, h = sum.h;
@@ -536,11 +583,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       sceneWhite: rig.sceneWhite, mWhite: rig.mWhite, classic: rig.classic,
     });
     this.optical().run({ acc: f.acc, w, h, tileX: 0, tileY: 0, fullW: w, fullH: h, seed }, f.out, u, u.glowAmt > 0 ? 'own' : null);
-    // the card composite draws it one to one over the whole canvas ('print': no fading margin); only VHS brings a screen look
-    const vhs = resolveCapture(project.finish).mode === 'vhs';
-    const shown = vhs ? input : { ...input, project: { ...project, finish: withCapture(project.finish, c) } };
-    const whole: [number, number, number, number] = [0, 0, w, h];
-    this.present({ texture: f.out.textures[0], width: w, height: h, rect: whole, frameRect: whole, presentAs: 'print' }, { ...view, zoom: 1 / view.dpr, panX: 0, panY: 0, orbit: undefined }, shown);
+    return { frame: f, capture: c };
   }
 
   private freeTilted(): void {
@@ -574,6 +617,33 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.freeThree();
     super.dispose();
   }
+}
+
+/** A tilted picture before the camera look. */
+interface Tilted {
+  sum: Sum;
+  light: LightInfo;
+  cardThick: number;
+}
+
+/** How far the card reaches from the middle of the picture, sideways and up (tangents of the angles), with a little air for its shadow. */
+function cardHalf(c: THREE.PerspectiveCamera, s: Scene3D): [number, number] {
+  const p = new THREE.Vector3();
+  let x = 0, y = 0;
+  for (const X of [0, s.widthMm]) for (const Y of [0, -s.heightMm]) for (const Z of [0, s.topMm]) {
+    p.set(X, Y, Z).applyMatrix4(c.matrixWorldInverse);
+    x = Math.max(x, Math.abs(p.x / p.z));
+    y = Math.max(y, Math.abs(p.y / p.z));
+  }
+  return [1.08 * x, 1.08 * y];
+}
+
+/**
+ * Half the height (as a tangent) of a picture of shape `aspect` that has in it all of the card that a window of half height `up` and shape
+ * `window` shows. A tall picture of what a wide window shows would otherwise be mostly table.
+ */
+export function frameHalf(card: readonly [number, number], up: number, window: number, aspect: number): number {
+  return Math.max(Math.min(card[1], up), Math.min(card[0], up * window) / aspect);
 }
 
 /** The capture that is taken of the tilted card: the chosen one if it is a camera, else the clean look (photograph). */

@@ -18,7 +18,13 @@ export function useRenderModeSync(): void {
   const orbit = useRenderMode((s) => s.orbit);
   const canOrbit = useRenderMode((s) => s.status.canOrbit);
   useEffect(() => {
-    const push = () => useRenderMode.getState().report(engine.getModeStatus());
+    const push = () => {
+      const { status, report } = useRenderMode.getState();
+      const now = engine.getModeStatus();
+      report(now);
+      // the engine left a mode by itself (the graphics card was reset): say why
+      if (now.error && status.mode !== now.mode) say(now.error);
+    };
     const off = engine.onModeStatus(push);
     push();
     return off;

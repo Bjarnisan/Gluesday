@@ -46,6 +46,12 @@ export interface OrbitView {
   zoom: number;
 }
 
+/** A tilted view to save as a picture. */
+export interface OrbitShot extends OrbitView {
+  /** Width over height of the window it is seen in: with the zoom that says how much of the card shows. */
+  aspect: number;
+}
+
 /** 'preview': a small picture for a dialog or a file thumbnail (be quick). 'final': the file the user keeps. */
 export type ExportQuality = 'preview' | 'final';
 
@@ -77,6 +83,8 @@ export interface EngineRenderer {
   progress?(): RenderProgress | null;
   /** Draws the tilted view straight onto the canvas (ViewState.orbit is set). Absent = the mode has no tilted view. */
   renderOrbit?(input: RenderInput, view: ViewState, opts: { interacting: boolean }): void;
+  /** The tilted view as a picture of w x h px (its shape need not be the window's: all of the card that shows there is in it). */
+  orbitToPixels?(input: RenderInput, shot: OrbitShot, w: number, h: number, quality: ExportQuality): PixelImage;
   /** Frees every GPU object, listener and timer of the mode. The GL context and the kit's programs are the Engine's. */
   dispose(): void;
 }
