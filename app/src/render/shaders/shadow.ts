@@ -41,10 +41,10 @@ uniform float u_pxPerMm;
 uniform float u_casterH;      // mm, top of the (unlifted) piece
 uniform float u_liftMm;
 uniform vec4 u_sPos[1];       // this pass's shadow slot: light position mm (w 1) or direction (w 0)
-uniform vec4 u_sPar[1];       // x: penumbra slope (0.06 + 0.26 softness)
+uniform vec4 u_sPar[1];       // x: penumbra slope (tangent of the source's half-angle); y: softness for the edge ring (eoSoft)
 uniform vec3 u_sTint[1];      // per-channel fraction of that light a full shadow removes
-uniform float u_strength;     // style shadow strength * opacity
-uniform float u_softMul;      // style shadow softness
+uniform float u_strength;     // light.ts castShadowStrength: about 1 x opacity
+uniform float u_softMul;      // light.ts castShadowSoftTrim: 0.8 .. 1.2
 uniform float u_edgeK;        // Edge shadow strength (finish.edgeOcclusion * capture trim * opacity); 0 after the first slot
 uniform sampler2D u_albedo;  // piece albedo (mipmapped): colour of the light passing through it
 uniform vec4 u_imgMap;        // texel -> albedo uv
@@ -59,6 +59,7 @@ uniform float u_covPad;       // empty border (texels) around the piece rect in 
 uniform float u_maxLod;       // keeps mip blocks inside the empty border
 ${edgeOcclusionGlsl()}
 ${edgeOcclusionTintGlsl()}
+#define BOUNCE_K 0.6              // share of the light in the crevice that has bounced off the sheet beside it
 vec2 covUv(vec2 t) { return (t + u_covPad) / (u_texSize + 2.0 * u_covPad); }
 float covTap(vec2 t, float lod) {
   vec2 uv = covUv(t);
@@ -120,7 +121,7 @@ void main() {
   float lift = u_liftMm > 0.0 ? liftAt(v_canvas + d * dh) * u_liftMm : 0.0;
   float dh2 = dh + lift;
   vec2 q = v_canvas + d * dh2;
-  float pen = (0.12 + dh2 * u_sPar[0].x * u_softMul) * u_pxPerMm;
+  float pen = (0.04 + dh2 * u_sPar[0].x * u_softMul) * u_pxPerMm;
   float s = u_strength > 0.0 ? covAt(q, pen) * clipFade(q, pen) : 0.0;   // (strength 0: only the edge shadow draws)
   vec3 Tq = vec3(0.0);                                   // light through the caster (translucent sheets)
   if (u_Tw > 0.005 && s > 0.002) {
@@ -139,7 +140,7 @@ void main() {
   if (u_edgeK > 0.0) {
     float eoH = dh2;                                      // step height, lift included
     vec2 eoTau = d / u_pxPerMm;                           // the key's horizontal reach per mm of height (0 overhead)
-    float eoShift = eoShiftMm(eoH, eoSoft(u_sPar[0].x), length(eoTau));
+    float eoShift = eoShiftMm(eoH, eoSoft(u_sPar[0].y), length(eoTau));
     float eoC = covAt(v_canvas + eoDir(eoTau) * (eoShift * u_pxPerMm), eoR(eoH) * u_pxPerMm);
     // omnidirectional floor (owner 20 Dec): the same ring with the centre ON the pixel (symmetric on every side, also the lit one)
     float eoC0 = covAt(v_canvas, eoR(eoH) * u_pxPerMm);
@@ -154,12 +155,22 @@ void main() {
     s *= 1.0 - own; ao *= 1.0 - own;
   }
   ao *= 1.0 - u_Tw;                                  // ambient light passes through a translucent sheet
-  // long shadows get filled in by ambient / bounce light
-  vec3 rem = u_sTint[0] * (s * u_strength * mix(1.0, 0.62, 1.0 - exp(-dh2 / 14.0)));
+  // under a high sheet, light bounced around the room fills the shadow in: by the ambient share of this light, not by a constant
+  float fill = 0.5 * (1.0 - dot(u_sTint[0], vec3(0.2126, 0.7152, 0.0722))) * (1.0 - exp(-dh2 / 14.0));
+  vec3 rem = u_sTint[0] * (s * u_strength * (1.0 - fill));
   // the cast shadow removes direct light, the edge shadow only the ambient share (1 - sTint): nothing is counted twice
   // the receiver's colour tints the ring (saturation-limited, exactly 1 on neutral paper); only the ambient term, never the cast shadow
   vec3 aoT = vec3(ao);
   if (u_tintOn > 0.5 && ao > 0.0) aoT *= eoTint(texture(u_below, gl_FragCoord.xy / u_targetSize).rgb);
+  // colour bounce (R-07): next to a coloured sheet the light that still reaches the ring has bounced off that sheet, so the ring
+  // turns to its colour. Luminance is kept: the ring is as dark as before. (LOD about the ring's radius.)
+  if (ao > 0.0) {
+    // (squared: near enough to linear light for a tint, and shorter to compile)
+    vec2 tb = (u_toTex * vec3(v_canvas, 1.0)).xy;
+    vec3 rc = textureLod(u_albedo, (tb - u_imgMap.xy) * u_imgMap.zw, log2(1.0 + eoR(dh2) * u_pxPerMm / u_pieceScale)).rgb;
+    rc *= rc;
+    aoT *= 1.0 - BOUNCE_K * (rc - dot(rc, vec3(0.2126, 0.7152, 0.0722)));
+  }
   vec3 f = vec3(1.0) - rem * (1.0 - Tq) - (vec3(1.0) - u_sTint[0]) * aoT;
   f = clamp(f, 0.0, 1.0);
   if (min(f.r, min(f.g, f.b)) > 0.999) discard;

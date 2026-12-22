@@ -48,7 +48,7 @@ export function createProject(opts: { name?: string; styleId?: string; presetId?
   const style = getStyle(opts.styleId ?? DEFAULT_STYLE_ID);
   const now = Date.now();
   const background: Background = {
-    paper: { type: 'cardstock', tint: null, printMode: 'none', halftoneLpi: 85, wrinkle: 0, aging: 0 },
+    paper: { type: 'cardstock', tint: null, printMode: 'none', halftoneLpi: 150, wrinkle: 0, aging: 0 },
     color: '#f4efe2',
     imageAssetId: null,
     edge: 'clean',
