@@ -5,7 +5,8 @@
  * directly.
  *
  *  - `level="all"`: a section that is not shown in Simple at all. Its children never mount (so nothing in it is in the Tab
- *    order) and the panel footnote names it.
+ *    order) and the panel footnote names it. The name is a link: it opens the section in its own place for this session
+ *    (a peek, like a chip), and the section then ends in a "Hide Height" button.
  *  - `level="simple"`: shown. At Simple, hidden `more` Settings are counted into a chip drawn at the foot of the scope
  *    (`chip="auto"`; `"manual"` lets a dialog place `<MoreSettings/>` itself; `"none"` is the quiet scope of a list row).
  *    The chip appears only when it hides at least two Settings (A10): with one hidden `more` Setting the row is shown instead.
@@ -14,9 +15,9 @@
  *    fails it).
  *  - `peeked` (the chip is open) is session-only state of the level store; it is cleared whenever the level changes.
  *
- * ROLLOUT SAFETY: `level` and `id` are optional for now. A scope with no `level` is INERT: it renders only its children (no
- * markup, no chip) and every Setting inside shows, so nothing hides before a surface has been swept. It is noted once
- * (warn.ts).
+ * `level` and `id` are required (every surface is declared: levelCoverage.test.tsx fails otherwise). Should one be missing at
+ * run time all the same, the scope is INERT: it renders only its children (no markup, no chip) and every Setting inside shows,
+ * so a mistake shows too much and never hides anything. It is noted once (warn.ts).
  */
 import { useContext, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { isSectionShown, type SectionLevel } from './levels';
@@ -28,12 +29,12 @@ import { warnMissingDeclaration } from './warn';
 import './level.css';
 
 export interface LevelScopeProps {
-  /** ROLLOUT-OPTIONAL: the scope id (`props:paper`, `render:mood`, `dialog:generate`). Default: the title. */
-  id?: string;
+  /** The scope id (`props:paper`, `render:mood`, `dialog:generate`): unique, it never changes. */
+  id: string;
   /** Plain words, used in the chip's accessible name ("Show 3 more settings in Paper") and the panel footnote. */
   title: string;
-  /** ROLLOUT-OPTIONAL: `simple` (shown) or `all` (not shown in Simple). A scope without one is inert. */
-  level?: SectionLevel;
+  /** `simple` (shown) or `all` (not shown in Simple). */
+  level: SectionLevel;
   /** What the chip counts, as a plural: 'settings' (default), 'tools', 'options'. */
   noun?: string;
   /** A short plain list shown muted under the chip's count and in its tooltip (for dialogs): "shape, quality, how many". */
@@ -72,10 +73,11 @@ function ActiveScope(p: LevelScopeProps & { id: string; level: SectionLevel }) {
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
 
   const simpleUi = ui === 'simple';
-  const sectionHidden = !isSectionShown(p.level, ui);
+  const peeked = peekedIds.has(p.id);
+  const sectionHidden = !isSectionShown(p.level, ui, peeked);
+  const opened = simpleUi && p.level === 'all' && peeked;
   const chip = p.chip ?? 'auto';
   const noun = p.noun ?? 'settings';
-  const peeked = peekedIds.has(p.id);
   // at All the Settings have already dropped out of the store; do not wait for that to show in the numbers
   const summary = simpleUi && !sectionHidden ? snap : EMPTY_SUMMARY;
   const shape = simpleUi && !sectionHidden ? scopeShape(summary, chip) : NO_SHAPE;
@@ -85,14 +87,15 @@ function ActiveScope(p: LevelScopeProps & { id: string; level: SectionLevel }) {
   }
 
   // tell the panel root what is hidden here (footnote)
+  const sectionAll = p.level === 'all';
   const sectionChanged = !!p.sectionChanged;
   const settingsHidden = simpleUi && !sectionHidden && !frameHidden && (summary.hiddenAll > 0 || (chip === 'none' && summary.hiddenMore > 0));
   const reportSection = simpleUi && (sectionHidden || frameHidden);
   useLayoutEffect(() => {
     if (!root) return;
     if (!simpleUi) root.report(p.id, null);
-    else root.report(p.id, { title: p.title, sectionHidden: reportSection, sectionChanged, settingsHidden });
-  }, [root, p.id, p.title, simpleUi, reportSection, sectionChanged, settingsHidden]);
+    else root.report(p.id, { title: p.title, sectionHidden: reportSection, sectionChanged, settingsHidden, opens: sectionAll });
+  }, [root, p.id, p.title, simpleUi, reportSection, sectionChanged, settingsHidden, sectionAll]);
   useLayoutEffect(
     () => () => {
       root?.report(p.id, null);
@@ -100,10 +103,10 @@ function ActiveScope(p: LevelScopeProps & { id: string; level: SectionLevel }) {
     [root, p.id],
   );
 
-  const settingScope = useMemo<SettingScope>(() => ({ id: p.id, inert: false, level: ui, peeked, lone: summary.lone, store }), [p.id, ui, peeked, summary.lone, store]);
+  const settingScope = useMemo<SettingScope>(() => ({ id: p.id, inert: false, level: ui, peeked, lone: summary.lone, noChip: chip === 'none', sectionAll, store }), [p.id, ui, peeked, summary.lone, chip, sectionAll, store]);
   const info = useMemo<ScopeInfo>(
-    () => ({ id: p.id, title: p.title, inert: false, declared: p.level, level: ui, noun, contains: p.contains, recap: p.recap, chip, sectionChanged, peeked, summary, showChip, chipOnly, frameHidden }),
-    [p.id, p.title, p.level, ui, noun, p.contains, p.recap, chip, sectionChanged, peeked, summary, showChip, chipOnly, frameHidden],
+    () => ({ id: p.id, title: p.title, inert: false, declared: p.level, level: ui, noun, contains: p.contains, recap: p.recap, chip, sectionChanged, peeked, opened, summary, showChip, chipOnly, frameHidden }),
+    [p.id, p.title, p.level, ui, noun, p.contains, p.recap, chip, sectionChanged, peeked, opened, summary, showChip, chipOnly, frameHidden],
   );
 
   if (sectionHidden) return null;
@@ -113,7 +116,7 @@ function ActiveScope(p: LevelScopeProps & { id: string; level: SectionLevel }) {
         {chip === 'auto' ? (
           <>
             {p.children}
-            {showChip ? <MoreSettings /> : null}
+            {showChip || opened ? <MoreSettings /> : null}
           </>
         ) : (
           p.children

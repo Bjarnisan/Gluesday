@@ -141,9 +141,8 @@ export function PhotoColourSection(props: { project: Project; layer: ImageLayer 
           </div>
         </Setting>
       )}
-      <Setting level="simple">
-        <p className="pp-desc pc-medium">{describeCondition(conditionFor(look.paper.type, look.paper.printMode), paperName)}</p>
-      </Setting>
+      {/* a line of text, not a control: it is no Setting, so it does not count towards the Simple ceiling */}
+      <p className="pp-desc pc-medium">{describeCondition(conditionFor(look.paper.type, look.paper.printMode), paperName)}</p>
     </Section>
   );
 }

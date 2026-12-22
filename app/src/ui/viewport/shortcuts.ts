@@ -9,6 +9,7 @@
 import { continueLastStep, useStore, type ToolId } from '../../state/store';
 import type { Layer } from '../../model/types';
 import { groupIndex, selectionUnits } from '../../model/groups';
+import { fromHand, keepInHand } from '../../desk/session';
 import { copyPicked, groupSelection, pasteClipboard, putInGroupAbove, takeOutOfGroup, ungroupSelection, type Clipboard } from '../../state/groupOps';
 import { cloneLayer, copyStatus, deleteSelection, duplicateSelection, exactDuplicateSelection, nudgeSelection, restackSelection } from '../panels/layerOps';
 import { requestTextFocus, useToolPrefs } from '../panels/toolPrefs';
@@ -295,7 +296,7 @@ export function installShortcuts(h: ShortcutHooks): () => void {
  * partly copied group pastes as loose pieces). A cut deletes with the delete rules (locked pieces stay) in one step.
  */
 export function copySelection(cut = false): void {
-  const r = copyPicked(cut);
+  const r = keepInHand(cut, () => copyPicked(cut)); // (cut pieces stay in the hand: no scraps on the desk)
   if (r.clipboard) clipboard = r.clipboard;
 }
 
@@ -325,8 +326,9 @@ export function pastePieces(at?: [number, number], exact = false): void {
   if (!clipboard || !clipboard.layers.length) return;
   // (whole groups come back as new groups, "X copy"; the copies get fresh ids and seeds from `cloneLayer`, outside the recipe;
   // imperfect copies unless `exact`: Ctrl+Shift+V, CUT-109)
-  const r = pasteClipboard(
-    clipboard,
+  const held = clipboard;
+  const r = fromHand(() => pasteClipboard(
+    held,
     (l) => cloneLayer(s.project, l, at ? 0 : 6, exact ? 'exact' : 'imperfect'),
     at
       ? (copies) => {
@@ -336,7 +338,7 @@ export function pastePieces(at?: [number, number], exact = false): void {
           return copies.map((l) => ({ ...l, transform: { ...l.transform, x: l.transform.x + at[0] - cx, y: l.transform.y + at[1] - cy } }) as Layer);
         }
       : undefined,
-  );
+  ));
   // the next paste lands a bit further along
   if (r.clipboard) clipboard = r.clipboard;
   if (exact && r.pasted.length) continueLastStep('Paste exact copy', `paste-exact:${r.pasted.join(',')}`);

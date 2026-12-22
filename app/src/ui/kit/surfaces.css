@@ -1,0 +1,246 @@
+/*
+ * The kit's paper on parts of the app that draw their own markup: layer rows, toasts, the status bar, texts on the desk. Nothing here
+ * changes a layout that matters or a hit area; every rule carries one class more than the file it dresses, so it wins in any load order.
+ */
+
+/* ------------------------------------------------------------------ layer rows: paper slips (UI-12). The row is its own paper: it does not
+   move, only its shadow does. Hard shadows only, no blur: a long list must scroll freely (docs/LAYER_GROUPS.md) */
+.pk-panel .lp-row {
+  --slip: var(--pk-slip, var(--ui-chip));
+  --pk-edge: color-mix(in srgb, var(--slip) var(--pk-edge-mix), var(--pk-edge-tone));
+  --ui-ink: var(--ui-chip-ink);
+  --ui-ink-soft: color-mix(in srgb, var(--ui-chip-ink) 76%, var(--slip));
+  color: var(--ui-chip-ink);
+  background: var(--slip);
+  corner-shape: bevel;
+  border-radius: 46% 1.5px 40% 2px / 1.6px 42% 1.4px 50%;
+  box-shadow: 1px 1.5px 0 var(--pk-edge), 1px 2.5px 0 rgb(var(--pk-cast) / 0.2);
+  transition: box-shadow var(--pk-hover-out) ease-out;
+}
+.pk-panel .lp-row:nth-child(3n + 2) {
+  border-radius: 1.6px 38% 2px 44% / 44% 1.4px 36% 1.8px;
+}
+.pk-panel .lp-row:nth-child(3n) {
+  border-radius: 32% 1.4px 1.8px 36% / 1.4px 48% 40% 1.7px;
+}
+.pk-panel .lp-row:hover {
+  background: color-mix(in srgb, var(--slip) 86%, #fff);
+  box-shadow: 1px 1.5px 0 var(--pk-edge), 2px 4px 0 rgb(var(--pk-cast) / 0.24);
+  transition-duration: var(--pk-hover-in);
+}
+/* a group's pieces: the same slips, a shade darker, on the group's sheet */
+.pk-panel .lp-row.is-child {
+  --slip: color-mix(in srgb, var(--pk-slip, var(--ui-chip)) 90%, #000);
+}
+.pk-panel .lp-row.is-inside {
+  --slip: color-mix(in srgb, var(--ui-note) 55%, var(--pk-slip-light, #fffdf7));
+}
+/* picked: another paper (the note paper), glued down flat, with its red tab */
+.pk-panel .lp-row.is-selected {
+  --slip: var(--ui-note);
+}
+.pk-panel .lp-row:is(.is-selected, .is-inside) {
+  --ui-ink: var(--ui-note-ink);
+  --ui-ink-soft: color-mix(in srgb, var(--ui-note-ink) 78%, var(--slip));
+  color: var(--ui-note-ink);
+}
+.pk-panel .lp-row.is-selected,
+.pk-panel .lp-row.is-selected:hover {
+  background: var(--slip);
+  box-shadow: 0.5px 1px 0 var(--pk-edge);
+}
+.pk-panel .lp-row.has-pick-inside {
+  box-shadow: inset 3px 0 0 var(--ui-accent), 1px 1.5px 0 var(--pk-edge), 1px 2.5px 0 rgb(var(--pk-cast) / 0.2);
+}
+.pk-panel .lp-row.drop-into {
+  background: color-mix(in srgb, var(--ui-accent) 14%, var(--slip));
+}
+.pk-panel .lp-row:focus-visible {
+  outline: 2px dashed var(--ui-focus);
+  outline-offset: -3px;
+  box-shadow: inset 0 0 0 4px var(--pk-halo), 1px 1.5px 0 var(--pk-edge);
+}
+/* the hold label (Glued, Taped, Foam) is a scrap of the row's own paper, a shade darker, so its ink reads on every slip */
+.pk-panel .lp-row :is(.lp-hold-glued, .lp-hold-taped, .lp-hold-foam) {
+  background: color-mix(in srgb, var(--slip) 90%, var(--ui-ink));
+  box-shadow: 0.5px 1px 0 var(--pk-edge);
+}
+/* the eye and lock buttons keep their see-through hit area (their ::after), so they wear no tick */
+.lp-row .lp-cell .pk-iconbtn::after {
+  width: auto;
+  height: auto;
+  -webkit-mask: none;
+  mask: none;
+}
+.lp-row .lp-cell-caret .pk-iconbtn:not(:hover)::before {
+  background: none;
+  box-shadow: none;
+}
+.lp-row .lp-cell .pk-iconbtn:focus-visible {
+  box-shadow: none;
+}
+
+/* ------------------------------------------------------------------ toasts peel off (UI-15). They are stuck on by their left edge: the free
+   edge comes up towards you and the label goes with it. Never a crumple: that is how deleting looks. Transform and opacity only */
+.pp-toasts .pp-toast {
+  transform-origin: 0 60%;
+}
+.pp-toasts .pp-toast[data-state='closing'] {
+  animation: pk-peel-off var(--pk-motion-out) ease-in both;
+}
+@keyframes pk-peel-off {
+  35% {
+    opacity: 1;
+    transform: perspective(480px) rotate(calc(var(--r, 0deg) - 1.5deg)) rotateY(-26deg);
+  }
+  to {
+    opacity: 0;
+    transform: perspective(480px) translate(-6px, -14px) rotate(calc(var(--r, 0deg) - 5deg)) rotateY(-78deg);
+  }
+}
+
+/* ------------------------------------------------------------------ status bar: words on paper slips (UI-10), the chips as kit paper */
+.pk-statusbar :is(.pk-status-text, .pk-status-count, .pk-status-mode),
+.lv-footnote .lv-footnote-text,
+.pp-lib-main .pp-lib-empty {
+  --slip: var(--ui-chip);
+  --pk-edge: color-mix(in srgb, var(--slip) var(--pk-edge-mix), var(--pk-edge-tone));
+  color: var(--ui-chip-ink);
+  background: var(--slip);
+  border-radius: 40% 1.2px 44% 1.5px / 1.4px 44% 1.2px 40%;
+  corner-shape: bevel;
+  box-shadow: 0.7px 1px 0 var(--pk-edge), 0 1.5px 1.5px rgb(var(--pk-cast) / 0.3);
+}
+/* (the paper takes its room from the gaps, not from the words: the bar is tight at 1024 px) */
+.pk-statusbar :is(.pk-status-text, .pk-status-count) {
+  margin-inline: -4px -3px;
+  padding: 1px 6px 2px;
+}
+/* dry fit: nothing is stuck, so its slip is only pencilled in; gluing stays the loud sticker it is */
+.pk-statusbar .pk-status-mode.pk-mode-dry-fit {
+  box-shadow: none;
+  outline: 1.5px dashed var(--ui-ink-soft);
+  outline-offset: -1.5px;
+}
+.pk-statusbar .pk-status-mode {
+  border: 0;
+}
+.pk-statusbar .pk-status-mode.pk-mode-gluing {
+  --slip: #e3a21a;
+  color: #2b2119;
+}
+.lv-footnote .lv-footnote-text,
+.pp-lib-main .pp-lib-empty {
+  width: fit-content;
+  padding: 5px 11px 6px;
+}
+/* the status chips and the card's name tag: box still, paper moves */
+:is(.pk-statusbar .pk-status-chip, .pk-menubar .pk-projname-tag) {
+  --chip-paper: var(--ui-chip);
+  --pk-edge: color-mix(in srgb, var(--chip-paper) var(--pk-edge-mix), var(--pk-edge-tone));
+  --pk-z: 1.5px;
+  --pk-t: var(--pk-hover-out);
+  filter: none;
+  transform: none;
+}
+.pk-statusbar .pk-status-chip::before {
+  clip-path: none;
+  border-radius: 40% 1.2px 44% 1.5px / 1.4px 44% 1.2px 40%;
+  corner-shape: bevel;
+  box-shadow: 1px 1.5px 0 var(--pk-edge), calc(1px + var(--pk-z) * 0.4) calc(1px + var(--pk-z)) calc(1px + var(--pk-z)) rgb(var(--pk-cast) / 0.32);
+  transform: translateY(calc(0.75px - var(--pk-z) * 0.5));
+  transition: transform var(--pk-t) ease-out, box-shadow var(--pk-t) ease-out;
+}
+.pk-menubar .pk-projname-tag::before {
+  /* (an arrow-shaped tag: one bevelled end instead of a clip-path, so its edge and shadow follow it) */
+  clip-path: none;
+  border-radius: 13px 1px 1px 13px / 50% 1px 1px 50%;
+  corner-shape: bevel;
+  box-shadow: 1px 1.5px 0 var(--pk-edge), calc(1px + var(--pk-z) * 0.4) calc(1px + var(--pk-z)) calc(1px + var(--pk-z)) rgb(var(--pk-cast) / 0.32);
+  transform: translateY(calc(0.75px - var(--pk-z) * 0.5)) rotate(calc(-0.6deg * var(--pk-tilt)));
+  transition: transform var(--pk-t) ease-out, box-shadow var(--pk-t) ease-out;
+}
+:is(.pk-statusbar .pk-status-chip, .pk-menubar .pk-projname-tag):hover {
+  --pk-z: 4px;
+  --pk-t: var(--pk-hover-in);
+}
+:is(.pk-statusbar .pk-status-chip, .pk-menubar .pk-projname-tag):active {
+  --pk-z: 0px;
+  --pk-t: var(--pk-press-in);
+}
+:is(.pk-statusbar .pk-status-chip, .pk-menubar .pk-projname-tag):focus-visible {
+  box-shadow: 0 0 0 5px var(--pk-halo);
+  z-index: 3;
+}
+
+/* the key letters on the tools are written on note paper, so they take its ink (on Midnight the sheet ink is as light as the note) */
+.toolbar .tb-key {
+  color: var(--ui-note-ink);
+}
+
+/* ------------------------------------------------------------------ kit controls whose own file moved or filtered the box (UI-06) */
+/* a letter's colour chip is the coloured paper itself; while its menu is open the paper is up, the box stays */
+.pk-color-btn.pk-color-btn.pp-letter-chip {
+  --chip-paper: var(--swatch);
+}
+.pk-color-btn.pk-color-btn.pp-letter-chip::before {
+  background-image: var(--chip-light);
+  box-shadow:
+    1px 1.5px 0 var(--pk-edge),
+    calc(1px + var(--pk-z) * 0.4) calc(1px + var(--pk-z)) calc(1.5px + var(--pk-z)) rgb(var(--pk-cast) / 0.34);
+}
+.pk-color.is-open > .pk-color-btn.pp-letter-chip {
+  --pk-z: 5px;
+  transform: none;
+  filter: none;
+}
+/* a scene preset writes its own tick before its name: no second one over the little picture */
+.pk-btn.sc-preset.is-active::after {
+  content: none;
+}
+/* the hold note of the selected piece: a slip with a small paper button on it. Both are one-piece papers: they never move, only their
+   shadow does */
+.pp-hold:is(.pp-hold-glued, .pp-hold-taped, .pp-hold-foam),
+.pp-hold .pp-hold-btn {
+  --pk-edge: color-mix(in srgb, var(--ui-chip) var(--pk-edge-mix), var(--pk-edge-tone));
+  border-color: transparent;
+  border-radius: 40% 1.2px 44% 1.5px / 1.4px 44% 1.2px 40%;
+  corner-shape: bevel;
+  box-shadow: 1px 1.5px 0 var(--pk-edge), 1px 2.5px 1.5px rgb(var(--pk-cast) / 0.32);
+}
+.pp-hold .pp-hold-btn {
+  color: var(--ui-chip-ink);
+  transition: box-shadow var(--pk-hover-out) ease-out;
+}
+.pp-hold .pp-hold-btn:hover {
+  filter: none;
+  box-shadow: 1px 1.5px 0 var(--pk-edge), 2px 5px 4px rgb(var(--pk-cast) / 0.34);
+  transition-duration: var(--pk-hover-in);
+}
+.pp-hold .pp-hold-btn:active {
+  box-shadow: 0.3px 0.5px 0 var(--pk-edge);
+  transition-duration: var(--pk-press-in);
+}
+.pp-hold .pp-hold-btn:focus-visible {
+  outline: 2px dashed var(--ui-focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px var(--pk-halo);
+}
+/* a choice that is not available now: faded, not filtered */
+.pk-chips.sc-seg .pk-chip.pk-chip:is(.is-disabled, [aria-disabled='true']) {
+  --pk-z: 0px;
+  filter: none;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pk-panel .lp-row,
+  .pp-hold .pp-hold-btn,
+  .pk-statusbar .pk-status-chip::before,
+  .pk-menubar .pk-projname-tag::before {
+    transition: none;
+  }
+  .pp-toasts .pp-toast[data-state='closing'] {
+    animation: none;
+  }
+}

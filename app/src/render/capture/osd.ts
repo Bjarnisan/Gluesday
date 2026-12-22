@@ -141,7 +141,7 @@ export function osdText(c: CaptureSettings): OsdText {
   if (!tape) return { play: null, stamp: [] };
   const s = activeStamp(c);
   const stamp = s && s.device !== 'film' ? stampLines(s.stamp, s.device).map((l) => l.slice(0, OSD_MAX_CHARS)) : [];
-  return { play: c.vhs.playOsd ? '> PLAY' : null, stamp };
+  return { play: c.vhs.recOsd ? 'REC' : c.vhs.playOsd ? '> PLAY' : null, stamp };
 }
 
 function blockOf(lines: string[], row: number): OsdBlock | null {
