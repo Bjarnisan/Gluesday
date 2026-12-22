@@ -226,8 +226,10 @@ try {
     await page.waitForSelector('.q-tile');
     await page.locator('.q-tile').first().focus();
     await press('ArrowRight');
+    const under = await page.evaluate(() => { const a = document.activeElement.getBoundingClientRect(); return [...document.querySelectorAll('.q-tile')].find((t) => { const b = t.getBoundingClientRect(); return b.top > a.bottom - 6 && Math.abs(b.left - a.left) < 5; })?.textContent; });
     await press('ArrowDown');
-    check(await now() === 'Get well', `arrow keys walk over the tiles as they lie (${await now()})`);
+    check(!!under && await now() === under, `arrow keys walk over the tiles as they lie (${await now()})`);
+    await page.getByRole('button', { name: 'Get well' }).focus();
     await shot(page, 'k1-tiles');
     await press('Enter');
     await ready(page);

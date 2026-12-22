@@ -365,7 +365,7 @@ function Words(props: { project: Project; lang: GreetingLang; setLang: (l: Greet
   return (
     <div className="q-field">
       <label htmlFor="q-words">{T.words}</label>
-      <textarea id="q-words" ref={props.ref} rows={Math.min(5, value.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 40)), 0))} value={value} maxLength={MOST_LETTERS} aria-describedby="q-words-hint" spellCheck={false}
+      <textarea id="q-words" ref={props.ref} rows={Math.min(3, value.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 40)), 0))} value={value} maxLength={MOST_LETTERS} aria-describedby="q-words-hint" spellCheck={false}
         onChange={(e) => type(e.target.value)} onBlur={commit} />
       <div className="q-hint">
         <span id="q-words-hint" role="status">{hint}</span>
