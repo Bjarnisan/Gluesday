@@ -406,17 +406,19 @@ export function poseBook(b: Book, pose: Pose, key: string, turn?: Turn): Posed {
     const src = b.pages[s.page].sheets[0];
     sheets.push({ ...src, id: s.id, ...keep(s.page, s.mesh, (_x, _y, z) => z), materialVersion: `${src.materialVersion}|${s.id}`, material: { ...src.material, thicknessMm: t } });
   }
+  // Page by page. "Draw it after this many sheets" (foam pads, ink) counts the sheets of the page it came from: each
+  // page's count is moved to where its sheets stand in the one list.
+  const inks: Scene3D['inks'] = [];
   for (const page of ['inside-right', 'inside-left', 'front', 'back'] as PageId[]) {
     const s = b.pages[page];
+    const before = sheets.length;
+    const after = (n: number) => (n <= 1 ? LEAVES : before + n - 1);
     const lift = (x: number, y: number, z: number) => z - t - b.bow(x, y);
     for (const sheet of s.sheets.slice(1)) sheets.push({ ...sheet, ...keep(page, sheet.mesh, lift) });
-    for (const solid of s.solids) solids.push({ ...solid, ...keep(page, solid.mesh, lift), above: undefined });
+    for (const solid of s.solids) solids.push({ ...solid, ...keep(page, solid.mesh, lift), above: solid.above === undefined ? undefined : after(solid.above) });
+    // drawing and handwriting: on this page's own leaf
+    for (const q of s.inks ?? []) inks.push({ ...q, sheet: q.sheet === 'card' ? LEAF_OF[page] : q.sheet, above: after(q.above) });
   }
-
-  // drawing and handwriting of every page, each on its own leaf
-  const inks = (['inside-right', 'inside-left', 'front', 'back'] as PageId[]).flatMap((page) =>
-    (b.pages[page].inks ?? []).map((q) => ({ ...q, sheet: q.sheet === 'card' ? LEAF_OF[page] : q.sheet })),
-  );
 
   // standing or turned over, the card rests on the table; then it may be turned to the lamp
   let low = Infinity;
