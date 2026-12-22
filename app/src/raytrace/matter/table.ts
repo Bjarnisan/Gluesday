@@ -41,12 +41,15 @@ export interface ClearMatter {
   crepe: number;
 }
 export type PaperId = 'woolly' | 'plain' | 'card' | 'cotton' | 'pulp' | 'coated';
-export type ClearId = 'glue-dry' | 'glue-wet' | 'glue-hot' | 'tape-clear' | 'tape-masking' | 'tape-washi' | 'ink-felt' | 'ink-wax' | 'glitter' | 'glue-glitter';
+export type ClearId = 'glue-dry' | 'glue-smear' | 'glue-wet' | 'glue-hot' | 'tape-clear' | 'tape-masking' | 'tape-washi' | 'ink-felt' | 'ink-wax' | 'glitter' | 'glue-glitter';
 export type MatterId = PaperId | ClearId;
 
 export const CLEAR: Record<ClearId, ClearMatter> = {
   /** White glue dried: clear, with a trace of milk where it is thick. */
   'glue-dry': { kind: 'clear', ior: 1.47, eat: [0.01, 0.018, 0.045], milk: 0.012, rough: 0.03, touch: 1, relief: 0, spread: 0, thick: 0, crepe: 0 },
+  /** The same brushed out thin: a smooth film that lets a little of the fibres through (rough), on card that drank the water and went
+   *  wavy (relief: slope of its waves). It is seen by its sheen, and by the wetted card below, which is a little darker. */
+  'glue-smear': { kind: 'clear', ior: 1.47, eat: [0.01, 0.014, 0.025], milk: 0.012, rough: 0.1, touch: 0.25, relief: 0.05, spread: 0, thick: 0, crepe: 0 },
   'glue-wet': { kind: 'clear', ior: 1.4, eat: [0.005, 0.006, 0.01], milk: 14, rough: 0.03, touch: 1, relief: 0, spread: 0, thick: 0, crepe: 0 },
   'glue-hot': { kind: 'clear', ior: 1.49, eat: [0.012, 0.03, 0.09], milk: 0.025, rough: 0.05, touch: 0.85, relief: 0, spread: 0.03, thick: 0, crepe: 0 },
   'tape-clear': { kind: 'film', ior: 1.49, eat: [0.1, 0.15, 0.5], milk: 0, rough: 0.035, touch: 0.6, relief: 1, spread: 0, thick: 0.05, crepe: 0 },
@@ -64,7 +67,7 @@ const isClear = (m: MatterId): m is ClearId => m in CLEAR;
 /** Of a layer of tape. Duct and electrical tape: only their surface is known. */
 export const tapeMatter = (tape: string | undefined): ClearId | undefined => (tape === 'clear' || tape === 'masking' || tape === 'washi' ? `tape-${tape}` : undefined);
 /** Of a body of glue (three/scene3d/glueMesh.ts GlueMesh.look). */
-export const glueMatter = (look: string): ClearId | undefined => (look === 'pva' ? 'glue-dry' : look === 'milk' ? 'glue-wet' : look === 'hot' ? 'glue-hot' : look === 'glitter' ? 'glue-glitter' : undefined);
+export const glueMatter = (look: string, brushed = false): ClearId | undefined => (look === 'pva' ? (brushed ? 'glue-smear' : 'glue-dry') : look === 'milk' ? 'glue-wet' : look === 'hot' ? 'glue-hot' : look === 'glitter' ? 'glue-glitter' : undefined);
 
 export const MATTER: Record<PaperId, PaperMatter> = {
   /** Construction paper: long, barely pressed, unevenly dyed groundwood. */

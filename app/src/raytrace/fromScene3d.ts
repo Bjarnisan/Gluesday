@@ -10,7 +10,7 @@ import { isGlueMesh, type GlueMesh } from '../three/scene3d/glueMesh';
 import { hardSkin, isSoft, softSkin } from './craft';
 import { flakeSkin, inkFilm, paintedTriangles, type RtFilm } from './films';
 import { paleFibres, sheetMaterials } from './materials';
-import { DRIED, WET, domed } from './matter/bead';
+import { DRIED, WET, brushedOut, domed } from './matter/bead';
 import { glueMatter, tapeMatter } from './matter/table';
 import type { Quality } from './quality';
 import { finish } from '../util/steps';
@@ -119,7 +119,7 @@ function* edgeOf(s: Sheet3D): Generator<void, EdgeBody> {
 /** A loose fibre: so thin that a ray must not start far inside it. */
 const FIBRE_MM = 0.012;
 
-/** Glue rougher than this was brushed out and dried dull: it must not get the glossy, clear look of a bead (matter). */
+/** Glue rougher than this was brushed out and dried dull: a film, not the glossy body of a bead. */
 const DULL_GLUE = 0.5;
 
 /** What of glue differs from any other solid. */
@@ -289,11 +289,11 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     }
     const glue = isGlueMesh(s.mesh) ? s.mesh : null;
     const base = { transmit: 0, thicknessMm: 0.3, tooth: 0, roughness: glue ? s.roughness ** 2 : Math.max(0.05, s.roughness), f0: ((s.ior - 1) / (s.ior + 1)) ** 2 };
-    materials.push({ ...base, color: v3(s.color), opacity: s.opacity, ...(glue && { ...glueMaterial(glue, v3(s.color), s.opacity, s.roughness), matter: s.roughness > DULL_GLUE ? undefined : glueMatter(glue.look) }) });
+    materials.push({ ...base, color: v3(s.color), opacity: s.opacity, ...(glue && { ...glueMaterial(glue, v3(s.color), s.opacity, s.roughness), matter: glueMatter(glue.look, s.roughness > DULL_GLUE) }) });
     // (what a point of glue needs to know: glueUvs)
     const body: RtMesh = { positions: down(s.mesh.position), normals: down(s.mesh.normal), uvs: glue ? glueUvs(glue) : undefined, indices: s.mesh.index, material: materials.length - 1 };
     const is = photo && glue ? materials[body.material].matter : undefined;
-    const bead = is === 'glue-dry' || is === 'glue-wet' || is === 'glue-glitter' ? domed(body, glue!.topCount, is === 'glue-dry' ? DRIED : WET) : body;
+    const bead = is === 'glue-dry' || is === 'glue-wet' || is === 'glue-glitter' ? domed(body, glue!.topCount, is === 'glue-dry' ? DRIED : WET) : is === 'glue-smear' ? brushedOut(body, glue!.topCount) : body;
     // (the uv of glitter glue has no thickness to raise)
     out.push(is === 'glue-glitter' ? { ...bead, uvs: body.uvs } : bead);
   }

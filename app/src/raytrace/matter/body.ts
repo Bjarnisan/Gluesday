@@ -280,7 +280,7 @@ export const BODY_STEP = /* wgsl */ `
             // out of the skin of what lies on it
             let beside = vec3f((e.p - over.p).xy, 0.0); up = over.p + select(vec3f(0.0), beside, length(beside) < 3.0);
             // (clear glue does not shade its bed: that lies flat below and gets its light through it. Tape scatters, and does)
-            fibreH = 1.0; s.n = select(e.ng, over.n, over.film); s.nd = s.n;
+            fibreH = 1.0; s.n = select(e.ng, over.n, over.film); if (cockled > 0.0 && !over.film) { s.n = normalize(s.n - vec3f(cockled * cockle(e.p.xy), 0.0)); } s.nd = s.n;
           }
         }
       }

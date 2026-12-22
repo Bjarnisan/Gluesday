@@ -18,6 +18,60 @@ export const DRIED: Bulge = { rim: 0.75, highest: 0.9, keep: 0.7 };
 export const WET: Bulge = { rim: 0.8, highest: 1.2, keep: 0.4 };
 const ROUNDS = 220;
 
+/** Dried rim of glue that was brushed out: how far in it lies and how wide it is (mm), how steep its flanks are at most, and how much of the
+ * slope of the app's map stays: that ends like a bead, far too steep for a film. */
+const RIM = { at: 0.45, wide: 0.26, slope: 0.5, keep: 0.5 };
+/**
+ * Glue brushed out thin. It dries from the edge inwards and draws glue there: a low rim runs along the outline. The app's map says how far
+ * the outline is only for the first quarter of a mm; here it is measured on the mesh, and is in uv.y after this.
+ */
+export function brushedOut(mesh: RtMesh, top: number): RtMesh {
+  const { positions: P, normals: N, indices: I } = mesh, n = P.length / 3;
+  const near: Set<number>[] = Array.from({ length: n }, () => new Set()), uses = new Map<number, number>();
+  for (let t = 0; t < top; t += 3)
+    for (let c = 0; c < 3; c++) {
+      const a = I[t + c], b = I[t + ((c + 1) % 3)], key = Math.min(a, b) * n + Math.max(a, b);
+      near[a].add(b), near[b].add(a), uses.set(key, (uses.get(key) ?? 0) + 1);
+    }
+  const rim: number[] = [];
+  for (const [key, k] of uses) if (k < 2) rim.push(Math.floor(key / n), key % n);
+  if (!rim.length) return mesh;
+  // each point keeps the nearest point of the outline that a neighbour knows of
+  const from = new Int32Array(n).fill(-1), d = new Float32Array(n).fill(Infinity);
+  for (const i of rim) (from[i] = i), (d[i] = 0);
+  for (let line = [...new Set(rim)]; line.length; ) {
+    const next = new Set<number>();
+    for (const i of line)
+      for (const j of near[i]) {
+        const r = from[i], q = Math.hypot(P[3 * j] - P[3 * r], P[3 * j + 1] - P[3 * r + 1]);
+        if (q < d[j] - 1e-6) (d[j] = q), (from[j] = r), next.add(j);
+      }
+    line = [...next];
+  }
+  for (let r = 0; r < 3; r++) {
+    const was = d.slice();
+    for (let i = 0; i < n; i++) if (d[i] > 0 && d[i] < Infinity) { let s = 0; for (const j of near[i]) s += was[j]; d[i] = 0.5 * was[i] + (0.5 * s) / near[i].size; }
+  }
+  const grad = new Float32Array(2 * n), share = new Float32Array(n);
+  for (let t = 0; t < top; t += 3) {
+    const [a, b, c] = [I[t], I[t + 1], I[t + 2]];
+    const x1 = P[3 * b] - P[3 * a], y1 = P[3 * b + 1] - P[3 * a + 1], x2 = P[3 * c] - P[3 * a], y2 = P[3 * c + 1] - P[3 * a + 1], det = x1 * y2 - x2 * y1;
+    if (Math.abs(det) < 1e-7) continue;
+    const u1 = d[b] - d[a], u2 = d[c] - d[a], w = Math.abs(det), gx = (u1 * y2 - u2 * y1) / det, gy = (u2 * x1 - u1 * x2) / det;
+    for (const i of [a, b, c]) (grad[2 * i] += gx * w), (grad[2 * i + 1] += gy * w), (share[i] += w);
+  }
+  const normals = N.slice(), uvs = mesh.uvs!.slice();
+  for (let i = 0; i < n; i++) {
+    if (!share[i]) continue;
+    const y = (d[i] - RIM.at) / RIM.wide, e = Math.exp(-y * y), g = (-2.33 * RIM.slope * y * e) / share[i]; // (2.33: y e^-y² is 0.43 at most)
+    const z = Math.max(0.05, N[3 * i + 2]), sx = (-RIM.keep * N[3 * i]) / z + g * grad[2 * i], sy = (-RIM.keep * N[3 * i + 1]) / z + g * grad[2 * i + 1], l = 1 / Math.hypot(sx, sy, 1);
+    normals.set([-sx * l, -sy * l, l], 3 * i);
+    uvs[2 * i] += 1.17 * RIM.slope * RIM.wide * e;
+    uvs[2 * i + 1] = d[i];
+  }
+  return { ...mesh, normals, uvs };
+}
+
 /** `top`: indices of the part seen from above, first in the mesh. uv = thickness mm, distance to the outline mm. */
 export function domed(mesh: RtMesh, top: number, { rim: slope, highest, keep }: Bulge): RtMesh {
   const { positions: P, normals: N, indices: I } = mesh, n = P.length / 3, uv = mesh.uvs!;
