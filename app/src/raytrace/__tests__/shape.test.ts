@@ -11,6 +11,7 @@ import { edgeBody } from '../shape/edges';
 import { heightsOf } from '../shape/film';
 import { edgeLookOf } from '../shape/look';
 import { LIFE } from '../shape/life';
+import { cardOutline, wearOf } from '../shape/outline';
 import { cardSheet } from '../../sheet/card';
 
 let E: typeof import('../../engine/Engine');
@@ -120,13 +121,46 @@ describe('the bodies of a final picture', { timeout: 90000 }, () => {
       const sc = of(skill), s = cardSheet({ ...p })!.sheet, g = sc.sheets[0].mesh.groups[0], v = sc.sheets[0].mesh.position;
       let off = 0, top = 0;
       for (const k of sc.sheets[0].mesh.index.subarray(g.start, g.start + g.count)) {
-        off = Math.max(off, Math.abs(v[3 * k + 2] - sc.cardThicknessMm - s.height(v[3 * k], -v[3 * k + 1])));
+        // (but for the one bent tip)
+        const x = v[3 * k], y = -v[3 * k + 1];
+        if (Math.min(x, sc.widthMm - x) + Math.min(y, sc.heightMm - y) > 14) off = Math.max(off, Math.abs(v[3 * k + 2] - sc.cardThicknessMm - s.height(x, y)));
         top = Math.max(top, v[3 * k + 2]);
       }
       expect(off).toBeLessThan(0.1);
       tops.push(top);
     }
     expect(tops[1]).toBeLessThan(tops[0]);
+  });
+
+  it('wear the outline of a handled card a little, never outside its size, and not at all in a perfect hand', () => {
+    expect(cardOutline('a', 127, 178, 0)).toHaveLength(4);
+    for (const id of ['a', 'b', 'c', 'd', 'e', 'f']) for (const wear of [0.5, 1, 1.9]) {
+      const r = cardOutline(id, 127, 178, wear);
+      expect(r).toEqual(cardOutline(id, 127, 178, wear));
+      let most = 0;
+      for (const [x, y] of r) {
+        const d = Math.min(x, 127 - x, -y, 178 + y);
+        expect(d).toBeGreaterThanOrEqual(-1e-9);
+        most = Math.max(most, d);
+      }
+      // (a guard: worn, not nibbled)
+      expect(most).toBeGreaterThan(0.03);
+      expect(most).toBeLessThan(0.7);
+    }
+    const p = createProject({ dpi: 100 });
+    p.finish = { ...p.finish, handling: 0.25 };
+    expect(wearOf({ ...p, pieceDefaults: { skill: 0 } })).toBeGreaterThan(wearOf({ ...p, pieceDefaults: { skill: 0.75 } }));
+    expect(wearOf({ ...p, pieceDefaults: { skill: 1 } })).toBe(0);
+  });
+
+  it('lay a piece on a bent card as closely as on a flat one', async () => {
+    const i = await input(0.5), rises: number[] = [];
+    for (const slope of [0, 0.06]) {
+      // (a card that only leans, and paper without a life of its own: what is left is how the piece is laid down)
+      const sc = new SceneBuilder().build(i, { photo: { ...LIFE, piece: () => () => 0, bow: (p, W, H) => ({ ...LIFE.bow(p, W, H), key: `lean${slope}`, z: (x) => slope * x }) } });
+      rises.push(Math.max(...gaps(sc, sc.sheets.find((s) => s.layerId === 'a' && s.kind === 'paper')!, [sc.sheets[0]])));
+    }
+    expect(rises[1]).toBeLessThan(rises[0] + 0.05);
   });
 
   it('glue letters down: each touches the card, no two alike, flatter with skill', async () => {

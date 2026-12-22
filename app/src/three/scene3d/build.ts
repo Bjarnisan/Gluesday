@@ -332,9 +332,9 @@ export class SceneBuilder {
 
   /** Lets the caller go on, and finds the builder as it was left: another card may have been built in between. */
   private *pause(): Generator<void, void> {
-    const { crease, photo, strips } = this;
+    const { crease, photo, strips, bare } = this;
     yield;
-    Object.assign(this, { crease, photo, strips });
+    Object.assign(this, { crease, photo, strips, bare });
   }
 
   /** build() in small parts, for a page that has to answer in between. The same scene. */
@@ -349,7 +349,7 @@ export class SceneBuilder {
     const cardThick = project.background.paper.thicknessMm ?? cardPaper.thicknessMm;
     // (a card that was crumpled: the real creased sheet, and everything on it follows)
     const crease = (this.crease = creaseHeights(project));
-    const lies = opts.photo?.bow(project), photo = (this.photo = opts.photo ? { ...opts.photo, key: `${opts.photo.key}|${lies!.key}` } : null);
+    const lies = opts.photo?.bow(project, W, H), photo = (this.photo = opts.photo ? { ...opts.photo, key: `${opts.photo.key}|${lies!.key}` } : null);
     this.strips = photo ? stripsOf(input, ppm) : [];
     const flat = lies?.z ?? cardBow(project.id, W, H, cardPaper.stiffness);
     const bow = crease ? (x: number, y: number) => flat(x, y) + crease.at(x, -y) : flat;
@@ -366,7 +366,7 @@ export class SceneBuilder {
     }
     if (photo && this.bare?.key !== bareKey) this.bare = { key: bareKey, z: ground.z.slice() };
     const used = new Set<string>();
-    const sheets: Sheet3D[] = [this.cardSheet(input, W, H, cardThick, bow, used)];
+    const sheets: Sheet3D[] = [this.cardSheet(input, W, H, cardThick, bow, used, lies?.outline)];
     yield* this.pause();
     const solids: Solid3D[] = [];
     /** World boxes of what is placed, for "what lies under this piece" in the mesh keys. */
@@ -521,7 +521,15 @@ export class SceneBuilder {
     yield* this.pause();
     const raised = raise >= RAISED_MM;
     // held up on pads it stays as flat as the highest thing under it asks for; glued down it follows
-    const b = drape(support, creased ? CREASED_MM : raised ? 4000 : bendRadiusMm(spec.stiffness), spec.spacing * 0.5);
+    // (photo: glued paper follows the long bend of the card. Laid over the bent card itself, drape() would round every edge down to the lowest
+    // spot under the piece and lift it again too far: thin tips stood half a millimetre up)
+    const bent = this.photo && !this.crease && this.bare ? new Float32Array(support.z.length) : null;
+    if (bent) {
+      const bare = { ...ground, z: this.bare!.z };
+      for (let j = 0; j < support.h; j++) for (let i = 0; i < support.w; i++) bent[j * support.w + i] = sampleGrid(bare, support.x0 + i * support.cell, support.y0 + j * support.cell);
+    }
+    const b = drape(bent ? { ...support, z: support.z.map((z, i) => z - bent[i]) } : support, creased ? CREASED_MM : raised ? 4000 : bendRadiusMm(spec.stiffness), spec.spacing * 0.5);
+    if (bent) for (let i = 0; i < bent.length; i++) b.z[i] += bent[i];
     yield* this.pause();
     // paper is never quite flat: a slow wave, and a hair of air under loosely glued parts
     const wave = raised ? 0.05 : spec.wave + 0.45 * raise;
@@ -580,14 +588,15 @@ export class SceneBuilder {
     return { mesh, top, pads: blocks.length ? prisms(blocks) : null };
   }
 
-  private cardSheet(input: RenderInput, W: number, H: number, thick: number, bow: (x: number, y: number) => number, used: Set<string>): Sheet3D {
+  private cardSheet(input: RenderInput, W: number, H: number, thick: number, bow: (x: number, y: number) => number, used: Set<string>, outline?: Ring): Sheet3D {
     const { project } = input;
     const bg = project.background;
     const paper = getPaperType(bg.paper.type);
     const spec: SheetSpec = {
       id: 'card', layerId: null, kind: 'card', piece: null,
       frame: { sx: 1, sy: 1, a: 1, b: 0, c: 0, d: 1, e: 0, f: 0, mirrored: false },
-      rings: cardRings(project, W, H),
+      // (fire and creases make an outline of their own)
+      rings: outline && !project.burn && !this.crease ? [outline] : cardRings(project, W, H),
       outlineKey: `card|${W}|${H}${this.crease ? '|creased' : ''}${project.burn ? `|${hashSeed(project.burn.data)}` : ''}`,
       spacing: this.crease ? 1.3 : this.photo ? 2 : 6,
       edge: (u, v) => Math.min(u, W - u, -v, H + v),
@@ -826,7 +835,8 @@ export class SceneBuilder {
     const spec: SheetSpec = {
       id: l.id, layerId: l.id, kind: 'tape', piece: null, frame: F, rings: clipped, outlineKey: `tape|${hu}|${hv}|${key}`,
       spacing: this.photo ? 0.3 : 0.8, edge, uvScale: [1, 1], grain: 0, thickness: () => thick,
-      stiffness: this.photo ? 0 : 0.12, wave: 0.02, life: this.photo?.tape(l), over: this.photo ? 3 : 0, waveLength: 14, waveSeed: hashSeed(l.seed, 'warp'), raster: false, bevel: 0,
+      // (creped paper gives along the strip: it bridges a notch in what lies under it and goes down a step in a slope)
+        stiffness: this.photo ? 0.35 : 0.12, wave: 0.02, life: this.photo?.tape(l), over: this.photo ? 3 : 0, waveLength: 14, waveSeed: hashSeed(l.seed, 'warp'), raster: false, bevel: 0,
       decal: { what: 'layer', rect: [0, 0, 1, 1], opacity: l.opacity ?? 1 },
     };
     const b = worldBox(spec);

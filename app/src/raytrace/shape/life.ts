@@ -13,6 +13,7 @@ import { fbm2D } from '../../geometry/noise';
 import { glueCockleFactor } from '../../glue/glueMap';
 import type { PhotoShape } from '../../three/scene3d/photo';
 import { cardSheet } from '../../sheet/card';
+import { bentTip, cardOutline, wearOf } from './outline';
 import { hashSeed, mulberry32 } from '../../util/random';
 
 /** By level: Daycare, Kindergarten, Weekend crafter, Master, God-like. God-like is laid by a perfect hand, but it is still paper. */
@@ -95,12 +96,12 @@ const PEEL = 0.075, CURL_MM = 48;
 const HIGHEST_MM = 1.1;
 
 export const LIFE: PhotoShape = {
-  key: 'life8',
+  key: 'life9',
   cellMm: 0.2,
   // (the one sheet of all render modes; it takes the place of the scene's own small bow)
-  bow(project) {
-    const s = cardSheet(project);
-    return { key: s?.key ?? 'flat', z: s ? (x, y) => s.sheet.height(x, -y) : () => 0 };
+  bow(project, W, H) {
+    const s = cardSheet(project), wear = s ? wearOf(project) : 0, tip = bentTip(project.id, W, H, wear);
+    return { key: `${s?.key ?? 'flat'}|${wear}`, z: s ? (x, y) => s.sheet.height(x, -y) + tip(x, -y) : () => 0, outline: cardOutline(project.id, W, H, wear) };
   },
   rimMm: 0.22,
   rim: (skill, d) => 1 - (0.12 + 0.12 * Math.min(1, messOf(skill))) * Math.max(0, 1 - d / 0.22),
