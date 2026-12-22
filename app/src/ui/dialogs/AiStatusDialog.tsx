@@ -75,7 +75,7 @@ export function AiStatusDialog() {
         </table>
       )}
       {health && (
-        <details className="pk-ai-details">
+        <details className="pk-ai-details" data-level-chrome="details">
           <summary>Details for helpers</summary>
           <ul>
             {models.map(([k, m]) => (

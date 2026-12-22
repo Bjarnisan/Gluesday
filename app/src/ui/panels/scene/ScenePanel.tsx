@@ -44,6 +44,7 @@ import { setRenderView } from '../../menus/actions';
 import { Setting } from '../../level/Setting';
 import { LevelRoot } from '../../level/LevelRoot';
 import { PeekLink } from '../../level/PeekLink';
+import { useInterfaceLevel } from '../../level/useInterfaceLevel';
 import { EDGE_SHADOW_MAX, EDGE_SHADOW_STEP, edgeShadowText, edgeShadowWord } from '../../../render/edgeOcclusion';
 import { EDGE_FIBRES_MAX, EDGE_FIBRES_STEP, edgeFibresText, edgeFibresWord } from '../../../render/edgeFibres';
 import {
@@ -220,8 +221,9 @@ const KELVIN_HINT = 'Colour temperature of this light, in kelvin';
 /** While the white balance is "My mood" the picture keeps white paper white, so a light's colour barely shows. */
 const KELVIN_HINT_MOOD = 'The camera keeps white paper white: use Mood › Warmth, or White balance › By hand, to see light colours';
 
-function LightEditor(props: { l: SceneLightView; lights: SceneLightView[]; wb: WhiteBalanceChoice }) {
-  const { l } = props;
+/** `own`: the same light in the style's scene (undefined for a light the user added, which is a change of the list itself). */
+function LightEditor(props: { l: SceneLightView; own: SceneLightView | undefined; lights: SceneLightView[]; wb: WhiteBalanceChoice }) {
+  const { l, own } = props;
   const far = l.distanceMm >= 1e6;
   const shadowOwner = props.lights.find((x) => !x.main && x.id !== l.id && x.shadows);
   const canShadow = LIGHT_KINDS[l.kind].canShadow;
@@ -278,7 +280,7 @@ function LightEditor(props: { l: SceneLightView; lights: SceneLightView[]; wb: W
           }
         }}
       />
-      <Setting level="all">
+      <Setting level="all" changed={!!own && differ(l.intensity, own.intensity)}>
       <Slider
         label="Strength"
         fx="strength"
@@ -291,13 +293,13 @@ function LightEditor(props: { l: SceneLightView; lights: SceneLightView[]; wb: W
         onChange={(v) => setLight(l.id, { intensity: v }, 'Light strength', k('int'))}
       />
       </Setting>
-      <Setting level="all">
+      <Setting level="all" changed={!!own && differ(l.softness, own.softness)}>
       <Slider label="Softness" fx="softness" value={l.softness} min={0} max={1} step={0.01} ends={['Hard, crisp', 'Soft, like a window']} format={pct} onChange={(v) => setLight(l.id, { softness: v }, 'Light softness', k('soft'))} />
       </Setting>
       {!l.main && (
         <>
           <Toggle label="On" checked={l.on} onChange={() => toggleLight(l.id)} />
-          <Setting level="all">
+          <Setting level="all" changed={!!own && l.shadows !== own.shadows}>
           <Toggle
             label="Casts a second shadow"
             checked={l.shadows}
@@ -318,7 +320,10 @@ function LightEditor(props: { l: SceneLightView; lights: SceneLightView[]; wb: W
   );
 }
 
-function LightsSection(props: { scene: SceneState; changed: boolean; sel: string; setSel: (id: string) => void; aspect: number; lamp: LampInfo | null; shipped: ReadonlySet<CaptureFeature>; flash: boolean; unevenness: number; styleId: string }) {
+/** The two values are not the same number (beyond rounding). */
+const differ = (a: number, b: number) => Math.abs(a - b) > 1e-6;
+
+function LightsSection(props: { scene: SceneState; def: SceneState; changed: boolean; sel: string; setSel: (id: string) => void; aspect: number; lamp: LampInfo | null; shipped: ReadonlySet<CaptureFeature>; flash: boolean; unevenness: number; styleId: string }) {
   const L = props.scene.lighting;
   const lights = sceneLights(L);
   const r = resolveRig(L);
@@ -330,6 +335,12 @@ function LightsSection(props: { scene: SceneState; changed: boolean; sel: string
   const flashTakesSlot = props.flash && lights.filter((x) => x.on).length >= 1 + MAX_FILLS;
   const word = unevennessWord(props.unevenness);
   const far = l.distanceMm >= 1e6;
+  // what differs from the style's own lights, setting by setting (the chip counts it at Simple)
+  const own = sceneLights(props.def.lighting);
+  const ownKey = own[0];
+  const aimed = differ(lights[0].azimuthDeg, ownKey.azimuthDeg) || differ(lights[0].elevationDeg, ownKey.elevationDeg);
+  const aim = ({ azimuthDeg: _a, elevationDeg: _e, ...rest }: SceneLightView) => rest;
+  const relit = JSON.stringify([aim(lights[0]), ...lights.slice(1)]) !== JSON.stringify([aim(ownKey), ...own.slice(1)]);
   const move = (patch: Parameters<typeof setLight>[1], f: string) => setLight(l.id, patch, 'Move light', lightKey(l.id, f));
   return (
     <Section
@@ -346,7 +357,7 @@ function LightsSection(props: { scene: SceneState; changed: boolean; sel: string
       {props.lamp && <LampNote info={props.lamp} shipped={props.shipped} scope="scene-lights" linkText="show my lights" />}
       {flashTakesSlot && <p className="pp-desc sc-note sc-flash-note">The flash uses one light slot: your dimmest extra light is off while it is on.</p>}
       <fieldset className="sc-fieldset" disabled={scanned}>
-        <Setting level="more">
+        <Setting level="more" changed={aimed}>
         <div className="sc-light-top">
           <LightPad lights={lights} selected={l.id} onSelect={props.setSel} aspect={props.aspect} disabled={scanned} />
           <div className="sc-pad-side">
@@ -360,7 +371,7 @@ function LightsSection(props: { scene: SceneState; changed: boolean; sel: string
         </div>
         {getStyle(props.styleId).depthScale < 0.5 && <p className="pp-desc sc-note">Flat card: the light mostly sets the small edge shadows. Raised pieces (foam pads, 2.5D styles) show it more.</p>}
         </Setting>
-        <Setting level="more">
+        <Setting level="more" changed={differ(r.unevenness, resolveRig(props.def.lighting).unevenness)}>
         <p className="pp-desc sc-uneven" data-evenness={word}>
           {L.rig ? `Across the card: ±${(props.unevenness * 100).toFixed(1)}% (${word})` : 'Classic lamp: perfectly even across the card'}
         </p>
@@ -379,7 +390,7 @@ function LightsSection(props: { scene: SceneState; changed: boolean; sel: string
           onChange={(v) => setEvenness(1 - v)}
         />
         </Setting>
-        <Setting level="more">
+        <Setting level="more" changed={relit}>
         <div
           className="sc-lights"
           role="listbox"
@@ -431,7 +442,7 @@ function LightsSection(props: { scene: SceneState; changed: boolean; sel: string
             </Button>
           </div>
         </div>
-        <LightEditor l={l} lights={lights} wb={wb} />
+        <LightEditor l={l} own={own.find((x) => x.id === l.id)} lights={lights} wb={wb} />
         </Setting>
       </fieldset>
     </Section>
@@ -446,19 +457,33 @@ const PALETTES: { value: FairyPalette; label: string }[] = [
   { value: 'cool', label: 'Cool white' },
 ];
 
-function RoomSection(props: { scene: SceneState; changed: boolean; lamp: LampInfo | null; shipped: ReadonlySet<CaptureFeature> }) {
+function RoomSection(props: { scene: SceneState; def: SceneState; changed: boolean; lamp: LampInfo | null; shipped: ReadonlySet<CaptureFeature> }) {
   const L = props.scene.lighting;
   const r = resolveRig(L);
   const env = environmentMeta(r.environmentId);
+  const own = resolveRig(props.def.lighting);
+  const { level } = useInterfaceLevel();
   const follow = r.envRotationDeg === null;
   const mode = resolveCapture(props.scene.finish).mode;
   const handheld = mode === 'camera' || mode === 'phone' || mode === 'film';
+  const turnAndTreeLights = (
+    <>
+      <Toggle label="Room turns with the main light" checked={follow} hint="Keeps the room's bright side behind the main light" onChange={(v) => setRoom({ envRotationDeg: v ? null : wrap360(L.azimuthDeg - AUTHOR_KEY_AZ) }, v ? 'Room follows light' : 'Room fixed')} />
+      {!follow && <Slider label="Room rotation" fx="rotation" value={r.envRotationDeg ?? 0} min={0} max={359} step={1} format={(v) => `${Math.round(v)}°`} onChange={(v) => setRoom({ envRotationDeg: v }, 'Room rotation', 'scene:room:rot')} />}
+      {env.hasFairy && (
+        <>
+          <Slider label="Tree lights in the room" fx="treeLights" value={r.fairyLights} min={0} max={1.5} step={0.01} ends={['Off', 'Bright']} format={pct} hint="Shows only in shiny pieces (foil, glitter)" onChange={(v) => setRoom({ fairyLights: v }, 'Tree lights', 'scene:room:fairy')} />
+          <ChoiceChips<FairyPalette> value={r.fairyPalette} columns={3} options={PALETTES} onChange={(v) => setRoom({ fairyPalette: v }, 'Tree light colours')} />
+        </>
+      )}
+    </>
+  );
   return (
     <Section title={sectionTitle('Room', 'room', props.changed)} id="scene-room" level="simple" sectionChanged={props.changed} collapsible className="sc-sec" onReset={() => resetScene('room')} canReset={props.changed} resetHint="Use the style's room again">
       {props.lamp && <LampNote info={props.lamp} shipped={props.shipped} scope="scene-room" linkText="show my room" />}
       <fieldset className="sc-fieldset" disabled={!!props.lamp}>
         <p className="pp-desc">The room around the card: it tints the shadows and is what foil, glitter and glossy paper reflect.</p>
-        <Setting level="more">
+        <Setting level="more" changed={r.environmentId !== own.environmentId}>
         <div className="sc-envs" role="group" aria-label="Room">
           {ENVIRONMENTS.map((e) => (
             <Button key={e.id} className="sc-env" active={e.id === r.environmentId} title={`${e.name}: ${e.description}`} seed={e.id} onClick={() => e.id !== r.environmentId && setRoom({ environmentId: e.id }, `Room: ${e.name}`)}>
@@ -468,16 +493,16 @@ function RoomSection(props: { scene: SceneState; changed: boolean; lamp: LampInf
           ))}
         </div>
         </Setting>
-        <Setting level="more">
+        <Setting level="more" changed={differ(L.ambient, props.def.lighting.ambient)}>
         <Slider label="Room light" fx="roomLight" value={L.ambient} min={0} max={1} step={0.01} ends={['Deep shadows', 'Light shadows']} format={pct} hint="Light bouncing around the room" onChange={(v) => setRoom({ ambient: v }, 'Room light', 'scene:room:amb')} />
         </Setting>
-        <Setting level="more">
+        <Setting level="more" changed={differ(r.reflection, own.reflection)}>
         <Slider label="Reflections" fx="reflections" value={r.reflection} min={0} max={1.5} step={0.01} ends={['Matte', 'Mirror-like']} format={(v) => (Math.abs(v - 1) < 0.005 ? 'natural' : pct(v))} hint="How strongly shiny papers (foil, glitter, gloss) mirror the room" onChange={(v) => setRoom({ reflection: v }, 'Reflections', 'scene:room:refl')} />
         </Setting>
         {/* (UI-M1) the photographer is part of the room: stored in the rig, set by presets, marked and reset with the
             Room (lead decisions 6 and 8). Shown only for hand-held captures (camera, phone, film): the others have none. */}
         {handheld && (
-          <Setting level="more">
+          <Setting level="more" changed={r.photographer !== own.photographer}>
           <Toggle
             label="Photographer in the room"
             checked={r.photographer}
@@ -487,7 +512,11 @@ function RoomSection(props: { scene: SceneState; changed: boolean; lamp: LampInf
           </Setting>
         )}
         {/* the settings that barely change the picture: the room's turn, and the tree lights (they only show as reflections) */}
-        <Setting level="all">
+        <Setting level="all" changed={r.envRotationDeg !== own.envRotationDeg || differ(r.fairyLights, own.fairyLights) || r.fairyPalette !== own.fairyPalette}>
+        {/* a changed one can be opened by the chip at Simple: then the chip is the fold (a chip and a fold never show together) */}
+        {level === 'simple' ? (
+          <div className="sc-more">{turnAndTreeLights}</div>
+        ) : (
         <details className="sc-room-more">
           <summary className="pk-btn pk-btn-plain pk-size-sm sc-more-btn" title="More settings for the room">
             <span className="pp-caret" aria-hidden>
@@ -495,17 +524,9 @@ function RoomSection(props: { scene: SceneState; changed: boolean; lamp: LampInf
             </span>
             <span className="pk-btn-label">More…</span>
           </summary>
-          <div className="sc-more">
-            <Toggle label="Room turns with the main light" checked={follow} hint="Keeps the room's bright side behind the main light" onChange={(v) => setRoom({ envRotationDeg: v ? null : wrap360(L.azimuthDeg - AUTHOR_KEY_AZ) }, v ? 'Room follows light' : 'Room fixed')} />
-            {!follow && <Slider label="Room rotation" fx="rotation" value={r.envRotationDeg ?? 0} min={0} max={359} step={1} format={(v) => `${Math.round(v)}°`} onChange={(v) => setRoom({ envRotationDeg: v }, 'Room rotation', 'scene:room:rot')} />}
-            {env.hasFairy && (
-              <>
-                <Slider label="Tree lights in the room" fx="treeLights" value={r.fairyLights} min={0} max={1.5} step={0.01} ends={['Off', 'Bright']} format={pct} hint="Shows only in shiny pieces (foil, glitter)" onChange={(v) => setRoom({ fairyLights: v }, 'Tree lights', 'scene:room:fairy')} />
-                <ChoiceChips<FairyPalette> value={r.fairyPalette} columns={3} options={PALETTES} onChange={(v) => setRoom({ fairyPalette: v }, 'Tree light colours')} />
-              </>
-            )}
-          </div>
+          <div className="sc-more">{turnAndTreeLights}</div>
         </details>
+        )}
         </Setting>
       </fieldset>
     </Section>
@@ -659,10 +680,10 @@ function PaperSection(props: { scene: SceneState; def: SceneState; changed: bool
       <Setting level="all" changed={Math.abs(fibres - fibresStyle) > 1e-6}>
         <Slider label="Edge fibres" fx="edgeFibres" value={fibres} min={0} max={EDGE_FIBRES_MAX} step={EDGE_FIBRES_STEP} ends={['None', 'Fuzzy']} format={edgeFibresText} valueText={(v) => (v < 0.05 ? 'none' : `${edgeFibresWord(v)}, ${v.toFixed(2)} times`)} hint="Loose paper fibres along cut and torn edges (0 = clean edges, 1 = like real paper)" onChange={(v) => setPaperLook({ edgeFibres: v }, 'Edge fibres', 'scene:paper:fibres')} />
       </Setting>
-      <Setting level="more">
+      <Setting level="more" changed={Math.abs(tex - (props.def.finish.paperTexture ?? 1)) > 1e-6}>
       <Slider label="Paper texture" fx="paperTexture" value={tex} min={0} max={2} step={0.05} ends={['Smooth', 'Coarse']} format={(v) => `${textureWord(v)} ${v.toFixed(2)}×`} hint="How strongly every paper shows its fibres and grain (1 = like the real paper)" onChange={(v) => setPaperLook({ paperTexture: v }, 'Paper texture', 'scene:paper:tex')} />
       </Setting>
-      <Setting level="more">
+      <Setting level="more" changed={Math.abs(hand - (props.def.finish.handling ?? 0)) > 1e-6}>
       <Slider label="Handling marks" fx="handling" value={hand} min={0} max={1} step={0.05} ends={['Pristine', 'Well-loved']} format={(v) => `${handlingWord(v)} ${pct(v)}`} valueText={(v) => `${handlingWord(v)}, ${pct(v)}`} hint="Small dents, smudges and slightly lifted corners, as on a card made by hand" onChange={(v) => setPaperLook({ handling: v }, 'Handling marks', 'scene:paper:hand')} />
       </Setting>
     </Section>
@@ -723,7 +744,7 @@ export function ScenePanel() {
         if ((e.target as Element).matches?.('input[type="range"]')) startInteractive();
       }}
     >
-      <div className="sc-head">
+      <div className="sc-head" data-level-chrome="head">
         <h2 className="sc-title">Render environment</h2>
         <Button
           size="sm"
@@ -741,9 +762,9 @@ export function ScenePanel() {
       <PresetsSection scene={scene} def={def} shipped={caps.shipped} />
       <MoodSection scene={scene} changed={changed.mood} deviceDrawn={deviceWhiteBalanceDrawn(caps)} />
       <CameraSection scene={scene} changed={changed.camera} caps={caps} />
-      <LightsSection scene={scene} changed={changed.lights} sel={sel} setSel={setSel} aspect={canvas.widthPx / canvas.heightPx} lamp={lamp} shipped={caps.shipped} flash={flash} unevenness={unevenness} styleId={styleId} />
+      <LightsSection scene={scene} def={def} changed={changed.lights} sel={sel} setSel={setSel} aspect={canvas.widthPx / canvas.heightPx} lamp={lamp} shipped={caps.shipped} flash={flash} unevenness={unevenness} styleId={styleId} />
       <PaperSection scene={scene} def={def} changed={changed.paper} />
-      <RoomSection scene={scene} changed={changed.room} lamp={lamp} shipped={caps.shipped} />
+      <RoomSection scene={scene} def={def} changed={changed.room} lamp={lamp} shipped={caps.shipped} />
       </LevelRoot>
     </div>
   );

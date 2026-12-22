@@ -103,7 +103,7 @@ function LassoFlyout() {
       <ColourPick value={color} auto={cycle[0] ?? pal[0]} mix={cycle} swatches={[...new Set([...pal, ...CHRISTMAS_SWATCHES])]} autoLabel="mix it up" onChange={(c) => set({ shapeColor: c })} />
       </Setting>
       <Setting level="simple">
-        <Toggle label="Hand cursors" checked={handCursors} onChange={(v) => set({ handCursors: v })} hint="Draw the scissors, knife and hand pointers by hand; they shake more at low skill" />
+        <Toggle label="Hand cursors" checked={handCursors} onChange={(v) => set({ handCursors: v })} hint="Draw every pointer by hand: thick crayon at low skill, fine and precise at high skill" />
       </Setting>
       <p className="tb-hint">Draw a loop on the card — a piece of paper is cut along your line.</p>
     </LevelScope>

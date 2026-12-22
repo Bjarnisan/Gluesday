@@ -15,6 +15,7 @@ import { getClosedGroups, setGroupClosed, useGroupUi, visibleRows, type VisibleR
 import { useStore, type AppState } from '../../state/store';
 import { Icon, IconButton, Panel, type IconName } from '../kit';
 import { LevelScope } from '../level/LevelScope';
+import { Setting } from '../level/Setting';
 import { GroupRow } from './GroupRow';
 import { LayerThumb } from './LayerThumb';
 import { duplicateSelection, editLayers, KIND_LABEL, restackSelection, sameLayerExceptTransform } from './layerOps';
@@ -197,13 +198,18 @@ const LayerRow = memo(function LayerRow(props: RowProps) {
       ) : (
         <span className="lp-height" onClick={(e) => e.stopPropagation()} title="Height above the card (mm): higher = longer shadow">
           {/* (not in the Tab order: + and - on the focused row do the same) */}
-          <button type="button" className="lp-h-btn" onClick={() => bump(0.5)} tabIndex={-1} aria-label="Raise piece">
-            ▲
-          </button>
+          {/* at Simple the number stays and the two buttons go (the column keeps its width): Height is in the piece's own panel */}
+          <Setting level="all">
+            <button type="button" className="lp-h-btn" onClick={() => bump(0.5)} tabIndex={-1} aria-label="Raise piece">
+              ▲
+            </button>
+          </Setting>
           <span className="lp-h-val">{mmNum(l.elevationMm)}</span>
-          <button type="button" className="lp-h-btn" onClick={() => bump(-0.5)} tabIndex={-1} aria-label="Lower piece" disabled={l.elevationMm <= 0}>
-            ▼
-          </button>
+          <Setting level="all">
+            <button type="button" className="lp-h-btn" onClick={() => bump(-0.5)} tabIndex={-1} aria-label="Lower piece" disabled={l.elevationMm <= 0}>
+              ▼
+            </button>
+          </Setting>
         </span>
       )}
       <span className="lp-btns">
@@ -220,6 +226,8 @@ const LayerRow = memo(function LayerRow(props: RowProps) {
           />
         </Cell>
         <Cell kind="lock">
+          {/* at Simple a lock shows only where there is one (its own or its group's): locking is in the right-click menu */}
+          <Setting level="all" keepWhen={l.locked || row.lockedByGroup}>
           <RowButton
             icon={l.locked ? 'lock' : 'unlock'}
             active={l.locked}
@@ -229,6 +237,7 @@ const LayerRow = memo(function LayerRow(props: RowProps) {
             ariaLabel={lockAriaLabel(shown, l.locked)}
             onClick={toggleLocked}
           />
+          </Setting>
         </Cell>
       </span>
     </TreeRow>
@@ -577,6 +586,7 @@ export function LayersPanel() {
           {/* the card itself, under the stack: opens the Style tab, where it is changed, and dropping a row here sends it behind
               everything. Outside the tree (a tree of pieces and groups holds only those), so it also stays in view when the list scrolls */}
           <div
+            data-level-chrome="row"
             className={`lp-card-row ${over === 'card' ? 'drop-card' : ''}`}
             role="button"
             tabIndex={0}

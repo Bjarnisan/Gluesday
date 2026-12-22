@@ -100,6 +100,8 @@ export interface CaptureUniforms {
   noise: V4;
   nShape: V4;
   nOff: V3;
+  /** RND-120 camera noise: red and blue noise gain (x green), read / shot variance ratio b / a (0 = off), norm. */
+  pg: V4;
   /** [A5] Texture grain (film grain, phone sensor noise): sd at mid-grey (encoded), grain texels per target px, lod, shadow clump weight. */
   fg: V4;
   /** [A5] Chroma of the grain: R-G ratio, B-G ratio, luma shape (1: k L (1 - L); 0: flat), shadow toe exposure (R5; 0 off). */
@@ -228,6 +230,27 @@ export const STAMP_INTENSITY = 1.4;
 /** [A6] Phone sensor noise: luma sd at mid-grey (encoded) = base + perLowLight * lowLight; chroma ratios; blotch size. */
 export const PHONE_NOISE = { base: 0.8 / 255, perLowLight: 6.5 / 255, chroma: [1.0, 1.3] as const, texelsPer1920: 0.35 } as const;
 
+/** RND-120: read noise over shot noise, b / a in the raw model var = a y + b (linear signal y). */
+export const CAMERA_READ_RATIO = 0.02;
+/** Darkest linear signal the noise curve is taken at (below it the encoded slope runs away). */
+export const CAMERA_NOISE_FLOOR = 0.004;
+
+/** Encoded noise sd (arbitrary units) at encoded luma L: sqrt(a y + b) through the slope of the 1 / 2.2 encode. */
+export function cameraNoiseCurve(L: number): number {
+  const y = Math.max(Math.pow(Math.max(L, 0), 2.2), CAMERA_NOISE_FLOOR);
+  return Math.sqrt(y + CAMERA_READ_RATIO) * Math.pow(y, -0.5455);
+}
+
+/**
+ * [R, B channel gain, b / a, norm] of the camera noise. The channel gains are what the raw white balance multiplies
+ * each channel by (the scene white's cast): shot noise grows with sqrt(gain), so blue is noisiest under lamp light.
+ * norm makes the sd at mid-grey equal the Noise control's (CAMERA_NOISE_SD).
+ */
+export function cameraNoise(sceneWhite: ArrayLike<number>): V4 {
+  const gain = (i: number) => Math.sqrt(Math.min(3, Math.max(0.5, Math.max(sceneWhite[1], 1e-4) / Math.max(sceneWhite[i], 1e-4))));
+  return [gain(0), gain(2), CAMERA_READ_RATIO, 1 / cameraNoiseCurve(0.5)];
+}
+
 const LUMA_W: V3 = [0.2126, 0.7152, 0.0722];
 /** Saturation s in linear light (mat3, column-major as GL expects). */
 function satMat(s: number): number[] {
@@ -332,6 +355,7 @@ export function captureUniforms(c: CaptureSettings, fi: CaptureFrameInfo): Captu
     noise: [0, 0, 0, 0],
     nShape: [1, 0, 1, 0.5],
     nOff: [3.1, 7.7, 9.9],
+    pg: [1, 1, 0, 0],
     fg: [0, 1, 0, 0],
     fgC: [0, 0, 1, 0],
     mottle: [0, 1],
@@ -375,6 +399,8 @@ export function captureUniforms(c: CaptureSettings, fi: CaptureFrameInfo): Captu
     u.noise = [0, lsd / SD_TRI, (CAMERA_CHROMA_RATIO * lsd) / SD_UNI, 0];
     u.nShape = [TENT.base / t5, TENT.amp / t5, TENT.slope, TENT.centre];
     lumaSd = lsd;
+    // RND-120: Poisson-Gaussian noise instead of the midtone tent (an old file keeps the tent: gate P)
+    if (!fi.legacy) u.pg = cameraNoise(fi.sceneWhite);
   } else if (c.mode === 'scanner') {
     const s = c.scanner;
     const old = fi.legacy && fi.legacy.mode === 'scan' ? fi.legacy : null;
@@ -542,7 +568,7 @@ export function captureUniformsKey(u: CaptureUniforms): string {
   return [
     u.curve, t.s, t.black, t.push, t.fade, t.cross, t.lift, ...u.grade, u.gather, u.ca, ...u.coc, ...u.coc2, ...u.edge, u.edgeR, u.linH ? 1 : 0,
     u.sharp, u.sharpLod, u.sharpEnc ? 1 : 0, u.glowAmt, ...u.glowWeights, ...u.glowTint, ...u.vig, u.vigG, ...u.lamp, u.depthDark, ...u.wb, ...u.mat, u.satEnc,
-    ...u.noise, ...u.nShape, ...u.nOff, ...u.fg, ...u.fgC, ...u.mottle, ...u.leakA, ...u.leakB, ...u.stamp, ...u.stampB, ...u.stampC, ...u.border, ...u.imgRect, u.dither,
+    ...u.noise, ...u.nShape, ...u.nOff, ...u.pg, ...u.fg, ...u.fgC, ...u.mottle, ...u.leakA, ...u.leakB, ...u.stamp, ...u.stampB, ...u.stampC, ...u.border, ...u.imgRect, u.dither,
     ...u.copy, ...u.copyB, u.cocBase,
   ]
     .map((x) => (typeof x === 'number' ? r(x) : x))

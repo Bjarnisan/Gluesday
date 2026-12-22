@@ -159,8 +159,9 @@ export function ReferencesPanel() {
               {labelled ? 'Badges tell real photos and scans from renders and other pictures: calibrate only on the real ones.' : ''}
             </p>
             <LevelScope id="refs:library" title="Reference library" level="simple" chip="none">
-            {/* Simple (UI-86): 'Real photos only' and its counts are All settings; the categories are basic */}
-            <Setting level="all">
+            {/* Simple (UI-86): 'Real photos only' and its counts are All settings (kept while it is on: it hides pictures); the
+                categories are basic */}
+            <Setting level="all" keepWhen={realOnly}>
             <div className="rf-panel-tools">
               <RealOnlyToggle labelled={labelled} count={{ real: allCounts.real, total: allCounts.total }} />
               {labelled ? (

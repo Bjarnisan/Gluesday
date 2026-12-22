@@ -53,8 +53,12 @@ export function fitKey(p: Parameters<typeof layoutOf>[0]): string {
 
 /** Fit the whole card (or print) into the viewport. */
 export function zoomToFit(margin = 44): void {
+  zoomToRect(fitRect(), margin);
+}
+
+/** Fit a rectangle (canvas px) into the viewport. */
+export function zoomToRect([x0, y0, x1, y1]: readonly [number, number, number, number], margin = 44): void {
   cancelSmoothZoom();
-  const [x0, y0, x1, y1] = fitRect();
   const fw = x1 - x0;
   const fh = y1 - y0;
   const { w, h } = size();
