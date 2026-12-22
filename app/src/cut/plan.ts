@@ -87,10 +87,14 @@ export interface ScissorsPlanParams {
   smallWork: boolean;
   /** Lettering cut on the line: every notch that shapes the letter is entered, whatever the hand (never bridged). */
   letters: boolean;
+  /** Lettering below ladder .4: the chance this letter's notches and counters are bridged or skipped (0 above). */
+  letterSkip: number;
+  /** ... and how hard this particular letter comes out, 0..1 (0 above ladder .4). */
+  letterMess: number;
 }
 
 /** The plan parameters at one ladder value (section 7 "Plan" plus the small-work limits of section 4.5). */
-export function scissorsPlanParams(ladder: number, r: number, physics: number, featureMm: number, marginMm: number): ScissorsPlanParams {
+export function scissorsPlanParams(ladder: number, r: number, physics: number, featureMm: number, marginMm: number, seed = 0, textLetter = false): ScissorsPlanParams {
   const mf = minFeatureMm('scissors', r);
   let spike = mf.spikeMm * physics, gapMin = mf.gapMm * physics;
   let wRough = skillRow('P', ladder, W_ROUGH), slack = skillRow('P', ladder, SLACK), refine = skillRow('Q', ladder, REFINE, 1);
@@ -115,6 +119,14 @@ export function scissorsPlanParams(ladder: number, r: number, physics: number, f
   // cut (the executor), never in whether it is there, so nothing deeper than a small dent is closed or bridged.
   const letters = Math.abs(marginMm) < 0.5 && featureMm > 0 && featureMm <= LETTER_STROKE_MM;
   if (letters) slack = Math.min(slack, Math.max(0.25, 0.12 * featureMm));
+  // Below about ladder .4 a child's letters get hard to read, and unevenly so (each letter its own draw): openings
+  // skipped or bridged with one straight cut, corners lopped off, blob-like outlines, a snip into a stroke.
+  const small = letters && textLetter ? clamp01((0.4 - ladder) / 0.4) : 0;
+  // (every Daycare letter is at risk; at Kindergarten only about one in ten)
+  const kid = hashU01(hash32(seed, 0x1e7a), 1) < Math.pow(small, 2.3) ? small : 0;
+  const u = hashU01(hash32(seed, 0x1e77), 1);
+  const letterSkip = kid * kid * (0.1 + 0.7 * u);
+  const letterMess = kid * kid * (0.15 + 0.7 * u);
   const f = Number.isFinite(featureMm) && featureMm > 0 ? featureMm : Infinity;
   return {
     rMin: mf.radiusMm * physics,
@@ -129,12 +141,14 @@ export function scissorsPlanParams(ladder: number, r: number, physics: number, f
     betaLo: skillRow('J', ladder, BETA_LO),
     betaHi: skillRow('J', ladder, BETA_HI),
     cellMm: lerp(0.45, 0.14, r),
-    closeMm: ladder < 0.5 ? (letters ? Math.min(0.5 * gapMin, 0.06 * featureMm) : 0.5 * gapMin) : 0,
+    closeMm: ladder < 0.5 ? (letters ? Math.min(0.5 * gapMin, 0.06 * featureMm) + 0.18 * featureMm * letterMess : 0.5 * gapMin) : 0,
     minIslandMm2: lerp(8, 2, r),
     spacingMm: Math.max(0.1, Math.min(0.5, f / 6)),
     mitreK: lerp(1.6, 3.2, r),
     smallWork,
     letters,
+    letterSkip,
+    letterMess,
   };
 }
 
@@ -519,6 +533,8 @@ interface StageCtx {
   /** Ladder value and beyond-human scale h (margin variation). */
   ladder: number;
   human: number;
+  /** The subject's stroke width (mm). */
+  strokeMm: number;
 }
 
 /** Crossing test for an inserted polyline a -> ins -> b on ring w (own segments a..b-1 skipped), other rings, and earlier mods. */
@@ -1086,7 +1102,7 @@ function pocketStage(w: WRing, job: RingJob, ctx: StageCtx, ringSeed: number): W
     if (hMm < 0.15) return;
     let enter: 'no' | 'yes' | 'refine' = 'no';
     if (hMm < P0.slack) enter = 'no';
-    else if (P0.letters) enter = 'refine';
+    else if (P0.letters) enter = hashU01(hash32(sBow, Math.round(arcMm(nt.a))), 7) < P0.letterSkip ? 'no' : 'refine';
     else if (wMm >= P0.wRough) enter = 'yes';
     else if (wMm >= P0.gapMin) {
       // deeper levels are skipped more often; small work (lettering) goes into every notch it can
@@ -1227,6 +1243,60 @@ function annotate(w: WRing, job: RingJob, ctx: StageCtx, rank: number): PlanRing
 }
 
 /**
+ * A small child's letter (lettering below ladder .4): straight lazy cuts across a stretch of the outline (an arm end or
+ * a corner lopped off, a dip bridged) and now and then a snip into a stroke. Sizes follow the stroke width.
+ */
+function childCuts(w: WRing, ctx: StageCtx, seed: number): WRing {
+  const n = w.pts.length;
+  if (n < 24) return w;
+  const mm = ctx.pxPerMm, mess = ctx.p.letterMess, stroke = ctx.strokeMm * mm;
+  const A = arcs(w.pts);
+  const at = (arc: number): number => {
+    let i = 0;
+    while (i < n - 1 && A[i + 1] <= arc) i++;
+    return i;
+  };
+  let pts: Vec2[] = w.pts.map((q) => [q[0], q[1]] as Vec2);
+  const cuts = Math.floor(3.5 * mess + hashU01(seed, 0));
+  for (let c = 0; c < cuts; c++) {
+    const a = Math.floor(hashU01(seed, 10 + c) * n);
+    const span = (0.8 + 1.2 * hashU01(seed, 20 + c)) * stroke;
+    const b = at((A[a] + span) % A[n]);
+    const len = (b - a + n) % n;
+    if (len < 3 || len > n / 4) continue;
+    const pa = pts[a], pb = pts[b];
+    const dx = pb[0] - pa[0], dy = pb[1] - pa[1], L = Math.hypot(dx, dy) || 1;
+    let far = 0;
+    for (let k = 1; k < len; k++) {
+      const q = pts[(a + k) % n];
+      far = Math.max(far, Math.abs(dx * (q[1] - pa[1]) - dy * (q[0] - pa[0])) / L);
+    }
+    if (far > 0.8 * stroke) continue;
+    for (let k = 1; k < len; k++) {
+      const t = k / len;
+      pts[(a + k) % n] = [pa[0] + dx * t, pa[1] + dy * t];
+    }
+  }
+  // a snip into the piece: a narrow V, never through the stroke
+  if (hashU01(seed, 1) < 0.6 * mess) {
+    const i = Math.floor(hashU01(seed, 2) * n);
+    const half = Math.max(1, Math.round((0.5 * mm) / Math.max(1e-6, A[n] / n)));
+    const p0 = pts[(i - 4 * half + 4 * n) % n], p1 = pts[(i + 4 * half) % n];
+    const l = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1;
+    // inward = into the paper of an outer ring
+    const sign = signedArea(w.pts) > 0 ? 1 : -1;
+    const nx = (-(p1[1] - p0[1]) / l) * sign, ny = ((p1[0] - p0[0]) / l) * sign;
+    const depth = (0.35 + 0.3 * hashU01(seed, 3)) * stroke;
+    pts = pts.map((q, k) => {
+      const d = Math.min((k - i + n) % n, (i - k + n) % n);
+      const s = d < half ? depth * (1 - d / half) : 0;
+      return [q[0] + nx * s, q[1] + ny * s] as Vec2;
+    });
+  }
+  return { ...w, pts };
+}
+
+/**
  * Blind-judge F3: nobody holds a margin constant. Below Master the planned margin wanders by a smooth error
  * (value noise, knots every ~5 mm, sigma .3 / .3 / .3 / .25 / .18 / .18 / .15 mm over the plan levels, x h, x m / .5
  * up to m = .5), never more than .3 m or .4 mm, along the plan normal; corners, V points, chords and lettering (m < .5)
@@ -1293,6 +1363,7 @@ function planRing(job: RingJob, ctx0: StageCtx, rank: number, seed: number): Pla
     w = spikeStage(w, job, ctx);
     w = pocketStage(w, job, ctx, rs);
     w = vStage(w, job, ctx);
+    if (!job.hole && ctx.p.letterMess > 0) w = childCuts(w, ctx, hash32(rs, 0x1e79));
     w = marginWander(w, job, ctx, hash32(rs, 0x3a));
     w = rotateW(w, supportArc(w.pts, arcs(w.pts), ctx.grainAngle, tolPx), sp);
   }
@@ -1349,7 +1420,7 @@ export function planScissors(src: PieceSource, pxPerMm: number, o: PlanScissorsO
   let tt = now();
   const mm = pxPerMm;
   const m = o.marginMm;
-  const P = scissorsPlanParams(o.ladder, o.r, o.physics, o.featureMm, m);
+  const P = scissorsPlanParams(o.ladder, o.r, o.physics, o.featureMm, m, o.seed, !!src.lettering);
   const designed = !!(src.outline && src.outline.length);
   const thicknessMm = getPaperType(o.paper as PaperTypeId)?.thicknessMm ?? 0.1;
   const beta = lerp(P.betaLo, P.betaHi, hashU01(o.seed >>> 0, 0x6265));
@@ -1406,6 +1477,8 @@ export function planScissors(src: PieceSource, pxPerMm: number, o: PlanScissorsO
         thicknessMm,
         pxPerMm: mm,
       });
+      // a small child leaves counters in (or hacks only some out)
+      if (P.letterSkip > 0) decisions = decisions.map((d, i) => (d.cut && hashU01(hash32(o.seed, 0x1e78), i) < 0.7 * P.letterSkip ? { ...d, cut: false } : d));
       t1 = lap(t1, 'p.holes');
       const prep: ScissorsPrepared = { aimMarginMm: mA };
       if (designed) {
@@ -1549,7 +1622,7 @@ export function planScissors(src: PieceSource, pxPerMm: number, o: PlanScissorsO
   const rings: PlanRing[] = [];
   order.forEach((ji, rank) => {
     const job = jobs[ji];
-    const ctx: StageCtx = { pxPerMm: mm, p: P, spPx: spPx, cellPx, seed: o.seed, grainAngle: ga, anisotropy: o.anisotropy, pieceCentroid: pieceC, sizeMm, others, jobIndex: ji, lookSeed: o.lookSeed >>> 0, ladder: o.ladder, human: o.human };
+    const ctx: StageCtx = { pxPerMm: mm, p: P, spPx: spPx, cellPx, seed: o.seed, grainAngle: ga, anisotropy: o.anisotropy, pieceCentroid: pieceC, sizeMm, others, jobIndex: ji, lookSeed: o.lookSeed >>> 0, ladder: o.ladder, human: o.human, strokeMm: o.featureMm };
     rings.push(planRing(job, ctx, rank, o.seed >>> 0));
   });
   tt = lap(tt, 'p.polygon');
