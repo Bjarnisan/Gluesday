@@ -123,7 +123,7 @@ export function recordDesk(prev: Project, next: Project, ctx: RecordContext = {}
     const look = resolveLook(prev, l);
     const n = nextNo(desk);
     const how = decideDiscard({
-      torn: ripsInHalf(prev, l, n, next.updatedAt),
+      torn: ripsInHalf(prev, l, next.updatedAt),
       skill: tidiness, glued: look.glue.type !== 'none' && prev.editMode !== 'dry-fit', thicknessMm: look.paper.thicknessMm ?? getPaperType(d.paper.t).thicknessMm,
       mood: ctx.mood ?? 0, sticker: !!l.sticker && !l.sticker.liner, parts: d.out.length, seed: hashSeed(prev.id, n, 'how', l.id, l.seed),
     });

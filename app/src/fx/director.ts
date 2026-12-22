@@ -21,6 +21,7 @@ import { chooseOutcome, cornerOfMark } from './outcome';
 import { outcomesOf, rememberOutcomes } from './registry';
 import type { Rest } from './rest';
 import { useMotionSettings } from './settings';
+import { tearOf } from './tear';
 import { FADE_MS, JUMP_FADE_MS, stagger } from './timing';
 import type { Corner, FxKind, Outcome } from './types';
 
@@ -94,10 +95,12 @@ export function outcomesFor(c: CardChange, prev: Project, next: Project, mood: M
     const kind = kindOf(layer);
     if (!kind) continue;
     const seed = hashSeed(c.stepId, layer.id, layer.seed);
+    const torn = cut ? null : tearOf(prev, layer, atMs);
+    const tear = { tear: torn?.kind ?? null, tearShare: torn?.share, markCorner: torn?.corner };
     if (layer.kind === 'tape' || layer.kind === 'glue') {
       const held = layer.kind === 'tape' ? 'tape-corners' : layer.glue;
       const skill = layer.kind === 'tape' ? (layer.laid?.skill ?? 0.5) : 0.5;
-      out.set(layer.id, chooseOutcome({ kind, mode: mode ?? 'stuck', glued: true, glue: held, paper: 'magazine', wMm: 20, hMm: 20, skill, ...mood, cut, seed }));
+      out.set(layer.id, chooseOutcome({ kind, mode: mode ?? 'stuck', glued: true, glue: held, paper: 'magazine', wMm: 20, hMm: 20, skill, ...mood, cut, seed, ...tear }));
       continue;
     }
     const look = resolveLook(prev, layer);
@@ -123,7 +126,8 @@ export function outcomesFor(c: CardChange, prev: Project, next: Project, mood: M
         cut,
         thrown: thrown?.k === 'discard' ? thrown.how : undefined,
         seed,
-        markCorner: mark ? cornerOfMark(mark.seed) : kind === 'sticker' ? liftedCorner?.(layer) : undefined,
+        ...tear,
+        markCorner: torn?.corner ?? (mark ? cornerOfMark(mark.seed) : kind === 'sticker' ? liftedCorner?.(layer) : undefined),
       }),
     );
   }

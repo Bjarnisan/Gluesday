@@ -8,8 +8,10 @@
  */
 import { getPaperType } from '../model/papers';
 import { resolveLook } from '../model/look';
-import { beneathMarks, capPeels, liftedBy, peelMarksFor, pieceFootprint } from '../model/peelMarks';
+import { beneathMarks, capPeels, liftedBy, peelMarksFor, pieceFootprint, tornMark } from '../model/peelMarks';
 import type { PeelMark, Project } from '../model/types';
+import { isCut } from '../fx/intent';
+import { tearOf } from '../fx/tear';
 import { reportTug, storedMode } from './mode';
 import { recordLooseMoves } from './moveRecorder';
 
@@ -60,8 +62,12 @@ export function peelsOfEdit(prev: Project, next: Project, continuing = false, no
     if (!fp) continue;
     const event = (prev.peels?.length ?? 0) + out.length;
     const { skill } = look.cut; // (the ladder value, as peelMarksFor wants it)
-    const own = peelMarksFor({ layerId: l.id, glue: look.glue.type, skill, paper: getPaperType(look.paper.type), footprint: fp, seed: l.seed, event, ageSeconds: ageOf(l, now) });
+    const args = { layerId: l.id, glue: look.glue.type, skill, paper: getPaperType(look.paper.type), footprint: fp, seed: l.seed, event, ageSeconds: ageOf(l, now) };
+    const own = peelMarksFor(args);
     out.push(...own);
+    // taken off for good (not moved, not cut to the clipboard), it may tear: a patch of bare fibres stays where it did
+    const torn = !n && !isCut() ? tearOf(prev, l, next.updatedAt) : null;
+    if (torn) out.push(tornMark(args, torn));
     // the piece it was stuck to (the nearest stickable piece below it, unless that one moves too) keeps marks where they overlap
     const i = prev.layers.indexOf(l);
     for (let j = i - 1; j >= 0; j--) {

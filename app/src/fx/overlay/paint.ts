@@ -443,9 +443,11 @@ export class Painter {
     }
     const { removeMs, totalMs } = p.time;
     if (p.outcome.removal === 'wipe') return this.wipe(pics, clamp01(t / totalMs), alpha);
-    const v = clamp01((t - removeMs) / (totalMs - removeMs));
-    const td = posedTime(t, stepMs, t >= removeMs ? totalMs : removeMs);
-    const vd = clamp01((td - removeMs) / (totalMs - removeMs));
+    // (with a corner left behind the piece is away before the second pull)
+    const main = totalMs - (p.time.pullMs ?? 0);
+    const v = clamp01((t - removeMs) / (main - removeMs));
+    const td = posedTime(t, stepMs, t >= removeMs ? main : removeMs);
+    const vd = clamp01((td - removeMs) / (main - removeMs));
     const cover = covers ? { path: covers, k: 1 - smooth(v / 0.35) } : null;
     // it settles on the desk and hands over to it
     const a = alpha * (p.outcome.disposal === 'hand' ? 1 - smooth((v - 0.1) / 0.9) : 1 - smooth((t - (totalMs - 80)) / 80));
@@ -577,20 +579,21 @@ export class Painter {
     one(0, this.offShare(p, td, removeMs), clamp01((t - removeMs) / (0.3 * totalMs)));
   }
 
-  /** The corner that stayed behind: it lies there a moment, then goes after its piece in the same movement. */
+  /** The corner that stayed behind: it lies there while its piece leaves, then a second short pull takes it. */
   private leftover(pics: Pictures, t: number, alpha: number, covers: Path2D | null): void {
     const p = pics.plan;
     const q = p.scrap!;
-    const { removeMs, totalMs } = p.time;
-    const from = removeMs + 0.15 * (totalMs - removeMs);
-    const v = clamp01((t - from) / (totalMs - from));
-    const to = p.outcome.disposal === 'hand' ? q.centre : p.parts[0].rest.at;
-    const go = smooth(v);
-    const at: Pt = [lerp(q.centre[0], to[0], go), lerp(q.centre[1], to[1], go)];
-    const z = 16 * Math.sin(Math.PI * go);
+    const { totalMs, pullMs = 0 } = p.time;
+    const from = totalMs - pullMs;
+    const v = clamp01((t - from) / pullMs);
+    // a tug where it lies (it gives a little), then off the way the hand pulls
+    const tug = smooth(v / 0.35), go = smooth((v - 0.35) / 0.65);
+    const off = 3 * tug + 34 * go;
+    const at: Pt = [q.centre[0] + Math.cos(p.pull) * off, q.centre[1] + Math.sin(p.pull) * off];
+    const z = 2 * tug + 14 * go;
     this.open(p, p.diagMm, at, z);
-    this.flat(pics.scrap(), at, p.parts[0].rest.turn * go, z);
-    this.close(alpha * (1 - smooth((v - 0.7) / 0.3)), covers ? { path: covers, k: 1 - smooth(v / 0.35) } : null);
+    this.flat(pics.scrap(), at, 0.25 * tug + 0.5 * go, z);
+    this.close(alpha * (1 - smooth((go - 0.5) / 0.5)), covers ? { path: covers, k: 1 - smooth(v / 0.35) } : null);
   }
 
   /** The parts of a torn piece, or a sheet being squeezed: `v` 0..1 from now to rest. */

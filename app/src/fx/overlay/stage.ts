@@ -55,6 +55,10 @@ const HURRY_MS = 150;
 const CAP_MS = 900;
 const HALF_CAP_MS = 1350;
 const STALL_MS = 400;
+/** Of several pieces deleted together, how many move; the others fade. */
+const MOST_FULL = 6;
+/** It takes a second pull: in half, or a corner that stays. */
+const rips = (o: Leaving['outcome']): boolean => o.removal === 'rip' && (o.parts > 1 || o.scrap > 0);
 /** The many small pieces of a very large delete. */
 const REST_MS = 170;
 /** Undo pictures kept: this many steps and this many px. */
@@ -189,12 +193,14 @@ export class OverlayStage implements Stage {
         const b = ringBounds(piece.rings);
         const outcome = item.kind === 'letter' ? letterOutcome(item.outcome, piece.key, Math.min(b.x1 - b.x0, b.y1 - b.y0)) : item.outcome;
         const startMs = Math.min(LAST_START_MS, item.startMs + (big ? i * 22 : 0));
-        const maxMs = (outcome.removal === 'rip' && outcome.parts > 1 ? HALF_MAX_MS : TOTAL_MAX_MS) - startMs;
+        const maxMs = (rips(outcome) ? HALF_MAX_MS : TOTAL_MAX_MS) - startMs;
         const plan = planPiece({ maxMs, lies: ps.length === 1 ? item.lies : undefined, id: `${item.layer.id}${ps.length > 1 ? `:${piece.key}` : ''}`, layerId: item.layer.id, kind: item.kind, outcome, paper: item.paper, rings: piece.rings, rotation: item.layer.transform.rotation, grainAngle: item.layer.transform.rotation + grainAngleFor(item.layer), card });
         plans.push({ item, piece, startMs, full: item.full && (!big || big.has(piece)), plan });
       });
       if (big) letters += big.size;
     }
+    // many at once: the largest few move, the rest just fade (all their pictures at once would take too long to make)
+    if (job.items.length > 1) for (const p of [...plans].filter((p) => p.full).sort((a, b) => b.plan.areaMm2 - a.plan.areaMm2).slice(MOST_FULL)) p.full = false;
     // the desk hears of every piece, also when nothing is animated
     const landed = new Map<PiecePlan, string[]>();
     if (job.stepId)
@@ -205,7 +211,7 @@ export class OverlayStage implements Stage {
         for (const piece of desk) emitRemoved({ type: 'leaving', piece, inMs });
       }
 
-    const capMs = job.items.some((i) => i.outcome.removal === 'rip' && i.outcome.parts > 1) ? HALF_CAP_MS : CAP_MS;
+    const capMs = job.items.some((i) => rips(i.outcome)) ? HALF_CAP_MS : CAP_MS;
     const entry: Leave = { type: 'leave', show, patch: null, prev, bornAt: this.tick(), seenReal: this.host.now(), spentMs: 0, capMs, t0: null, prepare: null };
     // bottom to top, as they lie
     const ordered = plans.sort((a, b) => a.item.z - b.item.z);
