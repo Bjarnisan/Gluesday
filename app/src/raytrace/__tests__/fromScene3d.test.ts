@@ -78,7 +78,8 @@ describe('fromScene3D', () => {
       expect(t.materials[of(id).material].body!.veil[1]).toBeLessThan(0.2);
       expect(Math.max(...of(id).uvs!)).toBeGreaterThan(0.2); // the thickness, mm
     }
-    expect(t.materials[of('glitter-glue').material]).toMatchObject({ opacity: 1, flakeMm: 0.2 });
+    expect(t.materials[of('glitter-glue').material]).toMatchObject({ opacity: 1, flakeMm: 0.2, gel: { wet: false } });
+    expect(t.materials[of('pva').material].body!.rim).toBeGreaterThan(0); // dried white glue shows by its rim
   });
 
   it('sends from the room what a flat sheet receives in the app', () => {

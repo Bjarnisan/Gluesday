@@ -5,6 +5,7 @@
  * Axes: scene3d has y up, the tracer the card canvas's y down, so y changes sign here and nowhere else.
  */
 import { ambientAt, type Ink3D, type Scene3D, type Sheet3D, type Skin3D, type Solid3D } from '../three/scene3d';
+import { CLEAR_GLUE, GLITTER_GLUE, MILK_GLUE } from '../three/render/markLook';
 import { isGlueMesh, type GlueMesh } from '../three/scene3d/glueMesh';
 import { hardSkin, isSoft, softSkin } from './craft';
 import { inkFilm, paintedTriangles, type RtFilm } from './films';
@@ -25,9 +26,15 @@ export interface AdapterOptions {
   films?: ReadonlyMap<string, RtFilm>;
 }
 
+/** Duct tape mirrors 0.45 of its colour; painted without its sheen it shows 0.7 of it (glue/shaders.ts TK 3). */
+const DUCT_METAL = 0.45 / 0.7;
+/** Cotton wool: this share of its light goes round inside it (three/render/craftLook.ts). */
+const WOOL_ROUND = 0.47;
+/** ... and this share of what falls on it comes through. */
+const WOOL_LOOSE = 0.5;
 /** Films in one place lie at the same height: each is raised this much over the one below it, mm, at most so many times. */
 const FILM_STEP = 0.004;
-const FILM_STEPS = 5;
+const FILM_STEPS = 12;
 
 /**
  * The app's ambient light is stored as what a surface RECEIVES per direction (irradiance / pi, 9 coefficients). A tracer
@@ -61,16 +68,6 @@ const down = (a: Float32Array): Float32Array => {
 };
 const v3 = (a: readonly number[], flipY = false): V3 => [a[0], flipY ? -a[1] : a[1], a[2]];
 
-/** Clear glue: the numbers the 3D paper mode uses (three/render/solidLook.ts CLEAR; that file needs three.js, this one must not). */
-const CLEAR: Partial<Record<GlueMesh['look'], RtMaterial['body']>> = {
-  hot: { absorb: [0.012, 0.052, 0.19], veil: [0.015, 0.1], flank: 0.42 },
-  pva: { absorb: [0.01, 0.03, 0.09], veil: [0, 0.02], flank: 0.36 },
-};
-
-/** Glitter glue still wet: this much of what is seen is milk (three/render/solidLook.ts glitterLook). */
-const MILK: V3 = [0.847, 0.847, 0.818];
-const MILK_SHARE = 0.4;
-
 /** Meshes are converted once per Mesh3D object (scene3d keeps the object while the sheet does not change). */
 const meshes = new WeakMap<object, RtMesh[]>();
 function sheetMeshes(s: Sheet3D): RtMesh[] {
@@ -85,13 +82,33 @@ function sheetMeshes(s: Sheet3D): RtMesh[] {
 
 /** Where the front of a sheet lies in the picture of what is written on it. */
 function inkUvs(s: Sheet3D, q: Ink3D): Float32Array {
-  const p = s.mesh.position, [a, b, c, d, e, f] = q.toUv, o = new Float32Array((p.length / 3) * 2);
+  // (a sheet that was bent says where its points were before)
+  const { position: p, inkXY: xy } = s.mesh, [a, b, c, d, e, f] = q.toUv, o = new Float32Array((p.length / 3) * 2);
   for (let i = 0; i < o.length; i += 2) {
-    const x = p[1.5 * i], y = p[1.5 * i + 1];
+    const x = xy ? xy[i] : p[1.5 * i], y = xy ? xy[i + 1] : p[1.5 * i + 1];
     o[i] = a * x + c * y + e;
     o[i + 1] = b * x + d * y + f;
   }
   return o;
+}
+
+/** What of glue differs from any other solid. */
+function glueMaterial(g: GlueMesh, color: V3, opacity: number): Partial<RtMaterial> {
+  const body = CLEAR_GLUE[g.look];
+  // (what is seen in a flat film is the dim room round the camera, which the traced room does not have: the card is dimmed instead)
+  if (body) return { body: { ...body, wet: body.wet + 0.1 * (1 - body.room), rim: body.rim * 1.5 }, opacity: g.opacity };
+  if (g.look === 'milk') return { opacity: opacity * g.opacity, color: color.map((c) => c * MILK_GLUE.tone) as V3, dome: MILK_GLUE.slope };
+  if (g.look !== 'glitter') return { opacity: opacity * g.opacity };
+  const G = GLITTER_GLUE, wet = !!g.wet;
+  return {
+    color: wet ? (color.map((c, i) => c + (G.milk[i] - c) * G.milkShare) as V3) : color, metal: wet ? G.wetMetal : G.metal, flakeMm: G.flakeMm,
+    opacity: g.opacity, gel: { origin: [g.origin[0], -g.origin[1]], seed: g.seed % 97, wet },
+  };
+}
+/** Clear glue: thickness, distance to the outline; glitter glue: distance to the outline, density of the flakes. */
+function glueUvs(g: GlueMesh): Float32Array {
+  const a = g.look === 'glitter' ? 1 : 0;
+  return Float32Array.from({ length: g.glue.length / 2 }, (_, i) => g.glue[4 * (i >> 1) + a + (i & 1)]);
 }
 
 export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
@@ -143,10 +160,12 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
     }
     const thicknessMm = s.material.thicknessMm, shadow = !ink && s.castsShadow;
     const material: RtMaterial = { color: [1, 1, 1], texture: tex(film.tex), transmit: 0, thicknessMm, roughness: 0.6, f0: 0, tooth: 0, film: { crop: film.crop, shadow } };
+    // (the painted relief of tape and glue is in their colour already)
+    if (film.skin) material.skin = { texture: tex(film.skin), relief: ink ? 'own' : 'painted', metal: s.layerId && o.tape?.get(s.layerId) === 'duct' ? DUCT_METAL : 0 };
     const shifted = (by: (i: number) => number): Float32Array => front.positions.map((v, i) => v + by(i));
     out.push({ ...front, uvs, positions: step ? shifted((i) => (i % 3 === 2 ? step * FILM_STEP : 0)) : front.positions, indices, material: materials.push(material) - 1 });
     if (!shadow) return;
-    materials.push({ ...material, film: { crop: film.crop, shadow: true, under: true } });
+    materials.push({ ...material, skin: undefined, film: { crop: film.crop, shadow: true, under: true } });
     out.push({ ...front, positions: shifted((i) => -0.5 * thicknessMm * front.normals[i]), normals: front.normals.map((v) => -v), indices, material: materials.length - 1 });
   };
 
@@ -154,7 +173,7 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
     const { index } = s.mesh, mesh = { positions: down(s.mesh.position), normals: down(s.mesh.normal), uvs };
     if (!isSoft(skin)) {
       const k = hardSkin(skin);
-      materials.push({ color: [1, 1, 1], texture: tex(k.tex), transmit: 0, thicknessMm: 0.3, roughness: Math.max(0.05, k.roughness) ** 2, f0: 0.04 * k.gloss, tooth: 0 });
+      materials.push({ color: [1, 1, 1], texture: tex(k.tex), transmit: 0, thicknessMm: 0.3, roughness: 0.3, f0: 0.04, tooth: 0, skin: { texture: tex(k.skin), relief: 'whole' } });
       out.push({ ...mesh, indices: index, material: materials.length - 1 });
       return;
     }
@@ -165,7 +184,7 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
     for (const under of shadow ? [false, true] : [false]) {
       const indices = paintedTriangles(film, uvs, index, under ? top : 0, under ? index.length - top : top);
       if (!indices.length) continue;
-      materials.push({ color: [1, 1, 1], texture: tex(film.tex), transmit: 0, thicknessMm: 0.3, roughness: 0.6, f0: 0, tooth: 0, film: { crop: film.crop, shadow, under } });
+      materials.push({ color: [1, 1, 1], texture: tex(film.tex), transmit: 0, thicknessMm: 0.3, roughness: 0.6, f0: 0, tooth: 0, film: { crop: film.crop, shadow, under, loose: skin.wool ? WOOL_LOOSE : 0 }, ...(under ? {} : { skin: { texture: tex(film.skin!), relief: skin.wool ? 'soft' : 'whole', round: skin.part === 'fuzz' ? 1 : skin.wool ? WOOL_ROUND : 0 } }) });
       out.push({ ...mesh, indices, material: materials.length - 1 });
     }
   };
@@ -208,12 +227,10 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
       continue;
     }
     const glue = isGlueMesh(s.mesh) ? s.mesh : null;
-    const body = glue ? CLEAR[glue.look] : undefined; // (white glue still wet, 'milk', is no clear body: an opaque white thing)
-    const inMilk = glue?.look === 'glitter' && !!glue.wet;
-    const flakes = glue?.look === 'glitter' ? { flakeMm: 0.2, metal: inMilk ? 0.25 : 0.6 } : {};
-    const own = v3(s.color), color: V3 = inMilk ? (own.map((c, i) => c + (MILK[i] - c) * MILK_SHARE) as V3) : own;
-    materials.push({ ...flakes, body, opacity: (body ? 1 : s.opacity) * (glue?.opacity ?? 1), color, transmit: 0, thicknessMm: 0.3, roughness: glue ? s.roughness ** 2 : Math.max(0.05, s.roughness), f0: ((s.ior - 1) / (s.ior + 1)) ** 2, tooth: 0 });
-    out.push({ positions: down(s.mesh.position), normals: down(s.mesh.normal), uvs: glue ? Float32Array.from({ length: (glue.glue.length / 4) * 2 }, (_, i) => (i & 1 ? 0 : glue.glue[i * 2])) : undefined, indices: s.mesh.index, material: materials.length - 1 });
+    const base = { transmit: 0, thicknessMm: 0.3, tooth: 0, roughness: glue ? s.roughness ** 2 : Math.max(0.05, s.roughness), f0: ((s.ior - 1) / (s.ior + 1)) ** 2 };
+    materials.push({ ...base, color: v3(s.color), opacity: s.opacity, ...(glue && glueMaterial(glue, v3(s.color), s.opacity)) });
+    // (what a point of glue needs to know: glueUvs)
+    out.push({ positions: down(s.mesh.position), normals: down(s.mesh.normal), uvs: glue ? glueUvs(glue) : undefined, indices: s.mesh.index, material: materials.length - 1 });
   }
 
   const rigLights: RtRigLight[] = sc.lights
