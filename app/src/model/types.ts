@@ -960,6 +960,11 @@ export interface Project {
   /** A card that opens (model/pages.ts): the other pages of the folded sheet. Absent = a single card. */
   opening?: Opening;
   /**
+   * Pop-up card (popup/): the person's own choices of what stands, by layer id (popup/units.ts Unit.id). Absent, or a
+   * piece not named = the program chooses. `v` is the version seam.
+   */
+  popup?: { v: 1; stand: Record<ID, boolean> };
+  /**
    * Card-wide piece defaults (skill, attachment). Absent or empty = use the style; an empty set is never written
    * (project/zip.ts normalizeProject removes it, state/pieceDefaults.ts removes the last field's key).
    */

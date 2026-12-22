@@ -1,0 +1,44 @@
+.popup {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 16px;
+}
+
+.popup-view canvas {
+  display: block;
+  width: 100%;
+  max-height: 58vh;
+  object-fit: contain;
+}
+
+.popup-side {
+  max-height: 68vh;
+  overflow: auto;
+}
+
+.popup-pieces {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+}
+
+.popup-pieces li {
+  margin-bottom: 8px;
+}
+
+.popup-why {
+  display: block;
+  margin-left: 30px;
+  font-size: 0.9em;
+  opacity: 0.75;
+}
+
+.popup-slip {
+  font-weight: 600;
+}
+
+@media (max-width: 760px) {
+  .popup {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
