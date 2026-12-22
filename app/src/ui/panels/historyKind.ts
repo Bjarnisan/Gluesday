@@ -64,7 +64,7 @@ export const HISTORY_KIND_WORD: Record<HistoryKind, string> = {
 const RULES: ReadonlyArray<readonly [HistoryKind, RegExp]> = [
   ['start', /^start of the undo history|weren.t saved/],
   ['peel', /\bpeel/],
-  ['mode', /^(dry fit|stuck down|for keeps)$|^make (loose|\d+ pieces loose)|\bmode\b/],
+  ['mode', /^moving a stuck piece |^make (loose|\d+ pieces loose)|\bmode\b/],
   ['paste', /^paste/],
   ['duplicate', /^(duplicate|exact copy|copy by dragging)/],
   ['group', /^(group|ungroup)\b|^put .+ in |^take .+ out of /],

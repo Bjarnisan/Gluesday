@@ -4,9 +4,9 @@
  * Two things, kept apart in every sentence (docs/REQUIREMENTS.md DOC-079..DOC-139):
  *   - what HOLDS a piece: its "Stuck down with" glue (look.glue.type, from the style / the card's piece defaults / its own
  *     override). 'none' = Loose (nothing holds it), 'tape-corners' = Taped, 'foam-pads' = Foam pads, anything else = Glued
- *     ("Glue" in Dry fit: it has glue on, but nothing is stuck yet);
- *   - what MOVING it does: the card's mode (state/mode.ts). Dry fit leaves no mark, Stuck down leaves peel marks (also when
- *     the card never chose a mode: state/peel.ts), For keeps refuses the move. A Loose piece always moves freely.
+ *     ("Glue" when moving leaves no mark: it has glue on, but nothing is stuck yet);
+ *   - what MOVING it does: the card's mode (state/mode.ts). "leaves no mark" (dry-fit), "leaves a mark" (stuck, also when
+ *     the card never chose a mode: state/peel.ts), "not allowed" (keeps) refuses the move. A Loose piece always moves freely.
  * This file is the one place that turns that into words, so the Layers list, the selected-piece panel and the status bar
  * always agree.
  */
@@ -14,7 +14,7 @@ import { getGlueType } from '../../model/glues';
 import type { Layer, Project } from '../../model/types';
 import type { ToolId } from '../../state/store';
 import { effectiveLook } from './layerOps';
-import { EDIT_MODE_NAME, EDIT_MODE_TIP, storedMode, type EditMode } from '../../state/mode';
+import { storedMode, type EditMode } from '../../state/mode';
 
 export type HoldKind = 'loose' | 'glued' | 'taped' | 'foam' | 'smear' | 'tape-strip' | 'glitter';
 
@@ -33,8 +33,8 @@ export const isStickable = (l: Layer): boolean => l.kind === 'image' || (l.kind 
 
 /** What moving a held piece does in the card's mode: the sentence (tooltips) and the few words (the panel line). */
 export function moveNote(editMode: EditMode | undefined): { long: string; short: string } {
-  if (editMode === 'dry-fit') return { long: 'The card is in Dry fit, so moving it leaves no mark.', short: 'moving leaves no mark (Dry fit)' };
-  if (editMode === 'keeps') return { long: 'For keeps: it is locked where it is. Change the mode at the bottom to move it.', short: 'locked in place (For keeps)' };
+  if (editMode === 'dry-fit') return { long: 'Moving it leaves no mark.', short: 'moving it leaves no mark' };
+  if (editMode === 'keeps') return { long: 'Moving a stuck piece is not allowed. Change that at the bottom to move it.', short: 'moving it is not allowed' };
   return { long: 'Moving it peels it off and leaves a mark where it was.', short: 'moving it leaves a mark' };
 }
 
@@ -61,12 +61,11 @@ export interface Mode {
   tip: string;
 }
 
-const EXPLAIN =
-  'The mode says what moving does: Dry fit leaves no mark, Stuck down leaves peel marks, For keeps locks held pieces. What holds each piece is set under "Stuck down with" and shown in the Layers list.';
+const EXPLAIN = 'What holds each piece is set under "Stuck down with" and shown in the Layers list.';
 
 /**
- * The mode of the card right now. While the glue, tape or glitter tool is in hand you are gluing; otherwise it is Dry fit
- * when no cut piece has a glue ("Loose"), Stuck down when all have, and a count when it is a mix.
+ * What the status line says is stuck, and the mode of the card. While the glue, tape or glitter tool is in hand you are
+ * gluing. The words never name the mode: the question beside them does that (menus/ModeSwitch.tsx).
  */
 export function cardMode(project: Pick<Project, 'styleId' | 'pieceDefaults' | 'layers' | 'editMode'>, tool: ToolId, glueName: string): Mode {
   const chosen = storedMode(project);
@@ -75,13 +74,12 @@ export function cardMode(project: Pick<Project, 'styleId' | 'pieceDefaults' | 'l
   if (tool === 'tape') return { id: 'gluing', text: 'Taping', tip: `The tape tool is in your hand: you are laying strips of tape. Pick the Select tool to go back. ${EXPLAIN}` };
   const pieces = project.layers.filter(isStickable);
   const loose = pieces.filter((l) => pieceHold(project, l).kind === 'loose').length;
-  // a mode the card was switched to (state/mode.ts) wins over the derived one; the chip still counts what is held
-  if (chosen) {
-    const held = pieces.length - loose;
-    const count = held === 0 ? (chosen === 'dry-fit' ? 'nothing stuck, pieces move freely' : 'nothing held yet') : chosen === 'dry-fit' ? 'pieces move freely' : loose === 0 ? 'every piece held' : `${held} of ${pieces.length} held`;
-    return { id: chosen, text: `${EDIT_MODE_NAME[chosen]}: ${count}`, tip: `${EDIT_MODE_TIP[chosen]} ${EXPLAIN}` };
-  }
-  if (pieces.length === 0 || loose === pieces.length) return { id: 'dry-fit', text: 'Dry fit: nothing stuck, pieces move freely', tip: `Dry fit: nothing is stuck, pieces move freely. ${EXPLAIN}` };
-  if (loose === 0) return { id: 'stuck', text: 'Stuck down: every piece is held', tip: `Every piece is held (see the Layers list by what). ${EXPLAIN}` };
-  return { id: 'mixed', text: `Stuck down: ${pieces.length - loose} of ${pieces.length} held`, tip: `${loose} loose, ${pieces.length - loose} held. ${EXPLAIN}` };
+  const held = pieces.length - loose;
+  // a mode the card was switched to (state/mode.ts) wins over the derived one
+  const id = chosen ?? (held === 0 ? 'dry-fit' : loose === 0 ? 'stuck' : 'mixed');
+  // (chosen "leaves no mark": glue is on, but nothing counts as stuck down yet, so it must not say that it is)
+  const trying = chosen === 'dry-fit';
+  const text = held === 0 ? 'Nothing stuck yet' : trying ? 'Pieces move freely' : loose === 0 ? 'Every piece is stuck' : `${held} of ${pieces.length} pieces stuck`;
+  const count = held === 0 ? 'Nothing is stuck: every piece moves freely.' : trying ? 'Glue is on, but every piece still moves freely.' : loose === 0 ? 'Every piece is stuck.' : `${loose} loose, ${held} stuck.`;
+  return { id, text, tip: `${count} ${EXPLAIN}` };
 }

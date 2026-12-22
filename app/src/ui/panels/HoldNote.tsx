@@ -24,7 +24,7 @@ export function HoldNote({ project, layers }: { project: Project; layers: Layer[
         Fix in place
       </button>
     ) : stickable.length > 0 ? (
-      <button type="button" className="pp-hold-btn" data-testid="make-loose" title="Lift the piece off again: back to a dry fit, free to move." onClick={() => loosenPieces(ids)}>
+      <button type="button" className="pp-hold-btn" data-testid="make-loose" title="Lift the piece off again: loose again and free to move." onClick={() => loosenPieces(ids)}>
         Make loose
       </button>
     ) : null;

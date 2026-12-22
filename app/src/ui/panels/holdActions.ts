@@ -15,7 +15,7 @@ export function fixPieces(ids: readonly ID[]): number {
   const mode = storedMode(useStore.getState().project);
   const one = n === 1;
   const then =
-    mode === 'keeps' ? `${one ? 'It is' : 'They are'} locked there (For keeps).` : mode === 'dry-fit' ? 'The card is in Dry fit, so moving still leaves no mark.' : `Moving ${one ? 'it' : 'one'} now leaves a mark.`;
+    mode === 'keeps' ? 'Moving a stuck piece is not allowed on this card.' : mode === 'dry-fit' ? 'Moving a stuck piece still leaves no mark on this card.' : `Moving ${one ? 'it' : 'one'} now leaves a mark.`;
   say(`${one ? 'Stuck down' : `${n} pieces stuck down`} in place. ${then}`);
   return n;
 }
