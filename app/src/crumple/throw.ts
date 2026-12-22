@@ -97,7 +97,9 @@ export function fly(body: Body, from: V3, v0: V3, w0: V3, q0: Quat = [0, 0, 0, 1
   let t = 0;
   // contacts of this step: arm, wanted speed away from the desk, pushes so far
   const arm = new Float64Array(n * 3), want = new Float64Array(n), push = new Float64Array(n * 3);
-  while (t < 2.2 && quiet < 0.09) {
+  // (a large ball takes longer to come to rest)
+  const most = 2.2 * Math.max(1, Math.sqrt(reach / 34));
+  while (t < most && quiet < 0.09) {
     t += DT;
     v[2] -= G * DT;
     for (let k = 0; k < 3; k++) (p[k] += v[k] * DT), (v[k] *= 1 - 0.25 * DT), (w[k] *= 1 - (air > 0.02 ? 0.4 : 3) * DT);

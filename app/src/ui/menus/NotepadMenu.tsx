@@ -16,6 +16,8 @@ export interface MenuItem {
   /** Second line in smaller writing. */
   description?: string;
   action?: () => void;
+  /** The pointer or the focus is on it: a moment to prepare something slow. */
+  onNear?: () => void;
   checked?: boolean;
   /** Radio-style mark instead of a tick. */
   radio?: boolean;
@@ -197,7 +199,8 @@ export function NotepadMenu(props: {
         const hasSub = !!it.submenu?.length;
         const compact = !!it.compact;
         return (
-          <div key={it.id} className={`pk-menu-row ${(hasSub || !it.description) && !compact ? 'is-full' : ''} ${compact ? 'is-compact' : ''}`} onPointerEnter={() => {
+          <div key={it.id} className={`pk-menu-row ${(hasSub || !it.description) && !compact ? 'is-full' : ''} ${compact ? 'is-compact' : ''}`} onFocus={it.onNear} onPointerEnter={() => {
+            it.onNear?.();
             window.clearTimeout(subTimer.current);
             subTimer.current = window.setTimeout(() => {
               setSub(hasSub ? it.id : null);
