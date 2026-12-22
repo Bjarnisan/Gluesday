@@ -52,7 +52,7 @@ export const CLEAR: Record<ClearId, ClearMatter> = {
   'glue-smear': { kind: 'clear', ior: 1.47, eat: [0.01, 0.014, 0.025], milk: 0.012, rough: 0.1, touch: 0.25, relief: 0.05, spread: 0, thick: 0, crepe: 0 },
   'glue-wet': { kind: 'clear', ior: 1.4, eat: [0.005, 0.006, 0.01], milk: 14, rough: 0.03, touch: 1, relief: 0, spread: 0, thick: 0, crepe: 0 },
   'glue-hot': { kind: 'clear', ior: 1.49, eat: [0.012, 0.03, 0.09], milk: 0.025, rough: 0.05, touch: 0.85, relief: 0, spread: 0.03, thick: 0, crepe: 0 },
-  'tape-clear': { kind: 'film', ior: 1.49, eat: [0.1, 0.15, 0.5], milk: 0, rough: 0.035, touch: 0.6, relief: 1, spread: 0, thick: 0.05, crepe: 0 },
+  'tape-clear': { kind: 'film', ior: 1.49, eat: [0.1, 0.15, 0.5], milk: 0, rough: 0.035, touch: 0.25, relief: 1, spread: 0, thick: 0.05, crepe: 0 },
   /** Creped paper soaked in gum: it scatters, so nothing below is sharp, and no skin throws light back. */
   'tape-masking': { kind: 'film', ior: 1.45, eat: [0, 0, 0], milk: 0, rough: 0.36, touch: 0, relief: 0, spread: 0.9, thick: 0.13, crepe: 1 },
   'tape-washi': { kind: 'film', ior: 1.45, eat: [0, 0, 0], milk: 0.6, rough: 0.34, touch: 0, relief: 1, spread: 0.35, thick: 0.08, crepe: 0.05 },
