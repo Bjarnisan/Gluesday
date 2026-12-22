@@ -1194,7 +1194,7 @@ function vStage(w: WRing, job: RingJob, ctx: StageCtx): WRing {
     if (!spanFree(used, i0, i1)) continue;
     // in a narrow wedge the two runs are nearly parallel and cross far beyond the corner (the counter of a Q, between the wall and
     // the tail, ran out through the stroke): the point stays at the corner
-    const far = Math.hypot(fit.X[0] - fit.E[0], fit.X[1] - fit.E[1]), kX = far > fit.tolPx ? fit.tolPx / far : 1;
+    const far = Math.hypot(fit.X[0] - fit.E[0], fit.X[1] - fit.E[1]), kX = far > fit.tolPx && Math.abs(fit.turn) > 120 * RAD ? fit.tolPx / far : 1;
     const X: Vec2 = kX < 1 ? [fit.E[0] + (fit.X[0] - fit.E[0]) * kX, fit.E[1] + (fit.X[1] - fit.E[1]) * kX] : fit.X;
     let skip = false, bottom = false;
     for (let i = i0; i <= i1; i++) {
