@@ -20,6 +20,9 @@ var<private> skinHit: u32;
  * are in the colour the noise filter puts back at the end, so it cannot take that noise out.)
  */
 var<private> even: f32;
+/** What the choice between mirror and bed at that skin weighed: no colour of the card, so it is kept out of what the noise filter puts back. (At a grazing look, on the far
+ *  rim of glue, it runs from 0.2 to 1.2 from sample to sample: a dotted line.) */
+var<private> fair: f32;
 fn chance(p: f32) -> bool {
   if (over.on != 0u || even < 0.0) { return walkRand() < p; }
   let yes = even < p; even = clamp(select((even - p) / max(1e-6, 1.0 - p), even / max(1e-6, p), yes), 0.0, 0.999999); return yes;
@@ -85,7 +88,8 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
   var n = nOut; let alpha = M.mat; var deep = M.sd; var milk = 0.0; var own = (*m).color; var there = 1.0; var f0 = 0.04;
   let film = M.kind > 2.5 && !gel; var k0A = 0.0;
   if (!film) {
-    deep = max(uv.x, 0.0); there = (*m).relief.y * ramp(0.0, 0.22, uv.y) * ramp(0.0, 0.03, deep);
+    // (it ends where it ends: a rim that is there by chance puts noise in the colour the filter gives back, a dotted line round it)
+    deep = max(uv.x, 0.0); there = select(0.0, (*m).relief.y, uv.y > 0.07 && deep > 0.008);
     // (the mesh of glitter glue says how far the outline is and how close the flakes lie)
     if (gel) { there = (*m).relief.y * ramp(0.0, 0.1, uv.x); deep = min(0.5 * uv.x, 0.4); eat -= 1.1 * log(max(own, vec3f(0.03))); }
     milk = 1.0 - exp(-select(M.free, 6.0, wet) * deep);
@@ -150,8 +154,8 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
   let F = select(fresnel(c, 1.0 / ior), schlick(vec3f(f0), c).x, film);
   let q = clamp(5.0 * F, 0.1, 0.85);
   skinN = n; skinA = select(alpha, max(alpha, k0A), M.kind == 5.0);
-  if (chance(q)) { *thr *= F / q; return 2u; }
-  *thr *= (1.0 - F) / (1.0 - q);
+  let first = over.on == 0u; if (chance(q)) { *thr *= F / q; if (first) { fair = F / q; } return 2u; }
+  let past = max(1e-4, (1.0 - F) / (1.0 - q)); *thr *= past; if (first) { fair = past; }
 /*?chips*/  if (gel) {
     // light is bent on its way in, mirrored by a chip and bent again on its way out; from a steep chip it does not get out at once, but goes from chip to chip until it does: that is the colour between the sparks
     if (k.on && !(wet && walkRand() < 0.35)) {
