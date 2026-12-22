@@ -63,6 +63,7 @@ function rng(seed: number): () => number {
 
 const EYE = 520; // how far away the eye is, mm
 const BENT = 0.17; // a door that has been open never lies flat again
+const TAP = 44; // no door is tapped smaller than about this, css px
 
 async function start(): Promise<void> {
   const data = JSON.parse(el('data').textContent!) as PageData;
@@ -265,6 +266,12 @@ async function start(): Promise<void> {
   let zoom = 1;
   let off: Pt = [0, 0];
   let size: Pt = [1, 1];
+  // where doors would be too small for a finger, a tap comes closer first; then a drag slides the card about
+  const smallest = Math.min(...data.doors.map((d) => Math.min(d.cell.box[2] - d.cell.box[0], d.cell.box[3] - d.cell.box[1])));
+  const whole = el<HTMLButtonElement>('whole');
+  const fit = () => Math.min((stage.clientWidth - 12) / (W * 1.02), (stage.clientHeight - 74) / (H * 1.02));
+  /** The point of the card in the middle of the screen while closer, mm; null while the whole card shows. */
+  let closer: Pt | null = null;
   /** A point of the card, `z` mm above it, on the screen (css px). */
   const at = (x: number, y: number, z = 0): Pt => {
     const f = EYE / (EYE - z);
@@ -539,8 +546,17 @@ async function start(): Promise<void> {
     size = [sw, sh];
     const [cw, ch] = [Math.round(sw * dpr), Math.round(sh * dpr)];
     if (canvas.width !== cw || canvas.height !== ch) [canvas.width, canvas.height] = [cw, ch];
-    zoom = Math.min((sw - 12) / (W * 1.02), (sh - 74) / (H * 1.02));
+    zoom = fit();
     off = [(sw - W * zoom) / 2, (sh - 44 - H * zoom) / 2 + 4];
+    if (closer) {
+      zoom = Math.max(zoom, TAP / smallest);
+      // no further than the edges of the card
+      const along = (mid: number, card: number, room: number) => (card * zoom <= room ? (room - card * zoom) / 2 : clamp(room / 2 - mid * zoom, room - card * zoom - 8, 8));
+      off = [along(closer[0], W, sw), along(closer[1], H, sh - 44)];
+      closer = [(sw / 2 - off[0]) / zoom, ((sh - 44) / 2 - off[1]) / zoom];
+    }
+    whole.hidden = !closer;
+    stage.style.touchAction = closer ? 'none' : 'manipulation';
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const table = pics[data.table];
     const k = Math.max(sw / table.naturalWidth, sh / table.naturalHeight);
@@ -761,7 +777,7 @@ async function start(): Promise<void> {
   }
 
   // --- mouse, finger, keys ---------------------------------------------------------------------------------------------------------
-  let press: { id: number; x: number; y: number; hit: { q: Door; leaf: boolean } | null; timer: number; done: boolean } | null = null;
+  let press: { id: number; x: number; y: number; hit: { q: Door; leaf: boolean } | null; timer: number; done: boolean; from: Pt | null; slid: boolean } | null = null;
   const inQuad = (p: Pt, pts: Pt[]) => {
     let inside = false;
     for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
@@ -795,8 +811,11 @@ async function start(): Promise<void> {
   // what a finger does counts when it lifts again where it came down; holding on peeks, once a door has offered it
   stage.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || press) return;
-    const hit = intro < 0 && !lift ? find(where(e)) : null;
-    const now = { id: e.pointerId, x: e.clientX, y: e.clientY, hit, timer: 0, done: false };
+    if (e.target === whole) return;
+    // a finger on doors too small for it comes closer instead of pressing one
+    const tiny = e.pointerType === 'touch' && !closer && intro < 0 && !lift && smallest * fit() < 40;
+    const hit = intro < 0 && !lift && !tiny ? find(where(e)) : null;
+    const now = { id: e.pointerId, x: e.clientX, y: e.clientY, hit, timer: 0, done: false, from: closer, slid: false };
     press = now;
     if (hit && mayPeek(hit.q))
       now.timer = window.setTimeout(() => {
@@ -806,12 +825,17 @@ async function start(): Promise<void> {
   });
   stage.addEventListener('pointerup', (e) => {
     if (!press || press.id !== e.pointerId) return;
-    const { hit, done, x, y } = press;
+    const { hit, done, x, y, slid } = press;
     drop();
-    if (done || Math.hypot(e.clientX - x, e.clientY - y) > 14) return;
+    if (done || slid || Math.hypot(e.clientX - x, e.clientY - y) > 14) return;
+    const [px, py] = where(e);
+    const mm: Pt = [(px - off[0]) / zoom, (py - off[1]) / zoom];
     if (intro >= 0) intro = INTRO;
     else if (lift) lift.shut = true;
-    else if (hit) {
+    else if (e.pointerType === 'touch' && !closer && smallest * fit() < 40) {
+      if (mm[0] >= 0 && mm[0] <= W && mm[1] >= 0 && mm[1] <= H) closer = mm;
+      paint();
+    } else if (hit) {
       // pushed shut again; it never lies quite flat
       if (hit.q.opened && hit.leaf) hit.q.to = hit.q.to > 1 ? BENT : openAngle(hit.q.d);
       else tap(hit.q);
@@ -822,6 +846,17 @@ async function start(): Promise<void> {
   stage.addEventListener('contextmenu', (e) => e.preventDefault());
   stage.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'mouse') stage.style.cursor = lift || find(where(e)) ? 'pointer' : '';
+    if (!press || press.id !== e.pointerId || !press.from || lift) return;
+    const [dx, dy] = [e.clientX - press.x, e.clientY - press.y];
+    if (!press.slid && Math.hypot(dx, dy) <= 14) return;
+    press.slid = true;
+    clearTimeout(press.timer);
+    closer = [press.from[0] - dx / zoom, press.from[1] - dy / zoom];
+    paint();
+  });
+  whole.addEventListener('click', () => {
+    closer = null;
+    paint();
   });
   for (const q of doors) {
     let held = 0;
@@ -847,6 +882,12 @@ async function start(): Promise<void> {
       if (!q.act) tap(q);
     });
     q.button.addEventListener('blur', release);
+    q.button.addEventListener('focus', () => {
+      if (!closer) return;
+      const [x0, y0, x1, y1] = q.d.cell.box;
+      closer = [(x0 + x1) / 2, (y0 + y1) / 2];
+      paint();
+    });
     // Enter, the space bar and a screen reader (a mouse and a finger are read above)
     q.button.addEventListener('click', (e) => {
       if (e.detail !== 0 || held) return;
@@ -855,6 +896,7 @@ async function start(): Promise<void> {
     });
   }
   addEventListener('resize', () => {
+    closer = null;
     paint();
     run();
   });

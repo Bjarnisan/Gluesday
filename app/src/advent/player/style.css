@@ -7,6 +7,8 @@ html, body { margin: 0; padding: 0; height: 100%; background: #6f4f33; font-fami
 #doors button:focus-visible { outline: 3px solid #ffd84d; outline-offset: 3px; }
 #hint { position: absolute; left: 50%; bottom: max(8px, env(safe-area-inset-bottom)); transform: translateX(-50%) rotate(-0.4deg); margin: 0; padding: 5px 18px 6px; box-sizing: border-box; width: max-content; max-width: 94%; text-align: center; background: #f7f0dd; color: #2a2118; font-size: 17px; box-shadow: 1px 2px 3px rgba(20, 10, 4, .45); pointer-events: none; }
 #hint:empty { display: none; }
+#whole { position: absolute; top: max(6px, env(safe-area-inset-top)); right: 6px; min-height: 44px; padding: 6px 16px; border: 0; background: #f7f0dd; color: #2a2118; font: 16px Georgia, serif; box-shadow: 1px 2px 3px rgba(20, 10, 4, .45); }
+#whole[hidden] { display: none; }
 #said { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 #plain { padding: 16px; text-align: center; color: #f7f0dd; }
 #plain img { max-width: 100%; max-height: 80vh; }

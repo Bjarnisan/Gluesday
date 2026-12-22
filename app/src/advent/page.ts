@@ -89,6 +89,7 @@ export function buildAdventPage(data: PageData, still: string, page: PageText): 
 <main id="stage">
 <canvas id="c" role="img" aria-label="A paper calendar with ${data.doors.length} doors"></canvas>
 <div id="doors"></div>
+<button id="whole" type="button" hidden>Whole card</button>
 <p id="hint" role="status" aria-live="polite"></p>
 <p id="said" aria-live="polite"></p>
 </main>

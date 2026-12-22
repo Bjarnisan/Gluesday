@@ -26,7 +26,7 @@ export interface LayoutOptions {
   skill: number;
   seed: number;
   doors: number;
-  /** Doors the owner dragged: their middle, fractions of the card. The others do not move because of them. */
+  /** Doors the owner dragged: their middle, fractions of the card. Only doors in their way move. */
   moved?: Record<string, readonly [number, number]>;
 }
 
@@ -43,45 +43,79 @@ export function rng(seed: number): () => number {
 export const overlap = (a: Box, b: Box): number => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
 const margin = (w: number, h: number) => Math.min(w, h) * 0.035;
 
-/** The doors' places, the big one first; if they cannot all keep clear, all get smaller and may touch a little. */
-function places(w: number, h: number, o: LayoutOptions): Box[] {
+/** Too close: paper must be left between two doors. */
+const crowds = (a: Box, b: Box): boolean => overlap([a[0] - 4.5, a[1] - 2.4, a[2] + 4.5, a[3] + 2.4], b) > 0;
+
+/**
+ * The doors' places, the big one first. They are spread as evenly as the card allows; if they cannot all keep clear, all get
+ * smaller and may lie a little on what should stay clear (never on each other). A dragged door (`to`, by index) goes where it
+ * was put; only the doors in its way move, to the nearest free place.
+ */
+function places(w: number, h: number, o: LayoutOptions, to: (i: number) => readonly [number, number] | undefined): Box[] {
   const n = o.doors;
-  const r = rng(o.seed);
   // fewer doors are bigger ones, up to a point
   let base = Math.min(Math.sqrt((w * h * 0.4) / (n + 3)), Math.min(w, h) * 0.21);
   const m = margin(w, h);
   const step = Math.max(1.5, Math.min(w, h) / 70);
   for (let attempt = 0; ; attempt++) {
-    const placed: Box[] = [];
+    const r = rng(o.seed);
+    const sizes = Array.from({ length: n }, (_, i) => [base * (i === 0 ? 1.75 : 0.92 + r() * 0.14), base * (i === 0 ? 1.7 : 1.05 + r() * 0.16)] as const);
     // after many tries what should stay clear is given up rather than a door
     const give = attempt < 16 ? attempt * 0.012 : (attempt - 15) * 0.12;
-    for (let i = 0; i < n; i++) {
-      const big = i === 0;
-      const dw = base * (big ? 1.75 : 0.92 + r() * 0.14);
-      const dh = base * (big ? 1.7 : 1.05 + r() * 0.16);
-      let best: Box | null = null;
-      let bestScore = -Infinity;
+    const best = (i: number, taken: readonly Box[], score: (box: Box, hidden: number) => number): Box | null => {
+      const [dw, dh] = sizes[i];
+      let found: Box | null = null;
+      let top = -Infinity;
       for (let y = m; y + dh <= h - m; y += step) {
         for (let x = m; x + dw <= w - m; x += step) {
           const box: Box = [x, y, x + dw, y + dh];
-          const gap: Box = [x - 4.5, y - 2.4, x + dw + 4.5, y + dh + 2.4];
-          if (placed.some((p) => overlap(gap, p) > 0)) continue;
+          if (taken.some((p) => crowds(box, p))) continue;
           const hidden = o.keepClear.reduce((s, k) => s + overlap(box, k), 0) / (dw * dh);
           if (hidden > give) continue;
-          let near = Infinity;
-          for (const p of placed) near = Math.min(near, Math.hypot((p[0] + p[2]) / 2 - x - dw / 2, (p[1] + p[3]) / 2 - y - dh / 2));
-          // the big door low in the middle; the others as far from each other as they can be
-          const score = big ? -Math.hypot(x + dw / 2 - w / 2, y + dh / 2 - h * 0.64) - hidden * 4000 : placed.length === 1 ? r() * 100 : -near * 0.25 - y * 0.02 - x * 0.01 - hidden * 60 + r() * 2.5;
-          if (score > bestScore) {
-            bestScore = score;
-            best = box;
+          const s = score(box, hidden);
+          if (s > top) {
+            top = s;
+            found = box;
           }
         }
       }
-      if (!best) break;
-      placed.push(best);
+      return found;
+    };
+    // first as if nothing had been dragged: the big door low in the middle, each next one where there is most room
+    const free: Box[] = [];
+    for (let i = 0; i < n; i++) {
+      const box = best(i, free, (b, hidden) => {
+        const [cx, cy] = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+        if (i === 0) return -Math.hypot(cx - w / 2, cy - h * 0.64) - hidden * 4000;
+        let near = Math.min(cx, w - cx, cy, h - cy) * 1.9;
+        for (const p of free) near = Math.min(near, Math.hypot((p[0] + p[2]) / 2 - cx, (p[1] + p[3]) / 2 - cy));
+        return near - hidden * 60 + r() * 1.5;
+      });
+      if (!box) break;
+      free.push(box);
     }
-    if (placed.length === n) return placed;
+    if (free.length === n) {
+      // then the dragged ones, and whatever is now in their way
+      const out: (Box | null)[] = free.map(() => null);
+      const taken: Box[] = [];
+      const put = (i: number, box: Box) => void ((out[i] = box), taken.push(box));
+      for (let i = 0; i < n; i++) {
+        const want = to(i);
+        if (!want) continue;
+        const box = movedBox([0, 0, ...sizes[i]], want, w, h);
+        if (!taken.some((p) => crowds(box, p))) put(i, box);
+      }
+      for (let i = 0; i < n; i++) if (!out[i] && !to(i) && !taken.some((p) => crowds(free[i], p))) put(i, free[i]);
+      for (let i = 0; i < n; i++) {
+        if (out[i]) continue;
+        const want = to(i);
+        const [px, py] = want ? [want[0] * w, want[1] * h] : [(free[i][0] + free[i][2]) / 2, (free[i][1] + free[i][3]) / 2];
+        const box = best(i, taken, (b) => -Math.hypot((b[0] + b[2]) / 2 - px, (b[1] + b[3]) / 2 - py));
+        if (!box) break;
+        put(i, box);
+      }
+      if (out.every(Boolean)) return out as Box[];
+    }
     if (attempt > 60) throw new Error('This card is too narrow for so many doors');
     base *= attempt < 30 ? 0.955 : 0.9;
   }
@@ -100,8 +134,6 @@ export function layoutDoors(w: number, h: number, o: LayoutOptions): DoorPlan[] 
   const n = o.doors;
   const r = rng(o.seed ^ 0x5eed);
   const careless = Math.max(0, 1 - o.skill * 2); // 1 at Daycare, 0 from Weekend crafter up
-  const placed = places(w, h, o);
-
   // numbers in no order, as on a real calendar
   const days = Array.from({ length: n - 1 }, (_, i) => i + 1);
   for (let i = days.length - 1; i > 0; i--) {
@@ -109,13 +141,10 @@ export function layoutDoors(w: number, h: number, o: LayoutOptions): DoorPlan[] 
     [days[i], days[j]] = [days[j], days[i]];
   }
   const all = [n, ...days];
-  const boxes = placed.map((box, i) => {
-    const to = o.moved?.[String(all[i])];
-    return to ? movedBox(box, to, w, h) : box;
-  });
+  const boxes = places(w, h, o, (i) => o.moved?.[String(all[i])]);
   const doors: DoorPlan[] = boxes.map((box, i) => {
     const day = all[i];
-    const own = rng(o.seed + day * 7919); // so that dragging one door changes no other
+    const own = rng(o.seed + day * 7919); // so that dragging one door changes no other's look
     const [x0, y0, x1, y1] = box;
     const off = () => (own() - 0.5) * (0.25 + 2.2 * careless);
     const poly: [number, number][] = [

@@ -37,10 +37,36 @@ function faceBox(s: Sitter, f: Face): Box {
   return [x0 - w * 0.48, y0 - h * 0.8, x1 + w * 0.48, y1 + h * 0.15];
 }
 
-const guesses = new Map<string, Promise<{ face: Face; found: boolean }>>();
+type Guess = { face: Face; found: boolean; plain: boolean };
+const guesses = new Map<string, Promise<Guess>>();
+
+/**
+ * A cut-out of flat colour (a paper tree, a star): nothing on it that a door could spoil. A photograph, also of an animal of
+ * one colour, is neither as smooth from dot to dot nor as much of one shade. RGBA; `keep`: the mask.
+ */
+export function plainPiece(data: Uint8ClampedArray, keep?: Uint8Array): boolean {
+  const shades = new Map<number, number>();
+  const all = data.length / 4;
+  const cut = (i: number) => data[i * 4 + 3] >= 128 && (!keep || keep[i] >= 128);
+  let [inside, pairs, smooth] = [0, 0, 0];
+  for (let i = 0; i < all; i++) {
+    if (!cut(i)) continue;
+    inside++;
+    const a = i * 4;
+    const key = ((data[a] >> 5) << 6) | ((data[a + 1] >> 5) << 3) | (data[a + 2] >> 5);
+    shades.set(key, (shades.get(key) ?? 0) + 1);
+    if (i + 1 < all && cut(i + 1)) {
+      pairs++;
+      if (Math.max(Math.abs(data[a] - data[a + 4]), Math.abs(data[a + 1] - data[a + 5]), Math.abs(data[a + 2] - data[a + 6])) <= 2) smooth++;
+    }
+  }
+  // the two commonest shades: one colour often falls on both sides of a step
+  const [first = 0, second = 0] = [...shades.values()].sort((a, b) => b - a);
+  return inside > 0 && inside < all * 0.95 && first + second > inside * 0.75 && smooth > pairs * 0.9;
+}
 
 /** Where a face seems to be (puppet/face.ts), remembered per picture and crop. */
-function guess(s: Sitter): Promise<{ face: Face; found: boolean }> {
+function guess(s: Sitter): Promise<Guess> {
   const key = `${s.assetId}|${s.maskAssetId}|${s.crop.x},${s.crop.y},${s.crop.w},${s.crop.h}`;
   let g = guesses.get(key);
   if (!g) {
@@ -59,7 +85,9 @@ function guess(s: Sitter): Promise<{ face: Face; found: boolean }> {
       }
       const fx = c.width / bmp.width;
       const fy = c.height / bmp.height;
-      return suggestFace({ data: x.getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height }, { x: s.crop.x * fx, y: s.crop.y * fy, w: s.crop.w * fx, h: s.crop.h * fy }, keep);
+      const data = x.getImageData(0, 0, c.width, c.height).data;
+      const found = suggestFace({ data, w: c.width, h: c.height }, { x: s.crop.x * fx, y: s.crop.y * fy, w: s.crop.w * fx, h: s.crop.h * fy }, keep);
+      return { ...found, plain: plainPiece(data, keep) };
     })();
     guesses.set(key, g);
     g.catch(() => guesses.delete(key));
@@ -90,8 +118,9 @@ export async function keepClear(p: Project, e: Engine = engine): Promise<Box[]> 
     const b: Box | null = s.id ? outlineBox(e, p, s.id) : [0, 0, p.canvas.widthPx, p.canvas.heightPx];
     if (!b) continue;
     const [w, h] = [b[2] - b[0], b[3] - b[1]];
-    add([b[0] + w * 0.2, b[1] + h * 0.02, b[2] - w * 0.2, b[1] + h * 0.45]);
     const seen = await guess(s).catch(() => null);
+    if (seen?.plain) continue;
+    add([b[0] + w * 0.2, b[1] + h * 0.02, b[2] - w * 0.2, b[1] + h * 0.45]);
     if (seen?.found) add(faceBox(s, seen.face));
   }
   return out;
