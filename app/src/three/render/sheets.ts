@@ -30,6 +30,7 @@ function geometryOf(s: Sheet3D): THREE.BufferGeometry {
   g.setAttribute('aPaperMm', new THREE.BufferAttribute(m.paperMm, 2));
   g.setAttribute('aEdgeMm', new THREE.BufferAttribute(m.edgeMm, 1));
   if (m.inkXY) g.setAttribute('aInkXY', new THREE.BufferAttribute(m.inkXY, 2));
+  if (m.onLeaf) g.setAttribute('aLeaf', new THREE.BufferAttribute(m.onLeaf, 4));
   g.setIndex(new THREE.BufferAttribute(m.index, 1));
   m.groups.forEach((q, i) => g.addGroup(q.start, q.count, i));
   return g;
@@ -81,7 +82,9 @@ export class SheetSet {
   readonly casters = new THREE.Scene();
   /** The papers again, with what each lets through. */
   private readonly glows = new THREE.Scene();
-  private readonly blocks = glowFor(new THREE.Color(0, 0, 0));
+  private readonly blocks: THREE.ShaderMaterial;
+  /** What the painted films look like, for what is drawn from their coverage. */
+  filmKey = '';
   private readonly pass = { value: 0 };
   /** All in one flat stack (Scene3D.flatGlow). */
   private flat = true;
@@ -92,6 +95,7 @@ export class SheetSet {
   private readonly nothing = new THREE.MeshBasicMaterial({ visible: false });
 
   constructor(private u: LightUniforms) {
+    this.blocks = glowFor(new THREE.Color(0, 0, 0), u.gdLeaves);
     this.casters.matrixWorldAutoUpdate = this.glows.matrixWorldAutoUpdate = false;
   }
 
@@ -99,6 +103,7 @@ export class SheetSet {
   sync(scene: Scene3D, films: Map<string, Decal3D>): boolean {
     let changed = this.flat !== (scene.flatGlow !== false);
     this.flat = scene.flatGlow !== false;
+    this.filmKey = [...films.values()].map((f) => f.key).join();
     const seen = new Set<string>();
     scene.sheets.forEach((sheet, order) => {
       const film = films.get(sheet.id);
@@ -119,12 +124,15 @@ export class SheetSet {
         }
         const mesh: Entry['mesh'] = new THREE.Mesh(geometry, look.materials.map((m) => litBy(m, this.u)));
         const shadow = look.caster ? new THREE.Mesh(geometry, look.caster) : null;
-        const glow = film ? undefined : new THREE.Mesh(geometry, look.through ? glowFor(look.through) : this.blocks);
+        const glow = film ? undefined : new THREE.Mesh(geometry, look.through ? glowFor(look.through, this.u.gdLeaves) : this.blocks);
         for (const o of [mesh, shadow, glow]) {
           if (!o) continue;
           o.frustumCulled = false;
           o.matrixAutoUpdate = false;
         }
+        // (a camera of layer k + 1 sees leaf k only: ring.ts, lighting.ts)
+        const leaf = sheet.mesh.onLeaf?.[2] ?? 0;
+        for (const o of [shadow, glow]) if (o && leaf) o.layers.enable(leaf);
         mesh.userData.film = !!film;
         this.group.add(mesh);
         if (shadow) this.casters.add(shadow);
@@ -222,6 +230,7 @@ export class SheetSet {
 
   /** The sheets alone, writing their height and place in the stack (ring.ts). */
   asTops = (draw: (s: THREE.Scene) => void): void => {
+    const code = this.u.gdLeaves.value > 0 ? -2 : -1;
     const all = [...this.entries.values()].filter((e) => e.shadow);
     const pass = this.pass.value;
     const set = (on: boolean) => {
@@ -232,7 +241,7 @@ export class SheetSet {
           m.side = on ? THREE.DoubleSide : THREE.BackSide;
         } else shadow!.visible = !on;
       }
-      this.pass.value = on ? -1 : pass;
+      this.pass.value = on ? code : pass;
     };
     set(true);
     draw(this.casters);

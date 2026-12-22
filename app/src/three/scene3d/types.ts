@@ -35,6 +35,11 @@ export interface Mesh3D {
   edgeMm: Float32Array;
   /** vec2: where the point was, world x and y, before the page it is on was turned: what Ink3D.toUv reads. Absent = position. */
   inkXY?: Float32Array;
+  /**
+   * vec4, on every mesh of a scene with `leaves`: where the point is on its own page (x, y as on the flat page), the number of its leaf
+   * (place in Scene3D.leaves + 1), its height over that page's face, mm.
+   */
+  onLeaf?: Float32Array;
   index: Uint32Array;
   /** Index ranges (start / count in INDICES), always front, back, wall in this order. */
   groups: { part: SheetPart; start: number; count: number }[];
@@ -179,7 +184,7 @@ export interface Solid3D {
   /** How many sheets (Scene3D.sheets) lie below it: a renderer that draws see-through glue in order draws it after those. Set by the builder. */
   above?: number;
   /** 'craft' only: uv of the skin; the first topCount indices are what is seen from above, the rest is the underside. */
-  mesh: { position: Float32Array; normal: Float32Array; index: Uint32Array; uv?: Float32Array; topCount?: number };
+  mesh: { position: Float32Array; normal: Float32Array; index: Uint32Array; uv?: Float32Array; topCount?: number; onLeaf?: Float32Array };
   meshVersion: string;
   /** 'craft' only; `color` is then its mean colour. */
   skin?: Skin3D;
@@ -206,6 +211,18 @@ export interface AreaLight3D {
   radius: number;
   /** The rig's distance falloff, softer than physics on purpose (even light over the card); see irradianceAt. null at infinity. */
   falloff: { d2a2: number; a2: number; tau: number } | null;
+}
+
+/** One page of a card that is folded, open or standing: a flat stack of its own, turned as a whole (it bends a little at the fold). */
+export interface Leaf3D {
+  /** Changes when anything on the page does, not when the page turns. */
+  key: string;
+  widthMm: number;
+  heightMm: number;
+  /** Highest thing on the page, over its face. */
+  topMm: number;
+  /** World direction -> the page's own axes (x right, y up, z out of its face), row by row. */
+  toLeaf: number[];
 }
 
 export interface Scene3D {
@@ -236,4 +253,6 @@ export interface Scene3D {
   camera: { position: [number, number, number]; target: [number, number, number] };
   /** false: the sheets do not all lie in one flat stack; light through thin paper is then left out. Absent = flat. */
   flatGlow?: boolean;
+  /** The pages of a folded card (at most 4); absent: the scene is one flat stack. */
+  leaves?: Leaf3D[];
 }

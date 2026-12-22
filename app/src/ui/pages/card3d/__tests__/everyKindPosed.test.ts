@@ -6,7 +6,8 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { everyKind, KINDS } from '../../../../harness/scenes/everyKind';
 import { PAGE_IDS, type FoldKind, type PageId } from '../../../../model/pages';
 import { buildScene3D, type Scene3D } from '../../../../three/scene3d';
-import { LEAVES, poseBook, type Book, type Posed } from '../book';
+import { facesOf } from '../../../../three/render/ring';
+import { FACE_MID, LEAVES, poseBook, type Book, type Posed } from '../book';
 
 // (the grain of the paper under the pens is baked on a canvas, which node has none of)
 vi.mock('../../../../build/marks/tooth', () => ({ toothSampler: () => (x: number, y: number, o: { tooth: number }) => void (o.tooth = Math.sin(40 * x) * Math.cos(40 * y)) }));
@@ -93,6 +94,35 @@ describe.each(['side', 'top'] as const)('%s fold: every kind of thing on a turne
         }
       });
     });
+  });
+
+  // (light through thin paper and the edge shadow are worked out page by page, as the page lies flat)
+  it('every page says which way it is turned, and every point where it is on its page', () => {
+    for (const stand of [0, 1]) {
+      const { scene } = posed(fold, 'front', 1.3, stand);
+      expect(scene.leaves).toHaveLength(LEAVES);
+      scene.leaves!.forEach((leaf, i) => {
+        const { mesh } = scene.sheets[i];
+        const n = mesh.normal.subarray(3 * FACE_MID, 3 * FACE_MID + 3);
+        const own = [0, 3, 6].map((r) => leaf.toLeaf[r] * n[0] + leaf.toLeaf[r + 1] * n[1] + leaf.toLeaf[r + 2] * n[2]);
+        expect(own[2], `${scene.sheets[i].id} ${stand}`).toBeGreaterThan(0.995);
+        expect(mesh.onLeaf![2]).toBe(i + 1);
+      });
+      const at = scene.sheets.findIndex((s) => s.id === 'card-front') + 1;
+      for (const s of [...scene.sheets.slice(LEAVES), ...scene.solids]) {
+        const was = [...flat.sheets, ...flat.solids].find((q) => q.id === s.id)!.mesh.position;
+        const on = s.mesh.onLeaf!;
+        for (let k = 0, j = 0; k < was.length; k += 3, j += 4)
+          if (Math.hypot(on[j] - was[k], on[j + 1] - was[k + 1], on[j + 3] - (was[k + 2] - t)) > 1e-3 || on[j + 2] !== at) throw new Error(`${s.id}: not where it is on its page`);
+      }
+    }
+  });
+
+  it('turning a page does not draw its edge shadow anew, but the light comes from another side', () => {
+    const light = { k: 1, dir: [0.4, 0.5, 0.77] as [number, number, number], soft: 0.5 }, view = { x0: 0, y0: -H, x1: W, y1: 0 };
+    const [a, b] = [1.2, 1.3].map((theta) => facesOf(posed(fold, 'front', theta, 1).scene, light, view, ''));
+    expect(a.map((f) => f.key)).toEqual(b.map((f) => f.key));
+    expect(a[3].tau).not.toEqual(b[3].tau);
   });
 
   it('nothing goes below the table standing up', () => {

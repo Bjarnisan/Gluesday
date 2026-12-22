@@ -272,6 +272,7 @@ export function solidGeometry(s: Solid3D): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(s.mesh.position, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(s.mesh.normal, 3));
+  if (s.mesh.onLeaf) g.setAttribute('aLeaf', new THREE.BufferAttribute(s.mesh.onLeaf, 4));
   g.setIndex(new THREE.BufferAttribute(s.mesh.index, 1));
   if (isGlueMesh(s.mesh)) {
     // (the underside only casts the shadow; clear glue draws its top once for each pass of its look)

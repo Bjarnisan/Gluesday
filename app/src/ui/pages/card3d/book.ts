@@ -8,7 +8,7 @@
  * height, Hc its page width, and the pages keep their own upright.
  */
 import { SHEET, type FoldKind, type PageId } from '../../../model/pages';
-import type { Mesh3D, Scene3D, Sheet3D, Solid3D } from '../../../three/scene3d';
+import type { Leaf3D, Mesh3D, Scene3D, Sheet3D, Solid3D } from '../../../three/scene3d';
 
 export interface Pose {
   /** Opening angle, radians: 0 = closed, PI = lying open flat. */
@@ -192,32 +192,51 @@ function world(b: Book, p: V3, n: V3): void {
 }
 
 /** What of a page's mesh never changes with the pose, worked out once: its height over the page and its flat coordinates. */
-const flatOf = new WeakMap<Float32Array, { h: Float32Array; inkXY: Float32Array }>();
-function flat(src: Float32Array, lift: (x: number, y: number, z: number) => number): { h: Float32Array; inkXY: Float32Array } {
+interface Flat { h: Float32Array; inkXY: Float32Array; onLeaf: Float32Array }
+const flatOf = new WeakMap<Float32Array, Flat>();
+function flat(src: Float32Array, lift: (x: number, y: number, z: number) => number, page: PageId): Flat {
   let made = flatOf.get(src);
   if (made) return made;
-  // where each point lay on its own page: what ink is placed by (Mesh3D.inkXY)
-  made = { h: new Float32Array(src.length / 3), inkXY: new Float32Array((src.length / 3) * 2) };
+  // where each point lay on its own page: what ink is placed by (Mesh3D.inkXY), and what light through paper is worked out in (onLeaf)
+  made = { h: new Float32Array(src.length / 3), inkXY: new Float32Array((src.length / 3) * 2), onLeaf: new Float32Array((src.length / 3) * 4) };
+  const leaf = LEAF_ORDER.indexOf(page) + 1;
   for (let i = 0, k = 0; i < src.length; i += 3, k++) {
     made.h[k] = lift(src[i], src[i + 1], src[i + 2]);
     made.inkXY[2 * k] = src[i];
     made.inkXY[2 * k + 1] = src[i + 1];
+    made.onLeaf[4 * k] = src[i];
+    made.onLeaf[4 * k + 1] = src[i + 1];
+    made.onLeaf[4 * k + 2] = leaf;
+    made.onLeaf[4 * k + 3] = made.h[k];
   }
   flatOf.set(src, made);
   return made;
 }
 
-function mapped<M extends { position: Float32Array; normal: Float32Array }>(mesh: M, lift: (x: number, y: number, z: number) => number, f: Map3): M {
+function mapped<M extends { position: Float32Array; normal: Float32Array }>(mesh: M, lift: (x: number, y: number, z: number) => number, f: Map3, page: PageId): M {
   const position = new Float32Array(mesh.position.length), normal = new Float32Array(mesh.normal.length);
   const p: V3 = [0, 0, 0], n: V3 = [0, 0, 0];
   const src = mesh.position, sn = mesh.normal;
-  const { h, inkXY } = flat(src, lift);
+  const { h, inkXY, onLeaf } = flat(src, lift, page);
   for (let i = 0, k = 0; i < src.length; i += 3, k++) {
     f(src[i], src[i + 1], h[k], sn[i], sn[i + 1], sn[i + 2], p, n);
     position[i] = p[0]; position[i + 1] = p[1]; position[i + 2] = p[2];
     normal[i] = n[0]; normal[i + 1] = n[1]; normal[i + 2] = n[2];
   }
-  return { inkXY, ...mesh, position, normal };
+  return { inkXY, onLeaf, ...mesh, position, normal };
+}
+
+/** A posed mesh moved once more. */
+function turned<M extends { position: Float32Array; normal: Float32Array }>(mesh: M, f: Map3): M {
+  const position = new Float32Array(mesh.position.length), normal = new Float32Array(mesh.normal.length);
+  const p: V3 = [0, 0, 0], n: V3 = [0, 0, 0];
+  const a = mesh.position, b = mesh.normal;
+  for (let i = 0; i < a.length; i += 3) {
+    f(a[i], a[i + 1], a[i + 2], b[i], b[i + 1], b[i + 2], p, n);
+    position[i] = p[0]; position[i + 1] = p[1]; position[i + 2] = p[2];
+    normal[i] = n[0]; normal[i + 1] = n[1]; normal[i + 2] = n[2];
+  }
+  return { ...mesh, position, normal };
 }
 
 /**
@@ -325,6 +344,8 @@ export function restAngle(b: Book, springRad: number): number {
   return Math.min(0.2, lift + springRad);
 }
 
+/** The leaves in the order of the first four sheets. */
+const LEAF_ORDER: PageId[] = ['inside-right', 'back', 'inside-left', 'front'];
 const LEAF_OF: Record<PageId, string> = { 'inside-right': 'card', back: 'card-back', 'inside-left': 'card-inside-left', front: 'card-front' };
 
 const restOf = new WeakMap<Float32Array, { rest: string; mesh: unknown; version: string }>();
@@ -432,9 +453,9 @@ export function poseBook(b: Book, pose: Pose, key: string, turn?: Turn): Posed {
   // they are used again while the angle stays within a step: the same mesh and meshVersion, so nothing is made or sent anew.
   const rest = `${Math.round((pose.theta / Math.PI) * 24)}|${pose.stand}|${pose.flip}|${pose.stand ? pose.theta : ''}`;
   const keep = <M extends { position: Float32Array; normal: Float32Array }>(page: PageId, src: M, lift: (x: number, y: number, z: number) => number): { mesh: M; meshVersion: string } => {
-    if (page !== 'inside-right' && page !== 'back') return { mesh: mapped(src, lift, posed(page)), meshVersion: key };
+    if (page !== 'inside-right' && page !== 'back') return { mesh: mapped(src, lift, posed(page), page), meshVersion: key };
     let had = restOf.get(src.position);
-    if (!had || had.rest !== rest) restOf.set(src.position, (had = { rest, mesh: mapped(src, lift, posed(page)), version: key }));
+    if (!had || had.rest !== rest) restOf.set(src.position, (had = { rest, mesh: mapped(src, lift, posed(page), page), version: key }));
     return { mesh: had.mesh as M, meshVersion: had.version };
   };
   for (const s of panels(b)) {
@@ -472,8 +493,8 @@ export function poseBook(b: Book, pose: Pose, key: string, turn?: Turn): Posed {
     }
   };
   if (raise || angle) {
-    for (const s of sheets) { s.mesh = mapped(s.mesh, (_x, _y, z) => z, shift); s.meshVersion = key; }
-    for (const s of solids) { s.mesh = mapped(s.mesh, (_x, _y, z) => z, shift); s.meshVersion = key; }
+    // (which page it is on stays as it was noted the first time)
+    for (const s of [...sheets, ...solids]) { s.mesh = turned(s.mesh, shift); s.meshVersion = key; }
     const n: V3 = [0, 0, 0];
     for (const p of edge) shift(p[0], p[1], p[2], 0, 0, 1, p, n);
   }
@@ -493,6 +514,18 @@ export function poseBook(b: Book, pose: Pose, key: string, turn?: Turn): Posed {
     for (let k = 2; k < p.length; k += 3) if (p[k] > topMm) topMm = p[k];
   }
 
+  // how each page lies in the world, at its middle
+  const leaves = LEAF_ORDER.map((page): Leaf3D => {
+    const place = posed(page);
+    const p: V3 = [0, 0, 0];
+    const toLeaf = [0, 1, 2].flatMap((axis) => {
+      const n: V3 = [0, 0, 0];
+      place(W / 2, -H / 2, 0, +(axis === 0), +(axis === 1), +(axis === 2), p, n);
+      if (angle) spin(n, 0, 1, 0, 0, angle);
+      return n;
+    });
+    return { key: b.pages[page].version, widthMm: W, heightMm: H, topMm: Math.max(0, b.pages[page].topMm - t), toLeaf };
+  });
   const base = b.pages['inside-right'];
   const widthMm = fold === 'side' ? 2 * W : W, heightMm = fold === 'side' ? H : 2 * H;
   const scene: Scene3D = {
@@ -504,6 +537,7 @@ export function poseBook(b: Book, pose: Pose, key: string, turn?: Turn): Posed {
     sheets,
     solids,
     inks,
+    leaves,
     // the lamps stood round one page: now round the open card
     lights: base.lights.map((l) => (l.position ? { ...l, position: [l.position[0] + (widthMm - W) / 2, l.position[1] - (heightMm - H) / 2, l.position[2]] } : l)),
     camera: { position: base.camera.position, target: [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2] },
