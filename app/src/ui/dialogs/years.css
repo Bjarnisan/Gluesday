@@ -1,0 +1,62 @@
+.years {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.years-picture {
+  position: relative;
+  flex: 1 1 420px;
+  display: flex;
+  justify-content: center;
+  min-height: 300px;
+}
+.years-picture canvas {
+  max-width: 100%;
+  max-height: calc(100vh - 230px);
+  border-radius: 4px;
+}
+.years-wait {
+  position: absolute;
+  inset: 40% 0 auto;
+  text-align: center;
+}
+.years-side {
+  flex: 0 1 290px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.years-now {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+.years-now b {
+  font-size: 1.5rem;
+}
+.years-now span {
+  min-height: 1.4em;
+}
+.years-story {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.years-head {
+  font-weight: 700;
+}
+.years-save {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: stretch;
+}
+.years-note {
+  margin: 0;
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+.years-note:empty {
+  display: none;
+}
