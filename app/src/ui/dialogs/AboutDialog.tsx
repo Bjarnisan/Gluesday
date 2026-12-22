@@ -17,7 +17,7 @@ const STEPS: { icon: IconName; title: string; text: string }[] = [
   { icon: 'text', title: 'Add letters & shapes', text: 'Use the tool strip on the left for cut-out lettering (every letter its own colour), paper shapes, freehand cuts, tape and glue smears.' },
   { icon: 'scissors', title: 'Neat or messy', text: 'Click a piece, then “Cut: neat or messy” on the right. Skill to the left gives wobbly, messy cuts, to the right neat ones. The Style tab has the same slider for all pieces at once.' },
   { icon: 'glue', title: 'Move it, then stick it down', text: 'Drag pieces where you want them. “Fix in place” on the right sticks a piece down: move it after that and it leaves a mark. Tape holds what it covers until you lift it. A glue smear is for looks.' },
-  { icon: 'light', title: 'Change the light', text: 'The Render tab on the right has the lamps, the room and the camera. Try a preset first.' },
+  { icon: 'light', title: 'Change the light', text: 'The Light tab on the right has the lamps, the room, the camera and the table. Try a preset first.' },
   { icon: 'magic', title: 'Need more bits?', text: 'AI → Make a picture with AI… makes stars, ornaments or anything else on this computer, ready to print and cut.' },
   { icon: 'export', title: 'Save, send or print', text: 'Ctrl+S keeps the card so you can change it later. Ctrl+E makes a picture, a PDF or a film to send. Ctrl+P prints the card at its real size.' },
 ];

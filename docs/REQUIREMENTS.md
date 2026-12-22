@@ -53,10 +53,10 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
 | DOC | 135 | 66 | 1 | 64 | 2 | 0 | 0 | 1 | 269 | 40 | 229 |
-| UI | 52 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 116 | 33 | 83 |
+| UI | 53 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 117 | 34 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **492** | **373** | **14** | **261** | **64** | **2** | **50** | **31** | **1287** | **275** | **1012** |
+| **Total** | **493** | **373** | **14** | **261** | **64** | **2** | **50** | **31** | **1288** | **276** | **1012** |
 
 ### Gaps (Not started)
 
@@ -8628,6 +8628,13 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Source: 20 Dec. "I get this error when trying to start a new card from a picture: 00001IMG_00001_BURST20170807225124_COVER.jpg: This file could not be read as a picture."
 - Check: sniffMime knows jpeg/png/gif/webp/bmp/avif and flags HEIC; unknown bytes give null.
 - Evidence: `project/photos.ts` (`sniffMime`, `decodeViaImg`), 3 tests in `project/__tests__/sniffMime.test.ts`. Missing: the owner's actual file was not available here, so the fallback was not run on it; if it still fails the message now names the reason.
+**UI-118 · The tab with the lamps is called Light** — *Met* (owner: team/gui-answers) · user
+
+- The right-hand tab "Render" is now "Light". Its tip and heading name the camera and the table, and its sections read "Light presets" and "Camera and table". The "Render view" switch and View > Renderer keep their names.
+- Source: 22 Dec. "Yes, call it Light" (owner).
+- Check: Find the camera and the table from the tab strip.
+- Evidence: `app/src/ui/panels/RightPanel.tsx`, `scene/ScenePanel.tsx`; seen in a browser.
+
 ## References, research and explainer (REF)
 
 Reference photos (real vs rendered, where they live, kept in projects), research, and the explainer site. 50 requirements (35 met, 2 partly met, 3 designed, 1 planned, 1 not started, 8 standing rules).

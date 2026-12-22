@@ -105,7 +105,7 @@ export function applyScenePreset(id: string): void {
   // the scan check reads the capture (resolveCapture), never the legacy finish.mode
   const own = captureLighting(resolveCapture(st().project.finish)).replaceWith;
   const status = own
-    ? `Scene “${pre.name}” set — the ${resolveCapture(st().project.finish).mode === 'scanner' ? 'Scanner' : 'Camera'} still lights the card with its own lamp; pick a camera in the Camera section to see it (Ctrl+Z to go back)`
+    ? `Scene “${pre.name}” set — the ${resolveCapture(st().project.finish).mode === 'scanner' ? 'Scanner' : 'Camera'} still lights the card with its own lamp; pick a camera under Camera and table to see it (Ctrl+Z to go back)`
     : `Scene “${pre.name}” (Ctrl+Z to go back)`;
   st().setUi({ status: autoOn ? status + RENDER_VIEW_AUTO_ON_SUFFIX : status });
 }
