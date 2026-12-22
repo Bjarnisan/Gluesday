@@ -19,6 +19,8 @@ export interface Tear {
 /** A crumpled card, and where it has a fold (card mm, y down). */
 export interface Folds extends CreaseHeights {
   sharp(x: number, y: number): boolean;
+  /** Where print broke in a fold, over the card (RGBA8, colour times coverage); null: nowhere. */
+  cracks: { width: number; height: number; data: Uint8Array } | null;
 }
 
 export interface PhotoShape {

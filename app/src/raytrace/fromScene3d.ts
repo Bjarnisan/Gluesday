@@ -9,7 +9,7 @@ import { CLEAR_GLUE, GLITTER_GLUE, MILK_GLUE } from '../three/render/markLook';
 import { isGlueMesh, type GlueMesh } from '../three/scene3d/glueMesh';
 import { hardSkin, isSoft, softSkin } from './craft';
 import { WOOL_FIBRE, woolHairs, woolMap, woolThickness } from './matter/wool';
-import { flakeSkin, inkFilm, paintedTriangles, type RtFilm } from './films';
+import { cutFilm, flakeSkin, inkFilm, paintedTriangles, type RtFilm } from './films';
 import { paleFibres, sheetMaterials } from './materials';
 import { DRIED, WET, brushedOut, domed } from './matter/bead';
 import { glueMatter, tapeMatter } from './matter/table';
@@ -192,6 +192,7 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
   out.push({ positions: new Float32Array(gp), normals: new Float32Array(gn), uvs: new Float32Array(gt), indices: new Uint32Array(gi), material: 0 });
 
   const photo = o.quality === 'photo';
+  const cracks = photo && sc.cracks ? cutFilm(sc.cracks.data, sc.cracks.width, sc.cracks.height) : null;
   const placed: { box: [number, number, number, number]; step: number }[] = [];
   /** The beads of glue as they dry, and how far they rise over the flat top that things were laid on. */
   const beads = new Map<Solid3D, RtMesh>(), rises: { above: number; rise: Rise }[] = [];
@@ -274,7 +275,7 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
       out.push({ ...woolHairs({ ...mesh, indices: index }, s.mesh.topCount ?? index.length, hashSeed(s.id)), material: materials.length - 1 });
       return;
     }
-    const film = softSkin(skin), top = s.mesh.topCount ?? index.length;
+    const film = softSkin(skin, photo && !skin.wool), top = s.mesh.topCount ?? index.length;
     if (!film) return;
     // seen from above; the underside only dims what comes up through it. Loose fibres are too thin for a shadow worth seeing
     const shadow = skin.part === 'body';
@@ -318,6 +319,12 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     const pic = s.kind === 'card' && face ? m.picture : null;
     const uvs = pic ? ms[0].uvs!.map((u, i) => u * pic.scale[i & 1] + pic.offset[i & 1]) : ms[0].uvs;
     out.push({ ...ms[0], uvs, material: front }, { ...ms[1], uvs, material: back });
+    if (cracks && s.cracked) {
+      // (where the print broke in a crumpled card the white of the paper shows)
+      const xy = s.mesh.inkXY, at = Float32Array.from({ length: (ms[0].positions.length / 3) * 2 }, (_, i) => (xy ? (i & 1 ? -xy[i] : xy[i]) : ms[0].positions[3 * (i >> 1) + (i & 1)]) / (i & 1 ? sc.heightMm : sc.widthMm));
+      const g = s.mesh.groups[0], indices = paintedTriangles(cracks, at, s.mesh.index, g.start, g.count);
+      if (indices.length) out.push({ ...ms[0], positions: ms[0].positions.map((v, i) => (i % 3 === 2 ? v + FILM_STEP : v)), uvs: at, indices, material: add({ color: [1, 1, 1], texture: tex(cracks.tex), transmit: 0, thicknessMm: 0.01, roughness: 0.8, f0: 0, tooth: 0, film: { crop: cracks.crop, shadow: false } }) });
+    }
     const edge = photo ? yield* edgeOf(s) : null;
     const side = edge?.side ?? ms[2], [plain, burnt] = photo && m.charred ? charredWall(side, sc.widthMm, sc.heightMm) : [side, null];
     if (plain.indices.length) out.push({ ...plain, material: wall });

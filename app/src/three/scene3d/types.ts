@@ -109,6 +109,8 @@ export interface SheetMaterial {
 }
 
 export interface Sheet3D {
+  /** (final picture) It was on the card when that was crumpled: its print has cracked where Scene3D.cracks says. */
+  cracked?: boolean;
   /** Stable: 'card', '<layerId>/<pieceKey>', with '#flap0' etc. */
   id: string;
   layerId: string | null;
@@ -228,6 +230,8 @@ export interface Leaf3D {
 }
 
 export interface Scene3D {
+  /** (final picture) Where print broke in the folds of a crumpled card, over the whole card (RGBA8, colour times coverage). */
+  cracks?: { width: number; height: number; data: Uint8Array };
   /** Changes when anything in the scene does. */
   version: string;
   /** Card width, height, mm; thickness of the card sheet. */

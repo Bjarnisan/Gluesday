@@ -59,16 +59,34 @@ export function hardSkin(s: Skin3D): HardSkin {
   return (m.hard = { tex: { width: s.width, height: s.height, data }, skin: { width: s.width, height: s.height, data: reliefOf(s) } });
 }
 
-/** Colour times coverage, and coverage. Null = there is nothing to see. */
-export function softSkin(s: Skin3D): RtFilm | null {
-  const m = of(s), key = `${s.part}|${s.opacity}`;
+/** How much of the shade painted on a round thread is taken back where real light falls on it. */
+const EVEN = 0.8;
+/** Lower than this (mm) there are pricked holes: they stay dark. */
+const LOW_MM = 0.05;
+/**
+ * Thread and yarn as a body: their picture has the light and the grooves painted in, and the traced light darkened it a second time (a
+ * red thread was black, a white one sooty). Per texel, what brings it back to the thread's own lightness.
+ */
+function evened(s: Skin3D): (i: number) => number {
+  const lum = (i: number): number => 0.2126 * LIN[s.albedo[i]] + 0.7152 * LIN[s.albedo[i + 1]] + 0.0722 * LIN[s.albedo[i + 2]];
+  const on = (i: number): boolean => s.surface[i + 2] > 200 && (s.surface[i + 3] / 255) * s.topMm > LOW_MM, all: number[] = [];
+  for (let i = 0; i < s.albedo.length; i += 28) if (on(i)) all.push(lum(i));
+  if (!all.length) return () => 1;
+  const own = all.sort((a, b) => a - b)[Math.floor(0.96 * all.length)];
+  return (i) => (on(i) ? Math.min(6, (own / Math.max(1e-4, lum(i))) ** EVEN) : 1);
+}
+
+/** Colour times coverage, and coverage. Null = there is nothing to see. `solid`: thread and yarn as bodies in real light. */
+export function softSkin(s: Skin3D, solid = false): RtFilm | null {
+  const m = of(s), key = `${s.part}|${s.opacity}${solid ? '|solid' : ''}`, even = solid && s.part === 'body' ? evened(s) : null;
   let film = m.soft.get(key);
   if (film === undefined) {
     const data = new Uint8Array(s.albedo.length);
     for (let i = 0; i < data.length; i += 4) {
-      const a = (s.albedo[i + 3] / 255) * s.opacity * (s.part === 'fuzz' ? 1 - s.surface[i + 2] / 255 : 1);
+      // (a body is whole up to its outline: the picture's soft rim, drawn down its sides, was a comb of white lines)
+      const a = (even ? Math.max(s.albedo[i + 3], s.surface[i + 2]) / 255 : s.albedo[i + 3] / 255) * s.opacity * (s.part === 'fuzz' ? 1 - s.surface[i + 2] / 255 : 1);
       if (a < 0.004) continue;
-      for (let c = 0; c < 3; c++) data[i + c] = byte(toSrgb(shaded(s, i, c) * a));
+      for (let c = 0; c < 3; c++) data[i + c] = byte(toSrgb(Math.min(0.92, even ? LIN[s.albedo[i + c]] * even(i) : shaded(s, i, c)) * a));
       data[i + 3] = byte(a);
     }
     film = cutFilm(data, s.width, s.height, reliefOf(s, data));
