@@ -1,0 +1,233 @@
+/**
+ * EXPERIMENT (paper cat): the cut pieces of the cat as polygons, designed per skill level. Pure.
+ * Units are canvas px of the sprite sheet (150 dpi: 100 px = 17 mm). Every polygon is relative to the joint it turns on.
+ */
+export type Pt = [number, number];
+
+export interface PartDef {
+  id: string;
+  color: string;
+  pts: Pt[];
+  /** 'hand' = cut with the card's scissors at the card's skill; 'fine' = small thing, kept as drawn. */
+  cut: 'hand' | 'small' | 'fine';
+  paper?: 'glitter';
+}
+
+export const COL = {
+  fur: '#e08a36',
+  dark: '#a9561d',
+  cream: '#f4e4c4',
+  pink: '#e4868c',
+  ink: '#2b2320',
+  white: '#fbf8f0',
+  gold: '#e2b23c',
+  brass: '#c9a24a',
+};
+
+/** Seeded noise in [-1, 1]. */
+export function rand(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return (((t ^ (t >>> 14)) >>> 0) / 4294967296) * 2 - 1;
+  };
+}
+
+function spline(ctrl: Pt[], per = 8): Pt[] {
+  const n = ctrl.length;
+  const out: Pt[] = [];
+  for (let i = 0; i < n; i++) {
+    const p0 = ctrl[(i - 1 + n) % n], p1 = ctrl[i], p2 = ctrl[(i + 1) % n], p3 = ctrl[(i + 2) % n];
+    for (let k = 0; k < per; k++) {
+      const t = k / per, t2 = t * t, t3 = t2 * t;
+      const f = (a: number, b: number, c: number, d: number) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+      out.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]);
+    }
+  }
+  return out;
+}
+
+export interface Style {
+  s: number;
+  /** 1 at Daycare, 0 from Master up. */
+  clumsy: number;
+  /** 0 below Weekend crafter .. 1 at Master: slimmer, longer, pointier. */
+  grace: number;
+}
+
+export function styleOf(s: number): Style {
+  return { s, clumsy: Math.max(0, 1 - s / 0.75) ** 1.3, grace: Math.max(0, Math.min(1, (s - 0.3) / 0.45)) };
+}
+
+/** A hand that cannot keep a line: control points pushed about, then smoothed (less smoothing = more corners). */
+function hand(st: Style, seed: number, ctrl: Pt[], amp = 1): Pt[] {
+  const r = rand(seed);
+  let w = 0, h = 0;
+  for (const [x, y] of ctrl) (w = Math.max(w, Math.abs(x))), (h = Math.max(h, Math.abs(y)));
+  const d = (8 * st.clumsy + 0.3 * (1 - st.grace)) * amp * Math.min(1, Math.max(w, h) / 50);
+  const moved = ctrl.map(([x, y]): Pt => [x + r() * d, y + r() * d]);
+  return st.clumsy > 0.75 ? spline(moved, 2) : spline(moved, 9);
+}
+
+/** An ellipse as `n` control points. */
+const oval = (cx: number, cy: number, rx: number, ry: number, n = 10, rot = 0): Pt[] =>
+  Array.from({ length: n }, (_, i): Pt => {
+    const a = (i / n) * Math.PI * 2;
+    const x = Math.cos(a) * rx, y = Math.sin(a) * ry;
+    return [cx + x * Math.cos(rot) - y * Math.sin(rot), cy + x * Math.sin(rot) + y * Math.cos(rot)];
+  });
+
+/** A round-ended strip from (0,0) to (dx,dy), `a` wide at the start and `b` at the end. */
+function capsule(dx: number, dy: number, a: number, b: number): Pt[] {
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
+  const at = (t: number, side: number, along = 0): Pt => [ux * (t * len + along) + nx * side, uy * (t * len + along) + ny * side];
+  return [
+    at(0, 0, -a / 2), at(0, a / 2), at(0.5, (a + b) / 4), at(1, b / 2), at(1, b * 0.35, b * 0.38), at(1, 0, b / 2),
+    at(1, -b * 0.35, b * 0.38), at(1, -b / 2), at(0.5, -(a + b) / 4), at(0, -a / 2),
+  ];
+}
+
+/** Sizes the pose code needs to put the pieces together (all depend on skill). */
+export interface Body {
+  style: Style;
+  headR: number;
+  legLen: number;
+  bodyLen: number;
+  tailLen: number;
+  tailSegs: number;
+  eyeR: [number, number];
+}
+
+export function bodyOf(s: number): Body {
+  const st = styleOf(s);
+  const c = st.clumsy, g = st.grace;
+  return {
+    style: st,
+    headR: 62 + 12 * c - 8 * g,
+    legLen: 58 + 26 * g - 6 * c,
+    bodyLen: 180 + 12 * g,
+    tailLen: 36 + 8 * g - 4 * c,
+    tailSegs: 4,
+    eyeR: [15 + 10 * c - 1.5 * g, 15 - 3 * c - 1.5 * g],
+  };
+}
+
+export function catParts(s: number): PartDef[] {
+  const b = bodyOf(s);
+  const st = b.style;
+  const c = st.clumsy, g = st.grace, R = b.headR;
+  const out: PartDef[] = [];
+  const add = (id: string, color: string, pts: Pt[], cut: PartDef['cut'] = 'hand') => out.push({ id, color, pts, cut });
+  const h = (seed: number, ctrl: Pt[], amp = 1) => hand(st, seed, ctrl, amp);
+
+  // head (origin = its middle)
+  add('head', COL.fur, h(1, [
+    [0, -R * 0.86], [R * 0.6, -R * 0.72], [R * 0.95, -R * 0.2], [R * (1.12 - 0.08 * g), R * 0.28], [R * 0.6, R * (0.72 + 0.04 * g)],
+    [0, R * (0.82 + 0.06 * g)], [-R * 0.6, R * 0.72], [-R * (1.12 - 0.08 * g), R * 0.28], [-R * 0.95, -R * 0.2], [-R * 0.6, -R * 0.72],
+  ], 1.2));
+  const earH = R * (0.78 + 0.3 * g);
+  for (const [id, seed, k] of [['earL', 2, 1], ['earR', 3, 1 - 0.3 * c]] as const) {
+    const eh = earH * k, ew = R * (0.36 - 0.05 * g);
+    add(id, COL.fur, h(seed, [[-ew, 6], [-ew * 0.55, -eh * 0.55], [0, -eh], [0, -eh], [ew * 0.6, -eh * 0.5], [ew, 6], [0, 14]]));
+    add(`${id}In`, COL.pink, h(seed + 10, [[-ew * 0.55, -4], [0, -eh * 0.68], [0, -eh * 0.68], [ew * 0.55, -4], [0, 2]], 0.6), 'small');
+  }
+  add('muzzle', COL.cream, h(4, [[0, -13], [22, -15], [34, 0], [24, 15], [6, 12], [0, 18], [-6, 12], [-24, 15], [-34, 0], [-22, -15]], 0.8));
+  add('nose', COL.pink, spline([[-9, -5], [0, -7], [9, -5], [2, 6], [-2, 6]], 4), 'fine');
+  add('mouth', COL.ink, spline([[-14, 0], [-7, 6], [0, -1], [0, -6], [2, -1], [7, 6], [14, 0], [8, 10], [0, 5], [-8, 10]], 4), 'fine');
+  const wn = c > 0.6 ? 2 : 3;
+  for (const [id, side] of [['whiskL', -1], ['whiskR', 1]] as const) {
+    for (let i = 0; i < wn; i++) {
+      const ang = (i - (wn - 1) / 2) * 0.26 + rand(20 + i + side)() * 0.2 * c;
+      const len = R * (0.75 + 0.3 * g) * (1 + rand(40 + i)() * 0.25 * c);
+      const th = 1.6 + 3 * c;
+      const x = Math.cos(ang) * len * side, y = Math.sin(ang) * len;
+      add(`${id}${i}`, c > 0.5 ? COL.ink : COL.white, [[0, -th], [x * 0.55, y * 0.55 - th * 0.8 - 3], [x, y], [x * 0.55, y * 0.55 + th * 0.4 - 3], [0, th]], 'fine');
+    }
+  }
+  b.eyeR.forEach((r, i) => {
+    const almond = 1 - 0.18 * g;
+    add(`eye${i}`, COL.white, h(30 + i, oval(0, 0, r * (1 + 0.12 * g), r * almond, 9), 0.5), 'small');
+    add(`pupil${i}`, COL.ink, spline(oval(0, 0, r * (0.55 - 0.18 * g), r * (0.55 + 0.2 * g) * almond, 8), 5), 'fine');
+    add(`lid${i}`, COL.ink, spline([[-r, -1], [0, 6], [r, -1], [r * 0.9, 4], [0, 12], [-r * 0.9, 4]], 5), 'fine');
+  });
+  for (let i = -1; i <= 1; i++) add(`stripeH${i + 1}`, COL.dark, h(50 + i, [[-7 + Math.abs(i), 0], [0, -3], [7 - Math.abs(i), 0], [1, 26 - 7 * Math.abs(i)], [-1, 26 - 7 * Math.abs(i)]], 0.5), 'small');
+
+  // walking body (origin = its middle)
+  const L = b.bodyLen / 2, bh = 48 - 7 * g + 5 * c;
+  add('torso', COL.fur, h(5, [
+    [-L, -bh * 0.2], [-L * 0.75, -bh * 0.95], [-L * 0.2, -bh * (0.85 - 0.15 * g)], [L * 0.45, -bh * 0.95], [L * 0.9, -bh * 0.6], [L, bh * 0.1],
+    [L * 0.7, bh * 0.85], [L * 0.1, bh * (0.95 - 0.3 * g)], [-L * 0.5, bh * (0.9 - 0.25 * g)], [-L * 0.92, bh * 0.55],
+  ], 1.3));
+  add('belly', COL.cream, h(6, [[-L * 0.5, 0], [0, -8], [L * 0.55, -2], [L * 0.35, 12], [-L * 0.25, 14]]));
+  for (let i = 0; i < 3; i++) add(`stripeB${i}`, COL.dark, h(60 + i, [[-11, 0], [0, -4], [11, 0], [4, 34 - i * 4], [0, 38 - i * 4]], 0.7), 'small');
+
+  // legs (origin = hip / shoulder)
+  for (let i = 0; i < 4; i++) {
+    const len = b.legLen * (1 + [0.14, -0.16, -0.06, 0.1][i] * c);
+    add(`leg${i}`, COL.fur, h(70 + i, capsule(0, len, 36 - 8 * g, 26 - 6 * g), 0.7));
+    add(`paw${i}`, COL.cream, h(80 + i, oval(4, len, 19 - 3 * g, 11 - 2 * g, 8), 0.7), 'small');
+  }
+
+  // tail (origin = the joint it hangs on)
+  for (let i = 0; i < b.tailSegs; i++) {
+    const wa = (30 - i * 3.5) * (1 - 0.3 * g), wb = (30 - (i + 1) * 3.5) * (1 - 0.3 * g);
+    add(`tail${i}`, i === b.tailSegs - 1 ? COL.cream : i % 2 ? COL.dark : COL.fur, h(90 + i, capsule(b.tailLen, 0, wa, wb), 0.5), 'small');
+  }
+
+  // sitting body (origin = the ground under it)
+  const sw = 62 - 9 * g + 4 * c, sh = 142 + 10 * g;
+  add('sit', COL.fur, h(7, [
+    [-8, -sh], [sw * 0.45, -sh * 0.92], [sw * 0.62, -sh * 0.55], [sw * 0.72, -sh * 0.18], [sw * 0.6, -2], [-sw * 0.2, 0],
+    [-sw, -6], [-sw * 1.12, -sh * 0.28], [-sw * 0.8, -sh * 0.58], [-sw * 0.45, -sh * 0.9],
+  ], 1.3));
+  add('bib', COL.cream, h(8, [[0, -sh * 0.8], [sw * 0.45, -sh * 0.68], [sw * 0.4, -sh * 0.38], [sw * 0.1, -sh * 0.22], [-sw * 0.12, -sh * 0.45], [-sw * 0.3, -sh * 0.7]], 1));
+  add('haunch', COL.fur, h(9, oval(0, 0, 46 - 6 * g, 42 - 3 * g, 9, -0.3)));
+
+  // lying loaf (origin = the ground under it)
+  add('loaf', COL.fur, h(11, [
+    [-108, -28], [-82, -76], [-20, -96], [52, -84], [96, -52], [104, -14], [70, 0], [0, 3], [-70, 0], [-102, -8],
+  ], 1.4));
+
+  // brass split pins at the joints: the Daycare cat shows big ones, a Master hides them
+  if (g < 0.9) add('pin', COL.brass, spline(oval(0, 0, 8 - 4 * g, 8 - 4 * g, 8), 4), 'fine');
+  return out;
+}
+
+/** Things on the desk that are not the cat. */
+export function propParts(): PartDef[] {
+  const st = styleOf(0.5);
+  const h = (seed: number, ctrl: Pt[], amp = 1) => hand(st, seed, ctrl, amp);
+  const r = rand(7);
+  const ragged = (rx: number, ry: number, n: number): Pt[] => Array.from({ length: n }, (_, i): Pt => {
+    const a = (i / n) * Math.PI * 2, k = 1 + r() * 0.14;
+    return [Math.cos(a) * rx * k, Math.sin(a) * ry * k];
+  });
+  const out: PartDef[] = [{ id: 'ball', color: COL.white, pts: ragged(34, 32, 13), cut: 'fine' }];
+  const facet = ['#d9d4c8', '#fffdf6', '#c9c3b4', '#eeeae0', '#dfdacd'];
+  const tri: Pt[][] = [
+    [[-28, -8], [-4, -26], [2, 2]], [[-4, -28], [24, -16], [2, 2]], [[2, 2], [28, -6], [20, 22]], [[2, 2], [18, 24], [-14, 26]], [[-28, -6], [2, 2], [-18, 22]],
+  ];
+  tri.forEach((pts, i) => out.push({ id: `facet${i}`, color: facet[i], pts, cut: 'fine' }));
+  const scraps: [string, Pt[]][] = [
+    ['#b3202a', [[-40, -10], [10, -26], [46, 4], [-6, 18]]],
+    ['#22774a', [[-30, -20], [34, -8], [2, 28]]],
+    ['#3567b0', [[-44, -6], [36, -16], [40, 2], [-38, 14]]],
+    ['#e2b23c', [[-18, -18], [22, -12], [12, 20], [-22, 10]]],
+    ['#f4e4c4', [[-36, 0], [-6, -22], [32, -4], [8, 16]]],
+  ];
+  scraps.forEach(([color, pts], i) => out.push({ id: `scrap${i}`, color, pts, cut: 'fine' }));
+  out.push({ id: 'heart', color: '#d23a4c', pts: spline([[0, 16], [-18, -2], [-14, -18], [0, -9], [14, -18], [18, -2]], 8), cut: 'fine' });
+  out.push({ id: 'zed', color: '#f4efe2', pts: [[-14, -16], [14, -16], [14, -9], [-3, 9], [14, 9], [14, 16], [-14, 16], [-14, 9], [3, -9], [-14, -9]], cut: 'fine' });
+  // one paw print: a pad and four toes of glitter paper
+  out.push({ id: 'pad', color: COL.gold, pts: h(100, [[0, -4], [13, 3], [11, 14], [0, 11], [-11, 14], [-13, 3]], 0.3), cut: 'fine', paper: 'glitter' });
+  [[-17, -6], [-7, -16], [7, -16], [17, -6]].forEach(([x, y], i) => out.push({ id: `toe${i}`, color: COL.gold, pts: spline(oval(0, 0, 5.5, 7, 8, x * 0.02), 4), cut: 'fine', paper: 'glitter' }));
+  out.push({ id: 'spill', color: COL.gold, pts: h(101, [[-62, -10], [-30, -34], [14, -26], [56, -36], [70, -2], [40, 18], [52, 34], [4, 30], [-28, 40], [-48, 14]], 1), cut: 'fine', paper: 'glitter' });
+  return out;
+}
+
+/** Where the four toes sit around the pad. */
+export const TOES: Pt[] = [[-17, -6], [-7, -16], [7, -16], [17, -6]];
