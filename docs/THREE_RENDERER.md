@@ -71,7 +71,7 @@ Plain card areas are within 3 of 255 of Standard. Dark print is slightly more sa
 
 ## Light
 
-The lamps have real positions, and this renderer reads them, their falloff and the tone curve from the shared code. With main's nearer lamps, the light on a blank 127 x 178 mm card in the default style now varies by 7.0 % (3.4 % before), before the tone curve. Without the app's evenness limit (`light.ts`) it would be 11.6 %. Real photos have 13 to 30 % (`docs/research/REALISM_GAPS.md`).
+The lamps have real positions, and this renderer reads them, their falloff and the tone curve from the shared code. With main's nearer lamps, the light on a blank 127 x 178 mm card in the default style now varies by 7.0 % (3.4 % before), before the tone curve. As shown on screen that is 5.5 % (Standard: 4.0 %; the difference is the bow of the card). Without the app's evenness limit (`light.ts`) it would be 11.6 %. Real photos have 13 to 30 % (`docs/research/REALISM_GAPS.md`).
 
 ## Next
 
