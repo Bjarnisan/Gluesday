@@ -29,7 +29,7 @@ import { glueLocalBox, hitGlueStrokes, layerScaleXY, strokeOutline, type LocalBo
 import { tapeOutline, tapePose } from '../glue/tapePose';
 import { layerFootprints, layersOverlap, type Footprint } from './stacking';
 import { workingView } from './workingView';
-import { DEFAULT_RENDER_MODE, renderModeDef, type Availability, type EngineRenderer, type ExportQuality, type RenderModeId, type RenderModeModule, type RenderModeStatus, type RenderProgress } from './renderModes';
+import { DEFAULT_RENDER_MODE, renderModeDef, type Availability, type EngineRenderer, type ExportQuality, type RenderModeId, type RenderModeModule, type RenderModeStatus, type RenderProgress, type ScenePose } from './renderModes';
 import { gpuSlow, isViewScale, nextGpuBusy, targetViewScale, viewScale, type ViewMode } from '../render/viewRegion';
 
 /**
@@ -98,6 +98,7 @@ export class Engine {
   private gl: WebGL2RenderingContext | null = null;
   private kit: GLKit | null = null;
   private renderer: EngineRenderer | null = null;
+  private scenePose: ScenePose | null = null;
   /** The render mode that draws (engine/renderModes.ts), the one being loaded, and why the last switch did not happen. */
   private mode: RenderModeId = DEFAULT_RENDER_MODE;
   private pendingMode: RenderModeId | null = null;
@@ -309,6 +310,7 @@ export class Engine {
     }
     this.mode = id;
     this.pendingMode = null;
+    if (this.scenePose) this.setScenePose(this.scenePose);
     this.startRenderer(this.renderer);
     this.emitStatus();
     this.emitMode();
@@ -520,6 +522,30 @@ export class Engine {
   primeGlitter(): void {
     this.glitterWanted = true;
     void this.renderer?.primeGlitter().then(() => this.requestRender());
+  }
+
+  /**
+   * How the 3D paper mode shows the sheet: posed (a folded card held in three dimensions, ui/pages/card3d), or as built.
+   * Kept across a change of renderer; a renderer without poses ignores it.
+   */
+  setScenePose(pose: ScenePose | null): void {
+    this.scenePose = pose;
+    if (this.renderer?.renderOrbit) (this.renderer as { pose?: ScenePose }).pose = pose ?? undefined;
+    this.requestRender();
+  }
+
+  /** Render inputs for cards that are not on screen (the other pages of a folded card), their pieces built. */
+  async renderInputs(projects: Project[]): Promise<RenderInput[]> {
+    await this.whenIdle();
+    await Promise.all(projects.flatMap((p) => {
+      const gi = groupIndex(p);
+      return p.layers.filter((l) => gi.visible(l)).map((l) => this.builder.ensure(p, l));
+    }));
+    return Promise.all(projects.map(async (p) => {
+      const input = this.renderInput(this.renderOn ? p : workingView(p));
+      const id = p.background.imageAssetId;
+      return { ...input, backgroundImage: id ? await getAssetBitmap(id).catch(() => null) : null };
+    }));
   }
 
   setInteracting(on: boolean): void {
