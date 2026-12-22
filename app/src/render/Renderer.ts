@@ -85,7 +85,8 @@ import { EdgeWarp, wavyEdge } from './edgeWarp';
 import { SpillCardPass } from './spillCard';
 import { spillRelief } from '../spill/relief';
 import { cardSheet, type CardSheet } from '../sheet/card';
-import { SheetPass, setCorner, setRim, sheetLight } from './sheetDraw';
+import type { LiftedCorner } from '../sheet/sheet';
+import { cornerOf, SheetPass, setCorner, setRim, sheetLight } from './sheetDraw';
 import { SHEET_FS, SHEET_VS } from './shaders/sheet';
 import { hasSpill } from '../model/spill';
 import { creaseEpoch } from '../crumple/maps';
@@ -390,8 +391,8 @@ export class Renderer {
   protected ambient: [number, number, number] = [1, 1, 1];
   /** Card trim for pieces: card w, h (canvas px), on (table shown), card edge tool id. */
   protected clip: [number, number, number, number] = [1, 1, 0, 8];
-  /** The shape of the card's sheet in the frame being drawn. */
-  private lying: CardSheet | null = null;
+  /** The outline of the card in the frame being drawn, where a corner of it stands up. */
+  private corner: LiftedCorner | null = null;
   /** Enables a scissor to the card rect for glue passes when the table is shown (set per frame). */
   protected cardScissor: () => void = () => {};
   /** The room around the card: baked radiance map + SH ambient (ENVIRONMENT; re-baked only when its content changes). */
@@ -1330,7 +1331,7 @@ export class Renderer {
     // the sheet whose own edge is the edge of the picture: it shapes the shadow on the desk and the outline
     const ownEdge = fr[0] === 0 && fr[1] === 0 && fr[2] === project.canvas.widthPx && fr[3] === project.canvas.heightPx ? this.sheetOf(project) : null;
     // (a print or a scan that lies on the desk is cut straight)
-    const corner = (result.presentAs ?? lay.presentAs) === 'print' || showTable ? null : ownEdge;
+    const corner = (result.presentAs ?? lay.presentAs) === 'print' || showTable ? null : cornerOf(ownEdge, project.lighting.rig?.unevenness ?? 1);
     // (1) the WORLD pass, full frame: the mat on the table in the rig's light (render-desk). A warm-up that timed out
     // before it was compiled draws a flat desk instead of stalling on a synchronous compile.
     const parts = Renderer.debugFlags.presentParts;
@@ -2052,6 +2053,7 @@ export class Renderer {
 
     // the shape of the card's own sheet (sheet/card.ts): the light on it, below, and the shadow its edge throws
     const sheet = this.sheetOf(project);
+    this.corner = cornerOf(sheet, project.lighting.rig?.unevenness ?? 1);
     // ---- table (also under a hole burnt through the card: without a table in the picture, the cutting mat lies there)
     const burntThrough = hasHoles(project.burn);
     const keepAround = !!project.crease && wavyEdge(project)?.in === 'scene';
@@ -2085,6 +2087,7 @@ export class Renderer {
       gl.colorMask(false, true, true, false);
       const tl = this.prog('render-table-lit');
       setRim(tl.use(), sheet);
+      setCorner(tl, null, pxPerMm);
       tl.mat3('u_view', view)
         .f('u_rect', reg.cx0, reg.cy0, reg.cx1, reg.cy1)
         .f('u_cardSize', W, H)
@@ -2097,6 +2100,12 @@ export class Renderer {
         gl.enable(gl.SCISSOR_TEST);
         gl.scissor(cardBox[0], cardBox[1], cardBox[2] - cardBox[0], cardBox[3] - cardBox[1]);
         gl.clearBufferfv(gl.COLOR, 0, [cardThick, 1, 1, 1]);
+        // where a corner stands up the table shows inside the card's rectangle: its height and its light, not the card's
+        if (showTable && this.corner) {
+          gl.colorMask(true, true, true, true);
+          setCorner(tl.use(), this.corner, pxPerMm);
+          kit.drawQuad();
+        }
         gl.disable(gl.SCISSOR_TEST);
       }
       gl.colorMask(true, true, true, true);
@@ -2124,7 +2133,6 @@ export class Renderer {
       }
       const edge = onSurface ? bgp.edge : 'clean';
       this.clip = [W, H, onSurface ? 1 : 0, TOOL_ID[edge] ?? 8];
-      this.lying = sheet;
       const dummy = this.cache.dummyTex();
       cp.use()
         .tex('u_noise', this.noise)
@@ -2176,7 +2184,7 @@ export class Renderer {
         .f('u_tornCurl', 0)
         .f('u_slide', 0)
         .f('u_clip', this.clip[0], this.clip[1], this.clip[2], this.clip[3]);
-      setCorner(cp, sheet, pxPerMm);
+      setCorner(cp, this.corner, pxPerMm);
       this.setLight(cp, light, cam);
       const base = img ? hexToRgb(bgp.paper.tint ?? cardPaper.baseColor) : bgc;
       // the card's machine direction runs along its long side. Card skill on the ladder: CARD_EDGE_SKILL (.475 =
@@ -2373,7 +2381,7 @@ export class Renderer {
       this.cardScissor();
       (this.sheetPass ??= new SheetPass(kit)).draw(this.prog('render-sheet'), sheet, {
         view, widthPx: W, heightPx: H, pxPerMm, cardH: cardThick, heights: f.hread.textures[0], setRig: (p) => this.setRig(p, rig),
-        light: sheetLight(sheet.sheet, rig, project.lighting.rig?.unevenness ?? 1),
+        light: sheetLight(sheet.sheet, rig, project.lighting.rig?.unevenness ?? 1), corner: onSurface ? this.corner : null,
       });
     }
     try {
@@ -2785,6 +2793,7 @@ export class Renderer {
         .f('u_covPad', tex.covPad)
         .f('u_maxLod', Math.max(0, Math.log2(Math.max(2, tex.covPad + pad)) - 1.1))
         .f('u_clip', this.clip[0], this.clip[1], this.clip[2]);
+      setCorner(shadowProg, this.corner, pxPerMm);
       // (the few percent that ordinary card lets through leave it scattered: they cannot draw the shape of the piece above it)
       const thru = so.T >= TRANSMIT_MIN_T || !!look.paper.clearFilm;
       shadowProg.f('u_thru', thru ? 1 : 0);
@@ -2902,7 +2911,7 @@ export class Renderer {
       .f('u_liftMm', LIFT_MM * (0.7 + 0.3 * (1 - paper.stiffness)))
       .f('u_opacity', opacity)
       .f('u_clip', this.clip[0], this.clip[1], this.clip[2], this.clip[3]);
-    setCorner(prog, this.lying, pxPerMm);
+    setCorner(prog, this.corner, pxPerMm);
     // a clear sticker touches the card sheet's bumps: the same offset and grain as the card draw
     if (look.paper.clearFilm) {
       setFilmContact(prog, {
@@ -2940,8 +2949,7 @@ export class Renderer {
     gl.viewport(0, 0, f.w, f.h);
     // (clear film is no new surface for the shadow lamps: the shadows below show through it, G and B stay)
     if (look.paper.clearFilm) gl.colorMask(true, false, false, true);
-    this.prog('render-height')
-      .use()
+    setCorner(this.prog('render-height').use(), this.corner, pxPerMm)
       .tex('u_fields', tex.fields)
       .mat3('u_view', ctx.view)
       .mat3('u_piece', m)

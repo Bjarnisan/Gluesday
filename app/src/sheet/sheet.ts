@@ -210,7 +210,9 @@ export function rimOf(s: SheetAtRest): number[] {
 const DRAW_BACK = 0.16, DRAW_BACK_MOST = 0.8;
 
 /** The outline at the corner that stands highest: where (mm), how far along the sides it is felt (mm), and how far it lies inside the flat one (mm). */
-export function liftedCorner(s: SheetAtRest): { x: number; y: number; run: number; inMm: number } {
+export interface LiftedCorner { x: number; y: number; run: number; inMm: number }
+
+export function liftedCorner(s: SheetAtRest): LiftedCorner {
   let best = { x: 0, y: 0, z: -1 };
   for (const [x, y] of [[0, 0], [s.w, 0], [s.w, s.h], [0, s.h]]) {
     const z = s.height(x, y);

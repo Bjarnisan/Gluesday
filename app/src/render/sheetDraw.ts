@@ -1,6 +1,6 @@
 /** Draws the shape of the card's sheet (sheet/card.ts) into the light on it. Its picture is uploaded once per sheet. */
 import type { CardSheet } from '../sheet/card';
-import type { SheetAtRest } from '../sheet/sheet';
+import type { LiftedCorner, SheetAtRest } from '../sheet/sheet';
 import type { RigGpu } from './contracts';
 import type { GLKit, Mat3, Program } from './glkit';
 
@@ -15,6 +15,8 @@ export interface SheetFrame {
   heights: WebGLTexture;
   /** How much of the light on the bend is seen, and what evens it out along x and y (sheetLight). */
   light: SheetLight;
+  /** The outline, with a table around it (null: the whole rectangle is card). */
+  corner: LiftedCorner | null;
   setRig(p: Program): void;
 }
 
@@ -95,9 +97,14 @@ export function setRim(p: Program, sheet: CardSheet | null): void {
   const r = sheet?.rim ?? FLAT;
   for (let k = 0; k < 4; k++) p.f(`u_rim${k}`, r[4 * k], r[4 * k + 1], r[4 * k + 2], r[4 * k + 3]);
 }
+/** The outline of a card in this light: it follows the setting Evenness as the light on the bend does (null: a plain rectangle). */
+export function cornerOf(sheet: CardSheet | null, unevenness: number): LiftedCorner | null {
+  const inMm = sheet ? sheet.corner.inMm * bendLight(unevenness) : 0;
+  return sheet && inMm > 0 ? { ...sheet.corner, inMm } : null;
+}
+
 /** The drawn back corner as the uniform of SHEET_CORNER. */
-export function setCorner(p: Program, sheet: CardSheet | null, pxPerMm: number): Program {
-  const c = sheet?.corner;
+export function setCorner(p: Program, c: LiftedCorner | null, pxPerMm: number): Program {
   return p.f('u_corner', c ? c.x * pxPerMm : 0, c ? c.y * pxPerMm : 0, c ? c.run * pxPerMm : 0, c?.inMm ?? 0);
 }
 const FLAT = new Array<number>(16).fill(0);
@@ -122,6 +129,7 @@ export class SheetPass {
     const map = this.texture(s);
     p.use();
     f.setRig(p);
+    setCorner(p, f.corner, f.pxPerMm);
     p.tex('u_map', map).tex('u_hread', f.heights).mat3('u_view', f.view).f('u_size', f.widthPx, f.heightPx).f('u_pxPerMm', f.pxPerMm).f('u_cardH', f.cardH)
       .f('u_gain', f.light.gain).f('u_even', ...f.light.ramp);
     gl.enable(gl.BLEND);

@@ -31,6 +31,7 @@ uniform vec4 u_lPos[4];
 uniform vec4 u_lCol[4];
 uniform vec4 u_lFall[4];
 uniform vec3 u_sh[9];
+${SHEET_CORNER}
 vec3 room(vec3 n) {
   vec3 e = u_sh[0] + u_sh[1] * n.y + u_sh[2] * n.z + u_sh[3] * n.x + u_sh[4] * (n.x * n.y) + u_sh[5] * (n.y * n.z)
     + u_sh[6] * (3.0 * n.z * n.z - 1.0) + u_sh[7] * (n.x * n.z) + u_sh[8] * (n.x * n.x - n.y * n.y);
@@ -59,6 +60,8 @@ void main() {
   vec3 k = 1.0 + (lit / max(flatL, vec3(1e-3)) - 1.0) * u_gain - dot(v_px / u_size - 0.5, u_even) * with;
   // the clouds of the pulp: only where the card itself is seen; thicker pulp is a trace warmer
   k *= 1.0 + m.w * vec3(0.8, 1.0, 1.35) * (1.0 - smoothstep(0.02, 0.05, z.r - u_cardH));
+  // the table that shows where a corner stands up is not the card
+  if (u_corner.w > 0.0) { vec2 e = min(v_px, u_size - v_px); k = mix(vec3(1.0), k, step(cornerIn(v_px) * u_pxPerMm, min(e.x, e.y))); }
   // (blended as 2 x this x what is there: it can brighten)
   o_color = vec4(0.5 * pow(max(k, vec3(0.0)), vec3(1.0 / 2.2)), 1.0);
 }`;

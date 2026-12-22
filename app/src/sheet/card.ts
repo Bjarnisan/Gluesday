@@ -2,7 +2,7 @@
 import { getPaperType } from '../model/papers';
 import { styleDefaultOf } from '../model/pieceDefaults';
 import type { PaperType, PaperTypeId, Project } from '../model/types';
-import { bakeSheetMap, bendOf, liftedCorner, rimOf, sheetAtRest, sheetKey, type SheetAtRest, type SheetForm, type SheetMap, type SheetSpec } from './sheet';
+import { bakeSheetMap, bendOf, liftedCorner, rimOf, sheetAtRest, sheetKey, type LiftedCorner, type SheetAtRest, type SheetForm, type SheetMap, type SheetSpec } from './sheet';
 
 /** Set by eye beside real sheets (references 08, 14, 16, 17). A paper without a row gets one from its stiffness and cockle. */
 const FORMS: Partial<Record<PaperTypeId, SheetForm>> = {
@@ -39,7 +39,7 @@ export interface CardSheet {
   /** Height of its edge (sheet.ts rimOf). */
   rim: number[];
   /** Its outline where a corner stands up (sheet.ts liftedCorner). */
-  corner: ReturnType<typeof liftedCorner>;
+  corner: LiftedCorner;
   /** As a picture for the GPU; made when first asked for. */
   map(): SheetMap;
 }

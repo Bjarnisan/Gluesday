@@ -3,7 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { createProject } from '../../model/factory';
 import { PAPER_TYPES } from '../../model/papers';
 import type { PaperTypeId, Project } from '../../model/types';
-import { bendLight, sheetLight } from '../../render/sheetDraw';
+import { SHADOW_FS } from '../../render/shaders/shadow';
+import { HEIGHT_FS, PIECE_FS_LEAN } from '../../render/shaders/piece';
+import { PRESENT_FS, PRESENT_VIEW_FS } from '../../render/shaders/finish';
+import { SHEET_CORNER, SHEET_FS } from '../../render/shaders/sheet';
+import { bendLight, cornerOf, sheetLight } from '../../render/sheetDraw';
 import type { RigGpu } from '../../render/contracts';
 import { cardSheet, cardSheetSpec } from '../card';
 import { bakeSheetMap, bendOf, RIM_POINTS, rimOf, sheetAtRest } from '../sheet';
@@ -104,6 +108,22 @@ describe('a sheet at rest', () => {
       expect(c.corner.inMm, id).toBeGreaterThanOrEqual(0);
       expect(c.corner.inMm, id).toBeLessThanOrEqual(0.8);
       expect(s.height(c.corner.x, c.corner.y)).toBeCloseTo(Math.max(...[[0, 0], [s.w, 0], [s.w, s.h], [0, s.h]].map(([x, y]) => s.height(x, y))), 6);
+    }
+  });
+
+  it('a flat sheet has a straight outline: none, full Evenness; and in between it follows the setting', () => {
+    const c = cardSheet(card('s3'))!;
+    expect(c.corner.inMm).toBeGreaterThan(0);
+    expect(cornerOf(null, 1)).toBeNull();
+    expect(cornerOf(c, 0)).toBeNull();
+    expect(cornerOf(c, 1)).toEqual(c.corner);
+    expect(cornerOf(c, 0.3)!.inMm).toBeCloseTo(bendLight(0.3) * c.corner.inMm, 9);
+  });
+
+  it('all that is trimmed at the edge of the card follows the one outline', () => {
+    for (const fs of [SHADOW_FS, HEIGHT_FS, PIECE_FS_LEAN, PRESENT_FS, PRESENT_VIEW_FS, SHEET_FS]) {
+      expect(fs.split(SHEET_CORNER)).toHaveLength(2);
+      expect(fs.split('cornerIn(').length).toBeGreaterThan(2);
     }
   });
 
