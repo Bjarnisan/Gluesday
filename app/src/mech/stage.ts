@@ -154,23 +154,26 @@ export class Stage {
     });
 
     if (finger) {
+      // never a drawn hand: the soft shadow one casts, and the pressing tip
       g.save();
-      g.translate(finger[0], finger[1]);
-      g.rotate(-0.65);
-      g.filter = 'blur(11px)';
-      g.fillStyle = 'rgba(30,14,2,0.24)';
+      g.translate(finger[0] + 4, finger[1] + 8);
+      g.rotate(-0.62);
+      g.filter = 'blur(9px)';
+      g.fillStyle = 'rgba(12,6,2,0.46)';
       g.beginPath();
-      g.roundRect(-22, -6, 46, 150, 23);
-      g.ellipse(30, 160, 68, 80, -0.2, 0, Math.PI * 2);
+      g.roundRect(-21, -8, 44, 150, 22);
+      g.roundRect(20, 62, 40, 100, 20);
+      g.ellipse(30, 172, 66, 82, -0.2, 0, Math.PI * 2);
+      g.roundRect(-18, 205, 100, 600, 50);
       g.fill('nonzero');
-      g.filter = 'blur(2.5px)';
-      g.fillStyle = 'rgba(255,238,215,0.42)';
-      g.strokeStyle = 'rgba(60,30,10,0.45)';
-      g.lineWidth = 2;
+      g.filter = 'blur(1.2px)';
+      const skin = g.createRadialGradient(-5, 2, 2, 0, 10, 30);
+      skin.addColorStop(0, 'rgba(255,226,200,0.82)');
+      skin.addColorStop(1, 'rgba(214,150,118,0.62)');
+      g.fillStyle = skin;
       g.beginPath();
-      g.ellipse(0, 6, 17, 22, 0, 0, Math.PI * 2);
+      g.ellipse(0, 9, 17, 23, 0, 0, Math.PI * 2);
       g.fill();
-      g.stroke();
       g.restore();
     }
     if (label) {
