@@ -7,7 +7,7 @@ import { candleLit, isBehind, isWindow, needsCandle, normalizeCandle, sanitizeCa
 import { createProject, createShapeLayer, createTapeLayer } from '../../model/factory';
 import { PAPER_TYPES } from '../../model/papers';
 import { throughLight } from '../../model/transmission';
-import type { Layer, Project } from '../../model/types';
+import type { Layer, Project, ShapeLayer } from '../../model/types';
 import { normalizeProject } from '../../project/zip';
 import { peelsOfEdit } from '../../state/peel';
 import { useStore } from '../../state/store';
@@ -18,6 +18,8 @@ import { circleRing, lookFor, starRing } from '../../cut/__tests__/fixtures';
 import { bounds, pointInRings } from '../../geometry';
 import { nightExposure } from '../pass';
 import { TISSUE_MAX_MM, tissueRings } from '../tissue';
+import { piecesOf } from '../../alive/plan';
+import { filmScript } from '../../film/plan';
 import { sheetTransmittance } from '../../model/papers';
 import { candleOut, cardThrough } from '../../model/candle';
 
@@ -118,6 +120,15 @@ describe('the scrap of tissue behind a window', () => {
     expect(spread(1)).toBeLessThan(0.4);
     expect(spread(0)).toBeGreaterThan(1.5);
   });
+});
+
+it('windows and secrets are no pieces that walk about or arrive in a film', () => {
+  const piece = { ...shape(), id: 'piece' }, hole = { ...shape(), id: 'hole', window: { v: 1 as const, tissue: null } }, secret = { ...shape(), id: 'secret', behind: true as const };
+  const p = card(piece as ShapeLayer, hole as ShapeLayer, secret as ShapeLayer);
+  expect(piecesOf(p).map((i) => i.layer.id)).toEqual(['piece']);
+  const s = filmScript([{ ...p, layers: [] }, p]);
+  expect(s.items.flatMap((i) => i.ids)).toEqual(['piece']);
+  expect(s.startWith).toEqual(['hole', 'secret']);
 });
 
 it('films and the card in fifty years are photographed with the candle out, and an ordinary card is not touched', () => {

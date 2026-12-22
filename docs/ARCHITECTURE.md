@@ -520,6 +520,12 @@ layer). A worker that fails to start, crashes or cannot read a message makes its
   history; `film.ts` photographs the states; `sink.ts`, `mp4.ts`, `webm.ts` write the video; `ui/SendFilm.tsx`.
   **Keep:** the film shows nothing that is no longer on the card's way to the finished one (see the head of `plan.ts`).
   **Guard:** `film/__tests__/film.test.ts`, `app/tests/ui/export-film.mjs`.
+- **Singing pet** (`puppet/`, "Your pet sings" in Save or send): a film made from the card, which is not changed. The
+  choices are `project.puppet` (versioned, undoable, saved). `ui/PuppetFilm.tsx` is loaded only when chosen; `face.ts`
+  guesses eyes and mouth (no model, often wrong, the person drags the points); `barks.ts` and `pitch.ts` find barks in a
+  sound file or microphone recording and tune them; `sound.ts` is the computer-made voices; `film.ts` draws the film and
+  writes it through `film/sink.ts`. Recordings that come with the program go in `recordings.ts` with their licence and
+  credit (`ui/SoundCredits.tsx` shows them in About); there are none yet. **Guard:** `puppet/__tests__/`.
 - **Quick card** (`quick/`, design `docs/MINIMAL_VERSION.md`): occasion, skill, words and photo give a finished card.
   `composeCard.ts` is a pure function (same input, same project to the last seed); `QuickApp.tsx` the screens;
   `entry.ts` which of the two apps opens (`?demo` and `?dialog` links open the full one). **Guard:**
@@ -623,6 +629,15 @@ supplies its own back and inside, else the inside right takes a typed message); 
 cut-out kit from the built pieces' printed colour and cut outlines. A copy whose pieces the editor has not cut (another
 page) is rendered by a second engine (`engineFor.ts`). Printing (File > Print, Ctrl+P) opens the same dialog on "Print at
 home"; `ui/menus/printCard.ts` sends the pages to the browser, and `printCard(project)` prints a card with no dialog.
+
+**The card comes alive** (`app/src/alive/`, View > "Card comes alive"): after ten minutes without input (at most once a day,
+a week after "Put everything back", never with reduced motion) the lamp goes out and the pieces walk. `door.ts` is its one
+timer; `install.ts` holds it back (the paper cat's `blocked()`, plus typing, an open menu, 3D paper, Ray traced, a cat on
+the desk) and, while the lamp is out, swallows the key or click that wakes it. `plan.ts` decides where each piece ends up
+from its glue, the maker's skill and the tape rule; the card is **not touched** while the show runs (autosave, save and
+print see the card as it was) and the change is applied as one undo step only when somebody is back. `stage.ts`,
+`rules.ts`, `separate.ts`, `show.ts` and `gl.ts` draw it on a canvas of their own over the desk, loaded on use. It plays
+in the Standard look only.
 
 **Envelope** (`app/src/envelope/`, under "Send to someone"): one self-contained web page the receiver tears open. `art.ts`
 (app side, loaded on use) makes the envelope from real cards of its own (paper, tape, handwriting at the card's skill)

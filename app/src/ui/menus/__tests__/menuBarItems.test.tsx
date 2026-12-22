@@ -104,7 +104,8 @@ describe('View menu', () => {
       '—',
       'Your card in fifty years…',
       '—',
-      'Paper cat', // the paper cat's own submenu, last
+      'Paper cat', // the two visitors' own submenus, last
+      'Card comes alive',
     ]);
   });
 });

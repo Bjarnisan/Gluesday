@@ -61,6 +61,8 @@ export function NotepadMenu(props: {
   /** The open submenu was opened from the keyboard: move focus into it. */
   const [subKb, setSubKb] = useState(false);
   const [shiftX, setShiftX] = useState(0);
+  /** Rows per column when the sheet is taller than the window (it cannot scroll: that would cut off its submenus). */
+  const [split, setSplit] = useState(0);
   const subTimer = useRef(0);
   /** Where the focus was before this menu opened (top-level menus only): it goes back there. */
   const opener = useRef<HTMLElement | null>(null);
@@ -107,6 +109,16 @@ export function NotepadMenu(props: {
   }, [props.autoFocus, props.nested]);
 
   useEffect(() => () => window.clearTimeout(subTimer.current), []);
+
+  // too tall for a low window: two columns, read downwards
+  const count = props.items.length;
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || props.nested || props.wide || split) return;
+    // (a right-click menu is moved up by its owner, at most to just under the menu bar)
+    const top = el.classList.contains('pk-dropdown') ? el.offsetTop + (el.offsetParent?.getBoundingClientRect().top ?? 0) : 72;
+    if (top + el.offsetHeight > window.innerHeight - 8) setSplit(Math.ceil(count / 2));
+  }, [count, props.nested, props.wide, split]);
 
   // keep the sheet on screen horizontally (wide menus near the right edge, small windows)
   useLayoutEffect(() => {
@@ -164,11 +176,11 @@ export function NotepadMenu(props: {
   return (
     <div
       ref={ref}
-      className={`pk-menu ${props.wide ? 'is-wide' : ''} ${props.className ?? ''}`}
+      className={`pk-menu ${props.wide ? 'is-wide' : ''} ${split ? 'is-split' : ''} ${props.className ?? ''}`}
       role="menu"
       tabIndex={-1}
       aria-label={props.ariaLabel}
-      style={shiftX ? { ...props.style, marginLeft: shiftX } : props.style}
+      style={shiftX || split ? { ...props.style, ...(shiftX ? { marginLeft: shiftX } : null), ...(split ? { gridTemplateRows: `repeat(${split}, auto)` } : null) } : props.style}
       onKeyDown={onKey}
     >
       <PaperSheet seed={`menu:${props.seed}`} edges={['perforated', 'cut', 'cut', 'cut']} color="var(--ui-menu-paper)" texture="notepad" amp={2.2} />

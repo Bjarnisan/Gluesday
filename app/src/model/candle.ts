@@ -51,6 +51,9 @@ export function cardThrough(p: Pick<Project, 'background'>, as?: PaperTypeId): n
   return T * Math.pow(Math.min(1, (HEX.test(c) ? lum(c) : 1) / 0.9), dyePower);
 }
 
+/** Not a piece on the card: a window is part of its sheet, and what is glued behind is a secret no film may give away. */
+export const isOfTheCard = (l: Layer): boolean => isWindow(l) || isBehind(l);
+
 /** The same card with the candle out: for a picture that is taken under a lamp (the films, the card in fifty years). */
 export const candleOut = <P extends Pick<Project, 'candle'>>(p: P): P => (p.candle?.on ? { ...p, candle: { ...p.candle, on: false } } : p);
 

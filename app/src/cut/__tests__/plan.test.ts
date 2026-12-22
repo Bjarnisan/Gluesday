@@ -11,6 +11,7 @@ import { planScissors, scissorsPlanParams, aimMarginMm, type PlanScissorsOptions
 import { subjectBounds, subjectFeatureMm } from '../region';
 import { PK_CHORD, PK_FLAT, PK_MITRE, PK_V, type ScissorsPlan } from '../planTypes';
 import { cutTimings } from '../context';
+import { ornament60 } from './gateFixtures';
 import { circleRing, lookFor, maskFromRings, MM, source, starRing, treeRing } from './fixtures';
 
 const env: Record<string, string | undefined> = (globalThis as unknown as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
@@ -216,6 +217,38 @@ describe('scissors plan', () => {
     expect(god.v).toBeGreaterThanOrEqual(6);
     // convex corners: mitre points (or a flat pair where the mitre would be too long)
     for (const k of [kid, master, god]) expect(k.mitre + k.flat / 2).toBeGreaterThanOrEqual(7);
+  });
+
+  it('God-like: the border is as wide on every side, wherever the side falls on the work grid', () => {
+    // a traced square at eight places within a cell: every side stands 1.5 mm off (the grid alone gives .04 mm more or less here, .08 on a tree)
+    const errs: number[] = [];
+    for (let k = 0; k < 8; k++) {
+      const S = 30 * MM, x = 8 * MM + 0.37 * k, y = 8 * MM + 0.61 * k, W = Math.ceil(S + 18 * MM);
+      const ring: Vec2[] = [[x, y], [x + S, y], [x + S, y + S], [x, y + S]];
+      const src = source(maskFromRings([ring], W, W), lookFor('scissors', 0.5));
+      const p = planScissors(src, MM, opts(src, 1, 1.5))!;
+      expect(validity(p)).toEqual([]);
+      const r = p.rings.find((q) => !q.hole)!;
+      expect(count(p, PK_MITRE)).toBe(4);
+      for (const q of r.pts) if ((q[0] > x && q[0] < x + S) || (q[1] > y && q[1] < y + S)) errs.push(distToRing(q, ring) / MM - 1.5);
+    }
+    if (env.PLAN_LOG) console.log('even', Math.min(...errs).toFixed(3), Math.max(...errs).toFixed(3));
+    expect(Math.min(...errs)).toBeGreaterThan(-0.02);
+    expect(Math.max(...errs)).toBeLessThan(0.02);
+  });
+
+  it('God-like: the line never runs on past a corner and comes back (a spur)', () => {
+    // the hanger of a bauble: a short round piece between two corners
+    for (const rotDeg of [0, 13, 37, 71]) {
+      const src = ornament60({ ladder: 1, rotDeg }).src;
+      const p = planScissors(src, MM, opts(src, 1, 2.5, { grainAngle: src.grainAngle }))!;
+      for (const { pts } of p.rings)
+        pts.forEach((q, i) => {
+          const a = pts[(i + pts.length - 1) % pts.length], b = pts[(i + 1) % pts.length];
+          const ax = q[0] - a[0], ay = q[1] - a[1], bx = b[0] - q[0], by = b[1] - q[1];
+          expect((Math.abs(Math.atan2(ax * by - ay * bx, ax * bx + ay * by)) * 180) / Math.PI, `${rotDeg} deg, at ${(q[0] / MM).toFixed(1)}, ${(q[1] / MM).toFixed(1)}`).toBeLessThan(120);
+        });
+    }
   });
 
   it('God-like points end by their width, never by their length; the levels a hand can reach keep their limit', () => {

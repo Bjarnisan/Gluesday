@@ -52,11 +52,11 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | RND | 86 | 64 | 1 | 8 | 14 | 0 | 1 | 3 | 177 | 44 | 133 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
-| DOC | 136 | 66 | 1 | 64 | 2 | 0 | 0 | 1 | 270 | 41 | 229 |
+| DOC | 136 | 67 | 1 | 64 | 2 | 0 | 0 | 1 | 271 | 42 | 229 |
 | UI | 55 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 119 | 36 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **502** | **374** | **13** | **261** | **63** | **2** | **50** | **31** | **1296** | **282** | **1014** |
+| **Total** | **502** | **375** | **13** | **261** | **63** | **2** | **50** | **31** | **1297** | **283** | **1014** |
 
 ### Gaps (Not started)
 
@@ -699,7 +699,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Below God-like the scissor margin is not an even band: it is wider where the shape is awkward and tighter on easy convex runs, and never looks like a sticker outline or vector stroke.
 - Source: Deduced from U001 (17 Dec); U041 (18 Dec); realistic-cutting brief; work log 8 §5 (diagnosis of U041): An even white band at skill 1 / margin 3 mm was the clearest 'computer-generated' tell.
 - Check: Margin coefficient of variation > 0 at every level below God-like on the ornament harness; visual review.
-- Evidence: margin CV is above 0 at every level below God-like on the ornament (gates.test.ts:494, G10: 0.62 Daycare, 0.57 Kindergarten, 0.28 at 0.375, 0.13 Weekend crafter, 0.039 Master, 0.123 at 0.875); the plan stage has no margin noise and the margin widens where the cut is awkward (plan.ts:1213 awkwardness, snips.ts:722,954 cautious offset toward the waste), so the old shape-blind noise table is no longer the scissors margin. Missing: margins at Master paper artist and God-like are still too even (known gap, calibration pass) and G10 misses at 0.875 and at God-like (CV 0.122 and 0.125 against bands 0.008-0.035 and 0-0.01); no recorded visual review.
+- Evidence: margin CV is above 0 at every level below God-like on the ornament (gates.test.ts:494, G10: 0.62 Daycare, 0.57 Kindergarten, 0.28 at 0.375, 0.13 Weekend crafter, 0.039 Master, 0.123 at 0.875); the plan stage has no margin noise and the margin widens where the cut is awkward (plan.ts:1213 awkwardness, snips.ts:722,954 cautious offset toward the waste), so the old shape-blind noise table is no longer the scissors margin. Missing: margins at Master paper artist and God-like are still too even (known gap, calibration pass) and G10 misses at 0.875 and at God-like (CV 0.122 and 0.125 against bands 0.008-0.035 and 0-0.01). That row pools the outside edge (2.5 mm border) with the cut-out hole of the hanger loop (1.0 mm by design); the outside edge alone is 0.017 and 0.002, inside both bands (information row "margin CV, outside edge only"). What the limit should measure waits for the owner; no recorded visual review.
 - Note: Checked 18 Dec: The G10 CV at 0.875 and God-like is higher than the band while the owner's gap statement says 'too even'; the value depends on the fixture (a plain ornament gave 0.03 and 0.01 in the owner's margin run), so the two should be reconciled in the calibration pass.
 
 **CUT-015 · Scissors cut the way people do** — *Partly met* (owner: build order: W2 csg, then scissors calibration pass after W6) · deduced
@@ -1910,7 +1910,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - The strip of paper left round a picture is uneven the way a hand leaves it, and skill decides how much: very uneven at Daycare and Kindergarten (from 0.2 to 2.2 times the margin, wide here and hardly any there, slowly changing), close to even at Weekend crafter, even above, smooth in between. It follows the Roughness slider. Letters and God-like keep their even border.
 - Source: Deduced from CUT-014 (the even white band is the clearest sign of a computer). The owner on the review site (q-border): "I like the idea, but at weekend crafter level it should be close to even. Very uneven for kindergarten though".
 - Check: The border stays between 0.2 and 2.2 times the margin; the widest part is more than 3 times the narrowest at Kindergarten and less than 2.2 times at Weekend crafter; the margin limits of the gates at Weekend crafter, 0.625 and Master are the old ones and hold; letters and God-like unchanged.
-- Evidence: `app/src/cut/plan.ts` slowBorder, BORDER_SLOW, BORDER_MIN, BORDER_MAX, BORDER_ROUGH; `app/src/cut/__tests__/plan.test.ts` "the paper border". Widest against narrowest round the 80 mm tree, 8 seeds: 7.2 Daycare, 6.5 Kindergarten, 2.8 at 0.375, 1.9 Weekend crafter (5.4 before the answer), 1.6 Master.
+- Evidence: `app/src/cut/plan.ts` slowBorder, BORDER_SLOW, BORDER_MIN, BORDER_MAX, BORDER_ROUGH; `app/src/cut/__tests__/plan.test.ts` "the paper border". Widest against narrowest round the 80 mm tree, 8 seeds: 7.2 Daycare, 6.5 Kindergarten, 2.8 at 0.375, 1.9 Weekend crafter (5.4 before the answer), 1.6 Master. God-like is even to 0.02 mm on straight sides wherever they fall on the work grid (evenOut; the trunk of the tree had 1.57 mm at the sides and 1.42 mm at the foot, now 1.50 mm): `plan.test.ts` "the border is as wide on every side".
 
 **CUT-176 · Lip of a dull craft knife or punch** — *Met* (owner: team/edge-sim) · deduced
 
@@ -1929,7 +1929,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 **CUT-178 · A window in the card** — *Met* (owner: team/lantern) · user
 
 - Freehand cut can cut a window instead of paper. Behind it goes tissue paper in a colour of choice, or nothing. The scrap of tissue is cut with the skill of the card: it follows the shape, 5 to 10 mm larger, uneven from a beginner and even at God-like, and always covers the hole.
-- Source: U078.
+- Source: U079.
 - Check: Freehand cut, "Window", draw a loop.
 - Evidence: `app/src/candle/tissue.ts`; `candle.test.ts` ("the scrap of tissue behind a window").
 
@@ -5248,21 +5248,21 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 **RND-175 · A candle behind the card** — *Met* (owner: team/lantern) · user
 
 - A candle can be lit behind the card. The room goes dark, the light comes through the paper as much as that paper really lets through, and it flickers calmly. The default card and light are unchanged while it is out.
-- Source: U078, U079.
+- Source: U079, U080.
 - Check: Light tab, "Candle behind the card". Compare the default card with the candle out against the version before.
 - Evidence: `app/src/candle/`, `app/src/model/candle.ts`; `app/src/candle/__tests__/candle.test.ts`.
 
 **RND-176 · The first look at the candle is a good one, on thick card too** — *Met* (owner: team/lantern) · deduced
 
 - A card of 200 to 250 g glows warmly around the flame: the paper keeps its own transmittance (0.04), the camera exposes longer (at most 2.5 times). While the card is thick, two buttons stand under the switch: "Cut a window" first, because it looks best, then "Use thinner paper" (one undo step, changes only the sheet of the card). On a dark card, where thin paper would not help, only the window is offered.
-- Source: deduced from U079. A dark card and nothing else is no candle light.
+- Source: deduced from U080. A dark card and nothing else is no candle light.
 - Check: Light the candle on the default card.
 - Evidence: `nightExposure` in `app/src/candle/pass.ts`, `makeCardThin` and `startWindow` in `app/src/ui/candle/ops.ts`; `candle.test.ts` ("a thick card").
 
 **RND-177 · One number for what a sheet lets through** — *Met* (owner: team/lantern) · deduced
 
 - The renderers, the foam pads and the candle ask one function (`sheetTransmittance` in `app/src/model/papers.ts`). Foam pads never show through opaque paper and add no light.
-- Source: deduced from U078 and the foam pad fix.
+- Source: deduced from U079 and the foam pad fix.
 - Check: One definition in the code.
 - Evidence: `candle.test.ts` ("has one number for what a sheet lets through"); `app/src/glue/__tests__`.
 
@@ -7442,6 +7442,13 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: Cut several sheets and look at where their scraps lie.
 - Evidence: Running on team/desk-groups. See DOC-185 to DOC-206.
 
+**DOC-270 · The pet in the picture sings, with real recorded barks** — *Partly met* · user
+
+- "Your pet sings" in Save or send makes a film from the card without changing it: scissors cut the mouth, a split pin holds the jaw, the pet barks a tune, a letter jumps for every note and the jaw falls off (not at God-like). The person's own pet can be used from a sound file or the microphone. Not met: no recordings of real animals come with the program; its dog and cat voices are computer-made until the owner approves recordings that are free to use.
+- Source: U078.
+- Check: Make the film from a photo of a dog; listen to it.
+- Evidence: `app/src/puppet/` and `app/src/puppet/__tests__/puppet.test.ts`; films checked by eye in a headless browser. Nobody has listened to the sound, and no real bark or microphone has been tried.
+
 **DOC-262 · A film of how the card was made** — *Met* · deduced
 
 - A stop-motion film (12 pictures a second) replays the undo history: pieces are cut, glued, carried and pressed by a hand's shadow. Deleted and hidden pieces are not in it unless mistakes are turned on.
@@ -7484,10 +7491,10 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: Make a film of a busy card with every kind of thing and look at its length and size.
 - Evidence: `filmScript` and `filmSeconds` in `app/src/film/plan.ts`; `videoSink` in `app/src/film/sink.ts`; `film.test.ts` ("gets longer with the card").
 
-**DOC-270 · Secret messages behind the card** — *Met* (owner: team/lantern) · user
+**DOC-271 · Secret messages behind the card** — *Met* (owner: team/lantern) · user
 
 - A piece can be glued behind the card. By day nothing of it shows; by candlelight it is a shadow in the paper or in a window. "Look behind the card" shows and edits them. They are saved and go through undo.
-- Source: U078.
+- Source: U079.
 - Check: Right-click a piece, glue it behind the card, light the candle.
 - Evidence: `app/src/ui/candle/ops.ts`, `app/src/candle/pass.ts`; `candle.test.ts`.
 
@@ -10775,13 +10782,19 @@ Carried by: DOC-249 to DOC-254. The question was what a card that opens should l
 
 Carried by: DOC-263 (and DOC-264). Said about the making-of film.
 
-### U078 · 22 Dec 2026 (time not recorded)
+### U078 · 22 Dec 2026 (time not recorded) · chosen
+
+> Yes, but with real recorded barks
+
+Carried by: DOC-270. The owner's answer to the singing-pet experiment.
+
+### U079 · 22 Dec 2026 (time not recorded)
 
 > Yes, with a window tool and secret messages
 
-Carried by: RND-175, RND-177, CUT-178, DOC-270. The question was whether the candle behind the card should be built.
+Carried by: RND-175, RND-177, CUT-178, DOC-271. The question was whether the candle behind the card should be built.
 
-### U079 · 22 Dec 2026 (time not recorded)
+### U080 · 22 Dec 2026 (time not recorded)
 
 > I really liked the effect of the candle giving of light
 

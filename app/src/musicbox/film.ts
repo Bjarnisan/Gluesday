@@ -7,7 +7,7 @@ import { onPage } from '../film/plan';
 import { handShadow } from '../film/props';
 import { videoSink, type Video } from '../film/sink';
 import { engine as liveEngine, type Engine } from '../engine/Engine';
-import { candleOut } from '../model/candle';
+import { candleOut, isBehind } from '../model/candle';
 import { captureFor, withCapture } from '../model/capture';
 import { groupIndex } from '../model/groups';
 import { resolveLook } from '../model/look';
@@ -71,7 +71,7 @@ async function photograph(eng: Engine, project: Project, id: PageId): Promise<Pa
   const groups = groupIndex(p);
   const pieces: Piece[] = [];
   for (const l of p.layers) {
-    if (!groups.visible(l)) continue;
+    if (!groups.visible(l) || isBehind(l)) continue;
     let rings: Pt[][] = eng.outlines(l.id).filter((r) => r.length > 2);
     const box = rings.length ? null : eng.layerBounds(l.id);
     // writing, glitter and the like have no outline: the room they take is one

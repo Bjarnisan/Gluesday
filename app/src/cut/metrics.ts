@@ -391,6 +391,8 @@ export interface DevStats {
 }
 
 export interface MarginStats {
+  /** cv of the outside edge alone: a cut hole has a narrower border of its own (holePlan.ts holeMarginMm), which cv mixes in. */
+  cvOuter: number;
   n: number;
   mean: number;
   sd: number;
@@ -565,10 +567,11 @@ export function marginStats(cut: CutResult, subject: readonly Ring[], pxPerMm: n
         if (h) cornerZones.push({ x: q[0], y: q[1], r: 1.2 * h.d });
       }
   const inCorner = (x: number, y: number) => cornerZones.some((c) => Math.abs(c.x - x) <= c.r && Math.abs(c.y - y) <= c.r && Math.hypot(c.x - x, c.y - y) <= c.r);
-  const vals: number[] = [];
+  const vals: number[] = [], outer: number[] = [];
   let acfSum = 0, acfW = 0;
   for (const ring of cut.rings) {
     if (ring.length < 3) continue;
+    const outside = signedArea(ring) > 0;
     const s = sampleRing(ring, 0.25 * mm);
     const series = new Float64Array(s.n);
     for (let i = 0; i < s.n; i++) {
@@ -582,7 +585,10 @@ export function marginStats(cut: CutResult, subject: readonly Ring[], pxPerMm: n
           chord = pr.kind[SegIndex.vertexOf(hi, pr.pts.length)] === PK_CHORD;
         }
       }
-      if (!chord && Number.isFinite(series[i]) && !inCorner(s.x[i], s.y[i])) vals.push(series[i]);
+      if (!chord && Number.isFinite(series[i]) && !inCorner(s.x[i], s.y[i])) {
+        vals.push(series[i]);
+        if (outside) outer.push(series[i]);
+      }
     }
     if (signedArea(ring) > 0 && s.length / mm >= 30) {
       const lag = acfHalfLength(series, s.step / mm);
@@ -593,8 +599,9 @@ export function marginStats(cut: CutResult, subject: readonly Ring[], pxPerMm: n
     }
   }
   if (!vals.length) return null;
-  const m = mean(vals), sdv = sd(vals);
+  const m = mean(vals), sdv = sd(vals), mo = mean(outer);
   return {
+    cvOuter: (requestedMm ?? mo) >= 1 && mo > 0 ? sd(outer) / mo : NaN,
     n: vals.length,
     mean: m,
     sd: sdv,

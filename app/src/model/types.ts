@@ -887,7 +887,7 @@ export interface CaptureProjectView {
 }
 
 /** 'glitter' = a glitter layer's deposit (binary, not a picture: the picture lists must skip it). */
-export type AssetKind = 'source' | 'mask' | 'generated' | 'reference' | 'texture' | 'thumbnail' | 'glitter';
+export type AssetKind = 'source' | 'mask' | 'generated' | 'reference' | 'texture' | 'thumbnail' | 'glitter' | 'audio';
 
 export interface AssetMeta {
   id: ID;
@@ -1011,6 +1011,8 @@ export interface Project {
    * piece not named = the program chooses. `v` is the version seam.
    */
   popup?: { v: 1; stand: Record<ID, boolean> };
+  /** The singing-pet film's choices (puppet/model.ts). The card itself is not changed by them. */
+  puppet?: import('../puppet/model').PuppetSettings;
   /**
    * Card-wide piece defaults (skill, attachment). Absent or empty = use the style; an empty set is never written
    * (project/zip.ts normalizeProject removes it, state/pieceDefaults.ts removes the last field's key).
