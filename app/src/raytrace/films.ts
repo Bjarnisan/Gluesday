@@ -6,13 +6,17 @@ import type { GluePassApi } from '../render/contracts';
 import type { GLKit } from '../render/glkit';
 import { DecalPainter, type DecalSource } from '../three/render/decals';
 import { FlatPainter } from '../three/render/flat';
-import { toSrgb } from '../three/render/mixing';
-import { srgbToLinear, type Ink3D, type Scene3D } from '../three/scene3d';
+import { INK } from '../three/render/markLook';
+import { overInLight, toSrgb } from '../three/render/mixing';
+import type { Ink3D, Scene3D } from '../three/scene3d';
 import type { RtTexture } from './scene';
+import { FLAT, skinTexel } from './skin';
 
 /** A painted film: sRGB-encoded colour already multiplied by its opacity (alpha, linear). */
 export interface RtFilm {
   tex: RtTexture;
+  /** How it mirrors, over the same crop (skinByte); none = it does not, or its glints are painted. */
+  skin?: RtTexture;
   /** The part of the sheet's uv the picture covers: x, y, width, height. Outside it there is nothing. */
   crop: [number, number, number, number];
   /** Which cells of an N x N grid over the whole uv have paint in or beside them. */
@@ -20,9 +24,9 @@ export interface RtFilm {
 }
 export const FILM_CELLS = 128;
 
-/** Cuts the picture to what is painted. Null = nothing is. */
-export function cutFilm(data: Uint8Array, width: number, height: number): RtFilm | null {
-  const px = new Uint32Array(data.buffer, data.byteOffset, width * height);
+/** Cuts the picture to what is painted or mirrors. Null = nothing does. */
+export function cutFilm(data: Uint8Array, width: number, height: number, skin?: Uint8Array): RtFilm | null {
+  const px = new Uint32Array(data.buffer, data.byteOffset, width * height), sk = skin && new Uint32Array(skin.buffer, skin.byteOffset, width * height);
   const N = FILM_CELLS;
   const hit = new Uint8Array(N * N);
   const col = Uint8Array.from({ length: width }, (_, x) => Math.floor(((x + 0.5) * N) / width));
@@ -31,7 +35,7 @@ export function cutFilm(data: Uint8Array, width: number, height: number): RtFilm
     const row = Math.floor(((y + 0.5) * N) / height) * N;
     let any = false;
     for (let x = 0, i = y * width; x < width; x++, i++) {
-      if (px[i] === 0) continue;
+      if (px[i] === 0 && !skin?.[4 * i + 2]) continue;
       any = true;
       if (x < x0) x0 = x;
       if (x > x1) x1 = x;
@@ -43,53 +47,53 @@ export function cutFilm(data: Uint8Array, width: number, height: number): RtFilm
   // one clear texel all round, so that the paint ends softly and not at the cut
   x0 = Math.max(0, x0 - 1); y0 = Math.max(0, y0 - 1); x1 = Math.min(width - 1, x1 + 1); y1 = Math.min(height - 1, y1 + 1);
   const w = x1 - x0 + 1, h = y1 - y0 + 1;
-  const out = new Uint32Array(w * h);
-  for (let y = 0; y < h; y++) out.set(px.subarray((y0 + y) * width + x0, (y0 + y) * width + x0 + w), y * w);
+  const part = (from: Uint32Array): RtTexture => {
+    const out = new Uint32Array(w * h);
+    for (let y = 0; y < h; y++) out.set(from.subarray((y0 + y) * width + x0, (y0 + y) * width + x0 + w), y * w);
+    return { width: w, height: h, data: new Uint8Array(out.buffer) };
+  };
   const cells = new Uint8Array(N * N);
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     if (!hit[y * N + x]) continue;
     for (let j = Math.max(0, y - 1); j <= Math.min(N - 1, y + 1); j++) for (let i = Math.max(0, x - 1); i <= Math.min(N - 1, x + 1); i++) cells[j * N + i] = 1;
   }
-  return { tex: { width: w, height: h, data: new Uint8Array(out.buffer) }, crop: [x0 / width, y0 / height, w / width, h / height], cells };
+  return { tex: part(px), ...(sk ? { skin: part(sk) } : {}), crop: [x0 / width, y0 / height, w / width, h / height], cells };
 }
 
 const inkFilms = new WeakMap<object, { key: string; film: RtFilm | null }>();
 /**
  * Handwriting and drawing as a film. The app lays ink over paper in sRGB, the tracer in linear light: the coverage is worked out for the
- * mean colour of the sheet (three/render/mixing.ts gmCover). Felt-tip filters the paper: what it takes from a sheet of that colour. Relief
- * and shine of crayon and paint are left out.
+ * mean colour of the sheet (three/render/mixing.ts). Felt-tip filters the paper: what it takes from a sheet of that colour. Crayon, pencil
+ * and paint have the relief and the shine of their mark map (three/render/markLook.ts INK).
  */
 export function inkFilm(q: Ink3D): RtFilm | null {
-  const { piece } = q, key = [q.opacity, ...q.under].join('|');
+  const { piece } = q, key = [q.opacity, ...q.under, ...q.toUv.slice(0, 4)].join('|');
   const old = inkFilms.get(piece);
   if (old?.key === key) return old.film;
-  const { data } = piece.albedo, n = piece.width * piece.height, out = new Uint8Array(n * 4);
-  const under = q.under.map(toSrgb), felt = piece.ink!.multiply;
+  const { data } = piece.albedo, { width: W, height: H } = piece, n = W * H, out = new Uint8Array(n * 4);
+  const under = q.under.map(toSrgb), { map, multiply: felt } = piece.ink!, skin = felt ? undefined : new Uint8Array(n * 4);
+  // slope per texel of the map -> slope per mm of the card (toUv: mm, y up -> uv)
+  const [a, b, c, d] = q.toUv, k = (INK.heightMm * 0.5) / 255, lin = [0, 0, 0], ink = [0, 0, 0];
   for (let i = 0; i < 4 * n; i += 4) {
     let A = 0;
-    const lin = [0, 0, 0];
     if (felt) {
-      const T = [0, 1, 2].map((c) => 1 + (Math.pow(data[i + c] / 255, 2.2) - 1) * q.opacity), rest = Math.min(...T);
+      const T = [0, 1, 2].map((j) => 1 + (Math.pow(data[i + j] / 255, 2.2) - 1) * q.opacity), rest = Math.min(...T);
       A = 1 - rest;
-      for (let c = 0; c < 3; c++) lin[c] = q.under[c] * (T[c] - rest);
+      for (let j = 0; j < 3; j++) lin[j] = q.under[j] * (T[j] - rest);
     } else if (data[i + 3] > 0) {
-      const a = (data[i + 3] / 255) * q.opacity;
-      let sum = 0, of = 0;
-      for (let c = 0; c < 3; c++) {
-        const ink = Math.min(1, data[i + c] / data[i + 3]), d = ink - under[c], w = d * d + 1e-4;
-        lin[c] = srgbToLinear(ink);
-        const far = Math.abs(d) >= 0.02 ? (srgbToLinear(under[c] + d * a) - q.under[c]) / (lin[c] - q.under[c]) : a;
-        sum += far * w;
-        of += w;
-      }
-      A = Math.min(1, Math.max(0, sum / of));
-      for (let c = 0; c < 3; c++) lin[c] *= A;
+      for (let j = 0; j < 3; j++) ink[j] = Math.min(1, data[i + j] / data[i + 3]);
+      A = overInLight(ink, under, q.under, (data[i + 3] / 255) * q.opacity, lin);
     }
-    if (A < 0.004) continue;
-    for (let c = 0; c < 3; c++) out[i + c] = Math.round(255 * toSrgb(lin[c]));
+    if (A < 0.004) { if (skin) skinTexel(skin, i, 0, 0, 0, INK.rough[0] ** 2); continue; }
+    for (let j = 0; j < 3; j++) out[i + j] = Math.round(255 * Math.min(1, toSrgb(lin[j] * (felt ? 1 : INK.gain))));
     out[i + 3] = Math.round(255 * A);
+    if (!skin) continue;
+    const x = (i >> 2) % W, u = k * W * (map[x + 1 < W ? i + 4 : i] - map[x > 0 ? i - 4 : i]);
+    const v = k * H * (map[i + 4 * W < 4 * n ? i + 4 * W : i] - map[i >= 4 * W ? i - 4 * W : i]);
+    const gx = u * a + v * b, gy = u * c + v * d, l = Math.hypot(gx, gy, 1);
+    skinTexel(skin, i, -gx / l, gy / l, INK.shine * A, (INK.rough[0] + ((INK.rough[1] - INK.rough[0]) * map[i + 1]) / 255) ** 2);
   }
-  const film = cutFilm(out, piece.width, piece.height);
+  const film = cutFilm(out, W, H, skin);
   inkFilms.set(piece, { key, film });
   return film;
 }
@@ -121,6 +125,17 @@ void main() {
   vec4 t = clamp(texelFetch(u_pic, ivec2(gl_FragCoord.xy), 0), 0.0, 1.0);
   o = vec4(mix(t.rgb * 12.92, 1.055 * pow(max(t.rgb, vec3(1e-6)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, t.rgb)), t.a);
 }`;
+/** three/render/decals.ts Decal3D.skin -> skinTexel. */
+const SKIN_FS = `#version 300 es
+precision highp float;
+uniform sampler2D u_pic;
+layout(location=0) out vec4 o;
+void main() {
+  vec4 t = clamp(texelFetch(u_pic, ivec2(gl_FragCoord.xy), 0), 0.0, 1.0);
+  vec2 tilt = t.rg * 2.0 - 1.0;
+  vec3 l = vec3(${FLAT.toFixed(6)} * (1.0 + 0.98 * mix(tilt, vec2(0.0), lessThan(abs(tilt), vec2(0.002)))), t.b);
+  o = vec4(mix(l * 12.92, 1.055 * pow(max(l, vec3(1e-6)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, l)), t.a);
+}`;
 /** The painter does not say how large its pictures are; the texture does. */
 const SIZE_FS = `#version 300 es
 precision highp float;
@@ -147,22 +162,22 @@ export class FilmReader {
     // For a tape the painter widens the lamp until the pass draws no shadow, and that also spreads the lamp's gloss over the whole
     // strip: clear tape turns grey on dark paper. As a film it is painted in the real light, with the pass's faint shadow at lifted ends.
     const sheets = scene.sheets.map((s) => (s.kind === 'tape' ? { ...s, kind: 'film' as const } : s));
-    const decals = this.painter.sync({ ...scene, sheets }, src, pxPerMm);
+    const decals = this.painter.sync({ ...scene, sheets }, { ...src, skin: true }, pxPerMm);
     this.flats.sync(scene, src.input, pxPerMm, decals);
     for (const [id, d] of decals) {
       let e = this.made.get(id);
-      if (!e || e.key !== d.key) this.made.set(id, (e = { key: d.key, film: this.read(d.tex) }));
+      if (!e || e.key !== d.key) this.made.set(id, (e = { key: d.key, film: this.read(d.tex, d.skin) }));
       if (e.film) out.set(id, e.film);
     }
     for (const id of this.made.keys()) if (!decals.has(id)) this.made.delete(id);
     return out;
   }
 
-  private read(tex: WebGLTexture): RtFilm | null {
+  private read(tex: WebGLTexture, skin?: WebGLTexture): RtFilm | null {
     this.reads++;
     const size = this.draw('raytrace-film-size', SIZE_FS, tex, 1, 1);
     const w = size[0] + 256 * size[1], h = size[2] + 256 * size[3];
-    return cutFilm(this.draw('raytrace-film', ENCODE_FS, tex, w, h), w, h);
+    return cutFilm(this.draw('raytrace-film', ENCODE_FS, tex, w, h), w, h, skin && this.draw('raytrace-film-skin', SKIN_FS, skin, w, h));
   }
 
   private draw(name: string, fs: string, tex: WebGLTexture, w: number, h: number): Uint8Array {

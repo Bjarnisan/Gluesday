@@ -1,25 +1,26 @@
 /**
- * The pop-up card: the pieces of the card stand up when it opens. A live picture of it that can be shut and opened, which
- * pieces stand (and why the others do not), and the sheets to build it from. Loaded when it is asked for.
+ * The pop-up card: the pieces of the card stand up when it opens. A live 3D picture of it that can be shut and opened,
+ * which pieces stand (and why the others do not), and the sheets to build it from. Loaded when it is asked for.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { defaultSheet } from '../../export/choices';
 import { SHEETS, type SheetId } from '../../export/fold';
 import { makePdfDoc } from '../../export/pdf';
 import { download, safeName } from '../../export/run';
-import { cardParts, faces, unitArt, unitsFor, type CardParts } from '../../popup/collect';
-import { drawPages, pdfSheets } from '../../popup/draw';
-import { drawPopup, type PopupArt, type UnitArt } from '../../popup/preview';
+import { pageLabel } from '../../model/pages';
+import { cardParts, covers, faces, solveCard, stripColors, unitArt, type CardParts } from '../../popup/collect';
+import { drawPages, pdfSheets, type PopupArt, type UnitArt } from '../../popup/draw';
+import type { ScenePlan } from '../../popup/scene';
 import { planSheets } from '../../popup/sheets';
-import { never, solve, WHY, type Solution } from '../../popup/solver';
+import { never, WHY, type Solution } from '../../popup/solver';
 import { useStore } from '../../state/store';
 import { printSheets } from '../menus/printCard';
 import { Button, ChoiceChips, Dialog, Slider, Spinner, Toggle } from '../kit';
 import { LevelScope } from '../level/LevelScope';
 import { Setting } from '../level/Setting';
+import { PopupView, type ViewHandle } from './PopupView';
 import './popup.css';
 
-const VIEW = { w: 760, h: 720 };
 /** Below this the maker is very young, and on screen something ends up in the wrong place. */
 const VERY_YOUNG = 0.125;
 
@@ -32,16 +33,23 @@ const set = (id: string, stands: boolean, name: string) =>
     { label: stands ? `Stand ${name} up` : `Keep ${name} flat` },
   );
 
+interface Made {
+  solution: Solution;
+  art: PopupArt;
+  colors: Map<string, [number, number, number]>;
+  plan: ScenePlan;
+}
+
 export default function PopupDialog() {
   const close = useStore((s) => s.closeDialog);
   const project = useStore((s) => s.project);
   const [parts, setParts] = useState<CardParts | null>(null);
-  const [art, setArt] = useState<{ art: PopupArt; solution: Solution } | null>(null);
+  const [art, setArt] = useState<Made | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(1);
   const [sheet, setSheet] = useState<SheetId>(defaultSheet);
   const [busy, setBusy] = useState<string | null>(null);
-  const canvas = useRef<HTMLCanvasElement>(null);
+  const view = useRef<ViewHandle | null>(null);
   const unitCache = useRef(new Map<string, UnitArt>());
 
   // the card's pieces: read again when the card changes, not when a piece is stood up or laid down
@@ -53,14 +61,12 @@ export default function PopupDialog() {
       (e: unknown) => alive && setError(e instanceof Error ? e.message : String(e)),
     );
     return () => void (alive = false);
-  }, [project.id, project.layers, project.background, project.groups, project.pieceDefaults]);
+  }, [project.id, project.layers, project.background, project.groups, project.pieceDefaults, project.opening, project.finish]);
 
   const stand = project.popup?.stand;
-  const made = useMemo(() => {
-    if (!parts) return null;
-    const units = unitsFor(parts, stand ?? {});
-    return { units, solution: solve(units.map((u) => u.piece), parts.W, parts.H) };
-  }, [parts, stand]);
+  const made = useMemo(() => (parts ? solveCard(parts, stand ?? {}) : null), [parts, stand]);
+
+  const young = !!parts && parts.skill < VERY_YOUNG;
 
   useEffect(() => {
     if (!parts || !made) return;
@@ -76,37 +82,39 @@ export default function PopupDialog() {
         list.set(u.id, a);
       }
       const f = await faces(parts, new Set(standing.flatMap((u) => u.members)));
-      if (alive) setArt({ art: { ...f, units: list }, solution });
+      const cover = await covers(parts);
+      const colors = stripColors(f.wall, solution);
+      const wrong = young && solution.layers.length ? solution.layers.reduce((a, b) => (b.piece.h > a.piece.h ? b : a)).piece.id : null;
+      const plan: ScenePlan = { solution, units, art: { colors, cover: cover as ScenePlan['art']['cover'] }, wrong };
+      if (alive) setArt({ solution, art: { ...f, units: list, cover }, colors, plan });
     })().catch((e: unknown) => alive && setError(e instanceof Error ? e.message : String(e)));
     return () => void (alive = false);
-  }, [parts, made]);
-
-  const young = !!parts && parts.skill < VERY_YOUNG;
-  const wrong = young && art?.solution.layers.length ? art.solution.layers.reduce((a, b) => (b.piece.h > a.piece.h ? b : a)).piece.id : null;
-
-  useEffect(() => {
-    const c = canvas.current;
-    if (!c || !art) return;
-    drawPopup(c.getContext('2d')!, c.width, c.height, art.solution, art.art, { theta: (open * Math.PI) / 2, wrong });
-  }, [art, open, wrong]);
+  }, [parts, made, young]);
 
   const names = (id: string) => made?.units.find((u) => u.id === id)?.members.map((m) => parts!.names.get(m)!)[0] ?? 'piece';
+  const fits = !!art && art.solution === made?.solution;
+  const outside = !!parts?.cover;
 
-  const sheets = async (how: 'print' | 'save') => {
+  const sheets = async (how: 'print' | 'outside' | 'save') => {
     if (!art) return;
     setBusy('Laying out the sheets…');
     try {
-      const plan = planSheets(art.solution, new Map(art.solution.layers.map((l) => [l.piece.id, names(l.piece.id)])), sheet);
-      const pages = drawPages(plan, sheet, { solution: art.solution, art: art.art });
+      const plan = planSheets(art.solution, new Map(art.solution.layers.map((l) => [l.piece.id, names(l.piece.id)])), sheet, {
+        colors: art.colors,
+        cover: { front: !!art.art.cover?.front, back: !!art.art.cover?.back },
+      });
+      const picture = how === 'outside' ? null : await view.current?.snapshot();
+      const all = drawPages(plan, sheet, { solution: art.solution, art: art.art, view: picture ?? undefined });
+      const pages = how === 'save' ? all : all.filter((_, i) => !!plan.pages[i].outside === (how === 'outside'));
       const pdf = await pdfSheets(pages, sheet);
       const title = `${safeName(project.name)} - pop-up`;
-      if (how === 'print') await printSheets(pdf, title);
+      if (how !== 'save') await printSheets(pdf, title);
       else {
         const url = URL.createObjectURL(new Blob([makePdfDoc(pdf)], { type: 'application/pdf' }));
         download(url, `${title}.pdf`);
         setTimeout(() => URL.revokeObjectURL(url), 60_000);
       }
-      useStore.getState().setUi({ status: `${pages.length} sheets ${how === 'print' ? 'sent to the print window' : 'saved'}` });
+      useStore.getState().setUi({ status: `${pages.length} sheets ${how === 'save' ? 'saved' : 'sent to the print window'}` });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -116,7 +124,7 @@ export default function PopupDialog() {
 
   const up = made?.solution.layers ?? [];
   const listed = made ? [...made.units].sort((a, b) => b.piece.z - a.piece.z) : [];
-  const fits = art && art.solution === made?.solution;
+  const wall = parts?.page && project.opening ? `The inside of your card (${pageLabel(parts.page, project.opening.fold).toLowerCase()})` : 'Your picture';
 
   return (
     <Dialog
@@ -133,6 +141,11 @@ export default function PopupDialog() {
           <Button onClick={() => void sheets('save')} disabled={!fits || !up.length || !!busy}>
             Save the sheets (PDF)
           </Button>
+          {outside && (
+            <Button onClick={() => void sheets('outside')} disabled={!fits || !up.length || !!busy}>
+              Then print the outside…
+            </Button>
+          )}
           <Button variant="primary" size="lg" onClick={() => void sheets('print')} disabled={!fits || !up.length || !!busy}>
             Print the sheets…
           </Button>
@@ -142,8 +155,8 @@ export default function PopupDialog() {
       <LevelScope id="dialog:popup" title="Pop-up card" level="simple" chip="none">
         <div className="popup">
           <div className="popup-view">
-            <canvas ref={canvas} width={VIEW.w} height={VIEW.h} role="img" aria-label="The pop-up card" />
-            {!art && !error && <Spinner label="Cutting out the pieces…" />}
+            {parts && <PopupView plain={parts.view} plan={art?.plan ?? null} open={open} handle={view} />}
+            {!parts && !error && <Spinner label="Cutting out the pieces…" />}
             <Setting level="simple">
               <Slider label="How far open" value={open} min={0} max={1} step={0.01} onChange={setOpen} fx="rotation" ends={['Shut', 'Open']} format={(v) => `${Math.round(v * 90)}°`} />
             </Setting>
@@ -154,10 +167,11 @@ export default function PopupDialog() {
                 {!made
                   ? ''
                   : up.length
-                    ? `Your picture is the back wall. ${up.length === 1 ? 'One piece stands in front of it and folds flat' : `${up.length} pieces stand in front of it and fold flat`} when the card shuts.`
+                    ? `${wall} is the back wall. ${up.length === 1 ? 'One piece stands in front of it and folds flat' : `${up.length} pieces stand in front of it and fold flat`} when the card shuts.`
                     : 'Nothing stands yet. A pop-up needs a piece or two that is not too large, such as a shape or a cut-out picture.'}
               </p>
-              {wrong && <p className="popup-slip">Oh dear: {names(wrong)} was glued to the wrong page and hangs upside down. (The sheets are right.)</p>}
+              {art?.plan.wrong && <p className="popup-slip">Oh dear: {names(art.plan.wrong)} was glued to the wrong page and hangs upside down. (The sheets are right.)</p>}
+              {up.some((l) => l.covers) && <p className="pk-dlg-hint">A paper strip crosses some decoration on the back wall: there was no other place for it.</p>}
               <ul className="popup-pieces">
                 {listed.map((u) => {
                   const layer = up.find((l) => l.piece.id === u.id);
@@ -175,6 +189,7 @@ export default function PopupDialog() {
               {parts && (
                 <p className="pk-dlg-hint">
                   Built, it is {Math.round(parts.W)} × {Math.round(parts.H)} mm shut and opens to a right angle. Use card of 160 to 220 g/m².
+                  {outside ? ' The front of your card goes on the outside, printed as a second pass.' : ''}
                 </p>
               )}
               <div className="pk-field-label pk-np-label">Paper in the printer</div>

@@ -22,6 +22,7 @@
 import type { PieceSource } from '../build/types';
 import type { PaperTypeId, Vec2 } from '../model/types';
 import { getPaperType } from '../model/papers';
+import { beyondHumanScale } from '../model/skill';
 import { area, bounds, centroid, nestingDepths, normalizeOrientation, perimeter, pointInRing, resample, signedArea, smoothRing, type Ring } from '../geometry/polygon';
 import { marchingSquares } from '../geometry/contour';
 import { lap, now } from './context';
@@ -57,6 +58,9 @@ export const UNDERSHOOT_MAX: Level7 = [3, 2.5, 2, 0.8, 0.3, 0.2, 0.1];
 /** Subjects whose typical stroke is at most this (mm) are lettering when cut on the line (30 mm capitals: ~9 mm). */
 export const LETTER_STROKE_MM = 12;
 
+/** Mitre limit factor at God-like. */
+export const MITRE_K_FULL = 10;
+
 export interface ScissorsPlanParams {
   /** Smallest radius the blade steers (mm): minFeatureMm x physics. */
   rMin: number;
@@ -84,6 +88,8 @@ export interface ScissorsPlanParams {
   spacingMm: number;
   /** Mitre limit factor: D_max = |m| x mitreK + .5 mm. */
   mitreK: number;
+  /** Tips are measured finely instead of once per plan vertex: only beyond Master, where a point ends by its width alone. */
+  fineTips: boolean;
   smallWork: boolean;
   /** Lettering cut on the line: every notch that shapes the letter is entered, whatever the hand (never bridged). */
   letters: boolean;
@@ -144,7 +150,10 @@ export function scissorsPlanParams(ladder: number, r: number, physics: number, f
     closeMm: ladder < 0.5 ? (letters ? Math.min(0.5 * gapMin, 0.06 * featureMm) + 0.18 * featureMm * letterMess : 0.5 * gapMin) : 0,
     minIslandMm2: lerp(8, 2, r),
     spacingMm: Math.max(0.1, Math.min(0.5, f / 6)),
-    mitreK: lerp(1.6, 3.2, r),
+    // God-like: a point ends where the paper gets too narrow (spikeStage), not at a length. MITRE_K_FULL reaches the tip of any
+    // corner down to ~11.5 deg; sharper ones are all but parallel lines, which meet anywhere
+    mitreK: lerp(lerp(1.6, 3.2, r), MITRE_K_FULL, 1 - beyondHumanScale(ladder)),
+    fineTips: beyondHumanScale(ladder) < 1,
     smallWork,
     letters,
     letterSkip,
@@ -903,7 +912,8 @@ function spikeStage(w: WRing, job: RingJob, ctx: StageCtx): WRing {
   const used = new Uint8Array(n);
   const mods: Mod[] = [];
   const accepted: Vec2[][] = [];
-  const step = Math.max(sp, spike / 20);
+  // (one look per plan vertex can miss how fast a point widens and cut a good one flat, at twice the width meant)
+  const step = ctx.p.fineTips ? spike / 20 : Math.max(sp, spike / 20);
   for (const t of cands) {
     const at = A[t];
     let dStar = -1, thin = true;

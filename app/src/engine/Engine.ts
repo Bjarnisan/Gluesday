@@ -164,9 +164,10 @@ export class Engine {
    * `viewport: false` = an offscreen engine (the History hover preview): it never draws viewport frames (requestRender is a
    * no-op), only exportPng(). The live engine is `new Engine()` and behaves exactly as before.
    */
-  constructor(private readonly opts: { viewport?: boolean } = {}) {
+  constructor(private readonly opts: { viewport?: boolean; aside?: boolean } = {}) {
     // peel marks take the shape of the piece that was lifted: its cut outline, in the piece's own axes (model/peelMarks.ts)
-    if (opts.viewport !== false)
+    // (`aside`: a second view of a copy of the card, e.g. the pop-up's picture; the card on screen keeps its own hooks)
+    if (opts.viewport !== false && !opts.aside)
       setPieceOutlineSource((layer, dpi) => {
         const built = this.builder.latest(layer.id);
         if (!built) return null;

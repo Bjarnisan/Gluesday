@@ -133,7 +133,7 @@ Updated 22 Dec 2026. Rewritten that day from three audits: stale, double and fin
 | Small things seen, not started | Foam pads stick out beside God-like letters (P, Y); cotton wool greyer in 3D paper than in Standard; glossy heart darker in Ray traced; glints of loose glitter do not move with tilt in Ray traced; `docs/RAYTRACING.md` describes the old Standard shadow; shadow maps cost 72 ms instead of 19 ms for the example card |
 | Nine answers on the site, 22 Dec 09:15 to 09:20 (owner's words in quotes) | Bad print at Daycare: "Stripes and shifted colours, but no ink running out" -> `team/skill-connect`. Card comes alive: "Yes, and let it happen by itself in the app" -> queued `team/alive`. Cut from anything: "No" -> dropped. Match: "Yes, as a match I hold myself" -> queued `team/burn`. Crumple: "Yes, with the ball and the throw" -> queued `team/crumple`. Moving parts: "Yes, with ready-made mechanisms" -> `team/mechanical`. Folds itself: "No" -> dropped. Singing pet: "Yes, but with real recorded barks" -> `team/puppet`; recordings are only downloaded after the owner has said yes to each. Snowflake: "Yes, and it can fall apart" -> `team/snowflake` |
 | Build queue, starts as agents finish | `team/alive` (by itself in the app, undo), `team/sibling` (only when I pause). Running: `team/crumple`, `team/burn`, `team/papermill`, `team/snowflake`, `team/mechanical`, `team/puppet` |
-| In `main` and on GitHub since 22 Dec 09:35 | 1170399 |
+| In `main` | Tested version 3589fca (4971 passed, 1 ran out of time on a busy computer and passed alone): paper cat, low-light shadows, ray tracing round 4, pop-up round 2, God-like letters and points, print at Daycare |
 | Paper cat, on for everyone | `team/cat` 0f368ea merged into `team/integrate` 60d4dec, shown on the site (`paper-cat`). Small things left with the agent: typeface of the tag, thumbnail of the paw prints, short stalls |
 | Films with sound and the music box film | `team/film-sound` 52472bb merged into `team/integrate` 0b06429. On the site: `film-sound`, and the owner chooses the scissors in `q-scissors`. Not tested: Chrome, a real phone. The making-of film is about 9 MB for 16 s |
 | The card comes alive, by itself in the app | `team/alive` running since 09:57 |
@@ -164,7 +164,7 @@ Updated 22 Dec 2026. Rewritten that day from three audits: stale, double and fin
 
 | Item | Notes / row IDs |
 |---|---|
-| Connect paper and glue quality to skill ("Yes, connect it", owner, 22 Dec) | Done and approved ("good" on the site): paper and glue grade, lettering, sticker slip, ruler, dispenser, bone folder, fingerprints. Left: cloudy sheets (PAP-43), the rest of the kit (SKL-73) |
+| Connect paper and glue quality to skill ("Yes, connect it", owner, 22 Dec) | Done and approved ("good" on the site): paper and glue grade, lettering, sticker slip, ruler / dispenser / bone folder (fading in), fingerprints, home-printer faults, exact letters at God-like, quick cards that follow a change of skill. Left: cloudy sheets (PAP-43), the rest of the kit (SKL-73). SKL-46..49, SKL-71..74, GLU-127, PAP-43, PAP-44 |
 | Print resolution and paper thickness by skill, God-like exact in every task | SKL-42 |
 | Grain: turn on the cut pull for scissors and knife (built, off), grain in curl | PAP-34..40 |
 | Widen the Roughness slider | SKL-70 |

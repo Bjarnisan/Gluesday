@@ -21,6 +21,7 @@ import {
   type PieceDefaultField,
 } from '../model/pieceDefaults';
 import { skillName } from '../model/skill';
+import { quickHandFollows } from '../quick/hand';
 import { laidTransform } from '../sticker/laySlip';
 import type { CutParams, GlueParams, GlueTypeId, ID, Layer, PieceLook, Project } from '../model/types';
 
@@ -63,10 +64,11 @@ export function setPieceDefault(field: PieceDefaultField, value: number | GlueTy
         if (!d.pieceDefaults) return;
         delete d.pieceDefaults[field];
         if (!d.pieceDefaults.dryStart && PIECE_DEFAULT_FIELDS.every((f) => d.pieceDefaults![f] === undefined)) delete d.pieceDefaults; // (never an empty set)
-        return;
+      } else {
+        if (!d.pieceDefaults) d.pieceDefaults = {};
+        (d.pieceDefaults as Record<string, unknown>)[field] = v;
       }
-      if (!d.pieceDefaults) d.pieceDefaults = {};
-      (d.pieceDefaults as Record<string, unknown>)[field] = v;
+      if (field === 'skill') quickHandFollows(before, d);
     },
     { label, coalesce: key },
   );
@@ -149,6 +151,7 @@ export function setFollow<S extends LookSection>(ids: readonly ID[], section: S,
           sec[f] = values.get(l.id);
         }
       }
+      if (f === 'skill') quickHandFollows(project, d);
     },
     { label: `${fieldName(section, f)}: ${follow ? 'follow the default' : 'custom'}` },
   );
@@ -228,9 +231,11 @@ export function makePiecesFollow<S extends LookSection>(section: S, field: LookF
   const n = ownCount(st().project, section, field);
   if (!n) return 0;
   const f = field as string;
+  const before = st().project;
   st().updateProject(
     (d) => {
       for (const l of d.layers) if (followsPieceDefaults(l.kind)) clearStored(l as unknown as { look: Record<string, unknown> }, section, f);
+      if (f === 'skill') quickHandFollows(before, d);
     },
     { label: `${fieldName(section, f)}: every piece follows the default` },
   );
