@@ -327,7 +327,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     this.held = { sheets: scene, films, pxPerMm: tile ? pxPerMm : Math.max(pxPerMm, old?.pxPerMm ?? 0), quality };
     if (kept) t.setView(view, w, h, j.camera);
     else {
-      const rt = fromScene3D(scene, { quality, view, films, room: this.rooms.get(j.input.project, scene.rig, scene.cardThicknessMm), seed: hashSeed(j.input.project.id, 'raytrace'), tape: new Map(j.input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), glitter: new Set(j.input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null), ground: this.groundOf(j.input) });
+      const rt = fromScene3D(scene, { quality, view, films, room: this.rooms.get(j.input.project, scene.rig, scene.cardThicknessMm), seed: hashSeed(j.input.project.id, 'raytrace'), tapeTurn: new Map(j.input.layers.map(({ layer: l, layerMatrix: m }) => [l.id, Math.atan2(m[1], m[0])])), tape: new Map(j.input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), glitter: new Set(j.input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null), ground: this.groundOf(j.input) });
       const t3 = performance.now();
       if (sameSheets && rt.materials.length === t.materialCount) {
         t.setLook(rt);
@@ -359,7 +359,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const { project } = input;
     const { light: real, cam } = this.sceneLight(input, scene.cardThicknessMm);
     // (in a photo the relief is lit by the photo's own light: it is painted as if the lamp hung straight above)
-    const light = quality === 'photo' ? { ...real, dir: [0, 0, 1] as [number, number, number] } : real;
+    const light = quality === 'photo' ? { ...real, dir: [0, 0, 1] as [number, number, number], intensity: real.intensity * real.dir[2] } : real;
     const room = light.rig!.envOn > 0.5 ? this.envFrame : null;
     return this.films.sync(scene, {
       input, light, camera: cam, noise: this.noise, fibreK: this.fibreStrength(project),

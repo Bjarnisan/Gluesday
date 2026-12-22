@@ -28,7 +28,7 @@ fn walkRand() -> f32 { wr = wr * 747796405u + 2891336453u; let w = ((wr >> ((wr 
 struct Fibre { slope: vec2f, tone: f32, h: f32 };
 const TONE_SD = 0.42;   // of matTap's tone
 const SHINE_SEEN = 0.8;
-const STOPPED = 0.225;    // times the root of the relief: share of the light that a neighbouring fibre stops, and colours once more   // of the fibres' own reflectance, what comes back on average between fibres that shade each other
+const STOPPED = 0.27;    // times the root of the relief: share of the light that a neighbouring fibre stops, and colours once more   // of the fibres' own reflectance, what comes back on average between fibres that shade each other
 const MAT_TURN = mat2x2f(0.8290376, 0.5591929, -0.5591929, 0.8290376);
 fn matTap(M: Matter, p: vec2f, lod: f32) -> Fibre {
   // two mats of unlike size laid over each other: the tile does not show
@@ -164,6 +164,10 @@ fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f3
 }
 ${CLEAR_WGSL}${CLEAR_OUT}`;
 
+/** In the noise filter: two colours on one sheet are an edge too (light scatters from one into the other, and would be smeared on). */
+export const COLOUR_EDGE = /* wgsl */ `    if (k != i) { w *= exp(-5.0 * max(0.0, length(log(alb(i)) - log(alb(k))) - 0.3)); }
+`;
+
 /** In main(), at the start of every stretch of the path. */
 export const BODY_START = /* wgsl */ `      over.on = 0u; skinHit = 0u; wr = hash(pixSeed ^ hash(sampleIx * 0x9e3779b9u + b * 0x51ed270bu));
 `;
@@ -181,7 +185,7 @@ export const BODY_STEP = /* wgsl */ `
       } else if (paint.x >= 0.0 && over.on != 0u) {
         // ink or paint below: it shines no more where it is wetted, and its light leaves from the top
         if (over.on == 1u) { s.m = 0.0; s.k = 0.0; s.F0 = vec3f(0.0); s.pS = 0.0; }
-        thr *= exp(-over.eat * over.deep * 1.6); up = over.p;
+        thr *= (1.0 - over.milk) * exp(-over.eat * over.deep * 1.6); up = over.p;
       }
       if (paint.x < 0.0 && matter[ix].kind == 1.0 && (P.flags & F_WHITE) == 0u) {
         let M = matter[ix]; fibres = M;

@@ -8,7 +8,7 @@
  */
 export const CLEAR_WGSL = /* wgsl */ `
 /** The clear matter over the paper this ray is in. on: 0 none, 1 touching, 2 with air between. film: it is a strip of tape. */
-struct Over { on: u32, p: vec3f, n: vec3f, ng: vec3f, deep: f32, ior: f32, eat: vec3f, film: bool };
+struct Over { on: u32, p: vec3f, n: vec3f, ng: vec3f, deep: f32, ior: f32, eat: vec3f, film: bool, milk: f32, own: vec3f };
 var<private> over: Over;
 /** What the ray does at the skin: 0 it is not there, 1 it went in, 2 mirrored, 3 scattered back. */
 var<private> skinN: vec3f;
@@ -18,6 +18,20 @@ fn fresnel(c: f32, eta: f32) -> f32 {   // eta: index of the side the ray is on 
   let s2 = eta * eta * (1.0 - c * c); if (s2 >= 1.0) { return 1.0; }
   let t = sqrt(1.0 - s2); let a = (eta * c - t) / (eta * c + t); let b = (c - eta * t) / (c + eta * t); return 0.5 * (a * a + b * b);
 }
+/**
+ * Creped paper: pleats across the strip, sharp on top and wide below, each with a run of its own. p: mm, x along the strip. Height, mm.
+ */
+fn pleats(p: vec2f, apart: f32) -> f32 {
+  let x = (p.x + 0.55 * apart * vnoise(vec2f(p.y * 1.3, p.x * 0.7)) + 1.1 * apart * vnoise(vec2f(p.y * 0.31 + 7.0, p.x * 0.16))) / apart;
+  var z = 0.0;
+  for (var k = -1; k <= 1; k++) {
+    let i = floor(x) + f32(k); let r = hash4(vec2f(i, 3.0 + apart)); let f = x - i - 0.25 - 0.5 * r.x;
+    let run = smoothstep(-0.35, 0.45, vnoise(vec2f(i * 5.37, p.y * (1.1 + 0.9 * r.y) + i * 3.7)));
+    z = max(z, run * (0.45 + 0.55 * r.z) * exp(-abs(f) * 4.2 / (0.6 + 0.8 * r.w)));
+  }
+  return z;
+}
+fn crepe(p: vec2f) -> f32 { return 0.085 * pleats(p, 0.46) + 0.035 * pleats(p + 40.0, 0.25) + 0.006 * vnoise(p * 9.0); }
 /** thr is multiplied by what is left. o, d: the ray, changed when it goes in. */
 fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, thr: ptr<function, vec3f>) -> u32 {
   let ix = tris[i].mat & MAT_IX; let M = matter[ix]; let A = attrs[i]; let w = 1.0 - h.u - h.v; let m = &scn.mats[ix];
@@ -39,6 +53,14 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     milk = c.a; own = c.rgb / max(c.a, 1e-3); f0 = k.f0; there = select(0.0, 1.0, c.a > 0.004 || k.f0 > 0.002);
   }
   if (there <= 0.0 || walkRand() >= there) { return 0u; }
+  if (M.pad1 > 0.0) {
+    // (its own wrinkles, in the strip's direction)
+    let g = (*m).extra.y; let cs = vec2f(cos(g), sin(g)); let at = (*o + *d * h.t).xy; let p = vec2f(dot(at, cs), dot(at, vec2f(-cs.y, cs.x)));
+    let e = 0.02; let z = crepe(p); let s = vec2f(crepe(p + vec2f(e, 0.0)) - z, crepe(p + vec2f(0.0, e)) - z) / e * M.pad1;
+    n = normalize(n - vec3f(cs * s.x + vec2f(-cs.y, cs.x) * s.y, 0.0)); if (dot(n, -*d) < 0.05) { n = nOut; }
+    // thicker in the folds, thin in between
+    let fold = 1.0 + 3.0 * (z - 0.03); milk = 1.0 - pow(max(1e-3, 1.0 - milk), max(0.6, fold)); own = pow(max(own, vec3f(1e-3)), vec3f(clamp(1.3 - 6.0 * z, 0.8, 1.3)));
+  }
   own = min(own, vec3f(0.97));
   let wo = -*d; let c = clamp(dot(wo, n), 0.02, 1.0);
   let F = select(fresnel(c, 1.0 / ior), schlick(vec3f(f0), c).x, film);
@@ -55,8 +77,8 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
   let p = *o + *d * h.t; *o = p - ng * 1e-4; *d = t;
   *thr *= exp(-eat * deep / max(0.2, -dot(t, ng)));
   let touch = select(2u, 1u, walkRand() < M.f0);
-  if (over.on == 0u) { over = Over(touch, p, n, ng, deep, ior, eat, film); }
-  else { over.eat = (over.eat * over.deep + eat * deep) / max(over.deep + deep, 1e-4); over.deep += deep; }
+  if (over.on == 0u) { over = Over(touch, p, n, ng, deep, ior, eat, film, milk, own); }
+  else { over.eat = (over.eat * over.deep + eat * deep) / max(over.deep + deep, 1e-4); over.deep += deep; over.own = mix(over.own, own, milk / max(milk + over.milk, 1e-4)); over.milk = 1.0 - (1.0 - over.milk) * (1.0 - milk); }
   return 1u;
 }
 `;
@@ -74,6 +96,8 @@ export const CLEAR_MEET = /* wgsl */ `
 /** Once light has come out of the paper (e): is it out of the clear matter as well? If not, `again` is where it goes in again. */
 export const CLEAR_OUT = /* wgsl */ `
 fn leaveClear(e: Exit, ix: u32, thr: ptr<function, vec3f>, again: ptr<function, Exit>) -> bool {
+  // what scatters in it sends light back down as well: it is met on the way out too
+  if (walkRand() < over.milk) { *thr *= over.own; return false; }
   if (over.on != 1u) { *thr *= exp(-over.eat * over.deep * 1.6); return true; }
   let c = sqrt(max(1e-4, walkRand())); let way = over.deep / c;
   *thr *= exp(-over.eat * way);

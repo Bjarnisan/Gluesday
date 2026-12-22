@@ -42,6 +42,8 @@ export interface RtMaterial {
   paper?: RtPaper;
   /** What it is made of, for photo quality (matter/table.ts). None: only its surface is known. */
   matter?: MatterId;
+  /** Tape: the direction of the strip on the card, radians. */
+  grain?: number;
   /** The texture is a painted film: where it is clear a ray goes on, and what the paint lets through it dims by 1 - alpha. */
   film?: {
     /** The part of the uv the texture covers (x, y, width, height); outside it the film is clear. */
