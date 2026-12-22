@@ -111,7 +111,7 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
     pFormTex: { value: ownTex?.form ?? t.form },
     pOffset: { value: new Vector4(r(), r(), r(), r()) },
     pFibre: { value: new Vector4(tiles.fibre(p.fibreScale), p.fibreSlope, p.fibreDiffuse, p.fibreCv) },
-    pTooth: { value: new Vector4(ownTex?.mm ?? tiles.tooth(p.toothMm), p.toothSlope, p.toothDiffuse, p.cavity) },
+    pTooth: { value: new Vector4(ownTex?.mm ?? tiles.tooth(p.toothMm), ownTex ? p.ownSlope : p.toothSlope, p.toothDiffuse, p.cavity) },
     pForm: { value: new Vector4(ownTex?.mm ?? tiles.form(p.formMm), p.mottleCv, p.blotchCv, p.glossMottle) },
     pInclude: { value: new Vector4(p.lightFibres * 0.5, p.darkFlecks, p.grazing, p.coatSigmaUm > 0 && p.coatSigmaUm < 0.3 ? 0 : p.specular) },
     pFleckTint: { value: new Vector3(...p.fleckTint) },

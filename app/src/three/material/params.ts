@@ -37,6 +37,8 @@ export interface PaperPbr {
   fibreDiffuse: number;
   toothMm: number;
   toothSlope: number;
+  /** The same for a paper drawn with a tile of its own (paperTiles.ts), in place of `toothSlope`; 0 = it has none. */
+  ownSlope: number;
   toothDiffuse: number;
   /** Darkening of the valleys under soft light. */
   cavity: number;
@@ -157,7 +159,9 @@ export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { th
     fibreSlope: metal > 0 || isGlitter ? 0 : 0.01 + 0.3 * fibre,
     fibreDiffuse: reliefMtf(0.2 * fibreScale, ell),
     toothMm,
-    toothSlope: metal > 0 || isGlitter ? 0 : (side === 'wall' ? undefined : OWN_SLOPE[paper.id]) ?? 0.24 * bump + 1.8 * cells,
+    // (who does not draw the paper's own tile yet, sees smooth paper: the shared pebble as steep as the ridges is orange peel)
+    toothSlope: metal > 0 || isGlitter ? 0 : paper.id in OWN_SLOPE ? 0.02 : 0.24 * bump + 1.8 * cells,
+    ownSlope: side === 'wall' ? 0 : OWN_SLOPE[paper.id] ?? 0,
     toothDiffuse: reliefMtf(toothMm, ell),
     cavity: metal > 0 ? 0 : clamp(0.015 + 0.8 * (0.35 * bump + 0.8 * cells), 0.01, 0.07),
     crumpleSlope: Math.hypot(crinkle, wrinkle),
