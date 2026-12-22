@@ -106,7 +106,7 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
     return l.length !== 2 || N[3 * l[0]] * N[3 * l[1]] + N[3 * l[0] + 1] * N[3 * l[1] + 1] + N[3 * l[0] + 2] * N[3 * l[1] + 2] < 0.995;
   };
   const rows = ROWS.length;
-  let owed = rnd(), strewn = 0, done = 0;
+  let owed = rnd(), strewn = 0, done = 0, grown = 0;
   for (const q of firsts) {
     const a = 3 * q, b = 3 * (q + 1), c = 3 * (q + 2), d = 3 * (q + 3);
     const len = Math.hypot(P[c] - P[b], P[c + 1] - P[b + 1]);
@@ -135,8 +135,9 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
       out[4] = ny;
     };
     const cols = Math.max(1, Math.ceil(len / STEP_MM));
-    if ((done += cols) > STOP) {
+    if ((done += cols) > STOP || hairs.p.length - grown > STOP * 60) {
       done = 0;
+      grown = hairs.p.length;
       yield;
     }
     const first = side.p.length / 3, h = 0.02 / len;
@@ -180,5 +181,8 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
       hair(hairs, m[0] - m[3] * back, m[1] - m[4] * back, mix(a, d, 2, 0.5) + o.tear!.thick * (wedge(gap, back) - wedge(gap, 0) + 0.05) + (lip ? 0.02 : 0.006), m[3] * ca - m[4] * sa, m[3] * sa + m[4] * ca, long, 0.005 + 0.008 * rnd() ** 2, rnd);
     }
   }
-  return { side: side.mesh(), hairs: hairs.i.length ? hairs.mesh() : null };
+  yield;
+  const body = side.mesh();
+  yield;
+  return { side: body, hairs: hairs.i.length ? hairs.mesh() : null };
 }

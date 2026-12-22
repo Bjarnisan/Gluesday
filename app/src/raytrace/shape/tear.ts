@@ -41,12 +41,15 @@ export function tearOf(field: (ch: number, u: number, v: number) => number, mm: 
   return {
     fineMm: FINE_MM,
     fine(u, v) {
+      if ((field(1, u, v) + TORN_LINE_BIAS) * mm > 0.12) return false;
       const b = bandAt(field(0, u, v), field(1, u, v), field(2, u, v), mm);
       return b.front < 0.12 && b.gap > 0.05 && b.back < 0.9;
     },
     share(u, v) {
-      const edge = field(0, u, v), b = bandAt(edge, field(1, u, v), field(2, u, v), mm);
-      if (b.front > 1.5) return 1;
+      // (most of a sheet is far from its tear)
+      const second = field(1, u, v);
+      if (second > -0.5 || (second + TORN_LINE_BIAS) * mm > 1.5) return 1;
+      const edge = field(0, u, v), b = bandAt(edge, second, field(2, u, v), mm);
       const e = Math.max(0, edge * mm);
       // the sheet came apart in plies, each with a ragged end of its own, and lost fibres in clumps
       const skew = 0.2 * fbm2D(u, v, seed, 0.8, 3), w = wedge(b.gap, e) + skew, ply = w * PLIES - 0.5, whole = Math.floor(ply);

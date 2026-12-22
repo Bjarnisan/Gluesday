@@ -8,7 +8,9 @@ import { fromScene3D, fromScene3DSteps } from '../fromScene3d';
 import type { RtMesh, RtScene } from '../scene';
 import { setSeededRandom } from '../../util/random';
 import { edgeBody } from '../shape/edges';
-import { heightsOf } from '../shape/film';
+import type { RtFilm } from '../films';
+import { heightsOf, withoutPaintedHairs } from '../shape/film';
+import { bandAt } from '../shape/tear';
 import { edgeLookOf } from '../shape/look';
 import { LIFE } from '../shape/life';
 import { cardOutline, wearOf } from '../shape/outline';
@@ -247,5 +249,46 @@ describe('the bodies of a final picture', { timeout: 90000 }, () => {
     expect(cut).toBeGreaterThan(100);
     expect(torn).toBeGreaterThan(5 * cut);
     expect(all).toBeLessThan(1.5e6);
+  });
+
+  it('slope at a tear between the two lines Standard draws its band from: thin at the outline, whole where the skin begins', async () => {
+    const i = await input(0.5, 'torn'), sc = photo(i), live = new SceneBuilder().build(i);
+    let open = 0, shut = 0;
+    for (const id of ['a', 'b']) {
+      const s = sc.sheets.find((x) => x.layerId === id && x.kind === 'paper')!, q = s.piece!, mm = s.material.mmPerTexel, thick = s.material.thicknessMm, n = s.mesh.groups[0].count;
+      const height = new Map<string, number>();
+      // (front and back vertex of a spot have the same uv)
+      for (let k = s.mesh.groups[1].start; k < s.mesh.groups[1].start + s.mesh.groups[1].count; k++) { const v = s.mesh.index[k]; height.set(`${s.mesh.uv[2 * v]},${s.mesh.uv[2 * v + 1]}`, s.mesh.position[3 * v + 2]); }
+      const band: number[] = [], skin: number[] = [];
+      for (const v of new Set(s.mesh.index.subarray(0, n))) {
+        const x = s.mesh.uv[2 * v] * q.width, y = s.mesh.uv[2 * v + 1] * q.height, k = 4 * (Math.min(q.height - 1, Math.floor(y)) * q.width + Math.min(q.width - 1, Math.floor(x)));
+        const b = bandAt(q.fields[k], q.fields[k + 1], q.fields[k + 2], mm), left = (s.mesh.position[3 * v + 2] - height.get(`${s.mesh.uv[2 * v]},${s.mesh.uv[2 * v + 1]}`)!) / thick;
+        if (b.back > 0) continue;
+        if (b.front > 0.5) skin.push(left);
+        else if (b.gap > 0.25 && b.front < -0.2) band.push(left);
+        if (q.fields[k] * mm < 0.1) { if (b.gap > 0.25) open++; else if (b.gap < 0.08) shut++; }
+      }
+      expect(Math.min(...skin)).toBeGreaterThan(0.99);
+      if (band.length > 20) { expect(mean(band)).toBeLessThan(0.8); expect(Math.min(...band)).toBeGreaterThan(0.05); expect(Math.max(...band)).toBeLessThan(0.99); }
+    }
+    // wide on one side, nearly gone on another
+    expect(open).toBeGreaterThan(10);
+    expect(shut).toBeGreaterThan(10);
+    // the live scene keeps its own, coarser edge
+    expect(live.sheets.find((x) => x.layerId === 'a' && x.kind === 'paper')!.mesh.index.length).toBeLessThan(0.5 * sc.sheets.find((x) => x.layerId === 'a' && x.kind === 'paper')!.mesh.index.length);
+  });
+
+  it('drop the fibres painted along a strip of tape, and nothing else of it', () => {
+    const W = 80, H = 40, data = new Uint8Array(W * H * 4), skin = new Uint8Array(W * H * 4).fill(130);
+    const dot = (x: number, y: number, c: number): void => { data.set([c, c, c, 255], 4 * (y * W + x)); };
+    for (let y = 10; y < 30; y++) for (let x = 5; x < 75; x++) dot(x, y, y === 29 ? 250 : 100); // (its rim is painted pale)
+    for (let y = 30; y < 35; y++) { dot(20, y, 250); dot(21, y, 250); }
+    const film = { tex: { width: W, height: H, data }, skin: { width: W, height: H, data: skin }, crop: [0, 0, 1, 1] } as unknown as RtFilm;
+    const out = withoutPaintedHairs(film, 80 * 0.045), a = (x: number, y: number): number => out.tex.data[4 * (y * W + x) + 3];
+    expect([a(20, 31), a(21, 34), out.skin!.data[4 * (31 * W + 20) + 2]]).toEqual([0, 0, 0]);
+    for (let y = 10; y < 30; y++) for (let x = 5; x < 75; x++) expect(a(x, y)).toBe(255);
+    expect(out.tex.data[4 * (29 * W + 40)]).toBe(100);
+    // (the picture other modes use is left alone)
+    expect(data[4 * (31 * W + 20) + 3]).toBe(255);
   });
 });
