@@ -1,0 +1,213 @@
+# Blowing loose glitter off a card: a computed wind (round 1)
+
+Branch `exp/glitter-blow`. Code: `app/src/glitter/sim2/`. Nothing is wired into the program.
+Owner's words: "It should try to simulate glitters differences in stickiness to different surfaces and how turbulent blowing is and how the wind moves across the card."
+
+## 1. What today's blow does (`glitter/sim/blow.ts`)
+
+Each loose flake makes hops by chance inside a widening cone; a noise field turns and stretches the hops ("eddies"); a step up
+or down catches a flake with a probability. It is fast and repeatable, and it leaves a clean card. But the wind is not
+computed: it does not know that a letter, a bead of glue or a button stands in its way, every surface is one number (cling
+x 0.5 to x 1.5, and plastic is the *slipperiest*, the opposite of what static does), and the pattern that is left is the
+pattern of the probabilities. See `surfaces-strips.png`: Normal and Hard leave the nine surfaces equally empty.
+
+## 2. The idea
+
+Three parts that pass one number between them, the **friction velocity u\*** at the surface (m/s):
+
+1. **Wind** (`breath.ts`, `wind.ts`, `shelter.ts`): the breath is a round turbulent jet from lips 150 mm away, 30 degrees
+   above the card. Where it lands it pours air into a thin layer over the card; the layer flows outwards, forwards most.
+   Two models give the layer speed on 1 or 2 mm cells: a real incompressible flow (`GridWind`) and a formula (`CheapWind`).
+   A sub-grid table adds what a step does to the air right at the surface (`Shelter`). u\* = 0.074 x layer speed.
+2. **Hold** (`surfaces.ts`): every resting flake has a threshold u\*, from a force balance in pascals: its weight, static,
+   close-contact cling and tack against wind shear, by surface, flake size, how it lies and where.
+3. **Flight** (`blow2.ts`): a flake that lets go is a particle with a height: drag towards the air, gravity, the jet's
+   downdraught, turbulent pushes. It slides, hops, bounces, knocks others loose, sticks in wet glue, stops against a step,
+   comes to rest where the surface air is too slow for that spot, or leaves the card.
+
+The result is an ordinary deposit (`deposit/format.ts`, checked by an encode/decode round trip in the tests).
+
+## 3. The wind
+
+**The breath.** Lip speed Gentle 6, Normal 12, Hard 25 m/s (the program's figures). Free round jet: centreline speed
+U0 x 6.2 d / x, Gaussian with e-fold radius 0.107 x [published, 1]; with d = 12 mm at 150 mm that is half the lip speed in a
+spot of 16 mm radius, stretched to 32 mm along the wind by the 30 degree slant. A blow is several breaths in lanes 34 mm
+apart; in each the aim point runs down the wind at 200 mm/s, the strength rises in 0.12 s, sags 20 % and falls. Hand and
+head: lean (the skill's aim error), tremor of 1-5 mm, a strength that wavers, weak breaths at Daycare; none at God-like.
+Measured coughs peak at 6-22 m/s, mean 11.2-11.7 [2], so Normal is a cough's worth and Hard is a real effort. Lip
+opening, distance and angle are **estimates**; I found no measurement of people blowing glitter off cards.
+
+**Grid flow** (`GridWind`). One layer 6 mm thick (estimate), staggered grid, the jet as a mass source that brings its own
+sideways momentum, semi-Lagrangian advection, pressure by 24 red-black SOR sweeps with a warm start, open edges (the air
+leaves over the card edge and may be drawn in). Whatever stands more than its surroundings takes away part of the cell
+(`cap` = 1 - height / 2 mm, at least 0.12), so the flow squeezes round a button and leaves a wake. Entrainment and friction
+are one decay term (length 220 mm, estimate). With a fixed layer thickness a round source gives speed ~ 1/r; the measured
+radial wall jet decays as r^-1.1 [3], so that shape is right by construction rather than by physics.
+
+**Turbulence.** Not noise per flake. (a) The jet carries two smooth random fields (speed-up and sideways turn, 11 mm and
+4 mm swirls, intensity 0.32 x the turbulence setting; jets have about 25 % on the axis [1]) that travel down the jet at 0.6
+of its speed [1]; they enter the grid at the source and are then carried, bent round obstacles and stretched by the flow.
+(b) A slow gust (period about 90 ms, 12 %) on the lip speed. (c) Per wind cell and step a burst factor on u\* (rms 0.3;
+the wall shear of a turbulent layer flickers by about 0.4 of its mean [4]) for the sweeps no grid of this size can see.
+(d) Flying flakes get random pushes with a memory of 12 ms and a strength of 1.2 u\*.
+
+**Steps** (`Shelter`). A 0.3 mm paper edge is ten times below the grid but decides where glitter stays. For 16 wind
+directions, on 0.5 mm cells, the surface u\* is multiplied by a signed factor: behind a step down it is negative (the air
+creeps back towards the step) up to 6.3 step heights, then recovers by 20 h (backward-facing step: reattachment at about
+6 h, skin friction in the bubble about -1/3 of the oncoming value [5]); in front of a step up the air stops 1.2 h before it
+[6]; on top just behind the windward edge 1.2 (estimate). Real paper steps lie partly in the viscous layer of a 1 mm wall
+jet, where bubbles are shorter: a known error.
+
+**Cheap wind** (`CheapWind`). No flow solve. The same jet; behind it a wall jet that remembers the jet's peak on each ray
+from the mouth and decays (1/r and the same 220 mm); a sideways spread round the aim point; curl noise for swirls
+(divergence-free by construction [7], two pre-made tiles scrolled down the wind and cross-faded); and a slip that takes
+away the part of the wind that blows into an obstacle (the gradient of the blurred blockage).
+
+## 4. How firmly a flake sits (`surfaces.ts`)
+
+A flake is a PET hexagon (1380 kg/m3): fine 0.2 x 0.025 mm, medium 0.5 x 0.035, chunky 1.0 x 0.05. Its weight per face is
+0.34 / 0.47 / 0.68 Pa. Wind shear is rho u\*^2: 0.05 Pa at 0.2 m/s, 1.2 Pa at 1 m/s. So a flake weighs almost nothing and
+everything depends on how it lies and what else holds it. Three ways to let go, the lowest wins:
+
+| How it lies | Threshold | Source |
+|---|---|---|
+| tilted on a fibre, bump or flake | Shao & Lu: u\*^2 = 0.0123 (sigma g d + gamma / (rho d)), gamma 3e-4 N/m, d = sphere of the same volume: 0.18-0.25 m/s | formula and constants **published** [8]; used for platelets: **estimate** |
+| flat, slides | rho u\*^2 = mu (W + P_static + P_contact + P_tack) | **estimate** (force balance; friction guessed) |
+| flat, lifts at the front edge and flips | u\* = (2 (W + P) / rho)^(1/4) sqrt(nu / z_edge), z_edge = thickness + 4 % of the width | **estimate** |
+
+Because the edge height grows with the width, chunky flakes lift and flip (over 60 % of the flat ones on photo paper) while
+fine ones can only slide: the owner's "small flakes stay, big flat ones lift at the front edge and flip" falls out.
+Static: P = k x sigma^2 / (2 eps0) x q^2 x dryAir, sigma = 3 uC/m2 (0.5 Pa; tribocharged polymer films reach 1-10
+uC/m2, **order-of-magnitude estimate**), q log-normal per flake (sd 0.7). Roughness: x (1 + 1.5 pit / width).
+A flake on other flakes is always tilted; the one under it waits its turn (a heap shelters).
+
+| Surface | friction | pit mm | tilted share | static k | contact Pa | tack Pa | all **estimates** of mine |
+|---|---|---|---|---|---|---|---|
+| Copy paper | 0.45 | 0.012 | 0.80 | 0.3 | 0 | 0 | paper leaks charge away; a flake rests on fibres |
+| White card | 0.40 | 0.008 | 0.72 | 0.3 | 0 | 0 | calendered, a little smoother |
+| Watercolour | 0.60 | 0.15 | 0.75 | 0.25 | 0 | 0 | fine flakes sink into the tooth: threshold x 2.1 |
+| Glossy photo | 0.25 | 0 | 0.12 | 3 | 0.25 | 0 | resin coat holds charge; flakes lie flat |
+| Foil | 0.22 | 0 | 0.12 | 2 | 0.2 | 0 | conductor: full image force |
+| Tape | 0.20 | 0 | 0.10 | 5 | 0.3 | 0 | freshly unrolled film is strongly charged |
+| Tape edge (0.5 mm rim) | 0.80 | 0 | 0.20 | 5 | 0.3 | 40 | adhesive oozes: flakes stick for good |
+| Sticker | 0.25 | 0 | 0.12 | 3 | 0.25 | 0 | vinyl |
+| Dry glue | 0.35 | 0 | 0.30 | 1 | 0.5 | 0 | smooth film, slightly tacky |
+| Crayon wax | 0.60 | 0.01 | 0.30 | 1.5 | 0.3 | 1.2 | |
+| Wet glue | flakes in it are held: threshold (1.25 + 3 luck^2) m/s x spread, `luck` = the pour's own patch field | | | | | | set so that only Hard reaches it |
+
+`dryAir` (0 humid .. 1 heated winter room, default 0.6) scales static only. At 0 plastic is as easy as paper.
+**No measured detachment data for craft glitter was found.** The numbers are physically sized, not calibrated.
+
+## 5. Results
+
+Pictures and films: the session scratch folder, `glue-sim/glitter/out/` (made by
+`sim2/__tests__/pictures.test.ts` with `GLITTER2_OUT`, films by `film.mjs` through Edge's own recorder).
+Test cards (`testCards.ts`, the same for today and new): nine surfaces as strips; one surface per small card (the table);
+J O Y in 0.3 mm card, a foil star on a 1.5 mm pad, a 2 mm bead of dried hot glue, a 3 mm button, tape, a line of wet glue.
+Glitter: fine, 30 % of the slots, with heaps; Weekend crafter; dry air 0.6.
+
+**Loose glitter left, % of what lay there** (one surface per 56 x 60 mm card, mean of 3 seeds; Gentle / Normal / Hard):
+
+| Surface | Today | New, grid wind | New, cheap wind |
+|---|---|---|---|
+| Copy paper | 19 / 0.4 / 0.0 | 63 / 15 / 1.6 | 69 / 16 / 1.7 |
+| White card | 19 / 0.4 / 0.0 | 65 / 17 / 1.9 | 70 / 18 / 1.9 |
+| Watercolour paper | 25 / 0.9 / 0.1 | 82 / 44 / 17 | 85 / 45 / 17 |
+| Glossy photo paper | 15 / 0.2 / 0.0 | 83 / 54 / 25 | 86 / 55 / 25 |
+| Foil | 15 / 0.2 / 0.0 | 82 / 49 / 17 | 85 / 50 / 16 |
+| Tape | 10 / 0.1 / 0.0 | 84 / 56 / 30 | 87 / 57 / 29 |
+| Sticker | 15 / 0.2 / 0.0 | 83 / 54 / 25 | 86 / 55 / 25 |
+| Dry glue (film with a bead) | 31 / 13 / 13 | 85 / 53 / 26 | 91 / 61 / 33 |
+| Wet glue: loose on and beside it | 23 / 4.9 / 4.7 | 65 / 17 / 1.9 | 72 / 19 / 2.2 |
+| Wet glue: held flakes, % of before | 107 / 107 / 66 | 100 / 103 / 103 | |
+
+Blowing again (letters card, Normal): 131,061 flakes, 49,569 left after the first blow towards the top, 20,820 after a
+second from the left, 13,704 after a third towards the bottom (`letters-again.png`).
+
+**The two winds.** Mean speed over one breath on the letters card: grid 2 mm against grid 1 mm differs by 0.13 m/s rms
+(mean 2.09 m/s); the cheap wind differs by 1.34 m/s rms. Yet the retention figures of the cheap wind are within 0-8
+points of the grid's. What is left is decided mostly by the peak u\* under the jet and by the holds, much less by the flow
+far from the jet. See `wind-compare.png`.
+
+**Cost.** Measured while the computer was at 100 % load from other agents; a reference loop of 1e8 float stencil
+operations took 603 ms at the end of the run (2,136 ms at one point earlier), so take every figure as an upper bound,
+perhaps 3 x too high. Best of 3, 2 mm cells, 4 ms steps:
+
+| Card | flakes | simulated | wind only: grid 2 mm / grid 1 mm / cheap | whole blow: grid / cheap |
+|---|---|---|---|---|
+| one surface, 56 x 60 | 47,000 | 1.3 s | 0.36 s / 3.8 s / 0.12 s | 1.1 s / 0.66 s |
+| letters, 110 x 80 | 131,000 | 2.6 s | 2.0 s / 15.7 s / 0.42 s | 4.6 s / 2.7 s |
+| surfaces, 180 x 64 | 170,000 | 4.0 s | 3.6 s / 43 s / 1.4 s | 11.2 s / 6.3 s |
+
+Played live that is 0.35 to 1.2 times real time at 250 wind steps a second: **not** live, and 4 to 40 times over the
+300 ms target. This is the slow truth, not the quick one. The wind is not the larger half: the flakes and the cell
+scans cost as much or more (the cheap wind saves only half of a blow).
+
+## 6. What works, what fails
+
+Works:
+- Surfaces differ, and for stated reasons. Paper clears, plastic keeps a speckle, watercolour keeps fine flakes in its
+  tooth, a tape edge keeps a rim. Humid air (`dryAir` 0) makes plastic as easy as paper (a test holds this).
+- Strength is a wind speed, not a hop length: Gentle only takes heap tops and leaning flakes.
+- Patterns come from the flow: a cleaner lane under each breath, heaps pushed against the windward side of the bead and
+  the star, a rim along wet glue, flakes thrown sideways into lanes that were already blown. A blow from another side
+  clears the pocket the first one filled (a test holds this, with no special rule).
+- Same input, same bytes, both winds; no flake made or lost; the result reads back as a deposit; 1 and 2 mm cells
+  agree within 10 points (12 tests, `sim2/__tests__/sim2.test.ts`).
+
+Fails, bluntly:
+- **Too much is left.** Normal leaves 15 % on plain paper and Hard 1.6 %; today's blow leaves 0.4 % and 0 %. The one
+  real photo of a child's card after glitter (`references/26-glitter-and-stickers/glitter/strays__classroom-card...`,
+  internal only) shows sparse single specks on the paper, nearer today's figure. Either my holds on paper are too high or a
+  real person blows longer and closer. Nothing here is calibrated against a measurement.
+- **The drift behind a step is weak.** Glitter collects in FRONT of the bead and the star (windward) far more than in the
+  calm pocket behind them. The lee pocket exists in the shelter table and a test finds 1.5 x the density there, but in
+  the pictures it does not read as a drift. Flakes fly over it more than they settle into it.
+- **The grid wind covers the whole card** at 2 m/s and more (`wind-compare.png`, the streaks in the films). A layer of
+  fixed thickness cannot thicken, so the wall jet does not die away as it should. Blotches left near the edge where the
+  breath starts are from this backwash.
+- **The grid flow makes no wake.** Behind a 3 mm wall the layer speed is 0.93 of the speed beside it: the air squeezes
+  through the nearly closed cells (at up to 15 m/s, faster than the lips) and comes out behind. So "it goes round and
+  leaves a calm pocket with a backward swirl" is NOT computed by the flow; every calm pocket in the pictures comes from
+  the step table (Shelter). This is the main reason the cheap wind does as well: the solver adds little that matters.
+- **The pressure solve is loose:** up to 12 % of the peak inflow is left unbalanced beside a tall wall (24 sweeps).
+- **Hard does not tear patches off glue.** Held flakes end at 103 % (more stick than are torn off); today's Hard goes to
+  66 %. The owner's rule (patches at a hard blow) is only weakly there: the glue hold is set too high.
+- **Not live** (section 5), and I did not find out why the flake part is so slow.
+- The films: flying flakes are hard to tell from resting ones, and some frames fall in the pause between breaths where
+  there is no wind to show. It looks like glitter being cleared in passes, not yet like a breath you can feel.
+- Skill only changes the hand (lean, tremor, weak breaths). Daycare leaving more than God-like needed a "weak breath"
+  term I added after the first try came out the wrong way round.
+- Not done: flakes hitting each other in the air, flake spin and flutter, card edges curling, a second flake size in
+  one run was never tried, today's `seamCatch` and `cohesion` skill effects are not used.
+
+## 7. Sources
+
+1. Round turbulent jet (decay constant about 6, spreading rate 0.094-0.107, axis turbulence 25-28 %, convection of
+   structures 0.6 U): Hussein, Capp & George 1994, J. Fluid Mech. 258; Pope, *Turbulent Flows*, ch. 5. From memory, not re-read.
+2. Cough speeds: Chao et al. 2009 (mean 11.7 m/s, PIV) and reviews, https://pmc.ncbi.nlm.nih.gov/articles/PMC7264733 ,
+   https://arxiv.org/pdf/2010.12781 (search results read 22 Dec).
+3. Radial wall jet, U ~ r^-1.14, thickness ~ r^1.0: Poreh, Tsuei & Cermak 1967, J. Appl. Mech. 34, as quoted in
+   https://www.cambridge.org/core/journals/journal-of-fluid-mechanics/article/impingement-of-an-axisymmetric-jet-on-unheated-and-heated-flat-plates/909C55A1DDCDD1195F61F8C9C70910F5
+   Wall-jet friction cf = 0.0315 Re_m^-0.182: Bradshaw & Gee 1960 (from memory).
+4. Wall-shear fluctuation about 0.4 of the mean: Alfredsson et al. 1988, Phys. Fluids 31 (from memory).
+5. Backward-facing step: Driver & Seegmiller 1985, AIAA J. 23(2); NASA validation page
+   https://www.grc.nasa.gov/www/wind/valid/backstep/backstep01/backstep01.html (the numbers in the table are from memory).
+6. Forward-facing step, upstream separation about 1-1.2 h: Sherry, Lo Jacono & Sheridan 2010 (from memory).
+7. Curl noise: Bridson, Hourihan & Nordenstam 2007, "Curl-noise for procedural fluid flow", SIGGRAPH.
+8. Shao & Lu 2000, "A simple expression for wind erosion threshold friction velocity", JGR 105, doi:10.1029/2000JD900304;
+   gamma of order 1e-4 N/m confirmed in https://arxiv.org/pdf/2012.07393 . Saltation, splash, Rouse criterion: Bagnold
+   1941; Kok et al. 2012, Rep. Prog. Phys. 75 (from memory).
+One search (micro-particle detachment in turbulent air flow, Ibrahim, Dunn & Brach) failed with a tool error and was not retried.
+
+## 8. For the others (round 2)
+
+1. **Glue decides what holds glitter, and I only have two states**: wet (grab, flakes held) and dry (a surface with a
+   little tack). I need from you, per cell: height, and a tackiness 0..1 (wet, skinning, tacky, dry). A bead's shape
+   matters twice: its windward side collects glitter, and a 2 mm bead is the tallest thing on most cards.
+2. **Count in pascals.** A fine flake weighs 0.34 Pa per face, wind shear is 0.05 to 1.2 Pa, static about 0.5 Pa, any
+   tack at all is tens of Pa. So anything even slightly tacky holds every flake that touches it; only the glue's edge
+   and its skin time matter.
+3. **A cheap formula plus the right thresholds gave the same table as the flow solver.** If your solver has a slow
+   truth and a quick formula, compare their end results, not their fields: mine differ by 1.3 m/s rms in the wind and
+   by a few points in what is left.
