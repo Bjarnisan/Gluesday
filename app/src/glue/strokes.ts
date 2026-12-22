@@ -129,7 +129,8 @@ function paintPvaStroke(f: GlueField, rng: Rng, P: StrokeParam): void {
     const rim = Math.exp(-(((w - 0.35 - av) / 0.28) ** 2)) * Math.min(1, w);
     const hDry = P.wet ? hBead : hBead * 0.45 + 0.3 * rim;
     const h = lerp(hFilm, hDry, beadness) * cov * (walk ? walk.thick[j] * (1 - 0.3 * walk.groove[j] * Math.exp(-((av / Math.max(w, 0.2)) ** 2) * 12)) : 1);
-    cov *= lerp(sFilm, 1, beadness);
+    // (nothing brushed a dab: no bristle gaps in it)
+    if (!dab) cov *= lerp(sFilm, 1, beadness);
     if (cov > f.surf[k]) f.surf[k] = cov;
     if (h > f.height[k]) f.height[k] = h;
     if (beadness < 1) {
@@ -226,6 +227,8 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
   }
   // still wet: where the bottle lifted it pulled a thread after it, thinning to a point
   let pull: [number, number, number][] | null = null;
+  /** A dab's tip: base, bend and point (mm), base radius (mm), height (of the map's full height). */
+  let tip: number[] | null = null;
   if (wet && (type === 'pva' || type === 'glitter-glue')) {
     const r = new Rng(hashSeed(seed, 'pull'));
     const end = ptsMm[ptsMm.length - 1];
@@ -234,9 +237,19 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
     let a = Math.hypot(end[0] - from[0], end[1] - from[1]) > 0.5 ? Math.atan2(end[1] - from[1], end[0] - from[0]) : r.range(0, Math.PI * 2);
     // (a dab's thread is short against the dab; a line has already thinned where it ends)
     const single = from === ptsMm[0] && Math.hypot(end[0] - from[0], end[1] - from[1]) <= 2;
-    // (two dabs in three have slumped back without one)
-    const len = single ? (r.float() < 0.35 ? halfW * dot * r.range(0.25, 0.8) + 0.6 : 0) : halfW * dot * r.range(0.5, 1.3) + 1.5;
-    const root = halfW * dot * (single ? 0.7 : 0.42);
+    // (a dab keeps no thread on the card, only a tip on top of it, below)
+    const len = single ? 0 : halfW * dot * r.range(0.5, 1.3) + 1.5;
+    const root = halfW * dot * 0.42;
+    if (single) {
+      // how stiff this squeeze came out: runny glue lies down flat, thick glue keeps the small tip the nozzle drew up.
+      // Glitter glue is the thicker of the two; a big puddle is the runnier.
+      const stiff = r.float() * (type === 'glitter-glue' ? 1.4 : 1) * (halfW * dot > 3.2 ? 0.7 : 1);
+      if (stiff > 0.3) {
+        const R = halfW * dot, off = R * r.range(0.05, 0.25), lean = R * r.range(0.45, 0.75), turn = r.range(-1, 1);
+        const bx = end[0] - Math.cos(a) * off, by = end[1] - Math.sin(a) * off;
+        tip = [bx, by, bx + Math.cos(a) * lean * 0.6, by + Math.sin(a) * lean * 0.6, bx + Math.cos(a + turn) * lean, by + Math.sin(a + turn) * lean, Math.max(0.6, R * 0.4), 0.4 + 0.25 * Math.min(1, stiff - 0.3)];
+      }
+    }
     const bend = r.range(0.6, 2.2) * (r.float() < 0.5 ? -1 : 1);
     let x = end[0], y = end[1];
     pull = [];
@@ -490,6 +503,22 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
       f.height[k] = Math.max(f.height[k], Math.min(0.4, lerp(ar, br, u) / 2.4) * Math.sqrt(1 - d * d));
       if (type === 'glitter-glue') f.glit[k] = Math.max(f.glit[k], smoothstep(1, 0.7, d));
     });
+  }
+  if (tip) {
+    // a little horn leaning over: two tapering pieces added on top of the dome
+    const [x0, y0, x1, y1, x2, y2, R, lift] = tip;
+    const part = [[x0, y0, x1, y1, R, R * 0.55, lift, lift * 0.75], [x1, y1, x2, y2, R * 0.55, 0.2, lift * 0.75, 0.12]];
+    const add = new Float32Array(f.height.length);
+    for (const [px, py, qx, qy, r0, r1, h0, h1] of part) {
+      const ax = px - minX, ay = py - minY, vx = qx - px, vy = qy - py, l2 = vx * vx + vy * vy || 1e-9;
+      f.box(Math.min(ax, ax + vx) - r0, Math.min(ay, ay + vy) - r0, Math.max(ax, ax + vx) + r0, Math.max(ay, ay + vy) + r0, (k, x, y) => {
+        const u = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / l2));
+        const d = Math.hypot(x - ax - vx * u, y - ay - vy * u) / lerp(r0, r1, u);
+        if (d < 1) add[k] = Math.max(add[k], lerp(h0, h1, u) * (1 - d * d) ** 2);
+      });
+    }
+    // (a wet dome is already at the map's full height: the glue in the tip comes out of the dome, which sits lower)
+    for (let k = 0; k < add.length; k++) f.height[k] = f.height[k] * (1 - lift) + add[k];
   }
   // (hot glue codes a distance in G: it keeps clear of the border itself, see hotGlue.finishHot)
   if (type !== 'hot-glue') f.fadeBorder(1);
