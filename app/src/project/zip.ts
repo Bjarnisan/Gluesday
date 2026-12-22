@@ -275,6 +275,7 @@ const str = (v: unknown, d: string) => (typeof v === 'string' ? v : d);
  */
 export function sanitizeLayerOptionals(layer: Layer): void {
   const l = layer as unknown as Record<string, unknown>;
+  if (l.sibling !== undefined && l.sibling !== 1) delete l.sibling;
   if (l.cutScale !== undefined) {
     const v = l.cutScale;
     if (typeof v === 'number' && Number.isFinite(v) && v > 0) l.cutScale = Math.min(1000, Math.max(0.001, v));

@@ -53,10 +53,10 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
 | DOC | 135 | 67 | 1 | 64 | 2 | 0 | 0 | 1 | 270 | 41 | 229 |
-| UI | 55 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 119 | 36 | 83 |
+| UI | 56 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 120 | 37 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **497** | **375** | **13** | **261** | **63** | **2** | **50** | **31** | **1292** | **280** | **1012** |
+| **Total** | **498** | **375** | **13** | **261** | **63** | **2** | **50** | **31** | **1293** | **281** | **1012** |
 
 ### Gaps (Not started)
 
@@ -8353,6 +8353,16 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Source: 22 Dec. The owner's yes to the paper cat experiment: "Yes, on for everyone"; then "Can you make the legs nice when it walks".
 - Check: `app/tests/ui/cat.mjs` in the real app; `app/src/cat/__tests__/`.
 - Evidence: `app/src/cat/`; tests `door.test.ts`, `seat.test.ts`, `gait.test.ts`, `app/tests/ui/cat.mjs`; commit 0f368ea.
+
+**UI-122 · A little sibling helps, but only when you pause** — *Met* (owner: team/sibling) · user
+
+- Off unless switched on (View > Little sibling). It comes only after the person has been still for 25 s (no pointer, keys, dialog, menu, drag, typing, drawing or pouring), waits minutes between visits and until you have done something again, and is never there with the paper cat. Moving sends the hand away at once; a thing is then wholly added or not at all; its hand takes no click.
+- A child's arm cut from paper. One or two small things a visit, always at Daycare settings: a sun, a heart sticker, a present, a copy of your piece, a star beside it, a puddle of glue with purple glitter, borrowing a piece and giving it back, and "ME" when proud. Ordinary pieces, one undo step each, in a group "From your little sibling", only where there is room (never on photos, words, pieces, tape, glue or poured glitter).
+- Its glitter and glue are layers of their own; your pour or glue stroke never joins them, and taking its things off leaves yours.
+- A note offers Keep it, Take it off and Not now; the menu's "Take off what it made" works later too. Reduced motion: the hand does not travel.
+- Source: 22 Dec. The owner's answer to the little-sibling experiment: "Yes, but only when I pause".
+- Check: `app/src/sibling/__tests__/`; used in the running app in a headless browser.
+- Evidence: `app/src/sibling/`; tests `mind.test.ts`, `things.test.ts`; branch team/sibling.
 
 ### Superseded in UI
 

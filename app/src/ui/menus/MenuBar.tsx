@@ -43,6 +43,8 @@ import { catMenuItems } from './catItems';
 import { useCat } from '../../cat/choice';
 import { aliveMenuItems } from './aliveItems';
 import { useAlive } from '../../alive/choice';
+import { siblingMenuItems } from './siblingItems';
+import { siblingPieces, useSibling } from '../../sibling/choice';
 
 /** Top menus; `code` is the Alt+letter mnemonic (by key position, so it works on any layout). */
 const MENUS = [
@@ -79,6 +81,8 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
   const motion = useMotionSettings();
   const cat = useCat();
   const alive = useAlive((s) => s.welcome);
+  const siblingOn = useSibling((s) => s.on);
+  const siblingMade = useStore((s) => siblingPieces(s.project).length);
   const { level } = useInterfaceLevel();
   const appLook = useAppLookMenuItem();
   switch (id) {
@@ -202,6 +206,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'years', label: 'Your card in fifty years…', action: () => useStore.getState().openDialog('years'), hint: 'See how your card would age. The card itself is not changed.' },
         ...catMenuItems(cat),
         ...aliveMenuItems(alive),
+        ...siblingMenuItems(siblingOn, siblingMade),
       ];
     case 'help':
       return [
