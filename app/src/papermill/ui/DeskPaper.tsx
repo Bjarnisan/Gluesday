@@ -12,13 +12,13 @@ import type { HandSheet } from '../../model/types';
 import { makePaper, paperPieces, throwAway, cardFrom, cutFrom } from '../actions';
 import { deckle, sheetMap, warmSheet } from '../maps';
 import { sheetLabel, sheetsOf } from '../sheets';
+import { useTiltPick } from '../tilted';
+import { H, placeOf, RES, turnOf, W } from '../lie';
 import './paper.css';
 
-/** A sheet as it lies on the desk, mm, and the pixels per mm of its picture. */
-const W = 80, H = 58, RES = 4;
 const NOTE_MS = 6000;
 
-function paint(el: HTMLCanvasElement, sheet: HandSheet): void {
+export function paint(el: HTMLCanvasElement, sheet: HandSheet): void {
   const g = el.getContext('2d');
   const map = sheetMap(sheet, RES);
   if (!g || !map) return;
@@ -58,27 +58,66 @@ function paint(el: HTMLCanvasElement, sheet: HandSheet): void {
   g.stroke();
 }
 
+/** What can be done with a sheet. */
+function SheetMenu({ sheet, onClose }: { sheet: HandSheet; onClose: () => void }) {
+  const card = useStore((s) => s.project);
+  const selection = useStore((s) => s.selection);
+  const name = sheetLabel(sheet);
+  const picked = paperPieces(card, selection);
+  const items: MenuItem[] = [
+    { id: 'pm-h', label: `${name} paper`, heading: true },
+    { id: 'pm-card', label: 'Make the card of this paper', action: () => cardFrom(sheet.id), checked: card.background.paper.sheetId === sheet.id },
+    {
+      id: 'pm-pieces', label: 'Cut the selected pieces from it', disabled: !picked.length, action: () => cutFrom(sheet.id, picked.map((l) => l.id)),
+      description: picked.length ? undefined : 'Select a shape, letters or a photo first',
+    },
+    { id: 'pm-s', label: '', separator: true },
+    { id: 'pm-bin', label: 'Throw this sheet away', icon: 'trash', action: () => throwAway(sheet.id) },
+  ];
+  return <NotepadMenu items={items} seed="hand-sheet" onClose={onClose} autoFocus ariaLabel={`${name} paper`} />;
+}
+
+/** The same menu in the tilted view, where the sheet was clicked: there the renderer draws the sheets (desk/ui/useTiltedDesk.ts). */
+function TiltMenu({ sheet, x, y }: { sheet: HandSheet; x: number; y: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  const close = () => useTiltPick.setState({ menu: null });
+  useLayoutEffect(() => {
+    const el = box.current!, host = el.parentElement!;
+    el.style.left = `${Math.max(6, Math.min(x, host.clientWidth - el.offsetWidth - 6))}px`;
+    el.style.top = `${Math.max(6, Math.min(y, host.clientHeight - el.offsetHeight - 6))}px`;
+  }, [x, y]);
+  useEffect(() => {
+    const down = (e: PointerEvent) => !box.current?.contains(e.target as Node) && close();
+    window.addEventListener('pointerdown', down, true);
+    return () => window.removeEventListener('pointerdown', down, true);
+  }, []);
+  return (
+    <div
+      ref={box}
+      className="pm-tilt-menu vp-ui"
+      onPointerDown={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onContextMenu={(e) => (e.preventDefault(), e.stopPropagation())}
+      onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), close())}
+    >
+      <SheetMenu sheet={sheet} onClose={close} />
+    </div>
+  );
+}
+
 function Sheet({ sheet, index, fresh }: { sheet: HandSheet; index: number; fresh: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState(false);
   const zoom = useStore((s) => s.ui.zoom), panX = useStore((s) => s.ui.panX), panY = useStore((s) => s.ui.panY);
   const dpi = useStore((s) => s.project.canvas.dpi);
-  const card = useStore((s) => (menu ? s.project : null));
-  const selection = useStore((s) => (menu ? s.selection : null));
   useEffect(() => paint(canvas.current!, sheet), [sheet]);
   // where it lies: beside the card, never on it while there is desk to lie on, and always inside the window
   const cardW = useStore((s) => s.project.canvas.widthPx);
   useLayoutEffect(() => {
     const el = box.current!;
     const host = el.parentElement!;
-    const k = zoom / (25.4 / dpi);
-    const left = panX, right = panX + cardW * zoom;
-    const onLeft = sheet.x * k < (cardW * zoom) / 2;
-    const w = Math.max(96, Math.min(W * k, (onLeft ? left : host.clientWidth - right) - 16));
-    const h = (w * H) / W;
-    const x = onLeft ? Math.max(8, left - w - 8) : Math.min(host.clientWidth - w - 8, right + 8);
-    const y = Math.min(host.clientHeight - h - 70, Math.max(56, panY + sheet.y * k - h / 2 + index * 22));
+    const { x, y, w, h } = placeOf(sheet, index, { zoom, panX, panY, dpi, cardW }, { w: host.clientWidth, h: host.clientHeight });
     Object.assign(el.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
   }, [zoom, panX, panY, dpi, cardW, sheet, index]);
   useEffect(() => {
@@ -89,24 +128,12 @@ function Sheet({ sheet, index, fresh }: { sheet: HandSheet; index: number; fresh
   }, [menu]);
 
   const name = sheetLabel(sheet);
-  const items = (): MenuItem[] => {
-    const picked = card && selection ? paperPieces(card, selection) : [];
-    return [
-      { id: 'pm-h', label: `${name} paper`, heading: true },
-      { id: 'pm-card', label: 'Make the card of this paper', action: () => cardFrom(sheet.id), checked: card?.background.paper.sheetId === sheet.id },
-      {
-        id: 'pm-pieces', label: 'Cut the selected pieces from it', disabled: !picked.length, action: () => cutFrom(sheet.id, picked.map((l) => l.id)),
-        description: picked.length ? undefined : 'Select a shape, letters or a photo first',
-      },
-      { id: 'pm-s', label: '', separator: true },
-      { id: 'pm-bin', label: 'Throw this sheet away', icon: 'trash', action: () => throwAway(sheet.id) },
-    ];
-  };
+
   return (
     <div
       ref={box}
       className={`pm-sheet vp-ui ${fresh && !prefersReducedMotion() ? 'is-new' : ''}`}
-      style={{ rotate: `${((sheet.seed % 90) - 45) / 12}deg`, zIndex: menu ? 9 : 4 }}
+      style={{ rotate: `${turnOf(sheet)}deg`, zIndex: menu ? 9 : 4 }}
       onPointerDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
       onContextMenu={(e) => (e.preventDefault(), e.stopPropagation(), setMenu(true))}
@@ -116,7 +143,7 @@ function Sheet({ sheet, index, fresh }: { sheet: HandSheet; index: number; fresh
       </button>
       {menu && (
         <div className="pm-menu" onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), setMenu(false))}>
-          <NotepadMenu items={items()} seed="hand-sheet" onClose={() => setMenu(false)} autoFocus ariaLabel={`${name} paper`} />
+          <SheetMenu sheet={sheet} onClose={() => setMenu(false)} />
         </div>
       )}
     </div>
@@ -125,8 +152,10 @@ function Sheet({ sheet, index, fresh }: { sheet: HandSheet; index: number; fresh
 
 export const DeskPaper = memo(function DeskPaper() {
   const sheets = useStore((s) => s.project.sheets);
-  // a tilted card: what lies on the flat desk would cover it, so the sheets step aside until it is straight again
-  const tilted = useRenderMode((s) => !!s.orbit?.tiltDeg);
+  // (a tilted card: the renderer draws the sheets on its table)
+  const tilted = useRenderMode((s) => !!s.orbit && s.status.canOrbit);
+  const menu = useTiltPick((s) => s.menu);
+  const picked = tilted && menu ? sheets?.list.find((s) => s.id === menu.id) : undefined;
   useEffect(() => sheets?.list.slice(-2).forEach(warmSheet), [sheets]);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -159,6 +188,7 @@ export const DeskPaper = memo(function DeskPaper() {
       {sheetsOf({ sheets }).map((s, i) => (
         !tilted && <Sheet key={s.id} sheet={s} index={i} fresh={s.id === fresh} />
       ))}
+      {picked && <TiltMenu key={picked.id} sheet={picked} x={menu!.x} y={menu!.y} />}
       <div className="pm-new vp-ui" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
         {note && (
           <div className="pm-note" role="status">
