@@ -70,7 +70,7 @@ struct V { size: vec2u, corner: f32, filtered: f32 };
 @group(0) @binding(1) var<storage, read> img: array<vec4f>;
 @group(0) @binding(2) var<storage, read> aux: array<vec4f>;
 @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(f32((i << 1u) & 2u) * 2.0 - 1.0, f32(i & 2u) * 2.0 - 1.0, 0.0, 1.0); }
-fn roll(y: f32) -> f32 { let x = 0.42 * pow(max(y, 0.0) / 0.42, 1.2); let k = 0.62; if (x <= k) { return x; } let r = 1.0 - k; return k + r * (1.0 - exp(-(x - k) / r)); }
+fn roll(y: f32) -> f32 { let x = 0.42 * pow(max(y, 0.0) / 0.42, 1.2); let k = 0.74; if (x <= k) { return x; } let r = 1.0 - k; return k + r * (1.0 - exp(-(x - k) / r)); }
 fn dither(p: vec2u) -> f32 { var x = (p.x * 0x9e3779b1u) ^ (p.y * 0x85ebca77u); x ^= x >> 15u; x *= 0x2c1b3c6du; x ^= x >> 12u; x *= 0x297a2d39u; x ^= x >> 15u; return f32(x) * 2.3283064365386963e-10 - 0.5; }
 @fragment fn fs(@builtin(position) p: vec4f) -> @location(0) vec4f {
   let q = min(vec2u(p.xy), V0.size - 1u); let i = q.y * V0.size.x + q.x;

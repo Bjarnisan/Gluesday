@@ -156,7 +156,7 @@ export const CLEAR_MEET = /* wgsl */ `
         if (matter[F.mat & MAT_IX].kind > 1.5) {
           let does = meetClear(h.tri, h, &o, &d, &thr);
           if (does > 1u) { skinHit = does; paint = vec3f(0.5); break; }
-          if (does == 1u) { h = traceRay(o, d, 1e-5, 1e29, false, NONE); } else { h = traceRay(o, d, h.t, 1e29, false, h.tri); }
+          if (does == 1u) { h.t = 1e-5; h.tri = NONE; }   // (bent: a new ray from here)
           continue;
         }
 `;

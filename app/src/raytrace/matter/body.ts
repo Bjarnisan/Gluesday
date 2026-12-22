@@ -126,8 +126,8 @@ fn dyeAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
 /** Where light that went in comes out: the point, the surface there, what is left of each colour. */
 struct Exit { p: vec3f, n: vec3f, ng: vec3f, w: vec3f, h: f32, back: bool, mat: u32, uv: vec2f };
 fn solidBelow(o: vec3f, d: vec3f, far: f32) -> Hit {
-  var h = traceRay(o, d, 0.0, far, false, NONE);
-  for (var i = 0; i < 12 && h.tri != NONE; i++) { if ((tris[h.tri].mat & FILM) == 0u) { break; } h = traceRay(o, d, h.t, far, false, h.tri); }
+  var h = Hit(0.0, NONE, 0.0, 0.0);
+  for (var i = 0; i < 13; i++) { h = traceRay(o, d, h.t, far, false, h.tri); if (h.tri == NONE || (tris[h.tri].mat & FILM) == 0u) { break; } }
   return h;
 }
 fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f32) -> Exit {

@@ -2,7 +2,8 @@
  * "Crumple the card": the user watches their own card being squeezed into a ball, thrown across the desk, fetched again, opened and
  * smoothed out. The film is the calculation itself (story.ts, in a worker), played as it comes in; only the throw waits until it is
  * worked out as a whole, so that it never falters. The view leans back for the throw and comes in again afterwards. The card changes
- * only at the very end, in one undo step; stopping (Esc, the button, any other change to the card) leaves it exactly as it was.
+ * only at the very end, in one undo step, and by then the film has turned into the very picture of it
+ * (Finish), so nothing jumps; stopping (Esc, the button, any other change to the card) leaves it exactly as it was.
  *
  * Loaded only when somebody asks for it.
  */
@@ -32,11 +33,12 @@ import { newId, randomSeed } from '../../util/random';
 import { applyCrumple, creaseMeta, outcomeOf, type Outcome } from '../apply';
 import { keepPinned } from '../../mech/pinned';
 import { bendField, loosen, type Fate } from '../loosen';
+import { creaseEdge } from '../edge';
 import { startBake } from '../maps';
 import { CREASE_MIME } from '../record';
-import { THROW_MM, type Marks, type StoryFrame } from '../story';
+import { eyeOver, THROW_MM, type Marks, type StoryFrame } from '../story';
 import { keyParts, pieceKey, surveyCard, type Survey } from '../survey';
-import type { StoryJob, StoryMessage } from '../worker';
+import type { HurryJob, StoryJob, StoryMessage } from '../worker';
 import { flutter, planOff, whenOff, type Flutter } from './bits';
 import { punchHoles } from './holes';
 import { between, Stage, type StageView, type V3 } from './stage';
@@ -55,19 +57,60 @@ export const isCrumpling = (): boolean => !!running;
 
 class Stopped extends Error {}
 
-export async function crumpleShow(seed = randomSeed()): Promise<Outcome | null> {
+// ---- a head start: the calculation needs seconds, and most people look at a menu item for one before they click it
+interface Ready { project: Project; worker: Worker; story: Story; survey: Survey; timer: number }
+let ahead: Ready | null = null;
+/** Not asked for within this time: forgotten. */
+const AHEAD_MS = 20_000;
+let asked = 0;
+
+function begin(project: Project, seed: number, hurry: boolean): Omit<Ready, 'timer'> {
+  const worker = new Worker(new URL('../worker.ts', import.meta.url), { type: 'module' });
+  const survey = surveyCard(project, engine.renderInput(project).layers, !!project.background.imageAssetId, Date.now());
+  return { project, worker, survey, story: follow(worker, survey, seed, project, hurry) };
+}
+function forget(): void {
+  if (!ahead) return;
+  clearTimeout(ahead.timer);
+  ahead.worker.terminate();
+  ahead = null;
+}
+/** Somebody is about to crumple the card as it is now. */
+export async function getReady(): Promise<void> {
+  const project = st().project;
+  if (running || ahead?.project === project) return;
+  forget();
+  const mine = ++asked;
+  await engine.whenIdle();
+  if (mine !== asked || running || ahead || st().project !== project) return;
+  ahead = { ...begin(project, randomSeed(), prefersReducedMotion()), timer: window.setTimeout(forget, AHEAD_MS) };
+}
+function takeReady(project: Project): Omit<Ready, 'timer'> | null {
+  asked++;
+  const a = ahead;
+  if (!a || a.project !== project || a.story.failed) return forget(), null;
+  clearTimeout(a.timer);
+  ahead = null;
+  return a;
+}
+
+/** `seed`: always the same film (tests). */
+export async function crumpleShow(seed?: number): Promise<Outcome | null> {
   if (running) return null;
   endCoalesce();
   const project = st().project;
   const reduced = prefersReducedMotion();
   let stopped = false;
-  const worker = new Worker(new URL('../worker.ts', import.meta.url), { type: 'module' });
+  let begun = seed === undefined ? takeReady(project) : (forget(), null);
   let skipped = false;
-  const box = panel(() => stop(), () => (skipped = true));
+  const box = panel(() => stop(), () => {
+    skipped = true;
+    begun?.worker.postMessage({ do: 'hurry' } satisfies HurryJob);
+  });
   let stage: Stage | null = null;
   const stop = () => {
     stopped = true;
-    worker.terminate();
+    begun?.worker.terminate();
   };
   running = { stop };
   const key = (e: KeyboardEvent) => {
@@ -99,33 +142,31 @@ export async function crumpleShow(seed = randomSeed()): Promise<Outcome | null> 
     await engine.whenIdle();
     check();
     // ---- what is there: glue, print, pieces
-    const input = engine.renderInput(project);
-    const survey = surveyCard(project, input.layers, !!project.background.imageAssetId, Date.now());
-    const story = follow(worker, survey, seed, project);
+    begun ??= begin(project, seed ?? randomSeed(), reduced || skipped);
+    const { survey, story } = begun;
     if (reduced) {
       box.say('Crumpling the card and smoothing it out again…');
       await until(() => !!story.bytes || !!story.failed || stopped);
       check();
     } else {
       const seen = candleOut(st().ui.renderOn ? project : workingView(project));
-      const picture = await cardPicture(seen);
-      check();
       await until(() => !!story.sheet || !!story.failed || stopped);
       check();
       if (!story.sheet) throw story.failed ?? new Error('no sheet');
+      const picture = await cardPicture(seen);
+      check();
       stage = new Stage(story.sheet.mat, story.sheet.tris, survey, lookOf(seen));
       await stage.ready();
       check();
       stage.setCard(picture);
       picture.close();
-      box.show(stage.canvas);
       await play(stage, story, survey, project, box, () => stopped, () => skipped);
       check();
     }
     if (story.failed || !story.bytes) throw story.failed ?? new Error('no creases');
 
     // ---- the card itself, in one step
-    const blob = new Blob([story.bytes as Uint8Array<ArrayBuffer>], { type: CREASE_MIME });
+    const blob = blobOf(story);
     const meta = creaseMeta(story.id, Date.now());
     registerAsset(meta, blob);
     await startBake(story.id, blob);
@@ -135,7 +176,8 @@ export async function crumpleShow(seed = randomSeed()): Promise<Outcome | null> 
     letGo(outcome.letters, () => st().updateProject((d) => applyCrumple(d as Project, meta, story.fates!), { label: 'Crumple the card' }));
     await Promise.race([engine.whenIdle(), new Promise((r) => setTimeout(r, 2500))]);
     engine.liftCard(false);
-    if (stage) await box.fade(FADE_S);
+    stage?.land();
+    if (stage) await box.fade(skipped ? 0.15 : FADE_S);
     say(outcome);
     return outcome;
   } catch (e) {
@@ -146,7 +188,7 @@ export async function crumpleShow(seed = randomSeed()): Promise<Outcome | null> 
     else st().setUi({ status: 'Stopped. Your card is just as it was.' });
     return null;
   } finally {
-    worker.terminate();
+    begun?.worker.terminate();
     offStore();
     window.removeEventListener('keydown', key, true);
     engine.liftCard(false);
@@ -181,12 +223,16 @@ interface Story {
   ball: { time: number; bend: Uint32Array; peak: Float32Array } | null;
   lines: { width: number; height: number; data: Uint8Array } | null;
   marks: Marks | null;
+  blob: Blob | null;
   bytes: Uint8Array | null;
   failed: Error | null;
 }
 
-function follow(worker: Worker, survey: Survey, seed: number, project: Project): Story {
-  const s: Story = { id: newId('cr_'), sheet: null, frames: [], pressed: [], fates: null, ball: null, lines: null, marks: null, bytes: null, failed: null };
+/** The creases, stored as they will be with the card. */
+const blobOf = (s: Story): Blob => (s.blob ??= new Blob([s.bytes as Uint8Array<ArrayBuffer>], { type: CREASE_MIME }));
+
+function follow(worker: Worker, survey: Survey, seed: number, project: Project, hurry: boolean): Story {
+  const s: Story = { id: newId('cr_'), sheet: null, frames: [], pressed: [], fates: null, ball: null, lines: null, marks: null, bytes: null, blob: null, failed: null };
   worker.onmessage = ({ data: m }: MessageEvent<StoryMessage>) => {
     if (m.is === 'sheet') s.sheet = m;
     else if (m.is === 'frame') s.frames.push(m.frame);
@@ -194,14 +240,14 @@ function follow(worker: Worker, survey: Survey, seed: number, project: Project):
       s.pressed.push(keepPinned(project.layers, loosen(survey.pieces, bendField({ w: survey.w, h: survey.h, mat: s.sheet!.mat, bend: m.bend, peak: m.peak }), seed ^ project.layers.length)));
       if (!m.ball) return;
       s.fates = s.pressed[s.pressed.length - 1];
-      s.ball = { time: s.frames[s.frames.length - 1].time, bend: m.bend, peak: m.peak };
+      s.ball = { time: s.frames[s.frames.length - 1]?.time ?? 0, bend: m.bend, peak: m.peak };
     } else if (m.is === 'lines') s.lines = m.lines;
     else if (m.is === 'marks') s.marks = m.marks;
     else s.bytes = m.bytes;
   };
   worker.onerror = (e) => (s.failed = new Error(e.message || 'the crumple worker stopped'));
-  const { w, h, solid, core } = survey;
-  worker.postMessage({ do: 'story', w, h, seed, solid, core } satisfies StoryJob);
+  const { w, h, solid, sight, core } = survey;
+  worker.postMessage({ do: 'story', w, h, seed, solid, sight, core, hurry } satisfies StoryJob);
   return s;
 }
 
@@ -254,10 +300,16 @@ async function play(stage: Stage, story: Story, survey: Survey, project: Project
   };
 
   const { frames } = story;
-  await until(() => frames.length > 1 || !!story.failed || stopped());
+  await until(() => frames.length > 1 || !!story.failed || stopped() || skipped());
+  if (skipped() && frames.length < 2) return void (await finishUnseen(story, box, stopped));
+  box.show(stage.canvas);
+  stage.canvas.style.opacity = '0';
+  let finish: Finish | null = null, finishing = false, sinceSkip = 0, leantThen = 1;
   let now = 0, waited = 0, at = 0, shown = false, folded = false, lined = false;
   let loose: Loose | null = null, asked = false, sorted = false;
-  let last = performance.now(), held = 0;
+  // (crumpled before: it starts with the outline it has)
+  const was = placesOf(project, story, survey);
+  let last = performance.now();
   try {
     for (;;) {
       const t = await frame();
@@ -269,17 +321,25 @@ async function play(stage: Stage, story: Story, survey: Survey, project: Project
       // as far as it is worked out; the throw only as a whole
       const { marks, ball } = story;
       const ready = frames[frames.length - 1].time;
-      const until_ = skipped() ? now : ball && !(marks && ready >= marks.still && sorted) ? ball.time : ready;
+      const { bytes } = story;
+      if (bytes && !finishing && !skipped()) {
+        finishing = true;
+        finishOf(story, survey, project).then((f) => ((finish = { ...f, from: Math.max(now, f.picture ? ready - TURNS_S - 0.1 : 0) }), f.picture && (stage.setAfter(f.picture), f.picture.close())), (e) => ((finish = { from: 0, picture: null, plan: null }), console.warn('crumple: no picture of the end', e)));
+      }
+      const end = finish as Finish | null;
+      const over = end ? Math.max(ready, end.plan ? end.from + TURNS_S : 0) : ready;
+      const until_ = skipped() ? now : ball && !(marks && ready >= marks.still && sorted) ? ball.time : bytes ? over : ready;
       const dt = Math.min(0.1, Math.max(0, ms / 1000));
       now = Math.min(until_, now + Math.min(dt, story.bytes ? dt : Math.max(dt * 0.15, (until_ - now) * 0.4)));
       // (while the throw is being worked out the hands go on kneading the ball)
       waited = ball && until_ === ball.time && now >= until_ - 1e-3 ? waited + dt : 0;
       const seen = waited ? now - 0.13 * (1 - Math.cos((waited * 2 * Math.PI) / 0.62)) : now;
-      if (story.bytes && (skipped() || now >= ready)) break;
+      if (!skipped() && bytes && end && now >= over - 1e-3) break;
       if (skipped()) {
-        // (the creases have to be worked out all the same: the picture stands still, and the calculation gets the machine)
-        box.say('Working out the last creases…');
-        if (shown && held++ % 15) continue;
+        // (the creases have to be worked out all the same: the view comes back, then the picture stands still and the machine is theirs)
+        if (!sinceSkip) leantThen = leant;
+        sinceSkip += dt;
+        if (sinceSkip > 0.4) return void (await finishUnseen(story, box, stopped));
       }
       while (at > 0 && frames[at].time > seen) at--;
       while (at + 2 < frames.length && frames[at + 1].time <= seen) at++;
@@ -293,27 +353,85 @@ async function play(stage: Stage, story: Story, survey: Survey, project: Project
         loosePieces(stage, story, survey, project, box, () => now, stopped).then((l) => ((loose = l), (sorted = true)), (e) => ((sorted = true), console.warn('crumple: no loose pieces', e)));
       }
       if (!skipped()) box.say(SAYS[a.phase]);
-      if (marks) lean(1 - (1 - farthest) * ease((now - 0.3) / 2) * (1 - ease((now - marks.taken - 0.15) / 1.2)));
+      if (skipped()) lean(1 - (1 - leantThen) * (1 - ease(sinceSkip / 0.35)));
+      else if (marks) lean(1 - (1 - farthest) * ease((now - 0.3) / 2) * (1 - ease((now - marks.taken - 0.15) / 1.2)));
       else lean(1 - (1 - farthest) * ease((now - 0.3) / 2));
       const v = view();
       const bits = (loose as Loose | null)?.fly(now, pose.pos, v) ?? [];
-      stage.draw({ ...pose, bits, now: loose ? now : 0 }, v);
-      if (!shown) {
-        // (the picture of the card lies over the card now: the card itself can go)
+      if (was && now < WAS_S) settle(pose.pos, was, 1 - ease((now - PULLED_S) / (WAS_S - PULLED_S)), eyeOver(w, h));
+      const turned = end?.plan ? ease((now - end.from) / TURNS_S) : 0;
+      if (turned) settle(pose.pos, end!.plan!, turned, eyeOver(w, h));
+      stage.draw({ ...pose, bits, now: loose ? now : 0, after: turned }, v);
+      // (it comes up over the real card, which goes when the paper starts to move: its shadow with it)
+      stage.canvas.style.opacity = String(clamp(now / 0.2));
+      if (!shown && now >= PULLED_S) {
         shown = true;
         engine.liftCard(true);
       }
     }
-    // (skipped or not: what is seen last is the sheet that stays)
-    const end = frames[frames.length - 1];
+    const pos = Float32Array.from(frames[frames.length - 1].pos);
+    const { plan } = finish as unknown as Finish;
+    if (plan) settle(pos, plan, 1, eyeOver(w, h));
     lean(1);
-    if (story.ball && !folded) stage.setFolds(story.ball.bend, story.ball.peak);
-    if (story.lines && !lined) stage.setLines(story.lines);
-    (loose as Loose | null)?.fly(1e8, end.pos, view());
-    stage.draw({ pos: end.pos, hands: null, now: loose ? 1e8 : 0 }, view());
+    (loose as Loose | null)?.fly(1e8, pos, view());
+    stage.draw({ pos, hands: null, now: loose ? 1e8 : 0, after: plan ? 1 : 0 }, view());
   } finally {
     lean(1);
   }
+}
+
+/** The hands take hold of the sheet: until then it lies as it lay. */
+const PULLED_S = 0.42;
+/** By then nothing is left of the outline it had before. */
+const WAS_S = 0.8;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The end: the sheet of the film becomes the card that stays
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Over the last strokes of the palm, s. */
+const TURNS_S = 1.5;
+interface Finish {
+  /** When it starts. */
+  from: number;
+  /** The card as it will be drawn from now on. */
+  picture: ImageBitmap | null;
+  /** Where every point of the paper is in that drawing (x, y; mm from the middle, y up). */
+  plan: Float32Array | null;
+}
+
+async function finishOf(story: Story, survey: Survey, project: Project): Promise<Finish> {
+  await startBake(story.id, blobOf(story));
+  const next = produce(project, (d) => applyCrumple(d as Project, creaseMeta(story.id, 0), story.fates!));
+  const plan = placesOf(next, story, survey) ?? Float32Array.from(story.sheet!.mat);
+  const picture = await cardPicture(candleOut(st().ui.renderOn ? next : workingView(next)));
+  return { from: 0, picture, plan };
+}
+/** Where the card is drawn with its wavy edge; null = its edge is straight. */
+function placesOf(p: Project, story: Story, survey: Survey): Float32Array | null {
+  const edge = creaseEdge(p);
+  if (!edge) return null;
+  const { mat } = story.sheet!;
+  const plan = Float32Array.from(mat);
+  for (let i = 0; i < plan.length; i += 2) {
+    const [dx, dy] = edge.shift(survey.w / 2 + mat[i], survey.h / 2 - mat[i + 1]);
+    plan[i] += dx;
+    plan[i + 1] -= dy;
+  }
+  return plan;
+}
+/** Moves the points `k` of the way to where the card has them (seen from the eye of the film). */
+function settle(pos: Float32Array, plan: Float32Array, k: number, eye: number): void {
+  for (let i = 0, j = 0; i < pos.length; i += 3, j += 2) {
+    const s = 1 - pos[i + 2] / eye;
+    pos[i] += (plan[j] * s - pos[i]) * k;
+    pos[i + 1] += (plan[j + 1] * s - pos[i + 1]) * k;
+  }
+}
+
+async function finishUnseen(story: Story, box: Panel, stopped: () => boolean): Promise<void> {
+  box.say('Working out the last creases…');
+  await until(() => !!story.bytes || !!story.failed || stopped());
 }
 
 const SAYS: Record<StoryFrame['phase'], string> = {

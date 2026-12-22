@@ -17,6 +17,8 @@ export interface Survey {
   h: number;
   /** 0..255 per cell, first row = top of the card. */
   solid: { w: number; h: number; data: Uint8Array };
+  /** 0..255 on the same cells: how much there is to look at that will probably stay on when the card is crumpled. */
+  sight: { w: number; h: number; data: Uint8Array };
   /** 1 where the print can crack to white. */
   core: { w: number; h: number; data: Uint8Array };
   /** Bottom to top. Lettering: a piece per letter, everything else one per layer. */
@@ -52,6 +54,8 @@ export function surveyCard(project: Project, layers: readonly { layer: Layer; bu
   const core = new Uint8Array(cw * ch).fill(!cardPaper.dyedThrough && (printed || coloured(...(hex(project.background.color) as [number, number, number]), hex(cardPaper.coreColor))) ? 1 : 0);
   const sw = Math.ceil(w / SOLID_MM), sh = Math.ceil(h / SOLID_MM);
   const solid = new Uint8Array(sw * sh);
+  const sight = new Uint8Array(sw * sh).fill(printed ? 90 : 0);
+  const solidAt = (x: number, y: number) => Math.min(sh - 1, Math.floor(y / SOLID_MM)) * sw + Math.min(sw - 1, Math.floor(x / SOLID_MM));
   // what lies on top at every spot of the card so far
   const top: (string | null)[] = new Array(Math.ceil(w / SPOT_MM) * Math.ceil(h / SPOT_MM)).fill(null);
   const tw = Math.ceil(w / SPOT_MM);
@@ -64,7 +68,7 @@ export function surveyCard(project: Project, layers: readonly { layer: Layer; bu
       // a strip holds down whatever it crosses, and hides the paper under it
       const box = tapeLocalBox(layer, perMm);
       const back = mat3Invert(layerMatrix);
-      const under = (x: number, y: number) => {
+      const under = (x: number, y: number): boolean => {
         const [u, v] = mat3Apply(back, x * perMm, y * perMm);
         return u > box.x0 && u < box.x1 && v > box.y0 && v < box.y1;
       };
@@ -109,7 +113,8 @@ export function surveyCard(project: Project, layers: readonly { layer: Layer; bu
           mine.spots.push(spot);
           spotsAt.set(cell, { piece: mine, spot });
           top[cell] = mine.key;
-          if (spot.grip > 0.05) solid[Math.min(sh - 1, Math.floor(y / SOLID_MM)) * sw + Math.min(sw - 1, Math.floor(x / SOLID_MM))] = 255;
+          if (spot.grip > 0.05) solid[solidAt(x, y)] = 255;
+          sight[solidAt(x, y)] = Math.round(255 * Math.min(1, 0.3 + spot.grip * 2));
         }
       for (let j = Math.floor(y0 * CORE_PER_MM); j < y1 * CORE_PER_MM; j++)
         for (let i = Math.floor(x0 * CORE_PER_MM); i < x1 * CORE_PER_MM; i++) {
@@ -121,5 +126,5 @@ export function surveyCard(project: Project, layers: readonly { layer: Layer; bu
         }
     }
   }
-  return { w, h, solid: { w: sw, h: sh, data: solid }, core: { w: cw, h: ch, data: core }, pieces };
+  return { w, h, solid: { w: sw, h: sh, data: solid }, sight: { w: sw, h: sh, data: sight }, core: { w: cw, h: ch, data: core }, pieces };
 }

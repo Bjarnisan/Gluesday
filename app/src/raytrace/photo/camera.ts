@@ -8,7 +8,7 @@ export interface PhotoAngle {
   id: string;
   name: string;
   about: string;
-  /** Turn round the card (degrees, plus = so that one looks towards the window), lean away from straight above, and how crooked the camera is held. */
+  /** Turn round the card (degrees, plus = away from the side the light comes from), lean away from straight above, and how crooked the camera is held. */
   yaw: number;
   tilt: number;
   roll: number;
@@ -20,16 +20,18 @@ export interface PhotoAngle {
   at?: [number, number];
   /** How much of the card's width shows, with `at`. */
   span?: number;
+  /** Exposure. With these the brightest part of a white card is about 245 of 255: white, and nothing on it is lost. */
+  bright: number;
   /** The blur at the card's far corner, as a share of the picture's long side. */
   blur: number;
 }
 
 /** The first one is what you get without choosing. */
 export const ANGLES: readonly PhotoAngle[] = [
-  { id: 'table', name: 'On the table', about: 'The whole card, seen from your chair', yaw: 17, tilt: 36, roll: -1.2, view: 42, margin: 0.09, blur: 0.0007 },
-  { id: 'close', name: 'Close up', about: 'Near the paper, the back a little soft', yaw: 22, tilt: 52, roll: -1, view: 36, margin: 0, at: [0.5, 0.62], span: 0.85, blur: 0.0035 },
-  { id: 'above', name: 'From above', about: 'Straight down, with some table round it', yaw: 4, tilt: 3, roll: 0, view: 34, margin: 0.12, blur: 0.0003 },
-  { id: 'card', name: 'Only the card', about: 'Straight down to its edges, for printing', yaw: 0, tilt: 0, roll: 0, view: 14, margin: 0, blur: 0 },
+  { id: 'table', name: 'On the table', about: 'The whole card, seen from your chair', yaw: -3, tilt: 36, roll: -1.2, view: 42, margin: 0.09, bright: 0.93, blur: 0.0007 },
+  { id: 'close', name: 'Close up', about: 'Near the paper, the back a little soft', yaw: -12, tilt: 52, roll: -1, view: 36, margin: 0, at: [0.5, 0.62], span: 0.85, bright: 0.92, blur: 0.0035 },
+  { id: 'above', name: 'From above', about: 'Straight down, with some table round it', yaw: 4, tilt: 3, roll: 0, view: 34, margin: 0.12, bright: 0.94, blur: 0.0003 },
+  { id: 'card', name: 'Only the card', about: 'Straight down to its edges, for printing', yaw: 0, tilt: 0, roll: 0, view: 14, margin: 0, bright: 0.95, blur: 0 },
 ];
 
 const D = Math.PI / 180;
@@ -38,8 +40,9 @@ const mul = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
 const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /** The camera for an angle over a card of w x h mm whose face is at height z, for a picture `aspect` wide per high.
- * `lightX` < 0: the light comes from the left; then the camera stands a little to the right, else the other way round. Facing the light
- * is how paper is photographed: shadows fall towards you and the table shines. */
+ * `lightX` < 0: the light comes from the left; then the camera stands a little to the left as well, else the other way round: the light
+ * falls across the card and shows how it lies, and the table has its sheen at the top. Against a low light it glares and the colours go
+ * pale; from further round the sheen is gone. */
 export function aim(a: PhotoAngle, w: number, h: number, z: number, aspect: number, lightX = -1): RtCamera {
   const side = lightX > 0 ? -1 : 1, yaw = side * a.yaw * D, tilt = a.tilt * D, roll = side * a.roll * D;
   // tilt 0 = straight down with the card's top up; canvas axes (y down)
