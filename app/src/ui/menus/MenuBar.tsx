@@ -209,6 +209,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         ...motionMenuItems(motion),
         { id: 'sepr', label: '', separator: true },
         ...A.rendererMenuItems({ wanted: rendererWanted, canOrbit, tilted, problems: rendererProblems }),
+        { id: 'take-photo', label: 'Take a photo…', icon: 'camera', action: () => useStore.getState().openDialog('take-photo'), hint: 'Your card on its table, lit and photographed like a real one' },
         { id: 'sep', label: '', separator: true },
         { id: 'fit', label: 'Fit card', icon: 'fit', accel: 'Ctrl+0', action: A.zoomFit },
         wholeDeskItem({ desk }),

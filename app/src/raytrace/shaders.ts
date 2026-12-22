@@ -330,7 +330,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
       let uv = vec2f(A.u0, A.v0) * w0 + vec2f(A.u1, A.v1) * h.u + vec2f(A.u2, A.v2) * h.v;
       let wo = -d; let look = surfaceAt(m, p, uv, nOut, ng, wo, b, h.t);
       let s = look.s; let ns = s.n; let col = look.col;
-      if (b == 0u) { sA += vec4f(col * thr, p.z); sN += vec4f(ns, 0.0); }${photo(' if (b == 0u) { sN.w += 1.0; }')}
+      if (b == 0u) { sA += vec4f(col * thr, p.z); sN += vec4f(ns, 0.0); }
 
       let up = p - ng * min(P.sink, m.thickness * 0.5); let down = p - ng * (m.thickness * 0.5);
 
@@ -379,7 +379,7 @@ ${photo(PHOTO_SKY)}
     L *= P.exposure;
     if (!(L.x + L.y + L.z < 1e6)) { L = vec3f(0.0); }
     let y = dot(L, vec3f(0.2126, 0.7152, 0.0722));
-    sum += vec4f(L, y * y);
+    ${photo('sN.w += 1.0; ')}sum += vec4f(L, y * y);
   }
   if (P.sampleStart == 0u) { acc[id] = sum; aux[id * 2u] = sA; aux[id * 2u + 1u] = sN; }
   else { acc[id] += sum; aux[id * 2u] += sA; aux[id * 2u + 1u] += sN; }

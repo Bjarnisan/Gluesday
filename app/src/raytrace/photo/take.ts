@@ -12,6 +12,8 @@ export interface PhotoProgress {
   of: number;
   /** Time the rest will take, ms; null = not known yet. */
   leftMs: number | null;
+  /** Pixels times samples per ms on this computer. */
+  speed: number;
 }
 
 export interface PhotoHooks {
@@ -28,21 +30,24 @@ export interface PhotoHooks {
 const SLICE_MS = 30;
 
 export async function develop(scene: RtScene, width: number, height: number, samples: number, on: PhotoHooks = {}, corner = 0.12): Promise<PixelImage> {
+  const stopped = (): void => {
+    if (on.signal?.aborted) throw new DOMException('Given up', 'AbortError');
+  };
+  stopped();
   const t = await RayTracer.create('photo');
   try {
     t.corner = corner;
     t.setScene(scene, width, height, { bounces: 16 });
     const picture = async (): Promise<PixelImage> => ({ width, height, data: await t.readPixels(true) });
-    let next = 1, busy = 0, told = 0;
+    let next = 4, told = 0; // (the filter needs a few samples to tell noise from paper)
+    const left = (): number => ((samples - t.samples) * width * height) / t.speed;
     while (t.samples < samples) {
-      const t0 = performance.now();
       await t.step(SLICE_MS, samples);
-      busy += performance.now() - t0;
       if (t.lost) throw new Error('The graphics card stopped working on the photo.');
-      if (on.signal?.aborted) throw new DOMException('Given up', 'AbortError');
+      stopped();
       if (performance.now() - told > 200) {
         told = performance.now();
-        on.progress?.({ samples: t.samples, of: samples, leftMs: t.samples ? (busy / t.samples) * (samples - t.samples) : null });
+        on.progress?.({ samples: t.samples, of: samples, leftMs: t.samples > 1 ? left() : null, speed: t.speed });
       }
       if (t.samples && on.enough?.()) break;
       if (on.look && t.samples >= next && t.samples < samples) {
@@ -50,7 +55,7 @@ export async function develop(scene: RtScene, width: number, height: number, sam
         next = Math.max(t.samples + 1, Math.min(t.samples * 2, t.samples + samples / 12));
       }
     }
-    on.progress?.({ samples: t.samples, of: samples, leftMs: 0 });
+    on.progress?.({ samples: t.samples, of: samples, leftMs: 0, speed: t.speed });
     return await picture();
   } finally {
     t.dispose();

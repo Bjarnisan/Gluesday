@@ -358,6 +358,11 @@ export class RayTracer {
     this.epoch++;
   }
 
+  /** Pixels times samples per ms, lately. */
+  get speed(): number {
+    return this.rate;
+  }
+
   /** Whether readPixels / present have a whole picture to show. */
   get hasImage(): boolean {
     return this.samples > 0;
@@ -371,7 +376,8 @@ export class RayTracer {
     if (!this.bind || !this.scene || this.lost) return;
     const { width: W, height: H, scene: s, opts: o, epoch } = this;
     const room = Math.max(1, Math.min(maxSamples - this.samples, 64));
-    if (this.row === 0) this.spp = Math.max(1, Math.min(room, Math.floor((this.rate * budgetMs) / (W * H)), this.samples || 1));
+    // (a photo is summed in batches that do not depend on the clock, so that the same card gives the very same bytes)
+    if (this.row === 0) this.spp = Math.max(1, Math.min(room, Math.floor((this.quality === 'photo' ? 3e6 : this.rate * budgetMs) / (W * H)), this.samples || 1));
     const rows = Math.min(H - this.row, Math.max(8, Math.ceil((this.rate * budgetMs) / (W * this.spp) / 8) * 8));
     const buf = new ArrayBuffer(PARAMS_BYTES);
     const f = new Float32Array(buf), u = new Uint32Array(buf);

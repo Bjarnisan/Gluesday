@@ -221,6 +221,28 @@ own face, but still meets a neighbour that touches or dips in slightly. This als
 meshes usually show. A depth of 0.05 mm made contact shadows of thin sheets too wide; 0.015 and 0.004 mm are nearly equal
 (0.31 % and 0.30 % from Mitsuba), and 0.015 tolerates more overlap. No leaks were seen on the demo card.
 
+## Taking a photo (`raytrace/photo/`)
+
+**View > Take a photo…**, or the button under *Send to someone*, *Post online* and *Just the picture* in Save or send. It is a second quality of the same tracer:
+`traceWgsl('photo')`. What only a photo needs is not in the live shader at all, and none of it is loaded before the window opens.
+
+- **Light** (`light.ts`). The lamps of the Light tab keep their side, colour and strength, and become things in a room: a window with
+  panes 0.6 to 1.5 m away, a round shade, a flame. A lamp set very high comes down a little. A white sheet at the middle of the card
+  gets exactly what the Light tab says, so light falls off to one side by itself. The room (the same picture the mirrors see, without
+  the lamps) gives a fifth of the light. It is drawn from by an alias table and weighed against the scattered rays, so there are no fireflies.
+  When the camera balances the white, 30 % of a warm lamp's colour stays: candlelight looks like candlelight.
+- **Camera** (`camera.ts`). Four ready angles. The distance follows from the card, and the camera stands on the side that faces the
+  light. The lens opening follows from how much blur the furthest corner may have (0.07 % of the picture on the first angle).
+  *Only the card* is straight down, cropped to the edges, without blur. The curve is a straight line up to 0.6 and rolls off above.
+- **Table** (`table.ts`, `wood.ts`). The program's own surfaces with relief and shine. Wood keeps its boards, joints and tones, and
+  gets the grain of a sawn log: year rings as tilted cylinders, rows of open vessels.
+- **The job** (`job.ts`) lives outside the window, on an engine of its own (`session.ts`) with a copy of the card. The window can be
+  closed; the photo goes on. *Stop and keep it* ends it early, *Cancel* drops it. If the graphics card fails, the last picture is kept.
+- The same card gives the same bytes: samples are summed in fixed batches.
+- Checks: `photo.test.ts`, `scripts/photo-ui.mjs` (the whole way as a first-time user), `scripts/raytrace-photo.mjs` (one picture).
+
+Not done yet: adaptive sampling, an own closer look for mat, felt, linen and kraft, a hidden-tab measurement, remembering the angle in the card.
+
 ## If we want a Python tracer as well
 
 **Mitsuba, for developers.** `pip install mitsuba numpy pillow` in a separate environment, never in the app's `backend\.venv`. It

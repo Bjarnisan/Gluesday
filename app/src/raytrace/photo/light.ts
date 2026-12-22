@@ -111,6 +111,19 @@ export function placeLamps(rig: RigGpu, mid: V3): Placed {
   return { lamps, suns, key: seen[0] ?? null, white };
 }
 
+/** How much of a lamp's own colour a camera leaves in the picture when it balances the white by itself: candlelight stays warm. */
+const KEPT = 0.3;
+
+/** rgb to multiply the picture with (its brightness stays): 1, 1, 1 when the camera took no colour away. */
+export function keptWarmth(rig: Pick<RigGpu, 'col' | 'emit' | 'classic'>): V3 {
+  if (rig.classic) return [1, 1, 1];
+  const own = [rig.emit[0], rig.emit[1], rig.emit[2]] as V3, seen = [rig.col[0], rig.col[1], rig.col[2]] as V3;
+  const a = luminance(own), b = luminance(seen);
+  if (a < 1e-5 || b < 1e-5) return [1, 1, 1];
+  const t = own.map((x, c) => clamp(((x / a) * b) / Math.max(1e-5, seen[c]), 0.1, 4) ** KEPT) as V3, l = luminance(t);
+  return t.map((x) => x / l) as V3;
+}
+
 /** How far the room is turned so that its window side is where the main lamp is. */
 export const roomYaw = (rig: RigGpu, key: EnvLamp | null): number => (rig.envOn > 0.5 || !key ? rig.envYawRad : Math.atan2(-key.dir[1], key.dir[0]) - (AUTHOR_KEY_AZ * Math.PI) / 180);
 

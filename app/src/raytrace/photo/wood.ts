@@ -60,15 +60,15 @@ void photoWood(vec2 pmm, float pixMm, out vec3 alb, out vec2 grad, out float glo
   float cloud = fbm3(vec2(g.x * 0.006, v * 0.02) + bh.yx * 20.0) - 0.5;
   // ---- vessels
   float soft = clamp(pixMm / 0.24, 0.08, 0.5), e1, e2;
-  float p1 = vessels(vec2(g.x, v), vec2(7.5, 0.30), 3.0 + bh.x * 50.0, 0.06 + 0.62 * spring, soft, e1);
-  float p2 = vessels(vec2(g.x, v + 0.17), vec2(3.4, 0.2), 9.0 + bh.y * 50.0, 0.05 + 0.34 * spring + 0.10 * summer, soft * 1.5, e2);
+  float p1 = vessels(vec2(g.x, v), vec2(6.5, 0.24), 3.0 + bh.x * 50.0, 0.05 + 0.55 * spring, soft, e1);
+  float p2 = vessels(vec2(g.x, v + 0.17), vec2(3.6, 0.17), 9.0 + bh.y * 50.0, 0.05 + 0.34 * spring + 0.10 * summer, soft * 1.5, e2);
   float seeP = 1.0 - smoothstep(0.12, 0.5, pixMm);
   float pores = mix(0.16 + 0.22 * spring, max(p1, 0.7 * p2), seeP);
   // ---- pith rays, seen end on: short, a shade darker, lens shaped
   float ray = smoothstep(0.80, 0.90, vnoise(vec2(g.x * 0.22, v * 2.6) + 31.0)) * (1.0 - smoothstep(0.2, 0.5, pixMm));
   vec3 earlyC = vec3(0.80, 0.675, 0.505), lateC = vec3(0.655, 0.51, 0.355);
-  vec3 c = mix(earlyC, lateC, clamp(0.22 + 0.42 * summer + 0.55 * fine + 0.55 * broad + 0.35 * cloud, 0.0, 1.0));
-  c *= 1.0 - pores * vec3(0.25, 0.31, 0.37);
+  vec3 c = mix(earlyC, lateC, clamp(0.22 + 0.46 * summer + 0.75 * fine + 0.55 * broad + 0.35 * cloud, 0.0, 1.0));
+  c *= 1.0 - pores * vec3(0.24, 0.29, 0.34);
   c *= 1.0 - ray * vec3(0.05, 0.06, 0.07);
   c *= vec3(1.0) + (ph.w - 0.5) * vec3(0.13, 0.16, 0.2) + (bh.w - 0.5) * vec3(0.10, 0.12, 0.14);
   // ---- seams: a dark gap, edges eased
@@ -78,7 +78,7 @@ void photoWood(vec2 pmm, float pixMm, out vec3 alb, out vec2 grad, out float glo
   alb = toLin(c);
   // lacquer lies thin: it sinks into the vessels and swells with the summer wood
   float round_ = smoothstep(0.0, 0.8, pw - py) - smoothstep(0.0, 0.8, py);
-  grad = vec2(0.0, (e1 * 0.10 + e2 * 0.05) * seeP + fine * 0.02 - round_ * 0.12 + broad * 0.012);
+  grad = vec2(0.0, (e1 * 0.05 + e2 * 0.02) * seeP + fine * 0.02 - round_ * 0.12 + broad * 0.012);
   // a table top is never quite flat: the mirror image of a window wavers
   grad += (vnoised(pmm / 47.0).yz * vec2(0.6, 1.0) + vnoised(pmm / 13.0 + 7.0).yz * 0.35) * 0.012;
   gloss = 0.85 * (1.0 - 0.45 * pores) * mix(0.3, 1.0, seam);

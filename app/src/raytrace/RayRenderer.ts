@@ -21,12 +21,12 @@ import { SceneBuilder, type Scene3D } from '../three/scene3d';
 import { FilmReader, type RtFilm } from './films';
 import { fromScene3D, type AdapterOptions } from './fromScene3d';
 import { aim, type PhotoAngle } from './photo/camera';
-import { makeSky, ROOM_SHARE, placeLamps, roomYaw } from './photo/light';
+import { keptWarmth, makeSky, ROOM_SHARE, placeLamps, roomYaw } from './photo/light';
 import { footprint, layTable, paintTable } from './photo/table';
 import { develop, type PhotoHooks } from './photo/take';
 import { environmentDef } from '../render/environmentDefs';
 import { RoomBaker } from './room';
-import { luminance, type RtCamera, type RtScene, type RtTexture } from './scene';
+import { luminance, type RtCamera, type RtScene, type RtTexture, type V3 } from './scene';
 import { RayTracer } from './tracer';
 
 /** Samples per pixel of a settled viewport picture, a kept export and a small preview. */
@@ -354,9 +354,13 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       films = this.paintFilms(scene, input, pxPerMm);
     }
     const rt = fromScene3D(scene, { ...this.adapt(scene, input), view: { x: 0, y: 0, width: w, height: h }, films, ground: { color: [0.5, 0.5, 0.5] } });
+    const warm = keptWarmth(scene.rig);
+    for (const l of lamps.lamps) l.radiance = l.radiance.map((x, c) => x * warm[c]) as V3;
+    for (const l of lamps.suns) l.color = l.color.map((x, c) => x * warm[c]) as V3;
     const room = this.rooms.bare(project, scene.rig, roomYaw(scene.rig, lamps.key), environmentDef('daylight-window')!);
     // (the table as sharp as the picture needs it: a square under the card, one to the edges of the picture, one for what lies beyond)
     const near = 0.5 * Math.max(w, h) + 45, seen = Math.max(near + 20, footprint(camera, [w / 2, h / 2], 900) + 5);
+    for (let i = 0; i < room.data.length; i++) if (i % 4 < 3) room.data[i] *= warm[i % 4];
     layTable(rt, paintTable(this.kit, this.noise, project, [{ half: near, px: 3900 }, { half: seen, px: 3900 }, { half: 1500, px: 1000 }]));
     // (exposure 1 = a white card under the lamps and the room shows as white; the camera gives it a little less, or white paper would have no light and dark)
     const sky = makeSky(room.data, room.size, lamps.white);

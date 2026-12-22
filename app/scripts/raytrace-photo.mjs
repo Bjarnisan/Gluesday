@@ -2,11 +2,12 @@
 /**
  * A photo of the app's card (raytrace/photo), without the dialog: for looking at one change after the other.
  *   node scripts/raytrace-photo.mjs --out <folder> [--angle table] [--w 1000] [--h 1333] [--spp 64] [--name try] [--base http://localhost:5461]
- *        [--query "demo=1"] [--edit "<js changing p, the project>"]
+ *        [--query "demo=1"] [--edit "<js changing p, the project; may await import('/src/...')>"]
  */
 import { chromium } from 'playwright-core';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; };
 const out = arg('out', null);
@@ -25,7 +26,7 @@ try {
     const r = await page.evaluate(async ({ angle, w, h, spp, edit }) => {
       const [{ openStudio }, { ANGLES }] = await Promise.all([import('/src/raytrace/photo/session.ts'), import('/src/raytrace/photo/camera.ts')]);
       const p = structuredClone(window.__engine.getProject());
-      if (edit) new Function('p', edit)(p);
+      if (edit) await new (async () => {}).constructor('p', edit)(p);
       const t0 = performance.now();
       window.__studio?.close();
       const s = (window.__studio = await openStudio(p));
@@ -41,7 +42,7 @@ try {
     }, { angle, w: +arg('w', 900), h: +arg('h', 1200), spp: +arg('spp', 64), edit: arg('edit', '') });
     const file = join(out, `${arg('name', 'try')}-${angle}.png`);
     writeFileSync(file, Buffer.from(r.png, 'base64'));
-    console.log(file, JSON.stringify({ ...r, png: undefined }));
+    console.log(file, JSON.stringify({ ...r, png: createHash('sha1').update(r.png).digest('hex').slice(0, 12) }));
   }
 } finally {
   await browser.close();

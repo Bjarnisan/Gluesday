@@ -1,0 +1,130 @@
+/** The parts of a photo that can be checked without a graphics card: light, camera, table, sizes. */
+import { describe, expect, it } from 'vitest';
+import { presetLighting } from '../../../model/scene';
+import { createProject } from '../../../model/factory';
+import { computeLight } from '../../../render/light';
+import { luminance, type RtCamera, type V3 } from '../../scene';
+import { PARAMS_BYTES, traceWgsl } from '../../shaders';
+import { aim, ANGLES } from '../camera';
+import { aboutTime, guessMs, pictureSize } from '../job';
+import { aliasTable, flatOf, glow, keptWarmth, lowered, makeSky, placeLamps, ROOM_SHARE, SHAPE, SKY_CELLS, skyFlat } from '../light';
+import { footprint } from '../table';
+
+const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+/** Where a point shows in the picture: -1..1 across and down. */
+const seen = (c: RtCamera, p: V3): [number, number] => {
+  const d: V3 = [p[0] - c.eye[0], p[1] - c.eye[1], p[2] - c.eye[2]], f = dot(d, c.forward);
+  return [dot(d, c.right) / f / dot(c.right, c.right), dot(d, c.down) / f / dot(c.down, c.down)];
+};
+const rigOf = (id: string) => {
+  const p = createProject();
+  p.lighting = presetLighting(id);
+  return computeLight(p, { cardThickMm: 0.3 }).rig!;
+};
+
+describe('the camera', () => {
+  for (const [w, h] of [[148, 210], [210, 148], [120, 120], [105, 297]]) for (const a of ANGLES.filter((x) => !x.at)) it(`${a.name} shows all of a ${w} x ${h} card, large`, () => {
+    for (const light of [-1, 1]) {
+      const { width, height } = pictureSize(a, w, h, 1000), c = aim(a, w, h, 0.3, width / height, light);
+      const at = [[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]) => seen(c, [x, y, 0.3])).flat().map(Math.abs);
+      expect(Math.max(...at)).toBeLessThan(1.004);
+      expect(Math.max(...at)).toBeGreaterThan(1 - 2 * a.margin - 0.01);
+      expect(Math.abs(Math.hypot(...c.forward) - 1)).toBeLessThan(1e-9);
+      expect(Math.abs(dot(c.right, c.down))).toBeLessThan(1e-9);
+    }
+  });
+  it('only the card is cropped to its edges and has no blur', () => {
+    const a = ANGLES.find((x) => x.id === 'card')!, { width, height } = pictureSize(a, 148, 210, 3000), c = aim(a, 148, 210, 0.3, width / height);
+    expect(seen(c, [0, 0, 0.3]).map((x) => Math.round(x * 500) / 500)).toEqual([-1, -1]);
+    expect(c.lens!.radius).toBe(0);
+  });
+  it('stands on the side that faces the light', () => {
+    expect(aim(ANGLES[0], 148, 210, 0, 0.75, -1).eye[0]).toBeGreaterThan(74);
+    expect(aim(ANGLES[0], 148, 210, 0, 0.75, 1).eye[0]).toBeLessThan(74);
+  });
+  it('the table reaches the corners of the picture', () => {
+    const c = aim(ANGLES[0], 148, 210, 0.3, 0.75), r = footprint(c, [74, 105], 900);
+    expect(r).toBeGreaterThan(105);
+    expect(r).toBeLessThan(900);
+  });
+});
+
+describe('the lamps', () => {
+  for (const id of ['daylight-window', 'christmas-evening', 'candlelight', 'kitchen-table', 'studio', 'snowy-day', 'cosy-fireside']) it(`${id}: a white sheet shows as much of them as the Light tab says`, () => {
+    const mid: V3 = [74, 105, 0.3], p = placeLamps(rigOf(id), mid);
+    const sum = p.lamps.reduce((s, l) => s + luminance(l.radiance) * flatOf(l, mid), 0) + p.suns.reduce((s, l) => s + luminance(l.color), 0);
+    expect(p.lamps.length + p.suns.length).toBeGreaterThan(0);
+    expect(sum).toBeCloseTo(p.white, 5);
+    for (const l of p.lamps) expect(l.center[2] - Math.abs(l.v[2])).toBeGreaterThan(0); // no lamp reaches into the table
+  });
+  it('light falls off over the card, away from the window', () => {
+    const p = placeLamps(rigOf('daylight-window'), [74, 105, 0.3]), k = p.lamps[0], s = Math.sign(k.center[0] - 74);
+    const near = flatOf(k, [74 + s * 74, 105, 0.3]), far = flatOf(k, [74 - s * 74, 105, 0.3]);
+    expect(near / far).toBeGreaterThan(1.05);
+    expect(near / far).toBeLessThan(2);
+  });
+  it('a high lamp comes down, a low one stays', () => {
+    expect(lowered(20)).toBe(20);
+    expect(lowered(55)).toBeCloseTo(43.1);
+    expect(lowered(90)).toBeLessThan(60);
+  });
+  it('a camera leaves candlelight warm and daylight white', () => {
+    const c = keptWarmth(rigOf('candlelight')), d = keptWarmth(rigOf('daylight-window'));
+    expect(c[0] / c[2]).toBeGreaterThan(1.3);
+    expect(luminance(c)).toBeCloseTo(1);
+    expect(Math.abs(d[0] / d[2] - 1)).toBeLessThan(0.12);
+  });
+  it('window bars are dark, a round shade ends', () => {
+    expect(glow(SHAPE.window, 0, 0.3)).toBeLessThan(0.1);
+    expect(glow(SHAPE.window, 0.5, 0.1)).toBeGreaterThan(0.5);
+    expect(glow(SHAPE.round, 0.9, 0.9)).toBe(0);
+  });
+});
+
+describe('the room as a light', () => {
+  const size = 256, px = new Float32Array(size * size * 4).fill(0.2);
+  for (let y = 40; y < 60; y++) for (let x = 100; x < 120; x++) px.fill(20, (y * size + x) * 4, (y * size + x) * 4 + 3);
+  it('a plain sky of 1 shows as 1 on a white sheet', () => {
+    expect(luminance(skyFlat(new Float32Array(size * size * 4).fill(1), size))).toBeCloseTo(1, 2);
+  });
+  it('gives its share of the light', () => {
+    const s = makeSky(px, size, 0.8);
+    expect(luminance(skyFlat(s.data, size)) / 0.8).toBeCloseTo(ROOM_SHARE / (1 - ROOM_SHARE), 5);
+  });
+  it('the table draws every cell as often as it says', () => {
+    const t = aliasTable(px, size), n = SKY_CELLS ** 2, got = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      got[i] += t[4 * i] / n;
+      got[t[4 * i + 1]] += (1 - t[4 * i]) / n;
+    }
+    let off = 0, sum = 0;
+    for (let i = 0; i < n; i++) {
+      off = Math.max(off, Math.abs(got[i] - t[4 * i + 2]) * n);
+      sum += t[4 * i + 2];
+    }
+    expect(sum).toBeCloseTo(1, 4);
+    expect(off).toBeLessThan(1e-3);
+  });
+});
+
+describe('the rest', () => {
+  it('nothing of a photo is in the shader of the live picture', () => {
+    const live = traceWgsl('live'), photo = traceWgsl('photo');
+    for (const word of ['skyTab', 'glow(', 'P.lens', 'sN.w']) {
+      expect(live).not.toContain(word);
+      expect(photo).toContain(word);
+    }
+    expect(PARAMS_BYTES % 16).toBe(0);
+  });
+  it('says how long in words', () => {
+    expect(aboutTime(3000)).toBe('a few seconds');
+    expect(aboutTime(43000)).toBe('about 40 seconds');
+    expect(aboutTime(300000)).toBe('about 5 minutes');
+    expect(guessMs('good', null)).toBeNull();
+    expect(guessMs('best', 80000)!).toBeGreaterThan(guessMs('good', 80000)!);
+  });
+  it('the picture lies down for a card that does', () => {
+    expect(pictureSize(ANGLES[0], 210, 148, 3000)).toEqual({ width: 3000, height: 2250 });
+    expect(pictureSize(ANGLES[0], 148, 210, 3000)).toEqual({ width: 2250, height: 3000 });
+  });
+});
