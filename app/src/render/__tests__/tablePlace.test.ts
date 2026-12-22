@@ -42,6 +42,6 @@ describe('table placement', () => {
 
   it('the wood has the plank width the seams are kept clear of, and both table passes share the shadow', () => {
     expect(TABLE_FS).toContain(`float pw = ${PLANK_MM.toFixed(1)};`);
-    for (const fs of [TABLE_FS, TABLE_LIT_FS]) expect(fs).toContain('float h = cardLift(pmm);');
+    for (const fs of [TABLE_FS, TABLE_LIT_FS]) expect(fs).toContain('dot(u_lift, exp(-d * d))');
   });
 });

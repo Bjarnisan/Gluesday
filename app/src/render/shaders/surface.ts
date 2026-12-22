@@ -214,10 +214,9 @@ float cardLift(vec2 pmm) {
   vec4 d = vec4(length(t), length(t - vec2(s.x, 0.0)), length(t - vec2(0.0, s.y)), length(t - s)) / 38.0;
   return u_cardH + ${CARD_LIFT_MM.wave.toFixed(2)} * w + dot(u_lift, exp(-d * d));
 }
-float cardShadow(vec2 pmm, vec4 lp, float sl) {
+float cardShadow(vec2 pmm, float h, vec4 lp, float sl) {
   vec3 d = lp.xyz - vec3(pmm, 0.0) * lp.w;
   vec2 dir = d.xy / max(d.z, 0.12 * length(d));
-  float h = cardLift(pmm);
   float pen = 0.12 + h * (0.1077 + 1.538 * sl);
   return 1.0 - smoothstep(-pen, pen, boxSd(pmm + dir * h));
 }`;
@@ -241,8 +240,9 @@ uniform vec4 u_sPar[2];
 ${CARD_SHADOW}
 void main() {
   vec2 p = v_canvas / u_pxPerMm;
-  float a = cardShadow(p, u_sPos[0], u_sPar[0].x) * u_shadowStr;
-  float b = u_nS > 1 ? cardShadow(p, u_sPos[1], u_sPar[1].x) * u_shadowStr : 0.0;
+  float h = cardLift(p);
+  float a = cardShadow(p, h, u_sPos[0], u_sPar[0].x) * u_shadowStr;
+  float b = u_nS > 1 ? cardShadow(p, h, u_sPos[1], u_sPar[1].x) * u_shadowStr : 0.0;
   o = vec4(1.0, 1.0 - a, 1.0 - b, 1.0);
 }`;
 
@@ -281,13 +281,13 @@ void main() {
   Rig rg;
   vec3 lit = shadePaper(alb, N, N, N, P, gloss, rough, 0.0, 0.0, vec3(0.0), 0.0, vec2(0.0), 0.0, rg);
   // card shadows, one per shadow slot (the card is never perfectly flat: it lifts a little)
+  float h = cardLift(pmm);
   vec3 f = vec3(1.0);
   for (int k = 0; k < 2; k++) {
     if (k >= u_nS) break;
-    f -= u_sTint[k] * (cardShadow(pmm, u_sPos[k], u_sPar[k].x) * u_shadowStr);
+    f -= u_sTint[k] * (cardShadow(pmm, h, u_sPos[k], u_sPar[k].x) * u_shadowStr);
   }
   // contact shade: deep where the edge rests on the table, light gets in where it is lifted
-  float h = cardLift(pmm);
   float ao = 1.0 - smoothstep(0.0, 0.7 + 0.5 * h, boxSd(pmm));
   f *= 1.0 - ao * 0.32 / (1.0 + 0.7 * h) * u_shadowStr;
   lit *= f;
