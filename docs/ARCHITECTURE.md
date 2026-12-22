@@ -624,6 +624,15 @@ cut-out kit from the built pieces' printed colour and cut outlines. A copy whose
 page) is rendered by a second engine (`engineFor.ts`). Printing (File > Print, Ctrl+P) opens the same dialog on "Print at
 home"; `ui/menus/printCard.ts` sends the pages to the browser, and `printCard(project)` prints a card with no dialog.
 
+**The card comes alive** (`app/src/alive/`, View > "Card comes alive"): after ten minutes without input (at most once a day,
+a week after "Put everything back", never with reduced motion) the lamp goes out and the pieces walk. `door.ts` is its one
+timer; `install.ts` holds it back (the paper cat's `blocked()`, plus typing, an open menu, 3D paper, Ray traced, a cat on
+the desk) and, while the lamp is out, swallows the key or click that wakes it. `plan.ts` decides where each piece ends up
+from its glue, the maker's skill and the tape rule; the card is **not touched** while the show runs (autosave, save and
+print see the card as it was) and the change is applied as one undo step only when somebody is back. `stage.ts`,
+`rules.ts`, `separate.ts`, `show.ts` and `gl.ts` draw it on a canvas of their own over the desk, loaded on use. It plays
+in the Standard look only.
+
 **Envelope** (`app/src/envelope/`, under "Send to someone"): one self-contained web page the receiver tears open. `art.ts`
 (app side, loaded on use) makes the envelope from real cards of its own (paper, tape, handwriting at the card's skill)
 and the card's finished pictures; `page.ts` puts them into the HTML with a Content-Security-Policy that allows only the
