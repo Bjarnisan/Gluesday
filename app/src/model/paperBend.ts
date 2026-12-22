@@ -30,6 +30,7 @@ export const PAPER_BEND: Readonly<Record<PaperTypeId, BendData>> = {
   cardboard: B(1100, 2.5, 20, 0.8),
   tissue: B(18, 2, 1, 0),
   watercolor: B(300, 2.5, 14, 0),
+  handmade: B(280, 2.5, 14, 0),
   foil: B(100, 4, 3, 0.2),
   glitter: B(300, 4, 18, 0.8),
   vellum: B(95, 5, 8, 0.1),

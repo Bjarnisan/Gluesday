@@ -474,6 +474,11 @@ layer). A worker that fails to start, crashes or cannot read a message makes its
 
 ---
 
+### Handmade paper (`app/src/papermill`)
+
+"New paper" on the desk turns the scraps into a sheet. `Project.sheets` (`{v:1, list}`) keeps only each sheet's recipe (seed, skill, pulp colour, bit colours, place on the desk); `maps.ts` makes colour and height (200 mm square, 8 px/mm) from it, the same every time. A piece uses a sheet through `look.paper {type:'handmade', sheetId}`; `resolveLook` attaches the recipe, and `build/rasterize.ts` lays colour and lumps on the piece, in the piece workers too. A card of a sheet gets its picture from `cardSheetImage` as the background image of the render. `warm.worker.ts` draws the maps ahead, so laying a sheet on the card does not stall. `handmade` is deliberately not in `PAPER_TYPES`: it exists only as a sheet the user made.
+
+---
 ## 7. Rendering
 
 ### 7.0 Render modes
