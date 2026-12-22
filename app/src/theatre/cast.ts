@@ -86,6 +86,8 @@ const shared = (a: Set<number>, b: Set<number>): number => {
   return n;
 };
 
+const middle = (b: Unit['box']): number => (Math.floor((b.y0 + b.y1) / 2) + 2000) * 8000 + Math.floor((b.x0 + b.x1) / 2) + 2000;
+
 const bare = (name: string): string => name.replace(/^Group \d+\s*/, '').trim();
 
 export interface Read {
@@ -114,7 +116,8 @@ export function readCast(items: readonly Item[], W: number, H: number): Read {
       let stuck = false;
       if (b.it.kind === 'tape') stuck = share >= 0.25;
       else if (b.it.kind === 'glitter') stuck = share >= 0.5;
-      else if (b.it.kind === 'craft') stuck = share >= 0.5 && b.it.craft !== 'yarn';
+      // (eyes glued on askew still belong to the face they are on)
+      else if (b.it.kind === 'craft') stuck = b.it.craft !== 'yarn' && (share >= 0.3 || (b.it.craft === 'eyes' && a.cells.has(middle(b.box))));
       else if (b.it.kind === 'text') stuck = !!b.it.written && share >= 0.85 && small;
       // (somebody standing in front of a house is not glued to it)
       else stuck = share >= 0.75 && b.cells.size < 0.5 * a.cells.size && !WORDS[0][1].test(b.it.name) && !(sort === 'sky' && a.it.kind !== 'craft');

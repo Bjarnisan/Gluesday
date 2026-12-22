@@ -13,7 +13,7 @@ import { styleDefaultOf } from '../model/pieceDefaults';
 import type { CastRole, ShowChoice } from '../model/show';
 import type { Layer, Project } from '../model/types';
 import { mat3Apply } from '../render/glkit';
-import { readCast, suggest, type Item, type Ring, type Unit } from './cast';
+import { cells, readCast, suggest, type Item, type Ring, type Unit } from './cast';
 import { hashText, type Role, type Thing } from './play';
 
 export interface Picture {
@@ -132,7 +132,7 @@ export async function readCard(project: Project, signal?: AbortSignal): Promise<
       stop();
       off.engine.setProject({ ...plain, layers: list, groups: undefined });
       await off.engine.whenIdle();
-      return createImageBitmap(await off.engine.exportPng(scale));
+      return off.engine.exportBitmap(scale);
     };
     off.engine.setProject(plain);
     await off.engine.whenIdle();
@@ -180,6 +180,14 @@ export async function readCard(project: Project, signal?: AbortSignal): Promise<
     const read = readCast(items, W, H);
 
     const emptyBitmap = await render([]);
+    const full = await render(layers);
+    const covered = items.map((i) => cells(i.rings));
+    /** Does anything else lie over (or in) the unit? If not, it can be cut out of the one picture of the whole card. */
+    const hidden = (ids: string[]): boolean => {
+      const mine = items.map((i, n) => (ids.includes(i.layerId) ? n : -1)).filter((n) => n >= 0);
+      const low = Math.min(...mine);
+      return items.some((i, n) => n > low && !ids.includes(i.layerId) && mine.some((m) => [...covered[n]].some((c) => covered[m].has(c))));
+    };
     const k = emptyBitmap.width / W;
     const empty = canvasOf(emptyBitmap.width, emptyBitmap.height);
     const eg = empty.getContext('2d', { willReadFrequently: true })!;
@@ -190,7 +198,7 @@ export async function readCard(project: Project, signal?: AbortSignal): Promise<
     const inUnit = new Set(read.units.flatMap((u) => u.layerIds));
     for (const unit of read.units) {
       const list = layers.filter((l) => unit.layerIds.includes(l.id));
-      const shot = await render(list);
+      const shot = hidden(unit.layerIds) ? await render(list) : full;
       const rings = items.filter((i) => unit.layerIds.includes(i.layerId));
       const pic = cutOut(shot, k, unit.box, (g) => {
         for (const item of rings) {
@@ -242,7 +250,7 @@ export async function readCard(project: Project, signal?: AbortSignal): Promise<
       }
     }
 
-    const wallBitmap = await render(layers.filter((l) => !inUnit.has(l.id)));
+    const wallBitmap = inUnit.size ? await render(layers.filter((l) => !inUnit.has(l.id))) : full;
     const wall = canvasOf(wallBitmap.width, wallBitmap.height);
     wall.getContext('2d')!.drawImage(wallBitmap, 0, 0);
 

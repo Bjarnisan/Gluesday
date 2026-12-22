@@ -86,6 +86,8 @@ export interface Play {
   dark?: { i: number; t0: number; t1: number };
   /** 0 graceful .. 1 hopeless. */
   clumsy: number;
+  /** When the trouble and each mishap begin (seconds). */
+  marks: Partial<Record<Trouble | Mishap, number>>;
 }
 
 export const TROUBLES = ['star', 'wind', 'bump', 'runaway', 'blizzard', 'jump', 'sneeze', 'hide', 'sleepy', 'rain', 'parcel', 'lifted', 'tickle', 'chase'] as const;
@@ -230,6 +232,7 @@ export function writePlay(things: readonly Thing[], skill: number, seed = cardSe
   const has = (m: Mishap): boolean => mishaps.includes(m);
   const young = clumsy > 0.6;
   let dark: Play['dark'];
+  const marks: Play['marks'] = {};
   /** A paper glove reaches in from a wing to (x, y), does something, and leaves. */
   const glove = (from: 1 | -1, x: number, y: number, z: number, t0: number, t1: number): void => {
     const id = extra('glove', 92, 40, from * 262, { y, z, yaw: from > 0 ? 0 : PI }, 'glove', t0, t1 + 0.45);
@@ -243,12 +246,15 @@ export function writePlay(things: readonly Thing[], skill: number, seed = cardSe
   if (has('sticks')) {
     curtain.push({ t: 1.2, v: 0.34 }, { t: 1.45, v: 0.27 }, { t: 1.7, v: 0.36 }, { t: 1.95, v: 0.28 }, { t: 2.2, v: 0.38 }, { t: 2.45, v: 0.32 }, { t: 2.75, v: 1.04 }, { t: 3.05, v: 1 });
     late = 0.9;
+    marks.sticks = 1.2;
     lines.push('The curtain sticks. Somebody tugs.');
   } else curtain.push({ t: 2, v: 1 });
 
   // --- the entrance ---
   if (hero) {
     const t0 = 1.4 + late;
+    if (has('upside')) marks.upside = t0;
+    if (has('overshoot')) marks.overshoot = t0 + 1.2;
     if (has('upside')) {
       tracks.get(hero.id)!.keys[0].roll = PI;
       at(hero.id).roll = PI;
@@ -289,6 +295,7 @@ export function writePlay(things: readonly Thing[], skill: number, seed = cardSe
 
   if (hero && has('back')) {
     const who = friend ?? hero;
+    marks.back = t;
     move(who.id, t - 0.1, t + 0.2, { yaw: PI });
     move(who.id, t + 0.9, t + 1.05, { y: 14 });
     move(who.id, t + 1.05, t + 1.35, { y: 0, yaw: 0 });
@@ -299,6 +306,7 @@ export function writePlay(things: readonly Thing[], skill: number, seed = cardSe
   // --- the trouble ---
   const H = hero!;
   const nearTo = (x: number, gap: number): number => stageX(x + (at(H.id).x > x ? gap : -gap));
+  if (trouble !== 'none') marks[trouble] = t;
   const hop = (id: string, when: number, high = 22): void => {
     move(id, when, when + 0.17, { y: high });
     move(id, when + 0.17, when + 0.38, { y: 0 });
@@ -516,6 +524,7 @@ export function writePlay(things: readonly Thing[], skill: number, seed = cardSe
 
   // --- the stagehand ---
   if (has('tips') && hero) {
+    marks.tips = t;
     move(H.id, t, t + 0.55, { roll: enter * 1.45 }, { snap: true });
     glove(enter, clamp(at(H.id).x + enter * (H.h * 0.35 + 20), -150, 150), 34, -26, t + 0.55, t + 1.55);
     move(H.id, t + 1.1, t + 1.65, { roll: 0 });
@@ -523,6 +532,7 @@ export function writePlay(things: readonly Thing[], skill: number, seed = cardSe
     t += 2.1;
   }
   if (has('treeFalls')) {
+    marks.treeFalls = t;
     const s = scenery[Math.floor(chance() * scenery.length)];
     move(s.id, t, t + 0.65, { pitch: -1.5 }, { snap: true });
     move(s.id, t + 1.1, t + 1.8, { pitch: -0.25 });
@@ -532,6 +542,7 @@ export function writePlay(things: readonly Thing[], skill: number, seed = cardSe
     t += 2.5;
   }
   if (has('wander')) {
+    marks.wander = t;
     const s = [...scenery, ...sky][Math.floor(chance() * (scenery.length + sky.length))];
     const p = at(s.id);
     const from: 1 | -1 = p.x >= 0 ? 1 : -1;
@@ -545,6 +556,7 @@ export function writePlay(things: readonly Thing[], skill: number, seed = cardSe
     t += 2.0;
   }
   if (has('dangle')) {
+    marks.dangle = t;
     const s = sky[Math.floor(chance() * sky.length)];
     const p = { ...at(s.id) };
     move(s.id, t, t + 0.45, { y: p.y - 70, roll: p.roll + 1.3 }, { snap: true });
@@ -554,6 +566,7 @@ export function writePlay(things: readonly Thing[], skill: number, seed = cardSe
     t += 2.1;
   }
   if (has('candle')) {
+    marks.candle = t;
     const i = enter > 0 ? 3 : 1;
     dark = { i, t0: t, t1: t + 1.8 };
     const x = [-118, -59, 0, 59, 118][i];
@@ -578,6 +591,7 @@ export function writePlay(things: readonly Thing[], skill: number, seed = cardSe
       const x = bowers.length > 1 ? (i === 0 ? enter : -enter) * 68 : 0;
       move(b.id, t + i * 0.1, t + 0.95, { x, z: -36 - i * 4, y: 0, yaw: 0, roll: 0, pitch: 0 }, { walk: true });
       const flat = has('faceplant') && i === 0;
+      if (flat) marks.faceplant = t + 0.9;
       move(b.id, t + 1.05 + i * 0.08, t + 1.5 + i * 0.08, { pitch: flat ? 1.5 : 0.85 }, { snap: flat });
       move(b.id, t + 2.0 + i * 0.08, t + 2.45 + i * 0.08, { pitch: 0 });
     });
@@ -590,6 +604,7 @@ export function writePlay(things: readonly Thing[], skill: number, seed = cardSe
   let curtainDrops: number | undefined;
   if (has('caught') && hero) {
     // the hero steps forward as the curtain closes, is caught outside it and hurries back in
+    marks.caught = t;
     move(H.id, t - 0.1, t + 0.6, { x: 0, z: 0 }, { walk: true });
     curtain.push({ t: t + 1.1, v: 0 }, { t: t + 1.7, v: 0 }, { t: t + 2.05, v: 0.32 }, { t: t + 2.6, v: 0 });
     hop(H.id, t + 1.3, 24);
@@ -602,6 +617,7 @@ export function writePlay(things: readonly Thing[], skill: number, seed = cardSe
   }
   if (has('slips')) {
     curtainDrops = t + 0.1;
+    marks.slips = t;
     lines.push('Half the curtain slips off its string.');
     t += 0.6;
   }
@@ -626,6 +642,9 @@ export function writePlay(things: readonly Thing[], skill: number, seed = cardSe
   if (order.length) {
     lines.push('The greeting comes down.');
     let fix = t + order.length * each + 1.6;
+    if (has('swapped')) marks.swapped = fix - 1;
+    if (has('flipped')) marks.flipped = fix - 1;
+    if (has('snap')) marks.snap = fix - 0.5;
     if (has('swapped') && victim && other) {
       move(victim.id, fix, fix + 0.7, { x: victim.x, y: victim.y + 26, z: 16 });
       move(other.id, fix, fix + 0.7, { x: other.x, y: other.y - 26 });
@@ -654,7 +673,7 @@ export function writePlay(things: readonly Thing[], skill: number, seed = cardSe
   lines.push('Applause.');
   const duration = Math.round((t + 2.0) * 4) / 4;
 
-  return { seed, lines, trouble, mishaps, duration, curtain, curtainDrops, tracks: [...tracks.values()], extras, effects, confettiAt, snow, dark, clumsy };
+  return { seed, lines, trouble, mishaps, duration, curtain, curtainDrops, tracks: [...tracks.values()], extras, effects, confettiAt, snow, dark, clumsy, marks };
 }
 
 const smooth = (x: number): number => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
