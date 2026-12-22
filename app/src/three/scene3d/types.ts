@@ -67,6 +67,8 @@ export interface SheetMaterial {
   faceColor: RGB3;
   coreColor: RGB3;
   backColor: RGB3;
+  /** A piece of coloured paper, not a print: the cut shows the same colour. */
+  ownColour?: boolean;
   /**
    * Printed face: the raster the uv points into, RGBA8, sRGB, NOT premultiplied. ALPHA IS NOT OPACITY: 255 inside the printed
    * subject, 0 in the unprinted margin (rgb there = paper colour). null = use faceColor. Valid a little beyond the outline.
@@ -85,6 +87,10 @@ export interface SheetMaterial {
   /** Cut tool: 'torn' edges are thinned towards the outline in the geometry and show the core across `tornBandMm`. */
   cut: CutToolId | 'clean';
   tornBandMm: number;
+  /** 0..1: how far a dull knife or punch pushed the top face down along the cut (cut/scale.ts bladeLip). Absent = not at all. */
+  lip?: number;
+  /** The template line a child drew and did not quite cut along (render/imperfections.ts): a wandering line beside the cut. */
+  trace?: { widthMm: number; wanderMm: number; bias: number; marker: boolean } | null;
   /** 0 opaque .. 1: light that passes through (tissue, vellum, clear tape). */
   translucency: number;
   /** 0 matte .. 1 mirror coating; metallic 0..1. */

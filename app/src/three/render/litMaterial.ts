@@ -87,7 +87,7 @@ gdShare = mix(1.0, gdShare, (1.0 - metalnessFactor) * smoothstep(0.15, 0.4, mate
 material.specularColor *= gdShare;
 material.specularColorBlended *= gdShare;
 material.specularF90 *= gdShare;
-material.diffuseContribution = max(material.diffuseContribution - min(1.0, gdLeast / 3.0) * gdOff, vec3(0.0));
+material.diffuseContribution = max(material.diffuseContribution - min(1.0, gdLeast / 2.2) * gdOff, vec3(0.0));
 vec3 gdAll = vec3(0.0), gdKeep = vec3(0.0); // light on a flat sheet in the open; what bounces into full shadow
 {
   vec2 gdo = gdW.xy - gdOcc.xy;

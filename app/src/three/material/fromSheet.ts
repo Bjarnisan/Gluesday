@@ -1,5 +1,5 @@
 /** scene3d sheet -> its three paper materials, with the textures they need. Not for kind 'tape'. */
-import { Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RedFormat, RGBAFormat, SRGBColorSpace, Texture, UnsignedByteType } from 'three';
+import { Color, DataTexture, FloatType, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RedFormat, RGBAFormat, SRGBColorSpace, Texture, UnsignedByteType } from 'three';
 import { resolvePrintMode } from '../../render/Renderer';
 import type { Sheet3D, SheetMaterial } from '../scene3d/types';
 import { createPaperMaterials, type PaperMaterials } from './index';
@@ -64,9 +64,16 @@ export function paperMaterialsForSheet(s: Sheet3D, o: { envDiffuse?: boolean; wr
     albedo.repeat.set(...m.picture.scale);
   }
   if (albedo) own.push(albedo);
-  const crease = m.fields ? creaseBytes(m.fields) : null;
+  // (the exact distance to the cut is only wanted by what happens along it; other pieces send their creases, if any, in a quarter of the bytes)
+  const raw = !!m.fields && (!!m.lip || !!m.trace || m.tornBandMm > 0);
+  const crease = m.fields && !raw ? creaseBytes(m.fields) : null;
   let fields: Texture | null = null;
-  if (crease && m.fields) {
+  if (raw && m.fields) {
+    fields = mipped(new DataTexture(m.fields.data as Float32Array<ArrayBuffer>, m.fields.width, m.fields.height, RGBAFormat, FloatType), false);
+    // (half floats on the card: those can be filtered everywhere)
+    fields.internalFormat = 'RGBA16F';
+    own.push(fields);
+  } else if (crease && m.fields) {
     fields = mipped(new DataTexture(crease, m.fields.width, m.fields.height, RedFormat, UnsignedByteType), false);
     fields.unpackAlignment = 1;
     own.push(fields);
@@ -82,6 +89,7 @@ export function paperMaterialsForSheet(s: Sheet3D, o: { envDiffuse?: boolean; wr
     sheetColor: linear(m.faceColor),
     coreColor: own1 ?? linear(m.coreColor),
     backColor: own1 ?? linear(m.backColor),
+    dyed: m.paper.dyedThrough || m.ownColour,
     albedo,
     print,
     lpi: o.lpi ?? (look?.halftoneLpi || undefined),
@@ -90,6 +98,9 @@ export function paperMaterialsForSheet(s: Sheet3D, o: { envDiffuse?: boolean; wr
     fields,
     thicknessMm: m.thicknessMm,
     tornBandMm: m.tornBandMm,
+    lip: m.lip,
+    trace: m.trace,
+    rawMm: raw ? m.mmPerTexel : undefined,
     envDiffuse: o.envDiffuse,
   });
   const free = mats.dispose;
