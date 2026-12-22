@@ -9949,7 +9949,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Evidence: build plan (design notes, not in repo) D23.
 - Note: Checked by compile ledger each wave.
 
-**NFR- · Opening, saving and sending cards is safe and private** — *In progress* (owner: team/safe-server, team/safe-files) · user
+**NFR-152 · Opening, saving and sending cards is safe and private** — *In progress* (owner: team/safe-server, team/safe-files) · user
 
 - A card file from somebody else cannot call outside addresses or fill the memory; other websites cannot use the local server; photos lose their camera data; a card given to others holds only what the card shows.
 - Deduced: the owner's own saved card keeps its history and photos; the pages people send stay clean; what cannot be fixed is said plainly.
@@ -11002,4 +11002,4 @@ Carried by: docs/BACKLOG.md (an investigation first; rows follow if the owner sa
 
 > Fix så the findings
 
-Carried by: NFR-.
+Carried by: NFR-152.
