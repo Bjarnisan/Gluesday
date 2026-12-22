@@ -7,6 +7,7 @@ import { CHANNELS, SCALE, decodeSpill, emptySpill, encodeSpill, sampleSpill, typ
 import { layerScaleXY } from '../engine/layerGeometry';
 import { pxPerMm } from '../model/units';
 import { useStore } from '../state/store';
+import { letGo } from '../state/letGo';
 import type { Project, Transform } from '../model/types';
 import type { Marks } from './sim';
 import { onSurface, type Sheet } from './wick';
@@ -173,5 +174,7 @@ export function stained(card: Card, marks: Marks, moved: readonly Moved[]): ((dr
 
 export function keep(card: Card, marks: Marks, moved: readonly Moved[], label: string): void {
   const change = stained(card, marks, moved);
-  if (change) useStore.getState().updateProject(change, { label });
+  if (!change) return;
+  // (wet glue let go: nobody peeled these pieces off, so a slid one leaves no torn mark behind it)
+  letGo({}, () => useStore.getState().updateProject(change, { label }));
 }

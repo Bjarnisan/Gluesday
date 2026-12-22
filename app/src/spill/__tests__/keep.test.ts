@@ -5,6 +5,10 @@ import { foldCard, switchPage } from '../../model/pages';
 import { packProject, unpackProject } from '../../project/zip';
 import { spillPieces } from '../../build/spillPiece';
 import { spillRelief } from '../relief';
+import { keep } from '../keep';
+import { useStore } from '../../state/store';
+import type { Card } from '../card';
+import type { Marks } from '../sim';
 import type { BuiltPiece } from '../../build/types';
 
 function map(value = 80) {
@@ -68,5 +72,20 @@ describe('the stain as part of the card', () => {
     expect(up).toBeGreaterThan(0.1);
     expect(down).toBeLessThan(-0.1);
     expect(spillRelief(p)).toBe(r);
+  });
+
+  it('slides a piece the glue let go of without leaving a torn mark, as a hand would', () => {
+    const p = createProject();
+    const l = createShapeLayer(p, 'heart', '#c4202b');
+    p.layers.push(l);
+    useStore.getState().setProject(p, { resetHistory: true });
+    const n = 100;
+    const f = () => new Float32Array(n);
+    const card = { project: p, ground: { w: 10, h: 10, cell: 20, x0: 0, y0: 0 }, pieces: [{ id: l.id, cx: 50, cy: 70 }], owners: [{ id: l.id, takes: false, box: [0, 0, 1, 1] }], owner: new Uint16Array(4), ownerW: 2, ownerH: 2, fine: 0.01 } as unknown as Card;
+    const marks: Marks = { s: f(), film: f(), stain: f().fill(1), tide: f(), wetMax: f().fill(1), dye: new Float32Array(3 * n), pill: f() };
+    keep(card, marks, [{ id: l.id, dx: 3, dy: 2, rot: 0.02 }], 'Spill cocoa');
+    const after = useStore.getState().project;
+    expect(after.layers[0].transform.x).not.toBe(l.transform.x);
+    expect(after.peels ?? []).toEqual([]);
   });
 });
