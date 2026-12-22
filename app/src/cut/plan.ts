@@ -121,7 +121,9 @@ export function scissorsPlanParams(ladder: number, r: number, physics: number, f
   if (letters) slack = Math.min(slack, Math.max(0.25, 0.12 * featureMm));
   // Below about ladder .4 a child's letters get hard to read, and unevenly so (each letter its own draw): openings
   // skipped or bridged with one straight cut, corners lopped off, blob-like outlines, a snip into a stroke.
-  const kid = letters && textLetter ? clamp01((0.4 - ladder) / 0.4) : 0;
+  const small = letters && textLetter ? clamp01((0.4 - ladder) / 0.4) : 0;
+  // (every Daycare letter is at risk; at Kindergarten only about one in ten)
+  const kid = hashU01(hash32(seed, 0x1e7a), 1) < Math.pow(small, 2.3) ? small : 0;
   const u = hashU01(hash32(seed, 0x1e77), 1);
   const letterSkip = kid * kid * (0.1 + 0.7 * u);
   const letterMess = kid * kid * (0.15 + 0.7 * u);

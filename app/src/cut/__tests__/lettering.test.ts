@@ -169,7 +169,7 @@ describe("a small child's lettering is hard to read, unevenly", () => {
       const daycare = (await lostShare(size, 0)).share, kinder = (await lostShare(size, 0.25)).share;
       expect(daycare).toBeGreaterThan(0.15);
       expect(daycare).toBeLessThan(0.8);
-      expect(kinder).toBeLessThan(0.3);
+      expect(kinder).toBeLessThan(0.125);
       expect(kinder).toBeLessThan(daycare);
     });
 });
