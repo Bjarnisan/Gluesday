@@ -58,7 +58,7 @@ export const CLEAR: Record<ClearId, ClearMatter> = {
   'ink-wax': { kind: 'wax', ior: 1.45, eat: [0, 0, 0], milk: 0, rough: 0.2, touch: 0, relief: 1, spread: 0, thick: 0.02, crepe: 0 },
   /** Poured glitter (thick: how wide a flake is), and flakes in clear glue. */
   glitter: { kind: 'chips', ior: 1, eat: [0, 0, 0], milk: 0, rough: 0, touch: 0, relief: 0, spread: 0, thick: 0.36, crepe: 0 },
-  'glue-glitter': { kind: 'gel', ior: 1.47, eat: [0.05, 0.05, 0.05], milk: 0.05, rough: 0.05, touch: 1, relief: 0, spread: 0, thick: 0, crepe: 0 },
+  'glue-glitter': { kind: 'gel', ior: 1.47, eat: [0.05, 0.05, 0.05], milk: 1, rough: 0.05, touch: 1, relief: 0, spread: 0, thick: 0, crepe: 0 },
 };
 const isClear = (m: MatterId): m is ClearId => m in CLEAR;
 /** Of a layer of tape. Duct and electrical tape: only their surface is known. */

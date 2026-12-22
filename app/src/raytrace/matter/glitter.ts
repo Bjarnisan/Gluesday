@@ -16,24 +16,27 @@ fn chipAt(mm: vec2f, size: f32, seed: f32, layers: i32, fill: f32, lean: f32, pi
     for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) {
       let o = id + vec2f(f32(i), f32(j)); let h = hash4(o + seed * vec2f(91.0, 173.0) + 13.0 * f32(l));
       if (h.w <= top) { continue; }
-      let v = g - o - h.xy; let a = h.z * 1.0472; let r = abs(vec2f(cos(a) * v.x + sin(a) * v.y, cos(a) * v.y - sin(a) * v.x));
+      let k = hash4(o * 1.7 + 5.3 + seed * 41.0 + 7.0 * f32(l)); let z = min(1.2, lean * 0.7071 * sqrt(-2.0 * log(1.0 - 0.999 * k.x))); let t = 2.0 * PI * k.y; let to = vec2f(cos(t), sin(t));
+      // (a chip that leans looks narrow that way)
+      let v0 = g - o - h.xy; let v = v0 + M * to * dot(v0 * M, to) * (sqrt(1.0 + z * z) - 1.0); let a = h.z * 1.0472; let r = abs(vec2f(cos(a) * v.x + sin(a) * v.y, cos(a) * v.y - sin(a) * v.x));
       if (max(r.y, 0.866 * r.x + 0.5 * r.y) > 0.5) { continue; }
-      let k = hash4(o * 1.7 + 5.3 + seed * 41.0 + 7.0 * f32(l)); var there = fill; let mid = mm - (v * M) * size;
+      var there = fill; let mid = mm - (v0 * M) * size;
       if (pic != NONE) {
         let P0 = &scn.mats[pic]; let at = q + perMm * (mid - mm);
         if (any(at < vec2f(0.0)) || any(at > vec2f(1.0))) { continue; }
         there = min(1.0, 1.5 * textureSampleLevel(atlas, samp, (*P0).uv.xy + at * (*P0).uv.zw, (*P0).layer, 0.0).a);
       }
       if (k.z >= there) { continue; }
-      top = h.w; let z = lean * 0.7071 * sqrt(-2.0 * log(1.0 - 0.999 * k.x)); let t = 2.0 * PI * k.y;
-      best = Chip(true, z * vec2f(cos(t), sin(t)) + CHIP_BOW * (k.w - 0.3) * 2.0 * (v * M), mid, f32(l));
+      top = h.w; best = Chip(true, z * to + CHIP_BOW * (k.w - 0.3) * 2.0 * (v * M), mid, f32(l));
     } }
     if (best.on) { return best; }
   }
   return Chip(false, vec2f(0.0), vec2f(0.0), f32(layers));
 }
+/** In a heap much of what a chip mirrors is the next chip, and that one's light in turn: this share comes back from all sides, in their colour. */
+const CHIP_GLOW = 0.4;
 /** What a chip of this colour mirrors: the metal through its dye, and the bare plastic over it. Deep in the heap it gets less light. */
-fn chipMirrors(dye: vec3f, c: f32, deep: f32) -> vec3f { let skin = schlick(vec3f(0.04), c).x; return (skin + (1.0 - skin) * (1.0 - skin) * schlick(min(dye, vec3f(0.92)), c)) * pow(0.62, deep); }
+fn chipMirrors(dye: vec3f, c: f32, deep: f32) -> vec3f { let skin = schlick(vec3f(0.04), c).x; return (skin + (1.0 - skin) * (1.0 - skin) * schlick(min(dye, vec3f(0.92)), c)) * pow(0.72, deep); }
 /** How far one mm on the card is in the uv of a triangle (its two columns). */
 fn uvPerMm(i: u32) -> mat2x2f {
   let T = tris[i]; let A = attrs[i]; let det = T.e1.x * T.e2.y - T.e2.x * T.e1.y; if (abs(det) < 1e-9) { return mat2x2f(0.0, 0.0, 0.0, 0.0); }
