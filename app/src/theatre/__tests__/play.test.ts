@@ -1,36 +1,91 @@
 import { describe, expect, it } from 'vitest';
-import { poseAt, writePlay, type Thing } from '../play';
+import { motionTable } from '../motion';
+import { MISHAPS, TROUBLES, poseAt, writePlay, type Force, type Mishap, type Thing } from '../play';
+import { normalizeShow } from '../../model/show';
 
-const thing = (id: string, role: Thing['role'], name: string, x = 0, y = 0): Thing => ({ id, role, name, x, y, w: 60, h: 80 });
-const a: Thing[] = [thing('t', 'tree', 'Christmas tree', -20), thing('b', 'prop', 'Bauble', 60), thing('s', 'sky', 'Gold star', 70, 160), thing('l', 'letter', 'M', 0, 60)];
-const b: Thing[] = [thing('d', 'figure', 'Dog', 10), thing('r', 'figure', 'Rabbit', -60), thing('h', 'house', 'House', 50), thing('l', 'letter', 'W', 0, 60)];
+const thing = (id: string, role: Thing['role'], name: string, x = 0, y = 0, w = 60, h = 80): Thing => ({ id, role, name, x, y, w, h });
+const letters = [...'MERRY'].map((c, i) => thing(`l${i}`, 'letter', 'letter', -80 + i * 40, 90, 34, 40));
+const full: Thing[] = [thing('d', 'figure', 'Dog', 10, 0, 70, 120), thing('r', 'figure', 'Rabbit', -60), thing('t', 'tree', 'Christmas tree', 80, 0, 80, 130), thing('s', 'sky', 'Gold star', 70, 160, 40, 40), ...letters];
+const poor: Record<string, Thing[]> = {
+  'no figure': [thing('t', 'tree', 'Tree', -40), thing('s', 'sky', 'Moon', 60, 150), ...letters],
+  'no text': [thing('d', 'figure', 'Dog', 10), thing('t', 'tree', 'Tree', -40)],
+  'one figure only': [thing('d', 'figure', 'Dog')],
+  'one tree only': [thing('t', 'tree', 'Tree')],
+  'words only': letters,
+  nothing: [],
+};
+
+const finite = (things: Thing[], skill: number, force: Force = {}) => {
+  const p = writePlay(things, skill, undefined, force);
+  for (const tr of p.tracks) {
+    for (let i = 1; i < tr.keys.length; i++) expect(tr.keys[i].t).toBeGreaterThan(tr.keys[i - 1].t);
+    for (let t = 0; t <= p.duration; t += 0.25) for (const v of Object.values(poseAt(tr, t, p.clumsy))) expect(Number.isFinite(v)).toBe(true);
+  }
+  return p;
+};
 
 describe('the little play', () => {
   it('is the same for the same card', () => {
-    expect(writePlay(a, 0.5)).toEqual(writePlay(structuredClone(a), 0.5));
+    expect(writePlay(full, 0)).toEqual(writePlay(structuredClone(full), 0));
   });
-  it('differs between cards', () => {
-    expect(writePlay(a, 0.5).lines).not.toEqual(writePlay(b, 0.5).lines);
+  it('has at least ten troubles and ten mishaps, and each can be played', () => {
+    expect(TROUBLES.length).toBeGreaterThanOrEqual(10);
+    expect(MISHAPS.length).toBeGreaterThanOrEqual(10);
+    for (const trouble of TROUBLES) expect(finite(full, 0.5, { trouble, mishaps: [] }).trouble).toBe(trouble);
+    for (const m of MISHAPS) expect(finite(full, 0, { trouble: 'jump', mishaps: [m] }).mishaps).toEqual([m]);
   });
-  it('keeps the story at every skill; only the stagehand changes', () => {
-    const young = writePlay(a, 0), master = writePlay(a, 0.8), god = writePlay(a, 1);
-    expect(young.trouble).toBe(master.trouble);
-    expect(young.mistakes).toContain('curtain sticks');
-    expect(young.mistakes).toContain('a thread snaps');
-    expect(young.mistakes).toContain('a tree falls over');
-    expect(master.mistakes).toEqual([]);
-    expect(god.mistakes).toEqual([]);
+  it('gives Daycare two or three mishaps, not the same for every card, and Master and God-like none', () => {
+    const seen = new Set<Mishap>(), counts = new Set<number>(), sets = new Set<string>();
+    for (let seed = 1; seed < 120; seed++) {
+      const p = writePlay(full, 0, seed);
+      counts.add(p.mishaps.length);
+      p.mishaps.forEach((m) => seen.add(m));
+      sets.add([...p.mishaps].sort().join());
+      expect(writePlay(full, 0.75, seed).mishaps).toEqual([]);
+      expect(writePlay(full, 1, seed).mishaps).toEqual([]);
+    }
+    expect([...counts].sort()).toEqual([2, 3]);
+    expect(seen.size).toBe(MISHAPS.length);
+    expect(sets.size).toBeGreaterThan(30);
   });
-  it('has keys in time order and finite poses', () => {
-    for (const skill of [0, 0.5, 1]) {
-      const p = writePlay(b, skill);
-      for (const tr of p.tracks) {
-        for (let i = 1; i < tr.keys.length; i++) expect(tr.keys[i].t).toBeGreaterThan(tr.keys[i - 1].t);
-        for (let t = 0; t <= p.duration; t += 0.25) for (const v of Object.values(poseAt(tr, t, p.clumsy))) expect(Number.isNaN(v)).toBe(false);
+  it('ends with the curtain shut and the greeting in front of it', () => {
+    for (const skill of [0, 1]) {
+      const p = finite(full, skill);
+      expect(p.curtain.at(-1)!.v).toBe(0);
+      for (const l of letters) {
+        const end = poseAt(p.tracks.find((t) => t.id === l.id)!, p.duration, p.clumsy);
+        expect(end.z).toBeGreaterThan(0);
+        expect(end.y).toBeLessThan(190);
       }
     }
   });
-  it('can play an empty-handed card', () => {
-    expect(writePlay([thing('l', 'letter', 'A', 0, 60)], 0).tracks.length).toBe(1);
+  it('plays a poor card, and a shorter show', () => {
+    for (const [name, things] of Object.entries(poor))
+      for (const skill of [0, 0.5, 1]) {
+        const p = finite(things, skill);
+        expect(p.duration, name).toBeLessThan(writePlay(full, skill).duration + 2);
+      }
+    expect(writePlay(poor['words only'], 1).duration).toBeLessThan(11);
+  });
+  it('lets the person pick the hero, whatever it is', () => {
+    const picked = full.map((t) => (t.id === 't' ? { ...t, lead: true } : t));
+    expect(writePlay(picked, 1, 7).lines.join(' ')).toContain('Enter the christmas tree');
+  });
+  it('moves nothing in jumps', () => {
+    for (const trouble of TROUBLES)
+      for (const skill of [0, 1]) {
+        const p = writePlay(full, skill, 11, { trouble });
+        for (const m of motionTable(p, 30)) {
+          if (m.id.startsWith('l') || m.id.startsWith('x:')) continue;
+          // (a hand's fastest move is under 0.8 m a second; a quick turn-about is half a turn in a quarter of a second)
+          expect(m.step, `${trouble} ${m.id} at ${m.stepAt}`).toBeLessThan(26);
+          expect(m.turn, `${trouble} ${m.id} at ${m.turnAt}`).toBeLessThan(0.75);
+        }
+      }
+  });
+  it('keeps a saved cast and refuses nonsense', () => {
+    expect(normalizeShow({ v: 1, cast: { a: 'hero', b: 'hero', c: 'boss' } })).toEqual({ v: 1, cast: { a: 'hero', b: 'actor' } });
+    expect(normalizeShow({ v: 2, cast: { a: 'hero' } })).toBeNull();
+    expect(normalizeShow('x')).toBeNull();
   });
 });

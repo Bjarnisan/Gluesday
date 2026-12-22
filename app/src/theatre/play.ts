@@ -1,6 +1,6 @@
 /**
- * The little play. Pure: from what is on the card (kinds, names, places) come the story, and from the skill level the
- * stagehand's mistakes. The same card gives the same story at every skill; only the stagehand changes. No AI, no I/O.
+ * The little play. Pure: from what is on the card (kinds, names, places, the person's cast) come the story, and from the
+ * skill level the stagehand's mishaps. The same card gives the same show; no AI, no I/O.
  *
  * Stage units are mm of the toy theatre: x right, y up from the stage floor, z toward the audience.
  */
@@ -10,6 +10,8 @@ export type Role = 'figure' | 'tree' | 'house' | 'sky' | 'prop' | 'letter';
 export interface Thing {
   id: string;
   role: Role;
+  /** The hero the person (or the program) picked. */
+  lead?: boolean;
   /** What it is called on the card ("Christmas tree", "Bauble"). */
   name: string;
   /** Size on stage. */
@@ -36,35 +38,60 @@ export type Key = Pose & { t: number; walk?: boolean; snap?: boolean };
 export interface Track {
   id: string;
   keys: Key[];
-  /** Held by: a slide stick from the wings, threads from above, or standing by itself. */
-  held: 'stick' | 'thread' | 'stand';
-  /** Which wing the stick comes from. */
-  side: 1 | -1;
-  /** Seconds at which a thread gives way (one of the two). */
+  /** Held by: a slide in the floor (a figure), threads from above, standing by itself, or nothing (a glove). */
+  held: 'slide' | 'thread' | 'stand' | 'glove';
+  /** Seconds between which it is not on the stage at all. */
+  from?: number;
+  until?: number;
+  /** Seconds at which a thread gives way. */
   breaks?: number;
+  /** A broken thread is tied on again this long after. */
+  mended?: number;
+}
+
+/** Things the play brings along that are not on the card. */
+export interface Extra {
+  id: string;
+  kind: 'cloud' | 'parcel' | 'zed' | 'glove' | 'match' | 'hook';
+  w: number;
+  h: number;
+}
+
+export interface Effect {
+  kind: 'snow' | 'rain' | 'burst';
+  t: number;
+  dur: number;
+  x: number;
+  y: number;
+  z: number;
 }
 
 export interface Play {
   seed: number;
-  /** What happens, in words (for the programme and the tests). */
+  /** What happens, in words (the programme and the tests). */
   lines: string[];
-  trouble: string;
+  trouble: Trouble | 'none';
+  mishaps: Mishap[];
   duration: number;
   /** Curtain: 0 shut, 1 open. */
   curtain: { t: number; v: number }[];
-  /** Daycare: one curtain half slips off its yarn at the end. */
+  /** One curtain half slips off its yarn. */
   curtainDrops?: number;
   tracks: Track[];
-  /** Times of bursts. */
+  extras: Extra[];
+  effects: Effect[];
   confettiAt: number;
   snow: boolean;
-  blizzardAt?: number;
+  /** A footlight that goes out and is lit again. */
+  dark?: { i: number; t0: number; t1: number };
   /** 0 graceful .. 1 hopeless. */
   clumsy: number;
-  mistakes: string[];
 }
 
-export const DURATION = 15.5;
+export const TROUBLES = ['star', 'wind', 'bump', 'runaway', 'blizzard', 'jump', 'sneeze', 'hide', 'sleepy', 'rain', 'parcel', 'lifted', 'tickle', 'chase'] as const;
+export type Trouble = (typeof TROUBLES)[number];
+export const MISHAPS = ['sticks', 'upside', 'treeFalls', 'snap', 'faceplant', 'slips', 'flipped', 'wander', 'overshoot', 'candle', 'dangle', 'back', 'tips', 'swapped', 'caught'] as const;
+export type Mishap = (typeof MISHAPS)[number];
 
 export function hashText(s: string): number {
   let h = 2166136261;
@@ -84,40 +111,57 @@ export function random(seed: number): () => number {
 
 const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
 const PI = Math.PI;
+/** Where a figure waits: hidden behind the proscenium's column. */
+export const WING = 215;
 
-/** What the story depends on: not the skill, and not the run. */
 export function cardSeed(things: readonly Thing[]): number {
   return hashText(things.map((t) => `${t.role}:${t.name}:${Math.round(t.x / 8)}:${Math.round(t.y / 8)}:${Math.round(t.w / 8)}`).join('|'));
 }
 
-const nice = (n: string): string => n.toLowerCase().replace(/\s*\d+$/, '') || 'somebody';
+const nice = (n: string): string => n.toLowerCase().replace(/\s*\d+$/, '').replace(/\.\w{3,4}$/, '').trim() || 'somebody';
+
+/** How many mishaps a show has: two or three at Daycare, none from Master up. */
+export function mishapCount(skill: number, r: number): number {
+  const clumsy = 1 - skill;
+  if (clumsy >= 0.9) return r < 0.5 ? 2 : 3;
+  if (clumsy >= 0.7) return r < 0.5 ? 1 : 2;
+  if (clumsy >= 0.4) return r < 0.5 ? 0 : 1;
+  return 0;
+}
+
+export interface Force {
+  trouble?: Trouble;
+  mishaps?: Mishap[];
+}
 
 /** `seed`: from the card as it was made (parts.ts), so that nothing about how it was cut this time changes the story. */
-export function writePlay(things: readonly Thing[], skill: number, seed = cardSeed(things)): Play {
+export function writePlay(things: readonly Thing[], skill: number, seed = cardSeed(things), force: Force = {}): Play {
   const rnd = random(seed);
   const clumsy = clamp(1 - skill, 0, 1);
-  const daycare = clumsy > 0.8, young = clumsy > 0.6;
-  const mistakes: string[] = [];
   const lines: string[] = [];
+  const bySize = (a: Thing, b: Thing): number => b.w * b.h - a.w * a.h;
 
-  const figures = things.filter((t) => t.role === 'figure').sort((a, b) => b.w * b.h - a.w * a.h);
-  const props = things.filter((t) => t.role === 'prop').sort((a, b) => b.w * b.h - a.w * a.h);
-  const trees = things.filter((t) => t.role === 'tree');
-  const houses = things.filter((t) => t.role === 'house');
-  const sky = things.filter((t) => t.role === 'sky');
+  const movers = things.filter((t) => t.role === 'figure' || t.role === 'prop').sort(bySize);
+  const hero = things.find((t) => t.lead && t.role !== 'letter') ?? movers.find((t) => t.role === 'figure') ?? movers[0];
+  const friend = movers.find((t) => t !== hero);
+  const trees = things.filter((t) => t.role === 'tree' && t !== hero);
+  const houses = things.filter((t) => t.role === 'house' && t !== hero);
+  const scenery = [...trees, ...houses];
+  const sky = things.filter((t) => t.role === 'sky' && t !== hero);
   const letters = things.filter((t) => t.role === 'letter');
-  // (a card with nobody on it: the biggest thing comes alive)
-  const hero = figures[0] ?? props[0] ?? sky[0] ?? trees[0] ?? houses[0];
-  const friend = [...figures.slice(1), ...props].find((t) => t !== hero);
   const snow = things.some((t) => /snow|christmas|xmas|yule|winter|santa/i.test(t.name));
 
   const tracks = new Map<string, Track>();
+  const extras: Extra[] = [];
+  const effects: Effect[] = [];
   const now = new Map<string, Pose>();
   const side: 1 | -1 = rnd() < 0.5 ? -1 : 1;
-  const start = (t: Thing, pose: Partial<Pose>, held: Track['held'], s: 1 | -1 = side): void => {
-    const p: Pose = { x: t.x, y: 0, z: 0, roll: 0, yaw: 0, pitch: 0, ...pose };
-    now.set(t.id, p);
-    tracks.set(t.id, { id: t.id, held, side: s, keys: [{ t: 0, ...p }] });
+  const start = (id: string, x: number, pose: Partial<Pose>, held: Track['held']): Track => {
+    const p: Pose = { x, y: 0, z: 0, roll: 0, yaw: 0, pitch: 0, ...pose };
+    now.set(id, p);
+    const tr: Track = { id, held, keys: [{ t: 0, ...p }] };
+    tracks.set(id, tr);
+    return tr;
   };
   /** Holds still until t0, then moves to `to` by t1. */
   const move = (id: string, t0: number, t1: number, to: Partial<Pose>, flags: { walk?: boolean; snap?: boolean } = {}): void => {
@@ -127,224 +171,514 @@ export function writePlay(things: readonly Thing[], skill: number, seed = cardSe
     const last = tr.keys[tr.keys.length - 1];
     if (t0 > last.t) tr.keys.push({ t: t0, ...from });
     const next = { ...from, ...to };
-    tr.keys.push({ t: Math.max(t1, tr.keys[tr.keys.length - 1].t + 0.01), ...next, ...flags });
+    tr.keys.push({ t: Math.max(t1, tr.keys[tr.keys.length - 1].t + 0.05), ...next, ...flags });
     now.set(id, next);
+  };
+  const at = (id: string): Pose => now.get(id)!;
+  const extra = (kind: Extra['kind'], w: number, h: number, x: number, pose: Partial<Pose>, held: Track['held'], from: number, until?: number): string => {
+    const key = `x:${kind}${extras.length}`;
+    extras.push({ id: key, kind, w, h });
+    const tr = start(key, x, pose, held);
+    tr.from = from;
+    tr.until = until;
+    return key;
   };
 
   // --- where everything waits ---
   const jig = (n: number): number => (rnd() - 0.5) * n * (0.2 + clumsy);
-  trees.forEach((t, i) => start(t, { x: clamp(t.x * 1.15, -122, 122), z: -112 + (i % 2) * 34, roll: jig(0.14) }, 'stand'));
-  houses.forEach((t, i) => start(t, { x: clamp(t.x * 1.2, -112, 112), z: -135 + i * 22, roll: jig(0.1) }, 'stand'));
-  sky.filter((t) => t !== hero).forEach((t, i) => start(t, { x: clamp(t.x, -125, 125), y: clamp(t.y, 105, Math.max(105, 176 - t.h)), z: -92 + (i % 3) * 22, roll: jig(0.4) }, 'thread'));
-  const spare = [...figures.slice(1), ...props].filter((t) => t !== hero && t !== friend);
-  spare.forEach((t, i) => start(t, { x: clamp(t.x, -105, 105), z: -72 - i * 9, roll: jig(0.12) }, 'stand'));
+  trees.forEach((t, i) => start(t.id, clamp(t.x * 1.15, -122, 122), { z: -112 + (i % 2) * 34, roll: jig(0.14) }, 'stand'));
+  houses.forEach((t, i) => start(t.id, clamp(t.x * 1.2, -112, 112), { z: -135 + i * 22, roll: jig(0.1) }, 'stand'));
+  sky.forEach((t, i) => start(t.id, clamp(t.x, -125, 125), { y: clamp(t.y, 105, Math.max(105, 180 - t.h)), z: -92 + (i % 3) * 22, roll: jig(0.4) }, 'thread'));
+  movers.filter((t) => t !== hero && t !== friend).forEach((t, i) => start(t.id, clamp(t.x, -105, 105), { z: -80 - i * 9, roll: jig(0.12) }, 'stand'));
 
   const stageX = (v: number): number => clamp(v, -112, 112);
   const heroMark = stageX(hero ? (Math.abs(hero.x) > 30 ? hero.x * 0.8 : side * 38) : 0);
-  const friendMark = stageX(heroMark > 0 ? heroMark - 108 : heroMark + 108);
-  const wing = 250;
-  const enterSide: 1 | -1 = heroMark >= 0 ? 1 : -1;
-  if (hero) start(hero, { x: enterSide * wing, z: -34, roll: daycare ? PI : 0 }, 'stick', enterSide);
-  if (friend) start(friend, { x: -enterSide * wing, z: -52 }, 'stick', -enterSide as 1 | -1);
+  const friendMark = stageX(heroMark > 0 ? heroMark - 106 : heroMark + 106);
+  const enter: 1 | -1 = heroMark >= 0 ? 1 : -1;
+  if (hero) start(hero.id, enter * WING, { z: -40 }, 'slide');
+  if (friend) start(friend.id, -enter * WING, { z: -58 }, 'slide');
 
-  // --- curtain ---
-  let late = 0;
-  const curtain = [{ t: 0, v: 0 }, { t: 0.7, v: 0 }];
-  if (daycare) {
-    curtain.push({ t: 1.3, v: 0.34 }, { t: 1.55, v: 0.27 }, { t: 1.8, v: 0.36 }, { t: 2.05, v: 0.28 }, { t: 2.3, v: 0.38 }, { t: 2.55, v: 0.32 }, { t: 2.85, v: 1.06 }, { t: 3.15, v: 1 });
-    late = 0.9;
-    mistakes.push('curtain sticks');
-    lines.push('The curtain sticks. Somebody tugs.');
-  } else {
-    curtain.push({ t: 2.1, v: 1 });
+  // --- which trouble, which mishaps ---
+  const can: Record<Trouble, boolean> = {
+    star: !!sky.length, wind: !!scenery.length, bump: !!friend, runaway: !!friend, blizzard: snow, jump: true, sneeze: true,
+    hide: !!friend && !!scenery.length, sleepy: true, rain: true, parcel: true, lifted: true, tickle: !!sky.length, chase: !!friend,
+  };
+  const open = TROUBLES.filter((k) => can[k]);
+  // (what the card itself offers is likelier than what any card could do)
+  const own = open.filter((k) => !['jump', 'sneeze', 'sleepy', 'rain', 'parcel', 'lifted'].includes(k));
+  const pool = [...open, ...own, ...own];
+  const picked = pool[Math.floor(rnd() * pool.length)];
+  const trouble: Trouble | 'none' = hero ? (force.trouble && can[force.trouble] ? force.trouble : picked) : 'none';
+
+  const needs: Record<Mishap, boolean> = {
+    sticks: true, upside: !!hero, treeFalls: !!scenery.length && trouble !== 'wind', snap: letters.length > 1, faceplant: !!hero, slips: true,
+    flipped: !!letters.length, wander: !!scenery.length || !!sky.length, overshoot: !!hero, candle: true,
+    dangle: !!sky.length && trouble !== 'star' && trouble !== 'tickle', back: !!hero, tips: !!hero, swapped: letters.length > 3, caught: !!hero,
+  };
+  const chance = random(seed ^ 0x51ab);
+  const deck = MISHAPS.filter((m) => needs[m]).map((m) => ({ m, k: chance() })).sort((a, b) => a.k - b.k).map((q) => q.m);
+  const clash: [Mishap, Mishap][] = [['upside', 'overshoot'], ['faceplant', 'caught'], ['flipped', 'swapped'], ['slips', 'caught'], ['wander', 'treeFalls']];
+  const mishaps: Mishap[] = [];
+  if (force.mishaps) mishaps.push(...force.mishaps.filter((m) => needs[m]));
+  else {
+    const n = mishapCount(skill, chance());
+    for (const m of deck) {
+      if (mishaps.length >= n) break;
+      if (!mishaps.some((q) => clash.some(([a, b]) => (a === q && b === m) || (a === m && b === q)))) mishaps.push(m);
+    }
   }
+  const has = (m: Mishap): boolean => mishaps.includes(m);
+  const young = clumsy > 0.6;
+  let dark: Play['dark'];
+  /** A paper glove reaches in from a wing to (x, y), does something, and leaves. */
+  const glove = (from: 1 | -1, x: number, y: number, z: number, t0: number, t1: number): void => {
+    const id = extra('glove', 92, 40, from * 262, { y, z, yaw: from > 0 ? 0 : PI }, 'glove', t0, t1 + 0.45);
+    move(id, t0, t0 + 0.45, { x, y });
+    move(id, t1, t1 + 0.45, { x: from * 262, roll: 0 });
+  };
+
+  // --- the curtain goes up ---
+  let late = 0;
+  const curtain = [{ t: 0, v: 0 }, { t: 0.6, v: 0 }];
+  if (has('sticks')) {
+    curtain.push({ t: 1.2, v: 0.34 }, { t: 1.45, v: 0.27 }, { t: 1.7, v: 0.36 }, { t: 1.95, v: 0.28 }, { t: 2.2, v: 0.38 }, { t: 2.45, v: 0.32 }, { t: 2.75, v: 1.04 }, { t: 3.05, v: 1 });
+    late = 0.9;
+    lines.push('The curtain sticks. Somebody tugs.');
+  } else curtain.push({ t: 2, v: 1 });
 
   // --- the entrance ---
   if (hero) {
-    const t0 = 1.5 + late;
-    move(hero.id, t0, t0 + 1.9, { x: heroMark }, { walk: true });
-    lines.push(`Enter the ${nice(hero.name)}.`);
-    if (daycare) {
-      mistakes.push('comes in upside down');
-      move(hero.id, t0 + 2.1, t0 + 2.35, { y: 28, yaw: PI / 2 });
-      move(hero.id, t0 + 2.35, t0 + 2.6, { y: 0, yaw: 0, roll: 0 });
-      late += 0.5;
-    } else if (young) {
-      move(hero.id, t0 + 1.9, t0 + 2.1, { roll: enterSide * 0.35 });
-      move(hero.id, t0 + 2.2, t0 + 2.45, { roll: 0 });
-      mistakes.push('a stumble');
+    const t0 = 1.4 + late;
+    if (has('upside')) {
+      tracks.get(hero.id)!.keys[0].roll = PI;
+      at(hero.id).roll = PI;
+      move(hero.id, t0, t0 + 1.8, { x: heroMark }, { walk: true });
+      move(hero.id, t0 + 2.0, t0 + 2.3, { y: 30, yaw: PI / 2, roll: PI / 2 });
+      move(hero.id, t0 + 2.3, t0 + 2.6, { y: 0, yaw: 0, roll: 0 });
+      late += 0.6;
+      lines.push(`Enter the ${nice(hero.name)}, the wrong way up.`);
+    } else if (has('overshoot')) {
+      move(hero.id, t0, t0 + 1.9, { x: stageX(-enter * 118) }, { walk: true });
+      move(hero.id, t0 + 2.0, t0 + 2.3, { roll: enter * 0.3 });
+      move(hero.id, t0 + 2.3, t0 + 3.0, { x: heroMark, roll: 0 });
+      late += 0.8;
+      lines.push(`The ${nice(hero.name)} slides right past, and back.`);
+    } else {
+      move(hero.id, t0, t0 + 1.9, { x: heroMark }, { walk: true });
+      if (young) {
+        move(hero.id, t0 + 1.95, t0 + 2.15, { roll: enter * 0.28 });
+        move(hero.id, t0 + 2.2, t0 + 2.45, { roll: 0 });
+        late += 0.5;
+      }
+      lines.push(`Enter the ${nice(hero.name)}.`);
     }
   }
+
   // --- company ---
-  let t = 3.6 + late;
+  let t = 3.4 + late;
   if (hero) {
-    // a turn: the blank back of the paper, then the front again
-    move(hero.id, t, t + 0.28, { yaw: PI });
-    move(hero.id, t + 0.55, t + 0.83, { yaw: 2 * PI });
-    move(hero.id, t + 0.83, t + 0.84, { yaw: 0 });
+    // (a turn: the blank back of the paper, then the front again)
+    move(hero.id, t, t + 0.3, { yaw: PI });
+    move(hero.id, t + 0.55, t + 0.85, { yaw: 0 });
   }
   if (friend) {
     move(friend.id, t + 0.1, t + 1.6, { x: friendMark }, { walk: true });
     lines.push(`Then comes the ${nice(friend.name)}.`);
-  }
-  t = 5.4 + late;
+    t += 1.8;
+  } else t += hero ? 1.1 : 0.2;
 
-  // --- what goes wrong: from what is on the card ---
-  const skyT = sky.find((s) => s !== hero);
-  const set = [...trees, ...houses].find((s) => s !== hero);
-  const choices: string[] = [];
-  if (skyT) choices.push('star', 'star');
-  if (set) choices.push('wind', 'wind');
-  if (friend) choices.push('bump');
-  if (friend && props.includes(friend)) choices.push('runaway', 'runaway');
-  if (snow) choices.push('blizzard');
-  if (!choices.length) choices.push('jump');
-  const trouble = hero ? choices[Math.floor(rnd() * choices.length)] : 'none';
-  let blizzardAt: number | undefined;
-  if (hero && trouble === 'star') {
-    const s = now.get(skyT!.id)!;
-    const landX = stageX(s.x + (s.x > 0 ? -12 : 12));
-    tracks.get(skyT!.id)!.breaks = t;
-    move(skyT!.id, t, t + 0.45, { y: 2, z: -30, x: landX, roll: s.roll + 1.9 });
-    move(skyT!.id, t + 0.45, t + 0.65, { y: 9, roll: s.roll + 2.4 });
-    move(skyT!.id, t + 0.65, t + 0.85, { y: 0, roll: PI - 0.5 });
-    lines.push(`The ${nice(skyT!.name)} falls down!`);
-    const near = stageX(landX + (now.get(hero.id)!.x > landX ? hero.w * 0.42 : -hero.w * 0.42));
-    move(hero.id, t + 1.0, t + 2.0, { x: near }, { walk: true });
-    move(hero.id, t + 2.05, t + 2.35, { pitch: 0.75 });
-    move(hero.id, t + 2.35, t + 2.6, { pitch: -0.12, y: 18 });
-    move(hero.id, t + 2.6, t + 2.85, { pitch: 0, y: 0 });
-    move(skyT!.id, t + 2.35, t + 3.5, { y: s.y, z: s.z, x: s.x, roll: young ? 0.5 : 0 });
-    lines.push(`The ${nice(hero.name)} throws it back up.`);
-  } else if (hero && trouble === 'wind') {
-    const f = now.get(set!.id)!;
-    move(set!.id, t, t + 0.55, { pitch: -1.48 }, { snap: true });
-    lines.push(`A gust blows the ${nice(set!.name)} over!`);
-    if (friend) move(friend.id, t + 0.1, t + 0.5, { roll: 0.5 * -enterSide });
-    move(hero.id, t + 0.1, t + 0.45, { roll: 0.35 });
-    move(hero.id, t + 0.5, t + 0.8, { roll: 0 });
+  if (hero && has('back')) {
+    const who = friend ?? hero;
+    move(who.id, t - 0.1, t + 0.2, { yaw: PI });
+    move(who.id, t + 0.9, t + 1.05, { y: 14 });
+    move(who.id, t + 1.05, t + 1.35, { y: 0, yaw: 0 });
+    lines.push(`The ${nice(who.name)} faces the wrong way for a while.`);
+    t += 1.45;
+  }
+
+  // --- the trouble ---
+  const H = hero!;
+  const nearTo = (x: number, gap: number): number => stageX(x + (at(H.id).x > x ? gap : -gap));
+  const hop = (id: string, when: number, high = 22): void => {
+    move(id, when, when + 0.17, { y: high });
+    move(id, when + 0.17, when + 0.38, { y: 0 });
+  };
+  if (trouble === 'star') {
+    const s = sky[Math.floor(rnd() * sky.length)];
+    const p = { ...at(s.id) };
+    const land = stageX(p.x + (p.x > 0 ? -12 : 12));
+    Object.assign(tracks.get(s.id)!, { breaks: t, mended: 2.35 });
+    move(s.id, t, t + 0.55, { y: 2, z: -30, x: land, roll: p.roll + 1.9 }, { snap: true });
+    move(s.id, t + 0.55, t + 0.75, { y: 9, roll: p.roll + 2.4 });
+    move(s.id, t + 0.75, t + 0.95, { y: 0, roll: PI - 0.5 });
+    lines.push(`The ${nice(s.name)} falls down!`);
+    move(H.id, t + 1.0, t + 2.0, { x: nearTo(land, H.w * 0.42 + 6) }, { walk: true });
+    move(H.id, t + 2.05, t + 2.35, { pitch: 0.75 });
+    move(H.id, t + 2.35, t + 2.6, { pitch: -0.12, y: 18 });
+    move(H.id, t + 2.6, t + 2.85, { pitch: 0, y: 0 });
+    move(s.id, t + 2.35, t + 3.5, { y: p.y, z: p.z, x: p.x, roll: young ? 0.5 : 0 });
+    lines.push(`The ${nice(H.name)} throws it back up.`);
+    t += 3.7;
+  } else if (trouble === 'wind') {
+    const s = scenery[Math.floor(rnd() * scenery.length)];
+    const f = { ...at(s.id) };
+    move(s.id, t, t + 0.6, { pitch: -1.48 }, { snap: true });
+    lines.push(`A gust blows the ${nice(s.name)} over!`);
+    if (friend) move(friend.id, t + 0.1, t + 0.5, { roll: 0.5 * -enter });
+    move(H.id, t + 0.1, t + 0.45, { roll: 0.35 });
+    move(H.id, t + 0.5, t + 0.8, { roll: 0 });
     if (friend) move(friend.id, t + 0.6, t + 0.9, { roll: 0 });
-    const near = stageX(f.x + (now.get(hero.id)!.x > f.x ? 34 : -34));
-    move(hero.id, t + 1.0, t + 2.1, { x: near, z: Math.min(-40, f.z + 40) }, { walk: true });
-    move(hero.id, t + 2.15, t + 2.5, { pitch: 0.55 });
-    move(set!.id, t + 2.4, t + 3.2, { pitch: young ? 0.12 : 0 });
-    move(hero.id, t + 2.6, t + 3.1, { pitch: 0, z: -34 });
-    if (young) move(set!.id, t + 3.2, t + 3.45, { pitch: 0 });
-    lines.push(`The ${nice(hero.name)} stands it up again.`);
-  } else if (hero && trouble === 'bump') {
-    const hx = now.get(hero.id)!.x, fx = now.get(friend!.id)!.x, mid = (hx + fx) / 2;
+    move(H.id, t + 1.0, t + 2.1, { x: nearTo(f.x, 36), z: Math.min(-40, f.z + 40) }, { walk: true });
+    move(H.id, t + 2.15, t + 2.5, { pitch: 0.55 });
+    move(s.id, t + 2.4, t + 3.2, { pitch: young ? 0.12 : 0 });
+    move(H.id, t + 2.6, t + 3.1, { pitch: 0, z: -40 });
+    if (young) move(s.id, t + 3.2, t + 3.45, { pitch: 0 });
+    lines.push(`The ${nice(H.name)} stands it up again.`);
+    t += 3.6;
+  } else if (trouble === 'bump') {
+    const hx = at(H.id).x, fx = at(friend!.id).x, mid = stageX((hx + fx) / 2) * 0.6;
     const dir = hx > fx ? 1 : -1;
-    const gap = (hero.w + friend!.w) * 0.32;
-    move(hero.id, t, t + 0.9, { x: stageX(mid + dir * gap), z: -40 }, { walk: true });
+    const gap = (H.w + friend!.w) * 0.3;
+    move(H.id, t, t + 0.9, { x: stageX(mid + dir * gap) }, { walk: true });
     move(friend!.id, t, t + 0.9, { x: stageX(mid - dir * gap), z: -46 }, { walk: true });
-    move(hero.id, t + 0.9, t + 1.35, { pitch: -1.4, x: stageX(mid + dir * (gap + 16)) });
-    move(friend!.id, t + 0.9, t + 1.35, { pitch: -1.4, x: stageX(mid - dir * (gap + 16)) });
+    move(H.id, t + 0.95, t + 1.4, { pitch: -1.4, x: stageX(mid + dir * (gap + 16)) });
+    move(friend!.id, t + 0.95, t + 1.4, { pitch: -1.4, x: stageX(mid - dir * (gap + 16)) });
     lines.push('They walk straight into each other.');
-    move(friend!.id, t + 1.9, t + 2.4, { pitch: 0 });
-    move(hero.id, t + 2.3, t + 2.8, { pitch: 0 });
-    move(hero.id, t + 3.0, t + 3.5, { x: heroMark, z: -34 }, { walk: true });
-  } else if (hero && trouble === 'runaway') {
-    const fx = now.get(friend!.id)!.x, far = fx > 0 ? -95 : 95;
-    move(friend!.id, t, t + 1.5, { x: far, roll: (far < fx ? 1 : -1) * 4 * PI, z: -20 }, {});
-    lines.push(`The ${nice(friend!.name)} rolls away!`);
-    move(hero.id, t + 0.5, t + 2.1, { x: stageX(far + (far > 0 ? -54 : 54)), z: -30 }, { walk: true });
-    move(friend!.id, t + 2.1, t + 3.1, { x: stageX(friendMark * 0.9), roll: 0, z: -52 });
-    move(hero.id, t + 2.4, t + 3.4, { x: heroMark, z: -34 }, { walk: true });
-    lines.push(`The ${nice(hero.name)} fetches it back.`);
-  } else if (hero && trouble === 'blizzard') {
-    blizzardAt = t;
+    move(friend!.id, t + 1.9, t + 2.45, { pitch: 0 });
+    move(H.id, t + 2.3, t + 2.85, { pitch: 0 });
+    move(H.id, t + 3.0, t + 3.6, { x: heroMark }, { walk: true });
+    t += 3.7;
+  } else if (trouble === 'runaway') {
+    const f = friend!, fx = at(f.id).x, far = fx > 0 ? -95 : 95;
+    const turns = (far < fx ? 1 : -1) * 2 * PI;
+    move(f.id, t, t + 1.6, { x: far, roll: turns, z: -22 });
+    lines.push(`The ${nice(f.name)} rolls away!`);
+    move(H.id, t + 0.5, t + 2.1, { x: stageX(far + (far > 0 ? -54 : 54)), z: -30 }, { walk: true });
+    move(f.id, t + 2.1, t + 3.2, { x: stageX(friendMark * 0.9), roll: 0, z: -58 });
+    move(H.id, t + 2.4, t + 3.5, { x: heroMark, z: -40 }, { walk: true });
+    lines.push(`The ${nice(H.name)} fetches it back.`);
+    t += 3.6;
+  } else if (trouble === 'blizzard') {
+    effects.push({ kind: 'snow', t, dur: 3.4, x: at(H.id).x, y: H.h, z: at(H.id).z });
     lines.push('It begins to snow. A lot.');
-    move(hero.id, t + 1.1, t + 1.6, { pitch: 0.5, y: 0 });
-    move(hero.id, t + 2.0, t + 2.15, { pitch: 0, yaw: 0.7, y: 14 });
-    move(hero.id, t + 2.15, t + 2.3, { yaw: -0.7 });
-    move(hero.id, t + 2.3, t + 2.45, { yaw: 0.7 });
-    move(hero.id, t + 2.45, t + 2.65, { yaw: 0, y: 0 });
-    if (friend) {
-      move(friend.id, t + 2.7, t + 2.9, { y: 22 });
-      move(friend.id, t + 2.9, t + 3.1, { y: 0 });
-    }
-    lines.push(`The ${nice(hero.name)} shakes it off.`);
-  } else if (hero) {
+    move(H.id, t + 1.1, t + 1.6, { pitch: 0.5 });
+    move(H.id, t + 2.0, t + 2.2, { pitch: 0, yaw: 0.7, y: 14 });
+    move(H.id, t + 2.2, t + 2.38, { yaw: -0.7 });
+    move(H.id, t + 2.38, t + 2.56, { yaw: 0.7 });
+    move(H.id, t + 2.56, t + 2.8, { yaw: 0, y: 0 });
+    if (friend) hop(friend.id, t + 2.9);
+    lines.push(`The ${nice(H.name)} shakes it off.`);
+    t += 3.5;
+  } else if (trouble === 'jump') {
     for (let i = 0; i < 3; i++) {
-      move(hero.id, t + i, t + i + 0.35, { y: 24 + i * 24, roll: (i - 1) * 0.15 });
-      move(hero.id, t + i + 0.35, t + i + 0.65, { y: 0, roll: 0 });
+      move(H.id, t + i * 0.9, t + i * 0.9 + 0.38, { y: 24 + i * 22, roll: (i - 1) * 0.15 });
+      move(H.id, t + i * 0.9 + 0.38, t + i * 0.9 + 0.76, { y: 0, roll: 0 });
     }
-    lines.push(`The ${nice(hero.name)} practises jumping.`);
-  }
-  t = 9.1 + late;
-
-  // --- the stagehand's own accident: a tree goes over in the middle of the greeting ---
-  const clumsyTree = trees.find((x) => x !== hero);
-  if (daycare && clumsyTree) {
-    move(clumsyTree.id, t + 1.2, t + 1.75, { pitch: -1.5 }, { snap: true });
-    move(clumsyTree.id, t + 2.6, t + 3.4, { pitch: -0.25 });
-    move(clumsyTree.id, t + 3.6, t + 3.9, { pitch: -1.5 }, { snap: true });
-    mistakes.push('a tree falls over');
-  }
-
-  // --- the greeting comes down ---
-  const order = [...letters].sort((a, b) => b.y - a.y || a.x - b.x);
-  const crooked = young && order.length ? order[Math.floor(rnd() * order.length)] : undefined;
-  order.forEach((l, i) => {
-    start(l, { x: l.x, y: 250 + rnd() * 30, z: -16, roll: jig(0.5) }, 'thread');
-    const t0 = t + i * Math.min(0.13, 1.1 / Math.max(1, order.length));
-    move(l.id, t0, t0 + 0.9, { y: l.y - 7, roll: jig(0.2) });
-    move(l.id, t0 + 0.9, t0 + 1.15, { y: l.y + 3 + jig(8) });
-    move(l.id, t0 + 1.15, t0 + 1.4, { y: l.y + jig(10) });
-    if (l === crooked) {
-      const at = t + 2.0;
-      tracks.get(l.id)!.breaks = at;
-      move(l.id, at, at + 0.22, { y: l.y - 16, roll: 1.55 });
-      move(l.id, at + 0.22, at + 0.5, { roll: 0.85 });
-      move(l.id, at + 0.5, at + 0.75, { roll: 1.2 });
-      move(l.id, at + 0.75, at + 1.0, { roll: 1.08 });
-      mistakes.push('a thread snaps');
+    if (friend) hop(friend.id, t + 2.6, 30);
+    lines.push(`The ${nice(H.name)} practises jumping.`);
+    t += 3.2;
+  } else if (trouble === 'sneeze') {
+    move(H.id, t, t + 0.7, { pitch: -0.35, y: 6 });
+    move(H.id, t + 0.95, t + 1.15, { pitch: 0.7, y: 0 });
+    effects.push({ kind: 'burst', t: t + 1.05, dur: 1.4, x: at(H.id).x, y: H.h * 0.7, z: at(H.id).z + 6 });
+    for (const s of scenery) {
+      move(s.id, t + 1.1, t + 1.4, { pitch: -0.55 });
+      move(s.id, t + 1.4, t + 1.95, { pitch: 0 });
     }
-  });
-  if (order.length) lines.push('The greeting comes down on threads.');
+    for (const s of sky) {
+      const r0 = at(s.id).roll;
+      move(s.id, t + 1.1, t + 1.4, { roll: r0 + 0.8 });
+      move(s.id, t + 1.4, t + 2.2, { roll: r0 });
+    }
+    if (friend) {
+      move(friend.id, t + 1.12, t + 1.55, { pitch: -1.25 });
+      move(friend.id, t + 2.2, t + 2.7, { pitch: 0 });
+    }
+    move(H.id, t + 1.5, t + 1.9, { pitch: 0 });
+    lines.push(`The ${nice(H.name)} sneezes!`);
+    t += 3.0;
+  } else if (trouble === 'hide') {
+    const s = scenery.find((q) => Math.abs(at(q.id).x - at(friend!.id).x) < 140) ?? scenery[0];
+    const p = at(s.id);
+    move(friend!.id, t, t + 1.0, { x: stageX(p.x), z: p.z - 9 }, { walk: true });
+    lines.push(`The ${nice(friend!.name)} hides behind the ${nice(s.name)}.`);
+    move(H.id, t + 0.9, t + 1.7, { x: stageX(heroMark - enter * 46) }, { walk: true });
+    move(H.id, t + 1.75, t + 2.0, { yaw: PI });
+    move(H.id, t + 2.3, t + 2.55, { yaw: 0 });
+    move(friend!.id, t + 1.9, t + 2.35, { x: stageX(p.x + (p.x > 0 ? -40 : 40)), roll: p.x > 0 ? 0.3 : -0.3 });
+    hop(H.id, t + 2.6, 30);
+    move(friend!.id, t + 2.7, t + 3.5, { x: friendMark, z: -58, roll: 0 }, { walk: true });
+    t += 3.6;
+  } else if (trouble === 'sleepy') {
+    move(H.id, t, t + 1.1, { roll: enter * 0.45, pitch: 0.12 });
+    for (let i = 0; i < 3; i++) {
+      const s = 14 + i * 5;
+      const z = extra('zed', s, s, at(H.id).x - enter * 20, { y: H.h * 0.8, z: -20 }, 'thread', t + 0.6 + i * 0.45, t + 2.6);
+      move(z, t + 0.6 + i * 0.45, t + 1.9 + i * 0.3, { y: H.h * 0.8 + 24 + i * 14, x: at(z).x - enter * (10 + i * 9), roll: (i - 1) * 0.3 });
+    }
+    lines.push(`The ${nice(H.name)} nods off.`);
+    if (friend) {
+      move(friend.id, t + 1.6, t + 2.4, { x: nearTo(at(H.id).x, -(H.w * 0.45 + friend.w * 0.3)) }, { walk: true });
+      hop(friend.id, t + 2.45, 24);
+    }
+    move(H.id, t + 2.7, t + 2.9, { roll: 0, pitch: 0, y: 30 });
+    move(H.id, t + 2.9, t + 3.15, { y: 0 });
+    if (friend) move(friend.id, t + 3.0, t + 3.6, { x: friendMark }, { walk: true });
+    lines.push('Wake up!');
+    t += 3.6;
+  } else if (trouble === 'rain') {
+    const hx = at(H.id).x;
+    const c = extra('cloud', 82, 40, -enter * WING, { y: 168, z: -34 }, 'thread', t);
+    move(c, t, t + 1.2, { x: hx });
+    effects.push({ kind: 'rain', t: t + 1.0, dur: 1.8, x: hx, y: 166, z: -34 });
+    lines.push('A cloud comes to see.');
+    move(H.id, t + 1.3, t + 1.8, { pitch: 0.35, roll: 0.12 });
+    const under = stageX(trees.length ? at(trees[0].id).x : hx - enter * 90);
+    move(H.id, t + 1.9, t + 2.6, { x: under, pitch: 0, roll: 0 }, { walk: true });
+    move(c, t + 2.2, t + 3.0, { x: under });
+    effects.push({ kind: 'rain', t: t + 2.9, dur: 0.6, x: under, y: 166, z: -34 });
+    move(c, t + 3.3, t + 4.3, { x: enter * WING, y: 190 });
+    move(H.id, t + 3.4, t + 4.1, { x: heroMark }, { walk: true });
+    t += 4.2;
+  } else if (trouble === 'parcel') {
+    const hx = at(H.id).x;
+    const box = extra('parcel', 46, 42, hx, { y: 260, z: -34 }, 'thread', t, t + 2.75);
+    move(box, t, t + 1.4, { y: H.h + 18 });
+    lines.push('A parcel comes down.');
+    move(box, t + 1.55, t + 1.85, { y: H.h - 6 }, { snap: true });
+    move(H.id, t + 1.85, t + 2.05, { roll: 0.2 });
+    move(H.id, t + 2.05, t + 2.25, { roll: -0.2 });
+    move(H.id, t + 2.25, t + 2.45, { roll: 0 });
+    move(box, t + 2.2, t + 2.7, { y: H.h + 30, roll: 0.5 });
+    effects.push({ kind: 'burst', t: t + 2.72, dur: 2, x: hx, y: H.h + 46, z: -30 });
+    lines.push('Surprise!');
+    hop(H.id, t + 2.85, 26);
+    if (friend) hop(friend.id, t + 3.05, 26);
+    t += 3.6;
+  } else if (trouble === 'lifted') {
+    const hx = at(H.id).x;
+    const hook = extra('hook', 14, 18, hx, { y: 260, z: -38 }, 'thread', t, t + 3.5);
+    move(hook, t, t + 0.9, { y: H.h - 8 });
+    lines.push('Something hooks on.');
+    move(hook, t + 1.0, t + 1.8, { y: H.h + 62 });
+    move(H.id, t + 1.0, t + 1.8, { y: 70 });
+    move(H.id, t + 1.8, t + 2.2, { x: stageX(hx - enter * 40), roll: 0.45 });
+    move(H.id, t + 2.2, t + 2.7, { x: stageX(hx + enter * 14), roll: -0.4 });
+    move(hook, t + 1.8, t + 2.2, { x: stageX(hx - enter * 40) });
+    move(hook, t + 2.2, t + 2.7, { x: stageX(hx + enter * 14) });
+    move(H.id, t + 2.7, t + 3.05, { y: 0, roll: 0, x: heroMark }, { snap: true });
+    move(H.id, t + 3.05, t + 3.2, { y: 12 });
+    move(H.id, t + 3.2, t + 3.35, { y: 0 });
+    move(hook, t + 2.7, t + 3.5, { y: 260 });
+    lines.push('Down again.');
+    t += 3.7;
+  } else if (trouble === 'tickle') {
+    const s = sky[Math.floor(rnd() * sky.length)];
+    const p = { ...at(s.id) };
+    const hx = at(H.id).x;
+    move(s.id, t, t + 1.0, { x: stageX(hx + H.w * 0.4), y: H.h * 0.55, z: -30 });
+    for (let i = 0; i < 4; i++) {
+      const u = t + 1.05 + i * 0.34;
+      move(s.id, u, u + 0.17, { x: stageX(hx + H.w * 0.24), roll: p.roll + 0.5 });
+      move(s.id, u + 0.17, u + 0.34, { x: stageX(hx + H.w * 0.45), roll: p.roll - 0.3 });
+      move(H.id, u + 0.05, u + 0.21, { roll: -0.2, y: 7 });
+      move(H.id, u + 0.21, u + 0.38, { roll: 0.16, y: 0 });
+    }
+    move(H.id, t + 2.45, t + 2.7, { roll: 0 });
+    move(s.id, t + 2.5, t + 3.5, { x: p.x, y: p.y, z: p.z, roll: p.roll });
+    lines.push(`The ${nice(s.name)} comes down to tickle.`);
+    t += 3.6;
+  } else if (trouble === 'chase') {
+    const f = friend!;
+    const far = -enter * 100;
+    move(H.id, t, t + 1.1, { x: far }, { walk: true });
+    move(f.id, t + 0.25, t + 1.35, { x: stageX(far + enter * 60) }, { walk: true });
+    move(H.id, t + 1.45, t + 2.55, { x: enter * 100, z: -34 }, { walk: true });
+    move(f.id, t + 1.7, t + 2.8, { x: enter * 40, z: -34 }, { walk: true });
+    move(H.id, t + 2.6, t + 2.85, { yaw: PI });
+    hop(f.id, t + 2.9, 24);
+    move(H.id, t + 3.1, t + 3.35, { yaw: 0 });
+    move(H.id, t + 3.4, t + 4.1, { x: heroMark, z: -40 }, { walk: true });
+    move(f.id, t + 3.4, t + 4.1, { x: friendMark, z: -58 }, { walk: true });
+    lines.push(`The ${nice(f.name)} gives chase.`);
+    t += 4.2;
+  } else {
+    // nobody to act: the scenery has its own small dance
+    for (const [i, s] of scenery.entries()) for (let k = 0; k < 4; k++) move(s.id, t + i * 0.15 + k * 0.45, t + 0.45 + i * 0.15 + k * 0.45, { roll: k === 3 ? 0 : (k % 2 ? -1 : 1) * 0.14 });
+    for (const [i, s] of sky.entries()) {
+      const p = { ...at(s.id) };
+      move(s.id, t + i * 0.2, t + 1 + i * 0.2, { y: p.y - 22, roll: p.roll + 0.5 });
+      move(s.id, t + 1.1 + i * 0.2, t + 1.9 + i * 0.2, { y: p.y, roll: p.roll });
+    }
+    lines.push(scenery.length || sky.length ? 'The scenery has a little dance.' : 'A quiet night.');
+    t += scenery.length || sky.length ? 2.4 : 0.4;
+  }
+
+  // --- the stagehand ---
+  if (has('tips') && hero) {
+    move(H.id, t, t + 0.55, { roll: enter * 1.45 }, { snap: true });
+    glove(enter, clamp(at(H.id).x + enter * (H.h * 0.35 + 20), -150, 150), 34, -26, t + 0.55, t + 1.55);
+    move(H.id, t + 1.1, t + 1.65, { roll: 0 });
+    lines.push(`The ${nice(H.name)} topples. A glove helps.`);
+    t += 2.1;
+  }
+  if (has('treeFalls')) {
+    const s = scenery[Math.floor(chance() * scenery.length)];
+    move(s.id, t, t + 0.65, { pitch: -1.5 }, { snap: true });
+    move(s.id, t + 1.1, t + 1.8, { pitch: -0.25 });
+    move(s.id, t + 2.0, t + 2.5, { pitch: -1.5 }, { snap: true });
+    if (friend) hop(friend.id, t + 0.6, 16);
+    lines.push(`The ${nice(s.name)} falls over, and again.`);
+    t += 2.5;
+  }
+  if (has('wander')) {
+    const s = [...scenery, ...sky][Math.floor(chance() * (scenery.length + sky.length))];
+    const p = at(s.id);
+    const from: 1 | -1 = p.x >= 0 ? 1 : -1;
+    glove(from, p.x + from * (s.w * 0.4 + 34), p.y + s.h * 0.45, p.z + 30, t, t + 1.3);
+    move(s.id, t + 0.5, t + 1.2, { roll: p.roll + from * 0.55 });
+    if (hero) {
+      move(H.id, t + 0.6, t + 0.9, { yaw: PI });
+      move(H.id, t + 1.6, t + 1.9, { yaw: 0 });
+    }
+    lines.push('The stagehand straightens something. Sort of.');
+    t += 2.0;
+  }
+  if (has('dangle')) {
+    const s = sky[Math.floor(chance() * sky.length)];
+    const p = { ...at(s.id) };
+    move(s.id, t, t + 0.45, { y: p.y - 70, roll: p.roll + 1.3 }, { snap: true });
+    for (let k = 0; k < 4; k++) move(s.id, t + 0.45 + k * 0.4, t + 0.85 + k * 0.4, { x: stageX(p.x + (k % 2 ? -1 : 1) * (20 - k * 5)) });
+    if (hero) hop(H.id, t + 0.8, 26);
+    lines.push(`The ${nice(s.name)} drops and dangles.`);
+    t += 2.1;
+  }
+  if (has('candle')) {
+    const i = enter > 0 ? 3 : 1;
+    dark = { i, t0: t, t1: t + 1.8 };
+    const x = [-118, -59, 0, 59, 118][i];
+    const match = extra('match', 5, 40, x + 60, { y: -28, z: 30, roll: 0.9 }, 'glove', t + 0.6, t + 2.3);
+    move(match, t + 0.7, t + 1.3, { x: x + 14, y: -12 });
+    move(match, t + 1.85, t + 2.3, { x: x + 110, y: -28 });
+    const g = extra('glove', 80, 34, x + 100, { y: -16, z: 34 }, 'glove', t + 0.6, t + 2.3);
+    move(g, t + 0.7, t + 1.3, { x: x + 40, y: -2 });
+    move(g, t + 1.85, t + 2.3, { x: x + 150, y: -20 });
+    if (hero) {
+      move(H.id, t + 0.2, t + 0.5, { pitch: 0.4 });
+      move(H.id, t + 1.8, t + 2.15, { pitch: 0 });
+    }
+    lines.push('A footlight goes out. A match, please.');
+    t += 2.3;
+  }
 
   // --- the bow ---
-  t = 11.8 + late * 0.7;
   const bowers = [hero, friend].filter(Boolean) as Thing[];
-  bowers.forEach((b, i) => {
-    const x = bowers.length > 1 ? (i === 0 ? enterSide : -enterSide) * 70 : 0;
-    move(b.id, t - 1.0 + i * 0.1, t - 0.1, { x, z: -8 - i * 6, yaw: 0, roll: 0, pitch: 0 }, { walk: true });
-    move(b.id, t + i * 0.08, t + 0.4 + i * 0.08, { pitch: daycare && i === 0 ? 1.5 : 0.85 });
-    move(b.id, t + 0.95 + i * 0.08, t + 1.35 + i * 0.08, { pitch: 0 });
-    if (!daycare) {
-      move(b.id, t + 1.6 + i * 0.08, t + 1.95 + i * 0.08, { pitch: 0.85 });
-      move(b.id, t + 2.3 + i * 0.08, t + 2.65 + i * 0.08, { pitch: 0 });
-    }
-  });
-  if (daycare && hero) mistakes.push('bows flat on its face');
-  if (bowers.length) lines.push('A bow. Applause.');
+  if (bowers.length) {
+    bowers.forEach((b, i) => {
+      const x = bowers.length > 1 ? (i === 0 ? enter : -enter) * 68 : 0;
+      move(b.id, t + i * 0.1, t + 0.95, { x, z: -36 - i * 4, y: 0, yaw: 0, roll: 0, pitch: 0 }, { walk: true });
+      const flat = has('faceplant') && i === 0;
+      move(b.id, t + 1.05 + i * 0.08, t + 1.5 + i * 0.08, { pitch: flat ? 1.5 : 0.85 }, { snap: flat });
+      move(b.id, t + 2.0 + i * 0.08, t + 2.45 + i * 0.08, { pitch: 0 });
+    });
+    lines.push(has('faceplant') ? `A bow. The ${nice(H.name)} lands flat.` : 'A bow.');
+    t += 2.55;
+  } else t += 0.3;
 
-  return {
-    seed, lines, trouble, duration: DURATION, curtain,
-    curtainDrops: daycare ? 14.1 : undefined,
-    tracks: [...tracks.values()], confettiAt: t + 0.3, snow, blizzardAt, clumsy, mistakes,
-  };
+  // --- the curtain comes down ---
+  curtain.push({ t, v: 1 });
+  let curtainDrops: number | undefined;
+  if (has('caught') && hero) {
+    // the hero steps forward as the curtain closes, is caught outside it and hurries back in
+    move(H.id, t - 0.1, t + 0.6, { x: 0, z: 0 }, { walk: true });
+    curtain.push({ t: t + 1.1, v: 0 }, { t: t + 1.7, v: 0 }, { t: t + 2.05, v: 0.32 }, { t: t + 2.6, v: 0 });
+    hop(H.id, t + 1.3, 24);
+    move(H.id, t + 1.95, t + 2.35, { z: -36 });
+    lines.push(`The curtain catches the ${nice(H.name)} outside.`);
+    t += 2.65;
+  } else {
+    curtain.push({ t: t + 1.1, v: 0 });
+    t += 1.15;
+  }
+  if (has('slips')) {
+    curtainDrops = t + 0.1;
+    lines.push('Half the curtain slips off its string.');
+    t += 0.6;
+  }
+
+  // --- the greeting, in front of the closed curtain: the last thing seen ---
+  const order = [...letters].sort((a, b) => b.y - a.y || a.x - b.x);
+  const victim = order.length ? order[Math.floor(chance() * order.length)] : undefined;
+  const other = order.length > 1 ? order[(order.indexOf(victim!) + Math.ceil(order.length / 2)) % order.length] : undefined;
+  const each = Math.min(0.12, 1.0 / Math.max(1, order.length));
+  order.forEach((l, i) => {
+    let x = l.x, y = l.y;
+    if (has('swapped') && other && (l === victim || l === other)) {
+      const o = l === victim ? other : victim!;
+      (x = o.x), (y = o.y);
+    }
+    start(l.id, x, { y: 300 + rnd() * 30, z: 10, roll: jig(0.5) }, 'thread');
+    const t0 = t + i * each;
+    move(l.id, t0, t0 + 1.0, { y: y - 6, roll: has('flipped') && l === victim ? PI : jig(0.2) });
+    move(l.id, t0 + 1.0, t0 + 1.25, { y: y + 3 + jig(8) });
+    move(l.id, t0 + 1.25, t0 + 1.5, { y: y + jig(9) });
+  });
+  if (order.length) {
+    lines.push('The greeting comes down.');
+    let fix = t + order.length * each + 1.6;
+    if (has('swapped') && victim && other) {
+      move(victim.id, fix, fix + 0.7, { x: victim.x, y: victim.y + 26, z: 16 });
+      move(other.id, fix, fix + 0.7, { x: other.x, y: other.y - 26 });
+      move(victim.id, fix + 0.7, fix + 1.0, { y: victim.y, z: 10 });
+      move(other.id, fix + 0.7, fix + 1.0, { y: other.y });
+      lines.push('Two letters change places.');
+      fix += 1.0;
+    }
+    if (has('flipped') && victim) {
+      move(victim.id, fix, fix + 0.6, { roll: 0, y: victim.y });
+      lines.push('One letter turns the right way up.');
+      fix += 0.5;
+    }
+    if (has('snap') && victim) {
+      tracks.get(victim.id)!.breaks = fix;
+      move(victim.id, fix, fix + 0.3, { y: victim.y - 17, roll: 1.55 });
+      move(victim.id, fix + 0.3, fix + 0.6, { roll: 0.85 });
+      move(victim.id, fix + 0.6, fix + 0.85, { roll: 1.2 });
+      move(victim.id, fix + 0.85, fix + 1.1, { roll: 1.08 });
+      lines.push('A thread snaps.');
+      fix += 0.8;
+    }
+    t = Math.max(t + 1.8, fix);
+  }
+  const confettiAt = t - 0.3;
+  lines.push('Applause.');
+  const duration = Math.round((t + 2.0) * 4) / 4;
+
+  return { seed, lines, trouble, mishaps, duration, curtain, curtainDrops, tracks: [...tracks.values()], extras, effects, confettiAt, snow, dark, clumsy };
 }
 
 const smooth = (x: number): number => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
-/** Where a piece is at time t: between its keys, bobbing when it walks, shivering a little in a clumsy hand. */
-export function poseAt(tr: Track, t: number, clumsy: number): Pose & { walking: boolean } {
+/** Steps a walk of `dist` mm takes. */
+export const stepsOf = (dist: number, clumsy: number): number => Math.max(2, Math.round(dist / (26 + 8 * (1 - clumsy))));
+
+/** Where a piece is at time t: between its keys, bobbing when it walks. */
+export function poseAt(tr: Track, t: number, clumsy: number): Pose {
   const k = tr.keys;
   let i = 0;
   while (i + 1 < k.length && k[i + 1].t <= t) i++;
   const a = k[i], b = k[i + 1];
-  if (!b) return { x: a.x, y: a.y, z: a.z, roll: a.roll, yaw: a.yaw, pitch: a.pitch, walking: false };
-  const u = (t - a.t) / (b.t - a.t);
-  const s = b.snap ? u * u : smooth(u) * (1 - 0.35 * clumsy) + u * 0.35 * clumsy;
+  if (!b) return { x: a.x, y: a.y, z: a.z, roll: a.roll, yaw: a.yaw, pitch: a.pitch };
+  const u = Math.max(0, (t - a.t) / (b.t - a.t));
+  // (a fall gathers speed and lands; a clumsy hand starts and stops less softly)
+  const s = b.snap ? u * u : smooth(u) * (1 - 0.3 * clumsy) + u * 0.3 * clumsy;
   const mix = (p: number, q: number): number => p + (q - p) * s;
-  const out = { x: mix(a.x, b.x), y: mix(a.y, b.y), z: mix(a.z, b.z), roll: mix(a.roll, b.roll), yaw: mix(a.yaw, b.yaw), pitch: mix(a.pitch, b.pitch), walking: !!b.walk };
+  const out = { x: mix(a.x, b.x), y: mix(a.y, b.y), z: mix(a.z, b.z), roll: mix(a.roll, b.roll), yaw: mix(a.yaw, b.yaw), pitch: mix(a.pitch, b.pitch) };
   if (b.walk) {
-    const dist = Math.abs(b.x - a.x);
-    const steps = Math.max(2, Math.round(dist / (26 + 8 * (1 - clumsy))));
-    const env = Math.min(1, Math.sin(Math.PI * u) * 3);
-    out.y += Math.abs(Math.sin(Math.PI * steps * s)) * (6 + 12 * clumsy) * env;
-    out.roll += Math.sin(Math.PI * steps * s) * (0.05 + 0.14 * clumsy) * env;
+    const steps = stepsOf(Math.abs(b.x - a.x), clumsy);
+    const env = Math.min(1, Math.sin(Math.PI * u) * 2.5);
+    out.y += Math.abs(Math.sin(Math.PI * steps * s)) * (5 + 9 * clumsy) * env;
+    out.roll += Math.sin(Math.PI * steps * s) * (0.04 + 0.11 * clumsy) * env;
   }
   return out;
 }
