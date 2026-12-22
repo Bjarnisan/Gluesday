@@ -54,17 +54,9 @@ function render(box: InkResult['box'], pxPerMm: number, paper: PaperTypeId, seed
   return { ...renderInk(width, height, x, y, pxPerMm, getPaperType(paper), seed, strokes), x, y, width, height, box };
 }
 
-/** `onLaid` gets a written message's strokes as soon as they are laid out, before the slow drawing. */
-export function runInk(j: InkJob, onLaid?: (strokes: MarkStroke[]) => void): InkResult {
-  if ('stroke' in j) {
-    const st = unpackStroke(j.stroke);
-    // room for the tip, a brush's rag and a child's wobble
-    const pad = st.widthMm * 0.7 + 2 * (st.shake ?? 0) + 1;
-    const xs = st.points.map((p) => p[0]), ys = st.points.map((p) => p[1]);
-    const k = j.pxPerMm;
-    return render([(Math.min(...xs) - pad) * k, (Math.min(...ys) - pad) * k, (Math.max(...xs) + pad) * k, (Math.max(...ys) + pad) * k], k, j.paper, j.seed, [st]);
-  }
-  const { cardW, cardH, cx, cy, scale, pxPerMm } = j;
+/** A written message laid out on its card: the strokes in the order they are written, mm from the layer's centre. */
+export function layWrite(j: WriteJob): { strokes: MarkStroke[]; box: InkResult['box'] } {
+  const { cardW, cardH, cx, cy, scale } = j;
   const palette = j.palette.length ? j.palette : ['#222222'];
   const text = writeText({
     ...j.write,
@@ -75,7 +67,24 @@ export function runInk(j: InkJob, onLaid?: (strokes: MarkStroke[]) => void): Ink
   // the card's edges seen from the layer's centre, in the layer's own mm (a turned message is judged unturned)
   const dx = inside(text.box[0], text.box[2], (MARGIN - cx) / scale, (cardW - MARGIN - cx) / scale);
   const dy = inside(text.box[1], text.box[3], (MARGIN - cy) / scale, (cardH - MARGIN - cy) / scale);
-  const strokes = text.strokes.map((s) => ({ ...s, points: s.points.map(([x, y, ...p]) => [x + dx, y + dy, ...p]) }));
+  return {
+    strokes: text.strokes.map((s) => ({ ...s, points: s.points.map(([x, y, ...p]) => [x + dx, y + dy, ...p]) })),
+    box: [text.box[0] + dx, text.box[1] + dy, text.box[2] + dx, text.box[3] + dy],
+  };
+}
+
+/** `onLaid` gets a written message's strokes as soon as they are laid out, before the slow drawing. */
+export function runInk(j: InkJob, onLaid?: (strokes: MarkStroke[]) => void): InkResult {
+  if ('stroke' in j) {
+    const st = unpackStroke(j.stroke);
+    // room for the tip, a brush's rag and a child's wobble
+    const pad = st.widthMm * 0.7 + 2 * (st.shake ?? 0) + 1;
+    const xs = st.points.map((p) => p[0]), ys = st.points.map((p) => p[1]);
+    const k = j.pxPerMm;
+    return render([(Math.min(...xs) - pad) * k, (Math.min(...ys) - pad) * k, (Math.max(...xs) + pad) * k, (Math.max(...ys) + pad) * k], k, j.paper, j.seed, [st]);
+  }
+  const { pxPerMm } = j;
+  const { strokes, box } = layWrite(j);
   onLaid?.(strokes);
-  return render([(text.box[0] + dx) * pxPerMm, (text.box[1] + dy) * pxPerMm, (text.box[2] + dx) * pxPerMm, (text.box[3] + dy) * pxPerMm], pxPerMm, j.paper, j.write.seed, strokes);
+  return render([box[0] * pxPerMm, box[1] * pxPerMm, box[2] * pxPerMm, box[3] * pxPerMm], pxPerMm, j.paper, j.write.seed, strokes);
 }

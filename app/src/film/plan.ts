@@ -6,6 +6,7 @@
  * of it. Deleted and hidden pieces, their scraps and the marks they left are not in the film at all unless `mistakes` is on.
  */
 import { groupIndex } from '../model/groups';
+import { PAGE_IDS, pageProject, type PageId } from '../model/pages';
 import type { ID, Layer, Project, Transform } from '../model/types';
 import type { Desk, DeskEvent } from '../desk/types';
 
@@ -25,13 +26,17 @@ export interface FilmItem {
 }
 
 /** 'retext' = the words of a lettering layer are changed (only with mistakes shown). */
-export type BeatKind = 'add' | 'move' | 'remove' | 'retext';
+/** 'draw' = more strokes on a drawing that has been begun. */
+export type BeatKind = 'add' | 'move' | 'remove' | 'retext' | 'draw';
 export interface Beat {
   kind: BeatKind;
   ids: ID[];
   /** 'full' shows the cutting and gluing; 'short' only carries the piece in. */
   style: 'full' | 'short';
   at: number;
+  /** Drawings: the strokes [from, upto) that are drawn in this step. */
+  from?: number;
+  upto?: number;
 }
 
 export interface Script {
@@ -39,7 +44,7 @@ export interface Script {
   items: FilmItem[];
   beats: Beat[];
   /** The card with these pieces on it. `moved` = pieces still at their first place; `binned` = mistakes already taken off. */
-  state: (present: ReadonlySet<ID>, unmoved: ReadonlySet<ID>, binned: ReadonlySet<ID>, stale?: ReadonlySet<ID>) => Project;
+  state: (present: ReadonlySet<ID>, unmoved: ReadonlySet<ID>, binned: ReadonlySet<ID>, stale?: ReadonlySet<ID>, shown?: ReadonlyMap<ID, number>) => Project;
   /** Lettering with a retext beat: it starts with its earlier words. */
   rewrites: ID[];
   /** Pieces that lie on the card before the first beat (left out of the story). */
@@ -47,6 +52,9 @@ export interface Script {
   /** Pieces with a move beat: they start at their first place. */
   movers: ID[];
   layer: (id: ID) => Layer;
+  /** A card with several pages: one script per page, the front last (the fields above are the front's, items and beats all). */
+  pages?: Script[];
+  page?: PageId;
 }
 
 export interface ScriptOptions {
@@ -56,13 +64,46 @@ export interface ScriptOptions {
   seconds?: number;
 }
 
-const NAMES: Record<Layer['kind'], string> = { image: 'Photo', text: 'Lettering', shape: 'Shape', tape: 'Tape', glue: 'Glue', glitter: 'Glitter' };
+const NAMES: Record<Layer['kind'], string> = { image: 'Photo', text: 'Lettering', shape: 'Shape', tape: 'Tape', glue: 'Glue', glitter: 'Glitter', craft: 'Craft box' };
+
+/** How a thing gets onto the card. 'whole' is for whatever has no motion of its own: it is carried in as it is. */
+export type Motion = 'letters' | 'write' | 'strokes' | 'craft' | 'line' | 'sticker' | 'cut' | 'tape' | 'glue' | 'glitter' | 'whole';
+
+export function motionOf(l: Layer): Motion {
+  switch (l.kind) {
+    case 'text':
+      return l.written ? (l.written.strokes ? 'strokes' : 'write') : 'letters';
+    case 'craft':
+      return (l.craft === 'yarn' || l.craft === 'cotton') && l.path && l.path.length > 1 ? 'line' : 'craft';
+    case 'image':
+    case 'shape':
+      return l.sticker ? 'sticker' : 'cut';
+    case 'tape':
+    case 'glue':
+    case 'glitter':
+      return l.kind;
+    default:
+      return 'whole';
+  }
+}
+
+/** Motions that appear bit by bit along a line, under the hand. */
+export const traced = (m: Motion): boolean => m === 'write' || m === 'strokes' || m === 'line' || m === 'glitter';
+
+/** Frames a traced thing takes: longer writing takes longer, never much over 2 s. */
+export function traceFrames(l: Layer, strokes?: number): number {
+  if (l.kind === 'text' && l.written) {
+    const n = l.written.strokes ? (strokes ?? l.written.strokes.length) * 4 : Math.round(letters(l) * 1.6);
+    return Math.min(28, Math.max(8, n));
+  }
+  return 10;
+}
 
 /** Frames from the hand taking a piece of a row to the piece lying glued on its spot. */
 export const LAND = 3;
 
 /** Cut-out lettering is put down letter by letter (words that are written by hand are not pieces). */
-export const inLetters = (l: Layer): boolean => l.kind === 'text' && !(l as { written?: unknown }).written;
+export const inLetters = (l: Layer): boolean => l.kind === 'text' && !l.written;
 
 export interface Row {
   /** Frames before the first piece is taken: the sheet comes and is cut. */
@@ -85,26 +126,60 @@ export function rowPlan(n: number, quick = false, sheet = !quick): Row {
 
 const letters = (l: Layer): number => (l.kind === 'text' ? l.text.replace(/\s/g, '').length : 1);
 
-export const poseCost = (beat: Pick<Beat, 'kind' | 'style'> & Partial<Pick<Beat, 'ids'>>, first: Layer): number => {
+export const poseCost = (beat: Pick<Beat, 'kind' | 'style'> & Partial<Pick<Beat, 'ids' | 'from' | 'upto'>>, first: Layer): number => {
   if (beat.kind === 'move') return 7;
   if (beat.kind === 'retext') return 24;
   if (beat.kind === 'remove') return beat.style === 'full' ? 13 : 8;
   const many = beat.ids?.length ?? 1;
-  if (inLetters(first) || (many > 1 && beat.style === 'full')) {
+  const motion = motionOf(first);
+  if (motion === 'letters' || (many > 1 && beat.style === 'full')) {
     const r = rowPlan(Math.max(many, letters(first)), beat.style === 'short', beat.style === 'full' && many === 1);
     return r.lead + r.frames;
   }
-  if (beat.style === 'short') return 5;
-  if (first.kind === 'glue') return 9;
-  if (first.kind === 'glitter') return 9;
-  if (first.kind === 'tape') return 12;
-  if ((first.kind === 'image' || first.kind === 'text' || first.kind === 'shape') && first.sticker) return 12;
+  if (traced(motion)) return beat.style === 'short' ? 7 : traceFrames(first, beat.upto === undefined ? undefined : beat.upto - (beat.from ?? 0)) + 2;
+  // (a sticker still comes off its sheet and is pressed on, only quicker; glue is still squeezed out)
+  if (beat.style === 'short') return motion === 'sticker' ? 6 : motion === 'glue' ? 3 : 5;
+  if (motion === 'whole') return 5;
+  if (motion === 'glue') return 9;
+  if (motion === 'craft') return 7;
+  if (motion === 'tape' || motion === 'sticker') return 12;
   return 17;
 };
 
-const rank = (l: Layer): number => (l.kind === 'text' ? 6 : l.kind === 'image' ? 5 : l.kind === 'shape' ? 4 : l.kind === 'tape' ? 3 : 2) * 10 + Math.min(9, Math.abs(l.transform.scale) * 3);
+const rank = (l: Layer): number => (l.kind === 'text' ? 6 : l.kind === 'image' ? 5 : l.kind === 'shape' || l.kind === 'craft' ? 4 : l.kind === 'tape' ? 3 : 2) * 10 + Math.min(9, Math.abs(l.transform.scale) * 3);
 
+/** One page as a card of its own. Before a card could open, only the front was there. */
+export function onPage(p: Project, page: PageId): Project {
+  if (p.opening) return pageProject(p, page);
+  if (page === 'front') return p;
+  const blank: Project = { ...p, layers: [] };
+  delete blank.groups;
+  delete blank.peels;
+  return blank;
+}
+
+/** A card with pages: every page as it was made, in the order they were begun, and the front last. */
 export function filmScript(history: readonly Project[], o: ScriptOptions = {}): Script {
+  const final = history[history.length - 1];
+  if (!final.opening) return pageScript(history, o);
+  const count = (page: PageId): number => onPage(final, page).layers.length;
+  const begun = (page: PageId): number => history.findIndex((p) => p.id === final.id && onPage(p, page).layers.length > 0);
+  const inside = PAGE_IDS.filter((page) => page !== 'front' && begun(page) >= 0 && (count(page) > 0 || o.mistakes)).sort((a, b) => begun(a) - begun(b));
+  const order: PageId[] = [...inside, 'front'];
+  const all = order.reduce((n, page) => n + count(page), 0) || 1;
+  const parts = order.map((page): Script => ({ ...pageScript(history.map((p) => onPage(p, page)), { ...o, seconds: Math.max(5, ((o.seconds ?? 20) * count(page)) / all) }), page }));
+  const front = parts[parts.length - 1];
+  return {
+    ...front,
+    items: parts.flatMap((s) => s.items),
+    beats: parts.flatMap((s) => s.beats),
+    rewrites: parts.flatMap((s) => s.rewrites),
+    layer: (id) => (parts.find((s) => s.items.some((i) => i.ids.includes(id))) ?? front).layer(id),
+    pages: parts,
+  };
+}
+
+function pageScript(history: readonly Project[], o: ScriptOptions): Script {
   const final = history[history.length - 1];
   const same = history.filter((p) => p.id === final.id);
   const seen = groupIndex(final);
@@ -153,7 +228,25 @@ export function filmScript(history: readonly Project[], o: ScriptOptions = {}): 
   const earlier = new Map<ID, Layer>();
   const far = final.canvas.widthPx * 0.03;
   for (const it of used) {
-    beats.push({ kind: 'add', ids: it.ids, style: 'full', at: it.at });
+    const add: Beat = { kind: 'add', ids: it.ids, style: 'full', at: it.at };
+    beats.push(add);
+    // a drawing grows stroke by stroke through the history: each batch is drawn when it was drawn
+    const drawing = it.mistake || it.ids.length > 1 ? undefined : finals.get(it.ids[0]);
+    if (drawing?.kind === 'text' && drawing.written?.strokes) {
+      const id = it.ids[0];
+      const born = drawing.written.strokes.map((s) => {
+        const i = same.findIndex((p) => p.layers.some((l) => l.id === id && l.kind === 'text' && l.written?.strokes?.some((x) => x.s === s.s && x.p[0] === s.p[0] && x.p[1] === s.p[1])));
+        return Math.max(it.at, i);
+      });
+      add.from = 0;
+      add.upto = born.length;
+      let last = add;
+      born.forEach((at, j) => {
+        if (at === last.at) return;
+        last.upto = j;
+        beats.push((last = { kind: 'draw', ids: it.ids, style: 'full', at, from: j, upto: born.length }));
+      });
+    }
     if (it.mistake) beats.push({ kind: 'remove', ids: it.ids, style: 'full', at: it.gone });
     else if (it.ids.length === 1) {
       const id = it.ids[0];
@@ -168,7 +261,9 @@ export function filmScript(history: readonly Project[], o: ScriptOptions = {}): 
         if (at) beats.push({ kind: 'retext', ids: it.ids, style: 'full', at });
       }
       const a = born.get(id)!.first.transform, z = finals.get(id)!.transform;
-      if (Math.hypot(a.x - z.x, a.y - z.y) > far) {
+      // (ink is where it was drawn: it is never carried across the card)
+      const ink = motionOf(now) === 'write' || motionOf(now) === 'strokes';
+      if (!ink && Math.hypot(a.x - z.x, a.y - z.y) > far) {
         let at = it.at;
         same.forEach((p, i) => {
           const t = p.layers.find((l) => l.id === id)?.transform;
@@ -179,8 +274,15 @@ export function filmScript(history: readonly Project[], o: ScriptOptions = {}): 
       }
     }
   }
-  const order: Record<BeatKind, number> = { remove: 0, add: 1, retext: 2, move: 3 };
+  const order: Record<BeatKind, number> = { remove: 0, add: 1, draw: 1, retext: 2, move: 3 };
   beats.sort((a, b) => a.at - b.at || order[a.kind] - order[b.kind]);
+  // strokes with nothing made in between are one go at the drawing
+  beats = beats.reduce<Beat[]>((out, b) => {
+    const last = out[out.length - 1];
+    if (b.kind === 'draw' && last && (last.kind === 'add' || last.kind === 'draw') && last.ids.length === 1 && last.ids[0] === b.ids[0]) last.upto = b.upto;
+    else out.push(b);
+    return out;
+  }, []);
 
   // fit into the time: the less important pieces only get carried in, then several at once
   const room = (o.seconds ?? 20) * FPS - INTRO_POSES - END_POSES;
@@ -211,10 +313,13 @@ export function filmScript(history: readonly Project[], o: ScriptOptions = {}): 
   }
 
   const events = final.desk?.events ?? [];
-  const state = (present: ReadonlySet<ID>, unmoved: ReadonlySet<ID>, binned: ReadonlySet<ID>, stale?: ReadonlySet<ID>): Project => {
+  const state = (present: ReadonlySet<ID>, unmoved: ReadonlySet<ID>, binned: ReadonlySet<ID>, stale?: ReadonlySet<ID>, shown?: ReadonlyMap<ID, number>): Project => {
     const layers: Layer[] = final.layers
       .filter((l) => present.has(l.id) && finals.has(l.id))
       .map((l) => (stale?.has(l.id) && earlier.has(l.id) ? { ...earlier.get(l.id)!, transform: l.transform } : l))
+      // a drawing that is half made (with no stroke yet it is not there at all)
+      .filter((l) => shown?.get(l.id) !== 0)
+      .map((l) => (shown?.has(l.id) && l.kind === 'text' && l.written?.strokes ? { ...l, written: { ...l.written, strokes: l.written.strokes.slice(0, shown.get(l.id)) } } : l))
       .map((l) => (unmoved.has(l.id) ? { ...l, transform: born.get(l.id)!.first.transform as Transform } : l));
     for (const id of present) {
       if (inFinal.has(id)) continue;

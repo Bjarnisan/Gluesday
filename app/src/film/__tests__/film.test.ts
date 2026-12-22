@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { Project } from '../../model/types';
+import type { LayerKind, Project } from '../../model/types';
 import { writeMp4 } from '../mp4';
-import { END_POSES, FPS, filmScript, inLetters, INTRO_POSES, LAND, poseCost, rowPlan } from '../plan';
+import { END_POSES, FPS, filmScript, inLetters, INTRO_POSES, LAND, motionOf, poseCost, rowPlan, type Motion } from '../plan';
 import { writeWebm } from '../webm';
 
 const layer = (id: string, x = 500, more: object = {}) => ({ id, kind: 'shape', name: id, visible: true, transform: { x, y: 0, rotation: 0, scale: 1 }, ...more });
@@ -72,6 +72,56 @@ describe('rows of letters', () => {
     const textAt = (stale: string[]) => (s.state(new Set(['t']), new Set(), new Set(), new Set(stale)).layers[0] as { text?: string }).text;
     expect([textAt(['t']), textAt([])]).toEqual(['MERRY', 'MARRY']);
     expect(filmScript(history.slice(0, 3), { mistakes: true }).rewrites).toEqual([]);
+  });
+});
+
+describe('every kind of layer', () => {
+  // (a new kind of layer fails to compile here until it is given a sample; tests/film/everyKind.mjs checks the pixels)
+  const kindsOf: Record<LayerKind, [Motion, object][]> = {
+    image: [['cut', {}], ['sticker', { sticker: {} }]],
+    shape: [['cut', {}], ['sticker', { sticker: {} }]],
+    text: [['letters', { text: 'HI' }], ['write', { text: 'hi', written: { tool: 'felt' } }], ['strokes', { text: '', written: { tool: 'crayon', strokes: [{ s: 1, p: [0, 0] }] } }]],
+    tape: [['tape', {}]],
+    glue: [['glue', {}]],
+    glitter: [['glitter', {}]],
+    craft: [['craft', { craft: 'button' }], ['craft', { craft: 'eyes' }], ['craft', { craft: 'cotton' }], ['line', { craft: 'yarn', path: [[0, 0], [9, 9]] }]],
+  };
+  const samples = Object.entries(kindsOf).flatMap(([kind, list]) => list.map(([motion, more], i) => ({ motion, l: { ...layer(`${kind}${i}`), kind, ...more } as unknown as ReturnType<typeof layer> })));
+  it('has its own motion, gets time in the film and is on the card at the end', () => {
+    const history = [card([]), ...samples.map((_, i) => card(samples.slice(0, i + 1).map((x) => x.l)))];
+    const s = filmScript(history);
+    const told = new Set(s.beats.filter((b) => b.kind === 'add').flatMap((b) => b.ids));
+    const end = new Set(s.state(told, new Set(), new Set()).layers.map((l) => l.id));
+    for (const x of samples) {
+      expect(motionOf(x.l as never), x.l.id).toBe(x.motion);
+      expect(told.has(x.l.id), x.l.id).toBe(true);
+      expect(end.has(x.l.id), x.l.id).toBe(true);
+      expect(poseCost({ kind: 'add', style: 'full', ids: [x.l.id] }, x.l as never)).toBeGreaterThan(0);
+    }
+    expect(motionOf({ kind: 'something new' } as never)).toBe('whole');
+  });
+  it('draws each batch of strokes when it was drawn', () => {
+    const drawing = (n: number) => ({ ...layer('d'), kind: 'text', text: '', written: { tool: 'felt', strokes: Array.from({ length: n }, (_, i) => ({ s: i, p: [i, 0] })) } }) as unknown as ReturnType<typeof layer>;
+    const a = layer('a');
+    const s = filmScript([card([]), card([drawing(1)]), card([drawing(2)]), card([drawing(2), a]), card([drawing(3), a])]);
+    expect(s.beats.map((b) => [b.kind, b.ids[0], b.from, b.upto])).toEqual([['add', 'd', 0, 2], ['add', 'a', undefined, undefined], ['draw', 'd', 2, 3]]);
+    const strokes = (n: number) => (s.state(new Set(['d']), new Set(), new Set(), new Set(), new Map([['d', n]])).layers[0] as { written?: { strokes: unknown[] } } | undefined)?.written?.strokes.length;
+    expect([strokes(0), strokes(2), strokes(3)]).toEqual([undefined, 2, 3]);
+  });
+  it('films every page of a card and ends on the front', () => {
+    const face = { color: '#fff', imageAssetId: null };
+    const base = { background: { ...face, paper: { type: 'cardstock', tint: null } } };
+    const folded = (open: string, layers: unknown[], parked: object) => ({ ...card(layers as never), ...base, opening: { v: 1, fold: 'side', open, parked } }) as unknown as Project;
+    const front = layer('f'), left = layer('in');
+    const history = [
+      { ...card([front]), ...base } as unknown as Project,
+      folded('inside-left', [], { front: { face, layers: [front] } }),
+      folded('inside-left', [left], { front: { face, layers: [front] } }),
+    ];
+    const s = filmScript(history);
+    expect(s.pages!.map((p) => p.page)).toEqual(['inside-left', 'front']);
+    expect(s.items.map((i) => i.key)).toEqual(['in', 'f']);
+    expect(s.state(new Set(['f']), new Set(), new Set()).layers.map((l) => l.id)).toEqual(['f']);
   });
 });
 
