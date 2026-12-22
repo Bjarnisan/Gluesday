@@ -285,12 +285,27 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const t0 = performance.now();
     const scene = old?.sheets ?? this.builder.build(j.input, { light: j.light });
     const t1 = performance.now();
-    // (a closer look at the same card wants sharper films; one from further away keeps them)
-    const films = old && pxPerMm <= old.pxPerMm ? old.films : this.paintFilms(scene, j.input, pxPerMm);
+    // (a closer look at the same card wants sharper films; one from further away keeps them. An export has its own sharpness:
+    // the file must not depend on how close the user has looked)
+    let films = old && (tile ? Math.abs(pxPerMm / old.pxPerMm - 1) < 0.01 : pxPerMm <= old.pxPerMm) ? old.films : null;
+    if (!films) {
+      const missed = this.missedFullPiece;
+      this.missedFullPiece = false;
+      films = this.paintFilms(scene, j.input, pxPerMm);
+      // a clear sticker was painted without its shine, its program is still compiling: wait for it (Standard's picture shows)
+      const wait = this.missedFullPiece ? this.pieceWait() : null;
+      this.missedFullPiece = missed;
+      if (wait) {
+        await wait;
+        // (an export has taken the tracer meanwhile, or the card has changed: work() comes back to the view)
+        if (this.gone || (!tile && (this.exporting || this.job !== j))) return;
+        films = this.paintFilms(scene, j.input, pxPerMm);
+      }
+    }
     const t2 = performance.now();
     const sameSheets = !!old && films.size === old.films.size && [...films.keys()].every((id) => old.films.has(id));
     const kept = sameSheets && [...films].every(([id, f]) => old.films.get(id) === f);
-    this.held = { sheets: scene, films, pxPerMm: Math.max(pxPerMm, old?.pxPerMm ?? 0) };
+    this.held = { sheets: scene, films, pxPerMm: tile ? pxPerMm : Math.max(pxPerMm, old?.pxPerMm ?? 0) };
     if (kept) t.setView(view, w, h, j.camera);
     else {
       const rt = fromScene3D(scene, { view, films, seed: hashSeed(j.input.project.id, 'raytrace'), tape: new Map(j.input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null), ground: this.groundOf(j.input) });

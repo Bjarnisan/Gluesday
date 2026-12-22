@@ -18,7 +18,7 @@ async function open(init) {
   page.on('pageerror', (e) => check('no page error', false, e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/502/.test(m.text())) console.log(`[error] ${m.text().slice(0, 300)}`); });
   await page.goto(`${base}/?demo=1&ids=fixed`);
-  await page.waitForFunction(() => window.__engine?.getProject(), null, { timeout: 90000 });
+  await page.waitForFunction(() => window.__engine?.getProject()?.layers.length > 5, null, { timeout: 90000 });
   await page.evaluate(() => window.__engine.whenWarm());
   await page.evaluate(() => window.__engine.whenIdle());
   return page;

@@ -61,6 +61,8 @@ export class FlatPainter {
   sync(scene: Scene3D, input: RenderInput, pxPerMm: number, out: Map<string, Decal3D>): void {
     const seen = new Set<string>();
     const { project } = input;
+    // (while the full piece program compiles, Renderer.pieceFor draws without its features: such a picture is made again after)
+    const complete = this.kit.isReady('render-piece-full');
     for (const s of scene.sheets) {
       const d = s.material.decal;
       if (d?.what !== 'flat') continue;
@@ -68,7 +70,7 @@ export class FlatPainter {
       if (!rl) continue;
       const side = Math.max(d.rect[2] - d.rect[0], d.rect[3] - d.rect[1]);
       const ppm = Math.min(LEVELS.find((l) => l >= pxPerMm * 0.9) ?? LEVELS[LEVELS.length - 1], MAX_SIDE / side);
-      const key = ['flat', this.id(rl.layer), this.id(rl.built), Array.from(rl.layerMatrix).join(), d.rect.join(), ppm, s.castsShadow, project.background.color, this.id(input.backgroundImage), this.id(project.lighting), this.id(input.style), project.background.paper.type].join('|');
+      const key = ['flat', this.id(rl.layer), this.id(rl.built), Array.from(rl.layerMatrix).join(), d.rect.join(), ppm, s.castsShadow, project.background.color, this.id(input.backgroundImage), this.id(project.lighting), this.id(input.style), project.background.paper.type, complete].join('|');
       let e = this.made.get(s.id);
       if (!e || e.key !== key) {
         if (e) this.drop(e);
