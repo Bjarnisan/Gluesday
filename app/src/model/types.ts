@@ -10,6 +10,7 @@
 import type { GroupSet } from './groups'; // (type only: groups.ts imports these types back)
 import type { StickerAttr } from './sticker';
 import type { Desk } from '../desk/types';
+import type { Opening } from './pages'; // (type only: pages.ts imports these types back)
 
 export type ID = string;
 /** CSS hex colour '#rrggbb'. */
@@ -107,11 +108,15 @@ export interface PaperParams {
   showThrough?: number;
   /** Watercolour paper only: how far a printed picture bleeds into the paper, 0..1 (0 = crisp, undefined / 0.5 = the designed look, 1 = twice as much). */
   inkBleed?: number;
+  /** EXPERIMENT (exp/crayon): hand-drawn crayon / felt-tip / pencil / paint strokes (build/marks). */
+  marks?: import('../build/marks/types').Marks;
   /**
    * Build-time only (never saved): the piece is a sticker on clear film. The albedo alpha then carries the printed-ink coverage
    * (the film is see-through where there is no ink), and the shader's u_clear turns that into the piece's own alpha.
    */
   clearFilm?: boolean;
+  /** Build-time only (never saved), with clearFilm: the skill of whoever rubbed the sticker down (its die cut is always top skill). */
+  filmSkill?: number;
 }
 
 export interface GlueParams {
@@ -166,7 +171,7 @@ export interface Transform {
   flipX: boolean;
 }
 
-export type LayerKind = 'image' | 'text' | 'shape' | 'tape' | 'glue' | 'glitter';
+export type LayerKind = 'image' | 'text' | 'shape' | 'tape' | 'glue' | 'glitter' | 'craft';
 
 export interface LayerBase {
   id: ID;
@@ -254,6 +259,11 @@ export interface TextLayer extends LayerBase {
   /** Die-cut sticker (model/sticker.ts): every letter becomes its own die-cut sticker piece. Absent = not a sticker. */
   sticker?: StickerAttr;
   text: string; // may contain \n
+  /**
+   * Lines break at spaces past `caps` cap heights (model/textWrap.ts). Set on lettering as it is added; `x`, `y` and
+   * `sizeMm` remember where and how big it was then. Absent: only the typed line breaks.
+   */
+  wrap?: { caps: number; x: number; y: number; sizeMm: number };
   fontId: string;
   /** Cap height in mm. */
   sizeMm: number;
@@ -271,6 +281,8 @@ export interface TextLayer extends LayerBase {
   jitter: number;
   /** Optional backing behind each letter. 'font' = whatever the font prefers. */
   backing: 'font' | 'none' | 'chip' | 'outline';
+  /** Written by hand instead of cut from paper (fonts/handwriting). Absent = cut-out letters. v: version seam. */
+  written?: { v: 1; tool: import('../build/marks/types').MarkTool; strokes?: import('../build/drawing').StoredStroke[] };
   /** Colour of backing chips/outlines (null = font decides / per-letter random). */
   backingColor: RGB | null;
 }
@@ -288,7 +300,13 @@ export type ShapeKind =
   | 'candy-cane'
   | 'gift'
   | 'moon'
-  | 'polygon';
+  | 'polygon'
+  // paper-cut motifs: outlines in model/occasions.ts MOTIFS
+  | MotifKind;
+
+export type MotifKind =
+  | 'balloon' | 'cake' | 'flower' | 'leaf' | 'egg' | 'rabbit' | 'pumpkin' | 'bat' | 'sun' | 'cloud' | 'house'
+  | 'bird' | 'boat' | 'star-hole' | 'crescent' | 'lantern' | 'present' | 'diya' | 'mortarboard' | 'dreidel' | 'hanukkiah';
 
 /** A shape cut from (usually unprinted) coloured paper: South Park style building blocks. */
 export interface ShapeLayer extends LayerBase {
@@ -381,7 +399,24 @@ export interface GlitterLayer extends LayerBase {
   stats: { held: number; stray: number; seam: number; offCard: number };
 }
 
-export type Layer = ImageLayer | TextLayer | ShapeLayer | TapeLayer | GlueLayer | GlitterLayer;
+/** What is in the craft box: things glued on that are not paper (src/craftbox). */
+export type CraftKind = 'cotton' | 'button' | 'eyes' | 'yarn';
+
+export interface CraftLayer extends LayerBase {
+  kind: 'craft';
+  /** Layer version. */
+  v: 1;
+  craft: CraftKind;
+  /** mm at scale 1: button and eye diameter, yarn thickness, width of the cotton tuft. */
+  sizeMm: number;
+  color: string;
+  /** Yarn only: twisted cord, or soft knitting wool. */
+  yarn?: 'cord' | 'wool';
+  /** Drawn line (yarn, drawn cotton) in layer-local canvas px around the transform's x / y. */
+  path?: Vec2[];
+}
+
+export type Layer = ImageLayer | TextLayer | ShapeLayer | TapeLayer | GlueLayer | GlitterLayer | CraftLayer;
 
 // ---------------------------------------------------------------------------
 // Project
@@ -865,6 +900,8 @@ export interface PieceDefaults {
   skill?: number;
   /** Replaces look.glue.type of the style (also its per-kind values) for pieces that follow. */
   glueType?: GlueTypeId;
+  /** The card started as a dry fit: a piece is Loose until fixed in place (not a choice of the owner's). */
+  dryStart?: true;
 }
 
 /** What a lifted piece left on the card: torn paper fibres, dried glue, or a pale scar where tape / foam sat. */
@@ -914,6 +951,8 @@ export interface Project {
   layers: Layer[];
   /** Layer groups: a sidecar over `layers` (model/groups.ts). Absent = no groups; never an empty set. */
   groups?: GroupSet;
+  /** A card that opens (model/pages.ts): the other pages of the folded sheet. Absent = a single card. */
+  opening?: Opening;
   /**
    * Card-wide piece defaults (skill, attachment). Absent or empty = use the style; an empty set is never written
    * (project/zip.ts normalizeProject removes it, state/pieceDefaults.ts removes the last field's key).

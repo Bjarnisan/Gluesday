@@ -130,9 +130,13 @@ export interface BuiltPiece {
   grainAngle?: number;
   /** Changes whenever any pixel content changes (texture cache key). */
   version: string;
+  /** Ink on top of what lies below, not paper (handwriting): albedo holds the ink, map its relief (render/inkPass.ts). */
+  ink?: { multiply: boolean; map: Uint8ClampedArray };
 }
 
 export interface BuiltLayer {
+  /** Craft box layers (no paper pieces): the thing as a relief sprite, in build px around the layer's origin. */
+  craft?: import('../craftbox/sprites').Sprite;
   layerId: ID;
   /**
    * Scale the pieces were rasterised at (builder.buildScaleFor: scale * max(1, aspect), bucketed). The renderer scales

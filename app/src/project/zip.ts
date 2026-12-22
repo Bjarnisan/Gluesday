@@ -12,7 +12,8 @@
  * imported everywhere; new files are always written as `.gluesday` / format 'gluesday'.
  */
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
-import type { AssetMeta, ID, Layer, PhotoAdjust, Project } from '../model/types';
+import type { AssetMeta, CraftKind, CraftLayer, ID, Layer, PhotoAdjust, Project } from '../model/types';
+import { CRAFT_DEFAULTS, CRAFT_KINDS } from '../craftbox/model';
 import { normalizeAdjust } from '../color/adjust';
 import { wrapGrainAngle } from '../model/grain';
 import { canBeSticker, normalizeSticker } from '../model/sticker';
@@ -28,6 +29,7 @@ import { normalizeDesk } from '../desk/log';
 import { normalizeDryFitMoves, recordedMoves, setRecordedMoves } from '../state/moveRecorder';
 import { DAMAGED_GROUPS_WARNING, groupsDamaged, normalizeGroups } from '../model/groupsHeal';
 import { newId } from '../util/random';
+import { allLayers, OPENING_VERSION, PAGE_IDS, type Opening, type PageContent, type PageId } from '../model/pages';
 import { ASPECT_MAX, ASPECT_MIN } from '../engine/layerGeometry';
 import { createGlitterLayer, GLITTER_MIME, normalizeGlitterLayer } from '../glitter/model';
 import { FILE_HISTORY_READ_MAX_BYTES, type UnpackedRaw, type ZipHooks } from './history/format';
@@ -311,7 +313,7 @@ export function sanitizeLayerOptionals(layer: Layer): void {
   }
 }
 
-const LAYER_KINDS = new Set(['image', 'text', 'shape', 'tape', 'glue', 'glitter']);
+const LAYER_KINDS = new Set(['image', 'text', 'shape', 'tape', 'glue', 'glitter', 'craft']);
 
 /**
  * Validates an untrusted project.json value and fills anything missing with defaults, so
@@ -396,6 +398,10 @@ export function normalizeProject(json: unknown, warnings: string[] = []): Projec
       warnings.push(`Skipped picture layer "${str(raw.name, '?')}" without a source picture.`);
       continue;
     }
+    if (raw.kind === 'craft' && !CRAFT_KINDS.includes(raw.craft as CraftKind)) {
+      warnings.push('Skipped an unknown craft box thing.');
+      continue;
+    }
     let id = str(raw.id, '');
     if (!id || seen.has(id)) id = newId('l_');
     seen.add(id);
@@ -423,6 +429,7 @@ export function normalizeProject(json: unknown, warnings: string[] = []): Projec
       seed: num(raw.seed, 1) >>> 0,
     } as unknown as Layer;
     sanitizeLayerOptionals(layer);
+    if (layer.kind === 'craft') sanitizeCraft(layer);
     // glitter: clamped on the ASSEMBLED layer (the spread above lets the raw fields override kindDefaults), after
     // p.assets is filled, so a deposit the file does not describe is dropped
     p.layers.push(layer.kind === 'glitter' ? normalizeGlitterLayer(layer, p.assets) : layer);
@@ -442,7 +449,8 @@ export function normalizeProject(json: unknown, warnings: string[] = []): Projec
   const peels = normalizePeels(json.peels);
   if (peels) p.peels = peels;
   // scraps on the desk (desk/log.ts, DOC-201): never trusted; nothing valid leaves the key off
-  const desk = normalizeDesk(json.desk, new Set(p.layers.map((l) => l.id)));
+  if (isObj(json.opening)) p.opening = readOpening(p, json, json.opening, warnings);
+  const desk = normalizeDesk(json.desk, new Set(allLayers(p).map((l) => l.id)));
   if (desk) p.desk = desk;
   // dry-fit moves kept with the card (DOC-089): never trusted; none valid leaves the key off
   const dry = normalizeDryFitMoves(json.dryFitMoves);
@@ -454,6 +462,34 @@ export function normalizeProject(json: unknown, warnings: string[] = []): Projec
     p.referenceAssetIds = (json.referenceAssetIds as unknown[]).filter((x): x is string => typeof x === 'string' && x in p.assets);
   }
   return p;
+}
+
+/**
+ * The other pages of a card that opens. Each parked page is read by the same rules as a single card, by reading a card
+ * that has that page's pieces. A newer version is refused: half reading it would lose pages at the next save.
+ */
+function readOpening(p: Project, json: Record<string, unknown>, raw: Record<string, unknown>, warnings: string[]): Opening {
+  if (num(raw.v, 0) > OPENING_VERSION) throw new ProjectFileError('This card was folded by a newer version of Gluesday.');
+  const open = PAGE_IDS.includes(raw.open as PageId) ? (raw.open as PageId) : 'front';
+  const parked: Opening['parked'] = {};
+  const taken = new Set(p.layers.map((l) => l.id));
+  const pages = isObj(raw.parked) ? raw.parked : {};
+  for (const id of PAGE_IDS) {
+    const page = pages[id];
+    if (id === open || !isObj(page)) continue;
+    const face = isObj(page.face) ? page.face : {};
+    const bg = { ...(isObj(json.background) ? json.background : {}), imageAssetId: null, imageZoom: undefined, imageOffset: undefined, ...face };
+    const one = normalizeProject({ ...json, opening: undefined, desk: undefined, layers: page.layers, groups: page.groups, peels: page.peels, background: bg }, warnings);
+    const content: PageContent = {
+      face: { color: one.background.color, imageAssetId: one.background.imageAssetId, ...normalizeFraming(bg) },
+      layers: one.layers.map((l) => (taken.has(l.id) ? { ...l, id: newId('l_') } : l)),
+    };
+    for (const l of content.layers) taken.add(l.id);
+    if (one.groups) content.groups = one.groups;
+    if (one.peels) content.peels = one.peels;
+    parked[id] = content;
+  }
+  return { v: OPENING_VERSION, fold: raw.fold === 'top' ? 'top' : 'side', open, parked };
 }
 
 /** Kind-specific fields a layer of this kind needs (used to fill gaps in old/partial files). */
@@ -483,9 +519,24 @@ function kindDefaults(p: Project, raw: Record<string, unknown>): Record<string, 
       const meta = p.assets[raw.sourceAssetId as string];
       return { maskAssetId: null, crop: { x: 0, y: 0, w: meta?.width || 1000, h: meta?.height || 1000 }, sourceScale: 1 };
     }
+    case 'craft':
+      return { v: 1 };
     default:
       return {};
   }
+}
+
+/** A craft layer of an untrusted file: its size, colour and drawn line within sane bounds. */
+function sanitizeCraft(l: CraftLayer): void {
+  const d = CRAFT_DEFAULTS[l.craft];
+  l.v = 1;
+  l.sizeMm = Math.min(d.maxMm, Math.max(d.minMm, num(l.sizeMm, d.sizeMm)));
+  if (typeof l.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(l.color)) l.color = d.color;
+  if (l.craft === 'yarn') l.yarn = l.yarn === 'cord' ? 'cord' : 'wool';
+  else delete l.yarn;
+  const path = Array.isArray(l.path) ? l.path.filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])).slice(0, 2000) : [];
+  if (path.length > 1 && (l.craft === 'yarn' || l.craft === 'cotton')) l.path = path;
+  else delete l.path;
 }
 
 function mergeObj<T extends object>(def: T, v: unknown): T {
@@ -501,10 +552,10 @@ function mergeObj<T extends object>(def: T, v: unknown): T {
   return out as T;
 }
 
-/** Asset ids the project's layers/background/mood board reference. */
+/** Asset ids the project's layers/background/mood board reference, on every page. */
 export function referencedAssetIds(p: Project): Set<ID> {
   const ids = new Set<ID>();
-  for (const l of p.layers) {
+  for (const l of allLayers(p)) {
     if (l.kind === 'image') {
       ids.add(l.sourceAssetId);
       if (l.maskAssetId) ids.add(l.maskAssetId);
@@ -512,6 +563,7 @@ export function referencedAssetIds(p: Project): Set<ID> {
     else if (l.kind === 'glitter' && l.depositId) ids.add(l.depositId);
   }
   if (p.background.imageAssetId) ids.add(p.background.imageAssetId);
+  for (const page of Object.values(p.opening?.parked ?? {})) if (page.face.imageAssetId) ids.add(page.face.imageAssetId);
   for (const r of p.referenceAssetIds) ids.add(r);
   return ids;
 }

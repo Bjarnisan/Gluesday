@@ -112,7 +112,7 @@ export function KitGallery() {
   const [off, setOff] = useState(false);
   const [color, setColor] = useState('#b3202a');
   const [paper, setPaper] = useState('cardstock');
-  const [text, setText] = useState('Merry Christmas');
+  const [text, setText] = useState('Happy birthday');
   const [mode, setMode] = useState('stuck');
   const [day, setDay] = useState('day');
   const theme = useStore((s) => s.ui.theme);
