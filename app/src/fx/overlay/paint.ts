@@ -124,6 +124,9 @@ export function removalAngles(p: PiecePlan, L: number, u: number): { angles: num
   return { angles: new Array<number>(N).fill(0), anchor: 0, z: LIFT_MM * smooth(u) };
 }
 
+/** What lies on top of a leaving piece covers it until it has come free, then not at all: no half-seen paper. */
+const under = (v: number): number => (v < 0.12 ? 1 : 0);
+
 /** Taken away by hand with no place on the desk to go to. */
 const inHand = (p: PiecePlan): boolean => p.outcome.disposal === 'hand' && !p.toDesk;
 
@@ -470,7 +473,7 @@ export class Painter {
     const v = clamp01((t - removeMs) / (main - removeMs));
     const td = posedTime(t, stepMs, t >= removeMs ? main : removeMs);
     const vd = clamp01((td - removeMs) / (main - removeMs));
-    const cover = covers ? { path: covers, k: 1 - smooth(v / 0.35) } : null;
+    const cover = covers ? { path: covers, k: under(v) } : null;
     // paper does not fade: it lies on the desk until the desk's own scrap takes its place, in one frame (stage.ts). Only
     // what a hand carries away, with nowhere to put it down, goes out of sight
     const a = alpha * (inHand(p) ? 1 - smooth((v - 0.1) / 0.9) : 1);
@@ -646,7 +649,7 @@ export class Painter {
       const go = smooth(v);
       this.open(p, p.diagMm, this.restPoint(p, p.parts[i], go), 40);
       this.whole(pics, td, v, go, 1, { i, u });
-      this.close(alpha, covers ? { path: covers, k: 1 - smooth(v / 0.35) } : null);
+      this.close(alpha, covers ? { path: covers, k: under(v) } : null);
     };
     // (the part that is left lies underneath while the first one is lifted over it; it shows only as far as the lift is)
     const front = this.tearFront(pics, td);
@@ -683,7 +686,7 @@ export class Painter {
     if (front !== null) this.clipAt(pics, front, false);
     this.flat(pics.scrap(), at, 0.25 * tug + 0.5 * go, z);
     this.scratch[1].restore();
-    this.close(alpha, covers ? { path: covers, k: 1 - smooth(v / 0.35) } : null);
+    this.close(alpha, covers ? { path: covers, k: under(v) } : null);
   }
 
   /** The parts of a torn piece, or a sheet being squeezed: `v` 0..1 from now to rest. */
