@@ -24,6 +24,7 @@ import type { Face, P } from './face';
 import { jawShape, turnAbout, type Jaw } from './jaw';
 import type { PuppetSettings } from './model';
 import { CENTRE, loadRecorded } from './recordings';
+import { loadBlades } from '../sound/scissors';
 import { mouthOpen, timing, TUNES, type Timing } from './score';
 import { letterings, sitters } from './sitters';
 import { measure, sounding, soundTrack, type Singer, type SoundReport } from './sound';
@@ -465,7 +466,7 @@ export async function makePuppetFilm(o: PuppetOptions): Promise<PuppetResult> {
 
     /** The jaw at picture n: how far turned, where its rest point `jaw.pin` is, and how high it floats. */
     const who = o.sound ? await singerOf(s) : null;
-    const sound = who ? soundTrack(t, who) : null;
+    const sound = who ? soundTrack(t, who, await loadBlades()) : null;
     // with real barks the mouth is shut while nothing is heard: it opens again for the second one
     const heard = (n: number): number => (who?.kind === 'barks' && sound ? (sounding(sound.notes, n) ? 1 : 0) : 1);
     const jawAt = (n: number): { rot: number; at: P; lift: number } => {

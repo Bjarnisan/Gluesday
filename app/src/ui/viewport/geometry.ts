@@ -4,6 +4,7 @@
  * OWNER: panels/viewport agent.
  */
 import { engine, layerMatrix } from '../../engine/Engine';
+import { creaseEdge } from '../../crumple/edge';
 import { tapeLocalBox } from '../../engine/layerGeometry';
 import { tapeOutline, tapePose } from '../../glue/tapePose';
 import { isPieceLayer } from '../../build/builder';
@@ -266,6 +267,25 @@ export function layerOutlineLocal(p: Project, l: Layer): LocalOutline | null {
     return { ...c, m: layerMatrix(l, null), open: true };
   }
   return null;
+}
+
+const bentCache = new WeakMap<Vec2[][], { key: string; out: LocalOutline }>();
+/** Near the edge of a crumpled card a piece lies where the paper has gone to: its outline follows. Any other outline as it is. */
+export function followEdge(p: Project, o: LocalOutline): LocalOutline {
+  const edge = p.crease ? creaseEdge(p) : null;
+  if (!edge) return o;
+  const key = `${edge.key}|${p.canvas.dpi}|${Array.from(o.m).join()}`;
+  const had = bentCache.get(o.rings);
+  if (had?.key === key) return had.out;
+  const k = pxPerMm(p.canvas.dpi);
+  const rings = o.rings.map((r) => r.map((q): Vec2 => {
+    const [x, y] = apply(o.m, q);
+    const [dx, dy] = edge.shift(x / k, y / k);
+    return [x + dx * k, y + dy * k];
+  }));
+  const out: LocalOutline = { d: ringsToPath(rings, !o.open), rings, m: Float32Array.of(1, 0, 0, 0, 1, 0, 0, 0, 1), open: o.open };
+  bentCache.set(o.rings, { key, out });
+  return out;
 }
 
 /** SVG `matrix(...)` for local -> screen (view zoom + pan applied after the layer matrix). */

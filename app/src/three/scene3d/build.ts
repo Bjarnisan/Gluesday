@@ -44,6 +44,8 @@ const LIFT_MM = 3;
 const OUTLINE_EPS_MM = 0.015;
 /** From this elevation on a piece is held up by something (foam pads) and stays flat instead of following the paper under it. */
 const RAISED_MM = 1;
+/** Air left under a glued piece where it lies closest, mm (a final picture). */
+const SETTLED_MM = 0.02;
 /** Glue smears and glitter: a film on the paper. */
 const FILM_MM = 0.02;
 /** The film with the marks of lifted pieces. */
@@ -350,6 +352,12 @@ export class SceneBuilder {
     const inks: Ink3D[] = [];
     const marks = this.peelFilm(input, W, H, ground, used);
     if (marks) sheets.push(marks);
+    // (in steep folds the film stands a little clear of the paper: the pieces lie on it, not in it)
+    const film = marks && crease ? this.meshes.get(PEELS_ID)?.value.top : null;
+    if (marks && film) {
+      stamp(ground, film, inCard);
+      placed.push({ x0: 0, y0: -H, x1: W, y1: 0, version: marks.meshVersion });
+    }
 
     for (const rl of input.layers) {
       if ((rl.layer.opacity ?? 1) <= 0.001) continue;
@@ -365,9 +373,9 @@ export class SceneBuilder {
         const F = frameOf(m, ppm);
         if (!(F.sx > 0) || !(F.sy > 0)) continue;
         const glue = (what: Decal['what']): Solid3D[] => {
-          if (!isSolidGlue(rl, piece, what)) return [];
+          if (!isSolidGlue(rl, piece, what, !!photo)) return [];
           const made = glueSolids({
-            input, what, rl, piece, mmPer: Math.sqrt(F.sx * F.sy), widthMm: W, heightMm: H,
+            input, what, photo: !!photo, rl, piece, mmPer: Math.sqrt(F.sx * F.sy), widthMm: W, heightMm: H,
             toWorld: (x, y) => [F.a * x * F.sx - F.c * y * F.sy + F.e, F.b * x * F.sx - F.d * y * F.sy + F.f],
             ground: (X, Y) => sampleGrid(ground, X, Y),
             version: String(hashSeed(F.a, F.b, F.c, F.d, F.e, F.f, F.sx, F.sy, cardThick, project.id, W, H, ...(crease ? [crease.key] : []), ...placed.map((p) => p.version))),
@@ -393,8 +401,10 @@ export class SceneBuilder {
           }
         }
         const squeezed = piece ? glue('under') : [];
+        // (a trace too thin to be a body stays a painted film)
+        const smear = photo && !piece && rl.layer.kind === 'glue' ? glue('layer') : null;
         for (const spec of piece ? this.specs(rl, piece, F, W, H) : shaped ? this.filmSpecs(rl, F, W, H, ppm) : this.flatSpec(rl, F, W, H)) {
-          if (spec.decal && isSolidGlue(rl, piece, spec.decal.what)) continue;
+          if (spec.decal && (smear ? smear.length > 0 : isSolidGlue(rl, piece, spec.decal.what))) continue;
           const box = worldBox(spec);
           if (!box || box.x1 <= 0 || box.y0 >= 0 || box.x0 >= W || box.y1 <= -H) continue;
           const under = placed.filter((p) => p.x0 < box.x1 && box.x0 < p.x1 && p.y0 < box.y1 && box.y0 < p.y1).map((p) => p.version);
@@ -422,7 +432,7 @@ export class SceneBuilder {
           if (hit.value.pads) solids.push({ id: `${spec.id}#foam`, layerId: rl.layer.id, kind: 'foam', above: sheets.length - 1, mesh: hit.value.pads, meshVersion: version, color: [0.86, 0.86, 0.83], roughness: 0.95, opacity: 1, ior: 1.45 });
         }
         // what comes later lies on the glue (but glue squeezed out from under a piece does not lift that piece)
-        placed.push(...raiseGround(ground, [...squeezed, ...glue(piece ? 'over' : 'layer')]));
+        placed.push(...raiseGround(ground, [...squeezed, ...(smear ?? glue(piece ? 'over' : 'layer'))]));
       }
     }
     for (const rl of input.layers) {
@@ -502,6 +512,15 @@ export class SceneBuilder {
     if (spec.life && !raised) for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) {
       const [u, v] = toSheet(F, b.x0 + i * b.cell, b.y0 + j * b.cell);
       b.z[j * b.w + i] += spec.life(u, v, spec.edge(u, v)) * (spec.piece ? looseUnder(this.strips, b.x0 + i * b.cell, b.y0 + j * b.cell) : 1);
+    }
+    // (every wave above only adds height, so a piece would float: glued down, it touches somewhere)
+    if (this.photo && spec.piece && spec.life && !raised) {
+      let gap = Infinity;
+      for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) {
+        const [u, v] = toSheet(F, b.x0 + i * b.cell, b.y0 + j * b.cell);
+        if (spec.edge(u, v) > 0) gap = Math.min(gap, b.z[j * b.w + i] - support.z[j * b.w + i]);
+      }
+      if (gap < Infinity && gap > SETTLED_MM) for (let i = 0; i < b.z.length; i++) b.z[i] -= gap - SETTLED_MM;
     }
     const mesh = sheetMesh(tri, spec, b);
     const top: Grid = { ...b, z: new Float32Array(b.z.length) };
@@ -593,11 +612,17 @@ export class SceneBuilder {
       spec.outlineKey += `|${hashSeed(burn.data)}`;
     }
     if (spill) spec.outlineKey += `|${hashSeed(spill.data)}`;
+    if (this.crease) {
+      // (coarser it would stand clear of the valleys, and over the pieces that lie in them)
+      spec.spacing = Math.min(1, spec.spacing);
+      spec.outlineKey += '|creased';
+    }
     const paper = getPaperType(background.paper.type);
     const key = [spec.outlineKey, background.paper.thicknessMm ?? paper.thicknessMm, input.project.id, paper.stiffness, W, H, ...(this.crease ? [this.crease.key] : [])].join('|');
     let hit = this.meshes.get(PEELS_ID);
     if (!hit || hit.key !== key) {
-      const made = this.layDown(spec, 0, ground, worldBox(spec)!);
+      // (it is the card's own face: on creased paper it goes down into every crease, under the pieces)
+      const made = this.layDown(spec, 0, ground, worldBox(spec)!, !!this.crease);
       hit = { key, value: made ?? { mesh: EMPTY_MESH, top: null } };
       this.meshes.set(PEELS_ID, hit);
     }

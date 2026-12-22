@@ -1178,6 +1178,8 @@ export class Engine {
     // (`as`: the throw-away copy of the card that the Export dialog renders for a choice, export/choices.ts)
     // (a crumpled card without a table: a straight edge, unless the file may be see-through, render/edgeWarp.ts)
     const project = tilted ? as ?? this.project : forFile(as ?? this.project);
+    // (whenIdle waited for what the card on screen needs; a copy with the candle lit may be the first to need it)
+    if (needsCandle(project)) await loadCandle();
     const want = exportSize(project, scale);
     // (edit: the time view leaves single pieces out of the picture, src/timemachine/maps.ts)
     const made = (): RenderInput => (edit ? edit(this.renderInput(project)) : this.renderInput(project));
@@ -1222,6 +1224,15 @@ export class Engine {
       return big;
     }
     return c;
+  }
+
+  /** For what draws a card with this engine's renderer in a way of its own (raytrace/photo): the renderer and what to draw, once all is ready. */
+  async readyToDraw(project: Project): Promise<{ renderer: EngineRenderer; input: RenderInput }> {
+    await this.modeSettled();
+    await this.whenWarm();
+    await this.whenIdle();
+    if (!this.renderer) throw new Error('engine not attached');
+    return { renderer: this.renderer, input: this.renderInput(project) };
   }
 
   /** The tilted view on screen, when there is one and it can be saved as a picture (not of the folded card: a file is always the flat one). */

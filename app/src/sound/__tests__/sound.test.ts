@@ -5,7 +5,7 @@ import { peakOf, SR } from '../dsp';
 import { eventsFrom, type TimedCue } from '../filmSound';
 import { integrated } from '../loudness';
 import { CEILING, FILM_LUFS, mix } from '../mix';
-import { SNIP_VOICES, synth, type SnipVoice, type SoundKind } from '../synth';
+import { synth, type SoundKind } from '../synth';
 
 const KINDS: SoundKind[] = ['snip', 'tear', 'peel', 'squeeze', 'press', 'glitter', 'button', 'tapePull', 'tapeRip', 'pencil', 'crayon', 'felt', 'paper'];
 
@@ -27,20 +27,13 @@ describe('sound of paper', () => {
       }
   });
 
-  it('there are three snips to choose from and they differ', () => {
-    const made = (Object.keys(SNIP_VOICES) as SnipVoice[]).map((voice) => synth('snip', { seed: 5, skill: 0.5, dur: 0.125, voice }));
-    expect(made).toHaveLength(3);
-    expect(made[0]).not.toEqual(made[1]);
-    expect(made[1]).not.toEqual(made[2]);
-  });
-
-  it('cues on following pictures are one sound, and each sound starts at its picture', () => {
+  it('cues on following pictures are one sound, and each sound starts at its picture (a snip is timed by its shut blades)', () => {
     const cues: TimedCue[] = [
       { kind: 'snip', x: 100, frame: 6, frames: 2 }, { kind: 'snip', x: 100, frame: 8, frames: 2 },
       { kind: 'tear', key: 'a', x: 1, frame: 20 }, { kind: 'tear', key: 'a', x: 1, frame: 21 }, { kind: 'tear', key: 'a', x: 1, frame: 22 },
     ];
     const e = eventsFrom(cues, { skill: 0.5 });
-    expect(e.map((x) => [x.kind, x.t])).toEqual([['snip', 0.5], ['snip', 8 / 12], ['tear', 20 / 12]]);
+    expect(e.map((x) => [x.kind, x.t])).toEqual([['snip', 7 / 12], ['snip', 9 / 12], ['tear', 20 / 12]]);
     expect(e[2].p.dur).toBeCloseTo(0.25);
   });
 
@@ -50,7 +43,8 @@ describe('sound of paper', () => {
     expect(Math.max(peakOf(L), peakOf(R))).toBeLessThanOrEqual(CEILING + 1e-6);
     expect(integrated(L, R)).toBeGreaterThan(FILM_LUFS - 3);
     expect(integrated(L, R)).toBeLessThan(FILM_LUFS + 1);
-    expect(peakOf(L.subarray(0, 0.99 * SR))).toBe(0);
+    // (the first sound is a snip: it starts a tenth of a second before the blades meet at 13/12 s)
+    expect(peakOf(L.subarray(0, 0.97 * SR))).toBe(0);
     expect(peakOf(L.subarray(7.3 * SR))).toBe(0);
   });
 

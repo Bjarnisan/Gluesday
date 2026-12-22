@@ -29,6 +29,8 @@ function at(points: readonly Pt[], s: number): Pt {
 /** Draws the needle at share `u` of the way along `points` (card mm), with `x` already in card mm. */
 export function drawNeedle(x: CanvasRenderingContext2D, points: readonly Pt[], u: number, colour: string): void {
   if (u <= 0 || u >= 1 || points.length < 2) return;
+  // ('none': the needle tool, which has no thread)
+  if (colour === 'none') return drawPricker(x, points, u);
   const s = length(points) * u;
   const here = at(points, s);
   const phase = (s / STITCH_MM) % 1;
@@ -56,8 +58,7 @@ export function drawNeedle(x: CanvasRenderingContext2D, points: readonly Pt[], u
   x.beginPath();
   x.moveTo(back[0], back[1]);
   x.quadraticCurveTo(eye[0] - 4, eye[1] + 8, eye[0] - dx * 2.2, eye[1] - dy * 2.2);
-  // ('none': the needle tool has no thread)
-  if (colour !== 'none') x.stroke();
+  x.stroke();
   const nx = -dy, ny = dx;
   x.fillStyle = '#aeb2b8';
   x.beginPath();
@@ -77,6 +78,45 @@ export function drawNeedle(x: CanvasRenderingContext2D, points: readonly Pt[], u
   x.beginPath();
   x.moveTo(eye[0] - dx * 3, eye[1] - dy * 3);
   x.lineTo(eye[0] - dx * 1, eye[1] - dy * 1);
+  x.stroke();
+  x.restore();
+}
+
+/**
+ * The needle tool at work: a long needle in a cork, held nearly upright, pecking its way along. Big and dark-edged, since
+ * it has to be seen on white card in a small film.
+ */
+export function drawPricker(x: CanvasRenderingContext2D, points: readonly Pt[], u: number): void {
+  const here = at(points, length(points) * u);
+  const lift = 5 * Math.abs(Math.sin(u * 61));
+  const dx = 0.5, dy = -0.866;
+  const on = (d: number, side = 0): Pt => [here[0] + dx * d - dy * side, here[1] + dy * d - lift + dx * side];
+  const shape = (pts: readonly Pt[], fill: string): void => {
+    x.beginPath();
+    pts.forEach(([px, py], i) => (i ? x.lineTo(px, py) : x.moveTo(px, py)));
+    x.closePath();
+    x.fillStyle = fill;
+    x.fill();
+    x.strokeStyle = '#26211d';
+    x.lineWidth = 0.6;
+    x.stroke();
+  };
+  x.save();
+  x.lineCap = x.lineJoin = 'round';
+  // the shadow stays on the card: it is what tells how high the needle is
+  x.strokeStyle = 'rgba(0, 0, 0, 0.25)';
+  x.lineWidth = 4;
+  x.beginPath();
+  x.moveTo(here[0], here[1]);
+  x.lineTo(here[0] + 22 + lift, here[1] - 9 + lift * 0.4);
+  x.stroke();
+  shape([on(0), on(7, 1.3), on(25, 1.3), on(25, -1.3), on(7, -1.3)], '#c3c8d0');
+  shape([on(21, 4.6), on(36, 5.8), on(36, -5.8), on(21, -4.6)], '#b9824a');
+  x.strokeStyle = '#ffffff';
+  x.lineWidth = 0.6;
+  x.beginPath();
+  x.moveTo(...on(5, 0.3));
+  x.lineTo(...on(20, 0.4));
   x.stroke();
   x.restore();
 }

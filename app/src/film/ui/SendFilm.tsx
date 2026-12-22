@@ -6,6 +6,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
+import { groupIndex } from '../../model/groups';
 import { Button, ChoiceChips, Toggle } from '../../ui/kit';
 import { filmScript, filmSeconds } from '../plan';
 import { soundSupport, type SoundSupport } from '../support';
@@ -28,6 +29,7 @@ const ABOUT: Record<FilmKind, string> = {
   box: 'Your card becomes a music box. Its outlines are punched into a paper strip as a tune, and the comb and crank are fitted where the card has most room. A careful maker plays it right; a young one hits some wrong notes.',
   candle: 'Your card in the dark with the candle flickering behind it. It has no beginning and no end, so it can play over and over. It is silent.',
 };
+const PINS_ABOUT = 'Your card by day, then the candle is lit behind it and your pin holes light up. It is silent.';
 const FILE: Record<FilmKind, string> = { making: 'making of', box: 'music box', candle: 'candle' };
 
 const safeName = (s: string): string => s.trim().replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ') || 'card';
@@ -117,7 +119,7 @@ export function SendFilm({ kind }: { kind: FilmKind }) {
   return (
     <section className="film-send" aria-label={kind === 'box' ? 'A music box film' : TITLE[kind]}>
       <h3 className="pk-field-label">{TITLE[kind]}</h3>
-      <p className="pk-dlg-hint">{ABOUT[kind]}</p>
+      <p className="pk-dlg-hint">{kind === 'candle' && project.layers.some((l) => l.kind === 'craft' && l.craft === 'pins' && groupIndex(project).visible(l)) ? PINS_ABOUT : ABOUT[kind]}</p>
       {kind !== 'candle' && (
       <>
       <Toggle label="Sound" checked={heard} onChange={setSound} disabled={busy || support === 'silent'} hint={kind === 'making' ? 'Scissors, tearing, glue and the rest, in the film only. The program itself stays quiet.' : 'The tune, in the film only. The program itself stays quiet.'} />

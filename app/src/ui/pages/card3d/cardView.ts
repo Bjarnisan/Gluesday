@@ -5,6 +5,9 @@
 import { create } from 'zustand';
 import { engine } from '../../../engine/Engine';
 import { openPage, PAGE_IDS, pageProject, type PageId } from '../../../model/pages';
+import { creaseEdge } from '../../../crumple/edge';
+import { creaseHeights } from '../../../crumple/heights';
+import { straightEdge } from '../../../crumple/record';
 import { getPaperType } from '../../../model/papers';
 import { styleDefaultOf } from '../../../model/pieceDefaults';
 import type { Project } from '../../../model/types';
@@ -16,7 +19,7 @@ import { cardBow } from '../../../three/scene3d/build';
 import type { OrbitView, ScenePose } from '../../../engine/renderModes';
 import { foldShape } from '../foldLine';
 import { showPage } from '../pageOps';
-import { edgeIn, FACE_MID, poseBook,restAngle, type Book, type Pose, type Turn, type V3 } from './book';
+import { crumpleOf, edgeIn, faceMid, poseBook, restAngle, type Book, type Pose, type Turn, type V3 } from './book';
 import { swingStep, trail, type Swing } from './motion';
 
 export type CardPose = 'closed' | 'open' | 'standing';
@@ -88,6 +91,27 @@ const poseOf = (v: Live): Pose => {
   return { theta, lag: v.stand > 0.02 ? 0 : trail(v.swing), stand: smooth(v.stand), flip: smooth(v.flip) };
 };
 
+/** The creases of the four pages; undefined for a smooth card, and while they are being read. */
+function crumpled(v: Live, fold: 'side' | 'top', W: number, H: number): Book['crumple'] {
+  const heights = PAGE_IDS.map((page) => creaseHeights(v.inputs[page].project));
+  if (!heights.some((h) => h)) return undefined;
+  const by = <T>(f: (page: PageId, i: number) => T) => Object.fromEntries(PAGE_IDS.map((page, i) => [page, f(page, i)])) as Record<PageId, T>;
+  return crumpleOf(
+    { fold, W, H },
+    by((_, i) => {
+      const h = heights[i];
+      return h ? (x: number, y: number) => h.at(x, -y) : () => 0;
+    }),
+    by((page) => {
+      const e = creaseEdge(v.inputs[page].project);
+      return (x: number, y: number): [number, number] => {
+        const [dx, dy] = e ? e.shift(x, -y) : [0, 0];
+        return [dx, -dy];
+      };
+    }),
+  );
+}
+
 /** The book and how it stands to the lamp, from the four page scenes. */
 function make(v: Live, open: Scene3D, light: LightInfo): NonNullable<Live['made']> {
   const front = v.inputs.front.project;
@@ -99,12 +123,12 @@ function make(v: Live, open: Scene3D, light: LightInfo): NonNullable<Live['made'
   const shownPage = openPage(v.project);
   const builder = new SceneBuilder();
   const pages = {} as Record<PageId, Scene3D>;
-  for (const page of PAGE_IDS) pages[page] = page === shownPage ? open : builder.build(v.inputs[page], { light });
+  for (const page of PAGE_IDS) pages[page] = page === shownPage ? open : builder.build({ ...v.inputs[page], project: straightEdge(v.inputs[page].project) }, { light });
   // the same crease the flat spread draws; `at` is measured across the middle of the sheet, towards the resting page
   const shape = foldShape(front);
   const slope = (shape.at(60) - shape.at(-60)) / 120;
   const crease = { off: shape.at(0), skew: Math.atan(fold === 'side' ? -slope : slope) };
-  const book: Book = { fold, W, H, t, pages, bow: cardBow(front.id, W, H, paper.stiffness), crease };
+  const book: Book = { fold, W, H, t, pages, bow: cardBow(front.id, W, H, paper.stiffness), crease, crumple: crumpled(v, fold, W, H) };
   const skill = v.project.pieceDefaults?.skill ?? styleDefaultOf(v.project.styleId, 'skill');
   const spring = SPRING[0] + (SPRING[1] - SPRING[0]) * skill;
   const shut = restAngle(book, spring), wide = Math.PI - spring * 0.8;
@@ -113,7 +137,7 @@ function make(v: Live, open: Scene3D, light: LightInfo): NonNullable<Live['made'
   const theta = shut + ((wide - shut) * nominalTarget('standing', fold)) / Math.PI;
   const stood = poseBook(book, { theta, lag: 0, stand: 1, flip: 0 }, 'measure');
   const face = stood.scene.sheets.find((s) => s.id === 'card-front')!.mesh.normal;
-  const mid = 3 * FACE_MID;
+  const mid = 3 * faceMid(book);
   const faces = Math.atan2(face[mid + 1], face[mid]);
   const pivot: [number, number] = [(stood.min[0] + stood.max[0]) / 2, (stood.min[1] + stood.max[1]) / 2];
   const lamp = stood.scene.lights.find((l) => l.position)?.position;
@@ -131,7 +155,7 @@ const provider = (v: Live): ScenePose => ({
     return PAGE_IDS.filter((p) => p !== shown).flatMap((p) => v.inputs[p].layers);
   },
   apply(scene, _input, light) {
-    if (!v.made || v.made.lightKey !== lightKeyOf(light)) v.made = make(v, scene, light);
+    if (!v.made || v.made.lightKey !== lightKeyOf(light) || (v.project.crease && !v.made.book.crumple)) v.made = make(v, scene, light);
     else v.made.book.pages[openPage(v.project)] = scene;
     const posed = poseBook(v.made.book, poseOf(v), this.key, v.made.turn);
     const [x, y, z] = posed.scene.camera.target;

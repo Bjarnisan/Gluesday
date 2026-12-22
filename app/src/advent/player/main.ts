@@ -407,9 +407,14 @@ async function start(): Promise<void> {
     const w = (x1 - x0) * zoom * s;
     const h = (y1 - y0) * zoom * s;
     ctx.globalAlpha = Math.min(1, t * 3);
-    ctx.fillStyle = 'rgba(30,16,6,.22)';
+    // the shadow stays under its number, and is the softer and fainter the higher the number still is
+    const [sx, sy, r] = [cx + (0.5 + lifted * 2.5) * zoom, cy + (0.8 + lifted * 3.5) * zoom, w * 0.46];
+    const shade = ctx.createRadialGradient(sx, sy, r * Math.max(0, 0.82 - lifted), sx, sy, r);
+    shade.addColorStop(0, `rgba(30,16,6,${(0.24 / (1 + 2 * lifted)).toFixed(3)})`);
+    shade.addColorStop(1, 'rgba(30,16,6,0)');
+    ctx.fillStyle = shade;
     ctx.beginPath();
-    ctx.ellipse(cx + (0.5 + lifted * 9) * zoom, cy + (0.8 + lifted * 12) * zoom, w * 0.42, h * 0.42, 0, 0, 7);
+    ctx.ellipse(sx, sy, r, (r * h) / w, 0, 0, 7);
     ctx.fill();
     if (evening > 0) ctx.filter = `brightness(${1 - 0.26 * evening}) sepia(${0.3 * evening})`;
     ctx.drawImage(pics[q.d.num.pic], cx - w / 2, cy - h / 2, w, h);

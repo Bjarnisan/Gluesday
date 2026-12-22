@@ -115,8 +115,10 @@ function edgeOf(s: Sheet3D): ReturnType<typeof edgeBody> {
 const FIBRE_MM = 0.012;
 
 /** What of glue differs from any other solid. */
-function glueMaterial(g: GlueMesh, color: V3, opacity: number): Partial<RtMaterial> {
-  const body = CLEAR_GLUE[g.look];
+function glueMaterial(g: GlueMesh, color: V3, opacity: number, roughness: number): Partial<RtMaterial> {
+  const clear = CLEAR_GLUE[g.look];
+  // (glue brushed out dull has no second, sharper shine, and mirrors no dim room that would have to darken it: only a final picture has such)
+  const body = clear && roughness > 0.5 ? { ...clear, soft: 0, wet: 0.06, room: 1, flank: 0.5 * clear.flank } : clear;
   // (what is seen in a flat film is the dim room round the camera, which the traced room does not have: the card is dimmed instead: 0.18, so that dried white glue changes it as much as in Standard and 3D paper)
   if (body) return { body: { ...body, wet: body.wet + 0.18 * (1 - body.room), rim: body.rim * 1.5 }, opacity: g.opacity };
   if (g.look === 'milk') return { opacity: opacity * g.opacity, color: color.map((c) => c * MILK_GLUE.tone) as V3, dome: MILK_GLUE.slope };
@@ -268,7 +270,7 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
     }
     const glue = isGlueMesh(s.mesh) ? s.mesh : null;
     const base = { transmit: 0, thicknessMm: 0.3, tooth: 0, roughness: glue ? s.roughness ** 2 : Math.max(0.05, s.roughness), f0: ((s.ior - 1) / (s.ior + 1)) ** 2 };
-    materials.push({ ...base, color: v3(s.color), opacity: s.opacity, ...(glue && glueMaterial(glue, v3(s.color), s.opacity)) });
+    materials.push({ ...base, color: v3(s.color), opacity: s.opacity, ...(glue && glueMaterial(glue, v3(s.color), s.opacity, s.roughness)) });
     // (what a point of glue needs to know: glueUvs)
     out.push({ positions: down(s.mesh.position), normals: down(s.mesh.normal), uvs: glue ? glueUvs(glue) : undefined, indices: s.mesh.index, material: materials.length - 1 });
   }

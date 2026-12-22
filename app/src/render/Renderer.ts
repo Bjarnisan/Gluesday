@@ -40,6 +40,7 @@ import { DESK_FS, DESK_UNIFORMS, DESK_VS } from './shaders/desk';
 import { deskCaptureFor, deskFrameUniforms, deskLightFor, surfaceForView } from './deskPass';
 import { isWorkingView } from '../engine/workingView';
 import type { WorkSurface } from './workSurface';
+import { facetData } from '../three/material/noise';
 import { BAKE_FS, CRUMPLE_BAKE_FS, FULLSCREEN_VS, PAPER2_BAKE_FS, PRESENT_FS, PRESENT_VIEW_FS, PRESENT_VS } from './shaders/finish';
 import { LOOK_EXPORT_FS, PRESENT_LOOK_FS, PRESENT_LOOK_VIEW_FS } from './shaders/screenLook';
 import { lookTimeFor, screenLookFor, type ScreenLook } from './capture/screenLook';
@@ -88,6 +89,9 @@ import { SheetPass, setRim } from './sheetDraw';
 import { SHEET_FS, SHEET_VS } from './shaders/sheet';
 import { hasSpill } from '../model/spill';
 import { creaseEpoch } from '../crumple/maps';
+
+/** RMS slope of one size of foil's facets (the shader adds two). */
+const FOIL_SLOPE = 0.34;
 
 /** The card's own edge and handling skill, a LADDER value (model/skill.ts): .475 = research .7, the pre-ladder look. */
 const CARD_EDGE_SKILL = 0.475;
@@ -321,6 +325,7 @@ export class Renderer {
   protected paperTexture2: WebGLTexture | null = null;
   /** Baked tileable crumple crease network (same lifecycle as paperTexture). */
   protected crumpleTexture: WebGLTexture | null = null;
+  private foilTexture: WebGLTexture | null = null;
   /** Baked tileable wear texture: dust / lint, micro-scratches, dents (same lifecycle as paperTexture). */
   protected wearTexture: WebGLTexture | null = null;
   /** Baked peel marks of the card (render/peelBake.ts), by key of project.peels + card size; null key = none. */
@@ -624,6 +629,11 @@ export class Renderer {
   protected paper2(): WebGLTexture {
     if (!this.paperTexture2) this.paperTexture2 = bakeFormationTexture(this.kit, this.noise);
     return this.paperTexture2;
+  }
+
+  /** Foil's own relief, made when a foil sheet is first drawn. */
+  private foilRelief(): WebGLTexture {
+    return (this.foilTexture ??= this.kit.texture({ width: 1024, height: 1024, data: facetData(), wrap: this.kit.gl.REPEAT, filter: this.kit.gl.LINEAR, mipmap: true }));
   }
 
   protected crumple(): WebGLTexture {
@@ -1651,6 +1661,7 @@ export class Renderer {
     if (this.paperTexture) gl.deleteTexture(this.paperTexture);
     if (this.paperTexture2) gl.deleteTexture(this.paperTexture2);
     if (this.crumpleTexture) gl.deleteTexture(this.crumpleTexture);
+    if (this.foilTexture) gl.deleteTexture(this.foilTexture);
     if (this.wearTexture) gl.deleteTexture(this.wearTexture);
     if (this.peelTex) gl.deleteTexture(this.peelTex.tex);
     this.peelTex = null;
@@ -1669,6 +1680,7 @@ export class Renderer {
     this.paperTexture = null;
     this.paperTexture2 = null;
     this.crumpleTexture = null;
+    this.foilTexture = null;
     this.wearTexture = null;
     this.lastResult = null;
     this.opticalStage?.dispose();
@@ -1903,6 +1915,7 @@ export class Renderer {
       .f('u_cockle', paper.cockle)
       .f('u_stiff', paper.stiffness)
       .f('u_metal', paper.metallic ?? 0)
+      .f('u_foil', paper.id === 'foil' ? FOIL_SLOPE : 0)
       .f('u_sparkle', paper.sparkle ?? 0)
       // reflections from the room map (glossy photo, magazine, wrapping, foil, glitter); only acts when u_envOn
       .f('u_envTap', gloss >= 0.3 || (paper.metallic ?? 0) > 0 || (paper.sparkle ?? 0) > 0 ? 1 : 0)
@@ -2111,7 +2124,7 @@ export class Renderer {
         .tex('u_noise', this.noise)
         .tex('u_paperTex', this.paper())
         .tex('u_paperTex2', this.paper2())
-        .tex('u_crumple', this.crumple())
+        .tex('u_crumple', cardPaper.id === 'foil' ? this.foilRelief() : this.crumple())
         .tex('u_wearTex', this.wear())
         .tex('u_albedo', img ? img.tex : dummy)
         .tex('u_fields', dummy)
@@ -2849,7 +2862,7 @@ export class Renderer {
       .tex('u_noise', this.noise)
       .tex('u_paperTex', this.paper())
       .tex('u_paperTex2', this.paper2())
-      .tex('u_crumple', this.crumple())
+      .tex('u_crumple', paper.id === 'foil' ? this.foilRelief() : this.crumple())
       .tex('u_wearTex', this.wear())
       .tex('u_albedo', tex.albedo)
       .tex('u_fields', tex.fields)

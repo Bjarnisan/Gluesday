@@ -19,9 +19,8 @@ export interface Cue {
   key?: string;
   mm?: number;
   thick?: number;
-  close?: boolean;
   wet?: boolean;
-  /** Pictures a single sound (a snip) takes. */
+  /** Snips: pictures from this one to the one with the blades shut, counting both. 4 or more is a slow closing. */
   frames?: number;
 }
 export type TimedCue = Cue & { frame: number };
@@ -41,8 +40,10 @@ export function eventsFrom(cues: readonly TimedCue[], o: { skill: number; seed?:
       if (c.mm) open.p.mm = (open.p.mm ?? 0) + c.mm;
       continue;
     }
-    const dur = single ? ((c.frames ?? 2) - 0.5) / FPS : c.key !== undefined ? 1 / FPS : undefined;
-    out.push({ t: c.frame / FPS, kind: c.kind, pan: panOf(c.x), first: c.frame, last: c.frame, key, p: { seed: seed++, skill: o.skill, dur, mm: c.mm, thick: c.thick, close: c.close, wet: c.wet } });
+    // a snip is timed by where the blades meet: the picture that shows them shut
+    const shut = (c.frames ?? 2) - 1;
+    const dur = single ? (shut >= 3 ? shut / FPS : 0.1) : c.key !== undefined ? 1 / FPS : undefined;
+    out.push({ t: (c.frame + (single ? shut : 0)) / FPS, kind: c.kind, pan: panOf(c.x), first: c.frame, last: c.frame, key, p: { seed: seed++, skill: o.skill, dur, mm: c.mm, thick: c.thick, wet: c.wet } });
   }
   return out.map(({ t, kind, pan, p }) => ({ t, kind, pan, p }));
 }
