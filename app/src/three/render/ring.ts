@@ -48,7 +48,7 @@ export function facesOf(s: Scene3D, l: RingLight, view: Bounds2, films: string):
 }
 
 const RING_FS = /* glsl */ `
-uniform highp sampler2D tops;   // r height, g place in the stack (0 = nothing here), b how much of a ring it makes
+uniform highp sampler2D tops;   // r height, g place in the stack (0 = nothing here), b how much of a ring it makes, a its colour (look.ts casterFor)
 uniform vec2 mmPerUv;
 uniform vec2 corner;            // of the tile it draws, pixels
 uniform vec4 light;             // tau x, tau y, softness, strength
@@ -56,6 +56,7 @@ varying vec2 at;
 ${edgeOcclusionGlsl()}
 // (what hangs high above, as a leaf of an open card, makes no edge here: its shadow is a true one)
 bool onTop(vec4 q, vec4 low) { return q.g > low.g + 0.5 && q.r > low.r + 0.005 && q.r < low.r + 5.0; }
+vec3 colourOf(float a) { return pow(vec3(mod(a, 12.0), mod(floor(a / 12.0), 12.0), floor(a / 144.0)) / 11.0, vec3(2.0)); }
 vec2 spiral(float i, float n) { float a = 2.39996323 * i; return sqrt((i + 0.5) / n) * vec2(cos(a), sin(a)); }
 void main() {
   // the lower side of a step, up to one texel into the upper sheet: what is between two texels then never mixes with 'no ring'
@@ -65,19 +66,22 @@ void main() {
     vec4 q = texelFetch(tops, clamp(p + ivec2(x, y), ivec2(0), textureSize(tops, 0) - 1), 0);
     if (q.g < low.g) low = q;
   }
-  gl_FragColor = vec4(0.0, low.r, 0.0, 1.0);
+  gl_FragColor = vec4(0.0, low.r, 0.0, 0.0);
   if (low.g < 0.5) return;      // beside the card: the table has the true shadow
   float n = 0.0, h = 0.0, k = 0.0;
+  vec3 rgb = vec3(0.0);
   for (int i = 0; i < 20; i++) {
     vec2 o = spiral(float(i), 20.0);
     vec4 q = textureLod(tops, at + o * (EO_RCAP + 0.3) / mmPerUv, 0.0);
     if (onTop(q, low)) {
       float w = 1.2 - length(o);
-      n += w; h += w * (q.r - low.r); k += w * q.b;
+      n += w; h += w * (q.r - low.r); k += w * q.b; rgb += w * colourOf(q.a);
     }
   }
   if (n <= 0.0) return;
-  h /= n; k /= n;
+  h /= n; k /= n; rgb /= n;
+  // light that still gets in here has bounced off the piece beside it: its colour without its lightness (the third channel follows)
+  gl_FragColor.ba = (rgb - dot(rgb, vec3(0.2126, 0.7152, 0.0722))).rb;
   float R = eoR(h);
   vec2 lean = eoDir(light.xy) * eoShiftMm(h, light.z, length(light.xy));
   float c = 0.0, c0 = 0.0;
@@ -113,7 +117,7 @@ export class EdgeRing {
   }
 
   get bytes(): number {
-    return this.tops && this.ring ? this.tops.width ** 2 * (8 + 4) + this.ring.width ** 2 * 4 : 0;
+    return this.tops && this.ring ? this.tops.width ** 2 * (8 + 4) + this.ring.width ** 2 * 8 : 0;
   }
 
   /**
@@ -135,7 +139,7 @@ export class EdgeRing {
     const target = (size: number, type: THREE.TextureDataType, format: THREE.PixelFormat, filter: THREE.MagnificationTextureFilter, depthBuffer: boolean) =>
       new THREE.WebGLRenderTarget(size, size, { type, format, minFilter: filter, magFilter: filter, depthBuffer, generateMipmaps: false });
     this.tops ??= target(size, THREE.HalfFloatType, THREE.RGBAFormat, THREE.NearestFilter, true);
-    this.ring ??= target(leaves ? 2 * size : size, THREE.HalfFloatType, THREE.RGFormat, THREE.LinearFilter, false);
+    this.ring ??= target(leaves ? 2 * size : size, THREE.HalfFloatType, THREE.RGBAFormat, THREE.LinearFilter, false);
     const was = gl.getClearColor(new THREE.Color()), alpha = gl.getClearAlpha();
     const auto = gl.autoClear;
     gl.autoClear = false;

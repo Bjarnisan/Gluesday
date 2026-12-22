@@ -1,7 +1,13 @@
 /** The sampled light: even samples, a sky that adds up, and the shadow projection onto the card plane. */
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { SHADOW_FS } from '../../../render/shaders/shadow';
+import { RING_BOUNCE } from '../litMaterial';
 import { planeProjection, sample2, skyRadiance } from '../lighting';
+
+it('the edge shadow takes as much colour from the piece beside it as the standard one', () => {
+  expect(RING_BOUNCE).toBe(Number(/#define BOUNCE_K ([\d.]+)/.exec(SHADOW_FS)![1]));
+});
 
 const box = { x0: -10, y0: -220, x1: 160, y1: 10 };
 const Z0 = 0.3, TOP = 6, BOTTOM = -1.5;

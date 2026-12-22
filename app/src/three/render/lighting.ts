@@ -81,7 +81,7 @@ export function lightUniforms() {
     gdBias: { value: 0.01 },
     gdTexel: { value: 0.1 },
     gdBounce: { value: new THREE.Vector3() },
-    /** The edge shadow (ring.ts): r how dark, g the height it is meant for; world x, y -> uv: (xy - box.xy) * box.zw. */
+    /** The edge shadow (ring.ts): r how dark, g the height it is meant for, ba colour of the piece beside it (red and blue, lightness taken off); world x, y -> uv: (xy - box.xy) * box.zw. */
     gdRing: { value: null as THREE.Texture | null },
     gdRingBox: { value: Array.from({ length: MAX_LEAVES }, () => new THREE.Vector4(0, 0, 1, 1)) },
     gdRingOn: { value: 0 },
