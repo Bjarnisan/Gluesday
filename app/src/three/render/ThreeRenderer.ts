@@ -13,6 +13,7 @@ import type { CaptureSettings } from '../../model/types';
 import { mat3Mul, mat3Translate } from '../../render/glkit';
 import { getPaperType } from '../../model/papers';
 import { layoutOf, renderedCapture } from '../../render/capture/caps';
+import { edgeOcclusionSoft } from '../../render/edgeOcclusion';
 import { hash01 } from '../../render/util';
 import { legacyLook, resolveCapture, withCapture } from '../../model/capture';
 import type { RasterSpec } from '../../model/captureLayout';
@@ -21,6 +22,7 @@ import { screenLookFor } from '../../render/capture/screenLook';
 import { Renderer, type Frame, type Region, type RenderResult, type SceneInfo, type ViewState } from '../../render/Renderer';
 import { SceneBuilder, hexLinear, type Scene3D } from '../scene3d';
 import { SampledLights, sample2, type Bounds2 } from './lighting';
+import { EdgeRing, type RingLight } from './ring';
 import { SheetSet } from './sheets';
 import { DecalPainter } from './decals';
 import { FlatPainter } from './flat';
@@ -111,6 +113,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   private builder = new SceneBuilder();
   private lights = new SampledLights();
   private sheets = new SheetSet(this.lights.u);
+  private ring = new EdgeRing(this.lights.u);
+  private ringLight: RingLight = { k: 0, tau: [0, 0], soft: 0 };
   private table = new Table(this.lights.u);
   private decals: DecalPainter;
   private flats: FlatPainter;
@@ -279,6 +283,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     u.gdLampSpec.value = e ? 0 : 1;
     const amb = light.ambientColor ?? this.ambient;
     u.gdRoom.value.set(amb[0], amb[1], amb[2], light.ambient);
+    const [lx, ly, lz] = light.dir;
+    this.ringLight = { k: this.edgeStrength(input.project), tau: [lx / Math.max(lz, 0.05), -ly / Math.max(lz, 0.05)], soft: edgeOcclusionSoft(rig.shadow.par[1]) };
     u.gdKey.value.set(light.dir[0], -light.dir[1], light.dir[2], rig.roomWin);
     return scene;
   }
@@ -327,6 +333,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
         this.world.overrideMaterial = null;
         this.sheets.showFilms(true);
       }
+      this.ring.update(t3, `${scene.version}|${this.scene?.epoch}`, this.ringLight, lit, scene.cardThicknessMm, scene.topMm, this.sheets.asTops);
       for (let i = 0; i < run; i++) {
         const n = s.n;
         this.sheets.startPass(n);
@@ -593,7 +600,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
 
   // ------------------------------------------------------------------ memory
   private bytes3(): number {
-    let n = this.lights.bytes + this.sheets.bytes + this.decals.bytes + this.flats.bytes;
+    let n = this.lights.bytes + this.ring.bytes + this.sheets.bytes + this.decals.bytes + this.flats.bytes;
     for (const s of this.sums) n += s.w * s.h * (16 + 8 + 4);
     if (this.one) n += this.one.width * this.one.height * 12;
     return n;
@@ -603,6 +610,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.three.resetState();
     this.three.setRenderTarget(null);
     this.sheets.dispose();
+    this.ring.dispose();
     this.decals.dispose();
     this.flats.dispose();
     this.table.dispose();

@@ -132,6 +132,8 @@ export class SheetSet {
         this.entries.set(sheet.id, e);
       }
       e.mesh.renderOrder = order;
+      // (light goes through a thin sheet: less of an edge shadow)
+      (e.shadow?.material as THREE.ShaderMaterial | undefined)?.uniforms.gdTop.value.set(order + 1, 1 - sheet.material.translucency * (sheet.kind === 'tape' ? 0 : 1));
     });
     for (const s of scene.solids) {
       seen.add(s.id);
@@ -216,6 +218,25 @@ export class SheetSet {
     e.material.dispose();
     this.inks.delete(id);
   }
+
+  /** The sheets alone, writing their height and place in the stack (ring.ts). */
+  asTops = (draw: (s: THREE.Scene) => void): void => {
+    const all = [...this.entries.values()].filter((e) => e.shadow);
+    const pass = this.pass.value;
+    const set = (on: boolean) => {
+      for (const { shadow } of all) {
+        const m = shadow!.material as THREE.ShaderMaterial;
+        if (m.uniforms.gdTop) {
+          m.colorWrite = on;
+          m.side = on ? THREE.DoubleSide : THREE.BackSide;
+        } else shadow!.visible = !on;
+      }
+      this.pass.value = on ? -1 : pass;
+    };
+    set(true);
+    draw(this.casters);
+    set(false);
+  };
 
   /** Before the shadow maps of pass `n`. */
   startPass(n: number): void {

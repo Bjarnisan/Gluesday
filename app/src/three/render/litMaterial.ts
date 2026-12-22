@@ -4,7 +4,10 @@
  */
 import * as THREE from 'three';
 import { ENV_SAMPLE } from '../../render/shaders/environment';
+import { edgeOcclusionTintGlsl, EDGE_GLSL_CONSTANTS } from '../../render/edgeOcclusion';
 import { MAX_SAMPLES, type LightUniforms } from './lighting';
+
+const TINT = `${EDGE_GLSL_CONSTANTS.filter(([n]) => n.startsWith('EO_TINT')).map(([n, v]) => `const float ${n} = ${v.toFixed(4)};`).join('\n')}\n${edgeOcclusionTintGlsl()}`;
 
 const PARS = /* glsl */ `
 varying vec3 gdW;
@@ -27,6 +30,9 @@ uniform vec3 gdBounce;
 uniform vec4 gdOcc;
 uniform float gdLampSpec;
 uniform float gdEnvOn;
+uniform highp sampler2D gdRing;
+uniform vec4 gdRingBox;
+uniform int gdRingOn;
 uniform highp sampler2D gdEnvTex;
 uniform vec3 gdEnvFloor;
 uniform mat3 gdEnvM;
@@ -47,6 +53,18 @@ float gdLit(int i, vec3 P, vec3 N) {
   vec3 u = c.xyz / c.w * 0.5 + 0.5;
   if (any(lessThan(u.xy, vec2(0.0006))) || any(greaterThan(u.xy, vec2(0.9994)))) return 1.0;
   return texture(gdShadow, vec3(gdTile[i].xy + u.xy * gdTile[i].zw, u.z));
+}
+${TINT}
+/** The edge shadow at this point: what it leaves of the light of the sky, per channel of the paper it falls on. */
+vec3 gdRingAt(vec3 P, vec3 paper) {
+  if (gdRingOn == 0) return vec3(1.0);
+  vec2 u = (P.xy - gdRingBox.xy) * gdRingBox.zw;
+  if (any(lessThan(u, vec2(0.0))) || any(greaterThan(u, vec2(1.0)))) return vec3(1.0);
+  vec4 r = textureLod(gdRing, u, 0.0);
+  // (only on what the map saw from above: not on the upper side of the step, not under a flap)
+  float low = texelFetch(gdRing, ivec2(u * vec2(textureSize(gdRing, 0))), 0).g;
+  float k = r.r * (1.0 - smoothstep(0.02, 0.05, abs(P.z - low)));
+  return k > 0.0 ? max(1.0 - k * eoTint(sqrt(clamp(paper, 0.0, 1.0))), 0.0) : vec3(1.0);
 }
 /** What the thin sheet above this point (in this pass's direction) lets through; 0 under open sky or thick paper. */
 vec3 gdThrough(vec3 P, vec3 N) {
@@ -88,6 +106,7 @@ material.specularColor *= gdShare;
 material.specularColorBlended *= gdShare;
 material.specularF90 *= gdShare;
 material.diffuseContribution = max(material.diffuseContribution - min(1.0, gdLeast / 2.2) * gdOff, vec3(0.0));
+vec3 gdRingLeft = gdRingAt(gdW, material.diffuseContribution);
 vec3 gdAll = vec3(0.0), gdKeep = vec3(0.0); // light on a flat sheet in the open; what bounces into full shadow
 {
   vec2 gdo = gdW.xy - gdOcc.xy;
@@ -114,7 +133,7 @@ vec3 gdAll = vec3(0.0), gdKeep = vec3(0.0); // light on a flat sheet in the open
     if (sky) gdKeep += E * gdBounce;
     if (sky) gdSky += lit / float(gdN - gdLamps);
     // (light off the neighbouring paper keeps crevices from going black)
-    vec3 v = sky ? mix(gdBounce, vec3(1.0), lit) : vec3(lit);
+    vec3 v = sky ? mix(gdBounce, vec3(1.0), lit) * gdRingLeft : vec3(lit);
     IncidentLight dl;
     dl.direction = normalize((viewMatrix * vec4(L, 0.0)).xyz);
     dl.color = v * E * (PI / max(L.z, 0.05));
