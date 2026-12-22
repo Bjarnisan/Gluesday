@@ -341,11 +341,13 @@ function tapeStrip(p: PeelMark, hw: number, hh: number, s: number, out: readonly
   const half = p.along ? Math.max(1.5, hh) : Math.max(1.5, Math.min(3, Math.min(hw, hh) * 0.75));
   const run = p.along ? hw : Math.hypot(hw, hh) * 1.15;
   const [ox, oy] = out;
+  const within = p.along && p.within ? ringField(p.within) : null; // only where it lay on the card itself
   return (u, v, o) => {
     const q = u * ox + v * oy; // across the strip
     const t = -u * oy + v * ox; // along it
     const endRag = (vn(q * 1.7, t > 0 ? 3 : 9, seed + 1) - 0.5) * 1.6 + (vn(q * 6, 1, seed + 2) - 0.5) * 0.4;
-    const e = Math.min(half - Math.abs(q) + (vn(t * 1.5, q > 0 ? 2 : 5, seed + 3) - 0.5) * 0.15, run - Math.abs(t) + endRag);
+    let e = Math.min(half - Math.abs(q) + (vn(t * 1.5, q > 0 ? 2 : 5, seed + 3) - 0.5) * 0.15, run - Math.abs(t) + endRag);
+    if (within) e = Math.min(e, within(u, v));
     if (e <= 0) return;
     const inside = smooth(0, 0.12, e);
     const edge = 1 - smooth(0.05, 0.45, e); // adhesive builds up along the tape's edge

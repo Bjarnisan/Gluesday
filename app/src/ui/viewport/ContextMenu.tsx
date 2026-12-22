@@ -273,7 +273,7 @@ export function pieceItems(project: Project, selection: readonly ID[], hit: ID |
   const stickable = layers.filter(isStickable);
   const loose = stickable.filter((l) => pieceHold(project, l).kind === 'loose');
   const taped = stickable.filter((l) => tapedSetOf(project, l.id)).map((l) => l.id);
-  if (taped.length && !groupPicked && !partial.length) {
+  if (taped.length) {
     items.push({ id: 'lift-tape', label: 'Lift the tape', hint: 'Take the tape off, so it can move', action: () => void liftTape(taped) });
   }
   if (stickable.length > taped.length && !groupPicked && !partial.length) {

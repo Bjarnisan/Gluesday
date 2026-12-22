@@ -46,16 +46,14 @@ export async function arrangeCard(): Promise<ArrangeMove[]> {
     const again = last && last.layers === project.layers && last.level === level ? last : null;
     // For keeps: what is stuck down stays, and counts as something to arrange round
     const stuck = new Set(storedMode(project) === 'keeps' ? project.layers.filter((l) => l.kind !== 'glitter' && (l.kind === 'tape' || l.kind === 'glue' || resolveLook(project, l).glue.type !== 'none')).map((l) => l.id) : []);
-    // tape: what it holds to the card stays too (unless moving leaves no mark); the rest of a taped set moves as one
+    // tape: what it holds to the card stays too; the rest of a taped set moves as one
     const taped = tapedSets(project);
     const tied = taped.map((s) => [...s.pieces, ...s.tapes].map((l) => l.id));
     let held = 0;
-    if (storedMode(project) !== 'dry-fit') {
-      for (const s of taped) {
-        if (!s.anchors.length) continue;
-        held += s.pieces.length;
-        for (const l of [...s.pieces, ...s.tapes]) stuck.add(l.id);
-      }
+    for (const s of taped) {
+      if (!s.anchors.length) continue;
+      held += s.pieces.length;
+      for (const l of [...s.pieces, ...s.tapes]) stuck.add(l.id);
     }
     const start = again?.source ?? project;
     const source = stuck.size ? { ...start, layers: start.layers.map((l) => (stuck.has(l.id) ? { ...l, locked: true } : l)) } : start;

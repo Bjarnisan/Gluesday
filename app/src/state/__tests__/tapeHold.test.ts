@@ -9,6 +9,8 @@ import { tapeLaid } from '../../glue/tapeSkill';
 import type { GlueTypeId, Layer, Project, ShapeLayer, TapeLayer } from '../../model/types';
 import { nudgeSelection } from '../../ui/panels/layerOps';
 import { liftTape } from '../../ui/panels/holdActions';
+import { foldCard, switchPage } from '../../model/pages';
+import { groupSelection } from '../groupOps';
 
 const st = () => useStore.getState();
 let px = 1; // canvas px per mm
@@ -129,7 +131,7 @@ describe('Arrange', () => {
 });
 
 describe('moving a taped piece', () => {
-  for (const mode of ['stuck', 'keeps', undefined] as const) {
+  for (const mode of ['dry-fit', 'stuck', 'keeps', undefined] as const) {
     it(`held to the card it does not slide (${mode ?? 'no mode chosen'}), with a tug and no undo step`, () => {
       const { p, a } = card(mode);
       st().setProject(p);
@@ -150,26 +152,63 @@ describe('moving a taped piece', () => {
       expect(heard[0]).toHaveLength(1);
     });
   }
-  it('leaves no mark: nothing is in the way, the tape comes along and still holds', () => {
+  it('leaves no mark: one lift and it moves, and nothing is left behind', () => {
     const { p, a } = card('dry-fit');
     st().setProject(p);
-    const t = lay(strip(p, 80, 60));
+    lay(strip(p, 80, 60));
     drag(a[0].id, 10);
-    drag(a[0].id, 10);
-    expect(xMm(a[0].id)).toBe(80);
-    expect(xMm(t.id)).toBe(100);
-    expect((at(t.id) as TapeLayer).holds).toEqual({ v: 1, ids: [a[0].id], card: true });
+    expect(xMm(a[0].id)).toBe(60);
+    expect(liftTape([a[0].id])).toBe(1);
+    drag(a[0].id, 10, 'move:after');
+    expect(xMm(a[0].id)).toBe(70);
     expect(st().project.peels).toBeUndefined();
-    st().undo();
-    expect([xMm(a[0].id), xMm(t.id)]).toEqual([60, 80]);
   });
-  it('a taped piece dragged over another one does not pick it up on the way', () => {
-    const { p, a } = card('dry-fit', 2);
+  it('a taped pair dragged over another piece does not pick it up on the way', () => {
+    const { p, a } = card('stuck');
+    const b = piece(p, 100, 80, 'none');
+    const below = piece(p, 180, 80, 'none');
+    p.layers.push(b, below);
     st().setProject(p);
-    const t = lay(strip(p, 80, 60));
+    const t = lay(strip(p, 80, 80, 20, 12));
     for (let i = 0; i < 12; i++) drag(a[0].id, 10);
-    expect((at(t.id) as TapeLayer).holds?.ids).toEqual([a[0].id]);
-    expect(xMm(a[1].id)).toBe(120);
+    expect((at(t.id) as TapeLayer).holds?.ids).toEqual([a[0].id, b.id]);
+    expect(xMm(below.id)).toBe(180);
+  });
+  it('a group with one taped piece stays whole, and lifting for the group frees it', () => {
+    const { p, a } = card('stuck', 2);
+    st().setProject(p);
+    st().select([a[0].id, a[1].id]);
+    expect(groupSelection().groupId).toBeDefined();
+    lay(strip(p, 80, 60));
+    st().select([a[0].id, a[1].id]);
+    nudgeSelection(10 * px, 0);
+    expect(xMm(a[0].id)).toBe(60);
+    expect(liftTape(a.map((l) => l.id))).toBe(1);
+    st().select([a[0].id, a[1].id]);
+    nudgeSelection(10 * px, 0);
+    expect([xMm(a[0].id), xMm(a[1].id)]).toEqual([70, 130]);
+  });
+  it('tape on an inside page of a card that opens holds there', () => {
+    const { p, a } = card('stuck');
+    st().setProject(switchPage(foldCard(p, 'side'), 'inside-right'));
+    const l = piece(st().project, 60, 80, 'none');
+    st().addLayer(l);
+    lay(strip(st().project, 80, 60));
+    drag(l.id, 10);
+    expect(xMm(l.id)).toBe(60);
+    st().updateProject((d) => Object.assign(d, switchPage(d as Project, 'front')), { label: 'Turn the page' });
+    st().updateProject((d) => Object.assign(d, switchPage(d as Project, 'inside-right')), { label: 'Turn the page' });
+    drag(l.id, 10, 'move:back');
+    expect(xMm(l.id)).toBe(60);
+    expect(a).toHaveLength(1);
+  });
+  it('lifting a strip that lay half on a piece marks only the card', () => {
+    const { p, a } = card('stuck');
+    st().setProject(p);
+    lay(strip(p, 80, 60));
+    liftTape([a[0].id]);
+    const m = st().project.peels![0];
+    expect(m.within).toHaveLength(2); // the box around the strip, less the piece
   });
   it('lifting the tape lets go, leaves the mark of peeled tape, and undo puts it back', () => {
     const { p, a } = card('stuck');

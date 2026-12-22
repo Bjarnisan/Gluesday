@@ -1016,17 +1016,16 @@ export function Viewport() {
   };
 
   // Another renderer, or the tilted view over the card, in the middle of a drag: a moved piece stays where it is by then, half a drawing goes.
-  // a refused move gives a small tug: the outline of what was pulled jerks and settles back (viewport.css .vp-tug)
+  // a refused move gives one small tug: the outline of what was pulled jerks and settles back (viewport.css .vp-tug). A
+  // drag keeps asking, so the class stays until the asking stops and the outline does not shake for as long as you pull
   useEffect(() => {
     let timer = 0;
     const off = onTug(() => {
       const el = wrap.current;
-      if (!el || timer) return;
+      if (!el) return;
       el.classList.add('vp-tug');
-      timer = window.setTimeout(() => {
-        el.classList.remove('vp-tug');
-        timer = 0;
-      }, 420);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => el.classList.remove('vp-tug'), 420);
     });
     return () => {
       off();

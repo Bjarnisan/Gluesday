@@ -47,16 +47,16 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | CUT | 42 | 76 | 2 | 30 | 21 | 0 | 0 | 6 | 177 | 40 | 137 |
 | SKL | 19 | 21 | 0 | 21 | 4 | 0 | 1 | 8 | 74 | 15 | 59 |
 | PAP | 15 | 29 | 0 | 3 | 14 | 0 | 0 | 1 | 62 | 12 | 50 |
-| GLU | 25 | 46 | 4 | 68 | 5 | 0 | 0 | 0 | 148 | 48 | 100 |
+| GLU | 26 | 46 | 4 | 68 | 5 | 0 | 0 | 0 | 149 | 49 | 100 |
 | CLR | 6 | 12 | 0 | 13 | 0 | 0 | 0 | 0 | 31 | 3 | 28 |
 | RND | 83 | 64 | 1 | 8 | 14 | 0 | 1 | 3 | 174 | 43 | 131 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
-| DOC | 134 | 66 | 1 | 64 | 2 | 0 | 0 | 1 | 268 | 39 | 229 |
+| DOC | 135 | 66 | 1 | 64 | 2 | 0 | 0 | 1 | 269 | 40 | 229 |
 | UI | 52 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 116 | 33 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **490** | **373** | **14** | **261** | **64** | **2** | **50** | **31** | **1285** | **273** | **1012** |
+| **Total** | **492** | **373** | **14** | **261** | **64** | **2** | **50** | **31** | **1287** | **275** | **1012** |
 
 ### Gaps (Not started)
 
@@ -477,6 +477,11 @@ Each line says what is still missing. The full entry is in its area section. Thi
 ## Recent changes to fast-moving requirements
 
 Some requirements changed several times within hours. The latest state wins everywhere; the older wording is kept below and in the *Superseded* lists. Times are UTC on 18 Dec 2026 unless a date is given.
+
+### Names of the three answers, and what tape does (22 Dec)
+
+- "Dry fit", "Stuck down" and "For keeps" are now shown as "leaves no mark", "leaves a mark" and "not allowed", after the question "Moving a stuck piece:" (DOC-269). Older rows below use the old names.
+- Tape was for looks, with a button that fixed the pieces it crossed; it now holds them until it is lifted (GLU-154).
 
 ### Skill level names
 
@@ -4000,6 +4005,20 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Source: 22 Dec. "the see though sticker is a bit wrong. It's too evenly see though. it should be effected by the roughness of the paper under. where the paper sticks up, it contacts the sticker better making the see though part more see though"; "since stickers are thin, there should be more of a pronounced ridge in the transition when going over to the paper scraps. Transparancy should also change with skill level as a more skilled person will try to massage in the tape more getting it all to stick down while kindergarten will have areas that aren't even stickign to the paper below it" (owner; docs/BACKLOG.md).
 - Check: A clear sticker over rough paper and a scrap at Kindergarten and Master.
 - Evidence: First part built on team/glitter and seen by the owner; ridge and skill running. See GLU-128.
+
+**GLU-154 · Tape holds what it covers, and lets go when you lift it** — *Met* (owner: team/gui-answers) · user
+
+- A strip holds every cut piece it really covers (cut outlines, topmost paper; a tiny graze does not count) from when it is laid until it is lifted, moved or deleted. A piece held to the card does not slide, in all three answers to "Moving a stuck piece", also on a new card: a small tug, a plain note and one click on "Lift the tape". Pieces taped only to each other move together, and a group does not come apart. Lifting leaves the mark of peeled tape on the bare card (by skill and paper; none when moving leaves no mark, none at God-like). Tape on cards made earlier holds too.
+- Source: 22 Dec. "Yes, tape holds and lets go when you lift it" (owner). This replaces the button that fixed the pieces a strip crossed.
+- Check: Tape a photo, drag it, lift the tape, drag it again; the same with arrow keys, Arrange, a group and an inside page.
+- Evidence: `app/src/model/tapeHold.ts`, `app/src/state/tapeRule.ts`; tests `state/__tests__/tapeHold.test.ts`, `ui/menus/__tests__/tugNote.test.ts`, `project/__tests__/tapeLaidFile.test.ts`; seen in a browser in Standard, 3D paper and Ray traced. Lift marks are painted on the card only: a strip that lay on a photo leaves nothing on the photo.
+
+**DOC-269 · The card’s setting is asked as a question** — *Met* (owner: team/gui-answers) · user
+
+- The status line reads "Moving a stuck piece: leaves no mark, leaves a mark, or not allowed" (these replace the names Dry fit, Stuck down and For keeps wherever they show). Below 1200 px only the chosen answer shows and a click opens the three.
+- Source: 22 Dec. "Write the question out" (owner).
+- Check: Narrow the window; no word is cut.
+- Evidence: `app/src/state/mode.ts`, `app/src/ui/menus/ModeSwitch.tsx`; test `state/__tests__/mode.test.ts`.
 
 ## Colour adjustments (CLR)
 

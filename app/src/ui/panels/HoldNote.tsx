@@ -10,7 +10,7 @@
 import type { Layer, Project, TapeHolds } from '../../model/types';
 import { holdsOf, tapedSetOf } from '../../model/tapeHold';
 import { looseCrossed } from './crossing';
-import { fixPieces, liftTape, loosenPieces } from './holdActions';
+import { fixPieces, liftStrips, liftTape, loosenPieces } from './holdActions';
 import { isStickable, moveNote, pieceHold } from './holdState';
 import { GLUE_JUMP, jumpToSection } from './JumpStrip';
 import { storedMode } from '../../state/mode';
@@ -21,8 +21,10 @@ export function HoldNote({ project, layers }: { project: Project; layers: Layer[
   const ids = stickable.map((l) => l.id);
   const loose = stickable.filter((l) => pieceHold(project, l).kind === 'loose').length;
   const taped = stickable.filter((l) => tapedSetOf(project, l.id)).map((l) => l.id);
-  const liftBtn = taped.length ? (
-    <button type="button" className="pp-hold-btn" data-testid="lift-tape" title="Take the tape off, so the piece can move. Ctrl+Z puts it back." onClick={() => liftTape(taped)}>
+  // a picked strip that holds something comes off from its own panel too
+  const strip = layers.length === 1 && layers[0].kind === 'tape' && holdsOf(project, layers[0]).ids.length ? layers[0].id : null;
+  const liftBtn = taped.length || strip ? (
+    <button type="button" className="pp-hold-btn" data-testid="lift-tape" title="Take the tape off, so the piece can move. Ctrl+Z puts it back." onClick={() => (strip ? liftStrips([strip]) : liftTape(taped))}>
       Lift the tape
     </button>
   ) : null;

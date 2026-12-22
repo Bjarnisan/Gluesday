@@ -10,6 +10,8 @@ import { useStore } from '../../state/store';
 import { EDIT_MODES, EDIT_MODE_NAME, EDIT_MODE_TIP, MOVE_QUESTION, TAPE_TUG_MESSAGE, TUG_MESSAGE, moveSentence, onTug, storedMode, type EditMode } from '../../state/mode';
 import { liftStrips } from '../panels/holdActions';
 import { fixInPlace } from '../../state/pieceDefaults';
+import { tapedSets } from '../../model/tapeHold';
+import type { Layer } from '../../model/types';
 import { clearRecordedMoves, recordedMoves, replayAsGlued } from '../../state/moveRecorder';
 import { capPeels } from '../../model/peelMarks';
 import { settingSummary } from '../../model/glueCure';
@@ -85,27 +87,58 @@ export async function requestEditMode(mode: EditMode): Promise<boolean> {
 
 /** A refused move says so next to the card too, with the way out on a button: the status line alone was missed. */
 const TUG_NOTE_MS = 6000;
-let tugNoteUntil = 0;
+
+/** The note on screen and what it was said about: it leaves at once when that is no longer so. */
+let note: { close: () => void; key: string; until: number; project: string; past: number; strips: readonly Layer[] } | null = null;
+
+function stillTrue(n: NonNullable<typeof note>): boolean {
+  const s = useStore.getState();
+  if (s.project.id !== n.project || s.past.length < n.past) return false; // (another card, or undone)
+  if (!n.strips.length) return storedMode(s.project) === 'keeps';
+  const holding = new Set(tapedSets(s.project).flatMap((set) => set.anchors.map((t) => t.id)));
+  return n.strips.every((t) => holding.has(t.id) && s.project.layers.includes(t));
+}
+
+function dropTugNote(): void {
+  if (!note) return;
+  note.close();
+  note = null;
+  const ui = useStore.getState().ui;
+  if (ui.status === TAPE_TUG_MESSAGE || ui.status === TUG_MESSAGE) useStore.setState({ ui: { ...ui, status: '' } });
+}
+
 function showTugNote(tapes: readonly string[]): void {
-  if (Date.now() < tugNoteUntil) return; // (a drag asks many times: one note)
-  tugNoteUntil = Date.now() + TUG_NOTE_MS;
-  if (tapes.length) {
-    toast('Tape holds that piece, so it does not slide.', 'warn', TUG_NOTE_MS, {
-      label: tapes.length === 1 ? 'Lift the tape' : `Lift the tape (${tapes.length} strips)`,
-      onClick: () => {
-        tugNoteUntil = 0;
-        liftStrips(tapes);
-      },
-    });
-    return;
-  }
-  toast('This piece is stuck, and moving a stuck piece is not allowed.', 'warn', TUG_NOTE_MS, {
-    label: 'Allow it (leaves a mark)',
-    onClick: () => {
-      tugNoteUntil = 0;
-      void requestEditMode('stuck');
-    },
+  const key = tapes.join();
+  if (note && note.key === key && Date.now() < note.until) return; // (a drag asks many times: one note)
+  note?.close();
+  const s = useStore.getState();
+  const close = tapes.length
+    ? toast('Tape holds that piece, so it does not slide.', 'warn', TUG_NOTE_MS, {
+        label: tapes.length === 1 ? 'Lift the tape' : `Lift the tape (${tapes.length} strips)`,
+        onClick: () => void liftStrips(tapes),
+      })
+    : toast('This piece is stuck, and moving a stuck piece is not allowed.', 'warn', TUG_NOTE_MS, {
+        label: 'Allow it (leaves a mark)',
+        onClick: () => void requestEditMode('stuck'),
+      });
+  note = { close, key, until: Date.now() + TUG_NOTE_MS, project: s.project.id, past: s.past.length, strips: s.project.layers.filter((l) => tapes.includes(l.id)) };
+}
+
+/** Says every refused move, and takes the note back the moment it stops being true. Returns how to stop. */
+export function watchTugs(): () => void {
+  const offTug = onTug((_, tapes) => {
+    const ui = useStore.getState().ui;
+    useStore.setState({ ui: { ...ui, status: tapes.length ? TAPE_TUG_MESSAGE : TUG_MESSAGE } });
+    showTugNote(tapes);
   });
+  const offStore = useStore.subscribe((s, p) => {
+    if (note && (s.project !== p.project || s.past !== p.past) && !stillTrue(note)) dropTugNote();
+  });
+  return () => {
+    offTug();
+    offStore();
+    note = null;
+  };
 }
 
 /** Below this width the three answers do not fit beside the rest of the status bar (measured in the app). */
@@ -125,15 +158,7 @@ const useNarrow = (): boolean =>
 
 /** `shown` = the mode that is lit now (the chosen one, else the derived one). */
 export function ModeSwitch({ shown }: { shown: EditMode }) {
-  useEffect(
-    () =>
-      onTug((_, tapes) => {
-        const ui = useStore.getState().ui;
-        useStore.setState({ ui: { ...ui, status: tapes.length ? TAPE_TUG_MESSAGE : TUG_MESSAGE } });
-        showTugNote(tapes);
-      }),
-    [],
-  );
+  useEffect(watchTugs, []);
   const narrow = useNarrow();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);

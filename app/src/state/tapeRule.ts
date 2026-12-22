@@ -3,15 +3,15 @@
  * the arrow keys, the number fields, Arrange and groups all behave the same, and it is all one undo step.
  *
  *  - Taped pieces and their strips move together.
- *  - While a strip that reaches the card stays where it is, they do not move at all ("a tug"), except when the card says
- *    moving leaves no mark: then nothing is in the way and the whole taped lot comes along.
+ *  - While a strip that reaches the card stays where it is, they do not move at all ("a tug"), in all three answers to
+ *    "Moving a stuck piece": tape holds until it is lifted (owner).
  *  - A strip that is moved or removed lets go, leaving the mark peeled tape leaves (by skill and paper).
  */
 import { groupIndex } from '../model/groups';
 import { resolveLook } from '../model/look';
 import { getPaperType } from '../model/papers';
 import { liftedBy, tapeLiftMarks } from '../model/peelMarks';
-import { holdsOf, measureHolds, tapedSets } from '../model/tapeHold';
+import { holdsOf, measureHolds, pieceRingsMm, tapedSets } from '../model/tapeHold';
 import type { ID, Layer, PeelMark, Project, TapeLayer } from '../model/types';
 import { reportTug, storedMode } from './mode';
 
@@ -57,8 +57,15 @@ export function holdByTape(prev: Project, next: Project): Project {
     });
     const stuckByGlue = mode === 'keeps' && set.pieces.some((p) => resolveLook(prev, p).glue.type !== 'none');
     const locked = members.some((l) => gi.locked(l));
-    if (locked || (mode !== 'dry-fit' && (holding.length || stuckByGlue))) {
+    if (locked || holding.length || stuckByGlue) {
       for (const m of members) changed.set(m.id, putBack(m, after.get(m.id)!));
+      // a group does not come apart: what was being moved with a held piece of it stays too
+      const top = (id: ID): ID | undefined => gi.ancestors(id).at(-1);
+      const groups = new Set(set.pieces.flatMap((p) => top(p.id) ?? []));
+      for (const l of prev.layers) {
+        const g = top(l.id), n = after.get(l.id);
+        if (g !== undefined && groups.has(g) && n && moved(l, n)) changed.set(l.id, putBack(l, n));
+      }
       if (holding.length && !locked) tugged.push(...holding.map((t) => t.id));
       else glued = true;
       continue;
@@ -125,8 +132,10 @@ export function tapeMarksOfEdit(prev: Project, next: Project, continuing: boolea
     if (l.kind !== 'tape' || !holdsOf(prev, l).card) continue;
     const n = after.get(l.id);
     if (n === l || (n?.kind === 'tape' && !relaid(l, n))) continue;
+    const held = holdsOf(prev, l).ids;
     out.push(
       ...tapeLiftMarks({
+        over: prev.layers.filter((x) => held.includes(x.id)).flatMap((x) => pieceRingsMm(x, prev.canvas.dpi) ?? []),
         layerId: l.id,
         x: l.transform.x * k,
         y: l.transform.y * k,

@@ -15,7 +15,7 @@ import type { Layer, Project } from '../../model/types';
 import type { ToolId } from '../../state/store';
 import { effectiveLook } from './layerOps';
 import { storedMode, type EditMode } from '../../state/mode';
-import { tapedSetOf } from '../../model/tapeHold';
+import { tapedSetOf, tapedSets } from '../../model/tapeHold';
 
 export type HoldKind = 'loose' | 'glued' | 'taped' | 'foam' | 'smear' | 'tape-strip' | 'glitter';
 
@@ -45,7 +45,7 @@ export function pieceHold(project: Pick<Project, 'styleId' | 'pieceDefaults' | '
   if (taped) {
     const glue = effectiveLook(project, layer).glue.type;
     const what = taped.anchors.length ? 'Tape holds it to the card.' : 'Tape joins it to other pieces: they move together.';
-    const move = storedMode(project) === 'dry-fit' || !taped.anchors.length ? 'The tape comes along when you move it.' : 'It does not slide until you lift the tape.';
+    const move = !taped.anchors.length ? 'The tape comes along when you move it.' : 'It does not slide until you lift the tape.';
     return { kind: 'taped', short: 'Taped', text: glue === 'none' || glue === 'tape-corners' ? 'Taped' : `Glued and taped: ${getGlueType(glue).name}`, tip: `${what} ${move}` };
   }
   if (layer.kind === 'tape') return { kind: 'tape-strip', short: 'Tape', text: 'Tape strip', tip: 'A strip of tape. It holds the pieces it covers until you move it or lift it.' };
@@ -76,7 +76,7 @@ const EXPLAIN = 'What holds each piece is set under "Stuck down with" and shown 
  * What the status line says is stuck, and the mode of the card. While the glue, tape or glitter tool is in hand you are
  * gluing. The words never name the mode: the question beside them does that (menus/ModeSwitch.tsx).
  */
-export function cardMode(project: Pick<Project, 'styleId' | 'pieceDefaults' | 'layers' | 'editMode'>, tool: ToolId, glueName: string): Mode {
+export function cardMode(project: Pick<Project, 'styleId' | 'pieceDefaults' | 'layers' | 'editMode'> & { groups?: Project['groups']; canvas?: Project['canvas'] }, tool: ToolId, glueName: string): Mode {
   const chosen = storedMode(project);
   if (tool === 'glue') return { id: 'gluing', text: `Gluing: ${glueName}`, tip: `The glue brush is in your hand: you are painting ${glueName.toLowerCase()} onto the card. Pick the Select tool to go back to moving pieces. ${EXPLAIN}` };
   if (tool === 'glitter') return { id: 'gluing', text: 'Gluing: glitter', tip: `The glitter tool is in your hand: glue first, then pour. Pick the Select tool to go back. ${EXPLAIN}` };
@@ -88,7 +88,18 @@ export function cardMode(project: Pick<Project, 'styleId' | 'pieceDefaults' | 'l
   const id = chosen ?? (held === 0 ? 'dry-fit' : loose === 0 ? 'stuck' : 'mixed');
   // (chosen "leaves no mark": glue is on, but nothing counts as stuck down yet, so it must not say that it is)
   const trying = chosen === 'dry-fit';
-  const text = held === 0 ? 'Nothing stuck yet' : trying ? 'Pieces move freely' : loose === 0 ? 'Every piece is stuck' : `${held} of ${pieces.length} pieces stuck`;
-  const count = held === 0 ? 'Nothing is stuck: every piece moves freely.' : trying ? 'Glue is on, but every piece still moves freely.' : loose === 0 ? 'Every piece is stuck.' : `${loose} loose, ${held} stuck.`;
+  // tape to the card holds in every answer (state/tapeRule.ts): those pieces do not move freely
+  const down = new Set(tapedSets(project as Project).flatMap((s) => (s.anchors.length ? s.pieces.map((p) => p.id) : [])));
+  const taped = pieces.filter((l) => down.has(l.id)).length;
+  const text =
+    held === 0 ? 'Nothing stuck yet'
+    : trying ? (taped === 0 ? 'Pieces move freely' : taped === pieces.length ? 'Every piece is taped down' : `${taped} of ${pieces.length} pieces taped down`)
+    : loose === 0 ? 'Every piece is stuck'
+    : `${held} of ${pieces.length} pieces stuck`;
+  const count =
+    held === 0 ? 'Nothing is stuck: every piece moves freely.'
+    : trying ? (taped === 0 ? 'Glue is on, but every piece still moves freely.' : 'Taped pieces stay until you lift the tape. The others move freely.')
+    : loose === 0 ? 'Every piece is stuck.'
+    : `${loose} loose, ${held} stuck.`;
   return { id, text, tip: `${count} ${EXPLAIN}` };
 }

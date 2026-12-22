@@ -11,6 +11,7 @@
  * 'xmascard' in project.json. They have the same layout and are still listed, opened and
  * imported everywhere; new files are always written as `.gluesday` / format 'gluesday'.
  */
+import { TAPE_LAID_VERSION } from '../glue/tapeSkill';
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import type { AssetMeta, CraftKind, CraftLayer, ID, Layer, PhotoAdjust, Project, ShapeKind } from '../model/types';
 import { CRAFT_DEFAULTS, CRAFT_KINDS } from '../craftbox/model';
@@ -308,7 +309,9 @@ export function sanitizeLayerOptionals(layer: Layer): void {
   // the hand that laid a tape strip or squeezed a glue smear (skill ladder value): a bad value is dropped (= the project's default)
   if (l.laid !== undefined) {
     const v = l.laid;
-    if ((layer.kind === 'glue' || layer.kind === 'tape') && isObj(v) && v.v === 1 && typeof v.skill === 'number' && Number.isFinite(v.skill)) l.laid = { v: 1, skill: Math.min(1, Math.max(0, v.skill)) };
+    // a smear has one version of the record; tape has had TAPE_LAID_VERSION of them (glue/tapeSkill.ts)
+    const known = isObj(v) && (layer.kind === 'glue' ? v.v === 1 : layer.kind === 'tape' && (v.v === 1 || v.v === TAPE_LAID_VERSION));
+    if (known && isObj(v) && typeof v.skill === 'number' && Number.isFinite(v.skill)) l.laid = { v: v.v as 1 | 2, skill: Math.min(1, Math.max(0, v.skill)) };
     else delete l.laid;
   }
   if (l.holds !== undefined) {
