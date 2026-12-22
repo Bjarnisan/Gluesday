@@ -20,6 +20,7 @@ import * as A from './actions';
 import { ARRANGE_HINT, arrangeCard, canArrange } from '../../state/arrange';
 import { EDIT_MODES, EDIT_MODE_NAME, EDIT_MODE_TIP } from '../../state/mode';
 import { cardMode } from '../panels/holdState';
+import { startCardFromPhoto } from '../dialogs/photoStart';
 import { useToolPrefs } from '../panels/toolPrefs';
 import { requestEditMode } from './ModeSwitch';
 import { tidyItems, wholeDeskItem } from '../../desk/ui/actions';
@@ -65,6 +66,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
     case 'file':
       return [
         { id: 'new', label: 'New card…', icon: 'file', accel: 'Ctrl+Alt+N', action: A.newProject },
+        { id: 'newphoto', label: 'New card from my own photo…', icon: 'image', action: () => void startCardFromPhoto(), hint: 'A new card the shape of your photo, with the photo printed on it. You can crop it.' },
         { id: 'open', label: 'Open…', icon: 'open', accel: 'Ctrl+O', action: A.openProjectDialog, hint: 'Open a card saved in the projects folder' },
         { id: 'sep1', label: '', separator: true },
         { id: 'save', label: 'Save', icon: 'save', accel: 'Ctrl+S', action: () => void A.save(), hint: 'Keeps the card with all photos, cut-outs and references' },
@@ -76,7 +78,8 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'import', label: 'Import photos…', icon: 'image', accel: 'Ctrl+I', action: () => void A.importPhotos() },
         // there is no Add menu: Add sticker sits with the other things that bring something onto the card (same at every level)
         { id: 'sticker', label: 'Add sticker', icon: 'shape', action: () => void A.addSticker(), hint: 'A die-cut sticker with a white border (Add > Sticker)' },
-        { id: 'export', label: 'Export image…', icon: 'export', accel: 'Ctrl+E', action: A.exportImage },
+        { id: 'export', label: 'Export image…', icon: 'export', accel: 'Ctrl+E', action: A.exportImage, hint: 'A picture file (PNG or JPEG) to keep, send or take to a print shop' },
+        { id: 'print', label: 'Print…', icon: 'file', accel: 'Ctrl+P', action: () => void A.print(), hint: 'Print the card on your own printer, at its real size' },
       ];
     case 'edit': {
       // (the labels are shown as the steps wrote them: "Undo Group 2 pieces", "Undo Hide group “Sleigh”": no lower-casing, which
@@ -173,7 +176,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
     case 'help':
       return [
         { id: 'refs', label: 'Reference library', icon: 'book', action: () => void A.openReferences(), description: 'Photos of real cuts, glue and paper' },
-        { id: 'about', label: 'How to & about', icon: 'help', action: A.about },
+        { id: 'about', label: 'How to make a card…', icon: 'help', action: A.about },
         { id: 'sep', label: '', separator: true },
         { id: 'crashlog', label: 'Crash log…', icon: 'file', action: () => void A.crashLog(), description: 'What happened, so a crash can be fixed' },
         { id: 'logfolder', label: 'Open log folder', icon: 'open', action: () => void A.openLogFolder(), hint: 'Shows the log files on this computer' },

@@ -4,6 +4,7 @@ import { Button, CutoutTitle, Panel } from '../kit';
 import { openCuttingMat, openGenerate } from '../ai/actions';
 import { addLettering } from '../panels/layerOps';
 import { setTool } from './shortcuts';
+import { startCardFromPhoto } from '../dialogs/photoStart';
 
 export const EmptyState = memo(function EmptyState() {
   const addText = () => void addLettering();
@@ -14,12 +15,14 @@ export const EmptyState = memo(function EmptyState() {
           <CutoutTitle text="Empty card!" size={26} />
         </div>
         <p className="vp-empty-text">
-          Drop a photo here or paste one (Ctrl+V) and choose what to cut out — or grab the scissors on the left: <b>T</b> letters, <b>S</b> shapes,{' '}
-          <b>L</b> freehand, <b>P</b> tape, <b>G</b> glue.
+          Put something on it to begin. <b>Cut out a photo</b> takes a person or thing out of a picture and puts it on this card. <b>Start from my own photo</b> turns the whole photo into the card.
         </p>
         <div className="vp-empty-actions">
-          <Button icon="scissors" variant="primary" onClick={() => openCuttingMat({})}>
+          <Button icon="scissors" variant="primary" onClick={() => openCuttingMat({})} title="Pick a picture, then choose the part to keep: a person, a pet, a thing.">
             Cut out a photo…
+          </Button>
+          <Button icon="image" onClick={() => void startCardFromPhoto()} title="A new card the shape of your photo, with the photo printed on it. You can crop it.">
+            Start from my own photo…
           </Button>
           <Button icon="text" onClick={addText}>
             Add lettering
@@ -37,6 +40,7 @@ export const EmptyState = memo(function EmptyState() {
             Christmas example
           </Button>
         </div>
+        <p className="vp-empty-more">You can also drop a picture here or paste one (Ctrl+V). More tools are on the left.</p>
       </Panel>
     </div>
   );

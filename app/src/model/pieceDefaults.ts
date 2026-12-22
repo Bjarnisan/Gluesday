@@ -11,7 +11,7 @@ import { getStyle } from './styles';
 import type { GlueTypeId, LayerKind, LookOverrides, PieceDefaults, PieceLook } from './types';
 
 /** The fields a project default can set, in the order the Style tab lists them. */
-export type PieceDefaultField = keyof PieceDefaults;
+export type PieceDefaultField = Exclude<keyof PieceDefaults, 'dryStart'>;
 export const PIECE_DEFAULT_FIELDS: readonly PieceDefaultField[] = ['skill', 'glueType'];
 
 /** Where each default lives inside a piece's look (the section and key of look.cut.skill and look.glue.type). */
@@ -30,7 +30,7 @@ export const SKILL_STEP = 0.01;
 const canonSkill = (v: number): number => Math.round(Math.min(1, Math.max(0, v)) * 100) / 100;
 
 const GLUE_IDS: ReadonlySet<string> = new Set(GLUE_TYPES.map((g) => g.id));
-const KNOWN_KEYS: ReadonlySet<string> = new Set(PIECE_DEFAULT_FIELDS);
+const KNOWN_KEYS: ReadonlySet<string> = new Set([...PIECE_DEFAULT_FIELDS, 'dryStart']);
 
 const isPlain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -45,17 +45,19 @@ export function normalizePieceDefaults(raw: unknown): PieceDefaults | undefined 
   let skill: number | undefined;
   if (typeof raw.skill === 'number' && Number.isFinite(raw.skill)) skill = canonSkill(raw.skill);
   const glueType = typeof raw.glueType === 'string' && GLUE_IDS.has(raw.glueType) ? (raw.glueType as GlueTypeId) : undefined;
-  if (skill === undefined && glueType === undefined) return undefined;
+  const dryStart = raw.dryStart === true ? true : undefined;
+  if (skill === undefined && glueType === undefined && dryStart === undefined) return undefined;
   const keys = Object.keys(raw);
-  const canonical = keys.every((k) => KNOWN_KEYS.has(k) && raw[k] !== undefined) && raw.skill === skill && raw.glueType === glueType;
+  const canonical = keys.every((k) => KNOWN_KEYS.has(k) && raw[k] !== undefined) && raw.skill === skill && raw.glueType === glueType && raw.dryStart === dryStart;
   if (canonical) return raw as PieceDefaults;
   const out: PieceDefaults = {};
   if (skill !== undefined) out.skill = skill;
   if (glueType !== undefined) out.glueType = glueType;
+  if (dryStart) out.dryStart = true;
   return out;
 }
 
-/** True when `d` sets at least one field. */
+/** True when the owner chose at least one field (`dryStart` is the card's starting state, not a choice). */
 export function hasPieceDefaults(d: PieceDefaults | undefined): d is PieceDefaults {
   return !!d && (d.skill !== undefined || d.glueType !== undefined);
 }
@@ -91,12 +93,14 @@ export const glueTypeName = (id: GlueTypeId): string => getGlueType(id).name;
 /**
  * The project defaults laid over a piece's look (only cut.skill and glue.type). `look` is the style's look including the
  * per-kind values; the piece's own overrides go on top AFTER this (model/look.ts). Returns `look` itself when `d` sets
- * nothing or changes nothing.
+ * nothing or changes nothing. On a card that started as a dry fit, a piece that was never fixed in place (`fixed`) is
+ * Loose unless the owner chose a glue for every piece.
  */
-export function applyPieceDefaults(look: PieceLook, d: PieceDefaults | undefined): PieceLook {
+export function applyPieceDefaults(look: PieceLook, d: PieceDefaults | undefined, fixed = false): PieceLook {
   if (!d) return look;
   const skill = d.skill !== undefined && d.skill !== look.cut.skill ? d.skill : undefined;
-  const type = d.glueType !== undefined && d.glueType !== look.glue.type ? d.glueType : undefined;
+  const glue = d.glueType ?? (d.dryStart && !fixed ? 'none' : undefined);
+  const type = glue !== undefined && glue !== look.glue.type ? glue : undefined;
   if (skill === undefined && type === undefined) return look;
   return {
     cut: skill === undefined ? look.cut : { ...look.cut, skill },

@@ -86,7 +86,7 @@ function ShapeFlyout() {
       <div className="pp-sub">Paper colour</div>
       <ColourPick value={color} auto={cycle[0] ?? pal[0]} mix={cycle} swatches={[...new Set([...pal, ...CHRISTMAS_SWATCHES])]} autoLabel="mix it up" onChange={(c) => set({ shapeColor: c })} />
       </Setting>
-      <p className="tb-hint">Drag on the card. Shift = square.</p>
+      <p className="tb-hint">Drag on the card, or click for a standard size. Shift = square.</p>
     </LevelScope>
   );
 }
@@ -264,8 +264,8 @@ export function Toolbar() {
         </div>
       ))}
       <div className="tb-spacer" />
-      {/* a real button: the tooltip on hover, and a click (or touch) puts the hint in the status line */}
-      <button type="button" className="tb-help" title={TOOL_HINTS[tool]} aria-label={`Help: ${TOOL_HINTS[tool]}`} onClick={() => useStore.getState().setUi({ status: TOOL_HINTS[tool] })}>
+      {/* opens the how-to (a click that only changed the status line looked like nothing had happened); the tool's own hint is the tooltip */}
+      <button type="button" className="tb-help" title={`Help: how to make a card. ${TOOL_HINTS[tool]}`} aria-label="Help: how to make a card" onClick={() => useStore.getState().openDialog('about')}>
         ?
       </button>
     </div>

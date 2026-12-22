@@ -248,13 +248,13 @@ async function load(): Promise<LibraryState> {
   try {
     r = await fetch('/api/references');
   } catch {
-    return { status: 'offline', message: 'The local backend is not running.' };
+    return { status: 'offline', message: 'The part of Gluesday that keeps the reference photos isn’t running. Restart Gluesday to see them.' };
   }
   if (!r.ok) {
     const txt = await r.text().catch(() => '');
-    if (r.status >= 500 && !txt.trim()) return { status: 'offline', message: 'The local backend is not running.' };
-    if (r.status === 502 || r.status === 503 || r.status === 504) return { status: 'offline', message: 'The local backend is not running.' };
-    if (r.status === 404) return { status: 'offline', message: 'The backend does not serve the reference library (yet).' };
+    if (r.status >= 500 && !txt.trim()) return { status: 'offline', message: 'The part of Gluesday that keeps the reference photos isn’t running. Restart Gluesday to see them.' };
+    if (r.status === 502 || r.status === 503 || r.status === 504) return { status: 'offline', message: 'The part of Gluesday that keeps the reference photos isn’t running. Restart Gluesday to see them.' };
+    if (r.status === 404) return { status: 'offline', message: 'The reference photos aren’t available in this version.' };
     return { status: 'error', message: `Backend error ${r.status}` };
   }
   try {
