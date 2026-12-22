@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import type { Draft } from 'immer';
-import type { GlueLayer, ImageLayer, Layer, Project, ShapeKind, ShapeLayer, TapeKind, TapeLayer, TextLayer } from '../../model/types';
+import type { GlueLayer, ImageLayer, Layer, Project, ShapeLayer, TapeKind, TapeLayer, TextLayer } from '../../model/types';
 import { useStore } from '../../state/store';
 import { Button, ChoiceChips, ColorSwatch, Slider, TextArea, CHRISTMAS_SWATCHES } from '../kit';
 import { FONTS, getFont, type CutoutFont } from '../../fonts/registry';
@@ -17,17 +17,18 @@ import { getCutTool } from '../../model/cutTools';
 import { getPaperType } from '../../model/papers';
 import { isOverridden } from '../../model/look';
 import { letteringName } from '../../model/factory';
+import { cardWidthMm, wasArranged } from '../../model/textWrap';
+import { measureLettering, measureNow, type LetteringSize } from '../../fonts/measure';
 import { mmToPx, pxToMm } from '../../model/units';
 import { openCuttingMat } from '../ai/actions';
 import { getAssetMeta } from '../../assets/assetStore';
 import { NumField, Row, Section } from './controls';
 import { Setting } from '../level/Setting';
-import { isNeutralAdjust, normalizeAdjust, type AdjustField } from '../../color/adjust';
-import type { ThumbFxKey } from '../kit/thumbFx';
-import { beginCompareOriginal, endCompareOriginal, useCompareOriginal } from './compareOriginal';
+import { PhotoColourSection } from './PhotoColourSection';
 import { editLayers,effectiveLook, fontOverride } from './layerOps';
 import { PAINTABLE_GLUES, TAPE_KINDS, tapeKindDef, useToolPrefs } from './toolPrefs';
-import { SHAPE_NAMES, SHAPE_TOOL_KINDS, ShapeGlyph } from './shapeIcons';
+import { SHAPE_NAMES, ShapeGlyph } from './shapeIcons';
+import { ShapePicker } from './ShapePicker';
 import { glueSwatch, tapeSwatch } from './swatches';
 import { GLUE_SHORT } from './LookSections';
 import { LetterColors } from './LetterColors';
@@ -190,10 +191,24 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
     return () => clearTimeout(t);
   }, [focusReq]);
 
-  const setText = (v: string) =>
+  // how it is set on the card: lines (long text breaks by itself) and width, for the note below
+  const [size, setSize] = useState<LetteringSize | null>(null);
+  useEffect(() => {
+    let live = true;
+    void measureLettering(project, layer).then((s) => live && setSize(s));
+    return () => {
+      live = false;
+    };
+  }, [project, layer]);
+  const tooWide = !!size && size.widthMm > cardWidthMm(project) + 0.5;
+
+  const setText = (v: string) => {
+    // lettering the owner has moved or resized before it ever needed a second line does not start breaking by itself
+    const stopWrap = wasArranged(layer) && measureNow(project, layer)?.lines === layer.text.split('\n').length;
     edit(
       layer,
       (l) => {
+        if (stopWrap) delete l.wrap;
         const old = l.text;
         const autoName = !l.name || l.name === letteringName(old) || l.name === (old.split('\n')[0].slice(0, 24) || 'Lettering');
         l.letterColors = remapLetterColors(old, v, l.letterColors);
@@ -203,13 +218,14 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
       'Edit text',
       'text',
     );
+  };
 
   const swatches = [...new Set([...style.palette, ...CHRISTMAS_SWATCHES])];
   const font = getFont(layer.fontId);
 
   // what the "Font" backing gives for this font: the colour row shows only when a backing is actually cut
   const effBacking = layer.backing === 'font' ? (font.defaults?.backing ?? 'none') : layer.backing;
-  const multiLine = layer.text.includes('\n');
+  const multiLine = layer.text.includes('\n') || (size?.lines ?? 1) > 1;
 
   // order (plan 1.7): the text box first (the beginner's primary input), then measured impact: Letter height above
   // the (tall) font grid, the font, Line spacing, Letter spacing, Align (only with several lines), Wonkiness
@@ -220,6 +236,11 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
         <div ref={box} className="pp-textbox">
           <TextArea value={layer.text} rows={Math.min(5, Math.max(2, layer.text.split('\n').length + 1))} placeholder="Type your text…" onChange={setText} />
         </div>
+        {tooWide && (
+          <p className="pp-desc pp-too-wide" role="status">
+            This is wider than the card. Make the Letter height smaller, or split a very long word.
+          </p>
+        )}
         </Setting>
         <Setting level="simple">
         <Slider label="Letter height" fx="letterHeight" value={layer.sizeMm} min={3} max={80} step={0.5} format={mm} hint="Cap height of the letters on the card" onChange={(v) => edit(layer, (l) => void (l.sizeMm = v), 'Letter size', 'size')} />
@@ -234,7 +255,7 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
           <Slider label="Line spacing" fx="lineSpacing" value={layer.lineSpacing} min={0.7} max={3} step={0.05} format={mult} hint="Gap between the lines" onChange={(v) => edit(layer, (l) => void (l.lineSpacing = v), 'Line spacing', 'lines')} />
           </Setting>
         )}
-        <Setting level="simple">
+        <Setting level="more">
         <Slider label="Letter spacing" fx="letterSpacing" value={layer.letterSpacing} min={-0.3} max={1} step={0.01} format={(v) => `${Math.round(v * EM * 100)}%`} hint="Gap between the letters, as a share of the letter height" onChange={(v) => edit(layer, (l) => void (l.letterSpacing = v), 'Letter spacing', 'spacing')} />
         </Setting>
         {/* alignment only matters with more than one line */}
@@ -318,18 +339,20 @@ export function ShapeProps(props: { project: Project; layer: ShapeLayer }) {
   // factors of the shape's own width / height on the card (Transform.aspect: width = scale * aspect)
   const sc = Math.max(0.01, layer.transform.scale);
   const scx = sc * (layer.transform.aspect ?? 1);
-  const kinds: ShapeKind[] = layer.shape === 'polygon' ? ['polygon', ...SHAPE_TOOL_KINDS] : SHAPE_TOOL_KINDS;
   const color = layer.fill.kind === 'color' ? layer.fill.color : '#cccccc';
   return (
     <Section title="Paper shape" id="shape" level="simple" className="pp-shape">
       <Setting level="simple">
-      <div className="pp-shapes">
-        {kinds.map((k) => (
+      <ShapePicker
+        value={layer.shape}
+        render={(k) => (
           <Button key={k} className="pp-shape-btn" active={layer.shape === k} title={SHAPE_NAMES[k]} onClick={() => edit(layer, (l) => void (l.shape = k), 'Change shape')}>
             <ShapeGlyph kind={k} size={22} color={layer.shape === k ? undefined : color} />
           </Button>
-        ))}
-      </div>
+        )}
+        gridClass="pp-shapes"
+        before={layer.shape === 'polygon' ? ['polygon'] : []}
+      />
       </Setting>
       <Setting level="simple">
       <div className="pp-frow pp-tint">
@@ -337,8 +360,8 @@ export function ShapeProps(props: { project: Project; layer: ShapeLayer }) {
         <ColorSwatch color={color} swatches={swatches} label="Shape colour" onChange={(c) => edit(layer, (l) => void (l.fill = { kind: 'color', color: c }), 'Shape colour', 'shape-color')} />
       </div>
       </Setting>
-      {/* sizes as they are on the card (natural size × the piece's scale) */}
-      <Setting level="more">
+      {/* sizes as they are on the card (natural size × the piece's scale). `all`: Position has the same Width and Height */}
+      <Setting level="all">
       <Row>
         <NumField
           label="W"
@@ -461,12 +484,13 @@ export function GlueProps(props: { layer: GlueLayer }) {
           Paint more
         </Button>
         </Setting>
+        {/* taking glue away again: two buttons, one chip (Undo and the Delete key do the same) */}
         <Setting level="more">
         <Button size="sm" icon="undo" disabled={!layer.strokes.length} onClick={() => edit(layer, (l) => void l.strokes.pop(), 'Remove glue stroke')}>
           Last stroke
         </Button>
         </Setting>
-        <Setting level="simple">
+        <Setting level="more">
         <Button size="sm" variant="danger" icon="eraser" disabled={!layer.strokes.length} onClick={() => edit(layer, (l) => void (l.strokes = []), 'Clear glue')}>
           Clear
         </Button>
@@ -499,7 +523,7 @@ export function ImageProps(props: { project: Project; layer: ImageLayer }) {
       <Setting level="simple">
       <div className="pp-frow pp-image-row">
         <Button size="sm" icon="magic" variant="primary" onClick={() => openCuttingMat({ layerId: layer.id })} title="Change what is cut out (AI selection) on the cutting mat">
-          Edit cut-out (AI)…
+          Change the cut-out…
         </Button>
         <span
           className={`pp-soft pp-image-dpi ${effDpi < 150 ? 'is-warn' : ''}`}
@@ -510,93 +534,7 @@ export function ImageProps(props: { project: Project; layer: ImageLayer }) {
       </div>
       </Setting>
     </Section>
-      <PhotoColourSection layer={layer} />
+      <PhotoColourSection project={project} layer={layer} />
     </>
-  );
-}
-
-/** Hold to compare (CLR-24): shows the picture without its colour adjustments while pressed (Space / Enter also work). */
-function ShowOriginalButton(props: { layerId: string }) {
-  const { layerId } = props;
-  const on = useCompareOriginal(layerId);
-  // a stuck flag is never left behind: release anywhere, losing focus, or leaving the panel ends it
-  useEffect(() => {
-    window.addEventListener('pointerup', endCompareOriginal);
-    window.addEventListener('blur', endCompareOriginal);
-    return () => {
-      window.removeEventListener('pointerup', endCompareOriginal);
-      window.removeEventListener('blur', endCompareOriginal);
-      endCompareOriginal();
-    };
-  }, []);
-  return (
-    <span
-      className="pp-show-original"
-      onPointerDown={() => beginCompareOriginal(layerId)}
-      onKeyDown={(e: React.KeyboardEvent) => (e.key === ' ' || e.key === 'Enter') && !e.repeat && beginCompareOriginal(layerId)}
-      onKeyUp={() => endCompareOriginal()}
-    >
-      <Button size="sm" variant="plain" active={on} title="Hold to see the original photo, without the colour sliders">
-        Show original
-      </Button>
-    </span>
-  );
-}
-
-const signed = (v: number) => (v > 0 ? `+${Math.round(v)}` : v < 0 ? `−${Math.round(-v)}` : '0');
-
-/** Photo colour (CLR-08, CLR-10): per-picture print adjustments, 0 = unchanged; the source picture is never changed. */
-function PhotoColourSection(props: { layer: ImageLayer }) {
-  const { layer } = props;
-  const a = layer.photoAdjust ?? {};
-  const set = (f: AdjustField, label: string) => (v: number) =>
-    edit(
-      layer,
-      (l) => {
-        const n = normalizeAdjust({ ...(l.photoAdjust ?? {}), [f]: v });
-        if (n) l.photoAdjust = n;
-        else delete l.photoAdjust;
-      },
-      `Photo colour: ${label}`,
-      `photoAdjust-${f}`,
-    );
-  const row = (f: AdjustField, label: string, fx: ThumbFxKey, ends: [string, string], level: 'simple' | 'more') => (
-    <Setting level={level} changed={!!a[f]}>
-      <Slider
-        label={label}
-        fx={fx}
-        value={a[f] ?? 0}
-        min={-100}
-        max={100}
-        step={1}
-        mark={0}
-        typed
-        defaultValue={0}
-        ends={ends}
-        format={signed}
-        valueText={(v) => `${signed(v)}, ${v === 0 ? 'unchanged' : v > 0 ? ends[1] : ends[0]}`}
-        hint={`${ends[0]} to ${ends[1]}. 0 leaves the picture as it is; the original photo is never changed.`}
-        onChange={set(f, label)}
-      />
-    </Setting>
-  );
-  return (
-    <Section title="Photo colour" id="photo-colour" level="simple" className="pp-photo-colour">
-      {row('brightness', 'Brightness', 'photoBrightness', ['Darker', 'Lighter'], 'simple')}
-      {row('contrast', 'Contrast', 'photoContrast', ['Softer', 'Punchier'], 'simple')}
-      {row('colour', 'Colour', 'photoColour', ['Muted', 'Vivid'], 'simple')}
-      {row('warmth', 'Warmth', 'photoWarmth', ['Cooler', 'Warmer'], 'more')}
-      {row('shadows', 'Shadows', 'photoBrightness', ['Darker', 'Lighter'], 'more')}
-      {row('highlights', 'Highlights', 'photoBrightness', ['Darker', 'Lighter'], 'more')}
-      {row('cast', 'Colour cast', 'photoCast', ['Greener', 'Pinker'], 'more')}
-      {!isNeutralAdjust(layer.photoAdjust) && (
-        <Setting level="simple">
-          <ShowOriginalButton layerId={layer.id} />
-          <Button size="sm" variant="plain" title="Put every photo colour slider back to 0" onClick={() => edit(layer, (l) => void delete l.photoAdjust, 'Photo colour: reset')}>
-            Reset colours
-          </Button>
-        </Setting>
-      )}
-    </Section>
   );
 }

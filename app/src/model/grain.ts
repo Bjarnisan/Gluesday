@@ -128,14 +128,14 @@ export function grainPull(tx: number, ty: number, nx: number, ny: number, grainA
   return 2 * amount * (nx * gx + ny * gy) * (tx * gx + ty * gy);
 }
 
-/** Largest sideways deflection toward the grain at full strength and Master-level hands (mm). */
+/** The grain amplitude at full strength and Master-level hands: cut/torn.ts reads amount / this as a 0..1 grain weight. */
 export const GRAIN_PULL_MAX_MM = 0.15;
 
 /**
- * Master switch for the cut deflection. Off: every cut stays byte-identical to the pinned goldens. Turning it on moves
- * every grained paper's scissors, knife and tear edges (a deliberate golden refresh).
+ * Master switch for the grain in the cut geometry. cut/index.ts applies it to TORN edges only: a tear follows the
+ * fibres (ragged across them, clean along them, stepped at a slant), while a blade cuts straight through them.
  */
-export const GRAIN_PULL_ENABLED = false;
+export const GRAIN_PULL_ENABLED = true;
 
 /**
  * The deflection amplitude (mm) for a paper: strength x GRAIN_PULL_MAX_MM x human (0 at God-like, so a perfect hand stays

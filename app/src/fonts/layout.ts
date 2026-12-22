@@ -3,6 +3,7 @@
  * per-letter colours. Font-independent; fonts supply glyph boxes (fonts/common.ts GlyphBox).
  */
 import type { PieceSource, Ring } from '../build/types';
+import { breakAtSpaces } from '../model/textWrap';
 import type { RGB, TextLayer, Vec2 } from '../model/types';
 import { hashSeed, Rng } from '../util/random';
 import type { GlyphBox, InkProfile, LetterEnv, PlacedGlyph } from './common';
@@ -186,6 +187,16 @@ export function letterColor(layer: TextLayer, index: number, letter: number, ch:
   }
 }
 
+/** The letters and digits small children write backwards. */
+const MIRRORABLE = new Set([...'SsNnZzJj37']);
+
+/** Chance that such a letter comes out mirrored: 25 % at Daycare, 10 % at Kindergarten, none from Weekend crafter up. */
+export function mirrorChance(skill: number): number {
+  const s = Math.max(0, Math.min(1, skill));
+  if (s >= 0.5) return 0;
+  return s < 0.25 ? 0.25 - 0.6 * s : 0.1 * (1 - (s - 0.25) / 0.25);
+}
+
 export function layoutText(layer: TextLayer, font: LayoutFont, env: LetterEnv): LayoutResult {
   // '\r' is skipped but still counted, so indices match `[...layer.text]` (code points)
   const text = layer.text;
@@ -195,6 +206,9 @@ export function layoutText(layer: TextLayer, font: LayoutFont, env: LetterEnv): 
   const fj = font.jitter ?? {};
   const jitEff = Math.max(jit, fj.min ?? 0);
   const cutSeedBase = env.ctx.look.cut.seed ?? layer.seed;
+  // a small child cuts some letters the wrong way round (seeded by the letter; New wobble draws again)
+  const pMirror = mirrorChance(env.ctx.look.cut.skill);
+  const mirrored = (ch: string, o: number): boolean => MIRRORABLE.has(ch) && new Rng(hashSeed(cutSeedBase, 'mirror', ch, o)).float() < pMirror;
 
   interface Item {
     kind: 'glyph' | 'space';
@@ -242,8 +256,7 @@ export function layoutText(layer: TextLayer, font: LayoutFont, env: LetterEnv): 
   }
 
   // horizontal positions per line (cap units)
-  const widths: number[] = [];
-  for (const line of lines) {
+  const place = (line: Item[]): number => {
     let x = 0;
     let prev: GlyphBox | null = null;
     let end = 0;
@@ -260,8 +273,14 @@ export function layoutText(layer: TextLayer, font: LayoutFont, env: LetterEnv): 
       x = end + ls;
       prev = box;
     }
-    widths.push(end);
+    return end;
+  };
+  // long typed lines break at spaces into more lines; the letters keep their size (model/textWrap.ts)
+  if (layer.wrap) {
+    const max = layer.wrap.caps;
+    lines.splice(0, lines.length, ...lines.flatMap((line) => breakAtSpaces(line, (it) => it.kind === 'space', place, max)));
   }
+  const widths = lines.map(place);
   const blockW = Math.max(0, ...widths);
   const n = lines.length;
   const lastBaseline = (n - 1) * lineAdv;
@@ -288,7 +307,7 @@ export function layoutText(layer: TextLayer, font: LayoutFont, env: LetterEnv): 
       // glyph space -> layer px: T(pen + c*cap) R(rot) S(cap*size) T(-c)
       const mat: Mat = matMul(
         matTranslate(penX + c[0] * cap, penY + c[1] * cap),
-        matMul(matRotate(rot), matMul(matScale(cap * size), matTranslate(-c[0], -c[1]))),
+        matMul(matRotate(rot), matMul(matScale(cap * size * (mirrored(it.ch, it.occurrence) ? -1 : 1), cap * size), matTranslate(-c[0], -c[1]))),
       );
       const color = letterColor(layer, it.index, it.letter, it.ch, it.occurrence, prevColor);
       prevColor = color;

@@ -1,0 +1,259 @@
+/**
+ * An edit -> what it left on the desk (DOC-188, DOC-195, DOC-197 to DOC-200). Pure: compares the card before and after one
+ * `updateProject` and returns the card with new events. Because the desk is part of the project, one edit and its scraps are
+ * one undo step, and Undo, Redo, the History panel and saved histories bring back the exact desk without any code here.
+ *
+ * What counts:
+ *  - a new paper piece was cut out: one cut event, its outline is read from the card (nothing stored);
+ *  - while that piece is still IN THE HAND (not put down since: session.ts) every other cut of it is free, the open event
+ *    simply shows the newest outline;
+ *  - a later recut freezes the old outline, throws the old piece away and opens a new event;
+ *  - resizing is never a recut; style switches and card-wide defaults leave nothing.
+ */
+import type { GlueTypeId, ID, Layer, Project, Vec2 } from '../model/types';
+import { resolveLook } from '../model/look';
+import { getPaperType } from '../model/papers';
+import { layerScaleXY } from '../engine/layerGeometry';
+import { GLITTER_INKS } from '../glitter/model';
+import { hashSeed } from '../util/random';
+import { pieceFootprint } from '../model/peelMarks';
+import { decideDiscard } from './discard';
+import { emptyDesk, nextNo, settle } from './log';
+import { cutKey, describePiece, isPaperPiece, type OutlineSource, type PieceDesc } from './piece';
+import { pileFor, pileRadius, sourceKey } from './piles';
+import { cardBounds } from './scene';
+import { distToCard } from './shapes';
+import { deskSkills } from './skill';
+import { DESK_UNIT_MM, type Desk, type DeskEvent, type PileSpot } from './types';
+
+export interface RecordContext {
+  /** The newest build of a layer (its outline before this edit). */
+  outlineOf?: OutlineSource;
+  /** Pieces in the hand: cut a moment ago and not put down yet. */
+  inHand?: ReadonlySet<ID>;
+  /** What is picked. Recuts of pieces that are not picked are bulk changes and leave nothing. Absent = everything counts. */
+  picked?: ReadonlySet<ID>;
+  /** Ctrl+X: the pieces are taken into the hand, not thrown away. */
+  hold?: boolean;
+  /** Pieces that arrive were in the hand already (the first paste after Ctrl+X): nothing is cut. */
+  held?: boolean;
+  /** 0 calm .. 1 fed up (discard.ts moodFrom). */
+  mood?: number;
+}
+
+export interface Recorded {
+  project: Project;
+  /** Pieces that were cut in this edit: they are in the hand now. */
+  cut: ID[];
+  /** How many pieces were thrown away. */
+  discarded: number;
+}
+
+type EventBody = DeskEvent extends infer E ? (E extends DeskEvent ? Omit<E, 'id' | 'sd'> : never) : never;
+
+/** Longest film kept from one brush stroke (discs). */
+const MAX_FILM_DISCS = 120;
+
+export function recordDesk(prev: Project, next: Project, ctx: RecordContext = {}): Recorded {
+  const same: Recorded = { project: next, cut: [], discarded: 0 };
+  if (prev.layers === next.layers || prev.id !== next.id || prev.styleId !== next.styleId) return same;
+
+  let desk: Desk = next.desk ?? emptyDesk();
+  const before = new Map(prev.layers.map((l) => [l.id, l] as const));
+  const after = new Map(next.layers.map((l) => [l.id, l] as const));
+  const cut: ID[] = [];
+  let discarded = 0;
+  const { tidiness } = deskSkills(prev);
+
+  const add = (body: EventBody, from: { p: Project; l: Layer } | null, ...what: (string | number)[]): void => {
+    const n = nextNo(desk);
+    const pile = from ? { pile: pileOf(from.p, from.l) } : {};
+    // (the seed is made of what was done, so doing something else after an undo leaves other scraps)
+    const e = { id: `s${n}`, sd: hashSeed(prev.id, n, body.k, ...what), ...pile, ...body } as DeskEvent;
+    desk = { ...desk, events: [...desk.events, e] };
+  };
+  const keyOf = (p: Project, l: Layer): string => sourceKey(l, isPaperPiece(l) ? resolveLook(p, l).paper.type : 'printer');
+  /** The pile for the scraps of a layer: its own (a peeled piece lies by its offcuts), else that of its source. */
+  const pileOf = (p: Project, l: Layer): PileSpot => {
+    const own = desk.events.find((e) => e.pile && 'of' in e && e.of === l.id);
+    if (own) return { ...own.pile! };
+    const card = cardBounds(next);
+    const mm = 25.4 / Math.max(1, p.canvas.dpi);
+    const size = pieceFootprint(l, p.canvas.dpi);
+    const x = l.transform.x * mm, y = l.transform.y * mm;
+    return pileFor(desk.events, keyOf(p, l), [card.hand === 'left' ? card.w - x : x, y],
+      pileRadius(size ? Math.max(size.w, size.h) * mm : 20, tidiness), card, hashSeed(p.id, l.id));
+  };
+  /** A piece still in the hand got another colour of paper: its offcuts go to that colour's pile. */
+  const repile = (l: Layer): void => {
+    const mine = (e: DeskEvent): boolean => !!e.pile && 'of' in e && e.of === l.id;
+    const had = desk.events.find(mine)?.pile;
+    if (!had || had.k === keyOf(next, l)) return;
+    const all = desk.events;
+    desk = { ...desk, events: all.filter((e) => !mine(e)) };
+    const pile = pileOf(next, l);
+    desk = { ...desk, events: all.map((e) => (mine(e) ? { ...e, pile: { ...pile } } : e)) };
+  };
+  const descs = new Map<ID, PieceDesc | null>();
+  const describeOld = (l: Layer): PieceDesc | null => {
+    if (!isPaperPiece(l)) return null;
+    if (!descs.has(l.id)) descs.set(l.id, describePiece(prev, l, ctx.outlineOf?.(l.id)));
+    return descs.get(l.id)!;
+  };
+  /** Freezes the outlines that were read from this piece: it is about to change or leave. */
+  const freeze = (l: Layer): void => {
+    if (!desk.events.some((e) => (e.k === 'cut' || e.k === 'liner') && e.of === l.id && !e.was)) return;
+    const d = describeOld(l);
+    const sticker = isPaperPiece(l) ? l.sticker : undefined;
+    desk = {
+      ...desk,
+      events: desk.events.flatMap((e): DeskEvent[] => {
+        if ((e.k !== 'cut' && e.k !== 'liner') || e.of !== l.id || e.was) return [e];
+        if (!d) return [];
+        if (e.k === 'cut') return [{ ...e, was: { tool: d.tool, paper: d.paper, out: d.out } }];
+        if (!sticker || sticker.liner) return []; // (never peeled off)
+        return [{ ...e, was: { ...(sticker.backing === 'clear' ? { clear: true as const } : {}), out: d.out } }];
+      }),
+    };
+  };
+  const discard = (l: Layer): void => {
+    const d = describeOld(l);
+    if (!d || !isPaperPiece(l)) return;
+    const look = resolveLook(prev, l);
+    const n = nextNo(desk);
+    const how = decideDiscard({
+      skill: tidiness, glued: look.glue.type !== 'none' && prev.editMode !== 'dry-fit', thicknessMm: look.paper.thicknessMm ?? getPaperType(d.paper.t).thicknessMm,
+      mood: ctx.mood ?? 0, sticker: !!l.sticker && !l.sticker.liner, parts: d.out.length, seed: hashSeed(prev.id, n, 'how', l.id, l.seed),
+    });
+    add({ k: 'discard', of: l.id, how: how.how, tool: d.tool, paper: d.paper, out: d.out, ...(how.far ? { far: how.far } : {}) }, { p: prev, l }, l.id, l.seed, how.how);
+    discarded++;
+  };
+  /** A piece was cut (or a sticker peeled off its backing). */
+  const open = (l: Layer): void => {
+    if (!isPaperPiece(l)) return;
+    if (l.sticker) {
+      if (!l.sticker.liner) add({ k: 'liner', of: l.id }, { p: next, l }, l.id, l.seed);
+    } else add({ k: 'cut', of: l.id }, { p: next, l }, l.id, cutKey(l), resolveLook(next, l).cut.seed);
+    cut.push(l.id);
+  };
+
+  // 1. what left the card
+  for (const l of prev.layers) {
+    if (after.has(l.id)) continue;
+    freeze(l);
+    if (ctx.hold) continue;
+    if (isPaperPiece(l)) discard(l);
+    else if (l.kind === 'tape') add({ k: 'tape', of: l.id, what: 'wad', tape: l.tape, c: l.color, w: l.widthMm, l: l.lengthMm }, { p: prev, l }, l.id, l.seed);
+  }
+
+  let gluing: { glue: GlueTypeId; of: ID } | null = null;
+  for (const l of next.layers) {
+    const was = before.get(l.id);
+    if (was === l) continue;
+
+    // 2. what arrived
+    if (!was) {
+      const back = desk.events.some((e) => (e.k === 'discard' || (e.k === 'tape' && e.what === 'wad')) && e.of === l.id);
+      if (back) {
+        // put back on the card: its scrap leaves the desk, and nothing new is cut
+        desk = { ...desk, events: desk.events.filter((e) => !((e.k === 'discard' || (e.k === 'tape' && e.what === 'wad')) && e.of === l.id)) };
+        continue;
+      }
+      if (ctx.held) continue;
+      if (l.kind === 'tape') add({ k: 'tape', of: l.id, what: 'end', tape: l.tape, c: l.color, w: l.widthMm, l: l.lengthMm }, { p: next, l }, l.id, l.seed);
+      open(l);
+    } else if (isPaperPiece(l) && isPaperPiece(was)) {
+      // 3. what was cut again, or became a sticker
+      if (ctx.inHand?.has(l.id)) repile(l);
+      const sticker = !!l.sticker && !l.sticker.liner, wasSticker = !!was.sticker && !was.sticker.liner;
+      if (sticker !== wasSticker) {
+        if (sticker && !was.sticker) freeze(was);
+        if (sticker && !desk.events.some((e) => e.k === 'liner' && e.of === l.id && !e.was)) open(l);
+      } else if (!sameCut(was, l) && !ctx.inHand?.has(l.id) && (!ctx.picked || ctx.picked.has(l.id))) {
+        freeze(was);
+        discard(was);
+        open(l);
+      }
+    }
+
+    // 4. glue: what runs off the card, and what drips beside it
+    if (l.kind === 'glue') {
+      const old = was && was.kind === 'glue' ? was.strokes.length : 0;
+      if (l.strokes.length > old) {
+        const discs = runOff(next, l, l.strokes.slice(old));
+        if (discs.length) add({ k: 'film', glue: l.glue === 'none' ? 'glue-stick' : l.glue, discs }, null, l.id, old);
+      }
+    } else if (isPaperPiece(l) && next.editMode !== 'dry-fit' && !gluing) {
+      const glue = resolveLook(next, l).glue.type;
+      const fresh = glue !== 'none' && WET.has(glue) && (!was || (was.look.glue !== l.look.glue && resolveLook(prev, was).glue.type === 'none') || (l.gluedAt !== undefined && l.gluedAt !== was.gluedAt));
+      if (fresh) gluing = { glue, of: l.id };
+    } else if (l.kind === 'glitter') {
+      const old = was && was.kind === 'glitter' ? was : null;
+      const lost = l.stats.offCard - (old?.stats.offCard ?? 0);
+      const a = l.actions[l.actions.length - 1];
+      if (a && lost > 0 && l.actions.length > (old?.actions.length ?? 0)) {
+        // (a pour spills every way; the seed picks where most of it went)
+        add({ k: 'specks', c: inkHex(a.k === 'pour' ? a.ink : l.inks[0]), n: Math.min(400, Math.max(1, Math.round(lost))), dir: a.k === 'blow' ? a.dirDeg : hashSeed(a.seed, 'way') % 360 }, null, l.id, a.seed);
+      }
+    }
+  }
+  if (gluing) add({ k: 'film', glue: gluing.glue, drip: true }, null, gluing.of);
+
+  if (desk === (next.desk ?? desk) && !desk.events.length) return same;
+  const settled = settle(desk);
+  if (settled === next.desk) return { project: next, cut, discarded };
+  if (settled) return { project: { ...next, desk: settled }, cut, discarded };
+  const { desk: _none, ...rest } = next;
+  return { project: rest, cut, discarded };
+}
+
+/** Colour of an ink id or lattice key (`gold`, `gold:fine`). */
+const inkHex = (key: string | undefined): string => (GLITTER_INKS.find((i) => key === i.id || key?.startsWith(`${i.id}:`)) ?? GLITTER_INKS[0]).hex;
+
+/** Glues that come out of a bottle or a gun and can drip. */
+const WET: ReadonlySet<GlueTypeId> = new Set(['pva', 'rubber-cement', 'glitter-glue', 'hot-glue']);
+
+/** Same cut? By reference first (immer keeps what did not change), so a drag costs nothing. */
+function sameCut(a: Layer, b: Layer): boolean {
+  if (a.kind !== b.kind) return true;
+  const look = a.look === b.look || a.look.cut === b.look.cut;
+  if (look) {
+    if (a.kind === 'image' && b.kind === 'image' && a.maskAssetId === b.maskAssetId && a.sourceAssetId === b.sourceAssetId && a.crop === b.crop) return true;
+    if (a.kind === 'text' && b.kind === 'text' && a.text === b.text && a.fontId === b.fontId && a.backing === b.backing) return true;
+    if (a.kind === 'shape' && b.kind === 'shape' && a.shape === b.shape && a.points === b.points) return true;
+  }
+  return cutKey(a) === cutKey(b);
+}
+
+/** The part of these brush strokes that lies beside the card, as discs in stored units; it thins out towards the card. */
+export function runOff(project: Project, layer: Extract<Layer, { kind: 'glue' }>, strokes: readonly { points: Vec2[]; widthMm: number }[]): number[] {
+  const mm = 25.4 / Math.max(1, project.canvas.dpi);
+  const card = { w: project.canvas.widthPx * mm, h: project.canvas.heightPx * mm };
+  const t = layer.transform;
+  const [sx, sy] = layerScaleXY(t);
+  const c = Math.cos(t.rotation), s = Math.sin(t.rotation);
+  const out: number[] = [];
+  const u = (v: number): number => Math.round(v / DESK_UNIT_MM) || 0;
+  for (const st of strokes) {
+    const pts = st.points.map(([px, py]): Vec2 => {
+      const x = px * sx * (t.flipX ? -1 : 1), y = py * sy;
+      return [(t.x + x * c - y * s) * mm, (t.y + x * s + y * c) * mm];
+    });
+    const hw = (st.widthMm / 2) * Math.abs(t.scale);
+    const step = Math.max(0.6, hw * 0.45);
+    let left = 0;
+    for (let i = 0; i < pts.length && out.length < MAX_FILM_DISCS * 3; i++) {
+      const a = pts[i], b = pts[Math.min(i + 1, pts.length - 1)];
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (pts.length > 1 && l === 0) continue;
+      for (let d = left; d <= l && out.length < MAX_FILM_DISCS * 3; d += step) {
+        const k = l ? d / l : 0;
+        const x = a[0] + (b[0] - a[0]) * k, y = a[1] + (b[1] - a[1]) * k;
+        const r = Math.min(hw, distToCard(x, y, card));
+        if (r > 0.15) out.push(u(x), u(y), u(r));
+      }
+      left = l ? (step - ((l - left) % step)) % step : 0;
+    }
+  }
+  return out;
+}

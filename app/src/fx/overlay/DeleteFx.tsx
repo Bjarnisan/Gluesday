@@ -1,0 +1,26 @@
+/**
+ * The layer over the card on which removed pieces leave (DOC-140..184). Mounted once, right above the engine's canvas; it
+ * never takes a click, is hidden from screen readers and is empty (1 px) whenever nothing moves.
+ */
+import { useEffect, useRef } from 'react';
+import { useStore } from '../../state/store';
+import { prefersReducedMotion } from '../../ui/kit/useExit';
+import { installDirector } from '../director';
+import { Mood } from '../mood';
+import { watchMood } from '../moodWatch';
+import { engineHost } from './host';
+import { OverlayStage } from './stage';
+
+export function DeleteFx() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas?.getContext('2d')) return;
+    const mood = new Mood();
+    const now = (): number => performance.now();
+    const stage = new OverlayStage(canvas, engineHost(() => canvas.parentElement?.querySelector<HTMLCanvasElement>('.viewport-canvas') ?? null));
+    const stops = [installDirector(useStore, { stage, mood, now, reducedMotion: prefersReducedMotion }), watchMood(mood, now), () => stage.dispose()];
+    return () => stops.forEach((f) => f());
+  }, []);
+  return <canvas ref={ref} width={1} height={1} aria-hidden="true" data-testid="delete-fx" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'none', pointerEvents: 'none' }} />;
+}

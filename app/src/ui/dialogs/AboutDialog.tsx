@@ -3,6 +3,7 @@ import { useStore } from '../../state/store';
 import { APP_LOGO_SEED, APP_NAME, Button, CutoutTitle, Dialog, DialogCloseButton, Icon, Kbd, StickyNote, type IconName } from '../kit';
 import { STYLES } from '../../model/styles';
 import { openReferenceLibrary } from '../references/ReferenceLibrary';
+import { LEVEL_KEY, LEVEL_KEY_HELP } from '../level/wording';
 import './dialogs.css';
 
 const styleList = (() => {
@@ -12,11 +13,13 @@ const styleList = (() => {
 
 const STEPS: { icon: IconName; title: string; text: string }[] = [
   { icon: 'palette', title: 'Pick a style', text: `File → New card, or the Style menu at any time: ${styleList}.` },
-  { icon: 'scissors', title: 'Cut out a photo', text: 'AI → Cut out a photo. Click what you want, the AI selects it, then choose the tool: scissors, craft knife, torn, burned, folded, pinking…' },
+  { icon: 'image', title: 'Bring in your photo', text: 'File → New card from my own photo makes the whole photo the card. AI → Cut out a photo takes one person or thing out of it. You can also drop a picture on the card.' },
   { icon: 'text', title: 'Add letters & shapes', text: 'Use the tool strip on the left for cut-out lettering (every letter its own colour), paper shapes, freehand cuts, tape and glue smears.' },
-  { icon: 'glue', title: 'Make it messy', text: 'Turn the skill slider down for wobbly early-years cuts, add more glue for smears and lifted corners, pick the paper: cardstock, glossy, magazine, newspaper…' },
+  { icon: 'scissors', title: 'Neat or messy', text: 'Click a piece, then “Cut: neat or messy” on the right. Skill to the left gives wobbly, messy cuts, to the right neat ones. The Style tab has the same slider for all pieces at once.' },
+  { icon: 'glue', title: 'Move it, then stick it down', text: 'Drag pieces where you want them. “Fix in place” on the right sticks a piece down: move it after that and it leaves a mark. Tape and glue smears are for looks, they do not hold a piece by themselves.' },
+  { icon: 'light', title: 'Change the light', text: 'The Render tab on the right has the lamps, the room and the camera. Try a preset first.' },
   { icon: 'magic', title: 'Need more bits?', text: 'AI → Make a picture with AI… makes stars, ornaments or anything else on this computer, ready to print and cut.' },
-  { icon: 'export', title: 'Save & export', text: 'Ctrl+S keeps the project (with all photos and reference pictures). Ctrl+E exports a print-ready image.' },
+  { icon: 'export', title: 'Save, send or print', text: 'Ctrl+S keeps the card so you can change it later. Ctrl+E makes a picture file to send. Ctrl+P prints the card at its real size.' },
 ];
 
 const KEYS: [string, string][] = [
@@ -26,14 +29,17 @@ const KEYS: [string, string][] = [
   ['Ctrl+Shift+S', 'Save as'],
   ['Ctrl+I', 'Import photos'],
   ['Ctrl+E', 'Export image'],
+  ['Ctrl+P', 'Print the card'],
   ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
   ['Ctrl+0 / Ctrl+1', 'Fit card / actual pixels'],
   ['Ctrl++ / Ctrl+−', 'Zoom in / out'],
   ['Press Alt during a drag', 'No snapping to the card edges, centre or other pieces'],
   ['Hold Alt, then drag', 'Drag a copy of the piece'],
+  ['Shift while turning', 'Turn in steps of 15°'],
   ['Ctrl+G / Ctrl+Shift+G', 'Group the picked pieces / ungroup them'],
   ['Click again / Alt+click', 'Pick one piece inside a group'],
   ['Alt+Shift+→ / Alt+Shift+←', 'Put the picked pieces in a group / take them out'],
+  [LEVEL_KEY, LEVEL_KEY_HELP],
   ['Alt / F10', 'Open the menus with the keyboard'],
 ];
 
@@ -77,6 +83,11 @@ export function AboutDialog() {
           </li>
         ))}
       </ol>
+      {/* help, not settings: this dialog is the same in Simple and in All settings (A14) */}
+      <p className="pk-about-levels">
+        <b>Simple and All settings:</b> the panels start out simple, with the settings that change the card most. A “more settings” button opens the rest of a section, and the All settings switch at the top shows
+        everything. Nothing is lost when a setting is hidden: it keeps its value and still shapes the card.
+      </p>
       <div className="pk-about-bottom">
         <div className="pk-about-keys">
           <div className="pk-field-label">Keyboard</div>

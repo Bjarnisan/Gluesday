@@ -5,8 +5,9 @@
  * Paper-craft rendering conventions:
  *  - big surfaces (Panel, Dialog, menus) draw a <PaperSheet/> behind their content: a measured,
  *    deterministic cut/torn outline (clip-path) with a paper core band, texture and soft shadow.
- *  - chips/buttons draw their paper in a ::before (size-agnostic hand-cut polygon, slight seeded
- *    rotation) so the label text itself is never rotated, clipped or filtered.
+ *  - chips/buttons draw their paper in a ::before (paper.css: a size-agnostic hand-cut outline, a slight
+ *    seeded tilt, a visible edge and shadow; paperVars() supplies the seed's part), so a control's box and
+ *    its label never move, turn or get a filter.
  */
 import React, { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -14,16 +15,23 @@ import { chipPolygon, sheetOutline, strHash, tapePolygon, hash32, type EdgeKind,
 import { Icon, type IconName } from './icons';
 import { useUiTheme } from '../theme/useUiTheme';
 import './kit.css';
+import './paper.css';
+import './surfaces.css';
 import './thumbFx.css';
 import { setClosing, useExit } from './useExit';
 import { DialogHostContext } from './useDialogHost';
 import { thumbFxOf, thumbFxProps, type ThumbFxKey } from './thumbFx';
+import { chipRadius, paperVars } from './paperCraft';
 
 export { Icon, ICON_NAMES } from './icons';
 export { THUMB_FX, THUMB_KINDS, type ThumbFx, type ThumbFxKey, type ThumbKind } from './thumbFx';
 export type { IconName } from './icons';
 export type { EdgeKind, EdgeSet } from './paperGeometry';
 export { Switch, type SwitchProps } from './Switch';
+export { TicketStrip, type TicketOption } from './TicketStrip';
+import { chipsKeyDown } from './radioKeys';
+export { chipsKeyDown, radioTarget } from './radioKeys';
+export { CRAFT_LIMITS } from './paperCraft';
 import { PaperSelect } from './PaperSelect';
 export { PaperSelect, type PaperSelectOption } from './PaperSelect';
 
@@ -64,12 +72,10 @@ export function spokenValue(s: string): string {
     .trim();
 }
 
-/** CSS vars for a hand-cut chip (paper polygon + slight rotation). */
-function chipVars(seed: number, amp: number, maxRotDeg = 0.9): React.CSSProperties {
-  return {
-    ['--chip-clip' as string]: chipPolygon(seed, amp),
-    ['--chip-rot' as string]: `${((hash32(seed, 99) - 0.5) * 2 * maxRotDeg).toFixed(2)}deg`,
-  } as React.CSSProperties;
+/** Rough width in px of a button from its label, for the tilt cap (a wide paper turns less). */
+function labelWidth(label: string, icon: boolean, size: 'sm' | 'md' | 'lg'): number {
+  const em = size === 'sm' ? 6.5 : size === 'lg' ? 9.5 : 7.5;
+  return 28 + label.length * em + (icon ? 26 : 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -144,7 +150,7 @@ function SheetTapes(props: { mode: TapeMode; seed: number }) {
   if (theme.tape === 'none' || props.mode === 'none') return null;
   const s = props.seed;
   const r = (i: number) => hash32(s, 700 + i);
-  const strips: { x: string; y: string; rot: number; len: number }[] = [];
+  const strips: { x: string; y: string; rot: number; jit?: number; len: number }[] = []; // (jit: how far off its angle the strip was stuck; --pk-tape-mess scales it)
   let mode = props.mode;
   if (mode === 'auto') mode = r(0) < 0.6 ? 'top' : 'corners';
   if (theme.tape === 'pin') {
@@ -161,21 +167,21 @@ function SheetTapes(props: { mode: TapeMode; seed: number }) {
       }
     }
   } else {
-    if (mode === 'top') strips.push({ x: `${38 + r(1) * 24}%`, y: '1px', rot: (r(2) - 0.5) * 9, len: 64 + r(3) * 22 });
-    if (mode === 'side') strips.push({ x: '0px', y: `${30 + r(1) * 30}%`, rot: 90 + (r(2) - 0.5) * 10, len: 56 + r(3) * 20 });
+    if (mode === 'top') strips.push({ x: `${38 + r(1) * 24}%`, y: '1px', rot: 0, jit: (r(2) - 0.5) * 9, len: 64 + r(3) * 22 });
+    if (mode === 'side') strips.push({ x: '0px', y: `${30 + r(1) * 30}%`, rot: 90, jit: (r(2) - 0.5) * 10, len: 56 + r(3) * 20 });
     if (mode === 'corners' || mode === 'corners-4') {
-      strips.push({ x: '6px', y: '7px', rot: -38 - r(4) * 10, len: 62 + r(5) * 16 });
-      strips.push({ x: 'calc(100% - 6px)', y: '7px', rot: 38 + r(6) * 10, len: 62 + r(7) * 16 });
+      strips.push({ x: '6px', y: '7px', rot: -43, jit: (0.5 - r(4)) * 10, len: 62 + r(5) * 16 });
+      strips.push({ x: 'calc(100% - 6px)', y: '7px', rot: 43, jit: (r(6) - 0.5) * 10, len: 62 + r(7) * 16 });
       if (mode === 'corners-4') {
-        strips.push({ x: '6px', y: 'calc(100% - 7px)', rot: 38 + r(8) * 10, len: 58 + r(9) * 16 });
-        strips.push({ x: 'calc(100% - 6px)', y: 'calc(100% - 7px)', rot: -38 - r(10) * 10, len: 58 + r(11) * 16 });
+        strips.push({ x: '6px', y: 'calc(100% - 7px)', rot: 43, jit: (r(8) - 0.5) * 10, len: 58 + r(9) * 16 });
+        strips.push({ x: 'calc(100% - 6px)', y: 'calc(100% - 7px)', rot: -43, jit: (0.5 - r(10)) * 10, len: 58 + r(11) * 16 });
       }
     }
   }
   return (
     <>
       {strips.map((t, i) => (
-        <Tape key={i} seed={s + i * 17} style={{ left: t.x, top: t.y }} angle={t.rot} length={t.len} />
+        <Tape key={i} seed={s + i * 17} style={{ left: t.x, top: t.y }} angle={t.rot} jitter={t.jit} length={t.len} />
       ))}
     </>
   );
@@ -187,7 +193,7 @@ const PIN_COLORS = ['#b3262e', '#2f6b47', '#d4a62a', '#2f5d8f', '#c23b6a', '#b32
  * A strip of tape (style follows the theme: masking, clear, washi, silver) or, for the corkboard
  * theme, a push pin. Absolutely positioned at its centre.
  */
-export function Tape(props: { seed?: number; angle?: number; length?: number; width?: number; style?: React.CSSProperties; kind?: 'masking' | 'clear' | 'washi' | 'silver' | 'pin' }) {
+export function Tape(props: { seed?: number; angle?: number; /** Degrees it is off that angle by hand (scaled by --pk-tape-mess). */ jitter?: number; length?: number; width?: number; style?: React.CSSProperties; kind?: 'masking' | 'clear' | 'washi' | 'silver' | 'pin' }) {
   const theme = useUiTheme();
   const kind = props.kind ?? (theme.tape === 'none' ? 'clear' : theme.tape);
   const seed = props.seed ?? 1;
@@ -202,6 +208,7 @@ export function Tape(props: { seed?: number; angle?: number; length?: number; wi
         width: props.length ?? 70,
         height: props.width ?? 19,
         ['--tape-rot' as string]: `${props.angle ?? 0}deg`,
+        ['--tape-jit' as string]: `${(props.jitter ?? 0).toFixed(1)}deg`,
         ...props.style,
       }}
     >
@@ -260,7 +267,7 @@ export function Button(
   const label = textOf(props.children);
   const seed = useSeed(props.seed ?? (label || props.title || props.icon || undefined));
   const variant = props.variant ?? 'chip';
-  const vars = variant === 'tape' ? ({ ['--tape-clip' as string]: tapePolygon(seed, 3), ['--chip-rot' as string]: `${((hash32(seed, 9) - 0.5) * 3).toFixed(2)}deg` } as React.CSSProperties) : chipVars(seed, theme.edges.chipAmp);
+  const vars = variant === 'tape' ? ({ ['--tape-clip' as string]: tapePolygon(seed, 3), ['--chip-rot' as string]: `${((hash32(seed, 9) - 0.5) * 3).toFixed(2)}deg` } as React.CSSProperties) : paperVars(seed, theme.edges.chipAmp, 0.9, labelWidth(label, !!props.icon, props.size ?? 'md'));
   return (
     <button
       type={props.type ?? 'button'}
@@ -277,6 +284,9 @@ export function Button(
     </button>
   );
 }
+
+/** Size of an icon button in px (kit.css says the same). */
+const ICON_BTN_PX = { sm: 30, md: 44, lg: 54 } as const;
 
 export function IconButton(props: {
   icon: IconName;
@@ -302,7 +312,7 @@ export function IconButton(props: {
       aria-label={props.label}
       aria-pressed={props.active}
       tabIndex={props.tabIndex}
-      style={chipVars(seed, theme.edges.chipAmp, 2.2)}
+      style={paperVars(seed, theme.edges.chipAmp, 2.2, ICON_BTN_PX[props.size ?? 'md'])}
     >
       <Icon name={props.icon} />
     </button>
@@ -485,7 +495,7 @@ export function Slider(props: {
           <span className="pk-slider-value">{fmt(props.value)}</span>
         )}
       </div>
-      <div className="pk-range" style={{ ['--pct' as string]: pct, ['--strip-clip' as string]: chipPolygon(seed, 1.6, false), ['--fill-clip' as string]: chipPolygon(seed + 1, 1.2, false), ...thumbFxProps(props.fx) } as React.CSSProperties}>
+      <div className="pk-range" style={{ ['--pct' as string]: pct, ['--strip-r' as string]: chipRadius(seed, 1.6), ['--fill-r' as string]: chipRadius(seed + 1, 1.4), ...thumbFxProps(props.fx) } as React.CSSProperties}>
         <span className="pk-range-paper" aria-hidden>
           <span className="pk-range-strip" />
           <span className="pk-range-fill" />
@@ -561,47 +571,6 @@ export function Select<T extends string>(props: { label?: React.ReactNode; value
 }
 
 /**
- * Where a key takes the focus in a group of `n` radio buttons from the one at `cur`: the index to go to (the arrow
- * keys step and wrap, Home and End jump), or null for any other key.
- */
-export function radioTarget(key: string, cur: number, n: number): number | null {
-  if (n <= 0 || cur < 0 || cur >= n) return null;
-  switch (key) {
-    case 'ArrowRight':
-    case 'ArrowDown':
-      return (cur + 1) % n;
-    case 'ArrowLeft':
-    case 'ArrowUp':
-      return (cur + n - 1) % n;
-    case 'Home':
-      return 0;
-    case 'End':
-      return n - 1;
-    default:
-      return null;
-  }
-}
-
-/**
- * Key handling of a ChoiceChips group: the arrow keys, Home and End move the focus to another chip and pick it.
- * `options` are the group's values in order (the chips are the radio buttons under the event's current target).
- */
-export function chipsKeyDown<T extends string>(e: React.KeyboardEvent<HTMLElement>, options: { value: T }[], value: T, onChange: (v: T) => void): void {
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
-  const chips = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]'));
-  const from = chips.indexOf((e.target as HTMLElement).closest<HTMLElement>('[role="radio"]') as HTMLElement);
-  const to = radioTarget(e.key, from, chips.length);
-  if (to === null) return;
-  // (the arrow keys must not also nudge the selected piece on the card)
-  e.preventDefault();
-  e.stopPropagation();
-  if (to === from) return;
-  chips[to].focus();
-  const v = options[to]?.value;
-  if (v !== undefined && v !== value) onChange(v);
-}
-
-/**
  * A row of chunky choice chips (good for tools, paper types...). A radio group for the keyboard: Tab reaches the
  * picked chip only (the first when none is picked) and the arrow keys, Home and End move to a chip and pick it.
  * `ariaLabel` names the group (its visible caption, e.g. "Kind of tape").
@@ -634,7 +603,7 @@ export function ChoiceChips<T extends string>(props: {
             aria-checked={o.value === props.value}
             tabIndex={i === tabStop ? 0 : -1}
             className={`pk-chip ${o.value === props.value ? 'is-active' : ''}`}
-            style={{ ['--i' as string]: i, ...chipVars(seed, theme.edges.chipAmp, 1.4) } as React.CSSProperties}
+            style={{ ['--i' as string]: i, ...paperVars(seed, theme.edges.chipAmp, 1.4, 260 / (props.columns ?? 3)) } as React.CSSProperties}
             title={o.hint}
             onClick={() => props.onChange(o.value)}
           >
@@ -680,7 +649,7 @@ export function TextInput(props: { value: string; onChange: (v: string) => void;
       autoFocus={props.autoFocus}
       maxLength={props.maxLength}
       aria-label={props.ariaLabel}
-      style={chipVars(seed, theme.edges.chipAmp * 0.6, 0)}
+      style={paperVars(seed, theme.edges.chipAmp * 0.6, 0)}
       onChange={(e) => props.onChange(e.target.value)}
       onBlur={props.onBlur}
       onKeyDown={(e) => e.key === 'Enter' && props.onEnter?.()}
@@ -697,13 +666,15 @@ export function TextArea(props: { value: string; onChange: (v: string) => void; 
       rows={props.rows ?? 3}
       value={props.value}
       placeholder={props.placeholder}
-      style={chipVars(seed, theme.edges.chipAmp * 0.6, 0)}
+      style={paperVars(seed, theme.edges.chipAmp * 0.6, 0)}
       onChange={(e) => props.onChange(e.target.value)}
     />
   );
 }
 
-export const CHRISTMAS_SWATCHES = ['#b3202a', '#d62828', '#7a1c22', '#1f6b3a', '#2a9d3c', '#0f4a22', '#e8b23a', '#c9a227', '#f4efe2', '#ffffff', '#111111', '#2a4d8f', '#7fb3d5', '#ff70a6', '#8d5524', '#5b3a29'];
+/** The default colour swatches: paper colours for any occasion (model/occasions.ts STOCK). The old name is kept so that
+ * the panels that import it need no change. */
+export const CHRISTMAS_SWATCHES = ['#b31c1b', '#d3551d', '#f8c243', '#fadf53', '#2d6a2c', '#46b091', '#3784b3', '#34578d', '#292f56', '#614c83', '#df8f92', '#f1cec8', '#f4efe2', '#ffffff', '#141312', '#7a4b2b'];
 
 export interface SwatchGroup {
   label: string;
@@ -871,7 +842,7 @@ export function ColorSwatch(props: {
         ref={btnRef}
         type="button"
         className={`pk-color-btn ${props.className ?? ''}`}
-        style={{ ['--swatch' as string]: props.color, ...chipVars(seed, 1.6, 3), ...props.style } as React.CSSProperties}
+        style={{ ['--swatch' as string]: props.color, ['--chip-clip' as string]: chipPolygon(seed, 1.6), ...paperVars(seed, 1.6, 3, 36), ...props.style } as React.CSSProperties}
         title={props.title ?? props.label ?? props.color}
         onClick={() => setOpen(!open)}
         aria-label={props.label ?? 'Colour'}
@@ -903,7 +874,7 @@ export function ColorSwatch(props: {
                       type="button"
                       key={c + i}
                       className={`pk-color-cell ${c.toLowerCase() === props.color.toLowerCase() ? 'is-active' : ''}`}
-                      style={{ ['--swatch' as string]: c, ['--chip-clip' as string]: chipPolygon(strHash(c) + i + gi * 31, 1.4, false) } as React.CSSProperties}
+                      style={{ ['--swatch' as string]: c, ...paperVars(strHash(c) + i + gi * 31, 1.4, 1.5, 24) } as React.CSSProperties}
                       tabIndex={`${gi}:${i}` === (stop ?? pickedAt) ? 0 : -1}
                       onFocus={() => setStop(`${gi}:${i}`)}
                       onClick={() => {
@@ -984,7 +955,7 @@ export function Tabs<T extends string>(props: { tabs: { id: T; label: string; ic
             tabIndex={t.id === props.active || (i === 0 && !props.tabs.some((x) => x.id === props.active)) ? 0 : -1}
             title={t.title}
             className={`pk-tab ${t.id === props.active ? 'is-active' : ''}`}
-            style={{ ['--i' as string]: i, ['--tab-paper' as string]: paper.bg, ['--tab-ink' as string]: paper.ink, ...chipVars(seed, theme.edges.chipAmp, 1.6) } as React.CSSProperties}
+            style={{ ['--i' as string]: i, ['--tab-paper' as string]: paper.bg, ['--tab-ink' as string]: paper.ink, ...paperVars(seed, theme.edges.chipAmp, 1.6, 64) } as React.CSSProperties}
             onClick={() => props.onChange(t.id)}
           >
             {t.icon && <Icon name={t.icon} />}
@@ -1171,7 +1142,7 @@ export function CutoutTitle(props: { text: string; size?: number; className?: st
     return (
       <span
         className={`pk-cutout-strip ${props.className ?? ''}`}
-        style={{ fontSize: props.size, ['--strip-paper' as string]: 'var(--ui-chip)', ['--strip-ink' as string]: 'var(--ui-chip-ink)', ...chipVars(base, theme.edges.chipAmp + 0.6, 1.2) } as React.CSSProperties}
+        style={{ fontSize: props.size, ['--strip-paper' as string]: 'var(--ui-chip)', ['--strip-ink' as string]: 'var(--ui-chip-ink)', ...paperVars(base, theme.edges.chipAmp + 0.6, 1.2, props.text.length * 13) } as React.CSSProperties}
         data-paper={paper.bg}
       >
         {props.text}

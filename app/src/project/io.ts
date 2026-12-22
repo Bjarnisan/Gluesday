@@ -16,14 +16,14 @@
  * When the backend (FastAPI on :8765) is not running, saving falls back to a browser download.
  */
 import type { AssetMeta, ID, Project } from '../model/types';
-import { useStore, withStepIds } from '../state/store';
+import { forgetSaved, useStore, withStepIds } from '../state/store';
 import { clearAssets, getAssetBlob, getAssetMeta, hasAsset, putAsset, registerAsset } from '../assets/assetStore';
 import { encodeFileHistory, peekFileHistory, readFileHistory } from './history/file';
 import { takeOpenGuard } from './history/openGuard';
 import { planCrashRestore } from './history/plan';
 import { shiftHistoryClamped } from './history/nav';
 import { getHistoryPrefs } from './history/prefs';
-import { HISTORY_FILE_NAME, SAVED_CARD_PEEK_TIMEOUT_MS, type HistoryAssetMeta, type HistoryEntryV2, type RecoverySummary } from './history/format';
+import { HISTORY_FILE_NAME, SAVED_CARD_PEEK_TIMEOUT_MS, type CleanMark, type HistoryAssetMeta, type HistoryEntryV2, type RecoverySummary } from './history/format';
 import {
   docForWrite,
   formatBytes,
@@ -133,7 +133,7 @@ export async function listBackendProjects(): Promise<SavedProjectInfo[]> {
 export async function deleteBackendProject(name: string): Promise<void> {
   await backendFetch(projectUrl(name), { method: 'DELETE' });
   const st = useStore.getState();
-  if (st.savedName === name) useStore.setState({ savedName: null, dirty: true });
+  if (st.savedName === name) forgetSaved();
 }
 
 // ---------------------------------------------------------------------------
@@ -198,8 +198,9 @@ export async function makeThumbnail(project: Project): Promise<Uint8Array | null
 /**
  * Serialises a project + its asset blobs into .gluesday bytes. Assets the layers reference but
  * whose meta was never added to project.assets are added from the asset store (robustness).
+ * `saved` is what the file holds of the live document, for markSaved.
  */
-export async function buildProjectZip(project: Project, opts: { thumbnail?: boolean; history?: boolean } = {}): Promise<{ bytes: Uint8Array; missing: string[] }> {
+export async function buildProjectZip(project: Project, opts: { thumbnail?: boolean; history?: boolean } = {}): Promise<{ bytes: Uint8Array; missing: string[]; saved: CleanMark<Project> }> {
   // the undo / redo lists are read in the same tick as the card (before any await), so they match it
   const live = useStore.getState();
   const histPast = opts.history === false ? [] : withStepIds(live.past);
@@ -226,8 +227,11 @@ export async function buildProjectZip(project: Project, opts: { thumbnail?: bool
   const thumb = opts.thumbnail === false ? null : await makeThumbnail(project);
   // the undo history (history.json): never fatal, a card that cannot carry its history is saved without it
   let extraEntries: ((projectJson: Uint8Array) => Record<string, Uint8Array>) | undefined;
+  // whether the file takes redo steps at all (not with history keeping Off): if not, they do not count as unsaved
+  let redoInFile = opts.history !== false;
   try {
     const prefs = getHistoryPrefs();
+    if (prefs.steps === 0) redoInFile = false;
     const enc = encodeFileHistory(docForWrite(doc), histPast, histFuture, {
       maxSteps: prefs.steps,
       keepRemovedPictures: prefs.keepRemovedPictures,
@@ -248,9 +252,10 @@ export async function buildProjectZip(project: Project, opts: { thumbnail?: bool
       extraEntries = (projectJson) => ({ [HISTORY_FILE_NAME]: enc.finish(projectJson) });
     }
   } catch (e) {
+    redoInFile = false;
     log.warn('io', `the undo history was not saved: ${(e as Error).message}`);
   }
-  return { bytes: packProject(doc, packed, thumb, extraEntries), missing };
+  return { bytes: packProject(doc, packed, thumb, extraEntries), missing, saved: { project, redo: redoInFile ? live.future : null } };
 }
 
 function triggerDownload(bytes: Uint8Array, fileName: string): void {
@@ -266,13 +271,10 @@ function triggerDownload(bytes: Uint8Array, fileName: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-/** After a successful save of `snapshot`: clear dirty unless the user kept editing meanwhile. */
-function finishSaved(snapshot: Project, savedName: string | null): void {
-  const st = useStore.getState();
-  if (savedName) st.markSaved(savedName);
-  else useStore.setState({ dirty: false });
-  if (useStore.getState().project !== snapshot) useStore.setState({ dirty: true });
-  void markAutosaveClean(snapshot);
+/** After a successful save: clear dirty unless the card or its redo list changed while the file was written. */
+function finishSaved(saved: CleanMark<Project>, savedName: string | null): void {
+  useStore.getState().markSaved(savedName, saved);
+  void markAutosaveClean(saved.project);
 }
 
 function renameProject(name: string): Project {
@@ -315,20 +317,20 @@ async function saveUnder(name: string): Promise<void> {
   busy('Saving…');
   log.info('io', `saving “${clean}” (${snapshot.layers.length} pieces)`);
   try {
-    const { bytes, missing } = await buildProjectZip(snapshot);
+    const { bytes, missing, saved } = await buildProjectZip(snapshot);
     try {
       await backendFetch(projectUrl(clean), { method: 'PUT', headers: { 'Content-Type': 'application/zip' }, body: bytes as Uint8Array<ArrayBuffer> });
-      finishSaved(snapshot, clean);
+      finishSaved(saved, clean);
       log.info('io', `saved “${clean}” (${formatBytes(bytes.length)}${missing.length ? `, ${missing.length} missing picture(s) skipped` : ''})`);
       status(`Saved “${clean}” (${formatBytes(bytes.length)})`);
       toast(missing.length ? `Saved “${clean}” — ${missing.length} missing picture(s) skipped` : `Saved “${clean}”`, missing.length ? 'warn' : 'ok');
     } catch (e) {
       if (!(e instanceof BackendUnavailableError)) throw e;
       triggerDownload(bytes, `${clean}${PROJECT_EXT}`);
-      finishSaved(snapshot, null);
+      finishSaved(saved, null);
       log.warn('io', `backend offline: downloaded “${clean}${PROJECT_EXT}” instead of saving (${formatBytes(bytes.length)})`);
-      status(`Backend offline — downloaded ${clean}${PROJECT_EXT} instead`);
-      toast(`The local backend isn't running, so “${clean}${PROJECT_EXT}” was downloaded instead. Open it again with Open ▸ Open file…`, 'warn', 9000);
+      status(`Not saved in the program: downloaded ${clean}${PROJECT_EXT} instead`);
+      toast(`The part of Gluesday that keeps saved cards isn’t running, so “${clean}${PROJECT_EXT}” went to your downloads instead. To open it again: File ▸ Open project file…`, 'warn', 9000);
     }
   } catch (e) {
     log.error('io', `save of “${clean}” failed: ${(e as Error).message}`, e);
@@ -372,9 +374,9 @@ export async function downloadProjectFile(): Promise<void> {
   const name = sanitizeProjectName(st.savedName ?? snapshot.name) || DEFAULT_PROJECT_NAME;
   busy('Packing card file…');
   try {
-    const { bytes, missing } = await buildProjectZip(snapshot);
+    const { bytes, missing, saved } = await buildProjectZip(snapshot);
     triggerDownload(bytes, `${name}${PROJECT_EXT}`);
-    finishSaved(snapshot, st.savedName);
+    finishSaved(saved, st.savedName);
     log.info('io', `downloaded “${name}${PROJECT_EXT}” (${formatBytes(bytes.length)}${missing.length ? `, ${missing.length} missing picture(s) skipped` : ''})`);
     status(`Downloaded ${name}${PROJECT_EXT} (${formatBytes(bytes.length)})`);
     if (missing.length) toast(`${missing.length} missing picture(s) were skipped`, 'warn');
@@ -434,9 +436,9 @@ export async function openProjectBytes(bytes: Uint8Array, opts: { savedName: str
   for (const x of hist.extraAssets) registerAsset(x.meta as unknown as AssetMeta, new Blob([x.bytes as Uint8Array<ArrayBuffer>], { type: x.mime }));
   const shifted = shiftHistoryClamped<Project>(hist.past, hist.future, up.project, offset ?? 0);
   const st = useStore.getState();
-  st.installHistory(shifted.project, { past: shifted.past as HistoryEntryV2<Project>[], future: shifted.future as HistoryEntryV2<Project>[] }, { savedName: opts.savedName, left: hist.left, kind: 'open', fileName: opts.fileName ?? null, offset: shifted.offset });
-  // not the saved state any more: the redo list holds the step that was left out
-  if (shifted.offset !== 0) useStore.setState({ dirty: true });
+  // opened "without the last change": not the file's state (that step is in Redo) until the user redoes it
+  const saved = shifted.offset !== 0 ? { project: up.project, redo: hist.future } : undefined;
+  st.installHistory(shifted.project, { past: shifted.past as HistoryEntryV2<Project>[], future: shifted.future as HistoryEntryV2<Project>[] }, { savedName: opts.savedName, left: hist.left, kind: 'open', fileName: opts.fileName ?? null, offset: shifted.offset, saved });
   st.closeDialog();
   fitCardInView();
   const msg = `Opened “${up.project.name}” — ${up.project.layers.length} piece(s)`;
@@ -563,7 +565,7 @@ export async function loadProjectFromBackend(name: string, opts: { skipConfirm?:
     // fileName: a never-named card (e.g. an old "Christmas card" .xmascard copied into projects\) takes its file's name
     await openProjectBytes(bytes, { savedName: name, fileName: `${name}${PROJECT_EXT}`, offset: opts.offset });
   } catch (e) {
-    const msg = e instanceof BackendUnavailableError ? 'The local backend is not running — use Open file… instead.' : `Could not open “${name}”: ${(e as Error).message}`;
+    const msg = e instanceof BackendUnavailableError ? 'The part of Gluesday that keeps saved cards isn’t running. Restart Gluesday, or use File ▸ Open project file… for a downloaded card.' : `Could not open “${name}”: ${(e as Error).message}`;
     log.error('io', `opening the saved card “${name}” failed: ${msg}`, e);
     status(msg);
     toast(msg, 'error', 9000);

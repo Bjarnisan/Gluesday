@@ -12,7 +12,7 @@
  * scope's store from a layout effect and reads the scope's context.
  */
 import type { ControlLevel } from './levels';
-import type { FootnoteData } from './wording';
+import type { FootnoteData, FootnoteSection } from './wording';
 
 /** What a Setting tells its scope (only while the interface is Simple). */
 export interface SettingEntry {
@@ -95,10 +95,10 @@ export interface ScopeShape {
   frameHidden: boolean;
 }
 
-/** What a SHOWN scope looks like at Simple, from what its Settings add up to. `chip` is the scope's chip mode. Pure. */
-export function scopeShape(s: ScopeSummary, chip: 'auto' | 'manual' | 'none'): ScopeShape {
+/** What a SHOWN scope looks like at Simple, from what its Settings add up to. `chip` is the scope's chip mode. `rows`: a list whose rows always show, so its frame does too. Pure. */
+export function scopeShape(s: ScopeSummary, chip: 'auto' | 'manual' | 'none', rows = false): ScopeShape {
   const showChip = chip !== 'none' && s.more >= 2;
-  return { showChip, chipOnly: showChip && !s.hasSimple, frameHidden: s.total > 0 && !s.hasSimple && s.more === 0 };
+  return { showChip, chipOnly: showChip && !s.hasSimple, frameHidden: !rows && s.total > 0 && !s.hasSimple && s.more === 0 };
 }
 
 export interface ScopeStore {
@@ -143,6 +143,8 @@ export interface ScopeReport {
   sectionChanged: boolean;
   /** Settings of this (shown) scope that Simple cannot reveal in place. */
   settingsHidden: boolean;
+  /** The section can be opened in place from the footnote (it is declared `all`). */
+  opens?: boolean;
 }
 
 export interface RootStore {
@@ -158,7 +160,7 @@ export function createRootStore(order?: () => readonly string[] | undefined): Ro
   const reports = new Map<string, ScopeReport>();
   const listeners = new Set<() => void>();
   let snap: FootnoteData = NO_FOOTNOTE;
-  const key = (d: FootnoteData) => `${d.settings ? 1 : 0}|${d.sections.map((s) => `${s.title}\u0001${s.changed ? 1 : 0}`).join('\u0002')}`;
+  const key = (d: FootnoteData) => `${d.settings ? 1 : 0}|${d.sections.map((s) => `${s.title}\u0001${s.changed ? 1 : 0}\u0001${s.opens ?? ''}`).join('\u0002')}`;
   const compute = (): FootnoteData => {
     const ids = [...reports.keys()];
     const ord = order?.();
@@ -169,11 +171,11 @@ export function createRootStore(order?: () => readonly string[] | undefined): Ro
       };
       ids.sort((a, b) => rank(a) - rank(b)); // stable: ties keep insertion order
     }
-    const sections: { title: string; changed: boolean }[] = [];
+    const sections: FootnoteSection[] = [];
     let settings = false;
     for (const id of ids) {
       const r = reports.get(id)!;
-      if (r.sectionHidden) sections.push({ title: r.title, changed: r.sectionChanged });
+      if (r.sectionHidden) sections.push(r.opens ? { title: r.title, changed: r.sectionChanged, opens: id } : { title: r.title, changed: r.sectionChanged });
       else if (r.settingsHidden) settings = true;
     }
     return sections.length === 0 && !settings ? NO_FOOTNOTE : { sections, settings };
@@ -184,7 +186,7 @@ export function createRootStore(order?: () => readonly string[] | undefined): Ro
         if (!reports.delete(scopeId)) return;
       } else {
         const cur = reports.get(scopeId);
-        if (cur && cur.title === r.title && cur.sectionHidden === r.sectionHidden && cur.sectionChanged === r.sectionChanged && cur.settingsHidden === r.settingsHidden) return;
+        if (cur && cur.title === r.title && cur.sectionHidden === r.sectionHidden && cur.sectionChanged === r.sectionChanged && cur.settingsHidden === r.settingsHidden && !cur.opens === !r.opens) return;
         reports.set(scopeId, r);
       }
       const next = compute();

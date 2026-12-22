@@ -1,0 +1,175 @@
+/**
+ * Cut-out lettering (normal suite). From Weekend crafter down to ladder .4 every letter stays readable: a clumsy hand
+ * shows in HOW a notch is cut, never in whether it is there. Below that a small child's letters get hard to read on
+ * purpose, unevenly: at Daycare some are a struggle and others still come out, at Kindergarten only the odd one.
+ *
+ * A letter's "bays" are the connected parts of its convex hull that are not ink (notches and counters), eroded so that a
+ * wobbly edge does not count. A bay is lost when the cut leaves almost none of it open.
+ */
+import { describe, expect, it } from 'vitest';
+import type { PieceSource } from '../../build/types';
+import type { Vec2 } from '../../model/types';
+import type { Ring } from '../../geometry/polygon';
+import { letteringPieces, MM, runCut } from './gateFixtures';
+
+const CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+const SIZES = [10, 14, 18, 24, 30];
+const LEVELS = [0.4, 0.5, 0.75, 1];
+const SEEDS = [1234, 77];
+const FONT = 'snip-block';
+
+/** Pixels per mm of the test raster. */
+const RES = 3;
+
+interface Grid {
+  w: number;
+  h: number;
+  x0: number;
+  y0: number;
+}
+
+/** Non-zero fill of a set of rings (mask px) onto the test grid. */
+function fill(rings: readonly Ring[], g: Grid, mm: number): Uint8Array {
+  const out = new Uint8Array(g.w * g.h);
+  const k = RES / mm;
+  for (let y = 0; y < g.h; y++) {
+    const cy = y + 0.5;
+    const xs: [number, number][] = [];
+    for (const r of rings)
+      for (let i = 0; i < r.length; i++) {
+        const a = r[i], b = r[(i + 1) % r.length];
+        const ay = (a[1] - g.y0) * k, by = (b[1] - g.y0) * k;
+        if (ay <= cy === by <= cy) continue;
+        const ax = (a[0] - g.x0) * k, bx = (b[0] - g.x0) * k;
+        xs.push([ax + ((cy - ay) / (by - ay)) * (bx - ax), by > ay ? 1 : -1]);
+      }
+    xs.sort((p, q) => p[0] - q[0]);
+    let wind = 0;
+    for (let i = 0; i + 1 < xs.length; i++) {
+      wind += xs[i][1];
+      if (!wind) continue;
+      for (let x = Math.max(0, Math.ceil(xs[i][0] - 0.5)); x < Math.min(g.w, xs[i + 1][0] - 0.5); x++) out[y * g.w + x] = 1;
+    }
+  }
+  return out;
+}
+
+function hull(pts: readonly Vec2[]): Vec2[] {
+  const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o: Vec2, a: Vec2, b: Vec2) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (list: Vec2[]) => {
+    const h: Vec2[] = [];
+    for (const q of list) {
+      while (h.length >= 2 && cross(h[h.length - 2], h[h.length - 1], q) <= 0) h.pop();
+      h.push(q);
+    }
+    h.pop();
+    return h;
+  };
+  return [...half(p), ...half(p.slice().reverse())];
+}
+
+function erode(m: Uint8Array, g: Grid, n: number): Uint8Array {
+  let cur = m;
+  for (let it = 0; it < n; it++) {
+    const next = new Uint8Array(cur.length);
+    for (let y = 1; y < g.h - 1; y++)
+      for (let x = 1; x < g.w - 1; x++) {
+        const i = y * g.w + x;
+        next[i] = cur[i] && cur[i - 1] && cur[i + 1] && cur[i - g.w] && cur[i + g.w] ? 1 : 0;
+      }
+    cur = next;
+  }
+  return cur;
+}
+
+function components(m: Uint8Array, g: Grid): number[][] {
+  const seen = new Uint8Array(m.length);
+  const out: number[][] = [];
+  for (let s = 0; s < m.length; s++) {
+    if (!m[s] || seen[s]) continue;
+    const c = [s];
+    seen[s] = 1;
+    for (let j = 0; j < c.length; j++) {
+      const i = c[j];
+      for (const t of [i - 1, i + 1, i - g.w, i + g.w])
+        if (t >= 0 && t < m.length && m[t] && !seen[t]) {
+          seen[t] = 1;
+          c.push(t);
+        }
+    }
+    out.push(c);
+  }
+  return out;
+}
+
+/** Share of the worst bay that the cut left open (1 = a letter with no bays). */
+function worstBay(src: PieceSource, capMm: number): number {
+  const run = runCut(src);
+  const subject = run.subject!;
+  const all = subject.flat();
+  const xs = all.map((p) => p[0]), ys = all.map((p) => p[1]);
+  const pad = 2 * MM;
+  const g: Grid = {
+    x0: Math.min(...xs) - pad,
+    y0: Math.min(...ys) - pad,
+    w: Math.ceil(((Math.max(...xs) - Math.min(...xs) + 2 * pad) / MM) * RES),
+    h: Math.ceil(((Math.max(...ys) - Math.min(...ys) + 2 * pad) / MM) * RES),
+  };
+  const ink = fill(subject, g, MM);
+  const bays = fill([hull(all)], g, MM).map((v, i) => (v && !ink[i] ? 1 : 0));
+  const core = erode(bays, g, Math.max(1, Math.round(0.035 * capMm * RES)));
+  const paper = fill(run.cut.rings, g, MM);
+  let worst = 1;
+  for (const c of components(core, g)) {
+    // (under 2.5 % of the cap square a dent is a detail no reader needs)
+    if (c.length < 0.025 * capMm * capMm * RES * RES) continue;
+    let open = 0;
+    for (const i of c) if (!paper[i]) open++;
+    worst = Math.min(worst, open / c.length);
+  }
+  return worst;
+}
+
+/** Letters of CHARS with a lost bay, as a share. */
+async function lostShare(size: number, level: number, font = FONT): Promise<{ share: number; lost: string[] }> {
+  const lost: string[] = [];
+  let n = 0;
+  for (const seed of SEEDS) {
+    const pieces = await letteringPieces(CHARS, size, font, 'scissors', level, seed);
+    expect(pieces.length).toBe(CHARS.length);
+    n += pieces.length;
+    pieces.forEach((p, i) => {
+      const w = worstBay(p, size);
+      if (w < (level < 0.4 ? 0.2 : 0.35)) lost.push(`${CHARS[i]}@${level}/${seed}:${w.toFixed(2)}`);
+    });
+  }
+  return { share: lost.length / n, lost };
+}
+
+describe('cut-out lettering keeps its notches and counters from ladder .4 up', () => {
+  for (const size of SIZES)
+    it(`${size} mm capitals and digits`, { timeout: 120_000 }, async () => {
+      const bad: string[] = [];
+      for (const level of LEVELS) bad.push(...(await lostShare(size, level)).lost);
+      expect(bad).toEqual([]);
+    });
+
+  // (headline is cut with a .5 mm margin, which by itself shuts the narrowest apertures)
+  it('other cut fonts at Weekend crafter', { timeout: 120_000 }, async () => {
+    const bad: string[] = [];
+    for (const font of ['kinder-wobble', 'pinked-block']) bad.push(...(await lostShare(18, 0.5, font)).lost.map((x) => `${font} ${x}`));
+    expect(bad).toEqual([]);
+  });
+});
+
+describe("a small child's lettering is hard to read, unevenly", () => {
+  for (const size of SIZES)
+    it(`${size} mm: many letters lost at Daycare, few at Kindergarten`, { timeout: 120_000 }, async () => {
+      const daycare = (await lostShare(size, 0)).share, kinder = (await lostShare(size, 0.25)).share;
+      expect(daycare).toBeGreaterThan(0.15);
+      expect(daycare).toBeLessThan(0.8);
+      expect(kinder).toBeLessThan(0.125);
+      expect(kinder).toBeLessThan(daycare);
+    });
+});

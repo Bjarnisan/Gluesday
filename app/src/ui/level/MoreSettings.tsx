@@ -19,7 +19,8 @@ import { chipPolygon, hash32, strHash } from '../kit/paperGeometry';
 import { useUiTheme } from '../theme/useUiTheme';
 import { useLevel } from './levelStore';
 import { useScopeInfo } from './scopeContext';
-import { chipWords, type ChipWords } from './wording';
+import { focusSoon } from './focusSoon';
+import { chipWords, hideSectionWords, type ChipWords } from './wording';
 import '../kit/kit.css'; // the chip is drawn by the kit's chip classes: make sure they load first
 import './level.css';
 
@@ -88,7 +89,24 @@ export function MoreSettingsView(p: MoreSettingsViewProps) {
 export function MoreSettings() {
   const info = useScopeInfo();
   const theme = useUiTheme();
-  if (!info || info.inert || !info.showChip) return null;
+  if (!info || info.inert) return null;
+  if (info.opened) {
+    // a section the footnote opened: one button puts it away again, and the focus goes back to its name in the footnote
+    const words = hideSectionWords(info.title);
+    return (
+      <MoreSettingsView
+        scopeId={info.id}
+        words={words}
+        open
+        amp={theme.edges.chipAmp}
+        onToggle={() => {
+          useLevel.getState().peek(info.id, false);
+          focusSoon(`[data-level-open="${info.id}"]`);
+        }}
+      />
+    );
+  }
+  if (!info.showChip) return null;
   const words = chipWords({
     count: info.summary.more,
     changed: info.summary.moreChanged,
@@ -96,6 +114,7 @@ export function MoreSettings() {
     open: info.peeked,
     noun: info.noun,
     title: info.title,
+    from: info.id.startsWith('dialog:') ? null : undefined,
   });
   return <MoreSettingsView scopeId={info.id} words={words} open={info.peeked} contains={info.contains} recap={info.recap} amp={theme.edges.chipAmp} onToggle={() => useLevel.getState().peek(info.id, !info.peeked)} />;
 }

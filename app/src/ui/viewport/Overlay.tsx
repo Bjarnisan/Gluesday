@@ -10,8 +10,10 @@ import { groupIndex } from '../../model/groups';
 import { mat3Apply } from '../../render/glkit';
 import { cornersBox, layerFrame, layerOutlineLocal, ringsToPath, svgMatrix, type Frame, type LocalOutline } from './geometry';
 import { SHAPE_ICONS } from '../panels/shapeIcons';
+import { isMotifKind } from '../../build/motifs';
 import type { SnapGuide } from './snap';
 import { edgeHandles } from './stretch';
+import { cursorVar } from '../craft/cursors';
 import { frameMemberIds, groupTag, handlesLocked, hoverIdsFor, memberOutlineIds, sideHandlesAllowed, singlePickedGroup } from './groupCanvas';
 
 export type Preview =
@@ -354,7 +356,7 @@ function OverlayImpl(props: OverlayProps) {
           frame.canScale &&
           sideOk &&
           edgeHandles(h.corners).map((e) => (
-            <g key={`edge${e.edge}`} data-handle={`edge${e.edge}`} className="vp-edge" style={{ cursor: e.cursor }}>
+            <g key={`edge${e.edge}`} data-handle={`edge${e.edge}`} className="vp-edge" style={{ cursor: cursorVar(e.cursor) }}>
               <g transform={`translate(${e.at[0].toFixed(1)} ${e.at[1].toFixed(1)}) rotate(${e.angle.toFixed(1)})`} data-handle={`edge${e.edge}`}>
                 <rect className="vp-hit" x={-half(e.len)} y={-HIT_HALF} width={half(e.len) * 2} height={HIT_HALF * 2} data-handle={`edge${e.edge}`} />
                 <rect
@@ -390,7 +392,10 @@ function OverlayImpl(props: OverlayProps) {
     pv = (
       <g className="vp-shape-preview">
         <rect className="vp-marquee is-soft" x={x} y={y} width={w} height={hh} />
-        <g transform={`translate(${x} ${y}) scale(${w / 24} ${hh / 24})`}>
+        <g
+          fillRule="evenodd"
+          transform={isMotifKind(preview.shape) ? `translate(${x + (w - Math.min(w, hh)) / 2} ${y + (hh - Math.min(w, hh)) / 2}) scale(${Math.min(w, hh) / 24})` : `translate(${x} ${y}) scale(${w / 24} ${hh / 24})`}
+        >
           <path
             d={def.d}
             vectorEffect="non-scaling-stroke"

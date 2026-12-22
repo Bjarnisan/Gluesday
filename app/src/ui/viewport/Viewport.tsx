@@ -12,6 +12,7 @@
  *  - text / shape / lasso / tape / glue tools
  *  - drag & drop or paste photos -> import + cutting mat
  */
+import { placeByHand } from '../../state/placeByHand';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { commitRecuts, holdCut, scaleStartOf, type ScaleStart } from './recutEdit';
 import { continueLastStep, markHistory, rewindTo, useStore, type AppState, type HistoryMark } from '../../state/store';
@@ -23,8 +24,7 @@ import { getGlueType } from '../../model/glues';
 import { createGlueLayer, createShapeLayer, createTapeLayer } from '../../model/factory';
 import { effectiveDefault } from '../../state/pieceDefaults';
 import { tapeLaid } from '../../glue/tapeSkill';
-import { handCursorCss } from './handCursor';
-import { HandSprite } from './HandSprite';
+import { DeleteFx } from '../../fx/overlay/DeleteFx';
 import { groupIndex, unitFor } from '../../model/groups';
 import { clampScale, groupPickedMessage, marqueePick, moveTo, rotateTo, scaleBoundsFor, scaleTo, sideHandlesAllowed, singlePickedGroup, snapshotOf, transformPlan, type ScaleBounds, type Snapshot } from './groupCanvas';
 import { mmToPx, pxToMm } from '../../model/units';
@@ -39,7 +39,11 @@ import { OrbitLayer } from './OrbitLayer';
 import { isSidewaysWheel, wheelPixels, wheelZoomFactor } from './wheelZoom';
 import { installShortcuts } from './shortcuts';
 import { EmptyState } from './EmptyState';
+import { looseCrossed } from '../panels/crossing';
+import { TAPE_LAID_LOOSE } from '../panels/holdActions';
 import { ViewControls } from './ViewControls';
+import { DeskLayer } from '../../desk/ui/DeskLayer';
+import { DeskBroom } from '../../desk/ui/DeskBroom';
 import { EngineStatusOverlay } from './EngineStatus';
 import { cardTargets, pieceTargets, snapMove, type SnapGuide, type SnapTarget } from './snap';
 import { edgeGeometry, edgeTravel, formatSizeMm, stretchMulti, stretchSingle, type EdgeGeom, type EdgeIndex, type MultiLayer, type StretchBase } from './stretch';
@@ -168,7 +172,6 @@ export function Viewport() {
   const showCutLines = useStore((s) => s.ui.showCutLines);
   const glueBrushMm = useStore((s) => s.ui.glueBrushMm);
   const glitterStep = useToolPrefs((s) => s.glitterStep);
-  const handCursors = useToolPrefs((s) => s.handCursors);
   const glitterStreamMm = useToolPrefs((s) => s.glitterStreamMm);
 
   const [tick, setTick] = useState(0);
@@ -176,7 +179,6 @@ export function Viewport() {
   const [preview, setPreview] = useState<Preview>(null);
   const [pointer, setPointer] = useState<Vec2 | null>(null);
   const [spaceDown, setSpaceDown] = useState(false);
-  const [spriteEngaged, setSpriteEngaged] = useState(false);
   const [active, setActive] = useState<Gesture['kind'] | null>(null);
   const [hud, setHud] = useState<{ x: number; y: number; text: string } | null>(null);
   const [dropHint, setDropHint] = useState(false);
@@ -887,7 +889,7 @@ export function Viewport() {
         } else {
           l.transform = { ...l.transform, x: g.a[0], y: g.a[1] };
         }
-        s.addLayer(l);
+        s.addLayer(placeByHand(l, p));
         s.setUi({ tool: 'select', status: `Cut a ${l.name.toLowerCase()} from paper` });
         return;
       }
@@ -909,7 +911,7 @@ export function Viewport() {
         l.width = Math.max(2, Math.round(b.x1 - b.x0));
         l.height = Math.max(2, Math.round(b.y1 - b.y0));
         l.transform = { ...l.transform, x: cx, y: cy, rotation: 0 };
-        s.addLayer(l);
+        s.addLayer(placeByHand(l, s.project));
         s.setUi({ tool: 'select', status: 'Freehand piece cut — drag it around, or change its paper on the right' });
         return;
       }
@@ -932,7 +934,7 @@ export function Viewport() {
         // how well it is laid and torn is the skill at this moment, read once and kept with the strip (GLU-135)
         l.laid = tapeLaid(effectiveDefault(s.project, 'skill'));
         s.addLayer(l);
-        s.setUi({ tool: 'select' });
+        s.setUi({ tool: 'select', status: looseCrossed(st().project, l).length ? TAPE_LAID_LOOSE : 'Tape laid. Ctrl+Z takes it back.' });
         return;
       }
     }
@@ -1018,16 +1020,11 @@ export function Viewport() {
     active === 'move' ? 'is-moving' : '',
     tool === 'select' && hoverId && !active ? 'is-over-piece' : '',
   ].join(' ');
-  // hand-drawn pointer that follows the project's skill (SKL-60); the CSS class stays the fallback
-  const handSkill = effectiveDefault(project, 'skill');
-  const handCss = handCursors ? handCursorCss(tool, handSkill) : undefined;
-  const showSprite = !!handCss && !spaceDown && !panning;
   const brush = ringMm > 0 && pointer && !spaceDown ? { at: pointer, radiusPx: mmToPx(ringMm, project.canvas.dpi) / 2 } : null;
 
   return (
     <div
       className={cls}
-      style={showSprite ? { cursor: spriteEngaged ? 'none' : handCss } : undefined}
       ref={wrap}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -1047,7 +1044,8 @@ export function Viewport() {
       data-testid="viewport"
     >
       <canvas ref={canvas} className="viewport-canvas" />
-      {showSprite && <HandSprite host={wrap} tool={tool} skill={handSkill} seed={1} onEngaged={setSpriteEngaged} />}
+      <DeskLayer />
+      <DeleteFx />
       <Overlay
         project={project}
         selection={selection}
@@ -1068,9 +1066,11 @@ export function Viewport() {
           {hud.text}
         </div>
       )}
-      {project.layers.length === 0 && !project.background.imageAssetId && !active && !menu && <EmptyState />}
+      {/* (not while a drawing tool is in hand: the note would lie over the spot to draw on and swallow the click) */}
+      {project.layers.length === 0 && !project.background.imageAssetId && !active && !menu && (tool === 'select' || tool === 'pan') && <EmptyState />}
       <OrbitLayer />
       <ViewControls />
+      <DeskBroom />
       <EngineStatusOverlay />
       {menu && <ContextMenu key={`${menu.x},${menu.y}`} state={menu} onClose={closeMenu} />}
       {dropHint && (

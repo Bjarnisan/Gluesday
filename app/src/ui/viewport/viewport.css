@@ -4,17 +4,17 @@
 .viewport.tool-pan, .viewport.is-space { cursor: grab; }
 .viewport.is-panning { cursor: grabbing !important; }
 .viewport.tool-text { cursor: text; }
-.viewport.tool-shape, .viewport.tool-tape { cursor: crosshair; }
+.viewport.tool-shape { cursor: var(--craft-cursor-shape, crosshair); }
+.viewport.tool-tape { cursor: var(--craft-cursor-tape, crosshair); }
 .viewport.tool-glue { cursor: none; }
 .viewport.tool-glue.is-space { cursor: grab; }
 /* the glitter tool shows a ring (glue brush or stream) in its Glue and Pour steps; the Blow step has the plain arrow */
-.viewport.tool-glitter { cursor: crosshair; }
+.viewport.tool-glitter { cursor: var(--craft-cursor-glitter, crosshair); }
 .viewport.tool-glitter.is-ring { cursor: none; }
 .viewport.tool-glitter.is-space { cursor: grab; }
-/* little scissors for the freehand cut */
-.viewport.tool-lasso {
-  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cg fill='%23fffdf6' stroke='%232a2622' stroke-width='1.6'%3E%3Ccircle cx='21' cy='9' r='3.6'/%3E%3Ccircle cx='9' cy='21' r='3.6'/%3E%3Cpath d='M18.6 11.5 L3 3 M11.5 18.6 L3 3' fill='none'/%3E%3C/g%3E%3C/svg%3E") 3 3, crosshair;
-}
+/* our own pointer kinds (ui/craft/cursors.ts); plain cursor words follow the card's skill by themselves */
+.viewport.tool-lasso { cursor: var(--craft-cursor-scissors, crosshair); }
+.viewport.is-space:not(.is-panning) { cursor: grab; }
 .viewport.is-over-piece, .viewport.is-moving { cursor: move; }
 
 .vp-overlay { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
@@ -62,7 +62,7 @@
    (inline, it follows the frame's turn) */
 .vp-corner[data-handle='corner0'], .vp-corner[data-handle='corner2'] { cursor: nwse-resize; }
 .vp-corner[data-handle='corner1'], .vp-corner[data-handle='corner3'] { cursor: nesw-resize; }
-.vp-rot { cursor: grab; }
+.vp-rot { cursor: var(--craft-cursor-rotate, grab); }
 .vp-rot-thread { stroke: #2a2622; stroke-width: 1.2; stroke-dasharray: 2 2; }
 .vp-rot-pin { fill: #d2a540; stroke: #6b4e12; stroke-width: 1.4; filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, 0.5)); }
 .vp-rot:hover .vp-rot-pin { fill: #f0c75e; }
@@ -104,6 +104,7 @@
 .vp-empty-card { pointer-events: auto; max-width: 420px; transform: rotate(-1.2deg); }
 .vp-empty-title { margin: 4px 0 8px; }
 .vp-empty-text { margin: 0 0 10px; font-size: 17px; line-height: 1.35; }
+.vp-empty-more { margin: 10px 0 0; font-size: 14px; line-height: 1.3; color: var(--ui-ink-soft, #6b5a48); }
 .vp-empty-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* engine warm-up: a note pinned over the card while the paper shaders compile */

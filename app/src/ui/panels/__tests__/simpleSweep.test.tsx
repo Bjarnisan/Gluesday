@@ -89,16 +89,16 @@ describe('Properties: a photo (UI-85)', () => {
     const L = setup();
     const s = props('simple', L.img.id);
     const a = props('all', L.img.id);
-    const basic = ['Edit cut-out (AI)…', 'Print', 'Paper colour', 'Printed on', 'Margin around the subject', 'Cut with', 'Skill', 'Rotation', 'Size', 'Stuck down with'];
+    const basic = ['Change the cut-out…', 'Printed on', 'Margin around the subject', 'Cut with', 'Skill', 'Rotation', 'Size', 'Stuck down with'];
     for (const l of basic) expect(has(s, l) || s.includes(l), `${l} at Simple`).toBe(true);
     const pos = basic.map((l) => s.indexOf(l));
     expect(pos.every((p) => p >= 0)).toBe(true);
-    for (const l of ['Age', 'Wrinkles', 'Margin shows', 'Roughness', 'Holes inside the shape', 'New wobble', 'Straighten']) {
+    for (const l of ['Paper colour', 'Age', 'Wrinkles', 'Margin shows', 'Roughness', 'Holes inside the shape', 'New wobble', 'Straighten']) {
       expect(has(s, l) || s.includes(`>${l}`), `${l} hidden at Simple`).toBe(false);
       expect(has(a, l) || a.includes(l), `${l} at All settings`).toBe(true);
     }
-    // what the chips count (Paper: Age, Wrinkles; Cut: Margin shows, Roughness, Holes, New wobble; Position: X and Y, Flip and Straighten)
-    expect(moreByScope(a)).toMatchObject({ paper: 2, cut: 4, transform: 2 });
+    // what the chips count (Paper: Print, Paper colour, Age, Wrinkles; Cut: Margin shows, Roughness, Holes, New wobble; Position: X and Y, Flip and Straighten)
+    expect(moreByScope(a)).toMatchObject({ paper: 4, cut: 4, transform: 2 });
   });
 
   it('Photo colour (CLR-08): Brightness, Contrast, Colour at Simple; the other four behind the chip; Reset only once something changed', () => {
@@ -134,13 +134,16 @@ describe('Properties: a photo (UI-85)', () => {
 });
 
 describe('Properties: lettering, shapes, tape and glue (UI-85)', () => {
-  it('lettering: text, font, letter height and spacing at Simple; Wonkiness and the Backing rows only behind a chip or All', () => {
+  it('lettering: text, font and letter height at Simple; Letter spacing, Wonkiness and the Backing rows only behind a chip or All', () => {
     const L = setup();
     const s = props('simple', L.txt.id);
-    for (const l of ['Letter height', 'Letter spacing', 'Cut with', 'Skill', 'Rotation', 'Size']) expect(s.includes(l), l).toBe(true);
-    expect(has(s, 'Wonkiness')).toBe(false);
-    expect(has(props('all', L.txt.id), 'Wonkiness')).toBe(true);
-    expect(s.indexOf('Letter height')).toBeLessThan(s.indexOf('Letter spacing'));
+    for (const l of ['Letter height', 'Cut with', 'Skill', 'Printed on', 'Rotation', 'Size']) expect(s.includes(l), l).toBe(true);
+    const a = props('all', L.txt.id);
+    for (const l of ['Letter spacing', 'Wonkiness']) {
+      expect(has(s, l), `${l} hidden at Simple`).toBe(false);
+      expect(has(a, l), `${l} at All settings`).toBe(true);
+    }
+    expect(a.indexOf('Letter height')).toBeLessThan(a.indexOf('Letter spacing'));
   });
 
   it('a paper shape: shape and colour at Simple; Roughness and New wobble behind the chip', () => {
@@ -149,8 +152,9 @@ describe('Properties: lettering, shapes, tape and glue (UI-85)', () => {
     expect(s).toContain('Paper colour');
     expect(has(s, 'Roughness')).toBe(false);
     expect(has(props('all', L.shp.id), 'Roughness')).toBe(true);
-    // budget 8 (firstcard.mjs): how a shape is printed, its paper and its glue are behind the chip (a changed one stays); pinned here
-    for (const l of ['Printed on', 'Stuck down with']) expect(has(s, l), `${l} hidden at Simple`).toBe(false);
+    // what it is made of is shown for every kind of piece (UI-85); how it is printed and its glue are behind a chip (budget 8)
+    expect(has(s, 'Printed on')).toBe(true);
+    for (const l of ['Print', 'Stuck down with', 'W', 'H']) expect(has(s, l), `${l} hidden at Simple`).toBe(false);
     expect(has(props('all', L.shp.id), 'Printed on')).toBe(true);
     expect(props('all', L.shp.id)).toContain('pp-glue'); // (the Glue section starts folded on a flat style, so its rows are not drawn)
     expect(s).toContain('Rotation');
@@ -176,16 +180,16 @@ describe('Properties: lettering, shapes, tape and glue (UI-85)', () => {
 });
 
 describe('Style tab (UI-86)', () => {
-  it('Simple: the project style cards, the card colour, picture and paper; Age, Wrinkles and Card edge behind a chip', () => {
+  it('Simple: the project style cards, the card colour and picture; Card paper, Age, Wrinkles and Card edge behind a chip', () => {
     setup();
     const s = at('simple', <StylePanel />);
     const a = at('all', <StylePanel />);
-    for (const l of ['Card colour', 'Picture printed on the card', 'Card paper']) expect(s.includes(l), l).toBe(true);
-    for (const l of ['Age', 'Wrinkles', 'Card edge']) {
+    for (const l of ['Card colour', 'Picture printed on the card']) expect(s.includes(l), l).toBe(true);
+    for (const l of ['Card paper', 'Age', 'Wrinkles', 'Card edge']) {
       expect(has(s, l), `${l} hidden at Simple`).toBe(false);
       expect(a.includes(l), `${l} at All settings`).toBe(true);
     }
-    expect(moreByScope(a)['style-bg']).toBe(3);
+    expect(moreByScope(a)['style-bg']).toBe(4);
     // budget 7 (firstcard.mjs): "Reset all pieces to style" is behind the chip until a piece was changed by hand
     expect(s).not.toContain('Reset all pieces to style');
     expect(a).toContain('Reset all pieces to style');

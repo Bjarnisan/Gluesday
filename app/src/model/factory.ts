@@ -48,7 +48,7 @@ export function createProject(opts: { name?: string; styleId?: string; presetId?
   const style = getStyle(opts.styleId ?? DEFAULT_STYLE_ID);
   const now = Date.now();
   const background: Background = {
-    paper: { type: 'cardstock', tint: null, printMode: 'none', halftoneLpi: 85, wrinkle: 0, aging: 0 },
+    paper: { type: 'cardstock', tint: null, printMode: 'none', halftoneLpi: 150, wrinkle: 0, aging: 0 },
     color: '#f4efe2',
     imageAssetId: null,
     edge: 'clean',
@@ -77,11 +77,12 @@ export function createProject(opts: { name?: string; styleId?: string; presetId?
 
 /**
  * A card that starts as a dry fit: new pieces are laid down Loose (glue 'none') and stay movable until you press "Fix in
- * place". Done through the card's piece default, so a piece that is fixed (its own glue) is not affected by later changes.
+ * place". It is the card's starting state (`dryStart`), not a choice of the owner's: a fixed piece takes the glue of the
+ * style (and follows a style change), and the Style tab still says where that glue comes from.
  * Only the New card flow and the first blank card use it; harness scenes and the demo card keep the style's glue.
  */
 export function startLoose(project: Project): Project {
-  project.pieceDefaults = { ...project.pieceDefaults, glueType: 'none' };
+  project.pieceDefaults = { ...project.pieceDefaults, dryStart: true };
   return project;
 }
 
@@ -205,7 +206,7 @@ export function createImageLayer(
 }
 
 /** Text of new lettering when the caller gives none: two short lines read well on a small card. */
-export const DEFAULT_LETTERING = 'Merry\nChristmas';
+export const DEFAULT_LETTERING = 'Just for\nyou';
 
 /**
  * A cap height (mm) at which `text` comfortably fits across the card. Cut-out fonts are wide

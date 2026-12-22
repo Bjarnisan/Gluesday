@@ -27,4 +27,4 @@ export { useScopeInfo, type ScopeInfo } from './scopeContext';
 export { summarize, scopeShape, createScopeStore, createRootStore, type ScopeSummary, type ScopeShape, type SettingEntry } from './registry';
 export { chipWords, footnoteText, joinNames, moreCount, resetNote, singularNoun, SWITCH_HINT, SWITCH_LABEL, SWITCH_NAME, LEVEL_KEY, LEVEL_KEY_HELP, LEVEL_MENU_LABEL, LEVEL_MENU_HINT, SHOW_ALL_LABEL, SHOW_ALL_HINT, type ChipWords, type FootnoteData } from './wording';
 export { warnMissingDeclaration, missingDeclarations, resetDeclarationWarnings } from './warn';
-export { BUDGET_MODE, TARGETS, checkBudget, targetFor, type BudgetTarget, type BudgetFinding } from './budgets';
+export { TARGETS, checkBudget, targetFor, type BudgetTarget, type BudgetFinding } from './budgets';

@@ -1,0 +1,6 @@
+/* Photo colour: each slider keeps a slot for its own reset button, so the track never changes width while dragging. */
+.pc-row { display: flex; align-items: center; gap: 2px; }
+.pc-row > :first-child { flex: 1 1 auto; min-width: 0; }
+.pc-reset { flex: 0 0 26px; display: flex; justify-content: center; }
+.pc-reset .pk-iconbtn { width: 24px; height: 24px; min-width: 0; padding: 2px; }
+.pc-medium { margin-top: 6px; }

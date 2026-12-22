@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { DEFAULT_CAPTURE } from '../../model/capture';
 import type { CaptureMode, CaptureSettings } from '../../model/types';
 import { CAPTURE_MODES } from '../../model/types';
@@ -9,10 +9,11 @@ import { LOOK_EXPORT_FS, PRESENT_LOOK_FS, PRESENT_LOOK_VIEW_FS, SCREEN_LOOK_UNIF
 const mode = (m: CaptureMode, patch: Partial<CaptureSettings> = {}): CaptureSettings => ({ ...DEFAULT_CAPTURE, mode: m, ...patch });
 
 describe('screen look uniforms per capture variant', () => {
-  it('only VHS and CRT ask for a look; every other mode is NO_LOOK', () => {
+  it('the camera-like modes and Clean are NO_LOOK; VHS 1, CRT 2, 90s art 3, render 4, old photo 5', () => {
+    const KINDS: Partial<Record<CaptureMode, number>> = { vhs: 1, crt: 2, retro: 3, render: 4, antique: 5 };
     for (const m of CAPTURE_MODES) {
       const k = screenLookFor(mode(m)).kind;
-      expect(k, m).toBe(m === 'vhs' ? 1 : m === 'crt' ? 2 : 0);
+      expect(k, m).toBe(KINDS[m] ?? 0);
     }
     expect(screenLookFor(mode('film'))).toEqual(NO_LOOK);
   });

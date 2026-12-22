@@ -29,8 +29,8 @@ const opt = (name, def) => {
   return i >= 0 ? args[i + 1] : def;
 };
 const base = opt('base', 'http://localhost:5173');
-/** The modes whose look the renderer draws (render/capture/caps.ts SHIPPED_FEATURES, phase A). */
-const SHIPPED_MODES = ['clean', 'camera', 'phone', 'film', 'scanner'];
+/** The modes whose look the renderer draws (render/capture/caps.ts SHIPPED_FEATURES). */
+const SHIPPED_MODES = ['clean', 'camera', 'phone', 'film', 'scanner', 'vhs', 'crt', 'retro', 'render', 'antique'];
 const modes = (opt('modes', SHIPPED_MODES.join(',')) ?? '').split(',').filter(Boolean);
 const W = 192;
 const H = 128;
@@ -46,6 +46,11 @@ const LOOKS = {
   phone: { capture: 'phone', extra: '', win: { cx: 0.7, cy: 0.62, w: 0.4 } },
   film: { capture: 'film.highspeed', extra: '', win: { cx: 0.7, cy: 0.6, w: 0.26 } },
   scanner: { capture: 'scanner.colour', extra: '&c.scanner.showBed=true', win: { cx: 0.3, cy: 0.9, w: 0.6 } },
+  vhs: { capture: 'vhs', extra: '&c.vhs.recOsd=true&c.vhs.stamp.show=false', win: { cx: 0.5, cy: 0.2, w: 0.9 } },
+  crt: { capture: 'crt', extra: '', win: { cx: 0.5, cy: 0.6, w: 0.86 } },
+  retro: { capture: 'retro', extra: '', win: { cx: 0.7, cy: 0.62, w: 0.55 } },
+  render: { capture: 'render', extra: '', win: { cx: 0.5, cy: 0.55, w: 1 } },
+  antique: { capture: 'antique', extra: '', win: { cx: 0.5, cy: 0.6, w: 0.86 } },
 };
 
 function report() {

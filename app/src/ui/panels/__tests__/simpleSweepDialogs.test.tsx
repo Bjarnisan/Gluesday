@@ -34,8 +34,10 @@ import type { InterfaceLevel } from '../../level/levels';
 import { createProject, createTextLayer } from '../../../model/factory';
 import { LetterColors } from '../LetterColors';
 import { Toolbar } from '../Toolbar';
-import { ExportDialog } from '../../dialogs/ExportDialog';
+import { ExportDialog, exportRecap } from '../../dialogs/ExportDialog';
 import { NewProjectDialog } from '../../dialogs/NewProjectDialog';
+import { generateRecap } from '../../ai/GenerateDialog';
+import { matToolLevel } from '../../ai/CuttingMat';
 import generateSrc from '../../ai/GenerateDialog.tsx?raw';
 import matSrc from '../../ai/CuttingMat.tsx?raw';
 import libSrc from '../../references/ReferenceLibrary.tsx?raw';
@@ -68,19 +70,22 @@ beforeEach(() => {
 });
 
 describe('Letter colours (UI-85, UI-87)', () => {
-  it('Simple: the letters, presets, mode and Shuffle / One colour; the palette editor and Clear behind the chip', () => {
+  it('Simple: the letters, presets and One colour; the palette, how letters get their colour, Shuffle and Clear behind the chip', () => {
     const p = createProject();
     const layer = createTextLayer(p, 'MERRY');
     const el = <LetterColors project={p} layer={layer} />;
     const s = at('simple', el);
     const a = at('all', el);
-    for (const l of ['Palette', 'How letters get their colour', 'Shuffle', 'One colour…']) expect(has(s, l), l).toBe(true);
+    for (const l of ['One colour…']) expect(has(s, l), l).toBe(true);
     expect(s).toContain('aria-label="Colour of each letter"');
     expect(s).not.toContain('class="pp-palette"');
-    expect(has(s, 'Clear')).toBe(false);
+    for (const l of ['How letters get their colour', 'Shuffle', 'Clear']) {
+      expect(has(s, l), `${l} hidden at Simple`).toBe(false);
+      expect(has(a, l), `${l} at All settings`).toBe(true);
+    }
     expect(a).toContain('class="pp-palette"');
     expect(has(a, 'Clear')).toBe(true);
-    expect(moreByScope(a)['text-colors']).toBe(2);
+    expect(moreByScope(a)['text-colors']).toBe(4);
   });
 });
 
@@ -105,45 +110,65 @@ describe('Tool flyouts (UI-87)', () => {
 });
 
 describe('Dialogs (UI-87)', () => {
-  it('Export: file name, format, size and the Export button are basic at both levels; JPEG quality is `more` (alone, so it still shows)', () => {
+  it('Export: file name, format and the Export button are basic at both levels; size and JPEG quality are one chip, the same for both formats', () => {
     for (const level of ['simple', 'all'] as const) {
       const h = at(level, <ExportDialog />);
-      for (const l of ['Format', 'Size']) expect(h.includes(`>${l}<`), `${l} at ${level}`).toBe(true);
+      expect(h.includes('>Format<'), level).toBe(true);
       expect(h).toContain('File name');
       expect(h).toContain('Export PNG');
-      expect(h).toContain('1× · ');
+      expect(h.includes('1× · '), `size at ${level}`).toBe(level === 'all');
+      expect(has(h, 'JPEG quality'), `JPEG quality at ${level}`).toBe(level === 'all');
     }
+    // PNG is chosen: the quality row is there but off, and says why
+    const a = at('all', <ExportDialog />);
+    expect(a).toContain('Only for JPEG: a PNG keeps everything');
+    expect(moreByScope(a)['dialog:export']).toBe(2);
+  });
+  it('Export: the line under the chip says what the hidden settings are set to', () => {
+    expect(exportRecap({ w: 1500, h: 2100, inches: '5.0 × 7.0 in', double: false, quality: null })).toBe('1500 × 2100 px, prints at 5.0 × 7.0 in');
+    expect(exportRecap({ w: 3000, h: 4200, inches: '5.0 × 7.0 in', double: true, quality: 0.85 })).toBe('3000 × 4200 px (double size), prints at 5.0 × 7.0 in, JPEG quality 85%');
   });
 
-  it('New card: name, size, style and Start cutting are basic at both levels; paper, your own photo and the start mode are behind the chip (budget 7, firstcard.mjs)', () => {
+  it('New card: name, your own photo, size, style and Start cutting are basic at both levels; paper and the start mode are behind the chip (budget 8, firstcard.mjs)', () => {
     for (const level of ['simple', 'all'] as const) {
       const h = at(level, <NewProjectDialog />);
-      for (const l of ['Card name', 'Card size', 'Style', 'Start cutting']) expect(h.includes(l), `${l} at ${level}`).toBe(true);
+      for (const l of ['Card name', 'Start from my own photo', 'Card size', 'Style', 'Start cutting']) expect(h.includes(l), `${l} at ${level}`).toBe(true);
     }
-    // moved behind the chip to bring the dialog under its ceiling of 7 controls; All settings still shows them
+    // moved behind the chip to keep the dialog under its ceiling; All settings still shows them (the photo start is out: the owner asked)
     const s = at('simple', <NewProjectDialog />);
     const a = at('all', <NewProjectDialog />);
-    for (const l of ['Card paper', 'Start from my own photo…', 'New cards start in']) {
+    for (const l of ['Card paper', 'New cards start in']) {
       expect(s.includes(l), `${l} hidden at Simple`).toBe(false);
       expect(a.includes(l), `${l} at All settings`).toBe(true);
     }
-    expect(moreByScope(a)['dialog:new-card']).toBeGreaterThanOrEqual(3);
+    expect(moreByScope(a)['dialog:new-card']).toBeGreaterThanOrEqual(2);
   });
 });
 
 describe('Dialogs: declared in source (the heavy ones are not rendered here)', () => {
-  it('Make a picture with AI: the seed, new-seed and extras rows are `more`; subject, style, shape, quality, count and Make it are not', () => {
+  it('Make a picture with AI: idea, ideas, style and Make are basic; cut-out, shape, avoid, quality and count are the chip; seed and the full prompt are all (joined to the chip once a seed is kept)', () => {
     const src = generateSrc;
     expect(src).toContain('<LevelScope id="dialog:generate"');
-    expect(src.match(/<Setting level="more">/g)?.length).toBe(3);
+    expect(src.match(/<Setting level="more">/g)?.length).toBe(5);
+    expect(src.match(/<Setting level="all" changed=\{!newSeedEachTime\}>/g)?.length).toBe(2);
     // the hidden values still reach the request: the request is built from state, not from what is on screen
     expect(src).toContain('seed: useSeed');
     expect(src).toContain('negative: built.negative');
   });
-  it('Cutting mat: smoothing and the view colour are `more`; selection, brush, cut tool, margin, skill, paper and the commit button are not', () => {
-    const src = matSrc;
-    expect(src).toContain('<LevelScope id="dialog:mat-touchup"');
-    expect(src.match(/<Setting level="more">/g)?.length).toBe(2);
+  it('Make a picture with AI: the line under the chip says what the hidden options are set to', () => {
+    expect(generateRecap({ cutout: true, aspect: 'square', quality: 'fast', count: 1, negative: '', seed: null })).toBe('Cut-out ready, square, fast, 1 picture');
+    expect(generateRecap({ cutout: false, aspect: 'tall', quality: 'quality', count: 3, negative: ' snow ', seed: 42 })).toBe('Full picture, tall, best quality, 3 pictures, avoiding snow, always seed 42');
+  });
+  it('Cutting mat: a mode other than Add, and a cut line that is off, are never hidden', () => {
+    expect(matSrc).toContain('<LevelScope id="dialog:mat"');
+    expect(matSrc).toContain("<Setting level=\"more\" keepWhen={mode !== 'add'}>");
+    expect(matSrc).toContain('<Setting level="more" keepWhen={!showPreview}>');
+  });
+  it('Cutting mat tools: AI select, Brush and Eraser at Simple; without the AI helper the Lasso takes the place of AI select; the active tool always shows', () => {
+    const basic = (off: boolean) => (['ai', 'brush', 'eraser', 'lasso', 'wand', 'pan'] as const).filter((t) => matToolLevel(t, off) === 'simple');
+    expect(basic(false)).toEqual(['ai', 'brush', 'eraser']);
+    expect(basic(true)).toEqual(['brush', 'eraser', 'lasso']);
+    expect(matSrc).toContain('keepWhen={tool === t.id}');
   });
 });
 
@@ -155,11 +180,11 @@ describe('Simple is not a skill gate (UI-90)', () => {
 });
 
 describe('Reference library, Crash log, Warmth link (UI-83, UI-87), read from source', () => {
-  it('the full-screen Reference library declares its scope: filter and Reload basic, "Real photos only" all (kept while on)', () => {
+  it('the full-screen Reference library declares its scope: filter basic, Reload and "Real photos only" all (kept while on)', () => {
     expect(libSrc).toContain('id="dialog:references"');
     expect(libSrc).toMatch(/<Setting level="all" keepWhen=\{realOnly\}>\s*<RealOnlyToggle/);
     expect(libSrc).toMatch(/<Setting level="simple">\s*<TextInput/);
-    expect(libSrc).toMatch(/<Setting level="simple">\s*<Button variant="plain" icon="refresh"/);
+    expect(libSrc).toMatch(/<Setting level="all">\s*<Button variant="plain" icon="refresh"/);
   });
   it('the Crash log keeps Copy all, Save as .txt and Close basic; session, filter and refresh are behind the chip; file and helper-log rows are all', () => {
     expect(logSrc).toContain('id="dialog:crash-log"');
@@ -189,8 +214,8 @@ describe('Peek links for explained state (UI-83, UI-91), read from source', () =
     expect(sceneSrc).toContain('id="scene-lights"');
     expect(sceneSrc).toContain('id="scene-room"');
   });
-  it('the layer lock and the tool strip are never level-declared, so no hidden-cause note (and no link) is needed for them', () => {
-    expect(layersSrc).not.toMatch(/<Setting\b/);
+  it('a locked piece always shows its lock and the tool strip never hides a tool, so no hidden-cause note (and no link) is needed for them', () => {
+    expect(layersSrc).toContain('<Setting level="all" keepWhen={l.locked || row.lockedByGroup}>');
     expect(toolbarSrc).not.toMatch(/<Setting level="(more|all)"/);
   });
   it('the link is drawn only while its chip is closed and not at All; opening is session-only', () => {

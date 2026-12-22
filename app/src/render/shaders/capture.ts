@@ -231,6 +231,7 @@ uniform float u_satEnc;       // saturation on the encoded result (legacy scan 0
 uniform vec4 u_noise;         // luma uniform amp, luma triangular amp, chroma uniform amp, column streak
 uniform vec4 u_nShape;        // noise gain vs encoded luma L: x + y * max(0, 1 - z * |L - w|)
 uniform vec3 u_nOff;          // chroma hash offsets
+uniform vec4 u_pg;            // camera noise (RND-120): red gain, blue gain, read / shot ratio (0 = off), norm
 uniform vec4 u_fg;            // [A5] texture grain: sd at mid-grey (encoded), texels per px, lod, shadow clump weight
 uniform vec4 u_fgC;           // chroma R-G, chroma B-G (x luma sd), luma shape (1: 4 L (1 - L)), shadow toe exposure (0 off)
 // 11-12 leaks, border
@@ -536,10 +537,16 @@ vec3 toneEncode(vec3 x) {
 vec3 grain(vec2 g, vec3 e) {
   float L = luma(e);
   float k = u_nShape.x + u_nShape.y * max(0.0, 1.0 - u_nShape.z * abs(L - u_nShape.w));
+  vec3 cg = vec3(1.0);
+  if (u_pg.z > 0.0) {
+    float y = max(pow(max(L, 0.0), 2.2), 0.004);
+    k = sqrt(y + u_pg.z) * pow(y, -0.5455) * u_pg.w;
+    cg = vec3(u_pg.x, 1.0, u_pg.y);
+  }
   float h1 = h21(g);
   float lum = (h1 - 0.5) * u_noise.x + (h1 + h21(g + 17.3) - 1.0) * u_noise.y;
   vec3 ch = (vec3(h21(g + u_nOff.x), h21(g + u_nOff.y), h21(g + u_nOff.z)) - 0.5) * u_noise.z;
-  return (vec3(lum) + ch) * k;
+  return (lum * mix(vec3(1.0), cg, 0.5) + ch * cg) * k;
 }
 
 void main() {

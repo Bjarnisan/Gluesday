@@ -9,6 +9,7 @@
  */
 import type { GroupSet } from './groups'; // (type only: groups.ts imports these types back)
 import type { StickerAttr } from './sticker';
+import type { Desk } from '../desk/types';
 
 export type ID = string;
 /** CSS hex colour '#rrggbb'. */
@@ -251,6 +252,11 @@ export interface TextLayer extends LayerBase {
   /** Die-cut sticker (model/sticker.ts): every letter becomes its own die-cut sticker piece. Absent = not a sticker. */
   sticker?: StickerAttr;
   text: string; // may contain \n
+  /**
+   * Lines break at spaces past `caps` cap heights (model/textWrap.ts). Set on lettering as it is added; `x`, `y` and
+   * `sizeMm` remember where and how big it was then. Absent: only the typed line breaks.
+   */
+  wrap?: { caps: number; x: number; y: number; sizeMm: number };
   fontId: string;
   /** Cap height in mm. */
   sizeMm: number;
@@ -285,7 +291,13 @@ export type ShapeKind =
   | 'candy-cane'
   | 'gift'
   | 'moon'
-  | 'polygon';
+  | 'polygon'
+  // paper-cut motifs: outlines in model/occasions.ts MOTIFS
+  | MotifKind;
+
+export type MotifKind =
+  | 'balloon' | 'cake' | 'flower' | 'leaf' | 'egg' | 'rabbit' | 'pumpkin' | 'bat' | 'sun' | 'cloud' | 'house'
+  | 'bird' | 'boat' | 'star-hole' | 'crescent' | 'lantern' | 'present' | 'diya' | 'mortarboard' | 'dreidel' | 'hanukkiah';
 
 /** A shape cut from (usually unprinted) coloured paper: South Park style building blocks. */
 export interface ShapeLayer extends LayerBase {
@@ -315,7 +327,7 @@ export interface TapeLayer extends LayerBase {
    * The hand that laid it (GLU-135): the skill ladder value, read once when the strip was laid, with a version seam.
    * Absent = the plain look (automatic strips, older cards). See glue/tapeSkill.ts.
    */
-  laid?: { v: 1; skill: number };
+  laid?: { v: 1 | 2; skill: number };
 }
 
 export interface GlueStroke {
@@ -465,7 +477,7 @@ export interface SceneRig {
   key: { kind: LightKind; kelvin: number; distanceMm: number };
   /** 0..3 fills. MAX_FILLS 3, so at most 4 lights (the shader loop bound RIG_N = 4). */
   fills: FillLight[];
-  /** 0 perfectly even .. 1 natural. Card-wide flat-white luminance range <= 12 % x unevenness. */
+  /** 0 perfectly even .. 1 natural. Card-wide flat-white luminance range <= the main light's cap (scene.ts falloffCap) x unevenness. */
   unevenness: number;
   environmentId: EnvironmentId;
   /** Room yaw, degrees. null = follow the main light: yaw = key azimuth - 120 (rooms are authored for key az 120). */
@@ -858,6 +870,8 @@ export interface PieceDefaults {
   skill?: number;
   /** Replaces look.glue.type of the style (also its per-kind values) for pieces that follow. */
   glueType?: GlueTypeId;
+  /** The card started as a dry fit: a piece is Loose until fixed in place (not a choice of the owner's). */
+  dryStart?: true;
 }
 
 /** What a lifted piece left on the card: torn paper fibres, dried glue, or a pale scar where tape / foam sat. */
@@ -884,6 +898,10 @@ export interface PeelMark {
   layerId: ID;
   /** The skill (ladder 0..1) of the hand that lifted it. */
   skill: number;
+  /** The piece's cut outline: rings of [u, v] mm in the mark's own axes (from x, y, before rotation). Absent = the w x h box. */
+  outline?: Vec2[][];
+  /** A mark on the piece beneath: only what also lies inside this outline (same axes). */
+  within?: Vec2[][];
 }
 
 export interface Project {
@@ -914,6 +932,8 @@ export interface Project {
   dryFitMoves?: { layerId: ID; footprint: { x: number; y: number; rotation: number; w: number; h: number } }[];
   /** Editing mode (state/mode.ts): 'dry-fit' | 'stuck' | 'keeps'. Absent = derived from the pieces' glue as before. */
   editMode?: 'dry-fit' | 'stuck' | 'keeps';
+  /** Scraps on the desk around the card: a seeded event log (desk/types.ts). Absent = clean desk, default settings. */
+  desk?: Desk;
   /** Metadata of binary assets stored in the project (originals, masks, generated, references). */
   assets: Record<ID, AssetMeta>;
   /** Mood-board / reference images kept with the project. */

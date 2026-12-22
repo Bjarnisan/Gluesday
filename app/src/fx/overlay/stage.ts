@@ -1,0 +1,391 @@
+/**
+ * Plays leaving and returning pieces on one 2D canvas over the card (DOC-163, 164, 172..176, 179, 180, 182). It is handed
+ * jobs by the director and asks the app only for pictures and outlines, so it knows no store and no WebGL.
+ *
+ * A delete: the last frame is copied at once (one drawImage); the pieces are cut out of it in the next animation frame, lie
+ * exactly where they were until the engine has drawn the card without them, and only then does the clock start.
+ * An undo plays the same plans backwards over a picture of the empty place, and hands over once the engine shows the piece.
+ */
+import type { ID, Layer, Project } from '../../model/types';
+import { deskPieces, planPiece, type PiecePlan } from '../plan';
+import type { Leaving, LeaveJob, Stage } from '../director';
+import { emitRemoved } from '../events';
+import { letterOutcome } from '../outcome';
+import { ringBounds } from '../rip';
+import { jerky, LAST_START_MS, LETTERS_MAX, poseMs, reverseMs, reverseTime } from '../timing';
+import { clamp01, smooth, type Corner, type Pt } from '../types';
+import { grainAngleFor } from '../../model/grain';
+import { lightVector, Painter, Pictures } from './paint';
+import { patchOf, ringsPath, spriteOf, takeShot, type Canvas, type PrintSource, type Sprite, type View } from './sprites';
+
+/** A layer on the card as one or more cut pieces (each letter of a word is one), card mm. */
+export interface CardPiece {
+  key: string;
+  rings: Pt[][];
+  print: PrintSource | null;
+}
+export interface StageHost {
+  /** The engine's canvas (its last frame stays readable), or null while there is none. */
+  source(): HTMLCanvasElement | null;
+  view(): { zoom: number; panX: number; panY: number; dpr: number };
+  /** The pieces of a layer of `p` as they are built right now; [] when it is not built. */
+  pieces(p: Project, layer: Layer): CardPiece[];
+  /** Is this layer on the card right now (hidden and grouped pieces)? */
+  visible(p: Project): (l: Layer) => boolean;
+  /** The card the engine draws, whether these layers are built, and a call after every frame. */
+  shown(): Project | null;
+  built(ids: readonly ID[]): boolean;
+  onFrame(fn: () => void): () => void;
+  liftedCorner?(layer: Layer): Corner | undefined;
+  now(): number;
+  raf(fn: () => void): number;
+}
+
+const MM_IN = 25.4;
+/** The old frame gives way to the new one under a leaving piece. */
+const PATCH_MS = 60;
+/** A busy moment (a long render) pauses the motion instead of skipping it: one picture never moves on by more than this. */
+const MOST_STEP_MS = 80;
+/** Never wait longer than this for the engine. */
+const ENGINE_WAIT_MS = 250;
+const BACK_WAIT_MS = 2500;
+/** The many small pieces of a very large delete. */
+const REST_MS = 170;
+/** Undo pictures kept: this many steps and this many px. */
+const KEEP_STEPS = 12;
+const KEEP_PX = 24_000_000;
+
+interface Play {
+  pics: Pictures;
+  startMs: number;
+  /** Outlines of what stays on the card above it. */
+  covers: Path2D | null;
+  layerId: ID;
+  landed: string[];
+  done: boolean;
+}
+interface Show {
+  stepId: string;
+  plays: Play[];
+  /** All the small ones in one picture. */
+  rest: Sprite | null;
+  rings: Pt[][];
+  ids: Set<ID>;
+  stepMs: number;
+  totalMs: number;
+  fadeMs: number | null;
+}
+interface Leave {
+  type: 'leave';
+  show: Show;
+  prepare: (() => void) | null;
+  patch: Sprite | null;
+  prev: Project;
+  bornAt: number;
+  /** The engine has drawn the card without the pieces: when. */
+  t0: number | null;
+}
+interface Back {
+  type: 'back';
+  show: Show;
+  cover: Sprite | null;
+  fromMs: number;
+  ms: number;
+  jerky: boolean;
+  t0: number;
+  /** The engine has drawn a frame with the pieces on it. */
+  readyAt: number | null;
+  sawBuilt: boolean;
+}
+
+export class OverlayStage implements Stage {
+  private jobs: (Leave | Back)[] = [];
+  private kept = new Map<string, Show>();
+  private painter: Painter;
+  private raf = 0;
+  private unlisten: (() => void) | null = null;
+  /** The stage's own clock and when it was last read. */
+  private clock = 0;
+  private lastReal = 0;
+  readonly liftedCorner?: Stage['liftedCorner'];
+
+  constructor(private readonly canvas: Canvas, private readonly host: StageHost) {
+    this.painter = new Painter(canvas.getContext('2d')!);
+    if (host.liftedCorner) this.liftedCorner = host.liftedCorner.bind(host);
+  }
+
+  get busy(): boolean {
+    return this.jobs.length > 0;
+  }
+
+  private viewOf(dpi: number): View {
+    const v = this.host.view();
+    const s = v.zoom * v.dpr;
+    return { k: (s * dpi) / MM_IN, ox: v.panX * v.dpr, oy: v.panY * v.dpr };
+  }
+
+  private tick(): number {
+    const real = this.host.now();
+    if (this.jobs.length) this.clock += Math.min(MOST_STEP_MS, Math.max(0, real - this.lastReal));
+    this.lastReal = real;
+    return this.clock;
+  }
+
+  // ---- a delete ----------------------------------------------------------------------------------------------------------------
+
+  leave(job: LeaveJob): void {
+    const src = this.host.source();
+    const { prev, next } = job;
+    const dpi = prev.canvas.dpi;
+    const card = { wMm: (prev.canvas.widthPx * MM_IN) / dpi, hMm: (prev.canvas.heightPx * MM_IN) / dpi };
+    const view = this.viewOf(dpi);
+    const seen = this.host.visible(prev);
+    // everything the pictures need is taken now: the engine forgets removed pieces right after this
+    const parts = new Map<ID, CardPiece[]>(job.items.map((i) => [i.layer.id, this.host.pieces(prev, i.layer)]));
+    const pending = this.pendingPictures(parts);
+    const shot = src && src.width > 1 ? takeShot(src) : null;
+    const rings = [...parts.values()].flatMap((p) => p.flatMap((c) => c.rings));
+    const show: Show = { stepId: job.stepId, plays: [], rest: null, rings, ids: new Set(parts.keys()), stepMs: poseMs(job.skill), totalMs: job.fadeMs ?? 0, fadeMs: job.fadeMs };
+    this.dropBacks(show.ids);
+
+    const lowest = Math.min(...job.items.map((i) => i.z));
+    const stays = new Set(next.layers.map((l) => l.id));
+    const above: { z: number; rings: Pt[][]; stays: boolean }[] = prev.layers.flatMap((l, z) => (z > lowest && seen(l) ? [{ z, rings: parts.get(l.id)?.flatMap((c) => c.rings) ?? this.host.pieces(prev, l).flatMap((c) => c.rings), stays: stays.has(l.id) }] : []));
+    // pieces of an earlier delete that the engine has not taken off its picture yet
+    for (const j of this.jobs) if (j.type === 'leave' && j.t0 === null) above.push({ z: Infinity, rings: j.show.rings, stays: false });
+
+    const plans: { item: Leaving; piece: CardPiece; startMs: number; full: boolean; plan: PiecePlan }[] = [];
+    let letters = 0;
+    const byArea = (a: CardPiece): number => { const b = ringBounds(a.rings); return -(b.x1 - b.x0) * (b.y1 - b.y0); };
+    for (const item of job.items) {
+      const ps = parts.get(item.layer.id)!;
+      const big = item.kind === 'letter' && ps.length > 1 ? new Set([...ps].sort((a, b) => byArea(a) - byArea(b)).slice(0, Math.max(0, LETTERS_MAX - letters))) : null;
+      ps.forEach((piece, i) => {
+        const b = ringBounds(piece.rings);
+        const outcome = item.kind === 'letter' ? letterOutcome(item.outcome, piece.key, Math.min(b.x1 - b.x0, b.y1 - b.y0)) : item.outcome;
+        const plan = planPiece({ id: `${item.layer.id}${ps.length > 1 ? `:${piece.key}` : ''}`, layerId: item.layer.id, kind: item.kind, outcome, paper: item.paper, rings: piece.rings, rotation: item.layer.transform.rotation, grainAngle: item.layer.transform.rotation + grainAngleFor(item.layer), card });
+        const startMs = Math.min(LAST_START_MS, item.startMs + (big ? i * 22 : 0));
+        plans.push({ item, piece, startMs, full: item.full && (!big || big.has(piece)), plan });
+      });
+      if (big) letters += big.size;
+    }
+    // the desk hears of every piece, also when nothing is animated
+    const landed = new Map<PiecePlan, string[]>();
+    if (job.stepId)
+      for (const p of plans) {
+        const desk = deskPieces(p.plan, job.stepId, p.item.paper);
+        landed.set(p.plan, desk.map((d) => d.id));
+        const inMs = job.fadeMs ?? p.startMs + (p.full ? p.plan.time.totalMs : REST_MS);
+        for (const piece of desk) emitRemoved({ type: 'leaving', piece, inMs });
+      }
+
+    const entry: Leave = { type: 'leave', show, patch: null, prev, bornAt: this.tick(), t0: null, prepare: null };
+    // bottom to top, as they lie
+    const ordered = plans.sort((a, b) => a.item.z - b.item.z);
+    show.plays = ordered.map((p): Play => ({ pics: null as unknown as Pictures, startMs: p.startMs, covers: null, layerId: p.item.layer.id, landed: landed.get(p.plan) ?? [], done: false }));
+    const animated = job.fadeMs === null;
+    if (animated) show.totalMs = Math.max(0, ...ordered.map((p) => p.startMs + (p.full ? p.plan.time.totalMs : REST_MS)));
+    entry.prepare = () => {
+      entry.prepare = null;
+      if (!shot || !rings.length) return;
+      entry.patch = patchOf(shot, view, rings);
+      if (!animated) return;
+      const small: Pt[][] = [];
+      const plays: Play[] = [];
+      ordered.forEach((p, i) => {
+        const play = show.plays[i];
+        plays.push(play);
+        if (!p.full) {
+          small.push(...p.piece.rings);
+          return;
+        }
+        const over = above.filter((a) => a.z > p.item.z && touches(a.rings, p.piece.rings));
+        const all = over.flatMap((a) => a.rings), kept = over.filter((a) => a.stays).flatMap((a) => a.rings);
+        const sprite = pending.get(p.plan.id) ?? spriteOf(shot, view, p.piece.rings, all.length ? ringsPath(all) : null, p.piece.print);
+        play.pics = new Pictures(sprite, p.plan);
+        play.covers = kept.length ? ringsPath(kept) : null;
+      });
+      if (small.length) show.rest = spriteOf(shot, view, small, null, null);
+    };
+    this.jobs.push(entry);
+    this.start();
+  }
+
+  /** Pictures of pieces that are only just coming back: the engine may not show them yet, so they are not taken again. */
+  private pendingPictures(parts: ReadonlyMap<ID, unknown>): Map<string, Sprite> {
+    const out = new Map<string, Sprite>();
+    for (const j of this.jobs) {
+      if (j.type !== 'back') continue;
+      for (const p of j.show.plays) if (p.pics && parts.has(p.layerId)) out.set(p.pics.plan.id, p.pics.sprite);
+    }
+    return out;
+  }
+  private dropBacks(ids: ReadonlySet<ID>): void {
+    this.jobs = this.jobs.filter((j) => j.type !== 'back' || ![...j.show.ids].some((id) => ids.has(id)));
+  }
+
+  // ---- an undone delete --------------------------------------------------------------------------------------------------------
+
+  comeBack(job: Parameters<Stage['comeBack']>[0]): void {
+    emitRemoved({ type: 'back', stepId: job.stepId, layerIds: job.ids });
+    const now = this.tick();
+    const i = this.jobs.findIndex((j) => j.type === 'leave' && j.show.stepId === job.stepId);
+    const running = i >= 0 ? (this.jobs.splice(i, 1)[0] as Leave) : null;
+    running?.prepare?.();
+    const show = running?.show ?? this.kept.get(job.stepId);
+    this.kept.delete(job.stepId);
+    if (!show || !show.rings.length) return this.start();
+    // the engine never got round to drawing the card without them: nothing has to come back
+    if (running && running.t0 === null) return this.start();
+    const src = this.host.source();
+    const shown = this.host.shown();
+    const cover = src && src.width > 1 && shown ? patchOf(src, this.viewOf(shown.canvas.dpi), show.rings) : null;
+    const fromMs = running ? Math.min(show.totalMs, now - running.t0!) : show.totalMs;
+    const plain = job.fadeMs !== null || show.fadeMs !== null || !show.plays.some((p) => p.pics);
+    show.stepMs = poseMs(job.skill);
+    for (const p of show.plays) p.done = false;
+    this.jobs.push({ type: 'back', show, cover, fromMs: plain ? 0 : fromMs, ms: plain ? 0 : reverseMs(fromMs), jerky: job.jerky, t0: now, readyAt: null, sawBuilt: false });
+    this.start();
+  }
+
+  clear(): void {
+    this.jobs = [];
+    this.kept.clear();
+    this.start();
+  }
+  dispose(): void {
+    this.clear();
+    this.stop();
+  }
+
+  // ---- drawing -----------------------------------------------------------------------------------------------------------------
+
+  private start(): void {
+    this.unlisten ??= this.host.onFrame(() => this.engineDrew());
+    if (!this.raf) this.raf = this.host.raf(() => this.frame());
+  }
+  private stop(): void {
+    this.unlisten?.();
+    this.unlisten = null;
+    this.canvas.style.display = 'none';
+    // an idle overlay holds no memory
+    this.canvas.width = this.canvas.height = 1;
+  }
+
+  private engineDrew(): void {
+    const now = this.tick();
+    const shown = this.host.shown();
+    for (const j of this.jobs) {
+      if (j.type === 'leave') {
+        if (j.t0 === null && !j.prepare && shown !== j.prev && ![...j.show.ids].some((id) => shown?.layers.some((l) => l.id === id))) j.t0 = now;
+      } else if (j.readyAt === null && this.host.built([...j.show.ids])) j.readyAt = now;
+    }
+  }
+
+  private frame(): void {
+    this.raf = 0;
+    try {
+      this.draw(this.tick());
+    } catch (e) {
+      console.warn('delete animation stopped', e); // decoration only
+      for (const j of this.jobs) if (j.type === 'leave') this.land(j, Infinity);
+      this.jobs = [];
+    }
+    if (this.jobs.length) this.raf = this.host.raf(() => this.frame());
+    else this.stop();
+  }
+
+  private land(j: Leave, t: number): void {
+    for (const p of j.show.plays) {
+      const end = j.show.fadeMs ?? p.startMs + (p.pics?.plan.time.totalMs ?? REST_MS);
+      if (p.done || t < end) continue;
+      p.done = true;
+      for (const id of p.landed) emitRemoved({ type: 'landed', id, stepId: j.show.stepId });
+    }
+  }
+
+  private draw(now: number): void {
+    const src = this.host.source();
+    const project = this.host.shown();
+    if (!src || !project) {
+      this.jobs = [];
+      return;
+    }
+    for (const j of this.jobs) {
+      if (j.type !== 'leave') continue;
+      j.prepare?.();
+      if (j.t0 === null && now - j.bornAt > ENGINE_WAIT_MS) j.t0 = now;
+      if (j.t0 !== null) this.land(j, now - j.t0);
+    }
+    this.jobs = this.jobs.filter((j) => {
+      if (j.type === 'back') return !this.backOver(j, now);
+      if (j.t0 === null || now - j.t0 < j.show.totalMs) return true;
+      this.keep(j.show);
+      return false;
+    });
+    if (!this.jobs.length) return;
+    const { width: w, height: h } = src;
+    if (this.canvas.width !== w || this.canvas.height !== h) {
+      this.canvas.width = w;
+      this.canvas.height = h;
+    }
+    this.canvas.style.display = 'block';
+    const dpi = project.canvas.dpi;
+    this.painter.begin(w, h, {
+      view: this.viewOf(dpi),
+      light: lightVector(project.lighting.azimuthDeg, project.lighting.elevationDeg),
+      centre: [(project.canvas.widthPx * MM_IN) / dpi / 2, (project.canvas.heightPx * MM_IN) / dpi / 2],
+    });
+    for (const j of this.jobs) j.type === 'leave' ? this.drawLeave(j, now) : this.drawBack(j, now);
+  }
+
+  private drawLeave(j: Leave, now: number): void {
+    const t = j.t0 === null ? 0 : now - j.t0;
+    const { show } = j;
+    if (j.patch) this.painter.still(j.patch, 1 - clamp01(t / (show.fadeMs ?? PATCH_MS)));
+    // (until the clock starts the last frame itself is the first frame)
+    if (t > 0 || !j.patch) this.drawShow(show, t);
+  }
+
+  private drawShow(show: Show, t: number): void {
+    if (show.fadeMs !== null) return;
+    if (show.rest) this.painter.still(show.rest, 1 - smooth(t / REST_MS));
+    for (const p of show.plays) if (p.pics) this.painter.piece(p.pics, t - p.startMs, show.stepMs, p.covers);
+  }
+
+  private backOver(j: Back, now: number): boolean {
+    const t = now - j.t0 - j.ms;
+    if (t < 0) return false;
+    if (j.readyAt === null) return t > BACK_WAIT_MS;
+    return now - Math.max(j.readyAt, j.t0 + j.ms) > (j.show.fadeMs ?? PATCH_MS);
+  }
+  private drawBack(j: Back, now: number): void {
+    const t = now - j.t0;
+    // the engine may already show the piece: the picture of the empty place hides it until the moving one has arrived
+    const free = j.readyAt === null ? 0 : now - Math.max(j.readyAt, j.t0 + j.ms);
+    const a = 1 - clamp01(free / (j.show.fadeMs ?? PATCH_MS));
+    // (with a moving piece on top the cover can go at once: fading both would let the card shine through)
+    if (j.cover && (a >= 1 || !j.ms)) this.painter.still(j.cover, a);
+    if (!j.ms) return;
+    const at = t >= j.ms ? 0 : j.jerky ? j.fromMs * (1 - jerky(t / j.ms, j.show.plays[0]?.pics?.plan.outcome.seed ?? 1)) : reverseTime(t, j.ms, j.fromMs);
+    if (at > 0) this.drawShow(j.show, at);
+    else {
+      if (j.show.rest) this.painter.still(j.show.rest, a);
+      for (const p of j.show.plays) if (p.pics) this.painter.piece(p.pics, 0, 0, p.covers, a);
+    }
+  }
+
+  private keep(show: Show): void {
+    if (!show.stepId) return;
+    this.kept.delete(show.stepId);
+    this.kept.set(show.stepId, show);
+    const px = (): number => [...this.kept.values()].reduce((s, k) => s + k.plays.reduce((n, p) => n + (p.pics?.px ?? 0), 0), 0);
+    while (this.kept.size > KEEP_STEPS || (this.kept.size > 1 && px() > KEEP_PX)) this.kept.delete(this.kept.keys().next().value as string);
+  }
+}
+
+function touches(a: Pt[][], b: Pt[][]): boolean {
+  if (!a.length || !b.length) return false;
+  const p = ringBounds(a), q = ringBounds(b);
+  return p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1;
+}

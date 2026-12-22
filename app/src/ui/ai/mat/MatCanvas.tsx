@@ -9,6 +9,7 @@ import type { DirtyRect, MatDoc } from './MatDoc';
 import type { CutPreview } from './cutPreview';
 import { drawCuttingMat } from './matBackground';
 import { wheelPixels, wheelZoomFactor } from '../../viewport/wheelZoom';
+import { cursorVar } from '../../craft/cursors';
 
 export type MatTool = 'ai' | 'brush' | 'eraser' | 'lasso' | 'wand' | 'pan';
 export type TintId = 'blue' | 'magenta' | 'yellow' | 'dim';
@@ -731,7 +732,7 @@ export const MatCanvas = forwardRef<MatCanvasHandle, Props>(function MatCanvas(p
       <canvas
         ref={cvRef}
         className="cm-mat-canvas"
-        style={{ cursor: props.aiBusy && props.tool === 'ai' ? 'progress' : cursor }}
+        style={{ cursor: cursorVar(props.aiBusy && props.tool === 'ai' ? 'progress' : cursor) }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}

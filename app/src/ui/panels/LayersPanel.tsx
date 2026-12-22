@@ -13,8 +13,10 @@ import type { ID, Layer } from '../../model/types';
 import { deletePicked, groupSelection, moveRelative, putInGroupAbove, takeOutOfGroup, ungroupSelection } from '../../state/groupOps';
 import { getClosedGroups, setGroupClosed, useGroupUi, visibleRows, type VisibleRow } from '../../state/groupUi';
 import { useStore, type AppState } from '../../state/store';
-import { Icon, IconButton, Panel, type IconName } from '../kit';
+import { ARRANGE_HINT, arrangeCard, canArrange } from '../../state/arrange';
+import { Button, Icon, IconButton, Panel, type IconName } from '../kit';
 import { LevelScope } from '../level/LevelScope';
+import { Setting } from '../level/Setting';
 import { GroupRow } from './GroupRow';
 import { LayerThumb } from './LayerThumb';
 import { duplicateSelection, editLayers, KIND_LABEL, restackSelection, sameLayerExceptTransform } from './layerOps';
@@ -121,7 +123,8 @@ const LayerRow = memo(function LayerRow(props: RowProps) {
   const shown = l.name || KIND_LABEL[l.kind];
   const styleId = useStore((s) => s.project.styleId);
   const pieceDefaults = useStore((s) => s.project.pieceDefaults);
-  const hold = pieceHold({ styleId, pieceDefaults }, l);
+  const editMode = useStore((s) => s.project.editMode);
+  const hold = pieceHold({ styleId, pieceDefaults, editMode }, l);
   // DOC-098: in For keeps, a glued piece that would probably tear through when lifted wears a small badge (a number: cheap to select)
   const tug = useStore((s) => {
     if (s.project.editMode !== 'keeps' || (l.kind !== 'image' && l.kind !== 'text' && l.kind !== 'shape')) return 0;
@@ -197,13 +200,18 @@ const LayerRow = memo(function LayerRow(props: RowProps) {
       ) : (
         <span className="lp-height" onClick={(e) => e.stopPropagation()} title="Height above the card (mm): higher = longer shadow">
           {/* (not in the Tab order: + and - on the focused row do the same) */}
-          <button type="button" className="lp-h-btn" onClick={() => bump(0.5)} tabIndex={-1} aria-label="Raise piece">
-            ▲
-          </button>
+          {/* at Simple the number stays and the two buttons go (the column keeps its width): Height is in the piece's own panel */}
+          <Setting level="all">
+            <button type="button" className="lp-h-btn" onClick={() => bump(0.5)} tabIndex={-1} aria-label="Raise piece">
+              ▲
+            </button>
+          </Setting>
           <span className="lp-h-val">{mmNum(l.elevationMm)}</span>
-          <button type="button" className="lp-h-btn" onClick={() => bump(-0.5)} tabIndex={-1} aria-label="Lower piece" disabled={l.elevationMm <= 0}>
-            ▼
-          </button>
+          <Setting level="all">
+            <button type="button" className="lp-h-btn" onClick={() => bump(-0.5)} tabIndex={-1} aria-label="Lower piece" disabled={l.elevationMm <= 0}>
+              ▼
+            </button>
+          </Setting>
         </span>
       )}
       <span className="lp-btns">
@@ -220,6 +228,8 @@ const LayerRow = memo(function LayerRow(props: RowProps) {
           />
         </Cell>
         <Cell kind="lock">
+          {/* at Simple a lock shows only where there is one (its own or its group's): locking is in the right-click menu */}
+          <Setting level="all" keepWhen={l.locked || row.lockedByGroup}>
           <RowButton
             icon={l.locked ? 'lock' : 'unlock'}
             active={l.locked}
@@ -229,6 +239,7 @@ const LayerRow = memo(function LayerRow(props: RowProps) {
             ariaLabel={lockAriaLabel(shown, l.locked)}
             onClick={toggleLocked}
           />
+          </Setting>
         </Cell>
       </span>
     </TreeRow>
@@ -517,7 +528,7 @@ export function LayersPanel() {
         <p className="lp-empty">No pieces yet. Cut something out!</p>
       ) : (
         <>
-          <LevelScope id="layers:tree" title="Layers" level="simple" chip="none">
+          <LevelScope id="layers:tree" title="Layers" level="simple" chip="none" rows>
             <div
               className={`lp-list lp-tree ${hasGroups ? 'has-groups' : ''}`}
               ref={listRef}
@@ -540,7 +551,7 @@ export function LayersPanel() {
                       data-state="closing"
                       data-testid="layer-row-ghost"
                       aria-hidden="true"
-                      {...({ inert: '' } as object)}
+                      inert
                       style={{ ['--lp-depth' as string]: row.depth } as React.CSSProperties}
                     >
                       <span className="lp-name-text">{row.name || (row.kind === 'group' ? 'Group' : '')}</span>
@@ -576,39 +587,55 @@ export function LayersPanel() {
           </LevelScope>
           {/* the card itself, under the stack: opens the Style tab, where it is changed, and dropping a row here sends it behind
               everything. Outside the tree (a tree of pieces and groups holds only those), so it also stays in view when the list scrolls */}
-          <div
-            className={`lp-card-row ${over === 'card' ? 'drop-card' : ''}`}
-            role="button"
-            tabIndex={0}
-            title="The card itself: open the Style tab"
-            onClick={openCardStyle}
-            onDragOver={onCardDragOver}
-            onDrop={onCardDrop}
-            onDragLeave={(e) => {
-              const d = dragRef.current;
-              if (d && d.over === 'card' && !(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) updateDrag({ ...d, over: null, plan: null });
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                openCardStyle();
-              }
-            }}
-          >
-            <span className="lp-thumb lp-thumb-card" />
-            <span className="lp-name-text">Card</span>
-            {over === 'card' && (
-              <>
-                <span className="lp-dropline is-above" style={{ ['--lp-line-depth' as string]: 0 } as React.CSSProperties} aria-hidden />
-                <span className="lp-chip is-card" aria-hidden>
-                  {DROP_BEHIND}
-                </span>
-              </>
-            )}
+          <div className="lp-card-line">
+            <div
+              data-level-chrome="row"
+              className={`lp-card-row ${over === 'card' ? 'drop-card' : ''}`}
+              role="button"
+              tabIndex={0}
+              title="The card itself: open the Style tab"
+              onClick={openCardStyle}
+              onDragOver={onCardDragOver}
+              onDrop={onCardDrop}
+              onDragLeave={(e) => {
+                const d = dragRef.current;
+                if (d && d.over === 'card' && !(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) updateDrag({ ...d, over: null, plan: null });
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  openCardStyle();
+                }
+              }}
+            >
+              <span className="lp-thumb lp-thumb-card" />
+              <span className="lp-name-text">Card</span>
+              {over === 'card' && (
+                <>
+                  <span className="lp-dropline is-above" style={{ ['--lp-line-depth' as string]: 0 } as React.CSSProperties} aria-hidden />
+                  <span className="lp-chip is-card" aria-hidden>
+                    {DROP_BEHIND}
+                  </span>
+                </>
+              )}
+            </div>
+            <ArrangeButton />
           </div>
         </>
       )}
       {menu && createPortal(<ContextMenu key={`${menu.x},${menu.y}`} state={menu} onClose={closeMenu} />, document.body)}
     </Panel>
+  );
+}
+
+/** Its own component: only it re-renders when what can be arranged changes. */
+function ArrangeButton() {
+  const can = useStore((s) => canArrange(s.project));
+  return (
+    <Setting level="simple">
+      <Button size="sm" className="lp-arrange" title={ARRANGE_HINT} disabled={!can} onClick={() => void arrangeCard()}>
+        Arrange
+      </Button>
+    </Setting>
   );
 }

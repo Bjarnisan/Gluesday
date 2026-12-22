@@ -2,6 +2,7 @@
  * Layer operations used by the layer list, the properties panel, keyboard shortcuts and the
  * viewport. Everything goes through the store (undoable). OWNER: panels/viewport agent.
  */
+import { placeByHand } from '../../state/placeByHand';
 import type { Draft } from 'immer';
 import { continueLastStep, useStore } from '../../state/store';
 import { exactCopy, imperfectCopy } from '../../state/recutRules';
@@ -12,6 +13,7 @@ import type { CutParams, GlueParams, ID, Layer, LookOverrides, PaperParams, Piec
 import { newId, randomSeed } from '../../util/random';
 import { mmToPx } from '../../model/units';
 import { createTextLayer, fitLetteringSize } from '../../model/factory';
+import { newWrap } from '../../model/textWrap';
 import { getStyle } from '../../model/styles';
 import { resolveLook } from '../../model/look';
 import { withoutDefaultedFields } from '../../model/pieceDefaults';
@@ -161,6 +163,10 @@ export function addLettering(at?: [number, number], text?: string): ID {
   // (sized to fit the card by the factory; without text: two balanced lines of the default title)
   const l = createTextLayer(s.project, text);
   l.transform = { ...l.transform, x: at ? at[0] : s.project.canvas.widthPx / 2, y: at ? at[1] : s.project.canvas.heightPx * 0.3 };
+  // (first the hand's slip, then the wrap: newWrap remembers the place, and a slip after it would count as a move)
+  placeByHand(l, s.project);
+  // (long text typed here breaks into more lines at this letter size; only lettering added from here on does)
+  l.wrap = newWrap(s.project, l);
   s.addLayer(l);
   s.setUi({ rightTab: 'layers', tool: 'select', status: 'Type your text in the panel on the right' });
   requestTextFocus();

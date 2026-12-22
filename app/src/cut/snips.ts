@@ -30,6 +30,7 @@ import { grainFactor } from './context';
 import { atLevel, bladeSharpnessFor, fuzzOf, grainAlong, hash32, hashU01, minFeatureMm, overcutSpec, roughFactor, type Level7 } from './scale';
 import { PK_CHORD, PK_FLAT, PK_MITRE, PK_SHOULDER, PK_V, type PlanRing, type ScissorsPlan } from './planTypes';
 import type { Slit } from './path';
+import { handTrace } from './trace';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Small helpers
@@ -113,6 +114,10 @@ export interface SnipParams {
   regripTag: number;
   /** Height (mm) of that tag: about half a mm, a nub rather than a spur. */
   tagMm: number;
+  /** Hand trace (cut/trace.ts): stroke length (mm), sideways error of a stroke end (mm), share of a curve cut straight. */
+  traceStroke: number;
+  traceSigma: number;
+  traceFlat: number;
   /** Roundish holes: the oval and three-lobe irregularity as a share of the hole radius. */
   holeOval: number;
   holeLobe: number;
@@ -217,10 +222,15 @@ export function snipParams(o: SnipParamInput): SnipParams {
     sigmaR: J([1, 0.8, 0.6, 0.3, 0.12, 0.08, 0.05]) * rf,
     kinkSigma: J([20, 18, 16, 13, 12, 11, 10]) * DEG,
     // the skilled hand's regrip trace (owner: Master = small but visible imperfections; God-like none, J scales to 0)
-    kinkP: J([0, 0, 0, 0, 1, 1, 0.85]),
+    kinkP: J([0, 0, 0, 0, 0.21, 0.16, 0.12]), // skill model E.1.6
     kinkPhi: J([0, 0, 0, 0, 12.5, 16, 14.5]) * DEG,
-    regripTag: J([0, 0, 0, 0, 1, 0.35, 0.04]),
+    regripTag: J([0, 0, 0, 0, 0.1, 0.04, 0.01]),
     tagMm: L([0.5, 0.5, 0.5, 0.5, 0.4, 0.48, 0.45]),
+    // the hand trace (x h: none at God-like)
+    // (sizes sit at the top of each level's calibrated deviation band: visible at Master, still a skilled hand)
+    traceStroke: L([13, 13, 14, 16, 17, 16, 15]),
+    traceSigma: J([0.25, 0.25, 0.2, 0.2, 0.15, 0.09, 0.07]) * rf,
+    traceFlat: J([0, 0, 0, 0.1, 0.16, 0.11, 0.07]),
     // a hand-cut round hole is never a true circle (x h: none at God-like)
     holeOval: J([0.015, 0.015, 0.015, 0.02, 0.03, 0.035, 0.035]),
     holeLobe: J([0, 0, 0, 0.01, 0.015, 0.02, 0.02]),
@@ -1177,6 +1187,21 @@ export function executeRing(o: ExecOpts): ExecRing {
       KP[b] = Math.max(KP[b], push);
     }
   }
+  // ---- the hand trace: strokes, uneven margin, flattened curves (cut/trace.ts) ----
+  let TR: Float64Array | null = null;
+  if (p.h > 0 && !(hole && holeRmm < 2.5)) {
+    const corner = new Uint8Array(n);
+    for (let k = 0; k < n; k++) if (BREAK_KINDS(KIND[k]) || isChord(k) !== isChord(k - 1) || isChord(k) !== isChord(k + 1)) corner[k] = 1;
+    TR = handTrace({
+      X, Y, NX, NY, U, corner, pxPerMm: mm, seed: o.seed,
+      // a small loop is snipped round in short straight strokes
+      strokeMm: hole ? Math.min(p.traceStroke, P / 7) : p.traceStroke,
+      sigmaMm: (lettering ? 0.4 + 5 * Math.max(0, 0.4 - p.ladder) : 1) * (hole ? Math.min(0.7 * p.traceSigma, 0.06 * holeRmm) : p.traceSigma * sizeK),
+      // (a drawn line under the blade is followed closely; a margin is judged by eye and wanders)
+      flat: (lettering ? 0.4 + 5 * Math.max(0, 0.4 - p.ladder) : 1) * (hole ? Math.min(0.42, 1.4 * p.traceFlat) : p.traceFlat),
+      minStrokes: hole ? 6 : 5,
+    });
+  }
   // ---- lateral error per vertex (section 5.2) ----
   const E = new Float64Array(n);
   {
@@ -1208,6 +1233,7 @@ export function executeRing(o: ExecOpts): ExecRing {
       const xv = lerp(ls.x[i], ls.x[i + 1], t);
       const wv = lerp(ls.w[i], ls.w[i + 1], t);
       let e = FA_[k] * G_[k] * SW[k] * (xv + wv) + p.cA * sizeK * AW[k] + KP[k];
+      if (TR) e += TR[k] * SW[k];
       if (plan.grainPullMm) e += grainPull(Math.cos(ANG[k]), Math.sin(ANG[k]), NX[k], NY[k], plan.grainAngle, plan.grainPullMm);
       if (ovalAmp) e += ovalAmp * Math.cos((4 * Math.PI * U[k]) / P + ovalPh) + lobeAmp * Math.cos((6 * Math.PI * U[k]) / P + lobePh);
       for (const g of gross) {
@@ -1839,7 +1865,9 @@ export function executeRing(o: ExecOpts): ExecRing {
       if (addSplice(u, u + len, inner)) ev('tornStretch', u + len / 2);
     }
   }
-  if (p.lipPer100 > 0) {
+  // (a lip folded over a thin letter stroke reads as a bite out of the letter: pictures and shapes only)
+  // (a small child's letters keep them: unreadable there is believable)
+  if (p.lipPer100 > 0 && (!lettering || p.ladder < 0.25)) {
     const sL = hash32(o.seed, S_LIP);
     const cells = Math.ceil(P / 50);
     for (let c = 0; c < cells; c++) {
