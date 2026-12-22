@@ -55,7 +55,6 @@ class Stopped extends Error {}
 
 export async function crumpleShow(seed = randomSeed()): Promise<Outcome | null> {
   if (running) return null;
-  performance.mark('cr:start');
   endCoalesce();
   const project = st().project;
   const reduced = prefersReducedMotion();
@@ -97,7 +96,6 @@ export async function crumpleShow(seed = randomSeed()): Promise<Outcome | null> 
     // ---- what is there: glue, print, pieces
     const input = engine.renderInput(project);
     const survey = surveyCard(project, input.layers, !!project.background.imageAssetId, Date.now());
-    performance.mark('cr:surveyed');
     const story = follow(worker, survey, seed, project);
     if (reduced) {
       box.say('Crumpling the card and smoothing it out again…');
@@ -113,7 +111,6 @@ export async function crumpleShow(seed = randomSeed()): Promise<Outcome | null> 
       stage = new Stage(story.sheet.mat, story.sheet.tris, survey, lookOf(seen));
       await stage.ready();
       check();
-      performance.mark('cr:picture');
       stage.setCard(picture);
       picture.close();
       box.show(stage.canvas);
@@ -123,19 +120,15 @@ export async function crumpleShow(seed = randomSeed()): Promise<Outcome | null> 
     if (story.failed || !story.bytes) throw story.failed ?? new Error('no creases');
 
     // ---- the card itself, in one step
-    performance.mark('cr:play-done');
     const blob = new Blob([story.bytes as Uint8Array<ArrayBuffer>], { type: CREASE_MIME });
     const meta = creaseMeta(story.id, Date.now());
     registerAsset(meta, blob);
     await startBake(story.id, blob);
     check();
-    performance.mark('cr:baked');
     const outcome = outcomeOf(story.fates!);
     done = true;
     letGo(outcome.letters, () => st().updateProject((d) => applyCrumple(d as Project, meta, story.fates!), { label: 'Crumple the card' }));
-    performance.mark('cr:committed');
     await Promise.race([engine.whenIdle(), new Promise((r) => setTimeout(r, 2500))]);
-    performance.mark('cr:idle');
     engine.liftCard(false);
     if (stage) await box.fade(FADE_S);
     say(outcome);
@@ -159,7 +152,7 @@ export async function crumpleShow(seed = randomSeed()): Promise<Outcome | null> 
 }
 
 function say(o: Outcome): void {
-  const parts = [o.fell ? `${o.fell} ${o.fell === 1 ? 'piece' : 'pieces'} came off` : '', o.hangs ? `${o.hangs} ${o.hangs === 1 ? 'hangs' : 'hang'}` : ''].filter(Boolean);
+  const parts = [o.fell ? `${o.fell} ${o.fell === 1 ? 'piece' : 'pieces'} came off` : '', o.hangs ? (o.fell ? `${o.hangs} hanging loose` : `${o.hangs} ${o.hangs === 1 ? 'piece hangs' : 'pieces hang'} loose`) : ''].filter(Boolean);
   st().setUi({ status: parts.length ? `${parts.join(', ')}. Undo brings it all back.` : 'Crumpled and smoothed out. The glue held everything. Undo brings the card back.' });
 }
 
@@ -189,7 +182,7 @@ function follow(worker: Worker, survey: Survey, seed: number, project: Project):
     if (m.is === 'sheet') s.sheet = m;
     else if (m.is === 'frame') s[m.frame.phase].push(m.frame);
     else if (m.is === 'ball') s.fates = loosen(survey.pieces, bendField({ w: survey.w, h: survey.h, mat: s.sheet!.mat, bend: m.bend, peak: m.peak }), seed ^ project.layers.length);
-    else (s.bytes = m.bytes), performance.mark('cr:bytes');
+    else s.bytes = m.bytes;
   };
   worker.onerror = (e) => (s.failed = new Error(e.message || 'the crumple worker stopped'));
   const { w, h, solid, core } = survey;
@@ -316,7 +309,7 @@ async function play(stage: Stage, story: Story, survey: Survey, project: Project
   const next = produce(project, (d) => applyCrumple(d as Project, creaseMeta(story.id, 0), story.fates!));
   const bare: Project = { ...next, crease: next.crease && { ...next.crease, sheets: [] } };
   const later = cardPicture(st().ui.renderOn ? bare : workingView(bare)).then(
-    (b) => (performance.mark('cr:later'), stopped() ? b.close() : (stage.setCard(b), b.close())),
+    (b) => (stopped() ? b.close() : (stage.setCard(b), b.close())),
     (e) => console.warn('crumple: no second picture', e),
   );
   const scraps = scrapsOf(project, next, story);
