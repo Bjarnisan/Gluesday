@@ -103,8 +103,11 @@ float dlKeyGain(vec2 pc, float hGuess, float e, DlMat m, DlLight lt, out float h
 vec3 dlMirror(vec3 R, float rough, DlLight lt) {
   float a = lt.lampR + rough * 1.2;
   float c = dot(R, lt.L);
+  // (the glint clips to white long before the disc is full, so its visible edge is a small part of the soft edge: where the
+  // reflected ray turns fast, as on a steep flank, the soft edge is widened over several pixels or it ends in stair steps)
+  float cw = min(fwidth(c), 0.04);
   // (a wide soft edge, so that the image of the lamp fades at both ends instead of stopping)
-  float disc = smoothstep(cos(a * 1.5), cos(a * 0.5), c);
+  float disc = smoothstep(cos(a * 1.5) - cw, cos(a * 0.5) + cw, c);
   float lampRad = min(lt.key / max(a * a * lt.L.z, 1e-3), 40.0);   // radiance of the lamp over the radiance of white paper
   // the room: brighter ceiling, a dim floor of walls, and one window (a broad bright patch to one side)
   float up = smoothstep(-0.2, 0.9, R.z);
@@ -170,9 +173,16 @@ DlOut dlShade(vec2 p, vec3 V, float e, DlMat m, DlLight lt, float shadow) {
   body = body * clear + scatL * (1.0 - clear) * (1.0 - f0);
 
   // 6. the lamp and the room mirrored in the surface
-  vec3 R = reflect(-V, N);
+  // (the mirror image reads the slope over a little more of the surface: a ripple finer than that breaks the glint into a
+  // thread and a sliver of dark that no pixel grid can draw smoothly)
+  float hm, lm; vec2 gm;
+  dlStencil(p, e * 1.6, hm, gm, lm);
+  vec3 R = reflect(-V, normalize(vec3(-gm, 1.0)));
   float F = dlFres(nv, f0);
-  o.col = body + F * dlMirror(R, m.rough, lt);
+  // (a soft shoulder: the glint comes up to white gradually instead of clipping with a hard outline)
+  vec3 shine = F * dlMirror(R, m.rough, lt);
+  vec3 over = max(shine - 0.35, vec3(0.0));
+  o.col = body + min(shine, vec3(0.35)) + over / (1.0 + over / 0.65);
   return o;
 }
 `;

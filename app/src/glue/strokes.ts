@@ -99,16 +99,23 @@ function paintPvaStroke(f: GlueField, rng: Rng, P: StrokeParam): void {
     const tailT = total < halfW ? 1 : clamp01((total - s) / Math.min(4, total * 0.3));
     const wob = (2 * (noise1(s * 0.22, sd) - 0.5) * lerp(0.1, 0.25, beadness) + 2 * (noise1(s * 0.9, sd + 7) - 0.5) * 0.04 * (1 - beadness)) * hand.wobble;
     const rag = hand.rag > 0 && tailT < 1 ? 1 + hand.rag * 2 * (noise1(s * 1.3, sd + 31) - 0.5) * (1 - tailT) * beadness : 1;
-    const w = halfW * (1 + wob) * startBlob * lerp(1, 0.5 + 0.5 * tailT, beadness) * rag * pressureFactor(hand, noise1(s * 0.11, sd + 21)) * (walk ? walk.widen[j] : 1);
+    // (behind the first point there is no arc length for the wobble to run on, so a wide blob's cap would be a compass
+    // circle: it gets its own unevenness from the place on the card, and a weaker rim)
+    const cap = (1 - smoothstep(0, halfW * 1.2, Math.min(s, total - s))) * (1 - beadness) * (dab ? 0 : 1);
+    const lobe = cap > 0 ? (noise2(f.X(k % f.w) * 0.42, f.Y((k / f.w) | 0) * 0.42, sd + 40) - 0.5) * 0.55 * cap * hand.wobble : 0;
+    const w = halfW * (1 + wob + lobe) * startBlob * lerp(1, 0.5 + 0.5 * tailT, beadness) * rag * pressureFactor(hand, noise1(s * 0.11, sd + 21)) * (walk ? walk.widen[j] : 1);
     const av = dab ? best[k] : Math.abs(lv - (noise1(s * 0.1, sd + 3) - 0.5) * halfW * 0.3 * hand.wobble * smoothstep(0, 2, Math.min(s, total - s)));
     if (av > w + 0.2) continue;
     // coverage edge in mm (not relative to the width): a wide smear still has a crisp edge
     let cov = smoothstep(w + 0.12, w - 0.28, av);
     if (cov <= 0) continue;
     // brushed film: bristle tracks along the stroke, a meniscus rim, a dry-brush tail that breaks up
-    const streak = 0.6 * noise2(lv * 1.6 + 11, s * 0.04, sd) + 0.4 * noise2(lv * 4.1 - 7, s * 0.09, sd + 1);
+    let streak = 0.6 * noise2(lv * 1.6 + 11, s * 0.04, sd) + 0.4 * noise2(lv * 4.1 - 7, s * 0.09, sd + 1);
+    // (beyond an end `lv` is the distance to the end point: bristle tracks by it would be rings)
+    const beyond = dab ? 0 : (1 - smoothstep(0, 1.5, Math.min(s, total - s))) * (1 - beadness);
+    if (beyond > 0) streak = lerp(streak, noise2(f.X(k % f.w) * 0.8, f.Y((k / f.w) | 0) * 0.8, sd + 2), beyond);
     // (brush ridges ~0.1 mm high: their slopes swing the reflection of the lamp in and out: streaky gloss)
-    let hFilm = 0.09 + 0.14 * streak + 0.24 * Math.exp(-(((w - 0.38 - av) / 0.3) ** 2));
+    let hFilm = 0.09 + 0.14 * streak + 0.24 * (1 - 0.6 * cap) * Math.exp(-(((w - 0.38 - av) / (0.3 + 0.3 * cap)) ** 2));
     let sFilm = 0.6 + 0.4 * streak;
     const q = total < halfW ? 0 : (s - (total - tail)) / tail;
     if (q > 0 && beadness < 1 && !hand.perfect) {

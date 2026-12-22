@@ -106,7 +106,7 @@ function edgeCrumbs(
   rng: Rng,
   edges: number[],
   n: number,
-  o: { dMin: number; dMax: number; rMin: number; rMax: number; elong: [number, number]; h: [number, number]; big?: number; glit?: number },
+  o: { dMin: number; dMax: number; rMin: number; rMax: number; elong: [number, number]; h: [number, number]; big?: number; glit?: number; /** Never further out than touches the paper: a pellet floating beside the piece reads as a fleck of dirt on the picture. */ touching?: boolean },
 ): void {
   if (!edges.length || n <= 0) return;
   for (let i = 0, placed = 0; i < n * 25 && placed < n; i++) {
@@ -118,9 +118,10 @@ function edgeCrumbs(
     const [nx, ny] = outward(f, x, y);
     // most crumbs sit right at the edge; a few a little further out (never more than dMax)
     const t = rng.float();
-    const d = lerp(o.dMin, o.dMax, t * t);
+    let d = lerp(o.dMin, o.dMax, t * t);
     let r = lerp(o.rMin, o.rMax, rng.float() ** 2);
     if (o.big && rng.chance(o.big)) r *= 1.6;
+    if (o.touching) d = Math.min(d, r * 0.6);
     // elongated along the edge (rolled / dragged along it); stamped at full resolution
     const ang = Math.atan2(ny, nx) + Math.PI / 2 + rng.gauss() * 0.5;
     f.stamps.push({
@@ -394,6 +395,7 @@ export function paintGlueStick(f: GlueField, a: PaintArgs): void {
     elong: [1, 1.6],
     h: [0.5, 0.95],
     big: 0.1,
+    touching: true,
   });
 }
 
