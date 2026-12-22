@@ -2626,9 +2626,7 @@ export class Renderer {
     // across the piece texture), with a tiny per-piece wobble. pmm lives in the piece's texel space,
     // so the grain turns with the layer (the paper is cut first, then rotated when glued)
     const ga = paperGrainAngle(piece, (hash01(rl.layer.id, 'grain') < 0.5 ? 0 : Math.PI / 2) + (hash01(rl.layer.id, piece.key, 'gw') - 0.5) * 0.07);
-    // (the dots of the Hole-Punch font come out of a punch, whatever tool cuts the other letters)
-    const punched = rl.layer.kind === 'text' && rl.layer.fontId === 'punch-dots' && (look.cut.tool === 'scissors' || look.cut.tool === 'knife');
-    const lip = look.paper.clearFilm ? 0 : punched ? bladeLip('punch', look.cut.skill) : look.cut.tool === 'knife' ? bladeLip('knife', look.cut.skill) : 0;
+    const lip = look.paper.clearFilm ? 0 : look.cut.punched ? bladeLip('punch', look.cut.skill) : look.cut.tool === 'knife' ? bladeLip('knife', look.cut.skill) : 0;
     this.setPaper(prog, paper, look.paper, { ...look.cut, lip }, base, print, {
       strength: project.finish.paperTexture ?? 1,
       grain: [Math.cos(ga), Math.sin(ga)],

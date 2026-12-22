@@ -93,6 +93,72 @@ function cutDots(srcs: PieceSource[], pxPerMm: number) {
   return { pieces: srcs.length, dots, lost, merged };
 }
 
+/** Every dot of a text after the cut: its centre in layer px, and the smallest / largest radius (px). */
+async function punched(text: string, sizeMm: number, skill: number, seed = 1234, tool: CutToolId = 'scissors') {
+  const ctx = ctxFor(tool, skill);
+  const srcs = await letteringSources({ ...layer(text, sizeMm, tool, skill), seed }, ctx);
+  return srcs.flatMap((s) =>
+    cutPiece(s, ctx.pxPerMm).rings.map((r) => {
+      // (the centre of the box: a dot with a missing side still has it to within its missing part)
+      const xs = r.map((p) => p[0]), ys = r.map((p) => p[1]);
+      const c: Vec2 = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+      const d = r.map((p) => Math.hypot(p[0] - c[0], p[1] - c[1]));
+      return { at: [c[0] + s.originX, c[1] + s.originY] as Vec2, lo: Math.min(...d), hi: Math.max(...d) };
+    }),
+  );
+}
+
+describe('a paper punch makes the shape', () => {
+  it('a dot is round at every level, whether the letters are set to scissors or to the knife', async () => {
+    for (const tool of ['scissors', 'knife'] as CutToolId[])
+      for (const skill of [0, 0.25, 0.5, 0.75, 1]) {
+        const dots = await punched('MERRY', 12, skill, 1234, tool);
+        const at = `${tool} @${skill}`;
+        expect(dots.length, at).toBe(64);
+        const round = dots.filter((d) => d.lo / d.hi > 0.97).length;
+        // (at Daycare one in 25 has a straight side: the sheet ended under the punch)
+        if (skill >= 0.5) expect(round, at).toBe(64);
+        else expect(round / 64, at).toBeGreaterThan(0.85);
+      }
+  });
+
+  it('the level shows in where the dots sit: far off at Daycare, exact at God-like', async () => {
+    const off: number[] = [];
+    for (const skill of [0, 0.25, 0.5, 0.75, 1]) {
+      let sum = 0, n = 0;
+      for (let seed = 1; seed <= 6; seed++) {
+        // (the same letters by a hand that makes no mistakes, from the same seed: the grid)
+        const a = await punched('HE', 12, skill, seed), g = await punched('HE', 12, 1, seed);
+        for (const d of a) {
+          sum += Math.min(...g.map((q) => Math.hypot(q.at[0] - d.at[0], q.at[1] - d.at[1])));
+          n++;
+        }
+      }
+      off.push(sum / n / (300 / 25.4));
+    }
+    for (let i = 1; i < off.length; i++) expect(off[i], off.map((v) => v.toFixed(2)).join(' ')).toBeLessThan(off[i - 1]);
+    expect(off[0]).toBeGreaterThan(0.4); // mm; the grid is 2.55 mm at this size
+    expect(off[2]).toBeLessThan(0.3);
+    expect(off[4]).toBe(0);
+  });
+
+  it('a dot over the edge of the sheet: now and then at Daycare, never from Weekend crafter up', async () => {
+    const share = async (skill: number) => {
+      let cut = 0, n = 0;
+      for (let seed = 1; seed <= 12; seed++)
+        for (const d of await punched('MERRY', 12, skill, seed)) {
+          n++;
+          if (d.lo / d.hi < 0.97) cut++;
+        }
+      return cut / n;
+    };
+    const kid = await share(0);
+    expect(kid).toBeGreaterThan(0.01);
+    expect(kid).toBeLessThan(0.08);
+    expect(await share(0.5)).toBe(0);
+  });
+});
+
 describe('punch dots share pieces and keep every dot through the cut', () => {
   it('dots of 0.7 mm and up share pieces; every dot survives the precise tools, none welded', async () => {
     // 5 mm caps: 0.74 mm dots; 6.5 mm: 0.97 mm; 12 mm: 1.8 mm. "MERRY" has 64 dots.

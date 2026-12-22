@@ -144,8 +144,9 @@ export const FONTS: CutoutFont[] = [
     description: 'Letters laid out dot by dot with confetti from a paper hole punch on a pencilled 5 x 5 grid (dot size grows with the letter size).',
     kind: 'built',
     sample: 'Dots',
-    defaults: { backing: 'none', cutTool: 'laser', paper: 'cardstock', jitter: 0.1 },
-    look: { cut: { tool: 'laser', marginMm: 0, fillHoles: false }, paper: { printMode: 'none' } },
+    defaults: { backing: 'none', cutTool: 'knife', paper: 'cardstock', jitter: 0.1 },
+    // (knife or scissors = a paper punch: punch.ts)
+    look: { cut: { tool: 'knife', marginMm: 0, fillHoles: false }, paper: { printMode: 'none' } },
     palette: ['#e63946', '#2a9d3c', '#f4d35e', '#ffffff'],
     // far-apart dots share pieces from ~4.7 mm caps (~2-4 per letter); one piece per dot below
     // (~12), and for torn / burned dots below ~17 mm caps (punch.ts punchGroupMinMm)

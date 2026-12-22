@@ -89,6 +89,8 @@ export interface CutParams {
   roughness: number;
   /** Changing the seed ("re-cut") produces a new random but deterministic cut. */
   seed: number;
+  /** Build-time only (never saved): stamped out with a paper punch (Hole-Punch Dots), so the outline is exact at every level. */
+  punched?: boolean;
 }
 
 export interface PaperParams {
