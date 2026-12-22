@@ -1309,8 +1309,11 @@ function childCuts(w: WRing, ctx: StageCtx, seed: number): WRing {
   return { ...w, pts };
 }
 
-/** Slow unevenness of the paper border: sigma as a share of the margin, by level (kind J). */
-export const BORDER_SLOW: Level7 = [0.6, 0.6, 0.6, 0.53, 0.45, 0.2, 0.05];
+/**
+ * Slow unevenness of the paper border: sigma as a share of the margin, by level (kind J). The owner's rule: very uneven at
+ * Daycare and Kindergarten, close to even at Weekend crafter, even above, smooth in between.
+ */
+export const BORDER_SLOW: Level7 = [0.6, 0.6, 0.6, 0.2, 0.08, 0.05, 0.02];
 /** The Roughness setting at which BORDER_SLOW holds (the default style's); above it the border gets more uneven, below it less. */
 export const BORDER_ROUGH = 0.12;
 /** The border stays within these multiples of the margin. */
@@ -1372,7 +1375,7 @@ function slowBorder(pts: readonly Vec2[], A: ArrayLike<number>, nrmOut: (i: numb
  * (value noise, knots every ~5 mm, sigma .3 / .3 / .3 / .25 / .18 / .18 / .15 mm over the plan levels, x h, x m / .5
  * up to m = .5), never more than .3 m or .4 mm, along the plan normal; corners, V points, chords and lettering (m < .5)
  * stay on the plan. Outer rings only; the floor is re-annotated after. The slow part (slowBorder) moves every vertex,
- * corners too, or they would stick out of a border that narrows beside them; a Master has only a trace of it.
+ * corners too, or they would stick out of a border that narrows beside them; from Weekend crafter up only a trace is left.
  */
 function marginWander(w: WRing, job: RingJob, ctx: StageCtx, seed: number): WRing {
   const m = job.marginMm;

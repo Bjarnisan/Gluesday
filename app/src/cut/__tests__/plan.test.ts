@@ -167,7 +167,7 @@ describe('scissors plan', () => {
         }
   });
 
-  it('the paper border is uneven: wide here, hardly any there; a Master almost even; letters and God-like as before', () => {
+  it('the paper border: very uneven at Kindergarten (wide here, hardly any there), close to even at Weekend crafter, even above; letters as before', () => {
     const src = treeSrc(80), m = 1;
     const S = Math.round(80 * MM), pad = Math.round(S * 0.25);
     const tree = treeRing(S, pad, pad);
@@ -185,9 +185,12 @@ describe('scissors plan', () => {
       const mean = (f: (x: (typeof b)[number]) => number) => b.reduce((t, x) => t + f(x), 0) / b.length;
       return { ratio: mean((x) => x.hi / Math.max(0.05, x.lo)), min: Math.min(...b.map((x) => x.min)), max: Math.max(...b.map((x) => x.max)), mean: mean((x) => x.mean) };
     };
-    const week = at(0.5), master = at(0.75);
-    if (env.PLAN_LOG) console.log('border', JSON.stringify({ week, master, kid: at(0.25) }));
-    expect(week.ratio).toBeGreaterThan(3);
+    const kid = at(0.25), between = at(0.375), week = at(0.5), master = at(0.75);
+    if (env.PLAN_LOG) console.log('border', JSON.stringify({ day: at(0), kid, between, week, master }));
+    expect(kid.ratio).toBeGreaterThan(3);
+    expect(week.ratio).toBeLessThan(2.2);
+    expect(between.ratio).toBeGreaterThan(week.ratio);
+    expect(between.ratio).toBeLessThan(kid.ratio);
     expect(week.min).toBeGreaterThan(0.1); // (.2 x margin, less what the resampling of the line takes)
     expect(week.mean).toBeGreaterThan(0.7);
     expect(week.mean).toBeLessThan(1.6);
