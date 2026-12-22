@@ -9,6 +9,8 @@
  * Light that enters one face and is not reflected or absorbed leaves the OTHER face diffusely (RtMaterial.transmit),
  * which the tracer does by moving the ray through the sheet: the inside of the sheet is never traced.
  */
+import type { MatterId } from './matter/table';
+
 export type V3 = [number, number, number];
 
 export interface RtTexture {
@@ -38,6 +40,8 @@ export interface RtMaterial {
   /** The colour is what a flat sheet LOOKS like, sheen included (as the app's colours are): the tracer takes the sheen out. */
   netColor?: boolean;
   paper?: RtPaper;
+  /** What it is made of, for photo quality (matter/table.ts). None: only its surface is known. */
+  matter?: MatterId;
   /** The texture is a painted film: where it is clear a ray goes on, and what the paint lets through it dims by 1 - alpha. */
   film?: {
     /** The part of the uv the texture covers (x, y, width, height); outside it the film is clear. */

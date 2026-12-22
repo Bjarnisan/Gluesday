@@ -7,6 +7,7 @@ import { TAPE_T } from '../model/transmission';
 import type { TapeKind } from '../model/types';
 import { TOOTH_CELLS } from '../three/material/textures';
 import type { Sheet3D } from '../three/scene3d';
+import { matterOf } from './matter/table';
 import { paperDetailOf } from './paper';
 import type { RtMaterial, RtPrint, RtTexture, V3 } from './scene';
 
@@ -116,6 +117,7 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
       flakeMm: p.flakeMm,
       ...(p.flakeMm > 0 ? { metal: GLITTER_METAL } : {}),
       transmit: side === 'wall' || dense ? 0 : p.transmittance,
+      matter: matterOf(m.paper.id, side),
       paper,
     };
   };
