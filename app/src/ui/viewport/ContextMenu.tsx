@@ -24,6 +24,7 @@ import { flipPicked, labelName, setUnitsLocked, setUnitsVisible } from '../../st
 import { NotepadMenu, type MenuItem } from '../menus/NotepadMenu';
 import { GROUP_WORDS, groupMenuItems, groupMenuState } from '../menus/groupMenu';
 import { openCuttingMat } from '../ai/actions';
+import { startDrawing } from '../../drawing/start';
 import { addLettering, deleteSelection, duplicateSelection, editLayers, exactDuplicateSelection, KIND_LABEL, nextPaperColor, recutLayers, restackSelection } from '../panels/layerOps';
 import { atPickedCentre } from '../panels/groupBox';
 import { requestTextFocus, useToolPrefs } from '../panels/toolPrefs';
@@ -36,7 +37,8 @@ import { addSticker, renderViewMenuItem } from '../menus/actions';
 import { blowGlitter, removeGlitter } from '../../glitter/actions';
 import { GLITTER_TEXT } from '../../glitter/text';
 import { isStickable, pieceHold } from '../panels/holdState';
-import { fixPieces, loosenPieces } from '../panels/holdActions';
+import { fixPieces, liftTape, loosenPieces } from '../panels/holdActions';
+import { tapedSetOf } from '../../model/tapeHold';
 
 export interface ContextMenuState {
   /** Viewport px where the menu opens. */
@@ -271,7 +273,11 @@ export function pieceItems(project: Project, selection: readonly ID[], hit: ID |
   // is already as tall as a 700 px window (tests/ui/groupsCanvas.mjs C11), and the panel has the button
   const stickable = layers.filter(isStickable);
   const loose = stickable.filter((l) => pieceHold(project, l).kind === 'loose');
-  if (stickable.length && !groupPicked && !partial.length) {
+  const taped = stickable.filter((l) => tapedSetOf(project, l.id)).map((l) => l.id);
+  if (taped.length) {
+    items.push({ id: 'lift-tape', label: 'Lift the tape', hint: 'Take the tape off, so it can move', action: () => void liftTape(taped) });
+  }
+  if (stickable.length > taped.length && !groupPicked && !partial.length) {
     items.push({
       id: 'hold',
       label: loose.length ? 'Fix in place' : 'Make loose',
@@ -334,6 +340,7 @@ export function cardItems(project: Project, at: Vec2): MenuItem[] {
       },
     },
     { id: 'photo', label: 'Cut out a photo…', icon: 'scissors', action: () => openCuttingMat({}) },
+    { id: 'drawing', label: 'Turn a drawing into paper…', icon: 'scissors', action: () => void startDrawing() },
     { id: 'sticker', label: 'Add a sticker here', icon: 'shape', action: () => void addSticker(at) },
     { id: 's1', label: '', separator: true },
     {

@@ -7,15 +7,18 @@ import type { GLKit } from './glkit';
 import { mulberry32 } from '../util/random';
 import { BAKE_FS, CRUMPLE_BAKE_FS, FULLSCREEN_VS, PAPER2_BAKE_FS } from './shaders/finish';
 import { WEAR_BAKE_FS } from './shaders/imperfections';
+import { shadowMap } from './shadowMap';
 
 export interface PieceTextures {
   albedo: WebGLTexture;
   fields: WebGLTexture;
   glue: WebGLTexture | null;
-  /** RG8 mipmapped: R = coverage, G = lift (for soft shadows). Size (width + 2 covPad) x (height + 2 covPad). */
+  /** RG8 mipmapped: R = coverage, G = lift, carried outwards past the outline (for soft shadows: shadowMap.ts). Size (width + 2 covPad) x (height + 2 covPad). */
   cov: WebGLTexture;
   /** Empty border (texels) around the piece rect in `cov`. */
   covPad: number;
+  /** The largest lift (0..1) on the paper itself. */
+  liftTop: number;
   width: number;
   height: number;
   bytes: number;
@@ -94,8 +97,8 @@ export class PieceCache {
     return this.dummy;
   }
 
-  /** covPad: empty border (texels) added around the shadow coverage texture (fixed per piece version). */
-  get(p: BuiltPiece, covPad = 0): PieceTextures {
+  /** covPad: empty border (texels) added around the shadow coverage texture (fixed per piece version); bend: over how many texels its paper bends. */
+  get(p: BuiltPiece, covPad = 0, bend = 0): PieceTextures {
     let t = this.map.get(p.version);
     if (t) return t;
     const kit = this.kit;
@@ -118,21 +121,10 @@ export class PieceCache {
     const E = Math.max(0, Math.round(covPad));
     const cw = w + 2 * E;
     const ch = h + 2 * E;
-    const cov = new Uint8Array(cw * ch * 2);
-    const f = p.fields;
-    for (let y = 0; y < h; y++) {
-      let o = ((y + E) * cw + E) * 2;
-      let i = y * w * 4;
-      for (let x = 0; x < w; x++, o += 2, i += 4) {
-        const d = f[i] + 0.5;
-        cov[o] = d <= 0 ? 0 : d >= 1 ? 255 : (d * 255) | 0;
-        const l = f[i + 3];
-        cov[o + 1] = l <= 0 ? 0 : l >= 1 ? 255 : (l * 255) | 0;
-      }
-    }
+    const { data: cov, liftTop } = shadowMap(p.fields, w, h, E, bend);
     const covTex = kit.texture({ width: cw, height: ch, internalFormat: gl.RG8, format: gl.RG, type: gl.UNSIGNED_BYTE, data: cov });
     setMips(gl, covTex);
-    t = { albedo, fields, glue, cov: covTex, covPad: E, width: w, height: h, bytes: n * (4 + 8 + (glue ? 4 : 0)) + cw * ch * 2 };
+    t = { albedo, fields, glue, cov: covTex, covPad: E, liftTop, width: w, height: h, bytes: n * (4 + 8 + (glue ? 4 : 0)) + cw * ch * 2 };
     this.map.set(p.version, t);
     return t;
   }

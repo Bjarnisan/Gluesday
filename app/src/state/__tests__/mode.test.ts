@@ -39,7 +39,7 @@ describe('editing modes (DOC-079..092)', () => {
     setEditMode('dry-fit');
     nudge(a);
     expect(st().project.peels).toBeUndefined();
-    expect(cardMode(st().project, 'select', 'g')).toMatchObject({ id: 'dry-fit', text: 'Dry fit: pieces move freely' });
+    expect(cardMode(st().project, 'select', 'g')).toMatchObject({ id: 'dry-fit', text: 'Pieces move freely' });
   });
 
   it('Stuck down: moves leave marks', () => {
@@ -55,7 +55,7 @@ describe('editing modes (DOC-079..092)', () => {
     const steps = st().past.length;
     setEditMode('keeps');
     expect(st().past.length).toBe(steps + 1);
-    expect(st().past[st().past.length - 1].label).toBe('For keeps');
+    expect(st().past[st().past.length - 1].label).toBe('Moving a stuck piece is not allowed');
     let heard = 0;
     const off = onTug(() => heard++);
     const n = tugs();

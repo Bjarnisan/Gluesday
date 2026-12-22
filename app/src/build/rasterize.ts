@@ -18,6 +18,7 @@
 import type { BuiltPiece, CutResult, PieceSource, Ring } from './types';
 import type { GlueTypeId, PaperType, PieceLook, Vec2 } from '../model/types';
 import { getInkBleed, getPaperType } from '../model/papers';
+import { sheetAlbedo, sheetRelief } from '../papermill/maps';
 import { applyHomePrint, homePrintKind } from './homePrint';
 import { applyWatercolourPrint, inkBleedScale } from './watercolour';
 import { stampCornerLifts } from './cornerLift';
@@ -139,6 +140,7 @@ export function rasterizeFields(src: PieceSource, cut: CutResult, pxPerMm: numbe
   const glue = buildGlueMap(glueArgs);
   lap('glue');
   computeLift(fields, glue, w, h, ox, oy, mm, src.look, paper, src.seed, cut);
+  if (src.look.paper.sheet) sheetRelief(src.look.paper.sheet, fields, w, h, ox, oy, mm, src.paperSeed ?? src.seed);
   lap('lift');
   return { src, cut, paper, rect, fields, glue, pxPerMm };
 }
@@ -669,6 +671,8 @@ function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, o
   const look = src.look;
   const paperColor = look.paper.tint ?? paper.baseColor;
   const data = base ?? drawFillBase(src, paper, w, h, ox, oy);
+  // handmade paper: a coloured fill becomes the sheet itself; a picture or print lies on it
+  if (look.paper.sheet && pxPerMm) sheetAlbedo(look.paper.sheet, data, w, h, ox, oy, pxPerMm, src.paperSeed ?? src.seed, src.fill.kind === 'color');
   if (pxPerMm && typeof OffscreenCanvas !== 'undefined') {
     if (!paintOnWatercolour(src, paper, data, w, h, ox, oy, pxPerMm)) printAtHome(src, paper, data, w, h, ox, oy, pxPerMm);
     // drawn over the print or the painting, so not in drawFillBase either: the painter would repaint the strokes

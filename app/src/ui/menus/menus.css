@@ -556,13 +556,19 @@ html[data-theme='midnight'] .pk-unsaved {
   }
 }
 /* (the status bar has no zoom group: zoom lives in the viewport's view controls) */
-/* the mode label: Dry fit (outlined, empty: nothing is stuck) / Stuck down (filled paper) / Gluing (a loud sticker while a glue tool is in hand) */
+/* what is stuck: nothing (outlined, empty) / all or some (filled paper) / Gluing (a loud sticker while a glue tool is in hand) */
 .pk-status-mode {
   white-space: nowrap; padding: 1px 9px 2px; font-size: 15px; color: var(--ui-ink);
   border: 1.5px dashed var(--ui-ink-soft); background: transparent; cursor: help;
 }
 .pk-status-mode.pk-mode-stuck, .pk-status-mode.pk-mode-mixed { border: 0; background: var(--ui-chip); color: var(--ui-chip-ink); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
 .pk-status-mode.pk-mode-keeps { border: 0; background: var(--ui-chip); color: var(--ui-chip-ink); font-weight: 700; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.4); }
+/* "Moving a stuck piece:" and its answers (ModeSwitch.tsx): never cut off, never wrapped */
+.pk-move-q { position: relative; display: inline-flex; flex: none; align-items: center; gap: 6px; white-space: nowrap; }
+.pk-statusbar .pk-move-label { padding: 1px 6px 2px; background: var(--ui-chip); color: var(--ui-chip-ink); box-shadow: 0 1px 1px rgba(0, 0, 0, 0.3); }
+.pk-move-now { font: inherit; font-size: 13px; padding: 2px 8px; border: 1.5px solid var(--ui-ink-soft); background: var(--ui-chip); color: var(--ui-chip-ink); cursor: pointer; white-space: nowrap; }
+.pk-move-now:focus-visible { outline: 2px dashed var(--ui-focus); outline-offset: 2px; }
+.pk-move-pop { position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 40; filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.45)); }
 .pk-mode-switch { display: inline-flex; gap: 2px; }
 .pk-mode-opt { font: inherit; font-size: 13px; padding: 1px 7px; border: 1.5px dashed var(--ui-ink-soft); background: transparent; color: var(--ui-ink); cursor: pointer; }
 .pk-mode-opt.on { border-style: solid; background: var(--ui-chip); color: var(--ui-chip-ink); }

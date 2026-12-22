@@ -2,10 +2,17 @@
  * CSS backgrounds that hint at each paper / glue / tape material in choice chips.
  * OWNER: panels/viewport agent.
  */
-import type { GlueTypeId, PaperTypeId } from '../../model/types';
+import type { GlueTypeId, HandSheet, PaperTypeId } from '../../model/types';
 import { getPaperType } from '../../model/papers';
 
 const dots = (ink: string, size = 4) => `radial-gradient(circle, ${ink} 28%, transparent 32%) 0 0 / ${size}px ${size}px`;
+
+/** A sheet of handmade paper: its pulp with its own bits in it. */
+export function sheetSwatch(s: HandSheet): string {
+  const at = [[30, 35], [68, 62], [55, 20], [22, 74]];
+  const bits = at.map(([x, y], i) => `radial-gradient(circle at ${x}% ${y}%, ${s.flecks[i % Math.max(1, s.flecks.length)]?.c ?? s.ground} 0 2px, transparent 3px)`);
+  return [...bits, s.ground].join(', ');
+}
 
 export function paperSwatch(id: PaperTypeId): string {
   const base = getPaperType(id).baseColor;

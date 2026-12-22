@@ -8,6 +8,7 @@
  *    shader programs (Renderer.warmUp, non-blocking), `building` = layers waiting for a build.
  *    While warming no frames are rendered (a render would force a blocking compile).
  */
+import { cardSheetImage } from '../papermill/maps';
 import type { GlueLayer, Layer, Project, TapeLayer } from '../model/types';
 import type { BuiltLayer } from '../build/types';
 import { LayerBuilder, isBuiltLayer, isPieceLayer } from '../build/builder';
@@ -164,9 +165,10 @@ export class Engine {
    * `viewport: false` = an offscreen engine (the History hover preview): it never draws viewport frames (requestRender is a
    * no-op), only exportPng(). The live engine is `new Engine()` and behaves exactly as before.
    */
-  constructor(private readonly opts: { viewport?: boolean } = {}) {
+  constructor(private readonly opts: { viewport?: boolean; aside?: boolean } = {}) {
     // peel marks take the shape of the piece that was lifted: its cut outline, in the piece's own axes (model/peelMarks.ts)
-    if (opts.viewport !== false)
+    // (`aside`: a second view of a copy of the card, e.g. the pop-up's picture; the card on screen keeps its own hooks)
+    if (opts.viewport !== false && !opts.aside)
       setPieceOutlineSource((layer, dpi) => {
         const built = this.builder.latest(layer.id);
         if (!built) return null;
@@ -586,7 +588,7 @@ export class Engine {
     return Promise.all(projects.map(async (p) => {
       const input = this.renderInput(this.renderOn ? p : workingView(p));
       const id = p.background.imageAssetId;
-      return { ...input, backgroundImage: id ? await getAssetBitmap(id).catch(() => null) : null };
+      return { ...input, backgroundImage: id ? await getAssetBitmap(id).catch(() => null) : cardSheetImage(p) };
     }));
   }
 
@@ -678,7 +680,7 @@ export class Engine {
       layers.push({ layer, built, baseHeightMm: base, elevationMm, layerMatrix: m });
     }
     const bgImage = project.background.imageAssetId && this.bgImage?.id === project.background.imageAssetId ? this.bgImage.bmp : null;
-    return { project, style, layers, backgroundImage: bgImage };
+    return { project, style, layers, backgroundImage: bgImage ?? cardSheetImage(project) };
   }
 
   private footprints(built: BuiltLayer, m: Mat3): Footprint[] {
@@ -961,7 +963,7 @@ export class Engine {
    * and saved-file thumbnails: a toggle never changes exported pixels).
    * Straight down, unless the caller asks for the `tilted` picture and the mode can make one (same size either way).
    */
-  async exportPng(scale = 1, quality: ExportQuality = 'final', as?: Project, tilted?: OrbitShot | null): Promise<Blob> {
+  async exportPng(scale = 1, quality: ExportQuality = 'final', as?: Project, tilted?: OrbitShot | null, edit?: (input: RenderInput) => RenderInput): Promise<Blob> {
     // (again while the renderer changes under us: the file must come from the one the user sees now, with its programs ready)
     for (let tries = 0; tries < 20; tries++) {
       await this.modeSettled();
@@ -975,7 +977,9 @@ export class Engine {
     // (`as`: the throw-away copy of the card that the Export dialog renders for a choice, export/choices.ts)
     const project = as ?? this.project;
     const want = exportSize(project, scale);
-    let input = this.renderInput(project);
+    // (edit: the time view leaves single pieces out of the picture, src/timemachine/maps.ts)
+    const made = (): RenderInput => (edit ? edit(this.renderInput(project)) : this.renderInput(project));
+    let input = made();
     const draw = async () => {
       const r = this.renderer!;
       r.missedFullPiece = false;
@@ -994,7 +998,7 @@ export class Engine {
     for (let tries = 0; r.missedFullPiece && tries < 3; tries++) {
       while (this.renderer === r && r.pieceWait?.()) await new Promise((res) => setTimeout(res, 100));
       if (!this.renderer || !this.project) throw new Error('engine not attached');
-      input = this.renderInput(project);
+      input = made();
       ({ r, px } = await draw());
     }
     if (!tilted && (px.width !== want.w || px.height !== want.h)) console.warn(`export: ${px.width}x${px.height} px, outputSize says ${want.w}x${want.h}`);

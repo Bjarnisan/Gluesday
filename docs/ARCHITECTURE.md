@@ -229,6 +229,7 @@ brief lists; many files name their owning role in an `OWNER:` note.
 | Glue and tape | `app/src/glue/**` |
 | Render modes, 3D paper | `app/src/engine/renderModes.ts`, `app/src/three/**` (section 7.0) |
 | Save or send, film, quick card | `app/src/export/**`, `app/src/film/**`, `app/src/quick/**` (section 7.1) |
+| Your card in fifty years (a view only) | `app/src/timemachine/**`, `ui/dialogs/YearsDialog.tsx` (`docs/TIME_VIEW.md`) |
 | Cards that open | `app/src/model/pages.ts`, `app/src/ui/pages/**` (section 4) |
 | Handwriting and drawing | `app/src/fonts/handwriting/**`, `app/src/build/{drawing,drawn,written,ink*}.ts`, `build/marks/**` (section 4) |
 | Craft box, glitter, stickers | `app/src/craftbox/**`, `app/src/glitter/**`, `app/src/model/sticker*.ts`, `app/src/sticker/**` (section 4) |
@@ -346,6 +347,18 @@ constant, `MAX_GROUP_DEPTH` in `model/groups.ts`; the model, the heal and the fu
 - **Guard.** `build/__tests__/drawing.test.ts`, `inkMix.test.ts`, `build/marks/__tests__/hand.test.ts`,
   `fonts/handwriting/__tests__/write.test.ts`.
 
+### A drawing into paper
+
+- **What.** A photo or scan of a drawing becomes ordinary `polygon` shape layers on the person's own card (`app/src/drawing/`,
+  window `ui/dialogs/DrawingDialog.tsx`; File menu, right-click menu, the note on an empty card). Coloured areas are
+  pieces, lines are strips, a black or pencil outline stays a strip on top of the colour inside it.
+- **How.** In a worker (`drawing.worker.ts`, cancel = terminate), pure: `sheet.ts` finds the sheet and flattens a
+  crooked shot; `ink.ts` divides out uneven light, removes ruled lines and sorts pixels by pen; `vectorize.ts` makes
+  outlines; `toPieces.ts` makes the layers. No AI, no network, and the photo is not stored in the card.
+- **Skill.** Cut and glue come from the card like any piece; landing error is `place.piece` (halved, capped).
+- **Refusals.** A nearly empty page and a picture that is mostly not bare paper get a plain message.
+- **Guard.** `drawing/__tests__/vectorize.test.ts` (pictures made by the program; no real drawing has been read yet).
+
 ### Craft box
 
 - **What.** Things glued on that are not paper: cotton wool, buttons, googly eyes, yarn (`craftbox/model.ts`,
@@ -366,6 +379,13 @@ constant, `MAX_GROUP_DEPTH` in `model/groups.ts`; the model, the heal and the fu
   skill (`model/sticker.ts`, `stickerContour.ts`, `build/stickerSource.ts`; `ui/panels/StickerSection.tsx`; design
   `docs/STICKERS_DESIGN.md`). **Guard:** `model/__tests__/sticker.test.ts`, `stickerContour.test.ts`,
   `build/__tests__/stickerSource.test.ts`. The laying slip is not switched on (section 13).
+
+### The paper cat
+
+- **What.** A cut-paper cat that visits the desk (`app/src/cat/`). Only the door loads with the app (`choice.ts`, `door.ts`, `install.ts`: one sleeping timeout and passive listeners). `visit.ts` is imported 90 s before a visit is due; the pieces are then cut one at a time in idle moments by an offscreen engine (`sprites.ts`), once per skill level.
+- **Keep.** The cat is a canvas of its own over the desk view, never part of the card or an export. It sits only on bare desk (`seat.ts`) and walks under the card and the controls. Its canvas takes no pointer input: only a click squarely on the cat, with Select or Pan, is its own. Its two choices live on the computer (`localStorage`), not in the card. Paw prints (off by default) become one undoable layer (`prints.ts`).
+- **Walk.** `gait.ts`: four beats (left hind, left front, right hind, right front), driven by distance walked, never by the clock, so a planted paw cannot slide (`gait.test.ts`). `rig.ts` bends two- and three-part legs to reach the paws; sitting down, getting up and turning round are fixed frames (`visit.ts`).
+- **Guard.** `cat/__tests__/`, `app/tests/ui/cat.mjs` (needs the dev server).
 
 ### Glue, wet and dried
 
@@ -461,6 +481,11 @@ layer). A worker that fails to start, crashes or cannot read a message makes its
 
 ---
 
+### Handmade paper (`app/src/papermill`)
+
+"New paper" on the desk turns the scraps into a sheet. `Project.sheets` (`{v:1, list}`) keeps only each sheet's recipe (seed, skill, pulp colour, bit colours, place on the desk); `maps.ts` makes colour and height (200 mm square, 8 px/mm) from it, the same every time. A piece uses a sheet through `look.paper {type:'handmade', sheetId}`; `resolveLook` attaches the recipe, and `build/rasterize.ts` lays colour and lumps on the piece, in the piece workers too. A card of a sheet gets its picture from `cardSheetImage` as the background image of the render. `warm.worker.ts` draws the maps ahead, so laying a sheet on the card does not stall. `handmade` is deliberately not in `PAPER_TYPES`: it exists only as a sheet the user made.
+
+---
 ## 7. Rendering
 
 ### 7.0 Render modes
@@ -604,6 +629,14 @@ supplies its own back and inside, else the inside right takes a typed message); 
 cut-out kit from the built pieces' printed colour and cut outlines. A copy whose pieces the editor has not cut (another
 page) is rendered by a second engine (`engineFor.ts`). Printing (File > Print, Ctrl+P) opens the same dialog on "Print at
 home"; `ui/menus/printCard.ts` sends the pages to the browser, and `printCard(project)` prints a card with no dialog.
+
+**Envelope** (`app/src/envelope/`, under "Send to someone"): one self-contained web page the receiver tears open. `art.ts`
+(app side, loaded on use) makes the envelope from real cards of its own (paper, tape, handwriting at the card's skill)
+and the card's finished pictures; `page.ts` puts them into the HTML with a Content-Security-Policy that allows only the
+page's own script and style by hash; `player/` is what runs in the receiver's browser (its own small WebGL2 renderer and
+the tear). `app/envelopePlugin.ts` bundles `player/` into the `virtual:envelope-player` module (text and hashes), so the
+player must import nothing that does not belong in the file. The file may hold pictures only: never project data, file
+names or typed text (the name on the envelope is part of its picture).
 
 ### 7.4 Render programs, rules and the compile budget
 
