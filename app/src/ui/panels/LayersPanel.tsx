@@ -527,7 +527,7 @@ export function LayersPanel() {
         <p className="lp-empty">No pieces yet. Cut something out!</p>
       ) : (
         <>
-          <LevelScope id="layers:tree" title="Layers" level="simple" chip="none">
+          <LevelScope id="layers:tree" title="Layers" level="simple" chip="none" rows>
             <div
               className={`lp-list lp-tree ${hasGroups ? 'has-groups' : ''}`}
               ref={listRef}
