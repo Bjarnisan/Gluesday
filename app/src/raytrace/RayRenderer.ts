@@ -293,7 +293,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     this.held = { sheets: scene, films, pxPerMm: Math.max(pxPerMm, old?.pxPerMm ?? 0) };
     if (kept) t.setView(view, w, h, j.camera);
     else {
-      const rt = fromScene3D(scene, { view, films, seed: hashSeed(j.input.project.id, 'raytrace'), tape: new Map(j.input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), wet: new Set(j.input.layers.flatMap(({ layer: l }) => (l.kind === 'glue' && l.wet ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null), ground: this.groundOf(j.input) });
+      const rt = fromScene3D(scene, { view, films, seed: hashSeed(j.input.project.id, 'raytrace'), tape: new Map(j.input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null), ground: this.groundOf(j.input) });
       const t3 = performance.now();
       if (sameSheets && rt.materials.length === t.materialCount) {
         t.setLook(rt);

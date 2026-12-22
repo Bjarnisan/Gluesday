@@ -20,8 +20,6 @@ export interface AdapterOptions {
   seed: number;
   /** Which tape a tape layer is (the scene does not say). */
   tape?: ReadonlyMap<string, string>;
-  /** Glue layers that are still wet (the scene does not say): white glue is then milk-white, and dries clear. */
-  wet?: ReadonlySet<string>;
   /** The painted tape, glue and glitter by sheet id (films.ts). Without it tape is a plain strip, glue and glitter are left out. */
   films?: ReadonlyMap<string, RtFilm>;
 }
@@ -68,8 +66,9 @@ const CLEAR: Partial<Record<GlueMesh['look'], RtMaterial['body']>> = {
   pva: { absorb: [0.01, 0.03, 0.09], veil: [0, 0.02], flank: 0.36 },
 };
 
-const WET: RtMaterial['body'] = { absorb: [0, 0, 0], veil: [0.6, 0.4], flank: 0 };
-const WET_COLOR: V3 = [0.94, 0.94, 0.92];
+/** Glitter glue still wet: this much of what is seen is milk (three/render/solidLook.ts glitterLook). */
+const MILK: V3 = [0.847, 0.847, 0.818];
+const MILK_SHARE = 0.4;
 
 /** Meshes are converted once per Mesh3D object (scene3d keeps the object while the sheet does not change). */
 const meshes = new WeakMap<object, RtMesh[]>();
@@ -184,10 +183,11 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
   addInks(Infinity);
   for (const s of sc.solids) {
     const glue = isGlueMesh(s.mesh) ? s.mesh : null;
-    const wet = glue?.look === 'pva' && !!s.layerId && !!o.wet?.has(s.layerId);
-    const body = wet ? WET : glue ? CLEAR[glue.look] : undefined;
-    const flakes = glue?.look === 'glitter' ? { flakeMm: 0.2, metal: 0.6 } : {};
-    materials.push({ ...flakes, body, opacity: (body ? 1 : s.opacity) * (glue?.opacity ?? 1), color: wet ? WET_COLOR : v3(s.color), transmit: 0, thicknessMm: 0.3, roughness: glue ? s.roughness ** 2 : Math.max(0.05, s.roughness), f0: ((s.ior - 1) / (s.ior + 1)) ** 2, tooth: 0 });
+    const body = glue ? CLEAR[glue.look] : undefined; // (white glue still wet, 'milk', is no clear body: an opaque white thing)
+    const inMilk = glue?.look === 'glitter' && !!glue.wet;
+    const flakes = glue?.look === 'glitter' ? { flakeMm: 0.2, metal: inMilk ? 0.25 : 0.6 } : {};
+    const own = v3(s.color), color: V3 = inMilk ? (own.map((c, i) => c + (MILK[i] - c) * MILK_SHARE) as V3) : own;
+    materials.push({ ...flakes, body, opacity: (body ? 1 : s.opacity) * (glue?.opacity ?? 1), color, transmit: 0, thicknessMm: 0.3, roughness: glue ? s.roughness ** 2 : Math.max(0.05, s.roughness), f0: ((s.ior - 1) / (s.ior + 1)) ** 2, tooth: 0 });
     out.push({ positions: down(s.mesh.position), normals: down(s.mesh.normal), uvs: glue ? Float32Array.from({ length: (glue.glue.length / 4) * 2 }, (_, i) => (i & 1 ? 0 : glue.glue[i * 2])) : undefined, indices: s.mesh.index, material: materials.length - 1 });
   }
 
