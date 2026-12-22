@@ -73,6 +73,9 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   // watercolour: the painter's tables have one entry per ladder level (watercolourPaint.ts bySkill)
   'build/rasterize.ts': /skill: src\.look\.cut\.skill,/,
   // delete motion: OutcomeInput.skill is the ladder value (tugRisk takes the ladder; care = the ladder less the mood)
+  // a sticker's slip as it is laid: its table has one entry per ladder level (sticker/laySlip.ts)
+  'ui/menus/actions.ts': /laidTransform\(l\.transform, l\.id, look\.cut\.skill,/,
+  'state/pieceDefaults.ts': /laidTransform\(.*effectiveLookOf\(project, l\)\.cut\.skill, project\.canvas\.dpi\)/,
   // the craft box: the ladder value sets how neatly a thing is glued and sewn (craftbox/model craftSkill)
   'craftbox/model.ts': /return layer\.look\.cut\?\.skill \?\?/,
   'fx/director.ts': /skill:\s*look\.cut\.skill\s*,/,

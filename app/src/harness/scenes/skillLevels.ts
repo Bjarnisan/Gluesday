@@ -10,6 +10,7 @@ import { tapeLaid } from '../../glue/tapeSkill';
 import { createImageLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer } from '../../model/factory';
 import { SKILL_LADDER } from '../../model/skill';
 import type { GlueTypeId, Layer, Project } from '../../model/types';
+import { laidTransform } from '../../sticker/laySlip';
 import { treePhoto } from '../testImages';
 
 async function levelCard(params: URLSearchParams, skill: number): Promise<Project> {
@@ -39,7 +40,9 @@ async function levelCard(params: URLSearchParams, skill: number): Promise<Projec
   cut('rect', '#1d4e89', 0.5, 0.42, 96, 62).look = { cut: { tool: 'knife' }, glue: { type: 'pva' } };
   add(createImageLayer(p, { sourceAssetId: tree.image.id, maskAssetId: tree.mask.id, crop: { x: 0, y: 0, w: 900, h: 900 }, fitFraction: 0.44 }), 0.36, 0.4);
   cut('star', '#e07b00', 0.72, 0.31, 24, 24);
-  cut('heart', '#c8102e', 0.7, 0.5, 22, 22).sticker = { outlineMm: 1.5, backing: 'white', gloss: 0.8 };
+  const heart = cut('heart', '#c8102e', 0.7, 0.5, 22, 22);
+  heart.sticker = { outlineMm: 1.5, backing: 'white', gloss: 0.8 };
+  heart.transform = laidTransform(heart.transform, heart.id, skill, p.canvas.dpi);
   Object.assign(add(createTapeLayer(p, 0, 0), 0.5, 0.1), { tape: 'masking', color: '#e6d9b3', lengthMm: 60, laid: tapeLaid(skill) });
   const words = add(createTextLayer(p, params.get('text') ?? 'HAPPY\nBIRTHDAY'), 0.5, 0.8);
   const font = params.get('font');

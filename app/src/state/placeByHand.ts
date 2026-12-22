@@ -8,7 +8,7 @@ import { effectiveDefault } from './pieceDefaults';
  * A new piece does not land quite where, or quite as straight as, it was meant: about 1 mm and 2 degrees at Weekend
  * crafter, 3 mm and 8 degrees at Daycare, exact at God-like (skill model task 'place.piece'). Call it ONCE, on a piece
  * the person has just made and before it is added to the card; the offset is plain x, y and rotation, so it can be
- * straightened by hand. Never for moves, imports, templates, paste or stickers (those have their own slip).
+ * straightened by hand. Never for moves, imports, templates, paste or stickers (those have their own slip: sticker/laySlip.ts).
  */
 export function placeByHand<T extends Layer>(layer: T, project: Project): T {
   const skill = layer.look?.cut?.skill ?? effectiveDefault(project, 'skill');
