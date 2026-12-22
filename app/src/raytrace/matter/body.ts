@@ -54,8 +54,14 @@ fn foilSlope(m: Mat, p: vec2f, px: f32) -> vec2f {
   let k = foilPatch((q + wander) / ${FOIL_PATCH_MM.toFixed(1)}); let fM = mat2x2f(k.x, k.y, -k.y, k.x);
   let at = fM * q + k.zw * m.incl.w * 4.0;
   let bent = q + 0.55 * vec2f(vnoise(q * 0.5 + 31.0), vnoise(q * 0.5 + 87.0)) + 0.12 * vec2f(vnoise(q * 1.9 + 5.0), vnoise(q * 1.9 + 63.0));
-  let c = (0.62 * pSlope(pTap(at, m.incl.w, 4, max(px, FOIL_ROUND))) * fM + 1.35 * creases(bent / vec2f(8.5, 6.0), 3.0) + 1.0 * (creases(MAT_TURN * bent / 3.1, 57.0) * MAT_TURN) + 0.5 * creases(bent / 1.3, 91.0) * smoothstep(0.35, 0.75, vnoise(q * 0.16 + 13.0))) * m.relief.w;
-  let e = 0.05; let h = bows(q); return c + vec2f(bows(q + vec2f(e, 0.0)) - h, bows(q + vec2f(0.0, e)) - h) / e;
+  var c = 0.62 * pSlope(pTap(at, m.incl.w, 4, max(px, FOIL_ROUND))) * fM;
+  // (loops, not calls side by side: the driver copies what is called into every place that calls)
+  for (var i = 0; i < 3; i++) {
+    let f = creases(select(select(bent / 1.3, MAT_TURN * bent / 3.1, i == 1), bent / vec2f(8.5, 6.0), i == 0), select(select(91.0, 57.0, i == 1), 3.0, i == 0));
+    c += select(select(0.5 * smoothstep(0.35, 0.75, vnoise(q * 0.16 + 13.0)) * f, f * MAT_TURN, i == 1), 1.35 * f, i == 0);
+  }
+  let e = 0.05; var h = vec3f(0.0); for (var i = 0; i < 3; i++) { h[i] = bows(q + vec2f(select(0.0, e, i == 1), select(0.0, e, i == 2))); }
+  return c * m.relief.w + (h.yz - h.x) / e;
 }
 const FOIL_ROUND = 0.6;    // mm: how round the large turns are
 const FOIL_ROUGH = 0.11;   // GGX alpha of rolled aluminium: a soft edge to what it mirrors
@@ -180,21 +186,18 @@ fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f3
   if (side == 2 && m.transmit < 0.01) { e.w = vec3f(0.0); return e; }
   var uv1 = uv;
   if (far > 0.012) {
-    let h = solidBelow(p + off + ng * 0.02, -ng, 0.09);
-    if (h.tri != NONE && (tris[h.tri].mat & MAT_IX) == ix) {
-      let T = tris[h.tri]; let A = attrs[h.tri]; let w0 = 1.0 - h.u - h.v;
-      e.p = T.v0 + T.e1 * h.u + T.e2 * h.v; e.n = normalize(A.n0 * w0 + A.n1 * h.u + A.n2 * h.v); e.ng = normalize(cross(T.e1, T.e2));
-      uv1 = vec2f(A.u0, A.v0) * w0 + vec2f(A.u1, A.v1) * h.u + vec2f(A.u2, A.v2) * h.v;
-    } else {
-      // over the edge: it left through the cut (or, going in at the cut, through a face)
-      let out = off / far; let deep = m.thickness * walkRand();
-      let k = solidBelow(p + off - ng * deep, -out, far);
-      if (k.tri != NONE) {
-        let T = tris[k.tri]; let A = attrs[k.tri]; let w0 = 1.0 - k.u - k.v;
-        e.p = T.v0 + T.e1 * k.u + T.e2 * k.v; e.n = normalize(A.n0 * w0 + A.n1 * k.u + A.n2 * k.v); e.ng = normalize(cross(T.e1, T.e2)); e.mat = T.mat & MAT_IX; e.h = 1.0;
-        return e;
+    // (one place that searches, gone through twice: see the loop over the films in shaders.ts)
+    var from_ = p + off + ng * 0.02; var to_ = -ng; var reach = 0.09;
+    for (var cut = 0; cut < 2; cut++) {
+      let h = solidBelow(from_, to_, reach);
+      if (h.tri != NONE && (cut == 1 || (tris[h.tri].mat & MAT_IX) == ix)) {
+        let T = tris[h.tri]; let A = attrs[h.tri]; let w0 = 1.0 - h.u - h.v;
+        e.p = T.v0 + T.e1 * h.u + T.e2 * h.v; e.n = normalize(A.n0 * w0 + A.n1 * h.u + A.n2 * h.v); e.ng = normalize(cross(T.e1, T.e2));
+        if (cut == 1) { e.mat = T.mat & MAT_IX; e.h = 1.0; return e; }
+        uv1 = vec2f(A.u0, A.v0) * w0 + vec2f(A.u1, A.v1) * h.u + vec2f(A.u2, A.v2) * h.v; break;
       }
-      if (side == 1) { e.p = p; }
+      // over the edge: it left through the cut (or, going in at the cut, through a face)
+      if (cut == 0) { from_ = p + off - ng * (m.thickness * walkRand()); to_ = -(off / far); reach = far; }
     }
   }
   if (side == 2) {
@@ -241,13 +244,13 @@ export const BODY_STEP = /* wgsl */ `
         if (over.on == 1u) { s.m = 0.0; s.k = 0.0; s.F0 = vec3f(0.0); s.pS = 0.0; }
         thr *= (1.0 - over.milk) * exp(-over.eat * over.deep * 1.6); up = over.p;
       }
-      if (paint.x < 0.0 && skinHit == 0u && m.paper > 0.5 && m.metal > 0.5 && m.extra.x == 0.0 && abs(ng.z) > 0.5) {
+/*?foil*/      if (paint.x < 0.0 && skinHit == 0u && m.paper > 0.5 && m.metal > 0.5 && m.extra.x == 0.0 && abs(ng.z) > 0.5) {
         let px = select(P.view.z, 2.0 * length(P.camRight) * h.t, P.tilted > 0.5) / f32(P.size.x);
         let bent = normalize(nOut - vec3f(foilSlope(m, p.xy, px) * sign(ng.z), 0.0));
         if (dot(bent, wo) > 0.02) { s.n = bent; s.nd = bent; if (b == 0u) { sN += vec4f(bent - ns, 0.0); } }
         s.a = FOIL_ROUGH; s.w = sharpness(s.a); s.F0 = 0.04 + 0.92 * (s.F0 - 0.012) / 0.988;   // (under a clear lacquer, which mirrors white)
       }
-      if (paint.x < 0.0 && skinHit == 0u && m.paper > 0.5 && m.extra.x > 0.0 && abs(ng.z) > 0.5) {
+/*!*//*?chips*/      if (paint.x < 0.0 && skinHit == 0u && m.paper > 0.5 && m.extra.x > 0.0 && abs(ng.z) > 0.5) {
         // glitter card: chips all over, in dyed glue
         let k = chipAt(p.xy, m.extra.x * 1.25, m.fleck.w, 3, 0.95, 0.42, NONE, vec2f(0.0), mat2x2f(0.0, 0.0, 0.0, 0.0));
         var dye = m.color; if (m.layer >= 0) { dye *= textureSampleLevel(atlas, samp, m.uv.xy + uv * m.uv.zw, m.layer, 0.0).rgb; }
@@ -259,7 +262,7 @@ export const BODY_STEP = /* wgsl */ `
         } else { s.m = 0.0; s.F0 = vec3f(0.0); s.pS = 0.0; s.R = 0.25 * dye; s.n = nOut; s.nd = nOut; }
         if (b == 0u) { sN += vec4f(s.n - ns, 0.0); sA += vec4f(thr * (s.F0 + s.R - col), 0.0); }
       }
-      if (paint.x < 0.0 && matter[ix].kind == 1.0 && (P.flags & F_WHITE) == 0u) {
+/*!*/      if (paint.x < 0.0 && matter[ix].kind == 1.0 && (P.flags & F_WHITE) == 0u) {
         let M = matter[ix]; fibres = M;
         uvMm = mat2x2f(0.0, 0.0, 0.0, 0.0);
         if (m.sheet.w > 0.5 && abs(ng.z) > 0.5) { uvMm = uvPerMm(h.tri); }
@@ -290,7 +293,7 @@ export const BODY_STEP = /* wgsl */ `
             e = bodyWalk(m, ix, last.p, last.uv, nOut, ng, pxMm); thr *= e.w;
             if (over.on == 0u || e.back || e.mat != ix || max(thr.x, max(thr.y, thr.z)) < 1e-4) { break; }
             last.p = e.p; last.uv = e.uv;
-            if (leaveClear(e, ix, &thr, &last)) { break; }
+            /*?clear*/if (leaveClear(e, ix, &thr, &last)) { break; }/*!*/
           }
           if (max(thr.x, max(thr.y, thr.z)) < 1e-4) { break; }
           p = e.p; ng = e.ng; fibreH = e.h; fibres = matter[e.mat];

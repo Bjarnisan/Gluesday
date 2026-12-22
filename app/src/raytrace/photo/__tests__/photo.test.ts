@@ -9,6 +9,7 @@ import { aim, ANGLES } from '../camera';
 import { aboutTime, guessMs, pictureSize } from '../job';
 import { aliasTable, FALL_OFF, fallOff, flatOf, glow, keptWarmth, lowered, makeSky, placeLamps, ROOM_SHARE, SHAPE, SKY_CELLS, skyFlat } from '../light';
 import { footprint } from '../table';
+import { PHOTO_PRESENT_WGSL } from '../wgsl';
 
 const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 /** Where a point shows in the picture: -1..1 across and down. */
@@ -117,6 +118,10 @@ describe('the room as a light', () => {
 });
 
 describe('the rest', () => {
+  it('a photo has the traces of a phone, only the card has none', () => {
+    expect(ANGLES.filter((a) => a.clean).map((a) => a.id)).toEqual(['card']);
+    expect(PHOTO_PRESENT_WGSL).toContain('V0.sensor > 0.0');
+  });
   it('nothing of a photo is in the shader of the live picture', () => {
     const live = traceWgsl('live'), photo = traceWgsl('photo');
     for (const word of ['skyTab', 'glow(', 'P.lens', 'sN.w']) {

@@ -280,7 +280,7 @@ with the processor almost fully taken by other programs; they have not been repe
 ## Taking a photo (`raytrace/photo/`)
 
 **View > Take a photo…**, or the button under *Send to someone*, *Post online* and *Just the picture* in Save or send. It is a second quality of the same tracer:
-`traceWgsl('photo')`. What only a photo needs is not in the live shader at all, and none of it is loaded before the window opens.
+`traceWgsl('photo')`. What only a photo needs is not in the live shader at all, and none of it is loaded before the window opens or the pointer rests on its menu row.
 
 - **Light** (`light.ts`). The lamps of the Light tab keep their side, colour and strength, and become things in a room: a window with
   panes, a round shade, a flame. A lamp set very high comes down a little, a window much more: it shines along the table at about
@@ -304,10 +304,19 @@ with the processor almost fully taken by other programs; they have not been repe
   (`sketch.ts`). The search tree, the fibre mats and the paper's textures are made by workers (`heavy.ts`, same bytes as on the page; the
   page does it itself where no worker starts). Sheets are built in steps (`buildSteps`, `fromScene3DSteps`), films and textures go one by
   one, with a pause every 40 ms (`breathe`). The shader compiles meanwhile; the first time ever that is most of the wait, later the browser
-  has it. A search for a hit is copied into every place of the shader that calls `traceRay`: do not add one lightly.
+  has it. A search for a hit is copied into every place of the shader that calls `traceRay`: do not add one lightly. The same goes for any
+  function called several times side by side; a loop with one call builds faster and gives the same picture.
+- **The shader holds only what the card needs** (`needs.ts`). Glue and tape, crepe, drawing, glitter, foil, glossy coats, printed dots and dull
+  glue bodies each stand between marks in the shader's text and are left out if nothing on the card is made of them. Pictures stay the same,
+  dot for dot. With all of them the driver took 26 s on a busy computer, with none 9. `needsOfCard` guesses from the project, so that the
+  driver starts at once (`ready.ts`); `needsOf` looks at the finished materials, and if the guess was short the shader is built once more.
+  A new kind of matter with a lot of code of its own gets a mark and a line in both.
+- **The phone** (`PHOTO_PRESENT_WGSL`). A little grain, 1 to 1.5 steps of 255 where it is dark and next to none on white, as measured in photos
+  of paper on tables; and the trace of an outline that a phone's sharpening leaves. No blur. The seed is the card's. Not on small pictures
+  (made smaller, a photo loses its grain) and not on *Only the card*.
 - The small pictures of all angles share one scene; only the camera moves.
 - The same card gives the same bytes: samples are summed in fixed batches.
-- Checks: `photo.test.ts`, `heavy.test.ts`, `scripts/photo-ui.mjs` (the whole way as a first-time user), `scripts/raytrace-photo.mjs` (one picture).
+- Checks: `photo.test.ts`, `needs.test.ts`, `heavy.test.ts`, `scripts/photo-ui.mjs` (the whole way as a first-time user), `scripts/raytrace-photo.mjs` (one picture).
 
 Not done yet: adaptive sampling, an own closer look for mat, felt, linen and kraft, a hidden-tab measurement, remembering the angle in the card.
 ### Photo quality: paper as a body
@@ -327,7 +336,7 @@ Only in photo quality (`RayTracer.create('photo')`); the live shader has nothing
 What the eye decided, against real photos: how flat each paper is pressed, how uneven the dye is, and the shine of a fibre. The last is
 0.015 to 0.019, not the 0.04 of cellulose: with 0.04 every deep colour got a grey haze that photos of dyed card do not have.
 
-Getting ready takes 10 to 18 s the first time (compiling the shader is most of it, the fibre mats about 4 s). A sample costs about 1.5 to 3
+Getting ready takes 9 to 14 s the first time (compiling the shader is most of it, the fibre mats about 4 s). A sample costs about 1.5 to 3
 times a live one.
 
 **Glue and tape** (`clear.ts`, words `glue-dry`, `glue-wet`, `glue-hot`, `tape-clear`, `tape-masking`, `tape-washi`):
