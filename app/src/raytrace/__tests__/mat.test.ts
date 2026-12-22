@@ -69,6 +69,6 @@ describe('a photo of a card on the mat', () => {
     p.background.surface = 'cutting-mat';
     expect(tablePrograms(p).map(([n]) => n)).toEqual(['raytrace-photo-wood', 'raytrace-photo-mat']);
     p.background.surface = 'felt';
-    expect(tablePrograms(p).map(([n]) => n)).toEqual(['raytrace-photo-other']);
+    expect(tablePrograms(p).map(([n]) => n)).toEqual(['raytrace-photo-felt']);
   });
 });
