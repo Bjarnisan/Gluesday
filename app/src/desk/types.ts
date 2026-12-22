@@ -8,6 +8,7 @@
  *
  * Never stored: pixels, placed scraps, and the outline of a piece that is still on the card (the card itself has it).
  */
+import type { MarkTool } from '../build/marks/types';
 import type { CutToolId, GlueTypeId, ID, PaperTypeId, RGB, TapeKind, Vec2 } from '../model/types';
 
 /** Version of the `desk` block. A block from a newer version is left out on open (project/zip.ts), the card still opens. */
@@ -38,6 +39,18 @@ export interface DeskPaper {
   /** Grain angle in the piece's frame, radians (absent = 0). */
   g?: number;
 }
+
+/** A pen line on a deleted piece, in the piece's frame: it stays on the scrap. */
+export interface DeskInk {
+  t: MarkTool;
+  c: RGB;
+  /** Tip width and the points x, y, ..., in DESK_UNIT_MM. */
+  w: number;
+  p: number[];
+}
+/** Most lines kept with one piece, and points of one line (more are thinned out). */
+export const DESK_MAX_INK = 60;
+export const DESK_MAX_INK_POINTS = 200;
 
 interface EventBase {
   /** `s<number>`, rising: the order things landed in. (Named `id` so the undo codec matches events one by one.) */
@@ -77,6 +90,12 @@ export interface DiscardEvent extends EventBase {
   tool: CutToolId;
   paper: DeskPaper;
   out: DeskOutline;
+  /** It tore on its way off: the torn edge (x, y, ..., desk units). `out` is then what came off: bitten, or the two halves. */
+  torn?: number[];
+  /** What had been drawn on it. */
+  ink?: DeskInk[];
+  /** It was mirrored on the card (`out` is in its own frame). */
+  flip?: true;
   /** Thrown with some feeling: 0..1 further than usual (absent = 0). */
   far?: number;
 }
@@ -195,6 +214,10 @@ export interface ScrapShape {
   tape?: TapeKind;
   glue?: GlueTypeId;
   clear?: boolean;
+  /** Pen lines on it, in the frame of the piece (as `outline + off`). */
+  ink?: DeskInk[];
+  /** Drawn mirrored, face and all (a piece that was mirrored on the card). */
+  flip?: boolean;
   /** Thrown further than usual, 0..1. */
   far?: number;
   seed: number;

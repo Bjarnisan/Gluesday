@@ -7,6 +7,7 @@ import type { StoreApi } from 'zustand';
 import type { AppState } from '../state/store';
 import { storedMode } from '../state/mode';
 import { effectiveDefault } from '../state/pieceDefaults';
+import { deskScene } from '../desk/scene';
 import { groupIndex } from '../model/groups';
 import { resolveLook } from '../model/look';
 import { grainAngleFor } from '../model/grain';
@@ -18,7 +19,9 @@ import { isCut } from './intent';
 import { CALM, type EditOp, type Mood, type MoodReading } from './mood';
 import { chooseOutcome, cornerOfMark } from './outcome';
 import { outcomesOf, rememberOutcomes } from './registry';
+import type { Rest } from './rest';
 import { useMotionSettings } from './settings';
+import { tearOf } from './tear';
 import { FADE_MS, JUMP_FADE_MS, stagger } from './timing';
 import type { Corner, FxKind, Outcome } from './types';
 
@@ -33,6 +36,22 @@ export interface Leaving {
   startMs: number;
   /** false = one of many small ones: a short lift and fade. */
   full: boolean;
+  /** Where the desk has put its scraps of this piece: the moving picture ends there. */
+  lies?: Rest[];
+}
+
+/** The places of the scraps a delete step has just left on the desk, by layer. */
+function placesOf(prev: Project, next: Project, ids: ReadonlySet<ID>): Map<ID, Rest[]> {
+  const out = new Map<ID, Rest[]>();
+  const was = new Set(prev.desk?.events);
+  for (const e of next.desk?.events ?? []) {
+    if (e.k !== 'discard' || was.has(e) || !ids.has(e.of)) continue;
+    const layer = prev.layers.find((l) => l.id === e.of)!;
+    // (a scrap's place depends on itself alone, DOC-201: the desk with only this event puts it where the whole desk does)
+    const scraps = deskScene({ ...next, desk: { ...next.desk!, events: [e] } }).scraps;
+    out.set(e.of, scraps.map((s): Rest => ({ at: [s.x, s.y], turn: s.rot - layer.transform.rotation })));
+  }
+  return out;
 }
 export interface LeaveJob {
   stepId: string;
@@ -64,6 +83,7 @@ export function kindOf(l: Layer): FxKind | null {
   if (l.kind === 'glue') return 'glue';
   if (l.kind === 'glitter') return null; // (thousands of loose flakes: no outline to lift)
   if (l.kind === 'craft') return null; // (not paper: it is picked off, nothing to peel or crumple)
+  if (l.kind === 'text' && l.written) return null; // (ink: it leaves with the paper it lies on, never on its own)
   if (l.sticker) return 'sticker';
   return l.kind === 'text' ? 'letter' : 'paper';
 }
@@ -77,10 +97,12 @@ export function outcomesFor(c: CardChange, prev: Project, next: Project, mood: M
     const kind = kindOf(layer);
     if (!kind) continue;
     const seed = hashSeed(c.stepId, layer.id, layer.seed);
+    const torn = cut ? null : tearOf(prev, layer, atMs);
+    const tear = { tear: torn?.kind ?? null, tearShare: torn?.share, markCorner: torn?.corner };
     if (layer.kind === 'tape' || layer.kind === 'glue') {
       const held = layer.kind === 'tape' ? 'tape-corners' : layer.glue;
       const skill = layer.kind === 'tape' ? (layer.laid?.skill ?? 0.5) : 0.5;
-      out.set(layer.id, chooseOutcome({ kind, mode: mode ?? 'stuck', glued: true, glue: held, paper: 'magazine', wMm: 20, hMm: 20, skill, ...mood, cut, seed }));
+      out.set(layer.id, chooseOutcome({ kind, mode: mode ?? 'stuck', glued: true, glue: held, paper: 'magazine', wMm: 20, hMm: 20, skill, ...mood, cut, seed, ...tear }));
       continue;
     }
     const look = resolveLook(prev, layer);
@@ -88,6 +110,8 @@ export function outcomesFor(c: CardChange, prev: Project, next: Project, mood: M
     const f = pieceFootprint(layer, prev.canvas.dpi);
     const mark = marks.filter((m) => m.layerId === layer.id).sort((a, b) => b.strength - a.strength)[0];
     const h = layer.kind === 'text' ? layer.sizeMm : (f?.h ?? 20);
+    // what the desk wrote down about this delete, if it keeps the scraps
+    const thrown = next.desk?.events.find((e) => e.k === 'discard' && e.of === layer.id && !prev.desk?.events.includes(e));
     out.set(
       layer.id,
       chooseOutcome({
@@ -102,8 +126,10 @@ export function outcomesFor(c: CardChange, prev: Project, next: Project, mood: M
         skill: look.cut.skill,
         ...mood,
         cut,
+        thrown: thrown?.k === 'discard' ? thrown.how : undefined,
         seed,
-        markCorner: mark ? cornerOfMark(mark.seed) : kind === 'sticker' ? liftedCorner?.(layer) : undefined,
+        ...tear,
+        markCorner: torn?.corner ?? (mark ? cornerOfMark(mark.seed) : kind === 'sticker' ? liftedCorner?.(layer) : undefined),
       }),
     );
   }
@@ -171,6 +197,7 @@ export function installDirector(store: Pick<StoreApi<AppState>, 'subscribe'>, op
       return f ? f.w * f.h : l.kind === 'tape' ? l.lengthMm * l.widthMm : 100;
     };
     const slots = new Map(stagger(shown.map((g) => ({ id: g.layer.id, z: g.z, areaMm2: areaOf(g.layer) }))).map((s) => [s.id, s] as const));
+    const places = c.kind === 'jump' ? undefined : placesOf(prev.project, next.project, new Set(slots.keys()));
     stage.leave({
       stepId: c.kind === 'jump' ? '' : c.stepId,
       prev: prev.project,
@@ -180,7 +207,7 @@ export function installDirector(store: Pick<StoreApi<AppState>, 'subscribe'>, op
       items: shown.map(({ layer, z }): Leaving => {
         const slot = slots.get(layer.id)!;
         const paper = layer.kind === 'tape' || layer.kind === 'glue' || layer.kind === 'glitter' ? 'magazine' : resolveLook(prev.project, layer).paper.type;
-        return { layer, z, kind: kindOf(layer)!, outcome: outcomes.get(layer.id)!, paper, grainAngle: grainAngleFor(layer), startMs: slot.startMs, full: slot.full };
+        return { layer, z, kind: kindOf(layer)!, outcome: outcomes.get(layer.id)!, paper, grainAngle: grainAngleFor(layer), startMs: slot.startMs, full: slot.full, lies: places?.get(layer.id) };
       }),
     });
   };

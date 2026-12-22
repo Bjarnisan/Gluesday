@@ -189,6 +189,47 @@ export function peelMarksFor(a: PeelArgs): PeelMark[] {
   return [mk(f.x, f.y, f.w * k, f.h * k, strength, kind, 0)];
 }
 
+/** A piece that tore on its way off (fx/tear.ts). */
+export interface TornAt {
+  kind: 'small' | 'half';
+  /** The corner it was taken by (0 top left, then clockwise, piece axes). */
+  corner: number;
+  /** A small rip: the share of the piece that stayed behind. */
+  share: number;
+}
+
+/**
+ * The patch of skinned paper where a piece tore, whatever its glue otherwise leaves: a small rip at the corner opposite the
+ * one it was taken by, a tear in half across the middle of its long side.
+ */
+export function tornMark(a: PeelArgs, torn: TornAt): PeelMark {
+  const f = a.footprint;
+  let u = 0, v = 0, w: number, h: number, slant = 0;
+  if (torn.kind === 'half') [w, h] = f.w >= f.h ? [Math.max(3, 0.12 * f.w), 0.8 * f.h] : [0.8 * f.w, Math.max(3, 0.12 * f.h)];
+  else {
+    const c = (torn.corner + 2) % 4;
+    const sx = c === 0 || c === 3 ? -1 : 1, sy = c < 2 ? -1 : 1;
+    // a short patch lying across the corner, the way the tear ran
+    const size = Math.max(4, Math.min(16, Math.sqrt(torn.share * f.w * f.h)));
+    [w, h, slant] = [size, 0.55 * size, (-sx * sy * Math.PI) / 4];
+    [u, v] = f.outline ? cornerOf(f.outline, sx, sy, f.w, f.h) : [(sx * (f.w - w)) / 2, (sy * (f.h - w)) / 2];
+  }
+  const cos = Math.cos(f.rotation), sin = Math.sin(f.rotation);
+  return {
+    x: r3(f.x + u * cos - v * sin),
+    y: r3(f.y + u * sin + v * cos),
+    rotation: r3(f.rotation + slant),
+    w: r3(w),
+    h: r3(h),
+    kind: 'fibre-tear',
+    strength: 1,
+    seed: hashSeed(a.seed, a.layerId, 'torn', a.event ?? 0),
+    glue: a.glue,
+    layerId: a.layerId,
+    skill: r3(clamp01(a.skill)),
+  };
+}
+
 /**
  * The piece's footprint in card mm (centre, turn, box), or null for layers that are not stuck-down pieces (tape, glue,
  * glitter). A rough box: images use the crop, shapes their natural size, lettering an estimate from its text.

@@ -6,7 +6,7 @@ import type { LeaveJob } from '../director';
 import { onRemoved, type RemovedEvent } from '../events';
 import { chooseOutcome } from '../outcome';
 import { OverlayStage, type StageHost } from '../overlay/stage';
-import { UNDO_MAX_MS } from '../timing';
+import { HALF_MAX_MS, TOTAL_MAX_MS, UNDO_MAX_MS } from '../timing';
 import type { Outcome, Pt } from '../types';
 
 let draws = 0;
@@ -120,6 +120,34 @@ describe('a delete', () => {
     warn.mockRestore();
   });
 
+  it('a rip in half plays both peels and lands both parts; several deletes at once are over in time', () => {
+    const warn = vi.spyOn(console, 'warn');
+    const s = new OverlayStage(fakeCanvas(), host);
+    shown = without('p0', 'p1', 'p2');
+    s.leave(job(['p0', 'p1', 'p2']));
+    step(TOTAL_MAX_MS + 100, true);
+    expect(s.busy).toBe(false);
+    events = [];
+    shown = without('p1');
+    s.leave(job(['p1'], {}, { removal: 'rip', disposal: 'aside', parts: 2, scrap: 0 }));
+    step(HALF_MAX_MS + 100, true);
+    expect(s.busy).toBe(false);
+    expect(types().filter((t) => t === 'landed')).toHaveLength(2);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('a delete while one is running hurries the first one along', () => {
+    const s = new OverlayStage(fakeCanvas(), host);
+    shown = without('p1');
+    s.leave(job(['p1'], {}, { removal: 'rip', disposal: 'aside', parts: 2, scrap: 0 }));
+    step(200, true);
+    shown = without('p0', 'p1');
+    s.leave(job(['p0'], { stepId: 's2', prev: without('p1') }));
+    step(240, true);
+    expect(events.filter((e) => e.type === 'landed' && e.stepId === 's1')).toHaveLength(2);
+  });
+
   it('DOC-172: a long pause of the page does not swallow the motion', () => {
     const s = new OverlayStage(fakeCanvas(), host);
     shown = without('p1');
@@ -128,6 +156,17 @@ describe('a delete', () => {
     now += 5000;
     step(20, true);
     expect(s.busy).toBe(true);
+  });
+
+  it('on a slow machine a delete is still over within a second of real time', () => {
+    const s = new OverlayStage(fakeCanvas(), host);
+    shown = without('p1');
+    s.leave(job(['p1'], {}, { removal: 'peel', parts: 1, scrap: 0 }));
+    for (let i = 0; i < 12; i++) {
+      now += 200.3217; // (five pictures a second, far slower than the stage's own clock moves; uneven, to catch rounding)
+      step(16, true);
+      if (i >= 6) expect(s.busy).toBe(false);
+    }
   });
 
   it('DOC-178, 163: with the animation off the desk still hears of the piece, after a short fade', () => {

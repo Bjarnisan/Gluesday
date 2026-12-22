@@ -55,16 +55,14 @@ describe('plans', () => {
     }
   });
 
-  it('DOC-178, 183: the desk hears of every part with its outline, and of a scrap that stays; nothing of a Cut', () => {
+  it('DOC-178, 183: the desk hears of every part with its outline; nothing of a Cut', () => {
     const p = plan({ removal: 'rip', disposal: 'crumple', scrap: 0.2 });
     const d = deskPieces(p, 'step', 'printer');
-    expect(d.map((x) => x.form)).toEqual(['ball', 'scrap']);
-    expect(new Set(d.map((x) => x.id)).size).toBe(2);
+    expect(d.map((x) => x.form)).toEqual(['ball']);
     expect(d[0].at).toEqual(p.parts[0].rest.at);
     expect(JSON.stringify(d)).not.toMatch(/tempo|pace|frustration/);
-    // the scrap lies exactly where it was glued
-    const s = d[1];
-    expect(ringBounds(s.outline.map((r) => r.map(([x, y]): Pt => [x + s.at[0], y + s.at[1]]))).x0).toBeCloseTo(ringBounds(p.scrap!.outline).x0, 6);
+    // (the corner that stays behind for a moment goes with its piece: no scrap of its own)
+    expect(p.scrap).not.toBeNull();
     expect(deskPieces(plan({ removal: 'lift', disposal: 'hand' }), 'step', 'printer')).toEqual([]);
     expect(deskPieces(plan({ removal: 'wipe', disposal: 'gone' }), 'step', 'printer')).toEqual([]);
   });

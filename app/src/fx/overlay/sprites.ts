@@ -29,6 +29,8 @@ export interface View {
 /** A picture with its place on the card: px (0, 0) sits at (x, y) mm, k px per mm. */
 export interface Sprite {
   canvas: Canvas;
+  /** What torn dyed-through paper shows inside: the piece's own colour, a little paler. */
+  inner?: string;
   k: number;
   x: number;
   y: number;
@@ -174,8 +176,20 @@ export function fitLine(pts: readonly (readonly [number, number])[]): { slope: n
 
 // ---- torn edges ----------------------------------------------------------------------------------------------------------------
 
-/** The white core and loose fibres along a tear, drawn in card mm on a context that already holds the clipped part. */
-function drawRim(x: Ctx, plan: PiecePlan, side: Side, seed: number): void {
+/** The colour inside the paper: its white core, or for dyed-through paper the dye itself, a little paler where it tore. */
+function innerColour(sprite: Sprite, plan: PiecePlan): string {
+  const p = getPaperType(plan.paper.id);
+  if (!p.dyedThrough || (plan.kind !== 'paper' && plan.kind !== 'letter')) return p.coreColor;
+  if (sprite.inner) return sprite.inner;
+  const [, x] = newCanvas(1, 1);
+  x.drawImage(sprite.canvas, 0, 0, 1, 1);
+  const [r, g, b, a] = x.getImageData(0, 0, 1, 1).data;
+  const pale = (v: number): number => Math.round(v + (255 - v) * 0.28);
+  return (sprite.inner = a ? `rgb(${pale(r)}, ${pale(g)}, ${pale(b)})` : p.coreColor);
+}
+
+/** The torn edge of one side of a tear: the inside of the paper, with a little fluff. */
+function drawRim(x: Ctx, plan: PiecePlan, side: Side, seed: number, core: string): void {
   const p = getPaperType(plan.paper.id);
   const rng = mulberry32(hashSeed(seed, 'rim', side.left ? 1 : 0));
   // one lip keeps the printed skin, the other shows the core
@@ -185,26 +199,26 @@ function drawRim(x: Ctx, plan: PiecePlan, side: Side, seed: number): void {
   const inner: Pt[] = side.path.map(([px, py], i) => {
     const a = side.path[Math.max(0, i - 1)], b = side.path[Math.min(n - 1, i + 1)];
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    const w = plan.paper.tearCoreMm * wide * (0.45 + 0.9 * rng());
+    const w = Math.max(1, plan.paper.tearCoreMm) * wide * (0.45 + 0.9 * rng());
     return [px - ((b[1] - a[1]) / l) * s * w, py + ((b[0] - a[0]) / l) * s * w];
   });
   x.save();
   x.globalCompositeOperation = 'source-atop';
-  x.fillStyle = p.coreColor;
+  x.fillStyle = core;
   x.fill(ringsPath([[...side.path, ...inner.reverse()]]), 'nonzero');
   x.restore();
   if (p.edgeFuzz <= 0) return;
-  x.strokeStyle = p.coreColor;
+  x.strokeStyle = core;
   x.lineCap = 'round';
-  x.lineWidth = 0.06 + 0.05 * p.edgeFuzz;
-  x.globalAlpha = 0.75;
+  x.lineWidth = 0.12 + 0.07 * p.edgeFuzz;
+  x.globalAlpha = 0.85;
   x.beginPath();
   for (let i = 1; i < n - 1; i++) {
     const [px, py] = side.path[i];
     if (rng() > 0.4 + 0.45 * p.edgeFuzz || !inRings(plan.rings, px, py)) continue;
     const a = side.path[i - 1], b = side.path[i + 1];
     const dir = Math.atan2(b[1] - a[1], b[0] - a[0]) - (Math.PI / 2) * s + (rng() - 0.5) * 1.6;
-    const len = plan.paper.tearFibreMm * (0.2 + 0.7 * rng()) * (side.left ? 0.6 : 1);
+    const len = Math.max(0.7, plan.paper.tearFibreMm) * (0.3 + 0.9 * rng()) * (side.left ? 0.6 : 1);
     x.moveTo(px, py);
     x.lineTo(px + Math.cos(dir) * len, py + Math.sin(dir) * len);
   }
@@ -212,18 +226,30 @@ function drawRim(x: Ctx, plan: PiecePlan, side: Side, seed: number): void {
   x.globalAlpha = 1;
 }
 
+/** Narrows the clip to one side of a tear. */
+function clipSide(x: Ctx, s: Side): void {
+  if (!s.bite) return x.clip(ringsPath([sidePolygon(s.path, FAR_MM, s.left)]));
+  if (s.left) return x.clip(ringsPath([s.path]));
+  // everything but the bite
+  const all: Pt[] = [[-FAR_MM, -FAR_MM], [FAR_MM, -FAR_MM], [FAR_MM, FAR_MM], [-FAR_MM, FAR_MM]];
+  x.clip(ringsPath([all, s.path]), 'evenodd');
+}
+
 /** Draws the sprite, clipped to some sides of tears, with their rims, in card mm (the transform is already set). */
 function drawPart(x: Ctx, sprite: Sprite, plan: PiecePlan, sides: readonly Side[]): void {
   x.save();
-  for (const s of sides) x.clip(ringsPath([sidePolygon(s.path, FAR_MM, s.left)]));
+  for (const s of sides) clipSide(x, s);
   x.drawImage(sprite.canvas, sprite.x, sprite.y, sprite.canvas.width / sprite.k, sprite.canvas.height / sprite.k);
   x.restore();
-  for (const s of sides) drawRim(x, plan, s, plan.outcome.seed);
+  if (sides.length) {
+    const core = innerColour(sprite, plan);
+    for (const s of sides) drawRim(x, plan, s, plan.outcome.seed, core);
+  }
   // (a rim must not reach past the other tears)
   if (sides.length > 1) {
     x.save();
     x.globalCompositeOperation = 'destination-in';
-    for (const s of sides.slice(1)) x.clip(ringsPath([sidePolygon(s.path, FAR_MM, s.left)]));
+    for (const s of sides.slice(1)) clipSide(x, s);
     x.restore();
   }
 }
@@ -233,8 +259,11 @@ function backOf(front: Canvas, plan: PiecePlan): Canvas {
   const p = getPaperType(plan.paper.id);
   const [c, x] = newCanvas(front.width, front.height);
   x.drawImage(front, 0, 0);
+  // a dyed sheet is the same colour right through: its back is its own colour, not white
+  const dyed = p.dyedThrough && plan.kind !== 'sticker' && plan.kind !== 'tape';
+  if (dyed && !plan.tint && plan.kind === 'letter') return c;
   x.globalCompositeOperation = 'source-in';
-  x.fillStyle = plan.kind === 'sticker' ? '#f3f1ea' : plan.kind === 'tape' ? '#e9e4d2' : p.backColor;
+  x.fillStyle = plan.kind === 'sticker' ? '#f3f1ea' : plan.kind === 'tape' ? '#e9e4d2' : dyed ? (plan.tint ?? p.backColor) : p.backColor;
   x.fillRect(0, 0, c.width, c.height);
   // a little of the print shows through thin paper
   x.globalCompositeOperation = 'source-atop';
@@ -258,9 +287,10 @@ export interface Bar {
 const BAR_PX = 1_000_000;
 const BAR_PAD = 1.5;
 
-export function makeBar(sprite: Sprite, plan: PiecePlan, angle: number, sides: readonly Side[]): Bar {
+export function makeBar(sprite: Sprite, plan: PiecePlan, angle: number, sides: readonly Side[], rings: Pt[][] = plan.rings): Bar {
   const c = Math.cos(angle), s = Math.sin(angle);
-  const b = ringBounds(plan.rings.map((r) => r.map(([x, y]): Pt => [x * c + y * s, -x * s + y * c])));
+  // (`rings`: what the bar has to span, so that a part is not peeled through the empty space beside it)
+  const b = ringBounds(rings.map((r) => r.map(([x, y]): Pt => [x * c + y * s, -x * s + y * c])));
   const x0 = b.x0 - BAR_PAD, y0 = b.y0 - BAR_PAD;
   const L = b.x1 - b.x0 + 2 * BAR_PAD, W = b.y1 - b.y0 + 2 * BAR_PAD;
   const k = Math.min(sprite.k, Math.sqrt(BAR_PX / (L * W)));
