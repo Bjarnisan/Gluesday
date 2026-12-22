@@ -513,6 +513,8 @@ describe.skipIf(!RUN)('scissors v2 gates', () => {
       band('G10', 'p95 / RMS', s, avg(orn.map((x) => x.row.devP95 / x.row.devRms)), tb('p95OverRms', s));
       band('G10', 'high-pass residual (mm)', s, avg(orn.map((x) => x.row.devHighPass)), tb('highPass', s));
       band('G10', 'margin CV', s, avg(orn.map((x) => x.row.marginCv)), tb('marginCv', s));
+      // (information: the row above mixes in the hole of the hanger loop, which has a border of 1 mm by design, the outside 2.5 mm)
+      band('G10', 'margin CV, outside edge only', s, avg(orn.map((x) => x.row.marginCvOuter)), tb('marginCv', s), { info: true });
       band('G10', 'margin acf half-length (mm)', s, avg(orn.map((x) => x.row.marginAcfHalfMm)), tb('acfHalf', s));
       band('G10', 'joint turn p90 (deg)', s, avg(orn.map((x) => x.row.turnP90)), tb('jointTurnP90', s));
       band('G10', 'kinks >= 8 deg per 100 mm', s, avg(orn.map((x) => x.row.kinksPer100)), tb('kinks', s));

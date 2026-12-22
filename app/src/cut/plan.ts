@@ -58,6 +58,9 @@ export const UNDERSHOOT_MAX: Level7 = [3, 2.5, 2, 0.8, 0.3, 0.2, 0.1];
 /** Subjects whose typical stroke is at most this (mm) are lettering when cut on the line (30 mm capitals: ~9 mm). */
 export const LETTER_STROKE_MM = 12;
 
+/** Within this of a corner of the subject (mm) the outline belongs to the corner, not to the side (evenOut, fitCorner). */
+const BEND_MM = 0.35;
+
 /** Mitre limit factor at God-like. */
 export const MITRE_K_FULL = 10;
 
@@ -506,6 +509,8 @@ function rotateW(w: WRing, s: number, sp: number): WRing {
 // ---------------------------------------------------------------------------------------------------------------
 
 interface RingJob {
+  /** Beyond Master, outer rings: the subject outline, to even out the border (evenOut). */
+  near?: NearestOnOutline;
   /** Raw ring (region contour or local hole contour), mask px; outers positive, holes negative. */
   pts: Ring;
   hole: boolean;
@@ -712,6 +717,16 @@ function fitCorner(w: WRing, hash: PointHash, c: Corner, job: RingJob, ctx: Stag
     s++;
   }
   if (s >= maxSteps || i1 - i0 >= n / 3) return null;
+  // beyond Master the runs start where the border was measured against the side itself (evenOut), not in the bend beside it
+  if (job.near && !job.hole) {
+    const inBend = (i: number): boolean => {
+      const q = w.pts[wrap(i, n)], h = job.near!(q[0], q[1], Math.abs(mPx) + 2 * ctx.cellPx);
+      return !!h && Math.hypot(h.x - c.c[0], h.y - c.c[1]) < BEND_MM * mm;
+    };
+    const most = Math.ceil((2 * BEND_MM * mm) / sp) + 1;
+    for (let k = 0; k < most && inBend(i0); k++) i0--;
+    for (let k = 0; k < most && inBend(i1); k++) i1++;
+  }
   // the runs: up to 3 mm of plan beyond the bend, stopping where they bend more than 4 deg (the next feature)
   const Lmax = Math.max(2, Math.round((3 * mm) / sp)), Lmin = Math.max(2, Math.round((0.5 * mm) / sp));
   const P = (i: number) => w.pts[wrap(i, n)];
@@ -738,6 +753,19 @@ function fitCorner(w: WRing, hash: PointHash, c: Corner, job: RingJob, ctx: Stag
   return { i0, i1, X: X.x, E: [c.c[0] + bx * e, c.c[1] + by * e], tolPx: 0.4 * mm + rcPx * (1 / Math.cos(Math.min(th, 160 * RAD) / 2) - 1), d1, d2, turn };
 }
 
+/**
+ * A corner point may lie up to one step behind the kept vertex before it (or beyond the one after it): the line would run on and
+ * come back, a spur as long as that step. Beyond Master the span gives way instead. Returns the span [i0, i1] to replace.
+ */
+function giveWay(w: WRing, i0: number, i1: number, X: Vec2, d1: Vec2, d2: Vec2, ctx: StageCtx): [number, number] {
+  if (!ctx.p.fineTips) return [i0, i1];
+  const P = (i: number) => w.pts[wrap(i, w.pts.length)];
+  const behind = (p: Vec2, q: Vec2, d: Vec2) => (q[0] - p[0]) * d[0] + (q[1] - p[1]) * d[1] <= 0;
+  for (let k = 0; k < 3 && behind(P(i0), X, d1); k++) i0--;
+  for (let k = 0; k < 3 && behind(X, P(i1), d2); k++) i1++;
+  return [i0, i1];
+}
+
 /** Step 2: convex corners -> one mitre (MITRE) or a flat at D_max (two FLATs). */
 function cornerStage(w: WRing, job: RingJob, ctx: StageCtx): WRing {
   const n = w.pts.length;
@@ -753,7 +781,8 @@ function cornerStage(w: WRing, job: RingJob, ctx: StageCtx): WRing {
     if (c.turn < 25 * RAD) continue;
     const fit = fitCorner(w, hash, c, job, ctx);
     if (!fit) continue;
-    const { i0, i1, X, d1, d2 } = fit;
+    const { X, d1, d2 } = fit;
+    const [i0, i1] = giveWay(w, fit.i0, fit.i1, X, d1, d2, ctx);
     if (!spanFree(used, i0, i1)) continue;
     const A = w.pts[wrap(i0, n)], B = w.pts[wrap(i1, n)];
     const ins: Ins[] = [];
@@ -835,11 +864,14 @@ function roundTipStage(w: WRing, job: RingJob, ctx: StageCtx): WRing {
     let T = 0;
     for (let k = i; k <= e; k++) T += tv[wrap(k, n)];
     if (T < 20 * RAD || e - i > n / 3) continue;
-    const i0 = i - 1, i1 = e + 1;
-    const A = P(i0), B = P(i1);
+    let i0 = i - 1, i1 = e + 1;
+    let A = P(i0), B = P(i1);
     const d1 = unit(P(i0 - kRun), A), d2 = unit(B, P(i1 + kRun));
     const X = lineX(A, d1, B, d2);
     if (!X || X.t < -sp || X.s > sp) continue;
+    [i0, i1] = giveWay(w, i0, i1, X.x, d1, d2, ctx);
+    A = P(i0);
+    B = P(i1);
     const M = P((i0 + i1) >> 1);
     const ub = unit(M, X.x);
     const cosH = Math.cos(Math.min(T, 170 * RAD) / 2);
@@ -1460,6 +1492,76 @@ function marginWander(w: WRing, job: RingJob, ctx: StageCtx, seed: number): WRin
   return { ...w, pts };
 }
 
+/** Nearest point of the subject outline: (x, y, reach px) -> its distance and place (px), or null when nothing lies within reach. */
+type NearestOnOutline = (x: number, y: number, reach: number) => { d: number; x: number; y: number } | null;
+function nearestOnOutline(rings: readonly Ring[], cell: number): NearestOnOutline {
+  const buckets = new Map<string, Vec2[][]>();
+  const at = (v: number) => Math.floor(v / cell);
+  for (const r of rings)
+    for (let i = 0; i < r.length; i++) {
+      const a = r[i], b = r[(i + 1) % r.length];
+      for (let j = at(Math.min(a[1], b[1])); j <= at(Math.max(a[1], b[1])); j++)
+        for (let k = at(Math.min(a[0], b[0])); k <= at(Math.max(a[0], b[0])); k++) {
+          const key = `${k},${j}`, l = buckets.get(key);
+          if (l) l.push([a, b]);
+          else buckets.set(key, [[a, b]]);
+        }
+    }
+  return (x, y, reach) => {
+    let d2 = reach * reach, ox = 0, oy = 0, hit = false;
+    for (let j = at(y - reach); j <= at(y + reach); j++)
+      for (let k = at(x - reach); k <= at(x + reach); k++)
+        for (const [a, b] of buckets.get(`${k},${j}`) ?? []) {
+          const dx = b[0] - a[0], dy = b[1] - a[1];
+          const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+          const px = a[0] + t * dx, py = a[1] + t * dy, e = (px - x) * (px - x) + (py - y) * (py - y);
+          if (e < d2) {
+            d2 = e;
+            ox = px;
+            oy = py;
+            hit = true;
+          }
+        }
+    return hit ? { d: Math.sqrt(d2), x: ox, y: oy } : null;
+  };
+}
+
+/**
+ * Beyond Master the border is exactly as wide everywhere. The field it comes from measures between cell centres, so a straight side
+ * comes out up to half a cell (0.08 mm) wide or narrow, depending on where it falls on the grid: the foot of a trunk had another
+ * border than its sides. Every point of the line moves by its own error; round a corner of the subject the error
+ * of one side goes over into that of the next, so that the points keep the shape the corner stages fit.
+ */
+function evenOut(pts: Vec2[], job: RingJob, near: NearestOnOutline, cellPx: number, mm: number): Vec2[] {
+  const n = pts.length, m = job.marginMm * mm;
+  const err = new Float64Array(n).fill(NaN);
+  const away = (BEND_MM * mm) * (BEND_MM * mm);
+  let any = false;
+  for (let i = 0; i < n; i++) {
+    const h = near(pts[i][0], pts[i][1], m + 2 * cellPx);
+    if (!h || Math.abs(m - h.d) > cellPx) continue;
+    if (job.corners.some((c) => (c.c[0] - h.x) * (c.c[0] - h.x) + (c.c[1] - h.y) * (c.c[1] - h.y) < away)) continue;
+    err[i] = m - h.d;
+    any = true;
+  }
+  if (!any) return pts;
+  // round a corner the error of one side goes over into that of the next, without a step (a step is a small corner of its own)
+  const fill = Float64Array.from(err);
+  const s0 = err.findIndex((v) => Number.isFinite(v));
+  for (let s = 1, last = 0; s <= n; s++) {
+    if (!Number.isFinite(err[wrap(s0 + s, n)])) continue;
+    const a = err[wrap(s0 + last, n)], b = err[wrap(s0 + s, n)];
+    for (let k = last + 1; k < s; k++) fill[wrap(s0 + k, n)] = a + (b - a) * clamp01(((k - last) / (s - last) - 0.1) / 0.8);
+    last = s;
+  }
+  return pts.map((q, i) => {
+    const a = pts[wrap(i - 1, n)], b = pts[wrap(i + 1, n)];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    // (outer rings run with the paper on the left: outwards is right of the direction)
+    return [q[0] + ((b[1] - a[1]) / l) * fill[i], q[1] - ((b[0] - a[0]) / l) * fill[i]] as Vec2;
+  });
+}
+
 function planRing(job: RingJob, ctx0: StageCtx, rank: number, seed: number): PlanRing {
   // a small hole gets >= 40 plan vertices, so its facets (P/5 at most) can vary in length (G11 facet-length CV)
   const ctx = job.hole && job.perimPx / 40 < ctx0.spPx ? { ...ctx0, spPx: Math.max(0.05 * ctx0.pxPerMm, job.perimPx / 40) } : ctx0;
@@ -1467,6 +1569,7 @@ function planRing(job: RingJob, ctx0: StageCtx, rank: number, seed: number): Pla
   let pts = resample(job.pts, sp);
   if (pts.length < 4) pts = job.pts.map((p) => [p[0], p[1]] as Vec2);
   const tolPx = 0.1 * ctx.pxPerMm;
+  if (job.near && pts.length >= 12) pts = evenOut(pts, job, job.near, ctx.cellPx, ctx.pxPerMm);
   let w = makeW(pts);
   w = rotateW(w, supportArc(w.pts, arcs(w.pts), ctx.grainAngle, tolPx), sp);
   const rs = hash32(seed, 0x5100 + rank);
@@ -1676,6 +1779,7 @@ export function planScissors(src: PieceSource, pxPerMm: number, o: PlanScissorsO
   // ---- ring jobs ----
   const globalCorners = subjectCorners(designed ? outlineRings : reg.subject, mm, o.featureMm, minWin, designed);
   const jobs: RingJob[] = [];
+  let nearest: NearestOnOutline | undefined;
   const mkJob = (pts: Ring, hole: boolean, local: boolean, marginMm: number, closeMm: number, floorAt: RingJob['floorAt'], corners: Corner[], holeIdx?: number): RingJob => ({
     pts,
     hole,
@@ -1690,7 +1794,11 @@ export function planScissors(src: PieceSource, pxPerMm: number, o: PlanScissorsO
     centroid: centroid(pts),
   });
   for (const r of reg.rings) {
-    if (signedArea(r) > 0) jobs.push(mkJob(r, false, false, mA, reg.closeMm, globalFloor, globalCorners));
+    if (signedArea(r) > 0) {
+      const j = mkJob(r, false, false, mA, reg.closeMm, globalFloor, globalCorners);
+      if (P.fineTips && mA * mm > 3 * cellPx) j.near = nearest ??= nearestOnOutline(reg.subject, Math.max(4 * cellPx, 0.5 * mA * mm));
+      jobs.push(j);
+    }
     else {
       // m < 0: a kept offset hole holds a cut subject hole
       let hi = -1;
