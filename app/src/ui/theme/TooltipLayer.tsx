@@ -88,8 +88,13 @@ export function TooltipLayer() {
         setTip({ text, x: r.left + r.width / 2, y: below ? r.bottom + 8 : r.top - 8, below, rot: ((Math.abs(seed) % 7) - 3) * 0.45 });
       }, DELAY);
     };
+    // after a click no note comes back until the mouse really moves: the page often changes under a still pointer,
+    // and the new note would lie on the button below the one just pressed
+    let pressed: { x: number; y: number } | null = null;
     const over = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return;
+      if (pressed && Math.abs(e.clientX - pressed.x) < 3 && Math.abs(e.clientY - pressed.y) < 3) return;
+      pressed = null;
       showFor(findTipTarget(e.target), false);
     };
     const leaveWindow = (e: PointerEvent) => {
@@ -97,8 +102,9 @@ export function TooltipLayer() {
     };
     // hints also show on keyboard focus; a click that focuses a text box shows none
     let keyboard = false;
-    const down = () => {
+    const down = (e: PointerEvent) => {
       keyboard = false;
+      pressed = { x: e.clientX, y: e.clientY };
       hide();
     };
     const focusIn = (e: FocusEvent) => {

@@ -19,6 +19,7 @@ import { CREASE_UP } from '../snowflake/geometry';
 import type { BuiltPiece, CutResult, PieceSource, Ring } from './types';
 import type { GlueTypeId, PaperType, PieceLook, Vec2 } from '../model/types';
 import { getInkBleed, getPaperType } from '../model/papers';
+import { MASTER_LEVEL } from '../model/skill';
 import { sheetAlbedo, sheetRelief } from '../papermill/maps';
 import { applyHomePrint, homePrintKind } from './homePrint';
 import { applyWatercolourPrint, inkBleedScale } from './watercolour';
@@ -98,6 +99,14 @@ export function rasterizePiece(src: PieceSource, cut: CutResult, pxPerMm: number
   return rasterizeFinish(rasterizeFields(src, cut, pxPerMm, opts), opts.albedoBase);
 }
 
+/**
+ * A careful hand cuts its foam pads down and keeps them under the piece: drop whatever of them sticks out (the glue
+ * map's G and B; the part under the paper, in R, stays). Below Master paper artist the pads may still peep out.
+ */
+export function tuckPads(glue: Uint8ClampedArray): void {
+  for (let k = 0; k < glue.length; k += 4) glue[k + 1] = glue[k + 2] = 0;
+}
+
 /** First half of rasterizePiece: everything but the albedo + version (the worker can overlap the picture drawing with it). */
 export function rasterizeFields(src: PieceSource, cut: CutResult, pxPerMm: number, opts: RasterizeOptions = {}): RasterStage {
   const paper = getPaperType(src.look.paper.type);
@@ -139,6 +148,7 @@ export function rasterizeFields(src: PieceSource, cut: CutResult, pxPerMm: numbe
   const glueArgs: GlueMapArgs & { groupRings?: Ring[][] } = { cut, rectX: ox, rectY: oy, width: w, height: h, look: src.look, paper, pxPerMm: mm, seed: src.seed };
   if (opts.groupRings) glueArgs.groupRings = opts.groupRings;
   const glue = buildGlueMap(glueArgs);
+  if (glue && src.look.glue.type === 'foam-pads' && src.look.cut.skill >= MASTER_LEVEL) tuckPads(glue);
   lap('glue');
   computeLift(fields, glue, w, h, ox, oy, mm, src.look, paper, src.seed, cut);
   if (src.look.paper.sheet) sheetRelief(src.look.paper.sheet, fields, w, h, ox, oy, mm, src.paperSeed ?? src.seed);
