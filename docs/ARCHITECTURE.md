@@ -229,6 +229,7 @@ brief lists; many files name their owning role in an `OWNER:` note.
 | Glue and tape | `app/src/glue/**` |
 | Render modes, 3D paper | `app/src/engine/renderModes.ts`, `app/src/three/**` (section 7.0) |
 | Save or send, film, quick card | `app/src/export/**`, `app/src/film/**`, `app/src/quick/**` (section 7.1) |
+| Your card in fifty years (a view only) | `app/src/timemachine/**`, `ui/dialogs/YearsDialog.tsx` (`docs/TIME_VIEW.md`) |
 | Cards that open | `app/src/model/pages.ts`, `app/src/ui/pages/**` (section 4) |
 | Handwriting and drawing | `app/src/fonts/handwriting/**`, `app/src/build/{drawing,drawn,written,ink*}.ts`, `build/marks/**` (section 4) |
 | Craft box, glitter, stickers | `app/src/craftbox/**`, `app/src/glitter/**`, `app/src/model/sticker*.ts`, `app/src/sticker/**` (section 4) |
@@ -345,6 +346,18 @@ constant, `MAX_GROUP_DEPTH` in `model/groups.ts`; the model, the heal and the fu
   piece it was drawn on. Seeded: a card redraws the same.
 - **Guard.** `build/__tests__/drawing.test.ts`, `inkMix.test.ts`, `build/marks/__tests__/hand.test.ts`,
   `fonts/handwriting/__tests__/write.test.ts`.
+
+### A drawing into paper
+
+- **What.** A photo or scan of a drawing becomes ordinary `polygon` shape layers on the person's own card (`app/src/drawing/`,
+  window `ui/dialogs/DrawingDialog.tsx`; File menu, right-click menu, the note on an empty card). Coloured areas are
+  pieces, lines are strips, a black or pencil outline stays a strip on top of the colour inside it.
+- **How.** In a worker (`drawing.worker.ts`, cancel = terminate), pure: `sheet.ts` finds the sheet and flattens a
+  crooked shot; `ink.ts` divides out uneven light, removes ruled lines and sorts pixels by pen; `vectorize.ts` makes
+  outlines; `toPieces.ts` makes the layers. No AI, no network, and the photo is not stored in the card.
+- **Skill.** Cut and glue come from the card like any piece; landing error is `place.piece` (halved, capped).
+- **Refusals.** A nearly empty page and a picture that is mostly not bare paper get a plain message.
+- **Guard.** `drawing/__tests__/vectorize.test.ts` (pictures made by the program; no real drawing has been read yet).
 
 ### Craft box
 

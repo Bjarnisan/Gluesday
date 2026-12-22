@@ -119,6 +119,11 @@ function drawOp(g: Ctx, o: Op, d: Drawing): void {
       g.drawImage(u.dark, 0, 0, w, h);
       g.restore();
     }
+  } else if (o.t === 'patch') {
+    const u = d.art.units.get(o.unit)!;
+    const p = d.solution.layers.find((l) => l.piece.id === o.unit)!.piece;
+    const px = u.img.width / p.w, py = u.img.height / p.h;
+    g.drawImage(u.img, o.sx * px, o.sy * py, (o.w / o.k) * px, (o.h / o.k) * py, o.x, o.y, o.w, o.h);
   } else if (o.t === 'fill') {
     g.fillStyle = 'rgb(' + o.color.join(',') + ')';
     g.fillRect(o.x, o.y, o.w, o.h);
@@ -143,7 +148,7 @@ function drawGroup(g: Ctx, group: Group, d: Drawing): void {
     g.rotate(Math.PI / 2);
   } else g.translate(group.x, group.y);
   // the card's faces first: the lines and marks lie on them
-  const under = (o: Op) => o.t === 'face' || o.t === 'fill' || o.t === 'cover';
+  const under = (o: Op) => o.t === 'face' || o.t === 'fill' || o.t === 'cover' || o.t === 'patch';
   for (const o of group.ops) if (under(o)) drawOp(g, o, d);
   for (const o of group.ops) if (!under(o)) drawOp(g, o, d);
   g.restore();

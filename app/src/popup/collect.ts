@@ -84,7 +84,7 @@ async function read(engine: Engine, project: Project): Promise<Read> {
     const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
     const photo = layer.kind === 'image' && (x1 - x0) * (y1 - y0) < 0.4 * cardMm2;
     const strong = layer.kind === 'text' || photo || (layer.kind === 'craft' && layer.craft === 'eyes');
-    keep.push({ layer: layer.id, x0, x1, v0: H - y1, v1: H - y0, strong });
+    keep.push({ layer: layer.id, x0, x1, v0: H - y1, v1: H - y0, strong, words: layer.kind === 'text' });
   };
   /** The corners of boxes in a layer's own build px, in card mm. */
   const corners = (m: Mat3, boxes: { x: number; y: number; w: number; h: number }[]): [number, number][] =>
@@ -139,6 +139,8 @@ function source(project: Project): PageId | undefined {
 function single(project: Project, page: PageId | undefined): Project {
   const out = { ...(page ? pageProject(project, page) : project) };
   delete out.opening;
+  // (where a piece was pulled off and moved is not printed, so it is not shown either)
+  delete out.peels;
   // (a dab of glue shows where a piece was stuck; lifted to stand, the piece is not stuck there)
   out.layers = out.layers.filter((l) => l.kind !== 'glue');
   return out;
@@ -216,14 +218,22 @@ export function unitArt(parts: CardParts, unit: Unit): UnitArt {
 
 const shot = async (p: Project) => createImageBitmap(await shoot(p, 1, true));
 
-/** The wall (the card without what stands) and the floor (the plain card). */
-export async function faces(parts: CardParts, standing: ReadonlySet<string>): Promise<Pick<PopupArt, 'wall' | 'floor'>> {
+/** How far each layer of words goes down the card (mm) to lie on the floor. */
+export function movedLayers(units: readonly Unit[], s: Solution): Map<string, number> {
+  return new Map(s.moved.flatMap((m) => (units.find((u) => u.id === m.id)?.members ?? [m.id]).map((id) => [id, m.dy] as const)));
+}
+
+/** The wall (the card without what stands and without the words that moved) and the floor (plain card, with those words). */
+export async function faces(parts: CardParts, standing: ReadonlySet<string>, moved: ReadonlyMap<string, number>): Promise<Pick<PopupArt, 'wall' | 'floor'>> {
   const seen = groupIndex(parts.plain);
-  const rest: Project = { ...parts.plain, layers: parts.plain.layers.filter((l) => seen.visible(l) && !standing.has(l.id)) };
+  const rest: Project = { ...parts.plain, layers: parts.plain.layers.filter((l) => seen.visible(l) && !standing.has(l.id) && !moved.has(l.id)) };
   delete rest.groups;
   delete rest.peels;
   const wall = await shot(rest);
-  return { wall, floor: await shot(blankCard(parts.plain)) };
+  const ppm = parts.plain.canvas.dpi / 25.4;
+  const words = parts.plain.layers.filter((l) => seen.visible(l) && moved.has(l.id)).map((l) => ({ ...l, transform: { ...l.transform, y: l.transform.y + moved.get(l.id)! * ppm } }));
+  const blank = blankCard(parts.plain);
+  return { wall, floor: await shot({ ...blank, layers: [...blank.layers, ...words] }) };
 }
 
 /** The front and back pages as printed. */
@@ -233,8 +243,8 @@ export async function covers(parts: CardParts): Promise<PopupArt['cover']> {
   return { front: cover.front && (await shot(cover.front)), back: cover.back && (await shot(cover.back)) };
 }
 
-/** Each strip takes the colour of what is behind it, so that it is hardly seen. */
-export function stripColors(wall: CanvasImageSource & { width: number; height: number }, s: Solution): Map<string, [number, number, number]> {
+/** Each strip takes the colour of what is behind it (the wall, or the piece it is glued onto), so that it is hardly seen. */
+export function stripColors(wall: CanvasImageSource & { width: number; height: number }, s: Solution, units: ReadonlyMap<string, UnitArt>): Map<string, [number, number, number]> {
   const out = new Map<string, [number, number, number]>();
   const g = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!;
   const k = wall.width / s.W;
@@ -242,7 +252,13 @@ export function stripColors(wall: CanvasImageSource & { width: number; height: n
     l.struts.forEach((t, i) => {
       // the wall behind it, as the eye sees it: from its height down
       const h = Math.min(t.b, Math.max(8, 0.6 * (l.a - t.pBack)));
-      g.drawImage(wall, t.x0 * k, (s.D - t.b) * k, (t.x1 - t.x0) * k, h * k, 0, 0, 1, 1);
+      const on = t.back ? s.layers.find((q) => q.piece.id === t.back)!.piece : null;
+      g.clearRect(0, 0, 1, 1);
+      if (on) {
+        const img = units.get(on.id)!.img;
+        const px = img.width / on.w, py = img.height / on.h;
+        g.drawImage(img, (t.x0 - on.cx + on.w / 2) * px, (on.h - t.b) * py, (t.x1 - t.x0) * px, h * py, 0, 0, 1, 1);
+      } else g.drawImage(wall, t.x0 * k, (s.D - t.b) * k, (t.x1 - t.x0) * k, h * k, 0, 0, 1, 1);
       const [r, gr, b] = g.getImageData(0, 0, 1, 1).data;
       out.set(stripKey(l.piece.id, i), [r, gr, b]);
     });
