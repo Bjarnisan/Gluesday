@@ -21,10 +21,11 @@
  */
 import { useStore } from './store';
 import { groupIndex, selectionUnits } from '../model/groups';
-import { labelName, lockedStayedMessage, OP_MESSAGES, type OpResult } from './groupOps';
+import { labelName, lastPivot, lockedStayedMessage, OP_MESSAGES, type OpResult } from './groupOps';
 import type { ID } from '../model/types';
 
 const st = () => useStore.getState();
+const turnPivot = lastPivot<readonly [number, number]>();
 
 /** Wraps an angle in radians to (-PI, PI]. */
 function wrap(a: number): number {
@@ -65,7 +66,9 @@ export function turnPicked(angle: number, centre: readonly [number, number] | nu
     return refuse(g && (g.locked || gi.lockedByGroup(single!)) ? `“${labelName(g.name)}” is locked — unlock it to move it` : lockedStayedMessage(stayed));
   }
   const ids = new Set(movable.map((l) => l.id));
-  const [cx, cy] = centre;
+  const turnedIds = movable.map((l) => l.id);
+  // (turning on, or back again, goes about the same point: the box of turned pieces does not turn with them)
+  const [cx, cy] = turnPivot.recall(turnedIds) ?? centre;
   const cs = Math.cos(angle);
   const sn = Math.sin(angle);
   st().updateProject(
@@ -83,10 +86,11 @@ export function turnPicked(angle: number, centre: readonly [number, number] | nu
     },
     { label: single !== null ? `Turn group “${labelName(gi.group(single)!.name)}”` : `Turn ${movable.length} ${movable.length === 1 ? 'piece' : 'pieces'}` },
   );
+  turnPivot.keep(turnedIds, [cx, cy]);
   const degrees = Math.round(Math.abs((angle * 180) / Math.PI));
   const message = stayed
     ? lockedStayedMessage(stayed)
     : `Turned ${single !== null ? `“${labelName(gi.group(single)!.name)}”` : `${movable.length} ${movable.length === 1 ? 'piece' : 'pieces'}`} ${degrees}° to the ${angle < 0 ? 'left' : 'right'}`;
   st().setUi({ status: message });
-  return { ok: true, changed: true, message, turned: movable.map((l) => l.id) };
+  return { ok: true, changed: true, message, turned: turnedIds };
 }

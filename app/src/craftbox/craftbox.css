@@ -1,0 +1,25 @@
+/* The four things in the craft box, two by two. */
+.cb-things {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.cb-things .cb-thing {
+  height: auto;
+  min-width: 0;
+  padding: 6px 2px;
+}
+
+/* picture above its name */
+.cb-things .cb-thing .pk-btn-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.cb-things .cb-thing .pk-btn-label svg {
+  width: 40px;
+  height: 40px;
+}

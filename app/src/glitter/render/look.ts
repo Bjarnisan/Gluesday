@@ -24,9 +24,8 @@ export const GLITTER_SHEEN: Readonly<Record<string, Sheen>> = {
   pink: { glint: '#f48cbc', body: '#ac4676' },
   purple: { glint: '#a05cd8', body: '#512180' },
   snow: { glint: '#fbfbfd', body: '#b8bac4' },
-  // holographic: drawn as a cool pale silver for now. The shift of colour with the view angle is NOT built in the shader yet
-  // (GLU-148); the ink exists, pours, blows, saves and mixes like any other.
-  holo: { glint: '#d6ecff', body: '#7d8aa6' },
+  // holographic: a silver mirror; the shader colours each flake as a diffraction grating (GLU-148)
+  holo: { glint: '#eef2f8', body: '#aab0ba' },
 };
 const FALLBACK = GLITTER_SHEEN.gold;
 

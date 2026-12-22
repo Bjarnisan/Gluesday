@@ -15,7 +15,7 @@ function setBetween(marker: string): Set<string> {
 
 it('the card sets every uniform a piece sets', () => {
   const card = setBetween('// ---- background card');
-  const piece = setBetween('const prog = this.pieceFor(paper, print, transmit, pieceProg);');
+  const piece = setBetween('const prog = this.pieceFor(paper, print, transmit, pieceProg');
   expect(piece.size).toBeGreaterThan(30);
   expect([...piece].filter((n) => !card.has(n))).toEqual([]);
 });

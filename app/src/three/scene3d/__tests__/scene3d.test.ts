@@ -249,7 +249,11 @@ describe('sheets', { timeout: 60000 }, () => {
   });
 
   it('solids know which sheets are below them, and count for the height of the scene', async () => {
-    const scene = buildScene3D(await inputFor([{ x: 0.3, y: 0.3, glue: 'hot-glue' }, { x: 0.7, y: 0.7, kind: 'rect' as ShapeKind, glue: 'foam-pads' }]));
+    const scene = buildScene3D(await inputFor([{ x: 0.3, y: 0.3, glue: 'hot-glue' }, { x: 0.7, y: 0.7, kind: 'rect' as ShapeKind, glue: 'foam-pads' }], (p) => {
+      // (a careless hand: a good one lets no hot glue show)
+      const l = p.layers[0];
+      l.look = { ...l.look, cut: { ...l.look.cut, skill: 0.05 }, glue: { ...l.look.glue, mess: 0.9 } } as never;
+    }));
     expect(scene.solids.length).toBeGreaterThan(1);
     for (const s of scene.solids) {
       const own = scene.sheets.findIndex((q) => q.layerId === s.layerId && q.kind === 'paper');

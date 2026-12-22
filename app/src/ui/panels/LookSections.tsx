@@ -443,6 +443,21 @@ export function GlueSection(props: Props) {
         <p className="pp-desc">{mixed('type') ? 'The selected pieces are stuck down with different glues: pick one for all of them.' : getGlueType(look.type).description}</p>
       </div>
       </Setting>
+      {(look.type === 'pva' || look.type === 'glitter-glue') && (
+        <Setting level="more" changed={ovr('wet')}>
+        <div className="pp-sub">{L('Wet or dried', 'wet')}</div>
+        <ChoiceChips
+          ariaLabel="Wet or dried"
+          value={mixed('wet') ? '' : look.wet ? 'wet' : 'dry'}
+          columns={2}
+          options={[
+            { value: 'dry', label: 'Dried', hint: 'Set hard: clear and low' },
+            { value: 'wet', label: 'Still wet', hint: 'Just squeezed out: white, shiny and raised' },
+          ]}
+          onChange={(v) => set({ wet: v === 'wet' ? true : undefined })}
+        />
+        </Setting>
+      )}
       {!loose && (
         <Setting level="more" changed={ovr('mess')}>
         <Slider
