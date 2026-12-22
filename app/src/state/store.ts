@@ -40,6 +40,7 @@ export type DialogId =
   | 'snowflake' // fold, snip, unfold (snowflake/SnowflakeDialog)
   | 'generate' // local AI asset generation
   | 'export'
+  | 'advent' // what is behind the calendar's doors (advent/ui/AdventDialog)
   | 'popup'
   | 'open-project'
   | 'about'

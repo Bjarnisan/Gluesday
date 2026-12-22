@@ -21,6 +21,7 @@ import { normalizeMoveTag } from '../mech/tag';
 import { normalizeAdjust } from '../color/adjust';
 import { wrapGrainAngle } from '../model/grain';
 import { canBeSticker, normalizeSticker } from '../model/sticker';
+import { normalizeAdvent } from '../model/advent';
 import { normalizeCandle, sanitizeCandleFields } from '../model/candle';
 import { createGlueLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer, DEFAULT_PROJECT_NAME, PROJECT_FORMAT } from '../model/factory';
 import { normalizeRig, rigFromLegacy } from '../model/scene';
@@ -531,6 +532,8 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   }
   const puppet = normalizePuppet(json.puppet, p.assets);
   if (puppet) p.puppet = puppet;
+  const advent = normalizeAdvent(json.advent, p.assets);
+  if (advent) p.advent = advent;
   const desk = normalizeDesk(json.desk, new Set(allLayers(p).map((l) => l.id)));
   if (desk) p.desk = desk;
   // dry-fit moves kept with the card (DOC-089): never trusted; none valid leaves the key off
@@ -656,6 +659,7 @@ export function referencedAssetIds(p: Project): Set<ID> {
   }
   if (p.background.imageAssetId) ids.add(p.background.imageAssetId);
   if (p.puppet?.mine) ids.add(p.puppet.mine.assetId); // the pet's barks, for the singing film
+  for (const b of Object.values(p.advent?.behind ?? {})) if (b.kind === 'photo') ids.add(b.assetId); // behind the advent doors
   for (const page of Object.values(p.opening?.parked ?? {})) if (page.face.imageAssetId) ids.add(page.face.imageAssetId);
   for (const r of p.referenceAssetIds) ids.add(r);
   return ids;

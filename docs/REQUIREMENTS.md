@@ -52,11 +52,11 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | RND | 86 | 64 | 1 | 8 | 14 | 0 | 1 | 3 | 177 | 44 | 133 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
-| DOC | 139 | 69 | 1 | 64 | 2 | 0 | 0 | 1 | 276 | 47 | 229 |
+| DOC | 140 | 69 | 1 | 64 | 2 | 0 | 0 | 1 | 277 | 48 | 229 |
 | UI | 56 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 120 | 37 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **506** | **377** | **13** | **261** | **63** | **2** | **50** | **31** | **1303** | **289** | **1014** |
+| **Total** | **507** | **377** | **13** | **261** | **63** | **2** | **50** | **31** | **1304** | **290** | **1014** |
 
 ### Gaps (Not started)
 
@@ -7903,6 +7903,16 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Skill is the hand: God-like burns exactly where it points. Never a flash; reduced motion keeps the flame still.
 - Source: the owner: "Yes, as a match I hold myself".
 - Evidence: `app/src/burn/`, `model/burn.ts`, `build/burnPiece.ts`, tests `burn/__tests__/burn.test.ts`; tried in a headless browser in all three renderers. Not tried: a real printer, a touch screen.
+
+**DOC-282 · An advent calendar made from the card, with the user's own things behind the doors** — *Met* · user
+
+- Save or send > Send to someone > An advent calendar: one press saves one web page file. "Choose what is behind the doors…" shows the card with its doors and all doors as a small sheet; each door takes a photo, a few words, a piece of the card, or stays a surprise of the program's that can be shuffled. A door can be dragged elsewhere. Kept in the project (`advent`, version 1), with undo.
+- It counts down to Christmas Eve or any day, with 7, 12 or 24 doors. When several doors would be open at once the dialog says so and offers next year or fewer doors from today.
+- A door not yet due rattles, somebody looks out, and it can be peeked behind by holding it down, which leaves the PEEKED tape. The dialog says that a curious person can find a way to see everything, and that photos and words are inside the file.
+- Doors keep off lettering, windows and faces (the singing pet's marked face, else a guess).
+- The page works by touch and keyboard, keeps still with reduced motion, draws nothing when nothing moves, remembers opened doors where the browser lets it, and asks nothing of the internet.
+- Source: the owner: "Yes, and I choose what is behind the doors".
+- Evidence: `app/src/advent/`, `model/advent.ts`, tests `advent/__tests__/layout.test.ts`; tried in headless Edge, the receiver's page also at phone size with touch. Not tried: a real phone, Safari, Firefox, a screen reader.
 
 ## User interface (UI)
 
