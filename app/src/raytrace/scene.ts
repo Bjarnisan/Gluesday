@@ -186,6 +186,8 @@ export interface RtPaper {
   form: { tileMm: number; mottleCv: number; blotchCv: number; glossMottle: number };
   lightFibres: number;
   darkFlecks: number;
+  /** Undyed specks of a deep coloured sheet (three/material/params.ts). */
+  specks?: number;
   fleckTint: V3;
   /** Darkening of the valleys. */
   cavity?: number;

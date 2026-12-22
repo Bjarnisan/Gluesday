@@ -104,8 +104,22 @@ fn fibresOpen(M: Matter, p: vec2f, h0: f32, w: vec3f, ng: vec3f) -> bool {
 var<private> fibres: Matter;
 var<private> fibreH: f32;
 var<private> fibreLod: f32;
+/** Light left the paper here, under clear glue this deep (w, mm; 0: it did not). */
+var<private> bed: vec4f;
+fn solidBelow(o: vec3f, d: vec3f, far: f32) -> Hit {
+  var h = Hit(0.0, NONE, 0.0, 0.0);
+  for (var i = 0; i < 13; i++) { h = traceRay(o, d, h.t, far, false, h.tri); if (h.tri == NONE || (tris[h.tri].mat & FILM) == 0u) { break; } }
+  return h;
+}
 /** Does a ray that leaves here towards w get past the higher fibres round it? */
-fn fibresLet(p: vec3f, w: vec3f, ng: vec3f) -> bool { return fibreH > 0.5 || fibres.kind < 0.5 || fibresOpen(fibres, p.xy, fibreH, w, ng); }
+fn fibresLet(p: vec3f, w: vec3f, ng: vec3f) -> bool {
+/*?clear*/  if (bed.w > 0.0) {
+    // (from the skin of clear glue it still has to get down to its bed: a sheet that stands in the glue is in the way. The glue bends light steeper,
+    //  so the shadow beside an edge is narrower there than on bare card. Without this it broke off where the glue began, and what was left looked like stains)
+    let up = dot(w, ng); let side = (w - ng * up) / 1.48; let t = side + ng * sqrt(max(0.05, 1.0 - dot(side, side)));
+    if (up > 0.0 && solidBelow(bed.xyz, t, bed.w / dot(t, ng)).tri != NONE) { return false; }
+  }/*!*/
+  return fibreH > 0.5 || fibres.kind < 0.5 || fibresOpen(fibres, p.xy, fibreH, w, ng); }
 fn absorption(depth: f32, col: vec3f) -> vec3f {
   let y = clamp(${DEPTH_ROW}, 0.0, ${DEPTHS - 1}.0); let y0 = i32(min(floor(y), ${DEPTHS - 2}.0)); let fy = y - f32(y0);
   var o = vec3f(0.0);
@@ -143,8 +157,12 @@ fn dyeAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
   let bare = m.sheet.rgb / (1.0 - again + again * m.sheet.rgb);
   if (!printed) {
     // dye settles where the pulp is dense. White has none to settle
-    let cl = m.form.y * cloud + m.form.z * blotch;
-    return Dye(col * exp(cl * min(-log(max(col, vec3f(1e-3))), vec3f(1.0))), vec3f(1.0));
+    // (all colours alike: more and less dye made the clouds of yellow card orange and green)
+    let cl = m.form.y * cloud + m.form.z * blotch; let own = clamp(dot(col, vec3f(0.2126, 0.7152, 0.0722)), 0.02, 1.0);
+    var c = col * exp(cl * min(-log(own), 1.0));
+    // undyed specks, 0.1 to 0.2 mm, at random (as Standard's: render/shaders/piece.ts)
+    if (m.incl.z > 0.0) { let sp = max(0.0, 0.5 * vnoise(mm / 0.11) + 0.5 * vnoise(mat2x2f(0.8, 0.6, -0.6, 0.8) * mm / 0.13 + 5.0) - 0.54); c = mix(c, pow(max(c, vec3f(1e-4)), vec3f(0.75)), clamp(1.5 * sp * sp * m.incl.z * (1.0 - smoothstep(0.1, 0.2, px)), 0.0, 1.0)); }
+    return Dye(c, vec3f(1.0));
   }
   // ink does not reach the bottom of the deepest gaps
   var ink = clamp(col / max(bare, vec3f(1e-3)), vec3f(1e-3), vec3f(1.0));
@@ -157,11 +175,6 @@ fn dyeAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
 }
 /** Where light that went in comes out: the point, the surface there, what is left of each colour. */
 struct Exit { p: vec3f, n: vec3f, ng: vec3f, w: vec3f, h: f32, back: bool, mat: u32, uv: vec2f };
-fn solidBelow(o: vec3f, d: vec3f, far: f32) -> Hit {
-  var h = Hit(0.0, NONE, 0.0, 0.0);
-  for (var i = 0; i < 13; i++) { h = traceRay(o, d, h.t, far, false, h.tri); if (h.tri == NONE || (tris[h.tri].mat & FILM) == 0u) { break; } }
-  return h;
-}
 fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f32) -> Exit {
   let M = matter[ix];
   let f0 = matTap(M, p.xy, fibreLod);
@@ -246,7 +259,7 @@ export const RELIEF_FIT = /* wgsl */ `  {
 `;
 
 /** In main(), at the start of every stretch of the path. */
-export const BODY_START = /* wgsl */ `      over.on = 0u; skinHit = 0u; fair = 1.0; wr = hash(pixSeed ^ hash(sampleIx * 0x9e3779b9u + b * 0x51ed270bu));
+export const BODY_START = /* wgsl */ `      over.on = 0u; skinHit = 0u; fair = 1.0; bed = vec4f(0.0); wr = hash(pixSeed ^ hash(sampleIx * 0x9e3779b9u + b * 0x51ed270bu));
       even = -1.0; if (b == 0u) { even = fract(f32(hash(pixSeed + 77u) >> 12u) / 1048576.0 + f32(sampleIx) * 0.618034); }
 `;
 
@@ -280,7 +293,7 @@ export const BODY_STEP = /* wgsl */ `
         let k = chipAt(p.xy, m.extra.x * 1.25, m.fleck.w, 3, 0.95, 0.42, NONE, vec2f(0.0), mat2x2f(0.0, 0.0, 0.0, 0.0));
         var dye = m.color; if (m.layer >= 0) { dye *= textureSampleLevel(atlas, samp, m.uv.xy + uv * m.uv.zw, m.layer, 0.0).rgb; }
         s.k = 0.0; s.T = vec3f(0.0); s.pT = 0.0;
-        if (k.on && walkRand() < CARD_GLOW) { s.m = 0.0; s.F0 = vec3f(0.0); s.pS = 0.0; s.R = min(1.5 * dye, vec3f(0.92)); s.n = nOut; s.nd = nOut; }
+        if (k.on && walkRand() < CARD_GLOW) { s.m = 0.0; s.F0 = vec3f(0.0); s.pS = 0.0; s.R = CARD_MEAN * cardShare(k) * min(1.5 * dye, vec3f(0.92)); s.n = normalize(nOut - vec3f(0.6 * k.lean * sign(ng.z), 0.0)); s.nd = s.n; }
         else if (k.on) {
           var bent = normalize(nOut - vec3f(k.lean * sign(ng.z), 0.0)); if (dot(bent, wo) < 0.05) { bent = nOut; }
           s.n = bent; s.nd = bent; s.a = CHIP_ROUGH; s.w = 1.0; s.m = 1.0; s.R = vec3f(0.0); s.pS = 1.0; s.F0 = chipMirrors(dye, clamp(dot(bent, wo), 0.0, 1.0), k.deep);
@@ -329,13 +342,14 @@ export const BODY_STEP = /* wgsl */ `
             // out of the skin of what lies on it
             let beside = vec3f((e.p - over.p).xy, 0.0); up = over.p + select(vec3f(0.0), beside, length(beside) < 3.0);
             // (clear glue does not shade its bed: that lies flat below and gets its light through it. Tape scatters, and does)
+            if (!over.film) { bed = vec4f(e.p, over.deep); }
             fibreH = 1.0; s.n = select(e.ng, over.n, over.film); if (cockled > 0.0 && !over.film) { s.n = normalize(s.n - vec3f(cockled * cockle(e.p.xy), 0.0)); } s.nd = s.n;
           }
         }
       }
 `;
 /** In main(), before the next ray starts: light stopped between the fibres is scattered once more there. */
-export const BODY_BOUNCE = /* wgsl */ `      gleam = min(vec3f(1.0), gMirror / max(f, vec3f(1e-9)));
+export const BODY_BOUNCE = /* wgsl */ `      gleam = min(vec3f(1.0), gMirror / max(f, vec3f(1e-9))); gleamRoof = select(1.0, 0.1, skinHit == 2u);
       if (!fibresLet(p, wi, ng)) {
         thr *= max(col, vec3f(0.02)); wi = cosineDir(rand2(), ng); mirrored = vec3f(0.0); gleam = vec3f(0.0);
       }

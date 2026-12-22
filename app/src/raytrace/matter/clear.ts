@@ -62,6 +62,8 @@ fn cockle(p: vec2f) -> vec2f {
   let e = 0.1; var h = vec3f(0.0); for (var k = 0; k < 3; k++) { let q = p + vec2f(select(0.0, e, k == 1), select(0.0, e, k == 2)); h[k] = 6.0 * vnoise(q * 0.16 + 21.0) + 1.6 * vnoise(q * 0.42 + 5.0); }
   return (h.yz - h.x) / e;
 }
+const HOT_CLEAR = 0.6;   // mm: hot glue thinner than this is clear
+const HOT_GLOW = 1.22;    // it is lit from all sides, not only on its skin
 const LOOSE_GLOW = 0.5;   // share of the light on strewn flakes that goes on from flake to flake
 const CLEAR_VEIL = 0.2;
 const CLEAR_WAVES = 0.06;   // their slope
@@ -99,7 +101,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     if (gel) { there = (*m).relief.y * ramp(0.0, 0.1, uv.x); deep = min(0.5 * uv.x, 0.4); eat -= 1.1 * log(max(own, vec3f(0.03))); }
     milk = 1.0 - exp(-select(M.free, 6.0, wet) * deep);
     // (hot glue: clear where it runs out thin, milky and a little yellow where it is thick. Its milk is lit from all sides, also from the paper below)
-    if (!gel && M.wall > 0.0) { milk *= ramp(0.0, 1.6, deep); own = mix(own, vec3f(0.96, 0.93, 0.83), 0.8); }
+    if (!gel && M.wall > 0.0) { milk = 1.0 - exp(-M.free * max(0.0, deep - HOT_CLEAR)); own = mix(own, vec3f(0.97, 0.94, 0.82), 0.85); }
     cockled = 0.0;
     if (!gel && M.seed > 0.0) {
       // a smear: its skin lies on the waves of the card and on the fibres
@@ -178,7 +180,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     }
   }/*!*/
   // (milk is lit through and through: it shades softer than its skin bends)
-  if (chance(milk)) { *thr *= own; if (!film) { skinN = normalize(mix(n, vec3f(0.0, 0.0, 1.0), select(0.45, 0.75, !gel && M.wall > 0.0))); } return 3u; }
+  if (chance(milk)) { *thr *= own * select(1.0, HOT_GLOW, !film && !gel && M.wall > 0.0); if (!film) { skinN = normalize(mix(n, vec3f(0.0, 0.0, 1.0), select(0.45, 0.75, !gel && M.wall > 0.0))); } return 3u; }
   // in: bent towards the normal, and spread by what is in it
   let eta = 1.0 / ior; let ct = sqrt(1.0 - eta * eta * (1.0 - c * c));
   var t = eta * *d + (eta * c - ct) * n;
@@ -193,8 +195,8 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
 }
 `;
 
-/** In filmAt(): what a clear body takes from light that passes on its way to a lamp. No more than its skin mirrors and its milk stops. */
-export const CLEAR_DIMS = /* wgsl */ `${WOOL_DIMS}/*?clear*/  if (matter[tris[i].mat & MAT_IX].kind == 2.0) { return vec4f(0.0, 0.0, 0.0, (*m).relief.y * (1.0 - 0.94 * exp(-matter[tris[i].mat & MAT_IX].free * max(0.0, A.u0 * (1.0 - u - v) + A.u1 * u + A.u2 * v)))); }/*!*/
+/** In filmAt(): what a clear body takes from light that passes on its way to a lamp. No more than its skin mirrors and its milk stops (hot glue's sends most of it on). */
+export const CLEAR_DIMS = /* wgsl */ `${WOOL_DIMS}/*?clear*/  if (matter[tris[i].mat & MAT_IX].kind == 2.0) { return vec4f(0.0, 0.0, 0.0, (*m).relief.y * (1.0 - 0.94 * exp(-matter[tris[i].mat & MAT_IX].free * select(1.0, 0.25, matter[tris[i].mat & MAT_IX].wall > 0.0) * max(0.0, A.u0 * (1.0 - u - v) + A.u1 * u + A.u2 * v)))); }/*!*/
 `;
 
 /** In the loop over the films a ray passes, first thing: `F` is the triangle, `h` the hit. */

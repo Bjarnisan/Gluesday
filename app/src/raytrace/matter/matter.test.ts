@@ -237,17 +237,32 @@ describe('what shiny things mirror in a photo', () => {
 describe('the page on the back of a newspaper', () => {
   const share = (f: (x: number, y: number) => number): number => { let n = 0, k = 0; for (let y = 0; y < 60; y += 0.2) for (let x = 0; x < 44; x += 0.1) (n += f(x, y)), k++; return n / k; };
   it('shows through thin printed paper, and only there', () => {
-    const news = backPage({ id: 'newspaper', showThrough: 0.22 }, 0.07, 5)!;
+    const news = backPage({ id: 'newspaper', showThrough: 0.22 }, 0.07, [120, 40])!;
     expect(1 - share(news)).toBeGreaterThan(0.02);
     expect(1 - share(news)).toBeLessThan(0.12);
     for (let i = 0; i < 4000; i++) { const v = news(i * 0.013, i * 0.031); expect(v).toBeGreaterThanOrEqual(1 - 0.22 * 0.9 - 1e-6); expect(v).toBeLessThanOrEqual(1); }
-    expect(backPage({ id: 'printer', showThrough: 0.22 }, 0.1, 5)).toBeNull();
-    expect(backPage({ id: 'newspaper', showThrough: 0 }, 0.07, 5)).toBeNull();
+    expect(backPage({ id: 'printer', showThrough: 0.22 }, 0.1, [120, 40])).toBeNull();
+    expect(backPage({ id: 'newspaper', showThrough: 0 }, 0.07, [120, 40])).toBeNull();
   });
   it('is lines of marks with space between, the same every time', () => {
     const line = (y: number): number => { let n = 0; for (let x = 0; x < 44; x += 0.05) n += pageInk(x, y, 0.1); return n; };
     let empty = 0; for (let y = 0; y < 96; y += 0.2) if (line(y) === 0) empty++;
     expect(empty / 480).toBeGreaterThan(0.15); // (the space between lines)
     expect(line(4.5)).toBe(line(4.5));
+  });
+  it('has a headline in every column, and repeats like the page of Standard', () => {
+    const row = (col: number, y: number): number => { let n = 0; for (let x = 0; x < 20; x += 0.05) n += pageInk(col * 48 + x, y, 0.1); return n; };
+    // (letters of a headline are 3.4 mm high: some line of the page has ink over more than 3 mm without a gap)
+    for (const col of [0, 1]) { let run = 0, most = 0; for (let y = 0; y < 96; y += 0.1) (run = row(col, y) > 0 ? run + 0.1 : 0), (most = Math.max(most, run)); expect(most).toBeGreaterThan(3); }
+    expect(pageInk(10.2 + 96, 4.5 - 96, 0.1)).toBeCloseTo(pageInk(10.2, 4.5, 0.1), 6);
+  });
+});
+
+describe('an edge under clear glue', () => {
+  it('still shades the card: light from the skin has to get down past what stands in the glue', () => {
+    const photo = traceWgsl('photo');
+    expect(photo).toContain('bed = vec4f(e.p, over.deep)');
+    expect(photo).toContain('solidBelow(bed.xyz');
+    expect(traceWgsl('live')).not.toContain('solidBelow');
   });
 });

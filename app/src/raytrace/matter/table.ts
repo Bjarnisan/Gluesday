@@ -45,13 +45,13 @@ export type ClearId = 'glue-dry' | 'glue-smear' | 'glue-wet' | 'glue-hot' | 'tap
 export type MatterId = PaperId | ClearId;
 
 export const CLEAR: Record<ClearId, ClearMatter> = {
-  /** White glue dried: clear, with a trace of milk where it is thick. */
-  'glue-dry': { kind: 'clear', ior: 1.47, eat: [0.008, 0.011, 0.02], milk: 0.03, rough: 0.03, touch: 0.35, relief: 0, spread: 0, thick: 0, crepe: 0 },
+  /** White glue dried: clear, with hardly a trace of milk. (The paler look on deep red is the ceiling in its skin: gleamRoof.) */
+  'glue-dry': { kind: 'clear', ior: 1.47, eat: [0.008, 0.011, 0.02], milk: 0.006, rough: 0.03, touch: 0.25, relief: 0, spread: 0, thick: 0, crepe: 0 },
   /** The same brushed out thin: a smooth film that lets a little of the fibres through (rough), on card that drank the water and went
    *  wavy (relief: slope of its waves). It is seen by its sheen, and by the wetted card below, which is a little darker. */
   'glue-smear': { kind: 'clear', ior: 1.47, eat: [0.01, 0.014, 0.025], milk: 0.012, rough: 0.1, touch: 0.25, relief: 0.05, spread: 0, thick: 0, crepe: 0 },
   'glue-wet': { kind: 'clear', ior: 1.4, eat: [0.005, 0.006, 0.01], milk: 14, rough: 0.03, touch: 1, relief: 0, spread: 0, thick: 0, crepe: 0 },
-  'glue-hot': { kind: 'clear', ior: 1.49, eat: [0.006, 0.01, 0.022], milk: 0.12, rough: 0.05, touch: 0.25, relief: 0, spread: 0.03, thick: 0, crepe: 0 },
+  'glue-hot': { kind: 'clear', ior: 1.49, eat: [0.006, 0.01, 0.022], milk: 0.48, rough: 0.035, touch: 0.25, relief: 0, spread: 0.03, thick: 0, crepe: 0 },
   'tape-clear': { kind: 'film', ior: 1.49, eat: [0.1, 0.15, 0.5], milk: 0, rough: 0.035, touch: 0.25, relief: 1, spread: 0, thick: 0.05, crepe: 0 },
   /** Creped paper soaked in gum: it scatters, so nothing below is sharp, and no skin throws light back. */
   'tape-masking': { kind: 'film', ior: 1.45, eat: [0, 0, 0], milk: 0, rough: 0.36, touch: 0, relief: 0, spread: 0.9, thick: 0.13, crepe: 1 },
@@ -120,9 +120,11 @@ export function matterRows(materials: readonly RtMaterial[], layers: readonly Pa
   return out;
 }
 
+/** Light spreads inside the sheet and evens its clouds out by itself, but here they lie on real relief: a little weaker than in 3D paper is as much as Standard shows (measured: 1 to 2 % over 3 to 8 mm). */
+const CLOUDS = 0.8;
 /** A material in photo quality: what the fibre mat shows in truth is not painted on top as well. */
 export function photoMaterial(m: RtMaterial): RtMaterial {
   if (!m.matter || !m.paper) return m;
   const p = m.paper;
-  return { ...m, paper: { ...p, cavity: 0, fibre: { ...p.fibre, slope: 0, cv: 0 }, tooth: { ...p.tooth, slope: p.tooth.slope * 0.35, diffuse: 1 }, form: { ...p.form, mottleCv: 0.6 * p.form.mottleCv }, lightFibres: 0 } };
+  return { ...m, paper: { ...p, cavity: 0, fibre: { ...p.fibre, slope: 0, cv: 0 }, tooth: { ...p.tooth, slope: p.tooth.slope * 0.35, diffuse: 1 }, form: { ...p.form, mottleCv: p.form.mottleCv * CLOUDS }, lightFibres: 0 } };
 }

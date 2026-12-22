@@ -50,16 +50,28 @@ describe('print', () => {
   });
 });
 
-describe('the clouds of a sheet', () => {
+describe('a sheet dyed in its own colour', () => {
   /** An unprinted piece cut from paper of this colour (its colour sits in its picture alone). */
-  const cut = (rgb: number[], mode: Print = 'none') => { const s = sheet('construction', mode); s.piece!.albedo = { width: 1, height: 1, data: new Uint8ClampedArray([...rgb, 255]) } as never; return s; };
-  const form = (s: Sheet3D, quality?: 'photo') => sheetMaterials(s, { quality }).front.paper!.form.mottleCv;
-  it('are stronger in a photo of a dyed sheet, and those of 3D paper on a white one', () => {
-    expect(form(cut([20, 90, 40]), 'photo')).toBeGreaterThan(1.8 * form(cut([20, 90, 40])));
-    expect(form(cut([252, 252, 252]), 'photo')).toBeCloseTo(form(cut([252, 252, 252])), 6);
+  const cut = (rgb: number[], mode: Print = 'none', id: PaperTypeId = 'cardstock', seed = 7) => {
+    const s = sheet(id, mode);
+    s.piece!.albedo = s.material.albedo = { width: 1, height: 1, data: new Uint8ClampedArray([...rgb, 255]) } as never;
+    s.material.seed = seed;
+    return s;
+  };
+  const BLUE = [40, 80, 150], WHITE = [252, 252, 252];
+  const paper = (s: Sheet3D) => sheetMaterials(s, { quality: 'photo' }).front.paper!;
+  it('has stronger clouds and pale specks, white has neither (papers.ts gainOf, specksOf)', () => {
+    expect(paper(cut(BLUE)).form.mottleCv).toBeGreaterThan(1.5 * paper(cut(WHITE)).form.mottleCv);
+    expect(paper(cut(BLUE)).specks).toBeGreaterThan(0);
+    expect(paper(cut(WHITE)).specks).toBe(0);
   });
-  it('leave a printed piece alone', () => {
-    expect(form(cut([20, 90, 40], 'inkjet'), 'photo')).toBe(form(cut([252, 252, 252], 'inkjet'), 'photo'));
+  it('differs a little in shade from the next piece; a white or printed one does not', () => {
+    const shade = (rgb: number[], mode: Print, seed: number) => sheetMaterials(cut(rgb, mode, 'cardstock', seed), { quality: 'photo' }).face!.data[2];
+    const blues = [1, 2, 3, 4, 5, 6].map((k) => shade(BLUE, 'none', k));
+    expect(new Set(blues).size).toBeGreaterThan(2);
+    for (const b of blues) expect(Math.abs(b - BLUE[2])).toBeLessThan(5);
+    expect(shade(WHITE, 'none', 1)).toBe(shade(WHITE, 'none', 2));
+    expect(shade(BLUE, 'inkjet', 1)).toBe(shade(BLUE, 'inkjet', 2));
   });
 });
 

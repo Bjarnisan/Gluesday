@@ -396,10 +396,18 @@ evening rooms there is what their own lamps light: the wall behind each, as brig
 Hot glue is milky and bulges like a drop (`HOT` in `bead.ts`); dried white glue is clear and touches about a third of the paper below. Where all of it
 touched, the light that its skin threw back down made white card beige.
 
-Newspaper and magazine paper show the page on their back (`backPage.ts`, drawn into the picture of the piece), as in Standard.
+Newspaper and magazine paper show the page on their back (`backPage.ts`, drawn into the picture of the piece): the same page as Standard, letter for letter.
 
-A piece without a print is a sheet dyed in its own colour: its clouds and pale fibres come from `model/papers.ts` (`paleness`), and it varies in how light it is, never in hue.
-In a photo the clouds of a dyed sheet are 2.3 times stronger (`DYED_CLOUDS` in `materials.ts`; to be replaced by `gainOf` once that is merged).
+A piece without a print is a sheet dyed in its own colour: its clouds, pale specks and its own small difference in shade come from `model/papers.ts`
+(`paleness`, `gainOf`, `specksOf`), as in 3D paper. It varies in how light it is, never in hue.
+
+Hot glue is clear where it is thinner than 0.6 mm and milky, yellowish white where it is thick (`HOT_CLEAR`). By candlelight and at the fireside a small flame
+lights a tall streak on the wall above it (`GLEAM_STREAK` in `gleam.ts`); glossy paper mirrors that.
+
+Light that leaves the paper under clear glue starts from the skin of the glue. It must first get past any sheet that stands in it (`bed` in `body.ts`):
+without that the shadow beside an edge broke off where glue covered it, and what was left on bare card looked like stains.
+
+Glitter card is flakes edge to edge, each with its own share of the light in the heap (`cardShare`). With the same for all, it read as felt with dots.
 
 - A bead of white glue bulges like a drop (`bead.ts`): a flat clear top would mirror the whole window and look painted white.
 - White glue brushed out thin (`glue-smear`, `brushedOut()` in `bead.ts`) is seen by its shine: a smooth film, a low rim where the edge

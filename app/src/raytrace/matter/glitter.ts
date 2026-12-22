@@ -37,6 +37,9 @@ fn chipAt(mm: vec2f, size: f32, seed: f32, layers: i32, fill: f32, lean: f32, pi
 const CHIP_GLOW = 0.5;
 /** The same for glitter card, where they lie flat in dyed glue, close together: the sheet has its colour, with sparks on it. */
 const CARD_GLOW = 0.68;
+/** Its share, 1 on average: one lies open and bright, the next in the shade of its neighbours. With the same for all, the card between the sparks was an even ground, like felt. */
+fn cardShare(k: Chip) -> f32 { let h = hash4(floor(k.mid * 40.0) + 3.0).x; return (0.35 + 1.0 * h + select(0.0, 0.9, h > 0.88)) * pow(0.7, k.deep); }
+const CARD_MEAN = 1.27;   // (makes up for the deeper ones)
 /** What a chip of this colour mirrors: the metal through its dye, and the bare plastic over it. Deep in the heap it gets less light. */
 fn chipMirrors(dye: vec3f, c: f32, deep: f32) -> vec3f { let skin = schlick(vec3f(0.04), c).x; return (skin + (1.0 - skin) * (1.0 - skin) * schlick(min(dye, vec3f(0.92)), c)) * pow(0.72, deep); }
 /** How far one mm on the card is in the uv of a triangle (its two columns). */

@@ -42,6 +42,7 @@ export function paperDetailOf(p: PaperPbr, seed: number): RtPaper {
     form: { tileMm: FORM_CELLS * p.formMm, mottleCv: p.mottleCv, blotchCv: p.blotchCv, glossMottle: p.glossMottle },
     lightFibres: p.lightFibres * 0.5, // (as in three/material/index.ts)
     darkFlecks: p.darkFlecks,
+    specks: p.specks,
     fleckTint: p.fleckTint,
     cavity: p.cavity,
     crumple: { tileMm: CRUMPLE_CELLS * p.crumpleMm, slope: p.crumpleSlope },
