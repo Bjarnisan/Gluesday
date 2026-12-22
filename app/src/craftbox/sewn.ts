@@ -2,7 +2,7 @@
 import type { BuiltPiece } from '../build/types';
 import { holeMark } from '../model/peelMarks';
 import type { CraftLayer, Layer, PeelMark, PieceLook, Project, Vec2 } from '../model/types';
-import { craftSkill, threadStrokes, WORD_CAP_MM, type CraftSpec } from './model';
+import { craftSkill, threadStrokes, WORD_CAP_MM, WORD_STITCH_MM, type CraftSpec } from './model';
 import { seamLines, sew, SEAM_INSET_MM, SEAM_ROOM_MM, SEAM_THREAD, SEAM_THREAD_MM, STITCH_MM } from './stitches';
 
 /**
@@ -48,7 +48,7 @@ export function sewnThingMarks(project: Project, l: CraftLayer, event: number): 
     points = [[-d, -d], [d, d], [d, -d], [-d, d]];
   } else {
     const lines = threadStrokes(l, pxMm).map((s) => s.map(([x, y]): Vec2 => [x / pxMm, y / pxMm]));
-    points = sew({ stitch: l.stitch ?? 'back', lines, skill, seed: l.seed >>> 0, len: STITCH_MM, room: l.word ? WORD_CAP_MM : 40, r: l.sizeMm / 2 }).holes.map((h): Vec2 => [h.x, h.y]);
+    points = sew({ stitch: l.stitch ?? 'back', lines, skill, seed: l.seed >>> 0, len: l.word ? WORD_STITCH_MM : STITCH_MM, room: l.word ? WORD_CAP_MM : 40, r: l.sizeMm / 2 }).holes.map((h): Vec2 => [h.x, h.y]);
   }
   const fx = (t.flipX ? -1 : 1) * t.scale;
   const mark = holeMark({ layerId: l.id, x: t.x / pxMm, y: t.y / pxMm, rotation: t.rotation, points: points.map(([x, y]) => [x * fx, y * t.scale]), skill, seed: l.seed + event });

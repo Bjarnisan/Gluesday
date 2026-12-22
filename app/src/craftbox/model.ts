@@ -13,10 +13,12 @@ export const CRAFT_KINDS: readonly CraftKind[] = ['cotton', 'button', 'eyes', 'y
 
 /** Capital height of a sewn word (mm at scale 1). */
 export const WORD_CAP_MM = 14;
+/** Letters are small and curved: shorter stitches (mm). */
+export const WORD_STITCH_MM = 2.2;
 export const STITCH_KINDS: readonly { value: StitchKind; label: string; hint: string }[] = [
-  { value: 'back', label: 'Back stitch', hint: 'An unbroken line, stitch against stitch.' },
-  { value: 'running', label: 'Running stitch', hint: 'In and out: a dashed line.' },
-  { value: 'cross', label: 'Cross stitch', hint: 'A row of little crosses.' },
+  { value: 'running', label: 'Running', hint: 'Running stitch: in and out, a dashed line.' },
+  { value: 'back', label: 'Back', hint: 'Back stitch: an unbroken line.' },
+  { value: 'cross', label: 'Cross', hint: 'Cross stitch: a row of little crosses.' },
 ];
 
 
@@ -101,6 +103,8 @@ export interface CraftSpec {
   strokes?: [number, number][][];
   stitch?: StitchKind;
   room?: number;
+  /** Stitch length (mm; absent: the usual). */
+  len?: number;
   /** A seam round a piece (no knots hang out at corners), its holes alone, or its reverse. */
   seam?: boolean;
   show?: 'holes' | 'back';
@@ -119,6 +123,7 @@ export function craftSpec(project: Project, layer: CraftLayer, buildScale: numbe
     spec.strokes = threadStrokes(layer, px).map((l) => l.map(([x, y]) => [x * buildScale, y * buildScale]));
     spec.stitch = layer.stitch ?? 'back';
     spec.room = layer.word ? WORD_CAP_MM : 40;
+    if (layer.word) spec.len = WORD_STITCH_MM;
   } else if (layer.path?.length) spec.path = layer.path.map(([x, y]) => [x * buildScale, y * buildScale]);
   if (layer.craft === 'button' && layer.sewn) spec.sewn = layer.sewn;
   if (layer.craft === 'eyes') {

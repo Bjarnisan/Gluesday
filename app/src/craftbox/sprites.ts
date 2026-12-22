@@ -918,7 +918,7 @@ export function buildSprite(it: CraftSpec, pxPerMm: number, fine = 1): Sprite {
       return pin(it, pxPerMm);
     case 'thread':
       return threadSprite(
-        { strokes: it.strokes ?? [], stitch: it.stitch ?? 'back', color: it.color, sizeMm: it.sizeMm, skill: it.skill, seed: it.seed, len: STITCH_MM, room: it.room ?? 40, seam: it.seam, show: it.show },
+        { strokes: it.strokes ?? [], stitch: it.stitch ?? 'back', color: it.color, sizeMm: it.sizeMm, skill: it.skill, seed: it.seed, len: it.len ?? STITCH_MM, room: it.room ?? 40, seam: it.seam, show: it.show },
         pxPerMm,
         fine,
       );
