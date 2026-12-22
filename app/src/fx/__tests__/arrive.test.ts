@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrivals, arrivePose, arriveStarts, carryLift, mannerOf, SETTLE_MS, settlePose } from '../arriveMotion';
+import { arrivals, arrivePose, arriveStarts, carryLift, GLUE_MS, mannerOf, SETTLE_MS, settlePose } from '../arriveMotion';
 import type { CardChange } from '../change';
 
 const change = (over: Partial<CardChange>): CardChange => ({ kind: 'edit', stepId: 's', gone: [], back: ['a'], ...over });
@@ -27,7 +27,7 @@ describe('placing and moving', () => {
   it('letters follow one another and all are down within a second', () => {
     for (const n of [1, 9, 60]) {
       const starts = arriveStarts(n, mannerOf(1));
-      expect(starts[n - 1] + mannerOf(1).ms).toBeLessThanOrEqual(1000);
+      expect(starts[n - 1] + GLUE_MS + mannerOf(1).ms).toBeLessThanOrEqual(1000);
       starts.slice(1).forEach((s, i) => expect(s).toBeGreaterThan(starts[i]));
     }
   });

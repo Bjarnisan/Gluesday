@@ -6,6 +6,9 @@
 import { carryPose, easeInOut, easeOut, pressPose, type Pose, type Pt } from '../motion/handMotion';
 import type { CardChange } from './change';
 
+/** Glue goes on first, then the piece comes. */
+export const GLUE_MS = 160;
+
 export interface Manner {
   /** One piece, ms. */
   ms: number;
@@ -49,7 +52,7 @@ export function arrivePose(u: number, m: Manner): Arriving {
 
 /** When each of `n` pieces (letters) starts, ms: one after the other, all of them down within a second. */
 export function arriveStarts(n: number, m: Manner): number[] {
-  const step = n > 1 ? Math.min(70, (950 - m.ms) / (n - 1)) : 0;
+  const step = n > 1 ? Math.min(70, (980 - GLUE_MS - m.ms) / (n - 1)) : 0;
   return Array.from({ length: n }, (_, i) => i * step);
 }
 

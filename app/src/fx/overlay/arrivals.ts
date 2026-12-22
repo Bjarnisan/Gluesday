@@ -6,14 +6,12 @@
 import { glueZigzag, liftShadow, liftView, lineUpTo } from '../../motion/handMotion';
 import type { ID, Layer, Project } from '../../model/types';
 import { resolveLook } from '../../model/look';
-import { arrivePose, arriveStarts, carryLift, IN_AIR, mannerOf, SETTLE_MS, settlePose, type Manner } from '../arriveMotion';
+import { arrivePose, arriveStarts, carryLift, GLUE_MS, IN_AIR, mannerOf, SETTLE_MS, settlePose, type Manner } from '../arriveMotion';
 import { ringBounds } from '../rip';
 import { clamp01, smooth, type Pt } from '../types';
 import { patchOf, ringsPath, spriteOf, takeShot, type Canvas, type Sprite, type View } from './sprites';
 import type { StageHost } from './stage';
 
-/** Glue goes on first, then the piece comes. */
-const GLUE_MS = 160;
 const WAIT_MS = 600;
 /** The picture from before gives way at the end, so the piece's own shadow does not pop in. */
 const FADE_MS = 90;
@@ -87,7 +85,7 @@ export class Arrivals {
   }
 
   private start(): void {
-    this.unlisten ??= this.host.onFrame(() => this.draw());
+    this.unlisten ??= this.host.onFrame(() => this.draw(true));
     if (!this.raf) this.raf = this.host.raf(() => this.frame());
   }
   private stop(): void {
@@ -102,9 +100,10 @@ export class Arrivals {
     if (this.arrival || this.carried) this.raf = this.host.raf(() => this.frame());
   }
 
-  private draw(): void {
+  /** `engineDrew`: the engine's canvas has just been drawn, so a piece that is built is on it. */
+  private draw(engineDrew = false): void {
     try {
-      this.paint(this.host.now());
+      this.paint(this.host.now(), engineDrew);
     } catch (e) {
       console.warn('placing animation stopped', e); // decoration only
       this.finish();
@@ -135,14 +134,14 @@ export class Arrivals {
     a.totalMs = Math.max(...a.pieces.map((p) => p.startMs)) + a.manner.ms;
   }
 
-  private paint(now: number): void {
+  private paint(now: number, engineDrew: boolean): void {
     const a = this.arrival;
     if (a) {
       const v = this.view(a.project.canvas.dpi);
       // (the card was scrolled or zoomed under it)
       if (v.k !== a.view.k || v.ox !== a.view.ox || v.oy !== a.view.oy) this.arrival = null;
       else if (!a.pieces) {
-        this.prepare(a, now);
+        if (engineDrew) this.prepare(a, now);
         if (!a.pieces && now - a.bornAt > WAIT_MS) this.arrival = null;
       }
       if (this.arrival?.pieces && now - a.t0 >= a.totalMs) this.arrival = null;
