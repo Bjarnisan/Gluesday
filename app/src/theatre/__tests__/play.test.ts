@@ -72,9 +72,11 @@ describe('the little play', () => {
     expect(writePlay(picked, 1, 7).lines.join(' ')).toContain('Enter the christmas tree');
   });
   it('moves nothing in jumps', () => {
-    for (const trouble of TROUBLES)
+    const all: Force[] = [...TROUBLES.map((trouble) => ({ trouble })), ...MISHAPS.map((m) => ({ trouble: 'chase' as const, mishaps: [m] }))];
+    for (const force of all)
       for (const skill of [0, 1]) {
-        const p = writePlay(full, skill, 11, { trouble });
+        const p = writePlay(full, skill, 11, force);
+        const trouble = `${force.trouble} ${force.mishaps ?? ''}`;
         for (const m of motionTable(p, 30)) {
           if (m.id.startsWith('l') || m.id.startsWith('x:')) continue;
           // (a hand's fastest move is under 0.8 m a second; a quick turn-about is half a turn in a quarter of a second)

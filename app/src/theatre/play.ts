@@ -171,9 +171,11 @@ export function writePlay(things: readonly Thing[], skill: number, seed = cardSe
     if (!tr) return;
     const from = now.get(id)!;
     const last = tr.keys[tr.keys.length - 1];
-    if (t0 > last.t) tr.keys.push({ t: t0, ...from });
+    // (a move asked for while the last one still runs waits its turn and keeps its own length: never squeezed into a jerk)
+    const begin = Math.max(t0, last.t);
+    if (begin > last.t) tr.keys.push({ t: begin, ...from });
     const next = { ...from, ...to };
-    tr.keys.push({ t: Math.max(t1, tr.keys[tr.keys.length - 1].t + 0.05), ...next, ...flags });
+    tr.keys.push({ t: begin + Math.max(t1 - t0, 0.05), ...next, ...flags });
     now.set(id, next);
   };
   const at = (id: string): Pose => now.get(id)!;
