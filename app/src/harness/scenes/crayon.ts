@@ -4,7 +4,8 @@
  *   crayon-card   a whole card: drawings and handwriting among cut paper pieces (skill=, el=)
  */
 import type { SceneFn } from '../main';
-import { createProject, createShapeLayer } from '../../model/factory';
+import { packStroke } from '../../build/drawing';
+import { createProject, createShapeLayer, createTextLayer } from '../../model/factory';
 import type { Layer, PaperTypeId, Project } from '../../model/types';
 import type { Marks, MarkStroke } from '../../build/marks/types';
 import { writeText } from '../../fonts/handwriting/write';
@@ -99,6 +100,28 @@ function swatches(skill: number): MarkStroke[] {
 }
 
 export const scenes: Record<string, SceneFn> = {
+  /** A drawing layer (as drawn by hand in the program): the four pens filling and lining. az= turns the lamp. */
+  'crayon-draw'(q) {
+    const skill = parseFloat(q.get('skill') ?? '0.5');
+    const p = card(`draw_${q.get('az') ?? AZ}`, 100, 70, '#f6f2e8', parseFloat(q.get('el') ?? '35'));
+    p.lighting.azimuthDeg = parseFloat(q.get('az') ?? String(AZ));
+    const l = createTextLayer(p, ' ');
+    const strokes = [
+      scribble('crayon', '#c8202c', 4, 16, 20, 13, 16, -1.1, 2.6, skill, 5),
+      line('crayon', '#c8202c', 4, [[5, 48], [14, 42], [24, 52], [30, 44]], skill, 6),
+      scribble('felt', '#1b8fc4', 1.8, 39, 20, 11, 16, -1.0, 1.5, skill, 7),
+      line('felt', '#1b8fc4', 1.4, [[30, 56], [38, 49], [48, 60], [52, 50]], skill, 8),
+      scribble('pencil', '#1f7a3a', 1, 63, 20, 11, 16, -1.1, 0.95, skill, 9),
+      line('pencil', '#1f7a3a', 1, [[55, 48], [63, 42], [72, 52], [76, 44]], skill, 10),
+      scribble('poster', '#e8a400', 5, 87, 20, 10, 16, -1.4, 3.8, skill, 11),
+      line('poster', '#e8a400', 5, [[80, 56], [87, 49], [95, 58]], skill, 12),
+    ].map((s) => packStroke(s.tool, s.color, s.widthMm, s.points.map(([x, y]) => [x - 50, y - 35]), skill, s.seed ?? 1));
+    Object.assign(l, { id: 'draw', seed: 9, text: '', written: { v: 1, tool: 'crayon', strokes } });
+    l.transform = { ...l.transform, x: mm(50), y: mm(35), rotation: 0, scale: 1 };
+    p.layers.push(l);
+    return p;
+  },
+
   'crayon-media'(q) {
     const skill = parseFloat(q.get('skill') ?? '0.45');
     const el = parseFloat(q.get('el') ?? '35');

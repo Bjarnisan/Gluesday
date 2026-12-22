@@ -5593,6 +5593,15 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Check: fonts/handwriting/__tests__/write.test.ts; harness scenes writing, writing-chart, writing-tools.
 - Master writes calligraphy (broad nib, joined letters), God-like the same flawlessly. A long message keeps its size and takes more lines; when the card is full it stays on the card, crammed smaller at the end (below Master) or written smaller throughout.
 - Evidence: Built and seen on team/crayon at five levels, not yet on main.
+- A message that takes a while is pencilled in faintly at once; the ink follows.
+
+**TXT-19 · Draw by hand** — *In progress* (owner: team/crayon) · user
+
+- Free drawing on the card and over pieces with crayon, felt-tip, coloured pencil or poster paint, in a chosen colour and tip width. One undo step per stroke; strokes stored compactly with a version field; a new stroke renders only itself. Crayon is dragged along the stroke, wax and paint relief follows the lamp.
+- Open: whether drawing shares the text tool ("Write & draw", as built) or gets its own is not decided. Drawing over a piece does not move with the piece afterwards.
+- Source: 22 Dec. "Yes, both drawing and handwriting" (owner; relayed by the coordinator).
+- Check: build/__tests__/drawing.test.ts; harness scene crayon-draw.
+- Evidence: Built and walked through headless on team/crayon, not yet on main.
 
 ### Superseded in TXT
 
