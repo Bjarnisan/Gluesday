@@ -29,6 +29,8 @@ export interface Hand {
   curl: number;
   /** 1 there, 0 out of the picture. */
   on: number;
+  /** 1 = off the paper while it is turned (absent = 0). */
+  lift?: number;
 }
 export interface StoryFrame {
   phase: Phase;
@@ -209,7 +211,7 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
     const curl = 0.12 + 0.75 * ease((74 * big - room[0]) / (44 * big));
     const c = Math.cos(swing), s = Math.sin(swing);
     const x = side * (room[0] - 0.34 * Math.min(room[0], 48 * big)), y = side * lead - 4 * big;
-    return byTips(x * c - y * s, x * s + y * c, (9 + 0.3 * room[2]) * (1 + lift), side * (1.2 - 0.25 * curl) + swing, curl);
+    return { ...byTips(x * c - y * s, x * s + y * c, (9 + 0.3 * room[2]) * (1 + lift), side * (1.2 - 0.25 * curl) + swing, curl), lift };
   };
   const flat: Room = [w * 0.58, h * 0.62, 13 * big];
   const START_UP = 6 * big;

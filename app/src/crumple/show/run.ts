@@ -41,6 +41,7 @@ import { keyParts, pieceKey, surveyCard, type Survey } from '../survey';
 import type { HurryJob, StoryJob, StoryMessage } from '../worker';
 import { flutter, planOff, whenOff, type Flutter } from './bits';
 import { FilmClock } from './clock';
+import { handsShown } from './handsShown';
 import { punchHoles } from './holes';
 import { between, Stage, type StageView, type V3 } from './stage';
 
@@ -304,6 +305,11 @@ async function play(stage: Stage, story: Story, survey: Survey, project: Project
   };
 
   const { frames } = story;
+  if (handsShown()) {
+    const { playExample } = await import('./example');
+    const { cardSkill } = await import('../../sound/filmSound');
+    return playExample({ stage, view, frames, ball: () => story.ball, lines: () => story.lines, size: { w, h }, project, skill: cardSkill(project), seed: 5, stopped, frame, started: () => box.show(stage.canvas), shown: () => engine.liftCard(true) });
+  }
   await until(() => frames[frames.length - 1]?.time > AHEAD_S || !!story.failed || stopped() || skipped());
   if (skipped() && frames.length < 2) return void (await finishUnseen(story, box, stopped));
   box.show(stage.canvas);
