@@ -257,7 +257,7 @@ async function play(stage: Stage, story: Story, survey: Survey, project: Project
   await until(() => frames.length > 1 || !!story.failed || stopped());
   let now = 0, waited = 0, at = 0, shown = false, folded = false, lined = false;
   let loose: Loose | null = null, asked = false, sorted = false;
-  let last = performance.now();
+  let last = performance.now(), held = 0;
   try {
     for (;;) {
       const t = await frame();
@@ -269,13 +269,18 @@ async function play(stage: Stage, story: Story, survey: Survey, project: Project
       // as far as it is worked out; the throw only as a whole
       const { marks, ball } = story;
       const ready = frames[frames.length - 1].time;
-      const until_ = ball && !(marks && ready >= marks.still && sorted) ? ball.time : ready;
+      const until_ = skipped() ? now : ball && !(marks && ready >= marks.still && sorted) ? ball.time : ready;
       const dt = Math.min(0.1, Math.max(0, ms / 1000));
       now = Math.min(until_, now + Math.min(dt, story.bytes ? dt : Math.max(dt * 0.15, (until_ - now) * 0.4)));
       // (while the throw is being worked out the hands go on kneading the ball)
       waited = ball && until_ === ball.time && now >= until_ - 1e-3 ? waited + dt : 0;
       const seen = waited ? now - 0.13 * (1 - Math.cos((waited * 2 * Math.PI) / 0.62)) : now;
       if (story.bytes && (skipped() || now >= ready)) break;
+      if (skipped()) {
+        // (the creases have to be worked out all the same: the picture stands still, and the calculation gets the machine)
+        box.say('Working out the last creases…');
+        if (shown && held++ % 15) continue;
+      }
       while (at > 0 && frames[at].time > seen) at--;
       while (at + 2 < frames.length && frames[at + 1].time <= seen) at++;
       const a = frames[at], b = frames[Math.min(frames.length - 1, at + 1)];
@@ -287,7 +292,7 @@ async function play(stage: Stage, story: Story, survey: Survey, project: Project
         asked = true;
         loosePieces(stage, story, survey, project, box, () => now, stopped).then((l) => ((loose = l), (sorted = true)), (e) => ((sorted = true), console.warn('crumple: no loose pieces', e)));
       }
-      box.say(SAYS[a.phase]);
+      if (!skipped()) box.say(SAYS[a.phase]);
       if (marks) lean(1 - (1 - farthest) * ease((now - 0.3) / 2) * (1 - ease((now - marks.taken - 0.15) / 1.2)));
       else lean(1 - (1 - farthest) * ease((now - 0.3) / 2));
       const v = view();

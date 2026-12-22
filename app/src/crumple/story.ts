@@ -93,6 +93,8 @@ const PALM = 52;
 export const ballRadius = (w: number, h: number): number => 29.5 * Math.sqrt((w * h) / (127 * 177.8));
 /** What must be in view for the throw, mm from the middle of the card to each side, for a 5 x 7 inch card. */
 export const THROW_MM = { x: 186, y: 130 };
+/** The eye above the desk: EYE_MM of edge.ts (importing that would bring the maps of the renderer into the worker). */
+export const EYE = 620;
 
 interface Plate { n: V3; at: number }
 /** The inside of a closing hand: flat plates all round, each a little further in or out than its neighbours. */
@@ -668,14 +670,18 @@ function bestThrow(cloth: Cloth, sheet: Sheet, body: ReturnType<typeof bodyOf>['
     const flight = fly(body, from, v, w, turn);
     const end = flight.poses[flight.poses.length - 1];
     const x = end.p[0] / big, y = end.p[1] / big;
-    if (x > 146 || x < 60 || Math.abs(y) > 88) {
-      if (best) continue;
+    // how far past the edge of the view it comes on its way (what is higher looks farther out)
+    let out = 0;
+    for (const { p } of flight.poses) {
+      const near = 1 / (1 - p[2] / EYE);
+      out = Math.max(out, (Math.abs(p[0]) + body.reach) * near / big - THROW_MM.x, (Math.abs(p[1]) + body.reach) * near / big - THROW_MM.y);
     }
+    if (best && (out > 0 || x < 60)) continue;
     const shows = seen(end.q);
     const good = 4 * shows + seen(flight.poses[Math.min(flight.poses.length - 1, 26)].q)
       - 0.03 * Math.max(0, Math.abs(x - 122) - 18) - 0.03 * Math.max(0, Math.abs(y - 26) - 30)
       // (it must end where one can see it)
-      - 0.2 * Math.max(0, x - 138) - 0.2 * Math.max(0, Math.abs(y) - 82)
+      - 0.2 * Math.max(0, out + 4)
       - 1.2 * Math.max(0, flight.seconds - 1.25) - (flight.hits.length < 2 ? 0.4 : 0);
     if (good > top) (top = good), (best = { flight, launch: { v, w, turn } });
     // (as much to see as there was in the hand: good enough)

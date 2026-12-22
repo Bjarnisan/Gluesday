@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { flutter, planOff, whenOff } from '../show/bits';
-import { ballRadius, runStory, THROW_MM, type Marks, type StoryFrame } from '../story';
+import { EYE_MM } from '../edge';
+import { ballRadius, EYE, runStory, THROW_MM, type Marks, type StoryFrame } from '../story';
 import { aim, bodyOf, fly, G, qAxis, qMat, type V3 } from '../throw';
 
 const range = (p: Float32Array, a: number): [number, number] => {
@@ -90,6 +91,14 @@ describe('the film', () => {
     expect(area(lies.at(-1)!)).toBeGreaterThan(area(at(ball)) * 1.03);
     const c = [0, 1].map((k) => range(lies.at(-1)!.pos, k).reduce((a, b) => a + b) / 2);
     expect(Math.hypot(at(marks.taken + 0.15).hands[1].x - c[0], at(marks.taken + 0.15).hands[1].y - c[1])).toBeLessThan(ballRadius(w, h) * 4 + 60);
+  });
+  it('stays in view on its whole way through the air, seen from the eye above the desk', () => {
+    expect(EYE).toBe(EYE_MM);
+    let far = 0;
+    for (const { pos } of frames.filter((f) => f.phase === 'throw' && f.time > marks.release)) {
+      for (let i = 0; i < pos.length; i += 3) far = Math.max(far, Math.abs(pos[i]) / (1 - pos[i + 2] / EYE) / THROW_MM.x, Math.abs(pos[i + 1]) / (1 - pos[i + 2] / EYE) / THROW_MM.y);
+    }
+    expect(far / big).toBeLessThan(1.02);
   });
   it('opens with its creases: it is never as flat as a new sheet', () => {
     const { pos } = frames.at(-1)!;
