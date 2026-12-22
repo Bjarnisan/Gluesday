@@ -533,10 +533,10 @@ export class SceneBuilder {
 
   /** What lifted pieces left on the card (project.peels): a film over the box around all marks, painted from the app's own (render/flat.ts). */
   private peelFilm(input: RenderInput, W: number, H: number, ground: Grid, used: Set<string>): Sheet3D | null {
-    const { peels = [], background, burn } = input.project;
-    if (!peels.length && !burn) return null;
+    const { peels = [], background, burn, spill } = input.project;
+    if (!peels.length && !burn && !spill) return null;
     // (a burnt card: the film covers the whole card and has the card's holes)
-    let [x0, y0, x1, y1] = burn ? [0, 0, W, H] : [Infinity, Infinity, -Infinity, -Infinity];
+    let [x0, y0, x1, y1] = burn || spill ? [0, 0, W, H] : [Infinity, Infinity, -Infinity, -Infinity];
     for (const p of peels) {
       const r = 0.5 * Math.hypot(p.w, p.h) + 2;
       x0 = Math.min(x0, p.x - r); y0 = Math.min(y0, p.y - r); x1 = Math.max(x1, p.x + r); y1 = Math.max(y1, p.y + r);
@@ -548,6 +548,7 @@ export class SceneBuilder {
       spec.rings = cardRings(input.project, W, H);
       spec.outlineKey += `|${hashSeed(burn.data)}`;
     }
+    if (spill) spec.outlineKey += `|${hashSeed(spill.data)}`;
     const paper = getPaperType(background.paper.type);
     const key = [spec.outlineKey, background.paper.thicknessMm ?? paper.thicknessMm, input.project.id, paper.stiffness, W, H, ...(this.crease ? [this.crease.key] : [])].join('|');
     let hit = this.meshes.get(PEELS_ID);
@@ -559,7 +560,7 @@ export class SceneBuilder {
     if (!hit.value.mesh.index.length) return null;
     const face: RGB3 = [0.9, 0.9, 0.88];
     return {
-      id: PEELS_ID, layerId: null, kind: 'film', mesh: hit.value.mesh, meshVersion: String(hashSeed(key)), materialVersion: String(hashSeed(burn?.data ?? '', ...peels.flatMap((p) => [p.seed, p.strength, p.x, p.y]))),
+      id: PEELS_ID, layerId: null, kind: 'film', mesh: hit.value.mesh, meshVersion: String(hashSeed(key)), materialVersion: String(hashSeed(burn?.data ?? '', spill?.data ?? '', ...peels.flatMap((p) => [p.seed, p.strength, p.x, p.y]))),
       material: {
         paper: getPaperType('printer'), thicknessMm: FILM_MM, faceColor: face, coreColor: face, backColor: face, albedo: null, picture: null, fields: null, mmPerTexel: 1,
         decal: spec.decal, backUp: false, cut: 'clean', tornBandMm: 0, translucency: 0, gloss: 0.1, metallic: 0, seed: hashSeed(PEELS_ID),

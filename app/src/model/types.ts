@@ -1,4 +1,5 @@
 import type { BurnMap } from './burn';
+import type { SpillMap } from './spill';
 /**
  * Core document model for a card project. Everything here is plain, serialisable JSON
  * (the project file is project.json + binary assets in a zip). Runtime-only data
@@ -220,6 +221,8 @@ export interface LayerBase {
   grainAngle?: number;
   /** What fire left on it (model/burn.ts), in its own coordinates: it goes where the layer goes. */
   burn?: BurnMap;
+  /** What spilt cocoa left on it (model/spill.ts), in its own coordinates. Absent = clean. */
+  spill?: SpillMap;
   /** Glued behind the card (model/candle.ts): seen when the candle is lit. Absent = on the front. */
   behind?: true;
   /** Added by the little sibling (src/sibling). The value is the version. Taking its things off removes exactly these. */
@@ -1062,6 +1065,8 @@ export interface Project {
   peels?: PeelMark[];
   /** What fire left on the card itself (model/burn.ts, canvas px). Absent = never burnt. */
   burn?: BurnMap;
+  /** What spilt cocoa left on the card itself (model/spill.ts, canvas px). Absent = clean. */
+  spill?: SpillMap;
   /** The card was crumpled and smoothed out again (crumple/record.ts): belongs to the sheet, so to all its pages. Absent = never. */
   crease?: CardCrease;
   /** Dry-fit moves kept with the card (DOC-089): where loose pieces sat when a move began. Capped at 200; absent = none. */

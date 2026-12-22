@@ -32,6 +32,7 @@ import { DEFAULT_STYLE_ID } from '../model/styleIds';
 import { normalizePieceDefaults } from '../model/pieceDefaults';
 import { normalizePeels } from '../model/peelMarks';
 import { normalizeBurn } from '../model/burn';
+import { normalizeSpill } from '../model/spill';
 import { CREASE_MIME, normalizeCrease } from '../crumple/record';
 import { normalizeDesk } from '../desk/log';
 import { normalizePuppet } from '../puppet/model';
@@ -308,6 +309,11 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     if (b) l.burn = b;
     else delete l.burn;
   }
+  if (l.spill !== undefined) {
+    const s = normalizeSpill(l.spill);
+    if (s) l.spill = s;
+    else delete l.spill;
+  }
   if (l.photoAdjust !== undefined) {
     const n = layer.kind === 'image' && isObj(l.photoAdjust) ? normalizeAdjust(l.photoAdjust as PhotoAdjust) : undefined;
     if (n) l.photoAdjust = n;
@@ -519,6 +525,9 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   // what fire left on the card (model/burn.ts)
   const burn = normalizeBurn(json.burn);
   if (burn) p.burn = burn;
+  // what spilt cocoa left on the card (model/spill.ts)
+  const spill = normalizeSpill(json.spill);
+  if (spill) p.spill = spill;
   // creases (crumple/record.ts): never trusted; without its sheet the card is smooth. A piece that fell off is read as a piece on the card is
   const crease = normalizeCrease(json.crease, (id) => p.assets[id]?.kind === 'crease', (l) => normalizeProject({ ...json, crease: undefined, opening: undefined, desk: undefined, groups: undefined, peels: undefined, layers: [l] }, []).layers[0] ?? null);
   if (crease) p.crease = crease;
@@ -563,7 +572,7 @@ function readOpening(p: Project, json: Record<string, unknown>, raw: Record<stri
     if (id === open || !isObj(page)) continue;
     const face = isObj(page.face) ? page.face : {};
     const bg = { ...(isObj(json.background) ? json.background : {}), imageAssetId: null, imageZoom: undefined, imageOffset: undefined, ...face };
-    const one = normalizeProject({ ...json, opening: undefined, crease: undefined, desk: undefined, layers: page.layers, groups: page.groups, peels: page.peels, burn: page.burn, background: bg }, warnings, read);
+    const one = normalizeProject({ ...json, opening: undefined, crease: undefined, desk: undefined, layers: page.layers, groups: page.groups, peels: page.peels, burn: page.burn, spill: page.spill, background: bg }, warnings, read);
     const content: PageContent = {
       face: { color: one.background.color, imageAssetId: one.background.imageAssetId, ...normalizeFraming(bg) },
       layers: one.layers.map((l) => (taken.has(l.id) ? { ...l, id: newId('l_') } : l)),
@@ -572,6 +581,7 @@ function readOpening(p: Project, json: Record<string, unknown>, raw: Record<stri
     if (one.groups) content.groups = one.groups;
     if (one.peels) content.peels = one.peels;
     if (one.burn) content.burn = one.burn;
+    if (one.spill) content.spill = one.spill;
     parked[id] = content;
   }
   return { v: OPENING_VERSION, fold: raw.fold === 'top' ? 'top' : 'side', open, parked };

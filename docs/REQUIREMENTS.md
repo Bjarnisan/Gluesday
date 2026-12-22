@@ -52,11 +52,11 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | RND | 86 | 64 | 1 | 8 | 14 | 0 | 1 | 3 | 177 | 44 | 133 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
-| DOC | 140 | 69 | 1 | 64 | 2 | 0 | 0 | 1 | 277 | 48 | 229 |
+| DOC | 140 | 70 | 1 | 64 | 2 | 0 | 0 | 1 | 278 | 49 | 229 |
 | UI | 56 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 120 | 37 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **507** | **377** | **13** | **261** | **63** | **2** | **50** | **31** | **1304** | **290** | **1014** |
+| **Total** | **507** | **378** | **13** | **261** | **63** | **2** | **50** | **31** | **1305** | **291** | **1014** |
 
 ### Gaps (Not started)
 
@@ -10861,3 +10861,8 @@ Carried by: RND-175, RND-177, CUT-178, DOC-275. The question was whether the can
 > I really liked the effect of the candle giving of light
 
 Carried by: RND-175, RND-176. Said about the experiment where one blows on the card. Blowing itself got a No.
+
+**DOC-280 · Spill cocoa on the card, as a real part of it** — *Partly met* · user
+The owner saw the experiment and answered "Yes, as a real part of the card": the stain is saved and is there in pictures, films and what you send; the wet cocoa and the towel are made better.
+Deduced: stored per card, per piece and per page with a version and a check on load; one undo step; every renderer shows it; a slid piece takes its part and leaves a clean patch; waves as relief; "Spill cocoa" beside "Hold a match", by keyboard too; skill follows the card; a card without a stain is unchanged.
+Evidence: `app/src/spill`, `app/src/model/spill.ts`, `app/src/spill/__tests__`, `docs/experiments/SPILL.md`; used headless in Edge. Partly: films, the envelope player and a card that opens in 3D were not looked at one by one.

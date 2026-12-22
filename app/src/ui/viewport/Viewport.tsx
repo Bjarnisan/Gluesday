@@ -16,6 +16,7 @@ import { isSnipped, openSnowflake } from '../../snowflake/ops';
 import { placeByHand } from '../../state/placeByHand';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useBurn } from '../../burn/session';
+import { useSpill } from '../../spill/session';
 import { commitRecuts, holdCut, scaleStartOf, type ScaleStart } from './recutEdit';
 import { continueLastStep, markHistory, rewindTo, useStore, type AppState, type HistoryMark } from '../../state/store';
 import { engine, layerMatrix } from '../../engine/Engine';
@@ -134,6 +135,7 @@ type Gesture =
 
 /** The match and the fire are loaded when one is first held. */
 const BurnLayer = lazy(() => import('../../burn/BurnLayer'));
+const SpillLayer = lazy(() => import('../../spill/SpillLayer'));
 
 let gestureSeq = 0;
 let demoLoaded = false;
@@ -188,6 +190,7 @@ export function Viewport() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const project = useStore((s) => s.project);
   const matchOut = useBurn((s) => s.on);
+  const mugOut = useSpill((s) => s.on);
   const selection = useStore((s) => s.selection);
   const zoom = useStore((s) => s.ui.zoom);
   const panX = useStore((s) => s.ui.panX);
@@ -1207,6 +1210,11 @@ export function Viewport() {
       {matchOut && (
         <Suspense fallback={null}>
           <BurnLayer />
+        </Suspense>
+      )}
+      {mugOut && (
+        <Suspense fallback={null}>
+          <SpillLayer />
         </Suspense>
       )}
       <PageStrip />

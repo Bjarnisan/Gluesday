@@ -40,6 +40,8 @@ export interface CandleHost {
   noise(): WebGLTexture;
   picture(input: RenderInput): { tex: WebGLTexture; w: number; h: number } | null;
   creases(project: Project): ReturnType<CreasePass['sheet']>;
+  /** The card's cocoa stain as the flat picture multiplies by it; null on a clean card. */
+  spill(project: Project): WebGLTexture | null;
   /** The card's burn as a texture over the card (rgb multiplies, a = hole); null for a card that was never on fire. */
   burn(project: Project): WebGLTexture | null;
 }
@@ -381,6 +383,7 @@ export class CandlePass {
     this.card(input, view, W, H, k);
     gl.enable(gl.BLEND);
     if (project.crease) this.creases(project, view, W, H, k);
+    if (project.spill) this.stained(project, view, W, H);
     if (project.burn) this.burnt(project, view, W, H);
     let from = 0;
     c.windows.forEach((w, i) => {
@@ -451,6 +454,19 @@ export class CandlePass {
         kit.drawQuad();
       }
     }
+  }
+
+  /** A cocoa stain stops more of the light than it looks to by day (as a scorch does; no holes: the alpha is opaque). */
+  private stained(project: Project, view: Mat3, W: number, H: number): void {
+    const { kit } = this.host;
+    const gl = kit.gl;
+    const tex = this.host.spill(project);
+    if (!tex) return;
+    const p = this.quad(kit.program('candle-burn', PIECE_VS, BURN_FS), view, mat3Translate(0, 0), W, H).tex('u_burn', tex).f('u_card', W, H);
+    gl.blendFunc(gl.DST_COLOR, gl.ZERO);
+    p.f('u_pass', 0);
+    kit.drawQuad();
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   }
 
   /** Holes and scorched paper of a card that was on fire. (Pieces have theirs in their own pictures.) */

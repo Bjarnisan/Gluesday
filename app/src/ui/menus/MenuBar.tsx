@@ -44,6 +44,7 @@ import { motionMenuItems } from './motionItems';
 import { useMotionSettings } from '../../fx/settings';
 import { catMenuItems } from './catItems';
 import { BURN_TEXT, burnEdges, holdMatch } from '../../burn/session';
+import { SPILL_TEXT, spillCocoa } from '../../spill/session';
 import { useCat } from '../../cat/choice';
 import { aliveMenuItems } from './aliveItems';
 import { useAlive } from '../../alive/choice';
@@ -136,6 +137,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'sep-fire', label: '', separator: true },
         { id: 'match', label: BURN_TEXT.match, action: holdMatch, hint: BURN_TEXT.matchHint },
         { id: 'burnedges', label: BURN_TEXT.edges, action: () => void burnEdges(), hint: BURN_TEXT.edgesHint },
+        { id: 'cocoa', label: SPILL_TEXT.menu, action: spillCocoa, hint: SPILL_TEXT.hint },
         ...tidyItems({ desk }),
         { id: 'sep-fold', label: '', separator: true },
         ...foldItems({ opening }),
