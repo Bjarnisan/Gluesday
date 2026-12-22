@@ -98,7 +98,10 @@ export class FilmReader {
   /** The painted films by sheet id; one with nothing on it is left out. The same film object = the same picture. */
   sync(scene: Scene3D, src: DecalSource, pxPerMm: number): Map<string, RtFilm> {
     const out = new Map<string, RtFilm>();
-    const decals = this.painter.sync(scene, src, pxPerMm);
+    // For a tape the painter widens the lamp until the pass draws no shadow, and that also spreads the lamp's gloss over the whole
+    // strip: clear tape turns grey on dark paper. As a film it is painted in the real light, with the pass's faint shadow at lifted ends.
+    const sheets = scene.sheets.map((s) => (s.kind === 'tape' ? { ...s, kind: 'film' as const } : s));
+    const decals = this.painter.sync({ ...scene, sheets }, src, pxPerMm);
     for (const [id, d] of decals) {
       let e = this.made.get(id);
       if (!e || e.key !== d.key) this.made.set(id, (e = { key: d.key, film: this.read(d.tex) }));
