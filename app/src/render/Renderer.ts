@@ -2429,7 +2429,13 @@ export class Renderer {
         seedOff: [hash01(project.id, 'bx') * 300, hash01(project.id, 'by') * 300],
         grain: project.canvas.widthPx >= project.canvas.heightPx ? [1, 0] : [0, 1],
         textureStrength: project.finish.paperTexture ?? 1,
-        pressing: look.glue.pressing ?? defaultPressing(rl.layer.look?.cut?.skill ?? 0.5),
+        // the maker's skill (the die cut itself is machine clean); rubbing it down harder counts as a better hand
+        skill: (look.paper.filmSkill ?? 0.5) + (look.glue.pressing === undefined ? 0 : (look.glue.pressing - defaultPressing(look.paper.filmSkill ?? 0.5)) * 0.5),
+        filmMm: 0.08,
+        centre: [(x0 + x1) / 2 / pxPerMm, (y0 + y1) / 2 / pxPerMm],
+        // the cut film, not the texture rect with its padding
+        half: [((x1 - x0) / 2 / pxPerMm) * (1 - (2 * piece.pad) / piece.width), ((y1 - y0) / 2 / pxPerMm) * (1 - (2 * piece.pad) / piece.height)],
+        seed: hash01(rl.layer.id, piece.key, 'film'),
       });
     }
     this.setLight(prog, light, cam);
