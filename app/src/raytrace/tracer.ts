@@ -43,6 +43,14 @@ const MATS_AT = MAX_LIGHTS * LIGHT_FLOATS + 9 * 4;
 /** Bits of a triangle's material number (FILM and FILM_SHADE in shaders.ts). */
 const FILM_BIT = 0x80000000, FILM_SHADE_BIT = 0x40000000;
 
+const F32 = new Float32Array(1), U32 = new Uint32Array(F32.buffer);
+/** A number >= 0 as a 16-bit float (too small becomes 0, too large the largest). */
+export function half(v: number): number {
+  F32[0] = Math.min(65504, v);
+  const e = (U32[0] >>> 23) - 112;
+  return e <= 0 ? 0 : (e << 10) | ((U32[0] >>> 13) & 1023);
+}
+
 /** Turns every triangle so that cross(b - a, c - a) points the way its vertex normals do: faces are one-sided. */
 function turnOutward(f: FlatScene): void {
   const swap = (a: Float32Array, i: number, j: number, n: number): void => { for (let c = 0; c < n; c++) { const t = a[i + c]; a[i + c] = a[j + c]; a[j + c] = t; } };
@@ -83,8 +91,9 @@ export class RayTracer {
   private sceneRes: { destroy(): void }[] = [];
   private lookRes: { destroy(): void }[] = [];
   private lookBytes = 0;
+  private room: GPUTexture | null = null;
   private imageRes: GPUBuffer[] = [];
-  private bufs: { nodes: GPUBuffer; tris: GPUBuffer; attrs: GPUBuffer; scn: GPUBuffer; atlas: GPUTexture } | null = null;
+  private bufs: { nodes: GPUBuffer; tris: GPUBuffer; attrs: GPUBuffer; scn: GPUBuffer; atlas: GPUTexture; room: GPUTexture } | null = null;
   private img: { acc: GPUBuffer; aux: GPUBuffer; a: GPUBuffer | null; b: GPUBuffer | null } | null = null;
   private bind: GPUBindGroup | null = null;
   private readonly params: GPUBuffer;
@@ -188,9 +197,9 @@ export class RayTracer {
     };
     const look = this.lookOf(scene);
     this.lookRes.forEach((r) => r.destroy());
-    this.lookRes = [look.scn, look.atlas];
+    this.lookRes = [look.scn, look.atlas, look.room];
     this.lookBytes = look.bytes;
-    this.bufs = { nodes: store(bvh.nodes), tris: store(tris), attrs: store(attrs), scn: look.scn, atlas: look.atlas };
+    this.bufs = { nodes: store(bvh.nodes), tris: store(tris), attrs: store(attrs), scn: look.scn, atlas: look.atlas, room: look.room };
     this.scene = scene;
     this.topMm = 1;
     for (let i = 2; i < flat.verts.length; i += 3) if (flat.verts[i] > this.topMm) this.topMm = flat.verts[i];
@@ -205,18 +214,19 @@ export class RayTracer {
   }
 
   /** The same sheets with other pictures on them (sharper films after a zoom). Follow with setView. */
-  setLook(scene: Pick<RtScene, 'materials' | 'textures'>): void {
+  setLook(scene: Pick<RtScene, 'materials' | 'textures' | 'room'>): void {
     if (!this.scene || !this.bufs || !this.stats) throw new Error('setScene first');
     if (scene.materials.length !== this.materialCount) throw new Error('setLook: other sheets');
-    this.scene = { ...this.scene, materials: scene.materials, textures: scene.textures };
+    this.scene = { ...this.scene, materials: scene.materials, textures: scene.textures, room: scene.room };
     const look = this.lookOf(this.scene);
     this.stats.sceneBytes += look.bytes - this.lookBytes;
     this.lookBytes = look.bytes;
     this.stats.atlasPages = look.pages;
     this.bufs.scn = look.scn;
     this.bufs.atlas = look.atlas;
+    this.bufs.room = look.room;
     this.lookRes.forEach((r) => r.destroy());
-    this.lookRes = [look.scn, look.atlas];
+    this.lookRes = [look.scn, look.atlas, look.room];
   }
 
   get materialCount(): number {
@@ -230,7 +240,7 @@ export class RayTracer {
   }
 
   /** Lamps, room, materials and their pictures, uploaded. */
-  private lookOf(scene: RtScene): { scn: GPUBuffer; atlas: GPUTexture; pages: number; bytes: number; textureMs: number } {
+  private lookOf(scene: RtScene): { scn: GPUBuffer; atlas: GPUTexture; room: GPUTexture; pages: number; bytes: number; textureMs: number } {
     const dev = this.device;
     const t3 = performance.now();
     const { slots, pages } = packAtlas(scene.textures, PAGE);
@@ -240,6 +250,10 @@ export class RayTracer {
       dev.queue.writeTexture({ texture: atlas, origin: [slots[k].x - gx, slots[k].y - gy, slots[k].page] }, withGutter(t, gx, gy), { bytesPerRow: w * 4 }, [w, h]);
     });
     const t4 = performance.now();
+
+    const side = scene.room?.size ?? 1;
+    const room = dev.createTexture({ size: [side, side], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    if (scene.room) dev.queue.writeTexture({ texture: room }, Uint16Array.from(scene.room.data, half), { bytesPerRow: side * 8 }, [side, side]);
 
     const scn = new Float32Array(MATS_AT + scene.materials.length * MATERIAL_FLOATS);
     const scnI = new Int32Array(scn.buffer);
@@ -296,7 +310,7 @@ export class RayTracer {
     });
 
     const bytes = scn.byteLength + pages * PAGE * PAGE * 4;
-    return { scn: this.store(scn), atlas, pages, bytes, textureMs: t4 - t3 };
+    return { scn: this.store(scn), atlas, room, pages, bytes: bytes + side * side * 8, textureMs: t4 - t3 };
   }
 
   private lightPower = 0;
@@ -324,7 +338,7 @@ export class RayTracer {
     const b = this.bufs, r = (buffer: GPUBuffer): GPUBufferBinding => ({ buffer });
     this.bind = this.device.createBindGroup({
       layout: this.tracePipe.getBindGroupLayout(0),
-      entries: [r(this.params), r(b.nodes), r(b.tris), r(b.attrs), r(b.scn), r(this.img.acc), r(this.img.aux), b.atlas.createView({ dimension: '2d-array' }), this.sampler, this.paper.createView({ dimension: '2d-array' }), this.paperSampler].map((resource, binding) => ({ binding, resource })),
+      entries: [r(this.params), r(b.nodes), r(b.tris), r(b.attrs), r(b.scn), r(this.img.acc), r(this.img.aux), b.atlas.createView({ dimension: '2d-array' }), this.sampler, this.paper.createView({ dimension: '2d-array' }), this.paperSampler, b.room.createView()].map((resource, binding) => ({ binding, resource })),
     });
     this.restart();
   }
@@ -358,7 +372,7 @@ export class RayTracer {
     f.set([s.view.x, s.view.y, s.view.width, s.view.height], 4);
     f.set([...s.env.zenith, s.cameraHeightMm, ...s.env.horizon, this.exposure], 8);
     f.set([...(s.env.side?.radiance ?? [0, 0, 0]), o.sinkMm, ...(s.env.side?.dir ?? [0, 0, 1])], 16);
-    u.set([s.seed >>> 0, this.spp, o.bounces, s.lights.length + (s.rigLights?.length ?? 0), (s.env.sh ? 1 : 0) | (o.white ? 2 : 0)], 23);
+    u.set([s.seed >>> 0, this.spp, o.bounces, s.lights.length + (s.rigLights?.length ?? 0), (s.env.sh ? 1 : 0) | (o.white ? 2 : 0) | (s.room ? 4 : 0)], 23);
     f.set([this.topMm + 10, this.lightPower, 1e6 / this.exposure], 28);
     u[31] = rows;
     if (s.camera) f.set([...s.camera.eye, 1, ...s.camera.forward, 0, ...s.camera.right, 0, ...s.camera.down, 0], 32);

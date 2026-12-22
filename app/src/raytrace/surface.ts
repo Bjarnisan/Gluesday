@@ -139,10 +139,15 @@ fn flakes(mm: vec2f, size: f32, px: f32, seed: f32) -> Flakes {
  * second, mirror-like lobe (normal nc, roughness ac, reflectance fc) that takes the share k of the surface reflection (0 = uncoated)
  * and leaves m to the first.
  */
-struct Surf { R: vec3f, T: vec3f, F0: vec3f, n: vec3f, nd: vec3f, ng: vec3f, nc: vec3f, a: f32, ac: f32, k: f32, m: f32, fc: f32, pS: f32, pc: f32, pT: f32 };
+struct Surf { R: vec3f, T: vec3f, F0: vec3f, n: vec3f, nd: vec3f, ng: vec3f, nc: vec3f, a: f32, ac: f32, k: f32, m: f32, fc: f32, pS: f32, pc: f32, pT: f32, w: f32, wc: f32 };
+/** How much of a lobe of this roughness looks into the room as a mirror does: matte paper (0.4 and up) not at all. */
+fn sharpness(alpha: f32) -> f32 { return 1.0 - ramp(0.15, 0.4, alpha); }
+/** Set by evalSurf: the part of its value that is sharp reflection. */
+var<private> gMirror: vec3f;
 fn schlick(f0: vec3f, c: f32) -> vec3f { return f0 + (min(vec3f(1.0), f0 * 25.0) - f0) * pow(1.0 - c, 5.0); }
 /** f * cos and the density of the direction, over the full sphere: reflection above the face, transmission below. */
 fn evalSurf(s: Surf, wo: vec3f, wi: vec3f, pdf: ptr<function, f32>) -> vec3f {
+  gMirror = vec3f(0.0);
   let g = dot(wi, s.ng);
   if (g <= 0.0) { let c = max(0.0, -dot(wi, s.ng)); *pdf = s.pT * c / PI; return s.T * c / PI; }
   let c = max(0.0, dot(wi, s.n)); let cd = max(0.0, dot(wi, s.nd));
@@ -153,12 +158,14 @@ fn evalSurf(s: Surf, wo: vec3f, wi: vec3f, pdf: ptr<function, f32>) -> vec3f {
   var F = s.m * schlick(s.F0, vh);
   let D = ggxD(nh, s.a);
   var spec = F * D * ggxV(c, v, s.a) * c;
+  gMirror = s.w * spec;
   var dens = D * nh / (4.0 * vh);
   if (s.k > 0.0) {
     let cc = max(0.0, dot(wi, s.nc)); let nhc = max(0.0, dot(s.nc, h));
     let Fc = s.k * schlick(vec3f(s.fc), vh);
     let Dc = ggxD(nhc, s.ac);
-    spec += Fc * Dc * ggxV(cc, max(1e-3, dot(wo, s.nc)), s.ac) * cc;
+    let coat = Fc * Dc * ggxV(cc, max(1e-3, dot(wo, s.nc)), s.ac) * cc;
+    spec += coat; gMirror += s.wc * coat;
     F += Fc;
     dens = mix(dens, Dc * nhc / (4.0 * vh), s.pc);
   }
@@ -223,6 +230,7 @@ fn surfaceAt(m0: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b:
     ns = normalize(ns - vec3f(g, 0.0));
   }
   var nd = ns; var alpha = m.rough; var metal = m.metal;
+  var sharp = -1.0;   // (of a film or a glue: decided below)
   // the mirror share of a coating: near zero looking straight down on magazine paper, large at grazing (Oittinen 1981)
   var nc = nOut; var coatK = 0.0; var cavity = 1.0;
   if (m.coat.x > 0.0) { let x = 22.848 * m.coat.x * clamp(dot(wo, nOut), 0.0, 1.0); coatK = exp(-x * x); }
@@ -249,7 +257,6 @@ fn surfaceAt(m0: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b:
       let f = flakes(p.xy, m.extra.x, px, m.fleck.w);
       ns = normalize(nOut - vec3f(f.tilt, 0.0)); nd = normalize(nOut - vec3f(f.tilt * 0.3, 0.0));
       col = min(mix(col, vec3f(dot(col, vec3f(0.2126, 0.7152, 0.0722))), 0.1) * (0.75 + 0.5 * f.bright) * (1.0 - 0.55 * f.dark), vec3f(0.97));
-      // (less mirror than three/material: the tracer's smooth room gives a mirror chip less to reflect)
       metal = m.metal;
       alpha = min(1.0, sqrt(0.05 * 0.05 + q.rest + f.rest));
     }
@@ -270,6 +277,7 @@ fn surfaceAt(m0: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b:
         s.m = 1.0; s.k = 1.0; s.fc = select(GEL_SHEEN, 0.04, m.fibre.w > 0.5); s.ac = 0.25; coatK = -1.0;
         // a flake that mirrors a lamp is nearly white (1.5 and 0.2: matched by eye to 3D paper)
         s.F0 = min(vec3f(1.0), 1.5 * metal * k.cover * mix(col, vec3f(1.0), 0.2 * k.mirror)); metal = 0.0; col *= 1.0 - m.metal;
+        sharp = 1.0;
       } else if (m.relief.y > 0.0) {
         // clear glue: round the sharp glint a broad soft one, and light that goes round inside
         s.m = 1.0; s.k = m.incl.z; s.ac = 0.176; coatK = -1.0;
@@ -302,6 +310,9 @@ fn surfaceAt(m0: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b:
   if (coatK < 0.0) { coatK = s.k; } else { s.m = 1.0 - coatK; }
   if (m.relief.x < 1.5 || b > 0u || m.paper > 0.5) { s.F0 = mix(vec3f(m.f0), col, metal); if (m.paper < 0.5 && b == 0u) { s.F0 += m.fleck.w * col; } }
   s.R *= 1.0 - metal; s.T *= 1.0 - metal;
+  // (from the roughness of the stuff itself: the spread of facets too fine to see does not make foil matte)
+  if (sharp < 0.0) { sharp = select(sharpness(select(alpha, m.rough, m.paper > 0.5)), 1.0, m.metal > 0.0); }
+  s.w = sharp; s.wc = sharpness(s.ac);
   s.n = ns; s.nd = nd; s.ng = side; s.nc = nc; s.a = max(0.02, alpha); s.ac = max(0.02, s.ac); s.k = coatK;
   let lr = max(s.R.x, max(s.R.y, s.R.z)); let lt = max(s.T.x, max(s.T.y, s.T.z));
   let cosv = clamp(dot(wo, ns), 0.0, 1.0);
