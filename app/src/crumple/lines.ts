@@ -1,43 +1,11 @@
-/** EXPERIMENT (crumple it): the precomputed story (scripts/crumple-sim.mjs) and the crease lines taken from it. Pure. */
-export interface StoryFrame {
-  phase: 'squeeze' | 'open' | 'smooth';
-  t: number;
-  palm: [number, number, number];
-  pos: Float32Array;
-  crease: Float32Array;
-}
-export interface Story {
-  n: number;
-  seconds: number;
-  mat: Float32Array;
-  tris: Uint32Array;
-  bend: Uint32Array;
-  peak: Float32Array;
-  rest: Float32Array;
-  frames: StoryFrame[];
-}
-
-export function parseStory(buf: ArrayBuffer): Story {
-  const hl = new DataView(buf).getUint32(0, true);
-  const h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl)));
-  let o = 4 + hl;
-  const f32 = (len: number) => {
-    const a = new Float32Array(buf, o, len);
-    o += len * 4;
-    return a;
-  };
-  const u32 = (len: number) => {
-    const a = new Uint32Array(buf, o, len);
-    o += len * 4;
-    return a;
-  };
-  const mat = f32(h.n * 2);
-  const tris = u32(h.tris);
-  const bend = u32(h.bend * 4);
-  const peak = f32(h.bend);
-  const rest = f32(h.bend);
-  const frames = (h.frames as Omit<StoryFrame, 'pos' | 'crease'>[]).map((m) => ({ ...m, pos: f32(h.n * 3), crease: f32(h.n) }));
-  return { n: h.n, seconds: h.seconds, mat, tris, bend, peak, rest, frames };
+/** The crease lines of a crumpled sheet: hinges that were bent sharply in the ball, joined into ridges. Pure. */
+export interface Creased {
+  /** material mm, card centre, y up */
+  mat: ArrayLike<number>;
+  /** per hinge: opposite, opposite, edge a, edge b */
+  bend: ArrayLike<number>;
+  /** per hinge: the sharpest it was bent (rad) */
+  peak: ArrayLike<number>;
 }
 
 export interface CreaseLine {
@@ -49,7 +17,7 @@ export interface CreaseLine {
 }
 
 /** Joins the yielded mesh edges into ridge lines and takes the mesh's zigzag out of them. */
-export function creaseLines(st: Story): CreaseLine[] {
+export function creaseLines(st: Creased): CreaseLine[] {
   const adj = new Map<number, { to: number; e: number }[]>();
   const strength = new Float32Array(st.peak.length);
   for (let e = 0; e < st.peak.length; e++) {

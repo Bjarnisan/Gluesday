@@ -1,15 +1,17 @@
 /**
- * EXPERIMENT (crumple it): a thin sheet of card as a triangle mesh with nearly unstretchable edges, stiff bending that
- * yields (keeps a new rest angle) past a limit and gets softer where it has yielded, and self contact by vertex spheres.
- * The creases are whatever the squeeze produces; nothing draws them. Units: millimetres. Pure (runs in node).
+ * Crumple it: a thin sheet of card as a triangle mesh with nearly unstretchable edges, stiff bending that yields (keeps a
+ * new rest angle) past a limit and gets softer where it has yielded, and self contact by vertex spheres. The creases are
+ * whatever the squeeze produces; nothing draws them. Units: millimetres. Pure (runs in node and in the worker).
  */
 export interface Sheet {
   w: number;
   h: number;
+  /** Typical length of a triangle's side (mm). */
+  step: number;
   /** material coordinates (mm, origin at the card centre, +y towards the top of the card) */
   mat: Float32Array;
   tris: Uint32Array;
-  /** per bend edge: the two opposite vertices and the two edge vertices */
+  /** per hinge: the two opposite vertices and the two vertices of the edge it turns about */
   bend: Uint32Array;
   edges: Uint32Array;
 }
@@ -32,7 +34,11 @@ function irregular(mat: number[], tris: number[], w: number, h: number, step: nu
   const of: number[][] = Array.from({ length: nv }, () => []);
   for (let t = 0; t < nt; t++) for (let e = 0; e < 3; e++) of[tris[t * 3 + e]].push(t);
   const inner = (i: number) => Math.abs(mat[i * 2]) < w / 2 - 0.01 && Math.abs(mat[i * 2 + 1]) < h / 2 - 0.01;
-  for (let round = 0; round < 10; round++) {
+  const ang = (p: number, a: number, b: number) => {
+    const ux = mat[a * 2] - mat[p * 2], uy = mat[a * 2 + 1] - mat[p * 2 + 1], vx = mat[b * 2] - mat[p * 2], vy = mat[b * 2 + 1] - mat[p * 2 + 1];
+    return Math.atan2(Math.abs(ux * vy - uy * vx), ux * vx + uy * vy);
+  };
+  for (let round = 0; round < 8; round++) {
     for (let i = 0; i < nv; i++) {
       if (!inner(i)) continue;
       const ox = mat[i * 2], oy = mat[i * 2 + 1];
@@ -45,7 +51,6 @@ function irregular(mat: number[], tris: number[], w: number, h: number, step: nu
       });
       if (!ok) (mat[i * 2] = ox), (mat[i * 2 + 1] = oy);
     }
-    // Lawson flips
     const owner = new Map<number, number>();
     const dirty = new Uint8Array(nt);
     for (let t = 0; t < nt; t++) {
@@ -57,11 +62,7 @@ function irregular(mat: number[], tris: number[], w: number, h: number, step: nu
           continue;
         }
         const d = tris[u * 3] + tris[u * 3 + 1] + tris[u * 3 + 2] - a - b;
-        const ang = (p: number) => {
-          const ux = mat[a * 2] - mat[p * 2], uy = mat[a * 2 + 1] - mat[p * 2 + 1], vx = mat[b * 2] - mat[p * 2], vy = mat[b * 2 + 1] - mat[p * 2 + 1];
-          return Math.acos((ux * vx + uy * vy) / (Math.hypot(ux, uy) * Math.hypot(vx, vy)));
-        };
-        if (ang(c) + ang(d) <= Math.PI + 1e-3 || area(c, a, d) < step * step * 0.3 || area(c, d, b) < step * step * 0.3) continue;
+        if (ang(c, a, b) + ang(d, a, b) <= Math.PI + 1e-3 || area(c, a, d) < step * step * 0.3 || area(c, d, b) < step * step * 0.3) continue;
         tris[t * 3] = c; tris[t * 3 + 1] = a; tris[t * 3 + 2] = d;
         tris[u * 3] = c; tris[u * 3 + 1] = d; tris[u * 3 + 2] = b;
         dirty[t] = dirty[u] = 1;
@@ -75,12 +76,12 @@ function irregular(mat: number[], tris: number[], w: number, h: number, step: nu
 /** An irregular triangle lattice (jittered, so that creases have no preferred direction). */
 export function makeSheet(w: number, h: number, step: number, seed = 1): Sheet {
   const rnd = mulberry(seed);
-  const rows = Math.round(h / (step * 0.866));
+  const rows = Math.max(2, Math.round(h / (step * 0.866)));
   const mat: number[] = [];
   const rowIds: number[][] = [];
   for (let j = 0; j <= rows; j++) {
     const y = -h / 2 + (h * j) / rows;
-    const n = Math.round(w / step);
+    const n = Math.max(2, Math.round(w / step));
     const xs: number[] = [-w / 2];
     if (j % 2) for (let i = 0; i < n; i++) xs.push(-w / 2 + (w * (i + 0.5)) / n);
     else for (let i = 1; i < n; i++) xs.push(-w / 2 + (w * i) / n);
@@ -107,10 +108,14 @@ export function makeSheet(w: number, h: number, step: number, seed = 1): Sheet {
     }
   }
   irregular(mat, tris, w, h, step, rnd);
+  return { w, h, step, mat: new Float32Array(mat), tris: new Uint32Array(tris), ...hingesOf(tris, mat.length / 2) };
+}
+
+/** The edges of a triangle mesh, and its hinges (an edge with a triangle on both sides), always in the same order. */
+export function hingesOf(tris: ArrayLike<number>, nv: number): { bend: Uint32Array; edges: Uint32Array } {
   const seen = new Map<number, [number, number, number]>(); // key -> a, b, opposite
   const edges: number[] = [];
   const bend: number[] = [];
-  const nv = mat.length / 2;
   for (let t = 0; t < tris.length; t += 3) {
     for (let e = 0; e < 3; e++) {
       const a = tris[t + e];
@@ -124,120 +129,145 @@ export function makeSheet(w: number, h: number, step: number, seed = 1): Sheet {
       } else bend.push(o[2], c, o[0], o[1]);
     }
   }
-  return { w, h, mat: new Float32Array(mat), tris: new Uint32Array(tris), bend: new Uint32Array(bend), edges: new Uint32Array(edges) };
+  return { bend: new Uint32Array(bend), edges: new Uint32Array(edges) };
+}
+
+/** atan2 to about 0.001 rad: the hinges ask for some ten thousand of them a step. */
+function angle(y: number, x: number): number {
+  const ax = x < 0 ? -x : x, ay = y < 0 ? -y : y;
+  if (ax + ay < 1e-12) return 0;
+  const swap = ay > ax;
+  const r = swap ? ax / ay : ay / ax;
+  const s = r * r;
+  let a = r * (0.99997726 + s * (-0.33262347 + s * (0.19354346 + s * (-0.11643287 + s * (0.05265332 - s * 0.01172120)))));
+  if (swap) a = 1.5707963267948966 - a;
+  if (x < 0) a = Math.PI - a;
+  return y < 0 ? -a : a;
+}
+
+export interface StepOptions {
+  /** > 0: past its yield angle a hinge keeps this share of what is over. */
+  plastic: number;
+  /** Self contact 0..1. */
+  contact: number;
+  /** Share of the speed kept (air, friction). */
+  keep: number;
+  /** Rounds over the edges. */
+  iters: number;
+  /** Fastest a point may move, mm a step. */
+  max: number;
 }
 
 export class Cloth {
   readonly n: number;
-  x: Float64Array;
-  private prev: Float64Array;
-  private vel: Float64Array;
-  private len: Float64Array;
-  /** per bend edge */
-  rest: Float64Array;
-  peak: Float64Array;
-  private stiff: Float32Array;
-  private yieldAt: Float32Array;
-  private head = new Int32Array(1 << 15);
-  private next: Int32Array;
-  private pairs: number[] = [];
+  readonly x: Float64Array;
+  private readonly prev: Float64Array;
+  private readonly vel: Float64Array;
+  private readonly len: Float64Array;
+  /** per hinge: the angle it wants, the sharpest it was ever left with */
+  readonly rest: Float64Array;
+  readonly peak: Float64Array;
+  private readonly stiff: Float64Array;
+  /** (worked paper gives sooner: story.ts lowers it at the corners the fingers bend) */
+  readonly yieldAt: Float64Array;
+  private readonly head = new Int32Array(1 << 14);
+  private readonly next: Int32Array;
+  private pairs = new Int32Array(1 << 16);
+  private nPairs = 0;
   private tick = 0;
   readonly sheet: Sheet;
-  private gap: number;
+  private readonly gap: number;
 
-  /** `solid(u, v)`: 0 plain card .. 1 a glued piece on it (stiffer, yields later), u v in 0..1 from the top left. */
-  constructor(sheet: Sheet, step: number, solid: (u: number, v: number) => number, seed = 2) {
+  /** `solid(x, y)`: 0 plain card .. 1 a glued piece on it (stiffer, yields later) at card mm. */
+  constructor(sheet: Sheet, solid: (x: number, y: number) => number, seed = 2) {
     this.sheet = sheet;
-    this.gap = step * 0.92;
-    const n = (this.n = sheet.mat.length / 2);
+    this.gap = sheet.step * 0.8;
+    const { mat, edges, bend } = sheet;
+    const n = (this.n = mat.length / 2);
     this.x = new Float64Array(n * 3);
     this.prev = new Float64Array(n * 3);
     this.vel = new Float64Array(n * 3);
     this.next = new Int32Array(n);
     const rnd = mulberry(seed);
-    const waves = Array.from({ length: 5 }, () => ({ a: rnd() * Math.PI, k: (Math.PI * 2) / (45 + rnd() * 70), p: rnd() * 7, amp: 2 + rnd() * 2.6 }));
     for (let i = 0; i < n; i++) {
-      const mx = sheet.mat[i * 2];
-      const my = sheet.mat[i * 2 + 1];
-      this.x[i * 3] = mx;
-      this.x[i * 3 + 1] = my;
-      let z = 0;
-      for (const q of waves) z += q.amp * Math.sin((mx * Math.cos(q.a) + my * Math.sin(q.a)) * q.k + q.p);
-      // a slight dome: the fist closes around the back, so the printed side ends up outside
-      this.x[i * 3 + 2] = z - (mx * mx + my * my) * 0.0022;
+      this.x[i * 3] = mat[i * 2];
+      this.x[i * 3 + 1] = mat[i * 2 + 1];
     }
-    const ne = sheet.edges.length / 2;
+    const ne = edges.length / 2;
     this.len = new Float64Array(ne);
     for (let e = 0; e < ne; e++) {
-      const a = sheet.edges[e * 2];
-      const b = sheet.edges[e * 2 + 1];
-      this.len[e] = Math.hypot(sheet.mat[a * 2] - sheet.mat[b * 2], sheet.mat[a * 2 + 1] - sheet.mat[b * 2 + 1]);
+      const a = edges[e * 2], b = edges[e * 2 + 1];
+      this.len[e] = Math.hypot(mat[a * 2] - mat[b * 2], mat[a * 2 + 1] - mat[b * 2 + 1]);
     }
-    const nb = sheet.bend.length / 4;
+    const nb = bend.length / 4;
     this.rest = new Float64Array(nb);
     this.peak = new Float64Array(nb);
-    this.stiff = new Float32Array(nb);
-    this.yieldAt = new Float32Array(nb);
+    this.stiff = new Float64Array(nb);
+    this.yieldAt = new Float64Array(nb);
     for (let k = 0; k < nb; k++) {
-      const a = sheet.bend[k * 4 + 2];
-      const b = sheet.bend[k * 4 + 3];
-      const s = solid((sheet.mat[a * 2] + sheet.mat[b * 2]) / 2 / sheet.w + 0.5, 0.5 - (sheet.mat[a * 2 + 1] + sheet.mat[b * 2 + 1]) / 2 / sheet.h);
-      this.stiff[k] = 0.62 * (1 + 0.55 * s) * (0.8 + 0.4 * rnd());
-      this.yieldAt[k] = (0.2 + 0.1 * s) * (0.75 + 0.5 * rnd());
+      const a = bend[k * 4 + 2], b = bend[k * 4 + 3];
+      const s = solid((mat[a * 2] + mat[b * 2]) / 2, (mat[a * 2 + 1] + mat[b * 2 + 1]) / 2);
+      this.stiff[k] = Math.min(1.1, 0.62 * (1 + 0.55 * s) * (0.8 + 0.4 * rnd()));
+      this.yieldAt[k] = (0.24 + 0.12 * s) * (0.7 + 0.6 * rnd());
     }
   }
 
   private buildPairs(): void {
     const { x, head, next, n } = this;
     const mat = this.sheet.mat;
-    const cell = this.gap * 1.5;
+    const cell = this.gap * 1.55;
     const reach2 = cell * cell;
-    const near2 = (this.gap * 2.3) ** 2;
-    const hash = (i: number, j: number, k: number) => ((i * 92837111) ^ (j * 689287499) ^ (k * 283923481)) & 32767;
+    const near2 = (this.sheet.step * 2.1) ** 2;
+    const inv = 1 / cell;
+    const mask = head.length - 1;
+    const size = head.length;
     head.fill(-1);
+    // (a plain walk over the cells of a box around the sheet: cheaper than hashing three numbers)
     for (let i = 0; i < n; i++) {
-      const h = hash(Math.floor(x[i * 3] / cell), Math.floor(x[i * 3 + 1] / cell), Math.floor(x[i * 3 + 2] / cell));
+      const h = ((Math.floor(x[i * 3] * inv) + 4096) * 73 + (Math.floor(x[i * 3 + 1] * inv) + 4096) * 5417 + (Math.floor(x[i * 3 + 2] * inv) + 4096) * 1021) & mask;
       next[i] = head[h];
       head[h] = i;
     }
-    const p = this.pairs;
-    p.length = 0;
-    const seen: number[] = [];
+    let p = this.pairs;
+    let m = 0;
     for (let i = 0; i < n; i++) {
-      const cx = Math.floor(x[i * 3] / cell);
-      const cy = Math.floor(x[i * 3 + 1] / cell);
-      const cz = Math.floor(x[i * 3 + 2] / cell);
-      seen.length = 0;
+      const xi = x[i * 3], yi = x[i * 3 + 1], zi = x[i * 3 + 2];
+      const ui = mat[i * 2], vi = mat[i * 2 + 1];
+      const base = ((Math.floor(xi * inv) + 4096) * 73 + (Math.floor(yi * inv) + 4096) * 5417 + (Math.floor(zi * inv) + 4096) * 1021);
       for (let dx = -1; dx <= 1; dx++)
         for (let dy = -1; dy <= 1; dy++)
           for (let dz = -1; dz <= 1; dz++) {
-            const h = hash(cx + dx, cy + dy, cz + dz);
-            if (seen.includes(h)) continue;
-            seen.push(h);
+            const h = (base + dx * 73 + dy * 5417 + dz * 1021 + size) & mask;
             for (let j = head[h]; j > i; j = next[j]) {
-              const ax = x[i * 3] - x[j * 3];
-              const ay = x[i * 3 + 1] - x[j * 3 + 1];
-              const az = x[i * 3 + 2] - x[j * 3 + 2];
+              const ax = xi - x[j * 3], ay = yi - x[j * 3 + 1], az = zi - x[j * 3 + 2];
               if (ax * ax + ay * ay + az * az > reach2) continue;
-              const mx = mat[i * 2] - mat[j * 2];
-              const my = mat[i * 2 + 1] - mat[j * 2 + 1];
-              if (mx * mx + my * my > near2) p.push(i, j);
+              const mx = ui - mat[j * 2], my = vi - mat[j * 2 + 1];
+              if (mx * mx + my * my <= near2) continue;
+              if (m + 2 > p.length) {
+                const more = new Int32Array(p.length * 2);
+                more.set(p);
+                p = this.pairs = more;
+              }
+              p[m++] = i;
+              p[m++] = j;
             }
           }
     }
+    this.nPairs = m;
   }
 
   private solveEdges(): void {
     const { x, len } = this;
     const edges = this.sheet.edges;
-    for (let e = 0; e < len.length; e++) {
+    const ne = len.length;
+    for (let e = 0; e < ne; e++) {
       const a = edges[e * 2] * 3;
       const b = edges[e * 2 + 1] * 3;
       const dx = x[b] - x[a];
       const dy = x[b + 1] - x[a + 1];
       const dz = x[b + 2] - x[a + 2];
-      const d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-9;
-      const s = (0.5 * (d - len[e])) / d;
+      const d = Math.sqrt(dx * dx + dy * dy + dz * dz) + 1e-9;
+      const s = 0.62 - (0.62 * len[e]) / d; // (a little over-relaxed: straightens in fewer rounds)
       x[a] += dx * s;
       x[a + 1] += dy * s;
       x[a + 2] += dz * s;
@@ -248,9 +278,9 @@ export class Cloth {
   }
 
   private solveContacts(k: number): void {
-    const { x, pairs, gap } = this;
+    const { x, pairs, gap, nPairs } = this;
     const g2 = gap * gap;
-    for (let q = 0; q < pairs.length; q += 2) {
+    for (let q = 0; q < nPairs; q += 2) {
       const a = pairs[q] * 3;
       const b = pairs[q + 1] * 3;
       const dx = x[b] - x[a];
@@ -273,84 +303,104 @@ export class Cloth {
   private solveBend(plastic: number): void {
     const { x, rest, peak, stiff, yieldAt } = this;
     const bend = this.sheet.bend;
-    for (let k = 0; k < rest.length; k++) {
+    const nb = rest.length;
+    for (let k = 0; k < nb; k++) {
       const p1 = bend[k * 4] * 3;
       const p2 = bend[k * 4 + 1] * 3;
       const p3 = bend[k * 4 + 2] * 3;
       const p4 = bend[k * 4 + 3] * 3;
-      const ex = x[p4] - x[p3], ey = x[p4 + 1] - x[p3 + 1], ez = x[p4 + 2] - x[p3 + 2];
-      const el = Math.sqrt(ex * ex + ey * ey + ez * ez);
-      if (el < 1e-6) continue;
-      const ax = x[p1] - x[p3], ay = x[p1 + 1] - x[p3 + 1], az = x[p1 + 2] - x[p3 + 2];
-      const bx = x[p1] - x[p4], by = x[p1 + 1] - x[p4 + 1], bz = x[p1 + 2] - x[p4 + 2];
-      let n1x = ay * bz - az * by, n1y = az * bx - ax * bz, n1z = ax * by - ay * bx;
-      const cx = x[p2] - x[p4], cy = x[p2 + 1] - x[p4 + 1], cz = x[p2 + 2] - x[p4 + 2];
-      const dx = x[p2] - x[p3], dy = x[p2 + 1] - x[p3 + 1], dz = x[p2 + 2] - x[p3 + 2];
-      let n2x = cy * dz - cz * dy, n2y = cz * dx - cx * dz, n2z = cx * dy - cy * dx;
+      const x3 = x[p3], y3 = x[p3 + 1], z3 = x[p3 + 2];
+      const ex = x[p4] - x3, ey = x[p4 + 1] - y3, ez = x[p4 + 2] - z3;
+      const e2 = ex * ex + ey * ey + ez * ez;
+      if (e2 < 1e-10) continue;
+      const el = Math.sqrt(e2);
+      const ax = x[p1] - x3, ay = x[p1 + 1] - y3, az = x[p1 + 2] - z3;
+      const dx = x[p2] - x3, dy = x[p2 + 1] - y3, dz = x[p2 + 2] - z3;
+      // n1 = a x (a - e) = e x a ; n2 = (d - e) x d = d x e (both along the face normals)
+      let n1x = ey * az - ez * ay, n1y = ez * ax - ex * az, n1z = ex * ay - ey * ax;
+      let n2x = dy * ez - dz * ey, n2y = dz * ex - dx * ez, n2z = dx * ey - dy * ex;
       const l1 = n1x * n1x + n1y * n1y + n1z * n1z;
       const l2 = n2x * n2x + n2y * n2y + n2z * n2z;
       if (l1 < 1e-8 || l2 < 1e-8) continue;
-      n1x /= l1; n1y /= l1; n1z /= l1;
-      n2x /= l2; n2y /= l2; n2z /= l2;
-      const q1x = el * n1x, q1y = el * n1y, q1z = el * n1z;
-      const q2x = el * n2x, q2y = el * n2y, q2z = el * n2z;
-      const a3 = -(ax * ex + ay * ey + az * ez) / el; // -(p1-p3).e
-      const b3 = (bx * ex + by * ey + bz * ez) / el; // (p1-p4).e
-      const c3 = -(dx * ex + dy * ey + dz * ez) / el;
-      const d3 = (cx * ex + cy * ey + cz * ez) / el;
-      // gradients of the dihedral angle (Bridson et al. 2003)
-      const q3x = b3 * n1x + d3 * n2x, q3y = b3 * n1y + d3 * n2y, q3z = b3 * n1z + d3 * n2z;
-      const q4x = a3 * n1x + c3 * n2x, q4y = a3 * n1y + c3 * n2y, q4z = a3 * n1z + c3 * n2z;
-      const s1 = Math.sqrt(l1), s2 = Math.sqrt(l2);
-      const cos = (n1x * n2x + n1y * n2y + n1z * n2z) * s1 * s2;
-      const sin = ((n1y * n2z - n1z * n2y) * ex + (n1z * n2x - n1x * n2z) * ey + (n1x * n2y - n1y * n2x) * ez) * ((s1 * s2) / el);
-      const th = Math.atan2(sin, cos);
-      let d = th - rest[k];
+      const i1 = 1 / l1, i2 = 1 / l2;
+      const is = Math.sqrt(i1 * i2);
+      const cos = (n1x * n2x + n1y * n2y + n1z * n2z) * is;
+      const sin = (((n1y * n2z - n1z * n2y) * ex + (n1z * n2x - n1x * n2z) * ey + (n1x * n2y - n1y * n2x) * ez) * is) / el;
+      let d = angle(sin, cos) - rest[k];
       if (d > Math.PI) d -= 2 * Math.PI;
       else if (d < -Math.PI) d += 2 * Math.PI;
       if (plastic > 0) {
-        const over = Math.abs(d) - yieldAt[k];
+        const over = (d < 0 ? -d : d) - yieldAt[k];
         if (over > 0) {
-          rest[k] = Math.max(-2.7, Math.min(2.7, rest[k] + Math.sign(d) * over * plastic));
-          if (Math.abs(rest[k]) > Math.abs(peak[k])) peak[k] = rest[k];
+          let r = rest[k] + (d < 0 ? -over : over) * plastic;
+          if (r > 2.7) r = 2.7;
+          else if (r < -2.7) r = -2.7;
+          rest[k] = r;
+          if (r * r > peak[k] * peak[k]) peak[k] = r;
         }
       }
-      const sum = q1x * q1x + q1y * q1y + q1z * q1z + q2x * q2x + q2y * q2y + q2z * q2z + q3x * q3x + q3y * q3y + q3z * q3z + q4x * q4x + q4y * q4y + q4z * q4z;
-      if (sum < 1e-9) continue;
+      n1x *= i1; n1y *= i1; n1z *= i1;
+      n2x *= i2; n2y *= i2; n2z *= i2;
+      // gradients of the dihedral angle (Bridson et al. 2003)
+      const a3 = -(ax * ex + ay * ey + az * ez) / el, b3 = el + a3;
+      const c3 = -(dx * ex + dy * ey + dz * ez) / el, d3 = el + c3;
+      const q3x = -b3 * n1x - d3 * n2x, q3y = -b3 * n1y - d3 * n2y, q3z = -b3 * n1z - d3 * n2z;
+      const q4x = a3 * n1x + c3 * n2x, q4y = a3 * n1y + c3 * n2y, q4z = a3 * n1z + c3 * n2z;
+      const sum = e2 * (i1 + i2) + q3x * q3x + q3y * q3y + q3z * q3z + q4x * q4x + q4y * q4y + q4z * q4z;
       // a creased edge is a weak hinge, so the bending gathers there and the facets between stay flat
-      const soft = 1 / (1 + 4 * Math.abs(peak[k]));
-      const lam = (d / sum) * stiff[k] * soft;
-      x[p1] += lam * q1x; x[p1 + 1] += lam * q1y; x[p1 + 2] += lam * q1z;
-      x[p2] += lam * q2x; x[p2 + 1] += lam * q2y; x[p2 + 2] += lam * q2z;
+      const pk = peak[k];
+      const lam = (d * stiff[k]) / (sum * (1 + 4 * (pk < 0 ? -pk : pk)));
+      const le = lam * el;
+      x[p1] += le * n1x; x[p1 + 1] += le * n1y; x[p1 + 2] += le * n1z;
+      x[p2] += le * n2x; x[p2 + 1] += le * n2y; x[p2 + 2] += le * n2z;
       x[p3] += lam * q3x; x[p3 + 1] += lam * q3y; x[p3 + 2] += lam * q3z;
       x[p4] += lam * q4x; x[p4 + 1] += lam * q4y; x[p4 + 2] += lam * q4z;
     }
   }
 
-  /** One small time step. `force` moves vertices (the hand, the table) before the constraints are solved. */
-  step(force: (x: Float64Array, i: number) => void, o: { plastic: number; contact: number; keep: number; iters: number }): void {
-    const { x, prev, vel, n } = this;
-    for (let i = 0; i < n * 3; i++) {
+  /** One small time step. `force` moves the points (the hand, the table) before the constraints are solved. */
+  step(force: (x: Float64Array) => void, o: StepOptions): void {
+    const { x, prev, vel } = this;
+    const m = x.length;
+    for (let i = 0; i < m; i++) {
       prev[i] = x[i];
       x[i] += vel[i];
     }
-    for (let i = 0; i < n; i++) force(x, i);
-    if (o.contact > 0 && this.tick++ % 3 === 0) this.buildPairs();
+    force(x);
+    if (o.contact > 0 && this.tick++ % 2 === 0) this.buildPairs();
     this.solveBend(o.plastic);
     for (let it = 0; it < o.iters; it++) {
-      if (it === 3 || it === 6) this.solveBend(0);
+      if (it === 3) this.solveBend(0);
       this.solveEdges();
       if (o.contact > 0 && it % 3 === 1) this.solveContacts(o.contact);
     }
-    for (let i = 0; i < n * 3; i++) {
-      let v = (x[i] - prev[i]) * o.keep;
-      if (v > 0.5) v = 0.5;
-      else if (v < -0.5) v = -0.5;
+    const { keep, max } = o;
+    for (let i = 0; i < m; i++) {
+      let v = (x[i] - prev[i]) * keep;
+      if (v > max) v = max;
+      else if (v < -max) v = -max;
       vel[i] = v;
     }
   }
 
-  /** Largest yielded angle at each vertex now (0..~2.7 rad), for the shading of creases while they form. */
+  /** Stops every point where it is. */
+  still(): void {
+    this.vel.fill(0);
+  }
+
+  /** How far edges are from their length, as a share (root mean square). For tests: paper does not stretch. */
+  strain(): number {
+    const { x, len } = this;
+    const edges = this.sheet.edges;
+    let s = 0;
+    for (let e = 0; e < len.length; e++) {
+      const a = edges[e * 2] * 3, b = edges[e * 2 + 1] * 3;
+      s += (Math.hypot(x[b] - x[a], x[b + 1] - x[a + 1], x[b + 2] - x[a + 2]) / len[e] - 1) ** 2;
+    }
+    return Math.sqrt(s / len.length);
+  }
+
+  /** Largest yielded angle at each vertex (0..~2.7 rad), for the shading of creases while they form. */
   vertexCrease(): Float32Array {
     const out = new Float32Array(this.n);
     const bend = this.sheet.bend;
