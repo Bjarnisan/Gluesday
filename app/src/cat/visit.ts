@@ -12,7 +12,8 @@ import { CAT_TEXT, setCat, useCat } from './choice';
 import { blocked } from './install';
 import { bodyOf, catParts, COL, propParts, rand, TOES } from './shapes';
 import { makeSprites, type Sprites } from './sprites';
-import { catItems, drawItems, restPose } from './rig';
+import { catItems, drawItems, restPose, type Pose } from './rig';
+import { STAND_U, walkerOf } from './gait';
 import { drawBall } from './ball';
 import { findSeat, halfSeat, inside, type Rect, type Seat, type TagSize } from './seat';
 import { printOnCard } from './prints';
@@ -33,6 +34,22 @@ export interface Visit {
 }
 
 const FPS = 12;
+/** Walking pace, going of its own accord and shooed off, in the cat's own units a second (a step cycle takes about a second). */
+const AMBLE = 100;
+const SCURRY = 330;
+
+/** One frame of sitting down (played backwards: getting up) or of turning round. */
+type Beat = Partial<Pose> & { name: 'walk' | 'sit'; narrow?: number; flip?: true };
+const SIT_DOWN: Beat[] = [
+  { name: 'walk', settle: 0.5 }, { name: 'walk', settle: 1 }, { name: 'walk', settle: 1, down: 0.35 }, { name: 'walk', settle: 1, down: 0.7 },
+  { name: 'walk', settle: 1, down: 0.95 }, { name: 'sit', lean: 0.18 }, { name: 'sit', lean: 0.07 },
+];
+/** A paper cut-out turns round: edge on, and there is its other side. */
+const TURN: Beat[] = [
+  { name: 'walk', settle: 1, narrow: 0.7 }, { name: 'walk', settle: 1, narrow: 0.25 },
+  { name: 'walk', settle: 1, narrow: 0.25, flip: true }, { name: 'walk', settle: 1, narrow: 0.7 },
+];
+
 /** How long it stays by itself, and when it dozes off, s. */
 const STAY_S = 45;
 const DOZE_S = 14;
@@ -161,7 +178,7 @@ function tagSize(size: number, wide: boolean): TagSize {
   return out;
 }
 
-type State = 'come' | 'sit' | 'sleep' | 'go';
+type State = 'come' | 'down' | 'sit' | 'sleep' | 'up' | 'go';
 
 function play(vp: HTMLElement, r: DOMRect, keep: Rect[], seat: Seat, wide: boolean, sprites: Sprites, skill: number, o: VisitOptions): Visit {
   const calm = o.reducedMotion;
@@ -183,8 +200,19 @@ function play(vp: HTMLElement, r: DOMRect, keep: Rect[], seat: Seat, wide: boole
   const outside = seat.from === 1 ? W + 190 * size : -190 * size;
   let state: State = calm ? 'sit' : 'come';
   let swat = 0; // frames of the pat left
-  let t = 0, since = 0, until = STAY_S, purr = 0, phase = 0, walked = 0;
-  let x = calm ? seat.x : outside, y = seat.y, face: 1 | -1 = inward, tx = seat.x, ty = seat.y;
+  let t = 0, since = 0, until = STAY_S, purr = 0, walked = 0;
+  // it stops standing where its front paws will be once it has sat down
+  const walker = walkerOf(body);
+  const standX = seat.x - inward * walker.sitOff * size;
+  let x = calm ? seat.x : outside, y = seat.y, face: 1 | -1 = inward, tx = calm ? seat.x : standX, ty = seat.y;
+  /** Place in the walk, set so that it arrives with a front paw square under it. */
+  let u = STAND_U - Math.abs(tx - x) / size / walker.stride;
+  /** 0 striding .. 1 standing (it sets off and stops over a few frames). */
+  let settle = 0;
+  let dir: [number, number] = [1, 0];
+  /** The frames of sitting down, getting up or turning round still to be shown, and those shown sitting down. */
+  let beats: Beat[] = [];
+  let sat: Beat[] = calm ? [] : [];
   // the paper ball rolls in first, and the cat pats it on
   // (short of the card: it stays in sight)
   const near = keep[0] ? (inward === 1 ? keep[0].x0 - 24 * size : keep[0].x1 + 24 * size) : seat.x + inward * 200;
@@ -242,13 +270,24 @@ function play(vp: HTMLElement, r: DOMRect, keep: Rect[], seat: Seat, wide: boole
     }
   }
 
+  /** Gets up (the way it sat down, backwards), turns if it has to, and walks to where `to` says. */
+  function setOff(to: [number, number], brisk: boolean): void {
+    const getUp = [...sat].reverse();
+    // (shooed off, it does not linger over getting up)
+    beats = brisk ? getUp.filter((_, i) => i % 3 === 0) : getUp;
+    // walking and stopping short: a paw in the air is set down first
+    if (state === 'come' || state === 'go') beats = [{ name: 'walk', settle: 0.6 }];
+    [tx, ty] = to;
+    if ((tx - x) * face < 0) beats.push(...(brisk ? TURN.filter((_, i) => i % 2 === 0) : TURN));
+    sat = [];
+    state = 'up';
+  }
+
   /** Back the way it came, briskly. */
   function retreat(): void {
     printing = false;
     steps = [];
-    state = 'go';
-    tx = outside;
-    ty = y;
+    setOff([outside, y], true);
   }
 
   /** The person is doing something: off it goes, and it leaves no prints. */
@@ -256,7 +295,7 @@ function play(vp: HTMLElement, r: DOMRect, keep: Rect[], seat: Seat, wide: boole
     if (gone) return;
     interrupted = true;
     if (calm) return vanish();
-    if (state !== 'go' || printing) retreat();
+    if ((state !== 'go' && state !== 'up') || printing || tx !== outside) retreat();
     tag.style.display = 'none';
     vp.style.cursor = '';
   }
@@ -265,22 +304,17 @@ function play(vp: HTMLElement, r: DOMRect, keep: Rect[], seat: Seat, wide: boole
   function stroll(): void {
     tag.style.display = 'none';
     if (calm) return vanish();
-    state = 'go';
     const card = keep[0];
     if (useCat.getState().prints && card) {
       // off across the lower part of the card to the other side, printing as it goes
       printing = true;
-      tx = seat.from === 1 ? -190 * size : W + 190 * size;
-      ty = Math.min(H - 10, Math.max(0, card.y1 - (card.y1 - card.y0) * 0.1));
-    } else {
-      tx = outside;
-      ty = y;
-    }
+      setOff([seat.from === 1 ? -190 * size : W + 190 * size, Math.min(H - 10, Math.max(0, card.y1 - (card.y1 - card.y0) * 0.1))], false);
+    } else setOff([outside, y], false);
   }
 
   /** The pixel of the cat itself (not its shadow) at a point of the window. */
   const onCat = (cx: number, cy: number): boolean => {
-    if (state === 'go' || !bareAt(vp, cx, cy) || keep.some((k) => inside(k, cx - r.left, cy - r.top))) return false;
+    if (state === 'go' || state === 'up' || !bareAt(vp, cx, cy) || keep.some((k) => inside(k, cx - r.left, cy - r.top))) return false;
     const px = Math.floor((cx - r.left) * dpr), py = Math.floor((cy - r.top) * dpr);
     if (px < 0 || py < 0 || px >= cv.width || py >= cv.height) return false;
     return g.getImageData(px, py, 1, 1).data[3] > 200;
@@ -344,6 +378,8 @@ function play(vp: HTMLElement, r: DOMRect, keep: Rect[], seat: Seat, wide: boole
 
   function step(speed: number): boolean {
     const dx = tx - x, dy = ty - y, d = Math.hypot(dx, dy);
+    if (d > 0) dir = [Math.abs(dx) / d, dy / d];
+    u += Math.min(d, speed) / size / walker.stride;
     if (d <= speed) {
       x = tx;
       y = ty;
@@ -352,7 +388,6 @@ function play(vp: HTMLElement, r: DOMRect, keep: Rect[], seat: Seat, wide: boole
     x += (dx / d) * speed;
     y += (dy / d) * speed;
     if (Math.abs(dx) > 4) face = dx > 0 ? 1 : -1;
-    phase += speed / (24 * size);
     walked += speed;
     if (printing && walked > 46 * size) {
       walked = 0;
@@ -415,21 +450,64 @@ function play(vp: HTMLElement, r: DOMRect, keep: Rect[], seat: Seat, wide: boole
       ball.x += v;
       ball.roll += v / (30 * size);
     }
+    let narrow = 1;
+    const show = (beat: Beat): void => {
+      const { flip, narrow: thin, ...over } = beat;
+      if (flip) face = -face as 1 | -1;
+      narrow = thin ?? 1;
+      Object.assign(pose, over);
+    };
+    const sitDown = (): void => {
+      // the sitting drawing has its own origin: the front paws stay where they are
+      if (beats[0]?.name === 'sit' && x !== seat.x) x = seat.x;
+      const beat = beats.shift();
+      if (!beat) return void ((state = 'sit'), (since = t), (x = seat.x));
+      sat.push(beat);
+      show(beat);
+    };
+    // (the sitting drawing's frames are drawn from the seat, the walking ones from where it stands)
     if (state === 'come') {
-      // (it waits a moment for the ball to go by)
-      if (t > 0.5 && step(150 * size * dt)) (state = 'sit'), (since = t), (face = inward);
-      pose.name = state === 'sit' ? 'sit' : 'walk';
-      pose.moving = state === 'come';
-      if (ball && !ball.patted && Math.abs(ball.x - x) < 180 * size) {
+      const near = ball && !ball.patted && Math.abs(ball.x - x) < 130 * size;
+      // (it waits a moment for the ball to go by, and stops to pat it)
+      if (near && t > 0.5) {
         ball.patted = true;
-        swat = 5;
+        swat = 6;
       }
-      // paw up, then down on the ball
-      if (swat > 0) pose.swat = --swat > 2 ? -0.8 : 1;
+      pose.name = 'walk';
+      if (swat > 0) {
+        // (it freezes mid-step to do it, as cats do)
+        pose.swat = --swat > 2 ? -0.8 : 1;
+      } else if (t > 0.5) {
+        settle = Math.max(0, settle - 0.34);
+        if (step(AMBLE * size * dt)) {
+          state = 'down';
+          beats = [...SIT_DOWN];
+          face = inward;
+        }
+      }
+      pose.u = u;
+      pose.dir = dir;
+      pose.settle = settle;
+    } else if (state === 'down') {
+      pose.u = u;
+      sitDown();
+      if (pose.name === 'sit') x = seat.x;
+    } else if (state === 'up') {
+      pose.u = u;
+      const beat = beats.shift();
+      if (beat) {
+        if (beat.name === 'walk' && x === seat.x && sat.length === 0 && beat.down !== undefined) x = seat.x - face * walker.sitOff * size;
+        show(beat);
+      }
+      if (!beats.length) (state = 'go'), (settle = 1);
     } else if (state === 'go') {
       pose.name = 'walk';
-      pose.moving = true;
-      if (step((interrupted ? 520 : 200) * size * dt)) return vanish();
+      settle = Math.max(0, settle - 0.34);
+      const done = step((interrupted ? SCURRY : AMBLE * (printing ? 1.4 : 1.2)) * size * dt);
+      pose.u = u;
+      pose.dir = dir;
+      pose.settle = settle;
+      if (done) return vanish();
     } else if (state === 'sit') {
       pose.name = 'sit';
       const near = Math.hypot(pointer[0] - x, pointer[1] - (y - 90 * size));
@@ -458,7 +536,9 @@ function play(vp: HTMLElement, r: DOMRect, keep: Rect[], seat: Seat, wide: boole
     }
     // stop motion: laid down again by hand every frame, less surely by less sure hands
     const j = () => (calm || (state !== 'come' && state !== 'go') ? 0 : (Math.random() - 0.5) * (1 + 3 * clumsy));
-    drawItems(g, sprites, catItems(body, pose, { x, y, face, size, up: 0 }).map((it) => ({ ...it, x: it.x + j(), y: it.y + j() })));
+    const items = catItems(body, pose, { x, y, face, size, up: 0, narrow });
+    if (import.meta.env.DEV) cv.dataset.paws = JSON.stringify([state, ...items.filter((it) => it.id.startsWith('paw')).map((it) => [it.x, it.y, it.stance ?? ''])]);
+    drawItems(g, sprites, items.map((it) => (it.still ? it : { ...it, x: it.x + j(), y: it.y + j() })));
     if (purr > 0) drawItems(g, sprites, [{ id: 'heart', x: x + 70 * size, y: y - (205 + (2.5 - purr) * 22) * size, r: calm ? 0 : Math.sin(t * 6) * 0.2, sx: size, sy: size, z: 5 }]);
     if (state === 'sleep')
       drawItems(g, sprites, [0, 1].map((i) => ({ id: 'zed', x: x + (100 + i * 28) * size * face, y: y - (150 + i * 40 + ((t * 12) % 20)) * size, r: 0.1, sx: size * (0.7 + i * 0.3), sy: size * (0.7 + i * 0.3), z: 5 })));

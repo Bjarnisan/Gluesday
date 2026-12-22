@@ -8315,9 +8315,10 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 **UI-118 · A paper cat lives on the desk** — *Met* (owner: team/cat) · user
 
 - On for everyone: it visits by itself until told to stay away. It strolls in, bats a paper ball and sits on bare desk, cut at the card's skill level; a click pets it; typing or clicking beside it sends it off. It never touches the card, takes a click, a key or focus, or appears in an export; at most every ten minutes, never in the first minutes, during a drag, an export or a dialog. "Tell it to stay away" sits beside it, View > Paper cat invites it back (remembered on the computer, not in the card). With reduced motion it comes only when called. Glitter paw prints on the card are off unless turned on, and are left only when it leaves by itself. With no bare desk it stays away.
-- Source: 22 Dec. The owner's yes to the paper cat experiment: "Yes, on for everyone".
+- It walks like a cat: jointed legs, footfalls left hind, left front, right hind, right front, two or three paws down, no sliding; sitting down, getting up and turning have their own frames; the far legs are a shade darker; lower skill levels keep split pins and wobbly pieces.
+- Source: 22 Dec. The owner's yes to the paper cat experiment: "Yes, on for everyone"; then "Can you make the legs nice when it walks".
 - Check: `app/tests/ui/cat.mjs` in the real app; `app/src/cat/__tests__/`.
-- Evidence: `app/src/cat/`; tests `door.test.ts`, `seat.test.ts`, `app/tests/ui/cat.mjs`; commit 0f368ea.
+- Evidence: `app/src/cat/`; tests `door.test.ts`, `seat.test.ts`, `gait.test.ts`, `app/tests/ui/cat.mjs`; commit 0f368ea.
 
 ### Superseded in UI
 

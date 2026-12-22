@@ -371,6 +371,7 @@ constant, `MAX_GROUP_DEPTH` in `model/groups.ts`; the model, the heal and the fu
 
 - **What.** A cut-paper cat that visits the desk (`app/src/cat/`). Only the door loads with the app (`choice.ts`, `door.ts`, `install.ts`: one sleeping timeout and passive listeners). `visit.ts` is imported 90 s before a visit is due; the pieces are then cut one at a time in idle moments by an offscreen engine (`sprites.ts`), once per skill level.
 - **Keep.** The cat is a canvas of its own over the desk view, never part of the card or an export. It sits only on bare desk (`seat.ts`) and walks under the card and the controls. Its canvas takes no pointer input: only a click squarely on the cat, with Select or Pan, is its own. Its two choices live on the computer (`localStorage`), not in the card. Paw prints (off by default) become one undoable layer (`prints.ts`).
+- **Walk.** `gait.ts`: four beats (left hind, left front, right hind, right front), driven by distance walked, never by the clock, so a planted paw cannot slide (`gait.test.ts`). `rig.ts` bends two- and three-part legs to reach the paws; sitting down, getting up and turning round are fixed frames (`visit.ts`).
 - **Guard.** `cat/__tests__/`, `app/tests/ui/cat.mjs` (needs the dev server).
 
 ### Glue, wet and dried
