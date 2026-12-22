@@ -1,0 +1,27 @@
+/** Craft box: what a click or a drawn line with the tool puts on the card. Pure (DOM-free). */
+import type { CraftKind, CraftLayer, Vec2 } from '../model/types';
+import { createCraftLayer } from './model';
+
+export interface CraftPick {
+  craft: CraftKind;
+  sizeMm: number;
+  color: string;
+  yarn: 'cord' | 'wool';
+}
+
+/** Does this thing follow a drawn line? (Buttons and eyes are clicked on.) */
+export const isDrawn = (craft: CraftKind): boolean => craft === 'yarn' || craft === 'cotton';
+
+/**
+ * The layer for points in canvas px; `minLen` is the shortest line that counts as drawn (canvas px). A shorter one is a
+ * dab: a tuft of cotton wool, and nothing at all for yarn (null).
+ */
+export function placeCraft(pick: CraftPick, points: readonly Vec2[], minLen: number): CraftLayer | null {
+  const { craft, sizeMm, color, yarn } = pick;
+  let len = 0;
+  for (let i = 1; i < points.length; i++) len += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
+  if (!isDrawn(craft) || len < minLen) return craft === 'yarn' ? null : createCraftLayer(craft, points[0][0], points[0][1], { sizeMm, color });
+  const xs = points.map((p) => p[0]), ys = points.map((p) => p[1]);
+  const x = (Math.min(...xs) + Math.max(...xs)) / 2, y = (Math.min(...ys) + Math.max(...ys)) / 2;
+  return createCraftLayer(craft, x, y, { sizeMm, color, yarn, path: points.map((p) => [p[0] - x, p[1] - y] as Vec2) });
+}

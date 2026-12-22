@@ -19,9 +19,9 @@ const CUT: JumpTarget = { cls: 'pp-cut', label: 'Cut: neat or messy', title: 'Sc
 const POSITION: JumpTarget = { cls: 'pp-transform', label: 'Position', title: 'Size, turn and place' };
 export const GLUE_JUMP: JumpTarget = { cls: 'pp-glue', label: 'Glue', title: 'What holds it: glue, tape, foam pads or nothing' };
 
-/** The groups worth a jump for these pieces, in panel order. Tape, smears and glitter have short panels: none. */
+/** The groups worth a jump for these pieces, in panel order. Tape, smears, glitter and handwriting have short panels: none. */
 export function jumpTargets(layers: readonly Layer[]): JumpTarget[] {
-  if (!layers.some((l) => l.kind === 'image' || l.kind === 'text' || l.kind === 'shape')) return [];
+  if (!layers.some((l) => l.kind === 'image' || l.kind === 'shape' || (l.kind === 'text' && !l.written))) return [];
   return [...(layers.length === 1 && layers[0].kind === 'text' ? [COLOURS] : []), PAPER, CUT, POSITION, GLUE_JUMP];
 }
 

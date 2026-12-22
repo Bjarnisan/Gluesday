@@ -5586,6 +5586,26 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Check: Count mirrored letters over many seeds at both levels.
 - Evidence: Running on team/craft.
 
+**TXT-18 · Write a message by hand** — *In progress* (owner: team/crayon) · user
+
+- The text tool can write its text by hand with crayon, felt-tip, coloured pencil or poster paint, in a chosen colour and size, stroke by stroke in one hand per card, in Gluesday's own single-stroke alphabet (Norwegian letters and common accents included). Skill sets the hand; long text breaks into more lines; no typed character ever disappears.
+- Source: 22 Dec. "Yes, both drawing and handwriting" (owner; relayed by the coordinator with the brief for it).
+- Check: fonts/handwriting/__tests__/write.test.ts; harness scenes writing, writing-chart, writing-tools.
+- Master writes calligraphy (broad nib, joined letters), God-like the same flawlessly. A long message keeps its size and takes more lines; when the card is full it stays on the card, crammed smaller at the end (below Master) or written smaller throughout.
+- Evidence: Built and seen on team/crayon at five levels, not yet on main.
+- A message that takes a while is pencilled in faintly at once; the ink follows.
+
+**TXT-19 · Draw by hand** — *In progress* (owner: team/crayon) · user
+
+- Free drawing on the card and over pieces with crayon, felt-tip, coloured pencil or poster paint, in a chosen colour and tip width. One undo step per stroke; strokes stored compactly with a version field; a new stroke renders only itself. Crayon is dragged along the stroke, wax and paint relief follows the lamp.
+- Drawing is in the text tool, "Write & draw" (no room for a tenth tool).
+- Rule for ink on pieces: at the moment a stroke is drawn it is parted along the cut outlines of the pieces then under it (photo, paper shape, cut lettering; the topmost wins). Each part goes with its piece: moved, turned, resized, hidden or deleted with it, and drawn right after it, so whatever lies over the piece covers the ink too. The rest stays on the card. One undo still takes back the whole stroke. A duplicated piece does not carry the ink; tape, glue, glitter and craft things take none (the ink stays on the card under them).
+- Felt-tip over crayon is repelled by the wax (it takes in the paper between the streaks); crayon over paint catches only on the ridges; paint covers both. Within one drawing layer.
+- A drawn line is never shaken by skill; skill only changes how evenly a mouse line's pressure varies, and God-like has clean edges.
+- Source: 22 Dec. "Yes, both drawing and handwriting" (owner; relayed by the coordinator).
+- Check: build/__tests__/drawing.test.ts, inkMix.test.ts; harness scene crayon-draw.
+- Evidence: Built and walked through headless on team/crayon, not yet on main.
+
 ### Superseded in TXT
 
 - **TXT-14 · Text Wonkiness neat on the right** (user) — superseded by UI-96. Was: The text Wonkiness slider is flipped so that neat is on the right. Source: U042, 18 Dec. Note: Withdrawn by U064 (18 Dec): the owner was wrong about the direction; a slider must match what its title says (right = more of it). See UI-96.
