@@ -4,6 +4,7 @@
  * The card itself is never changed: `plan.project` is a copy, and nothing here reaches the store.
  */
 import { blankCard, isWhiteCard } from './bare';
+import { cutOut, straightEdge } from '../crumple/record';
 import { candleOf, needsCandle } from '../model/candle';
 import { captureFor, resolveCapture, withCapture } from '../model/capture';
 import { tableSwitch, type ExportFinish } from '../model/captureLayout';
@@ -147,6 +148,12 @@ export function cameraLookName(project: Project): string | null {
 
 /** The throw-away copy of the card that is rendered for a choice; the card itself when nothing differs. */
 export function exportProject(project: Project, choice: ExportChoice, o: ExportOptions): Project {
+  // a crumpled card: straight on paper; as a picture without its table see-through beyond the wavy edge, when the file can be that
+  // (else render/edgeWarp.ts: wavy on the table, straight without)
+  if (project.crease && !project.crease.edge) {
+    if (isPrint(choice)) project = straightEdge(project);
+    else if (!o.table && o.format === 'png' && choice !== 'post') project = cutOut(project);
+  }
   let finish: ExportFinish = project.finish;
   let lighting = project.lighting;
   if (o.table !== tableSwitch(finish)) finish = { ...finish, showSurface: o.table };
@@ -232,7 +239,7 @@ export function planExport(project: Project, choice: ExportChoice, options: Expo
   if (!opening) return folded ? planFolded(project, choice, options) : { ...planOne(project, choice, options), tilted };
   const front = pageProject(project, 'front');
   const pictures = choice === 'send' || choice === 'post' || choice === 'picture';
-  if (pictures && options.pages === 'all' && choice !== 'post') return { ...planOne(front, choice, options), zip: exportProject(project, choice, options) };
+  if (pictures && options.pages === 'all' && choice !== 'post') return { ...planOne(front, choice, options), zip: exportProject(project, choice, choice === 'send' ? { ...options, format: 'jpeg' } : options) };
   if (pictures && options.pages !== 'front') return planSpread(project, choice, options);
   if (!folded) return { ...planOne(front, choice, options), tilted };
   const own = OTHER_FACES.filter(([, page]) => used(project, page));
@@ -252,7 +259,7 @@ function planFolded(front: Project, choice: ExportChoice, options: ExportOptions
 function planSpread(whole: Project, choice: ExportChoice, options: ExportOptions): ExportPlan {
   const side = whole.opening!.fold === 'side';
   const flat: ExportOptions = { ...options, table: false, look: 'plain' };
-  const pages = SHEET[whole.opening!.fold].inside.map((page) => exportProject(pageProject(whole, page), choice, flat)) as [Project, Project];
+  const pages = SHEET[whole.opening!.fold].inside.map((page) => exportProject(pageProject(straightEdge(whole), page), choice, flat)) as [Project, Project];
   const base = exportSize(pages[0], 1);
   const [cardW, cardH] = cardSizeMm(pages[0].canvas);
   const w = side ? 2 * base.w : base.w;
@@ -357,7 +364,7 @@ export function describePlan(project: Project, plan: ExportPlan): string {
   const { choice, options: o } = plan;
   const out: string[] = [];
   const left = o.look === 'plain' ? cameraLookName(project) : null;
-  const table = plan.tilted ? `The card tilted as on screen, on ${o.table ? 'its table' : 'the work mat'}.` : o.table ? 'The card on its table, with its shadow.' : 'The card alone, flat to its edges.';
+  const table = plan.tilted ? `The card tilted as on screen, on ${o.table ? 'its table' : 'the work mat'}.` : o.table ? 'The card on its table, with its shadow.' : plan.project.crease?.edge === 'cut' ? 'The card alone, see-through beyond its wavy edge.' : 'The card alone, flat to its edges.';
   if (plan.zip) {
     out.push('A zip file with a picture of each of the four pages and one of the card opened.');
   } else if (plan.spread) {

@@ -7,8 +7,10 @@ import { CHANNELS, SCALE, decodeSpill, emptySpill, encodeSpill, sampleSpill, typ
 import { layerScaleXY } from '../engine/layerGeometry';
 import { pxPerMm } from '../model/units';
 import { useStore } from '../state/store';
+import { letGo } from '../state/letGo';
 import type { Project, Transform } from '../model/types';
-import { noise, type Marks } from './sim';
+import type { Marks } from './sim';
+import { onSurface, type Sheet } from './wick';
 import type { Card } from './card';
 
 export interface Moved {
@@ -19,6 +21,9 @@ export interface Moved {
 }
 
 const CELL_MM = 0.5;
+
+/** Has a piece moved far enough to be worth keeping? */
+const slid = (m: Moved): boolean => Math.abs(m.dx) > 0.15 || Math.abs(m.dy) > 0.15 || Math.abs(m.rot) > 0.004;
 
 /** The sim's fields, as the map's channels name them. */
 const planes = (m: Marks): Record<Channel, [Float32Array, number, number]> => ({
@@ -56,23 +61,48 @@ function sampler(card: Card, marks: Marks): (x: number, y: number, out: Uint8Arr
   };
 }
 
-/** Which piece lies on top at (x, y) mm: its place in card.owners, -1 = the bare card. */
-const ownerAt = (card: Card, x: number, y: number): number => {
-  const i = Math.floor(x * card.fine), j = Math.floor(y * card.fine);
-  return i < 0 || j < 0 || i >= card.ownerW || j >= card.ownerH ? -1 : card.owner[j * card.ownerW + i] - 1;
-};
+/** The marks on a grid over the card, with who lies on top of each cell (card.owners; -1 = the bare card). */
+function sheetOf(card: Card, read: (x: number, y: number, out: Uint8Array) => boolean, moved: readonly Moved[], cardW: number, cardH: number): Sheet {
+  const w = Math.max(1, Math.ceil(cardW / CELL_MM)), h = Math.max(1, Math.ceil(cardH / CELL_MM));
+  const owner = new Int32Array(w * h).fill(-1);
+  const marks = new Uint8Array(w * h * CHANNELS.length);
+  const out = new Uint8Array(CHANNELS.length);
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++) {
+      const x = (i + 0.5) * CELL_MM, y = (j + 0.5) * CELL_MM;
+      const c = j * w + i;
+      const a = Math.min(card.ownerW - 1, Math.floor(x * card.fine)), b = Math.min(card.ownerH - 1, Math.floor(y * card.fine));
+      owner[c] = card.owner[b * card.ownerW + a] - 1;
+      if (read(x, y, out)) for (let k = 0; k < out.length; k++) marks[k * w * h + c] = out[k];
+    }
+  // the pieces that slid, where they lie now
+  const over = owner.slice();
+  for (const m of moved) {
+    const who = card.owners.findIndex((o) => o.id === m.id);
+    const piece = card.pieces.find((q) => q.id === m.id);
+    if (who < 0 || !piece || !slid(m)) continue;
+    for (let c = 0; c < over.length; c++) if (over[c] === who) over[c] = -1;
+    const cos = Math.cos(m.rot), sin = Math.sin(m.rot);
+    for (let c = 0; c < over.length; c++) {
+      // where this cell's paper came from
+      const x = ((c % w) + 0.5) * CELL_MM - piece.cx - m.dx, y = (((c / w) | 0) + 0.5) * CELL_MM - piece.cy - m.dy;
+      const i = Math.floor((piece.cx + x * cos + y * sin) / CELL_MM), j = Math.floor((piece.cy - x * sin + y * cos) / CELL_MM);
+      if (i >= 0 && j >= 0 && i < w && j < h && owner[j * w + i] === who && over[c] < who) over[c] = who;
+    }
+  }
+  return { w, h, cell: CELL_MM, owner, over, marks };
+}
 
-/**
- * How much of the spot belongs to `who`. Cocoa creeps in under a paper's edge, further here than there, so a piece that
- * is slid aside leaves a patch with an uneven brown rim and not a pale sliver.
- */
-function share(card: Card, x: number, y: number, who: number): number {
-  if (ownerAt(card, x, y) === who) return 1;
-  const reach = 0.3 + 3.2 * Math.max(0, noise(x / 2.6, y / 2.6, 53) - 0.2);
-  let n = 0;
-  for (const part of [0.5, 1])
-    for (let a = 0; a < 8; a++) if (ownerAt(card, x + Math.cos(a * 0.785) * reach * part, y + Math.sin(a * 0.785) * reach * part) === who) n++;
-  return Math.min(1, n / 5);
+/** What a surface's marks hold at (x, y) mm on the card. False = nothing. */
+function lookUp(s: Sheet, field: Uint8Array, x: number, y: number, out: Uint8Array): boolean {
+  const i = Math.floor(x / s.cell), j = Math.floor(y / s.cell);
+  if (i < 0 || j < 0 || i >= s.w || j >= s.h) return false;
+  let any = false;
+  for (let k = 0; k < out.length; k++) {
+    out[k] = field[k * s.w * s.h + j * s.w + i];
+    if (out[k] > 2) any = true;
+  }
+  return any;
 }
 
 /** A grid over (x0, y0)..(x1, y1) of a thing's coordinates, filled by `at`, on top of what was there. */
@@ -111,13 +141,9 @@ export function stained(card: Card, marks: Marks, moved: readonly Moved[]): ((dr
   const read = sampler(card, marks);
   const cardW = p.canvas.widthPx / k, cardH = p.canvas.heightPx / k;
 
-  const spill = bake(0, 0, p.canvas.widthPx, p.canvas.heightPx, CELL_MM * k, p.spill, (u, v, out) => {
-    const x = u / k, y = v / k;
-    if (x > cardW || y > cardH || !read(x, y, out)) return false;
-    const bare = share(card, x, y, -1);
-    for (let c = 0; c < out.length; c++) out[c] *= bare;
-    return bare > 0;
-  });
+  const sheet = sheetOf(card, read, moved, cardW, cardH);
+  const ground = onSurface(sheet, -1);
+  const spill = bake(0, 0, p.canvas.widthPx, p.canvas.heightPx, CELL_MM * k, p.spill, (u, v, out) => lookUp(sheet, ground, u / k, v / k, out));
 
   const layers = new Map<string, { spill?: SpillMap; transform?: Transform }>();
   card.owners.forEach((own, who) => {
@@ -129,18 +155,13 @@ export function stained(card: Card, marks: Marks, moved: readonly Moved[]): ((dr
       const [sx, sy] = layerScaleXY(t);
       const c = Math.cos(t.rotation), s = Math.sin(t.rotation), fx = t.flipX ? -sx : sx;
       const out = (u: number, v: number): [number, number] => [(t.x + u * fx * c - v * sy * s) / k, (t.y + u * fx * s + v * sy * c) / k];
-      const map = bake(...own.box, (CELL_MM * k) / Math.max(0.05, Math.abs(sy)), layer.spill, (u, v, bytes) => {
-        const [x, y] = out(u, v);
-        const mine = share(card, x, y, who);
-        if (!mine || !read(x, y, bytes)) return false;
-        // (a little past the piece's edge too: the jittered sampling of the drawing must not find a clean rim)
-        return true;
-      });
+      const mine = onSurface(sheet, who);
+      const map = bake(...own.box, (CELL_MM * k) / Math.max(0.05, Math.abs(sy)), layer.spill, (u, v, bytes) => lookUp(sheet, mine, ...out(u, v), bytes));
       if (map !== layer.spill) change.spill = map;
     }
     const m = moved.find((q) => q.id === own.id);
     const piece = card.pieces.find((q) => q.id === own.id);
-    if (m && piece && (Math.abs(m.dx) > 0.15 || Math.abs(m.dy) > 0.15 || Math.abs(m.rot) > 0.004)) change.transform = turned(layer.transform, m, piece.cx, piece.cy, k);
+    if (m && piece && slid(m)) change.transform = turned(layer.transform, m, piece.cx, piece.cy, k);
     if (change.spill || change.transform) layers.set(own.id, change);
   });
 
@@ -153,5 +174,7 @@ export function stained(card: Card, marks: Marks, moved: readonly Moved[]): ((dr
 
 export function keep(card: Card, marks: Marks, moved: readonly Moved[], label: string): void {
   const change = stained(card, marks, moved);
-  if (change) useStore.getState().updateProject(change, { label });
+  if (!change) return;
+  // (wet glue let go: nobody peeled these pieces off, so a slid one leaves no torn mark behind it)
+  letGo({}, () => useStore.getState().updateProject(change, { label }));
 }

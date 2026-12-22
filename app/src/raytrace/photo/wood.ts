@@ -5,6 +5,11 @@
  * of wide vessels every spring; cut open lengthwise they are the fine dark dashes, crowded along each ring.
  */
 export const WOOD = /* glsl */ `
+/** Value noise that never repeats (vnoise comes round after 256 cells: a few centimetres of fibres). */
+float grain(vec2 p) {
+  vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x), mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x), u.y);
+}
 /** One layer of open vessels: dashes in cells of len x wid mm along the grain. ring: phase in the year, 0..1. */
 float vessels(vec2 g, vec2 cell, float seed, float dense, float soft, out float edge) {
   vec2 q = g / cell;
@@ -40,7 +45,7 @@ void photoWood(vec2 pmm, float pixMm, out vec3 alb, out vec2 grad, out float glo
   float mid = pw * (0.12 + 0.76 * bk.x);
   float deep = mix(14.0, 70.0, bk.y) + (jx - 0.5 * jl) * mix(-0.035, 0.035, bk.z) + (fbm3(vec2(g.x * 0.0045, v * 0.012) + bh.zw * 30.0) - 0.5) * 34.0;
   float r = length(vec2(v - mid, deep));
-  float year = mix(1.9, 3.4, bh.z);
+  float year = mix(1.2, 2.2, bh.z);
   float rc = r / year;
   rc += (vnoise(vec2(rc * 0.31, bh.w * 60.0)) - 0.5) * 1.6;       // good and bad years
   float rf = fract(rc);
@@ -55,20 +60,21 @@ void photoWood(vec2 pmm, float pixMm, out vec3 alb, out vec2 grad, out float glo
   spring = mix(0.35, spring, seeYear);
   summer = mix(0.28, summer, seeYear);
   // ---- fibres: fine streaks many times longer than wide
-  float fine = fbmLod(vec2(g.x * 0.055, v * 4.2) + bh.xy * 90.0, pixMm * 4.2, 3) - 0.5;
+  float seeF = 1.0 - smoothstep(0.1, 0.45, pixMm);
+  float fine = (0.6 * grain(vec2(g.x * 0.09, v * 2.3) + bh.xy * 900.0) + 0.4 * mix(0.5, grain(vec2(g.x * 0.21, v * 6.1) + bh.yx * 700.0), seeF)) - 0.5;
   float broad = fbm3(vec2(g.x * 0.004, v * 0.16) + bh.zw * 70.0) - 0.5;
   float cloud = fbm3(vec2(g.x * 0.006, v * 0.02) + bh.yx * 20.0) - 0.5;
   // ---- vessels
   float soft = clamp(pixMm / 0.24, 0.08, 0.5), e1, e2;
-  float p1 = vessels(vec2(g.x, v), vec2(6.5, 0.24), 3.0 + bh.x * 50.0, 0.05 + 0.55 * spring, soft, e1);
-  float p2 = vessels(vec2(g.x, v + 0.17), vec2(3.6, 0.17), 9.0 + bh.y * 50.0, 0.05 + 0.34 * spring + 0.10 * summer, soft * 1.5, e2);
+  float p1 = vessels(vec2(g.x, v), vec2(4.2, 0.19), 3.0 + bh.x * 50.0, 0.05 + 0.55 * spring, soft, e1);
+  float p2 = vessels(vec2(g.x, v + 0.17), vec2(2.3, 0.14), 9.0 + bh.y * 50.0, 0.05 + 0.34 * spring + 0.10 * summer, soft * 1.5, e2);
   float seeP = 1.0 - smoothstep(0.12, 0.5, pixMm);
   float pores = mix(0.16 + 0.22 * spring, max(p1, 0.7 * p2), seeP);
   // ---- pith rays, seen end on: short, a shade darker, lens shaped
-  float ray = smoothstep(0.80, 0.90, vnoise(vec2(g.x * 0.22, v * 2.6) + 31.0)) * (1.0 - smoothstep(0.2, 0.5, pixMm));
+  float ray = smoothstep(0.80, 0.90, grain(vec2(g.x * 0.35, v * 4.0) + 31.0)) * (1.0 - smoothstep(0.2, 0.5, pixMm));
   vec3 earlyC = vec3(0.80, 0.675, 0.505), lateC = vec3(0.655, 0.51, 0.355);
-  vec3 c = mix(earlyC, lateC, clamp(0.22 + 0.46 * summer + 0.75 * fine + 0.55 * broad + 0.35 * cloud, 0.0, 1.0));
-  c *= 1.0 - pores * vec3(0.24, 0.29, 0.34);
+  vec3 c = mix(earlyC, lateC, clamp(0.22 + 0.40 * summer + 0.5 * fine + 0.5 * broad + 0.35 * cloud, 0.0, 1.0));
+  c *= 1.0 - pores * vec3(0.19, 0.235, 0.28);
   c *= 1.0 - ray * vec3(0.05, 0.06, 0.07);
   c *= vec3(1.0) + (ph.w - 0.5) * vec3(0.13, 0.16, 0.2) + (bh.w - 0.5) * vec3(0.10, 0.12, 0.14);
   // ---- seams: a dark gap, edges eased
@@ -82,6 +88,6 @@ void photoWood(vec2 pmm, float pixMm, out vec3 alb, out vec2 grad, out float glo
   // a table top is never quite flat: the mirror image of a window wavers
   grad += (vnoised(pmm / 47.0).yz * vec2(0.6, 1.0) + vnoised(pmm / 13.0 + 7.0).yz * 0.35) * 0.012;
   gloss = 0.85 * (1.0 - 0.45 * pores) * mix(0.3, 1.0, seam);
-  rough = 0.30 + 0.10 * (cloud + 0.5) + 0.18 * pores;
+  rough = 0.23 + 0.08 * (cloud + 0.5) + 0.16 * pores;
 }
 `;

@@ -4,7 +4,7 @@
  */
 import type { PixelImage } from '../../engine/renderModes';
 import type { RtScene } from '../scene';
-import { RayTracer } from '../tracer';
+import type { RayTracer } from '../tracer';
 
 export interface PhotoProgress {
   /** Light samples per pixel so far, and when it is done. */
@@ -29,35 +29,31 @@ export interface PhotoHooks {
 /** The graphics card gets this long at a stretch, ms. */
 const SLICE_MS = 30;
 
-export async function develop(scene: RtScene, width: number, height: number, samples: number, on: PhotoHooks = {}, corner = 0.12): Promise<PixelImage> {
+/** `t`: a tracer of photo quality; it is used again for the next one (its shader takes seconds to build). */
+export async function develop(t: RayTracer, scene: RtScene, width: number, height: number, samples: number, on: PhotoHooks = {}, corner = 0.12): Promise<PixelImage> {
   const stopped = (): void => {
     if (on.signal?.aborted) throw new DOMException('Given up', 'AbortError');
   };
   stopped();
-  const t = await RayTracer.create('photo');
-  try {
-    t.corner = corner;
-    t.setScene(scene, width, height, { bounces: 16 });
-    const picture = async (): Promise<PixelImage> => ({ width, height, data: await t.readPixels(true) });
-    let next = 4, told = 0; // (the filter needs a few samples to tell noise from paper)
-    const left = (): number => ((samples - t.samples) * width * height) / t.speed;
-    while (t.samples < samples) {
-      await t.step(SLICE_MS, samples);
-      if (t.lost) throw new Error('The graphics card stopped working on the photo.');
-      stopped();
-      if (performance.now() - told > 200) {
-        told = performance.now();
-        on.progress?.({ samples: t.samples, of: samples, leftMs: t.samples > 1 ? left() : null, speed: t.speed });
-      }
-      if (t.samples && on.enough?.()) break;
-      if (on.look && t.samples >= next && t.samples < samples) {
-        await on.look(await picture());
-        next = Math.max(t.samples + 1, Math.min(t.samples * 2, t.samples + samples / 12));
-      }
+  t.corner = corner;
+  t.setScene(scene, width, height, { bounces: 16 });
+  const picture = async (): Promise<PixelImage> => ({ width, height, data: await t.readPixels(true) });
+  let next = 4, told = 0; // (the filter needs a few samples to tell noise from paper)
+  const left = (): number => ((samples - t.samples) * width * height) / t.speed;
+  while (t.samples < samples) {
+    await t.step(SLICE_MS, samples);
+    if (t.lost) throw new Error('The graphics card stopped working on the photo.');
+    stopped();
+    if (performance.now() - told > 200) {
+      told = performance.now();
+      on.progress?.({ samples: t.samples, of: samples, leftMs: t.samples > 1 ? left() : null, speed: t.speed });
     }
-    on.progress?.({ samples: t.samples, of: samples, leftMs: 0, speed: t.speed });
-    return await picture();
-  } finally {
-    t.dispose();
+    if (t.samples && on.enough?.()) break;
+    if (on.look && t.samples >= next && t.samples < samples) {
+      await on.look(await picture());
+      next = Math.max(t.samples + 1, Math.min(t.samples * 2, t.samples + samples / 12));
+    }
   }
+  on.progress?.({ samples: t.samples, of: samples, leftMs: 0, speed: t.speed });
+  return await picture();
 }

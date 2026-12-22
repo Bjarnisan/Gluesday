@@ -5,6 +5,8 @@
 import { MAX_PIECES, type Card } from './card';
 import { blur, type Spill } from './sim';
 
+export const MAX_BEADS = 24;
+
 const VS = `#version 300 es
 void main(){ vec2 p = vec2((gl_VertexID<<1)&2, gl_VertexID&2); gl_Position = vec4(p*2.0-1.0,0,1); }`;
 
@@ -22,6 +24,8 @@ uniform vec3 u_turn[${MAX_PIECES}];    // turn (rad), lift 0..1, level
 uniform vec4 u_mallow[4];   // x, y, angle, how deep it sits
 uniform vec4 u_drop;        // x, y, height, radius
 uniform vec2 u_tilt;
+uniform vec3 u_bead[${MAX_BEADS}]; // drops thrown clear of the puddle: x, y, radius
+uniform int u_nb;
 const vec2 L2 = vec2(-0.57,-0.82);
 const vec3 L = vec3(-0.40,-0.57,0.72);
 const vec3 COCOA = vec3(0.40,0.235,0.135);
@@ -43,9 +47,18 @@ vec4 smoothTex(sampler2D s, vec2 m){
   return g0.y*(g0.x*textureLod(s, vec2(h0.x,h0.y)*u_cell, 0.0) + g1.x*textureLod(s, vec2(h1.x,h0.y)*u_cell, 0.0))
        + g1.y*(g0.x*textureLod(s, vec2(h0.x,h1.y)*u_cell, 0.0) + g1.x*textureLod(s, vec2(h1.x,h1.y)*u_cell, 0.0));
 }
-// the liquid's depth with a little raggedness at its very edge (paper is not smooth)
 float inside(vec2 m){ vec2 u = U(m); return step(0.012,u.x)*step(u.x,0.988)*step(0.012,u.y)*step(u.y,0.988); }
-float H(vec2 m){ return inside(m)*(0.5*smoothTex(f0, m + (vec2(vn(m*0.45), vn(m*0.45+17.0))-0.5)*0.8).r + 0.125*(smoothTex(f0,m+vec2(0.9,0.0)).r + smoothTex(f0,m-vec2(0.9,0.0)).r + smoothTex(f0,m+vec2(0.0,0.9)).r + smoothTex(f0,m-vec2(0.0,0.9)).r)); }
+// how much of the neighbourhood stands under liquid: surface tension pulls the outline into round lobes
+float cover(vec2 m){ return inside(m)*smoothTex(f2, m).a; }
+// the drops lying clear of it: 1 in the middle, 0.5 at their rim
+float bead(vec2 m){
+  float c = 0.0;
+  for (int i=0;i<u_nb;i++) { vec3 b = u_bead[i]; if (b.z <= 0.0) continue; vec2 d = m - b.xy; c = max(c, clamp(1.0 - 0.5*dot(d,d)/(b.z*b.z), 0.0, 1.0)); }
+  return c;
+}
+float H(vec2 m){ return max(cover(m), bead(m)); }
+// the height of the liquid's surface: a fat rounded edge, nearly flat inside it
+float top(float c){ return sqrt(clamp((c - 0.47)*2.2, 0.0, 1.0)); }
 // the cockled sheet: waves a centimetre or so long, running with the grain
 float wave(vec2 m){ vec2 q = vec2(m.x*0.12, m.y*0.07) + 1.1*vec2(vn(m*0.06), vn(m*0.06+13.0)); return (vn(q)-0.5) + 0.3*(vn(q*2.1+11.0)-0.5); }
 float cockle(vec2 m){ return textureLod(f2, U(m), 0.0).b * wave(m); }
@@ -150,68 +163,65 @@ void main(){
 
   // the liquid
   float h = H(m);
-  float depth = max(h - 0.07, 0.0);
+  float depth = max(smoothTex(f0, m).r - 0.05, 0.0)*inside(m);
   if (!card) {
-    // on the desk: the stain only darkens
     // on the desk a stain is brown and shines a little at its rim: a plain darkening reads as a shadow
     float a = clamp(dot(A, vec3(0.3,0.4,0.3))*1.5, 0.0, 0.8);
     col = vec3(0.47,0.27,0.11) + 0.25*vec3(smoothTex(f0,on).a); alpha = a;
   }
-  float edge = smoothstep(0.085, 0.15, h);
-  if (h < 0.2) {
-    // a puddle's shadow on the paper down-light of it, and the dark thread of cocoa gathered at its edge
-    float up = H(m + L2*0.9);
-    float s = smoothstep(0.12, 0.5, up)*(1.0-edge);
-    float thread = smoothstep(0.035, 0.085, h)*(1.0-edge);
-    if (card) col = mix(col*(1.0 - 0.28*s), vec3(0.33,0.17,0.07), thread*0.55);
-    else { col = mix(col, vec3(0.2,0.1,0.04), 0.5); alpha = max(alpha, max(0.3*s, 0.6*thread)); }
+  float edge = smoothstep(0.47, 0.52, h);
+  if (edge < 1.0) {
+    // the puddle's shadow on the paper down-light of it
+    float s = smoothstep(0.4, 0.75, H(m + L2*1.1))*(1.0-edge);
+    if (card) col *= 1.0 - 0.34*s;
+    else alpha = max(alpha, 0.34*s);
   }
   if (edge > 0.0) {
-    float e = 0.5;
-    float hx0 = sqrt(min(H(m-vec2(e,0)),2.6)), hx1 = sqrt(min(H(m+vec2(e,0)),2.6));
-    float hy0 = sqrt(min(H(m-vec2(0,e)),2.6)), hy1 = sqrt(min(H(m+vec2(0,e)),2.6));
-    // a rounded bead all round, a nearly flat top inside it
-    vec3 n = normalize(vec3(-(hx1-hx0)/(2.0*e)*2.1, -(hy1-hy0)/(2.0*e)*2.1, 1.0));
-    float conc = clamp(F2.r, 0.25, 1.4);
-    float deep = depth*(0.5 + 0.5*conc);
+    float e = 0.45;
+    float z0 = top(h);
+    vec3 n = normalize(vec3(-(top(H(m+vec2(e,0)))-top(H(m-vec2(e,0))))/(2.0*e)*2.4, -(top(H(m+vec2(0,e)))-top(H(m-vec2(0,e))))/(2.0*e)*2.4, 1.0));
+    float conc = clamp(F2.r, 0.5, 1.4);
+    float deep = depth*(0.6 + 0.4*conc) + 0.55*smoothstep(0.55, 0.95, h) + 0.12*bead(m);
     vec3 below = card ? col : vec3(0.50,0.33,0.18);
-    // thin cocoa is a clear amber wash over the card; with depth it turns milky brown, then dark
-    vec3 thin = below*mix(vec3(0.93,0.80,0.62), exp(-deep*vec3(0.55,1.1,1.9)), 0.75);
-    float milk = 1.0 - exp(-max(deep-0.12, 0.0)*1.35);
-    vec3 body = mix(vec3(0.60,0.39,0.22), vec3(0.245,0.125,0.062), smoothstep(0.35, 2.0, deep));
+    // cocoa with milk hides what it covers; only the very shallow lets a little through
+    float milk = 1.0 - exp(-deep*3.4);
+    vec3 body = mix(vec3(0.62,0.42,0.27), vec3(0.47,0.285,0.165), smoothstep(0.25, 1.1, deep));
+    body = mix(body, vec3(0.30,0.165,0.090), smoothstep(1.1, 3.2, deep));
     // the milk has not mixed evenly
-    float swirl = fbm(m*0.14 + 2.6*vec2(vn(m*0.09), vn(m*0.09+9.0)));
-    body *= 0.84 + 0.34*swirl;
-    vec3 liq = mix(thin, body, milk);
-    liq *= 0.80 + 0.30*max(dot(n,L),0.0);
+    float swirl = fbm(m*0.11 + 2.6*vec2(vn(m*0.07), vn(m*0.07+9.0)));
+    body *= 0.90 + 0.21*swirl;
+    vec3 liq = mix(below*vec3(0.80,0.62,0.44), body, milk);
     float slope = 1.0 - n.z;
     vec2 nd = normalize(n.xy + 1e-5);
-    // the bead: dark where it turns away from the window, light gathered through it on the far side
-    liq *= 1.0 - 0.5*smoothstep(0.05,0.4,slope)*max(dot(nd, L2), 0.0);
-    liq += vec3(0.34,0.19,0.07)*smoothstep(0.08,0.35,slope)*max(-dot(nd, L2), 0.0);
-    // the window caught in the bead, broken up, and small in the flat top
+    float rim = smoothstep(0.03,0.3,slope);
+    // matt on top; the thick edge is dark where it turns from the window and lit on the near side
+    liq *= 0.93 + 0.14*max(dot(n,L),0.0);
+    liq *= 1.0 - 0.55*rim*max(dot(nd, -L2), 0.0);
+    liq += vec3(0.24,0.15,0.08)*rim*max(dot(nd, L2), 0.0);
+    // the steep very edge is dark: it is what makes the liquid look thick
+    liq *= 1.0 - 0.3*smoothstep(0.35, 0.7, slope);
+    // the thick edge shines: a bright line just inside it on the side of the window
+    liq += vec3(0.55,0.44,0.34)*smoothstep(0.12,0.28,slope)*(1.0-smoothstep(0.34,0.55,slope))*pow(max(dot(nd, L2), 0.0), 2.0)*0.75;
+    // the window caught along the rounded edge
     vec3 H3 = normalize(L + vec3(0,0,1));
-    float spec = pow(max(dot(n,H3),0.0), 45.0)*smoothstep(0.03,0.16,slope)*smoothstep(0.3,0.6,vn(m*0.55+21.0))*1.1;
-    spec += pow(max(dot(n,H3),0.0), 320.0)*0.5;
-    liq += vec3(1.0,0.97,0.92)*spec;
-    vec2 sw = m*0.05 + n.xy*1.6 + (vec2(vn(m*0.08), vn(m*0.08+5.0))-0.5)*1.2;
-    liq += vec3(0.42,0.36,0.30)*smoothstep(0.72, 0.86, vn(sw*1.3+3.0))*(1.0-smoothstep(0.86,0.95,vn(sw*1.3+3.0)))*0.35*smoothstep(0.4,1.0,h);
-    // small bubbles, a few, mostly near the edge
-    vec2 bm = m*0.62 + 0.7*vec2(vn(m*0.5), vn(m*0.5+7.0));
+    liq += vec3(1.0,0.97,0.92)*(pow(max(dot(n,H3),0.0), 30.0)*rim*0.6 + pow(max(dot(n,H3),0.0), 220.0)*rim*1.1);
+    liq += vec3(0.05,0.045,0.04)*smoothstep(0.55,0.9,vn(m*0.045+n.xy+3.0))*(1.0-rim);
+    // small bubbles, crowded along the edge
+    vec2 bm = m*0.75 + 0.7*vec2(vn(m*0.5), vn(m*0.5+7.0));
     vec2 bi = floor(bm);
-    float crowd = smoothstep(0.55, 0.78, fbm(m*0.13+40.0))*(1.0 - 0.7*smoothstep(0.9,2.0,h)) + 0.25*(1.0-smoothstep(0.2,0.6,h));
+    float crowd = (1.0 - smoothstep(0.62, 0.95, h))*smoothstep(0.3, 0.62, fbm(m*0.11+40.0))*1.1 + 0.03;
     for (int bx=-1;bx<=1;bx++) for (int by=-1;by<=1;by++) {
       vec2 c = bi + vec2(bx,by);
       if (vn(c*3.1+1.7) > crowd) continue;
       vec2 bf = bm - c - vec2(vn(c*1.37+3.3), vn(c*1.71+9.1));
-      float br = 0.09 + 0.36*pow(vn(c*2.3+5.0), 2.0);
+      float br = 0.10 + 0.40*pow(vn(c*2.3+5.0), 2.0);
       float d = length(bf)/br;
       if (d > 1.0) continue;
-      liq = mix(liq, liq*1.28 + 0.03, smoothstep(1.0,0.7,d));
-      liq *= 1.0 - 0.35*smoothstep(0.55,0.85,d)*smoothstep(1.05,0.85,d);
-      liq += vec3(0.85)*smoothstep(0.34,0.0,length(bf/br + vec2(0.32,0.42)));
+      liq = mix(liq, liq*1.18 + 0.05, smoothstep(1.0,0.7,d));
+      liq *= 1.0 - 0.3*smoothstep(0.55,0.85,d)*smoothstep(1.05,0.85,d);
+      liq += vec3(0.75)*smoothstep(0.34,0.0,length(bf/br + vec2(0.32,0.42)));
     }
-    float a = edge*(card ? 1.0 : 0.95);
+    float a = edge*(card ? 1.0 : 0.97);
     col = card ? mix(col, liq, a) : mix(col*alpha, liq, a);
     if (!card) { alpha = mix(alpha, 1.0, a); col /= max(alpha, 1e-3); }
   }
@@ -267,6 +277,7 @@ export class SpillView {
   private card: Card | null = null;
   private fields: Float32Array[] = [];
   private cockle: Float32Array = new Float32Array(0);
+  private wetted: Float32Array = new Float32Array(0);
   private frame = 0;
 
   constructor() {
@@ -324,6 +335,7 @@ export class SpillView {
     const n = card.w * card.h;
     this.fields = [0, 1, 2].map(() => new Float32Array(n * 4));
     this.cockle = new Float32Array(n);
+    this.wetted = new Float32Array(n);
     this.frame = 0;
   }
 
@@ -342,19 +354,22 @@ export class SpillView {
       }
       this.cockle = blur(raw, w, 1, 1, w - 2, h - 2, 5);
     }
+    for (let i = 0; i < w * h; i++) this.wetted[i] = Math.min(1, Math.max(0, (sim.h[i] - 0.06) / 0.12));
+    const round = blur(this.wetted, w, 1, 1, w - 2, h - 2, Math.max(1, Math.round(1.3 / sim.g.cell)));
     for (let i = 0; i < w * h; i++) {
       const cap = sim.g.cap[i] || 1;
       a[i * 4] = sim.h[i];
       a[i * 4 + 1] = sim.g.onCard[i] ? Math.min(1, sim.s[i] / cap) : 0;
       a[i * 4 + 2] = sim.q[i] + sim.d[i];
       a[i * 4 + 3] = sim.tide[i];
-      b[i * 4] = sim.ink[i * 3];
-      b[i * 4 + 1] = sim.ink[i * 3 + 1];
-      b[i * 4 + 2] = sim.ink[i * 3 + 2];
+      b[i * 4] = sim.ink[i * 3] + sim.bloom[i * 3];
+      b[i * 4 + 1] = sim.ink[i * 3 + 1] + sim.bloom[i * 3 + 1];
+      b[i * 4 + 2] = sim.ink[i * 3 + 2] + sim.bloom[i * 3 + 2];
       b[i * 4 + 3] = sim.wetMax[i];
       c[i * 4] = sim.h[i] > 0.06 ? sim.p[i] / sim.h[i] : 1;
       c[i * 4 + 1] = sim.pill[i];
       c[i * 4 + 2] = this.cockle[i] * 3.4;
+      c[i * 4 + 3] = round[i];
     }
     [a, b, c].forEach((data, n) => {
       gl.activeTexture(gl.TEXTURE2 + n);
@@ -374,6 +389,7 @@ export class SpillView {
     moved: ReadonlyArray<{ dx: number; dy: number; rot: number; lift: number }>;
     mallows: ReadonlyArray<{ x: number; y: number; a: number; deep: number }>;
     drop: [number, number, number, number];
+    beads: ReadonlyArray<{ x: number; y: number; r: number }>;
     changed: boolean;
   }): void {
     const card = this.card;
@@ -409,6 +425,10 @@ export class SpillView {
     gl.uniform4fv(at('u_mallow[0]'), mm);
     gl.uniform1i(at('u_nm'), Math.min(4, o.mallows.length));
     gl.uniform4f(at('u_drop'), ...o.drop);
+    const bb = new Float32Array(MAX_BEADS * 3);
+    o.beads.slice(0, MAX_BEADS).forEach((b, i) => bb.set([b.x, b.y, b.r], i * 3));
+    gl.uniform3fv(at('u_bead[0]'), bb);
+    gl.uniform1i(at('u_nb'), Math.min(MAX_BEADS, o.beads.length));
     gl.viewport(0, 0, o.width, o.height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);

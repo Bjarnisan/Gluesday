@@ -7,6 +7,7 @@
 import type { Project } from '../model/types';
 import { AUTHOR_KEY_AZ } from '../model/sceneData';
 import type { RigGpu } from '../render/contracts';
+import { cameraFor } from '../render/Renderer';
 import { ENV_MAX, lampsFromRig, packBake, type BakeInput } from '../render/environment';
 import { environmentDef, type EnvironmentDef } from '../render/environmentDefs';
 import type { GLKit, Program } from '../render/glkit';
@@ -66,11 +67,13 @@ export class RoomBaker {
     // (no photographer: the straight-down picture is traced with parallel rays, so every flat mirror on the card would show the one
     // spot straight above, the phone)
     const inp = { lamps, yawRad: yaw, fairyLights: s?.fairyLights ?? 0, palette: s?.fairyPalette ?? 'warm', photographer: false, forSH: false } as const;
-    const key = JSON.stringify([def, inp, Array.from(rig.envM), rig.envGain]);
+    // (a flatbed looks straight down everywhere)
+    const eye: RtRoom['eye'] = rig.orthoCamera ? [0, 0, 0] : cameraFor(project);
+    const key = JSON.stringify([def, inp, Array.from(rig.envM), rig.envGain, eye]);
     if (this.room && key === this.key) return this.room;
     const px = this.bake(def, inp);
     this.key = key;
-    return (this.room = { size: RES, data: toOutput(px, rig.envM, rig.envGain) });
+    return (this.room = { size: RES, data: toOutput(px, rig.envM, rig.envGain), eye });
   }
 
   /** Only the room, without the lamps that light the card: for a photo, whose lamps are things of their own (photo/light.ts). */
@@ -78,7 +81,7 @@ export class RoomBaker {
     const s = project.lighting.rig;
     const def = (rig.envId !== 'plain' ? environmentDef(rig.envId) : null) ?? fallback;
     const px = this.bake({ ...def, lampGlow: 0 }, { lamps: [], yawRad, fairyLights: s?.fairyLights ?? 0, palette: s?.fairyPalette ?? 'warm', photographer: false, forSH: false });
-    return { size: RES, data: toOutput(px, rig.envM, 1) };
+    return { size: RES, data: toOutput(px, rig.envM, 1), eye: [0, 0, 0] };
   }
 
   private bake(def: EnvironmentDef, inp: BakeInput): Float32Array {

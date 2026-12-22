@@ -65,7 +65,7 @@ describe('the lamps', () => {
   });
   it('a high lamp comes down, a low one stays', () => {
     expect(lowered(20)).toBe(20);
-    expect(lowered(55)).toBeCloseTo(43.1);
+    expect(lowered(55)).toBeCloseTo(38.5);
     expect(lowered(90)).toBeLessThan(60);
   });
   it('a camera leaves candlelight warm and daylight white', () => {

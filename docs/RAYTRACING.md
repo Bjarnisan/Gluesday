@@ -134,7 +134,7 @@ Same card, light from low on the left, pieces glued loosely. Compared with real 
 
 **Still behind Standard**
 - Wrinkles from wet glue and creases in tape that lies over an edge are weaker or missing: the shared 3D scene has no such shapes.
-- Foil creases are soft and rounded, not the flat sharp-edged facets of real foil and of Standard.
+- Glitter card is darker than in Standard in the dim rooms (studio, fireside, candles, flatbed scanner).
 - Curved thin paper can show small flat facets close up (the scene's triangles are about 1 mm).
 
 Some of what Standard has more of is not realism. Its pale scratches on dyed letters are listed as a fault in
@@ -164,6 +164,11 @@ a room (256 x 256, `room.ts`), baked by Standard's own environment code when the
 a window where the key lamp is, a ceiling lamp, walls, a floor and two dark things. Only the sharp part of a surface's mirror
 reflection looks into it (roughness under 0.15 fully, over 0.4 not at all), and only bounces that left a mirror do. Matte paper and
 the white card are unchanged. Lamps are still sampled directly, so the room adds the window frame and walls round their highlights.
+
+Straight down, the rays are parallel, but the room is looked up as a mirror seen from Standard's camera above the card would
+(`away` in `shaders.ts`). Three things are matched by eye to Standard and are not physics: a photo print takes in a little less of a
+bright window than a mirror (`soft`), some chips of glitter card are turned to the main lamp and whitened (`GLINT_SHARE`), and
+glitter glue keeps less of its painted colour (`GEL_DEEP`, `GEL_TINT`). Foil uses the facet field of 3D paper and Standard.
 
 ## What ray tracing cannot fix
 
@@ -227,13 +232,13 @@ meshes usually show. A depth of 0.05 mm made contact shadows of thin sheets too 
 `traceWgsl('photo')`. What only a photo needs is not in the live shader at all, and none of it is loaded before the window opens.
 
 - **Light** (`light.ts`). The lamps of the Light tab keep their side, colour and strength, and become things in a room: a window with
-  panes 0.6 to 1.5 m away, a round shade, a flame. A lamp set very high comes down a little. A white sheet at the middle of the card
+  panes 0.5 to 1.5 m away, a round shade, a flame. A lamp set very high comes down a little. A white sheet at the middle of the card
   gets exactly what the Light tab says, so light falls off to one side by itself. The room (the same picture the mirrors see, without
-  the lamps) gives a fifth of the light. It is drawn from by an alias table and weighed against the scattered rays, so there are no fireflies.
+  the lamps) gives an eighth of the light. It is drawn from by an alias table and weighed against the scattered rays, so there are no fireflies.
   When the camera balances the white, 30 % of a warm lamp's colour stays: candlelight looks like candlelight.
 - **Camera** (`camera.ts`). Four ready angles. The distance follows from the card, and the camera stands on the side that faces the
   light. The lens opening follows from how much blur the furthest corner may have (0.07 % of the picture on the first angle).
-  *Only the card* is straight down, cropped to the edges, without blur. The curve is a straight line up to 0.6 and rolls off above.
+  *Only the card* is straight down, cropped to the edges, without blur. The curve adds contrast round the middle and rolls off to white.
 - **Table** (`table.ts`, `wood.ts`). The program's own surfaces with relief and shine. Wood keeps its boards, joints and tones, and
   gets the grain of a sawn log: year rings as tilted cylinders, rows of open vessels.
 - **The job** (`job.ts`) lives outside the window, on an engine of its own (`session.ts`) with a copy of the card. The window can be
@@ -242,6 +247,25 @@ meshes usually show. A depth of 0.05 mm made contact shadows of thin sheets too 
 - Checks: `photo.test.ts`, `scripts/photo-ui.mjs` (the whole way as a first-time user), `scripts/raytrace-photo.mjs` (one picture).
 
 Not done yet: adaptive sampling, an own closer look for mat, felt, linen and kraft, a hidden-tab measurement, remembering the angle in the card.
+### Photo quality: paper as a body
+
+Only in photo quality (`RayTracer.create('photo')`); the live shader is word for word what it was. All of it is in `raytrace/matter/`.
+
+- **Which matter a body has** is one word, `RtMaterial.matter`, and one small table, `table.ts`. Whoever makes a new body picks a word.
+- **Light walks inside the sheet** (`body.ts`). It goes in, is turned at every fibre and comes out beside the point it went in, on the back,
+  or through the cut edge. How often it is turned follows from how much light the paper type lets through. How much of each colour is lost
+  comes from a table made by the same walk (`walk.ts`), so a sheet keeps the colour the app gives it (test: within 0.02).
+- **Fibres are laid one by one** (`fibres.ts`): a coarse mat for construction, watercolour and kraft paper, a fine one for printer paper and
+  card. 10 mm tiles, 0.005 mm per texel, two of unlike size over each other. Fibres shade each other and take dye unevenly.
+- **Ink** is passed once going in and once coming out, and follows the height of the fibres.
+
+What the eye decided, against real photos: how flat each paper is pressed, how uneven the dye is, and the shine of a fibre. The last is
+0.015 to 0.019, not the 0.04 of cellulose: with 0.04 every deep colour got a grey haze that photos of dyed card do not have.
+
+Getting ready takes 10 to 18 s the first time (compiling the shader is most of it, the fibre mats about 4 s). A sample costs about 1.5 to 3
+times a live one.
+
+Not done yet: foil, glitter, tape, glue and drawn strokes are as in the live picture.
 
 ## If we want a Python tracer as well
 

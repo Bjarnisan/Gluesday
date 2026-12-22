@@ -1,0 +1,196 @@
+/**
+ * WGSL of paper as a body (photo quality), spliced into the tracer by shaders.ts traceWgsl('photo').
+ *
+ * At a hit the ray either meets the outside of a fibre and is mirrored there, or goes in. Inside it walks from fibre to fibre; how often it is
+ * turned is a matter of the sheet, how much of each colour is lost on the way of its dye. It comes out somewhere else: beside the point it went
+ * in (soft shadows, colour that bleeds), on the back (thin sheets), or through the cut edge (which glows). There the next lamp and the next
+ * direction are taken. Ink lies on top and is passed once going in and once coming out.
+ *
+ * The surface is a mat of fibres with a height (fibres.ts). Light on its way in or out can be stopped by a higher fibre; what is stopped is
+ * scattered there, not lost.
+ */
+import { MAT_HEIGHT, MAT_MM, MAT_SLOPE } from './fibres';
+import { MATTER_FLOATS } from './table';
+import { COLOURS, DEPTHS, DEPTH_ROW } from './walk';
+
+export const BODY_BINDINGS = /* wgsl */ `
+struct Matter { kind: f32, depth: f32, free: f32, mat: f32, relief: f32, dye: f32, gloss: f32, f0: f32, seed: f32, wall: f32, sd: f32, pad1: f32 };   // ${MATTER_FLOATS} floats
+@group(0) @binding(13) var<storage, read> matter: array<Matter>;
+@group(0) @binding(14) var matTex: texture_2d_array<f32>;
+@group(0) @binding(15) var walkTex: texture_2d<f32>;
+`;
+
+export const BODY_WGSL = /* wgsl */ `
+var<private> wr: u32;
+fn walkRand() -> f32 { wr = wr * 747796405u + 2891336453u; let w = ((wr >> ((wr >> 28u) + 4u)) ^ wr) * 277803737u; return f32((w >> 22u) ^ w) * 2.3283064e-10; }
+/** The fibres at a point of the card: slope, tone of the top fibre, height mm. */
+struct Fibre { slope: vec2f, tone: f32, h: f32 };
+const TONE_SD = 0.42;   // of matTap's tone
+const SHINE_SEEN = 0.8;   // of the fibres' own reflectance, what comes back on average between fibres that shade each other
+const MAT_TURN = mat2x2f(0.8290376, 0.5591929, -0.5591929, 0.8290376);
+fn matTap(M: Matter, p: vec2f, lod: f32) -> Fibre {
+  // two mats of unlike size laid over each other: the tile does not show
+  let q = p + fract(M.seed * vec2f(7.13, 13.7)) * 97.0; let ly = i32(M.mat);
+  let a = textureSampleLevel(matTex, paperSamp, q / ${MAT_MM}.0, ly, lod) * 255.0 / 127.0 - 1.003937;
+  let b = textureSampleLevel(matTex, paperSamp, (MAT_TURN * q) / ${(MAT_MM * 1.31).toFixed(3)} + 0.37, ly, lod) * 255.0 / 127.0 - 1.003937;
+  return Fibre((a.xy + (b.xy * MAT_TURN) * 0.76) * (0.75 * ${MAT_SLOPE} * M.relief), 0.75 * (a.z + b.z), (a.w + b.w) * (0.75 * ${MAT_HEIGHT} * M.relief));
+}
+/** Is the way from the height of the point out along w free of higher fibres? */
+fn fibresOpen(M: Matter, p: vec2f, h0: f32, w: vec3f, ng: vec3f) -> bool {
+  if (M.relief <= 0.0 || abs(ng.z) < 0.5) { return true; }
+  let up = dot(w, ng); let flat_ = w.xy - ng.xy * up; let l = length(flat_);
+  if (l < 0.05) { return true; }
+  let rise = up / l; let dir = flat_ / l; let top = 3.0 * M.sd * M.relief;
+  var x = 0.012 * (0.5 + walkRand());
+  for (var i = 0; i < 9; i++) {
+    let h = h0 + 0.0008 + x * rise;
+    if (h > top) { return true; }
+    if (matTap(M, p + dir * x, 0.0).h > h) { return false; }
+    x *= 1.45;
+  }
+  return true;
+}
+/** The fibres the light comes out of, and how high it does: where the next rays start. Height over 0.5: outside of them (a cut, the back). */
+var<private> fibres: Matter;
+var<private> fibreH: f32;
+/** Does a ray that leaves here towards w get past the higher fibres round it? */
+fn fibresLet(p: vec3f, w: vec3f, ng: vec3f) -> bool { return fibreH > 0.5 || fibres.kind < 0.5 || fibresOpen(fibres, p.xy, fibreH, w, ng); }
+fn absorption(depth: f32, col: vec3f) -> vec3f {
+  let y = clamp(${DEPTH_ROW}, 0.0, ${DEPTHS - 1}.0); let y0 = i32(min(floor(y), ${DEPTHS - 2}.0)); let fy = y - f32(y0);
+  var o = vec3f(0.0);
+  for (var c = 0; c < 3; c++) {
+    let x = sqrt(clamp(col[c], 0.0, 1.0)) * ${COLOURS - 1}.0; let x0 = i32(min(floor(x), ${COLOURS - 2}.0)); let fx = x - f32(x0);
+    let r0 = mix(textureLoad(walkTex, vec2i(x0, y0), 0).x, textureLoad(walkTex, vec2i(x0 + 1, y0), 0).x, fx);
+    let r1 = mix(textureLoad(walkTex, vec2i(x0, y0 + 1), 0).x, textureLoad(walkTex, vec2i(x0 + 1, y0 + 1), 0).x, fx);
+    let r = mix(r0, r1, fy); o[c] = r * r;
+  }
+  return o;
+}
+/** Colour of the sheet itself, and what of white the ink on it leaves (there and back), at a point of its face. */
+struct Dye { base: vec3f, ink: vec3f };
+fn dyeAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
+  // the clouds of a sheet (where fibres lie closer) and how high this fibre stands, in its own spread
+  var cloud = 0.0; var blotch = 0.0; let high = clamp(f.h / max(1e-5, M.sd * M.relief), -4.0, 4.0);
+  if (m.form.x > 0.0) { let q = mm + fract(m.fleck.w * vec2f(7.13, 13.7)) * 97.0; cloud = pH(pTap(q, m.form.x, 2, px).r); blotch = pH(pTap(mat2x2f(0.8, 0.6, -0.6, 0.8) * q, m.form.x * 1.7, 2, px).a); }
+  var col = m.color;
+  if (m.layer >= 0) { col *= textureSampleLevel(atlas, samp, m.uv.xy + uv * m.uv.zw, m.layer, 0.0).rgb; }
+  col = min(col, vec3f(0.97));
+  let printed = m.sheet.w > 0.5;
+  if (printed) { col = printInPaper(m, col, mm, Detail(vec4f(0.0), vec2f(0.0), vec2f(1.6 * high, blotch), cloud, 0.0, 0.0, 0.0, 0.0, 1.0), px); }
+  // (the app's colours are what a sheet looks like, its sheen included)
+  if (m.net > 0.5) { let e = select(m.f0 * clamp(1.49 - 1.17 * m.rough, 0.35, 1.0), SHINE_SEEN * M.f0, m.coat.x <= 0.0 && M.wall < 0.5); col = max((col - e) / (1.0 - e), 0.15 * col); }
+  if (!printed) {
+    // dye settles where the pulp is dense. White has none to settle
+    let cl = m.form.y * cloud + m.form.z * blotch;
+    return Dye(col * exp(cl * min(-log(max(col, vec3f(1e-3))), vec3f(1.0))), vec3f(1.0));
+  }
+  // ink does not reach the bottom of the deepest gaps
+  let ink = clamp(col / max(m.sheet.rgb, vec3f(1e-3)), vec3f(0.0), vec3f(1.0));
+  return Dye(m.sheet.rgb, mix(ink, vec3f(1.0), 0.3 * smoothstep(2.5, 3.4, -high - 0.2 * blotch)));
+}
+/** Where light that went in comes out: the point, the surface there, what is left of each colour. */
+struct Exit { p: vec3f, n: vec3f, ng: vec3f, w: vec3f, h: f32, back: bool, mat: u32 };
+fn solidBelow(o: vec3f, d: vec3f, far: f32) -> Hit {
+  var h = traceRay(o, d, 0.0, far, false, NONE);
+  for (var i = 0; i < 12 && h.tri != NONE; i++) { if ((tris[h.tri].mat & FILM) == 0u) { break; } h = traceRay(o, d, h.t, far, false, h.tri); }
+  return h;
+}
+fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f32) -> Exit {
+  let M = matter[ix];
+  let f0 = matTap(M, p.xy, 0.0);
+  let d0 = dyeAt(m, M, uv, p.xy, px, f0);
+  // a fibre that took up less dye is paler, one that took more deeper
+  // (uneven dye makes a sheet paler on average, dark colours most: the mean stays what the sheet looks like)
+  let lc = log(clamp(d0.base, vec3f(0.006), vec3f(1.0))); let ds = M.dye * TONE_SD * lc;
+  let a = absorption(M.depth, clamp(d0.base * exp(clamp(M.dye * f0.tone, -0.8, 0.9) * lc - 0.5 * ds * ds), vec3f(0.0), vec3f(1.0)));
+  let least = min(a.x, min(a.y, a.z));
+  var q = vec3f(0.0); var way = 0.0; var side = 0;   // 0 lost, 1 front, 2 back
+  let c0 = sqrt(walkRand()); let t0 = 2.0 * PI * walkRand();
+  var d = vec3f(sqrt(1.0 - c0 * c0) * vec2f(cos(t0), sin(t0)), c0);
+  for (var i = 0; i < 600; i++) {
+    let s = -log(1.0 - walkRand()); let to = q + d * s;
+    if (to.z < 0.0) { let k = -q.z / d.z; way += k; q += d * k; side = 1; break; }
+    if (to.z > M.depth) { let k = (M.depth - q.z) / d.z; way += k; q += d * k; side = 2; break; }
+    q = to; way += s;
+    if (way * least > 14.0) { break; }
+    let c = 2.0 * walkRand() - 1.0; let t = 2.0 * PI * walkRand();
+    d = vec3f(sqrt(max(0.0, 1.0 - c * c)) * vec2f(cos(t), sin(t)), c);
+  }
+  var e = Exit(p, nOut, ng, vec3f(0.0), f0.h, false, ix);
+  if (side == 0) { return e; }
+  e.w = exp(-a * way) * sqrt(d0.ink);
+  let B = basis(ng); let off = (B * vec3f(q.xy, 0.0)) * M.free; let far = length(off);
+  // a sheet nothing comes through (a board, or one on foam pads): what would leave below is lost
+  if (side == 2 && m.transmit < 0.01) { e.w = vec3f(0.0); return e; }
+  var uv1 = uv;
+  if (far > 0.012) {
+    let h = solidBelow(p + off + ng * 0.02, -ng, 0.09);
+    if (h.tri != NONE && (tris[h.tri].mat & MAT_IX) == ix) {
+      let T = tris[h.tri]; let A = attrs[h.tri]; let w0 = 1.0 - h.u - h.v;
+      e.p = T.v0 + T.e1 * h.u + T.e2 * h.v; e.n = normalize(A.n0 * w0 + A.n1 * h.u + A.n2 * h.v); e.ng = normalize(cross(T.e1, T.e2));
+      uv1 = vec2f(A.u0, A.v0) * w0 + vec2f(A.u1, A.v1) * h.u + vec2f(A.u2, A.v2) * h.v;
+    } else {
+      // over the edge: it left through the cut (or, going in at the cut, through a face)
+      let out = off / far; let deep = m.thickness * walkRand();
+      let k = solidBelow(p + off - ng * deep, -out, far);
+      if (k.tri != NONE) {
+        let T = tris[k.tri]; let A = attrs[k.tri]; let w0 = 1.0 - k.u - k.v;
+        e.p = T.v0 + T.e1 * k.u + T.e2 * k.v; e.n = normalize(A.n0 * w0 + A.n1 * k.u + A.n2 * k.v); e.ng = normalize(cross(T.e1, T.e2)); e.mat = T.mat & MAT_IX; e.h = 1.0;
+        return e;
+      }
+      if (side == 1) { e.p = p; }
+    }
+  }
+  if (side == 2) {
+    // out of the back, past the ink there
+    e.p -= e.ng * (m.thickness * 0.5); e.ng = -e.ng; e.n = -e.n; e.back = true; e.h = 1.0;
+    if (m.behind.w > -1.5) {
+      var o = m.behind.rgb;
+      if (m.behind.w >= 0.0) { o *= textureSampleLevel(atlas, samp, m.behindUv.xy + uv1 * m.behindUv.zw, i32(m.behind.w), 0.0).rgb; }
+      e.w *= sqrt(clamp(o / max(d0.base, vec3f(1e-3)), vec3f(0.0), vec3f(1.0)));
+    }
+    return e;
+  }
+  let f1 = matTap(M, e.p.xy, 0.0); e.h = f1.h;
+  let d1 = dyeAt(m, M, uv1, e.p.xy, px, f1); e.w *= sqrt(d1.ink);
+  if (abs(e.ng.z) > 0.5) { e.n = normalize(e.n - vec3f(f1.slope * sign(e.ng.z), 0.0)); }
+  return e;
+}
+`;
+
+/** In main(), after the surface is known: chooses between outside and inside, and moves the point to where the light comes out. */
+export const BODY_STEP = /* wgsl */ `
+      fibres = Matter(); fibreH = 1.0;
+      let ix = T.mat & MAT_IX;
+      if (paint.x < 0.0 && matter[ix].kind == 1.0 && (P.flags & F_WHITE) == 0u) {
+        let M = matter[ix]; fibres = M;
+        wr = hash(pixSeed ^ hash(sampleIx * 0x9e3779b9u + b * 0x51ed270bu));
+        let pxMm = select(P.view.z, 2.0 * length(P.camRight) * h.t, P.tilted > 0.5) / f32(P.size.x);
+        // the outside: each fibre with its own small shine
+        if (M.wall < 0.5) {
+          let f = matTap(M, p.xy, 0.0); fibreH = f.h;
+          if (abs(ng.z) > 0.5) { s.n = normalize(s.n - vec3f(f.slope * sign(ng.z), 0.0)); }
+          if (s.k <= 0.0) { s.a = M.gloss; s.F0 = vec3f(M.f0); }
+          // (what the noise filter knows of the paper: its shine is part of the colour, and fibres are no noise)
+          if (b == 0u) { sA += vec4f(thr * M.f0, 0.0); sN += vec4f(s.n - ns, 0.0); }
+        }
+        let shineF = s.m * schlick(s.F0, clamp(dot(wo, s.n), 0.0, 1.0)) + s.k * schlick(vec3f(s.fc), clamp(dot(wo, s.nc), 0.0, 1.0)); let shine = max(shineF.x, max(shineF.y, shineF.z));
+        let go = clamp(2.0 * shine, 0.08, 0.8);
+        if (rand2().x < go) { thr /= go; s.R = vec3f(0.0); s.T = vec3f(0.0); s.pT = 0.0; s.pS = 1.0; }
+        else {
+          let e = bodyWalk(m, ix, p, uv, nOut, ng, pxMm);
+          thr *= (1.0 - shineF) * e.w / (1.0 - go);
+          if (max(thr.x, max(thr.y, thr.z)) < 1e-4) { break; }
+          p = e.p; ng = e.ng; fibreH = e.h; fibres = matter[e.mat];
+          s.R = vec3f(1.0); s.T = vec3f(0.0); s.pT = 0.0; s.pS = 0.0; s.m = 0.0; s.k = 0.0; s.F0 = vec3f(0.0); s.n = e.n; s.nd = e.n; s.ng = ng; s.w = 0.0; s.wc = 0.0;
+          up = p; down = p;
+          if (!e.back) { up = p - ng * min(P.sink, scn.mats[e.mat].thickness * 0.5); }
+        }
+      }
+`;
+/** In main(), before the next ray starts: light stopped between the fibres is scattered once more there. */
+export const BODY_BOUNCE = /* wgsl */ `
+      if (!fibresLet(p, wi, ng)) {
+        thr *= max(col, vec3f(0.02)); wi = cosineDir(rand2(), ng); mirrored = vec3f(0.0);
+      }
+`;

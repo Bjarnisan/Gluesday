@@ -10,6 +10,7 @@
  * which the tracer does by moving the ray through the sheet: the inside of the sheet is never traced.
  */
 import type { Sky } from './photo/light';
+import type { MatterId } from './matter/table';
 
 export type V3 = [number, number, number];
 
@@ -40,6 +41,8 @@ export interface RtMaterial {
   /** The colour is what a flat sheet LOOKS like, sheen included (as the app's colours are): the tracer takes the sheen out. */
   netColor?: boolean;
   paper?: RtPaper;
+  /** What it is made of, for photo quality (matter/table.ts). None: only its surface is known. */
+  matter?: MatterId;
   /** The texture is a painted film: where it is clear a ray goes on, and what the paint lets through it dims by 1 - alpha. */
   film?: {
     /** The part of the uv the texture covers (x, y, width, height); outside it the film is clear. */
@@ -56,7 +59,7 @@ export interface RtMaterial {
     texture: number;
     /** 'own': the relief shades too (ink). 'painted': its shading is in the colour already. 'whole': the picture's normal takes the place of the mesh's, but on
      *  steep walls; 'soft': there too. */
-    relief: 'own' | 'painted' | 'whole' | 'soft';
+    relief: 'own' | 'painted' | 'tape' | 'whole' | 'soft';
     /** Share of the light that comes straight from above whatever way the surface faces: it goes round inside (wool, clear glue). */
     round?: number;
     /** This share of its colour is mirrored on top (the aluminium in duct tape). */
@@ -117,6 +120,8 @@ export interface RtCoat {
   alpha: number;
   peelSlope: number;
   peelTileMm: number;
+  /** RMS slope of the gentle waves of a photo print (0 = flat): they give what it mirrors a broad, soft shape. */
+  waveSlope?: number;
 }
 
 export interface RtMesh {
@@ -155,6 +160,8 @@ export interface RtRigLight {
 export interface RtRoom {
   size: number;
   data: Float32Array<ArrayBuffer>;
+  /** Where the standard renderer's camera is (card mm): the straight-down picture mirrors the room as seen from there. */
+  eye: [number, number, number];
 }
 
 export interface RtEnv {

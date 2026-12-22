@@ -90,6 +90,7 @@ void main(){
   }
   vec4 c = gl_FrontFacing ? texture(tf,U) : texture(tb,U);
   if (c.a < .5) discard;
+  c.rgb /= c.a; // (beyond a wavy edge the picture is empty: nothing dark from there)
   vec3 n = normalize(gl_FrontFacing ? N : -N);
   float hx = texture(noise,(q+vec2(.25,0))/19.).a - texture(noise,(q-vec2(.25,0))/19.).a;
   float hy = texture(noise,(q+vec2(0,.25))/19.).a - texture(noise,(q-vec2(0,.25))/19.).a;

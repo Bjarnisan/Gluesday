@@ -13,15 +13,15 @@ import { luminance, type RtLight, type RtRigLight, type V3 } from '../scene';
 
 /** The room picture is drawn from in this many cells each way. */
 export const SKY_CELLS = 128;
-/** Share of the light on the card that comes from the room itself. Beside a window it is about a quarter: that is what makes one side of
+/** Share of the light on the card that comes from the room itself. Little, beside a window: that is what makes one side of
  * everything darker. (The live picture has about a half.) */
-export const ROOM_SHARE = 0.2;
+export const ROOM_SHARE = 0.13;
 /** How a lamp's rectangle glows (RtLight.shape, glow()). */
 export const SHAPE = { plain: 0, window: 1, round: 2 } as const;
 
 /** Lamps stand on or near the table, mm: closest and furthest, and how large they are for the softness that was set. */
 const PLACE: Record<LightKind | 'flash', { near: number; far: number; size: number; tall: number; shape: number }> = {
-  window: { near: 620, far: 1500, size: 0.8, tall: 1.35, shape: SHAPE.window },
+  window: { near: 480, far: 1500, size: 0.62, tall: 1.35, shape: SHAPE.window },
   softbox: { near: 800, far: 1400, size: 0.7, tall: 1, shape: SHAPE.plain },
   lamp: { near: 450, far: 750, size: 0.55, tall: 0.8, shape: SHAPE.round },
   sun: { near: 1e6, far: 1e6, size: 1, tall: 1, shape: SHAPE.plain },
@@ -59,8 +59,8 @@ export function flatOf(l: Pick<RtLight, 'center' | 'u' | 'v' | 'dir' | 'shape'>,
   return (e * area) / (N * N) / Math.PI;
 }
 
-/** A window or a lamp is seldom above the table: what is set higher than 38 degrees comes down, more the higher it is. */
-export const lowered = (elDeg: number): number => (elDeg <= 38 ? elDeg : 38 + (elDeg - 38) * 0.3);
+/** A window or a lamp is seldom above the table: what is set higher than 33 degrees comes down, more the higher it is. */
+export const lowered = (elDeg: number): number => (elDeg <= 33 ? elDeg : 33 + (elDeg - 33) * 0.25);
 
 const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
 
@@ -83,7 +83,7 @@ export function placeLamps(rig: RigGpu, mid: V3): Placed {
   seen.forEach((l, i) => {
     // a second "window" is the light that comes back from the room on the other side: a wall, and the room here gives part of it itself
     const wall = i > 0 && l.kind === 'window';
-    const flat = [0, 1, 2].map((c) => rig.col[4 * i + c] * (wall ? 0.6 : 1)) as V3; // what a white sheet shows of it
+    const flat = [0, 1, 2].map((c) => rig.col[4 * i + c] * (wall ? 0.35 : 1)) as V3; // what a white sheet shows of it
     if (luminance(flat) < 1e-4) return;
     white += luminance(flat);
     if (l.kind === 'sun') {

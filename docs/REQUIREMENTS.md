@@ -52,11 +52,11 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | RND | 86 | 64 | 2 | 8 | 14 | 0 | 1 | 3 | 178 | 45 | 133 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
-| DOC | 141 | 71 | 1 | 64 | 2 | 0 | 0 | 1 | 280 | 51 | 229 |
+| DOC | 141 | 72 | 1 | 64 | 2 | 0 | 0 | 1 | 281 | 52 | 229 |
 | UI | 56 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 120 | 37 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **508** | **379** | **14** | **261** | **63** | **2** | **50** | **31** | **1308** | **294** | **1014** |
+| **Total** | **508** | **380** | **14** | **261** | **63** | **2** | **50** | **31** | **1309** | **295** | **1014** |
 
 ### Gaps (Not started)
 
@@ -7892,9 +7892,10 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 **DOC-273 · The card can be crumpled into a ball, thrown and smoothed out again** — *Met* · user
 
 - The user's own card is squeezed into a ball, thrown, picked up and smoothed; the film is the real calculation, not a prepared one. The creases are saved with the card and show on screen, in export and in print. What comes loose follows the real glue. One undo brings the card back, and it can be stopped at any time.
-- Source: 22 Dec. The owner's answer to the crumple experiment: "Yes, with the ball and the throw".
+- The outline stays wavy and the corners bent on the desk, in all three renderers, in saved pictures, films and the envelope. In print and in the cut-out kit it is straight, so that it fits the paper.
+- Source: 22 Dec. The owner's answers: to the crumple experiment "Yes, with the ball and the throw"; about the edges "Yes on the screen, straight in print".
 - Check: Edit > Crumple the card…; `app/src/crumple/__tests__`.
-- Evidence: `app/src/crumple/`, `render/creaseDraw.ts`. Open: the outline stays straight in Standard.
+- Evidence: `app/src/crumple/`, `render/creaseDraw.ts`, `render/edgeWarp.ts`, `crumple/__tests__/edge.test.ts`.
 
 **DOC-274 · Cards with parts that move, from ready-made mechanisms** — *Partly met* · user
 
@@ -7912,6 +7913,15 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: `app/src/craftbox/__tests__/stitches.test.ts`; sew a heart, a word and a button.
 - Evidence: `app/src/craftbox/` (stitches, thread, sewn). Missing: nothing sewn in real paper to compare; a sewn piece's edges barely lift.
 
+**DOC-284 · Pictures made of pin holes that shine by candlelight** — *Partly met* · user
+
+- Craft box > Pin holes: drag to prick a line, click for one hole, click a piece to prick round it (a little outside its edge, or through it), or type a word and click. Size of the needle (Pin, Needle, Awl), then how close together. No ready-made patterns.
+- By day each hole is a small dark point in a raised rim (pricked from the back), so the picture is faint. With the candle each hole is a point of light with its own size and a soft glow, brighter near the flame, and it flickers. The first holes offer "Light the candle to see it".
+- The pin goes through everything glued there: a moved piece takes its holes, the card keeps its own; a hole later glued over goes dark. Skill: Daycare uneven with torn holes and strays, God-like perfectly even. The holes are saved (version 1) and undone like any change. The cut-out kit prints dots to prick; the making-of film shows the needle.
+- Source: 22 Dec. The owner's answer: "Yes, with a needle tool". "You draw freely, or prick around one of your pieces."
+- Check: `app/src/craftbox/__tests__/pins.test.ts`; prick a tree and a word, light the candle.
+- Evidence: `app/src/craftbox/` (pins, pinSprite), `candle/flat.ts`, `ui/viewport/pinTool.ts`; tried in headless Edge. Missing: nothing pricked in real paper to compare; holes in a piece on a moving part were not tried.
+
 **DOC-276 · The user burns their own card with a match** — *Met* · user
 
 - Edit > Hold a match, or right-click on the card. Press to strike, move, let go; Space or the button blows it out; arrows and Enter do the same from the keyboard. One press is one undo step; Escape takes a burning press back. The next press works at once.
@@ -7924,7 +7934,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 - The owner saw the experiment and answered "Yes, as a real part of the card": the stain is saved and is there in pictures, films and what you send; the wet cocoa and the towel are made better.
 - Deduced: stored per card, per piece and per page with a version and a check on load; one undo step; every renderer shows it; a slid piece takes its part and leaves a clean patch; waves as relief; "Spill cocoa" beside "Hold a match", by keyboard too; skill follows the card; a card without a stain is unchanged.
-- Evidence: `app/src/spill`, `app/src/model/spill.ts`, `app/src/spill/__tests__`, `docs/experiments/SPILL.md`; used headless in Edge. Partly: films, the envelope player and a card that opens in 3D were not looked at one by one.
+- Evidence: `app/src/spill`, `app/src/model/spill.ts`, `app/src/spill/__tests__`, `docs/experiments/SPILL.md`; used headless in Edge. Round 2: the stain runs right up to every piece (spill/wick.ts), a printed white card keeps it, felt tip blooms. Looked at headless: home print, envelope opened, making-of film frame, fifty years picture, folded card, glitter and tape, then crumple, then burn. In fifty years the cocoa stays brown on a coloured piece while its ink fades; a piece the wet glue slid leaves no torn mark. Partly: candle film, music box and a folded card in 3D paper were not looked at.
 
 **DOC-282 · An advent calendar made from the card, with the user's own things behind the doors** — *Met* · user
 
@@ -7946,7 +7956,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Hands stay out of the picture except where a mishap needs one, and then it is a paper glove on a paper sleeve.
 - Nothing of it is loaded before a show is asked for. The card is only read, in every renderer.
 - Source: the owner: "Yes, to watch and to send as a film"; "you choose who the hero is, and save the show as a film; the hands are made better or kept out of the picture."
-- Evidence: `app/src/theatre/`, `model/show.ts`, tests `theatre/__tests__`; tried in a headless browser in all three renderers. Not tried: a phone, a touch screen, a card that opens, a very large card.
+- Evidence: `app/src/theatre/`, `model/show.ts`, tests `theatre/__tests__`; tried in a headless browser in all three renderers; also a card that opens (the show is made from its front), 41 pieces, cancelling a film halfway, sound off, a changed cast saved and reopened, Simple and All settings. A figure that turns round shows the back of its own paper with the stick taped on. Not tried: a phone, a touch screen.
 
 ## User interface (UI)
 

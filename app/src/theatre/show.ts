@@ -8,6 +8,7 @@ import { readCard, stageParts, type Card } from './parts';
 import { writePlay, type Force } from './play';
 import { soundEvents } from './sound';
 import { buildShow } from './stage';
+import { stageButtons } from './ui/StageButtons';
 
 const read = new WeakMap<Project, Promise<Card>>();
 
@@ -95,14 +96,6 @@ export async function recordShow(project: Project, choice: ShowChoice | undefine
   }
 }
 
-const button = (label: string, primary = false): HTMLButtonElement => {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.textContent = label;
-  b.style.cssText = `font:600 15px system-ui;padding:8px 20px;border-radius:4px;border:0;background:${primary ? '#f1c65a' : '#efe7d8'};color:#2b2118;box-shadow:0 3px 0 #8a7a5c;cursor:pointer`;
-  return b;
-};
-
 export interface Hall {
   onChange?: () => void;
   onFilm?: () => void;
@@ -127,20 +120,21 @@ export async function putOnShow(project: Project, hallDoes: Hall = {}, opts: Opt
   note.textContent = 'Building the theatre…';
   const bar = document.createElement('div');
   bar.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;justify-content:center';
-  const again = button('Again'), change = button('Change who plays'), film = button('Save as a film', true), close = button('Close');
-  bar.append(again, ...(hallDoes.onChange ? [change] : []), ...(hallDoes.onFilm ? [film] : []), close);
   hall.append(canvas, note, bar);
   const before = document.activeElement as HTMLElement | null;
   document.body.append(hall);
 
   let gone = false, raf = 0, look = 0;
   let dispose = (): void => {};
+  let restart = (): void => {};
+  let takeDown = (): void => {};
   const leave = (): void => {
     if (gone) return;
     gone = true;
     cancelAnimationFrame(raf);
     window.removeEventListener('keydown', key, true);
     dispose();
+    takeDown();
     hall.remove();
     before?.focus?.();
   };
@@ -156,10 +150,12 @@ export async function putOnShow(project: Project, hallDoes: Hall = {}, opts: Opt
     }
   };
   window.addEventListener('keydown', key, true);
-  close.onclick = leave;
-  change.onclick = () => (leave(), hallDoes.onChange?.());
-  film.onclick = () => (leave(), hallDoes.onFilm?.());
-  close.focus();
+  takeDown = stageButtons(bar, {
+    again: () => restart(),
+    change: hallDoes.onChange && (() => (leave(), hallDoes.onChange?.())),
+    film: hallDoes.onFilm && (() => (leave(), hallDoes.onFilm?.())),
+    close: leave,
+  });
   canvas.onpointermove = (e) => (look = (e.offsetX / canvas.clientWidth - 0.5) * 0.7);
   canvas.onpointerleave = () => (look = 0);
 
@@ -169,7 +165,7 @@ export async function putOnShow(project: Project, hallDoes: Hall = {}, opts: Opt
     dispose = s.dispose;
     note.textContent = 'Move the mouse to look round the stage.';
     let began = performance.now(), eased = 0, samples = 6, still = false;
-    again.onclick = () => ((began = performance.now()), (still = false));
+    restart = () => ((began = performance.now()), (still = false));
     const tick = (): void => {
       if (gone) return;
       const t = Math.min(s.play.duration, (performance.now() - began) / 1000);

@@ -12,6 +12,8 @@ import { gutterFor, packAtlas, withGutter } from './atlas';
 import { flatten, flatWhite, luminance, type FlatScene, type RtCamera, type RtScene } from './scene';
 import { paperLevels } from './paper';
 import { PHOTO_PRESENT_WGSL } from './photo/wgsl';
+import { PhotoMatter } from './matter/photoMatter';
+import { photoMaterial } from './matter/table';
 import type { Quality } from './quality';
 import { DENOISE_WGSL, LIGHT_FLOATS, MATERIAL_FLOATS, MAX_LIGHTS, PARAMS_BYTES, PRESENT_WGSL, traceWgsl } from './shaders';
 
@@ -98,6 +100,7 @@ export class RayTracer {
   private bufs: { nodes: GPUBuffer; tris: GPUBuffer; attrs: GPUBuffer; scn: GPUBuffer; atlas: GPUTexture; room: GPUTexture; sky: GPUBuffer | null } | null = null;
   private img: { acc: GPUBuffer; aux: GPUBuffer; a: GPUBuffer | null; b: GPUBuffer | null } | null = null;
   private bind: GPUBindGroup | null = null;
+  private readonly matter: PhotoMatter | null = null;
   private readonly params: GPUBuffer;
   private readonly paper: GPUTexture;
   private readonly paperSampler: GPUSampler;
@@ -117,6 +120,10 @@ export class RayTracer {
     private readonly sampler: GPUSampler,
     readonly quality: Quality,
   ) {
+    if (quality === 'photo') {
+      this.matter = new PhotoMatter(device);
+      this.rate = 500; // (a photo's sample costs many times a live one: do not start with a slice as large)
+    }
     this.params = device.createBuffer({ size: PARAMS_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.paperSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat' });
     const levels = paperLevels();
@@ -278,7 +285,9 @@ export class RayTracer {
       scn.set([...l.center, w, ...l.u, area, ...l.v, 0, ...l.dir, l.shape ?? 0, ...l.radiance, 0], o);
     });
     this.lightPower = power;
-    scene.materials.forEach((m, k) => {
+    this.matter?.setMaterials(scene.materials);
+    scene.materials.forEach((asIs, k) => {
+      const m = this.matter ? photoMaterial(asIs) : asIs;
       const o = MATS_AT + k * MATERIAL_FLOATS;
       scn.set([...m.color, m.transmit], o);
       const t = m.texture === undefined ? null : scene.textures[m.texture];
@@ -302,14 +311,14 @@ export class RayTracer {
       const i = m.print, c = m.coat;
       if (i) scn.set([i.absorption, i.floor, i.cellMm, i.dotGain, ...i.sheet, { ink: 1, photocopy: 2, screen: 3 }[i.kind]], o + 36);
       if (c) scn.set([c.sigmaUm, c.alpha, c.peelSlope, c.peelTileMm], o + 44);
-      scn.set([m.flakeMm ?? 0, p?.cavity ?? 0, m.dome ?? 0, 0], o + 48);
+      scn.set([m.flakeMm ?? 0, p?.cavity ?? 0, m.dome ?? 0, c?.waveSlope ?? 0], o + 48);
       // (behind.w: -2 = the same as this side, -1 = a plain colour, else the page of its picture)
       const h = m.behind, ht = h?.texture;
       scn.set(h ? [...h.color, ht === undefined ? -1 : slots[ht].page] : [0, 0, 0, -2], o + 52);
       const at = (i: number): number[] => [slots[i].x / PAGE, slots[i].y / PAGE, scene.textures[i].width / PAGE, scene.textures[i].height / PAGE];
       if (ht !== undefined) scn.set(at(ht), o + 56);
       if (m.skin) { // (fleck.y: 0 = none)
-        scn.set([m.skin.round ?? 0, { painted: 1, own: 2, whole: 3, soft: 4 }[m.skin.relief], slots[m.skin.texture].page, m.skin.metal ?? 0], o + 32);
+        scn.set([m.skin.round ?? 0, { painted: 1, tape: 1.2, own: 2, whole: 3, soft: 4 }[m.skin.relief], slots[m.skin.texture].page, m.skin.metal ?? 0], o + 32);
         scn.set(at(m.skin.texture), o + 56);
       }
     });
@@ -345,7 +354,7 @@ export class RayTracer {
     const b = this.bufs, r = (buffer: GPUBuffer): GPUBufferBinding => ({ buffer });
     this.bind = this.device.createBindGroup({
       layout: this.tracePipe.getBindGroupLayout(0),
-      entries: [r(this.params), r(b.nodes), r(b.tris), r(b.attrs), r(b.scn), r(this.img.acc), r(this.img.aux), b.atlas.createView({ dimension: '2d-array' }), this.sampler, this.paper.createView({ dimension: '2d-array' }), this.paperSampler, b.room.createView(), ...(b.sky ? [r(b.sky)] : [])].map((resource, binding) => ({ binding, resource })),
+      entries: [r(this.params), r(b.nodes), r(b.tris), r(b.attrs), r(b.scn), r(this.img.acc), r(this.img.aux), b.atlas.createView({ dimension: '2d-array' }), this.sampler, this.paper.createView({ dimension: '2d-array' }), this.paperSampler, b.room.createView(), ...(b.sky ? [r(b.sky)] : [])].map((resource, binding) => ({ binding, resource })).concat(this.matter?.bindings() ?? []),
     });
     this.restart();
   }
@@ -390,6 +399,7 @@ export class RayTracer {
     f.set([this.topMm + 10, this.lightPower, (this.quality === 'photo' ? 25 : 1e6) / this.exposure], 28);
     u[31] = rows;
     if (s.camera) f.set([...s.camera.eye, 1, ...s.camera.forward, 0, ...s.camera.right, 0, ...s.camera.down, 0], 32);
+    else if (s.room) [f[39], f[43], f[47]] = s.room.eye;
     const lens = s.camera?.lens;
     if (lens) f.set([lens.radius, 0, 0, 0, ...lens.normal, lens.normal[0] * lens.at[0] + lens.normal[1] * lens.at[1] + lens.normal[2] * lens.at[2]], 48);
     this.device.queue.writeBuffer(this.params, 0, buf);
@@ -506,6 +516,7 @@ export class RayTracer {
     this.lookRes.forEach((r) => r.destroy());
     this.imageRes.forEach((b) => b.destroy());
     this.params.destroy();
+    this.matter?.destroy();
     this.device.destroy();
     this.bufs = null;
     this.bind = null;

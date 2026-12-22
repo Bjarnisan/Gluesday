@@ -105,6 +105,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   /** The next drawScene is the frame the user looks at (not a glare prepass or an export tile). */
   private armed = false;
   private under = new WeakMap<Frame, { key: unknown[]; info: SceneInfo }>();
+  private traceIn = new WeakSet<Frame>();
   private toldAt = 0;
   private running = false;
   private exporting = false;
@@ -161,7 +162,13 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     return super.renderView(input, view, want);
   }
 
+  /** A traced picture has the wavy edge of a crumpled card; the Standard picture that stands in for it until then gets it like Standard's. */
+  protected override bentIn(f: Frame): boolean {
+    return this.traceIn.has(f);
+  }
+
   protected override drawScene(input: RenderInput, reg: Region, f: Frame): SceneInfo {
+    this.traceIn.delete(f);
     const main = this.armed;
     this.armed = false;
     const box: Box = [reg.cx0, reg.cy0, reg.cx1, reg.cy1];
@@ -201,6 +208,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   private lay(p: Pic, reg: Box, f: Frame | null): void {
     const gl = this.kit.gl;
     if (f) {
+      this.traceIn.add(f);
       f.acc.bind();
       f.acc.bindDrawBuffers([true, false]);
     }
@@ -340,6 +348,8 @@ export class RayRenderer extends Renderer implements EngineRenderer {
    * The card on its table, in a room, through a lens (RND-178). Minutes of work with a tracer of its own: ask it of a renderer that is
    * not on screen (photo/session.ts).
    */
+  private photoTracer: Promise<RayTracer> | null = null;
+
   async photo(input: RenderInput, angle: PhotoAngle, size: { width: number; height: number; samples: number }, on?: PhotoHooks): Promise<PixelImage> {
     const { project } = input, { width, height, samples } = size;
     const scene = this.builder.build(input, { light: this.lightOf(input) });
@@ -365,7 +375,10 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     // (exposure 1 = a white card under the lamps and the room shows as white; the camera gives it a little less, or white paper would have no light and dark)
     const sky = makeSky(room.data, room.size, lamps.white);
     const white = lamps.white / (1 - ROOM_SHARE);
-    return develop({ ...rt, lights: lamps.lamps, rigLights: lamps.suns, sky, room: undefined, exposure: 0.96 / Math.max(1e-6, white), camera }, width, height, samples, on);
+    this.photoTracer ??= RayTracer.create('photo');
+    const tracer = await this.photoTracer.catch((e: unknown) => ((this.photoTracer = null), Promise.reject(e)));
+    if (tracer.lost) return (this.photoTracer = null), Promise.reject(new Error('The graphics card is busy with something else. Try once more.'));
+    return develop(tracer, { ...rt, lights: lamps.lamps, rigLights: lamps.suns, sky, room: undefined, exposure: 0.89 / Math.max(1e-6, white), camera }, width, height, samples, on);
   }
 
   /** The standard renderer's own picture of a scene, for what has no shape in 3D (three/render/flat.ts). */
@@ -442,7 +455,9 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     // (a hole burnt through the card shows the table, whatever surrounds the card)
     const holed = hasHoles(project.burn);
     if (l.surround !== 'table' && !holed) return { color: l.surround === 'scanner-lid' ? [0.75, 0.75, 0.73] : l.surround === 'none' ? [0.3, 0.27, 0.24] : [0.01, 0.01, 0.01] };
-    const key = [project.canvas, project.background, project.lighting, project.finish];
+    // (and a crumpled card has drawn its edges in: the table lies under all of it)
+    const seen = holed || !!project.crease;
+    const key = [project.canvas, project.background, project.lighting, project.finish, !!project.crease];
     const rect = [...l.frameRect] as Box;
     const dpmm = project.canvas.dpi / 25.4;
     const mm: Box = [rect[0] / dpmm, rect[1] / dpmm, (rect[2] - rect[0]) / dpmm, (rect[3] - rect[1]) / dpmm];
@@ -453,7 +468,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const f = this.makeFrame(w, h);
     const data = new Uint8Array(w * h * 4);
     try {
-      super.drawScene({ ...input, project: holed ? { ...project, burn: allGone(project.canvas.widthPx, project.canvas.heightPx) } : project, underImage: null, layers: [], style: { ...input.style, shadowStrength: 0 } }, { cx0: rect[0], cy0: rect[1], cx1: rect[2], cy1: rect[3], w, h, scale: k, tileX: 0, tileY: 0, fullW: w, fullH: h }, f);
+      super.drawScene({ ...input, project: seen ? { ...project, crease: undefined, burn: allGone(project.canvas.widthPx, project.canvas.heightPx) } : project, underImage: null, layers: [], style: { ...input.style, shadowStrength: 0 } }, { cx0: rect[0], cy0: rect[1], cx1: rect[2], cy1: rect[3], w, h, scale: k, tileX: 0, tileY: 0, fullW: w, fullH: h }, f);
       f.acc.bind();
       gl.readBuffer(gl.COLOR_ATTACHMENT0);
       if (this.floatTargets) {
@@ -565,6 +580,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     if (this.pic) this.kit.gl.deleteTexture(this.pic.pic.tex);
     this.pic = null;
     this.tracer?.dispose();
+    void this.photoTracer?.then((t) => t.dispose(), () => undefined);
     this.tracer = null;
     this.films.dispose();
     super.dispose();

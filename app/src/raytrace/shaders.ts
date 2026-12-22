@@ -26,6 +26,7 @@ export const PARAMS_BYTES = 224;
 export const LIGHT_FLOATS = 20;
 import { GLITTER_GLUE as GG } from '../three/render/markLook';
 import { PHOTO_CAMERA, PHOTO_SKY, PHOTO_WGSL } from './photo/wgsl';
+import { BODY_BINDINGS, BODY_BOUNCE, BODY_STEP, BODY_WGSL } from './matter/body';
 import type { Quality } from './quality';
 import { SURFACE_WGSL } from './surface';
 
@@ -51,6 +52,7 @@ struct Params {
 /** The tracer's kernel. What only a photo needs is left out of the live one altogether. */
 export function traceWgsl(quality: Quality): string {
   const photo = (wgsl: string): string => (quality === 'photo' ? wgsl : '');
+  const v = quality === 'photo' ? 'var' : 'let'; // (in a photo light comes out of the paper somewhere else than it went in)
   return /* wgsl */ `${COMMON}
 struct Node { min0: vec3f, ref0: u32, max0: vec3f, n0: u32, min1: vec3f, ref1: u32, max1: vec3f, n1: u32 };
 struct Tri { v0: vec3f, mat: u32, e1: vec3f, pad1: f32, e2: vec3f, pad2: f32 };
@@ -80,10 +82,12 @@ struct Scene { lights: array<Light, ${MAX_LIGHTS}>, sh: array<vec4f, 9>, mats: a
 @group(0) @binding(9) var paperTex: texture_2d_array<f32>;   // fibre, tooth, formation, crumple (three/material/textures.ts)
 @group(0) @binding(10) var paperSamp: sampler;
 @group(0) @binding(11) var roomTex: texture_2d<f32>;   // what mirrors see (room.ts)
-
+${photo(BODY_BINDINGS)}
 const PI = 3.14159265358979;
 const F_SH = 1u;       // the room is 9 spherical harmonics (scn.sh) instead of the simple gradient
 const F_WHITE = 2u;    // debug: every material white and opaque
+const GEL_TINT = 0.8;   // how much glitter glue between the chips colours what shows through it
+const GEL_DEEP = 0.65;  // and how much of its painted colour a chip keeps: the rest is lost inside the gel
 const F_ROOM = 4u;     // sharp reflections see roomTex (with its lamps in it) instead of the smooth room
 const NONE = 0xffffffffu;
 const FILM = 0x80000000u;   // Tri.mat: the material is a painted film
@@ -241,7 +245,7 @@ fn lampHit(o: vec3f, d: vec3f, tmax: f32) -> vec4f {
   return r;
 }
 ${photo(PHOTO_WGSL)}
-${SURFACE_WGSL}
+${SURFACE_WGSL}${photo(BODY_WGSL)}
 fn tent(x: f32) -> f32 { return select(1.0 - sqrt(2.0 - 2.0 * x), sqrt(2.0 * x) - 1.0, x < 0.5); }
 
 @compute @workgroup_size(8, 8)
@@ -261,6 +265,8 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
       o = P.eye; d = normalize(P.camFwd + P.camRight * q.x + P.camDown * q.y);${photo(PHOTO_CAMERA)}
     } else if (P.camHeight > 0.0) { o = vec3f(P.view.xy + P.view.zw * 0.5, P.camHeight); d = normalize(vec3f(xy, 0.0) - o); }
     var thr = vec3f(1.0); var L = vec3f(0.0); var pdfPrev = 0.0;
+    var away = vec3f(0.0);       // how far a mirror seen from the camera above the card looks past straight up
+    var soft = false;            // a photo print: its broad reflection takes in less of a bright window than a mirror would
     var mirrored = vec3f(0.0);   // share of the ray that left a sharp reflection: it sees the room as a mirror does
     for (var b = 0u; b <= P.bounces; b++) {
       var h = traceRay(o, d, 0.0, 1e29, false, NONE);
@@ -277,8 +283,8 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
             let k = gelAt(*body, o + d * h.t, vec2f(A.u0, A.v0) * w + vec2f(A.u1, A.v1) * h.u + vec2f(A.u2, A.v2) * h.v, n);
             let shine = schlick(vec3f(GEL_SHEEN), clamp(-dot(n, d), 0.0, 1.0)).x;
             let q = select(clamp(k.cover + shine, 0.2, 1.0), 1.0, f > 14u || k.cover > 0.99);
-            if (rand2().x < q) { thr /= q; paint = (*body).color * k.cover * mix(${GG.between}, 1.0, k.mirror); break; }
-            thr *= (1.0 - k.cover) * (1.0 - shine) / (1.0 - q);
+            if (rand2().x < q) { thr /= q; paint = (*body).color * k.cover * mix(${GG.between}, 1.0, k.mirror) * GEL_DEEP; break; }
+            thr *= (1.0 - k.cover) * (1.0 - shine) * mix(vec3f(1.0), (*body).color, GEL_TINT) / (1.0 - q);
           }
         }
         else if ((*body).relief.x > 0.5) { thr *= mix(clear, 1.0, (*body).relief.z); }
@@ -318,22 +324,23 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
       }
       if (h.tri == NONE) {
         var sky = envL(d);
-        if (mirrored.x + mirrored.y + mirrored.z > 0.0) { sky = mix(sky, roomL(d), mirrored); }
+        if (mirrored.x + mirrored.y + mirrored.z > 0.0) { var r = roomL(normalize(d + away)); if (soft) { r *= /*SOFT_A*/ 1.22 / (1.0 + r / /*SOFT_B*/ 30.0); } sky = mix(sky, r, mirrored); }
         ${photo('sky = skyL(d); if (b > 0u) { let ps = skyPdf(d); sky *= pdfPrev * pdfPrev / (pdfPrev * pdfPrev + ps * ps); }')}
         L += min(thr * sky, vec3f(P.clampL)); if (b == 0u) { sA += vec4f(1.0, 1.0, 1.0, -1000.0); } break; }
       let T = tris[h.tri]; let A = attrs[h.tri]; var m = scn.mats[T.mat & MAT_IX];
       if (paint.x >= 0.0) { m.color = paint; m.layer = -1; }
       let w0 = 1.0 - h.u - h.v;
-      let p = T.v0 + T.e1 * h.u + T.e2 * h.v;
+      ${v} p = T.v0 + T.e1 * h.u + T.e2 * h.v;
       let nOut = normalize(A.n0 * w0 + A.n1 * h.u + A.n2 * h.v);
-      let ng = normalize(cross(T.e1, T.e2));   // outward: upload turns every triangle the right way round
+      ${v} ng = normalize(cross(T.e1, T.e2));   // outward: upload turns every triangle the right way round
       let uv = vec2f(A.u0, A.v0) * w0 + vec2f(A.u1, A.v1) * h.u + vec2f(A.u2, A.v2) * h.v;
       let wo = -d; let look = surfaceAt(m, p, uv, nOut, ng, wo, b, h.t);
-      let s = look.s; let ns = s.n; let col = look.col;
+      ${v} s = look.s; let ns = s.n; let col = look.col;
+      if (b == 0u && P.tilted < 0.5 && P.c2 > 0.0) { away = vec3f((p.xy - vec2f(P.c0, P.c1)) / P.c2 * select(1.0, /*PRINT_CURL*/ 1.12, m.extra.w > 0.0), 0.0); soft = m.extra.w > 0.0; }
       if (b == 0u) { sA += vec4f(col * thr, p.z); sN += vec4f(ns, 0.0); }
 
-      let up = p - ng * min(P.sink, m.thickness * 0.5); let down = p - ng * (m.thickness * 0.5);
-
+      ${v} up = p - ng * min(P.sink, m.thickness * 0.5); ${v} down = p - ng * (m.thickness * 0.5);
+${photo(BODY_STEP)}
       if (P.lightCount > 0u) {
         let c = rand2(); let u = rand2();
         let pick = pickLight(c.x); let Lt = scn.lights[u32(pick.x)];
@@ -362,18 +369,18 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
           if (cl > 0.0) { let pl = pick.y * r2 / (Lt.area * cl); gain = Lt.rad * (pl / (pl * pl + pb * pb))${photo(' * max(vec3f(0.0), glow(Lt.p1, 2.0 * u.x - 1.0, 2.0 * u.y - 1.0))')}; }
         }
         if (max(f.x, max(f.y, f.z)) > 0.0 && gain.x + gain.y + gain.z > 0.0) {
-          if (traceRay(org, wi, 0.0, r * 0.99999, true, NONE).tri == NONE) { L += min(thr * f * gain * open, vec3f(P.clampL)); }
+          if (traceRay(org, wi, 0.0, r * 0.99999, true, NONE).tri == NONE${photo(' && fibresLet(p, wi, ng)')}) { L += min(thr * f * gain * open, vec3f(P.clampL)); }
         }
       }
 ${photo(PHOTO_SKY)}
       if (b == P.bounces) { break; }
-      let wi = sampleSurf(s, wo);
+      ${v} wi = sampleSurf(s, wo);
       var pb = 0.0; let f = evalSurf(s, wo, wi, &pb);
       if (pb <= 1e-8) { break; }
       thr *= f / pb; pdfPrev = pb;
       mirrored = vec3f(0.0);
       if ((P.flags & F_ROOM) != 0u) { mirrored = min(vec3f(1.0), gMirror / max(f, vec3f(1e-9))); }
-      if (b >= 2u) { let q = clamp(max(thr.x, max(thr.y, thr.z)), 0.05, 1.0); if (rand2().x >= q) { break; } thr /= q; }
+${photo(BODY_BOUNCE)}      if (b >= 2u) { let q = clamp(max(thr.x, max(thr.y, thr.z)), 0.05, 1.0); if (rand2().x >= q) { break; } thr /= q; }
       o = select(down, up, dot(wi, ng) > 0.0); d = wi;
     }
     L *= P.exposure;

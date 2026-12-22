@@ -1,3 +1,4 @@
+import { CLOSE_DEFAULT } from '../../craftbox/pins';
 /**
  * Small UI-only preferences shared by the toolbar flyouts, the viewport tools and the properties
  * panel (things that don't belong in the project document or the global UiState contract).
@@ -49,6 +50,10 @@ export interface ToolPrefs {
   craftYarn: 'cord' | 'wool';
   craftStitch: StitchKind;
   craftWord: string;
+  /** Pin holes: how close together (0..1), round a piece or through it, and the word to prick. */
+  pinClose: number;
+  pinThrough: boolean;
+  pinWord: string;
   set(patch: Partial<Omit<ToolPrefs, 'set'>>): void;
 }
 
@@ -66,6 +71,9 @@ export const useToolPrefs = create<ToolPrefs>((set) => ({
   craftYarn: 'wool',
   craftStitch: 'back',
   craftWord: '',
+  pinClose: CLOSE_DEFAULT,
+  pinThrough: false,
+  pinWord: '',
   handCursors: true,
   glitterInk: DEFAULT_GLITTER_INK,
   glitterSize: 'fine',

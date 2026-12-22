@@ -216,6 +216,6 @@ export function threadSprite(spec: ThreadSpec, ppm: number, fine = 1): Sprite {
   cv.bot.set(bot);
   cv.normals(0, 0.8);
   const out = cv.sprite(true);
-  if (holes.length) out.holes = Float32Array.from(holes.flatMap((h) => [h.x * ppm, h.y * ppm]));
+  if (holes.length) out.holes = Float32Array.from(holes.flatMap((h) => [h.x * ppm, h.y * ppm, 0.45 * ppm]));
   return out;
 }
