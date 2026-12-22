@@ -21,7 +21,9 @@ import { SceneBuilder, type Scene3D } from '../three/scene3d';
 import { FilmReader, type RtFilm } from './films';
 import { fromScene3D, type AdapterOptions } from './fromScene3d';
 import { RoomBaker } from './room';
+import type { Quality } from './quality';
 import type { RtCamera, RtScene, RtTexture } from './scene';
+import { LIFE } from './shape/life';
 import { RayTracer } from './tracer';
 
 /** Samples per pixel of a settled viewport picture, a kept export and a small preview. */
@@ -74,6 +76,8 @@ interface Job {
   /** Canvas px rect, or a tilted camera. */
   rect: Box;
   camera?: RtCamera;
+  /** Absent: live. */
+  quality?: Quality;
   w: number;
   h: number;
 }
@@ -85,13 +89,15 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   private surface: OffscreenCanvas | null = null;
   private gpu: GPUCanvasContext | null = null;
   private builder = new SceneBuilder();
+  /** The sheets of a final picture (shape/): a set of their own, so that the view keeps its. */
+  private photoBuilder = new SceneBuilder();
   private job: Job | null = null;
   /** The job the tracer holds, and the picture made from it. */
   private traced: { job: Job; scene: unknown[] } | null = null;
   private films: FilmReader;
   private rooms: RoomBaker;
   /** The sheets the tracer holds, the films painted for them, and how sharp those are (px per mm). */
-  private held: { sheets: Scene3D; films: Map<string, RtFilm>; pxPerMm: number } | null = null;
+  private held: { sheets: Scene3D; films: Map<string, RtFilm>; pxPerMm: number; quality: Quality } | null = null;
   private pic: { pic: Pic; job: Job; samples: number } | null = null;
   /** Pictures of an export under way: they replace the viewport's. */
   private exportPics: Pic[] | null = null;
@@ -285,9 +291,10 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     // how many pixels a mm of the card gets
     const c = j.camera;
     const pxPerMm = c ? (w * Math.max(1e-3, -c.forward[2])) / (2 * Math.hypot(...c.right) * Math.max(1, c.eye[2])) : w / view.width;
-    const old = this.traced && same(this.traced.scene, j.scene) && t.stats ? this.held : null;
+    const quality = j.quality ?? 'live';
+    const old = this.traced && same(this.traced.scene, j.scene) && t.stats && this.held?.quality === quality ? this.held : null;
     const t0 = performance.now();
-    const scene = old?.sheets ?? this.builder.build(j.input, { light: j.light });
+    const scene = old?.sheets ?? (quality === 'photo' ? this.photoBuilder.build(j.input, { light: j.light, photo: LIFE }) : this.builder.build(j.input, { light: j.light }));
     const t1 = performance.now();
     // (a closer look at the same card wants sharper films; one from further away keeps them. An export has its own sharpness:
     // the file must not depend on how close the user has looked)
@@ -309,10 +316,10 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const t2 = performance.now();
     const sameSheets = !!old && films.size === old.films.size && [...films.keys()].every((id) => old.films.has(id));
     const kept = sameSheets && [...films].every(([id, f]) => old.films.get(id) === f);
-    this.held = { sheets: scene, films, pxPerMm: tile ? pxPerMm : Math.max(pxPerMm, old?.pxPerMm ?? 0) };
+    this.held = { sheets: scene, films, pxPerMm: tile ? pxPerMm : Math.max(pxPerMm, old?.pxPerMm ?? 0), quality };
     if (kept) t.setView(view, w, h, j.camera);
     else {
-      const rt = fromScene3D(scene, { view, films, room: this.rooms.get(j.input.project, scene.rig, scene.cardThicknessMm), seed: hashSeed(j.input.project.id, 'raytrace'), tape: new Map(j.input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), glitter: new Set(j.input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null), ground: this.groundOf(j.input) });
+      const rt = fromScene3D(scene, { quality, view, films, room: this.rooms.get(j.input.project, scene.rig, scene.cardThicknessMm), seed: hashSeed(j.input.project.id, 'raytrace'), tape: new Map(j.input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), glitter: new Set(j.input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null), ground: this.groundOf(j.input) });
       const t3 = performance.now();
       if (sameSheets && rt.materials.length === t.materialCount) {
         t.setLook(rt);
