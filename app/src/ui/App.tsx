@@ -6,7 +6,7 @@
  * "came unglued" patch while the rest keeps working. The whole app is under the top-level boundary
  * in main.tsx.
  */
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { useStore, type DialogId } from '../state/store';
 import { ThemeProvider } from './theme/ThemeProvider';
 import { MenuBar } from './menus/MenuBar';
@@ -23,6 +23,7 @@ import { OpenProjectDialog } from './project/OpenProjectDialog';
 import { ReferenceLibraryDialog } from './references/ReferenceLibrary';
 import { RegionBoundary } from './diag/RegionBoundary';
 import { useProjectLifecycle } from '../project/lifecycle';
+import { startPaintSubjects } from '../ai/paintSubject';
 import { DialogHostContext, useDialogHost } from './kit/useDialogHost';
 import './app.css';
 
@@ -33,6 +34,7 @@ const DevProbe = import.meta.env.DEV ? lazy(() => import('../diag/devCrash')) : 
 /** Save/open shortcuts, autosave, drag-and-drop import, style-follow for lettering. */
 function ProjectLifecycle() {
   useProjectLifecycle();
+  useEffect(() => startPaintSubjects(), []);
   return null;
 }
 

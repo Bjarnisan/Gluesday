@@ -50,3 +50,21 @@ export function boxMean(src: Float32Array, tmp: Float32Array, dst: Float32Array,
     }
   }
 }
+
+/**
+ * A backrun: a drop of water pushes the pigment outwards and leaves a scalloped edge that is only sharp on some sides. The factor on
+ * the paint at (dx, dy) mm from its middle, r = its size in mm.
+ */
+export function backrun(dx: number, dy: number, r: number, s: number): number {
+  const d2 = dx * dx + dy * dy, lim = r * 1.7;
+  if (d2 > lim * lim) return 1;
+  const d = Math.sqrt(d2) + 1e-6, cx = dx / d, cy = dy / d;
+  const edge = r * (0.72 + 0.5 * valueNoise(cx * 1.3 + 7, cy * 1.3 + 7, s) + 0.4 * Math.abs(valueNoise(cx * 4.5 + 9, cy * 4.5 + 9, s ^ 5) - 0.5) + 0.07 * valueNoise(cx * 13, cy * 13, s ^ 9));
+  const e = edge - d; // > 0 inside
+  if (e <= 0) return 1;
+  const part = smooth(0.25, 0.62, valueNoise(cx * 1.1 + 3, cy * 1.1 + 3, s ^ 77)), out = clamp01(1 - e / (0.8 * r));
+  return (1 + (0.66 + 0.24 * out - 1) * smooth(0.2, 3 - 2.3 * part, e)) * (1 + 0.6 * part * Math.exp(-e / 0.2) * smooth(0, 0.08, e));
+}
+
+/** The rim where a wash dried: a thin dark line and a broad, faint gathering of pigment behind it. d = mm inside the outline, w = mm. */
+export const dryRim = (d: number, w: number): number => 0.8 * Math.exp(-d / w) + 0.18 * Math.exp((-0.22 * d) / w) - 0.05;

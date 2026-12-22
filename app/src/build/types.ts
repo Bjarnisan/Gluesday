@@ -45,6 +45,8 @@ export interface PieceSource {
   key: string;
   /** Subject mask in mask px (= build px). 255 = subject. The cut adds margin around it. */
   mask: Raster;
+  /** A whole picture that will be painted: where its subject is (same frame as `mask`). Absent = the painter looks for it. */
+  subject?: Raster;
   /** Exact outline of the subject in mask px, if known (glyphs, shapes). Lets cut tools skip contour tracing. */
   outline?: Ring[];
   /** Layer-local build px of mask pixel (0,0). */

@@ -16,7 +16,8 @@
  * flawless at God-like.
  */
 import type { InkBleed } from '../model/papers';
-import { boxMean, clamp01, lattice, smooth, valueNoise } from './watercolourNoise';
+import { findEyes } from './watercolourEyes';
+import { backrun, boxMean, clamp01, dryRim, lattice, smooth, valueNoise } from './watercolourNoise';
 
 export interface PaintJob {
   /** RGBA tile; alpha is left alone */
@@ -34,6 +35,8 @@ export interface PaintJob {
   skill: number;
   /** where the picture is, in the piece frame; absent = everywhere */
   mask?: { width: number; height: number; data: ArrayLike<number> };
+  /** a whole picture: its subject as a finder saw it, in the piece frame; absent = the painter estimates it */
+  subject?: { width: number; height: number; data: ArrayLike<number> };
   /** a whole rectangular picture: it has a background and ends before the edge of its sheet. false = cut out along the mask */
   whole: boolean;
 }
@@ -267,6 +270,19 @@ export function estimateSubject(R: Float32Array, G: Float32Array, B: Float32Arra
   return out;
 }
 
+/**
+ * Whether a finder's answer (0..1 per place) is one to paint around: a clear yes or no nearly everywhere, neither a scrap nor all
+ * of the picture. Otherwise the whole picture is one motif.
+ */
+export function clearSubject(a: ArrayLike<number>): boolean {
+  let yes = 0, half = 0;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] > 0.5) yes++;
+    if (a[i] > 0.15 && a[i] < 0.85) half++;
+  }
+  return yes > 0.03 * a.length && yes < 0.92 * a.length && half < 0.35 * yes;
+}
+
 /** Guided filter of `src` by `guide` (radius in cells): snaps soft shapes to the picture's edges, or flattens texture. */
 function guided(g: Grid, guide: Float32Array, src: Float32Array, r: number, eps: number): Float32Array {
   const { n, w, h, tmp } = g;
@@ -321,30 +337,43 @@ function pigment(r: number, g: number, b: number, clean: number, cool: number, o
   out[2] = kb / l;
 }
 
-/** Too much water: paint that ran down from the lower edge of an area (a Daycare hand). */
-function runs(m: Uint8Array, label: Uint8Array, gw: number, gh: number, q: number, U: number, count: number, seed: number): void {
-  const rs = seed ^ 0x6a09e667;
-  let done = 0;
-  for (let t = 0; t < 80 && done < count; t++) {
-    const x = Math.floor(lattice(t, 1, rs) * gw), from = Math.floor(lattice(t, 2, rs) * gh * 0.8);
+/**
+ * Too much water (a Daycare hand): paint that ran down from the lower edge of an area over the bare paper under it (never
+ * down a face: over = where it may), a thin neck and a dark drop at its end. cr, cg, cb = the paint colours, m = the first wash. Null = no room for one.
+ */
+function runs(g: Grid, m: Uint8Array, cr: Float32Array, cg: Float32Array, cb: Float32Array, over: (i: number) => boolean, limit: number, U: number, count: number, seed: number): Float32Array | null {
+  const { w: gw, q, n } = g, rs = seed ^ 0x6a09e667;
+  const t = g.make(), f = new Float32Array(n * 4), col = new Float32Array(3), at: number[] = [];
+  for (let k = 0; k < 400 && at.length < count; k++) {
+    const x = Math.floor(lattice(k, 1, rs) * gw), from = Math.floor(lattice(k, 2, rs) * limit * 0.8);
     let y = from;
-    while (y < gh - 1 && !(m[y * gw + x] && !m[(y + 1) * gw + x])) y++;
-    if (y >= gh - 3) continue;
-    const len = lerp(5, 17, lattice(t, 3, rs)) * U * q, wd = lerp(0.7, 1.15, lattice(t, 4, rs)) * U * q, k = label[y * gw + x];
-    for (let j = -Math.round(2 * wd); j <= len + wd * 1.4; j++) {
+    while (y < limit && !(m[y * gw + x] && !m[(y + 1) * gw + x])) y++;
+    let room = 0;
+    while (y + room + 1 < limit && !m[(y + room + 1) * gw + x] && over((y + room + 1) * gw + x)) room++;
+    room /= q * U;
+    if (y >= limit || room < 4.5 || at.some((a) => Math.abs(a - x) < 4.5 * U * q)) continue;
+    at.push(x);
+    const len = Math.min(room - 1.5, lerp(7, 24, lattice(k, 3, rs) ** 1.5)) * U * q, wd = lerp(0.5, 0.85, lattice(k, 4, rs)) * U * q, s = (y - 1) * gw + x;
+    pigment(cr[s], cg[s], cb[s], 0.6, 0.4, col);
+    for (let j = -Math.round(2.5 * wd); j <= len + wd * 2; j++) {
       const yy = y + j;
-      if (yy < 0 || yy >= gh - 1) continue;
-      // a thin neck and a round drop at the end
+      if (yy < 0 || yy > limit) continue;
       const u = j / len;
-      const half = j > len ? wd * 1.35 * Math.sqrt(Math.max(0, 1 - ((j - len) / (wd * 1.4)) ** 2)) : wd * (u < 0.15 ? 1.6 - 4.6 * Math.max(0, u) : 0.9 + 0.45 * smooth(0.7, 1, u));
-      const cx = x + 0.5 * wd * (valueNoise(yy / (3 * q * U), t, rs) - 0.5);
-      for (let i = Math.max(0, Math.round(cx - half)); i <= Math.min(gw - 1, Math.round(cx + half)); i++) {
-        m[yy * gw + i] = 1;
-        label[yy * gw + i] = k;
+      const half = j > len ? wd * 1.5 * Math.sqrt(Math.max(0, 1 - ((j - len) / (wd * 1.8)) ** 2)) : wd * (u < 0.12 ? 1.9 - 7.5 * Math.max(0, u) : 1 + 0.5 * smooth(0.75, 1, u));
+      const cx = x + 0.9 * wd * (valueNoise(yy / (4 * q * U), k, rs) - 0.5), d = 0.34 + 0.4 * smooth(0.5, 1, u);
+      for (let i = Math.max(0, Math.round(cx - half) - 3); i <= Math.min(gw - 1, Math.round(cx + half) + 3); i++) {
+        const c = yy * gw + i;
+        if (Math.abs(i - cx) <= half) t[c] = 1;
+        f[c * 4 + 1] = col[0] * d;
+        f[c * 4 + 2] = col[1] * d;
+        f[c * 4 + 3] = col[2] * d;
       }
     }
-    done++;
   }
+  if (!at.length) return null;
+  g.blur(t, 0.22 * U);
+  for (let i = 0; i < n; i++) f[i * 4] = Math.min(1, t[i]);
+  return f;
 }
 
 /** A stroke of the fine brush: a quadratic curve in mm of the tile, with its strength 0..1. */
@@ -500,7 +529,7 @@ export function paintPicture(job: PaintJob): void {
   }
   // the painter's brush: millimetres on an A6 sheet, smaller on a small picture
   const U = Math.min(1.5, Math.max(0.3, Math.pow(Math.max(20, covered / (q * q)) / 15500, 0.35)));
-  const brush = bySkill(skill, [2.4, 1.5, 0.95, 0.75, 0.65]) * U * (0.55 + 0.45 * water);
+  const brush = bySkill(skill, [2.4, 1.5, 0.95, 0.72, 0.5]) * U * (0.55 + 0.45 * water);
   const L = g.make();
   for (let i = 0; i < n; i++) L[i] = 0.3 * R[i] + 0.59 * G[i] + 0.11 * B[i];
   const flatL = guided(g, L, L, Math.max(1, Math.round(1.3 * brush * q)), 0.085);
@@ -525,7 +554,22 @@ export function paintPicture(job: PaintJob): void {
       for (let y = 0; y < bh; y++) o.set(P.subarray((by0 + y) * gw + bx0, (by0 + y) * gw + bx0 + bw), y * bw);
       return o;
     };
-    const found = estimateSubject(part(R), part(G), part(B), bw, bh);
+    let found: Float32Array | null;
+    if (job.subject) {
+      const s = job.subject;
+      found = new Float32Array(bw * bh);
+      for (let y = 0; y < bh; y++) {
+        const my = Math.min(s.height - 1, Math.max(0, Math.round(((by0 + y + 0.5) * h) / gh) + oy));
+        for (let x = 0; x < bw; x++) found[y * bw + x] = s.data[my * s.width + Math.min(s.width - 1, Math.max(0, Math.round(((bx0 + x + 0.5) * w) / gw) + ox))] / 255;
+      }
+      if (!clearSubject(found)) found = null;
+    } else {
+      found = estimateSubject(part(R), part(G), part(B), bw, bh);
+      // an estimate that hesitates over a quarter of the picture is a guess
+      let half = 0;
+      if (found) for (const v of found) if (v > 0.1 && v < 0.9) half++;
+      if (half > 0.24 * bw * bh) found = null;
+    }
     let e: Float32Array | null = null;
     if (found) {
       e = g.make();
@@ -533,8 +577,9 @@ export function paintPicture(job: PaintJob): void {
     }
     if (e) {
       open = true;
-      S = guided(g, L, e, Math.max(1, Math.round(2.2 * U * q)), 0.05);
-      g.blur(S, 0.35 * brush);
+      // a finder's outline is exact; the estimate is drawn to the edges of the picture first
+      S = job.subject ? e : guided(g, L, e, Math.max(1, Math.round(2.2 * U * q)), 0.05);
+      g.blur(S, (job.subject ? 0.2 : 0.35) * brush);
       for (let i = 0; i < n; i++) S[i] = clamp01(S[i]);
     }
   }
@@ -542,7 +587,7 @@ export function paintPicture(job: PaintJob): void {
 
   // ---- colours ----
   const sr = g.blur(R.slice(), 0.8 * brush), sg = g.blur(G.slice(), 0.8 * brush), sb = g.blur(B.slice(), 0.8 * brush);
-  const nCol = Math.round(bySkill(skill, [3, 4, 5, 6, 7])), nBack = open ? 2 : 0, K = nCol + nBack;
+  const nCol = Math.round(bySkill(skill, [3, 4, 5, 6, 8])), nBack = open ? 2 : 0, K = nCol + nBack;
   const fa = g.make(), fb = g.make(), fl = g.make();
   for (let i = 0; i < n; i++) {
     fa[i] = (sr[i] - sg[i]) * 1.5;
@@ -669,6 +714,20 @@ export function paintPicture(job: PaintJob): void {
     }
   }
 
+  if (open) {
+    // the background is painted wet into wet: its colours have no line between them
+    const t = [cr, cg, cb].map((P) => g.blur(P.map((v, i) => (label[i] >= nCol ? v : 0)), 3.5 * U));
+    const on = g.make();
+    for (let i = 0; i < n; i++) on[i] = label[i] >= nCol ? 1 : 0;
+    g.blur(on, 3.5 * U);
+    for (let i = 0; i < n; i++) {
+      if (label[i] < nCol) continue;
+      cr[i] = t[0][i] / (on[i] + 1e-5);
+      cg[i] = t[1][i] / (on[i] + 1e-5);
+      cb[i] = t[2][i] / (on[i] + 1e-5);
+    }
+  }
+
   // ---- slow noise on the plan grid (piece frame, mm) ----
   const px0 = ox / pxPerMm, py0 = oy / pxPerMm;
   const field = (cellMm: number, s: number): Float32Array => {
@@ -737,7 +796,7 @@ export function paintPicture(job: PaintJob): void {
     });
   };
   const drawing = smooth(0.35, 0.8, plain / Math.max(1, covered));
-  const bare = bySkill(skill, [0.12, 0.16, 0.22, 0.27, 0.27]) * lerp(1, 0.5, drawing);
+  const bare = bySkill(skill, [0.12, 0.16, 0.22, 0.2, 0.15]) * lerp(1, 0.5, drawing);
   const cut = quantiles(T, [1 - bare, lerp(0.5, 0.34, drawing), lerp(0.21, 0.07, drawing)]);
   // white things stay paper, and a pale picture is not forced dark
   const white = Math.min(0.8, Math.max(0.2, quantiles(W, [1 - bare])[0]));
@@ -799,10 +858,16 @@ export function paintPicture(job: PaintJob): void {
   const edgeMax = (0.06 * Math.min(bw, bh)) / q;
   const m = new Uint8Array(n);
   let base = 0;
+  // from Master up a wash is graded: it follows the light over a shape and starts from nothing, so most areas have no outline
+  const grade = bySkill(skill, [0, 0, 0, 0.75, 1]);
   // background: one or two loose washes around the subject; the outer side thins out and ends well before the edge of the sheet
   if (open) {
     const halo = g.blur(S.slice(), 15 * U), big = field(26 * U, 0x243f6a88), back = g.make();
-    for (let i = 0; i < n; i++) back[i] = halo[i] * 1.25 + (big[i] - 0.5) * 0.9 + (mid[i] - 0.5) * 0.14 - 0.2 - 0.6 * (1 - smooth(1.5 * U, 15 * U, edgeAt(i)));
+    // white parts of the subject only show against something darker
+    const pale = g.make();
+    for (let i = 0; i < n; i++) pale[i] = S[i] * smooth(0.5, 0.75, flatL[i]);
+    g.blur(pale, 5 * U);
+    for (let i = 0; i < n; i++) back[i] = 0.9 * pale[i] + halo[i] * 1.25 + (big[i] - 0.5) * 0.9 + (mid[i] - 0.5) * 0.14 - 0.2 - 0.6 * (1 - smooth(1.5 * U, 15 * U, edgeAt(i)));
     for (let l = 0; l < (skill < 0.13 ? 1 : 2); l++) {
       for (let i = 0; i < n; i++) m[i] = label[i] >= nCol && M[i] > 0.35 && (l === 0 ? back[i] > 0 : back[i] > 0.24 && mid[i] + 0.7 * tone[i] > 0.78) ? 1 : 0;
       tidy(m, gw, gh, cells(30 * few), cells(12 * few));
@@ -821,14 +886,24 @@ export function paintPicture(job: PaintJob): void {
       if (whole && p.fade > 0 && edgeAt(i) < Math.min(edgeMax, (0.8 + 10 * slow[i] * mid[i]) * U) * p.fade) m[i] = 0;
     }
     tidy(m, gw, gh, cells(9 * few), cells(3.2 * few));
-    if (skill < 0.4) runs(m, label, gw, gh, q, U, Math.round(lerp(9, 0, skill / 0.4)), seed);
     const sigma = 0.55 * brush;
     const pool = 1.1 * clamp01(1 - skill / 0.4);
-    const f = cover(m, sigma, bySkill(skill, [0.12, 0.06, 0, -0.03, -0.03]));
+    const f = cover(m, sigma, bySkill(skill, [0.12, 0.06, 0, 0.1, 0.3]));
     const lift = g.blur(flatL.slice(), 1.2 * brush);
-    colour(f, 0.72, 0.3, 0.9, dens[0], (i) => 1 + p.gradient * 2.6 * (tone[i] - 0.5) + 0.5 * (cut[0] - lift[i]) + pool * smooth(0.56, 0.7, mid[i]));
+    const near = g.blur(L.slice(), 0.5 * brush);
+    colour(f, 0.72, 0.3, 0.9, dens[0], (i) => {
+      const flat = 1 + p.gradient * 2.6 * (tone[i] - 0.5) + 0.5 * (cut[0] - lift[i]) + pool * smooth(0.56, 0.7, mid[i]);
+      if (grade === 0) return flat;
+      const soft = Math.min(2.4, Math.max(0.1, -Math.log(0.04 + 0.92 * near[i]) / dens[0])) * (1 + p.gradient * 1.6 * (tone[i] - 0.5));
+      // towards the bare paper it is led out with clean water
+      return lerp(flat, soft, 0.85 * grade) * lerp(1, 0.06 + 0.94 * smooth(-0.02, 0.17, white - t1[i]), grade);
+    });
     base = layers.length;
     layers.push({ f, sigma, dx: 0, dy: 0, wet: 0.42, rim: 1, gap: 0.12 * U, dry: 0.6 });
+    if (skill < 0.24) {
+      const r = runs(g, m, cr, cg, cb, (i) => !open || S[i] < 0.5, by1 - 2, U, Math.round(lerp(8, 0, skill / 0.24)), seed);
+      if (r) layers.push({ f: r, sigma: 0.22 * U, dx: 0, dy: 0, wet: 0, rim: 1.2, gap: 0, dry: 0 });
+    }
   }
   // 2. and 3. smaller, darker areas over it
   for (let l = 1; l < (skill < 0.13 ? 2 : 3); l++) {
@@ -837,9 +912,9 @@ export function paintPicture(job: PaintJob): void {
     tidy(m, gw, gh, cells((l === 1 ? 5 : 2.4) * few), cells((l === 1 ? 3 : 1.6) * few));
     const sigma = (l === 1 ? 0.42 : 0.32) * brush;
     const f = cover(m, sigma, 0.1);
-    colour(f, l === 1 ? 0.6 : 0.45, l === 1 ? 0.5 : 0.62, 0.8, dens[l], (i) => 1 + p.gradient * 2 * (mid[i] - 0.5) + 0.5 * (cut[l] - T[i]));
+    colour(f, l === 1 ? 0.6 : 0.45, l === 1 ? 0.5 : 0.62, 0.8, dens[l], (i) => lerp(1 + p.gradient * 2 * (mid[i] - 0.5) + 0.5 * (cut[l] - T[i]), Math.min(1.7, Math.max(0.1, (cut[l] + 0.01 - t[i]) / (l === 1 ? 0.13 : 0.09))), grade));
     const [dx, dy] = off(l);
-    layers.push({ f, sigma, dx, dy, wet: l === 1 ? 0.52 : 0.3, rim: 0.85, gap: 0, dry: 0.5 });
+    layers.push({ f, sigma, dx, dy, wet: (l === 1 ? 0.52 : 0.3) + 0.15 * grade, rim: 0.85, gap: 0, dry: 0.5 });
   }
   const focus = g.make();
   // 4. accents: small places clearly darker than what is around them
@@ -889,6 +964,51 @@ export function paintPicture(job: PaintJob): void {
     layers.push({ f, sigma, dx: dx * 0.5, dy: dy * 0.5, wet: 0, rim: 0.3, gap: 0, dry: 0.25 });
   }
 
+  // ---- eyes: two dark spots, the light in them kept clear of every layer ----
+  const eyes = skill > 0.12 ? findEyes(L, S, gw, gh, q, 0.55 * U, 5 * U, (a, v) => g.blur(a, v)) : null;
+  const glints: { x: number; y: number; r: number }[] = [], pupils: { x: number; y: number; r: number }[] = [];
+  if (eyes) {
+    const f = new Float32Array(n * 4), t = g.make(), fine = g.blur(L.slice(), 0.12 * U);
+    const big = bySkill(skill, [1.2, 1.12, 1, 1, 1]);
+    let hx = 0, hy = 0;
+    for (const e of eyes) {
+      const R = e.r * big, a = Math.ceil(1.3 * R);
+      let lo = 1, hi = 0, bx = e.x, by = e.y;
+      for (let v = -a; v <= a; v++) for (let u = -a; u <= a; u++) {
+        const x = Math.round(e.x) + u, y = Math.round(e.y) + v, r = Math.hypot(u, v) / R;
+        if (x < 0 || y < 0 || x >= gw || y >= gh || r > 1.3) continue;
+        const l = fine[y * gw + x];
+        if (r < 0.6) lo = Math.min(lo, l);
+        if (r > 0.95) hi = Math.max(hi, l);
+        if (r < 0.65 && L[y * gw + x] > L[by * gw + bx]) {
+          bx = x;
+          by = y;
+        }
+      }
+      for (let v = -a; v <= a; v++) for (let u = -a; u <= a; u++) {
+        const x = Math.round(e.x) + u, y = Math.round(e.y) + v, r = Math.hypot(u, v) / R;
+        if (x < 0 || y < 0 || x >= gw || y >= gh) continue;
+        if (R > 5 && (r < 0.62 || (r < 1.08 && fine[y * gw + x] < lo + 0.42 * (hi - lo)))) t[y * gw + x] = 1;
+      }
+      // the light sits where it is in the picture, or where a window would be
+      const lit = L[by * gw + bx] > lo + 0.3 && Math.hypot(bx - e.x, by - e.y) > 0.12 * R;
+      hx += (lit ? (bx - e.x) / R : -0.3) / 2;
+      hy += (lit ? (by - e.y) / R : -0.32) / 2;
+    }
+    // the light is above the middle, whatever the lamp in the picture did
+    if (hy > -0.12) {
+      hx = -0.3;
+      hy = -0.32;
+    }
+    const sigma = 0.16 * U;
+    g.blur(t, sigma);
+    for (let i = 0; i < n; i++) f[i * 4] = Math.min(1, t[i]);
+    colour(f, 0.12, 0.5, 0.3, 1.5, () => 1);
+    layers.push({ f, sigma, dx: 0, dy: 0, wet: 0, rim: 0.2, gap: 0, dry: 0 });
+    for (const e of eyes) pupils.push({ x: (e.x + 0.5) / q, y: (e.y + 0.5) / q, r: ((e.r > 5 ? 0.6 : 0.9) * e.r * big) / q });
+    for (const e of eyes) glints.push({ x: (e.x + 0.5 + hx * e.r) / q, y: (e.y + 0.5 + hy * e.r) / q, r: Math.max(0.17 * U, (0.2 * e.r * big) / q) });
+  }
+
   // ---- backruns: a drop of water pushes the pigment outwards and leaves a hard, scalloped edge ----
   const blooms: { x: number; y: number; r: number; s: number }[] = [];
   const nBloom = Math.round(bySkill(skill, [5, 4, 2, 1, 0]) * Math.min(1.5, water));
@@ -906,17 +1026,17 @@ export function paintPicture(job: PaintJob): void {
   }
 
   // ---- fine brush: a few confident strokes along the clearest lines of the picture (lids, whiskers, folds) ----
-  const nLine = Math.round(bySkill(skill, [0, 5, 13, 24, 28]));
+  const nLine = Math.round(bySkill(skill, [0, 5, 13, 46, 70]));
   const pen = nLine > 0 ? drawStrokes(findStrokes(g, L, S, M, focus, nLine, U), w, h, pxPerMm, U, bySkill(skill, [2, 1.6, 1.1, 0.8, 0.7]), seed) : null;
 
   // ---- painting, per pixel ----
   const [pr, pg, pb] = paperRgb;
   const step = q / pxPerMm;
   const wob = field(1.1 * U, 0x2545f491), dryF = field(5 * U, 0x12835b01);
-  const rimK = p.edgeDark * (0.6 + 0.4 * water), rimW = 1 / p.edgeMm, tooth = 0.34;
+  const rimK = p.edgeDark * (0.6 + 0.4 * water), tooth = 0.34;
   const shaky = bySkill(skill, [2.2, 1.5, 1, 0.7, 0.5]);
-  // the rim: a thin dark line and a broad, faint gathering of pigment behind it, by distance from the outline (1/100 mm)
-  const RIM = Float32Array.from({ length: 501 }, (_, i) => 0.8 * Math.exp((-i / 100) * rimW) + 0.18 * Math.exp((-i / 100) * rimW * 0.22) - 0.05);
+  // by distance from the outline (1/100 mm)
+  const RIM = Float32Array.from({ length: 501 }, (_, i) => dryRim(i / 100, p.edgeMm));
   const lx = layers.map((l) => l.dx * q), ly = layers.map((l) => l.dy * q);
   // cells a layer reaches (with their right and lower neighbours): the rest of the sheet costs nothing
   const reach = layers.map((l) => {
@@ -931,7 +1051,9 @@ export function paintPicture(job: PaintJob): void {
     return a;
   });
   const maxX = gw - 1.001, maxY = gh - 1.001, last = layers.length - 1;
-  const ink = new Float32Array([1.04, 1.0, 0.84]);
+  // a line is drawn in a dark brown-grey, by a sure hand in the colour of the shape it runs over
+  const ink = new Float32Array([1.04, 1.0, 0.84]), inkOf = grade > 0 ? new Float32Array(n * 4) : null;
+  if (inkOf) colour(inkOf, 0.25, 0.45, 0.4, 1, () => 1);
   for (let y = 0; y < h; y++) {
     const gy0 = Math.min(maxY, Math.max(0, (y + 0.5) * step - 0.5)), my = y / pxPerMm;
     const ky = (gy0 | 0) * gw, ey = gy0 - (gy0 | 0);
@@ -955,17 +1077,7 @@ export function paintPicture(job: PaintJob): void {
           dr = dryF[k] * v00 + dryF[k + 1] * v10 + dryF[k + gw] * v01 + dryF[k + gw + 1] * v11;
           const ux = mx + px0, uy = my + py0;
           nz = valueNoise(ux / tooth, uy / tooth, seed) * 0.6 + valueNoise((0.8 * ux + 0.6 * uy) / 0.8, (0.8 * uy - 0.6 * ux) / 0.8, seed ^ 0x5bd1e995) * 0.4;
-          for (const bl of blooms) {
-            const bx = mx - bl.x, by = my - bl.y, d2 = bx * bx + by * by, lim = bl.r * 1.7;
-            if (d2 > lim * lim) continue;
-            const d = Math.sqrt(d2) + 1e-6, cx = bx / d, cy = by / d;
-            const edge = bl.r * (0.72 + 0.5 * valueNoise(cx * 1.3 + 7, cy * 1.3 + 7, bl.s) + 0.4 * Math.abs(valueNoise(cx * 4.5 + 9, cy * 4.5 + 9, bl.s ^ 5) - 0.5) + 0.07 * valueNoise(cx * 13, cy * 13, bl.s ^ 9));
-            const e = edge - d; // > 0 inside
-            if (e > 0) {
-              const part = smooth(0.25, 0.62, valueNoise(cx * 1.1 + 3, cy * 1.1 + 3, bl.s ^ 77)); // its front is only sharp on some sides
-              sh *= lerp(1, lerp(0.66, 0.9, clamp01(1 - e / (0.8 * bl.r))), smooth(0.2, lerp(3, 0.7, part), e)) * (1 + 0.6 * part * Math.exp(-e / 0.2) * smooth(0, 0.08, e));
-            }
-          }
+          for (const bl of blooms) sh *= backrun(mx - bl.x, my - bl.y, bl.r, bl.s);
         }
         // two layers never wander the same way
         const wobble = li & 1 ? wb + 0.8 * (dr - 0.5) : 0.7 * wb - 1.4 * (dr - 0.5);
@@ -990,10 +1102,26 @@ export function paintPicture(job: PaintJob): void {
         ab += kb * dn;
       }
       if (pen && pen[y * w + x] > 0) {
-        const d = (1.35 * pen[y * w + x]) / 255;
-        ar += ink[0] * d;
-        ag += ink[1] * d;
-        ab += ink[2] * d;
+        const d = (1.35 * pen[y * w + x]) / 255, k = (ky + (gx0 | 0)) * 4, v = inkOf ? 0.7 * grade : 0;
+        ar += (inkOf ? lerp(ink[0], inkOf[k + 1], v) : ink[0]) * d;
+        ag += (inkOf ? lerp(ink[1], inkOf[k + 2], v) : ink[1]) * d;
+        ab += (inkOf ? lerp(ink[2], inkOf[k + 3], v) : ink[2]) * d;
+      }
+      for (const e of pupils) {
+        const d = Math.hypot(mx - e.x, my - e.y);
+        if (d > e.r + 0.25) continue;
+        const k = 1 - smooth(-0.09, 0.09, d - e.r - 0.09 * wb * shaky);
+        ar = lerp(ar, Math.max(ar, 1.95), k);
+        ag = lerp(ag, Math.max(ag, 2), k);
+        ab = lerp(ab, Math.max(ab, 1.85), k);
+      }
+      for (const e of glints) {
+        const d = Math.hypot(mx - e.x, my - e.y);
+        if (d > e.r + 0.1) continue;
+        const k = 0.06 + 0.94 * smooth(-0.07, 0.07, d - e.r);
+        ar *= k;
+        ag *= k;
+        ab *= k;
       }
       // glazes never add up to black: a full brush of dark paint still lets a little paper through
       const D = 0.3 * ar + 0.59 * ag + 0.11 * ab;

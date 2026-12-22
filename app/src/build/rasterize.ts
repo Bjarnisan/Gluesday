@@ -683,6 +683,7 @@ function paintOnWatercolour(src: PieceSource, paper: PaperType, data: Uint8Clamp
     skill: src.look.cut.skill,
     uniform: src.fill.kind === 'color',
     mask: src.mask,
+    subject: src.subject,
   });
 }
 

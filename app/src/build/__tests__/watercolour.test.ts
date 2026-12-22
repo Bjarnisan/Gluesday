@@ -42,12 +42,12 @@ describe('watercolour print', () => {
     expect(Math.max(...m) - Math.min(...m)).toBeLessThan(100);
     expect(m[1]).toBeGreaterThan(m[0] + 10);
   });
-  it('Ink bleed slider: shown only for a picture on watercolour paper', () => {
+  it('Water slider: shown only for a picture on watercolour paper', () => {
     expect(inkBleedSliderShown(true, 'watercolor')).toBe(true);
     expect(inkBleedSliderShown(false, 'watercolor')).toBe(false); // no picture
     for (const t of ['cardstock', 'printer', 'matte-photo', 'tissue', 'kraft']) expect(inkBleedSliderShown(true, t)).toBe(false);
   });
-  it('Ink bleed slider: 0 = crisp (byte-identical), default = 50 % look, 100 % = twice, right = more', () => {
+  it('Water slider: 0 = crisp (byte-identical), default = 50 % look, 100 % = twice, right = more', () => {
     const p = getInkBleed('watercolor')!;
     expect(inkBleedScale(0)).toBe(0);
     expect(inkBleedScale(undefined)).toBe(1);
@@ -62,8 +62,10 @@ describe('watercolour print', () => {
     const jump = (ink: number | undefined) => {
       const e = tile(64, 32);
       applyWatercolourPrint(e, 64, 32, 0, 0, 12, 3, [245, 240, 230], { ...p, amount: p.amount * inkBleedScale(ink) });
-      const row = 16 * 64 * 4;
-      return Math.abs(e[row + 28 * 4] - e[row + 36 * 4]);
+      // over all rows: on a picture of 5 mm a single one is chance
+      let s = 0;
+      for (let y = 2; y < 30; y++) s += Math.abs(e[(y * 64 + 28) * 4] - e[(y * 64 + 36) * 4]) / 28;
+      return s;
     };
     expect(jump(1)).toBeLessThan(jump(0.5));
     expect(jump(0.5)).toBeLessThan(jump(0.1));

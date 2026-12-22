@@ -278,6 +278,11 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     if (typeof v === 'number' && Number.isFinite(v)) l.grainAngle = wrapGrainAngle(v);
     else delete l.grainAngle;
   }
+  if (l.paintSubject !== undefined) {
+    const s = l.paintSubject as Record<string, unknown>;
+    if (layer.kind === 'image' && isObj(s) && typeof s.of === 'string' && typeof s.mask === 'string') l.paintSubject = { of: s.of, mask: s.mask };
+    else delete l.paintSubject;
+  }
   delete l.photoAdjustBypass; // "Show original" is never a saved state
   if (l.photoAdjust !== undefined) {
     const n = layer.kind === 'image' && isObj(l.photoAdjust) ? normalizeAdjust(l.photoAdjust as PhotoAdjust) : undefined;
@@ -500,6 +505,7 @@ export function referencedAssetIds(p: Project): Set<ID> {
     if (l.kind === 'image') {
       ids.add(l.sourceAssetId);
       if (l.maskAssetId) ids.add(l.maskAssetId);
+      if (l.paintSubject?.of === l.sourceAssetId) ids.add(l.paintSubject.mask);
     } else if (l.kind === 'shape' && l.fill.kind === 'image') ids.add(l.fill.assetId);
     else if (l.kind === 'glitter' && l.depositId) ids.add(l.depositId);
   }
