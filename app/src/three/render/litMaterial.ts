@@ -79,7 +79,15 @@ vec3 gdNw = normalize((vec4(nonPerturbedNormal, 0.0) * viewMatrix).xyz);
 float gdSky = 0.0;
 // The colour of a matte thing is what one sees of it in even light, the reflection off its surface included: take that out of what
 // scatters below the surface, or every colour is paler than it was chosen. (A gloss is seen apart from the colour.)
-material.diffuseContribution = max(material.diffuseContribution - (1.0 - metalnessFactor) * smoothstep(0.15, 0.4, material.roughness) * 0.6 * material.specularColor, vec3(0.0));
+// Dark paper reflects less, and less is taken out of it, or dark green turns grey: its darkest channel is all that can be white light.
+vec3 gdOff = (1.0 - metalnessFactor) * smoothstep(0.15, 0.4, material.roughness) * 0.6 * material.specularColor;
+float gdLeast = min(material.diffuseContribution.r, min(material.diffuseContribution.g, material.diffuseContribution.b)) / max(gdOff.g, 1e-4);
+float gdShare = clamp(gdLeast, 0.3, 1.0);
+gdShare = mix(1.0, gdShare, (1.0 - metalnessFactor) * smoothstep(0.15, 0.4, material.roughness));
+material.specularColor *= gdShare;
+material.specularColorBlended *= gdShare;
+material.specularF90 *= gdShare;
+material.diffuseContribution = max(material.diffuseContribution - min(1.0, gdLeast / 3.0) * gdOff, vec3(0.0));
 vec3 gdAll = vec3(0.0), gdKeep = vec3(0.0); // light on a flat sheet in the open; what bounces into full shadow
 {
   vec2 gdo = gdW.xy - gdOcc.xy;

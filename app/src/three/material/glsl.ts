@@ -344,6 +344,8 @@ const FRAG_SURFACE = /* glsl */ `
     if ( metalness < 0.5 && pInclude.w > 0.0 ) {
       vec2 fab = textureLod( dfgLUT, vec2( roughnessFactor, 1.0 ), 0.0 ).rg;
       float e = pInclude.w * ( 0.04 * fab.x + fab.y );
+      // (dark paper: see litMaterial.ts gdLeast)
+      e *= min( 1.0, min( col.r, min( col.g, col.b ) ) / max( 3.0 * e, 1e-4 ) );
       col = max( ( col - e ) / ( 1.0 - e ), 0.15 * col );
     }
   #endif
