@@ -33,7 +33,9 @@ try {
     const url = await page.evaluate(async ({ theme, skill, lang, width }) => {
       const E = window.__projectIO.engine;
       const { composeCard } = await import('/src/quick/composeCard.ts');
+      const { ensureNote } = await import('/src/quick/note.ts');
       const project = composeCard({ theme, skill, lang });
+      await ensureNote(project);
       E.setProject(project);
       await E.whenIdle();
       // drawn larger, then made small: finer than a small drawing

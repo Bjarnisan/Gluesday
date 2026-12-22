@@ -3,7 +3,7 @@
  * The quick card's screens in a real browser: the way through with the mouse, all of it again with the keyboard only, and
  * small windows. Takes pictures and checks what they should show.
  *
- *   node tests/quick/screens.mjs --out <folder> [--base http://localhost:5203] [--only mouse,keys,photo,small]
+ *   node tests/quick/screens.mjs --out <folder> [--base http://localhost:5203] [--only mouse,keys,photo,long,small]
  *
  * The program's server is played here (a list of saved cards in memory), so nothing reaches a projects folder.
  */
@@ -15,10 +15,11 @@ import { fileURLToPath } from 'node:url';
 const args = process.argv.slice(2);
 const flag = (k, d) => { const i = args.indexOf(`--${k}`); return i < 0 ? d : args[i + 1]; };
 const BASE = flag('base', 'http://localhost:5203'), OUT = flag('out', '.');
-const ONLY = flag('only', 'mouse,keys,photo,small').split(',');
+const ONLY = flag('only', 'mouse,keys,photo,long,small').split(',');
 const SAMPLES = join(dirname(fileURLToPath(import.meta.url)), '../../public/samples');
 mkdirSync(OUT, { recursive: true });
 let bad = 0;
+if (ONLY.some((k) => !['mouse', 'keys', 'photo', 'long', 'small'].includes(k))) throw new Error(`--only ${ONLY}: not known`);
 const check = (ok, what) => { console.log(`${ok ? 'ok ' : 'BAD'} ${what}`); if (!ok) bad++; };
 
 const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-unsafe-swiftshader'] });
@@ -348,7 +349,62 @@ try {
     await page.context().close();
   }
 
-  if (ONLY.includes('small')) {    console.log('--- small windows');
+  if (ONLY.includes('long')) {
+    console.log('--- long words, small photo, 17 May');
+    const page = await open({ width: 1280, height: 800 }, '?view=quick');
+    await page.waitForSelector('.q-tile');
+    check((await page.locator('.q-tile').count()) === 11, 'eleven occasions');
+    await page.getByRole('button', { name: '17 May' }).click();
+    await ready(page);
+    await shot(page, 'l1-may-17');
+    const flag = await page.evaluate(() => window.__projectIO.store.useStore.getState().project.quick.parts.find((p) => p.shape === 'flag')?.role);
+    const f = await box(page, flag);
+    await page.mouse.click(f.x + f.w * 0.6, f.y + f.h * 0.4);
+    await page.getByRole('button', { name: 'Another shape' }).waitFor();
+    check((await page.getByRole('button', { name: 'Another colour' }).count()) === 0, 'a flag has no other colours');
+    await page.keyboard.press('Escape');
+    const said = 'Kjære bestemor! Tusen takk for de fine vottene du strikket til meg. De er varme og passer akkurat, og jeg bruker dem hver dag på vei til skolen. Vi gleder oss til å se deg i påsken. Klem fra Bjørg og Åse';
+    await page.locator('#q-words').fill(said);
+    await page.waitForFunction(() => window.__projectIO.store.useStore.getState().project.quick.parts.some((p) => p.role === 'note'));
+    await ready(page);
+    check(await page.getByText('the rest is printed on a note').isVisible(), 'long words: the hint says what happens to them');
+    const n = await box(page, 'note');
+    await page.mouse.click(n.x + n.w / 2, n.y + n.h / 2);
+    await page.getByRole('button', { name: 'Write' }).waitFor();
+    await tidy(page, 'note');
+    await shot(page, 'l2-printed-note');
+    await page.keyboard.press('Delete');
+    await page.waitForFunction(() => !window.__projectIO.store.useStore.getState().project.quick.parts.some((p) => p.role === 'note'));
+    check((await page.locator('#q-words').inputValue()) === 'Kjære bestemor!', 'the note taken off: the first line stays');
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await ready(page);
+    check((await page.locator('#q-words').inputValue()) === said && !!(await box(page, 'note')), 'Undo brings the note back');
+    await page.getByRole('button', { name: 'Save picture' }).click();
+    await page.getByText('Your card is saved').waitFor();
+    check(true, 'a card with a note is saved');
+    await page.getByRole('button', { name: 'Back to the card' }).click();
+    // a tiny photo
+    const tiny = await page.evaluate(async () => {
+      const bmp = await createImageBitmap(await (await fetch('/samples/cat-tabby.jpg')).blob());
+      const c = new OffscreenCanvas(150, Math.round((150 * bmp.height) / bmp.width));
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      const b = new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: 0.8 })).arrayBuffer());
+      return btoa(Array.from(b, (x) => String.fromCharCode(x)).join(''));
+    });
+    await page.locator('input[type=file]').setInputFiles({ name: 'tiny-cat.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(tiny, 'base64') });
+    await page.getByText('On paper it will look').waitFor();
+    await ready(page);
+    await tidy(page, 'small photo');
+    await shot(page, 'l3-small-photo');
+    const p = await box(page, 'photo');
+    await page.mouse.click(p.x + p.w / 2, p.y + p.h / 2);
+    for (let i = 0; i < 60 && (await page.getByText('On paper it will look').count()); i++) await page.keyboard.press('Minus');
+    check((await page.getByText('On paper it will look').count()) === 0, 'made smaller on the card, the warning goes away');
+    await page.context().close();
+  }
+
+  if (ONLY.includes('small')) {
+    console.log('--- small windows');
     for (const [name, width, height, touch] of [['s1-laptop', 1280, 640, false], ['s2-tablet', 900, 1100, true], ['s3-half-screen', 720, 860, false], ['s4-phone', 390, 780, true]]) {
       const page = await open({ width, height }, '?view=quick', touch ? { hasTouch: true, isMobile: name === 's4-phone' } : {});
       await page.waitForSelector('.q-tile');
