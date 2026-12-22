@@ -14,9 +14,10 @@ look must be convincingly **hand-made**: imperfect edges, a white paper core at 
 lifted corners, paper texture, print artefacts. Realism of the paper is THE priority. The UI itself looks like cut
 paper (six UI themes).
 
-This file describes the code as it is. Finished designs that are not built yet are only named here
-([Designed, not built yet](#14-designed-not-built-yet)). `docs/REQUIREMENTS.md` is the requirements ledger: it tracks
-every request and the status of every requirement ([section 12](#12-the-requirements-ledger)).
+This file describes the code as it is. What is written but not switched on is listed in
+[section 13](#13-written-but-not-wired-in), what is only designed in [section 14](#14-designed-not-built-yet).
+`docs/REQUIREMENTS.md` is the requirements ledger: it tracks every request and the status of every requirement
+([section 12](#12-the-requirements-ledger)).
 
 **Contents**
 
@@ -26,13 +27,13 @@ every request and the status of every requirement ([section 12](#12-the-requirem
 4. [Document, styles and undo](#4-document-styles-and-undo)
 5. [The skill ladder](#5-the-skill-ladder)
 6. [Building pieces: workers and caches](#6-building-pieces-workers-and-caches)
-7. [Rendering](#7-rendering): scene passes, light rig and room, capture stage, render programs and the compile budget, the Render tab
+7. [Rendering](#7-rendering): render modes, exports and second engines, scene passes, light rig and room, capture stage, render programs and the compile budget, the Render tab
 8. [Project files, history and compatibility](#8-project-files-history-and-compatibility)
 9. [Autosave, crashes and the log](#9-autosave-crashes-and-the-log)
 10. [Backend](#10-backend): request guard, API, AI models
 11. [References and research](#11-references-and-research)
 12. [The requirements ledger](#12-the-requirements-ledger)
-13. [Being built now](#13-being-built-now)
+13. [Written but not wired in](#13-written-but-not-wired-in)
 14. [Designed, not built yet](#14-designed-not-built-yet)
 15. [Quality bar and conventions](#15-quality-bar-and-conventions)
 
@@ -67,9 +68,10 @@ $env:PATH = "C:\Source\ChristmasCardCreator\tools\node;C:\Source\ChristmasCardCr
   `backend.running` marker, so only a real crash is reported on the next start
   ([section 9](#9-autosave-crashes-and-the-log)); `scripts/__tests__/backend-dev-marker.test.ps1` checks this.
 - **URL options** of the app: `?demo=1` loads the demo card; `?tab=layers|style|scene|assets|references` opens a
-  right-panel tab (`scene` is the Render tab).
+  right-panel tab (`scene` is the Render tab); `?view=ask|quick|full` picks the quick card or the full app
+  (`quick/entry.ts`); `?renderer=standard|three` picks a render mode for that load; `?render=0|1` the Render view.
 - **Other pages** served by Vite: `harness.html` (render harness), `cutdebug.html`, `fontdebug.html`,
-  `gluedebug.html`, `src/ui/kit/gallery.html` (UI kit gallery) and `tests/project/index.html` (project test bench),
+  `gluedebug.html`, `materialdebug.html` (3D paper materials), `src/ui/kit/gallery.html` (UI kit gallery) and `tests/project/index.html` (project test bench),
   all under `app/`.
 - `npm run build` writes `app/dist` with source maps and an embedded build id (package version, build time, short git
   hash; `__GLUESDAY_BUILD__` in `app/vite.config.ts`, read by `app/src/diag/buildInfo.ts`; it never fails the build
@@ -225,6 +227,12 @@ brief lists; many files name their owning role in an `OWNER:` note.
 | Geometry and cutting | `app/src/geometry/**` (polygons, rasters, distance transforms, contours, noise), `app/src/cut/**` (region, then one module per tool) |
 | Lettering | `app/src/fonts/**` (paper-cut, printed, ransom, stencil, punched and snowflake lettering) |
 | Glue and tape | `app/src/glue/**` |
+| Render modes, 3D paper | `app/src/engine/renderModes.ts`, `app/src/three/**` (section 7.0) |
+| Save or send, film, quick card | `app/src/export/**`, `app/src/film/**`, `app/src/quick/**` (section 7.1) |
+| Cards that open | `app/src/model/pages.ts`, `app/src/ui/pages/**` (section 4) |
+| Handwriting and drawing | `app/src/fonts/handwriting/**`, `app/src/build/{drawing,drawn,written,ink*}.ts`, `build/marks/**` (section 4) |
+| Craft box, glitter, stickers | `app/src/craftbox/**`, `app/src/glitter/**`, `app/src/model/sticker*.ts`, `app/src/sticker/**` (section 4) |
+| Desk and hand motion | `app/src/desk/**` (scraps beside the card), `app/src/motion/handMotion.ts` |
 | Rendering | `app/src/render/`: `Renderer.ts`, `light.ts`, `environment.ts`, `environmentDefs.ts`, `imperfections.ts`, `resources.ts`, `frameLru.ts`, `glkit.ts`, `contracts.ts`, `util.ts`, `shaders/*`, `capture/*` |
 | Projects | `app/src/project/`: `io.ts`, `zip.ts`, `autosave.ts`, `idb.ts`, `lifecycle.ts`, `styleSwitch.ts`, `styleFollow.ts`, `moodboard.ts`, `photos.ts`, `history/*` |
 | Diagnostics | `app/src/diag/*` (logic), `app/src/ui/diag/*` (crash screen, notes, log viewer, error boundaries) |
@@ -246,16 +254,17 @@ the optional light rig `lighting.rig`), `finish` (the capture `finish.capture`, 
 `layers` (bottom to top), `assets` (metadata only; the bytes live in `app/src/assets/assetStore.ts` and in the saved
 zip) and `referenceAssetIds` (the card's mood board).
 
-**Layers** have five kinds: `image` (a photo or generated picture plus its mask), `text` (lettering), `shape` (paper
-shapes), `tape` and `glue` (brush strokes). Every layer has a transform, an elevation, a seed and `look` overrides.
+**Layers** have seven kinds: `image` (a photo or generated picture plus its mask), `text` (cut-out lettering, or
+writing and drawing), `shape` (paper shapes), `tape`, `glue` (brush strokes), `glitter` and `craft`. Every layer has a transform, an elevation, a seed and `look` overrides.
 
 **Looks** are resolved in `app/src/model/look.ts`: style defaults, then the style's per-kind defaults, then the layer's
 own overrides (`cut`, `paper`, `glue`). The properties panel writes overrides and can reset them to the style
 (`app/src/ui/panels/LookSections.tsx`, `layerOps.ts`).
 
-**Styles** (`app/src/model/styles.ts`): 2.5D Paper Diorama, Cut-out Cartoon, Kindergarten Art Time, Punk Zine
-Collage, Vintage Scrapbook, Victorian Scraps, Burnt & Rustic, Painted Paper Cut-outs, Silhouette Papercut and Painted
-Tissue Collage, plus the basic Cut & Glue style that is being built ([section 13](#13-being-built-now)). A style sets
+**Styles** (`app/src/model/styles.ts`): Cut & Glue (the default, and the fallback for an unknown id:
+`DEFAULT_STYLE_ID` in `model/styleIds.ts`, with each style's maker skill in `STYLE_SKILL`), 2.5D Paper Diorama,
+Cut-out Cartoon, Kindergarten Art Time, Punk Zine Collage, Vintage Scrapbook, Victorian Scraps, Burnt & Rustic,
+Painted Paper Cut-outs, Silhouette Papercut and Painted Tissue Collage. A style sets
 the default look, the lettering, the card and a whole render environment (lights, room, mood, camera; see
 `STYLE_SCENES` in `app/src/model/sceneData.ts` and the style captures in `app/src/model/captureStyles.ts`). The style
 can be switched at any time through `app/src/project/styleSwitch.ts`: one undo step; layer overrides are kept;
@@ -311,8 +320,61 @@ constant, `MAX_GROUP_DEPTH` in `model/groups.ts`; the model, the heal and the fu
   round trip with an old flat file and damaged groups blocks, crash restore, hit boxes and text sizes in six looks at
   1440x900 and 1024x700, reduced motion, the flat-card gate, Simple and All; `--shots <dir>` also writes the
   six-look screenshots).
-- **Next (G3):** group transforms and drawing on the canvas (`Viewport`, `Overlay`, `geometry`), the Edit menu and the
-  status bar; deferred items are listed in the "G2 status" paragraph of the design.
+- **On the canvas:** groups are picked, moved, turned, scaled and flipped as one (`ui/viewport/**`,
+  `ui/panels/groupBox.ts`). A flip or turn clicked before a new cut has landed waits for it, and doing it twice gives
+  back the old places (`state/groupOps.ts`, `state/groupTurn.ts`; `app/tests/ui/groupsCanvas.mjs`, and the unit tests
+  in `state/__tests__`).
+
+### Pages (a card that opens)
+
+- **What.** Four pages on one folded sheet. `project.layers`, `groups`, `peels` and the face of `background` are
+  always the OPEN page; the others wait in `project.opening.parked` (`model/pages.ts`, pure; design
+  `docs/OPEN_CARD.md`). `ui/pages/`: the page strip, turning, sending pieces to a page, "Save every page"
+  (`savePages.ts`) and the fold drawn on the open spread (`foldLine.ts`).
+- **Keep.** Everything that edits or renders works on the open page without knowing about pages. An undo step holds all
+  pages. A style change reaches parked pages too. Anything that must see the whole card uses `allLayers`.
+- **Guard.** `model/__tests__/pages.test.ts`, `app/tests/ui/export-pages.mjs`.
+
+### Writing and drawing
+
+- **What.** A `text` layer with `written` is ink, not cut pieces. Its letters come from the hand alphabet
+  (`fonts/handwriting/`); `written.strokes` holds a free drawing (`build/drawing.ts`: the stored form). The media
+  (felt-tip, crayon, pencil, poster paint) are in `build/marks/`; the work runs in `build/inkWorker.ts` with the same
+  function on the main thread as a fallback (`build/inkClient.ts`, `inkRun.ts`).
+- **Keep.** A stroke is rendered once and kept, so a new stroke costs one stroke (`build/drawn.ts`). Ink goes with the
+  piece it was drawn on. Seeded: a card redraws the same.
+- **Guard.** `build/__tests__/drawing.test.ts`, `inkMix.test.ts`, `build/marks/__tests__/hand.test.ts`,
+  `fonts/handwriting/__tests__/write.test.ts`.
+
+### Craft box
+
+- **What.** Things glued on that are not paper: cotton wool, buttons, googly eyes, yarn (`craftbox/model.ts`,
+  `place.ts`, `ui.tsx`). Each is a relief sprite (colour, normals, top and underside height) built on the CPU
+  (`sprites.ts`, `build.ts`); `craftPass.ts` draws its shadow through the relief, the thing under the card's rig and its
+  height.
+- **Keep.** A sprite is keyed by what the thing is (`craftSpec`), never by where it lies, so a move builds nothing.
+- **Guard.** `craftbox/__tests__/craftbox.test.ts`.
+
+### Glitter and stickers
+
+- **Glitter.** A `glitter` layer is a deposit poured on glue and blown (`glitter/model.ts`, `actions.ts`; the
+  simulation in `glitter/sim/`, its result a binary asset in `glitter/deposit/`, drawn by `glitter/render/`; design
+  `docs/GLITTER.md`). **Keep:** each action is one undo step; the glitter follows the glue it was poured on
+  (`follow.ts`); `Engine.whenIdle` waits for deposits to decode, so an export never meets a missing one. **Guard:**
+  `glitter/__tests__/`, `engine/__tests__/whenIdleGlitter.test.ts`, `app/tests/glitter/`.
+- **Stickers.** `layer.sticker` on a picture, shape or lettering layer: a die-cut outline, machine-clean at every
+  skill (`model/sticker.ts`, `stickerContour.ts`, `build/stickerSource.ts`; `ui/panels/StickerSection.tsx`; design
+  `docs/STICKERS_DESIGN.md`). **Guard:** `model/__tests__/sticker.test.ts`, `stickerContour.test.ts`,
+  `build/__tests__/stickerSource.test.ts`. The laying slip is not switched on (section 13).
+
+### Glue, wet and dried
+
+- **What.** White glue and glitter glue can be left "Still wet": `wet: true` on a piece's glue look or on a glue brush
+  layer. Absent means dried, the default at every skill level. Wet is opaque, glossy and raised; dried school glue is
+  clear (`glue/shaders.ts`, `u_wet`; the control is in `ui/panels/LookSections.tsx` and `KindProps.tsx`).
+- **Apart from that**, `model/glueCure.ts` sets how long a glue takes to set, which decides how much a lifted piece
+  tears (peel marks).
+- **Guard.** `glue/__tests__/stillWet.test.ts` (look and file); `model/__tests__/glueCure.test.ts` guards the curing.
 
 ---
 
@@ -401,7 +463,48 @@ layer). A worker that fails to start, crashes or cannot read a message makes its
 
 ## 7. Rendering
 
-### 7.1 Scene passes
+### 7.0 Render modes
+
+- **What.** One card, several ways to draw it (View > Renderer, `?renderer=`): `standard` (the compositor below),
+  `three` ("3D paper": `three/`, design `docs/THREE_RENDERER.md`) and `raytrace`, which is registered but says it is
+  not part of this version.
+- **Where.** `engine/renderModes.ts` (registry and the `EngineRenderer` interface), `state/renderMode.ts` (the choice,
+  kept per browser), `ui/viewport/renderModeSync.ts`. 3D paper: `three/mode.ts`, `three/scene3d/` (the card as a neutral
+  3D scene, no renderer in it), `three/render/` (`ThreeRenderer` extends `Renderer` and replaces only its scene passes),
+  `three/material/`.
+- **To add a mode.** Add its id to `RenderModeId` and `ORDER`, then `registerRenderMode({ id, label, hint, load })`.
+  The loaded module exports `availability(gl)` (with a plain-words reason when it cannot run) and `create(host)`, which
+  returns an `EngineRenderer`. `dispose()` frees everything the mode made.
+- **Keep.** A mode is loaded on first use (three.js is not in the first bundle) and `renderModes.ts` imports nothing
+  heavy. A switch never touches the document, the builds, hit testing, zoom or undo, and the mode is never stored in
+  the card. A mode that cannot run leaves the standard one. Every kind of thing on a card must show in every mode.
+- **Guard.** `engine/__tests__/renderModes.test.ts`, `renderModeDispose.test.ts`,
+  `three/scene3d/__tests__/everyKind.test.ts` (nothing missing in 3D), the tests in `three/render/__tests__`.
+
+### 7.1 Exports, second engines, film and quick card
+
+- **Exports.** `Engine.exportPng(scale, quality, copy)` renders the card, or a throw-away copy of it; the card is never
+  changed. `export/choices.ts` (pure) turns "What is it for?" into an `ExportPlan`; `run.ts` renders and encodes it
+  (`imageMeta.ts` DPI, `pdf.ts`); `fold.ts`, `paperPlan.ts`, `paperDraw.ts` lay out folded prints, bleed and marks;
+  `kit.ts` and `kitDraw.ts` the cut-out kit; `bare.ts` with `shot.ts` leaves a white card's paper bare in print.
+- **Second engine.** The engine on screen has only the open page's pieces cut. `export/engineFor.ts` `onEngine(copy,
+  fn)` gives the live engine when the copy has the same pieces, else one spare off-screen engine
+  (`new Engine({ viewport: false })`), one job at a time, in the user's render mode; `releaseSpare()` frees it. "Save every page" and the History preview (and page thumbnails) make their own the same way
+  (`engine/offscreen.ts`: create, follow the render mode, dispose); the film makes its own.
+- **Film** (`film/`): the making of the card as stop motion, encoded in the browser. `plan.ts` (pure) reads the undo
+  history; `film.ts` photographs the states; `sink.ts`, `mp4.ts`, `webm.ts` write the video; `ui/SendFilm.tsx`.
+  **Keep:** the film shows nothing that is no longer on the card's way to the finished one (see the head of `plan.ts`).
+  **Guard:** `film/__tests__/film.test.ts`, `app/tests/ui/export-film.mjs`.
+- **Quick card** (`quick/`, design `docs/MINIMAL_VERSION.md`): occasion, skill, words and photo give a finished card.
+  `composeCard.ts` is a pure function (same input, same project to the last seed); `QuickApp.tsx` the screens;
+  `entry.ts` which of the two apps opens (`?demo` and `?dialog` links open the full one). **Guard:**
+  `quick/__tests__/`, `app/tests/quick/`.
+- **Keep, for every export.** Exports never draw the desk, never use a preview build and never change the card. The
+  same card exported twice on a GPU can differ by one level in a few values; compare pictures over several takes
+  (`app/tests/ui/groupsCanvas.mjs`).
+- **Guard.** `export/__tests__/`, `app/tests/ui/export*.mjs`. Guard for the engines: `export/__tests__/engineFor.test.ts`.
+
+### Scene passes
 
 `app/src/render/Renderer.ts` composites the card bottom to top into an accumulation target at card resolution times
 the render scale (`app/src/render/contracts.ts` has the details):
@@ -411,9 +514,7 @@ the render scale (`app/src/render/contracts.ts` has the details):
   height-aware soft shadow, the paper piece (paper shading, print model, edges, folds, lift; writes the height
   buffer), a height copy, then the piece overlay (tape corners, glitter-glue beads, hot-glue blobs);
 - tape layers and glue-brush layers (`glue/gluePass.ts`);
-- craft box layers (`craftbox/`: cotton wool, buttons, googly eyes, yarn). Each is a relief sprite (colour, normals,
-  top and underside height) built on the CPU in the piece workers and keyed by shape, never by position; `craftPass.ts`
-  draws its shadow marched through the relief, the thing lit by the card's rig, and its height;
+- craft box layers (`craftbox/`, section 4) and glitter layers (`glitter/render/`);
 - the capture stage (7.3), then `present()`: the desk (it follows the UI theme when the card's own table is not shown),
   the card's drop shadow and the finished image with pan and zoom.
 
@@ -437,11 +538,11 @@ from the top; `elevationDeg`), strength, softness and the amount of room light. 
 - the Mood: white balance (auto, or a camera Kelvin), the grade (-0.5 frosty .. 0 neutral .. 0.5 "Christmas warm" ..
   1 very warm) and exposure (+-1 stop).
 
-Light kinds: Lamp, Softbox, Window, Sun, Candle, Tree lights, Fireplace. Rooms: Living room, Fireside, Candles,
-Daylight window, Snowy day, Kitchen, Studio, Scanner lid, and Plain grey (no room bake). Presets: Christmas evening,
-Cosy fireside, Candlelight, Daylight window, Snowy day, Kitchen table, Studio, Scanner lamp. The data is in
+Light kinds: Lamp, Softbox, Window, Sun, Candle, Tree lights, Fireplace. Rooms: Warm evening, Living room, Fireside, Candles,
+Daylight window, Snowy day, Kitchen, Studio, Scanner lid, and Plain grey (no room bake). Presets: Warm evening (where
+Diorama and Victorian start: nothing of Christmas in the room), Christmas evening, Cosy fireside, Candlelight, Daylight window, Snowy day, Kitchen table, Studio, Scanner lamp. The data is in
 `app/src/model/sceneData.ts`; pure helpers (Kelvin and warmth, presets, editing operations, sections, `restyleScene`,
-`normalizeRig`) are in `app/src/model/scene.ts`.
+`normalizeRig`) are in `app/src/model/scene.ts`. An unknown preset id falls back to Daylight window.
 
 **GPU.** `computeLight` in `app/src/render/light.ts` turns the project into `LightInfo` (a collapsed single main light
 for the glue, present and glint consumers) and `RigGpu` (contract in `render/contracts.ts`): each light a blackbody of
@@ -466,19 +567,12 @@ scene / frame / image rects, the surround (table, scanner lid, backdrop), stamps
 fields are kept as a mirror (`withCapture`); nothing outside the capture model reads them directly (test
 `app/src/__tests__/legacyFinishReads.test.ts`).
 
-The model has 10 modes. What this build renders is `SHIPPED_FEATURES` in `app/src/render/capture/caps.ts`:
-
-| Mode | Shipped | Not yet |
-|---|---|---|
-| Clean | yes | |
-| Digital camera | Modern camera, 2000s digicam | |
-| Phone camera | yes | |
-| Film | colour, tungsten, black and white, high speed, disposable, instant | toy camera |
-| Scanner | colour scan, photocopy | |
-| VHS tape, CRT screen, 90s computer art, Digital render, Old photo | | all |
-
-A file that asks for something not shipped is drawn with the nearest shipped look (`renderableCapture`), and the
-Render tab says so; nothing is rewritten just by looking.
+What this build renders is `SHIPPED_FEATURES` in `app/src/render/capture/caps.ts`: Clean, Digital camera, Phone,
+Film (colour, tungsten, black and white, high speed, disposable, instant), Scanner (colour, photocopy), VHS, CRT,
+90s computer art, Studio render and Old photo (sepia, cyanotype, tintype). Not shipped: the toy camera and a few
+sub-looks named in that file. VHS, CRT and their like are drawn by the card composite (`render/shaders/screenLook.ts`)
+over a clean optical scene. A file that asks for something not shipped is drawn with the nearest shipped look
+(`renderableCapture`); nothing is rewritten just by looking.
 
 Two chains (`app/src/render/capture/`):
 
@@ -519,6 +613,7 @@ home"; `ui/menus/printCard.ts` sends the pages to the browser, and `printCard(pr
 | `render-paper-bake`, `render-paper2-bake`, `render-wear-bake`, `render-crumple-bake` | Baked paper textures | Warm-up |
 | `render-env-bake`, `render-env-filter` | Room bake and pre-filter | Warm-up, last |
 | `render-capture-marks`, `render-raster`, `render-video`, `render-capture-native` | Marks pass and the native raster chain | "Idle": after the first frame if the current capture needs them, or when the Render tab is first opened |
+| `render-piece-full`, `render-lit`, `render-table-lit`, `render-ink`, `render-peel`, `render-present*-look`, `render-look-export` | The full piece variant, the lit-shade passes, ink, peel marks and the screen looks | See the list at the top of `render/Renderer.ts` |
 | `glue-surface-<type>`, `glue-tape-<kind>`, `glue-copy`, `glue-tent-*` | Glue and tape passes (`glue/gluePass.ts`) | Warm-up (the glue pass's own `warmUp`) |
 
 **Warm-up.** `Renderer.warmUp()` hands every program to the driver at once; they compile in parallel on the driver's
@@ -873,43 +968,25 @@ repo)". Keeping this file current is requirement NFR-052.
 
 ---
 
-## 13. Being built now
+## 13. Written but not wired in
 
-In the working tree at the time of writing, not committed yet:
+Code with tests that the running app does not use. Do not count on it showing in a card.
 
-- **Cut & Glue**, the basic style: pictures printed on plain paper, cut out with scissors and glued flat. It becomes
-  the first style, the default for new cards and the fallback for unknown ids (`DEFAULT_STYLE_ID` and the per-style
-  maker skill `STYLE_SKILL` in `app/src/model/styleIds.ts`). New-card capture defaults get one skill seam
-  (`app/src/model/defaultsSkill.ts`): a bit skill-dependent, never more than a very subtle blur. Until it lands, new
-  cards use the 2.5D Paper Diorama style.
-- **Render view switch**: show the card photographed (the Render tab's lights, room, mood and camera) or "as made"
-  under plain work light (`app/src/engine/workingView.ts`, `ui.renderOn` in the store, `app/src/ui/kit/Switch.tsx`).
-  Session-only, not saved in the card, no undo step; `?render=0|1` for tests. Exports always use the full render.
-- **Realistic cutting** (scissors plan and execution, a shared hand model for the other tools, cut metrics measured
-  against the references): `app/src/cut/scale.ts`, `toolRegion.ts`, `metrics.ts`, `planTypes.ts`.
-- **The explainer**: "Why paper looks real", a small static site (one chapter per topic: blades, tears, burns, folds,
-  grain, ink, light, shadows, peeling...) in `docs/explainer/`.
+| What | Where |
+|---|---|
+| Zoom detail pass (`render-detail`) | `render/shaders/detail.ts`, `render/detailParams.ts` |
+| Sticker laying slip | `sticker/laySlip.ts` |
+| Paper bending geometry | `model/paperBend.ts` |
 
 ---
 
 ## 14. Designed, not built yet
 
-These designs are finished; they live in design notes outside the repository. Their requirements are in
-`docs/REQUIREMENTS.md` with status *Designed* (or *In progress* while a design job is still running) and the wave of
-the build order that owns them.
-
 | Design | What it adds |
 |---|---|
-| contact design (with the skill mixer) | How layers touch: glue soak, wet and dry show-through, draped pieces, the cut scale stored on the layer. The maker skill mixer: a master fader plus seven channels (Cutting, Gluing, Spreading, Pressing, Placing, Tidiness, Materials) |
-| mark design (editing modes and marks) | Three editing modes, Dry fit, Stuck down and For keeps, and the marks a glued piece leaves when it is moved, lifted or torn; marks can be switched on and off afterwards |
-| history design (history panel) | The History panel, undo history in saved files and in the autosave (wiring in the codec of section 8), crash restore "without the last change" |
-| UI design and UI motion design | The physical paper UI and its motion: panels, tools and pieces that behave like paper, deleted pieces landing on the desk |
-| print-adjust design and laser design | Print-aware colour adjustments (what a picture looks like printed on the chosen paper); die cut and laser cutter as separate tools, laser skill being the machine's set-up |
-| glitter and sticker designs | Glitter (lay glue, then pour or blow glitter) and stickers as a way to stick a piece down |
-| workspace design | Workspace scraps: offcuts and mess on the desk around the card, depending on skill |
-
-Also planned: the remaining capture modes (VHS tape, CRT screen, 90s computer art, Digital render, Old photo, the toy
-camera film) and the render-realism waves.
+| maker skill mixer (`docs/SKILL_MODEL.md` E.3) | A master fader plus seven channels in place of the one skill value |
+| ray-traced render mode | The 3D card with traced light (the mode is registered and says it is not there) |
+| toy camera and the other unshipped capture sub-looks | See `render/capture/caps.ts` |
 
 ---
 

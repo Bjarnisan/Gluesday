@@ -15,7 +15,8 @@
  * This file must stay free of imports with side effects or weight (it is loaded in standard mode).
  */
 import type { GLKit } from '../render/glkit';
-import type { RenderInput } from '../render/contracts';
+import type { LightInfo, RenderInput, RenderLayer } from '../render/contracts';
+import type { Scene3D } from '../three/scene3d/types';
 import type { RenderResult, ViewState } from '../render/Renderer';
 
 export type RenderModeId = 'standard' | 'three' | 'raytrace';
@@ -50,6 +51,15 @@ export interface OrbitView {
 export type ExportQuality = 'preview' | 'final';
 
 /** The members of a renderer the Engine uses. render/Renderer.ts satisfies it as it is. */
+/** A way of posing the built scene (the folded card): the 3D paper mode calls it, every other renderer ignores it. */
+export interface ScenePose {
+  /** Changes with every move. */
+  readonly key: string;
+  /** Layers that are not on the open page, for what is painted from them. */
+  readonly layers?: RenderLayer[];
+  apply(scene: Scene3D, input: RenderInput, light: LightInfo): Scene3D;
+}
+
 export interface EngineRenderer {
   readonly ready: boolean;
   /** Prepare without blocking; no frame is asked for before it settles. */
@@ -70,6 +80,10 @@ export interface EngineRenderer {
   primeGlitter(): Promise<void>;
   lookAnimates?(input: RenderInput): boolean;
   readViewRegion?(): { S: number; tileX: number; tileY: number; width: number; height: number; data: Uint8Array } | null;
+  /** render/Renderer.ts pieceFor: draw without a feature while its program compiles, never wait for it on the main thread. */
+  deferFullPiece?: boolean;
+  missedFullPiece?: boolean;
+  pieceWait?(): Promise<void> | null;
   /** Progressive modes: true = draw another frame of the same scene (asked after every present). A mode whose picture arrives
    *  later (backend) returns false and calls host.requestRender() when it does. */
   wantsFrame?(): boolean;

@@ -52,11 +52,11 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | RND | 83 | 64 | 1 | 8 | 14 | 0 | 1 | 3 | 174 | 43 | 131 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
-| DOC | 134 | 65 | 1 | 64 | 2 | 0 | 0 | 1 | 267 | 38 | 229 |
+| DOC | 134 | 66 | 1 | 64 | 2 | 0 | 0 | 1 | 268 | 39 | 229 |
 | UI | 52 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 116 | 33 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **481** | **369** | **14** | **263** | **66** | **2** | **50** | **31** | **1276** | **270** | **1006** |
+| **Total** | **481** | **370** | **14** | **263** | **66** | **2** | **50** | **31** | **1277** | **271** | **1006** |
 
 ### Gaps (Not started)
 
@@ -7671,7 +7671,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 - A soft valley a few mm to each side, the side facing the lamp lighter and the other darker, with a thin broken line of worn fibres; never one even line. The fold is a straight line at every level (wander under 0.3 mm: a wavy one reads as a tear). Daycare folds off centre and askew, presses it unevenly and often leaves a failed second crease with a small buckle; Kindergarten slightly askew with one soft stretch; Master square.
 - Source: `docs/research/PAPER_BENDING.md` 3.2 and 5; the owner's complaint about creases drawn as one even line.
-- Evidence: `app/src/ui/pages/foldLine.ts`. Missing: not seen by the owner; no 3D opening view; no crack on dark printed card.
+- Evidence: `app/src/ui/pages/foldLine.ts`. Missing: not seen by the owner; no crack on dark printed card.
 
 **DOC-254 · Print a folded card** — *Partly met* · user
 
@@ -7714,6 +7714,12 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 - File > Print, Ctrl+P and the minimal version go through the same code; the menu opens Save or send on Print at home.
 - Evidence: `app/src/ui/menus/printCard.ts`, `app/src/quick/output.ts`, `app/tests/ui/export-pages.mjs`.
+
+**DOC-268 · The folded card opens, closes and stands in 3D paper** — *Partly met* · user
+
+- In the 3D paper mode a folded card can be seen Closed, Open and Standing and its outer edge dragged; a page in the strip turns to that page and editing goes on flat; Escape goes back. No other new control.
+- Source: the owner's yes to the card with four pages and the 3D paper.
+- Evidence: `app/src/ui/pages/card3d` and its tests (every kind of layer on every turned page, both folds); drawing and handwriting seen on all four pages of both folds in the app. Missing: light through paper, 30 pictures a second while moving (median 45 ms, about 22 a second, at 99–100 % processor load; not measured on a quiet machine).
 
 ## User interface (UI)
 

@@ -1,6 +1,6 @@
 /**
  * Peel marks (docs/REQUIREMENTS.md DOC-079..139), first slice: WHAT a lifted glued piece leaves behind, as plain data.
- * Pure (model imports only). Nothing here draws; Project.peels is not rendered yet.
+ * Pure (model imports only). Nothing here draws: render/peelBake.ts and peelDraw.ts do.
  *
  * Rules (a first, tunable model; the physics table of DOC-111 is not built):
  *  - Loose / Dry fit pieces (glue 'none') leave nothing (DOC-138).

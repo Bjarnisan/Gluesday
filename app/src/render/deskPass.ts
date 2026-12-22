@@ -94,12 +94,12 @@ export function deskLightFor(li: Pick<LightInfo, 'dir' | 'color' | 'ambient' | '
 
 const SD_TRI = 1 / Math.sqrt(6);
 const SD_UNI = 1 / Math.sqrt(12);
-/** Below this a gain / saturation / amplitude counts as "not there" (the Clean capture of the working view is exactly 1). */
+/** Below this a gain / saturation / amplitude counts as "not there" (the working view is exactly 1). */
 const CAP_EPS = 1e-4;
 
 /**
  * The card's tone curve (toneLut.ts toneEncoded) reduced to the five numbers the desk shader evaluates: S-curve strength s,
- * black lift lo, scale k, shoulder on sh, and the fade a + b * y. Exact for the camera, the scanner levels, a film stock's
+ * black lift lo, scale k, shoulder sh (0 none, 1 from 0.86, 2 the white shoulder from 0.90), and the fade a + b * y. Exact for the camera, the scanner levels, a film stock's
  * print curve (S, black, push contrast, fade), the phone's lifted shadows and the instant print's range. Not carried to the
  * desk: the per-channel parts (cross-process, push's green-cyan blacks, the instant print's tints) and the instant print's
  * shoulder from 0.75; the colour scan's clip is a plain clamp on the desk.
@@ -108,7 +108,7 @@ export function deskToneFit(curve: ToneCurve, p: ToneParams): { tone: [number, n
   const fade: [number, number] = [0.1 * p.fade, 1 - 0.18 * p.fade];
   switch (curve) {
     case 'camera':
-      return { tone: [0.18, 0.012, 0.975, 1], tone2: [0, 1, 0], contrast: 1 };
+      return { tone: [0.18, 0.012, 0.975, 2], tone2: [0, 1, 0], contrast: 1 };
     case 'scanner':
       return { tone: [0, -0.015 / 0.94, 1 / 0.94, 1], tone2: [0, 1, 0], contrast: 1 };
     case 'scanClip':
@@ -118,7 +118,7 @@ export function deskToneFit(curve: ToneCurve, p: ToneParams): { tone: [number, n
     case 'instant':
       return { tone: [0.15, 0.07, 0.84, 0], tone2: [fade[0], fade[1], 0], contrast: 1 };
     case 'phone':
-      return { tone: [p.s, p.black, 1 - p.black, 1], tone2: [0, 1, p.lift], contrast: 1 };
+      return { tone: [p.s, p.black, 1 - p.black, 2], tone2: [0, 1, p.lift], contrast: 1 };
     default:
       return { tone: [0, 0, 1, 0], tone2: [0, 1, 0], contrast: 1 };
   }
