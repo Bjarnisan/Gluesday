@@ -22,7 +22,7 @@ export interface Pose {
   dz: number;
 }
 
-export const TAB_TRAVEL = 80;
+export const TAB_TRAVEL = 60;
 export const SANTA_RISE = 184;
 export const STRING_TRAVEL = 80;
 
