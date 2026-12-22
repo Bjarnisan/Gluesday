@@ -18,7 +18,6 @@
  *    the full build (first look sooner). The last build stays on screen until the next is ready.
  *  - ensure() / Engine.whenIdle() resolve on FULL builds only (export and the harness never see a preview).
  */
-import { dressPiece } from '../papermill/material';
 import type { BuiltLayer, PieceSource, SourceContext } from './types';
 import type { Layer, Project } from '../model/types';
 import { resolveLook } from '../model/look';
@@ -586,7 +585,6 @@ export class LayerBuilder {
       stats,
     );
     if (setGrain !== undefined) for (const p of pieces) p.grainAngle = setGrain;
-    for (let i = 0; i < pieces.length; i++) pieces[i] = dressPiece(pieces[i], preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm); // handmade paper (papermill)
     // handwriting is ink, not cut pieces (build/written.ts)
     if (layer.kind === 'text' && layer.written) {
       const inkPx = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;

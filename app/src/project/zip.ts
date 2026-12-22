@@ -11,6 +11,7 @@
  * 'xmascard' in project.json. They have the same layout and are still listed, opened and
  * imported everywhere; new files are always written as `.gluesday` / format 'gluesday'.
  */
+import { normalizeSheets } from '../papermill/sheets';
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import type { AssetMeta, CraftKind, CraftLayer, ID, Layer, PhotoAdjust, Project, ShapeKind } from '../model/types';
 import { CRAFT_DEFAULTS, CRAFT_KINDS } from '../craftbox/model';
@@ -381,6 +382,10 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
     if (typeof json.finish.handling !== 'number') p.finish.handling = 0; // old file: no handling marks
     if (typeof json.finish.paperTexture !== 'number') p.finish.paperTexture = 1; // old file: calibrated texture
   }
+
+  // sheets of handmade paper (papermill/sheets.ts): never trusted
+  const sheets = normalizeSheets(json.sheets);
+  if (sheets) p.sheets = sheets;
 
   // the quick card's own note: kept as it is; quick/meta.ts reads it and trusts nothing in it
   if (isObj(json.quick) && json.quick.v === 1) p.quick = json.quick as { v: number };

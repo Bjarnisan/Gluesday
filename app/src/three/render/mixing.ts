@@ -6,7 +6,7 @@ import { hexLinear } from '../scene3d';
 export const toSrgb = (v: number): number => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
 
 /** What films are assumed to lie on: the colour of the card (a middle grey for a picture), linear. */
-export const cardLinear = (input: RenderInput): RGB3 => (input.backgroundImage ? [0.21, 0.21, 0.21] : hexLinear(input.project.background.color));
+export const cardLinear = (input: RenderInput): RGB3 => (input.backgroundImage && input.project.background.imageAssetId ? [0.21, 0.21, 0.21] : hexLinear(input.project.background.color));
 
 export const SRGB_MIX = /* glsl */ `
 vec3 gmLin(vec3 v) { v = max(v, vec3(0.0)); return mix(v / 12.92, pow((v + 0.055) / 1.055, vec3(2.4)), step(0.04045, v)); }

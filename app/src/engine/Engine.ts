@@ -8,6 +8,7 @@
  *    shader programs (Renderer.warmUp, non-blocking), `building` = layers waiting for a build.
  *    While warming no frames are rendered (a render would force a blocking compile).
  */
+import { cardSheetImage } from '../papermill/maps';
 import type { GlueLayer, Layer, Project, TapeLayer } from '../model/types';
 import type { BuiltLayer } from '../build/types';
 import { LayerBuilder, isBuiltLayer, isPieceLayer } from '../build/builder';
@@ -586,7 +587,7 @@ export class Engine {
     return Promise.all(projects.map(async (p) => {
       const input = this.renderInput(this.renderOn ? p : workingView(p));
       const id = p.background.imageAssetId;
-      return { ...input, backgroundImage: id ? await getAssetBitmap(id).catch(() => null) : null };
+      return { ...input, backgroundImage: id ? await getAssetBitmap(id).catch(() => null) : cardSheetImage(p) };
     }));
   }
 
@@ -678,7 +679,7 @@ export class Engine {
       layers.push({ layer, built, baseHeightMm: base, elevationMm, layerMatrix: m });
     }
     const bgImage = project.background.imageAssetId && this.bgImage?.id === project.background.imageAssetId ? this.bgImage.bmp : null;
-    return { project, style, layers, backgroundImage: bgImage };
+    return { project, style, layers, backgroundImage: bgImage ?? cardSheetImage(project) };
   }
 
   private footprints(built: BuiltLayer, m: Mat3): Footprint[] {

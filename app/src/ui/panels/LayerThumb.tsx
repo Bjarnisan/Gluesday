@@ -228,7 +228,7 @@ function ThumbImpl(props: { layer: Layer; dpi: number }) {
   return (
     <span className="lp-thumb">
       <PieceThumb layerId={l.id} wide={l.kind === 'text'} aspect={l.transform.aspect} />
-      {l.kind === 'shape' && !engine.builder.latest(l.id) && <ShapeGlyph kind={l.shape} size={26} color={l.fill.kind === 'color' ? l.fill.color : undefined} />}
+      {l.kind === 'shape' && !l.look.paper?.sheetId && !engine.builder.latest(l.id) && <ShapeGlyph kind={l.shape} size={26} color={l.fill.kind === 'color' ? l.fill.color : undefined} />}
     </span>
   );
 }

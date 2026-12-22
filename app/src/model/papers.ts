@@ -122,7 +122,20 @@ export const PAPER_TYPES: PaperType[] = [
   },
 ];
 
+/**
+ * Handmade paper: not one of the papers on the shelf (PAPER_TYPES), a sheet of it only exists once made from scraps.
+ * Heavy, soft rag: fuzzy torn edges with long fibres, lets a little light through.
+ */
+export const HANDMADE_PAPER: PaperType = {
+  id: 'handmade', name: 'Handmade paper', description: 'Made from your own scraps: soft, lumpy, full of little bits.',
+  baseColor: '#efe8d8', coreColor: '#efe8d8', backColor: '#e9e2d1', dyedThrough: true,
+  thicknessMm: 0.4, gloss: 0, roughness: 0.92, fiberScaleMm: 0.8, fiberStrength: 0.55,
+  translucency: 0.08, showThrough: 0, defaultPrint: 'none', inkAbsorption: 0.75,
+  tearFiberMm: 2.4, edgeFuzz: 1.4, tearCoreMm: 1.4, cockle: 0.35, stiffness: 0.7,
+};
+
 export function getPaperType(id: PaperTypeId): PaperType {
+  if (id === 'handmade') return HANDMADE_PAPER;
   return PAPER_TYPES.find((p) => p.id === id) ?? PAPER_TYPES[0];
 }
 
@@ -221,6 +234,7 @@ export const PAPER_SURFACES: Record<PaperTypeId, PaperSurface> = {
   cardboard:      SURF({ formMm: 6, albedo: [0.08, 0.14, 0.45, 0.025], toothAlbedo: 0.22, whiteFormation: 0, bump: [0.09, 0.02, 0.01, 0], fibreTint: [0.97, 0.92, 0.84], fleckTint: [0.45, 0.36, 0.26], sss: SSS(0, 0.15, 0.1, 0.06) }),
   tissue:         SURF({ formMm: 3, albedo: [0.35, 0.15, 0.1, 0], toothAlbedo: 0.1, whiteFormation: 0.02, bump: [0.04, 0.015, 0, 0], crinkle: 0.7, sss: SSS(0.6, 0.05, 0.35, 0) }),
   watercolor:     SURF({ formMm: 6, albedo: [0.15, 0.06, 0.06, 0], toothAlbedo: 0.1, whiteFormation: 0.03, bump: [0.24, 0.005, 0, 0.2], fleckTint: [0.7, 0.68, 0.64], sss: SSS(0.03, 0.15, 0.18, 0.14) }),
+  handmade:       SURF({ formMm: 5, albedo: [0.07, 0.05, 0.1, 0], toothAlbedo: 0.12, whiteFormation: 0.02, bump: [0.16, 0.02, 0.005, 0.08], fleckTint: [0.7, 0.66, 0.6], sss: SSS(0.04, 0.18, 0.2, 0.16) }),
   foil:           SURF({ formMm: 3, albedo: [0, 0, 0, 0], toothAlbedo: 0, whiteFormation: 0, bump: [0.004, 0, 0, 0], crinkle: 0.4, sss: SSS(0, 0, 0, 0) }),
   glitter:        SURF({ formMm: 3, albedo: [0, 0, 0, 0], toothAlbedo: 0, whiteFormation: 0, bump: [0, 0, 0, 0], sss: SSS(0, 0, 0, 0) }),
   vellum:         SURF({ formMm: 8, albedo: [0.08, 0, 0.02, 0], toothAlbedo: 0.02, whiteFormation: 0.04, glossMottle: 0.1, peel: 0.01, bump: [0.02, 0, 0, 0], sss: SSS(0.55, 0.03, 0.15, 0.02) }),
@@ -283,6 +297,7 @@ export const PAPER_IMPERFECTIONS: Record<PaperTypeId, PaperImperf> = {
   cardboard:      IMP(0.1,  0,   0.2, 0.3, 1.0, 0.5, 0.4),
   tissue:         IMP(0,    0,   0.1, 0,   0.6, 0,   0.2),
   watercolor:     IMP(0.2,  0,   0.2, 0.3, 1.0, 0.4, 0.4),
+  handmade:       IMP(0.3,  0,   0.2, 0.3, 1.0, 0.4, 0.4),
   foil:           IMP(0.4,  1.0, 1.0, 1.0, 1.2, 0,   0.3),
   glitter:        IMP(0.2,  0,   0,   0.2, 0.5, 0,   0.3),
   vellum:         IMP(0.3,  0.4, 0.6, 0.4, 1.0, 0.2, 0.5),

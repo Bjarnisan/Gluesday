@@ -2901,6 +2901,12 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Check: `inkBleedScale` and `inkBleedSliderShown` in build/watercolour.ts; `paintOnWatercolour` in build/rasterize.ts scales `amount`; LookSections.tsx PaperSection. project/zip.ts sanitizeLayerOptionals clamps the value to 0..1 and drops non-finite ones.
 - Evidence: Tests build/__tests__/watercolour.test.ts and inkBleedSaveLoad.test.ts: shown only for a picture on watercolour paper, 0 = pixels byte-identical to the input, undefined = 50 %, 100 % = twice the amount; 0, 0.3, 1 and absent survive save and load. The slider was operated headless on 21 Dec (looks17), under its old name. Missing: the owner has not seen it against the painted pictures.
 
+**PAP-63 · New paper from the scraps on the desk, one button** — *Met* (owner: 22 Dec) · user
+
+- Owner: "Yes, but just a button that makes the sheet". One button, "New paper", on the desk beside the brush. The offcuts and thrown-away pieces become one sheet of handmade paper in their mixed colour, with bits of them in it; they are used up, and undo brings them back. Skill sets how even the sheet is; nothing is locked. The sheet can be chosen for pieces and for the card, is saved in the card file (a recipe; the pixels are made again from it) and can be thrown away.
+- Source: U (owner, answered on the questions page, 22 Dec).
+- Check: with no scraps the button says what to do; a sheet in under 2 s; same picture after save and open; 3D paper and Ray traced draw it.
+- Evidence: Built 22 Dec: app/src/papermill (sheets.ts, maps.ts, actions.ts, ui/DeskPaper.tsx), unit tests papermill/__tests__/sheets.test.ts. Headless: click to sheet 250 ms (longest task 229 ms), export after reopening identical pixel for pixel, three and raytrace seen tilted. Missing: a card with a photo background takes no sheet texture; a piece pasted into another card loses its sheet; not compared side by side with a photo of real handmade paper; the owner has not seen it.
 ## Glue, layer contact, glitter and stickers (GLU)
 
 Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 148 requirements (24 met, 47 partly met, 4 in progress, 68 designed, 5 planned).
