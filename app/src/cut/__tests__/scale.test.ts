@@ -7,6 +7,7 @@ import {
   atLevel,
   beyondHumanScale,
   beyondPhysicsScale,
+  bladeLip,
   bladeSharpnessFor,
   grossCandidates,
   grossCount,
@@ -117,6 +118,15 @@ describe('scale', () => {
     }
     expect(bladeSharpnessFor(0)).toBeCloseTo(0.15, 9);
     expect(bladeSharpnessFor(1)).toBe(1);
+    // the lip of a dull knife or punch: most at Daycare, a trace at Weekend crafter, none from Master up
+    expect(bladeLip('knife', 0)).toBeCloseTo(1, 9);
+    expect(bladeLip('knife', 0.5)).toBeGreaterThan(0.1);
+    expect(bladeLip('knife', 0.5)).toBeLessThan(0.3);
+    for (const s of [0.75, 0.875, 1]) for (const t of ['knife', 'punch'] as const) expect(bladeLip(t, s)).toBe(0);
+    for (let s = 0; s < 1; s += 0.05) {
+      expect(bladeLip('knife', s + 0.05)).toBeLessThanOrEqual(bladeLip('knife', s));
+      expect(bladeLip('punch', s)).toBeLessThanOrEqual(bladeLip('knife', s));
+    }
   });
 
   it('paper anisotropy: known papers, 0.5 otherwise', () => {
