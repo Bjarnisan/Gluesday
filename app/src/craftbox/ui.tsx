@@ -8,6 +8,7 @@ import { mm } from '../ui/panels/format';
 import type { CraftKind, CraftLayer, StitchKind } from '../model/types';
 import { CRAFT_DEFAULTS, CRAFT_KINDS, STITCH_KINDS } from './model';
 import { SEAM_THREAD } from './stitches';
+import { gapMm, NEEDLE_DEFAULT, NEEDLES } from './pins';
 import { MECH_NAMES } from '../mech/tag';
 import { MECH_HINTS, MECH_READY, addMoving } from '../mech/menu';
 import './craftbox.css';
@@ -19,9 +20,10 @@ export const CRAFT_HINTS: Record<CraftKind, string> = {
   yarn: 'Drag to lay yarn along your line.',
   pin: 'Click where the split pin goes through the paper.',
   thread: 'Drag to sew a line. Click a piece to sew it on. Or write a word below and click where it goes.',
+  pins: 'Drag to prick a line, click for one hole, or click a piece to prick round it. The picture shines when the candle is lit.',
 };
 
-const SIZE_LABEL: Record<CraftKind, string> = { cotton: 'Width of the tuft', button: 'Button size', eyes: 'Size of each eye', yarn: 'Thickness', pin: 'Size of the head', thread: 'Thread thickness' };
+const SIZE_LABEL: Record<CraftKind, string> = { cotton: 'Width of the tuft', button: 'Button size', eyes: 'Size of each eye', yarn: 'Thickness', pin: 'Size of the head', thread: 'Thread thickness', pins: 'Size of the needle' };
 
 const SWATCHES: Record<CraftKind, string[]> = {
   cotton: ['#f6f5f2', '#f4c9d2', '#c5dcf0', '#f4e3a1', '#c9e3bd'],
@@ -30,6 +32,7 @@ const SWATCHES: Record<CraftKind, string[]> = {
   yarn: ['#b3262c', '#2f6b45', '#d0a63a', '#ece8de', '#2f5f9e', '#8a5a36', '#222226'],
   pin: ['#c99a3c', '#b9bcc0', '#b3262c', '#2f6b45', '#2f5f9e', '#ece8de'],
   thread: ['#b3262c', '#2f6b45', '#d0a63a', '#ece8de', '#2f5f9e', '#8a5a36', '#222226'],
+  pins: [],
 };
 
 function Colour(props: { craft: CraftKind; value: string; onChange: (c: string) => void }) {
@@ -57,6 +60,44 @@ function Word(props: { value: string; onChange: (v: string) => void; placeholder
       <div className="pp-sub">Word to sew</div>
       <TextInput ariaLabel="Word to sew" value={props.value} maxLength={40} placeholder={props.placeholder} onChange={props.onChange} />
     </Setting>
+  );
+}
+
+/** The needle first, then how close the holes are: the two things that make the picture. */
+function PinSettings() {
+  const sizes = useToolPrefs((s) => s.craftSizes);
+  const close = useToolPrefs((s) => s.pinClose);
+  const through = useToolPrefs((s) => s.pinThrough);
+  const word = useToolPrefs((s) => s.pinWord);
+  const set = useToolPrefs((s) => s.set);
+  const size = sizes.pins ?? NEEDLE_DEFAULT;
+  return (
+    <>
+      <Setting level="simple">
+        <div className="pp-sub">Size of the needle</div>
+        <ChoiceChips<string> ariaLabel="Size of the needle" value={String(size)} columns={3} options={NEEDLES.map((n) => ({ ...n, value: String(n.value) }))} onChange={(v) => set({ craftSizes: { ...sizes, pins: Number(v) } })} />
+      </Setting>
+      <Setting level="simple">
+        <Slider label="How close together" fx="size" value={close} min={0} max={1} step={0.05} ends={['Apart', 'Close']} format={(v) => `${gapMm(v, size).toFixed(1)} mm apart`} onChange={(v) => set({ pinClose: v })} />
+      </Setting>
+      <Setting level="simple">
+        <div className="pp-sub">Round a clicked piece</div>
+        <ChoiceChips<'around' | 'through'>
+          ariaLabel="Round a clicked piece"
+          value={through ? 'through' : 'around'}
+          columns={2}
+          options={[
+            { value: 'around', label: 'Outside it', hint: 'A ring of holes a little outside the edge.' },
+            { value: 'through', label: 'Through it', hint: 'Just inside the edge, through the piece and the card.' },
+          ]}
+          onChange={(v) => set({ pinThrough: v === 'through' })}
+        />
+      </Setting>
+      <Setting level="simple">
+        <div className="pp-sub">Word to prick</div>
+        <TextInput ariaLabel="Word to prick" value={word} maxLength={40} placeholder="empty: drag to prick" onChange={(v) => set({ pinWord: v })} />
+      </Setting>
+    </>
   );
 }
 
@@ -108,7 +149,9 @@ export function CraftFlyout() {
           ))}
         </div>
       </Setting>
-      {craft === 'thread' ? (
+      {craft === 'pins' ? (
+        <PinSettings />
+      ) : craft === 'thread' ? (
         <>
           <Stitch value={stitch} onChange={(v) => set({ craftStitch: v })} />
           <Word value={word} placeholder="empty: drag to sew" onChange={(v) => set({ craftWord: v })} />
@@ -132,7 +175,9 @@ export function CraftProps(props: { layer: CraftLayer }) {
   const edit = (recipe: (l: CraftLayer) => void, label: string) => editLayers([layer.id], (l) => recipe(l as CraftLayer), label, `craft-${label}`);
   return (
     <Panel tone="note" seed="pp-craft" title={d.name}>
-      {layer.craft === 'thread' ? (
+      {layer.craft === 'pins' ? (
+        <p className="tb-hint">{(layer.holes?.length ?? 0) / 3} holes. A hole in paper stays where it was made; light the candle to see the picture.</p>
+      ) : layer.craft === 'thread' ? (
         <>
           <Stitch value={layer.stitch ?? 'back'} onChange={(v) => edit((l) => void (l.stitch = v), 'Stitch')} />
           {layer.word !== undefined && <Word value={layer.word} placeholder="a word" onChange={(v) => v.trim() && edit((l) => {

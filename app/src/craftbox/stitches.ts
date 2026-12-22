@@ -120,7 +120,7 @@ export function wordLines(text: string, cap: number): P[][] {
 /* ---------------------------------------------------------------- holes along a line */
 
 /** Corners sharper than 40 degrees get a hole of their own. */
-function splitAtCorners(path: P[]): P[][] {
+export function splitAtCorners(path: P[]): P[][] {
   const out: P[][] = [];
   let cur: P[] = [path[0]];
   for (let i = 1; i < path.length; i++) {

@@ -36,3 +36,28 @@ export function paintHole(cv: Canvas, x: number, y: number, r: number, to: [numb
       }
     }
 }
+
+/**
+ * A hole of the needle tool (px of the canvas's own space, not mm): a small dark point in a ring of pushed-up paper.
+ * Cheap on purpose: a picture has thousands.
+ */
+export function paintPin(cv: Canvas, x: number, y: number, r: number, seed: number): void {
+  const ax = x - cv.x0, ay = y - cv.y0;
+  const rim = r * 2.2;
+  const lift = (r / cv.ppm) * 0.75;
+  for (let j = Math.max(0, Math.floor(ay - rim - 1)); j <= Math.min(cv.h - 1, ay + rim + 1); j++)
+    for (let i = Math.max(0, Math.floor(ax - rim - 1)); i <= Math.min(cv.w - 1, ax + rim + 1); i++) {
+      const dx = i + 0.5 - ax, dy = j + 0.5 - ay;
+      const d = Math.hypot(dx, dy);
+      const q = d / (r * (1 + 0.14 * noise(Math.atan2(dy, dx) * 2.5 + seed, seed * 3, 17)));
+      const k = j * cv.w + i;
+      // the pushed-up fibres: highest close to the hole, running out into the sheet
+      const lip = Math.exp(-(((q - 1.25) / 0.52) ** 2));
+      if (lip > 0.04) cv.put(k, 0.3 * lip, [0.95, 0.94, 0.9], lift * lip, { gloss: 0, rough: 0.9, op: 0.1 });
+      const cover = clamp((0.95 - q) * r + 0.5);
+      if (cover > 0) {
+        cv.put(k, cover * 0.78, [0.2, 0.17, 0.14], lift * 0.5, { gloss: 0, rough: 1, occ: 0.6, op: 0 });
+        if (cover > 0.5) cv.top[k] = lift * 0.15;
+      }
+    }
+}
