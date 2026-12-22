@@ -31,7 +31,7 @@ vi.mock('../../../engine/Engine', () => ({ effectiveElevationMm: () => 0.15, eng
 vi.mock('../../../build/builder', () => ({ isPieceLayer: (l: { kind: string }) => l.kind === 'image' || l.kind === 'text' || l.kind === 'shape' }));
 vi.mock('../../ai/actions', () => ({ openCuttingMat: () => {}, openGenerate: () => {} }));
 // the middle of the picked box comes from the canvas geometry: a fixed one here
-vi.mock('../groupBox', () => ({ pickedBoxCentre: () => [500, 400] }));
+vi.mock('../groupBox', () => ({ atPickedCentre: (act: (c: number[]) => void) => act([500, 400]) }));
 // zustand renders the store's INITIAL state on the server (getServerSnapshot): read the current state instead
 vi.mock('../../../state/store', async (importOriginal) => {
   const m = await importOriginal<typeof import('../../../state/store')>();

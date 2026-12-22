@@ -30,6 +30,15 @@ describe('film script', () => {
     expect(s.state(new Set(['a', 'photo']), new Set(), new Set()).layers.map((l) => l.id)).toEqual(['a', 'photo']);
     expect(kinds(filmScript(history, { mistakes: true, leftOut: new Set(['photo']) }))).toEqual(['add a', 'add b', 'move b']);
   });
+  it('leaves out a piece hidden through its group, on the card or deleted', () => {
+    const groups = { v: 1, list: [{ id: 'g', name: 'G', visible: false, locked: false }], parent: { x: 'g', y: 'g' } };
+    const x = layer('x'), y = layer('y');
+    // y was deleted while its group was hidden; x is still on the card, its own eye open
+    const s = filmScript([card([]), card([a, x, y], { groups }), card([a, x], { groups })], { mistakes: true });
+    expect(s.items.map((i) => i.key)).toEqual(['a']);
+    expect(s.startWith).toEqual([]);
+    expect(s.state(new Set(['a', 'x']), new Set(), new Set()).layers.map((l) => l.id)).toEqual(['a']);
+  });
   it('puts a piece that is left out on the card from the start', () => {
     const s = filmScript(history, { leftOut: new Set(['a']) });
     expect(s.startWith).toEqual(['a']);

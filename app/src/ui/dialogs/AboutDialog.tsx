@@ -19,7 +19,7 @@ const STEPS: { icon: IconName; title: string; text: string }[] = [
   { icon: 'glue', title: 'Move it, then stick it down', text: 'Drag pieces where you want them. “Fix in place” on the right sticks a piece down: move it after that and it leaves a mark. Tape and glue smears are for looks, they do not hold a piece by themselves.' },
   { icon: 'light', title: 'Change the light', text: 'The Render tab on the right has the lamps, the room and the camera. Try a preset first.' },
   { icon: 'magic', title: 'Need more bits?', text: 'AI → Make a picture with AI… makes stars, ornaments or anything else on this computer, ready to print and cut.' },
-  { icon: 'export', title: 'Save, send or print', text: 'Ctrl+S keeps the card so you can change it later. Ctrl+E makes a picture file to send. Ctrl+P prints the card at its real size.' },
+  { icon: 'export', title: 'Save, send or print', text: 'Ctrl+S keeps the card so you can change it later. Ctrl+E makes a picture, a PDF or a film to send. Ctrl+P prints the card at its real size.' },
 ];
 
 const KEYS: [string, string][] = [
@@ -28,7 +28,7 @@ const KEYS: [string, string][] = [
   ['Ctrl+S', 'Save'],
   ['Ctrl+Shift+S', 'Save as'],
   ['Ctrl+I', 'Import photos'],
-  ['Ctrl+E', 'Export image'],
+  ['Ctrl+E', 'Save or send'],
   ['Ctrl+P', 'Print the card'],
   ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
   ['Ctrl+0 / Ctrl+1', 'Fit card / actual pixels'],

@@ -1,5 +1,5 @@
 /**
- * Little cut-paper pictures of the 9 rooms (environments), 64x40, static SVG (memoised).
+ * Little cut-paper pictures of the 10 rooms (environments), 64x40, static SVG (memoised).
  * Colours from ENVIRONMENTS[].swatch (wall, light, highlight) plus a few fixed paper colours.
  */
 import { memo } from 'react';
@@ -23,6 +23,18 @@ function Tree(props: { x: number; y: number; bulbs: string[] }) {
 function Room(props: { id: EnvironmentId }) {
   const [wall, mid, hi] = environmentMeta(props.id).swatch;
   switch (props.id) {
+    case 'warm-evening':
+      return (
+        <>
+          <rect width={64} height={40} fill={wall} />
+          <rect x={6} y={5} width={18} height={18} fill="#2b3a5c" />
+          <rect x={14.5} y={5} width={1} height={18} fill={wall} />
+          <rect x={0} y={30} width={64} height={10} fill="#5a3a24" />
+          <circle cx={46} cy={13} r={10} fill={hi} opacity={0.35} />
+          <path d="M41 17h10l-2.5-7h-5z" fill={mid} />
+          <rect x={45.4} y={17} width={1.2} height={13} fill="#3a2a1c" />
+        </>
+      );
     case 'christmas-evening':
       return (
         <>

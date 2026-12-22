@@ -187,13 +187,16 @@ function pageScript(history: readonly Project[], o: ScriptOptions): Script {
   const inFinal = new Set(final.layers.map((l) => l.id));
 
   // when each piece first and last existed, and what it was then
-  const born = new Map<ID, { at: number; gone: number; first: Layer; last: Layer; under: ID[] }>();
+  // (`shown`: whether it could be seen the last time it was there, by its own eye and by its group's)
+  const born = new Map<ID, { at: number; gone: number; first: Layer; last: Layer; shown: boolean; under: ID[] }>();
   same.forEach((p, i) => {
+    const index = groupIndex(p);
     p.layers.forEach((l, z) => {
       const b = born.get(l.id);
       const under = p.layers.slice(0, z).map((x) => x.id);
-      if (!b) born.set(l.id, { at: i, gone: i + 1, first: l, last: l, under });
-      else Object.assign(b, { gone: i + 1, last: l, under });
+      const shown = index.visible(l);
+      if (!b) born.set(l.id, { at: i, gone: i + 1, first: l, last: l, shown, under });
+      else Object.assign(b, { gone: i + 1, last: l, shown, under });
     });
   });
 
@@ -201,7 +204,7 @@ function pageScript(history: readonly Project[], o: ScriptOptions): Script {
   const byStep = new Map<number, FilmItem>();
   for (const [id, b] of born) {
     const mistake = !inFinal.has(id);
-    if (mistake ? !o.mistakes || !b.last.visible : !finals.has(id)) continue;
+    if (mistake ? !o.mistakes || !b.shown : !finals.has(id)) continue;
     const layer = mistake ? b.last : finals.get(id)!;
     const name = layer.name || NAMES[layer.kind];
     // several pieces that arrived in one step (a paste, a duplicate) arrive together

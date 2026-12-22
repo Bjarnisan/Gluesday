@@ -83,6 +83,16 @@ export interface CutResult {
   creases: { a: Vec2; b: Vec2; strength: number }[];
   /** Folded-over flaps showing the back side of the paper (already mirrored into place). */
   flaps: Ring[];
+  /**
+   * Torn pieces: where the printed front skin ends, one ring per ring of `rings` (same order), inside the outline. The pale
+   * core of the sheet shows between the two lines (cut/tornLine.ts).
+   */
+  front?: Ring[];
+  /**
+   * Torn pieces: where the BACK skin is the missing one (the print runs to the outline, the sheet is thinner between the two
+   * lines). Discs that cover those stretches of the strip, flat: x, y, radius, x, y, radius ... (px).
+   */
+  thin?: number[];
   /** Optional per-tool data for the rasterizer (e.g. burn char width noise seed). */
   meta?: Record<string, number>;
 }
@@ -105,8 +115,11 @@ export interface BuiltPiece {
   /**
    * Float32 RGBA per pixel:
    *  R = signed distance to the cut edge in px (+ inside paper, - outside), clamped to +/- pad
-   *  G = flap mask 0..1 (back side of the paper is showing: dog-ears / folded flaps)
-   *  B = crease / slit darkness 0..1 (fold lines, overcut slits)
+   *  G = flap mask 0..1 (back side of the paper is showing: dog-ears / folded flaps). A torn piece (which has no flaps) stores
+   *      its second line here instead, always below 0: the signed distance (px, + inside) to the end of the printed front
+   *      skin, clamped to [-7, 23], minus 24 (rasterize.ts TORN_LINE_BIAS). Every other reader clamps G to 0..1: no flap.
+   *  B = crease / slit darkness 0..1 (fold lines, overcut slits). Down to -1 at the edge of a torn piece where the back skin is the
+   *      missing one (CutResult.thin); every other reader clamps B to 0..1
    *  A = lift 0..1 (how far this part of the paper is lifted off the surface: unglued corners, curl)
    */
   fields: Float32Array;
