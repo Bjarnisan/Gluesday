@@ -78,7 +78,7 @@ export class DecalPainter {
     const lightKey = [...light.dir, light.intensity, light.ambient, light.softness].map((v) => v.toFixed(3)).join();
     for (const s of scene.sheets) {
       const d = s.material.decal;
-      if (!d) continue;
+      if (!d || d.what === 'flat') continue;
       const rl = src.input.layers.find((l) => l.layer.id === s.layerId);
       const piece = d.what === 'layer' ? null : rl?.built?.pieces.find((p) => s.id === `${s.layerId}/${p.key}#${d.what}`);
       if (!rl || (d.what !== 'layer' && !piece)) continue;

@@ -45,8 +45,12 @@ export type SheetKind = 'card' | 'paper' | 'flap' | 'tape' | 'film';
  * A renderer without them shows faceColor with `opacity`, or skips kind 'film'.
  */
 export interface Decal {
-  /** 'layer': a tape, glue or glitter layer; 'under' / 'over': the glue under a piece's edge, and tape or beads on top of it. */
-  what: 'layer' | 'under' | 'over';
+  /**
+   * 'layer': a tape, glue or glitter layer; 'under' / 'over': the glue under a piece's edge, and tape or beads on top of it.
+   * 'flat': what has no shape of its own here (clear stickers, and any kind of layer this scene does not know yet), as a flat picture
+   * made by the standard renderer (render/flat.ts): no kind of layer may vanish in 3D.
+   */
+  what: 'layer' | 'under' | 'over' | 'flat';
   /** What the uv 0..1 covers, canvas mm (y down): x0, y0, x1, y1. */
   rect: [number, number, number, number];
   opacity: number;
@@ -106,6 +110,26 @@ export interface Sheet3D {
   piece: BuiltPiece | null;
 }
 
+/**
+ * Handwriting and drawing: ink on a sheet. It has no mesh of its own: draw the FRONT of the sheet once more with this picture on it, so
+ * it bends with the paper. Writing that lies across several sheets is listed once for each; the topmost one is seen.
+ */
+export interface Ink3D {
+  id: string;
+  layerId: string;
+  /** Sheet3D.id of what it is on. */
+  sheet: string;
+  /** Draw it after this many sheets (as Solid3D.above). */
+  above: number;
+  /** piece.albedo = the ink and piece.ink = its relief and how it mixes (render/inkPass.ts, build/marks/media.ts). piece.version keys uploads. */
+  piece: BuiltPiece;
+  /** World x, y -> uv of the picture (0..1, top left first): u = m0 x + m2 y + m4, v = m1 x + m3 y + m5. Outside 0..1 there is no ink. */
+  toUv: [number, number, number, number, number, number];
+  opacity: number;
+  /** Mean colour of the sheet (linear). The app mixes ink with the paper in sRGB, a 3D renderer in linear light: render/mixing.ts. */
+  under: RGB3;
+}
+
 /** Glue and foam: closed solids without paper structure. */
 export interface Solid3D {
   id: string;
@@ -154,6 +178,7 @@ export interface Scene3D {
   /** The card first, then bottom to top. */
   sheets: Sheet3D[];
   solids: Solid3D[];
+  inks: Ink3D[];
   lights: AreaLight3D[];
   /**
    * Ambient light (same output units as the lights) as the app's folded SH9, IN CANVAS AXES (y down), 9 x rgb:
@@ -165,4 +190,6 @@ export interface Scene3D {
   rig: RigGpu;
   /** The app's own camera: straight above the card centre, looking down. The straight-down EDITING view is orthographic. */
   camera: { position: [number, number, number]; target: [number, number, number] };
+  /** false: the sheets do not all lie in one flat stack; light through thin paper is then left out. Absent = flat. */
+  flatGlow?: boolean;
 }

@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { createGluePass } from '../../glue/gluePass';
 import type { EngineRenderer, ExportQuality, PixelImage, RenderModeHost, RenderProgress } from '../../engine/renderModes';
-import type { LightInfo, RenderInput } from '../../render/contracts';
+import type { LightInfo, RenderInput, RenderLayer } from '../../render/contracts';
 import type { CaptureSettings } from '../../model/types';
 import { mat3Mul, mat3Translate } from '../../render/glkit';
 import { getPaperType } from '../../model/papers';
@@ -22,6 +22,7 @@ import { SceneBuilder, hexLinear, type Scene3D } from '../scene3d';
 import { SampledLights, sample2, type Bounds2 } from './lighting';
 import { SheetSet } from './sheets';
 import { DecalPainter } from './decals';
+import { FlatPainter } from './flat';
 import { Table } from './table';
 
 /** Passes of a settled viewport picture, of a kept export, of a small preview and of a viewport native-raster picture. */
@@ -106,6 +107,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   private sheets = new SheetSet(this.lights.u);
   private table = new Table(this.lights.u);
   private decals: DecalPainter;
+  private flats: FlatPainter;
   private noise3: THREE.ExternalTexture | null = null;
   private world = new THREE.Scene();
   private ortho = new THREE.OrthographicCamera();
@@ -121,7 +123,13 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   private tilted: Frame | null = null;
   private sums: Sum[] = [];
   private clock = 0;
-  private scene: { key: unknown[]; scene: Scene3D; epoch: number } | null = null;
+  private scene: { key: unknown[]; built: Scene3D; pose?: string; scene: Scene3D; epoch: number } | null = null;
+  /**
+   * Moves the finished sheets (a card that stands open). `apply` leaves `scene` alone and returns a NEW one, whose version holds `key` and
+   * whose moved meshes have a new meshVersion. When only `key` changes nothing is built again. `layers`: what the films and flat pictures
+   * of sheets it adds are painted from, when their layers are not in the picture's own input.
+   */
+  pose?: { key: string; layers?: RenderLayer[]; apply(scene: Scene3D, input: RenderInput, light: LightInfo): Scene3D };
   /** Passes wanted now, and whether they may be spread over frames. */
   private want: { passes: number; spread: boolean } = { passes: PASSES.view, spread: true };
   private pending: { n: number; of: number } | null = null;
@@ -142,6 +150,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.world.add(this.sheets.group);
     this.world.add(this.table.mesh);
     this.decals = new DecalPainter(this.kit, this.glue);
+    this.flats = new FlatPainter(this.kit, (input, reg) => this.standardScene(input, reg), (f) => this.disposeFrame(f));
     const mat = new THREE.ShaderMaterial({
       uniforms: { t: { value: null }, a: { value: 1 } },
       vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
@@ -203,18 +212,39 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     };
   }
 
+  /** The standard renderer's own picture of a scene, for what has no shape in 3D (flat.ts). Leaves the state of the 3D picture alone. */
+  private standardScene(input: RenderInput, reg: Region): Frame {
+    const { ambient, envFrame, clip, cardScissor, stats } = this;
+    const kept = { ...stats };
+    const f = this.makeFrame(reg.w, reg.h);
+    try {
+      super.drawScene(input, reg, f);
+    } finally {
+      Object.assign(this, { ambient, envFrame, clip, cardScissor });
+      Object.assign(stats, kept);
+    }
+    return f;
+  }
+
+  protected override sceneKey(input: RenderInput, scale: number): unknown[] {
+    return [...super.sceneKey(input, scale), this.pose?.key];
+  }
+
   /** The scene, its painted films as sharp as `pxPerMm` asks for, and the light on it. */
   private sceneFor(input: RenderInput, light: LightInfo, camera: [number, number, number], pxPerMm: number): Scene3D {
     const t0 = performance.now();
     const old = this.scene;
-    const key = this.sceneKey(input, 0);
+    const { pose } = this;
+    const key = super.sceneKey(input, 0);
     const same = !!old && old.key.length === key.length && key.every((v, i) => v === old.key[i]);
-    const scene = same ? old.scene : this.builder.build(input, { light });
+    const built = same ? old.built : this.builder.build(input, { light });
+    const scene = same && old.pose === pose?.key ? old.scene : pose ? pose.apply(built, input, light) : built;
+    const drawn = pose?.layers?.length ? { ...input, layers: [...input.layers, ...pose.layers] } : input;
     const env = light.rig!.envOn > 0.5 && this.envFrame ? { tex: this.envFrame.tex, floor: this.envFrame.floor, m: light.rig!.envM } : undefined;
     const films = this.decals.sync(
       scene,
       {
-        input, light, camera, noise: this.noise, fibreK: this.fibreStrength(input.project), env,
+        input: drawn, light, camera, noise: this.noise, fibreK: this.fibreStrength(input.project), env,
         gpu: (rl, piece) => {
           const t = this.cache.get(piece, Math.min(320, Math.ceil((12 * input.project.canvas.dpi) / 25.4)));
           return { albedo: t.albedo, fields: t.fields, glue: t.glue, matrix: mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y)), width: piece.width, height: piece.height };
@@ -222,9 +252,10 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       },
       pxPerMm,
     );
+    this.flats.sync(scene, drawn, pxPerMm, films);
     this.three.resetState();
     const changed = this.sheets.sync(scene, films);
-    this.scene = { key, scene, epoch: (old?.epoch ?? 0) + (changed ? 1 : 0) };
+    this.scene = { key, built, pose: pose?.key, scene, epoch: (old?.epoch ?? 0) + (changed ? 1 : 0) };
     this.info3.sceneMs = performance.now() - t0;
     // room and bounce
     const u = this.lights.u;
@@ -517,7 +548,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
 
   // ------------------------------------------------------------------ memory
   private bytes3(): number {
-    let n = this.lights.bytes + this.sheets.bytes + this.decals.bytes;
+    let n = this.lights.bytes + this.sheets.bytes + this.decals.bytes + this.flats.bytes;
     for (const s of this.sums) n += s.w * s.h * (16 + 8 + 4);
     if (this.one) n += this.one.width * this.one.height * 12;
     return n;
@@ -528,6 +559,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.three.setRenderTarget(null);
     this.sheets.dispose();
     this.decals.dispose();
+    this.flats.dispose();
     this.table.dispose();
     this.lights.dispose();
     this.freeTilted();
