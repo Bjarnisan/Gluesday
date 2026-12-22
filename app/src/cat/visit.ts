@@ -6,6 +6,7 @@
  */
 import { engine } from '../engine/Engine';
 import { useStore } from '../state/store';
+import { groupIndex } from '../model/groups';
 import { styleDefaultOf } from '../model/pieceDefaults';
 import { layoutOf } from '../render/capture/caps';
 import { CAT_TEXT, setCat, useCat } from './choice';
@@ -64,8 +65,9 @@ function keepOut(): Rect[] {
   const on = (x0: number, y0: number, x1: number, y1: number): Rect => ({ x0: x0 * zoom + panX - 6, y0: y0 * zoom + panY - 6, x1: x1 * zoom + panX + 8, y1: y1 * zoom + panY + 10 });
   const f = layoutOf(p).frameRect;
   const out = [on(Math.min(0, f[0]), Math.min(0, f[1]), Math.max(p.canvas.widthPx, f[2]), Math.max(p.canvas.heightPx, f[3]))];
+  const groups = groupIndex(p);
   for (const l of p.layers) {
-    const b = l.visible ? engine.layerBounds(l.id) : null;
+    const b = groups.visible(l) ? engine.layerBounds(l.id) : null;
     // (pieces that stick out over the edge of the card, or lie beside it)
     if (b && (b.x0 < 0 || b.y0 < 0 || b.x1 > p.canvas.widthPx || b.y1 > p.canvas.heightPx)) out.push(on(b.x0, b.y0, b.x1, b.y1));
   }
