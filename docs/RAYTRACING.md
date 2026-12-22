@@ -189,7 +189,9 @@ light over an eye is left out.
   relief is still painted for the card's light, and glue ridges throw no shadow.
 - Poured glitter keeps its painted colours, and each flake also gets a mirror of its own direction (`flakeSkin` in `films.ts`), so glints
   move with the tilt. The mirrors are not the very flakes that were painted. The glints of clear stickers are still painted.
-- Cotton wool has no real light inside it. Its walls away from the lamp are lit as if they faced up, and its loose fibres shade half as much.
+- Cotton wool has no real light inside it in the live picture. Its walls away from the lamp are lit as if they faced up, and its loose
+  fibres shade half as much. In a photo it is a cloud (`matter/wool.ts`): light goes in, is turned from fibre to fibre and comes out
+  elsewhere, its outside is thin haze, and loose fibres curl on it. How deep a point lies is looked up in a map of its heights.
 - On a folded corner the print on its hidden side does not tint the light that comes through.
 - The thin ghost of the back print, and paler paper at grazing angles.
 - The halftone cell size is one value for all pieces.

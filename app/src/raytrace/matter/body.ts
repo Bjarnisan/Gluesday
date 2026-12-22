@@ -10,6 +10,7 @@
  * scattered there, not lost.
  */
 import { CLEAR_OUT, CLEAR_WGSL } from './clear';
+import { WOOL_FIBRE, WOOL_WGSL } from './wool';
 import { MAT_HEIGHT, MAT_MM, MAT_SLOPE } from './fibres';
 import { GLITTER_WGSL } from './glitter';
 import { MATTER_FLOATS } from './table';
@@ -219,7 +220,7 @@ fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f3
   if (abs(e.ng.z) > 0.5) { e.n = normalize(e.n - vec3f(f1.slope * sign(e.ng.z), 0.0)); }
   return e;
 }
-${GLITTER_WGSL}${CLEAR_WGSL}${CLEAR_OUT}`;
+${GLITTER_WGSL}${WOOL_WGSL}${CLEAR_WGSL}${CLEAR_OUT}`;
 
 /** In the noise filter: two colours on one sheet are an edge too (light scatters from one into the other, and would be smeared on). */
 export const COLOUR_EDGE = /* wgsl */ `    if (k != i) { w *= exp(-5.0 * max(0.0, length(log(alb(i)) - log(alb(k))) - 0.3)); }
@@ -254,7 +255,9 @@ export const BODY_STEP = /* wgsl */ `
       // (tape that stands off the paper: air in between)
       if (over.on == 1u && over.film && dot(over.p - p, over.ng) > over.deep + 0.1) { over.on = 2u; }
       // (the noise filter goes by the top of a clear body, whatever each ray does there: else it takes the two for noise)
-      if (b == 0u && skinHit != 0u) { sN += vec4f(skinN - ns, 0.0); } else if (b == 0u && over.on != 0u && over.ior > 1.0) { sN += vec4f(over.n - ns, 0.0); }
+      if (b == 0u && skinHit != 0u) { sN += vec4f(select(skinN, vec3f(0.0, 0.0, 1.0), skinHit == 4u) - ns, 0.0); } else if (b == 0u && over.on != 0u && over.ior > 1.0) { sN += vec4f(over.n - ns, 0.0); }
+/*?wool*/      if (b == 0u && skinHit == 0u && abs(m.thickness - ${WOOL_FIBRE}) < 1e-5) { sN += vec4f(vec3f(0.0, 0.0, 1.0) - ns, 0.0); }   // (fibres thinner than a pixel: one soft ground to the noise filter)
+      if (skinHit == 4u) { p = woolP; ng = woolNg; up = p + ng * 1e-3; down = p; }/*!*/
       if (skinHit != 0u) {
         s.n = skinN; s.nd = skinN; s.ng = ng; s.k = 0.0; s.pT = 0.0; s.T = vec3f(0.0); s.wc = 0.0;
         if (skinHit == 2u) { s.R = vec3f(0.0); s.m = 1.0; s.F0 = vec3f(1.0); s.a = skinA; s.pS = 1.0; s.w = sharpness(skinA); }
