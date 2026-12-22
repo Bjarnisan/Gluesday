@@ -3,12 +3,13 @@ import { cardChange } from '../../fx/change';
 import { normalizeProject, referencedAssetIds } from '../../project/zip';
 import { useStore } from '../../state/store';
 import { showPage, sendSelection, fold, makeSingle } from '../../ui/pages/pageOps';
-import { createProject, createShapeLayer } from '../factory';
+import { createProject, createShapeLayer, createTextLayer } from '../factory';
+import { installStyleFollow, whenLetteringSettled } from '../../project/styleFollow';
 import { applyProjectStyle } from '../../project/styleSwitch';
 import { getStyle } from '../styles';
 import { fibreShade, foldShape, valleyShade } from '../../ui/pages/foldLine';
 import { allLayers, flattenCard, foldCard, openPage, pageContent, pageProject, switchPage } from '../pages';
-import type { Project } from '../types';
+import type { Project, TextLayer } from '../types';
 
 const star = (p: Project, name: string) => Object.assign(createShapeLayer(p, 'star'), { name });
 
@@ -83,6 +84,26 @@ describe('the fold of the open spread', () => {
     expect(off(0.75)).toBeLessThan(0.6);
     expect(askew(0.75)).toBeLessThan(1.2);
     expect(Math.abs(at(1).at(70))).toBe(0);
+  });
+
+  it('is a straight line at every level: a wavy one reads as a tear', () => {
+    for (const skill of [0, 0.25, 0.5, 0.75, 1]) {
+      const shape = at(skill);
+      const slope = (shape.at(80) - shape.at(-80)) / 160;
+      const rest = Array.from({ length: 161 }, (_, i) => shape.at(i - 80) - slope * (i - 80));
+      expect(Math.max(...rest) - Math.min(...rest)).toBeLessThan(0.6);
+    }
+  });
+
+  it('clumsy hands press unevenly and sometimes leave a failed second crease', () => {
+    const softest = (skill: number) => Math.max(...Array.from({ length: 181 }, (_, i) => at(skill).soft(i - 90)));
+    expect(softest(0)).toBeGreaterThan(2.5);
+    expect(softest(0.25)).toBeGreaterThan(1.8);
+    expect(softest(0.75)).toBe(1);
+    const tries = Array.from({ length: 20 }, (_, i) => foldShape({ ...card(), id: `p_${i}`, pieceDefaults: { skill: 0 } }).second);
+    expect(tries.filter(Boolean).length).toBeGreaterThan(8);
+    for (const two of tries) if (two) expect(Math.abs(Math.atan(two.slope))).toBeLessThan(0.11);
+    expect(at(0.25).second).toBeNull();
   });
 
   it('is a soft valley: the side facing the lamp lighter, the other darker, fading out within a few mm', () => {
@@ -190,6 +211,23 @@ describe('pages in the store', () => {
     expect(pageContent(st().project, 'back').layers).toHaveLength(1);
     st().undo();
     expect(st().project.opening).toEqual(before.opening);
+  });
+
+  it('lettering on a parked page follows a style switch, and one undo takes it back', async () => {
+    installStyleFollow();
+    fold('side');
+    showPage('inside-left');
+    const text = createTextLayer(st().project, 'GOD JUL');
+    st().addLayer(text);
+    showPage('front');
+    const old = getStyle(st().project.styleId);
+    applyProjectStyle('zine');
+    await whenLetteringSettled();
+    const now = pageContent(st().project, 'inside-left').layers[0] as TextLayer;
+    expect(getStyle('zine').fontId).not.toBe(old.fontId);
+    expect(now.fontId).toBe(getStyle('zine').fontId);
+    st().undo();
+    expect((pageContent(st().project, 'inside-left').layers[0] as TextLayer).fontId).toBe(old.fontId);
   });
 
   it('a single card again: the front stays', async () => {
