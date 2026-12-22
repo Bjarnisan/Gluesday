@@ -61,6 +61,25 @@ export const LIGHT_KINDS: Record<LightKind, LightKindDef> = {
   fairy:   { id: 'fairy',   name: 'Tree lights', icon: 'fairy-lights', kelvin: 2300, softness: 0.95, distanceMm: 1300,   elevationDeg: 25, fillIntensity: 0.25, jitterK: 180, jitterI: 0.04, canShadow: false, highlight: 'dot',  glowK: 14 },
   fire:    { id: 'fire',    name: 'Fireplace',   icon: 'flame',        kelvin: 1900, softness: 0.6,  distanceMm: 2200,   elevationDeg: 20, fillIntensity: 0.5,  jitterK: 150, jitterI: 0.04, canShadow: true,  highlight: 'rect', glowK: 6 },
 };
+/**
+ * Physical half-size (mm) of a light at softness 0 and 1, in equal ratios between (scene.ts lightSourceTan). It sets the shadow
+ * penumbra and the highlight together (RND-061). Lamp: a bare bulb to a big shade; window: a small pane to a wide window; candle:
+ * the flame; fairy: one bulb. Estimates of ordinary objects, not measurements.
+ */
+export const LIGHT_SOURCE_MM: Readonly<Record<Exclude<LightKind, 'sun'>, readonly [number, number]>> = {
+  lamp: [40, 400],
+  softbox: [100, 400],
+  window: [120, 450],
+  candle: [4, 14],
+  fairy: [3, 3],
+  fire: [100, 400],
+};
+/** The sun has an angle, not a size: the clear disc (0.27 degrees half-angle) to thin cloud. */
+export const SUN_TAN: readonly [number, number] = [0.0047, 0.12];
+/** No shadow is sharper than a source of 2.3 degrees unless the source really is tiny (RND-061; Rademacher et al. 2001). */
+export const MIN_SOURCE_TAN = 0.02;
+/** Largest card-wide luminance range at unevenness 1, by the kind of the main light (owner, U071: candle 50, lamp and fire 25, window 15 %). */
+export const FALLOFF_CAP: Readonly<Record<LightKind, number>> = { lamp: 0.25, fire: 0.25, fairy: 0.25, candle: 0.5, window: 0.15, softbox: 0.15, sun: 0.15 };
 /** LIGHT_KINDS keys in order (index = kind index for the renderer). */
 export const LIGHT_KIND_ORDER = Object.keys(LIGHT_KINDS) as LightKind[];
 
@@ -144,46 +163,46 @@ const F = (id: string, kind: LightKind, kelvin: number, az: number, el: number, 
 /**
  * Every preset uses autoWhiteBalance true, whiteBalanceK 6500, exposureEv 0, envRotationDeg null,
  * fairyLights 1, seed 0 (PRESET_RIG_CONSTANTS).
- * Physical flat-white unevenness on a 5x7 card is +-2.6..5.7 %; after the cap the readout is <= +-6 % x unevenness.
+ * Light falls off with the inverse square of the distance; the range over the card is capped by FALLOFF_CAP x unevenness.
  * Lead decisions: the photographer is on in photo presets except Studio; fairy lights are multicolour
  * only in "Christmas evening". Presets change lights, room and mood; `camera`/`surface` are kept
  * as data for the Camera section but applying a preset does not change camera or table.
  */
 export const SCENE_PRESET_DATA: ScenePresetData[] = [
   { id: 'christmas-evening', name: 'Christmas evening', description: 'Table lamp and tree lights on a winter evening.',
-    main: { kind: 'lamp', kelvin: 2800, azimuthDeg: 135, elevationDeg: 42, distanceMm: 2800, intensity: 1.0, softness: 0.5 },
-    fills: [F('f_tree', 'fairy', 2300, 20, 25, 1300, 0.25, 0.95), F('f_win', 'window', 8000, 250, 30, 3000, 0.12, 1.0, true)],
-    ambient: 0.32, environmentId: 'christmas-evening', reflection: 1, unevenness: 0.6, grade: 0.5, photographer: true, fairyPalette: 'multi',
+    main: { kind: 'lamp', kelvin: 2800, azimuthDeg: 135, elevationDeg: 42, distanceMm: 1400, intensity: 1.0, softness: 0.5 },
+    fills: [F('f_tree', 'fairy', 2300, 20, 25, 1300, 0.25, 0.95), F('f_win', 'window', 5000, 250, 30, 3000, 0.12, 1.0, true)],
+    ambient: 0.32, environmentId: 'christmas-evening', reflection: 1, unevenness: 0.8, grade: 0.5, photographer: true, fairyPalette: 'multi',
     camera: { mode: 'photo', vignette: 0.3, grain: 0.14 }, surface: 'wood' },
   { id: 'cosy-fireside', name: 'Cosy fireside', description: 'Fire glow low from the side, a candle nearby.',
-    main: { kind: 'fire', kelvin: 1900, azimuthDeg: 160, elevationDeg: 24, distanceMm: 2200, intensity: 1.05, softness: 0.6 },
+    main: { kind: 'fire', kelvin: 1900, azimuthDeg: 160, elevationDeg: 24, distanceMm: 1700, intensity: 1.05, softness: 0.6 },
     fills: [F('f_candle', 'candle', 1850, 30, 35, 1100, 0.2, 0.35)],
-    ambient: 0.26, environmentId: 'fireside', reflection: 1, unevenness: 0.8, grade: 0.6, photographer: true, fairyPalette: 'warm',
+    ambient: 0.26, environmentId: 'fireside', reflection: 1, unevenness: 0.9, grade: 0.6, photographer: true, fairyPalette: 'warm',
     camera: { mode: 'photo', vignette: 0.45, grain: 0.2 }, surface: 'wood' },
   { id: 'candlelight', name: 'Candlelight', description: 'Two candles at night: two soft shadows.',
     main: { kind: 'candle', kelvin: 1900, azimuthDeg: 150, elevationDeg: 28, distanceMm: 700, intensity: 1.0, softness: 0.35 },
     fills: [F('f_candle2', 'candle', 1850, 60, 30, 800, 0.45, 0.35, true)],
-    ambient: 0.2, environmentId: 'candles', reflection: 1, unevenness: 0.8, grade: 0.7, photographer: true, fairyPalette: 'warm',
+    ambient: 0.2, environmentId: 'candles', reflection: 1, unevenness: 1, grade: 0.7, photographer: true, fairyPalette: 'warm',
     camera: { mode: 'photo', vignette: 0.4, grain: 0.18 }, surface: 'wood' },
   { id: 'daylight-window', name: 'Daylight window', description: 'Soft daylight from a big window, white walls.',
-    main: { kind: 'window', kelvin: 6000, azimuthDeg: 165, elevationDeg: 35, distanceMm: 3000, intensity: 1.0, softness: 0.85 },
+    main: { kind: 'window', kelvin: 6000, azimuthDeg: 165, elevationDeg: 35, distanceMm: 1800, intensity: 1.0, softness: 0.85 },
     fills: [F('f_bounce', 'window', 5200, 340, 30, 2500, 0.2, 1.0)],
-    ambient: 0.45, environmentId: 'daylight-window', reflection: 1, unevenness: 0.45, grade: 0.1, photographer: true, fairyPalette: 'warm',
+    ambient: 0.45, environmentId: 'daylight-window', reflection: 1, unevenness: 0.7, grade: 0.1, photographer: true, fairyPalette: 'warm',
     camera: { mode: 'photo', vignette: 0.15, grain: 0.08 }, surface: 'linen' },
   { id: 'snowy-day', name: 'Snowy day', description: 'Cold snow light, a warm lamp opposite.',
-    main: { kind: 'window', kelvin: 7500, azimuthDeg: 120, elevationDeg: 30, distanceMm: 3200, intensity: 1.0, softness: 0.9 },
+    main: { kind: 'window', kelvin: 7500, azimuthDeg: 120, elevationDeg: 30, distanceMm: 2000, intensity: 1.0, softness: 0.9 },
     fills: [F('f_lamp', 'lamp', 2700, 330, 45, 2000, 0.2, 0.6)],
-    ambient: 0.5, environmentId: 'snowy-daylight', reflection: 1, unevenness: 0.45, grade: -0.15, photographer: true, fairyPalette: 'warm',
+    ambient: 0.5, environmentId: 'snowy-daylight', reflection: 1, unevenness: 0.7, grade: -0.15, photographer: true, fairyPalette: 'warm',
     camera: { mode: 'photo', vignette: 0.12, grain: 0.08 }, surface: 'linen' },
   { id: 'kitchen-table', name: 'Kitchen table', description: 'Ceiling lamp and a morning window.',
-    main: { kind: 'lamp', kelvin: 3300, azimuthDeg: 100, elevationDeg: 68, distanceMm: 2200, intensity: 0.9, softness: 0.6 },
+    main: { kind: 'lamp', kelvin: 3300, azimuthDeg: 100, elevationDeg: 68, distanceMm: 1400, intensity: 0.9, softness: 0.6 },
     fills: [F('f_win', 'window', 6500, 200, 30, 3000, 0.35, 0.9, true)],
-    ambient: 0.42, environmentId: 'kitchen-morning', reflection: 1, unevenness: 0.5, grade: 0.15, photographer: true, fairyPalette: 'warm',
+    ambient: 0.42, environmentId: 'kitchen-morning', reflection: 1, unevenness: 0.6, grade: 0.15, photographer: true, fairyPalette: 'warm',
     camera: { mode: 'photo', vignette: 0.2, grain: 0.12 }, surface: 'wood' },
   { id: 'studio', name: 'Studio', description: 'Two softboxes on a grey backdrop.',
-    main: { kind: 'softbox', kelvin: 5000, azimuthDeg: 125, elevationDeg: 50, distanceMm: 2600, intensity: 1.0, softness: 0.8 },
+    main: { kind: 'softbox', kelvin: 5000, azimuthDeg: 125, elevationDeg: 50, distanceMm: 1800, intensity: 1.0, softness: 0.8 },
     fills: [F('f_fill', 'softbox', 5000, 315, 40, 2600, 0.35, 0.9)],
-    ambient: 0.4, environmentId: 'studio', reflection: 0.9, unevenness: 0.35, grade: 0, photographer: false, fairyPalette: 'warm',
+    ambient: 0.4, environmentId: 'studio', reflection: 0.9, unevenness: 0.6, grade: 0, photographer: false, fairyPalette: 'warm',
     camera: { mode: 'photo', vignette: 0.08, grain: 0.05 }, surface: 'none' },
   { id: 'scanner', name: 'Scanner lamp', description: 'Even lamp bar and dark lid: foil goes dark.',
     main: { kind: 'lamp', kelvin: 6600, azimuthDeg: 90, elevationDeg: 58, distanceMm: FAR_MM, intensity: 1.0, softness: 0.4 },
@@ -209,7 +228,7 @@ export const PRESET_RIG_CONSTANTS = {
  */
 export const STYLE_SCENES: Record<string, { preset: ScenePresetId; az: number; el: number; int: number; soft: number; amb: number; grade: number; unevenness?: number }> = {
   // Cut & Glue (the default style): natural, even daylight
-  cutglue:      { preset: 'daylight-window',   az: 120, el: 55, int: 1,    soft: 0.8,  amb: 0.5,  grade: 0, unevenness: 0.3 },
+  cutglue:      { preset: 'daylight-window',   az: 120, el: 55, int: 1,    soft: 0.8,  amb: 0.5,  grade: 0, unevenness: 0.5 },
   diorama:     { preset: 'christmas-evening', az: 125, el: 45, int: 1,    soft: 0.5,  amb: 0.35, grade: 0.5 },
   cartoon:      { preset: 'studio',            az: 115, el: 68, int: 0.95, soft: 0.75, amb: 0.55, grade: 0, unevenness: 0.2 },
   kindergarten: { preset: 'kitchen-table',     az: 110, el: 55, int: 1,    soft: 0.6,  amb: 0.45, grade: 0 },
