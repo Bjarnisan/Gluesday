@@ -116,7 +116,7 @@ const trace = (g: Ctx, rings: readonly Pt[][], dx = 0, dy = 0): void => {
 };
 
 /** A plain wooden table top. */
-function table(): HTMLCanvasElement {
+export function table(): HTMLCanvasElement {
   const [c, g] = canvasOf(W * RES, H * RES);
   g.scale(RES, RES);
   const rnd = seeded(7);

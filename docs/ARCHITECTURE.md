@@ -495,6 +495,12 @@ layer). A worker that fails to start, crashes or cannot read a message makes its
   history; `film.ts` photographs the states; `sink.ts`, `mp4.ts`, `webm.ts` write the video; `ui/SendFilm.tsx`.
   **Keep:** the film shows nothing that is no longer on the card's way to the finished one (see the head of `plan.ts`).
   **Guard:** `film/__tests__/film.test.ts`, `app/tests/ui/export-film.mjs`.
+- **Singing pet** (`puppet/`, "Your pet sings" in Save or send): a film made from the card, which is not changed. The
+  choices are `project.puppet` (versioned, undoable, saved). `ui/PuppetFilm.tsx` is loaded only when chosen; `face.ts`
+  guesses eyes and mouth (no model, often wrong, the person drags the points); `barks.ts` and `pitch.ts` find barks in a
+  sound file or microphone recording and tune them; `sound.ts` is the computer-made voices; `film.ts` draws the film and
+  writes it through `film/sink.ts`. Recordings that come with the program go in `recordings.ts` with their licence and
+  credit (`ui/SoundCredits.tsx` shows them in About); there are none yet. **Guard:** `puppet/__tests__/`.
 - **Quick card** (`quick/`, design `docs/MINIMAL_VERSION.md`): occasion, skill, words and photo give a finished card.
   `composeCard.ts` is a pure function (same input, same project to the last seed); `QuickApp.tsx` the screens;
   `entry.ts` which of the two apps opens (`?demo` and `?dialog` links open the full one). **Guard:**

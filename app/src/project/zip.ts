@@ -26,6 +26,7 @@ import { DEFAULT_STYLE_ID } from '../model/styleIds';
 import { normalizePieceDefaults } from '../model/pieceDefaults';
 import { normalizePeels } from '../model/peelMarks';
 import { normalizeDesk } from '../desk/log';
+import { normalizePuppet } from '../puppet/model';
 import { normalizeDryFitMoves, recordedMoves, setRecordedMoves } from '../state/moveRecorder';
 import { DAMAGED_GROUPS_WARNING, groupsDamaged, normalizeGroups } from '../model/groupsHeal';
 import { newId } from '../util/random';
@@ -89,6 +90,7 @@ const MIME_EXT: Record<string, string> = {
   'image/svg+xml': 'svg',
   'application/json': 'json',
   'text/plain': 'txt',
+  'audio/wav': 'wav',
   [GLITTER_MIME]: 'glitter',
 };
 
@@ -482,6 +484,8 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
     for (const [id, v] of Object.entries(json.popup.stand)) if (typeof v === 'boolean') stand[id] = v;
     if (Object.keys(stand).length) p.popup = { v: 1, stand };
   }
+  const puppet = normalizePuppet(json.puppet, p.assets);
+  if (puppet) p.puppet = puppet;
   const desk = normalizeDesk(json.desk, new Set(allLayers(p).map((l) => l.id)));
   if (desk) p.desk = desk;
   // dry-fit moves kept with the card (DOC-089): never trusted; none valid leaves the key off
@@ -604,6 +608,7 @@ export function referencedAssetIds(p: Project): Set<ID> {
     else if (l.kind === 'glitter' && l.depositId) ids.add(l.depositId);
   }
   if (p.background.imageAssetId) ids.add(p.background.imageAssetId);
+  if (p.puppet?.mine) ids.add(p.puppet.mine.assetId); // the pet's barks, for the singing film
   for (const page of Object.values(p.opening?.parked ?? {})) if (page.face.imageAssetId) ids.add(page.face.imageAssetId);
   for (const r of p.referenceAssetIds) ids.add(r);
   return ids;

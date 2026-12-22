@@ -2,7 +2,7 @@
  * Export: "What is it for?" first, then one short page for that choice. The settings behind it (format, size, table,
  * camera look) start right and sit one chip away. What each choice means: export/choices.ts. OWNER: UI theme agent.
  */
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
 import { engine } from '../../engine/Engine';
 import { canTilt, CHOICES, FORMAT_NAME, PHOTO_PAPERS, PHOTO_TRIM_MM, POST_SHAPES, defaultOptions, describePlan, exportRecap, formatsFor, isPrint, planExport, type ExportChoice, type ExportFormat, type ExportOptions, type Make, type Pages, type PhotoPaper, type PostShape } from '../../export/choices';
@@ -15,6 +15,9 @@ import { Button, ChoiceChips, Dialog, DialogCloseButton, Field, Slider, Spinner,
 import { LevelScope } from '../level/LevelScope';
 import { Setting } from '../level/Setting';
 import './dialogs.css';
+
+// loaded when first asked for: the program starts no slower for it
+const PuppetFilm = lazy(() => import('../../puppet/ui/PuppetFilm').then((m) => ({ default: m.PuppetFilm })));
 
 const FORMAT_HINT: Record<ExportFormat, string> = {
   png: 'Keeps every paper fibre, large file',
@@ -36,7 +39,7 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
   const [choice, setChoice] = useState<ExportChoice | null>(first);
   const [last, setLast] = useState<ExportChoice>(first ?? 'send');
   const [changed, setChanged] = useState<Partial<ExportOptions>>({});
-  const [what, setWhat] = useState<'picture' | 'film'>('picture');
+  const [what, setWhat] = useState<'picture' | 'film' | 'sings'>('picture');
   const [stage, setStage] = useState<string | null>(null);
   const [result, setResult] = useState<{ url: string; file: string; size: number } | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -157,7 +160,7 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
   const share = choice && !isPrint(choice) && canShare();
   const title = CHOICES.find((c) => c.id === choice)?.title;
   // the making-of film has its own button and its own save link: the picture's settings give way to it
-  const film = choice === 'send' && what === 'film';
+  const film = choice === 'send' && what !== 'picture';
   // at home the card goes to the printer; a file is the other way
   const home = choice === 'home';
   const whole = !!plan?.zip;
@@ -218,7 +221,7 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
                     />
                   )}
                 </div>
-                <p className="pk-dlg-hint pk-exp-what">{film ? 'The film ends on your card. It is made on this computer and stays here until you send it.' : describePlan(project, plan)}</p>
+                <p className="pk-dlg-hint pk-exp-what">{film ? 'The film is made on this computer and stays here until you send it.' : describePlan(project, plan)}</p>
               </div>
             </div>
             <div className="pk-export-form">
@@ -226,12 +229,18 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
               {choice === 'send' && (
                 <Setting level="simple">
                   <div className="pk-field-label pk-np-label">What to send</div>
-                  <ChoiceChips<'picture' | 'film'> ariaLabel="What to send" value={what} onChange={setWhat} columns={2} options={[{ value: 'picture', label: 'A picture' }, { value: 'film', label: 'A film of making it', hint: 'A short stop-motion film of your card being made' }]} />
+                  <ChoiceChips<'picture' | 'film' | 'sings'> ariaLabel="What to send" value={what} onChange={setWhat} columns={3} options={[{ value: 'picture', label: 'A picture' }, { value: 'film', label: 'A film of making it', hint: 'A short stop-motion film of your card being made' }, { value: 'sings', label: 'Your pet sings', hint: 'The pet in a picture on your card barks or meows a song' }]} />
                 </Setting>
               )}
               {film ? (
                 <Setting level="simple">
-                  <SendFilm />
+                  {what === 'sings' ? (
+                    <Suspense fallback={<Spinner label="Fetching the scissors…" />}>
+                      <PuppetFilm />
+                    </Suspense>
+                  ) : (
+                    <SendFilm />
+                  )}
                 </Setting>
               ) : (
               <>
