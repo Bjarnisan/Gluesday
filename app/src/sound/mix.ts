@@ -1,10 +1,11 @@
 /** Sounds with a time and a place, mixed to stereo and brought to one loudness. Pure. */
 import { clamp, fade, SR } from './dsp';
 import { integrated } from './loudness';
-import { synth, type SoundKind, type SoundParams } from './synth';
+import { inTurn, type Blades } from './scissors';
+import { snipLead, synth, type SoundKind, type SoundParams } from './synth';
 
 export interface SoundEvent {
-  /** Seconds from the start. */
+  /** Seconds from the start: where it begins; a snip, where the blades meet. */
   t: number;
   kind: SoundKind;
   /** -1 left .. 1 right: where on the card it happens. */
@@ -53,9 +54,14 @@ export function master(track: Stereo): Stereo {
   return track;
 }
 
-export function mix(events: readonly SoundEvent[], seconds: number): Stereo {
+export function mix(events: readonly SoundEvent[], seconds: number, blades?: Blades): Stereo {
   const track = silence(seconds);
-  for (const e of events) place(track, synth(e.kind, e.p), e.t, e.pan, e.gain ?? 1);
+  const next = inTurn(events[0]?.p.seed ?? 0);
+  for (const e of [...events].sort((a, b) => a.t - b.t)) {
+    const snip = e.kind === 'snip';
+    const p = snip && blades ? { ...e.p, blade: next(snipLead(e.p) >= 0.2 ? blades.long : blades.short) } : e.p;
+    place(track, synth(e.kind, p), snip ? e.t - snipLead(p) : e.t, e.pan, e.gain ?? 1);
+  }
   return master(track);
 }
 
