@@ -12,9 +12,11 @@ export interface Eye {
   r: number;
 }
 
-/** L = lightness, S = 1 on the subject; blur(field, mm) blurs in place and returns the field; q = cells per mm;
- * sure = how clear a face has to be. */
-export function findEyes(L: Float32Array, S: Float32Array, w: number, h: number, q: number, rMin: number, rMax: number, blur: (a: Float32Array, mm: number) => Float32Array, sure = 0.12): [Eye, Eye] | null {
+/** How clear a face has to be; below it lie beards, leaves and eggs. */
+const CLEAR = 0.135;
+
+/** L = lightness, S = 1 on the subject; blur(field, mm) blurs in place and returns the field; q = cells per mm. */
+export function findEyes(L: Float32Array, S: Float32Array, w: number, h: number, q: number, rMin: number, rMax: number, blur: (a: Float32Array, mm: number) => Float32Array): [Eye, Eye] | null {
   interface Spot extends Eye {
     c: number;
     l: number;
@@ -78,7 +80,7 @@ export function findEyes(L: Float32Array, S: Float32Array, w: number, h: number,
     if (on < 0.72 * all || n < 60) return 0;
     return (spq - (sp * sq) / n) / (Math.sqrt(Math.max(0, spp - (sp * sp) / n) * Math.max(0, sqq - (sq * sq) / n)) + 1e-6);
   };
-  let best: [Spot, Spot] | null = null, bestScore = sure;
+  let best: [Spot, Spot] | null = null, bestScore = CLEAR;
   const pairs: { a: Spot; b: Spot; score: number; mx: number; my: number; D: number }[] = [];
   for (let i = 0; i < kept.length; i++) {
     for (let j = i + 1; j < kept.length; j++) {
@@ -97,7 +99,7 @@ export function findEyes(L: Float32Array, S: Float32Array, w: number, h: number,
       for (const k of kept) if (k !== a && k !== b && k.c > 0.6 * Math.min(a.c, b.c) && Math.hypot(k.x - mx + uy * 0.3 * D, k.y - my - ux * 0.3 * D) < 1.1 * D) more++;
       if (more < 3) continue;
       const score = (Math.min(a.c, b.c) * Math.sqrt(size) * cor * (1 - 0.6 * Math.abs(uy)));
-      if (score > sure) pairs.push({ a, b, score, mx, my, D });
+      if (score > CLEAR) pairs.push({ a, b, score, mx, my, D });
       if (score > bestScore) {
         bestScore = score;
         best = [a, b];
@@ -108,7 +110,7 @@ export function findEyes(L: Float32Array, S: Float32Array, w: number, h: number,
   // the corners of a mouth can be as clear as the eyes: of two such pairs in one face the upper one is the eyes
   const low = pairs.find((p) => p.a === best![0] && p.b === best![1])!;
   let up = low;
-  for (const p of pairs) if (p.score > 0.8 * bestScore && Math.abs(p.mx - low.mx) < 0.35 * low.D && low.my - p.my > 0.4 * low.D && low.my - p.my < 1.6 * low.D && p.score > (up === low ? 0 : up.score)) up = p;
+  for (const p of pairs) if (p.score > 0.65 * bestScore && Math.abs(p.mx - low.mx) < 0.35 * low.D && low.my - p.my > 0.65 * p.D && low.my - p.my < 1.6 * low.D && p.score > (up === low ? 0 : up.score)) up = p;
   best = [up.a, up.b];
   // brow, lid and iris can run together into one large spot: then the eye is the clear dark spot inside it, small against the
   // distance to the other one

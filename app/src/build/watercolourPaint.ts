@@ -16,7 +16,7 @@
  * flawless at God-like.
  */
 import type { InkBleed } from '../model/papers';
-import { findEyes } from './watercolourEyes';
+import { findEyes, type Eye } from './watercolourEyes';
 import { backrun, boxMean, clamp01, dryRim, lattice, smooth, valueNoise } from './watercolourNoise';
 
 export interface PaintJob {
@@ -966,10 +966,26 @@ export function paintPicture(job: PaintJob): void {
   }
 
   // ---- eyes: two dark spots, the light in them kept clear of every layer ----
-  // sizes go by the picture and not by millimetres, so resizing it never moves them; without a subject a face has to
-  // be clearer
-  const side = Math.sqrt(bw * bh) / q;
-  const eyes = skill > 0.12 ? findEyes(L, S, gw, gh, q, 0.0046 * side, 0.042 * side, (a, v) => g.blur(a, v), open || !whole ? 0.12 : 0.15) : null;
+  const eyes = skill > 0.12 && bw > 8 && bh > 8 ? eyesOf() : null;
+  /** They are looked for on a grid of the picture alone, always equally fine: neither its size on the card nor the margin of the tile moves them. */
+  function eyesOf(): Eye[] | null {
+    const px0 = Math.round((bx0 * w) / gw), py0 = Math.round((by0 * h) / gh), pw = Math.max(1, Math.round((bw * w) / gw)), ph = Math.max(1, Math.round((bh * h) / gh));
+    const k = Math.min(1, Math.sqrt(180000 / (pw * ph))), ew = Math.max(8, Math.round(pw * k)), eh = Math.max(8, Math.round(ph * k));
+    const e = new Grid(ew, eh, 1), el = e.make(), es = e.make();
+    for (let j = 0; j < eh; j++) {
+      const y0 = py0 + Math.floor((j * ph) / eh), y1 = Math.max(y0 + 1, py0 + Math.floor(((j + 1) * ph) / eh)), gy = Math.min(gh - 1, by0 + Math.floor(((j + 0.5) * bh) / eh));
+      for (let i = 0; i < ew; i++) {
+        const x0 = px0 + Math.floor((i * pw) / ew), x1 = Math.max(x0 + 1, px0 + Math.floor(((i + 1) * pw) / ew)), c = gy * gw + Math.min(gw - 1, bx0 + Math.floor(((i + 0.5) * bw) / ew));
+        let s = 0, m = 0;
+        for (let y = y0; y < Math.min(h, y1); y++) for (let x = x0; x < Math.min(w, x1); x++, m++) s += 0.3 * data[(y * w + x) * 4] + 0.59 * data[(y * w + x) * 4 + 1] + 0.11 * data[(y * w + x) * 4 + 2];
+        el[j * ew + i] = M[c] > 0.9 && m > 0 ? s / (255 * m) : L[c];
+        es[j * ew + i] = S[c];
+      }
+    }
+    const side = Math.sqrt(ew * eh);
+    const found = findEyes(el, es, ew, eh, 1, 0.0046 * side, 0.042 * side, (a, v) => e.blur(a, v));
+    return found && found.map((o) => ({ x: bx0 + ((o.x + 0.5) * bw) / ew - 0.5, y: by0 + ((o.y + 0.5) * bh) / eh - 0.5, r: (o.r * bw) / ew }));
+  }
   const glints: { x: number; y: number; r: number }[] = [], pupils: { x: number; y: number; r: number }[] = [];
   if (eyes) {
     const f = new Float32Array(n * 4), t = g.make(), fine = g.blur(L.slice(), 0.12 * U);
@@ -1155,7 +1171,8 @@ export function paintPicture(job: PaintJob): void {
       data[o + 1] = ag > 0 ? pg * Math.exp(-ag) : pg;
       data[o + 2] = ab > 0 ? pb * Math.exp(-ab) : pb;
     }
-  }  closeGaps(data, w, h, pxPerMm, paperRgb, glints);
+  }
+  closeGaps(data, w, h, pxPerMm, paperRgb, glints);
 }
 
 /**

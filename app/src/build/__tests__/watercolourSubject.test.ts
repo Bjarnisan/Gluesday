@@ -60,10 +60,59 @@ describe('eyes', () => {
     expect(Math.hypot(e[0].x - 70, e[0].y - 90)).toBeLessThan(3);
     expect(Math.hypot(e[1].x - 130, e[1].y - 92)).toBeLessThan(3);
   });
+  it('are the upper pair when the corners of the mouth are as clear', () => {
+    const e = findEyes(picture([[70, 90, 8], [130, 92, 8], [100, 118, 8], [72, 142, 8, 0.05], [128, 142, 8, 0.05]]), all, w, h, q, 0.6, 5, blur)!;
+    expect(e[0].y).toBeLessThan(100);
+    expect(e[1].y).toBeLessThan(100);
+  });
   it('two dark spots alone are no face, nor is a plain picture', () => {
     expect(findEyes(picture([[70, 90, 8], [130, 92, 8]]), all, w, h, q, 0.6, 5, blur)).toBeNull();
     expect(findEyes(picture([]), all, w, h, q, 0.6, 5, blur)).toBeNull();
   });
+});
+
+describe('light parts and gaps', () => {
+  const w = 480, h = 480, ppm = 8;
+  /** Light skin with a bright spot in the middle, between two darker colours that meet along wavy lines. */
+  const paint = (skill: number) => {
+    const d = new Uint8ClampedArray(w * h * 4), all = new Uint8Array(w * h).fill(255);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const r = Math.hypot(x - 240, y - 240), wave = x + 14 * Math.sin(y / 17);
+      d.set(r < 40 ? [252, 248, 244, 255] : r < 130 ? [238, 200, 180, 255] : wave < 160 ? [60, 90, 140, 255] : wave < 320 ? [150, 80, 50, 255] : [70, 110, 60, 255], (y * w + x) * 4);
+    }
+    applyWatercolourPrint(d, w, h, 0, 0, ppm, 5, PAPER, P, { skill, subject: { width: w, height: h, data: all } });
+    return d;
+  };
+  it('skin gets a breath of colour from Weekend crafter up, the brightest spot stays paper', () => {
+    const chroma = (d: Uint8ClampedArray, r0: number, r1: number) => {
+      let s = 0, n = 0;
+      for (let i = 0; i < w * h; i++) {
+        const r = Math.hypot((i % w) - 240, Math.floor(i / w) - 240);
+        if (r < r0 || r >= r1) continue;
+        s += d[i * 4] - d[i * 4 + 2];
+        n++;
+      }
+      return s / n - (PAPER[0] - PAPER[2]);
+    };
+    const d = paint(0.5);
+    expect(chroma(d, 70, 110)).toBeGreaterThan(6);
+    expect(chroma(d, 0, 15)).toBeLessThan(4);
+  }, 30000);
+  it('leaves no row of white dots where two colours meet', () => {
+    const d = paint(0.5), bare = Uint8Array.from({ length: w * h }, (_, i) => (d[i * 4] > PAPER[0] * 0.955 && d[i * 4 + 1] > PAPER[1] * 0.955 && d[i * 4 + 2] > PAPER[2] * 0.955 ? 1 : 0));
+    let dots = 0;
+    for (let s = 0; s < w * h; s++) {
+      if (!bare[s]) continue;
+      const st = [s];
+      bare[s] = 0;
+      for (let k = 0; k < st.length; k++) for (const e of [st[k] - 1, st[k] + 1, st[k] - w, st[k] + w]) if (bare[e]) {
+        bare[e] = 0;
+        st.push(e);
+      }
+      if (st.length < 5) dots++; // under 0.3 mm
+    }
+    expect(dots).toBeLessThan(3);
+  }, 30000);
 });
 
 describe('a plain colour as a wash', () => {
