@@ -167,7 +167,7 @@ export const FONTS: CutoutFont[] = [
     name: 'Burnt Serif',
     description: 'Heavy old-style serif printed on parchment tiles with burned edges (backing "None": each letter cut out with a margin and burned).',
     kind: 'printed',
-    sample: 'Noel',
+    sample: 'Hello',
     defaults: { backing: 'chip', cutTool: 'burned', paper: 'parchment', jitter: 0.2 },
     look: { cut: { tool: 'burned', fillHoles: true }, paper: { type: 'parchment', printMode: 'auto' } },
     palette: ['#6e1414', '#1e3a28', '#24170f'],
