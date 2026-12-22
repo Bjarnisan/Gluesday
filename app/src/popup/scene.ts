@@ -6,7 +6,6 @@ import { fixings } from '../mech/tag';
 import { getPaperType } from '../model/papers';
 import type { LightInfo, RenderInput } from '../render/contracts';
 import { SceneBuilder, type Scene3D, type Sheet3D, type Solid3D } from '../three/scene3d';
-import { cardBow } from '../three/scene3d/build';
 import { place, slab, type Frame } from './mesh';
 import { point, stripKey, STRUT_TAB, TAB, type Solution, type V3 } from './solver';
 import type { Unit } from './units';
@@ -44,7 +43,7 @@ export function popupScenes(): (input: RenderInput, light: LightInfo, plan: Scen
   const build = (key: string, builder: SceneBuilder, input: RenderInput, light: LightInfo, keep: (layerId: string) => boolean): Scene3D => {
     const hit = made.get(key);
     if (hit && hit.input === input) return hit.scene;
-    const scene = builder.build({ ...input, layers: input.layers.filter((l) => keep(l.layer.id)) }, { light });
+    const scene = builder.build({ ...input, layers: input.layers.filter((l) => keep(l.layer.id)) }, { light, flat: true });
     made.set(key, { input, scene });
     return scene;
   };
@@ -56,8 +55,7 @@ export function popupScenes(): (input: RenderInput, light: LightInfo, plan: Scen
     const W = project.canvas.widthPx / ppm, H = project.canvas.heightPx / ppm;
     const paper = getPaperType(project.background.paper.type);
     const t = project.background.paper.thicknessMm ?? paper.thicknessMm;
-    const bow = cardBow(project.id, W, H, paper.stiffness);
-    const flatZ = (x: number, y: number, z: number) => z - t - bow(x, y);
+    const flatZ = (z: number) => z - t;
 
     const u2: V3 = [0, -Math.cos(theta), Math.sin(theta)];
     const n2: V3 = [0, -Math.sin(theta), -Math.cos(theta)];
@@ -77,7 +75,7 @@ export function popupScenes(): (input: RenderInput, light: LightInfo, plan: Scen
     // (pins, eyes and string of a jumping jack stand with it)
     const pins = fixings(project.layers, standing);
     const rest = build(`wall ${[...standing].join()} / ${[...plan.moved.keys()].join()}`, wallBuilder, input, light, (id) => !standing.has(id) && !pins.has(id) && !plan.moved.has(id));
-    const onWall = (x: number, y: number, z: number): V3 => [x, y + H, flatZ(x, y, z)];
+    const onWall = (x: number, y: number, z: number): V3 => [x, y + H, flatZ(z)];
     const moved = (q: Sheet3D, f: Frame, how: (x: number, y: number, z: number) => V3, id = q.id, turn?: (x: number, y: number, z: number) => V3): Sheet3D => ({
       ...q, id, mesh: place(q.mesh, f, how, turn), meshVersion: `${version}|${id}`,
     });
@@ -86,7 +84,7 @@ export function popupScenes(): (input: RenderInput, light: LightInfo, plan: Scen
     const solids: Solid3D[] = rest.solids.map((q) => ({ ...q, mesh: { ...q.mesh, ...placedSolid(q, wall, onWall) }, meshVersion: `${version}|${q.id}` }));
     const card = rest.sheets[0];
     const paperMaterial = card.material;
-    sheets.push({ ...moved(card, floor, (x, y, z) => [x, y, flatZ(x, y, z)], 'floor'), material: { ...paperMaterial, seed: paperMaterial.seed + 1 } });
+    sheets.push({ ...moved(card, floor, (x, y, z) => [x, y, flatZ(z)], 'floor'), material: { ...paperMaterial, seed: paperMaterial.seed + 1 } });
 
     // the words that would be hidden, lying on the floor
     if (plan.moved.size) {
@@ -98,9 +96,9 @@ export function popupScenes(): (input: RenderInput, light: LightInfo, plan: Scen
           m[7] += plan.moved.get(l.layer.id)! * ppm;
           return { ...l, layerMatrix: m, baseHeightMm: 0 };
         });
-        made.set(key, (hit = { input, scene: floorBuilder.build({ ...input, layers }, { light }) }));
+        made.set(key, (hit = { input, scene: floorBuilder.build({ ...input, layers }, { light, flat: true }) }));
       }
-      for (const q of hit.scene.sheets.slice(1)) sheets.push(moved(q, floor, (x, y, z) => [x, y, flatZ(x, y, z)]));
+      for (const q of hit.scene.sheets.slice(1)) sheets.push(moved(q, floor, (x, y, z) => [x, y, flatZ(z)]));
     }
 
     /** A part of plain card, in a colour or in the card's own. */
@@ -131,10 +129,10 @@ export function popupScenes(): (input: RenderInput, light: LightInfo, plan: Scen
       const slipped = plan.wrong === u.id;
       if (slipped) {
         const top = Math.min(H - 4, 0.45 * H + l.piece.h);
-        for (const q of own) sheets.push(moved(q, wall, (x, y, z) => [l.piece.cx - (x - mid), top - up(y), flatZ(x, y, z) + 0.6], `${q.id}|up`, (x, y, z) => [-x, -y, z]));
+        for (const q of own) sheets.push(moved(q, wall, (x, y, z) => [l.piece.cx - (x - mid), top - up(y), flatZ(z) + 0.6], `${q.id}|up`, (x, y, z) => [-x, -y, z]));
         continue;
       }
-      const stands = (x: number, y: number, z: number): V3 => [l.piece.cx + x - mid, up(y), flatZ(x, y, z)];
+      const stands = (x: number, y: number, z: number): V3 => [l.piece.cx + x - mid, up(y), flatZ(z)];
       for (const q of own) sheets.push(moved(q, layer(l.a), stands));
       if (fixed.size) for (const q of unit.solids) solids.push({ ...q, mesh: { ...q.mesh, ...placedSolid(q, layer(l.a), stands) }, meshVersion: `${version}|${q.id}` });
       const color = art.colors.get(stripKey(u.id, 0));
