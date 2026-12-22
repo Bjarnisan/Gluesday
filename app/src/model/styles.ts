@@ -71,7 +71,7 @@ export const STYLES: ProjectStyle[] = [
     look: {
       cut: { tool: 'scissors', skill: STYLE_SKILL.cutglue, marginMm: 1.0, marginFill: 'source', fillHoles: 'auto', roughness: 0.12, seed: 1 },
       // a plain-paper home inkjet print (print path measured as sharp as the unprinted picture)
-      paper: { type: 'printer', tint: null, printMode: 'inkjet', halftoneLpi: 85, wrinkle: 0.06, aging: 0 },
+      paper: { type: 'printer', tint: null, printMode: 'inkjet', halftoneLpi: 150, wrinkle: 0.06, aging: 0 },
       glue: { type: 'glue-stick', amount: 0.5, mess: 0.05, lift: 0.06 },
     },
     lookByKind: {
@@ -86,7 +86,7 @@ export const STYLES: ProjectStyle[] = [
     shadowSoftness: 0.45,
     // about +-1.7 degrees: placed by hand
     placementJitter: 0.03,
-    background: { paper: { type: 'cardstock', tint: '#f6f3ec', printMode: 'none', halftoneLpi: 85, wrinkle: 0, aging: 0 }, color: '#f6f3ec', edge: 'clean', surface: 'wood' },
+    background: { paper: { type: 'cardstock', tint: '#f6f3ec', printMode: 'none', halftoneLpi: 150, wrinkle: 0, aging: 0 }, color: '#f6f3ec', edge: 'clean', surface: 'wood' },
     lighting: styleLighting('cutglue'),
     finish: styleFinish('cutglue', { mode: 'photo', vignette: 0.12, grain: 0.08, showSurface: false }),
     fontId: 'snip-block',
@@ -102,7 +102,7 @@ export const STYLES: ProjectStyle[] = [
     description: 'Deep layered shadow box: thick card cut with a craft knife, every layer raised on foam pads, long soft shadows.',
     look: {
       cut: { tool: 'knife', skill: STYLE_SKILL.diorama, marginMm: 0.8, marginFill: 'source', fillHoles: 'auto', roughness: 0.08, seed: 1 },
-      paper: { type: 'cardstock', tint: null, printMode: 'auto', halftoneLpi: 85, wrinkle: 0.02, aging: 0 },
+      paper: { type: 'cardstock', tint: null, printMode: 'auto', halftoneLpi: 150, wrinkle: 0.02, aging: 0 },
       glue: { type: 'foam-pads', amount: 0.6, mess: 0, lift: 0.05 },
     },
     // 1 mm x 3 = 3 mm + 3 mm foam pads = ~6 mm per layer (tunnel-book spacing)
@@ -111,7 +111,7 @@ export const STYLES: ProjectStyle[] = [
     shadowStrength: 0.95,
     shadowSoftness: 1.2,
     placementJitter: 0.01,
-    background: { paper: { type: 'cardstock', tint: '#1d3557', printMode: 'none', halftoneLpi: 85, wrinkle: 0, aging: 0 }, color: '#1d3557', edge: 'clean', surface: 'wood' },
+    background: { paper: { type: 'cardstock', tint: '#1d3557', printMode: 'none', halftoneLpi: 150, wrinkle: 0, aging: 0 }, color: '#1d3557', edge: 'clean', surface: 'wood' },
     lighting: styleLighting('diorama'),
     finish: styleFinish('diorama', { mode: 'photo', vignette: 0.3, grain: 0.12, showSurface: false }),
     fontId: 'puffy-layered',
@@ -129,7 +129,7 @@ export const STYLES: ProjectStyle[] = [
     description: 'Flat construction-paper cartoon (think early cut-out animation): simple shapes, flat colours, photo faces cut out close, scissors, almost no depth.',
     look: {
       cut: { tool: 'scissors', skill: STYLE_SKILL.cartoon, marginMm: 0.4, marginFill: 'paper', fillHoles: 'auto', roughness: 0.15, seed: 1 },
-      paper: { type: 'construction', tint: null, printMode: 'auto', halftoneLpi: 85, wrinkle: 0.05, aging: 0.1 },
+      paper: { type: 'construction', tint: null, printMode: 'auto', halftoneLpi: 150, wrinkle: 0.05, aging: 0.1 },
       glue: { type: 'glue-stick', amount: 0.5, mess: 0.05, lift: 0.05 },
     },
     lookByKind: {
@@ -143,7 +143,7 @@ export const STYLES: ProjectStyle[] = [
     shadowStrength: 0.5,
     shadowSoftness: 0.4,
     placementJitter: 0.02,
-    background: { paper: { type: 'construction', tint: '#86b7dc', printMode: 'none', halftoneLpi: 85, wrinkle: 0, aging: 0.05 }, color: '#86b7dc', edge: 'clean', surface: 'none' },
+    background: { paper: { type: 'construction', tint: '#86b7dc', printMode: 'none', halftoneLpi: 150, wrinkle: 0, aging: 0.05 }, color: '#86b7dc', edge: 'clean', surface: 'none' },
     lighting: styleLighting('cartoon'),
     finish: styleFinish('cartoon', { mode: 'clean', vignette: 0.03, grain: 0.03, showSurface: false }),
     fontId: 'snip-block',
@@ -158,7 +158,7 @@ export const STYLES: ProjectStyle[] = [
     description: 'Wobbly safety scissors, far too much glue, construction paper, crooked placement and big uneven margins.',
     look: {
       cut: { tool: 'scissors', skill: STYLE_SKILL.kindergarten, marginMm: 4, marginFill: 'source', fillHoles: 'auto', roughness: 0.5, seed: 1 },
-      paper: { type: 'printer', tint: null, printMode: 'inkjet', halftoneLpi: 85, wrinkle: 0.28, aging: 0 },
+      paper: { type: 'printer', tint: null, printMode: 'inkjet', halftoneLpi: 150, wrinkle: 0.28, aging: 0 },
       glue: { type: 'glue-stick', amount: 0.9, mess: 0.75, lift: 0.4 },
     },
     lookByKind: {
@@ -172,7 +172,7 @@ export const STYLES: ProjectStyle[] = [
     shadowSoftness: 0.8,
     // +-12 degrees
     placementJitter: 0.21,
-    background: { paper: { type: 'construction', tint: '#2f6d3f', printMode: 'none', halftoneLpi: 85, wrinkle: 0.1, aging: 0 }, color: '#2f6d3f', edge: 'clean', surface: 'none' },
+    background: { paper: { type: 'construction', tint: '#2f6d3f', printMode: 'none', halftoneLpi: 150, wrinkle: 0.1, aging: 0 }, color: '#2f6d3f', edge: 'clean', surface: 'none' },
     lighting: styleLighting('kindergarten'),
     finish: styleFinish('kindergarten', { mode: 'photo', vignette: 0.2, grain: 0.12, showSurface: false }),
     fontId: 'kinder-wobble',
@@ -201,7 +201,7 @@ export const STYLES: ProjectStyle[] = [
     shadowStrength: 0.7,
     shadowSoftness: 0.6,
     placementJitter: 0.1,
-    background: { paper: { type: 'newspaper', tint: null, printMode: 'none', halftoneLpi: 85, wrinkle: 0.1, aging: 0.3 }, color: '#e3ddcf', edge: 'torn', surface: 'none' },
+    background: { paper: { type: 'newspaper', tint: null, printMode: 'none', halftoneLpi: 150, wrinkle: 0.1, aging: 0.3 }, color: '#e3ddcf', edge: 'torn', surface: 'none' },
     lighting: styleLighting('zine'),
     finish: styleFinish('zine', { mode: 'scan', vignette: 0.1, grain: 0.35, showSurface: false }),
     fontId: 'ransom',
@@ -216,7 +216,7 @@ export const STYLES: ProjectStyle[] = [
     description: 'Aged photos with deckle edges and photo-mat borders, rubber cement, embellishments on foam dots, warm faded tones.',
     look: {
       cut: { tool: 'deckle', skill: STYLE_SKILL.scrapbook, marginMm: 3, marginFill: 'white', fillHoles: true, roughness: 0.1, seed: 1 },
-      paper: { type: 'matte-photo', tint: null, printMode: 'auto', halftoneLpi: 85, wrinkle: 0.08, aging: 0.45 },
+      paper: { type: 'matte-photo', tint: null, printMode: 'auto', halftoneLpi: 150, wrinkle: 0.08, aging: 0.45 },
       glue: { type: 'rubber-cement', amount: 0.6, mess: 0.2, lift: 0.25 },
     },
     lookByKind: {
@@ -227,7 +227,7 @@ export const STYLES: ProjectStyle[] = [
     shadowStrength: 0.8,
     shadowSoftness: 0.9,
     placementJitter: 0.06,
-    background: { paper: { type: 'kraft', tint: null, printMode: 'none', halftoneLpi: 85, wrinkle: 0.1, aging: 0.4 }, color: '#b58a5a', edge: 'deckle', surface: 'linen' },
+    background: { paper: { type: 'kraft', tint: null, printMode: 'none', halftoneLpi: 150, wrinkle: 0.1, aging: 0.4 }, color: '#b58a5a', edge: 'deckle', surface: 'linen' },
     lighting: styleLighting('scrapbook'),
     finish: styleFinish('scrapbook', { mode: 'photo', vignette: 0.35, grain: 0.2, showSurface: true }),
     fontId: 'torn-strip',
@@ -242,7 +242,7 @@ export const STYLES: ProjectStyle[] = [
     description: 'Glossy die-cut chromolithograph scraps with neat white borders, ribbon banners, gold and deep reds on cream card.',
     look: {
       cut: { tool: 'laser', skill: STYLE_SKILL.victorian, marginMm: 1.4, marginFill: 'white', fillHoles: true, roughness: 0, seed: 1 },
-      paper: { type: 'glossy-photo', tint: null, printMode: 'auto', halftoneLpi: 85, wrinkle: 0, aging: 0.25 },
+      paper: { type: 'glossy-photo', tint: null, printMode: 'auto', halftoneLpi: 150, wrinkle: 0, aging: 0.25 },
       glue: { type: 'pva', amount: 0.5, mess: 0.08, lift: 0.08 },
     },
     depthScale: 0.9,
@@ -250,7 +250,7 @@ export const STYLES: ProjectStyle[] = [
     shadowStrength: 0.85,
     shadowSoftness: 0.75,
     placementJitter: 0.04,
-    background: { paper: { type: 'parchment', tint: null, printMode: 'none', halftoneLpi: 85, wrinkle: 0.05, aging: 0.35 }, color: '#ecd9b0', edge: 'clean', surface: 'wood' },
+    background: { paper: { type: 'parchment', tint: null, printMode: 'none', halftoneLpi: 150, wrinkle: 0.05, aging: 0.35 }, color: '#ecd9b0', edge: 'clean', surface: 'wood' },
     lighting: styleLighting('victorian'),
     finish: styleFinish('victorian', { mode: 'photo', vignette: 0.3, grain: 0.1, showSurface: false }),
     fontId: 'folded-ribbon',
@@ -264,7 +264,7 @@ export const STYLES: ProjectStyle[] = [
     description: 'Burned-edge parchment on kraft card, twine-and-tape feel, warm low candle light.',
     look: {
       cut: { tool: 'burned', skill: STYLE_SKILL.rustic, marginMm: 4, marginFill: 'source', fillHoles: true, roughness: 0.3, seed: 1 },
-      paper: { type: 'parchment', tint: null, printMode: 'auto', halftoneLpi: 85, wrinkle: 0.15, aging: 0.5 },
+      paper: { type: 'parchment', tint: null, printMode: 'auto', halftoneLpi: 150, wrinkle: 0.15, aging: 0.5 },
       glue: { type: 'pva', amount: 0.6, mess: 0.15, lift: 0.3 },
     },
     lookByKind: {
@@ -277,7 +277,7 @@ export const STYLES: ProjectStyle[] = [
     shadowStrength: 0.9,
     shadowSoftness: 0.9,
     placementJitter: 0.05,
-    background: { paper: { type: 'kraft', tint: null, printMode: 'none', halftoneLpi: 85, wrinkle: 0.1, aging: 0.3 }, color: '#b58a5a', edge: 'torn', surface: 'wood' },
+    background: { paper: { type: 'kraft', tint: null, printMode: 'none', halftoneLpi: 150, wrinkle: 0.1, aging: 0.3 }, color: '#b58a5a', edge: 'torn', surface: 'wood' },
     lighting: styleLighting('rustic'),
     finish: styleFinish('rustic', { mode: 'photo', vignette: 0.45, grain: 0.2, showSurface: true }),
     fontId: 'burnt-serif',
@@ -293,7 +293,7 @@ export const STYLES: ProjectStyle[] = [
     look: {
       cut: { tool: 'scissors', skill: STYLE_SKILL.matisse, marginMm: 0, marginFill: 'paper', fillHoles: 'auto', roughness: 0.05, seed: 1 },
       // photos print softly into the cotton paper (inkjet); the flat colour is in the painted shapes
-      paper: { type: 'watercolor', tint: null, printMode: 'auto', halftoneLpi: 85, wrinkle: 0.06, aging: 0.12 },
+      paper: { type: 'watercolor', tint: null, printMode: 'auto', halftoneLpi: 150, wrinkle: 0.06, aging: 0.12 },
       glue: { type: 'pva', amount: 0.4, mess: 0, lift: 0.15 },
     },
     lookByKind: {
@@ -304,7 +304,7 @@ export const STYLES: ProjectStyle[] = [
     shadowStrength: 0.55,
     shadowSoftness: 0.6,
     placementJitter: 0.06,
-    background: { paper: { type: 'watercolor', tint: '#f5f1e6', printMode: 'none', halftoneLpi: 85, wrinkle: 0.03, aging: 0.1 }, color: '#f5f1e6', edge: 'clean', surface: 'none' },
+    background: { paper: { type: 'watercolor', tint: '#f5f1e6', printMode: 'none', halftoneLpi: 150, wrinkle: 0.03, aging: 0.1 }, color: '#f5f1e6', edge: 'clean', surface: 'none' },
     lighting: styleLighting('matisse'),
     finish: styleFinish('matisse', { mode: 'photo', vignette: 0.1, grain: 0.06, showSurface: false }),
     fontId: 'snip-block',
@@ -323,7 +323,7 @@ export const STYLES: ProjectStyle[] = [
       // 'silhouette' print mode: the picture is not printed at all; the piece is the plain black
       // paper cut to the subject's outline. (printMode 'none' would NOT do: for photos the renderer
       // then shows the plain photo.)
-      paper: { type: 'construction', tint: '#141312', printMode: 'silhouette', halftoneLpi: 85, wrinkle: 0.02, aging: 0 },
+      paper: { type: 'construction', tint: '#141312', printMode: 'silhouette', halftoneLpi: 150, wrinkle: 0.02, aging: 0 },
       glue: { type: 'pva', amount: 0.6, mess: 0, lift: 0.03 },
     },
     lookByKind: {
@@ -339,7 +339,7 @@ export const STYLES: ProjectStyle[] = [
     shadowStrength: 0.45,
     shadowSoftness: 0.5,
     placementJitter: 0,
-    background: { paper: { type: 'cardstock', tint: '#f1e9d6', printMode: 'none', halftoneLpi: 85, wrinkle: 0, aging: 0.15 }, color: '#f1e9d6', edge: 'clean', surface: 'none' },
+    background: { paper: { type: 'cardstock', tint: '#f1e9d6', printMode: 'none', halftoneLpi: 150, wrinkle: 0, aging: 0.15 }, color: '#f1e9d6', edge: 'clean', surface: 'none' },
     lighting: styleLighting('silhouette'),
     finish: styleFinish('silhouette', { mode: 'scan', vignette: 0.05, grain: 0.05, showSurface: false }),
     fontId: 'stencil-cut',
@@ -358,7 +358,7 @@ export const STYLES: ProjectStyle[] = [
     look: {
       cut: { tool: 'scissors', skill: STYLE_SKILL.tissue, marginMm: 0, marginFill: 'paper', fillHoles: 'auto', roughness: 0.25, seed: 1 },
       // white tissue (the colour comes from the paint/print, not from dyed tissue)
-      paper: { type: 'tissue', tint: '#f7f3ec', printMode: 'inkjet', halftoneLpi: 85, wrinkle: 0.35, aging: 0 },
+      paper: { type: 'tissue', tint: '#f7f3ec', printMode: 'inkjet', halftoneLpi: 150, wrinkle: 0.35, aging: 0 },
       glue: { type: 'pva', amount: 0.9, mess: 0.15, lift: 0.02 },
     },
     lookByKind: {
@@ -369,7 +369,7 @@ export const STYLES: ProjectStyle[] = [
     shadowStrength: 0.35,
     shadowSoftness: 0.5,
     placementJitter: 0.05,
-    background: { paper: { type: 'watercolor', tint: '#f8f5ee', printMode: 'none', halftoneLpi: 85, wrinkle: 0, aging: 0 }, color: '#f8f5ee', edge: 'clean', surface: 'none' },
+    background: { paper: { type: 'watercolor', tint: '#f8f5ee', printMode: 'none', halftoneLpi: 150, wrinkle: 0, aging: 0 }, color: '#f8f5ee', edge: 'clean', surface: 'none' },
     lighting: styleLighting('tissue'),
     finish: styleFinish('tissue', { mode: 'scan', vignette: 0.04, grain: 0.1, showSurface: false }),
     fontId: 'torn-strip',

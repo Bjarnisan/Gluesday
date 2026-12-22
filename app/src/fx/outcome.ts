@@ -17,6 +17,9 @@ import { hashSeed, mulberry32 } from '../util/random';
 import { paperFx } from './paperFx';
 import { clamp, clamp01, DISPOSALS, REMOVALS, type Corner, type Disposal, type Outcome, type OutcomeInput, type Removal } from './types';
 
+/** How hard a hand pulls when it takes a piece off for good: even a practised one rips paper now and then (DOC-145: 86 % neat), unlike the marks a careful peel leaves (glueCure.ts peelDamage). */
+const pull = (skill: number): number => 0.25 + 0.75 * (1 - clamp01(skill));
+
 /** Mood lowers the care of a hand by at most this much (DOC-159). */
 export const CARE_DROP_MAX = 0.28;
 /** Pieces smaller than this (their short side, mm) bend off instead of peeling. */
@@ -53,7 +56,7 @@ export function chancesFor(a: ChanceInput): Chances {
 
   let rip = 0;
   if (!loose) {
-    const tug = tugRisk(getPaperType(a.paper), a.glue, a.skill) * (a.ageSeconds === undefined ? 1 : cureFraction(a.glue, a.ageSeconds));
+    const tug = tugRisk(getPaperType(a.paper), a.glue, a.skill, pull(a.skill)) * (a.ageSeconds === undefined ? 1 : cureFraction(a.glue, a.ageSeconds));
     rip = 1 - (1 - tug * tug) * (1 - 0.5 * e * (1.1 - 0.7 * fx.stiffness));
     if (fx.fragile) rip = Math.max(rip, 0.92);
   }

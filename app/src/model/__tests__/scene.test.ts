@@ -12,6 +12,7 @@ import {
   changedSections,
   copySection,
   duplicateLight,
+  falloffCap,
   getPreset,
   legacyWarmth,
   makeMain,
@@ -120,7 +121,7 @@ describe('editing ops', () => {
     const l = christmas();
     const id = duplicateLight(l, 'key')!;
     const f = l.rig!.fills.find((x) => x.id === id)!;
-    expect(f).toMatchObject({ kind: 'lamp', kelvin: 2800, intensity: 0.5, azimuthDeg: 165, elevationDeg: 42, distanceMm: 2800 });
+    expect(f).toMatchObject({ kind: 'lamp', kelvin: 2800, intensity: 0.5, azimuthDeg: 165, elevationDeg: 42, distanceMm: 1400 });
     expect(f.shadows).toBeUndefined();
     expect(duplicateLight(l, 'f_win')).toBeNull(); // 3 extra lights already
     const l2 = christmas();
@@ -155,12 +156,12 @@ describe('editing ops', () => {
 });
 
 describe('presets', () => {
-  it('cardUnevenness of every preset on a 127 x 178 mm card stays in 0 .. 0.06 x unevenness', () => {
+  it('cardUnevenness of every preset on a 127 x 178 mm card stays in 0 .. half the falloff cap of its main light', () => {
     const card = { widthPx: 1500, heightPx: 2102, dpi: 300 };
     for (const p of SCENE_PRESETS) {
       const u = cardUnevenness(p.lighting, card);
       expect(u).toBeGreaterThanOrEqual(0);
-      expect(u).toBeLessThanOrEqual(0.06 * p.lighting.rig.unevenness + 1e-9);
+      expect(u).toBeLessThanOrEqual(falloffCap(p.lighting.rig.key.kind, p.lighting.rig.unevenness) / 2 + 1e-9);
     }
   });
 
