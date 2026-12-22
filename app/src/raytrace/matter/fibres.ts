@@ -16,6 +16,8 @@ export interface MatSpec {
   /** 0..1: how far chalk and fines fill the gaps, and how flat the top is pressed. */
   fill: number;
   press: number;
+  /** Bundles: fibres clump in the water, and the felt presses the clumps into low short ridges. Length and width, mm; high: their spread, mm. */
+  clumps?: { length: number; width: number; high: number };
   /** Share of fibres that took up hardly any dye: they stand out pale. */
   pale: number;
   /** How far heights spread (one standard deviation, mm) where two of these mats lie over each other as body.ts lays them. Measured. */
@@ -23,7 +25,7 @@ export interface MatSpec {
 }
 export const MATS: Record<'coarse' | 'fine', MatSpec> = {
   coarse: { length: 1.9, width: 0.027, thick: 0.011, layers: 7, along: 0.25, fill: 0.3, press: 0.25, pale: 0.05, sd: 0.0225 },
-  fine: { length: 0.9, width: 0.018, thick: 0.007, layers: 7, along: 0.2, fill: 0.55, press: 0.5, pale: 0, sd: 0.0122 },
+  fine: { length: 0.9, width: 0.018, thick: 0.007, layers: 7, along: 0.2, fill: 0.55, press: 0.5, pale: 0, sd: 0.0205, clumps: { length: 0.32, width: 0.078, high: 0.0155 } },
 };
 export const MAT_MM = 10;
 /** Slope and height a byte can hold: +-MAT_SLOPE, +-MAT_HEIGHT mm round the mean. */
@@ -31,7 +33,7 @@ export const MAT_SLOPE = 4;
 export const MAT_HEIGHT = 0.08;
 
 /** Height (mm, mean 0) and tone (-1..1) of an n x n tile. */
-export function fibreMat(n: number, s: MatSpec, seed: number): { height: Float32Array; tone: Float32Array } {
+export function fibreMat(n: number, s: MatSpec, seed: number, swellMm = 0.35): { height: Float32Array; tone: Float32Array } {
   const rnd = mulberry32(seed), k = n / MAT_MM, mask = n - 1;
   const H = new Float32Array(n * n), tone = new Float32Array(n * n);
   const count = Math.round((s.layers * MAT_MM * MAT_MM) / (s.length * s.width));
@@ -66,7 +68,7 @@ export function fibreMat(n: number, s: MatSpec, seed: number): { height: Float32
     }
   }
   // only what is higher than its neighbourhood counts: the swells of a sheet come from its other layers
-  const low = blur(H, n, Math.round(0.35 * k));
+  const low = blur(H, n, Math.round(swellMm * k));
   let sd = 0;
   for (let i = 0; i < H.length; i++) { H[i] -= low[i]; sd += H[i] * H[i]; }
   sd = Math.sqrt(sd / H.length);
@@ -79,6 +81,20 @@ export function fibreMat(n: number, s: MatSpec, seed: number): { height: Float32
   }
   mean /= H.length;
   for (let i = 0; i < H.length; i++) H[i] -= mean;
+  if (s.clumps && n >= 512) {
+    // the same mat once more, coarse and soft, under the fibres
+    const c = s.clumps, m = n >> 2, soft = blur(fibreMat(m, { ...s, length: c.length, width: c.width, thick: 0.05, layers: 5, along: 0.35, pale: 0, clumps: undefined }, seed + 977, 0.3).height, m, 1);
+    let q = 0;
+    for (const v of soft) q += v * v;
+    const g = c.high / Math.sqrt(q / soft.length);
+    for (let y = 0; y < n; y++) {
+      const v = (y + 0.5) / 4 - 0.5, y0 = Math.floor(v), fy = v - y0, a = (y0 & (m - 1)) * m, b = ((y0 + 1) & (m - 1)) * m;
+      for (let x = 0; x < n; x++) {
+        const u = (x + 0.5) / 4 - 0.5, x0 = Math.floor(u), fx = u - x0, l = x0 & (m - 1), r = (x0 + 1) & (m - 1);
+        H[y * n + x] += g * ((soft[a + l] * (1 - fx) + soft[a + r] * fx) * (1 - fy) + (soft[b + l] * (1 - fx) + soft[b + r] * fx) * fy);
+      }
+    }
+  }
   // a wall of a fibre is round, not a step from texel to texel
   const h = new Float32Array(H.length);
   for (let y = 0; y < n; y++) {

@@ -54,6 +54,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     var bent = normalize(nOut - vec3f(k.lean, 0.0)); if (dot(bent, -*d) < 0.05) { bent = nOut; }
     // (the picture is painted with its shade in it: a dark flake there is one that mirrors nothing, not one of dark metal)
     var dye = c.rgb / max(c.a, 1e-3); let most = max(dye.x, max(dye.y, dye.z)); dye *= clamp(0.8 / max(most, 0.01), 1.0, 3.0);
+    if (walkRand() < CHIP_GLOW) { *thr *= 0.85 * min(dye, vec3f(0.92)); skinN = nOut; return 3u; }
     *thr *= chipMirrors(dye, clamp(dot(bent, -*d), 0.0, 1.0), k.deep); skinN = bent; skinA = CHIP_ROUGH; return 2u;
   }
   let gel = M.kind == 7.0; let wet = gel && (*m).fibre.w > 0.5;
@@ -62,7 +63,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
   if (!film) {
     deep = max(uv.x, 0.0); there = (*m).relief.y * ramp(0.0, 0.22, uv.y) * ramp(0.0, 0.03, deep);
     // (the mesh of glitter glue says how far the outline is and how close the flakes lie)
-    if (gel) { there = (*m).relief.y * ramp(0.0, 0.1, uv.x); deep = min(0.5 * uv.x, 0.4); eat -= 0.7 * log(max(own, vec3f(0.03))); }
+    if (gel) { there = (*m).relief.y * ramp(0.0, 0.1, uv.x); deep = min(0.5 * uv.x, 0.4); eat -= 1.1 * log(max(own, vec3f(0.03))); }
     milk = 1.0 - exp(-select(M.free, 6.0, wet) * deep);
   } else {
     let q = (uv - (*m).fibre.xy) / (*m).fibre.zw;
@@ -102,6 +103,12 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     // gives the colour of the tape. (2.85: how often the thickness is passed there and back, see below and leaveClear)
     eat -= log(mix(vec3f(1.0), max(own, vec3f(0.01)), milk)) / (2.85 * deep); milk *= 1.0 - M.free;
   }
+  var k: Chip;
+  if (gel) {
+    // chips strewn in it at every depth, leaning up to 40 degrees. The glue dried down over them, so its skin rises and falls with the top ones
+    k = chipAt((*o + *d * h.t).xy - 0.12 * n.xy, (*m).extra.x * 1.3, (*m).fibre.z + 1.3, 3, 0.4 + 0.4 * uv.y, 0.55, NONE, vec2f(0.0), mat2x2f(0.0, 0.0, 0.0, 0.0));
+    if (k.on && !wet) { n = normalize(n - vec3f(k.lean * 0.45 * pow(0.5, k.deep), 0.0)); }
+  }
   // (at the skyline a smooth normal may look away from the eye: turn it back until it just does not)
   let wo = -*d; let side = dot(wo, n); if (side < 0.06) { n = normalize(n + wo * (0.08 - side)); }
   // (and what it mirrors must not lie inside the body)
@@ -113,12 +120,15 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
   if (evenRand(1u) < q) { *thr *= F / q; return 2u; }
   *thr *= (1.0 - F) / (1.0 - q);
   if (gel) {
-    // chips strewn in it: one near the top is seen, through the bent light that goes in and out (so it seems to lean more than it does)
-    let mm = (*o + *d * h.t).xy - 0.12 * n.xy; let k = chipAt(mm, (*m).extra.x * 1.3, (*m).fibre.z + 1.3, 2, 0.25 + 0.4 * uv.y, 0.62, NONE, vec2f(0.0), mat2x2f(0.0, 0.0, 0.0, 0.0));
+    // light is bent on its way in, mirrored by a chip and bent again on its way out; from a steep chip it does not get out at once, but goes from chip to chip until it does: that is the colour between the sparks
     if (k.on && !(wet && walkRand() < 0.35)) {
-      var bent = normalize(n - vec3f(k.lean, 0.0)); if (dot(bent, wo) < 0.05) { bent = n; }
+      let e1 = 1.0 / ior; let inside = normalize(e1 * *d + (e1 * c - sqrt(1.0 - e1 * e1 * (1.0 - c * c))) * n);
+      let back = reflect(inside, normalize(vec3f(-k.lean, 1.0))); let cb = dot(back, n); let s2 = ior * ior * (1.0 - cb * cb);
+      let gone = exp(-eat * (0.12 + 0.15 * k.deep));
+      if (cb < 0.05 || s2 > 0.97 || walkRand() < CHIP_GLOW) { *thr *= 0.9 * min(own, vec3f(0.92)) * gone; skinN = normalize(mix(n, vec3f(0.0, 0.0, 1.0), 0.45)); return 3u; }
+      let outside = normalize(ior * back + (sqrt(1.0 - s2) - ior * cb) * n); let bent = normalize(outside + wo);
       // (in glue the bare plastic of a chip mirrors nothing: they bend light alike. Its glint is coloured by the dye and by the gel over it)
-      *thr *= min(own, vec3f(0.92)) * pow(0.62, k.deep) * exp(-eat * (0.12 + 0.15 * k.deep)); skinN = bent; skinA = CHIP_ROUGH; return 2u;
+      *thr *= min(own, vec3f(0.92)) * pow(0.62, k.deep) * gone; skinN = bent; skinA = CHIP_ROUGH; return 2u;
     }
   }
   // (milk is lit through and through: it shades softer than its skin bends)

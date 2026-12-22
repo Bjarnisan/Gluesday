@@ -9,7 +9,7 @@ import { CLEAR_GLUE, GLITTER_GLUE, MILK_GLUE } from '../three/render/markLook';
 import { isGlueMesh, type GlueMesh } from '../three/scene3d/glueMesh';
 import { hardSkin, isSoft, softSkin } from './craft';
 import { flakeSkin, inkFilm, paintedTriangles, type RtFilm } from './films';
-import { sheetMaterials } from './materials';
+import { paleFibres, sheetMaterials } from './materials';
 import { DRIED, WET, domed } from './matter/bead';
 import { glueMatter, tapeMatter } from './matter/table';
 import type { Quality } from './quality';
@@ -118,9 +118,6 @@ function* edgeOf(s: Sheet3D): Generator<void, EdgeBody> {
 }
 /** A loose fibre: so thin that a ray must not start far inside it. */
 const FIBRE_MM = 0.012;
-/** The loose fibres of a tear have the paper's own colour, only lighter: measured on reference 03 rainbow-dyed-through (green, in the light:
- * a sixth brighter and 0.01 to 0.03 of white in it). */
-const FIBRE_LIGHT = 1.15, FIBRE_PALE = 0.04;
 
 /** Glue rougher than this was brushed out and dried dull: it must not get the glossy, clear look of a bead (matter). */
 const DULL_GLUE = 0.5;
@@ -281,7 +278,7 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     out.push({ ...ms[0], uvs, material: front }, { ...ms[1], uvs, material: back });
     const edge = photo ? yield* edgeOf(s) : null;
     out.push({ ...(edge?.side ?? ms[2]), material: wall });
-    if (edge?.hairs) out.push({ ...edge.hairs, material: add({ ...look.wall, thicknessMm: FIBRE_MM, ...(m.cut === 'torn' ? { color: look.wall.color.map((c) => Math.min(0.92, c * FIBRE_LIGHT + (1 - c) * FIBRE_PALE)) as V3 } : {}) }) });
+    if (edge?.hairs) out.push({ ...edge.hairs, material: add({ ...look.wall, thicknessMm: FIBRE_MM, ...(m.cut === 'torn' ? { color: paleFibres(look.wall.color) } : {}) }) });
   }
   yield;
   addInks(Infinity);

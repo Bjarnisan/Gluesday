@@ -28,6 +28,11 @@ const step3 = (a: number, b: number, x: number): number => { const t = Math.min(
 /** Alpha of a face where the printed skin is torn off (photo quality): no coating there. */
 export const BARE = 128;
 /**
+ * Loose fibres of dyed paper, linear: the same colour, about 15 % lighter, with a trace of white (measured on references/03
+ * rainbow-dyed-through: hue kept, 0.01 to 0.03 of white). white: 0.04 for single fibres that stand up, 0.02 for the band they grow on.
+ */
+export const paleFibres = (c: readonly number[], white = 0.04): V3 => [0, 1, 2].map((i) => Math.min(0.92, 1.15 * c[i] + white * (1 - c[i]))) as V3;
+/**
  * Photo quality: a texel of the torn band, linear. The build knows where the printed skin ends (cut/tornLine.ts): wide on one side of
  * a tear and nearly gone on the other. e, front: mm to the outline and to the end of that skin, inside positive. back: 1 = here the
  * back came away instead, and the print runs to the edge. dyed: the paper has one colour through and through, and is only paler there,
@@ -35,9 +40,8 @@ export const BARE = 128;
  */
 export function tornBand(col: V3, core: V3, e: number, front: number, back: number, dyed: boolean): number {
   if (dyed) {
-    const lum = 0.2126 * col[0] + 0.7152 * col[1] + 0.0722 * col[2];
-    const k = (0.45 + 0.55 * step3(0, 0.2, lum)) * (1 - back) * Math.min(1, Math.max(0, -front / Math.max(e - front, 0.05)));
-    for (let c = 0; c < 3; c++) { const dull = col[c] + 0.12 * (lum - col[c]); col[c] += (dull + 0.07 * (1 - dull) - col[c]) * k; }
+    const pale = paleFibres(col, 0.02), k = (1 - step3(-0.04, 0.04, front)) * (1 - back) * (0.75 + 0.25 * Math.min(1, Math.max(0, -front / Math.max(e - front, 0.05))));
+    for (let c = 0; c < 3; c++) col[c] += (pale[c] - col[c]) * k;
     return front < 0 ? 1 - back : 0;
   }
   const k = (1 - step3(-0.05, 0.05, front)) * (1 - back);
