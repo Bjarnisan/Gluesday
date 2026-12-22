@@ -6,13 +6,13 @@
  *  - Loose / Dry fit pieces (glue 'none') leave nothing (DOC-138).
  *  - Glue decides the kind: PVA tears fibres, glue stick / rubber cement / spray / glitter glue leave residue, hot glue
  *    leaves a few chunks, tape leaves pale scars at the corners, foam pads a faint scar.
- *  - Skill decides how much: the clumsier the hand, the bigger and stronger the mark; God-like (1) lifts cleanly
- *    (a quarter of the strength, PVA no longer tears fibres but leaves a scar). Daycare (0) tears everything.
+ *  - Skill decides how much (model/skillTasks.ts 'tidy.peel'): Daycare (0) tears nearly everything, the everyday adult
+ *    leaves small marks, a Master at most a faint scar (PVA no longer tears fibres), God-like (1) nothing at all.
  *  - Paper decides how much fibre tears: fuzzy soft pulp tears most, coated or stiff stock least.
  */
 import type { GlueTypeId, ID, Layer, PaperType, PeelKind, PeelMark, Project } from './types';
 import { GLUE_TYPES } from './glues';
-import { peelStrength } from './glueCure';
+import { peelDamage, peelStrength } from './glueCure';
 import { hashSeed, mulberry32 } from '../util/random';
 import { layerScaleXY } from '../engine/layerGeometry';
 
@@ -49,11 +49,6 @@ export interface PeelArgs {
   ageSeconds?: number;
 }
 
-/** 1 for the clumsiest hand, 0.25 for God-like. */
-export function clumsiness(skill: number): number {
-  return 0.25 + 0.75 * (1 - clamp01(skill));
-}
-
 /** Base strength and kind per glue (before skill and paper). */
 const BASE: Record<GlueTypeId, { kind: PeelKind; strength: number } | null> = {
   none: null,
@@ -75,7 +70,9 @@ export function peelMarksFor(a: PeelArgs): PeelMark[] {
   const base = BASE[a.glue];
   if (!base) return [];
   const skill = clamp01(a.skill);
-  const clumsy = clumsiness(skill);
+  // how much goes wrong on this peel (tidy.peel): glue left behind for a residue, torn paper for tears and scars
+  const clumsy = peelDamage(skill, base.kind === 'residue' ? 'residue' : 'skinnedPaper');
+  if (clumsy <= 0) return []; // God-like: no mistakes
   const rng = mulberry32(hashSeed(a.seed, a.layerId, a.glue, a.event ?? 0));
   const f = a.footprint;
   let kind = base.kind;
@@ -83,7 +80,7 @@ export function peelMarksFor(a: PeelArgs): PeelMark[] {
   const sz = 0.5 + 0.5 * cure; // 1 for set glue: marks are unchanged
   let strength = base.strength * clumsy * cure;
   if (kind === 'fibre-tear') {
-    if (skill >= 0.95) kind = 'scar'; // a perfect hand peels it off clean, leaving only a faint scar
+    if (clumsy < 0.1) kind = 'scar'; // an expert peels it off clean, leaving only a faint scar
     const fuzz = Math.min(1.4, Math.max(0, a.paper.edgeFuzz));
     strength *= (0.6 + 0.4 * fuzz) * (1 + (1 - clamp01(a.paper.stiffness)) * 0.3);
   }
