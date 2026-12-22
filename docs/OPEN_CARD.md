@@ -49,7 +49,7 @@ The style is the card's: changing it recolours every page and restyles their pie
 
 ## In the interface
 
-A card gets pages from the New card dialog ("Folding", single card by default), from Edit, or from the menu on the
+A card gets pages from Edit, or from the menu on the
 bare card: "Fold the card". Only then a small strip of four pages
 appears at the bottom of the card view, with a small real render of each page, made when the browser is idle. Fit
 leaves room for it. A single card shows nothing new.
