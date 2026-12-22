@@ -32,7 +32,7 @@ try {
   const cells = [];
   for (const theme of themes) {
     for (const skill of LEVELS) {
-      const r = await page.evaluate(makeCard, { theme, skill, take: Number(flag('take', 0)), photo: flag('photo', null), words: flag('words', undefined), salt: Number(flag('salt', 0)), recipe: flag('recipe', undefined), lang: flag('lang', 'en'), scale: Number(flag('scale', 0.4)) });
+      const r = await page.evaluate(makeCard, { theme, skill, take: Number(flag('take', 0)), photo: flag('photo', null), words: flag('words', undefined), salt: Number(flag('salt', 0)), recipe: flag('recipe', undefined), font: flag('font', null), lang: flag('lang', 'en'), scale: Number(flag('scale', 0.4)) });
       const file = join(OUT, `${theme}-${skill}${tag}.png`);
       writeFileSync(file, Buffer.from(r.png.split(',')[1], 'base64'));
       cells.push({ file, theme, skill, recipe: r.recipe });
@@ -50,7 +50,7 @@ try {
 }
 console.log(bad ? `${bad} cards with problems` : 'no problems');
 
-async function makeCard({ theme, skill, take, photo, words, lang, scale, salt, recipe }) {
+async function makeCard({ theme, skill, take, photo, words, lang, scale, salt, recipe, font }) {
   const t0 = performance.now();
   const { engine: E, assets: A } = window.__projectIO;
   const { composeCard } = await import('/src/quick/composeCard.ts');
@@ -70,15 +70,15 @@ async function makeCard({ theme, skill, take, photo, words, lang, scale, salt, r
     }
   }
   const project = composeCard({ theme, skill, take, photo: p, words, lang, salt, recipe });
+  if (font) for (const l of project.layers) if (l.kind === 'text') l.fontId = font; // to compare letterings
   E.setProject(project);
   await E.whenIdle();
   const mm = project.canvas.dpi / 25.4, W = project.canvas.widthPx / mm, H = project.canvas.heightPx / mm;
   const box = (id) => { const q = E.outlines(id).flat(); if (!q.length) return null; const xs = q.map((v) => v[0] / mm), ys = q.map((v) => v[1] / mm); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
-  const problems = [], child = skill === 'daycare' || skill === 'kindergarten';
+  const problems = [], child = skill === 'daycare';
   const texts = project.layers.filter((l) => l.kind === 'text').map((l) => box(l.id)).filter(Boolean);
-  const { greetingOf } = await import('/src/quick/themes.ts');
-  const plain = (s) => s.replace(/\s/g, '').toUpperCase();
-  const set = plain(project.layers.filter((l) => l.kind === 'text').map((l) => l.text).join('')), want = plain(words ?? greetingOf(theme, lang));
+    const plain = (s) => s.replace(/\s/g, '').toUpperCase();
+  const set = plain(project.layers.filter((l) => l.kind === 'text').map((l) => l.text).join('')), want = plain(words ?? project.quick.greeting);
   if (set !== want) problems.push(`the words are "${set}", not "${want}"`);
   for (const l of project.layers) {
     const b = box(l.id);

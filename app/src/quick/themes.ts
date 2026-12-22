@@ -80,6 +80,9 @@ export type GreetingLang = 'en' | 'nb';
 export const themeById = (id: string): QuickTheme => QUICK_THEMES.find((t) => t.occasion.id === id) ?? QUICK_THEMES[1];
 export const greetingOf = (id: string, lang: GreetingLang): string => themeById(id).occasion[lang][0];
 
+/** Used when the first greeting would be too small on a card (one long word in one line). */
+export const SHORT_GREETING: Partial<Record<string, Record<GreetingLang, string>>> = { congratulations: { en: 'Congrats', nb: 'Godt jobbet' } };
+
 /** The tiles with the one that fits the date first: Christmas from 15 November to 24 December, else Birthday. */
 export function tilesFor(date: Date): { themes: QuickTheme[]; soon: string | null } {
   const md = (date.getMonth() + 1) * 100 + date.getDate();

@@ -19,7 +19,8 @@ import { getFontImpl, makeLetterEnv } from '../fonts/lettering';
 import { layoutText } from '../fonts/layout';
 import { hashSeed, Rng } from '../util/random';
 import { appKind, DETAILS, hasUp, MIXED, motifAspect, motifBox, motifRing, NATURAL } from './motifs';
-import { greetingOf, themeById, type GreetingLang, type QuickTheme } from './themes';
+import { measurePuffy } from './letterWidths';
+import { greetingOf, SHORT_GREETING, themeById, type GreetingLang, type QuickTheme } from './themes';
 
 export interface QuickPhoto {
   asset: AssetMeta;
@@ -50,6 +51,8 @@ export interface QuickMeta {
   theme: string;
   skill: LevelId;
   words?: string;
+  /** The occasion's own words that are, or would be, on the card. */
+  greeting: string;
   take: number;
   lang: GreetingLang;
   recipe: string;
@@ -64,17 +67,20 @@ const child = (l: LevelId): boolean => l === 'daycare' || l === 'kindergarten';
 const fine = (l: LevelId): boolean => l === 'master' || l === 'god';
 export const skillValue = (l: LevelId): number => SKILL_LADDER.find((s) => s.id === l)?.value ?? 0.5;
 
-/** How the paper is worked at each level (spec 5.1: the kindergarten, cutglue and diorama styles' own values). */
+/**
+ * How the paper is worked at each level (spec 5.1: the kindergarten, cutglue and diorama styles' own values).
+ * margin: paper left round a cut-out; the skilled cut just inside the edge, so no rim of the background is left.
+ */
 const HAND: Record<LevelId, { margin: number; rough: number; wrinkle: number; mess: number; lift: number; amount: number; jitter: number }> = {
   daycare: { margin: 5, rough: 0.6, wrinkle: 0.34, mess: 0.8, lift: 0.45, amount: 0.95, jitter: 1 },
   kindergarten: { margin: 3.5, rough: 0.4, wrinkle: 0.2, mess: 0.45, lift: 0.28, amount: 0.8, jitter: 0.75 },
   weekend: { margin: 1, rough: 0.12, wrinkle: 0.06, mess: 0.05, lift: 0.06, amount: 0.5, jitter: 0.36 },
-  master: { margin: 0.8, rough: 0.05, wrinkle: 0.02, mess: 0, lift: 0.05, amount: 0.5, jitter: 0.07 },
-  god: { margin: 0.8, rough: 0.02, wrinkle: 0, mess: 0, lift: 0.03, amount: 0.5, jitter: 0 },
+  master: { margin: -0.6, rough: 0.05, wrinkle: 0.02, mess: 0, lift: 0.05, amount: 0.5, jitter: 0.07 },
+  god: { margin: -0.6, rough: 0.02, wrinkle: 0, mess: 0, lift: 0.03, amount: 0.5, jitter: 0 },
 };
 
-/** Lettering by level. No zigzag (pinked) letters: they look wrong at Master. */
-const FONTS: Record<LevelId, string> = { daycare: 'kinder-wobble', kindergarten: 'kinder-wobble', weekend: 'snip-block', master: 'stencil-cut', god: 'origami-facet' };
+/** Lettering by level. Master: solid letters with clean counters, raised on a second paper (stencil gaps read as a stencil). No zigzag letters. */
+const FONTS: Record<LevelId, string> = { daycare: 'kinder-wobble', kindergarten: 'kinder-wobble', weekend: 'snip-block', master: 'puffy-layered', god: 'origami-facet' };
 
 export const recipeById = (id: string): Recipe => RECIPES.find((r) => r.id === id) ?? RECIPES[0];
 
@@ -123,6 +129,10 @@ function shade(on: string, want: 'light' | 'dark', theme: QuickTheme): Stock {
 
 /** Size of the lettering as it will be cut (canvas px), from the font's own letters. No engine needed. */
 export function measureLettering(project: Project, layer: TextLayer): { w: number; h: number } {
+  if (layer.fontId === 'puffy-layered') {
+    const m = measurePuffy(layer.text, layer.letterSpacing, layer.lineSpacing), cap = (layer.sizeMm * project.canvas.dpi) / 25.4;
+    return { w: m.w * cap, h: m.h * cap };
+  }
   const env = makeLetterEnv(layer, { project, style: getStyle(project.styleId), pxPerMm: project.canvas.dpi / 25.4, buildScale: 1, look: resolveLook(project, layer) });
   const { glyphs } = layoutText(layer, getFontImpl(layer.fontId), env);
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -136,13 +146,25 @@ export function measureLettering(project: Project, layer: TextLayer): { w: numbe
   return glyphs.length ? { w: x1 - x0, h: y1 - y0 } : { w: 0, h: 0 };
 }
 
+/** Letters lower than this are too small for a greeting: a shorter one is used instead (never for words a person typed). */
+const LEAST_GREETING_MM = 10;
+
 export function composeCard(input: QuickInput): QuickProject {
+  const lang = input.lang ?? 'en';
+  const long = makeCard(input, greetingOf(input.theme, lang));
+  const short = SHORT_GREETING[input.theme]?.[lang];
+  if (input.words !== undefined || !short || input.skill === 'daycare') return long;
+  const least = Math.min(...long.layers.map((l) => (l.kind === 'text' ? l.sizeMm : Infinity)));
+  return least < LEAST_GREETING_MM ? makeCard(input, short) : long;
+}
+
+function makeCard(input: QuickInput, greeting: string): QuickProject {
   const theme = themeById(input.theme);
   const o = theme.occasion;
   const { skill } = input;
   const take = Math.max(0, Math.floor(input.take ?? 0));
   const lang = input.lang ?? 'en';
-  const typed = (input.words ?? greetingOf(o.id, lang)).trim();
+  const typed = (input.words ?? greeting).trim();
   const words = child(skill) ? typed : typed.toLocaleUpperCase(lang === 'nb' ? 'nb' : undefined);
   const photo = input.photo ?? null;
   const cut = photo?.cutout ?? null;
@@ -297,7 +319,11 @@ export function composeCard(input: QuickInput): QuickProject {
       Object.assign(p, { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 });
     }
   }
+  /** Things that hang together, the main one first: they move as one when they lie on the words. */
+  const units: Layer[][] = [];
+  let mat: Layer[] = [];
   for (const p of plan.placed) {
+    const from = layers.length;
     if (p.id === 'ground') rect(p, 'Ground', STOCK[groundColour(theme, cardHex)]);
     else if (p.id.startsWith('strip')) rect(p, 'Paper strip', stripHex);
     else if (p.id === 'mat0') rect(p, 'Mat', matOuterHex, fine(skill) ? { cut: { tool: 'knife' } } : {});
@@ -321,6 +347,10 @@ export function composeCard(input: QuickInput): QuickProject {
       if (!child(skill) && !clear(p, plan.placed, plan.words, card)) continue;
       motif(smallAt(i), p, false, i + take, onStrip(p, plan.placed) ? stripHex : cardHex);
     }
+    const made = layers.slice(from);
+    if (p.id.startsWith('mat')) mat = [...mat, ...made];
+    else if (p.id === 'hero' || p.id === 'photo') units.unshift([...mat, ...made]);
+    else if (p.id.startsWith('small')) units.push(made);
   }
 
   if (skill === 'god' && !row) {
@@ -342,19 +372,26 @@ export function composeCard(input: QuickInput): QuickProject {
     const readable = colours.letters.map((c) => STOCK[c]).filter((c) => colourContrast(c, under) >= Math.max(3, least));
     const palette = readable.length ? readable : [colourContrast(STOCK.cream, under) > colourContrast(STOCK.black, under) ? STOCK.cream : STOCK.black];
     const l = createTextLayer(project, run.lines.join('\n'), { balance: false });
+    // Master: the letters stand on a rim of the card's own paper, a relief and not a second colour
+    if (skill === 'master') l.backingColor = under;
     Object.assign(l, { fontId: FONTS[skill], lineSpacing: /[ÅÄÖÜÉÈÊÓÒÔ]/i.test(run.lines.slice(1).join('')) ? 1.5 : 1.32, letterSpacing: run.spacing, jitter: hand.jitter, palette, sizeMm: run.capMm } satisfies Partial<TextLayer>);
     l.look = look({ cut: { marginMm: 0 }, paper: { type: child(skill) ? 'construction' : 'cardstock' } });
     lay(l, i ? `Words ${i + 1}` : 'Words', run.x, run.y, run.rot, child(skill) ? 0.4 : 0.25);
     fitRun(project, l, run, card, mm, child(skill), recipe.id !== 'side-strip' && recipe.id !== 'wreath');
   });
 
-  project.layers = layers;
+  // only the youngest glue things over the words
+  const gone = skill === 'kindergarten' ? keepOff(project, units, layers.filter((l): l is TextLayer => l.kind === 'text'), card, mm) : [];
+  for (const l of gone) delete groups.parent[l.id];
+  groups.list = groups.list.filter((g) => Object.values(groups.parent).includes(g.id));
+
+  project.layers = layers.filter((l) => !gone.includes(l));
   if (groups.list.length) project.groups = groups;
   if (photo) {
     project.assets[photo.asset.id] = photo.asset;
     if (cut) project.assets[cut.mask.id] = cut.mask;
   }
-  const meta: QuickMeta = { v: 1, theme: o.id, skill, ...(input.words !== undefined ? { words: input.words } : {}), take, lang, recipe: recipe.id, set: setNo };
+  const meta: QuickMeta = { v: 1, theme: o.id, skill, ...(input.words !== undefined ? { words: input.words } : {}), greeting, take, lang, recipe: recipe.id, set: setNo };
   return Object.assign(project, { quick: meta });
 }
 
@@ -371,6 +408,60 @@ function fitRun(project: Project, l: TextLayer, run: Run, card: { w: number; h: 
   const w = ((size.w * c + size.h * s) / mm) * k, h = ((size.w * s + size.h * c) / mm) * k;
   l.transform.x = Math.max((w / 2 + edge) * mm, Math.min((card.w - w / 2 - edge) * mm, l.transform.x));
   l.transform.y = Math.max((h / 2 + edge) * mm, Math.min((card.h - h / 2 - edge) * mm, l.transform.y));
+}
+
+interface Rect { x: number; y: number; w: number; h: number }
+
+/** Room a piece takes on the card (mm), turned as it lies. */
+function roomOf(l: Layer, mm: number): Rect {
+  const [w, h] = l.kind === 'shape' ? [l.width, l.height] : l.kind === 'image' ? [l.crop.w * l.sourceScale + 7 * mm, l.crop.h * l.sourceScale + 7 * mm] : [0, 0];
+  return extent({ x: l.transform.x / mm, y: l.transform.y / mm, w: w / mm, h: h / mm, rot: l.transform.rotation });
+}
+
+/**
+ * Kindergarten: nothing lies on the words and nothing runs off the card. A thing that does moves to the nearest free
+ * place, a little smaller if it must; a small one that finds none is left out (returned).
+ */
+function keepOff(project: Project, units: readonly Layer[][], texts: readonly TextLayer[], card: { w: number; h: number }, mm: number): Layer[] {
+  const edge = 3, gap = 2;
+  const words = texts.map((l): Rect => {
+    const m = measureLettering(project, l);
+    const e = extent({ x: l.transform.x / mm, y: l.transform.y / mm, w: m.w / mm, h: m.h / mm, rot: l.transform.rotation });
+    return { ...e, w: e.w + 2 * gap, h: e.h + 2 * gap };
+  });
+  const gone: Layer[] = [];
+  let main: Rect | null = null;
+  units.forEach((unit, i) => {
+    const rooms = unit.map((l) => roomOf(l, mm));
+    if (!rooms.length) return;
+    const x0 = Math.min(...rooms.map((r) => r.x - r.w / 2)), x1 = Math.max(...rooms.map((r) => r.x + r.w / 2));
+    const y0 = Math.min(...rooms.map((r) => r.y - r.h / 2)), y1 = Math.max(...rooms.map((r) => r.y + r.h / 2));
+    const own: Rect = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 };
+    const free = (r: Rect): boolean =>
+      r.x - r.w / 2 >= edge && r.x + r.w / 2 <= card.w - edge && r.y - r.h / 2 >= edge && r.y + r.h / 2 <= card.h - edge &&
+      !words.some((q) => overlapArea(r, q) > 0) && (!main || overlapArea(r, main) <= 0.15 * r.w * r.h);
+    let best: Rect | null = free(own) ? own : null, scale = 1;
+    for (const k of best ? [] : [1, 0.88, 0.76, 0.64, 0.52]) {
+      const w = own.w * k, h = own.h * k;
+      let near = Infinity;
+      for (let y = edge + h / 2; y <= card.h - edge - h / 2; y += 2) for (let x = edge + w / 2; x <= card.w - edge - w / 2; x += 2) {
+        const far = Math.hypot(x - own.x, y - own.y), r = { x, y, w, h };
+        if (far < near && free(r)) { near = far; best = r; scale = k; }
+      }
+      if (best) break;
+    }
+    if (!best) { if (i) gone.push(...unit); return; }
+    if (best !== own) for (const l of unit) {
+      l.transform = { ...l.transform, x: (best.x + (l.transform.x / mm - own.x) * scale) * mm, y: (best.y + (l.transform.y / mm - own.y) * scale) * mm };
+      if (scale < 1 && l.kind === 'shape') {
+        l.width = Math.round(l.width * scale);
+        l.height = Math.round(l.height * scale);
+        if (l.points) l.points = l.points.map(([x, y]): Vec2 => [x * scale, y * scale]);
+      } else if (scale < 1 && l.kind === 'image') l.sourceScale *= scale;
+    }
+    if (!i) main = best;
+  });
+  return gone;
 }
 
 /** A crop near the layout's own shape without cutting more than a third of the photo; the subject usually sits a little above the middle. */
