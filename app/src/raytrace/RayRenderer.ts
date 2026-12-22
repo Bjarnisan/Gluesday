@@ -1,0 +1,524 @@
+/**
+ * The 'Ray traced' renderer. It is the standard Renderer with the finished light laid over its scene: the WebGPU tracer
+ * (tracer.ts) works in the background on the card as real sheets (three/scene3d), and every time its picture has become
+ * clearly better the frame is drawn again with it. Zoom, pan, the desk, the camera looks and the exports are inherited.
+ *
+ * Until the first traced picture of a changed card is there, the standard picture shows, so editing never waits.
+ *
+ * Tape, glue and glitter are painted by the app's own passes and lie on the card as see-through films (films.ts).
+ * LIMITS: halftone screens and some print effects are only in the standard renderer so far (docs/RAYTRACING.md).
+ */
+import type { EngineRenderer, ExportQuality, PixelImage, RenderModeHost, RenderProgress } from '../engine/renderModes';
+import { createGluePass } from '../glue/gluePass';
+import { getPaperType } from '../model/papers';
+import { hashSeed } from '../util/random';
+import type { LightInfo, RenderInput } from '../render/contracts';
+import { exportSize, layoutOf } from '../render/capture/caps';
+import { Renderer, type Frame, type Region, type RenderResult, type SceneInfo, type ViewState } from '../render/Renderer';
+import { mat3Mul, mat3Translate } from '../render/glkit';
+import { SceneBuilder, type Scene3D } from '../three/scene3d';
+import { FilmReader, type RtFilm } from './films';
+import { fromScene3D, type AdapterOptions } from './fromScene3d';
+import type { RtCamera, RtScene, RtTexture } from './scene';
+import { RayTracer } from './tracer';
+
+/** Samples per pixel of a settled viewport picture, a kept export and a small preview. */
+export const SAMPLES = { view: 256, final: 256, preview: 32 } as const;
+/** Samples before the first traced picture shows. */
+const FIRST = 4;
+/** An edit waits this long for the next one before the card is traced again. */
+const QUIET_MS = 220;
+/** Largest traced viewport picture (px); a bigger window is traced smaller and scaled. */
+const VIEW_MAX_PX = 4.5e6;
+/** Largest export tile side, and how far tiles overlap (the noise filter reaches 62 px). */
+const TILE = 2048;
+const OVERLAP = 64;
+
+const OVER_VS = `#version 300 es
+layout(location=0) in vec2 a_unit;
+out vec2 v_uv;
+void main() { v_uv = a_unit; gl_Position = vec4(a_unit * 2.0 - 1.0, 0.0, 1.0); }`;
+/** Both the app's frames and the tracer's pictures have the top row first (u_flip: the canvas itself has not). */
+const OVER_FS = `#version 300 es
+precision highp float;
+uniform sampler2D u_pic;
+uniform vec4 u_reg;
+uniform vec4 u_rect;
+uniform vec4 u_clip;
+uniform float u_flip;
+in vec2 v_uv;
+layout(location=0) out vec4 o_color;
+void main() {
+  vec2 uv = u_flip > 0.5 ? vec2(v_uv.x, 1.0 - v_uv.y) : v_uv;
+  vec2 p = mix(u_reg.xy, u_reg.zw, uv);
+  if (any(lessThan(p, u_clip.xy)) || any(greaterThanEqual(p, u_clip.zw))) discard;
+  o_color = vec4(texture(u_pic, (p - u_rect.xy) / (u_rect.zw - u_rect.xy)).rgb, 1.0);
+}`;
+
+type Box = [number, number, number, number];
+
+/** A traced picture: which canvas px it covers (`rect`), and which part of it may be used (`clip`). */
+interface Pic {
+  tex: WebGLTexture;
+  rect: Box;
+  clip: Box;
+}
+
+interface Job {
+  /** What is on the card and how it is lit. */
+  scene: unknown[];
+  input: RenderInput;
+  light: LightInfo;
+  /** Canvas px rect, or a tilted camera. */
+  rect: Box;
+  camera?: RtCamera;
+  w: number;
+  h: number;
+}
+
+const same = (a: readonly unknown[], b: readonly unknown[]): boolean => a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
+
+export class RayRenderer extends Renderer implements EngineRenderer {
+  private tracer: RayTracer | null = null;
+  private surface: OffscreenCanvas | null = null;
+  private gpu: GPUCanvasContext | null = null;
+  private builder = new SceneBuilder();
+  private job: Job | null = null;
+  /** The job the tracer holds, and the picture made from it. */
+  private traced: { job: Job; scene: unknown[] } | null = null;
+  private films: FilmReader;
+  /** The sheets the tracer holds, the films painted for them, and how sharp those are (px per mm). */
+  private held: { sheets: Scene3D; films: Map<string, RtFilm>; pxPerMm: number } | null = null;
+  private pic: { pic: Pic; job: Job; samples: number } | null = null;
+  /** Pictures of an export under way: they replace the viewport's. */
+  private exportPics: Pic[] | null = null;
+  /** Counts finished pictures: part of every scene key, so the frame is drawn again. */
+  private generation = 0;
+  /** The next drawScene is the frame the user looks at (not a glare prepass or an export tile). */
+  private armed = false;
+  private under = new WeakMap<Frame, { key: unknown[]; info: SceneInfo }>();
+  private toldAt = 0;
+  private running = false;
+  private exporting = false;
+  private gone = false;
+  private failed: string | null = null;
+  private quiet: ReturnType<typeof setTimeout> | 0 = 0;
+  private wake: (() => void) | null = null;
+  private ground: { key: unknown[]; tex: RtTexture; rect: Box } | null = null;
+  private cardPic: { image: ImageBitmap; tex: RtTexture } | null = null;
+  /** Times of the last traced scene (docs, tests). */
+  readonly infoRt = { sceneMs: 0, filmMs: 0, filmReads: 0, adaptMs: 0, uploadMs: 0, startMs: 0, wallMs: 0, publishMs: 0, triangles: 0, samples: 0, traceMs: 0, sceneBytes: 0, imageBytes: 0, firstMs: 0 };
+
+  constructor(private host: RenderModeHost) {
+    super(host.kit, createGluePass(host.kit));
+    this.films = new FilmReader(this.kit, this.glue, (input, reg) => this.standardScene(input, reg), (f) => this.disposeFrame(f), () => !!this.pieceWait());
+    RayTracer.create().then(
+      (t) => {
+        if (this.gone) return t.dispose();
+        this.tracer = t;
+        this.surface = new OffscreenCanvas(8, 8);
+        this.gpu = this.surface.getContext('webgpu') as unknown as GPUCanvasContext;
+        this.gpu.configure({ device: t.device, format: 'rgba8unorm', alphaMode: 'opaque' });
+        t.onLost = () => this.fail('The graphics card stopped the ray tracing. Choose "Ray traced" again to restart it.');
+        this.kick();
+      },
+      (e: unknown) => this.fail(e instanceof Error ? e.message : String(e)),
+    );
+  }
+
+  private fail(reason: string): void {
+    if (this.gone || this.failed) return;
+    this.failed = reason;
+    console.warn(`ray tracing: ${reason}`);
+    this.pic = null;
+    this.generation++;
+    this.wake?.();
+    this.host.requestRender();
+    this.host.progressChanged();
+  }
+
+  // ------------------------------------------------------------------ what the frame shows
+  protected override sceneKey(input: RenderInput, scale: number): unknown[] {
+    return [...super.sceneKey(input, scale), this.generation];
+  }
+
+  override render(input: RenderInput, scale: number): RenderResult {
+    this.armed = true;
+    return super.render(input, scale);
+  }
+
+  override renderView(input: RenderInput, view: ViewState, want: { scale: number; draft: boolean; panning?: boolean }): RenderResult {
+    this.armed = true;
+    return super.renderView(input, view, want);
+  }
+
+  protected override drawScene(input: RenderInput, reg: Region, f: Frame): SceneInfo {
+    const main = this.armed;
+    this.armed = false;
+    const box: Box = [reg.cx0, reg.cy0, reg.cx1, reg.cy1];
+    // the standard scene below (its heights feed the camera looks) stays in the frame while only the traced picture improves
+    const key = [...this.lookKey(input), ...box, reg.w, reg.h, this.exportPics];
+    const have = this.under.get(f);
+    const p = this.pic, r = p?.pic.rect;
+    const hidden = !!p && !!r && !p.job.camera && box.every((v, i) => (i < 2 ? v >= r[i] - 1e-6 : v <= r[i] + 1e-6));
+    const info = have && hidden && same(have.key, key) ? have.info : super.drawScene(input, reg, f);
+    this.under.set(f, { key, info });
+    if (this.exportPics) {
+      for (const p of this.exportPics) this.lay(p, box, f);
+      return info;
+    }
+    const scene = this.lookKey(input);
+    if (main) {
+      const native = reg.tileY !== 0 && reg.fullH > reg.h * 1.5 && reg.tileX === 0 && reg.w === reg.fullW; // one band of a pixel capture
+      const fr = layoutOf(input.project).frameRect as unknown as Box;
+      const rect = native ? ([...fr] as Box) : box;
+      const k = Math.min(1, Math.sqrt(VIEW_MAX_PX / (reg.w * (native ? reg.fullH : reg.h))));
+      this.ask({ scene, input, light: this.lightOf(input), rect, w: Math.max(8, Math.round(reg.w * k)), h: Math.max(8, Math.round((native ? reg.fullH : reg.h) * k)) });
+    }
+    if (this.pic && !this.pic.job.camera && same(this.pic.job.scene, scene)) this.lay(this.pic.pic, box, f);
+    return info;
+  }
+
+  /** What decides the traced light: everything the scene reads, without the frame's scale. */
+  private lookKey(input: RenderInput): unknown[] {
+    return super.sceneKey(input, 0);
+  }
+
+  private lightOf(input: RenderInput): LightInfo {
+    const bg = input.project.background.paper;
+    return this.sceneLight(input, bg.thicknessMm ?? getPaperType(bg.type).thicknessMm).light;
+  }
+
+  private lay(p: Pic, reg: Box, f: Frame | null): void {
+    const gl = this.kit.gl;
+    if (f) {
+      f.acc.bind();
+      f.acc.bindDrawBuffers([true, false]);
+    }
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.disable(gl.BLEND);
+    gl.colorMask(true, true, true, true);
+    this.kit.program('raytrace-over', OVER_VS, OVER_FS).use()
+      .tex('u_pic', p.tex)
+      .f('u_reg', ...reg)
+      .f('u_rect', ...p.rect)
+      .f('u_clip', ...p.clip)
+      .f('u_flip', f ? 0 : 1);
+    this.kit.drawQuad();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  // ------------------------------------------------------------------ the background work
+  private ask(j: Job): void {
+    const o = this.job;
+    if (o && o.w === j.w && o.h === j.h && o.rect.every((v, i) => v === j.rect[i]) && !!o.camera === !!j.camera && (!j.camera || same(Object.values(o.camera!).flat(), Object.values(j.camera).flat())) && same(o.scene, j.scene)) return;
+    const edited = !!o && !same(o.scene, j.scene);
+    this.job = j;
+    if (this.quiet) clearTimeout(this.quiet);
+    this.quiet = 0;
+    if (edited) this.quiet = setTimeout(() => { this.quiet = 0; this.kick(); }, QUIET_MS);
+    else this.kick();
+  }
+
+  private kick(): void {
+    this.wake?.();
+    if (this.running || this.gone || this.failed || !this.tracer) return;
+    this.running = true;
+    this.work().then(
+      () => { this.running = false; },
+      (e: unknown) => {
+        this.running = false;
+        this.fail(e instanceof Error ? e.message : String(e));
+      },
+    );
+  }
+
+  /** Traces the current job; a newer one takes over at the next step. Ends only with the renderer. */
+  private async work(): Promise<void> {
+    const t = this.tracer!;
+    while (!this.gone && !this.failed) {
+      const j = this.job;
+      if (!j || this.quiet || this.exporting || (this.traced?.job === j && t.samples >= SAMPLES.view)) {
+        await new Promise<void>((res) => { this.wake = res; });
+        this.wake = null;
+        continue;
+      }
+      if (this.traced?.job !== j) {
+        await this.load(j);
+        this.infoRt.traceMs = this.infoRt.publishMs = 0;
+        this.infoRt.startMs = performance.now();
+        this.host.progressChanged();
+        continue;
+      }
+      const t0 = performance.now();
+      await t.step(28, SAMPLES.view);
+      this.infoRt.traceMs += performance.now() - t0;
+      this.infoRt.samples = t.samples;
+      if (this.gone || this.failed || this.job !== j || this.exporting) continue;
+      const shown = this.pic?.job === j ? this.pic.samples : 0;
+      const orbit = !!j.camera;
+      if (t.samples >= (orbit ? 1 : FIRST) && t.samples > shown && (t.samples >= shown * 1.6 || t.samples >= SAMPLES.view)) {
+        if (!shown) this.infoRt.firstMs = this.infoRt.traceMs;
+        const tp = performance.now();
+        this.publish(j);
+        this.infoRt.publishMs += performance.now() - tp;
+        this.infoRt.wallMs = performance.now() - this.infoRt.startMs;
+      } else if (performance.now() - this.toldAt > 250) {
+        this.toldAt = performance.now();
+        this.host.progressChanged();
+      }
+    }
+  }
+
+  /** Gives the tracer the job's sheets (skipped when only the view changed). */
+  private async load(j: Job, tile?: { rect: Box; w: number; h: number }): Promise<void> {
+    const t = this.tracer!;
+    const dpmm = j.input.project.canvas.dpi / 25.4;
+    const r = tile?.rect ?? j.rect;
+    const w = tile?.w ?? j.w, h = tile?.h ?? j.h;
+    const view: RtScene['view'] = { x: r[0] / dpmm, y: r[1] / dpmm, width: (r[2] - r[0]) / dpmm, height: (r[3] - r[1]) / dpmm };
+    // how many pixels a mm of the card gets
+    const c = j.camera;
+    const pxPerMm = c ? (w * Math.max(1e-3, -c.forward[2])) / (2 * Math.hypot(...c.right) * Math.max(1, c.eye[2])) : w / view.width;
+    const old = this.traced && same(this.traced.scene, j.scene) && t.stats ? this.held : null;
+    const t0 = performance.now();
+    const scene = old?.sheets ?? this.builder.build(j.input, { light: j.light });
+    const t1 = performance.now();
+    // (a closer look at the same card wants sharper films; one from further away keeps them. An export has its own sharpness:
+    // the file must not depend on how close the user has looked)
+    let films = old && (tile ? Math.abs(pxPerMm / old.pxPerMm - 1) < 0.01 : pxPerMm <= old.pxPerMm) ? old.films : null;
+    if (!films) {
+      const missed = this.missedFullPiece;
+      this.missedFullPiece = false;
+      films = this.paintFilms(scene, j.input, pxPerMm);
+      // a clear sticker was painted without its shine, its program is still compiling: wait for it (Standard's picture shows)
+      const wait = this.missedFullPiece ? this.pieceWait() : null;
+      this.missedFullPiece = missed;
+      if (wait) {
+        await wait;
+        // (an export has taken the tracer meanwhile, or the card has changed: work() comes back to the view)
+        if (this.gone || (!tile && (this.exporting || this.job !== j))) return;
+        films = this.paintFilms(scene, j.input, pxPerMm);
+      }
+    }
+    const t2 = performance.now();
+    const sameSheets = !!old && films.size === old.films.size && [...films.keys()].every((id) => old.films.has(id));
+    const kept = sameSheets && [...films].every(([id, f]) => old.films.get(id) === f);
+    this.held = { sheets: scene, films, pxPerMm: tile ? pxPerMm : Math.max(pxPerMm, old?.pxPerMm ?? 0) };
+    if (kept) t.setView(view, w, h, j.camera);
+    else {
+      const rt = fromScene3D(scene, { view, films, seed: hashSeed(j.input.project.id, 'raytrace'), tape: new Map(j.input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null), ground: this.groundOf(j.input) });
+      const t3 = performance.now();
+      if (sameSheets && rt.materials.length === t.materialCount) {
+        t.setLook(rt);
+        t.setView(view, w, h, j.camera);
+      } else t.setScene({ ...rt, camera: j.camera }, w, h);
+      const s = t.stats!;
+      Object.assign(this.infoRt, { sceneMs: t1 - t0, filmMs: t2 - t1, filmReads: this.films.reads, adaptMs: t3 - t2, uploadMs: performance.now() - t3, triangles: s.triangles, sceneBytes: s.sceneBytes, imageBytes: s.imageBytes });
+    }
+    this.traced = { job: j, scene: j.scene };
+    // (compiling and uploads happen on the graphics card's own time: let the page breathe first)
+    await new Promise((res) => setTimeout(res, 0));
+  }
+
+  /** The standard renderer's own picture of a scene, for what has no shape in 3D (three/render/flat.ts). */
+  private standardScene(input: RenderInput, reg: Region): Frame {
+    const { ambient, envFrame, clip, cardScissor, stats } = this, kept = { ...stats };
+    const f = this.makeFrame(reg.w, reg.h);
+    try {
+      super.drawScene(input, reg, f);
+    } finally {
+      Object.assign(this, { ambient, envFrame, clip, cardScissor });
+      Object.assign(stats, kept);
+    }
+    return f;
+  }
+
+  /** Tape, glue, glitter and what has no shape, as the app paints them, at least as sharp as the picture. */
+  private paintFilms(scene: Scene3D, input: RenderInput, pxPerMm: number): Map<string, RtFilm> {
+    const { project } = input;
+    const { light, cam } = this.sceneLight(input, scene.cardThicknessMm);
+    const room = light.rig!.envOn > 0.5 ? this.envFrame : null;
+    return this.films.sync(scene, {
+      input, light, camera: cam, noise: this.noise, fibreK: this.fibreStrength(project),
+      env: room ? { tex: room.tex, floor: room.floor, m: light.rig!.envM } : undefined,
+      gpu: (rl, piece) => {
+        const t = this.cache.get(piece, Math.min(320, Math.ceil((12 * project.canvas.dpi) / 25.4)));
+        return { albedo: t.albedo, fields: t.fields, glue: t.glue, matrix: mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y)), width: piece.width, height: piece.height };
+      },
+    }, pxPerMm);
+  }
+
+  /** The tracer's picture as a WebGL texture. */
+  private grab(old: WebGLTexture | null): WebGLTexture {
+    const t = this.tracer!, c = this.surface!, gl = this.kit.gl;
+    if (c.width !== t.width || c.height !== t.height) {
+      c.width = t.width;
+      c.height = t.height;
+    }
+    t.present(this.gpu!, true);
+    const tex = old ?? gl.createTexture()!;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    return tex;
+  }
+
+  private publish(j: Job): void {
+    const tex = this.grab(this.pic?.pic.tex ?? null);
+    this.pic = { pic: { tex, rect: j.rect, clip: j.rect }, job: j, samples: this.tracer!.samples };
+    this.generation++;
+    this.host.requestRender();
+  }
+
+  // ------------------------------------------------------------------ pictures the scene needs
+  private cardPicture(image: ImageBitmap | null): RtTexture | null {
+    if (!image) return null;
+    if (this.cardPic?.image === image) return this.cardPic.tex;
+    const k = Math.min(1, 4000 / Math.max(image.width, image.height));
+    const width = Math.max(1, Math.round(image.width * k)), height = Math.max(1, Math.round(image.height * k));
+    const x = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true })!;
+    x.drawImage(image, 0, 0, width, height);
+    const tex = { width, height, data: x.getImageData(0, 0, width, height).data };
+    this.cardPic = { image, tex };
+    return tex;
+  }
+
+  /** The table, as the standard renderer paints it with nothing on the card and no shadow; its light is already near 1. */
+  private groundOf(input: RenderInput): AdapterOptions['ground'] {
+    const { project } = input;
+    const l = layoutOf(project);
+    if (l.surround !== 'table') return { color: l.surround === 'scanner-lid' ? [0.75, 0.75, 0.73] : l.surround === 'none' ? [0.3, 0.27, 0.24] : [0.01, 0.01, 0.01] };
+    const key = [project.canvas, project.background, project.lighting, project.finish];
+    const rect = [...l.frameRect] as Box;
+    const dpmm = project.canvas.dpi / 25.4;
+    const mm: Box = [rect[0] / dpmm, rect[1] / dpmm, (rect[2] - rect[0]) / dpmm, (rect[3] - rect[1]) / dpmm];
+    if (this.ground && same(this.ground.key, key)) return { texture: this.ground.tex, rect: mm };
+    const gl = this.kit.gl;
+    const k = Math.min(1, 1600 / Math.max(rect[2] - rect[0], rect[3] - rect[1]));
+    const w = Math.round((rect[2] - rect[0]) * k), h = Math.round((rect[3] - rect[1]) * k);
+    const f = this.makeFrame(w, h);
+    const data = new Uint8Array(w * h * 4);
+    try {
+      super.drawScene({ ...input, layers: [], style: { ...input.style, shadowStrength: 0 } }, { cx0: rect[0], cy0: rect[1], cx1: rect[2], cy1: rect[3], w, h, scale: k, tileX: 0, tileY: 0, fullW: w, fullH: h }, f);
+      f.acc.bind();
+      gl.readBuffer(gl.COLOR_ATTACHMENT0);
+      if (this.floatTargets) {
+        const v = new Float32Array(w * h * 4);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.FLOAT, v);
+        for (let i = 0; i < v.length; i++) data[i] = Math.round(255 * Math.min(1, Math.max(0, v[i])));
+      } else gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    } finally {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      this.disposeFrame(f);
+    }
+    this.ground = { key, tex: { width: w, height: h, data }, rect: mm };
+    return { texture: this.ground.tex, rect: mm };
+  }
+
+  // ------------------------------------------------------------------ Engine: progress, exports, tilted view
+  wantsFrame(): boolean {
+    return false; // finished pictures ask for their frame themselves
+  }
+
+  progress(): RenderProgress | null {
+    if (this.failed) return { value: 1, label: this.failed };
+    if (!this.tracer || !this.job || this.traced?.job !== this.job) return { value: 0, label: 'Getting the light ready' };
+    const n = this.tracer.samples;
+    return n >= SAMPLES.view ? { value: 1 } : { value: n / SAMPLES.view, label: `${n} of ${SAMPLES.view} light samples` };
+  }
+
+  async renderToPixelsAsync(input: RenderInput, scale: number, quality: ExportQuality): Promise<PixelImage> {
+    while (!this.tracer && !this.failed && !this.gone) await new Promise((res) => setTimeout(res, 50));
+    // no silent swap: a kept picture that cannot be traced is an error, only a thumbnail may fall back
+    if (this.failed || this.gone) {
+      if (quality === 'preview') return this.renderToPixels(input, scale);
+      throw new Error(this.failed ?? 'The renderer was closed.');
+    }
+    while (this.exporting) await new Promise((res) => setTimeout(res, 50));
+    this.exporting = true;
+    const pics: Pic[] = [];
+    const gl = this.kit.gl;
+    const t = this.tracer!;
+    try {
+      const fr = layoutOf(input.project).frameRect;
+      const size = exportSize(input.project, scale);
+      const sx = size.w / (fr[2] - fr[0]), sy = size.h / (fr[3] - fr[1]);
+      const job: Job = { scene: this.lookKey(input), input, light: this.lightOf(input), rect: [...fr] as Box, w: size.w, h: size.h };
+      const inner = TILE - 2 * OVERLAP;
+      for (let y = 0; y < size.h; y += inner) for (let x = 0; x < size.w; x += inner) {
+        const x1 = Math.min(size.w, x + inner), y1 = Math.min(size.h, y + inner);
+        const canvas = (a: number, b: number, c: number, d: number): Box => [fr[0] + a / sx, fr[1] + b / sy, fr[0] + c / sx, fr[1] + d / sy];
+        const rect = canvas(x - OVERLAP, y - OVERLAP, x1 + OVERLAP, y1 + OVERLAP);
+        await this.load(job, { rect, w: x1 - x + 2 * OVERLAP, h: y1 - y + 2 * OVERLAP });
+        while (t.samples < SAMPLES[quality]) {
+          await t.step(60, SAMPLES[quality]);
+          if (this.gone || this.failed) throw new Error(this.failed ?? 'The renderer was closed.');
+        }
+        // the outermost tiles also fill the strip round the picture that blurs reach into
+        const clip = canvas(x === 0 ? -OVERLAP : x, y === 0 ? -OVERLAP : y, x1 === size.w ? x1 + OVERLAP : x1, y1 === size.h ? y1 + OVERLAP : y1);
+        pics.push({ tex: this.grab(null), rect, clip });
+      }
+      this.exportPics = pics;
+      this.generation++; // (a pixel capture must not reuse its viewport image)
+      return this.renderToPixels(input, scale);
+    } finally {
+      this.exportPics = null;
+      for (const p of pics) gl.deleteTexture(p.tex);
+      this.generation++;
+      this.exporting = false;
+      this.traced = this.traced ? { ...this.traced, job: null as unknown as Job } : null; // the viewport's picture has to be set up again
+      this.kick();
+      if (!this.gone) this.host.requestRender();
+    }
+  }
+
+  renderOrbit(input: RenderInput, view: ViewState, opts: { interacting: boolean }): void {
+    if (!this.ready || !view.orbit) return;
+    const gl = this.kit.gl;
+    const W = Math.max(1, Math.round(view.viewportW * view.dpr)), H = Math.max(1, Math.round(view.viewportH * view.dpr));
+    const { project } = input;
+    const dpmm = project.canvas.dpi / 25.4;
+    const cw = project.canvas.widthPx / dpmm, ch = project.canvas.heightPx / dpmm;
+    const { yawDeg, tiltDeg, zoom } = view.orbit;
+    const yaw = (yawDeg * Math.PI) / 180, tilt = (tiltDeg * Math.PI) / 180;
+    const half = Math.tan((14 * Math.PI) / 180), aspect = W / H;
+    const dist = (0.56 * Math.hypot(cw, ch)) / half / Math.min(1, aspect) / zoom;
+    // tilt 0 = straight down with the card's top up; canvas axes (y down)
+    const out: [number, number, number] = [Math.sin(tilt) * Math.sin(yaw), Math.sin(tilt) * Math.cos(yaw), Math.cos(tilt)];
+    const right: [number, number, number] = [Math.cos(yaw), -Math.sin(yaw), 0];
+    const down: [number, number, number] = [Math.cos(tilt) * Math.sin(yaw), Math.cos(tilt) * Math.cos(yaw), -Math.sin(tilt)];
+    const camera: RtCamera = {
+      eye: [cw / 2 + out[0] * dist, ch / 2 + out[1] * dist, out[2] * dist],
+      forward: [-out[0], -out[1], -out[2]],
+      right: right.map((v) => v * half * aspect) as [number, number, number],
+      down: down.map((v) => v * half) as [number, number, number],
+    };
+    const k = Math.min(opts.interacting ? 0.5 : 1, Math.sqrt(VIEW_MAX_PX / (W * H)));
+    const rect: Box = [0, 0, W, H];
+    this.ask({ scene: this.lookKey(input), input, light: this.lightOf(input), rect, camera, w: Math.max(8, Math.round(W * k)), h: Math.max(8, Math.round(H * k)) });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, W, H);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.clearColor(0.24, 0.22, 0.2, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    if (this.pic?.job.camera) this.lay({ ...this.pic.pic, rect, clip: rect }, rect, null);
+  }
+
+  override dispose(): void {
+    this.gone = true;
+    if (this.quiet) clearTimeout(this.quiet);
+    this.wake?.();
+    if (this.pic) this.kit.gl.deleteTexture(this.pic.pic.tex);
+    this.pic = null;
+    this.tracer?.dispose();
+    this.tracer = null;
+    this.films.dispose();
+    super.dispose();
+  }
+}

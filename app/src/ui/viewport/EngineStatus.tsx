@@ -14,6 +14,7 @@ export interface EngineStatusInfo {
   warming: boolean;
   building: number;
   lastBuildMs?: number;
+  finishing?: boolean;
 }
 
 type BuilderStatusApi = {
@@ -29,7 +30,7 @@ type StatusApi = {
   builder?: BuilderStatusApi;
 };
 
-const same = (a: EngineStatusInfo, b: EngineStatusInfo) => a.warming === b.warming && a.building === b.building;
+const same = (a: EngineStatusInfo, b: EngineStatusInfo) => a.warming === b.warming && a.building === b.building && a.finishing === b.finishing;
 
 function fallbackStatus(): EngineStatusInfo {
   const b = (engine as unknown as StatusApi).builder;

@@ -6,6 +6,7 @@
 import { blankCard, isWhiteCard } from './bare';
 import { captureFor, resolveCapture, withCapture } from '../model/capture';
 import { tableSwitch, type ExportFinish } from '../model/captureLayout';
+import type { OrbitShot } from '../engine/renderModes';
 import type { Project } from '../model/types';
 import { CANVAS_PRESETS, MM_PER_INCH, mmToPx, pxToMm } from '../model/units';
 import { exportSize, renderedCapture } from '../render/capture/caps';
@@ -49,6 +50,8 @@ export interface ExportOptions {
   /** Print shop. */
   bleed: boolean;
   marks: boolean;
+  /** A picture of the card tilted as it is on screen (3D view); absent or null = from straight above. Never for printing. */
+  tilted?: OrbitShot | null;
 }
 
 export const CHOICES: readonly { id: ExportChoice; title: string; about: string }[] = [
@@ -161,6 +164,9 @@ export function exportProject(project: Project, choice: ExportChoice, o: ExportO
   if (choice === 'post' && o.table) {
     const s = POST_SHAPES[o.shape];
     finish = { ...finish, exportAspect: s.w / s.h };
+  } else if (o.tilted && o.table) {
+    // a tilted card fills a frame of the window's shape better than one of its own
+    finish = { ...finish, exportAspect: Math.min(1.5, Math.max(0.75, o.tilted.aspect)) };
   }
   return finish === project.finish && lighting === project.lighting ? project : { ...project, finish, lighting };
 }
@@ -193,7 +199,12 @@ export interface ExportPlan {
   spread: { pages: [Project, Project]; side: boolean } | null;
   /** A zip with a picture of every page: the whole card, set up for the choice. */
   zip: Project | null;
+  /** The tilted view the picture is taken from. */
+  tilted?: OrbitShot | null;
 }
+
+/** Can this picture be taken of the tilted card? (Not what is printed, nor several pages.) */
+export const canTilt = (project: Project, choice: ExportChoice, o: Pick<ExportOptions, 'pages'>): boolean => !isPrint(choice) && (!project.opening || o.pages === 'front');
 
 /** Is there anything of its own on a page of a card that opens? (A page never used is not stored.) */
 function used(card: Project, page: PageId): boolean {
@@ -213,12 +224,14 @@ const OTHER_FACES: [Exclude<Face, 'front'>, PageId][] = [
 export function planExport(project: Project, choice: ExportChoice, options: ExportOptions): ExportPlan {
   const opening = project.opening;
   const folded = (choice === 'home' || choice === 'shop') && options.make === 'folded';
-  if (!opening) return folded ? planFolded(project, choice, options) : planOne(project, choice, options);
+  if (options.tilted && !canTilt(project, choice, options)) options = { ...options, tilted: null };
+  const { tilted } = options;
+  if (!opening) return folded ? planFolded(project, choice, options) : { ...planOne(project, choice, options), tilted };
   const front = pageProject(project, 'front');
   const pictures = choice === 'send' || choice === 'post' || choice === 'picture';
   if (pictures && options.pages === 'all' && choice !== 'post') return { ...planOne(front, choice, options), zip: exportProject(project, choice, options) };
   if (pictures && options.pages !== 'front') return planSpread(project, choice, options);
-  if (!folded) return planOne(front, choice, options);
+  if (!folded) return { ...planOne(front, choice, options), tilted };
   const own = OTHER_FACES.filter(([, page]) => used(project, page));
   return planFolded(front, choice, options, opening.fold, own.map(([face, page]) => [face, pageProject(project, page)]));
 }
@@ -341,7 +354,7 @@ export function describePlan(project: Project, plan: ExportPlan): string {
   const { choice, options: o } = plan;
   const out: string[] = [];
   const left = o.look === 'plain' ? cameraLookName(project) : null;
-  const table = o.table ? 'The card on its table, with its shadow.' : 'The card alone, flat to its edges.';
+  const table = plan.tilted ? `The card tilted as on screen, on ${o.table ? 'its table' : 'the work mat'}.` : o.table ? 'The card on its table, with its shadow.' : 'The card alone, flat to its edges.';
   if (plan.zip) {
     out.push('A zip file with a picture of each of the four pages and one of the card opened.');
   } else if (plan.spread) {
@@ -379,10 +392,10 @@ export function describePlan(project: Project, plan: ExportPlan): string {
     else out.push(marks ? 'It has cutting marks but no “bleed”.' : 'It has no “bleed” and no cutting marks. Ask the shop if they need them.');
     out.push(envelopeText(w, h));
   } else if (choice === 'post') {
-    out.push(`A picture for a post, ${plan.width} × ${plan.height} dots. ${table} Nothing of the card is cut off.`);
+    out.push(`A picture for a post, ${plan.width} × ${plan.height} dots. ${table}${plan.tilted ? '' : ' Nothing of the card is cut off.'}`);
   } else {
     out.push(`${table}`);
-    out.push(choice === 'send' ? 'A picture that is small enough to send.' : `Printed at 100% it is ${sizeText(plan.widthMm, plan.heightMm)}.`);
+    if (choice === 'send' || !plan.tilted) out.push(choice === 'send' ? 'A picture that is small enough to send.' : `Printed at 100% it is ${sizeText(plan.widthMm, plan.heightMm)}.`);
   }
   if (project.opening && !plan.zip && !plan.spread && !plan.paper?.layout) out.push('Only the front of the card is in it.');
   if (left && isPrint(choice)) out.push(`Left out for printing: the card’s ${left} look.`);

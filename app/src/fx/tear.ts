@@ -70,14 +70,21 @@ export function paperRips(paper: PaperTypeId): number {
   return s <= 0.2 ? 1.4 : s < 0.7 ? 1 : s < 0.95 ? 0.3 : 0.12;
 }
 
+/** How firmly glue holds a thing: the paper's rule (loose, removable or fresh glue lets go). 0 comes easily .. 1. */
+export function glueHolds(a: Pick<TearInput, 'glued' | 'glue' | 'ageSeconds'>): number {
+  if (!a.glued) return 0;
+  return clamp01((GLUE_RIPS[a.glue] * setness(a)) / GLUE_RIPS.pva);
+}
+/** Fresh glue lets go: nothing until it is half set, then more and more. */
+const setness = (a: Pick<TearInput, 'glue' | 'ageSeconds'>): number => (a.ageSeconds === undefined ? 1 : clamp01(2 * cureFraction(a.glue, a.ageSeconds) - 1));
+
 export function tearOdds(a: TearInput): { small: number; half: number } {
   const never = { small: 0, half: 0 };
   if (!a.glued || a.kind === 'glue') return never;
   const hand = skillRips(a.skill) * (1 + 0.4 * clamp01(a.energy ?? 0));
   if (hand <= 0) return never;
   if (a.kind === 'tape' || a.kind === 'sticker') return { small: Math.min(MOST_RIPS, TAPE_RIP * hand), half: 0 };
-  // fresh glue lets go: nothing until it is half set, then more and more
-  const set = a.ageSeconds === undefined ? 1 : clamp01(2 * cureFraction(a.glue, a.ageSeconds) - 1);
+  const set = setness(a);
   const k = GLUE_RIPS[a.glue] * set * paperRips(a.paper) * hand;
   if (k <= 0) return never;
   let small = SMALL_RIP * k, half = HALF_RIP * k;

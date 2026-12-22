@@ -9,6 +9,7 @@
 import type { ID, Layer, Project } from '../../model/types';
 import { deskPieces, planPiece, type PiecePlan } from '../plan';
 import type { Leaving, LeaveJob, Stage } from '../director';
+import { keepPicture } from '../../desk/pictures';
 import { emitRemoved } from '../events';
 import { letterOutcome } from '../outcome';
 import { ringBounds } from '../rip';
@@ -16,6 +17,7 @@ import { HALF_MAX_MS, jerky, LAST_START_MS, LETTERS_MAX, poseMs, reverseMs, reve
 import { clamp01, smooth, type Corner, type Pt } from '../types';
 import { grainAngleFor } from '../../model/grain';
 import { lightVector, Painter, Pictures } from './paint';
+import { dryRing, PICK_CAP_MS, pickMs, tuftSprite, type CraftPlay } from './pickOff';
 import { patchOf, ringsPath, spriteOf, takeShot, type Canvas, type PrintSource, type Sprite, type View } from './sprites';
 
 /** A layer on the card as one or more cut pieces (each letter of a word is one), card mm. */
@@ -82,6 +84,8 @@ interface Play {
 interface Show {
   stepId: string;
   plays: Play[];
+  /** Craft box things being picked off. */
+  picks: Pick_[];
   /** All the small ones in one picture. */
   rest: Sprite | null;
   rings: Pt[][];
@@ -90,6 +94,8 @@ interface Show {
   totalMs: number;
   fadeMs: number | null;
 }
+/** One craft thing and what it is drawn from. */
+type Pick_ = CraftPlay;
 interface Leave {
   type: 'leave';
   show: Show;
@@ -171,8 +177,9 @@ export class OverlayStage implements Stage {
     const parts = new Map<ID, CardPiece[]>(job.items.map((i) => [i.layer.id, this.host.pieces(prev, i.layer)]));
     const pending = this.pendingPictures(parts);
     const shot = src && src.width > 1 ? takeShot(src) : null;
-    const rings = [...parts.values()].flatMap((p) => p.flatMap((c) => c.rings));
-    const show: Show = { stepId: job.stepId, plays: [], rest: null, rings, ids: new Set(parts.keys()), stepMs: poseMs(job.skill), totalMs: job.fadeMs ?? 0, fadeMs: job.fadeMs };
+    const crafts = (job.crafts ?? []).map((c) => ({ c, pieces: this.host.pieces(prev, c.layer) })).filter((x) => x.pieces.length);
+    const rings = [...[...parts.values()].flat(), ...crafts.flatMap((x) => x.pieces)].flatMap((c) => c.rings);
+    const show: Show = { stepId: job.stepId, plays: [], picks: [], rest: null, rings, ids: new Set([...parts.keys(), ...crafts.map((x) => x.c.layer.id)]), stepMs: poseMs(job.skill), totalMs: job.fadeMs ?? 0, fadeMs: job.fadeMs };
     this.dropBacks(show.ids);
     const now = this.tick();
     for (const j of this.jobs) {
@@ -182,13 +189,13 @@ export class OverlayStage implements Stage {
       if (left > HURRY_MS) j.hurry = { at: now, t, rate: left / HURRY_MS };
     }
 
-    const lowest = Math.min(...job.items.map((i) => i.z));
+    const lowest = Math.min(...job.items.map((i) => i.z), ...crafts.map((x) => x.c.z));
     const stays = new Set(next.layers.map((l) => l.id));
     const above: { z: number; rings: Pt[][]; stays: boolean }[] = prev.layers.flatMap((l, z) => (z > lowest && seen(l) ? [{ z, rings: parts.get(l.id)?.flatMap((c) => c.rings) ?? this.host.pieces(prev, l).flatMap((c) => c.rings), stays: stays.has(l.id) }] : []));
     // pieces of an earlier delete that the engine has not taken off its picture yet
     for (const j of this.jobs) if (j.type === 'leave' && j.t0 === null) above.push({ z: Infinity, rings: j.show.rings, stays: false });
 
-    const plans: { item: Leaving; piece: CardPiece; startMs: number; full: boolean; plan: PiecePlan }[] = [];
+    const plans: { item: Leaving; piece: CardPiece; startMs: number; full: boolean; plan: PiecePlan; keys?: string[] }[] = [];
     let letters = 0;
     const byArea = (a: CardPiece): number => { const b = ringBounds(a.rings); return -(b.x1 - b.x0) * (b.y1 - b.y0); };
     for (const item of job.items) {
@@ -200,8 +207,9 @@ export class OverlayStage implements Stage {
         const startMs = Math.min(LAST_START_MS, item.startMs + (big ? i * 22 : 0));
         const many = job.items.length > 1;
         const maxMs = (rips(outcome) ? (many ? MANY_HALF_MS : HALF_MAX_MS) : many ? MANY_MS : TOTAL_MAX_MS) - startMs;
-        const plan = planPiece({ maxMs, lies: ps.length === 1 ? item.lies : item.lies?.length === ps.length ? [item.lies[i]] : undefined, tint: item.layer.kind === 'shape' && item.layer.fill.kind === 'color' ? item.layer.fill.color : undefined, tearSeed: ps.length === 1 ? item.layer.seed : undefined, flipX: item.layer.transform.flipX, id: `${item.layer.id}${ps.length > 1 ? `:${piece.key}` : ''}`, layerId: item.layer.id, kind: item.kind, outcome, paper: item.paper, rings: piece.rings, rotation: item.layer.transform.rotation, grainAngle: item.layer.transform.rotation + grainAngleFor(item.layer), card });
-        plans.push({ item, piece, startMs, full: item.full && (!big || big.has(piece)), plan });
+        const plan = planPiece({ torn: ps.length === 1 ? item.torn : undefined, maxMs, lies: ps.length === 1 ? item.lies : item.lies?.length === ps.length ? [item.lies[i]] : undefined, tint: item.layer.kind === 'shape' && item.layer.fill.kind === 'color' ? item.layer.fill.color : undefined, tearSeed: ps.length === 1 ? item.layer.seed : undefined, flipX: item.layer.transform.flipX, id: `${item.layer.id}${ps.length > 1 ? `:${piece.key}` : ''}`, layerId: item.layer.id, kind: item.kind, outcome, paper: item.paper, rings: piece.rings, rotation: item.layer.transform.rotation, grainAngle: item.layer.transform.rotation + grainAngleFor(item.layer), card });
+        const keys = ps.length === 1 ? item.keys : item.keys?.length === ps.length ? [item.keys[i]] : undefined;
+        plans.push({ item, piece, startMs, full: item.full && (!big || big.has(piece)), plan, keys });
       });
       if (big) letters += big.size;
     }
@@ -217,13 +225,13 @@ export class OverlayStage implements Stage {
         for (const piece of desk) emitRemoved({ type: 'leaving', piece, inMs });
       }
 
-    const capMs = job.items.some((i) => rips(i.outcome)) ? HALF_CAP_MS : CAP_MS;
+    const capMs = job.items.some((i) => rips(i.outcome)) ? HALF_CAP_MS : crafts.length ? Math.max(CAP_MS, PICK_CAP_MS) : CAP_MS;
     const entry: Leave = { type: 'leave', show, patch: null, prev, bornAt: this.tick(), seenReal: this.host.now(), spentMs: 0, capMs, t0: null, prepare: null };
     // bottom to top, as they lie
     const ordered = plans.sort((a, b) => a.item.z - b.item.z);
     show.plays = ordered.map((p): Play => ({ pics: null as unknown as Pictures, startMs: p.startMs, covers: null, layerId: p.item.layer.id, landed: landed.get(p.plan) ?? [], done: false }));
     const animated = job.fadeMs === null;
-    if (animated) show.totalMs = Math.max(0, ...ordered.map((p) => p.startMs + (p.full ? p.plan.time.totalMs : REST_MS)));
+    if (animated) show.totalMs = Math.max(0, ...ordered.map((p) => p.startMs + (p.full ? p.plan.time.totalMs : REST_MS)), ...crafts.map((x) => pickMs(x.c.holds)));
     entry.prepare = () => {
       entry.prepare = null;
       if (!shot || !rings.length) return;
@@ -242,9 +250,22 @@ export class OverlayStage implements Stage {
         const all = over.flatMap((a) => a.rings), kept = over.filter((a) => a.stays).flatMap((a) => a.rings);
         const sprite = pending.get(p.plan.id) ?? spriteOf(shot, view, p.piece.rings, all.length ? ringsPath(all) : null, p.piece.print);
         play.pics = new Pictures(sprite, p.plan);
+        if (p.keys && p.plan.toDesk) {
+          const pics = play.pics;
+          p.plan.parts.forEach((part, j) => {
+            const key = p.keys![j];
+            if (!key || part.mesh) return;
+            const q = pics.part(j);
+            keepPicture(key, { canvas: q.front, wMm: q.wMm, hMm: q.hMm, turn: p.item.layer.transform.rotation });
+          });
+        }
         play.covers = kept.length ? ringsPath(kept) : null;
       });
       if (small.length) show.rest = spriteOf(shot, view, small, null, null);
+      show.picks = crafts.map(({ c, pieces }): CraftPlay => {
+        const all = pieces.flatMap((p) => p.rings);
+        return { layer: c.layer, holds: c.holds, seed: c.seed, rings: all, line: pieces[0].line ?? null, sprite: c.layer.craft === 'cotton' ? tuftSprite(prev, c.layer, shot, view) : spriteOf(shot, view, all, null, null), card, dry: dryRing(prev, c.layer) };
+      });
     };
     this.jobs.push(entry);
     this.start();
@@ -280,7 +301,7 @@ export class OverlayStage implements Stage {
     const shown = this.host.shown();
     const cover = src && src.width > 1 && shown ? patchOf(src, this.viewOf(shown.canvas.dpi), show.rings) : null;
     const fromMs = running ? Math.min(show.totalMs, this.along(running, now)) : show.totalMs;
-    const plain = job.fadeMs !== null || show.fadeMs !== null || !show.plays.some((p) => p.pics);
+    const plain = job.fadeMs !== null || show.fadeMs !== null || !(show.plays.some((p) => p.pics) || show.picks.length);
     show.stepMs = poseMs(job.skill);
     for (const p of show.plays) p.done = false;
     this.jobs.push({ type: 'back', show, cover, fromMs: plain ? 0 : fromMs, ms: plain ? 0 : reverseMs(fromMs), jerky: job.jerky, t0: now, readyAt: null, sawBuilt: false });
@@ -395,6 +416,7 @@ export class OverlayStage implements Stage {
 
   private drawShow(show: Show, t: number, forwards = false): void {
     if (show.fadeMs !== null) return;
+    for (const c of show.picks) this.painter.pick(c, t, 1);
     if (show.rest) this.painter.still(show.rest, 1 - smooth(t / REST_MS));
     // (a landed one is the desk's now: it has just been told, in this same frame)
     for (const p of show.plays) if (p.pics && !(forwards && p.done)) this.painter.piece(p.pics, t - p.startMs, show.stepMs, p.covers);
@@ -418,6 +440,7 @@ export class OverlayStage implements Stage {
     if (at > 0) this.drawShow(j.show, at);
     else {
       if (j.show.rest) this.painter.still(j.show.rest, a);
+      for (const c of j.show.picks) this.painter.pick(c, 0, a);
       for (const p of j.show.plays) if (p.pics) this.painter.piece(p.pics, 0, 0, p.covers, a);
     }
   }
@@ -426,7 +449,7 @@ export class OverlayStage implements Stage {
     if (!show.stepId) return;
     this.kept.delete(show.stepId);
     this.kept.set(show.stepId, show);
-    const px = (): number => [...this.kept.values()].reduce((s, k) => s + k.plays.reduce((n, p) => n + (p.pics?.px ?? 0), 0), 0);
+    const px = (): number => [...this.kept.values()].reduce((s, k) => s + k.plays.reduce((n, p) => n + (p.pics?.px ?? 0), 0) + k.picks.reduce((n, c) => n + c.sprite.canvas.width * c.sprite.canvas.height, 0), 0);
     while (this.kept.size > KEEP_STEPS || (this.kept.size > 1 && px() > KEEP_PX)) this.kept.delete(this.kept.keys().next().value as string);
   }
 }

@@ -1,5 +1,6 @@
 import type { Layer, Project } from '../model/types';
-import { makerTraits, SLIP_SD_LIMIT, taskSkill } from '../model/skillTasks';
+import { makerOf } from '../model/maker';
+import { SLIP_SD_LIMIT, taskSkill } from '../model/skillTasks';
 import { hashSeed, Rng } from '../util/random';
 import { effectiveDefault } from './pieceDefaults';
 
@@ -7,7 +8,7 @@ import { effectiveDefault } from './pieceDefaults';
  * A new piece does not land quite where, or quite as straight as, it was meant: about 1 mm and 2 degrees at Weekend
  * crafter, 3 mm and 8 degrees at Daycare, exact at God-like (skill model task 'place.piece'). Call it ONCE, on a piece
  * the person has just made and before it is added to the card; the offset is plain x, y and rotation, so it can be
- * straightened by hand. Never for moves, imports, templates, paste or stickers (those have their own slip).
+ * straightened by hand. Never for moves, imports, templates, paste or stickers (those have their own slip: sticker/laySlip.ts).
  */
 export function placeByHand<T extends Layer>(layer: T, project: Project): T {
   const skill = layer.look?.cut?.skill ?? effectiveDefault(project, 'skill');
@@ -25,7 +26,7 @@ export function placeByHand<T extends Layer>(layer: T, project: Project): T {
   const axisSd = (posSdMm.value / Math.SQRT2) * (project.canvas.dpi / 25.4);
   const t = layer.transform;
   // (the habit part turns every piece of one card the same way)
-  const turn = makerTraits(hashSeed(project.styleId, project.canvas.widthPx)).turnSign * rotSdDeg.habit + rotSdDeg.chance * gauss();
+  const turn = makerOf(project).turnSign * rotSdDeg.habit + rotSdDeg.chance * gauss();
   layer.transform = { ...t, x: t.x + axisSd * gauss(), y: t.y + axisSd * gauss(), rotation: (turn * Math.PI) / 180 };
   return layer;
 }

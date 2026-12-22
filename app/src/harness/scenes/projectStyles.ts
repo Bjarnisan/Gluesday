@@ -6,6 +6,7 @@
  * Params: styles=<id,id> (subset), text=NOEL, scale, cols.
  *   capture=legacy  every card gets its style's legacy finish (mode / vignette / grain / table as
  *                   before capture modes) and NO capture block: the capture-less parity set (gate P).
+ *   skill=<0..1>    the card-wide skill, as the Style tab sets it (project.pieceDefaults).
  *   node scripts/shot.mjs "scene=style-gallery&scale=0.22&cols=5" out.png
  */
 import type { SceneFn } from '../main';
@@ -113,10 +114,13 @@ export const scenes: Record<string, SceneFn> = {
     const want = params.get('styles')?.split(',').filter(Boolean);
     const text = params.get('text') ?? 'NOEL';
     const legacy = params.get('capture') === 'legacy';
+    const skill = params.get('skill');
     const out: { label: string; project: Project }[] = [];
     for (const s of STYLES) {
       if (want && !want.includes(s.id)) continue;
-      out.push({ label: `${s.name} (${s.id}) · ${s.fontId}`, project: await styledCard(s.id, text, legacy) });
+      const project = await styledCard(s.id, text, legacy);
+      if (skill) project.pieceDefaults = { skill: parseFloat(skill) };
+      out.push({ label: `${s.name} (${s.id}) · ${s.fontId}`, project });
     }
     return out;
   },

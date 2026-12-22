@@ -20,6 +20,7 @@ import { analyze } from './path';
 import { clipSlitsToPaper, strokeCut, type StrokeHand, type StrokeParams, type StrokeCutResult } from './strokes';
 import { grainFactor, type ToolContext } from './context';
 import { hashSeed, Rng } from '../util/random';
+import { kitFor } from '../model/skillTasks';
 import { dullness, grainAlong, grossAmplitudeScale, grossHalfBandMm, TOOL_FACTOR, roughFactor, type Level7 } from './scale';
 import { EVENT_CAP_FRAC, grossPool, LATERAL_CAP_FRAC, row, toolSkill, type GrossEvent, type ToolSkill } from './toolRegion';
 
@@ -31,6 +32,11 @@ const smoothstep = (a: number, b: number, x: number) => {
 
 /** Blade micro-chatter floor (mm RMS, x physics): a God-like cut is exact on the line, not computer-perfect. */
 export const KNIFE_FLOOR_MM = 0.008;
+
+/** Straight stretches this long are cut along a ruler by a maker who has one (model/skillTasks.ts kitFor): shorter ones freehand. */
+export const RULER_MIN_MM = 30;
+/** What a ruler leaves of the hand's error (the same quarter as the `knife.straight` task). */
+export const RULER_KEEP = 0.25;
 
 /** Knife tables by level (LEVELS 0 .. .75; God-like follows from the row kind). */
 export const KNIFE = {
@@ -180,6 +186,7 @@ function knifeHand(ring: Ring, ctx: ToolContext, k: ToolSkill, gross: GrossEvent
     miterAll: true,
     stab: stabP > 0 ? { prob: stabP, lenPx: [Math.min(1, stabMax) * 0.5 * mm, stabMax * mm] } : undefined,
     tags: tagPer100 > 0 ? { perPx: tagPer100 / (100 * mm), heightPx: [0.3 * tagH * mm, tagH * mm], widthPx: [0.4 * mm, 1.2 * mm], grain: (tx, ty) => grainFactor(Math.atan2(ty, tx), ctx.grainAngle, along) / 0.8 } : undefined,
+    ruler: k.h > 0 && kitFor(k.s).ruler ? { minPx: RULER_MIN_MM * mm, keep: RULER_KEEP } : undefined,
     grainPull: ctx.grainPullMm && ctx.grainPullMm > 0 && ctx.grainAngle !== undefined ? { px: ctx.grainPullMm * mm, angle: ctx.grainAngle } : undefined,
     round: row(k, 'M', KNIFE.round) > 0 ? { prob: Math.min(1, row(k, 'M', KNIFE.round)), sizePx: [0.4 * row(k, 'J', KNIFE.roundMm) * mm, row(k, 'J', KNIFE.roundMm) * mm] } : undefined,
     tabs: tabs > 0 ? { count: tabs, heightPx: [0.6 * mm, (0.6 + 1.2 * k.h) * mm], lenPx: [1.5 * mm, 4 * mm], fibrePx: 0.12 * mm } : undefined,

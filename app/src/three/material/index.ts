@@ -40,6 +40,8 @@ export interface PaperMaterialOptions {
   sheetColor?: ColorRepresentation;
   coreColor?: ColorRepresentation;
   backColor?: ColorRepresentation;
+  /** The sheet has its colour all through (default: the paper type's dyedThrough). */
+  dyed?: boolean;
   /**
    * Printed face (alpha is ignored). SRGBColorSpace, flipY to match your uv. Meaning as in the flat renderer: with a print model
    * the picture is multiplied onto the sheet's colour (white = bare paper); with print 'none' it IS the colour of the sheet.
@@ -55,10 +57,16 @@ export interface PaperMaterialOptions {
   wrinkle?: number;
   aging?: number;
   thicknessMm?: number;
-  /** Darkness of creases and slits, 0..1 in the red channel (BuiltPiece.fields B). */
+  /** Darkness of creases and slits, 0..1 in the red channel (BuiltPiece.fields B). With `rawMm`: BuiltPiece.fields as they are. */
   fields?: Texture | null;
+  /** `fields` holds all four channels, with distances in texels of this many mm. */
+  rawMm?: number;
   /** Width of the core-coloured band along a torn edge. */
   tornBandMm?: number;
+  /** 0..1: lip of a dull blade, its top face pushed down along the cut. */
+  lip?: number;
+  /** The drawn template line beside the cut (needs `rawMm`). */
+  trace?: { widthMm: number; wanderMm: number; bias: number; marker: boolean } | null;
   /** 0..1: how freely ambient light reaches the back of a thin sheet (0 = lying on something, 1 = held up). */
   backLight?: number;
   /** false: the environment map lights the gloss only (the renderer adds the soft light itself). Default true. */
@@ -77,7 +85,9 @@ export interface PaperMaterials {
 }
 
 function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
-  const p = paperPbr(o.paper, side, { thicknessMm: o.thicknessMm, print: side === 'front' ? o.print : undefined, lpi: o.lpi, wrinkle: o.wrinkle });
+  const own = new Color((o.dyed ? o.coreColor : o.sheetColor) ?? o.paper.baseColor);
+  const baseLum = side === 'front' ? 0.2126 * own.r + 0.7152 * own.g + 0.0722 * own.b : undefined;
+  const p = paperPbr(o.paper, side, { thicknessMm: o.thicknessMm, print: side === 'front' ? o.print : undefined, lpi: o.lpi, wrinkle: o.wrinkle, baseLum });
   const t = paperTextures();
   const color = (side === 'front' ? o.sheetColor : side === 'back' ? o.backColor : o.coreColor) ?? p.colorHex;
   const albedo = side === 'front' && o.print !== 'silhouette' ? o.albedo : side === 'back' ? o.backAlbedo : null;
@@ -145,6 +155,14 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
     if (o.fields) {
       defines.P_FIELDS = '';
       uniforms.pFields = { value: o.fields };
+      if (o.rawMm) {
+        defines.P_RAW = '';
+        uniforms.pRawMm = { value: o.rawMm };
+      }
+      if (o.rawMm && o.trace && side === 'front') {
+        defines.P_TRACE = '';
+        uniforms.pTrace = { value: new Vector4(o.trace.widthMm, o.trace.wanderMm, o.trace.bias, o.trace.marker ? 1 : 0) };
+      }
     }
     const aging = Math.min(1, Math.max(0, o.aging ?? 0));
     const wrinkle = Math.min(1, Math.max(0, o.wrinkle ?? 0));
@@ -155,11 +173,16 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
       uniforms.pCoreCol = { value: core };
       if (aging > 0.001) defines.P_EDGE = '';
     }
+    if (o.lip && side === 'front') {
+      defines.P_LIP = defines.P_EDGE = '';
+      uniforms.pLip = { value: new Vector2(Math.min(0.3, Math.max(0.1, 1.5 * p.thicknessMm)), o.lip) };
+    }
     if (o.tornBandMm) {
       defines.P_TORN = defines.P_EDGE = '';
+      if (o.dyed ?? o.paper.dyedThrough) defines.P_DYED = '';
       const c = core.clone();
       // dyed fibres pulled apart scatter more: a slightly paler fringe (dark paper stays dark)
-      if (o.paper.dyedThrough) c.lerp(new Color(1, 1, 1), 0.16 * (0.45 + 0.55 * Math.min(1, (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 0.2)));
+      if (o.dyed ?? o.paper.dyedThrough) c.lerp(new Color(1, 1, 1), 0.16 * (0.45 + 0.55 * Math.min(1, (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 0.2)));
       uniforms.pTorn = { value: new Vector4(c.r, c.g, c.b, o.tornBandMm) };
     }
   }

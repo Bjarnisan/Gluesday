@@ -56,8 +56,9 @@ void main() {
 }`,
       }),
     };
-  const m = new THREE.MeshPhysicalMaterial({ ...NEARER, roughness: 0.9, specularIntensity: 0.6 });
-  if (moved) m.defines = { ...m.defines, INK_XY: '' };
+  const m = new THREE.MeshPhysicalMaterial({ ...NEARER, roughness: 0.9, specularIntensity: 0.3 });
+  // (the app lays ink on the lit card: it is a little lighter than paper of its colour would be)
+  m.defines = { ...m.defines, GD_GAIN: '1.15', ...(moved ? { INK_XY: '' } : {}) };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms, { ikUnder: { value: new THREE.Vector3(...q.under.map(toSrgb)) } });
     sh.vertexShader = sh.vertexShader
@@ -72,13 +73,13 @@ if (ikC.a < 0.004) discard;
 vec3 ikRgb = min(ikC.rgb / ikC.a, vec3(1.0));
 diffuseColor = gmOver(ikRgb, ikUnder, ikC.a * ikOp);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-roughnessFactor = mix(0.95, 0.38, texture2D(ikMap, vIk).g);`)
+roughnessFactor = mix(0.95, 0.45, texture2D(ikMap, vIk).g);`)
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
 {
-  // the map's 1.0 is 1.5 of a unit about 0.11 mm high, lit as if 0.26 mm, as in the standard ink pass (whose 0.6 works on sRGB values)
+  // the map's 1.0 is 1.5 of a unit about 0.11 mm high, lit as if 0.26 mm, as in the standard ink pass (which works on sRGB values)
   vec2 e = 1.0 / vec2(textureSize(ikMap, 0));
   vec2 g = 0.5 * vec2(texture2D(ikMap, vIk + vec2(e.x, 0.0)).r - texture2D(ikMap, vIk - vec2(e.x, 0.0)).r,
-                      texture2D(ikMap, vIk + vec2(0.0, e.y)).r - texture2D(ikMap, vIk - vec2(0.0, e.y)).r) / e * (1.5 * 0.26 * 1.3);
+                      texture2D(ikMap, vIk + vec2(0.0, e.y)).r - texture2D(ikMap, vIk - vec2(0.0, e.y)).r) / e * (1.5 * 0.26 * 2.0);
   // the slope over the sheet as it lies now, taken from how the ink's coordinates run over the screen (Mikkelsen, as the
   // paper's own relief does it): right on a sheet that is turned, bent or standing
   vec3 p1 = dFdx(-vViewPosition), p2 = dFdy(-vViewPosition);
@@ -87,6 +88,6 @@ roughnessFactor = mix(0.95, 0.38, texture2D(ikMap, vIk).g);`)
   if (abs(det) > 1e-12) normal = normalize(normal - (r1 * dot(g, dFdx(vIk)) + r2 * dot(g, dFdy(vIk))) / det);
 }`);
   };
-  m.customProgramCacheKey = () => 'gluesday-ink-2';
+  m.customProgramCacheKey = () => 'gluesday-ink-3';
   return { material: m, lit: true };
 }

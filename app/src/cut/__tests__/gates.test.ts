@@ -13,7 +13,6 @@ import type { CutToolId, Vec2 } from '../../model/types';
 import type { Ring } from '../../geometry/polygon';
 import { signedArea } from '../../geometry/polygon';
 import { beyondPhysicsScale, ladderToResearch } from '../../model/skill';
-import { LETTERING_READABLE_FROM } from '../../model/skillTasks';
 import { cutPiece, lastCutTimings } from '../index';
 import * as scaleMod from '../scale';
 import { PK_CHORD, PK_V, type ScissorsPlan } from '../planTypes';
@@ -30,7 +29,6 @@ import {
   mean,
   notchFollow,
   planPoints,
-  pooledFacetCv,
   quantile,
   subjectCorners,
   subjectPockets,
@@ -584,7 +582,6 @@ describe.skipIf(!RUN)('scissors v2 gates', () => {
       if (!(s in autoDesigned)) continue;
       const rmin = scaleMod.minFeatureMm('scissors', research(s)).radiusMm * beyondPhysicsScale(s);
       tech.pierce = tech.slit = tech.fold = 0;
-      const facets = new Map<string, number[][]>();
       for (const [name, mode, min] of [
         ['holeCardDesigned', 'auto', autoDesigned[s]],
         ['holeCardTraced', 'auto', autoTraced[s]],
@@ -606,10 +603,7 @@ describe.skipIf(!RUN)('scissors v2 gates', () => {
           for (const g of got)
             if (g.cut) {
               band('G11', `hole area kept (${label} ${name})`, s, g.h.areaRatio, [minArea, I]);
-              if (g.D < 2 * rmin && g.h.facets >= 3) {
-                const D = g.D.toFixed(1);
-                facets.set(D, [...(facets.get(D) ?? []), g.h.facetsMm]);
-              }
+              if (g.D < 2 * rmin && g.h.facets >= 3) band('G11', `hole facet-length CV (D ${g.D.toFixed(1)} < 2 Rmin)`, s, g.h.facetLenCv, [0.2, I]);
             }
           if (x.run.plan)
             for (const r of x.run.plan.rings)
@@ -619,8 +613,6 @@ describe.skipIf(!RUN)('scissors v2 gates', () => {
           if (folds) band('G11', 'creases >= fold holes', s, (x.run.cut.creases?.length ?? 0) - folds, [0, I]);
         }
       }
-      // per level and size, over all seeds and settings: a single hole has too few facets to tell
-      for (const [D, f] of facets) band('G11', `hole facet-length CV, pooled (D ${D} < 2 Rmin)`, s, pooledFacetCv(f), [0.2, I], { note: `(${f.length} holes)` });
       const nT = tech.pierce + tech.slit + tech.fold;
       if (nT >= 40) {
         const w = techWant[s];
@@ -636,7 +628,7 @@ describe.skipIf(!RUN)('scissors v2 gates', () => {
   // G12 lettering (section 10.4)
   // -------------------------------------------------------------------------------------------------------------
 
-  it.skipIf(!on('G12'))("G12 lettering: 'Cut out' fonts open every counter from the level where letters must be readable", async () => {
+  it.skipIf(!on('G12'))("G12 lettering: 'Cut out' fonts open every counter at every level", async () => {
     for (const font of ['snip-block', 'kinder-wobble']) {
       for (const text of ['MERRY XMAS', 'ABDOPQR']) {
         for (const cap of [8, 12, 16, 20]) {
@@ -687,8 +679,7 @@ describe.skipIf(!RUN)('scissors v2 gates', () => {
               }
             }
             const id = `${font} '${text}' ${cap} mm`;
-            // (a small child leaves counters in, on purpose: plan.ts letterSkip; below that level the count is only reported)
-            truth('G12', `${id}: every counter open`, s, open === counters, `${open}/${counters} ${notes.slice(0, 3).join('; ')}`, { info: s < LETTERING_READABLE_FROM });
+            truth('G12', `${id}: every counter open`, s, open === counters, `${open}/${counters} ${notes.slice(0, 3).join('; ')}`);
             truth('G12', `${id}: counter area >= ${minArea}`, s, small === 0, notes.filter((n) => n.includes('area')).slice(0, 3).join('; '));
             truth('G12', `${id}: counters >= 5 facets`, s, few === 0, notes.filter((n) => n.includes('facets')).slice(0, 3).join('; '));
             truth('G12', `${id}: valid (no ring-ring overlap, slits at the edge)`, s, invalid === 0, notes.filter((n) => n.includes(':')).slice(0, 2).join('; '));

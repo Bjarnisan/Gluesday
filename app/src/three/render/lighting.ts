@@ -11,6 +11,7 @@
  * LIGHT THROUGH THIN PAPER is scattered: it does not go on in the lamp's direction, the sheet glows on its other side. So a thin sheet
  * casts a full shadow, and what lies below it is lit by its glow: each pass looks up along one direction (chosen by the cosine law) and
  * asks a small map (GLOW) which sheet is there, how much light that lets through, and at what height.
+ * The pages of a folded card are turned: there the map has a tile for each page, drawn as the page lies flat (Mesh3D.onLeaf).
  */
 import * as THREE from 'three';
 import type { AreaLight3D, Scene3D } from '../scene3d';
@@ -19,6 +20,8 @@ export const MAX_SAMPLES = 6;
 const SKY_SAMPLES = 2;
 const TILE = 1536;
 const GLOW = 768;
+/** Pages of a folded card, each with a tile of its own in the maps that are made page by page (glow, ring.ts). */
+export const MAX_LEAVES = 4;
 const COLS = 3;
 const ROWS = 2;
 const GOLDEN = 0.7548776662466927;
@@ -72,12 +75,19 @@ export function lightUniforms() {
     gdShadow: { value: null as THREE.Texture | null },
     /** rgb: light let through by the topmost sheet, a: its height; and world -> map for this pass's direction. */
     gdGlow: { value: null as THREE.Texture | null },
-    gdGlowMat: { value: new THREE.Matrix4() },
+    gdGlowMat: { value: Array.from({ length: MAX_LEAVES }, () => new THREE.Matrix4()) },
     gdGlowOn: { value: 0 },
     gdGlowTexel: { value: 0.2 },
     gdBias: { value: 0.01 },
     gdTexel: { value: 0.1 },
     gdBounce: { value: new THREE.Vector3() },
+    /** The edge shadow (ring.ts): r how dark, g the height it is meant for, ba colour of the piece beside it (red and blue, lightness taken off); world x, y -> uv: (xy - box.xy) * box.zw. */
+    gdRing: { value: null as THREE.Texture | null },
+    gdRingBox: { value: Array.from({ length: MAX_LEAVES }, () => new THREE.Vector4(0, 0, 1, 1)) },
+    gdRingOn: { value: 0 },
+    /** A folded card (Scene3D.leaves): how many pages, 0 = one flat stack; and world direction -> page. */
+    gdLeaves: { value: 0 },
+    gdLeafM: { value: Array.from({ length: MAX_LEAVES }, () => new THREE.Matrix3()) },
     gdOcc: { value: new THREE.Vector4(0, 0, 0, 0) },
     gdLampSpec: { value: 1 },
     gdEnvOn: { value: 0 },
@@ -110,7 +120,7 @@ export class SampledLights {
   }
 
   get bytes(): number {
-    return TILE * COLS * TILE * ROWS * 5 + (this.glow ? GLOW * GLOW * 12 : 0);
+    return TILE * COLS * TILE * ROWS * 5 + (this.glow ? this.glow.width ** 2 * 12 : 0);
   }
 
   /** The sky's samples are scaled so that a flat face-up sheet gets exactly the rig's ambient light on average. */
@@ -175,21 +185,32 @@ export class SampledLights {
     }
     u.gdGlowOn.value = glows ? 1 : 0;
     if (glows) {
-      if (!this.glow) {
-        this.glow = new THREE.WebGLRenderTarget(GLOW, GLOW, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false });
+      const size = s.leaves ? 2 * GLOW : GLOW;
+      if (this.glow?.width !== size) {
+        this.glow?.dispose();
+        this.glow = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false });
+        this.glow.scissorTest = true;
         u.gdGlow.value = this.glow.texture;
       }
+      const glow = this.glow!;
       const [px, py] = disc(...sample2(i, 13));
       const P = { x: px, y: py, z: Math.sqrt(Math.max(0.01, 1 - px * px - py * py)), w: 0 };
-      planeProjection(this.cam.projectionMatrix, P, b, z0, top, -1.5);
-      this.cam.projectionMatrixInverse.copy(this.cam.projectionMatrix).invert();
-      u.gdGlowMat.value.copy(this.cam.projectionMatrix);
-      u.gdGlowTexel.value = (texel * TILE) / GLOW;
       const was = gl.getClearColor(new THREE.Color()), alpha = gl.getClearAlpha();
       gl.setClearColor(0x000000, 0);
-      gl.setRenderTarget(this.glow);
-      gl.clear(true, true, false);
-      gl.render(glows, this.cam);
+      const pages = s.leaves?.map((l) => ({ b: { x0: -1, y0: -l.heightMm - 1, x1: l.widthMm + 1, y1: 1 }, z0: 0, top: l.topMm + 0.5 })) ?? [{ b, z0, top }];
+      pages.slice(0, MAX_LEAVES).forEach((q, k) => {
+        planeProjection(this.cam.projectionMatrix, P, q.b, q.z0, q.top, -1.5);
+        this.cam.projectionMatrixInverse.copy(this.cam.projectionMatrix).invert();
+        u.gdGlowMat.value[k].copy(this.cam.projectionMatrix);
+        u.gdGlowTexel.value = Math.max(q.b.x1 - q.b.x0, q.b.y1 - q.b.y0) / GLOW;
+        glow.viewport.set((k % 2) * GLOW, (k >> 1) * GLOW, GLOW, GLOW);
+        glow.scissor.copy(glow.viewport);
+        this.cam.layers.set(s.leaves ? k + 1 : 0);
+        gl.setRenderTarget(glow);
+        gl.clear(true, true, false);
+        gl.render(glows, this.cam);
+      });
+      this.cam.layers.set(0);
       gl.setClearColor(was, alpha);
     }
     gl.autoClear = autoClear;

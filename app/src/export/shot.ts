@@ -1,13 +1,14 @@
 /** One render of a card, as it is on screen or as ink on paper (bare.ts). */
+import type { OrbitShot } from '../engine/renderModes';
 import type { Project } from '../model/types';
 import { blankCard, isWhiteCard, whiten } from './bare';
 import { onEngine } from './engineFor';
 
-const render = (project: Project, scale: number) => onEngine(project, (e) => e.exportPng(scale, 'final', project));
+const render = (project: Project, scale: number, tilted?: OrbitShot | null) => onEngine(project, (e) => e.exportPng(scale, 'final', project, tilted));
 
-/** `forPrinter`: a white card is left as bare paper. */
-export async function shoot(project: Project, scale: number, forPrinter: boolean): Promise<Blob> {
-  const png = await render(project, scale);
+/** `forPrinter`: a white card is left as bare paper. `tilted`: seen from the side, as on screen. */
+export async function shoot(project: Project, scale: number, forPrinter: boolean, tilted?: OrbitShot | null): Promise<Blob> {
+  const png = await render(project, scale, tilted);
   if (!forPrinter || !isWhiteCard(project.background.color)) return png;
   const [pic, ref] = [await createImageBitmap(png), await createImageBitmap(await render(blankCard(project), scale))];
   const { width: w, height: h } = pic;

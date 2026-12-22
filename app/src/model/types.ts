@@ -108,7 +108,9 @@ export interface PaperParams {
   thicknessMm?: number;
   gloss?: number;
   showThrough?: number;
-  /** Watercolour paper only: how far a printed picture bleeds into the paper, 0..1 (0 = crisp, undefined / 0.5 = the designed look, 1 = twice as much). */
+  /** 0..1 how alike the sheets and spots of this paper are (model/materials.ts: cheap stock varies in thickness, colour and how it takes ink); undefined = 1. */
+  evenness?: number;
+  /** Watercolour paper only (slider Water): how much water it is painted with, 0..1 (0 = a crisp print, undefined / 0.5 = the designed look, 1 = twice as much). */
   inkBleed?: number;
   /** EXPERIMENT (exp/crayon): hand-drawn crayon / felt-tip / pencil / paint strokes (build/marks). */
   marks?: import('../build/marks/types').Marks;
@@ -247,6 +249,8 @@ export interface ImageLayer extends LayerBase {
   sourceAssetId: ID;
   /** Greyscale mask asset (white = keep), same pixel size as the source. null = whole crop rectangle. */
   maskAssetId: ID | null;
+  /** Whole pictures on watercolour paper: the subject the painter works from (ai/paintSubject.ts), a mask of picture `of`. Not a cut. */
+  paintSubject?: { of: ID; mask: ID };
   /** Region of the source used (source px). */
   crop: CropRect;
   /** Canvas px per source px at transform.scale = 1. */
@@ -279,8 +283,8 @@ export interface TextLayer extends LayerBase {
   palette: RGB[];
   /** Per-character overrides by index into `text` (used in 'custom' mode; null = palette colour). */
   letterColors: (RGB | null)[];
-  /** 0..1 rotation / baseline / size randomness per letter. */
-  jitter: number;
+  /** Wonkiness 0..1: rotation / baseline / size randomness per letter. Absent = as straight as the piece's skill sets letters (fonts/setByHand.ts). */
+  jitter?: number;
   /** Optional backing behind each letter. 'font' = whatever the font prefers. */
   backing: 'font' | 'none' | 'chip' | 'outline';
   /** Written by hand instead of cut from paper (fonts/handwriting). Absent = cut-out letters. v: version seam. */
@@ -957,6 +961,11 @@ export interface Project {
   groups?: GroupSet;
   /** A card that opens (model/pages.ts): the other pages of the folded sheet. Absent = a single card. */
   opening?: Opening;
+  /**
+   * Pop-up card (popup/): the person's own choices of what stands, by layer id (popup/units.ts Unit.id). Absent, or a
+   * piece not named = the program chooses. `v` is the version seam.
+   */
+  popup?: { v: 1; stand: Record<ID, boolean> };
   /**
    * Card-wide piece defaults (skill, attachment). Absent or empty = use the style; an empty set is never written
    * (project/zip.ts normalizeProject removes it, state/pieceDefaults.ts removes the last field's key).

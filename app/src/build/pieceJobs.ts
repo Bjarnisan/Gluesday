@@ -171,12 +171,19 @@ function toWire(src: PieceSource, pool: PieceWorkerPool): { wire: WireSource; ne
     maskSpec = { maskId: r.id, crop: src.mask.spec.crop };
     mask = { width: src.mask.width, height: src.mask.height, data: new Uint8Array(0) };
   } else if (src.mask instanceof DeferredMask) mask = { width: src.mask.width, height: src.mask.height, data: src.mask.data };
+  let subject: WireSource['subject'];
+  if (src.subject instanceof DeferredMask) {
+    const r = maskResource(pool, src.subject.spec.mask);
+    needs.push(r);
+    subject = { maskId: r.id, crop: src.subject.spec.crop };
+  }
   return {
     needs,
     wire: {
       key: src.key,
       mask,
       maskSpec,
+      subject,
       outline: src.outline,
       originX: src.originX,
       originY: src.originY,
@@ -247,7 +254,7 @@ async function buildPiecesInWorkers(pool: PieceWorkerPool, sources: PieceSource[
     if (aborted) throw new BuildCancelledError();
     const src = sources[i];
     let albedoBase: Uint8ClampedArray | undefined = base;
-    if (src.fill.kind === 'printed') albedoBase = drawFillBase(src, paperOf(src), k.rect.w, k.rect.h, k.rect.ox, k.rect.oy, o.pxPerMm);
+    if (src.fill.kind === 'printed') albedoBase = drawFillBase(src, paperOf(src), k.rect.w, k.rect.h, k.rect.ox, k.rect.oy);
     checkAbort(o.signal);
     if (aborted) throw new BuildCancelledError();
     const t = pool.submit((id) => ({ type: 'raster', id, cutId: k.cutId, albedoBase, group }), {
@@ -270,7 +277,7 @@ async function buildPiecesInWorkers(pool: PieceWorkerPool, sources: PieceSource[
     if (!k) return null;
     const { wire, needs } = wires[i];
     const imageId = wire.fill.kind === 'image' ? wire.fill.imageId : -1;
-    const fillWire: WireSource = { ...wire, mask: { width: wire.mask.width, height: wire.mask.height, data: new Uint8Array(0) }, maskSpec: undefined };
+    const fillWire: WireSource = { ...wire, mask: { width: wire.mask.width, height: wire.mask.height, data: new Uint8Array(0) }, maskSpec: undefined, subject: undefined };
     const pre = pool.submit((id) => ({ type: 'pre', id, cutId: k.cutId }), { pin: k.slot, priority: prio + 1 });
     const fill = pool.submit((id) => ({ type: 'fill', id, src: fillWire, rect: k.rect, pxPerMm: o.pxPerMm }), { needs: needs.filter((r) => r.id === imageId), priority: prio + 1 });
     const [, fr] = await Promise.all([run(pre), run(fill)]);

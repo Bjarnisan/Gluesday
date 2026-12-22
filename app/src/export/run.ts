@@ -28,7 +28,7 @@ const toPrinter = (plan: ExportPlan) => plan.choice === 'home' || plan.choice ==
 
 /** The plan's picture on a canvas, or the engine's own PNG when nothing has to be added. `shrink` < 1 = a preview. */
 async function picture(plan: ExportPlan, flatten: boolean, shrink: number): Promise<OffscreenCanvas | Blob> {
-  const png = await shoot(plan.project, plan.renderScale * shrink, toPrinter(plan));
+  const png = await shoot(plan.project, plan.renderScale * shrink, toPrinter(plan), plan.tilted);
   if (!flatten && !plan.place && shrink === 1) return png;
   const bmp = await createImageBitmap(png);
   const k = shrink;

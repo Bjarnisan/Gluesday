@@ -20,6 +20,11 @@ describe('thickness variation (SKL-42)', () => {
     for (const s of [0, 0.25, 0.5, 0.75]) expect(thicknessFor(paper, s, 3)).toBeCloseTo(0.3 * (1 + j), 12);
     expect(thicknessFor(paper, 1, 3)).toBeCloseTo(0.3 * (1 + 0.75 * j), 12);
   });
+  it('cheap, uneven paper varies more from piece to piece (PAP-43)', () => {
+    const j = thicknessJitter(3, paper);
+    expect(thicknessFor(paper, 0.5, 3, 0.3, 1)).toBe(thicknessFor(paper, 0.5, 3));
+    expect(Math.abs(thicknessFor(paper, 0, 3, 0.3, 0.4) / 0.3 - 1)).toBeGreaterThan(2 * Math.abs(j));
+  });
   it('honours a base override', () => {
     expect(thicknessFor(paper, 0.5, undefined, 0.5)).toBe(0.5);
   });

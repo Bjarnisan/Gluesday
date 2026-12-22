@@ -70,6 +70,7 @@ import {
   VIEW_PAN_MIN_SLACK, panDraftScaleFor, panDraftWanted, viewPlan, viewScale, type ViewRegion,
 } from './viewRegion';
 import { beyondHumanScale, ladderToResearch } from '../model/skill';
+import { styleDefaultOf } from '../model/pieceDefaults';
 import { printRegistrationScale, thicknessFor } from './thickness';
 import { drawPeels } from './peelDraw';
 
@@ -538,6 +539,7 @@ export class Renderer {
     if (!this.deferFullPiece || this.kit.isReady(...PIECE_FULL)) return this.kit.program(...PIECE_FULL);
     if (this.fullPieceFailed) return lean;
     this.missedFullPiece = true;
+    this.standInDrawn = true;
     this.fullPieceWait ??= this.kit.programAsync(...PIECE_FULL).then(
       () => {
         this.fullPieceWait = null;
@@ -558,6 +560,14 @@ export class Renderer {
   missedFullPiece = false;
   private fullPieceWait: Promise<void> | null = null;
   private fullPieceFailed = false;
+
+  /** The picture on screen holds a lean stand-in (cleared whenever the view's scene is drawn again). */
+  private standInDrawn = false;
+
+  /** True while something in the picture on screen is waiting for the full piece program. */
+  pieceStandIn(): boolean {
+    return this.standInDrawn && this.fullPieceWait !== null;
+  }
 
   /** The compile that draws are waiting for, or null. It resolves when the next frame will have the feature. */
   pieceWait(): Promise<void> | null {
@@ -747,6 +757,7 @@ export class Renderer {
         const sk = this.sceneKey(input, sq);
         let sceneRan = false;
         if (!f.info || !f.sceneKey || !sameKey(sk, f.sceneKey)) {
+          this.standInDrawn = false;
           f.info = this.drawScene(input, reg, f);
           f.sceneKey = sk;
           f.capKey = null;
@@ -1025,6 +1036,7 @@ export class Renderer {
       const sk = this.viewSceneKey(input, r);
       let sceneRan = false;
       if (!f.info || !f.sceneKey || !sameKey(sk, f.sceneKey)) {
+        this.standInDrawn = false;
         f.info = this.drawScene(input, r, f);
         f.sceneKey = sk;
         f.capKey = null;
@@ -1650,7 +1662,7 @@ export class Renderer {
     p.f('u_base', Math.min(base[0] * tone, 1), Math.min(base[1] * tone, 1), Math.min(base[2] * tone, 1))
       .f('u_coreC', core[0], core[1], core[2])
       .f('u_backC', back[0], back[1], back[2])
-      .f('u_thick', thicknessFor(paper, cut['skill'], thickSeed, pp.thicknessMm ?? paper.thicknessMm))
+      .f('u_thick', thicknessFor(paper, cut['skill'], thickSeed, pp.thicknessMm ?? paper.thicknessMm, pp.evenness))
       .f('u_gloss', gloss)
       .f('u_rough', specRough)
       .f('u_fibScale', fs)
@@ -1897,6 +1909,19 @@ export class Renderer {
         .f('u_hasImg', img ? 1 : 0)
         .f('u_imgMap', imgMap[0], imgMap[1], imgMap[2], imgMap[3])
         .f('u_marginC', 0, 0, 0, 0)
+        // what only a piece has: said here too, or the card keeps what the last piece of the frame before had
+        .f('u_clear', 0)
+        .f('u_seeThru', 0)
+        .f('u_padShow', 0)
+        .f('u_hotShow', 0)
+        .f('u_feather', 0)
+        .f('u_ageTint', 0)
+        .f('u_bubble', 0)
+        .f('u_foilWarp', 0)
+        .f('u_gCurl', 0)
+        .f('u_sheetBow', 0)
+        .f('u_tornCurl', 0)
+        .f('u_slide', 0)
         .f('u_clip', this.clip[0], this.clip[1], this.clip[2], this.clip[3]);
       this.setLight(cp, light, cam);
       const base = img ? hexToRgb(bgp.paper.tint ?? cardPaper.baseColor) : bgc;
@@ -1920,6 +1945,7 @@ export class Renderer {
         paper: cardPaper,
         paperParams: bgp.paper,
         skill: CARD_EDGE_SKILL,
+        maker: project.pieceDefaults?.skill ?? styleDefaultOf(project.styleId, 'skill'),
         glueAmount: 1,
         print,
         kind: 'card',

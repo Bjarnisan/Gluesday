@@ -6,7 +6,7 @@
  * "came unglued" patch while the rest keeps working. The whole app is under the top-level boundary
  * in main.tsx.
  */
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { useStore, type DialogId } from '../state/store';
 import { ThemeProvider } from './theme/ThemeProvider';
 import { MenuBar } from './menus/MenuBar';
@@ -23,6 +23,7 @@ import { OpenProjectDialog } from './project/OpenProjectDialog';
 import { ReferenceLibraryDialog } from './references/ReferenceLibrary';
 import { RegionBoundary } from './diag/RegionBoundary';
 import { useProjectLifecycle } from '../project/lifecycle';
+import { startPaintSubjects } from '../ai/paintSubject';
 import { DialogHostContext, useDialogHost } from './kit/useDialogHost';
 import { useQuickEntry } from '../quick/entry';
 import { QuickNote } from '../quick/QuickLink';
@@ -33,11 +34,14 @@ import './app.css';
 const DevProbe = import.meta.env.DEV ? lazy(() => import('../diag/devCrash')) : null;
 
 // the quick card (docs/MINIMAL_VERSION.md): the other way in, loaded when it is shown
+// the pop-up card (popup/): loaded when it is asked for
+const PopupDialog = lazy(() => import('./popup/PopupDialog'));
 const QuickApp = lazy(() => import('../quick/QuickApp').then((m) => ({ default: m.QuickApp })));
 
 /** Save/open shortcuts, autosave, drag-and-drop import, style-follow for lettering. */
 function ProjectLifecycle() {
   useProjectLifecycle();
+  useEffect(() => startPaintSubjects(), []);
   return null;
 }
 
@@ -47,6 +51,12 @@ function DialogSwitch({ dialog }: { dialog: DialogId }) {
       return <NewProjectDialog />;
     case 'export':
       return <ExportDialog />;
+    case 'popup':
+      return (
+        <Suspense fallback={null}>
+          <PopupDialog />
+        </Suspense>
+      );
     case 'about':
       return <AboutDialog />;
     case 'cutting-mat':

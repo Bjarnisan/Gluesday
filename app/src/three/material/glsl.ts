@@ -6,7 +6,7 @@
  * and only the diffuse law and the surface inputs are ours. The price is a fixed three version: every splice
  * checks its anchor and throws with a clear message when three changed (patchShader; unit test in __tests__).
  *
- * Defines: P_WALL, P_ALBEDO, P_INK, P_COPY (photocopy toner), P_SCREEN, P_THIN, P_SEE, P_CRUMPLE, P_WAVE, P_FLAKES, P_BACKINK, P_FIELDS, P_TORN, P_WEAR, P_EDGE
+ * Defines: P_WALL, P_ALBEDO, P_INK, P_COPY (photocopy toner), P_SCREEN, P_THIN, P_SEE, P_CRUMPLE, P_WAVE, P_FLAKES, P_BACKINK, P_FIELDS, P_RAW, P_LIP, P_TRACE, P_DYED, P_TORN, P_WEAR, P_EDGE
  * (needs aEdgeMm), P_NO_ENV_DIFFUSE.
  */
 import { ShaderChunk } from 'three';
@@ -88,6 +88,15 @@ uniform sampler2D pFields;
 #endif
 #ifdef P_EDGE
 varying float vEdgeMm;
+#endif
+#ifdef P_RAW
+uniform float pRawMm;      // mm per texel of pFields
+#endif
+#ifdef P_LIP
+uniform vec2 pLip;         // width mm, amount
+#endif
+#ifdef P_TRACE
+uniform vec4 pTrace;       // width mm, how far it wanders (mm), its mean offset 0..1, 1 = felt-tip
 #endif
 #ifdef P_TORN
 uniform vec4 pTorn;        // core colour, band mm
@@ -210,11 +219,31 @@ const FRAG_SURFACE = /* glsl */ `
   #define P_PER_MM( v ) ( vec2( dFdx( v ) * my.y - dFdy( v ) * mx.y, dFdy( v ) * mx.x - dFdx( v ) * my.x ) * jd )
   #ifdef P_FIELDS
     // a crease is a shallow groove: one flank catches the light, the other is in shade
-    float crease = clamp( texture2D( pFields, vSheetUv ).r, 0.0, 1.0 );
+    #ifdef P_RAW
+      vec4 rawF = texture2D( pFields, vSheetUv );
+      float crease = clamp( rawF.b, 0.0, 1.0 );
+      // exact, where the mesh only knows the outline's corners
+      float edMm = rawF.r * pRawMm;
+    #else
+      float crease = clamp( texture2D( pFields, vSheetUv ).r, 0.0, 1.0 );
+    #endif
     vec2 sG = - 0.06 * P_PER_MM( crease );
     sG *= min( 1.0, 0.6 / max( length( sG ), 1e-6 ) );
     sSpec += sG;
     sDiff += sG;
+  #endif
+  #if defined( P_EDGE ) && !defined( P_RAW )
+    float edMm = vEdgeMm;
+  #endif
+  #ifdef P_LIP
+    // a dull knife or punch pushed the top face down before it went through (paper.ts u_lip): the face bends over the last tenths of a
+    // millimetre; in a pixel wider than that the bend is spread out and weaker by the same share
+    vec2 lE = P_PER_MM( edMm );
+    float lW = max( pLip.x, px );
+    float lipT = clamp( 1.0 - max( edMm, 0.0 ) / lW, 0.0, 1.0 ) * pLip.y * clamp( 1.0 + 0.25 * hT, 0.5, 1.5 );
+    vec2 sL = lE / max( length( lE ), 1e-3 ) * ( 0.9 * lipT * pLip.x / lW );
+    sSpec += sL;
+    sDiff += sL;
   #endif
 
   // --- formation
@@ -269,13 +298,33 @@ const FRAG_SURFACE = /* glsl */ `
   #endif
   #ifdef P_TORN
     // a tear runs through the sheet at a slant: the core shows wide on the side it was pulled from and hardly at all on the other
+    #ifdef P_RAW
+    // where the printed skin ends is a line of its own (BuiltPiece.fields G below 0); B below 0: there the back skin is the missing one
+    float skin = rawF.g < -0.5 ? ( rawF.g + 24.0 ) * pRawMm : 1e3;
+    float tornK = ( 1.0 - smoothstep( - 0.04 - 0.5 * px, 0.04 + 0.5 * px, skin + 0.03 * hF ) ) * ( 1.0 - clamp( - rawF.b, 0.0, 1.0 ) );
+    #ifdef P_DYED
+    // dyed through: loose fibres at the rim, no line where the skin ends
+    tornK *= clamp( - skin / max( edMm - skin, 0.05 ), 0.0, 1.0 );
+    #endif
+    #else
     vec2 en = P_PER_MM( vEdgeMm );
     float lean = dot( en, vec2( cos( pOffset.x * 6.2831853 ), sin( pOffset.x * 6.2831853 ) ) ) / max( length( en ), 1e-3 );
     float slow = pH( texture2D( pFormTex, mm / 110.0 + pOffset.yx ).a );
     float mid2 = pH( texture2D( pToothTex, mm / 75.0 + pOffset.wy ).a );
     float band = pTorn.w * clamp( 0.5 + 0.35 * lean + 0.22 * slow + 0.2 * mid2 + 0.07 * hT, 0.05, 1.5 );
     float tornK = 1.0 - smoothstep( band - 0.04 - 0.5 * px, band + 0.04 + 0.5 * px, vEdgeMm + 0.03 * hF );
+    #endif
     col = mix( col, pTorn.rgb, tornK );
+  #endif
+  #ifdef P_TRACE
+  {
+    // the template a child drew round, still there where the scissors went outside it: graphite on the tips of the tooth, or felt-tip
+    float wn = clamp( 0.5 + 0.17 * pH( texture2D( pFormTex, mm / 110.0 + pOffset.wx ).a ), 0.0, 1.0 );
+    float dl = abs( edMm - ( wn - pTrace.z ) * pTrace.y ), hw = 0.8 * pTrace.x, pp = max( px, 0.02 );
+    float cov = max( 0.0, min( hw, dl + 0.5 * pp ) - max( - hw, dl - 0.5 * pp ) ) / pp;
+    float lineA = pTrace.w > 0.5 ? 0.75 * cov : 0.5 * cov * mix( 0.3, 1.0, smoothstep( -0.8, 0.8, hT ) );
+    col = mix( col, pTrace.w > 0.5 ? vec3( 0.012 ) : vec3( 0.075, 0.075, 0.08 ), lineA );
+  }
   #endif
   #ifdef P_FIELDS
     col *= 1.0 - 0.3 * crease * crease;
@@ -344,6 +393,8 @@ const FRAG_SURFACE = /* glsl */ `
     if ( metalness < 0.5 && pInclude.w > 0.0 ) {
       vec2 fab = textureLod( dfgLUT, vec2( roughnessFactor, 1.0 ), 0.0 ).rg;
       float e = pInclude.w * ( 0.04 * fab.x + fab.y );
+      // (dark paper: see litMaterial.ts gdLeast)
+      e *= min( 1.0, min( col.r, min( col.g, col.b ) ) / max( 2.2 * e, 1e-4 ) );
       col = max( ( col - e ) / ( 1.0 - e ), 0.15 * col );
     }
   #endif

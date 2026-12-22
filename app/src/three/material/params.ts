@@ -4,7 +4,7 @@
  * Sources: references/research/RENDER_REALISM.md (R-05, R-09, R-13, R-16, R-18).
  */
 import type { PaperType, PrintModeId } from '../../model/types';
-import { getPaperSurface } from '../../model/papers';
+import { getPaperSurface, toothOf } from '../../model/papers';
 
 export type PaperSide = 'front' | 'back' | 'wall';
 /** Printing screen drawn on the albedo. 'ink' = continuous tone soaked into the fibres. */
@@ -98,7 +98,8 @@ export function coherentFraction(sigmaUm: number, c: number): number {
 
 const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
 
-export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { thicknessMm?: number; print?: Exclude<PrintModeId, 'auto'>; lpi?: number; wrinkle?: number } = {}): PaperPbr {
+/** `baseLum`: linear luminance of the sheet's own colour (deep colours show the fibres more). */
+export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { thicknessMm?: number; print?: Exclude<PrintModeId, 'auto'>; lpi?: number; wrinkle?: number; baseLum?: number } = {}): PaperPbr {
   const s = getPaperSurface(paper.id);
   const thick = opts.thicknessMm ?? paper.thicknessMm;
   const coatedFront = COAT_SIGMA_UM[paper.id] !== undefined || (paper.metallic ?? 0) > 0;
@@ -115,6 +116,9 @@ export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { th
   const toothMm = clamp(paper.fiberScaleMm * 1.6, 0.35, 1.1);
   const fibreScale = clamp(paper.fiberScaleMm / 0.35, 0.8, 1.6);
   const bump = plain ? 0.06 : s.bump[0];
+  // The swells of the sheet. The table's numbers are tuned to the flat renderer, which filters most of this relief away; here it is lit as
+  // it is: cold-press cells as deep as on real watercolour paper (references), a hint of them on card.
+  const cells = plain ? 0 : s.bump[3] * (paper.id === 'watercolor' ? 0.4 : 0.12);
   const isGlitter = flakeMm > 0;
   const mode = opts.print ?? (paper.defaultPrint === 'auto' ? 'inkjet' : paper.defaultPrint);
   const print = side === 'wall' ? 'none' : PRINT[mode];
@@ -139,9 +143,9 @@ export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { th
     fibreSlope: metal > 0 || isGlitter ? 0 : 0.01 + 0.3 * fibre,
     fibreDiffuse: reliefMtf(0.2 * fibreScale, ell),
     toothMm,
-    toothSlope: metal > 0 || isGlitter ? 0 : 0.24 * bump + (plain ? 0 : 1.8 * s.bump[3]),
+    toothSlope: metal > 0 || isGlitter ? 0 : 0.24 * bump + 1.8 * cells,
     toothDiffuse: reliefMtf(toothMm, ell),
-    cavity: metal > 0 ? 0 : clamp(0.015 + 0.8 * (0.35 * bump + (plain ? 0 : 0.8 * s.bump[3])), 0.01, 0.07),
+    cavity: metal > 0 ? 0 : clamp(0.015 + 0.8 * (0.35 * bump + 0.8 * cells), 0.01, 0.07),
     crumpleSlope: Math.hypot(crinkle, wrinkle),
     crumpleMm: metal > 0 ? 4.8 : wrinkle > crinkle ? 9 + 8 * paper.stiffness : 8,
     facets: metal > 0 || wrinkle > crinkle,
@@ -150,7 +154,7 @@ export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { th
       // (real dyed paper: 0.5-0.8 %; the root keeps the calmer papers of the table apart without going flat)
       clamp(0.003 + 0.012 * Math.sqrt(s.albedo[0]), 0.003, 0.008)),
     blotchCv: plain ? 0 : 0.15 * s.albedo[3],
-    fibreCv: metal > 0 ? 0 : RAW_PULP[paper.id]?.[1] ?? clamp(0.045 * s.toothAlbedo, 0, 0.018),
+    fibreCv: metal > 0 ? 0 : RAW_PULP[paper.id]?.[1] ?? clamp(0.045 * (opts.baseLum === undefined ? s.toothAlbedo : toothOf(s, opts.baseLum)), 0, 0.018),
     lightFibres: plain ? 0 : s.albedo[1],
     darkFlecks: plain ? 0 : 2 * s.albedo[2],
     fleckTint: s.fleckTint,

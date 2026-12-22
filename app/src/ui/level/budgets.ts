@@ -51,7 +51,7 @@ export const TARGETS: readonly BudgetTarget[] = [
   // chrome: ceilings so a regression shows (menus never follow the level)
   { surface: 'menubar', name: 'Menu bar strip', simple: 12, unit: 'interactive', note: 'Six menus, Demo card, undo, redo, save, export, the switch' },
   { surface: 'statusbar', name: 'Status bar', simple: 3, unit: 'interactive' },
-  { surface: 'toolstrip', name: 'Tool strip', simple: 9, unit: 'interactive', note: 'Was 8; raised by the owner on 21 Dec 2026 for the Glitter tool (tools never hide, UI-84)' },
+  { surface: 'toolstrip', name: 'Tool strip', simple: 10, unit: 'interactive', note: 'Was 8; raised by the owner on 21 Dec 2026 for the Glitter tool and on 22 Dec 2026 for the craft box (tools never hide, UI-84)' },
   { surface: 'viewbar', name: 'View bar', simple: 6, unit: 'interactive' },
   // dialogs: every interactive element at once, including the X and chips
   { surface: 'dialog:new-card', name: 'New card', simple: 8, unit: 'interactive' }, // 7 + the photo start (the owner: show it at Simple)

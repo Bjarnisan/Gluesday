@@ -29,7 +29,7 @@ describe('long lettering breaks into lines', () => {
 
   it('only lettering with a wrap is broken, and its text and letter indices stay as typed', () => {
     const p = createProject();
-    const old = createTextLayer(p, 'Merry Christmas Mum');
+    const old: TextLayer = { ...createTextLayer(p, 'Merry Christmas Mum'), jitter: 0 };
     expect(old.wrap).toBeUndefined();
     expect(lineOf(old)).toEqual(['MerryChristmasMum']);
     const l: TextLayer = { ...old, wrap: { caps: 10, x: 0, y: 0, sizeMm: old.sizeMm } };

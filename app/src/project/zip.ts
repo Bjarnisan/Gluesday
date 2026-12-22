@@ -280,6 +280,11 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     if (typeof v === 'number' && Number.isFinite(v)) l.grainAngle = wrapGrainAngle(v);
     else delete l.grainAngle;
   }
+  if (l.paintSubject !== undefined) {
+    const s = l.paintSubject as Record<string, unknown>;
+    if (layer.kind === 'image' && isObj(s) && typeof s.of === 'string' && typeof s.mask === 'string') l.paintSubject = { of: s.of, mask: s.mask };
+    else delete l.paintSubject;
+  }
   delete l.photoAdjustBypass; // "Show original" is never a saved state
   if (l.photoAdjust !== undefined) {
     const n = layer.kind === 'image' && isObj(l.photoAdjust) ? normalizeAdjust(l.photoAdjust as PhotoAdjust) : undefined;
@@ -471,6 +476,12 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   if (peels) p.peels = peels;
   // scraps on the desk (desk/log.ts, DOC-201): never trusted; nothing valid leaves the key off
   if (isObj(json.opening)) p.opening = readOpening(p, json, json.opening, warnings, read);
+  // pop-up choices: never trusted; none valid, or a newer version, leaves the key off (the program chooses again)
+  if (isObj(json.popup) && json.popup.v === 1 && isObj(json.popup.stand)) {
+    const stand: Record<string, boolean> = {};
+    for (const [id, v] of Object.entries(json.popup.stand)) if (typeof v === 'boolean') stand[id] = v;
+    if (Object.keys(stand).length) p.popup = { v: 1, stand };
+  }
   const desk = normalizeDesk(json.desk, new Set(allLayers(p).map((l) => l.id)));
   if (desk) p.desk = desk;
   // dry-fit moves kept with the card (DOC-089): never trusted; none valid leaves the key off
@@ -588,6 +599,7 @@ export function referencedAssetIds(p: Project): Set<ID> {
     if (l.kind === 'image') {
       ids.add(l.sourceAssetId);
       if (l.maskAssetId) ids.add(l.maskAssetId);
+      if (l.paintSubject?.of === l.sourceAssetId) ids.add(l.paintSubject.mask);
     } else if (l.kind === 'shape' && l.fill.kind === 'image') ids.add(l.fill.assetId);
     else if (l.kind === 'glitter' && l.depositId) ids.add(l.depositId);
   }

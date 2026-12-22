@@ -4,10 +4,20 @@
  */
 import * as THREE from 'three';
 import { ENV_SAMPLE } from '../../render/shaders/environment';
-import { MAX_SAMPLES, type LightUniforms } from './lighting';
+import { edgeOcclusionTintGlsl, EDGE_GLSL_CONSTANTS } from '../../render/edgeOcclusion';
+import { MAX_LEAVES, MAX_SAMPLES, type LightUniforms } from './lighting';
+
+const TINT = `${EDGE_GLSL_CONSTANTS.filter(([n]) => n.startsWith('EO_TINT')).map(([n, v]) => `const float ${n} = ${v.toFixed(4)};`).join('\n')}\n${edgeOcclusionTintGlsl()}`;
+
+/** Share of the light in the crevice that has bounced off the piece beside it (BOUNCE_K of the standard edge shadow, shaders/shadow.ts). */
+export const RING_BOUNCE = 0.6;
 
 const PARS = /* glsl */ `
 varying vec3 gdW;
+/** Where this is on its page: x, y, number of the page + 1 (0: on none), height. One flat stack: in the world, page 1. */
+varying vec4 gdOn;
+uniform int gdLeaves;
+uniform mat3 gdLeafM[${MAX_LEAVES}];
 uniform int gdN;
 uniform int gdLamps;
 uniform vec4 gdPos[${MAX_SAMPLES}];
@@ -18,7 +28,7 @@ uniform vec4 gdTile[${MAX_SAMPLES}];
 #define GD_LIT
 uniform highp sampler2DShadow gdShadow;
 uniform highp sampler2D gdGlow;
-uniform mat4 gdGlowMat;
+uniform mat4 gdGlowMat[${MAX_LEAVES}];
 uniform int gdGlowOn;
 uniform float gdGlowTexel;
 uniform float gdBias;
@@ -27,6 +37,9 @@ uniform vec3 gdBounce;
 uniform vec4 gdOcc;
 uniform float gdLampSpec;
 uniform float gdEnvOn;
+uniform highp sampler2D gdRing;
+uniform vec4 gdRingBox[${MAX_LEAVES}];
+uniform int gdRingOn;
 uniform highp sampler2D gdEnvTex;
 uniform vec3 gdEnvFloor;
 uniform mat3 gdEnvM;
@@ -48,13 +61,38 @@ float gdLit(int i, vec3 P, vec3 N) {
   if (any(lessThan(u.xy, vec2(0.0006))) || any(greaterThan(u.xy, vec2(0.9994)))) return 1.0;
   return texture(gdShadow, vec3(gdTile[i].xy + u.xy * gdTile[i].zw, u.z));
 }
-/** What the thin sheet above this point (in this pass's direction) lets through; 0 under open sky or thick paper. */
-vec3 gdThrough(vec3 P, vec3 N) {
-  if (gdGlowOn == 0) return vec3(0.0);
-  vec2 u = (gdGlowMat * vec4(P, 1.0)).xy * 0.5 + 0.5;
-  if (any(lessThan(u, vec2(0.001))) || any(greaterThan(u, vec2(0.999)))) return vec3(0.0);
-  vec4 g = textureLod(gdGlow, u, 0.0);
-  return g.a > P.z + 0.015 + gdGlowTexel * min(2.0, length(N.xy) / max(abs(N.z), 0.2)) ? g.rgb : vec3(0.0);
+${TINT}
+/** Each page has a tile of the maps below. */
+vec2 gdTileOf(int page, vec2 u) { return gdLeaves == 0 ? u : 0.5 * (u + vec2(float(page % 2), float(page / 2))); }
+/**
+ * The edge shadow at this point: what it leaves of the light of the sky, per channel of the paper it falls on. gone: what a piece right
+ * beside this point takes away of each channel, by its colour: some of the light it blocks comes back off it.
+ */
+vec3 gdRingAt(vec3 paper, out vec3 gone) {
+  gone = vec3(1.0);
+  int page = int(gdOn.z + 0.5) - 1;
+  if (gdRingOn == 0 || page < 0) return vec3(1.0);
+  vec2 u = (gdOn.xy - gdRingBox[page].xy) * gdRingBox[page].zw;
+  if (any(lessThan(u, vec2(0.0))) || any(greaterThan(u, vec2(1.0)))) return vec3(1.0);
+  u = gdTileOf(page, u);
+  vec4 r = textureLod(gdRing, u, 0.0);
+  // (only on what the map saw from above: not on the upper side of the step, not under a flap)
+  float low = texelFetch(gdRing, ivec2(u * vec2(textureSize(gdRing, 0))), 0).g;
+  float here = 1.0 - smoothstep(0.02, 0.05, abs(gdOn.w - low));
+  float k = r.r * here;
+  gone = 1.0 - here * ${RING_BOUNCE.toFixed(2)} * vec3(r.b, -(0.2126 * r.b + 0.0722 * r.a) / 0.7152, r.a);
+  return k > 0.0 ? max(1.0 - k * eoTint(sqrt(clamp(paper, 0.0, 1.0))) * gone, 0.0) : vec3(1.0);
+}
+/** What the thin sheet above this point (in this pass's direction) lets through, and how far above; 0 under open sky or thick paper. */
+vec4 gdThrough(vec3 N) {
+  int page = int(gdOn.z + 0.5) - 1;
+  if (gdGlowOn == 0 || page < 0) return vec4(0.0);
+  vec2 u = (gdGlowMat[page] * vec4(gdOn.xyw, 1.0)).xy * 0.5 + 0.5;
+  if (any(lessThan(u, vec2(0.001))) || any(greaterThan(u, vec2(0.999)))) return vec4(0.0);
+  vec4 g = textureLod(gdGlow, gdTileOf(page, u), 0.0);
+  if (gdLeaves > 0) N = gdLeafM[page] * N;
+  float up = g.a - gdOn.w;
+  return up > 0.015 + gdGlowTexel * min(2.0, length(N.xy) / max(abs(N.z), 0.2)) && g.r + g.g + g.b > 0.0 ? vec4(g.rgb, up) : vec4(0.0);
 }
 /** What a glossy sheet mirrors: the app's baked room, or its plain grey one. World direction, y up. */
 vec3 gdRoomAt(vec3 R, float rough) {
@@ -74,13 +112,33 @@ vec3 gdRoomAt(vec3 R, float rough) {
 
 const LOOP = /* glsl */ `
 #include <lights_fragment_begin>
+// what the relief of a surface takes from the light on average, given back: a sheet is as light as its colour says
+#ifndef GD_GAIN
+#define GD_GAIN 1.0
+#endif
 // the sheet itself, without the relief of its fibres: what light can reach it at all
 vec3 gdNw = normalize((vec4(nonPerturbedNormal, 0.0) * viewMatrix).xyz);
 float gdSky = 0.0;
 // The colour of a matte thing is what one sees of it in even light, the reflection off its surface included: take that out of what
 // scatters below the surface, or every colour is paler than it was chosen. (A gloss is seen apart from the colour.)
-material.diffuseContribution = max(material.diffuseContribution - (1.0 - metalnessFactor) * smoothstep(0.15, 0.4, material.roughness) * 0.6 * material.specularColor, vec3(0.0));
-vec3 gdAll = vec3(0.0), gdKeep = vec3(0.0); // light on a flat sheet in the open; what bounces into full shadow
+// Dark paper reflects less, and less is taken out of it, or dark green turns grey: its darkest channel is all that can be white light.
+vec3 gdOff = (1.0 - metalnessFactor) * smoothstep(0.15, 0.4, material.roughness) * 0.6 * material.specularColor;
+float gdLeast = min(material.diffuseContribution.r, min(material.diffuseContribution.g, material.diffuseContribution.b)) / max(gdOff.g, 1e-4);
+float gdShare = clamp(gdLeast, 0.3, 1.0);
+gdShare = mix(1.0, gdShare, (1.0 - metalnessFactor) * smoothstep(0.15, 0.4, material.roughness));
+material.specularColor *= gdShare;
+material.specularColorBlended *= gdShare;
+material.specularF90 *= gdShare;
+material.diffuseContribution = max(material.diffuseContribution - min(1.0, gdLeast / 2.2) * gdOff, vec3(0.0));
+vec3 gdGone;
+vec3 gdRingLeft = gdRingAt(material.diffuseContribution, gdGone);
+vec4 gdGlowing = gdThrough(gdNw);
+#ifdef P_THIN
+bool gdThinHere = true;
+#else
+bool gdThinHere = gdGlowing.a > 0.0;
+#endif
+vec3 gdAll = vec3(0.0), gdKeep = vec3(0.0); // light on a flat sheet in the open (on a turned page: on the topmost sheet here); what bounces into full shadow
 {
   vec2 gdo = gdW.xy - gdOcc.xy;
   float gdDim = 1.0 - gdOcc.w * exp(-dot(gdo, gdo) * gdOcc.z);
@@ -89,19 +147,25 @@ vec3 gdAll = vec3(0.0), gdKeep = vec3(0.0); // light on a flat sheet in the open
     vec4 lp = gdPos[i];
     vec3 d = lp.xyz - gdW * lp.w;
     vec3 L = normalize(d);
-    vec3 E = gdCol[i] * gdDim;
+    vec3 E = gdCol[i] * (gdDim * GD_GAIN);
     if (gdFall[i].w > 0.0) E *= pow(max(L.z, 1e-3) * gdFall[i].z * gdFall[i].x / (dot(d, d) + gdFall[i].y), gdFall[i].w);
     float lit = dot(gdNw, L) > 0.0 ? gdLit(i, gdW, gdNw) : 0.0;
     #ifdef P_THIN
     // a thin sheet that leans away from the light is lit from behind and glows: what matters is whether its other side is in the light
     if (dot(gdNw, L) <= 0.0) lit = gdLit(i, gdW - gdNw * (2.0 * pThickMm), -gdNw);
     #endif
+    #ifdef GD_OWN
+    // wool and a clear dome shade themselves only in part: gdOwn() = up to which height, and how much of the light goes on through
+    vec2 gdo2 = gdOwn();
+    lit = mix(lit, gdLit(i, gdW + L * (max(gdo2.x - gdW.z, 0.0) / max(L.z, 0.2)), vec3(0.0, 0.0, 1.0)), gdo2.y);
+    #endif
     bool sky = i >= gdLamps;
-    gdAll += E;
+    if (gdLeaves == 0) gdAll += E;
+    else if (gdThinHere && dot(gdNw, L) > 0.0) gdAll += E * (dot(gdNw, L) / max(L.z, 0.05) * gdLit(i, gdW + gdNw * (gdGlowing.a + 0.02), gdNw));
     if (sky) gdKeep += E * gdBounce;
     if (sky) gdSky += lit / float(gdN - gdLamps);
     // (light off the neighbouring paper keeps crevices from going black)
-    vec3 v = sky ? mix(gdBounce, vec3(1.0), lit) : vec3(lit);
+    vec3 v = sky ? max(1.0 - (1.0 - lit) * (1.0 - gdBounce) * gdGone, 0.0) * gdRingLeft : vec3(lit);
     IncidentLight dl;
     dl.direction = normalize((viewMatrix * vec4(L, 0.0)).xyz);
     dl.color = v * E * (PI / max(L.z, 0.05));
@@ -119,7 +183,7 @@ vec3 gdAll = vec3(0.0), gdKeep = vec3(0.0); // light on a flat sheet in the open
       #endif
     }
   }
-  irradiance += PI * gdAll * gdThrough(gdW, gdNw);
+  irradiance += PI * gdAll * gdGlowing.rgb;
   // light from below: off the card and the table
   irradiance += PI * gdBounce * (0.5 - 0.5 * gdNw.z) * gdDim;
 }
@@ -130,7 +194,8 @@ vec3 gdAll = vec3(0.0), gdKeep = vec3(0.0); // light on a flat sheet in the open
   #ifdef USE_CLEARCOAT
   // (a lamp mirrored in the coating is brighter than a camera records next to white paper: roll it off, or the print turns pale)
   vec3 gdCoat = gdRoomAt(reflect(-Vw, normalize((vec4(geometryClearcoatNormal, 0.0) * viewMatrix).xyz)), material.clearcoatRoughness) * gdOpen;
-  clearcoatRadiance += gdCoat / (1.0 + 0.15 * gdCoat);
+  // (a true mirror shows the lamp small and bright: it stays)
+  clearcoatRadiance += gdCoat / (1.0 + 0.15 * smoothstep(0.05, 0.08, material.clearcoatRoughness) * gdCoat);
   #endif
 }
 `;
@@ -146,7 +211,7 @@ export function litBy<M extends THREE.MeshPhysicalMaterial>(m: M, u: LightUnifor
   m.onBeforeCompile = (shader, renderer) => {
     inner(shader, renderer);
     Object.assign(shader.uniforms, u);
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 gdW;').replace('#include <project_vertex>', '#include <project_vertex>\ngdW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 gdW; varying vec4 gdOn; attribute vec4 aLeaf; uniform int gdLeaves;').replace('#include <project_vertex>', '#include <project_vertex>\ngdW = (modelMatrix * vec4(transformed, 1.0)).xyz;\ngdOn = gdLeaves > 0 ? aLeaf : vec4(gdW.xy, 1.0, gdW.z);');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <lights_pars_begin>', `#include <lights_pars_begin>\n${PARS}`)
       .replace('#include <lights_fragment_begin>', LOOP)

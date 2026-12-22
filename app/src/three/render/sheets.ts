@@ -5,7 +5,7 @@ import { disposePaperTextures, type PaperPbr } from '../material';
 import { paperMaterialsForSheet } from '../material/fromSheet';
 import type { Decal3D } from './decals';
 import { litBy } from './litMaterial';
-import { casterFor, glowFor, type Look } from './look';
+import { casterFor, glowFor, type FaceColour, type Look } from './look';
 import { inkMaterial, inkTextures, type InkTextures } from './inks';
 import { solidGeometry, solidLook } from './solidLook';
 import type { LightUniforms } from './lighting';
@@ -30,6 +30,7 @@ function geometryOf(s: Sheet3D): THREE.BufferGeometry {
   g.setAttribute('aPaperMm', new THREE.BufferAttribute(m.paperMm, 2));
   g.setAttribute('aEdgeMm', new THREE.BufferAttribute(m.edgeMm, 1));
   if (m.inkXY) g.setAttribute('aInkXY', new THREE.BufferAttribute(m.inkXY, 2));
+  if (m.onLeaf) g.setAttribute('aLeaf', new THREE.BufferAttribute(m.onLeaf, 4));
   g.setIndex(new THREE.BufferAttribute(m.index, 1));
   m.groups.forEach((q, i) => g.addGroup(q.start, q.count, i));
   return g;
@@ -63,7 +64,8 @@ function filmLook(s: Sheet3D, film: Decal3D, pass: { value: number }): Look {
 
 function paperLook(s: Sheet3D, pass: { value: number }): Look {
   const p = paperMaterialsForSheet(s, { envDiffuse: false });
-  return { materials: [p.front, p.back, p.wall], caster: casterFor(pass, null), through: throughOf(p.front), dispose: () => p.dispose() };
+  for (const m of [p.front, p.back]) m.defines = { ...m.defines, GD_GAIN: '1.05' };
+  return { materials: [p.front, p.back, p.wall], caster: casterFor(pass, null, p.front.userData.paperUniforms as FaceColour), through: throughOf(p.front), dispose: () => p.dispose() };
 }
 
 /** Light through an unprinted sheet: the same line as in the material's shader (glsl.ts pTrans). */
@@ -80,7 +82,9 @@ export class SheetSet {
   readonly casters = new THREE.Scene();
   /** The papers again, with what each lets through. */
   private readonly glows = new THREE.Scene();
-  private readonly blocks = glowFor(new THREE.Color(0, 0, 0));
+  private readonly blocks: THREE.ShaderMaterial;
+  /** What the painted films look like, for what is drawn from their coverage. */
+  filmKey = '';
   private readonly pass = { value: 0 };
   /** All in one flat stack (Scene3D.flatGlow). */
   private flat = true;
@@ -91,6 +95,7 @@ export class SheetSet {
   private readonly nothing = new THREE.MeshBasicMaterial({ visible: false });
 
   constructor(private u: LightUniforms) {
+    this.blocks = glowFor(new THREE.Color(0, 0, 0), u.gdLeaves);
     this.casters.matrixWorldAutoUpdate = this.glows.matrixWorldAutoUpdate = false;
   }
 
@@ -98,6 +103,7 @@ export class SheetSet {
   sync(scene: Scene3D, films: Map<string, Decal3D>): boolean {
     let changed = this.flat !== (scene.flatGlow !== false);
     this.flat = scene.flatGlow !== false;
+    this.filmKey = [...films.values()].map((f) => f.key).join();
     const seen = new Set<string>();
     scene.sheets.forEach((sheet, order) => {
       const film = films.get(sheet.id);
@@ -118,12 +124,15 @@ export class SheetSet {
         }
         const mesh: Entry['mesh'] = new THREE.Mesh(geometry, look.materials.map((m) => litBy(m, this.u)));
         const shadow = look.caster ? new THREE.Mesh(geometry, look.caster) : null;
-        const glow = film ? undefined : new THREE.Mesh(geometry, look.through ? glowFor(look.through) : this.blocks);
+        const glow = film ? undefined : new THREE.Mesh(geometry, look.through ? glowFor(look.through, this.u.gdLeaves) : this.blocks);
         for (const o of [mesh, shadow, glow]) {
           if (!o) continue;
           o.frustumCulled = false;
           o.matrixAutoUpdate = false;
         }
+        // (a camera of layer k + 1 sees leaf k only: ring.ts, lighting.ts)
+        const leaf = sheet.mesh.onLeaf?.[2] ?? 0;
+        for (const o of [shadow, glow]) if (o && leaf) o.layers.enable(leaf);
         mesh.userData.film = !!film;
         this.group.add(mesh);
         if (shadow) this.casters.add(shadow);
@@ -132,6 +141,8 @@ export class SheetSet {
         this.entries.set(sheet.id, e);
       }
       e.mesh.renderOrder = order;
+      // (light goes through a thin sheet: less of an edge shadow)
+      (e.shadow?.material as THREE.ShaderMaterial | undefined)?.uniforms.gdTop.value.set(order + 1, 1 - sheet.material.translucency * (sheet.kind === 'tape' ? 0 : 1));
     });
     for (const s of scene.solids) {
       seen.add(s.id);
@@ -149,6 +160,8 @@ export class SheetSet {
         o.matrixAutoUpdate = false;
       }
       mesh.renderOrder = order;
+      // (fibres take no part in the height picture, as the films)
+      if (s.skin?.part === 'fuzz') mesh.userData.film = true;
       this.group.add(mesh);
       this.casters.add(shadow);
       this.entries.set(s.id, { mesh, shadow, look, key: '', meshVersion: s.meshVersion, bytes: 0 });
@@ -214,6 +227,26 @@ export class SheetSet {
     e.material.dispose();
     this.inks.delete(id);
   }
+
+  /** The sheets alone, writing their height and place in the stack (ring.ts). */
+  asTops = (draw: (s: THREE.Scene) => void): void => {
+    const code = this.u.gdLeaves.value > 0 ? -2 : -1;
+    const all = [...this.entries.values()].filter((e) => e.shadow);
+    const pass = this.pass.value;
+    const set = (on: boolean) => {
+      for (const { shadow } of all) {
+        const m = shadow!.material as THREE.ShaderMaterial;
+        if (m.uniforms.gdTop) {
+          m.colorWrite = on;
+          m.side = on ? THREE.DoubleSide : THREE.BackSide;
+        } else shadow!.visible = !on;
+      }
+      this.pass.value = on ? code : pass;
+    };
+    set(true);
+    draw(this.casters);
+    set(false);
+  };
 
   /** Before the shadow maps of pass `n`. */
   startPass(n: number): void {

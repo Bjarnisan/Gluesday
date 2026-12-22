@@ -4,7 +4,8 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
-import { CHOICES, FORMAT_NAME, PHOTO_PAPERS, PHOTO_TRIM_MM, POST_SHAPES, defaultOptions, describePlan, exportRecap, formatsFor, isPrint, planExport, type ExportChoice, type ExportFormat, type ExportOptions, type Make, type Pages, type PhotoPaper, type PostShape } from '../../export/choices';
+import { engine } from '../../engine/Engine';
+import { canTilt, CHOICES, FORMAT_NAME, PHOTO_PAPERS, PHOTO_TRIM_MM, POST_SHAPES, defaultOptions, describePlan, exportRecap, formatsFor, isPrint, planExport, type ExportChoice, type ExportFormat, type ExportOptions, type Make, type Pages, type PhotoPaper, type PostShape } from '../../export/choices';
 import { SHEETS, type SheetId } from '../../export/fold';
 import { isWhiteCard } from '../../export/bare';
 import { openingChoice, openExportOn } from '../../export/opening';
@@ -45,7 +46,9 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
   const shownFor = useRef<ExportChoice | null>(null);
   const made = useRef<{ key: string; file: MadeFile } | null>(null);
 
-  const options: ExportOptions | null = choice ? { ...defaultOptions(choice, project), ...changed } : null;
+  // (a card that is tilted on screen is saved tilted, unless the person switches that off)
+  const [tilted] = useState(() => engine.tiltedShot?.() ?? null);
+  const options: ExportOptions | null = choice ? { ...defaultOptions(choice, project), ...(tilted ? { tilted } : {}), ...changed } : null;
   const plan = choice && options ? planExport(project, choice, options) : null;
   const settingsKey = JSON.stringify([choice, options, name]);
   const set = (patch: Partial<ExportOptions>) => setChanged((c) => ({ ...c, ...patch }));
@@ -251,6 +254,11 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
                       ...(choice === 'post' ? [] : [{ value: 'all' as const, label: 'All pages', hint: 'A zip with every page and the open card' }]),
                     ]}
                   />
+                </Setting>
+              )}
+              {tilted && canTilt(project, choice, options) && (
+                <Setting level="simple">
+                  <Toggle label="Tilted, as on screen" hint="Off: the card from straight above" checked={!!options.tilted} onChange={(on) => set({ tilted: on ? tilted : null })} />
                 </Setting>
               )}
               {choice === 'post' && (

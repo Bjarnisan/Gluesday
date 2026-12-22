@@ -81,7 +81,7 @@ export const scenes: Record<string, SceneFn> = {
     const l = createImageLayer(p, { sourceAssetId: a.image.id, maskAssetId: q.get('mask') === '1' ? (a.mask?.id ?? null) : null, crop: { x: 0, y: 0, w, h }, fitFraction: 0.86 });
     l.transform = { ...l.transform, x: p.canvas.widthPx / 2, y: p.canvas.heightPx / 2, rotation: 0 };
     setLook(l, {
-      cut: { tool: 'scissors', skill: 0.6, marginMm: q.get('mask') === '1' ? 2 : 0 },
+      cut: { tool: 'scissors', skill: num(q, 'skill', 0.5), marginMm: q.get('mask') === '1' ? 2 : 0 },
       paper: { type: (q.get('paper') as PaperTypeId) ?? 'watercolor', printMode: (q.get('mode') as PrintModeId) ?? 'auto', wrinkle: 0, aging: 0 },
       glue: { type: 'glue-stick', amount: 0.4, mess: 0, lift: 0.1 },
     });
