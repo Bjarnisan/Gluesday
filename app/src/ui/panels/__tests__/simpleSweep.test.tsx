@@ -89,7 +89,7 @@ describe('Properties: a photo (UI-85)', () => {
     const L = setup();
     const s = props('simple', L.img.id);
     const a = props('all', L.img.id);
-    const basic = ['Edit cut-out (AI)…', 'Printed on', 'Margin around the subject', 'Cut with', 'Skill', 'Rotation', 'Size', 'Stuck down with'];
+    const basic = ['Change the cut-out…', 'Printed on', 'Margin around the subject', 'Cut with', 'Skill', 'Rotation', 'Size', 'Stuck down with'];
     for (const l of basic) expect(has(s, l) || s.includes(l), `${l} at Simple`).toBe(true);
     const pos = basic.map((l) => s.indexOf(l));
     expect(pos.every((p) => p >= 0)).toBe(true);

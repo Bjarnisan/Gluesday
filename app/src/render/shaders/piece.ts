@@ -936,5 +936,5 @@ void main() {
   float h = u_baseH + u_thick * (1.0 + flap) + F.a * u_liftMm - clamp(F.b, 0.0, 1.0) * 0.03;
   // the strip of a tear where the back skin is gone is half as thick: its shadow is thinner too
   if (F.g < -0.5) h -= 0.6 * u_thick * clamp(-F.b, 0.0, 1.0) * smoothstep(-0.6, 0.7, -(F.g + 24.0) * mmPerTex);
-  o = vec4(h * a, 0.0, 0.0, a);
+  o = vec4(h * a, a, a, a);   // [LIGHT] G, B: how much of the two shadow lamps reaches this new surface (all of it; see shadow.ts)
 }`;

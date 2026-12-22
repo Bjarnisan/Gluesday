@@ -3,7 +3,7 @@
  * End-to-end checks of UI craft in the real app: the look, the pointers and the paper wave when skill changes
  * (SKL-50 to SKL-69, UI-34 to UI-40).
  *
- *   node tests/ui/craft.mjs [--base http://localhost:5173] [--chrome <path to a Chromium>] [--shots <dir>] [--only looks,still,pointers,wave,drag]
+ *   node tests/ui/craft.mjs [--base http://localhost:5173] [--chrome <path to a Chromium>] [--shots <dir>] [--only looks,drawn,still,pointers,wave,drag]
  *
  * Run it from app/ with the Vite dev server running. Without --chrome it uses Microsoft Edge, like the other scripts here.
  * Prints PASS or FAIL per check; the exit code is 1 on any FAIL. --shots writes screenshots (never into the repository).
@@ -83,6 +83,54 @@ async function looks() {
   await page.evaluate(() => window.__craft.pin(null));
   await settle(page);
   check('SKL-51 unpinned it follows the card again', (await page.evaluate(() => window.__craft.css('--craft-skill'))) === '1');
+  await ctx.close();
+}
+
+// ---------------------------------------------------------------- what is really drawn
+/** The paper behind each control, as the browser draws it: turns in degrees, the deepest snip in px, how far off its box. */
+const drawn = () => {
+  const turn = (el, pseudo) => {
+    const s = getComputedStyle(el, pseudo);
+    const m = new DOMMatrix(s.transform === 'none' ? undefined : s.transform);
+    return Math.abs((Math.atan2(m.b, m.a) * 180) / Math.PI) + Math.abs(parseFloat(s.rotate) || 0);
+  };
+  const seen = (sel) => [...document.querySelectorAll(sel)].filter((e) => e.getBoundingClientRect().width && !e.closest('.vp-overlay'));
+  const sum = (a) => a.reduce((x, y) => x + y, 0);
+  const controls = seen('.pk-btn:not(.pk-btn-tape):not(.pk-btn-plain), .pk-chip, .pk-tab');
+  // (computed radii are plain lengths once the variables are in: a snip's depth is the px one of each pair, the % one runs along the side)
+  const depth = controls.map((e) => {
+    const s = getComputedStyle(e, '::before');
+    const parts = ['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'].flatMap((c) => s[`border${c}Radius`].split(' '));
+    return Math.max(0, ...parts.filter((d) => d.endsWith('px')).map(parseFloat));
+  });
+  return {
+    controls: controls.length,
+    turn: sum(controls.map((e) => turn(e, '::before'))),
+    depth: sum(depth),
+    strips: sum(seen('.pk-panel-title').map((e) => turn(e, '::before'))),
+    tape: sum(seen('.pk-tab.is-active').map((e) => turn(e, '::after'))),
+    offset: getComputedStyle(document.documentElement).getPropertyValue('--pk-offset').trim(),
+  };
+};
+async function reallyDrawn() {
+  const { ctx, page } = await open();
+  const at = [];
+  for (const s of [0, 0.25, 0.5, 0.75, 1]) {
+    await page.evaluate((v) => window.__craft.pin(v), s);
+    await page.mouse.move(700, 450);
+    await settle(page);
+    // (on a busy machine the wave can outlast that)
+    await page.waitForFunction(() => window.__craft.moving() === 0 && !document.getAnimations().some((a) => a instanceof CSSTransition));
+    await page.waitForTimeout(300);
+    at.push(await page.evaluate(drawn));
+  }
+  const list = (k) => at.map((x) => x[k].toFixed(1)).join(' > ');
+  const falls = (k, slack = 0.01) => at.every((x, i) => !i || x[k] <= at[i - 1][k] + 0.01) && at[0][k] > at[2][k] && at[4][k] <= slack;
+  check('SKL-50 control papers are glued more askew in small hands and dead straight at God-like', falls('turn') && at[2].turn > at[4].turn, `${list('turn')} deg over ${at[0].controls} controls`);
+  check('SKL-50 their edges are cut deeper in small hands and straight at God-like', falls('depth', at[2].depth * 0.05) && at[2].depth > at[4].depth, `${list('depth')} px`);
+  check('SKL-50 panel title strips sit askew only below Weekend crafter', at[0].strips > at[1].strips && at[1].strips > 0 && at.slice(2).every((x) => x.strips === 0), list('strips'));
+  check('SKL-50 the tape on the front tab follows too', falls('tape'), list('tape'));
+  check('SKL-55 Weekend crafter is given the kit its own defaults', at[2].offset === '0px' && (await page.evaluate(() => { window.__craft.pin(0.5); return ['--pk-tilt', '--pk-rough', '--pk-tape-mess'].map((n) => document.documentElement.style.getPropertyValue(n)).join(); })) === '1,1,1');
   await ctx.close();
 }
 
@@ -255,6 +303,7 @@ async function highContrast() {
 // what does not depend on time runs together; the timed ones have the machine to themselves
 const want = (name) => !ONLY || ONLY.includes(name);
 await Promise.all([want('looks') && looks(), want('still') && lessMotion(), want('still') && highContrast(), want('pointers') && pointers('kraft', 1), want('pointers') && pointers('midnight', 2)]);
+if (want('drawn')) await reallyDrawn();
 if (want('wave')) await theWave();
 if (want('drag')) await dragging();
 
