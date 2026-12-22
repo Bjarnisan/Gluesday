@@ -285,7 +285,7 @@ export function setRenderView(on: boolean) {
   st().setUi({ renderOn: on, status: on ? RENDER_VIEW_ON_STATUS : RENDER_VIEW_OFF_STATUS });
 }
 
-export const RENDER_VIEW_MENU_HINT = "The card with the Render tab's lights, room and camera. Off: plain work light. Exports always use the full render.";
+export const RENDER_VIEW_MENU_HINT = "The card with the Light tab's lamps, room and camera. Off: plain work light. Exports always use the full render.";
 
 /** The "Render view" item of the View menu and of the card's right-click menu: checked follows ui.renderOn. */
 export function renderViewMenuItem(renderOn: boolean): MenuItem {

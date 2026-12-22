@@ -345,6 +345,15 @@ export interface TapeLayer extends LayerBase {
    * Absent = the plain look (automatic strips, older cards). See glue/tapeSkill.ts.
    */
   laid?: { v: 1 | 2; skill: number };
+  /** What it holds where it lies (model/tapeHold.ts), written when laid or moved. Absent = holds nothing. */
+  holds?: TapeHolds;
+}
+
+/** The pieces a strip of tape holds, and whether it also reaches the card (then they do not slide). */
+export interface TapeHolds {
+  v: 1;
+  ids: ID[];
+  card: boolean;
 }
 
 export interface GlueStroke {
@@ -942,6 +951,8 @@ export interface PeelMark {
   outline?: Vec2[][];
   /** A mark on the piece beneath: only what also lies inside this outline (same axes). */
   within?: Vec2[][];
+  /** A whole strip of tape was pulled off: it lay along the mark's x axis, w long and h wide (not a corner of a piece). */
+  along?: true;
 }
 
 export interface Project {

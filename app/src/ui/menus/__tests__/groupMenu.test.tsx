@@ -216,7 +216,7 @@ describe('the Edit menu on screen', () => {
     expect(rows.indexOf('Select all')).toBeGreaterThan(rows.indexOf('Select group members'));
     // (then the editing-mode radio group, DOC-092)
     expect(rows.slice(rows.indexOf('Select all'), rows.indexOf('Select none') + 1)).toEqual(['Select all', 'Select none']);
-    expect(rows.slice(-3)).toEqual(['Dry fit', 'Stuck down', 'For keeps']);
+    expect(rows.slice(-3)).toEqual(['Leaves no mark', 'Leaves a mark', 'Not allowed']);
   });
 
   it('a closed menu builds no group rows', () => {

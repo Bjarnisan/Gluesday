@@ -1,6 +1,6 @@
 /**
- * Which loose pieces a strip of tape or a glue smear touches. Tape and smears are pictures of tape and glue: they do not hold a
- * piece by themselves (the piece's own "Stuck down with" does), so the panel offers to fix those pieces in place.
+ * Which loose pieces a glue smear touches. A smear is a picture of glue: it does not hold a piece by itself (the piece's
+ * own "Stuck down with" does), so the panel offers to fix those pieces in place. Tape does hold (model/tapeHold.ts).
  */
 import type { ID, Layer, Project } from '../../model/types';
 import { groupIndex } from '../../model/groups';
@@ -23,12 +23,11 @@ export function convexOverlap(a: readonly Pt[], b: readonly Pt[]): boolean {
   return true;
 }
 
-/** The visible loose pieces that `layer` (tape: the ones under it; a smear: any) crosses. */
+/** The visible loose pieces that the smear `layer` crosses. */
 export function looseCrossed(project: Project, layer: Layer): ID[] {
-  if (layer.kind !== 'tape' && layer.kind !== 'glue') return [];
+  if (layer.kind !== 'glue') return [];
   const gi = groupIndex(project);
-  const at = project.layers.findIndex((l) => l.id === layer.id);
-  const loose = project.layers.filter((l, i) => isStickable(l) && gi.visible(l) && (layer.kind === 'glue' || i < at) && pieceHold(project, l).kind === 'loose');
+  const loose = project.layers.filter((l) => isStickable(l) && gi.visible(l) && pieceHold(project, l).kind === 'loose');
   const own = loose.length ? layerFrame(project, layer) : null;
   if (!own) return [];
   return loose
