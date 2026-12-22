@@ -11,7 +11,7 @@ import type { Draft } from 'immer';
 import type { Background } from '../model/types';
 import { allLayers, openPage, PAGE_IDS, pageContent, type PageContent, type PageId } from '../model/pages';
 import { useStore } from '../state/store';
-import { applyStyle, projectScene, styleScene } from '../model/factory';
+import { applyStyle, printableCardPaper, projectScene, styleScene } from '../model/factory';
 import { getStyle } from '../model/styles';
 import { changedSections, getPreset, isScenePresetId, type SceneSection } from '../model/scene';
 import { GRADE_CHIPS } from '../model/sceneData';
@@ -41,6 +41,8 @@ export function applyProjectStyle(id: string): boolean {
       parked[id] = { ...c, face: { ...c.face, color: next.background.color } };
     }
   }
+  // one sheet for every page: a picture on a parked page needs printable card as much as one on the open page
+  if (Object.values(parked).some((c) => c.face.imageAssetId)) next.background.paper = printableCardPaper(next.background.paper);
   s.updateProject(
     (d) => {
       if (d.opening) d.opening.parked = parked as Draft<typeof parked>;
