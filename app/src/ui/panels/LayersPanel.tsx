@@ -632,8 +632,10 @@ export function LayersPanel() {
 function ArrangeButton() {
   const can = useStore((s) => canArrange(s.project));
   return (
-    <Button size="sm" className="lp-arrange" title={ARRANGE_HINT} disabled={!can} onClick={() => void arrangeCard()}>
-      Arrange
-    </Button>
+    <Setting level="simple">
+      <Button size="sm" className="lp-arrange" title={ARRANGE_HINT} disabled={!can} onClick={() => void arrangeCard()}>
+        Arrange
+      </Button>
+    </Setting>
   );
 }
