@@ -28,15 +28,15 @@ export type LookProjectInput = Pick<Project, 'styleId' | 'pieceDefaults'>;
  * between 3 and 4):
  *   1. the style's look
  *   2. the style's per-kind look (lookByKind)
- *   3. the project's piece defaults (skill, glue type), for kinds image, text and shape only
+ *   3. the project's piece defaults (skill, glue type; Loose until fixed on a dry-start card), for kinds image, text and shape only
  *   4. the layer's own overrides (layer.look)
  * then the seed rule. Lettering takes a font suggestion between 3 and 4 in the builder and in the panel
  * (fonts/common.ts withDefaults, ui/panels/layerOps.ts effectiveLook), never over a field step 3 set.
  */
-export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind' | 'look' | 'seed'>, style?: ProjectStyle): PieceLook {
+export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind' | 'look' | 'seed' | 'gluedAt'>, style?: ProjectStyle): PieceLook {
   const s = style ?? getStyle(project.styleId);
   let look = mergeLook(s.look, s.lookByKind?.[layer.kind]); // 1, 2
-  if (followsPieceDefaults(layer.kind)) look = applyPieceDefaults(look, project.pieceDefaults); // 3
+  if (followsPieceDefaults(layer.kind)) look = applyPieceDefaults(look, project.pieceDefaults, layer.gluedAt !== undefined); // 3
   look = mergeLook(look, layer.look); // 4
   // Seed: style seed is a placeholder; a layer without explicit cut seed uses its own seed.
   if (layer.look.cut?.seed === undefined) look = { ...look, cut: { ...look.cut, seed: layer.seed } };

@@ -858,6 +858,8 @@ export interface PieceDefaults {
   skill?: number;
   /** Replaces look.glue.type of the style (also its per-kind values) for pieces that follow. */
   glueType?: GlueTypeId;
+  /** The card started as a dry fit: a piece is Loose until fixed in place (not a choice of the owner's). */
+  dryStart?: true;
 }
 
 /** What a lifted piece left on the card: torn paper fibres, dried glue, or a pale scar where tape / foam sat. */
