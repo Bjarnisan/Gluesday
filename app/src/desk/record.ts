@@ -204,7 +204,16 @@ export function recordDesk(prev: Project, next: Project, ctx: RecordContext = {}
     if (!d) return;
     if (ctx.fell) {
       const ink = inkOn(prev, l);
-      add({ k: 'discard', of: letters ? letterOf(l.id, letters[0]) : l.id, how: d.out.length > 1 ? 'scattered' : 'aside', tool: d.tool, paper: d.paper, out: d.out, ...(l.transform.flipX ? { flip: true as const } : {}), ...(ink.length && !letters ? { ink } : {}) }, { p: prev, l }, l.id, l.seed, 'fell', letters?.[0] ?? '');
+      const of = letters ? letterOf(l.id, letters[0]) : l.id;
+      // (it lies by itself on the side of the card it came off, not on the pile of what it was cut from: that may be out of sight)
+      const card = cardBounds(next), mm = 25.4 / Math.max(1, prev.canvas.dpi);
+      const size = letters ? undefined : pieceFootprint(l, prev.canvas.dpi);
+      const g = letters && built?.pieces[0];
+      const x = (l.transform.x + (g?.rings[0]?.[0] ? (g.rings[0][0][0] / (built?.buildScale || 1)) * l.transform.scale : 0)) * mm, y = l.transform.y * mm;
+      const near: [number, number] = [x < card.w / 2 ? -card.clearMm - 12 : card.w + card.clearMm + 12, Math.min(card.h * 0.88, Math.max(card.h * 0.12, y))];
+      if (card.hand === 'left') near[0] = card.w - near[0];
+      const pile = pileFor(desk.events, `fell:${of}`, near, size ? Math.min(40, (Math.max(size.w, size.h) * mm) / 2) : 9, card, hashSeed(l.seed, of));
+      add({ k: 'discard', of, pile, how: d.out.length > 1 ? 'scattered' : 'aside', tool: d.tool, paper: d.paper, out: d.out, ...(l.transform.flipX ? { flip: true as const } : {}), ...(ink.length && !letters ? { ink } : {}) }, { p: prev, l }, l.id, l.seed, 'fell', letters?.[0] ?? '');
       return;
     }
     const look = resolveLook(prev, l);

@@ -54,6 +54,7 @@ class Stopped extends Error {}
 
 export async function crumpleShow(seed = randomSeed()): Promise<Outcome | null> {
   if (running) return null;
+  performance.mark('cr:start');
   endCoalesce();
   const project = st().project;
   const reduced = prefersReducedMotion();
@@ -91,6 +92,7 @@ export async function crumpleShow(seed = randomSeed()): Promise<Outcome | null> 
     // ---- what is there: glue, print, pieces
     const input = engine.renderInput(project);
     const survey = surveyCard(project, input.layers, !!project.background.imageAssetId, Date.now());
+    performance.mark('cr:surveyed');
     const story = follow(worker, survey, seed, project);
     if (reduced) {
       box.say('Crumpling the card and smoothing it out again…');
@@ -104,6 +106,7 @@ export async function crumpleShow(seed = randomSeed()): Promise<Outcome | null> 
       check();
       if (!story.sheet) throw story.failed ?? new Error('no sheet');
       stage = new Stage(story.sheet.mat, story.sheet.tris, survey, lookOf(seen));
+      performance.mark('cr:picture');
       stage.setCard(picture);
       picture.close();
       box.show(stage.canvas);
@@ -113,15 +116,19 @@ export async function crumpleShow(seed = randomSeed()): Promise<Outcome | null> 
     if (story.failed || !story.bytes) throw story.failed ?? new Error('no creases');
 
     // ---- the card itself, in one step
+    performance.mark('cr:play-done');
     const blob = new Blob([story.bytes as Uint8Array<ArrayBuffer>], { type: CREASE_MIME });
     const meta = creaseMeta(story.id, Date.now());
     registerAsset(meta, blob);
     await startBake(story.id, blob);
     check();
+    performance.mark('cr:baked');
     const outcome = outcomeOf(story.fates!);
     done = true;
     letGo(outcome.letters, () => st().updateProject((d) => applyCrumple(d as Project, meta, story.fates!), { label: 'Crumple the card' }));
+    performance.mark('cr:committed');
     await Promise.race([engine.whenIdle(), new Promise((r) => setTimeout(r, 2500))]);
+    performance.mark('cr:idle');
     engine.liftCard(false);
     if (stage) await box.fade(FADE_S);
     say(outcome);
@@ -175,7 +182,7 @@ function follow(worker: Worker, survey: Survey, seed: number, project: Project):
     if (m.is === 'sheet') s.sheet = m;
     else if (m.is === 'frame') s[m.frame.phase].push(m.frame);
     else if (m.is === 'ball') s.fates = loosen(survey.pieces, bendField({ w: survey.w, h: survey.h, mat: s.sheet!.mat, bend: m.bend, peak: m.peak }), seed ^ project.layers.length);
-    else s.bytes = m.bytes;
+    else (s.bytes = m.bytes), performance.mark('cr:bytes');
   };
   worker.onerror = (e) => (s.failed = new Error(e.message || 'the crumple worker stopped'));
   const { w, h, solid, core } = survey;
@@ -302,7 +309,7 @@ async function play(stage: Stage, story: Story, survey: Survey, project: Project
   const next = produce(project, (d) => applyCrumple(d as Project, creaseMeta(story.id, 0), story.fates!));
   const bare: Project = { ...next, crease: next.crease && { ...next.crease, sheets: [] } };
   const later = cardPicture(st().ui.renderOn ? bare : workingView(bare)).then(
-    (b) => (stopped() ? b.close() : (stage.setCard(b), b.close())),
+    (b) => (performance.mark('cr:later'), stopped() ? b.close() : (stage.setCard(b), b.close())),
     (e) => console.warn('crumple: no second picture', e),
   );
   const scraps = scrapsOf(project, next, story);

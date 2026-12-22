@@ -6,6 +6,7 @@ import type { CutToolId, ID, Layer, PieceLook, Project, RGB, Vec2 } from '../mod
 import { resolveLook } from '../model/look';
 import { pieceFootprint } from '../model/peelMarks';
 import { layerScaleXY } from '../engine/layerGeometry';
+import { resolveLetterColors } from '../fonts/layout';
 import { compactOutline, type Box } from './geometry';
 import type { DeskOutline, DeskPaper } from './types';
 
@@ -40,12 +41,11 @@ function cutSize(l: Layer): [number, number] {
 }
 
 /** Colour of the letter a built piece shows (piece keys are `g<index in the text>`, `chip<index>`...). */
-function letterColour(l: Extract<Layer, { kind: 'text' }>, key: string, nth: number): RGB {
+function letterColour(l: Extract<Layer, { kind: 'text' }>, key: string, nth: number, colours: readonly (RGB | null)[]): RGB {
   const m = /(\d+)$/.exec(key);
   const i = m ? Number(m[1]) : nth;
   if (!key.startsWith('g') && l.backingColor) return l.backingColor;
-  const own = l.colorMode === 'custom' ? l.letterColors[i] : null;
-  return own ?? (l.colorMode === 'single' ? l.palette[0] : l.palette[i % Math.max(1, l.palette.length)]) ?? '#ffffff';
+  return colours[i] ?? l.palette[0] ?? '#ffffff';
 }
 
 /** A stand-in outline from the size of the layer, for a piece that was never built (hidden, or no engine). */
@@ -97,10 +97,11 @@ export function describePiece(project: Project, layer: PaperLayer, built?: Built
 
   const out: DeskOutline = [];
   const colours: RGB[] = [];
+  const own = layer.kind === 'text' ? resolveLetterColors(layer) : []; // (the same answer the letters were cut with: spaces do not count)
   parts.forEach((p, i) => {
     for (const piece of compactOutline(p.rings)) {
       out.push(piece);
-      if (layer.kind === 'text') colours.push(letterColour(layer, p.key, i));
+      if (layer.kind === 'text') colours.push(letterColour(layer, p.key, i, own));
     }
   });
   if (!out.length) return null;
