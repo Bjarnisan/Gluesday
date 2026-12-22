@@ -26,7 +26,7 @@ export const PARAMS_BYTES = 224;
 export const LIGHT_FLOATS = 20;
 import { GLITTER_GLUE as GG } from '../three/render/markLook';
 import { BODY_BINDINGS, BODY_BOUNCE, BODY_START, BODY_STEP, BODY_WGSL, COLOUR_EDGE } from './matter/body';
-import { CLEAR_MEET } from './matter/clear';
+import { CLEAR_DIMS, CLEAR_MEET } from './matter/clear';
 import { PHOTO_CAMERA, PHOTO_SKY, PHOTO_WGSL } from './photo/wgsl';
 import type { Quality } from './quality';
 import { SURFACE_WGSL } from './surface';
@@ -133,7 +133,7 @@ fn clearAt(i: u32, u: f32, v: f32) -> Clear {
 /** Colour (times opacity) and opacity of a film where a ray meets its triangle. */
 fn filmAt(i: u32, u: f32, v: f32) -> vec4f {
   let A = attrs[i]; let m = &scn.mats[tris[i].mat & MAT_IX];
-  if ((*m).relief.x > 1.5) { return vec4f(0.0, 0.0, 0.0, (*m).relief.y * 0.55 * ramp(0.0, 0.1, A.u0 * (1.0 - u - v) + A.u1 * u + A.u2 * v)); }
+${photo(CLEAR_DIMS)}  if ((*m).relief.x > 1.5) { return vec4f(0.0, 0.0, 0.0, (*m).relief.y * 0.55 * ramp(0.0, 0.1, A.u0 * (1.0 - u - v) + A.u1 * u + A.u2 * v)); }
   if ((*m).relief.y > 0.0) { let c = clearAt(i, u, v); return vec4f(c.own, (*m).relief.y * (1.0 - (1.0 - c.veil) * (1.0 - 0.5 * c.steep))); }
   let q = (vec2f(A.u0, A.v0) * (1.0 - u - v) + vec2f(A.u1, A.v1) * u + vec2f(A.u2, A.v2) * v - (*m).fibre.xy) / (*m).fibre.zw;
   if (any(q < vec2f(0.0)) || any(q > vec2f(1.0))) { return vec4f(0.0); }
