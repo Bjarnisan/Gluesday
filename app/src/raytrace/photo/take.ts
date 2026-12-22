@@ -3,8 +3,8 @@
  * the picture handed over as it gets sharper. It can be stopped (the picture so far is kept) or given up.
  */
 import type { PixelImage } from '../../engine/renderModes';
-import type { RtScene } from '../scene';
 import type { RayTracer } from '../tracer';
+import { givenUp } from './heavy';
 
 export interface PhotoProgress {
   /** Light samples per pixel so far, and when it is done. */
@@ -29,14 +29,14 @@ export interface PhotoHooks {
 /** The graphics card gets this long at a stretch, ms. */
 const SLICE_MS = 30;
 
-/** `t`: a tracer of photo quality; it is used again for the next one (its shader takes seconds to build). */
-export async function develop(t: RayTracer, scene: RtScene, width: number, height: number, samples: number, on: PhotoHooks = {}, corner = 0.12): Promise<PixelImage> {
+/** `t`: a tracer of photo quality that holds the scene and the camera. */
+export async function develop(t: RayTracer, samples: number, on: PhotoHooks = {}, corner = 0.12): Promise<PixelImage> {
+  const { width, height } = t;
   const stopped = (): void => {
-    if (on.signal?.aborted) throw new DOMException('Given up', 'AbortError');
+    if (on.signal?.aborted) throw givenUp();
   };
   stopped();
   t.corner = corner;
-  t.setScene(scene, width, height, { bounces: 16 });
   const picture = async (): Promise<PixelImage> => ({ width, height, data: await t.readPixels(true) });
   let next = 4, told = 0; // (the filter needs a few samples to tell noise from paper)
   const left = (): number => ((samples - t.samples) * width * height) / t.speed;

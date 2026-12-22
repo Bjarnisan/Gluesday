@@ -615,6 +615,10 @@ export class Renderer {
     const [n, vs, fs] = PROG[name];
     return this.kit.program(n, vs, fs);
   }
+  /** The same, waited for without blocking the page. */
+  protected progSoon(name: string): Promise<Program> {
+    return this.kit.programAsync(...(PROG[name] as [string, string, string]));
+  }
 
   protected paper(): WebGLTexture {
     if (!this.paperTexture) this.paperTexture = bakePaperTexture(this.kit, this.noise);
