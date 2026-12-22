@@ -270,9 +270,12 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     var soft = false;            // a photo print: its broad reflection takes in less of a bright window than a mirror would
     var mirrored = vec3f(0.0);   // share of the ray that left a sharp reflection: it sees the room as a mirror does
     for (var b = 0u; b <= P.bounces; b++) {
-      var h = traceRay(o, d, 0.0, 1e29, false, NONE);
+      var h = Hit(0.0, NONE, 0.0, 0.0);
 ${photo(BODY_START)}      var paint = vec3f(-1.0);
-      for (var f = 0u; h.tri != NONE; f++) {
+      for (var f = 0u; ; f++) {
+        // the same ray again, from here on: no new start, so nothing that touches the film can be missed
+        // (one place that searches, not three: the driver copies the search into each, and compiling takes seconds)
+        h = traceRay(o, d, h.t, 1e29, false, h.tri); if (h.tri == NONE) { break; }
         let F = tris[h.tri]; if ((F.mat & FILM) == 0u) { break; }
 ${photo(CLEAR_MEET)}        let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c.a; let big = max(c.r, max(c.g, c.b));
         let body = &scn.mats[F.mat & MAT_IX];
@@ -315,8 +318,6 @@ ${photo(CLEAR_MEET)}        let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c
           if (hit) { let over = max(1.0, big / 0.97); thr *= over / q; paint = c.rgb / over; break; }
           thr *= clear * (1.0 - shine) / (1.0 - q);
         }
-        // the same ray again, from here on: no new start, so nothing that touches the film can be missed
-        h = traceRay(o, d, h.t, 1e29, false, h.tri);
       }
       if (b > 0u) {
         let l = lampHit(o, d, h.t);
