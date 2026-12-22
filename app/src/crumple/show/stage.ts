@@ -7,8 +7,7 @@
  * folds are in the way of the light. A slow graphics card gets fewer lamps (`samples`).
  */
 import { LINES_CRACK_MM, LINES_SLOPE } from '../bake';
-import { EYE_MM } from '../edge';
-import type { Hand, StoryFrame } from '../story';
+import { eyeOver, type Hand, type StoryFrame } from '../story';
 import type { M3, V3 } from '../throw';
 
 export type { V3 };
@@ -32,6 +31,10 @@ export interface Pose {
   bits?: readonly { i: number; at: V3; m: M3 }[];
   /** Which moment it is: places whose piece has gone by now show the card without it (setGone). */
   now?: number;
+  /** 0 .. 1: how far the sheet has turned into the picture of the card that stays (setAfter), whose light is in the picture. */
+  after?: number;
+  /** The card itself lies on the desk again and throws its own shadow there. */
+  landed?: boolean;
 }
 
 const norm = (a: V3): V3 => {
@@ -44,16 +47,16 @@ const HEAD = '#version 300 es\nprecision highp float;\n';
 const MESH_VS = `${HEAD}
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec2 aUv;
 uniform vec4 uAt;   // middle of the card and px per mm, in clip units: x, y, kx, ky
-uniform mat4 uLight; uniform float uFromLight;
+uniform mat4 uLight; uniform float uFromLight, uEye;
 out vec3 vPos; out vec3 vNor; out vec2 vUv;
 void main(){
   vPos=aPos; vNor=aNor; vUv=aUv;
-  float w=1.0-aPos.z/${EYE_MM}.0;
-  gl_Position = uFromLight>0.5 ? uLight*vec4(aPos,1.0) : vec4(uAt.xy*w + aPos.xy*uAt.zw, -aPos.z/600.0*w, w);
+  float w=1.0-aPos.z/uEye;
+  gl_Position = uFromLight>0.5 ? uLight*vec4(aPos,1.0) : vec4(uAt.xy*w + aPos.xy*uAt.zw, -aPos.z/uEye*w, w);
 }`;
 const GEO_FS = `${HEAD}
 in vec3 vPos; in vec3 vNor; in vec2 vUv;
-uniform sampler2D uCard, uLater, uGone, uLines; uniform vec3 uBack, uCore; uniform float uCut, uNow, uFold; uniform vec2 uSize;
+uniform sampler2D uCard, uLater, uGone, uLines, uAfter; uniform vec3 uBack, uCore; uniform float uCut, uNow, uFold, uEnd; uniform vec2 uSize;
 layout(location=0) out vec4 oPos; layout(location=1) out vec4 oNor; layout(location=2) out vec4 oAlb;
 void main(){
   vec3 N=normalize(vNor);
@@ -79,9 +82,12 @@ void main(){
     float aa=max(length(ux)+length(uy),0.02)*0.5;
     a=mix(a,uCore,uFold*smoothstep(aa,-aa,d));
   }
-  oPos=vec4(vPos,1.0);
-  oNor=vec4(gl_FrontFacing ? N : -N, 1.0);
-  oAlb=vec4(gl_FrontFacing || bit ? a : uBack,1.0);
+  oPos=vec4(vPos,bit ? 1.0 : 1.0+uEnd);
+  N=gl_FrontFacing ? N : -N;
+  a=gl_FrontFacing || bit ? a : uBack;
+  if(!bit && uEnd>0.0){ vec4 e=texture(uAfter,vUv); a=mix(a,e.rgb/max(e.a,0.01),uEnd); N=normalize(mix(N,vec3(0,0,1),uEnd)); }
+  oNor=vec4(N,1.0);
+  oAlb=vec4(a,1.0);
 }`;
 const NONE_FS = `${HEAD}in vec2 vUv; uniform sampler2D uCard; uniform float uCut; out vec4 o; void main(){ if(texture(uCard,vUv).a<uCut) discard; o=vec4(1); }`;
 const QUAD_VS = `${HEAD}void main(){ vec2 p=vec2((gl_VertexID<<1)&2, gl_VertexID&2); gl_Position=vec4(p*2.0-1.0,0,1); }`;
@@ -103,6 +109,19 @@ float palm(vec2 p, float curl){
   d=min(d, seg(p, vec2(-24,-22), mix(vec2(-52,20),vec2(-44,34),curl), 17.0, 10.5));
   return min(d, seg(p, vec2(2,-30), vec2(52,-240), 29.0, 40.0));
 }
+/**
+ * How dark the hand at uHand[i] makes this place, 0 .. 1. By a window a hand above a desk throws a pale shadow without an edge; only where
+ * the finger tips touch is it dark. The arm rises from the wrist on, so its shadow runs out before it gets anywhere.
+ */
+float shade(int i, vec3 P){
+  float dz=uHand[i].z-P.z;
+  vec2 h=(P+uL*(dz/max(uL.z,0.35))).xy-uHand[i].xy;
+  vec2 p=vec2((h.x*uHow[i].x+h.y*uHow[i].y)*uHow[i].z, h.y*uHow[i].x-h.x*uHow[i].y);
+  float soft=3.0+0.26*dz+0.3*max(0.0,-14.0-p.y);
+  float near=exp(-dz/13.0), tip=smoothstep(26.0,58.0,p.y+22.0*uHow[i].w);
+  float arm=smoothstep(-92.0,-6.0,p.y);
+  return (0.17+0.07*near+0.42*near*tip)*arm*(1.0-smoothstep(-soft,soft,palm(p,uHow[i].w)));
+}
 void main(){
   ivec2 q=ivec2(gl_FragCoord.xy);
   vec4 P=texelFetch(uPos,q,0);
@@ -113,16 +132,12 @@ void main(){
   if(nl<=0.0){ o=vec4(0,0,0,open*uCol.g); return; }
   vec3 c=(uLight*vec4(P.xyz+N*uTexel*1.4+uL*uTexel*0.8,1.0)).xyz*0.5+0.5;
   float vis=(c.x<0.0||c.x>1.0||c.y<0.0||c.y>1.0) ? 1.0 : texture(uShadow,c);
-  for(int i=0;i<2;i++) if(uHand[i].w>0.5 && P.z<uHand[i].z){
-    vec2 h=(P.xyz+uL*((uHand[i].z-P.z)/max(uL.z,0.05))).xy-uHand[i].xy;
-    // (each lamp is one point of a large one: the higher the hand, the more its edge is spread between them)
-    float soft=1.0+0.07*(uHand[i].z-P.z);
-    vis*=smoothstep(-soft,soft,palm(vec2((h.x*uHow[i].x+h.y*uHow[i].y)*uHow[i].z, h.y*uHow[i].x-h.x*uHow[i].y),uHow[i].w));
-  }
+  vis=mix(vis,1.0,max(P.w-1.0,0.0)); // (the picture of the card that stays has the shadows of its folds in it)
+  for(int i=0;i<2;i++) if(uHand[i].w>0.0 && P.z<uHand[i].z) vis*=1.0-uHand[i].w*shade(i,P.xyz);
   o=vec4(uCol*nl*vis,open*uCol.g);
 }`;
 const OUT_FS = `${HEAD}
-uniform sampler2D uAcc, uAlb, uPos; uniform int uSS;
+uniform sampler2D uAcc, uAlb, uPos; uniform int uSS; uniform float uDesk;
 out vec4 o;
 void main(){
   ivec2 q=ivec2(gl_FragCoord.xy)*uSS;
@@ -131,7 +146,7 @@ void main(){
     ivec2 t=q+ivec2(min(x,uSS-1),min(y,uSS-1));
     vec4 a=texelFetch(uAcc,t,0);
     vec3 k=a.rgb/max(a.a,1e-4);
-    if(texelFetch(uPos,t,0).w<0.5) sum+=vec4(0,0,0,1.0-pow(clamp(k.g,0.0,1.0),1.0/2.2));
+    if(texelFetch(uPos,t,0).w<0.5) sum+=vec4(0,0,0,uDesk*(1.0-pow(clamp(k.g,0.0,1.0),1.0/2.2)));
     else {
       // the picture is the card as it is lit lying flat: here it only gets more or less of that light (and a little from facet to facet)
       vec3 c=texelFetch(uAlb,t,0).rgb*pow(k*0.94+0.06,vec3(1.0/2.2));
@@ -166,6 +181,7 @@ export class Stage {
   private readonly vbo: WebGLBuffer;
   private readonly card: WebGLTexture;
   private readonly later: WebGLTexture;
+  private readonly after: WebGLTexture;
   private readonly gone: WebGLTexture;
   private readonly lines: WebGLTexture;
   private bits: { tex: WebGLTexture; half: number }[] = [];
@@ -181,11 +197,13 @@ export class Stage {
   samples = 26;
   /** One sample a pixel instead of four: when fewer lamps were not enough. */
   private coarse = false;
+  private readonly eye: number;
 
   constructor(mat: Float32Array, private readonly tris: Uint32Array, private readonly size: { w: number; h: number }, private readonly look: { sun: V3; share: number; back: V3; core: V3 }) {
     const gl = this.canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, powerPreference: 'high-performance' });
     if (!gl || !gl.getExtension('EXT_color_buffer_float')) throw new Error('no WebGL2 for the crumple show');
     this.gl = gl;
+    this.eye = eyeOver(size.w, size.h);
     this.geo = this.program(MESH_VS, GEO_FS);
     this.depth = this.program(MESH_VS, NONE_FS);
     this.lamp = this.program(QUAD_VS, LAMP_FS);
@@ -200,6 +218,7 @@ export class Stage {
     });
     this.card = gl.createTexture()!;
     this.later = this.blank([0, 0, 0, 0]);
+    this.after = this.blank([0, 0, 0, 0]);
     this.lines = this.blank([128, 128, 255, 255]);
     this.gone = this.blank([0, 0, 0, 0]);
     this.setGone(1, 1, new Float32Array([1e9]));
@@ -275,6 +294,10 @@ export class Stage {
   /** The same card without what has come off (setGone says from when on it is seen where). */
   setLater(src: ImageBitmap): void {
     this.picture(this.later, src);
+  }
+  /** The card as it will lie there, creases and all (Pose.after). */
+  setAfter(src: ImageBitmap): void {
+    this.picture(this.after, src);
   }
   /** Per cell of the card, first row at the top: the moment (Pose.now) from which the later picture is seen there. */
   setGone(w: number, h: number, at: Float32Array<ArrayBuffer>): void {
@@ -404,9 +427,16 @@ export class Stage {
     return out;
   }
 
+  private last: [Pose, StageView] | null = null;
+  /** The card itself lies there again under the last picture: only one of them throws a shadow. */
+  land(): void {
+    if (this.last) this.draw({ ...this.last[0], landed: true }, this.last[1]);
+  }
+
   draw(p: Pose, v: StageView): void {
     const gl = this.gl;
     if (gl.isContextLost()) return;
+    this.last = [p, v];
     const W = Math.max(1, Math.round(v.width * v.dpr)), H = Math.max(1, Math.round(v.height * v.dpr));
     if (this.canvas.width !== W || this.canvas.height !== H) (this.canvas.width = W), (this.canvas.height = H);
     const ss = W * H < 2.6e6 && !this.coarse ? 2 : 1;
@@ -449,17 +479,17 @@ export class Stage {
     // where anything can be: the sheet and its shadow
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, cx = 0, cy = 0, top = 0;
     for (let i = 0; i < p.pos.length; i += 3) {
-      const k = 1 / (1 - p.pos[i + 2] / EYE_MM);
+      const k = 1 / (1 - p.pos[i + 2] / this.eye);
       x0 = Math.min(x0, p.pos[i] * k); x1 = Math.max(x1, p.pos[i] * k); y0 = Math.min(y0, p.pos[i + 1] * k); y1 = Math.max(y1, p.pos[i + 1] * k);
       cx += p.pos[i]; cy += p.pos[i + 1]; top = Math.max(top, p.pos[i + 2]);
     }
     const focus: V3 = [cx / (p.pos.length / 3), cy / (p.pos.length / 3), Math.min(60, top / 2)];
-    const hands = (p.hands ?? []).filter((q) => q.on > 0.5 && q.z > 0);
+    const hands = (p.hands ?? []).filter((q) => q.on > 0.01 && q.z > 0);
     for (const q of bits) {
-      const k = 1 / (1 - q.at[2] / EYE_MM), r = this.bits[q.i].half + q.at[2] * 2.2;
+      const k = 1 / (1 - q.at[2] / this.eye), r = this.bits[q.i].half + q.at[2] * 2.2;
       x0 = Math.min(x0, q.at[0] * k - r); x1 = Math.max(x1, q.at[0] * k + r); y0 = Math.min(y0, q.at[1] * k - r); y1 = Math.max(y1, q.at[1] * k + r);
     }
-    const more = hands.length ? 900 : 25 + top * 2.2;
+    const more = hands.length ? 420 : 25 + top * 2.2;
     const px = (mm: number, axis: 0 | 1) => ((at[axis] + mm * at[axis + 2]) * 0.5 + 0.5) * (axis ? h : w);
     const bx = Math.max(0, Math.floor(px(x0 - more, 0))), by = Math.max(0, Math.floor(px(y0 - more, 1)));
     const bw = Math.max(1, Math.min(w, Math.ceil(px(x1 + more, 0))) - bx), bh = Math.max(1, Math.min(h, Math.ceil(px(y1 + more, 1))) - by);
@@ -479,10 +509,12 @@ export class Stage {
     gl.uniform1f(U(this.geo, 'uNow'), p.now ?? 0);
     gl.uniform1f(U(this.geo, 'uFold'), this.fold);
     gl.uniform2f(U(this.geo, 'uSize'), this.size.w, this.size.h);
-    [this.card, this.later, this.gone, this.lines].forEach((t, i) => {
+    gl.uniform1f(U(this.geo, 'uEnd'), p.after ?? 0);
+    gl.uniform1f(U(this.geo, 'uEye'), this.eye);
+    [this.card, this.later, this.gone, this.lines, this.after].forEach((t, i) => {
       gl.activeTexture(gl.TEXTURE0 + i);
       gl.bindTexture(gl.TEXTURE_2D, t);
-      gl.uniform1i(U(this.geo, ['uCard', 'uLater', 'uGone', 'uLines'][i]), i);
+      gl.uniform1i(U(this.geo, ['uCard', 'uLater', 'uGone', 'uLines', 'uAfter'][i]), i);
     });
     things(this.geo);
 
@@ -501,6 +533,7 @@ export class Stage {
       gl.useProgram(this.depth);
       gl.uniformMatrix4fv(U(this.depth, 'uLight'), false, view);
       gl.uniform1f(U(this.depth, 'uFromLight'), 1);
+      gl.uniform1f(U(this.depth, 'uEye'), this.eye);
       things(this.depth);
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, buf.acc);
@@ -521,7 +554,7 @@ export class Stage {
       gl.uniform3f(U(this.lamp, 'uCol'), ...c);
       [0, 1].forEach((i) => {
         const q = hands[i];
-        gl.uniform4f(U(this.lamp, `uHand[${i}]`), q?.x ?? 0, q?.y ?? 0, q?.z ?? 0, q ? 1 : 0);
+        gl.uniform4f(U(this.lamp, `uHand[${i}]`), q?.x ?? 0, q?.y ?? 0, q?.z ?? 0, q?.on ?? 0);
         gl.uniform4f(U(this.lamp, `uHow[${i}]`), Math.cos(q?.turn ?? 0), Math.sin(q?.turn ?? 0), q && q === p.hands![0] ? -1 : 1, q?.curl ?? 0);
       });
       gl.uniform1f(U(this.lamp, 'uTexel'), (2 * REACH) / MAP);
@@ -544,6 +577,7 @@ export class Stage {
       gl.uniform1i(U(this.out, ['uAcc', 'uAlb', 'uPos'][i]), i);
     });
     gl.uniform1i(U(this.out, 'uSS'), ss);
+    gl.uniform1f(U(this.out, 'uDesk'), p.landed ? 0 : 1);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.disable(gl.SCISSOR_TEST);
   }
@@ -568,7 +602,7 @@ export function between(a: StoryFrame, b: StoryFrame, k: number): Pick<StoryFram
   for (let i = 0; i < pos.length; i++) pos[i] = a.pos[i] + (b.pos[i] - a.pos[i]) * k;
   const hand = (p: Hand, q: Hand): Hand => {
     const m = (x: keyof Hand) => p[x] + (q[x] - p[x]) * k;
-    return { x: m('x'), y: m('y'), z: m('z'), turn: m('turn'), curl: m('curl'), on: Math.max(p.on, q.on) };
+    return { x: m('x'), y: m('y'), z: m('z'), turn: m('turn'), curl: m('curl'), on: m('on') };
   };
   return { pos, hands: [hand(a.hands[0], b.hands[0]), hand(a.hands[1], b.hands[1])] };
 }

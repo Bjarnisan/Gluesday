@@ -21,10 +21,16 @@ export function looseIds(p: Project): ID[] {
   return p.layers.filter((l) => gi.visible(l) && !isOfTheCard(l) && (l.kind === 'image' || l.kind === 'shape' || (l.kind === 'text' && !l.written)) && (p.editMode === 'dry-fit' || resolveLook(p, l).glue.type === 'none')).map((l) => l.id);
 }
 
+/** The pointer rests on the menu item: the calculation starts, so that it is ahead of the film (show/run.ts getReady). */
+function nearCrumple(): void {
+  void import('./show/run').then((m) => m.getReady()).catch(() => {});
+}
+
 export async function crumpleCard(): Promise<void> {
   const p = st().project;
   const loose = looseIds(p);
   if (loose.length) {
+    nearCrumple();
     const one = loose.length === 1;
     let anyway = false;
     const ok = await confirmBox({
@@ -64,7 +70,7 @@ export function putLooseBack(): void {
 }
 
 export function crumpleItems(p: Pick<Project, 'crease'>): MenuItem[] {
-  const items: MenuItem[] = [{ id: 'crumple', label: p.crease ? 'Crumple the card again…' : 'Crumple the card…', icon: 'file', action: () => void crumpleCard(), hint: 'Squeeze it into a ball, throw it, regret it and smooth it out. The creases stay. Undo takes it all back.' }];
+  const items: MenuItem[] = [{ id: 'crumple', label: p.crease ? 'Crumple the card again…' : 'Crumple the card…', icon: 'file', action: () => void crumpleCard(), onNear: nearCrumple, hint: 'Squeeze it into a ball, throw it, regret it and smooth it out. The creases stay. Undo takes it all back.' }];
   if (p.crease) items.push({ id: 'crumple-smooth', label: 'Smooth it more', icon: 'brush', action: smoothMore, disabled: !canSmooth(p.crease), hint: 'The creases get weaker, but they never go away' });
   if (hasLoose(p)) items.push({ id: 'crumple-back', label: 'Put the loose pieces back', icon: 'undo', action: putLooseBack, hint: 'What came off goes back to its place, glued again' });
   return items;
