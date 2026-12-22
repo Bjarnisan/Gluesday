@@ -80,7 +80,8 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   // whether it tears on its way off: tearOdds takes the ladder value (God-like never)
   'fx/tear.ts': /skill:\s*look\.cut\.skill\s*,/,
   // the 3D sheet's thickness: thicknessFor takes the ladder value (render/thickness.ts, beyondPhysicsScale)
-  'three/scene3d/build.ts': /thicknessFor\(paper, look\.cut\.skill,/,
+  // the dull blade's lip and the drawn line round the template: the same calls as render/Renderer.ts above
+  'three/scene3d/build.ts': /thicknessFor\(paper, look\.cut\.skill,|bladeLip\('(punch|knife)', cut\.skill\)|skill:\s*look\.cut\.skill\s*,/,
   // the piece defaults only show, compare and store ladder values (the style's own skill for display; skip a no-op)
   'model/pieceDefaults.ts': /(\?\? s\.look\.cut\.skill;|d\.skill !== look\.cut\.skill)/,
 };
