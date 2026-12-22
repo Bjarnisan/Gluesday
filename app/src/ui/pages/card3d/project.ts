@@ -16,8 +16,8 @@ export interface Eye {
   viewH: number;
 }
 
-/** Where the eye is, and its axes: forwards, right, up; `half`: tangent of half the upright field of view. */
-export function eyeFrame(e: Eye): { pos: V3; f: V3; r: V3; u: V3; half: number } {
+/** Where the eye is, and its axes: forwards, right, up; `half`: tangent of half the upright field of view; `mid`: where on screen it looks at. */
+export function eyeFrame(e: Eye): { pos: V3; f: V3; r: V3; u: V3; half: number; mid: [number, number] } {
   const yaw = (e.orbit.yawDeg * Math.PI) / 180, tilt = (e.orbit.tiltDeg * Math.PI) / 180;
   const aspect = e.viewW / e.viewH;
   const half = Math.tan((ORBIT_FOV * Math.PI) / 360);
@@ -31,23 +31,24 @@ export function eyeFrame(e: Eye): { pos: V3; f: V3; r: V3; u: V3; half: number }
   const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const f = unit([e.target[0] - pos[0], e.target[1] - pos[1], e.target[2] - pos[2]]);
   const r = unit(cross(f, up));
-  return { pos, f, r, u: cross(r, f), half };
+  const [panX, panY] = e.orbit.pan ?? [0, 0];
+  return { pos, f, r, u: cross(r, f), half, mid: [e.viewW * (0.5 + panX), e.viewH * (0.5 + panY)] };
 }
 
 export function eyeProjector(e: Eye): (p: V3) => [number, number] {
-  const { pos, f, r, u, half } = eyeFrame(e);
+  const { pos, f, r, u, half, mid } = eyeFrame(e);
   return (p) => {
     const d: V3 = [p[0] - pos[0], p[1] - pos[1], p[2] - pos[2]];
     const dot = (a: V3) => a[0] * d[0] + a[1] * d[1] + a[2] * d[2];
     const z = dot(f) || 1e-6;
-    return [e.viewW / 2 + ((dot(r) / z) * e.viewH) / (2 * half), e.viewH / 2 - ((dot(u) / z) * e.viewH) / (2 * half)];
+    return [mid[0] + ((dot(r) / z) * e.viewH) / (2 * half), mid[1] - ((dot(u) / z) * e.viewH) / (2 * half)];
   };
 }
 
 /** The way back: the point of the table (z = 0) that is seen at a place on screen, and where it is seen from. Null: no table there. */
 export function tableUnder(e: Eye, x: number, y: number): { at: V3; from: V3 } | null {
-  const { pos, f, r, u, half } = eyeFrame(e);
-  const a = ((x - e.viewW / 2) * 2 * half) / e.viewH, b = ((e.viewH / 2 - y) * 2 * half) / e.viewH;
+  const { pos, f, r, u, half, mid } = eyeFrame(e);
+  const a = ((x - mid[0]) * 2 * half) / e.viewH, b = ((mid[1] - y) * 2 * half) / e.viewH;
   const d = [0, 1, 2].map((i) => f[i] + a * r[i] + b * u[i]) as V3;
   if (d[2] > -1e-4) return null;
   const t = -pos[2] / d[2];

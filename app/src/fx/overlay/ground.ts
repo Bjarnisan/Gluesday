@@ -61,11 +61,11 @@ export function groundOf(eye: Eye, card: { w: number; h: number }, dpr: number, 
 
 /** Rows (factor of x, of y, constant, of the height) of card mm -> screen x * w, y * w, w. */
 function eyeRows(e: Eye): [number, number, number, number][] {
-  const { pos, f, r, u, half } = eyeFrame(e), s = e.viewH / (2 * half);
+  const { pos, f, r, u, half, mid } = eyeFrame(e), s = e.viewH / (2 * half);
   const row = (v: V3): number[] => [v[0], -v[1], -(v[0] * pos[0] + v[1] * pos[1] + v[2] * pos[2]), v[2]];
   const F = row(f), R = row(r), U = row(u), d = 1 / Math.max(1, Math.hypot(...pos));
   const mix = (a: number[], ka: number, b: number[], kb: number): [number, number, number, number] => [0, 1, 2, 3].map((i) => (a[i] * ka + b[i] * kb) * d) as [number, number, number, number];
-  return [mix(F, e.viewW / 2, R, s), mix(F, e.viewH / 2, U, -s), mix(F, 1, F, 0)];
+  return [mix(F, mid[0], R, s), mix(F, mid[1], U, -s), mix(F, 1, F, 0)];
 }
 
 export const cssOf = ({ toScreen: [a, b, c, d, e, f, g, h, i] }: Ground): string => `matrix3d(${[a, d, 0, g, b, e, 0, h, 0, 0, 1, 0, c, f, 0, i].map((v) => +v.toPrecision(10)).join(',')})`;

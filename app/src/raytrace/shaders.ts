@@ -21,7 +21,7 @@
  * all this, so cards without films cost what they did.
  */
 
-import { FADE_MM } from './table';
+import { FADE_MM } from '../three/render/workDesk';
 
 /** Bytes of the uniform block. */
 export const PARAMS_BYTES = 224;
@@ -57,7 +57,7 @@ struct Params {
 /** The tilted view: the quiet dark round the table (as in 3D paper), and how the table goes over into it. */
 const ROUND_IT = 'vec3f(0.0468, 0.0395, 0.0331)';
 const FADES = `if (b == 0u && P.tilted > 0.5 && p.z < 1.0) {
-        let f = smoothstep(${FADE_MM[0].toFixed(1)}, ${FADE_MM[1].toFixed(1)}, length(p.xy - P.eye.xy + P.camFwd.xy * (P.eye.z / P.camFwd.z)));
+        let f = smoothstep(${FADE_MM[0].toFixed(1)}, ${FADE_MM[1].toFixed(1)}, length(p.xy - P.eye.xy + P.camFwd.xy * (P.eye.z / P.camFwd.z))) * (1.0 - smoothstep(0.93, 0.999, -normalize(P.camFwd.xyz).z));
         L += thr * f * ${ROUND_IT} / P.exposure; thr *= 1.0 - f;
       }`;
 

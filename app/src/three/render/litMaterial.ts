@@ -138,6 +138,8 @@ bool gdThinHere = true;
 #else
 bool gdThinHere = gdGlowing.a > 0.0;
 #endif
+// (GD_SHARE: a picture with its light painted in: only how much of the light reaches it is wanted, gdSeen of gdTotal)
+vec3 gdSeen = vec3(0.0), gdTotal = vec3(0.0);
 vec3 gdAll = vec3(0.0), gdKeep = vec3(0.0); // light on a flat sheet in the open (on a turned page: on the topmost sheet here); what bounces into full shadow
 {
   vec2 gdo = gdW.xy - gdOcc.xy;
@@ -147,7 +149,7 @@ vec3 gdAll = vec3(0.0), gdKeep = vec3(0.0); // light on a flat sheet in the open
     vec4 lp = gdPos[i];
     vec3 d = lp.xyz - gdW * lp.w;
     vec3 L = normalize(d);
-    #ifdef GD_EVEN
+    #if defined(GD_EVEN) || defined(GD_SHARE)
     // (beside the card: the light of the middle of the card everywhere, as the desk is painted straight down)
     vec3 E = gdCol[i];
     #else
@@ -171,6 +173,9 @@ vec3 gdAll = vec3(0.0), gdKeep = vec3(0.0); // light on a flat sheet in the open
     if (sky) gdSky += lit / float(gdN - gdLamps);
     // (light off the neighbouring paper keeps crevices from going black)
     vec3 v = sky ? max(1.0 - (1.0 - lit) * (1.0 - gdBounce) * gdGone, 0.0) * gdRingLeft : vec3(lit);
+    gdSeen += v * E;
+    gdTotal += E;
+    #ifndef GD_SHARE
     IncidentLight dl;
     dl.direction = normalize((viewMatrix * vec4(L, 0.0)).xyz);
     dl.color = v * E * (PI / max(L.z, 0.05));
@@ -187,11 +192,13 @@ vec3 gdAll = vec3(0.0), gdKeep = vec3(0.0); // light on a flat sheet in the open
       clearcoatSpecularDirect = keepCoat;
       #endif
     }
+    #endif
   }
   irradiance += PI * gdAll * gdGlowing.rgb;
   // light from below: off the card and the table
   irradiance += PI * gdBounce * (0.5 - 0.5 * gdNw.z) * gdDim;
 }
+#ifndef GD_SHARE
 {
   vec3 Vw = (vec4(geometryViewDir, 0.0) * viewMatrix).xyz;
   float gdOpen = mix(0.35, 1.0, gdSky);
@@ -203,6 +210,7 @@ vec3 gdAll = vec3(0.0), gdKeep = vec3(0.0); // light on a flat sheet in the open
   clearcoatRadiance += gdCoat / (1.0 + 0.15 * smoothstep(0.05, 0.08, material.clearcoatRoughness) * gdCoat);
   #endif
 }
+#endif
 `;
 
 const seen = new WeakSet<THREE.Material>();

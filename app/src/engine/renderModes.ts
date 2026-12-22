@@ -46,6 +46,8 @@ export interface OrbitView {
   tiltDeg: number;
   /** Magnification; 1 = the card fits the window. */
   zoom: number;
+  /** Where the card's middle is, from the middle of the window, in shares of its width and height (on the way from and to straight down). */
+  pan?: readonly [number, number];
 }
 
 /** A tilted view to save as a picture. */

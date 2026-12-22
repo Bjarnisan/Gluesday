@@ -13,7 +13,7 @@ import { deskLightFor } from '../../render/deskPass';
 import { computeLight } from '../../render/light';
 import { candleLit } from '../../model/candle';
 import { useStore } from '../../state/store';
-import { useRenderMode } from '../../state/renderMode';
+import { seesTilted, useRenderMode } from '../../state/renderMode';
 import { prefersReducedMotion } from '../../ui/kit/useExit';
 import { onLanded, withoutFlying } from '../flying';
 import { deskScene } from '../scene';
@@ -89,7 +89,7 @@ export function DeskLayer() {
   const project = useStore((s) => s.project);
   const zoom = useStore((s) => s.ui.zoom), panX = useStore((s) => s.ui.panX), panY = useStore((s) => s.ui.panY);
   const renderOn = useStore((s) => s.ui.renderOn);
-  const tilted = useRenderMode((s) => !!s.orbit && s.status.canOrbit);
+  const tilted = useRenderMode(seesTilted);
   const dark = useStore((s) => candleLit(s.project) && s.ui.renderOn && !s.ui.behindView && !s.ui.byLamp) && !tilted; // (only the candle behind the card is lit; the tilted view is by day)
   const [tick, setTick] = useState(0);
   // one mark for everything that lies or walks on the desk: scraps, handmade sheets, the cat (desk.css)

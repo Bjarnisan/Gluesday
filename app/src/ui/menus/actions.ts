@@ -21,7 +21,8 @@ import * as view from '../viewport/viewActions';
 import { useToolPrefs } from '../panels/toolPrefs';
 import type { MenuItem } from './NotepadMenu';
 import { renderModeList, type RenderModeId } from '../../engine/renderModes';
-import { ORBIT_START, useRenderMode } from '../../state/renderMode';
+import { useRenderMode } from '../../state/renderMode';
+import { layCardFlat, tiltCard } from '../viewport/tiltMove';
 import { createShapeLayer } from '../../model/factory';
 import { resolveLook } from '../../model/look';
 import { DEFAULT_STICKER } from '../../model/sticker';
@@ -353,8 +354,8 @@ export function setRenderMode(id: RenderModeId): void {
 }
 
 export function toggleTilt(): void {
-  const s = useRenderMode.getState();
-  s.setOrbit(s.orbit ? null : { ...ORBIT_START });
+  if (useRenderMode.getState().orbit) layCardFlat();
+  else tiltCard();
 }
 
 /** The renderer choice of the View menu: one radio item per registered mode, then the tilted view of the 3D ones. */

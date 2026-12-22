@@ -30,6 +30,10 @@ import { SheetSet } from './sheets';
 import { DecalPainter } from './decals';
 import { FlatPainter } from './flat';
 import { Table } from './table';
+import { fadeAt, ROUND_IT, WorkDesk } from './workDesk';
+import { deskLightFor, surfaceForView } from '../../render/deskPass';
+import { liesOnMat } from '../../render/deskSheet';
+import { computeLight } from '../../render/light';
 import { DeskThings } from './desk';
 import type { DeskTop } from '../../desk/top';
 
@@ -121,6 +125,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   private ring = new EdgeRing(this.lights.u);
   private ringLight: RingLight = { k: 0, dir: [0, 0, 1], soft: 0 };
   private table = new Table(this.lights.u);
+  /** The mat of the straight-down view, for the tilted one. */
+  private work = new WorkDesk(this.kit, this.lights.u);
   /** Beside the card, in the tilted view only. */
   private desk = new DeskThings(this.lights.u);
   private decals: DecalPainter;
@@ -166,6 +172,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.world.matrixWorldAutoUpdate = false;
     this.world.add(this.sheets.group);
     this.world.add(this.table.mesh);
+    this.world.add(this.work.group);
     this.world.add(this.desk.group);
     this.decals = new DecalPainter(this.kit, this.glue);
     this.flats = new FlatPainter(this.kit, (input, reg) => this.standardScene(input, reg), (f) => this.disposeFrame(f), () => !!this.pieceWait());
@@ -202,6 +209,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const scene = this.sceneFor(input, light, cam, reg.w / ((reg.cx1 - reg.cx0) * (25.4 / project.canvas.dpi)));
     // (only a hole burnt through: the cutting mat lies there, as in the flat view)
     this.setTable(scene, project, onTable ? (layoutOf(project).surround === 'table' ? project.background.surface : 'cutting-mat') : null, 200);
+    this.work.show(null);
     this.sheets.showCardEdge(onTable);
     this.desk.show(null);
     const k = 25.4 / project.canvas.dpi;
@@ -308,10 +316,10 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     return scene;
   }
 
-  private setTable(s: Scene3D, project: RenderInput['project'], surface: string | null, reach: number): void {
+  private setTable(s: Scene3D, project: RenderInput['project'], surface: string | null, reach: number, fade = 0): void {
     if (!surface) return this.table.set(null);
     if (!this.noise3 || this.noise3.sourceTexture !== this.noise) this.noise3 = new THREE.ExternalTexture(this.noise);
-    this.table.set({ surface, noise: this.noise3, widthMm: s.widthMm, heightMm: s.heightMm, reach, turn: tablePlacement(project.id, s.widthMm, s.heightMm).turn });
+    this.table.set({ surface, noise: this.noise3, widthMm: s.widthMm, heightMm: s.heightMm, reach, fade, turn: tablePlacement(project.id, s.widthMm, s.heightMm).turn });
   }
 
   /** What shows where there is no paper. */
@@ -506,6 +514,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.pending = null;
     // (a card that is opening is another scene in every frame: one pass each, or it stutters)
     if (opts.interacting && this.pose) this.want.first = 1;
+    this.surface = view.workSurface;
     const tilt = this.drawTilted(input, view.orbit, w, h, w / h, 12, view.desk);
     if (opts.interacting) this.pending = null;
     const { frame, capture } = this.photograph(input, tilt);
@@ -516,6 +525,9 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const whole: [number, number, number, number] = [0, 0, w, h];
     this.present({ texture: frame.out.textures[0], width: w, height: h, rect: whole, frameRect: whole, presentAs: 'print' }, { ...view, zoom: 1 / view.dpr, panX: 0, panY: 0, orbit: undefined }, shown);
   }
+
+  /** The mat of the view that was drawn last: a picture of the tilted view has the same. */
+  private surface: ViewState['workSurface'];
 
   /** The tilted view as a picture: from the same place, its frame drawn round what of the card shows in the window. */
   orbitToPixels(input: RenderInput, shot: OrbitShot, w: number, h: number, quality: ExportQuality = 'final'): PixelImage {
@@ -551,9 +563,12 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const cardThick = project.background.paper.thicknessMm ?? getPaperType(project.background.paper.type).thicknessMm;
     const { light, cam } = this.sceneLight(input, cardThick);
     const scene = this.sceneFor(input, light, cam, pxPerMm);
-    // (without a table of its own the card lies on the work mat, as in the straight-down view)
-    this.setTable(scene, project, layoutOf(project).surround === 'table' ? project.background.surface : 'cutting-mat', 900);
     this.sheets.showCardEdge(true);
+    const mat = liesOnMat(project) ? surfaceForView(this.surface, project.canvas) : null;
+    this.setTable(scene, project, mat ? null : project.background.surface, 900, fadeAt(orbit.tiltDeg));
+    // (a card that is not one of ours, the pop-up, stands in the middle of it)
+    const [mx, my] = this.pose?.desk ?? (this.pose && mat ? [scene.camera.target[0] - mat.mat.cx, scene.camera.target[1] + mat.mat.cy] : [0, 0]);
+    this.work.show(mat && { spec: mat, light: deskLightFor(computeLight(project)), at: [mx, my], tiltDeg: orbit.tiltDeg, size: [w, h] });
     this.desk.show(desk ?? null, this.pose?.desk, this.ringLight.dir, this.pose && scene.sheets.filter((s) => s.kind === 'card').map((s) => s.mesh));
     const { yawDeg, tiltDeg, zoom } = orbit;
     const c = this.eye;
@@ -565,6 +580,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const fit = (0.56 * diag) / up / Math.min(1, window);
     const dist = fit / zoom;
     const target = new THREE.Vector3(...scene.camera.target);
+    const [panX, panY] = orbit.pan ?? [0, 0];
     // tilt 0 = straight down with the card's top up; yaw turns round the card's normal
     c.position.set(target.x + dist * Math.sin(tilt) * Math.sin(yaw), target.y - dist * Math.sin(tilt) * Math.cos(yaw), target.z + dist * Math.cos(tilt));
     c.up.set(-Math.sin(yaw), Math.cos(yaw), 0);
@@ -575,12 +591,12 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     c.updateMatrixWorld();
     if (Math.abs(window - c.aspect) > 1e-6) c.fov = (360 / Math.PI) * Math.atan(frameHalf(cardHalf(c, scene), up, window, c.aspect));
     const aim = (jx: number, jy: number) => {
-      c.setViewOffset(w, h, jx, jy, w, h);
+      c.setViewOffset(w, h, jx - panX * w, jy - panY * h, w, h);
       return c;
     };
     const m = 20;
     const lit: Bounds2 = { x0: -m, x1: scene.widthMm + m, y0: -scene.heightMm - m, y1: m };
-    const sum = this.accumulate(scene, `orbit|${yawDeg.toFixed(2)}|${tiltDeg.toFixed(2)}|${zoom.toFixed(3)}|${c.fov.toFixed(3)}|${desk?.version ?? ''}`, w, h, aim, lit);
+    const sum = this.accumulate(scene, `orbit|${yawDeg.toFixed(2)}|${tiltDeg.toFixed(2)}|${zoom.toFixed(3)}|${panX.toFixed(4)}|${panY.toFixed(4)}|${c.fov.toFixed(3)}|${desk?.version ?? ''}`, w, h, aim, lit);
     return { sum, light, cardThick };
   }
 
@@ -600,7 +616,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     }
     const f = this.tilted;
     f.acc.bindDrawBuffers([true, true]);
-    this.resolve(sum, [0.045, 0.04, 0.035], cardThick, true, true);
+    this.resolve(sum, [...ROUND_IT], cardThick, true, true);
     f.acc.bindDrawBuffers([true, false]);
     const c = tiltedCapture(renderedCapture(project));
     // (target px per canvas px, as if the card filled the window: what sizes grain and lens softness)
@@ -624,7 +640,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
 
   // ------------------------------------------------------------------ memory
   private bytes3(): number {
-    let n = this.lights.bytes + this.ring.bytes + this.sheets.bytes + this.decals.bytes + this.flats.bytes;
+    let n = this.lights.bytes + this.ring.bytes + this.sheets.bytes + this.decals.bytes + this.flats.bytes + this.work.bytes;
     for (const s of this.sums) n += s.w * s.h * (16 + 8 + 4);
     if (this.one) n += this.one.width * this.one.height * 12;
     return n;
@@ -638,6 +654,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.decals.dispose();
     this.flats.dispose();
     this.table.dispose();
+    this.work.dispose();
     this.desk.dispose();
     this.lights.dispose();
     this.freeTilted();
