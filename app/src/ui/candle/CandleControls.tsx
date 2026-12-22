@@ -1,31 +1,32 @@
-/** The candle's switch (Render tab, Lights), a window's tissue, "glued behind the card", and the note while looking behind it. */
+/** The candle's switch (top of the Render tab: nothing changes the picture more), a window's tissue, "glued behind the card", and the note while looking behind it. */
 import { TISSUES, TISSUE_YELLOW, candleOf, isBehind, type WindowLayer } from '../../model/candle';
 import type { Layer } from '../../model/types';
 import { useStore } from '../../state/store';
 import { Button, ColorSwatch, Slider, Toggle } from '../kit';
+import { LevelScope } from '../level/LevelScope';
 import { Setting } from '../level/Setting';
 import { Section } from '../panels/controls';
 import { cardIsDark, setBehind, setBehindView, setCandle, setCandleLight, setTissue } from './ops';
 import './candle.css';
 
-export function CandleSetting(props: { onStart(): void }) {
+export function CandleSetting() {
   const candle = useStore((s) => s.project.candle);
   const dark = useStore((s) => !!s.project.candle?.on && cardIsDark(s.project));
   const { on, light } = candleOf({ candle });
   return (
-    <>
+    <LevelScope id="scene-candle" title="Candle" level="simple">
+      <div className="cd-strip">
       <Setting level="simple">
         <Toggle label="Candle behind the card" checked={on} onChange={setCandle} hint="Turns the lamp off and lights a candle behind the card: thin paper glows, thick card stays dark, windows shine" />
         {dark && <p className="pp-desc sc-note" data-testid="candle-dark">This card is too thick for the light. Cut a window in it: Freehand cut, then “Window”.</p>}
       </Setting>
       {on && (
         <Setting level="more" changed={light !== candleOf({}).light}>
-          <div onPointerDown={props.onStart}>
             <Slider label="Candle light" fx="roomLight" value={light} min={0} max={1} step={0.01} ends={['Dim', 'Bright']} format={(v) => `${Math.round(v * 100)}%`} hint="How brightly the candle burns" onChange={setCandleLight} />
-          </div>
         </Setting>
       )}
-    </>
+      </div>
+    </LevelScope>
   );
 }
 

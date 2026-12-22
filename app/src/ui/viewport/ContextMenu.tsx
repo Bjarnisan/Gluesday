@@ -282,7 +282,7 @@ export function pieceItems(project: Project, selection: readonly ID[], hit: ID |
       action: () => void (loose.length ? fixPieces(ids) : loosenPieces(ids)),
     });
   }
-  if (!groupPicked && !partial.length) items.push(...candlePieceItems(layers));
+  if (!groupPicked && !partial.length) items.push(...candlePieceItems(project, layers));
   items.push(
     {
       id: 'lock',

@@ -13,6 +13,7 @@ import { deskLightFor } from '../../render/deskPass';
 import { computeLight } from '../../render/light';
 import { candleLit } from '../../model/candle';
 import { useStore } from '../../state/store';
+import { useRenderMode } from '../../state/renderMode';
 import { prefersReducedMotion } from '../../ui/kit/useExit';
 import { onLanded, withoutFlying } from '../flying';
 import { deskScene } from '../scene';
@@ -87,7 +88,8 @@ export function DeskLayer() {
   const project = useStore((s) => s.project);
   const zoom = useStore((s) => s.ui.zoom), panX = useStore((s) => s.ui.panX), panY = useStore((s) => s.ui.panY);
   const renderOn = useStore((s) => s.ui.renderOn);
-  const dark = useStore((s) => candleLit(s.project) && s.ui.renderOn && !s.ui.behindView); // (only the candle behind the card is lit)
+  const tilted = useRenderMode((s) => !!s.orbit && s.status.canOrbit);
+  const dark = useStore((s) => candleLit(s.project) && s.ui.renderOn && !s.ui.behindView) && !tilted; // (only the candle behind the card is lit; the tilted view is by day)
   const [tick, setTick] = useState(0);
 
   // recording: on while the viewport is there

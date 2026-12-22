@@ -375,7 +375,7 @@ export function ShapeProps(props: { project: Project; layer: ShapeLayer }) {
       </div>
       </Setting>
       )}
-      <Setting level="more" changed={isWindow(layer)}>
+      <Setting level="all" changed={isWindow(layer)}>
         <Toggle label="Window in the card" checked={isWindow(layer)} onChange={(v) => setWindow(layer.id, v)} hint="Not a piece of paper but a hole in this shape, through the card and what lies under it" />
       </Setting>
       {/* sizes as they are on the card (natural size × the piece's scale). `all`: Position has the same Width and Height */}

@@ -108,6 +108,7 @@ function LassoFlyout() {
   const cycle = paperColorCycle(styleId, card);
   return (
     <LevelScope id="flyout:lasso" title="Freehand cut" level="simple" chip="none">
+      {/* (one choice: what is cut out, and of which colour) */}
       <Setting level="simple">
       <ChoiceChips<'paper' | 'window'>
         ariaLabel="What you cut"
@@ -122,8 +123,6 @@ function LassoFlyout() {
           setUi({ status: v === 'window' ? 'Window: draw a loop on the card, it becomes a hole in it.' : TOOL_HINTS.lasso });
         }}
       />
-      </Setting>
-      <Setting level="simple">
       {cut === 'window' ? (
         <>
           <div className="pp-sub">Tissue paper behind it</div>
@@ -136,8 +135,7 @@ function LassoFlyout() {
         </>
       )}
       </Setting>
-      {/* (also in the View menu) */}
-      <Setting level="all">
+      <Setting level="simple">
         <Toggle label="Hand cursors" checked={handCursors} onChange={(v) => set({ handCursors: v })} hint="Draw every pointer by hand: thick crayon at low skill, fine and precise at high skill" />
       </Setting>
       <p className="tb-hint">{cut === 'window' ? 'Draw a loop on the card — a hole is cut in it along your line.' : 'Draw a loop on the card — a piece of paper is cut along your line.'}</p>

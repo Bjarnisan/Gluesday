@@ -13,7 +13,7 @@ import { peelsOfEdit } from '../../state/peel';
 import { useStore } from '../../state/store';
 import { paperPbr } from '../../three/material/params';
 import { FLAME_REST_MS, LOOP_S, flameAt, flameMoves } from '../flame';
-import { setBehind, setCandle, setWindow } from '../../ui/candle/ops';
+import { candlePieceItems, setBehind, setCandle, setWindow } from '../../ui/candle/ops';
 
 const st = () => useStore.getState();
 const card = (...layers: Layer[]): Project => ({ ...createProject(), layers });
@@ -135,6 +135,22 @@ describe('what the user does', () => {
     st().undo();
     st().undo();
     expect(needsCandle(st().project)).toBe(false);
+  });
+  it('the piece menu offers it once the card has met the candle or a window, not before', () => {
+    const l = shape();
+    const labels = (p: Project) => candlePieceItems(p, [p.layers[0]]).map((i) => i.label);
+    expect(labels(card(l))).toEqual([]);
+    expect(labels({ ...card(l), candle: { v: 1, on: false, light: 0.5 } })).toEqual(['Glue behind the card', 'Cut it out as a window']);
+    expect(labels(card({ ...l, window: { v: 1, tissue: null } }))).toContain('Make it paper again');
+  });
+  it('says so when the card is too thick for a secret to show through', () => {
+    const l = shape();
+    const p = card(l);
+    for (const [type, says] of [['cardboard', 'This card is thick'], ['tissue', 'A candle or a window shows it']] as const) {
+      st().setProject({ ...p, background: { ...p.background, paper: { ...p.background.paper, type, thicknessMm: undefined } } } as Project, { resetHistory: true });
+      setBehind([l.id], true);
+      expect(st().ui.status).toContain(says);
+    }
   });
   it('what is added while looking behind the card is glued there; another card starts at its front', () => {
     st().setProject(card(), { resetHistory: true });

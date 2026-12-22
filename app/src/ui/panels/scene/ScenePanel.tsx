@@ -355,7 +355,6 @@ function LightsSection(props: { scene: SceneState; def: SceneState; changed: boo
       canReset={props.changed}
       resetHint="Use the style's lights again"
     >
-      <CandleSetting onStart={startInteractive} />
       {props.lamp && <LampNote info={props.lamp} shipped={props.shipped} scope="scene-lights" linkText="show my lights" />}
       {flashTakesSlot && <p className="pp-desc sc-note sc-flash-note">The flash uses one light slot: your dimmest extra light is off while it is on.</p>}
       <fieldset className="sc-fieldset" disabled={scanned}>
@@ -760,6 +759,7 @@ export function ScenePanel() {
       </div>
       <LevelRoot id="render" sectionOrder={['scene-presets', 'scene-mood', 'scene-camera', 'scene-lights', 'scene-paper', 'scene-room']}>
       {!renderOn && <RenderOffNote />}
+      <CandleSetting />
       {/* by how much each changes the picture: the mood and the camera first, then the lights, the paper and the room */}
       <PresetsSection scene={scene} def={def} shipped={caps.shipped} />
       <MoodSection scene={scene} changed={changed.mood} deviceDrawn={deviceWhiteBalanceDrawn(caps)} />

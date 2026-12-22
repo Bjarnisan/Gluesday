@@ -442,9 +442,10 @@ export class Engine {
     window.addEventListener('keydown', key, opts);
     window.addEventListener('blur', reset);
     const seen = () => this.noteInput(); // (the flame stops in a hidden tab)
-    document.addEventListener('visibilitychange', seen);
+    const doc = typeof document === 'undefined' ? null : document;
+    doc?.addEventListener?.('visibilitychange', seen);
     this.unlistenPointers = () => {
-      document.removeEventListener('visibilitychange', seen);
+      doc?.removeEventListener?.('visibilitychange', seen);
       window.removeEventListener('pointerdown', down, opts);
       window.removeEventListener('pointerup', up, opts);
       window.removeEventListener('pointercancel', up, opts);
@@ -760,9 +761,8 @@ export class Engine {
   // ---- the candle's flame ----------------------------------------------------------------------
   private noteInput(): void {
     this.lastInputAt = performance.now();
-    if (!this.flameRests) return;
-    this.flameRests = false;
-    this.requestRender();
+    // (it stays `resting` until a frame really starts the flame again: one that comes to nothing, while programs compile, must not end it)
+    if (this.flameRests) this.requestRender();
   }
 
   private stopFlame(): void {
@@ -781,13 +781,18 @@ export class Engine {
       this.flameRests = !this.interacting;
       return;
     }
-    this.flameTimer = setTimeout(() => {
+    const next = (): void => {
       this.flameTimer = 0;
-      if (this.raf || this.interacting || this.warming || !this.renderer) return; // (the next frame starts it again)
+      if (!this.renderer) return;
+      if (this.raf || this.interacting || this.warming) {
+        this.flameTimer = setTimeout(next, 1000 / FLAME_FPS); // (not now: another frame is on its way, or none can be drawn)
+        return;
+      }
       this.flameClock += 1 / FLAME_FPS;
       this.renderer.flame = flameAt(this.flameClock);
       this.frame(true);
-    }, 1000 / FLAME_FPS);
+    };
+    this.flameTimer = setTimeout(next, 1000 / FLAME_FPS);
   }
 
   /** `quiet`: only the flame moved. */
