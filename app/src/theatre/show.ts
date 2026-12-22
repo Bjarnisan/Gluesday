@@ -3,6 +3,7 @@ import { videoSink, type Video } from '../film/sink';
 import type { ShowChoice } from '../model/show';
 import type { Project } from '../model/types';
 import { mix } from '../sound/mix';
+import { loadBlades } from '../sound/scissors';
 import { Renderer } from './gl';
 import { readCard, stageParts, type Card } from './parts';
 import { writePlay, type Force } from './play';
@@ -85,7 +86,7 @@ export async function recordShow(project: Project, choice: ShowChoice | undefine
           await new Promise((r) => setTimeout(r, 0));
         }
       }
-      const audio = o.sound ? mix(soundEvents(s.play, s.skill), seconds) : undefined;
+      const audio = o.sound ? mix(soundEvents(s.play, s.skill), seconds, await loadBlades()) : undefined;
       stop();
       return { ...(await sink.finish(audio)), seconds };
     } finally {

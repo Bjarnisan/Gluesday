@@ -94,8 +94,10 @@ describe('the bodies of a final picture', { timeout: 90000 }, () => {
     for (const [W, H, stiffness] of [[127, 177.8, 0.7], [297, 210, 0.3], [40, 40, 0.7]]) for (let seed = 1; seed <= 20; seed++) {
       const z = restHeight(restOf(seed, W, H, stiffness), W, H), again = restHeight(restOf(seed, W, H, stiffness), W, H);
       let low = Infinity, high = 0, steep = 0, same = true;
-      for (let x = 0; x <= W; x += 1.5) for (let y = 0; y <= H; y += 1.5) {
-        const h = z(x, y);
+      // (to the very edges: that is where a sheet with its middle up stands)
+      const n = Math.ceil(W / 1.5), m = Math.ceil(H / 1.5);
+      for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) {
+        const x = (i / n) * W, y = (j / m) * H, h = z(x, y);
         same &&= again(x, y) === h;
         low = Math.min(low, h);
         high = Math.max(high, h);

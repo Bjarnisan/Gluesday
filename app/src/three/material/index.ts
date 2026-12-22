@@ -135,7 +135,8 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
   }
   if (p.crumpleSlope > 0) {
     defines.P_CRUMPLE = '';
-    uniforms.pCrumpleTex = { value: p.facets ? facetTexture() : t.crumple };
+    uniforms.pCrumpleTex = { value: p.facets ? facetTexture(p.metalness > 0) : t.crumple };
+    if (p.facets && p.metalness > 0) defines.P_FOIL = '';
     uniforms.pCrumple = { value: new Vector2(p.facets ? tiles.facets(p.crumpleMm) : tiles.crumple(p.crumpleMm), p.crumpleSlope) };
   }
   if (p.waveSlope > 0) {
