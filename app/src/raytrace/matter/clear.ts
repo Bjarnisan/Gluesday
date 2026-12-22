@@ -14,6 +14,9 @@ var<private> over: Over;
 var<private> skinN: vec3f;
 var<private> skinA: f32;
 var<private> skinHit: u32;
+/** For the first skin a pixel meets: chances spread evenly over its samples, so that mirror and bed get their true shares at once. */
+var<private> even: vec3f;
+fn evenRand(k: u32) -> f32 { if (over.on == 0u && even.x >= 0.0) { return even[k]; } return walkRand(); }
 fn fresnel(c: f32, eta: f32) -> f32 {   // eta: index of the side the ray is on over that of the other
   let s2 = eta * eta * (1.0 - c * c); if (s2 >= 1.0) { return 1.0; }
   let t = sqrt(1.0 - s2); let a = (eta * c - t) / (eta * c + t); let b = (c - eta * t) / (c + eta * t); return 0.5 * (a * a + b * b);
@@ -38,21 +41,50 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
   let ng = normalize(cross(tris[i].e1, tris[i].e2)); let nOut = normalize(A.n0 * w + A.n1 * h.u + A.n2 * h.v);
   let uv = vec2f(A.u0, A.v0) * w + vec2f(A.u1, A.v1) * h.u + vec2f(A.u2, A.v2) * h.v;
   // (for clear matter the row reads: kind, index, milk per mm, roughness; absorption per mm, share that touches; relief, spread, thickness)
-  let ior = M.depth; let eat = vec3f(M.relief, M.dye, M.gloss);
+  let ior = M.depth; var eat = vec3f(M.relief, M.dye, M.gloss);
   if (ng.z < 0.0) { return 0u; }   // the underside: light from the paper is dealt with from above
+  if (M.kind == 6.0) {
+    // loose glitter: the app's picture says where it lies and in what colour
+    let q = (uv - (*m).fibre.xy) / (*m).fibre.zw; var J = uvPerMm(i); J[0] /= (*m).fibre.zw; J[1] /= (*m).fibre.zw;
+    let mm = (*o + *d * h.t).xy; let k = chipAt(mm, M.sd, M.seed + 3.7, 4, 1.0, 0.33, ix, q, J); if (!k.on) { return 0u; }
+    let c = textureSampleLevel(atlas, samp, (*m).uv.xy + clamp(q + J * (k.mid - mm), vec2f(0.0), vec2f(1.0)) * (*m).uv.zw, (*m).layer, 0.0);
+    var bent = normalize(nOut - vec3f(k.lean, 0.0)); if (dot(bent, -*d) < 0.05) { bent = nOut; }
+    // (the picture is painted with its shade in it: a dark flake there is one that mirrors nothing, not one of dark metal)
+    var dye = c.rgb / max(c.a, 1e-3); let most = max(dye.x, max(dye.y, dye.z)); dye *= clamp(0.8 / max(most, 0.01), 1.0, 3.0);
+    *thr *= chipMirrors(dye, clamp(dot(bent, -*d), 0.0, 1.0), k.deep); skinN = bent; skinA = CHIP_ROUGH; return 2u;
+  }
+  let gel = M.kind == 7.0; let wet = gel && (*m).fibre.w > 0.5;
   var n = nOut; let alpha = M.mat; var deep = M.sd; var milk = 0.0; var own = (*m).color; var there = 1.0; var f0 = 0.04;
-  let film = M.kind > 2.5;
+  let film = M.kind > 2.5 && !gel; var k0A = 0.0;
   if (!film) {
-    deep = max(uv.x, 0.0); milk = 1.0 - exp(-M.free * deep);
-    there = (*m).relief.y * ramp(0.0, 0.22, uv.y) * ramp(0.0, 0.03, deep);
+    deep = max(uv.x, 0.0); there = (*m).relief.y * ramp(0.0, 0.22, uv.y) * ramp(0.0, 0.03, deep);
+    // (the mesh of glitter glue says how far the outline is and how close the flakes lie)
+    if (gel) { there = (*m).relief.y * ramp(0.0, 0.1, uv.x); deep = min(0.5 * uv.x, 0.4); eat -= 0.7 * log(max(own, vec3f(0.03))); }
+    milk = 1.0 - exp(-select(M.free, 6.0, wet) * deep);
   } else {
     let q = (uv - (*m).fibre.xy) / (*m).fibre.zw;
     if (any(q < vec2f(0.0)) || any(q > vec2f(1.0))) { return 0u; }
     let c = textureSampleLevel(atlas, samp, (*m).uv.xy + q * (*m).uv.zw, (*m).layer, 0.0);
-    let k = skinAt(*m, q, nOut); n = normalize(mix(nOut, k.n, M.seed)); if (n.z < 0.05) { n = nOut; }
-    milk = c.a; own = c.rgb / max(c.a, 1e-3); f0 = k.f0; there = select(0.0, 1.0, c.a > 0.004 || k.f0 > 0.002);
+    let k = skinAt(*m, q, nOut); // (wax is a few hundredths of a mm high, the app's map draws it taller to be seen; paint, the glossier of the two, stands higher)
+    n = normalize(mix(nOut, k.n, select(M.seed, mix(0.7, 0.26, ramp(0.25, 0.7, k.alpha)), M.kind > 4.5))); if (n.z < 0.05) { n = nOut; }
+    milk = c.a; own = c.rgb / max(c.a, 1e-3); f0 = k.f0; k0A = k.alpha; there = select(0.0, 1.0, c.a > 0.004 || k.f0 > 0.002);
   }
-  if (there <= 0.0 || walkRand() >= there) { return 0u; }
+  if (M.kind > 3.5 && film) {
+    // drawn on: the fibres of the paper decide how it takes (fine ones, whatever the sheet)
+    var F = Matter(); F.mat = 1.0; F.relief = 0.24; F.seed = M.seed; let f = matTap(F, (*o + *d * h.t).xy, 0.0); let high = clamp(f.h / (0.0122 * F.relief), -3.0, 3.0);
+    if (M.kind < 4.5) {
+      // felt tip: dye that soaked in. It takes its colour from the light on the way in and out, and has no skin
+      let T = pow(clamp(own * milk / max((*m).color, vec3f(0.02)) + 1.0 - milk, vec3f(0.004), vec3f(1.0)), vec3f(1.0 + 0.22 * clamp(f.tone, -2.0, 2.0)));
+      *thr *= sqrt(T); let gone = -log(T) / (3.2 * M.sd); let at = *o + *d * h.t;
+      if (over.on == 0u) { over = Over(2u, at, nOut, ng, M.sd, 1.0, gone, false, 0.0, vec3f(1.0)); }
+      else { over.eat = (over.eat * over.deep + gone * M.sd) / (over.deep + M.sd); over.deep += M.sd; }
+      return 0u;
+    }
+    // wax and paint: rubbed off on what stands up, thin over the gaps; where it lies thick it hides them
+    milk = clamp(milk * (1.0 + 0.42 * high * (1.3 - milk)), 0.0, 1.0); there = select(0.0, 1.0, milk > 0.004);
+    n = normalize(n - vec3f(f.slope * (1.0 - 0.6 * milk), 0.0)); if (dot(n, -*d) < 0.05) { n = nOut; }
+  }
+  if (there <= 0.0 || evenRand(0u) >= there) { return 0u; }
   if (M.pad1 > 0.0) {
     // (its own wrinkles, in the strip's direction)
     let g = (*m).extra.y; let cs = vec2f(cos(g), sin(g)); let at = (*o + *d * h.t).xy; let p = vec2f(dot(at, cs), dot(at, vec2f(-cs.y, cs.x)));
@@ -62,13 +94,32 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     let fold = 1.0 + 4.2 * (z - 0.021); milk = 1.0 - pow(max(1e-3, 1.0 - milk), max(0.6, fold)); own = pow(max(own, vec3f(1e-3)), vec3f(clamp(1.3 - 8.4 * z, 0.8, 1.3)));
   }
   own = min(own, vec3f(0.97));
-  let wo = -*d; let c = clamp(dot(wo, n), 0.02, 1.0);
+  if (film && M.free > 0.0) {
+    // stained thin paper: much of the light goes through the colour to what is below and back, so that shows, tinted, and white below
+    // gives the colour of the tape. (2.85: how often the thickness is passed there and back, see below and leaveClear)
+    eat -= log(mix(vec3f(1.0), max(own, vec3f(0.01)), milk)) / (2.85 * deep); milk *= 1.0 - M.free;
+  }
+  // (at the skyline a smooth normal may look away from the eye: turn it back until it just does not)
+  let wo = -*d; let side = dot(wo, n); if (side < 0.06) { n = normalize(n + wo * (0.08 - side)); }
+  // (and what it mirrors must not lie inside the body)
+  let r0 = reflect(*d, n); let low = dot(r0, ng); if (low < 0.02) { n = normalize(wo + normalize(r0 + ng * (0.03 - low))); }
+  let c = clamp(dot(wo, n), 0.02, 1.0);
   let F = select(fresnel(c, 1.0 / ior), schlick(vec3f(f0), c).x, film);
   let q = clamp(5.0 * F, 0.1, 0.85);
-  skinN = n; skinA = alpha;
-  if (walkRand() < q) { *thr *= F / q; return 2u; }
+  skinN = n; skinA = select(alpha, max(alpha, k0A), M.kind == 5.0);
+  if (evenRand(1u) < q) { *thr *= F / q; return 2u; }
   *thr *= (1.0 - F) / (1.0 - q);
-  if (walkRand() < milk) { *thr *= own; return 3u; }
+  if (gel) {
+    // chips strewn in it: one near the top is seen, through the bent light that goes in and out (so it seems to lean more than it does)
+    let mm = (*o + *d * h.t).xy - 0.12 * n.xy; let k = chipAt(mm, (*m).extra.x * 1.3, (*m).fibre.z + 1.3, 2, 0.25 + 0.4 * uv.y, 0.62, NONE, vec2f(0.0), mat2x2f(0.0, 0.0, 0.0, 0.0));
+    if (k.on && !(wet && walkRand() < 0.35)) {
+      var bent = normalize(n - vec3f(k.lean, 0.0)); if (dot(bent, wo) < 0.05) { bent = n; }
+      // (in glue the bare plastic of a chip mirrors nothing: they bend light alike. Its glint is coloured by the dye and by the gel over it)
+      *thr *= min(own, vec3f(0.92)) * pow(0.62, k.deep) * exp(-eat * (0.12 + 0.15 * k.deep)); skinN = bent; skinA = CHIP_ROUGH; return 2u;
+    }
+  }
+  // (milk is lit through and through: it shades softer than its skin bends)
+  if (evenRand(2u) < milk) { *thr *= own; if (!film) { skinN = normalize(mix(n, vec3f(0.0, 0.0, 1.0), 0.45)); } return 3u; }
   // in: bent towards the normal, and spread by what is in it
   let eta = 1.0 / ior; let ct = sqrt(1.0 - eta * eta * (1.0 - c * c));
   var t = eta * *d + (eta * c - ct) * n;
@@ -81,6 +132,10 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
   else { over.eat = (over.eat * over.deep + eat * deep) / max(over.deep + deep, 1e-4); over.deep += deep; over.own = mix(over.own, own, milk / max(milk + over.milk, 1e-4)); over.milk = 1.0 - (1.0 - over.milk) * (1.0 - milk); }
   return 1u;
 }
+`;
+
+/** In filmAt(): what a clear body takes from light that passes on its way to a lamp. No more than its skin mirrors and its milk stops. */
+export const CLEAR_DIMS = /* wgsl */ `  if (matter[tris[i].mat & MAT_IX].kind == 2.0) { return vec4f(0.0, 0.0, 0.0, (*m).relief.y * (1.0 - 0.94 * exp(-matter[tris[i].mat & MAT_IX].free * max(0.0, A.u0 * (1.0 - u - v) + A.u1 * u + A.u2 * v)))); }
 `;
 
 /** In the loop over the films a ray passes, first thing: `F` is the triangle, `h` the hit. */
