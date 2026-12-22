@@ -137,6 +137,8 @@ export class Engine {
   private warming = false;
   private warmPromise: Promise<void> | null = null;
   private warmToken = 0;
+  /** Releases whoever waits for the warm-up of a renderer that is being dropped (its programs never finish). */
+  private endWarmUp: (() => void) | null = null;
   private lastStatus: EngineStatus = { warming: false, building: 0 };
   /** Pointers currently down anywhere in the window (slider / handle drags: builder burst previews; see listenPointers). */
   private pointersDown = new Set<number>();
@@ -205,8 +207,7 @@ export class Engine {
     this.lastFrameZoom = null;
     this.lastFramePan = null;
     this.lastResult = null;
-    this.warmToken++;
-    this.warmPromise = null;
+    this.cancelWarmUp();
     this.warming = false;
     this.renderer?.dispose();
     this.renderer = null;
@@ -383,17 +384,17 @@ export class Engine {
     this.unlistenPointers = null;
     this.pointersDown.clear();
     this.builder.setGesture(null);
-    this.warmToken++;
+    this.cancelWarmUp();
     if (this.warming) {
       this.warming = false;
       this.emitStatus();
     }
-    this.warmPromise = null;
     if (this.gl && this.fence) this.gl.deleteSync(this.fence);
     this.fence = null;
     this.lastFrameZoom = null;
     this.renderer?.dispose();
     this.renderer = null;
+    this.kit?.dispose();
     this.modeToken++;
     // (the same mode starts again on the next attach)
     if (!this.pendingMode && this.mode !== DEFAULT_RENDER_MODE) this.pendingMode = this.mode;
@@ -445,6 +446,12 @@ export class Engine {
         res();
       }, WARM_TIMEOUT_MS);
     });
+    const cancelled = new Promise<void>((res) => {
+      this.endWarmUp = () => {
+        if (timer) clearTimeout(timer);
+        res();
+      };
+    });
     let warm: Promise<void>;
     try {
       warm = Promise.resolve(r.warmUp());
@@ -452,7 +459,7 @@ export class Engine {
       warm = Promise.reject(e);
     }
     const settled = warm.catch((e) => console.warn('renderer warm-up failed', e));
-    this.warmPromise = Promise.race([settled, timeout]).then(() => {
+    this.warmPromise = Promise.race([settled, timeout, cancelled]).then(() => {
       if (timer) clearTimeout(timer);
       if (token !== this.warmToken) return;
       this.warming = false;
@@ -464,6 +471,14 @@ export class Engine {
     void settled.then(() => {
       if (timedOut && token === this.warmToken) this.requestRender();
     });
+  }
+
+  /** The renderer that warms up is going away: no timer, no late frame, and nobody keeps waiting for it. */
+  private cancelWarmUp(): void {
+    this.warmToken++;
+    this.endWarmUp?.();
+    this.endWarmUp = null;
+    this.warmPromise = null;
   }
 
   // ---- view / project --------------------------------------------------------------------------
@@ -829,10 +844,14 @@ export class Engine {
    * and saved-file thumbnails: a toggle never changes exported pixels).
    */
   async exportPng(scale = 1, quality: ExportQuality = 'final'): Promise<Blob> {
-    await this.modeSettled();
-    if (!this.renderer || !this.project) throw new Error('engine not attached');
-    await this.whenWarm();
-    await this.whenIdle();
+    // (again while the renderer changes under us: the file must come from the one the user sees now, with its programs ready)
+    for (let tries = 0; tries < 20; tries++) {
+      await this.modeSettled();
+      if (!this.renderer || !this.project) throw new Error('engine not attached');
+      await this.whenWarm();
+      await this.whenIdle();
+      if (!this.pendingMode && !this.warming) break;
+    }
     if (!this.renderer || !this.project) throw new Error('engine not attached');
     const want = exportSize(this.project, scale);
     const input = this.renderInput(this.project);

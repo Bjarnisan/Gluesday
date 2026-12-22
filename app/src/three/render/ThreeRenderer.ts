@@ -12,6 +12,7 @@ import type { LightInfo, RenderInput } from '../../render/contracts';
 import { mat3Mul, mat3Translate } from '../../render/glkit';
 import { getPaperType } from '../../model/papers';
 import { layoutOf, renderedCapture } from '../../render/capture/caps';
+import type { RasterSpec } from '../../model/captureLayout';
 import { finishGains } from '../../render/capture/uniforms';
 import { LOG2_MAX, LOG2_MIN, LUT_SIZE, buildToneLut, type ToneLut } from '../../render/capture/toneLut';
 import { Renderer, type Frame, type Region, type RenderResult, type SceneInfo, type ViewState } from '../../render/Renderer';
@@ -21,8 +22,8 @@ import { SheetSet } from './sheets';
 import { DecalPainter } from './decals';
 import { Table } from './table';
 
-/** Passes of a settled viewport picture, of a kept export and of a small preview. */
-export const PASSES = { view: 64, final: 96, preview: 12 } as const;
+/** Passes of a settled viewport picture, of a kept export, of a small preview and of a viewport native-raster picture. */
+export const PASSES = { view: 64, final: 96, preview: 12, native: 24 } as const;
 /** Passes before the first picture of a changed scene, and per refining frame. */
 const FIRST = 4;
 const STEP = 4;
@@ -76,8 +77,39 @@ interface Sum {
   used: number;
 }
 
+type GlObject = 'Texture' | 'Framebuffer' | 'Buffer' | 'VertexArray' | 'Renderbuffer';
+
+/**
+ * three.js on the app's context, and the undo of what its constructor makes: WebGLRenderer.dispose() leaves the empty textures of
+ * its state tracker and three scratch framebuffers behind (r188), which on a shared context would pile up with every switch.
+ */
+export function threeOn(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext): { three: THREE.WebGLRenderer; free: () => void } {
+  const undo: (() => void)[] = [];
+  const spied: (() => void)[] = [];
+  const own = gl as unknown as Record<string, unknown>;
+  for (const kind of ['Texture', 'Framebuffer', 'Buffer', 'VertexArray', 'Renderbuffer'] as GlObject[]) {
+    const name = `create${kind}`;
+    const real = own[name] as (() => object | null) | undefined;
+    if (!real) continue;
+    const had = Object.prototype.hasOwnProperty.call(own, name);
+    own[name] = () => {
+      const o = real.call(gl);
+      if (o) undo.push(() => (own[`delete${kind}`] as (x: object) => void).call(gl, o));
+      return o;
+    };
+    spied.push(() => (had ? (own[name] = real) : delete own[name]));
+  }
+  try {
+    const three = new THREE.WebGLRenderer({ canvas, context: gl, antialias: false, alpha: false, preserveDrawingBuffer: true });
+    return { three, free: () => undo.splice(0).forEach((f) => f()) };
+  } finally {
+    spied.forEach((f) => f());
+  }
+}
+
 export class ThreeRenderer extends Renderer implements EngineRenderer {
   private three: THREE.WebGLRenderer;
+  private freeThree: () => void;
   private builder = new SceneBuilder();
   private lights = new SampledLights();
   private sheets = new SheetSet(this.lights.u);
@@ -106,7 +138,9 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
 
   constructor(private host: RenderModeHost) {
     super(host.kit, createGluePass(host.kit));
-    this.three = new THREE.WebGLRenderer({ canvas: host.canvas, context: host.gl, antialias: false, alpha: false, preserveDrawingBuffer: true });
+    const made = threeOn(host.canvas, host.gl);
+    this.three = made.three;
+    this.freeThree = made.free;
     this.three.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.three.toneMapping = THREE.NoToneMapping;
     this.three.autoClear = false;
@@ -158,7 +192,11 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       c.updateMatrixWorld();
       return c;
     };
-    const sum = this.accumulate(scene, [reg.cx0, reg.cy0, reg.cx1, reg.cy1].map((v) => v.toFixed(3)).join(), reg.w, reg.h, aim, shadowBounds(b, scene));
+    // An export fits the shadow maps to the whole frame, not to the tile: every tile then reads the same maps (no seam where a shadow
+    // crosses a tile edge), and the file does not depend on the tile size. The viewport fits them to what it shows (sharper zoomed in).
+    const [fx0, fy0, fx1, fy1] = layoutOf(project).frameRect;
+    const seen: Bounds2 = this.want.spread ? b : { x0: fx0 * k, x1: fx1 * k, y0: -fy1 * k, y1: -fy0 * k };
+    const sum = this.accumulate(scene, [reg.cx0, reg.cy0, reg.cx1, reg.cy1].map((v) => v.toFixed(3)).join(), reg.w, reg.h, aim, shadowBounds(seen, scene));
     const around = this.surround(input, scene.topMm, cardThick);
     f.acc.bind();
     f.acc.bindDrawBuffers([true, true]);
@@ -289,8 +327,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   }
 
   private newSum(w: number, h: number): Sum {
-    // (two views at most: the whole card and the zoomed region; an older one makes room)
-    while (this.sums.length >= 2) {
+    // (two views at most: the whole card and the zoomed region; an older one makes room. An export needs one at a time)
+    while (this.sums.length >= (this.want.spread ? 2 : 1)) {
       this.sums.sort((a, b) => a.used - b.used);
       const o = this.sums.shift()!;
       o.mean.dispose();
@@ -331,6 +369,20 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       .f('u_flip', flip ? 1 : 0)
       .f('u_gain', gain[0], gain[1], gain[2]);
     this.kit.drawQuad();
+  }
+
+  /**
+   * The few-pixel pictures of the native camera looks (old digicam, retro computer) are drawn once and kept by the capture stage,
+   * which would keep the first, grainy passes: they are finished at once. (Small pictures; an export asks for all passes anyway.)
+   */
+  protected override nativeScene(input: RenderInput, raster: RasterSpec, ss: number): SceneInfo {
+    const keep = this.want;
+    if (keep.spread) this.want = { passes: PASSES.native, spread: false };
+    try {
+      return super.nativeScene(input, raster, ss);
+    } finally {
+      this.want = keep;
+    }
   }
 
   // ------------------------------------------------------------------ frames: refine while nothing moves
@@ -378,12 +430,18 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     } finally {
       this.want = keep;
       this.pending = pending;
-      // (export tiles are big: free their sums at once)
-      for (const s of this.sums.splice(0)) {
-        s.mean.dispose();
-        s.z.dispose();
-      }
+      // (export tiles are big: free their targets at once)
+      this.freeTargets();
     }
+  }
+
+  private freeTargets(): void {
+    for (const s of this.sums.splice(0)) {
+      s.mean.dispose();
+      s.z.dispose();
+    }
+    this.one?.dispose();
+    this.one = null;
   }
 
   // ------------------------------------------------------------------ tilted view
@@ -448,16 +506,13 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.table.dispose();
     this.lights.dispose();
     if (this.lut) this.kit.gl.deleteTexture(this.lut.tex);
-    for (const s of this.sums.splice(0)) {
-      s.mean.dispose();
-      s.z.dispose();
-    }
-    this.one?.dispose();
+    this.freeTargets();
     this.heightMat.dispose();
     this.blend.mat.dispose();
     this.blend.quad.geometry.dispose();
     this.three.dispose();
     this.three.resetState();
+    this.freeThree();
     super.dispose();
   }
 }
