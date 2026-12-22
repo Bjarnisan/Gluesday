@@ -3,7 +3,6 @@
  * lines and digits at the same places. What is added is the stuff itself: dull plastic that came out of a mould with a fine, even grain,
  * and ink that lies on the tops of the grain and is thin in its pits. In a photo from a chair a grain is two or three pixels wide.
  */
-import { noiseH } from '../../render/shaders/noiseH';
 import { deskConstants, MAT_INK, MAT_PRINT_FUNCS } from '../../render/shaders/desk';
 import type { WorkMat } from '../../render/workSurface';
 
@@ -13,7 +12,6 @@ uniform vec4 u_matPar;      // corner radius, thickness, fine line, bold line
 uniform vec2 u_matOrigin;   // where the print begins: its lower left corner
 uniform vec4 u_matCol;      // colour, seed
 uniform vec3 u_inkCol;
-${noiseH(['sdDigit'], { hash: false })}
 ${deskConstants()}
 ${MAT_PRINT_FUNCS}
 /** Noise that never repeats, -0.5..0.5, and its slope. */
