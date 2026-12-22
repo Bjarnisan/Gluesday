@@ -314,7 +314,13 @@ with the processor almost fully taken by other programs; they have not been repe
   grain where the saw ran along the pith rays, boards of different trees, a satin varnish that fills the vessels only partly. A vessel has
   its real size, 0.05 to 0.2 mm across, one or two pixels of a photo. So the table is painted in tiles (`tiles`), each 1.6 times as fine as the
   picture shows it there, coarse where no camera looks; before, one square was half as fine as the picture in front and the grain looked brushed on.
-  The varnish is dull enough (roughness about 0.43) that the window's light on the far side of the table leaves the wood to be seen.
+  The varnish is dull enough (roughness about 0.43) that the window's light on the far side of the table leaves the wood to be seen. `LIVED_IN` (off, nobody can choose it yet) gives the
+  same table some years of use: scratches, the ring of a cup, two dents, rubbed joints; and the mat a few old cuts along its lines.
+- **Cutting mat** (`mat.ts`, `matLook.ts`). *Cutting mat* is the mat of the straight-down view: `workSurface.ts` says how large it is, where the
+  card lies on it and which colours it has in this look, and the print is the text of `shaders/desk.ts` itself (`MAT_PRINT_FUNCS`, `MAT_INK`),
+  so lines and digits are where one sees them while working. It is a body: 3 mm thick, rounded corners and edge, on the oak, which lies turned
+  under it as `tablePlacement` says. A photo adds the fine grain of moulded plastic (0.2-0.5 mm, 3 to 5 % light and dark, as measured on a real
+  mat), a dull shine, and ink that is thin in the pits. Standard's files and their endless mat (`surface()` kind 2) are not touched.
 - **The job** (`job.ts`) lives outside the window, on an engine of its own (`session.ts`) with a copy of the card. The window can be
   closed; the photo goes on. *Stop and keep it* ends it early, *Cancel* drops it. If the graphics card fails, the last picture is kept.
 - **Nothing stands still while it gets ready.** The frame shows the card at once, as the program draws it but seen from the camera
@@ -380,6 +386,14 @@ times a live one.
   (`STOPPED`), so that dyed and printed paper is as rich as in the live picture.
 
 Glossy photo paper keeps the coating it has in the live picture; the photo's own room gives it a window to mirror.
+
+**What shiny things mirror in a photo** (`gleam.ts`). The room of a photo gives an eighth of the light and is an even haze, 6 to 18 % as bright as a
+white card, and the window is forty times brighter than white: foil was black but for the facets that faced the window. So by day there
+are a second window, a lit ceiling and a lamp over the table, and only the sharp part of a mirror's reflection sees them (as the sharp room of the live
+picture). Paper, shadows and colours do not change. In the rooms without daylight (candles, fireside) there is nothing of the kind yet.
+
+Hot glue is milky and bulges like a drop (`HOT` in `bead.ts`); dried white glue is clear and touches about a third of the paper below. Where all of it
+touched, the light that its skin threw back down made white card beige.
 
 - A bead of white glue bulges like a drop (`bead.ts`): a flat clear top would mirror the whole window and look painted white.
 - White glue brushed out thin (`glue-smear`, `brushedOut()` in `bead.ts`) is seen by its shine: a smooth film, a low rim where the edge

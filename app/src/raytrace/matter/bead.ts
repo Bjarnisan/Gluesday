@@ -15,6 +15,8 @@ export interface Bulge {
   keep: number;
 }
 export const DRIED: Bulge = { rim: 0.75, highest: 0.9, keep: 0.7 };
+/** Hot glue sets before it can run: the steepest and the highest. */
+export const HOT: Bulge = { rim: 1, highest: 1.5, keep: 0.45 };
 export const WET: Bulge = { rim: 0.8, highest: 1.2, keep: 0.4 };
 const ROUNDS = 220;
 

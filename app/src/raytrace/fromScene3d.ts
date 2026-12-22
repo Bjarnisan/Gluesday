@@ -11,7 +11,7 @@ import { hardSkin, isSoft, softSkin } from './craft';
 import { WOOL_FIBRE, woolHairs, woolMap, woolThickness } from './matter/wool';
 import { cutFilm, flakeSkin, inkFilm, paintedTriangles, type RtFilm } from './films';
 import { paleFibres, sheetMaterials } from './materials';
-import { DRIED, WET, brushedOut, domed } from './matter/bead';
+import { DRIED, HOT, WET, brushedOut, domed } from './matter/bead';
 import { glueMatter, tapeMatter } from './matter/table';
 import type { Quality } from './quality';
 import { hashSeed } from '../util/random';
@@ -198,11 +198,11 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
   const beads = new Map<Solid3D, RtMesh>(), rises: { above: number; rise: Rise }[] = [];
   if (photo) for (const [n, s] of sc.solids.entries()) {
     const glue = !s.skin && isGlueMesh(s.mesh) ? s.mesh : null, is = glue ? glueMatter(glue.look, s.roughness > DULL_GLUE) : undefined;
-    if (!glue || (is !== 'glue-dry' && is !== 'glue-wet' && is !== 'glue-glitter')) continue;
+    if (!glue || (is !== 'glue-dry' && is !== 'glue-wet' && is !== 'glue-hot' && is !== 'glue-glitter')) continue;
     yield;
     const flat: RtMesh = { positions: down(s.mesh.position), normals: down(s.mesh.normal), uvs: glueUvs(glue), indices: s.mesh.index, material: 0 };
     const above = s.above ?? 0, over = [...sc.sheets.slice(above).filter((q) => q.kind !== 'film').map((q) => sheetMeshes(q)[1]), ...sc.solids.slice(n + 1).filter((q) => q.kind === 'craft' && q.skin?.part === 'body').map((q): RtMesh => ({ positions: down(q.mesh.position), normals: flat.normals, indices: q.mesh.index, material: 0 }))];
-    const made = pressed(flat, domed(flat, glue.topCount, is === 'glue-dry' ? DRIED : WET), glue.topCount, over);
+    const made = pressed(flat, domed(flat, glue.topCount, is === 'glue-dry' ? DRIED : is === 'glue-hot' ? HOT : WET), glue.topCount, over);
     beads.set(s, made.bead);
     rises.push({ above, rise: made.rise });
   }

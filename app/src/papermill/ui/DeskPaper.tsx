@@ -5,7 +5,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { prefersReducedMotion } from '../../ui/kit/useExit';
 import { useStore } from '../../state/store';
-import { useRenderMode } from '../../state/renderMode';
+import { seesTilted, useRenderMode } from '../../state/renderMode';
 import { NotepadMenu, type MenuItem } from '../../ui/menus/NotepadMenu';
 import { StickyNote } from '../../ui/kit';
 import type { HandSheet } from '../../model/types';
@@ -153,7 +153,7 @@ function Sheet({ sheet, index, fresh }: { sheet: HandSheet; index: number; fresh
 export const DeskPaper = memo(function DeskPaper() {
   const sheets = useStore((s) => s.project.sheets);
   // (a tilted card: the renderer draws the sheets on its table)
-  const tilted = useRenderMode((s) => !!s.orbit && s.status.canOrbit);
+  const tilted = useRenderMode(seesTilted);
   const menu = useTiltPick((s) => s.menu);
   const picked = tilted && menu ? sheets?.list.find((s) => s.id === menu.id) : undefined;
   useEffect(() => sheets?.list.slice(-2).forEach(warmSheet), [sheets]);
