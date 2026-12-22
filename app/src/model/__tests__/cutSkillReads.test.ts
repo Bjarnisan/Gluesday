@@ -68,6 +68,8 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   'glue/glueMap.ts': /wetSkillMult\(look\.cut\.skill\)|beyondHumanScale\(look\.cut\.skill\)|(curlHand|slip)\(look\.cut\.skill|skill: args\.look\.cut\.skill,/, // curlHand / slip: the task curves (model/skillTasks) take the ladder;  // last: PaintArgs.skill, a deliberate raw ladder pass-through (painters.ts physicsOf -> beyondPhysicsScale)
   // snowflake: the ladder value feeds beyondHumanScale / beyondPhysicsScale (God-like: no layer slip, scissors limit x.75)
   'build/shapes.ts': /const ladder = look\.cut\.skill;/,
+  // watercolour: the painter's tables have one entry per ladder level (watercolourPaint.ts bySkill)
+  'build/rasterize.ts': /skill: src\.look\.cut\.skill,/,
   // delete motion: OutcomeInput.skill is the ladder value (tugRisk takes the ladder; care = the ladder less the mood)
   // the craft box: the ladder value sets how neatly a thing is glued and sewn (craftbox/model craftSkill)
   'craftbox/model.ts': /return layer\.look\.cut\?\.skill \?\?/,
