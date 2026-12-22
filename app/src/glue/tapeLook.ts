@@ -27,7 +27,7 @@ export const DUCT_WEFT_MM = 1.7;
 /** Width (mm) of one broken warp yarn. */
 export const DUCT_THREAD_MM = 0.28;
 /** Longest poking thread (mm): the fibre length cap of the duct tape shader. */
-export const DUCT_FIB_MAX = 6;
+export const DUCT_FIB_MAX = 1.8;
 
 export interface TapeSpec {
   kind: TapeKind;
@@ -48,19 +48,19 @@ export interface TapeSpec {
   bubbles: [number, number, number, number][];
   /** 0 glossy .. 1 matte (clear tape: glossy vs "magic" frosted). */
   matte: number;
-  /** Skill (glue/tapeSkill.ts): torn-end raggedness multiplier (1 = the plain look), scissors cut wobble (mm), long-edge waviness (mm). */
+  /** Skill (glue/tapeSkill.ts): torn-end raggedness multiplier (1 = the plain look), scissors cut wobble (mm). The long edges never change: tape comes off a roll at one width. */
   tear?: number;
   waver?: number;
-  wave?: number;
-  /** Skill: jaggedness (mm) of cut and torn ends, signed taper (mm) of the half width from one end to the other, uneven pressure slope. */
+  /** Skill: jaggedness (mm) of cut and torn ends, uneven pressure slope. */
   jag?: number;
-  taper?: number;
   press?: number;
   /**
    * Duct tape only, absent unless the strip was made with the lengthwise-tear flag (GLU-118): which long edges were
    * ripped along the cloth, [edge at y = -width/2, edge at y = +width/2]. Read the edges with tapeLongEdges(spec).
    */
   longTear?: [boolean, boolean];
+  /** An end folded in on itself, absent on most strips: the fold line nx*x + ny*y = c (tape mm); what lies beyond it (> c) is turned over onto the strip, sticky side up. */
+  fold?: [number, number, number];
 }
 
 export const DEFAULT_TAPE_COLORS: Record<TapeKind, RGB> = {
@@ -125,23 +125,73 @@ export function tapeSpec(kind: TapeKind, lengthMm: number, widthMm: number, colo
       bubbles.push([rng.range(-lengthMm * 0.4, lengthMm * 0.4), rng.range(-widthMm * 0.35, widthMm * 0.35), r * rng.range(1, 2.2), r]);
     }
   }
+  const lifts: [number, number, number, number] = clean ? [0, 4, 0, 4] : hand ? [l0[0] * hand.curl, l0[1] * (0.8 + 0.2 * hand.curl), l1[0] * hand.curl, l1[1] * (0.8 + 0.2 * hand.curl)] : [l0[0], l0[1], l1[0], l1[1]];
+  // (the draws of rng keep their order: ink, sheet seed, end angles)
+  const color2 = washiInk(color, rng);
+  const sheet = (seed % 997) + rng.float();
+  const endAngles: [number, number] = [ang(e0), ang(e1)];
+  // (washi torn by hand: a steep tear leaves one long pointed corner, which happens now and then, not on most strips)
+  if (hand && kind === 'washi') {
+    for (const i of [0, 1] as const) {
+      const max = hashUnit(i, (seed | 0) + 91) < WASHI_POINT_CHANCE ? WASHI_POINT_ANGLE : WASHI_TEAR_ANGLE;
+      endAngles[i] = Math.max(-max, Math.min(max, endAngles[i]));
+    }
+  }
+  const folded = hand ? endFold(hand, lengthMm, widthMm, seed, kind) : null;
+  // (a folded end does not stick: it stands a little off the paper)
+  if (folded) {
+    const i = folded.end * 2;
+    lifts[i] = Math.max(lifts[i], folded.lift);
+    lifts[i + 1] = Math.max(lifts[i + 1], folded.reach);
+  }
   return {
     kind,
     lengthMm,
     widthMm,
     color,
-    color2: washiInk(color, rng),
+    color2,
     pattern,
-    seed: (seed % 997) + rng.float(),
+    seed: sheet,
     ends: [e0, e1],
-    endAngles: [ang(e0), ang(e1)],
-    lift: clean ? [0, 4, 0, 4] : hand ? [l0[0] * hand.curl, l0[1] * (0.8 + 0.2 * hand.curl), l1[0] * hand.curl, l1[1] * (0.8 + 0.2 * hand.curl)] : [l0[0], l0[1], l1[0], l1[1]],
+    endAngles,
+    lift: lifts,
+    ...(folded ? { fold: folded.line } : {}),
     creases,
     bubbles: hand ? handBubbles(hand, lengthMm, widthMm, seed, kind) : bubbles,
     matte: kind === 'clear' ? (rng.chance(0.25) ? 0.6 : 0) : 0,
-    ...(hand ? { tear: hand.tear, waver: hand.waver, wave: hand.wave, jag: hand.jag, taper: hand.taper === 0 ? 0 : hand.taper * (new Rng(hashSeed(seed, 'tape-lay', kind)).chance(0.5) ? 1 : -1), press: hand.press } : {}),
+    ...(hand ? { tear: hand.tear, waver: hand.waver, jag: hand.jag, press: hand.press } : {}),
     ...(longTear && kind === 'duct' ? { longTear: ductLongSides(seed) } : {}),
   };
+}
+
+/** A hand-torn washi end leans at most this far off square (rad) ... */
+export const WASHI_TEAR_ANGLE = 0.16;
+/** ... except for about one end in eight, which may run off into a long pointed corner (rad). */
+export const WASHI_POINT_ANGLE = 0.6;
+export const WASHI_POINT_CHANCE = 0.12;
+
+/** Chance that a strip has an end folded in on itself, at the ladder knots (Daycare .. God-like). */
+export const END_FOLD_CHANCE = [0.25, 0.125, 0, 0, 0] as const;
+
+/**
+ * The end a clumsy hand let touch itself (docs/SKILL_MODEL.md C.11): one end only, its last 4 to 12 mm folded under,
+ * sticky side to sticky side, a few degrees askew (so a sliver of glue peeks out at one side), only on strips over 25 mm. Its own hash of the seed; the chance falls with the skill,
+ * so for one strip a fold only goes away as the hand gets better.
+ */
+function endFold(hand: TapeHand, lengthMm: number, widthMm: number, seed: number, kind: TapeKind): { line: [number, number, number]; end: 0 | 1; lift: number; reach: number } | null {
+  const t = Math.min(1, Math.max(0, hand.skill)) * 4;
+  const k = Math.min(3, Math.floor(t));
+  const chance = END_FOLD_CHANCE[k] + (END_FOLD_CHANCE[k + 1] - END_FOLD_CHANCE[k]) * (t - k);
+  const r = new Rng(hashSeed(seed, 'tape-end-fold', kind));
+  if (hand.clean || lengthMm <= 25 || r.float() >= chance) return null;
+  const end: 0 | 1 = r.chance(0.5) ? 0 : 1;
+  const out = end === 0 ? -1 : 1;
+  const a = r.range(4, Math.min(12, lengthMm * 0.25));
+  const askew = ((r.range(2.5, 8) * Math.PI) / 180) * (r.chance(0.5) ? 1 : -1);
+  // the fold line's normal points at the end that was turned over; it crosses the centre line a mm inside that end
+  const nx = out * Math.cos(askew), ny = Math.sin(askew);
+  const reach = a + 0.5 * widthMm * Math.abs(Math.tan(askew)) + 2;
+  return { line: [nx, ny, nx * out * (lengthMm / 2 - a)], end, lift: r.range(0.35, 0.8), reach };
 }
 
 function ductLongSides(seed: number): [boolean, boolean] {
@@ -226,6 +276,8 @@ export function tapeProfile(spec: TapeSpec): TapeProfile {
         return base + jg + (t * 0.5 + (noise1(y * 3.0, s + 5) - 0.5) * 0.08) * tear;
       }
       case 2:
+        // laid by a hand: an uneven tear (a scoop or two, ragged stretches between quieter ones), not a row of even teeth
+        if (spec.tear !== undefined) return base + raggedTear(y, s, tear, jag);
         return base + jg + ((fbm1(y * 0.5, s, 3) - 0.5) * 2.8 + (noise1(y * 3.7, s + 7) - 0.5) * 0.45 + (noise1(y * 14, s + 9) - 0.5) * 0.12) * tear;
       default:
         return base + jg + (fbm1(y * 0.8, s + 3, 3) - 0.5) * 1.2 * tear;
@@ -239,7 +291,7 @@ export function tapeProfile(spec: TapeSpec): TapeProfile {
     for (let i = 0; i < n; i++) {
       const y = -halfH + ((i + 0.5) / n) * 2 * halfH;
       sc.off[i] = tan * y + (sc.off[i] - tan * y) * tr;
-      sc.fib[i] *= tr;
+      sc.fib[i] = Math.min(DUCT_FIB_MAX, sc.fib[i] * tr);
     }
     return sc;
   };
@@ -251,7 +303,7 @@ export function tapeProfile(spec: TapeSpec): TapeProfile {
     if (spec.kind === 'masking' || spec.kind === 'washi') {
       const maxL = spec.kind === 'washi' ? 1.5 : 0.65;
       const prob = spec.kind === 'washi' ? 0.22 : 0.3;
-      for (let i = 0; i < n; i++) out[i] = (r.chance(prob) ? Math.pow(r.float(), 2) * maxL : 0) * (spec.tear ?? 1);
+      for (let i = 0; i < n; i++) out[i] = (r.chance(prob) ? Math.pow(r.float(), 2) * maxL : 0) * Math.min(1.2, spec.tear ?? 1); // (a clumsy tear is more uneven, its fibres are no longer)
     }
     return out;
   };
@@ -286,7 +338,7 @@ export interface ScrimEnd {
  *    next at a few places: piecewise constant steps of one weft pitch (DUCT_WEFT_MM) in a bounded random
  *    walk (|level| <= 2 threads), plus a faint ragged lip of the film (a few hundredths of a mm);
  *  - a handful of warp yarns (DUCT_THREAD_MM wide, on the warp rows DUCT_WARP_MM apart) stay poking out
- *    straight along x: 1..3 clusters of 1..3 neighbours, lengths skewed short (0.5..DUCT_FIB_MAX mm).
+ *    straight along x: 1..5 clusters of 1..3 neighbours, lengths skewed short (0.5..DUCT_FIB_MAX mm, about 1 mm; the shader curls them).
  * rowPhase [0,1) places the warp rows (shared by both ends of a strip: it is one cloth).
  */
 export function scrimEnd(n: number, halfH: number, ang: number, s: number, rowPhase = 0): ScrimEnd {
@@ -323,12 +375,12 @@ export function scrimEnd(n: number, halfH: number, ang: number, s: number, rowPh
     if (Math.abs(yk) < halfH - 0.3) rows.push(yk);
   }
   const u = r.float();
-  const nCl = u < 0.06 ? 0 : u < 0.48 ? 1 : u < 0.84 ? 2 : 3;
+  const nCl = u < 0.06 ? 0 : 1 + Math.floor(((u - 0.06) / 0.94) * 4.999);
   const wT = Math.max(DUCT_THREAD_MM, 2.2 * dy);
   for (let c = 0; c < nCl && rows.length; c++) {
     const v = r.float();
     const size = v < 0.45 ? 1 : v < 0.8 ? 2 : 3;
-    const lc = 0.9 + (DUCT_FIB_MAX - 0.9) * Math.pow(r.float(), 2.3);
+    const lc = 0.7 + (DUCT_FIB_MAX - 0.7) * Math.pow(r.float(), 1.8);
     const first = r.int(0, rows.length - 1);
     for (let m = 0; m < size && first + m < rows.length; m++) {
       const len = Math.min(DUCT_FIB_MAX, Math.max(0.5, lc * r.range(0.55, 1)));
@@ -444,6 +496,15 @@ export function profileMips(data: Float32Array, n: number): Float32Array[] {
     w = nw;
   }
   return levels;
+}
+
+/** A paper tape end torn by a hand (mm inward): tear and jag are the skill's amounts, 0 = a straight line. */
+function raggedTear(y: number, s: number, tear: number, jag: number): number {
+  const w = y + (noise1(y * 0.31, s + 31) - 0.5) * 3.2; // warped: no even spacing anywhere
+  const rough = noise1(y * 0.19, s + 33) ** 2 * 2.2;
+  const scoop = (fbm1(w * 0.13, s, 2) - 0.5) * 2.4 * tear + (noise1(w * 0.24, s + 21) - 0.5) * 2.2 * jag;
+  const bite = (fbm1(w * 0.62, s + 1, 3) - 0.5) * 1.5 * tear * rough;
+  return scoop + bite + ((noise1(w * 3.3, s + 7) - 0.5) * 0.4 + (noise1(w * 13, s + 9) - 0.5) * 0.14) * Math.min(1.4, tear);
 }
 
 /** A polyline of straight bits (each seg mm long) with random heights in -0.5..0.5: the snips of a careless cut. */

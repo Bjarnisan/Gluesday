@@ -51,6 +51,10 @@ const ENGINE_WAIT_MS = 250;
 const BACK_WAIT_MS = 2500;
 /** A new delete hurries the earlier ones along: what is left of them takes at most this long. */
 const HURRY_MS = 150;
+/** By the real clock a delete is over by then, leaving room in 1 s (1.5 s in half) for the edit itself. */
+const CAP_MS = 900;
+const HALF_CAP_MS = 1350;
+const STALL_MS = 400;
 /** The many small pieces of a very large delete. */
 const REST_MS = 170;
 /** Undo pictures kept: this many steps and this many px. */
@@ -84,6 +88,10 @@ interface Leave {
   patch: Sprite | null;
   prev: Project;
   bornAt: number;
+  /** Real time used so far, when it was last counted, and how much it may use. */
+  seenReal: number;
+  spentMs: number;
+  capMs: number;
   /** The engine has drawn the card without the pieces: when. */
   t0: number | null;
   /** Set by a later delete: from `at` on, when it was `t` ms along, it runs `rate` times as fast. */
@@ -197,7 +205,8 @@ export class OverlayStage implements Stage {
         for (const piece of desk) emitRemoved({ type: 'leaving', piece, inMs });
       }
 
-    const entry: Leave = { type: 'leave', show, patch: null, prev, bornAt: this.tick(), t0: null, prepare: null };
+    const capMs = job.items.some((i) => i.outcome.removal === 'rip' && i.outcome.parts > 1) ? HALF_CAP_MS : CAP_MS;
+    const entry: Leave = { type: 'leave', show, patch: null, prev, bornAt: this.tick(), seenReal: this.host.now(), spentMs: 0, capMs, t0: null, prepare: null };
     // bottom to top, as they lie
     const ordered = plans.sort((a, b) => a.item.z - b.item.z);
     show.plays = ordered.map((p): Play => ({ pics: null as unknown as Pictures, startMs: p.startMs, covers: null, layerId: p.item.layer.id, landed: landed.get(p.plan) ?? [], done: false }));
@@ -332,6 +341,13 @@ export class OverlayStage implements Stage {
     for (const j of this.jobs) {
       if (j.type !== 'leave') continue;
       j.prepare?.();
+      // (once it moves, a slow machine gets fewer pictures, not a longer wait; one long stall counts only in part, so it
+      // swallows nothing)
+      const real = this.host.now();
+      if (j.t0 !== null) j.spentMs += Math.min(STALL_MS, real - j.seenReal);
+      j.seenReal = real;
+      // (one ms over: now - (now - total) can round to a hair under total, and the job would never end)
+      if (j.spentMs >= j.capMs) [j.t0, j.hurry] = [now - j.show.totalMs - 1, undefined];
       if (j.t0 === null && now - j.bornAt > ENGINE_WAIT_MS) j.t0 = now;
       if (j.t0 !== null) this.land(j, this.along(j, now));
     }

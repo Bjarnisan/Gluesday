@@ -158,6 +158,17 @@ describe('a delete', () => {
     expect(s.busy).toBe(true);
   });
 
+  it('on a slow machine a delete is still over within a second of real time', () => {
+    const s = new OverlayStage(fakeCanvas(), host);
+    shown = without('p1');
+    s.leave(job(['p1']));
+    for (let i = 0; i < 12; i++) {
+      now += 200.3217; // (five pictures a second, far slower than the stage's own clock moves; uneven, to catch rounding)
+      step(16, true);
+      if (i >= 6) expect(s.busy).toBe(false);
+    }
+  });
+
   it('DOC-178, 163: with the animation off the desk still hears of the piece, after a short fade', () => {
     const s = new OverlayStage(fakeCanvas(), host);
     shown = without('p1');

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getPaperType } from '../papers';
-import { capPeels, clumsiness, normalizePeels, peelMarksFor, PEEL_MAX, type PeelArgs } from '../peelMarks';
+import { capPeels, normalizePeels, peelMarksFor, PEEL_MAX, type PeelArgs } from '../peelMarks';
+import { peelDamage } from '../glueCure';
 import type { GlueTypeId, PeelMark } from '../types';
 
 const paper = getPaperType('printer');
@@ -38,18 +39,18 @@ describe('peelMarksFor', () => {
     }
   });
 
-  it('the clumsier the hand, the bigger the mark; God-like lifts cleanly', () => {
+  it('the clumsier the hand, the bigger the mark; God-like leaves nothing', () => {
     for (const g of ['pva', 'glue-stick', 'hot-glue', 'tape-corners'] as const) {
       const day = sum(peelMarksFor(base(g, 0)));
       const week = sum(peelMarksFor(base(g, 0.5)));
       const god = sum(peelMarksFor(base(g, 1)));
       expect(day).toBeGreaterThan(week);
-      expect(week).toBeGreaterThan(god);
+      expect(god).toBe(0);
     }
-    expect(clumsiness(1)).toBe(0.25);
-    expect(clumsiness(0)).toBe(1);
+    expect(peelDamage(1)).toBe(0);
+    expect(peelDamage(0)).toBeGreaterThan(0.9);
     expect(peelMarksFor(base('pva', 0))[0].kind).toBe('fibre-tear');
-    expect(peelMarksFor(base('pva', 1))[0].kind).toBe('scar');
+    expect(peelMarksFor(base('pva', 0.75))[0].kind).toBe('scar');
   });
 
   it('a coated paper tears fewer fibres than soft pulp', () => {

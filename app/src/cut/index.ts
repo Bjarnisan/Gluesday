@@ -111,8 +111,8 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
   const grng = new Rng(hashSeed((src.paperSeed ?? src.seed) >>> 0, 'grain'));
   const grainAngle = Number.isFinite(src.grainAngle) ? (src.grainAngle as number) : (grng.chance(0.5) ? 0 : Math.PI / 2) + grng.range(-0.06, 0.06);
   const anisotropy = anisotropyOf(src.look.paper.type);
-  // sideways pull toward the grain (0 while GRAIN_PULL_ENABLED is off, at God-like and for a grainless paper)
-  const pullMm = grainPullMm(src.look.paper.type, sk.human);
+  // grain in the edge geometry: torn edges only (a blade cuts through the fibres; 0 at God-like and for a grainless paper)
+  const pullMm = tool === 'torn' ? grainPullMm(src.look.paper.type, sk.human) : 0;
   // scissors: the cut plan (plan.ts: field stage, holes, corners, pockets) is the line the hand follows; every other
   // tool follows the ideal region
   let plan: ScissorsPlan | null = null;

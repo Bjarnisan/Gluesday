@@ -69,7 +69,8 @@ export function recordLooseMoves(prev: Project, next: Project, continuing = fals
     if (resolveLook(prev, l).glue.type !== 'none') continue; // glued pieces leave real marks (state/peel.ts), not records
     const footprint = pieceFootprint(l, prev.canvas.dpi);
     if (!footprint) continue;
-    (list ??= [...(byCard.get(prev.id) ?? [])]).push({ layerId: l.id, footprint });
+    const { x, y, rotation, w, h } = footprint; // (the outline is read again when the marks are replayed)
+    (list ??= [...(byCard.get(prev.id) ?? [])]).push({ layerId: l.id, footprint: { x, y, rotation, w, h } });
   }
   if (list) byCard.set(prev.id, list.length > RECORD_MAX ? list.slice(list.length - RECORD_MAX) : list);
 }
@@ -92,7 +93,7 @@ export function replayAsGlued(project: Project, moves: readonly LooseMove[] = re
         glue: look.glue.type,
         skill,
         paper: getPaperType(look.paper.type),
-        footprint: m.footprint,
+        footprint: { ...m.footprint, outline: pieceFootprint(l, project.canvas.dpi)?.outline },
         seed: l.seed,
         event: (project.peels?.length ?? 0) + out.length,
       }),
