@@ -78,6 +78,8 @@ struct Scene { lights: array<Light, ${MAX_LIGHTS}>, sh: array<vec4f, 9>, mats: a
 const PI = 3.14159265358979;
 const F_SH = 1u;       // the room is 9 spherical harmonics (scn.sh) instead of the simple gradient
 const F_WHITE = 2u;    // debug: every material white and opaque
+const GEL_TINT = 0.8;   // how much glitter glue between the chips colours what shows through it
+const GEL_DEEP = 0.65;  // and how much of its painted colour a chip keeps: the rest is lost inside the gel
 const F_ROOM = 4u;     // sharp reflections see roomTex (with its lamps in it) instead of the smooth room
 const NONE = 0xffffffffu;
 const FILM = 0x80000000u;   // Tri.mat: the material is a painted film
@@ -254,6 +256,8 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
       o = P.eye; d = normalize(P.camFwd + P.camRight * q.x + P.camDown * q.y);
     } else if (P.camHeight > 0.0) { o = vec3f(P.view.xy + P.view.zw * 0.5, P.camHeight); d = normalize(vec3f(xy, 0.0) - o); }
     var thr = vec3f(1.0); var L = vec3f(0.0); var pdfPrev = 0.0;
+    var away = vec3f(0.0);       // how far a mirror seen from the camera above the card looks past straight up
+    var soft = false;            // a photo print: its broad reflection takes in less of a bright window than a mirror would
     var mirrored = vec3f(0.0);   // share of the ray that left a sharp reflection: it sees the room as a mirror does
     for (var b = 0u; b <= P.bounces; b++) {
       var h = traceRay(o, d, 0.0, 1e29, false, NONE);
@@ -270,8 +274,8 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
             let k = gelAt(*body, o + d * h.t, vec2f(A.u0, A.v0) * w + vec2f(A.u1, A.v1) * h.u + vec2f(A.u2, A.v2) * h.v, n);
             let shine = schlick(vec3f(GEL_SHEEN), clamp(-dot(n, d), 0.0, 1.0)).x;
             let q = select(clamp(k.cover + shine, 0.2, 1.0), 1.0, f > 14u || k.cover > 0.99);
-            if (rand2().x < q) { thr /= q; paint = (*body).color * k.cover * mix(${GG.between}, 1.0, k.mirror); break; }
-            thr *= (1.0 - k.cover) * (1.0 - shine) / (1.0 - q);
+            if (rand2().x < q) { thr /= q; paint = (*body).color * k.cover * mix(${GG.between}, 1.0, k.mirror) * GEL_DEEP; break; }
+            thr *= (1.0 - k.cover) * (1.0 - shine) * mix(vec3f(1.0), (*body).color, GEL_TINT) / (1.0 - q);
           }
         }
         else if ((*body).relief.x > 0.5) { thr *= mix(clear, 1.0, (*body).relief.z); }
@@ -311,7 +315,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
       }
       if (h.tri == NONE) {
         var sky = envL(d);
-        if (mirrored.x + mirrored.y + mirrored.z > 0.0) { sky = mix(sky, roomL(d), mirrored); }
+        if (mirrored.x + mirrored.y + mirrored.z > 0.0) { var r = roomL(normalize(d + away)); if (soft) { r *= /*SOFT_A*/ 1.22 / (1.0 + r / /*SOFT_B*/ 30.0); } sky = mix(sky, r, mirrored); }
         L += min(thr * sky, vec3f(P.clampL)); if (b == 0u) { sA += vec4f(1.0, 1.0, 1.0, -1000.0); } break; }
       let T = tris[h.tri]; let A = attrs[h.tri]; var m = scn.mats[T.mat & MAT_IX];
       if (paint.x >= 0.0) { m.color = paint; m.layer = -1; }
@@ -322,6 +326,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
       let uv = vec2f(A.u0, A.v0) * w0 + vec2f(A.u1, A.v1) * h.u + vec2f(A.u2, A.v2) * h.v;
       let wo = -d; let look = surfaceAt(m, p, uv, nOut, ng, wo, b, h.t);
       let s = look.s; let ns = s.n; let col = look.col;
+      if (b == 0u && P.tilted < 0.5 && P.c2 > 0.0) { away = vec3f((p.xy - vec2f(P.c0, P.c1)) / P.c2 * select(1.0, /*PRINT_CURL*/ 1.12, m.extra.w > 0.0), 0.0); soft = m.extra.w > 0.0; }
       if (b == 0u) { sA += vec4f(col * thr, p.z); sN += vec4f(ns, 0.0); }
 
       let up = p - ng * min(P.sink, m.thickness * 0.5); let down = p - ng * (m.thickness * 0.5);
