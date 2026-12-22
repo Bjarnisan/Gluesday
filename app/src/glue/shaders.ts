@@ -241,6 +241,7 @@ uniform float u_aging;
 uniform vec3 u_glitter;        // sRGB
 uniform float u_holo;
 uniform float u_opacity;
+uniform float u_wet;           // white and glitter glue still wet (opaque, glossy) instead of dried
 out vec4 o;
 ${G_COMMON}
 ${G_LIGHT}
@@ -434,8 +435,10 @@ void main() {
   // the film soaks into / sits on the card like varnish: the card under it looks darker and richer
   // (the main cue of dried clear glue on coloured or dark card)
   float wet = film * (0.35 + 0.65 * u_porosity);
-  col = satur(Cr, 1.0 + 0.45 * wet) * (1.0 - 0.2 * wet);
-  col *= mix(vec3(1.0), vec3(0.97, 0.93, 0.80), clamp(h0 / 0.8, 0.0, 1.0) * (0.25 + 0.9 * u_aging));
+  // the glue switches off part of the scattering in the fibres (docs/DROPLETS.md: rho' = rho (1-k) / (1-k rho))
+  float soak = 0.2 * clamp(film * 1.3 + bc, 0.0, 1.0) * (0.55 + 0.45 * u_porosity);
+  col = Cr * (1.0 - soak) / (1.0 - soak * Cr) * (1.0 - 0.06 * wet);
+  col *= mix(vec3(1.0), vec3(0.97, 0.93, 0.80), clamp(h0 / 0.8, 0.0, 1.0) * (0.06 + 0.9 * u_aging));
 #if GT == 2
   // dried school glue is clear: only thick beads (> ~0.3 mm) stay faintly milky; A marks white
   // wisps where it was smeared thin (strokes). Scattering adds light whatever the card colour,
@@ -471,6 +474,33 @@ void main() {
   vec3 envF = envL(R, 0.25, 1.0) - roomL(R) * mix(0.6, 0.2, tilt);
   float gF = film * (1.0 - 0.5 * u_porosity) * (1.0 - bc);
   col = col * (1.0 - F * max(bc, gF)) + F * (envB * bc + envF * gF);
+  float cover = max(bc, ss(0.03, 0.22, film));
+  if (u_wet > 0.5) {
+    // still wet: opaque white with a smooth outline (from the coverage, not the height, whose edge shows the map's cells),
+    // its slopes taken over half a millimetre; a soft contact shadow on the side away from the lamp and no line elsewhere
+    float fw = clamp(fwidth(film), 0.04, 0.3);
+    float wc = ss(0.5 - fw, 0.5 + fw, film);
+    vec2 away = normalize(Lt.xy + vec2(1e-5)) / u_mmPerTexel;
+    float shade = 0.5 * ss(0.35, 0.8, mapAt(v_tex + away * 0.3).g) + 0.5 * ss(0.35, 0.8, mapAt(v_tex + away * 0.75).g);
+    float ew = 0.45 / u_mmPerTexel;
+    vec2 gw = vec2(hAt(v_tex + vec2(ew, 0.0)) - hAt(v_tex - vec2(ew, 0.0)), hAt(v_tex + vec2(0.0, ew)) - hAt(v_tex - vec2(0.0, ew))) / 0.9;
+    vec3 ntw = normalize(vec3(-gw, 1.0));
+    vec3 Nw = normalize(vec3(u_rot * ntw.xy, ntw.z));
+    vec3 Rw = reflect(-V, Nw);
+    float Fw = fres(clamp(dot(Nw, V), 0.0, 1.0), 0.045);
+    vec3 milk = toLin(vec3(0.93, 0.93, 0.915)) * diffuseL(Nw);
+    vec3 glint = Fw * (specL(Rw, 0.03, 16.0) + specL(Rw, 0.14, 2.5) + roomL(Rw) * 0.35);
+    vec3 under = C * (1.0 - 0.22 * shade);
+#if GT == 2
+    col = mix(under, milk + glint, wc);
+#else
+    col = mix(under, mix(col, milk, 0.4) + glint, wc);
+#endif
+    sh = 0.0;
+  } else {
+    // dried: both flanks of the low rim read a little darker than the card, whichever way the lamp is
+    col *= 1.0 - 0.13 * tilt * cover;
+  }
   col *= 1.0 - 0.25 * sh;
 #elif GT == 3
   // ---------------- rubber cement: honey-coloured rubbery film + rolled crumbs
@@ -956,10 +986,13 @@ void main() {
 
   // ---- surface below (height buffer): the tape bridges steps instead of hugging them
   float hU = 0.0, gap = 0.0;
+  float keyLeft = 1.0;                                   // how much of the main lamp reaches the surface below (render/shaders/shadow.ts)
   vec2 grad = vec2(0.0);
   bool tent = u_hasHeight > 0.5 && u_tentOn > 0.5;
   if (u_hasHeight > 0.5) {
-    hU = texture(u_height, uvT).r;
+    vec4 hb0 = texture(u_height, uvT);
+    hU = hb0.r;
+    keyLeft = hb0.g;
     if (tent) {
       // tape height from the tent field (smooth, drapes over big steps at a limited slope)
       float T = max(tentAt(p).y, hU);
@@ -1026,6 +1059,7 @@ void main() {
     float sc = covAt(ps, soft);
     shadow = sc * shOp * (1.0 - 0.4 * u_soft) * ss(0.0, 0.12, hc);
   }
+  shadow *= keyLeft;                                     // where a piece already blocks the lamp the strip takes nothing more
 #if TAPE_DEBUG == 5
   shadow = 0.0;
 #endif

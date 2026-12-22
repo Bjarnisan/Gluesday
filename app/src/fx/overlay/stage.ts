@@ -194,7 +194,7 @@ export class OverlayStage implements Stage {
         const outcome = item.kind === 'letter' ? letterOutcome(item.outcome, piece.key, Math.min(b.x1 - b.x0, b.y1 - b.y0)) : item.outcome;
         const startMs = Math.min(LAST_START_MS, item.startMs + (big ? i * 22 : 0));
         const maxMs = (rips(outcome) ? HALF_MAX_MS : TOTAL_MAX_MS) - startMs;
-        const plan = planPiece({ maxMs, lies: ps.length === 1 ? item.lies : undefined, id: `${item.layer.id}${ps.length > 1 ? `:${piece.key}` : ''}`, layerId: item.layer.id, kind: item.kind, outcome, paper: item.paper, rings: piece.rings, rotation: item.layer.transform.rotation, grainAngle: item.layer.transform.rotation + grainAngleFor(item.layer), card });
+        const plan = planPiece({ maxMs, lies: ps.length === 1 ? item.lies : undefined, tearSeed: ps.length === 1 ? item.layer.seed : undefined, flipX: item.layer.transform.flipX, id: `${item.layer.id}${ps.length > 1 ? `:${piece.key}` : ''}`, layerId: item.layer.id, kind: item.kind, outcome, paper: item.paper, rings: piece.rings, rotation: item.layer.transform.rotation, grainAngle: item.layer.transform.rotation + grainAngleFor(item.layer), card });
         plans.push({ item, piece, startMs, full: item.full && (!big || big.has(piece)), plan });
       });
       if (big) letters += big.size;

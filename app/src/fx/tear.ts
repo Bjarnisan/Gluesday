@@ -108,7 +108,8 @@ export interface Tear {
  * the glue has had).
  */
 export function tearOf(prev: Project, layer: Layer, atMs: number): Tear | null {
-  if (layer.kind === 'glue' || layer.kind === 'glitter') return null;
+  // (flakes, craft box things and ink are not paper: nothing to tear)
+  if (layer.kind === 'glue' || layer.kind === 'glitter' || layer.kind === 'craft' || (layer.kind === 'text' && layer.written)) return null;
   let input: TearInput;
   if (layer.kind === 'tape') input = { kind: 'tape', glued: true, glue: 'tape-corners', paper: 'magazine', skill: layer.laid?.skill ?? 0.5 };
   else {
@@ -119,7 +120,7 @@ export function tearOf(prev: Project, layer: Layer, atMs: number): Tear | null {
       glue: look.glue.type,
       ageSeconds: typeof layer.gluedAt === 'number' ? Math.max(0, (atMs - layer.gluedAt) / 1000) : undefined,
       paper: look.paper.type,
-      skill: look.cut.skill,
+      skill: look.cut.skill, // (the ladder value: tearOdds takes the ladder)
     };
   }
   const { small, half } = tearOdds(input);

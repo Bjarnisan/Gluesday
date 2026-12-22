@@ -3,6 +3,7 @@
  * per-letter colours. Font-independent; fonts supply glyph boxes (fonts/common.ts GlyphBox).
  */
 import type { PieceSource, Ring } from '../build/types';
+import { breakAtSpaces } from '../model/textWrap';
 import type { RGB, TextLayer, Vec2 } from '../model/types';
 import { hashSeed, Rng } from '../util/random';
 import type { GlyphBox, InkProfile, LetterEnv, PlacedGlyph } from './common';
@@ -255,8 +256,7 @@ export function layoutText(layer: TextLayer, font: LayoutFont, env: LetterEnv): 
   }
 
   // horizontal positions per line (cap units)
-  const widths: number[] = [];
-  for (const line of lines) {
+  const place = (line: Item[]): number => {
     let x = 0;
     let prev: GlyphBox | null = null;
     let end = 0;
@@ -273,8 +273,14 @@ export function layoutText(layer: TextLayer, font: LayoutFont, env: LetterEnv): 
       x = end + ls;
       prev = box;
     }
-    widths.push(end);
+    return end;
+  };
+  // long typed lines break at spaces into more lines; the letters keep their size (model/textWrap.ts)
+  if (layer.wrap) {
+    const max = layer.wrap.caps;
+    lines.splice(0, lines.length, ...lines.flatMap((line) => breakAtSpaces(line, (it) => it.kind === 'space', place, max)));
   }
+  const widths = lines.map(place);
   const blockW = Math.max(0, ...widths);
   const n = lines.length;
   const lastBaseline = (n - 1) * lineAdv;

@@ -522,7 +522,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
     if (!doc) return;
     const sel = subjectFromPlainBackground(doc.rgba(), doc.W, doc.H, Math.max(10, wandTol));
     if (!sel) {
-      setAiError('The background isn’t one plain colour, so the picture can’t be cut out automatically without the AI. Use the lasso, magic wand or brush.');
+      setAiError('The background has more than one colour, so the subject can’t be found without the AI. Draw around it with the Lasso, or paint over it with the Brush.');
       return;
     }
     setAiError(null);
@@ -877,7 +877,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
                 {!segOk && (
                   <div className="cm-offline">
                     {ai.state === 'online' ? aiUnavailableMsg() : AI_OFFLINE_MESSAGE}
-                    <div className="cm-muted">Meanwhile, the lasso, magic wand, brush and “plain background” work without it.</div>
+                    <div className="cm-muted">You can still cut by hand: draw around the thing with the Lasso, or paint over it with the Brush.</div>
                     {/* `all`: the mat looks for the helper by itself every few seconds */}
                     <Setting level="all">
                       <Button size="sm" icon="refresh" onClick={() => void refreshAiStatus()}>
@@ -889,7 +889,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
                 <div className="cm-row">
                   <Setting level="simple">
                   <Button size="sm" icon="magic" variant="primary" onClick={() => void autoSubject()} disabled={!!aiBusy} title={mattingOk ? 'Let the AI find the main subject' : 'No AI: selects everything that is not the plain background colour'}>
-                    {mattingOk ? 'Auto subject' : 'Auto subject (plain bg)'}
+                    {mattingOk ? 'Find the subject' : 'Find the subject (plain background)'}
                   </Button>
                   </Setting>
                   {/* without the AI, Auto subject does exactly this */}

@@ -11,27 +11,31 @@ import type { GlueTypeId, ShapeKind, TapeKind } from '../../model/types';
 import { getGlueType } from '../../model/glues';
 import { getStyle } from '../../model/styles';
 import { PAINTABLE_GLUES, TAPE_KINDS, tapeKindDef, useToolPrefs } from './toolPrefs';
-import { SHAPE_NAMES, SHAPE_TOOL_KINDS, ShapeGlyph } from './shapeIcons';
+import { SHAPE_NAMES, ShapeGlyph } from './shapeIcons';
+import { ShapePicker } from './ShapePicker';
 import { glueSwatch, tapeSwatch } from './swatches';
 import { GLUE_SHORT } from './LookSections';
 import { paperColorCycle } from './layerOps';
 import { setTool, TOOL_HINTS } from '../viewport/shortcuts';
+import { startDrawing } from '../viewport/drawStore';
 import { LevelScope } from '../level/LevelScope';
 import { Setting } from '../level/Setting';
 import { GlitterFlyout } from '../../glitter/ui/GlitterFlyout';
 import { GLITTER_TEXT } from '../../glitter/text';
 import { mm } from './format';
+import { CraftFlyout } from '../../craftbox/ui';
 import './panels.css';
 
 const TOOLS: { id: ToolId; icon: IconName; label: string; key: string }[] = [
   { id: 'select', icon: 'select', label: 'Select & move', key: 'V' },
   { id: 'pan', icon: 'pan', label: 'Pan', key: 'H / Space' },
-  { id: 'text', icon: 'text', label: 'Cut-out letters', key: 'T' },
+  { id: 'text', icon: 'text', label: 'Write & draw', key: 'T' },
   { id: 'shape', icon: 'shape', label: 'Cut a paper shape', key: 'S' },
   { id: 'lasso', icon: 'scissors', label: 'Freehand cut', key: 'L' },
   { id: 'tape', icon: 'tape', label: 'Tape', key: 'P' },
   { id: 'glue', icon: 'glue', label: 'Glue smear brush', key: 'G' },
   { id: 'glitter', icon: 'glitter', label: 'Glitter: glue, pour, blow', key: 'J' },
+  { id: 'craft', icon: 'craftbox', label: 'Craft box', key: 'C' },
 ];
 
 /**
@@ -70,20 +74,22 @@ function ShapeFlyout() {
   return (
     <LevelScope id="flyout:shape" title="Paper shape" level="simple" chip="none">
       <Setting level="simple">
-      <div className="tb-shapes">
-        {SHAPE_TOOL_KINDS.map((k) => (
+      <ShapePicker
+        value={shapeKind}
+        render={(k) => (
           <Button key={k} className="tb-shape" active={shapeKind === k} title={SHAPE_NAMES[k]} onClick={() => setUi({ shapeKind: k })}>
             <ShapeGlyph kind={k} size={24} />
             <span className="tb-shape-name">{SHAPE_NAMES[k]}</span>
           </Button>
-        ))}
-      </div>
+        )}
+        gridClass="tb-shapes"
+      />
       </Setting>
       <Setting level="simple">
       <div className="pp-sub">Paper colour</div>
       <ColourPick value={color} auto={cycle[0] ?? pal[0]} mix={cycle} swatches={[...new Set([...pal, ...CHRISTMAS_SWATCHES])]} autoLabel="mix it up" onChange={(c) => set({ shapeColor: c })} />
       </Setting>
-      <p className="tb-hint">Drag on the card. Shift = square.</p>
+      <p className="tb-hint">Drag on the card, or click for a standard size. Shift = square.</p>
     </LevelScope>
   );
 }
@@ -162,7 +168,14 @@ function GlueFlyout() {
 }
 
 function TextFlyout() {
-  return <p className="tb-hint">Click on the card to place cut-out letters, then type in the Lettering box on the right (it gets the focus). Double-click lettering to edit it again.</p>;
+  return (
+    <>
+      <Setting level="simple">
+        <Button onClick={startDrawing}>Draw by hand</Button>
+      </Setting>
+      <p className="tb-hint">Or click on the card to place words, then type in the Lettering box on the right. There you choose cut-out letters or a message written by hand.</p>
+    </>
+  );
 }
 
 const FLYOUTS: Partial<Record<ToolId, { title: string; body: () => ReactNode; className?: string; reservePx?: number }>> = {
@@ -170,7 +183,8 @@ const FLYOUTS: Partial<Record<ToolId, { title: string; body: () => ReactNode; cl
   lasso: { title: 'Freehand cut', body: () => <LassoFlyout /> },
   tape: { title: 'Tape', body: () => <TapeFlyout /> },
   glue: { title: 'Glue brush', body: () => <GlueFlyout /> },
-  text: { title: 'Letters', body: () => <TextFlyout /> },
+  text: { title: 'Write & draw', body: () => <TextFlyout /> },
+  craft: { title: 'Craft box', body: () => <CraftFlyout />, reservePx: 460 },
   glitter: { title: GLITTER_TEXT.title, body: () => <GlitterFlyout />, className: 'gl-wide', reservePx: 560 },
 };
 
@@ -261,8 +275,8 @@ export function Toolbar() {
         </div>
       ))}
       <div className="tb-spacer" />
-      {/* a real button: the tooltip on hover, and a click (or touch) puts the hint in the status line */}
-      <button type="button" className="tb-help" title={TOOL_HINTS[tool]} aria-label={`Help: ${TOOL_HINTS[tool]}`} onClick={() => useStore.getState().setUi({ status: TOOL_HINTS[tool] })}>
+      {/* opens the how-to (a click that only changed the status line looked like nothing had happened); the tool's own hint is the tooltip */}
+      <button type="button" className="tb-help" title={`Help: how to make a card. ${TOOL_HINTS[tool]}`} aria-label="Help: how to make a card" onClick={() => useStore.getState().openDialog('about')}>
         ?
       </button>
     </div>

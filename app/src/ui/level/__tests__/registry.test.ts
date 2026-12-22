@@ -80,6 +80,7 @@ describe('scopeShape (what a shown scope looks like at Simple)', () => {
     expect(shape([['x', e('all')], ['y', e('all')]]).frameHidden).toBe(true);
     expect(shape([['x', e('all')], ['b', e('more')]]).frameHidden).toBe(false);
     expect(shape([['x', e('all')], ['a', e('simple')]]).frameHidden).toBe(false);
+    expect(scopeShape(summarize([['x', e('all')]]), 'none', true).frameHidden).toBe(false); // the rows of a list show without a Setting
     expect(shape([]).frameHidden).toBe(false); // an old section with no Settings at all is untouched
   });
 });

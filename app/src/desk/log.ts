@@ -120,7 +120,8 @@ function readEvent(e: unknown): DeskEvent | null {
     case 'discard': {
       const out = readOutline(e.out), paper = readPaper(e.paper);
       if (!of || !out || !paper || !TOOLS.has(e.tool) || !MANNERS.has(e.how)) return null;
-      return { ...base, k: 'discard', of, how: e.how as DiscardManner, tool: e.tool as CutToolId, paper, out, ...(fin(e.far) && e.far > 0 ? { far: Math.min(1, e.far) } : {}) };
+      const torn = Array.isArray(e.torn) && e.torn.length >= 4 && e.torn.length % 2 === 0 && e.torn.length <= 1200 && e.torn.every(whole) ? { torn: (e.torn as number[]).slice() } : {};
+      return { ...base, k: 'discard', of, how: e.how as DiscardManner, tool: e.tool as CutToolId, paper, out, ...torn, ...(fin(e.far) && e.far > 0 ? { far: Math.min(1, e.far) } : {}) };
     }
     case 'tape':
       if (!of || (e.what !== 'end' && e.what !== 'wad') || !TAPES.has(e.tape) || typeof e.c !== 'string' || !HEX.test(e.c) || !fin(e.w) || !fin(e.l)) return null;

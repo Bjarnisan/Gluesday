@@ -726,7 +726,7 @@ await scenario(browser, 'G3', 'the Layers list: the glitter row, its actions, re
   await menu.first().getByText('Hide', { exact: true }).click();
   await nextFrames(page, 3);
   g = await snap(page);
-  check('G3', 'Hide in that menu hides the glitter layer as one undo step and closes the menu', g.glitter[0].visible === false && g.past.length === nBefore + 1 && (await page.locator('[role=menu]').count()) === 0, g.past.slice(-2));
+  check('G3', 'Hide in that menu hides the glitter layer as one undo step and closes the menu', g.glitter[0].visible === false && g.past.length === nBefore + 1 && (await page.locator('[role=menu]:not([inert])').count()) === 0, g.past.slice(-2)); // (a closing menu fades out, inert)
   await press(page, 'Control+z', 3);
   await row.click({ button: 'right' });
   await nextFrames(page, 3);
