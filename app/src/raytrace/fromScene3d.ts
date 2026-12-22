@@ -117,8 +117,8 @@ const FIBRE_MM = 0.012;
 /** What of glue differs from any other solid. */
 function glueMaterial(g: GlueMesh, color: V3, opacity: number, roughness: number): Partial<RtMaterial> {
   const clear = CLEAR_GLUE[g.look];
-  // (glue brushed out dull has no second, sharper shine: only a final picture has such)
-  const body = clear && roughness > 0.5 ? { ...clear, soft: 0 } : clear;
+  // (glue brushed out dull has no second, sharper shine, and mirrors no dim room that would have to darken it: only a final picture has such)
+  const body = clear && roughness > 0.5 ? { ...clear, soft: 0, wet: 0.06, room: 1, flank: 0.5 * clear.flank } : clear;
   // (what is seen in a flat film is the dim room round the camera, which the traced room does not have: the card is dimmed instead: 0.18, so that dried white glue changes it as much as in Standard and 3D paper)
   if (body) return { body: { ...body, wet: body.wet + 0.18 * (1 - body.room), rim: body.rim * 1.5 }, opacity: g.opacity };
   if (g.look === 'milk') return { opacity: opacity * g.opacity, color: color.map((c) => c * MILK_GLUE.tone) as V3, dome: MILK_GLUE.slope };
