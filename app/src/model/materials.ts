@@ -19,7 +19,7 @@ import { getPaperType } from './papers';
 import { beyondHumanScale } from './skill';
 
 /** Bump when the curves change (so a later reader can tell which table a derived value came from). */
-export const MATERIALS_VERSION = 2;
+export const MATERIALS_VERSION = 3;
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 const r3 = (v: number): number => Math.round(v * 1000 + 1e-6) / 1000;
@@ -35,6 +35,8 @@ export interface Materials {
     wrinkle: number;
     aging: number;
     showThrough: number;
+    /** How badly pictures come out of the printer (paper.printFaults): 1 at Daycare, a clean print from Weekend crafter up. */
+    printFaults: number;
   };
   /** Steps of glue.mess, glue.amount and glue.lift. */
   glue: { mess: number; amount: number; lift: number };
@@ -48,6 +50,7 @@ const TABLE = {
   wrinkle: [0.28, 0.14, 0, -0.04, -0.06],
   aging: [0.1, 0.05, 0, 0, 0],
   showThrough: [0.1, 0.05, 0, 0, 0],
+  printFaults: [1, 0.5, 0, 0, 0],
   mess: [0.75, 0.4, 0, -0.05, -0.05],
   // (never less than an even film: glue that does not reach the edge lets it lift, and more skill must not do that)
   amount: [0.45, 0.3, 0, 0, 0],
@@ -66,7 +69,7 @@ export function materialsOf(ladderSkill: number): Materials {
   const v = (k: keyof typeof TABLE): number => at(TABLE[k], s);
   return {
     version: MATERIALS_VERSION,
-    paper: { thicknessFactor: v('thicknessFactor'), evenness: v('evenness'), wrinkle: v('wrinkle'), aging: v('aging'), showThrough: v('showThrough') },
+    paper: { thicknessFactor: v('thicknessFactor'), evenness: v('evenness'), wrinkle: v('wrinkle'), aging: v('aging'), showThrough: v('showThrough'), printFaults: v('printFaults') },
     glue: { mess: v('mess'), amount: v('amount'), lift: v('lift') },
   };
 }
@@ -118,6 +121,8 @@ export function applyMaterials(look: PieceLook, skill: number, styleSkill: numbe
   }
   const even = Math.min(1, b.paper.evenness / a.paper.evenness);
   if (op.evenness === undefined && even < 1) paper.evenness = r3(even);
+  const faults = b.paper.printFaults - a.paper.printFaults;
+  if (op.printFaults === undefined && faults > 0) paper.printFaults = r3(clamp01((paper.printFaults ?? 0) + faults));
   if (glue.type !== 'none') {
     if (messy && skill < styleSkill) glue.mess = step(glue.mess, a.glue.mess, b.glue.mess);
     if (og.amount === undefined) glue.amount = Math.max(step(glue.amount, a.glue.amount, b.glue.amount), Math.min(glue.amount, LEAST_AMOUNT));

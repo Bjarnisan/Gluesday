@@ -22,14 +22,14 @@ describe('materialsOf', () => {
       const a = ms[i - 1]!, b = ms[i]!;
       expect(b.paper.thicknessFactor).toBeGreaterThanOrEqual(a.paper.thicknessFactor);
       expect(b.paper.evenness).toBeGreaterThanOrEqual(a.paper.evenness);
-      for (const k of ['wrinkle', 'aging', 'showThrough'] as const) expect(b.paper[k], k).toBeLessThanOrEqual(a.paper[k]);
+      for (const k of ['wrinkle', 'aging', 'showThrough', 'printFaults'] as const) expect(b.paper[k], k).toBeLessThanOrEqual(a.paper[k]);
       for (const k of ['mess', 'amount', 'lift'] as const) expect(b.glue[k], k).toBeLessThanOrEqual(a.glue[k]);
     }
   });
   it('is zero at Weekend crafter, who made the default style', () => {
     expect(materialsOf(W)).toEqual({
       version: MATERIALS_VERSION,
-      paper: { thicknessFactor: 1, evenness: 1, wrinkle: 0, aging: 0, showThrough: 0 },
+      paper: { thicknessFactor: 1, evenness: 1, wrinkle: 0, aging: 0, showThrough: 0, printFaults: 0 },
       glue: { mess: 0, amount: 0, lift: 0 },
     });
   });
@@ -52,6 +52,16 @@ describe('applyMaterials', () => {
       const h = HAND[id];
       expect({ wrinkle: paper.wrinkle, mess: glue.mess, amount: glue.amount, lift: glue.lift }, id).toEqual({ wrinkle: h.wrinkle, mess: h.mess, amount: h.amount, lift: h.lift });
     }
+  });
+  it('prints badly below the style\'s own skill only, and never over a value of the piece\'s own', () => {
+    expect([0, 0.25, 0.5, 0.75, 1].map((s) => shape(s).paper.printFaults)).toEqual([1, 0.5, undefined, undefined, undefined]);
+    expect(shape(0, { paper: { printFaults: 0 } }).paper.printFaults).toBe(0);
+    // a style made by a child is printed the way it was designed, and worse below that
+    const kid = (skill?: number) => resolveLook({ styleId: 'kindergarten', ...(skill === undefined ? {} : { pieceDefaults: { skill } }) }, { kind: 'image', look: {}, seed: 1 });
+    expect(kid().paper.printFaults).toBeUndefined();
+    expect(kid(0).paper.printFaults).toBe(0.5);
+    // a bought sticker comes from a printing works
+    expect(shape(0, {}, { sticker: {} }).paper.printFaults).toBeUndefined();
   });
   it('hot glue, tape and foam follow too; a loose piece has no glue to be messy with', () => {
     const l = baseLook();
