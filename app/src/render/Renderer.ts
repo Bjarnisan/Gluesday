@@ -538,6 +538,7 @@ export class Renderer {
     if (!this.deferFullPiece || this.kit.isReady(...PIECE_FULL)) return this.kit.program(...PIECE_FULL);
     if (this.fullPieceFailed) return lean;
     this.missedFullPiece = true;
+    this.standInDrawn = true;
     this.fullPieceWait ??= this.kit.programAsync(...PIECE_FULL).then(
       () => {
         this.fullPieceWait = null;
@@ -558,6 +559,14 @@ export class Renderer {
   missedFullPiece = false;
   private fullPieceWait: Promise<void> | null = null;
   private fullPieceFailed = false;
+
+  /** The picture on screen holds a lean stand-in (cleared whenever the view's scene is drawn again). */
+  private standInDrawn = false;
+
+  /** True while something in the picture on screen is waiting for the full piece program. */
+  pieceStandIn(): boolean {
+    return this.standInDrawn && this.fullPieceWait !== null;
+  }
 
   /** The compile that draws are waiting for, or null. It resolves when the next frame will have the feature. */
   pieceWait(): Promise<void> | null {
@@ -747,6 +756,7 @@ export class Renderer {
         const sk = this.sceneKey(input, sq);
         let sceneRan = false;
         if (!f.info || !f.sceneKey || !sameKey(sk, f.sceneKey)) {
+          this.standInDrawn = false;
           f.info = this.drawScene(input, reg, f);
           f.sceneKey = sk;
           f.capKey = null;
@@ -1025,6 +1035,7 @@ export class Renderer {
       const sk = this.viewSceneKey(input, r);
       let sceneRan = false;
       if (!f.info || !f.sceneKey || !sameKey(sk, f.sceneKey)) {
+        this.standInDrawn = false;
         f.info = this.drawScene(input, r, f);
         f.sceneKey = sk;
         f.capKey = null;

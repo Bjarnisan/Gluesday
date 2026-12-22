@@ -72,6 +72,8 @@ export interface EngineStatus {
   building: number;
   /** Duration of the last finished layer build (ms). */
   lastBuildMs?: number;
+  /** Something in the picture is drawn without its paper effect while the full piece program compiles. */
+  finishing?: boolean;
 }
 
 /** Glue strokes are hit within half their (scaled) width + this (canvas mm). */
@@ -430,7 +432,7 @@ export class Engine {
 
   getStatus(): EngineStatus {
     const b = this.builder.getStatus();
-    return { warming: this.warming, building: b.building, lastBuildMs: b.lastBuildMs };
+    return { warming: this.warming, building: b.building, lastBuildMs: b.lastBuildMs, ...(this.renderer?.pieceStandIn?.() ? { finishing: true } : {}) };
   }
 
   onStatus(cb: (s: EngineStatus) => void): () => void {
@@ -446,7 +448,7 @@ export class Engine {
   private emitStatus(): void {
     const s = this.getStatus();
     const l = this.lastStatus;
-    if (s.warming === l.warming && s.building === l.building && s.lastBuildMs === l.lastBuildMs) return;
+    if (s.warming === l.warming && s.building === l.building && s.lastBuildMs === l.lastBuildMs && s.finishing === l.finishing) return;
     this.lastStatus = s;
     this.statusListeners.forEach((f) => f(s));
   }
@@ -740,6 +742,7 @@ export class Engine {
 
   /** A progressive mode asks for its next frame here; the standard renderer has neither member. */
   private afterModeFrame(): void {
+    this.emitStatus();
     const wait = this.renderer?.pieceWait?.();
     if (wait && wait !== this.pieceWaited) {
       this.pieceWaited = wait;
