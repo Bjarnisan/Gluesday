@@ -8,3 +8,11 @@ declare module 'virtual:envelope-player' {
   export const scriptHash: string;
   export const styleHash: string;
 }
+
+/** The page a receiver of a moving card opens, as text (mechPlugin.ts). */
+declare module 'virtual:mech-page' {
+  export const script: string;
+  export const style: string;
+  export const scriptHash: string;
+  export const styleHash: string;
+}

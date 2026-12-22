@@ -52,11 +52,11 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | RND | 83 | 64 | 1 | 8 | 14 | 0 | 1 | 3 | 174 | 43 | 131 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
-| DOC | 136 | 68 | 1 | 64 | 2 | 0 | 0 | 1 | 272 | 43 | 229 |
+| DOC | 137 | 69 | 1 | 64 | 2 | 0 | 0 | 1 | 274 | 45 | 229 |
 | UI | 56 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 120 | 37 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **499** | **376** | **13** | **261** | **63** | **2** | **50** | **31** | **1295** | **283** | **1012** |
+| **Total** | **500** | **377** | **13** | **261** | **63** | **2** | **50** | **31** | **1297** | **285** | **1012** |
 
 ### Gaps (Not started)
 
@@ -7846,6 +7846,20 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - A photo or scan of a drawing (a child's, say) becomes pieces of paper on the user's own card: coloured areas cut from paper, lines as strips, each piece movable and changeable like any other; they arrive as one group named Drawing, in one undo step.
 - Source: the owner's words were "Yes, build it".
 - Evidence: `app/src/drawing`, `ui/dialogs/DrawingDialog.tsx`, `drawing/__tests__/vectorize.test.ts`. Missing: only tried on pictures made by a program, never on a real photo of a real drawing.
+
+**DOC-273 · The card can be crumpled into a ball, thrown and smoothed out again** — *Met* · user
+
+- The user's own card is squeezed into a ball, thrown, picked up and smoothed; the film is the real calculation, not a prepared one. The creases are saved with the card and show on screen, in export and in print. What comes loose follows the real glue. One undo brings the card back, and it can be stopped at any time.
+- Source: 22 Dec. The owner's answer to the crumple experiment: "Yes, with the ball and the throw".
+- Check: Edit > Crumple the card…; `app/src/crumple/__tests__`.
+- Evidence: `app/src/crumple/`, `render/creaseDraw.ts`. Open: the outline stays straight in Standard.
+
+**DOC-274 · Cards with parts that move, from ready-made mechanisms** — *Partly met* · user
+
+- A door, a pull-up, a jumping jack and a wheel with a window, added ready-made or from the user's own piece. They move on the desk, in a file the receiver can move, and can be built from printed sheets with steps. At low skill they can jam.
+- Source: 22 Dec. The owner's answer to the moving-parts experiment: "Yes, with ready-made mechanisms".
+- Check: right-click a piece > Make it move; `app/src/mech/__tests__`; `docs/MECHANISMS.md`.
+- Evidence: `app/src/mech/`. Missing: nothing has been built in real paper, so the measures are not checked.
 
 ## User interface (UI)
 

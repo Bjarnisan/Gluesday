@@ -7,7 +7,9 @@ import { onEngine } from './engineFor';
 import { shoot } from './shot';
 import { layerScaleXY } from '../engine/layerGeometry';
 import { groupIndex } from '../model/groups';
-import type { Project } from '../model/types';
+import type { BuildGuide } from '../mech/build';
+import { hasMechanism } from '../mech/tag';
+import type { ID, Project } from '../model/types';
 import { mat3Apply } from '../render/glkit';
 import { mmToPx, pxToMm } from '../model/units';
 import type { BuiltPiece } from '../build/types';
@@ -22,6 +24,9 @@ const px = (mm: number) => mmToPx(mm, DPI);
 
 interface KitPiece {
   n: number;
+  layer: ID;
+  /** Where to fold it and where a pin or a string goes through (moving parts), build px. */
+  marks?: { kind: 'fold' | 'pin' | 'string'; pts: [number, number][] }[];
   name: string;
   piece: BuiltPiece;
   /** Build px to card mm. */
@@ -35,14 +40,16 @@ interface KitPiece {
 }
 
 /** The pieces of the card, bottom first: that is the order they are glued in. */
-async function collect(engine: Engine, project: Project): Promise<{ pieces: KitPiece[]; extras: string[] }> {
+async function collect(engine: Engine, project: Project): Promise<{ pieces: KitPiece[]; extras: string[]; moving: BuildGuide | null }> {
   await engine.whenIdle();
   const seen = groupIndex(project);
   const dpi = project.canvas.dpi;
   const pieces: KitPiece[] = [];
   const extras = new Set<string>();
   for (const layer of project.layers) {
-    if (!seen.visible(layer)) continue;
+    if (!seen.visible(layer) && !layer.moves?.off) continue;
+    // (the pins and the string of a moving part are asked for by name)
+    if (layer.kind === 'craft' && layer.moves && !layer.moves.on) continue;
     if (layer.kind === 'tape') extras.add('sticky tape');
     else if (layer.kind === 'glitter') extras.add('glitter');
     else if (layer.kind === 'craft') extras.add('the craft box things (buttons, yarn, cotton wool or eyes)');
@@ -62,10 +69,33 @@ async function collect(engine: Engine, project: Project): Promise<{ pieces: KitP
       const ys = points.map((p) => p[1]);
       const box = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
       const [cx, cy] = mat3Apply(m, box.x + box.w / 2, box.y + box.h / 2);
-      pieces.push({ n: pieces.length + 1, name: layer.name, piece, kx, ky, flipX: !!t.flipX, box, at: [pxToMm(cx, dpi), pxToMm(cy, dpi)] });
+      pieces.push({ n: pieces.length + 1, layer: layer.id, name: layer.name, piece, kx, ky, flipX: !!t.flipX, box, at: [pxToMm(cx, dpi), pxToMm(cy, dpi)] });
     }
   }
-  return { pieces, extras: [...extras] };
+  const moving = hasMechanism(project.layers) ? await movingParts(engine, project, pieces) : null;
+  return { pieces, extras: [...extras, ...(moving?.needs ?? [])], moving };
+}
+
+/** Folds, holes and steps for the parts that move. */
+async function movingParts(engine: Engine, project: Project, pieces: KitPiece[]): Promise<BuildGuide | null> {
+  const [{ buildGuide }, { geoOf }, { resolveMechanisms }, { apply, inv, layerToCard, mul }] = await Promise.all([import('../mech/build'), import('../mech/art'), import('../mech/resolve'), import('../mech/frames')]);
+  const geo = geoOf(engine, project);
+  const found = resolveMechanisms(project, geo);
+  if (!found.mechs.length) return null;
+  const guide = buildGuide(project, geo, found, (id) => {
+    const ns = pieces.filter((k) => k.layer === id).map((k) => k.n);
+    return ns.length > 2 ? `${ns[0]} to ${ns[ns.length - 1]}` : ns.join(' and ');
+  });
+  for (const mark of guide.marks) {
+    const layer = project.layers.find((l) => l.id === mark.id)!;
+    const built = engine.builder.latest(layer.id);
+    const k = pieces.find((x) => x.layer === mark.id);
+    if (!built || !k) continue;
+    const m = layerMatrix(layer, built);
+    const to = mul(inv([m[0], m[1], m[3], m[4], m[6], m[7]]), layerToCard(layer));
+    (k.marks ??= []).push({ kind: mark.kind, pts: mark.pts.map((q) => apply(to, q)) });
+  }
+  return guide;
 }
 
 const surface = (p: BuiltPiece): OffscreenCanvas => {
@@ -101,7 +131,67 @@ function drawPiece(ctx: OffscreenCanvasRenderingContext2D, k: KitPiece, cx: numb
   ctx.stroke();
   ctx.clip('evenodd');
   ctx.drawImage(surface(k.piece), k.piece.x, k.piece.y, k.piece.width, k.piece.height);
+  const mm = 1 / Math.sqrt(Math.abs(sx * sy)); // (build px for one px of the sheet)
+  for (const mark of k.marks ?? []) {
+    ctx.beginPath();
+    const [[x, y], end] = mark.pts;
+    const r = px(1.6) * mm;
+    if (mark.kind === 'fold') {
+      ctx.moveTo(x, y);
+      ctx.lineTo(...end);
+      ctx.setLineDash([px(2) * mm, px(1.4) * mm]);
+    } else if (mark.kind === 'pin') {
+      ctx.moveTo(x - r, y);
+      ctx.lineTo(x + r, y);
+      ctx.moveTo(x, y - r);
+      ctx.lineTo(x, y + r);
+    } else ctx.arc(x, y, r * 0.5, 0, 2 * Math.PI);
+    // dark on white: it shows on paper of any colour
+    for (const [color, w] of [['#ffffff', 0.7], ['#222222', 0.25]] as const) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = px(w) * mm;
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+  }
   ctx.restore();
+}
+
+/** The page about the parts that move: how each is put together. */
+function movingPage(sheet: SheetId, guide: BuildGuide): OffscreenCanvas {
+  const s = SHEETS[sheet];
+  const [c, g] = page(sheet);
+  label(g, 'The parts that move', px(s.shortMm / 2), px(SHEET_MARGIN_MM), 7);
+  g.textAlign = 'left';
+  const left = SHEET_MARGIN_MM + 8;
+  const wide = px(s.shortMm - SHEET_MARGIN_MM - left - 4);
+  let y = SHEET_MARGIN_MM + 14;
+  const write = (text: string, x: number, mm: number): void => {
+    g.font = `${px(mm)}px ${FONT}`;
+    let row = '';
+    for (const word of [...text.split(' '), '']) {
+      const next = row ? `${row} ${word}` : word;
+      if (word && g.measureText(next).width < wide) {
+        row = next;
+        continue;
+      }
+      g.fillText(row, px(x), px(y));
+      y += mm * 1.35;
+      row = word;
+    }
+  };
+  write('Dashed line: fold. Cross: a hole for a pin. Small ring: a hole for the string. The numbers are the ones on the pieces.', left, 3.8);
+  for (const b of guide.blocks) {
+    y += 4;
+    write(b.title, left, 5.2);
+    b.steps.forEach((step, i) => {
+      g.font = `${px(4)}px ${FONT}`;
+      g.fillText(`${i + 1}.`, px(left), px(y));
+      write(step, left + 7, 4);
+      y += 0.8;
+    });
+  }
+  return c;
 }
 
 function page(sheet: SheetId): [OffscreenCanvas, OffscreenCanvasRenderingContext2D] {
@@ -162,7 +252,7 @@ export interface Kit {
  */
 export async function makeKit(project: Project, cardMm: [number, number], sheet: SheetId): Promise<Kit> {
   await document.fonts?.load(`24px ${FONT}`).catch(() => undefined);
-  const { pieces, extras } = await onEngine(project, (e) => collect(e, project));
+  const { pieces, extras, moving } = await onEngine(project, (e) => collect(e, project));
   const [cw, ch] = cardMm;
   const sizes = pieces.map((k) => ({ n: k.n, w: k.box.w * k.kx, h: k.box.h * k.ky }));
   const scale = kitScale([...sizes, { w: cw, h: ch }], sheet);
@@ -205,6 +295,7 @@ export async function makeKit(project: Project, cardMm: [number, number], sheet:
   const size = `${Math.round(cw * scale)} × ${Math.round(ch * scale)} mm`;
   const words = [
     'Cut the pieces out along the thin lines. Glue them on in number order, 1 first.',
+    ...(moving ? ['Not the parts that move: how they are put together is on the next sheet.'] : []),
     printFace ? `The card itself: cut out the last sheet (${size}).` : `The card itself: white card stock, ${size}.`,
     `You also need: scissors, a glue stick${extras.length ? `, ${extras.join(' and ')}` : ''}.`,
     ...(scale < 0.995 ? [`Everything is ${Math.round(scale * 100)}% of its real size, so that it fits this paper.`] : []),
@@ -220,6 +311,7 @@ export async function makeKit(project: Project, cardMm: [number, number], sheet:
     if (y < s.longMm - SHEET_MARGIN_MM - 4) label(g, name.slice(0, 40), px(s.shortMm * (i % 2 ? 0.72 : 0.28)), px(y), 3.2);
   });
   pages.push(guide);
+  if (moving) pages.push(movingPage(sheet, moving));
 
   // ---- the pieces
   for (let n = 0; n < laid.sheets; n++) {

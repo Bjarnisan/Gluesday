@@ -218,6 +218,38 @@ export interface LayerBase {
   grainAngle?: number;
   /** Added by the little sibling (src/sibling). The value is the version. Taking its things off removes exactly these. */
   sibling?: 1;
+  /** This piece belongs to something that moves: a door, a pull-up, a jumping jack, a wheel (docs/MECHANISMS.md). Absent = an ordinary piece. */
+  moves?: MoveTag;
+}
+
+export type MechKind = 'flap' | 'pullup' | 'jack' | 'wheel';
+
+/**
+ * What a piece does in a mechanism. The layers themselves are ordinary ones, drawn at rest (door shut, figure down). Where the
+ * mechanism is and how far it goes is read from where its pieces lie, so moving, turning and resizing them needs nothing here.
+ */
+export interface MoveTag {
+  v: 1;
+  /** Which mechanism: its pieces share the id. */
+  id: ID;
+  kind: MechKind;
+  /**
+   * flap: door. pullup: slider, pocket. jack: body, armL, armR, legL, legR, string, pin. wheel: disc, cover, pin.
+   * With `on`: the part this piece is stuck to ('still' = the card itself).
+   */
+  part: string;
+  /** Not a part of its own, but a piece somebody stuck to `part`. Without this, what lies under the piece decides. */
+  on?: true;
+  /** Flap: the edge it hangs from. */
+  side?: 'left' | 'right' | 'top' | 'bottom';
+  /** The part's own sheet, layer-local px at scale 1: x0, y0, x1, y1. */
+  box?: [number, number, number, number];
+  /** What it turns around, layer-local px at scale 1. */
+  at?: Vec2;
+  /** Taken off for a moment, to work behind it (the layer is hidden as well). */
+  off?: true;
+  /** Pull-up: held up to work on it, moved by this many of the pocket's own px. */
+  up?: number;
 }
 
 export interface CropRect {
@@ -428,7 +460,7 @@ export interface GlitterLayer extends LayerBase {
 }
 
 /** What is in the craft box: things glued on that are not paper (src/craftbox). */
-export type CraftKind = 'cotton' | 'button' | 'eyes' | 'yarn';
+export type CraftKind = 'cotton' | 'button' | 'eyes' | 'yarn' | 'pin';
 
 export interface CraftLayer extends LayerBase {
   kind: 'craft';
