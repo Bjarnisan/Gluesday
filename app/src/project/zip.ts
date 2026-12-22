@@ -23,6 +23,7 @@ import { wrapGrainAngle } from '../model/grain';
 import { canBeSticker, normalizeSticker } from '../model/sticker';
 import { normalizeAdvent } from '../model/advent';
 import { normalizeCandle, sanitizeCandleFields } from '../model/candle';
+import { normalizeShow } from '../model/show';
 import { createGlueLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer, DEFAULT_PROJECT_NAME, PROJECT_FORMAT } from '../model/factory';
 import { normalizeRig, rigFromLegacy } from '../model/scene';
 import { normalizeFraming } from '../model/cardFraming';
@@ -539,6 +540,8 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
     for (const [id, v] of Object.entries(json.popup.stand)) if (typeof v === 'boolean') stand[id] = v;
     if (Object.keys(stand).length) p.popup = { v: 1, stand };
   }
+  const show = normalizeShow(json.show);
+  if (show) p.show = show;
   const puppet = normalizePuppet(json.puppet, p.assets);
   if (puppet) p.puppet = puppet;
   const advent = normalizeAdvent(json.advent, p.assets);

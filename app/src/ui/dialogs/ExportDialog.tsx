@@ -8,7 +8,7 @@ import { engine } from '../../engine/Engine';
 import { canTilt, CHOICES, FORMAT_NAME, PHOTO_PAPERS, PHOTO_TRIM_MM, POST_SHAPES, defaultOptions, describePlan, exportRecap, formatsFor, isPrint, planExport, type ExportChoice, type ExportFormat, type ExportOptions, type Make, type Pages, type PhotoPaper, type PostShape } from '../../export/choices';
 import { SHEETS, type SheetId } from '../../export/fold';
 import { isWhiteCard } from '../../export/bare';
-import { openingChoice, openExportOn } from '../../export/opening';
+import { openingChoice, openingSend, openExportOn, openSendOn } from '../../export/opening';
 import { canCopy, canShare, copyPicture, download, fmtBytes, makeFile, previewBlob, printPlan, safeName, shareFile, type MadeFile } from '../../export/run';
 import { candleLit } from '../../model/candle';
 import { SendFilm, type FilmKind } from '../../film/ui/SendFilm';
@@ -22,6 +22,7 @@ import { Setting } from '../level/Setting';
 import './dialogs.css';
 
 // loaded when first asked for: the program starts no slower for it
+const SendShow = lazy(() => import('../../theatre/ui/SendShow'));
 const PuppetFilm = lazy(() => import('../../puppet/ui/PuppetFilm').then((m) => ({ default: m.PuppetFilm })));
 
 const FORMAT_HINT: Record<ExportFormat, string> = {
@@ -39,12 +40,13 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
   const [first] = useState<ExportChoice | null>(() => props.initialChoice ?? openingChoice());
   useEffect(() => {
     openExportOn(null);
+    openSendOn(null);
     return () => void import('../../export/engineFor').then((m) => m.releaseSpare());
   }, []);
   const [choice, setChoice] = useState<ExportChoice | null>(first);
   const [last, setLast] = useState<ExportChoice>(first ?? 'send');
   const [changed, setChanged] = useState<Partial<ExportOptions>>({});
-  const [picked, setWhat] = useState<'picture' | FilmKind | 'envelope' | 'sings' | 'moving' | 'advent'>('picture');
+  const [picked, setWhat] = useState<'picture' | FilmKind | 'envelope' | 'sings' | 'moving' | 'show' | 'advent'>(() => openingSend() ?? 'picture');
   const [stage, setStage] = useState<string | null>(null);
   const [result, setResult] = useState<{ url: string; file: string; size: number } | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -242,7 +244,7 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
               {choice === 'send' && (
                 <Setting level="simple">
                   <div className="pk-field-label pk-np-label">What to send</div>
-                  <ChoiceChips<'picture' | FilmKind | 'envelope' | 'sings' | 'moving' | 'advent'> ariaLabel="What to send" value={what} onChange={setWhat} columns={2} options={[{ value: 'picture', label: 'A picture' }, ...(candleLit(project) ? [{ value: 'candle' as const, label: 'The candle burning', hint: 'A film of your card in the dark with the candle flickering behind it' }] : []), { value: 'making', label: 'A film of making it', hint: 'A short stop-motion film of your card being made' }, { value: 'box', label: 'A music box', hint: 'A film in which your card plays itself as a tune' }, { value: 'sings', label: 'Your pet sings', hint: 'A film: the pet in a picture on your card barks or meows a song' }, { value: 'envelope', label: 'In an envelope they tear open', hint: 'A web page file: your card arrives as post' }, ...(moves ? [{ value: 'moving' as const, label: 'A card they can move', hint: 'A web page file: they move the parts themselves' }] : []), { value: 'advent' as const, label: 'An advent calendar', hint: 'A web page file: they open one door a day' }]} />
+                  <ChoiceChips<'picture' | FilmKind | 'envelope' | 'sings' | 'moving' | 'show' | 'advent'> ariaLabel="What to send" value={what} onChange={setWhat} columns={2} options={[{ value: 'picture', label: 'A picture' }, { value: 'show', label: 'A show', hint: 'A film: the things on your card act a little play in a toy theatre' }, ...(candleLit(project) ? [{ value: 'candle' as const, label: 'The candle burning', hint: 'A film of your card in the dark with the candle flickering behind it' }] : []), { value: 'making', label: 'A film of making it', hint: 'A short stop-motion film of your card being made' }, { value: 'box', label: 'A music box', hint: 'A film in which your card plays itself as a tune' }, { value: 'sings', label: 'Your pet sings', hint: 'A film: the pet in a picture on your card barks or meows a song' }, { value: 'envelope', label: 'In an envelope they tear open', hint: 'A web page file: your card arrives as post' }, ...(moves ? [{ value: 'moving' as const, label: 'A card they can move', hint: 'A web page file: they move the parts themselves' }] : []), { value: 'advent' as const, label: 'An advent calendar', hint: 'A web page file: they open one door a day' }]} />
                 </Setting>
               )}
               {own ? (
@@ -250,6 +252,10 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
                   {what === 'sings' ? (
                     <Suspense fallback={<Spinner label="Fetching the scissors…" />}>
                       <PuppetFilm />
+                    </Suspense>
+                  ) : what === 'show' ? (
+                    <Suspense fallback={<Spinner label="Fetching the scissors…" />}>
+                      <SendShow />
                     </Suspense>
                   ) : film ? (
                     <SendFilm kind={what as FilmKind} />

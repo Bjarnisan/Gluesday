@@ -52,11 +52,11 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | RND | 86 | 64 | 1 | 8 | 14 | 0 | 1 | 3 | 177 | 44 | 133 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
-| DOC | 140 | 70 | 1 | 64 | 2 | 0 | 0 | 1 | 278 | 49 | 229 |
+| DOC | 141 | 70 | 1 | 64 | 2 | 0 | 0 | 1 | 279 | 50 | 229 |
 | UI | 56 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 120 | 37 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **507** | **378** | **13** | **261** | **63** | **2** | **50** | **31** | **1305** | **291** | **1014** |
+| **Total** | **508** | **378** | **13** | **261** | **63** | **2** | **50** | **31** | **1306** | **292** | **1014** |
 
 ### Gaps (Not started)
 
@@ -7904,6 +7904,12 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: the owner: "Yes, as a match I hold myself".
 - Evidence: `app/src/burn/`, `model/burn.ts`, `build/burnPiece.ts`, tests `burn/__tests__/burn.test.ts`; tried in a headless browser in all three renderers. Not tried: a real printer, a touch screen.
 
+**DOC-280 · Spill cocoa on the card, as a real part of it** — *Partly met* · user
+
+- The owner saw the experiment and answered "Yes, as a real part of the card": the stain is saved and is there in pictures, films and what you send; the wet cocoa and the towel are made better.
+- Deduced: stored per card, per piece and per page with a version and a check on load; one undo step; every renderer shows it; a slid piece takes its part and leaves a clean patch; waves as relief; "Spill cocoa" beside "Hold a match", by keyboard too; skill follows the card; a card without a stain is unchanged.
+- Evidence: `app/src/spill`, `app/src/model/spill.ts`, `app/src/spill/__tests__`, `docs/experiments/SPILL.md`; used headless in Edge. Partly: films, the envelope player and a card that opens in 3D were not looked at one by one.
+
 **DOC-282 · An advent calendar made from the card, with the user's own things behind the doors** — *Met* · user
 
 - Save or send > Send to someone > An advent calendar: one press saves one web page file. "Choose what is behind the doors…" shows the card with its doors and all doors as a small sheet; each door takes a photo, a few words, a piece of the card, or stays a surprise of the program's that can be shuffled. A door can be dragged elsewhere. Kept in the project (`advent`, version 1), with undo.
@@ -7913,6 +7919,16 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - The page works by touch and keyboard, keeps still with reduced motion, draws nothing when nothing moves, remembers opened doors where the browser lets it, and asks nothing of the internet.
 - Source: the owner: "Yes, and I choose what is behind the doors".
 - Evidence: `app/src/advent/`, `model/advent.ts`, tests `advent/__tests__/layout.test.ts`; tried in headless Edge, the receiver's page also at phone size with touch. Not tried: a real phone, Safari, Firefox, a screen reader.
+
+**DOC-283 · The things on the card put on a show in a toy theatre, to watch and to send as a film** — *Met* · user
+
+- File > Put on a show: a cast list with a picture of each piece (the hero, also acts, scenery, stays out), suggested by the program; one press starts. Save or send > Send to someone > A show: the film, MP4 (WebM where the browser cannot), with the craft sounds and one switch for them. The show is silent in the program.
+- You choose who the hero is. The choice is kept in the card (`show`, version 1) and undone like any change. What is stuck onto a figure (eyes, buttons, stickers, hand lettering, tape) travels with it; a group plays as one.
+- Skill is the stagehand: two or three mishaps at Daycare, different from card to card, none at Master and God-like. Fourteen troubles and fifteen mishaps. After the bow the curtain shuts and the greeting is the last thing seen in front of it; a card with no words ends on "THE END", one with no figure has a short show.
+- Hands stay out of the picture except where a mishap needs one, and then it is a paper glove on a paper sleeve.
+- Nothing of it is loaded before a show is asked for. The card is only read, in every renderer.
+- Source: the owner: "Yes, to watch and to send as a film"; "you choose who the hero is, and save the show as a film; the hands are made better or kept out of the picture."
+- Evidence: `app/src/theatre/`, `model/show.ts`, tests `theatre/__tests__`; tried in a headless browser in all three renderers. Not tried: a phone, a touch screen, a card that opens, a very large card.
 
 ## User interface (UI)
 
@@ -10862,7 +10878,8 @@ Carried by: RND-175, RND-177, CUT-178, DOC-275. The question was whether the can
 
 Carried by: RND-175, RND-176. Said about the experiment where one blows on the card. Blowing itself got a No.
 
-**DOC-280 · Spill cocoa on the card, as a real part of it** — *Partly met* · user
-The owner saw the experiment and answered "Yes, as a real part of the card": the stain is saved and is there in pictures, films and what you send; the wet cocoa and the towel are made better.
-Deduced: stored per card, per piece and per page with a version and a check on load; one undo step; every renderer shows it; a slid piece takes its part and leaves a clean patch; waves as relief; "Spill cocoa" beside "Hold a match", by keyboard too; skill follows the card; a card without a stain is unchanged.
-Evidence: `app/src/spill`, `app/src/model/spill.ts`, `app/src/spill/__tests__`, `docs/experiments/SPILL.md`; used headless in Edge. Partly: films, the envelope player and a card that opens in 3D were not looked at one by one.
+### U082 · 22 Dec 2026 (time not recorded)
+
+> Yes, to watch and to send as a film
+
+Carried by: DOC-283. The owner's answer to the toy theatre experiment.

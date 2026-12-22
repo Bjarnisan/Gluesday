@@ -1,0 +1,26 @@
+/* The cast list: a picture, a name and a part on each line. */
+.show-cast {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  max-height: 46vh;
+  overflow: auto;
+}
+.show-cast li {
+  display: grid;
+  grid-template-columns: 56px 1fr 150px;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 2px;
+}
+.show-cast img {
+  max-width: 52px;
+  max-height: 52px;
+  justify-self: center;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
+}
+.show-cast span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

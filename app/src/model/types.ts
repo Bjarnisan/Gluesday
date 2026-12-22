@@ -1052,6 +1052,8 @@ export interface Project {
    * piece not named = the program chooses. `v` is the version seam.
    */
   popup?: { v: 1; stand: Record<ID, boolean> };
+  /** The toy theatre (theatre/): who plays, as the person chose (model/show.ts). Absent = the program suggests. */
+  show?: import('./show').ShowChoice;
   /** The singing-pet film's choices (puppet/model.ts). The card itself is not changed by them. */
   puppet?: import('../puppet/model').PuppetSettings;
   /** What was chosen for the advent calendar (model/advent.ts). Absent = the program's own choices. */
