@@ -1,0 +1,53 @@
+/** Hands the desk to the 3D renderer while the card is tilted (ViewState.desk), and takes it back when it is not. */
+import { useEffect, useLayoutEffect, useState } from 'react';
+import { engine } from '../../engine/Engine';
+import type { HandSheet } from '../../model/types';
+import { lyingOf } from '../../papermill/lie';
+import { sheetsOf } from '../../papermill/sheets';
+import { setLaid } from '../../papermill/tilted';
+import { paint } from '../../papermill/ui/DeskPaper';
+import { useStore } from '../../state/store';
+import { onLanded, withoutFlying } from '../flying';
+import type { Desk, DeskScene } from '../types';
+import { makeDeskTop, type LyingSheet } from './deskTop';
+import { deskViewOf, pictureSource } from './DeskLayer';
+
+let made = 0;
+const painted = new WeakMap<HandSheet, HTMLCanvasElement>();
+function pictureOfSheet(s: HandSheet): HTMLCanvasElement {
+  let c = painted.get(s);
+  if (!c) {
+    c = document.createElement('canvas');
+    paint(c, s);
+    painted.set(s, c);
+  }
+  return c;
+}
+
+export function useTiltedDesk(tilted: boolean, scene: DeskScene, desk: Desk | undefined): void {
+  // (something landed, or a picture that was still loading has come)
+  const [news, setNews] = useState(0);
+  useEffect(() => onLanded(() => setNews((n) => n + 1)), []);
+  const sheets = useStore((s) => s.project.sheets);
+  const lighting = useStore((s) => s.project.lighting);
+  const renderOn = useStore((s) => s.ui.renderOn);
+  useLayoutEffect(() => {
+    if (!tilted) {
+      setLaid([]);
+      return engine.setView({ desk: undefined });
+    }
+    let gone = false;
+    const { project, ui } = useStore.getState();
+    const size = { w: window.innerWidth, h: window.innerHeight }, el = document.querySelector('.viewport-canvas')?.parentElement;
+    if (el) Object.assign(size, { w: el.clientWidth, h: el.clientHeight });
+    const view = { zoom: ui.zoom, panX: ui.panX, panY: ui.panY, dpi: project.canvas.dpi, cardW: project.canvas.widthPx };
+    const lying = sheetsOf(project).map((s, i): LyingSheet => ({ ...lyingOf(s, i, view, size), picture: pictureOfSheet(s) }));
+    const { light } = deskViewOf(project, ui, size, 1, renderOn);
+    const top = makeDeskTop(`desk${++made}`, withoutFlying(scene, desk?.events), lying, light.dir, pictureSource(() => !gone && setNews((n) => n + 1)));
+    setLaid(lying);
+    engine.setView({ desk: top ?? undefined });
+    return () => {
+      gone = true;
+    };
+  }, [tilted, scene, desk, sheets, lighting, renderOn, news]);
+}

@@ -65,6 +65,8 @@ export interface ScenePose {
   /** Layers that are not on the open page, for what is painted from them. */
   readonly layers?: RenderLayer[];
   apply(scene: Scene3D, input: RenderInput, light: LightInfo): Scene3D;
+  /** Where the corner of the card that is edited lies in the posed scene (world x, y): the desk goes with it. Absent = (0, 0). */
+  readonly desk?: readonly [number, number];
 }
 
 export interface EngineRenderer {

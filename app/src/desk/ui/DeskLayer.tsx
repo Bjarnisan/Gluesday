@@ -22,11 +22,12 @@ import type { Desk, DeskPainter, DeskScene, DeskView } from '../types';
 import { engineOutlines } from './actions';
 import { between, MOTION_MS, motionKind, REDUCED_MS, type MotionKind } from './motion';
 import { DeskPaint2D } from './paint2d';
+import { useTiltedDesk } from './useTiltedDesk';
 
 export const usePileUp = (): boolean => useSyncExternalStore(onPileUp, getPileUp, getPileUp);
 
 const pictures = new Map<ID, CanvasImageSource | null>();
-function pictureSource(redraw: () => void): (id: ID) => CanvasImageSource | null {
+export function pictureSource(redraw: () => void): (id: ID) => CanvasImageSource | null {
   return (id) => {
     const hit = pictures.get(id);
     if (hit !== undefined) return hit;
@@ -133,6 +134,9 @@ export function DeskLayer() {
     painter: null, shown: null, scene, desk: undefined, card: '', motion: null, raf: 0, late: 0,
   });
 
+  // tilted: the renderer lays the desk on its table, this canvas is empty
+  const tiltedNow = useRef(tilted);
+  tiltedNow.current = tilted;
   const viewNow = (): DeskView | null => {
     const el = canvas.current?.parentElement;
     if (!el) return null;
@@ -152,7 +156,7 @@ export function DeskLayer() {
       else show = between(m.from, r.scene, m.kind, t, m.reduced);
     }
     r.shown = show;
-    show = withoutFlying(show, r.desk?.events);
+    show = tiltedNow.current ? { ...show, scraps: [] } : withoutFlying(show, r.desk?.events);
     if (r.motion) r.raf ||= requestAnimationFrame(() => ((r.raf = 0), paint.current()));
     if (!show.scraps.length && !r.painter) return;
     const v = viewNow();
@@ -177,6 +181,9 @@ export function DeskLayer() {
     r.card = card.id;
     paint.current();
   }, [scene, card]);
+
+  useLayoutEffect(() => paint.current(), [tilted]);
+  useTiltedDesk(tilted, scene, card.desk);
 
   // the view: a quick picture at once, in step with the card; the full one when it rests
   const { canvas: cv, lighting, finish } = project;

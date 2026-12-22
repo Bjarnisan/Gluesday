@@ -21,6 +21,7 @@
 .pm-sheet > button:hover canvas { transform: translateY(-2px); }
 .pm-sheet > button:focus-visible { outline: 2px solid var(--ui-accent, #b3202a); outline-offset: 3px; }
 .pm-sheet.is-new { animation: pm-drop 0.45s ease-out both; }
+.pm-tilt-menu { position: absolute; z-index: 9; min-width: 270px; }
 .pm-menu { position: absolute; left: 0; top: calc(100% + 6px); min-width: 270px; }
 @keyframes pm-drop { from { opacity: 0; transform: translateY(-26px) scale(1.08); } }
 @media (prefers-reduced-motion: reduce) { .pm-sheet.is-new { animation: none; } }

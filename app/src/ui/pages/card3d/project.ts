@@ -16,7 +16,8 @@ export interface Eye {
   viewH: number;
 }
 
-export function eyeProjector(e: Eye): (p: V3) => [number, number] {
+/** Where the eye is, and its axes: forwards, right, up; `half`: tangent of half the upright field of view. */
+function eyeFrame(e: Eye): { pos: V3; f: V3; r: V3; u: V3; half: number } {
   const yaw = (e.orbit.yawDeg * Math.PI) / 180, tilt = (e.orbit.tiltDeg * Math.PI) / 180;
   const aspect = e.viewW / e.viewH;
   const half = Math.tan((ORBIT_FOV * Math.PI) / 360);
@@ -30,11 +31,47 @@ export function eyeProjector(e: Eye): (p: V3) => [number, number] {
   const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const f = unit([e.target[0] - pos[0], e.target[1] - pos[1], e.target[2] - pos[2]]);
   const r = unit(cross(f, up));
-  const u = cross(r, f);
+  return { pos, f, r, u: cross(r, f), half };
+}
+
+export function eyeProjector(e: Eye): (p: V3) => [number, number] {
+  const { pos, f, r, u, half } = eyeFrame(e);
   return (p) => {
     const d: V3 = [p[0] - pos[0], p[1] - pos[1], p[2] - pos[2]];
     const dot = (a: V3) => a[0] * d[0] + a[1] * d[1] + a[2] * d[2];
     const z = dot(f) || 1e-6;
     return [e.viewW / 2 + ((dot(r) / z) * e.viewH) / (2 * half), e.viewH / 2 - ((dot(u) / z) * e.viewH) / (2 * half)];
   };
+}
+
+/** The way back: the point of the table (z = 0) that is seen at a place on screen, and where it is seen from. Null: no table there. */
+export function tableUnder(e: Eye, x: number, y: number): { at: V3; from: V3 } | null {
+  const { pos, f, r, u, half } = eyeFrame(e);
+  const a = ((x - e.viewW / 2) * 2 * half) / e.viewH, b = ((e.viewH / 2 - y) * 2 * half) / e.viewH;
+  const d = [0, 1, 2].map((i) => f[i] + a * r[i] + b * u[i]) as V3;
+  if (d[2] > -1e-4) return null;
+  const t = -pos[2] / d[2];
+  return { at: [pos[0] + t * d[0], pos[1] + t * d[1], 0], from: pos };
+}
+
+/** Is there a triangle of `mesh` between `from` and `to`? */
+export function hides(mesh: { position: ArrayLike<number>; index: ArrayLike<number> }, from: V3, to: V3): boolean {
+  const { position: p, index } = mesh;
+  const d: V3 = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+  for (let i = 0; i < index.length; i += 3) {
+    const a = 3 * index[i], b = 3 * index[i + 1], c = 3 * index[i + 2];
+    const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+    const hx = d[1] * vz - d[2] * vy, hy = d[2] * vx - d[0] * vz, hz = d[0] * vy - d[1] * vx;
+    const det = ux * hx + uy * hy + uz * hz;
+    if (Math.abs(det) < 1e-12) continue;
+    const sx = from[0] - p[a], sy = from[1] - p[a + 1], sz = from[2] - p[a + 2];
+    const s = (sx * hx + sy * hy + sz * hz) / det;
+    if (s < 0 || s > 1) continue;
+    const qx = sy * uz - sz * uy, qy = sz * ux - sx * uz, qz = sx * uy - sy * ux;
+    const t = (d[0] * qx + d[1] * qy + d[2] * qz) / det;
+    if (t < 0 || s + t > 1) continue;
+    const at = (vx * qx + vy * qy + vz * qz) / det;
+    if (at > 0 && at < 0.9999) return true;
+  }
+  return false;
 }
