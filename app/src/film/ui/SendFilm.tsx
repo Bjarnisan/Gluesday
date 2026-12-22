@@ -25,7 +25,7 @@ export type FilmKind = 'making' | 'box' | 'candle';
 const TITLE: Record<FilmKind, string> = { making: 'A film of making it', box: 'A music box', candle: 'The candle burning' };
 const ABOUT: Record<FilmKind, string> = {
   making: 'A short stop-motion film of your card being cut, glued and pressed down.',
-  box: 'The outlines of your card become a tune, punched into a paper strip and played on a music box. A careful maker plays it right; a young one hits some wrong notes.',
+  box: 'Your card becomes a music box. Its outlines are punched into a paper strip as a tune, and the comb and crank are fitted where the card has most room. A careful maker plays it right; a young one hits some wrong notes.',
   candle: 'Your card in the dark with the candle flickering behind it. It has no beginning and no end, so it can play over and over. It is silent.',
 };
 const FILE: Record<FilmKind, string> = { making: 'making of', box: 'music box', candle: 'candle' };
