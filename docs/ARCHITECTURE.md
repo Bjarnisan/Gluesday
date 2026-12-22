@@ -411,6 +411,9 @@ the render scale (`app/src/render/contracts.ts` has the details):
   height-aware soft shadow, the paper piece (paper shading, print model, edges, folds, lift; writes the height
   buffer), a height copy, then the piece overlay (tape corners, glitter-glue beads, hot-glue blobs);
 - tape layers and glue-brush layers (`glue/gluePass.ts`);
+- craft box layers (`craftbox/`: cotton wool, buttons, googly eyes, yarn). Each is a relief sprite (colour, normals,
+  top and underside height) built on the CPU in the piece workers and keyed by shape, never by position; `craftPass.ts`
+  draws its shadow marched through the relief, the thing lit by the card's rig, and its height;
 - the capture stage (7.3), then `present()`: the desk (it follows the UI theme when the card's own table is not shown),
   the card's drop shadow and the finished image with pan and zoom.
 

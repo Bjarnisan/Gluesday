@@ -12,7 +12,8 @@
  * imported everywhere; new files are always written as `.gluesday` / format 'gluesday'.
  */
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
-import type { AssetMeta, ID, Layer, PhotoAdjust, Project } from '../model/types';
+import type { AssetMeta, CraftKind, CraftLayer, ID, Layer, PhotoAdjust, Project } from '../model/types';
+import { CRAFT_DEFAULTS, CRAFT_KINDS } from '../craftbox/model';
 import { normalizeAdjust } from '../color/adjust';
 import { wrapGrainAngle } from '../model/grain';
 import { canBeSticker, normalizeSticker } from '../model/sticker';
@@ -304,7 +305,7 @@ export function sanitizeLayerOptionals(layer: Layer): void {
   }
 }
 
-const LAYER_KINDS = new Set(['image', 'text', 'shape', 'tape', 'glue', 'glitter']);
+const LAYER_KINDS = new Set(['image', 'text', 'shape', 'tape', 'glue', 'glitter', 'craft']);
 
 /**
  * Validates an untrusted project.json value and fills anything missing with defaults, so
@@ -389,6 +390,10 @@ export function normalizeProject(json: unknown, warnings: string[] = []): Projec
       warnings.push(`Skipped picture layer "${str(raw.name, '?')}" without a source picture.`);
       continue;
     }
+    if (raw.kind === 'craft' && !CRAFT_KINDS.includes(raw.craft as CraftKind)) {
+      warnings.push('Skipped an unknown craft box thing.');
+      continue;
+    }
     let id = str(raw.id, '');
     if (!id || seen.has(id)) id = newId('l_');
     seen.add(id);
@@ -416,6 +421,7 @@ export function normalizeProject(json: unknown, warnings: string[] = []): Projec
       seed: num(raw.seed, 1) >>> 0,
     } as unknown as Layer;
     sanitizeLayerOptionals(layer);
+    if (layer.kind === 'craft') sanitizeCraft(layer);
     // glitter: clamped on the ASSEMBLED layer (the spread above lets the raw fields override kindDefaults), after
     // p.assets is filled, so a deposit the file does not describe is dropped
     p.layers.push(layer.kind === 'glitter' ? normalizeGlitterLayer(layer, p.assets) : layer);
@@ -505,9 +511,24 @@ function kindDefaults(p: Project, raw: Record<string, unknown>): Record<string, 
       const meta = p.assets[raw.sourceAssetId as string];
       return { maskAssetId: null, crop: { x: 0, y: 0, w: meta?.width || 1000, h: meta?.height || 1000 }, sourceScale: 1 };
     }
+    case 'craft':
+      return { v: 1 };
     default:
       return {};
   }
+}
+
+/** A craft layer of an untrusted file: its size, colour and drawn line within sane bounds. */
+function sanitizeCraft(l: CraftLayer): void {
+  const d = CRAFT_DEFAULTS[l.craft];
+  l.v = 1;
+  l.sizeMm = Math.min(d.maxMm, Math.max(d.minMm, num(l.sizeMm, d.sizeMm)));
+  if (typeof l.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(l.color)) l.color = d.color;
+  if (l.craft === 'yarn') l.yarn = l.yarn === 'cord' ? 'cord' : 'wool';
+  else delete l.yarn;
+  const path = Array.isArray(l.path) ? l.path.filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])).slice(0, 2000) : [];
+  if (path.length > 1 && (l.craft === 'yarn' || l.craft === 'cotton')) l.path = path;
+  else delete l.path;
 }
 
 function mergeObj<T extends object>(def: T, v: unknown): T {

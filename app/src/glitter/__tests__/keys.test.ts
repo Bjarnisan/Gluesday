@@ -111,6 +111,6 @@ describe('the pour gesture in the viewport (source)', () => {
     expect(src).toMatch(/case 'pour': \{[\s\S]*?void pourGlitter\(\{ path: pointsToMm\(g\.points/);
     // a cancelled gesture (pointer lost, Esc) pours nothing
     expect(src).toMatch(/if \(!e\) return;\s*\n\s*const amount = dwellAmount/);
-    expect(src).toMatch(/g\.kind === 'pour'\) \{\s*\n\s*gesture\.current = null;/);
+    expect(src).toMatch(/g\.kind === 'pour'(?: \|\| g\.kind === '\w+')*\) \{\s*\n\s*gesture\.current = null;/);
   });
 });
