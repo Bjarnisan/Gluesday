@@ -3994,6 +3994,22 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Check: Two hot-glue strokes on separate glue layers, crossing: one bead with no seam; change the skybox or room and the glue's glints and tint follow it.
 - Evidence: Environment reflection exists in code: `app/src/glue/hotGlueShader.ts:24-27, 99` (u_envOn, envSample, roomL), seen: no. Cross-layer merge: not checked here, no evidence yet (the backlog says the merge works only inside one layer). Row added in the 21 Dec ledger audit (docs/REQUIREMENTS_AUDIT_21DEC.md).
 
+**GLU-155 · Glue flows like real glue** — *In progress* (owner: exp/glue-bead, exp/glue-film, exp/glue-thread, exp/glue-stick, exp/glue-wet) · user
+
+- The flow of hot glue is simulated, with help from research on 3D printers. The gun is held by a hand, so it is unsteady, and the trigger controls the flow. Glue stick and other glues are simulated too.
+- Deduced: several approaches on one test bench (`app/src/glue/sim/bench.ts`), first alone, then again after comparing notes; the flow follows the trigger with a delay; skill works through the hand and the trigger; same card, same result; quick enough to use while drawing.
+- Source: 22 Dec, U085.
+- Check: each approach beside real photos of glue and beside today's glue, at the same size.
+- Evidence so far: none.
+
+**GLU-156 · Blown glitter moves like glitter in a real breath** — *In progress* (owner: exp/glitter-blow) · user
+
+- Glitter sticks differently to different surfaces, a breath is turbulent, and the wind moves across the card.
+- Deduced: flakes hold by glue, paper roughness, static and flake size; the wind slows near the sheet, goes round and over what stands up, and comes in gusts; held glitter on glue stays (GLU-077 and the rows after it still hold).
+- Source: 22 Dec, U086.
+- Check: films beside today's blow; what is left on each surface against published measurements.
+- Evidence so far: none.
+
 **GLU-150 · Hot glue is pressed and stretched over steps** — *In progress* (owner: team/glue) · user
 
 - Where hot glue goes up onto something taller it is squished (nearer the gun); going down it is slightly stretched; a piece laid on glue squishes it.
@@ -10943,3 +10959,17 @@ Carried by: RND-178.
 > Work on making a plain piece of paper as realistic as possible. Find samples of different types of paper
 
 Carried by: RND-179.
+
+### U085 · 22 Dec 2026 (time not recorded)
+
+> Can you set a few fable agents to work on simulating the hot glue flow? It should be some useful stuff with fdm printer research since they are both pushing out plastic. I want to try a few different approaches and see if we're able to improve. Remember the glue gun is held by hand so is unstable and the holder uses the trigger to control out flow.
+
+> Set some agents to try to simulate glue stick and such as well. After they've finished their first try they can compare notes and try to improve and learn from each other
+
+Carried by: GLU-155.
+
+### U086 · 22 Dec 2026 (time not recorded)
+
+> I want another agent to try to simulate blowing glitter blowing. It should try to simulate glitters differences in stickiness to different surfaces and how turbulent blowing is and how the wind moves across the card
+
+Carried by: GLU-156.
