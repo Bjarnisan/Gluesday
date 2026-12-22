@@ -8360,9 +8360,10 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - A child's arm cut from paper. One or two small things a visit, always at Daycare settings: a sun, a heart sticker, a present, a copy of your piece, a star beside it, a puddle of glue with purple glitter, borrowing a piece and giving it back, and "ME" when proud. Ordinary pieces, one undo step each, in a group "From your little sibling", only where there is room (never on photos, words, pieces, tape, glue or poured glitter).
 - Its glitter and glue are layers of their own; your pour or glue stroke never joins them, and taking its things off leaves yours.
 - A note offers Keep it, Take it off and Not now; the menu's "Take off what it made" works later too. Reduced motion: the hand does not travel.
+- What it brings is finished: it leaves no offcuts, drips or specks on the desk. A copy you make of one of its things is yours (Take it off leaves it). It stays away for a minute after you last touched a piece that is still selected. "ME" is purple crayon.
 - Source: 22 Dec. The owner's answer to the little-sibling experiment: "Yes, but only when I pause".
 - Check: `app/src/sibling/__tests__/`; used in the running app in a headless browser.
-- Evidence: `app/src/sibling/`; tests `mind.test.ts`, `things.test.ts`; branch team/sibling.
+- Evidence: `app/src/sibling/`; tests `mind.test.ts`, `things.test.ts`, `door.test.ts`; branch team/sibling.
 
 ### Superseded in UI
 
