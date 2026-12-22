@@ -195,6 +195,7 @@ function toWire(src: PieceSource, pool: PieceWorkerPool): { wire: WireSource; ne
       seed: src.seed,
       paperSeed: src.paperSeed,
       grainAngle: src.grainAngle,
+      folds: src.folds,
     },
   };
 }

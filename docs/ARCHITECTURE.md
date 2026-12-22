@@ -1041,3 +1041,7 @@ Code with tests that the running app does not use. Do not count on it showing in
 - **UI text** is plain, friendly English and names no brands or products (a test checks the Render tab's camera
   names).
 - **Requirements**: cite the IDs a change touches; the ledger is updated with the change ([section 12](#12-the-requirements-ledger)).
+
+## Paper snowflakes (`app/src/snowflake`)
+
+A sheet folded to a 30 degree wedge, snipped, and opened out. A piece on the card is a shape layer with `snow` (versioned recipe: sheet size, seed, skill, the snips as cut, and which part this is). `geometry.ts` is pure and seeded: the snips are made once in wedge coordinates, `unfold` samples the sheet back through the twelve reflections (plus each layer's slip, which is zero on a fold) and every part that is no longer joined is its own outline. A line that goes right across the packet on its own is a trim (the offcut is binned); paper freed because snips meet is kept as pieces. `source.ts` hands the outline to the normal piece build with `punched` (the cut is already made) and `folds` (the creases: lift and groove, stamped by `rasterize.ts`). `SnowflakeDialog.tsx` is the snipping table, loaded on first use. Ways in: the Shapes flyout, the File menu, right-click on the card; a snipped piece opens again by double-click. Not done: the lace shadow from a lamp behind (needs renderer work).

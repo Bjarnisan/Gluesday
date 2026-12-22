@@ -13,6 +13,7 @@
  */
 import { normalizeSheets } from '../papermill/sheets';
 import { TAPE_LAID_VERSION } from '../glue/tapeSkill';
+import { normalizeSnow } from '../snowflake/geometry';
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import type { AssetMeta, CraftKind, CraftLayer, ID, Layer, PhotoAdjust, Project, ShapeKind } from '../model/types';
 import { CRAFT_DEFAULTS, CRAFT_KINDS } from '../craftbox/model';
@@ -465,6 +466,11 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
     } as unknown as Layer;
     sanitizeLayerOptionals(layer);
     if (layer.kind === 'craft') sanitizeCraft(layer);
+    if (layer.kind === 'shape' && layer.snow !== undefined) {
+      const snow = normalizeSnow(layer.snow);
+      if (snow) layer.snow = snow;
+      else delete layer.snow;
+    }
     // a shape this version does not have (the removed second gift shape among them) opens as the gift
     if (layer.kind === 'shape' && !Object.prototype.hasOwnProperty.call(SHAPE_KINDS, layer.shape)) layer.shape = 'gift';
     // glitter: clamped on the ASSEMBLED layer (the spread above lets the raw fields override kindDefaults), after

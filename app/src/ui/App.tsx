@@ -40,6 +40,7 @@ const DevProbe = import.meta.env.DEV ? lazy(() => import('../diag/devCrash')) : 
 // the quick card (docs/MINIMAL_VERSION.md): the other way in, loaded when it is shown
 // the pop-up card (popup/): loaded when it is asked for
 const PopupDialog = lazy(() => import('./popup/PopupDialog'));
+const SnowflakeDialog = lazy(() => import('../snowflake/SnowflakeDialog'));
 const QuickApp = lazy(() => import('../quick/QuickApp').then((m) => ({ default: m.QuickApp })));
 
 /** Save/open shortcuts, autosave, drag-and-drop import, style-follow for lettering. */
@@ -74,6 +75,12 @@ function DialogSwitch({ dialog }: { dialog: DialogId }) {
       );
     case 'about':
       return <AboutDialog />;
+    case 'snowflake':
+      return (
+        <Suspense fallback={null}>
+          <SnowflakeDialog />
+        </Suspense>
+      );
     case 'cutting-mat':
       return <CuttingMat />;
     case 'generate':
