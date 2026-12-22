@@ -306,6 +306,17 @@ void main() {
   o = vec4(toSrgb(vec3(1.0) - exp(-1.2 * L)), 1.0);
 }`;
 
+/** The same over a picture that shows a crumpled card with its wavy edge already (3D paper, Ray traced): the light comes from where the paper was. */
+export const LIGHT_BENT_FS = LIGHT_FS
+  .replace('uniform vec2 u_card;', `uniform vec2 u_card;
+uniform sampler2D u_edge;    // the way back (crumple/edge.ts), mm
+uniform vec2 u_cardMm;
+uniform float u_outMm;`)
+  .replace('float out_ = outsideOf(c, u_card);', `c += textureLod(u_edge, (c / u_pxPerMm + u_outMm) / (u_cardMm + 2.0 * u_outMm), 0.0).xy * u_pxPerMm;
+  float out_ = outsideOf(c, u_card);
+  p = clamp(ivec2((clamp(c, vec2(1.0), u_card - 1.0) - u_map.xy) / u_map.zw), ivec2(0), textureSize(u_T, 0) - 1);`)
+  .replace('uv = gl_FragCoord.xy * px;', 'uv = (vec2(p) + 0.5) * px;');
+
 /** The table round the card on screen: multiplied over the desk that is already there. */
 export const DESK_FS = /* glsl */ `${HEADER}
 ${COLOR}

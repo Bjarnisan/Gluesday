@@ -80,6 +80,7 @@ import { drawPeels } from './peelDraw';
 import { BurnCardPass } from './burnCard';
 import { hasHoles } from '../model/burn';
 import { creaseRuns, CreasePass, type CreaseFrame } from './creaseDraw';
+import { EdgeWarp, wavyEdge } from './edgeWarp';
 import { creaseEpoch } from '../crumple/maps';
 
 /** The card's own edge and handling skill, a LADDER value (model/skill.ts): .475 = research .7, the pre-ladder look. */
@@ -164,6 +165,8 @@ export interface RenderResult {
   frameRect?: [number, number, number, number];
   /** How the viewport shows the frame (captureLayout presentAs). */
   presentAs?: CaptureLayout['presentAs'];
+  /** A crumpled card: the picture shows the paper near the edge where it really is (3D paper, Ray traced: Renderer.bentIn). */
+  bent?: boolean;
   /**
    * [W2] 'whole' (missing = whole): the whole frame at a scale <= 1, mipmapped (render()). 'view': a region of the frame
    * (renderView(), S = zoom x dpr above 1); then `region` says which frame px the texture holds and at what scale, `exact`
@@ -318,6 +321,7 @@ export class Renderer {
   private burnPass: BurnCardPass | null = null;
   /** The creases of a crumpled card (render/creaseDraw.ts); null until a card has any. */
   private creases: CreasePass | null = null;
+  private edgeWarp: EdgeWarp | null = null;
   /** Per-piece handling-mark uniforms (BuiltPiece objects are replaced on rebuild: never stale). */
   protected impCache = new WeakMap<BuiltPiece, { k: string; u: ImperfUniforms }>();
   /** Pending warmUp() (null: never started). */
@@ -709,10 +713,18 @@ export class Renderer {
   /** One picture of the scene: what the render mode draws, then the windows and the candle over it (candle/pass.ts). */
   protected sceneAndCandle(input: RenderInput, reg: Region, f: Frame): SceneInfo {
     const info = this.drawScene(input, reg, f);
+    if (input.project.crease) return this.wavySceneAndCandle(input, reg, f, info);
+    if (this.edgeWarp) this.edgeWarp = (this.edgeWarp.rest(), null);
+    return this.candleOver(input, reg, f, info);
+  }
+
+  /** The windows and the candle, over what the render mode drew. */
+  private candleOver(input: RenderInput, reg: Region, f: Frame, info: SceneInfo): SceneInfo {
     const c = input.candle;
     const code = c ? candleCode() : null;
     if (c && code) {
       this.candlePass ??= new code.CandlePass({ kit: this.kit, cache: this.cache, float: this.floatTargets, noise: () => this.noise, picture: (i) => this.bgTexture(i.backgroundImage), creases: (p) => (this.creases ??= new CreasePass(this.kit, this.floatTargets)).sheet(p), burn: (p) => p.burn ? (this.burnPass ??= new BurnCardPass(this.kit)).mask(p.burn, p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4, !!getPaperType(p.background.paper.type).metallic) : null });
+      if (this.bentCandle) [this.candlePass.bent, this.bentCandle] = [this.bentCandle, null];
       this.candlePass.after(input, c, reg, f, info.lightDir, this.flame);
       f.flame = this.flame;
     }
@@ -724,11 +736,58 @@ export class Renderer {
   protected relight(input: RenderInput, reg: Region, f: Frame): boolean {
     if (!input.candle?.lit || !this.candlePass || f.flame === this.flame) return false;
     f.flame = this.flame;
-    return this.candlePass.relight(input, input.candle, reg, f, this.flame);
+    const wavy = input.project.crease ? wavyEdge(input.project) : null;
+    if (wavy) this.candlePass.bent = this.bentIn(f) ? { edge: wavy.edge, tex: this.edges().back(wavy.edge) } : null;
+    if (!this.candlePass.relight(input, input.candle, reg, f, this.flame)) return false;
+    if (wavy && f.info) this.bend(wavy, input, reg, f, f.info);
+    return true;
+  }
+
+  // ---- a crumpled card: its wavy outline (render/edgeWarp.ts)
+  private edges(): EdgeWarp {
+    return (this.edgeWarp ??= new EdgeWarp(this.kit, this.floatTargets));
+  }
+  /** What this mode drew into f shows the paper near the edge where it really is. The Standard picture is flat and is moved afterwards. */
+  protected bentIn(_f: Frame): boolean {
+    return false;
+  }
+  private wavySceneAndCandle(input: RenderInput, reg: Region, f: Frame, info: SceneInfo): SceneInfo {
+    const wavy = wavyEdge(input.project);
+    const pass = wavy && this.bentIn(f) ? { edge: wavy.edge, tex: this.edges().back(wavy.edge) } : null;
+    if (this.candlePass) this.candlePass.bent = pass;
+    else this.bentCandle = pass;
+    this.candleOver(input, reg, f, info);
+    if (wavy) this.bend(wavy, input, reg, f, info);
+    return info;
+  }
+  /** For a candle pass that is not made yet. */
+  private bentCandle: CandlePass['bent'] = null;
+  /** The table is in the picture: the edge is made here, everything after this reads the wavy card. */
+  private bend(wavy: NonNullable<ReturnType<typeof wavyEdge>>, input: RenderInput, reg: Region, f: Frame, info: SceneInfo): void {
+    if (wavy.in !== 'scene' || this.bentIn(f)) return;
+    const k = 25.4 / input.project.canvas.dpi;
+    this.edges().scene(f.acc, wavy.edge, {
+      mm: [reg.cx0 * k, reg.cy0 * k, ((reg.cx1 - reg.cx0) * k) / reg.w, ((reg.cy1 - reg.cy0) * k) / reg.h],
+      light: info.lightDir,
+      cast: layoutOf(input.project).surround === 'table' ? 0.42 * castShadowStrength(input.style.shadowStrength) : 0,
+      holes: this.seenThrough(input),
+    });
+  }
+  /** Where one looks through the card at what lies under it. */
+  private seenThrough({ project: p, underImage }: RenderInput): WebGLTexture | null {
+    if (!p.burn || underImage || !hasHoles(p.burn)) return null;
+    return (this.burnPass ??= new BurnCardPass(this.kit)).mask(p.burn, p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4, !!getPaperType(p.background.paper.type).metallic);
+  }
+  /** The pixels of a finished file: see-through beyond the edge when there is nothing around the card (engine/Engine.ts asks for that). */
+  private cutPixels(input: RenderInput, px: { width: number; height: number; data: Uint8Array }, bent: boolean): typeof px {
+    const wavy = input.project.crease ? wavyEdge(input.project) : null;
+    if (wavy?.in === 'sheet') this.edges().file(wavy.edge, px, bent, this.seenThrough(input));
+    return px;
   }
 
   protected disposeFrame(f: Frame): void {
     this.candlePass?.drop(f.acc);
+    this.edgeWarp?.drop(f.acc);
     this.liveFrames.delete(f);
     this.kit.gl.deleteFramebuffer(f.hw);
     f.acc.dispose();
@@ -827,7 +886,7 @@ export class Renderer {
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     if (!changed && this.lastResult && this.lastResult.texture === tex) return this.lastResult;
-    this.lastResult = { texture: tex, width: padW, height: padH, rect: texRect, frameRect: [...layout.frameRect] as [number, number, number, number], presentAs: layout.presentAs };
+    this.lastResult = { texture: tex, width: padW, height: padH, rect: texRect, frameRect: [...layout.frameRect] as [number, number, number, number], presentAs: layout.presentAs, ...(input.project.crease ? { bent: this.bentIn(f) } : {}) };
     this.lastRenderMs = performance.now() - t0;
     this.noteMemory();
     return this.lastResult;
@@ -993,7 +1052,12 @@ export class Renderer {
     const fibMm = this.fibreSceneReachMm(input, project);
     const stagesMm = Math.max(this.sceneHasTape(input) ? TAPE_TENT_REACH_MM : 0, ringMm, fibMm) * Renderer.debugFlags.viewReachShort;
     // the view apron: the export's formula (reach + 3 texels of the coarsest mip the gather reads + 8) without its rounding; the mip term follows the capture and frost blur only
-    const apron = viewApron(capReach, transmits, SCENE_REACH_MM, stagesMm, pxPerMm);
+    const still = viewApron(capReach, transmits, SCENE_REACH_MM, stagesMm, pxPerMm);
+    // (a crumpled card: as far as the picture is moved in the part one sees)
+    const wavy = project.crease ? wavyEdge(project) : null;
+    const css = view.zoom * pxPerMm;
+    const bendMm = wavy ? wavy.edge.reach(-view.panX / css, -view.panY / css, (view.viewportW - view.panX) / css, (view.viewportH - view.panY) / css) : 0;
+    const apron = bendMm > 0 ? (sc: number) => still(sc) + Math.ceil((bendMm + 0.3) * pxPerMm * sc) : still;
     const planArgs = { S, vpW, vpH, frameW, frameH, budgetPx: VIEW_FRAME_MAX_PX, align: VIEW_ALIGN };
     // the settled plan (the pan margin, as far as the budget allows) and, for drafts, the draft plan (a small margin)
     // D3: the reach (the apron) is the floor of the margin at every scale; the budget lowers S_eff before it cuts the reach
@@ -1111,6 +1175,7 @@ export class Renderer {
       frameRect: [fr[0], fr[1], fr[2], fr[3]],
       presentAs: layout.presentAs,
       region: r,
+      ...(project.crease ? { bent: this.bentIn(f) } : {}),
       exact: r.scale === S,
       draft: r.scale !== exactPlan.scale,
       devOrigin: origin,
@@ -1250,6 +1315,9 @@ export class Renderer {
     const S = viewScale(view.zoom, view.dpr);
     const origin = vr ? snapOrigin(fr, view.panX, view.panY, S, view.dpr) : null;
     const { panX, panY } = view;
+    // a crumpled card without a table in the picture: the desk shows behind its wavy edge
+    const found = project.crease && !this.cardAway && (result.presentAs ?? 'card') === 'card' ? wavyEdge(project) : null;
+    const wavy = found?.in === 'sheet' ? found.edge : null;
     if (parts === 'card' || parts === 'cardWhite') {
       const v = parts === 'card' ? 0 : 1;
       gl.clearColor(v, v, v, v);
@@ -1267,7 +1335,7 @@ export class Renderer {
         frameRect: fr as [number, number, number, number], tableInRender: showTable, light: deskLightFor(li), capture,
       });
       // (a rectangle turned inside out lies infinitely far away from everything: no hole, no shadow; its middle stays, for the lamp)
-      if (this.cardAway) {
+      if (this.cardAway || wavy) {
         const [x0, y0, x1, y1] = u.u_cardRect as readonly number[];
         u.u_cardRect = [x1 + 1e4, y1 + 1e4, x0 - 1e4, y0 - 1e4];
       }
@@ -1291,6 +1359,20 @@ export class Renderer {
     // VHS / CRT capture: the look composites (uniform-free for every other mode: the plain programs below run untouched).
     // Mode comes from the resolved capture, not renderedCapture: vhs / crt are not shipped capture-chain features yet.
     const look = screenLookFor(resolveCapture(project.finish));
+    if (wavy) {
+      const pxPerMm = dpi / 25.4, k = vr ? vr.scale / S : 0;
+      this.edges().onDesk(wavy, {
+        tex: result.texture, moved: !!result.bent, mips: !vr, exact: vr?.scale === S, vp: [W, H], view, pxPerMm,
+        // device px -> texels of the picture: a view's lies at the snapped origin (as render-present-view), a whole one at the true pan
+        to: vr && origin ? [origin[0] + vr.tileX / k, origin[1] + vr.tileY / k, k, k]
+          : [(panX + rect[0] * view.zoom) * view.dpr, (panY + rect[1] * view.zoom) * view.dpr, result.width / ((rect[2] - rect[0]) * view.zoom * view.dpr), result.height / ((rect[3] - rect[1]) * view.zoom * view.dpr)],
+        perMm: pxPerMm * (vr ? vr.scale : result.width / (rect[2] - rect[0])),
+        last: vr ? [Math.min(vr.w, vr.fullW - vr.tileX) - 1, Math.min(vr.h, vr.fullH - vr.tileY) - 1] : [result.width - 1, result.height - 1],
+        light: deskLightFor(computeLight(project)), shade: input.candle?.lit ? 0.35 : 1, holes: this.seenThrough(input),
+      });
+      gl.disable(gl.BLEND);
+      return;
+    }
     if (look.kind > 0) {
       const osdTex = this.osdTexture(look);
       const lp = vr && origin
@@ -1363,12 +1445,14 @@ export class Renderer {
     const maxTex = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE) as number, 8192);
     const maxTile = Math.min(Renderer.debugFlags.maxTile > 0 ? Renderer.debugFlags.maxTile : 4096, maxTex);
     const plan = planCapture(project, capture, sx, sx, { export: true, tiled: true });
-    if (plan.raster && !Renderer.debugFlags.captureMask) return this.nativeToPixels(input, plan.raster, fullW, fullH, plan.alignPx, maxTile);
+    if (plan.raster && !Renderer.debugFlags.captureMask) return this.cutPixels(input, this.nativeToPixels(input, plan.raster, fullW, fullH, plan.alignPx, maxTile), false);
     // [R2] [RV10] seam-free tiling: rendered origins on whole alignPx, the apron (scene + capture neighbourhood)
     // ALWAYS rendered, so the outer frame border sees the same neighbourhood in every tiling
     const pxPerMm = project.canvas.dpi / 25.4;
     const alignPx = plan.alignPx;
-    const apronPx = apronFor(SCENE_REACH_MM + plan.reachMm, pxPerMm, sx, Math.max(plan.glowLevels, gatherLevel(plan.reachMm * pxPerMm * sx)), alignPx);
+    const wavy = project.crease ? wavyEdge(project) : null;
+    const bendMm = wavy?.in === 'scene' ? wavy.edge.reach(0, 0, wavy.edge.widthMm, wavy.edge.heightMm) + 0.3 : 0;
+    const apronPx = apronFor(SCENE_REACH_MM + bendMm + plan.reachMm, pxPerMm, sx, Math.max(plan.glowLevels, gatherLevel(plan.reachMm * pxPerMm * sx)), alignPx);
     const tiles = tileGrid(fullW, fullH, apronPx, alignPx, maxTile);
     const data = new Uint8Array(fullW * fullH * 4);
     // one frame per rendered size (edge tiles are smaller), freed at the end
@@ -1380,6 +1464,7 @@ export class Renderer {
       return f;
     };
     const marks = this.marksFor(input);
+    let bent = false;
     try {
       let glow: GlowSource = null;
       if (plan.globalGlow && !Renderer.debugFlags.captureMask) glow = this.glowPrepass(input, rect, plan.globalGlow.scale, fullW, fullH, frameOf);
@@ -1387,6 +1472,7 @@ export class Renderer {
         const f = frameOf(t.rw, t.rh);
         const reg: Region = { cx0: rect[0] + t.rx / sx, cy0: rect[1] + t.ry / sy, cx1: rect[0] + (t.rx + t.rw) / sx, cy1: rect[1] + (t.ry + t.rh) / sy, w: t.rw, h: t.rh, scale: sx, tileX: t.rx, tileY: t.ry, fullW, fullH };
         this.renderRegion(input, reg, f, glow, marks);
+        bent = this.bentIn(f);
         f.out.bind();
         const buf = new Uint8Array(t.w * t.h * 4);
         // GL row 0 is the frame's top row (drawScene's view matrix), as are the PNG's
@@ -1402,7 +1488,7 @@ export class Renderer {
     // VHS / CRT: the screen look over the finished whole frame (every other mode returns the tiles untouched, as before)
     const look = screenLookFor(resolveCapture(project.finish));
     if (look.kind > 0) this.lookPixels(data, fullW, fullH, look, maxTex);
-    return { width: fullW, height: fullH, data };
+    return this.cutPixels(input, { width: fullW, height: fullH, data }, bent);
   }
 
   /**
@@ -1561,6 +1647,8 @@ export class Renderer {
     this.burnPass = null;
     this.creases?.rest();
     this.creases = null;
+    this.edgeWarp?.rest();
+    this.edgeWarp = null;
     if (this.osdTex) gl.deleteTexture(this.osdTex.tex);
     this.osdTex = null;
     this.paperTexture = null;
@@ -1899,6 +1987,7 @@ export class Renderer {
 
     // ---- table (also under a hole burnt through the card: without a table in the picture, the cutting mat lies there)
     const burntThrough = hasHoles(project.burn);
+    const keepAround = !!project.crease && wavyEdge(project)?.in === 'scene';
     if (showTable || burntThrough) {
       const place = tablePlacement(project.id, W / pxPerMm, H / pxPerMm);
       const tp = this.prog('render-table');
@@ -1917,6 +2006,13 @@ export class Renderer {
         .f('u_shadowStr', castShadowStrength(style.shadowStrength));
       this.setLight(tp, light, cam);
       this.setShadowSlots(tp, rig);
+      if (keepAround) {
+        // (once without the card's shadow: the wavy edge needs the table itself)
+        tp.f('u_shadowStr', 0);
+        kit.drawQuad();
+        this.edges().keepAround(f.acc);
+        tp.f('u_shadowStr', castShadowStrength(style.shadowStrength));
+      }
       kit.drawQuad();
       // the card already blocks its lamps there: a raised piece at the edge must not darken the table a second time
       gl.bindFramebuffer(gl.FRAMEBUFFER, f.hw);
@@ -1942,7 +2038,7 @@ export class Renderer {
       }
       gl.colorMask(true, true, true, true);
       f.acc.bindDrawBuffers([true, false]);
-    }
+    } else if (keepAround) this.edges().keepAround(f.acc);
 
     // ---- background card (the piece program with u_card = 1)
     const pieceProg = this.prog('render-piece');

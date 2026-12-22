@@ -7,6 +7,7 @@ import { table } from '../film/film';
 import { onPage } from '../film/plan';
 import { videoSink, type Video } from '../film/sink';
 import { engine as liveEngine, type Engine } from '../engine/Engine';
+import { cutOut } from '../crumple/record';
 import { candleOut, isBehind } from '../model/candle';
 import { captureFor, withCapture } from '../model/capture';
 import { groupIndex } from '../model/groups';
@@ -111,7 +112,7 @@ function busyMap(img: ImageBitmap, pieces: readonly { ring: Pt[]; weight: number
 async function photograph(eng: Engine, project: Project, id: PageId): Promise<Shot> {
   const real = onPage(project, id);
   // the card under its own lamp, without the camera effects and the table of its photograph
-  const p: Project = { ...candleOut(real), finish: withCapture({ ...real.finish, showSurface: false }, captureFor('clean', { clean: { vignette: 0, grain: 0 }, whiteBalance: 'mood' })) };
+  const p: Project = cutOut({ ...candleOut(real), finish: withCapture({ ...real.finish, showSurface: false }, captureFor('clean', { clean: { vignette: 0, grain: 0 }, whiteBalance: 'mood' })) });
   const cw = p.canvas.widthPx, ch = p.canvas.heightPx;
   const img = await shoot(eng, p, Math.min(400 / cw, 400 / ch));
   const groups = groupIndex(p);

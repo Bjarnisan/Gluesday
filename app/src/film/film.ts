@@ -14,6 +14,7 @@ import type { DeskScene, PlacedScrap } from '../desk/types';
 import { deskViewOf } from '../desk/ui/DeskLayer';
 import { DeskPaint2D } from '../desk/ui/paint2d';
 import { engine as liveEngine, layerMatrix, type Engine } from '../engine/Engine';
+import { cutOut as wavy } from '../crumple/record';
 import { candleOut } from '../model/candle';
 import { captureFor, withCapture } from '../model/capture';
 import { resolveLook } from '../model/look';
@@ -237,15 +238,18 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
     const shown = new Map<ID, number>();
     const photos = new Map<string, Photo>();
     const stale = new Set<ID>(script.rewrites);
+    /** The end of the story: the card was crumpled after it was made. */
+    let crumpled = false;
     /** The offcuts of the pages already made: they lie on the table, not on the card, so they stay. */
     const lying: PlacedScrap[] = [];
     /** `only`: of these lettering layers, just the letters named are on the card yet. */
     const photo = async (on: ReadonlySet<ID> = present, only?: ReadonlyMap<ID, ReadonlySet<string>>): Promise<Photo> => {
       stop();
-      const key = [[...on], [...unmoved].filter((id) => on.has(id)), [...binned], [...stale].filter((id) => on.has(id)), [...(only ?? [])].map(([id, keep]) => `${id}:${[...keep].sort()}`), [...shown].map(([id, n]) => `${id}=${n}`)].map((a) => a.sort().join()).join('|');
+      const key = [[...on], [...unmoved].filter((id) => on.has(id)), [...binned], [...stale].filter((id) => on.has(id)), [...(only ?? [])].map(([id, keep]) => `${id}:${[...keep].sort()}`), [...shown].map(([id, n]) => `${id}=${n}`)].map((a) => a.sort().join()).join('|') + (crumpled ? '|crumpled' : '');
       const hit = photos.get(key);
       if (hit) return (photos.delete(key), photos.set(key, hit), hit);
-      const p: Project = { ...candleOut(script.state(on, unmoved, binned, stale, shown)), finish: lens };
+      const now: Project = { ...candleOut(script.state(on, unmoved, binned, stale, shown)), finish: lens };
+      const p = crumpled ? wavy({ ...now, crease: real.crease }) : now;
       eng.setProject(p);
       if (only) {
         // built whole first, then photographed with only those letters: their places, shadows and glue are the final ones
@@ -1406,10 +1410,15 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       }
     }
     // the finished card stays, seen whole (with whatever was left out of the story but is on the card)
-    const last = await complete();
+    let last = await complete();
     aim = wide;
     planned = frames + END_POSES;
     for (let i = 0; i < END_POSES; i++) {
+      if (real.crease && i === Math.round(END_POSES / 3)) {
+        crumpled = true;
+        last = await complete();
+        cue({ kind: 'paper', x: W / 2, thick: 0.3 });
+      }
       pose(last, last);
       await emit('finished');
     }
