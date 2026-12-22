@@ -360,6 +360,9 @@ export function normalizeProject(json: unknown, warnings: string[] = []): Projec
     if (typeof json.finish.paperTexture !== 'number') p.finish.paperTexture = 1; // old file: calibrated texture
   }
 
+  // the quick card's own note: kept as it is; quick/meta.ts reads it and trusts nothing in it
+  if (isObj(json.quick) && json.quick.v === 1) p.quick = json.quick as { v: number };
+
   if (isObj(json.assets)) {
     for (const [id, m] of Object.entries(json.assets)) {
       if (!isObj(m)) continue;

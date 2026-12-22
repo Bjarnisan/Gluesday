@@ -14,7 +14,7 @@ import { SKILL_LADDER } from '../model/skill';
 import { makerTraits, taskSkill } from '../model/skillTasks';
 import { colourContrast, getStyle } from '../model/styles';
 import type { GroupSet } from '../model/groups';
-import type { AssetMeta, CropRect, Layer, LookOverrides, Project, ShapeLayer, TextLayer, Vec2 } from '../model/types';
+import type { AssetMeta, CropRect, ID, Layer, LookOverrides, Project, ShapeLayer, TextLayer, Vec2 } from '../model/types';
 import { getFontImpl, makeLetterEnv } from '../fonts/lettering';
 import { layoutText } from '../fonts/layout';
 import { hashSeed, Rng } from '../util/random';
@@ -26,6 +26,28 @@ export interface QuickPhoto {
   asset: AssetMeta;
   /** A cut-out that is trusted; without it the photo is a print on a mat. */
   cutout?: { mask: AssetMeta; box: CropRect } | null;
+  /** The person wants the whole photo although there is a cut-out. */
+  whole?: boolean;
+}
+
+/** What a person changed on one thing (its role is the key): kept when the card is laid out again. */
+export interface QuickEdit {
+  shape?: string;
+  colour?: Stock;
+  off?: true;
+  /** Where its first piece lies (mm), and how much larger or smaller it was made. Forgotten when the layout changes. */
+  at?: [number, number];
+  size?: number;
+}
+
+/** One thing on the card: what a click picks. ole is card, hero, photo, small0.., fine0.. or words0.. */
+export interface QuickPart {
+  role: string;
+  label: string;
+  ids: ID[];
+  /** Decorations: which shape and paper it is now. */
+  shape?: string;
+  colour?: Stock;
 }
 
 export interface QuickInput {
@@ -40,6 +62,11 @@ export interface QuickInput {
   /** Tests and the grid only: the same card laid out with another seed, or with a given layout. */
   salt?: number;
   recipe?: string;
+  edits?: Record<string, QuickEdit>;
+  /** Counters of "Other letters" and "Other colours"; and a chosen card colour (0..2). */
+  letters?: number;
+  ink?: number;
+  set?: number;
   /** Id and time of the project: given, so that the function stays pure. */
   id?: string;
   now?: number;
@@ -58,9 +85,16 @@ export interface QuickMeta {
   recipe: string;
   /** Colour set 0..2 (A, B, C). */
   set: number;
+  /** The set was chosen by the person. */
+  setPicked?: true;
+  photo?: { asset: ID; mask?: ID; box?: CropRect; whole?: true };
+  edits?: Record<string, QuickEdit>;
+  letters?: number;
+  ink?: number;
+  parts: QuickPart[];
 }
 
-export type QuickProject = Project & { quick: QuickMeta };
+export type QuickProject = Omit<Project, 'quick'> & { quick: QuickMeta };
 
 const LEVELS: LevelId[] = ['daycare', 'kindergarten', 'weekend', 'master', 'god'];
 const child = (l: LevelId): boolean => l === 'daycare' || l === 'kindergarten';
@@ -78,9 +112,6 @@ const HAND: Record<LevelId, { margin: number; rough: number; wrinkle: number; me
   master: { margin: -0.6, rough: 0.05, wrinkle: 0.02, mess: 0, lift: 0.05, amount: 0.5, jitter: 0.07 },
   god: { margin: -0.6, rough: 0.02, wrinkle: 0, mess: 0, lift: 0.03, amount: 0.5, jitter: 0 },
 };
-
-/** Lettering by level. Master: solid letters with clean counters, raised on a second paper (stencil gaps read as a stencil). No zigzag letters. */
-const FONTS: Record<LevelId, string> = { daycare: 'kinder-wobble', kindergarten: 'kinder-wobble', weekend: 'snip-block', master: 'puffy-layered', god: 'origami-facet' };
 
 export const recipeById = (id: string): Recipe => RECIPES.find((r) => r.id === id) ?? RECIPES[0];
 
@@ -104,7 +135,7 @@ export function pickRecipe(theme: QuickTheme, skill: LevelId, photo: 'cutout' | 
 }
 
 /** Two papers can be told apart: by lightness, or by a clearly different hue of nearly the same lightness (yellow on pale blue). */
-function shows(a: string, b: string, least: number): boolean {
+export function shows(a: string, b: string, least: number): boolean {
   const ratio = colourContrast(a, b);
   const at = (h: string, i: number): number => parseInt(h.slice(i, i + 2), 16);
   return ratio >= least || (ratio >= 1.08 && Math.hypot(at(a, 1) - at(b, 1), at(a, 3) - at(b, 3), at(a, 5) - at(b, 5)) >= 110);
@@ -146,6 +177,18 @@ export function measureLettering(project: Project, layer: TextLayer): { w: numbe
   return glyphs.length ? { w: x1 - x0, h: y1 - y0 } : { w: 0, h: 0 };
 }
 
+/**
+ * Letterings "Other letters" goes through, the level's own first. Master has solid letters with clean counters, raised on a
+ * second paper (stencil gaps read as a stencil). No zigzag letters. All can be measured without an engine.
+ */
+const LETTERINGS: Record<LevelId, string[]> = {
+  daycare: ['kinder-wobble', 'snip-block'],
+  kindergarten: ['kinder-wobble', 'snip-block'],
+  weekend: ['snip-block', 'puffy-layered', 'kinder-wobble'],
+  master: ['puffy-layered', 'snip-block', 'origami-facet'],
+  god: ['origami-facet', 'puffy-layered', 'snip-block'],
+};
+
 /** Letters lower than this are too small for a greeting: a shorter one is used instead (never for words a person typed). */
 const LEAST_GREETING_MM = 10;
 
@@ -167,7 +210,8 @@ function makeCard(input: QuickInput, greeting: string): QuickProject {
   const typed = (input.words ?? greeting).trim();
   const words = child(skill) ? typed : typed.toLocaleUpperCase(lang === 'nb' ? 'nb' : undefined);
   const photo = input.photo ?? null;
-  const cut = photo?.cutout ?? null;
+  const cut = photo?.whole ? null : (photo?.cutout ?? null);
+  const edits = input.edits ?? {};
   const seed = hashSeed('quick', o.id, take, input.salt ?? 0);
   const hand = HAND[skill];
 
@@ -179,7 +223,7 @@ function makeCard(input: QuickInput, greeting: string): QuickProject {
   project.pieceDefaults = { skill: skillValue(skill) };
   project.editMode = 'dry-fit';
   project.finish = styleScene('cutglue', skillValue(skill)).finish;
-  const setNo = ((theme.set ?? 0) + take) % o.sets.length;
+  const setNo = (input.set ?? (theme.set ?? 0) + take) % o.sets.length;
   const colours = o.sets[setNo];
   const cardHex = STOCK[colours.card];
   project.background.color = cardHex;
@@ -193,7 +237,9 @@ function makeCard(input: QuickInput, greeting: string): QuickProject {
   const orientation = orientationOf(card);
   const n = suggestPieces(recipe, skill, seed, orientation);
   // bands are a card of words
-  const hero = photo || (recipe.id === 'bands' && words) ? null : theme.heroes[Math.floor(take / 3) % theme.heroes.length];
+  const ownHero = photo || (recipe.id === 'bands' && words) ? null : theme.heroes[Math.floor(take / 3) % theme.heroes.length];
+  // the layout is made for the occasion's own shape; another one goes into the same place, so nothing else moves
+  const hero = ownHero && (edits.hero?.shape ?? ownHero);
   const focal = recipe[orientation].slots.find((s) => s.role === 'focal');
   let crop: CropRect | null = null;
   if (photo) crop = cut ? cut.box : cropFor(photo.asset, focal ? ((focal.w / 100) * card.w) / ((focal.h / 100) * card.h) : 0.8);
@@ -204,10 +250,10 @@ function makeCard(input: QuickInput, greeting: string): QuickProject {
   const mats = kind === 'print' ? (fine(skill) ? 2 : 1) : kind === 'cutout' ? 0 : n.mats;
   for (let i = 0; i < mats; i++) pieces.push({ id: `mat${i}`, kind: 'mat', aspect: 1 });
   if (photo && crop) pieces.push({ id: 'photo', kind: 'photo', aspect: crop.w / crop.h });
-  else if (hero) pieces.push({ id: 'hero', kind: 'shape', aspect: motifAspect(hero), main: true, hasUp: hasUp(hero) });
+  else if (ownHero) pieces.push({ id: 'hero', kind: 'shape', aspect: motifAspect(ownHero), main: true, hasUp: hasUp(ownHero) });
   // three alike in a row: the small ones are the big one again
-  const row = recipe.id === 'row-of-three' && !!hero;
-  const smallAt = (i: number): string => (row && i < 2 ? hero : fine(skill) ? theme.small[i % 3] : theme.small[i % theme.small.length]);
+  const row = recipe.id === 'row-of-three' && !!ownHero;
+  const smallAt = (i: number): string => (row && i < 2 ? ownHero : fine(skill) ? theme.small[i % 3] : theme.small[i % theme.small.length]);
   // Master is sparing: one cluster and one answer to it. God-like has the fine work instead (below).
   const smalls = skill === 'god' ? (row ? 2 : 0) : skill === 'master' && recipe.id !== 'wreath' ? Math.min(5, n.fillers + 1) : n.fillers;
   for (let i = 0; i < smalls; i++) pieces.push({ id: `small${i}`, kind: 'shape', aspect: motifAspect(smallAt(i)), hasUp: hasUp(smallAt(i)) });
@@ -223,7 +269,15 @@ function makeCard(input: QuickInput, greeting: string): QuickProject {
   const groups: GroupSet = { v: 1, list: [], parent: {} };
   const place = taskSkill(skillValue(skill), 'place.piece').measures;
   const habit = makerTraits(seed).turnSign;
-  let count = 0;
+  const parts: QuickPart[] = [];
+  /** The thing being made, and how many pieces of it are laid: seeds and ids depend on these only, so a change to one thing leaves the others alone. */
+  let role = 'card', count = 0;
+  const begin = (r: string): void => { role = r; count = 0; };
+  const made = (label: string, from: number, more: Partial<QuickPart> = {}): Layer[] => {
+    const own = layers.slice(from);
+    if (own.length) parts.push({ role, label, ids: own.map((l) => l.id), ...more });
+    return own;
+  };
   const look = (more: LookOverrides = {}): LookOverrides => ({
     cut: { roughness: hand.rough, ...more.cut },
     paper: { wrinkle: hand.wrinkle, ...more.paper },
@@ -231,11 +285,11 @@ function makeCard(input: QuickInput, greeting: string): QuickProject {
   });
   /** Lays a piece down: where it was meant, plus what the hand adds (`loose`: how much of it). */
   const lay = <T extends Layer>(layer: T, name: string, x: number, y: number, rot: number, loose = 1): T => {
-    const s = hashSeed(seed, name, count++);
+    const s = hashSeed(seed, role, name, count++);
     const r = new Rng(s);
     const g = (): number => Math.max(-1.8, Math.min(1.8, Math.sqrt(-2 * Math.log(1 - r.float())) * Math.cos(2 * Math.PI * r.float())));
     const slip = (place.posSdMm.value / Math.SQRT2) * loose;
-    layer.id = `q_${seed.toString(36)}_${count}`;
+    layer.id = `q_${seed.toString(36)}_${role}_${count}`;
     layer.name = name;
     layer.seed = s;
     layer.transform = { ...layer.transform, x: (x + g() * slip) * mm, y: (y + g() * slip) * mm, rotation: rot + ((habit * place.rotSdDeg.habit + g() * place.rotSdDeg.chance) * loose * Math.PI) / 180 };
@@ -259,10 +313,10 @@ function makeCard(input: QuickInput, greeting: string): QuickProject {
   const accentPaper = (c: Stock): LookOverrides => (!o.accent || child(skill) || !['amber', 'yellow', 'cream', 'white', 'red', 'sky', 'mint', 'pink', 'salmon'].includes(c) ? {} : { paper: { type: fine(skill) ? 'foil' : o.accent } });
 
   /** A whole thing: the shape, its backing at Master and up, and the small pieces glued on it. */
-  const heroColour = hero ? colourFor(hero, theme, cardHex, take, 1.5) : null;
-  const motif = (id: string, p: Placed, big: boolean, turn: number, under: string): void => {
+  const heroColour = hero ? (edits.hero?.colour ?? colourFor(hero, theme, cardHex, take, 1.5)) : null;
+  const motif = (id: string, p: Placed, big: boolean, turn: number, under: string, chosen?: Stock): Stock => {
     const label = labelOf(id);
-    const c = big && heroColour ? heroColour : colourFor(id, theme, under, turn, 1.35, heroColour && id !== hero ? STOCK[heroColour] : undefined);
+    const c = chosen ?? (big ? heroColour : null) ?? colourFor(id, theme, under, turn, 1.35, heroColour && id !== hero ? STOCK[heroColour] : undefined);
     const shiny = (id === 'app:star' || (p.accent === true && id === 'heart')) && !big ? accentPaper(c) : {};
     const first = layers.length;
     if (big && fine(skill) && motifRing(id)) {
@@ -294,6 +348,13 @@ function makeCard(input: QuickInput, greeting: string): QuickProject {
       groups.list.push({ id: gid, name: label, visible: true, locked: false });
       for (const l of layers.slice(first)) groups.parent[l.id] = gid;
     }
+    return c;
+  };
+  /** Another shape in the place of the one the layout had. */
+  const inPlace = (p: Placed, id: string, own: string): Placed => {
+    if (id === own) return p;
+    const a = motifAspect(id), w = Math.min(p.w, p.h * a);
+    return { ...p, w, h: w / a };
   };
 
   const stripHex = STOCK[bandColour(theme, cardHex, colours.letters)];
@@ -324,6 +385,9 @@ function makeCard(input: QuickInput, greeting: string): QuickProject {
   let mat: Layer[] = [];
   for (const p of plan.placed) {
     const from = layers.length;
+    if (edits[p.id]?.off) continue;
+    begin(p.id);
+    let part: Partial<QuickPart> = {};
     if (p.id === 'ground') rect(p, 'Ground', STOCK[groundColour(theme, cardHex)]);
     else if (p.id.startsWith('strip')) rect(p, 'Paper strip', stripHex);
     else if (p.id === 'mat0') rect(p, 'Mat', matOuterHex, fine(skill) ? { cut: { tool: 'knife' } } : {});
@@ -340,17 +404,19 @@ function makeCard(input: QuickInput, greeting: string): QuickProject {
     } else if (p.id === 'hero' && hero) {
       // air between the shape and the edge of its mat; and room for the fine work round it
       const k = mats ? 0.8 : skill === 'god' && recipe.id !== 'wreath' ? 0.88 : 1;
-      motif(hero, { ...p, w: p.w * k, h: p.h * k }, true, take, mats ? (mats > 1 ? STOCK[matInner] : matOuterHex) : cardHex);
+      part = { shape: hero, colour: heroColour! };
+      motif(hero, inPlace({ ...p, w: p.w * k, h: p.h * k }, hero, ownHero!), true, take, mats ? (mats > 1 ? STOCK[matInner] : matOuterHex) : cardHex);
     }
     else if (p.id.startsWith('small')) {
       const i = Number(p.id.slice(5));
       if (!child(skill) && !clear(p, plan.placed, plan.words, card)) continue;
-      motif(smallAt(i), p, false, i + take, onStrip(p, plan.placed) ? stripHex : cardHex);
+      const id = edits[p.id]?.shape ?? smallAt(i);
+      part = { shape: id, colour: motif(id, inPlace(p, id, smallAt(i)), false, i + take, onStrip(p, plan.placed) ? stripHex : cardHex, edits[p.id]?.colour) };
     }
-    const made = layers.slice(from);
-    if (p.id.startsWith('mat')) mat = [...mat, ...made];
-    else if (p.id === 'hero' || p.id === 'photo') units.unshift([...mat, ...made]);
-    else if (p.id.startsWith('small')) units.push(made);
+    const own = p.id === 'hero' || p.id === 'photo' || p.id.startsWith('small') ? made(part.shape ? labelOf(part.shape) : 'Photo', from, part) : layers.slice(from);
+    if (p.id.startsWith('mat')) mat = [...mat, ...own];
+    else if (p.id === 'hero' || p.id === 'photo') units.unshift([...mat, ...own]);
+    else if (p.id.startsWith('small')) units.push(own);
   }
 
   if (skill === 'god' && !row) {
@@ -358,26 +424,38 @@ function makeCard(input: QuickInput, greeting: string): QuickProject {
     // well clear of a face
     const main = piece && cut ? { ...piece, w: piece.w * 1.3, h: piece.h * 1.08 } : piece;
     const kinds = [...new Set(theme.small)].slice(0, 3);
-    for (const f of fineWork(recipe, card, plan.words, main, mats > 0 || kind === 'print', plan.mirrored)) {
-      const k = f.rank % kinds.length, id = kinds[k], a = motifAspect(id);
+    fineWork(recipe, card, plan.words, main, mats > 0 || kind === 'print', plan.mirrored).forEach((f, i) => {
+      const e = edits[`fine${i}`];
+      if (e?.off) return;
+      begin(`fine${i}`);
+      const k = f.rank % kinds.length, id = e?.shape ?? kinds[k], a = motifAspect(id), from = layers.length;
       const p: Placed = { id: 'fine', x: f.x, y: f.y, w: a > 1 ? f.size : f.size * a, h: a > 1 ? f.size / a : f.size, rot: hasUp(id) ? 0 : f.rot };
-      motif(id, p, false, k + take, onStrip(p, plan.placed) ? stripHex : cardHex);
-    }
+      const colour = motif(id, p, false, k + take, onStrip(p, plan.placed) ? stripHex : cardHex, e?.colour);
+      made(labelOf(id), from, { shape: id, colour });
+    });
   }
 
   // --- the words, last and on top ---
   const least = LEVEL_STYLE[skill].wordContrast;
+  const fontId = LETTERINGS[skill][(input.letters ?? 0) % LETTERINGS[skill].length];
   plan.words.forEach((run, i) => {
+    begin(`words${i}`);
+    const from = layers.length;
     const under = onStrip({ id: '', x: run.x, y: run.y, w: 1, h: 1, rot: 0 }, plan.placed) ? stripHex : cardHex;
     const readable = colours.letters.map((c) => STOCK[c]).filter((c) => colourContrast(c, under) >= Math.max(3, least));
-    const palette = readable.length ? readable : [colourContrast(STOCK.cream, under) > colourContrast(STOCK.black, under) ? STOCK.cream : STOCK.black];
+    const usual = readable.length ? readable : [colourContrast(STOCK.cream, under) > colourContrast(STOCK.black, under) ? STOCK.cream : STOCK.black];
+    // Other colours: all together, then one at a time, then the occasion's other papers that can be read
+    const single = [...new Set([...(usual.length > 1 ? usual : []), ...o.colours.map((c) => STOCK[c]), STOCK.navy, STOCK.cream])].filter((c) => (usual.length > 1 || c !== usual[0]) && colourContrast(c, under) >= Math.max(3, least));
+    const turn = (input.ink ?? 0) % (single.length + 1);
+    const palette = turn ? [single[turn - 1]] : usual;
     const l = createTextLayer(project, run.lines.join('\n'), { balance: false });
     // Master: the letters stand on a rim of the card's own paper, a relief and not a second colour
-    if (skill === 'master') l.backingColor = under;
-    Object.assign(l, { fontId: FONTS[skill], lineSpacing: /[ÅÄÖÜÉÈÊÓÒÔ]/i.test(run.lines.slice(1).join('')) ? 1.5 : 1.32, letterSpacing: run.spacing, jitter: hand.jitter, palette, sizeMm: run.capMm } satisfies Partial<TextLayer>);
+    if (fontId === 'puffy-layered') l.backingColor = under;
+    Object.assign(l, { fontId, lineSpacing: /[ÅÄÖÜÉÈÊÓÒÔ]/i.test(run.lines.slice(1).join('')) ? 1.5 : 1.32, letterSpacing: run.spacing, jitter: hand.jitter, palette, sizeMm: run.capMm } satisfies Partial<TextLayer>);
     l.look = look({ cut: { marginMm: 0 }, paper: { type: child(skill) ? 'construction' : 'cardstock' } });
     lay(l, i ? `Words ${i + 1}` : 'Words', run.x, run.y, run.rot, child(skill) ? 0.4 : 0.25);
     fitRun(project, l, run, card, mm, child(skill), recipe.id !== 'side-strip' && recipe.id !== 'wreath');
+    made('Words', from);
   });
 
   // only the youngest glue things over the words
@@ -386,13 +464,45 @@ function makeCard(input: QuickInput, greeting: string): QuickProject {
   groups.list = groups.list.filter((g) => Object.values(groups.parent).includes(g.id));
 
   project.layers = layers.filter((l) => !gone.includes(l));
+  const live = new Set(project.layers.map((l) => l.id));
+  const left = parts.filter((p) => p.ids.every((id) => live.has(id)));
+  // where the person put things, last: over everything the layout and the hand decided
+  for (const p of left) {
+    const e = edits[p.role];
+    if (e?.at || e?.size) movePart(project, p.ids, e.at ?? null, e.size ?? 1);
+  }
   if (groups.list.length) project.groups = groups;
   if (photo) {
     project.assets[photo.asset.id] = photo.asset;
-    if (cut) project.assets[cut.mask.id] = cut.mask;
+    if (photo.cutout) project.assets[photo.cutout.mask.id] = photo.cutout.mask;
   }
-  const meta: QuickMeta = { v: 1, theme: o.id, skill, ...(input.words !== undefined ? { words: input.words } : {}), greeting, take, lang, recipe: recipe.id, set: setNo };
+  const meta: QuickMeta = { v: 1, theme: o.id, skill, ...(input.words !== undefined ? { words: input.words } : {}), greeting, take, lang, recipe: recipe.id, set: setNo, parts: left,
+    ...(input.set !== undefined ? { setPicked: true as const } : {}),
+    ...(photo ? { photo: { asset: photo.asset.id, ...(photo.cutout ? { mask: photo.cutout.mask.id, box: photo.cutout.box } : {}), ...(photo.whole ? { whole: true as const } : {}) } } : {}),
+    ...(Object.keys(edits).length ? { edits } : {}),
+    ...(input.letters ? { letters: input.letters } : {}),
+    ...(input.ink ? { ink: input.ink } : {}),
+  };
   return Object.assign(project, { quick: meta });
+}
+
+/** Moves a thing so that its first piece lies at `at` (mm; null = where it is) and makes it `size` times as large, in place. */
+export function movePart(project: { layers: Layer[]; canvas: Project['canvas'] }, ids: readonly ID[], at: readonly [number, number] | null, size: number): void {
+  const mm = project.canvas.dpi / 25.4;
+  const own = project.layers.filter((l) => ids.includes(l.id));
+  if (!own.length) return;
+  const from = { x: own[0].transform.x, y: own[0].transform.y };
+  const to = at ? { x: at[0] * mm, y: at[1] * mm } : from;
+  for (const l of own) {
+    l.transform = { ...l.transform, x: to.x + (l.transform.x - from.x) * size, y: to.y + (l.transform.y - from.y) * size };
+    if (size === 1) continue;
+    if (l.kind === 'shape') {
+      l.width = Math.round(l.width * size);
+      l.height = Math.round(l.height * size);
+      if (l.points) l.points = l.points.map(([x, y]): Vec2 => [x * size, y * size]);
+    } else if (l.kind === 'image') l.sourceScale *= size;
+    else if (l.kind === 'text') l.sizeMm = Math.max(3, Math.round(l.sizeMm * size * 10) / 10);
+  }
 }
 
 /** Real letters are wider or narrower than the layout's guess: scale them until they fill what they were given, and stay on the card. */
