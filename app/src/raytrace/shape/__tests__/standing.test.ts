@@ -78,6 +78,16 @@ describe('a folded card in a photo', () => {
     }
   });
 
+  it('a crumpled panel is one sheet too: its page is a fine lattice, its edge goes all round', () => {
+    const { card } = folded('side'), wavy = (x: number, y: number): [number, number, number] => [2 + Math.sin(x / 9) * Math.cos(y / 7), 0, 0];
+    const all = <T>(v: T): Pages<T> => ({ front: v, 'inside-left': v, 'inside-right': v, back: v });
+    const b = { ...card.book, crumple: { at: all(wavy), ground: all((x: number, y: number) => wavy(x, y)[0]), top: 3, runMm: 6 } } as FoldedCard['book'];
+    const m = panel(b, 'front'), [front, , wall] = m.groups;
+    expect(front.count).toBeGreaterThan(300000); // (more than fit in one call's arguments)
+    expect(front.count + wall.count).toBe(m.index.length);
+    expect(Math.max(...[0, 1, 2].map((k) => m.index[m.index.length - 1 - k]))).toBeLessThan(m.position.length / 3);
+    expect(panel(b, 'inside-left').groups[2].count).toBe(0);
+  });
   it('is the same card each time, stands as far open as it was drawn, and never over the horizon', () => {
     const { card, project } = folded('side'), a = stand(project, card, { pose: 'standing' }, LAMP), b = stand(project, card, { pose: 'standing' }, LAMP);
     expect(a.points).toEqual(b.points);

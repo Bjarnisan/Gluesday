@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { tornBand } from '../materials';
 import type { RtMaterial, RtMesh, V3 } from '../scene';
 import { denoiseWgsl, traceWgsl } from '../shaders';
+import { NEEDS } from '../photo/needs';
 import { DRIED, brushedOut, domed } from './bead';
 import { MATS, MAT_SLOPE, fibreMat, matTexels } from './fibres';
 import { CLEAR, MATTER, MATTER_FLOATS, glueMatter, matterOf, matterRows, photoMaterial, tapeMatter } from './table';
@@ -229,6 +230,8 @@ describe('what shiny things mirror in a photo', () => {
     const photo = traceWgsl('photo');
     expect(photo).toContain('gleam = min(vec3f(1.0), gMirror');
     expect(photo.match(/gleamL\(/g)).toHaveLength(2); // (what it is, and one place that asks)
-    expect(photo).toContain('sky += gleam * gleamL(d)');
+    // (the room's own direction: on a page that stands the ray is in the page's)
+    expect(photo).toContain('sky += gleam * gleamL(dW)');
+    expect(traceWgsl('photo', new Set(NEEDS.filter((n) => n !== 'leaf')))).toContain('sky += gleam * gleamL(d)');
   });
 });

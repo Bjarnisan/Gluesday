@@ -75,13 +75,12 @@ export function panel(b: Book, page: PageId): Mesh3D {
     const [sx, sy] = creased ? slopeAt(lift.now!, x, y) : [0, 0], l = Math.hypot(sx, sy, 1);
     put(x, y, 0, [-sx / l, -sy / l, 1 / l]);
   }
-  const index: number[] = [], front: number[] = [];
+  const wall: number[] = [], front: number[] = [];
   for (let j = 0; j < NY; j++) for (let i = 0; i < nx - 1; i++) {
     const a = j * nx + i, c = a + nx;
     front.push(a, a + 1, c + 1, a, c + 1, c);
   }
   // (the tracer turns every triangle the way its normals look)
-  index.push(...front);
   if (walls) {
     const mid = local((edgeX(-Hc / 2) + outerX) / 2, -Hc / 2);
     const loop: [number, number][] = [];
@@ -94,12 +93,12 @@ export function panel(b: Book, page: PageId): Mesh3D {
       if (n[0] * (p[0] - mid[0]) + n[1] * (p[1] - mid[1]) < 0) n = [-n[0], -n[1], 0];
       const a = at;
       put(...p, 0, n); put(...p, -t, n); put(...q, -t, n); put(...q, 0, n);
-      index.push(a, a + 1, a + 2, a, a + 2, a + 3);
+      wall.push(a, a + 1, a + 2, a, a + 2, a + 3);
     }
   }
   return {
-    position, normal, uv, paperMm: uv, edgeMm: new Float32Array(0), index: Uint32Array.from(index),
-    groups: [{ part: 'front', start: 0, count: front.length }, { part: 'back', start: front.length, count: 0 }, { part: 'wall', start: front.length, count: index.length - front.length }],
+    position, normal, uv, paperMm: uv, edgeMm: new Float32Array(0), index: Uint32Array.from(front.concat(wall)),
+    groups: [{ part: 'front', start: 0, count: front.length }, { part: 'back', start: front.length, count: 0 }, { part: 'wall', start: front.length, count: wall.length }],
   };
 }
 
