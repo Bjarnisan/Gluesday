@@ -271,7 +271,13 @@ export class Spill {
             // the front: it has to stand high enough to wet new ground, and wax asks for much more
             let need = (g.wax[dst] ? 2.6 : pin[dst]) * (1 - 0.75 * Math.min(1, this.wetMax[dst])) * (g.onCard[dst] ? 1 : 0.7);
             // tipped, the front breaks into fingers: a few lanes down the slope give way, the rest hold back
-            if (tipped) need *= noise((((dst % W) * this.tiltY - ((dst / W) | 0) * this.tiltX) / tipped) * g.cell * 0.22, 0.5, 23) > 0.66 ? 0.12 : 1.7;
+            if (tipped) {
+              const i = dst % W, j = (dst / W) | 0;
+              const across = ((i * this.tiltY - j * this.tiltX) / tipped) * g.cell, along = ((i * this.tiltX + j * this.tiltY) / tipped) * g.cell;
+              // the lanes wander, widen and give out
+              const lane = noise(across * 0.2 + 1.8 * noise(along / 8, across / 14, 29), along / 26, 23);
+              need *= lane > 0.62 ? 0.15 + 1.6 * (noise(i * g.cell * 0.4, j * g.cell * 0.4, 31) - 0.3) : 1.7;
+            }
             dH = dH > need ? dH - need : dH < -need ? dH + need : 0;
           }
           let v = f[k] * damp + gain * dH * Math.min(1, hs * 0.9);

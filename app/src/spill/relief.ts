@@ -13,7 +13,7 @@ import type { Project } from '../model/types';
 
 export const RELIEF_PX_PER_MM = 2;
 /** Crest to the flat sheet, mm, where it was soaked. */
-const HEIGHT_MM = 0.75;
+const HEIGHT_MM = 0.7;
 
 /** Canvas px -> a layer's own coordinates. */
 function intoLayer(p: Project['layers'][number]): (x: number, y: number) => [number, number] {
@@ -83,7 +83,7 @@ export function spillRelief(p: Project): CreaseMap | null {
       const bx = x + 11 * fbm2D(x, y, 71, 38, 2), by = y + 11 * fbm2D(x, y, 73, 38, 2);
       const long = fbm2D(bx, by * 0.62, 79, 19, 2), short = fbm2D(bx, by, 83, 7.5, 2), fine = fbm2D(x, y, 89, 2.6, 1);
       // ridged: paper buckles into crests with flatter troughs between, not into a sine
-      const wave = long + 0.45 * (0.5 - Math.abs(short)) - 0.18 + 0.07 * fine;
+      const wave = 1.9 * long + 0.7 * (0.3 - Math.abs(short)) + 0.06 * fine;
       z[j * w + i] = HEIGHT_MM * Math.min(1, a * 1.7) * wave * (0.8 + 0.6 * (fbm2D(x, y, 97, 45, 1) + 0.5));
     }
   let map: CreaseMap | null = null;

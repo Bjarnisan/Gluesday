@@ -199,10 +199,12 @@ export class CreasePass {
         .f('u_pxPerMm', f.pxPerMm)
         .f('u_mapMm', W / f.pxPerMm, H / f.pxPerMm, W / f.pxPerMm / m.width)
         .f('u_crack', 0)
+        .f('u_wave', 1.6)
         .f('u_burnRect', 0, 0, 0, 0)
         .f('u_pass', 0);
       gl.enable(gl.BLEND);
-      gl.blendFunc(gl.DST_COLOR, gl.ZERO);
+      // (2 x what is written x what is there: the side towards the lamp brightens)
+      gl.blendFuncSeparate(gl.DST_COLOR, gl.SRC_COLOR, gl.ZERO, gl.ONE);
       kit.drawQuad();
     } catch (e) {
       console.error('waves failed', e);
@@ -242,7 +244,8 @@ export class CreasePass {
         .f('u_up', up * c.relief)
         .f('u_pxPerMm', f.pxPerMm)
         .f('u_mapMm', W / f.pxPerMm, H / f.pxPerMm, W / f.pxPerMm / this.tex!.w)
-        .f('u_crack', up < 0 ? 0.5 : 1);
+        .f('u_crack', up < 0 ? 0.5 : 1)
+        .f('u_wave', 0);
       if (f.project.burn) {
         const burnt = charTexture(gl, f.project.burn);
         p.tex('u_burn', burnt.tex).f('u_burnRect', ...burnt.rect).f('u_holeH', f.cardH + 0.02);
