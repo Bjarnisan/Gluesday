@@ -30,7 +30,6 @@ import { deepFreeze, fakeBytes, jsonClone, makeRaw, zipWithHistory } from './hel
  * These tests are about WHAT is restored. With the real clock a busy computer runs into the 1.5 s restore budget and leaves
  * older steps out, which is right in the app and noise here. The budget has its own fake-clock tests (file, restore, hostile).
  */
-const FIXED_CLOCK = (): number => 0;
 const restoreRecordHistory: typeof restoreRecordHistoryNow = (...a) => {
   const spy = vi.spyOn(performance, 'now').mockReturnValue(0);
   try {
@@ -317,7 +316,7 @@ function saveAndOpen(doc: Project, past: HistoryEntryV2<Project>[], future: Hist
   const up = unpackProject(bytes);
   const raw = makeRaw(bytes);
   const registered = new Set(up.assets.keys());
-  const res = readFileHistory(raw, up.project, { renamedFrom: null, isRegistered: (id) => registered.has(id), now: FIXED_CLOCK });
+  const res = readFileHistory(raw, up.project, { renamedFrom: null, isRegistered: (id) => registered.has(id) });
   for (const a of res.extraAssets) registered.add(a.meta.id);
   return { enc, bytes, up, raw, res, registered, opts };
 }
@@ -528,7 +527,7 @@ describe('h1-verify: trimming at the byte, step and picture caps (random caps, m
         // the reader keeps exactly what the writer kept
         const up = unpackProject(bytes);
         const reg = new Set(up.assets.keys());
-        const res = readFileHistory(makeRaw(bytes), up.project, { renamedFrom: null, isRegistered: (id) => reg.has(id), now: FIXED_CLOCK });
+        const res = readFileHistory(makeRaw(bytes), up.project, { renamedFrom: null, isRegistered: (id) => reg.has(id) });
         if (res.past.length !== enc.kept.undo || res.future.length !== enc.kept.redo) problems.push(`${tag}: reader kept ${res.past.length}+${res.future.length}, writer ${enc.kept.undo}+${enc.kept.redo}: ${res.problems[0]}`);
         if (res.left.undo !== enc.left.undo || res.left.redo !== enc.left.redo) problems.push(`${tag}: reader left ${JSON.stringify(res.left)} vs writer ${JSON.stringify(enc.left)}`);
       }
@@ -546,7 +545,7 @@ describe('h1-verify: frozen inputs (the store freezes; normalizeProject shares)'
     const main = deepFreeze(up.project);
     const before = JSON.stringify(main);
     const reg = new Set(up.assets.keys());
-    const res = readFileHistory(makeRaw(bytes), main, { renamedFrom: null, isRegistered: (id) => reg.has(id), now: FIXED_CLOCK });
+    const res = readFileHistory(makeRaw(bytes), main, { renamedFrom: null, isRegistered: (id) => reg.has(id) });
     expect(res.problems).toEqual([]);
     expect(res.past.length).toBe(enc.kept.undo);
     expect(JSON.stringify(main)).toBe(before);

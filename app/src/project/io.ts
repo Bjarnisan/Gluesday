@@ -433,7 +433,7 @@ export async function openProjectBytes(bytes: Uint8Array, opts: { savedName: str
   clearAssets();
   for (const [id, a] of up.assets) registerAsset(up.project.assets[id], new Blob([a.bytes as Uint8Array<ArrayBuffer>], { type: a.mime }));
   // the saved undo history: never blocks opening (readFileHistory does not throw; problems only shorten it)
-  const hist = readFileHistory(up.raw, up.project, { renamedFrom, isRegistered: (id) => hasAsset(id), now: () => performance.now() });
+  const hist = readFileHistory(up.raw, up.project, { renamedFrom, isRegistered: (id) => hasAsset(id) });
   for (const x of hist.extraAssets) registerAsset(x.meta as unknown as AssetMeta, new Blob([x.bytes as Uint8Array<ArrayBuffer>], { type: x.mime }));
   const shifted = shiftHistoryClamped<Project>(hist.past, hist.future, up.project, offset ?? 0);
   const st = useStore.getState();
