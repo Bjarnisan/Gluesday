@@ -1,0 +1,374 @@
+/**
+ * The quick card (docs/MINIMAL_VERSION.md): occasion + skill + words + photo + take -> a finished card. A pure function:
+ * the same input gives the same project, to the last seed. No screen, no engine, no network.
+ *
+ * Who decides what: model/occasions.ts the colours, shapes and greetings; model/compose.ts where things go at each
+ * level; model/skillTasks.ts how far the hand slips; this file turns that into pieces of paper.
+ */
+import { compose, extent, fineWork, orientationOf, overlapArea, suggestPieces, type Piece, type Placed, type Run } from '../model/compose';
+import { LEVEL_STYLE, RECIPES, type LevelId, type Recipe } from '../model/compositionRecipes';
+import { createImageLayer, createProject, createShapeLayer, createTextLayer, styleScene } from '../model/factory';
+import { resolveLook } from '../model/look';
+import { STOCK, type Stock } from '../model/occasions';
+import { SKILL_LADDER } from '../model/skill';
+import { makerTraits, taskSkill } from '../model/skillTasks';
+import { colourContrast, getStyle } from '../model/styles';
+import type { GroupSet } from '../model/groups';
+import type { AssetMeta, CropRect, Layer, LookOverrides, Project, ShapeLayer, TextLayer, Vec2 } from '../model/types';
+import { getFontImpl, makeLetterEnv } from '../fonts/lettering';
+import { layoutText } from '../fonts/layout';
+import { hashSeed, Rng } from '../util/random';
+import { appKind, DETAILS, hasUp, MIXED, motifAspect, motifBox, motifRing, NATURAL } from './motifs';
+import { greetingOf, themeById, type GreetingLang, type QuickTheme } from './themes';
+
+export interface QuickPhoto {
+  asset: AssetMeta;
+  /** A cut-out that is trusted; without it the photo is a print on a mat. */
+  cutout?: { mask: AssetMeta; box: CropRect } | null;
+}
+
+export interface QuickInput {
+  theme: string;
+  skill: LevelId;
+  /** What the person typed; undefined = the occasion's greeting, '' = no words. */
+  words?: string;
+  photo?: QuickPhoto | null;
+  /** 0 = the first card; every "Another one" adds one. */
+  take?: number;
+  lang?: GreetingLang;
+  /** Tests and the grid only: the same card laid out with another seed, or with a given layout. */
+  salt?: number;
+  recipe?: string;
+  /** Id and time of the project: given, so that the function stays pure. */
+  id?: string;
+  now?: number;
+}
+
+/** What the card was made from; kept in the project so that the quick view can open it again. */
+export interface QuickMeta {
+  v: 1;
+  theme: string;
+  skill: LevelId;
+  words?: string;
+  take: number;
+  lang: GreetingLang;
+  recipe: string;
+  /** Colour set 0..2 (A, B, C). */
+  set: number;
+}
+
+export type QuickProject = Project & { quick: QuickMeta };
+
+const LEVELS: LevelId[] = ['daycare', 'kindergarten', 'weekend', 'master', 'god'];
+const child = (l: LevelId): boolean => l === 'daycare' || l === 'kindergarten';
+const fine = (l: LevelId): boolean => l === 'master' || l === 'god';
+export const skillValue = (l: LevelId): number => SKILL_LADDER.find((s) => s.id === l)?.value ?? 0.5;
+
+/** How the paper is worked at each level (spec 5.1: the kindergarten, cutglue and diorama styles' own values). */
+const HAND: Record<LevelId, { margin: number; rough: number; wrinkle: number; mess: number; lift: number; amount: number; jitter: number }> = {
+  daycare: { margin: 5, rough: 0.6, wrinkle: 0.34, mess: 0.8, lift: 0.45, amount: 0.95, jitter: 1 },
+  kindergarten: { margin: 3.5, rough: 0.4, wrinkle: 0.2, mess: 0.45, lift: 0.28, amount: 0.8, jitter: 0.75 },
+  weekend: { margin: 1, rough: 0.12, wrinkle: 0.06, mess: 0.05, lift: 0.06, amount: 0.5, jitter: 0.36 },
+  master: { margin: 0.8, rough: 0.05, wrinkle: 0.02, mess: 0, lift: 0.05, amount: 0.5, jitter: 0.07 },
+  god: { margin: 0.8, rough: 0.02, wrinkle: 0, mess: 0, lift: 0.03, amount: 0.5, jitter: 0 },
+};
+
+/** Lettering by level. No zigzag (pinked) letters: they look wrong at Master. */
+const FONTS: Record<LevelId, string> = { daycare: 'kinder-wobble', kindergarten: 'kinder-wobble', weekend: 'snip-block', master: 'stencil-cut', god: 'origami-facet' };
+
+export const recipeById = (id: string): Recipe => RECIPES.find((r) => r.id === id) ?? RECIPES[0];
+
+/** Layouts that suit a photo as it is: a cut-out stands or floats, a whole print lies on a mat. */
+const FOR_CUTOUT = ['words-over-hero', 'hero-over-words', 'thirds', 'corner-cluster', 'side-strip'];
+const FOR_PRINT = ['framed', 'hero-over-words', 'side-strip', 'thirds', 'corner-cluster'];
+const FIRST_CUTOUT: Record<LevelId, string> = { daycare: 'hero-over-words', kindergarten: 'words-over-hero', weekend: 'words-over-hero', master: 'corner-cluster', god: 'thirds' };
+const FIRST_PRINT: Record<LevelId, string> = { daycare: 'hero-over-words', kindergarten: 'hero-over-words', weekend: 'framed', master: 'thirds', god: 'framed' };
+
+/** The layout of take `take`: the first is chosen, the next ones go round the rest that this level uses, best first, never twice in a row. */
+export function pickRecipe(theme: QuickTheme, skill: LevelId, photo: 'cutout' | 'print' | null, take: number): Recipe {
+  const start = photo === 'cutout' ? FIRST_CUTOUT[skill] : photo === 'print' ? FIRST_PRINT[skill] : theme.first[skill];
+  const allowed = photo === 'cutout' ? FOR_CUTOUT : photo === 'print' ? FOR_PRINT : RECIPES.map((r) => r.id);
+  const rest = RECIPES.filter((r) => r.id !== start && allowed.includes(r.id) && r.weight[skill] > 0)
+    .sort((a, b) => b.weight[skill] - a.weight[skill] || hashSeed(theme.occasion.id, a.id) - hashSeed(theme.occasion.id, b.id));
+  const all = [start, ...rest.map((r) => r.id)];
+  return recipeById(all[take % all.length]);
+}
+
+/** The colour a thing is cut from: its usual colour if that shows on `on`, else one of the occasion's, else the clearest. */
+function colourFor(motif: string, theme: QuickTheme, on: string, turn: number, least: number, avoid?: string): Stock {
+  const mixed = MIXED[motif];
+  const own = mixed ? mixed.map((_, i) => mixed[(i + turn) % mixed.length]) : NATURAL[motif];
+  const pool: Stock[] = own ? [...own, ...theme.occasion.colours] : theme.occasion.colours.map((_, i, a) => a[(i + turn) % a.length]);
+  const shows = (c: Stock, k: number): boolean => colourContrast(STOCK[c], on) >= k && STOCK[c] !== avoid;
+  return pool.find((c) => shows(c, least)) ?? pool.find((c) => shows(c, 1.25)) ?? (colourContrast(STOCK.cream, on) > colourContrast(STOCK.navy, on) ? 'cream' : 'navy');
+}
+
+/** The nearest lighter or darker paper that shows on `on`. */
+function shade(on: string, want: 'light' | 'dark', theme: QuickTheme): Stock {
+  const lum = (h: string): number => colourContrast(h, '#000000');
+  const pool = [...new Set<Stock>([...theme.occasion.colours, 'cream', 'white', 'yellow', 'darkred', 'navy'])];
+  const side = pool.filter((c) => (want === 'light' ? lum(STOCK[c]) > lum(on) : lum(STOCK[c]) < lum(on)) && colourContrast(STOCK[c], on) >= 1.35);
+  return side.sort((a, b) => colourContrast(STOCK[a], on) - colourContrast(STOCK[b], on))[0] ?? (want === 'light' ? 'cream' : 'navy');
+}
+
+/** Size of the lettering as it will be cut (canvas px), from the font's own letters. No engine needed. */
+export function measureLettering(project: Project, layer: TextLayer): { w: number; h: number } {
+  const env = makeLetterEnv(layer, { project, style: getStyle(project.styleId), pxPerMm: project.canvas.dpi / 25.4, buildScale: 1, look: resolveLook(project, layer) });
+  const { glyphs } = layoutText(layer, getFontImpl(layer.fontId), env);
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const g of glyphs) {
+    const k = g.box.ink, m = g.mat;
+    for (const [x, y] of [[k.x0, k.y0], [k.x1, k.y0], [k.x1, k.y1], [k.x0, k.y1]]) {
+      const px = m[0] * x + m[2] * y + m[4], py = m[1] * x + m[3] * y + m[5];
+      x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
+    }
+  }
+  return glyphs.length ? { w: x1 - x0, h: y1 - y0 } : { w: 0, h: 0 };
+}
+
+export function composeCard(input: QuickInput): QuickProject {
+  const theme = themeById(input.theme);
+  const o = theme.occasion;
+  const { skill } = input;
+  const take = Math.max(0, Math.floor(input.take ?? 0));
+  const lang = input.lang ?? 'en';
+  const typed = (input.words ?? greetingOf(o.id, lang)).trim();
+  const words = child(skill) ? typed : typed.toLocaleUpperCase(lang === 'nb' ? 'nb' : undefined);
+  const photo = input.photo ?? null;
+  const cut = photo?.cutout ?? null;
+  const seed = hashSeed('quick', o.id, take, input.salt ?? 0);
+  const hand = HAND[skill];
+
+  // --- the card ---
+  const natural = photo ? (cut ? cut.box.w / cut.box.h : photo.asset.width / photo.asset.height) : 0;
+  const project = createProject({ styleId: 'cutglue', presetId: natural > 1.25 ? '5x7-landscape' : '5x7-portrait', name: typed.split('\n')[0].slice(0, 40) || o.name });
+  project.id = input.id ?? `p_quick_${seed.toString(36)}`;
+  project.createdAt = project.updatedAt = input.now ?? 0;
+  project.pieceDefaults = { skill: skillValue(skill) };
+  project.editMode = 'dry-fit';
+  project.finish = styleScene('cutglue', skillValue(skill)).finish;
+  const setNo = ((theme.set ?? 0) + take) % o.sets.length;
+  const colours = o.sets[setNo];
+  const cardHex = STOCK[colours.card];
+  project.background.color = cardHex;
+  project.background.paper = { ...project.background.paper, type: colours.card === 'kraft' ? 'kraft' : o.cardPaper === 'kraft' ? 'cardstock' : o.cardPaper, tint: cardHex };
+  const mm = project.canvas.dpi / 25.4;
+  const card = { w: project.canvas.widthPx / mm, h: project.canvas.heightPx / mm };
+
+  // --- what goes on it ---
+  const kind = photo ? (cut ? 'cutout' : 'print') : null;
+  const recipe = input.recipe ? recipeById(input.recipe) : pickRecipe(theme, skill, kind, take);
+  const orientation = orientationOf(card);
+  const n = suggestPieces(recipe, skill, seed, orientation);
+  // bands are a card of words
+  const hero = photo || (recipe.id === 'bands' && words) ? null : theme.heroes[Math.floor(take / 3) % theme.heroes.length];
+  const focal = recipe[orientation].slots.find((s) => s.role === 'focal');
+  let crop: CropRect | null = null;
+  if (photo) crop = cut ? cut.box : cropFor(photo.asset, focal ? ((focal.w / 100) * card.w) / ((focal.h / 100) * card.h) : 0.8);
+  const pieces: Piece[] = [];
+  if (n.ground) pieces.push({ id: 'ground', kind: 'ground', aspect: 1 });
+  for (let i = 0; i < n.strips; i++) pieces.push({ id: `strip${i}`, kind: 'strip', aspect: 1 });
+  // a whole print always lies on a mat; a shape or a cut-out only where the layout has one
+  const mats = kind === 'print' ? (fine(skill) ? 2 : 1) : kind === 'cutout' ? 0 : n.mats;
+  for (let i = 0; i < mats; i++) pieces.push({ id: `mat${i}`, kind: 'mat', aspect: 1 });
+  if (photo && crop) pieces.push({ id: 'photo', kind: 'photo', aspect: crop.w / crop.h });
+  else if (hero) pieces.push({ id: 'hero', kind: 'shape', aspect: motifAspect(hero), main: true, hasUp: hasUp(hero) });
+  // three alike in a row: the small ones are the big one again
+  const row = recipe.id === 'row-of-three' && !!hero;
+  const smallAt = (i: number): string => (row && i < 2 ? hero : fine(skill) ? theme.small[i % 2] : theme.small[i % theme.small.length]);
+  // Master is sparing: one cluster and one answer to it. God-like has the fine work instead (below).
+  const smalls = skill === 'god' ? (row ? 2 : 0) : skill === 'master' && recipe.id !== 'wreath' ? Math.min(4, n.fillers) : n.fillers;
+  for (let i = 0; i < smalls; i++) pieces.push({ id: `small${i}`, kind: 'shape', aspect: motifAspect(smallAt(i)), hasUp: hasUp(smallAt(i)) });
+  const plan = compose(recipe, skill, seed, { card, pieces, words });
+
+  // --- into paper ---
+  const layers: Layer[] = [];
+  const groups: GroupSet = { v: 1, list: [], parent: {} };
+  const place = taskSkill(skillValue(skill), 'place.piece').measures;
+  const habit = makerTraits(seed).turnSign;
+  let count = 0;
+  const look = (more: LookOverrides = {}): LookOverrides => ({
+    cut: { roughness: hand.rough, ...more.cut },
+    paper: { wrinkle: hand.wrinkle, ...more.paper },
+    glue: { type: child(skill) ? 'pva' : 'glue-stick', amount: hand.amount, mess: hand.mess, lift: hand.lift, ...more.glue },
+  });
+  /** Lays a piece down: where it was meant, plus what the hand adds (`loose`: how much of it). */
+  const lay = <T extends Layer>(layer: T, name: string, x: number, y: number, rot: number, loose = 1): T => {
+    const s = hashSeed(seed, name, count++);
+    const r = new Rng(s);
+    const g = (): number => Math.max(-1.8, Math.min(1.8, Math.sqrt(-2 * Math.log(1 - r.float())) * Math.cos(2 * Math.PI * r.float())));
+    const slip = (place.posSdMm.value / Math.SQRT2) * loose;
+    layer.id = `q_${seed.toString(36)}_${count}`;
+    layer.name = name;
+    layer.seed = s;
+    layer.transform = { ...layer.transform, x: (x + g() * slip) * mm, y: (y + g() * slip) * mm, rotation: rot + ((habit * place.rotSdDeg.habit + g() * place.rotSdDeg.chance) * loose * Math.PI) / 180 };
+    layers.push(layer);
+    return layer;
+  };
+  const piecePaper = child(skill) ? 'construction' : o.piecePaper;
+  const shape = (id: string, w: number, h: number, c: string, more: LookOverrides = {}): ShapeLayer => {
+    const l = createShapeLayer(project, appKind(id), c);
+    const ring = l.shape === 'polygon' ? motifRing(id) : null;
+    if (ring) {
+      // the box is the drawn outline's own, so the piece fills exactly what the layout gave it
+      const b = motifBox(id);
+      l.points = ring.map(([x, y]): Vec2 => [((x - b.x0) / b.w - 0.5) * w * mm, ((y - b.y0) / b.h - 0.5) * h * mm]);
+    } else if (l.shape === 'polygon') l.shape = 'rect';
+    l.width = Math.round(w * mm);
+    l.height = Math.round(h * mm);
+    l.look = look({ ...more, cut: { ...(fine(skill) && Math.max(w, h) < 45 ? { tool: 'knife' as const } : {}), ...more.cut }, paper: { type: piecePaper, ...more.paper } });
+    return l;
+  };
+  const accentPaper = (c: Stock): LookOverrides => (!o.accent || child(skill) || !['amber', 'yellow', 'cream', 'white', 'red', 'sky', 'mint', 'pink', 'salmon'].includes(c) ? {} : { paper: { type: fine(skill) ? 'foil' : o.accent } });
+
+  /** A whole thing: the shape, its backing at Master and up, and the small pieces glued on it. */
+  let heroHex: string | undefined;
+  const motif = (id: string, p: Placed, big: boolean, turn: number, under: string): void => {
+    const label = labelOf(id);
+    const c = colourFor(id, theme, under, turn, big ? 1.5 : 1.35, !big && id !== hero ? heroHex : undefined);
+    if (big) heroHex = STOCK[c];
+    const shiny = (id === 'app:star' || (p.accent === true && id === 'heart')) && !big ? accentPaper(c) : {};
+    const first = layers.length;
+    if (big && fine(skill) && motifRing(id)) {
+      // the layered look of skilled work: the same outline once more, a little larger, in a second paper
+      const grow = Math.min(p.w, p.h) * 0.1;
+      const back = (['cream', ...colours.letters] as Stock[]).find((x) => colourContrast(STOCK[x], STOCK[c]) >= 1.3 && colourContrast(STOCK[x], under) >= 1.3) ?? shade(STOCK[c], 'dark', theme);
+      if (STOCK[back] !== under) lay(shape(id, p.w + grow, p.h + grow, STOCK[back]), `${label} edge`, p.x, p.y, p.rot, 0.2);
+    }
+    const main = lay(shape(id, p.w, p.h, STOCK[c], shiny), label, p.x, p.y, p.rot, 1);
+    const level = LEVELS.indexOf(skill);
+    const box = motifBox(id);
+    const at = main.transform;
+    const cos = Math.cos(at.rotation), sin = Math.sin(at.rotation);
+    for (const q of DETAILS[id] ?? []) {
+      if (q.from > Math.max(0, level - 1)) continue;
+      const sx = p.w / box.w / 100, sy = p.h / box.h / 100;
+      const w = q.w * sx, h = q.h * sy;
+      if (Math.min(w, h) < (q.shape === 'self' ? 8 : fine(skill) ? 1.4 : 1.8)) continue;
+      const lx = ((q.x / 100 - 0.5 - box.x0) / box.w - 0.5) * p.w, ly = ((q.y / 100 - 0.5 - box.y0) / box.h - 0.5) * p.h;
+      const dc: Stock = q.c === 'light' || q.c === 'dark' ? shade(STOCK[c], q.c, theme) : q.c;
+      if (q.shape !== 'self' && STOCK[dc] === STOCK[c]) continue;
+      const piece = q.shape === 'self' ? shape(id, box.w * 100 * sx * (q.w / 100), box.h * 100 * sy * (q.h / 100), STOCK[dc]) : shape(`app:${q.shape}`, w, h, STOCK[dc], q.shiny ? accentPaper(dc) : {});
+      lay(piece, `${label} detail`, at.x / mm + lx * cos - ly * sin, at.y / mm + lx * sin + ly * cos, at.rotation + (q.rot ?? 0), child(skill) ? 0.4 : 0.25);
+    }
+    if (layers.length - first > 1) {
+      const gid = `qg_${seed.toString(36)}_${groups.list.length}`;
+      groups.list.push({ id: gid, name: label, visible: true, locked: false });
+      for (const l of layers.slice(first)) groups.parent[l.id] = gid;
+    }
+  };
+
+  const stripHex = STOCK[bandColour(theme, cardHex, colours.letters)];
+  const matInner = colourFor('mat', theme, stripHex, take, 1.5);
+  const rect = (p: Placed, name: string, c: string, more?: LookOverrides): void => void lay(shape('app:rect', p.w, p.h, c, more), name, p.x, p.y, p.rot, 0.5);
+  // God-like: the card is a panel with a hair-thin line of a second paper round it, and everything keeps inside it
+  const line = 3.2, inner = 4.1;
+  if (skill === 'god') {
+    const whole = (inset: number): Placed => ({ id: '', x: card.w / 2, y: card.h / 2, w: card.w - 2 * inset, h: card.h - 2 * inset, rot: 0 });
+    const bright = o.colours.find((c) => colourContrast(STOCK[c], cardHex) >= 1.5 && 'paper' in accentPaper(c));
+    rect(whole(line), 'Fine line', bright ? STOCK[bright] : stripHex, { cut: { tool: 'knife' }, ...(bright ? accentPaper(bright) : {}) });
+    rect(whole(inner), 'Panel', cardHex, { cut: { tool: 'knife' }, paper: { type: project.background.paper.type } });
+    for (const p of plan.placed) {
+      if (!/^(ground|strip)/.test(p.id)) continue;
+      const x0 = Math.max(inner, p.x - p.w / 2), x1 = Math.min(card.w - inner, p.x + p.w / 2), y0 = Math.max(inner, p.y - p.h / 2), y1 = Math.min(card.h - inner, p.y + p.h / 2);
+      Object.assign(p, { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 });
+    }
+  }
+  for (const p of plan.placed) {
+    if (p.id === 'ground') rect(p, 'Ground', STOCK[groundColour(theme, cardHex)]);
+    else if (p.id.startsWith('strip')) rect(p, 'Paper strip', stripHex);
+    else if (p.id === 'mat0') rect(p, 'Mat', stripHex, fine(skill) ? { cut: { tool: 'knife' } } : {});
+    else if (p.id.startsWith('mat')) rect(p, 'Inner mat', STOCK[matInner], { cut: { tool: 'knife' } });
+    else if (p.id === 'photo' && photo && crop) {
+      const l = createImageLayer(project, { sourceAssetId: photo.asset.id, maskAssetId: cut?.mask.id ?? null, crop });
+      // the margin a hand leaves is part of the piece
+      const m = cut ? hand.margin * 2 : 0;
+      l.sourceScale = Math.min(((p.w - m) * mm) / crop.w, ((p.h - m) * mm) / crop.h);
+      l.look = look({ cut: { marginMm: cut ? hand.margin : 0, ...(fine(skill) ? { tool: 'knife' } : {}) }, paper: { type: child(skill) ? 'printer' : 'matte-photo', printMode: child(skill) ? 'inkjet' : 'photo', wrinkle: hand.wrinkle / 2 } });
+      lay(l, 'Photo', p.x, p.y, p.rot, 0.6);
+    } else if (p.id === 'hero' && hero) motif(hero, p, true, take, mats && !kind ? (mats > 1 ? STOCK[matInner] : stripHex) : cardHex);
+    else if (p.id.startsWith('small')) {
+      const i = Number(p.id.slice(5));
+      if (!child(skill) && crowds(p, plan.placed)) continue;
+      motif(smallAt(i), p, false, i + take, onStrip(p, plan.placed) ? stripHex : cardHex);
+    }
+  }
+
+  if (skill === 'god' && !row) {
+    const main = plan.placed.find((p) => p.id === 'mat0') ?? plan.placed.find((p) => p.id === 'hero' || p.id === 'photo');
+    const kinds = [...new Set(theme.small)].slice(0, 3);
+    for (const f of fineWork(recipe, card, plan.words, main, mats > 0 || kind === 'print', plan.mirrored)) {
+      const k = f.rank % kinds.length, id = kinds[k], a = motifAspect(id);
+      const p: Placed = { id: 'fine', x: f.x, y: f.y, w: a > 1 ? f.size : f.size * a, h: a > 1 ? f.size / a : f.size, rot: hasUp(id) ? 0 : f.rot };
+      motif(id, p, false, k + take, onStrip(p, plan.placed) ? stripHex : cardHex);
+    }
+  }
+
+  // --- the words, last and on top ---
+  const least = LEVEL_STYLE[skill].wordContrast;
+  plan.words.forEach((run, i) => {
+    const under = onStrip({ id: '', x: run.x, y: run.y, w: 1, h: 1, rot: 0 }, plan.placed) ? stripHex : cardHex;
+    const readable = colours.letters.map((c) => STOCK[c]).filter((c) => colourContrast(c, under) >= Math.max(3, least));
+    const palette = readable.length ? readable : [colourContrast(STOCK.cream, under) > colourContrast(STOCK.black, under) ? STOCK.cream : STOCK.black];
+    const l = createTextLayer(project, run.lines.join('\n'), { balance: false });
+    Object.assign(l, { fontId: FONTS[skill], lineSpacing: /[ÅÄÖÜÉÈÊÓÒÔ]/i.test(run.lines.slice(1).join('')) ? 1.5 : 1.32, letterSpacing: run.spacing, jitter: hand.jitter, palette, sizeMm: run.capMm } satisfies Partial<TextLayer>);
+    l.look = look({ cut: { marginMm: 0 }, paper: { type: child(skill) ? 'construction' : 'cardstock' } });
+    lay(l, i ? `Words ${i + 1}` : 'Words', run.x, run.y, run.rot, child(skill) ? 0.4 : 0.25);
+    fitRun(project, l, run, card, mm, child(skill));
+  });
+
+  project.layers = layers;
+  if (groups.list.length) project.groups = groups;
+  if (photo) {
+    project.assets[photo.asset.id] = photo.asset;
+    if (cut) project.assets[cut.mask.id] = cut.mask;
+  }
+  const meta: QuickMeta = { v: 1, theme: o.id, skill, ...(input.words !== undefined ? { words: input.words } : {}), take, lang, recipe: recipe.id, set: setNo };
+  return Object.assign(project, { quick: meta });
+}
+
+/** Real letters are wider or narrower than the layout's guess: scale them until they fill what they were given, and stay on the card. */
+function fitRun(project: Project, l: TextLayer, run: Run, card: { w: number; h: number }, mm: number, loose: boolean): void {
+  const size = measureLettering(project, l);
+  if (!size.w) return;
+  const k = Math.min((run.w * mm) / size.w, loose ? 1.2 : (run.h * 1.06 * mm) / size.h, 1.2);
+  l.sizeMm = Math.max(3, Math.round(l.sizeMm * k * 10) / 10);
+  const c = Math.abs(Math.cos(l.transform.rotation)), s = Math.abs(Math.sin(l.transform.rotation));
+  const w = ((size.w * c + size.h * s) / mm) * k, h = ((size.w * s + size.h * c) / mm) * k;
+  const edge = loose ? 1 : 4;
+  l.transform.x = Math.max((w / 2 + edge) * mm, Math.min((card.w - w / 2 - edge) * mm, l.transform.x));
+  l.transform.y = Math.max((h / 2 + edge) * mm, Math.min((card.h - h / 2 - edge) * mm, l.transform.y));
+}
+
+/** A crop near the layout's own shape without cutting more than a third of the photo; the subject usually sits a little above the middle. */
+export function cropFor(asset: Pick<AssetMeta, 'width' | 'height'>, want: number): CropRect {
+  const own = asset.width / asset.height;
+  const a = Math.max(own * 0.67, Math.min(own / 0.67, want));
+  const w = a < own ? asset.height * a : asset.width;
+  const h = a < own ? asset.height : asset.width / a;
+  return { x: Math.round((asset.width - w) / 2), y: Math.round((asset.height - h) * 0.35), w: Math.round(w), h: Math.round(h) };
+}
+
+/** A small piece that would hide a good part of the main thing (an ear, an eye) is left out. */
+function crowds(p: Placed, all: readonly Placed[]): boolean {
+  const main = all.find((q) => q.id === 'hero' || q.id === 'photo');
+  return !!main && overlapArea(extent(p), extent(main)) > 0.3 * p.w * p.h;
+}
+
+const onStrip = (p: Placed, all: readonly Placed[]): boolean =>
+  all.some((s) => s.id.startsWith('strip') && Math.abs(p.x - s.x) < s.w / 2 && Math.abs(p.y - s.y) < s.h / 2);
+
+/** Bands and mats: one of the occasion's colours that shows on the card and lets words on it be read. */
+function bandColour(theme: QuickTheme, cardHex: string, letters: readonly Stock[]): Stock {
+  const pool = [...theme.occasion.colours, ...letters];
+  return pool.find((c) => colourContrast(STOCK[c], cardHex) >= 1.8) ?? pool.find((c) => colourContrast(STOCK[c], cardHex) >= 1.3) ?? 'cream';
+}
+
+function groundColour(theme: QuickTheme, cardHex: string): Stock {
+  return [theme.ground, ...theme.occasion.colours].find((c) => colourContrast(STOCK[c], cardHex) >= 1.4) ?? 'cream';
+}
+
+function labelOf(id: string): string {
+  const s = (id.startsWith('app:') ? id.slice(4) : id).replace('-', ' ');
+  return s[0].toUpperCase() + s.slice(1);
+}
