@@ -125,8 +125,8 @@ describe('Cut & Glue is the default style (G4)', () => {
     expect([s.fontId, s.uiTheme]).toEqual(['snip-block', 'kraft']);
     expect(s.palette).toEqual(['#c8102e', '#1f7a4d', '#1d4e89', '#e07b00', '#1b1b1b', '#e86a92']);
     for (const c of s.palette) expect(colourContrast(c, s.background.color!), c).toBeGreaterThanOrEqual(2.7);
-    // scene: even daylight, neutral grade, calm paper, a sharp camera
-    expect(STYLE_SCENES.cutglue).toEqual({ preset: 'daylight-window', az: 120, el: 55, int: 1, soft: 0.8, amb: 0.5, grade: 0, unevenness: 0.5 });
+    // scene: daylight from a near window (falls off over the card up to the cap), neutral grade, calm paper, a sharp camera
+    expect(STYLE_SCENES.cutglue).toEqual({ preset: 'daylight-window', az: 120, el: 55, int: 1, soft: 0.8, amb: 0.5, grade: 0, unevenness: 1 });
     expect(LEGACY_STYLE_LIGHTING.cutglue).toEqual({ azimuthDeg: 120, elevationDeg: 55, intensity: 1, ambient: 0.5, warmth: 0, softness: 0.8 });
     expect(STYLE_FINISH_EXTRA.cutglue).toEqual([0.8, 0.25, 1, 1]);
     expect(LEGACY_STYLE_FINISH.cutglue).toEqual({ mode: 'photo', vignette: 0.12, grain: 0.08, showSurface: false });
