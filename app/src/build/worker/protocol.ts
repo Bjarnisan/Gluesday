@@ -99,6 +99,7 @@ export interface WireSource {
   fill: WireFill;
   look: PieceLook;
   elevationMm: number;
+  lettering?: boolean;
   marginMm?: number;
   seed: number;
   paperSeed?: number;

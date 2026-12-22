@@ -26,7 +26,7 @@ import { analyze, analyzeRaw, type PathInfo } from './path';
 import { contourGrid, filterRings, makeGrid } from './region';
 import { lap, now, type ToolContext } from './context';
 import { ringHalfWidths, type InsideField } from './width';
-import { grossHalfBandMm, TOOL_FACTOR, roughFactor, type Level7 } from './scale';
+import { grossHalfBandMm, TOOL_FACTOR, roughFactor, wanderGain, type Level7 } from './scale';
 import { grossPool, legacyWander, row, toolSkill } from './toolRegion';
 
 /** Burned tables by level (LEVELS 0 .. .75). */
@@ -112,6 +112,7 @@ export function burnedCut(rings: Ring[], ctx: ToolContext): CutResult {
   const convexK = Math.max(J(BURN.convexMm), 0.5 * ps) * onLine * mm;
   // the legacy region wander (signed) now lives here, x human
   const lw = legacyWander('burned', k.r, ctx.rough, ctx.marginMm, ctx.featureMm ?? Infinity);
+  lw.unevenMm *= wanderGain(ctx.rough); // SKL-70
   const unevenAmp = J(BURN.unevenMm) * onLine * mm;
   const unevenBias = lw.unevenBias * lw.unevenMm * h * mm;
   // the retreat a skilled burner compensates (the edge lands on the line)

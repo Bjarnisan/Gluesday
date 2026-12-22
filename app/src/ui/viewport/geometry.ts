@@ -5,6 +5,7 @@
  */
 import { engine, layerMatrix } from '../../engine/Engine';
 import { tapeLocalBox } from '../../engine/layerGeometry';
+import { tapeOutline, tapePose } from '../../glue/tapePose';
 import { isPieceLayer } from '../../build/builder';
 import { craftLocalBox, craftRings } from '../../craftbox/model';
 import { mat3Apply, mat3Invert, type Mat3 } from '../../render/glkit';
@@ -242,8 +243,10 @@ export function layerOutlineLocal(p: Project, l: Layer): LocalOutline | null {
     return { ...c, m: layerMatrix(l, built), open: false };
   }
   if (l.kind === 'tape') {
-    const { box, m } = tapeLocal(p, l);
-    const ring: Vec2[] = [[box.x0, box.y0], [box.x1, box.y0], [box.x1, box.y1], [box.x0, box.y1]];
+    const { m } = tapeLocal(p, l);
+    // (the strip as it lies: turned and pinched by the hand, not the plain length x width box)
+    const k = pxPerMm(p.canvas.dpi);
+    const ring: Vec2[] = tapeOutline(tapePose(l), l.lengthMm, l.widthMm).map(([x, y]): Vec2 => [x * k, y * k]);
     return { d: ringsToPath([ring], true), rings: [ring], m, open: false };
   }
   if (l.kind === 'craft') {
@@ -268,10 +271,7 @@ export function svgMatrix(m: Mat3, zoom: number, panX: number, panY: number): st
 /** World outline rings of a layer (cut outlines for pieces, rectangles for tape, centre lines for glue). */
 export function layerOutlines(p: Project, l: Layer): { rings: Vec2[][]; open?: boolean } {
   if (isPieceLayer(l) || l.kind === 'craft') return { rings: engine.outlines(l.id) as Vec2[][] };
-  if (l.kind === 'tape') {
-    const f = layerFrame(p, l);
-    return { rings: f ? [f.corners] : [] };
-  }
+  if (l.kind === 'tape') return { rings: engine.outlines(l.id) as Vec2[][] };
   if (l.kind === 'glue') {
     const m = layerMatrix(l, null);
     return { rings: l.strokes.map((s) => s.points.map((q) => apply(m, q))), open: true };

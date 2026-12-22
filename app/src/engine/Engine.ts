@@ -23,8 +23,10 @@ import { resolveLook } from '../model/look';
 import { getAssetBitmap, getAssetBlob } from '../assets/assetStore';
 import { getPaperType } from '../model/papers';
 import { pxPerMm } from '../model/units';
+import { setPieceOutlineSource } from '../model/peelMarks';
 import { depositCache, isBadDeposit, onGlitterDecoded, startDecode, whenGlitterReady } from '../glitter/deposit/cache';
-import { glueLocalBox, hitGlueStrokes, layerScaleXY, strokeOutline, tapeLocalBox, type LocalBox } from './layerGeometry';
+import { glueLocalBox, hitGlueStrokes, layerScaleXY, strokeOutline, type LocalBox } from './layerGeometry';
+import { tapeOutline, tapePose } from '../glue/tapePose';
 import { layerFootprints, layersOverlap, type Footprint } from './stacking';
 import { workingView } from './workingView';
 import { gpuSlow, isViewScale, nextGpuBusy, targetViewScale, viewScale, type ViewMode } from '../render/viewRegion';
@@ -145,6 +147,22 @@ export class Engine {
    * no-op), only exportPng(). The live engine is `new Engine()` and behaves exactly as before.
    */
   constructor(private readonly opts: { viewport?: boolean } = {}) {
+    // peel marks take the shape of the piece that was lifted: its cut outline, in the piece's own axes (model/peelMarks.ts)
+    if (opts.viewport !== false)
+      setPieceOutlineSource((layer, dpi) => {
+        const built = this.builder.latest(layer.id);
+        if (!built) return null;
+        const m = layerMatrix(layer, built), t = layer.transform, k = 25.4 / Math.max(1, dpi);
+        const c = Math.cos(t.rotation), s = Math.sin(t.rotation);
+        return built.pieces.flatMap((pc) =>
+          pc.rings.map((ring) =>
+            ring.map(([rx, ry]): [number, number] => {
+              const [x, y] = mat3Apply(m, rx, ry);
+              return [((x - t.x) * c + (y - t.y) * s) * k, (-(x - t.x) * s + (y - t.y) * c) * k];
+            }),
+          ),
+        );
+      });
     this.builder.onBuilt(() => this.requestRender());
     onGlitterDecoded(() => this.requestRender()); // a glitter deposit finished decoding: draw it
     this.builder.onStatus(() => this.emitStatus());
@@ -570,8 +588,8 @@ export class Engine {
       if (!gi.visible(l) || (gi.locked(l) && !opts.includeLocked)) continue;
       if (l.kind === 'tape') {
         const [lx, ly] = mat3Apply(mat3Invert(layerMatrix(l, null)), x, y);
-        const b = tapeLocalBox(l, pxmm);
-        if (lx >= b.x0 && lx <= b.x1 && ly >= b.y0 && ly <= b.y1) return l.id;
+        // (the strip as it lies: turned and pinched by the hand, glue/tapePose.ts)
+        if (pointInRings([tapeRingPx(l, pxmm)], lx, ly)) return l.id;
         continue;
       }
       if (l.kind === 'glue') {
@@ -604,9 +622,8 @@ export class Engine {
     const l = p?.layers.find((x) => x.id === layerId);
     if (!p || !l) return [];
     if (l.kind === 'tape') {
-      const b = tapeLocalBox(l, pxPerMm(p.canvas.dpi));
       const m = layerMatrix(l, null);
-      return [boxCorners(b).map(([x, y]) => mat3Apply(m, x, y))];
+      return [tapeRingPx(l, pxPerMm(p.canvas.dpi)).map(([x, y]) => mat3Apply(m, x, y))];
     }
     if (l.kind === 'glue') {
       const m = layerMatrix(l, null);
@@ -628,7 +645,11 @@ export class Engine {
     const p = this.project;
     const l = p?.layers.find((x) => x.id === layerId);
     if (!p || !l) return null;
-    if (l.kind === 'tape' || l.kind === 'glue') {
+    if (l.kind === 'tape') {
+      const m = layerMatrix(l, null);
+      return ptsBox(tapeRingPx(l, pxPerMm(p.canvas.dpi)).map(([x, y]) => mat3Apply(m, x, y)));
+    }
+    if (l.kind === 'glue') {
       const b = localBoxOf(p, l);
       if (!b) return null;
       const m = layerMatrix(l, null);
@@ -693,9 +714,13 @@ export class Engine {
   }
 }
 
-function localBoxOf(p: Project, l: TapeLayer | GlueLayer): LocalBox | null {
-  const k = pxPerMm(p.canvas.dpi);
-  return l.kind === 'tape' ? tapeLocalBox(l, k) : glueLocalBox(l.strokes, k);
+/** A tape strip's outline in layer-local px, as the hand laid it. */
+function tapeRingPx(l: TapeLayer, k: number): [number, number][] {
+  return tapeOutline(tapePose(l), l.lengthMm, l.widthMm).map(([x, y]) => [x * k, y * k]);
+}
+
+function localBoxOf(p: Project, l: GlueLayer): LocalBox | null {
+  return glueLocalBox(l.strokes, pxPerMm(p.canvas.dpi));
 }
 
 function boxCorners(b: LocalBox): [number, number][] {

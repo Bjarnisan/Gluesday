@@ -2,6 +2,7 @@
  * Layer operations used by the layer list, the properties panel, keyboard shortcuts and the
  * viewport. Everything goes through the store (undoable). OWNER: panels/viewport agent.
  */
+import { placeByHand } from '../../state/placeByHand';
 import type { Draft } from 'immer';
 import { continueLastStep, useStore } from '../../state/store';
 import { exactCopy, imperfectCopy } from '../../state/recutRules';
@@ -161,7 +162,7 @@ export function addLettering(at?: [number, number], text?: string): ID {
   // (sized to fit the card by the factory; without text: two balanced lines of the default title)
   const l = createTextLayer(s.project, text);
   l.transform = { ...l.transform, x: at ? at[0] : s.project.canvas.widthPx / 2, y: at ? at[1] : s.project.canvas.heightPx * 0.3 };
-  s.addLayer(l);
+  s.addLayer(placeByHand(l, s.project));
   s.setUi({ rightTab: 'layers', tool: 'select', status: 'Type your text in the panel on the right' });
   requestTextFocus();
   return l.id;
