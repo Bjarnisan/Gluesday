@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { createCraftLayer } from '../model';
+import { createCraftLayer, craftSpec } from '../model';
+import { backLayers } from '../backSide';
+import { pinSprite } from '../pinSprite';
+import { burnSprite } from '../../build/burnPiece';
+import { encodeBurn, type BurnMap } from '../../model/burn';
+import { createProject } from '../../model/factory';
+import { foldCard, switchPage } from '../../model/pages';
 import { aroundLines, gapMm, MOST_HOLES, pierce, prickHoles, punctureLayers, PUNCT_ID } from '../pins';
-import type { Layer, Vec2 } from '../../model/types';
+import type { CraftLayer, Layer, Vec2 } from '../../model/types';
 
 const line: [number, number][][] = [[[0, 0], [100, 0]]];
 const triples = (h: number[]) => Array.from({ length: h.length / 3 }, (_, i) => h.slice(3 * i, 3 * i + 3));
@@ -57,5 +63,30 @@ describe('pin holes', () => {
     expect([got.id, got.holes, got.transform]).toEqual([piece.id + PUNCT_ID, [1, 2, 0.5], piece.transform]);
     expect(punctureLayers({ layers: [piece] }).size).toBe(0);
     expect(punctureLayers({ layers: [{ ...pins, visible: false }, piece] }).size).toBe(0);
+  });
+});
+
+describe('pin holes and what happens to the card', () => {
+  const pins = createCraftLayer('pins', 0, 0, { holes: [5, 5, 2, 30, 5, 2] });
+  // the left half of a 40 x 10 box is burnt away
+  const burnt = (): BurnMap => encodeBurn({ x0: 0, y0: 0, cell: 100, w: 4, h: 1, scorch: new Uint8Array(4), gone: Uint8Array.of(255, 255, 0, 0), melt: new Uint8Array(4) });
+
+  it('a hole whose paper is burnt away is gone, for the candle too', () => {
+    const got = burnSprite(pinSprite([50, 50, 2, 350, 50, 2], 10), { map: burnt(), buildScale: 1, pxPerMm: 10, tag: '' }, true);
+    expect(Array.from(got.holes!)).toEqual([350, 50, 2]);
+  });
+
+  it('holes through a piece are burnt and stained as the piece is', () => {
+    const burn = burnt();
+    const piece = { ...createCraftLayer('button', 50, 50), punctures: { [pins.id]: [1, 2, 0.5] }, burn } as Layer;
+    expect(punctureLayers({ layers: [pins, piece] }).get(piece.id)!.burn).toBe(burn);
+  });
+
+  it('on a card that opens, the other side of the leaf shows them left for right', () => {
+    const p = switchPage(foldCard(createProject(), 'side'), 'inside-left');
+    const front = { ...p, sewnBack: undefined, opening: { ...p.opening!, parked: { ...p.opening!.parked, front: { ...p.opening!.parked.front!, layers: [pins] } } } };
+    const [back] = backLayers(front) as CraftLayer[];
+    expect(back.transform.x).toBe(p.canvas.widthPx - pins.transform.x);
+    expect(craftSpec(front, back, 1).holes).toEqual([-5, 5, 2, -30, 5, 2]);
   });
 });

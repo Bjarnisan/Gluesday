@@ -5248,6 +5248,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 **RND-175 · A candle behind the card** — *Met* (owner: team/lantern) · user
 
 - A candle can be lit behind the card. The room goes dark, the light comes through the paper as much as that paper really lets through, and it flickers calmly. The default card and light are unchanged while it is out.
+- The flame moves a few mm as it flickers, so the light on the card sways with it and each pin hole brightens and dims a little out of step with its neighbours. The flame is a tall narrow body: brightest to the sides, a little less upwards, and the wax shades a broad soft part towards the bottom, with no shape of a candle stick. Whiter near the flame, more orange further out and through more paper, redder when it dips. All small; with reduced motion it stands still in the middle. (Owner, 22 Dec: "Candle light should move slightly in position as the flame flickers"; what "dependent on direction" means was decided for them.)
 - Source: U080, U081.
 - Check: Light tab, "Candle behind the card". Compare the default card with the candle out against the version before. By candlelight: a crumpled card, a door over a window, a jumping jack, a snowflake.
 - Evidence: `app/src/candle/`, `app/src/model/candle.ts`; `app/src/candle/__tests__/candle.test.ts`.
@@ -7924,11 +7925,12 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 **DOC-284 · Pictures made of pin holes that shine by candlelight** — *Partly met* · user
 
 - Craft box > Pin holes: drag to prick a line, click for one hole, click a piece to prick round it (a little outside its edge, or through it), or type a word and click. Size of the needle (Pin, Needle, Awl), then how close together. No ready-made patterns.
-- By day each hole is a small dark point in a raised rim (pricked from the back), so the picture is faint. With the candle each hole is a point of light with its own size and a soft glow, brighter near the flame, and it flickers. The first holes offer "Light the candle to see it".
+- By day each hole is a small dark point in a raised rim (pricked from the back), so the picture is faint. With the candle each hole is a point of light with its own size and a soft glow, brighter near the flame, and it flickers. The first holes offer "Light the candle to see it". "The candle burning" film of such a card starts by day and then lights up. A pin picture may be dragged to a better spot (decided, the owner may overrule).
+- With a card that was burnt, stained, crumpled, folded or put in the envelope the holes go with their paper; a moving part takes its own.
 - The pin goes through everything glued there: a moved piece takes its holes, the card keeps its own; a hole later glued over goes dark. Skill: Daycare uneven with torn holes and strays, God-like perfectly even. The holes are saved (version 1) and undone like any change. The cut-out kit prints dots to prick; the making-of film shows the needle.
 - Source: 22 Dec. The owner's answer: "Yes, with a needle tool". "You draw freely, or prick around one of your pieces."
 - Check: `app/src/craftbox/__tests__/pins.test.ts`; prick a tree and a word, light the candle.
-- Evidence: `app/src/craftbox/` (pins, pinSprite), `candle/flat.ts`, `ui/viewport/pinTool.ts`; tried in headless Edge. Missing: nothing pricked in real paper to compare; holes in a piece on a moving part were not tried.
+- Evidence: `app/src/craftbox/` (pins, pinSprite), `candle/flat.ts`, `ui/viewport/pinTool.ts`; tried in headless Edge, also burnt, with cocoa, crumpled, on the back of a folded card, on a door that moves and in the envelope picture. Missing: nothing pricked in real paper to compare; the folded card in 3D paper was not looked at.
 
 **DOC-276 · The user burns their own card with a match** — *Met* · user
 
