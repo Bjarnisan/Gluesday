@@ -84,7 +84,9 @@ Updated 22 Dec 2026. Rewritten that day from three audits: stale, double and fin
 | Item | Notes / row IDs |
 |---|---|
 | Card maker (one master skill and a mixer), interface that follows it | SKL-01..27, UI-34..40, UI-64..67. The first part (interface, cursors) is merged |
-| Physical paper UI, what is left | UI-03..15, judge against screenshots first |
+| Paper controls, what is left: buttons of the cutting mat, crash notes and lightbox; one native checkbox in History; four card kinds that still move on hover; arrow keys on the mode switch | UI-01, 02, 06, 08, 10, 11, 14 |
+| Desk scraps in the exported picture (switch and renderer) | DOC-206, only if the owner wants it |
+| For keeps: a returned piece shows its damage, the torn scrap stays as a mark on the card | DOC-140, 169, 177 |
 
 ### NFR and ledger
 
