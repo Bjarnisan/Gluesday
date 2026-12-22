@@ -248,6 +248,19 @@ describe('sheets', { timeout: 60000 }, () => {
     }
   });
 
+  it('dyed-through paper has the colour of the piece on its back and in its edge, not the catalogue colour of the paper', async () => {
+    const input = await inputFor([{ x: 0.5, y: 0.5, paper: 'construction' }], (p) => {
+      const l = p.layers[0] as ShapeLayer;
+      l.fill = { ...l.fill, kind: 'color', color: '#1f7a3c' } as never;
+      l.look = { ...l.look, paper: { ...l.look.paper, tint: null } } as never;
+    });
+    const { material } = solid(buildScene3D(input))[1];
+    for (const c of [material.backColor, material.coreColor]) {
+      expect(c[1]).toBeGreaterThan(2 * c[0]);
+      expect(c[1]).toBeGreaterThan(2 * c[2]);
+    }
+  });
+
   it('the card bows by less than a millimetre and never sinks into the table', async () => {
     const [card] = buildScene3D(await inputFor([])).sheets;
     let lo = Infinity, hi = -Infinity;

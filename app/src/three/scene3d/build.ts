@@ -727,8 +727,9 @@ function pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: F
   const fill = print === 'silhouette' && paper.dyedThrough && !lay.look.paper?.tint && lay.kind === 'shape' && lay.fill.kind === 'color' ? lay.fill.color : null;
   const own = fill ?? look.paper.tint;
   const face = hexLinear(own ?? paper.baseColor);
-  // a letter in one colour on dyed-through paper is cut from paper of that colour: so are its edge and its back
-  const dyed = lay.kind === 'text' && paper.dyedThrough && print === 'none' ? meanColor(piece) : face;
+  // an unprinted piece of dyed-through paper is cut from paper of its own colour: so are its edge, its back and a folded-over corner
+  // (never the catalogue's: a green piece folded over red)
+  const dyed = paper.dyedThrough && print === 'none' ? meanColor(piece) : face;
   const thick = spec.thickness(100);
   const T = getPaperSurface(paper.id).sss.T;
   return {
