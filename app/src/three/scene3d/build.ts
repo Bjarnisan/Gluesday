@@ -44,6 +44,8 @@ const LIFT_MM = 3;
 const OUTLINE_EPS_MM = 0.015;
 /** From this elevation on a piece is held up by something (foam pads) and stays flat instead of following the paper under it. */
 const RAISED_MM = 1;
+/** Air left under a glued piece where it lies closest, mm (a final picture). */
+const SETTLED_MM = 0.02;
 /** Glue smears and glitter: a film on the paper. */
 const FILM_MM = 0.02;
 /** The film with the marks of lifted pieces. */
@@ -502,6 +504,15 @@ export class SceneBuilder {
     if (spec.life && !raised) for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) {
       const [u, v] = toSheet(F, b.x0 + i * b.cell, b.y0 + j * b.cell);
       b.z[j * b.w + i] += spec.life(u, v, spec.edge(u, v)) * (spec.piece ? looseUnder(this.strips, b.x0 + i * b.cell, b.y0 + j * b.cell) : 1);
+    }
+    // (every wave above only adds height, so a piece would float: glued down, it touches somewhere)
+    if (this.photo && spec.piece && spec.life && !raised) {
+      let gap = Infinity;
+      for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) {
+        const [u, v] = toSheet(F, b.x0 + i * b.cell, b.y0 + j * b.cell);
+        if (spec.edge(u, v) > 0) gap = Math.min(gap, b.z[j * b.w + i] - support.z[j * b.w + i]);
+      }
+      if (gap < Infinity && gap > SETTLED_MM) for (let i = 0; i < b.z.length; i++) b.z[i] -= gap - SETTLED_MM;
     }
     const mesh = sheetMesh(tri, spec, b);
     const top: Grid = { ...b, z: new Float32Array(b.z.length) };

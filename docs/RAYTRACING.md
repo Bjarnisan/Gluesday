@@ -231,9 +231,13 @@ meshes usually show. A depth of 0.05 mm made contact shadows of thin sheets too 
 Live quality is untouched: its meshes are the same to the last bit. With quality `photo` a scene builder of its own gets
 `SceneOptions.photo` (`three/scene3d/photo.ts`), and `fromScene3D` gets `quality: 'photo'`.
 
-- `life.ts` gives sheets their height: a long bend and slow swells of the card, loose parts that curl up from where the glue map says
+- `rest.ts` is the bare sheet on the table: plain data (`SheetRest`: one long bend, two corners off the table, faint waves strongest at
+  the edges) and one height function. All with straight rulings, as paper bends; round bumps look like dented plastic. The slow light of
+  real white card is small (6-14 % from side to side, 0.5-2.4 % over 20 mm and more): the lifted edge with its shadow does most of it.
+- `life.ts` gives the glued sheets their height: loose parts that curl up from where the glue map says
   they are held, cockling along the grain where glue was wet, a rim that waves from the scissors. Tape has pinched wrinkles, trapped air
-  and ends that do not lie down, and holds down what it goes over. Small pieces lie flatter. Everything comes from seeds and from the
+  and ends that do not lie down, and holds down what it goes over. Small pieces lie flatter, each a little differently, and every glued piece sinks
+  until it touches what is under it (`build.ts`, `SETTLED_MM`): waves that only add height made letters float. Everything comes from seeds and from the
   skill; God-like keeps a tenth of it.
 - `edges.ts` replaces the smooth wall of a cut by an uneven, bulging one with a burr and loose fibres (three-sided hairs, 5-6 µm thick
   each way). It keeps the rims of both faces exactly and only stands outwards, so nothing gapes. `look.ts` holds the numbers per tool.

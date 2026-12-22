@@ -1,6 +1,6 @@
 /** The bodies of a final picture (shape/): the same every time, never through each other, closed at the rims, neater with skill. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { createProject, createShapeLayer, createTapeLayer } from '../../model/factory';
+import { createProject, createShapeLayer, createTapeLayer, createTextLayer } from '../../model/factory';
 import type { ShapeLayer } from '../../model/types';
 import type { RenderInput } from '../../render/contracts';
 import { SceneBuilder, type Scene3D, type Sheet3D } from '../../three/scene3d';
@@ -11,6 +11,7 @@ import { edgeBody } from '../shape/edges';
 import { heightsOf } from '../shape/film';
 import { edgeLookOf } from '../shape/look';
 import { LIFE } from '../shape/life';
+import { restHeight, restOf } from '../shape/rest';
 
 let E: typeof import('../../engine/Engine');
 beforeAll(async () => {
@@ -87,6 +88,57 @@ describe('the bodies of a final picture', { timeout: 90000 }, () => {
     expect(rise[1]).toBeGreaterThan(rise[2]);
     expect(rise[2]).toBeGreaterThan(0.02);
     expect(rise[1]).toBeLessThan(0.7);
+  });
+
+  it('lay a bare sheet down so that it touches the table, bends gently and has a corner off it', () => {
+    for (const [W, H, stiffness] of [[127, 177.8, 0.7], [297, 210, 0.3], [40, 40, 0.7]]) for (let seed = 1; seed <= 20; seed++) {
+      const z = restHeight(restOf(seed, W, H, stiffness), W, H), again = restHeight(restOf(seed, W, H, stiffness), W, H);
+      let low = Infinity, high = 0, steep = 0, same = true;
+      for (let x = 0; x <= W; x += 1.5) for (let y = 0; y <= H; y += 1.5) {
+        const h = z(x, y);
+        same &&= again(x, y) === h;
+        low = Math.min(low, h);
+        high = Math.max(high, h);
+        steep = Math.max(steep, Math.hypot(z(x + 0.5, y) - h, z(x, y + 0.5) - h) * 2);
+      }
+      expect(same).toBe(true);
+      expect(low).toBeGreaterThanOrEqual(0);
+      expect(low).toBeLessThan(0.05);
+      // (a card seen to be bent, not a scroll: a guard, not a measured limit)
+      expect(high).toBeLessThan(13);
+      expect(steep).toBeLessThan(0.5);
+      if (W === 127) expect(high).toBeGreaterThan(2);
+      if (W === 40) expect(high).toBeLessThan(2);
+    }
+  });
+
+  it('glue letters down: each touches the card, no two alike, flatter with skill', async () => {
+    const mids: number[] = [];
+    for (const skill of [0, 0.5, 1]) {
+      setSeededRandom(3);
+      const p = createProject({ dpi: 150 });
+      p.id = 'letters';
+      p.pieceDefaults = { skill };
+      p.layers = [createTextLayer(p, 'MERRY\nXMAS')];
+      setSeededRandom(null);
+      await E.engine.builder.ensure(p, p.layers[0]);
+      const sc = photo(E.engine.renderInput(p)), letters = sc.sheets.slice(1).filter((s) => s.kind === 'paper');
+      expect(letters.length).toBe(9);
+      const tops: number[] = [], here: number[] = [];
+      for (const s of letters) {
+        const g = gaps(sc, s, [sc.sheets[0]]).sort((a, b) => a - b);
+        expect(g[0]).toBeGreaterThan(-0.05);
+        expect(g[0]).toBeLessThan(0.1);
+        here.push(g[g.length >> 1]);
+        tops.push(g[g.length - 1]);
+      }
+      mids.push(mean(here));
+      if (skill === 0.5) expect(Math.max(...tops)).toBeGreaterThan(1.5 * Math.min(...tops));
+    }
+    expect(mids[0]).toBeGreaterThan(mids[1]);
+    expect(mids[1]).toBeGreaterThan(mids[2]);
+    // (they stood at 0.4 mm once, and looked like tiles)
+    expect(mids[1]).toBeLessThan(0.15);
   });
 
   it('close the cut edge from rim to rim, outwards only', async () => {
