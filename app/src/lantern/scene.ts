@@ -68,7 +68,7 @@ export function village(): Lantern {
   p.finish = { ...withCapture(p.finish, captureFor('clean')), showSurface: false };
   const L: Lantern = { project: p, cardHoles: [], pins: [], glue: [], thumbs: [], leaks: [], gapped: {}, glow: [] };
 
-  const piece = (name: string, color: string, paper: PaperTypeId, ring: Ring, holes: Ring[] = [], tool: 'scissors' | 'craft-knife' = 'scissors'): ShapeLayer => {
+  const piece = (name: string, color: string, paper: PaperTypeId, ring: Ring, holes: Ring[] = [], tool: 'scissors' | 'knife' = 'scissors'): ShapeLayer => {
     const l = createShapeLayer(p, 'polygon', color);
     l.id = `lan_${name}`;
     l.name = name;
@@ -76,13 +76,13 @@ export function village(): Lantern {
     l.transform = { ...l.transform, x: W / 2, y: H / 2 };
     l.points = ring.map(([x, y]) => [x - W / 2, y - H / 2]);
     l.holes = holes.map((h) => h.map(([x, y]) => [x - W / 2, y - H / 2] as Vec2));
-    l.look = { ...l.look, cut: { ...l.look.cut, tool: tool as never, skill: 0.6 }, paper: { ...l.look.paper, type: paper, printMode: 'none' }, glue: { ...l.look.glue, type: 'glue-stick' } };
+    l.look = { ...l.look, cut: { ...l.look.cut, tool: tool as never, skill: 0.6 }, paper: { ...l.look.paper, type: paper, printMode: 'none', wrinkle: 0, aging: 0 }, glue: { ...l.look.glue, type: 'glue-stick' } };
     p.layers.push(l);
     return l;
   };
 
   // ---- the moon: a hole in the card, tissue over it, a second scrap that only half covers it
-  L.cardHoles.push(ellipse(1640, 310, 150, 150, 3));
+  L.cardHoles.push(ellipse(1668, 300, 160, 160, 3));
   piece('moon', '#fbe9a0', 'tissue', ellipse(1640, 310, 176, 172, 4));
   piece('moonShade', '#f4d27a', 'tissue', ellipse(1583, 292, 112, 138, 5));
 
@@ -99,11 +99,12 @@ export function village(): Lantern {
     [215, 930, 112, 112, '#ffd24a'], [385, 925, 112, 112, '#ffa92e'], [600, 1000, 108, 108, '#ffd24a'],
     [1420, 940, 110, 112, '#ffbe3a'], [1590, 945, 110, 110, '#ffd24a'], [1810, 1030, 100, 100, '#f8742c'],
   ];
-  win.forEach(([x, y, w, h, c], i) => piece(`tWin${i}`, c, 'tissue', rect(x - 16, y - 18, w + 34, h + 36, 8)));
+  // (the fifth scrap went on crooked: a bright sliver of bare opening beside it)
+  win.forEach(([x, y, w, h, c], i) => piece(`tWin${i}`, c, 'tissue', rect(x - 16 + (i === 4 ? 19 : 0), y - 18, w + 34, h + 36, i === 4 ? 2 : 8)));
 
   // ---- houses (dyed school paper, dark at night)
   const house = (name: string, color: string, x0: number, x1: number, eave: number, peak: number, windows: Ring[]) =>
-    piece(name, color, 'construction', hand([[x0, 1270], [x0 + 6, eave], [x0 - 26, eave + 8], [(x0 + x1) / 2, peak], [x1 + 28, eave + 6], [x1 - 4, eave], [x1, 1270]], 4, 60), windows);
+    piece(name, color, 'construction', hand([[x0, 1250], [x0 + 6, eave], [x0 - 26, eave + 8], [(x0 + x1) / 2, peak], [x1 + 28, eave + 6], [x1 - 4, eave], [x1, 1250]], 4, 60), windows);
   house('houseA', '#a8322d', 170, 540, 870, 650, [...cross(215, 930, 112, 112), ...cross(385, 925, 112, 112), ellipse(355, 800, 34, 34, 2)]);
   house('houseB', '#3d6b4c', 560, 750, 960, 800, cross(600, 1000, 108, 108));
   house('houseC', '#8a5a34', 1375, 1745, 880, 690, [...cross(1420, 940, 110, 112), ...cross(1590, 945, 110, 110)]);
@@ -124,13 +125,13 @@ export function village(): Lantern {
     const x = cx - 111 + k * 124;
     return [pane.filter(([, y]) => y <= 730).concat([[x + 98, 728], [x, 728]]), rect(x, 741, 98, 92, 2), rect(x, 846, 98, 94, 2)];
   });
-  piece('church', '#4a4d57', 'cardstock', hand([[900, 1270], [905, 560], [880, 566], [1040, 400], [1100, 250], [1120, 150], [1142, 252], [1200, 398], [1362, 566], [1335, 560], [1340, 1270]], 4, 70), [...bars, ...rose, ellipse(cx, 505, 15, 15, 1, 16)], 'craft-knife');
+  piece('church', '#4a4d57', 'cardstock', hand([[900, 1250], [905, 560], [880, 566], [1040, 400], [1100, 250], [1120, 150], [1142, 252], [1200, 398], [1362, 566], [1335, 560], [1340, 1250]], 4, 70), [...bars, ...rose, ellipse(cx, 505, 15, 15, 1, 16)], 'knife');
   L.cardHoles.push(rect(cx - 118, 636, 236, 310, 3), ellipse(cx, 505, 60, 60, 1));
   piece('crossV', '#e9d9a8', 'cardstock', rect(1112, 92, 17, 74, 1));
   piece('crossH', '#e9d9a8', 'cardstock', rect(1091, 110, 60, 15, 1));
 
   // ---- glued BEHIND the snow: by day nobody knows
-  piece('cat', '#141318', 'construction', hand([[520, 1400], [508, 1330], [528, 1285], [522, 1222], [548, 1250], [590, 1248], [618, 1218], [622, 1284], [610, 1310], [660, 1330], [712, 1320], [742, 1274], [736, 1232], [762, 1228], [778, 1280], [752, 1348], [690, 1384], [670, 1402]], 2, 34));
+  piece('cat', '#141318', 'construction', hand([[570, 1294], [564, 1250], [598, 1275], [634, 1275], [668, 1250], [662, 1294], [668, 1314], [650, 1336], [670, 1372], [672, 1410], [704, 1404], [716, 1370], [706, 1342], [728, 1334], [744, 1374], [730, 1418], [696, 1430], [562, 1430], [554, 1408], [562, 1370], [582, 1336], [564, 1314]], 1.2, 30));
   const noel = createTextLayer(p, 'NOEL');
   noel.id = 'lan_noel';
   noel.sizeMm = 14;
@@ -145,14 +146,18 @@ export function village(): Lantern {
   L.gapped['lan_fish'] = 4;
 
   // ---- snow: thin white printer paper over a big opening in the card
+  const hill = (x: number) => 1188 + Math.sin(x / 250 + 0.6) * 46 + Math.sin(x / 97) * 9;
   const snow: Vec2[] = [[-40, 1190]];
   for (let i = 1; i <= 20; i++) {
     const x = (i / 20) * (W + 80) - 40;
-    snow.push([x, 1188 + Math.sin(x / 250 + 0.6) * 46 + Math.sin(x / 97) * 9]);
+    snow.push([x, hill(x)]);
   }
   snow.push([W + 40, H + 40], [-40, H + 40]);
-  piece('snow', '#f5f5f2', 'printer', hand(snow, 3, 50));
-  L.cardHoles.push(hand([[90, 1250], [460, 1216], [900, 1262], [1300, 1228], [1700, 1270], [2020, 1232], [2010, 1438], [1500, 1452], [900, 1430], [110, 1448]], 10, 90));
+  const snowPiece = piece('snow', '#f5f5f2', 'printer', hand(snow, 3, 50));
+  snowPiece.look = { ...snowPiece.look, glue: { ...snowPiece.look.glue, type: 'none' } };
+  // the opening behind follows the hill and leaves a rim of card
+  const under = Array.from({ length: 14 }, (_, i) => [60 + i * 152, hill(60 + i * 152) + 30 + j(12)] as Vec2);
+  L.cardHoles.push(hand([...under, [2052, 1330], [2012, 1446], [1760, 1430], [1500, 1462], [1180, 1438], [880, 1456], [540, 1432], [300, 1458], [84, 1436], [50, 1350]], 9, 60));
 
   // ---- trees in front
   const tree = (name: string, x: number, y: number, s: number, color: string) =>
@@ -167,7 +172,7 @@ export function village(): Lantern {
     const l = piece(name, '#e2f2c4', 'matte-photo', Array.from({ length: 10 }, (_, i) => {
       const a = turn + (i / 10) * Math.PI * 2, q = i % 2 ? r * 0.46 : r;
       return [x + Math.cos(a) * q, y + Math.sin(a) * q] as Vec2;
-    }), [], 'craft-knife');
+    }), [], 'knife');
     L.glow.push(l.id);
   };
   star('glow1', 250, 250, 62, -1.45);
@@ -183,13 +188,11 @@ export function village(): Lantern {
   // ---- what gives the maker away
   L.glue.push(
     { pts: [[150, 1330], [230, 1270], [290, 1370], [360, 1280], [420, 1365], [470, 1300]], w: 17 },
-    { pts: [[1880, 1280], [1930, 1350], [1880, 1400], [1960, 1415]], w: 15 },
     { pts: [[196, 1180], [202, 920]], w: 20 },
     { pts: [[1400, 905], [1560, 875], [1720, 903]], w: 14 },
   );
   for (const [x, y] of [[850, 1340], [905, 1385], [1350, 1300], [1395, 1372], [540, 690], [960, 1100], [1290, 1090]]) L.glue.push({ pts: [[x, y], [x + 4, y + 3]], w: 34 + rnd() * 20 });
-  L.thumbs.push([990, 1310, 62]);
-  L.leaks.push({ a: [1377, 905], b: [1379, 1085], w: 17 }, { a: [566, 975], b: [650, 885], w: 9 });
+  L.thumbs.push([1885, 1345, 82]);
   return L;
 }
 

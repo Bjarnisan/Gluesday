@@ -186,8 +186,11 @@ export function buildMaps(L: Omit<Lantern, 'project'> & { project: Lantern['proj
         if (a <= 0) continue;
         const extra = tex(i, i % w, (i / w) | 0, type, off);
         // glue fills the air between the fibres: the sheet goes glassy there
-        const glued = 1 - 0.3 * (g ? g[i * 4 + 3] / 255 : 0);
-        for (let k = 0; k < 3; k++) target[i * 3 + k] += a * Math.max(0, -Math.log(Math.max(0.0015, tw * Math.pow(LIN[c[i * 4 + k]], ex))) + extra) * glued;
+        const wet = g ? g[i * 4 + 3] / 255 : 0;
+        for (let k = 0; k < 3; k++) {
+          const d = Math.max(0, -Math.log(Math.max(0.0015, tw * Math.pow(LIN[c[i * 4 + k]], ex))) + extra);
+          target[i * 3 + k] += a * (d - 0.3 * wet * Math.min(d, 1.4));
+        }
         if (isGlow) glow[i] = Math.max(glow[i], a);
       }
     }
@@ -220,7 +223,7 @@ export function buildMaps(L: Omit<Lantern, 'project'> & { project: Lantern['proj
     const a = x.getImageData(0, 0, w, h).data;
     for (let i = 0; i < w * h; i++) {
       const g = (a[i * 4 + 3] / 255) * (a[i * 4] / 255) * (0.75 + 0.5 * vnoise((i % w) / mm, ((i / w) | 0) / mm));
-      if (g > 0) for (let k = 0; k < 3; k++) od[i * 3 + k] *= 1 - 0.3 * g;
+      if (g > 0) for (let k = 0; k < 3; k++) od[i * 3 + k] -= 0.3 * g * Math.min(od[i * 3 + k], 1.4);
     }
   }
 
@@ -236,7 +239,7 @@ export function buildMaps(L: Omit<Lantern, 'project'> & { project: Lantern['proj
         const d = ((px - a[0] * s) * -dy + (py - a[1] * s) * dx) / len;
         // a bright lifted lip, then a soft fan on one side only
         const fan = d > 0 ? Math.exp(-d / (r * (0.6 + 1.2 * vnoise(u * 9, 3)))) : Math.exp(d / 1.2);
-        leak[py * w + px] += fan * Math.pow(Math.sin(Math.PI * u), 0.6) * (0.25 + 1.0 * vnoise(u * 14, 0.5) ** 2) * (Math.abs(d) < 1.6 ? 1.6 : 0.7);
+        leak[py * w + px] += fan * Math.pow(Math.sin(Math.PI * u), 0.6) * (0.35 + 0.5 * vnoise(u * 5, 0.5)) * (Math.abs(d) < 1.4 ? 1.1 : 0.3);
       }
   }
 
