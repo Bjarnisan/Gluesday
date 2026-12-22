@@ -425,10 +425,19 @@ constant, `MAX_GROUP_DEPTH` in `model/groups.ts`; the model, the heal and the fu
 Edit menu (and right-click on the card): *Crumple the card…*, *Smooth it more*, *Put the loose pieces back*. All of it is in
 `app/src/crumple/` and is loaded when it is used.
 
-- **Calculation** (`sim.ts`, `story.ts`, in `worker.ts`): a thin sheet of about 3 mm triangles with hinges that stay bent, pressed
-  into a ball by a closing sphere, opened and smoothed. It sends its frames while it works; those frames are the film. About 5 to 6 s
-  of processor time for a 5 x 7 in card. The film (`show/`) has its own small WebGL canvas over the view, with the engine's picture
-  of the card on the sheet; meanwhile the real card is lifted off the desk (`engine.liftCard`).
+- **Calculation** (`sim.ts`, `story.ts`, in `worker.ts`): a thin sheet of about 3 mm triangles with hinges that stay bent. One sheet
+  from the first grip to the last frame, in mm and seconds with the desk at z = 0: four presses between two hands with a turn and a
+  small spring back between, the throw, a slow relax where it lies, a hand that fetches it, three pulls at the corners, two strokes
+  of the palm. It sends its frames while it works; those frames are the film. About 7 s of processor time for a 5 x 7 in card.
+- **The throw** (`throw.ts`): the ball as a stiff lumpy body under real gravity; what touches the desk are its own points. It keeps
+  0.52 of its speed (27 % of the height) in a bounce. Up to 170 launches are tried from the seed; the one that ends in view with the
+  picture upwards is taken.
+- **The film** (`show/`): `run.ts` plays the frames on their own clock, `stage.ts` draws them on a small WebGL canvas over the view, with
+  the engine's picture of the card on the sheet and the hands as shadows only; the real card is lifted off the desk meanwhile
+  (`engine.liftCard`). `bits.ts`: when a loose piece comes off (at the press that tore it, or a bounce) and how it flutters down to
+  where `desk/record.ts` puts it. The view leans back for the throw (`ui.zoom`, `panX`, `panY`) and is put back in every case. If the
+  throw is not worked out yet the hands go on kneading. *Skip* goes to the end as soon as the calculation is done; *Stop* and Esc
+  leave the card as it was.
 - **Record** (`record.ts`): `project.crease` (version 1) names up to three sheets, stored as assets of kind `crease` (`format.ts`,
   about 75 KB each), how much relief is left (`relief`, never under 0.24), and where each piece lay at the time. A card that was never
   crumpled has no such key.
