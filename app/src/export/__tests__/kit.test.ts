@@ -1,8 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { SHEETS, SHEET_MARGIN_MM } from '../fold';
-import { KIT_LABEL_MM, kitRoom, kitScale, packKit, type KitItem } from '../kit';
+import { KIT_LABEL_MM, kitRoom, kitScale, packKit, placeNumbers, type KitItem } from '../kit';
 
 const items = (n: number): KitItem[] => Array.from({ length: n }, (_, i) => ({ n: i + 1, w: 8 + ((i * 37) % 90), h: 8 + ((i * 53) % 70) }));
+
+describe('the numbers on the finished card', () => {
+  it('stay on their pieces when there is room, and never lie on each other', () => {
+    expect(placeNumbers([[20, 20], [60, 40]], 100, 150)).toEqual([[20, 20], [60, 40]]);
+    const crowd = placeNumbers(Array.from({ length: 30 }, (_, i): [number, number] => [i % 2 ? 50 : 1, 60 + (i % 3)]), 100, 150);
+    crowd.forEach(([x, y], i) => {
+      expect(Math.min(x, y, 100 - x, 150 - y)).toBeGreaterThanOrEqual(3);
+      for (const [a, b] of crowd.slice(0, i)) expect(Math.hypot(a - x, b - y)).toBeGreaterThanOrEqual(5.8);
+    });
+  });
+});
 
 describe('cut-out kit sheets', () => {
   it('places every piece once, inside the printable part of the sheet, none on another', () => {

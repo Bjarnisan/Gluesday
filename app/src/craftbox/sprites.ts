@@ -853,6 +853,53 @@ function cotton(it: CraftSpec, ppm: number, fine: number): Sprite {
   return cv.sprite(false);
 }
 
+/* ------------------------------------------------------------------ split pin */
+
+/**
+ * The head of a split pin (brass paper fastener): a thin round plate, nearly flat, with its rim pressed down on the paper. No holes and
+ * no thread; the two legs go through the paper and lie folded out behind it.
+ */
+function pin(it: CraftSpec, ppm: number): Sprite {
+  const R = (it.sizeMm / 2) * ppm;
+  const slop = 1 - it.skill;
+  const S = 2 * (Math.ceil(R) + 4);
+  const cv = new Canvas(-S / 2, -S / 2, S, S, ppm);
+  const rand = rng(it.seed);
+  const base = hexRgb(it.color);
+  const T = it.sizeMm * 0.13;
+  // pushed in askew: one side of the head stands off the paper
+  const tilt = slop * slop * 0.35 * (0.4 + rand() * 0.6);
+  const ta = rand() * 6.283;
+  const grain = rand() * 6.283;
+  const relief = new Float32Array(cv.n);
+  for (let y = 0; y < cv.h; y++)
+    for (let x = 0; x < cv.w; x++) {
+      const i = y * cv.w + x;
+      const px = (x + 0.5 - S / 2) / R;
+      const py = (y + 0.5 - S / 2) / R;
+      const q = Math.hypot(px, py);
+      const cov = clamp((1 - q) * R + 0.5);
+      if (cov <= 0) continue;
+      const r = Math.min(q, 1);
+      // a shallow dome, steep only at the rolled rim
+      const h = T * (0.86 + 0.14 * (1 - r * r)) * Math.sqrt(1 - smooth(0.86, 1.02, r) ** 2);
+      const lean = (px * Math.cos(ta) + py * Math.sin(ta) + 1) * tilt * 0.5;
+      relief[i] = h + lean;
+      // metal shows the room: light above left, a dark band where it turns away, a thin bright line on the far rim
+      const up = -px * 0.62 - py * 0.78;
+      const brush = noise((px * Math.cos(grain) + py * Math.sin(grain)) * 22, (py * Math.cos(grain) - px * Math.sin(grain)) * 1.6, it.seed) * 0.05;
+      const rim = smooth(0.84, 0.93, r);
+      const shine = 1 + 0.13 * up * (1 - rim) + rim * (0.42 * smooth(0.1, 0.8, up) - 0.34 * smooth(-0.2, 0.7, -up)) + 0.1 * smooth(0.76, 0.84, r) * (1 - rim) + brush;
+      // one broad soft sheen across the plate, as on a coin
+      const spot = Math.exp(-((px * 0.78 - py * 0.62 + 0.12) ** 2) * 9) * 0.13 * (1 - rim);
+      const c: Rgb = [base[0] * shine + spot, base[1] * shine + spot * 0.93, base[2] * shine + spot * 0.7];
+      cv.put(i, cov, c, h + lean, { gloss: 0.75, rough: 0.22, bot: lean, occ: 1, op: 1 });
+      cv.top[i] = h + lean;
+    }
+  cv.normals(1, 0.45, skirt(relief, cv.w, cv.h));
+  return cv.sprite(false);
+}
+
 /** `fine` below 1: a coarse first look, at that fraction of the px per mm of the full build. */
 export function buildSprite(it: CraftSpec, pxPerMm: number, fine = 1): Sprite {
   switch (it.kind) {
@@ -864,5 +911,7 @@ export function buildSprite(it: CraftSpec, pxPerMm: number, fine = 1): Sprite {
       return yarn(it, pxPerMm, fine);
     case 'cotton':
       return cotton(it, pxPerMm, fine);
+    case 'pin':
+      return pin(it, pxPerMm);
   }
 }

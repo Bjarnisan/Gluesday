@@ -44,19 +44,19 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 
 | Area | Met | Partly met | In progress | Designed | Planned | Not started | Standing rule | Superseded | Total | User | Deduced |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| CUT | 42 | 76 | 2 | 30 | 21 | 0 | 0 | 6 | 177 | 40 | 137 |
+| CUT | 44 | 76 | 1 | 30 | 21 | 0 | 0 | 6 | 178 | 41 | 137 |
 | SKL | 19 | 21 | 0 | 21 | 4 | 0 | 1 | 8 | 74 | 15 | 59 |
-| PAP | 15 | 30 | 0 | 3 | 13 | 0 | 0 | 1 | 62 | 12 | 50 |
-| GLU | 25 | 46 | 4 | 68 | 5 | 0 | 0 | 0 | 148 | 48 | 100 |
+| PAP | 16 | 30 | 0 | 3 | 13 | 0 | 0 | 1 | 63 | 13 | 50 |
+| GLU | 26 | 46 | 4 | 68 | 5 | 0 | 0 | 0 | 149 | 49 | 100 |
 | CLR | 6 | 12 | 0 | 13 | 0 | 0 | 0 | 0 | 31 | 3 | 28 |
-| RND | 83 | 64 | 1 | 8 | 14 | 0 | 1 | 3 | 174 | 43 | 131 |
+| RND | 86 | 64 | 1 | 8 | 14 | 0 | 1 | 3 | 177 | 44 | 133 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
-| DOC | 134 | 66 | 1 | 64 | 2 | 0 | 0 | 1 | 268 | 39 | 229 |
-| UI | 52 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 116 | 33 | 83 |
+| DOC | 139 | 69 | 1 | 64 | 2 | 0 | 0 | 1 | 276 | 47 | 229 |
+| UI | 56 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 120 | 37 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **490** | **374** | **14** | **261** | **63** | **2** | **50** | **31** | **1285** | **273** | **1012** |
+| **Total** | **506** | **377** | **13** | **261** | **63** | **2** | **50** | **31** | **1303** | **289** | **1014** |
 
 ### Gaps (Not started)
 
@@ -479,6 +479,11 @@ Each line says what is still missing. The full entry is in its area section. Thi
 
 Some requirements changed several times within hours. The latest state wins everywhere; the older wording is kept below and in the *Superseded* lists. Times are UTC on 18 Dec 2026 unless a date is given.
 
+### Names of the three answers, and what tape does (22 Dec)
+
+- "Dry fit", "Stuck down" and "For keeps" are now shown as "leaves no mark", "leaves a mark" and "not allowed", after the question "Moving a stuck piece:" (DOC-269). Older rows below use the old names.
+- Tape was for looks, with a button that fixed the pieces it crossed; it now holds them until it is lifted (GLU-154).
+
 ### Skill level names
 
 - 17 Dec (U001): the user asks to adjust the skill level of a cut-out (CUT-011). The first build used a plain slider with end labels "Toddler" and "Pro".
@@ -694,7 +699,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Below God-like the scissor margin is not an even band: it is wider where the shape is awkward and tighter on easy convex runs, and never looks like a sticker outline or vector stroke.
 - Source: Deduced from U001 (17 Dec); U041 (18 Dec); realistic-cutting brief; work log 8 §5 (diagnosis of U041): An even white band at skill 1 / margin 3 mm was the clearest 'computer-generated' tell.
 - Check: Margin coefficient of variation > 0 at every level below God-like on the ornament harness; visual review.
-- Evidence: margin CV is above 0 at every level below God-like on the ornament (gates.test.ts:494, G10: 0.40 Daycare, 0.15 at 0.375, 0.087 Weekend crafter, 0.024 Master, 0.122 at 0.875); the plan stage has no margin noise and the margin widens where the cut is awkward (plan.ts:1213 awkwardness, snips.ts:722,954 cautious offset toward the waste), so the old shape-blind noise table is no longer the scissors margin. Missing: margins at Master paper artist and God-like are still too even (known gap, calibration pass) and G10 misses at 0.875 and at God-like (CV 0.122 and 0.125 against bands 0.008-0.035 and 0-0.01); no recorded visual review.
+- Evidence: margin CV is above 0 at every level below God-like on the ornament (gates.test.ts:494, G10: 0.62 Daycare, 0.57 Kindergarten, 0.28 at 0.375, 0.13 Weekend crafter, 0.039 Master, 0.123 at 0.875); the plan stage has no margin noise and the margin widens where the cut is awkward (plan.ts:1213 awkwardness, snips.ts:722,954 cautious offset toward the waste), so the old shape-blind noise table is no longer the scissors margin. Missing: margins at Master paper artist and God-like are still too even (known gap, calibration pass) and G10 misses at 0.875 and at God-like (CV 0.122 and 0.125 against bands 0.008-0.035 and 0-0.01). That row pools the outside edge (2.5 mm border) with the cut-out hole of the hanger loop (1.0 mm by design); the outside edge alone is 0.017 and 0.002, inside both bands (information row "margin CV, outside edge only"). What the limit should measure waits for the owner; no recorded visual review.
 - Note: Checked 18 Dec: The G10 CV at 0.875 and God-like is higher than the band while the owner's gap statement says 'too even'; the value depends on the fixture (a plain ornament gave 0.03 and 0.01 in the owner's margin run), so the two should be reconciled in the calibration pass.
 
 **CUT-015 · Scissors cut the way people do** — *Partly met* (owner: build order: W2 csg, then scissors calibration pass after W6) · deduced
@@ -1900,12 +1905,12 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: Mean and 95th percentile of the distance to the line at Master.
 - Evidence: `app/src/cut/__tests__/tools.test.ts` "torn and burned: Master within the design gates" (measured 0.34 and 0.82 mm).
 
-**CUT-175 · Uneven paper border round a scissor cut** — *In progress* (owner: team/edge-sim, waiting for the owner) · deduced
+**CUT-175 · Uneven paper border round a scissor cut** — *Met* (owner: team/edge-sim) · deduced
 
-- The strip of paper left round a picture is uneven the way a hand leaves it: from 0.2 to 2.2 times the margin, wide here and hardly any there, slowly changing. It follows the Roughness slider and gets smaller with skill, almost even at Master. Letters and God-like keep their even border.
-- Source: Deduced from CUT-014 (the even white band is the clearest sign of a computer).
-- Check: The border stays between 0.2 and 2.2 times the margin; Master almost even; letters and God-like unchanged.
-- Evidence: `app/src/cut/plan.ts` slowBorder, BORDER_SLOW, BORDER_MIN, BORDER_MAX, BORDER_ROUGH; `app/src/cut/__tests__/plan.test.ts` "the paper border is uneven". Waiting for the owner: whether they want it this uneven, and with it the margin limits of the gates, which stay as they were and fail until then.
+- The strip of paper left round a picture is uneven the way a hand leaves it, and skill decides how much: very uneven at Daycare and Kindergarten (from 0.2 to 2.2 times the margin, wide here and hardly any there, slowly changing), close to even at Weekend crafter, even above, smooth in between. It follows the Roughness slider. Letters and God-like keep their even border.
+- Source: Deduced from CUT-014 (the even white band is the clearest sign of a computer). The owner on the review site (q-border): "I like the idea, but at weekend crafter level it should be close to even. Very uneven for kindergarten though".
+- Check: The border stays between 0.2 and 2.2 times the margin; the widest part is more than 3 times the narrowest at Kindergarten and less than 2.2 times at Weekend crafter; the margin limits of the gates at Weekend crafter, 0.625 and Master are the old ones and hold; letters and God-like unchanged.
+- Evidence: `app/src/cut/plan.ts` slowBorder, BORDER_SLOW, BORDER_MIN, BORDER_MAX, BORDER_ROUGH; `app/src/cut/__tests__/plan.test.ts` "the paper border". Widest against narrowest round the 80 mm tree, 8 seeds: 7.2 Daycare, 6.5 Kindergarten, 2.8 at 0.375, 1.9 Weekend crafter (5.4 before the answer), 1.6 Master. God-like is even to 0.02 mm on straight sides wherever they fall on the work grid (evenOut; the trunk of the tree had 1.57 mm at the sides and 1.42 mm at the foot, now 1.50 mm): `plan.test.ts` "the border is as wide on every side".
 
 **CUT-176 · Lip of a dull craft knife or punch** — *Met* (owner: team/edge-sim) · deduced
 
@@ -1920,6 +1925,13 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: Deduced from the punch task of the skill model ("the tool makes the shape; the hand only places it", `app/src/model/skillTasks.ts`).
 - Check: Every dot round from Weekend crafter up; the mean distance from the grid falls from level to level.
 - Evidence: `app/src/fonts/punch.ts` DOT_OFF, BITTEN, isPunch; `CutParams.punched`, set at build time only; `app/src/fonts/punch.test.ts` "a paper punch makes the shape".
+
+**CUT-178 · A window in the card** — *Met* (owner: team/lantern) · user
+
+- Freehand cut can cut a window instead of paper. Behind it goes tissue paper in a colour of choice, or nothing. The scrap of tissue is cut with the skill of the card: it follows the shape, 5 to 10 mm larger, uneven from a beginner and even at God-like, and always covers the hole.
+- Source: U080.
+- Check: Freehand cut, "Window", draw a loop.
+- Evidence: `app/src/candle/tissue.ts`; `candle.test.ts` ("the scrap of tissue behind a window").
 
 ### Superseded in CUT
 
@@ -2902,6 +2914,12 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Check: `inkBleedScale` and `inkBleedSliderShown` in build/watercolour.ts; `paintOnWatercolour` in build/rasterize.ts scales `amount`; LookSections.tsx PaperSection. project/zip.ts sanitizeLayerOptionals clamps the value to 0..1 and drops non-finite ones.
 - Evidence: Tests build/__tests__/watercolour.test.ts and inkBleedSaveLoad.test.ts: shown only for a picture on watercolour paper, 0 = pixels byte-identical to the input, undefined = 50 %, 100 % = twice the amount; 0, 0.3, 1 and absent survive save and load. The slider was operated headless on 21 Dec (looks17), under its old name. Missing: the owner has not seen it against the painted pictures.
 
+**PAP-63 · New paper from the scraps on the desk, one button** — *Met* (owner: 22 Dec) · user
+
+- Owner: "Yes, but just a button that makes the sheet". One button, "New paper", on the desk beside the brush. The offcuts and thrown-away pieces become one sheet of handmade paper in their mixed colour, with bits of them in it; they are used up, and undo brings them back. Skill sets how even the sheet is; nothing is locked. The sheet can be chosen for pieces and for the card, is saved in the card file (a recipe; the pixels are made again from it) and can be thrown away.
+- Source: U (owner, answered on the questions page, 22 Dec).
+- Check: with no scraps the button says what to do; a sheet in under 2 s; same picture after save and open; 3D paper and Ray traced draw it.
+- Evidence: Built 22 Dec: app/src/papermill (sheets.ts, maps.ts, actions.ts, ui/DeskPaper.tsx), unit tests papermill/__tests__/sheets.test.ts. Headless: click to sheet 250 ms (longest task 229 ms), export after reopening identical pixel for pixel, three and raytrace seen tilted. Missing: a card with a photo background takes no sheet texture; a piece pasted into another card loses its sheet; not compared side by side with a photo of real handmade paper; the owner has not seen it.
 ## Glue, layer contact, glitter and stickers (GLU)
 
 Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 148 requirements (24 met, 47 partly met, 4 in progress, 68 designed, 5 planned).
@@ -4003,6 +4021,20 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Source: 22 Dec. "the see though sticker is a bit wrong. It's too evenly see though. it should be effected by the roughness of the paper under. where the paper sticks up, it contacts the sticker better making the see though part more see though"; "since stickers are thin, there should be more of a pronounced ridge in the transition when going over to the paper scraps. Transparancy should also change with skill level as a more skilled person will try to massage in the tape more getting it all to stick down while kindergarten will have areas that aren't even stickign to the paper below it" (owner; docs/BACKLOG.md).
 - Check: A clear sticker over rough paper and a scrap at Kindergarten and Master.
 - Evidence: First part built on team/glitter and seen by the owner; ridge and skill running. See GLU-128.
+
+**GLU-154 · Tape holds what it covers, and lets go when you lift it** — *Met* (owner: team/gui-answers) · user
+
+- A strip holds every cut piece it really covers (cut outlines, topmost paper; a tiny graze does not count) from when it is laid until it is lifted, moved or deleted. A piece held to the card does not slide, in all three answers to "Moving a stuck piece", also on a new card: a small tug, a plain note and one click on "Lift the tape". Pieces taped only to each other move together, and a group does not come apart. Lifting leaves the mark of peeled tape on the bare card (by skill and paper; none when moving leaves no mark, none at God-like). Tape on cards made earlier holds too.
+- Source: 22 Dec. "Yes, tape holds and lets go when you lift it" (owner). This replaces the button that fixed the pieces a strip crossed.
+- Check: Tape a photo, drag it, lift the tape, drag it again; the same with arrow keys, Arrange, a group and an inside page.
+- Evidence: `app/src/model/tapeHold.ts`, `app/src/state/tapeRule.ts`; tests `state/__tests__/tapeHold.test.ts`, `ui/menus/__tests__/tugNote.test.ts`, `project/__tests__/tapeLaidFile.test.ts`; seen in a browser in Standard, 3D paper and Ray traced. Lift marks are painted on the card only: a strip that lay on a photo leaves nothing on the photo.
+
+**DOC-269 · The card’s setting is asked as a question** — *Met* (owner: team/gui-answers) · user
+
+- The status line reads "Moving a stuck piece: leaves no mark, leaves a mark, or not allowed" (these replace the names Dry fit, Stuck down and For keeps wherever they show). Below 1200 px only the chosen answer shows and a click opens the three.
+- Source: 22 Dec. "Write the question out" (owner).
+- Check: Narrow the window; no word is cut.
+- Evidence: `app/src/state/mode.ts`, `app/src/ui/menus/ModeSwitch.tsx`; test `state/__tests__/mode.test.ts`.
 
 ## Colour adjustments (CLR)
 
@@ -5212,6 +5244,27 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: 21 Dec. "I want a second team to re-create the program using threejs for rendering. Hopefully actually creating in 3D will help."; "Being able to swap between render modes is the best option"; "And I want you to investigate the posibility of rendering the card using ray tracing" (owner; docs/BACKLOG.md).
 - Check: Switch modes on the same card.
 - Evidence: Running on the three and raytrace branches.
+
+**RND-175 · A candle behind the card** — *Met* (owner: team/lantern) · user
+
+- A candle can be lit behind the card. The room goes dark, the light comes through the paper as much as that paper really lets through, and it flickers calmly. The default card and light are unchanged while it is out.
+- Source: U080, U081.
+- Check: Light tab, "Candle behind the card". Compare the default card with the candle out against the version before. By candlelight: a crumpled card, a door over a window, a jumping jack, a snowflake.
+- Evidence: `app/src/candle/`, `app/src/model/candle.ts`; `app/src/candle/__tests__/candle.test.ts`.
+
+**RND-176 · The first look at the candle is a good one, on thick card too** — *Met* (owner: team/lantern) · deduced
+
+- A card of 200 to 250 g glows warmly around the flame: the paper keeps its own transmittance (0.04), the camera exposes longer (at most 2.5 times). While the card is thick, two buttons stand under the switch: "Cut a window" first, because it looks best, then "Use thinner paper" (one undo step, changes only the sheet of the card). On a dark card, where thin paper would not help, only the window is offered.
+- Source: deduced from U081. A dark card and nothing else is no candle light.
+- Check: Light the candle on the default card.
+- Evidence: `nightExposure` in `app/src/candle/pass.ts`, `makeCardThin` and `startWindow` in `app/src/ui/candle/ops.ts`; `candle.test.ts` ("a thick card").
+
+**RND-177 · One number for what a sheet lets through** — *Met* (owner: team/lantern) · deduced
+
+- The renderers, the foam pads and the candle ask one function (`sheetTransmittance` in `app/src/model/papers.ts`). Foam pads never show through opaque paper and add no light.
+- Source: deduced from U080 and the foam pad fix.
+- Check: One definition in the code.
+- Evidence: `candle.test.ts` ("has one number for what a sheet lets through"); `app/src/glue/__tests__`.
 
 ### Superseded in RND
 
@@ -7389,6 +7442,13 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: Cut several sheets and look at where their scraps lie.
 - Evidence: Running on team/desk-groups. See DOC-185 to DOC-206.
 
+**DOC-270 · The pet in the picture sings, with real recorded barks** — *Partly met* · user
+
+- "Your pet sings" in Save or send makes a film from the card without changing it: scissors cut the mouth, a split pin holds the jaw, the pet barks a tune, a letter jumps for every note and the jaw falls off (not at God-like). The person's own pet can be used from a sound file or the microphone. Not met: no recordings of real animals come with the program; its dog and cat voices are computer-made until the owner approves recordings that are free to use.
+- Source: U078.
+- Check: Make the film from a photo of a dog; listen to it.
+- Evidence: `app/src/puppet/` and `app/src/puppet/__tests__/puppet.test.ts`; films checked by eye in a headless browser. Nobody has listened to the sound, and no real bark or microphone has been tried.
+
 **DOC-262 · A film of how the card was made** — *Met* · deduced
 
 - A stop-motion film (12 pictures a second) replays the undo history: pieces are cut, glued, carried and pressed by a hand's shadow. Deleted and hidden pieces are not in it unless mistakes are turned on.
@@ -7430,6 +7490,13 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: deduced from DOC-264 and from message apps refusing larger files.
 - Check: Make a film of a busy card with every kind of thing and look at its length and size.
 - Evidence: `filmScript` and `filmSeconds` in `app/src/film/plan.ts`; `videoSink` in `app/src/film/sink.ts`; `film.test.ts` ("gets longer with the card").
+
+**DOC-275 · Secret messages behind the card** — *Met* (owner: team/lantern) · user
+
+- A piece can be glued behind the card. By day nothing of it shows; by candlelight it is a shadow in the paper or in a window. "Look behind the card" shows and edits them. They are saved and go through undo.
+- Source: U080.
+- Check: Right-click a piece, glue it behind the card, light the candle.
+- Evidence: `app/src/ui/candle/ops.ts`, `app/src/candle/pass.ts`; `candle.test.ts`.
 
 ### Superseded in DOC
 
@@ -7801,6 +7868,41 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - In the 3D paper mode a folded card can be seen Closed, Open and Standing and its outer edge dragged; a page in the strip turns to that page and editing goes on flat; Escape goes back. No other new control.
 - Source: the owner's yes to the card with four pages and the 3D paper.
 - Evidence: `app/src/ui/pages/card3d` and its tests (every kind of layer on every turned page, both folds); drawing and handwriting seen on all four pages of both folds in the app. Missing: light through paper, 30 pictures a second while moving (median 45 ms, about 22 a second, at 99–100 % processor load; not measured on a quiet machine).
+
+**DOC-271 · Paper snowflakes you fold, snip and unfold, and they can fall apart** — *Met* · user
+
+- A sheet (colour and paper of one's choice) is folded, snipped with the mouse or a finger, and opened out into an ordinary piece on the card. Every snip can be taken back by itself, before and after. The skill decides how the scissors follow the hand and how the layers lie; what the cuts set free lands on the card as separate pieces, never by chance. "Surprise me" gives a different, real-looking flake each press. The folds show faintly on the card.
+- Source: U079.
+- Check: Shapes flyout, "Snip one"; `app/src/snowflake/__tests__`.
+- Evidence: `app/src/snowflake/geometry.ts` (cut and unfold), `surprise.ts`, `SnowflakeDialog.tsx`; `geometry.test.ts` ("two notches that meet make it fall apart").
+
+**DOC-272 · A drawing becomes a card of real paper pieces** — *Partly met* · user
+
+- A photo or scan of a drawing (a child's, say) becomes pieces of paper on the user's own card: coloured areas cut from paper, lines as strips, each piece movable and changeable like any other; they arrive as one group named Drawing, in one undo step.
+- Source: the owner's words were "Yes, build it".
+- Evidence: `app/src/drawing`, `ui/dialogs/DrawingDialog.tsx`, `drawing/__tests__/vectorize.test.ts`. Missing: only tried on pictures made by a program, never on a real photo of a real drawing.
+
+**DOC-273 · The card can be crumpled into a ball, thrown and smoothed out again** — *Met* · user
+
+- The user's own card is squeezed into a ball, thrown, picked up and smoothed; the film is the real calculation, not a prepared one. The creases are saved with the card and show on screen, in export and in print. What comes loose follows the real glue. One undo brings the card back, and it can be stopped at any time.
+- Source: 22 Dec. The owner's answer to the crumple experiment: "Yes, with the ball and the throw".
+- Check: Edit > Crumple the card…; `app/src/crumple/__tests__`.
+- Evidence: `app/src/crumple/`, `render/creaseDraw.ts`. Open: the outline stays straight in Standard.
+
+**DOC-274 · Cards with parts that move, from ready-made mechanisms** — *Partly met* · user
+
+- A door, a pull-up, a jumping jack and a wheel with a window, added ready-made or from the user's own piece. They move on the desk, in a file the receiver can move, and can be built from printed sheets with steps. At low skill they can jam.
+- Source: 22 Dec. The owner's answer to the moving-parts experiment: "Yes, with ready-made mechanisms".
+- Check: right-click a piece > Make it move; `app/src/mech/__tests__`; `docs/MECHANISMS.md`.
+- Evidence: `app/src/mech/`. Missing: nothing has been built in real paper, so the measures are not checked.
+
+**DOC-276 · The user burns their own card with a match** — *Met* · user
+
+- Edit > Hold a match, or right-click on the card. Press to strike, move, let go; Space or the button blows it out; arrows and Enter do the same from the keyboard. One press is one undo step; Escape takes a burning press back. The next press works at once.
+- Each material burns its own way (tissue at once, card stock after about 1 s held still, foil never, cotton wool fast, buttons and eyes blacken, hot glue browns and bubbles, glitter stays and blackens). A hole shows what is around the card: the cutting mat, or the table when it is shown. The fire goes out by itself at 42 % gone. "Burn the edges" is one click.
+- Skill is the hand: God-like burns exactly where it points. Never a flash; reduced motion keeps the flame still.
+- Source: the owner: "Yes, as a match I hold myself".
+- Evidence: `app/src/burn/`, `model/burn.ts`, `build/burnPiece.ts`, tests `burn/__tests__/burn.test.ts`; tried in a headless browser in all three renderers. Not tried: a real printer, a touch screen.
 
 ## User interface (UI)
 
@@ -8314,6 +8416,25 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Check: The spec is delivered and commented on.
 - Evidence: Running on team/minimal-spec.
 
+**UI-121 · A paper cat lives on the desk** — *Met* (owner: team/cat) · user
+
+- On for everyone: it visits by itself until told to stay away. It strolls in, bats a paper ball and sits on bare desk, cut at the card's skill level; a click pets it; typing or clicking beside it sends it off. It never touches the card, takes a click, a key or focus, or appears in an export; at most every ten minutes, never in the first minutes, during a drag, an export or a dialog. "Tell it to stay away" sits beside it, View > Paper cat invites it back (remembered on the computer, not in the card). With reduced motion it comes only when called. Glitter paw prints on the card are off unless turned on, and are left only when it leaves by itself. With no bare desk it stays away.
+- It walks like a cat: jointed legs, footfalls left hind, left front, right hind, right front, two or three paws down, no sliding; sitting down, getting up and turning have their own frames; the far legs are a shade darker; lower skill levels keep split pins and wobbly pieces.
+- Source: 22 Dec. The owner's yes to the paper cat experiment: "Yes, on for everyone"; then "Can you make the legs nice when it walks".
+- Check: `app/tests/ui/cat.mjs` in the real app; `app/src/cat/__tests__/`.
+- Evidence: `app/src/cat/`; tests `door.test.ts`, `seat.test.ts`, `gait.test.ts`, `app/tests/ui/cat.mjs`; commit 0f368ea.
+
+**UI-122 · A little sibling helps, but only when you pause** — *Met* (owner: team/sibling) · user
+
+- Off unless switched on (View > Little sibling). It comes only after the person has been still for 25 s (no pointer, keys, dialog, menu, drag, typing, drawing or pouring), waits minutes between visits and until you have done something again, and is never there with the paper cat. Moving sends the hand away at once; a thing is then wholly added or not at all; its hand takes no click.
+- A child's arm cut from paper. One or two small things a visit, always at Daycare settings: a sun, a heart sticker, a present, a copy of your piece, a star beside it, a puddle of glue with purple glitter, borrowing a piece and giving it back, and "ME" when proud. Ordinary pieces, one undo step each, in a group "From your little sibling", only where there is room (never on photos, words, pieces, tape, glue or poured glitter).
+- Its glitter and glue are layers of their own; your pour or glue stroke never joins them, and taking its things off leaves yours.
+- A note offers Keep it, Take it off and Not now; the menu's "Take off what it made" works later too. Reduced motion: the hand does not travel.
+- What it brings is finished: it leaves no offcuts, drips or specks on the desk. A copy you make of one of its things is yours (Take it off leaves it). It stays away for a minute after you last touched a piece that is still selected. "ME" is purple crayon.
+- Source: 22 Dec. The owner's answer to the little-sibling experiment: "Yes, but only when I pause".
+- Check: `app/src/sibling/__tests__/`; used in the running app in a headless browser.
+- Evidence: `app/src/sibling/`; tests `mind.test.ts`, `things.test.ts`, `door.test.ts`; branch team/sibling.
+
 ### Superseded in UI
 
 - **UI-50 · Flipped sliders renamed to neatness** (deduced) — superseded by UI-49. Was: Flipped messy-to-neat sliders get new names describing neatness. Source: work log 8 §3 (commit 18d768e). Note: Superseded by U043 ('I prefered the name wonkeyness'): names kept, only direction flipped (commit 91908a1).
@@ -8612,6 +8733,20 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Source: 20 Dec. "I get this error when trying to start a new card from a picture: 00001IMG_00001_BURST20170807225124_COVER.jpg: This file could not be read as a picture."
 - Check: sniffMime knows jpeg/png/gif/webp/bmp/avif and flags HEIC; unknown bytes give null.
 - Evidence: `project/photos.ts` (`sniffMime`, `decodeViaImg`), 3 tests in `project/__tests__/sniffMime.test.ts`. Missing: the owner's actual file was not available here, so the fallback was not run on it; if it still fails the message now names the reason.
+**UI-118 · The tab with the lamps is called Light** — *Met* (owner: team/gui-answers) · user
+
+- The right-hand tab "Render" is now "Light". Its tip and heading name the camera and the table, and its sections read "Light presets" and "Camera and table". The "Render view" switch and View > Renderer keep their names.
+- Source: 22 Dec. "Yes, call it Light" (owner).
+- Check: Find the camera and the table from the tab strip.
+- Evidence: `app/src/ui/panels/RightPanel.tsx`, `scene/ScenePanel.tsx`; seen in a browser.
+
+**UI-119 · A word under each tool** — *Met* (owner: team/gui-answers) · user
+
+- Each tool has a short word under its picture (Select, Move view, Letters, Shapes, Cut, Tape, Glue, Glitter, Craft box). The key letter is in the tip. Where the window is too low for the words, only the pictures show; no word is ever cut.
+- Source: 22 Dec. "Yes" to a word under each tool (owner).
+- Check: Every theme, 100 to 150 % text, window 900 and 720 px high.
+- Evidence: `app/src/ui/panels/Toolbar.tsx`; browser measurement of every word.
+
 ## References, research and explainer (REF)
 
 Reference photos (real vs rendered, where they live, kept in projects), research, and the explainer site. 50 requirements (35 met, 2 partly met, 3 designed, 1 planned, 1 not started, 8 standing rules).
@@ -10692,3 +10827,27 @@ Carried by: DOC-249 to DOC-254. The question was what a card that opens should l
 > Can you place the letters quickly one by one?
 
 Carried by: DOC-263 (and DOC-264). Said about the making-of film.
+
+### U078 · 22 Dec 2026 (time not recorded) · chosen
+
+> Yes, but with real recorded barks
+
+Carried by: DOC-270. The owner's answer to the singing-pet experiment.
+
+### U079 · 22 Dec 2026 (time not recorded) · answered on the questions page
+
+> Yes, and it can fall apart
+
+Carried by: DOC-271. The question was about paper snowflakes as a part of the app.
+
+### U080 · 22 Dec 2026 (time not recorded)
+
+> Yes, with a window tool and secret messages
+
+Carried by: RND-175, RND-177, CUT-178, DOC-275. The question was whether the candle behind the card should be built.
+
+### U081 · 22 Dec 2026 (time not recorded)
+
+> I really liked the effect of the candle giving of light
+
+Carried by: RND-175, RND-176. Said about the experiment where one blows on the card. Blowing itself got a No.

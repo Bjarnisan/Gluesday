@@ -353,6 +353,10 @@ vec4 glitterFlakes(vec2 pmm, float dens, float tpmm, vec3 V, vec3 N) {
 }
 #endif
 
+#if GT != 6
+uniform sampler2D u_char;      // the card's burn marks (burn/charTex.ts): R = how brown
+uniform vec4 u_charRect;       // x0, y0, width, height in canvas px; width 0 = none
+#endif
 #if GT == 4
 /** Spray overspray droplets: x = droplet coverage, y = glint. */
 vec2 speckles(vec2 pmm, float dens, float tpmm, vec3 V) {
@@ -617,6 +621,11 @@ void main() {
   Ng = Nm; gMuch = 0.6 * top; gA = 0.21;
   col *= 1.0 - 0.55 * sh;
 #endif
+  // over a burnt spot: glue browns with the paper, glitter glue turns black
+  if (u_charRect.z > 0.0 && gMuch > 0.004) {
+    float burnt = ss(0.3, 0.9, textureLod(u_char, (v_canvas - u_charRect.xy) / u_charRect.zw, 0.0).r);
+    col *= mix(vec3(1.0), GT == 5 ? vec3(0.15) : vec3(0.42, 0.2, 0.07), burnt);
+  }
   col = mix(C, col, clamp(u_opacity, 0.0, 1.0));
   o = vec4(toSrgb(col), 1.0);
   if (u_mirror > 1.5) o = mirrorMap(texture(u_backdrop, fc / u_targetSize), Ng, gMuch * clamp(u_opacity, 0.0, 1.0), gA, step(0.004, gMuch));

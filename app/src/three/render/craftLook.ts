@@ -128,7 +128,7 @@ void csDirect(const in IncidentLight dl, const in vec3 gp, const in vec3 gn, con
   float x = dot(gn, dl.direction), w = max(csE.a, 0.001);
   float turned = x > w ? x : max(x + w, 0.0) * max(x + w, 0.0) / (4.0 * w);
   float nl = turned;
-  ${skin.wool ? 'nl = 0.38 * flatly + 0.43 * nl;' : ''}
+  ${skin.wool ? 'nl = 0.52 * flatly + 0.56 * nl;' : ''}
   r.directDiffuse = keep + nl * dl.color * BRDF_Lambert(m.diffuseContribution);
   if (csLight++ < gdLamps && gdLampSpec < 0.5 && csGloss > 0.3) {
     // the lamps mirrored in plastic: the painted thing's own numbers

@@ -68,7 +68,7 @@ export function addStroke(points: Point[]): void {
   const { tool, color, widthMm } = useDraw.getState();
   const top = p.layers[p.layers.length - 1];
   const groups = groupIndex(p);
-  const onTop = top?.kind === 'text' && top.written?.strokes && !groups.locked(top) && groups.visible(top) ? top : null;
+  const onTop = top?.kind === 'text' && top.written?.strokes && !top.sibling && !groups.locked(top) && groups.visible(top) ? top : null;
   let layer: TextLayer;
   if (onTop) layer = onTop;
   else {

@@ -6,7 +6,7 @@ import { setRenderView } from '../menus/actions';
 import { zoom100, zoomBy, zoomToFit } from './viewActions';
 
 export const RENDER_SWITCH_HINT =
-  "Render view: the card with the Render tab's lights, room and camera (R). Off: plain work light (on evenly lit cards the two look alike). Exports always use the full render.";
+  "Render view: the card with the Light tab's lamps, room and camera (R). Off: plain work light (on evenly lit cards the two look alike). Exports always use the full render.";
 /** The tag shown above the switch while the Render view is off: on evenly lit cards the picture barely changes. */
 export const WORK_LIGHT_TAG = 'Work light';
 export const WORK_LIGHT_TAG_HINT = 'Render view is off: plain work light, no room, mood or camera effects. R or the Render switch turns it back on.';

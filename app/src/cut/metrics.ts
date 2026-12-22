@@ -391,6 +391,8 @@ export interface DevStats {
 }
 
 export interface MarginStats {
+  /** cv of the outside edge alone: a cut hole has a narrower border of its own (holePlan.ts holeMarginMm), which cv mixes in. */
+  cvOuter: number;
   n: number;
   mean: number;
   sd: number;
@@ -565,10 +567,11 @@ export function marginStats(cut: CutResult, subject: readonly Ring[], pxPerMm: n
         if (h) cornerZones.push({ x: q[0], y: q[1], r: 1.2 * h.d });
       }
   const inCorner = (x: number, y: number) => cornerZones.some((c) => Math.abs(c.x - x) <= c.r && Math.abs(c.y - y) <= c.r && Math.hypot(c.x - x, c.y - y) <= c.r);
-  const vals: number[] = [];
+  const vals: number[] = [], outer: number[] = [];
   let acfSum = 0, acfW = 0;
   for (const ring of cut.rings) {
     if (ring.length < 3) continue;
+    const outside = signedArea(ring) > 0;
     const s = sampleRing(ring, 0.25 * mm);
     const series = new Float64Array(s.n);
     for (let i = 0; i < s.n; i++) {
@@ -582,7 +585,10 @@ export function marginStats(cut: CutResult, subject: readonly Ring[], pxPerMm: n
           chord = pr.kind[SegIndex.vertexOf(hi, pr.pts.length)] === PK_CHORD;
         }
       }
-      if (!chord && Number.isFinite(series[i]) && !inCorner(s.x[i], s.y[i])) vals.push(series[i]);
+      if (!chord && Number.isFinite(series[i]) && !inCorner(s.x[i], s.y[i])) {
+        vals.push(series[i]);
+        if (outside) outer.push(series[i]);
+      }
     }
     if (signedArea(ring) > 0 && s.length / mm >= 30) {
       const lag = acfHalfLength(series, s.step / mm);
@@ -593,8 +599,9 @@ export function marginStats(cut: CutResult, subject: readonly Ring[], pxPerMm: n
     }
   }
   if (!vals.length) return null;
-  const m = mean(vals), sdv = sd(vals);
+  const m = mean(vals), sdv = sd(vals), mo = mean(outer);
   return {
+    cvOuter: (requestedMm ?? mo) >= 1 && mo > 0 ? sd(outer) / mo : NaN,
     n: vals.length,
     mean: m,
     sd: sdv,
@@ -1469,6 +1476,8 @@ export interface HoleResult {
   areaRatio: number;
   facets: number;
   facetLenCv: number;
+  /** Lengths of the straight facets (mm). */
+  facetsMm: number[];
   /** Access slit ends: distances (mm) to this hole ring and to the other ring it opens into (max of the two ends). */
   accessSlit?: { holeEndMm: number; otherEndMm: number };
 }
@@ -1487,20 +1496,45 @@ function ringCentroid(r: readonly Vec2[]): Vec2 {
   return [cx / (3 * a), cy / (3 * a)];
 }
 
-/** Matches subject holes to cut holes (the cut hole containing the subject hole centroid). */
+/**
+ * How uneven the facets of small holes are: CV of the facet lengths WITHIN each hole, pooled over holes of one size (sum of squares
+ * over the degrees of freedom). One hole of 4 to 7 facets says little by itself; two regular holes with different numbers of facets
+ * must not look uneven together, so every hole is measured against its own mean.
+ */
+export function pooledFacetCv(holes: readonly (readonly number[])[]): number {
+  let ss = 0, df = 0;
+  for (const f of holes) {
+    if (f.length < 2) continue;
+    const m = Math.max(1e-9, mean(f));
+    for (const v of f) ss += (v / m - 1) ** 2;
+    df += f.length - 1;
+  }
+  return df > 0 ? Math.sqrt(ss / df) : NaN;
+}
+
+/**
+ * Matches subject holes to cut holes: the cut hole over the middle of the drawn one, else the one that was cut inside it (a hole snipped
+ * on a fold is a half moon beside the middle).
+ */
 export function holeMetrics(cut: CutResult, subjectHoles: readonly Ring[], pxPerMm: number, plannedHoles?: readonly Ring[]): HoleResult[] {
   const mm = pxPerMm;
   const cutHoles = cut.rings.filter((r) => r.length >= 3 && signedArea(r) < 0);
   const others = new SegIndex(cut.rings.filter((r) => r.length >= 3), 0.75 * mm);
   return subjectHoles.map((h) => {
     const c = ringCentroid(h);
-    const ch = cutHoles.find((r) => pointInRing(c[0], c[1], r));
+    const ch =
+      cutHoles.find((r) => pointInRing(c[0], c[1], r)) ??
+      cutHoles.find((r) => {
+        const q = ringCentroid(r);
+        return pointInRing(q[0], q[1], h);
+      });
     const planned = plannedHoles?.find((r) => pointInRing(c[0], c[1], r)) ?? h;
-    const res: HoleResult = { centroid: c, subjectAreaMm2: area(h) / (mm * mm), cut: !!ch, areaRatio: 0, facets: 0, facetLenCv: NaN };
+    const res: HoleResult = { centroid: c, subjectAreaMm2: area(h) / (mm * mm), cut: !!ch, areaRatio: 0, facets: 0, facetLenCv: NaN, facetsMm: [] };
     if (!ch) return res;
     res.areaRatio = area(ch) / Math.max(1e-9, area(planned));
     const f = straightFacets(ch, mm).filter((l) => l > 0.02);
     res.facets = f.length;
+    res.facetsMm = f;
     res.facetLenCv = f.length > 1 ? sd(f) / Math.max(1e-9, mean(f)) : NaN;
     // access slit: a slit with one end on this hole ring and the other on another ring
     const holeIdx = new SegIndex([ch], 0.5 * mm);

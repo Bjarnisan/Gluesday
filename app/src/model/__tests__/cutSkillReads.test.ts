@@ -73,17 +73,26 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   // snowflake: the ladder value feeds beyondHumanScale / beyondPhysicsScale (God-like: no layer slip, scissors limit x.75)
   'build/shapes.ts': /const ladder = look\.cut\.skill;/,
   // watercolour: the painter's tables have one entry per ladder level (watercolourPaint.ts bySkill)
-  'build/rasterize.ts': /skill: src\.look\.cut\.skill,/,
+  // and foam pads: whether they are tucked in is a ladder level compared with a ladder level (MASTER_LEVEL)
+  'build/rasterize.ts': /skill: src\.look\.cut\.skill,|src\.look\.cut\.skill >= MASTER_LEVEL\) tuckPads/,
   // delete motion: OutcomeInput.skill is the ladder value (tugRisk takes the ladder; care = the ladder less the mood)
   // a sticker's slip as it is laid: its table has one entry per ladder level (sticker/laySlip.ts)
   'ui/menus/actions.ts': /laidTransform\(l\.transform, l\.id, look\.cut\.skill,/,
   'state/pieceDefaults.ts': /laidTransform\(.*effectiveLookOf\(project, l\)\.cut\.skill, project\.canvas\.dpi\)/,
   // the craft box: the ladder value sets how neatly a thing is glued and sewn (craftbox/model craftSkill)
   'craftbox/model.ts': /return layer\.look\.cut\?\.skill \?\?/,
+  // a mechanism: how it jams, catches or glides is told per ladder level (mech/physics.ts)
+  'mech/art.ts': /skill: resolveLook\(p, main\)\.cut\.skill \?\? 0\.5,/,
   'fx/director.ts': /skill:\s*look\.cut\.skill\s*,/,
+  // the card comes alive: how far a piece gets is a matter of the ladder itself (God-like 1: no mistakes, alive/plan.ts)
+  'alive/plan.ts': /skill: look\.cut\.skill, glue,/,
   // the making-of film: below Master (.75 on the ladder) one letter is laid crooked and nudged; writeJob takes the ladder
   // like build/written.ts does
   'film/film.ts': /resolveLook\(final, first\)\.cut\.skill < 0\.75;|writeJob\(p, l, resolveLook\(p, l\)\.cut\.skill, perMm\)/,
+  // the films' sound and the music box's wrong notes: both are tables over the ladder itself (the card's middle skill)
+  'sound/filmSound.ts': /resolveLook\(p, l\)\.cut\.skill\)\.sort/,
+  // fifty years: how fast it ages and how long it holds are tables with one entry per ladder level (timemachine/model.ts knots)
+  'timemachine/maps.ts': /skill: look\.cut\.skill, fix:/,
   // whether it tears on its way off: tearOdds takes the ladder value (God-like never)
   'fx/tear.ts': /skill:\s*look\.cut\.skill\s*,/,
   // the 3D sheet's thickness: thicknessFor takes the ladder value (render/thickness.ts, beyondPhysicsScale)

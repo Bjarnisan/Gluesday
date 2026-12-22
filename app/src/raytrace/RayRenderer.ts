@@ -8,6 +8,7 @@
  * Tape, glue and glitter are painted by the app's own passes and lie on the card as see-through films (films.ts).
  * LIMITS: halftone screens and some print effects are only in the standard renderer so far (docs/RAYTRACING.md).
  */
+import { allGone, hasHoles } from '../model/burn';
 import type { EngineRenderer, ExportQuality, PixelImage, RenderModeHost, RenderProgress } from '../engine/renderModes';
 import { createGluePass } from '../glue/gluePass';
 import { getPaperType } from '../model/papers';
@@ -181,7 +182,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
 
   /** What decides the traced light: everything the scene reads, without the frame's scale. */
   private lookKey(input: RenderInput): unknown[] {
-    return super.sceneKey(input, 0);
+    return super.sceneKey({ ...input, candle: undefined }, 0); // (windows and the candle are drawn over it: nothing to trace again)
   }
 
   private lightOf(input: RenderInput): LightInfo {
@@ -393,7 +394,9 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   private groundOf(input: RenderInput): AdapterOptions['ground'] {
     const { project } = input;
     const l = layoutOf(project);
-    if (l.surround !== 'table') return { color: l.surround === 'scanner-lid' ? [0.75, 0.75, 0.73] : l.surround === 'none' ? [0.3, 0.27, 0.24] : [0.01, 0.01, 0.01] };
+    // (a hole burnt through the card shows the table, whatever surrounds the card)
+    const holed = hasHoles(project.burn);
+    if (l.surround !== 'table' && !holed) return { color: l.surround === 'scanner-lid' ? [0.75, 0.75, 0.73] : l.surround === 'none' ? [0.3, 0.27, 0.24] : [0.01, 0.01, 0.01] };
     const key = [project.canvas, project.background, project.lighting, project.finish];
     const rect = [...l.frameRect] as Box;
     const dpmm = project.canvas.dpi / 25.4;
@@ -405,7 +408,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const f = this.makeFrame(w, h);
     const data = new Uint8Array(w * h * 4);
     try {
-      super.drawScene({ ...input, layers: [], style: { ...input.style, shadowStrength: 0 } }, { cx0: rect[0], cy0: rect[1], cx1: rect[2], cy1: rect[3], w, h, scale: k, tileX: 0, tileY: 0, fullW: w, fullH: h }, f);
+      super.drawScene({ ...input, project: holed ? { ...project, burn: allGone(project.canvas.widthPx, project.canvas.heightPx) } : project, underImage: null, layers: [], style: { ...input.style, shadowStrength: 0 } }, { cx0: rect[0], cy0: rect[1], cx1: rect[2], cy1: rect[3], w, h, scale: k, tileX: 0, tileY: 0, fullW: w, fullH: h }, f);
       f.acc.bind();
       gl.readBuffer(gl.COLOR_ATTACHMENT0);
       if (this.floatTargets) {

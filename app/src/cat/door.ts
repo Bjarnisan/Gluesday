@@ -11,8 +11,22 @@ export const AGAIN_MS: [number, number] = [10 * 60_000, 20 * 60_000];
 /** Hands must have been still this long. */
 export const QUIET_MS = 8_000;
 export const RETRY_MS = 20_000;
+/** The pieces are cut this long before a visit is due, one at a time while the hands are still. */
+export const PREPARE_LEAD_MS = 90_000;
+/** How still is still enough to cut one piece. */
+export const IDLE_MS = 1_500;
 
 export type CallResult = 'came' | 'no-room' | 'busy' | 'here';
+
+/** A visitor's own times (the paper cat's are the defaults; the little sibling uses the same door with others). */
+export interface DoorTimes {
+  firstMs: [number, number];
+  againMs: [number, number];
+  quietMs: number;
+  retryMs: number;
+  prepareLeadMs: number;
+}
+export const CAT_TIMES: DoorTimes = { firstMs: FIRST_MS, againMs: AGAIN_MS, quietMs: QUIET_MS, retryMs: RETRY_MS, prepareLeadMs: PREPARE_LEAD_MS };
 
 export interface DoorDeps {
   now(): number;
@@ -24,12 +38,14 @@ export interface DoorDeps {
   /** When the last visit ended (kept on this computer, so that a reload does not bring it back sooner). */
   lastVisit: { get(): number; set(t: number): void };
   visit(o: VisitOptions): Promise<Visit | null>;
+  /** Cuts the pieces ahead of time, doing each step only when `quiet()`. */
+  prepare(quiet: () => boolean): Promise<void>;
 }
 
-export function createDoor(deps: DoorDeps) {
+export function createDoor(deps: DoorDeps, times: DoorTimes = CAT_TIMES) {
   const start = deps.now();
   const between = ([a, b]: [number, number]): number => a + (b - a) * deps.random();
-  const firstAt = start + between(FIRST_MS);
+  const firstAt = start + between(times.firstMs);
   let timer: ReturnType<typeof setTimeout> | null = null;
   let here: Visit | null = null;
   let coming = false;
@@ -50,7 +66,15 @@ export function createDoor(deps: DoorDeps) {
     clear();
     if (disposed || here || coming || !deps.welcome() || deps.reducedMotion()) return;
     const last = deps.lastVisit.get();
-    const at = last ? Math.max(firstAt, last + between(AGAIN_MS)) : firstAt;
+    const at = last ? Math.max(firstAt, last + between(times.againMs)) : firstAt;
+    const early = at - times.prepareLeadMs - deps.now();
+    if (early <= 0) return getReady(at);
+    timer = setTimeout(() => getReady(at), early);
+  }
+
+  const quiet = (): boolean => !hands && deps.now() - inputAt >= IDLE_MS && !deps.busy(false);
+  function getReady(at: number): void {
+    deps.prepare(quiet).catch((e) => console.warn('paper cat', e));
     wait(at - deps.now());
   }
 
@@ -64,6 +88,7 @@ export function createDoor(deps: DoorDeps) {
     try {
       v = await deps.visit({
         reducedMotion: deps.reducedMotion(),
+        invited,
         // while the cat was being cut out: did the person go back to work, or open something?
         stillWanted: () => !disposed && (invited || (deps.welcome() && inputAt === asked && !hands)) && !deps.busy(invited),
         onGone: () => {
@@ -80,14 +105,14 @@ export function createDoor(deps: DoorDeps) {
       here = v;
       return 'came';
     }
-    if (!disposed && deps.welcome() && !deps.reducedMotion()) wait(RETRY_MS);
+    if (!disposed && deps.welcome() && !deps.reducedMotion()) wait(times.retryMs);
     return 'no-room';
   }
 
   async function due(): Promise<void> {
     timer = null;
     if (disposed || !deps.welcome() || deps.reducedMotion()) return;
-    if (hands || deps.now() - inputAt < QUIET_MS || deps.busy(false)) return wait(RETRY_MS);
+    if (hands || deps.now() - inputAt < times.quietMs || deps.busy(false)) return wait(times.retryMs);
     await come(false);
   }
 

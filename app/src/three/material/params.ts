@@ -4,7 +4,8 @@
  * Sources: references/research/RENDER_REALISM.md (R-05, R-09, R-13, R-16, R-18).
  */
 import type { PaperType, PrintModeId } from '../../model/types';
-import { getPaperSurface, toothOf } from '../../model/papers';
+import { getPaperSurface, sheetTransmittance, toothOf } from '../../model/papers';
+import { dyePowerOf, transmissionCv } from '../../model/transmission';
 
 export type PaperSide = 'front' | 'back' | 'wall';
 /** Printing screen drawn on the albedo. 'ink' = continuous tone soaked into the fibres. */
@@ -111,8 +112,7 @@ export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { th
   const gloss = plain ? (side === 'back' && paper.id === 'glossy-photo' ? 0.15 : 0.03) : paper.gloss;
   const fibre = side === 'wall' ? 0.8 : plainBack ? 0.2 : paper.fiberStrength;
   const ell = Math.max(0.02, s.sss.ellMm);
-  // thinner or thicker than the paper's own sheet: 1/T - 1 adds up with thickness (Kubelka 1954)
-  const T = side === 'wall' || s.sss.T <= 0 ? 0 : 1 / (1 + (1 / s.sss.T - 1) * (thick / paper.thicknessMm));
+  const T = side === 'wall' ? 0 : sheetTransmittance(paper, thick);
   const toothMm = clamp(paper.fiberScaleMm * 1.6, 0.35, 1.1);
   const fibreScale = clamp(paper.fiberScaleMm / 0.35, 0.8, 1.6);
   const bump = plain ? 0.06 : s.bump[0];
@@ -160,9 +160,8 @@ export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { th
     fleckTint: s.fleckTint,
     grazing: metal > 0 || isGlitter ? 0 : clamp(0.55 + 0.5 * (s.sss.T / 0.2), 0.55, 1) * (gloss > 0.4 ? 0.5 : 1),
     transmittance: T < 0.03 ? 0 : T,
-    dyePower: paper.dyedThrough ? 0.8 : 0.5,
-    // CV = F b s w; F falls with the square root of the grammage, 80 g/m2 office paper is the reference (Norman & Wahren 1973)
-    transmissionCv: clamp(0.08 * Math.sqrt(0.1 / Math.max(0.02, thick)), 0.03, 0.16),
+    dyePower: dyePowerOf(paper),
+    transmissionCv: transmissionCv(thick),
     seeThrough: side !== 'wall' && T >= 0.3,
     showThrough: side === 'wall' ? 0 : paper.showThrough,
     thicknessMm: thick,

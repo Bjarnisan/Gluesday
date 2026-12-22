@@ -1,0 +1,205 @@
+/**
+ * A crumpled sheet -> the picture the renderer reads (render/creaseDraw.ts): per texel the slope of the paper (mm per mm along x and
+ * y of the canvas), its height (mm) and the distance to the nearest place where the print has cracked (mm, below 0 = inside the
+ * crack; so a crack has a sharp edge at any zoom). Pure; runs in the worker.
+ */
+import type { CreaseSheet } from './format';
+import { creaseLines, type CreaseLine } from './lines';
+
+export interface CreaseMap {
+  width: number;
+  height: number;
+  /** RGBA per texel: slope x, slope y (y down), height, distance to a crack. First row = top of the card. */
+  data: Float32Array;
+}
+
+export const MAP_PX_PER_MM = 5;
+/** No crack anywhere near. */
+export const NO_CRACK_MM = 4;
+/** Two faces that met in a blunter bend than this in the ball (rad) are one soft bend, not a fold. */
+const SOFT = 0.5;
+/** Card does not fold like a knife edge: the radius of a fold (mm). */
+const FOLD_MM = 0.22;
+/** A fold keeps a fine raised (or sunk) line of its own: how steep its sides are at most, and how wide it is (mm). */
+const LINE_SLOPE = 0.42;
+const LINE_MM = 0.34;
+/** Ink cracks from this bend on (rad, in the ball); the widest crack is this wide. */
+const CRACK_FROM = 1.9;
+const CRACK_FULL = 2.7;
+const CRACK_MM = 0.55;
+
+const ramp = (a: number, b: number, v: number) => Math.min(1, Math.max(0, (v - a) / (b - a)));
+
+export function bakeSheet(s: CreaseSheet, pxPerMm = MAP_PX_PER_MM): CreaseMap {
+  const W = Math.max(8, Math.round(s.w * pxPerMm)), H = Math.max(8, Math.round(s.h * pxPerMm));
+  const kx = W / s.w, ky = H / s.h;
+  const nt = s.tris.length / 3, nv = s.mat.length / 2;
+  const { tris, z } = s;
+  const lines = creaseLines(s);
+  // the mesh's zigzag along a fold is not the paper's: its points move onto the drawn-out line
+  const mat = Float32Array.from(s.mat);
+  const sum = new Float32Array(nv * 3);
+  for (const l of lines) l.ids.forEach((i, k) => { sum[i * 3] += l.pts[k][0] * l.s; sum[i * 3 + 1] += l.pts[k][1] * l.s; sum[i * 3 + 2] += l.s; });
+  const inside = (i: number) => Math.abs(s.mat[i * 2]) < s.w / 2 - 0.05 && Math.abs(s.mat[i * 2 + 1]) < s.h / 2 - 0.05;
+  for (let i = 0; i < nv; i++) if (sum[i * 3 + 2] > 0 && inside(i)) { mat[i * 2] = sum[i * 3] / sum[i * 3 + 2]; mat[i * 2 + 1] = sum[i * 3 + 1] / sum[i * 3 + 2]; }
+  for (const l of lines) l.ids.forEach((i, k) => (l.pts[k] = [mat[i * 2], mat[i * 2 + 1]]));
+  // canvas mm: x right, y down
+  const X = (i: number) => mat[i * 2] + s.w / 2, Y = (i: number) => s.h / 2 - mat[i * 2 + 1];
+  const face = new Float32Array(nt * 3); // slope x, slope y, area
+  const around: number[][] = Array.from({ length: nv }, () => []);
+  for (let t = 0; t < nt; t++) {
+    const a = tris[t * 3], b = tris[t * 3 + 1], c = tris[t * 3 + 2];
+    const ux = X(b) - X(a), uy = Y(b) - Y(a), uz = z[b] - z[a], vx = X(c) - X(a), vy = Y(c) - Y(a), vz = z[c] - z[a];
+    const det = ux * vy - uy * vx;
+    if (Math.abs(det) > 1e-9) {
+      face[t * 3] = (uz * vy - vz * uy) / det;
+      face[t * 3 + 1] = (vz * ux - uz * vx) / det;
+      face[t * 3 + 2] = Math.abs(det);
+    }
+    around[a].push(t); around[b].push(t); around[c].push(t);
+  }
+  // which faces go smoothly over into one another
+  const folded = new Set<number>();
+  for (let k = 0; k < s.peak.length; k++) if (Math.abs(s.peak[k]) > SOFT) folded.add(Math.min(s.bend[k * 4 + 2], s.bend[k * 4 + 3]) * nv + Math.max(s.bend[k * 4 + 2], s.bend[k * 4 + 3]));
+  const third = (t: number, v: number, u: number) => tris[t * 3] + tris[t * 3 + 1] + tris[t * 3 + 2] - v - u;
+  const data = new Float32Array(W * H * 4);
+  const corner = new Float32Array(6);
+  for (let t = 0; t < nt; t++) {
+    const sx = face[t * 3], sy = face[t * 3 + 1];
+    for (let e = 0; e < 3; e++) {
+      const v = tris[t * 3 + e];
+      let gx = sx * face[t * 3 + 2], gy = sy * face[t * 3 + 2], w = face[t * 3 + 2];
+      // round the point both ways, up to a fold
+      for (const start of [tris[t * 3 + ((e + 1) % 3)], tris[t * 3 + ((e + 2) % 3)]]) {
+        let u = start, from = t;
+        for (let guard = 0; guard < 12 && !folded.has(Math.min(u, v) * nv + Math.max(u, v)); guard++) {
+          const f = around[v].find((q) => q !== from && (tris[q * 3] === u || tris[q * 3 + 1] === u || tris[q * 3 + 2] === u));
+          if (f === undefined || f === t) break;
+          const k = face[f * 3 + 2];
+          gx += face[f * 3] * k; gy += face[f * 3 + 1] * k; w += k;
+          u = third(f, v, u); from = f;
+        }
+      }
+      corner[e * 2] = w ? gx / w : sx;
+      corner[e * 2 + 1] = w ? gy / w : sy;
+    }
+    const [a, b, c] = [tris[t * 3], tris[t * 3 + 1], tris[t * 3 + 2]];
+    const ax = X(a) * kx - 0.5, ay = Y(a) * ky - 0.5, bx = X(b) * kx - 0.5, by = Y(b) * ky - 0.5, cx = X(c) * kx - 0.5, cy = Y(c) * ky - 0.5;
+    const det = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+    if (Math.abs(det) < 1e-9) continue;
+    const x0 = Math.max(0, Math.floor(Math.min(ax, bx, cx))), x1 = Math.min(W - 1, Math.ceil(Math.max(ax, bx, cx)));
+    const y0 = Math.max(0, Math.floor(Math.min(ay, by, cy))), y1 = Math.min(H - 1, Math.ceil(Math.max(ay, by, cy)));
+    for (let y = y0; y <= y1; y++)
+      for (let x = x0; x <= x1; x++) {
+        const v = ((x - ax) * (cy - ay) - (y - ay) * (cx - ax)) / det;
+        const w = ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / det;
+        const u = 1 - v - w;
+        // (a little over the rim, so that the card's own outline is covered)
+        const slack = x === 0 || y === 0 || x === W - 1 || y === H - 1 ? 0.3 : 1e-4;
+        if (u < -slack || v < -slack || w < -slack) continue;
+        const o = (y * W + x) * 4;
+        data[o] = u * corner[0] + v * corner[2] + w * corner[4];
+        data[o + 1] = u * corner[1] + v * corner[3] + w * corner[5];
+        data[o + 2] = u * z[a] + v * z[b] + w * z[c];
+      }
+  }
+  soften(data, W, H, FOLD_MM * pxPerMm);
+  for (let i = 3; i < data.length; i += 4) data[i] = NO_CRACK_MM;
+  ridges(s, lines, data, W, H, kx, ky);
+  cracks(s, lines, data, W, H, kx, ky);
+  return { width: W, height: H, data };
+}
+
+/** A small Gaussian over slope and height: the round back of a fold. */
+function soften(d: Float32Array, W: number, H: number, sigma: number): void {
+  const r = Math.ceil(sigma * 2.4);
+  const k = Array.from({ length: r + 1 }, (_, i) => Math.exp((-i * i) / (2 * sigma * sigma)));
+  const sum = k.reduce((s, v, i) => s + (i ? 2 * v : v), 0);
+  k.forEach((v, i) => (k[i] = v / sum));
+  const line = new Float32Array(Math.max(W, H));
+  for (let c = 0; c < 3; c++) {
+    for (let y = 0; y < H; y++) {
+      const row = y * W * 4 + c;
+      for (let x = 0; x < W; x++) line[x] = d[row + x * 4];
+      for (let x = 0; x < W; x++) {
+        let v = line[x] * k[0];
+        for (let i = 1; i <= r; i++) v += k[i] * (line[x - i < 0 ? 0 : x - i] + line[x + i >= W ? W - 1 : x + i]);
+        d[row + x * 4] = v;
+      }
+    }
+    for (let x = 0; x < W; x++) {
+      const col = x * 4 + c, up = W * 4;
+      for (let y = 0; y < H; y++) line[y] = d[col + y * up];
+      for (let y = 0; y < H; y++) {
+        let v = line[y] * k[0];
+        for (let i = 1; i <= r; i++) v += k[i] * (line[y - i < 0 ? 0 : y - i] + line[y + i >= H ? H - 1 : y + i]);
+        d[col + y * up] = v;
+      }
+    }
+  }
+}
+
+/** Every pixel within `reach` mm of the segment a-b (canvas mm): how far along, how far off, on which side. */
+function along(ax: number, ay: number, bx: number, by: number, reach: number, W: number, H: number, kx: number, ky: number, hit: (at: number, u: number, d: number, nx: number, ny: number, px: number, py: number) => void): void {
+  const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1e-9;
+  const x0 = Math.max(0, Math.floor((Math.min(ax, bx) - reach) * kx)), x1 = Math.min(W - 1, Math.ceil((Math.max(ax, bx) + reach) * kx));
+  const y0 = Math.max(0, Math.floor((Math.min(ay, by) - reach) * ky)), y1 = Math.min(H - 1, Math.ceil((Math.max(ay, by) + reach) * ky));
+  for (let y = y0; y <= y1; y++)
+    for (let x = x0; x <= x1; x++) {
+      const px = (x + 0.5) / kx, py = (y + 0.5) / ky;
+      const u = Math.min(1, Math.max(0, ((px - ax) * dx + (py - ay) * dy) / l2));
+      const ox = px - ax - dx * u, oy = py - ay - dy * u;
+      const d = Math.sqrt(ox * ox + oy * oy);
+      if (d < reach) hit(y * W + x, u, d, d > 1e-6 ? ox / d : 0, d > 1e-6 ? oy / d : 0, px, py);
+    }
+}
+
+/** The fine line every fold leaves, on top of the bend between its two faces. */
+function ridges(s: CreaseSheet, lines: CreaseLine[], d: Float32Array, W: number, H: number, kx: number, ky: number): void {
+  const reach = LINE_MM * 3;
+  const near = new Float32Array(W * H).fill(reach);
+  const gx = new Float32Array(W * H), gy = new Float32Array(W * H);
+  for (const line of lines) {
+    const n = line.pts.length;
+    const h = LINE_SLOPE * line.s * (line.mountain ? 1 : -1);
+    for (let i = 0; i + 1 < n; i++) {
+      const [a, b] = [line.pts[i], line.pts[i + 1]];
+      along(a[0] + s.w / 2, s.h / 2 - a[1], b[0] + s.w / 2, s.h / 2 - b[1], reach, W, H, kx, ky, (at, u, r, nx, ny) => {
+        if (r >= near[at]) return;
+        near[at] = r;
+        // (runs out towards its ends)
+        const end = Math.min(1, (i + u) / 1.5, (n - 1 - i - u) / 1.5);
+        const q = r / LINE_MM;
+        const v = -h * end * q * Math.exp(0.5 - 0.5 * q * q);
+        gx[at] = nx * v;
+        gy[at] = ny * v;
+      });
+    }
+  }
+  for (let i = 0; i < gx.length; i++) {
+    d[i * 4] += gx[i];
+    d[i * 4 + 1] += gy[i];
+  }
+}
+
+/** Where the fold was sharp enough to crack the print, as a distance. Only on paper that is another colour inside. */
+function cracks(s: CreaseSheet, lines: CreaseLine[], d: Float32Array, W: number, H: number, kx: number, ky: number): void {
+  const sharp = new Float32Array(s.mat.length / 2);
+  s.peak.forEach((p, k) => {
+    // the outside of a fold is stretched and cracks; the inside hardly
+    const v = ramp(CRACK_FROM, CRACK_FULL, Math.abs(p)) * (p > 0 ? 1 : 0.3);
+    if (v > 0) for (let e = 2; e < 4; e++) sharp[s.bend[k * 4 + e]] = Math.max(v, sharp[s.bend[k * 4 + e]]);
+  });
+  const { core } = s;
+  const white = (x: number, y: number) => core.data[Math.min(core.h - 1, Math.max(0, Math.floor((y / s.h) * core.h))) * core.w + Math.min(core.w - 1, Math.max(0, Math.floor((x / s.w) * core.w)))] > 0;
+  for (const line of lines)
+    for (let i = 0; i + 1 < line.pts.length; i++) {
+      const s0 = sharp[line.ids[i]], s1 = sharp[line.ids[i + 1]];
+      if (s0 <= 0 && s1 <= 0) continue;
+      const [a, b] = [line.pts[i], line.pts[i + 1]];
+      along(a[0] + s.w / 2, s.h / 2 - a[1], b[0] + s.w / 2, s.h / 2 - b[1], 1.5, W, H, kx, ky, (at, u, r, _x, _y, px, py) => {
+        const v = r - ((s0 + (s1 - s0) * u) * CRACK_MM * 0.5 - 0.05);
+        if (v < d[at * 4 + 3] && white(px, py)) d[at * 4 + 3] = v;
+      });
+    }
+}

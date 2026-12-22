@@ -28,15 +28,21 @@ import { DialogHostContext, useDialogHost } from './kit/useDialogHost';
 import { useQuickEntry } from '../quick/entry';
 import { QuickNote } from '../quick/QuickLink';
 import { installCat } from '../cat/install';
+import { installAlive } from '../alive/install';
+import { installSibling } from '../sibling/install';
 import './app.css';
 
 // DEV crash tests (__gluesdayDiag.crash('render' | 'region')): the probe is loaded lazily from
 // diag/devCrash and only in a DEV build, so a production build has no probe code at all
+// the drawing window (and the reading of drawings) is loaded when it is first opened
+const DrawingDialog = lazy(() => import('./dialogs/DrawingDialog').then((m) => ({ default: m.DrawingDialog })));
+
 const DevProbe = import.meta.env.DEV ? lazy(() => import('../diag/devCrash')) : null;
 
 // the quick card (docs/MINIMAL_VERSION.md): the other way in, loaded when it is shown
 // the pop-up card (popup/): loaded when it is asked for
 const PopupDialog = lazy(() => import('./popup/PopupDialog'));
+const SnowflakeDialog = lazy(() => import('../snowflake/SnowflakeDialog'));
 const QuickApp = lazy(() => import('../quick/QuickApp').then((m) => ({ default: m.QuickApp })));
 
 /** Save/open shortcuts, autosave, drag-and-drop import, style-follow for lettering. */
@@ -45,13 +51,26 @@ function ProjectLifecycle() {
   useEffect(() => startPaintSubjects(), []);
   // the paper cat: only its door loads now (one sleeping timeout); the cat itself when it first visits
   useEffect(() => installCat(), []);
+  // the card that comes alive when left alone: the same, one timeout until then
+  useEffect(() => installAlive(), []);
+  // the little sibling: off unless switched on, and then only its door
+  useEffect(() => installSibling(), []);
   return null;
 }
+
+// View > Your card in fifty years: loaded when it is opened
+const YearsDialog = lazy(() => import('./dialogs/YearsDialog'));
 
 function DialogSwitch({ dialog }: { dialog: DialogId }) {
   switch (dialog) {
     case 'new-project':
       return <NewProjectDialog />;
+    case 'years':
+      return (
+        <Suspense fallback={null}>
+          <YearsDialog />
+        </Suspense>
+      );
     case 'export':
       return <ExportDialog />;
     case 'popup':
@@ -62,6 +81,12 @@ function DialogSwitch({ dialog }: { dialog: DialogId }) {
       );
     case 'about':
       return <AboutDialog />;
+    case 'snowflake':
+      return (
+        <Suspense fallback={null}>
+          <SnowflakeDialog />
+        </Suspense>
+      );
     case 'cutting-mat':
       return <CuttingMat />;
     case 'generate':
@@ -70,6 +95,12 @@ function DialogSwitch({ dialog }: { dialog: DialogId }) {
       return <OpenProjectDialog />;
     case 'references':
       return <ReferenceLibraryDialog />;
+    case 'drawing':
+      return (
+        <Suspense fallback={null}>
+          <DrawingDialog />
+        </Suspense>
+      );
     default:
       return null;
   }

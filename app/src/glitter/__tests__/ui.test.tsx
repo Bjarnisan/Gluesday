@@ -24,8 +24,8 @@ describe('icon', () => {
     expect(g).not.toBe(s);
   });
 
-  it('adding it did not move the cut of an older icon (it is the last one)', () => {
-    expect(ICON_NAMES[ICON_NAMES.length - 1]).toBe('glitter');
+  it('adding it did not move the cut of an older icon (new icons come last)', () => {
+    expect(ICON_NAMES.slice(ICON_NAMES.indexOf('yarn'))).toEqual(['yarn', 'glitter', 'flap', 'pullup', 'jack', 'wheel']);
   });
 });
 

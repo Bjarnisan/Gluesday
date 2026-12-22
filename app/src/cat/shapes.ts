@@ -2,6 +2,8 @@
  * The paper cat: the cut pieces of the cat as polygons, designed per skill level. Pure.
  * Units are canvas px of the sprite sheet (150 dpi: 100 px = 17 mm). Every polygon is relative to the joint it turns on.
  */
+import { walkerOf } from './gait';
+
 export type Pt = [number, number];
 
 export interface PartDef {
@@ -16,6 +18,9 @@ export const COL = {
   fur: '#e08a36',
   dark: '#a9561d',
   cream: '#f4e4c4',
+  /** The far pair of legs, a shade darker. */
+  farFur: '#b8671f',
+  farCream: '#d5bf93',
   pink: '#e4868c',
   ink: '#2b2320',
   white: '#fbf8f0',
@@ -159,7 +164,7 @@ export function catParts(s: number): PartDef[] {
   for (let i = -1; i <= 1; i++) add(`stripeH${i + 1}`, COL.dark, h(50 + i, [[-7 + Math.abs(i), 0], [0, -3], [7 - Math.abs(i), 0], [1, 26 - 7 * Math.abs(i)], [-1, 26 - 7 * Math.abs(i)]], 0.5), 'small');
 
   // walking body (origin = its middle)
-  const L = b.bodyLen / 2, bh = 48 - 7 * g + 5 * c;
+  const L = b.bodyLen / 2, bh = 42 - 7 * g + 5 * c;
   add('torso', COL.fur, h(5, [
     [-L, -bh * 0.2], [-L * 0.75, -bh * 0.95], [-L * 0.2, -bh * (0.85 - 0.15 * g)], [L * 0.45, -bh * 0.95], [L * 0.9, -bh * 0.6], [L, bh * 0.1],
     [L * 0.7, bh * 0.85], [L * 0.1, bh * (0.95 - 0.3 * g)], [-L * 0.5, bh * (0.9 - 0.25 * g)], [-L * 0.92, bh * 0.55],
@@ -167,11 +172,33 @@ export function catParts(s: number): PartDef[] {
   add('belly', COL.cream, h(6, [[-L * 0.5, 0], [0, -8], [L * 0.55, -2], [L * 0.35, 12], [-L * 0.25, 14]]));
   for (let i = 0; i < 3; i++) add(`stripeB${i}`, COL.dark, h(60 + i, [[-11, 0], [0, -4], [11, 0], [4, 34 - i * 4], [0, 38 - i * 4]], 0.7), 'small');
 
-  // legs (origin = hip / shoulder)
-  for (let i = 0; i < 4; i++) {
-    const len = b.legLen * (1 + [0.14, -0.16, -0.06, 0.1][i] * c);
-    add(`leg${i}`, COL.fur, h(70 + i, capsule(0, len, 36 - 8 * g, 26 - 6 * g), 0.7));
-    add(`paw${i}`, COL.cream, h(80 + i, oval(4, len, 19 - 3 * g, 11 - 2 * g, 8), 0.7), 'small');
+  // legs, in pieces that turn on one another (origin = the upper joint; the paw's: its middle). Each end is round and as wide
+  // as the piece it meets, so a bent joint shows no gap and no corner
+  const w = walkerOf(b);
+  /** A tapered piece from the joint straight down, round at both ends. */
+  const limb = (seed: number, len: number, top: number, end: number, k: number): Pt[] => {
+    const r = rand(seed);
+    const cap = (cy: number, rad: number, from: number): Pt[] =>
+      Array.from({ length: 5 }, (_, i): Pt => {
+        const a = from + (i / 4) * Math.PI;
+        return [Math.cos(a) * rad, cy + Math.sin(a) * rad];
+      });
+    const belly = (0.5 * (top + end)) / 2 + 1;
+    const pts: Pt[] = [...cap(len, (end / 2) * k, 0), [-belly * k, len * 0.5], ...cap(0, (top / 2) * k, Math.PI), [belly * k, len * 0.5]];
+    // (a wobbly hand, but the joints stay round)
+    return spline(pts.map(([x, y]): Pt => [x + r() * 3 * c, y + r() * 2 * c]), 5);
+  };
+  const [px, py] = w.paw;
+  const paw: Pt[] = spline([[-px, py * 0.2], [-px * 0.75, -py * 0.75], [0, -py], [px * 0.75, -py * 0.8], [px + 3, py * 0.15], [px * 0.7, py * 0.8], [0, py * 0.8], [-px * 0.75, py * 0.8]], 6);
+  const wide = { arm: 36 - 8 * g, elbow: 25 - 5 * g, wrist: 19 - 3 * g, thigh: 50 - 12 * g, knee: 27 - 5 * g, hock: 18 - 3 * g, toe: 19 - 3 * g };
+  for (const [side, fur, cream, k] of [['F', COL.farFur, COL.farCream, 1 - 0.1 * c], ['N', COL.fur, COL.cream, 1 + 0.08 * c]] as const) {
+    const n = side === 'F' ? 170 : 180;
+    add(`arm${side}`, fur, limb(n, w.bone.arm, wide.arm, wide.elbow, k), 'small');
+    add(`fore${side}`, fur, limb(n + 1, w.bone.fore, wide.elbow, wide.wrist, k), 'small');
+    add(`thigh${side}`, fur, limb(n + 2, w.bone.thigh, wide.thigh, wide.knee, k), 'small');
+    add(`shank${side}`, fur, limb(n + 3, w.bone.shank, wide.knee, wide.hock, k), 'small');
+    add(`meta${side}`, fur, limb(n + 4, w.bone.meta, wide.hock, wide.toe * 0.85, k), 'small');
+    add(`paw${side}`, cream, paw, 'fine');
   }
 
   // tail (origin = the joint it hangs on)
@@ -198,8 +225,8 @@ export function catParts(s: number): PartDef[] {
   for (let i = 0; i < 2; i++) {
     const fx = (i ? 30 : 4) * kx;
     const w = (i ? 1 : 0.94) * (1 - 0.1 * g);
-    add(`fore${i}`, COL.fur, h(130 + i, [[-8, -6], [-9, -44], [-14, -84], [-7, -100], [7, -98], [13, -80], [9, -42], [9, -6], [0, -2]].map(([x, y]): Pt => [fx + x * w * (1 + 0.15 * c), y * ky]), 0.5));
-    add(`foreP${i}`, COL.cream, h(140 + i, oval(fx + 2, -7, 15 - 2 * g + 2 * c, 9 - g, 9), 0.5), 'small');
+    add(`sitFore${i}`, COL.fur, h(130 + i, [[-8, -6], [-9, -44], [-14, -84], [-7, -100], [7, -98], [13, -80], [9, -42], [9, -6], [0, -2]].map(([x, y]): Pt => [fx + x * w * (1 + 0.15 * c), y * ky]), 0.5));
+    add(`sitPaw${i}`, COL.cream, h(140 + i, oval(fx + 2, -7, 15 - 2 * g + 2 * c, 9 - g, 9), 0.5), 'small');
   }
   // one long curl of tail round the feet (two pieces so that the tip can flick)
   const curl: Pt[] = [[-66, -30], [-65, -4], [-36, 13], [6, 16], [42, 10], [62, -2]];

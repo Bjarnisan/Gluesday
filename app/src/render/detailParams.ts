@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Detail pass parameters (docs/ZOOM_TEXTURES.md 3.3 and 3.6, amendments Z1 to Z4, Z6, Z12, Z13 Q12). Lane N4.
  * Pure TypeScript, no DOM, no WebGL: everything the `render-detail` post pass (shaders/detail.ts) needs per draw, and
  * the CPU side of its gates. Nothing here is registered in the renderer yet (wave Z2 does that); the integration lane
@@ -165,6 +165,7 @@ const CLASS_OF: Record<PaperTypeId, DetailClass> = {
   printer: 'uncoated',
   newspaper: 'uncoated',
   watercolor: 'uncoated',
+  handmade: 'uncoated',
   parchment: 'uncoated',
   tissue: 'uncoated',
   construction: 'felt',

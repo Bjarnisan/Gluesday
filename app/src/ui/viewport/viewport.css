@@ -166,3 +166,14 @@
   position: absolute; left: 12px; bottom: 12px; z-index: 5; padding: 3px 9px; font-size: 13px; pointer-events: none;
   background: var(--ui-panel, #f6f0e2); color: var(--ui-ink, #2b2620); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); opacity: 0.9;
 }
+
+/* a tug: the move was refused (tape, or a card where stuck pieces may not move); the outline jerks and settles */
+.vp-tug .vp-sel { animation: vp-tug 0.4s ease-out; }
+@keyframes vp-tug {
+  20% { translate: 6px 1px; }
+  45% { translate: -4px 0; }
+  70% { translate: 2px 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vp-tug .vp-sel { animation: none; }
+}

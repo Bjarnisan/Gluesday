@@ -109,7 +109,8 @@ left out); below about 1 is not visible, 5 is plain to see. `scripts/raytrace-re
   rank the modes; they are not the tracer's error.
 - **3D paper is as close to the reference as Ray traced is, by these numbers.** By eye it differs where light goes *through* paper:
   the tissue moon is clearly too dark in it, and right in Ray traced.
-- **Standard is about twice as far off in the shadows.**
+- **Standard was about twice as far off in the shadows** when this was measured. Its shadows have changed since (they now
+  follow the lifted paper, see below) and the comparison has not been run again.
 - The reference draws no tape, glue or print detail; tape and glue are left out of the numbers.
 
 ## What looks better, honestly
@@ -118,9 +119,12 @@ Same card, light from low on the left, pieces glued loosely. Compared with real 
 22 foam-raised card with mats and cut-outs, 16 stacked prints in hard sun).
 
 **Clearly better than Standard**
-- **Shadows belong to the paper.** Standard draws one shadow copy of a piece, shifted by one distance. It floats beside flat parts
-  and is too short at lifted corners. Traced shadows start as a thin dark line where the paper is glued and grow wider and softer
-  where it lifts, as in the photos. This is the biggest single gain.
+- **Shadows come from the real shape.** Standard works each shadow out from a piece's outline and height map
+  (ender/shaders/shadow.ts, ender/shadowMap.ts): it follows the ray to the lamp up to where it meets the lifted sheet,
+  starts at the edge that lies down, gets softer with height, and adds a separate darkening round the edge for the room light.
+  That is one lamp and one fill from outlines, with no light bouncing between the pieces. Traced shadows come from the shape
+  itself, under every lamp and the whole room. (Before 22 December Standard drew one shifted copy of a piece, and the gain was
+  much larger.)
 - Pieces shade each other and the light bounces between them, without tuning.
 - Tape and tissue let the real thing below show through, darker where they lie on dark paper.
 - The card can be tilted, with the same light.

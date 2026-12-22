@@ -352,7 +352,7 @@ async function firstCard(browser, size) {
     await picture('style');
 
     // 5. the other panels are within budget at Simple
-    await surface(page, tag, 'Render tab', '.rp-body', BUDGET.render, 'Render');
+    await surface(page, tag, 'Light tab', '.rp-body', BUDGET.render, 'Light');
     await surface(page, tag, 'Assets tab', '.rp-body', BUDGET.assets, 'Assets');
     await surface(page, tag, 'Refs tab', '.rp-body', BUDGET.refs, 'Refs');
 

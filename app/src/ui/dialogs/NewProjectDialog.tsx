@@ -14,7 +14,8 @@ import { takePendingPhoto } from './photoStart';
 import { getUiTheme } from '../theme/themes';
 import { confirmDiscardChanges } from '../../project/io';
 import { checkpoint } from '../../project/autosave';
-import { EDIT_MODES, EDIT_MODE_NAME, getNewCardMode, setNewCardMode, type EditMode } from '../../state/mode';
+import { EDIT_MODES, EDIT_MODE_NAME, getNewCardMode, moveSentence, setNewCardMode, type EditMode } from '../../state/mode';
+import { capital } from '../../util/capital';
 import { StyleThumb } from './StyleThumb';
 import { save, zoomFit } from '../menus/actions';
 import { LevelScope } from '../level/LevelScope';
@@ -127,7 +128,7 @@ export async function startNewCard(choice: NewCardChoice): Promise<boolean> {
     // the owner's pick of what the card (and a picture printed on it) is made of; plain, so no dyed tint stays
     project.background.paper = { ...project.background.paper, type: choice.paperId, tint: null };
   }
-  project.editMode = getNewCardMode(); // the "New cards start in" preference (DOC-090)
+  project.editMode = getNewCardMode(); // the new-cards preference (DOC-090)
   st.setProject(project);
   if (choice.themeId) st.setUi({ theme: choice.themeId });
   const styleName = STYLES.find((s) => s.id === choice.styleId)?.name ?? choice.styleId;
@@ -273,8 +274,8 @@ export function NewProjectDialog() {
       }
     >
       {/* Simple (budget 7): name, size, style, Cancel, Start and the X, the photo button, plus ONE chip for the rest (paper, the
-          editing mode, the app look). Paper and the photo stay in view whenever the card needs them (a photo is chosen). */}
-      <LevelScope id="dialog:new-card" title="New card" level="simple" chip="manual" contains="card paper, editing mode" recap={startIn === 'dry-fit' ? undefined : `New cards start in ${EDIT_MODE_NAME[startIn]}.`}>
+          what moving does, the app look). Paper and the photo stay in view whenever the card needs them (a photo is chosen). */}
+      <LevelScope id="dialog:new-card" title="New card" level="simple" chip="manual" contains="card paper, moving stuck pieces" recap={startIn === 'dry-fit' ? undefined : `New cards: ${moveSentence(startIn).toLowerCase()}.`}>
       <div className="pk-np">
         <div className="pk-np-side">
           <Setting level="simple">
@@ -342,7 +343,7 @@ export function NewProjectDialog() {
             />
           </Setting>
           <Setting level="more">
-            <Select label="New cards start in" value={startIn} options={EDIT_MODES.map((m) => ({ value: m, label: EDIT_MODE_NAME[m] }))} onChange={(v) => { setStartIn(v as EditMode); setNewCardMode(v as EditMode); }} />
+            <Select label="New cards: moving a stuck piece" value={startIn} options={EDIT_MODES.map((m) => ({ value: m, label: capital(EDIT_MODE_NAME[m]) }))} onChange={(v) => { setStartIn(v as EditMode); setNewCardMode(v as EditMode); }} />
           </Setting>
           <MoreSettings />
           <StickyNote seed="np-note">You can switch the style any time later from the <b>Style</b> menu — every piece re-cuts and re-glues itself in the new look.</StickyNote>

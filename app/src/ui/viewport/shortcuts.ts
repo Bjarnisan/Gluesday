@@ -9,6 +9,7 @@
 import { continueLastStep, useStore, type ToolId } from '../../state/store';
 import type { Layer } from '../../model/types';
 import { groupIndex, selectionUnits } from '../../model/groups';
+import { inView } from '../../model/candle';
 import { fromHand, keepInHand } from '../../desk/session';
 import { copyPicked, groupSelection, pasteClipboard, putInGroupAbove, takeOutOfGroup, ungroupSelection, type Clipboard } from '../../state/groupOps';
 import { cloneLayer, copyStatus, deleteSelection, duplicateSelection, exactDuplicateSelection, nudgeSelection, restackSelection } from '../panels/layerOps';
@@ -134,7 +135,7 @@ export function installShortcuts(h: ShortcutHooks): () => void {
       } else if (k === 'a') {
         e.preventDefault();
         const gi = groupIndex(s.project);
-        s.select(s.project.layers.filter((l) => gi.visible(l) && !gi.locked(l)).map((l) => l.id));
+        s.select(s.project.layers.filter((l) => gi.visible(l) && !gi.locked(l) && inView(l, s.ui.behindView)).map((l) => l.id));
       } else if (k === 'g') {
         // Group / Ungroup (they are the browser's find-next and find-previous: taken here, never while typing: the return above)
         e.preventDefault();
