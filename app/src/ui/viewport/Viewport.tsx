@@ -28,6 +28,7 @@ import { isDrawn, placeCraft, type CraftPick } from '../../craftbox/place';
 import { effectiveDefault } from '../../state/pieceDefaults';
 import { tapeLaid } from '../../glue/tapeSkill';
 import { DeleteFx } from '../../fx/overlay/DeleteFx';
+import { SiblingLayer } from '../../sibling/SiblingLayer';
 import { groupIndex, unitFor } from '../../model/groups';
 import { clampScale, groupPickedMessage, marqueePick, moveTo, rotateTo, scaleBoundsFor, scaleTo, sideHandlesAllowed, singlePickedGroup, snapshotOf, transformPlan, type ScaleBounds, type Snapshot } from './groupCanvas';
 import { mmToPx, pxToMm } from '../../model/units';
@@ -1147,6 +1148,7 @@ export function Viewport() {
       <canvas ref={canvas} className="viewport-canvas" />
       <DeskLayer />
       <DeleteFx />
+      <SiblingLayer />
       <Overlay
         project={project}
         selection={selection}
