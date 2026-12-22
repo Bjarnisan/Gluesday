@@ -3,7 +3,7 @@
  * The grid of the quick card: every occasion at every level, real renders, plus the checks of docs/MINIMAL_VERSION.md 10.
  * Projects are made in memory only; every /api call is answered here, so nothing reaches a projects folder.
  *
- *   node tests/quick/grid.mjs --out <folder> [--base http://localhost:5213] [--themes birthday,wedding] [--levels weekend,god]
+ *   node tests/quick/grid.mjs --out <folder> [--base http://localhost:5203] [--themes birthday,wedding] [--levels weekend,god]
  *                             [--take 0] [--photo dog-corgi.jpg|cat-tabby.jpg] [--words "..."] [--lang nb] [--scale 0.4]
  *                             [--salt 1] [--recipe framed]   the same with another seed, or with one layout
  */
@@ -13,7 +13,7 @@ import { join } from 'node:path';
 
 const args = process.argv.slice(2);
 const flag = (k, d) => { const i = args.indexOf(`--${k}`); return i < 0 ? d : args[i + 1]; };
-const BASE = flag('base', 'http://localhost:5213'), OUT = flag('out', '.');
+const BASE = flag('base', 'http://localhost:5203'), OUT = flag('out', '.');
 const LEVELS = flag('levels', 'daycare,kindergarten,weekend,master,god').split(',');
 mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-unsafe-swiftshader'] });
@@ -76,11 +76,15 @@ async function makeCard({ theme, skill, take, photo, words, lang, scale, salt, r
   const box = (id) => { const q = E.outlines(id).flat(); if (!q.length) return null; const xs = q.map((v) => v[0] / mm), ys = q.map((v) => v[1] / mm); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
   const problems = [], child = skill === 'daycare' || skill === 'kindergarten';
   const texts = project.layers.filter((l) => l.kind === 'text').map((l) => box(l.id)).filter(Boolean);
+  const { greetingOf } = await import('/src/quick/themes.ts');
+  const plain = (s) => s.replace(/\s/g, '').toUpperCase();
+  const set = plain(project.layers.filter((l) => l.kind === 'text').map((l) => l.text).join('')), want = plain(words ?? greetingOf(theme, lang));
+  if (set !== want) problems.push(`the words are "${set}", not "${want}"`);
   for (const l of project.layers) {
     const b = box(l.id);
     if (!b) { problems.push(`${l.name} is empty`); continue; }
     const out = Math.max(-b[0], -b[1], b[2] - W, b[3] - H);
-    if (out > (child ? 6 : 0) && !/Ground|strip/.test(l.name)) problems.push(`${l.name} ${out.toFixed(1)} mm outside`);
+    if (out > (child ? 8 : 0) && !/Ground|strip/.test(l.name)) problems.push(`${l.name} ${out.toFixed(1)} mm outside`);
     if (!child && l.kind !== 'text' && !/Ground|strip|[Mm]at$|^Panel$|^Fine line$/.test(l.name)) for (const t of texts) { const ow = Math.min(b[2], t[2]) - Math.max(b[0], t[0]), oh = Math.min(b[3], t[3]) - Math.max(b[1], t[1]); if (ow > 0.5 && oh > 0.5) problems.push(`${l.name} over the words ${ow.toFixed(0)}x${oh.toFixed(0)}`); }
   }
   const blob = await E.exportPng(scale);

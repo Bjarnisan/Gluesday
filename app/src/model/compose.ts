@@ -359,17 +359,19 @@ export function fineWork(recipe: Recipe, card: Card, words: readonly Run[], foca
     const ox = middle ? (mirrored ? -1 : 1) : hero.x < card.w / 2 ? 1 : -1;
     const oy = block && block.y < hero.y ? 1 : -1;
     const swag = (sx: number, sy: number, n: number, biggest: number): void => {
-      const rx = hero.w / 2 + (square ? 0 : biggest * 0.2), ry = hero.h / 2 + (square ? 0 : biggest * 0.2);
+      const rx = hero.w / 2 + (square ? 0 : biggest * 0.3), ry = hero.h / 2 + (square ? 0 : biggest * 0.3);
       for (const dir of [1, -1]) {
         let a = Math.atan2(sy * 0.75 * ry, sx * rx), far = 0;
         for (let k = 0; k <= n; k++) {
-          const size = biggest * (1 - (k / (n + 1)) * 0.68);
+          // every second piece is a small one between two larger, so that it reads as a spray and not as a row of buttons
+          const size = biggest * (1 - (k / (n + 1)) * 0.62) * (k % 2 ? 0.6 : 1);
           if (k || dir > 0) {
             if (square) {
               // along the two edges that meet in the corner
               const x = hero.x + sx * (rx - (dir > 0 ? far : 0)), y = hero.y + sy * (ry - (dir > 0 ? 0 : far));
-              add(x, y, size, Math.atan2(sy, sx) + dir * k * 0.35, k);
-            } else add(hero.x + Math.cos(a) * rx * (k % 2 ? 1.05 : 1), hero.y + Math.sin(a) * ry * (k % 2 ? 1.05 : 1), size, a + (dir * Math.PI) / 2, k);
+              const off = (k % 4 === 1 ? 0.3 : k % 4 === 3 ? -0.2 : 0) * biggest;
+              add(x + (dir > 0 ? 0 : sx * off), y + (dir > 0 ? sy * off : 0), size, Math.atan2(sy, sx) + dir * k * 0.35, k);
+            } else add(hero.x + Math.cos(a) * rx * (k % 4 === 1 ? 1.1 : 1), hero.y + Math.sin(a) * ry * (k % 4 === 1 ? 1.1 : 1), size, a + (dir * Math.PI) / 2, k);
           }
           const step = size * 0.82;
           far += step;
@@ -377,7 +379,7 @@ export function fineWork(recipe: Recipe, card: Card, words: readonly Run[], foca
         }
       }
     };
-    swag(ox, oy, 7, 16 * S);
+    swag(ox, oy, square ? 6 : 8, 17 * S);
     swag(-ox, -oy, 2, 9 * S);
   }
   return out.sort((a, b) => a.size - b.size);

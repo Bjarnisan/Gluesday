@@ -28,14 +28,14 @@ export const DETAILS: Record<string, Detail[]> = {
   rosette: [d('circle', 50, 50, 56, 56, 'cream', 0), d('star', 50, 50, 40, 40, 'amber', 0, { shiny: true })],
   flower: [d('circle', 50, 50, 27, 27, 'amber', 0), d('circle', 50, 50, 12, 12, 'rust', 2)],
   balloon: [d('star', 52, 43, 38, 38, 'light', 1), d('circle', 27, 24, 6, 12, 'white', 2, { rot: 0.5 })],
-  cake: [d('rect', 50, 63, 82, 7, 'light', 1), d('circle', 26, 80, 9, 9, 'amber', 0), d('circle', 50, 80, 9, 9, 'sky', 0), d('circle', 74, 80, 9, 9, 'amber', 0), d('circle', 50, 18, 7, 11, 'yellow', 1)],
+  cake: [d('rect', 50, 63, 82, 7, 'light', 1), d('circle', 26, 80, 9, 9, 'amber', 0), d('circle', 50, 80, 9, 9, 'sky', 0), d('circle', 74, 80, 9, 9, 'amber', 0), d('rect', 50, 38, 17, 15, 'cream', 0), d('circle', 50, 17, 13, 21, 'amber', 0)],
   present: [d('rect', 50, 66, 11, 56, 'light', 0), d('rect', 50, 44.5, 89, 5, 'light', 2)],
-  heart: [d('self', 50, 50, 64, 64, 'light', 1), d('self', 50, 50, 34, 34, 'dark', 2)],
+  heart: [d('self', 50, 50, 64, 64, 'blush', 1), d('self', 50, 50, 34, 34, 'darkred', 2)],
   egg: [d('circle', 38, 38, 12, 12, 'light', 0), d('circle', 60, 52, 12, 12, 'light', 0), d('circle', 40, 70, 12, 12, 'light', 0)],
   house: [d('rect', 27, 58, 13, 15, 'yellow', 0), d('rect', 73, 58, 13, 15, 'yellow', 0)],
   bird: [d('circle', 66, 34, 6, 6, 'black', 0), d('circle', 44, 59, 32, 19, 'light', 1, { rot: 0.3 })],
   rabbit: [d('circle', 40, 65, 6, 6, 'black', 0), d('circle', 60, 65, 6, 6, 'black', 0), d('heart', 50, 75, 8, 7, 'pink', 0), d('circle', 35, 27, 6, 27, 'blush', 1, { rot: -0.12 }), d('circle', 65, 27, 6, 27, 'blush', 1, { rot: 0.12 })],
-  leaf: [d('rect', 52, 50, 3, 58, 'light', 2, { rot: 0.45 })],
+  leaf: [d('rect', 52, 45, 3, 52, 'light', 2, { rot: 0.36 })],
 };
 
 /** Usual colour of a thing, best first. Things not listed take the occasion's colours in turn. */
@@ -55,10 +55,19 @@ const cache = new Map<string, Vec2[]>();
 
 /** The outline of a motif as one ring in unit space (100 box units = 1, centred on the box). Null = a shape the app draws itself. */
 export function motifRing(id: string): Vec2[] | null {
-  const name = id === 'rosette' ? 'sun' : id;
-  if (name.startsWith('app:') || !(name in MOTIFS)) return null;
+  const name = id;
   const hit = cache.get(name);
   if (hit) return hit;
+  if (name === 'rosette') {
+    // a pleated rosette: sixteen soft scallops
+    const round = Array.from({ length: 192 }, (_, i): Vec2 => {
+      const a = (i / 192) * 2 * Math.PI, r = 0.44 + 0.055 * Math.abs(Math.sin(a * 8));
+      return [Math.cos(a) * r, Math.sin(a) * r];
+    });
+    cache.set(name, round);
+    return round;
+  }
+  if (name.startsWith('app:') || !(name in MOTIFS)) return null;
   const tok = MOTIFS[name].d.match(/[MLCQZ]|-?[\d.]+/g) ?? [];
   const ring: Vec2[] = [];
   let cmd = '';

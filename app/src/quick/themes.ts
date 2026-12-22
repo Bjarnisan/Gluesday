@@ -54,25 +54,25 @@ const occasion = (id: string): Occasion => {
 /** The ten tiles, in their fixed order (the one that fits the date is moved first by tilesFor). */
 export const QUICK_THEMES: readonly QuickTheme[] = [
   { occasion: occasion('christmas'), heroes: ['app:tree', 'app:ornament', 'present'], small: ['app:star', 'app:snowflake', 'app:snowflake', 'heart', 'app:star'], ground: 'white', set: 2,
-    first: first('triangle-scatter', 'row-of-three', 'words-over-hero', 'corner-cluster', 'framed') },
+    first: first('hero-over-words', 'row-of-three', 'words-over-hero', 'corner-cluster', 'thirds') },
   { occasion: occasion('birthday'), heroes: ['cake', 'balloon', 'present'], small: ['balloon', 'balloon', 'app:star', 'balloon', 'app:star'], ground: 'leaf',
     first: first('hero-over-words', 'words-over-hero', 'words-over-hero', 'thirds', 'framed') },
   { occasion: occasion('thank-you'), heroes: ['flower', 'heart', 'bird'], small: ['leaf', 'flower', 'leaf', 'flower', 'heart'], ground: 'leaf', set: 1,
     first: first('row-of-three', 'triangle-scatter', 'hero-over-words', 'side-strip', 'wreath') },
   { occasion: occasion('invitation'), heroes: ['balloon', 'cake'], small: ['app:star', 'app:circle', 'app:circle', 'app:star', 'app:circle'], ground: 'salmon',
-    first: first('triangle-scatter', 'words-over-hero', 'row-of-three', 'bands', 'wreath') },
+    first: first('words-over-hero', 'triangle-scatter', 'row-of-three', 'corner-cluster', 'wreath') },
   { occasion: occasion('new-baby'), heroes: ['rabbit', 'crescent', 'bird'], small: ['app:star', 'cloud', 'heart', 'app:star', 'cloud'], ground: 'mint',
     first: first('hero-over-words', 'words-over-hero', 'hero-over-words', 'framed', 'corner-cluster') },
   { occasion: occasion('wedding'), heroes: ['heart', 'bird', 'app:bell'], small: ['leaf', 'flower', 'leaf', 'heart', 'leaf'], ground: 'leaf',
     first: first('hero-over-words', 'row-of-three', 'framed', 'thirds', 'wreath') },
-  { occasion: occasion('get-well'), heroes: ['sun', 'flower'], small: ['cloud', 'flower', 'flower', 'leaf', 'cloud'], ground: 'mint',
-    first: first('triangle-scatter', 'words-over-hero', 'triangle-scatter', 'thirds', 'framed') },
+  { occasion: occasion('get-well'), heroes: ['sun', 'flower'], small: ['cloud', 'flower', 'flower', 'leaf', 'cloud'], ground: 'mint', set: 1,
+    first: first('triangle-scatter', 'words-over-hero', 'triangle-scatter', 'framed', 'thirds') },
   { occasion: occasion('congratulations'), heroes: ['rosette', 'app:star', 'balloon'], small: ['app:star', 'app:circle', 'app:star', 'app:circle', 'app:star'], ground: 'mint',
     first: first('hero-over-words', 'row-of-three', 'hero-over-words', 'corner-cluster', 'framed') },
   { occasion: occasion('thinking-of-you'), heroes: ['flower', 'bird'], small: ['leaf', 'leaf', 'flower', 'leaf'], ground: 'leaf',
     first: first('hero-over-words', 'triangle-scatter', 'framed', 'thirds', 'side-strip') },
   { occasion: occasion('just-because'), heroes: ['heart', 'sun', 'bird'], small: ['leaf', 'flower', 'sun', 'leaf', 'app:circle'], ground: 'mint',
-    first: first('row-of-three', 'triangle-scatter', 'side-strip', 'corner-cluster', 'framed') },
+    first: first('row-of-three', 'triangle-scatter', 'side-strip', 'triangle-scatter', 'corner-cluster') },
 ];
 
 export type GreetingLang = 'en' | 'nb';
