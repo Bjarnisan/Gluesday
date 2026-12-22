@@ -274,12 +274,13 @@ const L_KNIFE: ClassL = { p: 0.2, med: (L) => 0.04 + 0.03 * L, cap: (L) => 0.15 
  * Per tool (section 5.2): base values at a reference blade (`fibreK` 1), printer paper, setting 1.
  * Deviation from the table (F1 test of 3.2, the cell must hold a leaning hair): deckle class S uses C 0.26 and p 0.78 (the design
  * said C 0.2 and p 0.6 with lengths to 0.3 mm, which a 0.2 mm cell cannot hold at maxAng 0.6); the density 0.78 x 3 / 0.26 = 9 per
- * mm is the design's 0.6 x 3 / 0.2. 22 Dec: torn and deckle S are 0.86 x 3 / 0.256 = 10 per mm (p leaves room for the slider above 1), longer and stronger, and the long class is
+ * mm is the design's 0.6 x 3 / 0.2. 22 Dec: deckle S is 0.86 x 3 / 0.256 = 10 per mm (p leaves room for the slider above 1), longer and stronger, and the long class is
  * about a third as dense: fitted to a real tear (0.13 to 0.27 hairs of 0.5 mm or more per mm of edge). Burned flakes use p 0.22 (the design said 0.3, 2.4 per mm; its own gate G1 wants 0.5 to 2).
  */
 export const TOOL_ROWS: Readonly<Record<EdgeFibreTool, ToolRow>> = {
   torn: {
-    S: { p: 0.86, n: 3, C: 0.256, lenMed: 0.14, lenMin: 0.05, lenMax: 0.25 }, L: L_TORN,
+    // (12.6 per mm: many short fibres on both edges of the core band; the few long ones are class L)
+    S: { p: 0.86, n: 3, C: 0.205, lenMed: 0.145, lenMin: 0.05, lenMax: 0.2 }, L: L_TORN,
     W: 0.02, maxAng: 0.8, opacity: 1, zoneRate: 0.35, zoneMult: 3, rimMm: 0, bandFrac: 0, bandMm: 0, colour: 'core', dullK: 'tear',
   },
   deckle: {

@@ -205,7 +205,7 @@ describe('F1 tables: every paper and tool has a row, reach and cell rules hold',
       return { s: r.S ? (r.S.p * r.S.n) / r.S.C : 0 };
     };
     // 22 Dec, fitted to a real tear: longer and stronger fuzz than before (12.75 and 9 per mm of 0.1 mm fuzz), 0.86 x 3 / 0.256
-    expect(dens('torn').s).toBeCloseTo(10.08, 2);
+    expect(dens('torn').s).toBeCloseTo(12.59, 2); // denser and shorter than deckle: both edges of the core band carry it
     expect(dens('deckle').s).toBeCloseTo(10.08, 2);
     expect(dens('scissors').s).toBeCloseTo(7.5, 5); // F1 calibration: 0.6 x 2 / 0.16 (cell 0.16, median 0.08: the design's 0.03 to 0.14 mm fuzz was below the resolved floor)
     expect(dens('pinking').s).toBeCloseTo((0.7 / 0.6) * dens('scissors').s, 5);
