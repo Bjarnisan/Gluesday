@@ -228,7 +228,7 @@ export const FILM_VIG = 0.8;
 /** [A5] Date-stamp LED: linear emission of the core (#FF7A1A) and its glow. */
 export const STAMP_INTENSITY = 1.4;
 /** [A6] Phone sensor noise: luma sd at mid-grey (encoded) = base + perLowLight * lowLight; chroma ratios; blotch size. */
-export const PHONE_NOISE = { base: 0.4 / 255, perLowLight: 6.5 / 255, chroma: [0.5, 0.6] as const, texelsPer1920: 0.7 } as const;
+export const PHONE_NOISE = { base: 0.4 / 255, perLowLight: 2.2 / 255, chroma: [0.5, 0.6] as const, texelsPer1920: 0.7, texelsDim: 0.2 } as const;
 
 /** RND-120: read noise over shot noise, b / a in the raw model var = a y + b (linear signal y). */
 export const CAMERA_READ_RATIO = 0.02;
@@ -526,7 +526,7 @@ function phoneUniforms(c: CaptureSettings, u: CaptureUniforms, imgW: number, pxP
   u.vigG = 1;
   // sensor noise left after the phone's own noise reduction: soft grains, with less colour than brightness (real phones: REALISM_GAPS.md G6)
   const sd = PHONE_NOISE.base + PHONE_NOISE.perLowLight * p.lowLight;
-  const g = grainScaleFor(PHONE_NOISE.texelsPer1920 * 1920, imgW);
+  const g = grainScaleFor((PHONE_NOISE.texelsPer1920 + (PHONE_NOISE.texelsDim - PHONE_NOISE.texelsPer1920) * p.lowLight) * 1920, imgW);
   u.fg = [sd * GRAIN_CAL, g.tpp, g.lod, 0];
   u.fgC = [PHONE_NOISE.chroma[0], PHONE_NOISE.chroma[1], 0.5, 0];
   return sd;

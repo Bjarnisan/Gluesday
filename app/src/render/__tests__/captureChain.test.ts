@@ -67,7 +67,9 @@ describe('phone noise', () => {
   it('has less colour than brightness and small grains: no coloured clouds (REALISM_GAPS.md G6)', () => {
     expect(Math.max(...PHONE_NOISE.chroma)).toBeLessThanOrEqual(0.6);
     expect(PHONE_NOISE.texelsPer1920).toBeGreaterThanOrEqual(0.7);
-    expect(PHONE_NOISE.perLowLight).toBeCloseTo(6.5 / 255, 9);
+    // a dim room: weak, and in blotches (what the phone's noise reduction leaves), not grain
+    expect(PHONE_NOISE.perLowLight).toBeCloseTo(2.2 / 255, 9);
+    expect(PHONE_NOISE.texelsDim).toBeCloseTo(0.2, 9);
   });
 });
 
