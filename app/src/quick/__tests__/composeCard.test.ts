@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LevelId } from '../../model/compositionRecipes';
-import { extent } from '../../model/compose';
+import { extent, overlapArea } from '../../model/compose';
 import { STOCK } from '../../model/occasions';
 import { loadFace, setFontBytesLoader } from '../../fonts/fontFiles';
 import { ttBox } from '../../fonts/printFonts';
@@ -194,7 +194,7 @@ describe('composeCard', () => {
   it('gives a small photo a smaller place, never a larger one', () => {
     const wide = (w: number, h: number, whole: boolean): number => {
       const asset = { ...photo, width: w, height: h }, mask = { ...asset, id: 'm1', kind: 'mask' } as AssetMeta;
-      const p = composeCard({ theme: 'birthday', skill: 'weekend', photo: { asset, ...(whole ? {} : { cutout: { mask, box: { x: 0, y: 0, w, h } } }) } });
+      const p = composeCard({ theme: 'birthday', skill: 'weekend', photos: [{ asset, ...(whole ? {} : { cutout: { mask, box: { x: 0, y: 0, w, h } } }) }] });
       const l = p.layers.find((x): x is ImageLayer => x.kind === 'image')!;
       return l.crop.w * l.sourceScale;
     };
@@ -218,21 +218,49 @@ describe('composeCard', () => {
   });
 
   it('puts a photo in place of the big shape, whole on a mat or cut out', () => {
-    const print = composeCard({ theme: 'birthday', skill: 'weekend', photo: { asset: photo } });
+    const print = composeCard({ theme: 'birthday', skill: 'weekend', photos: [{ asset: photo }] });
     expect(print.layers.filter((l) => l.kind === 'image')).toHaveLength(1);
     expect(print.layers.some((l) => l.name === 'Mat')).toBe(true);
     expect(print.assets.a1).toBe(photo);
     const mask = { ...photo, id: 'm1', kind: 'mask' } as AssetMeta;
-    const cut = composeCard({ theme: 'birthday', skill: 'weekend', photo: { asset: photo, cutout: { mask, box: { x: 100, y: 200, w: 600, h: 1300 } } } });
+    const cut = composeCard({ theme: 'birthday', skill: 'weekend', photos: [{ asset: photo, cutout: { mask, box: { x: 100, y: 200, w: 600, h: 1300 } } }] });
     const l = cut.layers.find((x): x is ImageLayer => x.kind === 'image')!;
     expect(l.maskAssetId).toBe('m1');
     expect(cut.layers.some((x) => x.name === 'Mat')).toBe(false);
     expect(cut.assets.m1).toBe(mask);
     // the skilled cut inside the edge: no rim of the background
     for (const skill of ['master', 'god'] as const) {
-      const q = composeCard({ theme: 'birthday', skill, photo: { asset: photo, cutout: { mask, box: { x: 100, y: 200, w: 600, h: 1300 } } } });
+      const q = composeCard({ theme: 'birthday', skill, photos: [{ asset: photo, cutout: { mask, box: { x: 100, y: 200, w: 600, h: 1300 } } }] });
       expect(q.layers.find((x) => x.kind === 'image')!.look?.cut?.marginMm).toBeLessThan(0);
     }
+  });
+
+  it('lays two or three photos on one card at every level: all whole, apart, and off the words', () => {
+    const mm = 300 / 25.4;
+    const some = (n: number, kinds: string): { asset: AssetMeta; cutout?: { mask: AssetMeta; box: { x: number; y: number; w: number; h: number } } }[] => [[1200, 1600], [1600, 1200], [900, 1600], [800, 800]].slice(0, n).map(([width, height], i) => {
+      const asset = { ...photo, id: `p${i}`, width, height } as AssetMeta;
+      return kinds === 'cut' || (kinds === 'mixed' && i % 2) ? { asset, cutout: { mask: { ...asset, id: `m${i}`, kind: 'mask' } as AssetMeta, box: { x: 0, y: 0, w: width * 0.6, h: height * 0.9 } } } : { asset };
+    });
+    const long = 'Dear Grandma, thank you so much for the lovely mittens you knitted for me. They are warm and exactly the right size, and I wear them every single day.';
+    for (const theme of ['birthday', 'may-17', 'wedding']) for (const skill of LEVELS) for (const n of [2, 3]) for (const kinds of ['whole', 'cut', 'mixed']) for (const [take, words] of [[0, undefined], [1, undefined], [0, long], [0, '']] as const) {
+      const p = composeCard({ theme, skill, take, words, photos: some(n, kinds) }), where = `${theme} ${skill} ${n} ${kinds} ${take} ${p.quick.recipe} ${words?.slice(0, 4)}`;
+      expect(p.quick.parts.filter((x) => x.role.startsWith('photo')).map((x) => x.role), where).toEqual(['photo', 'photo1', 'photo2'].slice(0, n));
+      expect(p.quick.photos, where).toHaveLength(n);
+      const own = p.layers.filter((l): l is ImageLayer => l.kind === 'image' && l.name === 'Photo');
+      expect(own.map((l) => l.sourceAssetId), where).toEqual(['p0', 'p1', 'p2'].slice(0, n));
+      // with the mats under them
+      const rooms = own.map((l) => {
+        const mat = p.layers.find((m) => m.name === 'Mat' && m.kind === 'shape' && p.quick.parts.some((x) => x.ids.includes(m.id) && x.ids.includes(l.id)));
+        return mat?.kind === 'shape' ? extent({ x: mat.transform.x / mm, y: mat.transform.y / mm, w: mat.width / mm, h: mat.height / mm, rot: mat.transform.rotation }) : extent({ x: l.transform.x / mm, y: l.transform.y / mm, w: (l.crop.w * l.sourceScale) / mm, h: (l.crop.h * l.sourceScale) / mm, rot: l.transform.rotation });
+      });
+      rooms.forEach((r, i) => {
+        expect(Math.max(r.w, r.h), where).toBeGreaterThan(skill === 'daycare' ? 20 : 24); // a child's cut-out has a wide rim besides
+        expect(Math.min(r.x - r.w / 2, r.y - r.h / 2, p.canvas.widthPx / mm - r.x - r.w / 2, p.canvas.heightPx / mm - r.y - r.h / 2), where).toBeGreaterThan(skill === 'daycare' ? -3 : 1);
+        for (const q of rooms.slice(i + 1)) expect(overlapArea(r, q) / Math.min(r.w * r.h, q.w * q.h), where).toBeLessThan(skill === 'daycare' ? 0.3 : skill === 'kindergarten' ? 0.12 : 0.01);
+        if (skill !== 'daycare') for (const t of texts(p)) { const m = measureLettering(p, t); expect(overlapArea(r, extent({ x: t.transform.x / mm, y: t.transform.y / mm, w: m.w / mm, h: m.h / mm, rot: t.transform.rotation })), where).toBeLessThan(3); }
+      });
+    }
+    expect(composeCard({ theme: 'birthday', skill: 'weekend', photos: some(4, 'whole') }).quick.photos).toHaveLength(3);
   });
 
   it('never repeats a layout in a row', () => {
