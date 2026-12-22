@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Fire on a card as a grid simulation: one temperature field for the glued stack, fuel and char per level
  * (level 0 = the card, then what is stacked on it). Pure (no DOM), so it can be tested in node.
  *
@@ -9,7 +9,11 @@
 import { fbm } from './noise';
 
 export const LEVELS = 4;
-export const MAT = { none: 0, card: 1, paper: 2, construction: 3, tissue: 4, foil: 5, tape: 6 } as const;
+export const MAT = { none: 0, card: 1, paper: 2, construction: 3, tissue: 4, foil: 5, tape: 6, plastic: 7 } as const;
+/** The whole card must never burn up: the fire goes out by itself while this much of it is still there. */
+export const MOST = 0.42;
+/** Never burns; heat only darkens and softens it (kitchen foil, buttons, eyes). */
+export const incombustible = (mat: number): boolean => mat === MAT.foil || mat === MAT.plastic;
 
 interface Fuel {
   /** browns above this */ tp: number;
@@ -20,12 +24,13 @@ interface Fuel {
 }
 const FUEL: (Fuel | null)[] = [
   null,
-  { tp: 0.3, rp: 2.0, ti: 0.86, rb: 0.95, q: 0.65 }, // thick card: slow
+  { tp: 0.3, rp: 2.4, ti: 0.8, rb: 0.95, q: 0.65 }, // thick card: slow, but a second held still goes through
   { tp: 0.22, rp: 5, ti: 0.48, rb: 2.6, q: 0.55 }, // paper
   { tp: 0.23, rp: 4.2, ti: 0.5, rb: 2.0, q: 0.7 }, // construction paper
   { tp: 0.13, rp: 22, ti: 0.24, rb: 14, q: 0.16 }, // tissue: at once
   null, // foil does not burn
   { tp: 0.45, rp: 1.2, ti: 0.85, rb: 0.8, q: 0.3 }, // tape mostly shrinks
+  null, // plastic: melts and blackens (buttons, eyes)
 ];
 
 export interface Flame {
@@ -33,6 +38,14 @@ export interface Flame {
   y: number;
   power: number; // temperature per second at the centre
   radius: number; // mm
+}
+
+export interface SimState {
+  Tmax: Float32Array;
+  melt: Float32Array;
+  c: Float32Array[];
+  f: Float32Array[];
+  goneCells: number;
 }
 
 export class Sim {
@@ -195,6 +208,49 @@ export class Sim {
     this.y1 = nx1 < 0 ? -1 : Math.min(h - 1, ny1 + 2);
   }
 
+  /** How much of the card itself is burnt right through, 0..1. */
+  cardGone(): number {
+    let n = 0;
+    for (let i = 0; i < this.w * this.h; i++) if (this.f[0][i] <= 0) n++;
+    return n / (this.w * this.h);
+  }
+
+  /** One moment of a match held to the card. Past MOST the fire goes out, whatever the hand does: true = spent. */
+  stepHeld(dt: number, flames: Flame[], wind: number): boolean {
+    let spent = this.cardGone() >= MOST;
+    const steps = Math.max(1, Math.ceil(dt / 0.01));
+    for (let i = 0; i < steps; i++) {
+      this.step(dt / steps, spent ? [] : flames, spent ? 3.2 : wind);
+      spent ||= this.cardGone() >= MOST;
+    }
+    return spent;
+  }
+
+  /** What the fire has done so far, to put back after an undo. */
+  snapshot(): SimState {
+    return { Tmax: this.Tmax.slice(), melt: this.melt.slice(), c: this.c.map((a) => a.slice()), f: this.f.map((a) => a.slice()), goneCells: this.goneCells };
+  }
+
+  /** The fire as it was, stone cold. */
+  restore(s: SimState): void {
+    this.Tmax.set(s.Tmax);
+    this.melt.set(s.melt);
+    s.c.forEach((a, l) => this.c[l].set(a));
+    s.f.forEach((a, l) => this.f[l].set(a));
+    this.goneCells = s.goneCells;
+    this.cool();
+  }
+
+  /** Cold again: a new match starts from the marks alone. */
+  cool(): void {
+    this.T.fill(0);
+    this.allow.fill(0);
+    for (const e of this.ember) e.fill(0);
+    this.burning = false;
+    this.x0 = this.y0 = 1e9;
+    this.x1 = this.y1 = -1;
+  }
+
   gone(l: number, i: number): boolean {
     return this.mat[l][i] !== 0 && this.f[l][i] <= 0;
   }
@@ -203,6 +259,7 @@ export class Sim {
   scorch(l: number, i: number): number {
     const t = this.Tmax[i];
     if (this.mat[l][i] === MAT.foil) return Math.min(1, Math.max(0, (t - 0.12) * 1.3));
+    if (this.mat[l][i] === MAT.plastic) return Math.min(1, Math.max(0, (t - 0.18) * 1.8));
     return Math.min(1, Math.max(0, this.c[l][i] * 0.85, (t - 0.16) * 0.9));
   }
 

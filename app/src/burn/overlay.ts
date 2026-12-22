@@ -15,6 +15,34 @@ export interface MatchState {
   lit: number;
 }
 
+const dots = new Map<string, HTMLCanvasElement>();
+/** A soft round spot: smooth alpha from the middle out (a canvas gradient this faint comes out as a grid of dots). */
+function softDot(rgb: string): HTMLCanvasElement {
+  let c = dots.get(rgb);
+  if (c) return c;
+  c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  const img = g.createImageData(128, 128);
+  const [r, gr, b] = rgb.split(',').map(Number);
+  for (let y = 0; y < 128; y++)
+    for (let x = 0; x < 128; x++) {
+      const t = Math.max(0, 1 - Math.hypot(x - 63.5, y - 63.5) / 63.5);
+      img.data.set([r, gr, b, Math.round(255 * t * t * (3 - 2 * t))], 4 * (y * 128 + x));
+    }
+  g.putImageData(img, 0, 0);
+  dots.set(rgb, c);
+  return c;
+}
+
+function spot(g: CanvasRenderingContext2D, rgb: string, x: number, y: number, rx: number, ry: number, a: number): void {
+  if (a <= 0.003) return;
+  const was = g.globalAlpha;
+  g.globalAlpha = Math.min(1, a);
+  g.drawImage(softDot(rgb), x - rx, y - ry, 2 * rx, 2 * ry);
+  g.globalAlpha = was;
+}
+
 export class Overlay {
   private flakes: Flake[] = [];
   private puffs: Puff[] = [];
@@ -27,14 +55,19 @@ export class Overlay {
     this.seen = null;
   }
 
+  /** Smoke or ash is still about. */
+  get busy(): boolean {
+    return this.puffs.length > 0;
+  }
+
   private rnd(): number {
     return hash(this.n++, 17, 3);
   }
 
-  update(sim: Sim, cellMm: number, dt: number, wind: number, calm: boolean): void {
-    const N = sim.w * sim.h;
-    this.seen ??= new Uint8Array(N);
-    for (let i = 0; i < N; i++) {
+  update(sim: Sim | null, cellMm: number, dt: number, wind: number, calm: boolean): void {
+    const N = sim ? sim.w * sim.h : 0;
+    if (sim && this.seen?.length !== N) this.seen = new Uint8Array(N);
+    for (let i = 0; sim && this.seen && i < N; i++) {
       if (!this.seen[i] && (sim.gone(0, i) || sim.gone(1, i))) {
         this.seen[i] = 1;
         if (!calm && this.rnd() < 0.012 && this.flakes.length < 90)
@@ -97,13 +130,7 @@ export class Overlay {
   private drawSmoke(g: CanvasRenderingContext2D, K: number): void {
     for (const p of this.puffs) {
       const a = p.a * Math.min(1, p.age * 4) * (1 - p.age / p.life);
-      const gr = g.createRadialGradient(p.x * K, p.y * K, 0, p.x * K, p.y * K, p.r * K);
-      gr.addColorStop(0, `rgba(150,145,140,${a})`);
-      gr.addColorStop(1, 'rgba(150,145,140,0)');
-      g.fillStyle = gr;
-      g.beginPath();
-      g.ellipse(p.x * K, p.y * K, p.r * K, p.r * K * 1.4, 0, 0, Math.PI * 2);
-      g.fill();
+      spot(g, '150,145,140', p.x * K, p.y * K, p.r * K, p.r * K * 1.4, a);
     }
   }
 }
@@ -149,13 +176,10 @@ function drawMatch(g: CanvasRenderingContext2D, x: number, y: number, K: number,
   const H = (11 + (calm ? 0 : (vnoise(time * 2.4, 0, 2) - 0.5) * 1.6)) * K * (0.35 + 0.65 * lit), W = 3 * K * (0.4 + 0.6 * lit);
   const lean = sway * 2 * K;
   g.save();
-  // a soft dusk behind the flame and a warm ring around it: it reads over white paper as well as over black
-  const dusk = g.createRadialGradient(bx, by - H * 0.45, 0, bx, by - H * 0.45, H * 1.5);
-  dusk.addColorStop(0, `rgba(40,20,30,${0.3 * lit})`);
-  dusk.addColorStop(0.45, `rgba(120,50,10,${0.18 * lit})`);
-  dusk.addColorStop(1, 'rgba(120,50,10,0)');
-  g.fillStyle = dusk;
-  g.fillRect(bx - H * 1.6, by - H * 2.1, H * 3.2, H * 3.2);
+  // warm light round the flame, on card and desk alike (nothing else is dimmed)
+  spot(g, '255,150,40', bx, by - H * 0.3, H * 4.5, H * 4.5, 0.2 * lit);
+  // a little dusk right behind the flame: it reads over white paper as well as over black
+  spot(g, '110,45,20', bx, by - H * 0.5, H * 1.2, H * 1.3, 0.3 * lit);
   const drop = (w: number, h: number, dy: number, stops: [number, string][], blur: number, edge?: string): void => {
     g.filter = `blur(${blur}px)`;
     const gr = g.createLinearGradient(bx, by + dy, bx, by + dy - h);

@@ -91,11 +91,12 @@ export class BurnCardPass {
     p.use()
       .tex('u_mul', b.mul)
       .tex('u_addT', b.add)
-      .tex('u_under', o.inside ? this.image!.tex : this.under!.textures[0])
+      // (marks without a hole keep nothing of what is under the card: the hole pass then draws nothing)
+      .tex('u_under', o.inside ? this.image!.tex : (this.under?.textures[0] ?? b.mul))
       .f('u_image', o.inside ? 1 : 0)
       .mat3('u_view', o.view)
       .f('u_size', o.widthPx, o.heightPx)
-      .f('u_targetSize', this.under!.width, this.under!.height)
+      .f('u_targetSize', this.under?.width ?? 1, this.under?.height ?? 1)
       .f('u_shadow', ((o.light[0] / len) * 0.45 * o.pxPerMm) / o.widthPx, ((o.light[1] / len) * 0.45 * o.pxPerMm) / o.heightPx);
     gl.blendFuncSeparate(gl.DST_COLOR, gl.ZERO, gl.ZERO, gl.ONE);
     p.i('u_pass', 0);

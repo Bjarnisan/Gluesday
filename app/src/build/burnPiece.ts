@@ -254,22 +254,34 @@ export function burnSprite(sprite: Sprite, o: BurnOpts, burns: boolean): Sprite 
       const k = j * sprite.w + i;
       colour(alb, 4 * k, f, k, sprite.w, sprite.h, i, j, (sprite.x0 + i) / o.pxPerMm, (sprite.y0 + j) / o.pxPerMm, false);
       if (burns) alb[4 * k + 3] *= 1 - f.cov[k];
+      else if (f.s[k] > 0.05) {
+        // a button or an eye does not burn: the plastic blisters and goes black
+        const blister = noise01((sprite.x0 + i) / o.pxPerMm, (sprite.y0 + j) / o.pxPerMm, 31, 0.9, 2);
+        const black = Math.min(1, Math.max(0, f.s[k] * 1.7 + (blister - 0.5) * 0.7 - 0.15));
+        for (let c = 0; c < 3; c++) alb[4 * k + c] = alb[4 * k + c] * (1 - 0.93 * black) + 26 * black * Math.max(0, blister - 0.62);
+      }
     }
   return { ...sprite, alb };
 }
 
 /** The card's own burn as pictures of w x h texels: what its colour is multiplied by, what is added, and where it is gone. */
 export function bakeCardBurn(map: BurnMap, w: number, h: number, texelsPerPx: number, pxPerMm: number, foil: boolean): { mul: Uint8ClampedArray; add: Uint8ClampedArray } {
-  const f = fieldOf(map, 0, 0, w, h, texelsPerPx, pxPerMm);
   const mul = new Uint8ClampedArray(w * h * 4).fill(255);
   const add = new Uint8ClampedArray(w * h * 4);
+  // (nothing of the card left, what the match's "under" picture asks for: all hole, no paper to colour)
+  if (decodeBurn(map).gone.every((v) => v === 255)) {
+    for (let q = 3; q < add.length; q += 4) add[q] = 255;
+    return { mul, add };
+  }
+  const f = fieldOf(map, 0, 0, w, h, texelsPerPx, pxPerMm);
   const lo = new Uint8ClampedArray(4), hi = new Uint8ClampedArray(4);
   for (let j = 0; j < h; j++)
     for (let i = 0; i < w; i++) {
       const k = j * w + i, q = 4 * k;
       mul[q + 3] = f.cov[k] * 255;
       add[q + 3] = 255;
-      if (f.s[k] < 0.03 && f.dist[k] > 6) continue;
+      // (nothing to colour: untouched, or burnt away altogether)
+      if ((f.s[k] < 0.03 && f.dist[k] > 6) || f.cov[k] > 0.999) continue;
       // the same colouring as a piece, read off a black and a mid grey pixel
       lo.fill(0);
       hi.fill(128);

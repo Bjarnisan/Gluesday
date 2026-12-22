@@ -2,40 +2,62 @@
  * The match in the hand: lies over the viewport while the user holds one. Press on the card to strike it and move it
  * about; let go to take it away; Space (or the button) blows it out; Escape undoes a burn that is still going, and puts
  * the match away. One press = one undo step. Loaded only when used.
+ *
+ * Nothing waits after a press: the card's pictures and the fire's grid are made once, when the match is taken, and the
+ * fire goes on in the same grid press after press. The live view stays on screen until the builder's real picture of
+ * the burnt card is ready behind it, and can be burnt on meanwhile. Undo and redo put the grid back from memory.
  */
 import { useEffect, useRef, useState } from 'react';
 import { engine, type Engine } from '../engine/Engine';
 import type { OffscreenEngine } from '../engine/offscreen';
 import { useStore } from '../state/store';
 import { pxPerMm } from '../model/units';
+import { TABLE_MARGIN } from '../model/captureLayout';
+import { layoutOf } from '../render/capture/caps';
 import type { Project } from '../model/types';
 import { allGone } from '../model/burn';
-import { cardGrid, commit, shapes, skillNow } from './actions';
-import { buildGrid, cardGone, type CardGrid } from './grid';
+import { cardGrid, commit, skillNow } from './actions';
+import { cardGone, type CardGrid } from './grid';
 import { follow, handOf, shake } from './hand';
+import { MOST, type SimState } from './sim';
 import { LiveView } from './view';
 import { Overlay } from './overlay';
 import { putAwayMatch } from './session';
 import './burn.css';
 
-/** The whole card must never burn up: the fire goes out by itself while this much of it is still there. */
-const MOST = 0.42;
-
-/** The app's own pictures of the card: what lies under it, then the card with one more stacking level each time. */
-async function picturesOf(grid: CardGrid, widthPx: number, by: Engine): Promise<{ levels: ImageBitmap[]; under: ImageBitmap }> {
+/** The app's own pictures of the card: the card with one more stacking level each time. */
+async function picturesOf(grid: CardGrid, widthPx: number, by: Engine): Promise<ImageBitmap[]> {
   const p = grid.project;
   const scale = Math.min(1, widthPx / p.canvas.widthPx);
-  const finish: Project['finish'] = { mode: 'clean', vignette: 0, grain: 0, showSurface: false, paperTexture: p.finish.paperTexture, handling: p.finish.handling };
-  const shot = async (copy: Project): Promise<ImageBitmap> => createImageBitmap(await by.exportPng(scale, 'final', copy));
+  const finish = plain(p);
   const top = Math.max(0, ...grid.level.values());
   const levels: ImageBitmap[] = [];
-  for (let l = 0; l <= top; l++) levels.push(await shot({ ...p, finish, layers: p.layers.filter((x) => (grid.level.get(x.id) ?? 0) <= l) }));
-  const under = await shot({ ...p, finish, layers: [], burn: allGone(p.canvas.widthPx, p.canvas.heightPx) });
-  return { levels, under };
+  for (let l = 0; l <= top; l++) levels.push(await by.exportBitmap(scale, { ...p, finish, layers: p.layers.filter((x) => (grid.level.get(x.id) ?? 0) <= l) }));
+  return levels;
 }
 
-interface Ready {
-  grid: CardGrid;
+/** The card alone, as it is: no camera look, no table around it. */
+const plain = (p: Project): Project['finish'] => ({ mode: 'clean', vignette: 0, grain: 0, showSurface: false, paperTexture: p.finish.paperTexture, handling: p.finish.handling });
+
+/** What a hole shows: the table when it is in the picture, else the cutting mat (the renderer draws either). */
+async function underPicture(p: Project, widthPx: number, by: Engine): Promise<ImageBitmap> {
+  const table = layoutOf(p).surround === 'table';
+  const { widthPx: W, heightPx: H } = p.canvas;
+  const scale = Math.min(1, widthPx / W);
+  const shot = await by.exportBitmap(scale, { ...p, finish: table ? p.finish : plain(p), layers: [], burn: allGone(W, H) });
+  if (!table) return shot;
+  // (the card's place inside the table's margin)
+  const m = Math.round(Math.min(W, H) * TABLE_MARGIN) * scale;
+  return createImageBitmap(shot, Math.round(m), Math.round(m), Math.round(W * scale), Math.round(H * scale));
+}
+
+interface Fire {
+  flame: { x: number; y: number };
+  lit: number;
+  since: number;
+  let: number;
+  blown: number;
+  full: boolean;
 }
 
 export default function BurnLayer() {
@@ -49,23 +71,33 @@ export default function BurnLayer() {
     const el = root.current!, canvas = top.current!;
     const g = canvas.getContext('2d')!;
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // (for the headless test of the automatic stop: the fire at several times its speed)
+    const speed = (import.meta.env.DEV && (window as unknown as { gluesdayBurnSpeed?: number }).gluesdayBurnSpeed) || 1;
     const view = new LiveView();
     view.canvas.className = 'burn-card';
     view.canvas.style.visibility = 'hidden';
     el.prepend(view.canvas);
     const overlay = new Overlay();
-    let ready: Ready | null = null;
+    let ready: CardGrid | null = null;
     let gone = false;
     let generation = 0;
     let pointer: { x: number; y: number } | null = null;
     let held = false;
     // the press that is still burning: from the strike until the card has kept it
-    let fire: { flame: { x: number; y: number }; lit: number; since: number; let: number; blown: number; full: boolean } | null = null;
-    let saving = false;
+    let fire: Fire | null = null;
+    // the live view is on screen (while burning, and after it until the real picture is there)
+    let showing = false;
+    let settling = 0;
+    // a press before the card was ready: the match flares meanwhile
+    let flare = 0;
     let time = 0;
     let raf = 0;
     let prev = performance.now();
     let seenProject = useStore.getState().project;
+    // the fire's marks as they were in each project this match has seen: undo and redo need no new pictures
+    let states = new WeakMap<Project, SimState>();
+    // the grid has changed by other means than burning (undo, a new picture)
+    let repaint = true;
 
     const say = (s: string) => !gone && setText(s);
     // 3D paper and Ray traced would take a minute over these pictures: the fire is always drawn from standard ones
@@ -78,18 +110,25 @@ export default function BurnLayer() {
     };
     const READY_TEXT = 'Press on the card to strike the match. Let go to take it away, Space blows it out.';
 
+    /** Makes the grid and the pictures; whatever was ready stays in use until the new ones are. */
     const prepare = async () => {
       const mine = ++generation;
-      ready = null;
       try {
         const grid = await cardGrid();
         const ui = useStore.getState().ui;
         const onScreen = grid.project.canvas.widthPx * ui.zoom * Math.min(window.devicePixelRatio || 1, 1.5);
-        const pics = await picturesOf(grid, Math.max(900, Math.min(1800, onScreen)), await camera(grid.project));
-        if (gone || mine !== generation) return;
-        view.setCard(grid, pics.levels, pics.under);
-        ready = { grid };
+        const width = Math.max(800, Math.min(1400, onScreen));
+        const by = await camera(grid.project);
+        const levels = await picturesOf(grid, width, by);
+        const under = await underPicture(grid.project, width, by);
+        if (gone || mine !== generation || fire) return;
+        view.setCard(grid, levels, under);
+        repaint = true;
+        states = new WeakMap([[grid.project, grid.sim.snapshot()]]);
+        ready = grid;
         say(READY_TEXT);
+        // (the button is still down: the match that flared now burns)
+        if (held) strike();
       } catch (e) {
         console.error('the match could not be got ready', e);
         say('The match could not be got ready.');
@@ -105,42 +144,48 @@ export default function BurnLayer() {
     };
 
     const hide = () => {
+      showing = false;
+      settling++;
       view.canvas.style.visibility = 'hidden';
-      overlay.reset();
       setBurning(false);
     };
 
-    /** The fire is out: the card keeps what it did (one undo step), and the builder makes the real picture of it. */
-    const keep = async () => {
-      if (!ready || saving) return;
-      saving = true;
-      fire = null;
-      const full = cardGone(ready.grid.sim) > MOST;
-      const done = commit(ready.grid, 'Burn with a match');
-      setBurning(false);
-      seenProject = useStore.getState().project;
-      say(full ? 'It went out by itself while there was still some card left.' : 'Out.');
-      if (done) await engine.whenIdle();
+    /** Takes the live view away once the builder's picture of the card is on screen. */
+    const settle = async () => {
+      const mine = ++settling;
+      await engine.whenIdle();
       // (the real picture is on screen now, or two frames from now)
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      if (gone) return;
-      hide();
-      saving = false;
-      if (done) await prepare();
-      else if (ready) {
-        ready = { grid: buildGrid(useStore.getState().project, shapes) };
-      }
+      if (!gone && mine === settling && !fire) hide();
+    };
+
+    /** The fire is out: the card keeps what it did (one undo step). Nothing waits for it. */
+    const keep = () => {
+      if (!ready || !fire) return;
+      const full = fire.full;
+      fire = null;
+      const done = commit(ready, 'Burn with a match');
+      setBurning(false);
+      seenProject = useStore.getState().project;
+      states.set(seenProject, ready.sim.snapshot());
+      say(full ? 'It went out by itself while there was still some card left.' : 'Out.');
+      void settle();
     };
 
     const strike = () => {
-      if (!ready || saving || !pointer) return;
-      if (fire) {
-        fire.let = -1;
-        fire.blown = 0;
-        fire.since = time;
+      if (!pointer) return;
+      if (!ready) {
+        flare = 1;
         return;
       }
-      fire = { flame: { ...pointer }, lit: 0, since: time, let: -1, blown: 0, full: false };
+      // a match still smouldering from the last press: that press is done, this is a new one
+      if (fire && fire.let >= 0) keep();
+      if (fire) return;
+      ready.sim.cool();
+      fire = { flame: { ...pointer }, lit: flare > 0 ? 0.6 : 0, since: time, let: -1, blown: 0, full: false };
+      flare = 0;
+      showing = true;
+      settling++;
       view.canvas.style.visibility = 'visible';
       setBurning(true);
       say('Burning. Let go to take the match away. Space blows it out, Escape takes it back.');
@@ -158,9 +203,11 @@ export default function BurnLayer() {
     const cancel = () => {
       fire = null;
       held = false;
+      overlay.reset();
       hide();
-      if (ready) ready = { grid: buildGrid(useStore.getState().project, shapes) };
-      void prepare();
+      const before = states.get(useStore.getState().project);
+      if (ready && before) ready.sim.restore(before);
+      repaint = true;
       say('Taken back.');
     };
     api.current.blow = blow;
@@ -171,12 +218,19 @@ export default function BurnLayer() {
       prev = now;
       time += dt;
       const project = useStore.getState().project;
-      if (project !== seenProject && !saving) {
+      if (project !== seenProject) {
         // undo, redo or another edit: the card is another card now
         seenProject = project;
         fire = null;
+        overlay.reset();
         hide();
-        void prepare();
+        const known = states.get(project);
+        repaint = true;
+        if (ready && known) ready.sim.restore(known);
+        else {
+          ready = null;
+          void prepare();
+        }
       }
       const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
       const W = Math.round(el.clientWidth * dpr), H = Math.round(el.clientHeight * dpr);
@@ -190,30 +244,35 @@ export default function BurnLayer() {
       g.clearRect(0, 0, W, H);
       const hand = handOf(skillNow());
       let match: { x: number; y: number; lit: number } | null = null;
-      let wind = 0;
+      let flame: [number, number, number] = [0, 0, 0];
       if (fire && ready) {
-        const sim = ready.grid.sim;
+        const sim = ready.sim;
         // the hand: it follows the pointer late and shaking, and a small one holds on after letting go
         const holding = fire.blown <= 0 && (fire.let < 0 || time - fire.let < hand.holds);
         if (pointer) fire.flame = follow(hand, fire.flame, pointer, dt);
         const sh = shake(hand, time);
         const x = fire.flame.x + sh.x, y = fire.flame.y + sh.y;
         fire.lit = Math.min(1, fire.lit + dt * 4);
-        if (cardGone(sim) > MOST) fire.full = true;
         const after = fire.let < 0 ? 0 : time - fire.let - hand.holds;
-        // blown, or the smouldering has run out, or the card is about to be lost
-        if (fire.full || fire.blown > 0 || (!holding && after >= hand.linger)) wind = 3.2;
+        // blown, or the smouldering has run out (stepHeld puts it out by itself before the card is lost)
+        const wind = fire.blown > 0 || (!holding && after >= hand.linger) ? 3.2 : 0;
         fire.blown = Math.max(0, fire.blown - dt);
         const flames = holding && !fire.full ? [{ x, y, power: 4 * fire.lit, radius: 3.6 }] : [];
         if (flames.length) sim.permit(x, y, hand.spread);
-        const steps = Math.max(1, Math.ceil(dt / 0.01));
-        for (let i = 0; i < steps; i++) sim.step(dt / steps, flames, wind);
-        overlay.update(sim, ready.grid.cellMm, dt, wind, calm);
+        for (let i = 0; i < speed; i++) fire.full = sim.stepHeld(dt, flames, wind) || fire.full;
+        overlay.update(sim, ready.cellMm, dt, fire.full ? 3.2 : wind, calm);
         if (holding) match = { x, y, lit: fire.full ? 0 : fire.lit };
-        view.draw({ width: W, height: H, origin, ppm, card: at.card, flame: [x, y, holding && !fire.full ? fire.lit : 0], time, calm });
-        if (!holding && !sim.burning && (after > 0.35 || wind > 0)) void keep();
+        flame = [x, y, holding && !fire.full ? fire.lit : 0];
+        if (!holding && !sim.burning && (after > 0.35 || wind > 0 || fire.full)) keep();
+      } else if (overlay.busy) overlay.update(null, 1, dt, 0, calm);
+      if (showing && ready) {
+        view.draw({ width: W, height: H, origin, ppm, card: at.card, flame, time, calm, changed: !!fire || repaint });
+        repaint = false;
       }
-      if (!match && !fire && pointer && !saving) match = { x: pointer.x, y: pointer.y, lit: 0 };
+      if (!match && !fire && pointer) {
+        flare = Math.max(0, flare - dt * (held ? 0 : 1.2));
+        match = { x: pointer.x, y: pointer.y, lit: flare };
+      }
       overlay.draw(g, match, origin, ppm, time, calm);
     };
 
@@ -282,13 +341,13 @@ export default function BurnLayer() {
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('blur', release);
     // (for the headless tests: what the fire has done so far)
-    (el as unknown as { burnState: () => unknown }).burnState = () => ({ ready: !!ready, fire: !!fire, saving, gone: ready ? cardGone(ready.grid.sim) : 0 });
+    (el as unknown as { burnState: () => unknown }).burnState = () => ({ ready: !!ready, fire: !!fire, showing, gone: ready ? cardGone(ready.sim) : 0, most: MOST });
     void prepare();
     raf = requestAnimationFrame(tick);
     return () => {
       gone = true;
       // putting the match away keeps what has burnt
-      if (fire && ready && !saving) commit(ready.grid, 'Burn with a match');
+      if (fire && ready) commit(ready, 'Burn with a match');
       cancelAnimationFrame(raf);
       el.removeEventListener('pointerdown', onDown);
       el.removeEventListener('pointermove', onMove);

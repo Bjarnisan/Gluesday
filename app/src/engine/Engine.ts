@@ -980,6 +980,15 @@ export class Engine {
    * Straight down, unless the caller asks for the `tilted` picture and the mode can make one (same size either way).
    */
   async exportPng(scale = 1, quality: ExportQuality = 'final', as?: Project, tilted?: OrbitShot | null, edit?: (input: RenderInput) => RenderInput): Promise<Blob> {
+    return (await this.exportCanvas(scale, quality, as, tilted, edit)).convertToBlob({ type: 'image/png' });
+  }
+
+  /** The same frame as exportPng, ready to use as a picture: no PNG is written and read back. */
+  async exportBitmap(scale: number, as?: Project): Promise<ImageBitmap> {
+    return (await this.exportCanvas(scale, 'final', as)).transferToImageBitmap();
+  }
+
+  private async exportCanvas(scale: number, quality: ExportQuality, as?: Project, tilted?: OrbitShot | null, edit?: (input: RenderInput) => RenderInput): Promise<OffscreenCanvas> {
     // (again while the renderer changes under us: the file must come from the one the user sees now, with its programs ready)
     for (let tries = 0; tries < 20; tries++) {
       await this.modeSettled();
@@ -1030,9 +1039,9 @@ export class Engine {
       const g = big.getContext('2d')!;
       g.imageSmoothingQuality = 'high';
       g.drawImage(c, 0, 0, want.w, want.h);
-      return big.convertToBlob({ type: 'image/png' });
+      return big;
     }
-    return c.convertToBlob({ type: 'image/png' });
+    return c;
   }
 
   /** The tilted view on screen, when there is one and it can be saved as a picture (not of the folded card: a file is always the flat one). */

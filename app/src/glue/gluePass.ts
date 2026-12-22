@@ -12,6 +12,7 @@ import { type GLKit, type Mat3, type Program, mat3Apply, mat3Invert, mat3Mul, ma
 import type { BuiltPiece } from '../build/types';
 import type { GlitterLayer, GlueLayer, GlueTypeId, TapeLayer } from '../model/types';
 import { GLITTER_PROGRAM, createGlitterPass } from '../glitter/render/glitterPass';
+import { charTexture } from '../burn/charTex';
 import { GLITTER_SLOTS_FS, GLITTER_SLOTS_VS } from '../glitter/render/shaders';
 import { getPaperType } from '../model/papers';
 import { resolveLook } from '../model/look';
@@ -542,6 +543,8 @@ export function createGluePass(kit: GLKit): GluePass {
       .f('u_glitter', gc[0], gc[1], gc[2])
       .f('u_holo', glit.holo)
       .f('u_opacity', o.opacity ?? 1);
+    const char = charTexture(gl, ctx.project.burn);
+    p.tex('u_char', char.tex).f('u_charRect', ...char.rect);
     setMat2(p, 'u_rot', normRot(m2));
     setMat2(p, 'u_t2t', t2t);
     setLight(p, ctx);

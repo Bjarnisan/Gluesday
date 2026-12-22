@@ -5,7 +5,7 @@ import { normalizeProject, docForWrite } from '../../project/zip';
 import { getPaperType } from '../../model/papers';
 import { mat3Identity } from '../../render/glkit';
 import { bakeCardBurn, dropPinholes } from '../../build/burnPiece';
-import { MAT, Sim } from '../sim';
+import { MAT, MOST, Sim } from '../sim';
 import { buildGrid, burnResult, cardGone, materialOf, writeBurn, type Shapes } from '../grid';
 import { singeEdges } from '../edges';
 import { handOf, follow, shake } from '../hand';
@@ -164,6 +164,52 @@ describe('burning the edges', () => {
   it('a master singes evenly, a small child leaves bites', () => {
     expect(range(bitten(1))).toBeLessThan(1);
     expect(range(bitten(0))).toBeGreaterThan(3);
+  });
+});
+
+describe('the card can never be lost', () => {
+  /** A match held a second and a half on spot after spot of a small card, on and on. */
+  const sweep = (s: Sim, seconds: number): boolean => {
+    let spent = false;
+    for (let n = 0; n * 1.5 < seconds; n++) spent = s.stepHeld(1.5, [{ x: 4 + 8 * (n % 5), y: 4 + 8 * (Math.floor(n / 5) % 5), power: 4, radius: 3.6 }], 0);
+    return spent;
+  };
+
+  it('the fire goes out by itself at 42 % gone and no further match brings it back', () => {
+    const s = new Sim(80, 80, 0.5);
+    s.mat[0].fill(MAT.card);
+    s.permit(0, 0, Infinity);
+    expect(sweep(s, 120)).toBe(true);
+    expect(s.cardGone()).toBeGreaterThanOrEqual(MOST);
+    expect(s.cardGone()).toBeLessThan(MOST + 0.04);
+    const gone = s.cardGone();
+    sweep(s, 20);
+    expect(s.cardGone()).toBe(gone);
+    expect(s.burning).toBe(false);
+  });
+
+  it('remembers and takes back what the fire did', () => {
+    const s = new Sim(80, 80, 0.5);
+    s.mat[0].fill(MAT.card);
+    s.permit(0, 0, Infinity);
+    const before = s.snapshot();
+    sweep(s, 10);
+    expect(s.cardGone()).toBeGreaterThan(0);
+    s.restore(before);
+    expect(s.cardGone()).toBe(0);
+    expect(s.scorch(0, 40 * 80 + 40)).toBe(0);
+  });
+
+  it('burning the edges again and again leaves most of the card', () => {
+    for (const skill of [0, 0.5, 1]) {
+      const p = createProject();
+      for (let n = 0; n < 6; n++) {
+        const g = buildGrid(p, bare);
+        singeEdges(g, skill, 3);
+        writeBurn(p, burnResult(g, bare));
+      }
+      expect(cardGone(buildGrid(p, bare).sim)).toBeLessThan(MOST);
+    }
   });
 });
 

@@ -90,6 +90,16 @@ export function keepInHand<T>(cut: boolean, fn: () => T): T {
     carrying = on && cut;
   }
 }
+/** Runs an edit whose leftovers are not scraps: what fire took is ash, not a piece to sweep up. */
+export function burntAway<T>(fn: () => T): T {
+  holding = true;
+  try {
+    return fn();
+  } finally {
+    holding = false;
+  }
+}
+
 /** Runs a paste. The first one after Ctrl+X puts down what was in the hand: nothing new is cut. */
 export function fromHand<T>(fn: () => T): T {
   putting = carrying;

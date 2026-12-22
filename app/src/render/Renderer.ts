@@ -1812,7 +1812,7 @@ export class Renderer {
     }
     f.acc.bindDrawBuffers([true, false]);
 
-    // ---- table (also under a hole burnt through the card, whatever the picture shows around it)
+    // ---- table (also under a hole burnt through the card: without a table in the picture, the cutting mat lies there)
     const burntThrough = hasHoles(project.burn);
     if (showTable || burntThrough) {
       const place = tablePlacement(project.id, W / pxPerMm, H / pxPerMm);
@@ -1821,7 +1821,7 @@ export class Renderer {
         .tex('u_noise', this.noise)
         .mat3('u_view', view)
         .f('u_rect', reg.cx0, reg.cy0, reg.cx1, reg.cy1)
-        .i('u_surface', SURFACE_ID[bgp.surface] ?? 1)
+        .i('u_surface', SURFACE_ID[showTable ? bgp.surface : 'cutting-mat'] ?? 1)
         .f('u_cardSize', W, H)
         .f('u_pxPerMm', pxPerMm)
         .f('u_scale', scale)

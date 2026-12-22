@@ -31,6 +31,8 @@ export const HOT_GLUE_MAIN = /* glsl */ `
 ${ENV_UNIFORMS}
 ${ENV_SAMPLE}
 /** What the glossy bead mirrors: the baked room (skybox, windows, lamps, fairy lights) when there is one, else the plain room. */
+uniform sampler2D u_char;      // the card's burn marks (burn/charTex.ts): R = how brown
+uniform vec4 u_charRect;       // x0, y0, width, height in canvas px; width 0 = none
 vec3 hgRoom(vec3 R, float sigma) {
   if (u_envOn > 0.5) return u_envM * envSample(R, sigma);
   return roomL(R) * 0.75;
@@ -209,6 +211,26 @@ void main() {
   gcol = mix(gcol, toLin(vec3(0.95)) * diffuseL(vec3(0.0, 0.0, 1.0)), 0.22 * rimBand * rimLit);
 
 #endif
+
+  // ---- burnt: hot glue does not burn away; it browns, goes cloudy and boils full of bubbles
+  float burnt = u_charRect.z > 0.0 ? ss(0.2, 0.9, textureLod(u_char, (v_canvas + (vec2(fbm3(pmm * 1.3 + 3.0), fbm3(pmm * 1.3 + 17.0)) - 0.5) * 3.0 * u_pxPerMm - u_charRect.xy) / u_charRect.zw, 0.0).r) : 0.0;
+  if (burnt > 0.0) {
+    float mott = fbm3(pmm * 0.9);
+    vec3 brown = mix(vec3(0.42, 0.19, 0.035), vec3(0.11, 0.042, 0.012), ss(0.5, 0.95, burnt + 0.8 * (mott - 0.5)));
+    float light = 0.45 + 0.75 * max(dot(N, normalize(Lt)), 0.0);
+    gcol = mix(gcol, brown * light + specL(R, 0.05, 4.5) * 0.18, burnt * 0.97);
+    // blisters: domes of two sizes, lit on the side of the lamp
+    for (int k = 0; k < 2; k++) {
+      float cell = k == 0 ? 1.5 : 0.75;
+      vec4 bh = h42(floor(pmm / cell) + 71.0 + float(k) * 13.0 + floor(u_seed));
+      if (bh.x > 0.55 * burnt) continue;
+      float r = cell * (0.2 + 0.22 * bh.y);
+      vec2 d = pmm - (floor(pmm / cell) * cell + r + (cell - 2.0 * r) * bh.zw);
+      float in1 = ss(r + 0.5 / tpmm, r - 0.5 / tpmm, length(d));
+      gcol *= 1.0 + in1 * (0.55 * dot(d / r, ldir) - 0.1);
+      gcol += in1 * toLin(vec3(0.75, 0.5, 0.25)) * ss(0.45, 0.0, length(d / r - ldir * 0.45)) * 0.5;
+    }
+  }
 
   // ---- air bubbles trapped in thick glue
   float bw = ss(0.45, 0.85, H) * ss(4.0, 8.0, tpmm);

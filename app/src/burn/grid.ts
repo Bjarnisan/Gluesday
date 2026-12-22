@@ -12,7 +12,7 @@ import { tapeOutline, tapePose } from '../glue/tapePose';
 import { pointInRing } from '../geometry/polygon';
 import type { BuiltLayer } from '../build/types';
 import type { Layer, PaperType, Project } from '../model/types';
-import { LEVELS, MAT, Sim } from './sim';
+import { LEVELS, MAT, Sim, incombustible } from './sim';
 
 /** What the engine knows about a layer's shape (engine/Engine.ts builder.latest and layerMatrix). */
 export interface Shapes {
@@ -65,6 +65,20 @@ function footprint(layer: Layer, shapes: Shapes, project: Project, w: number, h:
   const built = shapes.built(layer);
   if (!built) return out;
   const lm = shapes.matrix(layer, built);
+  if (layer.kind === 'craft') {
+    // cotton wool goes up at once, wool smoulders, buttons and eyes only melt and blacken
+    const sp = built.craft;
+    if (!sp) return out;
+    const mat = layer.craft === 'cotton' ? MAT.tissue : layer.craft === 'yarn' ? MAT.construction : MAT.plastic;
+    const inv = mat3Invert(mat3Mul(lm, mat3Translate(sp.x0, sp.y0)));
+    const c = [[0, 0], [sp.w, 0], [0, sp.h], [sp.w, sp.h]].map(([x, y]) => mat3Apply(lm, sp.x0 + x, sp.y0 + y));
+    scan(c.map((q) => q[0]), c.map((q) => q[1]), (x, y, i) => {
+      const [u, v] = mat3Apply(inv, x, y);
+      const a = Math.floor(u), b = Math.floor(v);
+      if (a >= 0 && b >= 0 && a < sp.w && b < sp.h && sp.alb[4 * (b * sp.w + a) + 3] > 127) out.set(i, { core: true, mat, rate: 1 });
+    });
+    return out;
+  }
   for (const p of built.pieces) {
     if (p.ink) continue;
     const m = mat3Mul(lm, mat3Translate(p.x, p.y));
@@ -96,15 +110,17 @@ export function buildGrid(project: Project, shapes: Shapes): CardGrid {
   sim.mat[0].fill(cardMat);
   sim.rate[0].fill(rateOf(cardMat, project.background.paper.thicknessMm ?? cardPaper.thicknessMm));
   const old = project.burn ? decodeBurn(project.burn) : null;
-  const load = (l: number, i: number, scorch: number, gone: number): void => {
+  const load = (l: number, i: number, scorch: number, gone: number, melt: number): void => {
     if (gone > 0.5) sim.f[l][i] = 0;
-    sim.c[l][i] = Math.max(sim.c[l][i], Math.min(1, scorch / 0.85));
+    if (incombustible(sim.mat[l][i])) sim.Tmax[i] = Math.max(sim.Tmax[i], scorch / 1.3 + (sim.mat[l][i] === MAT.foil ? 0.12 : 0.18));
+    else sim.c[l][i] = Math.max(sim.c[l][i], Math.min(1, scorch / 0.85));
+    sim.melt[i] = Math.max(sim.melt[i], melt);
   };
   if (old)
     for (let j = 0; j < h; j++)
       for (let i = 0; i < w; i++) {
         const x = (i + 0.5) * cellPx, y = (j + 0.5) * cellPx;
-        load(0, j * w + i, sampleBurn(old, old.scorch, x, y), sampleBurn(old, old.gone, x, y));
+        load(0, j * w + i, sampleBurn(old, old.scorch, x, y), sampleBurn(old, old.gone, x, y), sampleBurn(old, old.melt, x, y));
       }
 
   const level = new Map<string, number>();
@@ -113,7 +129,7 @@ export function buildGrid(project: Project, shapes: Shapes): CardGrid {
   const gi = groupIndex(project);
   for (const layer of project.layers) {
     if (!gi.visible(layer)) continue;
-    const cells = layer.kind === 'tape' || layer.kind === 'image' || layer.kind === 'text' || layer.kind === 'shape' ? footprint(layer, shapes, project, w, h, cellPx) : null;
+    const cells = layer.kind === 'tape' || layer.kind === 'image' || layer.kind === 'text' || layer.kind === 'shape' || layer.kind === 'craft' ? footprint(layer, shapes, project, w, h, cellPx) : null;
     if (!cells?.size) continue;
     let under = 0;
     for (const [i, c] of cells) if (c.core && top[i] > under) under = top[i];
@@ -129,7 +145,7 @@ export function buildGrid(project: Project, shapes: Shapes): CardGrid {
       sim.rate[l][i] = c.rate;
       if (burn && inv) {
         const [x, y] = mat3Apply(inv, ((i % w) + 0.5) * cellPx, (Math.floor(i / w) + 0.5) * cellPx);
-        load(l, i, sampleBurn(burn, burn.scorch, x, y), sampleBurn(burn, burn.gone, x, y));
+        load(l, i, sampleBurn(burn, burn.scorch, x, y), sampleBurn(burn, burn.gone, x, y), sampleBurn(burn, burn.melt, x, y));
       }
     }
   }
@@ -139,18 +155,14 @@ export function buildGrid(project: Project, shapes: Shapes): CardGrid {
 /** How brown a spot of a level is; the card stays cleaner under what was glued on it. */
 export function scorchAt(g: CardGrid, l: number, i: number): number {
   const s = g.sim.scorch(l, i);
-  if (l === 0) for (let k = 1; k < LEVELS; k++) if (g.sim.mat[k][i] && g.sim.mat[k][i] !== MAT.foil) return s * 0.6;
+  if (l === 0) for (let k = 1; k < LEVELS; k++) if (g.sim.mat[k][i] && !incombustible(g.sim.mat[k][i])) return s * 0.6;
   return s;
 }
 
 export const goneAt = (sim: Sim, l: number, i: number): number => (sim.mat[l][i] ? Math.min(1, Math.max(0, (1 - sim.f[l][i]) * 1.5 - 0.25)) : 0);
 
 /** How much of the card itself is burnt right through, 0..1. */
-export function cardGone(sim: Sim): number {
-  let n = 0;
-  for (let i = 0; i < sim.w * sim.h; i++) if (sim.f[0][i] <= 0) n++;
-  return n / (sim.w * sim.h);
-}
+export const cardGone = (sim: Sim): number => sim.cardGone();
 
 /** A map made from `read` over a box of `w` x `h` cells, never less than what was there; null = nothing new. */
 function mapOf(
@@ -185,8 +197,6 @@ export interface LayerChange {
   tape?: { lengthMm: number; widthMm: number; color: string };
   /** Hot glue and other smears: run and spread, and gone where the paper under them is. */
   strokes?: { points: [number, number][]; widthMm: number }[];
-  /** Hot glue that was really heated through. */
-  cooked?: boolean;
 }
 
 export interface BurnResult {
@@ -251,15 +261,15 @@ export function burnResult(g: CardGrid, shapes: Shapes): BurnResult {
     if (layer.kind === 'glue') {
       let changed = false;
       const strokes: { points: [number, number][]; widthMm: number }[] = [];
-      let hottest = 0;
       for (const s of layer.strokes) {
         let melt = 0;
         const at = s.points.map((p) => cellAt(...mat3Apply(m, p[0], p[1])));
         for (const i of at) if (i >= 0) melt = Math.max(melt, sim.melt[i]);
-        hottest = Math.max(hottest, melt);
         // half the bead: where the paper is gone that far round, the glue went with it
         const r = s.widthMm * 0.45 * k;
         const lost = ([x, y]: readonly number[]): boolean => {
+          // hot glue is tough: it stays, browned and bubbled
+          if (layer.glue === 'hot-glue') return false;
           const [cx, cy] = mat3Apply(m, x, y);
           return [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].some(([dx, dy]) => {
             const i = cellAt(cx + dx, cy + dy);
@@ -282,9 +292,7 @@ export function burnResult(g: CardGrid, shapes: Shapes): BurnResult {
         flush();
         if (melt > 0.15) changed = true;
       }
-      // cooked hot glue is no longer clear as glass: it has gone yellow and flat
-      const cooked = layer.glue === 'hot-glue' && hottest > 0.6;
-      if (changed) out.layers.push(strokes.length ? { id: layer.id, strokes, cooked } : { id: layer.id, remove: true });
+      if (changed) out.layers.push(strokes.length ? { id: layer.id, strokes } : { id: layer.id, remove: true });
       continue;
     }
     // paper, handwriting, craft box: a map in the layer's own coordinates
@@ -341,7 +349,6 @@ export function writeBurn(d: Project, r: BurnResult): void {
     if (c.burn) l.burn = c.burn;
     if (c.tape && l.kind === 'tape') Object.assign(l, c.tape);
     if (c.strokes && l.kind === 'glue') l.strokes = c.strokes;
-    if (c.cooked && l.kind === 'glue') l.glue = 'rubber-cement';
   }
 }
 
