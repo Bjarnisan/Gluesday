@@ -4,6 +4,7 @@
  */
 import { layerMatrix, type Engine } from '../engine/Engine';
 import { onEngine } from './engineFor';
+import { shoot } from './shot';
 import { layerScaleXY } from '../engine/layerGeometry';
 import { groupIndex } from '../model/groups';
 import type { Project } from '../model/types';
@@ -173,7 +174,7 @@ export async function makeKit(project: Project, cardMm: [number, number], sheet:
   const s = SHEETS[sheet];
 
   // ---- the guide: the finished card with the numbers, then what else is needed
-  const shot = async (p: Project) => createImageBitmap(await onEngine(p, (e) => e.exportPng(Math.min(1, 1600 / Math.max(p.canvas.widthPx, p.canvas.heightPx)), p)));
+  const shot = async (p: Project) => createImageBitmap(await shoot(p, Math.min(1, 1600 / Math.max(p.canvas.widthPx, p.canvas.heightPx)), true));
   const finished = await shot(project);
   const face = await shot({ ...project, layers: [] });
   const printFace = !isPlain(face);

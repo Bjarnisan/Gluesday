@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
 import { CHOICES, FORMAT_NAME, PHOTO_PAPERS, PHOTO_TRIM_MM, POST_SHAPES, defaultOptions, describePlan, exportRecap, formatsFor, isPrint, planExport, type ExportChoice, type ExportFormat, type ExportOptions, type Make, type Pages, type PhotoPaper, type PostShape } from '../../export/choices';
 import { SHEETS, type SheetId } from '../../export/fold';
+import { isWhiteCard } from '../../export/bare';
 import { openingChoice, openExportOn } from '../../export/opening';
 import { canCopy, canShare, copyPicture, download, fmtBytes, makeFile, previewBlob, printPlan, safeName, shareFile, type MadeFile } from '../../export/run';
 import { SendFilm } from '../../film/ui/SendFilm';
@@ -280,7 +281,7 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
                   />
                 </Setting>
               )}
-              {(choice === 'home' || choice === 'shop') && options.make === 'folded' && !plan.paper?.others.some((f) => f.page === 1) && (
+              {(choice === 'home' || choice === 'shop') && options.make === 'folded' && !plan.paper?.others.some((f) => f.page === 1 && !f.blank) && (
                 <Setting level="simple">
                   <Field label="Message inside (or leave it blank)">
                     <TextArea value={options.message} onChange={(v) => set({ message: v.slice(0, 500) })} rows={3} placeholder="Merry Christmas! Love from all of us." />
@@ -302,6 +303,11 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
                       </Button>
                     )}
                   </div>
+                </Setting>
+              )}
+              {(choice === 'home' || choice === 'shop') && options.make === 'folded' && !isWhiteCard(project.background.color) && (
+                <Setting level="more">
+                  <Toggle label="Save ink" hint="Leaves the empty pages white instead of printing the card’s colour on them" checked={options.saveInk} onChange={(saveInk) => set({ saveInk })} />
                 </Setting>
               )}
               {!whole && (

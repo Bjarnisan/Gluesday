@@ -11,6 +11,8 @@ export interface FacePlan {
   box: Rect;
   turned: boolean;
   cut: Edges;
+  /** Nothing on it: the card's colour only. */
+  blank: boolean;
 }
 
 export interface PaperPlan {
@@ -41,17 +43,23 @@ const moveLine = (l: Line, d: number): Line => ({ ...l, x1: l.x1 + d, y1: l.y1 +
  * `sheet` = the paper in the home printer; null = a print shop, whose page is the card plus room for bleed and marks.
  * A flat card at home needs none of this (its page is the card): callers ask only for folded or shop.
  */
-export function paperPlan(cardW: number, cardH: number, o: { folded: boolean; sheet: SheetId | null; bleed: boolean; marks: boolean; message: string; fold?: 'side' | 'top'; pages?: readonly Exclude<Face, 'front'>[] }): PaperPlan {
+export function paperPlan(cardW: number, cardH: number, o: { folded: boolean; sheet: SheetId | null; bleed: boolean; marks: boolean; message: string; fold?: 'side' | 'top'; pages?: readonly Exclude<Face, 'front'>[]; empty?: readonly Exclude<Face, 'front'>[] }): PaperPlan {
   const pad = o.sheet ? 0 : o.marks ? BLEED_MM + MARK_MM : o.bleed ? BLEED_MM : 0;
   const layout = o.folded ? foldLayout(cardW, cardH, o.sheet, SHEET_MARGIN_MM, o.fold) : null;
-  const others: FacePlan[] = layout ? (o.pages ?? []).map((face) => ({ ...panelOf(layout, face), face })).map((f) => ({ face: f.face, page: f.page, turned: f.turned, cut: f.cut, box: move(f.box, pad) })) : [];
+  const faces = [...(o.pages ?? []).map((face) => ({ face, blank: false })), ...(o.empty ?? []).map((face) => ({ face, blank: true }))];
+  const others: FacePlan[] = layout
+    ? faces.map(({ face, blank }) => {
+        const f = panelOf(layout, face);
+        return { face, blank, page: f.page, turned: f.turned, cut: f.cut, box: move(f.box, pad) };
+      })
+    : [];
   const flat: Rect = layout ? layout.flat : { x: 0, y: 0, w: cardW, h: cardH };
   const trim = move(flat, pad);
   const panel = layout ? panelOf(layout, 'front') : null;
   const front = move(panel ? panel.box : flat, pad);
   const marks = o.marks || !!o.sheet;
   // words go where nothing of the card's own is
-  const text = o.folded && !others.some((f) => f.page === 1) ? o.message.trim() : '';
+  const text = o.folded && !others.some((f) => f.page === 1 && !f.blank) ? o.message.trim() : '';
   return {
     pageW: (layout ? layout.sheetW : cardW) + 2 * pad,
     pageH: (layout ? layout.sheetH : cardH) + 2 * pad,

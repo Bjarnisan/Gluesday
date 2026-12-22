@@ -3,6 +3,7 @@
  * that comes out (pixel size, physical size, the throw-away copy of the card that is rendered). Pure: no DOM, no GL.
  * The card itself is never changed: `plan.project` is a copy, and nothing here reaches the store.
  */
+import { blankCard, isWhiteCard } from './bare';
 import { captureFor, resolveCapture, withCapture } from '../model/capture';
 import type { ExportFinish } from '../model/captureLayout';
 import type { Project } from '../model/types';
@@ -43,6 +44,8 @@ export interface ExportOptions {
   sheet: SheetId;
   /** Folded cards: words printed inside; empty = blank inside. */
   message: string;
+  /** Folded, coloured card: leave the empty pages white instead of printing the card's colour on them. */
+  saveInk: boolean;
   /** Print shop. */
   bleed: boolean;
   marks: boolean;
@@ -124,6 +127,7 @@ export function defaultOptions(choice: ExportChoice, project: Project): ExportOp
     make,
     sheet: defaultSheet(),
     message: '',
+    saveInk: false,
     bleed: true,
     marks: true,
   };
@@ -208,15 +212,24 @@ const OTHER_FACES: [Exclude<Face, 'front'>, PageId][] = [
 /** The plan for a choice. A card that opens gives its front, unless other pages are asked for or it is printed folded. */
 export function planExport(project: Project, choice: ExportChoice, options: ExportOptions): ExportPlan {
   const opening = project.opening;
-  if (!opening) return planOne(project, choice, options);
+  const folded = (choice === 'home' || choice === 'shop') && options.make === 'folded';
+  if (!opening) return folded ? planFolded(project, choice, options) : planOne(project, choice, options);
   const front = pageProject(project, 'front');
   const pictures = choice === 'send' || choice === 'post' || choice === 'picture';
   if (pictures && options.pages === 'all' && choice !== 'post') return { ...planOne(front, choice, options), zip: exportProject(project, choice, options) };
   if (pictures && options.pages !== 'front') return planSpread(project, choice, options);
-  if ((choice !== 'home' && choice !== 'shop') || options.make !== 'folded') return planOne(front, choice, options);
+  if (!folded) return planOne(front, choice, options);
   const own = OTHER_FACES.filter(([, page]) => used(project, page));
-  const plan = planOne(front, choice, options, { fold: opening.fold, pages: own.map(([face]) => face) });
-  return { ...plan, faces: Object.fromEntries(own.map(([face, page]) => [face, exportProject(pageProject(project, page), choice, options)])) };
+  return planFolded(front, choice, options, opening.fold, own.map(([face, page]) => [face, pageProject(project, page)]));
+}
+
+/** A folded card: its front, the pages it has, and on a coloured card the card's colour on the empty ones. */
+function planFolded(front: Project, choice: ExportChoice, options: ExportOptions, fold?: 'side' | 'top', own: [Exclude<Face, 'front'>, Project][] = []): ExportPlan {
+  const coloured = !options.saveInk && !isWhiteCard(front.background.color);
+  const empty = coloured ? OTHER_FACES.map(([face]) => face).filter((face) => !own.some(([f]) => f === face)) : [];
+  const plan = planOne(front, choice, options, { fold, pages: own.map(([face]) => face), empty });
+  const copies: [Exclude<Face, 'front'>, Project][] = [...own, ...empty.map((face): [Exclude<Face, 'front'>, Project] => [face, blankCard(front)])];
+  return { ...plan, faces: copies.length ? Object.fromEntries(copies.map(([face, p]) => [face, exportProject(p, choice, options)])) : null };
 }
 
 /** The two inside pages, flat, as one picture. */
@@ -249,7 +262,7 @@ function planSpread(whole: Project, choice: ExportChoice, options: ExportOptions
   };
 }
 
-function planOne(project: Project, choice: ExportChoice, options: ExportOptions, leaves: { fold?: 'side' | 'top'; pages?: Exclude<Face, 'front'>[] } = {}): ExportPlan {
+function planOne(project: Project, choice: ExportChoice, options: ExportOptions, leaves: { fold?: 'side' | 'top'; pages?: Exclude<Face, 'front'>[]; empty?: Exclude<Face, 'front'>[] } = {}): ExportPlan {
   const p = exportProject(project, choice, options);
   const base = exportSize(p, 1);
   const [cardW, cardH] = cardSizeMm(p.canvas);
@@ -346,7 +359,8 @@ export function describePlan(project: Project, plan: ExportPlan): string {
     out.push(`A folded card, ${sizeText(front.w, front.h)} when closed${small}.`);
     if (choice === 'home') {
       const two = !!message || plan.paper.others.some((f) => f.page === 1);
-      if (plan.paper.others.length) out.push('The back and inside are the card’s own pages.');
+      if (plan.paper.others.some((f) => !f.blank)) out.push('The back and inside are the card’s own pages.');
+      if (plan.paper.others.some((f) => f.blank)) out.push('The empty pages are printed in the card’s colour.');
       out.push(two ? `Two pages for one sheet of ${SHEETS[o.sheet].name}: print on both sides and choose “flip on ${layout.flip} edge”.` : `One sheet of ${SHEETS[o.sheet].name}, blank inside.`);
       out.push('In the print window choose “Actual size”. Cut at the corner marks, then fold at the dashed marks.');
     } else {

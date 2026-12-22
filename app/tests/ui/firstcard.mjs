@@ -301,7 +301,7 @@ async function firstCard(browser, size) {
     await picture('photo-piece');
 
     // 3. lettering: the letters tool, a click on the card, a word typed in the panel
-    await page.getByRole('button', { name: /^Cut-out letters/ }).click();
+    await page.getByRole('button', { name: /^Write & draw/ }).click();
     const at = await onCard(page, 0.5, 0.2);
     await page.mouse.click(at.x, at.y);
     await page.waitForFunction(() => window.__store.getState().project.layers.some((l) => l.kind === 'text'), null, { timeout: 15000 }).catch(() => {});

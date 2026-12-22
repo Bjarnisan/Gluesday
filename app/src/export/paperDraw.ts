@@ -50,8 +50,17 @@ function wrap(ctx: OffscreenCanvasRenderingContext2D, text: string, width: numbe
   return lines;
 }
 
-/** The typed message, centred on its panel; the letters shrink until everything is on it. */
-export async function messagePicture(text: string, box: Rect, dpi: number): Promise<OffscreenCanvas> {
+/** Height of a capital in the font, as a part of its size. */
+const CAP = 0.66;
+
+/** Capitals of 5 mm for a few words, down to 4 mm for a long letter. */
+export const messageCapMm = (text: string): number => 5 - Math.min(1, Math.max(0, (text.length - 60) / 140));
+
+/**
+ * The typed message, centred on its panel over two thirds of its width, on white or on the card's own face. The letters
+ * only get smaller than messageCapMm when the words would not fit the page.
+ */
+export async function messagePicture(text: string, box: Rect, dpi: number, ground?: ImageBitmap): Promise<OffscreenCanvas> {
   await document.fonts?.load(`48px ${FONT}`).catch(() => undefined);
   const w = Math.round(mmToPx(box.w, dpi));
   const h = Math.round(mmToPx(box.h, dpi));
@@ -59,11 +68,18 @@ export async function messagePicture(text: string, box: Rect, dpi: number): Prom
   const ctx = c.getContext('2d')!;
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = '#2b2119';
+  let dark = false;
+  if (ground) {
+    ctx.drawImage(ground, 0, 0, w, h);
+    const [r, g, b] = ctx.getImageData(w >> 1, h >> 1, 1, 1).data;
+    dark = 0.3 * r + 0.6 * g + 0.1 * b < 120;
+  }
+  // (light words on a dark card)
+  ctx.fillStyle = dark ? '#fbf7ee' : '#2b2119';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const room = { w: w * 0.8, h: h * 0.8 };
-  let size = mmToPx(8, dpi);
+  const room = { w: (w * 2) / 3, h: h * 0.8 };
+  let size = mmToPx(messageCapMm(text) / CAP, dpi);
   let lines: string[] = [];
   for (; ; size *= 0.92) {
     ctx.font = `${size}px ${FONT}`;
@@ -92,7 +108,7 @@ export async function paperSheets(p: PaperPlan, faces: Faces, quality: number): 
     const cut = f.turned ? { left: f.cut.right, right: f.cut.left, top: f.cut.bottom, bottom: f.cut.top } : f.cut;
     if (img) await add(f.page, withBleed(img, p, cut), bledBox(p, f), f.turned);
   }
-  if (p.message) await add(1, await messagePicture(p.message.text, p.message.box, dpi), p.message.box);
+  if (p.message) await add(1, await messagePicture(p.message.text, p.message.box, dpi, faces.insideRight), p.message.box);
   const sheet = (pics: PdfSheet['pictures'], lines: PdfSheet['lines']): PdfSheet => ({ widthMm: p.pageW, heightMm: p.pageH, pictures: pics, lines, trim: p.trim, bleed: p.bleed });
   return [sheet(pictures[0], p.lines), ...(pictures[1].length ? [sheet(pictures[1], [])] : [])];
 }
@@ -152,7 +168,7 @@ export async function paperPreview(p: PaperPlan, faces: Faces, longPx: number): 
     ctx.translate(stacked ? 0 : pw + gap, stacked ? ph + gap : 0);
     sheet();
     face(1);
-    if (p.message) draw(await messagePicture(p.message.text, p.message.box, 150), p.message.box);
+    if (p.message) draw(await messagePicture(p.message.text, p.message.box, 150, faces.insideRight), p.message.box);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
   return c;

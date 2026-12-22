@@ -1,7 +1,4 @@
-/**
- * The two ways out of the quick card: a picture, or paper. The screens call these two functions and nothing else, so the
- * export work (app/src/export on team/print-send: planExport + makeFile, choice 'home') can take over inside them.
- */
+/** The two ways out of the quick card: a picture, or paper. The screens call these two functions and nothing else. */
 import { refreshAiStatus } from '../ai/status';
 import { engine } from '../engine/Engine';
 import type { Project } from '../model/types';
@@ -27,31 +24,9 @@ export async function savePicture(project: Project): Promise<string> {
   return a.download;
 }
 
-/** Opens the browser's print window with the card in its true size on the sheet. */
+/** Opens the browser's print window with the card in its true size on the sheet (the same way as File > Print). */
 export async function printCard(project: Project): Promise<void> {
-  const url = URL.createObjectURL(await picture());
-  const { widthPx, heightPx, dpi } = project.canvas;
-  const mm = (px: number): string => `${((px / dpi) * 25.4).toFixed(2)}mm`;
-  const frame = document.createElement('iframe');
-  frame.setAttribute('aria-hidden', 'true');
-  frame.tabIndex = -1;
-  frame.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0';
-  document.body.append(frame);
-  const doc = frame.contentDocument!;
-  const style = doc.createElement('style');
-  style.textContent = `@page{size:${widthPx > heightPx ? 'landscape' : 'portrait'};margin:10mm}body{margin:0}img{display:block;width:${mm(widthPx)};height:${mm(heightPx)}}`;
-  const img = doc.createElement('img');
-  img.src = url;
-  doc.head.append(style);
-  doc.body.append(img);
-  await img.decode();
-  const done = (): void => {
-    frame.remove();
-    URL.revokeObjectURL(url);
-  };
-  frame.contentWindow!.addEventListener('afterprint', () => setTimeout(done, 500));
-  frame.contentWindow!.focus();
-  frame.contentWindow!.print();
+  await (await import('../ui/menus/printCard')).printCard(project);
 }
 
 /**

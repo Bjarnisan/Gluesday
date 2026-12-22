@@ -1,6 +1,6 @@
 /** The browser side of an export: render the plan, put the picture together, encode it, hand it over. */
 import { FORMAT_EXT, SEND_LONG_PX, type ExportPlan } from './choices';
-import { onEngine } from './engineFor';
+import { shoot } from './shot';
 import { setJpegDpi, setPngDpi } from './imageMeta';
 import { paperPreview, paperSheets, withBleed, type Faces } from './paperDraw';
 import { makePdf, makePdfDoc, type PdfSheet } from './pdf';
@@ -23,9 +23,12 @@ export function fmtBytes(n: number): string {
   return `${Math.round(n / 1e3)} kB`;
 }
 
+/** Printed on the person's own paper, or by a print shop: photo prints and files to look at keep the light. */
+const toPrinter = (plan: ExportPlan) => plan.choice === 'home' || plan.choice === 'shop';
+
 /** The plan's picture on a canvas, or the engine's own PNG when nothing has to be added. `shrink` < 1 = a preview. */
 async function picture(plan: ExportPlan, flatten: boolean, shrink: number): Promise<OffscreenCanvas | Blob> {
-  const png = await onEngine(plan.project, (e) => e.exportPng(plan.renderScale * shrink, plan.project));
+  const png = await shoot(plan.project, plan.renderScale * shrink, toPrinter(plan));
   if (!flatten && !plan.place && shrink === 1) return png;
   const bmp = await createImageBitmap(png);
   const k = shrink;
@@ -51,7 +54,7 @@ async function encode(src: OffscreenCanvas | Blob, type: 'image/png' | 'image/jp
 }
 
 async function photograph(plan: ExportPlan, project: ExportPlan['project'], shrink: number): Promise<ImageBitmap> {
-  return createImageBitmap(await onEngine(project, (e) => e.exportPng(plan.renderScale * shrink, project)));
+  return createImageBitmap(await shoot(project, plan.renderScale * shrink, toPrinter(plan)));
 }
 
 /** The rendered faces of a paper plan: the front, and the other pages of a card that has them. */
