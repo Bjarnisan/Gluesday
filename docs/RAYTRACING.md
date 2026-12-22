@@ -300,6 +300,8 @@ Only in photo quality (`RayTracer.create('photo')`); the live shader has nothing
   comes from a table made by the same walk (`walk.ts`), so a sheet keeps the colour the app gives it (test: within 0.02).
 - **Fibres are laid one by one** (`fibres.ts`): a coarse mat for construction, watercolour and kraft paper, a fine one for printer paper and
   card. 10 mm tiles, 0.005 mm per texel, two of unlike size over each other. Fibres shade each other and take dye unevenly.
+  Under the fine mat lies the same mat once more, coarse and soft (`clumps`): bundles about 0.3 x 0.08 mm, pressed to low ridges. They are
+  real height, so they show in low light and are quiet from above. Printer paper has 0.8 of the relief of card.
 - **Ink** is passed once going in and once coming out, and follows the height of the fibres.
 
 What the eye decided, against real photos: how flat each paper is pressed, how uneven the dye is, and the shine of a fibre. The last is
@@ -323,6 +325,8 @@ times a live one.
 Glossy photo paper keeps the coating it has in the live picture; the photo's own room gives it a window to mirror.
 
 - A bead of white glue bulges like a drop (`bead.ts`): a flat clear top would mirror the whole window and look painted white.
+- White glue brushed out thin (`glue-smear`, `brushedOut()` in `bead.ts`) is seen by its shine: a smooth film, a low rim where the edge
+  dried first, and card below that went slightly wavy and is a few per cent darker. It is not painted darker.
 - Washi is mostly stained clear paper (`milk` = the share that is stain), so writing below shows through in the colour of the tape.
 
 **Ink** (`dyeAt()` in `body.ts`): each fibre takes a little more or less of it, the tallest tips stay paler, and edges in a print creep
@@ -336,6 +340,8 @@ Standard: wide on one side of a tear, nearly gone on the other. No coating there
 
 **Glitter** (`glitter.ts`): six-sided chips that lie as they fell, each a small mirror. No glint is painted. Glitter card has them all over,
 poured glitter (`glitter`) where the app's picture has some, glitter glue (`glue-glitter`) in tinted gel. A chip is the same chip at any size.
+Chips in glue lie at every depth and lean up to about 40 degrees. Light is bent going in and coming out; what a steep chip keeps inside goes
+from chip to chip and comes out in the colour of the glue (`CHIP_GLOW`, also in a heap of loose glitter).
 
 Not done yet: duct and electrical tape are as in the live picture.
 
