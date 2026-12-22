@@ -330,8 +330,8 @@ async function saveUnder(name: string): Promise<void> {
       triggerDownload(bytes, `${clean}${PROJECT_EXT}`);
       finishSaved(saved, null);
       log.warn('io', `backend offline: downloaded “${clean}${PROJECT_EXT}” instead of saving (${formatBytes(bytes.length)})`);
-      status(`Backend offline — downloaded ${clean}${PROJECT_EXT} instead`);
-      toast(`The local backend isn't running, so “${clean}${PROJECT_EXT}” was downloaded instead. Open it again with Open ▸ Open file…`, 'warn', 9000);
+      status(`Not saved in the program: downloaded ${clean}${PROJECT_EXT} instead`);
+      toast(`The part of Gluesday that keeps saved cards isn’t running, so “${clean}${PROJECT_EXT}” went to your downloads instead. To open it again: File ▸ Open project file…`, 'warn', 9000);
     }
   } catch (e) {
     log.error('io', `save of “${clean}” failed: ${(e as Error).message}`, e);
@@ -566,7 +566,7 @@ export async function loadProjectFromBackend(name: string, opts: { skipConfirm?:
     // fileName: a never-named card (e.g. an old "Christmas card" .xmascard copied into projects\) takes its file's name
     await openProjectBytes(bytes, { savedName: name, fileName: `${name}${PROJECT_EXT}`, offset: opts.offset });
   } catch (e) {
-    const msg = e instanceof BackendUnavailableError ? 'The local backend is not running — use Open file… instead.' : `Could not open “${name}”: ${(e as Error).message}`;
+    const msg = e instanceof BackendUnavailableError ? 'The part of Gluesday that keeps saved cards isn’t running. Restart Gluesday, or use File ▸ Open project file… for a downloaded card.' : `Could not open “${name}”: ${(e as Error).message}`;
     log.error('io', `opening the saved card “${name}” failed: ${msg}`, e);
     status(msg);
     toast(msg, 'error', 9000);

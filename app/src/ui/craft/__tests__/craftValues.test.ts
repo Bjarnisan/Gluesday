@@ -14,6 +14,7 @@ import {
   craftShapeChange,
   craftStyleText,
   craftValues,
+  paperCssVars,
   uiSkillOf,
   type CraftKnob,
 } from '../craft';
@@ -127,7 +128,7 @@ describe('looks only: nothing that lays anything out (SKL-56, SKL-58)', () => {
   it('the sheet it installs only registers properties and sets craft properties', () => {
     const css = craftStyleText();
     const rules = css.replace(/@property [^{]*\{[^}]*\}/g, '');
-    for (const m of rules.matchAll(/[{;]\s*([a-z-]+)\s*:/g)) expect(m[1]).toMatch(/^--craft-/);
+    for (const m of rules.matchAll(/[{;]\s*([a-z-]+)\s*:/g)) expect(m[1]).toMatch(/^--(craft|pk)-/);
     for (const v of CRAFT_VARS) expect(css).toContain(`@property ${v.name} {`);
   });
   it("precise parts keep today's shape at every level", () => {
@@ -141,15 +142,26 @@ describe('looks only: nothing that lays anything out (SKL-56, SKL-58)', () => {
   });
 });
 
+describe('what the paper controls are given', () => {
+  it('Weekend crafter is the kit as it was, God-like is straight, and each only ever gets neater', () => {
+    expect(paperCssVars(TODAY_LOOK_SKILL)).toEqual({ '--pk-tilt': '1', '--pk-rough': '1', '--pk-offset': '0px', '--pk-tape-mess': '1' });
+    expect(paperCssVars(1)).toEqual({ '--pk-tilt': '0', '--pk-rough': '0', '--pk-offset': '0px', '--pk-tape-mess': '0' });
+    const at = [0, 0.25, 0.5, 0.75, 1].map((s) => Object.values(paperCssVars(s)).map(parseFloat));
+    for (let i = 1; i < at.length; i++) at[i].forEach((x, k) => expect(x).toBeLessThanOrEqual(at[i - 1][k]));
+    // (a hint, not a joke)
+    expect(Math.max(...at[0])).toBeLessThanOrEqual(2);
+  });
+});
+
 describe('live amounts and motion (UI-32, UI-38)', () => {
   it('only ink, marks and shadows may follow a drag', () => {
     expect(Object.keys(craftCssVars(0, 'live'))).toEqual(['--craft-ink-mottle', '--craft-smudge', '--craft-shadow-uneven', '--craft-lift']);
   });
   it('a wave carries only the shape amounts that differ', () => {
     const [before, after] = craftShapeChange(0.5, 0.75);
-    expect(Object.keys(before)).toEqual(['--craft-tilt', '--craft-edge', '--craft-edge-along', '--craft-edge-across', '--craft-tape-neatness', '--craft-tape-tilt']);
-    for (const [k, v] of Object.entries(after)) expect(v).toBe(craftCssVars(0.75)[k]);
-    for (const [k, v] of Object.entries(before)) expect(v).toBe(craftCssVars(0.5)[k]);
+    expect(Object.keys(before)).toEqual(['--craft-tilt', '--craft-edge', '--craft-edge-along', '--craft-edge-across', '--craft-tape-neatness', '--craft-tape-tilt', '--pk-tilt', '--pk-rough', '--pk-tape-mess']);
+    for (const [k, v] of Object.entries(after)) expect(v).toBe({ ...craftCssVars(0.75), ...paperCssVars(0.75) }[k]);
+    for (const [k, v] of Object.entries(before)) expect(v).toBe({ ...craftCssVars(0.5), ...paperCssVars(0.5) }[k]);
     expect(craftShapeChange(1, 1)).toEqual([{}, {}]);
   });
   it('only the easing follows skill, never a duration', () => {

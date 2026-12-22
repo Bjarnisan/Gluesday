@@ -270,7 +270,7 @@ void main(){
   float fibre = smoothstep(0.6, 0.8, vn(vec2(p.x * 0.6 + vn(p*0.3)*2.0, p.y * 6.0))) * 0.5 + smoothstep(0.6, 0.8, vn(vec2(p.x * 6.0, p.y * 0.6 + vn(p*0.3)*2.0))) * 0.5;
   vec3 c = toLin(u_col) * (1.0 + f * 0.06 * u_fib + m * 0.05 + fibre * 0.05 * u_fib);
   o = vec4(toSrgb(c), 1.0);
-  oh = vec4(0.0, 0.0, 0.0, 1.0);
+  oh = vec4(0.0, 1.0, 1.0, 1.0);
 }`;
 const PIECE_VS = `${H}
 layout(location=0) in vec2 a_unit;
@@ -320,7 +320,7 @@ void main(){
   float bevel = (1.0 - smoothstep(0.0, 0.12, emm)) * dot(normalize(g + 1e-5), -u_L.xy) * 0.12;
   a *= 1.0 - bevel;
   o = vec4(toSrgb(a) * cov, cov);
-  oh = vec4(u_height * cov, 0.0, 0.0, cov);
+  oh = vec4(u_height * cov, cov, cov, cov);
 }`;
 
 // ---------------------------------------------------------------------------

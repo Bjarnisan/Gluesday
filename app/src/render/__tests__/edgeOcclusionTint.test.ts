@@ -56,6 +56,6 @@ describe('edge shadow receiver tint (edge-shadow-colour)', () => {
     expect(tapeFS(0)).toContain('u_eoAmb * ringAo * eoTint(');
     expect(SHADOW_FS).toContain('eoTint(texture(u_below');
     expect(SHADOW_FS).toContain('u_tintOn > 0.5');
-    expect(SHADOW_FS).toContain('(vec3(1.0) - u_sTint[0]) * aoT');
+    expect(SHADOW_FS).toContain('(1.0 - u_sTint[0]) * aoT) / max(before');
   });
 });

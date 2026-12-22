@@ -103,6 +103,8 @@ export function nearestStop(v: number): SkillStop {
 }
 /** The names of the lowest and highest level: the labels under the ends of a skill slider (the one source for them). */
 export const SKILL_END_NAMES: [string, string] = [SKILL_LADDER[0].name, SKILL_LADDER[SKILL_LADDER.length - 1].name];
+/** What a skill slider does, said under it: "Skill" alone does not tell a newcomer that this is the messy slider. */
+export const SKILL_WORDS = 'Left: messy and wobbly. Right: neat.';
 /** Nearest stop name (ties go to the lower stop). */
 export const skillName = (v: number): string => nearestStop(v).name;
 /** "Weekend crafter +" between stops (|v - stop| >= 0.03), the bare name on a stop. */

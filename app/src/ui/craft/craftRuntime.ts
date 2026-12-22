@@ -9,7 +9,7 @@ import { useLayoutEffect } from 'react';
 import { effectiveDefault } from '../../state/pieceDefaults';
 import { useStore } from '../../state/store';
 import type { Project } from '../../model/types';
-import { CRAFT_VARS, craftCssVars, craftStyleText, uiSkillOf } from './craft';
+import { CRAFT_VARS, craftCssVars, craftLabelCss, craftStyleText, craftValues, paperCssVars, uiSkillOf } from './craft';
 import { useCraftPrefs } from './craftPrefs';
 import { createMakerSignal } from './makerSignal';
 import { playWave, type Point } from './wave';
@@ -37,7 +37,13 @@ function writeVars(vars: Record<string, string>): void {
   for (const [k, v] of Object.entries(vars)) if (root.style.getPropertyValue(k) !== v) root.style.setProperty(k, v);
 }
 
-const forcedColors = (): MediaQueryList | null => (typeof window.matchMedia === 'function' ? window.matchMedia('(forced-colors: active)') : null);
+/** A whole look: the craft amounts, and what the paper controls make of them. */
+function writeLook(skill: number): void {
+  writeVars({ ...craftCssVars(skill), ...paperCssVars(skill) });
+  document.documentElement.toggleAttribute('data-craft-askew', craftValues(skill).labelTilt > 0);
+}
+
+const forcedColors =(): MediaQueryList | null => (typeof window.matchMedia === 'function' ? window.matchMedia('(forced-colors: active)') : null);
 
 /** The pointers for a level, or the system's own when they are switched off or the system asks for high contrast. */
 function writePointers(skill: number): void {
@@ -50,7 +56,7 @@ function writePointers(skill: number): void {
 export function installCraftLook(): () => void {
   const style = document.createElement('style');
   style.id = STYLE_ID;
-  style.textContent = craftStyleText() + cursorBaseCss();
+  style.textContent = craftStyleText() + craftLabelCss() + cursorBaseCss();
   document.head.appendChild(style);
 
   // --- the look, and the wave between two looks
@@ -66,7 +72,7 @@ export function installCraftLook(): () => void {
   const wear = (skill: number) => {
     stopWave?.();
     stopWave = null;
-    writeVars(craftCssVars(skill));
+    writeLook(skill);
     setPointer(skill);
   };
   const wave = (from: number, to: number) => {
@@ -78,7 +84,7 @@ export function installCraftLook(): () => void {
     stopWave?.();
     // (the drawings are made while nothing else is happening, so the change itself is only a few properties)
     window.requestIdleCallback?.(() => cursorSet(to, getUiTheme(useStore.getState().ui.theme), useCraftPrefs.getState().pointerSize), { timeout: 100 });
-    stopWave = playWave({ from, to, origin: waveOrigin(), wear: () => writeVars(craftCssVars(to)), onMidpoint: () => setPointer(to), onEnd: () => (stopWave = null) });
+    stopWave = playWave({ from, to, origin: waveOrigin(), wear: () => writeLook(to), onMidpoint: () => setPointer(to), onEnd: () => (stopWave = null) });
   };
 
   const signal = createMakerSignal(
@@ -167,6 +173,8 @@ export function installCraftLook(): () => void {
     style.remove();
     const root = document.documentElement;
     for (const v of CRAFT_VARS) root.style.removeProperty(v.name);
+    for (const k of Object.keys(paperCssVars(0))) root.style.removeProperty(k);
+    root.removeAttribute('data-craft-askew');
     for (const k of CURSOR_KINDS) root.style.removeProperty(cursorVarName(k));
   };
 }

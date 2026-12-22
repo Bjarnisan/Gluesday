@@ -13,7 +13,7 @@ import { capPeels } from '../../model/peelMarks';
 import { settingSummary } from '../../model/glueCure';
 import { resolveLook } from '../../model/look';
 import { cardMode, isStickable, pieceHold } from '../panels/holdState';
-import { confirmBox } from '../project/overlays';
+import { confirmBox, toast } from '../project/overlays';
 import { Setting } from '../level/Setting';
 
 /** Switches the card to `mode` as one undo step (no question asked). */
@@ -23,6 +23,7 @@ export function setEditMode(mode: EditMode): void {
   s.updateProject((d) => {
     d.editMode = mode;
   }, { label: EDIT_MODE_NAME[mode] });
+  s.setUi({ status: EDIT_MODE_TIP[mode] });
 }
 
 /** The pieces that are laid down but not stuck (what leaving Dry fit would glue). */
@@ -34,8 +35,8 @@ function loosePieces(): string[] {
 /**
  * The switch as people use it: leaving Dry fit for Stuck down / For keeps with loose pieces on the card asks 'start from here'
  * (every placed piece is glued down now) or 'keep dry fitting'. Returns whether the card ended up in `mode`.
- * A third answer, 'Yes, as if glued all along', shows when the move recorder holds dry-fit moves of those pieces: it adds the
- * marks those moves would have left (as its own undo step). No hover preview or 'N marks' on the button yet.
+ * The title asks one question and every button says what it does (none starts with Yes or No). A third button shows when the
+ * move recorder holds dry-fit moves of those pieces: it also adds the marks those moves would have left (its own undo step).
  */
 export async function requestEditMode(mode: EditMode): Promise<boolean> {
   const s = useStore.getState();
@@ -46,27 +47,19 @@ export async function requestEditMode(mode: EditMode): Promise<boolean> {
     // 'Yes, as if glued all along': the dry-fit moves the recorder kept (state/moveRecorder.ts) count as peels (DOC-087)
     const moves = recordedMoves(s.project.id).filter((m) => loose.includes(m.layerId));
     let asIf = false;
-    let countToo = false; // the 'Count the dry-fit moves too' checkbox (DOC-089), off by default
-    const text = `${loose.length} ${loose.length === 1 ? 'piece is' : 'pieces are'} just laid down. Start from here: they are glued down now, and moving one later leaves a peel mark. Or keep dry fitting.`;
+    const one = loose.length === 1;
+    const text = `${one ? '1 piece is' : `${loose.length} pieces are`} only laid on the card. ${EDIT_MODE_NAME[mode]} glues ${one ? 'it' : 'them'} where ${one ? 'it lies' : 'they lie'}. ${
+      mode === 'keeps' ? `After that ${one ? 'it' : 'they'} can’t be moved until you pick another mode.` : 'If you move a glued piece later, it peels off and leaves a mark.'
+    }`;
     const ok = await confirmBox({
-      title: `Switch to ${EDIT_MODE_NAME[mode]}?`,
-      message: moves.length ? (
-        <>
-          {text}
-          <label style={{ display: 'block', marginTop: 8 }}>
-            <input type="checkbox" data-testid="count-dry-fit-moves" onChange={(e) => void (countToo = e.target.checked)} /> Count the dry-fit moves too
-          </label>
-        </>
-      ) : (
-        text
-      ),
-      confirmLabel: 'No, start from here',
+      title: one ? 'Glue the loose piece down?' : `Glue the ${loose.length} loose pieces down?`,
+      message: text,
+      confirmLabel: one ? 'Glue it down' : 'Glue them down',
       cancelLabel: 'Keep dry fitting',
       // (the count is of the moves; how many marks they leave depends on the glue each piece gets, known once they are glued)
-      extra: moves.length ? { label: `Yes, as if glued all along (${moves.length} ${moves.length === 1 ? 'move' : 'moves'})`, onPick: () => void (asIf = true) } : undefined,
+      extra: moves.length ? { label: `Glue down, with marks from ${moves.length} earlier ${moves.length === 1 ? 'move' : 'moves'}`, onPick: () => void (asIf = true) } : undefined,
     });
     if (!ok) return false;
-    asIf = asIf || countToo;
     const n = fixInPlace(loose);
     const settling = settingSummary(useStore.getState().project.layers.filter((l) => loose.includes(l.id)).map((l) => resolveLook(useStore.getState().project, l).glue.type));
     setEditMode(mode);
@@ -81,11 +74,26 @@ export async function requestEditMode(mode: EditMode): Promise<boolean> {
       }
     }
     clearRecordedMoves(s.project.id);
-    useStore.getState().setUi({ status: `${n} ${n === 1 ? 'piece' : 'pieces'} glued down. ${EDIT_MODE_NAME[mode]} ${asIf ? `as if glued all along${marks ? `: ${marks} peel ${marks === 1 ? 'mark' : 'marks'}` : ''}` : 'from here'}.${settling ? ` ${settling}.` : ''}` });
+    useStore.getState().setUi({ status: `${n} ${n === 1 ? 'piece' : 'pieces'} glued down${asIf && marks ? `, with ${marks} ${marks === 1 ? 'mark' : 'marks'} from earlier moves` : ''}. ${mode === 'keeps' ? 'Locked in place now.' : 'Moving one now leaves a mark.'}${settling ? ` ${settling}.` : ''}` });
     return true;
   }
   setEditMode(mode);
   return true;
+}
+
+/** A refused move says so next to the card too, with the way out on a button: the status line alone was missed. */
+const TUG_NOTE_MS = 6000;
+let tugNoteUntil = 0;
+function showTugNote(): void {
+  if (Date.now() < tugNoteUntil) return; // (a drag asks many times: one note)
+  tugNoteUntil = Date.now() + TUG_NOTE_MS;
+  toast('This piece is locked in place: the card is in For keeps.', 'warn', TUG_NOTE_MS, {
+    label: 'Switch to Stuck down',
+    onClick: () => {
+      tugNoteUntil = 0;
+      void requestEditMode('stuck');
+    },
+  });
 }
 
 /** `shown` = the mode that is lit now (the chosen one, else the derived one the status chip shows). */
@@ -95,6 +103,7 @@ export function ModeSwitch({ shown }: { shown: EditMode }) {
       onTug(() => {
         const ui = useStore.getState().ui;
         useStore.setState({ ui: { ...ui, status: TUG_MESSAGE } });
+        showTugNote();
       }),
     [],
   );

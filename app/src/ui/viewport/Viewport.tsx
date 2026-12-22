@@ -37,6 +37,8 @@ import { useWorkSurfaceSync } from './workSurfaceView';
 import { isSidewaysWheel, wheelPixels, wheelZoomFactor } from './wheelZoom';
 import { installShortcuts } from './shortcuts';
 import { EmptyState } from './EmptyState';
+import { looseCrossed } from '../panels/crossing';
+import { TAPE_LAID_LOOSE } from '../panels/holdActions';
 import { ViewControls } from './ViewControls';
 import { PageStrip } from '../pages/PageStrip';
 import { DeskLayer } from '../../desk/ui/DeskLayer';
@@ -928,7 +930,7 @@ export function Viewport() {
         // how well it is laid and torn is the skill at this moment, read once and kept with the strip (GLU-135)
         l.laid = tapeLaid(effectiveDefault(s.project, 'skill'));
         s.addLayer(l);
-        s.setUi({ tool: 'select' });
+        s.setUi({ tool: 'select', status: looseCrossed(st().project, l).length ? TAPE_LAID_LOOSE : 'Tape laid. Ctrl+Z takes it back.' });
         return;
       }
     }
@@ -1060,7 +1062,8 @@ export function Viewport() {
           {hud.text}
         </div>
       )}
-      {project.layers.length === 0 && !project.background.imageAssetId && (!project.opening || project.opening.open === 'front') && !active && !menu && <EmptyState />}
+      {/* (not while a drawing tool is in hand: the note would lie over the spot to draw on and swallow the click) */}
+      {project.layers.length === 0 && !project.background.imageAssetId && (!project.opening || project.opening.open === 'front') && !active && !menu && (tool === 'select' || tool === 'pan') && <EmptyState />}
       <PageStrip />
       <ViewControls />
       <DeskBroom />

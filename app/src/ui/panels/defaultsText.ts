@@ -14,6 +14,8 @@ import type { GlueTypeId } from '../../model/types';
 export const EVERY_PIECE_TITLE = 'Every piece';
 export const EVERY_PIECE_INTRO = 'Pieces follow these unless you set their own on the piece.';
 export const EVERY_PIECE_RESET_HINT = "Use the style's own skill and way of sticking down for every piece again";
+/** Under "Stuck down with" on a card that started as a dry fit, while the style decides the glue. */
+export const DRY_START_NOTE = 'New pieces start Loose; "Fix in place" sticks them down with this.';
 /** The button under a count of pieces that have their own value. */
 export const MAKE_FOLLOW = 'Make them follow';
 
