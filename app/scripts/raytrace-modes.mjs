@@ -25,10 +25,7 @@ async function open(init) {
   return page;
 }
 const shot = async (page) => createHash('sha256').update(await page.locator('canvas').first().screenshot()).digest('hex');
-/**
- * The full-size export, exactly. (Not the view: Standard's own view of a freshly opened card comes out in one of two ways, about 700
- * pixels at the tape and one step of 255 elsewhere, with no mode switch involved. Its export is the same every time.)
- */
+/** The full-size export's pixels (the view alone could hide a change that only shows at full size). */
 const exported = async (page) => createHash('sha256').update(await page.evaluate(async () => {
   const bmp = await createImageBitmap(await window.__engine.exportPng(1));
   const c = new OffscreenCanvas(bmp.width, bmp.height).getContext('2d');
@@ -81,6 +78,7 @@ try {
   await again.evaluate(() => window.__engine.setRenderMode('standard'));
   await again.evaluate(() => window.__engine.whenWarm());
   await again.waitForTimeout(1500);
+  check('Standard is the same picture afterwards', (await shot(again)) === std);
   check('Standard exports the same picture afterwards', (await exported(again)) === stdFile);
   await again.close();
 
