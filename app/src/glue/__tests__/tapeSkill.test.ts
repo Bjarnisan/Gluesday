@@ -23,7 +23,7 @@ describe('tape skill table', () => {
 
   it('is deterministic and stores a versioned record', () => {
     expect(tapeHand(0.3)).toEqual(tapeHand(0.3));
-    expect(tapeLaid(0.5)).toEqual({ v: 1, skill: 0.5 });
+    expect(tapeLaid(0.5)).toEqual({ v: 2, skill: 0.5 });
     expect(tapeLaid(7).skill).toBe(1);
     expect(tapeLaid(NaN).skill).toBe(0.5);
   });
@@ -59,14 +59,14 @@ describe('tape width and folded ends', () => {
     expect(count(1)).toBe(0);
   });
 
-  it('folds back 4 to 12 mm, askew by 10 to 40 degrees, and never on a short strip', () => {
+  it('folds 4 to 12 mm under, only a few degrees askew, and never on a short strip', () => {
     for (let seed = 1; seed <= 400; seed++) {
       expect(tapeSpec('masking', 24, 19, '#e6d9b3', 0, seed, 0.35, tapeHand(0)).fold).toBeUndefined();
       const f = tapeSpec('masking', 60, 19, '#e6d9b3', 0, seed, 0.35, tapeHand(0)).fold;
       if (!f) continue;
       const askew = (Math.asin(Math.abs(f[1])) * 180) / Math.PI;
-      expect(askew).toBeGreaterThan(9.9);
-      expect(askew).toBeLessThan(40.1);
+      expect(askew).toBeGreaterThan(2.4);
+      expect(askew).toBeLessThan(8.1);
       const depth = 30 - Math.abs(f[2] / f[0]);
       expect(depth).toBeGreaterThan(3.9);
       expect(depth).toBeLessThan(12.1);

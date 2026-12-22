@@ -26,6 +26,7 @@ import { buildHotLayerMap, buildStrokeMap } from './strokes';
 import { assemblySeed, planTapeStrips, type TapeStrip } from './tapePlan';
 import { DUCT_FIB_MAX, DUCT_LONG_FIB_MAX, DUCT_WEFT_MM, TAPE_KIND_ID, cornerTapeFor, profileMips, tapeLongEdges, tapeProfile, tapeSpec, type TapeLongEdges, type TapeSpec } from './tapeLook';
 import { MAX_WRINKLES, tapeHand } from './tapeSkill';
+import { tapeParts, tapePose } from './tapePose';
 import { seamInTopFrame, tapeOverlap, type StripFrame } from './tapeSeam';
 import { COPY_FS, COPY_VS, GLUE_VS, SEAM_FS, TAPE_VS, TENT_FINAL_FS, TENT_INIT_FS, TENT_JFA_FS, TENT_STIFF_FS, glueFS, tapeFS } from './shaders';
 
@@ -533,7 +534,7 @@ export function createGluePass(kit: GLKit): GluePass {
    * `reach` (mm) > 0 drapes the tape over big height steps with the tent field (costs ~8 tiny
    * passes); 0 uses a cheap local ring (fine for tape over flat-glued paper).
    */
-  function drawTape(ctx: PassContext, spec: TapeSpec, m: Mat3, opacity = 1, reach = 0) {
+  function drawTape(ctx: PassContext, spec: TapeSpec, m: Mat3, opacity = 1, reach = 0, part: [number, number, number] = [0, 0, 0]) {
     const ring = tapeRing(ctx);
     // room for the shadow of tape spanning a step (offset ~ step height / tan(light elevation)), and for the edge-shadow ring
     // (reach EDGE_AO_REACH_MM at most: the same margin as a piece's shadow quad)
@@ -597,6 +598,7 @@ export function createGluePass(kit: GLKit): GluePass {
       .f('u_matte', spec.matte)
       .f('u_fold', spec.fold?.[0] ?? 0, spec.fold?.[1] ?? 0, spec.fold?.[2] ?? 0, spec.fold ? 1 : 0)
       .f('u_press', spec.press ?? 0)
+      .f('u_part', part[0], part[1], part[2])
       .f('u_porosity', surfacePorosity(ctx))
       .f('u_aging', 0)
       .f('u_opacity', opacity)
@@ -972,8 +974,14 @@ export function createGluePass(kit: GLKit): GluePass {
       try {
         const lift = layer.look.glue?.lift ?? 0.3;
         const spec = tapeSpec(layer.tape, Math.max(1, layer.lengthMm), Math.max(1, layer.widthMm), layer.color, layer.pattern, layer.seed, lift, tapeHand(layer.laid ? layer.laid.skill : effectiveDefault(ctx.project, 'skill')));
-        const m = mat3Mul(rl.layerMatrix, mat3Scale(ctx.pxPerMm, ctx.pxPerMm));
-        drawTape(ctx, spec, m, layer.opacity, TENT_REACH_LAYER);
+        const flat = mat3Mul(rl.layerMatrix, mat3Scale(ctx.pxPerMm, ctx.pxPerMm));
+        // the hand's lay: a small turn, and now and then a pinch that sends the rest of the strip off at an angle (tapePose)
+        const pose = tapePose(layer);
+        for (const q of tapeParts(pose, spec.widthMm)) {
+          const side = pose?.pinch?.side ?? 0;
+          drawTape(ctx, spec, mat3Mul(flat, q.m), layer.opacity, TENT_REACH_LAYER, [q.x, q.keep, side]);
+        }
+        const m = mat3Mul(flat, tapeParts(pose, spec.widthMm)[0].m);
         // a tape strip laid across an earlier tape layer of this frame: the doubled film is denser (tapeSeam). Frames in mm of this render.
         const o = mat3Apply(m, 0, 0), ax = mat3Apply(m, 1, 0);
         const k = ctx.pxPerMm;

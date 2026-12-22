@@ -315,7 +315,7 @@ export interface TapeLayer extends LayerBase {
    * The hand that laid it (GLU-135): the skill ladder value, read once when the strip was laid, with a version seam.
    * Absent = the plain look (automatic strips, older cards). See glue/tapeSkill.ts.
    */
-  laid?: { v: 1; skill: number };
+  laid?: { v: 1 | 2; skill: number };
 }
 
 export interface GlueStroke {
