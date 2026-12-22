@@ -232,6 +232,7 @@ brief lists; many files name their owning role in an `OWNER:` note.
 | Cards that open | `app/src/model/pages.ts`, `app/src/ui/pages/**` (section 4) |
 | Handwriting and drawing | `app/src/fonts/handwriting/**`, `app/src/build/{drawing,drawn,written,ink*}.ts`, `build/marks/**` (section 4) |
 | Craft box, glitter, stickers | `app/src/craftbox/**`, `app/src/glitter/**`, `app/src/model/sticker*.ts`, `app/src/sticker/**` (section 4) |
+| Parts that move | `app/src/mech/**` (docs/MECHANISMS.md) |
 | Desk and hand motion | `app/src/desk/**` (scraps beside the card), `app/src/motion/handMotion.ts` |
 | Rendering | `app/src/render/`: `Renderer.ts`, `light.ts`, `environment.ts`, `environmentDefs.ts`, `imperfections.ts`, `resources.ts`, `frameLru.ts`, `glkit.ts`, `contracts.ts`, `util.ts`, `shaders/*`, `capture/*` |
 | Projects | `app/src/project/`: `io.ts`, `zip.ts`, `autosave.ts`, `idb.ts`, `lifecycle.ts`, `styleSwitch.ts`, `styleFollow.ts`, `moodboard.ts`, `photos.ts`, `history/*` |

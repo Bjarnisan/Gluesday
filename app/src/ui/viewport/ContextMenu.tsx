@@ -37,6 +37,7 @@ import { blowGlitter, removeGlitter } from '../../glitter/actions';
 import { GLITTER_TEXT } from '../../glitter/text';
 import { isStickable, pieceHold } from '../panels/holdState';
 import { fixPieces, loosenPieces } from '../panels/holdActions';
+import { cardMoveItems, pieceMoveItems } from '../../mech/menu';
 
 export interface ContextMenuState {
   /** Viewport px where the menu opens. */
@@ -236,6 +237,9 @@ export function pieceItems(project: Project, selection: readonly ID[], hit: ID |
   }
   if (groupItems.length) items.push(...groupItems, { id: 'sg', label: '', separator: true });
 
+  // --- make it move (a group's menu is already as tall as a small window: there the craft box has the same things) ---
+  if (!groupPicked && !partial.length) items.push(...pieceMoveItems(layers, unlocked.length > 0));
+
   // --- flip ------------------------------------------------------------------------------------------------------------
   if (groupPicked) {
     // a picked group flips about the middle of its box, as one; Straighten is not offered (amendment G5)
@@ -335,6 +339,7 @@ export function cardItems(project: Project, at: Vec2): MenuItem[] {
     },
     { id: 'photo', label: 'Cut out a photo…', icon: 'scissors', action: () => openCuttingMat({}) },
     { id: 'sticker', label: 'Add a sticker here', icon: 'shape', action: () => void addSticker(at) },
+    ...(beside ? [] : cardMoveItems(at)),
     { id: 's1', label: '', separator: true },
     {
       id: 'all',

@@ -1,156 +1,165 @@
 /**
- * EXPERIMENT (paper mechanisms): how paper moves. The hand sets targets; the parts follow with friction. Skill 1 glides,
- * skill 0 catches, jams, sits crooked and wobbles in place, angle and height.
+ * How one moving part follows the hand. Pure, no drawing. `pos` 0 = at rest (door shut, figure down), 1 = at the stop.
+ *
+ *  - paper rubs: below a small difference the part stays where it is, then it slips after the hand (more, the rougher it was cut)
+ *  - Daycare and thereabouts: the first pull jams halfway. Letting go and pulling again always takes it to the end
+ *  - Weekend crafter: it catches for a moment and gives way
+ *  - God-like: no friction to feel, no play, no swing
  */
-export interface Hand {
-  /** 0..1 how far the tab / the string is pulled. */
-  tab: number;
-  string: number;
-  /** Radians the wheel rim has been dragged to. */
-  wheel: number;
-  /** 0..1 how far the flap is open. */
-  door: number;
+import type { MechKind } from '../model/types';
+
+/** What the part does when it is let go. */
+const LET_GO: Record<MechKind, 'fall' | 'stay' | 'back'> = { flap: 'fall', pullup: 'stay', jack: 'back', wheel: 'stay' };
+
+export interface MotionOptions {
+  kind: MechKind;
+  /** 0 Daycare .. 1 God-like. */
+  skill: number;
+  seed: number;
 }
 
-export interface Pose {
-  dx: number;
-  dy: number;
-  rot: number;
-  /** Width factor about the pivot (a flap seen from above). */
-  sx: number;
-  /** Extra height, mm. */
-  dz: number;
-}
+const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
 
-export const TAB_TRAVEL = 60;
-export const SANTA_RISE = 184;
-export const STRING_TRAVEL = 80;
-
-interface Slider { p: number; stuck: boolean; jammed: boolean }
-interface Swing { a: number; v: number }
-
-export class Mechanism {
-  private tab: Slider = { p: 0, stuck: true, jammed: false };
-  private cord: Slider = { p: 0, stuck: true, jammed: false };
-  private wheel: Slider = { p: 0, stuck: true, jammed: false };
-  private door: Swing = { a: 0, v: 0 };
-  private limbs: Swing[] = [0, 1, 2, 3].map(() => ({ a: 0, v: 0 }));
-  private sway: Swing = { a: 0, v: 0 };
-  private santaArm: Swing = { a: 0, v: 0 };
-  private tabTension = 0;
+export class Motion {
+  pos = 0;
+  vel = 0;
+  /** Where the hand wants it. */
+  target = 0;
+  held = false;
+  /** The hand pulls and it does not come: the paper bows. 0..1. */
+  strain = 0;
+  /** It stopped short and wants a second pull. */
+  jammed = false;
+  /** A tap: it goes by itself to here. */
+  private going: number | null = null;
+  private freed = false;
   private readonly loose: number;
+  private readonly jamAt: number;
+  readonly turns: boolean;
 
-  constructor(readonly skill: number) {
-    this.loose = 1 - skill;
+  constructor(private readonly o: MotionOptions) {
+    this.loose = clamp(1 - o.skill, 0, 1);
+    this.jamAt = 0.4 + ((o.seed >>> 3) % 100) / 700;
+    this.turns = o.kind === 'wheel';
   }
 
-  get pulled(): { tab: number; string: number } {
-    return { tab: this.tab.p, string: this.cord.p };
+  private get jams(): boolean {
+    return this.loose >= 0.7;
   }
 
-  /** Static friction, then sliding with a lag behind the hand; a jam at `jamAt` that needs a harder pull. */
-  private slide(s: Slider, hand: number, dt: number, unit: number, jamAt: number | null): void {
-    const L = this.loose;
-    const gap = hand - s.p;
-    let hold = unit * (0.004 + 0.17 * L * L);
-    if (jamAt !== null && !s.jammed && L > 0.5 && gap > 0 && s.p >= jamAt) hold = unit * 0.42;
-    if (s.stuck) {
-      if (Math.abs(gap) <= hold) return;
-      s.stuck = false;
-      if (jamAt !== null && s.p >= jamAt) s.jammed = true;
+  grab(): void {
+    // the second pull: whatever had caught is free now
+    if (this.jammed) this.freed = true;
+    this.jammed = false;
+    this.held = true;
+    this.going = null;
+    this.target = this.pos;
+  }
+
+  drag(to: number): void {
+    this.target = this.turns ? to : clamp(to, 0, 1);
+  }
+
+  release(): void {
+    this.held = false;
+    this.strain = 0;
+    if (this.jammed && LET_GO[this.o.kind] !== 'back') {
+      this.target = this.pos;
+      return;
     }
-    const lag = unit * 0.055 * L;
-    const to = hand - Math.sign(gap) * lag;
-    s.p += (to - s.p) * Math.min(1, dt * (16 - 5 * L));
-    if (Math.abs(to - s.p) < unit * 0.006) s.stuck = true;
+    const how = LET_GO[this.o.kind];
+    if (how === 'stay') this.target = this.pos;
+    else if (how === 'back') this.target = 0;
+    // a door past the middle falls open, else it falls shut (a jammed one stays ajar, above)
+    else this.target = this.pos > 0.4 ? 1 : 0;
   }
 
-  private spring(s: Swing, to: number, dt: number, w: number, zeta: number): void {
-    s.v += (w * w * (to - s.a) - 2 * zeta * w * s.v) * dt;
-    s.a += s.v * dt;
+  /** A click, a tap or the space bar: to the other end by itself. A string is pulled and let go; a wheel goes on by `step`. */
+  tap(step = 1 / 6): void {
+    if (this.jammed) this.freed = true;
+    this.jammed = false;
+    // (against the clock, so that the next picture comes and not the last one)
+    if (this.turns) this.going = Math.round((this.pos - step) / step) * step;
+    else this.going = this.going === 1 || (this.going === null && this.pos > 0.7) ? 0 : 1;
   }
 
-  step(hand: Hand, dt: number): void {
-    const n = Math.ceil(dt / 0.008);
-    for (let i = 0; i < n; i++) this.sub(hand, dt / n);
+  /** To a place, without a hand (closing it again before the card is worked on). */
+  send(to: number): void {
+    this.held = false;
+    this.jammed = false;
+    this.freed = true;
+    this.going = to;
   }
 
-  private sub(hand: Hand, dt: number): void {
+  /** One step of `dt` seconds. True while something still moves. */
+  step(dt: number): boolean {
+    let left = Math.min(dt, 0.1);
+    while (left > 1e-6) {
+      const h = Math.min(left, 1 / 240);
+      this.tick(h);
+      left -= h;
+    }
+    const quiet = Math.abs(this.vel) < 0.004 && !this.held && this.going === null;
+    if (quiet) this.vel = 0;
+    return !quiet;
+  }
+
+  private tick(h: number): void {
     const L = this.loose;
-    this.slide(this.tab, hand.tab, dt, 1, 0.45);
-    this.tabTension = Math.max(-0.5, Math.min(0.5, hand.tab - this.tab.p));
-    this.slide(this.cord, hand.string, dt, 1, 0.3);
-    this.slide(this.wheel, hand.wheel, dt, 1.6, null);
-    this.spring(this.door, hand.door, dt, 14 - 5 * L, 0.75 - 0.55 * L);
-    // the four pins: at skill 0 each limb has its own reach and its own stiffness
-    const gain = [1 - 0.05 * L, 1 - 0.42 * L, 1 + 0.18 * L, 1 - 0.55 * L];
-    const freq = [17 - 6 * L, 17 - 10 * L, 16 - 5 * L, 16 - 8 * L];
-    this.limbs.forEach((s, i) => this.spring(s, this.cord.p * gain[i], dt, freq[i], 0.6 - 0.48 * L));
-    this.spring(this.sway, (this.cord.p - hand.string) * L * 0.5, dt, 7, 0.08 + 0.6 * this.skill);
-    this.spring(this.santaArm, this.tab.p, dt, 11, 0.5 - 0.4 * L);
-  }
-
-  pose(group: string): Pose {
-    const L = this.loose;
-    const o: Pose = { dx: 0, dy: 0, rot: 0, sx: 1, dz: 0 };
-    const t = this.tab.p;
-    const sway = this.sway.a;
-    if (group === 'tab') {
-      o.dy = t * TAB_TRAVEL;
-      o.rot = L * (0.045 + this.tabTension * 0.22 + 0.02 * Math.sin(t * 23));
-      o.dx = L * 5 * Math.sin(t * 17);
-      o.dz = L * Math.abs(this.tabTension) * 2.5;
-    } else if (group === 'santa' || group === 'santaArm') {
-      // Santa sits on the other end of a lever: at skill 0 he leaves the track
-      const bob = L * (9 * Math.sin(t * 27) + 30 * this.tabTension);
-      o.dy = -t * SANTA_RISE * (1 - 0.12 * L) + bob + L * 8;
-      o.dx = L * (14 * Math.sin(t * 11) - 8);
-      o.rot = L * (-0.16 + 0.13 * Math.sin(t * 19) + this.tabTension * 0.35);
-      o.dz = L * 1.6 * Math.abs(Math.sin(t * 31));
-      if (group === 'santaArm') {
-        const a = -this.santaArm.a * (2.5 - 0.5 * L);
-        o.rot += a;
-      }
-    } else if (group === 'wheel') {
-      o.rot = this.wheel.p;
-      o.dx = L * 7 * Math.sin(this.wheel.p * 1.3);
-      o.dy = L * 6 * Math.cos(this.wheel.p * 1.7);
-    } else if (group === 'door') {
-      const a = Math.max(0, this.door.a) * 2.45;
-      o.sx = Math.cos(a);
-      o.dz = Math.sin(Math.min(Math.PI, a)) * 5;
-      o.rot = L * 0.05 * Math.min(1, this.door.a * 4) + L * 0.025;
-    } else if (group === 'elf' || group.startsWith('arm') || group.startsWith('leg')) {
-      const hang = L * 0.085;
-      const rot = hang + sway * 0.5;
-      o.rot = rot;
-      o.dx = L * 10 * sway * 4;
-      o.dy = -this.cord.p * (4 + 26 * L) + L * Math.abs(sway) * 30;
-      o.dz = L * Math.abs(sway) * 6;
-      const i = ['armL', 'armR', 'legL', 'legR'].indexOf(group);
-      if (i >= 0) {
-        const s = this.limbs[i];
-        const dir = i % 2 === 0 ? 1 : -1;
-        const rest = i < 2 ? 0.62 : 0.1;
-        const range = i < 2 ? 1.95 : 1.15;
-        o.rot += dir * (rest + s.a * range) + L * [0.12, -0.05, -0.09, 0.14][i];
-        // a pin through a hole that is too big: the limb rides about on it
-        o.dx += L * Math.max(-9, Math.min(9, s.v * 2.2)) + L * [4, -6, -3, 7][i];
-        o.dy += L * (7 * Math.sin(s.a * 9 + i) + [3, 9, -4, 5][i]);
-        o.dz += L * Math.min(2.5, Math.abs(s.v) * 0.5);
+    const free = this.going === null && !this.held;
+    let aim = this.going ?? this.target;
+    this.strain = 0;
+    if (!this.turns && !this.freed && aim > this.pos) {
+      if (this.jams && aim > this.jamAt && this.pos <= this.jamAt + 0.02) {
+        // it sticks: the paper gives a little, and that is all
+        this.strain = clamp((aim - this.jamAt) * 2, 0, 1);
+        if (this.pos > this.jamAt - 0.03) this.jammed = true;
+        aim = this.jamAt + this.strain * 0.015;
+        if (this.jammed && this.going !== null) {
+          this.going = null;
+          this.target = aim;
+          if (LET_GO[this.o.kind] === 'back') this.target = 0;
+        }
+      } else if (!this.jams && L > 0.2 && aim > this.jamAt && aim < this.jamAt + L * 0.24 && this.pos > this.jamAt - 0.03 && this.pos <= this.jamAt) {
+        // it catches, and lets go once the hand has pulled a bit further
+        this.strain = (aim - this.jamAt) / (L * 0.24);
+        aim = this.jamAt;
       }
     }
-    return o;
+    const slow = this.going !== null;
+    // a tap moves at the pace of a hand, not of a spring
+    if (slow) aim = this.pos + clamp(aim - this.pos, -0.16, 0.16);
+    const k = this.held || slow ? 520 - 180 * L : this.o.kind === 'jack' ? 190 : this.o.kind === 'flap' ? 70 : 220;
+    // underdamped where paper flops: a falling door, a limb swinging back
+    const flop = free && (this.o.kind === 'flap' || this.o.kind === 'jack') ? 1 - 0.62 * L : 1;
+    const c = 2 * Math.sqrt(k) * flop;
+    const off = aim - this.pos;
+    // rubbing paper sits still until it is pulled hard enough (never at the very ends: those are always reached)
+    const rub = this.held && aim > 0.02 && aim < 0.98 ? 0.03 * L : 0;
+    if (rub && Math.abs(off) < rub && Math.abs(this.vel) < 0.25) {
+      this.vel = 0;
+      return;
+    }
+    this.vel += (k * off - c * this.vel) * h;
+    this.pos += this.vel * h;
+    if (!this.turns) {
+      const max = 1;
+      if (this.pos > max) {
+        this.pos = max;
+        this.vel *= -0.25 * L;
+      } else if (this.pos < 0) {
+        this.pos = 0;
+        this.vel *= this.o.kind === 'flap' ? -0.3 * L : 0;
+      }
+    }
+    if (this.going !== null && Math.abs(this.going - this.pos) < 0.003 && Math.abs(this.vel) < 0.12) {
+      const at = this.going;
+      this.going = null;
+      this.pos = at;
+      this.vel = 0;
+      this.target = at;
+      if (at !== 0 && LET_GO[this.o.kind] === 'back') this.target = 0;
+    }
+    if (!this.turns && this.pos < 0.02 && !this.held && this.going === null) this.freed = false;
   }
 }
-
-/** The pins: centre of the figure they turn about, and each pin's own place (design px). */
-export const ELF_CENTRE: [number, number] = [905, 440];
-export const PINS: { group: string; at: [number, number] }[] = [
-  { group: 'armL', at: [874, 372] },
-  { group: 'armR', at: [936, 372] },
-  { group: 'legL', at: [872, 537] },
-  { group: 'legR', at: [938, 537] },
-  { group: 'santaArm', at: [488, 392] },
-  { group: 'wheel', at: [178, 590] },
-];

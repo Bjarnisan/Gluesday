@@ -14,6 +14,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import type { AssetMeta, CraftKind, CraftLayer, ID, Layer, PhotoAdjust, Project, ShapeKind } from '../model/types';
 import { CRAFT_DEFAULTS, CRAFT_KINDS } from '../craftbox/model';
+import { normalizeMoveTag } from '../mech/tag';
 import { normalizeAdjust } from '../color/adjust';
 import { wrapGrainAngle } from '../model/grain';
 import { canBeSticker, normalizeSticker } from '../model/sticker';
@@ -279,6 +280,11 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     const v = l.grainAngle;
     if (typeof v === 'number' && Number.isFinite(v)) l.grainAngle = wrapGrainAngle(v);
     else delete l.grainAngle;
+  }
+  if (l.moves !== undefined) {
+    const m = normalizeMoveTag(l.moves);
+    if (m) l.moves = m;
+    else delete l.moves;
   }
   if (l.paintSubject !== undefined) {
     const s = l.paintSubject as Record<string, unknown>;

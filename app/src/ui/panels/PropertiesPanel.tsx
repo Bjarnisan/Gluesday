@@ -2,7 +2,7 @@
  * Properties of the selected piece(s): transform, height, cut, paper, glue, and the kind-specific
  * sections. Multi-selection edits apply to all selected pieces. OWNER: panels/viewport agent.
  */
-import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { GlueLayer, Layer, Project } from '../../model/types';
 import { useStore } from '../../state/store';
 import { mirrorLayer, setScaleEdit } from '../../state/recutRules';
@@ -23,6 +23,7 @@ import { CraftProps } from '../../craftbox/ui';
 import { editLayers, KIND_LABEL, sameLayerExceptTransform } from './layerOps';
 import { GroupCard, GroupPosition } from './GroupCard';
 import { HoldNote } from './HoldNote';
+import { hasMechanism } from '../../mech/tag';
 import { JumpStrip } from './JumpStrip';
 import { Setting } from '../level/Setting';
 import { LevelRoot } from '../level/LevelRoot';
@@ -38,6 +39,8 @@ const d2r = (d: number) => (d * Math.PI) / 180;
  * are usually moved, scaled and turned on the card itself) beats Glue and Height by about 100x; Glue and Height
  * start folded on flat styles. Swap entries here to change the order.
  */
+const MechPanel = lazy(() => import('../../mech/ui/MechPanel'));
+
 export const PROPS_SECTION_ORDER = ['paper', 'cut', 'position', 'glue', 'height'] as const;
 
 /** Scope ids of the sections in panel order, for the footnote (the Position section's scope id is "transform"). */
@@ -330,6 +333,11 @@ export function PropertiesPanel() {
       {marker}
       <GroupCard project={project} selection={selection} />
       {!(single?.kind === 'text' && single.written) && <HoldNote project={project} layers={layers} />}
+      {hasMechanism(project.layers) && (
+        <Suspense fallback={null}>
+          <MechPanel project={project} layers={layers} />
+        </Suspense>
+      )}
       <JumpStrip layers={layers} />
       {/* the kind's own section first: the beginner's primary input (the text box, the shape, the photo) */}
       {single?.kind === 'text' && <TextPropsM project={project} layer={single} />}

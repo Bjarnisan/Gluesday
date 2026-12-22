@@ -1,8 +1,12 @@
-/* The four things in the craft box, two by two. */
+/* The things in the craft box, three in a row; below them the ones that move, two by two. */
 .cb-things {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1fr;
   gap: 6px;
+}
+
+.cb-things.cb-moves {
+  grid-template-columns: 1fr 1fr;
 }
 
 .cb-things .cb-thing {

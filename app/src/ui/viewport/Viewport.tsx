@@ -13,7 +13,7 @@
  *  - drag & drop or paste photos -> import + cutting mat
  */
 import { placeByHand } from '../../state/placeByHand';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { commitRecuts, holdCut, scaleStartOf, type ScaleStart } from './recutEdit';
 import { continueLastStep, markHistory, rewindTo, useStore, type AppState, type HistoryMark } from '../../state/store';
 import { engine, layerMatrix } from '../../engine/Engine';
@@ -60,7 +60,11 @@ import { pourGlitter } from '../../glitter/actions';
 import { GLITTER_INKS } from '../../glitter/model';
 import { dwellAmount, dwellEnd, dwellMove, pointsToMm, startDwell, type Dwell } from '../../glitter/pourPath';
 import { GLITTER_TEXT } from '../../glitter/text';
+import { hasMechanism } from '../../mech/tag';
 import './viewport.css';
+
+/** The moving parts, only for a card that has some. */
+const MechLayer = lazy(() => import('../../mech/ui/MechLayer'));
 
 type Gesture =
   | { kind: 'pan'; sx: number; sy: number; panX: number; panY: number }
@@ -1133,6 +1137,11 @@ export function Viewport() {
         guides={guides}
         showTag={tool === 'select' && !active}
       />
+      {hasMechanism(project.layers) && (
+        <Suspense fallback={null}>
+          <MechLayer />
+        </Suspense>
+      )}
       <WritingSketch />
       <DrawSurface />
       {hud && (
