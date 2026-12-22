@@ -7,6 +7,7 @@
  * every test that builds a card without the app keep producing cards without a `desk` key.
  */
 import type { ID, Project } from '../model/types';
+import { lettingGo } from '../state/letGo';
 import { moodFrom, MOOD_WINDOW_MS } from './discard';
 import type { OutlineSource } from './piece';
 import { recordDesk } from './record';
@@ -90,6 +91,16 @@ export function keepInHand<T>(cut: boolean, fn: () => T): T {
     carrying = on && cut;
   }
 }
+/** Runs an edit whose leftovers are not scraps: what fire took is ash, not a piece to sweep up. */
+export function burntAway<T>(fn: () => T): T {
+  holding = true;
+  try {
+    return fn();
+  } finally {
+    holding = false;
+  }
+}
+
 /** Runs a paste. The first one after Ctrl+X puts down what was in the hand: nothing new is cut. */
 export function fromHand<T>(fn: () => T): T {
   putting = carrying;
@@ -105,6 +116,8 @@ export function fromHand<T>(fn: () => T): T {
 export function withDesk(prev: Project, next: Project, now: number = Date.now()): Project {
   if (!on || !getPileUp() || prev.layers === next.layers) return next;
   if (hand.card !== next.id) hand = { card: next.id, ids: new Set() };
+  const off = lettingGo();
+  if (off) return recordDesk(prev, next, { outlineOf, fell: off.letters }).project;
   deletes = deletes.filter((t) => now - t < MOOD_WINDOW_MS);
   const r = recordDesk(prev, next, {
     outlineOf, inHand: hand.ids, picked: new Set(picked()), hold: holding, held: putting,

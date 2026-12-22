@@ -29,7 +29,7 @@ function commit(next: Project, label: string): void {
   st().updateProject(
     (d) => {
       const draft = d as unknown as Record<string, unknown>;
-      for (const key of ['layers', 'background', 'groups', 'peels', 'opening'] as const) {
+      for (const key of ['layers', 'background', 'groups', 'peels', 'burn', 'opening'] as const) {
         if (next[key] === undefined) delete draft[key];
         else draft[key] = next[key];
       }

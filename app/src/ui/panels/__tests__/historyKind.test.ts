@@ -35,7 +35,7 @@ const FIXTURES: ReadonlyArray<readonly [string, HistoryKind]> = [
   ['Hide', 'visibility'], ['Show', 'visibility'], ['Show all', 'visibility'], ['Hide group “Sleigh”', 'visibility'], ['Light on/off', 'visibility'],
   ['Lock', 'lock'], ['Unlock', 'lock'], ['Lock group “Sleigh”', 'lock'], ['Unlock 2 groups', 'lock'],
   // mode / peel / import
-  ['Dry fit', 'mode'], ['Stuck down', 'mode'], ['For keeps', 'mode'], ['Make loose', 'mode'], ['Make 3 pieces loose', 'mode'],
+  ['Moving a stuck piece leaves no mark', 'mode'], ['Moving a stuck piece leaves a mark', 'mode'], ['Moving a stuck piece is not allowed', 'mode'], ['Make loose', 'mode'], ['Make 3 pieces loose', 'mode'],
   ['Peel marks from dry-fit moves', 'peel'],
   ['Import 3 pictures', 'import'], ['Picture as card background', 'import'], ['Fit photo to card', 'import'], ['Unpin reference', 'import'],
   // the first row

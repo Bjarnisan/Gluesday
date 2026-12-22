@@ -17,6 +17,9 @@ import {
   type GlyphBox,
   type LetterEnv,
   type PlacedGlyph,
+  contrastRatio,
+  drawnByHand,
+  luminance,
   mix,
   smallPieceGlue,
   paperThicknessMm,
@@ -93,15 +96,40 @@ export function fillToPainted(f: Vec2[], sw: number, width: number): Vec2[] {
   return f.map(([x, y]) => [x * sx - sw / 2, -sw / 2 + y * (1 + sw)] as Vec2);
 }
 
+/** How far a slanting stroke's flat foot (blockStroke `flat`) reaches past the round end of the same stroke, to its left and right. */
+function footReach(pts: readonly Vec2[], end: 0 | 1, hw: number): { p: Vec2; left: number; right: number } | null {
+  const p = end ? pts[pts.length - 1] : pts[0];
+  const q = end ? pts[pts.length - 2] : pts[1];
+  const d = dir(q, p);
+  if (Math.abs(d[1]) < 0.5 || Math.abs(d[0]) < 0.02 || Math.abs(p[1] - (d[1] < 0 ? 0 : 1)) > 0.05) return null;
+  const shift = (hw * d[0]) / Math.abs(d[1]), half = hw / Math.abs(d[1]);
+  return { p, left: Math.max(0, half - shift - hw), right: Math.max(0, half + shift - hw) };
+}
+
 export function skelGlyphFn(spec: SkelSpec) {
   const xs = spec.xScale ?? 1;
-  return (ch: string): GlyphBox | null => {
+  return (ch: string, flat = 0): GlyphBox | null => {
     const skel = getSkeleton(ch, spec.sw, spec.variant);
     if (!skel) return null;
-    const d: SkelData = { skel, sw: spec.sw, k: 1 / (1 + spec.sw), sb: spec.sb };
-    const m = skelMat(d);
     const pts: Vec2[] = [];
-    for (const st of skel.strokes) pts.push(...densify(sampleStroke(st, { arcStepDeg: 10 }), 0.05));
+    // how far flat feet stand out on both sides: the letter needs that much more room
+    let left = 0, right = 0;
+    for (const st of skel.strokes) {
+      const pl = sampleStroke(st, { arcStepDeg: 10 });
+      pts.push(...densify(pl, 0.05));
+      if (!(flat > 0) || pl.closed || pl.pts.length < 2) continue;
+      const wide = pl.pts.map(([x, y]): Vec2 => [x * xs, y]);
+      for (const end of [0, 1] as const) {
+        const f = footReach(wide, end, spec.sw / 2);
+        if (!f) continue;
+        const a = f.p[0] - flat * f.left, b = f.p[0] + flat * f.right;
+        pts.push([a / xs, f.p[1]], [b / xs, f.p[1]]);
+        left = Math.max(left, -a);
+        right = Math.max(right, b - skel.width * xs);
+      }
+    }
+    const d: SkelData = { skel, sw: spec.sw, k: 1 / (1 + spec.sw), sb: spec.sb + left };
+    const m = skelMat(d);
     pts.push(...skel.dots);
     for (const f of skel.fills) pts.push(...fillToPainted(f, spec.sw, skel.width));
     const g = pts.map((p) => applyMat(m, [p[0] * xs, p[1]]));
@@ -118,13 +146,19 @@ export function skelGlyphFn(spec: SkelSpec) {
     }
     if (!g.length) return null;
     return {
-      advance: (skel.width * xs + spec.sw + 2 * spec.sb) * d.k,
+      advance: (skel.width * xs + spec.sw + 2 * spec.sb + left + right) * d.k,
       ink: { x0, y0, x1, y1 },
       data: d,
       profile: profileFromPoints(g, r),
     };
   };
 }
+
+/** The glyph function of a font whose strokes end square at every level. */
+const plainGlyph = (spec: SkelSpec) => {
+  const glyph = skelGlyphFn(spec);
+  return (ch: string): GlyphBox | null => glyph(ch);
+};
 
 /** Per-letter skeleton transform: horizontal stretch + smooth hand-drawn distortion field. */
 export function distorter(spec: SkelSpec, seed: number, ampMul = 1): (p: Vec2) => Vec2 {
@@ -174,17 +208,45 @@ export function add(a: Vec2, b: Vec2, s = 1): Vec2 {
 // Block letters (snip-block / pinked-block)
 // ---------------------------------------------------------------------------------------------
 
-export function blockStroke(pts: Vec2[], closed: boolean, hw: number, miterLimit: number): Ring[] {
+/**
+ * Whether `p` (the end of stroke `own`) lies on another stroke of the letter: the leg of an R, the arms of a K.
+ */
+export function onOtherStroke(strokes: readonly Polyline[], own: number, p: Vec2): boolean {
+  return strokes.some((s, k) => {
+    if (k === own) return false;
+    const n = s.pts.length;
+    for (let i = 0; i < (s.closed ? n : n - 1); i++) {
+      const a = s.pts[i], b = s.pts[(i + 1) % n];
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+      if (Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy) < 0.06) return true;
+    }
+    return false;
+  });
+}
+
+/**
+ * `flat` 0..1, for slanting strokes: at 1 one that ends on the cap line or the base line runs on until the line itself cuts it
+ * off (clipBand), so its foot is one straight edge, and one that starts on another stroke (`joined`) does not stick out on that
+ * stroke's far side. At 0 every end is trimmed square across the stroke, half a stroke past its point.
+ */
+export function blockStroke(pts: Vec2[], closed: boolean, hw: number, miterLimit: number, flat = 0, joined?: (p: Vec2) => boolean): Ring[] {
   const out: Ring[] = [];
   const n = pts.length;
   if (n < 2) return out;
+  const end = (p: Vec2, d: Vec2): number => {
+    if (!(flat > 0) || Math.abs(d[1]) < 0.5) return hw;
+    const onLine = d[1] < 0 ? Math.abs(p[1]) < 0.05 : Math.abs(p[1] - 1) < 0.05;
+    if (onLine) return hw + flat * ((hw * (1 + Math.abs(d[0]))) / Math.abs(d[1]) - hw);
+    return Math.abs(d[0]) > 0.2 && joined?.(p) ? hw * (1 - flat) : hw;
+  };
   const segs = closed ? n : n - 1;
   for (let i = 0; i < segs; i++) {
     const a = pts[i];
     const b = pts[(i + 1) % n];
-    const e0 = !closed && i === 0 ? hw : 0;
-    const e1 = !closed && i === segs - 1 ? hw : 0;
     const d = dir(a, b);
+    const e0 = !closed && i === 0 ? end(a, [-d[0], -d[1]]) : 0;
+    const e1 = !closed && i === segs - 1 ? end(b, d) : 0;
     const nn = leftN(d);
     const A = add(a, d, -e0);
     const B = add(b, d, e1);
@@ -272,25 +334,26 @@ function makeBlockFont(id: string, spec: SkelSpec, pinked = false): FontImpl {
   // fat strokes plus the teeth eating in from both sides close the counters of small pinked
   // letters (R, A, B at 6-8 mm): a crafter cutting that small draws the letters lighter
   const smallGlyph = pinked ? skelGlyphFn({ ...spec, sw: spec.sw * 0.72 }) : bigGlyph;
-  const glyph = (ch: string, env: LetterEnv) => (env.capPx / env.pxPerMm < PINKED_SMALL_CAP_MM ? smallGlyph : bigGlyph)(ch);
-  const polysFor = (g: PlacedGlyph): Ring[] => {
+  const glyph = (ch: string, env: LetterEnv) => (env.capPx / env.pxPerMm < PINKED_SMALL_CAP_MM ? smallGlyph : bigGlyph)(ch, 1 - drawnByHand(env));
+  const polysFor = (g: PlacedGlyph, env: LetterEnv): Ring[] => {
     const d = g.box.data as SkelData;
     const hw = d.sw / 2;
-    const dist = distorter(spec, g.seed);
+    const hand = drawnByHand(env);
+    const dist = distorter(spec, g.seed, hand);
     const rng = new Rng(hashSeed(g.seed, 'blk'));
     const out: Ring[] = [];
-    for (const st of d.skel.strokes) {
-      const pl = sampleStroke(st, { arcStepDeg: 45, coarse: true, phaseDeg: 22.5 });
+    const drawn = d.skel.strokes.map((st) => sampleStroke(st, { arcStepDeg: 45, coarse: true, phaseDeg: 22.5, tangent: 1 - hand }));
+    for (const [k, pl] of drawn.entries()) {
       const inBand = pl.pts.every(([, y]) => y >= -0.02 && y <= 1.02);
       const pts = pl.pts.map(dist);
-      for (const r of blockStroke(pts, pl.closed, hw, 2.4)) {
+      for (const r of blockStroke(pts, pl.closed, hw, 2.4, inBand ? 1 - hand : 0, (p) => onOtherStroke(drawn, k, p))) {
         const c = inBand ? clipBand(r, -hw, 1 + hw) : r;
         if (c.length >= 3) out.push(orientCW(c));
       }
     }
     for (const p of d.skel.dots) {
       const s = hw * 1.15;
-      const a = rng.range(-0.12, 0.12);
+      const a = rng.range(-0.12, 0.12) * hand;
       const c = dist(p);
       const sq: Ring = [
         [-s, -s],
@@ -319,7 +382,7 @@ function makeBlockFont(id: string, spec: SkelSpec, pinked = false): FontImpl {
         const look = pieceLook(env);
         const fill: FillSpec = { kind: 'color', color: g.color };
         if (pinked) {
-          const u = unionMask(polysFor(g));
+          const u = unionMask(polysFor(g, env));
           if (!u) continue;
           const outline = traceMask(u.mask, 127.5, 0.3).map((r) => r.map(([x, y]) => [x + u.ox, y + u.oy] as Vec2));
           // (sub-pixel strokes of tiny letters in a quick low-res build trace to nothing)
@@ -344,7 +407,7 @@ function makeBlockFont(id: string, spec: SkelSpec, pinked = false): FontImpl {
           if (p) out.push(p);
           continue;
         }
-        const p = unionPiece(`g${g.index}`, polysFor(g), fill, look, g.cutSeed);
+        const p = unionPiece(`g${g.index}`, polysFor(g, env), fill, look, g.cutSeed);
         if (p) out.push(p);
       }
       return out;
@@ -416,7 +479,7 @@ function wobblyBlob(poly: Vec2[], seed: number, amp: number): Ring {
 }
 
 function makeKinderFont(spec: SkelSpec): FontImpl {
-  const glyph = skelGlyphFn(spec);
+  const glyph = plainGlyph(spec);
   const polysFor = (g: PlacedGlyph): Ring[] => {
     const d = g.box.data as SkelData;
     const hw = d.sw / 2;
@@ -695,7 +758,7 @@ function makeTornFont(spec: SkelSpec): FontImpl {
     spaceWidth: 0.45,
     opticalGap: 0.12,
     jitter: { rot: 0.8, min: 0.1 },
-    glyph: skelGlyphFn(spec),
+    glyph: plainGlyph(spec),
     defaultBacking: 'none',
     letterPolys: (g) => tornStrips(g, spec).map((s) => s.ring),
     build(glyphs, env) {
@@ -950,10 +1013,10 @@ interface RibbonPart {
   folds: [Vec2, Vec2][];
 }
 
-function ribbonParts(g: PlacedGlyph, spec: SkelSpec): RibbonPart[] {
+function ribbonParts(g: PlacedGlyph, spec: SkelSpec, env: LetterEnv): RibbonPart[] {
   const d = g.box.data as SkelData;
   const hw = d.sw / 2;
-  const dist = distorter(spec, g.seed);
+  const dist = distorter(spec, g.seed, drawnByHand(env));
   const out: RibbonPart[] = [];
   for (const st of d.skel.strokes) {
     const pl = sampleStroke(st, { arcStepDeg: 60, even: true });
@@ -985,8 +1048,16 @@ function ribbonParts(g: PlacedGlyph, spec: SkelSpec): RibbonPart[] {
  * Back of the strip: like origami paper, coloured on one side and near-white on the other (a
  * hint of the dye bleeds through). backingColor overrides it.
  */
+const RIBBON_PALE_CARD = 0.45, RIBBON_BACK_CONTRAST = 1.6;
+
 function ribbonBackColor(front: RGB, env: LetterEnv): RGB {
-  return env.layer.backingColor ?? mix(front, '#f6f1e5', 0.84);
+  if (env.layer.backingColor) return env.layer.backingColor;
+  // on a pale card a nearly white back cannot be seen, and with half its strips gone the word cannot be read:
+  // there the dye has gone further through, until the strip stands out from the card
+  const card = env.ctx?.project?.background?.color;
+  let pale = 0.84;
+  while (card && luminance(card) > RIBBON_PALE_CARD && pale > 0.3 && contrastRatio(mix(front, '#f6f1e5', pale), card) < RIBBON_BACK_CONTRAST) pale -= 0.04;
+  return mix(front, '#f6f1e5', pale);
 }
 
 /**
@@ -1050,9 +1121,9 @@ function makeRibbonFont(spec: SkelSpec): FontImpl {
     id: 'folded-ribbon',
     spaceWidth: 0.45,
     opticalGap: 0.12,
-    glyph: skelGlyphFn(spec),
+    glyph: plainGlyph(spec),
     defaultBacking: 'none',
-    letterPolys: (g) => ribbonParts(g, spec).map((p) => p.ring),
+    letterPolys: (g, env) => ribbonParts(g, spec, env).map((p) => p.ring),
     build(glyphs, env) {
       const out: PieceSource[] = [];
       const look = smallPieceGlue(pieceLook(env), skelStrokeMm(spec, env));
@@ -1060,7 +1131,7 @@ function makeRibbonFont(spec: SkelSpec): FontImpl {
       for (const g of glyphs) {
         const back = ribbonBackColor(g.color, env);
         const band = g.capPx * 0.17;
-        ribbonParts(g, spec).forEach((part, i) => {
+        ribbonParts(g, spec, env).forEach((part, i) => {
           const color = part.back ? back : g.color;
           const p = pieceFromRings(`g${g.index}.${i}`, [part.ring], { kind: 'color', color }, look, {
             seed: hashSeed(g.cutSeed, i),
@@ -1143,10 +1214,10 @@ function facetsForPolyline(pts: Vec2[], closed: boolean, hw: number, miterLimit:
   return out;
 }
 
-function origamiFacets(g: PlacedGlyph, spec: SkelSpec): Facet[] {
+function origamiFacets(g: PlacedGlyph, spec: SkelSpec, env: LetterEnv): Facet[] {
   const d = g.box.data as SkelData;
   const hw = d.sw / 2;
-  const dist = distorter(spec, g.seed);
+  const dist = distorter(spec, g.seed, drawnByHand(env));
   const out: Facet[] = [];
   for (const st of d.skel.strokes) {
     const pl = sampleStroke(st, { arcStepDeg: 45, coarse: true, phaseDeg: 22.5 });
@@ -1203,15 +1274,15 @@ function makeOrigamiFont(spec: SkelSpec): FontImpl {
     id: 'origami-facet',
     spaceWidth: 0.45,
     opticalGap: 0.1,
-    glyph: skelGlyphFn(spec),
+    glyph: plainGlyph(spec),
     defaultBacking: 'none',
-    letterPolys: (g) => origamiFacets(g, spec).map((f) => f.ring),
+    letterPolys: (g, env) => origamiFacets(g, spec, env).map((f) => f.ring),
     build(glyphs, env) {
       const out: PieceSource[] = [];
       // folded strips are narrow: foam pads would stick out from under them
       const look = smallPieceGlue(pieceLook(env), (spec.sw / (1 + spec.sw)) * (env.capPx / env.pxPerMm));
       for (const g of glyphs) {
-        const facets = origamiFacets(g, spec);
+        const facets = origamiFacets(g, spec, env);
         const u = unionMask(facets.map((f) => f.ring));
         if (!u) continue;
         const L = env.lightDir;

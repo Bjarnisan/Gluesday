@@ -90,8 +90,8 @@ export function measureHairs(img, ppm, o = {}) {
  * Hairs of a RAW edge crop (columns run OUTWARD, the first `inPx` columns are paper inside the edge, the ground is in the farthest
  * half millimetre): the lit paper body P = the pixels above `bodyFrac` (0.8) of the paper level that are connected to the paper
  * columns; the anti-aliased ramp and the feather of the cut are the pixels within `rampMm` of P (not hairs); a hair is a connected
- * component (8-neighbourhood) of the pixels beyond the ramp that differ from the ground by more than `thresh` and that starts
- * next to the ramp. Length = how far it reaches out of the paper body (mm), measured from the body's boundary at its root row.
+ * component (8-neighbourhood) of the pixels beyond the ramp that are BRIGHTER than the ground by more than `thresh` and that
+ * starts next to the ramp (paper hairs are lit; the shadow of the sheet and the dark grain of the ground are not hairs). Length = how far it reaches out of the paper body (mm), measured from the body's boundary at its root row.
  * Needs paper at least 3x brighter than the ground. Returns the numbers of measureHairs plus `lengths`.
  */
 export function measureOutside(raw, inPx, ppm, o = {}) {
@@ -133,7 +133,7 @@ export function measureOutside(raw, inPx, ppm, o = {}) {
   }
   const limit = Math.max(g, 0.02) * thresh;
   const mask = new Uint8Array(w * h);
-  for (let i = 0; i < mask.length; i++) mask[i] = !near[i] && Math.abs(lum[i] - g) > limit ? 1 : 0;
+  for (let i = 0; i < mask.length; i++) mask[i] = !near[i] && lum[i] - g > limit ? 1 : 0;
   const seen = new Uint8Array(w * h);
   const maxX = Math.max(1, gx0);
   const lengths = [];

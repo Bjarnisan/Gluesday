@@ -52,6 +52,7 @@ const SURFACE: Record<PaperTypeId, ConditionId> = {
   printer: 'crpc3',
   cardstock: 'crpc3',
   watercolor: 'crpc3',
+  handmade: 'crpc3',
   vellum: 'crpc3',
   parchment: 'crpc3',
   newspaper: 'crpc1',

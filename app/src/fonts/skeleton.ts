@@ -111,6 +111,8 @@ const DEFS: Record<string, GlyphDef> = {
 
 /** Alternates for heavy block letters (more room for counters at fat stroke widths). */
 const BLOCK_DEFS: Record<string, GlyphDef> = {
+  // (the fat strokes and the square dot would meet and make an I: the stem stops higher)
+  '!': { w: 0, s: ['M0 0 L0 0.48'], d: [[0, 1]] },
   A: { w: 0.86, s: ['M0 1 L0.32 0 L0.54 0 L0.86 1', 'M0.17 0.7 L0.69 0.7'] },
   M: { w: 0.86, s: ['M0 1 L0 0 L0.43 0.58 L0.86 0 L0.86 1'] },
   V: { w: 0.78, s: ['M0 0 L0.31 1 L0.47 1 L0.78 0'] },
@@ -346,6 +348,8 @@ export interface SampleOpts {
   /** Coarse mode: place arc vertices on multiples of arcStepDeg (+ phase) for symmetric polygons. */
   coarse?: boolean;
   phaseDeg?: number;
+  /** Coarse mode, 0..1: at 1 the corners lie outside the arc, so every facet touches it and no short, almost straight facet is left where the arc begins. */
+  tangent?: number;
   /** Even mode: split every arc into equal parts of at most ~arcStepDeg (full circles start half a step late). */
   even?: boolean;
   /** Horizontal stretch of the skeleton (wider letters for heavy strokes). */
@@ -395,7 +399,8 @@ export function sampleStroke(st: SkelStroke, o: SampleOpts): Polyline {
         marks.push(a);
       }
       if (dir < 0) marks.reverse();
-      for (const a of marks) push(at(a));
+      const out = 1 + (o.tangent ?? 0) * (1 / Math.cos((step / 2) * D) - 1);
+      for (const a of marks) push([g.cx + out * g.rx * Math.cos(a * D), g.cy + out * g.ry * Math.sin(a * D)]);
     } else {
       const n = Math.max(2, Math.ceil(Math.abs(sweep) / o.arcStepDeg));
       for (let k = 1; k < n; k++) push(at(g.a0 + (sweep * k) / n));

@@ -1,4 +1,5 @@
 import type { Layer, LookOverrides, PieceLook, Project, ProjectStyle } from './types';
+import { applyMaterials } from './materials';
 import { getStyle } from './styles';
 import { applyPieceDefaults, followsPieceDefaults } from './pieceDefaults';
 
@@ -21,7 +22,7 @@ function stripUndef<T extends object>(o: T | undefined): Partial<T> {
 }
 
 /** The slice of a Project that decides a piece's look (callers pass the whole project so every field flows). */
-export type LookProjectInput = Pick<Project, 'styleId' | 'pieceDefaults'>;
+export type LookProjectInput = Pick<Project, 'styleId' | 'pieceDefaults' | 'sheets'>;
 
 /**
  * Effective look of a layer. THE ORDER OF THE STEPS (one place; a later step wins; the maker mixer adds its step
@@ -30,16 +31,25 @@ export type LookProjectInput = Pick<Project, 'styleId' | 'pieceDefaults'>;
  *   2. the style's per-kind look (lookByKind)
  *   3. the project's piece defaults (skill, glue type; Loose until fixed on a dry-start card), for kinds image, text and shape only
  *   4. the layer's own overrides (layer.look)
+ *   5. the grade of paper and glue a hand of this skill works with (model/materials.ts), for the kinds of step 3 only and
+ *      never over a field step 4 set; nothing at the skill the style was designed for
  * then the seed rule. Lettering takes a font suggestion between 3 and 4 in the builder and in the panel
  * (fonts/common.ts withDefaults, ui/panels/layerOps.ts effectiveLook), never over a field step 3 set.
  */
-export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind' | 'look' | 'seed' | 'gluedAt'>, style?: ProjectStyle): PieceLook {
+export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind' | 'look' | 'seed' | 'gluedAt'> & { sticker?: unknown }, style?: ProjectStyle): PieceLook {
   const s = style ?? getStyle(project.styleId);
   let look = mergeLook(s.look, s.lookByKind?.[layer.kind]); // 1, 2
-  if (followsPieceDefaults(layer.kind)) look = applyPieceDefaults(look, project.pieceDefaults, layer.gluedAt !== undefined); // 3
+  const styleSkill = look.cut.skill;
+  const follows = followsPieceDefaults(layer.kind);
+  if (follows) look = applyPieceDefaults(look, project.pieceDefaults, layer.gluedAt !== undefined); // 3
   look = mergeLook(look, layer.look); // 4
+  if (follows) look = applyMaterials(look, look.cut.skill, styleSkill, layer.look, !!layer.sticker); // 5
   // Seed: style seed is a placeholder; a layer without explicit cut seed uses its own seed.
   if (layer.look.cut?.seed === undefined) look = { ...look, cut: { ...look.cut, seed: layer.seed } };
+  if (look.paper.type === 'handmade' && look.paper.sheetId) {
+    const sheet = project.sheets?.list.find((h) => h.id === look.paper.sheetId);
+    if (sheet) look = { ...look, paper: { ...look.paper, sheet } };
+  }
   return look;
 }
 

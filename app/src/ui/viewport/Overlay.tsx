@@ -7,6 +7,7 @@
 import { memo, useLayoutEffect, useRef, type ReactNode } from 'react';
 import type { ID, Project, ShapeKind, Vec2 } from '../../model/types';
 import { groupIndex } from '../../model/groups';
+import { inView } from '../../model/candle';
 import { mat3Apply } from '../../render/glkit';
 import { cornersBox, layerFrame, layerOutlineLocal, ringsToPath, svgMatrix, type Frame, type LocalOutline } from './geometry';
 import { SHAPE_ICONS } from '../panels/shapeIcons';
@@ -36,6 +37,7 @@ export interface OverlayProps {
   /** Glue brush cursor (canvas px centre + radius in canvas px). */
   brush: { at: Vec2; radiusPx: number } | null;
   showCutLines: boolean;
+  behindView: boolean;
   /** Hide transform handles (e.g. while painting / when the tool isn't select). */
   showHandles: boolean;
   /** Bumped by the engine after every frame so freshly built outlines appear. */
@@ -61,10 +63,16 @@ function GroupTagSlip(props: { id: ID; text: string; x: number; y: number; /** t
     if (w > 14) g.querySelectorAll('rect').forEach((r) => r.setAttribute('width', String(w)));
     // the slip sits on the top-left corner; when its words would reach the pin (the pin and its 44 px hit box), it sits under the box
     const width = w > 14 ? w : guess;
-    const px = props.pin ? Math.max(props.x, Math.min(props.pin[0], props.x + width)) : 0;
-    const py = props.pin ? Math.max(props.y - 17, Math.min(props.pin[1], props.y + 4)) : 0;
-    const hits = !!props.pin && Math.hypot(props.pin[0] - px, props.pin[1] - py) < 26;
-    g.setAttribute('transform', `translate(${props.x.toFixed(1)} ${(hits ? props.belowY : props.y).toFixed(1)})`);
+    const near = (spot: Vec2, y: number) => Math.hypot(spot[0] - Math.max(props.x, Math.min(spot[0], props.x + width)), spot[1] - Math.max(y - 17, Math.min(spot[1], y + 4))) < 26;
+    let y = props.pin && near(props.pin, props.y) ? props.belowY : props.y;
+    // a mechanism has a handle to pull (mech/ui/MechLayer), and the slip keeps clear of that one too: over the pin, or further down
+    const from = g.ownerSVGElement?.getBoundingClientRect();
+    const pulls = from ? [...document.querySelectorAll('.mech-handle')].map((e): Vec2 => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2 - from.left, r.top + r.height / 2 - from.top]; }) : [];
+    if (pulls.some((q) => near(q, y))) {
+      const spots = props.pin ? [...pulls, props.pin] : pulls;
+      y = [props.y, (props.pin?.[1] ?? props.y) - 31, props.belowY, props.belowY + 44].find((v) => v >= 22 && !spots.some((q) => near(q, v))) ?? y;
+    }
+    g.setAttribute('transform', `translate(${props.x.toFixed(1)} ${y.toFixed(1)})`);
   };
   useLayoutEffect(fit);
   useLayoutEffect(() => {
@@ -230,7 +238,7 @@ function OverlayImpl(props: OverlayProps) {
   const cutLines: ReactNode[] = [];
   if (props.showCutLines) {
     for (const l of project.layers) {
-      if (!gi.visible(l)) continue;
+      if (!gi.visible(l) || !inView(l, props.behindView)) continue;
       const o = layerOutlineLocal(project, l);
       if (o) cutLines.push(outlinePath(o, `vp-cutline ${o.open ? 'is-open' : ''}`, l.id));
     }

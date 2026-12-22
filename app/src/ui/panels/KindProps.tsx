@@ -2,14 +2,20 @@
  * Kind-specific properties: lettering, paper shapes, tape, glue-brush layers, photo cut-outs.
  * OWNER: panels/viewport agent.
  */
+import { stripSheet } from '../../papermill/actions';
+import { openSnowflake } from '../../snowflake/ops';
 import { useEffect, useRef, useState } from 'react';
 import type { Draft } from 'immer';
 import type { GlueLayer, ImageLayer, Layer, Project, ShapeLayer, TapeKind, TapeLayer, TextLayer } from '../../model/types';
 import { useStore } from '../../state/store';
-import { Button, ChoiceChips, ColorSwatch, Slider, TextArea, CHRISTMAS_SWATCHES } from '../kit';
+import { Button, ChoiceChips, ColorSwatch, Slider, TextArea, Toggle, CHRISTMAS_SWATCHES } from '../kit';
+import { isWindow } from '../../model/candle';
+import { WindowTissue } from '../candle/CandleControls';
+import { setWindow } from '../candle/ops';
 import { FONTS, getFont, type CutoutFont } from '../../fonts/registry';
 import { autoBackingFor } from '../../fonts/backings';
 import { EM } from '../../fonts/layout';
+import { handWonkiness } from '../../fonts/setByHand';
 import { renderFontPreview } from '../../fonts/preview';
 import { getStyle } from '../../model/styles';
 import { getGlueType } from '../../model/glues';
@@ -22,7 +28,7 @@ import { measureLettering, measureNow, type LetteringSize } from '../../fonts/me
 import { mmToPx, pxToMm } from '../../model/units';
 import { openCuttingMat } from '../ai/actions';
 import { getAssetMeta } from '../../assets/assetStore';
-import { NumField, Row, Section } from './controls';
+import { NumField, ovrLabel, Row, Section } from './controls';
 import { Setting } from '../level/Setting';
 import { PhotoColourSection } from './PhotoColourSection';
 import { editLayers,effectiveLook, fontOverride } from './layerOps';
@@ -35,8 +41,18 @@ import { LetterColors } from './LetterColors';
 import { DrawingSection, TextModeChips, WrittenControls } from './WrittenProps';
 import { mm, mult, pct } from './format';
 
+/** What gives a piece its colour. Picking one takes a piece off a handmade sheet: coloured paper has no colour of the sheet's. */
+const colourOf = (l: object): string => {
+  const c = l as { fill?: unknown; palette?: unknown; letterColors?: unknown; colorMode?: unknown; backingColor?: unknown };
+  return JSON.stringify([c.fill, c.palette, c.letterColors, c.colorMode, c.backingColor]);
+};
 function edit<L extends Layer>(layer: L, recipe: (l: Draft<L>) => void, label: string, coalesce?: string) {
-  editLayers([layer.id], (l) => recipe(l as Draft<L>), label, coalesce);
+  editLayers([layer.id], (l) => {
+    const sheet = l.look.paper?.sheetId;
+    const before = sheet ? colourOf(l) : '';
+    recipe(l as Draft<L>);
+    if (sheet && colourOf(l) !== before) stripSheet(l);
+  }, label, coalesce);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -106,7 +122,6 @@ function FontPicker(props: { project: Project; layer: TextLayer }) {
       layer,
       (l) => {
         l.fontId = f.id;
-        if (f.defaults?.jitter !== undefined) l.jitter = f.defaults.jitter;
         if (f.defaults?.backing) l.backing = 'font';
         const setOvr = (sec: 'cut' | 'paper', key: string, v: unknown) => {
           const cur = { ...((l.look[sec] as Record<string, unknown> | undefined) ?? {}) };
@@ -283,7 +298,7 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
           </Setting>
         )}
         <Setting level="more">
-        <Slider label="Wonkiness" fx="wonkiness" value={layer.jitter} min={0} max={1} step={0.01} ends={['Neat', 'Ransom note']} format={pct} valueText={(v) => `${Math.round(v * 100)} percent wonky`} hint="Random rotation, baseline and size per letter" onChange={(v) => edit(layer, (l) => void (l.jitter = v), 'Wonkiness', 'jitter')} />
+        <Slider label={ovrLabel('Wonkiness', layer.jitter !== undefined, () => edit(layer, (l) => void delete l.jitter, 'Wonkiness follows skill'), 'Set on this lettering — click to let the skill level decide again')} fx="wonkiness" value={layer.jitter ?? handWonkiness(effectiveLook(project, layer).cut.skill)} min={0} max={1} step={0.01} ends={['Neat', 'Ransom note']} format={pct} valueText={(v) => `${Math.round(v * 100)} percent wonky`} hint={layer.jitter === undefined ? 'Turn, height and size of each letter. The skill level decides until you move it' : 'Turn, height and size of each letter'} onChange={(v) => edit(layer, (l) => void (l.jitter = v), 'Wonkiness', 'jitter')} />
         </Setting>
         </>)}
       </Section>
@@ -349,10 +364,15 @@ export function ShapeProps(props: { project: Project; layer: ShapeLayer }) {
   // factors of the shape's own width / height on the card (Transform.aspect: width = scale * aspect)
   const sc = Math.max(0.01, layer.transform.scale);
   const scx = sc * (layer.transform.aspect ?? 1);
-  const color = layer.fill.kind === 'color' ? layer.fill.color : '#cccccc';
+  // (a piece cut from a handmade sheet shows the sheet's colour; picking one puts it back on coloured paper)
+  const sheet = project.sheets?.list.find((h) => h.id === layer.look.paper?.sheetId);
+  const color = sheet?.ground ?? (layer.fill.kind === 'color' ? layer.fill.color : '#cccccc');
   return (
-    <Section title="Paper shape" id="shape" level="simple" className="pp-shape">
+    <Section title={isWindow(layer) ? 'Window' : 'Paper shape'} id="shape" level="simple" className="pp-shape">
       <Setting level="simple">
+      {layer.snow ? (
+        <Button icon="scissors" onClick={() => openSnowflake(layer.id)}>Snip it again</Button>
+      ) : (
       <ShapePicker
         value={layer.shape}
         render={(k) => (
@@ -363,12 +383,18 @@ export function ShapeProps(props: { project: Project; layer: ShapeLayer }) {
         gridClass="pp-shapes"
         before={layer.shape === 'polygon' ? ['polygon'] : []}
       />
+      )}
       </Setting>
+      {isWindow(layer) ? <WindowTissue layer={layer} /> : (
       <Setting level="simple">
       <div className="pp-frow pp-tint">
         <span className="pp-sub">Paper colour</span>
         <ColorSwatch color={color} swatches={swatches} label="Shape colour" onChange={(c) => edit(layer, (l) => void (l.fill = { kind: 'color', color: c }), 'Shape colour', 'shape-color')} />
       </div>
+      </Setting>
+      )}
+      <Setting level="all" changed={isWindow(layer)}>
+        <Toggle label="Window in the card" checked={isWindow(layer)} onChange={(v) => setWindow(layer.id, v)} hint="Not a piece of paper but a hole in this shape, through the card and what lies under it" />
       </Setting>
       {/* sizes as they are on the card (natural size × the piece's scale). `all`: Position has the same Width and Height */}
       <Setting level="all">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { adhesiveAgeTint, bigSheetBow, glossySlideSmear, tornEdgeCurl, foamPadShow, glitterGlueCurl, glueCockleFactor, hotGlueFoilWarp, hotGlueShow, inkFeatherShow, pressBubbleShow, wetSkillMult } from '../glueMap';
-import { getPaperType } from '../../model/papers';
+import { PAPER_TYPES, TRANSMIT_MIN_T, getPaperType, sheetTransmittance } from '../../model/papers';
 import type { PieceLook } from '../../model/types';
 
 const look = (type: string, skill: number): PieceLook =>
@@ -20,6 +20,19 @@ describe('how the way a piece is stuck down changes the piece', () => {
   });
   it('thin paper wets more than card', () => {
     expect(glueCockleFactor(look('pva', 0.5), getPaperType('newspaper'))).toBeGreaterThan(glueCockleFactor(look('pva', 0.5), getPaperType('cardstock')));
+  });
+  it('foam pads never show through opaque paper, fresh or aged, at any skill', () => {
+    const opaque = PAPER_TYPES.filter((p) => sheetTransmittance(p) < TRANSMIT_MIN_T);
+    for (const id of ['cardstock', 'construction', 'printer', 'magazine', 'wrapping', 'kraft', 'glossy-photo', 'matte-photo']) expect(opaque.map((p) => p.id)).toContain(id);
+    for (const p of opaque) for (const skill of [0, 0.25, 0.5, 0.75, 1]) {
+      const l = { ...look('foam-pads', skill), paper: { aging: 1 } } as unknown as PieceLook;
+      expect(foamPadShow(l, p), p.id).toBe(0);
+      expect(adhesiveAgeTint(l, p), p.id).toBe(0);
+    }
+    // a sheet made much thinner than its paper type is see-through, and one made thicker is not
+    const thick = (mm: number): PieceLook => ({ ...look('foam-pads', 0.5), paper: { thicknessMm: mm } }) as unknown as PieceLook;
+    expect(foamPadShow(thick(0.05), getPaperType('printer'))).toBeGreaterThan(0);
+    expect(foamPadShow(thick(0.3), getPaperType('newspaper'))).toBe(0);
   });
   it('foam pads show through thin or translucent paper, not through opaque card or with other glues', () => {
     expect(foamPadShow(look('foam-pads', 0.5), getPaperType('cardstock'))).toBe(0);
@@ -48,13 +61,13 @@ describe('how the way a piece is stuck down changes the piece', () => {
   it('adhesives yellow with age: rubber cement most, foam and tape medium, others never, nothing at aging 0', () => {
     const aged = (type: string, aging: number): PieceLook =>
       ({ glue: { type, amount: 0.5, mess: 0.2, lift: 0 }, cut: { skill: 0.5 }, paper: { aging } }) as unknown as PieceLook;
-    for (const t of ['rubber-cement', 'foam-pads', 'tape-corners', 'pva']) expect(adhesiveAgeTint(aged(t, 0))).toBe(0);
-    expect(adhesiveAgeTint(aged('rubber-cement', 1))).toBeGreaterThan(adhesiveAgeTint(aged('foam-pads', 1)));
-    expect(adhesiveAgeTint(aged('foam-pads', 1))).toBeGreaterThan(0);
-    expect(adhesiveAgeTint(aged('tape-corners', 1))).toBeGreaterThan(0);
-    expect(adhesiveAgeTint(aged('rubber-cement', 0.5))).toBeLessThan(adhesiveAgeTint(aged('rubber-cement', 1)));
-    for (const t of ['glue-stick', 'pva', 'hot-glue']) expect(adhesiveAgeTint(aged(t, 1))).toBe(0);
-    expect(adhesiveAgeTint(aged('rubber-cement', 5))).toBeLessThanOrEqual(0.75); // cap raised 0.5 -> 0.75 on 21 Dec (look check: yellowing was invisible)
+    for (const t of ['rubber-cement', 'foam-pads', 'tape-corners', 'pva']) expect(adhesiveAgeTint(aged(t, 0), getPaperType('newspaper'))).toBe(0);
+    expect(adhesiveAgeTint(aged('rubber-cement', 1), getPaperType('newspaper'))).toBeGreaterThan(adhesiveAgeTint(aged('foam-pads', 1), getPaperType('newspaper')));
+    expect(adhesiveAgeTint(aged('foam-pads', 1), getPaperType('newspaper'))).toBeGreaterThan(0);
+    expect(adhesiveAgeTint(aged('tape-corners', 1), getPaperType('newspaper'))).toBeGreaterThan(0);
+    expect(adhesiveAgeTint(aged('rubber-cement', 0.5), getPaperType('newspaper'))).toBeLessThan(adhesiveAgeTint(aged('rubber-cement', 1), getPaperType('newspaper')));
+    for (const t of ['glue-stick', 'pva', 'hot-glue']) expect(adhesiveAgeTint(aged(t, 1), getPaperType('newspaper'))).toBe(0);
+    expect(adhesiveAgeTint(aged('rubber-cement', 5), getPaperType('newspaper'))).toBeLessThanOrEqual(0.75); // cap raised 0.5 -> 0.75 on 21 Dec (look check: yellowing was invisible)
   });
   it('hot glue warps metallic foil only, thin foil more than stiff, capped', () => {
     const foil = getPaperType('foil');

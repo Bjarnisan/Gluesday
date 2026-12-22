@@ -12,8 +12,10 @@
  *  - text / shape / lasso / tape / glue tools
  *  - drag & drop or paste photos -> import + cutting mat
  */
+import { isSnipped, openSnowflake } from '../../snowflake/ops';
 import { placeByHand } from '../../state/placeByHand';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { useBurn } from '../../burn/session';
 import { commitRecuts, holdCut, scaleStartOf, type ScaleStart } from './recutEdit';
 import { continueLastStep, markHistory, rewindTo, useStore, type AppState, type HistoryMark } from '../../state/store';
 import { engine, layerMatrix } from '../../engine/Engine';
@@ -21,12 +23,15 @@ import { mat3Apply, mat3Invert } from '../../render/glkit';
 import type { ViewState } from '../../render/Renderer';
 import type { GlueLayer, GlueTypeId, ID, Layer, ShapeKind, TapeKind, Vec2 } from '../../model/types';
 import { getGlueType } from '../../model/glues';
+import { inView } from '../../model/candle';
+import { BehindNote } from '../candle/CandleControls';
 import { createGlueLayer, createShapeLayer, createTapeLayer } from '../../model/factory';
 import { CRAFT_DEFAULTS } from '../../craftbox/model';
 import { isDrawn, placeCraft, type CraftPick } from '../../craftbox/place';
 import { effectiveDefault } from '../../state/pieceDefaults';
 import { tapeLaid } from '../../glue/tapeSkill';
 import { DeleteFx } from '../../fx/overlay/DeleteFx';
+import { SiblingNote } from '../../sibling/SiblingNote';
 import { groupIndex, unitFor } from '../../model/groups';
 import { clampScale, groupPickedMessage, marqueePick, moveTo, rotateTo, scaleBoundsFor, scaleTo, sideHandlesAllowed, singlePickedGroup, snapshotOf, transformPlan, type ScaleBounds, type Snapshot } from './groupCanvas';
 import { mmToPx, pxToMm } from '../../model/units';
@@ -42,12 +47,14 @@ import { useRenderMode } from '../../state/renderMode';
 import { isSidewaysWheel, wheelPixels, wheelZoomFactor } from './wheelZoom';
 import { installShortcuts } from './shortcuts';
 import { EmptyState } from './EmptyState';
-import { looseCrossed } from '../panels/crossing';
-import { TAPE_LAID_LOOSE } from '../panels/holdActions';
+import { tapeLaidNote } from '../panels/holdActions';
+import { tapedSets } from '../../model/tapeHold';
+import { onTug, tugs } from '../../state/mode';
 import { ViewControls } from './ViewControls';
 import { PageStrip } from '../pages/PageStrip';
 import { DeskLayer } from '../../desk/ui/DeskLayer';
 import { DeskBroom } from '../../desk/ui/DeskBroom';
+import { DeskPaper } from '../../papermill/ui/DeskPaper';
 import { EngineStatusOverlay } from './EngineStatus';
 import { cardTargets, pieceTargets, snapMove, type SnapGuide, type SnapTarget } from './snap';
 import { edgeGeometry, edgeTravel, formatSizeMm, stretchMulti, stretchSingle, type EdgeGeom, type EdgeIndex, type MultiLayer, type StretchBase } from './stretch';
@@ -60,7 +67,11 @@ import { pourGlitter } from '../../glitter/actions';
 import { GLITTER_INKS } from '../../glitter/model';
 import { dwellAmount, dwellEnd, dwellMove, pointsToMm, startDwell, type Dwell } from '../../glitter/pourPath';
 import { GLITTER_TEXT } from '../../glitter/text';
+import { hasMechanism } from '../../mech/tag';
 import './viewport.css';
+
+/** The moving parts, only for a card that has some. */
+const MechLayer = lazy(() => import('../../mech/ui/MechLayer'));
 
 type Gesture =
   | { kind: 'pan'; sx: number; sy: number; panX: number; panY: number }
@@ -121,6 +132,9 @@ type Gesture =
   /** The glitter pour: the drag in canvas px, how long the pointer rested (holding still pours more), the colour and stream width for the preview. */
   | { kind: 'pour'; points: Vec2[]; dwell: Dwell; color: string; widthPx: number };
 
+/** The match and the fire are loaded when one is first held. */
+const BurnLayer = lazy(() => import('../../burn/BurnLayer'));
+
 let gestureSeq = 0;
 let demoLoaded = false;
 
@@ -138,9 +152,10 @@ function prepareMove(sel: readonly ID[]): { ids: ID[]; t0: Map<ID, Snapshot>; bo
     const b = gi.visible(l) ? layerWorldBox(proj, l) : null;
     return b ? ([[b.x0, b.y0], [b.x1, b.y1]] as Vec2[]) : [];
   });
-  // snap targets: the card's edges, margins and centre lines + the boxes of the other pieces
+  // snap targets: the card's edges, margins and centre lines + the boxes of the other pieces (not those tape brings along)
+  const tied = new Set(tapedSets(proj).flatMap((s) => (s.pieces.some((p) => moving.has(p.id)) ? [...s.pieces, ...s.tapes].map((l) => l.id) : [])));
   const others = proj.layers
-    .filter((l) => gi.visible(l) && !moving.has(l.id) && l.kind !== 'glue')
+    .filter((l) => gi.visible(l) && !moving.has(l.id) && !tied.has(l.id) && l.kind !== 'glue')
     .map((l) => layerWorldBox(proj, l))
     .filter((b): b is NonNullable<typeof b> => !!b);
   const targets = [...cardTargets(proj.canvas.widthPx, proj.canvas.heightPx, mmToPx(SNAP_MARGIN_MM, proj.canvas.dpi)), ...pieceTargets(others)];
@@ -172,6 +187,7 @@ export function Viewport() {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const project = useStore((s) => s.project);
+  const matchOut = useBurn((s) => s.on);
   const selection = useStore((s) => s.selection);
   const zoom = useStore((s) => s.ui.zoom);
   const panX = useStore((s) => s.ui.panX);
@@ -245,6 +261,10 @@ export function Viewport() {
   // stays on the full project, so toggling never refits: zoom and pan are kept and the card does not move.
   const renderOn = useStore((s) => s.ui.renderOn);
   useEffect(() => engine.setRenderOn(renderOn), [renderOn]);
+  const behindView = useStore((s) => s.ui.behindView);
+  useEffect(() => engine.setBehindView(behindView), [behindView]);
+  const byLamp = useStore((s) => s.ui.byLamp);
+  useEffect(() => engine.setByLamp(byLamp), [byLamp]);
   // which renderer draws, and the tilted view of the 3D ones (session / per-browser state, never the card)
   useRenderModeSync();
   // the cutting mat on its table around the card follows the card size and the UI look (render-desk reads
@@ -580,12 +600,12 @@ export function Viewport() {
     // (a picked glitter layer is never a glue layer, so a smear never joins it)
     // hot glue is one liquid: a bead that starts on or next to an older hot-glue smear joins that layer (even when it is
     // not the selected one), so the two melt into one mass instead of lying on top of each other as separate layers
-    let target = cur && cur.kind === 'glue' && !gi.locked(cur) && gi.visible(cur) && cur.glue === glue ? cur : undefined;
+    let target = cur && cur.kind === 'glue' && !cur.sibling && !gi.locked(cur) && gi.visible(cur) && cur.glue === glue ? cur : undefined;
     if (!target && glue === 'hot-glue') {
       const tol = mmToPx(widthMm * 3, s.project.canvas.dpi);
       for (let i = s.project.layers.length - 1; i >= 0; i--) {
         const l = s.project.layers[i];
-        if (l.kind === 'glue' && l.glue === glue && !gi.locked(l) && gi.visible(l) && hitGlue(s.project, l as GlueLayer, p[0], p[1], tol)) { target = l; break; }
+        if (l.kind === 'glue' && !l.sibling && l.glue === glue && !gi.locked(l) && gi.visible(l) && hitGlue(s.project, l as GlueLayer, p[0], p[1], tol)) { target = l; break; }
       }
     }
     if (target) {
@@ -639,6 +659,7 @@ export function Viewport() {
       if (r.guides.length) next = r.guides;
     }
     setGuides((prev) => (sameGuides(prev, next) ? prev : next));
+    const before = tugs();
     s.updateProject(
       (d) => {
         for (const l of d.layers) {
@@ -649,6 +670,12 @@ export function Viewport() {
       },
       { label: 'Move', coalesce: g.key },
     );
+    if (tugs() !== before) {
+      // refused (tape, or a stuck piece that may not move): nothing went anywhere, so no distance and no guide lines
+      setGuides(null);
+      setHud(null);
+      return;
+    }
     const mm = (v: number) => pxToMm(v, s.project.canvas.dpi).toFixed(1);
     setHud({ x: m.sx, y: m.sy, text: `${mm(dx)}, ${mm(dy)} mm${free && g.box0 ? ' · no snap' : ''}` });
   };
@@ -827,7 +854,7 @@ export function Viewport() {
         const gi = groupIndex(s.project);
         const touched = s.project.layers
           .filter((l) => {
-            if (!gi.visible(l) || gi.locked(l)) return false;
+            if (!gi.visible(l) || gi.locked(l) || !inView(l, s.ui.behindView)) return false;
             const f = layerFrame(s.project, l);
             return !!f && boxesOverlap(box, cornersBox(f.corners));
           })
@@ -977,6 +1004,15 @@ export function Viewport() {
         l.width = Math.max(2, Math.round(b.x1 - b.x0));
         l.height = Math.max(2, Math.round(b.y1 - b.y0));
         l.transform = { ...l.transform, x: cx, y: cy, rotation: 0 };
+        const { lassoCut, windowTissue } = useToolPrefs.getState();
+        if (lassoCut === 'window') {
+          // (a hole is where it was drawn: nothing is laid down by hand)
+          l.name = 'Window';
+          l.window = { v: 1, tissue: windowTissue };
+          s.addLayer(l);
+          s.setUi({ tool: 'select', status: 'A window in the card. Light the candle (Render tab, Lights) to see it shine.' });
+          return;
+        }
         s.addLayer(placeByHand(l, s.project));
         s.setUi({ tool: 'select', status: 'Freehand piece cut — drag it around, or change its paper on the right' });
         return;
@@ -1000,13 +1036,29 @@ export function Viewport() {
         // how well it is laid and torn is the skill at this moment, read once and kept with the strip (GLU-135)
         l.laid = tapeLaid(effectiveDefault(s.project, 'skill'));
         s.addLayer(l);
-        s.setUi({ tool: 'select', status: looseCrossed(st().project, l).length ? TAPE_LAID_LOOSE : 'Tape laid. Ctrl+Z takes it back.' });
+        s.setUi({ tool: 'select', status: tapeLaidNote(st().project, st().project.layers.find((x) => x.id === l.id) ?? l) });
         return;
       }
     }
   };
 
   // Another renderer, or the tilted view over the card, in the middle of a drag: a moved piece stays where it is by then, half a drawing goes.
+  // a refused move gives one small tug: the outline of what was pulled jerks and settles back (viewport.css .vp-tug). A
+  // drag keeps asking, so the class stays until the asking stops and the outline does not shake for as long as you pull
+  useEffect(() => {
+    let timer = 0;
+    const off = onTug(() => {
+      const el = wrap.current;
+      if (!el) return;
+      el.classList.add('vp-tug');
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => el.classList.remove('vp-tug'), 420);
+    });
+    return () => {
+      off();
+      window.clearTimeout(timer);
+    };
+  }, []);
   const drawnBy = useRenderMode((s) => `${s.status.mode}|${!!s.orbit && s.status.canOrbit}`);
   useEffect(() => {
     if (gesture.current && !dropDrawing()) finish(null);
@@ -1030,6 +1082,8 @@ export function Viewport() {
       requestTextFocus();
     } else if (l.kind === 'image') {
       openCuttingMat({ layerId: l.id });
+    } else if (isSnipped(l)) {
+      openSnowflake(l.id);
     }
   };
 
@@ -1118,8 +1172,10 @@ export function Viewport() {
       <canvas ref={canvas} className="viewport-canvas" />
       <DeskLayer />
       <DeleteFx />
+      <SiblingNote />
       <Overlay
         project={project}
+        behindView={behindView}
         selection={selection}
         hoverId={tool === 'select' && !active ? hoverId : null}
         zoom={zoom}
@@ -1133,6 +1189,11 @@ export function Viewport() {
         guides={guides}
         showTag={tool === 'select' && !active}
       />
+      {hasMechanism(project.layers) && (
+        <Suspense fallback={null}>
+          <MechLayer />
+        </Suspense>
+      )}
       <WritingSketch />
       <DrawSurface />
       {hud && (
@@ -1143,9 +1204,16 @@ export function Viewport() {
       {/* (not while a drawing tool is in hand: the note would lie over the spot to draw on and swallow the click) */}
       {project.layers.length === 0 && !project.background.imageAssetId && (!project.opening || project.opening.open === 'front') && !active && !menu && (tool === 'select' || tool === 'pan') && <EmptyState />}
       <OrbitLayer />
+      {matchOut && (
+        <Suspense fallback={null}>
+          <BurnLayer />
+        </Suspense>
+      )}
       <PageStrip />
       <ViewControls />
+      <BehindNote />
       <DeskBroom />
+      <DeskPaper />
       <EngineStatusOverlay />
       {menu && <ContextMenu key={`${menu.x},${menu.y}`} state={menu} onClose={closeMenu} />}
       {dropHint && (

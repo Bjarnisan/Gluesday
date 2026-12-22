@@ -5,6 +5,7 @@
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { KINDS, everyKind } from '../../harness/scenes/everyKind';
+import { INK } from '../../three/render/markLook';
 import { SceneBuilder, type Ink3D, type Scene3D } from '../../three/scene3d';
 import { cutFilm, inkFilm } from '../films';
 import { fromScene3D } from '../fromScene3d';
@@ -38,14 +39,14 @@ describe('everything on the card reaches the tracer', () => {
 });
 
 describe('ink as a film', () => {
-  const ink = (data: number[], multiply: boolean): Ink3D => ({ opacity: 1, under: [0.6, 0.6, 0.6], piece: { width: 1, height: 1, albedo: { data: Uint8ClampedArray.from(data) }, ink: { multiply } } }) as unknown as Ink3D;
+  const ink = (data: number[], multiply: boolean): Ink3D => ({ opacity: 1, under: [0.6, 0.6, 0.6], toUv: [1, 0, 0, -1, 0, 1], piece: { width: 1, height: 1, albedo: { data: Uint8ClampedArray.from(data) }, ink: { multiply, map: new Uint8ClampedArray(4) } } }) as unknown as Ink3D;
   const lin = (v: number): number => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
   /** What shows over the paper of 0.6: the film's one painted texel (it has a clear one all round where there is room). */
   const over = (q: Ink3D, c: number): number => {
     const { data } = inkFilm(q)!.tex;
     let i = 0;
     while (data[i + 3] === 0) i += 4;
-    return lin(data[i + c]) + 0.6 * (1 - data[i + 3] / 255);
+    return lin(data[i + c]) / (q.piece.ink!.multiply ? 1 : INK.gain) + 0.6 * (1 - data[i + 3] / 255);
   };
   it('felt-tip takes from the paper what it does not let through', () => {
     const q = ink([255, 128, 26, 255], true);
@@ -55,5 +56,22 @@ describe('ink as a film', () => {
     const enc = (v: number): number => 1.055 * v ** (1 / 2.4) - 0.055;
     // a grey of 20 at half cover, premultiplied
     expect(enc(over(ink([10, 10, 10, 128], false), 1))).toBeCloseTo((0.5 * 20) / 255 + 0.5 * enc(0.6), 1);
+  });
+  it('thick ink leans away from where it rises and shines where its map says; felt-tip is flat', () => {
+    // 3 x 3 texels, all crayon, rising to the right (or downwards), as glossy as ink gets
+    const ramp = (down: boolean, multiply = false): Ink3D => {
+      const map = new Uint8ClampedArray(36), data = new Uint8ClampedArray(36).fill(200);
+      for (let i = 0; i < 9; i++) map.set([60 * (down ? Math.floor(i / 3) : i % 3), 255, 0, 255], 4 * i);
+      return { opacity: 1, under: [0.6, 0.6, 0.6], toUv: [1, 0, 0, -1, 0, 1], piece: { width: 3, height: 3, albedo: { data }, ink: { multiply, map } } } as unknown as Ink3D;
+    };
+    const mid = (q: Ink3D): number[] => [...inkFilm(q)!.skin!.data.slice(16, 20)];
+    const right = mid(ramp(false)), down = mid(ramp(true));
+    expect(right[0]).toBeLessThan(180);
+    expect(right[1]).toBe(188);
+    expect(down[0]).toBe(188);
+    expect(down[1]).toBeLessThan(180); // (canvas axes: y down)
+    expect(right[2]).toBeGreaterThan(0);
+    expect(right[3] / 255).toBeCloseTo(INK.rough[1] ** 2, 2);
+    expect(inkFilm(ramp(false, true))!.skin).toBeUndefined();
   });
 });

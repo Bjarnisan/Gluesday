@@ -1,0 +1,34 @@
+/* The little sibling's note: in the upper left corner of the desk, never a modal box. */
+.sibling-note {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  z-index: 6;
+  max-width: min(300px, 60%);
+  padding: 8px 10px;
+  background: var(--ui-note, #f4eedd);
+  color: var(--ui-note-ink, #2b2320);
+  box-shadow: 2px 3px 7px rgba(0, 0, 0, 0.35);
+  border-radius: 2px;
+  transform: rotate(-0.8deg);
+  font: var(--ui-font-size, 13px) / 1.35 var(--ui-font, sans-serif);
+  cursor: default;
+}
+.sibling-note p {
+  margin: 0 0 6px;
+}
+.sibling-note button {
+  font: inherit;
+  color: inherit;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(43, 35, 32, 0.35);
+  border-radius: 3px;
+  padding: 2px 8px;
+  margin-right: 6px;
+  cursor: pointer;
+}
+@media print {
+  .sibling-note {
+    display: none;
+  }
+}

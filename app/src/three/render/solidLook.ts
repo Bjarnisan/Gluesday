@@ -11,6 +11,7 @@ import type { Solid3D } from '../scene3d';
 import { isGlueMesh, type GlueMesh } from '../scene3d/glueMesh';
 import { craftLook } from './craftLook';
 import { casterFor, type Look } from './look';
+import { CLEAR_GLUE, GLITTER_GLUE as GG, MILK_GLUE, type ClearGlue } from './markLook';
 
 /** vGlue: thickness mm, distance to the outline mm, haze or flakes, slope. gsBody: origin x, y, opacity, seed. */
 const VARY = 'varying vec4 vGlue; varying vec3 vUp; varying vec3 vAt; uniform vec4 gsBody;';
@@ -55,27 +56,6 @@ void gsDirect(const in IncidentLight dl, const in vec3 gp, const in vec3 gn, con
 #undef RE_Direct
 #define RE_Direct gsDirect`;
 
-interface Clear {
-  /** Absorbed per mm of glue on the way in and out. */
-  absorb: [number, number, number];
-  /** Milky light: of the thinnest film, and what a thick bead adds. */
-  veil: [number, number];
-  /** How much a steep flank darkens what is seen through it. */
-  flank: number;
-  /** The card looks deeper where it is wet or varnished. */
-  wet: number;
-  /** Broad soft reflection of the lamp (direct()). */
-  soft: number;
-  /** Pale line where light is caught in a steep edge. */
-  rim: number;
-  /** Share of the room's reflection: dried white glue sinks into the paper and is a little duller than its beads. */
-  room: number;
-}
-/** Numbers of the painted glue (hotGlueShader.ts, shaders.ts GT 2). */
-const CLEAR: Partial<Record<GlueMesh['look'], Clear>> = {
-  hot: { absorb: [0.012, 0.052, 0.19], veil: [0.015, 0.1], flank: 0.42, wet: 0.03, soft: 0.6, rim: 0.16, room: 1 },
-  pva: { absorb: [0.01, 0.03, 0.09], veil: [0, 0.02], flank: 0.3, wet: 0.05, soft: 0.35, rim: 0.2, room: 0.6 },
-};
 const vec = (v: readonly number[]) => `vec3(${v.map((x) => x.toFixed(4)).join()})`;
 
 /**
@@ -92,7 +72,7 @@ const linear = (c: readonly [number, number, number]) => new THREE.Color().setRG
 /** (glue and a film at the same place lie at nearly the same height: what comes later wins) */
 const NEARER = { polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4 } as const;
 
-function clearLook(s: Solid3D, m: GlueMesh, c: Clear, pass: { value: number }): Look {
+function clearLook(s: Solid3D, m: GlueMesh, c: ClearGlue, pass: { value: number }): Look {
   const over = {
     ...NEARER, transparent: true, depthWrite: false,
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
@@ -143,12 +123,12 @@ diffuseColor.rgb *= gsVeil;`)
 /** White glue still wet: opaque milk under a wet skin. */
 function milkLook(s: Solid3D, m: GlueMesh, pass: { value: number }): Look {
   // (not whiter than the card: white glue is white because it lies there in a dome with a light and a dark side)
-  const mat = new THREE.MeshPhysicalMaterial({ ...NEARER, color: linear(s.color).multiplyScalar(0.97), roughness: s.roughness, ior: s.ior, transparent: m.opacity < 1, opacity: m.opacity });
+  const mat = new THREE.MeshPhysicalMaterial({ ...NEARER, color: linear(s.color).multiplyScalar(MILK_GLUE.tone), roughness: s.roughness, ior: s.ior, transparent: m.opacity < 1, opacity: m.opacity });
   mat.onBeforeCompile = (sh) => {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
 // (a dome of half a millimetre reads as one only with more slope than it has, as in the painted glue)
-{ vec3 up = normalize((viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz); float z = dot(normal, up); normal = normalize(up * max(z, 0.15) + 1.8 * (normal - up * z)); }`)
+{ vec3 up = normalize((viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz); float z = dot(normal, up); normal = normalize(up * max(z, 0.15) + ${MILK_GLUE.slope} * (normal - up * z)); }`)
       .replace('#include <lights_physical_pars_fragment>', direct(false))
       .replace('#include <opaque_fragment>', 'outgoingLight += gsGlint;\n#include <opaque_fragment>');
   };
@@ -162,7 +142,7 @@ function milkLook(s: Solid3D, m: GlueMesh, pass: { value: number }): Look {
  */
 function glitterLook(s: Solid3D, m: GlueMesh, pass: { value: number }): Look {
   const mat = new THREE.MeshPhysicalMaterial({
-    ...NEARER, color: linear(s.color), roughness: s.roughness, metalness: 0.7, clearcoat: 1, clearcoatRoughness: 0.18, ior: s.ior, transparent: true, opacity: m.opacity,
+    ...NEARER, color: linear(s.color), roughness: s.roughness, metalness: GG.metal, clearcoat: 1, clearcoatRoughness: 0.18, ior: s.ior, transparent: true, opacity: m.opacity,
   });
   mat.onBeforeCompile = (sh) => {
     vertex(sh, m);
@@ -170,7 +150,7 @@ function glitterLook(s: Solid3D, m: GlueMesh, pass: { value: number }): Look {
       .replace('#include <common>', /* glsl */ `#include <common>
 ${VARY}
 ${TOOLS}
-float gsShine = 0.0, metalnessFactor0 = 0.7;
+float gsShine = 0.0, metalnessFactor0 = ${GG.metal};
 vec3 gsPale = vec3(1.0);
 vec3 gsHash(vec2 q) { vec3 p = fract(vec3(q.xyx) * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
 /** The flake at a point, the nearest of points strewn at 0.2 mm: three random numbers, distance squared. */
@@ -187,22 +167,22 @@ vec4 gsFlake(vec2 p) {
 }`)
       .replace('#include <color_fragment>', /* glsl */ `
 // (seen from above a flank is short: the flakes run on down it)
-vec4 gsF = gsFlake((vAt.xy - gsBody.xy - 0.2 * vUp.xy * vAt.z) / 0.2 + 2048.0 + gsBody.w);
+vec4 gsF = gsFlake((vAt.xy - gsBody.xy - 0.2 * vUp.xy * vAt.z) / ${GG.flakeMm} + 2048.0 + gsBody.w);
 float gsMirror = 1.0 - gsRamp(0.12, 0.27, gsF.w);
 float gsDense = 0.45 + 0.55 * vGlue.z;
 gsShine = gsMirror * gsDense;
 gsPale = mix(diffuseColor.rgb, vec3(1.0), 0.45);
-diffuseColor.rgb *= mix(0.6, 1.0, gsMirror);
+diffuseColor.rgb *= mix(${GG.between}, 1.0, gsMirror);
 // flakes on the flank away from the lamp mirror the dark part of the room
 diffuseColor.rgb *= mix(0.3, 0.85, gsRamp(-0.55, 0.15, dot(normalize(vUp).xy, normalize(gdKey.xy + vec2(1e-5)))));
-diffuseColor.a *= gsRamp(0.0, 0.1, vGlue.y) * mix(0.16, 0.95 * gsDense, gsMirror);${m.wet ? `
+diffuseColor.a *= gsRamp(0.0, 0.1, vGlue.y) * mix(${GG.cover[1]}, ${GG.cover[0]} * gsDense, gsMirror);${m.wet ? `
 // still wet: seen through milk
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.847, 0.847, 0.818), 0.4);
+diffuseColor.rgb = mix(diffuseColor.rgb, ${vec(GG.milk)}, ${GG.milkShare});
 diffuseColor.a = gsRamp(0.0, 0.1, vGlue.y) * opacity;
-metalnessFactor0 = 0.35;` : ''}`)
+metalnessFactor0 = ${GG.wetMetal};` : ''}`)
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = metalnessFactor0;')
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
-normal = normalize(normal + gsMirror * (viewMatrix * vec4((gsF.xy - 0.5) * 0.9, 0.0, 0.0)).xyz);`)
+normal = normalize(normal + gsMirror * (viewMatrix * vec4((gsF.xy - 0.5) * ${GG.tilt}, 0.0, 0.0)).xyz);`)
       .replace('#include <lights_physical_pars_fragment>', direct(false, 0, `
     // the gel over the flakes is a glossy dome: a broad pale sheen on the side of the lamp
     PhysicalMaterial gel = m;
@@ -259,7 +239,7 @@ void main() {
 export function solidLook(s: Solid3D, pass: { value: number }): Look {
   if (s.skin) return craftLook(s, s.skin, pass);
   if (isGlueMesh(s.mesh)) {
-    const c = CLEAR[s.mesh.look];
+    const c = CLEAR_GLUE[s.mesh.look];
     if (c) return clearLook(s, s.mesh, c, pass);
     const { look } = s.mesh;
     return (look === 'glitter' ? glitterLook : look === 'milk' ? milkLook : threadLook)(s, s.mesh, pass);
@@ -277,7 +257,7 @@ export function solidGeometry(s: Solid3D): THREE.BufferGeometry {
   if (isGlueMesh(s.mesh)) {
     // (the underside only casts the shadow; clear glue draws its top once for each pass of its look)
     g.setAttribute('aGlue', new THREE.BufferAttribute(s.mesh.glue, 4));
-    for (let i = 0; i < (CLEAR[s.mesh.look] ? 2 : 1); i++) g.addGroup(0, s.mesh.topCount, i);
+    for (let i = 0; i < (CLEAR_GLUE[s.mesh.look] ? 2 : 1); i++) g.addGroup(0, s.mesh.topCount, i);
   } else {
     if (s.skin) g.setAttribute('aSkin', new THREE.BufferAttribute(s.mesh.uv!, 2));
     g.addGroup(0, s.skin ? s.mesh.topCount! : s.mesh.index.length, 0);

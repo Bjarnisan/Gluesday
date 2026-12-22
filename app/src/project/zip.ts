@@ -11,12 +11,17 @@
  * 'xmascard' in project.json. They have the same layout and are still listed, opened and
  * imported everywhere; new files are always written as `.gluesday` / format 'gluesday'.
  */
+import { normalizeSheets } from '../papermill/sheets';
+import { TAPE_LAID_VERSION } from '../glue/tapeSkill';
+import { normalizeSnow } from '../snowflake/geometry';
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import type { AssetMeta, CraftKind, CraftLayer, ID, Layer, PhotoAdjust, Project, ShapeKind } from '../model/types';
 import { CRAFT_DEFAULTS, CRAFT_KINDS } from '../craftbox/model';
+import { normalizeMoveTag } from '../mech/tag';
 import { normalizeAdjust } from '../color/adjust';
 import { wrapGrainAngle } from '../model/grain';
 import { canBeSticker, normalizeSticker } from '../model/sticker';
+import { normalizeCandle, sanitizeCandleFields } from '../model/candle';
 import { createGlueLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer, DEFAULT_PROJECT_NAME, PROJECT_FORMAT } from '../model/factory';
 import { normalizeRig, rigFromLegacy } from '../model/scene';
 import { normalizeFraming } from '../model/cardFraming';
@@ -25,7 +30,10 @@ import { legacyStyleFinish } from '../model/captureStyles';
 import { DEFAULT_STYLE_ID } from '../model/styleIds';
 import { normalizePieceDefaults } from '../model/pieceDefaults';
 import { normalizePeels } from '../model/peelMarks';
+import { normalizeBurn } from '../model/burn';
+import { CREASE_MIME, normalizeCrease } from '../crumple/record';
 import { normalizeDesk } from '../desk/log';
+import { normalizePuppet } from '../puppet/model';
 import { normalizeDryFitMoves, recordedMoves, setRecordedMoves } from '../state/moveRecorder';
 import { DAMAGED_GROUPS_WARNING, groupsDamaged, normalizeGroups } from '../model/groupsHeal';
 import { newId } from '../util/random';
@@ -89,7 +97,9 @@ const MIME_EXT: Record<string, string> = {
   'image/svg+xml': 'svg',
   'application/json': 'json',
   'text/plain': 'txt',
+  'audio/wav': 'wav',
   [GLITTER_MIME]: 'glitter',
+  [CREASE_MIME]: 'creases',
 };
 
 export function extForMime(mime: string | undefined): string {
@@ -234,7 +244,7 @@ export function unpackProject(bytes: Uint8Array): UnpackedProject {
   for (const [id, meta] of Object.entries(project.assets)) {
     const f = byId.get(id);
     if (!f) {
-      warnings.push(meta.kind === 'glitter' ? `Missing glitter data (${id}); that glitter is not shown.` : `Missing picture "${meta.name || id}" (${id}).`);
+      warnings.push(meta.kind === 'crease' ? 'The creases of this card are missing; it is shown smooth.' : meta.kind === 'glitter' ? `Missing glitter data (${id}); that glitter is not shown.` : `Missing picture "${meta.name || id}" (${id}).`);
       continue;
     }
     const mime = meta.mime && meta.mime !== 'application/octet-stream' ? meta.mime : mimeForExt(f.ext);
@@ -270,6 +280,7 @@ const str = (v: unknown, d: string) => (typeof v === 'string' ? v : d);
  */
 export function sanitizeLayerOptionals(layer: Layer): void {
   const l = layer as unknown as Record<string, unknown>;
+  if (l.sibling !== undefined && l.sibling !== 1) delete l.sibling;
   if (l.cutScale !== undefined) {
     const v = l.cutScale;
     if (typeof v === 'number' && Number.isFinite(v) && v > 0) l.cutScale = Math.min(1000, Math.max(0.001, v));
@@ -280,12 +291,22 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     if (typeof v === 'number' && Number.isFinite(v)) l.grainAngle = wrapGrainAngle(v);
     else delete l.grainAngle;
   }
+  if (l.moves !== undefined) {
+    const m = normalizeMoveTag(l.moves);
+    if (m) l.moves = m;
+    else delete l.moves;
+  }
   if (l.paintSubject !== undefined) {
     const s = l.paintSubject as Record<string, unknown>;
     if (layer.kind === 'image' && isObj(s) && typeof s.of === 'string' && typeof s.mask === 'string') l.paintSubject = { of: s.of, mask: s.mask };
     else delete l.paintSubject;
   }
   delete l.photoAdjustBypass; // "Show original" is never a saved state
+  if (l.burn !== undefined) {
+    const b = normalizeBurn(l.burn);
+    if (b) l.burn = b;
+    else delete l.burn;
+  }
   if (l.photoAdjust !== undefined) {
     const n = layer.kind === 'image' && isObj(l.photoAdjust) ? normalizeAdjust(l.photoAdjust as PhotoAdjust) : undefined;
     if (n) l.photoAdjust = n;
@@ -308,8 +329,16 @@ export function sanitizeLayerOptionals(layer: Layer): void {
   // the hand that laid a tape strip or squeezed a glue smear (skill ladder value): a bad value is dropped (= the project's default)
   if (l.laid !== undefined) {
     const v = l.laid;
-    if ((layer.kind === 'glue' || layer.kind === 'tape') && isObj(v) && v.v === 1 && typeof v.skill === 'number' && Number.isFinite(v.skill)) l.laid = { v: 1, skill: Math.min(1, Math.max(0, v.skill)) };
+    // a smear has one version of the record; tape has had TAPE_LAID_VERSION of them (glue/tapeSkill.ts)
+    const known = isObj(v) && (layer.kind === 'glue' ? v.v === 1 : layer.kind === 'tape' && (v.v === 1 || v.v === TAPE_LAID_VERSION));
+    if (known && isObj(v) && typeof v.skill === 'number' && Number.isFinite(v.skill)) l.laid = { v: v.v as 1 | 2, skill: Math.min(1, Math.max(0, v.skill)) };
     else delete l.laid;
+  }
+  sanitizeCandleFields(layer);
+  if (l.holds !== undefined) {
+    const v = l.holds;
+    if (layer.kind === 'tape' && isObj(v) && v.v === 1 && Array.isArray(v.ids)) l.holds = { v: 1, ids: v.ids.filter((id): id is string => typeof id === 'string'), card: v.card === true };
+    else delete l.holds;
   }
   if (l.sticker !== undefined) {
     const s = canBeSticker(layer.kind) ? normalizeSticker(l.sticker) : undefined;
@@ -382,6 +411,10 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
     if (typeof json.finish.paperTexture !== 'number') p.finish.paperTexture = 1; // old file: calibrated texture
   }
 
+  // sheets of handmade paper (papermill/sheets.ts): never trusted
+  const sheets = normalizeSheets(json.sheets);
+  if (sheets) p.sheets = sheets;
+
   // the quick card's own note: kept as it is; quick/meta.ts reads it and trusts nothing in it
   if (isObj(json.quick) && json.quick.v === 1) p.quick = json.quick as { v: number };
 
@@ -452,6 +485,11 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
     } as unknown as Layer;
     sanitizeLayerOptionals(layer);
     if (layer.kind === 'craft') sanitizeCraft(layer);
+    if (layer.kind === 'shape' && layer.snow !== undefined) {
+      const snow = normalizeSnow(layer.snow);
+      if (snow) layer.snow = snow;
+      else delete layer.snow;
+    }
     // a shape this version does not have (the removed second gift shape among them) opens as the gift
     if (layer.kind === 'shape' && !Object.prototype.hasOwnProperty.call(SHAPE_KINDS, layer.shape)) layer.shape = 'gift';
     // glitter: clamped on the ASSEMBLED layer (the spread above lets the raw fields override kindDefaults), after
@@ -467,6 +505,9 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   p.layers = g.layers;
   if (g.groups) p.groups = g.groups;
 
+  const candle = normalizeCandle(json.candle);
+  if (candle) p.candle = candle;
+
   // piece defaults (skill, attachment): never trusted; an empty or garbage set leaves the key off the project
   const pd = normalizePieceDefaults(json.pieceDefaults);
   if (pd) p.pieceDefaults = pd;
@@ -474,8 +515,22 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   // peel marks (model/peelMarks.ts): never trusted; none valid leaves the key off
   const peels = normalizePeels(json.peels);
   if (peels) p.peels = peels;
+  // what fire left on the card (model/burn.ts)
+  const burn = normalizeBurn(json.burn);
+  if (burn) p.burn = burn;
+  // creases (crumple/record.ts): never trusted; without its sheet the card is smooth. A piece that fell off is read as a piece on the card is
+  const crease = normalizeCrease(json.crease, (id) => p.assets[id]?.kind === 'crease', (l) => normalizeProject({ ...json, crease: undefined, opening: undefined, desk: undefined, groups: undefined, peels: undefined, layers: [l] }, []).layers[0] ?? null);
+  if (crease) p.crease = crease;
   // scraps on the desk (desk/log.ts, DOC-201): never trusted; nothing valid leaves the key off
   if (isObj(json.opening)) p.opening = readOpening(p, json, json.opening, warnings, read);
+  // pop-up choices: never trusted; none valid, or a newer version, leaves the key off (the program chooses again)
+  if (isObj(json.popup) && json.popup.v === 1 && isObj(json.popup.stand)) {
+    const stand: Record<string, boolean> = {};
+    for (const [id, v] of Object.entries(json.popup.stand)) if (typeof v === 'boolean') stand[id] = v;
+    if (Object.keys(stand).length) p.popup = { v: 1, stand };
+  }
+  const puppet = normalizePuppet(json.puppet, p.assets);
+  if (puppet) p.puppet = puppet;
   const desk = normalizeDesk(json.desk, new Set(allLayers(p).map((l) => l.id)));
   if (desk) p.desk = desk;
   // dry-fit moves kept with the card (DOC-089): never trusted; none valid leaves the key off
@@ -505,7 +560,7 @@ function readOpening(p: Project, json: Record<string, unknown>, raw: Record<stri
     if (id === open || !isObj(page)) continue;
     const face = isObj(page.face) ? page.face : {};
     const bg = { ...(isObj(json.background) ? json.background : {}), imageAssetId: null, imageZoom: undefined, imageOffset: undefined, ...face };
-    const one = normalizeProject({ ...json, opening: undefined, desk: undefined, layers: page.layers, groups: page.groups, peels: page.peels, background: bg }, warnings, read);
+    const one = normalizeProject({ ...json, opening: undefined, crease: undefined, desk: undefined, layers: page.layers, groups: page.groups, peels: page.peels, burn: page.burn, background: bg }, warnings, read);
     const content: PageContent = {
       face: { color: one.background.color, imageAssetId: one.background.imageAssetId, ...normalizeFraming(bg) },
       layers: one.layers.map((l) => (taken.has(l.id) ? { ...l, id: newId('l_') } : l)),
@@ -513,6 +568,7 @@ function readOpening(p: Project, json: Record<string, unknown>, raw: Record<stri
     for (const l of content.layers) taken.add(l.id);
     if (one.groups) content.groups = one.groups;
     if (one.peels) content.peels = one.peels;
+    if (one.burn) content.burn = one.burn;
     parked[id] = content;
   }
   return { v: OPENING_VERSION, fold: raw.fold === 'top' ? 'top' : 'side', open, parked };
@@ -589,7 +645,8 @@ function mergeObj<T extends object>(def: T, v: unknown): T {
 /** Asset ids the project's layers/background/mood board reference, on every page. */
 export function referencedAssetIds(p: Project): Set<ID> {
   const ids = new Set<ID>();
-  for (const l of allLayers(p)) {
+  for (const id of p.crease?.sheets ?? []) ids.add(id);
+  for (const l of [...allLayers(p), ...(p.crease?.fell ?? []).map((f) => f.layer)]) {
     if (l.kind === 'image') {
       ids.add(l.sourceAssetId);
       if (l.maskAssetId) ids.add(l.maskAssetId);
@@ -598,6 +655,7 @@ export function referencedAssetIds(p: Project): Set<ID> {
     else if (l.kind === 'glitter' && l.depositId) ids.add(l.depositId);
   }
   if (p.background.imageAssetId) ids.add(p.background.imageAssetId);
+  if (p.puppet?.mine) ids.add(p.puppet.mine.assetId); // the pet's barks, for the singing film
   for (const page of Object.values(p.opening?.parked ?? {})) if (page.face.imageAssetId) ids.add(page.face.imageAssetId);
   for (const r of p.referenceAssetIds) ids.add(r);
   return ids;

@@ -12,6 +12,7 @@
  *
  * The engine, the asset store and the clock are reached through `setGlitterEnv`, so the tests can swap them.
  */
+import type { Draft } from 'immer';
 import { getAssetBlob, registerAsset } from '../assets/assetStore';
 import { engine, layerMatrix } from '../engine/Engine';
 import { groupIndex } from '../model/groups';
@@ -78,10 +79,13 @@ const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > 
 
 const isGlitter = (l: { kind: string }): l is GlitterLayer => l.kind === 'glitter';
 
-/** The layer a pour adds to: the topmost layer when it is glitter, visible and not locked; else none (a new layer is made). */
+/**
+ * The layer a pour adds to: the topmost layer when it is glitter, visible and not locked; else none (a new layer is made).
+ * Never the little sibling's: your glitter and its glitter stay apart, so that taking its things off leaves yours.
+ */
 export function pourTarget(project: Project): GlitterLayer | null {
   const top = project.layers[project.layers.length - 1];
-  if (!top || !isGlitter(top)) return null;
+  if (!top || !isGlitter(top) || top.sibling) return null;
   const gi = groupIndex(project);
   return gi.visible(top) && !gi.locked(top) ? top : null;
 }
@@ -124,18 +128,33 @@ export interface PourRequest {
   path: Pt[] | null;
   /** Overrides the Amount slider (holding still pours more); clamped to the slider's range. */
   amount?: number;
+  /**
+   * A pour that is not yours (the little sibling's): its own new layer, its own colour; your tool settings, selection, status
+   * line and 'busy' flag are left alone. Dropped without a word when `wanted()` says no by the time it is worked out.
+   */
+  own?: {
+    ink: string;
+    amount: number;
+    size: 'ultrafine' | 'fine' | 'medium' | 'chunky';
+    wanted(): boolean;
+    add(d: Draft<Project>, layer: GlitterLayer): void;
+    added(id: string): void;
+  };
 }
 
 export async function pourGlitter(req: PourRequest): Promise<GlitterResult> {
-  if (!begin('pour')) return 'busy';
+  const own = req.own;
+  if (!own && !begin('pour')) return 'busy';
+  const tell = (s: string) => void (own || say(s));
+  const done = () => void (own || end());
   try {
     const start = st().project;
-    const target = pourTarget(start);
+    const target = own ? null : pourTarget(start);
     const startDeposit = target?.depositId ?? null;
-    const p = prefs();
+    const p = own ? { ...prefs(), glitterInk: own.ink, glitterAmount: own.amount, glitterSize: own.size, glitterMixShare: 0 } : prefs();
     const path = req.path === null ? null : simplifyPourPath(req.path);
     if (path !== null && path.length === 0) {
-      end();
+      done();
       return 'nothing';
     }
     const e = env();
@@ -143,8 +162,8 @@ export async function pourGlitter(req: PourRequest): Promise<GlitterResult> {
     const sceneProject = st().project;
     const scene = sceneOf(sceneProject);
     if (path === null && !sceneHasGlue(scene)) {
-      say(GLITTER_TEXT.noGlue);
-      end();
+      tell(GLITTER_TEXT.noGlue);
+      done();
       return 'nothing';
     }
     let bytes = startDeposit ? await e.bytesOf(startDeposit) : null;
@@ -161,7 +180,7 @@ export async function pourGlitter(req: PourRequest): Promise<GlitterResult> {
       amount: clamp(req.amount ?? p.glitterAmount, POUR_AMOUNT_MIN, POUR_AMOUNT_MAX),
       streamMm: clamp(p.glitterStreamMm, POUR_STREAM_MM_MIN, POUR_STREAM_MM_MAX),
       path,
-      skill: effectiveDefault(start, 'skill'),
+      skill: own ? 0 : effectiveDefault(start, 'skill'),
     };
     // a second colour in the same pour (only when the Mix slider is above zero and it is another colour than the first)
     const mix = normalizeMix({ ink: p.glitterMixInk, share: p.glitterMixShare }, p.glitterInk);
@@ -172,23 +191,24 @@ export async function pourGlitter(req: PourRequest): Promise<GlitterResult> {
     const outcome = await runPour({ scene, deposit: bytes, inks: target?.inks ?? [], action });
     const now = st().project;
     if (now.id !== start.id || (target && !(now.layers.find((l) => l.id === target.id && isGlitter(l) && l.depositId === startDeposit && followKey(l) === startFollow)))) {
-      say(GLITTER_TEXT.changedPour);
-      end();
+      tell(GLITTER_TEXT.changedPour);
+      done();
       return 'cancelled';
     }
-    commitPour(target, fresh, action, outcome, glueTouched(scene, sceneProject, path, action.streamMm));
-    say(GLITTER_TEXT.poured);
-    end();
+    if (own && !own.wanted()) return 'cancelled';
+    commitPour(target, fresh, action, outcome, glueTouched(scene, sceneProject, path, action.streamMm), own);
+    tell(GLITTER_TEXT.poured);
+    done();
     return 'done';
   } catch (err) {
     console.error('glitter pour failed', err);
-    say(GLITTER_TEXT.failed);
-    end();
+    tell(GLITTER_TEXT.failed);
+    done();
     return 'failed';
   }
 }
 
-function commitPour(target: GlitterLayer | null, fresh: GlitterLayer | null, action: Extract<GlitterAction, { k: 'pour' }>, outcome: SimOutcome, touched: readonly string[]): void {
+function commitPour(target: GlitterLayer | null, fresh: GlitterLayer | null, action: Extract<GlitterAction, { k: 'pour' }>, outcome: SimOutcome, touched: readonly string[], own?: PourRequest['own']): void {
   const id = depositIdOf(outcome.bytes);
   const meta = depositMeta(id);
   env().register(meta, blobOf(outcome.bytes));
@@ -197,8 +217,9 @@ function commitPour(target: GlitterLayer | null, fresh: GlitterLayer | null, act
     (d) => {
       let layer = d.layers.find((l) => l.id === layerId) as GlitterLayer | undefined;
       if (!layer) {
-        d.layers.push(fresh as never);
-        layer = d.layers[d.layers.length - 1] as GlitterLayer;
+        if (own) own.add(d, fresh!);
+        else d.layers.push(fresh as never);
+        layer = d.layers.find((l) => l.id === layerId) as GlitterLayer;
       }
       const old = layer.depositId;
       layer.depositId = id;
@@ -214,9 +235,10 @@ function commitPour(target: GlitterLayer | null, fresh: GlitterLayer | null, act
       d.assets[id] = meta;
       if (old && old !== id && !usedElsewhere(allLayers(d), layer.id, old)) delete d.assets[old];
     },
-    { label: GLITTER_UNDO.pour },
+    { label: own ? 'Little sibling: glitter' : GLITTER_UNDO.pour },
   );
-  st().select([layerId]);
+  if (own) own.added(layerId);
+  else st().select([layerId]);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

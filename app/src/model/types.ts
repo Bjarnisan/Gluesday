@@ -1,3 +1,4 @@
+import type { BurnMap } from './burn';
 /**
  * Core document model for a card project. Everything here is plain, serialisable JSON
  * (the project file is project.json + binary assets in a zip). Runtime-only data
@@ -7,9 +8,12 @@
  * Physical sizes (margins, thickness, tape width...) are stored in millimetres and
  * converted with model/units.ts. Angles are radians unless the name says Deg.
  */
+import type { SnowPiece } from '../snowflake/geometry';
 import type { GroupSet } from './groups'; // (type only: groups.ts imports these types back)
 import type { StickerAttr } from './sticker';
+import type { Candle, WindowCut } from './candle'; // (type only: candle.ts imports these types back)
 import type { Desk } from '../desk/types';
+import type { CardCrease } from '../crumple/record';
 import type { Opening } from './pages'; // (type only: pages.ts imports these types back)
 
 export type ID = string;
@@ -49,7 +53,8 @@ export type PaperTypeId =
   | 'glitter'
   | 'vellum'
   | 'wrapping'
-  | 'parchment';
+  | 'parchment'
+  | 'handmade'; // a sheet made from the desk's scraps (Project.sheets, papermill/)
 
 export type GlueTypeId =
   | 'none'
@@ -95,6 +100,10 @@ export interface CutParams {
 
 export interface PaperParams {
   type: PaperTypeId;
+  /** Handmade paper only: which of the card's own sheets (Project.sheets). */
+  sheetId?: ID;
+  /** Never stored: the recipe of that sheet, put here when the look is resolved (model/look.ts). */
+  sheet?: HandSheet;
   /** Paper colour override (for solid/unprinted pieces, or tinting the paper base). null = paper default. */
   tint: RGB | null;
   printMode: PrintModeId;
@@ -108,6 +117,10 @@ export interface PaperParams {
   thicknessMm?: number;
   gloss?: number;
   showThrough?: number;
+  /** 0..1 how alike the sheets and spots of this paper are (model/materials.ts: cheap stock varies in thickness, colour and how it takes ink); undefined = 1. */
+  evenness?: number;
+  /** 0..1 how badly a home printer printed the picture on it (build/homePrint.ts: bands, pale ink, inks beside each other); from the maker's skill (model/materials.ts), undefined = 0. */
+  printFaults?: number;
   /** Watercolour paper only (slider Water): how much water it is painted with, 0..1 (0 = a crisp print, undefined / 0.5 = the designed look, 1 = twice as much). */
   inkBleed?: number;
   /** EXPERIMENT (exp/crayon): hand-drawn crayon / felt-tip / pencil / paint strokes (build/marks). */
@@ -205,6 +218,44 @@ export interface LayerBase {
    * written before it existed). model/grain.ts grainAngleFor adds the layer's rotation, flip and quarter turn. No UI yet (PAP-40).
    */
   grainAngle?: number;
+  /** What fire left on it (model/burn.ts), in its own coordinates: it goes where the layer goes. */
+  burn?: BurnMap;
+  /** Glued behind the card (model/candle.ts): seen when the candle is lit. Absent = on the front. */
+  behind?: true;
+  /** Added by the little sibling (src/sibling). The value is the version. Taking its things off removes exactly these. */
+  sibling?: 1;
+  /** This piece belongs to something that moves: a door, a pull-up, a jumping jack, a wheel (docs/MECHANISMS.md). Absent = an ordinary piece. */
+  moves?: MoveTag;
+}
+
+export type MechKind = 'flap' | 'pullup' | 'jack' | 'wheel';
+
+/**
+ * What a piece does in a mechanism. The layers themselves are ordinary ones, drawn at rest (door shut, figure down). Where the
+ * mechanism is and how far it goes is read from where its pieces lie, so moving, turning and resizing them needs nothing here.
+ */
+export interface MoveTag {
+  v: 1;
+  /** Which mechanism: its pieces share the id. */
+  id: ID;
+  kind: MechKind;
+  /**
+   * flap: door. pullup: slider, pocket. jack: body, armL, armR, legL, legR, string, pin. wheel: disc, cover, pin.
+   * With `on`: the part this piece is stuck to ('still' = the card itself).
+   */
+  part: string;
+  /** Not a part of its own, but a piece somebody stuck to `part`. Without this, what lies under the piece decides. */
+  on?: true;
+  /** Flap: the edge it hangs from. */
+  side?: 'left' | 'right' | 'top' | 'bottom';
+  /** The part's own sheet, layer-local px at scale 1: x0, y0, x1, y1. */
+  box?: [number, number, number, number];
+  /** What it turns around, layer-local px at scale 1. */
+  at?: Vec2;
+  /** Taken off for a moment, to work behind it (the layer is hidden as well). */
+  off?: true;
+  /** Pull-up: held up to work on it, moved by this many of the pocket's own px. */
+  up?: number;
 }
 
 export interface CropRect {
@@ -281,8 +332,8 @@ export interface TextLayer extends LayerBase {
   palette: RGB[];
   /** Per-character overrides by index into `text` (used in 'custom' mode; null = palette colour). */
   letterColors: (RGB | null)[];
-  /** 0..1 rotation / baseline / size randomness per letter. */
-  jitter: number;
+  /** Wonkiness 0..1: rotation / baseline / size randomness per letter. Absent = as straight as the piece's skill sets letters (fonts/setByHand.ts). */
+  jitter?: number;
   /** Optional backing behind each letter. 'font' = whatever the font prefers. */
   backing: 'font' | 'none' | 'chip' | 'outline';
   /** Written by hand instead of cut from paper (fonts/handwriting). Absent = cut-out letters. v: version seam. */
@@ -318,8 +369,12 @@ export interface ShapeLayer extends LayerBase {
   /** Die-cut sticker (model/sticker.ts). Absent = not a sticker. */
   sticker?: StickerAttr;
   shape: ShapeKind;
+  /** A snowflake the user folded and snipped (shape 'snowflake'): the cuts, and which of the pieces this is. */
+  snow?: SnowPiece;
   /** Layer-local px polygon for shape 'polygon' (freehand lasso cuts). */
   points?: Vec2[];
+  /** A window: this shape is a hole through the card and what lies below it (model/candle.ts). Absent = a piece of paper. */
+  window?: WindowCut;
   width: number; // natural size, px
   height: number;
   fill: { kind: 'color'; color: RGB } | { kind: 'image'; assetId: ID };
@@ -341,6 +396,15 @@ export interface TapeLayer extends LayerBase {
    * Absent = the plain look (automatic strips, older cards). See glue/tapeSkill.ts.
    */
   laid?: { v: 1 | 2; skill: number };
+  /** What it holds where it lies (model/tapeHold.ts), written when laid or moved. Absent = holds nothing. */
+  holds?: TapeHolds;
+}
+
+/** The pieces a strip of tape holds, and whether it also reaches the card (then they do not slide). */
+export interface TapeHolds {
+  v: 1;
+  ids: ID[];
+  card: boolean;
 }
 
 export interface GlueStroke {
@@ -404,7 +468,7 @@ export interface GlitterLayer extends LayerBase {
 }
 
 /** What is in the craft box: things glued on that are not paper (src/craftbox). */
-export type CraftKind = 'cotton' | 'button' | 'eyes' | 'yarn';
+export type CraftKind = 'cotton' | 'button' | 'eyes' | 'yarn' | 'pin';
 
 export interface CraftLayer extends LayerBase {
   kind: 'craft';
@@ -860,8 +924,8 @@ export interface CaptureProjectView {
   lighting: { rig?: RigWhite };
 }
 
-/** 'glitter' = a glitter layer's deposit (binary, not a picture: the picture lists must skip it). */
-export type AssetKind = 'source' | 'mask' | 'generated' | 'reference' | 'texture' | 'thumbnail' | 'glitter';
+/** 'glitter' = a glitter layer's deposit, 'crease' = a crumpled sheet (binary, not pictures: the picture lists must skip them). */
+export type AssetKind = 'source' | 'mask' | 'generated' | 'reference' | 'texture' | 'thumbnail' | 'glitter' | 'audio' | 'crease';
 
 export interface AssetMeta {
   id: ID;
@@ -938,6 +1002,23 @@ export interface PeelMark {
   outline?: Vec2[][];
   /** A mark on the piece beneath: only what also lies inside this outline (same axes). */
   within?: Vec2[][];
+  /** A whole strip of tape was pulled off: it lay along the mark's x axis, w long and h wide (not a corner of a piece). */
+  along?: true;
+}
+
+/** One sheet of handmade paper: the recipe only, its pixels are made again from it (papermill/maps.ts). */
+export interface HandSheet {
+  id: ID;
+  seed: number;
+  /** How even the maker's sheet came out: the skill ladder value when it was made. */
+  skill: number;
+  /** The colour of the pulp. */
+  ground: RGB;
+  /** Bits that did not dissolve: their colours and how many there are of each (the shares add up to 1). */
+  flecks: { c: RGB; share: number }[];
+  /** Where it lies on the desk: its middle, card mm. */
+  x: number;
+  y: number;
 }
 
 export interface Project {
@@ -953,12 +1034,23 @@ export interface Project {
   background: Background;
   lighting: Lighting;
   finish: Finish;
+  /** The candle behind the card (model/candle.ts). Absent = never lit. */
+  candle?: Candle;
   /** Bottom -> top. */
   layers: Layer[];
   /** Layer groups: a sidecar over `layers` (model/groups.ts). Absent = no groups; never an empty set. */
   groups?: GroupSet;
   /** A card that opens (model/pages.ts): the other pages of the folded sheet. Absent = a single card. */
   opening?: Opening;
+  /** Sheets of handmade paper made from the desk's scraps. Absent = none. */
+  sheets?: { v: 1; list: HandSheet[] };
+  /**
+   * Pop-up card (popup/): the person's own choices of what stands, by layer id (popup/units.ts Unit.id). Absent, or a
+   * piece not named = the program chooses. `v` is the version seam.
+   */
+  popup?: { v: 1; stand: Record<ID, boolean> };
+  /** The singing-pet film's choices (puppet/model.ts). The card itself is not changed by them. */
+  puppet?: import('../puppet/model').PuppetSettings;
   /**
    * Card-wide piece defaults (skill, attachment). Absent or empty = use the style; an empty set is never written
    * (project/zip.ts normalizeProject removes it, state/pieceDefaults.ts removes the last field's key).
@@ -966,6 +1058,10 @@ export interface Project {
   pieceDefaults?: PieceDefaults;
   /** Peel marks left by lifted glued pieces (model/peelMarks.ts). Absent = none; never an empty list. */
   peels?: PeelMark[];
+  /** What fire left on the card itself (model/burn.ts, canvas px). Absent = never burnt. */
+  burn?: BurnMap;
+  /** The card was crumpled and smoothed out again (crumple/record.ts): belongs to the sheet, so to all its pages. Absent = never. */
+  crease?: CardCrease;
   /** Dry-fit moves kept with the card (DOC-089): where loose pieces sat when a move began. Capped at 200; absent = none. */
   dryFitMoves?: { layerId: ID; footprint: { x: number; y: number; rotation: number; w: number; h: number } }[];
   /** Editing mode (state/mode.ts): 'dry-fit' | 'stuck' | 'keeps'. Absent = derived from the pieces' glue as before. */

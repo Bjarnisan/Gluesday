@@ -14,6 +14,7 @@ import { useMenuUi } from '../menus/menuStore';
 import { NOTEPAD, PRINT_PAPER, PrintSheet } from './paper';
 import './project.css';
 import { noticeShown } from '../../fx/notices';
+import { ALIVE_TEXT } from '../../alive/choice';
 
 type PromptOverlay = {
   id: number;
@@ -55,7 +56,8 @@ export interface ToastAction {
   onClick: () => void;
 }
 type ToastOverlay = { id: number; kind: 'toast'; text: string; tone: 'ok' | 'warn' | 'error'; ms: number; action?: ToastAction; title?: string; detail?: string };
-type Overlay = PromptOverlay | ConfirmOverlay | RestoreOverlay | ToastOverlay;
+type Overlay = PromptOverlay | ConfirmOverlay | RestoreOverlay | ToastOverlay | AliveOverlay;
+type AliveOverlay = { id: number; kind: 'alive'; resolve: (v: 'back' | 'keep') => void };
 type NewOverlay = Overlay extends infer O ? (O extends Overlay ? Omit<O, 'id'> : never) : never;
 
 const useOverlays = create<{ list: Overlay[] }>(() => ({ list: [] }));
@@ -108,6 +110,12 @@ export function showRestoreNote(info: { name: string; savedAt: number; layers: n
   });
 }
 
+/** The note after the card came alive: it stays until it is answered, or taken away with the returned function. */
+export function showAliveNote(onPick: (v: 'back' | 'keep') => void): () => void {
+  const id = push({ kind: 'alive', resolve: onPick });
+  return () => remove(id);
+}
+
 /**
  * A little paper label, bottom right. `action` adds a button (e.g. [View log]); a toast stays while
  * the pointer or the keyboard focus is on it. detail is a second, smaller line that is always shown (an error's own text).
@@ -142,6 +150,7 @@ function OverlayHost() {
   // only the newest live prompt / confirm shows; the ones playing their exit stay until they are gone
   const shownModal = modal.filter((r) => r.closing || r.item === top);
   const restore = rendered.find((r) => r.item.kind === 'restore');
+  const alive = rendered.find((r) => r.item.kind === 'alive');
   const toasts = rendered.filter((r) => r.item.kind === 'toast') as { item: ToastOverlay; closing: boolean }[];
   return (
     <>
@@ -149,6 +158,7 @@ function OverlayHost() {
         item.kind === 'prompt' ? <PromptBox key={item.id} o={item} closing={closing} /> : item.kind === 'confirm' ? <ConfirmBox key={item.id} o={item} closing={closing} /> : null,
       )}
       {restore && <RestoreNote key={restore.item.id} o={restore.item as RestoreOverlay} covered={!!top} closing={restore.closing} />}
+      {alive && <AliveNote key={alive.item.id} o={alive.item as AliveOverlay} covered={!!top} closing={alive.closing} />}
       {toasts.length > 0 && (
         <div className="pp-toasts" role="status" aria-live="polite">
           {toasts.map(({ item, closing }, i) => (
@@ -378,6 +388,38 @@ function RestoreNote({ o, covered, closing }: { o: RestoreOverlay; covered: bool
         <button type="button" className="pp-x" aria-label="Decide later" title="Decide later" onClick={() => finish('later')}>
           ×
         </button>
+      </div>
+    </div>
+  );
+}
+
+function AliveNote({ o, covered, closing }: { o: AliveOverlay; covered: boolean; closing: boolean }) {
+  const appDialog = useStore((s) => s.ui.dialog);
+  const menuDialog = useMenuUi((s) => s.local);
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    setClosing(ref.current, closing);
+  });
+  const finish = (v: 'back' | 'keep') => {
+    if (closing) return;
+    remove(o.id);
+    o.resolve(v);
+  };
+  if ((covered && !closing) || appDialog || menuDialog) return null;
+  return (
+    <div ref={ref} className="pp-restore pp-alive pp-sheeted" role="alertdialog" aria-label={ALIVE_TEXT.noteTitle}>
+      <PrintSheet seed="alive-note" color="var(--ui-note)" edges={NOTEPAD} tape="corners" curl />
+      <div className="pp-restore-text">
+        <strong>{ALIVE_TEXT.noteTitle}</strong>
+        <span>{ALIVE_TEXT.note}</span>
+      </div>
+      <div className="pp-restore-actions">
+        <Button variant="primary" icon="refresh" onClick={() => finish('back')}>
+          {ALIVE_TEXT.back}
+        </Button>
+        <Button variant="plain" onClick={() => finish('keep')}>
+          {ALIVE_TEXT.keep}
+        </Button>
       </div>
     </div>
   );

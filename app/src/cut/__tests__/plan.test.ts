@@ -11,6 +11,7 @@ import { planScissors, scissorsPlanParams, aimMarginMm, type PlanScissorsOptions
 import { subjectBounds, subjectFeatureMm } from '../region';
 import { PK_CHORD, PK_FLAT, PK_MITRE, PK_V, type ScissorsPlan } from '../planTypes';
 import { cutTimings } from '../context';
+import { ornament60 } from './gateFixtures';
 import { circleRing, lookFor, maskFromRings, MM, source, starRing, treeRing } from './fixtures';
 
 const env: Record<string, string | undefined> = (globalThis as unknown as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
@@ -167,7 +168,7 @@ describe('scissors plan', () => {
         }
   });
 
-  it('the paper border is uneven: wide here, hardly any there; a Master almost even; letters and God-like as before', () => {
+  it('the paper border: very uneven at Kindergarten (wide here, hardly any there), close to even at Weekend crafter, even above; letters as before', () => {
     const src = treeSrc(80), m = 1;
     const S = Math.round(80 * MM), pad = Math.round(S * 0.25);
     const tree = treeRing(S, pad, pad);
@@ -185,9 +186,12 @@ describe('scissors plan', () => {
       const mean = (f: (x: (typeof b)[number]) => number) => b.reduce((t, x) => t + f(x), 0) / b.length;
       return { ratio: mean((x) => x.hi / Math.max(0.05, x.lo)), min: Math.min(...b.map((x) => x.min)), max: Math.max(...b.map((x) => x.max)), mean: mean((x) => x.mean) };
     };
-    const week = at(0.5), master = at(0.75);
-    if (env.PLAN_LOG) console.log('border', JSON.stringify({ week, master, kid: at(0.25) }));
-    expect(week.ratio).toBeGreaterThan(3);
+    const kid = at(0.25), between = at(0.375), week = at(0.5), master = at(0.75);
+    if (env.PLAN_LOG) console.log('border', JSON.stringify({ day: at(0), kid, between, week, master }));
+    expect(kid.ratio).toBeGreaterThan(3);
+    expect(week.ratio).toBeLessThan(2.2);
+    expect(between.ratio).toBeGreaterThan(week.ratio);
+    expect(between.ratio).toBeLessThan(kid.ratio);
     expect(week.min).toBeGreaterThan(0.1); // (.2 x margin, less what the resampling of the line takes)
     expect(week.mean).toBeGreaterThan(0.7);
     expect(week.mean).toBeLessThan(1.6);
@@ -213,6 +217,74 @@ describe('scissors plan', () => {
     expect(god.v).toBeGreaterThanOrEqual(6);
     // convex corners: mitre points (or a flat pair where the mitre would be too long)
     for (const k of [kid, master, god]) expect(k.mitre + k.flat / 2).toBeGreaterThanOrEqual(7);
+  });
+
+  it('God-like: the border is as wide on every side, wherever the side falls on the work grid', () => {
+    // a traced square at eight places within a cell: every side stands 1.5 mm off (the grid alone gives .04 mm more or less here, .08 on a tree)
+    const errs: number[] = [];
+    for (let k = 0; k < 8; k++) {
+      const S = 30 * MM, x = 8 * MM + 0.37 * k, y = 8 * MM + 0.61 * k, W = Math.ceil(S + 18 * MM);
+      const ring: Vec2[] = [[x, y], [x + S, y], [x + S, y + S], [x, y + S]];
+      const src = source(maskFromRings([ring], W, W), lookFor('scissors', 0.5));
+      const p = planScissors(src, MM, opts(src, 1, 1.5))!;
+      expect(validity(p)).toEqual([]);
+      const r = p.rings.find((q) => !q.hole)!;
+      expect(count(p, PK_MITRE)).toBe(4);
+      for (const q of r.pts) if ((q[0] > x && q[0] < x + S) || (q[1] > y && q[1] < y + S)) errs.push(distToRing(q, ring) / MM - 1.5);
+    }
+    if (env.PLAN_LOG) console.log('even', Math.min(...errs).toFixed(3), Math.max(...errs).toFixed(3));
+    expect(Math.min(...errs)).toBeGreaterThan(-0.02);
+    expect(Math.max(...errs)).toBeLessThan(0.02);
+  });
+
+  it('God-like: the line never runs on past a corner and comes back (a spur)', () => {
+    // the hanger of a bauble: a short round piece between two corners
+    for (const rotDeg of [0, 13, 37, 71]) {
+      const src = ornament60({ ladder: 1, rotDeg }).src;
+      const p = planScissors(src, MM, opts(src, 1, 2.5, { grainAngle: src.grainAngle }))!;
+      for (const { pts } of p.rings)
+        pts.forEach((q, i) => {
+          const a = pts[(i + pts.length - 1) % pts.length], b = pts[(i + 1) % pts.length];
+          const ax = q[0] - a[0], ay = q[1] - a[1], bx = b[0] - q[0], by = b[1] - q[1];
+          expect((Math.abs(Math.atan2(ax * by - ay * bx, ax * bx + ay * by)) * 180) / Math.PI, `${rotDeg} deg, at ${(q[0] / MM).toFixed(1)}, ${(q[1] / MM).toFixed(1)}`).toBeLessThan(120);
+        });
+    }
+  });
+
+  it('God-like points end by their width, never by their length; the levels a hand can reach keep their limit', () => {
+    // thin triangles lying on their side: the border's point must reach where the two edges meet
+    const wedge = (deg: number): { src: PieceSource; tipX: number } => {
+      const L = 40 * MM, H = 2 * L * Math.tan((deg * Math.PI) / 360), x = 20 * MM, W = Math.round(L + 30 * MM), h = Math.round(H + 20 * MM);
+      return { src: designedSrc([[[x, h / 2], [x + L, h / 2 - H / 2], [x + L, h / 2 + H / 2]]], W, h), tipX: x };
+    };
+    const reach = (deg: number, s: number, m = 1): { mm: number; full: number; endMm: number } => {
+      const { src, tipX } = wedge(deg);
+      const p = planScissors(src, MM, opts(src, s, m))!;
+      expect(validity(p), `${deg} deg at ${s}`).toEqual([]);
+      const pts = p.rings.find((r) => !r.hole)!.pts, x0 = Math.min(...pts.map((q) => q[0]));
+      const end = pts.filter((q) => q[0] < x0 + 0.03 * MM).map((q) => q[1]);
+      return { mm: (tipX - x0) / MM, full: m / Math.sin((deg * Math.PI) / 360), endMm: (Math.max(...end) - Math.min(...end)) / MM };
+    };
+    for (const deg of [32, 36, 40, 45, 60]) {
+      const g = reach(deg, 1);
+      if (env.PLAN_LOG) console.log('point', deg, JSON.stringify(g), JSON.stringify(reach(deg, 0.75)));
+      expect(g.mm, `${deg} deg`).toBeGreaterThan(g.full - 0.35);
+      expect(g.endMm, `${deg} deg`).toBeLessThan(0.1);
+    }
+    // sharper than about 29 deg it ends where the paper is 0.34 mm wide
+    for (const deg of [16, 20, 25]) {
+      const g = reach(deg, 1);
+      if (env.PLAN_LOG) console.log('point', deg, JSON.stringify(g), JSON.stringify(reach(deg, 0.75)));
+      expect(g.endMm, `${deg} deg`).toBeGreaterThan(0.25);
+      expect(g.endMm, `${deg} deg`).toBeLessThan(0.42);
+      // at 25 deg Master's length limit already lets the point reach as far as it should: God-like must only not be shorter (owner, 22 Dec)
+      expect(g.mm, `${deg} deg`).toBeGreaterThan(reach(deg, 0.75).mm + (deg < 25 ? 0.3 : 0));
+    }
+    for (const s of [0, 0.25, 0.5, 0.75]) {
+      const q = scissorsPlanParams(s, ladderToResearch(s), 1, Infinity, 1);
+      expect(q.mitreK).toBe(1.6 + (3.2 - 1.6) * ladderToResearch(s));
+      expect(q.fineTips).toBe(false);
+    }
   });
 
   it('notchFollow (tree 80, m 1.5): the plan reaches the notch bottoms from Weekend crafter up', () => {

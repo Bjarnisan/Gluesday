@@ -46,6 +46,11 @@ export const DROP_MATERIALS: Record<string, DropMaterial> = {
   'hot-glue': { ior: 1.49, sigA: [0.01, 0.03, 0.1], sigS: 0.02, scatCol: [0.95, 0.93, 0.86], rough: 0.05, contact: 0.8, edgeDeg: 78, soakK: 0 },
 };
 export const DROP_LIGHT = /* glsl */ `
+// (a program may smooth its dlH while the focus is worked out)
+#ifndef DL_FOCUS_BEGIN
+#define DL_FOCUS_BEGIN
+#define DL_FOCUS_END
+#endif
 struct DlMat {
   float ior;      // index of refraction of the glue
   vec3 sigA;      // absorption per mm (Beer law)
@@ -86,7 +91,9 @@ float dlKeyGain(vec2 pc, float hGuess, float e, DlMat m, DlLight lt, out float h
   vec3 tf = refract(-lt.L, vec3(0.0, 0.0, 1.0), eta);
   vec2 q = pc + tf.xy / tf.z * hGuess;
   vec2 g; float lap;
+  DL_FOCUS_BEGIN
   dlStencil(q, e, hq, g, lap);
+  DL_FOCUS_END
   vec3 Nq = normalize(vec3(-g, 1.0));
   float ci = dot(lt.L, Nq);
   if (ci <= 0.0) return 0.0;                         // the surface there faces away from the lamp

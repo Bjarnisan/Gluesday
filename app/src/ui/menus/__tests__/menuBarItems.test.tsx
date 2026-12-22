@@ -103,6 +103,10 @@ describe('View menu', () => {
       'Print size',
       '—',
       'Your card in fifty years…',
+      '—',
+      'Paper cat', // the visitors' own submenus, last
+      'Card comes alive',
+      'Little sibling',
     ]);
   });
 });

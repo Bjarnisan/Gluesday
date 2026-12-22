@@ -1,0 +1,106 @@
+/* The moving card over the still one, and the handle to move it by. */
+.mech-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.mech-canvas[hidden] {
+  display: none;
+}
+
+/* a round paper tag with two arrows; 32 px, and 44 px to touch */
+.mech-handle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 4;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1.6px solid #2a2622;
+  border-radius: 50%;
+  background: var(--ui-note, #fff6a8);
+  color: #2b2119;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+  cursor: grab;
+  touch-action: none;
+}
+
+.mech-handle::after {
+  content: '';
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+}
+
+.mech-handle span {
+  display: grid;
+}
+
+.mech-handle:hover {
+  background: #fffdf6;
+}
+
+.mech-handle:active {
+  cursor: grabbing;
+}
+
+.mech-handle:focus-visible {
+  outline: 3px solid var(--ui-accent, #b3202a);
+  outline-offset: 2px;
+}
+
+.mech-handle.is-busy {
+  cursor: progress;
+}
+
+/* (the name slip of the picked thing would lie under the hand) */
+.viewport:has(.mech-canvas:not([hidden])) .vp-group-tag {
+  visibility: hidden;
+}
+
+/* while a door is off or a figure is held up: a paper note on the card that puts it back */
+.mech-back {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 4;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1.6px solid #2a2622;
+  background: var(--ui-note, #fff6a8);
+  color: #2b2119;
+  font: 16px var(--ui-font, sans-serif);
+  white-space: nowrap;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+
+.mech-back:hover {
+  background: #fffdf6;
+}
+
+.mech-back:focus-visible {
+  outline: 3px solid var(--ui-accent, #b3202a);
+  outline-offset: 2px;
+}
+
+/* --- the panel ------------------------------------------------------------------------------------------------------------- */
+.mech-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.mech-problem {
+  margin: 6px 0 0;
+  font: 15px var(--ui-font, sans-serif);
+  color: #8a1c1c;
+}

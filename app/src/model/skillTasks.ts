@@ -21,6 +21,7 @@
  *
  * Every number is tagged in the document as measured, cited, derived or estimated. Pure; imports only ./skill.
  */
+import { hashSeed } from '../util/random';
 import { MASTER_LEVEL, beyondHumanScale, beyondPhysicsScale } from './skill';
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1168,6 +1169,26 @@ export function pieceState(seed: number, pieceKey: string, index = 0, count = 1)
 // The kit: skill also sets the grade of the tools at hand (never which tool may be used)
 // ---------------------------------------------------------------------------------------------------------------
 
+/**
+ * From which part of the ladder on a maker reaches for a tool now and then, and from where always. In between it depends on the
+ * piece (kitUse), so nothing on the card changes all at once while the skill slider moves. The five levels lie outside these
+ * ranges or on their ends.
+ */
+export const KIT_RANGE = { ruler: [0.25, 0.5], tapeDispenser: [0.25, 0.5], boneFolder: [0.5, 0.7] } as const;
+/** How much more skill takes one piece from done by hand to done with the tool. */
+const KIT_SOFT = 0.1;
+
+/**
+ * How far this piece (`seed`) is made with a tool, 0 = by hand .. 1 = with it. Every piece starts at a skill of its own, evenly
+ * spread over KIT_RANGE: the more skill, the more pieces, and a piece never goes back.
+ */
+export function kitUse(ladder: number, tool: keyof typeof KIT_RANGE, seed: number): number {
+  const [from, to] = KIT_RANGE[tool];
+  const start = from + (to - from - KIT_SOFT) * (hashSeed(seed, 'kit', tool) / 4294967296);
+  const t = clamp01((clamp01(finite(ladder, 0.5)) - start) / KIT_SOFT + 1e-9);
+  return t * t * (3 - 2 * t);
+}
+
 export interface Kit {
   /** Straight knife cuts and tears run against a steel ruler. */
   ruler: boolean;
@@ -1185,15 +1206,15 @@ export interface Kit {
   glueNozzleMm: number;
 }
 
-/** The accessories a maker at `ladder` has to hand. Monotone: a higher level never loses one. */
+/** The accessories a maker at `ladder` has to hand (kitUse: how often they are used). Monotone: a higher level never loses one. */
 export function kitFor(ladder: number): Kit {
   const s = clamp01(finite(ladder, 0.5));
   const lerp = (a: number, b: number, t: number): number => a + (b - a) * clamp01(t);
   return {
-    ruler: s >= 0.3,
-    tapeDispenser: s >= 0.4,
+    ruler: s > KIT_RANGE.ruler[0],
+    tapeDispenser: s > KIT_RANGE.tapeDispenser[0],
     cuttingMat: s >= 0.45,
-    boneFolder: s >= 0.7,
+    boneFolder: s > KIT_RANGE.boneFolder[0],
     tweezers: s >= 0.7,
     scissorsBladeMm: s < 0.5 ? lerp(45, 90, s / 0.5) : lerp(90, 40, (s - 0.5) / 0.25),
     glueNozzleMm: lerp(4, 0.8, s / 0.75),

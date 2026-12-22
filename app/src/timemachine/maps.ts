@@ -4,7 +4,7 @@
  * it belongs to. The card is only read: nothing here writes to the project.
  */
 import type { BuiltLayer, BuiltPiece } from '../build/types';
-import { defaultsSkill } from '../model/defaultsSkill';
+import { effectiveDefault } from '../state/pieceDefaults';
 import { Engine, engine, layerMatrix } from '../engine/Engine';
 import { createOffscreenEngine, type OffscreenEngine } from '../engine/offscreen';
 import { craftSkill } from '../craftbox/model';
@@ -14,6 +14,7 @@ import { groupIndex } from '../model/groups';
 import { resolveLook } from '../model/look';
 import type { Layer, Project } from '../model/types';
 import { mat3Apply, type Mat3 } from '../render/glkit';
+import { candleOut } from '../model/candle';
 import type { RenderInput, RenderLayer } from '../render/contracts';
 import { resolvePrintMode } from '../render/Renderer';
 import { getPaperType } from '../model/papers';
@@ -43,7 +44,7 @@ function drawEngine(): { get: () => Promise<Engine>; dispose: () => void } {
 /** The card with nothing photographed about it: its own light, no camera look, no table. */
 function flatCard(p: Project): Project {
   const capture = captureFor('clean', { clean: { vignette: 0, grain: 0 }, whiteBalance: 'mood', seed: resolveCapture(p.finish).seed });
-  return { ...p, finish: withCapture({ ...p.finish, showSurface: false }, capture) };
+  return { ...candleOut(p), finish: withCapture({ ...p.finish, showSurface: false }, capture) };
 }
 
 // ---- patches: a small mask (and colour) somewhere on the card ------------------------------------
@@ -186,7 +187,7 @@ function unitsOf(project: Project, input: RenderInput, W: number, H: number): Un
       const solid = { clear: 0.38, masking: 0.92, washi: 0.82, duct: 1, electrical: 1 }[l.tape];
       const hex = parseInt(l.color.slice(1, 7), 16);
       const own: Unit['own'] = [(hex >> 16) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255, solid];
-      units.push({ ...base, own, layerId: l.id, patches: [patch], cls, fix: cls, holds: M.TAPE_YEARS[l.tape], lit: true, what: WHAT.tape, skill: l.laid?.skill ?? project.pieceDefaults?.skill ?? defaultsSkill(project) });
+      units.push({ ...base, own, layerId: l.id, patches: [patch], cls, fix: cls, holds: M.TAPE_YEARS[l.tape], lit: true, what: WHAT.tape, skill: l.laid?.skill ?? effectiveDefault(project, 'skill') });
       continue;
     }
     if (l.kind === 'glue') {
@@ -206,7 +207,7 @@ function unitsOf(project: Project, input: RenderInput, W: number, H: number): Un
           g.stroke();
         }
       });
-      units.push({ ...base, layerId: l.id, patches: [patch], cls: M.glueClass(l.glue), lit: true, skill: l.laid?.skill ?? project.pieceDefaults?.skill ?? defaultsSkill(project) });
+      units.push({ ...base, layerId: l.id, patches: [patch], cls: M.glueClass(l.glue), lit: true, skill: l.laid?.skill ?? effectiveDefault(project, 'skill') });
       continue;
     }
     if (!built) continue;
@@ -275,7 +276,7 @@ export async function prepare(project: Project): Promise<Prepared> {
   const glitterLayers = input.layers.filter((r) => r.layer.kind === 'glitter');
   let bare: ImageData | null = null, glitter: Patch | null = null;
   const glint: [number, number, number] = [0.9, 0.75, 0.35];
-  let glitterSkill = defaultsSkill(project);
+  let glitterSkill = effectiveDefault(project, 'skill');
   if (glitterLayers.length) {
     bare = await render((i) => ({ ...i, layers: i.layers.filter((r) => r.layer.kind !== 'glitter') }));
     glitter = diffPatch(lit, bare);
@@ -421,7 +422,7 @@ function cardSurface(p: Prepared, c: ImageData): Surface {
   const picture = !!bg.imageAssetId;
   const cls = M.paperClass(bg.paper.type);
   const ink = M.inkClass(bg.paper.type, resolvePrintMode(bg.paper, paper), { picture, sticker: false });
-  const rate = Math.round(M.agingRate(project.pieceDefaults?.skill ?? defaultsSkill(project)) * 127.5);
+  const rate = Math.round(M.agingRate(effectiveDefault(project, 'skill')) * 127.5);
   const hex = parseInt(bg.color.slice(1, 7), 16);
   const n = W * H;
   const a = new Uint8Array(n * 4), m = new Uint8Array(n * 4), k = new Uint8Array(n * 4);

@@ -8,6 +8,7 @@
  */
 import { styleDefaultOf } from '../../model/pieceDefaults';
 import type { FoldKind } from '../../model/pages';
+import { kitUse } from '../../model/skillTasks';
 import type { Project } from '../../model/types';
 
 const LADDER = [0, 0.25, 0.5, 0.75, 1];
@@ -17,6 +18,8 @@ const SKEW_DEG = [5, 2.5, 1, 0.2, 0];
 const WANDER_MM = [0.2, 0.15, 0.1, 0.05, 0];
 /** How much rounder the badly pressed stretch is than the rest. */
 const SOFT = [2.2, 1.3, 0.4, 0, 0];
+/** The valley of a fold burnished with a bone folder (model/skillTasks.ts kitUse), against one pressed with a thumb nail. */
+const BURNISHED = 0.75;
 /** How much of the fibre line shows: a fold nobody scored breaks more fibres. */
 const WEAR = [1, 0.9, 0.7, 0.45, 0.4];
 
@@ -46,6 +49,8 @@ export interface FoldShape {
   at: (tMm: number) => number;
   /** 1 = pressed sharp; larger = left soft and round there. */
   soft: (tMm: number) => number;
+  /** How wide the valley is: 1 = pressed by hand, smaller = burnished sharp with a bone folder. */
+  width: number;
   /** The failed first try (youngest hands only): it leaves the fold at `meet` and runs `length` mm towards `dir`. */
   second: { meet: number; dir: 1 | -1; length: number; slope: number } | null;
   wear: number;
@@ -60,7 +65,8 @@ export function foldShape(p: Project): FoldShape {
   const off = lerpAt(OFF_MM, skill) * (hash(1, 1, seed) < 0.5 ? -1 : 1);
   const skew = Math.tan((lerpAt(SKEW_DEG, skill) * Math.PI) / 180) * (hash(2, 1, seed) < 0.5 ? -1 : 1);
   const wander = lerpAt(WANDER_MM, skill);
-  const soft = lerpAt(SOFT, skill);
+  const burnished = kitUse(skill, 'boneFolder', seed);
+  const soft = lerpAt(SOFT, skill) * (1 - burnished);
   const softAt = (hash(3, 1, seed) - 0.5) * 100;
   let second: FoldShape['second'] = null;
   if (skill < 0.15 && hash(4, 1, seed) < 0.75) {
@@ -71,6 +77,7 @@ export function foldShape(p: Project): FoldShape {
   return {
     at: (t) => off + skew * t + wander * (noise(t / 38, seed) - 0.5) * 2,
     soft: (t) => 1 + soft * Math.exp(-(((t - softAt) / 32) ** 2)),
+    width: 1 + (BURNISHED - 1) * burnished,
     second,
     wear: lerpAt(WEAR, skill),
     seed,
@@ -105,7 +112,7 @@ export function foldShade(d: number, t: number, lamp: number, shape: FoldShape):
   const soft = shape.soft(t);
   const from = d - shape.at(t);
   // a stretch nobody pressed breaks no fibres
-  let k = 1 + valleyShade(from, lamp, soft) + fibreShade(from, t, shape) * Math.max(0, 2 - soft);
+  let k = 1 + valleyShade(from, lamp, soft * shape.width) + fibreShade(from, t, shape) * Math.max(0, 2 - soft);
   const two = shape.second;
   if (!two) return k;
   const run = (t - two.meet) * two.dir;

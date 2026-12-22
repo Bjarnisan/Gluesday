@@ -24,6 +24,7 @@
 /** Bytes of the uniform block. */
 export const PARAMS_BYTES = 192;
 export const LIGHT_FLOATS = 20;
+import { GLITTER_GLUE as GG } from '../three/render/markLook';
 import { SURFACE_WGSL } from './surface';
 
 export const MATERIAL_FLOATS = 60;
@@ -105,14 +106,21 @@ struct Clear { own: vec3f, T: vec3f, n: vec3f, veil: f32, steep: f32 };
 fn clearAt(i: u32, u: f32, v: f32) -> Clear {
   let A = attrs[i]; let m = &scn.mats[tris[i].mat & MAT_IX]; let w = 1.0 - u - v;
   let n = normalize(A.n0 * w + A.n1 * u + A.n2 * v); let t = max(0.0, A.u0 * w + A.u1 * u + A.u2 * v);
-  let slope = length(n.xy) / max(abs(n.z), 0.05); let steep = (*m).form.w * ramp(0.1, 1.3, slope);
+  let slope = length(n.xy) / max(abs(n.z), 0.05); let edge = A.v0 * w + A.v1 * u + A.v2 * v;
+  // a flank sends the eye sideways into the dimmer part of the room; the one towards the lamp sees its bright half, and the light the
+  // dome gathers lands on the other side (solidLook.ts clearLook)
+  let lit = ramp(-0.7, 0.9, dot(n.xy, scn.lights[0].dir.xy + vec2f(1e-5)) / max(1e-4, length(n.xy) * length(scn.lights[0].dir.xy + vec2f(1e-5))));
+  let steep = (*m).form.w * ramp(0.1, 1.3, slope) * mix(1.0, 0.4, lit);
   let veil = (*m).relief.z + (*m).relief.w * (1.0 - exp(-t / 1.1));
-  let T = exp(-(*m).form.xyz * t * (1.0 + 0.5 * min(slope, 2.0))) * (1.0 - steep) * (1.0 - veil);
-  return Clear((*m).color * veil * (*m).relief.y, mix(vec3f(1.0), T, (*m).relief.y), n, veil, steep);
+  let T = exp(-(*m).form.xyz * t * (1.0 + 0.5 * min(slope, 2.0))) * (1.0 - steep) * (1.0 - veil) * (1.0 - (*m).incl.x * ramp(0.0, 0.05, t))
+    * (1.0 + 0.2 * ramp(0.0, 0.25, slope) * (1.0 - ramp(0.45, 1.0, slope)) * (1.0 - lit) * ramp(0.1, 0.7, t));
+  let rim = (*m).incl.y * ramp(0.0, 0.05, edge) * (1.0 - ramp(0.08, 0.32, edge)) * ramp(0.2, 0.9, slope);
+  return Clear((*m).color * (veil + rim) * (*m).relief.y, mix(vec3f(1.0), T, (*m).relief.y), n, veil, steep);
 }
 /** Colour (times opacity) and opacity of a film where a ray meets its triangle. */
 fn filmAt(i: u32, u: f32, v: f32) -> vec4f {
   let A = attrs[i]; let m = &scn.mats[tris[i].mat & MAT_IX];
+  if ((*m).relief.x > 1.5) { return vec4f(0.0, 0.0, 0.0, (*m).relief.y * 0.55 * ramp(0.0, 0.1, A.u0 * (1.0 - u - v) + A.u1 * u + A.u2 * v)); }
   if ((*m).relief.y > 0.0) { let c = clearAt(i, u, v); return vec4f(c.own, (*m).relief.y * (1.0 - (1.0 - c.veil) * (1.0 - 0.5 * c.steep))); }
   let q = (vec2f(A.u0, A.v0) * (1.0 - u - v) + vec2f(A.u1, A.v1) * u + vec2f(A.u2, A.v2) * v - (*m).fibre.xy) / (*m).fibre.zw;
   if (any(q < vec2f(0.0)) || any(q > vec2f(1.0))) { return vec4f(0.0); }
@@ -126,10 +134,13 @@ fn boxHit(lo: vec3f, hi: vec3f, o: vec3f, inv: vec3f, tmax: f32) -> f32 {
   let mn = min(a, b); let mx = max(a, b);
   let t0 = max(max(mn.x, mn.y), max(mn.z, 0.0));
   let t1 = min(min(mx.x, mx.y), mx.z) * 1.0000005;
-  return select(1e30, t0, t0 <= t1 && t0 < tmax);
+  return select(1e30, t0, t0 <= t1 && t0 <= tmax);
 }
-/** The nearest face between tmin and tmax, neither included; with any = true the first one found, and films only dim (see open). */
-fn traceRay(o: vec3f, d: vec3f, tmin: f32, tmax: f32, any: bool) -> Hit {
+/**
+ * The nearest face between tmin and tmax, neither included; with any = true the first one found, and films only dim (see open). Films may
+ * lie at the very same height: past the face (after), met at tmin, those come in the order of their numbers.
+ */
+fn traceRay(o: vec3f, d: vec3f, tmin: f32, tmax: f32, any: bool, after: u32) -> Hit {
   var h = Hit(tmax, NONE, 0.0, 0.0);
   open = 1.0;
   let sd = select(vec3f(1e-12), d, abs(d) > vec3f(1e-12));
@@ -159,11 +170,11 @@ fn traceRay(o: vec3f, d: vec3f, tmin: f32, tmax: f32, any: bool) -> Hit {
         let v = dot(d, q) * k;
         if (v < 0.0 || u + v > 1.0) { continue; }
         let t = dot(e2, q) * k;
-        if (t > tmin && t < h.t) {
+        if ((t > tmin || (t == tmin && i > after)) && (t < h.t || (t == h.t && i < h.tri && h.tri != NONE))) {
           if (any) {
             let f = tris[i].mat;
             if ((f & FILM) != 0u) {
-              if ((f & FILM_SHADE) != 0u) { open *= 1.0 - filmAt(i, u, v).a; }
+              if ((f & FILM_SHADE) != 0u) { open *= 1.0 - filmAt(i, u, v).a * (1.0 - select(0.0, scn.mats[f & MAT_IX].relief.z, scn.mats[f & MAT_IX].relief.y == 0.0)); }
               continue;
             }
           }
@@ -235,13 +246,25 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     } else if (P.camHeight > 0.0) { o = vec3f(P.view.xy + P.view.zw * 0.5, P.camHeight); d = normalize(vec3f(xy, 0.0) - o); }
     var thr = vec3f(1.0); var L = vec3f(0.0); var pdfPrev = 0.0;
     for (var b = 0u; b <= P.bounces; b++) {
-      var h = traceRay(o, d, 0.0, 1e29, false);
+      var h = traceRay(o, d, 0.0, 1e29, false, NONE);
       var paint = vec3f(-1.0);
       for (var f = 0u; h.tri != NONE; f++) {
         let F = tris[h.tri]; if ((F.mat & FILM) == 0u) { break; }
         let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c.a; let big = max(c.r, max(c.g, c.b));
         let body = &scn.mats[F.mat & MAT_IX];
-        if ((*body).relief.x > 0.5) { thr *= clear; }
+        if ((*body).relief.x > 1.5) {
+          // flakes in gel: a flake or the gel's shine, or the card between them
+          let A = attrs[h.tri]; let w = 1.0 - h.u - h.v; let n = normalize(A.n0 * w + A.n1 * h.u + A.n2 * h.v);
+          if (n.z < 0.0) { thr *= clear; }
+          else {
+            let k = gelAt(*body, o + d * h.t, vec2f(A.u0, A.v0) * w + vec2f(A.u1, A.v1) * h.u + vec2f(A.u2, A.v2) * h.v, n);
+            let shine = schlick(vec3f(GEL_SHEEN), clamp(-dot(n, d), 0.0, 1.0)).x;
+            let q = select(clamp(k.cover + shine, 0.2, 1.0), 1.0, f > 14u || k.cover > 0.99);
+            if (rand2().x < q) { thr /= q; paint = (*body).color * k.cover * mix(${GG.between}, 1.0, k.mirror); break; }
+            thr *= (1.0 - k.cover) * (1.0 - shine) / (1.0 - q);
+          }
+        }
+        else if ((*body).relief.x > 0.5) { thr *= mix(clear, 1.0, (*body).relief.z); }
         else if ((*body).relief.y > 0.0) {
           // see-through solid: its faint own colour and the shine of its skin, or what lies below. From below it only dims
           let k = clearAt(h.tri, h.u, h.v);
@@ -254,14 +277,22 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
           }
         }
         else {
-          let q = select(big / max(1e-6, big + 0.8 * clear), 1.0, clear < 0.004 || f > 14u);
+          // the paint and the shine of the film, or what lies below
+          var shine = 0.0;
+          if (b == 0u && (*body).fleck.y > 0.5) {
+            let A = attrs[h.tri]; let w = 1.0 - h.u - h.v;
+            let k = skinAt(*body, (vec2f(A.u0, A.v0) * w + vec2f(A.u1, A.v1) * h.u + vec2f(A.u2, A.v2) * h.v - (*body).fibre.xy) / (*body).fibre.zw, normalize(A.n0 * w + A.n1 * h.u + A.n2 * h.v));
+            shine = schlick(vec3f(k.f0), clamp(-dot(k.n, d), 0.0, 1.0)).x;
+          }
+          let want = big + 4.0 * shine;
+          let q = select(want / max(1e-6, want + 0.8 * clear), 1.0, clear < 0.004 || f > 14u);
           var hit = q >= 1.0;
           if (q > 0.0 && q < 1.0) { hit = rand2().x < q; }
-          if (hit) { thr *= big / (0.97 * q); paint = c.rgb * (0.97 / max(big, 1e-6)); break; }
-          thr *= clear / (1.0 - q);
+          if (hit) { let over = max(1.0, big / 0.97); thr *= over / q; paint = c.rgb / over; break; }
+          thr *= clear * (1.0 - shine) / (1.0 - q);
         }
         // the same ray again, from here on: no new start, so nothing that touches the film can be missed
-        h = traceRay(o, d, h.t, 1e29, false);
+        h = traceRay(o, d, h.t, 1e29, false, h.tri);
       }
       if (b > 0u) {
         let l = lampHit(o, d, h.t);
@@ -308,7 +339,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
           if (cl > 0.0) { let pl = pick.y * r2 / (Lt.area * cl); gain = Lt.rad * (pl / (pl * pl + pb * pb)); }
         }
         if (max(f.x, max(f.y, f.z)) > 0.0 && gain.x + gain.y + gain.z > 0.0) {
-          if (traceRay(org, wi, 0.0, r * 0.99999, true).tri == NONE) { L += min(thr * f * gain * open, vec3f(P.clampL)); }
+          if (traceRay(org, wi, 0.0, r * 0.99999, true, NONE).tri == NONE) { L += min(thr * f * gain * open, vec3f(P.clampL)); }
         }
       }
       if (b == P.bounces) { break; }

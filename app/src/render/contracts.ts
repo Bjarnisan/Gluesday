@@ -42,6 +42,22 @@ export interface RenderInput {
   layers: RenderLayer[];
   /** Decoded background image (project.background.imageAssetId) or null. */
   backgroundImage: ImageBitmap | null;
+  /** A card that opens with a hole burnt through it: a picture of the page that shows through (burn/underPage.ts). */
+  underImage?: ImageBitmap | null;
+  /** Windows in the card, pieces glued behind it, and the candle (model/candle.ts). Absent on a card without any of them. */
+  candle?: CandleInput;
+}
+
+/** None of these layers is in RenderInput.layers: every render mode draws the card without them, candle/pass.ts adds them. */
+export interface CandleInput {
+  lit: boolean;
+  /** Candlelight, 0..1. */
+  light: number;
+  /** A picture for a printer: windows are white with a line to cut along. */
+  print: boolean;
+  /** `at`: how many of RenderInput.layers lie below the window (it is cut through those). */
+  windows: { rl: RenderLayer; at: number; tissue: string | null }[];
+  behind: RenderLayer[];
 }
 
 /**
@@ -189,6 +205,11 @@ export interface PassContext {
   edgeClip?: [number, number, number];
   /** True: the tape draws no shadow of its own (the 3D renderer: the strip in the scene casts the real one). */
   noTapeShadow?: boolean;
+  /**
+   * For a renderer that mirrors lamps and room in tape and glue itself. 'none': they are painted without any mirror image. 'map': instead of
+   * the colour, how they mirror (three/render/decals.ts Decal3D.skin). Absent: as the eye sees them.
+   */
+  mirror?: 'none' | 'map';
   /** The baked room environment (the skybox) for glossy glue (hot glue reflects it): texture, below-horizon radiance, env -> output matrix (3x3). Absent: no environment. */
   env?: { tex: WebGLTexture; floor: readonly number[]; m: ArrayLike<number> };
   /** The frame's layers in draw order (hot glue is pressed flat by pieces lying on it and steps over pieces under it). */
@@ -215,7 +236,8 @@ export interface GluePassApi {
    * (auto tape pieces for 'tape-corners', glitter-glue beads, hot-glue blobs over the edge).
    */
   drawPieceOverlay(ctx: PassContext, piece: BuiltPiece, gpu: PieceGpu, layer: RenderLayer): void;
-  drawTapeLayer(ctx: PassContext, layer: TapeLayer, rl: RenderLayer): void;
+  /** `pressedTop`: no paper under the strip stands above this height (mm; tapePress.ts). */
+  drawTapeLayer(ctx: PassContext, layer: TapeLayer, rl: RenderLayer, pressedTop?: number): void;
   drawGlueLayer(ctx: PassContext, layer: GlueLayer, rl: RenderLayer): void;
   /** After all layers: the soft rise of the pieces that lie on hot glue. */
   drawGlueDomes?(ctx: PassContext): void;

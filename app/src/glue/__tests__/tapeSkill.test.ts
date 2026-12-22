@@ -101,6 +101,23 @@ describe('tape laid by a hand', () => {
     for (let i = 1; i < r.length; i++) expect(r[i]).toBeLessThan(r[i - 1]);
   });
 
+  it('has toothed ends only when the maker has a dispenser, and those are never jagged by snips', () => {
+    const ends = (skill: number) => Array.from({ length: 60 }, (_, i) => tapeSpec('clear', 50, 19, '#f4f1e6', 0, 100 + i, 0.35, tapeHand(skill)).ends).flat();
+    const toothed = (skill: number) => ends(skill).filter((e) => e === 1).length;
+    for (const s of [0, 0.25]) expect(toothed(s)).toBe(0);
+    for (const s of [0.5, 0.75]) expect(toothed(s)).toBeGreaterThan(60);
+    // in between more and more strips come off one, never all at once
+    const rising = [0.25, 0.3, 0.35, 0.4, 0.45, 0.5].map(toothed);
+    for (let i = 1; i < rising.length; i++) {
+      expect(rising[i]).toBeGreaterThanOrEqual(rising[i - 1]);
+      expect(rising[i] - rising[i - 1]).toBeLessThan(0.55 * toothed(0.5));
+    }
+    expect(rising[2]).toBeGreaterThan(0);
+    expect(rising[3]).toBeLessThan(rising[5]);
+    const spec = { ...tapeSpec('clear', 50, 19, '#f4f1e6', 0, 7, 0.35, tapeHand(0.5)), ends: [1, 1] as [1, 1] };
+    expect(tapeProfile({ ...spec, jag: 2 }).data).toEqual(tapeProfile({ ...spec, jag: 0 }).data);
+  });
+
   it('is exactly straight and square at God-like: no tear, no angle, no wrinkles, no lifted end', () => {
     for (const kind of kinds)
       for (let seed = 1; seed <= 12; seed++) {

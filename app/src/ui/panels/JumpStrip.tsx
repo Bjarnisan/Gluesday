@@ -22,7 +22,7 @@ export const GLUE_JUMP: JumpTarget = { cls: 'pp-glue', label: 'Glue', title: 'Wh
 /** The groups worth a jump for these pieces, in panel order. Tape, smears, glitter and handwriting have short panels: none. */
 export function jumpTargets(layers: readonly Layer[]): JumpTarget[] {
   if (!layers.some((l) => l.kind === 'image' || l.kind === 'shape' || (l.kind === 'text' && !l.written))) return [];
-  return [...(layers.length === 1 && layers[0].kind === 'text' ? [COLOURS] : []), PAPER, CUT, POSITION, GLUE_JUMP];
+  return [...(layers.length === 1 && layers[0].kind === 'text' ? [COLOURS] : []), PAPER, ...(layers.every((l) => l.kind === 'shape' && l.snow) ? [] : [CUT]), POSITION, GLUE_JUMP];
 }
 
 /** Opens the section `cls` of the panel around `from`, scrolls to it and focuses its heading. */

@@ -21,6 +21,7 @@
 import type { BuiltLayer, PieceSource, SourceContext } from './types';
 import type { Layer, Project } from '../model/types';
 import { resolveLook } from '../model/look';
+import { makerOf } from '../model/maker';
 import { getStyle } from '../model/styles';
 import { pxPerMm } from '../model/units';
 import { imageBuildScaleCap, imageSources, layerCutGrain } from './imageSources';
@@ -77,13 +78,15 @@ export function lightKey(project: Project): number {
 /** Everything that changes pixels of the built pieces. */
 export function buildKey(project: Project, layer: Layer): string {
   // a craft thing: only its shape, never its place (craftbox/model.ts craftSpec)
-  if (layer.kind === 'craft') return JSON.stringify([craftSpec(project, layer, buildScaleFor(layer)), buildScaleFor(layer), project.canvas.dpi]);
+  if (layer.kind === 'craft') return JSON.stringify([craftSpec(project, layer, buildScaleFor(layer)), buildScaleFor(layer), project.canvas.dpi, ...(layer.burn ? [layer.burn] : [])]);
   const look = resolveLook(project, layer);
   const { transform, name, visible, locked, opacity, elevationMm, ...rest } = layer;
   const light = layer.kind === 'text' ? lightKey(project) : null;
+  // lettering without a Wonkiness of its own climbs or sags the way this card's maker does
+  const climb = layer.kind === 'text' && layer.jitter === undefined && !layer.written ? [makerOf(project).lineSign] : [];
   // handwriting also depends on the card's width (line breaks), the card's hand and the paper it lies on
   const written = layer.kind === 'text' && layer.written ? writtenKey(project, layer) : null;
-  return JSON.stringify([rest, look, buildScaleFor(layer), project.canvas.dpi, project.styleId, light, ...(written ? [written] : [])]);
+  return JSON.stringify([rest, look, buildScaleFor(layer), project.canvas.dpi, project.styleId, light, ...climb, ...(written ? [written] : [])]);
 }
 
 /** Edits closer together than this (ms) form a burst (slider drag). */
@@ -544,7 +547,13 @@ export class LayerBuilder {
       const t = nowMs();
       const { sprite, path } = await buildCraft(spec, canvasPxPerMm * buildScale, factor, this.useWorkers ? getPiecePool() : null, signal, preview ? 1 : 0);
       Object.assign(timing, { path, piecesMs: nowMs() - t, totalMs: nowMs() - t0 });
-      return { layerId: layer.id, buildScale, pieces: [], craft: sprite, version: `:${hashString(key)}${preview ? ':lo' : ''}`, preview: preview || undefined };
+      let craft = sprite;
+      if (layer.burn) {
+        const { burnSprite } = await import('./burnPiece');
+        const bpmm = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;
+        craft = burnSprite(sprite, { map: layer.burn, buildScale, pxPerMm: bpmm, tag: '' }, layer.craft === 'cotton' || layer.craft === 'yarn');
+      }
+      return { layerId: layer.id, buildScale, pieces: [], craft, version: `:${hashString(key)}${preview ? ':lo' : ''}`, preview: preview || undefined };
     }
     const ctx: SourceContext = { project, style, pxPerMm: canvasPxPerMm, buildScale, look };
     let sources: PieceSource[] = [];
@@ -587,6 +596,12 @@ export class LayerBuilder {
       const inkPx = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;
       if (layer.written.strokes) pieces.push(...(await buildDrawn(project, layer, layer.written.strokes, ctx, inkPx)));
       else pieces.push(await buildWritten(project, layer, ctx, inkPx, hashString(key)));
+    }
+    // what fire left on it (build/burnPiece.ts, loaded only for a burnt layer)
+    if (layer.burn) {
+      const { burnPieces } = await import('./burnPiece');
+      const bpmm = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;
+      pieces.splice(0, pieces.length, ...burnPieces(pieces, { map: layer.burn, buildScale, pxPerMm: bpmm, tag: `b${hashString(layer.burn.data)}` }));
     }
     const t3 = nowMs();
     Object.assign(timing, { path: stats.path, piecesMs: t3 - t2, workerMs: stats.workerMs, totalMs: t3 - t0, pieces: pieces.length });

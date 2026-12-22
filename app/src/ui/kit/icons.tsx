@@ -85,7 +85,12 @@ export type IconName =
   | 'button'
   | 'eyes'
   | 'yarn'
-  | 'glitter';
+  | 'glitter'
+  // things that move (mech/)
+  | 'flap'
+  | 'pullup'
+  | 'jack'
+  | 'wheel';
 
 /** Paper colours (resolved through CSS variables --ic-<name>). */
 type C = 'red' | 'green' | 'gold' | 'paper' | 'white' | 'ink' | 'metal' | 'blue' | 'brown' | 'orange' | 'pink' | 'tape' | 'sky' | 'skin' | 'dark';
@@ -601,6 +606,34 @@ function build(): Record<IconName, Part[]> {
       { d: star(19.2, 4.6, 3, 0.8, 4, -90, 0.05), c: 'gold' },
       { d: star(20, 13.4, 2.4, 0.7, 4, -90, 0.05), c: 'gold' },
       { d: star(10, 2.8, 1.8, 0.5, 4, -90, 0.04), c: 'gold' },
+    ],
+    // things that move (added last, same reason): an open door, a star out of a pocket, a jumping jack, a wheel behind a window
+    flap: [
+      { d: poly([[8, 3], [21, 3], [21, 21], [8, 21]], 0.06), c: 'paper' },
+      { d: star(15.2, 12, 4.2, 1.8, 5, -90, 0.05), c: 'gold' },
+      { d: poly([[8, 3], [8, 21], [2, 23], [2, 5.4]], 0.06), c: 'red' },
+      { d: circle(3.8, 14, 0.9, 8), c: 'ink' },
+    ],
+    pullup: [
+      { d: poly([[10, 1.6], [14, 1.6], [14, 14], [10, 14]], 0.05), c: 'paper' },
+      { d: star(12, 9, 5.6, 2.4, 5, -90, 0.05), c: 'gold' },
+      { d: poly([[3.4, 12.6], [9.6, 12.6], [12, 14.4], [14.4, 12.6], [20.6, 12.6], [20.6, 22.4], [3.4, 22.4]], 0.06), c: 'red' },
+    ],
+    jack: [
+      { d: line([[9.4, 9.6], [4, 4.6]]), c: 'green', line: 3 },
+      { d: line([[14.6, 9.6], [20, 4.6]]), c: 'green', line: 3 },
+      { d: line([[10.4, 16], [7, 22]]), c: 'green', line: 3 },
+      { d: line([[13.6, 16], [17, 22]]), c: 'green', line: 3 },
+      { d: poly([[9, 8.4], [15, 8.4], [15.8, 17], [8.2, 17]], 0.06), c: 'red' },
+      { d: circle(12, 5.4, 3.5, 12), c: 'skin' },
+      { d: line([[12, 17.4], [12, 22.4]]), c: 'ink', line: 0.9 },
+    ],
+    wheel: [
+      { d: circle(12, 12.8, 9.8, 14), c: 'gold' },
+      { d: poly([[2, 2], [22, 2], [22, 17.6], [2, 17.6]], 0.05), c: 'red' },
+      { d: circle(12, 7.4, 3.5, 12), c: 'paper' },
+      { d: star(12, 7.4, 2.6, 1.1, 5, -90, 0.04), c: 'green' },
+      { d: circle(12, 13.6, 1.2, 9), c: 'metal' },
     ],
   };
 }

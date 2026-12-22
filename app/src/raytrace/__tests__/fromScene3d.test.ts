@@ -66,6 +66,24 @@ describe('fromScene3D', () => {
     expect(rt.materials.filter((m) => m.transmit === 0).every((m) => !m.behind)).toBe(true);
   });
 
+  it('lets no light through opaque paper on foam pads (the pads would show on its face)', async () => {
+    const { engine } = await import('../../engine/Engine');
+    const through = async (type: 'printer' | 'newspaper', glue: GlueTypeId) => {
+      const p = createProject({ dpi: 100 });
+      const l = createShapeLayer(p, 'star', '#c03028') as ShapeLayer;
+      l.look = { ...l.look, paper: { ...l.look.paper, type }, glue: { ...l.look.glue, type: glue } };
+      p.layers = [l];
+      await engine.builder.ensure(p, l);
+      const scene = new SceneBuilder().build(engine.renderInput(p));
+      expect(scene.solids.some((s) => s.kind === 'foam')).toBe(glue === 'foam-pads');
+      const t = fromScene3D(scene, { ground: { color: [0.3, 0.3, 0.3] }, view: { x: 0, y: 0, width: 10, height: 10 }, seed: 1 });
+      return Math.max(...t.materials.filter((m) => m.paper).slice(-2).map((m) => m.transmit));
+    };
+    expect(await through('printer', 'foam-pads')).toBe(0);
+    expect(await through('printer', 'glue-stick')).toBeGreaterThan(0.1);
+    expect(await through('newspaper', 'foam-pads')).toBeGreaterThan(0.18);
+  }, 60000);
+
   it('keeps glue with a body see-through', async () => {
     const { engine } = await import('../../engine/Engine');
     const at = (glue: GlueTypeId, y: number) => ({ ...createGlueLayer(p), id: glue, glue, strokes: [{ points: [[60, y], [120, y + 8], [200, y]] as Vec2[], widthMm: 4 }] });
@@ -78,7 +96,8 @@ describe('fromScene3D', () => {
       expect(t.materials[of(id).material].body!.veil[1]).toBeLessThan(0.2);
       expect(Math.max(...of(id).uvs!)).toBeGreaterThan(0.2); // the thickness, mm
     }
-    expect(t.materials[of('glitter-glue').material]).toMatchObject({ opacity: 1, flakeMm: 0.2 });
+    expect(t.materials[of('glitter-glue').material]).toMatchObject({ opacity: 1, flakeMm: 0.2, gel: { wet: false } });
+    expect(t.materials[of('pva').material].body!.rim).toBeGreaterThan(0); // dried white glue shows by its rim
   });
 
   it('sends from the room what a flat sheet receives in the app', () => {

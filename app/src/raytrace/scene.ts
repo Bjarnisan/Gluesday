@@ -44,8 +44,21 @@ export interface RtMaterial {
     crop: [number, number, number, number];
     /** False: rays towards a lamp pass as if it were not there. */
     shadow: boolean;
+    /** What a loose stuff (wool) lets through on top of its holes, 0..1. */
+    loose?: number;
     /** The side that is never looked at: it only dims the light that goes up through the film. */
     under?: boolean;
+  };
+  /** How the surface is bent and how much it mirrors, point by point, where the eye looks (skin.ts). */
+  skin?: {
+    texture: number;
+    /** 'own': the relief shades too (ink). 'painted': its shading is in the colour already. 'whole': the picture's normal takes the place of the mesh's, but on
+     *  steep walls; 'soft': there too. */
+    relief: 'own' | 'painted' | 'whole' | 'soft';
+    /** Share of the light that comes straight from above whatever way the surface faces: it goes round inside (wool, clear glue). */
+    round?: number;
+    /** This share of its colour is mirrored on top (the aluminium in duct tape). */
+    metal?: number;
   };
   print?: RtPrint;
   coat?: RtCoat;
@@ -53,7 +66,7 @@ export interface RtMaterial {
   flakeMm?: number;
   /** Below 1: see-through stuff (glue with a body). `color` shows by this share, the rest is what lies below; light is not bent. */
   opacity?: number;
-  /** See-through stuff that is clearer where it is thin. The mesh's uv is then (thickness mm, 0). */
+  /** See-through stuff that is clearer where it is thin. The mesh's uv is then (thickness mm, distance to its outline mm). */
   body?: {
     /** Absorbed per mm, in and out. */
     absorb: V3;
@@ -61,7 +74,23 @@ export interface RtMaterial {
     veil: [number, number];
     /** How much a steep flank darkens what is seen through it. */
     flank: number;
+    /** The card below looks this much deeper. */
+    wet: number;
+    /** Broad soft reflection beside the sharp one. */
+    soft: number;
+    /** Pale line in a steep edge. */
+    rim: number;
   };
+  /** Flakes strewn in clear gel (three/render/markLook.ts GLITTER_GLUE). The mesh's uv is then (distance to its outline mm, density of the flakes). */
+  gel?: {
+    /** Canvas point the flakes hang on. */
+    origin: [number, number];
+    seed: number;
+    /** Still wet: in milk, nothing shows through. */
+    wet: boolean;
+  };
+  /** A dome is shaded with this many times its slope. */
+  dome?: number;
   /** The colour on the other side of a see-through sheet, at the same uv: light that crosses it is dimmed by the darker of the two. */
   behind?: { color: V3; texture?: number };
 }

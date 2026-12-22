@@ -26,6 +26,26 @@ export interface Placed {
   turned: boolean;
 }
 
+/** Where the numbers go on the picture of the finished card (mm): each on its piece, or as near to it as leaves all of them readable. */
+export function placeNumbers(at: readonly (readonly [number, number])[], w: number, h: number, apart = 5.8, edge = 3): [number, number][] {
+  const taken: [number, number][] = [];
+  const free = (x: number, y: number) => x >= edge && y >= edge && x <= w - edge && y <= h - edge && taken.every(([a, b]) => Math.hypot(a - x, b - y) >= apart);
+  for (const q of at) {
+    const x = Math.min(w - edge, Math.max(edge, q[0]));
+    const y = Math.min(h - edge, Math.max(edge, q[1]));
+    let spot: [number, number] = [x, y];
+    search: for (let r = 0; r < w + h; r += 1.5)
+      for (let i = 0; i < (r ? 16 : 1); i++) {
+        const c: [number, number] = [x + r * Math.cos((i * Math.PI) / 8), y + r * Math.sin((i * Math.PI) / 8)];
+        if (!free(...c)) continue;
+        spot = c;
+        break search;
+      }
+    taken.push(spot);
+  }
+  return taken;
+}
+
 /** The room a piece may take on an upright sheet. */
 export function kitRoom(sheet: SheetId): { w: number; h: number } {
   const s = SHEETS[sheet];

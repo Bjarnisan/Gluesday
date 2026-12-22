@@ -5,12 +5,15 @@
  * accelerators.
  * OWNER: UI theme agent.
  */
+import { openSnowflake } from '../../snowflake/ops';
 import { foldItems } from '../pages/pageMenu';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from '../../state/store';
 import { APP_LOGO_SEED, APP_NAME, CutoutTitle, IconButton, PaperSheet } from '../kit';
 import { STYLES } from '../../model/styles';
+import { isBehind } from '../../model/candle';
+import { behindMenuItems } from '../candle/ops';
 import { UI_THEMES } from '../theme/themes';
 import { useUiTheme } from '../theme/useUiTheme';
 import { NotepadMenu, type MenuItem } from './NotepadMenu';
@@ -20,12 +23,15 @@ import { useMenuUi } from './menuStore';
 import * as A from './actions';
 import { ARRANGE_HINT, arrangeCard, canArrange } from '../../state/arrange';
 import { EDIT_MODES, EDIT_MODE_NAME, EDIT_MODE_TIP } from '../../state/mode';
+import { capital } from '../../util/capital';
 import { useRenderMode } from '../../state/renderMode';
 import { cardMode } from '../panels/holdState';
 import { startCardFromPhoto } from '../dialogs/photoStart';
+import { startDrawing } from '../../drawing/start';
 import { useToolPrefs } from '../panels/toolPrefs';
 import { requestEditMode } from './ModeSwitch';
 import { tidyItems, wholeDeskItem } from '../../desk/ui/actions';
+import { crumpleItems } from '../../crumple/actions';
 import { AiStatusDialog } from '../dialogs/AiStatusDialog';
 import { useInterfaceLevel } from '../level/useInterfaceLevel';
 import { LevelSwitch } from '../level/LevelSwitch';
@@ -36,6 +42,13 @@ import { T as QUICK_TEXT } from '../../quick/text';
 import './menus.css';
 import { motionMenuItems } from './motionItems';
 import { useMotionSettings } from '../../fx/settings';
+import { catMenuItems } from './catItems';
+import { BURN_TEXT, burnEdges, holdMatch } from '../../burn/session';
+import { useCat } from '../../cat/choice';
+import { aliveMenuItems } from './aliveItems';
+import { useAlive } from '../../alive/choice';
+import { siblingMenuItems } from './siblingItems';
+import { siblingPieces, useSibling } from '../../sibling/choice';
 
 /** Top menus; `code` is the Alt+letter mnemonic (by key position, so it works on any layout). */
 const MENUS = [
@@ -62,6 +75,8 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
   const themeId = useStore((s) => s.ui.theme);
   const cutLines = useStore((s) => s.ui.showCutLines);
   const renderOn = useStore((s) => s.ui.renderOn);
+  const behindView = useStore((s) => s.ui.behindView);
+  const hasBehind = useStore((s) => s.project.layers.some(isBehind));
   const handCursors = useToolPrefs((s) => s.handCursors);
   const rendererWanted = useRenderMode((s) => s.wanted);
   const canOrbit = useRenderMode((s) => s.status.canOrbit);
@@ -70,6 +85,10 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
   const desk = useStore((s) => s.project.desk);
   const opening = useStore((s) => s.project.opening);
   const motion = useMotionSettings();
+  const cat = useCat();
+  const alive = useAlive((s) => s.welcome);
+  const siblingOn = useSibling((s) => s.on);
+  const siblingMade = useStore((s) => siblingPieces(s.project).length);
   const { level } = useInterfaceLevel();
   const appLook = useAppLookMenuItem();
   switch (id) {
@@ -78,6 +97,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'new', label: 'New card…', icon: 'file', accel: 'Ctrl+Alt+N', action: A.newProject },
         { id: 'quick', label: QUICK_TEXT.menu, icon: 'magic', action: () => void openQuick(), hint: QUICK_TEXT.menuHint },
         { id: 'newphoto', label: 'New card from my own photo…', icon: 'image', action: () => void startCardFromPhoto(), hint: 'A new card the shape of your photo, with the photo printed on it. You can crop it.' },
+        { id: 'drawing', label: 'Turn a drawing into paper…', icon: 'scissors', action: () => void startDrawing(), hint: 'A photo or scan of a drawing becomes paper pieces on this card' },
         { id: 'open', label: 'Open…', icon: 'open', accel: 'Ctrl+O', action: A.openProjectDialog, hint: 'Open a card saved in the projects folder' },
         { id: 'sep1', label: '', separator: true },
         { id: 'save', label: 'Save', icon: 'save', accel: 'Ctrl+S', action: () => void A.save(), hint: 'Keeps the card with all photos, cut-outs and references' },
@@ -89,8 +109,9 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'import', label: 'Import photos…', icon: 'image', accel: 'Ctrl+I', action: () => void A.importPhotos() },
         // there is no Add menu: Add sticker sits with the other things that bring something onto the card (same at every level)
         { id: 'sticker', label: 'Add sticker', icon: 'shape', action: () => void A.addSticker(), hint: 'A die-cut sticker with a white border (Add > Sticker)' },
+        { id: 'snowflake', label: 'Fold a snowflake…', icon: 'scissors', action: () => openSnowflake(), hint: 'Fold a sheet, snip it with the scissors and open it out' },
         { id: 'export', label: 'Save or send…', icon: 'export', accel: 'Ctrl+E', action: A.exportImage, hint: 'A picture, a PDF or a film: to keep, send, post or print' },
-        { id: 'print', label: 'Print…', icon: 'file', accel: 'Ctrl+P', action: A.print, hint: 'Print the card on your own printer: flat, folded or as a cut-out kit' },
+        { id: 'print', label: 'Print…', icon: 'file', accel: 'Ctrl+P', action: A.print, hint: 'Print the card on your own printer: flat, folded, pop-up or as a cut-out kit' },
       ];
     case 'edit': {
       // (the labels are shown as the steps wrote them: "Undo Group 2 pieces", "Undo Hide group “Sleigh”": no lower-casing, which
@@ -112,16 +133,20 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'none', label: 'Select none', icon: 'close', accel: 'Esc', action: A.selectNone, disabled: selCount === 0 },
         { id: 'sep-desk', label: '', separator: true },
         { id: 'arrange', label: 'Arrange the card', icon: 'select', action: () => void arrangeCard(), disabled: !card || !canArrange(card), hint: ARRANGE_HINT },
+        { id: 'sep-fire', label: '', separator: true },
+        { id: 'match', label: BURN_TEXT.match, action: holdMatch, hint: BURN_TEXT.matchHint },
+        { id: 'burnedges', label: BURN_TEXT.edges, action: () => void burnEdges(), hint: BURN_TEXT.edgesHint },
         ...tidyItems({ desk }),
         { id: 'sep-fold', label: '', separator: true },
         ...foldItems({ opening }),
+        ...crumpleItems({ crease: card?.crease }),
         { id: 'sep4', label: '', separator: true },
         // the same choice as the status-bar chip (DOC-092); only the open menu reads the card
-        { id: 'modeh', label: 'Editing — switch any time', heading: true },
+        { id: 'modeh', label: 'Moving a stuck piece: switch any time', heading: true },
         ...EDIT_MODES.map(
           (m): MenuItem => ({
             id: `mode-${m}`,
-            label: EDIT_MODE_NAME[m],
+            label: capital(EDIT_MODE_NAME[m]),
             description: EDIT_MODE_TIP[m],
             compact: true,
             radio: true,
@@ -173,6 +198,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
       return [
         A.renderViewMenuItem(renderOn),
         { id: 'cutlines', label: 'Show cut lines', checked: cutLines, action: A.toggleCutLines },
+        ...behindMenuItems(hasBehind, behindView),
         // Simple / All settings: the menu's door to the switch in this bar (checked follows it, accelerator M)
         A.levelMenuItem(level),
         A.handCursorsMenuItem(handCursors),
@@ -189,6 +215,9 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'zprint', label: 'Print size', icon: 'file', action: A.zoomPrintSize, hint: 'About the size the card will be printed' },
         { id: 'sep-years', label: '', separator: true },
         { id: 'years', label: 'Your card in fifty years…', action: () => useStore.getState().openDialog('years'), hint: 'See how your card would age. The card itself is not changed.' },
+        ...catMenuItems(cat),
+        ...aliveMenuItems(alive),
+        ...siblingMenuItems(siblingOn, siblingMade),
       ];
     case 'help':
       return [

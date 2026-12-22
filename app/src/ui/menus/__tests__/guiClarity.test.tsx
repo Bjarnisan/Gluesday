@@ -110,7 +110,7 @@ describe('jump to a group of settings', () => {
   });
 });
 
-describe('what a strip of tape crosses', () => {
+describe('what a glue smear crosses', () => {
   const box = (x: number, y: number, w: number, h: number): [number, number][] => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
   it('overlap counts, touching and near misses do not, turned boxes included', () => {
     expect(convexOverlap(box(0, 0, 10, 10), box(5, 5, 10, 10))).toBe(true);

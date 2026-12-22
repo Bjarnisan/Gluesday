@@ -9,6 +9,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { createPortal } from 'react-dom';
 import { ContextMenu, type ContextMenuState } from '../viewport/ContextMenu';
 import { piecesOf, ungroupTargets } from '../../model/groups';
+import { isBehind, isWindow } from '../../model/candle';
 import type { ID, Layer } from '../../model/types';
 import { deletePicked, groupSelection, moveRelative, putInGroupAbove, takeOutOfGroup, ungroupSelection } from '../../state/groupOps';
 import { getClosedGroups, setGroupClosed, useGroupUi, visibleRows, type VisibleRow } from '../../state/groupUi';
@@ -42,6 +43,7 @@ import { EXIT_MS, useExitList } from '../kit/useExit';
 import { useToolPrefs } from './toolPrefs';
 import { mmNum } from './format';
 import { pieceHold } from './holdState';
+import { tapedSetOf } from '../../model/tapeHold';
 import { TUG_BADGE_RISK, tugRisk } from '../../model/glueCure';
 import { getPaperType } from '../../model/papers';
 import { resolveLook } from '../../model/look';
@@ -124,7 +126,9 @@ const LayerRow = memo(function LayerRow(props: RowProps) {
   const styleId = useStore((s) => s.project.styleId);
   const pieceDefaults = useStore((s) => s.project.pieceDefaults);
   const editMode = useStore((s) => s.project.editMode);
-  const hold = pieceHold({ styleId, pieceDefaults, editMode }, l);
+  // taped (model/tapeHold.ts): the strip is another layer, so the row asks the card
+  const tapedRow = useStore((s) => (tapedSetOf(s.project, l.id) ? s.project : null));
+  const hold = pieceHold({ styleId, pieceDefaults, editMode, layers: tapedRow?.layers, groups: tapedRow?.groups, canvas: tapedRow?.canvas }, l);
   // DOC-098: in For keeps, a glued piece that would probably tear through when lifted wears a small badge (a number: cheap to select)
   const tug = useStore((s) => {
     if (s.project.editMode !== 'keeps' || (l.kind !== 'image' && l.kind !== 'text' && l.kind !== 'shape')) return 0;
@@ -186,17 +190,22 @@ const LayerRow = memo(function LayerRow(props: RowProps) {
           if (commit && value.trim() && value !== l.name) editLayers([l.id], (d) => void (d.name = value.trim()), 'Rename');
         }}
       />
-      {!(l.kind === 'text' && l.written) && (
+      {!(l.kind === 'text' && l.written) && !isWindow(l) && !isBehind(l) && (
       <span className={`lp-hold lp-hold-${hold.kind}`} title={hold.tip}>
         {hold.short}
       </span>
+      )}
+      {(isBehind(l) || isWindow(l)) && (
+        <span className="lp-hold" title={isWindow(l) ? 'A hole through the card' : 'Glued behind the card: a candle shows it'}>
+          {isWindow(l) ? 'window' : 'behind'}
+        </span>
       )}
       {tug > TUG_BADGE_RISK && (
         <span className="lp-tug" data-testid="tug-badge" title="Peels off, may tear: thin paper and strong glue">
           may tear
         </span>
       )}
-      {l.kind === 'tape' || l.kind === 'glue' || l.kind === 'glitter' || l.kind === 'craft' ? (
+      {l.kind === 'tape' || l.kind === 'glue' || l.kind === 'glitter' || l.kind === 'craft' || isWindow(l) || isBehind(l) ? (
         // tape, glue and glitter lie flat on whatever is below: no height
         <span className="lp-height" aria-hidden />
       ) : (
