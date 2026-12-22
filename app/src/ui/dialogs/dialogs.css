@@ -358,8 +358,22 @@ html[data-theme='newsprint'] .pk-size-card {
   gap: 8px;
   margin: 12px 0 4px;
 }
+.pk-export-form {
+  min-width: 0;
+}
 .pk-export-form .pk-chips {
   margin-bottom: 4px;
+}
+/* the chip above the film already names it */
+.pk-export-form .film-send h3 {
+  display: none;
+}
+/* a narrow window: the picture above the settings, the six choices in one column */
+@media (max-width: 720px) {
+  .pk-export,
+  .pk-exp-choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* ---------------------------------------------------------------- about */

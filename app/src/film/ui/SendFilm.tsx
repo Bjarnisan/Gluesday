@@ -65,6 +65,14 @@ export function SendFilm() {
   };
 
   const busy = progress !== null;
+  // "Make the film" and "Cancel the film" replace each other: hand the focus on, or a keyboard drops out of the dialog
+  const row = useRef<HTMLDivElement>(null);
+  const wasBusy = useRef(busy);
+  useEffect(() => {
+    if (wasBusy.current === busy) return;
+    wasBusy.current = busy;
+    if (!document.activeElement || document.activeElement === document.body) row.current?.querySelector('button')?.focus();
+  }, [busy]);
   const flip = (key: string): void => {
     const next = new Set(leftOut);
     if (!next.delete(key)) next.add(key);
@@ -91,7 +99,7 @@ export function SendFilm() {
         <p className="pk-dlg-hint">A piece that is on the card but unticked is simply there from the start.</p>
       </details>
       {busy ? (
-        <div className="film-row">
+        <div className="film-row" ref={row}>
           <progress max={1} value={progress} aria-label="Making the film" />
           <span role="status">{Math.round(progress * 100)}%</span>
           <Button variant="plain" onClick={() => job.current?.abort()}>
@@ -99,7 +107,7 @@ export function SendFilm() {
           </Button>
         </div>
       ) : (
-        <div className="film-row">
+        <div className="film-row" ref={row}>
           <Button variant="primary" onClick={() => void make()}>
             {made ? 'Make it again' : 'Make the film'}
           </Button>

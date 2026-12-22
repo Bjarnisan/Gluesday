@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
 import { CHOICES, FORMAT_NAME, PHOTO_PAPERS, PHOTO_TRIM_MM, POST_SHAPES, defaultOptions, describePlan, exportRecap, formatsFor, isPrint, planExport, type ExportChoice, type ExportFormat, type ExportOptions, type PhotoPaper, type PostShape } from '../../export/choices';
 import { canCopy, canShare, copyPicture, download, fmtBytes, makeFile, previewBlob, safeName, shareFile, type MadeFile } from '../../export/run';
+import { SendFilm } from '../../film/ui/SendFilm';
 import { Button, ChoiceChips, Dialog, DialogCloseButton, Field, Slider, Spinner, StickyNote, TextInput, Toggle } from '../kit';
 import { LevelScope } from '../level/LevelScope';
 import { Setting } from '../level/Setting';
@@ -25,6 +26,7 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
   const [choice, setChoice] = useState<ExportChoice | null>(props.initialChoice ?? null);
   const [last, setLast] = useState<ExportChoice>(props.initialChoice ?? 'send');
   const [changed, setChanged] = useState<Partial<ExportOptions>>({});
+  const [what, setWhat] = useState<'picture' | 'film'>('picture');
   const [stage, setStage] = useState<string | null>(null);
   const [result, setResult] = useState<{ url: string; file: string; size: number } | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -39,6 +41,7 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
   const set = (patch: Partial<ExportOptions>) => setChanged((c) => ({ ...c, ...patch }));
   const pick = (c: ExportChoice) => {
     setChanged({});
+    setWhat('picture');
     setLast(c);
     setChoice(c);
   };
@@ -132,6 +135,8 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
 
   const share = choice && !isPrint(choice) && canShare();
   const title = CHOICES.find((c) => c.id === choice)?.title;
+  // the making-of film has its own button and its own save link: the picture's settings give way to it
+  const film = choice === 'send' && what === 'film';
 
   return (
     <Dialog
@@ -148,15 +153,17 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
             <Button variant="plain" onClick={() => setChoice(null)} disabled={!!stage} title="Choose again what it is for">
               Back
             </Button>
-            {result && <DialogCloseButton variant="plain">Done</DialogCloseButton>}
-            <Button variant="primary" icon="download" size="lg" onClick={() => void doExport()} disabled={!!stage}>
-              {result ? 'Export again' : `Export ${FORMAT_NAME[plan.options.format]}`}
-            </Button>
+            {(result || film) && <DialogCloseButton variant="plain">Done</DialogCloseButton>}
+            {!film && (
+              <Button variant="primary" icon="download" size="lg" onClick={() => void doExport()} disabled={!!stage}>
+                {result ? 'Export again' : `Export ${FORMAT_NAME[plan.options.format]}`}
+              </Button>
+            )}
           </>
         )
       }
     >
-      <LevelScope id="dialog:export" title="Export" level="simple" contains={choice && isPrint(choice) ? 'file type, size and camera look' : 'file type, size, table and camera look'} recap={plan ? exportRecap(plan) : undefined}>
+      <LevelScope id="dialog:export" title="Export" level="simple" contains={choice && isPrint(choice) ? 'file type, size and camera look' : 'file type, size, table and camera look'} recap={plan && !film ? exportRecap(plan) : undefined}>
         {!plan || !choice || !options ? (
           <Setting level="simple">
             <h3 className="pk-exp-question">What is it for?</h3>
@@ -182,11 +189,23 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
                     />
                   )}
                 </div>
-                <p className="pk-dlg-hint pk-exp-what">{describePlan(project, plan)}</p>
+                <p className="pk-dlg-hint pk-exp-what">{film ? 'The film ends on your card. It is made on this computer and stays here until you send it.' : describePlan(project, plan)}</p>
               </div>
             </div>
             <div className="pk-export-form">
               <h3 className="pk-exp-question">{title}</h3>
+              {choice === 'send' && (
+                <Setting level="simple">
+                  <div className="pk-field-label pk-np-label">What to send</div>
+                  <ChoiceChips<'picture' | 'film'> ariaLabel="What to send" value={what} onChange={setWhat} columns={2} options={[{ value: 'picture', label: 'A picture' }, { value: 'film', label: 'A film of making it', hint: 'A short stop-motion film of your card being made' }]} />
+                </Setting>
+              )}
+              {film ? (
+                <Setting level="simple">
+                  <SendFilm />
+                </Setting>
+              ) : (
+              <>
               <Setting level="simple">
                 <Field label="File name">
                   <TextInput value={name} onChange={setName} onEnter={() => void doExport()} maxLength={100} autoFocus ariaLabel="File name" />
@@ -257,6 +276,8 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
               )}
               {note && <p className="pk-dlg-hint" role="status">{note}</p>}
               {error && <p className="pk-dlg-error">Export failed: {error}</p>}
+              </>
+              )}
             </div>
           </div>
         )}

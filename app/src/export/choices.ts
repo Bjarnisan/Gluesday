@@ -31,7 +31,7 @@ export interface ExportOptions {
 }
 
 export const CHOICES: readonly { id: ExportChoice; title: string; about: string }[] = [
-  { id: 'send', title: 'Send to someone', about: 'By message or e-mail' },
+  { id: 'send', title: 'Send to someone', about: 'A picture or a short film' },
   { id: 'post', title: 'Post online', about: 'On social media' },
   { id: 'home', title: 'Print at home', about: 'On your own printer' },
   { id: 'photo', title: 'Photo shop', about: 'As a photo print' },
