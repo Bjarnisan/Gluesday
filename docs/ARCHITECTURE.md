@@ -346,6 +346,18 @@ constant, `MAX_GROUP_DEPTH` in `model/groups.ts`; the model, the heal and the fu
 - **Guard.** `build/__tests__/drawing.test.ts`, `inkMix.test.ts`, `build/marks/__tests__/hand.test.ts`,
   `fonts/handwriting/__tests__/write.test.ts`.
 
+### A drawing into paper
+
+- **What.** A photo or scan of a drawing becomes ordinary `polygon` shape layers on the person's own card (`app/src/drawing/`,
+  window `ui/dialogs/DrawingDialog.tsx`; File menu, right-click menu, the note on an empty card). Coloured areas are
+  pieces, lines are strips, a black or pencil outline stays a strip on top of the colour inside it.
+- **How.** In a worker (`drawing.worker.ts`, cancel = terminate), pure: `sheet.ts` finds the sheet and flattens a
+  crooked shot; `ink.ts` divides out uneven light, removes ruled lines and sorts pixels by pen; `vectorize.ts` makes
+  outlines; `toPieces.ts` makes the layers. No AI, no network, and the photo is not stored in the card.
+- **Skill.** Cut and glue come from the card like any piece; landing error is `place.piece` (halved, capped).
+- **Refusals.** A nearly empty page and a picture that is mostly not bare paper get a plain message.
+- **Guard.** `drawing/__tests__/vectorize.test.ts` (pictures made by the program; no real drawing has been read yet).
+
 ### Craft box
 
 - **What.** Things glued on that are not paper: cotton wool, buttons, googly eyes, yarn (`craftbox/model.ts`,

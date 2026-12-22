@@ -39,7 +39,8 @@ export type DialogId =
   | 'export'
   | 'open-project'
   | 'about'
-  | 'references';
+  | 'references'
+  | 'drawing'; // a photo of a drawing into paper pieces (src/drawing)
 
 export interface UiState {
   theme: string; // UI theme id (see ui/theme)

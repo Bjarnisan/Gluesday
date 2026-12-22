@@ -1,4 +1,4 @@
-/** EXPERIMENT (drawing becomes paper): binary image operations. Pure. A mask is a Uint8Array of 0 / 1, row major. */
+/** Drawing into paper: binary image operations. Pure. A mask is a Uint8Array of 0 / 1, row major. */
 export type Mask = Uint8Array;
 
 /** Squared distance from every pixel to the nearest pixel that is set (Felzenszwalb and Huttenlocher). */
@@ -7,40 +7,55 @@ export function dist2(mask: Mask, w: number, h: number): Float64Array {
   const g = new Float64Array(w * h);
   for (let i = 0; i < g.length; i++) g[i] = mask[i] ? 0 : INF;
   const n = Math.max(w, h);
-  const f = new Float64Array(n), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
-  const pass = (len: number, at: (i: number) => number) => {
-    for (let i = 0; i < len; i++) f[i] = g[at(i)];
+  const f = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
+  const pass = (len: number, start: number, step: number) => {
+    let any = false, all = true;
+    for (let i = 0, j = start; i < len; i++, j += step) {
+      const x = (f[i] = g[j]);
+      if (x < INF) any = true;
+      if (x !== 0) all = false;
+    }
+    // nothing set, or everything: the line stays as it is
+    if (!any || all) return;
     let k = 0;
     v[0] = 0;
     z[0] = -INF;
     z[1] = INF;
     for (let q = 1; q < len; q++) {
-      let s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
-      while (s <= z[k]) (k--, (s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k])));
+      const fq = f[q] + q * q;
+      let p = v[k];
+      let s = (fq - (f[p] + p * p)) / (2 * q - 2 * p);
+      while (s <= z[k]) (k--, (p = v[k]), (s = (fq - (f[p] + p * p)) / (2 * q - 2 * p)));
       v[++k] = q;
       z[k] = s;
       z[k + 1] = INF;
     }
     k = 0;
-    for (let q = 0; q < len; q++) {
+    for (let q = 0, j = start; q < len; q++, j += step) {
       while (z[k + 1] < q) k++;
-      d[q] = (q - v[k]) * (q - v[k]) + f[v[k]];
+      const d = q - v[k];
+      g[j] = d * d + f[v[k]];
     }
-    for (let i = 0; i < len; i++) g[at(i)] = d[i];
   };
-  for (let x = 0; x < w; x++) pass(h, (y) => y * w + x);
-  for (let y = 0; y < h; y++) pass(w, (x) => y * w + x);
+  for (let x = 0; x < w; x++) pass(h, x, w);
+  for (let y = 0; y < h; y++) pass(w, y * w, 1);
   return g;
 }
 
+/** A mask made pixel by pixel. (A plain loop: `Uint8Array.from` with a function is many times slower.) */
+export function mapMask(size: number, set: (i: number) => number | boolean): Mask {
+  const m = new Uint8Array(size);
+  for (let i = 0; i < size; i++) m[i] = set(i) ? 1 : 0;
+  return m;
+}
 export function dilate(m: Mask, w: number, h: number, r: number): Mask {
   const d = dist2(m, w, h);
-  return Uint8Array.from(d, (v) => (v <= r * r ? 1 : 0));
+  return mapMask(d.length, (i) => d[i] <= r * r);
 }
 
 export function erode(m: Mask, w: number, h: number, r: number): Mask {
-  const d = dist2(Uint8Array.from(m, (v) => (v ? 0 : 1)), w, h);
-  return Uint8Array.from(d, (v) => (v > r * r ? 1 : 0));
+  const d = dist2(mapMask(m.length, (i) => !m[i]), w, h);
+  return mapMask(d.length, (i) => d[i] > r * r);
 }
 
 export interface Comp {
