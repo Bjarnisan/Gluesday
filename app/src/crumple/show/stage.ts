@@ -109,22 +109,31 @@ float palm(vec2 p, float curl){
   d=min(d, seg(p, vec2(-24,-22), mix(vec2(-52,20),vec2(-44,34),curl), 17.0, 10.5));
   return min(d, seg(p, vec2(2,-30), vec2(52,-240), 29.0, 40.0));
 }
+/** How far it is closed round something, 0 .. 1. */
+float holds(int i){ return smoothstep(0.3,0.75,uHow[i].w); }
 /**
  * How dark the hand at uHand[i] makes this place, 0 .. 1. By a window a hand above a desk throws a pale shadow without an edge; only where
  * the finger tips touch is it dark. The arm rises from the wrist on, so its shadow runs out before it gets anywhere.
  */
-float shade(int i, vec3 P){
-  float dz=uHand[i].z-P.z;
+float shade(int i, vec3 P, bool paper){
+  float dz=max(uHand[i].z-P.z,0.0);
   vec2 h=(P+uL*(dz/max(uL.z,0.35))).xy-uHand[i].xy;
   vec2 p=vec2((h.x*uHow[i].x+h.y*uHow[i].y)*uHow[i].z, h.y*uHow[i].x-h.x*uHow[i].y);
   float soft=3.0+0.26*dz+0.3*max(0.0,-14.0-p.y);
   float near=exp(-dz/13.0), tip=smoothstep(26.0,58.0,p.y+22.0*uHow[i].w);
-  float arm=smoothstep(-92.0,-6.0,p.y);
-  return (0.17+0.07*near+0.42*near*tip)*arm*(1.0-smoothstep(-soft,soft,palm(p,uHow[i].w)));
+  // a hand that closes round the paper is close to it on all sides: hardly any light gets under it, and its edge is clear
+  float hold=holds(i)*exp(-max(0.0,dz-24.0)/14.0);
+  soft*=1.0-0.62*hold;
+  float arm=smoothstep(mix(-92.0,-64.0,hold),mix(-6.0,2.0,hold),p.y);
+  float dark=(paper ? 0.17 : 0.17+0.15*holds(i))+0.07*near+0.42*near*tip;
+  // (it lies on the paper with its fingers; the desk beside it is dark under all of it)
+  dark=mix(dark,paper ? 0.46+0.24*tip : 0.86,hold);
+  return dark*arm*(1.0-smoothstep(-soft,soft,palm(p,uHow[i].w)));
 }
 void main(){
   ivec2 q=ivec2(gl_FragCoord.xy);
   vec4 P=texelFetch(uPos,q,0);
+  bool paper=P.w>0.5;
   vec3 N=texelFetch(uNor,q,0).xyz;
   if(P.w<0.5){ P=vec4((gl_FragCoord.xy/uRes*2.0-1.0-uAt.xy)/uAt.zw,0.0,1.0); N=vec3(0,0,1); }
   float nl=dot(N,uL);
@@ -133,7 +142,11 @@ void main(){
   vec3 c=(uLight*vec4(P.xyz+N*uTexel*1.4+uL*uTexel*0.8,1.0)).xyz*0.5+0.5;
   float vis=(c.x<0.0||c.x>1.0||c.y<0.0||c.y>1.0) ? 1.0 : texture(uShadow,c);
   vis=mix(vis,1.0,max(P.w-1.0,0.0)); // (the picture of the card that stays has the shadows of its folds in it)
-  for(int i=0;i<2;i++) if(uHand[i].w>0.0 && P.z<uHand[i].z) vis*=1.0-uHand[i].w*shade(i,P.xyz);
+  for(int i=0;i<2;i++) if(uHand[i].w>0.0){
+    // (what stands up higher than the hand is dark only where the hand lies round it)
+    float over=P.z<uHand[i].z ? 1.0 : holds(i);
+    if(over>0.0) vis*=1.0-uHand[i].w*over*shade(i,P.xyz,paper);
+  }
   o=vec4(uCol*nl*vis,open*uCol.g);
 }`;
 const OUT_FS = `${HEAD}
@@ -190,6 +203,7 @@ export class Stage {
   private readonly map: { fbo: WebGLFramebuffer; tex: WebGLTexture };
   private buf: { key: string; geo: WebGLFramebuffer; acc: WebGLFramebuffer; tex: WebGLTexture[]; depth: WebGLRenderbuffer } | null = null;
   private data: Float32Array<ArrayBuffer>;
+  private faces: Float32Array | null = null;
   private readonly around: number[][];
   /** Per corner of a triangle: the triangles its paper goes smoothly over into; once the folds are known. */
   private smooth: number[][] | null = null;
@@ -381,7 +395,7 @@ export class Stage {
     const { tris, around, data, smooth } = this;
     const flat = smooth ? 0.62 : 0.9;
     const nt = tris.length / 3;
-    const f = new Float32Array(nt * 4);
+    const f = (this.faces ??= new Float32Array(nt * 4));
     for (let t = 0; t < nt; t++) {
       const a = tris[t * 3] * 3, b = tris[t * 3 + 1] * 3, c = tris[t * 3 + 2] * 3;
       const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
@@ -491,8 +505,10 @@ export class Stage {
     }
     const more = hands.length ? 420 : 25 + top * 2.2;
     const px = (mm: number, axis: 0 | 1) => ((at[axis] + mm * at[axis + 2]) * 0.5 + 0.5) * (axis ? h : w);
-    const bx = Math.max(0, Math.floor(px(x0 - more, 0))), by = Math.max(0, Math.floor(px(y0 - more, 1)));
-    const bw = Math.max(1, Math.min(w, Math.ceil(px(x1 + more, 0))) - bx), bh = Math.max(1, Math.min(h, Math.ceil(px(y1 + more, 1))) - by);
+    // (whole pixels of the canvas: half a one would have no light, and be a dark line)
+    const first = (v: number) => Math.max(0, Math.floor(v / ss) * ss), size = (from: number, to: number) => Math.max(ss, Math.ceil((to - from) / ss) * ss);
+    const bx = first(px(x0 - more, 0)), by = first(px(y0 - more, 1));
+    const bw = size(bx, Math.min(w, px(x1 + more, 0))), bh = size(by, Math.min(h, px(y1 + more, 1)));
 
     gl.disable(gl.BLEND);
     gl.enable(gl.DEPTH_TEST);
@@ -569,7 +585,7 @@ export class Stage {
     gl.disable(gl.SCISSOR_TEST);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.enable(gl.SCISSOR_TEST);
-    gl.scissor(Math.floor(bx / ss), Math.floor(by / ss), Math.ceil(bw / ss), Math.ceil(bh / ss));
+    gl.scissor(bx / ss, by / ss, bw / ss, bh / ss);
     gl.useProgram(this.out);
     [buf.tex[3], buf.tex[2], buf.tex[0]].forEach((t, i) => {
       gl.activeTexture(gl.TEXTURE0 + i);

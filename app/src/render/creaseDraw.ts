@@ -99,6 +99,9 @@ export interface CreaseFrame {
 }
 
 export class CreasePass {
+  /** Compiles beside the page what a card with creases needs: somebody is about to crumple this one. */
+  static soon = (kit: GLKit): Promise<unknown> => kit.programAsync('render-crease', CREASE_VS, CREASE_FS);
+
   private waves: { map: CreaseMap; tex: WebGLTexture } | null = null;
   private tex: { key: string; tex: WebGLTexture; w: number; h: number } | null = null;
   private before: { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number } | null = null;
