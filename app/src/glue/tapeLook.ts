@@ -130,6 +130,13 @@ export function tapeSpec(kind: TapeKind, lengthMm: number, widthMm: number, colo
   const color2 = washiInk(color, rng);
   const sheet = (seed % 997) + rng.float();
   const endAngles: [number, number] = [ang(e0), ang(e1)];
+  // (washi torn by hand: a steep tear leaves one long pointed corner, which happens now and then, not on most strips)
+  if (hand && kind === 'washi') {
+    for (const i of [0, 1] as const) {
+      const max = hashUnit(i, (seed | 0) + 91) < WASHI_POINT_CHANCE ? WASHI_POINT_ANGLE : WASHI_TEAR_ANGLE;
+      endAngles[i] = Math.max(-max, Math.min(max, endAngles[i]));
+    }
+  }
   const folded = hand ? endFold(hand, lengthMm, widthMm, seed, kind) : null;
   // (a folded end does not stick: it stands a little off the paper)
   if (folded) {
@@ -156,6 +163,12 @@ export function tapeSpec(kind: TapeKind, lengthMm: number, widthMm: number, colo
     ...(longTear && kind === 'duct' ? { longTear: ductLongSides(seed) } : {}),
   };
 }
+
+/** A hand-torn washi end leans at most this far off square (rad) ... */
+export const WASHI_TEAR_ANGLE = 0.16;
+/** ... except for about one end in eight, which may run off into a long pointed corner (rad). */
+export const WASHI_POINT_ANGLE = 0.6;
+export const WASHI_POINT_CHANCE = 0.12;
 
 /** Chance that a strip has an end folded in on itself, at the ladder knots (Daycare .. God-like). */
 export const END_FOLD_CHANCE = [0.25, 0.125, 0, 0, 0] as const;
