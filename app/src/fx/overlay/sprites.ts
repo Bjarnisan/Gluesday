@@ -188,32 +188,7 @@ function innerColour(sprite: Sprite, plan: PiecePlan): string {
   return (sprite.inner = a ? `rgb(${pale(r)}, ${pale(g)}, ${pale(b)})` : p.coreColor);
 }
 
-/** The short tear of a small rip: a thin wedge is gone, its lips show the inside of the paper. */
-function drawNick(x: Ctx, sprite: Sprite, plan: PiecePlan): void {
-  const path = plan.nick!;
-  const n = path.length - 1;
-  const lips = (width: number): Pt[] => {
-    const side = (s: 1 | -1): Pt[] =>
-      path.map(([px, py], i) => {
-        const a = path[Math.max(0, i - 1)], b = path[Math.min(n, i + 1)];
-        const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-        const w = s * width * (1 - i / n) * (i % 2 ? 1.25 : 0.85);
-        // (the mouth reaches past the edge, so that the edge is cut through)
-        const back = i ? 0 : 1;
-        return [px - ((b[1] - a[1]) / l) * w - ((b[0] - a[0]) / l) * back, py + ((b[0] - a[0]) / l) * w - ((b[1] - a[1]) / l) * back];
-      });
-    return [...side(1), ...side(-1).reverse()];
-  };
-  x.save();
-  x.globalCompositeOperation = 'source-atop';
-  x.fillStyle = innerColour(sprite, plan);
-  x.fill(ringsPath([lips(1.9)]), 'nonzero');
-  x.globalCompositeOperation = 'destination-out';
-  x.fill(ringsPath([lips(0.9)]), 'nonzero');
-  x.restore();
-}
-
-/** The inner colour and loose fibres along a tear, drawn in card mm on a context that already holds the clipped part. */
+/** The torn edge of one side of a tear: the inside of the paper, with a little fluff. */
 function drawRim(x: Ctx, plan: PiecePlan, side: Side, seed: number, core: string): void {
   const p = getPaperType(plan.paper.id);
   const rng = mulberry32(hashSeed(seed, 'rim', side.left ? 1 : 0));
@@ -251,22 +226,30 @@ function drawRim(x: Ctx, plan: PiecePlan, side: Side, seed: number, core: string
   x.globalAlpha = 1;
 }
 
+/** Narrows the clip to one side of a tear. */
+function clipSide(x: Ctx, s: Side): void {
+  if (!s.bite) return x.clip(ringsPath([sidePolygon(s.path, FAR_MM, s.left)]));
+  if (s.left) return x.clip(ringsPath([s.path]));
+  // everything but the bite
+  const all: Pt[] = [[-FAR_MM, -FAR_MM], [FAR_MM, -FAR_MM], [FAR_MM, FAR_MM], [-FAR_MM, FAR_MM]];
+  x.clip(ringsPath([all, s.path]), 'evenodd');
+}
+
 /** Draws the sprite, clipped to some sides of tears, with their rims, in card mm (the transform is already set). */
 function drawPart(x: Ctx, sprite: Sprite, plan: PiecePlan, sides: readonly Side[]): void {
   x.save();
-  for (const s of sides) x.clip(ringsPath([sidePolygon(s.path, FAR_MM, s.left)]));
+  for (const s of sides) clipSide(x, s);
   x.drawImage(sprite.canvas, sprite.x, sprite.y, sprite.canvas.width / sprite.k, sprite.canvas.height / sprite.k);
   x.restore();
   if (sides.length) {
     const core = innerColour(sprite, plan);
     for (const s of sides) drawRim(x, plan, s, plan.outcome.seed, core);
   }
-  if (plan.nick) drawNick(x, sprite, plan);
   // (a rim must not reach past the other tears)
   if (sides.length > 1) {
     x.save();
     x.globalCompositeOperation = 'destination-in';
-    for (const s of sides.slice(1)) x.clip(ringsPath([sidePolygon(s.path, FAR_MM, s.left)]));
+    for (const s of sides.slice(1)) clipSide(x, s);
     x.restore();
   }
 }

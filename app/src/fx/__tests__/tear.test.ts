@@ -6,9 +6,11 @@ import { recordDesk } from '../../desk/record';
 import { hashSeed } from '../../util/random';
 import { chooseOutcome } from '../outcome';
 import { planPiece } from '../plan';
-import { ripsInHalf, tearOdds, type TearInput } from '../tear';
-import { HALF_MAX_MS, timelineFor, TOTAL_MAX_MS } from '../timing';
-import type { Outcome, OutcomeInput, Pt } from '../types';
+import { ripsInHalf, SHARE_MAX, tearOdds, tearOf, type TearInput } from '../tear';
+import { HALF_MAX_MS, PULL_MS, timelineFor, TOTAL_MAX_MS } from '../timing';
+import type { Corner, Outcome, OutcomeInput, Pt } from '../types';
+import { pieceFootprint, tornMark } from '../../model/peelMarks';
+import { peelsOfEdit } from '../../state/peel';
 
 const base: TearInput = { kind: 'paper', glued: true, glue: 'glue-stick', paper: 'printer', skill: 0.5 };
 const odds = (o: Partial<TearInput> = {}) => tearOdds({ ...base, ...o });
@@ -65,8 +67,8 @@ describe('the desk decides the half', () => {
       const layer = piece(i);
       const prev: Project = { ...proj, layers: [layer] };
       const next: Project = { ...prev, layers: [], updatedAt: prev.updatedAt + 1 };
-      const said = ripsInHalf(prev, layer, 1, next.updatedAt);
-      expect(ripsInHalf(prev, layer, 1, next.updatedAt)).toBe(said);
+      const said = ripsInHalf(prev, layer, next.updatedAt);
+      expect(ripsInHalf(prev, layer, next.updatedAt)).toBe(said);
       if (i >= 40) {
         if (said) halves++;
         checked++;
@@ -85,9 +87,9 @@ describe('how long', () => {
   const rect: Pt[][] = [[[40, 60], [100, 60], [100, 105], [40, 105]]];
   const plan = (o: Partial<Outcome>, maxMs?: number) => planPiece({ id: 'a', layerId: 'a', kind: 'paper', outcome: out(o), paper: 'printer', rings: rect, rotation: 0, grainAngle: 0.2, card: { wMm: 127, hMm: 178 }, maxMs });
 
-  it('a small rip within the normal time, a rip in half within 1.25 s', () => {
+  it('a small rip with its second pull within 1.05 s, a rip in half within 1.25 s', () => {
     for (let seed = 0; seed < 200; seed++) {
-      for (const disposal of ['aside', 'crumple', 'flick', 'wad', 'fold'] as const) expect(timelineFor(out({ removal: 'rip', scrap: 0.1, disposal, seed }), 150, 'paper').totalMs).toBeLessThanOrEqual(TOTAL_MAX_MS);
+      for (const disposal of ['aside', 'crumple', 'flick', 'wad', 'fold'] as const) expect(timelineFor(out({ removal: 'rip', scrap: 0.1, disposal, seed }), 150, 'paper').totalMs).toBeLessThanOrEqual(TOTAL_MAX_MS + PULL_MS);
       const t = timelineFor(out({ removal: 'rip', parts: 2, seed: hashSeed('t', seed) }), 150, 'paper');
       expect(t.totalMs).toBeGreaterThan(900);
       expect(t.totalMs).toBeLessThanOrEqual(HALF_MAX_MS);
@@ -103,16 +105,58 @@ describe('how long', () => {
     const p = planPiece({ id: 'a', layerId: 'a', kind: 'paper', outcome: out({ removal: 'rip', parts: 2 }), paper: 'printer', rings: rect, rotation: 0, grainAngle: 0.2, card: { wMm: 127, hMm: 178 }, lies });
     expect(p.parts.map((q) => q.rest)).toEqual(lies);
   });
-  it('in half: two parts that lie near each other off the card; a short tear has a nick and no tear line', () => {
+  it('in half: two parts that lie near each other off the card', () => {
     for (let seed = 0; seed < 30; seed++) {
       const p = plan({ removal: 'rip', parts: 2, seed });
       expect(p.parts).toHaveLength(2);
       const [a, b] = p.parts;
       expect(Math.hypot(a.rest.at[0] - b.rest.at[0], a.rest.at[1] - b.rest.at[1])).toBeLessThan(a.radiusMm + b.radiusMm + 30);
       for (const q of p.parts) expect(q.rest.at[0] < 0 || q.rest.at[0] > 127 || q.rest.at[1] < 0 || q.rest.at[1] > 178).toBe(true);
-      const nick = plan({ removal: 'rip', seed });
-      expect([nick.parts.length, nick.tear, nick.scrap]).toEqual([1, null, null]);
-      expect(nick.nick!.length).toBeGreaterThan(3);
     }
+  });
+  it('a small rip is small: under 15 % stays behind, and is pulled off after the rest', () => {
+    const star: Pt[][] = [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i): Pt => [70 + (i % 2 ? 14 : 34) * Math.sin((i * Math.PI) / 5), 80 - (i % 2 ? 14 : 34) * Math.cos((i * Math.PI) / 5)])];
+    for (const rings of [rect, star])
+      for (let seed = 0; seed < 40; seed++) {
+        const p = planPiece({ id: 'a', layerId: 'a', kind: 'paper', outcome: out({ removal: 'rip', scrap: SHARE_MAX, seed, corner: (seed % 4) as Corner }), paper: 'printer', rings, rotation: 0, grainAngle: 0.2, card: { wMm: 127, hMm: 178 } });
+        const share = areaOf(p.scrap!.outline) / areaOf(rings);
+        expect(share).toBeGreaterThan(0);
+        expect(share).toBeLessThan(0.15);
+        expect(p.time.pullMs).toBeGreaterThan(0);
+      }
+  });
+});
+
+const areaOf = (rings: Pt[][]): number =>
+  Math.abs(rings.reduce((s, r) => s + r.reduce((a, [x, y], i) => a + x * r[(i + 1) % r.length][1] - r[(i + 1) % r.length][0] * y, 0) / 2, 0));
+
+describe('the torn patch on the card', () => {
+  const proj = createProject({ styleId: 'cutglue' });
+  const piece = (i: number): Layer => ({ ...createShapeLayer(proj, 'heart', '#c33'), id: `p${i}`, seed: i + 1 });
+
+  it('a delete that tears leaves one more fibre-tear mark, at full strength; a move does not', () => {
+    let torn = 0;
+    for (let i = 0; i < 60; i++) {
+      const layer = piece(i);
+      const prev: Project = { ...proj, layers: [layer] };
+      const gone: Project = { ...prev, layers: [] };
+      const t = tearOf(prev, layer, gone.updatedAt);
+      const patch = peelsOfEdit(prev, gone, false).filter((m) => m.kind === 'fibre-tear' && m.strength === 1);
+      expect(patch.length).toBe(t ? 1 : 0);
+      if (t) torn++;
+      const moved: Project = { ...prev, layers: [{ ...layer, transform: { ...layer.transform, x: layer.transform.x + 200 } }] };
+      expect(peelsOfEdit(prev, moved, false).filter((m) => m.strength === 1)).toHaveLength(0);
+    }
+    expect(torn).toBeGreaterThan(0);
+  });
+  it('a small rip marks the corner opposite the one pulled; half marks a strip across', () => {
+    const f = pieceFootprint(piece(1), proj.canvas.dpi)!;
+    const a = { layerId: 'x', glue: 'pva' as const, skill: 0.5, paper: { edgeFuzz: 1, stiffness: 0.4 }, footprint: { ...f, rotation: 0, outline: undefined }, seed: 1 };
+    const small = tornMark(a, { kind: 'small', corner: 0, share: 0.08 });
+    expect(small.x).toBeGreaterThan(f.x);
+    expect(small.y).toBeGreaterThan(f.y);
+    expect(small.w * small.h).toBeLessThan(0.15 * f.w * f.h);
+    const half = tornMark(a, { kind: 'half', corner: 0, share: 0 });
+    expect(Math.min(half.w, half.h)).toBeLessThan(0.3 * Math.min(f.w, f.h));
   });
 });

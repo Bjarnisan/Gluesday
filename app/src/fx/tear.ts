@@ -1,20 +1,21 @@
 /**
  * How often a piece tears on its way off (owner, 22 Dec: "sometimes to rip a bit and sometimes to rip in half where a second
  * peel is done"). Pure and seeded. Two kinds of rip:
- *   small  a corner stays behind for a moment and follows, or the piece has a short tear
+ *   small  a corner stays stuck when the piece comes off, and a second short pull takes it
  *   half   it tears through; a second quick peel takes the part that was left
  * Never for a loose piece, removable or fresh glue, or a God-like hand. The starting figures are for a glued ordinary piece
  * at the middle skill: 1 in 4 small, 1 in 8 in half; strong glue, thin paper and a clumsier hand tear more.
- *
- * The desk asks `ripsInHalf` while it records the delete, and the animation reads the desk's answer, so what is seen is what
- * then lies there.
  */
 import { cureFraction } from '../model/glueCure';
 import { resolveLook } from '../model/look';
 import type { GlueTypeId, Layer, PaperTypeId, Project } from '../model/types';
 import { hashSeed, mulberry32 } from '../util/random';
 import { paperFx } from './paperFx';
-import { clamp01, lerp, type FxKind } from './types';
+import { clamp01, lerp, type Corner, type FxKind } from './types';
+
+/** A small rip is small: this share of the piece. */
+export const SHARE_MIN = 0.05;
+export const SHARE_MAX = 0.07;
 
 export const SMALL_RIP = 0.25;
 export const HALF_RIP = 0.125;
@@ -93,20 +94,40 @@ export function tearOdds(a: TearInput): { small: number; half: number } {
   return a.kind === 'letter' ? { small: small + half, half: 0 } : { small, half };
 }
 
-/**
- * Does this delete tear the piece through? For the desk, which decides it as part of the edit: `eventNo` is the number its
- * event gets, `atMs` the time of the edit (for how long the glue has had).
- */
-export function ripsInHalf(prev: Project, layer: Layer, eventNo: number, atMs: number): boolean {
-  if (layer.kind === 'tape' || layer.kind === 'glue' || layer.kind === 'glitter' || layer.kind === 'text' || layer.sticker) return false;
-  const look = resolveLook(prev, layer);
-  const { half } = tearOdds({
-    kind: 'paper',
-    glued: look.glue.type !== 'none' && prev.editMode !== 'dry-fit',
-    glue: look.glue.type,
-    ageSeconds: typeof layer.gluedAt === 'number' ? Math.max(0, (atMs - layer.gluedAt) / 1000) : undefined,
-    paper: look.paper.type,
-    skill: look.cut.skill,
-  });
-  return mulberry32(hashSeed(prev.id, eventNo, 'tear', layer.id, layer.seed))() < half;
+export interface Tear {
+  kind: 'small' | 'half';
+  /** The corner the piece is taken by; a small rip tears its bit off at the opposite one. */
+  corner: Corner;
+  /** A small rip: the share of the piece that is torn off. */
+  share: number;
 }
+
+/**
+ * Does removing this piece tear it, and how? The one answer for the card (its torn patch), the desk (two halves) and the
+ * animation. Seeded by the card as it was before the step, so undo and doing it again tear alike. `atMs` = when (how long
+ * the glue has had).
+ */
+export function tearOf(prev: Project, layer: Layer, atMs: number): Tear | null {
+  if (layer.kind === 'glue' || layer.kind === 'glitter') return null;
+  let input: TearInput;
+  if (layer.kind === 'tape') input = { kind: 'tape', glued: true, glue: 'tape-corners', paper: 'magazine', skill: layer.laid?.skill ?? 0.5 };
+  else {
+    const look = resolveLook(prev, layer);
+    input = {
+      kind: layer.sticker ? 'sticker' : layer.kind === 'text' ? 'letter' : 'paper',
+      glued: look.glue.type !== 'none' && prev.editMode !== 'dry-fit',
+      glue: look.glue.type,
+      ageSeconds: typeof layer.gluedAt === 'number' ? Math.max(0, (atMs - layer.gluedAt) / 1000) : undefined,
+      paper: look.paper.type,
+      skill: look.cut.skill,
+    };
+  }
+  const { small, half } = tearOdds(input);
+  const rng = mulberry32(hashSeed(prev.id, 'tear', layer.id, layer.seed, prev.peels?.length ?? 0));
+  const u = rng();
+  const kind = u < half ? 'half' : u < half + small ? 'small' : null;
+  return kind && { kind, corner: Math.floor(rng() * 4) as Corner, share: SHARE_MIN + (SHARE_MAX - SHARE_MIN) * rng() };
+}
+
+/** For the desk: it tears through. */
+export const ripsInHalf = (prev: Project, layer: Layer, atMs: number): boolean => tearOf(prev, layer, atMs)?.kind === 'half';

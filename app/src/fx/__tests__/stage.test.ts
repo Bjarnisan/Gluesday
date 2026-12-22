@@ -161,7 +161,7 @@ describe('a delete', () => {
   it('on a slow machine a delete is still over within a second of real time', () => {
     const s = new OverlayStage(fakeCanvas(), host);
     shown = without('p1');
-    s.leave(job(['p1']));
+    s.leave(job(['p1'], {}, { removal: 'peel', parts: 1, scrap: 0 }));
     for (let i = 0; i < 12; i++) {
       now += 200.3217; // (five pictures a second, far slower than the stage's own clock moves; uneven, to catch rounding)
       step(16, true);

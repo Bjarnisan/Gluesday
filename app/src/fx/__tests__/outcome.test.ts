@@ -40,9 +40,8 @@ describe('outcome per mode and paper', () => {
     expect(Math.abs(share(l, (o) => o.removal === 'rip' && o.parts === 1) - 0.25)).toBeLessThan(0.02);
     expect(Math.abs(share(l, (o) => o.removal === 'rip' && o.parts === 2) - 0.125)).toBeLessThan(0.02);
     expect(neatChance(base)).toBeCloseTo(0.6, 1);
-    // both kinds of small rip are seen
-    expect(l.some((o) => o.removal === 'rip' && o.parts === 1 && o.scrap > 0)).toBe(true);
-    expect(l.some((o) => o.removal === 'rip' && o.parts === 1 && o.scrap === 0)).toBe(true);
+    // a small rip is always a small corner that stays behind
+    expect(l.every((o) => o.removal !== 'rip' || o.parts === 2 || (o.scrap > 0 && o.scrap <= 0.12))).toBe(true);
   });
 
   it('DOC-146: glued tissue rips at least 90 % (never for God-like); cardstock crumples at most 30 % even when wild', () => {

@@ -21,7 +21,12 @@ export interface Timeline {
   removeMs: number;
   /** Laid down, in the hand or gone. */
   totalMs: number;
+  /** A small rip: the last part of `totalMs`, in which the corner that stayed is pulled off too. */
+  pullMs?: number;
 }
+
+/** The second short pull that takes the corner a small rip left behind. */
+export const PULL_MS = 200;
 
 export function timelineFor(o: Outcome, diagMm: number, kind: FxKind): Timeline {
   const rng = mulberry32(hashSeed(o.seed, 'timing'));
@@ -41,17 +46,17 @@ export function timelineFor(o: Outcome, diagMm: number, kind: FxKind): Timeline 
   else if (o.removal === 'rip') rem = lerp(220, 330, size);
   else rem = lerp(170, 260, size);
   const DISPOSE: Record<Outcome['disposal'], number> = { aside: 260, crumple: 440, 'tear-up': 460, flick: 230, wad: 400, fold: 470, hand: 130, gone: 60 };
-  // (a corner left behind needs a moment to follow)
-  const dis = DISPOSE[o.disposal] + (o.removal === 'rip' && o.scrap > 0 ? 90 : 0);
   const removeMs = Math.min(REMOVE_MAX_MS, rem * vary() * quick);
-  const totalMs = clamp(removeMs + dis * vary() * quick, TOTAL_MIN_MS, TOTAL_MAX_MS);
-  return { removeMs, totalMs };
+  const totalMs = clamp(removeMs + DISPOSE[o.disposal] * vary() * quick, TOTAL_MIN_MS, TOTAL_MAX_MS);
+  // (a corner left behind is pulled off after the piece has gone)
+  return o.removal === 'rip' && o.scrap > 0 ? { removeMs, totalMs: totalMs + PULL_MS, pullMs: PULL_MS } : { removeMs, totalMs };
 }
 
 /** The same course, played faster when it has to fit into `maxMs` (several pieces at once start one after another). */
 export function fitTimeline(t: Timeline, maxMs: number): Timeline {
   if (t.totalMs <= maxMs) return t;
-  return { removeMs: (t.removeMs * maxMs) / t.totalMs, totalMs: maxMs };
+  const k = maxMs / t.totalMs;
+  return { removeMs: t.removeMs * k, totalMs: maxMs, ...(t.pullMs ? { pullMs: t.pullMs * k } : {}) };
 }
 
 /** How long the undo of a delete that took `totalMs` plays. */

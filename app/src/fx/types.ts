@@ -65,6 +65,10 @@ export interface OutcomeInput {
   cut?: boolean;
   /** How the desk says it was thrown away, when it has recorded this delete: that is what will then lie there. */
   thrown?: DiscardManner;
+  /** Whether and how it tears, when the edit has decided that (tear.ts tearOf); absent = the dice here decide. */
+  tear?: 'small' | 'half' | null;
+  /** The share of a small rip's torn-off bit. */
+  tearShare?: number;
   seed: number;
   /** The corner the peel marks start from, when the lift left any. */
   markCorner?: Corner;

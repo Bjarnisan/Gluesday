@@ -22,8 +22,8 @@ export const CARE_DROP_MAX = 0.28;
 export const SMALL_MM = 15;
 export const SCRAP_MIN = 0.05;
 export const SCRAP_MAX = 0.45;
-/** A corner or strip that stays behind for a moment: at most this share. */
-export const CORNER_MAX = 0.2;
+/** A corner that stays behind for a moment: at most this share. */
+export const CORNER_MAX = 0.08;
 const DRY_FIT_FLOURISH = 0.6;
 
 export const energyOf = (pace: number, frustration: number): number => 1 - (1 - 0.55 * clamp01(pace)) * (1 - 0.75 * clamp01(frustration));
@@ -47,10 +47,11 @@ export function chancesFor(a: ChanceInput): Chances {
   const loose = !a.glued || a.mode === 'dry-fit' || a.glue === 'none';
   const e = energyOf(a.pace, a.frustration);
   const odds = tearOdds({ kind: a.kind, glued: !loose, glue: a.glue, ageSeconds: a.ageSeconds, paper: a.paper, skill: a.skill, energy: e });
-  // the desk's word on a tear in half is final; without one the dice here decide
+  // what the edit has decided (tear.ts), or the desk has recorded, is final; else the dice here decide
   let rip = odds.small + odds.half;
   let half = rip > 0 ? odds.half / rip : 0;
-  if (a.thrown === 'ripped' && a.kind === 'paper' && !loose) [rip, half] = [1, 1];
+  if (a.tear !== undefined) [rip, half] = [a.tear && !loose ? 1 : 0, a.tear === 'half' && a.kind === 'paper' ? 1 : 0];
+  else if (a.thrown === 'ripped' && a.kind === 'paper' && !loose) [rip, half] = [1, 1];
   else if (a.thrown) [rip, half] = [odds.half < 1 ? odds.small / (1 - odds.half) : 0, 0];
 
   if (a.kind === 'tape') return { removal: { peel: 1 - rip, rip }, whole: { wad: 1 }, ripped: { wad: 1 }, half: 0 };
@@ -109,15 +110,14 @@ export function chooseOutcome(a: OutcomeInput): Outcome {
   const c = chancesFor(a);
   const rng = mulberry32(hashSeed(a.seed, 'outcome'));
   // always the same number of draws, in the same order: one choice never shifts another
-  const [uR, uD, uCorner, uScrap, uShare, uParts, uTempo] = Array.from({ length: 7 }, rng);
+  const [uR, uD, uCorner, , uShare, uParts, uTempo] = Array.from({ length: 7 }, rng);
   const removal = pick(REMOVAL_ORDER, c.removal, uR);
   const half = removal === 'rip' && uParts < c.half;
   // (the two halves are laid aside; a ball or a whole piece on the desk is what has to arrive there)
   const lies = a.kind !== 'paper' ? undefined : a.thrown === 'ball' ? 'crumple' : a.thrown === 'aside' ? 'aside' : undefined;
   const disposal = half ? 'aside' : (lies ?? pick(DISPOSAL_ORDER, removal === 'rip' ? c.ripped : c.whole, uD));
-  // a small rip: mostly a corner that stays behind for a moment, else a short tear
-  const corner = removal === 'rip' && !half && (uScrap < 0.6 || a.kind === 'tape' || a.kind === 'sticker');
-  const scrap = corner ? SCRAP_MIN + (CORNER_MAX - SCRAP_MIN) * uShare : 0;
+  // a small rip: a corner stays stuck for a moment
+  const scrap = removal === 'rip' && !half ? clamp(a.tearShare ?? SCRAP_MIN + (CORNER_MAX - SCRAP_MIN) * uShare, SCRAP_MIN, CORNER_MAX) : 0;
   let parts: Outcome['parts'] = half ? 2 : 1;
   if (disposal === 'tear-up') parts = uParts < 0.3 ? 2 : uParts < 0.45 ? 3 : 4;
   const e = energyOf(a.pace, a.frustration);
@@ -165,6 +165,6 @@ export function letterOutcome(word: Outcome, key: string, minMm: number): Outcom
   const tears = word.removal === 'rip' && uRip < 0.45;
   const removal: Removal = tears ? 'rip' : word.removal === 'lift' ? 'lift' : minMm < SMALL_MM || word.removal === 'rip' ? 'bend' : word.removal;
   const keep = word.disposal === 'aside' || word.disposal === 'hand' || word.disposal === 'fold';
-  const scrap = tears && word.scrap > 0 ? clamp(word.scrap * (0.6 + 0.8 * uScrap), SCRAP_MIN, SCRAP_MAX) : 0;
+  const scrap = tears && word.scrap > 0 ? clamp(word.scrap * (0.6 + 0.8 * uScrap), SCRAP_MIN, CORNER_MAX) : 0;
   return { ...word, seed, removal, disposal: keep ? word.disposal : uFlick < 0.8 ? 'flick' : 'aside', corner: Math.floor(uCorner * 4) as Corner, scrap, parts: 1 };
 }

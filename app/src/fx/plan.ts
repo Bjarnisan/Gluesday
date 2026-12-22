@@ -10,7 +10,7 @@ import { crumpleMesh, type CrumpleMesh } from './crumple';
 import type { DeskPiece } from './events';
 import { paperFx, type PaperFx } from './paperFx';
 import { CLEAR_MM, restOf, type Rest } from './rest';
-import { areaSamples, crackSteps, FAR_MM, inRings, ringBounds, ripToShare, sidePolygon, type CrackStep } from './rip';
+import { areaSamples, biteAt, crackSteps, FAR_MM, inRings, ringBounds, ripToShare, sidePolygon, type CrackStep } from './rip';
 import { fitTimeline, timelineFor, type Timeline } from './timing';
 import { clamp, type Corner, type FxKind, type Outcome, type Pt } from './types';
 
@@ -18,6 +18,8 @@ import { clamp, type Corner, type FxKind, type Outcome, type Pt } from './types'
 export interface Side {
   path: Pt[];
   left: boolean;
+  /** The path is a closed ring around a small bite: left is the bit inside it, else all the rest. */
+  bite?: boolean;
 }
 export interface PartPlan {
   /** Which sides of which tears this part is (none = the whole piece). */
@@ -48,8 +50,6 @@ export interface PiecePlan {
   /** What stays glued to the card. */
   scrap: { sides: Side[]; outline: Pt[][]; centre: Pt; radiusMm: number } | null;
   parts: PartPlan[];
-  /** A short tear into the piece (a small rip that leaves it whole): from its edge to the tip, card mm. */
-  nick: Pt[] | null;
 }
 
 export interface PlanArgs {
@@ -89,8 +89,9 @@ export function clipOutline(rings: Pt[][], sides: readonly Side[]): Pt[][] {
   const local = (r: Pt[]): Pt[] => r.map(([x, y]) => [(x - x0) / cell, (y - y0) / cell]);
   const cov = rasterizeCoverage(rings.map(local), w, h);
   for (const s of sides) {
-    const c2 = rasterizeCoverage([local(sidePolygon(s.path, 4 * (w + h) * cell, s.left))], w, h);
-    for (let i = 0; i < cov.length; i++) cov[i] = Math.min(cov[i], c2[i]);
+    const c2 = rasterizeCoverage([local(s.bite ? s.path : sidePolygon(s.path, 4 * (w + h) * cell, s.left))], w, h);
+    const outside = s.bite && !s.left;
+    for (let i = 0; i < cov.length; i++) cov[i] = Math.min(cov[i], outside ? 1 - c2[i] : c2[i]);
   }
   return marchingSquares(cov, w, h, 0.5)
     .map((r) => rdp(r, 0.4).map(([x, y]): Pt => [x0 + x * cell, y0 + y * cell]))
@@ -130,17 +131,21 @@ export function planPiece(args: PlanArgs): PiecePlan {
   let scrap: PiecePlan['scrap'] = null;
   const uShare = 0.36 + 0.28 * rng();
   const inHalf = o.removal === 'rip' && o.parts > 1;
-  const nick = o.removal === 'rip' && !inHalf && !o.scrap ? nickOf(a.rings, a.rotation, o.corner, start, centre, o.seed) : null;
   if (inHalf || (o.removal === 'rip' && o.scrap > 0) || o.disposal === 'tear-up') {
     // (a piece torn in half tears across its long side, as it lies on the desk afterwards)
-    const path = tearAt(a.rings, inHalf ? longEnd(a.rings, a.rotation, start) : start, o.scrap > 0 ? o.scrap : uShare, o.seed);
+    // a small rip is a bite out of the corner that holds; anything else is a tear right across
+    const bitten = o.scrap > 0 && !inHalf;
+    const path = bitten
+      ? biteAt({ rings: a.rings, at: cornerPoint(a.rings, a.rotation, ((o.corner + 2) % 4) as Corner), share: o.scrap, paper, seed: o.seed })
+      : tearAt(a.rings, inHalf ? longEnd(a.rings, a.rotation, start) : start, uShare, o.seed);
     const [L, R] = halves(path);
+    if (bitten) L.bite = R.bite = true;
     const inside = path.filter((p) => inRings(a.rings, p[0], p[1])).length;
     const step = path.length > 1 ? Math.hypot(path[path.length >> 1][0] - path[(path.length >> 1) - 1][0], path[path.length >> 1][1] - path[(path.length >> 1) - 1][1]) : 1;
     const lengthMm = clamp(inside * step, 2, 2 * diagMm);
     const [fromMs, toMs] = o.removal === 'rip' ? [0, time.removeMs] : [time.removeMs, time.removeMs + (time.totalMs - time.removeMs) * 0.42];
     tear = { path, lengthMm, crack: crackSteps({ lengthMm, ms: toMs - fromMs, tempo: o.tempo, seed: o.seed }), fromMs, toMs };
-    if (o.scrap > 0) {
+    if (bitten) {
       const outline = clipOutline(a.rings, [L]);
       const c = centreOf(outline).at;
       scrap = { sides: [L], outline, centre: c, radiusMm: radiusAround(outline, c) };
@@ -179,7 +184,7 @@ export function planPiece(args: PlanArgs): PiecePlan {
   if (inHalf && parts.length > 1) parts[1].rest = besideRest(parts[0], parts[1], a.card);
   const lies = a.lies;
   if (lies && lies.length >= parts.length) parts.forEach((p, i) => (p.rest = lies[i]));
-  return { id: a.id, layerId: a.layerId, kind: a.kind, outcome: o, paper, rings: a.rings, centre, areaMm2, diagMm, time, start, pull, tear, scrap, parts, nick };
+  return { id: a.id, layerId: a.layerId, kind: a.kind, outcome: o, paper, rings: a.rings, centre, areaMm2, diagMm, time, start, pull, tear, scrap, parts };
 }
 
 /** The middle of the end of the piece nearest the corner that is pulled, along its longer side. */
@@ -190,34 +195,6 @@ function longEnd(rings: Pt[][], rotation: number, from: Pt): Pt {
   const ends = wide ? [mid(a, d), mid(b, c)] : [mid(a, b), mid(d, c)];
   const far = (p: Pt): number => Math.hypot(p[0] - from[0], p[1] - from[1]);
   return far(ends[0]) <= far(ends[1]) ? ends[0] : ends[1];
-}
-
-/** A short, crooked tear from the edge near the pulled corner towards the middle. */
-function nickOf(rings: Pt[][], rotation: number, corner: Corner, start: Pt, centre: Pt, seed: number): Pt[] {
-  const rng = mulberry32(hashSeed(seed, 'nick'));
-  const next = cornerPoint(rings, rotation, ((corner + 1) % 4) as Corner);
-  const u = 0.25 + 0.4 * rng();
-  const aim: Pt = [start[0] + (next[0] - start[0]) * u, start[1] + (next[1] - start[1]) * u];
-  let mouth = rings[0][0], best = Infinity;
-  // (the point of the outline nearest to there, edges walked in small steps)
-  for (const r of rings)
-    r.forEach((p, i) => {
-      const q = r[(i + 1) % r.length];
-      const n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1])));
-      for (let k = 0; k < n; k++) {
-        const x = p[0] + ((q[0] - p[0]) * k) / n, y = p[1] + ((q[1] - p[1]) * k) / n;
-        const d = Math.hypot(x - aim[0], y - aim[1]);
-        if (d < best) (best = d), (mouth = [x, y]);
-      }
-    });
-  const b = ringBounds(rings);
-  const reach = Math.hypot(centre[0] - mouth[0], centre[1] - mouth[1]);
-  const length = Math.min(reach * 0.8, clamp(0.4 * Math.min(b.x1 - b.x0, b.y1 - b.y0), 3, 16));
-  const h = Math.atan2(centre[1] - mouth[1], centre[0] - mouth[0]) + (rng() - 0.5) * 0.7;
-  return [0, 1, 2, 3, 4, 5].map((i): Pt => {
-    const s = (length * i) / 5, side = i && i < 5 ? (rng() - 0.5) * 0.22 * length : 0;
-    return [mouth[0] + Math.cos(h) * s - Math.sin(h) * side, mouth[1] + Math.sin(h) * s + Math.cos(h) * side];
-  });
 }
 
 /** Where the second half lies: next to the first one, along the card's edge, just as clear of the card. */
