@@ -3,7 +3,7 @@
  * browned. The hand is the skill: a master singes an even border, a small child leaves big bites.
  */
 import { fbm } from './noise';
-import { LEVELS } from './sim';
+import { HOLE_F, LEVELS, MOST } from './sim';
 import type { CardGrid } from './grid';
 
 const smooth = (a: number, b: number, x: number): number => {
@@ -15,6 +15,8 @@ export function singeEdges(g: CardGrid, skill: number, seed: number): void {
   const { sim, cellMm } = g;
   const { w, h } = sim;
   const wobble = 1 - skill; // 0 = God-like: the same all the way round
+  // (click after click must not eat the card either: the same limit as the match)
+  let spare = Math.floor((MOST - sim.cardGone()) * w * h);
   for (let j = 0; j < h; j++)
     for (let i = 0; i < w; i++) {
       const x = (i + 0.5) * cellMm, y = (j + 0.5) * cellMm;
@@ -32,7 +34,9 @@ export function singeEdges(g: CardGrid, skill: number, seed: number): void {
       for (let l = 0; l < LEVELS; l++) {
         if (!sim.mat[l][k]) continue;
         sim.c[l][k] = Math.max(sim.c[l][k], Math.min(1, s));
-        if (d < bite) sim.f[l][k] = 0;
+        if (d >= bite) continue;
+        if (l === 0 && sim.f[0][k] >= HOLE_F && spare-- <= 0) continue;
+        sim.f[l][k] = 0;
       }
     }
 }

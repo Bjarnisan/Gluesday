@@ -62,6 +62,11 @@ export class BurnCardPass {
     return this.baked;
   }
 
+  /** The card's burn as the flat picture has it: rgb is what it is multiplied by, a is how much is a hole. */
+  mask(map: BurnMap, widthPx: number, heightPx: number, pxPerMm: number, foil: boolean): WebGLTexture {
+    return this.bake(map, widthPx, heightPx, pxPerMm, foil).mul;
+  }
+
   /** Keeps what lies under the card (the table) before the card is drawn over it. */
   keepUnder(acc: RenderTarget): void {
     const gl = this.kit.gl;

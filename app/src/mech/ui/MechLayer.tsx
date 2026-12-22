@@ -32,7 +32,7 @@ const AWAY: Record<Mech['kind'], [number, number]> = { flap: [24, 0], pullup: [0
 let kept: { key: readonly unknown[]; job: Promise<Art | null> } | null = null;
 
 function artFor(p: Project, scale: number): Promise<Art | null> {
-  const key = [p.layers, p.background, p.lighting, p.styleId, p.pieceDefaults, p.canvas, p.candle, p.crease, engine.isRenderOn(), engine.getRenderMode(), scale];
+  const key = [p.layers, p.burn, p.background, p.lighting, p.styleId, p.pieceDefaults, p.canvas, p.candle, p.crease, engine.isRenderOn(), engine.getRenderMode(), scale];
   if (kept && kept.key.every((v, i) => v === key[i])) return kept.job;
   const job = makeArt(p, { scale, onScreen: true });
   kept = { key, job };
@@ -57,7 +57,7 @@ export default function MechLayer() {
   const tilted = useRenderMode((s) => !!s.orbit && s.status.canOrbit);
   const show = useMech((s) => s.show);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const live = useRef<{ player: Player; art: Art; layers: Project['layers']; candle: Project['candle'] } | null>(null);
+  const live = useRef<{ player: Player; art: Art; layers: Project['layers']; candle: Project['candle']; burn: Project['burn'] } | null>(null);
   const stuck = useRef(new Set<string>());
   const raf = useRef(0);
   const soft = useRef(null as unknown as HTMLCanvasElement);
@@ -93,8 +93,8 @@ export default function MechLayer() {
   }, []);
   // the card changed under it: what was drawn is no longer true
   useEffect(() => {
-    if (live.current && (live.current.layers !== project.layers || live.current.candle !== project.candle)) stop();
-  }, [project.layers, project.candle, stop]);
+    if (live.current && (live.current.layers !== project.layers || live.current.candle !== project.candle || live.current.burn !== project.burn)) stop();
+  }, [project.layers, project.candle, project.burn, stop]);
   useEffect(() => {
     if (tool !== 'select' || tilted) stop();
   }, [tool, tilted, stop]);
@@ -180,7 +180,7 @@ export default function MechLayer() {
       if (!live.current) {
         const player = new Player(art.config, art.pictures);
         art.resolved.mechs.forEach((m, i) => (player.motions[i].jammed = stuck.current.has(m.id)));
-        live.current = { player, art, layers: s.project.layers, candle: s.project.candle };
+        live.current = { player, art, layers: s.project.layers, candle: s.project.candle, burn: s.project.burn };
       }
       setOn(true);
       return live.current.player;

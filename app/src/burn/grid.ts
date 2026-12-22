@@ -12,7 +12,7 @@ import { tapeOutline, tapePose } from '../glue/tapePose';
 import { pointInRing } from '../geometry/polygon';
 import type { BuiltLayer } from '../build/types';
 import type { Layer, PaperType, Project } from '../model/types';
-import { LEVELS, MAT, Sim, incombustible } from './sim';
+import { HOLE_F, LEVELS, MAT, Sim, incombustible } from './sim';
 
 /** What the engine knows about a layer's shape (engine/Engine.ts builder.latest and layerMatrix). */
 export interface Shapes {
@@ -243,6 +243,26 @@ export function burnResult(g: CardGrid, shapes: Shapes): BurnResult {
     if (cells && l !== undefined) {
       const gone = cells.reduce((n, i) => n + (sim.f[l][i] <= 0 ? 1 : 0), 0) / cells.length;
       if (gone > 0.92) {
+        out.layers.push({ id: layer.id, remove: true });
+        continue;
+      }
+    }
+    // a pin or a button holds on to paper: with none left under it, it drops off (it never hangs over a hole)
+    if (layer.kind === 'craft' && cells && l !== undefined && incombustible(sim.mat[l][cells[0]])) {
+      // (looked for round about it: its own head shields the dot of paper right under it)
+      let cx = 0, cy = 0, r = 0;
+      for (const c of cells) (cx += c % w), (cy += Math.floor(c / w));
+      (cx /= cells.length), (cy /= cells.length);
+      for (const c of cells) r = Math.max(r, Math.hypot((c % w) - cx, Math.floor(c / w) - cy));
+      let held = 0, was = 0;
+      for (let a = 0; a < 16; a++) {
+        const x = Math.round(cx + Math.cos((a * Math.PI) / 8) * (r + 3)), y = Math.round(cy + Math.sin((a * Math.PI) / 8) * (r + 3));
+        if (x < 0 || y < 0 || x >= w || y >= h) continue;
+        const paper = (k: number): boolean => k !== l && !!sim.mat[k][y * w + x] && !incombustible(sim.mat[k][y * w + x]);
+        if (sim.mat.some((_, k) => paper(k))) was++;
+        if (sim.mat.some((_, k) => paper(k) && sim.f[k][y * w + x] >= HOLE_F)) held++;
+      }
+      if (was && held < 0.35 * was) {
         out.layers.push({ id: layer.id, remove: true });
         continue;
       }

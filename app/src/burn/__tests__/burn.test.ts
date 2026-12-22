@@ -213,6 +213,33 @@ describe('the card can never be lost', () => {
   });
 });
 
+describe('the measure and the picture', () => {
+  it('counts what is drawn as a hole, and stops there', () => {
+    const p = createProject();
+    const g = buildGrid(p, bare);
+    g.sim.permit(0, 0, Infinity);
+    const W = g.sim.w * g.cellMm, H = g.sim.h * g.cellMm;
+    // back and forth over the whole card in rows, as a hand that never stops would
+    let spent = false;
+    for (let t = 0; t < 400 && !spent; t += 0.2) {
+      const row = Math.floor(t / 6), x = 8 + ((t % 6) / 6) * (W - 16);
+      spent = g.sim.stepHeld(0.2, [{ x, y: 8 + ((row * 13) % (H - 16)), power: 4, radius: 3.6 }], 0);
+    }
+    expect(spent).toBe(true);
+    const counted = g.sim.cardGone();
+    writeBurn(p, burnResult(g, bare));
+    const k = 2; // px per mm
+    const w = Math.round((p.canvas.widthPx / p.canvas.dpi) * 25.4 * k), h = Math.round((p.canvas.heightPx / p.canvas.dpi) * 25.4 * k);
+    const { mul } = bakeCardBurn(p.burn!, w, h, w / p.canvas.widthPx, k, false);
+    let drawn = 0;
+    for (let i = 0; i < w * h; i++) if (mul[4 * i + 3] > 127) drawn++;
+    expect(Math.abs(drawn / (w * h) - counted)).toBeLessThan(0.04);
+    expect(drawn / (w * h)).toBeLessThan(MOST + 0.04);
+    // read back from the card, the measure is the same
+    expect(Math.abs(cardGone(buildGrid(p, bare).sim) - counted)).toBeLessThan(0.03);
+  }, 60000);
+});
+
 describe('the picture of a hole', () => {
   it('drops crumbs and keeps real holes', () => {
     const cov = new Float32Array(100 * 100);

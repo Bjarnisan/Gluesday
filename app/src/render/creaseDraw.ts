@@ -10,6 +10,7 @@ import type { CreaseMap } from '../crumple/bake';
 import { creaseMap, startBake } from '../crumple/maps';
 import { creaseView, type CardCrease } from '../crumple/record';
 import { getAssetBlob } from '../assets/assetStore';
+import { charTexture } from '../burn/charTex';
 import { layerScaleXY } from '../engine/layerGeometry';
 import type { ID, Project, Transform } from '../model/types';
 import { mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate, type GLKit, type Mat3, type Program } from './glkit';
@@ -79,6 +80,8 @@ export interface CreaseFrame {
   /** Height so far, up to date, and the size of the frame. */
   heights: WebGLTexture;
   size: [number, number];
+  /** Height (mm) up to which a spot is the bare card. */
+  cardH: number;
   /** Copies the heights as they are now into `to`. */
   copyHeights(to: WebGLFramebuffer): void;
 }
@@ -187,6 +190,10 @@ export class CreasePass {
         .f('u_pxPerMm', f.pxPerMm)
         .f('u_mapMm', W / f.pxPerMm, H / f.pxPerMm, W / f.pxPerMm / this.tex!.w)
         .f('u_crack', up < 0 ? 0.5 : 1);
+      if (f.project.burn) {
+        const burnt = charTexture(gl, f.project.burn);
+        p.tex('u_burn', burnt.tex).f('u_burnRect', ...burnt.rect).f('u_holeH', f.cardH + 0.02);
+      } else p.f('u_burnRect', 0, 0, 0, 0);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.DST_COLOR, gl.ZERO);
       p.f('u_pass', 0);

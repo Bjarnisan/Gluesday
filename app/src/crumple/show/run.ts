@@ -37,6 +37,7 @@ import { CREASE_MIME } from '../record';
 import { ballRadius, type StoryFrame } from '../story';
 import { surveyCard, type Survey } from '../survey';
 import type { StoryJob, StoryMessage } from '../worker';
+import { punchHoles } from './holes';
 import { between, Stage, type StageView, type V3 } from './stage';
 
 const st = () => useStore.getState();
@@ -203,7 +204,7 @@ function follow(worker: Worker, survey: Survey, seed: number, project: Project):
 async function cardPicture(p: Project): Promise<ImageBitmap> {
   const scale = Math.min(1, CARD_PX / Math.max(p.canvas.widthPx, p.canvas.heightPx));
   const blob = await engine.exportPng(scale, engine.getModeStatus().mode === 'raytrace' ? 'preview' : 'final', { ...p, finish: { ...p.finish, mode: 'clean', capture: undefined, vignette: 0, grain: 0, showSurface: false } as Project['finish'] });
-  return createImageBitmap(blob);
+  return punchHoles(await createImageBitmap(blob), p);
 }
 
 /** Lamp and back of the paper, from the card's own light. */
