@@ -921,7 +921,15 @@ export class Engine {
     if (!this.renderer || !this.project) throw new Error('engine not attached');
     const want = exportSize(this.project, scale);
     const input = this.renderInput(this.project);
-    const px = this.renderer.renderToPixelsAsync ? await this.renderer.renderToPixelsAsync(input, scale, quality) : this.renderer.renderToPixels(input, scale, quality);
+    // a file is always the flat card, also while the folded card is being looked at
+    const posed = this.scenePose ? (this.renderer as { pose?: ScenePose }) : null;
+    if (posed) posed.pose = undefined;
+    let px;
+    try {
+      px = this.renderer.renderToPixelsAsync ? await this.renderer.renderToPixelsAsync(input, scale, quality) : this.renderer.renderToPixels(input, scale, quality);
+    } finally {
+      if (posed) posed.pose = this.scenePose ?? undefined;
+    }
     if (px.width !== want.w || px.height !== want.h) console.warn(`export: ${px.width}x${px.height} px, outputSize says ${want.w}x${want.h}`);
     const c = new OffscreenCanvas(px.width, px.height);
     const ctx = c.getContext('2d')!;

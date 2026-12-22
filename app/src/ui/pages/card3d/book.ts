@@ -65,14 +65,17 @@ function swing(b: Book, pose: Pose): Map3 {
   const d = [sn, cs], n = [-cs, sn];
   const max = Wc * 1.25;
   const count = Math.ceil(max / STEP) + 2;
-  const px = new Float64Array(count), pz = new Float64Array(count), phi = new Float64Array(count);
+  // (tables: a moving card asks for hundreds of thousands of points a picture)
+  const px = new Float64Array(count), pz = new Float64Array(count), pc = new Float64Array(count), ps = new Float64Array(count);
   const angle = (s: number): number => {
     const k = Math.min(1, s / ROUND_MM);
     // (open, the sheet dips into its fold: a scored crease never irons out)
     return Math.PI - (Math.PI - pose.theta) * k + pose.lag * Math.min(1.3, s / Wc) ** 2 - DIP * Math.exp(-s / DIP_MM) * (pose.theta / Math.PI) * k;
   };
   for (let i = 0; i < count; i++) {
-    phi[i] = angle(i * STEP);
+    const at = angle(i * STEP);
+    pc[i] = Math.cos(at);
+    ps[i] = Math.sin(at);
     if (i) {
       const mid = angle((i - 0.5) * STEP);
       px[i] = px[i - 1] + Math.cos(mid) * STEP;
@@ -83,10 +86,11 @@ function swing(b: Book, pose: Pose): Map3 {
     const rx = x - cx, ry = y - cy;
     const along = rx * d[0] + ry * d[1];
     const a = rx * n[0] + ry * n[1];
-    let X: number, Z: number, f: number;
+    let X: number, Z: number, c: number, s: number;
     if (a <= 0) {
       // at or behind the crease: stays with the resting panel
-      f = Math.PI;
+      c = -1;
+      s = 0;
       X = -a;
       Z = 0;
     } else {
@@ -94,9 +98,9 @@ function swing(b: Book, pose: Pose): Map3 {
       const i = Math.floor(u), w = u - i;
       X = px[i] + (px[i + 1] - px[i]) * w;
       Z = pz[i] + (pz[i + 1] - pz[i]) * w;
-      f = phi[i] + (phi[i + 1] - phi[i]) * w;
+      c = pc[i] + (pc[i + 1] - pc[i]) * w;
+      s = ps[i] + (ps[i + 1] - ps[i]) * w;
     }
-    const c = Math.cos(f), s = Math.sin(f);
     const out = -(X + z * s);
     p[0] = cx + d[0] * along + n[0] * out;
     p[1] = cy + d[1] * along + n[1] * out;
@@ -124,11 +128,14 @@ function placer(b: Book, page: PageId, move: Map3, pose: Pose): Map3 {
       // the resting panel's side of the valley
       const fall = Math.exp(-Math.max(0, x - b.crease.off) / DIP_MM) * open;
       p[0] = Wc + x; p[1] = y; p[2] = t + h + DIP * DIP_MM * (1 - fall);
-      const mx = nx - DIP * fall * nz, len = Math.hypot(mx, ny, nz) || 1;
+      const mx = nx - DIP * fall * nz, len = Math.sqrt(mx * mx + ny * ny + nz * nz) || 1;
       n[0] = mx / len; n[1] = ny / len; n[2] = nz / len;
     } else if (page === 'back') {
-      p[0] = Wc + (Wc - x); p[1] = y; p[2] = -h;
-      n[0] = -nx; n[1] = ny; n[2] = -nz;
+      // (the same sheet seen from below: it rises with the valley too)
+      const fall = Math.exp(-Math.max(0, Wc - x - b.crease.off) / DIP_MM) * open;
+      p[0] = Wc + (Wc - x); p[1] = y; p[2] = -h + DIP * DIP_MM * (1 - fall);
+      const mx = -nx + DIP * fall * nz, len = Math.sqrt(mx * mx + ny * ny + nz * nz) || 1;
+      n[0] = mx / len; n[1] = ny / len; n[2] = -nz / len;
     } else {
       // the swinging panel: inside left lies face up on it, the front face down under it
       const front = page === 'front';
@@ -180,16 +187,33 @@ function world(b: Book, p: V3, n: V3): void {
   n[1] = -nx;
 }
 
+/** What of a page's mesh never changes with the pose, worked out once: its height over the page and its flat coordinates. */
+const flatOf = new WeakMap<Float32Array, { h: Float32Array; inkXY: Float32Array }>();
+function flat(src: Float32Array, lift: (x: number, y: number, z: number) => number): { h: Float32Array; inkXY: Float32Array } {
+  let made = flatOf.get(src);
+  if (made) return made;
+  // where each point lay on its own page: what ink is placed by (Mesh3D.inkXY)
+  made = { h: new Float32Array(src.length / 3), inkXY: new Float32Array((src.length / 3) * 2) };
+  for (let i = 0, k = 0; i < src.length; i += 3, k++) {
+    made.h[k] = lift(src[i], src[i + 1], src[i + 2]);
+    made.inkXY[2 * k] = src[i];
+    made.inkXY[2 * k + 1] = src[i + 1];
+  }
+  flatOf.set(src, made);
+  return made;
+}
+
 function mapped<M extends { position: Float32Array; normal: Float32Array }>(mesh: M, lift: (x: number, y: number, z: number) => number, f: Map3): M {
   const position = new Float32Array(mesh.position.length), normal = new Float32Array(mesh.normal.length);
   const p: V3 = [0, 0, 0], n: V3 = [0, 0, 0];
   const src = mesh.position, sn = mesh.normal;
-  for (let i = 0; i < src.length; i += 3) {
-    f(src[i], src[i + 1], lift(src[i], src[i + 1], src[i + 2]), sn[i], sn[i + 1], sn[i + 2], p, n);
-    position.set(p, i);
-    normal.set(n, i);
+  const { h, inkXY } = flat(src, lift);
+  for (let i = 0, k = 0; i < src.length; i += 3, k++) {
+    f(src[i], src[i + 1], h[k], sn[i], sn[i + 1], sn[i + 2], p, n);
+    position[i] = p[0]; position[i + 1] = p[1]; position[i + 2] = p[2];
+    normal[i] = n[0]; normal[i + 1] = n[1]; normal[i + 2] = n[2];
   }
-  return { ...mesh, position, normal };
+  return { inkXY, ...mesh, position, normal };
 }
 
 /**
@@ -199,7 +223,7 @@ function mapped<M extends { position: Float32Array; normal: Float32Array }>(mesh
 function slab(b: Book, h0: number, h1: number, edgeX: (y: number) => number, outerX: number): Mesh3D {
   const { Wc, Hc } = bookSize(b);
   const { W, H, fold } = b;
-  const NX = 72, NY = 90;
+  // (the crease is straight and the panel bends one way only: fine across, near the fold; coarse along it)
   const lo = (y: number) => Math.min(edgeX(y), outerX), hi = (y: number) => Math.max(edgeX(y), outerX);
   const nv = 2 * (NX + 1) * (NY + 1) + 4 * 2 * (NX + NY + 2);
   const position = new Float32Array(3 * nv), normal = new Float32Array(3 * nv), uv = new Float32Array(2 * nv), paperMm = new Float32Array(2 * nv), edgeMm = new Float32Array(nv);
@@ -218,7 +242,9 @@ function slab(b: Book, h0: number, h1: number, edgeX: (y: number) => number, out
   };
   const xy = (i: number, j: number): [number, number] => {
     const y = -Hc + (Hc * j) / NY;
-    return [lo(y) + ((hi(y) - lo(y)) * i) / NX, y];
+    // the columns run from the lower x to the higher (the faces wind that way) and crowd towards the crease
+    const crease = edgeX(y), k = i / NX;
+    return [outerX > crease ? crease + (outerX - crease) * k * k : outerX + (crease - outerX) * (1 - (1 - k) * (1 - k)), y];
   };
   for (const [z, nz, list] of [[h1, 1, front], [h0, -1, back]] as const) {
     const base = at;
@@ -290,6 +316,10 @@ export function restAngle(b: Book, springRad: number): number {
   return Math.min(0.2, lift + springRad);
 }
 
+const LEAF_OF: Record<PageId, string> = { 'inside-right': 'card', back: 'card-back', 'inside-left': 'card-inside-left', front: 'card-front' };
+
+const restOf = new WeakMap<Float32Array, { rest: string; mesh: unknown; version: string }>();
+
 const slabs = new WeakMap<Book, { id: string; page: PageId; mesh: Mesh3D }[]>();
 function panels(b: Book): { id: string; page: PageId; mesh: Mesh3D }[] {
   let made = slabs.get(b);
@@ -299,7 +329,9 @@ function panels(b: Book): { id: string; page: PageId; mesh: Mesh3D }[] {
   // the crease in sheet terms: x from the spine, at height y
   const xc = (y: number) => crease.off + Math.tan(crease.skew) * (y + Hc / 2);
   made = [
-    { id: 'card', page: 'inside-right' as PageId, mesh: slab(b, -t, 0, xc, Wc) },
+    { id: 'card', page: 'inside-right' as PageId, mesh: slab(b, -t / 2, 0, xc, Wc) },
+    // (the back's own page runs the other way across: from the spine out to the side it is read from)
+    { id: 'card-back', page: 'back' as PageId, mesh: slab(b, -t / 2, 0, (y) => Wc - xc(y), 0) },
     { id: 'card-inside-left', page: 'inside-left' as PageId, mesh: slab(b, -t / 2, 0, (y) => Wc + xc(y), 0) },
     // (the front's own height runs outwards: from half the board out to its face)
     { id: 'card-front', page: 'front' as PageId, mesh: slab(b, -t / 2, 0, (y) => -xc(y), Wc) },
@@ -324,6 +356,12 @@ export interface Turn {
 }
 
 const EDGE_POINTS = 9;
+/** A face of the sheet: columns across, rows along the fold. */
+const NX = 44, NY = 16;
+/** The vertex in the middle of a face (its front is made first). */
+export const FACE_MID = (NY / 2) * (NX + 1) + NX / 2;
+/** The first sheets of a posed card: the four faces of the folded sheet. */
+export const LEAVES = 4;
 
 /** The swinging panel's free edge, world, from one end to the other (lying: standing also lifts it, see poseBook). */
 export function freeEdge(b: Book, pose: Pose): V3[] {
@@ -355,22 +393,34 @@ export function poseBook(b: Book, pose: Pose, key: string, turn?: Turn): Posed {
   const sheets: Sheet3D[] = [];
   const solids: Solid3D[] = [];
   const edge = freeEdge(b, pose);
+  // The resting leaves (inside right, the back under it) do not move while the other swings; only their valley deepens. So
+  // they are used again while the angle stays within a step: the same mesh and meshVersion, so nothing is made or sent anew.
+  const rest = `${Math.round((pose.theta / Math.PI) * 24)}|${pose.stand}|${pose.flip}|${pose.stand ? pose.theta : ''}`;
+  const keep = <M extends { position: Float32Array; normal: Float32Array }>(page: PageId, src: M, lift: (x: number, y: number, z: number) => number): { mesh: M; meshVersion: string } => {
+    if (page !== 'inside-right' && page !== 'back') return { mesh: mapped(src, lift, posed(page)), meshVersion: key };
+    let had = restOf.get(src.position);
+    if (!had || had.rest !== rest) restOf.set(src.position, (had = { rest, mesh: mapped(src, lift, posed(page)), version: key }));
+    return { mesh: had.mesh as M, meshVersion: had.version };
+  };
   for (const s of panels(b)) {
     const src = b.pages[s.page].sheets[0];
-    const mesh = mapped(s.mesh, (_x, _y, z) => z, posed(s.page));
-    sheets.push({ ...src, id: s.id, mesh, meshVersion: key, materialVersion: `${src.materialVersion}|${s.id}`, material: { ...src.material, thicknessMm: t } });
+    sheets.push({ ...src, id: s.id, ...keep(s.page, s.mesh, (_x, _y, z) => z), materialVersion: `${src.materialVersion}|${s.id}`, material: { ...src.material, thicknessMm: t } });
   }
   for (const page of ['inside-right', 'inside-left', 'front', 'back'] as PageId[]) {
     const s = b.pages[page];
-    const f = posed(page);
     const lift = (x: number, y: number, z: number) => z - t - b.bow(x, y);
-    for (const sheet of s.sheets.slice(1)) sheets.push({ ...sheet, mesh: mapped(sheet.mesh, lift, f), meshVersion: key });
-    for (const solid of s.solids) solids.push({ ...solid, mesh: mapped(solid.mesh, lift, f), meshVersion: key, above: undefined });
+    for (const sheet of s.sheets.slice(1)) sheets.push({ ...sheet, ...keep(page, sheet.mesh, lift) });
+    for (const solid of s.solids) solids.push({ ...solid, ...keep(page, solid.mesh, lift), above: undefined });
   }
+
+  // drawing and handwriting of every page, each on its own leaf
+  const inks = (['inside-right', 'inside-left', 'front', 'back'] as PageId[]).flatMap((page) =>
+    (b.pages[page].inks ?? []).map((q) => ({ ...q, sheet: q.sheet === 'card' ? LEAF_OF[page] : q.sheet })),
+  );
 
   // standing or turned over, the card rests on the table; then it may be turned to the lamp
   let low = Infinity;
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < LEAVES; i++) {
     const p = sheets[i].mesh.position;
     for (let k = 2; k < p.length; k += 3) low = Math.min(low, p[k]);
   }
@@ -385,14 +435,14 @@ export function poseBook(b: Book, pose: Pose, key: string, turn?: Turn): Posed {
     }
   };
   if (raise || angle) {
-    for (const s of sheets) s.mesh = mapped(s.mesh, (_x, _y, z) => z, shift);
-    for (const s of solids) s.mesh = mapped(s.mesh, (_x, _y, z) => z, shift);
+    for (const s of sheets) { s.mesh = mapped(s.mesh, (_x, _y, z) => z, shift); s.meshVersion = key; }
+    for (const s of solids) { s.mesh = mapped(s.mesh, (_x, _y, z) => z, shift); s.meshVersion = key; }
     const n: V3 = [0, 0, 0];
     for (const p of edge) shift(p[0], p[1], p[2], 0, 0, 1, p, n);
   }
 
   const min: V3 = [Infinity, Infinity, Infinity], max: V3 = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < LEAVES; i++) {
     const p = sheets[i].mesh.position;
     for (let k = 0; k < p.length; k++) {
       const a = k % 3;
@@ -416,6 +466,7 @@ export function poseBook(b: Book, pose: Pose, key: string, turn?: Turn): Posed {
     topMm,
     sheets,
     solids,
+    inks,
     // the lamps stood round one page: now round the open card
     lights: base.lights.map((l) => (l.position ? { ...l, position: [l.position[0] + (widthMm - W) / 2, l.position[1] - (heightMm - H) / 2, l.position[2]] } : l)),
     camera: { position: base.camera.position, target: [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2] },

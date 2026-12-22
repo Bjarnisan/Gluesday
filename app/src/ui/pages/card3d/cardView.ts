@@ -16,7 +16,7 @@ import { cardBow } from '../../../three/scene3d/build';
 import type { OrbitView, ScenePose } from '../../../engine/renderModes';
 import { foldShape } from '../foldLine';
 import { showPage } from '../pageOps';
-import { bookSize, freeEdge, poseBook, restAngle, type Book, type Pose, type Turn, type V3 } from './book';
+import { FACE_MID, freeEdge, poseBook, restAngle, type Book, type Pose, type Turn, type V3 } from './book';
 import { swingStep, trail, type Swing } from './motion';
 
 export type CardPose = 'closed' | 'open' | 'standing';
@@ -53,6 +53,7 @@ interface Live {
   eye: { from: Eye; to: Eye | null; k: number } | null;
   /** A page was asked for: go there once it has arrived. */
   page: PageId | null;
+  /** The pose's number; 0: nothing drawn yet. */
   n: number;
   raf: number;
   last: number;
@@ -63,6 +64,8 @@ interface Live {
 }
 
 let live: Live | null = null;
+/** Numbers every pose ever given to the renderer: a key is never used twice. */
+let stamp = 0;
 let token = 0;
 const listeners = new Set<() => void>();
 let unwatch: (() => void) | null = null;
@@ -108,7 +111,7 @@ function make(v: Live, open: Scene3D, light: LightInfo): NonNullable<Live['made'
   const theta = shut + ((wide - shut) * nominalTarget('standing', fold)) / Math.PI;
   const stood = poseBook(book, { theta, lag: 0, stand: 1, flip: 0 }, 'measure');
   const face = stood.scene.sheets.find((s) => s.id === 'card-front')!.mesh.normal;
-  const mid = 3 * (45 * 73 + 36);
+  const mid = 3 * FACE_MID;
   const faces = Math.atan2(face[mid + 1], face[mid]);
   const pivot: [number, number] = [(stood.min[0] + stood.max[0]) / 2, (stood.min[1] + stood.max[1]) / 2];
   const lamp = stood.scene.lights.find((l) => l.position)?.position;
@@ -133,6 +136,8 @@ const provider = (v: Live): ScenePose => ({
     const up = smooth(v.stand), by = ABOVE_STRIP * v.made.book.H;
     const target: V3 = [x, y - by * (1 - up), z - by * up];
     v.seen = { target, widthMm: posed.scene.widthMm, heightMm: posed.scene.heightMm, edge: posed.edge };
+    // (the first picture can be long in coming: the grip is drawn when it is there, not when it was asked for)
+    queueMicrotask(() => listeners.forEach((f) => f()));
     return { ...posed.scene, camera: { ...posed.scene.camera, target }, flatGlow: false as const };
   },
 });
@@ -173,13 +178,15 @@ function tick(now: number): void {
     v.eye.k = Math.min(1, v.eye.k + dt / MOVE_S);
     const k = smooth(v.eye.k);
     const around = ((to.yaw - v.eye.from.yaw + 540) % 360) - 180;
-    useRenderMode.getState().setOrbit({ yawDeg: v.eye.from.yaw + around * k, tiltDeg: v.eye.from.tilt + (to.tilt - v.eye.from.tilt) * k, zoom: v.eye.from.zoom + (to.zoom - v.eye.from.zoom) * k });
+    // (a card that opens upwards is twice as tall open: a step back)
+    const back = v.project.opening!.fold === 'top' && pose === 'open' ? 0.86 : 1;
+    useRenderMode.getState().setOrbit({ yawDeg: v.eye.from.yaw + around * k, tiltDeg: v.eye.from.tilt + (to.tilt - v.eye.from.tilt) * k, zoom: v.eye.from.zoom + (to.zoom * back - v.eye.from.zoom) * k });
     turning = true;
     if (v.eye.k >= 1) v.eye = null;
   }
   const moving = turning || v.hand !== null || Math.abs(v.swing.speed) > 0.02 || v.swing.theta !== before[0] && Math.abs(v.swing.theta - before[0]) > 2e-4 || v.stand !== before[1] || v.flip !== before[2];
   if (moving || v.n === 0) {
-    v.n++;
+    v.n = ++stamp;
     engine.setInteracting(true);
     engine.requestRender();
     listeners.forEach((f) => f());
@@ -316,7 +323,7 @@ function watch(): void {
       v.project = project;
       v.inputs = inputs;
       v.made = null;
-      v.n++;
+      v.n = ++stamp;
       engine.requestRender();
     });
   });
@@ -325,5 +332,3 @@ function watch(): void {
     offProject();
   };
 }
-
-export const __card = { get live() { return live; }, size: () => (live?.made ? bookSize(live.made.book) : null) };
