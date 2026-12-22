@@ -17,7 +17,7 @@ import type { GluePassApi, LightInfo, PassContext, PieceGpu, RenderInput, Render
 import { GLKit, RenderTarget, mat3Invert, mat3Mul, mat3Scale, mat3Translate, mat3Apply, type Mat3, type Program } from './glkit';
 import type { BuiltPiece } from '../build/types';
 import type { CutToolId, PaperParams, PaperType, PrintModeId, Project, TapeKind } from '../model/types';
-import { getPaperSurface, getPaperType, thinPaperSeeThrough } from '../model/papers';
+import { getPaperSurface, getPaperType, thinPaperSeeThrough, toothOf } from '../model/papers';
 import { framingOf, pictureRect } from '../model/cardFraming';
 import { paperGrainAngle } from './paperGrainAngle';
 import { GLUE_TRANSLUCENCY, PATTERN_ID, PATTERN_SHAPE, PRINT_ID, TOOL_ID, clamp, hash01, hexToRgb, marginFillRgb, matRot, matScale } from './util';
@@ -1609,7 +1609,7 @@ export class Renderer {
       .f('u_surfH', hT, hF, hK, hC)
       .f('u_surfHd', hT * mtf(1.3), hF * mtf(0.15), hK * mtf(0.35), hC * mtf(1.7))
       .f('u_surfA', surf.albedo[0] * ts, surf.albedo[1] * ts, surf.albedo[2] * ts, surf.albedo[3] * ts)
-      .f('u_surfA2', surf.toothAlbedo * ts, surf.whiteFormation * ts, surf.glossMottle, surf.peel)
+      .f('u_surfA2', toothOf(surf, baseLum) * ts, surf.whiteFormation * ts, surf.glossMottle, surf.peel)
       .f('u_formMm', surf.formMm)
       .f('u_grainV', tex.grain[0], tex.grain[1])
       .f('u_pattern', pat ? PATTERN_ID[pat.kind] : 0, pat?.pitchMm ?? 1, (pat?.slope ?? 0) * rs)

@@ -156,6 +156,12 @@ export interface PaperSurface {
   formMm: number;
   /** Kubelka-Munk density modulation by the felted tooth: the fine 0.2-1 mm salt-and-pepper. */
   toothAlbedo: number;
+  /**
+   * The same for a DYED sheet of this paper (default toothAlbedo). Coloured craft card shows its fibre bundles far more than white
+   * card does: the dye takes unevenly and there is no white to hide it (REAL: pink, blue and yellow card on a white sheet in
+   * references/11 hand-cut__letter-o-from-scissor-cut-teardrops). Dyed office paper stays smooth (same folder, orange letters).
+   */
+  toothDyed?: number;
   /** Achromatic formation for white / undyed sheets (relative, x (F-0.5)*2). */
   whiteFormation: number;
   /** Relative gloss variation with formation (coated stock). */
@@ -200,7 +206,7 @@ const SURF = (s: Partial<PaperSurface>): PaperSurface => ({
 const SSS = (T: number, ellMm: number, wrap: number, edgeGlow: number): PaperSss => ({ T, ellMm, wrap, edgeGlow });
 
 export const PAPER_SURFACES: Record<PaperTypeId, PaperSurface> = {
-  cardstock:      SURF({ formMm: 4, albedo: [0.05, 0.05, 0.15, 0], toothAlbedo: 0.08, whiteFormation: 0.02, glossMottle: 0.05, bump: [0.08, 0.012, 0.004, 0], fibreTint: [1, 1, 0.98], fleckTint: [0.55, 0.53, 0.5], sss: SSS(0.04, 0.1, 0.1, 0.12) }),
+  cardstock:      SURF({ formMm: 4, albedo: [0.05, 0.05, 0.15, 0], toothAlbedo: 0.16, toothDyed: 0.36, whiteFormation: 0.02, glossMottle: 0.05, bump: [0.08, 0.012, 0.004, 0.25], fibreTint: [1, 1, 0.98], fleckTint: [0.55, 0.53, 0.5], sss: SSS(0.04, 0.1, 0.1, 0.12) }),
   construction:   SURF({ formMm: 4, tone: 1.006, albedo: [0.036, 0.03, 0.35, 0], toothAlbedo: 0.12, whiteFormation: 0, bump: [0.12, 0.025, 0.01, 0], fleckTint: [0.45, 0.42, 0.4], sss: SSS(0.08, 0.1, 0.15, 0.12) }),
   printer:        SURF({ formMm: 3, albedo: [0.07, 0.012, 0.08, 0], toothAlbedo: 0.08, whiteFormation: 0.09, bump: [0.055, 0.01, 0, 0], sss: SSS(0.14, 0.07, 0.12, 0.06) }),
   // (formMm 2: the coating's orange peel is a 0.5-2 mm ripple in the reflection, critic paper-K. At formMm 3
@@ -224,6 +230,13 @@ export const PAPER_SURFACES: Record<PaperTypeId, PaperSurface> = {
 
 export function getPaperSurface(id: PaperTypeId): PaperSurface {
   return PAPER_SURFACES[id] ?? PAPER_SURFACES.cardstock;
+}
+
+/** The tooth contrast of a sheet of this colour (linear luminance): PaperSurface.toothDyed on a deep colour, toothAlbedo on white. */
+export function toothOf(s: PaperSurface, baseLum: number): number {
+  if (s.toothDyed === undefined) return s.toothAlbedo;
+  const t = Math.min(1, Math.max(0, (baseLum - 0.35) / 0.4));
+  return s.toothDyed + (s.toothAlbedo - s.toothDyed) * t * t * (3 - 2 * t);
 }
 
 /** Thickest sheet (mm) that lets the card below show faintly through (office 0.1, magazine 0.07, wrapping 0.06). */
@@ -260,7 +273,7 @@ const IMP = (bow: number, scratch: number, finger: number, dent: number, dust: n
   ({ bow, scratch, finger, dent, dust, scuff, edge });
 export const PAPER_IMPERFECTIONS: Record<PaperTypeId, PaperImperf> = {
   cardstock:      IMP(0.25, 0.1, 0.3, 0.4, 1.0, 0.5, 0.5),
-  construction:   IMP(0.5,  0,   0.4, 0.5, 1.0, 0.4, 0.3),
+  construction:   IMP(0.5,  0,   0.4, 0.5, 1.0, 1.0, 0.3),
   printer:        IMP(0.4,  0,   0.3, 0.6, 1.0, 0.3, 0.7),
   'glossy-photo': IMP(0.8,  1.0, 1.0, 0.7, 1.2, 0.2, 0.6),
   'matte-photo':  IMP(0.6,  0.3, 0.5, 0.6, 1.0, 0.4, 0.6),

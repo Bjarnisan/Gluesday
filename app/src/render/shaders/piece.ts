@@ -231,7 +231,7 @@ void main() {
   }
   // formation / mottle / coating peel (2 taps of u_paperTex2); pf.f is also the thickness
   // modulation for the translucency / SSS work (flocs = thicker, transmit less)
-  PForm pf = paperForm(ps.q, pixMm);
+  PForm pf = paperForm(ps.q, ps.wq, pixMm);
   // ---------------- handling & wear: shared noise, wear texture, bow / bend / dents ----------------
   // (everything that needs the wear texture is derived here, so only a few scalars stay live
   // through the long middle of main(): compile cost)
@@ -355,7 +355,7 @@ void main() {
   // achromatic part for white / undyed sheets (flocs: a little more opaque, lighter), and the felted
   // tooth on light sheets, where KM barely moves a near-white: albedo, so a soft, high key cannot
   // flatten it (critic paper-A/B; mean-preserving)
-  col *= 1.0 + (pf.f - 0.5) * 2.0 * u_surfA2.y + (ps.tooth - 0.5) * 0.6 * u_surfA2.x * smoothstep(0.3, 0.8, luma(paperLin));
+  col *= 1.0 + ((pf.f - 0.5) * 2.0 * u_surfA2.y + (ps.tooth - 0.5) * 0.6 * u_surfA2.x) * smoothstep(0.3, 0.8, luma(paperLin));
   // (b) inclusions, normalised so the sheet's average colour stays its base colour.
   //     Light: pale fibre hairs and undyed specks on top (they show the paper even over ink).
   //     Dark: dye-dense fibres, shives.
