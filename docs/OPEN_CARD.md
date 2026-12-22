@@ -46,6 +46,11 @@ The style is the card's: changing it recolours every page and restyles their pie
 - Pieces do not cross the fold in this version. Each belongs to one page.
 - Where the pages sit on the sheet: outside = back beside front, inside = left beside right (`SHEET` in
   `model/pages.ts`). The print work and the 3D view read this.
+- **Every page reads upright on the finished card**, lying, standing or turned over like a page (sideways). So in a top
+  fold the back is turned half round on the unfolded sheet, its top at the fold. The back is still edited, shown in the
+  strip and saved on its own the right way up.
+- Printed on both sides, the sheet must be turned on the edge the app names; on the other edge the inside comes out upside
+  down (`export/__tests__/readsUpright.test.ts`).
 
 ## In the interface
 
@@ -81,9 +86,6 @@ edges); it softens when it stops.
 
 Not yet: light through paper on the folded sheet (off), relief of crayon and paint lit for the turned page (it is lit as
 if the page lay flat), dragging the edge of a standing card.
-
-Open question: in a top fold each page reads upright on the unfolded sheet, so the back reads upside down on the card
-standing as a tent, seen from behind.
 
 ## Known limits of this version
 

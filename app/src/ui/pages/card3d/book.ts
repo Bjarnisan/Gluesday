@@ -7,7 +7,7 @@
  * x 0..Wc, y from -Hc to 0, z up. A card that opens upwards is the same book turned a quarter turn: Wc is its page
  * height, Hc its page width, and the pages keep their own upright.
  */
-import type { PageId, FoldKind } from '../../../model/pages';
+import { SHEET, type FoldKind, type PageId } from '../../../model/pages';
 import type { Mesh3D, Scene3D, Sheet3D, Solid3D } from '../../../three/scene3d';
 
 export interface Pose {
@@ -116,11 +116,14 @@ function swing(b: Book, pose: Pose): Map3 {
 /** Page coordinates (x, y, height above that page's face) -> the posed book frame. */
 function placer(b: Book, page: PageId, move: Map3, pose: Pose): Map3 {
   const open = pose.theta / Math.PI;
-  const { t, fold, W } = b;
+  const { t, fold, W, H } = b;
   const { Wc } = bookSize(b);
   const tn: V3 = [0, 0, 0];
-  return (px, py, h, pnx, pny, nz, p, n) => {
-    // the page turned into the book frame's way up
+  const turned = SHEET[fold].turned.includes(page);
+  return (ox, oy, h, onx, ony, nz, p, n) => {
+    // as the page lies on the sheet, then the book frame's way up
+    const px = turned ? W - ox : ox, py = turned ? -H - oy : oy;
+    const pnx = turned ? -onx : onx, pny = turned ? -ony : ony;
     const top = fold === 'top';
     const x = top ? -py : px, y = top ? px - W : py;
     const nx = top ? -pny : pnx, ny = top ? pnx : pny;
@@ -158,9 +161,10 @@ function carry(b: Book, pose: Pose): (p: V3, n: V3) => void {
   const { stand, flip } = pose;
   return (p, n) => {
     if (flip > 0) {
-      // about the middle of the closed card, along the fold
-      spin(p, 0, 2, 1.5 * Wc, b.t, Math.PI * flip);
-      spin(n, 0, 2, 0, 0, Math.PI * flip);
+      // turned over sideways, about the upright middle line of the closed card: a top fold stays at the top
+      const [i, at] = b.fold === 'side' ? ([0, 1.5 * Wc] as const) : ([1, -Hc / 2] as const);
+      spin(p, i, 2, at, b.t, Math.PI * flip);
+      spin(n, i, 2, 0, 0, Math.PI * flip);
     }
     if (stand <= 0) return;
     if (b.fold === 'side') {
@@ -220,7 +224,7 @@ function mapped<M extends { position: Float32Array; normal: Float32Array }>(mesh
  * One slab of a panel, in page coordinates turned the book's way: heights h0..h1 (0 = the page's face), from the crease
  * (`edgeX(y)`) to the card's own side (`outerX`). `local`: back to the page's coordinates, for its picture.
  */
-function slab(b: Book, h0: number, h1: number, edgeX: (y: number) => number, outerX: number): Mesh3D {
+function slab(b: Book, page: PageId, h0: number, h1: number, edgeX: (y: number) => number, outerX: number): Mesh3D {
   const { Wc, Hc } = bookSize(b);
   const { W, H, fold } = b;
   // (the crease is straight and the panel bends one way only: fine across, near the fold; coarse along it)
@@ -230,11 +234,16 @@ function slab(b: Book, h0: number, h1: number, edgeX: (y: number) => number, out
   const front: number[] = [], back: number[] = [], wall: number[] = [];
   let at = 0;
   // (positions are kept in the page's own coordinates: the placer turns them)
-  const local = (x: number, y: number): [number, number] => (fold === 'side' ? [x, y] : [y + W, -x]);
+  const turned = SHEET[fold].turned.includes(page);
+  const local = (x: number, y: number): [number, number] => {
+    const [px, py] = fold === 'side' ? [x, y] : [y + W, -x];
+    return turned ? [W - px, -H - py] : [px, py];
+  };
   const put = (x: number, y: number, z: number, nx: number, ny: number, nz: number, pu: number, pv: number) => {
     const [lx, ly] = local(x, y);
     position.set([lx, ly, z], 3 * at);
-    normal.set(fold === 'side' ? [nx, ny, nz] : [ny, -nx, nz], 3 * at);
+    const [mx, my] = fold === 'side' ? [nx, ny] : [ny, -nx];
+    normal.set(turned ? [-mx, -my, nz] : [mx, my, nz], 3 * at);
     uv.set([Math.min(1, Math.max(0, lx / W)), Math.min(1, Math.max(0, -ly / H))], 2 * at);
     paperMm.set([pu, pv], 2 * at);
     edgeMm[at] = Math.max(0, Math.min(x, Wc - x, -y, Hc + y));
@@ -329,12 +338,12 @@ function panels(b: Book): { id: string; page: PageId; mesh: Mesh3D }[] {
   // the crease in sheet terms: x from the spine, at height y
   const xc = (y: number) => crease.off + Math.tan(crease.skew) * (y + Hc / 2);
   made = [
-    { id: 'card', page: 'inside-right' as PageId, mesh: slab(b, -t / 2, 0, xc, Wc) },
+    { id: 'card', page: 'inside-right' as PageId, mesh: slab(b, 'inside-right', -t / 2, 0, xc, Wc) },
     // (the back's own page runs the other way across: from the spine out to the side it is read from)
-    { id: 'card-back', page: 'back' as PageId, mesh: slab(b, -t / 2, 0, (y) => Wc - xc(y), 0) },
-    { id: 'card-inside-left', page: 'inside-left' as PageId, mesh: slab(b, -t / 2, 0, (y) => Wc + xc(y), 0) },
+    { id: 'card-back', page: 'back' as PageId, mesh: slab(b, 'back', -t / 2, 0, (y) => Wc - xc(y), 0) },
+    { id: 'card-inside-left', page: 'inside-left' as PageId, mesh: slab(b, 'inside-left', -t / 2, 0, (y) => Wc + xc(y), 0) },
     // (the front's own height runs outwards: from half the board out to its face)
-    { id: 'card-front', page: 'front' as PageId, mesh: slab(b, -t / 2, 0, (y) => -xc(y), Wc) },
+    { id: 'card-front', page: 'front' as PageId, mesh: slab(b, 'front', -t / 2, 0, (y) => -xc(y), Wc) },
   ];
   slabs.set(b, made);
   return made;

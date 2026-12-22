@@ -31,7 +31,8 @@ beforeAll(async () => {
 /** Where a point of a page lies on the card opened flat. */
 const opened = (fold: FoldKind, page: PageId, x: number, y: number): [number, number] => {
   if (fold === 'side') return [page === 'inside-left' ? x : page === 'inside-right' ? W + x : page === 'front' ? W - x : 2 * W - x, y];
-  return [x, page === 'inside-left' ? y : page === 'inside-right' ? y - H : page === 'front' ? -H - y : -2 * H - y];
+  // (the back lies turned half round above the front: across and along the other way)
+  return [page === 'back' ? W - x : x, page === 'inside-left' ? y : page === 'inside-right' ? y - H : page === 'front' ? -H - y : y - H];
 };
 
 const posed = (fold: FoldKind, page: PageId, theta: number, stand = 0): Posed => {
