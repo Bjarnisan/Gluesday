@@ -8,7 +8,7 @@
  */
 import { styleDefaultOf } from '../../model/pieceDefaults';
 import type { FoldKind } from '../../model/pages';
-import { kitFor } from '../../model/skillTasks';
+import { kitUse } from '../../model/skillTasks';
 import type { Project } from '../../model/types';
 
 const LADDER = [0, 0.25, 0.5, 0.75, 1];
@@ -18,7 +18,7 @@ const SKEW_DEG = [5, 2.5, 1, 0.2, 0];
 const WANDER_MM = [0.2, 0.15, 0.1, 0.05, 0];
 /** How much rounder the badly pressed stretch is than the rest. */
 const SOFT = [2.2, 1.3, 0.4, 0, 0];
-/** The valley of a fold burnished with a bone folder (model/skillTasks.ts kitFor), against one pressed with a thumb nail. */
+/** The valley of a fold burnished with a bone folder (model/skillTasks.ts kitUse), against one pressed with a thumb nail. */
 const BURNISHED = 0.75;
 /** How much of the fibre line shows: a fold nobody scored breaks more fibres. */
 const WEAR = [1, 0.9, 0.7, 0.45, 0.4];
@@ -65,8 +65,8 @@ export function foldShape(p: Project): FoldShape {
   const off = lerpAt(OFF_MM, skill) * (hash(1, 1, seed) < 0.5 ? -1 : 1);
   const skew = Math.tan((lerpAt(SKEW_DEG, skill) * Math.PI) / 180) * (hash(2, 1, seed) < 0.5 ? -1 : 1);
   const wander = lerpAt(WANDER_MM, skill);
-  const { boneFolder } = kitFor(skill);
-  const soft = boneFolder ? 0 : lerpAt(SOFT, skill);
+  const burnished = kitUse(skill, 'boneFolder', seed);
+  const soft = lerpAt(SOFT, skill) * (1 - burnished);
   const softAt = (hash(3, 1, seed) - 0.5) * 100;
   let second: FoldShape['second'] = null;
   if (skill < 0.15 && hash(4, 1, seed) < 0.75) {
@@ -77,7 +77,7 @@ export function foldShape(p: Project): FoldShape {
   return {
     at: (t) => off + skew * t + wander * (noise(t / 38, seed) - 0.5) * 2,
     soft: (t) => 1 + soft * Math.exp(-(((t - softAt) / 32) ** 2)),
-    width: boneFolder ? BURNISHED : 1,
+    width: 1 + (BURNISHED - 1) * burnished,
     second,
     wear: lerpAt(WEAR, skill),
     seed,
