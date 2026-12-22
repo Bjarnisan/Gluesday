@@ -2,6 +2,7 @@
  * "Cut it out & place on card": turns the cutting-mat selection into a mask asset and an image
  * layer (new), or updates an existing layer's mask/crop (re-cut). OWNER: AI frontend agent.
  */
+import { placeByHand } from '../../../state/placeByHand';
 import { getAssetMeta, maskToPngBlob, putAsset } from '../../../assets/assetStore';
 import type { AssetMeta, ImageLayer, LookOverrides, PieceLook } from '../../../model/types';
 import { createImageLayer } from '../../../model/factory';
@@ -131,6 +132,7 @@ export async function commitCutout({ doc, layerId, mat, seed }: CommitArgs): Pro
   layer.sourceScale = placement.sourceScale;
   layer.seed = seed;
   layer.look = mergeOverrides({}, mat, styleLook);
+  placeByHand(layer, project);
   st.updateProject(
     (d) => {
       if (maskMeta) d.assets[maskMeta.id] = maskMeta;

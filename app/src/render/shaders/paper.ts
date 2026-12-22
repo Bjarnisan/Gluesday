@@ -15,7 +15,7 @@ uniform sampler2D u_crumple;    // 1024^2 tileable crumple network (slope.xy, cr
 const float CRUMPLE_CELLS = ${CRUMPLE_CELLS.toFixed(1)};
 uniform vec3 u_base;            // paper surface colour (sRGB)
 uniform vec3 u_coreC;           // core colour revealed at cuts (sRGB)
-uniform vec3 u_backC;           // back side colour (sRGB)
+uniform vec3 u_backC;           // back side colour (sRGB); x < 0 = dyed through: the back is the sheet's own colour
 uniform float u_thick, u_gloss, u_rough, u_fibScale, u_showThr, u_inkAbs;
 uniform float u_Tw, u_dyeP, u_sssMm, u_sssWrap, u_edgeGlow, u_glueT;   // sheet optics (Renderer sheetOptics, LIGHTS)
 uniform float u_tearFiber, u_tearCore, u_cockle, u_stiff, u_metal, u_sparkle;

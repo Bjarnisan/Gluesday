@@ -583,7 +583,8 @@ void main() {
 #endif
   if (flap > 0.001) {
     // a folded-back flap: the back layer on top of the front one (KM two-layer composite)
-    vec3 backLin = kmScale(toLin(u_backC), exp((pf.f - 0.5) * 2.0 * u_surfA.x)) * backT;
+    // (a dyed-through sheet, u_backC.x < 0, has the same colour on its back: the piece's own, or the bare sheet under a print)
+    vec3 backLin = (u_backC.x < 0.0 ? (dyedLook ? col : paperLin) : kmScale(toLin(u_backC), exp((pf.f - 0.5) * 2.0 * u_surfA.x))) * backT;
     vec3 Tb = kmT(backLin, paperLin, vec3(1.0), true);
     vec3 Rb = kmR0(backLin, Tb);
     vec3 den = max(vec3(1.0) - Rb * col, vec3(0.05));
