@@ -42,6 +42,7 @@ import {
   efCapsule,
   efBand,
   efGrain,
+  efGrainK,
   efKeyX,
   efKeyY,
   efLean,
@@ -896,11 +897,14 @@ describe('properties of the hair field (seeded random)', () => {
     expect(src).not.toMatch(/canvas|origin|tile|frame/i);
   });
 
-  it('across the grain the fringe of a grained paper is longer (newsprint x1.5 at 90 degrees), none on a flat paper', () => {
+  it('across the grain the fringe is longer: a tear by the fringe factor of the paper, a blade x1.5 on a grained paper only', () => {
     expect(efGrain(1, 0, 1, 0, 1)).toBe(1); // edge along the grain
-    expect(efGrain(0, 1, 1, 0, 1)).toBe(1.5); // edge across the grain
-    expect(efGrain(0, 1, 1, 0, 0.5)).toBe(1); // printer (anisotropy 0.5): no rule
-    expect(efGrain(0, 1, 1, 0, 0.8)).toBe(1.5); // kraft is at the threshold
+    expect(efGrain(0, 1, 1, 0, efGrainK('torn', 'newspaper'))).toBe(2); // edge across the grain
+    expect(efGrain(0, 1, 1, 0, efGrainK('torn', 'printer'))).toBeCloseTo(1.2, 12);
+    expect(efGrainK('torn', 'foil')).toBe(0);
+    expect(efGrainK('scissors', 'printer')).toBe(0); // anisotropy 0.5: no rule
+    expect(efGrainK('scissors', 'kraft')).toBe(0.5); // at the threshold
+    expect(q('torn', 'newspaper').grainK).toBe(1);
     const a = edgeHairsAt([20, 20], [1, 0], q('torn', 'newspaper'), 2, 1.5);
     const b = edgeHairsAt([20, 20], [1, 0], q('torn', 'newspaper'), 2, 1);
     expect(a.map((h) => h.id)).toEqual(b.map((h) => h.id));

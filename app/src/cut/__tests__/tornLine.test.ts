@@ -6,7 +6,7 @@ import { getPaperType } from '../../model/papers';
 import type { PaperTypeId } from '../../model/types';
 import { rasterizePiece, TORN_LINE_BIAS } from '../../build/rasterize';
 import { cutPiece } from '..';
-import { tornCut } from '../torn';
+import { TORN, tornCut } from '../torn';
 import { BAND_WIDTH_SHARE, coreGap, fibreSkips, grainTurn, raggedness, TEAR_LEAVES_LINE } from '../tornLine';
 import type { ToolContext } from '../context';
 import { skillScales } from '../scale';
@@ -67,6 +67,44 @@ function fineSd(r: Ring, win = 3): number {
 const mean = (v: readonly number[]) => v.reduce((a, b) => a + b, 0) / v.length;
 const sd = (v: readonly number[]) => Math.sqrt(mean(v.map((x) => (x - mean(v)) ** 2)));
 const quant = (v: readonly number[], q: number) => [...v].sort((a, b) => a - b)[Math.floor(q * (v.length - 1))];
+
+/** A circle of `rMm` (a curve that nobody can crease). */
+const disc = (rMm: number): Ring =>
+  Array.from({ length: 720 }, (_v, i) => [900 + rMm * MM * Math.cos((i * Math.PI) / 360), 900 + rMm * MM * Math.sin((i * Math.PI) / 360)] as [number, number]);
+
+describe('how far a tear wanders', () => {
+  /** RMS distance (mm) of the outline from the drawn line, over some seeds. */
+  const rms = (ring: Ring, ladder: number): number => {
+    const v: number[] = [];
+    for (let seed = 1; seed <= 5; seed++) {
+      const cut = tornCut([ring], ctxOf('cardstock', { seed, sizeMm: 100, featureMm: 50 }, ladder));
+      v.push(...dists(cut.rings[0], ring, 12));
+    }
+    return Math.sqrt(mean(v.map((d) => d * d)));
+  };
+  it('is twice the old amount at Weekend crafter and Master, and falls with every level', () => {
+    expect([TORN.wanderMm[4], TORN.wanderMm[6]]).toEqual([3.2, 1.05]);
+    for (const t of [TORN.wanderMm, TORN.driftMm, TORN.errMm, TORN.bowMm]) for (let i = 1; i < t.length; i++) expect(t[i]).toBeLessThan(t[i - 1]);
+    const c = disc(35);
+    const [day, kid, week, master, god] = [0, 0.25, 0.5, 0.75, 1].map((s) => rms(c, s));
+    if (env.TORN_STATS) console.log('wander RMS mm on a curve', [day, kid, week, master, god].map((v) => v.toFixed(2)).join(' '));
+    expect(day).toBeGreaterThan(kid);
+    expect(kid).toBeGreaterThan(1.25 * week);
+    expect(week).toBeGreaterThan(1.25 * master);
+    expect(master).toBeGreaterThan(god);
+    // before (radial RMS on this circle, 12 seeds): .36 at Weekend crafter, .20 at Master, .03 at God-like
+    expect(week).toBeGreaterThan(0.6);
+    expect(week).toBeLessThan(0.9);
+    expect(master).toBeGreaterThan(0.33);
+    expect(master).toBeLessThan(0.52);
+    expect(god).toBeLessThan(0.08);
+  });
+  it('a Master folds a straight run first: neater there than on a curve', () => {
+    const straight = rms(rect(90, 70), 0.75), curve = rms(disc(35), 0.75);
+    if (env.TORN_STATS) console.log('Master straight', straight.toFixed(2), 'curve', curve.toFixed(2));
+    expect(straight).toBeLessThan(0.85 * curve);
+  });
+});
 
 describe('the second line of a tear', () => {
   it('runs inside the outline, one ring per ring, with the same winding, and is deterministic', () => {

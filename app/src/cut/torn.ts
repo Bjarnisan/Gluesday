@@ -45,17 +45,21 @@ const W_TEETH = 0.05;
 const W_BITE = 0.18;
 const W_OVER = 0.35;
 
-/** Torn tables by level (LEVELS 0 .. .75). Hand rows J / M (x human), physical rows P (x physics). */
+/**
+ * Torn tables by level (LEVELS 0 .. .75). Hand rows J / M (x human), physical rows P (x physics).
+ * 23 Dec, owner ("yes, about twice as much"): the hand rows err, bow, drift and wander make the line stray 2 x as far (measured, after the width limits) at Weekend crafter
+ * and Master (old: err .45 / .16, bow .3 / .1, drift .5 / .16, wander 1 / .32); the levels below keep theirs (.375 lies between).
+ */
 export const TORN = {
   pullMinMm: [7, 8.5, 10, 12, 13, 14, 15] as Level7, // F
   pullMaxMm: [15, 17, 19, 22, 25, 27, 28] as Level7, // F
   pullTurn: [0.95, 0.85, 0.75, 0.65, 0.57, 0.52, 0.5] as Level7, // F
   follow: [0.15, 0.3, 0.45, 0.6, 0.7, 0.76, 0.8] as Level7, // Q
-  errMm: [3, 2.6, 2.3, 1.1, 0.45, 0.26, 0.16] as Level7, // J
-  bowMm: [1.8, 1.3, 0.9, 0.5, 0.3, 0.16, 0.1] as Level7, // J
-  driftMm: [5, 4.2, 3.7, 1.7, 0.5, 0.28, 0.16] as Level7, // J (x size scale)
+  errMm: [3, 2.6, 2.3, 1.9, 1.5, 0.92, 0.53] as Level7, // J
+  bowMm: [1.8, 1.3, 0.9, 0.85, 0.8, 0.5, 0.3] as Level7, // J
+  driftMm: [5, 4.2, 3.7, 2.7, 1.7, 0.95, 0.54] as Level7, // J (x size scale)
   driftEllMm: [20, 22, 25, 28, 30, 30, 30] as Level7, // F
-  wanderMm: [6, 5.2, 4.7, 2.6, 1, 0.55, 0.32] as Level7, // J (fbm amplitude, RMS ~ half)
+  wanderMm: [6, 5.2, 4.7, 4, 3.2, 1.85, 1.05] as Level7, // J (fbm amplitude, RMS ~ half)
   kinkSoftMm: [0.35, 0.6, 0.9, 1.2, 1.4, 1.5, 1.6] as Level7, // Q-like (x 1.6 at God-like)
   smoothMm: [3.2, 2.9, 2.6, 2.1, 1.6, 1.4, 1.3] as Level7, // P (a tear can't make a sharp corner)
   roughMm: [1, 0.85, 0.7, 0.5, 0.4, 0.33, 0.28] as Level7, // P (fibrous roughness)
@@ -68,6 +72,48 @@ export const TORN = {
   core: [1.35, 1.25, 1.15, 1.0, 0.9, 0.85, 0.8] as Level7, // F (white core width factor)
   skipMm: 0.11, // x physics (mean sideways skip of the fine edge when a clump of fibres comes out; the same for every hand)
 };
+
+/**
+ * A skilled tearer does not pull straighter, they change the method: a straight run is folded first and torn along the crease.
+ * From CREASE_FROM to CREASE_FULL on the ladder the hand rows on straight runs of at least CREASE_RUN_MM go down to CREASE_KEEP.
+ */
+const CREASE_FROM = 0.55, CREASE_FULL = 0.7, CREASE_KEEP = 0.25;
+const CREASE_RUN_MM = 25;
+
+/** 0..1 per sample of a closed ring (samples `ds` mm apart): 1 inside a straight run long enough to fold along. */
+export function straightRuns(info: { tan: readonly Vec2[]; pts: readonly Vec2[] }, ds: number, pxPerMm: number): Float64Array {
+  const n = info.pts.length;
+  const out = new Float64Array(n);
+  const h = Math.max(1, Math.round(4 / ds));
+  const min = Math.round(CREASE_RUN_MM / ds);
+  if (n < 2 * h + 2) return out;
+  const ok = new Uint8Array(n);
+  let start = -1;
+  for (let i = 0; i < n; i++) {
+    const p = info.tan[(i - h + n) % n], q = info.tan[(i + h) % n];
+    ok[i] = p[0] * q[0] + p[1] * q[1] > 0.9945 ? 1 : 0; // under 6 degrees over 8 mm
+    if (!ok[i]) start = i;
+  }
+  if (start < 0) return out; // (no corner anywhere: a big circle is not straight)
+  for (let k = 1; k <= n; ) {
+    let e = k;
+    while (e <= n && ok[(start + e) % n]) e++;
+    if (e - k >= min) {
+      // the whole run must lie on one line, within 1.2 mm
+      const A = info.pts[(start + k) % n], B = info.pts[(start + e - 1) % n];
+      const L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1;
+      let dev = 0;
+      for (let j = k; j < e; j++) {
+        const p = info.pts[(start + j) % n];
+        dev = Math.max(dev, Math.abs((p[0] - A[0]) * (B[1] - A[1]) - (p[1] - A[1]) * (B[0] - A[0])) / L);
+      }
+      // (fades in over 4 mm from its ends)
+      if (dev < 1.2 * pxPerMm) for (let j = k; j < e; j++) out[(start + j) % n] = smooth01((Math.min(j - k, e - 1 - j) * ds) / 4);
+    }
+    k = e + 1;
+  }
+  return out;
+}
 
 const smooth01 = (x: number): number => {
   const t = x < 0 ? 0 : x > 1 ? 1 : x;
@@ -147,6 +193,11 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
 
     // 2. pulls: chords bent towards the line, with endpoint errors -> soft polygon
     const pi = analyzeRaw(r, coarse);
+    // (skilled hands crease a straight run first: what is left of the hand's error there, per sample)
+    const crease = (1 - CREASE_KEEP) * smooth01((k.s - CREASE_FROM) / (CREASE_FULL - CREASE_FROM));
+    const straight = crease > 0 ? straightRuns(pi, coarse / mm, mm) : null;
+    const handAt = (kk: number) => (straight ? 1 - crease * straight[kk] : 1);
+    const baseS: number[] = [], baseHand: number[] = [];
     const bounds = planStrokes(pi, [], rng, F(TORN.pullMinMm) * onLine * mm, F(TORN.pullMaxMm) * onLine * mm, F(TORN.pullTurn));
     const m = bounds.length - 1;
     const follow = 1 - (1 - row(k, 'Q', TORN.follow, 1)) * onLine;
@@ -181,7 +232,8 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
         const kk = i % n0;
         const Q = pi.pts[kk], Nq = pi.nrm[kk];
         const w = W0[kk];
-        const ee = clampAbs(E[j] + (E[j + 1] - E[j]) * u, W_ERR * w);
+        const hd = handAt(kk);
+        const ee = clampAbs((E[j] + (E[j + 1] - E[j]) * u) * hd, W_ERR * w);
         const qx = Q[0] + Nq[0] * ee, qy = Q[1] + Nq[1] * ee;
         const cx = A[0] + (B[0] - A[0]) * u, cy = A[1] + (B[1] - A[1]) * u;
         // the pull's chord may not cut across a narrow part (a strip end, a thin arm)
@@ -191,10 +243,12 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
           dx *= lim / dl;
           dy *= lim / dl;
         }
-        const bw = clampAbs(bow * 4 * u * (1 - u), W_BOW * w);
+        const bw = clampAbs(bow * hd * 4 * u * (1 - u), W_BOW * w);
         const p: Vec2 = [qx + dx + Nq[0] * bw, qy + dy + Nq[1] * bw];
         if (prev) acc += Math.hypot(p[0] - prev[0], p[1] - prev[1]);
         base.push(p);
+        baseS.push(acc);
+        baseHand.push(hd);
         prev = p;
       }
     }
@@ -222,10 +276,12 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
     const wander = new LoopFbm(seed, L, { wavelength: 52 * mm, minWavelength: 8 * mm, hurst: 0.85 });
     const drift = driftAmp > 0 ? new ArcDrift(hashSeed(seed, 'drift'), L, driftAmp, F(TORN.driftEllMm) * mm, Math.max(fine, (F(TORN.driftEllMm) * mm) / 4)) : null;
     const rough = new LoopFbm(seed ^ 0x2545f491, L, { wavelength: roughWl, minWavelength: 0.09 * mm, hurst: 0.68 });
-    const skips = fibreSkips(hashSeed(seed, 'skips'), info.n, fine / mm, skipMm);
+    const skips = fibreSkips(hashSeed(seed, 'skips'), info.n, fine / mm, skipMm * (0.25 + 0.75 * h)); // (God-like: hardly any)
     // occasional bigger "rips" where the tear jumped (steps of 0.5-2 mm over a short distance)
     const rip = new LoopNoise(seed ^ 0x1b873593, L, (9 + 9 * Math.min(1, k.s / 0.75)) * mm);
     const disp = new Float64Array(info.n);
+    const toBase = acc / info.L;
+    let bk = 0;
     // Grain (PAP-38): how strongly this hand and paper feel it, 0..1 (0 = off, grainless paper or God-like)
     // (a careful tearer pulls slowly and short, so the fibres take less of the line)
     const grain = ctx.grainPullMm && ctx.grainAngle !== undefined ? Math.min(1, ctx.grainPullMm / GRAIN_PULL_MAX_MM) * (1 - 0.45 * Math.min(1, k.s / 0.75)) : 0;
@@ -245,9 +301,11 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
       // tears along the grain are straighter
       const t = info.tan[i];
       const gf = grainFactor(Math.atan2(t[1], t[0]), ctx.grainAngle, along);
-      const ripv = Math.tanh(rip.at(s) * 4) * Math.min(ripAmp, W_RIP * w); // smooth-ish steps
+      while (bk + 1 < baseS.length && baseS[bk + 1] <= s * toBase) bk++;
+      const hd = straight ? baseHand[bk] : 1;
+      const ripv = Math.tanh(rip.at(s) * 4) * Math.min(ripAmp * hd, W_RIP * w); // smooth-ish steps
       // hand: drift + wander + gross + bias, softly capped by the local width (small work)
-      let handv = biasMm * mm + wander.at(s) * wanderAmp * gf + (drift ? drift.at(s) * gf : 0);
+      let handv = biasMm * mm + (wander.at(s) * wanderAmp + (drift ? drift.at(s) : 0)) * gf * hd;
       for (const { g, s0 } of gk) {
         let d = s - s0;
         if (d > L / 2) d -= L;
