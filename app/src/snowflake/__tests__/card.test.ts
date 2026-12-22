@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createProject } from '../../model/factory';
 import { packProject, unpackProject } from '../../project/zip';
 import { useStore } from '../../state/store';
-import { surpriseSnips, type SnowRecipe } from '../geometry';
+import { type SnowRecipe } from '../geometry';
+import { surpriseSnips } from '../surprise';
 import { isSnipped, putFlake } from '../ops';
 
 const recipe = (snips = surpriseSnips(3, 80, 1)): SnowRecipe => ({ v: 1, id: 'snow_t', seed: 3, sizeMm: 80, skill: 1, snips });

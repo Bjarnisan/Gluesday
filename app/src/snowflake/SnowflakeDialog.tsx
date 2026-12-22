@@ -10,7 +10,9 @@ import { skillLabel } from '../model/skill';
 import type { PaperTypeId } from '../model/types';
 import { Button, CHRISTMAS_SWATCHES, ColorSwatch, Dialog, Select } from '../ui/kit';
 import { cursorVar } from '../ui/craft/cursorWords';
-import { cutStroke, MAX_SNIPS, packetPixels, surpriseSnips, unfold, wedgeMask, type Snip, type SnowRecipe, type Unfolded } from './geometry';
+import { cutStroke, MAX_SNIPS, packetPixels, wedgeMask, type Snip, type SnowRecipe, type Unfolded } from './geometry';
+import { surpriseSnips } from './surprise';
+import { unfoldSoon } from './unfoldSoon';
 import { drawFolding, drawOpen, drawPacket, FOLD_SECONDS, offcuts, packetScale, STAGE, toWedge } from './draw';
 import { isSnipped, newRecipe, putFlake } from './ops';
 import type { Vec2 } from '../model/types';
@@ -179,10 +181,18 @@ export default function SnowflakeDialog() {
     addSnips(surpriseSnips(seed, recipe.sizeMm, recipe.skill));
   };
 
+  const [busy, setBusy] = useState(false);
   const openUp = () => {
     setGlow(null);
-    setFlake(unfold(recipe));
-    setPhase('open');
+    setBusy(true);
+    const asked = recipe;
+    void unfoldSoon(asked).then((out) => {
+      setBusy(false);
+      // (snipped again while it was opening: that sheet is not this one)
+      if (latest.current.recipe !== asked) return;
+      setFlake(out);
+      setPhase('open');
+    });
   };
 
   // Ctrl+Z takes back one snip while the table is up (the card's own undo waits behind it)
@@ -239,8 +249,8 @@ export default function SnowflakeDialog() {
               </Button>
             </>
           ) : (
-            <Button variant="primary" disabled={phase !== 'snip'} onClick={openUp}>
-              Unfold it
+            <Button variant="primary" disabled={phase !== 'snip' || busy} onClick={openUp}>
+              {busy ? 'Unfolding…' : 'Unfold it'}
             </Button>
           )}
         </>

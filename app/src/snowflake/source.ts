@@ -5,13 +5,14 @@
 import type { FillSpec, PieceSource, SourceContext } from '../build/types';
 import type { PieceLook, ShapeLayer, Vec2 } from '../model/types';
 import { pieceFromRings } from '../fonts/common';
-import { unfold, type SnowPiece } from './geometry';
+import type { SnowPiece } from './geometry';
+import { unfoldSoon } from './unfoldSoon';
 
 /** How much the unfolded paper rises along a mountain fold at the sheet's rim, as a share of the renderer's full lift. */
 export const CREASE_LIFT = 0.55;
 
-export function snowSource(layer: ShapeLayer & { snow: SnowPiece }, ctx: SourceContext, fill: FillSpec, look: PieceLook, seed: number): PieceSource | null {
-  const part = unfold(layer.snow).parts[layer.snow.part];
+export async function snowSource(layer: ShapeLayer & { snow: SnowPiece }, ctx: SourceContext, fill: FillSpec, look: PieceLook, seed: number): Promise<PieceSource | null> {
+  const part = (await unfoldSoon(layer.snow)).parts[layer.snow.part];
   if (!part) return null;
   const k = ctx.pxPerMm * ctx.buildScale;
   // (1 unless the piece's natural size was typed in by hand)

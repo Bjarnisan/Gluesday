@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Vec2 } from '../../model/types';
-import { cutStroke, normalizeSnow, onPacket, surpriseSnips, unfold, wedgeMask, type Snip, type SnowRecipe } from '../geometry';
+import { cutStroke, normalizeSnow, onPacket, unfold, wedgeMask, type Snip, type SnowRecipe } from '../geometry';
+import { surpriseKind, surpriseSnips } from '../surprise';
 
 const SIZE = 120; // half side 60
 const TAN = Math.tan(Math.PI / 12);
@@ -9,6 +10,8 @@ const edge = (x: number, side: 1 | -1, out = 0): Vec2 => [x, side * (x * TAN + o
 const recipe = (snips: Snip[], skill = 1, seed = 7): SnowRecipe => ({ v: 1, id: 't', seed, sizeMm: SIZE, skill, snips });
 const cut = (pts: Vec2[], skill = 1) => cutStroke(pts, skill, SIZE / 2)!;
 const area = (r: SnowRecipe) => unfold(r).parts.reduce((s, p) => s + p.areaMm2, 0);
+
+const recipeFor = (seed: number, skill: number, size: number): SnowRecipe => ({ v: 1, id: 't', seed, sizeMm: size, skill, snips: surpriseSnips(seed, size, skill) });
 
 /** A notch from one fold that stops `gap` mm short of the other. */
 const notch = (x: number, side: 1 | -1, gap: number, skill = 1) => {
@@ -79,14 +82,37 @@ describe('a folded, snipped and opened-out sheet', () => {
     expect(unfold(recipe([child], 0)).parts.length).toBeGreaterThan(1);
   });
 
-  it('Surprise me holds together in the best hands and is never a blank', () => {
-    for (let seed = 1; seed <= 12; seed++) {
-      const r = recipe(surpriseSnips(seed, SIZE, 1), 1, seed);
-      const u = unfold(r);
-      expect(u.parts.length, `seed ${seed}`).toBe(1);
-      expect(area(r), `seed ${seed}`).toBeLessThan(SIZE * SIZE * 0.7);
-      expect(area(r), `seed ${seed}`).toBeGreaterThan(SIZE * SIZE * 0.08);
+  it('ten presses of Surprise me are ten different mixtures, each of 8 to 14 snips from Weekend crafter up', () => {
+    for (const skill of [0.5, 0.75, 1]) {
+      const kinds = new Set<string>();
+      for (let seed = 4100; seed < 4110; seed++) {
+        const n = surpriseSnips(seed, 90, skill).length;
+        expect(n, `skill ${skill} seed ${seed}`).toBeGreaterThanOrEqual(8);
+        expect(n, `skill ${skill} seed ${seed}`).toBeLessThanOrEqual(14);
+        const k = surpriseKind(seed);
+        kinds.add(`${k.rim} ${k.motif} ${k.middle}`);
+      }
+      expect(kinds.size).toBe(10);
     }
+    expect(surpriseSnips(4100, 90, 0).length).toBeLessThanOrEqual(4);
+  });
+
+  it('Surprise me mostly holds together, and in the best hands always', () => {
+    const whole = (skill: number, size = 90) => {
+      let n = 0;
+      for (let seed = 4100; seed < 4112; seed++) {
+        const u = unfold(recipeFor(seed, skill, size));
+        const share = u.parts.reduce((s, p) => s + p.areaMm2, 0) / (size * size);
+        expect(share, `skill ${skill} seed ${seed}: never a blank square, never crumbs`).toBeLessThan(0.7);
+        expect(share).toBeGreaterThan(0.15);
+        if (u.parts.length === 1) n++;
+      }
+      return n;
+    };
+    for (const size of [60, 90, 120]) expect(whole(1, size), `God-like, ${size} mm`).toBe(12);
+    expect(whole(0.5)).toBeGreaterThanOrEqual(10);
+    expect(whole(0.25)).toBeGreaterThanOrEqual(8);
+    expect(whole(0)).toBeGreaterThanOrEqual(8);
   });
 
   it('takes forty snips without becoming slow', () => {

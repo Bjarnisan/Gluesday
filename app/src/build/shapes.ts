@@ -589,7 +589,7 @@ export async function shapeSources(layer: ShapeLayer, ctx: SourceContext): Promi
 
   // folded, snipped and unfolded by the user (snowflake/)
   if (layer.snow) {
-    const p = finish(snowSource(layer as ShapeLayer & { snow: SnowPiece }, ctx, { kind: 'color', color: main }, look, pieceSeed('main')), true);
+    const p = finish(await snowSource(layer as ShapeLayer & { snow: SnowPiece }, ctx, { kind: 'color', color: main }, look, pieceSeed('main')), true);
     return p ? [p] : [];
   }
 
