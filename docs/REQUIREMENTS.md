@@ -52,11 +52,11 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | RND | 83 | 64 | 1 | 8 | 14 | 0 | 1 | 3 | 174 | 43 | 131 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
-| DOC | 119 | 61 | 1 | 64 | 2 | 0 | 0 | 1 | 248 | 34 | 214 |
+| DOC | 123 | 62 | 2 | 64 | 2 | 0 | 0 | 1 | 254 | 35 | 219 |
 | UI | 52 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 116 | 33 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **466** | **365** | **14** | **263** | **66** | **2** | **50** | **31** | **1257** | **266** | **991** |
+| **Total** | **470** | **366** | **15** | **263** | **66** | **2** | **50** | **31** | **1263** | **267** | **996** |
 
 ### Gaps (Not started)
 
@@ -3294,7 +3294,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Wet glue cockles paper with a wavelength of 3-30 mm by thickness and crests running along the grain; once dried the cockle amplitude is ≤ 0.5x the wet amplitude, and firmer pressing smooths it.
 - Source: Deduced from contact design §3.2 U3 cockle (CR-02); contact design §11.2 G20: Serves U014 (wet glue) and U020 (paper is anisotropic: wet paper expands across the grain).
 - Check: Gate G20 on printer + PVA, glueWet 1 vs 0 and Pressing 0 vs 1.
-- Evidence: `app/src/render/shaders/paper.ts:184-213` cockleHD (buckles 5-50 mm, elongated along the grain); `app/src/render/shaders/piece.ts:393-412`; `app/src/glue/glueMap.ts:126-129` glueCockleFactor (wet glues x paper cockle x amount). Update 21 Dec (seen: no; probe hashes moved, no framed look of the ridges): on grained papers (anisotropy > 0) the cockle field is now turned a quarter in `render/shaders/piece.ts`, so ridges run ACROSS the grain (glueCockleRidgeAngle), via the existing u_efS2.z strength; strength 0 keeps the old code path. Missing: No wet vs dried amplitude (dried <= 0.5x), no smoothing by pressing, wavelength not set by thickness, gate G20. Designed in contact design §3.2 U3 (CR-02); build W3 rc U3 and W5 glue-wet.
+- Evidence: `app/src/render/shaders/paper.ts:184-213` cockleHD (buckles 5-50 mm, elongated along the grain); `app/src/render/shaders/piece.ts:393-412`; `app/src/glue/glueMap.ts:126-129` glueCockleFactor (wet glues x paper cockle x amount). Update 21 Dec (seen: no; probe hashes moved, no framed look of the ridges): on grained papers the cockle field was turned a quarter, so ridges ran across the grain. Corrected 22 Dec: ridges run ALONG the grain as required (`render/shaders/piece.ts` cockle block, `model/grain.ts` cockleRidgeAngle, `grain.test.ts`); seen by the lead's team in a newsprint picture pair, not by the owner. Missing: No wet vs dried amplitude (dried <= 0.5x), no smoothing by pressing, wavelength not set by thickness, gate G20. Designed in contact design §3.2 U3 (CR-02); build W3 rc U3 and W5 glue-wet.
 - Note: Tissue (< 0.05 mm) uses locked creases.
 
 **GLU-061 · Cockle cells about 30 mm** — *Partly met* (owner: build order) · deduced
@@ -7580,6 +7580,38 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: `ui/panels/__tests__/historyKind.test.ts` (every real undo label and its kind), `historyPanel.test.tsx` (one icon with data-kind per row, not a control); look at it by hand in each look.
 - Evidence: Built 21 Dec, seen: yes (21 Dec round 4: icons for move, rotate, colour, glue, text, add, hide, delete, start in Kraft and Midnight; the icon on the yellow current row was pale on yellow in Midnight, fixed in `history.css`). `ui/panels/historyKind.ts` (classifier from the label, because history entries carry only a label), `HistoryKindIcon.tsx` (stroke glyphs in currentColor), `HistoryPanel.tsx`, `history.css`. The kit's `Icon` set was not extended: it is multi-coloured paper cut-outs and a test pins its last icon.
 
+**DOC-249 · A card that opens has four pages** — *Met* · user
+
+- Front, inside left, inside right and back can all be designed. A single card stays as simple as before and renders pixel for pixel the same.
+- Source: U072. Design: `docs/OPEN_CARD.md`.
+- Check: `app/src/model/__tests__/pages.test.ts`; identity captures of the demo, edges, tape and bare probes equal to main (22 Dec).
+- Evidence: `app/src/model/pages.ts`, `app/src/project/zip.ts` (readOpening).
+
+**DOC-250 · Working across pages** — *Met* · deduced
+
+- A page strip appears only on a folded card, with small real renders made when idle. Fit leaves room for it. Turning a page is no undo step; undo and redo work across pages and show the page of the change. Pieces move or copy to another page in the same place. A piece does not cross the fold.
+- Evidence: `app/src/ui/pages/`. Not seen by the owner.
+
+**DOC-251 · Style and paper belong to the whole card** — *Met* · deduced
+
+- Changing the style recolours and restyles all pages in one undo step. Colour and printed picture are per page; paper, size, light, camera and skill are per card. (Default decided by the lead; the owner can change it.)
+- Evidence: `app/src/project/styleSwitch.ts`, `styleFollow.ts`; test "a style is the card's".
+
+**DOC-252 · Folding is offered for a new card** — *Met* · deduced
+
+- The New card dialog has a small choice: single card (default), folded at the side, folded upwards. (Default decided by the lead.)
+- Evidence: `app/src/ui/dialogs/NewProjectDialog.tsx`.
+
+**DOC-253 · The fold of the open spread looks like one scored sheet** — *Partly met* · deduced
+
+- A soft valley a few mm to each side, the side facing the lamp lighter and the other darker, with a thin broken line of worn fibres; never one even line. Daycare folds off centre and askew, Master square.
+- Source: `docs/research/PAPER_BENDING.md` 3.2 and 5; the owner's complaint about creases drawn as one even line.
+- Evidence: `app/src/ui/pages/foldLine.ts`. Missing: not seen by the owner; no 3D opening view; no crack on dark printed card.
+
+**DOC-254 · Print a folded card** — *In progress* · deduced
+
+- The Export dialog lays the pages out for printing. Owner: the print job (team/print-send), using `pageProject()`.
+
 ## User interface (UI)
 
 The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 116 requirements (52 met, 35 partly met, 3 in progress, 11 designed, 8 standing rules, 7 superseded).
@@ -10459,5 +10491,8 @@ Carried by: RND-158 to RND-164. Designed in `docs/EDGE_FIBRES.md`; measured on 1
 
 Carried by: RND-165, RND-166, RND-167, RND-168, RND-169, RND-170, PAP-56, GLU-122, GLU-123, GLU-124, GLU-125, GLU-126, GLU-127, GLU-128, UI-103, UI-104, UI-105, UI-106, UI-107, UI-108, SKL-70, DOC-244, DOC-245, AI-17, NFR-149, REF-50, and notes on RND-133, RND-134, RND-139, RND-140, RND-142, RND-150, RND-153, RND-154, RND-158, RND-163, GLU-108, GLU-121, DOC-054, DOC-081, DOC-104, DOC-185, DOC-191, UI-90, CUT-047. The owner answered all 76 open questions on the questions page; the four notes above (typos included) are binding and override the chosen option where they differ. Every answer and its consequence is in `docs/DECISIONS.md`. Only the history default (DOC-244) was built; the rest is decision only.
 
+### U072 · 22 Dec 2026 (time not recorded) · answered on the questions page
 
+> All four pages at once
 
+Carried by: DOC-249 to DOC-254. The question was what a card that opens should let one design (front, inside left, inside right, back).
