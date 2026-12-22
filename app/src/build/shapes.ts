@@ -593,7 +593,10 @@ export async function shapeSources(layer: ShapeLayer, ctx: SourceContext): Promi
   if (layer.shape === 'polygon') {
     const pts = (layer.points ?? []).map(([x, y]) => [x * ctx.buildScale, y * ctx.buildScale] as Vec2);
     const ring = pts.length >= 3 ? pts : rectRing(-W / 2, -H / 2, W / 2, H / 2);
-    const p = finish(pieceFromUnion('main', [cw(ring)], { kind: 'color', color: main }, look, { marginMm: 0, seed: pieceSeed('main') }), true);
+    const holes = (layer.holes ?? []).map((h) => ccw(h.map(([x, y]) => [x * ctx.buildScale, y * ctx.buildScale] as Vec2)));
+    const opts = { marginMm: 0, seed: pieceSeed('main') };
+    const fill: FillSpec = { kind: 'color', color: main };
+    const p = finish(holes.length ? pieceFromRings('main', [cw(ring), ...holes], fill, look, opts) : pieceFromUnion('main', [cw(ring)], fill, look, opts), true);
     return p ? [p] : [];
   }
 
