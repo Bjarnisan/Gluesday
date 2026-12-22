@@ -2,6 +2,7 @@
  * The reverse of what is sewn: on a card that opens, the page behind a sewn page shows the back of the stitches. These
  * layers exist only for rendering (they are in no project file); each is its original mirrored over the fold. Pure.
  */
+import { groupIndex } from '../model/groups';
 import { pageContent, type FoldKind, type PageId } from '../model/pages';
 import type { Layer, Project } from '../model/types';
 
@@ -34,7 +35,9 @@ export function backLayers(p: Project): Layer[] {
   if (p.sewnBack) return p.sewnBack;
   const o = p.opening;
   if (!o) return [];
-  return pageContent(p, REVERSE[o.fold][o.open])
-    .layers.filter((l) => l.visible && sewnThrough(l))
+  const page = pageContent(p, REVERSE[o.fold][o.open]);
+  const gi = groupIndex(page);
+  return page
+    .layers.filter((l) => gi.visible(l) && sewnThrough(l))
     .map((l) => mirrored(l, o.fold, p.canvas.widthPx, p.canvas.heightPx));
 }

@@ -7896,6 +7896,15 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: right-click a piece > Make it move; `app/src/mech/__tests__`; `docs/MECHANISMS.md`.
 - Evidence: `app/src/mech/`. Missing: nothing has been built in real paper, so the measures are not checked.
 
+**DOC-281 · Sewing on the card: lines, words, buttons, and stitches instead of glue** — *Partly met* · user
+
+- Craft box > Needle and thread: drag to sew a line or round a shape, click a piece to sew it on, or type a word and click. Stitch (running, back, cross) and thread colour. A button can be sewn on through its holes.
+- A sewn piece is held at the stitches (also chosen under "Stuck down with"); moving it cuts the thread and leaves holes, under the same three rules as a glued piece.
+- The needle goes in and out on screen (a click skips it) and in films. Skill: Daycare tangled with torn holes but readable, God-like even. A card that opens shows the back inside. The cut-out kit prints the line dotted with holes to prick.
+- Source: 22 Dec. The owner's answer to the sewing experiment: "Yes, sew lines, words and buttons, and pieces instead of glue".
+- Check: `app/src/craftbox/__tests__/stitches.test.ts`; sew a heart, a word and a button.
+- Evidence: `app/src/craftbox/` (stitches, thread, sewn). Missing: nothing sewn in real paper to compare; a sewn piece's edges barely lift.
+
 **DOC-276 · The user burns their own card with a match** — *Met* · user
 
 - Edit > Hold a match, or right-click on the card. Press to strike, move, let go; Space or the button blows it out; arrows and Enter do the same from the keyboard. One press is one undo step; Escape takes a burning press back. The next press works at once.

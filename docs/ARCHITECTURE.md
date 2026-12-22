@@ -372,6 +372,17 @@ constant, `MAX_GROUP_DEPTH` in `model/groups.ts`; the model, the heal and the fu
 - **Keep.** A sprite is keyed by what the thing is (`craftSpec`), never by where it lies, so a move builds nothing.
 - **Guard.** `craftbox/__tests__/craftbox.test.ts`.
 
+### Needle and thread
+
+- **What.** Sewn lines and words are craft box things (`craft: 'thread'`); a sewn piece is held by `glue.type: 'stitched'`; a
+  button may be sewn on (`sewn`: the thread colour). `craftbox/stitches.ts` plans holes and thread (pure), `thread.ts`
+  paints them, `holes.ts` paints any pierced hole, `sewn.ts` makes a piece's seam and the marks, `seamLayer.ts` lays the
+  seam as its own sprite after the piece (so all three renderers draw it), `backSide.ts` shows the reverse on the inside
+  page of a card that opens. `fx/overlay/needle.ts` is the needle, on screen and in films.
+- **Keep.** A card without thread takes none of these paths. A cut thread leaves holes: a peel mark (`holes`) on the card and
+  `pricked` on the piece.
+- **Guard.** `craftbox/__tests__/stitches.test.ts`.
+
 ### Glitter and stickers
 
 - **Glitter.** A `glitter` layer is a deposit poured on glue and blown (`glitter/model.ts`, `actions.ts`; the
