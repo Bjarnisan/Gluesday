@@ -7,6 +7,8 @@ import { getAssetBitmap } from '../assets/assetStore';
 import { unpackStroke } from '../build/drawing';
 import { layWrite } from '../build/inkRun';
 import { writeJob } from '../build/written';
+import { threadStrokes } from '../craftbox/model';
+import { drawNeedle } from '../fx/overlay/needle';
 import { cardSkill, eventsFrom, type Cue, type TimedCue } from '../sound/filmSound';
 import { mix, type SoundEvent } from '../sound/mix';
 import { deskScene, placedRings } from '../desk/scene';
@@ -66,6 +68,8 @@ interface Photo {
 }
 /** A stroke: its line (more than one where it runs over pieces) and how wide the hand's mark is, film px. */
 interface Way {
+  /** A sewn stroke: the needle shows at its tip, in this colour. */
+  thread?: string;
   lines: Pt[][];
   w: number;
 }
@@ -855,12 +859,15 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       let tip: Pt = [cardX + cardW / 2, cardY + cardH / 2];
       for (let f = 1; f <= frames && ways.length; f++) {
         let left = (total * f) / frames;
+        let needle: { line: readonly Pt[]; share: number; colour: string } | null = null;
         mg.setTransform(RES, 0, 0, RES, -cardX * RES, -cardY * RES);
         mg.clearRect(cardX, cardY, cardW, cardH);
         mg.lineCap = mg.lineJoin = 'round';
         for (let i = 0; i < ways.length && left > 0; i++) {
           const share = Math.min(1, left / lengths[i]);
           left -= lengths[i];
+          const colour = ways[i].thread;
+          if (colour) needle = { line: ways[i].lines[0], share, colour };
           mg.lineWidth = ways[i].w;
           ways[i].lines.forEach((line, n) => {
             const upTo = lineUpTo(line, share);
@@ -883,6 +890,13 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
           g.fillStyle = flecks;
           for (let i = 0; i < 40; i++) g.fillRect(tip[0] + (rnd() - 0.5) * 34, tip[1] - rnd() * 46, 2, 2);
           finger(tip[0] + 8, tip[1] - 40, 0.8);
+        } else if (needle) {
+          // (drawn in card mm, as on screen; never quite at an end, or there would be no needle to see)
+          const s = k / mm;
+          g.save();
+          g.scale(s, s);
+          drawNeedle(g, needle.line.map(([x, y]): Pt => [x / s, y / s]), Math.min(0.99, Math.max(0.01, needle.share)), needle.colour);
+          g.restore();
         } else finger(tip[0], tip[1]);
         await emit(label);
       }
@@ -899,6 +913,11 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       const mine = on.ways.get(layer.id);
       if (mine) return mine;
       const perMm = 1 / mm;
+      if (layer.kind === 'craft' && layer.craft === 'thread') {
+        // one way per stroke: the needle goes from letter to letter
+        const m = layerMatrix(layer, null);
+        return threadStrokes(layer, perMm).map((l) => ({ lines: [l.map(([x, y]): Pt => { const [u, v] = mat3Apply(m, x, y); return [cardX + u * k, cardY + v * k]; })], w: 4.5 * perMm * k, thread: layer.color }));
+      }
       if (layer.kind === 'craft' && layer.path) {
         const m = layerMatrix(layer, null);
         const line = layer.path.map(([x, y]): Pt => {
