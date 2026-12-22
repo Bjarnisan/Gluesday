@@ -1,0 +1,186 @@
+/**
+ * The making-of film's script: undo history -> which pieces arrive, move or come off again, how much time each gets and what
+ * the card holds at every point. Pure.
+ *
+ * Privacy first: the film shows each piece of the finished card AS IT IS NOW (content, crop, mask), never an earlier picture
+ * of it. Deleted and hidden pieces, their scraps and the marks they left are not in the film at all unless `mistakes` is on.
+ */
+import { groupIndex } from '../model/groups';
+import type { ID, Layer, Project, Transform } from '../model/types';
+import type { Desk, DeskEvent } from '../desk/types';
+
+export const FPS = 10;
+export const INTRO_POSES = 6;
+export const END_POSES = 24;
+
+export interface FilmItem {
+  key: string;
+  label: string;
+  /** A piece that was deleted before the card was finished. */
+  mistake: boolean;
+  ids: ID[];
+  /** History index at which it first shows, and (mistakes) at which it went. */
+  at: number;
+  gone: number;
+}
+
+export type BeatKind = 'add' | 'move' | 'remove';
+export interface Beat {
+  kind: BeatKind;
+  ids: ID[];
+  /** 'full' shows the cutting and gluing; 'short' only carries the piece in. */
+  style: 'full' | 'short';
+  at: number;
+}
+
+export interface Script {
+  /** Everything that can be shown, in the order it happened (for the list where steps are left out). */
+  items: FilmItem[];
+  beats: Beat[];
+  /** The card with these pieces on it. `moved` = pieces still at their first place; `binned` = mistakes already taken off. */
+  state: (present: ReadonlySet<ID>, unmoved: ReadonlySet<ID>, binned: ReadonlySet<ID>) => Project;
+  /** Pieces that lie on the card before the first beat (left out of the story). */
+  startWith: ID[];
+  /** Pieces with a move beat: they start at their first place. */
+  movers: ID[];
+  layer: (id: ID) => Layer;
+}
+
+export interface ScriptOptions {
+  mistakes?: boolean;
+  leftOut?: ReadonlySet<string>;
+  /** Aim of the whole film, seconds. */
+  seconds?: number;
+}
+
+const NAMES: Record<Layer['kind'], string> = { image: 'Photo', text: 'Lettering', shape: 'Shape', tape: 'Tape', glue: 'Glue', glitter: 'Glitter' };
+
+export const poseCost = (beat: Pick<Beat, 'kind' | 'style'>, first: Layer): number => {
+  if (beat.kind === 'move') return 7;
+  if (beat.kind === 'remove') return beat.style === 'full' ? 13 : 8;
+  if (beat.style === 'short') return 5;
+  if (first.kind === 'glue') return 7;
+  if (first.kind === 'glitter') return 7;
+  if (first.kind === 'tape') return 10;
+  if ((first.kind === 'image' || first.kind === 'text' || first.kind === 'shape') && first.sticker) return 10;
+  return 15;
+};
+
+const rank = (l: Layer): number => (l.kind === 'text' ? 6 : l.kind === 'image' ? 5 : l.kind === 'shape' ? 4 : l.kind === 'tape' ? 3 : 2) * 10 + Math.min(9, Math.abs(l.transform.scale) * 3);
+
+export function filmScript(history: readonly Project[], o: ScriptOptions = {}): Script {
+  const final = history[history.length - 1];
+  const same = history.filter((p) => p.id === final.id);
+  const seen = groupIndex(final);
+  const finals = new Map<ID, Layer>(final.layers.filter((l) => seen.visible(l)).map((l) => [l.id, l]));
+  const inFinal = new Set(final.layers.map((l) => l.id));
+
+  // when each piece first and last existed, and what it was then
+  const born = new Map<ID, { at: number; gone: number; first: Layer; last: Layer; under: ID[] }>();
+  same.forEach((p, i) => {
+    p.layers.forEach((l, z) => {
+      const b = born.get(l.id);
+      const under = p.layers.slice(0, z).map((x) => x.id);
+      if (!b) born.set(l.id, { at: i, gone: i + 1, first: l, last: l, under });
+      else Object.assign(b, { gone: i + 1, last: l, under });
+    });
+  });
+
+  const items: FilmItem[] = [];
+  const byStep = new Map<number, FilmItem>();
+  for (const [id, b] of born) {
+    const mistake = !inFinal.has(id);
+    if (mistake ? !o.mistakes || !b.last.visible : !finals.has(id)) continue;
+    const layer = mistake ? b.last : finals.get(id)!;
+    const name = layer.name || NAMES[layer.kind];
+    // several pieces that arrived in one step (a paste, a duplicate) arrive together
+    const mate = !mistake && b.at > 0 ? byStep.get(b.at) : undefined;
+    if (mate) {
+      mate.ids.push(id);
+      mate.label = `${mate.ids.length} pieces`;
+      continue;
+    }
+    const item: FilmItem = { key: id, label: mistake ? `${name} (deleted)` : name, mistake, ids: [id], at: b.at, gone: b.gone };
+    if (!mistake && b.at > 0) byStep.set(b.at, item);
+    items.push(item);
+  }
+  items.sort((a, b) => a.at - b.at);
+
+  const layer = (id: ID): Layer => finals.get(id) ?? born.get(id)!.last;
+  const used = items.filter((it) => !o.leftOut?.has(it.key));
+  const inStory = new Set(used.flatMap((it) => it.ids));
+  const startWith = [...finals.keys()].filter((id) => !inStory.has(id));
+
+  let beats: Beat[] = [];
+  const movers: ID[] = [];
+  const far = final.canvas.widthPx * 0.03;
+  for (const it of used) {
+    beats.push({ kind: 'add', ids: it.ids, style: 'full', at: it.at });
+    if (it.mistake) beats.push({ kind: 'remove', ids: it.ids, style: 'full', at: it.gone });
+    else if (it.ids.length === 1) {
+      const id = it.ids[0];
+      const a = born.get(id)!.first.transform, z = finals.get(id)!.transform;
+      if (Math.hypot(a.x - z.x, a.y - z.y) > far) {
+        let at = it.at;
+        same.forEach((p, i) => {
+          const t = p.layers.find((l) => l.id === id)?.transform;
+          if (t && Math.hypot(t.x - z.x, t.y - z.y) > far) at = i + 1;
+        });
+        beats.push({ kind: 'move', ids: it.ids, style: 'full', at });
+        movers.push(id);
+      }
+    }
+  }
+  const order: Record<BeatKind, number> = { remove: 0, add: 1, move: 2 };
+  beats.sort((a, b) => a.at - b.at || order[a.kind] - order[b.kind]);
+
+  // fit into the time: the less important pieces only get carried in, then several at once
+  const room = (o.seconds ?? 20) * FPS - INTRO_POSES - END_POSES;
+  const total = (): number => beats.reduce((n, b) => n + poseCost(b, layer(b.ids[0])), 0);
+  const demote = beats.filter((b) => b.kind !== 'move').slice(1).sort((a, b) => rank(layer(a.ids[0])) - rank(layer(b.ids[0])));
+  for (const b of demote) {
+    if (total() <= room) break;
+    b.style = 'short';
+  }
+  for (let size = 2; total() > room && size <= 32; size++) {
+    const out: Beat[] = [];
+    for (const b of beats) {
+      const last = out[out.length - 1];
+      if (last && b.kind === 'add' && b.style === 'short' && last.kind === 'add' && last.style === 'short' && last.ids.length + b.ids.length <= size) last.ids = [...last.ids, ...b.ids];
+      else out.push({ ...b });
+    }
+    beats = out;
+  }
+
+  const events = final.desk?.events ?? [];
+  const state = (present: ReadonlySet<ID>, unmoved: ReadonlySet<ID>, binned: ReadonlySet<ID>): Project => {
+    const layers: Layer[] = final.layers
+      .filter((l) => present.has(l.id) && finals.has(l.id))
+      .map((l) => (unmoved.has(l.id) ? { ...l, transform: born.get(l.id)!.first.transform as Transform } : l));
+    for (const id of present) {
+      if (inFinal.has(id)) continue;
+      const b = born.get(id)!;
+      let at = 0;
+      layers.forEach((l, i) => void (b.under.includes(l.id) && (at = i + 1)));
+      layers.splice(at, 0, b.last);
+    }
+    const keep = (e: DeskEvent): boolean => {
+      if (e.k === 'film' || e.k === 'specks') return false;
+      if (e.k === 'discard') return binned.has(e.of);
+      const mistake = !inFinal.has(e.of);
+      if (mistake) return present.has(e.of) || binned.has(e.of);
+      // (a frozen cut is an earlier shape of the piece: it can show what was later cut away)
+      if ((e.k === 'cut' || e.k === 'liner') && e.was) return false;
+      return present.has(e.of);
+    };
+    const kept = events.filter(keep);
+    const desk: Desk | undefined = final.desk && kept.length ? { ...final.desk, events: kept } : undefined;
+    const card: Project = { ...final, layers, desk };
+    delete card.groups;
+    delete card.peels;
+    delete card.dryFitMoves;
+    return card;
+  };
+
+  return { items, beats, state, startWith, movers, layer };
+}
