@@ -17,7 +17,7 @@ import type { GluePassApi, LightInfo, PassContext, PieceGpu, RenderInput, Render
 import { GLKit, RenderTarget, mat3Invert, mat3Mul, mat3Scale, mat3Translate, mat3Apply, type Mat3, type Program } from './glkit';
 import type { BuiltPiece } from '../build/types';
 import type { CutToolId, PaperParams, PaperType, PrintModeId, Project, TapeKind } from '../model/types';
-import { formationOf, getPaperSurface, getPaperType, paleFibresOf, paleness, sheetTransmittance, thinPaperSeeThrough, toothOf, whiteness } from '../model/papers';
+import { eyeGain, fineOf, formationOf, getPaperSurface, grainOf, getPaperType, paleFibresOf, paleness, sheetTransmittance, specksOf, thinPaperSeeThrough, toothOf, whiteness } from '../model/papers';
 import { framingOf, pictureRect } from '../model/cardFraming';
 import { candleCode } from '../candle/load';
 import { STEADY, type Flame } from '../candle/flame';
@@ -1919,6 +1919,10 @@ export class Renderer {
     // coloured card is uneven in how light it is, not in its hue (REAL: the yellow and blue card of references/11 scissor-cut-teardrops). Dye
     // density alone moves only the blue of a yellow sheet: it mottled orange and green
     const plain = print === 'none' ? 1 - whiteness(pale) : 0, form = formationOf(surf, pale);
+    // set by what the eye sees: a percentage of a dark blue is next to nothing (papers.ts eyeGain). White: 1
+    const gain = own && plain > 0 ? 1 + (eyeGain(0.2126 * own[0] + 0.7152 * own[1] + 0.0722 * own[2]) - 1) * plain : 1;
+    // no two pieces are quite the same shade, about +-0.6 L*
+    const shade = own && thickSeed !== undefined ? 1 + (((thickSeed * 977.13) % 1) - 0.5) * 0.036 * gain * plain * Math.min(ts, 1) : 1;
     const light = Math.min(1, Math.max(0, (baseLum - 0.3) / 0.5));
     const hairK = 0.5 + 0.5 * Math.min(1, Math.max(0, (baseLum - 0.01) / 0.09));
     p.f('u_base', Math.min(base[0] * tone, 1), Math.min(base[1] * tone, 1), Math.min(base[2] * tone, 1))
@@ -1946,9 +1950,10 @@ export class Renderer {
       .f('u_envTap', gloss >= 0.3 || (paper.metallic ?? 0) > 0 || (paper.sparkle ?? 0) > 0 ? 1 : 0)
       .f('u_surfH', hT, hF, hK, hC)
       .f('u_surfHd', hT * mtf(1.3), hF * mtf(0.15), hK * mtf(0.35), hC * mtf(1.7))
-      .f('u_surfA', form * ts, paleFibresOf(surf, pale) * ts, surf.albedo[2] * ts, surf.albedo[3] * ts)
+      .f('u_surfA', form * ts, (paleFibresOf(surf, pale) / gain) * ts, surf.albedo[2] * ts, surf.albedo[3] * ts)
       .f('u_surfA2', toothOf(surf, pale) * ts, (surf.whiteFormation + (0.35 * form - surf.whiteFormation) * plain) * ts, surf.glossMottle, surf.peel)
-      .f('u_mottle', 1 - 0.7 * plain, light * light * (3 - 2 * light) * (1 - plain) - 0.42 * plain)
+      .f('u_mottle', 1 - 0.7 * plain, light * light * (3 - 2 * light) * (1 - plain) - 0.42 * gain * plain, grainOf(surf, pale) / Math.max(toothOf(surf, pale), 1e-6), shade)
+      .f('u_fine', specksOf(surf, pale, gain) * ts, fineOf(surf, plain))
       .f('u_formMm', surf.formMm)
       .f('u_grainV', tex.grain[0], tex.grain[1])
       .f('u_pattern', pat ? PATTERN_ID[pat.kind] : 0, pat?.pitchMm ?? 1, (pat?.slope ?? 0) * rs)

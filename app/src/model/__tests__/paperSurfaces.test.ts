@@ -2,7 +2,7 @@
  * Paper surface data the shaders rely on (model/papers.ts PAPER_SURFACES; render/shaders/paper.ts paperForm).
  */
 import { describe, expect, it } from 'vitest';
-import { PAPER_SURFACES, formationOf, getPaperSurface, paleness, toothOf } from '../papers';
+import { PAPER_SURFACES, eyeGain, fineOf, formationOf, getPaperSurface, grainOf, paleness, specksOf, toothOf } from '../papers';
 
 /** paperForm: the resolved fraction of the coating peel at a pixel footprint (mm). */
 const peelVis = (pixMm: number, formMm: number) => {
@@ -61,5 +61,35 @@ describe('toothOf', () => {
   it('dyed office paper stays smoother than dyed card, and its pale hairs are hardly there', () => {
     expect(toothOf(PAPER_SURFACES.printer, 0.1)).toBeLessThan(toothOf(PAPER_SURFACES.cardstock, 0.1) / 3);
     expect(PAPER_SURFACES.printer.albedo[1]).toBeLessThan(0.02);
+  });
+});
+
+/** The letters on a card are coloured copy paper: they were one flat colour, red, blue and green (RND-179). */
+describe('dark dyed paper', () => {
+  const LUM = { yellow: 0.49, red: 0.128, green: 0.148, blue: 0.075 };
+  /** Change of lightness L* for a relative change of light at this luminance. */
+  const dL = (lum: number, rel: number) => 116 * (Math.cbrt(lum * (1 + rel)) - Math.cbrt(lum));
+
+  it('eyeGain makes the same grain about as visible on red, green and blue as on yellow', () => {
+    const want = dL(LUM.yellow, 0.02 * eyeGain(LUM.yellow));
+    for (const [n, l] of Object.entries(LUM)) {
+      expect(dL(l, 0.02 * eyeGain(l)) / want, n).toBeGreaterThan(0.85);
+      expect(dL(l, 0.02 * eyeGain(l)) / want, n).toBeLessThan(1.4);
+    }
+    expect(eyeGain(0.9)).toBe(1);
+    expect(eyeGain(0)).toBeLessThanOrEqual(2.6);
+  });
+  it('coloured copy paper has the grain of coloured card; white copy paper stays as it is', () => {
+    const p = PAPER_SURFACES.printer, c = PAPER_SURFACES.cardstock;
+    expect(grainOf(p, 0.05)).toBeGreaterThan(grainOf(c, 0.05) * 0.8);
+    expect(grainOf(p, 1)).toBeCloseTo(p.toothAlbedo, 12);
+    expect(grainOf(c, 0.05)).toBe(toothOf(c, 0.05));
+  });
+  it('undyed specks and fine fibre: none on white, specks only where the colour is deep', () => {
+    const p = PAPER_SURFACES.printer;
+    expect(specksOf(p, 1, eyeGain(0.9))).toBe(0);
+    expect(specksOf(p, 0.05, eyeGain(LUM.blue))).toBeGreaterThan(specksOf(p, 0.05, eyeGain(LUM.yellow)) * 5);
+    expect(fineOf(p, 0)).toBe(0);
+    expect(fineOf(PAPER_SURFACES.kraft, 0)).toBeGreaterThan(0.5);
   });
 });
