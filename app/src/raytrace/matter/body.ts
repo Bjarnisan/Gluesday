@@ -12,6 +12,7 @@
 import { CLEAR_OUT, CLEAR_WGSL } from './clear';
 import { WOOL_FIBRE, WOOL_WGSL } from './wool';
 import { MAT_HEIGHT, MAT_MM, MAT_SLOPE } from './fibres';
+import { GLEAM_WGSL } from './gleam';
 import { GLITTER_WGSL } from './glitter';
 import { MATTER_FLOATS } from './table';
 import { FOIL_PATCH_MM } from '../../three/material/noise';
@@ -220,7 +221,7 @@ fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f3
   if (abs(e.ng.z) > 0.5) { e.n = normalize(e.n - vec3f(f1.slope * sign(e.ng.z), 0.0)); }
   return e;
 }
-${GLITTER_WGSL}${WOOL_WGSL}${CLEAR_WGSL}${CLEAR_OUT}`;
+${GLEAM_WGSL}${GLITTER_WGSL}${WOOL_WGSL}${CLEAR_WGSL}${CLEAR_OUT}`;
 
 /** In the noise filter: two colours on one sheet are an edge too (light scatters from one into the other, and would be smeared on). */
 export const COLOUR_EDGE = /* wgsl */ `    if (k != i) { w *= exp(-5.0 * max(0.0, length(log(alb(i)) - log(alb(k))) - 0.3)); }
@@ -333,8 +334,8 @@ export const BODY_STEP = /* wgsl */ `
       }
 `;
 /** In main(), before the next ray starts: light stopped between the fibres is scattered once more there. */
-export const BODY_BOUNCE = /* wgsl */ `
+export const BODY_BOUNCE = /* wgsl */ `      gleam = min(vec3f(1.0), gMirror / max(f, vec3f(1e-9)));
       if (!fibresLet(p, wi, ng)) {
-        thr *= max(col, vec3f(0.02)); wi = cosineDir(rand2(), ng); mirrored = vec3f(0.0);
+        thr *= max(col, vec3f(0.02)); wi = cosineDir(rand2(), ng); mirrored = vec3f(0.0); gleam = vec3f(0.0);
       }
 `;

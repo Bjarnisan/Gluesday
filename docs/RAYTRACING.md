@@ -411,6 +411,14 @@ times a live one.
 
 Glossy photo paper keeps the coating it has in the live picture; the photo's own room gives it a window to mirror.
 
+**What shiny things mirror in a photo** (`gleam.ts`). The room of a photo gives an eighth of the light and is an even haze, 6 to 18 % as bright as a
+white card, and the window is forty times brighter than white: foil was black but for the facets that faced the window. So by day there
+are a second window, a lit ceiling and a lamp over the table, and only the sharp part of a mirror's reflection sees them (as the sharp room of the live
+picture). Paper, shadows and colours do not change. In the rooms without daylight (candles, fireside) there is nothing of the kind yet.
+
+Hot glue is milky and bulges like a drop (`HOT` in `bead.ts`); dried white glue is clear and touches about a third of the paper below. Where all of it
+touched, the light that its skin threw back down made white card beige.
+
 - A bead of white glue bulges like a drop (`bead.ts`): a flat clear top would mirror the whole window and look painted white.
 - White glue brushed out thin (`glue-smear`, `brushedOut()` in `bead.ts`) is seen by its shine: a smooth film, a low rim where the edge
   dried first, and card below that went slightly wavy and is a few per cent darker. It is not painted darker.
