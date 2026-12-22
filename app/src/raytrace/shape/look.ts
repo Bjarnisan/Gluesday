@@ -4,7 +4,7 @@ import type { EdgeLook } from './edges';
 import { messOf } from './life';
 
 /**
- * Seen in references 14 (cardstock green-card, copy-paper three-sheet-edges), 03 (white-paper-on-black) and 01: a cut stands proud by a
+ * Estimated by eye from references 14 (cardstock green-card, copy-paper three-sheet-edges), 03 (white-paper-on-black) and 01: a cut stands proud by a
  * few hundredths of a millimetre, copy paper less than card, and carries a loose fibre of 0.1-0.4 mm every millimetre or so; a tear
  * is a mat of them, thirty a millimetre, most under 0.2 mm, a few as long as the paper's own fibres.
  */

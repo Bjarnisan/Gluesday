@@ -77,7 +77,7 @@ describe('the bodies of a final picture', { timeout: 90000 }, () => {
         const g = gaps(sc, solid[k], solid.slice(0, k));
         expect(g.length).toBeGreaterThan(50);
         expect(Math.min(...g)).toBeGreaterThan(-0.05);
-        // (nothing glued by hand stands off further: references 06 and 16)
+        // (a guard against absurd shapes, not a measured limit)
         expect(Math.max(...g)).toBeLessThan(3.5);
         if (k === 1) first = mean(g);
       }

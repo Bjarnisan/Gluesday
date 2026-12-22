@@ -4,7 +4,7 @@
  * heights to the shape a piece takes on what lies under it, so everything that is laid on it later follows.
  *
  * All of it comes from what the card already knows: the adhesive map, the paper, the skill, the seeds. The same card, the same shape.
- * HEIGHTS measured in photos (shadow width x tan of the lamp's height, references 06 ransom-letters, 16 scattered-white-cards, 06
+ * HEIGHTS are ESTIMATED BY EYE from shadows in photos, not measured (no scale and no lamp height is known there; references 06 ransom-letters, 16 scattered-white-cards, 06
  * cut-torn-collage): a glued 20 mm letter stands 0.2-0.6 mm off at its loose edges and up to about 1 mm at a corner; stiff loose card
  * 1-3 mm. Nothing here goes past that by itself.
  */
