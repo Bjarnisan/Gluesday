@@ -13,7 +13,7 @@ export interface CraftPick {
 }
 
 /** Does this thing follow a drawn line? (Buttons and eyes are clicked on.) */
-export const isDrawn = (craft: CraftKind): boolean => craft === 'yarn' || craft === 'cotton' || craft === 'thread';
+export const isDrawn = (craft: CraftKind): boolean => craft === 'yarn' || craft === 'cotton' || craft === 'thread' || craft === 'pins';
 
 /**
  * The layer for points in canvas px; `minLen` is the shortest line that counts as drawn (canvas px). A shorter one is a
@@ -21,6 +21,8 @@ export const isDrawn = (craft: CraftKind): boolean => craft === 'yarn' || craft 
  */
 export function placeCraft(pick: CraftPick, points: readonly Vec2[], minLen: number): CraftLayer | null {
   const { craft, sizeMm, color, yarn } = pick;
+  // (pin holes are not one thing laid down: ui/viewport/pinTool.ts)
+  if (craft === 'pins') return null;
   let len = 0;
   for (let i = 1; i < points.length; i++) len += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
   const stitch = pick.stitch;

@@ -86,12 +86,15 @@ export type IconName =
   | 'eyes'
   | 'yarn'
   | 'thread'
+  | 'pins'
   | 'glitter'
   // things that move (mech/)
   | 'flap'
   | 'pullup'
   | 'jack'
-  | 'wheel';
+  | 'wheel'
+  // the toy theatre (theatre/)
+  | 'theatre';
 
 /** Paper colours (resolved through CSS variables --ic-<name>). */
 type C = 'red' | 'green' | 'gold' | 'paper' | 'white' | 'ink' | 'metal' | 'blue' | 'brown' | 'orange' | 'pink' | 'tape' | 'sky' | 'skin' | 'dark';
@@ -640,6 +643,21 @@ function build(): Record<IconName, Part[]> {
     thread: [
       { d: poly([[18.6, 3], [21, 5.4], [6.4, 19], [3, 21], [5, 17.6]], 0.03), c: 'metal' },
       { d: line([[18.4, 5.8], [20.6, 10], [15, 11.6], [17.6, 17], [13.4, 19.6], [9.4, 17.8]]), c: 'red', line: 1.7, noEdge: true },
+    ],
+    // the toy theatre (added last, same reason): a gold-edged front with red curtains tied back over a small stage
+    theatre: [
+      { d: poly([[2.4, 5.4], [12, 2.2], [21.6, 5.4], [21.4, 21.6], [2.6, 21.6]], 0.08), c: 'blue' },
+      { d: poly(rect(5, 7.6, 14, 11.4), 0.05), c: 'dark' },
+      { d: poly([[5, 7.6], [10.8, 7.6], [9, 12.4], [6.8, 14.4], [8, 19], [5, 19]], 0.06), c: 'red' },
+      { d: poly([[19, 7.6], [13.2, 7.6], [15, 12.4], [17.2, 14.4], [16, 19], [19, 19]], 0.06), c: 'red' },
+      { d: star(12, 5, 2, 0.85, 5, -90, 0.04), c: 'gold' },
+      { d: poly(rect(3.6, 19.2, 16.8, 1.6), 0.03), c: 'gold' },
+    ],
+    // the needle tool: a needle stuck in a cork
+    pins: [
+      { d: poly([[6.2, 13.6], [17.8, 13], [16.8, 21.4], [7.4, 21.8]], 0.04), c: 'brown' },
+      { d: poly([[11.4, 4.4], [13, 4.4], [12.6, 15.6], [11.9, 16.4]], 0.02), c: 'metal' },
+      { d: poly([[12.2, 1.8], [14.4, 3.4], [12.3, 6], [10, 3.6]], 0.05), c: 'red' },
     ],
   };
 }

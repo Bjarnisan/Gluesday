@@ -2,7 +2,7 @@
  * Draws the cut-out kit: the sheets of pieces (printed colours only, no shadows, a thin cutting line outside each), the
  * card's own face when it is not plain white, and a guide with a picture of the finished card that shows the numbers.
  */
-import { layerMatrix, type Engine } from '../engine/Engine';
+import { layerMatrix, pointInRings, type Engine } from '../engine/Engine';
 import { craftSkill, threadStrokes } from '../craftbox/model';
 import { prickPlan } from '../craftbox/sewn';
 import { seamLines, SEAM_INSET_MM } from '../craftbox/stitches';
@@ -15,7 +15,7 @@ import { groupIndex } from '../model/groups';
 import type { BuildGuide } from '../mech/build';
 import { hasMechanism } from '../mech/tag';
 import type { ID, Project } from '../model/types';
-import { mat3Apply } from '../render/glkit';
+import { mat3Apply, mat3Invert } from '../render/glkit';
 import { mmToPx, pxToMm } from '../model/units';
 import type { BuiltPiece } from '../build/types';
 import { SHEETS, SHEET_MARGIN_MM, type SheetId } from './fold';
@@ -34,6 +34,8 @@ interface KitPiece {
   marks?: { kind: 'fold' | 'pin' | 'string'; pts: [number, number][] }[];
   /** A sewn piece: the dotted way of the thread and the holes to prick, build px. */
   prick?: { lines: [number, number][][]; holes: [number, number][] };
+  /** Needle-tool holes to prick in this piece, build px. */
+  dots?: [number, number][];
   name: string;
   piece: BuiltPiece;
   /** Build px to card mm. */
@@ -61,7 +63,8 @@ async function collect(engine: Engine, project: Project): Promise<{ pieces: KitP
     else if (layer.kind === 'glitter') extras.add('glitter');
     else if (layer.kind === 'craft') {
       if (layer.craft === 'thread' || layer.sewn) extras.add('a needle and thread');
-      if (layer.craft !== 'thread') extras.add('the craft box things (buttons, yarn, cotton wool or eyes)');
+      if (layer.craft === 'pins') extras.add('a needle');
+      else if (layer.craft !== 'thread') extras.add('the craft box things (buttons, yarn, cotton wool or eyes)');
     }
     else if (layer.kind === 'text' && layer.written) extras.add('a pen, for the handwriting');
     if (layer.kind !== 'image' && layer.kind !== 'text' && layer.kind !== 'shape') continue;
@@ -92,7 +95,14 @@ async function collect(engine: Engine, project: Project): Promise<{ pieces: KitP
         const back = ([x, y]: [number, number]): [number, number] => [x * ppm, y * ppm];
         prick = { lines: plan.lines.map((l) => l.map(back)), holes: plan.holes.map(back) };
       }
-      pieces.push({ ...(prick ? { prick } : {}), n: pieces.length + 1, layer: layer.id, name: isBehind(layer) ? `${layer.name} (behind the card)` : layer.name, piece, kx, ky, flipX: !!t.flipX, box, at: [pxToMm(cx, dpi), pxToMm(cy, dpi)] });
+      const toBuild = mat3Invert(m), local = layerMatrix(layer, null);
+      const dots = Object.values(layer.punctures ?? {}).flatMap((h) => h.flatMap((v, i): [number, number][] => {
+        if (i % 3) return [];
+        const at = mat3Apply(toBuild, ...mat3Apply(local, v, h[i + 1])) as [number, number];
+        return pointInRings(piece.rings, ...at) ? [at] : [];
+      }));
+      if (dots.length) extras.add('a needle');
+      pieces.push({ ...(dots.length ? { dots } : {}), ...(prick ? { prick } : {}), n: pieces.length + 1, layer: layer.id, name: isBehind(layer) ? `${layer.name} (behind the card)` : layer.name, piece, kx, ky, flipX: !!t.flipX, box, at: [pxToMm(cx, dpi), pxToMm(cy, dpi)] });
     }
   }
   const moving = hasMechanism(project.layers) ? await movingParts(engine, project, pieces) : null;
@@ -178,6 +188,7 @@ function drawPiece(ctx: OffscreenCanvasRenderingContext2D, k: KitPiece, cx: numb
     ctx.setLineDash([]);
   }
   if (k.prick) drawPrick(ctx, k.prick, px(1) * mm);
+  if (k.dots) drawDots(ctx, k.dots, px(1) * mm);
   ctx.restore();
 }
 
@@ -202,6 +213,31 @@ function drawPrick(ctx: OffscreenCanvasRenderingContext2D, plan: NonNullable<Kit
     ctx.strokeStyle = '#222222';
     ctx.stroke();
   }
+}
+
+/** A dot to prick at, ringed white to show on any paper. */
+function drawDots(ctx: OffscreenCanvasRenderingContext2D, dots: readonly [number, number][], mm: number): void {
+  for (const [r, color] of [[0.5, '#ffffff'], [0.3, '#222222']] as const) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    for (const [x, y] of dots) (ctx.moveTo(x + r * mm, y), ctx.arc(x, y, r * mm, 0, 2 * Math.PI));
+    ctx.fill();
+  }
+}
+
+/** The needle-tool holes of the card itself, card mm. */
+function cardDots(project: Project): [number, number][] {
+  const seen = groupIndex(project);
+  const pxMm = project.canvas.dpi / 25.4;
+  return project.layers.flatMap((l) => {
+    if (l.kind !== 'craft' || l.craft !== 'pins' || !seen.visible(l)) return [];
+    const m = layerMatrix(l, null);
+    return (l.holes ?? []).flatMap((v, i, h): [number, number][] => {
+      if (i % 3) return [];
+      const [x, y] = mat3Apply(m, v, h[i + 1]);
+      return [[x / pxMm, y / pxMm]];
+    });
+  });
 }
 
 /** The lines and words sewn into the card itself, in card mm. */
@@ -332,7 +368,8 @@ export async function makeKit(project: Project, cardMm: [number, number], sheet:
   const finished = await shot(project);
   const face = await shot({ ...project, layers: project.layers.filter(isWindow) });
   const threads = cardPrick(project);
-  const printFace = !isPlain(face) || threads.length > 0;
+  const pins = cardDots(project);
+  const printFace = !isPlain(face) || threads.length > 0 || pins.length > 0;
   const [guide, g] = page(sheet);
   const picW = Math.min(s.shortMm - 2 * SHEET_MARGIN_MM, cw * scale, 150);
   const k = picW / cw;
@@ -357,6 +394,7 @@ export async function makeKit(project: Project, cardMm: [number, number], sheet:
   const words = [
     'Cut the pieces out along the thin lines. Glue them on in number order, 1 first.',
     ...(extras.includes('a needle and thread') ? ['Where there is a dotted line, prick the holes with the needle and sew through them instead of gluing.'] : []),
+    ...(extras.includes('a needle') ? ['Where there are dots, prick a hole with the needle. Then stand a light behind the card and the picture shines.'] : []),
     ...(moving ? [`Not the parts that move: how they are put together is on the next sheet.${moving.inside.length ? ' It also names the pieces hidden behind them.' : ''}`] : []),
     printFace ? `The card itself: cut out the last sheet (${size}).` : `The card itself: white card stock, ${size}.`,
     `You also need: ${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}.`,
@@ -405,6 +443,7 @@ export async function makeKit(project: Project, cardMm: [number, number], sheet:
     ctx.strokeStyle = '#555555';
     ctx.lineWidth = px(0.25);
     ctx.strokeRect(x, y, px(cw * scale), px(ch * scale));
+    drawDots(ctx, pins.map(([u, v]): [number, number] => [x + px(u * scale), y + px(v * scale)]), px(1));
     for (const plan of threads) {
       const to = ([u, v]: [number, number]): [number, number] => [x + px(u * scale), y + px(v * scale)];
       drawPrick(ctx, { lines: plan.lines.map((l) => l.map(to)), holes: plan.holes.map(to) }, px(1));

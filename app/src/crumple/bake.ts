@@ -11,7 +11,17 @@ export interface CreaseMap {
   height: number;
   /** RGBA per texel: slope x, slope y (y down), height, distance to a crack. First row = top of the card. */
   data: Float32Array;
+  /** How the paper has moved in the plane (edge.ts); absent on a sheet that does not know it. */
+  rim?: CreaseRim;
 }
+
+/** Per texel (the first and the last lie right on the card's edges): moved along x and y (y down), height; mm. */
+export interface CreaseRim {
+  width: number;
+  height: number;
+  data: Float32Array;
+}
+const RIM_PX_PER_MM = 2;
 
 export const MAP_PX_PER_MM = 5;
 /** No crack anywhere near. */
@@ -107,6 +117,28 @@ export function bakeSheet(s: CreaseSheet, pxPerMm = MAP_PX_PER_MM): CreaseMap {
   for (let i = 3; i < data.length; i += 4) data[i] = NO_CRACK_MM;
   ridges(s, lines, data, W, H, kx, ky);
   cracks(s, lines, data, W, H, kx, ky);
+  return { width: W, height: H, data, ...(s.off ? { rim: bakeRim(s, s.off) } : {}) };
+}
+
+function bakeRim(s: CreaseSheet, off: Float32Array): CreaseRim {
+  const W = Math.max(2, Math.round(s.w * RIM_PX_PER_MM) + 1), H = Math.max(2, Math.round(s.h * RIM_PX_PER_MM) + 1);
+  const X = (i: number) => (s.mat[i * 2] / s.w + 0.5) * (W - 1), Y = (i: number) => (0.5 - s.mat[i * 2 + 1] / s.h) * (H - 1);
+  const data = new Float32Array(W * H * 3);
+  for (let t = 0; t < s.tris.length; t += 3) {
+    const [a, b, c] = [s.tris[t], s.tris[t + 1], s.tris[t + 2]];
+    const ax = X(a), ay = Y(a), bx = X(b) - ax, by = Y(b) - ay, cx = X(c) - ax, cy = Y(c) - ay;
+    const det = bx * cy - by * cx;
+    if (Math.abs(det) < 1e-9) continue;
+    for (let y = Math.max(0, Math.ceil(ay + Math.min(0, by, cy) - 0.01)); y <= Math.min(H - 1, ay + Math.max(0, by, cy) + 0.01); y++)
+      for (let x = Math.max(0, Math.ceil(ax + Math.min(0, bx, cx) - 0.01)); x <= Math.min(W - 1, ax + Math.max(0, bx, cx) + 0.01); x++) {
+        const v = ((x - ax) * cy - (y - ay) * cx) / det, w = (bx * (y - ay) - by * (x - ax)) / det;
+        if (v < -0.01 || w < -0.01 || v + w > 1.01) continue;
+        const o = (y * W + x) * 3, u = 1 - v - w;
+        data[o] = u * off[a * 2] + v * off[b * 2] + w * off[c * 2];
+        data[o + 1] = -(u * off[a * 2 + 1] + v * off[b * 2 + 1] + w * off[c * 2 + 1]);
+        data[o + 2] = u * s.z[a] + v * s.z[b] + w * s.z[c];
+      }
+  }
   return { width: W, height: H, data };
 }
 

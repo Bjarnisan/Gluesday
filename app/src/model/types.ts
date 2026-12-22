@@ -199,6 +199,8 @@ export interface LayerBase {
   gluedAt?: number;
   /** It was sewn once and the thread is cut: the needle holes stay in it (model/sewn.ts). */
   pricked?: true;
+  /** Pin holes through this piece, per pins layer that made them: flat x, y, radius in its own coordinates (craftbox/pins.ts). */
+  punctures?: Record<string, number[]>;
   /** Render only (craftbox/backSide.ts): the reverse of a sewn thing, seen from the page behind. Never saved. */
   reverse?: true;
   kind: LayerKind;
@@ -479,7 +481,7 @@ export interface GlitterLayer extends LayerBase {
 }
 
 /** What is in the craft box: things glued on that are not paper (src/craftbox). */
-export type CraftKind = 'cotton' | 'button' | 'eyes' | 'yarn' | 'pin' | 'thread';
+export type CraftKind = 'cotton' | 'button' | 'eyes' | 'yarn' | 'pin' | 'thread' | 'pins';
 
 /** How a needle's thread lies on top. */
 export type StitchKind = 'running' | 'back' | 'cross';
@@ -502,6 +504,8 @@ export interface CraftLayer extends LayerBase {
   word?: string;
   /** Button only: sewn on with a thread of this colour, not glued. */
   sewn?: string;
+  /** Pin holes only: the holes as they were pricked, flat x, y, radius in layer-local canvas px. */
+  holes?: number[];
 }
 
 export type Layer = ImageLayer | TextLayer | ShapeLayer | TapeLayer | GlueLayer | GlitterLayer | CraftLayer;

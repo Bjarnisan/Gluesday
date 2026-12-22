@@ -17,6 +17,7 @@ import { normalizeSnow } from '../snowflake/geometry';
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import type { AssetMeta, CraftKind, CraftLayer, ID, Layer, PhotoAdjust, Project, ShapeKind } from '../model/types';
 import { CRAFT_DEFAULTS, CRAFT_KINDS } from '../craftbox/model';
+import { MOST_HOLES } from '../craftbox/pins';
 import { normalizeMoveTag } from '../mech/tag';
 import { normalizeAdjust } from '../color/adjust';
 import { wrapGrainAngle } from '../model/grain';
@@ -494,6 +495,11 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
     sanitizeLayerOptionals(layer);
     if (layer.kind === 'craft') sanitizeCraft(layer);
     if (layer.pricked !== true) delete layer.pricked;
+    if (layer.punctures !== undefined) {
+      const kept = isObj(layer.punctures) ? Object.entries(layer.punctures).slice(0, 200).map(([k, v]) => [k, sanitizeHoles(v)] as const).filter(([, v]) => v.length) : [];
+      if (kept.length) layer.punctures = Object.fromEntries(kept);
+      else delete layer.punctures;
+    }
     if (layer.kind === 'shape' && layer.snow !== undefined) {
       const snow = normalizeSnow(layer.snow);
       if (snow) layer.snow = snow;
@@ -633,6 +639,14 @@ function kindDefaults(p: Project, raw: Record<string, unknown>): Record<string, 
   }
 }
 
+/** Pin holes of an untrusted file: whole triples of finite numbers, not too many. */
+function sanitizeHoles(v: unknown): number[] {
+  const a = Array.isArray(v) ? v.slice(0, MOST_HOLES * 3) : [];
+  const out: number[] = [];
+  for (let i = 0; i + 2 < a.length; i += 3) if (a.slice(i, i + 3).every((n) => typeof n === 'number' && Number.isFinite(n)) && a[i + 2] > 0 && a[i + 2] < 100) out.push(a[i], a[i + 1], a[i + 2]);
+  return out;
+}
+
 /** A craft layer of an untrusted file: its size, colour and drawn line within sane bounds. */
 function sanitizeCraft(l: CraftLayer): void {
   const d = CRAFT_DEFAULTS[l.craft];
@@ -645,6 +659,8 @@ function sanitizeCraft(l: CraftLayer): void {
   else delete l.stitch;
   if (l.craft === 'thread' && typeof l.word === 'string' && l.word.trim()) l.word = l.word.slice(0, 40);
   else delete l.word;
+  if (l.craft === 'pins') l.holes = sanitizeHoles(l.holes);
+  else delete l.holes;
   if (!(l.craft === 'button' && typeof l.sewn === 'string' && /^#[0-9a-f]{6}$/i.test(l.sewn))) delete l.sewn;
   const path = Array.isArray(l.path) ? l.path.filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])).slice(0, 2000) : [];
   if (path.length > 1 && !l.word && (l.craft === 'yarn' || l.craft === 'cotton' || l.craft === 'thread')) l.path = path;

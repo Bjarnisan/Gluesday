@@ -29,7 +29,7 @@ self_.onmessage = ({ data: job }) => {
   if (job.do === 'bake') {
     try {
       const map = bakeSheet(decodeSheet(job.bytes));
-      self_.postMessage({ map }, [map.data.buffer]);
+      self_.postMessage({ map }, map.rim ? [map.data.buffer, map.rim.data.buffer] : [map.data.buffer]);
     } catch (e) {
       self_.postMessage({ error: String(e) });
     }
@@ -46,6 +46,6 @@ self_.onmessage = ({ data: job }) => {
       ball: ({ bend }, peak) => self_.postMessage({ is: 'ball', bend, peak } satisfies StoryMessage),
     },
   );
-  const bytes = encodeSheet({ w, h, mat: r.sheet.mat, tris: r.sheet.tris, bend: r.sheet.bend, z: r.z, peak: r.peak, rest: r.rest, core: job.core });
+  const bytes = encodeSheet({ w, h, mat: r.sheet.mat, tris: r.sheet.tris, bend: r.sheet.bend, z: r.z, off: r.off, peak: r.peak, rest: r.rest, core: job.core });
   self_.postMessage({ is: 'done', bytes } satisfies StoryMessage, [bytes.buffer]);
 };

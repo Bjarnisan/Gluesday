@@ -1,0 +1,201 @@
+/**
+ * The outline of a crumpled card. A card with folds in it takes less room than a flat one: its edges run in waves and its corners have
+ * come in and up. This says where the paper near the edge really is, once, for everybody who draws the card: the Standard renderer
+ * moves its finished picture (render/edgeWarp.ts), 3D paper and Ray traced move the points of their sheets (three/scene3d/build.ts).
+ * The same numbers also end the film (show/stage.ts), so nothing jumps.
+ *
+ * Only the paper near the edge is moved; the middle of the card stays where it is, dot for dot. Pure.
+ */
+import type { Project } from '../model/types';
+import type { CreaseRim } from './bake';
+import { creaseMap } from './maps';
+import { creaseView } from './record';
+
+/** The film is seen from this high above the table (mm): what stands up looks a little larger. */
+export const EYE_MM = 620;
+/** The paper is moved in full up to this far from the edge, and not at all from there on (mm). */
+const NEAR_MM = 3;
+const DEEP_MM = 26;
+/** Beyond the card the shift runs out (what is around the card moves with its edge, render/shaders/creaseEdge.ts). */
+export const OUT_MM = 18;
+const MAP_PX_PER_MM = 2;
+
+export interface CreaseEdge {
+  key: string;
+  widthMm: number;
+  heightMm: number;
+  /** Where the paper at x, y (card mm, y down) has gone to: how far along x and y. */
+  shift(x: number, y: number): [number, number];
+  /**
+   * The way back, for whoever has a flat picture: from a place on the table to the place in the picture (dx, dy), and how high the
+   * paper stands there (mm). RGBA; covers the card and OUT_MM around it.
+   */
+  back: { width: number; height: number; data: Float32Array };
+  /** The furthest the picture is moved within this part of the card (mm). */
+  reach(x0: number, y0: number, x1: number, y1: number): number;
+}
+
+const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+
+/** Linear between the texels of `d` (n values each), held at its rim. */
+function sampler(width: number, height: number, d: Float32Array, n: number) {
+  return (a: number, b: number, c: number): number => {
+    const x = Math.min(width - 1, Math.max(0, a)), y = Math.min(height - 1, Math.max(0, b));
+    const i = Math.min(width - 2, Math.floor(x)), j = Math.min(height - 2, Math.floor(y)), s = x - i, t = y - j;
+    const o = (j * width + i) * n + c, r = width * n;
+    return (d[o] * (1 - s) + d[o + n] * s) * (1 - t) + (d[o + r] * (1 - s) + d[o + r + n] * s) * t;
+  };
+}
+
+export interface RimSheet {
+  rim: CreaseRim;
+  /** How much of its height is left, 0..1. */
+  relief: number;
+}
+
+/**
+ * A little smoother (0.7 mm), and more so where the paper is folded so steeply that two places of it would lie on one: a picture cannot
+ * show the one under the other, its edge would look chewed.
+ */
+function unfold(d: Float32Array, w: number, h: number, mx: number, my: number): void {
+  const R = 3, tmp = new Float32Array(d.length), old = new Float32Array(d.length);
+  const moved: number[] = [];
+  for (let j = R; j < h - R; j++) for (let i = R; i < w - R; i++) if (d[(j * w + i) * 2] || d[(j * w + i) * 2 + 1]) moved.push(j * w + i);
+  // (along, then across; the second needs the first a little further out)
+  for (let c = 0; c < 2; c++) {
+    for (let j = 0; j < h; j++) for (let i = 2; i < w - 2; i++) {
+      const o = (j * w + i) * 2 + c;
+      tmp[o] = (3 * d[o] + 2 * (d[o - 2] + d[o + 2]) + d[o - 4] + d[o + 4]) / 9;
+    }
+    const r = 2 * w;
+    for (const t of moved) {
+      const o = t * 2 + c;
+      d[o] = (3 * tmp[o] + 2 * (tmp[o - r] + tmp[o + r]) + tmp[o - 2 * r] + tmp[o + 2 * r]) / 9;
+    }
+  }
+  const mark = new Uint8Array(w * h);
+  for (let pass = 1; pass < 14; pass++) {
+    const steep: number[] = [];
+    for (const t of moved) {
+      const o = t * 2;
+      const xx = (d[o + 2] - d[o - 2]) / (2 * mx), yy = (d[o + 2 * w + 1] - d[o - 2 * w + 1]) / (2 * my);
+      const xy = (d[o + 2 * w] - d[o - 2 * w]) / (2 * my), yx = (d[o + 3] - d[o - 1]) / (2 * mx);
+      if (Math.min(xx, yy) > -0.45 && Math.max(Math.abs(xy), Math.abs(yx)) < 0.6) continue;
+      for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) {
+        const q = t + b * w + a, x = q % w, y = (q / w) | 0;
+        if (mark[q] === pass || x < R || y < R || x >= w - R || y >= h - R) continue;
+        mark[q] = pass;
+        steep.push(q);
+      }
+    }
+    if (!steep.length) return;
+    old.set(d);
+    for (const t of steep)
+      for (let c = 0; c < 2; c++) {
+        let s = 0;
+        for (let b = -R; b <= R; b++) for (let a = -R; a <= R; a++) s += (R + 1 - Math.abs(a)) * (R + 1 - Math.abs(b)) * old[(t + b * w + a) * 2 + c];
+        d[t * 2 + c] = s / 256;
+      }
+  }
+}
+
+export function edgeOf(key: string, W: number, H: number, sheets: readonly RimSheet[], fx = false, fy = false, up: 1 | -1 = 1): CreaseEdge {
+  const deep = Math.min(DEEP_MM, 0.42 * Math.min(W, H)), most = Math.min(12, 0.1 * Math.min(W, H));
+  const rims = sheets.map(({ rim, relief }) => ({ at: sampler(rim.width, rim.height, rim.data, 3), rim, relief }));
+  const sum = (x: number, y: number): [number, number, number] => {
+    let dx = 0, dy = 0, z = 0;
+    for (const { at, rim, relief: r } of rims) {
+      const a = (fx ? 1 - x / W : x / W) * (rim.width - 1), b = (fy ? 1 - y / H : y / H) * (rim.height - 1);
+      // (what a slope saves in length goes with its square)
+      dx += (fx ? -1 : 1) * r * r * at(a, b, 0);
+      dy += (fy ? -1 : 1) * r * r * at(a, b, 1);
+      z += r * at(a, b, 2);
+    }
+    return [dx, dy, z];
+  };
+  const moved = (px: number, py: number): [number, number] => {
+    const out = Math.hypot(Math.max(0, -px, px - W), Math.max(0, -py, py - H));
+    if (out >= OUT_MM) return [0, 0];
+    const x = Math.min(W, Math.max(0, px)), y = Math.min(H, Math.max(0, py));
+    const k = (1 - ease((Math.min(x, y, W - x, H - y) - NEAR_MM) / (deep - NEAR_MM))) * (1 - ease(out / OUT_MM));
+    if (k <= 0) return [0, 0];
+    const [dx, dy, z] = sum(x, y);
+    const big = z / (EYE_MM - z);
+    let ax = dx + (x + dx - W / 2) * big, ay = dy + (y + dy - H / 2) * big;
+    // (the card never reaches further than a flat one: a picture without a table ends there)
+    ax = Math.min(W - x, Math.max(-x, ax));
+    ay = Math.min(H - y, Math.max(-y, ay));
+    const far = Math.hypot(ax, ay), s = far > most ? (k * most) / far : k;
+    return [ax * s, ay * s];
+  };
+
+  const w = Math.round((W + 2 * OUT_MM) * MAP_PX_PER_MM), h = Math.round((H + 2 * OUT_MM) * MAP_PX_PER_MM);
+  const mx = (W + 2 * OUT_MM) / w, my = (H + 2 * OUT_MM) / h;
+  let top = 0;
+  if (up < 0) for (const { rim, relief } of rims) for (let i = 2; i < rim.data.length; i += 3) top = Math.max(top, relief * rim.data[i]);
+  const data = new Float32Array(w * h * 4);
+  // the shift on the same grid, so that all the rest only looks things up
+  const fwd = new Float32Array(w * h * 2);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) fwd.set(moved((i + 0.5) * mx - OUT_MM, (j + 0.5) * my - OUT_MM), (j * w + i) * 2);
+  unfold(fwd, w, h, mx, my);
+  const at = sampler(w, h, fwd, 2);
+  const shift = (x: number, y: number): [number, number] => {
+    const a = (x + OUT_MM) / mx - 0.5, b = (y + OUT_MM) / my - 0.5;
+    const ax = at(a, b, 0), ay = at(a, b, 1);
+    return x < 0 || y < 0 || x > W || y > H ? [ax, ay] : [Math.min(W - x, Math.max(-x, ax)), Math.min(H - y, Math.max(-y, ay))];
+  };
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++) {
+      const o = (j * w + i) * 4;
+      const x = (i + 0.5) * mx - OUT_MM, y = (j + 0.5) * my - OUT_MM;
+      // the place that has come here: x = q + shift(q)
+      let qx = x, qy = y;
+      if (Math.min(x, y, W - x, H - y) < deep + most)
+        for (let n = 0; n < 20; n++) {
+          const a = (qx + OUT_MM) / mx - 0.5, b = (qy + OUT_MM) / my - 0.5;
+          const ex = x - at(a, b, 0) - qx, ey = y - at(a, b, 1) - qy;
+          // (shorter steps later on: at a steeply folded corner whole ones would swing)
+          const go = n < 3 ? 1 : 0.6;
+          qx += ex * go;
+          qy += ey * go;
+          if (Math.abs(ex) + Math.abs(ey) < 1e-3) break;
+        }
+      data[o] = qx - x;
+      data[o + 1] = qy - y;
+      const z = sum(Math.min(W, Math.max(0, qx)), Math.min(H, Math.max(0, qy)))[2];
+      data[o + 2] = Math.max(0, up > 0 ? z : top - z);
+    }
+  const reach = (x0: number, y0: number, x1: number, y1: number): number => {
+    let m = 0;
+    for (let j = Math.max(0, Math.floor((y0 + OUT_MM) / my)); j < Math.min(h, (y1 + OUT_MM) / my); j++)
+      for (let i = Math.max(0, Math.floor((x0 + OUT_MM) / mx)); i < Math.min(w, (x1 + OUT_MM) / mx); i++) {
+        const o = (j * w + i) * 4;
+        m = Math.max(m, Math.abs(data[o]), Math.abs(data[o + 1]));
+      }
+    return m;
+  };
+  return { key, widthMm: W, heightMm: H, shift, back: { width: w, height: h, data }, reach };
+}
+
+/** The last few: the pages of a card, a step of undo. */
+const made: CreaseEdge[] = [];
+
+/** Null: the outline is straight (no creases, a picture for paper, creases that are still being read). */
+export function creaseEdge(p: Pick<Project, 'crease' | 'canvas' | 'opening'>): CreaseEdge | null {
+  const c = p.crease;
+  if (!c || c.edge === 'straight') return null;
+  const maps = c.sheets.map((id) => creaseMap(id));
+  if (maps.some((m) => m === undefined)) return null;
+  const sheets = maps.flatMap((m, i) => (m?.rim ? [{ rim: m.rim, relief: c.relief * 0.65 ** (maps.length - 1 - i) }] : []));
+  if (!sheets.length) return null;
+  const { fx, fy, up } = creaseView(c, p.opening?.open, p.opening?.fold);
+  const W = (p.canvas.widthPx * 25.4) / p.canvas.dpi, H = (p.canvas.heightPx * 25.4) / p.canvas.dpi;
+  const key = [c.sheets.join(), c.relief, fx, fy, up, W, H].join('|');
+  let e = made.find((q) => q.key === key);
+  if (!e) {
+    e = edgeOf(key, W, H, sheets, fx, fy, up);
+    made.unshift(e);
+    made.length = Math.min(made.length, 5);
+  }
+  return e;
+}

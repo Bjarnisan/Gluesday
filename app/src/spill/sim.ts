@@ -34,6 +34,8 @@ export interface Ground {
   /** dye that can still come off: rgb absorbance and how much */
   dye: Float32Array;
   dyeLeft: Float32Array;
+  /** felt tip or paint lies here: it runs far further than the colour of a paper */
+  felt: Uint8Array;
 }
 
 export const emptyGround = (w: number, h: number, cell: number, x0 = 0, y0 = 0): Ground => ({
@@ -45,6 +47,7 @@ export const emptyGround = (w: number, h: number, cell: number, x0 = 0, y0 = 0):
   wax: new Uint8Array(w * h),
   dye: new Float32Array(w * h * 3),
   dyeLeft: new Float32Array(w * h),
+  felt: new Uint8Array(w * h),
 });
 
 /** Everything that stays when the card is kept (and comes back on undo). */
@@ -96,6 +99,8 @@ export class Spill {
   readonly filmMax: Float32Array;
   /** dye adrift in the paper (rgb) and dye put down */
   readonly ink: Float32Array;
+  /** clouds of felt tip round the lines that got wet (rgb), made with the tide */
+  readonly bloom: Float32Array;
   /** fibres rubbed up by the towel */
   readonly pill: Float32Array;
   private readonly fx: Float32Array;
@@ -123,6 +128,7 @@ export class Spill {
     this.h = f(); this.p = f(); this.s = f(); this.q = f(); this.d = f(); this.tide = f();
     this.wetMax = f(); this.filmMax = f(); this.pill = f();
     this.ink = new Float32Array(n * 3);
+    this.bloom = new Float32Array(n * 3);
     this.fx = f(); this.fy = f(); this.head = f(); this.out = f(); this.ds = f(); this.dq = f();
     this.di = new Float32Array(n * 3);
     this.pin = f(); this.kx = f(); this.ky = f();
@@ -487,6 +493,7 @@ export class Spill {
         const k = j * W + i;
         amount[k] = this.q[k] + this.d[k] + this.p[k];
       }
+    this.updateBloom(x0, y0, x1, y1);
     const soft = blur(amount, W, x0, y0, x1, y1, 4);
     // two outlines: where the paper's wet ended, and (fainter, further in) where the puddle itself lay
     for (const [field, level, strength] of [[this.wetMax, 0.22, 1], [this.filmMax, 0.1, 0.6]] as const) {
@@ -507,6 +514,37 @@ export class Spill {
           const vary = 0.45 + 1.1 * noise(x / 9, y / 9, 31);
           const ring = Math.exp(-((mm / 0.75) ** 2)) + 0.22 * Math.exp(-mm / 3.5);
           tide[k] = Math.max(tide[k], ring * strength * vary * Math.min(1, soft[k] * 6));
+        }
+    }
+  }
+
+  /** Wet felt tip lets its colour out into the paper round it, a few mm, further in some places than others. */
+  private updateBloom(x0: number, y0: number, x1: number, y1: number): void {
+    const { g, bloom, wetMax, ink } = this;
+    const W = g.w;
+    bloom.fill(0);
+    const source = new Float32Array(this.n);
+    const reach = Math.max(2, Math.round(2.6 / g.cell));
+    for (let c = 0; c < 3; c++) {
+      let any = false;
+      for (let j = y0; j <= y1; j++)
+        for (let i = x0; i <= x1; i++) {
+          const k = j * W + i;
+          // what has been let go there, as a share of all it can
+          source[k] = g.felt[k] && ink[k * 3 + c] > 0 ? g.dye[k * 3 + c] * Math.min(1, wetMax[k] * 1.6) : 0;
+          if (source[k]) any = true;
+        }
+      if (!any) continue;
+      const cloud = blur(source, W, x0, y0, x1, y1, reach);
+      for (let j = y0; j <= y1; j++)
+        for (let i = x0; i <= x1; i++) {
+          const k = j * W + i;
+          if (!cloud[k] || g.wax[k] || g.cap[k] <= 0) continue;
+          const x = i * g.cell, y = j * g.cell;
+          const uneven = 0.3 + 1.9 * noise(x / 3.2, y / 3.2, 37) * noise(x / 1.3, y / 1.3, 39) + 0.4 * noise(x / 7, y / 7, 41);
+          // paint clouds pile up at their rim rather than fading evenly
+          const v = cloud[k] * 1.7 * uneven * Math.min(1, wetMax[k] * 2.5);
+          bloom[k * 3 + c] = Math.min(0.75, v);
         }
     }
   }
@@ -590,12 +628,12 @@ export class Spill {
     const n = this.n;
     const stain = new Float32Array(n), tide = this.tide.slice();
     for (let i = 0; i < n; i++) stain[i] = this.q[i] + this.d[i] + this.p[i];
-    return { s: this.s.slice(), film: this.h.slice(), stain, tide, wetMax: this.wetMax.slice(), dye: this.ink.slice(), pill: this.pill.slice() };
+    return { s: this.s.slice(), film: this.h.slice(), stain, tide, wetMax: this.wetMax.slice(), dye: this.ink.map((v, i) => v + this.bloom[i]), pill: this.pill.slice() };
   }
 
   /** Puts a kept card back (dry), or a clean one. */
   restore(m: Marks | null): void {
-    for (const a of [this.h, this.p, this.s, this.q, this.d, this.tide, this.wetMax, this.filmMax, this.ink, this.pill, this.fx, this.fy]) a.fill(0);
+    for (const a of [this.h, this.p, this.s, this.q, this.d, this.tide, this.wetMax, this.filmMax, this.ink, this.bloom, this.pill, this.fx, this.fy]) a.fill(0);
     this.bx0 = this.by0 = 1e9;
     this.bx1 = this.by1 = -1;
     this.tiltX = this.tiltY = 0;

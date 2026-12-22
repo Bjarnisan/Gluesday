@@ -19,6 +19,8 @@ import type { RenderInput, RenderLayer } from '../render/contracts';
 import { resolvePrintMode } from '../render/Renderer';
 import { getPaperType } from '../model/papers';
 import * as M from './model';
+import { stainTint } from '../build/spillPiece';
+import type { SpillMap } from '../model/spill';
 
 // ---- the engine that draws the flat card ---------------------------------------------------------
 
@@ -58,6 +60,8 @@ interface Patch {
   rgba: Uint8ClampedArray;
   /** mm * 25 from its own cut edge (null: near enough to the middle). */
   edge: Uint8ClampedArray | null;
+  /** RGB: what spilt cocoa multiplies the colour by (white = clean). Absent: none on it. */
+  stain?: Uint8ClampedArray;
 }
 
 export interface Unit {
@@ -142,6 +146,22 @@ function piecePatch(p: BuiltPiece, m: Mat3, W: number, H: number, pxmm: number):
   return { x: at.box[0], y: at.box[1], w: at.box[2], h: at.box[3], rgba: at.data, edge: dist };
 }
 
+/** The cocoa on a raster of a layer's pieces, placed on the card like the raster itself. */
+function stainOn(patch: Patch, map: SpillMap, buildScale: number, x: number, y: number, w: number, h: number, mat: Mat3, W: number, H: number, pxmm: number): Patch {
+  const data = stainTint(x, y, w, h, { map, buildScale, pxPerMm: pxmm * buildScale, tag: '' });
+  if (!data) return patch;
+  const img = new ImageData(w, h);
+  img.data.set(data);
+  const at = placed(img, mat, x, y, W, H);
+  if (!at) return patch;
+  const d = at.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const a = d[i + 3] / 255;
+    for (let c = 0; c < 3; c++) d[i + c] = d[i + c] * a + 255 * (1 - a);
+  }
+  return { ...patch, stain: d };
+}
+
 function pathPatch(box: Box, draw: (g: OffscreenCanvasRenderingContext2D) => void): Patch {
   const [x, y, w, h] = box;
   const g = scratch(w, h);
@@ -216,20 +236,24 @@ function unitsOf(project: Project, input: RenderInput, W: number, H: number): Un
     const m = rl.layerMatrix;
     if (l.kind === 'craft') {
       const s = built.craft;
-      if (!s) continue;
+      // (holes are part of the paper: they age with it and never come off)
+      if (!s || l.craft === 'pins') continue;
       const img = new ImageData(s.w, s.h);
       img.data.set(s.alb);
       const at = placed(img, m, s.x0, s.y0, W, H);
       if (!at) continue;
+      const plain: Patch = { x: at.box[0], y: at.box[1], w: at.box[2], h: at.box[3], rgba: at.data, edge: null };
+      const patch = l.spill ? stainOn(plain, l.spill, built.buildScale, s.x0, s.y0, s.w, s.h, m, W, H, pxmm) : plain;
       for (let i = 3; i < at.data.length; i += 4) if (at.data[i] < 110) at.data[i] = 0;
       // (thread, and a button sewn on, are held by stitches: nothing to let go of)
       const glue = l.craft === 'thread' || l.sewn ? 'stitched' : resolveLook(project, l).glue.type;
-      units.push({ ...base, layerId: l.id, patches: [{ x: at.box[0], y: at.box[1], w: at.box[2], h: at.box[3], rgba: at.data, edge: null }], cls: M.materialIndex(l.craft === 'thread' ? 'yarn' : l.craft), fix: M.glueClass(glue), holds: M.GLUE_YEARS[glue], heavy: l.craft === 'button' || l.craft === 'eyes' ? 1 : 0.5, what: WHAT[l.craft], skill: craftSkill(project, l) });
+      units.push({ ...base, layerId: l.id, patches: [patch], cls: M.materialIndex(l.craft === 'thread' ? 'yarn' : l.craft), fix: M.glueClass(glue), holds: M.GLUE_YEARS[glue], heavy: l.craft === 'button' || l.craft === 'eyes' ? 1 : 0.5, what: WHAT[l.craft], skill: craftSkill(project, l) });
       continue;
     }
     built.pieces.forEach((p, i) => {
-      const patch = piecePatch(p, m, W, H, pxmm);
-      if (!patch) return;
+      const drawn = piecePatch(p, m, W, H, pxmm);
+      if (!drawn) return;
+      const patch = l.spill && !p.paper.metallic ? stainOn(drawn, l.spill, built.buildScale, p.x, p.y, p.width, p.height, m, W, H, pxmm) : drawn;
       const look = p.look;
       const written = l.kind === 'text' ? l.written : undefined;
       const picture = l.kind === 'image' || (l.kind === 'shape' && l.fill.kind === 'image');
@@ -327,6 +351,8 @@ export interface Surface {
   a: Uint8Array;
   m: Uint8Array;
   k: Uint8Array;
+  /** what cocoa multiplies the pieces' own colour by (white = none); absent when no piece has any */
+  s?: Uint8Array;
 }
 
 export interface StoryMaps {
@@ -528,6 +554,12 @@ function lay(s: Surface, u: Unit, W: number, H: number, id: number, near: Patch 
           a[o + 1] += (p.rgba[q + 1] - a[o + 1]) * t;
           a[o + 2] += (p.rgba[q + 2] - a[o + 2]) * t;
         }
+        if (s.s) {
+          // (as the colour above is laid; what is pictured as lit keeps no stain of its own)
+          if (u.lit) {
+            if (owns) s.s[o] = s.s[o + 1] = s.s[o + 2] = 255;
+          } else for (let c = 0; c < 3; c++) s.s[o + c] += ((p.stain ? p.stain[q + c] : 255) - s.s[o + c]) * (al / 255);
+        }
         if (al >= 128) {
           if (!u.drawn) (m[o] = u.cls), (m[o + 3] = rate), (k[o] = p.edge ? p.edge[q / 4] : 255);
           k[o + 2] = u.ink;
@@ -560,6 +592,7 @@ export async function storyMaps(p: Prepared, id: M.StoryId): Promise<StoryMaps> 
     }));
   }
   const top = cardSurface(p, p.lit), back = cardSurface(p, under);
+  if (p.units.some((u) => u.patches.some((q) => q.stain))) (top.s = new Uint8Array(W * H * 4).fill(255)), (back.s = new Uint8Array(W * H * 4).fill(255));
   const b = new Uint8Array(W * H * 4);
   const fall = new Float32Array((MAX + 1) * 4);
   const fallers: Faller[] = [];
