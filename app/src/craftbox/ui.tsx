@@ -155,6 +155,7 @@ export function CraftProps(props: { layer: CraftLayer }) {
             ]}
             onChange={(v) => edit((l) => void (v === 'thread' ? (l.sewn = SEAM_THREAD) : delete l.sewn), 'Held on by')}
           />
+          {layer.sewn && <div className="pp-sub">Thread colour</div>}
           {layer.sewn && <ColorSwatch color={layer.sewn} swatches={SWATCHES.thread} onChange={(c) => edit((l) => void (l.sewn = c), 'Thread colour')} label="Thread colour" />}
         </Setting>
       )}

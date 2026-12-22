@@ -8,6 +8,7 @@ import { unpackStroke } from '../build/drawing';
 import { layWrite } from '../build/inkRun';
 import { writeJob } from '../build/written';
 import { threadStrokes } from '../craftbox/model';
+import { seamLines, SEAM_INSET_MM, SEAM_THREAD } from '../craftbox/stitches';
 import { drawNeedle } from '../fx/overlay/needle';
 import { cardSkill, eventsFrom, type Cue, type TimedCue } from '../sound/filmSound';
 import { mix, type SoundEvent } from '../sound/mix';
@@ -236,6 +237,8 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
     for (const id of Object.keys(final.assets)) await getAssetBitmap(id).then((b) => void pics.set(id, b), () => undefined);
 
     // ---- the card at one point of the story ------------------------------------------------------------------------------
+    /** Sewn pieces that lie there but are not sewn on yet. */
+    const bare = new Set<ID>();
     const present = new Set<ID>(script.startWith), unmoved = new Set<ID>(script.movers), binned = new Set<ID>();
     /** Drawings not yet finished: how many strokes are there. */
     const shown = new Map<ID, number>();
@@ -246,10 +249,11 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
     /** `only`: of these lettering layers, just the letters named are on the card yet. */
     const photo = async (on: ReadonlySet<ID> = present, only?: ReadonlyMap<ID, ReadonlySet<string>>): Promise<Photo> => {
       stop();
-      const key = [[...on], [...unmoved].filter((id) => on.has(id)), [...binned], [...stale].filter((id) => on.has(id)), [...(only ?? [])].map(([id, keep]) => `${id}:${[...keep].sort()}`), [...shown].map(([id, n]) => `${id}=${n}`)].map((a) => a.sort().join()).join('|');
+      const key = [[...on], [...unmoved].filter((id) => on.has(id)), [...binned], [...stale].filter((id) => on.has(id)), [...(only ?? [])].map(([id, keep]) => `${id}:${[...keep].sort()}`), [...shown].map(([id, n]) => `${id}=${n}`), [...bare]].map((a) => a.sort().join()).join('|');
       const hit = photos.get(key);
       if (hit) return (photos.delete(key), photos.set(key, hit), hit);
-      const p: Project = { ...candleOut(script.state(on, unmoved, binned, stale, shown)), finish: lens };
+      let p: Project = { ...candleOut(script.state(on, unmoved, binned, stale, shown)), finish: lens };
+      if (bare.size) p = { ...p, layers: p.layers.map((l) => (bare.has(l.id) ? { ...l, look: { ...l.look, glue: { ...l.look.glue, type: 'none' as const, lift: 0 } } } : l)) };
       eng.setProject(p);
       if (only) {
         // built whole first, then photographed with only those letters: their places, shadows and glue are the final ones
@@ -1286,12 +1290,30 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
     };
 
     const playBeat = async (beat: Beat): Promise<void> => {
-      if (beat.kind === 'add') await playAdd(beat);
-      else if (beat.kind === 'draw') await playTrace(beat, script.layer(beat.ids[0]));
+      if (beat.kind === 'add') {
+        // a sewn piece is laid down first, then the needle goes round it
+        const l = beat.ids.length === 1 && beat.style === 'full' ? script.layer(beat.ids[0]) : undefined;
+        const sewn = !!l && (l.kind === 'image' || l.kind === 'shape') && resolveLook(final, l).glue.type === 'stitched';
+        if (sewn) bare.add(l.id);
+        await playAdd(beat);
+        if (sewn) await sewRound(l);
+      } else if (beat.kind === 'draw') await playTrace(beat, script.layer(beat.ids[0]));
       else if (beat.kind === 'remove') await playRemove(beat);
       else if (beat.kind === 'retext') await playRetext(beat);
       else await playMove(beat);
     };
+    const sewRound = async (layer: Layer): Promise<void> => {
+      const before = await photo();
+      bare.delete(layer.id);
+      const after = await photo();
+      const s = k / mm; // film px per card mm
+      const rings = (after.outlines.get(layer.id) ?? []).map((r) => r.map(([x, y]): Pt => [x / s, y / s]));
+      const colour = resolveLook(final, layer).glue.thread ?? SEAM_THREAD;
+      const ways = seamLines(rings, SEAM_INSET_MM).map((l) => ({ lines: [l.map(([x, y]): Pt => [x * s, y * s])], w: 5 * s, thread: colour }));
+      tracing = 'paper';
+      await trail(before, after, ways, 22, `sew ${nameOf(layer)}`);
+    };
+
     /** Everything of the page is on it, also whatever was left out of the story. */
     const complete = async (): Promise<Photo> => {
       for (const it of script.items) if (!it.mistake) for (const id of it.ids) present.add(id);
