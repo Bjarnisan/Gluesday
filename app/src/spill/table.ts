@@ -3,6 +3,7 @@
  * marshmallows, pieces that come unstuck, the paper towel, drying, and keeping the result.
  */
 import { pxPerMm } from '../model/units';
+import { skillName } from '../model/skill';
 import { useStore } from '../state/store';
 import type { Project } from '../model/types';
 import { readCard, type Card } from './card';
@@ -33,7 +34,7 @@ export function amountFor(skill: number): { kind: 'flood' | 'drop' | 'never'; vo
   if (skill < 0.4) return { kind: 'flood', volume: 10000, say: 'Most of the mug.' };
   if (skill < 0.65) return { kind: 'flood', volume: 4200, say: 'A good slosh.' };
   if (skill < 0.95) return { kind: 'drop', volume: 110, say: 'You catch it. One drop gets away.' };
-  return { kind: 'never', volume: 0, say: 'God-like never spills. Click where the mug should stand: it leaves a neat ring.' };
+  return { kind: 'never', volume: 0, say: `${skillName(1)} never spills. Click where the mug should stand: it leaves a neat ring.` };
 }
 
 export class Table {

@@ -10851,3 +10851,8 @@ Carried by: RND-175, RND-177, CUT-178, DOC-275. The question was whether the can
 > I really liked the effect of the candle giving of light
 
 Carried by: RND-175, RND-176. Said about the experiment where one blows on the card. Blowing itself got a No.
+
+**DOC-280 · Spill cocoa on the card, as a real part of it** — *Partly met* · user
+The owner saw the experiment and answered "Yes, as a real part of the card": the stain is saved and is there in pictures, films and what you send; the wet cocoa and the towel are made better.
+Deduced: stored per card, per piece and per page with a version and a check on load; one undo step; every renderer shows it; a slid piece takes its part and leaves a clean patch; waves as relief; "Spill cocoa" beside "Hold a match", by keyboard too; skill follows the card; a card without a stain is unchanged.
+Evidence: `app/src/spill`, `app/src/model/spill.ts`, `app/src/spill/__tests__`, `docs/experiments/SPILL.md`; used headless in Edge. Partly: films, the envelope player and a card that opens in 3D were not looked at one by one.

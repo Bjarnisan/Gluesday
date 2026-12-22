@@ -132,94 +132,11 @@ export async function readCard(widthPx: number): Promise<Card> {
       ground.rate[c] = bare.rate;
     }
 
-  // the pieces, lowest first, so that the top one has the last word
-  const pieces: Piece[] = [];
-  const burnW = burn.sim.w;
-  const order = [...p.layers].filter((l) => burn.level.has(l.id)).sort((a, b) => burn.level.get(a.id)! - burn.level.get(b.id)!);
-  for (const layer of order) {
-    await yieldToMain();
-    const feet = new Set(burn.foot.get(layer.id));
-    const level = burn.level.get(layer.id)!;
-    const built = layer.kind === 'tape' ? undefined : engine.builder.latest(layer.id);
-    const paper = built?.pieces.find((q) => !q.ink)?.paper;
-    const kind = layer.kind === 'tape' ? null : paperOf(paper?.id ?? 'cardstock');
-    const cells: number[] = [];
-    for (let j = 0; j < h; j++)
-      for (let i = 0; i < w; i++) {
-        const [x, y] = at(i, j);
-        if (x < 0 || y < 0 || x > cardW || y > cardH) continue;
-        const b = Math.floor((y * k) / burn.cellPx) * burnW + Math.floor((x * k) / burn.cellPx);
-        if (feet.has(b)) cells.push(j * w + i);
-      }
-    if (!cells.length) continue;
-    const moves = layer.kind === 'image' || layer.kind === 'shape' || layer.kind === 'text';
-    let slot = 0;
-    if (moves && pieces.length < MAX_PIECES) {
-      let sx = 0, sy = 0;
-      for (const c of cells) {
-        sx += c % w;
-        sy += (c / w) | 0;
-      }
-      const glue = resolveLook(p, layer).glue.type;
-      const [cx, cy] = at(sx / cells.length - 0.5, sy / cells.length - 0.5);
-      slot = pieces.length + 1;
-      pieces.push({ id: layer.id, slot, level, cx, cy, soluble: SOLUBLE[glue] ?? 0.1, cells });
-    }
-    for (const c of cells) {
-      ground.z[c] = 0.35 + 0.5 * level;
-      meta[c * 4] = slot;
-      meta[c * 4 + 1] = level;
-      ground.dyeLeft[c] = 0;
-      if (!kind || paper?.metallic || ('sticker' in layer && layer.sticker)) {
-        // tape, foil and stickers: water runs over them and leaves nothing
-        ground.cap[c] = 0;
-        ground.rate[c] = 0;
-        meta[c * 4 + 3] = 255;
-        continue;
-      }
-      ground.cap[c] = kind.cap;
-      ground.rate[c] = kind.rate;
-      if (layer.kind === 'image') continue;
-      const [x, y] = at(c % w, (c / w) | 0);
-      const q = pixel(x, y);
-      dye(ground, c, picture[q], picture[q + 1], picture[q + 2], kind.dye);
-    }
-  }
-
   const fine = 5; // px per mm
   const ids = document.createElement('canvas');
   ids.width = Math.ceil(cardW * fine);
   ids.height = Math.ceil(cardH * fine);
-  const ig = ids.getContext('2d', { willReadFrequently: true })!;
-  for (const layer of order) {
-    const rings: [number, number][][] = [];
-    if (layer.kind === 'tape') {
-      const m = layerMatrix(layer, undefined);
-      rings.push(tapeOutline(tapePose(layer), layer.lengthMm, layer.widthMm).map(([x, y]) => mat3Apply(m, x * k, y * k)));
-    } else {
-      const built = engine.builder.latest(layer.id);
-      const m = layerMatrix(layer, built);
-      for (const q of built?.pieces ?? []) if (!q.ink) for (const ring of q.rings) rings.push(ring.map(([x, y]) => mat3Apply(m, x, y)));
-    }
-    const slot = pieces.find((q) => q.id === layer.id)?.slot ?? 0;
-    ig.fillStyle = ig.strokeStyle = `rgb(${slot * 10},${burn.level.get(layer.id)! * 40},0)`;
-    ig.lineWidth = 0.7 * fine;
-    ig.lineJoin = 'round';
-    for (const ring of rings) {
-      ig.beginPath();
-      for (const [x, y] of ring) ig.lineTo((x / k) * fine, (y / k) * fine);
-      ig.closePath();
-      ig.fill();
-      ig.stroke();
-    }
-  }
-  const px = ig.getImageData(0, 0, ids.width, ids.height);
-  for (let i = 3; i < px.data.length; i += 4) {
-    if (px.data[i] < 128) px.data[i - 3] = px.data[i - 2] = 0;
-    px.data[i] = 255;
-  }
-  ig.putImageData(px, 0, 0);
-
+  const order = [...p.layers].filter((l) => burn.level.has(l.id)).sort((a, b) => burn.level.get(a.id)! - burn.level.get(b.id)!);
   // who lies on top, finer than the cells: what a piece covers stays clean on the card
   const ownerW = ids.width, ownerH = ids.height;
   const owner = new Uint16Array(ownerW * ownerH);
@@ -228,6 +145,7 @@ export async function readCard(widthPx: number): Promise<Card> {
   sheet.width = ownerW;
   sheet.height = ownerH;
   const og = sheet.getContext('2d', { willReadFrequently: true })!;
+  const covers = new Map<string, Uint8Array>();
   for (const layer of order) {
     await yieldToMain();
     const built = layer.kind === 'tape' ? undefined : engine.builder.latest(layer.id);
@@ -265,8 +183,95 @@ export async function readCard(widthPx: number): Promise<Card> {
     }
     const a = og.getImageData(0, 0, ownerW, ownerH).data;
     owners.push({ id: layer.id, takes: takes && box[2] > box[0], box });
-    for (let i = 0; i < owner.length; i++) if (a[i * 4 + 3] > 127) owner[i] = owners.length;
+    const mask = new Uint8Array(owner.length);
+    for (let i = 0; i < owner.length; i++) if (a[i * 4 + 3] > 127) {
+      owner[i] = owners.length;
+      mask[i] = 1;
+    }
+    covers.set(layer.id, mask);
   }
+
+  // the pieces, lowest first, so that the top one has the last word
+  const pieces: Piece[] = [];
+  for (const layer of order) {
+    await yieldToMain();
+    const covered = covers.get(layer.id)!;
+    const level = burn.level.get(layer.id)!;
+    const built = layer.kind === 'tape' ? undefined : engine.builder.latest(layer.id);
+    const paper = built?.pieces.find((q) => !q.ink)?.paper;
+    const kind = layer.kind === 'tape' ? null : paperOf(paper?.id ?? 'cardstock');
+    // the cells whose middle the paper really covers (a rim round it would stay clean as a pale sliver)
+    const cells: number[] = [];
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < w; i++) {
+        const [x, y] = at(i, j);
+        if (x < 0 || y < 0 || x >= cardW || y >= cardH) continue;
+        if (covered[Math.floor(y * fine) * ids.width + Math.floor(x * fine)]) cells.push(j * w + i);
+      }
+    if (!cells.length) continue;
+    const moves = layer.kind === 'image' || layer.kind === 'shape' || layer.kind === 'text';
+    let slot = 0;
+    if (moves && pieces.length < MAX_PIECES) {
+      let sx = 0, sy = 0;
+      for (const c of cells) {
+        sx += c % w;
+        sy += (c / w) | 0;
+      }
+      const glue = resolveLook(p, layer).glue.type;
+      const [cx, cy] = at(sx / cells.length - 0.5, sy / cells.length - 0.5);
+      slot = pieces.length + 1;
+      pieces.push({ id: layer.id, slot, level, cx, cy, soluble: SOLUBLE[glue] ?? 0.1, cells });
+    }
+    for (const c of cells) {
+      ground.z[c] = 0.35 + 0.5 * level;
+      meta[c * 4] = slot;
+      meta[c * 4 + 1] = level;
+      ground.dyeLeft[c] = 0;
+      if (!kind || paper?.metallic || ('sticker' in layer && layer.sticker)) {
+        // tape, foil and stickers: water runs over them and leaves nothing
+        ground.cap[c] = 0;
+        ground.rate[c] = 0;
+        meta[c * 4 + 3] = 255;
+        continue;
+      }
+      ground.cap[c] = kind.cap;
+      ground.rate[c] = kind.rate;
+      if (layer.kind === 'image') continue;
+      const [x, y] = at(c % w, (c / w) | 0);
+      const q = pixel(x, y);
+      dye(ground, c, picture[q], picture[q + 1], picture[q + 2], kind.dye);
+    }
+  }
+
+  const ig = ids.getContext('2d', { willReadFrequently: true })!;
+  for (const layer of order) {
+    const rings: [number, number][][] = [];
+    if (layer.kind === 'tape') {
+      const m = layerMatrix(layer, undefined);
+      rings.push(tapeOutline(tapePose(layer), layer.lengthMm, layer.widthMm).map(([x, y]) => mat3Apply(m, x * k, y * k)));
+    } else {
+      const built = engine.builder.latest(layer.id);
+      const m = layerMatrix(layer, built);
+      for (const q of built?.pieces ?? []) if (!q.ink) for (const ring of q.rings) rings.push(ring.map(([x, y]) => mat3Apply(m, x, y)));
+    }
+    const slot = pieces.find((q) => q.id === layer.id)?.slot ?? 0;
+    ig.fillStyle = ig.strokeStyle = `rgb(${slot * 10},${burn.level.get(layer.id)! * 40},0)`;
+    ig.lineWidth = 0.7 * fine;
+    ig.lineJoin = 'round';
+    for (const ring of rings) {
+      ig.beginPath();
+      for (const [x, y] of ring) ig.lineTo((x / k) * fine, (y / k) * fine);
+      ig.closePath();
+      ig.fill();
+      ig.stroke();
+    }
+  }
+  const px = ig.getImageData(0, 0, ids.width, ids.height);
+  for (let i = 3; i < px.data.length; i += 4) {
+    if (px.data[i] < 128) px.data[i - 3] = px.data[i - 2] = 0;
+    px.data[i] = 255;
+  }
+  ig.putImageData(px, 0, 0);
 
   // drawings: what the picture loses without that layer
   for (const layer of p.layers) {

@@ -36,10 +36,10 @@ export function tintAt(g: SpillGrid, u: number, v: number, mx: number, my: numbe
     // fibres rubbed into little rolls, long across the grain, each with its own shadow
     const roll = clamp((noise01(mx * 2.2, my * 3.4, 41, 1, 2) - 0.55) * 7);
     const shade = clamp((noise01((mx - 0.25) * 2.2, (my - 0.35) * 3.4, 41, 1, 2) - 0.55) * 7);
-    const k = clamp(pill * 1.8);
-    const f = 1 + (roll * 0.05 - Math.max(0, shade - roll) * 0.28) * k;
+    const k = clamp(pill * 1.2);
+    const f = 1 + (roll * 0.03 - Math.max(0, shade - roll) * 0.16) * k;
     for (let c = 0; c < 3; c++) out.mul[c] = Math.min(1, out.mul[c] * f);
-    out.add = 24 * roll * k;
+    out.add = 9 * roll * k;
   }
   return true;
 }

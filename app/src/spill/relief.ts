@@ -9,6 +9,7 @@ import { NO_CRACK_MM } from '../crumple/bake';
 import { decodeSpill, hasSpill, sampleSpill } from '../model/spill';
 import { layerScaleXY } from '../engine/layerGeometry';
 import { pxPerMm } from '../model/units';
+import { groupIndex } from '../model/groups';
 import type { Project } from '../model/types';
 
 export const RELIEF_PX_PER_MM = 2;
@@ -56,7 +57,8 @@ function wetness(p: Project, w: number, h: number): Float32Array {
       }
   };
   if (p.spill) lay(p.spill, null, false);
-  for (const l of p.layers) if (l.spill && l.visible !== false) lay(l.spill, intoLayer(l), true);
+  const groups = groupIndex(p);
+  for (const l of p.layers) if (l.spill && groups.visible(l)) lay(l.spill, intoLayer(l), true);
   return out;
 }
 
@@ -65,7 +67,8 @@ let last: { key: unknown[]; map: CreaseMap | null } | null = null;
 /** The waves of the open card, or null: nothing to wave. Cached: the same card gives the same object. */
 export function spillRelief(p: Project): CreaseMap | null {
   if (!hasSpill(p)) return null;
-  const key: unknown[] = [p.id, p.spill, p.canvas, ...p.layers.flatMap((l) => (l.spill ? [l.spill, l.transform, l.visible] : []))];
+  const groups = groupIndex(p);
+  const key: unknown[] = [p.id, p.spill, p.canvas, ...p.layers.flatMap((l) => (l.spill ? [l.spill, l.transform, groups.visible(l)] : []))];
   if (last && last.key.length === key.length && last.key.every((v, i) => v === key[i])) return last.map;
   const k = pxPerMm(p.canvas.dpi);
   const w = Math.max(8, Math.round((p.canvas.widthPx / k) * RELIEF_PX_PER_MM)), h = Math.max(8, Math.round((p.canvas.heightPx / k) * RELIEF_PX_PER_MM));

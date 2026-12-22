@@ -8,7 +8,7 @@ import { layerScaleXY } from '../engine/layerGeometry';
 import { pxPerMm } from '../model/units';
 import { useStore } from '../state/store';
 import type { Project, Transform } from '../model/types';
-import type { Marks } from './sim';
+import { noise, type Marks } from './sim';
 import type { Card } from './card';
 
 export interface Moved {
@@ -62,11 +62,17 @@ const ownerAt = (card: Card, x: number, y: number): number => {
   return i < 0 || j < 0 || i >= card.ownerW || j >= card.ownerH ? -1 : card.owner[j * card.ownerW + i] - 1;
 };
 
-/** How much of the spot belongs to `who`: a soft edge, and a thread of cocoa creeps in under a paper's edge. */
+/**
+ * How much of the spot belongs to `who`. Cocoa creeps in under a paper's edge, further here than there, so a piece that
+ * is slid aside leaves a patch with an uneven brown rim and not a pale sliver.
+ */
 function share(card: Card, x: number, y: number, who: number): number {
+  if (ownerAt(card, x, y) === who) return 1;
+  const reach = 0.3 + 3.2 * Math.max(0, noise(x / 2.6, y / 2.6, 53) - 0.2);
   let n = 0;
-  for (const [dx, dy] of [[0, 0], [0.45, 0], [-0.45, 0], [0, 0.45], [0, -0.45]]) if (ownerAt(card, x + dx, y + dy) === who) n++;
-  return Math.min(1, n / 3);
+  for (const part of [0.5, 1])
+    for (let a = 0; a < 8; a++) if (ownerAt(card, x + Math.cos(a * 0.785) * reach * part, y + Math.sin(a * 0.785) * reach * part) === who) n++;
+  return Math.min(1, n / 5);
 }
 
 /** A grid over (x0, y0)..(x1, y1) of a thing's coordinates, filled by `at`, on top of what was there. */

@@ -191,7 +191,7 @@ export class Spill {
         const off = Math.abs(Math.hypot(x, y) - radius) / (width * (0.75 + 0.5 * noise(a * 3 + 9, r, seed)));
         if (off >= 1) return;
         // the foot of a mug never touches evenly: thick on one side, nearly nothing on another
-        const touch = Math.max(0, 0.55 + 0.45 * Math.cos(a - 2.2) + (noise(a * 2.2 + 4, r, seed + 1) - 0.5) * (0.5 + sloppy * 2.4));
+        const touch = Math.max(0, 1 - 0.45 * sloppy * (1 - Math.cos(a - 2.2)) + (noise(a * 2.2 + 4, r, seed + 1) - 0.5) * (0.25 + sloppy * 2.6));
         const add = (1 - off * off) * Math.min(1, touch * 1.3) * (0.16 + 0.2 * sloppy);
         if (this.g.wax[k]) return;
         const cap = this.g.cap[k];
