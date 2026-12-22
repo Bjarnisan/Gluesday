@@ -264,10 +264,12 @@ page: 2-3 s for the first, 9 s for the second, during which the page stands stil
 
 - **Light** (`light.ts`). The lamps of the Light tab keep their side, colour and strength, and become things in a room: a window with
   panes, a round shade, a flame. A lamp set very high comes down a little, a window much more: it shines along the table at about
-  20 degrees (`windowHeight`), or a white card would show neither its bow nor its surface. How much darker the far side is stands in one
-  number, `FALL_OFF` (0.4 = 40 % less light over 150 mm); the window's distance follows from it. A white sheet at the middle of the card
+  30 degrees (`windowHeight`), or a white card would show neither its bow nor its surface. How much darker the far side is stands in one
+  number, `FALL_OFF` (0.1 = 10 % less light over 150 mm); the window's distance follows from it, nearly 3 m. The bend of the card comes
+  on top: together at most 25 % on a bare white card (four measured: 24, 23, 12 and 23 %). `FALL_OFF_STRONG` is a window right beside the
+  card, not used. A white sheet at the middle of the card
   gets exactly what the Light tab says, so light falls off to one side by itself. The room (the same picture the mirrors see, without
-  the lamps) gives an eighth of the light. It is drawn from by an alias table and weighed against the scattered rays, so there are no fireflies.
+  the lamps) gives an eighth of the light, a fifth beside a window. It is drawn from by an alias table and weighed against the scattered rays, so there are no fireflies.
   When the camera balances the white, 30 % of a warm lamp's colour stays: candlelight looks like candlelight.
 - **Camera** (`camera.ts`). Four ready angles. The distance follows from the card, and the camera stands on the side the light comes
   from, so that it falls across the card (against a low window the table glares and colours go pale). `bright` is the exposure: white

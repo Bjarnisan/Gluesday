@@ -68,7 +68,7 @@ describe('the lamps', () => {
       const mid: V3 = [74, 105, 0.3], k = placeLamps(rigOf(id), mid).lamps[0], x = k.center.map((v, i) => v - mid[i]);
       const el = (Math.atan2(x[2], Math.hypot(x[0], x[1])) * 180) / Math.PI;
       expect(el).toBeGreaterThan(8);
-      expect(el).toBeLessThan(26);
+      expect(el).toBeLessThan(32);
       expect(fallOff(k, mid)).toBeLessThan(FALL_OFF + 0.005);
     }
   });

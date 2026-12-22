@@ -16,14 +16,19 @@ export const SKY_CELLS = 128;
 /** Share of the light on the card that comes from the room itself. Little, beside a window: that is what makes one side of
  * everything darker. (The live picture has about a half.) */
 export const ROOM_SHARE = 0.13;
+/** The same beside a window: it stands further off, and lights the walls too. */
+export const ROOM_SHARE_WINDOW = 0.22;
 /** How a lamp's rectangle glows (RtLight.shape, glow()). */
 export const SHAPE = { plain: 0, window: 1, round: 2 } as const;
 
 /**
  * The most light that may be lost over 150 mm of table, going away from the window (0.4 = the far side gets 40 % less). The one number
- * for "one side of the picture is darker": the window stands as far away as it takes, whatever its height. Smaller = more even.
+ * for "one side of the picture is darker": the window stands as far away as it takes, whatever its height. How the card bends comes on
+ * top of it. EVEN: lamps and bend together stay under 25 % on a bare white card. STRONG: a window right beside the card.
  */
-export const FALL_OFF = 0.4;
+export const FALL_OFF_EVEN = 0.1, FALL_OFF_STRONG = 0.4;
+/** The one that holds. (Not STRONG unless the owner says that a photo may go over 25 %.) */
+export const FALL_OFF: number = FALL_OFF_EVEN;
 
 /** Lamps stand on or near the table, mm: closest and furthest, and how large they are for the softness that was set. */
 const PLACE: Record<LightKind | 'flash', { near: number; far: number; size: number; tall: number; shape: number }> = {
@@ -69,10 +74,10 @@ export function flatOf(l: Pick<RtLight, 'center' | 'u' | 'v' | 'dir' | 'shape'>,
 export const lowered = (elDeg: number): number => (elDeg <= 33 ? elDeg : 33 + (elDeg - 33) * 0.25);
 
 /**
- * A window beside a table shines along it: about 20 degrees at the sill's height. Only then a white sheet shows that it is bowed and
- * what its surface is like; from higher up it is an even white.
+ * A window shines along the table: about 30 degrees. From higher up a white sheet is an even white; lower down every bend of it counts
+ * so much more that one side of the card goes dark (at 22 degrees a bare card had 33 % from its bend and lamps, the limit is 25).
  */
-export const windowHeight = (elDeg: number): number => (elDeg <= 18 ? elDeg : 18 + (elDeg - 18) * 0.1);
+export const windowHeight = (elDeg: number): number => (elDeg <= 27 ? elDeg : 27 + (elDeg - 27) * 0.1);
 
 const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
 
@@ -83,6 +88,8 @@ export interface Placed {
   key: EnvLamp | null;
   /** What a white sheet at the middle of the card shows of all of them. */
   white: number;
+  /** Share of all the light that comes from the room itself. */
+  room: number;
 }
 
 /** The share of its light that is lost over 150 mm of table round `mid`, going away from it. */
@@ -125,13 +132,13 @@ export function placeLamps(rig: RigGpu, mid: V3): Placed {
       return { center: [mid[0] + to[0] * D, mid[1] + to[1] * D, mid[2] + to[2] * D], u: right.map((x) => x * r) as V3, v: up.map((x) => x * tall) as V3, dir, radiance: [0, 0, 0], shape: wall ? SHAPE.plain : k.shape };
     };
     let near = wall ? 1200 : k.near;
-    if (l.kind === 'window' && !wall) for (let a = near, b = k.far, n = 0; n < 9; n++) fallOff(at((near = (a + b) / 2)), mid) > FALL_OFF ? (a = near) : (b = near);
-    const lamp = at(clamp(far, near, k.far));
+    if (l.kind === 'window' && !wall) for (let a = near, b = 4000, n = 0; n < 10; n++) fallOff(at((near = (a + b) / 2)), mid) > FALL_OFF ? (a = near) : (b = near);
+    const lamp = at(clamp(far, near, Math.max(near, k.far)));
     const g = Math.max(1e-9, flatOf(lamp, mid));
     lamp.radiance = flat.map((x) => x / g) as V3;
     lamps.push(lamp);
   });
-  return { lamps, suns, key: seen[0] ?? null, white };
+  return { lamps, suns, key: seen[0] ?? null, white, room: seen[0]?.kind === 'window' ? ROOM_SHARE_WINDOW : ROOM_SHARE };
 }
 
 /** How much of a lamp's own colour a camera leaves in the picture when it balances the white by itself: candlelight stays warm. */
