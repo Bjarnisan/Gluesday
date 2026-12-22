@@ -217,6 +217,9 @@ export function burnPieces(pieces: BuiltPiece[], o: BurnOpts): BuiltPiece[] {
             if (glue) glue[q] = glue[q + 1] = glue[q + 2] = glue[q + 3] = 0;
           }
           fields[q + 3] = Math.max(fields[q + 3], curlAt(f.dist[k]) * 0.8);
+          // glue smeared out past the paper burns off well before the paper it lies on does: the two edges are not
+          // ragged in the same places, and a thread of it must not be left hanging over the hole
+          if (glue && fields[q] <= 0 && f.dist[k] < 1.6) glue[q + 1] = glue[q + 2] = 0;
         }
         if (fields[q] > 0) paperLeft = true;
         colour(albedo, q, f, k, w, h, i, j, mx, my, !!p.paper.metallic);

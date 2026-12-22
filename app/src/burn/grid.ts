@@ -232,7 +232,12 @@ export function burnResult(g: CardGrid, shapes: Shapes): BurnResult {
     return 0;
   };
   const out: BurnResult = { layers: [] };
-  const card = mapOf(project.burn, 0, 0, cellPx, w, h, (x, y) => stateAt(0, cellAt(x, y)));
+  // one cell wider than the card all round: a map is read as unburnt beyond its own edge, which would leave a thread of
+  // paper along the card's edge where the fire took it all
+  const card = mapOf(project.burn, -cellPx, -cellPx, cellPx, w + 2, h + 2, (x, y) => {
+    const i = Math.min(w - 1, Math.max(0, Math.floor(x / cellPx))), j = Math.min(h - 1, Math.max(0, Math.floor(y / cellPx)));
+    return stateAt(0, j * w + i);
+  });
   if (card) out.card = card;
 
   const gi = groupIndex(project);
@@ -333,7 +338,10 @@ export function burnResult(g: CardGrid, shapes: Shapes): BurnResult {
     const cell = cellPx / s;
     const burn = mapOf(layer.burn, x0, y0, cell, Math.min(2000, Math.ceil((x1 - x0) / cell)), Math.min(2000, Math.ceil((y1 - y0) / cell)), (x, y) => {
       const i = cellAt(...mat3Apply(m, x, y));
-      return stateAt(l ?? topAt(i), i);
+      // beyond the paper's own outline lies what was smeared out round it (glue): that goes where what it lies on goes
+      let k = l ?? topAt(i);
+      while (k > 0 && i >= 0 && !sim.mat[k][i]) k--;
+      return stateAt(k, i);
     });
     if (burn) out.layers.push({ id: layer.id, burn });
   }

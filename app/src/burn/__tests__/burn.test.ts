@@ -188,6 +188,51 @@ describe('the card can never be lost', () => {
     expect(s.burning).toBe(false);
   });
 
+  it('drops what hangs on nothing: charred slivers, and scraps cut loose all round', () => {
+    const s = new Sim(80, 80, 0.5);
+    s.mat[0].fill(MAT.card);
+    const burn = (x0: number, y0: number, x1: number, y1: number) => {
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) s.f[0][y * 80 + x] = 0;
+    };
+    const at = (x: number, y: number) => s.f[0][y * 80 + x];
+    const char = (x0: number, y0: number, x1: number, y1: number) => {
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) s.c[0][y * 80 + x] = 1;
+    };
+    expect(s.crumble()).toBe(0);
+    // a ring burnt out round a scrap, and a slot with a charred thread across it that is still joined at both ends
+    burn(10, 10, 24, 12);
+    burn(10, 22, 24, 24);
+    burn(10, 10, 12, 24);
+    burn(22, 10, 24, 24);
+    burn(40, 40, 60, 60);
+    for (let x = 40; x < 60; x++) s.f[0][50 * 80 + x] = s.f[0][51 * 80 + x] = 1;
+    char(40, 50, 60, 52);
+    // a thin strip the fire never touched stays, however thin
+    burn(10, 60, 30, 70);
+    for (let x = 10; x < 30; x++) s.f[0][65 * 80 + x] = 1;
+    expect(s.crumble()).toBeGreaterThan(0);
+    expect(at(16, 16)).toBe(0);
+    expect(at(50, 50)).toBe(0);
+    expect(at(20, 65)).toBe(1);
+    expect(at(2, 2)).toBe(1);
+    expect(s.crumble()).toBe(0);
+  });
+
+  it('keeps a loose scrap that a glued piece still holds, and half a card is no scrap', () => {
+    const s = new Sim(80, 80, 0.5);
+    s.mat[0].fill(MAT.card);
+    for (let y = 0; y < 80; y++) for (let x = 30; x < 33; x++) s.f[0][y * 80 + x] = 0;
+    expect(s.crumble()).toBe(0);
+    expect(s.f[0][10 * 80 + 5]).toBe(1);
+    // a piece glued across the gap
+    for (let y = 0; y < 80; y++) for (let x = 26; x < 36; x++) s.mat[1][y * 80 + x] = MAT.paper;
+    for (let y = 0; y < 80; y++) for (let x = 6; x < 9; x++) s.f[0][y * 80 + x] = 0;
+    for (let y = 0; y < 80; y++) for (let x = 9; x < 12; x++) s.mat[1][y * 80 + x] = MAT.paper;
+    s.crumble();
+    expect(s.f[0][10 * 80 + 2]).toBe(0);
+    expect(s.f[0][10 * 80 + 20]).toBe(1);
+  });
+
   it('remembers and takes back what the fire did', () => {
     const s = new Sim(80, 80, 0.5);
     s.mat[0].fill(MAT.card);

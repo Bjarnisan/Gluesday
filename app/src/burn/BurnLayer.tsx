@@ -168,7 +168,9 @@ export default function BurnLayer() {
       setBurning(false);
       seenProject = useStore.getState().project;
       states.set(seenProject, ready.sim.snapshot());
-      say(full ? 'It went out by itself while there was still some card left.' : 'Out.');
+      // (what crumbled or fell just now)
+      repaint = true;
+      say(done?.stopped || (full ? 'It went out by itself while there was still some card left.' : 'Out.'));
       void settle();
     };
 

@@ -856,7 +856,13 @@ it that ships at start-up). `burn/BurnLayer.tsx` lies over the viewport while th
   "Crumple the card" is see-through there (`crumple/show/holes.ts`). By candlelight a hole is as open as a window
   without tissue and brown paper lets less through (`candle/pass.ts`). A moving part takes its holes with it
   (`mech/burnt.ts`); one whose pin, fold or pocket edge is gone stands still, and a pin or button with no paper round it
-  drops off (`burn/grid.ts`).
+  drops off (`burn/grid.ts`). The status line says which part stopped and why (`mech/stopped.ts`); the screen, the
+  cut-out kit and "A card they can move" all read the card with `resolveMechanisms`, so they agree.
+- **What hangs on nothing** comes off when the fire is out (`Sim.crumble`): charred slivers under about 3.5 mm crumble,
+  and a scrap cut loose all round (less than an eighth of the card) falls away. The whole stack counts as one, so a
+  scrap something is glued across stays. This can take the hole a little past the 42 %.
+- Glue smeared out beyond a piece's outline goes where what it lies on goes. The card's map is one cell wider than the
+  card all round, so that no thread of paper is left along its edge.
 
 ## 8. Project files, history and compatibility
 

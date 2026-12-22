@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { emptyGrid, encodeBurn } from '../../model/burn';
 import type { Project } from '../../model/types';
 import { edgeHolds, pinBurnt } from '../burnt';
+import { stoppedBy } from '../stopped';
+import { card as mechCard, put } from './helpers';
 
 /** A card burnt through everywhere left of x = 100 (canvas px). */
 const card = (): Project => {
@@ -23,5 +25,17 @@ describe('a part that moves, after a fire', () => {
     const along = (x: number) => Array.from({ length: 10 }, (_, i): [number, number] => [x, 20 + i * 30]);
     expect(edgeHolds(p, [], along(40))).toBe(false);
     expect(edgeHolds(p, [], along(160))).toBe(true);
+  });
+
+  it('says which parts the fire has stopped, and why', () => {
+    const jack = put(mechCard(), 'jack');
+    expect(stoppedBy(jack, jack)).toEqual({ words: '', ids: [] });
+    // the whole card burnt through
+    const g = emptyGrid(0, 0, 4, jack.canvas.widthPx, jack.canvas.heightPx);
+    g.gone.fill(255);
+    const burn = encodeBurn(g);
+    const ash = { ...jack, burn, layers: jack.layers.map((l) => ({ ...l, burn })) } as Project;
+    expect(stoppedBy(jack, ash).words).toBe('The jumping jack’s pins are burnt out, so it no longer moves.');
+    expect(stoppedBy(jack, ash).ids).toHaveLength(1);
   });
 });

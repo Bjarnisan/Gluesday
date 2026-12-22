@@ -50,6 +50,31 @@ export interface SimState {
   goneCells: number;
 }
 
+/** A part cut loose that is smaller than this share of the card is a scrap and falls away. */
+export const SCRAP = 1 / 8;
+
+/** Each cell becomes the least (`most` = 0) or the greatest (1) within a square of `r` cells; off the card there is nothing. */
+function spread(a: Uint8Array, w: number, h: number, r: number, most: 0 | 1): Uint8Array {
+  const pass = (from: Uint8Array, dx: number, dy: number): Uint8Array => {
+    const to = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        let v = most ? 0 : 1;
+        for (let k = -r; k <= r; k++) {
+          const xx = x + dx * k, yy = y + dy * k;
+          const u = xx < 0 || yy < 0 || xx >= w || yy >= h ? 0 : from[yy * w + xx];
+          if (u === most) {
+            v = most;
+            break;
+          }
+        }
+        to[y * w + x] = v;
+      }
+    return to;
+  };
+  return pass(pass(a, 1, 0), 0, 1);
+}
+
 export class Sim {
   readonly T: Float32Array;
   readonly Tmax: Float32Array;
@@ -226,6 +251,66 @@ export class Sim {
       spent ||= this.cardGone() >= MOST;
     }
     return spent;
+  }
+
+  /**
+   * What the fire has left hanging on nothing: charred slivers too thin to stand crumble, and scraps cut loose all
+   * round fall away. The whole stack counts as one (a scrap stays while something glued across it still holds it).
+   * Called once the fire is out; returns the number of places where something came off.
+   */
+  crumble(): number {
+    const { w, h } = this;
+    const n = w * h;
+    const there = (l: number, i: number): boolean => this.mat[l][i] !== 0 && (this.f[l][i] >= HOLE_F || incombustible(this.mat[l][i]));
+    const solid = new Uint8Array(n);
+    let holes = 0;
+    for (let i = 0; i < n; i++) {
+      solid[i] = this.mat.some((_, l) => there(l, i)) ? 1 : 0;
+      if (!solid[i]) holes++;
+    }
+    if (!holes) return 0;
+    let off = 0;
+    const drop = (i: number): void => {
+      let any = false;
+      for (let l = 0; l < LEVELS; l++) {
+        if (!there(l, i) || incombustible(this.mat[l][i])) continue;
+        this.f[l][i] = 0;
+        if (l === 0) this.goneCells++;
+        any = true;
+      }
+      solid[i] = 0;
+      if (any) off++;
+    };
+    // slivers: what a square of about 3.5 mm cannot be laid on without hanging over, and is charred right through
+    const r = Math.max(1, Math.round(1.7 / this.cell));
+    const core = spread(solid, w, h, r, 0);
+    const sound = spread(core, w, h, r, 1);
+    for (let i = 0; i < n; i++) if (solid[i] && !sound[i] && this.mat.every((_, l) => !there(l, i) || this.c[l][i] > 0.55)) drop(i);
+    // scraps: everything not joined to the largest part, when it is a scrap (not half of the card)
+    const part = new Int32Array(n);
+    const sizes = [0];
+    const todo: number[] = [];
+    for (let start = 0; start < n; start++) {
+      if (!solid[start] || part[start]) continue;
+      const id = sizes.length;
+      let size = 0;
+      part[start] = id;
+      todo.push(start);
+      while (todo.length) {
+        const i = todo.pop()!;
+        size++;
+        const x = i % w;
+        for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w])
+          if (j >= 0 && j < n && solid[j] && !part[j]) {
+            part[j] = id;
+            todo.push(j);
+          }
+      }
+      sizes.push(size);
+    }
+    const largest = sizes.indexOf(Math.max(...sizes));
+    for (let i = 0; i < n; i++) if (part[i] && part[i] !== largest && sizes[part[i]] < n * SCRAP) drop(i);
+    return off;
   }
 
   /** What the fire has done so far, to put back after an undo. */

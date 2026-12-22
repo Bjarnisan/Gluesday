@@ -4,6 +4,7 @@ import type { Project } from '../../model/types';
 import { geoOf, makeArt, releaseMechEngine } from '../art';
 import { mul, scaling, shift } from '../frames';
 import { Player } from '../player';
+import { stoppedBy } from '../stopped';
 import { allShut } from '../work';
 import { buildMovingPage, MOVING_FILE } from './page';
 
@@ -45,7 +46,11 @@ export async function makeMovingCard(project: Project): Promise<{ blob: Blob; fi
   const long = Math.max(p.canvas.widthPx, p.canvas.heightPx);
   const art = await makeArt(p, { scale: Math.min(1, STEPS[0][0] / long), onScreen: false });
   releaseMechEngine();
-  if (!art) throw new Error('Nothing on this card moves yet');
+  if (!art) {
+    const unburnt = { ...p, burn: undefined, layers: p.layers.map((l) => ({ ...l, burn: undefined })) };
+    const burnt = stoppedBy(unburnt, p).ids.length > 0;
+    throw new Error(burnt ? 'What should move on this card is burnt, so it no longer moves. Undo brings it back' : 'Nothing on this card moves yet');
+  }
   const had = Math.max(art.pictures[0].width, art.pictures[0].height);
   const still = stillOf(new Player(art.config, art.pictures, (w, h) => new OffscreenCanvas(w, h)), 1000);
   let html = '';
