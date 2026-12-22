@@ -115,6 +115,8 @@ export const scenes: Record<string, SceneFn> = {
       line('pencil', '#1f7a3a', 1, [[55, 48], [63, 42], [72, 52], [76, 44]], skill, 10),
       scribble('poster', '#e8a400', 5, 87, 20, 10, 16, -1.4, 3.8, skill, 11),
       line('poster', '#e8a400', 5, [[80, 56], [87, 49], [95, 58]], skill, 12),
+      // crayon over the dry paint
+      line('crayon', '#1c3f94', 4, [[76, 14], [86, 24], [97, 17]], skill, 13),
     ].map((s) => packStroke(s.tool, s.color, s.widthMm, s.points.map(([x, y]) => [x - 50, y - 35]), skill, s.seed ?? 1));
     Object.assign(l, { id: 'draw', seed: 9, text: '', written: { v: 1, tool: 'crayon', strokes } });
     l.transform = { ...l.transform, x: mm(50), y: mm(35), rotation: 0, scale: 1 };

@@ -131,7 +131,12 @@ export interface BuiltPiece {
   /** Changes whenever any pixel content changes (texture cache key). */
   version: string;
   /** Ink on top of what lies below, not paper (handwriting): albedo holds the ink, map its relief (render/inkPass.ts). */
-  ink?: { multiply: boolean; map: Uint8ClampedArray };
+  ink?: {
+    multiply: boolean;
+    map: Uint8ClampedArray;
+    /** Drawn on a piece and going with it: its layer, and the 3x3 from this layer's local px to that layer's. */
+    on?: { id: string; m: number[] };
+  };
 }
 
 export interface BuiltLayer {

@@ -238,7 +238,13 @@ export function layerOutlineLocal(p: Project, l: Layer): LocalOutline | null {
   if (isPieceLayer(l)) {
     const built = engine.builder.latest(l.id);
     if (!built || !built.pieces.length) return null;
-    const c = cachedOutline(built, () => built.pieces.flatMap((pc) => pc.rings as Vec2[][]), true);
+    // (a drawing is framed, not traced: the outline of a scribble is only clutter)
+    const framed = l.kind === 'text' && !!l.written?.strokes;
+    const c = cachedOutline(built, () => {
+      const b = framed ? builtBox(built) : null;
+      if (framed) return b ? [[[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]] as Vec2[]] : [];
+      return built.pieces.flatMap((pc) => pc.rings as Vec2[][]);
+    }, true);
     if (!c.rings.length) return null;
     return { ...c, m: layerMatrix(l, built), open: false };
   }
