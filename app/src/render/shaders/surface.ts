@@ -241,7 +241,8 @@ void main() {
   float h = cardLift(p);
   float a = cardShadow(p, h, u_sPos[0], u_sPar[0].x) * u_shadowStr;
   float b = u_nS > 1 ? cardShadow(p, h, u_sPos[1], u_sPar[1].x) * u_shadowStr : 0.0;
-  o = vec4(0.0, 1.0 - a, 1.0 - b, 1.0);   // (R: the height of the table, written only at the corner)
+  o = vec4(1.0, 1.0 - a, 1.0 - b, 1.0);
+  o.r = 0.0;   // the height of the table, written only at the corner
 }`;
 
 export const TABLE_FS = /* glsl */ `${HEADER}
