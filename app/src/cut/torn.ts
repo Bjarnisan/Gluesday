@@ -129,7 +129,8 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
   const fibre = Math.max(0.3, paper.tearFiberMm);
   const rng = ctx.rng;
   const front: Ring[] = [];
-  const out: CutResult = { rings: [], slits: [], creases: [], flaps: [], front };
+  const thin: number[] = [];
+  const out: CutResult = { rings: [], slits: [], creases: [], flaps: [], front, thin };
   const field = insideField(rings, mm);
   // newsprint is strongly anisotropic (references/03: x0.4 along the grain), others from the paper's anisotropy
   const along = paper.id === 'newspaper' ? 0.4 : ctx.anisotropy !== undefined ? Math.max(0.4, grainAlong(ctx.anisotropy)) : 0.55;
@@ -359,7 +360,7 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
     if (M(TORN.chunkPer100) > 0) bite(M(TORN.chunkPer100) / 100, [3, 7.5], [dMax / 4, dMax * 0.6], 'chunk');
     // the second line: how far behind the outline the printed skin ends, and the tongues of core that stick out
     const ratio = info.L / Math.max(1, acc);
-    const { gap, tongue } = coreGap({
+    const { gap, tongue, back } = coreGap({
       seed: hashSeed(seed, 'core'),
       n: info.n,
       ds: fine / mm,
@@ -389,6 +390,14 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
     if (skin.length < 3 || area(skin) < 0.3 * area(res)) skin = res;
     else if (Math.sign(signedArea(skin)) !== Math.sign(signedArea(res))) skin = skin.reverse();
     front.push(skin);
+    // where the back skin is the missing one: discs that cover the strip between the two lines (and the fibres beyond it)
+    let last = -1e9;
+    for (let i = 0; i < info.n; i++) {
+      if (!back[i] || (i - last) * fine < 0.12 * mm) continue;
+      last = i;
+      const g = gap[i] * mm;
+      thin.push((pts[i][0] + inner[i][0]) / 2, (pts[i][1] + inner[i][1]) / 2, g / 2 + Math.min(1.3 * mm, 0.1 * mm + 2.4 * g));
+    }
 
     // over-tears: short slits running into the paper at some pull boundaries (clumsy tearers)
     const pOver = Math.min(1, M(TORN.overTear));

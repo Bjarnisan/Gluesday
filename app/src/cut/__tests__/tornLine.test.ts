@@ -7,7 +7,7 @@ import type { PaperTypeId } from '../../model/types';
 import { rasterizePiece, TORN_LINE_BIAS } from '../../build/rasterize';
 import { cutPiece } from '..';
 import { TORN, tornCut } from '../torn';
-import { BAND_WIDTH_SHARE, coreGap, fibreSkips, grainTurn, raggedness, TEAR_LEAVES_LINE } from '../tornLine';
+import { BAND_WIDTH_SHARE, coreGap, fibreSkips, grainTurn, raggedness, TEAR_LEAVES_LINE, tornKinds } from '../tornLine';
 import type { ToolContext } from '../context';
 import { skillScales } from '../scale';
 import { lookFor, MM, treeSource } from './fixtures';
@@ -135,6 +135,42 @@ describe('the second line of a tear', () => {
     expect(mean(cv)).toBeLessThan(0.95);
     // rarely vanishes: under 6 % of the edge shows less than 0.04 mm of core
     expect(all.filter((v) => v < 0.04).length / all.length).toBeLessThan(0.06);
+  });
+
+  it('which skin is missing: about a third back-side, in long stretches that swap at a pull and meet in a closed gap', () => {
+    const n = 2400, ds = 0.12, pulls = Array.from({ length: 14 }, (_, i) => i * 170);
+    let share = 0, runs = 0, atPull = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      const { back, open } = tornKinds(seed * 7919, n, ds, pulls);
+      for (let i = 0; i < n; i++) {
+        share += back[i] / n / 200;
+        if (back[i] === back[(i + n - 1) % n]) continue;
+        runs++;
+        expect(Math.min(open[i], open[(i + n - 1) % n])).toBeLessThan(0.02);
+        if (pulls.some((p) => Math.abs(p - i) < 1.5)) atPull++;
+      }
+    }
+    expect(share).toBeGreaterThan(0.27);
+    expect(share).toBeLessThan(0.4);
+    expect((n * ds * 200) / runs).toBeGreaterThan(35); // mm per stretch, both kinds
+    expect(atPull / runs).toBeGreaterThan(0.35);
+    // a small letter is of one kind all the way round
+    const small = Array.from({ length: 60 }, (_, i) => tornKinds(i * 104729, 300, ds, [0, 100, 200]).back);
+    for (const b of small) expect(b.every((v) => v === b[0])).toBe(true);
+    expect(small.filter((b) => b[0]).length / 60).toBeGreaterThan(0.15);
+  });
+
+  it('back-side stretches reach the rasterizer as discs along the edge', () => {
+    let seen = 0;
+    for (let seed = 1; seed < 6; seed++) {
+      const thin = tornCut([rect(60, 40)], ctxOf('printer', { seed })).thin!;
+      expect(thin.length % 3).toBe(0);
+      for (let i = 0; i < thin.length; i += 3) {
+        expect(thin[i + 2]).toBeLessThan(2.5 * MM);
+        seen++;
+      }
+    }
+    expect(seen).toBeGreaterThan(200);
   });
 
   it('takes at most its share of a narrow part: a small letter stroke keeps its print', () => {

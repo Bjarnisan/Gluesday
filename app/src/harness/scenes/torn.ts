@@ -3,6 +3,7 @@
  *   torn   four cards: a printed heart, a printed magazine strip, small torn letters, black card (white core on black)
  *          only=heart,strip,letter,black   skill=<ladder>   seed=<n>   paper=<id for the heart>   efib=<0..2>   coloured=1 (adds
  *          construction paper, whose core is dyed: it must show no white band)
+ *          under=pattern (the card is covered with dark and light stripes and type, to judge what shows through a thin strip)
  * Use scale=1 for normal size (300 dpi) and scale=2 for 200 %.
  */
 import type { SceneFn } from '../main';
@@ -41,10 +42,39 @@ export const scenes: Record<string, SceneFn> = {
       const efib = q.get('efib');
       if (efib !== null) (p.background as { edgeFibres?: number }).edgeFibres = parseFloat(efib);
     };
+    /** A printed sheet under the piece: stripes, a grid and type, strong contrast. */
+    const under = async (p: Project, base: string) => {
+      if (q.get('under') !== 'pattern') return;
+      const W = p.canvas.widthPx, H = p.canvas.heightPx;
+      const c = new OffscreenCanvas(W, H);
+      const g = c.getContext('2d')!;
+      g.fillStyle = base;
+      g.fillRect(0, 0, W, H);
+      g.fillStyle = '#1d2a36';
+      for (let x = 0; x < W + H; x += mm(5)) {
+        g.beginPath();
+        g.moveTo(x, 0);
+        g.lineTo(x + mm(2.5), 0);
+        g.lineTo(x + mm(2.5) - H, H);
+        g.lineTo(x - H, H);
+        g.fill();
+      }
+      const image = await putAsset(await c.convertToBlob({ type: 'image/png' }), 'source', 'under.png');
+      p.assets[image.id] = image;
+      const l = createImageLayer(p, { sourceAssetId: image.id, maskAssetId: null, crop: { x: 0, y: 0, w: W, h: H }, fitFraction: 1.1 });
+      l.transform = { ...l.transform, x: W / 2, y: H / 2, rotation: 0 };
+      l.look = {
+        cut: { ...l.look.cut, tool: 'scissors', skill: 1, marginMm: 0, seed: 1 },
+        paper: { ...l.look.paper, type: 'cardstock', printMode: 'inkjet', wrinkle: 0, aging: 0 },
+        glue: { ...l.look.glue, type: 'glue-stick', amount: 0.4, mess: 0, lift: 0 },
+      };
+      p.layers.push(l);
+    };
     const out: { label: string; project: Project }[] = [];
     if (want('heart')) {
       const p = card('heart', 66, 62, '#55705f');
-      const s = createShapeLayer(p, 'heart', '#b3202a');
+      await under(p, '#f2e9cf');
+      const s = createShapeLayer(p, 'heart', q.get('ink') ?? '#b3202a');
       s.width = mm(50);
       s.height = mm(46);
       put(p, s, (q.get('paper') as PaperTypeId) ?? 'cardstock', 'inkjet');
@@ -63,9 +93,10 @@ export const scenes: Record<string, SceneFn> = {
       g.fillText('Winter market', 190, 260);
       const image = await putAsset(await c.convertToBlob({ type: 'image/png' }), 'source', 'torn-strip.png');
       const p = card('strip', 90, 40, '#e9e3d3');
+      await under(p, '#f2e9cf');
       p.assets[image.id] = image;
       const l = createImageLayer(p, { sourceAssetId: image.id, maskAssetId: null, crop: { x: 0, y: 0, w: 1400, h: 420 }, fitFraction: 0.86 });
-      put(p, l, 'magazine', 'halftone');
+      put(p, l, (q.get('spaper') as PaperTypeId) ?? 'magazine', 'halftone');
       out.push({ label: 'printed strip', project: p });
     }
     if (want('letter')) {
@@ -92,10 +123,11 @@ export const scenes: Record<string, SceneFn> = {
     }
     if (q.get('coloured') === '1') {
       const p = card('coloured', 66, 62, '#e9e3d3');
+      await under(p, '#f2e9cf');
       const s = createShapeLayer(p, 'heart', '#c8302c');
       s.width = mm(50);
       s.height = mm(46);
-      put(p, s, 'construction', 'none');
+      put(p, s, (q.get('dyed') as PaperTypeId) ?? 'construction', 'none');
       out.push({ label: 'construction paper (dyed core)', project: p });
     }
     return out;

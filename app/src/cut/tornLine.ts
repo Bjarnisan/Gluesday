@@ -57,6 +57,54 @@ function relaxLoop(v: Float64Array, ell: number): void {
   for (let i = n - 1; i >= 0; i--) v[i] = y += (v[i] - y) * a;
 }
 
+/** Share of the length of a tear where the BACK skin came away instead of the front one, on average. */
+export const BACK_SHARE = 1 / 3;
+/** One back-side stretch per this much tear (mm); a ring much shorter is of one kind all the way round. */
+const BACK_CYCLE_MM = 95;
+/** The two skins meet where front and back swap: the gap closes over this distance (mm) on either side. */
+const SWAP_MM = 1.7;
+
+/**
+ * Which skin is missing along the ring (owner 22 Dec: "it shouldn't always be front side ripping off. Sometimes it's the back
+ * side"). `back` 1 = the front skin runs to the outline and the back is gone: print to the very edge, a thinner strip.
+ * Long stretches of one kind that swap where the hand takes a new grip (the nearest pull boundary); `open` falls to 0 at each swap.
+ */
+export function tornKinds(seed: number, n: number, ds: number, pulls: readonly number[]): { back: Uint8Array; open: Float64Array } {
+  const back = new Uint8Array(n), open = new Float64Array(n).fill(1);
+  const r = mulberry32((seed ^ 0x6a09e667) >>> 0);
+  const L = n * ds;
+  const count = Math.floor(L / BACK_CYCLE_MM + r());
+  if (L < 0.5 * BACK_CYCLE_MM || count < 1) {
+    if (r() < BACK_SHARE) back.fill(1);
+    return { back, open };
+  }
+  const snap = (at: number) => {
+    let best = at, d = 5 / ds;
+    for (const p of pulls) {
+      const e = Math.abs(((p - at + 1.5 * n) % n) - 0.5 * n);
+      if (e < d) { d = e; best = p; }
+    }
+    return ((Math.round(best) % n) + n) % n;
+  };
+  const off = r() * n, cell = n / count;
+  for (let q = 0; q < count; q++) {
+    const at = off + (q + 0.35 * r()) * cell, len = cell * BACK_SHARE * (0.55 + 0.9 * r());
+    const a = snap(at % n), b = snap((at + len) % n);
+    const m = (b - a + n) % n;
+    // (both ends snapped to the same pull, or past each other: keep the unsnapped length)
+    const k = m < 0.4 * len || m > 1.8 * len ? Math.round(len) : m;
+    for (let i = 0; i < k; i++) back[(a + i) % n] = 1;
+    const w = Math.ceil(SWAP_MM / ds);
+    for (const c of [a, a + k]) {
+      for (let i = -w; i <= w; i++) {
+        const x = Math.min(1, Math.abs(i * ds) / SWAP_MM), z = (((c + i) % n) + n) % n;
+        open[z] = Math.min(open[z], x * x * (3 - 2 * x));
+      }
+    }
+  }
+  return { back, open };
+}
+
 export interface CoreGapInput {
   seed: number;
   /** Ring samples and their spacing (mm). */
@@ -86,6 +134,8 @@ export const CLOSED_PULL = 0.25;
 export interface CoreGap {
   /** Distance (mm) from the outline inwards to the end of the printed skin, per sample (>= 0). */
   gap: Float64Array;
+  /** 1 where the back skin is the missing one (tornKinds): the gap is then a thinner strip, not a pale band. */
+  back: Uint8Array;
   /** Core tongues that stick OUT of the outline (mm, per sample, >= 0): add to the outline and to the gap. */
   tongue: Float64Array;
 }
@@ -94,7 +144,8 @@ export interface CoreGap {
 export function coreGap(o: CoreGapInput): CoreGap {
   const { n, ds, coreMm: c } = o;
   const gap = new Float64Array(n), tongue = new Float64Array(n);
-  if (!(c > 0) || n < 8) return { gap, tongue };
+  if (!(c > 0) || n < 8) return { gap, tongue, back: new Uint8Array(n) };
+  const { back, open } = tornKinds(o.seed, n, ds, o.pulls);
   const L = n * ds;
   const r = mulberry32((o.seed ^ 0x5f356495) >>> 0);
   const gauss = () => Math.sqrt(-2 * Math.log(1 - r() * 0.999999)) * Math.cos(2 * Math.PI * r());
@@ -104,9 +155,12 @@ export function coreGap(o: CoreGapInput): CoreGap {
   for (let j = 0; j < m; j++) {
     const a = o.pulls[j] ?? 0, b = j + 1 < m ? o.pulls[j + 1] : (o.pulls[0] ?? 0) + n;
     const mid = o.normal(Math.floor((a + b) / 2) % n);
-    const lean = mid[0] * sx + mid[1] * sy + 0.22 + 0.45 * gauss();
-    const t = Math.min(1, Math.max(0, (lean + 0.45) / 0.9));
-    const w = CLOSED_PULL + (0.78 - CLOSED_PULL) * t * t * (3 - 2 * t);
+    // (where the back came away the hand pulls the other way)
+    const bk = back[Math.floor((a + b) / 2) % n] === 1;
+    const lean = (mid[0] * sx + mid[1] * sy) * (bk ? -1 : 1) + 0.22 + 0.45 * gauss();
+    // (a thread of thinner paper cannot be seen: a back-side stretch is at least half open)
+    const t = Math.min(1, Math.max(bk ? 0.5 : 0, (lean + 0.45) / 0.9));
+    const w = (CLOSED_PULL + (0.78 - CLOSED_PULL) * t * t * (3 - 2 * t)) * (bk ? 1.4 : 1);
     for (let i = a; i < b; i++) gap[i % n] = w * c;
   }
   relaxLoop(gap, (0.9 * c) / ds);
@@ -149,9 +203,9 @@ export function coreGap(o: CoreGapInput): CoreGap {
     // (and a bulge stops near 1.7 x the core width: the sheet does not peel for millimetres)
     const v = 1.7 * c * Math.tanh(gap[i] / (1.7 * c)) + spike[i];
     gap[i] = v < 0.6 * cap ? v : cap * (1 - 0.4 * Math.exp(-(v / Math.max(1e-6, cap) - 0.6) / 0.4));
-    gap[i] += tongue[i];
+    gap[i] = (gap[i] + tongue[i]) * open[i];
   }
-  return { gap, tongue };
+  return { gap, tongue, back };
 }
 
 /**

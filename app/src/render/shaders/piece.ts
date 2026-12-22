@@ -189,6 +189,9 @@ void main() {
     F = textureLod(u_fields, v_tex / u_texSize, lodF);
   }
   float e = F.r * mmPerTex;
+  // B < 0: the edge of a tear where the BACK skin is the missing one (build/rasterize.ts stampThin)
+  float tornBack = clamp(-F.b, 0.0, 1.0);
+  F.b = max(F.b, 0.0);
   // overcut slits (scissor snips, knife overruns, over-tears): the lips lie against each other, so a
   // slit reads as a continuous dark hairline (the groove in B, drawn below), not as a gap. Its stamped
   // gap (build/rasterize.ts stampSlit: steep, ~1 texel wide) aliased into dashed white / dark lines
@@ -210,6 +213,8 @@ void main() {
   if (!card) {
     vec4 Fx = textureLod(u_fields, (v_tex + vec2(stepT, 0.0)) / u_texSize, lodF);
     vec4 Fy = textureLod(u_fields, (v_tex + vec2(0.0, stepT)) / u_texSize, lodF);
+    Fx.b = max(Fx.b, 0.0);
+    Fy.b = max(Fy.b, 0.0);
     gX = (Fx - F) / stepT;
     gY = (Fy - F) / stepT;
     vec2 gS = vec2(gX.r, gY.r);
@@ -670,6 +675,31 @@ void main() {
   float eC = e;
   // a torn piece's second line rides in G, below 0 (build/rasterize.ts TORN_LINE_BIAS); no other piece has G < 0
   float frontE = torn && F.g < -0.5 ? (F.g + 24.0) * mmPerTex : 1e3;
+  // where the back skin came away the print runs to the outline (no core band); between the two lines only the front skin is
+  // left: from about half the sheet to a third of it at the rim, so it lies lower, curls a little and lets what is below through
+  float thinS = 0.0;
+  if (tornBack > 0.0 && frontE < 1e2) {
+    float s = clamp((0.03 - frontE) / 0.2, 0.0, 1.0);
+    float thin = tornBack * s * s * (3.0 - 2.0 * s);
+    vec2 gF = vec2(gX.g, gY.g);
+    float curl = 0.3 * smoothstep(0.35, 0.75, pf.f);
+    grad += gF * (tornBack * u_thick * 3.75 * s * (1.0 - s) - thin * curl);
+    hgt -= thin * 0.5 * u_thick;
+    // share of the sheet that is left (at the rim at most ~0.06 mm of fibres), and by how much a scatterer that thin transmits more
+    float share = mix(0.55, min(0.33, 0.06 / u_thick), clamp(-2.5 * frontE, 0.0, 1.0));
+    float rT = 1.0 / mix(share, 1.0, u_Tw);
+    // in and out again; x 3.5: light bounces between the strip and what is below, and reaches it from the side of the rim
+    float Tl = mix(u_Tw, luma(Tsh), 0.3) * rT;
+    thinS = thin * min(Tl * Tl * 3.5, 0.35) * (1.0 - step(0.5, u_transmit));
+#ifndef PIECE_LEAN
+    if (u_transmit > 0.5) {
+      col *= mix(1.0, (1.0 - u_Tw * rT) / max(1.0 - u_Tw, 0.05), thin);   // what goes through is not reflected
+      Tsh *= mix(1.0, rT, thin);
+    }
+#endif
+    coreLin = mix(coreLin, col, 0.85 * tornBack);
+    frontE += 60.0 * tornBack;
+  }
   if (efEdge && u_efB.x > 0.0 && e < 0.5) eC = e + edgeRim(pmm + nOut * e, u_efA.y, u_efB.x);
   if (!card || edgeOn) cutEdge(u_tool, eC, pmm, nOut, pixMm, ps.tooth, coreLin, bandMax, frontE, wallT, col, alpha, grad, hgt, bevel, sheen, lip);
   // the closed slit itself, fading towards its tip with B: a cut is a dark hairline (the shadow between
@@ -801,7 +831,7 @@ void main() {
   // ---------------- output ----------------
   // u_seeThru: the cheap see-through of thin office / magazine / wrapping paper: the fixed-function blend (ONE, ONE_MINUS_SRC_ALPHA)
   // keeps this fraction of the framebuffer below (no read copy, no blur, no apron); exactly x 1.0 when 0
-  float aOut = clamp(alpha * u_opacity * (1.0 - u_legacyTr * 0.82 * (1.0 - flap * 0.5)) * (1.0 - u_seeThru), 0.0, 1.0);
+  float aOut = clamp(alpha * u_opacity * (1.0 - u_legacyTr * 0.82 * (1.0 - flap * 0.5)) * (1.0 - max(u_seeThru, thinS)), 0.0, 1.0);
   float aFull = aOut;
   if (u_clear > 0.0) aOut *= mix(0.12, 1.0, A.a);   // clear film: the BASE colour is opaque where inked, a faint sheen elsewhere; highlights are added back below
 #ifndef PIECE_LEAN
@@ -887,5 +917,7 @@ void main() {
   if (a < 0.002) discard;
   float flap = clamp(F.g, 0.0, 1.0);
   float h = u_baseH + u_thick * (1.0 + flap) + F.a * u_liftMm - clamp(F.b, 0.0, 1.0) * 0.03;
+  // the strip of a tear where the back skin is gone is half as thick: its shadow is thinner too
+  if (F.g < -0.5) h -= 0.5 * u_thick * clamp(-F.b, 0.0, 1.0) * smoothstep(-0.03, 0.17, -(F.g + 24.0) * mmPerTex);
   o = vec4(h * a, 0.0, 0.0, a);
 }`;
