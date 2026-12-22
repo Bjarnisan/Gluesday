@@ -341,7 +341,7 @@ ${photo(CLEAR_MEET)}        let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c
       if (h.tri == NONE) {
         var sky = envL(d);
         if (mirrored.x + mirrored.y + mirrored.z > 0.0) { var r = roomL(normalize(d + away)); if (soft) { r *= /*SOFT_A*/ 1.22 / (1.0 + r / /*SOFT_B*/ 30.0); } sky = mix(sky, r, mirrored); }
-        ${photo('sky = skyL(d/*?leaf*/W/*!*/); if (b > 0u) { let ps = skyPdf(d/*?leaf*/W/*!*/); sky *= pdfPrev * pdfPrev / (pdfPrev * pdfPrev + ps * ps); sky += gleam * gleamL(d/*?leaf*/W/*!*/); }')}
+        ${photo('sky = skyL(d/*?leaf*/W/*!*/); if (b > 0u) { let ps = skyPdf(d/*?leaf*/W/*!*/); sky *= pdfPrev * pdfPrev / (pdfPrev * pdfPrev + ps * ps); sky += gleam * gleamL(o/*?leaf*/W/*!*/, d/*?leaf*/W/*!*/); }')}
         ${plain(`if (b == 0u && P.tilted > 0.5) { sky = ${ROUND_IT} / P.exposure; }`)}
         L += min(thr * sky, vec3f(P.clampL)); if (b == 0u) { sA += vec4f(1.0, 1.0, 1.0, -1000.0); } break; }
       let T = tris[h.tri]; let A = attrs[h.tri]; var m = scn.mats[T.mat & MAT_IX];

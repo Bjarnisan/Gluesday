@@ -50,6 +50,19 @@ describe('print', () => {
   });
 });
 
+describe('the clouds of a sheet', () => {
+  /** An unprinted piece cut from paper of this colour (its colour sits in its picture alone). */
+  const cut = (rgb: number[], mode: Print = 'none') => { const s = sheet('construction', mode); s.piece!.albedo = { width: 1, height: 1, data: new Uint8ClampedArray([...rgb, 255]) } as never; return s; };
+  const form = (s: Sheet3D, quality?: 'photo') => sheetMaterials(s, { quality }).front.paper!.form.mottleCv;
+  it('are stronger in a photo of a dyed sheet, and those of 3D paper on a white one', () => {
+    expect(form(cut([20, 90, 40]), 'photo')).toBeGreaterThan(1.8 * form(cut([20, 90, 40])));
+    expect(form(cut([252, 252, 252]), 'photo')).toBeCloseTo(form(cut([252, 252, 252])), 6);
+  });
+  it('leave a printed piece alone', () => {
+    expect(form(cut([20, 90, 40], 'inkjet'), 'photo')).toBe(form(cut([252, 252, 252], 'inkjet'), 'photo'));
+  });
+});
+
 describe('coating, glitter and foil', () => {
   it('gives coated paper a second lobe and leaves its sheen out of the colour only where 3D paper does', () => {
     for (const id of ['glossy-photo', 'magazine', 'wrapping', 'matte-photo', 'vellum'] as PaperTypeId[]) {
