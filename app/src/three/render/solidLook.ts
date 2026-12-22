@@ -1,0 +1,237 @@
+/**
+ * Foam and glue: how the solids of the scene (scene3d/types.ts Solid3D) are drawn.
+ *
+ * Clear glue is drawn twice over the finished paper, without a picture of the scene behind it (three's transmission would cost a scene
+ * render per pass): first it MULTIPLIES what is below by what gets through (tint, steep flanks, light gathered on the side away from the
+ * lamp), then it ADDS what the glue itself sends to the eye: a milky veil and the reflections, both lit by litBy() as everything else.
+ * Its shadow is as dense as the glue is thick or steep, so the paper below a clear bead stays bright.
+ */
+import * as THREE from 'three';
+import type { Solid3D } from '../scene3d';
+import { isGlueMesh, type GlueMesh } from '../scene3d/glueMesh';
+import { casterFor, type Look } from './look';
+
+/** vGlue: thickness mm, distance to the outline mm, haze or flakes, slope. gsBody: origin x, y, opacity, seed. */
+const VARY = 'varying vec4 vGlue; varying vec3 vUp; varying vec3 vAt; uniform vec4 gsBody;';
+const TOOLS = /* glsl */ `
+float gsRamp(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+float gsFresnel(float c) { return 0.039 + 0.961 * pow(1.0 - clamp(c, 0.0, 1.0), 5.0); }
+`;
+
+type Shader = THREE.WebGLProgramParametersWithUniforms;
+const bodyOf = (m: GlueMesh) => ({ value: new THREE.Vector4(m.origin[0], m.origin[1], m.opacity, m.seed % 97) });
+
+function vertex(sh: Shader, m: GlueMesh): void {
+  sh.uniforms.gsBody = bodyOf(m);
+  sh.vertexShader = sh.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute vec4 aGlue; varying vec4 vGlue; varying vec3 vUp; varying vec3 vAt;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlue = aGlue; vUp = normal; vAt = position;');
+}
+
+/**
+ * three's direct light for glue. The lamp's own reflection is kept in gsGlint: litBy() leaves it out when the lamps are painted in the
+ * room map, which is too soft for something as small and glossy as a bead (the painted glue keeps its glint too).
+ * `inside`: light goes round inside clear glue, so its veil is lit from everywhere, not only from the side of the surface. `soft`: how
+ * much of a broad soft reflection there is round the sharp glint.
+ */
+const direct = (inside: boolean, soft = 0) => /* glsl */ `#include <lights_physical_pars_fragment>
+vec3 gsGlint = vec3(0.0);
+int gsLight = 0;
+void gsDirect(const in IncidentLight dl, const in vec3 gp, const in vec3 gn, const in vec3 gv, const in vec3 cn, const in PhysicalMaterial m, inout ReflectedLight r) {
+  vec3 keep = r.directDiffuse, spec = r.directSpecular;
+  RE_Direct_Physical(dl, gp, gn, gv, cn, m, r);
+  if (gsLight++ < gdLamps && gdLampSpec < 0.5) {
+    gsGlint += r.directSpecular - spec;${inside ? `
+    // round the sharp glint a broad soft one: the shade of the lamp, and glue that is never quite smooth
+    PhysicalMaterial soft = m;
+    soft.roughness = 0.42;
+    gsGlint += ${soft.toFixed(3)} * dl.color * saturate(dot(gn, dl.direction)) * BRDF_GGX(dl.direction, gv, gn, soft);` : ''}
+  }${inside ? `
+  vec3 up = normalize((viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
+  float w = 0.65 * saturate(dot(up, dl.direction)) + 0.35 * saturate(dot(gn, dl.direction));
+  r.directDiffuse = keep + w * dl.color * BRDF_Lambert(m.diffuseContribution);` : ''}
+}
+#undef RE_Direct
+#define RE_Direct gsDirect`;
+
+interface Clear {
+  /** Absorbed per mm of glue on the way in and out. */
+  absorb: [number, number, number];
+  /** Milky light: of the thinnest film, and what a thick bead adds. */
+  veil: [number, number];
+  /** How much a steep flank darkens what is seen through it. */
+  flank: number;
+  /** The card looks deeper where it is wet or varnished. */
+  wet: number;
+  /** Broad soft reflection of the lamp (direct()). */
+  soft: number;
+  /** Pale line where light is caught in a steep edge. */
+  rim: number;
+  /** Share of the room's reflection: dried white glue sinks into the paper and is duller than its beads. */
+  room: number;
+}
+/** Numbers of the painted glue (hotGlueShader.ts, shaders.ts GT 2). */
+const CLEAR: Partial<Record<GlueMesh['look'], Clear>> = {
+  hot: { absorb: [0.012, 0.052, 0.19], veil: [0.015, 0.1], flank: 0.42, wet: 0.03, soft: 0.6, rim: 0.16, room: 1 },
+  pva: { absorb: [0.01, 0.03, 0.09], veil: [0, 0.02], flank: 0.36, wet: 0.09, soft: 0.2, rim: 0.03, room: 0.35 },
+};
+const vec = (v: readonly number[]) => `vec3(${v.map((x) => x.toFixed(4)).join()})`;
+
+/**
+ * three frees a shader with its last material, and glue that is being dragged has a new mesh and look in each frame: the last few looks
+ * are kept, so that none is compiled again meanwhile.
+ */
+const parked: THREE.Material[] = [];
+function park(...m: THREE.Material[]): void {
+  parked.push(...m);
+  while (parked.length > 16) parked.shift()!.dispose();
+}
+
+const linear = (c: readonly [number, number, number]) => new THREE.Color().setRGB(...c, THREE.LinearSRGBColorSpace);
+/** (glue and a film at the same place lie at nearly the same height: what comes later wins) */
+const NEARER = { polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4 } as const;
+
+function clearLook(s: Solid3D, m: GlueMesh, c: Clear, pass: { value: number }): Look {
+  const over = {
+    ...NEARER, transparent: true, depthWrite: false,
+    blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+  } as const;
+  const through = new THREE.MeshPhysicalMaterial({ ...over, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor });
+  through.onBeforeCompile = (sh) => {
+    vertex(sh, m);
+    sh.fragmentShader = /* glsl */ `
+${VARY}
+uniform vec4 gdKey;
+${TOOLS}
+void main() {
+  vec3 N = normalize(vUp);
+  vec3 V = normalize(cameraPosition - vAt);
+  float t = max(vGlue.x, 0.0), slope = length(N.xy) / max(N.z, 0.05);
+  vec3 T = exp(-${vec(c.absorb)} * t * (1.0 + 0.5 * min(slope, 2.0)));
+  // a flank sends the eye sideways into the dimmer part of the room; the one towards the lamp sees its bright half
+  float side = dot(N.xy / max(length(N.xy), 1e-4), normalize(gdKey.xy + vec2(1e-5)));
+  float lit = gsRamp(-0.7, 0.9, side);
+  T *= 1.0 - ${c.flank.toFixed(3)} * gsRamp(0.1, 1.3, slope) * mix(1.0, 0.4, lit);
+  // light gathered by the dome lands on the side away from the lamp
+  T *= 1.0 + 0.2 * gsRamp(0.0, 0.25, slope) * (1.0 - gsRamp(0.45, 1.0, slope)) * (1.0 - lit) * gsRamp(0.1, 0.7, t);
+  T *= 1.0 - ${c.wet.toFixed(3)} * gsRamp(0.0, 0.05, t);
+  float veil = ${c.veil[0].toFixed(3)} + ${c.veil[1].toFixed(3)} * (1.0 - exp(-t / 1.1));
+  T *= (1.0 - veil) * (1.0 - gsFresnel(dot(N, V)));
+  gl_FragColor = vec4(mix(vec3(1.0), T, gsBody.z), 1.0);
+}`;
+  };
+  through.customProgramCacheKey = () => `gluesday-glue-through-${m.look}`;
+
+  const own = new THREE.MeshPhysicalMaterial({ ...over, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, color: linear(s.color), roughness: s.roughness, ior: s.ior });
+  own.onBeforeCompile = (sh) => {
+    vertex(sh, m);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>\n${VARY}\n${TOOLS}`)
+      .replace('#include <color_fragment>', /* glsl */ `
+float gsVeil = ${c.veil[0].toFixed(3)} + ${c.veil[1].toFixed(3)} * (1.0 - exp(-max(vGlue.x, 0.0) / 1.1))${m.look === 'pva' ? ' + 0.05 * vGlue.z' : ''};
+// a thin pale line where light is caught in a steep edge
+gsVeil += ${c.rim.toFixed(3)} * gsRamp(0.0, 0.05, vGlue.y) * (1.0 - gsRamp(0.08, 0.32, vGlue.y)) * gsRamp(0.2, 0.9, vGlue.w);
+diffuseColor.rgb *= gsVeil;`)
+      .replace('#include <lights_physical_pars_fragment>', direct(true, c.soft))
+      .replace('#include <opaque_fragment>', `outgoingLight = (outgoingLight - ${(1 - c.room).toFixed(3)} * reflectedLight.indirectSpecular + gsGlint) * gsBody.z;\n#include <opaque_fragment>`);
+  };
+  own.customProgramCacheKey = () => `gluesday-glue-own-${m.look}`;
+  return { materials: [through, own], caster: glueCaster(pass, m), dispose: () => park(through, own) };
+}
+
+/** Flakes in gel: each a little mirror of its own tilt under a clear skin. */
+function glitterLook(s: Solid3D, m: GlueMesh, pass: { value: number }): Look {
+  const mat = new THREE.MeshPhysicalMaterial({
+    ...NEARER, color: linear(s.color), roughness: s.roughness, metalness: 0.6, clearcoat: 1, clearcoatRoughness: 0.18, ior: s.ior, transparent: true, opacity: m.opacity,
+  });
+  mat.onBeforeCompile = (sh) => {
+    vertex(sh, m);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', /* glsl */ `#include <common>
+${VARY}
+${TOOLS}
+vec3 gsHash(vec2 q) { vec3 p = fract(vec3(q.xyx) * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
+/** The flake at a point, the nearest of points strewn at 0.2 mm: three random numbers, distance squared. */
+vec4 gsFlake(vec2 p) {
+  vec2 c = floor(p);
+  vec4 best = vec4(0.0, 0.0, 0.0, 9.0);
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 o = c + vec2(i, j);
+    vec2 d = o + 0.15 + 0.7 * gsHash(o + 0.37).xy - p;
+    float q = dot(d, d);
+    if (q < best.w) best = vec4(gsHash(o + 71.7), q);
+  }
+  return best;
+}`)
+      .replace('#include <color_fragment>', /* glsl */ `
+// (seen from above a flank is short: the flakes run on down it)
+vec4 gsF = gsFlake((vAt.xy - gsBody.xy - 1.2 * vUp.xy * vAt.z) / 0.2 + 2048.0 + gsBody.w);
+float gsMirror = 1.0 - gsRamp(0.1, 0.35, gsF.w);
+diffuseColor.rgb *= mix(0.12, 0.25 + 0.8 * gsF.z * gsF.z, gsMirror);
+diffuseColor.a *= gsRamp(0.0, 0.1, vGlue.y) * (0.4 + 0.6 * vGlue.z);`)
+      .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+normal = normalize(normal + gsMirror * (viewMatrix * vec4((gsF.xy - 0.5) * 0.9, 0.0, 0.0)).xyz);`)
+      .replace('#include <lights_physical_pars_fragment>', direct(false))
+      .replace('#include <opaque_fragment>', 'outgoingLight += gsGlint;\n#include <opaque_fragment>');
+  };
+  mat.customProgramCacheKey = () => 'gluesday-glue-glitter';
+  return { materials: [mat], caster: glueCaster(pass, m), dispose: () => park(mat) };
+}
+
+/** A hair of glue: pale, seen by the light it scatters. */
+function threadLook(s: Solid3D, m: GlueMesh, pass: { value: number }): Look {
+  const mat = new THREE.MeshPhysicalMaterial({ ...NEARER, color: linear(s.color), roughness: s.roughness, ior: s.ior, transparent: true, opacity: s.opacity * m.opacity, depthWrite: false });
+  mat.customProgramCacheKey = () => 'gluesday-glue-thread';
+  return { materials: [mat], caster: glueCaster(pass, m), dispose: () => park(mat) };
+}
+
+/** How dense the shadow is, by vGlue. */
+const DENSE: Record<GlueMesh['look'], string> = {
+  hot: '0.06 * gsRamp(0.0, 0.3, vGlue.x) + 0.12 * (1.0 - exp(-vGlue.x)) + 0.3 * gsRamp(0.25, 1.4, vGlue.w)',
+  pva: '0.05 * gsRamp(0.0, 0.3, vGlue.x) + 0.25 * gsRamp(0.25, 1.4, vGlue.w)',
+  glitter: '0.95 * gsRamp(0.0, 0.1, vGlue.x)',
+  thread: '0.5',
+};
+
+/**
+ * Shadow of glue: as many texels are open as light gets through there, others in each pass (golden-ratio steps, look.ts). Clear glue
+ * takes a little everywhere and bends most of the light away where it is steep: a thin dark line round a bright middle.
+ */
+function glueCaster(pass: { value: number }, m: GlueMesh): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    colorWrite: false,
+    uniforms: { gdPass: pass, gsBody: bodyOf(m) },
+    vertexShader: 'attribute vec4 aGlue; varying vec4 vGlue; void main() { vGlue = aGlue; gl_Position = projectionMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec4 vGlue; uniform vec4 gsBody; uniform float gdPass;
+${TOOLS}
+void main() {
+  float n = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))) + 0.61803399 * gdPass);
+  if (n >= (${DENSE[m.look]}) * gsBody.z) discard;
+  gl_FragColor = vec4(1.0);
+}`,
+  });
+}
+
+export function solidLook(s: Solid3D, pass: { value: number }): Look {
+  if (isGlueMesh(s.mesh)) {
+    const c = CLEAR[s.mesh.look];
+    if (c) return clearLook(s, s.mesh, c, pass);
+    return s.mesh.look === 'glitter' ? glitterLook(s, s.mesh, pass) : threadLook(s, s.mesh, pass);
+  }
+  const m = new THREE.MeshPhysicalMaterial({ color: linear(s.color), roughness: s.roughness, ior: s.ior });
+  return { materials: [m], caster: casterFor(pass, null), dispose: () => m.dispose() };
+}
+
+export function solidGeometry(s: Solid3D): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(s.mesh.position, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(s.mesh.normal, 3));
+  g.setIndex(new THREE.BufferAttribute(s.mesh.index, 1));
+  if (isGlueMesh(s.mesh)) {
+    // (the underside only casts the shadow; clear glue draws its top once for each pass of its look)
+    g.setAttribute('aGlue', new THREE.BufferAttribute(s.mesh.glue, 4));
+    for (let i = 0; i < (CLEAR[s.mesh.look] ? 2 : 1); i++) g.addGroup(0, s.mesh.topCount, i);
+  } else g.addGroup(0, s.mesh.index.length, 0);
+  return g;
+}

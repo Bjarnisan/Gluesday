@@ -52,11 +52,11 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | RND | 83 | 64 | 1 | 8 | 14 | 0 | 1 | 3 | 174 | 43 | 131 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
-| DOC | 122 | 63 | 2 | 64 | 2 | 0 | 0 | 1 | 254 | 35 | 219 |
+| DOC | 128 | 65 | 1 | 64 | 2 | 0 | 0 | 1 | 261 | 37 | 224 |
 | UI | 52 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 116 | 33 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **469** | **367** | **15** | **263** | **66** | **2** | **50** | **31** | **1263** | **267** | **996** |
+| **Total** | **475** | **369** | **14** | **263** | **66** | **2** | **50** | **31** | **1270** | **269** | **1001** |
 
 ### Gaps (Not started)
 
@@ -407,6 +407,8 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **DOC-239** · Side handles and groups (owner: build order: layer groups G1 to G3 (before Wave 1): the 20-member drag re-cuts nothing until release (with GRP-15).
 - **DOC-244** · Saved cards keep 150 undo steps by default (owner: build order: H3a, W2): See the row for what is still missing.
 - **DOC-246** · History steps preview when hovering (owner: hover preview): See the row for what is still missing.
+- **DOC-254** · Print a folded card: not tried on a real printer.
+- **DOC-258** · Printing leaves a white card’s paper bare: not tried on a real printer.
 
 **User interface (UI)**: 35 rows
 
@@ -7629,9 +7631,47 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: `docs/research/PAPER_BENDING.md` 3.2 and 5; the owner's complaint about creases drawn as one even line.
 - Evidence: `app/src/ui/pages/foldLine.ts`. Missing: not seen by the owner; no 3D opening view; no crack on dark printed card.
 
-**DOC-254 · Print a folded card** — *In progress* · deduced
+**DOC-254 · Print a folded card** — *Partly met* · user
 
-- The Export dialog lays the pages out for printing. Owner: the print job (team/print-send), using `pageProject()`.
+- Folded once, on A4 or Letter or as a print-shop file with 3 mm bleed and marks. The back and inside are the card’s own pages; without pages the inside takes a typed message or is blank.
+- Source: the owner: "Yes, with a blank inside or a typed message".
+- Evidence: `app/src/export/fold.ts`, `paperPlan.ts`, `app/src/export/__tests__/fold.test.ts`, `app/tests/ui/export-paper.mjs`, `export-pages.mjs`. Missing: not tried on a real printer (duplex side, true size).
+
+**DOC-255 · The saved file has the card’s true size** — *Met* · deduced
+
+- PNG and JPEG carry their DPI; a PDF page is the card in millimetres.
+- Evidence: `app/src/export/imageMeta.ts`, `pdf.ts`, `__tests__/export.test.ts`, `app/tests/ui/export.mjs`.
+
+**DOC-256 · Save or send asks what the file is for** — *Met* · deduced
+
+- Send, post, print at home, photo shop, print shop, just the picture: each starts with good settings; the settings are one step away; sizes in mm (inch). Copy and Share where the browser can. The card itself is never changed.
+- Source: `docs/research/PRINT_AND_SEND.md` T1, T2. Evidence: `app/src/export/choices.ts`, `ui/dialogs/ExportDialog.tsx`, `app/tests/ui/export.mjs`.
+
+**DOC-257 · A cut-out kit to make the card again** — *Met* · user
+
+- Every visible piece once, in colour, at true size, with a thin cutting line, and a numbered guide in glueing order.
+- Source: the owner: "Yes, pieces printed in colour".
+- Evidence: `app/src/export/kit.ts`, `kitDraw.ts`, `__tests__/kit.test.ts`. Glue and tape are listed, not shown.
+
+**DOC-258 · Printing leaves a white card’s paper bare** — *Partly met* · deduced
+
+- For Print at home and Print shop (and the kit’s guide) the picture is divided by the blank card under the same light: blank card is 255, shadows, glue and tape keep their strength. A coloured card keeps its colour to the edge. Send, Post and Photo shop are as on screen.
+- Evidence: `app/src/export/bare.ts`, `shot.ts`, `__tests__/bare.test.ts`, `app/tests/ui/export-white.mjs`. Missing: not tried on a real printer.
+
+**DOC-259 · A coloured folded card is coloured all over** — *Met* · deduced
+
+- Unused back and inside are printed in the card’s colour; "Save ink" under more settings leaves them white (a default the owner can change).
+- Evidence: `app/src/export/choices.ts` (planFolded), `__tests__/bare.test.ts`.
+
+**DOC-260 · The typed message reads well** — *Met* · deduced
+
+- Capitals 5 mm for a few words down to 4 mm for a long text, over two thirds of the page width; smaller only when it would not fit; light letters on a dark card.
+- Evidence: `app/src/export/paperDraw.ts` (messagePicture), `__tests__/bare.test.ts`.
+
+**DOC-261 · One way to print** — *Met* · deduced
+
+- File > Print, Ctrl+P and the minimal version go through the same code; the menu opens Save or send on Print at home.
+- Evidence: `app/src/ui/menus/printCard.ts`, `app/src/quick/output.ts`, `app/tests/ui/export-pages.mjs`.
 
 ## User interface (UI)
 

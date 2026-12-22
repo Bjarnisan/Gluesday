@@ -98,6 +98,12 @@ export function frameAspect(c: CaptureSettings): number {
 }
 
 /**
+ * A Finish as the export renders it. `exportAspect` (width / height) pads the table around the card to that shape, so a
+ * picture for a post keeps the whole card. Only ever set on the throw-away copy of export/choices.ts, never stored.
+ */
+export type ExportFinish = Finish & { exportAspect?: number };
+
+/**
  * [L2][L4] THE geometry function. renderRect(), present(), the export size (ExportDialog), the editor overlay
  * extent and the tiler all read it. Canvas coordinates are unchanged: the card stays at [0,0,W,H].
  */
@@ -124,7 +130,9 @@ export function captureLayout(cv: CaptureProjectView['canvas'], f: Finish, c: Ca
     };
   }
   const m = surround === 'none' ? 0 : Math.round(Math.min(W, H) * TABLE_MARGIN);
-  const scene: Rect = [-m, -m, W + m, H + m];
+  let scene: Rect = [-m, -m, W + m, H + m];
+  const aspect = (f as ExportFinish).exportAspect;
+  if (aspect && surround !== 'none') scene = fitAspect(scene, aspect, 0);
   if (c.mode === 'antique' && c.antique.border) {
     const b = Math.round(0.05 * Math.max(W, H));
     return {

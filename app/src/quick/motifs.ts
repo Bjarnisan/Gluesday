@@ -19,6 +19,8 @@ export interface Detail {
   from: 0 | 1 | 2;
   /** Accent paper (glitter or foil) where the occasion has it. */
   shiny?: boolean;
+  /** Always there, however thin: a Norwegian flag without its blue is another flag. */
+  must?: true;
 }
 
 const d = (shape: Detail['shape'], x: number, y: number, w: number, h: number, c: Detail['c'], from: Detail['from'], more: Partial<Detail> = {}): Detail => ({ shape, x, y, w, h, c, from, ...more });
@@ -35,6 +37,13 @@ export const DETAILS: Record<string, Detail[]> = {
   house: [d('rect', 27, 58, 13, 15, 'yellow', 0), d('rect', 73, 58, 13, 15, 'yellow', 0)],
   bird: [d('circle', 66, 34, 6, 6, 'black', 0), d('circle', 44, 59, 32, 19, 'light', 1, { rot: 0.3 })],
   rabbit: [d('circle', 40, 65, 6, 6, 'black', 0), d('circle', 60, 65, 6, 6, 'black', 0), d('heart', 50, 75, 8, 7, 'pink', 0), d('circle', 35, 27, 6, 27, 'blush', 1, { rot: -0.12 }), d('circle', 65, 27, 6, 27, 'blush', 1, { rot: 0.12 })],
+  // 22 x 16 parts of 4: white cross 4 parts wide, blue 2, as in the real flag; the pole last
+  flag: [d('rect', 41, 38, 16, 64, 'white', 0, { must: true }), d('rect', 53, 38, 88, 16, 'white', 0, { must: true }), d('rect', 41, 38, 8, 64, 'navy', 0, { must: true }), d('rect', 53, 38, 88, 8, 'navy', 0, { must: true }), d('rect', 6.5, 51, 5, 94, 'brown', 0, { must: true })],
+  'ribbon-rosette': [
+    d('rect', 38.5, 77, 11, 31, 'white', 0, { rot: 0.27, must: true }), d('rect', 38.5, 77, 5, 31, 'navy', 0, { rot: 0.27, must: true }),
+    d('rect', 61.5, 77, 11, 31, 'white', 0, { rot: -0.27, must: true }), d('rect', 61.5, 77, 5, 31, 'navy', 0, { rot: -0.27, must: true }),
+    d('circle', 50, 34, 42, 42, 'white', 0, { must: true }), d('circle', 50, 34, 23, 23, 'navy', 0, { must: true }),
+  ],
   leaf: [d('rect', 52, 45, 3, 52, 'light', 2, { rot: 0.36 })],
 };
 
@@ -49,6 +58,9 @@ export const NATURAL: Record<string, Stock[]> = {
 export const MIXED: Record<string, Stock[]> = {
   flower: ['salmon', 'red', 'pink', 'amber', 'lavender'], balloon: ['red', 'sky', 'amber', 'mint', 'pink'],
 };
+
+/** Things that have one right colour, on any card. */
+export const FIXED: Record<string, Stock> = { flag: 'red', 'ribbon-rosette': 'red' };
 
 const SEGMENTS = 16;
 const cache = new Map<string, Vec2[]>();
@@ -66,6 +78,21 @@ export function motifRing(id: string): Vec2[] | null {
     });
     cache.set(name, round);
     return round;
+  }
+  if (name === 'flag') {
+    const field: Vec2[] = [[-0.41, -0.44], [0.03, -0.44], [0.47, -0.44], [0.47, -0.12], [0.47, 0.2], [0.03, 0.2], [-0.41, 0.2], [-0.41, -0.12]];
+    cache.set(name, field);
+    return field;
+  }
+  if (name === 'ribbon-rosette') {
+    // a pleated round with two ribbon ends under it
+    const both = Array.from({ length: 121 }, (_, i): Vec2 => {
+      const a = ((60 - (i / 120) * 300) * Math.PI) / 180, r = 0.3 + 0.03 * Math.abs(Math.sin(a * 9));
+      return [Math.cos(a) * r, Math.sin(a) * r - 0.16];
+    });
+    both.push([-0.27, 0.42], [-0.15, 0.39], [-0.07, 0.48], [0, 0.2], [0.07, 0.48], [0.15, 0.39], [0.27, 0.42]);
+    cache.set(name, both);
+    return both;
   }
   if (name.startsWith('app:') || !(name in MOTIFS)) return null;
   const tok = MOTIFS[name].d.match(/[MLCQZ]|-?[\d.]+/g) ?? [];
@@ -96,6 +123,7 @@ export interface MotifBox { x0: number; y0: number; w: number; h: number }
 
 /** The motif's own bounds inside its unit box. */
 export function motifBox(id: string): MotifBox {
+  if (id === 'flag') return { x0: -0.46, y0: -0.46, w: 0.93, h: 0.94 }; // with its pole
   const ring = motifRing(id);
   if (!ring) return { x0: -0.5, y0: -0.5, w: APP_ASPECT[id] ?? 1, h: 1 };
   const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]);

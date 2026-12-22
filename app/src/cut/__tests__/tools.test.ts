@@ -131,8 +131,9 @@ describe('every non-scissors tool spans the ladder', () => {
 
   it('torn and burned: Master within the design gates, God-like near the line', () => {
     const tm = avgDev('torn', 0.75), tg = avgDev('torn', 1);
-    expect(tm.meanAbs).toBeLessThan(0.3);
-    expect(tm.p95).toBeLessThan(0.8);
+    // owner decision 22 Dec: a Master strays about a third of a mm from the line on average (measured .34 / p95 .82; was .3 / .8)
+    expect(tm.meanAbs).toBeLessThan(0.4);
+    expect(tm.p95).toBeLessThan(0.95);
     expect(tg.meanAbs).toBeLessThan(0.1);
     expect(tg.p95).toBeLessThan(0.25);
     const bm = avgDev('burned', 0.75), bg = avgDev('burned', 1);
