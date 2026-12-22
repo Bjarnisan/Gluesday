@@ -101,6 +101,8 @@ describe('View menu', () => {
       'Zoom out | Ctrl+−',
       'Actual pixels (100%) | Ctrl+1',
       'Print size',
+      '—',
+      'Paper cat', // the paper cat's own submenu, last
     ]);
   });
 });
