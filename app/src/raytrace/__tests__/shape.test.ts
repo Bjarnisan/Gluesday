@@ -321,6 +321,11 @@ describe('the bodies of a final picture', { timeout: 90000 }, () => {
       const p = cut[4 * (y * W + x) + 3], q = cut[4 * ((y + 1) * W + x) + 3];
       expect(Math.abs(y + (127.5 - p) / (q - p) - (6 + 0.28 * x))).toBeLessThan(0.2);
     }
+    // clear tape: a faint strip with one bubble far more opaque than the rest is still a strip
+    const faint = new Uint8Array(W * H * 4);
+    for (let y = 10; y < 30; y++) for (let x = 5; x < 75; x++) faint.set([200, 200, 200, x > 30 && x < 36 && y > 15 && y < 21 ? 220 : 24], 4 * (y * W + x));
+    const clear = withoutPaintedHairs({ tex: { width: W, height: H, data: faint }, crop: [0, 0, 1, 1] } as unknown as RtFilm, 80 * 0.045).tex.data;
+    expect([clear[4 * (20 * W + 50) + 3], clear[4 * (12 * W + 8) + 3], clear[4 * (18 * W + 33) + 3]]).toEqual([24, 24, 220]);
     // (the picture other modes use is left alone)
     expect(data[4 * (31 * W + 20) + 3]).toBe(255);
   });

@@ -60,8 +60,8 @@ export function withoutPaintedHairs(film: RtFilm, widthMm: number): RtFilm {
   if (r < 1) return film;
   // (how far the paint reaches in all four directions: rows, then columns)
   const inner = new Uint8Array(W * H), row = new Uint8Array(W * H);
-  let top = 0;
-  for (let i = 3; i < data.length; i += 4) top = Math.max(top, data[i]);
+  // (not the most opaque point of all: on clear tape that is a bubble, and the faint strip itself would count as fibres)
+  const top = 2 * rimOf(data, 3, 4);
   const run = (from: (k: number) => boolean, to: Uint8Array, n: number, m: number, a: number, b: number): void => {
     for (let j = 0; j < m; j++) for (let i = 0, s = 0; i < n + r; i++) {
       s = i < n && from(j * b + i * a) ? s + 1 : 0;
