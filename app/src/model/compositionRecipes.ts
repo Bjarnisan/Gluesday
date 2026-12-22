@@ -191,8 +191,8 @@ export interface LevelStyle {
 }
 
 export const LEVEL_STYLE: Record<LevelId, LevelStyle> = {
-  daycare: { fillerCount: [0.6, 2], sizeFactor: [0.6, 1.4], planScatter: 12, centrePull: 0.45, tiltSd: 35, tiltMax: 90, anyWayRound: 0.3, wordsCovered: 0.2, margin: -4, minGap: 0, capHeight: [10, 22], colours: [4, 8], wordContrast: 1.6 },
-  kindergarten: { fillerCount: [0.8, 1.6], sizeFactor: [0.8, 1.25], planScatter: 6, centrePull: 0.2, tiltSd: 10, tiltMax: 30, anyWayRound: 0.05, wordsCovered: 0.08, margin: 0, minGap: 0, capHeight: [10, 18], colours: [4, 6], wordContrast: 2 },
+  daycare: { fillerCount: [0.6, 2], sizeFactor: [0.6, 1.4], planScatter: 12, centrePull: 0.45, tiltSd: 35, tiltMax: 90, anyWayRound: 0.3, wordsCovered: 0.1, margin: -4, minGap: 0, capHeight: [10, 22], colours: [4, 8], wordContrast: 1.6 },
+  kindergarten: { fillerCount: [0.8, 1.6], sizeFactor: [0.8, 1.25], planScatter: 6, centrePull: 0.2, tiltSd: 10, tiltMax: 30, anyWayRound: 0.05, wordsCovered: 0.04, margin: 0, minGap: 0, capHeight: [10, 18], colours: [4, 6], wordContrast: 2 },
   weekend: { fillerCount: [1, 1], sizeFactor: [0.95, 1.05], planScatter: 1.5, centrePull: 0, tiltSd: 2, tiltMax: 8, anyWayRound: 0, wordsCovered: 0, margin: 5, minGap: 3, capHeight: [9, 15], colours: [3, 5], wordContrast: 3 },
   master: { fillerCount: [1, 1.5], sizeFactor: [1, 1], planScatter: 0.4, centrePull: 0, tiltSd: 0, tiltMax: 6, anyWayRound: 0, wordsCovered: 0, margin: 6, minGap: 3, capHeight: [8, 15], colours: [3, 4], wordContrast: 3 },
   god: { fillerCount: [1, 1.5], sizeFactor: [1, 1], planScatter: 0, centrePull: 0, tiltSd: 0, tiltMax: 0, anyWayRound: 0, wordsCovered: 0, margin: 6, minGap: 3, capHeight: [8, 15], colours: [3, 4], wordContrast: 4.5 },

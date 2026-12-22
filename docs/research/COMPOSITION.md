@@ -108,13 +108,13 @@ The first block is encoded as `LEVEL_STYLE` in `compositionRecipes.ts`.
 | Pieces besides letters | 2 to 12 | 3 to 9 | 3 to 6 | 4 to 10 | 4 to 10 |
 | Size factor per piece | 0.6 to 1.4 | 0.8 to 1.25 | 0.95 to 1.05 | exact | exact |
 | Focal piece, long side, % S | 25 to 65 | 35 to 60 | 50 to 70 | 50 to 75 | 50 to 75 |
-| Filler long side, % S | 8 to 30 | 10 to 22 | 10 to 18 | 5 to 20, in two steps of at least 1.5 x | as Master |
+| Filler long side, % S, at most | 26 | 20 | 18 | 21, in three steps | as Master |
 | Plan scatter around the slot, SD % S | 12 | 6 | 1.5 | 0.4 | 0 |
 | Fillers drawn to the middle | 0.45 | 0.2 | 0 | 0 | 0 |
 | Chosen tilt SD / most, degrees | 35 / 90 | 10 / 30 | 2 / 8 | 0 / 6 | 0 / 0 |
 | A shape with "up" stuck any way | 30 % | 5 % | never | never | never |
 | Overlap between pieces | up to 60 % of a small piece | up to 30 % | 0, or 10 to 25 % on purpose | 0, or 15 to 35 % in layers | as Master |
-| Words covered by other pieces, most | 20 % | 8 % | 0 | 0 | 0 |
+| Words covered by one piece, most | 10 % | 4 % | 0 | 0 | 0 |
 | Least distance to the edge, % S | -4 (may hang over) | 0 | 5 | 6, equal all round | 6, exact |
 | Least gap when not overlapping, % S | none | none | 3 | 3 | 3 |
 | Mat border, mm | none | 2 to 12, unequal | 3.2, unequal by under 1 | 1.5 to 3, double mat | exact |
@@ -138,7 +138,7 @@ at typed line breaks.
 | Level | Size is chosen | Letter gap, share of capital height | Word gap | When the next letter would cross the margin |
 |---|---|---|---|---|
 | Daycare | by the first letter, no measuring | 0 to 0.5, uneven | often none, or as wide as a letter | squeeze gaps to zero, shrink the rest down to 60 %, then carry on underneath wherever there is room, even mid-word |
-| Kindergarten | by eye, too big | 0.05 to 0.35 | 0.2 to 0.8, uneven | gaps to 15 % of normal, shrink to 75 %, then the whole last word drops to a new line; a word longer than a line breaks mid-word |
+| Kindergarten | by eye, too big | 0.05 to 0.35 | 0.2 to 0.8, uneven | gaps to 15 % of normal, shrink to 75 %, then the whole last word drops to a new line; never mid-word (a word longer than a line is made smaller) |
 | Weekend crafter | to fit, roughly | 0.08 to 0.16 | about 0.45 | break between words; at most one line shrinks its last letters by up to 12 %, about 1 line in 150 (C.18) |
 | Master | dry fit, centred | optical, even | even | never happens: relays the lines or changes size first |
 | God-like | exact | exact | exact | never |
@@ -275,7 +275,22 @@ set; they do not replace its photo cropping or word fitting. Points to settle wh
 on a card the user built), locked pieces, their chosen colours, "another one", and undo. No level and no recipe
 disables anything.
 
-## 10. Sources
+## 10. What the renders taught (22 Dec)
+
+`compose.ts` (this branch, not wired in) does sections 6 and 7; `composition-sheet.mjs` renders one recipe at the five
+levels. Where the pictures disagreed with the plan above, the code follows the pictures:
+
+- A child's main shape in a random colour can vanish into the card stock. Colour must be checked against what is under
+  it at **every** level.
+- Accents sized by the recipe box alone were far too big next to a main shape: they need a longest-side limit.
+- A card of words in bands needs one band behind every second line, placed from the lines, not from fixed slots.
+- Master on a recipe that is already off centre (thirds, corner cluster, triangle) keeps its places and only steps the
+  sizes. Adding the Master cluster on top looked random.
+- Master needs something visible on a symmetrical recipe too: pinstripes beside each band, or a second smaller ring.
+- A child's main shape or photo must give the words some room, and accents must not hide the main thing.
+- A plain disc reads as a blob. Metal and accents look better as stars or flakes.
+
+## 11. Sources
 
 - LibreTexts, Artistic Development: https://socialsci.libretexts.org/Courses/Irvine_Valley_College/Creative_Development_in_Young_Child_(HD131)/03:_Artistic_Development
 - Golomb, research overview (reached through search): https://www.researchgate.net/scientific-contributions/Claire-Golomb-2031700043
