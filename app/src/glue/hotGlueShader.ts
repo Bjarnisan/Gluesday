@@ -17,8 +17,17 @@
  */
 import { HOT_DR, HOT_STR_TEXELS } from './hotGlueCodec';
 import { ENV_SAMPLE, ENV_UNIFORMS } from '../render/shaders/environment';
+import { DROP_LIGHT } from '../render/shaders/dropLight';
+
+/**
+ * Which light the hot glue gets. true: the droplet model (render/shaders/dropLight.ts, docs/DROPLETS.md): the lamp focused
+ * under the crest, darker steep edges, no painted outline. false: the rim-line shading it replaces (kept to compare).
+ * Shape, bubbles, strings, shadow and the room in the glass are the same either way.
+ */
+export const HOT_DROP_LIGHT = true;
 
 export const HOT_GLUE_MAIN = /* glsl */ `
+#define HG_DROP ${HOT_DROP_LIGHT ? 1 : 0}
 ${ENV_UNIFORMS}
 ${ENV_SAMPLE}
 /** What the glossy bead mirrors: the baked room (skybox, windows, lamps, fairy lights) when there is one, else the plain room. */
@@ -29,6 +38,21 @@ vec3 hgRoom(vec3 R, float sigma) {
 const float HG_DR = ${HOT_DR.toFixed(4)};      // mm range of the distance code (G)
 const float HG_SR = ${HOT_STR_TEXELS.toFixed(4)};   // texel range of the string distance code (A)
 const float HG_BCELL = 1.6;                    // bubble cell (mm)
+
+#if HG_DROP
+/** Thickness (mm) at a point of the map (mm, texel frame): the stored height, with a sharp edge at the contact angle. */
+float dlH(vec2 pMm) {
+  vec4 m = mapAt(pMm / u_mmPerTexel);
+  float D = (m.g - 0.5) * (2.0 * HG_DR);
+  return min(m.b * u_hmm, max(D, 0.0) * 4.7);         // tan 78 degrees
+}
+/** The lit card under that point (linear), from the copy of the target. */
+vec3 dlPaper(vec2 pMm) {
+  vec2 fc = gl_FragCoord.xy + u_t2t * (pMm / u_mmPerTexel - v_tex);
+  return toLin(texture(u_backdrop, fc / u_targetSize).rgb);
+}
+${DROP_LIGHT}
+#endif
 
 /** Shadow of the glue's own thickness onto the card, by marching towards the lamp. */
 float hgShadow(vec2 t, float h0, vec3 Lt) {
@@ -80,6 +104,43 @@ void main() {
   float aa = 0.5 / tpmm;
   float cov = clamp(D / (2.0 * aa) + 0.5, 0.0, 1.0);
   cov = cov * cov * (3.0 - 2.0 * cov);
+#if HG_DROP
+  vec3 Cr = C;
+  float onWhite = ss(0.45, 0.72, dot(Cr, vec3(0.2126, 0.7152, 0.0722)));
+  float onDark = 1.0 - ss(0.06, 0.22, dot(Cr, vec3(0.2126, 0.7152, 0.0722)));
+  float flank = ss(0.05, 0.7, gl);
+  vec3 scat = toLin(vec3(0.95, 0.92, 0.82)) * (0.65 * diffuseL(vec3(0.0, 0.0, 1.0)) + 0.35 * diffuseL(N));
+  DlMat mat;
+  mat.ior = 1.49;
+  // (on white card a clear bead all but disappears: less of its faint amber there, or it reads as cream)
+  mat.sigA = vec3(0.008, 0.024, 0.08) * (1.0 - 0.7 * onWhite);
+  mat.sigS = 0.012;
+  mat.scatCol = vec3(0.95, 0.93, 0.86);
+  mat.rough = 0.05;
+  mat.contact = 0.8;
+  DlLight lamp;
+  lamp.L = normalize(Lt);
+  float kd = dot(u_Lcol, vec3(0.333)) * u_int * max(lamp.L.z, 0.05), ad = dot(u_Acol, vec3(0.333)) * u_amb;
+  lamp.key = kd / max(kd + ad, 1e-3);
+  lamp.amb = 1.0 - lamp.key;
+  lamp.lampR = mix(0.06, 0.3, u_soft);
+  vec3 Vt = vec3(transpose(u_rot) * V.xy, V.z);
+  // slopes over half a millimetre: closer taps show the map's cells through the refraction
+  DlOut d = dlShade(v_tex * u_mmPerTexel, Vt, max(0.5, 1.0 / tpmm), mat, lamp, 0.5 * sh);
+  vec3 gcol = d.col;
+  // the room mirrored in the glass: on dark card half of its grey wash goes (the lamp's glint stays)
+  DlLight roomOnly = lamp;
+  roomOnly.key = 0.0;
+  vec3 wash = dlFres(max(dot(N, V), 0.0), 0.039) * dlMirror(reflect(-Vt, normalize(vec3(transpose(u_rot) * N.xy, N.z))), mat.rough, roomOnly);
+  gcol = max(gcol - wash * 0.55 * onDark, vec3(0.0));
+  // on white card a thin grey line is what is left of the edge
+  gcol *= 1.0 - 0.1 * onWhite * (1.0 - ss(0.0, 0.45, D));
+  if (u_envOn > 0.5) {
+    vec3 room = hgRoom(R, 0.04 + 0.2 * (1.0 - nv));
+    gcol = mix(gcol, room, 0.015 + 0.06 * flank);
+    gcol += min(max(room - 1.0, 0.0), 0.6) * 0.04;
+  }
+#else
   // a real bead is a strong lens (owner's photo of clear hot glue on cardboard, REAL, 20 Dec): the card's grain and colour
   // under it are visibly shifted and magnified, a touch more for blue than red (dispersion)
   vec2 off = u_t2t * (g * (0.8 * H / u_mmPerTexel));
@@ -143,6 +204,8 @@ void main() {
   // the photo shows a pale line along both edges of the bead (light caught in the flank), fainter on the far side
   gcol = mix(gcol, toLin(vec3(0.95)) * diffuseL(vec3(0.0, 0.0, 1.0)), 0.22 * rimBand * rimLit);
 
+#endif
+
   // ---- air bubbles trapped in thick glue
   float bw = ss(0.45, 0.85, H) * ss(4.0, 8.0, tpmm);
   if (bw > 0.0) {
@@ -191,7 +254,7 @@ void main() {
   vec3 col = mix(Cbg, gcol, cov);
   // the faintest thin edge line where the gel meets the card (meniscus), never a heavy outline
   float sg = 0.025 + 0.4 / tpmm;
-  col *= 1.0 - 0.2 * exp(-(D * D) / (2.0 * sg * sg));
+  col *= 1.0 - 0.2 * float(1 - HG_DROP) * exp(-(D * D) / (2.0 * sg * sg));
   col = mix(col, strC, sc * 0.8);
   col = mix(C, col, clamp(u_opacity, 0.0, 1.0));
   o = vec4(toSrgb(col), 1.0);}`;
