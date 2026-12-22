@@ -27,7 +27,7 @@ import { marchingSquares } from '../geometry/contour';
 import { lap, now } from './context';
 import { D_CUTOUT_TRACED, decideHoles, findHoles, PointHash, refineHoleField, sampleLocal, scissorsAutoHoleMm, slitTargets, type HoleDecision, type LocalField, type SubjectHole } from './holePlan';
 import { sampleGrid, scissorsRegion, type ScissorsPrepared, type WorkGrid } from './region';
-import { arcSeed, atLevel, grossHalfBandMm, hash32, hashU01, minFeatureMm, skillRow, type Level7 } from './scale';
+import { arcSeed, atLevel, grossHalfBandMm, hash32, hashU01, minFeatureMm, roughFactor, skillRow, type Level7 } from './scale';
 import { PK_CHORD, PK_FLAT, PK_MITRE, PK_RUN, PK_SHOULDER, PK_V, type HolePlan, type PlanRing, type ScissorsPlan } from './planTypes';
 
 const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, x));
@@ -535,6 +535,8 @@ interface StageCtx {
   human: number;
   /** Letters keep an even border (PieceSource.lettering). */
   lettering: boolean;
+  /** look.cut.roughness 0..1. */
+  rough: number;
   /** The subject's stroke width (mm). */
   strokeMm: number;
 }
@@ -1300,6 +1302,8 @@ function childCuts(w: WRing, ctx: StageCtx, seed: number): WRing {
 
 /** Slow unevenness of the paper border: sigma as a share of the margin, by level (kind J). */
 export const BORDER_SLOW: Level7 = [0.6, 0.6, 0.6, 0.53, 0.45, 0.2, 0.05];
+/** The Roughness setting at which BORDER_SLOW holds (the default style's); above it the border gets more uneven, below it less. */
+export const BORDER_ROUGH = 0.12;
 /** The border stays within these multiples of the margin. */
 export const BORDER_MIN = 0.2, BORDER_MAX = 2.2;
 
@@ -1370,7 +1374,7 @@ function marginWander(w: WRing, job: RingJob, ctx: StageCtx, seed: number): WRin
   const mm = ctx.pxPerMm;
   const sigma = ctx.ladder >= 0.75 ? 0 : atLevel(ctx.ladder, [0.3, 0.3, 0.3, 0.25, 0.18, 0.18, 0.15]) * h * clamp01(m / 0.5);
   const cap = Math.min(0.3 * m, 0.4);
-  const slow = ctx.lettering ? 0 : skillRow('J', ctx.ladder, BORDER_SLOW) * h;
+  const slow = ctx.lettering ? 0 : skillRow('J', ctx.ladder, BORDER_SLOW) * h * Math.sqrt(roughFactor(ctx.rough) / roughFactor(BORDER_ROUGH));
   if (!(sigma > 0.005) && !(slow > 0.005)) return w;
   const A = arcs(w.pts);
   const knot = 5 * mm;
@@ -1479,6 +1483,8 @@ export interface PlanScissorsOptions {
   anisotropy: number;
   /** Sideways pull toward the grain, mm (model/grain.ts grainPullMm); absent or 0 = none. */
   grainPullMm?: number;
+  /** look.cut.roughness 0..1 (how uneven the paper border is); absent = BORDER_ROUGH. */
+  rough?: number;
   paper: PaperTypeId | string;
 }
 
@@ -1709,7 +1715,7 @@ export function planScissors(src: PieceSource, pxPerMm: number, o: PlanScissorsO
   const rings: PlanRing[] = [];
   order.forEach((ji, rank) => {
     const job = jobs[ji];
-    const ctx: StageCtx = { pxPerMm: mm, p: P, spPx: spPx, cellPx, seed: o.seed, grainAngle: ga, anisotropy: o.anisotropy, pieceCentroid: pieceC, sizeMm, others, jobIndex: ji, lookSeed: o.lookSeed >>> 0, lettering: src.lettering === true, ladder: o.ladder, human: o.human, strokeMm: o.featureMm };
+    const ctx: StageCtx = { pxPerMm: mm, p: P, spPx: spPx, cellPx, seed: o.seed, grainAngle: ga, anisotropy: o.anisotropy, pieceCentroid: pieceC, sizeMm, others, jobIndex: ji, lookSeed: o.lookSeed >>> 0, lettering: src.lettering === true, rough: o.rough ?? BORDER_ROUGH, ladder: o.ladder, human: o.human, strokeMm: o.featureMm };
     rings.push(planRing(job, ctx, rank, o.seed >>> 0));
   });
   tt = lap(tt, 'p.polygon');

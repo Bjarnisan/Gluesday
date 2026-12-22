@@ -132,6 +132,7 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
       grainAngle,
       anisotropy,
       grainPullMm: pullMm || undefined,
+      rough,
       paper: src.look.paper.type,
     });
     lineRings = plan ? plan.rings.map((R) => R.pts) : [];
