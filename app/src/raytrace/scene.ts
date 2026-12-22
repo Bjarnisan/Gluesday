@@ -51,6 +51,8 @@ export interface RtMaterial {
   coat?: RtCoat;
   /** Size of the glitter flakes, mm; 0 or none = no glitter. */
   flakeMm?: number;
+  /** The colour on the other side of a see-through sheet, at the same uv: light that crosses it is dimmed by the darker of the two. */
+  behind?: { color: V3; texture?: number };
 }
 
 /** How the picture on the face is printed; the picture itself already holds the continuous tone on the sheet. */

@@ -20,7 +20,7 @@ export interface TraceOptions {
   /** Debug: everything white and opaque. */
   white: boolean;
 }
-export const DEFAULT_TRACE: TraceOptions = { bounces: 6, sinkMm: 0.015, white: false };
+export const DEFAULT_TRACE: TraceOptions = { bounces: 12, sinkMm: 0.015, white: false };
 
 export interface UploadStats {
   triangles: number;
@@ -277,6 +277,10 @@ export class RayTracer {
       if (i) scn.set([i.absorption, i.floor, i.cellMm, i.dotGain, ...i.sheet, { ink: 1, photocopy: 2, screen: 3 }[i.kind]], o + 36);
       if (c) scn.set([c.sigmaUm, c.alpha, c.peelSlope, c.peelTileMm], o + 44);
       scn.set([m.flakeMm ?? 0, p?.cavity ?? 0], o + 48);
+      // (behind.w: -2 = the same as this side, -1 = a plain colour, else the page of its picture)
+      const h = m.behind, ht = h?.texture;
+      scn.set(h ? [...h.color, ht === undefined ? -1 : slots[ht].page] : [0, 0, 0, -2], o + 52);
+      if (ht !== undefined) scn.set([slots[ht].x / PAGE, slots[ht].y / PAGE, scene.textures[ht].width / PAGE, scene.textures[ht].height / PAGE], o + 56);
     });
 
     const bytes = scn.byteLength + pages * PAGE * PAGE * 4;

@@ -131,10 +131,14 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
     const look = sheetMaterials(s, o);
     const face = look.face;
     const add = (x: RtMaterial): number => materials.push(x) - 1;
-    const front = add(face ? { ...look.front, color: [1, 1, 1], texture: tex(face) } : look.front), back = add(look.back), wall = add(look.wall);
+    const printed: RtMaterial = face ? { ...look.front, color: [1, 1, 1], texture: tex(face) } : look.front;
+    // ink sits on one side but dims light going either way
+    const behind = (x: RtMaterial, o2: RtMaterial): RtMaterial => (x.transmit > 0 ? { ...x, behind: { color: o2.color, texture: o2.texture } } : x);
+    const front = add(behind(printed, look.back)), back = add(behind(look.back, printed)), wall = add(look.wall);
     const ms = sheetMeshes(s);
     const pic = s.kind === 'card' && face ? m.picture : null;
-    out.push({ ...ms[0], uvs: pic ? ms[0].uvs!.map((u, i) => u * pic.scale[i & 1] + pic.offset[i & 1]) : ms[0].uvs, material: front }, { ...ms[1], material: back }, { ...ms[2], material: wall });
+    const uvs = pic ? ms[0].uvs!.map((u, i) => u * pic.scale[i & 1] + pic.offset[i & 1]) : ms[0].uvs;
+    out.push({ ...ms[0], uvs, material: front }, { ...ms[1], uvs, material: back }, { ...ms[2], material: wall });
   }
   for (const s of sc.solids) {
     materials.push({ color: v3(s.color), transmit: 0, thicknessMm: 0.3, roughness: Math.max(0.05, s.roughness), f0: ((s.ior - 1) / (s.ior + 1)) ** 2, tooth: 0 });

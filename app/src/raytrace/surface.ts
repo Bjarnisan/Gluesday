@@ -223,17 +223,26 @@ fn surfaceAt(m: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b: 
       alpha = min(1.0, sqrt(0.05 * 0.05 + q.rest + f.rest));
     }
   } else { s.ac = m.coat.y; }
+  // the other side of the sheet at this point
+  var other = col;
+  if (m.behind.w > -1.5) {
+    other = m.behind.rgb;
+    if (m.behind.w >= 0.0) { other *= textureSampleLevel(atlas, samp, m.behindUv.xy + uv * m.behindUv.zw, i32(m.behind.w), 0.0).rgb; }
+  }
   if (m.net > 0.5) {
     let e = mix(m.f0, 0.04, coatK) * (1.0 - metal) * clamp(1.49 - 1.17 * mix(alpha, s.ac, coatK), 0.35, 1.0);
-    col = max((col - e) / (1.0 - e), 0.15 * col);
+    col = max((col - e) / (1.0 - e), 0.15 * col); other = max((other - e) / (1.0 - e), 0.15 * other);
   }
   col *= cavity;
 
-  // ink sits on one side, so light crossing the sheet passes it once, light coming back passes it twice
+  // ink sits on one side, so light crossing the sheet passes it once, light coming back passes it twice. It is passed whichever
+  // way the light goes: the darker of the two sides counts. (R is that of a sheet of this side's colour, so a print on the
+  // back shows through faintly.)
   s.T = m.transmit * sqrt(col);
   // one sheet alone is darker than a pile: R solves col = R + T^2 q / (1 - R q), a sheet over paper of reflectance q = 0.8
   let k1 = 1.0 + 0.8 * col;
   s.R = max(col * 0.02, (k1 - sqrt(max(vec3f(0.0), k1 * k1 - 3.2 * (col - 0.8 * s.T * s.T)))) / 1.6);
+  s.T = m.transmit * sqrt(min(col, other));
   if ((P.flags & F_WHITE) != 0u) { s.T = vec3f(0.0); s.R = col; }
   s.F0 = mix(vec3f(m.f0), col, metal); s.R *= 1.0 - metal; s.T *= 1.0 - metal;
   s.n = ns; s.nd = nd; s.ng = ng; s.nc = nc; s.a = max(0.02, alpha); s.ac = max(0.02, s.ac); s.k = coatK;

@@ -53,6 +53,19 @@ describe('fromScene3D', () => {
     expect(rt.materials.slice(1).every((m) => m.netColor)).toBe(true);
   });
 
+  it('tells each side of a see-through sheet what is on the other', () => {
+    const seen = rt.meshes.filter((m) => rt.materials[m.material].behind);
+    expect(seen.length).toBeGreaterThanOrEqual(2);
+    for (let i = 0; i < seen.length; i += 2) {
+      const [front, back] = [seen[i], seen[i + 1]], a = rt.materials[front.material], b = rt.materials[back.material];
+      expect(a.behind).toEqual({ color: b.color, texture: b.texture });
+      expect(b.behind).toEqual({ color: a.color, texture: a.texture });
+      expect(back.uvs).toBe(front.uvs); // looked up at the same place
+    }
+    // opaque things have no need of it
+    expect(rt.materials.filter((m) => m.transmit === 0).every((m) => !m.behind)).toBe(true);
+  });
+
   it('sends from the room what a flat sheet receives in the app', () => {
     const env = roomRadiance(sc.ambientSh);
     const got: V3 = [0, 0, 0];
