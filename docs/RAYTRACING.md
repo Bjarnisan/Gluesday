@@ -362,6 +362,8 @@ what 3D paper shows at that moment, as far open as the card was drawn; from a pa
   0.09 rad more or less open than asked, by the card's id. A test checks that both panels touch the table.
 - **The fold.** Where ink or a coloured face went round it, a thin broken line of bare board shows (`foldLine`).
 - **Exposure** follows the front, but the other panel may not burn out (`exposed`).
+- **Things on the table** keep clear of where the card really is and of what it hides from the camera (`covered` in `photo/things/index.ts`);
+  a sheet that lies there is still its plain box.
 
 Not yet: doors and other moving parts (photographed shut, also when somebody works behind one), pop-ups (lying), the doors of an advent
 calendar. The window says so in a sentence (`notYet` in `photo/job.ts`). There is no quick sketch of a standing card: the frame shows a
