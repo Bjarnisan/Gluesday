@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>The sound of paper</title>
+    <style>
+      body { background: #b98f62; font: 16px/1.4 'Segoe UI', sans-serif; color: #2a2018; margin: 0; padding: 28px; }
+      main { background: #f6f0e2; max-width: 760px; margin: 0 auto; padding: 24px 32px; box-shadow: 4px 6px 14px rgba(30, 15, 0, 0.4); transform: rotate(-0.3deg); }
+      table { border-collapse: collapse; width: 100%; }
+      th, td { text-align: left; padding: 5px 8px; border-bottom: 1px dashed #c9bda2; }
+      button { font: inherit; padding: 3px 18px; background: #fffaf0; border: 1px solid #8a6b48; box-shadow: 1px 2px 0 rgba(60, 40, 10, 0.3); cursor: pointer; }
+      button:active { transform: translate(1px, 2px); box-shadow: none; }
+      label { margin-right: 22px; font-weight: 600; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>The sound of paper</h1>
+      <p>Every sound is made in the browser. Nothing is a recording.</p>
+      <p><label><input type="checkbox" id="on" /> Sound</label><label><input type="checkbox" id="mute" /> Mute</label><span id="state" role="status"></span></p>
+      <table>
+        <thead><tr><th></th><th>Daycare</th><th>Weekend crafter</th><th>Master paper artist</th></tr></thead>
+        <tbody id="sounds"></tbody>
+      </table>
+    </main>
+    <script type="module" src="/src/sound/page.ts"></script>
+  </body>
+</html>
