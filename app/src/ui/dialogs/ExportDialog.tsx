@@ -237,10 +237,11 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
                     ariaLabel="How is the card made?"
                     value={options.make}
                     onChange={(make) => set({ make, format: formatsFor(choice, make)[0] })}
-                    columns={2}
+                    columns={choice === 'home' ? 3 : 2}
                     options={[
                       { value: 'flat', label: 'Flat card', hint: 'One piece, printed on one side' },
                       { value: 'folded', label: 'Folded card', hint: 'Folds once, like a greeting card' },
+                      ...(choice === 'home' ? [{ value: 'kit' as const, label: 'Cut-out kit', hint: 'The pieces on their own, to cut out and glue' }] : []),
                     ]}
                   />
                 </Setting>
@@ -281,13 +282,13 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
                   <Toggle label="Small enough to send" checked={options.small} onChange={(small) => set({ small })} />
                 </Setting>
               )}
-              {(choice === 'home' || choice === 'shop' || choice === 'picture') && (
+              {(choice === 'home' || choice === 'shop' || choice === 'picture') && options.make !== 'kit' && (
                 <Setting level="more">
                   <div className="pk-field-label pk-np-label">Size</div>
                   <ChoiceChips<'1' | '2'> ariaLabel="Size" value={options.detail === 2 ? '2' : '1'} onChange={(v) => set({ detail: v === '2' ? 2 : 1 })} columns={2} options={[{ value: '1', label: `Normal · ${project.canvas.dpi} dpi` }, { value: '2', label: `Extra sharp · ${project.canvas.dpi * 2} dpi`, hint: 'Four times the dots, slower' }]} />
                 </Setting>
               )}
-              {choice === 'home' && options.make === 'folded' && (
+              {choice === 'home' && options.make !== 'flat' && (
                 <Setting level="more">
                   <div className="pk-field-label pk-np-label">Paper in the printer</div>
                   <ChoiceChips<SheetId> ariaLabel="Paper in the printer" value={options.sheet} onChange={(sheet) => set({ sheet })} columns={2} options={(Object.keys(SHEETS) as SheetId[]).map((v) => ({ value: v, label: SHEETS[v].name }))} />

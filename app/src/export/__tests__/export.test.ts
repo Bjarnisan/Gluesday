@@ -141,6 +141,17 @@ describe('What is it for?', () => {
     }
     expect(describePlan(p, plan(p, 'home', { make: 'folded', format: 'pdf', message: 'Hello' }))).toContain('flip on short edge');
   });
+  it('the cut-out kit is a home PDF on the printer’s paper', () => {
+    const p = card(PRESETS[0]);
+    expect(formatsFor('home', 'kit')).toEqual(['pdf']);
+    const q = plan(p, 'home', { make: 'kit', format: 'pdf', sheet: 'letter' });
+    expect([q.widthMm, q.heightMm, q.dpi]).toEqual([215.9, 279.4, 300]);
+    expect(q.kit).toEqual({ sheet: 'letter', cardMm: cardSizeMm(p.canvas) });
+    expect(q.paper).toBeNull();
+    expect(describePlan(p, q)).toContain('cut-out kit on US Letter');
+    // only at home
+    expect(plan(p, 'shop', { make: 'kit' }).kit).toBeNull();
+  });
   it('photo prints are exactly the paper, the whole card inside a border wider than the lab trims, never enlarged', () => {
     for (const id of PRESETS)
       for (const paper of ['10x15', '13x18'] as const) {

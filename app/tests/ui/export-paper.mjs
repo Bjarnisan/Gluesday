@@ -84,7 +84,6 @@ try {
     await dialog.waitFor({ state: 'detached' });
   };
   const settle = () => sleep(1800);
-  const controls = () => dialog.evaluate((d) => [...d.querySelectorAll('[data-setting], .lv-more')].length);
   const sideways = () => dialog.locator('.pk-dialog-body').evaluate((b) => b.scrollWidth - b.clientWidth);
   const says = async () => (await dialog.locator('.pk-exp-what').innerText()).replace(/\s+/g, ' ');
   const save = async (name) => {
@@ -130,6 +129,20 @@ try {
   inside('fold-message', pdf);
   await close();
 
+  // ---- the cut-out kit
+  await open('Print at home');
+  await dialog.getByRole('radio', { name: 'Cut-out kit' }).click();
+  await dialog.locator('.pk-exp-file img').waitFor();
+  await sleep(4000);
+  await shot('kit-1');
+  console.log(`       says: ${await says()}`);
+  check('no sideways scroll with three ways to make it', (await sideways()) <= 0);
+  pdf = readPdf(await save('kit.pdf'));
+  check(`kit: ${pdf.pages.length} upright A4 pages, one picture each`, pdf.pages.length >= 2 && pdf.pages.every((q) => q.media[0] === 210 && q.media[1] === 297) && pdf.pictures.length === pdf.pages.length, pdf.pages);
+  check('kit: each page is drawn at 300 dpi', pdf.pictures.every((q) => q.w === 2480 && q.h === 3508), pdf.pictures.map((q) => [q.w, q.h]));
+  inside('kit', pdf);
+  await close();
+
   // ---- print shop, flat
   await open('Print shop');
   await shot('shop-1-flat');
@@ -151,8 +164,18 @@ try {
   await close();
 
   check('nothing was added to the card or its undo list', await page.evaluate(() => window.__store.getState().past.length === 0));
+  // ---- a kit of a card that is not white: its face is one more sheet
+  await page.evaluate(() => window.__store.getState().updateProject((d) => void (d.background.color = '#8c2f2f')));
+  await page.evaluate(() => window.__projectIO.engine.whenIdle());
+  await open('Print at home');
+  await dialog.getByRole('radio', { name: 'Cut-out kit' }).click();
+  await sleep(6000);
+  pdf = readPdf(await save('kit-coloured.pdf'));
+  check(`kit of a coloured card: one more sheet for the card itself (${pdf.pages.length})`, pdf.pages.length === 3, pdf.pages);
+  inside('kit-coloured', pdf);
+  await close();
+
   check(`no page errors (${errors.length})`, errors.length === 0, errors);
-  void controls;
 } finally {
   await browser.close();
 }

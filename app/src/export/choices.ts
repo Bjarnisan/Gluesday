@@ -15,8 +15,8 @@ export type ExportChoice = 'send' | 'post' | 'home' | 'photo' | 'shop' | 'pictur
 export type ExportFormat = 'png' | 'jpeg' | 'pdf';
 export type PostShape = '4:5' | '1:1' | '3:4' | '9:16';
 export type PhotoPaper = '10x15' | '13x18';
-/** How a printed card is made: one flat piece, or folded once. */
-export type Make = 'flat' | 'folded';
+/** How a printed card is made: one flat piece, folded once, or (home) cut out and glued like the original. */
+export type Make = 'flat' | 'folded' | 'kit';
 
 export interface ExportOptions {
   format: ExportFormat;
@@ -57,7 +57,7 @@ export const isPrint = (c: ExportChoice): boolean => c === 'home' || c === 'phot
 /** The formats that make sense for a choice, the default first. */
 export function formatsFor(c: ExportChoice, make: Make = 'flat'): ExportFormat[] {
   // a folded card is pages with marks on them
-  if (make === 'folded' && (c === 'home' || c === 'shop')) return ['pdf'];
+  if ((make === 'folded' && (c === 'home' || c === 'shop')) || (make === 'kit' && c === 'home')) return ['pdf'];
   if (c === 'home' || c === 'shop') return ['pdf', 'png', 'jpeg'];
   if (c === 'picture') return ['png', 'jpeg', 'pdf'];
   return ['jpeg', 'png'];
@@ -173,6 +173,8 @@ export interface ExportPlan {
   card: { widthMm: number; heightMm: number; of: number } | null;
   /** Folded cards and print-shop files: what goes where on the page(s). */
   paper: PaperPlan | null;
+  /** Home: a cut-out kit (export/kitDraw.ts); `width`/`height` and the mm are then the paper's. */
+  kit: { sheet: SheetId; cardMm: [number, number] } | null;
 }
 
 export function planExport(project: Project, choice: ExportChoice, options: ExportOptions): ExportPlan {
@@ -188,7 +190,7 @@ export function planExport(project: Project, choice: ExportChoice, options: Expo
     const heightMm = flat ? cardH : pxToMm(base.h, cardDpi);
     const width = over.width ?? size.w;
     const height = over.height ?? size.h;
-    return { choice, options, project: p, renderScale, width, height, place: null, dpi: (width / widthMm) * MM_PER_INCH, widthMm, heightMm, card: null, paper: null, ...over };
+    return { choice, options, project: p, renderScale, width, height, place: null, dpi: (width / widthMm) * MM_PER_INCH, widthMm, heightMm, card: null, paper: null, kit: null, ...over };
   };
 
   if (choice === 'photo') {
@@ -208,6 +210,11 @@ export function planExport(project: Project, choice: ExportChoice, options: Expo
       place: { x: Math.round((width - size.w) / 2), y: Math.round((height - size.h) / 2), w: size.w, h: size.h },
       card: { widthMm: pxToMm(base.w, cardDpi) * of, heightMm: pxToMm(base.h, cardDpi) * of, of },
     });
+  }
+
+  if (choice === 'home' && options.make === 'kit') {
+    const s = SHEETS[options.sheet];
+    return done(1, { width: Math.round(mmToPx(s.shortMm, PHOTO_DPI)), height: Math.round(mmToPx(s.longMm, PHOTO_DPI)), widthMm: s.shortMm, heightMm: s.longMm, dpi: PHOTO_DPI, kit: { sheet: options.sheet, cardMm: [cardW, cardH] } });
   }
 
   const folded = (choice === 'home' || choice === 'shop') && options.make === 'folded';
@@ -254,6 +261,9 @@ export function describePlan(project: Project, plan: ExportPlan): string {
     const c = plan.card!;
     out.push(`A photo print of ${PHOTO_PAPERS[o.paper].name}. The whole card is on it, ${sizeText(c.widthMm, c.heightMm)}${c.of < 0.995 ? `, ${Math.round(c.of * 100)}% of its real size` : ''}, with a white border.`);
     out.push('Ask the shop not to enlarge or fill. The dashed line shows how much they may trim.');
+  } else if (plan.kit) {
+    out.push(`A cut-out kit on ${SHEETS[plan.kit.sheet].name}: every piece printed once in colour, at its real size, with a thin line to cut along.`);
+    out.push('The first page shows where each numbered piece goes. Glue them on in number order. In the print window choose “Actual size”.');
   } else if ((choice === 'home' || choice === 'shop') && plan.paper?.layout) {
     const { layout, front, message } = plan.paper;
     const small = layout.scale < 0.995 ? `, ${Math.round(layout.scale * 100)}% of the card’s size so that it fits` : '';
@@ -289,6 +299,7 @@ export function describePlan(project: Project, plan: ExportPlan): string {
 /** What the hidden settings are set to, in one line. */
 export function exportRecap(plan: ExportPlan): string {
   const o = plan.options;
-  const q = o.format === 'png' ? '' : `, ${o.format === 'pdf' ? 'picture' : 'JPEG'} quality ${Math.round(o.quality * 100)}%`;
+  if (plan.kit) return `PDF, ${SHEETS[plan.kit.sheet].name} sheets, ${PHOTO_DPI} dpi, picture quality ${Math.round(o.quality * 100)}%`;
+  const q =o.format === 'png' ? '' : `, ${o.format === 'pdf' ? 'picture' : 'JPEG'} quality ${Math.round(o.quality * 100)}%`;
   return `${FORMAT_NAME[o.format]}, ${plan.width} × ${plan.height} px, ${Math.round(plan.dpi)} dpi${q}`;
 }

@@ -493,6 +493,13 @@ is aligned to `alignPx` (at least 64), so tiles never seam; the coarse glow leve
 (long side at most 1024 px) that every tile samples in frame coordinates. The viewport and every export tiling see the
 same picture. The date stamp of the film camera comes from a glyph atlas made on the CPU (`glyphs.ts`).
 
+**Save or send** (`ui/dialogs/ExportDialog.tsx`) asks what the file is for; the logic is in `app/src/export/`. `choices.ts`
+(pure) turns a choice into an `ExportPlan`: a throw-away copy of the card (`Engine.exportPng(scale, copy)`; the card is
+never changed), pixel and millimetre size, DPI. `run.ts` renders and encodes it (`imageMeta.ts` writes the DPI, `pdf.ts`
+the PDF). `fold.ts`/`paperPlan.ts` lay out folded cards, bleed and marks (`paperDraw.ts` draws them; four faces exist,
+front and inside right are used); `kit.ts` packs and `kitDraw.ts` draws the cut-out kit from the built pieces' printed
+colour and cut outlines.
+
 ### 7.4 Render programs, rules and the compile budget
 
 | Program | What | Compiled |

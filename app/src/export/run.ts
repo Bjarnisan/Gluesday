@@ -56,7 +56,22 @@ async function front(plan: ExportPlan, shrink: number): Promise<ImageBitmap> {
   return createImageBitmap(await engine.exportPng(plan.renderScale * shrink, plan.project));
 }
 
+/** The first pages of a cut-out kit side by side: the guide and the first sheets of pieces. */
+async function kitPreview(plan: ExportPlan, longPx: number): Promise<Blob> {
+  const { makeKit } = await import('./kitDraw');
+  const { pages } = await makeKit(plan.project, plan.kit!.cardMm, plan.kit!.sheet);
+  const shown = pages.slice(0, 2);
+  const k = longPx / shown[0].height;
+  const w = Math.round(shown[0].width * k);
+  const c = new OffscreenCanvas(shown.length * w + (shown.length - 1) * 8, longPx);
+  const ctx = c.getContext('2d')!;
+  ctx.imageSmoothingQuality = 'high';
+  shown.forEach((p, i) => ctx.drawImage(p, i * (w + 8), 0, w, longPx));
+  return c.convertToBlob({ type: 'image/png' });
+}
+
 export async function previewBlob(plan: ExportPlan, longPx: number): Promise<Blob> {
+  if (plan.kit) return kitPreview(plan, longPx);
   if (plan.paper) {
     const bmp = await front(plan, Math.min(1, longPx / Math.max(plan.width, plan.height)));
     const page = await paperPreview(plan.paper, bmp, bmp.width, bmp.height, longPx);
@@ -70,7 +85,10 @@ export async function previewBlob(plan: ExportPlan, longPx: number): Promise<Blo
 export async function makeFile(plan: ExportPlan, name: string): Promise<MadeFile> {
   const { format, quality } = plan.options;
   let out: Uint8Array<ArrayBuffer>;
-  if (plan.paper) {
+  if (plan.kit) {
+    const { makeKit, kitPdf } = await import('./kitDraw');
+    out = await kitPdf(await makeKit(plan.project, plan.kit.cardMm, plan.kit.sheet), plan.kit.sheet, quality);
+  } else if (plan.paper) {
     const bmp = await front(plan, 1);
     if (format === 'pdf') out = await paperPdf(plan.paper, bmp, bmp.width, bmp.height, quality);
     else {
