@@ -1,4 +1,4 @@
-﻿/**
+/**
  * The piece worker's message handler (worker side of protocol.ts), separate from the worker entry
  * (pieceWorker.ts) so tests can run it in-process behind a fake Worker.
  * Runs exactly the same cutPiece / rasterizePiece code as the main-thread fallback. Messages are
@@ -50,6 +50,7 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
       fill,
       look: w.look,
       elevationMm: w.elevationMm,
+      lettering: w.lettering,
       marginMm: w.marginMm,
       seed: w.seed,
       paperSeed: w.paperSeed,

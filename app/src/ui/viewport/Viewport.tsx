@@ -12,6 +12,7 @@
  *  - text / shape / lasso / tape / glue tools
  *  - drag & drop or paste photos -> import + cutting mat
  */
+import { placeByHand } from '../../state/placeByHand';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { commitRecuts, holdCut, scaleStartOf, type ScaleStart } from './recutEdit';
 import { continueLastStep, markHistory, rewindTo, useStore, type AppState, type HistoryMark } from '../../state/store';
@@ -883,7 +884,7 @@ export function Viewport() {
         } else {
           l.transform = { ...l.transform, x: g.a[0], y: g.a[1] };
         }
-        s.addLayer(l);
+        s.addLayer(placeByHand(l, p));
         s.setUi({ tool: 'select', status: `Cut a ${l.name.toLowerCase()} from paper` });
         return;
       }
@@ -905,7 +906,7 @@ export function Viewport() {
         l.width = Math.max(2, Math.round(b.x1 - b.x0));
         l.height = Math.max(2, Math.round(b.y1 - b.y0));
         l.transform = { ...l.transform, x: cx, y: cy, rotation: 0 };
-        s.addLayer(l);
+        s.addLayer(placeByHand(l, s.project));
         s.setUi({ tool: 'select', status: 'Freehand piece cut — drag it around, or change its paper on the right' });
         return;
       }

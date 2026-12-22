@@ -69,7 +69,10 @@ otherwise; the values at the levels in between are [D] from those.
    trouble even a Master, and an easy one is done well by a child.
 10. **The fixed rules stay.** No gating; God-like has exactly zero faults and zero hand error, with the tool's
     physical limits times 0.75; everything is seeded; Weekend crafter, the default, must look good untouched. Two
-    new hard guarantees: from Weekend crafter up, tape is laid straight; at every level, lettering stays readable.
+    new hard guarantees: from Weekend crafter up, tape is laid straight and lettering is readable (in full from
+    ladder 0.4). By the owner's decision Kindergarten lettering is clumsy but readable and Daycare lettering may be
+    really hard to read [O]: "I think Daycare is too good. I really liked how letters became really hard to read.
+    Kindergarten can get a slight downgrade. the rest is good".
 
 ---
 
@@ -351,9 +354,8 @@ as we don't want to over do it)".
   paper; the sticky side meets itself or the finger. It is pressed down as it is: the last 4 to 12 mm doubled
   back, askew by 10 to 40 degrees, the folded part not stuck and showing its sticky back as a shinier, slightly
   darker patch. *Trigger:* a strip longer than about 25 mm handled without a dispenser; one end only; some strips
-  only. *Rate:* 0.29 / 0.13 / 0.001 / 0 per strip, so about 1 strip in 4 at Daycare, 1 in 8 at Kindergarten,
-  1 in 800 at Weekend crafter, never from Master up. The coordinator's working rates (1 in 4, 1 in 10, rare,
-  never) agree; the model's only difference is 1 in 8 at Kindergarten, and it gives the reason for the steep fall
+  only. *Rate:* 0.28 / 0.12 / 0 / 0 per strip, so about 1 strip in 4 at Daycare, 1 in 8 at Kindergarten,
+  never from Weekend crafter up (the owner's default must look good untouched). The reason for the steep fall
   at W: an adult who folds an end peels the strip off and takes a new one. *Reaction:* left (children), or
   replaced (adults).
 - **Crease across the strip** (continuous count). Both ends are stuck first and the slack between them is pressed
@@ -447,18 +449,30 @@ then slid or lifted to where it should be, a **glue ghost** stays where it first
 `references/06-glue-adhesives` notes]; squares each 3 to 10 degrees off with gaps of 2 to 8 mm [M:
 `kid-cut__preschool-cutting-img4488`].
 
-**C.18 Lettering.** Three separate things happen, and only the first is modelled today. (a) Each letter is a little
-turned and a little high or low: SD 4.8 / 4.8 / 2.6 / 0.5 degrees and 4.8 / 4.8 / 2.3 / 0.5 % of the letter height
-(the two low levels sit at the readability limit). (b) The **line drifts** as a whole: with no ruled line the eye
-follows the previous letter, not the page, so the line climbs or sags steadily: 24 / 19 / 6 / 1 % of the letter
-height over ten letters, in the maker's own direction. (c) The maker **runs out of room**: letters are set from
-the left with no dry fit, and the last few are squeezed (0.56 / 0.40 / 0.005 / 0 of lines; the last gaps shrink by
-up to 59 %). Gaps are uneven by 40 / 36 / 16 / 4 %. A Master lays all the letters out dry, or works outward from
-the middle letter. *Support:* turn and height scatter of 10 to 20 degrees and 20 % for children, 3 to 8 degrees
-and 8 % for casual adults, 1 to 3 degrees and 3 % for careful crafters [M: `references/11-cutout-lettering` notes
-section 2]; every letter of a kindergarten alphabet stays readable [M:
-`hand-cut__kindergarten-alphabet-wall-construction-paper`]; drift and squeezing are [E]. The model's child values
-are deliberately below the real range: the readability guarantee wins.
+**C.18 Lettering.** Readable from Weekend crafter up; clumsy but readable at Kindergarten; really hard to read at
+Daycare (the owner's decision, section 0.10). What makes a small child's word hard to read is a pile of separate,
+believable things, not noise:
+
+- (a) **Each letter is turned and sits high or low.** SD 12 / 7.2 / 2.5 / 0.5 degrees, with no letter past
+  30 / 18 / 12 / 12 degrees; height scatter SD 12 / 7 / 2.5 / 0.5 % of the letter height, none past 30 / 18 / 12 /
+  12 %. The child values are now the real ranges.
+- (b) **The line drifts** as a whole: with no ruled line the eye follows the previous letter, not the page, so the
+  line climbs or sags steadily, in the maker's own direction: 46 / 32 / 6 / 1 % of the letter height over ten
+  letters, at most 100 / 70 / 50 / 50 % over the line.
+- (c) **The maker runs out of room.** Letters are set from the left with no dry fit, and the last few are crowded:
+  0.79 / 0.56 / 0.007 / 0 of lines, the last gaps shrinking by up to 88 / 80 / 52 %. At Daycare a gap may close to
+  nothing so that letters touch; at Kindergarten at least 15 % of each gap stays, from ladder 0.4 at least 25 %.
+  Gaps are uneven by 57 / 45 / 16 / 4 %.
+- (d) **The cut letters themselves are damaged** (the cutting side, C.4 and C.6): openings are skipped, so A, B,
+  D, O, P, R are solid shapes; notches are bridged with one straight cut, so the gap of a C or the fork of a Y or
+  K is lost; arms are chopped short by an overcut or a stray snip. A stroke may lose up to 70 / 45 / 35 / 35 % of
+  its width, and one cutting fault may be as long as 80 / 50 / 40 / 40 % of the stroke.
+
+One thing never happens at any level: letters do not swap places, and a gap never goes below zero. A Master lays
+all the letters out dry, or works outward from the middle letter. *Support:* turn and height scatter of 10 to 20
+degrees and 20 % for children, 3 to 8 degrees and 8 % for casual adults, 1 to 3 degrees and 3 % for careful
+crafters [M: `references/11-cutout-lettering` notes section 2]; counters often missing in children's letters [M:
+`hand-cut__kindergarten-alphabet-wall-construction-paper`]; drift, squeezing and the stroke-loss limits are [E].
 
 ### Tidiness
 
@@ -500,7 +514,7 @@ All [D] from `skillTasks.ts` with no context (a 100 mm run, a 40 mm strip, a 25 
 | Tearing along a crease: wander RMS | 1.4 mm | 1.1 mm | 0.24 mm | 0.20 mm | 0 |
 | Fold: off its line | 3.8 mm | 3.3 mm | 0.8 mm | 0.25 mm | 0 |
 | **Tape: angle SD (40 mm strip); width change; bow** | 14.7 deg; 0; 0 | 10.5 deg; 0; 0 | 1.9 deg; 0; 0 | 0.6 deg; 0; 0 | 0; 0; 0 |
-| Tape: folded-over end, share of strips | 29 % | 13 % | 0.1 % | 0 | 0 |
+| Tape: folded-over end, share of strips | 28 % | 12 % | 0 | 0 | 0 |
 | Tape: creases per 40 mm | 4.5 | 3.2 | 0.4 | 0.1 | 0 |
 | Glue stick: bare share of the back; lifted corners | 57 %; 38 % | 44 %; 30 % | 6 %; 5 % | 3 %; 3 % | none |
 | Liquid glue: amount against need; squeeze-out share of outline | 4.2 x; 64 % | 3.4 x; 47 % | 1.4 x; 7 % | 1.05 x; 1 % | exact; none |
@@ -509,8 +523,9 @@ All [D] from `skillTasks.ts` with no context (a 100 mm run, a 40 mm strip, a 25 
 | Bubbles per large wet-glued piece | 0.83 | 0.60 | 0.08 | 0.03 | none |
 | Placing a piece: position SD; turn SD | 3.3 mm; 8.5 deg | 2.6 mm; 6.7 deg | 0.85 mm; 2.0 deg | 0.3 mm; 0.5 deg | 0 |
 | Sticker: position SD; turn SD | 2.7 mm; 7.2 deg | 1.9 mm; 4.9 deg | 0.63 mm; 1.3 deg | 0.4 mm; 0.7 deg | 0 |
-| **Lettering: letter turn SD (limit); line drift per 10 letters** | 4.8 deg (12); 24 % | 4.8 deg (12); 19 % | 2.6 deg (6.6); 6 % | 0.5 deg (1.3); 1 % | 0 |
-| Lettering: line squeezed at the end | 56 % of lines | 40 % | 0.5 % | never | never |
+| **Lettering: letter turn SD (limit); line drift per 10 letters** | 12 deg (30); 46 % | 7.2 deg (18); 32 % | 2.5 deg (6.4); 6 % | 0.5 deg (1.3); 1 % | 0 |
+| Lettering: line crowded at the end; smallest gap left | 79 % of lines; none (letters touch) | 56 %; 15 % | 0.7 %; 61 % | never | never |
+| Lettering: reading it | really hard | clumsy, readable | easy | easy | easy |
 | Fingerprints per wet-glued piece | 0.81 | 0.60 | 0.07 | 0.02 | none |
 | Glitter left off the glue | 12 % | 11 % | 3 % | 0.5 % | physical floor only |
 | Laser: cut against print | 2.4 mm | 1.7 mm | 0.16 mm | 0.03 mm | 0.02 mm |
@@ -521,8 +536,10 @@ All [D] from `skillTasks.ts` with no context (a 100 mm run, a 40 mm strip, a 25 
 |---|---|
 | Tape is never wavy-edged, tapered, wider or narrower along its length, or bowed sideways, at any level. | `TAPE_GUARANTEE.widthVarMm` and `bowMm` are 0; tested at every level. |
 | From Weekend crafter up, no strip of tape is more than 4 degrees off, whatever its length; angle SD at most 2 degrees; at most 0.75 creases per 40 mm. | `tapeLay`, `TAPE_GUARANTEE`; tested from 0.5 to 1 at lengths 10 to 300 mm. |
-| A folded-over tape end never happens from Master up, and on fewer than 1 strip in 100 at Weekend crafter. | fault `tape.lay.foldedEnd`; tested. |
-| Lettering is never unreadable: no letter turned more than 12 degrees or shifted more than 12 % of its height; letters never overlap (a gap never closes below a quarter of its width) or swap places; a line never drifts more than half a letter height; a stroke never loses more than 35 % of its width to a cutting error and no cutting fault is longer than 40 % of the stroke. | `LETTERING_LIMITS`, `letteringPlacement`; the cut caps exist already in `cut/toolRegion.ts`. Tested at every level and under hurry and fatigue. |
+| A folded-over tape end never happens from Weekend crafter up (exactly 0 at the default). | fault `tape.lay.foldedEnd` and `TAPE_GUARANTEE.noFoldedEndFrom`; tested. |
+| From ladder 0.4 up (so at Weekend crafter and above) lettering is readable: no letter turned more than 12 degrees or shifted more than 12 % of its height; a gap never closes below a quarter of its width; a line never drifts more than half a letter height; a stroke never loses more than 35 % of its width to a cutting error and no cutting fault is longer than 40 % of the stroke. | `LETTERING_LIMITS`, `letteringLimitsAt`, `letteringPlacement`; tested in every context. |
+| Kindergarten lettering is clumsy but readable (18 degrees, 18 % of the height, gaps keep 15 %, stroke loss 45 %); Daycare lettering may be really hard to read (30 degrees, 30 %, letters may touch, stroke loss 70 %). The limits never tighten as skill falls. | `LETTERING_LIMITS_KINDERGARTEN`, `LETTERING_LIMITS_DAYCARE`; tested. |
+| Letters never swap places at any level. | gap scale never below 0; tested. |
 | God-like: every fault rate and every hand error is exactly 0; physical limits are the Master value times 0.75. | tested for every task. |
 | More skill never makes anything worse, in any context. | tested for every task, measure and fault. |
 | A Master's accident is still visible: no accident shrinks below its smallest visible size, and its rate always falls faster than its size. | tested for every accident. |
@@ -562,10 +579,10 @@ by the peel and glue teams from the owner's feedback; the numbers here are for t
 
 | # | File | Change | Effect |
 |---|---|---|---|
-| 1 | `glue/tapeSkill.ts`, `glue/tapeLook.ts` | Set `EDGE_WAVE_MM` and `TAPER_MM` to 0 at every level. Lower the Weekend row: creases 2 to 0.4 per 40 mm, bubbles 0.8 to 0.25. Add the folded-over end (`tapeLay().foldedEndChance`: 29 % / 13 % / 0.1 % / 0) and the lay angle (SD 14.7 / 10.5 / 1.9 / 0.6 degrees, capped at 4 degrees from W up), both decided once when the strip is laid and stored, like the sticker slip. | Tape stops looking stretched. Default tape looks like an adult laid it. Clumsy tape reads as crooked, creased and now and then folded over. |
+| 1 | `glue/tapeSkill.ts`, `glue/tapeLook.ts` | Set `EDGE_WAVE_MM` and `TAPER_MM` to 0 at every level. Lower the Weekend row: creases 2 to 0.4 per 40 mm, bubbles 0.8 to 0.25. Add the folded-over end (`tapeLay().foldedEndChance`: 28 % / 12 % / 0 / 0) and the lay angle (SD 14.7 / 10.5 / 1.9 / 0.6 degrees, capped at 4 degrees from W up), both decided once when the strip is laid and stored, like the sticker slip. | Tape stops looking stretched. Default tape looks like an adult laid it. Clumsy tape reads as crooked, creased and now and then folded over. |
 | 2 | glue worktree `strokeHand.ts`, `glue/hotStringMap.ts`, the hot-glue height map | Ridge height varying 20 to 50 % in swells one trigger pull apart, crest wandering off the middle (`glue.hot.ridgeHeightCv`, `ridgeWanderFrac`); lopsided start dab; a worked end on 45 to 92 % of beads (`messyEnd`: lump, peak or curled tail); strings counted per lift-off and starting at the bead end (`string`: 0.89 / 0.72 / 0.19 / 0.015 left); and the bead flattened to a wide film under any piece laid on it while hot. | Hot glue reads as squeezed from a gun by a hand, at every level, and as lying under the things stuck on it. |
 | 3 | `cut/torn.ts` | Raise the hand part at W and M: `wanderMm` W 1 to about 2.4, M 0.32 to about 1.1; `driftMm` W 0.5 to 1.2, M 0.16 to 0.5; `errMm` likewise. Add a method switch: from about ladder 0.6 straight runs are torn along a crease (wander x 0.25). Keep the physics rows. | A torn edge at the default looks hand-torn instead of nearly ruled; a Master's tear is neat on straight runs and still alive on curves. |
-| 4 | `fonts/layout.ts`, `model/factory.ts` | Make the default lettering scatter follow the Placing skill (`letteringPlacement`) when the layer has no jitter of its own; add the whole-line drift and the squeezed line end; clamp everything by `LETTERING_LIMITS`. Weekend keeps today's amount (SD 2.6 degrees against today's 2.8). | Children's titles climb, sag and bunch up at the end; a Master's sit on a line; the default is unchanged. |
+| 4 | `fonts/layout.ts`, `model/factory.ts` | Make the default lettering scatter follow the Placing skill (`letteringPlacement`) when the layer has no jitter of its own; add the whole-line drift and the squeezed line end; clamp everything by `letteringLimitsAt(ladder)`. Weekend keeps today's amount (SD 2.5 degrees against today's 2.8). | A Daycare title is really hard to read and a Kindergarten one clumsy: letters turned, climbing and crowded at the end; a Master's sit on a line; the default is unchanged. |
 | 5 | `glue/glueMap.ts` | Replace the `beyondHumanScale`-only terms (`pressBubbleShow`, `glossySlideSmear`, `glitterGlueCurl`, `hotGlueFoilWarp`, `tornEdgeCurl`) and the linear `wetSkillMult` by the task curves: bubbles from `press.smooth`, smear from `press.down.slide`, wetness from `glue.pvaLine.amountFactor`. Split curl and warp into a physical part (x 0.75 at God-like) and a hand part. | No more cliff between Master and God-like. A Master's glued pieces are visibly flatter and cleaner than a child's. |
 | 6 | `cut/snips.ts` | At W and above, make regrip traces rare instead of universal: `kinkP` 1 / 1 / 0.85 to 0.21 / 0.16 / 0.12 and `regripTag` 1 / 0.35 / 0.04 to 0.1 / 0.04 / 0.01, keeping their sizes. | Default scissors curves lose the regular bead of kinks and tags and show the odd one. |
 | 7 | `render/imperfections.ts` | Fingerprints: a chance per piece (0.81 / 0.60 / 0.07 / 0.02) at full strength and fingertip size, near an edge, only on wet-glued pieces, instead of a strength that fades with skill. Bends the same way. | Skilled cards have clean pieces and, rarely, one real fingerprint, instead of faint smudging everywhere. |
@@ -630,9 +647,7 @@ clean.
    nudge is small enough to read as hand-made, not as a mistake.
 2. **Should tape be nudged the same way?** *Recommendation:* yes, with the hard limit of 4 degrees from Weekend
    crafter up, and nothing at all for a strip the user has snapped to an edge or to another strip.
-3. **Folded-over tape ends at Weekend crafter: rare or never?** The model gives 1 strip in 800. *Recommendation:*
-   never at the default (cut it to exactly 0 at 0.5), since "the default must look good untouched" matters more
-   than a fault almost nobody would see; keep 1 in 8 at Kindergarten and 1 in 4 at Daycare.
+3. *(Decided: a folded-over tape end never happens at Weekend crafter or above.)*
 4. **Mirror-written letters at Daycare and Kindergarten?** Young children often cut S, N, Z or J the wrong way
    round. It is true to life and stays readable for those letters. *Recommendation:* leave it out for now; it
    reads as a bug in the app unless the whole card is plainly a small child's.

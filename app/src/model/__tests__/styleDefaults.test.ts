@@ -114,19 +114,19 @@ describe('Cut & Glue is the default style (G4)', () => {
     expect(s.name).toBe('Cut & Glue');
     expect(s.description).toMatch(/glue stick/);
     expect(s.look.cut).toEqual({ tool: 'scissors', skill: 0.5, marginMm: 1, marginFill: 'source', fillHoles: 'auto', roughness: 0.12, seed: 1 });
-    expect(s.look.paper).toEqual({ type: 'printer', tint: null, printMode: 'inkjet', halftoneLpi: 85, wrinkle: 0.06, aging: 0 });
+    expect(s.look.paper).toEqual({ type: 'printer', tint: null, printMode: 'inkjet', halftoneLpi: 150, wrinkle: 0.06, aging: 0 });
     expect(s.look.glue).toEqual({ type: 'glue-stick', amount: 0.5, mess: 0.05, lift: 0.06 });
     expect(s.lookByKind).toEqual({
       text: { paper: { type: 'printer', printMode: 'none' }, cut: { marginMm: 0 } },
       shape: { paper: { type: 'cardstock', printMode: 'none' }, cut: { marginMm: 0 } },
     });
     expect([s.depthScale, s.defaultElevationMm, s.shadowStrength, s.shadowSoftness, s.placementJitter]).toEqual([0.25, 0.15, 0.5, 0.45, 0.03]);
-    expect(s.background).toEqual({ paper: { type: 'cardstock', tint: '#f6f3ec', printMode: 'none', halftoneLpi: 85, wrinkle: 0, aging: 0 }, color: '#f6f3ec', edge: 'clean', surface: 'wood' });
+    expect(s.background).toEqual({ paper: { type: 'cardstock', tint: '#f6f3ec', printMode: 'none', halftoneLpi: 150, wrinkle: 0, aging: 0 }, color: '#f6f3ec', edge: 'clean', surface: 'wood' });
     expect([s.fontId, s.uiTheme]).toEqual(['snip-block', 'kraft']);
     expect(s.palette).toEqual(['#c8102e', '#1f7a4d', '#1d4e89', '#e07b00', '#1b1b1b', '#e86a92']);
     for (const c of s.palette) expect(colourContrast(c, s.background.color!), c).toBeGreaterThanOrEqual(2.7);
     // scene: even daylight, neutral grade, calm paper, a sharp camera
-    expect(STYLE_SCENES.cutglue).toEqual({ preset: 'daylight-window', az: 120, el: 55, int: 1, soft: 0.8, amb: 0.5, grade: 0, unevenness: 0.3 });
+    expect(STYLE_SCENES.cutglue).toEqual({ preset: 'daylight-window', az: 120, el: 55, int: 1, soft: 0.8, amb: 0.5, grade: 0, unevenness: 0.5 });
     expect(LEGACY_STYLE_LIGHTING.cutglue).toEqual({ azimuthDeg: 120, elevationDeg: 55, intensity: 1, ambient: 0.5, warmth: 0, softness: 0.8 });
     expect(STYLE_FINISH_EXTRA.cutglue).toEqual([0.8, 0.25, 1, 1]);
     expect(LEGACY_STYLE_FINISH.cutglue).toEqual({ mode: 'photo', vignette: 0.12, grain: 0.08, showSurface: false });

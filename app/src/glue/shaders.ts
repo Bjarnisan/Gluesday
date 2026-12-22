@@ -672,8 +672,7 @@ uniform int u_pattern;
 uniform vec4 u_lift;         // lift0 mm, len0 mm, lift1 mm, len1 mm
 uniform float u_matte;
 uniform vec4 u_crease[8];    // x, y (tape mm), angle, strength: the wrinkles (tapeLook.wrinkles; skill, glue/tapeSkill.ts)
-uniform float u_wave;        // mm: waviness of the long edges (skill; 0 = dead straight)
-uniform float u_taper;       // mm: signed difference of the half width between the two ends (a strip pulled at an angle; skill)
+uniform vec4 u_fold;         // an end folded onto itself (tapeLook.endFold): line n.p = c (xy n, z c), w = on
 uniform float u_press;       // slope of the uneven pressure: low-frequency stretch and bunching of the film (skill; 0 = pressed flat)
 uniform vec4 u_bubble[3];
 uniform float u_porosity, u_aging, u_hasHeight, u_opacity;
@@ -745,16 +744,8 @@ vec2 tentAt(vec2 q) {
   return vec2(t.r, max(t.r, t.g));
 }
 
-float halfW(float x) {
-  float hw = u_wid * 0.5;
-#if TK == 1 || TK == 2
-  hw += (vn(vec2(x * 1.7, u_seed)) - 0.5) * 0.07;
-#endif
-  // a strip that was not pulled straight: slow waviness of the long edges (skill)
-  if (u_wave > 0.0) hw += (vn(vec2(x * 0.22 + u_seed * 1.7, u_seed * 0.37)) - 0.5) * 2.0 * u_wave;
-  if (u_taper != 0.0) hw += u_taper * (x / u_len);
-  return hw;
-}
+// the roll's width, everywhere: tape does not stretch or neck (only a fold takes something off the outline)
+float halfW(float x) { return u_wid * 0.5; }
 
 #if TK == 1 || TK == 2 || TK == 3
 // Lengthwise rip of a duct strip (GLU-118, tapeLook.tapeLongEdges): R,G = inward offset and loose-thread stub length (mm) of the edge at
@@ -771,7 +762,10 @@ vec2 longAt(vec2 p) {
 }
 #endif
 
-float covAt(vec2 p, float aa) {
+// the part of the strip beyond its end-fold line: it is not there any more (it lies turned over on the strip)
+float foldCut(vec2 p, float aa) { return u_fold.w * ss(-aa, aa, dot(u_fold.xy, p) - u_fold.z); }
+
+float covFlat(vec2 p, float aa) {
   vec4 pr = prof(p.y);
   float hw = halfW(p.x);
 #if TK == 1 || TK == 2 || TK == 3
@@ -780,6 +774,14 @@ float covAt(vec2 p, float aa) {
   float e0 = -u_len * 0.5 + pr.r, e1 = u_len * 0.5 - pr.g;
   return ss(hw + aa, hw - aa, abs(p.y)) * ss(e0 - aa, e0 + aa, p.x) * ss(e1 + aa, e1 - aa, p.x);
 }
+// one straight piece of a pinched strip (tapePose): x = where the pleat crosses it, y = which side of it is drawn here
+// (-1 before, +1 beyond, 0 = the strip is in one piece), z = the long edge the pleat is widest at
+uniform vec3 u_part;
+float partCov(vec2 p, float aa) {
+  if (u_part.y == 0.0) return 1.0;
+  return ss(-aa, aa, (p.x - u_part.x) * u_part.y + (u_part.y < 0.0 ? 0.15 : 0.0));
+}
+float covAt(vec2 p, float aa) { return covFlat(p, aa) * (1.0 - foldCut(p, aa)) * partCov(p, aa); }
 
 // The coverage of the strip inside a disc of radius R around q (mm): the exact half-plane disc profile (eoRamp) across the width
 // and at each end, multiplied, so a long edge has the piece ring's profile and a corner the quarter-plane value. The slit edge (hw)
@@ -881,7 +883,9 @@ void main() {
       // read the two samples around p.y without filtering (lengths) and ramp the yarn's coverage across the
       // sample boundary (anti-aliasing: a ramp over one sample is a px or so at export scale)
       float pn = float(textureSize(u_prof, 0).x);
-      float fy = (p.y + u_profH) / (2.0 * u_profH) * pn - 0.5;
+      // (the yarn is limp: it wanders and hooks as it leaves the cloth)
+      float curl = (vn(vec2(b * 2.2, p.y * 0.7 + (left ? 0.0 : 13.0) + u_seed)) - 0.5) * 1.0 * ss(0.05, 0.5, b);
+      float fy = (p.y + curl + u_profH) / (2.0 * u_profH) * pn - 0.5;
       int j0 = int(floor(fy));
       float jt = fy - float(j0);
       int jm = int(pn) - 1;
@@ -957,6 +961,26 @@ void main() {
     hA = min(1.0, hcov * TEF_OP * min(1.4, 0.6 + 0.4 * u_efK)) * (1.0 - cov) * step(0.0001, u_efK) * step(-aa, dE);
   }
 #endif
+  float pk = partCov(p, aa);
+  cov *= pk;
+  fib *= pk;
+  hA *= pk;
+  // ---- the folded end: cut off beyond the line and folded under, sticky side to sticky side. Over the strip that is a
+  // doubled band (flapD); where the skewed fold lets the under layer peek past a long side, its sticky face shows (flap)
+  float fd = dot(u_fold.xy, p) - u_fold.z;
+  float flap = 0.0, flapD = 0.0;
+  if (u_fold.w > 0.5) {
+    float kept = 1.0 - foldCut(p, aa);
+    cov *= kept;
+    fib *= kept;
+    hA *= kept;
+    if (fd < 0.5) {
+      float inW = ss(hw + aa, hw - aa, abs(p.y));
+      float under = covFlat(p - 2.0 * min(fd, 0.0) * u_fold.xy, aa) * kept * pk;
+      flapD = under * inW;
+      flap = under * (1.0 - inW) * ss(hw + 1.6, hw + 1.2, abs(p.y));
+    }
+  }
   float lift = liftAt(p.x);
   vec2 uvT = gl_FragCoord.xy / u_targetSize;
 
@@ -1050,7 +1074,10 @@ void main() {
     vec2 bd = abs(v_canvas - u_eoClip.xy * 0.5) - u_eoClip.xy * 0.5;
     ringAo *= 1.0 - u_eoClip.z * step(0.0, max(bd.x, bd.y));
   }
-  float tot = clamp(cov + fib + hA, 0.0, 1.0);
+  ringAo *= (1.0 - foldCut(p, aa)) * pk;
+  // the pinch's ridge stands up over the first part of the strip and shades it on the side away from the light
+  if (u_part.y > 0.5) shadow = max(shadow, 0.4 * (0.5 + clamp(Lt.x, 0.0, 0.5)) * exp(-pow((u_part.x - p.x) / 0.7, 2.0)) * step(p.x, u_part.x) * ss(hw + aa, hw - aa, abs(p.y)));
+  float tot = clamp(max(cov + fib + hA, flap), 0.0, 1.0);
   if (tot < 0.002 && shadow < 0.002 && ringAo < 0.002) discard;
 
   vec3 C = toLin(texture(u_backdrop, uvT).rgb);
@@ -1089,17 +1116,35 @@ void main() {
     if (c.w <= 0.0) continue;
     vec2 cd = vec2(cos(c.z), sin(c.z));
     vec2 nd = vec2(-cd.y, cd.x);
-    float d = dot(p - c.xy, nd);
     float along = dot(p - c.xy, cd);
-    float fade = ss(u_wid * 0.9, u_wid * 0.2, abs(along)) * (0.6 + 0.4 * vn(vec2(along * 0.8, c.x)));
-    float w = 0.16 + 0.12 * clamp(c.w, 0.0, 1.6);
-    n.xy += nd * (d / w) * exp(-(d / w) * (d / w)) * c.w * 1.0 * fade;
-    creaseLine = max(creaseLine, exp(-pow(d / max(0.05, aa), 2.0)) * c.w * fade);
+    // a wrinkle is not a ruled line: it bows, wanders, has its own length and dies out in the sheet
+    float ch = fract(c.x * 7.31 + c.y * 3.17);
+    float d = dot(p - c.xy, nd) + (ch - 0.5) * 0.16 * along * along / max(u_wid * 0.2, 1.0)
+      + (vn(vec2(along * 0.32, c.x * 3.1)) - 0.5) * 1.5 + (vn(vec2(along * 1.4, c.y * 5.3 + 7.0)) - 0.5) * 0.3;
+    float reach = u_wid * (0.2 + 0.45 * fract(ch * 5.7));
+    float fade = ss(reach, reach * 0.15, abs(along + (fract(ch * 13.0) - 0.5) * u_wid * 0.5)) * (0.3 + 0.7 * vn(vec2(along * 0.6, c.x)));
+    float w = (0.16 + 0.12 * clamp(c.w, 0.0, 1.6)) * (0.6 + 0.8 * vn(vec2(along * 0.45, c.y + 3.0)));
+#if TK == 4
+    // soft vinyl dimples rather than creases (a sharp one drew a white scratch in its gloss)
+    w *= 2.6;
+    float ck = 0.2;
+#elif TK == 3
+    float ck = 0.6;
+#else
+    float ck = 0.75;
+#endif
+    n.xy += nd * (d / w) * exp(-(d / w) * (d / w)) * c.w * ck * fade;
+#if TK != 4
+    creaseLine = max(creaseLine, exp(-pow(d / max(0.05, aa), 2.0)) * c.w * fade * ss(0.3, 0.65, vn(vec2(along * 0.9, c.x + 11.0))));
+#endif
   }
   // uneven pressure: the film is stretched and bunched in broad low patches (skill; none when pressed flat)
   if (u_press > 0.0) {
-    vec2 pq = p * 0.3 + u_seed * 2.3;
-    n.xy += (vec2(vn(pq), vn(pq + vec2(5.1, 2.7))) - 0.5) * 2.0 * u_press;
+    // (ripples running across the pull, in places only: round soft noise here read as grey cloud blotches)
+    float px = p.x + 0.35 * p.y + 1.2 * vn(p * 0.21 + u_seed);
+    float where = ss(0.45, 0.75, vn(p * vec2(0.11, 0.17) + u_seed * 5.0));
+    n.x += (vn(vec2(px * 0.8, p.y * 0.13 + u_seed * 2.3)) - 0.5) * 0.9 * u_press * where;
+    n.y += (vn(vec2(p.x * 0.07 + u_seed, p.y * 0.45)) - 0.5) * 0.25 * u_press;
   }
   // bubbles (raised, air underneath)
   float bubble = 0.0, bubbleRim = 0.0;
@@ -1112,10 +1157,32 @@ void main() {
     float inside = ss(1.0, 0.8, r);
     bubble = max(bubble, inside);
     bubbleRim = max(bubbleRim, exp(-pow((r - 1.0) * b.w / max(0.06, aa), 2.0)));
-    n.xy += q * inside * 0.12;
+    n.xy += q * inside * (TK == 4 ? 0.04 : 0.12);   // (glossy black vinyl mirrored the lamp in the bulge as a pale hole)
+  }
+  // ---- pleats: the strongest wrinkles of a clumsy hand are folds, the tape doubled over on itself in a narrow band
+  float pleat = 0.0, pleatSh = 0.0, pleatHi = 0.0;
+  int pleats = 0;                                      // (two at most: more read as a net)
+  for (int k = 0; k < 8; k++) {
+    vec4 c = u_crease[k];
+    float ch = fract(c.x * 7.31 + c.y * 3.17);
+    float pk = ss(0.85, 1.2, c.w) * step(fract(ch * 9.7), 0.45);
+    if (pk <= 0.0 || pleats >= 2) continue;
+    pleats++;
+    vec2 cd = vec2(cos(c.z), sin(c.z));
+    vec2 nd = vec2(-cd.y, cd.x);
+    float along = dot(p - c.xy, cd);
+    float d = dot(p - c.xy, nd) + (vn(vec2(along * 0.28, c.x * 3.1)) - 0.5) * 1.0 + (vn(vec2(along * 1.3, c.y)) - 0.5) * 0.2;
+    // (a pleat opens towards one side of the tape: wider there, pinched to nothing at the other)
+    float bw = max(0.0, 0.3 + 1.0 * fract(ch * 3.3) + (ch - 0.5) * 3.0 * along / u_wid);
+    float inB = ss(-aa, aa, d) * ss(bw + aa, bw - aa, d) * step(0.05, bw);
+    float side = dot(nd, Lt.xy);                       // > 0: the light comes from the +d side
+    float e0d = exp(-pow(max(-d, 0.0) / 0.4, 2.0)) * step(d, 0.0), e1d = exp(-pow(max(d - bw, 0.0) / 0.4, 2.0)) * step(bw, d);
+    pleat = max(pleat, inB * pk);
+    pleatSh = max(pleatSh, pk * (e0d * (0.45 + 0.55 * max(side, 0.0)) + e1d * (0.45 + 0.55 * max(-side, 0.0))) * step(0.05, bw));
+    pleatHi = max(pleatHi, pk * inB * (exp(-pow(d / 0.3, 2.0)) * max(-side, 0.0) + exp(-pow((d - bw) / 0.3, 2.0)) * max(side, 0.0)));
   }
   n = normalize(n);
-  vec3 N = normalize(vec3(u_rot * n.xy, n.z));
+  vec3 N =normalize(vec3(u_rot * n.xy, n.z));
   vec3 P = vec3(v_canvas / u_pxPerMm, hU + gapAll + 0.05);
   vec3 V = normalize(u_cam - P);
   vec3 R = reflect(-V, N);
@@ -1277,7 +1344,7 @@ void main() {
   col += Fv * (specL(Rs, 0.34, 1.3) + roomL(Rs)) * aniso;
   // the scrim threads at a torn end are greyish cotton (some whiter than others)
   float cotN = 0.8 + 0.25 * vn(vec2(p.y * 17.0, u_seed + 31.0)) + 0.15 * vn(vec2(p.y * 5.0, u_seed + 7.0));
-  vec3 cot = toLin(vec3(0.74, 0.74, 0.72)) * cotN * diffuseL(vec3(0.0, 0.0, 1.0));
+  vec3 cot = toLin(vec3(0.68, 0.68, 0.66)) * cotN * diffuseL(vec3(0.0, 0.0, 1.0));
   col = mix(col, cot, fib * (1.0 - cov));
   col *= 1.0 - 0.12 * creaseLine;
   col += 0.25 * envL(R, 0.1, 2.0) * creaseLine * Fv;
@@ -1292,6 +1359,66 @@ void main() {
   float F = fres(dot(Nm, V), 0.05);
   col = col * (1.0 - F) + F * envL(reflect(-V, Nm), 0.08, 2.5);
 #endif
+  // the doubled band: less shows through, a touch darker, a step with its shadow and lit edge
+  if (pleat + pleatSh > 0.0) {
+#if TK == 0
+    col = mix(col, toLin(vec3(0.82, 0.83, 0.82)) * diffuseL(vec3(0.0, 0.0, 1.0)), 0.08 * pleat);
+#else
+    col = mix(col, toLin(u_col) * diffuseL(n), (TK == 2 ? 0.25 : TK == 4 ? 0.0 : 0.45) * pleat);
+#endif
+    col *= (1.0 - 0.07 * pleat) * (1.0 - 0.28 * pleatSh);
+    col += vec3(TK == 0 ? 0.04 : 0.09) * pleatHi * diffuseL(vec3(0.0, 0.0, 1.0));
+  }
+  // ---- the pinch: a small pleat across the strip, standing up where the tape stuck to itself (the far piece draws it)
+  if (u_part.y > 0.5) {
+    float t = clamp((p.y * u_part.z + u_wid * 0.5) / u_wid, 0.0, 1.0);   // 0 at the narrow end of the pleat, 1 at the wide end
+    float rw = mix(0.8, 2.0, t);
+    float s = (p.x - u_part.x + (vn(vec2(p.y * 0.6, u_seed)) - 0.5) * 0.35) / rw;
+    if (s < 1.6) {
+      float band = ss(1.05, 0.85, s);
+      float amb = diffuseL(vec3(0.0, 0.0, 1.0)).g;
+#if TK != 0 && TK != 4
+      col = mix(col, toLin(u_col) * diffuseL(n), 0.35 * band);             // two layers: less shows through
+#endif
+      col *= 1.0 - 0.55 * cos(3.14159 * clamp(s, 0.0, 1.0)) * Lt.x * band;  // the two slopes of the ridge
+      col += (TK == 4 ? 0.035 : 0.11) * amb * exp(-pow((s - 0.45) / 0.17, 2.0));   // crest
+      col *= 1.0 - 0.22 * exp(-pow((s - 1.12) / 0.22, 2.0));                // the groove behind it
+    }
+  }
+  // ---- the folded end, sticky side against sticky side: a doubled band of the tape's own back, edges not quite lined up
+  if (u_fold.w > 0.5) {
+    float lit = diffuseL(vec3(0.0, 0.0, 1.0)).g;
+    vec2 ps = p - 2.0 * min(fd, 0.0) * u_fold.xy;
+    vec4 prF = prof(ps.y);
+    float edgeD = u_fold.x > 0.0 ? u_len * 0.5 - prF.g - ps.x : ps.x + u_len * 0.5 - prF.r;  // from the under layer's end edge
+#if TK == 0
+    col = mix(col, toLin(vec3(0.8, 0.81, 0.8)) * lit, 0.12 * flapD);
+#elif TK != 4
+    col = mix(col, toLin(u_col) * diffuseL(n), (TK == 2 ? 0.4 : 0.6) * flapD);
+#endif
+    col *= 1.0 - flapD * (0.05 + 0.2 * exp(-pow(edgeD / 0.28, 2.0)) + 0.1 * exp(-pow((abs(ps.y) - halfW(ps.x)) / 0.22, 2.0)));
+    col += flapD * (TK == 4 ? 0.02 : 0.06) * lit * exp(-pow((edgeD - 0.5) / 0.25, 2.0));
+    // the fold itself is round: it catches the light on one side of the line
+    float ridge = exp(-pow((fd + 0.35) / 0.35, 2.0)) * (1.0 - step(0.0, fd));
+    col *= 1.0 + 0.3 * ridge * dot(u_fold.xy, Lt.xy) - 0.04 * ridge;
+    col += (TK == 4 ? 0.02 : 0.05) * lit * ridge;
+    // the sliver of sticky side where the fold is skewed: a little darker and shinier than the face, a fibre or two
+    vec3 gloss = envL(reflect(-V, N), 0.2, 1.3);
+#if TK == 0
+    vec3 back = mix(col, toLin(vec3(0.74, 0.75, 0.73)) * lit, 0.3) + 0.1 * gloss;
+#elif TK == 1
+    vec3 back = toLin(u_col * vec3(0.9, 0.85, 0.71)) * lit + 0.08 * gloss;
+#elif TK == 2
+    vec3 back = mix(toLin(mix(u_col, vec3(0.84, 0.82, 0.74), 0.45)) * lit, Cs, 0.2) + 0.07 * gloss;
+#elif TK == 3
+    vec3 back = toLin(vec3(0.63, 0.61, 0.55)) * lit + 0.1 * gloss;
+#else
+    vec3 back = toLin(vec3(0.11, 0.105, 0.1)) * lit + 0.12 * gloss;
+#endif
+    float lint = ss(0.90, 0.97, vn(p * vec2(3.7, 3.1) + u_seed * 7.0)) * 0.35 * exp(-max(edgeD, 0.0) / 1.5);
+    back = mix(back, toLin(vec3(0.34, 0.31, 0.27)) * lit, lint * mv);
+    col = mix(col, back, flap);
+  }
 #if TEF_ON
   {
     // the hair colour: the tape's own paper (masking, washi), or WHITE (duct scrim yarn, a faint glint on clear film), lit like the surface
