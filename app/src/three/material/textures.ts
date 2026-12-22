@@ -85,10 +85,11 @@ export function crumpleData(n = 512): Uint8Array<ArrayBuffer> {
 
 let shared: PaperTextures | null = null;
 let facets: Texture | null = null;
+let foilFacets: Texture | null = null;
 
 /** Relief of foil, and of a crumpled and flattened sheet (paper.wrinkle). */
-export function facetTexture(): Texture {
-  return (facets ??= tex(facetData(), 1024, 'paper-facets'));
+export function facetTexture(foil = false): Texture {
+  return foil ? (foilFacets ??= tex(facetData(), 1024, 'paper-foil')) : (facets ??= tex(facetData(1024, false), 1024, 'paper-facets'));
 }
 
 /** The shared set (made on first use). Never disposed with a piece: call disposePaperTextures when the renderer goes away. */
@@ -104,7 +105,8 @@ export function paperTextures(): PaperTextures {
 
 export function disposePaperTextures(): void {
   facets?.dispose();
-  facets = null;
+  foilFacets?.dispose();
+  facets = foilFacets = null;
   if (!shared) return;
   for (const t of Object.values(shared)) t.dispose();
   shared = null;

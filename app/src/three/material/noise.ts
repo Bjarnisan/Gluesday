@@ -247,10 +247,42 @@ export function facetHeight(n: number, cells: number, rnd: () => number): Float3
 /** Facets per tile of facetData. */
 export const FACET_CELLS = 6;
 
-/** The relief of foil and of a flattened sheet, packed as packRelief. Used by 3D paper, Ray traced and Standard's foil. */
-export function facetData(n = 1024): Uint8Array<ArrayBuffer> {
-  return packRelief(blur(facetHeight(n, FACET_CELLS, mulberry32(67)), n, Math.max(1, Math.round(n / 512))), n);
+/**
+ * The relief of foil and of a flattened sheet, packed as packRelief. Used by 3D paper, Ray traced and Standard's foil.
+ * foil: the few very steep slivers are held back (slopes above FOIL_KNEE level off at FOIL_MAX): they showed as dark splinters
+ * with a dark hairline round each.
+ */
+export function facetData(n = 1024, foil = true): Uint8Array<ArrayBuffer> {
+  const h = facetHeight(n, FACET_CELLS, mulberry32(67));
+  // (foil folds sharper than crumpled paper: unsoftened, so no hairline of half-turned surface runs along each fold)
+  return foil ? packRelief(h, n, [FOIL_KNEE, FOIL_MAX]) : packRelief(blur(h, n, Math.max(1, Math.round(n / 512))), n);
 }
+const FOIL_KNEE = 1.3, FOIL_MAX = 1.8;
+
+/**
+ * GLSL (Standard and 3D paper): the facet field is one small tile, so foil takes it in irregular patches, each turned and shifted
+ * its own way; nothing comes twice, and the edge of a patch is one more crease. p is in patches. Returns cos, sin, shift.
+ */
+export const FOIL_PATCH_GLSL = `
+vec2 foilHash(vec2 c) {
+  vec3 q = fract(c.xyx * vec3(0.1031, 0.1030, 0.0973));
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.xx + q.yz) * q.zy);
+}
+vec4 foilPatch(vec2 p) {
+  vec2 i = floor(p), f = p - i, id = i;
+  float best = 9.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 o = vec2(float(x), float(y)), d = o + foilHash(i + o) - f;
+    float q = dot(d, d);
+    if (q < best) { best = q; id = i + o; }
+  }
+  float a = 6.2831853 * foilHash(id + 17.0).x;
+  return vec4(cos(a), sin(a), foilHash(id + 71.0));
+}
+`;
+/** Size of one patch of foil, mm. */
+export const FOIL_PATCH_MM = 23;
 
 /** Slopes are stored as (value * 127 + 128) / 255 with this many RMS units at full scale. */
 export const SLOPE_RANGE = 4;
@@ -262,7 +294,7 @@ export const MOMENT_RANGE = 8;
  * SD 1/6). B is what makes the material stable at every zoom: a mip level averages it, and what the averaged slope no longer
  * explains goes into the roughness (LEAN mapping, Olano & Baker 2010).
  */
-export function packRelief(h: Float32Array, n: number): Uint8Array<ArrayBuffer> {
+export function packRelief(h: Float32Array, n: number, level?: readonly [number, number]): Uint8Array<ArrayBuffer> {
   const m = n - 1;
   const sx = new Float32Array(n * n);
   const sy = new Float32Array(n * n);
@@ -286,9 +318,22 @@ export function packRelief(h: Float32Array, n: number): Uint8Array<ArrayBuffer> 
   const is = 1 / (Math.sqrt(s2 / (n * n)) || 1);
   const out = new Uint8Array(n * n * 4);
   const lim = SLOPE_RANGE * 0.7;
+  // (levelled slopes: brought back to unit RMS afterwards, so a material's slope still means what it says)
+  let up = 1;
+  const held = (x: number, y: number): number => {
+    if (!level) return 1;
+    const [knee, max] = level, len = Math.hypot(x, y);
+    return len > knee ? (knee + (max - knee) * Math.tanh((len - knee) / (max - knee))) / len : 1;
+  };
+  if (level) {
+    let q = 0;
+    for (let i = 0; i < h.length; i++) q += ((sx[i] * is) ** 2 + (sy[i] * is) ** 2) * held(sx[i] * is, sy[i] * is) ** 2;
+    up = 1 / Math.sqrt(q / (n * n) || 1);
+  }
   for (let i = 0; i < h.length; i++) {
-    const a = Math.max(-lim, Math.min(lim, sx[i] * is));
-    const b = Math.max(-lim, Math.min(lim, sy[i] * is));
+    const k = held(sx[i] * is, sy[i] * is) * up;
+    const a = Math.max(-lim, Math.min(lim, sx[i] * is * k));
+    const b = Math.max(-lim, Math.min(lim, sy[i] * is * k));
     out[i * 4] = Math.round((a / SLOPE_RANGE) * 127 + 128);
     out[i * 4 + 1] = Math.round((b / SLOPE_RANGE) * 127 + 128);
     out[i * 4 + 2] = Math.min(255, Math.round(((a * a + b * b) / MOMENT_RANGE) * 255));
