@@ -8,6 +8,7 @@
 import { getPaperType } from '../../model/papers';
 import type { GlueTypeId, ID, RGB, TapeKind } from '../../model/types';
 import { hashSeed, mulberry32 } from '../../util/random';
+import { pictureOf } from '../pictures';
 import { DESK_UNIT_MM, type DeskPainter, DeskPaper, DeskScene, DeskView, PlacedScrap, ScrapKind, ScrapShape } from '../types';
 
 /** The picture of an asset, or null while it is loading or gone (the paper is drawn blank). */
@@ -245,7 +246,7 @@ export class DeskPaint2D implements DeskPainter {
    */
   private bySprite(s: PlacedScrap, p: Prepared, k: number, x: number, y: number, v: DeskView): boolean {
     if (typeof OffscreenCanvas === 'undefined') return false;
-    const pic = s.paper.pic ? this.picture(s.paper.pic.a) : null;
+    const pic = (s.shot ? pictureOf(s.shot)?.canvas : null) ?? (s.paper.pic ? this.picture(s.paper.pic.a) : null);
     const light = v.light.dir.join() + v.light.rgb.join();
     let sp = this.sprites.get(s.rings);
     if (sp && (sp.faceDown !== s.faceDown || sp.light !== light || sp.pic !== pic || (!v.draft && (sp.k !== k || Math.abs(sp.rot - s.rot) > 1e-4)) || k > sp.k * 2.5)) {
@@ -353,6 +354,15 @@ export class DeskPaint2D implements DeskPainter {
     g.globalAlpha = alpha;
 
     if (s.kind === 'ball' || s.kind === 'wad') return this.ball(s, p, k, x, y, v, see);
+    const shot = s.shot && !s.faceDown ? pictureOf(s.shot) : undefined;
+    if (shot) {
+      // the last frame of its delete, as it was: turned by what the desk has turned it since
+      const turn = s.rot - shot.turn, c = Math.cos(turn) * k, n = Math.sin(turn) * k;
+      g.setTransform(c, n, -n, c, x, y);
+      g.drawImage(shot.canvas, -shot.wMm / 2, -shot.hMm / 2, shot.wMm, shot.hMm);
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      return;
+    }
 
     const t = getPaperType(s.paper.t);
     const colour = s.kind === 'char' ? '#1d1712' : s.kind === 'ash' ? '#a39d95' : s.faceDown ? backColour(s.paper, s.part) : faceColour(s.paper, s.part);

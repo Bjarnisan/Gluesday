@@ -77,6 +77,8 @@ export interface PlanArgs {
   /** The layer's own seed and mirroring: with them the tear is the one the desk records (torn.ts). */
   tearSeed?: number;
   flipX?: boolean;
+  /** The torn edge the desk has recorded, own frame (torn.ts): used as it is. */
+  torn?: Pt[];
   /** The colour the sheet is, when it is one plain colour: what a dyed sheet's back shows. */
   tint?: string;
 }
@@ -200,7 +202,7 @@ function ripOff(a: PlanArgs, o: Outcome, paper: PaperFx, bitten: boolean): Pt[] 
   const c = Math.cos(a.rotation), s = Math.sin(a.rotation), m = a.flipX ? -1 : 1;
   const own = a.rings.map((r) => r.map(([x, y]): Pt => [(x * c + y * s) * m, -x * s + y * c]));
   const g = a.grainAngle - a.rotation;
-  const path = tornPath({ rings: own, corner: ownCorner(o.corner, !!a.flipX), bite: bitten ? o.scrap : 0, grainAngle: a.flipX ? Math.PI - g : g, paper, seed: a.tearSeed ?? o.seed });
+  const path = a.torn ?? tornPath({ rings: own, corner: ownCorner(o.corner, !!a.flipX), bite: bitten ? o.scrap : 0, grainAngle: a.flipX ? Math.PI - g : g, paper, seed: a.tearSeed ?? o.seed });
   const back = path.map(([x, y]): Pt => [x * m * c - y * s, x * m * s + y * c]);
   return a.flipX ? back.reverse() : back; // (mirroring swaps left and right)
 }
