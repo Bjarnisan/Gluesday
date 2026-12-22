@@ -222,3 +222,13 @@ describe('the bare band along a tear', () => {
     expect(rim[0] - rim[1]).toBeGreaterThan(0.8 * (red[0] - red[1]) - 0.05);
   });
 });
+
+describe('what shiny things mirror in a photo', () => {
+  it('is there in a photo only, and only for what a sharp mirror sends on', () => {
+    expect(traceWgsl('live')).not.toMatch(/gleam/i);
+    const photo = traceWgsl('photo');
+    expect(photo).toContain('gleam = min(vec3f(1.0), gMirror');
+    expect(photo.match(/gleamL\(/g)).toHaveLength(2); // (what it is, and one place that asks)
+    expect(photo).toContain('sky += gleam * gleamL(d)');
+  });
+});
