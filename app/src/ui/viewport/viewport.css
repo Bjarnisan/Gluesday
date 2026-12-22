@@ -156,6 +156,7 @@
 
 /* the tilted view of the 3D renderers: covers the card and its editing overlay, leaves the view controls on top */
 .vp-orbit { position: absolute; inset: 0; z-index: 4; cursor: grab; touch-action: none; outline: none; }
+.vp-orbit.over-sheet:not(:active) { cursor: pointer; }
 .vp-orbit:active { cursor: grabbing; }
 .vp-orbit-bar {
   position: absolute; top: 12px; left: 50%; transform: translateX(-50%);

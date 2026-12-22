@@ -19,15 +19,18 @@ import { exportSize, layoutOf } from '../render/capture/caps';
 import { Renderer, type Frame, type Region, type RenderResult, type SceneInfo, type ViewState } from '../render/Renderer';
 import { mat3Mul, mat3Translate } from '../render/glkit';
 import { SceneBuilder, type Scene3D } from '../three/scene3d';
+import type { DecalSource } from '../three/render/decals';
+import type { DeskTop } from '../desk/top';
+import { layDesk } from './desk';
 import { FilmReader, type RtFilm } from './films';
 import { fromScene3D, fromScene3DSteps, type AdapterOptions } from './fromScene3d';
 import { aim, ANGLES, type PhotoAngle } from './photo/camera';
-import { breathe, givenUp, heavy } from './photo/heavy';
+import { breathe, givenUp, heavy, painted } from './photo/heavy';
 import { needsOf, needsOfCard, type Need } from './photo/needs';
-import { covers, takeTracer } from './photo/ready';
+import { takeTracer, tracerFor } from './photo/ready';
 import { keptWarmth, makeSky, placeLamps, ROOM_SHARE, roomYaw } from './photo/light';
 import { tapePrograms } from './photo/programs';
-import { footprint, layTable, paintTable, tableProgram } from './photo/table';
+import { footprint, layTable, paintTable, tableProgram, tiles } from './photo/table';
 import { develop, type PhotoHooks } from './photo/take';
 import { environmentDef } from '../render/environmentDefs';
 import { RoomBaker } from './room';
@@ -86,6 +89,8 @@ interface Job {
   /** Canvas px rect, or a tilted camera. */
   rect: Box;
   camera?: RtCamera;
+  /** What lies beside the card (tilted view). */
+  desk?: DeskTop;
   /** Absent: live. */
   quality?: Quality;
   w: number;
@@ -338,7 +343,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     this.held = { sheets: scene, films, pxPerMm: tile ? pxPerMm : Math.max(pxPerMm, old?.pxPerMm ?? 0), quality };
     if (kept) t.setView(view, w, h, j.camera);
     else {
-      const rt = fromScene3D(scene, { quality, ...this.adapt(scene, j.input), view, films, room: this.rooms.get(j.input.project, scene.rig, scene.cardThicknessMm), ground: this.groundOf(j.input) });
+      const rt = layDesk(fromScene3D(scene, { quality, ...this.adapt(scene, j.input), view, films, room: this.rooms.get(j.input.project, scene.rig, scene.cardThicknessMm), ground: this.groundOf(j.input) }), j.desk);
       const t3 = performance.now();
       if (sameSheets && rt.materials.length === t.materialCount) {
         t.setLook(rt);
@@ -367,9 +372,9 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   private staged: { key: unknown[]; view: RtScene['view'] } | null = null;
 
   /** What a photo of this card needs from the driver, asked for before anything else (it takes seconds and runs beside the page). */
-  photoSoon(project: Project, warm: Promise<void>): void {
+  photoSoon(project: Project, warm: Promise<void>, needs: ReadonlySet<Need> = needsOfCard(project)): void {
     this.photoWarm = warm;
-    this.photoTracer ??= takeTracer(needsOfCard(project));
+    this.photoTracer ??= takeTracer(needs);
     for (const p of [tableProgram(project), ...tapePrograms(project)]) this.kit.programAsync(...p).catch(() => undefined); // (told at the draw)
   }
 
@@ -391,17 +396,12 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const own = from(angle, width / height);
     // (the small pictures of all the angles are taken of one and the same scene, sharp enough for each of them)
     const small = long <= 700, all = small ? ANGLES.map((a) => from(a, w > h ? 4 / 3 : 3 / 4)) : [own];
-    // (the table as sharp as the picture needs it: a square under the card, one to the edges of the picture, one for what lies beyond)
-    const near = 0.5 * Math.max(w, h) + 45, seen = Math.max(near + 20, ...all.map((x) => x.seen)), pxPerMm = Math.max(...all.map((x) => x.pxPerMm)), sharp = small ? 1400 : 3900;
-    const key = [input, pxPerMm, seen, sharp], view = { x: 0, y: 0, width: w, height: h };
+    const seen = Math.max(0.5 * Math.max(w, h) + 65, ...all.map((x) => x.seen)), pxPerMm = Math.max(...all.map((x) => x.pxPerMm));
+    const key = [input, pxPerMm, seen, small ? '' : `${angle.id} ${width} ${height}`], view = { x: 0, y: 0, width: w, height: h };
     const tracer = async (needs: ReadonlySet<Need> = new Set()): Promise<RayTracer> => {
-      const had = this.photoTracer;
-      if (had && !covers(had.needs, needs)) {
-        // (something on the card that its description does not tell: rare, and the driver starts once more)
-        void had.tracer.then((t) => t.dispose(), () => undefined);
-        this.photoTracer = this.staged = null;
-      }
-      this.photoTracer ??= takeTracer(new Set([...(had?.needs ?? []), ...needs]));
+      const held = tracerFor(this.photoTracer, needs, takeTracer);
+      if (held !== this.photoTracer) this.staged = null;
+      this.photoTracer = held;
       const t = await this.photoTracer.tracer.catch((e: unknown) => ((this.photoTracer = null), Promise.reject(e)));
       if (t.lost) return (this.photoTracer = this.staged = null), Promise.reject(new Error('The graphics card is busy with something else. Try once more.'));
       return t;
@@ -414,7 +414,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       for (const l of lamps.suns) l.color = l.color.map((x, c) => x * warm[c]) as V3;
       const room = this.rooms.bare(input.project, scene.rig, roomYaw(scene.rig, lamps.key), environmentDef('daylight-window')!);
       for (let i = 0; i < room.data.length; i++) if (i % 4 < 3) room.data[i] *= warm[i % 4] * lamps.roomTint[i % 4];
-      layTable(rt, await paintTable(this.kit, this.noise, input.project, [{ half: near, px: sharp }, { half: seen, px: sharp }, { half: 1500, px: 1000 }]));
+      layTable(rt, await paintTable(this.kit, this.noise, input.project, tiles(all.map((x) => ({ camera: x.camera, tall: height })), [w / 2, h / 2], seen)));
       await rest();
       const sky = makeSky(room.data, room.size, lamps.white);
       // (exposure 1 = a white card under the lamps and the room shows as white; the camera gives it a little less, or white paper would have no light and dark)
@@ -458,7 +458,11 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     await rest();
     for (const [i, s] of scene.sheets.entries()) {
       if (!s.material.decal) continue;
-      this.paintFilms({ ...scene, sheets: scene.sheets.slice(0, i + 1) }, input, pxPerMm, 'photo');
+      const part = { ...scene, sheets: scene.sheets.slice(0, i + 1) };
+      this.films.paint(part, this.filmSource(scene, input, 'photo'), pxPerMm);
+      await painted(this.kit.gl);
+      await rest();
+      this.paintFilms(part, input, pxPerMm, 'photo');
       await rest();
     }
     let films = this.paintFilms(scene, input, pxPerMm, 'photo');
@@ -485,19 +489,23 @@ export class RayRenderer extends Renderer implements EngineRenderer {
 
   /** Tape, glue, glitter and what has no shape, as the app paints them, at least as sharp as the picture. */
   private paintFilms(scene: Scene3D, input: RenderInput, pxPerMm: number, quality: Quality = 'live'): Map<string, RtFilm> {
+    return this.films.sync(scene, this.filmSource(scene, input, quality), pxPerMm);
+  }
+
+  private filmSource(scene: Scene3D, input: RenderInput, quality: Quality): DecalSource {
     const { project } = input;
     const { light: real, cam } = this.sceneLight(input, scene.cardThicknessMm);
     // (in a photo the relief is lit by the photo's own light: it is painted as if the lamp hung straight above)
     const light = quality === 'photo' ? { ...real, dir: [0, 0, 1] as [number, number, number], intensity: real.intensity * real.dir[2] } : real;
     const room = light.rig!.envOn > 0.5 ? this.envFrame : null;
-    return this.films.sync(scene, {
+    return {
       input, light, camera: cam, noise: this.noise, fibreK: this.fibreStrength(project),
       env: room ? { tex: room.tex, floor: room.floor, m: light.rig!.envM } : undefined,
       gpu: (rl, piece) => {
         const t = this.cache.get(piece, Math.min(320, Math.ceil((12 * project.canvas.dpi) / 25.4)));
         return { albedo: t.albedo, fields: t.fields, glue: t.glue, matrix: mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y)), width: piece.width, height: piece.height };
       },
-    }, pxPerMm);
+    };
   }
 
   /** The tracer's picture as a WebGL texture. */
@@ -655,7 +663,8 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     };
     const k = Math.min(opts.interacting ? 0.5 : 1, Math.sqrt(VIEW_MAX_PX / (W * H)));
     const rect: Box = [0, 0, W, H];
-    this.ask({ scene: this.lookKey(input), input, light: this.lightOf(input), rect, camera, w: Math.max(8, Math.round(W * k)), h: Math.max(8, Math.round(H * k)) });
+    const { desk } = view;
+    this.ask({ scene: desk ? [...this.lookKey(input), desk.version] : this.lookKey(input), input, light: this.lightOf(input), rect, camera, desk, w: Math.max(8, Math.round(W * k)), h: Math.max(8, Math.round(H * k)) });
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, W, H);
     gl.disable(gl.SCISSOR_TEST);
