@@ -70,6 +70,15 @@ describe('paperPbr', () => {
       expect(paperPbr(getPaperType(id), 'wall').colorHex).toBe(getPaperType(id).coreColor);
     }
   });
+  it('folds foil sharply and steeply enough to mirror more than one spot of the room', () => {
+    const m = front('foil');
+    expect(m.facets).toBe(true);
+    const rmsTilt = (Math.atan(m.crumpleSlope) * 180) / Math.PI;
+    expect(rmsTilt).toBeGreaterThan(14);
+    expect(rmsTilt).toBeLessThan(24);
+    expect(front('tissue').facets).toBe(false);
+    expect(paperPbr(getPaperType('foil'), 'back').crumpleSlope).toBeLessThanOrEqual(m.crumpleSlope);
+  });
   it('blurs fine relief for diffuse light more than coarse relief', () => {
     expect(reliefMtf(0.1, 0.07)).toBeLessThan(0.3);
     expect(reliefMtf(1, 0.07)).toBeGreaterThan(0.85);
