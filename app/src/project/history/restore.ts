@@ -6,14 +6,16 @@
  * chain is applied to raw JSON, never to migrated objects), then in ONE try pin the ids, normalize
  * (zip.ts normalizeProject: every migration with the snapshot's own styleId), fix up, check the
  * pictures and reshare against the NORMALIZED neighbour. The first failure ends that side and
- * everything nearer is kept. At most MAX_STEPS_PER_SIDE_DECODE steps per side are decoded, the
- * whole restore stops after RESTORE_TIME_BUDGET_MS, and a single step that alone took longer than
- * that budget is not kept either (the clock is read once per step). Never throws.
+ * everything nearer is kept. At most MAX_STEPS_PER_SIDE_DECODE steps per side are decoded, and a
+ * step that would take the restore over RESTORE_WORK_MAX is refused BEFORE it is read. The work is
+ * counted, not timed: the same file always gives the same steps, however busy the computer is.
+ * Never throws.
  */
 import { reshare, apply, validateStepNode } from './diff';
 import {
   MAX_STEPS_PER_SIDE_DECODE,
-  RESTORE_TIME_BUDGET_MS,
+  RESTORE_NEW_PIECE_UNITS,
+  RESTORE_WORK_MAX,
   errText,
   isPlainObject,
   sanitizeStepMeta,
@@ -88,12 +90,44 @@ export function makeOpenRenameFixup<P extends { name: string }>(renamedFrom: str
 }
 
 /**
+ * How much there is to read in a raw snapshot (see RESTORE_WORK_MAX): every piece on every page, dear when it was not in a
+ * snapshot before (`seen`), and the entries of the other lists (pictures, groups, marks), three levels down.
+ */
+function workOf(raw: Obj, seen: WeakSet<object>, sizes: WeakMap<object, number>): number {
+  const entries = (v: unknown, deep: number): number => {
+    if (v === null || typeof v !== 'object') return 0;
+    const known = sizes.get(v);
+    if (known !== undefined) return known;
+    let n = 1;
+    if (deep > 0) for (const x of Object.values(v)) n += entries(x, deep - 1);
+    sizes.set(v, n);
+    return n;
+  };
+  const pieces = (v: unknown): number => {
+    if (!Array.isArray(v)) return 0;
+    let n = v.length;
+    for (const l of v) if (l !== null && typeof l === 'object' && !seen.has(l)) { seen.add(l); n += RESTORE_NEW_PIECE_UNITS; }
+    return n;
+  };
+  let work = 1;
+  for (const [k, v] of Object.entries(raw)) {
+    if (k === 'layers') work += pieces(v);
+    else if (k === 'opening' && isPlainObject(v) && isPlainObject(v.parked)) {
+      for (const page of Object.values(v.parked)) if (isPlainObject(page)) for (const [f, x] of Object.entries(page)) work += f === 'layers' ? pieces(x) : entries(x, 2);
+    } else work += entries(v, 2);
+  }
+  return work;
+}
+
+/**
  * Untrusted chain -> store entries (see the file comment). `rawBase` is the raw (pre-normalize)
  * value the chain was diffed from; `main` is the normalized current card. Never throws.
  */
 export function restoreHistory<P>(rawBase: unknown, main: P, undo: readonly unknown[], redo: readonly unknown[], deps: RestoreDeps<P>): RestoredHistory<P> {
-  const t0 = deps.now();
-  const budget = deps.budgetMs ?? RESTORE_TIME_BUDGET_MS;
+  const most = deps.maxWork ?? RESTORE_WORK_MAX;
+  let work = 0;
+  const known = new WeakSet<object>();
+  const sizes = new WeakMap<object, number>();
   const problems: string[] = [];
   const warnings: string[] = [];
   const seen = new Set<string>();
@@ -114,18 +148,12 @@ export function restoreHistory<P>(rawBase: unknown, main: P, undo: readonly unkn
     let raw: unknown = rawBase;
     let near: unknown = main;
     const n = Math.min(steps.length, MAX_STEPS_PER_SIDE_DECODE);
-    // one clock read per step: the end of a step is the start of the next one
-    let tStep = n > 0 ? deps.now() : t0;
     for (let i = 0; i < n; i++) {
       const stop = (reason: TrimReason, msg: string): void => {
         left[which] = steps.length - i;
         left.reason = left.reason ?? reason;
         problems.push(`${which} step ${i + 1}: ${msg}`);
       };
-      if (tStep - t0 > budget) {
-        stop('time', 'restoring took too long, older steps left out');
-        return;
-      }
       const st = steps[i];
       const d = isPlainObject(st) ? ((st.d as DiffNode | null | undefined) ?? null) : undefined;
       if (d === undefined) {
@@ -141,7 +169,13 @@ export function restoreHistory<P>(rawBase: unknown, main: P, undo: readonly unkn
       let r: Outcome;
       try {
         next = apply(raw, d);
-        r = migrate(next, near);
+        // an absurd step is not read at all, so its state never becomes an undo / redo step one click from the engine
+        const own = isPlainObject(next) ? workOf(next, known, sizes) : 1;
+        if (work + own > most) r = { reason: 'work', msg: 'far more than a card holds, it and older steps left out' };
+        else {
+          work += own;
+          r = migrate(next, near);
+        }
       } catch (e) {
         r = { reason: 'unreadable', msg: errText(e, 'could not be updated') };
       }
@@ -149,14 +183,6 @@ export function restoreHistory<P>(rawBase: unknown, main: P, undo: readonly unkn
         stop(r.reason, r.msg);
         return;
       }
-      // a single (well-formed but absurd) step that alone overran the whole budget is not kept: the
-      // time is spent, but its state never becomes an undo / redo step one click from the engine
-      const tEnd = deps.now();
-      if (tEnd - tStep > budget) {
-        stop('time', 'restoring this step took too long, it and older steps left out');
-        return;
-      }
-      tStep = tEnd;
       out.push({ ...sanitizeStepMeta(st, seen, deps.newStepId), project: r.snap });
       raw = next;
       near = r.snap;

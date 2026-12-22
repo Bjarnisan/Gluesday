@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { encodeHistorySides } from '../diff';
 import { MAX_HISTORY, type RestoreDeps, type RestoredHistory } from '../format';
 import { makeOpenRenameFixup, makePictureCheck, neededAssetIds, pinRawSnapshot, restoreHistory } from '../restore';
-import { jsonClone, type AnyObj } from './helpers';
+import { normalizeProject, type LayerMemo } from '../../zip';
+import { heavyCard, jsonClone, ordinaryEdits, Sim, type AnyObj } from './helpers';
 
 const KINDS: ReadonlySet<string> = new Set(['shape', 'text', 'glue', 'image', 'tape']);
 type Card = { id: string; name: string; layers: AnyObj[]; assets: Record<string, AnyObj>; updatedAt: number; extra?: unknown };
@@ -15,7 +16,6 @@ const depsFor = (extra: Partial<RestoreDeps<Card>> = {}): RestoreDeps<Card> => (
   normalize: (raw) => jsonClone(raw) as Card,
   pin: (raw) => pinRawSnapshot(raw, 'p_1', KINDS),
   newStepId: () => `n_${nId++}`,
-  now: () => 0,
   ...extra,
 });
 
@@ -101,18 +101,14 @@ describe('caps', () => {
     expect(r.left).toEqual({ undo: 200 - MAX_HISTORY, redo: 0, reason: 'steps' });
     expect(r.problems).toEqual([]);
   });
-  it('the time budget leaves older steps out (fake clock)', () => {
+  it('the limit on the work leaves older steps out, counted and not timed', () => {
     const { current, enc } = movesWithAssets();
-    let clock = 0;
     const raw = jsonClone(current);
-    const r = restoreHistory(raw, raw, jsonClone(enc.undo) as unknown[], jsonClone(enc.undo).slice(0, 2) as unknown[], depsFor({ now: () => clock, budgetMs: 100, normalize: (x) => { clock += 40; return jsonClone(x) as Card; } }));
-    // 0 -> 40 -> 80 -> 120: the 4th undo step finds the budget spent
-    expect(r.past.length).toBe(3);
-    expect(r.left.undo).toBe(2);
-    expect(r.left.reason).toBe('time');
-    expect(r.future.length).toBe(0);
-    expect(r.left.redo).toBe(2);
-    expect(r.problems[0]).toMatch(/took too long/);
+    const run = (maxWork: number) => restoreHistory(raw, raw, jsonClone(enc.undo) as unknown[], [], depsFor({ maxWork }));
+    expect(run(Infinity).past.length).toBe(5);
+    const some = [50, 100, 150, 200, 300].map((m) => run(m)).find((r) => r.past.length > 0 && r.past.length < 5)!;
+    expect(some.left).toEqual({ undo: 5 - some.past.length, redo: 0, reason: 'work' });
+    expect(some.problems[0]).toMatch(/far more than a card holds/);
   });
 });
 
@@ -137,5 +133,26 @@ describe('pinRawSnapshot and the open rename', () => {
     expect(fx!(card([], {}, { name: 'My card' }), main).name).toBe('Family');
     expect(fx!(card([], {}, { name: 'Bob' }), main).name).toBe('Bob');
     expect(makeOpenRenameFixup<Card>(null)).toBeUndefined();
+  });
+});
+
+describe('reading each piece once (the memo of normalizeProject)', () => {
+  it('gives exactly what reading every piece every time gives, also when the style, the size or the pictures change', () => {
+    const sim = new Sim(heavyCard());
+    ordinaryEdits(sim, 12);
+    sim.edit('Style', (d) => void (d.styleId = 'kindergarten'));
+    sim.edit('Size', (d) => void (d.canvas.widthPx += 300));
+    sim.edit('Pictures', (d) => void (d.assets = {}));
+    const memo: LayerMemo = new WeakMap();
+    const states = [...sim.past.map((e) => e.project), sim.project];
+    let shared = 0;
+    let last: unknown[] = [];
+    for (const s of states) {
+      const once = normalizeProject(s, [], memo), plain = normalizeProject(s);
+      expect(JSON.parse(JSON.stringify(once))).toEqual(JSON.parse(JSON.stringify(plain)));
+      shared += once.layers.filter((l) => last.includes(l)).length;
+      last = once.layers;
+    }
+    expect(shared).toBeGreaterThan(100);
   });
 });

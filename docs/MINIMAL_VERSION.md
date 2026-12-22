@@ -571,7 +571,10 @@ These win over the text above where they disagree.
 - **Small photos** (5.2): under 100 dots per inch the photo gets a smaller place (down to three quarters), and a line under it says that it will look a little soft on paper; under 60 the line says blurred. It is worked out from the size the photo has on the card at the moment, so it goes away when the photo is made smaller. Both limits are still estimates: nobody has printed and compared.
 - **17 May** is the eleventh tile, first from 15 April to 17 May. The flag and the ribbon rosette have one right colour each: no "Another colour", and no red card under them.
 - **New baby at Daycare** says "Hello baby" / "Hei baby": the longer greeting could not even be guessed there.
-- **Not built yet**: several photos.
+- **Nothing lies on a flag** or right beside its pole from Weekend crafter up: a leaf there looked as if it grew from the pole. Other small shapes still overlap in a cluster at Master, on purpose.
+- **Several photos**: up to three. The same box takes them (drop, choose or paste one or more); new ones join those that are there. Two layouts have room for them, `triangle-scatter` (one large, the others smaller) and `row-of-three` (all alike), at all five levels, also with a printed note and without words. The recipes are used as they are: `placesFor` in `composeCard.ts` gives their places to the photos and leaves one or two for the occasion's small shapes. Each photo is cut out or framed for itself. "Another one" goes back and forth between the two layouts. A click on a photo offers the same as before, for that photo only.
+- **The first page in a narrow window**: four tiles in a row with the last three in the middle; on a phone two in a row with the nearest occasion large on top. In a wide window the last five stand in the middle.
+- **On a 1280 x 800 screen** long words, three photos, the line about a small photo and all five makers fit without scrolling.
 
 ### Where it is
 

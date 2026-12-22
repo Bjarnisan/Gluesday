@@ -680,7 +680,7 @@ compared. A redo step that would bring back a picture the card no longer has is 
 | `diff.ts` | A structural diff chain: arrays of objects with unique `id`s are matched by id, `apply` is copy-on-write, untrusted steps are validated |
 | `file.ts` | Writing and reading `history.json`. Private by default: a saved file never carries a picture the card no longer has, unless "Also keep photos you removed" is on (undo side only, 8 MiB) |
 | `record.ts` | The autosave record's history: the full in-memory history (150 steps per side, 4 MB of step JSON, 64 MiB of pictures) |
-| `trim.ts`, `restore.ts` | How much fits; restoring a chain newest first, every snapshot through `normalizeProject`, within 1.5 s |
+| `trim.ts`, `restore.ts` | How much fits; restoring a chain newest first, every snapshot through `normalizeProject` (a piece that did not change is read once). A limit on the counted work, not on the time, stops only a damaged file, so a busy computer never costs a step |
 | `nav.ts`, `prefs.ts` | Undo / redo by n steps, History list rows; the "Saved cards keep: Off / 20 / 50 / 150 steps" preference (default 150 since 19 Dec, owner decision history-steps) |
 | `plan.ts`, `openGuard.ts` | Crash restore: offering the card "without the last change", and asking before opening a card that crashed |
 

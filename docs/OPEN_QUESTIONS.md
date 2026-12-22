@@ -245,7 +245,7 @@ Snapshot: 18 Dec 2026, after the render-defaults, realistic-scissors and UI-usab
 | Hist-13 | Undo then Redo back to the saved state: unsaved? | No, it counts as saved. Edits undone all the way back do count as unsaved. | Those steps exist only in this session. |
 | Hist-14 | A card opened at an earlier step counts as unsaved? | Yes. | It differs from the file. |
 | Hist-15 | Autosave history size | Up to 150 steps, 4 MB of step data and 64 MiB of pictures, all local. | Long lettering edits are the biggest. |
-| Hist-16 | Time limit when opening a card's history | Stops after 1.5 s or 150 steps per side; the list says so. | History never slows opening. |
+| Hist-16 | Limit when opening a card's history | 150 steps per side, and a limit on the counted work that only a damaged file meets (22 Dec; was 1.5 s, which lost steps on a busy computer). | No step is lost because the computer was busy. |
 | Mark-Q1 | Tidy, Hide and strength of peel marks in For keeps? | Yes; each tidy is a normal step. | You can really scrub glue off. |
 | Mark-Q2 | After leaving For keeps, may ordinary undo go back over the For-keeps steps? | Yes; switching mode is a labelled history step. The alternative is a permanent barrier ("for keeps, even if you leave"). | You asked to switch the feature after the fact. |
 | Mark-Q3 | "No, start from here": what happens to the glue? | Everything is glued down now: wet for the next minutes, with tug protection. | Truthful; "cured long ago" was rejected. |
