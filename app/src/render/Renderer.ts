@@ -1908,6 +1908,19 @@ export class Renderer {
         .f('u_hasImg', img ? 1 : 0)
         .f('u_imgMap', imgMap[0], imgMap[1], imgMap[2], imgMap[3])
         .f('u_marginC', 0, 0, 0, 0)
+        // what only a piece has: said here too, or the card keeps what the last piece of the frame before had
+        .f('u_clear', 0)
+        .f('u_seeThru', 0)
+        .f('u_padShow', 0)
+        .f('u_hotShow', 0)
+        .f('u_feather', 0)
+        .f('u_ageTint', 0)
+        .f('u_bubble', 0)
+        .f('u_foilWarp', 0)
+        .f('u_gCurl', 0)
+        .f('u_sheetBow', 0)
+        .f('u_tornCurl', 0)
+        .f('u_slide', 0)
         .f('u_clip', this.clip[0], this.clip[1], this.clip[2], this.clip[3]);
       this.setLight(cp, light, cam);
       const base = img ? hexToRgb(bgp.paper.tint ?? cardPaper.baseColor) : bgc;

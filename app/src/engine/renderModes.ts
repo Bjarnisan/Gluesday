@@ -183,11 +183,5 @@ registerRenderMode({
   id: 'raytrace',
   label: 'Ray traced',
   hint: 'The 3D card with traced light. Slow, for finished pictures.',
-  load: () =>
-    Promise.resolve({
-      availability: () => ({ ok: false as const, reason: 'The ray-traced renderer is not part of this version yet.' }),
-      create: () => {
-        throw new Error('not available');
-      },
-    }),
+  load: () => import('../raytrace/mode'),
 });
