@@ -1,0 +1,228 @@
+/**
+ * The photo that is being taken, outside any window: the dialog (ui/PhotoDialog.tsx) can be closed and opened again while it develops,
+ * and one can go on working on the card. One at a time. Nothing of it is part of the card, so there is nothing to undo.
+ */
+import { create } from 'zustand';
+import type { PixelImage } from '../../engine/renderModes';
+import type { Project } from '../../model/types';
+import { useStore } from '../../state/store';
+import { ANGLES, type PhotoAngle } from './camera';
+import type { PhotoStudio } from './session';
+
+export type QualityId = 'quick' | 'good' | 'best';
+/** `long`: pixels along the long side. `samples`: light samples for every pixel. */
+export const QUALITIES: readonly { id: QualityId; name: string; long: number; samples: number }[] = [
+  { id: 'quick', name: 'Quick', long: 2000, samples: 200 },
+  { id: 'good', name: 'Good', long: 3000, samples: 600 },
+  { id: 'best', name: 'Very best', long: 3600, samples: 2500 },
+];
+
+const PREVIEW = { long: 520, samples: 40 };
+
+/** The shape of the picture: 3 to 4 like any camera, lying down for a card that is wider than high; or just the card. */
+export function pictureSize(angle: PhotoAngle, w: number, h: number, long: number): { width: number; height: number } {
+  const ratio = angle.id === 'card' ? Math.min(w, h) / Math.max(w, h) : 0.75, short = Math.max(8, Math.round(long * ratio));
+  return w > h ? { width: long, height: short } : { width: short, height: long };
+}
+
+/** "about 40 seconds", "about 6 minutes". */
+export function aboutTime(ms: number): string {
+  const s = ms / 1000;
+  if (s < 8) return 'a few seconds';
+  if (s < 90) return `about ${Math.round(s / 10) * 10 || 10} seconds`;
+  return `about ${Math.round(s / 60)} minutes`;
+}
+
+export interface PhotoJob {
+  phase: 'closed' | 'opening' | 'ready' | 'taking' | 'done' | 'failed';
+  angle: string;
+  quality: QualityId;
+  /** Small pictures of the ready angles, as they come. */
+  previews: Record<string, PixelImage>;
+  /** The photo, or as much of it as there is. */
+  picture: PixelImage | null;
+  progress: { share: number; leftMs: number | null };
+  /** What went wrong, or what to know about the picture. */
+  note: string | null;
+  /** Pixel samples per ms on this computer; null = not measured yet. */
+  speed: number | null;
+}
+
+export const usePhoto = create<PhotoJob>(() => ({ phase: 'closed', angle: ANGLES[0].id, quality: 'good', previews: {}, picture: null, progress: { share: 0, leftMs: null }, note: null, speed: null }));
+const set = usePhoto.setState, get = usePhoto.getState;
+
+let card: Project | null = null;
+let studio: PhotoStudio | null = null;
+/** The dialog is on screen. */
+let watched = false;
+/** What is being drawn now: a preview or the photo. */
+let work: { stop: AbortController; done: Promise<void> } | null = null;
+let enough = false;
+const KEY = 'gluesday:photo';
+
+const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+const cardMm = (p: Project): [number, number] => [p.canvas.widthPx / (p.canvas.dpi / 25.4), p.canvas.heightPx / (p.canvas.dpi / 25.4)];
+
+/** How long a photo takes here, ms. */
+export function guessMs(q: QualityId, speed: number | null): number | null {
+  const s = QUALITIES.find((x) => x.id === q)!;
+  return speed ? (s.long * s.long * 0.75 * s.samples) / speed : null;
+}
+
+/** The dialog opens: a photo under way or just taken is shown again, else the card as it is now is laid on the table. */
+export async function openPhoto(project: Project): Promise<void> {
+  watched = true;
+  if (get().phase === 'taking' || get().phase === 'done' || get().phase === 'opening') return;
+  try {
+    const kept = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { angle?: string; quality?: string } | null;
+    if (kept) set({ angle: ANGLES.find((a) => a.id === kept.angle)?.id ?? ANGLES[0].id, quality: QUALITIES.find((q) => q.id === kept.quality)?.id ?? 'good' });
+  } catch {
+    /* storage blocked: the first ones */
+  }
+  await layOut(project);
+}
+
+async function layOut(project: Project): Promise<void> {
+  closeStudio();
+  card = structuredClone(project);
+  set({ phase: 'opening', previews: {}, picture: null, note: null });
+  try {
+    const { openStudio } = await import('./session');
+    const s = await openStudio(card);
+    if (!watched) return s.close(), set({ phase: 'closed' });
+    studio = s;
+    set({ phase: 'ready' });
+    void lookAround();
+  } catch (e) {
+    set({ phase: 'failed', note: message(e) });
+  }
+}
+
+function closeStudio(): void {
+  work?.stop.abort();
+  work = null;
+  const s = studio;
+  studio = null;
+  s?.close();
+}
+
+/** Runs one job on the studio after the one before it has let go. */
+async function only(job: (signal: AbortSignal) => Promise<void>): Promise<void> {
+  const before = work, stop = new AbortController();
+  before?.stop.abort();
+  const mine = { stop, done: (async () => { await before?.done.catch(() => undefined); if (!stop.signal.aborted) await job(stop.signal); })() };
+  work = mine;
+  try {
+    await mine.done;
+  } finally {
+    if (work === mine) work = null;
+  }
+}
+
+/** The best this computer has shown: short jobs only show their overhead. */
+const measure = (p: { speed: number }): void => {
+  if (p.speed > (get().speed ?? 0)) set({ speed: p.speed });
+};
+
+/** Small pictures of all the angles, the chosen one first. */
+async function lookAround(): Promise<void> {
+  const s = studio, p = card;
+  if (!s || !p) return;
+  try {
+    await only(async (signal) => {
+      const first = get().angle;
+      for (const a of [...ANGLES].sort((x, y) => Number(y.id === first) - Number(x.id === first))) {
+        if (get().previews[a.id]) continue;
+        const size = pictureSize(a, ...cardMm(p), PREVIEW.long);
+        const px = await s.take(a, { ...size, samples: PREVIEW.samples }, { signal, progress: measure });
+        set((o) => ({ previews: { ...o.previews, [a.id]: px } }));
+      }
+    });
+  } catch (e) {
+    if ((e as Error).name !== 'AbortError' && studio === s) set({ phase: 'failed', note: message(e) });
+  }
+}
+
+const remember = (): void => {
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ angle: get().angle, quality: get().quality }));
+  } catch {
+    /* storage blocked */
+  }
+};
+
+export function chooseAngle(id: string): void {
+  set({ angle: id });
+  remember();
+  if (get().phase === 'ready' && !get().previews[id]) void lookAround();
+}
+
+export function chooseQuality(quality: QualityId): void {
+  set({ quality });
+  remember();
+}
+
+export async function takePhoto(): Promise<void> {
+  const s = studio, p = card;
+  if (!s || !p || get().phase !== 'ready') return;
+  const angle = ANGLES.find((a) => a.id === get().angle)!, q = QUALITIES.find((x) => x.id === get().quality)!;
+  const size = pictureSize(angle, ...cardMm(p), q.long);
+  enough = false;
+  const guess = guessMs(q.id, get().speed);
+  set({ phase: 'taking', picture: null, note: null, progress: { share: 0, leftMs: guess } });
+  // (the computer should not fall asleep over it; a browser that does not know this just goes on)
+  const awake = await (navigator as { wakeLock?: { request(k: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock?.request('screen').catch(() => null);
+  try {
+    await only(async (signal) => {
+      const picture = await s.take(angle, { ...size, samples: q.samples }, {
+        signal,
+        enough: () => enough,
+        progress: (o) => {
+          set({ progress: { share: o.samples / o.of, leftMs: o.leftMs ?? get().progress.leftMs } });
+        },
+        look: (px) => set({ picture: px }),
+      });
+      set({ phase: 'done', picture, progress: { share: 1, leftMs: 0 } });
+      if (!watched) useStore.getState().setUi({ status: 'Your photo is ready: View > Take a photo…' });
+    });
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') set({ phase: studio ? 'ready' : 'closed', picture: null });
+    else if (get().picture) set({ phase: 'done', note: `It stopped early (${message(e)}), but this much of the photo is yours.` });
+    else set({ phase: 'failed', note: message(e) });
+  } finally {
+    void awake?.release().catch(() => undefined);
+    // nobody is looking: the memory goes back, the picture stays
+    if (!watched) closeStudio();
+  }
+}
+
+/** Enough: the photo as it is now. */
+export const stopAndKeep = (): void => void (enough = true);
+/** No photo after all. */
+export const giveUp = (): void => work?.stop.abort();
+
+/** Back to choosing an angle, with the card as it is now. */
+export function another(project: Project): void {
+  set({ picture: null, note: null });
+  if (studio && card && project === useStore.getState().project && JSON.stringify(project) === JSON.stringify(card)) {
+    set({ phase: 'ready' });
+    void lookAround();
+  } else void layOut(project);
+}
+
+/** The dialog closes. A photo under way goes on; anything else is put away. */
+export function leavePhoto(): void {
+  watched = false;
+  const { phase } = get();
+  if (phase === 'taking') {
+    useStore.getState().setUi({ status: 'The photo goes on developing. Look at it again with View > Take a photo…' });
+    return;
+  }
+  closeStudio();
+  if (phase !== 'done' && phase !== 'opening') set({ phase: 'closed', previews: {}, picture: null });
+}
+
+/** The finished picture was dealt with: the next time starts fresh. */
+export function putAway(): void {
+  if (get().phase === 'done') set({ phase: 'closed', previews: {}, picture: null, note: null });
+}

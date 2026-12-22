@@ -1,0 +1,87 @@
+/**
+ * What the photo quality adds to the tracer's shader (shaders.ts traceWgsl): a lens, a real room that is sampled as a light source,
+ * and lamps that look like something (panes of a window, a round shade). The live quality never sees any of it.
+ */
+import { SKY_CELLS } from './light';
+
+export const PHOTO_WGSL = /* wgsl */ `
+/** Cells of the room picture as a table to draw from (alias method): keep, other cell, chance. */
+@group(0) @binding(12) var<storage, read> skyTab: array<vec4f>;
+const SKY_N = ${SKY_CELLS}u;
+/** What part of its radiance a lamp sends at (a, b), both -1..1 (b up); x < 0: it is not there. In step with light.ts glow(). */
+fn glow(shape: f32, a: f32, b: f32) -> vec3f {
+  if (shape > 1.5) { let r2 = a * a + b * b; return select(vec3f(1.0 - 0.35 * r2), vec3f(-1.0), r2 > 1.0); }
+  if (shape > 0.5) {
+    let g = vec2f(a, b) * 0.5 + 0.5; let f = fract(g * vec2f(2.0, 3.0)); let e = min(f, 1.0 - f) / vec2f(2.0, 3.0);
+    if (min(e.x, e.y * 1.2) < 0.018) { return vec3f(0.03); }
+    return mix(vec3f(0.60, 0.56, 0.50), vec3f(0.94, 1.0, 1.1), smoothstep(-0.75, 0.35, b));
+  }
+  return vec3f(1.0);
+}
+fn skyUv(d: vec3f) -> vec2f { let z = max(d.z, 0.0) + 1e-5; let p = d.xy / (abs(d.x) + abs(d.y) + z); return vec2f(p.x + p.y, p.x - p.y) * 0.5 + 0.5; }
+/** The room: walls, ceiling, whatever hangs there. Below the table's edge it is dark. */
+fn skyL(d: vec3f) -> vec3f { return textureSampleLevel(roomTex, samp, skyUv(d), 0.0).rgb * smoothstep(-0.15, 0.0, d.z); }
+/** Density (per steradian) with which skySample picks a direction. */
+fn skyPdf(d: vec3f) -> f32 {
+  if (d.z <= 0.0) { return 0.0; }
+  let c = min(vec2u(skyUv(d) * f32(SKY_N)), vec2u(SKY_N - 1u)); let s = abs(d.x) + abs(d.y) + d.z;
+  // (a unit direction divided by its 1-norm s lies on the octahedron: a patch of the picture is 2 s^3 of solid angle)
+  return skyTab[c.y * SKY_N + c.x].z * f32(SKY_N * SKY_N) / (2.0 * s * s * s);
+}
+fn skySample(u: vec2f, v: vec2f) -> vec3f {
+  let x = u.x * f32(SKY_N * SKY_N); var i = min(u32(x), SKY_N * SKY_N - 1u);
+  if (u.y > skyTab[i].x) { i = u32(skyTab[i].y); }
+  let g = (vec2f(f32(i % SKY_N), f32(i / SKY_N)) + v) / f32(SKY_N) * 2.0 - 1.0; let p = vec2f(g.x + g.y, g.x - g.y) * 0.5;
+  return normalize(vec3f(p, max(1e-5, 1.0 - abs(p.x) - abs(p.y))));
+}
+fn disc(u: vec2f) -> vec2f { let r = sqrt(u.x); let a = 2.0 * PI * u.y; return r * vec2f(cos(a), sin(a)); }
+`;
+
+/** Camera: from a point of the lens through the point of the focal plane that the pixel sees (q = -1..1 over the picture). */
+export const PHOTO_CAMERA = /* wgsl */ `
+      let seen = P.camFwd + P.camRight * q.x + P.camDown * q.y;
+      let sharp = P.eye + seen * ((P.focus.w - dot(P.eye, P.focus.xyz)) / dot(seen, P.focus.xyz));
+      let onLens = disc(rand2()) * P.lens.x;
+      o = P.eye + normalize(P.camRight) * onLens.x + normalize(P.camDown) * onLens.y; d = normalize(sharp - o);`;
+
+/** The room as a light source: one more shadow ray, weighed against the scattered ray that may find it too. */
+export const PHOTO_SKY = /* wgsl */ `
+      {
+        let u1 = rand2(); let u2 = rand2(); let wi = skySample(u1, u2); let ps = skyPdf(wi);
+        var pb = 0.0; let f = evalSurf(s, wo, wi, &pb);
+        if (ps > 0.0 && max(f.x, max(f.y, f.z)) > 0.0) {
+          let org = select(down, up, dot(wi, ng) > 0.0);
+          if (traceRay(org, wi, 0.0, 1e29, true, NONE).tri == NONE && fibresLet(p, wi, ng)) {
+            let through = open;
+            // (a lamp hides the wall behind it)
+            if (lampHit(org, wi, 1e29).w == 0.0) { L += min(thr * f * skyL(wi) * (ps / (ps * ps + pb * pb)) * through, vec3f(P.clampL)); }
+          }
+        }
+      }`;
+
+/**
+ * The picture as the camera gives it: exposure is in the light already (white card = 1), here come the darker corners of the lens and
+ * the curve: more contrast round the middle, a soft shoulder up to white, dark that is really dark. It works on the brightest channel
+ * mostly, so that a strong red stays the red it is and does not turn pink. White paper by a window is a hair warm.
+ */
+export const PHOTO_PRESENT_WGSL = /* wgsl */ `
+struct V { size: vec2u, corner: f32, filtered: f32 };
+@group(0) @binding(0) var<uniform> V0: V;
+@group(0) @binding(1) var<storage, read> img: array<vec4f>;
+@group(0) @binding(2) var<storage, read> aux: array<vec4f>;
+@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(f32((i << 1u) & 2u) * 2.0 - 1.0, f32(i & 2u) * 2.0 - 1.0, 0.0, 1.0); }
+fn roll(y: f32) -> f32 { let x = 0.42 * pow(max(y, 0.0) / 0.42, 1.2); let k = 0.62; if (x <= k) { return x; } let r = 1.0 - k; return k + r * (1.0 - exp(-(x - k) / r)); }
+fn dither(p: vec2u) -> f32 { var x = (p.x * 0x9e3779b1u) ^ (p.y * 0x85ebca77u); x ^= x >> 15u; x *= 0x2c1b3c6du; x ^= x >> 12u; x *= 0x297a2d39u; x ^= x >> 15u; return f32(x) * 2.3283064365386963e-10 - 0.5; }
+@fragment fn fs(@builtin(position) p: vec4f) -> @location(0) vec4f {
+  let q = min(vec2u(p.xy), V0.size - 1u); let i = q.y * V0.size.x + q.x;
+  let e = (p.xy / vec2f(V0.size) - 0.5) * vec2f(V0.size) / length(vec2f(V0.size)) * 2.0;
+  var c = max(img[i].rgb, vec3f(0.0)) / select(max(1.0, aux[i * 2u + 1u].w), 1.0, V0.filtered > 0.5) * (1.0 - V0.corner * dot(e, e)) * vec3f(1.015, 1.0, 0.968);
+  let top = max(max(c.r, c.g), max(c.b, 1e-6));
+  let each = vec3f(roll(c.r), roll(c.g), roll(c.b)); let whole = c * roll(top) / top;
+  c = clamp(mix(whole, each, 0.35), vec3f(0.0), vec3f(1.0));
+  // a breath more depth in the darks, as any camera's curve has
+  c = c * (c + 0.035) / (c + 0.05) * (1.05 / 1.035);
+  let s = select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c <= vec3f(0.0031308));
+  return vec4f(s + dither(q) / 255.0, 1.0);
+}
+`;

@@ -1,0 +1,71 @@
+/**
+ * The camera of a photo: where somebody would hold it over a card on a table. A ready angle says how far it leans and which lens it has;
+ * the distance follows from the card, so that a stamp and a poster both fill the picture.
+ */
+import type { RtCamera, V3 } from '../scene';
+
+export interface PhotoAngle {
+  id: string;
+  name: string;
+  about: string;
+  /** Turn round the card (degrees, plus = so that one looks towards the window), lean away from straight above, and how crooked the camera is held. */
+  yaw: number;
+  tilt: number;
+  roll: number;
+  /** Angle of view along the long side (degrees): 40 is a 50 mm lens. */
+  view: number;
+  /** Table round the card, as a share of the picture. */
+  margin: number;
+  /** The point of the card in the middle of the picture, 0..1 across and down; none = all of the card shows. */
+  at?: [number, number];
+  /** How much of the card's width shows, with `at`. */
+  span?: number;
+  /** The blur at the card's far corner, as a share of the picture's long side. */
+  blur: number;
+}
+
+/** The first one is what you get without choosing. */
+export const ANGLES: readonly PhotoAngle[] = [
+  { id: 'table', name: 'On the table', about: 'The whole card, seen from your chair', yaw: 17, tilt: 36, roll: -1.2, view: 42, margin: 0.09, blur: 0.0007 },
+  { id: 'close', name: 'Close up', about: 'Near the paper, the back a little soft', yaw: 22, tilt: 52, roll: -1, view: 36, margin: 0, at: [0.5, 0.62], span: 0.85, blur: 0.0035 },
+  { id: 'above', name: 'From above', about: 'Straight down, with some table round it', yaw: 4, tilt: 3, roll: 0, view: 34, margin: 0.12, blur: 0.0003 },
+  { id: 'card', name: 'Only the card', about: 'Straight down to its edges, for printing', yaw: 0, tilt: 0, roll: 0, view: 14, margin: 0, blur: 0 },
+];
+
+const D = Math.PI / 180;
+const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+const mul = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
+const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/** The camera for an angle over a card of w x h mm whose face is at height z, for a picture `aspect` wide per high.
+ * `lightX` < 0: the light comes from the left; then the camera stands a little to the right, else the other way round. Facing the light
+ * is how paper is photographed: shadows fall towards you and the table shines. */
+export function aim(a: PhotoAngle, w: number, h: number, z: number, aspect: number, lightX = -1): RtCamera {
+  const side = lightX > 0 ? -1 : 1, yaw = side * a.yaw * D, tilt = a.tilt * D, roll = side * a.roll * D;
+  // tilt 0 = straight down with the card's top up; canvas axes (y down)
+  const out: V3 = [Math.sin(tilt) * Math.sin(yaw), Math.sin(tilt) * Math.cos(yaw), Math.cos(tilt)];
+  const r0: V3 = [Math.cos(yaw), -Math.sin(yaw), 0], d0: V3 = [Math.cos(tilt) * Math.sin(yaw), Math.cos(tilt) * Math.cos(yaw), -Math.sin(tilt)];
+  const right = add(mul(r0, Math.cos(roll)), d0, Math.sin(roll)), down = add(mul(d0, Math.cos(roll)), r0, -Math.sin(roll));
+  const forward = mul(out, -1);
+  const long = Math.tan((a.view / 2) * D), hx = aspect >= 1 ? long : long * aspect, hy = aspect >= 1 ? long / aspect : long;
+  const corners = [[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]): V3 => [x, y, z]);
+  let at: V3 = [w * (a.at?.[0] ?? 0.5), h * (a.at?.[1] ?? 0.5), z], dist = a.at ? (w * (a.span ?? 1)) / (2 * hx) : (w + h) / long;
+  // all four corners in the picture, as much table on both sides: a few rounds of looking and stepping
+  for (let i = 0; i < 24 && !a.at; i++) {
+    const eye = add(at, out, dist);
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const c of corners) {
+      const p = add(c, eye, -1), f = dot(p, forward), x = dot(p, right) / f / hx, y = dot(p, down) / f / hy;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    }
+    const move = add(mul(right, ((x0 + x1) * hx * dist) / 2), down, ((y0 + y1) * hy * dist) / 2);
+    at = add(add(at, move), out, -move[2] / out[2]); // (stay in the plane of the card)
+    dist *= Math.max(x1 - x0, y1 - y0) / 2 / (1 - 2 * a.margin);
+  }
+  const eye = add(at, out, dist);
+  // the lens opening that blurs the furthest corner by just so much
+  let deep = 0;
+  for (const c of corners) { const f = dot(add(c, eye, -1), forward); deep = Math.max(deep, Math.abs(f - dist) / f); }
+  const across = 2 * long * dist;
+  return { eye, forward, right: mul(right, hx), down: mul(down, hy), lens: { radius: deep > 1e-3 ? Math.min((a.blur * across) / deep / 2, dist * 0.02) : 0, at, normal: out } };
+}
