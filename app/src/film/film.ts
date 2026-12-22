@@ -125,7 +125,7 @@ function averageColour(img: HTMLCanvasElement): string {
 
 /** No scrap hangs over the edge of the picture, and no offcut shows the printed picture (it may show what was cut away). */
 function tidyScene(scene: DeskScene, cardX: number, cardY: number, cardW: number, pxPerMm: number): DeskScene {
-  const inside = (lo: number, hi: number, size: number): number => (lo < 10 ? 10 - lo : hi > size - 10 ? size - 10 - hi : 0);
+  const inside = (lo: number, hi: number, size: number): number => (lo < 30 ? 30 - lo : hi > size - 30 ? size - 30 - hi : 0);
   const scraps = scene.scraps.map((s): PlacedScrap => {
     const out: PlacedScrap = { ...s, paper: { ...s.paper, pic: undefined } };
     const ring = s.discs ? undefined : placedRings(s)[0];
@@ -137,7 +137,7 @@ function tidyScene(scene: DeskScene, cardX: number, cardY: number, cardW: number
       const x0 = Math.min(...xs) + (out.x - s.x) * pxPerMm, x1 = Math.max(...xs) + (out.x - s.x) * pxPerMm;
       if (x1 > cardX && x0 < cardX + cardW) {
         const left = (x0 + x1) / 2 < cardX + cardW / 2;
-        const to = left ? Math.max(10 - x0, cardX - 10 - x1) : Math.min(W - 10 - x1, cardX + cardW + 10 - x0);
+        const to = left ? Math.max(30 - x0, cardX - 10 - x1) : Math.min(W - 30 - x1, cardX + cardW + 10 - x0);
         out.x += to / pxPerMm;
       }
     }
@@ -499,14 +499,14 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
           const p = carryPose(u, off, 40);
           pose(before, before);
           for (const one of sprites) held(one, p.dx, p.dy, p.lift, p.rot * from);
-          pinch(s, p.dx, p.dy, p.lift);
+          // a lighter shadow: many of these follow each other
+          finger(s.x + p.dx + s.w * 0.74, s.y + p.dy + s.h * 0.72 - 22, 0.55);
           await emit(label);
         }
-        pose(after, after);
-        finger(s.cx, s.cy);
-        await emit(label);
-        pose(after, after);
-        await emit(label);
+        for (let i = 0; i < 2; i++) {
+          pose(after, after);
+          await emit(label);
+        }
         return;
       }
 

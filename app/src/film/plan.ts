@@ -142,14 +142,24 @@ export function filmScript(history: readonly Project[], o: ScriptOptions = {}): 
     if (total() <= room) break;
     b.style = 'short';
   }
+  // lettering, glue, glitter, tape and stickers each have their own way of arriving: only plain pieces share a beat
+  const plain = (b: Beat): boolean => {
+    const l = layer(b.ids[0]);
+    return (l.kind === 'shape' || l.kind === 'image') && !l.sticker;
+  };
   for (let size = 2; total() > room && size <= 32; size++) {
     const out: Beat[] = [];
     for (const b of beats) {
       const last = out[out.length - 1];
-      if (last && b.kind === 'add' && b.style === 'short' && last.kind === 'add' && last.style === 'short' && last.ids.length + b.ids.length <= size) last.ids = [...last.ids, ...b.ids];
+      if (last && b.kind === 'add' && b.style === 'short' && last.kind === 'add' && last.style === 'short' && plain(b) && plain(last) && last.ids.length + b.ids.length <= size) last.ids = [...last.ids, ...b.ids];
       else out.push({ ...b });
     }
     beats = out;
+  }
+  // batching in steps can leave time over: the most important pieces get their cutting and gluing back
+  for (const b of beats.filter((b) => b.style === 'short' && b.ids.length === 1).sort((a, b) => rank(layer(b.ids[0])) - rank(layer(a.ids[0])))) {
+    b.style = 'full';
+    if (total() > room) b.style = 'short';
   }
 
   const events = final.desk?.events ?? [];
