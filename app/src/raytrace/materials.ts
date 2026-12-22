@@ -8,6 +8,7 @@ import { TAPE_T } from '../model/transmission';
 import type { TapeKind } from '../model/types';
 import { TOOTH_CELLS } from '../three/material/textures';
 import type { Sheet3D } from '../three/scene3d';
+import { backPage } from './matter/backPage';
 import { matterOf } from './matter/table';
 import { paperDetailOf } from './paper';
 import type { RtMaterial, RtPrint, RtTexture, V3 } from './scene';
@@ -54,7 +55,8 @@ function faceTexture(s: Sheet3D, pbr: PaperPbr, photo = false): RtTexture | null
   const m = s.material;
   if (!m.albedo) return null;
   const silhouette = s.piece ? resolvePrintMode(s.piece.look.paper, m.paper) === 'silhouette' : false;
-  const key = [s.materialVersion, m.mmPerTexel, m.tornBandMm, m.coreColor, m.backUp, silhouette, photo].join('|');
+  const page = photo && !m.backUp ? backPage(m.paper, m.thicknessMm, m.seed, s.piece?.look.paper.showThrough) : null;
+  const key = [s.materialVersion, m.mmPerTexel, m.tornBandMm, m.coreColor, m.backUp, silhouette, photo, page ? m.thicknessMm : 0].join('|');
   const hit = faces.get(m.albedo);
   if (hit && hit.key === key) return hit.tex;
   const { width, height, data } = m.albedo;
@@ -65,7 +67,7 @@ function faceTexture(s: Sheet3D, pbr: PaperPbr, photo = false): RtTexture | null
   const flat = silhouette || m.backUp;
   // a printed picture is what the ink lets through on this sheet's own colour, and black ink is never quite black
   const ink = !flat && pbr.print !== 'none' ? m.faceColor.map((c) => Uint8Array.from({ length: 256 }, (_, v) => enc(c * (pbr.inkFloor + (1 - pbr.inkFloor) * dec(v))))) : null;
-  if (f || flat || ink) {
+  if (f || flat || ink || page) {
     for (let i = 0; i < width * height; i++) {
       let r = flat ? plain[0] : data[4 * i], g = flat ? plain[1] : data[4 * i + 1], b = flat ? plain[2] : data[4 * i + 2];
       if (ink && data[4 * i + 3] > 0) {
@@ -73,6 +75,10 @@ function faceTexture(s: Sheet3D, pbr: PaperPbr, photo = false): RtTexture | null
         r += (ink[0][r] - r) * k;
         g += (ink[1][g] - g) * k;
         b += (ink[2][b] - b) * k;
+      }
+      if (page) {
+        const k = page((i % width) * m.mmPerTexel, Math.floor(i / width) * m.mmPerTexel);
+        if (k < 1) (r = enc(k * dec(r))), (g = enc(k * dec(g))), (b = enc(k * dec(b)));
       }
       let bare = 0;
       if (f) {

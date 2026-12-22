@@ -279,11 +279,11 @@ export const BODY_STEP = /* wgsl */ `
         let k = chipAt(p.xy, m.extra.x * 1.25, m.fleck.w, 3, 0.95, 0.42, NONE, vec2f(0.0), mat2x2f(0.0, 0.0, 0.0, 0.0));
         var dye = m.color; if (m.layer >= 0) { dye *= textureSampleLevel(atlas, samp, m.uv.xy + uv * m.uv.zw, m.layer, 0.0).rgb; }
         s.k = 0.0; s.T = vec3f(0.0); s.pT = 0.0;
-        if (k.on && walkRand() < CHIP_GLOW) { s.m = 0.0; s.F0 = vec3f(0.0); s.pS = 0.0; s.R = 0.85 * dye; s.n = nOut; s.nd = nOut; }
+        if (k.on && walkRand() < CARD_GLOW) { s.m = 0.0; s.F0 = vec3f(0.0); s.pS = 0.0; s.R = min(1.5 * dye, vec3f(0.92)); s.n = nOut; s.nd = nOut; }
         else if (k.on) {
           var bent = normalize(nOut - vec3f(k.lean * sign(ng.z), 0.0)); if (dot(bent, wo) < 0.05) { bent = nOut; }
           s.n = bent; s.nd = bent; s.a = CHIP_ROUGH; s.w = 1.0; s.m = 1.0; s.R = vec3f(0.0); s.pS = 1.0; s.F0 = chipMirrors(dye, clamp(dot(bent, wo), 0.0, 1.0), k.deep);
-        } else { s.m = 0.0; s.F0 = vec3f(0.0); s.pS = 0.0; s.R = 0.25 * dye; s.n = nOut; s.nd = nOut; }
+        } else { s.m = 0.0; s.F0 = vec3f(0.0); s.pS = 0.0; s.R = 0.8 * dye; s.n = nOut; s.nd = nOut; }
         if (b == 0u) { sN += vec4f(s.n - ns, 0.0); sA += vec4f(thr / fair * (s.F0 + s.R - col), 0.0); }
       }
 /*!*/      if (paint.x < 0.0 && matter[ix].kind == 1.0 && (P.flags & F_WHITE) == 0u) {
