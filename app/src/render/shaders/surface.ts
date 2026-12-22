@@ -50,10 +50,11 @@ void surface(int kind, vec2 pmm, float pixMm, out vec3 alb, out vec2 grad, out f
     // broad soft bands a few rings wide (what reads from afar), fading in and out along the board
     float band = fbm3(vec2(g.x * 0.0035 + 2.0, rc * 0.22 + bh.x * 5.0));
     float figure = fbm3(g * vec2(0.003, 0.012) + 7.0);
-    // open pores: dark dashes along the grain, 3 to 15 mm long and 0.15 to 0.4 mm wide, crowded along the year rings;
-    // still there at normal zoom (what makes wood read as wood, not as a drawing)
-    float poreN = vnoise(vec2(g.x * 0.13 + gy, gy * 2.9) + 11.0);
-    float pores = mix(0.22, smoothstep(0.56 - pixMm, 0.86 + pixMm, poreN), 1.0 - smoothstep(0.1, 0.4, pixMm)) * (0.3 + 0.9 * smoothstep(0.35, 0.65, band + 0.3 * (figure - 0.5)));
+    // open pores: dark dashes along the grain, 3 to 15 mm long and 0.2 to 0.5 mm wide, crowded along the year rings;
+    // still there at normal zoom (what makes wood read as wood, not as a drawing), but softer and weaker the bigger the pixel,
+    // so that they do not shimmer when the view moves (30 to 50 % zoom)
+    float poreN = vnoise(vec2(g.x * 0.13 + gy, gy * 1.8) + 11.0);
+    float pores = mix(0.22, smoothstep(0.76 - 3.0 * pixMm, 0.84 + pixMm, poreN), 1.0 - smoothstep(0.03, 0.38, pixMm)) * (0.3 + 0.9 * smoothstep(0.35, 0.65, band + 0.3 * (figure - 0.5)));
     // pale lacquered oak: a muted honey-beige, not orange
     vec3 earlyC = vec3(0.8, 0.68, 0.515);
     vec3 lateC = vec3(0.64, 0.505, 0.36);
