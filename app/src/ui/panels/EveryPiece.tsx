@@ -9,7 +9,7 @@
 import { endCoalesce, useStore } from '../../state/store';
 import { GLUE_TYPES } from '../../model/glues';
 import { hasPieceDefaults, styleDefaultOf, styleDefaultVariesByKind } from '../../model/pieceDefaults';
-import { formatSkill, SKILL_END_NAMES, SKILL_LADDER } from '../../model/skill';
+import { formatSkill, SKILL_END_NAMES, SKILL_LADDER, SKILL_WORDS } from '../../model/skill';
 import { getStyle } from '../../model/styles';
 import type { Project } from '../../model/types';
 import { effectiveDefault, makePiecesFollow, ownCount, setPieceDefault } from '../../state/pieceDefaults';
@@ -18,6 +18,7 @@ import { Setting } from '../level/Setting';
 import { ovrLabel, Section, Stops } from './controls';
 import {
   DEFAULT_TITLE,
+  DRY_START_NOTE,
   EVERY_PIECE_INTRO,
   EVERY_PIECE_RESET_HINT,
   EVERY_PIECE_TITLE,
@@ -40,7 +41,8 @@ function resetDefaults(): void {
   if (!hasPieceDefaults(st().project.pieceDefaults)) return;
   st().updateProject(
     (d) => {
-      delete d.pieceDefaults;
+      if (d.pieceDefaults?.dryStart) d.pieceDefaults = { dryStart: true };
+      else delete d.pieceDefaults;
     },
     { label: "Default skill and attachment: the style's own" },
   );
@@ -116,6 +118,7 @@ export function EveryPieceSection(props: { project: Project }) {
           onGesture={(on) => (on ? undefined : endCoalesce())}
           onChange={(v) => setPieceDefault('skill', v, { coalesce: true })}
         />
+        <p className="pp-desc">{SKILL_WORDS}</p>
         <Stops stops={SKILL_STOPS} value={skill} onPick={(v) => setPieceDefault('skill', v)} />
         <p className="pp-desc sp-every-note">{skillNote}</p>
         <MaterialsNote skill={skill} />
@@ -130,7 +133,7 @@ export function EveryPieceSection(props: { project: Project }) {
           options={GLUE_TYPES.map((g) => ({ value: g.id, label: GLUE_SHORT[g.id], swatch: glueSwatch(g.id), hint: `${g.name}: ${g.description}` }))}
           onChange={(v) => setPieceDefault('glueType', v)}
         />
-        <p className="pp-desc sp-every-note">{glueNote}</p>
+        <p className="pp-desc sp-every-note">{glueNote}{d?.dryStart && !glueSet ? ` ${DRY_START_NOTE}` : ''}</p>
         {glueOwn > 0 && <OwnLine field="glueType" n={glueOwn} />}
       </Setting>
     </Section>

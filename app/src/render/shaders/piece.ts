@@ -883,5 +883,5 @@ void main() {
   if (a < 0.002) discard;
   float flap = clamp(F.g, 0.0, 1.0);
   float h = u_baseH + u_thick * (1.0 + flap) + F.a * u_liftMm - clamp(F.b, 0.0, 1.0) * 0.03;
-  o = vec4(h * a, 0.0, 0.0, a);
+  o = vec4(h * a, a, a, a);   // [LIGHT] G, B: how much of the two shadow lamps reaches this new surface (all of it; see shadow.ts)
 }`;

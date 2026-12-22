@@ -2,7 +2,8 @@
  * Little silhouettes of the paper shapes (24x24 viewBox) for the shape flyout, shape properties and
  * the shape-drag preview in the viewport. OWNER: panels/viewport agent.
  */
-import type { ShapeKind } from '../../model/types';
+import type { MotifKind, ShapeKind } from '../../model/types';
+import { MOTIFS } from '../../model/occasions';
 
 export interface ShapeIconDef {
   d: string;
@@ -10,7 +11,18 @@ export interface ShapeIconDef {
   stroke?: number;
 }
 
+/** A motif outline (100 box, M L C Q Z: coordinate pairs only) scaled into the icons' 24 box. */
+const motifIcon = (k: MotifKind): ShapeIconDef => ({ d: MOTIFS[k].d.replace(/-?[\d.]+/g, (n) => String(Math.round(Number(n) * 24) / 100)) });
+
+const MOTIF_NAMES: Record<MotifKind, string> = {
+  balloon: 'Balloon', cake: 'Cake', flower: 'Flower', leaf: 'Leaf', egg: 'Egg', rabbit: 'Rabbit', pumpkin: 'Pumpkin', bat: 'Bat',
+  sun: 'Sun', cloud: 'Cloud', house: 'House', bird: 'Bird', boat: 'Boat', 'star-hole': 'Star ring', crescent: 'Crescent',
+  lantern: 'Lantern', present: 'Parcel', diya: 'Oil lamp', mortarboard: 'Grad cap', dreidel: 'Dreidel', hanukkiah: 'Hanukkiah',
+};
+const MOTIF_KINDS = Object.keys(MOTIF_NAMES) as MotifKind[];
+
 export const SHAPE_ICONS: Record<ShapeKind, ShapeIconDef> = {
+  ...(Object.fromEntries(MOTIF_KINDS.map((k) => [k, motifIcon(k)])) as Record<MotifKind, ShapeIconDef>),
   rect: { d: 'M3 5H21V19H3Z' },
   circle: { d: 'M12 3A9 9 0 1 0 12.001 3Z' },
   star: { d: 'M12 2.5L14.35 9.26L21.51 9.41L15.8 13.74L17.88 20.59L12 16.5L6.12 20.59L8.2 13.74L2.49 9.41L9.65 9.26Z' },
@@ -30,6 +42,7 @@ export const SHAPE_ICONS: Record<ShapeKind, ShapeIconDef> = {
 };
 
 export const SHAPE_NAMES: Record<ShapeKind, string> = {
+  ...MOTIF_NAMES,
   rect: 'Rectangle',
   circle: 'Circle',
   star: 'Star',
@@ -45,8 +58,22 @@ export const SHAPE_NAMES: Record<ShapeKind, string> = {
   polygon: 'Freehand',
 };
 
+/** The picker's always-visible first rows. */
+export const SHAPE_COMMON: ShapeKind[] = ['star', 'heart', 'circle', 'rect', 'flower', 'leaf', 'sun', 'cloud'];
+
+/** The rest, by occasion: one group shows at a time. */
+export const SHAPE_GROUPS: { id: string; label: string; kinds: ShapeKind[] }[] = [
+  { id: 'party', label: 'Birthday & party', kinds: ['balloon', 'cake', 'gift', 'present', 'mortarboard'] },
+  { id: 'christmas', label: 'Christmas', kinds: ['tree', 'snowflake', 'ornament', 'stocking', 'bell', 'candy-cane'] },
+  { id: 'spring', label: 'Easter & spring', kinds: ['egg', 'rabbit', 'bird'] },
+  { id: 'night', label: 'Halloween & night', kinds: ['pumpkin', 'bat', 'moon', 'star-hole'] },
+  { id: 'home', label: 'Home & summer', kinds: ['house', 'boat'] },
+  { id: 'lights', label: 'Eid & Diwali', kinds: ['crescent', 'lantern', 'diya'] },
+  { id: 'hanukkah', label: 'Hanukkah', kinds: ['hanukkiah', 'dreidel'] },
+];
+
 /** Shapes offered by the shape tool (polygon comes from the lasso). */
-export const SHAPE_TOOL_KINDS: ShapeKind[] = ['star', 'tree', 'heart', 'circle', 'rect', 'snowflake', 'ornament', 'stocking', 'bell', 'candy-cane', 'gift', 'moon'];
+export const SHAPE_TOOL_KINDS: ShapeKind[] = [...SHAPE_COMMON, ...SHAPE_GROUPS.flatMap((g) => g.kinds)];
 
 export function ShapeGlyph(props: { kind: ShapeKind; size?: number; color?: string }) {
   const def = SHAPE_ICONS[props.kind] ?? SHAPE_ICONS.rect;

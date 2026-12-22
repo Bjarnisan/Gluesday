@@ -61,7 +61,7 @@ export function setPieceDefault(field: PieceDefaultField, value: number | GlueTy
       if (v === undefined) {
         if (!d.pieceDefaults) return;
         delete d.pieceDefaults[field];
-        if (PIECE_DEFAULT_FIELDS.every((f) => d.pieceDefaults![f] === undefined)) delete d.pieceDefaults; // (never an empty set)
+        if (!d.pieceDefaults.dryStart && PIECE_DEFAULT_FIELDS.every((f) => d.pieceDefaults![f] === undefined)) delete d.pieceDefaults; // (never an empty set)
         return;
       }
       if (!d.pieceDefaults) d.pieceDefaults = {};
@@ -165,28 +165,31 @@ export function setFollow<S extends LookSection>(ids: readonly ID[], section: S,
 }
 
 /**
- * "Fix in place": the pieces `ids` that are Loose get their own glue, the style's own for their kind (a plain glue stick
- * when the style has none), so they are stuck down. Already stuck pieces are left alone. One undo step. Returns how many
+ * "Fix in place": the pieces `ids` that are Loose are stuck down with what a piece follows: the owner's default glue, else
+ * the style's own for their kind (so they change with the style). Only when that would leave them Loose do they get a glue
+ * of their own (the style's, else a plain glue stick). Already stuck pieces are left alone. One undo step. Returns how many
  * pieces were fixed.
  */
 export function fixInPlace(ids: readonly ID[]): number {
   const project = st().project;
   const targets = project.layers.filter((l) => ids.includes(l.id) && followsPieceDefaults(l.kind) && effectiveLookOf(project, l).glue.type === 'none');
   if (!targets.length) return 0;
-  const fix = new Map<ID, GlueTypeId>();
-  for (const l of targets) {
-    const own = styleDefaultOf(project.styleId, 'glueType', l.kind);
-    fix.set(l.id, own === 'none' ? 'glue-stick' : own);
-  }
   const now = Date.now();
+  // the glue of its own a piece needs (undefined: it follows)
+  const fix = new Map<ID, GlueTypeId | undefined>();
+  for (const l of targets) {
+    const following = { ...l, gluedAt: now, look: { ...l.look, glue: { ...l.look.glue, type: undefined } } } as Layer;
+    const own = styleDefaultOf(project.styleId, 'glueType', l.kind);
+    fix.set(l.id, effectiveLookOf(project, following).glue.type !== 'none' ? undefined : own === 'none' ? 'glue-stick' : own);
+  }
   st().updateProject(
     (d) => {
       for (const l of d.layers) {
-        const t = fix.get(l.id);
-        if (t === undefined) continue;
+        if (!fix.has(l.id)) continue;
         l.gluedAt = now;
-        const sec = ((l.look as Record<string, unknown>).glue ??= {}) as Record<string, unknown>;
-        sec.type = t;
+        clearStored(l as unknown as { look: Record<string, unknown> }, 'glue', 'type');
+        const t = fix.get(l.id);
+        if (t !== undefined) (((l.look as Record<string, unknown>).glue ??= {}) as Record<string, unknown>).type = t;
       }
     },
     { label: fix.size === 1 ? 'Fix in place' : `Fix ${fix.size} pieces in place` },
@@ -206,6 +209,7 @@ export function loosen(ids: readonly ID[]): number {
         if (!set.has(l.id)) continue;
         const sec = ((l.look as Record<string, unknown>).glue ??= {}) as Record<string, unknown>;
         sec.type = 'none';
+        delete l.gluedAt;
       }
     },
     { label: set.size === 1 ? 'Make loose' : `Make ${set.size} pieces loose` },
