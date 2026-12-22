@@ -32,7 +32,6 @@ const check = (name, cond, detail) => {
   }
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const pngSize = (b) => [Buffer.from(b).readUInt32BE(16), Buffer.from(b).readUInt32BE(20)];
 const pdfPages = (buf) => [...buf.toString('latin1').matchAll(/\/Type \/Page \/Parent/g)].length;
 const pdfPictures = (buf) => {
   const out = [];
@@ -62,6 +61,8 @@ try {
   });
   await page.goto(`${BASE}/?demo=1`, { waitUntil: 'load', timeout: 180000 });
   await page.waitForFunction(() => !!window.__store && !!window.__projectIO?.engine, null, { timeout: 180000 });
+  // (the demo card is loaded after the first paint)
+  await page.waitForFunction(() => window.__store.getState().project.layers.length > 3, null, { timeout: 180000 });
   const idle = () => page.evaluate(() => window.__projectIO.engine.whenIdle());
   await idle();
 
@@ -126,9 +127,16 @@ try {
   console.log(`       says: ${await says()}`);
   const zip = unzipSync(await save('pages-all.zip'));
   const names = Object.keys(zip).sort();
-  check(`zip: four pages and the open card ${names.join(', ')}`, names.length === 5, names);
+  check(`zip to send: four pages and the open card as JPEG ${names.join(', ')}`, names.length === 5 && names.every((n) => n.endsWith('.jpg')), names);
+  const bytes = names.reduce((n, k) => n + zip[k].length, 0);
+  check(`small enough to send (${(bytes / 1e6).toFixed(1)} MB)`, bytes < 5e6, bytes);
   for (const n of names) writeFileSync(join(OUT, `zip-${n}`), zip[n]);
-  check('the open card is twice as wide as a page', Math.abs(pngSize(zip['5-open.png'])[0] - 2 * pngSize(zip['1-front.png'])[0]) <= 2, [pngSize(zip['5-open.png']), pngSize(zip['1-front.png'])]);
+  // (the pages have the table around them when sent; the open card is flat)
+  const open = await page.evaluate(async (b) => {
+    const i = await createImageBitmap(new Blob([new Uint8Array(b)], { type: 'image/jpeg' }));
+    return [i.width, i.height];
+  }, [...zip['5-open.jpg']]);
+  check(`the open card is two pages side by side (${open.join(' x ')})`, open[0] === 2048 && Math.abs(open[1] - 1434) <= 1, open);
   await close();
 
   // ---- File > Print (Ctrl+P): the same dialog, on printing at home, folded, with the card's own pages

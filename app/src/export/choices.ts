@@ -378,7 +378,7 @@ export function describePlan(project: Project, plan: ExportPlan): string {
 /** What the hidden settings are set to, in one line. */
 export function exportRecap(plan: ExportPlan): string {
   const o = plan.options;
-  if (plan.zip) return 'ZIP with 5 PNG pictures';
+  if (plan.zip) return `ZIP with 5 ${plan.choice === 'send' ? 'JPEG' : 'PNG'} pictures`;
   if (plan.kit) return `PDF, ${SHEETS[plan.kit.sheet].name} sheets, ${PHOTO_DPI} dpi, picture quality ${Math.round(o.quality * 100)}%`;
   const q =o.format === 'png' ? '' : `, ${o.format === 'pdf' ? 'picture' : 'JPEG'} quality ${Math.round(o.quality * 100)}%`;
   return `${FORMAT_NAME[o.format]}, ${plan.width} × ${plan.height} px, ${Math.round(plan.dpi)} dpi${q}`;

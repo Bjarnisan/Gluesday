@@ -605,7 +605,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       }
 
       const b = benchFor(s);
-      const sticker = !!layer.sticker;
+      const sticker = 'sticker' in layer && !!layer.sticker;
       look(s.cx + b.dx, s.cy + b.dy, big(s));
       for (const slide of [260 * from, 60 * from]) {
         pose(before, before);

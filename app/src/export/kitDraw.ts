@@ -44,6 +44,8 @@ async function collect(engine: Engine, project: Project): Promise<{ pieces: KitP
     if (!seen.visible(layer)) continue;
     if (layer.kind === 'tape') extras.add('sticky tape');
     else if (layer.kind === 'glitter') extras.add('glitter');
+    else if (layer.kind === 'craft') extras.add('the craft box things (buttons, yarn, cotton wool or eyes)');
+    else if (layer.kind === 'text' && layer.written) extras.add('a pen, for the handwriting');
     if (layer.kind !== 'image' && layer.kind !== 'text' && layer.kind !== 'shape') continue;
     const built = engine.builder.latest(layer.id);
     if (!built) throw new Error('A piece is still being cut. Try again in a moment.');

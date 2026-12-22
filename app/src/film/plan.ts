@@ -53,7 +53,7 @@ export interface ScriptOptions {
   seconds?: number;
 }
 
-const NAMES: Record<Layer['kind'], string> = { image: 'Photo', text: 'Lettering', shape: 'Shape', tape: 'Tape', glue: 'Glue', glitter: 'Glitter' };
+const NAMES: Record<Layer['kind'], string> = { image: 'Photo', text: 'Lettering', shape: 'Shape', tape: 'Tape', glue: 'Glue', glitter: 'Glitter', craft: 'Craft box' };
 
 export const poseCost = (beat: Pick<Beat, 'kind' | 'style'>, first: Layer): number => {
   if (beat.kind === 'move') return 7;
@@ -118,8 +118,10 @@ export function filmScript(history: readonly Project[], o: ScriptOptions = {}): 
   const movers: ID[] = [];
   const far = final.canvas.widthPx * 0.03;
   for (const it of used) {
-    beats.push({ kind: 'add', ids: it.ids, style: 'full', at: it.at });
-    if (it.mistake) beats.push({ kind: 'remove', ids: it.ids, style: 'full', at: it.gone });
+    // (a button or a bit of yarn is not cut from a sheet: it is only carried in)
+    const style = layer(it.ids[0]).kind === 'craft' ? 'short' : 'full';
+    beats.push({ kind: 'add', ids: it.ids, style, at: it.at });
+    if (it.mistake) beats.push({ kind: 'remove', ids: it.ids, style, at: it.gone });
     else if (it.ids.length === 1) {
       const id = it.ids[0];
       const a = born.get(id)!.first.transform, z = finals.get(id)!.transform;
@@ -160,7 +162,7 @@ export function filmScript(history: readonly Project[], o: ScriptOptions = {}): 
     beats = out;
   }
   // batching in steps can leave time over: the most important pieces get their cutting and gluing back
-  for (const b of beats.filter((b) => b.style === 'short' && b.ids.length === 1).sort((a, b) => rank(layer(b.ids[0])) - rank(layer(a.ids[0])))) {
+  for (const b of beats.filter((b) => b.style === 'short' && b.ids.length === 1 && layer(b.ids[0]).kind !== 'craft').sort((a, b) => rank(layer(b.ids[0])) - rank(layer(a.ids[0])))) {
     b.style = 'full';
     if (total() > room) b.style = 'short';
   }

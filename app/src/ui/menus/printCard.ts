@@ -3,6 +3,7 @@
  * millimetres. File > Print and Ctrl+P open the Save or send dialog on printing; its "Print…" button ends up here.
  */
 import type { PdfSheet } from '../../export/pdf';
+import type { Project } from '../../model/types';
 import { useStore } from '../../state/store';
 
 export interface PrintSize {
@@ -76,7 +77,25 @@ async function printFrame(title: string, css: string, body: (doc: Document) => H
   }
 }
 
-/** A flat card: the picture alone, at its real size, smaller only when it does not fit the paper. */
+/**
+ * The print path without a dialog, for a caller that has only a card (the minimal interface): the card flat, at its real
+ * size, with the settings "Print at home" starts with. A card with pages gives its front.
+ */
+export async function printCard(project: Project = useStore.getState().project): Promise<void> {
+  const [{ defaultOptions, planExport }, { printPlan }] = await Promise.all([import('../../export/choices'), import('../../export/run')]);
+  const options = { ...defaultOptions('home', project), make: 'flat' as const };
+  const { setUi } = useStore.getState();
+  try {
+    setUi({ busy: 'Getting the card ready to print…' });
+    await printPlan(planExport(project, 'home', options), project.name);
+  } catch (e) {
+    setUi({ status: `Printing failed: ${e instanceof Error ? e.message : String(e)}` });
+  } finally {
+    setUi({ busy: null });
+  }
+}
+
+/** A flat card: the picture alone,at its real size, smaller only when it does not fit the paper. */
 export async function printPicture(blob: Blob, size: PrintSize, title: string): Promise<void> {
   const mm = { wMm: Math.round(size.wMm * 10) / 10, hMm: Math.round(size.hMm * 10) / 10 };
   await printFrame(

@@ -1,5 +1,5 @@
 /** The browser side of an export: render the plan, put the picture together, encode it, hand it over. */
-import { FORMAT_EXT, type ExportPlan } from './choices';
+import { FORMAT_EXT, SEND_LONG_PX, type ExportPlan } from './choices';
 import { onEngine } from './engineFor';
 import { setJpegDpi, setPngDpi } from './imageMeta';
 import { paperPreview, paperSheets, withBleed, type Faces } from './paperDraw';
@@ -135,7 +135,16 @@ export async function makeFile(plan: ExportPlan, name: string): Promise<MadeFile
   if (plan.zip) {
     const [{ renderPages }, { zipSync }] = await Promise.all([import('../ui/pages/savePages'), import('fflate')]);
     const files = await renderPages(plan.zip);
-    for (const k of Object.keys(files)) files[k] = setPngDpi(files[k] as Uint8Array<ArrayBuffer>, plan.zip.canvas.dpi);
+    const dpi = plan.zip.canvas.dpi;
+    for (const k of Object.keys(files)) {
+      const png = files[k] as Uint8Array<ArrayBuffer>;
+      if (plan.choice !== 'send') files[k] = setPngDpi(png, dpi);
+      else {
+        // to be sent: JPEG like the single picture, five PNGs are far too big for a message
+        delete files[k];
+        files[k.replace(/png$/, 'jpg')] = await sendable(png, dpi, plan.options);
+      }
+    }
     // (the pictures are compressed already)
     const zip = zipSync(files, { level: 0 }) as Uint8Array<ArrayBuffer>;
     return { blob: new Blob([zip], { type: 'application/zip' }), file: `${safeName(name)} - pages.zip`, width: plan.width, height: plan.height };
@@ -165,6 +174,17 @@ export async function printPlan(plan: ExportPlan, title: string): Promise<void> 
   const src = await picture(plan, false, 1);
   const blob = src instanceof Blob ? src : await src.convertToBlob({ type: 'image/png' });
   return printPicture(blob, { wMm: plan.widthMm, hMm: plan.heightMm }, title);
+}
+
+async function sendable(png: Uint8Array<ArrayBuffer>, dpi: number, o: ExportPlan['options']): Promise<Uint8Array<ArrayBuffer>> {
+  const bmp = await createImageBitmap(new Blob([png], { type: 'image/png' }));
+  const k = o.small ? Math.min(1, SEND_LONG_PX / Math.max(bmp.width, bmp.height)) : 1;
+  const c = new OffscreenCanvas(Math.round(bmp.width * k), Math.round(bmp.height * k));
+  const ctx = c.getContext('2d')!;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close();
+  return setJpegDpi(await encode(c, 'image/jpeg', o.quality), dpi * k);
 }
 
 export function download(url: string, file: string): void {
