@@ -299,7 +299,7 @@ export function GenerateDialog() {
                 if (pick && v !== pick.subject) setPickId(null);
               }}
               rows={3}
-              placeholder="e.g. a snowman with a red scarf"
+              placeholder="e.g. a red bicycle with a basket"
             />
             </Setting>
             <Setting level="simple">

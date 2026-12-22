@@ -301,7 +301,7 @@ async function firstCard(browser, size) {
     await picture('photo-piece');
 
     // 3. lettering: the letters tool, a click on the card, a word typed in the panel
-    await page.getByRole('button', { name: /^Cut-out letters/ }).click();
+    await page.getByRole('button', { name: /^Write & draw/ }).click();
     const at = await onCard(page, 0.5, 0.2);
     await page.mouse.click(at.x, at.y);
     await page.waitForFunction(() => window.__store.getState().project.layers.some((l) => l.kind === 'text'), null, { timeout: 15000 }).catch(() => {});
@@ -405,14 +405,17 @@ async function firstCard(browser, size) {
     check(`${tag} save: ${card ? card.suggestedFilename() : 'no file'} holds the lettering`, inside.includes('HELLO'));
 
     // 8. export: the button in the bar, the dialog, the picture
-    await page.locator('.pk-menubar').getByRole('button', { name: /^Export/ }).first().click();
-    const exp = page.locator('.pk-dialog[aria-label="Export image"]');
+    await page.locator('.pk-menubar').getByRole('button', { name: /^Save or send/ }).first().click();
+    const exp = page.locator('.pk-dialog[aria-label="Save or send"]');
     await exp.waitFor({ timeout: 20000 });
     await sleep(800);
     await dialogCount(page, tag, 'Export', BUDGET['dialog:export']);
-    await exp.getByRole('radio', { name: /JPEG/ }).or(exp.getByRole('button', { name: /JPEG · small/ })).first().click();
+    // the first page asks what it is for; "Send to someone" gives a JPEG with good settings
+    await exp.getByRole('button', { name: /^Send to someone/ }).click();
+    await sleep(800);
+    await dialogCount(page, tag, 'Export, after the choice', BUDGET['dialog:export']);
     const recap = await exp.locator('.lv-recap').textContent().catch(() => '');
-    check(`${tag} export: the line under the chip says what is hidden ("${recap}")`, /px.*prints at.*JPEG quality 92%/.test(recap ?? ''));
+    check(`${tag} export: the line under the chip says what is hidden ("${recap}")`, /^JPEG, \d+ × \d+ px, \d+ dpi, JPEG quality 90%/.test(recap ?? ''));
     await picture('export');
     const dl = page.waitForEvent('download', { timeout: 90000 }).catch(() => null);
     await exp.getByRole('button', { name: /^Export JPEG/ }).click();

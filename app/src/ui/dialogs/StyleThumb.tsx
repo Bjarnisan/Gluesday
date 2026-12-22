@@ -60,7 +60,7 @@ function CutGlue({ s }: { s: ProjectStyle }) {
         <filter id="st-sh-cg" x="-10%" y="-10%" width="120%" height="130%">
           <feDropShadow dx="0.5" dy="0.8" stdDeviation="0.5" floodColor="#000" floodOpacity="0.35" />
         </filter>
-        <radialGradient id="st-cg-bauble" cx="38%" cy="34%" r="70%">
+        <radialGradient id="st-cg-balloon" cx="38%" cy="34%" r="70%">
           <stop offset="0" stopColor="#f07a7a" />
           <stop offset="0.55" stopColor="#c8102e" />
           <stop offset="1" stopColor="#5a0610" />
@@ -71,22 +71,17 @@ function CutGlue({ s }: { s: ProjectStyle }) {
         {/* photo 1: a tree cut out close, the photo's pale sky as a thin rim */}
         <g transform="rotate(-2 44 52)">
           <path d={treeD} fill="#d6e4ec" stroke="#d6e4ec" strokeWidth="3.4" strokeLinejoin="round" />
-          <path d={starD} fill="#d6e4ec" stroke="#d6e4ec" strokeWidth="3.4" strokeLinejoin="round" />
           <path d={jit([[40, 62], [48, 62], [48, 72], [40, 72]], 0.2, 72)} fill="#d6e4ec" stroke="#d6e4ec" strokeWidth="3.4" strokeLinejoin="round" />
           <path d={jit([[41, 62], [47, 62], [47, 71.5], [41, 71.5]], 0.2, 73)} fill="#7a4a2a" />
           <path d={treeD} fill="#2f7a45" />
-          <path d={starD} fill="#f2c230" />
-          {[[38, 40], [50, 47], [34, 58], [54, 60], [44, 54]].map(([x, y], i) => (
-            <circle key={i} cx={x} cy={y} r="1.7" fill={i % 2 ? '#f2c230' : '#e8413f'} />
-          ))}
         </g>
-        {/* photo 2: a bauble cut out with a thin rim of its backdrop */}
-        <g transform="rotate(2 114 50)">
-          <circle cx="114" cy="54" r="22" fill="#e9e3d6" />
-          <rect x="107.5" y="26" width="13" height="10" rx="1.5" fill="#e9e3d6" />
-          <circle cx="114" cy="54" r="19.6" fill="url(#st-cg-bauble)" />
-          <rect x="109.5" y="28.5" width="9" height="7" rx="1" fill="#c9a227" />
-          <ellipse cx="106" cy="45" rx="6" ry="3.5" fill="#fff" opacity="0.5" transform="rotate(-30 106 45)" />
+        {/* photo 2: a balloon cut out with a thin rim of its backdrop */}
+        <g transform="rotate(5 114 50)">
+          <ellipse cx="114" cy="50" rx="21" ry="25" fill="#e9e3d6" />
+          <path d="M114 74 q-7 9 1 14 q7 4 2 10" fill="none" stroke="#5b4a3a" strokeWidth="1.1" />
+          <path d="M110 78 L118 78 L114 72 Z" fill="#c8102e" stroke="#e9e3d6" strokeWidth="1.6" />
+          <ellipse cx="114" cy="50" rx="18.6" ry="22.6" fill="url(#st-cg-balloon)" />
+          <ellipse cx="107" cy="40" rx="4" ry="7" fill="#fff" opacity="0.45" transform="rotate(30 107 40)" />
         </g>
         {/* block letters cut from coloured paper */}
         {letters.map((ch, i) => (
@@ -124,15 +119,15 @@ function Diorama({ s }: { s: ProjectStyle }) {
       <rect width="160" height="112" fill="url(#st-dio-sky)" />
       <g filter="url(#st-sh-dio)">
         <path d={blob(124, 26, 11, 11, 18, 0.03, 3)} fill="#f4efe2" />
-        <path d={wave(58, 7, 8, 11)} fill="#c9d6e6" />
+        <path d={wave(58, 7, 8, 11)} fill="#8fb89a" />
         <path d={tree(28, 40, 0.9, 21)} fill="#2c5b45" />
         <path d={tree(132, 44, 0.8, 24)} fill="#2c5b45" />
-        <path d={wave(74, 6, 7, 31)} fill="#e8eef5" />
+        <path d={wave(74, 6, 7, 31)} fill="#5f9a62" />
         <path d={jit([[66, 66], [96, 66], [96, 88], [66, 88]], 0.4, 41)} fill="#e8d7b8" />
         <path d={jit([[61, 67], [81, 50], [101, 67]], 0.4, 42)} fill="#b3202a" />
         <path d={jit([[76, 72], [84, 72], [84, 80], [76, 80]], 0.2, 43)} fill="#e8b23a" />
         <path d={tree(46, 62, 1.1, 51)} fill="#1f6b3a" />
-        <path d={wave(92, 5, 6, 61)} fill="#f8fbff" />
+        <path d={wave(92, 5, 6, 61)} fill="#b9d48a" />
       </g>
     </>
   );
@@ -198,16 +193,16 @@ function Kinder({ s }: { s: ProjectStyle }) {
           <path d={jit([[60, 18], [70, 38], [64, 38], [76, 58], [68, 58], [82, 84], [38, 84], [52, 58], [44, 58], [56, 38], [50, 38]], 2.2, 5)} fill={p[3] ?? '#8ac926'} />
           <path d={jit([[56, 84], [64, 84], [64, 94], [56, 94]], 1.2, 6)} fill="#8d5524" />
         </g>
-        <path d={jit([[60, 6], [64, 15], [74, 15], [66, 21], [69, 31], [60, 25], [51, 31], [54, 21], [46, 15], [56, 15]], 1.8, 7)} fill={p[1] ?? '#ffb703'} transform="rotate(14 60 18)" />
-        <path d={blob(122, 82, 15, 14, 11, 0.22, 8)} fill="#ffffff" />
-        <path d={blob(122, 58, 11, 10, 10, 0.22, 9)} fill="#ffffff" />
-        <path d={jit([[122, 57], [134, 60], [122, 61]], 0.6, 10)} fill="#ff8c2a" />
+        <path d={jit([[60, 6], [64, 15], [74, 15], [66, 21], [69, 31], [60, 25], [51, 31], [54, 21], [46, 15], [56, 15]], 1.8, 7)} fill={p[1] ?? '#ffb703'} transform="translate(-34 10) rotate(14 60 18)" />
+        <path d={jit([[120, 68], [124, 68], [125, 98], [119, 98]], 0.8, 8)} fill="#8ac926" />
+        {[0, 72, 144, 216, 288].map((a, i) => (
+          <path key={a} d={blob(122 + 11 * Math.cos((a * Math.PI) / 180), 62 + 11 * Math.sin((a * Math.PI) / 180), 8, 8, 9, 0.22, 9 + i)} fill="#ffffff" />
+        ))}
+        <path d={blob(122, 62, 7, 7, 9, 0.2, 14)} fill="#ff8c2a" />
         <path d={blob(38, 100, 6, 5, 8, 0.3, 11)} fill={p[0] ?? '#e63946'} />
         <path d={blob(96, 26, 5, 5, 8, 0.3, 12)} fill={p[4] ?? '#ff70a6'} />
         <path d={blob(140, 20, 6, 5, 8, 0.3, 13)} fill={p[2] ?? '#219ebc'} />
       </g>
-      <circle cx="119" cy="55" r="1.1" fill="#111" />
-      <circle cx="125" cy="55" r="1.1" fill="#111" />
       {/* glitter */}
       {[...Array(26)].map((_, i) => {
         const r = mulberry32(300 + i);
@@ -221,9 +216,9 @@ function Zine({ s }: { s: ProjectStyle }) {
   const bg = s.background.color ?? '#e3ddcf';
   const letters: { ch: string; bg: string; fg: string; font: string; rot: number }[] = [
     { ch: 'N', bg: '#111', fg: '#f5f5f0', font: 'Anton', rot: -6 },
-    { ch: 'O', bg: '#ffd400', fg: '#111', font: 'Abril Fatface', rot: 5 },
-    { ch: 'E', bg: '#f5f5f0', fg: '#d00000', font: 'Alfa Slab One', rot: -3 },
-    { ch: 'L', bg: '#d00000', fg: '#fff', font: 'Bebas Neue', rot: 7 },
+    { ch: 'E', bg: '#ffd400', fg: '#111', font: 'Abril Fatface', rot: 5 },
+    { ch: 'W', bg: '#f5f5f0', fg: '#d00000', font: 'Alfa Slab One', rot: -3 },
+    { ch: 'S', bg: '#d00000', fg: '#fff', font: 'Bebas Neue', rot: 7 },
   ];
   return (
     <>
@@ -313,7 +308,7 @@ function Victorian({ s }: { s: ProjectStyle }) {
         <filter id="st-sh-vic" x="-15%" y="-15%" width="130%" height="140%">
           <feDropShadow dx="1.2" dy="2" stdDeviation="1.3" floodColor="#3a2410" floodOpacity="0.5" />
         </filter>
-        <radialGradient id="st-bauble" cx="38%" cy="34%" r="70%">
+        <radialGradient id="st-bloom" cx="38%" cy="34%" r="70%">
           <stop offset="0" stopColor="#e05a5a" />
           <stop offset="0.55" stopColor={red} />
           <stop offset="1" stopColor="#3a0a0e" />
@@ -328,18 +323,16 @@ function Victorian({ s }: { s: ProjectStyle }) {
       <rect x="6" y="6" width="148" height="100" fill="none" stroke={gold} strokeWidth="1.2" opacity="0.8" />
       <rect x="9" y="9" width="142" height="94" fill="none" stroke={gold} strokeWidth="0.5" opacity="0.6" />
       <g filter="url(#st-sh-vic)">
-        {/* white die-cut margin around the scrap */}
-        <path d="M80 26 C99 26 112 41 112 60 C112 79 99 94 80 94 C61 94 48 79 48 60 C48 41 61 26 80 26Z M74 18 h12 v9 h-12Z" fill="#fbf8ef" />
-        <circle cx="80" cy="60" r="29" fill="url(#st-bauble)" />
-        <rect x="75" y="21" width="10" height="8" rx="1" fill="url(#st-gold)" />
-        <path d="M58 56 Q80 50 102 56" fill="none" stroke="url(#st-gold)" strokeWidth="2.2" />
-        <path d="M54 66 Q80 72 106 66" fill="none" stroke="url(#st-gold)" strokeWidth="1.4" />
-        <ellipse cx="70" cy="47" rx="7" ry="4" fill="#fff" opacity="0.55" transform="rotate(-30 70 47)" />
-        {/* holly */}
-        <path d="M108 90 l8 -6 l2 4 l6 -3 l-1 5 l6 1 l-6 4 l3 4 l-7 -1 l-1 5 l-4 -5 l-5 3 z" fill="#fbf8ef" />
-        <path d="M110 89 l7 -5 l2 4 l5 -3 l-1 5 l5 1 l-5 3 l2 4 l-6 -1 l-1 4 l-3 -4 l-5 3 z" fill={green} />
-        <circle cx="121" cy="92" r="2.6" fill="#b3202a" stroke="#fbf8ef" strokeWidth="1" />
-        <circle cx="126" cy="94" r="2.4" fill="#b3202a" stroke="#fbf8ef" strokeWidth="1" />
+        {/* a flower scrap with its white die-cut margin, two leaves beside it */}
+        {[0, 60, 120, 180, 240, 300].map((a) => (
+          <circle key={a} cx={80 + 19 * Math.cos((a * Math.PI) / 180)} cy={60 + 19 * Math.sin((a * Math.PI) / 180)} r="16" fill="#fbf8ef" />
+        ))}
+        {[0, 60, 120, 180, 240, 300].map((a) => (
+          <circle key={a} cx={80 + 19 * Math.cos((a * Math.PI) / 180)} cy={60 + 19 * Math.sin((a * Math.PI) / 180)} r="13" fill="url(#st-bloom)" />
+        ))}
+        <circle cx="80" cy="60" r="12" fill="url(#st-gold)" />
+        <ellipse cx="118" cy="89" rx="14" ry="7" fill={green} stroke="#fbf8ef" strokeWidth="2" transform="rotate(-25 118 89)" />
+        <ellipse cx="42" cy="89" rx="14" ry="7" fill={green} stroke="#fbf8ef" strokeWidth="2" transform="rotate(25 42 89)" />
       </g>
     </>
   );
@@ -394,7 +387,7 @@ function Rustic({ s }: { s: ProjectStyle }) {
       <path d={jit([[77, 66], [83, 66], [83, 72], [77, 72]], 0.3, 10)} fill="#5b3a29" />
       <path d="M0 20 Q40 30 80 14 T160 22" stroke="#c9a46a" strokeWidth="1.6" fill="none" strokeDasharray="3 1.5" />
       <text x="80" y="88" textAnchor="middle" fontFamily="Playfair Display" fontWeight="900" fontSize="9" fill="#5b3a29">
-        Noel
+        Hello
       </text>
       <rect width="160" height="112" fill="url(#st-candle)" />
     </>

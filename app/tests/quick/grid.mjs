@@ -54,6 +54,7 @@ async function makeCard({ theme, skill, take, photo, words, lang, scale, salt, r
   const t0 = performance.now();
   const { engine: E, assets: A } = window.__projectIO;
   const { composeCard } = await import('/src/quick/composeCard.ts');
+  const { ensureNote } = await import('/src/quick/note.ts');
   let p = null;
   if (photo) {
     const asset = await A.putAsset(await (await fetch(`/samples/${photo}`)).blob(), 'source', photo);
@@ -71,6 +72,7 @@ async function makeCard({ theme, skill, take, photo, words, lang, scale, salt, r
   }
   const project = composeCard({ theme, skill, take, photo: p, words, lang, salt, recipe });
   if (font) for (const l of project.layers) if (l.kind === 'text') l.fontId = font; // to compare letterings
+  await ensureNote(project);
   E.setProject(project);
   await E.whenIdle();
   const mm = project.canvas.dpi / 25.4, W = project.canvas.widthPx / mm, H = project.canvas.heightPx / mm;
@@ -78,7 +80,7 @@ async function makeCard({ theme, skill, take, photo, words, lang, scale, salt, r
   const problems = [], child = skill === 'daycare';
   const texts = project.layers.filter((l) => l.kind === 'text').map((l) => box(l.id)).filter(Boolean);
     const plain = (s) => s.replace(/\s/g, '').toUpperCase();
-  const set = plain(project.layers.filter((l) => l.kind === 'text').map((l) => l.text).join('')), want = plain(words ?? project.quick.greeting);
+  const set = plain(project.layers.filter((l) => l.kind === 'text').map((l) => l.text).join('') + (project.quick.note?.lines ?? []).join('')), want = plain(words ?? project.quick.greeting);
   if (set !== want) problems.push(`the words are "${set}", not "${want}"`);
   for (const l of project.layers) {
     const b = box(l.id);
