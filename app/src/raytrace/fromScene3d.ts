@@ -117,6 +117,8 @@ function* edgeOf(s: Sheet3D): Generator<void, EdgeBody> {
 }
 /** A loose fibre: so thin that a ray must not start far inside it. */
 const FIBRE_MM = 0.012;
+/** One fibre of a tear holds little dye: so much nearer to white than the paper, by eye. */
+const FIBRE_PALE = 0.3;
 
 /** Glue rougher than this was brushed out and dried dull: it must not get the glossy, clear look of a bead (matter). */
 const DULL_GLUE = 0.5;
@@ -274,7 +276,7 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     out.push({ ...ms[0], uvs, material: front }, { ...ms[1], uvs, material: back });
     const edge = photo ? yield* edgeOf(s) : null;
     out.push({ ...(edge?.side ?? ms[2]), material: wall });
-    if (edge?.hairs) out.push({ ...edge.hairs, material: add({ ...look.wall, thicknessMm: FIBRE_MM }) });
+    if (edge?.hairs) out.push({ ...edge.hairs, material: add({ ...look.wall, thicknessMm: FIBRE_MM, ...(m.cut === 'torn' ? { color: look.wall.color.map((c) => c + (0.85 - c) * FIBRE_PALE) as V3 } : {}) }) });
   }
   yield;
   addInks(Infinity);
