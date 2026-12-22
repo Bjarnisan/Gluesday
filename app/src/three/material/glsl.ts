@@ -547,13 +547,6 @@ const FRAG_SEE = /* glsl */ `
   vec2 texel = 1.0 / vec2( textureSize( pBehind, 0 ) );
   float pxMm = max( length( dFdx( vPaperMm ) ), length( dFdy( vPaperMm ) ) );
   float rad = min( pSee.y / max( pxMm, 1e-5 ), 14.0 );
-  vec3 below = vec3( 0.0 );
-  for ( int i = 0; i < 16; i ++ ) {
-    float r = rad * sqrt( ( float( i ) + 0.5 ) / 16.0 ), a = 2.3999632 * float( i );
-    vec3 c = texture2D( pBehind, ( gl_FragCoord.xy + r * vec2( cos( a ), sin( a ) ) ) * texel ).rgb;
-    below += pBehindSrgb > 0.5 ? mix( c / 12.92, pow( ( c + 0.055 ) / 1.055, vec3( 2.4 ) ), step( 0.04045, c ) ) : c;
-  }
-  below /= 16.0;
   // light goes back and forth between the sheet and what it lies on. What is lit down there: this sheet's own glow and some bounce
   #ifdef GD_LIT
     vec3 lit = gdAll * pTrans + gdKeep;
@@ -561,6 +554,15 @@ const FRAG_SEE = /* glsl */ `
   #else
     vec3 lit = vec3( pSee.x );
   #endif
+  vec3 below = vec3( 0.0 );
+  for ( int i = 0; i < 16; i ++ ) {
+    float r = rad * sqrt( ( float( i ) + 0.5 ) / 16.0 ), a = 2.3999632 * float( i );
+    vec3 c = texture2D( pBehind, ( gl_FragCoord.xy + r * vec2( cos( a ), sin( a ) ) ) * texel ).rgb;
+    if ( pBehindSrgb > 0.5 ) c = mix( c / 12.92, pow( ( c + 0.055 ) / 1.055, vec3( 2.4 ) ), step( 0.04045, c ) );
+    // (no lighter than white paper down there: glue that touches the sheet has no glint of its own)
+    below += min( c, 1.1 * lit );
+  }
+  below /= 16.0;
   totalDiffuse += below * pSeeT / ( 1.0 - diffuseColor.rgb * min( below / max( lit, vec3( 1e-3 ) ), 0.9 ) );
 }
 #endif
