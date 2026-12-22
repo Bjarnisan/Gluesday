@@ -44,6 +44,15 @@ export function captureShowsTable(f: Finish): boolean {
   return captureSurround(f, resolveCapture(f)) === 'table';
 }
 
+/**
+ * The stored "Show the table" switch itself, whatever the capture draws right now. For code that sets the switch on a
+ * copy of the card (export/choices.ts): a studio picture shows no table while the switch is on, and would show it as
+ * soon as the capture changes to a clean one.
+ */
+export function tableSwitch(f: Finish): boolean {
+  return f.showSurface;
+}
+
 /** Backdrop the table plane shows instead of a table texture (render-table flat-albedo path). */
 export function captureBackdrop(c: CaptureSettings): null | { kind: Exclude<RenderBackdrop, 'table'>; colour: string } {
   if (c.mode !== 'render' || c.render.backdrop === 'table') return null;
@@ -98,6 +107,12 @@ export function frameAspect(c: CaptureSettings): number {
 }
 
 /**
+ * A Finish as the export renders it. `exportAspect` (width / height) pads the table around the card to that shape, so a
+ * picture for a post keeps the whole card. Only ever set on the throw-away copy of export/choices.ts, never stored.
+ */
+export type ExportFinish = Finish & { exportAspect?: number };
+
+/**
  * [L2][L4] THE geometry function. renderRect(), present(), the export size (ExportDialog), the editor overlay
  * extent and the tiler all read it. Canvas coordinates are unchanged: the card stays at [0,0,W,H].
  */
@@ -124,7 +139,9 @@ export function captureLayout(cv: CaptureProjectView['canvas'], f: Finish, c: Ca
     };
   }
   const m = surround === 'none' ? 0 : Math.round(Math.min(W, H) * TABLE_MARGIN);
-  const scene: Rect = [-m, -m, W + m, H + m];
+  let scene: Rect = [-m, -m, W + m, H + m];
+  const aspect = (f as ExportFinish).exportAspect;
+  if (aspect && surround !== 'none') scene = fitAspect(scene, aspect, 0);
   if (c.mode === 'antique' && c.antique.border) {
     const b = Math.round(0.05 * Math.max(W, H));
     return {

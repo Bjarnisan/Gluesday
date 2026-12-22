@@ -63,8 +63,14 @@ export const MAX_DECODE_NODES_PER_STEP = 500_000;
 export const MAX_LABEL_CHARS = 200;
 export const MAX_INDEX_LENGTH = 10_000_000;
 export const STEP_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
-/** Restoring snapshots (decode + normalize + reshare) stops after this long; older steps are left out. */
-export const RESTORE_TIME_BUDGET_MS = 1500;
+/**
+ * Restoring stops after this much WORK, never after some time: a computer that was busy for a moment must not cost anybody
+ * their steps. One unit is one piece looked at; a piece that changed and is read anew counts RESTORE_NEW_PIECE_UNITS.
+ * Nothing Gluesday writes comes near it: the 4 MB of steps in a file hold at most about 115,000 changed pieces (35 bytes
+ * each, 2.9 million units). So only a damaged or made-up file meets this limit.
+ */
+export const RESTORE_WORK_MAX = 4_000_000;
+export const RESTORE_NEW_PIECE_UNITS = 25;
 /** The only object key the codec refuses (it would set a prototype through plain assignment). */
 export const FORBIDDEN_KEY = '__proto__';
 
@@ -182,8 +188,8 @@ export interface HistoryAssetMeta {
   [k: string]: unknown;
 }
 
-export type TrimReason = 'steps' | 'bytes' | 'pictures' | 'missing-picture' | 'unreadable' | 'time';
-export const TRIM_REASONS: readonly TrimReason[] = ['steps', 'bytes', 'pictures', 'missing-picture', 'unreadable', 'time'];
+export type TrimReason = 'steps' | 'bytes' | 'pictures' | 'missing-picture' | 'unreadable' | 'work';
+export const TRIM_REASONS: readonly TrimReason[] = ['steps', 'bytes', 'pictures', 'missing-picture', 'unreadable', 'work'];
 
 export interface HistoryLeftOut {
   undo: number;
@@ -460,7 +466,7 @@ export interface FileHistoryApi<P> {
   readFileHistory(
     raw: UnpackedRaw,
     main: P,
-    opts: { renamedFrom: string | null; isRegistered(id: string): boolean; now(): number },
+    opts: { renamedFrom: string | null; isRegistered(id: string): boolean },
   ): {
     past: HistoryEntryV2<P>[];
     future: HistoryEntryV2<P>[];
@@ -539,8 +545,8 @@ export interface RestoreDeps<P> {
   /** Last check of a migrated snapshot: makePictureCheck(...). A problem ends the side here. */
   check?(snap: P): string | null;
   newStepId(): string;
-  now(): number;
-  budgetMs?: number;
+  /** Tests only: another limit than RESTORE_WORK_MAX. */
+  maxWork?: number;
 }
 
 export interface RestoredHistory<P> {

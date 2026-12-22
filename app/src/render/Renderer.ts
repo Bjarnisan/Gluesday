@@ -28,7 +28,7 @@ import { fragMap } from './fragMap';
 import { setFilmContact } from '../sticker/filmContact';
 import { defaultPressing } from '../glue/contact';
 import { EF_REACH_MAX_MM, edgeFibresOn, edgeFibresStrength, packEdgeFibreUniforms, resolveEdgeFibres, type EdgeFibreParams } from './edgeFibres';
-import { bladeSharpnessFor } from '../cut/scale';
+import { bladeLip, bladeSharpnessFor } from '../cut/scale';
 import { SHADOW_FS, SHADOW_VS } from './shaders/shadow';
 import { LIT_FS, TABLE_FS, TABLE_LIT_FS, TABLE_VS } from './shaders/surface';
 import { DESK_FS, DESK_UNIFORMS, DESK_VS } from './shaders/desk';
@@ -537,7 +537,10 @@ export class Renderer {
   /** Starts the full piece program's compile in the driver's worker threads (non-blocking), a little after the first frame. */
   protected prefetchFullPiece(): void {
     if (!LEAN_PIECE || this.kit.gl.isContextLost() || this.kit.isReady(...PIECE_FULL)) return;
-    this.kit.programAsync(...PIECE_FULL).catch((e: unknown) => console.error('[renderer] full piece program', e));
+    this.kit.programAsync(...PIECE_FULL).catch((e: unknown) => {
+      // (a throw-away renderer, the making-of film's, may give its context back while this is still compiling)
+      if (!this.kit.gl.isContextLost()) console.error('[renderer] full piece program', e);
+    });
   }
 
   protected prog(name: string): Program {
@@ -1579,7 +1582,7 @@ export class Renderer {
     p: Program,
     paper: PaperType,
     pp: PaperParams,
-    cut: { tool: CutToolId | 'clean'; skill: number; roughness: number },
+    cut: { tool: CutToolId | 'clean'; skill: number; roughness: number; lip?: number },
     base: [number, number, number],
     print: Exclude<PrintModeId, 'auto'>,
     tex: { strength: number; grain: [number, number] },
@@ -1655,6 +1658,7 @@ export class Renderer {
       .f('u_wrinkle', clamp(pp.wrinkle, 0, 1))
       .f('u_aging', clamp(pp.aging, 0, 1))
       .i('u_tool', TOOL_ID[cut.tool] ?? 0)
+      .f('u_lip', cut.lip ?? 0)
       // cut.skill is a LADDER value (model/skill.ts); the edge shader is calibrated on the research index
       .f('u_skill', ladderToResearch(cut.skill))
       .f('u_cutRough', clamp(cut.roughness, 0, 1));
@@ -2282,7 +2286,7 @@ export class Renderer {
     p.f('u_efS', ...(u.cs as [number, number, number, number]))
       .f('u_efS2', u.cs2[0], u.cs2[1], q.anisotropy, u.cs2[3])
       .f('u_efL', ...(u.cl as [number, number, number, number]))
-      .f('u_efL2', u.cl2[0], u.cl2[1], 0, u.cl2[3])
+      .f('u_efL2', u.cl2[0], u.cl2[1], u.cl2[2], u.cl2[3])
       .f('u_efGen', ...(u.gen as [number, number, number, number]))
       .f('u_efA', q.setting, seed, q.opacity, q.reachMm)
       .f('u_efB', q.rimMm, q.bandFrac, q.bandMm, q.colour === 'ash' ? 1 : 0);
@@ -2575,7 +2579,10 @@ export class Renderer {
     // across the piece texture), with a tiny per-piece wobble. pmm lives in the piece's texel space,
     // so the grain turns with the layer (the paper is cut first, then rotated when glued)
     const ga = paperGrainAngle(piece, (hash01(rl.layer.id, 'grain') < 0.5 ? 0 : Math.PI / 2) + (hash01(rl.layer.id, piece.key, 'gw') - 0.5) * 0.07);
-    this.setPaper(prog, paper, look.paper, look.cut, base, print, {
+    // (the dots of the Hole-Punch font come out of a punch, whatever tool cuts the other letters)
+    const punched = rl.layer.kind === 'text' && rl.layer.fontId === 'punch-dots' && (look.cut.tool === 'scissors' || look.cut.tool === 'knife');
+    const lip = look.paper.clearFilm ? 0 : punched ? bladeLip('punch', look.cut.skill) : look.cut.tool === 'knife' ? bladeLip('knife', look.cut.skill) : 0;
+    this.setPaper(prog, paper, look.paper, { ...look.cut, lip }, base, print, {
       strength: project.finish.paperTexture ?? 1,
       grain: [Math.cos(ga), Math.sin(ga)],
     }, hash01(piece.seed, piece.key, 'caliper'));

@@ -104,7 +104,6 @@ describe('migration: history written by an older build', () => {
       normalize,
       pin: (x) => pinRawSnapshot(x, main.id, CARD_LAYER_KINDS),
       newStepId: () => 'h_new',
-      now: () => 0,
     });
     expect(r.past.length).toBe(past.length);
     expect(r.future.length).toBe(future.length);

@@ -13,9 +13,11 @@ import { useStore } from '../state/store';
 import { APP_LOGO_SEED, APP_NAME, Button, CutoutTitle, StickyNote } from '../ui/kit';
 import { confirmBox, toast } from '../ui/project/overlays';
 import { anotherColour, anotherOne, anotherShape, change, changeOccasion, greetingLang, partOf, replaceCard, setAskFirst, startCard, takeOff, withoutPlaces, wordsFor } from './actions';
-import type { QuickPhoto } from './composeCard';
+import { MOST_PHOTOS, type QuickPhoto } from './composeCard';
 import { openInFull, setStartView, useQuickEntry } from './entry';
-import { MOST_LETTERS, photoOf, quickOf } from './meta';
+import { MOST_LETTERS, photoIndex, photoOnPaper, photosOf, quickOf } from './meta';
+import { FIXED } from './motifs';
+import { splitWords } from './noteText';
 import { keepCard, printCard, savePicture } from './output';
 import { takePhoto } from './photo';
 import { QuickStage, type StageApi } from './QuickStage';
@@ -99,8 +101,14 @@ function Quick() {
   const [saved, setSaved] = useState<string | null>(null);
   const [working, setWorking] = useState<string | null>(null);
   const [over, setOver] = useState(false);
-  const [carried, setCarried] = useState<QuickPhoto | null>(null);
+  const [carried, setCarried] = useState<QuickPhoto[]>([]);
+  /** How many photos were just taken in while the occasion is chosen: said under the tiles. */
+  const [took, setTook] = useState(0);
+  /** The photo that the next chosen file takes the place of; null = the file is one more. */
+  const instead = useRef<number | null>(null);
   const stage = useRef<StageApi>(null);
+  /** The card's picture from before the tiles took its place on the screen. */
+  const lastLook = useRef('');
   const words = useRef<HTMLTextAreaElement>(null);
   const chooser = useRef<HTMLInputElement>(null);
 
@@ -120,7 +128,7 @@ function Quick() {
     else if (loaded.kind !== 'new') useQuickEntry.setState({ view: 'full' });
   }, [loaded]);
 
-  const keep = useCallback((): Kept => ({ project: useStore.getState().project, thumb: stage.current?.thumb() ?? '' }), []);
+  const keep = useCallback((): Kept => ({ project: useStore.getState().project, thumb: stage.current?.thumb() || lastLook.current }), []);
   const putKept = useCallback((k: Kept): void => setKept((list) => [k, ...list.filter((x) => x.project !== k.project)].slice(0, 8)), []);
   useEffect(() => setAskFirst(async () => {
     const old = keep();
@@ -141,28 +149,36 @@ function Quick() {
   };
   const pickOccasion = async (theme: string): Promise<void> => {
     if (!q || fresh) {
-      startCard({ theme, skill: q && !fresh ? q.skill : 'weekend', lang, photo: carried });
+      startCard({ theme, skill: q && !fresh ? q.skill : 'weekend', lang, photos: carried });
       setKept([]);
-      setCarried(null);
+      setCarried([]);
     } else if (theme !== q.theme) {
       const old = keep();
       if (!(await changeOccasion(theme))) return;
       putKept(old);
     }
     setPicked(null);
+    setTook(0);
     setFresh(false);
     setPicking(false);
     giveFocus();
   };
 
-  const usePhoto = async (file: File | undefined): Promise<void> => {
-    if (!file) return;
+  /** New photos join those that are there; when the card is full, or one is to be replaced, they take its place. */
+  const usePhotos = async (files: readonly File[], at: number | null = null): Promise<void> => {
+    if (!files.length) return;
     setWorking(T.photoBusy);
     try {
-      const photo = await takePhoto(file);
-      if (!photo) toast(T.notAPhoto, 'warn');
-      else if (picking) setCarried(photo);
-      else if (q) await change({ photo, edits: withoutPlaces(q.edits) }, 'Photo');
+      const waits = !q || (picking && fresh), had = waits ? carried : photosOf(useStore.getState().project);
+      const from = at ?? Math.min(had.length, MOST_PHOTOS - 1), room = at === null ? MOST_PHOTOS - from : 1;
+      const pictures = files.filter(isImageFile), taken: QuickPhoto[] = [];
+      for (const f of pictures.slice(0, room)) { const p = await takePhoto(f); if (p) taken.push(p); }
+      if (!taken.length) { toast(T.notAPhoto, 'warn'); return; }
+      if (pictures.length > room) toast(T.photoTooMany, 'ok', 6000);
+      const photos = [...had.slice(0, from), ...taken, ...had.slice(from + taken.length)];
+      if (picking) setTook(photos.length);
+      if (waits) setCarried(photos);
+      else await change({ photos, edits: withoutPlaces(quickOf(useStore.getState().project)?.edits) }, taken.length > 1 ? 'Photos' : 'Photo');
     } catch (e) {
       toast((e as Error).message, 'warn');
     } finally {
@@ -197,17 +213,18 @@ function Quick() {
       setWorking(null);
     }
   };
-  const act = {
-    choose: () => chooser.current?.click(),
+  const act: Act = {
+    choose: (at) => { instead.current = at; chooser.current?.click(); },
     write: () => { words.current?.focus(); words.current?.select(); },
-    noPhoto: () => void (q && change({ photo: null, edits: withoutPlaces(q.edits) }, 'No photo')),
-    whole: () => {
-      const photo = photoOf(project);
-      if (photo && q) void change({ photo: { ...photo, whole: !photo.whole }, edits: withoutPlaces(q.edits) }, photo.whole ? T.photoCut : T.photoWhole);
+    noPhoto: (at) => void (q && change({ photos: at === null ? [] : photosOf(project).filter((_, i) => i !== at), edits: withoutPlaces(q.edits) }, 'No photo')),
+    whole: (at) => {
+      const photos = photosOf(project), photo = photos[at];
+      if (photo && q) void change({ photos: photos.map((p, i) => (i === at ? { ...p, whole: !p.whole } : p)), edits: withoutPlaces(q.edits) }, photo.whole ? T.photoCut : T.photoWhole);
     },
   };
   const off = (role: string): void => {
-    if (role === 'photo') act.noPhoto();
+    if (photoIndex(role) >= 0) act.noPhoto(photoIndex(role));
+    else if (role === 'note') void change({ words: splitWords(q?.words ?? '').head }, 'No note');
     else if (role.startsWith('words')) void change({ words: '' }, 'No words');
     else takeOff(role);
     setPicked(null);
@@ -230,12 +247,12 @@ function Quick() {
       const files = [...e.dataTransfer.files];
       if (!files.length || files.some(isProjectFile)) return; // a saved card is opened by the app itself
       e.preventDefault();
-      void usePhoto(files.find(isImageFile) ?? files[0]);
+      void usePhotos(files);
     },
   };
 
   const file = (
-    <input ref={chooser} type="file" accept="image/*" hidden onChange={(e) => { void usePhoto(e.target.files?.[0]); e.target.value = ''; }} />
+    <input ref={chooser} type="file" accept="image/*" multiple hidden onChange={(e) => { void usePhotos([...(e.target.files ?? [])], instead.current); instead.current = null; e.target.value = ''; }} />
   );
 
   if (picking || !q) {
@@ -247,7 +264,7 @@ function Quick() {
           <Link onClick={() => setStartView('full')}>{T.full}</Link>
         </Top>
         <Pick lang={lang} now={q && !fresh ? q.theme : null} onPick={(t) => void pickOccasion(t)} />
-        <p className="q-under" role="status">{working ?? (carried ? T.photoReady : '')}</p>
+        <p className="q-under" role="status">{working ?? (took > 1 ? T.photosReady : took ? T.photoReady : '')}</p>
       </div>
     );
   }
@@ -255,9 +272,9 @@ function Quick() {
   const occasion = themeById(q.theme).occasion;
   return (
     <div className={`quick q-make ${over ? 'is-over' : ''}`} {...drops} onKeyDown={keys}
-      onPaste={(e) => { const f = [...e.clipboardData.files].find(isImageFile); if (f) { e.preventDefault(); void usePhoto(f); } }}>
+      onPaste={(e) => { const f = [...e.clipboardData.files].filter(isImageFile); if (f.length) { e.preventDefault(); void usePhotos(f); } }}>
       <Top>
-        <Link onClick={() => { setFresh(false); setPicking(true); }}>{T.other}</Link>
+        <Link onClick={() => { lastLook.current = stage.current?.thumb() ?? ''; setFresh(false); setPicking(true); }}>{T.other}</Link>
         <Link onClick={openInFull}>{T.openFull}</Link>
       </Top>
       {file}
@@ -266,7 +283,7 @@ function Quick() {
         <section className="q-middle">
           <QuickStage
             ref={stage} project={project} canvas={canvas} picked={picked} onPick={setPicked} onTakeOff={off}
-            first={q.take === 0 && q.words === undefined && !q.photo ? tile(q.theme, 'weekend', q.lang) : null}
+            first={q.take === 0 && q.words === undefined && !q.photos ? tile(q.theme, 'weekend', q.lang) : null}
             describe={T.describe(occasion.name, LEVEL_NAMES[q.skill], (q.words ?? q.greeting).replace(/\s+/g, ' '))}
           />
         </section>
@@ -310,13 +327,19 @@ function Pick(props: { lang: GreetingLang; now: string | null; onPick: (theme: s
   const box = useRef<HTMLDivElement>(null);
   // arrow keys walk over the tiles as they lie
   const keys = (e: KeyboardEvent): void => {
-    const all = [...box.current!.querySelectorAll('button')], i = all.indexOf(document.activeElement as HTMLButtonElement);
+    const all = [...box.current!.querySelectorAll('button')], own = document.activeElement as HTMLButtonElement, i = all.indexOf(own);
     if (i < 0) return;
-    const row = all.filter((b) => b.offsetTop === all[0].offsetTop).length;
-    const to = i + ({ ArrowRight: 1, ArrowLeft: -1, ArrowDown: row, ArrowUp: -row }[e.key] ?? 0);
-    if (to === i || !all[to]) return;
+    const middle = (b: HTMLElement): number => b.offsetLeft + b.offsetWidth / 2;
+    // up and down: the nearest tile in the next row; the rows are not equally long
+    const next = (way: 1 | -1): HTMLButtonElement | undefined => {
+      const beyond = all.filter((b) => (b.offsetTop - own.offsetTop) * way > 10);
+      const row = Math.min(...beyond.map((b) => b.offsetTop * way)) * way;
+      return beyond.filter((b) => b.offsetTop === row).sort((a, b) => Math.abs(middle(a) - middle(own)) - Math.abs(middle(b) - middle(own)))[0];
+    };
+    const to = { ArrowRight: all[i + 1], ArrowLeft: all[i - 1], ArrowDown: next(1), ArrowUp: next(-1) }[e.key];
+    if (!to) return;
     e.preventDefault();
-    all[to].focus();
+    to.focus();
   };
   return (
     <main className="q-pick">
@@ -357,13 +380,15 @@ function Words(props: { project: Project; lang: GreetingLang; setLang: (l: Greet
     if (lang !== q.lang) void change({ lang, words: wordsFor(q.words, q.theme, q.theme, q.lang) }, 'Greeting');
   };
   const value = typed ?? shown;
+  const noted = q.parts.some((p) => p.role === 'note');
+  const hint = value.length >= MOST_LETTERS ? T.wordsFull : noted ? (splitWords(shown).head ? T.wordsNote : T.wordsAllNote) : T.wordsHint;
   return (
     <div className="q-field">
       <label htmlFor="q-words">{T.words}</label>
-      <textarea id="q-words" ref={props.ref} rows={Math.min(5, Math.max(1, value.split('\n').length))} value={value} maxLength={MOST_LETTERS} aria-describedby="q-words-hint" spellCheck={false}
+      <textarea id="q-words" ref={props.ref} rows={Math.min(3, value.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 40)), 0))} value={value} maxLength={MOST_LETTERS} aria-describedby="q-words-hint" spellCheck={false}
         onChange={(e) => type(e.target.value)} onBlur={commit} />
       <div className="q-hint">
-        <span id="q-words-hint">{T.wordsHint}</span>
+        <span id="q-words-hint" role="status">{hint}</span>
         {q.words === undefined && (
           <span className="q-lang" role="group" aria-label={T.greetings}>
             {(['en', 'nb'] as const).map((l) => <button key={l} type="button" aria-pressed={q.lang === l} lang={l} onClick={() => speak(l)}>{T.languages[l]}</button>)}
@@ -374,26 +399,28 @@ function Words(props: { project: Project; lang: GreetingLang; setLang: (l: Greet
   );
 }
 
-interface Act { choose: () => void; write: () => void; noPhoto: () => void; whole: () => void }
+/** at = which photo; null = one more (choose) or all of them (noPhoto). */
+interface Act { choose: (at: number | null) => void; write: () => void; noPhoto: (at: number | null) => void; whole: (at: number) => void }
 
 function Photo(props: { project: Project; busy: boolean; act: Act }) {
-  const photo = photoOf(props.project);
+  const photos = photosOf(props.project), n = photos.length;
+  const paper = n ? photoOnPaper(props.project) : 'fine';
   return (
     <div className="q-field" role="group" aria-labelledby="q-photo">
-      <span className="q-label" id="q-photo">{T.photo}</span>
-      {photo ? (
+      <span className="q-label" id="q-photo">{n > 1 ? T.photos : T.photo}</span>
+      {n ? (
         <div className="q-photo">
-          <img src={getAssetUrl(photo.asset.id)} alt="" />
+          {photos.map((p, i) => <img key={i} src={getAssetUrl(p.asset.id)} alt={p.asset.name} title={p.asset.name} />)}
           <div>
-            <span className="q-file">{photo.asset.name}</span>
-            <Link onClick={props.act.choose}>{T.photoAnother}</Link>
-            <Link onClick={props.act.noPhoto}>{T.photoNone}</Link>
+            {n < MOST_PHOTOS && <Link onClick={() => props.act.choose(null)}>{T.photoMore}</Link>}
+            {n === 1 && <Link onClick={() => props.act.choose(0)}>{T.photoAnother}</Link>}
+            <Link onClick={() => props.act.noPhoto(null)}>{n > 1 ? T.photosNone : T.photoNone}</Link>
           </div>
         </div>
       ) : (
-        <button type="button" className="q-drop" onClick={props.act.choose} aria-busy={props.busy}>{props.busy ? T.photoBusy : T.photoDrop}</button>
+        <button type="button" className="q-drop" onClick={() => props.act.choose(null)} aria-busy={props.busy}>{props.busy ? T.photoBusy : T.photoDrop}</button>
       )}
-      <div className="q-hint" role="status">{photo ? (props.busy ? T.photoBusy : '') : T.photoFine}</div>
+      <div className="q-hint" role="status">{n ? (props.busy ? T.photoBusy : paper === 'fine' ? '' : <strong>{paper === 'soft' ? T.photoSoft(n) : T.photoBlurred(n)}</strong>) : T.photoFine}</div>
     </div>
   );
 }
@@ -427,7 +454,7 @@ function Actions(props: { role: string; project: Project; act: Act; off: (role: 
   const { role, act } = props;
   const q = quickOf(props.project)!;
   const part = partOf(props.project, role);
-  const photo = photoOf(props.project);
+  const at = photoIndex(role), photo = photosOf(props.project)[at];
   const b = (label: string, on: () => void) => <Button key={label} size="lg" onClick={on}>{label}</Button>;
   if (role === 'card') {
     return (
@@ -444,11 +471,13 @@ function Actions(props: { role: string; project: Project; act: Act; off: (role: 
   if (!part) return null;
   return (
     <div className="q-actions" role="group" aria-label={part.label}>
-      {role === 'photo'
-        ? [b(T.photoAnother, act.choose), ...(photo?.cutout ? [b(photo.whole ? T.photoCut : T.photoWhole, act.whole)] : []), b(T.takeOff, () => props.off(role))]
+      {at >= 0
+        ? [b(T.photoAnother, () => act.choose(at)), ...(photo?.cutout ? [b(photo.whole ? T.photoCut : T.photoWhole, () => act.whole(at))] : []), b(T.takeOff, () => props.off(role))]
+        : role === 'note'
+          ? [b(T.write, act.write)]
         : role.startsWith('words')
           ? [b(T.write, act.write), b(T.letters, () => void change({ letters: (q.letters ?? 0) + 1 }, T.letters)), b(T.colours, () => void change({ ink: (q.ink ?? 0) + 1 }, T.colours))]
-          : [b(T.shape, () => void anotherShape(role)), b(T.colour, () => void anotherColour(role)), b(T.takeOff, () => props.off(role))]}
+          : [b(T.shape, () => void anotherShape(role)), ...(FIXED[part.shape ?? ''] ? [] : [b(T.colour, () => void anotherColour(role))]), b(T.takeOff, () => props.off(role))]}
       <StickyNote>{T.dragHint}</StickyNote>
     </div>
   );

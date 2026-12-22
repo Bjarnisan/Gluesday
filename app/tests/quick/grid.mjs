@@ -4,7 +4,7 @@
  * Projects are made in memory only; every /api call is answered here, so nothing reaches a projects folder.
  *
  *   node tests/quick/grid.mjs --out <folder> [--base http://localhost:5203] [--themes birthday,wedding] [--levels weekend,god]
- *                             [--take 0] [--photo dog-corgi.jpg|cat-tabby.jpg] [--words "..."] [--lang nb] [--scale 0.4]
+ *                             [--take 0] [--photo dog-corgi.jpg|cat-tabby.jpg, up to three with commas] [--words "..."] [--lang nb] [--scale 0.4]
  *                             [--salt 1] [--recipe framed]   the same with another seed, or with one layout
  */
 import { chromium } from 'playwright-core';
@@ -54,11 +54,15 @@ async function makeCard({ theme, skill, take, photo, words, lang, scale, salt, r
   const t0 = performance.now();
   const { engine: E, assets: A } = window.__projectIO;
   const { composeCard } = await import('/src/quick/composeCard.ts');
-  let p = null;
-  if (photo) {
+  const { ensureNote } = await import('/src/quick/note.ts');
+  const photos = [];
+  for (const one of photo ? photo.split(',') : []) {
+    // "name+whole": the whole photo although it can be cut out
+    const [photo, whole] = one.split('+');
     const asset = await A.putAsset(await (await fetch(`/samples/${photo}`)).blob(), 'source', photo);
-    p = { asset };
-    if (photo === 'dog-corgi.jpg') {
+    const p = { asset };
+    photos.push(p);
+    if (photo === 'dog-corgi.jpg' && !whole) {
       // traced by hand: stands in for the AI helper's cut-out
       const o = [[425,580],[450,573],[480,606],[560,590],[640,578],[680,505],[715,483],[750,503],[754,560],[747,650],[782,740],[802,830],[832,920],[852,1010],[872,1120],[890,1210],[924,1330],[920,1440],[942,1560],[946,1650],[912,1740],[898,1806],[800,1810],[780,1762],[620,1767],[590,1814],[498,1810],[494,1765],[528,1735],[516,1640],[523,1500],[558,1450],[538,1390],[523,1330],[498,1240],[468,1150],[438,1060],[423,960],[413,860],[423,770],[423,700],[433,650],[416,610]];
       const c = new OffscreenCanvas(asset.width, asset.height), g = c.getContext('2d');
@@ -69,8 +73,9 @@ async function makeCard({ theme, skill, take, photo, words, lang, scale, salt, r
       p.cutout = { mask, box: { x: 400, y: 470, w: 560, h: 1355 } };
     }
   }
-  const project = composeCard({ theme, skill, take, photo: p, words, lang, salt, recipe });
+  const project = composeCard({ theme, skill, take, photos, words, lang, salt, recipe });
   if (font) for (const l of project.layers) if (l.kind === 'text') l.fontId = font; // to compare letterings
+  await ensureNote(project);
   E.setProject(project);
   await E.whenIdle();
   const mm = project.canvas.dpi / 25.4, W = project.canvas.widthPx / mm, H = project.canvas.heightPx / mm;
@@ -78,7 +83,7 @@ async function makeCard({ theme, skill, take, photo, words, lang, scale, salt, r
   const problems = [], child = skill === 'daycare';
   const texts = project.layers.filter((l) => l.kind === 'text').map((l) => box(l.id)).filter(Boolean);
     const plain = (s) => s.replace(/\s/g, '').toUpperCase();
-  const set = plain(project.layers.filter((l) => l.kind === 'text').map((l) => l.text).join('')), want = plain(words ?? project.quick.greeting);
+  const set = plain(project.layers.filter((l) => l.kind === 'text').map((l) => l.text).join('') + (project.quick.note?.lines ?? []).join('')), want = plain(words ?? project.quick.greeting);
   if (set !== want) problems.push(`the words are "${set}", not "${want}"`);
   for (const l of project.layers) {
     const b = box(l.id);

@@ -6,7 +6,7 @@
  * level; model/skillTasks.ts how far the hand slips; this file turns that into pieces of paper.
  */
 import { compose, extent, fineWork, orientationOf, overlapArea, suggestPieces, type Piece, type Placed, type Run } from '../model/compose';
-import { LEVEL_STYLE, RECIPES, type LevelId, type Recipe } from '../model/compositionRecipes';
+import { LEVEL_STYLE, RECIPES, type Box, type LevelId, type Orientation, type Recipe } from '../model/compositionRecipes';
 import { createImageLayer, createProject, createShapeLayer, createTextLayer, styleScene } from '../model/factory';
 import { resolveLook } from '../model/look';
 import { STOCK, type Stock } from '../model/occasions';
@@ -18,9 +18,10 @@ import type { AssetMeta, CropRect, ID, Layer, LookOverrides, Project, ShapeLayer
 import { getFontImpl, makeLetterEnv } from '../fonts/lettering';
 import { layoutText } from '../fonts/layout';
 import { hashSeed, Rng } from '../util/random';
-import { appKind, DETAILS, hasUp, MIXED, motifAspect, motifBox, motifRing, NATURAL } from './motifs';
+import { appKind, DETAILS, FIXED, hasUp, MIXED, motifAspect, motifBox, motifRing, NATURAL } from './motifs';
 import { measurePuffy } from './letterWidths';
-import { greetingOf, SHORT_GREETING, themeById, type GreetingLang, type QuickTheme } from './themes';
+import { layoutNote, LEAST_CUT_MM, MOST_CUT_LINES, splitWords, type Note } from './noteText';
+import { DAYCARE_GREETING, greetingOf, SHORT_GREETING, themeById, type GreetingLang, type QuickTheme } from './themes';
 
 export interface QuickPhoto {
   asset: AssetMeta;
@@ -29,6 +30,9 @@ export interface QuickPhoto {
   /** The person wants the whole photo although there is a cut-out. */
   whole?: boolean;
 }
+/** More than this do not fit on a card of this size at a size worth looking at. */
+export const MOST_PHOTOS = 3;
+const photoRole = (i: number): string => (i ? `photo${i}` : 'photo');
 
 /** What a person changed on one thing (its role is the key): kept when the card is laid out again. */
 export interface QuickEdit {
@@ -40,7 +44,7 @@ export interface QuickEdit {
   size?: number;
 }
 
-/** One thing on the card: what a click picks. ole is card, hero, photo, small0.., fine0.. or words0.. */
+/** One thing on the card: what a click picks. role is card, hero, photo, photo1, photo2, small0.., fine0.., words0.. or note. */
 export interface QuickPart {
   role: string;
   label: string;
@@ -55,7 +59,8 @@ export interface QuickInput {
   skill: LevelId;
   /** What the person typed; undefined = the occasion's greeting, '' = no words. */
   words?: string;
-  photo?: QuickPhoto | null;
+  /** At most MOST_PHOTOS; the first one has the largest place. */
+  photos?: readonly QuickPhoto[];
   /** 0 = the first card; every "Another one" adds one. */
   take?: number;
   lang?: GreetingLang;
@@ -87,11 +92,13 @@ export interface QuickMeta {
   set: number;
   /** The set was chosen by the person. */
   setPicked?: true;
-  photo?: { asset: ID; mask?: ID; box?: CropRect; whole?: true };
+  photos?: { asset: ID; mask?: ID; box?: CropRect; whole?: true }[];
   edits?: Record<string, QuickEdit>;
   letters?: number;
   ink?: number;
   parts: QuickPart[];
+  /** The printed note for long words, as note.ts draws it. */
+  note?: Note;
 }
 
 export type QuickProject = Omit<Project, 'quick'> & { quick: QuickMeta };
@@ -121,16 +128,24 @@ const FOR_PRINT = ['framed', 'hero-over-words', 'side-strip', 'thirds', 'corner-
 const FIRST_CUTOUT: Record<LevelId, string> = { daycare: 'hero-over-words', kindergarten: 'words-over-hero', weekend: 'words-over-hero', master: 'corner-cluster', god: 'thirds' };
 const FIRST_PRINT: Record<LevelId, string> = { daycare: 'hero-over-words', kindergarten: 'hero-over-words', weekend: 'framed', master: 'thirds', god: 'framed' };
 
+/** Layouts with room for two or three photos. */
+const FOR_SEVERAL = ['triangle-scatter', 'row-of-three'];
+const FIRST_SEVERAL: Record<LevelId, string> = { daycare: 'triangle-scatter', kindergarten: 'row-of-three', weekend: 'triangle-scatter', master: 'triangle-scatter', god: 'row-of-three' };
+
+/** Layouts that leave the lower part of the card to a printed note. */
+const FOR_NOTE = ['words-over-hero', 'hero-over-words', 'framed', 'triangle-scatter', 'row-of-three'];
+
 /** Seen in the pictures: God-like has no loose pieces to fill the triangle, and Master's bands are bare. */
 const LEFT_OUT: Partial<Record<LevelId, string>> = { master: 'bands', god: 'triangle-scatter' };
 
 /** The layout of take `take`: the first is chosen, the next ones go round the rest that this level uses, best first, never twice in a row. */
-export function pickRecipe(theme: QuickTheme, skill: LevelId, photo: 'cutout' | 'print' | null, take: number): Recipe {
-  const start = photo === 'cutout' ? FIRST_CUTOUT[skill] : photo === 'print' ? FIRST_PRINT[skill] : theme.first[skill];
-  const allowed = photo === 'cutout' ? FOR_CUTOUT : photo === 'print' ? FOR_PRINT : RECIPES.map((r) => r.id);
-  const rest = RECIPES.filter((r) => r.id !== start && r.id !== LEFT_OUT[skill] && allowed.includes(r.id) && r.weight[skill] > 0)
+export function pickRecipe(theme: QuickTheme, skill: LevelId, photo: 'cutout' | 'print' | 'several' | null, take: number, only?: readonly string[]): Recipe {
+  const start = photo === 'cutout' ? FIRST_CUTOUT[skill] : photo === 'print' ? FIRST_PRINT[skill] : photo === 'several' ? FIRST_SEVERAL[skill] : theme.first[skill];
+  const allowed = photo === 'cutout' ? FOR_CUTOUT : photo === 'print' ? FOR_PRINT : photo === 'several' ? FOR_SEVERAL : RECIPES.map((r) => r.id);
+  const rest = RECIPES.filter((r) => r.id !== start && (photo === 'several' || r.id !== LEFT_OUT[skill]) && allowed.includes(r.id) && r.weight[skill] > 0)
     .sort((a, b) => b.weight[skill] - a.weight[skill] || hashSeed(theme.occasion.id, a.id) - hashSeed(theme.occasion.id, b.id));
-  const all = [start, ...rest.map((r) => r.id)];
+  const every = [start, ...rest.map((r) => r.id)], some = only ? every.filter((id) => only.includes(id)) : every;
+  const all = some.length ? some : every;
   return recipeById(all[take % all.length]);
 }
 
@@ -143,6 +158,7 @@ export function shows(a: string, b: string, least: number): boolean {
 
 /** The colour a thing is cut from: its usual colour if that shows on `on`, else one of the occasion's, else the clearest. */
 function colourFor(motif: string, theme: QuickTheme, on: string, turn: number, least: number, avoid?: string): Stock {
+  if (FIXED[motif]) return FIXED[motif];
   const mixed = MIXED[motif];
   const own = mixed ? mixed.map((_, i) => mixed[(i + turn) % mixed.length]) : NATURAL[motif];
   const pool: Stock[] = own ? [...own, ...theme.occasion.colours] : theme.occasion.colours.map((_, i, a) => a[(i + turn) % a.length]);
@@ -189,34 +205,47 @@ const LETTERINGS: Record<LevelId, string[]> = {
   god: ['origami-facet', 'puffy-layered', 'snip-block'],
 };
 
+/** Photo dots per inch on paper: under the first it looks a little soft, under the second it is blurred [estimate]. */
+export const SOFT_DPI = 100, BLURRED_DPI = 60;
+
 /** Letters lower than this are too small for a greeting: a shorter one is used instead (never for words a person typed). */
 const LEAST_GREETING_MM = 10;
 
 export function composeCard(input: QuickInput): QuickProject {
   const lang = input.lang ?? 'en';
-  const long = makeCard(input, greetingOf(input.theme, lang));
+  const plain = input.skill === 'daycare' ? DAYCARE_GREETING[input.theme]?.[lang] : undefined;
+  const long = makeCard(input, plain ?? greetingOf(input.theme, lang));
+  if (input.words !== undefined) {
+    const cut = long.layers.filter((l): l is TextLayer => l.kind === 'text');
+    const lines = cut.reduce((n, l) => n + l.text.split('\n').length, 0);
+    const split = splitWords(input.words), least = split.head && split.rest ? LEAST_CUT_MM.withHead : LEAST_CUT_MM.alone;
+    return lines > MOST_CUT_LINES || cut.some((l) => l.sizeMm < least) ? makeCard(input, long.quick.greeting, split) : long;
+  }
   const short = SHORT_GREETING[input.theme]?.[lang];
-  if (input.words !== undefined || !short || input.skill === 'daycare') return long;
+  if (!short || input.skill === 'daycare') return long;
   const least = Math.min(...long.layers.map((l) => (l.kind === 'text' ? l.sizeMm : Infinity)));
   return least < LEAST_GREETING_MM ? makeCard(input, short) : long;
 }
 
-function makeCard(input: QuickInput, greeting: string): QuickProject {
+function makeCard(input: QuickInput, greeting: string, split?: { head: string; rest: string }): QuickProject {
   const theme = themeById(input.theme);
   const o = theme.occasion;
   const { skill } = input;
   const take = Math.max(0, Math.floor(input.take ?? 0));
   const lang = input.lang ?? 'en';
   const typed = (input.words ?? greeting).trim();
-  const words = child(skill) ? typed : typed.toLocaleUpperCase(lang === 'nb' ? 'nb' : undefined);
-  const photo = input.photo ?? null;
-  const cut = photo?.whole ? null : (photo?.cutout ?? null);
+  const cutOut = split?.rest ? split.head : typed;
+  const words = child(skill) ? cutOut : cutOut.toLocaleUpperCase(lang === 'nb' ? 'nb' : undefined);
+  const photos = (input.photos ?? []).slice(0, MOST_PHOTOS), several = photos.length > 1;
+  const cuts = photos.map((p) => (p.whole ? null : (p.cutout ?? null)));
+  const photo = photos[0] ?? null, cut = cuts[0] ?? null;
   const edits = input.edits ?? {};
   const seed = hashSeed('quick', o.id, take, input.salt ?? 0);
   const hand = HAND[skill];
 
   // --- the card ---
-  const natural = photo ? (cut ? cut.box.w / cut.box.h : photo.asset.width / photo.asset.height) : 0;
+  const shapes = photos.map((p, i) => { const c = cuts[i]; return c ? c.box.w / c.box.h : p.asset.width / p.asset.height; });
+  const natural = photo ? shapes.reduce((a, b) => a + b, 0) / shapes.length : 0;
   const project = createProject({ styleId: 'cutglue', presetId: natural > 1.25 ? '5x7-landscape' : '5x7-portrait', name: typed.split('\n')[0].slice(0, 40) || o.name });
   project.id = input.id ?? `p_quick_${seed.toString(36)}`;
   project.createdAt = project.updatedAt = input.now ?? 0;
@@ -230,24 +259,34 @@ function makeCard(input: QuickInput, greeting: string): QuickProject {
   project.background.paper = { ...project.background.paper, type: colours.card === 'kraft' ? 'kraft' : o.cardPaper === 'kraft' || colourContrast(cardHex, '#000000') < 9 ? 'cardstock' : o.cardPaper, tint: cardHex };
   const mm = project.canvas.dpi / 25.4;
   const card = { w: project.canvas.widthPx / mm, h: project.canvas.heightPx / mm };
+  // a printed note has the lowest part of the card to itself; everything else is laid out above it
+  const note = split?.rest ? layoutNote(split.rest, card, skill === 'daycare' ? 6 : skill === 'kindergarten' ? 5 : 4) : null;
+  const noteEdge = 10;
+  const area = note ? { w: card.w, h: card.h - note.h - noteEdge - 1 } : card;
 
   // --- what goes on it ---
-  const kind = photo ? (cut ? 'cutout' : 'print') : null;
-  const recipe = input.recipe ? recipeById(input.recipe) : pickRecipe(theme, skill, kind, take);
-  const orientation = orientationOf(card);
-  const n = suggestPieces(recipe, skill, seed, orientation);
+  const kind = several ? 'several' : photo ? (cut ? 'cutout' : 'print') : null;
+  const recipe = input.recipe && (!several || FOR_SEVERAL.includes(input.recipe)) ? recipeById(input.recipe) : pickRecipe(theme, skill, kind, take, note ? FOR_NOTE : undefined);
+  // of the room the layout gets, as compose sees it: above a note it is wider than high
+  const orientation = orientationOf(area);
+  const spread = several ? placesFor(recipe, orientation, photos.length, words === '', compose(recipe, skill, seed, { card: area, pieces: [] }).mirrored) : null;
+  const layout = spread?.layout ?? recipe;
+  const n = suggestPieces(layout, skill, seed, orientation);
   // bands are a card of words
   const ownHero = photo || (recipe.id === 'bands' && words) ? null : theme.heroes[Math.floor(take / 3) % theme.heroes.length];
   // the layout is made for the occasion's own shape; another one goes into the same place, so nothing else moves
   const hero = ownHero && (edits.hero?.shape ?? ownHero);
-  const focal = recipe[orientation].slots.find((s) => s.role === 'focal');
-  let crop: CropRect | null = null;
-  if (photo) crop = cut ? cut.box : cropFor(photo.asset, focal ? ((focal.w / 100) * card.w) / ((focal.h / 100) * card.h) : 0.8);
+  const focal = layout[orientation].slots.find((s) => s.role === 'focal');
+  const crops = photos.map((p, i): CropRect => {
+    const c = cuts[i], b = spread?.places[i] ?? focal;
+    return c ? c.box : cropFor(p.asset, b ? ((b.w / 100) * area.w) / ((b.h / 100) * area.h) : 0.8);
+  });
+  const crop = crops[0] ?? null;
   const pieces: Piece[] = [];
   if (n.ground) pieces.push({ id: 'ground', kind: 'ground', aspect: 1 });
   for (let i = 0; i < n.strips; i++) pieces.push({ id: `strip${i}`, kind: 'strip', aspect: 1 });
   // a whole print always lies on a mat; a shape or a cut-out only where the layout has one
-  const mats = kind === 'print' ? (fine(skill) ? 2 : 1) : kind === 'cutout' ? 0 : n.mats;
+  const mats = photo ? (cut ? 0 : fine(skill) ? 2 : 1) : n.mats;
   for (let i = 0; i < mats; i++) pieces.push({ id: `mat${i}`, kind: 'mat', aspect: 1 });
   if (photo && crop) pieces.push({ id: 'photo', kind: 'photo', aspect: crop.w / crop.h });
   else if (ownHero) pieces.push({ id: 'hero', kind: 'shape', aspect: motifAspect(ownHero), main: true, hasUp: hasUp(ownHero) });
@@ -255,12 +294,30 @@ function makeCard(input: QuickInput, greeting: string): QuickProject {
   const row = recipe.id === 'row-of-three' && !!ownHero;
   const smallAt = (i: number): string => (row && i < 2 ? ownHero : fine(skill) ? theme.small[i % 3] : theme.small[i % theme.small.length]);
   // Master is sparing: one cluster and one answer to it. God-like has the fine work instead (below).
-  const smalls = skill === 'god' ? (row ? 2 : 0) : skill === 'master' && recipe.id !== 'wreath' ? Math.min(5, n.fillers + 1) : n.fillers;
+  let smalls = skill === 'god' ? (row ? 2 : 0) : skill === 'master' && recipe.id !== 'wreath' ? Math.min(5, n.fillers + 1) : n.fillers;
+  // two or three photos leave little room, and no card should be without its occasion
+  if (several) smalls = Math.min(3, Math.max(skill === 'god' ? 0 : 2, smalls));
   for (let i = 0; i < smalls; i++) pieces.push({ id: `small${i}`, kind: 'shape', aspect: motifAspect(smallAt(i)), hasUp: hasUp(smallAt(i)) });
   // inside a ring the words go over two lines rather than wide and small
   const middle = words.indexOf(' ', Math.floor(words.length / 3) - 1);
   const ringed = skill === 'god' && recipe.id === 'wreath' && words.length > 10 && middle > 0 && !words.includes('\n') ? `${words.slice(0, middle)}\n${words.slice(middle + 1)}` : words;
-  const plan = compose(recipe, skill, seed, { card, pieces, words: ringed });
+  const plan = compose(layout, skill, seed, { card: area, pieces, words: ringed });
+  if (spread) plan.placed.splice(plan.placed.findIndex((p) => p.id === 'photo') + 1, 0, ...otherPhotos(spread.places, crops, cuts.map((c) => (c ? 0 : fine(skill) ? 2 : 1)), skill, seed, area, extent(plan.placed.find((p) => p.id === 'mat0') ?? plan.placed.find((p) => p.id === 'photo')!)));
+  const photoRooms = photos.slice(1).map((_, i) => plan.placed.find((p) => p.id === `mat0:${photoRole(i + 1)}`) ?? plan.placed.find((p) => p.id === photoRole(i + 1))!).map(extent);
+  // the ground goes on under the note
+  if (note) for (const p of plan.placed) if (p.id === 'ground') {
+    const top = p.y - p.h / 2, end = p.y + p.h / 2 + card.h - area.h;
+    p.y = (top + end) / 2;
+    p.h = end - top;
+  }
+  // a photo with few dots gets a smaller place, so that it is not blown up more than it bears
+  const dots = crops.map((c, i) => { const p = plan.placed.find((q) => q.id === photoRole(i)); return p ? 25.4 / Math.min(p.w / c.w, p.h / c.h) : Infinity; });
+  for (const [i, own] of dots.entries()) {
+    const spot = plan.placed.find((p) => p.id === photoRole(i));
+    if (!spot || own >= SOFT_DPI) continue;
+    const k = Math.max(0.75, own / SOFT_DPI), { x, y } = spot;
+    for (const p of plan.placed) if (p === spot || (i ? p.id.endsWith(`:${photoRole(i)}`) : /^mat[0-9]$/.test(p.id))) Object.assign(p, { x: x + (p.x - x) * k, y: y + (p.y - y) * k, w: p.w * k, h: p.h * k });
+  }
   // the ring of fine work needs room beside the words
   if (skill === 'god' && recipe.id === 'wreath') for (const run of plan.words) { run.w *= 0.86; run.h *= 0.86; }
 
@@ -276,7 +333,7 @@ function makeCard(input: QuickInput, greeting: string): QuickProject {
   const begin = (r: string): void => { role = r; count = 0; };
   const made = (label: string, from: number, more: Partial<QuickPart> = {}): Layer[] => {
     const own = layers.slice(from);
-    const under = role === 'hero' || role === 'photo' ? mat : [];
+    const under = role === 'hero' || role.startsWith('photo') ? mat : [];
     if (own.length) parts.push({ role, label, ids: [...under, ...own].map((l) => l.id), ...more });
     return own;
   };
@@ -314,10 +371,10 @@ function makeCard(input: QuickInput, greeting: string): QuickProject {
   };
   const accentPaper = (c: Stock): LookOverrides => (!o.accent || child(skill) || !['amber', 'yellow', 'cream', 'white', 'red', 'sky', 'mint', 'pink', 'salmon'].includes(c) ? {} : { paper: { type: fine(skill) ? 'foil' : o.accent } });
 
-  /** A whole thing: the shape, its backing at Master and up, and the small pieces glued on it. */
   /** The paper a person chose, as long as it can be seen on the card it now lies on. */
   const chosen = (of: string, on: string): Stock | undefined => { const c = edits[of]?.colour; return c && shows(STOCK[c], on, 1.2) ? c : undefined; };
   const heroColour = hero ? (chosen('hero', cardHex) ?? colourFor(hero, theme, cardHex, take, 1.5)) : null;
+  /** A whole thing: the shape, its backing at Master and up, and the small pieces glued on it. */
   const motif = (id: string, p: Placed, big: boolean, turn: number, under: string, own?: Stock): Stock => {
     const label = labelOf(id);
     const c = own ?? (big ? heroColour : null) ?? colourFor(id, theme, under, turn, 1.35, heroColour && id !== hero ? STOCK[heroColour] : undefined);
@@ -338,10 +395,10 @@ function makeCard(input: QuickInput, greeting: string): QuickProject {
       if (q.from > Math.max(0, level - 1)) continue;
       const sx = p.w / box.w / 100, sy = p.h / box.h / 100;
       const w = q.w * sx, h = q.h * sy;
-      if (Math.min(w, h) < (q.shape === 'self' ? 8 : fine(skill) ? 1.4 : 1.8)) continue;
+      if (!q.must && Math.min(w, h) < (q.shape === 'self' ? 8 : fine(skill) ? 1.4 : 1.8)) continue;
       const lx = ((q.x / 100 - 0.5 - box.x0) / box.w - 0.5) * p.w, ly = ((q.y / 100 - 0.5 - box.y0) / box.h - 0.5) * p.h;
       const named: Stock = q.c === 'light' || q.c === 'dark' ? shade(STOCK[c], q.c, theme) : q.c;
-      const dc = shows(STOCK[named], STOCK[c], 1.3) ? named : q.shape === 'self' ? (['red', 'cream', 'pink'] as Stock[]).find((x) => shows(STOCK[x], STOCK[c], 1.3)) ?? 'cream' : shade(STOCK[c], 'dark', theme);
+      const dc = q.must || shows(STOCK[named], STOCK[c], 1.3) ? named : q.shape === 'self' ? (['red', 'cream', 'pink'] as Stock[]).find((x) => shows(STOCK[x], STOCK[c], 1.3)) ?? 'cream' : shade(STOCK[c], 'dark', theme);
       const piece = q.shape === 'self' ? shape(id, box.w * 100 * sx * (q.w / 100), box.h * 100 * sy * (q.h / 100), STOCK[dc]) : shape(`app:${q.shape}`, w, h, STOCK[dc], q.shiny ? accentPaper(dc) : {});
       lay(piece, `${label} detail`, at.x / mm + lx * cos - ly * sin, at.y / mm + lx * sin + ly * cos, at.rotation + (q.rot ?? 0), child(skill) ? 0.4 : 0.25);
     }
@@ -368,7 +425,7 @@ function makeCard(input: QuickInput, greeting: string): QuickProject {
     .filter((c) => colourContrast(STOCK[c], on) >= 1.2 && (!heroOn || (STOCK[c] !== heroOn && colourContrast(STOCK[c], heroOn) >= 1.5)))
     .sort((a, b) => colourContrast(STOCK[b], '#000000') - colourContrast(STOCK[a], '#000000'))[0] ?? (colourContrast(STOCK.cream, on) > 2 ? 'cream' : 'navy');
   const strong = ([...o.colours, ...colours.letters] as Stock[]).find((c) => STOCK[c] !== heroOn && colourContrast(STOCK[c], cardHex) >= 1.8) ?? 'navy';
-  const matOuterHex = kind === 'print' || mats > 1 ? STOCK[strong] : STOCK[soft(cardHex)];
+  const matOuterHex = cuts.includes(null) || mats > 1 ? STOCK[strong] : STOCK[soft(cardHex)];
   const matInner = soft(matOuterHex);
   const rect = (p: Placed, name: string, c: string, more?: LookOverrides): void => void lay(shape('app:rect', p.w, p.h, c, more), name, p.x, p.y, p.rot, 0.5);
   // God-like: the card is a panel with a hair-thin line of a second paper round it, and everything keeps inside it
@@ -385,7 +442,10 @@ function makeCard(input: QuickInput, greeting: string): QuickProject {
     }
   }
   /** Things that hang together, the main one first: they move as one when they lie on the words. */
-  const units: Layer[][] = [];
+  const units: Layer[][] = [], mains: Layer[][] = [];
+  /** The small pieces so far: they may overlap in a cluster, but nothing touches a flag or seems to grow from its pole. */
+  const heroAt = plan.placed.find((p) => p.id === 'hero');
+  const laid: { room: Rect; flag: boolean }[] = heroAt && ownHero === 'flag' ? [{ room: extent({ ...heroAt, w: heroAt.w * 1.1, h: heroAt.h * 1.1 }), flag: true }] : [];
   for (const p of plan.placed) {
     const from = layers.length;
     // what lies on a mat goes with it
@@ -394,11 +454,12 @@ function makeCard(input: QuickInput, greeting: string): QuickProject {
     let part: Partial<QuickPart> = {};
     if (p.id === 'ground') rect(p, 'Ground', STOCK[groundColour(theme, cardHex)]);
     else if (p.id.startsWith('strip')) rect(p, 'Paper strip', stripHex);
-    else if (p.id === 'mat0') rect(p, 'Mat', matOuterHex, fine(skill) ? { cut: { tool: 'knife' } } : {});
+    else if (p.id.startsWith('mat0')) rect(p, 'Mat', matOuterHex, fine(skill) ? { cut: { tool: 'knife' } } : {});
     else if (p.id.startsWith('mat')) rect(p, 'Inner mat', STOCK[matInner], { cut: { tool: 'knife' } });
-    else if (p.id === 'photo' && photo && crop) {
+    else if (p.id.startsWith('photo')) {
+      const which = Number(p.id.slice(5) || 0), photo = photos[which], crop = crops[which], cut = cuts[which];
       // the photo is why the card is made: a child's small one is still big enough to see
-      if (cut) { const k = Math.max(1, Math.min(1.5, 66 / Math.max(p.w, p.h))); p.w *= k; p.h *= k; }
+      if (cut && dots[which] >= SOFT_DPI) { const k = Math.max(1, Math.min(several ? 2 : 1.5, (!several ? 66 : child(skill) ? 48 : 0) / Math.max(p.w, p.h))); p.w *= k; p.h *= k; }
       const l = createImageLayer(project, { sourceAssetId: photo.asset.id, maskAssetId: cut?.mask.id ?? null, crop });
       // the margin a hand leaves is part of the piece
       const m = cut ? hand.margin * 2 : 0;
@@ -413,27 +474,39 @@ function makeCard(input: QuickInput, greeting: string): QuickProject {
     }
     else if (p.id.startsWith('small')) {
       const i = Number(p.id.slice(5));
-      if (!child(skill) && !clear(p, plan.placed, plan.words, card)) continue;
-      const id = edits[p.id]?.shape ?? smallAt(i);
+      if (!child(skill) && !clear(p, plan.placed, plan.words, area)) continue;
+      // nor on the other photos: only the youngest put a thing over the edge of one
+      if (several && !apart(p, photoRooms.concat(child(skill) ? plan.placed.filter((q) => q.id === 'photo').map(extent) : []).map((r) => (skill === 'daycare' ? { ...r, w: r.w * 0.85, h: r.h * 0.85 } : r)), plan.placed, plan.words, area, child(skill) ? 0 : 2)) continue;
+      const own = smallAt(i), id = edits[p.id]?.shape ?? own;
+      // the layout's own shape decides, so that another shape in its place moves nothing
+      if (!child(skill)) {
+        const near = laid.filter((q) => own === 'flag' || q.flag).map((q) => q.room);
+        if (near.length && !apart(p, [...near, ...photoRooms], plan.placed, plan.words, area, 4)) continue;
+        laid.push({ room: extent(p), flag: own === 'flag' });
+      }
       part = { shape: id, colour: motif(id, inPlace(p, id, smallAt(i)), false, i + take, onStrip(p, plan.placed) ? stripHex : cardHex, chosen(p.id, onStrip(p, plan.placed) ? stripHex : cardHex)) };
     }
-    const own = p.id === 'hero' || p.id === 'photo' || p.id.startsWith('small') ? made(part.shape ? labelOf(part.shape) : 'Photo', from, part) : layers.slice(from);
+    const main = p.id === 'hero' || p.id.startsWith('photo');
+    const own = main || p.id.startsWith('small') ? made(part.shape ? labelOf(part.shape) : several ? `Photo ${Number(p.id.slice(5) || 0) + 1}` : 'Photo', from, part) : layers.slice(from);
     if (p.id.startsWith('mat')) mat = [...mat, ...own];
-    else if (p.id === 'hero' || p.id === 'photo') units.unshift([...mat, ...own]);
+    else if (main) { mains.push([...mat, ...own]); mat = []; }
     else if (p.id.startsWith('small')) units.push(own);
   }
 
   if (skill === 'god' && !row) {
     const piece = plan.placed.find((p) => p.id === 'mat0') ?? plan.placed.find((p) => p.id === 'hero' || p.id === 'photo');
+    const taken = (x: number, y: number, size: number): boolean => photoRooms.some((r) => overlapArea({ x, y, w: size, h: size }, r) > 0);
     // well clear of a face
     const main = piece && cut ? { ...piece, w: piece.w * 1.3, h: piece.h * 1.08 } : piece;
     const kinds = [...new Set(theme.small)].slice(0, 3);
-    fineWork(recipe, card, plan.words, main, mats > 0 || kind === 'print', plan.mirrored).forEach((f, i) => {
+    fineWork(recipe, area, plan.words, main, mats > 0, plan.mirrored).forEach((f, i) => {
       const e = edits[`fine${i}`];
-      if (e?.off) return;
+      if (e?.off || taken(f.x, f.y, f.size)) return;
       begin(`fine${i}`);
       const k = f.rank % kinds.length, id = e?.shape ?? kinds[k], a = motifAspect(id), from = layers.length;
-      const p: Placed = { id: 'fine', x: f.x, y: f.y, w: a > 1 ? f.size : f.size * a, h: a > 1 ? f.size / a : f.size, rot: hasUp(id) ? 0 : f.rot };
+      // a swag with flags in it needs air, or its leaves grow from the poles
+      const size = f.size * (kinds.includes('flag') && recipe.id !== 'wreath' ? 0.8 : 1);
+      const p: Placed = { id: 'fine', x: f.x, y: f.y, w: a > 1 ? size : size * a, h: a > 1 ? size / a : size, rot: hasUp(id) ? 0 : f.rot };
       const colour = motif(id, p, false, k + take, onStrip(p, plan.placed) ? stripHex : cardHex, chosen(role, onStrip(p, plan.placed) ? stripHex : cardHex));
       made(labelOf(id), from, { shape: id, colour });
     });
@@ -458,12 +531,26 @@ function makeCard(input: QuickInput, greeting: string): QuickProject {
     Object.assign(l, { fontId, lineSpacing: /[ÅÄÖÜÉÈÊÓÒÔ]/i.test(run.lines.slice(1).join('')) ? 1.5 : 1.32, letterSpacing: run.spacing, jitter: hand.jitter, palette, sizeMm: run.capMm } satisfies Partial<TextLayer>);
     l.look = look({ cut: { marginMm: 0 }, paper: { type: child(skill) ? 'construction' : 'cardstock' } });
     lay(l, i ? `Words ${i + 1}` : 'Words', run.x, run.y, run.rot, child(skill) ? 0.4 : 0.25);
-    fitRun(project, l, run, card, mm, child(skill), recipe.id !== 'side-strip' && recipe.id !== 'wreath');
+    fitRun(project, l, run, area, mm, child(skill), recipe.id !== 'side-strip' && recipe.id !== 'wreath');
     made('Words', from);
   });
 
+  if (note) {
+    begin('note');
+    const from = layers.length, y = card.h - noteEdge - note.h / 2;
+    // white paper on a pale card needs an edge; skilled hands always give it one
+    if (fine(skill) || colourContrast('#fdfcf8', cardHex) < 1.3) lay(shape('app:rect', note.w + 3, note.h + 3, STOCK[strong], fine(skill) ? { cut: { tool: 'knife' } } : {}), 'Note edge', card.w / 2, y, 0, 0.2);
+    const px = 600 / 25.4, size = { w: Math.round(note.w * px), h: Math.round(note.h * px) };
+    project.assets[note.asset] = { id: note.asset, kind: 'source', name: 'Printed note', mime: 'image/png', width: size.w, height: size.h, createdAt: input.now ?? 0 };
+    const l = createImageLayer(project, { sourceAssetId: note.asset, maskAssetId: null, crop: { x: 0, y: 0, ...size } });
+    l.sourceScale = mm / px;
+    l.look = look({ cut: { marginMm: 0, ...(fine(skill) ? { tool: 'knife' } : {}) }, paper: { type: 'printer', printMode: 'inkjet', wrinkle: hand.wrinkle / 2 } });
+    lay(l, 'Note', card.w / 2, y, 0, child(skill) ? 0.3 : 0.2);
+    made('Note', from);
+  }
+
   // only the youngest glue things over the words
-  const gone = skill === 'kindergarten' ? keepOff(project, units, layers.filter((l): l is TextLayer => l.kind === 'text'), card, mm) : [];
+  const gone = skill === 'kindergarten' ? keepOff(project, mains, units, layers.filter((l): l is TextLayer => l.kind === 'text'), area, mm) : [];
   for (const l of gone) delete groups.parent[l.id];
   groups.list = groups.list.filter((g) => Object.values(groups.parent).includes(g.id));
 
@@ -476,16 +563,17 @@ function makeCard(input: QuickInput, greeting: string): QuickProject {
     if (e?.at || e?.size) movePart(project, p.ids, e.at ?? null, e.size ?? 1);
   }
   if (groups.list.length) project.groups = groups;
-  if (photo) {
-    project.assets[photo.asset.id] = photo.asset;
-    if (photo.cutout) project.assets[photo.cutout.mask.id] = photo.cutout.mask;
+  for (const p of photos) {
+    project.assets[p.asset.id] = p.asset;
+    if (p.cutout) project.assets[p.cutout.mask.id] = p.cutout.mask;
   }
   const meta: QuickMeta = { v: 1, theme: o.id, skill, ...(input.words !== undefined ? { words: input.words } : {}), greeting, take, lang, recipe: recipe.id, set: setNo, parts: left,
     ...(input.set !== undefined ? { setPicked: true as const } : {}),
-    ...(photo ? { photo: { asset: photo.asset.id, ...(photo.cutout ? { mask: photo.cutout.mask.id, box: photo.cutout.box } : {}), ...(photo.whole ? { whole: true as const } : {}) } } : {}),
+    ...(photo ? { photos: photos.map((p) => ({ asset: p.asset.id, ...(p.cutout ? { mask: p.cutout.mask.id, box: p.cutout.box } : {}), ...(p.whole ? { whole: true as const } : {}) })) } : {}),
     ...(Object.keys(edits).length ? { edits } : {}),
     ...(input.letters ? { letters: input.letters } : {}),
     ...(input.ink ? { ink: input.ink } : {}),
+    ...(note ? { note } : {}),
   };
   return Object.assign(project, { quick: meta });
 }
@@ -536,7 +624,7 @@ function roomOf(l: Layer, mm: number): Rect {
  * Kindergarten: nothing lies on the words and nothing runs off the card. A thing that does moves to the nearest free
  * place, a little smaller if it must; a small one that finds none is left out (returned).
  */
-function keepOff(project: Project, units: readonly Layer[][], texts: readonly TextLayer[], card: { w: number; h: number }, mm: number): Layer[] {
+function keepOff(project: Project, mains: readonly Layer[][], small: readonly Layer[][], texts: readonly TextLayer[], card: { w: number; h: number }, mm: number): Layer[] {
   const edge = 3, gap = 2;
   const words = texts.map((l): Rect => {
     const m = measureLettering(project, l);
@@ -544,8 +632,8 @@ function keepOff(project: Project, units: readonly Layer[][], texts: readonly Te
     return { ...e, w: e.w + 2 * gap, h: e.h + 2 * gap };
   });
   const gone: Layer[] = [];
-  let main: Rect | null = null;
-  units.forEach((unit, i) => {
+  const big: Rect[] = [];
+  [...mains, ...small].forEach((unit, i) => {
     const rooms = unit.map((l) => roomOf(l, mm));
     if (!rooms.length) return;
     const x0 = Math.min(...rooms.map((r) => r.x - r.w / 2)), x1 = Math.max(...rooms.map((r) => r.x + r.w / 2));
@@ -553,7 +641,7 @@ function keepOff(project: Project, units: readonly Layer[][], texts: readonly Te
     const own: Rect = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 };
     const free = (r: Rect): boolean =>
       r.x - r.w / 2 >= edge && r.x + r.w / 2 <= card.w - edge && r.y - r.h / 2 >= edge && r.y + r.h / 2 <= card.h - edge &&
-      !words.some((q) => overlapArea(r, q) > 0) && (!main || overlapArea(r, main) <= 0.15 * r.w * r.h);
+      !words.some((q) => overlapArea(r, q) > 0) && !big.some((m) => overlapArea(r, m) > (i < mains.length ? 0.1 : 0.15) * r.w * r.h);
     let best: Rect | null = free(own) ? own : null, scale = 1;
     for (const k of best ? [] : [1, 0.88, 0.76, 0.64, 0.52]) {
       const w = own.w * k, h = own.h * k;
@@ -564,7 +652,7 @@ function keepOff(project: Project, units: readonly Layer[][], texts: readonly Te
       }
       if (best) break;
     }
-    if (!best) { if (i) gone.push(...unit); return; }
+    if (!best) { if (i >= mains.length) gone.push(...unit); return; }
     if (best !== own) for (const l of unit) {
       l.transform = { ...l.transform, x: (best.x + (l.transform.x / mm - own.x) * scale) * mm, y: (best.y + (l.transform.y / mm - own.y) * scale) * mm };
       if (scale < 1 && l.kind === 'shape') {
@@ -573,9 +661,52 @@ function keepOff(project: Project, units: readonly Layer[][], texts: readonly Te
         if (l.points) l.points = l.points.map(([x, y]): Vec2 => [x * scale, y * scale]);
       } else if (scale < 1 && l.kind === 'image') l.sourceScale *= scale;
     }
-    if (!i) main = best;
+    if (i < mains.length) big.push(best);
   });
   return gone;
+}
+
+/** The layout with its places for two or three photos: the big place and the next ones, or an even row in the order given. */
+function placesFor(recipe: Recipe, orientation: Orientation, n: number, wordless: boolean, mirrored: boolean): { layout: Recipe; places: Box[] } {
+  // without words their room is shared out among all photos
+  const own = recipe[orientation], v = !wordless ? own : { ...own, slots: own.slots.flatMap((s) => (s.role === 'greeting' ? [] : [s.role === 'strip' ? s : { ...s, y: recipe.id === 'row-of-three' ? 46 : s.y * 1.12, h: s.h * 1.08 }])) };
+  const focal = v.slots.find((s) => s.role === 'focal')!, fillers = v.slots.filter((s) => s.role === 'filler');
+  const across = (b: Box): Box => ({ ...b, x: mirrored ? 100 - b.x : b.x });
+  const row = recipe.id === 'row-of-three';
+  // an upright row is lower than one of shapes would be: a little further down, or the foot of the card is empty
+  const down = orientation === 'portrait' ? 4 : 0;
+  const even = (x: number): Box => ({ x, y: focal.y + down, w: n === 2 ? 40 : 28, h: focal.h * (n === 2 ? 1.3 : 1.1) });
+  const places = row ? (n === 2 ? [28, 72] : [19, 50, 81]).map(even) : [focal, ...fillers.slice(0, n - 1).map((s) => ({ ...s, w: Math.max(23, s.w), h: Math.max(20, s.h) + (orientation === 'landscape' && s.h < 28 ? 4 : 0) }))].map(across); // a photo needs more room than a flower
+  // compose turns the layout round itself; the places above are where things end up
+  const slots = v.slots.flatMap((s) => (s === focal ? [{ ...s, ...across(places[0]) }] : s.role === 'filler' && (row || fillers.indexOf(s) < n - 1) ? [] : [row && s.role === 'strip' ? { ...s, y: s.y + down * 1.6 } : s]));
+  return { layout: { ...recipe, [orientation]: { ...v, slots } }, places };
+}
+
+/** The second and third photo in their places, each on its own mats, turned and shifted as the level does with the first. */
+function otherPhotos(places: readonly Box[], crops: readonly CropRect[], mats: readonly number[], skill: LevelId, seed: number, card: { w: number; h: number }, first: Rect): Placed[] {
+  const rooms = [first];
+  const r = new Rng(hashSeed(seed, 'photos')), S = Math.min(card.w, card.h) / 100;
+  const g = (): number => Math.max(-1.8, Math.min(1.8, Math.sqrt(-2 * Math.log(1 - r.float())) * Math.cos(2 * Math.PI * r.float())));
+  return places.slice(1).flatMap((b, i): Placed[] => {
+    const c = crops[i + 1], n = mats[i + 1], rim = !n ? [] : fine(skill) ? [3.6, 1.4] : [child(skill) ? 3.5 : 2.4];
+    const w = (b.w / 100) * card.w - 2 * (rim[0] ?? 0), h = (b.h / 100) * card.h - 2 * (rim[0] ?? 0), k = Math.min(w / c.w, h / c.h);
+    const loose = skill === 'daycare' ? 3 : skill === 'kindergarten' ? 1.5 : 0;
+    const p: Placed = { id: photoRole(i + 1), x: (b.x / 100) * card.w + g() * loose * S, y: (b.y / 100) * card.h + g() * loose * S, w: c.w * k, h: c.h * k, rot: g() * (skill === 'daycare' ? 0.2 : skill === 'kindergarten' ? 0.07 : 0) };
+    const e = extent({ ...p, w: p.w + 2 * (rim[0] ?? 0), h: p.h + 2 * (rim[0] ?? 0) });
+    // the edge of one photo may lie on another at Daycare, but not half of it
+    const most = skill === 'daycare' ? 0.12 : 0, air = child(skill) ? 0 : 5;
+    for (let k = 0; k < 40; k++) {
+      p.x = e.x = Math.max(e.w / 2 + 3, Math.min(card.w - e.w / 2 - 3, p.x));
+      p.y = e.y = Math.max(e.h / 2 + 3, Math.min(card.h - e.h / 2 - 3, p.y));
+      const on = rooms.find((q) => overlapArea({ ...e, w: e.w + air, h: e.h + air }, q) > most * Math.min(e.w * e.h, q.w * q.h));
+      if (!on) break;
+      const far = Math.hypot(e.x - on.x, e.y - on.y) || 1;
+      p.x += (e.x - on.x) / far;
+      p.y += (e.y - on.y) / far;
+    }
+    rooms.push({ ...e });
+    return [...rim.map((m, j): Placed => ({ ...p, id: `mat${j}:${p.id}`, w: p.w + 2 * m, h: p.h + 2 * m, rot: p.rot + (child(skill) ? g() * 0.06 : 0) })), p];
+  });
 }
 
 /** A crop near the layout's own shape without cutting more than a third of the photo; the subject usually sits a little above the middle. */
@@ -601,6 +732,35 @@ function clear(p: Placed, all: readonly Placed[], words: readonly Run[], card: {
     if (overlapArea(e, core) <= 0.28 * e.w * e.h) return true;
     p.x += dx * 1.5;
     p.y += dy * 1.5;
+  }
+  return false;
+}
+
+/** Moves a small piece clear of `near`: across to the other side of the main thing, else to the nearest free place, a little smaller if it must; false = there is none. */
+function apart(p: Placed, near: readonly Rect[], all: readonly Placed[], words: readonly Run[], card: { w: number; h: number }, gap: number): boolean {
+  const main = all.find((q) => q.id === 'hero' || q.id === 'photo'), hero = main && extent(main);
+  const edge = 6, was = { ...p };
+  const free = (): boolean => {
+    const e = extent(p), wide = { ...e, w: e.w + 2 * gap, h: e.h + 2 * gap };
+    if (e.x - e.w / 2 < edge || e.x + e.w / 2 > card.w - edge || e.y - e.h / 2 < edge || e.y + e.h / 2 > card.h - edge) return false;
+    return !near.some((r) => overlapArea(wide, r) > 0) && !words.some((w) => overlapArea(wide, extent(w)) > 0) && (!hero || overlapArea(e, hero) <= 0.3 * e.w * e.h);
+  };
+  if (free()) return true;
+  if (hero) {
+    p.x = 2 * hero.x - was.x;
+    if (free()) return true;
+  }
+  for (const k of [1, 0.85, 0.7]) {
+    Object.assign(p, { w: was.w * k, h: was.h * k });
+    const e = extent(p);
+    let best: { x: number; y: number; far: number } | null = null;
+    for (let y = edge + e.h / 2; y <= card.h - edge - e.h / 2; y += 1.5) for (let x = edge + e.w / 2; x <= card.w - edge - e.w / 2; x += 1.5) {
+      const far = Math.hypot(x - was.x, y - was.y);
+      if (best && far >= best.far) continue;
+      Object.assign(p, { x, y });
+      if (free()) best = { x, y, far };
+    }
+    if (best) { Object.assign(p, { x: best.x, y: best.y }); return true; }
   }
   return false;
 }

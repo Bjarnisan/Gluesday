@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LevelId } from '../../model/compositionRecipes';
+import { extent, overlapArea } from '../../model/compose';
 import { STOCK } from '../../model/occasions';
 import { loadFace, setFontBytesLoader } from '../../fonts/fontFiles';
 import { ttBox } from '../../fonts/printFonts';
@@ -8,6 +9,7 @@ import type { AssetMeta, ImageLayer, TextLayer } from '../../model/types';
 import { composeCard, cropFor, measureLettering, pickRecipe, type QuickProject } from '../composeCard';
 import { measurePuffy, puffyWidth } from '../letterWidths';
 import { motifRing } from '../motifs';
+import { splitWords } from '../noteText';
 import { QUICK_THEMES, themeById, tilesFor } from '../themes';
 
 const LEVELS: LevelId[] = ['daycare', 'kindergarten', 'weekend', 'master', 'god'];
@@ -17,9 +19,9 @@ const texts = (p: QuickProject): TextLayer[] => p.layers.filter((l): l is TextLa
 const letters = (p: QuickProject): string => texts(p).map((l) => l.text).join('').replace(/\s/g, '').toUpperCase();
 
 describe('themes', () => {
-  it('has ten tiles, each with shapes that exist and greetings in both languages', () => {
-    expect(QUICK_THEMES).toHaveLength(10);
-    expect(new Set(IDS).size).toBe(10);
+  it('has eleven tiles, each with shapes that exist and greetings in both languages', () => {
+    expect(QUICK_THEMES).toHaveLength(11);
+    expect(new Set(IDS).size).toBe(11);
     for (const t of QUICK_THEMES) {
       expect(t.occasion.en).toHaveLength(3);
       expect(t.occasion.nb).toHaveLength(3);
@@ -31,7 +33,9 @@ describe('themes', () => {
     expect(tilesFor(new Date(2026, 11, 22)).soon).toBe('christmas');
     expect(tilesFor(new Date(2026, 11, 25)).soon).toBeNull();
     expect(tilesFor(new Date(2026, 5, 1)).themes[0].occasion.id).toBe('birthday');
-    expect(tilesFor(new Date(2026, 5, 1)).themes).toHaveLength(10);
+    expect(tilesFor(new Date(2026, 5, 1)).themes).toHaveLength(11);
+    expect(tilesFor(new Date(2027, 4, 17)).soon).toBe('may-17');
+    expect(tilesFor(new Date(2027, 4, 18)).soon).toBeNull();
   });
 
   it('keeps thinking of you sober at every level', () => {
@@ -125,6 +129,81 @@ describe('composeCard', () => {
     expect(measurePuffy('', 0, 1.3)).toEqual({ w: 0, h: 0 });
   });
 
+  it('a new baby gets a shorter greeting at Daycare, and only there', () => {
+    expect(composeCard({ theme: 'new-baby', skill: 'daycare' }).quick.greeting).toBe('Hello baby');
+    expect(composeCard({ theme: 'new-baby', skill: 'daycare', lang: 'nb' }).quick.greeting).toBe('Hei baby');
+    expect(composeCard({ theme: 'new-baby', skill: 'kindergarten' }).quick.greeting).toBe('Hello little one');
+    expect(letters(composeCard({ theme: 'new-baby', skill: 'daycare', words: 'Hello little one' }))).toBe('HELLOLITTLEONE');
+  });
+
+  it('a Norwegian flag is always red, white and blue, at every size and on every card', () => {
+    for (const skill of LEVELS) for (const take of [0, 1, 2, 3, 4]) {
+      const p = composeCard({ theme: 'may-17', skill, take });
+      const flags = p.quick.parts.filter((x) => x.shape === 'flag');
+      if (take === 0) expect(flags.length, skill).toBeGreaterThan(0);
+      for (const f of flags) {
+        const fills = p.layers.filter((l) => f.ids.includes(l.id)).map((l) => (l.kind === 'shape' && (l.fill as { color?: string }).color) || '');
+        const wanted = [STOCK.red, STOCK.white, STOCK.white, STOCK.navy, STOCK.navy, STOCK.brown];
+        expect(fills.slice(-6), `${skill} ${take}`).toEqual(wanted);
+      }
+      expect(p.background.color).not.toBe(STOCK.red);
+    }
+  });
+
+  it('nothing lies on a flag or grows from its pole, from Weekend crafter up', () => {
+    const mm = 300 / 25.4;
+    for (const skill of ['weekend', 'master', 'god'] as const) for (const lang of ['en', 'nb'] as const) for (let take = 0; take < 6; take++) {
+      const p = composeCard({ theme: 'may-17', skill, take, lang });
+      const rooms = p.quick.parts.filter((x) => /^(hero|small)/.test(x.role)).map((x) => {
+        const b = p.layers.filter((l) => x.ids.includes(l.id)).flatMap((l) => (l.kind === 'shape' ? [extent({ ...l.transform, w: l.width, h: l.height, rot: l.transform.rotation })] : []));
+        return { x, x0: Math.min(...b.map((r) => r.x - r.w / 2)), x1: Math.max(...b.map((r) => r.x + r.w / 2)), y0: Math.min(...b.map((r) => r.y - r.h / 2)), y1: Math.max(...b.map((r) => r.y + r.h / 2)) };
+      });
+      rooms.forEach((a, i) => rooms.slice(i + 1).forEach((b) => {
+        // a small flag may lie over the edge of the rosette
+        if (a.x.shape !== 'flag' && (b.x.shape !== 'flag' || a.x.role === 'hero')) return;
+        const apart = Math.max(b.x0 - a.x1, a.x0 - b.x1, b.y0 - a.y1, a.y0 - b.y1) / mm;
+        expect(apart, `${skill} ${lang} ${take} ${p.quick.recipe} ${a.x.role} ${b.x.role}`).toBeGreaterThan(0.5);
+      }));
+    }
+  });
+
+  it('prints a long text on a note under the card, and loses no word', () => {
+    const long = 'Dear Grandma, thank you so much for the lovely mittens you knitted for me. They are warm and exactly the right size, and I wear them every single day on the way to school. I hope we see you at Easter! Love from Bjørg and Åse';
+    for (const theme of IDS) for (const skill of LEVELS) for (const words of [long, `Hurra!\n${long.slice(0, 200)}`, 'x'.repeat(300), 'a\n'.repeat(150)]) {
+      const p = composeCard({ theme, skill, words }), note = p.quick.note!, where = `${theme} ${skill} ${words.slice(0, 12)}`;
+      expect(note, where).toBeDefined();
+      const all = (texts(p).map((l) => l.text).join('') + note.lines.join('')).replace(/\s/g, '').toUpperCase();
+      expect(all, where).toBe(words.replace(/\s/g, '').toUpperCase());
+      const l = p.layers.find((x): x is ImageLayer => x.kind === 'image')!, mm = 300 / 25.4;
+      expect(l.crop.w * l.sourceScale / mm).toBeCloseTo(note.w, 0);
+      expect(note.w, where).toBeLessThanOrEqual(p.canvas.widthPx / mm - 20);
+      expect(l.transform.y / mm + note.h / 2, where).toBeLessThan(p.canvas.heightPx / mm - 2);
+      expect(p.assets[note.asset]).toMatchObject({ width: l.crop.w, height: l.crop.h });
+      if (skill !== 'daycare') for (const t of texts(p)) expect(t.transform.y + measureLettering(p, t).h / 2, where).toBeLessThan(l.transform.y - (note.h / 2 - 3) * mm);
+    }
+    expect(composeCard({ theme: 'birthday', skill: 'weekend', words: 'Happy birthday Ella' }).quick.note).toBeUndefined();
+  });
+
+  it('cuts out the first line or sentence', () => {
+    expect(splitWords('Happy birthday!\nMay your day be good')).toEqual({ head: 'Happy birthday!', rest: 'May your day be good' });
+    expect(splitWords('Hurra for 17. mai i dag! Vi feirer')).toEqual({ head: 'Hurra for 17. mai i dag!', rest: 'Vi feirer' });
+    expect(splitWords('Kjære mormor, tusen takk for')).toEqual({ head: 'Kjære mormor,', rest: 'tusen takk for' });
+    expect(splitWords('no stop in here at all')).toEqual({ head: '', rest: 'no stop in here at all' });
+  });
+
+  it('gives a small photo a smaller place, never a larger one', () => {
+    const wide = (w: number, h: number, whole: boolean): number => {
+      const asset = { ...photo, width: w, height: h }, mask = { ...asset, id: 'm1', kind: 'mask' } as AssetMeta;
+      const p = composeCard({ theme: 'birthday', skill: 'weekend', photos: [{ asset, ...(whole ? {} : { cutout: { mask, box: { x: 0, y: 0, w, h } } }) }] });
+      const l = p.layers.find((x): x is ImageLayer => x.kind === 'image')!;
+      return l.crop.w * l.sourceScale;
+    };
+    for (const whole of [true, false]) {
+      expect(wide(120, 160, whole) / wide(1200, 1600, whole)).toBeCloseTo(0.75, 1);
+      expect(wide(900, 1200, whole)).toBeCloseTo(wide(1200, 1600, whole), 0);
+    }
+  });
+
   it('makes a card without words', () => {
     expect(texts(composeCard({ theme: 'wedding', skill: 'weekend', words: '' }))).toHaveLength(0);
   });
@@ -139,21 +218,49 @@ describe('composeCard', () => {
   });
 
   it('puts a photo in place of the big shape, whole on a mat or cut out', () => {
-    const print = composeCard({ theme: 'birthday', skill: 'weekend', photo: { asset: photo } });
+    const print = composeCard({ theme: 'birthday', skill: 'weekend', photos: [{ asset: photo }] });
     expect(print.layers.filter((l) => l.kind === 'image')).toHaveLength(1);
     expect(print.layers.some((l) => l.name === 'Mat')).toBe(true);
     expect(print.assets.a1).toBe(photo);
     const mask = { ...photo, id: 'm1', kind: 'mask' } as AssetMeta;
-    const cut = composeCard({ theme: 'birthday', skill: 'weekend', photo: { asset: photo, cutout: { mask, box: { x: 100, y: 200, w: 600, h: 1300 } } } });
+    const cut = composeCard({ theme: 'birthday', skill: 'weekend', photos: [{ asset: photo, cutout: { mask, box: { x: 100, y: 200, w: 600, h: 1300 } } }] });
     const l = cut.layers.find((x): x is ImageLayer => x.kind === 'image')!;
     expect(l.maskAssetId).toBe('m1');
     expect(cut.layers.some((x) => x.name === 'Mat')).toBe(false);
     expect(cut.assets.m1).toBe(mask);
     // the skilled cut inside the edge: no rim of the background
     for (const skill of ['master', 'god'] as const) {
-      const q = composeCard({ theme: 'birthday', skill, photo: { asset: photo, cutout: { mask, box: { x: 100, y: 200, w: 600, h: 1300 } } } });
+      const q = composeCard({ theme: 'birthday', skill, photos: [{ asset: photo, cutout: { mask, box: { x: 100, y: 200, w: 600, h: 1300 } } }] });
       expect(q.layers.find((x) => x.kind === 'image')!.look?.cut?.marginMm).toBeLessThan(0);
     }
+  });
+
+  it('lays two or three photos on one card at every level: all whole, apart, and off the words', () => {
+    const mm = 300 / 25.4;
+    const some = (n: number, kinds: string): { asset: AssetMeta; cutout?: { mask: AssetMeta; box: { x: number; y: number; w: number; h: number } } }[] => [[1200, 1600], [1600, 1200], [900, 1600], [800, 800]].slice(0, n).map(([width, height], i) => {
+      const asset = { ...photo, id: `p${i}`, width, height } as AssetMeta;
+      return kinds === 'cut' || (kinds === 'mixed' && i % 2) ? { asset, cutout: { mask: { ...asset, id: `m${i}`, kind: 'mask' } as AssetMeta, box: { x: 0, y: 0, w: width * 0.6, h: height * 0.9 } } } : { asset };
+    });
+    const long = 'Dear Grandma, thank you so much for the lovely mittens you knitted for me. They are warm and exactly the right size, and I wear them every single day.';
+    for (const theme of ['birthday', 'may-17', 'wedding']) for (const skill of LEVELS) for (const n of [2, 3]) for (const kinds of ['whole', 'cut', 'mixed']) for (const [take, words] of [[0, undefined], [1, undefined], [0, long], [0, '']] as const) {
+      const p = composeCard({ theme, skill, take, words, photos: some(n, kinds) }), where = `${theme} ${skill} ${n} ${kinds} ${take} ${p.quick.recipe} ${words?.slice(0, 4)}`;
+      expect(p.quick.parts.filter((x) => x.role.startsWith('photo')).map((x) => x.role), where).toEqual(['photo', 'photo1', 'photo2'].slice(0, n));
+      expect(p.quick.photos, where).toHaveLength(n);
+      const own = p.layers.filter((l): l is ImageLayer => l.kind === 'image' && l.name === 'Photo');
+      expect(own.map((l) => l.sourceAssetId), where).toEqual(['p0', 'p1', 'p2'].slice(0, n));
+      // with the mats under them
+      const rooms = own.map((l) => {
+        const mat = p.layers.find((m) => m.name === 'Mat' && m.kind === 'shape' && p.quick.parts.some((x) => x.ids.includes(m.id) && x.ids.includes(l.id)));
+        return mat?.kind === 'shape' ? extent({ x: mat.transform.x / mm, y: mat.transform.y / mm, w: mat.width / mm, h: mat.height / mm, rot: mat.transform.rotation }) : extent({ x: l.transform.x / mm, y: l.transform.y / mm, w: (l.crop.w * l.sourceScale) / mm, h: (l.crop.h * l.sourceScale) / mm, rot: l.transform.rotation });
+      });
+      rooms.forEach((r, i) => {
+        expect(Math.max(r.w, r.h), where).toBeGreaterThan(skill === 'daycare' ? 20 : 24); // a child's cut-out has a wide rim besides
+        expect(Math.min(r.x - r.w / 2, r.y - r.h / 2, p.canvas.widthPx / mm - r.x - r.w / 2, p.canvas.heightPx / mm - r.y - r.h / 2), where).toBeGreaterThan(skill === 'daycare' ? -3 : 1);
+        for (const q of rooms.slice(i + 1)) expect(overlapArea(r, q) / Math.min(r.w * r.h, q.w * q.h), where).toBeLessThan(skill === 'daycare' ? 0.3 : skill === 'kindergarten' ? 0.12 : 0.01);
+        if (skill !== 'daycare') for (const t of texts(p)) { const m = measureLettering(p, t); expect(overlapArea(r, extent({ x: t.transform.x / mm, y: t.transform.y / mm, w: m.w / mm, h: m.h / mm, rot: t.transform.rotation })), where).toBeLessThan(3); }
+      });
+    }
+    expect(composeCard({ theme: 'birthday', skill: 'weekend', photos: some(4, 'whole') }).quick.photos).toHaveLength(3);
   });
 
   it('never repeats a layout in a row', () => {

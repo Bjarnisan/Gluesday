@@ -3,7 +3,7 @@ import { STOCK, type Stock } from '../model/occasions';
 import type { LevelId } from '../model/compositionRecipes';
 import { groupIndex } from '../model/groups';
 import type { ID, Layer, Project } from '../model/types';
-import { composeCard, type QuickEdit, type QuickInput, type QuickMeta, type QuickPart, type QuickPhoto } from './composeCard';
+import { BLURRED_DPI, composeCard, MOST_PHOTOS, SOFT_DPI, type QuickEdit, type QuickInput, type QuickMeta, type QuickPart, type QuickPhoto } from './composeCard';
 import { motifRing } from './motifs';
 import { greetingOf, QUICK_THEMES } from './themes';
 
@@ -30,7 +30,7 @@ function readEdit(v: unknown): QuickEdit | null {
   return Object.keys(out).length ? out : null;
 }
 
-function readPhoto(v: unknown): QuickMeta['photo'] | null {
+function readPhoto(v: unknown): NonNullable<QuickMeta['photos']>[number] | null {
   const p = obj(v), b = obj(p?.box);
   if (!p || typeof p.asset !== 'string') return null;
   const box = b && real(b.x) && real(b.y) && real(b.w) && real(b.h) && b.w > 0 && b.h > 0 ? { x: b.x, y: b.y, w: b.w, h: b.h } : null;
@@ -46,14 +46,14 @@ export function quickOf(project: { quick?: unknown }): QuickMeta | null {
   const edits: Record<string, QuickEdit> = {};
   for (const [role, v] of Object.entries(obj(q.edits) ?? {})) {
     const e = readEdit(v);
-    if (e && /^(hero|photo|(small|fine|words)[0-9]{1,3})$/.test(role)) edits[role] = e;
+    if (e && /^(hero|photo[12]?|note|(small|fine|words)[0-9]{1,3})$/.test(role)) edits[role] = e;
   }
   const parts = (Array.isArray(q.parts) ? q.parts : []).flatMap((v): QuickPart[] => {
     const p = obj(v);
     if (!p || typeof p.role !== 'string' || typeof p.label !== 'string' || !Array.isArray(p.ids)) return [];
     return [{ role: p.role, label: p.label, ids: p.ids.filter((id): id is ID => typeof id === 'string'), ...(shapeId(p.shape) ? { shape: p.shape } : {}), ...(stock(p.colour) ? { colour: p.colour } : {}) }];
   });
-  const photo = readPhoto(q.photo);
+  const photos = (Array.isArray(q.photos) ? q.photos : []).slice(0, MOST_PHOTOS).flatMap((v) => readPhoto(v) ?? []);
   return {
     v: 1, theme, skill: q.skill as LevelId, lang, take: count(q.take), set: count(q.set) % 3, parts,
     greeting: typeof q.greeting === 'string' ? q.greeting.slice(0, MOST_LETTERS) : greetingOf(theme, lang),
@@ -63,16 +63,26 @@ export function quickOf(project: { quick?: unknown }): QuickMeta | null {
     ...(Object.keys(edits).length ? { edits } : {}),
     ...(count(q.letters) ? { letters: count(q.letters) } : {}),
     ...(count(q.ink) ? { ink: count(q.ink) } : {}),
-    ...(photo ? { photo } : {}),
+    ...(photos.length ? { photos } : {}),
   };
 }
 
-export function photoOf(project: Project): QuickPhoto | null {
-  const p = quickOf(project)?.photo;
-  const asset = p && project.assets[p.asset];
-  if (!p || !asset) return null;
-  const mask = p.mask ? project.assets[p.mask] : undefined;
-  return { asset, ...(mask && p.box ? { cutout: { mask, box: p.box } } : {}), ...(p.whole ? { whole: true } : {}) };
+export function photosOf(project: Project): QuickPhoto[] {
+  return (quickOf(project)?.photos ?? []).flatMap((p): QuickPhoto[] => {
+    const asset = project.assets[p.asset], mask = p.mask ? project.assets[p.mask] : undefined;
+    return asset ? [{ asset, ...(mask && p.box ? { cutout: { mask, box: p.box } } : {}), ...(p.whole ? { whole: true } : {}) }] : [];
+  });
+}
+
+/** Which photo a thing on the card is; -1 = none. */
+export const photoIndex = (role: string): number => (/^photo[12]?$/.test(role) ? Number(role.slice(5) || 0) : -1);
+
+/** How the photos will look on paper at the size they have now, by the dots per inch of the poorest one. */
+export function photoOnPaper(project: Project): 'fine' | 'soft' | 'blurred' {
+  const ids = new Set(quickOf(project)?.parts.flatMap((p) => (photoIndex(p.role) < 0 ? [] : p.ids)));
+  const dpi = Math.min(...project.layers.map((l) => (l.kind === 'image' && ids.has(l.id) ? project.canvas.dpi / l.sourceScale : Infinity)));
+  // a hair under is not worth a word
+  return dpi < BLURRED_DPI ? 'blurred' : dpi < SOFT_DPI * 0.97 ? 'soft' : 'fine';
 }
 
 /** What composeCard needs to make this card again; with changes on top it is how every choice works. */
@@ -80,7 +90,7 @@ export function inputOf(project: Project): QuickInput | null {
   const q = quickOf(project);
   if (!q) return null;
   return {
-    theme: q.theme, skill: q.skill, take: q.take, lang: q.lang, photo: photoOf(project),
+    theme: q.theme, skill: q.skill, take: q.take, lang: q.lang, photos: photosOf(project),
     ...(q.words !== undefined ? { words: q.words } : {}),
     ...(q.edits ? { edits: q.edits } : {}),
     ...(q.letters ? { letters: q.letters } : {}),

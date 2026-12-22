@@ -13,7 +13,7 @@
 import { log } from '../../diag/log';
 import type { Project } from '../../model/types';
 import { newId } from '../../util/random';
-import { mimeForExt, normalizeProject, referencedAssetIds } from '../zip';
+import { mimeForExt, normalizeProject, referencedAssetIds, type LayerMemo } from '../zip';
 import { encodeHistorySides } from './diff';
 import {
   FILE_HISTORY_MAX_JSON_BYTES,
@@ -200,7 +200,7 @@ export interface FileHistoryRead {
  * own pictures are registered before this runs. Never throws: problems come back as text and the
  * history is shortened or empty.
  */
-export function readFileHistory(raw: UnpackedRaw, main: Project, opts: { renamedFrom: string | null; isRegistered(id: string): boolean; now(): number }): FileHistoryRead {
+export function readFileHistory(raw: UnpackedRaw, main: Project, opts: { renamedFrom: string | null; isRegistered(id: string): boolean }): FileHistoryRead {
   const problems: string[] = [];
   const empty = (writtenAt = 0): FileHistoryRead => ({ past: [], future: [], extraAssets: [], problems, left: { ...NO_LEFT }, writtenAt });
   try {
@@ -225,13 +225,13 @@ export function readFileHistory(raw: UnpackedRaw, main: Project, opts: { renamed
     const inFile = (id: string): boolean => Object.prototype.hasOwnProperty.call(file.assets, id) && raw.assetFile(id) !== null;
     const available = (id: string): boolean => opts.isRegistered(id) || inFile(id);
     const brokenAtOpen = new Set(projectNeeds(main).filter((id) => !available(id)));
+    const read: LayerMemo = new WeakMap();
     const deps: RestoreDeps<Project> = {
-      normalize: (r, warnings) => normalizeProject(r, warnings),
+      normalize: (r, warnings) => normalizeProject(r, warnings, read),
       pin: (r) => pinRawSnapshot(r, main.id, CARD_LAYER_KINDS),
       fixup: makeOpenRenameFixup<Project>(opts.renamedFrom),
       check: makePictureCheck(projectNeeds, available, brokenAtOpen),
       newStepId: () => newId('h_'),
-      now: opts.now,
     };
     const restored = restoreHistory(rawBase, main, file.undo, file.redo, deps);
     problems.push(...restored.problems);

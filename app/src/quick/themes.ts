@@ -1,6 +1,6 @@
 /**
  * The occasions of the quick card (docs/MINIMAL_VERSION.md). Colours, motifs and greetings come from model/occasions.ts;
- * this file adds the four occasions that file does not have and says which of the ten tiles there are, what the big shape
+ * this file adds the five occasions that file does not have and says which tiles there are, what the big shape
  * is, and which layout a level starts with. DATA ONLY.
  */
 import { OCCASIONS, type ColourSet, type Occasion, type Stock } from '../model/occasions';
@@ -27,6 +27,11 @@ const EXTRA: Occasion[] = [
     sets: [set('cream', 'blue', 'red'), set('blush', 'navy', 'darkred'), set('blue', 'cream', 'yellow')],
     motifs: ['heart', 'sun', 'leaf', 'bird', 'flower'],
     en: ['Hello you', 'Just because', 'Have a lovely day'], nb: ['Hei du', 'Bare fordi', 'Ha en fin dag'] },
+  // red, white and blue, with birch leaves; never a red card: the flag must show
+  { ...base, id: 'may-17', name: '17 May', colours: ['navy', 'white', 'red', 'paleblue', 'leaf'],
+    sets: [set('white', 'red', 'navy'), set('paleblue', 'navy', 'darkred'), set('navy', 'white')],
+    motifs: ['ribbon-rosette', 'flag', 'leaf'],
+    en: ['Happy 17 May', 'Happy Constitution Day', 'Hurrah for Norway'], nb: ['Gratulerer med dagen', 'Hurra for 17. mai', 'God 17. mai'] },
 ];
 
 export interface QuickTheme {
@@ -51,7 +56,7 @@ const occasion = (id: string): Occasion => {
   return o;
 };
 
-/** The ten tiles, in their fixed order (the one that fits the date is moved first by tilesFor). */
+/** The tiles, in their fixed order (the one that fits the date is moved first by tilesFor). */
 export const QUICK_THEMES: readonly QuickTheme[] = [
   { occasion: occasion('christmas'), heroes: ['app:tree', 'app:ornament', 'present'], small: ['app:star', 'app:snowflake', 'app:snowflake', 'heart', 'app:star'], ground: 'white', set: 2,
     first: first('hero-over-words', 'row-of-three', 'words-over-hero', 'corner-cluster', 'thirds') },
@@ -73,6 +78,8 @@ export const QUICK_THEMES: readonly QuickTheme[] = [
     first: first('hero-over-words', 'triangle-scatter', 'framed', 'thirds', 'side-strip') },
   { occasion: occasion('just-because'), heroes: ['heart', 'sun', 'bird'], small: ['leaf', 'flower', 'sun', 'leaf', 'app:circle'], ground: 'mint',
     first: first('row-of-three', 'triangle-scatter', 'side-strip', 'triangle-scatter', 'corner-cluster') },
+  { occasion: occasion('may-17'), heroes: ['ribbon-rosette', 'flag'], small: ['flag', 'leaf', 'flag', 'leaf', 'flag'], ground: 'leaf',
+    first: first('hero-over-words', 'words-over-hero', 'hero-over-words', 'thirds', 'wreath') },
 ];
 
 export type GreetingLang = 'en' | 'nb';
@@ -83,10 +90,13 @@ export const greetingOf = (id: string, lang: GreetingLang): string => themeById(
 /** Used when the first greeting would be too small on a card (one long word in one line). */
 export const SHORT_GREETING: Partial<Record<string, Record<GreetingLang, string>>> = { congratulations: { en: 'Congrats', nb: 'Godt jobbet' } };
 
-/** The tiles with the one that fits the date first: Christmas from 15 November to 24 December, else Birthday. */
+/** At Daycare a long greeting cannot even be guessed on this card (the letters stay as clumsy as they are). */
+export const DAYCARE_GREETING: Partial<Record<string, Record<GreetingLang, string>>> = { 'new-baby': { en: 'Hello baby', nb: 'Hei baby' } };
+
+/** The tiles with the one that fits the date first: Christmas from 15 November to 24 December, 17 May from 15 April, else Birthday. */
 export function tilesFor(date: Date): { themes: QuickTheme[]; soon: string | null } {
   const md = (date.getMonth() + 1) * 100 + date.getDate();
-  const soon = md >= 1115 && md <= 1224 ? 'christmas' : null;
+  const soon = md >= 1115 && md <= 1224 ? 'christmas' : md >= 415 && md <= 517 ? 'may-17' : null;
   const lead = soon ?? 'birthday';
   return { themes: [themeById(lead), ...QUICK_THEMES.filter((t) => t.occasion.id !== lead)], soon };
 }

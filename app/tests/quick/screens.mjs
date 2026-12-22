@@ -3,7 +3,7 @@
  * The quick card's screens in a real browser: the way through with the mouse, all of it again with the keyboard only, and
  * small windows. Takes pictures and checks what they should show.
  *
- *   node tests/quick/screens.mjs --out <folder> [--base http://localhost:5203] [--only mouse,keys,photo,small]
+ *   node tests/quick/screens.mjs --out <folder> [--base http://localhost:5203] [--only mouse,keys,photo,long,small]
  *
  * The program's server is played here (a list of saved cards in memory), so nothing reaches a projects folder.
  */
@@ -15,10 +15,11 @@ import { fileURLToPath } from 'node:url';
 const args = process.argv.slice(2);
 const flag = (k, d) => { const i = args.indexOf(`--${k}`); return i < 0 ? d : args[i + 1]; };
 const BASE = flag('base', 'http://localhost:5203'), OUT = flag('out', '.');
-const ONLY = flag('only', 'mouse,keys,photo,small').split(',');
+const ONLY = flag('only', 'mouse,keys,photo,long,small').split(',');
 const SAMPLES = join(dirname(fileURLToPath(import.meta.url)), '../../public/samples');
 mkdirSync(OUT, { recursive: true });
 let bad = 0;
+if (ONLY.some((k) => !['mouse', 'keys', 'photo', 'long', 'small'].includes(k))) throw new Error(`--only ${ONLY}: not known`);
 const check = (ok, what) => { console.log(`${ok ? 'ok ' : 'BAD'} ${what}`); if (!ok) bad++; };
 
 const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-unsafe-swiftshader'] });
@@ -100,7 +101,7 @@ try {
     await ready(page);
     check((await card(page)).words === 'HAPPY BIRTHDAY ELLA', 'typing replaces the greeting');
     await page.setInputFiles('input[type=file]', join(SAMPLES, 'cat-tabby.jpg'));
-    await page.waitForFunction(() => !!window.__projectIO.store.useStore.getState().project.quick?.photo);
+    await page.waitForFunction(() => !!window.__projectIO.store.useStore.getState().project.quick?.photos);
     await ready(page);
     await shot(page, '3-own-photo-and-words');
     await tidy(page, 'photo');
@@ -112,7 +113,7 @@ try {
     await page.waitForFunction(() => window.__projectIO.store.useStore.getState().project.quick.skill === 'weekend');
     await ready(page);
     await page.getByRole('button', { name: 'No photo' }).click();
-    await page.waitForFunction(() => !window.__projectIO.store.useStore.getState().project.quick.photo);
+    await page.waitForFunction(() => !window.__projectIO.store.useStore.getState().project.quick.photos);
     await ready(page);
     // pick, move, pull, and the few actions
     let b = await box(page, 'hero');
@@ -225,8 +226,10 @@ try {
     await page.waitForSelector('.q-tile');
     await page.locator('.q-tile').first().focus();
     await press('ArrowRight');
+    const under = await page.evaluate(() => { const a = document.activeElement.getBoundingClientRect(); const mid = (b) => b.left + b.width / 2; return [...document.querySelectorAll('.q-tile')].filter((t) => t.getBoundingClientRect().top > a.bottom - 6).sort((s, t) => Math.abs(mid(s.getBoundingClientRect()) - mid(a)) - Math.abs(mid(t.getBoundingClientRect()) - mid(a)))[0]?.textContent; });
     await press('ArrowDown');
-    check(await now() === 'Get well', `arrow keys walk over the tiles as they lie (${await now()})`);
+    check(!!under && await now() === under, `arrow keys walk over the tiles as they lie (${await now()})`);
+    await page.getByRole('button', { name: 'Get well' }).focus();
     await shot(page, 'k1-tiles');
     await press('Enter');
     await ready(page);
@@ -307,13 +310,13 @@ try {
     check(!(await page.evaluate(() => window.__projectIO.store.useStore.getState().ui.dialog)), 'a photo dropped on the first page waits there; no other window opens');
     await page.getByRole('button', { name: 'Thank you' }).click();
     await ready(page);
-    let p = (await card(page)).quick.photo;
+    let p = (await card(page)).quick.photos?.[0];
     check(!!p?.mask, 'a thing on a plain wall is cut out');
     await shot(page, 'p1-cut-out');
     let b = await box(page, 'photo');
     await page.mouse.click(b.x + b.w / 2, b.y + b.h * 0.6);
     await page.getByRole('button', { name: 'Whole photo' }).click();
-    await page.waitForFunction(() => window.__projectIO.store.useStore.getState().project.quick.photo.whole);
+    await page.waitForFunction(() => window.__projectIO.store.useStore.getState().project.quick.photos[0].whole);
     await ready(page);
     await shot(page, 'p2-whole-photo');
     b = await box(page, 'photo');
@@ -325,14 +328,14 @@ try {
     const c = await box(page, 'photo');
     check(Math.abs(c.x - b.x - 25) < 2 && Math.abs(c.w - b.w) < 2, 'the photo moves with the paper it lies on');
     await page.getByRole('button', { name: 'Cut out', exact: true }).click();
-    await page.waitForFunction(() => !window.__projectIO.store.useStore.getState().project.quick.photo.whole);
+    await page.waitForFunction(() => !window.__projectIO.store.useStore.getState().project.quick.photos[0].whole);
     await ready(page);
     await drop('letter.txt', 'text/plain', Buffer.from('hello'));
     await page.getByText('That file is not a picture').waitFor();
-    check(!!(await card(page)).quick.photo, 'a file that is not a picture changes nothing, and is said so');
+    check(!!(await card(page)).quick.photos, 'a file that is not a picture changes nothing, and is said so');
     // the photo is taken off the card: the occasion's own shape comes back
     await page.getByRole('button', { name: 'No photo' }).click();
-    await page.waitForFunction(() => !window.__projectIO.store.useStore.getState().project.quick.photo);
+    await page.waitForFunction(() => !window.__projectIO.store.useStore.getState().project.quick.photos);
     // no words at all
     await page.locator('#q-words').fill('');
     await page.waitForFunction(() => !window.__projectIO.store.useStore.getState().project.layers.some((l) => l.kind === 'text'));
@@ -345,16 +348,117 @@ try {
     await ready(page);
     check((await card(page)).words === 'TUSEN TAKK FOR HJELPEN, KJÆRE BJØRG' && (await page.locator('#q-words').inputValue()) === 'Tusen takk for hjelpen, kjære Bjørg', `typing goes on while the card is made (${(await card(page)).words})`);
     await shot(page, 'p4-long-words');
+    // two photos in one drop, while another occasion is being chosen: the card gets them
+    await page.getByRole('button', { name: 'Other occasion' }).click();
+    await page.waitForSelector('.q-tile');
+    await page.evaluate((data) => {
+      const dt = new DataTransfer(); for (const name of ['one.png', 'two.png']) dt.items.add(new File([Uint8Array.from(atob(data), (x) => x.charCodeAt(0))], name, { type: 'image/png' }));
+      for (const k of ['dragover', 'drop']) document.querySelector('.quick').dispatchEvent(new DragEvent(k, { bubbles: true, cancelable: true, dataTransfer: dt }));
+    }, pear.toString('base64'));
+    await page.getByText('Your photos are ready').waitFor();
+    await page.getByRole('button', { name: 'Wedding' }).click();
+    await ready(page);
+    let two = (await card(page)).quick;
+    check(two.theme === 'wedding' && two.photos?.length === 2 && two.parts.filter((x) => x.role.startsWith('photo')).length === 2, 'two photos dropped while an occasion is chosen are both on the card');
+    check(await page.evaluate(() => [...document.querySelectorAll('.q-kept img')].every((i) => i.naturalWidth > 20)), 'the card from before is kept, with its picture');
+    const other = await box(page, 'photo1');
+    await page.mouse.click(other.x + other.w / 2, other.y + other.h * 0.6);
+    const [pick] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Another photo' }).click()]);
+    await pick.setFiles(join(SAMPLES, 'cat-tabby.jpg'));
+    await page.waitForFunction((old) => window.__projectIO.store.useStore.getState().project.quick.photos[1].asset !== old, two.photos[1].asset);
+    await ready(page);
+    const now = (await card(page)).quick;
+    check(now.photos.length === 2 && now.photos[0].asset === two.photos[0].asset, 'Another photo takes the place of the one that was picked');
+    await shot(page, 'p5-two-photos');
     await page.context().close();
   }
 
-  if (ONLY.includes('small')) {    console.log('--- small windows');
+  if (ONLY.includes('long')) {
+    console.log('--- long words, small photo, 17 May');
+    const page = await open({ width: 1280, height: 800 }, '?view=quick');
+    await page.waitForSelector('.q-tile');
+    check((await page.locator('.q-tile').count()) === 11, 'eleven occasions');
+    await page.getByRole('button', { name: '17 May' }).click();
+    await ready(page);
+    await shot(page, 'l1-may-17');
+    const flag = await page.evaluate(() => window.__projectIO.store.useStore.getState().project.quick.parts.find((p) => p.shape === 'flag')?.role);
+    const f = await box(page, flag);
+    await page.mouse.click(f.x + f.w * 0.6, f.y + f.h * 0.4);
+    await page.getByRole('button', { name: 'Another shape' }).waitFor();
+    check((await page.getByRole('button', { name: 'Another colour' }).count()) === 0, 'a flag has no other colours');
+    await page.keyboard.press('Escape');
+    const said = 'Kjære bestemor! Tusen takk for de fine vottene du strikket til meg. De er varme og passer akkurat, og jeg bruker dem hver dag på vei til skolen. Vi gleder oss til å se deg i påsken. Klem fra Bjørg og Åse';
+    await page.locator('#q-words').fill(said);
+    await page.waitForFunction(() => window.__projectIO.store.useStore.getState().project.quick.parts.some((p) => p.role === 'note'));
+    await ready(page);
+    check(await page.getByText('the rest is printed on a note').isVisible(), 'long words: the hint says what happens to them');
+    const n = await box(page, 'note');
+    await page.mouse.click(n.x + n.w / 2, n.y + n.h / 2);
+    await page.getByRole('button', { name: 'Write' }).waitFor();
+    await tidy(page, 'note');
+    await shot(page, 'l2-printed-note');
+    await page.keyboard.press('Delete');
+    await page.waitForFunction(() => !window.__projectIO.store.useStore.getState().project.quick.parts.some((p) => p.role === 'note'));
+    check((await page.locator('#q-words').inputValue()) === 'Kjære bestemor!', 'the note taken off: the first line stays');
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await ready(page);
+    check((await page.locator('#q-words').inputValue()) === said && !!(await box(page, 'note')), 'Undo brings the note back');
+    await page.getByRole('button', { name: 'Save picture' }).click();
+    await page.getByText('Your card is saved').waitFor();
+    check(true, 'a card with a note is saved');
+    await page.getByRole('button', { name: 'Back to the card' }).click();
+    // a tiny photo
+    const tiny = await page.evaluate(async () => {
+      const bmp = await createImageBitmap(await (await fetch('/samples/cat-tabby.jpg')).blob());
+      const c = new OffscreenCanvas(150, Math.round((150 * bmp.height) / bmp.width));
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      const b = new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: 0.8 })).arrayBuffer());
+      return btoa(Array.from(b, (x) => String.fromCharCode(x)).join(''));
+    });
+    await page.locator('input[type=file]').setInputFiles({ name: 'tiny-cat.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(tiny, 'base64') });
+    await page.getByText('On paper it will look').waitFor();
+    await ready(page);
+    await tidy(page, 'small photo');
+    const fits = () => page.evaluate(() => { const s = document.querySelector('.q-sheet'), b = document.querySelector('.q-makers').getBoundingClientRect(), r = s.getBoundingClientRect(); return { over: s.scrollHeight - s.clientHeight, below: Math.round(b.bottom - r.bottom), names: [...document.querySelectorAll('.q-makers span')].every((e) => e.getBoundingClientRect().bottom <= r.bottom) }; });
+    let f1 = await fits();
+    check(f1.over <= 0 && f1.names, `long words, a small photo and its line: the whole sheet fits, with all five names (${JSON.stringify(f1)})`);
+    await shot(page, 'l3-small-photo');
+    const p = await box(page, 'photo');
+    await page.mouse.click(p.x + p.w / 2, p.y + p.h / 2);
+    for (let i = 0; i < 60 && (await page.getByText('On paper it will look').count()); i++) await page.keyboard.press('Minus');
+    check((await page.getByText('On paper it will look').count()) === 0, 'made smaller on the card, the warning goes away');
+    // two more in one go: three photos
+    await page.locator('input[type=file]').setInputFiles([join(SAMPLES, 'dog-corgi.jpg'), join(SAMPLES, 'cat-tabby.jpg')]);
+    await page.waitForFunction(() => window.__projectIO.store.useStore.getState().project.quick.photos?.length === 3);
+    await ready(page);
+    f1 = await fits();
+    check(f1.over <= 0 && f1.names, `the same with three photos (${JSON.stringify(f1)})`);
+    check((await page.getByRole('button', { name: 'One more' }).count()) === 0, 'three photos: no room for more, and none is offered');
+    await tidy(page, 'three photos');
+    await shot(page, 'l4-three-photos');
+    const second = await box(page, 'photo1');
+    await page.mouse.click(second.x + second.w / 2, second.y + second.h / 2);
+    await page.getByRole('button', { name: 'Take off' }).click();
+    await page.waitForFunction(() => window.__projectIO.store.useStore.getState().project.quick.photos.length === 2);
+    await ready(page);
+    check((await card(page)).quick.parts.filter((x) => x.role.startsWith('photo')).length === 2, 'one photo taken off: the other two get the room');
+    await page.locator('#q-words').fill('Happy birthday Ella');
+    await page.waitForFunction(() => !window.__projectIO.store.useStore.getState().project.quick.parts.some((x) => x.role === 'note'));
+    await ready(page);
+    await shot(page, 'l5-two-photos');
+    await page.context().close();
+  }
+
+  if (ONLY.includes('small')) {
+    console.log('--- small windows');
     for (const [name, width, height, touch] of [['s1-laptop', 1280, 640, false], ['s2-tablet', 900, 1100, true], ['s3-half-screen', 720, 860, false], ['s4-phone', 390, 780, true]]) {
       const page = await open({ width, height }, '?view=quick', touch ? { hasTouch: true, isMobile: name === 's4-phone' } : {});
       await page.waitForSelector('.q-tile');
       await page.waitForTimeout(700);
       await shot(page, `${name}-occasions`);
       await tidy(page, `${name} occasions`);
+      const last = await page.evaluate(() => { const t = [...document.querySelectorAll('.q-tile')].map((e) => e.getBoundingClientRect()), y = Math.max(...t.map((r) => r.top)), row = t.filter((r) => r.top === y), all = document.querySelector('.q-tiles').getBoundingClientRect(); return { n: row.length, off: Math.round((row[0].left + row.at(-1).right) / 2 - (all.left + all.right) / 2) }; });
+      check(last.n > 1 && Math.abs(last.off) < 3, `${name}: no occasion stands alone in the last row, and the row is in the middle (${last.n} tiles, ${last.off} px off)`);
       await page.getByRole('button', { name: 'Thank you' }).click();
       await ready(page);
       await shot(page, `${name}-card`);

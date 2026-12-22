@@ -496,6 +496,15 @@ is aligned to `alignPx` (at least 64), so tiles never seam; the coarse glow leve
 (long side at most 1024 px) that every tile samples in frame coordinates. The viewport and every export tiling see the
 same picture. The date stamp of the film camera comes from a glyph atlas made on the CPU (`glyphs.ts`).
 
+**Save or send** (`ui/dialogs/ExportDialog.tsx`) asks what the file is for; the logic is in `app/src/export/`. `choices.ts`
+(pure) turns a choice into an `ExportPlan`: a throw-away copy of the card (`Engine.exportPng(scale, copy)`; the card is
+never changed), pixel and millimetre size, DPI. `run.ts` renders and encodes it (`imageMeta.ts` writes the DPI, `pdf.ts`
+the PDF). `fold.ts`/`paperPlan.ts` lay out folded cards, bleed and marks (`paperDraw.ts` draws them; a card with pages
+supplies its own back and inside, else the inside right takes a typed message); `kit.ts` packs and `kitDraw.ts` draws the
+cut-out kit from the built pieces' printed colour and cut outlines. A copy whose pieces the editor has not cut (another
+page) is rendered by a second engine (`engineFor.ts`). Printing (File > Print, Ctrl+P) opens the same dialog on "Print at
+home"; `ui/menus/printCard.ts` sends the pages to the browser, and `printCard(project)` prints a card with no dialog.
+
 ### 7.4 Render programs, rules and the compile budget
 
 | Program | What | Compiled |
@@ -671,7 +680,7 @@ compared. A redo step that would bring back a picture the card no longer has is 
 | `diff.ts` | A structural diff chain: arrays of objects with unique `id`s are matched by id, `apply` is copy-on-write, untrusted steps are validated |
 | `file.ts` | Writing and reading `history.json`. Private by default: a saved file never carries a picture the card no longer has, unless "Also keep photos you removed" is on (undo side only, 8 MiB) |
 | `record.ts` | The autosave record's history: the full in-memory history (150 steps per side, 4 MB of step JSON, 64 MiB of pictures) |
-| `trim.ts`, `restore.ts` | How much fits; restoring a chain newest first, every snapshot through `normalizeProject`, within 1.5 s |
+| `trim.ts`, `restore.ts` | How much fits; restoring a chain newest first, every snapshot through `normalizeProject` (a piece that did not change is read once). A limit on the counted work, not on the time, stops only a damaged file, so a busy computer never costs a step |
 | `nav.ts`, `prefs.ts` | Undo / redo by n steps, History list rows; the "Saved cards keep: Off / 20 / 50 / 150 steps" preference (default 150 since 19 Dec, owner decision history-steps) |
 | `plan.ts`, `openGuard.ts` | Crash restore: offering the card "without the last change", and asking before opening a card that crashed |
 
