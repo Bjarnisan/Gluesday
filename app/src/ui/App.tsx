@@ -29,6 +29,7 @@ import { useQuickEntry } from '../quick/entry';
 import { QuickNote } from '../quick/QuickLink';
 import { installCat } from '../cat/install';
 import { installAlive } from '../alive/install';
+import { installTheatre } from '../theatre/install';
 import { installSibling } from '../sibling/install';
 import './app.css';
 
@@ -53,6 +54,8 @@ function ProjectLifecycle() {
   useEffect(() => installCat(), []);
   // the card that comes alive when left alone: the same, one timeout until then
   useEffect(() => installAlive(), []);
+  // experiment: the toy theatre, only with ?theatre=1
+  useEffect(() => installTheatre(), []);
   // the little sibling: off unless switched on, and then only its door
   useEffect(() => installSibling(), []);
   return null;
