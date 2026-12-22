@@ -1,7 +1,7 @@
 /**
  * Pure CPU contact helpers (GLU-032..043): how well a glued piece touches what is below it.
- * No DOM, no shader, no state. Not yet wired into glueMap/rasterize, so rendered output is unchanged;
- * these are the numbers the later glue-build stage reads. Skill is the 0..1 ladder (model/skill.ts).
+ * No DOM, no shader, no state. The pressing values are used by glueMap, gluePass, the renderer and the Look panel; the
+ * contact fractions and contactLiftMm are not used yet. Skill is the 0..1 ladder (model/skill.ts).
  */
 import type { GlueTypeId, PaperType, PieceLook } from '../model/types';
 import { beyondHumanScale } from '../model/skill';

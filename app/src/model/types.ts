@@ -960,7 +960,7 @@ export interface Project {
    * (project/zip.ts normalizeProject removes it, state/pieceDefaults.ts removes the last field's key).
    */
   pieceDefaults?: PieceDefaults;
-  /** Peel marks left by lifted glued pieces (model/peelMarks.ts). Absent = none; never an empty list. Not rendered yet. */
+  /** Peel marks left by lifted glued pieces (model/peelMarks.ts). Absent = none; never an empty list. */
   peels?: PeelMark[];
   /** Dry-fit moves kept with the card (DOC-089): where loose pieces sat when a move began. Capped at 200; absent = none. */
   dryFitMoves?: { layerId: ID; footprint: { x: number; y: number; rotation: number; w: number; h: number } }[];

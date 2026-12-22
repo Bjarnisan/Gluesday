@@ -1,6 +1,6 @@
 /**
  * Light model for clear, milky and opaque drops and films of glue on paper, from a height map, in one pass.
- * NOT WIRED IN: nothing imports this file yet (see DROP_LIGHT_ENABLED). Physics, sources and the per-glue table:
+ * Used by the hot glue (glue/hotGlueShader.ts, HOT_DROP_LIGHT). Physics, sources and the per-glue table:
  * docs/DROPLETS.md. Prototype that uses the same GLSL text: references/prototypes/droplets/ (keep the two in step).
  *
  * What it does that the glue shaders do not: the key lamp is focused by the glue's surface (a bright patch under the crest
@@ -10,10 +10,9 @@
  * To use it in a glue program: define `float dlH(vec2 pMm)` (thickness in mm; with the 0.25 mm glue map use
  * min(H, D * tan(contact angle)) so the edge is sharp) and `vec3 dlPaper(vec2 pMm)` (linear backdrop colour divided by the
  * flat light level), include DROP_LIGHT, then call dlShade(p, V, e, mat, light, shadow) with e >= 0.5 mm for the 0.25 mm
- * map. Frame: x right, y down, z up, mm. Cost, measured in the prototype on the same height map against today's hot-glue
- * lighting: about 2.1 times per covered pixel (0.20 against 0.095 ms per megapixel, RTX 3080, 22 Dec).
+ * map. Frame: x right, y down, z up, mm. Cost, measured in the prototype on the same height map against the rim-line
+ * hot-glue lighting it replaced: about 2.1 times per covered pixel (0.20 against 0.095 ms per megapixel, RTX 3080, 22 Dec).
  */
-export const DROP_LIGHT_ENABLED = false;
 
 /** Material numbers per glue (docs/DROPLETS.md section 5; most are estimates, tagged there). Lengths in mm. */
 export interface DropMaterial {
