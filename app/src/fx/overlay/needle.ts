@@ -56,7 +56,8 @@ export function drawNeedle(x: CanvasRenderingContext2D, points: readonly Pt[], u
   x.beginPath();
   x.moveTo(back[0], back[1]);
   x.quadraticCurveTo(eye[0] - 4, eye[1] + 8, eye[0] - dx * 2.2, eye[1] - dy * 2.2);
-  x.stroke();
+  // ('none': the needle tool has no thread)
+  if (colour !== 'none') x.stroke();
   const nx = -dy, ny = dx;
   x.fillStyle = '#aeb2b8';
   x.beginPath();

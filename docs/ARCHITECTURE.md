@@ -383,6 +383,16 @@ constant, `MAX_GROUP_DEPTH` in `model/groups.ts`; the model, the heal and the fu
   `pricked` on the piece.
 - **Guard.** `craftbox/__tests__/stitches.test.ts`.
 
+### Pin holes
+
+- **What.** `craft: 'pins'` layers keep their holes (x, y, radius), made once by `craftbox/pins.ts` as the hand's skill had it.
+  A pierced piece keeps its share in `punctures`, by the pins layer that made them; `punctureLayers` turns that into layers
+  that exist only for drawing. `pinSprite.ts` stamps the holes, `ui/viewport/pinTool.ts` is the needle on the card,
+  `candle/flat.ts` `paintShine` lights them (and those of sewn things).
+- **Keep.** Holes in the card are drawn under every piece; a card without pins takes none of these paths. Shine is the
+  lighter of two, never their sum, so that close holes do not read as an open window.
+- **Guard.** `craftbox/__tests__/pins.test.ts`.
+
 ### Glitter and stickers
 
 - **Glitter.** A `glitter` layer is a deposit poured on glue and blown (`glitter/model.ts`, `actions.ts`; the

@@ -86,6 +86,7 @@ export type IconName =
   | 'eyes'
   | 'yarn'
   | 'thread'
+  | 'pins'
   | 'glitter'
   // things that move (mech/)
   | 'flap'
@@ -651,6 +652,12 @@ function build(): Record<IconName, Part[]> {
       { d: poly([[19, 7.6], [13.2, 7.6], [15, 12.4], [17.2, 14.4], [16, 19], [19, 19]], 0.06), c: 'red' },
       { d: star(12, 5, 2, 0.85, 5, -90, 0.04), c: 'gold' },
       { d: poly(rect(3.6, 19.2, 16.8, 1.6), 0.03), c: 'gold' },
+    ],
+    // the needle tool: a needle stuck in a cork
+    pins: [
+      { d: poly([[6.2, 13.6], [17.8, 13], [16.8, 21.4], [7.4, 21.8]], 0.04), c: 'brown' },
+      { d: poly([[11.4, 4.4], [13, 4.4], [12.6, 15.6], [11.9, 16.4]], 0.02), c: 'metal' },
+      { d: poly([[12.2, 1.8], [14.4, 3.4], [12.3, 6], [10, 3.6]], 0.05), c: 'red' },
     ],
   };
 }
