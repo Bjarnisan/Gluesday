@@ -11,6 +11,7 @@ import { addAngles, droopAngles, foldAngleDeg, foldRestDeg, peelAngles, poseFrom
 import { crackAt, gapAt, inRings, ringBounds } from '../rip';
 import { posedTime } from '../timing';
 import { clamp, clamp01, lerp, smooth, type Pt } from '../types';
+import type { Rise } from './ground';
 import { drawPick, type CraftPlay } from './pickOff';
 import { makeBar, makePart, newCanvas, type Bar, type Canvas, type Ctx, type PartPicture, type Sprite, type View } from './sprites';
 
@@ -20,7 +21,11 @@ export interface Scene {
   /** Unit vector towards the light, y down, z up. */
   light: [number, number, number];
   centre: Pt;
+  /** The tilted view: how high the eye is (`centre` is the spot under it), and the card under the pieces. Absent: EYE_MM over the card. */
+  tilt?: { eyeMm: number; rise: Rise };
 }
+/** The tilted view: nothing is lifted higher than this share of the eye's height, or a low eye would see it far away. */
+const LOW_EYE = 0.3;
 export const EYE_MM = 620;
 
 export function lightVector(azimuthDeg: number, elevationDeg: number): [number, number, number] {
@@ -153,6 +158,8 @@ export class Painter {
   /** The same on the coarse shadow canvas. */
   private low = { x0: 0, y0: 0, x1: 0, y1: 0 };
   private high = 0;
+  /** The middle of the piece being drawn, as it lay on the card. */
+  private mid: Pt = [0, 0];
 
   constructor(private readonly ctx: Ctx) {}
 
@@ -170,13 +177,28 @@ export class Painter {
 
   /** A craft box thing on its way off (pickOff.ts). */
   pick(play: CraftPlay, t: number, alpha: number): void {
-    drawPick(this.ctx, this.scene, play, t, alpha);
+    const b = ringBounds(play.rings);
+    drawPick(this.ctx, { ...this.scene, view: this.near([(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]) }, play, t, alpha);
+  }
+
+  /** Tilted: where on the table a point `z` over the paper under it is seen, and how much larger. */
+  private seen(px: number, py: number, z: number): [number, number, number] {
+    const { centre: [cx, cy], tilt } = this.scene;
+    const q = tilt!.eyeMm / (tilt!.eyeMm - Math.min(z + tilt!.rise(px, py), tilt!.eyeMm * LOW_EYE));
+    return [cx + (px - cx) * q, cy + (py - cy) * q, q];
+  }
+  /** The view for what lies on the card round `at`: tilted, the card is a little over the table there. */
+  private near(at: Pt): View {
+    const { view, tilt } = this.scene;
+    if (!tilt) return view;
+    const [x, y, q] = this.seen(at[0], at[1], 0), k = view.k * q;
+    return { k, ox: x * view.k + view.ox - at[0] * k, oy: y * view.k + view.oy - at[1] * k };
   }
 
   /** A picture lying still on the card. Drawn on whole pixels when the view has not changed since it was taken. */
   still(s: Sprite, alpha: number, c = this.ctx): void {
     if (alpha <= 0) return;
-    const { view } = this.scene;
+    const view = this.near([s.x + s.canvas.width / s.k / 2, s.y + s.canvas.height / s.k / 2]);
     const r = view.k / s.k;
     const x = s.x * view.k + view.ox, y = s.y * view.k + view.oy;
     c.globalAlpha = alpha;
@@ -193,13 +215,17 @@ export class Painter {
   // ---- low level: one transform for the picture and its shadow -----------------------------------------------------------
 
   private put(x: Ctx, res: number, at: Pt, angle: number, z: number, shadow: boolean): void {
-    const { view, centre, light } = this.scene;
+    const { view, centre, light, tilt } = this.scene;
     let k = view.k, px = at[0], py = at[1];
     if (shadow) {
       const f = Math.min(2.2, 1 / light[2]);
       px -= light[0] * f * z;
       py -= light[1] * f * z;
-    } else {
+    }
+    if (tilt) {
+      const [sx, sy, q] = this.seen(px, py, shadow ? 0 : z);
+      [px, py, k] = [sx, sy, k * q];
+    } else if (!shadow) {
       const q = EYE_MM / (EYE_MM - Math.min(z, EYE_MM * 0.6));
       px = centre[0] + (px - centre[0]) * q;
       py = centre[1] + (py - centre[1]) * q;
@@ -210,13 +236,15 @@ export class Painter {
   }
 
   private open(plan: PiecePlan, reachMm: number, at: Pt, z: number): void {
-    const { view } = this.scene;
+    const { view, tilt, centre } = this.scene, eyeMm = tilt?.eyeMm;
     this.high = Math.max(0, z);
+    this.mid = plan.centre;
     const r = (reachMm * view.k * EYE_MM) / (EYE_MM - Math.min(z + reachMm, EYE_MM * 0.5)) + 8;
     const [x0, y0] = [Math.min(at[0], plan.centre[0]), Math.min(at[1], plan.centre[1])];
     const [x1, y1] = [Math.max(at[0], plan.centre[0]), Math.max(at[1], plan.centre[1])];
-    const grow = 1.25; // (perspective moves things away from the centre)
-    const cx = this.w / 2, cy = this.h / 2;
+    // (perspective moves things away from the centre)
+    const grow = eyeMm ? eyeMm / (eyeMm - Math.min(z + reachMm + 8, eyeMm * LOW_EYE)) : 1.25;
+    const [cx, cy] = eyeMm ? [centre[0] * view.k + view.ox, centre[1] * view.k + view.oy] : [this.w / 2, this.h / 2];
     const X = (v: number, o: number, c: number): number => c + (v * view.k + o - c) * grow;
     this.box = {
       x0: clamp(Math.floor(Math.min(X(x0, view.ox, cx), x0 * view.k + view.ox) - r), 0, this.w),
@@ -250,7 +278,7 @@ export class Painter {
     const { low } = this;
     const lw = low.x1 - low.x0, lh = low.y1 - low.y0;
     if ((x1 <= x0 || y1 <= y0) && (lw <= 0 || lh <= 0)) return;
-    const { view } = this.scene;
+    const view = this.near(this.mid);
     const [s, sx] = this.scratch;
     const [sc, sh] = this.shadow;
     sh.setTransform(1, 0, 0, 1, 0, 0);
@@ -295,8 +323,11 @@ export class Painter {
   }
 
   private bar(b: Bar, p: WholePose, shift?: (s: Strip) => { v: number; z: number } | null): void {
-    const order = p.strips.map((s, i) => ({ s, i })).sort((a, c) => a.s.z0 + a.s.z1 - c.s.z0 - c.s.z1 || Math.abs(c.s.angle) - Math.abs(a.s.angle));
     const cs = Math.cos(p.angle), sn = Math.sin(p.angle);
+    const { tilt, centre } = this.scene;
+    // (tilted: the farthest from the eye first)
+    const away = (s: Strip): number => { const d = (s.x0 + s.x1) / 2; return Math.hypot(p.o[0] + cs * d - centre[0], p.o[1] + sn * d - centre[1], tilt!.eyeMm - p.z - (s.z0 + s.z1) / 2); };
+    const order = p.strips.map((s, i) => ({ s, i })).sort((a, c) => (tilt ? away(c.s) - away(a.s) : 0) || a.s.z0 + a.s.z1 - c.s.z0 - c.s.z1 || Math.abs(c.s.angle) - Math.abs(a.s.angle));
     const ds = b.L / p.strips.length;
     for (const pass of [0, 1] as const) {
       const [, x] = pass ? this.scratch : this.shadow;
@@ -304,7 +335,8 @@ export class Painter {
         const m = shift?.(s);
         if (m === null) continue;
         const z = p.z + (s.z0 + s.z1) / 2 + (m?.z ?? 0);
-        const back = Math.cos(s.angle) < 0;
+        const slant = tilt && pass ? this.slant(p, s, ds, m) : null;
+        const back = slant ? slant[0] * slant[3] < slant[1] * slant[2] : Math.cos(s.angle) < 0;
         const xa = Math.min(s.x0, s.x1), w = Math.abs(s.x1 - s.x0);
         this.put(x, pass ? 1 : SHADOW_RES, p.o, p.angle, z, !pass);
         const v = m?.v ?? 0;
@@ -314,7 +346,8 @@ export class Painter {
         const src = s.s0 * b.k, sw = Math.min(ds * b.k, b.front.width - src);
         if (sw <= 0) continue;
         x.save();
-        if (back) {
+        if (slant) x.setTransform(...slant);
+        else if (back) {
           x.transform(-1, 0, 0, 1, 2 * xa + w, 0);
         }
         const sa = -Math.sin(s.angle);
@@ -323,11 +356,23 @@ export class Painter {
         let img = back && pass ? b.back : b.front, from = src;
         if (Math.abs(rel - 1) >= 0.015) [img, from] = [this.shaded(img, src, sw, rel), 0];
         x.globalAlpha = pass ? 1 : clamp01(z / 4);
-        x.drawImage(img, from, 0, sw, b.front.height, xa - e, v - b.W / 2, w + 2 * e, b.W);
+        if (slant) {
+          const g = Math.min(ds, 0.6 / Math.max(1e-3, Math.hypot(slant[0], slant[1])));
+          x.drawImage(img, from, 0, sw, b.front.height, -g, -b.W / 2, ds + 2 * g, b.W);
+        } else x.drawImage(img, from, 0, sw, b.front.height, xa - e, v - b.W / 2, w + 2 * e, b.W);
         x.restore();
         x.globalAlpha = 1;
       }
     }
+  }
+
+  /** Tilted: a strip as it stands in the air, from its own mm (0..ds along, 0 = the middle across) to the canvas. */
+  private slant(p: WholePose, s: Strip, ds: number, m?: { v: number; z: number } | null): [number, number, number, number, number, number] {
+    const { view } = this.scene;
+    const cs = Math.cos(p.angle), sn = Math.sin(p.angle), v = m?.v ?? 0, up = p.z + (m?.z ?? 0);
+    const end = (d: number, z: number): [number, number, number] => this.seen(p.o[0] + cs * d - sn * v, p.o[1] + sn * d + cs * v, up + z);
+    const a = end(s.x0, s.z0), b = end(s.x1, s.z1), across = ((a[2] + b[2]) / 2) * view.k;
+    return [((b[0] - a[0]) / ds) * view.k, ((b[1] - a[1]) / ds) * view.k, -sn * across, cs * across, a[0] * view.k + view.ox, a[1] * view.k + view.oy];
   }
 
   /** The slice `src`..`src + sw` of a bar's picture in the light `rel`, at the top left of the strip canvas. */
@@ -361,6 +406,14 @@ export class Painter {
     const paper = getPaperType(plan.paper.id);
     const reverse = paper.dyedThrough ? (plan.tint ?? paper.backColor) : paper.backColor;
     const solid = smooth((k - 0.35) / 0.35);
+    const cs = Math.cos(turn), sn = Math.sin(turn);
+    // (tilted: every point of the ball where it is seen, on the table)
+    const tilt = target ? undefined : this.scene.tilt, { centre } = this.scene;
+    const place = ([px, py, pz]: readonly number[]): [number, number, number] => {
+      const wx = at[0] + px * cs - py * sn, wy = at[1] + px * sn + py * cs, [sx, sy] = this.seen(wx, wy, Math.max(0, z + pz));
+      return [sx, sy, -Math.hypot(wx - centre[0], wy - centre[1], tilt!.eyeMm - z - pz)];
+    };
+    const spots = tilt && pts.map(place);
     const tris = m.triangles
       .map((t) => {
         const [a, b, c] = [pts[t[0]], pts[t[1]], pts[t[2]]];
@@ -371,10 +424,15 @@ export class Painter {
         const [fa, fb, fc] = [m.flat[t[0]], m.flat[t[1]], m.flat[t[2]]];
         const f = (fb[0] - fa[0]) * (fc[1] - fa[1]) - (fb[1] - fa[1]) * (fc[0] - fa[0]);
         const paperHere = [fa, fb, fc, [(fa[0] + fb[0] + fc[0]) / 3, (fa[1] + fb[1] + fc[1]) / 3] as const].filter(([px, py]) => inRings(part.outline, part.centre[0] + px * 0.98, part.centre[1] + py * 0.98)).length;
-        return { t, a, b, c, in: paperHere, n: [nx / l, ny / l, nz / l] as const, back: nz * f < 0, z: (a[2] + b[2] + c[2]) / 3 };
+        const n = [nx / l, ny / l, nz / l] as const;
+        if (spots) {
+          const [p0, p1, p2] = [spots[t[0]], spots[t[1]], spots[t[2]]];
+          const turned = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0]);
+          return { t, a: p0, b: p1, c: p2, flat: [a, b, c], in: paperHere, n, back: turned * f < 0, z: (p0[2] + p1[2] + p2[2]) / 3 };
+        }
+        return { t, a, b, c, flat: [a, b, c], in: paperHere, n, back: nz * f < 0, z: (a[2] + b[2] + c[2]) / 3 };
       })
       .sort((a, b) => a.z - b.z);
-    const cs = Math.cos(turn), sn = Math.sin(turn);
     if (!target && solid < 0.5) {
       // still nearly flat: the shadow of the real outline
       const [, sh] = this.shadow;
@@ -388,7 +446,7 @@ export class Painter {
       this.put(sh, SHADOW_RES, at, turn, z, true);
       sh.globalAlpha = clamp01((z + k * 6) / 5);
       sh.beginPath();
-      for (const { a, b, c, in: inside } of tris) {
+      for (const { flat: [a, b, c], in: inside } of tris) {
         if (inside < 2) continue;
         sh.moveTo(a[0], a[1]);
         sh.lineTo(b[0], b[1]);
@@ -400,6 +458,7 @@ export class Painter {
     }
     const x = target?.x ?? this.scratch[1];
     if (target) x.setTransform(target.k, 0, 0, target.k, (target.mm / 2) * target.k, (target.mm / 2) * target.k);
+    else if (tilt) x.setTransform(this.scene.view.k, 0, 0, this.scene.view.k, this.scene.view.ox, this.scene.view.oy);
     else this.put(x, 1, at, turn, z, false);
     const pattern = x.createPattern(q.front, 'no-repeat')!;
     const e = 0.7 / (target?.k ?? this.scene.view.k);
@@ -447,6 +506,7 @@ export class Painter {
 
   private ball(pics: Pictures, i: number, at: Pt, turn: number, z: number): void {
     const part = pics.plan.parts[i];
+    if (this.scene.tilt) return this.mesh(pics.plan, part, pics.part(i), 1, at, turn, z);
     const b = pics.ball(i, () => {
       const mm = part.mesh!.ballMm + 2;
       const k = Math.min(this.scene.view.k, 500 / mm);
@@ -547,7 +607,7 @@ export class Painter {
   private clipAt(pics: Pictures, front: number, beyond: boolean): void {
     const b = pics.bar('pull');
     const x = this.scratch[1];
-    const { view } = this.scene;
+    const view = this.near(pics.plan.centre);
     const c = Math.cos(b.angle), s = Math.sin(b.angle);
     const far = 20_000, to = beyond ? far : -far;
     const at = (d: number, e: number): Pt => [b.o[0] + c * d - s * e, b.o[1] + s * d + c * e];
@@ -726,7 +786,7 @@ export class Painter {
   private wipe(pics: Pictures, u: number, alpha: number): void {
     const p = pics.plan;
     const b = ringBounds(p.rings);
-    const { view } = this.scene;
+    const view = this.near(p.centre);
     const [s, x] = this.scratch;
     this.open(p, p.diagMm, p.centre, 0);
     x.setTransform(view.k, 0, 0, view.k, view.ox, view.oy);

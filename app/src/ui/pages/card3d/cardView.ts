@@ -8,11 +8,13 @@ import { openPage, PAGE_IDS, pageProject, type PageId } from '../../../model/pag
 import { straightEdge } from '../../../crumple/record';
 import type { Project } from '../../../model/types';
 import type { LightInfo, RenderInput } from '../../../render/contracts';
+import { getPaperType } from '../../../model/papers';
 import { useRenderMode } from '../../../state/renderMode';
 import { useStore } from '../../../state/store';
 import { SceneBuilder, type Mesh3D, type Scene3D } from '../../../three/scene3d';
 import { panelSheet } from '../../../sheet/card';
 import type { OrbitView, ScenePose } from '../../../engine/renderModes';
+import type { Eye as SeenFrom } from './project';
 import { showPage } from '../pageOps';
 import { edgeIn, faceMid, poseBook, type Book, type Pose, type Turn, type V3 } from './book';
 import { bookFrom, nominalTarget, opened, reachOf, STANDS, type CardPose } from './folded';
@@ -153,6 +155,14 @@ export function edgeAt(theta: number): V3[] | null {
   return edgeIn(v.made.book, { ...poseOf(v), theta: opened(v.made, theta), lag: 0 }, v.made.turn);
 }
 export const seenNow = () => live?.seen ?? null;
+/** The eye of the tilted view on this card in a viewport of this size; null: straight down. */
+export function eyeNow({ canvas, background }: Pick<Project, 'canvas' | 'background'>, viewW: number, viewH: number): SeenFrom | null {
+  const { orbit } = useRenderMode.getState(), posed = seenNow();
+  if (!orbit) return null;
+  const mm = 25.4 / canvas.dpi, widthMm = canvas.widthPx * mm, heightMm = canvas.heightPx * mm;
+  const paper = background.paper, thick = paper.thicknessMm ?? getPaperType(paper.type).thicknessMm;
+  return { target: posed?.target ?? [widthMm / 2, -heightMm / 2, thick], widthMm: posed?.widthMm ?? widthMm, heightMm: posed?.heightMm ?? heightMm, orbit, viewW, viewH };
+}
 export const thetaNow = () => live?.swing.theta ?? 0;
 /** The outer edge can be taken hold of: the card lies, or stands; not while it is on the way between. */
 export const holdable = () => !!live && live.flip < 0.05 && (live.stand < 0.05 || (live.stand > 0.95 && live.standTo === 1));

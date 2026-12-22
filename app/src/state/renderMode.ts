@@ -43,7 +43,10 @@ function remember(id: RenderModeId): void {
 
 export function clampOrbit(o: OrbitView): OrbitView {
   const yaw = ((((o.yawDeg + 180) % 360) + 360) % 360) - 180;
-  return { yawDeg: yaw, tiltDeg: Math.min(ORBIT_MAX_TILT, Math.max(0, o.tiltDeg)), zoom: Math.min(12, Math.max(0.4, o.zoom)) };
+  const tiltDeg = Math.min(ORBIT_MAX_TILT, Math.max(0, o.tiltDeg));
+  // (on the way from or to straight down: as near as that view is)
+  if (o.pan) return { yawDeg: yaw, tiltDeg, zoom: o.zoom, pan: o.pan, gliding: o.gliding };
+  return { yawDeg: yaw, tiltDeg, zoom: Math.min(12, Math.max(0.4, o.zoom)) };
 }
 
 /** `?orbit=yaw,tilt,zoom` (zoom may be left out): start tilted (screenshots, links). */
@@ -64,17 +67,34 @@ export interface RenderModeState {
   problems: Partial<Record<RenderModeId, string>>;
   /** The tilted view; null = straight down (the view in which the card is edited). */
   orbit: OrbitView | null;
+  /** The tilted view was asked for and its first picture is not there yet: on screen is still the card straight down. */
+  waiting: boolean;
+  setWaiting(on: boolean): void;
+  /** The things on the desk are still being got ready for the tilted view. */
+  deskComing: boolean;
+  setDeskComing(on: boolean): void;
   choose(id: RenderModeId): void;
   setOrbit(o: OrbitView | null): void;
   /** From the Engine. */
   report(s: RenderModeStatus): void;
 }
 
+/** The tilted picture is on screen: what is drawn over the straight-down view has to go. */
+export const seesTilted = (s: Pick<RenderModeState, 'orbit' | 'status' | 'waiting'>): boolean => !!s.orbit && s.status.canOrbit && !s.waiting;
+
 export const useRenderMode = create<RenderModeState>((set, get) => ({
   wanted: initialRenderMode(),
   status: { mode: DEFAULT_RENDER_MODE, pending: null, error: null, progress: null, canOrbit: false },
   problems: {},
   orbit: orbitFromUrl(),
+  waiting: false,
+  setWaiting(on) {
+    if (get().waiting !== on) set({ waiting: on });
+  },
+  deskComing: false,
+  setDeskComing(on) {
+    if (get().deskComing !== on) set({ deskComing: on });
+  },
   choose(id) {
     remember(id);
     const problems = { ...get().problems };

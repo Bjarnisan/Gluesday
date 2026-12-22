@@ -9,7 +9,7 @@ import type { CraftLayer, Project } from '../../model/types';
 import { hashSeed, mulberry32 } from '../../util/random';
 import { AWAY_MS, pickMs, pickPose } from '../pickMotion';
 import { ringBounds } from '../rip';
-import { clamp01, lerp, type Pt } from '../types';
+import { clamp01, lerp, smooth, type Pt } from '../types';
 import type { Scene } from './paint';
 import { spriteOf, type Sprite, type View } from './sprites';
 
@@ -234,6 +234,8 @@ export function drawPick(c: Ctx, scene: Scene, play: CraftPlay, t: number, alpha
     const b = ringBounds(play.rings);
     const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
     const way = Math.sign(off.dx);
+    // (tilted, the way off ends on the table in full view)
+    if (scene.tilt) c.globalAlpha = 1 - smooth((pose.away - 0.55) / 0.45);
     shadow(c, scene, pose.lift);
     c.translate(cx + off.dx * pose.away, cy + off.dy * pose.away - pose.lift * 0.35);
     // the tug: the far edge holds, the near one comes first
