@@ -76,12 +76,17 @@ describe('every kind of thing in 3D', () => {
     expect(u(moved, /^card/)).toEqual(u(scene, /^card/));
   });
 
-  it('one sees whether white glue is wet or dried, and wet glue is the higher', () => {
-    const glue = (id: string) => scene.solids.find((q) => q.layerId === id)!;
-    const look = (id: string) => (glue(id).mesh as { look?: string }).look;
-    const top = (id: string) => (glue(id).mesh as GlueMesh).glue.reduce((m, v, k) => (k % 4 ? m : Math.max(m, v)), 0); // (its thickness)
-    expect([look('glue-pva'), look('glue-wet')]).toEqual(['pva', 'milk']);
-    expect(top('glue-wet')).toBeGreaterThan(1.3 * top('glue-pva'));
+  it('one sees whether white glue is wet or dried, and it sinks as it dries', () => {
+    const rl = input.layers.find((l) => l.layer.id === 'glue-wet')!;
+    const made = (wet: boolean) => {
+      const layer = { ...(rl.layer as GlueLayer), wet, strokes: [...(rl.layer as GlueLayer).strokes] };
+      const m = buildScene3D({ ...input, layers: [{ ...rl, layer }] }).solids[0].mesh as GlueMesh;
+      const thick = m.glue.filter((_, k) => k % 4 === 0);
+      return { look: m.look, mean: thick.reduce((a, b) => a + b, 0) / thick.length };
+    };
+    const wet = made(true), dry = made(false);
+    expect([wet.look, dry.look]).toEqual(['milk', 'pva']);
+    expect(wet.mean / dry.mean).toBeGreaterThan(1.3);
   });
 
   it('hot glue has a hair where the painted one has', async () => {
