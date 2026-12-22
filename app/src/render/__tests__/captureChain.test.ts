@@ -3,8 +3,8 @@
  * tone stages within a fraction of an 8-bit level, and the legacy-derived captures get today's parameters.
  */
 import { describe, expect, it } from 'vitest';
-import { INSTANT_LO, LOG2_MAX, LOG2_MIN, NO_TONE_PARAMS, PUSH_BLACK, buildToneLut, lutLookup, shoulder, toneEncoded, toneLinear, type ToneParams } from '../capture/toneLut';
-import { BW_WEIGHTS, CAMERA_NOISE_SD, FILM_CHROMA, FILM_GRAIN_TOE, FILM_STOCKS, GRAIN_CAL, INSTANT_MOTTLE, captureUniforms, glowWeights, lightLeaks, type CaptureFrameInfo } from '../capture/uniforms';
+import { INSTANT_LO, LOG2_MAX, LOG2_MIN, NO_TONE_PARAMS, PUSH_BLACK, WHITE_EXPOSURE, buildToneLut, lutLookup, shoulder, toneEncoded, toneLinear, type ToneParams } from '../capture/toneLut';
+import { BW_WEIGHTS, CAMERA_NOISE_SD, FILM_CHROMA, FILM_GRAIN_TOE, FILM_STOCKS, GRAIN_CAL, INSTANT_MOTTLE, PHONE_NOISE, captureUniforms, glowWeights, lightLeaks, type CaptureFrameInfo } from '../capture/uniforms';
 import { GLOW_NEAR, GLOW_WIDE, HALATION_AMOUNT, HALATION_TINT, captureReachMm, glowAmounts, phoneNr } from '../capture/plan';
 import { ATLAS_H, ATLAS_W, CELL_W, GLYPHS, glyphAtlas, glyphCodes } from '../capture/glyphs';
 import { DEFAULT_CAPTURE, FILM_STOCK_PRESETS, LEGACY_PHOTO, LEGACY_SCAN_NOISE_BASE, captureFor, captureFromLegacy, grainScale } from '../../model/capture';
@@ -63,6 +63,16 @@ describe('tone LUT', () => {
   });
 });
 
+describe('phone noise', () => {
+  it('has less colour than brightness and small grains: no coloured clouds (REALISM_GAPS.md G6)', () => {
+    expect(Math.max(...PHONE_NOISE.chroma)).toBeLessThanOrEqual(0.6);
+    expect(PHONE_NOISE.texelsPer1920).toBeGreaterThanOrEqual(0.7);
+    // a dim room: weak, and in blotches (what the phone's noise reduction leaves), not grain
+    expect(PHONE_NOISE.perLowLight).toBeCloseTo(2.2 / 255, 9);
+    expect(PHONE_NOISE.texelsDim).toBeCloseTo(0.2, 9);
+  });
+});
+
 describe('captureUniforms: legacy looks on the new chain', () => {
   it('Modern camera from a legacy photo: today\'s lens, lamp, vignette and noise level', () => {
     const c = captureFromLegacy({ mode: 'photo', vignette: 0.35, grain: 0.2 });
@@ -76,7 +86,7 @@ describe('captureUniforms: legacy looks on the new chain', () => {
     // [A4] classic: wbGains(fallbackEnvInfo) = today's lamp^-0.6 / lum within 0.15 %
     const old = LAMP.map((v) => Math.pow(v, -0.6));
     const ol = 0.2126 * old[0] + 0.7152 * old[1] + 0.0722 * old[2];
-    u.wb.forEach((v, i) => expect(Math.abs(v / (old[i] / ol) - 1)).toBeLessThan(0.0015));
+    u.wb.forEach((v, i) => expect(Math.abs(v / WHITE_EXPOSURE / (old[i] / ol) - 1)).toBeLessThan(0.0015));
     // luma sd at mid-grey: legacy 0.0338 * grain (triangular luma 0.8 + uniform chroma 0.35, tent 1.344 at L 0.5)
     const legacy = Math.hypot(0.8 / Math.sqrt(6), (0.35 / Math.sqrt(12)) * Math.hypot(0.2126, 0.7152, 0.0722)) * 0.075 * 1.344 * 0.2;
     const shape = u.nShape[0] + u.nShape[1] * Math.max(0, 1 - u.nShape[2] * Math.abs(0.5 - u.nShape[3]));

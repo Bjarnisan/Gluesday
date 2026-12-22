@@ -8,8 +8,7 @@
  * stops through ladderToResearch, with the beyond-human ramp (God-like: none) applied. They are the base values:
  * the caller multiplies by its roughness factor (roughFactor in cut/scale.ts) and its margin scale.
  *
- * Nothing reads these tables yet (toolRegion.ts still has its own copy of the numbers), so every render is
- * unchanged; wiring them in is the follow-up. Pure functions, no randomness.
+ * Read by cut/toolRegion.ts for the region wander of every tool but scissors. Pure functions, no randomness.
  */
 import type { CutToolId } from './types';
 import { SKILL_LADDER, beyondHumanScale, ladderToResearch } from './skill';

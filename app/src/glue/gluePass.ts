@@ -98,6 +98,11 @@ function timed<T>(label: string, fn: () => T): T {
   return r;
 }
 
+/** What "Still wet" changes for the surface shader: wet glue has not yet slumped to its dried height, and reads opaque and glossy. */
+export function glueSurface(type: GlueTypeId, wet: boolean | undefined): { heightMm: number; wet: 0 | 1 } {
+  return { heightMm: (GLUE_HEIGHT_MM[type] ?? 0) * (wet ? 1.7 : 1), wet: wet ? 1 : 0 };
+}
+
 /**
  * Every program the glue/tape passes use: [name, vs, fs, render target layout] (layout 2: the
  * renderer's accumulation target, 2 colour attachments with drawBuffers [true, false]; 1: a
@@ -512,6 +517,7 @@ export function createGluePass(kit: GLKit): GluePass {
     const k = Math.sqrt(Math.abs(det2(m2))) || 1; // canvas px per texel
     const glit = glitterColorFor(o.glitSeed ?? o.seed);
     const gc = hexToRgb(glit.c);
+    const surface = glueSurface(type, o.wet);
     const p = timed(`program glue-surface-${tid}`, () => kit.program(`glue-surface-${tid}`, GLUE_VS, glueFS(tid)));
     p.use()
       .mat3('u_view', ctx.view)
@@ -523,9 +529,8 @@ export function createGluePass(kit: GLKit): GluePass {
       .f('u_mmPerTexel', k / ctx.pxPerMm)
       .f('u_tpx', Math.sqrt(Math.abs(det2(t2t))))
       .f('u_pxPerMm', ctx.pxPerMm)
-      // (wet glue has not yet slumped to its dried height)
-      .f('u_hmm', (GLUE_HEIGHT_MM[type] ?? 0) * (o.wet ? 1.7 : 1))
-      .f('u_wet', o.wet ? 1 : 0)
+      .f('u_hmm', surface.heightMm)
+      .f('u_wet', surface.wet)
       .f('u_film', GLUE_FILM_MM[type] ?? 0)
       .f('u_porosity', surfacePorosity(ctx))
       .f('u_seed', (o.seed % 1000) + 0.37)

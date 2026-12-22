@@ -46,6 +46,11 @@ The style is the card's: changing it recolours every page and restyles their pie
 - Pieces do not cross the fold in this version. Each belongs to one page.
 - Where the pages sit on the sheet: outside = back beside front, inside = left beside right (`SHEET` in
   `model/pages.ts`). The print work and the 3D view read this.
+- **Every page reads upright on the finished card**, lying, standing or turned over like a page (sideways). So in a top
+  fold the back is turned half round on the unfolded sheet, its top at the fold. The back is still edited, shown in the
+  strip and saved on its own the right way up.
+- Printed on both sides, the sheet must be turned on the edge the app names; on the other edge the inside comes out upside
+  down (`export/__tests__/readsUpright.test.ts`).
 
 ## In the interface
 
@@ -66,15 +71,24 @@ facing the lamp a little lighter, the other darker, a broken line of worn fibres
 young hands. The Export dialog stays as it is and exports the open page. Anything else that
 needs a page calls `pageProject(project, page)`, which returns an ordinary single card.
 
-## The 3D opening view (later, Three.js)
+## The folded card in 3D
 
-For each panel build the scene from `pageProject` as for a single card, then turn the panel about the hinge edge. The
-height field works in the panel's own coordinates, so it does not change. `SHEET` and `HINGE_EDGE` say which page is on
-which panel.
+Only in the 3D paper mode, only for a folded card: Closed, Open and Standing beside the page strip. The outer edge of the
+front can be dragged: lying, it falls open or shut; standing, it stays as far open as it was left. A page in the strip turns the card to that page and editing goes on flat; so does Escape.
+
+`ui/pages/card3d`: `book.ts` turns the four page scenes into one folded sheet at any angle (pure geometry, both folds),
+`cardView.ts` moves it and hands it to the renderer through `ThreeRenderer.pose`, `project.ts` places the grip. Nothing
+is stored with the card. The crease, its skew and how far the card closes follow the skill. Exports are always flat.
+
+Drawing and handwriting stay on their own page's leaf, and every kind of layer is tested on every turned page of both
+folds (`card3d/__tests__/everyKindPosed.test.ts`). While the card moves a picture gets one light pass (hard shadow
+edges); it softens when it stops.
+
+Not yet: light through paper on the folded sheet (off).
 
 ## Known limits of this version
 
 - A crooked fold shows in the open spread only (off centre, askew, unevenly pressed; always a straight line). The spread's outer edges stay a rectangle:
-  closed edges that do not meet need the opening view.
+  closed edges that do not meet show in the 3D view.
 - The thumbnail of a saved file shows the page that was open.
 - The saved undo history grows faster on a card where you turn pages often.

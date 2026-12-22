@@ -44,7 +44,7 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 
 | Area | Met | Partly met | In progress | Designed | Planned | Not started | Standing rule | Superseded | Total | User | Deduced |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| CUT | 38 | 74 | 1 | 30 | 23 | 0 | 0 | 6 | 172 | 38 | 134 |
+| CUT | 42 | 76 | 2 | 30 | 21 | 0 | 0 | 6 | 177 | 40 | 137 |
 | SKL | 15 | 19 | 1 | 23 | 4 | 0 | 1 | 8 | 71 | 15 | 56 |
 | PAP | 15 | 29 | 0 | 3 | 14 | 0 | 0 | 1 | 62 | 12 | 50 |
 | GLU | 24 | 47 | 4 | 68 | 5 | 0 | 0 | 0 | 148 | 48 | 100 |
@@ -52,11 +52,11 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | RND | 83 | 64 | 1 | 8 | 14 | 0 | 1 | 3 | 174 | 43 | 131 |
 | TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
 | AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
-| DOC | 128 | 65 | 1 | 64 | 2 | 0 | 0 | 1 | 261 | 37 | 224 |
+| DOC | 134 | 66 | 1 | 64 | 2 | 0 | 0 | 1 | 268 | 39 | 229 |
 | UI | 52 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 116 | 33 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **475** | **369** | **14** | **263** | **66** | **2** | **50** | **31** | **1270** | **269** | **1001** |
+| **Total** | **485** | **372** | **15** | **263** | **64** | **2** | **50** | **31** | **1282** | **273** | **1009** |
 
 ### Gaps (Not started)
 
@@ -69,7 +69,7 @@ Nobody owns these yet, unless an owner is named. Each needs an owner or a decisi
 
 Each line says what is still missing. The full entry is in its area section. This list holds every row whose Status is Partly met, grouped by area and regenerated from the rows on 22 Dec by script, so it matches the counts in the At a glance table; the Status word on each row is the authority (see docs/REQUIREMENTS_AUDIT_21DEC.md).
 
-**Cutting (CUT)**: 74 rows
+**Cutting (CUT)**: 76 rows
 
 - **CUT-006** · Laser cutter cut option (owner: build order: L4, print-adjust design): A real laser-cutter option, separate from the die cut, with kerf, browned wall, smoke and set-up skill (CUT-008, CUT-149).
 - **CUT-013** · Scissor cuts look hand-made (owner: build order: W2 csg, then scissors calibration pass after W6): the blind judge still flagged the new scissors tiles as computer-drawn in 34 of 35 (27 by subject shape, 7 of 8 judged on the cut alone: uniform chew and square steps at kid levels,...
@@ -139,8 +139,10 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **CUT-125** · Cross-grain wander at least 1.5x (owner: build order): Per-paper ratios (foil 1.0, printer 1.1-1.5), scissors response and gate G24 (cut-scale-grain W2).
 - **CUT-126** · Every cut tool responds to grain (owner: build order): Scissors drift, knife pull-out, burned char spread, pinking/deckle irregularity and laser heat fringe have no grain response (contact design §5.2 GRAIN_EFFECTS; cut-scale-grain W2).
 - **CUT-127** · Skill never removes the grain effect (owner: build order): No test.
+- **CUT-130** · Torn white band on one face per pull (owner: team/edge-sim): the share per pull is not measured; no dark edge on the matching piece.
 - **CUT-132** · White band width per paper (owner: build order): Cardstock ply steps and the translucent grey-white newsprint band.
 - **CUT-135** · Fringe length from paper fibres (owner: build order): The 0.5-0.9 x fibre-length rule and a longer, denser fringe across the grain on newsprint and wrapping paper (C7 cut-scale-grain W2; M8 in M3a W2).
+- **CUT-138** · Torn roughness differs by direction (owner: team/edge-sim): the ratio over the 1-30 mm band is not measured on whole tears, and there is no gate.
 - **CUT-149** · Laser needs setup; exact only at God-like (owner: build order: L4 printadjust laser (L-render, L-gates)): the render side: the laser edge shader is one fixed thin brown line with a faint halo (paper.ts:496-501), so the fuzzy kerf from focus, the heavy char at low skill and a visible doubled...
 - **CUT-153** · Badly set-up laser symptoms (owner: build order: L4 printadjust laser (L-render, L-gates)): the symptoms that need the renderer: a fuzzy kerf from focus, heavy char and scorch, melted coated paper and a visible doubled cut line; the laser shader is constant (paper.ts:496-501)...
 - **CUT-154** · Laser set-up numbers by skill (owner: build order: L4 printadjust laser (L-render, L-gates)): the dark walls, 0.2-0.4 mm brown top-face bands, 2-5 mm soot blooms and dwell dots and the haze measurements are not built: the shader's laser band is a fixed 0.045 mm line with a faint...
@@ -593,7 +595,7 @@ Each entry gives the ID and title, the status (with owner), whether the user ask
 
 ## Cutting (CUT)
 
-Which cutting tools exist and how their edges look, and how skill, scale, rotation, paper grain, holes, margins and copying change a cut. 172 requirements (38 met, 74 partly met, 1 in progress, 30 designed, 23 planned, 6 superseded).
+Which cutting tools exist and how their edges look, and how skill, scale, rotation, paper grain, holes, margins and copying change a cut. 177 requirements (42 met, 76 partly met, 2 in progress, 30 designed, 21 planned, 6 superseded).
 
 **CUT-001 · Scissors cut tool** — *Met* · user
 
@@ -653,6 +655,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: Deduced from laser design §1.3: Chromolithograph scraps were die-cut; a hole punch is a die.
 - Check: Style and registry entries use 'die'.
 - Evidence: laser design §1.3 (design notes, not in repo); today: `app/src/model/styles.ts:244` Victorian style uses the laser tool. Missing: Style and punch-dots move to the die cut; font tool acceptance list.
+- Note: 22 Dec: Hole-Punch Dots no longer use the laser. With the knife (now the font's default) or scissors a dot comes out of a paper punch (CUT-177); laser, fire, tearing and the patterned blades still cut the dots their own way when someone picks them.
 
 **CUT-010 · Cut tool chosen per piece** — *Met* · user
 
@@ -1509,6 +1512,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: Deduced from `PAPER_MECHANICS.md` §4.1, §4.3 item 4, §12 change 15; insights_contact C8 (research notes, not in repo); build order D15: C8 (design notes, not in repo): Measured shearing of board (Mitsomwang & Nagasawa 2014); part of a realistic, non-CG scissors edge (U041).
 - Check: Render cardstock cut with reversing strokes: roll-over on one face per stroke, flipping at reversals; offcut mirrored.
 - Evidence: build order D15 C8 -> cut-scale-grain W2 (design notes, not in repo); insights_contact C8 (research notes, not in repo). Missing: Roll-over and fracture rim on thick stock.
+- Note: 22 Dec: still open for scissors on thick stock. The craft knife and the paper punch have a lip of a dull blade now (CUT-176); it follows the level, not the thickness of the sheet.
 
 **CUT-123 · Dull scissors add whiskers** — *Partly met* (owner: build order: W2 csg (Materials blade sharpness, D25) and W4 edges (edge fuzz, D26)) · deduced
 
@@ -1558,12 +1562,12 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: Edges scene: torn pieces show a light fibrous rim.
 - Evidence: `app/src/render/shaders/paper.ts:419-447` torn core band; `app/src/cut/torn.ts:232` coreWidthMm; test 'adds tool specific details' (`cut.test.ts`, torn coreWidthMm > 0).
 
-**CUT-130 · Torn white band on one face per pull** — *Planned* (owner: build order) · deduced
+**CUT-130 · Torn white band on one face per pull** — *Partly met* (owner: team/edge-sim) · deduced
 
 - On surface-coloured, printed or coated paper the torn white fibrous band shows on one face only, chosen per pull and switching only at pull boundaries (≥80 % of each pull's length on one face); the matching piece or offcut shows a thin dark edge instead.
 - Source: Deduced from `references/03-torn-edges/NOTES.md` §1.1, §1.9; `PAPER_MECHANICS.md` §12 change 7; insights_contact C7 (research notes, not in repo); `RENDER_REALISM.md` §6 RG13b: Tears are bevelled through the sheet; real photos show the band on one piece, flipping along the tear. Today the lip is noise-driven on every edge.
 - Check: RG13b: band on one face only, 0-4 mm, on the named ground-truth photos; harness per-pull side test.
-- Evidence: build order D15 C7 -> cut-scale-grain W2, edges shading W4 (design notes, not in repo); insights_contact C7: lip today noise-driven on every edge (research notes, not in repo). Missing: One-sided lip per pull; dark edge on the matching piece.
+- Evidence: build order D15 C7 -> cut-scale-grain W2, edges shading W4 (design notes, not in repo). Update 22 Dec: a tear is two lines, the end of the front skin and the end of the back skin, and the band is the gap between them (`app/src/cut/tornLine.ts` coreGap); each pull is tilted towards or away from the viewer, so the band is open on some pulls and a thin broken line on others; where the back skin is the missing one there is no band at all (CUT-173). Test: `app/src/cut/__tests__/tornLine.test.ts` "band statistics like the real tears". Missing: the ≥80 % per pull is not measured; no dark edge on the matching piece.
 - Note: Which face gets the lip has no source: photograph tears toward and away from the camera first (PAPER_MECHANICS §13 Q1).
 
 **CUT-131 · White band width follows convexity** — *Planned* (owner: build order) · deduced
@@ -1573,13 +1577,14 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: Correlation of band width with convex curvature on harness tears ≥0.3.
 - Evidence: build order D15 C7 -> cut-scale-grain W2, edges W4 (design notes, not in repo). Missing: Band width following convexity.
 - Note: r ≥ 0.3 is [E]. The convexity rule comes from PAPER_MECHANICS change 7 and is not named in the D15 row; make sure the role picks it up.
+- Note: 22 Dec: the research on real tears (`references/research/EDGE_SIMULATION.md`) supports this only weakly: one of four measured stretches was clearly wider on bulges than two unrelated lines would give. The band in `app/src/cut/tornLine.ts` therefore follows the side the hand pulls to, not the convexity. Treat r ≥ 0.3 as likely, not proven.
 
 **CUT-132 · White band width per paper** — *Partly met* (owner: build order) · deduced
 
 - Torn white-band width per paper: copy paper 0.3-1.5 mm, coated magazine 0.5-2 mm and brilliant white, cardstock 1-3 mm with visible ply steps, uncoated newsprint 0.5-2 mm grey-white and translucent (back print faintly visible), RC photo paper 0.2-1 mm and clean.
 - Source: Deduced from `references/03-torn-edges/NOTES.md` §1.1, §1.5, §1.6, §1.9: Calibration facts from real photos; the generator must honour them for each paper type.
 - Check: Measure band width on harness tears per paper against the 03 ground-truth photos.
-- Evidence: `app/src/cut/torn.ts:232` coreWidthMm = paper.tearCoreMm x lerp(1.35, 0.8, skill); `app/src/model/papers.ts` tearCoreMm per paper. Missing: Cardstock ply steps and the translucent grey-white newsprint band; no role names them (closest: C7, edges W4).
+- Evidence: `app/src/cut/torn.ts` coreMm = paper.tearCoreMm x TORN.core by level, at most a quarter of the narrowest feature, half on dyed-through paper, varied along the tear by `app/src/cut/tornLine.ts` coreGap; `app/src/model/papers.ts` tearCoreMm per paper. Missing: Cardstock ply steps and the translucent grey-white newsprint band; no role names them (closest: C7, edges W4).
 - Note: Estimates from photos; tune on ground truth.
 
 **CUT-133 · Torn core is always matte** — *Planned* (owner: build order: W4 edges) · deduced
@@ -1587,7 +1592,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - The torn core band is always matte, even on glossy stock: it never carries the surface's specular highlight.
 - Source: Deduced from `references/03-torn-edges/NOTES.md` §1.9 (light behaviour); `RENDERING.md` §4.2 (gloss \*= 1 − band): Observed across the torn-edge reference set.
 - Check: Under a glinting light, the torn band of glossy-photo paper shows no specular.
-- Evidence: `references/research/RENDERING.md:407` research sketch: gloss \*= 1 - band; `app/src/render/shaders/piece.ts:543-545` gloss has no core-band term. Missing: The torn core band keeps the surface gloss on glossy stock.
+- Evidence: `references/research/RENDERING.md:407` research sketch: gloss \*= 1 - band; `app/src/render/shaders/piece.ts` gloss has no core-band term (checked again 22 Dec, after the two-line tear). Missing: The torn core band keeps the surface gloss on glossy stock.
 - Note: Assigned 18 Dec to the W4 edges role of the build order (lead).
 
 **CUT-134 · Damage band inside torn edges** — *Planned* (owner: build order) · deduced
@@ -1603,7 +1608,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Torn fibre-fringe length is 0.5-0.9 × the paper's fibre length, read from the paper table (not a fixed constant), and longer and denser across the grain on newsprint and wrapping paper.
 - Source: Deduced from insights_contact C7 (research notes, not in repo); insights_marks M8 (research notes, not in repo); `references/03-torn-edges/NOTES.md` §1.1 (0.2-1 mm wood pulp, 1-3 mm rag, 2-8 mm kozo): Fringe is a paper property (Tanaka 2001, Menezes-Sobrinho 2005).
 - Check: Fringe length per paper matches table; across/along fringe ratio >1 on newsprint and wrapping.
-- Evidence: `app/src/cut/torn.ts:45, :233` fiberMm = paper.tearFiberMm (from the paper table). Missing: The 0.5-0.9 x fibre-length rule and a longer, denser fringe across the grain on newsprint and wrapping paper (C7 cut-scale-grain W2; M8 in M3a W2).
+- Evidence: `app/src/cut/torn.ts` fiberMm = paper.tearFiberMm (from the paper table). Missing: The 0.5-0.9 x fibre-length rule and a longer, denser fringe across the grain on newsprint and wrapping paper (C7 cut-scale-grain W2; M8 in M3a W2).
 - Note: Do not shorten printer tearFiberMm 0.9 without photos.
 - Note: 19 Dec (U070): the fringe length of every edge (torn, deckle and now cuts) is drawn by the shader hair field (RND-159, RND-160), still from the paper's fibre length; the grain factor of this row moves into the hair table (`docs/EDGE_FIBRES.md` section 5.3).
 
@@ -1614,6 +1619,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: Harness: 45° tears on newspaper; measured facet deflection 25-35° toward the grain (check value r 1.5, aim 60° gives about 38°).
 - Evidence: build order D15 C2 -> `cut/torn.ts`, cut-scale-grain W2 (design notes, not in repo); insights_contact C2 Wulff rule (research notes, not in repo). Missing: Grain-bent tear direction.
 - Note: r values are [E]; refit on real photos of 45° tears. Owner csg `cut/torn.ts`. Also recorded as: "Torn edges follow paper grain: tears are deflected toward the grain (Wulff rule) and show sawteeth when the grain ratio r ≥ 2.2."
+- Note: 22 Dec: leaving the line in small steps towards the grain was built behind a switch, compared and removed: the difference was too small to see. The roughness by direction stayed (CUT-138).
 
 **CUT-137 · Sawtooth tears across strong grain** — *Planned* (owner: build order) · deduced
 
@@ -1622,12 +1628,12 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: Harness: cross-grain tear on wrapping paper shows saw-teeth of 7-30 mm.
 - Evidence: build order D15 C2 -> cut-scale-grain W2 (design notes, not in repo); insights_contact C2 forbidden sector, sawteeth (research notes, not in repo). Missing: Sawtooth tears across strong grain.
 
-**CUT-138 · Torn roughness differs by direction** — *Planned* (owner: build order) · deduced
+**CUT-138 · Torn roughness differs by direction** — *Partly met* (owner: team/edge-sim) · deduced
 
 - Torn-edge roughness differs by direction: SD across / SD along the grain (1-30 mm band) is ≥1.5 (target about 2) on wrapping paper and newspaper, 1.15-1.4 on printer paper and 1.0-1.1 on coated, photo and foil; along and across edges are no longer the same shape rescaled.
 - Source: Deduced from U020 (18 Dec); `PAPER_MECHANICS.md` §2.4, §12 change 1; insights_contact C2 gates (research notes, not in repo); contact design ADDED REQUIREMENT 2 (design notes, not in repo): U020: 'wrapping paper is much easier to cut in one direction than the other'. Measured today: 1.09-1.32 and r = 0.97-0.99 shape correlation.
 - Check: Gate on harness tears, ≥10 seeds per paper.
-- Evidence: build order D15 C2 -> cut-scale-grain W2 (design notes, not in repo); insights_contact C2 gates (research notes, not in repo). Missing: Direction-dependent roughness.
+- Evidence: build order D15 C2 -> cut-scale-grain W2 (design notes, not in repo); insights_contact C2 gates (research notes, not in repo). Update 22 Dec: the fine detail of a tear is rougher across the fibres than along them by the square root of the paper's tear ratio, about 1.6 on newspaper and 1.1 on office paper (`app/src/cut/tornLine.ts` raggedness; test "grain: across the fibres the edge is more ragged"). Missing: the ratio over the 1-30 mm band is not measured on whole tears, and there is no gate.
 - Note: Ratio targets are [E]; re-set after photographing real 45° tears.
 
 **CUT-139 · Torn edge has three millimetre bands** — *Planned* (owner: build order) · deduced
@@ -1876,7 +1882,43 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Torn edges wander about twice as far from the line as before, informed by research on tearing and cutting simulation.
 - Source: 22 Dec. "I want a new agent to look at reasearch papers on cloth simulation and tearing and cutting simuliation. I think that should be good inspiration for how to more accuratly simulate all the edges"; on wander: "Yes, about twice as much" (owner; docs/BACKLOG.md).
 - Check: Torn-edge deviation from the line against the current build.
-- Evidence: Research done; being built on team/edge-sim.
+- Evidence: Built on team/edge-sim: the drift, wander and gross rows of `app/src/cut/torn.ts` TORN; research in `references/research/EDGE_SIMULATION.md`. Accepted for Master in CUT-174. Open: the merge into the main version.
+
+**CUT-173 · A tear sometimes loses the back skin** — *Met* (owner: team/edge-sim) · user
+
+- About a third of the length of a tear loses the back of the sheet instead of the front: the print runs to the very edge, there is no white band, and the strip is thinner and lets more light and colour through. Long stretches of one kind swap where the hand takes a new grip; a small letter is of one kind all the way round.
+- Source: 22 Dec. "While the torn paper looks super realistic, it shouldn't always be front side ripping off. Sometimes it's the back side. Then we don't get a white edge, but the paper is more see though because it's thinner" (owner; docs/BACKLOG.md). Accepted by the owner in round 3 on the site.
+- Check: Share of back-side length between 0.27 and 0.4 over many tears; a render over a pattern shows it through the strip.
+- Evidence: `app/src/cut/tornLine.ts` tornKinds, BACK_SHARE; `CutResult.thin` in `app/src/build/types.ts`, stamped by `app/src/build/rasterize.ts` stampThin. Tests in `app/src/cut/__tests__/tornLine.test.ts`: "which skin is missing", "back-side stretches reach the rasterizer as discs along the edge".
+- Note: The scraps on the desk do not know back-side tears yet (rips work item).
+
+**CUT-174 · A Master tears close to the line, not on it** — *Met* (owner: team/edge-sim) · user
+
+- At Master paper artist a torn edge strays on average less than 0.4 mm from the line, and 95 % of it less than 0.95 mm.
+- Source: Owner decision, 22 Dec, on the wider wander of CUT-172 ("a little less for Master"; docs/BACKLOG.md).
+- Check: Mean and 95th percentile of the distance to the line at Master.
+- Evidence: `app/src/cut/__tests__/tools.test.ts` "torn and burned: Master within the design gates" (measured 0.34 and 0.82 mm).
+
+**CUT-175 · Uneven paper border round a scissor cut** — *In progress* (owner: team/edge-sim, waiting for the owner) · deduced
+
+- The strip of paper left round a picture is uneven the way a hand leaves it: from 0.2 to 2.2 times the margin, wide here and hardly any there, slowly changing. It follows the Roughness slider and gets smaller with skill, almost even at Master. Letters and God-like keep their even border.
+- Source: Deduced from CUT-014 (the even white band is the clearest sign of a computer).
+- Check: The border stays between 0.2 and 2.2 times the margin; Master almost even; letters and God-like unchanged.
+- Evidence: `app/src/cut/plan.ts` slowBorder, BORDER_SLOW, BORDER_MIN, BORDER_MAX, BORDER_ROUGH; `app/src/cut/__tests__/plan.test.ts` "the paper border is uneven". Waiting for the owner: whether they want it this uneven, and with it the margin limits of the gates, which stay as they were and fail until then.
+
+**CUT-176 · Lip of a dull craft knife or punch** — *Met* (owner: team/edge-sim) · deduced
+
+- A dull craft knife or paper punch pushes the top of the sheet down before it cuts through, so the face bends over in the last 0.1 to 0.3 mm. Strongest at Daycare, a trace at Weekend crafter, none from Master up.
+- Source: Deduced from CUT-122 and the rule that skill also sets the quality of the tools.
+- Check: The lip by level; a render with a lamp from the side.
+- Evidence: `app/src/cut/scale.ts` bladeLip, LIP_TOOL; `app/src/render/shaders/paper.ts` cutEdge, u_lip; `app/src/cut/__tests__/scale.test.ts` (bladeLip by level). The scissors have a roll-over of their own (`app/src/cut/snips.ts`).
+
+**CUT-177 · Hole-Punch Dots are punched** — *Met* (owner: team/edge-sim) · deduced
+
+- The dots of Hole-Punch Dots are round and clean at every level, because the punch makes the shape. The level shows in where the dots sit (far off the grid at Daycare, exact at God-like), in a dot punched over the edge of the sheet now and then below Weekend crafter, which leaves it a straight side, and in the lip (CUT-176).
+- Source: Deduced from the punch task of the skill model ("the tool makes the shape; the hand only places it", `app/src/model/skillTasks.ts`).
+- Check: Every dot round from Weekend crafter up; the mean distance from the grid falls from level to level.
+- Evidence: `app/src/fonts/punch.ts` DOT_OFF, BITTEN, isPunch; `CutParams.punched`, set at build time only; `app/src/fonts/punch.test.ts` "a paper punch makes the shape".
 
 ### Superseded in CUT
 
@@ -6782,6 +6824,9 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 **DOC-140 · Rips can leave a glued scrap** — *Partly met* (owner: build order: L1-L3, UI design) · deduced
 
+- **Changed by the owner, 22 Dec** (pieces "sometimes rip a bit and sometimes rip in half where a second peel is done"): a small rip is a bite at the far corner (5 to 7 % of the piece) that stays stuck while the piece leaves with a torn edge, and is taken by a second short pull; a rip in half takes a second peel and lands as two scraps. The desk keeps what came off: the bitten outline or the two halves with their torn edge (fx/torn.ts, shared with the animation), the halves beside each other and turned opposite ways (desk/torn.test.ts). Pen writing and drawing is ink: it goes with the paper it lies on and leaves no scrap of its own. About 1 in 4 small and 1 in 8 in half for a glued ordinary piece; never for loose pieces, removable or fresh glue, or God-like (fx/tear.ts, tear.test.ts). No scrap is left glued on the card. A removal that tears also leaves one fibre-tear peel mark where it tore (model/peelMarks.ts tornMark, state/peel.ts). Of several pieces deleted together the 4 largest move and the rest fade.
+- 22 Dec, landing: the desk scrap starts as the last frame of the delete (side, size, mirroring, place, turn, outline, pen lines drawn on the piece), swapped in one frame with no cross-fade (desk/torn.test.ts; headless stills). Not yet on the scrap: the layered torn edge of cut/tornLine.ts and the piece's embossed detail.
+
 - In glued modes a rip can leave a scrap glued on the card (5-45 % of the piece's area); the scrap then is a mark: it stays in every glued mode, and the scrap that flies off, the hole in the piece and the marks on the card always agree (one shared 'stayed on the card' test).
 - Source: Deduced from U016 (18 Dec); U019 (18 Dec); UI motion design §1.4.1, §1.9: Delete animation and peel marks must tell the same story.
 - Check: G-D6 scrap share within 7 points of sf; visual check that scrap and hole match.
@@ -6823,6 +6868,8 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 **DOC-145 · Delete outcome probabilities** — *Met* (owner: build order: L1-L3, UI design) · deduced
 
+- Changed 22 Dec (DOC-140): a calm Weekend crafter, printer paper and glue stick is now about 60 % neat, not 86 %. When the desk has recorded the delete, the animation takes the manner and the place from it.
+
 - Delete outcome probabilities combine paper and glue, glue state, skill/care, tidiness, editing mode, pace, frustration and a seed, using the formulas in the motion contract.
 - Source: Deduced from U019 (18 Dec); U021 (18 Dec); UI motion design §1.3: The user asked for randomness plus pace and frustration effects on top of physical behaviour.
 - Check: Sampled table matches the contract (e.g. calm Weekend crafter, printer paper, glue stick: 86 % neat).
@@ -6830,6 +6877,8 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Note: Undo and For keeps parts must agree with the mark design.
 
 **DOC-146 · Tissue rips; card rarely crumples** — *Met* (owner: build order: L1-L3, UI design) · deduced
+
+- Changed 22 Dec (DOC-140): tissue still rips at least 90 % of the time, except God-like (never); "leaves a scrap at least 70 %" no longer applies.
 
 - Glued tissue rips at least 90 % of the time and leaves a scrap at least 70 %; cardstock crumples at most 30 % even when wild and bends rather than peels.
 - Source: Deduced from U019 (18 Dec); UI motion design §1.6, gate G-D3: Paper character drives the delete.
@@ -6918,6 +6967,8 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Note: Undo and For keeps parts must agree with the mark design.
 
 **DOC-157 · Calm deletes neat; frantic ones messy** — *Met* (owner: build order: L1-L3, UI design) · deduced
+
+- Changed 22 Dec (DOC-140): rips count against "neat", so the 80 % now applies to loose pieces and to the disposal of pieces that do not rip.
 
 - A calm Weekend crafter's deletes are neat (lift/peel/bend then aside) at least 80 % of the time, the chance of a neat delete never rises with pace or frustration, and a fast, frustrated user gets messy deletes at least 50 % of the time.
 - Source: Deduced from U021 (18 Dec); UI motion design §5 gate G-D2: Testable form of 'both should increase chance of ripping, crumbling'.
@@ -7039,6 +7090,8 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 **DOC-172 · Delete animation timing** — *Met* (owner: build order: L1-L3, UI design) · deduced
 
+- Changed by the owner, 22 Dec: a delete is over within 1 s, also for several pieces; 1.5 s if it rips. One piece moves at most 850 ms (1250 ms in half), a later delete hurries earlier ones to 150 ms.
+
 - A deleted piece is off the card within about 250-400 ms; whole delete animations last 160-950 ms, undo of a delete plays backwards in ≤ 400 ms, and reduced motion gives one fade of ≤ 100 ms.
 - Source: Deduced from U019 (18 Dec); UI motion design §1.7, gate G-D8: Quick and never blocking.
 - Check: G-D8 timeline totals.
@@ -7102,6 +7155,12 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Note: Undo and For keeps parts must agree with the mark design.
 
 **DOC-180 · Deleting letters, tape and glue** — *Met* (owner: build order: L1-L3, UI design) · deduced
+
+- Changed 22 Dec (DOC-140): tape and stickers (DOC-184) may rarely (4 %) leave a torn bit that follows.
+- Changed 22 Dec (DOC-140): craft box things leave with their own motion, about 1 s: a button or googly eyes are tugged off and leave their glue blob for a moment, yarn is pulled off along its line, cotton comes off in one tuft with a few fibres left. Glue holds them by the paper rule (loose, removable or fresh glue lets go at once, no blob). Undo plays it back. No desk scrap (`fx/pickMotion.ts`, `fx/overlay/pickOff.ts`).
+- Changed 22 Dec (DOC-140): a small rip leaves no new part thinner than about 1 mm; it moves to another corner or side, or bites less (`fx/torn.ts`).
+- Changed 22 Dec (DOC-140): a deleted paper piece's scrap shows the last picture from its delete (embossing, ink, colour). Kept in memory only: after reopening, the desk paints it from outline and paper (`desk/pictures.ts`).
+- Changed 22 Dec (DOC-140): a finger pressing a sticker down no longer darkens it.
 
 - Deleted lettering animates per letter (up to 10 per layer), small letters bend, and crumples become flicks; tape peels and wads into a sticky lump and never rips at the card; glue strokes wipe away; hidden and locked layers do not animate.
 - Source: Deduced from U019 (18 Dec); UI motion design §1.11: Special kinds need sensible behaviour.
@@ -7307,6 +7366,48 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: 22 Dec. "this is really cool. Can they group a bit depending on source? Still overlapping though" (owner; docs/BACKLOG.md).
 - Check: Cut several sheets and look at where their scraps lie.
 - Evidence: Running on team/desk-groups. See DOC-185 to DOC-206.
+
+**DOC-262 · A film of how the card was made** — *Met* · deduced
+
+- A stop-motion film (12 pictures a second) replays the undo history: pieces are cut, glued, carried and pressed by a hand's shadow. Deleted and hidden pieces are not in it unless mistakes are turned on.
+- Source: the making-of film experiment (docs/BACKLOG.md), from the owner's "Wild experiments" direction.
+- Check: Make a film of a card; the last picture is the finished card.
+- Evidence: `app/src/film/{film,plan}.ts`; `app/src/film/__tests__/film.test.ts`.
+
+**DOC-263 · Letters are placed quickly one by one** — *Met* · user
+
+- Cut-out lettering is put down letter by letter, faster and faster (a word of nine in about 1.5 s, never over 2.5 s), each with its own shadow and turn, glue only once it lies. Holes left in the sheet show the table.
+- Source: U077.
+- Check: Watch the lettering part of a film.
+- Evidence: `rowPlan` and its tests in `app/src/film/__tests__/film.test.ts` ("rows of letters").
+
+**DOC-264 · Every kind of thing arrives in its own way, and none is missing** — *Met* · deduced
+
+- Handwriting and drawing appear stroke by stroke in the order made, with the hand at the tip; yarn is laid along its line; buttons, eyes and cotton are set down by hand; stickers come off a sheet and are pressed on; glitter is sprinkled; anything without a motion of its own is carried in whole. When a card needs more than the longest film, the less important steps are quicker. With mistakes on, removed writing, yarn and glitter are brushed away along their line, and changed handwritten words are rubbed out and written again.
+- Source: deduced from U077 and the kinds of thing on the card. A film that drops a piece, or lets it pop in, does not show how the card was made.
+- Check: `node tests/film/everyKind.mjs <url> <folder>` in a browser: every layer can be seen in the last picture of its page.
+- Evidence: `motionOf` in `app/src/film/plan.ts`; `film.test.ts` ("every kind of layer"); `app/tests/film/everyKind.mjs`.
+
+**DOC-265 · A card with several pages shows each page and ends on the front** — *Met* · deduced
+
+- Each page that has something on it is made in turn, in the order they were begun, and the front comes last. Between pages the card opens or closes over its fold, and the offcuts already on the table stay there.
+- Source: deduced from DOC-249 (all four pages can be designed).
+- Check: Make a film of a folded card with things inside and on the back.
+- Evidence: `filmScript` in `app/src/film/plan.ts`; `film.test.ts` ("films every page of a card"); `app/tests/film/everyKind.mjs`.
+
+**DOC-266 · The film is offered where a card is sent** — *Met* · deduced
+
+- The Export dialog offers the film with a list of steps to leave out, progress, cancel and a preview.
+- Source: deduced from DOC-262: a film nobody can make from the app is not a feature.
+- Check: `node tests/ui/export-film.mjs --out <folder> --base <url>`: the film is made and plays in the dialog.
+- Evidence: `app/src/film/ui/SendFilm.tsx`; `app/tests/ui/export-film.mjs`.
+
+**DOC-267 · The film is as long as the card needs and small enough to send** — *Met* · deduced
+
+- A small card's film is short; a busy card's grows up to 40 s so that writing, stickers and craft things get their full motion. The dialog says how long it will be. A long film gets fewer bits per second, to stay under about 16 MB.
+- Source: deduced from DOC-264 and from message apps refusing larger files.
+- Check: Make a film of a busy card with every kind of thing and look at its length and size.
+- Evidence: `filmScript` and `filmSeconds` in `app/src/film/plan.ts`; `videoSink` in `app/src/film/sink.ts`; `film.test.ts` ("gets longer with the card").
 
 ### Superseded in DOC
 
@@ -7629,7 +7730,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 - A soft valley a few mm to each side, the side facing the lamp lighter and the other darker, with a thin broken line of worn fibres; never one even line. The fold is a straight line at every level (wander under 0.3 mm: a wavy one reads as a tear). Daycare folds off centre and askew, presses it unevenly and often leaves a failed second crease with a small buckle; Kindergarten slightly askew with one soft stretch; Master square.
 - Source: `docs/research/PAPER_BENDING.md` 3.2 and 5; the owner's complaint about creases drawn as one even line.
-- Evidence: `app/src/ui/pages/foldLine.ts`. Missing: not seen by the owner; no 3D opening view; no crack on dark printed card.
+- Evidence: `app/src/ui/pages/foldLine.ts`. Missing: not seen by the owner; no crack on dark printed card.
 
 **DOC-254 · Print a folded card** — *Partly met* · user
 
@@ -7672,6 +7773,12 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 - File > Print, Ctrl+P and the minimal version go through the same code; the menu opens Save or send on Print at home.
 - Evidence: `app/src/ui/menus/printCard.ts`, `app/src/quick/output.ts`, `app/tests/ui/export-pages.mjs`.
+
+**DOC-268 · The folded card opens, closes and stands in 3D paper** — *Partly met* · user
+
+- In the 3D paper mode a folded card can be seen Closed, Open and Standing and its outer edge dragged; a page in the strip turns to that page and editing goes on flat; Escape goes back. No other new control.
+- Source: the owner's yes to the card with four pages and the 3D paper.
+- Evidence: `app/src/ui/pages/card3d` and its tests (every kind of layer on every turned page, both folds); drawing and handwriting seen on all four pages of both folds in the app. Missing: light through paper, 30 pictures a second while moving (median 45 ms, about 22 a second, at 99–100 % processor load; not measured on a quiet machine).
 
 ## User interface (UI)
 
@@ -10557,3 +10664,9 @@ Carried by: RND-165, RND-166, RND-167, RND-168, RND-169, RND-170, PAP-56, GLU-12
 > All four pages at once
 
 Carried by: DOC-249 to DOC-254. The question was what a card that opens should let one design (front, inside left, inside right, back).
+
+### U077 · 22 Dec 2026 (time not recorded) · typed
+
+> Can you place the letters quickly one by one?
+
+Carried by: DOC-263 (and DOC-264). Said about the making-of film.

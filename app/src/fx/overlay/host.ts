@@ -13,7 +13,15 @@ const letterKey = (key: string): string => /\d+$/.exec(key)?.[0] ?? key;
 function piecesOf(dpi: number, layer: Layer): CardPiece[] {
   const mm = 25.4 / dpi;
   const toMm = (rings: readonly (readonly (readonly [number, number])[])[]): Pt[][] => rings.map((r) => r.map(([x, y]): Pt => [x * mm, y * mm]));
-  if (layer.kind === 'glitter' || layer.kind === 'craft') return [];
+  if (layer.kind === 'glitter') return [];
+  // (a craft box thing is never peeled, but it lands, and it stays put when the paper under it leaves)
+  if (layer.kind === 'craft') {
+    const rings = toMm(engine.outlines(layer.id));
+    if (!rings.length) return [];
+    const m = layerMatrix(layer, null);
+    const points = layer.path?.map(([x, y]): Pt => { const [px, py] = mat3Apply(m, x, y); return [px * mm, py * mm]; });
+    return [{ key: 'main', rings, print: null, ...(points ? { line: { points, widthMm: layer.sizeMm * 1.3 * Math.abs(layer.transform.scale) } } : {}) }];
+  }
   if (layer.kind === 'tape' || layer.kind === 'glue') {
     const rings = toMm(engine.outlines(layer.id));
     return rings.length ? [{ key: 'main', rings, print: null }] : [];
@@ -68,7 +76,7 @@ export function engineHost(source: () => HTMLCanvasElement | null): StageHost {
       if (!p) return false;
       return ids.every((id) => {
         const l = p.layers.find((x) => x.id === id);
-        return !!l && (l.kind === 'tape' || l.kind === 'glue' || l.kind === 'glitter' || l.kind === 'craft' || !!engine.builder.latest(id));
+        return !!l && (l.kind === 'tape' || l.kind === 'glue' || l.kind === 'glitter' || !!engine.builder.latest(id));
       });
     },
     onFrame: (fn) => engine.onFrame(fn),

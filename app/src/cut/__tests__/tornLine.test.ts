@@ -7,7 +7,7 @@ import type { PaperTypeId } from '../../model/types';
 import { rasterizePiece, TORN_LINE_BIAS } from '../../build/rasterize';
 import { cutPiece } from '..';
 import { TORN, tornCut } from '../torn';
-import { BAND_WIDTH_SHARE, coreGap, fibreSkips, grainTurn, raggedness, TEAR_LEAVES_LINE, tornKinds } from '../tornLine';
+import { BAND_WIDTH_SHARE, coreGap, fibreSkips, raggedness, tornKinds } from '../tornLine';
 import type { ToolContext } from '../context';
 import { skillScales } from '../scale';
 import { lookFor, MM, treeSource } from './fixtures';
@@ -191,13 +191,9 @@ describe('the second line of a tear', () => {
     expect(mean(v.map((x) => ((x - m) / q) ** 4))).toBeGreaterThan(2.2);
   });
 
-  it('grain: across the fibres the edge is more ragged, by the root of the tear ratio; leaving the line is off', () => {
+  it('grain: across the fibres the edge is more ragged, by the root of the tear ratio', () => {
     expect(raggedness(1, 2.6) / raggedness(0, 2.6)).toBeCloseTo(Math.sqrt(2.6), 6);
     expect(raggedness(0.5, 1)).toBe(1);
-    expect(grainTurn(0.6, 1)).toBe(0);
-    expect(grainTurn(0.6, 2.8)).toBeGreaterThan(grainTurn(0.6, 1.3));
-    expect(grainTurn(0.3, 2.8)).toBeLessThanOrEqual(0.3);
-    expect(TEAR_LEAVES_LINE).toBe(false);
   });
 
   it('is carried in the G field below 0 and never where a flap would be read', () => {

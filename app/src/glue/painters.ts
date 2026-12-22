@@ -11,7 +11,7 @@
 import type { PaperType } from '../model/types';
 import { Rng } from '../util/random';
 import type { GlueField } from './field';
-import { lobeTail, renderHot, type HotBlob, type HotLobe, type HotTail } from './hotGlue';
+import { climbLobes, lobeTail, meltTogether, renderHot, type HotBlob, type HotLobe, type HotTail } from './hotGlue';
 import { beyondPhysicsScale } from '../model/skill';
 import { hotOverdose } from './hotEnds';
 import { clamp01, lerp, noise1, noise2, smoothstep } from './noise';
@@ -106,7 +106,7 @@ function edgeCrumbs(
   rng: Rng,
   edges: number[],
   n: number,
-  o: { dMin: number; dMax: number; rMin: number; rMax: number; elong: [number, number]; h: [number, number]; big?: number; glit?: number },
+  o: { dMin: number; dMax: number; rMin: number; rMax: number; elong: [number, number]; h: [number, number]; big?: number; glit?: number; /** Never further out than touches the paper: a pellet floating beside the piece reads as a fleck of dirt on the picture. */ touching?: boolean },
 ): void {
   if (!edges.length || n <= 0) return;
   for (let i = 0, placed = 0; i < n * 25 && placed < n; i++) {
@@ -118,9 +118,11 @@ function edgeCrumbs(
     const [nx, ny] = outward(f, x, y);
     // most crumbs sit right at the edge; a few a little further out (never more than dMax)
     const t = rng.float();
-    const d = lerp(o.dMin, o.dMax, t * t);
+    let d = lerp(o.dMin, o.dMax, t * t);
     let r = lerp(o.rMin, o.rMax, rng.float() ** 2);
     if (o.big && rng.chance(o.big)) r *= 1.6;
+    // (the cell itself may lie off the paper: count that too, or "touching" still floats)
+    if (o.touching) d = Math.min(d, r * 0.25 + f.sd[k]);
     // elongated along the edge (rolled / dragged along it); stamped at full resolution
     const ang = Math.atan2(ny, nx) + Math.PI / 2 + rng.gauss() * 0.5;
     f.stamps.push({
@@ -394,6 +396,7 @@ export function paintGlueStick(f: GlueField, a: PaintArgs): void {
     elong: [1, 1.6],
     h: [0.5, 0.95],
     big: 0.1,
+    touching: true,
   });
 }
 
@@ -938,7 +941,12 @@ export function paintHotGlue(f: GlueField, a: PaintArgs): void {
       addLobe(p[0], p[1], p[2], p[3], r, Math.min(1.6, Math.max(0.45, r * rng.range(0.45, 0.7))), 0.55);
     }
   }
+  // (what rose over the edge is the same glue: its part beside the piece belongs to this mass)
+  const climbed = climbLobes(f.ringsMm, { seed: a.seed, mess: M, amount: A, over: hotOverdose(a.skill ?? 0.5) });
+  lobes.push(...climbed.lobes);
+  tails.push(...climbed.tails);
   renderHot(f, { lobes, tails, band: { bw, seed: seed + 1, blobs }, seed: seed + 2, wobble: lerp(0.3, 0.55, M), tuck: true });
+  meltTogether(f, 0.45);
   // angel hair is no longer stamped here (3-6 mm strands inside the piece field): real strings are 20-150 mm and leave the
   // piece, so they are their own skill-dependent map (hotStringMap.ts, drawn by gluePass.ts). `tips` stays for the lobes' tails.
   void tips;

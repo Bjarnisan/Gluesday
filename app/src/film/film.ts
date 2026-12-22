@@ -4,6 +4,9 @@
  * the same engine (props.ts), the motion is motion/handMotion.ts, and each held pose is composed on a 2D canvas, offline.
  */
 import { getAssetBitmap } from '../assets/assetStore';
+import { unpackStroke } from '../build/drawing';
+import { layWrite } from '../build/inkRun';
+import { writeJob } from '../build/written';
 import { deskScene, placedRings } from '../desk/scene';
 import type { DeskScene, PlacedScrap } from '../desk/types';
 import { deskViewOf } from '../desk/ui/DeskLayer';
@@ -11,11 +14,12 @@ import { DeskPaint2D } from '../desk/ui/paint2d';
 import { engine as liveEngine, layerMatrix, type Engine } from '../engine/Engine';
 import { captureFor, withCapture } from '../model/capture';
 import { resolveLook } from '../model/look';
+import { allLayers, type PageId } from '../model/pages';
 import type { ID, Layer, Project } from '../model/types';
 import { carryPose, easeInOut, glueZigzag, liftShadow, liftView, lineUpTo, peelFold, pressPose, seeded, type Pt } from '../motion/handMotion';
 import { layoutOf } from '../render/capture/caps';
 import { mat3Apply } from '../render/glkit';
-import { END_POSES, FPS, filmScript, inLetters, INTRO_POSES, LAND, poseCost, rowPlan, type Beat, type ScriptOptions } from './plan';
+import { END_POSES, FPS, filmScript, filmSeconds, inLetters, INTRO_POSES, LAND, motionOf, onPage, PAGE_HOLD, poseCost, rowPlan, traced, traceFrames, type Beat, type ScriptOptions } from './plan';
 import { handShadow, makeProps, type Prop } from './props';
 import { videoSink, type Video } from './sink';
 
@@ -43,10 +47,19 @@ type Ctx = CanvasRenderingContext2D;
 interface Photo {
   img: ImageBitmap;
   outlines: Map<ID, Pt[][]>;
+  /** Each layer's pieces of paper (a letter and its backing are two), each with its outline and counters. */
+  paper: Map<ID, Pt[][][]>;
   /** Lettering: every letter's paper (glyph and backing), in reading order. */
   letters: Map<ID, Letter[]>;
+  /** Writing and drawing: the strokes in the order they were made. */
+  ways: Map<ID, Way[]>;
   scene: DeskScene;
   project: Project;
+}
+/** A stroke: its line (more than one where it runs over pieces) and how wide the hand's mark is, film px. */
+interface Way {
+  lines: Pt[][];
+  w: number;
 }
 interface Letter {
   key: string;
@@ -69,6 +82,8 @@ interface Sprite {
   cx: number;
   cy: number;
   rings: Pt[][];
+  /** The outlines piece by piece, so that the middle of an A stays on the sheet it was cut from. */
+  parts: Pt[][][];
   colour: string;
 }
 interface Cam {
@@ -177,8 +192,10 @@ function tidyScene(scene: DeskScene, cardX: number, cardY: number, cardW: number
 
 export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
   const t0 = performance.now();
-  const real = o.history[o.history.length - 1];
-  const script = filmScript(o.history, o);
+  const real = onPage(o.history[o.history.length - 1], 'front');
+  const whole = filmScript(o.history, o);
+  const parts = whole.pages ?? [whole];
+  let script = parts[0];
   // the card under its own lamp, without the camera effects and the table of its photograph
   const lens = withCapture({ ...real.finish, showSurface: false }, captureFor('clean', { clean: { vignette: 0, grain: 0 }, whiteBalance: 'mood' }));
   const final: Project = { ...real, finish: lens };
@@ -189,7 +206,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
   const k = cardW / final.canvas.widthPx; // film px per canvas px
   const benchRight = !!final.desk?.left;
 
-  const sink = await videoSink(W, H, FPS, o.format);
+  const sink = await videoSink(W, H, FPS, o.format, filmSeconds(whole));
   const EngineCtor = liveEngine.constructor as new (opts: { viewport?: boolean }) => Engine;
   const eng = new EngineCtor({ viewport: false });
   const glCanvas = document.createElement('canvas');
@@ -199,7 +216,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
 
   try {
     eng.attach(glCanvas);
-    const tapes = o.history.flatMap((p) => p.layers.flatMap((l) => (l.kind === 'tape' ? [l.color] : [])));
+    const tapes = o.history.flatMap((p) => allLayers(p).flatMap((l) => (l.kind === 'tape' ? [l.color] : [])));
     const props = await makeProps(eng, final, tapes, RES);
     const hand = handShadow();
     const wood = table();
@@ -208,15 +225,19 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
 
     // ---- the card at one point of the story ------------------------------------------------------------------------------
     const present = new Set<ID>(script.startWith), unmoved = new Set<ID>(script.movers), binned = new Set<ID>();
+    /** Drawings not yet finished: how many strokes are there. */
+    const shown = new Map<ID, number>();
     const photos = new Map<string, Photo>();
     const stale = new Set<ID>(script.rewrites);
+    /** The offcuts of the pages already made: they lie on the table, not on the card, so they stay. */
+    const lying: PlacedScrap[] = [];
     /** `only`: of these lettering layers, just the letters named are on the card yet. */
     const photo = async (on: ReadonlySet<ID> = present, only?: ReadonlyMap<ID, ReadonlySet<string>>): Promise<Photo> => {
       stop();
-      const key = [[...on], [...unmoved].filter((id) => on.has(id)), [...binned], [...stale].filter((id) => on.has(id)), [...(only ?? [])].map(([id, keep]) => `${id}:${[...keep].sort()}`)].map((a) => a.sort().join()).join('|');
+      const key = [[...on], [...unmoved].filter((id) => on.has(id)), [...binned], [...stale].filter((id) => on.has(id)), [...(only ?? [])].map(([id, keep]) => `${id}:${[...keep].sort()}`), [...shown].map(([id, n]) => `${id}=${n}`)].map((a) => a.sort().join()).join('|');
       const hit = photos.get(key);
       if (hit) return (photos.delete(key), photos.set(key, hit), hit);
-      const p: Project = { ...script.state(on, unmoved, binned, stale), finish: lens };
+      const p: Project = { ...script.state(on, unmoved, binned, stale, shown), finish: lens };
       eng.setProject(p);
       if (only) {
         // built whole first, then photographed with only those letters: their places, shadows and glue are the final ones
@@ -238,10 +259,12 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       const img = await createImageBitmap(whole, Math.max(0, Math.round(-f[0] * k * RES)), Math.max(0, Math.round(-f[1] * k * RES)), Math.round(cardW * RES), Math.round(cardH * RES));
       whole.close();
       const outlines = new Map<ID, Pt[][]>(p.layers.map((l) => [l.id, eng.outlines(l.id).map((r) => r.map(([x, y]): Pt => [cardX + x * k, cardY + y * k]))]));
-      const scene = tidyScene(deskScene(p, (l) => eng.builder.latest(l.id)), cardX, cardY, cardW, k / mm);
+      const own = tidyScene(deskScene(p, (l) => eng.builder.latest(l.id)), cardX, cardY, cardW, k / mm);
+      const scene: DeskScene = lying.length ? { ...own, scraps: [...lying, ...own.scraps] } : own;
       const letters = new Map<ID, Letter[]>();
+      const paper = new Map<ID, Pt[][][]>();
       for (const l of p.layers) {
-        const built = inLetters(l) ? eng.builder.latest(l.id) : undefined;
+        const built = l.kind === 'image' || l.kind === 'shape' || l.kind === 'text' ? eng.builder.latest(l.id) : undefined;
         if (!built) continue;
         const m = layerMatrix(l, built);
         const by = new Map<string, Pt[][][]>();
@@ -249,12 +272,43 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
           const rings = pc.rings.map((r) => r.map(([x, y]): Pt => {
             const [px, py] = mat3Apply(m, x, y);
             return [cardX + px * k, cardY + py * k];
-          }));
+          })).filter((r) => r.length > 2);
           by.set(letterKey(pc.key), [...(by.get(letterKey(pc.key)) ?? []), rings]);
         }
-        letters.set(l.id, [...by].sort((a, b) => Number(a[0]) - Number(b[0])).map(([key, parts]) => ({ key, parts })));
+        paper.set(l.id, [...by.values()].flat());
+        if (inLetters(l)) letters.set(l.id, [...by].sort((a, b) => Number(a[0]) - Number(b[0])).map(([key, parts]) => ({ key, parts })));
       }
-      const made = { img, outlines, letters, scene, project: p };
+      const ways = new Map<ID, Way[]>();
+      const perMm = p.canvas.dpi / 25.4;
+      for (const l of p.layers) {
+        const built = l.kind === 'text' && l.written ? eng.builder.latest(l.id) : undefined;
+        if (!built || l.kind !== 'text' || !l.written) continue;
+        const m = layerMatrix(l, built);
+        const film = ([x, y]: readonly number[]): Pt => [cardX + x * k, cardY + y * k];
+        const wide = (mm: number): number => mm * perMm * Math.hypot(m[0], m[1]) * k * 1.5 + 3;
+        const onCard = (pts: readonly number[][]): Pt[] => pts.map(([x, y]) => film(mat3Apply(m, x * perMm, y * perMm)));
+        if (!l.written.strokes) {
+          const { strokes } = layWrite(writeJob(p, l, resolveLook(p, l).cut.skill, perMm));
+          ways.set(l.id, strokes.map((s) => ({ lines: [onCard(s.points)], w: wide(s.widthMm) })));
+          continue;
+        }
+        ways.set(l.id, l.written.strokes.map((stored) => {
+          const s = unpackStroke(stored);
+          const lines = [onCard(s.points)];
+          // the parts that run over a piece are drawn with that piece, wherever it lies now
+          for (const h of stored.on ?? []) {
+            const host = p.layers.find((q) => q.id === h.id), made = host && eng.builder.latest(h.id);
+            if (!host || !made) continue;
+            const hm = layerMatrix(host, made), to = Float32Array.from(h.m);
+            lines.push(s.points.map(([x, y]) => {
+              const [u, v] = mat3Apply(to, x * perMm, y * perMm);
+              return film(mat3Apply(hm, u * made.buildScale, v * made.buildScale));
+            }));
+          }
+          return { lines, w: wide(s.widthMm) };
+        }));
+      }
+      const made = { img, outlines, paper, letters, ways, scene, project: p };
       photos.set(key, made);
       if (photos.size > 10) {
         const oldest = photos.keys().next().value!;
@@ -313,7 +367,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
     };
 
     let frames = 0;
-    let planned = INTRO_POSES + END_POSES + script.beats.reduce((n, b) => n + poseCost(b, script.layer(b.ids[0])), 0);
+    let planned = INTRO_POSES + END_POSES + parts.reduce((n, part) => n + part.beats.reduce((m, b) => m + poseCost(b, part.layer(b.ids[0])), PAGE_HOLD + 3), 0);
     const emit = async (label: string): Promise<void> => {
       stop();
       const flick = (rnd() - 0.5) * 0.045;
@@ -355,7 +409,9 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         const u = cardX + x0 / RES, v = cardY + y0 / RES, s = cardX + x1 / RES, t = cardY + y1 / RES;
         rings = [[[u, v], [s, v], [s, t], [u, t]]];
       }
-      return cutOut(on, rings, [rings], 'nonzero', mask);
+      const s = cutOut(on, rings, [rings], 'nonzero', mask);
+      const paper = on.paper.get(id);
+      return paper?.length && !mask ? { ...s, parts: paper } : s;
     };
 
     /** The part of a photograph inside the outlines (each of `parts` on its own, so a letter on a backing stays whole). */
@@ -376,7 +432,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         }
       cg.globalCompositeOperation = 'source-in';
       cg.drawImage(on.img, cardX, cardY, cardW, cardH);
-      return { img: c, x, y, w, h, rings, cx: x + w / 2, cy: y + h / 2, colour: averageColour(c) };
+      return { img: c, x, y, w, h, rings, parts, cx: x + w / 2, cy: y + h / 2, colour: averageColour(c) };
     };
 
     /** A layer as the things of a row: its letters, or the whole piece. */
@@ -496,25 +552,41 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         cg.fillStyle = shine;
         cg.fillRect(0, 0, b.w, b.h);
       }
-      if (hole) {
-        cg.globalCompositeOperation = 'destination-out';
+      /** The pieces that are gone, as one shape: an A leaves its middle behind; a letter and its backing are one hole. */
+      const gone = (ox: number, oy: number, colour: string): HTMLCanvasElement => {
+        const [m, mg] = canvasOf(b.w * RES, b.h * RES);
+        mg.scale(RES, RES);
+        mg.fillStyle = colour;
+        for (const part of s.parts) {
+          trace(mg, part, ox, oy);
+          mg.fill('evenodd');
+        }
+        return m;
+      };
+      if (hole && sticker) {
+        cg.drawImage(gone(b.w / 2 - s.cx, b.h / 2 - s.cy, 'rgba(110,120,140,0.10)'), 0, 0, b.w, b.h);
+      } else if (hole) {
+        // through the hole: the table, in the shade of the sheet
+        g.save();
+        trace(g, s.rings, b.dx + slide, b.dy);
+        g.clip('nonzero');
+        g.drawImage(wood, -4, -4, W + 8, H + 8);
+        g.fillStyle = 'rgba(20,8,0,0.3)';
+        g.fillRect(x, y, b.w, b.h);
+        g.restore();
+        // the cut edge, so an empty hole does not read as faint print (the half of the line inside the hole goes with it)
+        cg.strokeStyle = 'rgba(50,35,20,0.5)';
+        cg.lineWidth = 2;
         trace(cg, s.rings, b.w / 2 - s.cx, b.h / 2 - s.cy);
-        cg.fill('evenodd');
+        cg.stroke();
+        cg.globalCompositeOperation = 'destination-out';
+        cg.drawImage(gone(b.w / 2 - s.cx, b.h / 2 - s.cy, '#000'), 0, 0, b.w, b.h);
       }
       g.save();
       shade('rgba(20,8,0,0.45)', 8, 3, 5);
       g.drawImage(c, x, y, b.w, b.h);
       g.restore();
-      if (hole) {
-        // the cut edge, so an empty hole does not read as faint print
-        g.save();
-        g.strokeStyle = 'rgba(50,35,20,0.45)';
-        g.lineWidth = 1;
-        trace(g, s.rings, b.dx + slide, b.dy);
-        g.stroke();
-        g.restore();
-        return;
-      }
+      if (hole) return;
       g.drawImage(s.img, s.x + b.dx + slide, s.y + b.dy, s.w, s.h);
       if (sticker) return;
       g.save();
@@ -657,8 +729,8 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
           }
         });
         const push = nudge as Sprite | null, take = hand as [Sprite, number, number, number] | null;
-        if (push) finger(push.cx + push.w * 0.3, push.cy + push.h * 0.2);
-        else if (take) pinch(...take);
+        if (push) finger(push.x + push.w, push.y + push.h, 0.85);
+        else if (take) finger(take[0].x + take[1] + take[0].w + 5, take[0].y + take[2] + take[0].h - 4 - take[3] * 0.4, 0.85);
         await emit(r.label);
       }
     };
@@ -668,6 +740,28 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       const id = beat.ids[0];
       const label = `change the words of ${script.layer(id).name || 'the lettering'}`;
       const before = await photo();
+      const layer = script.layer(id);
+      if (motionOf(layer) === 'write') {
+        const were = waysOf(layer, before, null);
+        present.delete(id);
+        const bare = await photo();
+        const span = (ways: readonly Way[]): void => {
+          const xs = ways.flatMap((w) => w.lines[0].map((p) => p[0])), ys = ways.flatMap((w) => w.lines[0].map((p) => p[1]));
+          if (!xs.length) return;
+          const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
+          look(Math.min(...xs) + w / 2, Math.min(...ys) + h / 2, Math.max(w, h));
+        };
+        span(were);
+        // (the desk stays as it is meanwhile: the lettering is not gone from it)
+        await trail(before, bare, were, 7, label, undefined, before);
+        stale.delete(id);
+        present.add(id);
+        const after = await photo();
+        const now = waysOf(script.layer(id), after, null);
+        span(now);
+        await trail(bare, after, now, traceFrames(layer), label, undefined, after);
+        return;
+      }
       const old = await unitsOf(id, before);
       stale.delete(id);
       const after = await photo();
@@ -728,9 +822,146 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       await layRow(added, { label, after, from: { dx: side * cardW * 0.45, dy: 60 }, quick: false, kept });
     };
 
+    // ---- along a line: writing, drawing, yarn, glitter --------------------------------------------------------------------
+    const lengthOf = (l: readonly Pt[]): number => l.reduce((n, p, i) => (i ? n + Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0), 0);
+    /**
+     * From `base` to `top` along the strokes, one after the other, the hand's shadow at the tip. Only what lies under the
+     * line so far is taken from `top`; the last frames show all of it.
+     */
+    const trail = async (base: Photo, top: Photo, ways: readonly Way[], frames: number, label: string, flecks?: string, desk?: Photo): Promise<void> => {
+      const lengths = ways.map((w) => Math.max(4, lengthOf(w.lines[0] ?? [])));
+      const total = lengths.reduce((a, b) => a + b, 0);
+      const [mask, mg] = canvasOf(cardW * RES, cardH * RES);
+      const [part, pg] = canvasOf(cardW * RES, cardH * RES);
+      let tip: Pt = [cardX + cardW / 2, cardY + cardH / 2];
+      for (let f = 1; f <= frames && ways.length; f++) {
+        let left = (total * f) / frames;
+        mg.setTransform(RES, 0, 0, RES, -cardX * RES, -cardY * RES);
+        mg.clearRect(cardX, cardY, cardW, cardH);
+        mg.lineCap = mg.lineJoin = 'round';
+        for (let i = 0; i < ways.length && left > 0; i++) {
+          const share = Math.min(1, left / lengths[i]);
+          left -= lengths[i];
+          mg.lineWidth = ways[i].w;
+          ways[i].lines.forEach((line, n) => {
+            const upTo = lineUpTo(line, share);
+            if (!upTo.length) return;
+            mg.beginPath();
+            mg.moveTo(upTo[0][0], upTo[0][1]);
+            for (const p of upTo) mg.lineTo(p[0] + 0.01, p[1]);
+            mg.stroke();
+            if (!n) tip = upTo[upTo.length - 1];
+          });
+        }
+        pg.globalCompositeOperation = 'copy';
+        pg.drawImage(top.img, 0, 0);
+        pg.globalCompositeOperation = 'destination-in';
+        pg.drawImage(mask, 0, 0);
+        pose(desk ?? base, base);
+        g.drawImage(part, cardX, cardY, cardW, cardH);
+        if (flecks) {
+          g.fillStyle = flecks;
+          for (let i = 0; i < 40; i++) g.fillRect(tip[0] + (rnd() - 0.5) * 34, tip[1] - rnd() * 46, 2, 2);
+          finger(tip[0] + 8, tip[1] - 40, 0.8);
+        } else finger(tip[0], tip[1]);
+        await emit(label);
+      }
+      for (let i = 0; i < 2; i++) {
+        pose(desk ?? top, top);
+        if (!i && ways.length) finger(tip[0] + 46, tip[1] + 34, 0.6);
+        await emit(label);
+      }
+    };
+
+    /** The line a yarn or a poured glitter follows. */
+    const waysOf = (layer: Layer, on: Photo, s: Sprite | null): Way[] => {
+      const mine = on.ways.get(layer.id);
+      if (mine) return mine;
+      const perMm = 1 / mm;
+      if (layer.kind === 'craft' && layer.path) {
+        const m = layerMatrix(layer, null);
+        const line = layer.path.map(([x, y]): Pt => {
+          const [u, v] = mat3Apply(m, x, y);
+          return [cardX + u * k, cardY + v * k];
+        });
+        return [{ lines: [line], w: layer.sizeMm * perMm * k * Math.abs(layer.transform.scale) * (layer.craft === 'cotton' ? 1.4 : 4) + 6 }];
+      }
+      if (layer.kind !== 'glitter') return [];
+      const poured = layer.actions.flatMap((a) => (a.k === 'pour' && a.path ? [{ lines: [a.path.map(([x, y]): Pt => [cardX + x * perMm * k, cardY + y * perMm * k])], w: a.streamMm * perMm * k * 2.4 + 8 }] : []));
+      if (poured.length || !s) return poured;
+      // poured all over the glue: back and forth across wherever it landed
+      const rows = Math.max(2, Math.ceil(s.h / 40));
+      const line = Array.from({ length: rows }, (_, i): Pt[] => {
+        const y = s.y + (s.h * (i + 0.5)) / rows, ends: Pt[] = [[s.x, y], [s.x + s.w, y]];
+        return i % 2 ? ends.reverse() : ends;
+      }).flat();
+      return [{ lines: [line], w: (s.h / rows) * 1.4 }];
+    };
+
+    const nameOf = (l: Layer): string => l.name || 'piece';
+    /** Writing, drawing, yarn or glitter arrives along its line. Without a line to follow it is simply laid on the card. */
+    const playTrace = async (beat: Beat, layer: Layer): Promise<void> => {
+      const id = layer.id;
+      const label = `${motionOf(layer)} ${nameOf(layer)}`;
+      const strokes = motionOf(layer) === 'strokes';
+      if (strokes) shown.set(id, beat.from ?? 0);
+      if (strokes && !beat.from) present.delete(id);
+      const before = await photo();
+      present.add(id);
+      if (strokes) shown.set(id, beat.upto ?? Infinity);
+      const after = await photo();
+      const s = layer.kind === 'glitter' || layer.kind === 'craft' ? spriteOf(id, after, before) : null;
+      let ways = waysOf(layer, after, s);
+      if (strokes) ways = ways.slice(beat.from ?? 0, beat.upto);
+      const xs = ways.flatMap((w) => w.lines[0].map((p) => p[0])), ys = ways.flatMap((w) => w.lines[0].map((p) => p[1]));
+      if (xs.length) {
+        const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
+        look(Math.min(...xs) + w / 2, Math.min(...ys) + h / 2, Math.max(w, h));
+      }
+      const frames = beat.style === 'short' ? 5 : traceFrames(layer, strokes ? ways.length : undefined);
+      await trail(before, after, ways, frames, label, s && layer.kind === 'glitter' ? s.colour : undefined);
+    };
+
+    /** A thing from the craft box: taken in the fingers, set down and pressed. */
+    const playThing = async (beat: Beat, layer: Layer): Promise<void> => {
+      const label = `add ${nameOf(layer)}`;
+      const before = await photo();
+      present.add(layer.id);
+      const after = await photo();
+      const s = spriteOf(layer.id, after, before);
+      if (s) {
+        look(s.cx, s.cy, big(s));
+        const off = { dx: (benchRight ? 1 : -1) * cardW * 0.55, dy: 90 };
+        for (const u of [0.35, 0.62, 0.86]) {
+          const p = carryPose(u, off, 54);
+          pose(before, before);
+          held(s, p.dx, p.dy, p.lift, p.rot);
+          pinch(s, p.dx, p.dy, p.lift);
+          await emit(label);
+        }
+        for (let i = 0; i < 2; i++) {
+          pose(after, after);
+          finger(s.cx + s.w * 0.15, s.cy + s.h * 0.2);
+          await emit(label);
+        }
+      }
+      for (let i = 0; i < 2; i++) {
+        pose(after, after);
+        await emit(label);
+      }
+    };
+
     // ---- the beats ---------------------------------------------------------------------------------------------------------
     const playAdd = async (beat: Beat): Promise<void> => {
       const layer = script.layer(beat.ids[0]);
+      const motion = motionOf(layer);
+      // only pieces of paper and craft box things can be laid in one row: the others arrive each in its own way
+      if (beat.ids.length > 1 && !beat.ids.every((id) => ['letters', 'cut', 'craft'].includes(motionOf(script.layer(id))))) {
+        for (const id of beat.ids) await playAdd({ ...beat, ids: [id] });
+        return;
+      }
+      if (traced(motion)) return playTrace(beat, layer);
+      if (motion === 'craft' && beat.ids.length === 1 && beat.style === 'full') return playThing(beat, layer);
       const label = `add ${beat.ids.length > 1 ? `${beat.ids.length} pieces` : layer.name}`;
       const before = await photo();
       for (const id of beat.ids) present.add(id);
@@ -742,6 +973,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         for (const id of beat.ids) units.push(...(await unitsOf(id, after)));
         const whole = beat.ids.length === 1 ? spriteOf(beat.ids[0], after, before) : null;
         if (beat.style === 'full' && whole) {
+          if (inLetters(layer)) whole.parts = units.flatMap((u) => u.s.parts);
           const b = clearOf(whole, benchFor(whole));
           look(whole.cx + b.dx * 0.3, whole.cy + b.dy * 0.3, big(whole));
           await layRow(units, { label, after, from: b, quick: false, sheetOf: { s: whole, layer, b } });
@@ -758,7 +990,26 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         await emit(label);
         return;
       }
-      if (beat.style === 'short') {
+      // a sticker in a hurry still comes off its sheet: the same way, with fewer pictures
+      const quick = beat.style === 'short';
+      if (quick && motion === 'glue') {
+        look(s.cx, s.cy, big(s));
+        for (const t of [0.5, 1]) {
+          pose(before, before);
+          g.save();
+          g.beginPath();
+          g.rect(s.x, s.y, s.w * t, s.h);
+          g.clip();
+          g.drawImage(after.img, cardX, cardY, cardW, cardH);
+          g.restore();
+          gluing(s, t, true);
+          await emit(label);
+        }
+        pose(after, after);
+        await emit(label);
+        return;
+      }
+      if (quick && motion !== 'sticker') {
         look(W / 2, H / 2, cardH);
         const off = { dx: from * cardW * 0.8, dy: 40 };
         for (const u of [0.3, 0.55, 0.82]) {
@@ -783,7 +1034,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
           finger(s.x + s.w * p.at[0], s.y + s.h * p.at[1]);
           await emit(label);
         }
-        for (let i = 0; i < 3; i++) {
+        for (let i = 0; i < (quick ? 0 : 3); i++) {
           pose(after, after);
           await emit(label);
         }
@@ -801,27 +1052,6 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
           g.drawImage(after.img, cardX, cardY, cardW, cardH);
           g.restore();
           gluing(s, t, true);
-          await emit(label);
-        }
-        for (let i = 0; i < 4; i++) {
-          pose(after, after);
-          await emit(label);
-        }
-        return;
-      }
-      if (layer.kind === 'glitter') {
-        look(s.cx, s.cy, big(s));
-        const r = seeded(Math.round(s.cx * 7 + s.cy));
-        const grains: Pt[] = Array.from({ length: 260 }, () => [s.x + r() * s.w, s.y + r() * s.h]);
-        for (let i = 1; i <= 5; i++) {
-          pose(before, before);
-          g.save();
-          g.beginPath();
-          for (const [x, y] of grains.slice(0, (grains.length * i) / 5)) g.rect(x - 9, y - 9, 18, 18);
-          g.clip('nonzero');
-          g.drawImage(after.img, cardX, cardY, cardW, cardH);
-          g.restore();
-          finger(s.x + (s.w * i) / 6, s.y + (i % 2 ? 0 : s.h * 0.4));
           await emit(label);
         }
         for (let i = 0; i < 4; i++) {
@@ -873,14 +1103,14 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       const b = benchFor(s);
       const sticker = 'sticker' in layer && !!layer.sticker;
       look(s.cx + b.dx, s.cy + b.dy, big(s));
-      for (const slide of [260 * from, 60 * from]) {
+      for (const slide of quick ? [0] : [260 * from, 60 * from]) {
         pose(before, before);
         sheet(s, layer, b, slide, false, sticker);
         await emit(label);
       }
       if (sticker) {
         // die cut already: a corner is picked up and it comes off its backing
-        for (const t of [0.12, 0.3, 0.5]) {
+        for (const t of quick ? [0.35] : [0.12, 0.3, 0.5]) {
           pose(before, before);
           sheet(s, layer, b, 0, true, true);
           finger(...peeled({ ...s, x: s.x + b.dx, y: s.y + b.dy }, t));
@@ -894,11 +1124,13 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
           await emit(label);
         }
       }
-      pose(before, before);
-      sheet(s, layer, b, 0, true, sticker);
-      held(s, b.dx, b.dy, 24, -0.03 * from);
-      pinch(s, b.dx, b.dy, 24);
-      await emit(label);
+      if (!quick) {
+        pose(before, before);
+        sheet(s, layer, b, 0, true, sticker);
+        held(s, b.dx, b.dy, 24, -0.03 * from);
+        pinch(s, b.dx, b.dy, 24);
+        await emit(label);
+      }
       // the sheet goes away (its offcuts stay on the desk), glue goes on where the piece will lie
       look(s.cx + b.dx * 0.2, s.cy + b.dy * 0.2, big(s));
       if (!sticker)
@@ -908,7 +1140,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
           held(s, b.dx, b.dy, 6, -0.02 * from);
           await emit(label);
         }
-      for (const u of [0.34, 0.58, 0.82]) {
+      for (const u of quick ? [0.66] : [0.34, 0.58, 0.82]) {
         const p = carryPose(u, b, 46);
         pose(after, before);
         if (!sticker) gluing(s, 1, false);
@@ -921,11 +1153,18 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
 
     const playRemove = async (beat: Beat): Promise<void> => {
       const id = beat.ids[0];
-      const label = `peel off ${script.layer(id).name}`;
+      const layer = script.layer(id);
+      const label = `peel off ${layer.name}`;
       const before = await photo();
       present.delete(id);
       binned.add(id);
       const after = await photo();
+      if (traced(motionOf(layer))) {
+        // ink, yarn and glitter are not peeled: they are rubbed or brushed away along their line
+        const ink = spriteOf(id, before, after);
+        await trail(before, after, waysOf(layer, before, ink), beat.style === 'full' ? 7 : 4, `take away ${layer.name}`);
+        return;
+      }
       const s = spriteOf(id, before, after);
       if (!s) return;
       look(s.cx, s.cy, big(s));
@@ -935,7 +1174,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         finger(s.x + 10 + near, s.y + 10 + near);
         await emit(label);
       }
-      for (const t of beat.style === 'full' ? [0.14, 0.3, 0.46, 0.62, 0.8] : [0.3, 0.7]) {
+      for (const t of layer.kind === 'craft' ? [] : beat.style === 'full' ? [0.14, 0.3, 0.46, 0.62, 0.8] : [0.3, 0.7]) {
         pose(before, after);
         finger(...peeled(s, t));
         await emit(label);
@@ -987,23 +1226,145 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       await emit(label);
     };
 
-    // the card is put on the table
-    const first = await photo();
-    for (const u of [0.05, 0.45, 0.8, 1, 1, 1]) {
-      const q = 1 - easeInOut(u);
-      pose(first, first, 560 * q, 260 * q);
-      await emit('the card');
-    }
-    for (const beat of script.beats) {
+    const playBeat = async (beat: Beat): Promise<void> => {
       if (beat.kind === 'add') await playAdd(beat);
+      else if (beat.kind === 'draw') await playTrace(beat, script.layer(beat.ids[0]));
       else if (beat.kind === 'remove') await playRemove(beat);
       else if (beat.kind === 'retext') await playRetext(beat);
       else await playMove(beat);
+    };
+    /** Everything of the page is on it, also whatever was left out of the story. */
+    const complete = async (): Promise<Photo> => {
+      for (const it of script.items) if (!it.mistake) for (const id of it.ids) present.add(id);
+      stale.clear();
+      shown.clear();
+      unmoved.clear();
+      return photo();
+    };
+    /**
+     * The card's leaf swinging on its fold, seen at `angle` from lying closed (0) to lying open (180), with a little
+     * perspective: the free edge comes towards the camera. It shows `face`, past upright the plain back of its paper.
+     */
+    const leaf = (face: Photo, angle: number, paper: string): void => {
+      const top = final.opening?.fold === 'top';
+      const long = top ? cardH : cardW, across = top ? cardW : cardH;
+      const hinge = top ? cardY : cardX;
+      const middle = top ? cardX + cardW / 2 : cardY + cardH / 2;
+      const c = Math.cos(angle), up = Math.sin(angle);
+      /** Where the leaf is at `u` (0 the fold, 1 the free edge): along the card, and half its width there. */
+      const at = (u: number): [number, number] => {
+        const z = u * long * up, p = (long * 5) / (long * 5 - z);
+        const mid = hinge + long / 2;
+        return [mid + (hinge + u * long * c - mid) * p, (across / 2) * p];
+      };
+      const put = (a: number, half: number): Pt => (top ? [middle + half, a] : [a, middle + half]);
+      // its shadow on whatever lies under it: further off the higher the leaf is
+      const lift = long * up;
+      const [far, half] = at(1);
+      g.save();
+      g.filter = `blur(${Math.round(4 + lift * 0.03)}px)`;
+      g.fillStyle = 'rgba(20,8,0,0.34)';
+      trace(g, [[put(hinge, -across / 2), put(far, -half), put(far, half), put(hinge, across / 2)].map(([x, y], i): Pt => (i === 1 || i === 2 ? [x + lift * 0.22, y + lift * 0.14] : [x, y]))]);
+      g.fill();
+      g.restore();
+      // the leaf, slice by slice from the fold
+      const n = 90;
+      const img = face.img;
+      for (let i = 0; i < n; i++) {
+        const [a0, h0] = at(i / n), [a1] = at((i + 1) / n);
+        const from = Math.min(a0, a1), size = Math.abs(a1 - a0) + 0.8;
+        if (c <= 0.05) {
+          g.fillStyle = paper;
+          if (top) g.fillRect(middle - h0, from, 2 * h0, size);
+          else g.fillRect(from, middle - h0, size, 2 * h0);
+        } else if (top) g.drawImage(img, 0, (i / n) * img.height, img.width, img.height / n, middle - h0, from, 2 * h0, size);
+        else g.drawImage(img, (i / n) * img.width, 0, img.width / n, img.height, from, middle - h0, size, 2 * h0);
+      }
+      const outline: Pt[] = [put(hinge, -across / 2), put(far, -half), put(far, half), put(hinge, across / 2)];
+      g.save();
+      trace(g, [outline]);
+      g.fillStyle = `rgba(20,8,0,${0.04 + 0.22 * up})`;
+      g.fill();
+      g.restore();
+      // the thickness of the paper along the free edge, and the crease it swings on
+      g.save();
+      g.lineCap = 'round';
+      for (const [width, style, ends] of [[5, '#d9d0bd', [put(far, -half), put(far, half)]], [2, 'rgba(60,40,20,0.55)', [put(hinge, -across / 2), put(hinge, across / 2)]]] as const) {
+        g.lineWidth = width;
+        g.strokeStyle = style;
+        g.beginPath();
+        g.moveTo(...ends[0]);
+        g.lineTo(...ends[1]);
+        g.stroke();
+      }
+      g.restore();
+      const tip = put(far, half * 0.55);
+      finger(tip[0] + 4, tip[1], 0.9);
+    };
+    /** To the front or the back the card closes over its fold (the new page is on the leaf); else it opens (the old one is). */
+    const turnPage = async (from: Photo, to: Photo, page: PageId): Promise<void> => {
+      const closes = page === 'front' || page === 'back';
+      const paper = averageColour((() => {
+        const [c, cg] = canvasOf(cardW, cardH);
+        cg.drawImage(from.img, 0, 0, cardW, cardH);
+        return c;
+      })());
+      for (const degrees of closes ? [135, 93, 40] : [40, 93, 135]) {
+        pose(to, closes ? from : to);
+        leaf(closes ? to : from, (degrees * Math.PI) / 180, paper);
+        await emit('turn the page');
+      }
+      if (closes) {
+        // and down it goes: the page lies where the old one did
+        pose(to, to);
+        await emit('turn the page');
+      }
+    };
+
+    let ended: Photo | null = null;
+    for (const [i, part] of parts.entries()) {
+      script = part;
+      present.clear();
+      binned.clear();
+      shown.clear();
+      unmoved.clear();
+      stale.clear();
+      for (const id of part.startWith) present.add(id);
+      for (const id of part.movers) unmoved.add(id);
+      for (const id of part.rewrites) stale.add(id);
+      // (a drawing is not there before its first stroke)
+      for (const b of part.beats) if (b.kind === 'add' && b.upto !== undefined) shown.set(b.ids[0], 0);
+      // what was cut off so far stays on the table
+      if (ended) lying.splice(0, lying.length, ...ended.scene.scraps);
+      // another page is another card to the camera: nothing kept from the last one
+      for (const p of photos.values()) if (p !== ended) p.img.close();
+      photos.clear();
+      painted = null;
+      const first = await photo();
+      if (!ended) {
+        // the card is put on the table
+        for (const u of [0.05, 0.45, 0.8, 1, 1, 1]) {
+          const q = 1 - easeInOut(u);
+          pose(first, first, 560 * q, 260 * q);
+          await emit('the card');
+        }
+      } else {
+        await turnPage(ended, first, part.page!);
+        ended.img.close();
+      }
+      for (const beat of part.beats) await playBeat(beat);
+      if (i === parts.length - 1) break;
+      // the page as it ended, seen whole, before it is turned
+      ended = await complete();
+      aim = wide;
+      for (let n = 0; n < PAGE_HOLD; n++) {
+        if (n === PAGE_HOLD - 1) Object.assign(cam, wide);
+        pose(ended, ended);
+        await emit(`page done ${part.page}`);
+      }
     }
     // the finished card stays, seen whole (with whatever was left out of the story but is on the card)
-    for (const it of script.items) if (!it.mistake) for (const id of it.ids) present.add(id);
-    stale.clear();
-    const last = await photo();
+    const last = await complete();
     aim = wide;
     planned = frames + END_POSES;
     for (let i = 0; i < END_POSES; i++) {
@@ -1015,7 +1376,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
     o.onProgress?.(1);
     painter.dispose();
     for (const p of photos.values()) p.img.close();
-    return { ...video, frames, seconds: frames / FPS, ms: performance.now() - t0, beats: script.beats.map((b) => `${b.kind} ${b.style} ${b.ids.map((i) => script.layer(i).name).join('+')}`) };
+    return { ...video, frames, seconds: frames / FPS, ms: performance.now() - t0, beats: whole.beats.map((b) => `${b.kind} ${b.style} ${b.ids.map((i) => whole.layer(i).name).join('+')}`) };
   } finally {
     sink.close();
     eng.releaseGpu();

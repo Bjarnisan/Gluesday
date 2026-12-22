@@ -24,7 +24,7 @@ import type { CutResult } from '../build/types';
 import type { Vec2 } from '../model/types';
 import { area, removeSelfIntersections, resample, signedArea, smoothRingVar, type Ring } from '../geometry/polygon';
 import { LoopFbm, LoopNoise } from '../geometry/noise';
-import { coreGap, fibreSkips, grainTurn, raggedness, TEAR_LEAVES_LINE } from './tornLine';
+import { coreGap, fibreSkips, raggedness } from './tornLine';
 import { hashSeed, mulberry32 } from '../util/random';
 import { analyzeRaw, arcAt, planStrokes } from './path';
 import { GRAIN_PULL_MAX_MM, getPaperGrain } from '../model/grain';
@@ -292,9 +292,6 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
     const grain = ctx.grainPullMm && ctx.grainAngle !== undefined ? Math.min(1, ctx.grainPullMm / GRAIN_PULL_MAX_MM) * (1 - 0.45 * Math.min(1, k.s / 0.75)) : 0;
     const gx = Math.cos(ctx.grainAngle ?? 0), gy = Math.sin(ctx.grainAngle ?? 0);
     const tearRatio = getPaperGrain(paper.id).tearRatio;
-    // fibre steps: their spacing along the grain (longer on long-fibre papers) and its irregularity
-    const stepLen = (getPaperGrain(paper.id).longFibre ? 3.6 : 2.4) * mm;
-    const stepWarp = TEAR_LEAVES_LINE && grain > 0 ? new LoopNoise(seed ^ 0x3c6ef372, L, 7 * mm) : null;
     const raggedAt = (i: number) => (grain > 0 ? raggedness(Math.abs(info.tan[i][0] * gy - info.tan[i][1] * gx), tearRatio) : 1);
     // gross lurches of this ring (anchored to region points)
     const gHere = gross.filter((g) => g.ring === ri);
@@ -317,24 +314,9 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
         else if (d < -L / 2) d += L;
         if (Math.abs(d) < (g.lenMm * mm) / 2) handv += (g.kind === 'in' ? -1 : 1) * g.ampMm * mm * (g.kind === 'lurch' ? 1 - Math.abs(d) / ((g.lenMm * mm) / 2) : bumpProfile(d, g.lenMm * mm));
       }
-      // Grain: a tear running across the fibres is ragged, along them clean; at a slant it goes in STEPS, running
-      // with the fibres for a few mm and then jumping across them (the sawtooth a real torn page shows).
-      let step = 0;
+      // Grain: a tear running across the fibres is ragged, along them clean.
       const ragged = raggedAt(i);
-      if (stepWarp) {
-        const q = (info.pts[i][0] * gx + info.pts[i][1] * gy) / stepLen + 1.1 * stepWarp.at(s);
-        const f = q - Math.floor(q);
-        // (a long ramp and a short jump back: never a vertical wall)
-        const saw = f < 0.85 ? f / 0.85 - 0.5 : 0.5 - (f - 0.85) / 0.15;
-        const lean = info.nrm[i][0] * gx + info.nrm[i][1] * gy;
-        // the slope of a step is the turn of the crack towards the grain (tearRatio); some steps catch, most barely: never a
-        // regular row of teeth
-        const turn = grainTurn(Math.asin(Math.min(1, Math.abs(t[0] * gy - t[1] * gx))), tearRatio);
-        step = grain * Math.tan(turn) * (0.35 + 0.65 * Math.abs(stepWarp.at(s * 1.9 + 3 * mm))) * stepLen * Math.sign(lean) * saw;
-        const lim = 0.1 * w;
-        step = step > lim ? lim : step < -lim ? -lim : step;
-      }
-      disp[i] = softCap(handv, LATERAL_CAP_FRAC * w) + rough.at(s) * Math.min(roughAmp * (0.75 + 0.25 * gf) * ragged, W_ROUGH * wd) + ripv + skips[i] * mm * Math.min(ragged, (W_TEETH * wd) / (2.5 * Math.max(1e-6, skipMm * mm))) + step;
+      disp[i] = softCap(handv, LATERAL_CAP_FRAC * w) + rough.at(s) * Math.min(roughAmp * (0.75 + 0.25 * gf) * ragged, W_ROUGH * wd) + ripv + skips[i] * mm * Math.min(ragged, (W_TEETH * wd) / (2.5 * Math.max(1e-6, skipMm * mm)));
     }
     // tear-outs (thumb-pinch bites into the paper, often into the subject) and chunks missing, never through a
     // narrow part

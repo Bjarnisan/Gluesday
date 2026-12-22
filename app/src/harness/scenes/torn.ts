@@ -3,6 +3,7 @@
  *   torn   four cards: a printed heart, a printed magazine strip, small torn letters, black card (white core on black)
  *          only=heart,strip,letter,black   skill=<ladder>   seed=<n>   paper=<id for the heart>   efib=<0..2>   coloured=1 (adds
  *          construction paper, whose core is dyed: it must show no white band)
+ *          only=dots (never in the default set): Hole-Punch Dots as the font sets them up
  *          only=lip (never in the default set): a star cut with the craft knife and punched dots: the lip of a dull blade
  *          only=border (never in the default set): printed pictures cut with scissors at a margin of m=<mm, 1>: the uneven paper border
  *          under=pattern (the card is covered with dark and light stripes and type, to judge what shows through a thin strip)
@@ -115,6 +116,18 @@ export const scenes: Record<string, SceneFn> = {
         l.look.cut = { ...l.look.cut!, tool: 'scissors', marginMm: parseFloat(q.get('m') ?? '1') };
       });
       out.push({ label: 'paper border', project: p });
+    }
+    if (only.includes('dots')) {
+      const p = card('dots', 74, 34, '#e9e3d3');
+      const t = createTextLayer(p, 'JOY');
+      t.fontId = 'punch-dots';
+      t.sizeMm = 22;
+      t.palette = ['#1f4d8f'];
+      t.jitter = 0.1;
+      t.backing = 'none';
+      put(p, t, 'cardstock', 'inkjet', 0.5);
+      t.look.cut = { ...t.look.cut!, tool: undefined, skill };
+      out.push({ label: 'dots', project: p });
     }
     if (only.includes('lip')) {
       const p = card('lip', 64, 34, '#e9e3d3');

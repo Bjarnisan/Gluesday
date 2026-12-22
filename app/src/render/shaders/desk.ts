@@ -1,7 +1,7 @@
 /**
  * render-desk: the world pass of the editing view, a finite self-healing cutting mat on an infinite table
- * (design docs/ZOOM_TEXTURES.md 3.7; amendments Z8, Z13 Q4/Q8/Q15, Z14, Z16). Lane N3. NOT registered in the
- * renderer yet (wave Z2, W1): the sources compile in a private WebGL2 context (tests/zoom/desk-harness.mjs).
+ * (design docs/ZOOM_TEXTURES.md 3.7; amendments Z8, Z13 Q4/Q8/Q15, Z14, Z16). Lane N3. Registered by the renderer
+ * (render/Renderer.ts, render/deskPass.ts); tests/zoom/desk-harness.mjs compiles it in a private WebGL2 context.
  *
  * WHAT IT DRAWS, per DEVICE pixel, analytically, in physical millimetres (nothing is baked, nothing is sampled):
  *   table  infinite, three kinds (wood planks, laminate, painted bench), own rings / pores / speckle / sheen. Wood (follow-up F1 of W1):
@@ -189,7 +189,7 @@ uniform vec3 u_ambCol;      // ambient irradiance (linear)
 uniform float u_lightDist;  // key light distance above the card centre (mm): only the highlight uses it
 uniform vec4 u_post;        // x vignette strength, y dither amplitude (LSB), z edge ramp (device px), w unused
 uniform vec4 u_capMisc;     // x capture finishing on (0: the desk is exactly the plain desk), y push contrast about 0.42
-uniform vec4 u_capTone;     // tone curve (encoded): x S-curve strength, y black lift, z scale, w shoulder on
+uniform vec4 u_capTone;     // tone curve (encoded): x S-curve strength, y black lift, z scale, w shoulder (0 none, 1 from 0.86, 2 from 0.90: toneLut.ts)
 uniform vec4 u_capTone2;    // x fade lift, y fade scale, z saturation (linear), w phone shadow lift
 uniform vec3 u_capWb;       // white-balance gain (linear, before the tone)
 uniform vec3 u_capGrade;    // mood grade (gain on the encoded result)
@@ -291,7 +291,8 @@ vec3 deskTone(vec3 e) {
   ec = min(e, vec3(1.0));
   e += (ec * ec * (3.0 - 2.0 * ec) - e) * u_capTone.x * (1.0 - step(vec3(1.0), e));
   e = u_capTone.y + u_capTone.z * e;
-  vec3 sh = mix(e, vec3(0.86) + (1.0 - exp(-(e - 0.86) * 4.0)) * 0.14, step(vec3(0.86), e) * u_capTone.w);
+  vec2 kn = u_capTone.w > 1.5 ? vec2(0.9, 10.0) : vec2(0.86, 4.0);   // knee, steepness
+  vec3 sh = mix(e, kn.x + (1.0 - exp(-(e - kn.x) * kn.y)) * (1.0 - kn.x), step(vec3(kn.x), e) * min(u_capTone.w, 1.0));
   return (u_capTone2.x + u_capTone2.y * sh) * u_capGrade;
 }
 vec3 deskCapture(vec3 lin, vec2 fd) {
@@ -664,7 +665,7 @@ export const DESK_CAPTURE_OFF: Readonly<DeskCapture> = {
 };
 
 /**
- * The work light of the editing view, used until the rig light of the project is wired in (W1): about 55 degrees of
+ * The work light of the editing view when there is no rig light to take (render/deskPass.ts deskLightFor): about 55 degrees of
  * elevation from the upper left, a flat surface facing it gets 0.62 x 0.819 + 0.34 = 0.85 (the old fixed desk level).
  */
 export const DESK_WORK_LIGHT: Readonly<DeskLight> = {
