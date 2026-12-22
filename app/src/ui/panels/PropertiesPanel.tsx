@@ -321,13 +321,14 @@ export function PropertiesPanel() {
     );
   }
   const single = layers.length === 1 ? layers[0] : null;
-  const pieces = layers.filter(isPieceLayer);
+  // (handwriting is ink: no paper, cut, glue or height to set)
+  const pieces = layers.filter((l) => isPieceLayer(l) && !(l.kind === 'text' && l.written));
   return (
     <div className="pp" key={single?.id ?? 'multi'}>
       <LevelRoot id="props" sectionOrder={FOOTNOTE_ORDER}>
       {marker}
       <GroupCard project={project} selection={selection} />
-      <HoldNote project={project} layers={layers} />
+      {!(single?.kind === 'text' && single.written) && <HoldNote project={project} layers={layers} />}
       <JumpStrip layers={layers} />
       {/* the kind's own section first: the beginner's primary input (the text box, the shape, the photo) */}
       {single?.kind === 'text' && <TextPropsM project={project} layer={single} />}

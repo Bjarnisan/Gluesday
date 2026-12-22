@@ -28,7 +28,7 @@ export interface Hold {
 }
 
 /** A cut piece (picture, lettering, shape): the things that are stuck down. */
-export const isStickable = (l: Layer): boolean => l.kind === 'image' || l.kind === 'text' || l.kind === 'shape';
+export const isStickable = (l: Layer): boolean => l.kind === 'image' || (l.kind === 'text' && !l.written) || l.kind === 'shape';
 
 /** What moving a held piece does in the card's mode: the sentence (tooltips) and the few words (the panel line). */
 export function moveNote(editMode: EditMode | undefined): { long: string; short: string } {
