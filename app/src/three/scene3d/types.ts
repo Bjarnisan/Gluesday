@@ -33,6 +33,11 @@ export interface Mesh3D {
   paperMm: Float32Array;
   /** Distance to the nearest cut edge, mm (0 on the outline and on walls, clamped at the piece's pad). */
   edgeMm: Float32Array;
+  /**
+   * How near fire came, 1 - mm to the outline of what burnt away (0 a millimetre or more off, and where nothing burnt): the paper of
+   * a burnt sheet is char close to it (three/material CHAR_FACE_MM). Absent = 0.
+   */
+  nearFire?: Float32Array;
   /** vec2: where the point was, world x and y, before the page it is on was turned: what Ink3D.toUv reads. Absent = position. */
   inkXY?: Float32Array;
   /**
