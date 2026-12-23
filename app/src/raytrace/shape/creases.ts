@@ -99,9 +99,14 @@ export const paler = (c: readonly number[], more = 1.5): [number, number, number
   const of = (v: number): number => { const r = Math.min(0.999, Math.max(1e-3, v)), q = ((1 - r) * (1 - r)) / (2 * r * more); return 1 + q - Math.sqrt(q * q + 2 * q); };
   return [of(c[0]), of(c[1]), of(c[2])];
 };
-/** What a broken line shows of a sheet: its white core under a print; of paper that is one colour all through its opened fibres, as in an old fold. (A plain piece keeps its
+/** A crease of a ball is bent once and never pulled apart: its fibres are loosened, not open as in a fold that was pressed and torn (`openedFibres`: on orange that is
+ *  nearly white). Measured beside the lines of a crumpled kraft sheet (red, green, blue 1.11, 1.17, 1.29 times the paper) and of orange tissue, which stays full orange. */
+const LOOSENED = 1.65;
+/** What a broken line shows of a crumpled sheet: the white core under a print; paper of one colour all through is only a little paler there. (A plain piece keeps its
  *  own colour in `coreColor`: `faceColor` is the stock it was made of, white for most card.) */
-export const brokenColour = (m: { ownColour?: boolean; coreColor: readonly number[] }): [number, number, number] => (m.ownColour ? openedFibres(m.coreColor) : [1, 1, 1]);
+export const brokenColour = (m: { ownColour?: boolean; coreColor: readonly number[] }): [number, number, number] => (m.ownColour ? paler(m.coreColor, LOOSENED) : [1, 1, 1]);
+/** ... and such a line has no edge: it fades out over so many mm to each side. */
+const FADES_MM = 0.12;
 /** The fibres that lie open in an old fold scatter so many times as much as the sheet (by eye from folds of red, orange and dark paper, references 05). */
 const OPENED = 5;
 const luma = (c: readonly number[]): number => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
@@ -140,7 +145,7 @@ export function* cracksOf(maps: readonly CreaseMap[], W: number, fx: boolean, fy
       // chipped into flakes: gaps along the fold, ragged sides
       const X = u * w * mm, Y = v * h * mm;
       d += (noise(X * 6.5, Y * 6.5) - 0.5) * 0.26 + (noise(X * 1.7 + 7, Y * 1.7 + 7) - 0.35) * 0.3;
-      const c = Math.min(1, Math.max(0, 0.5 - d / (2 * soft)));
+      const c = Math.min(1, Math.max(0, 0.5 - d / (2 * (own ? Math.max(soft, FADES_MM) : soft))));
       if (c < 0.02) continue;
       const o = 4 * (y * w + x), tone = 0.88 + 0.2 * noise(X * 11, Y * 11);
       for (let k = 0; k < 3; k++) data[o + k] = Math.round(255 * toSrgb(Math.min(1, own ? 0.96 + 0.2 * (tone - 0.88) : CORE[k] * tone) * c));
