@@ -89,7 +89,8 @@ import { SpillCardPass } from './spillCard';
 import { spillRelief } from '../spill/relief';
 import { cardSheet, type CardSheet } from '../sheet/card';
 import type { LiftedCorner } from '../sheet/sheet';
-import { meanColor } from '../build/pieceColour';
+import { meanColor, pieceSides } from '../build/pieceColour';
+import { colouredThrough } from '../model/paperSides';
 import { cardColour, dyeSplit, sheetColour, sheetNature, type SheetNature } from '../sheet/nature';
 import { bendLight, cornerOf, SheetPass, setCorner, setRim, sheetLight } from './sheetDraw';
 import { SHEET_FS, SHEET_VS } from './shaders/sheet';
@@ -1966,6 +1967,7 @@ export class Renderer {
     thickSeed?: number, // per-piece caliper variation (render/thickness.ts); absent = the paper's constant
     own?: readonly [number, number, number] | null, // linear colour of an unprinted sheet where it is not `base` (a yellow star on white stock)
     nature?: SheetNature, // what this sheet is like among others of its kind (model/pulp.ts)
+    through = paper.dyedThrough, // the colour of its front all through (model/paperSides.ts)
   ): void {
     const surf = getPaperSurface(paper.id);
     const { skill: regLadder } = cut; // a LADDER value: printRegistrationScale takes the ladder (render/thickness.ts)
@@ -1983,8 +1985,8 @@ export class Renderer {
     const pat = surf.pattern;
     const gloss = pp.gloss ?? paper.gloss;
     const core = hexToRgb(paper.coreColor);
-    // a dyed-through sheet has its own colour on the back, not the catalogue's (a green piece folded over red)
-    const back = paper.dyedThrough ? [-1, -1, -1] : hexToRgb(paper.backColor);
+    // such a sheet has its own colour on the back, not the catalogue's (a green piece folded over red)
+    const back = through ? [-1, -1, -1] : hexToRgb(paper.backColor);
     // laminated foil is a slightly hazy mirror (rolled film), not optically flat
     const specRough = clamp(0.03 + (1 - gloss) * 0.8 + paper.roughness * 0.15, (paper.metallic ?? 0) > 0.5 ? 0.09 : 0.03, 1);
     // average tone of the textured sheet (papers.ts PaperSurface.tone), with the texture strength
@@ -2352,7 +2354,7 @@ export class Renderer {
       this.setPaper(cp, cardPaper, bgp.paper, { tool: edge, skill: CARD_EDGE_SKILL, roughness: 0.2 }, base, print, {
         strength: project.finish.paperTexture ?? 1,
         grain: W >= H ? [1, 0] : [0, 1],
-      }, undefined, null, sheetNature(project, cardPaper.id, cardColour(img ? bgp.paper.tint ?? cardPaper.baseColor : bgp.color)));
+      }, undefined, null, sheetNature(project, cardPaper.id, cardColour(img ? bgp.paper.tint ?? cardPaper.baseColor : bgp.color)), colouredThrough(cardPaper, !!img));
       // edge fibres of the card's own cut edge (only with the table shown: nothing exists beyond the card without it);
       // the quad grows by the hairs' reach
       const cardFib = this.edgeFibreParams(project, cardPaper, edge, CARD_EDGE_SKILL, onSurface);
@@ -3160,7 +3162,7 @@ export class Renderer {
     this.setPaper(prog, paper, look.paper, { ...look.cut, lip }, base, print, {
       strength: project.finish.paperTexture ?? 1,
       grain: [Math.cos(ga), Math.sin(ga)],
-    }, hash01(piece.seed, piece.key, 'caliper'), own, sheetNature(project, paper.id, sheetColour(paper, print, own, fillTint ?? look.paper.tint ?? paper.baseColor)));
+    }, hash01(piece.seed, piece.key, 'caliper'), own, sheetNature(project, paper.id, sheetColour(paper, print, own, fillTint ?? look.paper.tint ?? paper.baseColor)), paper.dyedThrough || pieceSides(rl.layer, piece, print).own);
     const imp = this.pieceImperf(project, rl, piece, print, mmPerTex);
     setImperfections(prog, imp, scratchGlint(imp, rot, light.dir));
     kit.drawQuad();
