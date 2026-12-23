@@ -19,7 +19,7 @@ void main() { v_uv = a_unit + (a_unit * 2.0 - 1.0) * u_beyond / u_size; vec3 p =
 const FS = `#version 300 es
 precision highp float;
 in vec2 v_uv;
-uniform sampler2D u_mul, u_addT, u_under;
+uniform sampler2D u_mul, u_addT, u_under, u_table;
 uniform int u_pass;          // 0 multiply, 1 add, 2 the holes
 uniform float u_image;       // 1: u_under is a picture of the inside page, over the card's rectangle
 uniform vec2 u_targetSize;
@@ -36,13 +36,16 @@ void main() {
   else {
     float a = u_rim.x > 0.0 ? gone(v_uv) : m.a;
     if (a < 0.004) discard;
-    vec3 under = u_image > 0.5 ? texture(u_under, v_uv).rgb : texture(u_under, gl_FragCoord.xy / u_targetSize).rgb;
+    vec4 under = vec4(texture(u_under, gl_FragCoord.xy / u_targetSize).rgb, 1.0);
+    if (u_image > 0.5) under = any(greaterThan(abs(v_uv - 0.5), vec2(0.5))) ? vec4(0.0) : texture(u_under, v_uv);
     // the card above casts its shadow into the hole
     float sh = 0.0;
     for (int i = 1; i <= 4; i++) sh += 1.0 - gone(v_uv + u_shadow * float(i));
     if (u_rim.x > 0.0 && any(greaterThan(abs(v_uv - 0.5), vec2(0.5)))) sh = 0.0;   // (beside the card)
-    under *= 1.0 - u_cast * sh;
-    o = vec4(under * a, a);
+    under.rgb *= 1.0 - u_cast * sh;
+    // (beside the inside page, which has the card's shape too, lies the table)
+    if (u_image > 0.5) under.rgb += (1.0 - under.a) * texture(u_table, gl_FragCoord.xy / u_targetSize).rgb;
+    o = u_pass == 3 ? under * a : vec4(under.rgb * a, a);
   }
 }`;
 
@@ -110,6 +113,7 @@ export class BurnCardPass {
       .tex('u_addT', b.add)
       // (marks without a hole keep nothing of what is under the card: the hole pass then draws nothing)
       .tex('u_under', o.inside ? this.image!.tex : (this.under?.textures[0] ?? b.mul))
+      .tex('u_table', this.under?.textures[0] ?? b.mul)
       .f('u_image', o.inside ? 1 : 0)
       .f('u_cast', o.cast ? 0 : 0.11)
       .mat3('u_view', o.view)
@@ -122,10 +126,16 @@ export class BurnCardPass {
     gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
     p.i('u_pass', 1);
     this.kit.drawQuad();
-    if (o.open && !o.inside) gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
+    if (o.open) gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
     else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     p.i('u_pass', 2).f('u_beyond', o.beyondPx).f('u_rim', o.beyondPx > 0 ? o.pxPerMm / o.widthPx : 0, o.pxPerMm / o.heightPx);
     this.kit.drawQuad();
+    if (o.open && o.inside) {
+      // (nothing is around the card: the holes were emptied, now the inside page comes into them, as far as it reaches)
+      gl.blendFunc(gl.ONE, gl.ONE);
+      p.i('u_pass', 3);
+      this.kit.drawQuad();
+    }
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   }
 
