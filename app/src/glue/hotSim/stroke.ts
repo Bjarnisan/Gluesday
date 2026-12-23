@@ -14,6 +14,8 @@ import { heightIn, solveQuick } from '../sim/joint/quick';
 
 /** Bump when a change here or in the solvers changes a shape: kept shapes of an older number are not used. */
 export const HOT_SIM_VERSION = 3;
+/** Bump when only the quick shape changes (kept slow shapes stay good). */
+export const HOT_QUICK_VERSION = 2;
 /** Cell of the shapes (mm). */
 export const HOT_SIM_CELL = 0.25;
 /** Room around the path (mm): a Daycare hand strays, and a lump is wider than the bead. */
@@ -63,7 +65,7 @@ export function strokeJob(ptsMm: readonly (readonly [number, number])[], widthMm
 export function jobKey(j: StrokeJob, by: 'quick' | 'slow' = 'quick'): string {
   let h = 2166136261;
   for (const [x, y] of j.pts) { h = Math.imul(h ^ Math.round(x * 100), 16777619); h = Math.imul(h ^ Math.round(y * 100), 16777619); }
-  return `${by}|v${HOT_SIM_VERSION}|${HOT_SIM_CELL}|${j.widthMm}|${j.skill}|${j.seed}|${j.pts.length}|${h >>> 0}${j.ground ? `|g${j.ground}` : ''}`;
+  return `${by}|v${HOT_SIM_VERSION}${by === 'quick' ? `q${HOT_QUICK_VERSION}` : ''}|${HOT_SIM_CELL}|${j.widthMm}|${j.skill}|${j.seed}|${j.pts.length}|${h >>> 0}${j.ground ? `|g${j.ground}` : ''}`;
 }
 
 /**
@@ -275,10 +277,27 @@ function withTips(s: StrokeShape): StrokeShape {
   return s;
 }
 
-/** The quick shape (a few ms to a few tens of ms): what the live views show. */
+/**
+ * The quick shape (a few ms to a few tens of ms): what the live views show until the slow one is there, so it is set to look
+ * like the slow one (measured by tests/hotglue/match.mjs): the slow glue stands with a steep rim and a full, rounded back
+ * (across nearer half an ellipse than a parabola, no extra skin blur, no settling), a start lump ends in a neck instead of
+ * a cone, lumps stand a little higher, and a steady hand's glue lands a little behind the nozzle. A dot keeps some skin.
+ */
 export function solveStrokeQuick(j: StrokeJob): StrokeShape {
   if (ideal(j)) return idealBead(j, 'quick');
-  const { c, gun } = strokeCase(j), r = solveQuick(c, HOT_SIM_CELL, { skill: j.skill, seed: j.seed, gun });
+  const { c, gun } = strokeCase(j), s = Math.min(1, Math.max(0, j.skill)), lag = 0.06 * s;
+  if (lag > 0) {
+    // (the path where the hand was `lag` seconds earlier; the trigger and the height stay in time)
+    const was = c.hand;
+    let k = 0;
+    c.hand = was.map((h) => {
+      const t = h.t - lag;
+      while (k + 2 < was.length && was[k + 1].t <= t) k++;
+      const a = was[k], b = was[k + 1] ?? a, f = Math.min(1, Math.max(0, b.t > a.t ? (t - a.t) / (b.t - a.t) : 0));
+      return { ...h, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+    });
+  }
+  const r = solveQuick(c, HOT_SIM_CELL, { skill: j.skill, seed: j.seed, gun, power: [0.35, 0.5], skin: j.pts.length < 2 ? 0.15 : 0, settle: 0, taper: 100, near: 3 - s, cap: 3.3 });
   return withTips(evenEnd({ w: r.w, h: r.h, cell: r.cell, x0: -roomOf(j), y0: -roomOf(j), height: r.height, strands: r.strands, bubbles: r.bubbles, by: 'quick' }, j));
 }
 
