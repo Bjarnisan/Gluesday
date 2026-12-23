@@ -2,9 +2,9 @@
  * Glue brush strokes (GlueLayer): each stroke is rasterised on the CPU into a small low-res
  * glue texture (G = visible glue, B = bead height, A = glitter) covering the stroke's bbox.
  */
-import { applyHotSim, hangThreads, type PlacedShape } from './hotSim/apply';
+import { applyHotSim, hangThreads, OUT_PHOTO, type PlacedShape } from './hotSim/apply';
 import { hotSimOff, photoShape, quickShape } from './hotSim/cache';
-import { strokeJob } from './hotSim/stroke';
+import { HOT_SIM_CELL, strokeJob } from './hotSim/stroke';
 import type { GlueStroke, GlueTypeId } from '../model/types';
 import { Rng, hashSeed } from '../util/random';
 import { GlueField } from './field';
@@ -561,7 +561,8 @@ export type HotMap = StrokeMap & {
   dome?: Uint8ClampedArray;
   /** The study's shapes this map was made from, with their true heights (the map's own thickness ends at 2.4 mm), their threads and bubbles: for the photo. Corner of each grid in mm from x0Mm, y0Mm (layer mm). */
   /** under: the cells (of cell mm, from the same corner) that lie under a piece pressed onto this glue. */
-  sim?: { parts: PlacedShape[]; x0Mm: number; y0Mm: number; under?: { w: number; h: number; cell: number; mask: Uint8Array; gap: Float32Array } };
+  /** outMm: how far (mm) the photo map's outline lies outside the shapes' lowest glue. */
+  sim?: { parts: PlacedShape[]; x0Mm: number; y0Mm: number; outMm: number; under?: { w: number; h: number; cell: number; mask: Uint8Array; gap: Float32Array; /** Corner of the cells, mm from x0Mm, y0Mm. */ x: number; y: number } };
   /** Strokes whose shape has not come yet (the map shows today's glue; make it again when hotSimGeneration() has changed). */
   pending?: number;
   /** The hairs drawn into the map, as lines in source px (3D makes real threads of them). */
@@ -762,9 +763,11 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
     });
     // (a shape that has not come yet: today's simple glue is shown for the whole map until it has)
     if (!pending && pressNew) {
-      const g = pressGroup(parts, press!.above, minX, minY, f.w * f.mm, f.h * f.mm, skill, layerSeed);
-      parts = [g.part];
-      under = g.under;
+      // (the press's grid hangs on the card's own millimetres, not on this map's corner: the same glue at every size of picture)
+      const gx = Math.floor(minX / HOT_SIM_CELL) * HOT_SIM_CELL, gy = Math.floor(minY / HOT_SIM_CELL) * HOT_SIM_CELL, sx = minX - gx, sy = minY - gy;
+      const g = pressGroup(parts.map((p) => ({ ...p, x: p.x + sx, y: p.y + sy })), press!.above, gx, gy, f.w * f.mm + sx, f.h * f.mm + sy, skill, layerSeed);
+      parts = [{ ...g.part, x: -sx, y: -sy }];
+      under = { ...g.under, x: -sx, y: -sy };
       (globalThis as { __hotPressTold?: unknown }).__hotPressTold = { volumeIn: g.volumeIn, volumeOut: g.volumeOut, onTop: g.onTop, spared: g.spared, rests: g.rests };
     }
     const d = pending ? null : applyHotSim(f, parts, pressNew ? null : away, look.sim === 'photo', pressNew ? OUT_PRESSED : undefined);
@@ -786,7 +789,7 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
     if (any) out.dome = domeMap(h, f.w, f.h, Math.max(1, Math.round(1.1 / f.mm)));
   }
 
-  if (parts) out.sim = { parts, x0Mm: minX, y0Mm: minY, ...(under ? { under } : {}) };
+  if (parts) out.sim = { parts, x0Mm: minX, y0Mm: minY, outMm: pressNew ? OUT_PRESSED : OUT_PHOTO, ...(under ? { under } : {}) };
   if (pending) out.pending = pending;
   return out;
 }
