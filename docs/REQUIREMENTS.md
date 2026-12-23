@@ -5442,7 +5442,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - The colour of white paper follows the light it lies in, inside the wider limit the owner allowed (blue/green 0.70 to 1.15 by day and 0.70 to 1.05 by lamp, red/green 0.94 to 1.08). Plain card has little relief and slow, uneven clouds.
 - Source: U094.
 - Check: the limits in `app/src/raytrace/photo/__tests__/photo.test.ts`; a blind test with squares of 14 mm and pieces of 40 mm from real and made pictures.
-- Evidence so far: second blind test, 23 Dec. Squares of 14 mm: 29 and 38 of 72 right (guessing gives 33 and 30). Pieces of 40 mm: the better viewer had 26 of 28 right, because the relief of our white card was about three times too strong.
+- Evidence so far: second blind test, 23 Dec. Squares of 14 mm: 29 and 38 of 72 right (guessing gives 33 and 30). Pieces of 40 mm: the better viewer had 26 of 28 right, but 14 of our 16 pieces came from one sheet whose relief was about three times too strong; the other cards were near real ones.
 
 ### Superseded in RND
 
