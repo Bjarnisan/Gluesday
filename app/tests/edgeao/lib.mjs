@@ -275,12 +275,14 @@ export async function openTape(page, o = {}) {
   await waitRenderIdle(page, { quietMs: 500, timeout: 120000 });
 }
 
-/** The strips as `edgeCrop` pieces (key = the tape kind, h = the length), the card, dpi and frame origin. */
+/** The strips as `edgeCrop` pieces (key = the tape kind, h = the length), the card, dpi and frame origin. Their centres are where the card puts them: on
+ *  whole canvas pixels (harness/edgeaoTape.ts tapeMm), up to 0.04 mm beside the nominal millimetres. The width is not rounded: the shader has it in mm. */
 export async function tapeGeometry(page) {
   return page.evaluate(async () => {
     const m = await import('/src/harness/edgeaoTape.ts');
     const l = await window.__zk.layout();
-    return { pieces: m.TAPE_STRIPS.map((s) => ({ key: s.kind, cx: s.cx, cy: s.cy, w: s.w, h: s.len })), card: { ...m.TAPE_CARD_MM }, dpi: m.TAPE_DPI, frameRect: l.frameRect };
+    const at = (mm) => (m.tapeMm(mm) * 25.4) / m.TAPE_DPI;
+    return { pieces: m.TAPE_STRIPS.map((s) => ({ key: s.kind, cx: at(s.cx), cy: at(s.cy), w: s.w, h: s.len })), card: { ...m.TAPE_CARD_MM }, dpi: m.TAPE_DPI, frameRect: l.frameRect };
   });
 }
 
