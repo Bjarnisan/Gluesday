@@ -29,7 +29,7 @@ import { computeLight } from '../../render/light';
 import { paperGrainAngle, paperSpot } from '../../render/paperGrainAngle';
 import { beyondCard, sticksOut } from '../../model/cardShapes';
 import { layoutOf } from '../../render/capture/caps';
-import { shapeCut, wavyEdge } from '../../render/edgeWarp';
+import { wavyEdge } from '../../render/edgeWarp';
 import { cameraFor, resolvePrintMode } from '../../render/Renderer';
 import { imperfections } from '../../render/imperfections';
 import { hash01 } from '../../render/util';
@@ -37,7 +37,7 @@ import { thicknessFor } from '../../render/thickness';
 import { cardSheet, type CardSheet } from '../../sheet/card';
 import { hashSeed } from '../../util/random';
 import { finish } from '../../util/steps';
-import { creaseEdge, type CreaseEdge } from '../../crumple/edge';
+import type { CreaseEdge } from '../../crumple/edge';
 import { creaseHeights, type CreaseHeights } from '../../crumple/heights';
 import { bendRadiusMm, drapeSteps, GAP_MM, makeGrid, sampleGrid, smoothed, soften, stamp, supportUnder, type Grid } from './heightfield';
 import { glueSolids, hotGlueNear, isSolidGlue, raiseGround, type GlueSite } from './glue';
@@ -623,7 +623,7 @@ export class SceneBuilder {
       if (s) sheets.push(s);
     }
     // (its outline: everything was laid out on the flat card, now what is near the edge goes where the edge is)
-    const edge = crease ? (wavyEdge(project)?.edge ?? shapedEdge(project)) : undefined;
+    const edge = crease ? wavyEdge(project)?.edge : undefined;
     if (edge) for (const s of [...sheets, ...solids]) {
       s.mesh = this.bend(s.mesh, edge);
       s.meshVersion += `~${hashSeed(edge.key)}`;
@@ -1476,15 +1476,6 @@ export function ambientAt(s: Pick<Scene3D, 'ambientSh'>, n: readonly number[]): 
 
 export function buildScene3D(input: RenderInput, opts: SceneOptions = {}): Scene3D {
   return new SceneBuilder().build(input, opts);
-}
-
-/**
- * A crumpled card with a shape and nothing around it: 3D paper bends its own outline too (render/edgeWarp.ts wavyEdge does it only
- * where something is around the card). Not with pieces over its edge.
- */
-function shapedEdge(project: Project): CreaseEdge | null {
-  if (!project.background.shape || !project.crease || project.crease.edge === 'straight' || (beyondCard(project)?.px ?? 0) > 0) return null;
-  return creaseEdge(project, shapeCut(project));
 }
 
 /** The card's outline in sheet mm (y up), with the holes fire left in it. */

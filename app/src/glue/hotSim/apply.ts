@@ -22,7 +22,7 @@ export const RUN_OUT = 0.45;
  * is the live one moved out by that much, and only the last RUN_OUT_PHOTO mm run out (the photo's glue material draws glue
  * thicker than 0.008 mm that lies more than 0.07 mm inside the outline, raytrace/matter/clear.ts).
  */
-const OUT_PHOTO = 0.25;
+export const OUT_PHOTO = 0.25;
 export const RUN_OUT_PHOTO = 0.12;
 
 /** Height (mm) of a shape at a point of its own grid (mm), between the cells. */

@@ -130,7 +130,8 @@ export function planGlue(f: HeightField, o: PlanOptions): Plan | null {
       // a rounded edge also where the glue was cut off, and never thinner than a film
       const round = (q: number) => Math.min(Math.max(z, 0.02 + 0.2 * Math.min(q, 0.1)), Math.sqrt(1.6 * q));
       p.d0[k] = cut ? own : D;
-      p.z0[k] = p.d0[k] > 0 ? round(p.d0[k]) : Math.min(0, z);
+      // (true heights have their own foot: straight down to nothing at the outline)
+      p.z0[k] = p.d0[k] > 0 ? (f.true_ && !cut ? Math.max(z, 0) : round(p.d0[k])) : Math.min(0, z);
       // (the wall at a cut is steep: 5 times the distance)
       p.z[k] = D > 0 ? Math.min(p.z0[k], cut ? 5 * D : Infinity) : 0;
       p.extra[k] = fieldAt(f, f.extra, x, y, 0);

@@ -8,7 +8,8 @@
 import type { BuiltPiece } from '../../build/types';
 import { glueHeightMm } from '../../glue/glueMap';
 import { hotDecodeD } from '../../glue/hotGlueCodec';
-import { RUN_OUT_PHOTO, shapesAt } from '../../glue/hotSim/apply';
+import { shapesAt } from '../../glue/hotSim/apply';
+import { contactTan } from '../../glue/hotSim/free';
 import { hotStringPaths, type HotStringPath } from '../../glue/hotStringMap';
 import { buildOverlayMap } from '../../glue/overlay';
 import type { PressInput } from '../../glue/hotPress';
@@ -29,6 +30,8 @@ export interface HeightField {
   z: Float32Array;
   /** White haze (PVA) or density of flakes (glitter glue), 0..1. */
   extra: Float32Array;
+  /** The heights are the glue gun study's own, with their own foot at the outline: the mesh rounds nothing there. */
+  true_?: boolean;
 }
 
 /** Wanted distance of the nodes, mm. */
@@ -157,22 +160,36 @@ export function hotLayer(layer: GlueLayer, pxPerMm: number, h: GlueHand, photo =
 
 /**
  * A photo gets the glue gun study's own heights, not the map's: the map holds 2.4 mm at most in 255 steps and is smoothed on
- * its way here. The outline is the photo map's own (a little wider than the live one: it holds the thin skirt), and the
- * glue runs out to nothing over the last RUN_OUT_PHOTO mm. What the map has beside the shapes (today's droplets) stays.
+ * its way here. The outline is the photo map's own, a little outside the shapes' lowest glue. There the glue ends as a
+ * liquid does on paper: its height goes straight to nothing at the contact angle (hotSim/free.ts contactTan), with no film
+ * left standing and no last step, and the field goes on at that slope outside, so the mesh's normal at the rim is the
+ * contact angle. What the map has beside the shapes (today's droplets) stays.
  */
 function trueHeights(f: HeightField, sim: NonNullable<HotMap['sim']>, pxPerMm: number): void {
+  const at = (i: number, j: number): number => f.d[Math.min(f.h - 1, Math.max(0, j)) * f.w + Math.min(f.w - 1, Math.max(0, i))];
   for (let j = 0, k = 0; j < f.h; j++)
     for (let i = 0; i < f.w; i++, k++) {
       const d = f.d[k];
-      if (d <= 0) continue;
+      if (d <= -1) continue;
       const x = (f.x0 + i * f.step) / pxPerMm - sim.x0Mm, y = (f.y0 + j * f.step) / pxPerMm - sim.y0Mm;
-      const h = shapesAt(sim.parts, x, y);
-      const q = Math.min(1, d / RUN_OUT_PHOTO);
+      // (into the glue: up the distance to the outline)
+      let nx = at(i + 1, j) - at(i - 1, j), ny = at(i, j + 1) - at(i, j - 1);
+      const l = Math.hypot(nx, ny);
+      if (l > 1e-6) { nx /= l; ny /= l; } else nx = ny = 0;
+      const tan = contactTan(sim.x0Mm + x, sim.y0Mm + y, 1);
+      if (d <= 0) {
+        // (beside an outline of the shapes: the slope of the edge)
+        if (shapesAt(sim.parts, x + nx * (sim.outMm + 0.15 - d), y + ny * (sim.outMm + 0.15 - d)) > 0.01) f.z[k] = tan * d;
+        continue;
+      }
+      // the shapes' own front lies outMm inside the outline: near it they are read that much further in
+      const q = Math.min(1, d / 0.6), back = sim.outMm * (1 - q * q * (3 - 2 * q));
+      const h = Math.max(shapesAt(sim.parts, x, y), back > 0 ? shapesAt(sim.parts, x + nx * back, y + ny * back) : 0);
       // (where the shapes have glue it is theirs, dents and all; beside them the map's stays)
-      if (h > 0.01) f.z[k] = h * q * q * (3 - 2 * q);
+      // (the foot is the first half millimetre: the distance is not known further in than about one)
+      if (h > 0.01) { f.z[k] = d < 0.5 ? Math.min(h, (tan * d) / (1 - (d / 0.5) ** 3)) : h; f.true_ = true; }
     }
 }
-
 /** The gels keep a body per stroke. */
 export function layerFields(layer: GlueLayer, pxPerMm: number, h: GlueHand): HeightField[] {
   const wet = !!layer.wet;
