@@ -504,7 +504,8 @@ There is no quick sketch of a standing card or a calendar: the frame shows a spi
 Only in photo quality (`RayTracer.create('photo')`); the live shader has nothing of it. All of it is in `raytrace/matter/`.
 
 **Old paper** (`matter/age.ts`, the Ageing of the card and of each piece): the photo never read it, so an old sheet was as new. Now it goes slowly from pale to
-brown, further along the edges, with damp stains, uneven fibres and specks. Strengths measured on photos of old kraft and of a tea-stained sheet; the numbers stand in
+brown, further along the edges and some centimetres in from them, with a few damp stains, uneven fibres and specks; blotches of 3 to 15 mm are faint and soft, as on
+a letter of 1778 (hard ones, as on paper soaked in tea, read as camouflage). Strengths measured on photos of old kraft and of old sheets; the numbers stand in
 the file. Each layer of noise lies turned another way and bent by a slower one: straight on their grid, stains ended in long sides and square corners. Missing: the live Ray traced view shows none of it.
 
 - **Which matter a body has** is one word, `RtMaterial.matter`, and one small table, `table.ts`. Whoever makes a new body picks a word.
