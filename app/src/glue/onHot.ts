@@ -34,11 +34,11 @@ export function runsUnder(rings: readonly (readonly (readonly [number, number])[
 
 const told = new WeakMap<BuiltPiece, { key: string; on: boolean }>();
 
-/** `layers`: all layers in the draw order; `rl`: the piece's own. */
+/** `layers`: the shown layers in the draw order (what is hidden, also by a group, never gets here); `rl`: the piece's own. */
 export function liesOnHotGlue(layers: readonly RenderLayer[] | undefined, rl: RenderLayer, piece: BuiltPiece, pxPerMm: number): boolean {
   const at = layers ? layers.indexOf(rl) : -1;
   if (at <= 0 || !rl.built) return false;
-  const hot = layers!.slice(0, at).filter((o) => o.layer.kind === 'glue' && o.layer.glue === 'hot-glue' && o.layer.visible !== false && (o.layer.opacity ?? 1) > 0.001 && o.layer.strokes.length > 0);
+  const hot = layers!.slice(0, at).filter((o) => o.layer.kind === 'glue' && o.layer.glue === 'hot-glue' && (o.layer.opacity ?? 1) > 0.001 && o.layer.strokes.length > 0);
   if (!hot.length) return false;
   let key = `${rl.built.version}|${Array.from(rl.layerMatrix, (v) => Math.round(v * 100)).join()}`;
   for (const o of hot) {
