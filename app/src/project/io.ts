@@ -17,7 +17,7 @@
  */
 import { cutOut } from '../crumple/record';
 import type { AssetMeta, ID, Project } from '../model/types';
-import { forgetSaved, useStore, withStepIds } from '../state/store';
+import { forgetSaved, sameCard, useStore, withStepIds } from '../state/store';
 import { clearAssets, getAssetBlob, getAssetMeta, hasAsset, putAsset, registerAsset } from '../assets/assetStore';
 import { cleanedOrSame } from '../assets/cleanImage';
 import { encodeFileHistory, peekFileHistory, readFileHistory } from './history/file';
@@ -277,8 +277,12 @@ function triggerDownload(bytes: Uint8Array, fileName: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-/** After a successful save: clear dirty unless the card or its redo list changed while the file was written. */
-function finishSaved(saved: CleanMark<Project>, savedName: string | null): void {
+/**
+ * After a successful save: clear dirty unless the card or its redo list changed while the file was written. Not when
+ * another card was opened meanwhile (`still`): the file is right, but the open card is not the one in it.
+ */
+function finishSaved(saved: CleanMark<Project>, savedName: string | null, still: () => boolean): void {
+  if (!still()) return;
   useStore.getState().markSaved(savedName, saved);
   void markAutosaveClean(saved.project);
 }
@@ -359,6 +363,7 @@ async function saveUnder(name: string): Promise<void> {
   const clean = sanitizeProjectName(name);
   if (!clean) throw new Error('Invalid project name');
   const before = useStore.getState().project.name;
+  const still = sameCard();
   const snapshot = renameProject(clean);
   busy('Saving…');
   log.info('io', `saving “${clean}” (${snapshot.layers.length} pieces)`);
@@ -366,19 +371,19 @@ async function saveUnder(name: string): Promise<void> {
     const { bytes, missing, saved } = await buildProjectZip(snapshot);
     const big = tooBigToOpen(bytes, snapshot);
     if (big) {
-      await saveTooBig(clean, bytes, big).finally(() => renameProject(before));
+      await saveTooBig(clean, bytes, big).finally(() => still() && renameProject(before));
       return;
     }
     try {
       await backendFetch(projectUrl(clean), { method: 'PUT', headers: { 'Content-Type': 'application/zip' }, body: bytes as Uint8Array<ArrayBuffer> });
-      finishSaved(saved, clean);
+      finishSaved(saved, clean, still);
       log.info('io', `saved “${clean}” (${formatBytes(bytes.length)}${missing.length ? `, ${missing.length} missing picture(s) skipped` : ''})`);
       status(`Saved “${clean}” (${formatBytes(bytes.length)})`);
       toast(missing.length ? `Saved “${clean}” — ${missing.length} missing picture(s) skipped` : `Saved “${clean}”`, missing.length ? 'warn' : 'ok');
     } catch (e) {
       if (!(e instanceof BackendUnavailableError)) throw e;
       triggerDownload(bytes, `${clean}${PROJECT_EXT}`);
-      finishSaved(saved, null);
+      finishSaved(saved, null, still);
       log.warn('io', `backend offline: downloaded “${clean}${PROJECT_EXT}” instead of saving (${formatBytes(bytes.length)})`);
       status(`Not saved in the program: downloaded ${clean}${PROJECT_EXT} instead`);
       toast(`The part of Gluesday that keeps saved cards isn’t running, so “${clean}${PROJECT_EXT}” went to your downloads instead. To open it again: File ▸ Open project file…`, 'warn', 9000);
@@ -422,6 +427,7 @@ export function saveProjectAsInteractive(): Promise<void> {
 export async function downloadProjectFile(): Promise<void> {
   const st = useStore.getState();
   const snapshot = st.project;
+  const still = sameCard();
   const name = sanitizeProjectName(st.savedName ?? snapshot.name) || DEFAULT_PROJECT_NAME;
   busy('Packing card file…');
   try {
@@ -435,7 +441,7 @@ export async function downloadProjectFile(): Promise<void> {
       return;
     }
     triggerDownload(bytes, `${name}${PROJECT_EXT}`);
-    finishSaved(saved, st.savedName);
+    finishSaved(saved, st.savedName, still);
     log.info('io', `downloaded “${name}${PROJECT_EXT}” (${formatBytes(bytes.length)}${missing.length ? `, ${missing.length} missing picture(s) skipped` : ''})`);
     status(`Downloaded ${name}${PROJECT_EXT} (${formatBytes(bytes.length)})`);
     if (missing.length) toast(`${missing.length} missing picture(s) were skipped`, 'warn');
@@ -663,10 +669,14 @@ export async function importPhotos(files: File[]): Promise<AssetMeta[]> {
   void checkpoint(`before importing ${images.length} photo(s)`);
   log.info('io', `importing ${images.length} photo(s)`, { sizes: images.slice(0, 10).map((f) => formatBytes(f.size)) });
   busy(images.length > 1 ? `Importing ${images.length} photos…` : 'Importing photo…');
+  // the photos belong to the card they were dropped on
+  const still = sameCard();
   try {
     for (const f of images) {
+      if (!still()) break;
       try {
         const blob = await preparePhoto(f);
+        if (!still()) break;
         out.push(await putAsset(blob, 'source', photoName(f.name)));
       } catch (e) {
         problems.push(`${f.name || 'pasted image'}: ${(e as Error).message}`);
@@ -674,6 +684,11 @@ export async function importPhotos(files: File[]): Promise<AssetMeta[]> {
     }
   } finally {
     busy(null);
+  }
+  if (!still()) {
+    log.info('io', `${images.length} photo(s) not imported: another card was opened meanwhile`);
+    toast('The photos were not added: another card was opened before they were ready.', 'warn', 9000);
+    return [];
   }
   if (out.length) {
     useStore.getState().updateProject(
