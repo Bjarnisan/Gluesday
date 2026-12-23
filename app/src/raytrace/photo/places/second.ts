@@ -21,6 +21,8 @@ const SECOND = [0.02, 0.3] as const;
 const BALANCED = 0.8;
 /** On a card that stands, the side that faces the second lamp gets at most this much of what the front gets of the main light: it stays the darker side. */
 export const SIDE = 0.15;
+/** By day, on a card that stands: how much of the second lamp's colour is the room's. */
+const LIKE_ROOM = 0.88;
 /** The tracer knows eight lamps. */
 const MOST_LAMPS = 8;
 
@@ -142,5 +144,9 @@ export const wanted = (r: Dice, shot = 1): number => (shot ? CHANGE[0] + (CHANGE
 /** The second light of a shot. The camera takes the colour of the middle away by itself (light.ts whiteAt). hard: ShotLight; beside a
  *  hard light it gives less, or it would shine into the shadows and make them pale and orange. */
 export function addSecond(p: Placed, at: Sheet, warm: V3, r: Dice, shot = 1, hard = 0, much = 1): void {
-  if (much > 0) shareWith(p, across(p, at, r, true), at, hazeOf(p, at.mid, warm), wanted(r, shot) * (0.85 - 0.55 * hard), much);
+  if (!(much > 0)) return;
+  const second = across(p, at, r, true), haze = hazeOf(p, at.mid, warm);
+  // (by day the side of a card that stands gets most of its light from here: as orange as a lamp is, the side would be of another paper than the front)
+  if (at.stands && byDay(p)) { const y = luminance(second.radiance), room = luminance(haze); second.radiance = second.radiance.map((x, c) => (1 - LIKE_ROOM) * x + (LIKE_ROOM * y * haze[c]) / Math.max(1e-9, room)) as V3; }
+  shareWith(p, second, at, haze, wanted(r, shot) * (0.85 - 0.55 * hard), much);
 }
