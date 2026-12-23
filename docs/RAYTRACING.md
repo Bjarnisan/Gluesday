@@ -573,9 +573,14 @@ A finished photo can be drawn once more by FLUX.2 klein (the generator that is i
 - **A little**: the model gets only the photo with 45 % noise on it. Paper and light become more real, the card stays.
 - **More** (94 % noise) and **Most** (97.5 %): the model also sees the photo as its example. More lifelike; glue, tape and edges change.
 - Words to the model: the table and the light of the card, what is written on it, and that everything stays as it is.
-- **Photo pieces** are put back from the exact photo: the renderer projects the sheets of photo layers with the camera of the shot (`keepMask.ts`), grows and smooths that mask, and `compose.ts` lays the exact pixels there, times one brightness that is carried in from the redrawn surroundings.
+- **Colour from the exact photo, light and texture from the generator** (`compose.ts`): every dot gets the generator's lightness and the exact photo's colour. Of the generator's own colour only the finest grain is let through, at most 3 of 255 (`GRAIN_COLOUR`), so white paper gets no more colour than that. The generator moves edges by some dots; where the exact photo has several colours close together, the colour is taken from the dots near by that are as light and as coloured as the redrawn one. The price: the generator's warmer or cooler light is not kept.
+- **Outlines** of the card and of every piece: in a narrow band (0.4 % of the long side) the exact dots win (`outlineBand`).
+- **Marks** that the generator puts on plain paper are replaced by the exact photo at that spot.
+- **Photo pieces** are put back from the exact photo, times one brightness that is carried in from the redrawn surroundings. The masks come from the sheets of the scene, projected with the camera of the shot (`keepMask.ts`).
+- **A picture printed on the card** keeps every line of its own: only the slow light and a little grain are taken (`asPrint`).
 - **Fine detail** of the exact photo comes back where the two show the same thing at the smaller size.
-- **The same card?** `check.ts` compares the two at 600 dots, only on the card and outside photos: a changed spot of 45 dots or more, or a small spot of colour that lost its colour, and it is drawn again (three times in all). Then the window says so. Set on tried pictures: 50 % noise passes, 85 % fails, a lamp on the tree that turned grey fails.
+- **The same card?** `check.ts` compares the two at 600 dots, only on the card and outside photos: a changed spot of 45 dots or more, or a small spot of colour that lost its colour, and it is drawn again (three times in all). Then the window says so.
+- All of this runs in a worker (`attempt.ts`), so the window keeps answering; Stop ends the worker.
 - The ray tracer lets go of the graphics card before the model is asked.
 
 ## If we want a Python tracer as well

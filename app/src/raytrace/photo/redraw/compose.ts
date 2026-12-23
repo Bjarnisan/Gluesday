@@ -155,6 +155,8 @@ export function recolour(exact: PixelImage, redrawn: PixelImage, was = lights(ex
     return Float32Array.from(colour, (v, p) => Math.min(GRAIN_COLOUR, Math.max(-GRAIN_COLOUR, v - soft[p])));
   });
   const r = Math.max(2, Math.round(long * SHIFT)), uneven = mixed(exact, was, r);
+  // (not every dot near by is looked at, the dot itself among them)
+  const step = Math.max(2, Math.round(r / 5)), e = r - (r % step);
   // (the light as a whole taken out, so that the two can be compared dot by dot)
   const wide = Math.max(4, Math.round(long / 60)), then = boxed(boxed(was, width, height, wide), width, height, wide), now = boxed(boxed(is, width, height, wide), width, height, wide);
   const at = [0, 0, 0];
@@ -169,10 +171,8 @@ export function recolour(exact: PixelImage, redrawn: PixelImage, was = lights(ex
         const want = ((is[p] + 4) * (then[p] + 4)) / (now[p] + 4) - 4;
         const cr = redrawn.data[i] - is[p], cb = redrawn.data[i + 2] - is[p];
         let sum = 0, sr = 0, sg = 0, sb = 0, sl = 0, best = Infinity;
-        // (every other dot, the dot itself among them)
-        const e = r - (r % 2);
-        for (let v = y - e < 0 ? y % 2 : y - e; v <= Math.min(height - 1, y + e); v += 2) {
-          for (let u = x - e < 0 ? x % 2 : x - e; u <= Math.min(width - 1, x + e); u += 2) {
+        for (let v = y - e < 0 ? y % step : y - e; v <= Math.min(height - 1, y + e); v += step) {
+          for (let u = x - e < 0 ? x % step : x - e; u <= Math.min(width - 1, x + e); u += step) {
             const q = v * width + u, j = 4 * q, dl = (want - was[q]) / 14, dr = (cr - (exact.data[j] - was[q])) / 36, db = (cb - (exact.data[j + 2] - was[q])) / 36;
             const cost = dl * dl + dr * dr + db * db + ((u - x) * (u - x) + (v - y) * (v - y)) / (r * r);
             if (cost > best + 6) continue;
