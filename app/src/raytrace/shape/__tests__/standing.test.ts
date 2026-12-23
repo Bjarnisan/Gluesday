@@ -70,6 +70,24 @@ describe('a folded card in a photo', () => {
     });
   }
 
+  it('touches the table at the fold and at its corners, with a slit between them', () => {
+    for (const fold of ['side', 'top'] as const) {
+      const { card, project } = folded(fold), b = card.book, at = stand(project, card, { pose: 'standing' }, LAMP), { Hc } = bookSize(b);
+      for (const page of ['front', 'back'] as const) {
+        const { edgeX, outerX } = panelSpan(b, page), ends = fold === 'side' ? [[edgeX(-Hc), -Hc], [outerX, -Hc]] : [[outerX, 0], [outerX, -Hc]];
+        const high = (u: number, up = 0): number => {
+          const [x, y] = onPage(b, page)(ends[0][0] + (ends[1][0] - ends[0][0]) * u - (fold === 'top' ? Math.sign(outerX - edgeX(0)) * up : 0), ends[0][1] + (ends[1][1] - ends[0][1]) * u + (fold === 'side' ? up : 0));
+          return point(at.place[page], x, -y, b.t)[2];
+        };
+        const line = (u: number): number => high(0) + (high(1) - high(0)) * u, mid = Math.max(...[0.35, 0.45, 0.55, 0.65].map((u) => high(u) - line(u)));
+        expect(mid, `${fold} ${page}`).toBeGreaterThan(0.18);
+        expect(mid, `${fold} ${page}`).toBeLessThan(0.75);
+        // (only the edge is uneven: the page stays where it was)
+        expect(high(0.5, 40) - (high(0, 40) + high(1, 40)) / 2, `${fold} ${page}`).toBeCloseTo(0, 2);
+      }
+    }
+  });
+
   it('the page as it lies and as it stands are one: there and back', () => {
     const { card, project } = folded('side'), at = stand(project, card, { pose: 'standing' }, LAMP), { W, H, t } = card.book;
     for (const page of PAGE_IDS) {

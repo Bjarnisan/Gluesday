@@ -5,7 +5,7 @@ import { presetLighting } from '../../../model/scene';
 import { kelvinLin } from '../../../render/environment';
 import { computeLight } from '../../../render/light';
 import { hash01 } from '../../../render/util';
-import type { RtLight, V3 } from '../../scene';
+import type { RtLight, RtScene, V3 } from '../../scene';
 import { luminance } from '../../scene';
 import { ANGLES, aim } from '../camera';
 import { lightOf } from '../casual';
@@ -14,6 +14,7 @@ import { across, addSecond, DARKEST, hazeOf, isWhite, shadeOf, shareWith, SIDE, 
 import { blockers, seenOf } from '../places/shade';
 import { DEPTH, lying, shaded, shadowOn, standing, unseen } from '../places/shadow';
 import { colourWalls } from '../places/walls';
+import { backOf, painted, riseBehind, roomFor, sweep, wallBehind } from '../places/behind';
 
 const W = 127, H = 178, TOP = 0.3, MID: V3 = [W / 2, H / 2, TOP], SHEET = { w: W, h: H, mid: MID };
 /** The window by day, or the lamp in the evening, as light.ts places them. */
@@ -219,5 +220,88 @@ describe('what takes light from the card', { timeout: 120000 }, () => {
     expect(f.n).toEqual([-0.5, -0.86, 0]);
     expect(Math.abs(f.y[2])).toBeCloseTo(H / 2, 0);
     expect(Math.hypot(...f.x)).toBeCloseTo(W / 2, 5);
+  });
+});
+
+describe('the studio paper behind a card that stands', () => {
+  const mid: V3 = [W / 2, H / 2, H / 2], front = (): Placed => { const p = lamps(true, true); for (const l of p.lamps) { l.center = [mid[0] - 550, mid[1] + 900, 500]; l.dir = [0.52, -0.85, 0]; } return p; };
+
+  it('begins on the table without a step, ends upright, and looks at the card all the way', () => {
+    const back = backOf(20), room = roomFor(front(), mid, back, H, 'paper', (k) => hash01('p', 'behind', k))!, m = sweep(mid, back, room, 700, -0.05, [mid[0] - 1500, mid[1] - 1500, 3000, 3000], 3);
+    const at = (i: number, of: Float32Array = m.positions): V3 => [of[3 * i], of[3 * i + 1], of[3 * i + 2]], last = m.positions.length / 3 - 1;
+    expect(at(0)[2]).toBeLessThan(0.05);
+    expect(at(0, m.normals)[2]).toBeCloseTo(1, 6);
+    expect(at(last)[2]).toBeGreaterThan(690);
+    expect(Math.abs(at(last, m.normals)[2])).toBeLessThan(1e-6);
+    for (let i = 0; i <= last; i++) {
+      const [p, n] = [at(i), at(i, m.normals)];
+      expect(Math.hypot(...n)).toBeCloseTo(1, 5);
+      // (never nearer than a hand behind it, and the camera's side of it is the one that is lit)
+      expect((p[0] - mid[0]) * back[0] + (p[1] - mid[1]) * back[1]).toBeGreaterThan(160);
+      expect(n[0] * (mid[0] - p[0]) + n[1] * (mid[1] - p[1]) + n[2] * (900 - p[2])).toBeGreaterThan(0);
+      expect(m.uvs![2 * i]).toBeGreaterThanOrEqual(0);
+      expect(m.uvs![2 * i]).toBeLessThanOrEqual(1);
+    }
+    // (the triangles turn the way their normals look)
+    for (let i = 0; i < m.indices.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => at(m.indices[i + k])), u = b.map((v, k) => v - a[k]), v = c.map((x, k) => x - a[k]), n = at(m.indices[i], m.normals);
+      expect((u[1] * v[2] - u[2] * v[1]) * n[0] + (u[2] * v[0] - u[0] * v[2]) * n[1] + (u[0] * v[1] - u[1] * v[0]) * n[2]).toBeGreaterThan(0);
+    }
+  });
+
+  it('leaves the lamps free: one that would stand behind it goes round the card, and gives it as much as before', () => {
+    for (const kind of ['paper', 'wall'] as const) {
+      const p = front(), back = backOf(0), dice = (k: string): number => hash01('q', 'behind', k), main = JSON.stringify(p.lamps[0]);
+      p.lamps.push({ ...structuredClone(p.lamps[0]), center: [mid[0] + 60, mid[1] - 520, 300], dir: [0, 1, 0], u: [100, 0, 0], v: [0, 0, 100] });
+      const flat = flatOf(p.lamps[1], mid), room = roomFor(p, mid, back, H, kind, dice)!, l = p.lamps[1];
+      expect(room.from).toBeGreaterThan(150);
+      expect(JSON.stringify(p.lamps[0])).toBe(main);
+      for (const a of [-1, 1]) for (const b of [-1, 1]) expect(mid[1] - (l.center[1] + a * l.u[1] + b * l.v[1])).toBeLessThan(room.from - 100);
+      expect(flatOf(l, mid) / flat).toBeCloseTo(1, 1);
+      // (twice is no more than once: the camera measures the light in between)
+      const once = JSON.stringify(p.lamps);
+      expect(roomFor(p, mid, back, H, kind, dice)).toEqual(room);
+      expect(JSON.stringify(p.lamps)).toBe(once);
+    }
+  });
+
+  it('is not there when the main light shines from behind', () => {
+    const p = front();
+    p.lamps[0].center = [mid[0], mid[1] - 500, 300];
+    expect(roomFor(p, mid, backOf(0), H, 'wall', () => 0.5)).toBeNull();
+  });
+
+  it('gives each strip of the studio paper its own axes, in which it is flat', () => {
+    const rt = { textures: [], materials: [{}], meshes: [{ positions: new Float32Array([0, 0, -0.07]) }] } as unknown as RtScene, room = { from: 210, round: 250 }, whole = sweep(mid, backOf(20), room, 700, -0.05, [0, 0, 3000, 3000], 0);
+    riseBehind(rt, mid, backOf(20), room, 700, [0, 0, 3000, 3000]);
+    const strips = rt.meshes.slice(1);
+    // (none is lost, none comes twice)
+    expect(strips.flatMap((m) => [...m.indices])).toEqual([...whole.indices]);
+    for (const m of strips) {
+      const l = rt.materials[m.material].leaf!, high = [...m.indices].map((i) => l[8] * m.positions[3 * i] + l[9] * m.positions[3 * i + 1] + l[10] * m.positions[3 * i + 2] + l[11]);
+      expect(Math.max(...high) - Math.min(...high)).toBeLessThan(0.02);
+      for (const [a, b] of [[0, 4], [0, 8], [4, 8]]) expect(l[a] * l[b] + l[a + 1] * l[b + 1] + l[a + 2] * l[b + 2]).toBeCloseTo(0, 5);
+    }
+  });
+
+  it('paints a wall that is nearly even, and stands it on the table', () => {
+    const dice = (k: string): number => hash01('w', 'behind', k), t = painted(600, dice), g: number[] = [];
+    for (let i = 1; i < t.data.length; i += 4) g.push(t.data[i]);
+    const m = g.reduce((a, b) => a + b, 0) / g.length, sd = Math.sqrt(g.reduce((a, b) => a + (b - m) ** 2, 0) / g.length);
+    expect(sd).toBeGreaterThan(0.5);
+    expect(sd).toBeLessThan(4);
+    const rt = { textures: [], materials: [{}], meshes: [{ positions: new Float32Array([0, 0, -0.07]) }] } as unknown as RtScene;
+    wallBehind(rt, mid, backOf(0), { from: 200, round: 0 }, 600, dice);
+    const wall = rt.meshes[1].positions, z = Array.from(wall).filter((_, i) => i % 3 === 2);
+    expect(Math.min(...z)).toBeCloseTo(-0.07, 5);
+    expect(Math.max(...z)).toBeCloseTo(600, 3);
+    for (let i = 1; i < wall.length; i += 3) expect(wall[i]).toBeCloseTo(mid[1] - 200, 3);
+    // (in its own axes it lies flat, at height 0, facing up: else the noise filter smooths it row by row)
+    const l = rt.materials[rt.meshes[1].material].leaf!, row = (k: number, v: readonly number[], w: number): number => l[k] * v[0] + l[k + 1] * v[1] + l[k + 2] * v[2] + w * l[k + 3];
+    for (let i = 0; i < wall.length; i += 3) expect(row(8, [wall[i], wall[i + 1], wall[i + 2]], 1)).toBeCloseTo(0, 3);
+    expect(row(8, rt.meshes[1].normals.subarray(0, 3) as unknown as number[], 0)).toBeCloseTo(1, 5);
+    // (the gap is there all along the part one sees)
+    const gap = rt.meshes[2].positions;
+    for (let i = 0; i < gap.length / 2; i += 3) if (Math.abs(gap[i] - mid[0]) < 380) expect(gap[i + 1]).toBeGreaterThan(mid[1] - 200.01);
   });
 });

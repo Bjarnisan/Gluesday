@@ -415,8 +415,10 @@ ${photo(BODY_BOUNCE)}      if (b >= 2u) { let q = clamp(max(thr.x, max(thr.y, th
 /**
  * Edge-stopping a-trous wavelet filter (the spatial half of SVGF, Schied 2017) on light divided by paper colour, so
  * print stays sharp. It smooths only as far as the measured noise of the pixel allows: a finished image passes through.
+ * `shine`: for a scene with something dark that is varnished. White shine divided by a nearly black colour, smoothed and multiplied by it again
+ * would come out in stripes of pink and cyan, so there a colourless share is added to what it is divided by.
  */
-export const denoiseWgsl = (quality: Quality): string => /* wgsl */ `
+export const denoiseWgsl = (quality: Quality, shine = false): string => /* wgsl */ `
 struct D { size: vec2u, step: u32, samples: f32, first: u32, sigmaL: f32, zMm: f32, last: u32 };
 @group(0) @binding(0) var<uniform> D0: D;
 @group(0) @binding(1) var<storage, read> acc: array<vec4f>;
@@ -424,11 +426,11 @@ struct D { size: vec2u, step: u32, samples: f32, first: u32, sigmaL: f32, zMm: f
 @group(0) @binding(3) var<storage, read> src: array<vec4f>;
 @group(0) @binding(4) var<storage, read_write> dst: array<vec4f>;
 fn alb(i: u32) -> vec3f { return max(aux[i * 2u].rgb / D0.samples, vec3f(0.02)); }
-fn lum(c: vec3f) -> f32 { return dot(c, vec3f(0.2126, 0.7152, 0.0722)); }
+${shine ? 'fn seen(i: u32) -> vec3f { let a = alb(i); return a + 0.15 * (1.0 - smoothstep(0.03, 0.3, max(a.x, max(a.y, a.z)))); }\n' : ''}fn lum(c: vec3f) -> f32 { return dot(c, vec3f(0.2126, 0.7152, 0.0722)); }
 fn load(i: u32) -> vec4f {
   if (D0.first == 0u) { return src[i]; }
   let c = acc[i].rgb / D0.samples; let y = lum(c);
-  let a = alb(i); let la = lum(a);
+  let a = ${shine ? 'seen' : 'alb'}(i); let la = lum(a);
   return vec4f(c / a, max(0.0, acc[i].w / D0.samples - y * y) / max(1.0, D0.samples - 1.0) / (la * la));
 }
 @compute @workgroup_size(8, 8)
@@ -453,7 +455,7 @@ ${quality === 'photo' ? RELIEF_SUMS : ''}  var K = array<f32, 3>(0.375, 0.25, 0.
 ${quality === 'photo' ? COLOUR_EDGE + RELIEF_TAP : ''}    sum += vec4f(s.rgb * w, s.w * w * w); ws += w;
   } }
   var r = vec4f(sum.rgb / ws, sum.w / (ws * ws));
-${quality === 'photo' ? RELIEF_FIT : ''}  if (D0.last != 0u) { r = vec4f(r.rgb * alb(i), 1.0); }
+${quality === 'photo' ? RELIEF_FIT : ''}  if (D0.last != 0u) { r = vec4f(r.rgb * ${shine ? 'seen' : 'alb'}(i), 1.0); }
   dst[i] = r;
 }
 `;

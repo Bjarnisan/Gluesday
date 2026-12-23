@@ -359,6 +359,20 @@ with the processor almost fully taken by other programs; they have not been repe
   longer along the grain; splinters gone from the edges of the boards, no two alike; joints rubbed pale; on four tables of ten the ring of a cup,
   always behind the card. The mat has old cuts along its lines, ink that is a little rubbed, some lint. All of it follows from the card's id (`wearOf`),
   so a card always lies on the same table. Nothing lies under or within 14 mm of the card, and scratches fade out towards it. `LIVED_IN` turns it off, for comparing.
+- **A dark wooden table** (`photo/places/varnish.ts`; its boards and stain: `render/shaders/darkWood.ts`, which the other views share). Boards of
+  different widths, glued without a gap: a joint shows here and there, so no seam repeats. Stain in long clouds, torn fibres in some places. Its
+  varnish makes it look real: a broad soft shine that takes the colour out of the wood and shows nicks and hair scratches; pale dust. Tilt and
+  roughness are stored in 8 bits, so both get a fine dither, or the shine has contours like a map. The noise filter divides by the colour of
+  the wood; for white shine on nearly black wood that gave stripes of pink and cyan, so a scene with such a table uses a second version of
+  the filter (`denoiseWgsl(quality, true)`). Every other scene keeps the first one.
+- **The oak from close by** (`wood.ts`, `NEAR`). Below about 0.1 mm of table to a pixel the streaks give way to what they are made of: pores in rows
+  where a year begins, each a chain of cells, nearly black with a pale lip; a thin line where a year ends; small pale flecks; calm wood between. From
+  further off the table is byte for byte as it was.
+- **Grey studio paper** (`photo/places/greyPaper.ts`). Pulp, long waves from the roll, a few half-moons where fingers bent it, rubbed places, dust; each
+  card has its own grey. Behind a card that stands it goes up in a curve (`photo/places/behind.ts`). "Nothing (just the card)" is as it was.
+- **A wall behind a card that stands** (`photo/places/behind.ts`; a switch in the photo window, off by itself). A painted wall 13 to 45 cm behind it,
+  with a gap where the table ends. It is really there: the shadow of the card falls on it. Lamps that would stand in it or behind it go round the card
+  to its front and give as much as before; if the main light shines from behind, there is no wall.
 - **Cutting mat** (`mat.ts`, `matLook.ts`). *Cutting mat* is the mat of the straight-down view: `workSurface.ts` says how large it is, where the
   card lies on it and which colours it has in this look, and the print is the text of `shaders/desk.ts` itself (`MAT_PRINT_FUNCS`, `MAT_INK`),
   so lines and digits are where one sees them while working. It is a body: 3 mm thick, rounded corners and edge, on the oak, which lies turned
