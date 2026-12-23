@@ -471,6 +471,10 @@ byte. Between the card and the camera lie only small, light things, and a pencil
 out. Places are chosen for the first picture and kept; a tool of which another choice would show only a sliver, or little but its shadow,
 is left out of that picture, and "Only the card" has none. A card that stands or lies open uses its own camera choices.
 
+The scissors (`things/scissors.ts`) are two ground steel blades under a slotted screw and two moulded handles built from one outline each.
+They were judged cut out on black among photographs of real ones: the black adult's pair holds up; a child's pair and orange handles are
+still picked out, so cards get the black pair. In the picture the blades still burn out to flat white where they mirror the lamp.
+
 ## If we want a Python tracer as well
 
 **Mitsuba, for developers.** `pip install mitsuba numpy pillow` in a separate environment, never in the app's `backend\.venv`. It

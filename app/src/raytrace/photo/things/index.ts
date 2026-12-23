@@ -13,7 +13,8 @@ import { mulberry32 } from '../../../util/random';
 import type { RtCamera, RtMaterial, RtScene, V3 } from '../../scene';
 import { ANGLES, aim, STANDING, type Body as CardBody, type PhotoAngle } from '../camera';
 import { crumbs, scrap, shaving, thread, type Bit, type CutEdge } from './bits';
-import { brushed, crayon, glueBottle, glueStick, needle, scissors } from './tools';
+import { crayon, glueBottle, glueStick, needle } from './tools';
+import { scissors } from './scissors';
 import { linear, stuff, type Body } from './mesh';
 import { FLAT, pencil, woodTexture } from './pencil';
 import { fromOutline, outline, place, sliver, type Footprint, type Ground, type Pose } from './place';
@@ -173,7 +174,7 @@ export function addThings(rt: RtScene, project: Project, at: ThingsAt): Pose[] {
       high: 2 * FLAT, tool: true, front: 'along', face: [tool.length - 4, 0], show: [0.45, 0.7, 0.92], turn: 0, give: Math.PI,
     },
   }]);
-  if (facts.scissors) one(scissors(rnd, rt.textures.push(brushed(rnd)) - 1), { ...free([0.45, 0.65, 0.85]), tool: true, front: 'never', face: [0, 0] });
+  if (facts.scissors) one(scissors(rnd, rt.textures), { ...free([0.45, 0.65, 0.85]), tool: true, front: 'never', face: [0, 0] });
   if (facts.glueStick || facts.glueBottle) one(facts.glueStick ? glueStick(rnd) : glueBottle(rnd), { ...free([0.6, 0.65, 1]), tool: true, front: 'never' });
   // offcuts of the papers this card is made of: their grain and thickness, in its colours, in a small heap
   const paper = rt.materials.find((m) => m.paper && !m.film && !m.flakeMm && !m.coat && !(m.metal && m.metal > 0));
