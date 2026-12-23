@@ -13,6 +13,8 @@ const PAPER: [number, number, number] = [0.957, 0.937, 0.886];
 
 const TABLES: Partial<Record<SurfaceKind, string>> = {
   wood: 'repeating-linear-gradient(176deg, #8a5a34 0 3px, #9b6a40 3px 7px, #7d5030 7px 9px)',
+  'dark-wood': 'repeating-linear-gradient(176deg, #3f271b 0 4px, #4d3123 4px 9px, #38221a 9px 12px)',
+  'grey-paper': 'linear-gradient(180deg, #a3a19c, #8d8b87)',
   linen: 'repeating-linear-gradient(90deg, rgba(0,0,0,.05) 0 1px, transparent 1px 3px), repeating-linear-gradient(0deg, rgba(0,0,0,.05) 0 1px, transparent 1px 3px), #d9cfbd',
   'cutting-mat': 'repeating-linear-gradient(90deg, rgba(255,255,255,.18) 0 1px, transparent 1px 8px), #2f6b4a',
   'kraft-desk': '#b48a5a',

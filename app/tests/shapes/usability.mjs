@@ -55,6 +55,24 @@ await withDemo({ width: 1440, height: 900, attempts: 1 }, async ({ page, errors 
   await page.waitForTimeout(900);
   await shot('moved-inside');
   step('one click brings them all in, and the line goes', (await line.count()) === 0);
+  // (and printed? by File > Print, as anybody would)
+  await page.getByText('File', { exact: true }).first().click();
+  await page.getByText(/^Print/).first().click();
+  const print = page.getByRole('dialog'), shown = print.locator('.pk-exp-file img');
+  await shown.waitFor({ timeout: 40000 });
+  await shot('print');
+  const words = (await print.locator('.pk-exp-what').allInnerTexts()).join(' ');
+  step('printing shows the heart and says where to cut', /in its shape/.test(words) && /cut along the thin line/i.test(words) && !/rectangle/.test(words), words);
+  await print.getByRole('button', { name: 'Cut-out kit' }).or(print.getByRole('radio', { name: 'Cut-out kit' })).first().click();
+  await page.waitForTimeout(1500);
+  await shown.waitFor({ timeout: 40000 });
+  await shot('print-kit');
+  await print.getByRole('button', { name: 'Folded card' }).or(print.getByRole('radio', { name: 'Folded card' })).first().click();
+  await page.waitForTimeout(1500);
+  await shown.waitFor({ timeout: 40000 });
+  await shot('print-folded');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
   await page.keyboard.press('Control+z');
   await page.waitForTimeout(900);
   step('one Ctrl+Z puts them back', (await line.count()) > 0 && (await project()).shape === 'heart');

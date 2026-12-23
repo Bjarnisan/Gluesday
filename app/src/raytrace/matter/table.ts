@@ -77,7 +77,7 @@ export const glueMatter = (look: string, brushed = false): ClearId | undefined =
 
 export const MATTER: Record<PaperId, PaperMatter> = {
   /** Construction paper: long, barely pressed, unevenly dyed groundwood. */
-  woolly: { kind: 'paper', mat: 'coarse', relief: 0.3, dye: 0.14, freeMm: 0.022, gloss: 0.34, f0: 0.015, felt: [0.042, 0.5] },
+  woolly: { kind: 'paper', mat: 'coarse', relief: 0.3, dye: 0.1, freeMm: 0.022, gloss: 0.34, f0: 0.015, felt: [0.042, 0.5] },
   /** Printer paper: short fibres, chalk between them, pressed smooth (smoother than card, as in three/material/params.ts SMOOTH_TOOTH). */
   plain: { kind: 'paper', mat: 'fine', relief: 0.16, dye: 0.05, freeMm: 0.018, gloss: 0.36, f0: 0.019, felt: [0.018, 0.4] },
   /** Card: the same, denser. */
@@ -130,7 +130,7 @@ export function matterRows(materials: readonly RtMaterial[], layers: readonly Pa
     const depth = m.transmit > 0.01 ? Math.min(24, Math.max(0.6, (1 / m.transmit - 1) / 0.75)) : 24;
     const free = m.transmit > 0.01 ? m.thicknessMm / depth : q.freeMm;
     const wall = !m.paper, nature = m.paper?.nature, white = m.paper?.white, sheen = white?.sheen ?? 0;
-    out.set([1, depth, free, layers.indexOf(q.mat), wall ? 0 : q.relief * (nature?.grain ?? 1), q.dye * (nature?.dye ?? 1), q.gloss * (1 - 0.3 * sheen), q.f0 * (1 + 0.35 * sheen), m.paper?.seed ?? 0, wall ? 1 : 0, MATS[q.mat].sd, DENSER[m.paper?.own ?? ''] ?? 0, ...natureRow(nature, m.paper?.marks, white, wall ? undefined : [q.felt[0] * Math.sqrt(nature?.grain ?? 0.5) * feltOf(m.paper?.seed ?? 0) * (m.paper?.own ? 0.6 : 1), q.felt[1] * (nature?.size ?? 1), m.paper?.waves ?? 0])], k * MATTER_FLOATS);
+    out.set([1, depth, free, layers.indexOf(q.mat), wall ? 0 : q.relief * (nature?.grain ?? 1), q.dye * (nature?.dye ?? 1) ** 0.5, q.gloss * (1 - 0.3 * sheen), q.f0 * (1 + 0.35 * sheen), m.paper?.seed ?? 0, wall ? 1 : 0, MATS[q.mat].sd, DENSER[m.paper?.own ?? ''] ?? 0, ...natureRow(nature, m.paper?.marks, white, wall ? undefined : [q.felt[0] * Math.sqrt(nature?.grain ?? 0.5) * feltOf(m.paper?.seed ?? 0) * (m.paper?.own ? 0.6 : 1), q.felt[1] * (nature?.size ?? 1), m.paper?.waves ?? 0])], k * MATTER_FLOATS);
   });
   return out;
 }

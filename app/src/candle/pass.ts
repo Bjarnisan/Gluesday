@@ -65,7 +65,7 @@ interface Kept {
 
 const lin = (hex: string): [number, number, number] => hexToRgb(hex).map((v) => Math.pow(v, 2.2)) as [number, number, number];
 /** Mean colour of the table under the card (sRGB): seen in an open window, in the card's own shade. */
-const TABLE: Record<string, string> = { wood: '#8a6343', linen: '#b9ad98', 'kraft-desk': '#a98357', felt: '#7a2c30', none: '#5b5048' };
+const TABLE: Record<string, string> = { wood: '#8a6343', 'dark-wood': '#452d22', 'grey-paper': '#898886', linen: '#b9ad98', 'kraft-desk': '#a98357', felt: '#7a2c30', none: '#5b5048' };
 /** ... and of the mat on screen, its thin lines in it: for a card that lies on it, and one shown without a table. */
 const matColour = ({ workSurface, project }: RenderInput): number[] => {
   const { colour, ink } = surfaceForView(workSurface, project.canvas).mat;

@@ -2,6 +2,7 @@
  * Fullscreen vertex shader, presenter, and the one-off paper texture bakes. OWNER: renderer agent.
  * The finish pass (FINISH_FS) retired in capture step A2: the capture chain is render/shaders/capture.ts.
  */
+import { FLOC_BAKE_GLSL } from '../../sheet/flocs';
 import { SHEET_CORNER } from './sheet';
 import { COLOR, CRUMPLE_CELLS, HEADER, NOISE, VORONOI } from './common';
 
@@ -367,7 +368,6 @@ void main() {
 export const PAPER2_BAKE_FS = /* glsl */ `${HEADER}
 out vec4 o;
 uniform float u_res;
-const float FLOC_GAIN = 0.56;  // R: SD 0.18 (re-measure after edits)
 const float PEEL_RMS = 6.6;   // RMS of s per component (re-measure after edits: decoded SD must be 1)
 uint uhash2(uvec2 v) {
   uint h = v.x * 0x8da6b343u ^ v.y * 0xd8163841u;
@@ -392,21 +392,11 @@ vec3 pnoiseAD(vec2 p, vec2 per) {
   float k1 = b - a, k2 = c - a, k4 = a - b - c + d;
   return vec3(a + k1 * u.x + k2 * u.y + k4 * u.x * u.y, du * (vec2(k1, k2) + k4 * u.yx));
 }
+${FLOC_BAKE_GLSL}
 void main() {
   vec2 t = gl_FragCoord.xy / u_res;
-  // ---- R: formation, the lumps pulp settles in: soft, of many sizes, CLUMP_STRETCH longer along the grain and no more. Every second
-  //      octave lies on a lattice turned 45 degrees, which closes on itself too, so there are no rows and columns; a slight bend
-  //      makes them irregular. Soft: with a threshold they are islands, and stretched they are denim
-  vec2 tw = t + (vec2(pnoiseA(t * 64.0, vec2(64.0)), pnoiseA(t * 64.0 + 7.0, vec2(64.0))) - 0.5) * (0.5 / 64.0)
-              + (vec2(pnoiseA(t * 16.0 + 2.0, vec2(16.0)), pnoiseA(t * 16.0 + 4.0, vec2(16.0))) - 0.5) * (0.45 / 16.0)
-              + (vec2(pnoiseA(t * 5.0 + 9.0, vec2(5.0)), pnoiseA(t * 5.0 + 13.0, vec2(5.0))) - 0.5) * (0.3 / 5.0);
-  vec2 tr = vec2(tw.x + tw.y, tw.y - tw.x);
-  float f = (pnoiseA(tw * vec2(10.0, 11.0), vec2(10.0, 11.0)) - 0.5)
-          + (pnoiseA(tr * 14.0 + 23.0, vec2(14.0)) - 0.5) * 0.85
-          + (pnoiseA(tw * vec2(38.0, 42.0) + 46.0, vec2(38.0, 42.0)) - 0.5) * 0.7
-          + (pnoiseA(tr * 54.0 + 69.0, vec2(54.0)) - 0.5) * 0.5
-          + (pnoiseA(tw * vec2(145.0, 160.0) + 92.0, vec2(145.0, 160.0)) - 0.5) * 0.35;
-  f = clamp(0.5 + f * FLOC_GAIN, 0.0, 1.0);
+  // ---- R: formation, the lumps pulp settles in (sheet/flocs.ts)
+  float f = flocBake(t);
   // ---- G: large mottle (~2.7 x formMm blotches + ~0.7 x formMm detail)
   float m = 0.8 * pnoiseA(t * vec2(3.0, 4.0) + 11.0, vec2(3.0, 4.0))
           + 0.2 * pnoiseA(t * vec2(10.0, 12.0) + 5.0, vec2(10.0, 12.0));

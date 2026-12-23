@@ -13,6 +13,8 @@ import type { ShotLight } from './light';
 export interface Take {
   n: number;
   words: readonly (readonly number[])[];
+  /** All of the shot but where the camera is: that stays as asked for, to compare with a real photo taken from there. */
+  still?: boolean;
 }
 
 type Range = readonly [number, number];
@@ -93,10 +95,23 @@ export function casual(a: PhotoAngle, id: string, take: number, card: { w: numbe
  * The light of one shot. Real photos of a sheet of paper lose anything between next to nothing and 30 % of the light from side to side, and
  * more often little than much; and they have short shadows as often as long ones.
  */
-const uneven = (u: number): number => (u < 0.47 ? mix([0.08, 0.4], u / 0.47) : mix([0.55, 1], (u - 0.47) / 0.53)); // (the second lamp, places/second.ts, takes some of it back)
-export function lightOf(id: string, take: number): ShotLight {
+const uneven = (u: number): number => (u < 0.47 ? mix([0.08, 0.4], u / 0.47) : mix([0.5, 0.92], (u - 0.47) / 0.53)); // (the second lamp, places/second.ts, takes some of it back)
+/** (what is lost is counted over 150 mm: a sheet larger than this from corner to corner, mm, would lose more than any may, light.ts MOST_DARKER) */
+const LARGE = 240;
+/** across: the card from corner to corner, mm. */
+export function lightOf(id: string, take: number, across = 0): ShotLight {
   const u = dice(hash32(hashed(id), 77), take), hard = take ? (u(5) < 0.5 ? mix([0, 0.35], 2 * u(5)) : mix([0.6, 1], 2 * u(5) - 1)) : mix([0.75, 1], u(5));
-  return { high: mix([0.1, 1], u(0)), loss: take ? uneven(u(1)) : mix([0.5, 0.8], u(1)), turn: mix([-0.55, 0.5], u(2)), room: mix([0.1, 0.42], u(3) ** 1.5) * (1 - 0.65 * hard), tint: mix([-1.6, 1.4], u(4)), hard };
+  return { high: mix([0.1, 1], u(0)), loss: (take ? uneven(u(1)) : mix([0.42, 0.7], u(1))) * Math.min(1, LARGE / Math.max(1, across)), turn: mix([-0.55, 0.5], u(2)), room: mix([0.07, 0.32], u(3) ** 1.5) * (1 - 0.8 * hard), tint: mix([-1.6, 1.4], u(4)), hard };
+}
+
+/**
+ * How the lens of the phone shifts colours over the picture, for wgsl.ts: red up and blue down by so much at the edge. White paper is never one white from
+ * end to end: red against blue changes by 3 to 25 % over real sheets, in most by about 10. An orange lamp from the side does that as well, but then it is all that
+ * shadows get, and they came out brown. This way shadows shift with the paper they lie on.
+ */
+export function lensTint(id: string, take: number): [number, number, number] {
+  const u = dice(hash32(hashed(id), 78), take), much = (take ? mix([0.02, 0.2], u(0) ** 1.3) : mix([0.08, 0.13], u(0))) / 4, way = 2 * Math.PI * u(1);
+  return [0.9 * much * Math.cos(way), 0.9 * much * Math.sin(way), 0.45 * much * (u(2) < 0.5 ? -1 : 1)];
 }
 
 /** How little light the phone has to work with: grain. */
@@ -109,8 +124,8 @@ export const nightOf = (kind?: LightKind | 'flash'): number => (kind && DARK[kin
  */
 export const WHITE_MISS = 1;
 /** How much light a shot takes in, times what the meter says: most a good deal more, since people tap on the card to make white paper white, now and then
- *  one is too dark (white at 150 to 200). */
-const exposed = (u: number): number => (u < 0.22 ? mix([0.76, 1.07], u / 0.22) : mix([1.12, 1.47], (u - 0.22) / 0.78));
+ *  one is a little dark (white at 190 to 210). */
+const exposed = (u: number): number => (u < 0.22 ? mix([0.96, 1.1], u / 0.22) : mix([1.12, 1.47], (u - 0.22) / 0.78));
 /** Most shots miss a little and a few miss much (`more` below 1.7: a few more to the upper side; white is more often too warm than too cool). */
 const seldom = (u: number, more = 1.7): number => Math.sign(u - 0.5) * Math.abs(2 * u - 1) ** (u > 0.5 ? more : 1.7);
 /**

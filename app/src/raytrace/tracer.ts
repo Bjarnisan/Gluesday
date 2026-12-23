@@ -11,7 +11,7 @@ import { gutterFor, packAtlas, withGutter, type AtlasSlot } from './atlas';
 import { packSheets, type PackedSheets } from './pack';
 import { flatWhite, luminance, type RtCamera, type RtMaterial, type RtScene, type RtTexture } from './scene';
 import { SHARED_LAYERS, ownLevels, paperLevels, paperLevelsFrom } from './paper';
-import { drawnOnce } from '../three/material/paperTiles';
+import { drawnOnce, warmSpecks } from '../three/material/paperTiles';
 import { FORM_CELLS } from '../three/material/textures';
 import type { PaperTypeId } from '../model/types';
 import { breathe, heavy } from './photo/heavy';
@@ -330,7 +330,7 @@ export class RayTracer {
         scn.set([s.x / PAGE, s.y / PAGE, t.width / PAGE, t.height / PAGE], o + 4);
       }
       scnI[o + 8] = t ? slots[m.texture!].page : -1;
-      scn.set([m.thicknessMm, m.roughness, m.f0, m.paper?.own ? -8 - (m.paper.grain ?? 0) : m.tooth, m.metal ?? 0, m.netColor ? 1 : 0, !m.paper ? 0 : m.paper.own ? SHARED_LAYERS + 1 + 2 * [...this.owns.keys()].indexOf(m.paper.own) + (drawnOnce(m.paper.own) ? 0.25 : 0) : 1], o + 9);
+      scn.set([m.thicknessMm, m.roughness, m.f0, m.paper?.own ? -8 - (m.paper.grain ?? 0) : m.tooth, m.metal ?? 0, m.netColor ? 1 : 0, !m.paper ? 0 : m.paper.own ? SHARED_LAYERS + 1 + 2 * [...this.owns.keys()].indexOf(m.paper.own) + (drawnOnce(m.paper.own) ? 0.25 : 0) + (warmSpecks(m.paper.own) ? 0.5 : 0) : 1], o + 9);
       const p = m.paper;
       if (p) scn.set([p.fibre.tileMm, p.fibre.slope, p.fibre.diffuse, p.fibre.cv, p.tooth.tileMm, p.tooth.slope, p.tooth.diffuse, p.crumple.slope,
         p.own ? p.ownTone ?? 1 : p.form.tileMm, p.form.mottleCv, p.form.blotchCv, p.form.glossMottle, p.lightFibres, p.darkFlecks, p.specks ?? 0, p.crumple.tileMm, ...p.fleckTint, p.seed], o + 16);
@@ -378,8 +378,13 @@ export class RayTracer {
   soft = 0;
   /** Photo: its sharpening (fine, wide), the colour in its grain, and what strong colours get near the top (photo/device.ts). */
   finish: readonly [number, number, number, number] = [1, 1, 0.4, 0];
+  /** Photo: does the camera set its black point by the picture, and where it is now (photo/black.ts). */
+  deep = false;
+  black = 0;
   /** Photo: how the camera took white, rgb. */
   balance: readonly [number, number, number] = [1.015, 1, 0.968];
+  /** Photo: how the lens shifts colours away from the middle: red against blue towards one side, x and y, and towards all corners (photo/casual.ts lensTint). */
+  drift: readonly [number, number, number] = [0, 0, 0];
   /** Photo: the colour white paper has in this light, its strongest channel 1. */
   lamp: readonly [number, number, number] = [1, 1, 1];
   private topMm = 1;
@@ -474,10 +479,16 @@ export class RayTracer {
     }
   }
 
+  /** The filter for a scene with dark varnish in it, made when the first one comes. */
+  private shinePipe(): GPUComputePipeline {
+    return (this.shine ??= this.device.createComputePipeline({ layout: 'auto', compute: { module: this.device.createShaderModule({ code: denoiseWgsl(this.quality, true), label: 'denoise-shine' }), entryPoint: 'main' } }));
+  }
+  private shine: GPUComputePipeline | null = null;
+
   /** Filters the current average into a buffer of its own; the running average is untouched. */
   private denoise(enc: GPUCommandEncoder, samples: number, passes = 5): GPUBuffer {
     const { device, width, height } = this;
-    const img = this.img!;
+    const img = this.img!, pipe = this.scene?.materials.some((m) => m.varnish) ? this.shinePipe() : this.denoisePipe;
     if (!img.a || !img.b) {
       const mk = (): GPUBuffer => device.createBuffer({ size: width * height * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
       img.a = mk();
@@ -495,8 +506,8 @@ export class RayTracer {
       new Uint32Array(m)[7] = k === passes - 1 ? 1 : 0;
       ub.unmap();
       const pass = enc.beginComputePass();
-      pass.setPipeline(this.denoisePipe);
-      pass.setBindGroup(0, device.createBindGroup({ layout: this.denoisePipe.getBindGroupLayout(0), entries: [ub, img.acc, img.aux, src, dst].map((buffer, binding) => ({ binding, resource: { buffer } })) }));
+      pass.setPipeline(pipe);
+      pass.setBindGroup(0, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [ub, img.acc, img.aux, src, dst].map((buffer, binding) => ({ binding, resource: { buffer } })) }));
       pass.dispatchWorkgroups(Math.ceil(width / 8), Math.ceil(height / 8));
       pass.end();
       [src, dst] = [dst, src];
@@ -513,10 +524,10 @@ export class RayTracer {
 
   private draw(enc: GPUCommandEncoder, view: GPUTextureView, denoised: boolean): void {
     const src = denoised ? this.denoise(enc, this.samples) : this.img!.acc;
-    const photo = this.quality === 'photo', ub = this.device.createBuffer({ size: photo ? 80 : 32, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true });
+    const photo = this.quality === 'photo', ub = this.device.createBuffer({ size: photo ? 96 : 32, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true });
     const m = ub.getMappedRange();
     new Uint32Array(m).set([this.width, this.height]);
-    if (photo) new Float32Array(m).set([this.corner, denoised ? 1 : 0, this.sensor, ((this.scene!.seed ?? 0) >>> 0) % 65521, this.night, this.noise, ...this.balance, 0, ...this.lamp, this.soft, ...this.finish], 2);
+    if (photo) new Float32Array(m).set([this.corner, denoised ? 1 : 0, this.sensor, ((this.scene!.seed ?? 0) >>> 0) % 65521, this.night, this.noise, ...this.balance, this.black, ...this.lamp, this.soft, ...this.finish, ...this.drift, 0], 2);
     else new Float32Array(m)[2] = denoised ? 1 : 1 / this.samples;
     ub.unmap();
     const pass = enc.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });

@@ -2,6 +2,7 @@
  * What the photo quality adds to the tracer's shader (shaders.ts traceWgsl): a lens, a real room that is sampled as a light source,
  * and lamps that look like something (panes of a window, a round shade). The live quality never sees any of it.
  */
+import { PIVOT } from './black';
 import { SKY_CELLS } from './light';
 
 export const PHOTO_WGSL = /* wgsl */ `
@@ -112,7 +113,7 @@ export const PHOTO_SKY = /* wgsl */ `
  * as wide as a dot of the small picture, 8 to 14 % of its step; what is as faint as the grain of paper is left alone. No blur is added.
  */
 export const PHOTO_PRESENT_WGSL = /* wgsl */ `
-struct V { size: vec2u, corner: f32, filtered: f32, sensor: f32, seed: f32, night: f32, noise: f32, balance: vec4f, lamp: vec4f, finish: vec4f };
+struct V { size: vec2u, corner: f32, filtered: f32, sensor: f32, seed: f32, night: f32, noise: f32, balance: vec4f, lamp: vec4f, finish: vec4f, drift: vec4f };
 @group(0) @binding(0) var<uniform> V0: V;
 @group(0) @binding(1) var<storage, read> img: array<vec4f>;
 @group(0) @binding(2) var<storage, read> aux: array<vec4f>;
@@ -123,19 +124,24 @@ fn curve(y: f32) -> f32 { let x = straight(y); let k = 0.74; if (x <= k) { retur
 const FULL = 1.7;
 fn roll(y: f32) -> f32 { return curve(y) / curve(FULL); }
 const STRONG = 0.1;
+const PIVOT = ${PIVOT};
 fn dither(p: vec2u) -> f32 { var x = (p.x * 0x9e3779b1u) ^ (p.y * 0x85ebca77u); x ^= x >> 15u; x *= 0x2c1b3c6du; x ^= x >> 12u; x *= 0x297a2d39u; x ^= x >> 15u; return f32(x) * 2.3283064365386963e-10 - 0.5; }
 /** What the camera makes of the light at a dot. */
 fn developed(at: vec2i) -> vec3f {
   let q = vec2u(clamp(at, vec2i(0), vec2i(V0.size) - 1)); let i = q.y * V0.size.x + q.x;
   let e = ((vec2f(q) + 0.5) / vec2f(V0.size) - 0.5) * vec2f(V0.size) / length(vec2f(V0.size)) * 2.0;
   var c = max(img[i].rgb, vec3f(0.0)) / select(max(1.0, aux[i * 2u + 1u].w), 1.0, V0.filtered > 0.5) * (1.0 - V0.corner * dot(e, e)) * V0.balance.rgb;
-  let own = c / V0.lamp.rgb; let k = smoothstep(0.3, 0.75, 1.0 - min(own.r, min(own.g, own.b)) / max(max(own.r, own.g), max(own.b, 1e-6)));
+  let own = c / V0.lamp.rgb;
+  let shift = dot(V0.drift.xy, e) + V0.drift.z * dot(e, e); c *= vec3f(1.0 + shift, 1.0, 1.0 - shift);   // (0 in the middle, where white was balanced)
+  let k = smoothstep(0.3, 0.75, 1.0 - min(own.r, min(own.g, own.b)) / max(max(own.r, own.g), max(own.b, 1e-6)));
   c *= 1.0 + STRONG * k; let top = max(max(c.r, c.g), max(c.b, 1e-6));
   let up = mix(vec4f(roll(c.r), roll(c.g), roll(c.b), roll(top)), min(vec4f(1.0), vec4f(straight(c.r), straight(c.g), straight(c.b), straight(top))), k);
   c = clamp(mix(c * up.w / top, up.rgb, 0.35 - 0.2 * k), vec3f(0.0), vec3f(1.0));
   // a breath more depth in the darks, as any camera's curve has
   c = c * (c + 0.035) / (c + 0.05) * (1.05 / 1.035);
-  let out = select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c <= vec3f(0.0031308));
+  var out = select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c <= vec3f(0.0031308));
+  // (its black point, black.ts: the darkest thing in the picture is nearly black)
+  if (V0.balance.w > 0.0) { let y = 0.5 * (dot(out, LUM) + max(out.r, max(out.g, out.b))); let d = max(0.0, 1.0 - y / PIVOT); out *= max(0.0, y - V0.balance.w * d * d) / max(y, 1e-5); }
   return min(out + V0.finish.w * k * max(out - 0.75, vec3f(0.0)), vec3f(1.0));   // (a small sensor is full in a strong colour before it is in white)
 }
 const LUM = vec3f(0.299, 0.587, 0.114);

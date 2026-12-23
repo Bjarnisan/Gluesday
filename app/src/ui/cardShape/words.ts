@@ -19,9 +19,11 @@ export function notShown(p: Project): string | null {
 }
 
 /** In the Export window. */
-export function notExported(p: Project, how: 'print' | 'film' | 'picture'): string | null {
+export function notExported(p: Project, how: 'print' | 'folded' | 'film' | 'picture'): string | null {
   if (!hasShapeOrOver(p)) return null;
-  if (how === 'print') return p.background.shape && !p.opening ? 'For now the whole rectangle is printed. Cut the shape out yourself.' : 'For now everything is cut off at the edge of the card.';
+  // (a flat card is printed in its shape, with a line to cut along)
+  if (how === 'print') return null;
+  if (how === 'folded') return p.background.shape && !p.opening ? 'For now a folded card is printed as the whole rectangle. A flat card is printed in its shape.' : 'On a folded card everything is cut off at its edge for now.';
   if (how === 'film') return `This does not show ${what(p)} yet: the card is a plain rectangle in it.`;
   return notShown(p);
 }

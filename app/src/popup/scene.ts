@@ -6,7 +6,9 @@ import { fixings } from '../mech/tag';
 import { getPaperType } from '../model/papers';
 import { sidesOf } from '../model/paperSides';
 import type { LightInfo, RenderInput } from '../render/contracts';
+import { hash01 } from '../render/util';
 import { SceneBuilder, type Scene3D, type Sheet3D, type Solid3D } from '../three/scene3d';
+import { hashSeed } from '../util/random';
 import { place, slab, type Frame } from './mesh';
 import { point, stripKey, STRUT_TAB, TAB, type Solution, type V3 } from './solver';
 import type { Unit } from './units';
@@ -34,6 +36,12 @@ const linear = (v: number): number => {
   const c = v / 255;
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 };
+
+/** The same paper, from another place on the sheet: no two parts have the same clouds and fibres. */
+export function cutElsewhere(m: Sheet3D['material'], card: string, part: string): Sheet3D['material'] {
+  const at = (axis: string) => 400 * hash01(card, 'popup', part, axis);
+  return { ...m, seed: hashSeed(card, 'popup', part), clouds: [m.clouds?.[0] ?? 1, at('x'), at('y')] };
+}
 
 /** One builder for the wall and one for every piece: a turn of the card then only moves what is already made. */
 export function popupScenes(): (input: RenderInput, light: LightInfo, plan: ScenePlan, theta: number, version: string) => Scene3D {
@@ -85,7 +93,8 @@ export function popupScenes(): (input: RenderInput, light: LightInfo, plan: Scen
     const solids: Solid3D[] = rest.solids.map((q) => ({ ...q, mesh: { ...q.mesh, ...placedSolid(q, wall, onWall) }, meshVersion: `${version}|${q.id}` }));
     const card = rest.sheets[0];
     const paperMaterial = card.material;
-    sheets.push({ ...moved(card, floor, (x, y, z) => [x, y, flatZ(z)], 'floor'), material: { ...paperMaterial, seed: paperMaterial.seed + 1 } });
+    const cutFrom = (id: string) => cutElsewhere(paperMaterial, project.id, id);
+    sheets.push({ ...moved(card, floor, (x, y, z) => [x, y, flatZ(z)], 'floor'), materialVersion: `${card.materialVersion}|floor`, material: cutFrom('floor') });
 
     // the words that would be hidden, lying on the floor
     if (plan.moved.size) {
@@ -109,7 +118,7 @@ export function popupScenes(): (input: RenderInput, light: LightInfo, plan: Scen
       sheets.push({
         ...card, id, kind: 'card', mesh: place(mesh, f), meshVersion: `${version}|${id}`,
         materialVersion: `${card.materialVersion}|${id}|${color?.join() ?? ''}|${picture ? `${picture.image.width}` : ''}`,
-        material: { ...paperMaterial, faceColor: c, coreColor: core, backColor: back, picture },
+        material: { ...cutFrom(id), faceColor: c, coreColor: core, backColor: back, picture },
       });
     };
 

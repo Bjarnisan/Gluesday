@@ -59,7 +59,7 @@ function tornSamples(o: KeptOpts, p: BuiltPiece): Torn[] {
     const pts = Array.from({ length: run.length / 2 }, (_, i): Vec2 => [run[2 * i] * k, run[2 * i + 1] * k]);
     const along = tornRun(pts, { paper: { id: paper.id, tearCoreMm: paper.tearCoreMm, tearFibreMm: paper.tearFiberMm }, r, dyed, out: 1, grain: p.grainAngle });
     const seed = hashSeed('kept', ri, Math.round(run[0]), Math.round(run[1]));
-    const skips = fibreSkips(hashSeed(seed, 'skips'), along.length, 0.1, fibreSkipMm(paper.tearFiberMm));
+    const skips = fibreSkips(hashSeed(seed, 'skips'), along.length, 0.1, fibreSkipMm(paper.tearFiberMm), true);
     along.forEach((s, i) => out.push({ x: s.x * o.pxPerMm, y: s.y * o.pxPerMm, out: skips[i] + s.tongue + 0.12 * fbm2D(s.x, s.y, seed, 0.7, 2), gap: s.gap }));
   });
   return out;
