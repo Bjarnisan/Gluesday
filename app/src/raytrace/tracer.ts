@@ -383,6 +383,8 @@ export class RayTracer {
   black = 0;
   /** Photo: how the camera took white, rgb. */
   balance: readonly [number, number, number] = [1.015, 1, 0.968];
+  /** Photo: how the lens shifts colours away from the middle: red against blue towards one side, x and y, and towards all corners (photo/casual.ts lensTint). */
+  drift: readonly [number, number, number] = [0, 0, 0];
   /** Photo: the colour white paper has in this light, its strongest channel 1. */
   lamp: readonly [number, number, number] = [1, 1, 1];
   private topMm = 1;
@@ -516,10 +518,10 @@ export class RayTracer {
 
   private draw(enc: GPUCommandEncoder, view: GPUTextureView, denoised: boolean): void {
     const src = denoised ? this.denoise(enc, this.samples) : this.img!.acc;
-    const photo = this.quality === 'photo', ub = this.device.createBuffer({ size: photo ? 80 : 32, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true });
+    const photo = this.quality === 'photo', ub = this.device.createBuffer({ size: photo ? 96 : 32, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true });
     const m = ub.getMappedRange();
     new Uint32Array(m).set([this.width, this.height]);
-    if (photo) new Float32Array(m).set([this.corner, denoised ? 1 : 0, this.sensor, ((this.scene!.seed ?? 0) >>> 0) % 65521, this.night, this.noise, ...this.balance, this.black, ...this.lamp, this.soft, ...this.finish], 2);
+    if (photo) new Float32Array(m).set([this.corner, denoised ? 1 : 0, this.sensor, ((this.scene!.seed ?? 0) >>> 0) % 65521, this.night, this.noise, ...this.balance, this.black, ...this.lamp, this.soft, ...this.finish, ...this.drift, 0], 2);
     else new Float32Array(m)[2] = denoised ? 1 : 1 / this.samples;
     ub.unmap();
     const pass = enc.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });

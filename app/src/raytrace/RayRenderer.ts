@@ -34,7 +34,7 @@ import { layDesk } from './desk';
 import { FilmReader, type RtFilm } from './films';
 import { fromScene3D, fromScene3DSteps, type AdapterOptions } from './fromScene3d';
 import { aim, ANGLES, anglesOf, type Body, type PhotoAngle } from './photo/camera';
-import { casual, lightOf, nightOf, whiteOf, type Take } from './photo/casual';
+import { casual, lensTint, lightOf, nightOf, whiteOf, type Take } from './photo/casual';
 import { deviceOf, flashAt } from './photo/device';
 import { breathe, givenUp, heavy, painted } from './photo/heavy';
 import { lightness, metered } from './photo/meter';
@@ -521,6 +521,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     t.night = flash ? 0 : night;
     t.noise = device.noise;
     t.deep = !!take && !angle.clean;
+    t.drift = take && !angle.clean ? lensTint(id, take.n) : [0, 0, 0];
     t.finish = [device.edge, device.halo, device.colour, angle.clean ? 0 : device.full];
     t.soft = small || angle.clean ? 0 : (device.soft * long) / 1200;
     t.balance = whiteOf(angle, t.night).map((x, c) => (x * mixed[c]) / level) as V3;

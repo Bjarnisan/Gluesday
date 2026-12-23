@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { createProject } from '../../../model/factory';
 import { presetLighting } from '../../../model/scene';
+import { kelvinLin } from '../../../render/environment';
 import { computeLight } from '../../../render/light';
 import { hash01 } from '../../../render/util';
 import type { RtLight, V3 } from '../../scene';
@@ -9,7 +10,7 @@ import { luminance } from '../../scene';
 import { ANGLES, aim } from '../camera';
 import { lightOf } from '../casual';
 import { flatOf, keptWarmth, placeLamps, SHAPE, skyFlat, type Placed } from '../light';
-import { across, addSecond, DARKEST, hazeOf, shareWith, SIDE, sideOf, upright, wanted } from '../places/second';
+import { across, addSecond, DARKEST, hazeOf, isWhite, shadeOf, shareWith, SIDE, sideOf, upright, wanted } from '../places/second';
 import { blockers, seenOf } from '../places/shade';
 import { DEPTH, lying, shaded, shadowOn, standing, unseen } from '../places/shadow';
 import { colourWalls } from '../places/walls';
@@ -24,6 +25,7 @@ function lamps(day: boolean, left: boolean): Placed {
   l.radiance = l.radiance.map((c) => c * k) as V3;
   return { lamps: [l], suns: [], key: { kind: day ? 'window' : 'lamp' } as Placed['key'], white: 0.8, roomTint: [1, 1, 1], room: 0.13, shotTint: [1, 1, 1] };
 }
+const rigFor = (id: string) => { const p = createProject(); p.lighting = presetLighting(id); return computeLight(p, { cardThickMm: 0.3 }).rig!; };
 const white = (p: Placed): number => p.lamps.reduce((a, l) => a + luminance(l.radiance) * seenOf(l, MID, [], undefined, 24), 0);
 
 describe('the second light of a shot', () => {
@@ -56,8 +58,29 @@ describe('the second light of a shot', () => {
     expect(kept[Math.floor(kept.length / 2)]).toBeGreaterThan(0.8);
   });
 
+  it('shadows on white paper are a little warm, never brown and never blue, in any light', () => {
+    for (const id of ['daylight-window', 'studio', 'snowy-day', 'christmas-evening', 'candlelight', 'cosy-fireside'] as const) {
+      const all: number[] = [];
+      for (let n = 0; n < 24; n++) {
+        const s = lightOf('shade', n), rig = rigFor(id), warm = keptWarmth(rig), p = placeLamps(rig, MID, s);
+        for (const l of p.lamps) l.radiance = l.radiance.map((x, c) => x * warm[c]) as V3;
+        const haze = hazeOf(p, MID, warm), before = p.lamps.reduce((a, l) => a + luminance(l.radiance) * flatOf(l, MID), 0);
+        addSecond(p, { w: 127, h: 178, mid: MID }, warm, (k) => hash01('shade', 'light', n, k), n, s.hard);
+        all.push(shadeOf(p, MID, haze));
+        // (and the sheet stays as light as it was)
+        expect(p.lamps.reduce((a, l) => a + luminance(l.radiance) * flatOf(l, MID), 0) / before).toBeCloseTo(1, 1);
+      }
+      all.sort((a, b) => a - b);
+      expect(all[0], id).toBeGreaterThan(0.85);
+      expect(all[23], id).toBeLessThan(1.5);
+      expect(all[12], id).toBeGreaterThan(1.05);
+      expect(all[12], id).toBeLessThan(1.35);
+    }
+  });
   it('stays away from a flash and from a full rig', () => {
     const p = lamps(true, true), q = lamps(true, true);
+    for (const k of [1500, 2700, 5000, 10000]) expect(isWhite(kelvinLin(k)), `${k} K`).toBe(true);
+    for (const c of [[0.1, 1, 0.2], [1, 0.1, 0.08], [0.6, 0.1, 1], [0.05, 0.12, 1], [1, 0.9, 0.05], [0.1, 1, 1]] as V3[]) expect(isWhite(c)).toBe(false);
     p.lamps[0].flash = true;
     while (q.lamps.length < 8) q.lamps.push(structuredClone(q.lamps[0]));
     for (const x of [p, q]) {

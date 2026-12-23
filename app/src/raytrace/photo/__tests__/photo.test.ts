@@ -7,7 +7,7 @@ import { luminance, type RtCamera, type RtScene, type V3 } from '../../scene';
 import { PARAMS_BYTES, traceWgsl } from '../../shaders';
 import { aim, ANGLES } from '../camera';
 import { blackOf, PIVOT } from '../black';
-import { casual, keepsWords, lightOf, nightOf, whiteOf } from '../casual';
+import { casual, keepsWords, lensTint, lightOf, nightOf, whiteOf } from '../casual';
 import { aboutTime, guessMs, pictureSize } from '../job';
 import { aliasTable, FALL_OFF, FALL_OFF_OTHER, fallOff, flatOf, glow, keptWarmth, lowered, makeSky, placeLamps, ROOM_SHARE, SHAPE, shareOut, SKY_CELLS, skyFlat, turned, turnOf, whiteAt, windowHeight } from '../light';
 import { lightness, metered } from '../meter';
@@ -164,6 +164,12 @@ describe('the lamps', () => {
   });
   it('the first shot of a card is never far off in brightness', () => {
     for (let i = 0; i < 60; i++) expect(casual(ANGLES[0], `c${i}`, 0, { w: 127, h: 178, aspect: 0.75 }).bright).toBeGreaterThan(0.74);
+  });
+  it('the lens shifts colours over the picture as over real sheets, and not in the middle', () => {
+    const over = Array.from({ length: 200 }, (_, i) => { const [x, y, z] = lensTint(`c${i % 40}`, i % 5), at = (a: number, b: number): number => { const s = x * a + y * b + z * (a * a + b * b); return (1 + s) / (1 - s); }; const all = [at(-0.5, -0.6), at(0.5, -0.6), at(-0.5, 0.6), at(0.5, 0.6), at(0, 0)]; expect(all[4]).toBe(1); return Math.max(...all) / Math.min(...all) - 1; }).sort((a, b) => a - b);
+    expect(over[199]).toBeLessThan(0.25);
+    expect(over[100]).toBeGreaterThan(0.03);
+    expect(over[100]).toBeLessThan(0.12);
   });
   it('the darkest thing in a picture comes out nearly black, and black paper keeps what it shows', () => {
     const picture = (dark: number, share = 0.01) => Uint8Array.from({ length: 40000 }, (_, i) => (i % 4 === 3 ? 255 : i < 40000 * share ? dark : 200));

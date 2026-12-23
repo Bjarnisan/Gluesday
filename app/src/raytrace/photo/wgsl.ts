@@ -113,7 +113,7 @@ export const PHOTO_SKY = /* wgsl */ `
  * as wide as a dot of the small picture, 8 to 14 % of its step; what is as faint as the grain of paper is left alone. No blur is added.
  */
 export const PHOTO_PRESENT_WGSL = /* wgsl */ `
-struct V { size: vec2u, corner: f32, filtered: f32, sensor: f32, seed: f32, night: f32, noise: f32, balance: vec4f, lamp: vec4f, finish: vec4f };
+struct V { size: vec2u, corner: f32, filtered: f32, sensor: f32, seed: f32, night: f32, noise: f32, balance: vec4f, lamp: vec4f, finish: vec4f, drift: vec4f };
 @group(0) @binding(0) var<uniform> V0: V;
 @group(0) @binding(1) var<storage, read> img: array<vec4f>;
 @group(0) @binding(2) var<storage, read> aux: array<vec4f>;
@@ -131,7 +131,9 @@ fn developed(at: vec2i) -> vec3f {
   let q = vec2u(clamp(at, vec2i(0), vec2i(V0.size) - 1)); let i = q.y * V0.size.x + q.x;
   let e = ((vec2f(q) + 0.5) / vec2f(V0.size) - 0.5) * vec2f(V0.size) / length(vec2f(V0.size)) * 2.0;
   var c = max(img[i].rgb, vec3f(0.0)) / select(max(1.0, aux[i * 2u + 1u].w), 1.0, V0.filtered > 0.5) * (1.0 - V0.corner * dot(e, e)) * V0.balance.rgb;
-  let own = c / V0.lamp.rgb; let k = smoothstep(0.3, 0.75, 1.0 - min(own.r, min(own.g, own.b)) / max(max(own.r, own.g), max(own.b, 1e-6)));
+  let own = c / V0.lamp.rgb;
+  let shift = dot(V0.drift.xy, e) + V0.drift.z * dot(e, e); c *= vec3f(1.0 + shift, 1.0, 1.0 - shift);   // (0 in the middle, where white was balanced)
+  let k = smoothstep(0.3, 0.75, 1.0 - min(own.r, min(own.g, own.b)) / max(max(own.r, own.g), max(own.b, 1e-6)));
   c *= 1.0 + STRONG * k; let top = max(max(c.r, c.g), max(c.b, 1e-6));
   let up = mix(vec4f(roll(c.r), roll(c.g), roll(c.b), roll(top)), min(vec4f(1.0), vec4f(straight(c.r), straight(c.g), straight(c.b), straight(top))), k);
   c = clamp(mix(c * up.w / top, up.rgb, 0.35 - 0.2 * k), vec3f(0.0), vec3f(1.0));
