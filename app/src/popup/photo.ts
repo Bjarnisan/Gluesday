@@ -41,8 +41,13 @@ const hex = (c: readonly number[]): RGB => `#${c.map((v) => Math.round(v).toStri
 export async function popupCard(project: Project): Promise<PopupCard> {
   const parts = await cardParts(project), { units, solution } = solveCard(parts, project.popup?.stand ?? {});
   const standing = units.filter((u) => solution.layers.some((l) => l.piece.id === u.id)), moved = movedLayers(units, solution);
-  const { wall } = await faces(parts, new Set(standing.flatMap((u) => u.members)), moved);
-  return assemble(project, parts.view, units, solution, moved, stripColors(wall, solution, new Map(standing.map((u) => [u.id, unitArt(parts, u)]))));
+  const { wall, floor } = await faces(parts, new Set(standing.flatMap((u) => u.members)), moved);
+  try {
+    return assemble(project, parts.view, units, solution, moved, stripColors(wall, solution, new Map(standing.map((u) => [u.id, unitArt(parts, u)]))));
+  } finally {
+    // (they lie in the graphics card's memory until then)
+    for (const b of [wall, floor]) if ('close' in b) b.close();
+  }
 }
 
 /** `view`: the page the pop-up is made of, as a single card. */

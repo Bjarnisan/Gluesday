@@ -22,8 +22,9 @@ export async function flatCard(p: Project, long: number): Promise<PixelImage & {
   const b = await createImageBitmap(await engine.exportPng(Math.min(1, long / Math.max(p.canvas.widthPx, p.canvas.heightPx)), 'preview', flat));
   const x = new OffscreenCanvas(b.width, b.height).getContext('2d', { willReadFrequently: true })!;
   x.drawImage(b, 0, 0);
-  const mm = p.canvas.dpi / 25.4;
-  return { width: b.width, height: b.height, data: new Uint8Array(x.getImageData(0, 0, b.width, b.height).data.buffer), rect: [...layoutOf(flat).frameRect].map((v) => v / mm) as [number, number, number, number] };
+  const mm = p.canvas.dpi / 25.4, { width, height } = b;
+  b.close(); // (it lies in the graphics card's memory until then)
+  return { width, height, data: new Uint8Array(x.getImageData(0, 0, width, height).data.buffer), rect: [...layoutOf(flat).frameRect].map((v) => v / mm) as [number, number, number, number] };
 }
 
 /** Which way the light comes from, as in the photo. */
