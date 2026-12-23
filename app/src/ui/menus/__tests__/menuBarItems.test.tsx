@@ -116,16 +116,11 @@ describe('View menu', () => {
 
 describe('View menu: from the quick Ray traced view to a better picture (RND-186)', () => {
   it('Better quality stands under Ray traced, and only when that is chosen', () => {
-    expect(dropdown('view')).not.toContain('Better quality…');
-    useRenderMode.setState({ wanted: 'raytrace' });
-    try {
-      const items = dropdown('view');
-      expect(items[items.indexOf('Ray traced') + 1]).toBe('Better quality…');
-    } finally {
-      useRenderMode.setState({ wanted: 'standard' });
-    }
+    const labels = (wanted: 'standard' | 'three' | 'raytrace') => A.rendererMenuItems({ wanted, canOrbit: true, tilted: false, problems: {} }).map((i) => i.label);
+    for (const other of ['standard', 'three'] as const) expect(labels(other)).not.toContain('Better quality\u2026');
+    const items = labels('raytrace');
+    expect(items[items.indexOf('Ray traced') + 1]).toBe('Better quality\u2026');
   });
-
   it('opens the photo window at Very best: only the card from straight above, on the table when tilted', async () => {
     const { usePhoto } = await import('../../../raytrace/photo/job');
     try {
