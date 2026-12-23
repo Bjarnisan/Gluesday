@@ -9,7 +9,7 @@ import { burnPieces } from '../../build/burnPiece';
 import { emptyGrid, encodeBurn } from '../../model/burn';
 import { cutPiece } from '..';
 import { TORN, tornCut } from '../torn';
-import { BAND_WIDTH_SHARE, coreGap, fibreSkips, raggedness, tornKinds, WIDE_MAX_MM, type CoreGapInput } from '../tornLine';
+import { BAND_WIDTH_SHARE, coreGap, fibreSkips, outOfCourse, raggedness, tornKinds, WIDE_MAX_MM, type CoreGapInput } from '../tornLine';
 import type { ToolContext } from '../context';
 import { skillScales } from '../scale';
 import { circleRing, lookFor, maskFromRings, MM, source, treeSource } from './fixtures';
@@ -283,6 +283,32 @@ describe('the second line of a tear', () => {
       }
     }
     expect(seen).toBeGreaterThan(200);
+  });
+
+  it('does not run along with the bumps of the outline: wide behind a bump, thin behind a bay', () => {
+    const n = 4000, ds = 0.05, bump = (i: number): number => 0.25 * Math.sin((2 * Math.PI * i * ds) / 4), turn = (i: number): number => (2 * Math.PI * i) / n;
+    const more: number[] = [], less: number[] = [];
+    for (let seed = 1; seed <= 6; seed++) {
+      const given = { seed, n, ds, coreMm: 1.2, skipMm: 0.07, pulls: [0, 500, 1000, 1500, 2000, 2500, 3000, 3500], normal: (i: number): [number, number] => [Math.cos(turn(i)), Math.sin(turn(i))], side: 0, widthMm: () => 40 };
+      const { gap: plain, back } = coreGap(given), own = coreGap({ ...given, bump }).gap;
+      expect(Math.min(...own)).toBeGreaterThanOrEqual(0);
+      // (where the front skin came away and the band is open)
+      for (let i = 0; i < n; i++) if (!back[i] && plain[i] > 0.8 && Math.abs(bump(i)) > 0.15) (bump(i) > 0 ? more : less).push(own[i] - plain[i]);
+    }
+    expect(Math.min(more.length, less.length)).toBeGreaterThan(500);
+    if (env.TORN_STATS) console.log('STAT bump', mean(more) - mean(less), more.length, less.length);
+    // (.42 mm between the tops and the bottoms of these bumps; the soft limit of the width takes some of it: .29)
+    expect(mean(more) - mean(less)).toBeGreaterThan(0.2);
+  });
+
+  it('measures those bumps against the course of the line: none on a straight or gently bent one', () => {
+    const n = 2000, step = 0.05, at = (f: (x: number) => number) => outOfCourse(Float64Array.from({ length: n }, (_, i) => i * step), Float64Array.from({ length: n }, (_, i) => f(i * step)), () => [0, 1], step, false);
+    const most = (b: (i: number) => number) => Math.max(...Array.from({ length: n }, (_, i) => Math.abs(b(i))));
+    expect(most(at((x) => 0.3 * x))).toBeLessThan(1e-9);
+    expect(most(at((x) => 2 * Math.sin(x / 16)))).toBeLessThan(0.1);
+    expect(most(at((x) => 0.25 * Math.sin((2 * Math.PI * x) / 4)))).toBeGreaterThan(0.15);
+    // single teeth are the outline's own
+    expect(most(at((x) => 0.1 * Math.sin((2 * Math.PI * x) / 0.4)))).toBeLessThan(0.05);
   });
 
   it('takes at most its share of a narrow part: a small letter stroke keeps its print', () => {

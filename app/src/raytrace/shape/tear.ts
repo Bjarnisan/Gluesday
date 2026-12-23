@@ -59,6 +59,16 @@ export const hazy = (u: number, v: number, seed: number): number => 0.05 + 0.15 
 /** How light the bare core is at a spot, about 1: matted here, thin there. */
 export const coreTone = (u: number, v: number, seed: number): number => 0.95 + 0.11 * fbm2D(u, v, seed ^ 0x2e3, 1.3, 2) + 0.07 * fbm2D(u, v, seed ^ 0x18d, 0.3, 2);
 
+/** How much more of the sheet (a share of it) is missing where a layer of the core came away too: in patches a wide band has a faint
+ *  step inside the white, that runs about along the tear in its own course (thick white paper torn along a fold, a film frame). */
+export function layerGone(u: number, v: number, e: number, gap: number, seed: number): number {
+  const there = smooth(0.6, 1.3, gap) * smooth(0, 0.3, fbm2D(u, v, seed ^ 0x4a1, 8, 2));
+  if (there <= 0) return 0;
+  const line = gap * (0.45 + 0.4 * fbm2D(u, v, seed ^ 0x3f7, 4, 2)) + 0.12 * fbm2D(u, v, seed ^ 0x1d3, 0.7, 2);
+  return LAYER * there * (1 - smooth(-0.05, 0.05, e - line));
+}
+const LAYER = 0.13;
+
 /** Width of the band (mm) and how far the back skin is the missing one (0..1), from the three field values of a spot. */
 export function bandAt(edge: number, second: number, crease: number, mm: number): { gap: number; front: number; back: number } {
   if (second > -0.5) return { gap: 0, front: 1e3, back: 0 };
@@ -95,7 +105,7 @@ export function tearOf(field: (ch: number, u: number, v: number) => number, mm: 
       const hangs = smooth(0, 0.1, -b.front);
       const skin = smooth(-0.16 - 0.45 * (1 - stands), 0.05, front) * (1 - 0.25 * hangs - 0.45 * smooth(0.1, 0.4, -b.front));
       const lip = LIP * stands * stands * (1 - hangs) * Math.exp(-(((front - 0.04) / 0.07) ** 2)) * smooth(0.04, 0.15, b.gap);
-      const open = Math.min(0.93, Math.max(0.1, slope(b.gap, e) + (wedge(b.gap, e) - slope(b.gap, e)) * stands + felt * smooth(0.03, 0.2, b.gap)));
+      const open = Math.min(0.93, Math.max(0.1, slope(b.gap, e) + (wedge(b.gap, e) - slope(b.gap, e)) * stands + felt * smooth(0.03, 0.2, b.gap) - layerGone(u, v, e, b.gap, seed)));
       const shown = open + (1 - open) * skin + lip;
       return b.back > 0 ? shown + (1 - lost(b.front) * sag(u, v, seed) - shown) * b.back : shown;
     },

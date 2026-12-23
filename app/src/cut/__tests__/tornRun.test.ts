@@ -9,6 +9,7 @@ import { rasterizePiece, TORN_LINE_BIAS } from '../../build/rasterize';
 import type { BuiltPiece } from '../../build/types';
 import type { PaperTypeId, Vec2 } from '../../model/types';
 import { lookFor, maskFromRings, MM, source } from './fixtures';
+import { tornRun } from '../tornLine';
 
 const env: Record<string, string | undefined> = (globalThis as unknown as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
 
@@ -50,4 +51,17 @@ describe('a ripped edge is as wide as a torn-cut one of the same paper and level
         expect(rip / cut).toBeLessThan(1.4);
       }, 300000);
     }
+});
+
+describe('the rim along a tear made after the cut', () => {
+  it('has its own course, as that of the tear cut: wide behind a bulge, thin behind a bay', () => {
+    // 200 mm from left to right, the way out of the paper up; bumps 4 mm long, 0.25 mm to both sides
+    const y = (x: number): number => 0.25 * Math.sin((2 * Math.PI * x) / 4);
+    const line = Array.from({ length: 1001 }, (_, i): [number, number] => [0.2 * i, y(0.2 * i)]);
+    const run = tornRun(line, { paper: { id: 'printer', tearCoreMm: 1, tearFibreMm: 1 }, r: 0.5, dyed: false, out: 1 });
+    expect(run[0].ny).toBeLessThan(0);
+    const mean = (v: number[]): number => v.reduce((a, b) => a + b, 0) / v.length, gaps = (yes: (y: number) => boolean) => mean(run.filter((s) => yes(s.y)).map((s) => s.gap));
+    if (env.TORN_STATS) console.log('bulge', gaps((v) => v < -0.15), 'bay', gaps((v) => v > 0.15));
+    expect(gaps((v) => v < -0.15) - gaps((v) => v > 0.15)).toBeGreaterThan(0.08);
+  });
 });
