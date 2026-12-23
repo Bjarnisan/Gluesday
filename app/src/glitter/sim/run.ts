@@ -3,8 +3,12 @@
  * in slices of at most `sliceMs` on the main thread with a yield between the slices (the app). The slice size can never
  * change the result: a job's units and their order are fixed by its input (see SimJob).
  */
-import type { Deposit } from '../deposit/format';
-import { BlowJob, type BlowParams } from './blow';
+import { depositCounts, type Deposit } from '../deposit/format';
+import type { GlitterSkillEffects } from '../skill';
+import { Blow2 } from '../sim2/blow2';
+import { cardOfField } from '../sim2/card';
+import { SURF } from '../sim2/surfaces';
+import type { Strength } from './blowDir';
 import type { SimJob, SimStats } from './common';
 import type { SimField } from './field';
 import { PourJob, type PourParams } from './pour';
@@ -70,9 +74,26 @@ export function pourNow(deposit: Deposit, field: SimField, params: PourParams): 
   return { deposit: job.deposit, stats: job.stats, job };
 }
 
-/** Convenience for tests and gates: blow, to the end. */
-export function blowNow(deposit: Deposit, field: SimField, params: BlowParams): { deposit: Deposit; stats: SimStats; job: BlowJob } {
-  const job = new BlowJob(deposit, field, params);
-  runToEnd(job);
-  return { deposit: job.deposit, stats: job.stats, job };
+export interface BlowParams {
+  seed: number;
+  strength: Strength;
+  effects: GlitterSkillEffects;
+  /** Degrees clockwise from the top of the card; missing = 0, towards the top. */
+  dirDeg?: number;
+  /** How rough the breath is, 0 to 1; missing = 0.7. */
+  turbulence?: number;
+}
+
+/**
+ * Convenience for tests and gates: the program's blow (sim2: one breath on the cheap wind, as glitter/sim2/liveRun.ts
+ * runs it) on a field, to the end. The field only knows cling classes, so every surface is the one of its class.
+ */
+export function blowNow(deposit: Deposit, field: SimField, params: BlowParams): { deposit: Deposit; stats: SimStats } {
+  const sim = new Blow2(deposit, cardOfField(field, SURF.card), { seed: params.seed, strength: params.strength, dirDeg: params.dirDeg, skill: params.effects.skill, turbulence: params.turbulence, oneBreath: true }, { wind: 'cheap', dtMs: 8 }).run();
+  const s = sim.stats;
+  const c = depositCounts(sim.deposit);
+  return {
+    deposit: sim.deposit,
+    stats: { offCard: s.offCard, exits: { ...s.exits }, dropped: s.dropped, poured: 0, stuck: s.stuck, moves: s.letGo, sumDx: 0, sumDy: 0, windward: c.caught, lee: 0, looseAtStart: s.looseAtStart, loosened: 0, stripped: s.stripped },
+  };
 }

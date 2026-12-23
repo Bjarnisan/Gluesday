@@ -80,6 +80,11 @@ export function onGlitterDecoded(fn: () => void): () => void {
   listeners.add(fn);
   return () => listeners.delete(fn);
 }
+/** The glitter on screen changed without a decode (a blow being shown, glitter/deposit/live.ts): the same redraw. */
+export function bumpGlitterEpoch(): void {
+  epoch++;
+  listeners.forEach((f) => f());
+}
 /** True when a decode of this deposit failed (the layer draws nothing). */
 export function isBadDeposit(id: string): boolean {
   return bad.has(id);
