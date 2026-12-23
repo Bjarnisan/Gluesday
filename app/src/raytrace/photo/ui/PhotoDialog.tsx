@@ -13,6 +13,8 @@ import type { CardPose } from '../../../ui/pages/card3d/cardView';
 import { anglesOf } from '../camera';
 import { deviceOf } from '../device';
 import { aboutTime, another, anotherShot, chooseAngle, choosePose, chooseQuality, chooseThings, giveUp, guessMs, leavePhoto, notYet, openPhoto, putAway, QUALITIES, stopAndKeep, takePhoto, usePhoto, type QualityId } from '../job';
+import { RealPanel } from '../redraw/RealPanel';
+import { shownPicture, useReal } from '../redraw/real';
 import './photo.css';
 
 /** As the page strip names them. */
@@ -59,22 +61,23 @@ export default function PhotoDialog() {
   const { phase, picture, previews, sketches } = job;
   const taking = phase === 'taking', done = phase === 'done';
   const angles = anglesOf(job.shot), angle = angles.find((a) => a.id === job.angle) ?? angles[0];
-  const real = picture ?? previews[job.angle] ?? null, shown = real ?? sketches[job.angle] ?? null;
+  const more = useReal(), kept_ = done ? shownPicture(more, picture) : picture;
+  const real = kept_ ?? previews[job.angle] ?? null, shown = real ?? sketches[job.angle] ?? null;
   const project = useStore((s) => s.project), device = deviceOf(project), most = angle.clean ? Infinity : device.long;
   const time = guessMs(job.quality, job.speed, most), lacks = notYet(project);
 
-  const name = () => `${safeName(useStore.getState().project.name)} photo`;
+  const name = () => `${safeName(useStore.getState().project.name)} photo${kept_ !== picture ? ', more real' : ''}`;
   const save = async () => {
-    const blob = await toBlob(picture!, 'image/jpeg', angle.clean ? 0.95 : device.jpeg), url = URL.createObjectURL(blob), file = `${name()}.jpg`;
+    const blob = await toBlob(kept_!, 'image/jpeg', angle.clean ? 0.95 : device.jpeg), url = URL.createObjectURL(blob), file = `${name()}.jpg`;
     download(url, file);
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
     kept.current = true;
-    setSaved(`Saved ${file} (${picture!.width} × ${picture!.height}, ${fmtBytes(blob.size)}) to your downloads.`);
+    setSaved(`Saved ${file} (${kept_!.width} × ${kept_!.height}, ${fmtBytes(blob.size)}) to your downloads.`);
   };
   const copy = async () => {
     try {
       // (asked for inside the click; the picture follows)
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': toBlob(picture!, 'image/png') })]);
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': toBlob(kept_!, 'image/png') })]);
       kept.current = true;
       setSaved('Copied. Paste it into a message or an e-mail.');
     } catch {
@@ -153,6 +156,7 @@ export default function PhotoDialog() {
               <>
                 <h3 className="pk-exp-question">Here it is</h3>
                 <p className="pk-dlg-hint">{job.note ?? `${picture!.width} × ${picture!.height} dots: a print stays sharp up to about ${inPrint(picture!)} cm.`}</p>
+                <RealPanel picture={picture!} scene={job.scene} onChange={() => setSaved(null)} />
                 {saved && (
                   <StickyNote seed="photo-saved" color="#d9f2c4">
                     <span role="status">{saved}</span>
