@@ -385,10 +385,12 @@ async function saveUnder(name: string): Promise<void> {
     } catch (e) {
       if (!(e instanceof BackendUnavailableError)) throw e;
       triggerDownload(bytes, `${clean}${PROJECT_EXT}`);
-      finishSaved(saved, null, still);
-      log.warn('io', `backend offline: downloaded “${clean}${PROJECT_EXT}” instead of saving (${formatBytes(bytes.length)})`);
+      // NOT marked saved: the saved card of that name (if any) is older, and a crash now would reopen it as "saved, so
+      // nothing was lost". Left unsaved, the autosave keeps this card to restore, and Ctrl+S saves it once the backend
+      // is back (crash walk-through 23 Dec).
+      log.warn('io', `backend offline: downloaded “${clean}${PROJECT_EXT}” instead of saving (${formatBytes(bytes.length)}); the card stays unsaved in Gluesday`);
       status(`Not saved in the program: downloaded ${clean}${PROJECT_EXT} instead`);
-      toast(`The part of Gluesday that keeps saved cards isn’t running, so “${clean}${PROJECT_EXT}” went to your downloads instead. To open it again: File ▸ Open project file…`, 'warn', 9000);
+      toast(`The part of Gluesday that keeps saved cards isn’t running, so “${clean}${PROJECT_EXT}” went to your downloads instead. It still counts as not saved here: save it again once Gluesday is restarted. To open the downloaded copy: File ▸ Open project file…`, 'warn', 12_000);
     }
   } catch (e) {
     log.error('io', `save of “${clean}” failed: ${(e as Error).message}`, e);

@@ -79,6 +79,8 @@ export interface CrashNoteCopy {
   withoutLabel: string;
   /** Lead with the "without" button (crash loop, right after opening, a render error right after a change). */
   withoutLeads: boolean;
+  /** The restore button's words when not "Restore my card" (the autosave is another card than the one the user was on). */
+  restoreLabel?: string;
 }
 
 /** The "last thing you did" sentence of the crash note, only claims what the step marker knows. */
@@ -116,6 +118,14 @@ export function crashNoteCopy(info: CrashNoteInfo, now: number = Date.now()): Cr
         ...extra,
       };
     case 'card':
+      if (info.lostCard)
+        return {
+          variant,
+          title: 'Gluesday closed unexpectedly',
+          text: `Last time, Gluesday stopped at ${at} while you were working on ${quoted(info.lostCard)}, before it was autosaved. The autosave has the card you had open before it: ${quoted(info.card!.name)} (${pieces(info.card!.layers)}).`,
+          ...extra,
+          restoreLabel: `Restore ${quoted(info.card!.name)}`,
+        };
       return {
         variant,
         title: 'Gluesday closed unexpectedly',
