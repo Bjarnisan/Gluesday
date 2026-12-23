@@ -327,6 +327,16 @@ with the processor almost fully taken by other programs; they have not been repe
   When the camera balances the white, 30 % of a warm lamp's colour stays: candlelight looks like candlelight. And in the evening it does not make
   the card as bright as by day (`EVENING`, 0.5 to 0.6 stops less with a lamp, candles or a fire as the main light; a dark card loses a third of that,
   or dark letters on it would be lost). The card's own Exposure comes on top (`exposureOf`); before, a photo ignored it.
+- **Light from shot to shot** (`casual.ts` `lightOf`, `ShotLight` in `light.ts`). About half of the shots, and always a card's first one, are
+  `hard`: the main light is smaller and lower. In every shot the studio's three lamps overhead and the room give less than the Light tab says, in a hard one
+  hardly anything, and the main light gives what they lose, so white paper stays as light. Reason, measured beside a real card of coloured paper: 40 % of
+  the edges there are darker than half. The same card, glued as the program glues it, had 6 % under the studio light; without the lamps overhead
+  27 %; without the second lamp still only 7 %. The room is next: with almost none of it the darkest place by a window goes from 21 to 4 of 255 (in 243
+  photographers' pictures the darkest thousandth is at 8, half of them between 2 and 21). A sheet larger than `LARGE` from corner to corner
+  loses less per mm, or it would go past `MOST_DARKER`, which counts light, not pixel values. A photo without a shot number has the light as set.
+  To compare with a real photo: `take: { n, words: [], still: true }` gives all of a shot but leaves the camera where one asks;
+  `light: { second: 0 }` turns the second lamp off. **Measure shadows only in real shots, on a card as the program glues it**: pieces lifted by hand
+  and light without a shot number gave numbers three to four times too good.
 - **Camera** (`camera.ts`). Four ready angles. The distance follows from the card, and the camera stands on the side the light comes
   from, so that it falls across the card (against a low window the table glares and colours go pale). `bright` is the exposure: the
   brightest part of a white card is about 245 of 255 and nothing is clipped, as a phone does it with a white subject. The shoulder of the
@@ -364,8 +374,9 @@ with the processor almost fully taken by other programs; they have not been repe
   (`tracerFor`, before a picture is drawn). `setScene` refuses a scene with something its shader does not know: a wrong guess costs time, never
   a part of the picture.
   A new kind of matter with a lot of code of its own gets a mark and a line in both.
-- **The phone** (`PHOTO_PRESENT_WGSL`). A little grain, 1 to 1.5 steps of 255 where it is dark and next to none on white, as measured in photos
-  of paper on tables; and the trace of an outline that a phone's sharpening leaves. No blur. The seed is the card's. Not on small pictures
+- **The phone** (`PHOTO_PRESENT_WGSL`, `device.ts`). A little grain, 1 to 1.5 steps of 255 where it is dark and less on white, as measured in photos
+  of paper on tables; faint clouds of colour; the trace of an outline that a phone's sharpening leaves; and strong colours that are full before white is. No blur.
+  Each camera has its own: a pocket camera is softer, does not sharpen and has more grain in the colours; the good camera has no full colours. The seed is the card's. Not on small pictures
   (made smaller, a photo loses its grain) and not on *Only the card*.
 - The small pictures of all angles share one scene; only the camera moves.
 - The same card gives the same bytes: samples are summed in fixed batches.
