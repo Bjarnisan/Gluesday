@@ -810,10 +810,10 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
     if (!pending && pressNew) {
       // (the press's grid hangs on the card's own millimetres, not on this map's corner: the same glue at every size of picture)
       const gx = Math.floor(minX / HOT_SIM_CELL) * HOT_SIM_CELL, gy = Math.floor(minY / HOT_SIM_CELL) * HOT_SIM_CELL, sx = minX - gx, sy = minY - gy;
-      const g = pressGroup(parts.map((p) => ({ ...p, x: p.x + sx, y: p.y + sy })), press!.above, gx, gy, f.w * f.mm + sx, f.h * f.mm + sy, skill, layerSeed);
+      const g = pressGroup(parts.map((p) => ({ ...p, x: p.x + sx, y: p.y + sy })), press!.above, gx, gy, f.w * f.mm + sx, f.h * f.mm + sy, skill, layerSeed, !(globalThis as { __hotNoJoin?: boolean }).__hotNoJoin);
       parts = [{ ...g.part, x: -sx, y: -sy }];
       under = { ...g.under, x: -sx, y: -sy };
-      (globalThis as { __hotPressTold?: unknown }).__hotPressTold = { volumeIn: g.volumeIn, volumeOut: g.volumeOut, onTop: g.onTop, spared: g.spared, rests: g.rests };
+      (globalThis as { __hotPressTold?: unknown }).__hotPressTold = { volumeIn: g.volumeIn, volumeOut: g.volumeOut, onTop: g.onTop, spared: g.spared, joined: g.joined, rests: g.rests, by: g.part.shape.by };
     }
     const d = pending ? null : applyHotSim(f, parts, pressNew ? null : away, look.sim === 'photo', pressNew ? OUT_PRESSED : undefined);
     // (today's threads hang on the new glue: each starts at its outline)

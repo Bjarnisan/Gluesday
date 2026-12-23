@@ -273,6 +273,8 @@ export const scenes: Record<string, SceneFn> = {
     const stage = document.getElementById('stage')!, say = document.createElement('div');
     say.style.cssText = 'color:#fff;font:13px sans-serif;padding:6px 10px;white-space:pre-wrap';
     (globalThis as { __gluePlain?: boolean }).__gluePlain = params.get('plain') === '1';
+    // (&join=0: fronts of glue that come near each other do not run together, pressed.ts joinFronts; to compare)
+    (globalThis as { __hotNoJoin?: boolean }).__hotNoJoin = params.get('join') === '0';
     // (to find what draws something, by switching off: &strokes=0 no glue strokes, &pieces=0 no letter and star, &mess=0
     // the pieces' own glue without mess, &pglue=<type> their own glue type, &view=card straight down on the whole card)
     // (one id for all of them: the id is the seed of the paper, and switched-off pictures must differ in nothing else)
@@ -329,6 +331,21 @@ export const scenes: Record<string, SceneFn> = {
       }
       (globalThis as { __harnessTold?: string }).__harnessTold = lines.join('\n');
     };
+    // (&cut=x,y0,y1: along card x from y0 to y1 mm in steps of 0.1 mm, the top of the glue's mesh and the letter's paper there)
+    const cutAt = params.get('cut')?.split(',').map(Number);
+    if (cutAt) (globalThis as { __sceneSeen?: unknown }).__sceneSeen = (sheets: { layerId: string; kind: string; mesh: { position: Float32Array } }[], solids: { layerId: string; mesh: { position: Float32Array } }[]) => {
+      const lines: string[] = [`cut at x ${cutAt[0]}:`];
+      const paper = sheets.filter((s) => s.layerId === t.id && s.kind === 'paper'), glue = solids.filter((s) => s.layerId === l.id);
+      for (let y = cutAt[1]; y <= cutAt[2] + 1e-6; y += 0.1) {
+        const range = (list: { mesh: { position: Float32Array } }[], rx: number, ry: number): string => {
+          let lo = Infinity, hi = -Infinity;
+          for (const s of list) for (let k = 0; k < s.mesh.position.length; k += 3) if (Math.abs(s.mesh.position[k] - cutAt[0]) < rx && Math.abs(s.mesh.position[k + 1] + y) < ry) { lo = Math.min(lo, s.mesh.position[k + 2]); hi = Math.max(hi, s.mesh.position[k + 2]); }
+          return hi > -Infinity ? `${lo.toFixed(2)}..${hi.toFixed(2)}` : '   -   ';
+        };
+        lines.push(`y ${y.toFixed(1)}: glue z ${range(glue, 0.12, 0.05)} | paper z ${range(paper, 0.3, 0.15)}`);
+      }
+      (globalThis as { __harnessTold?: string }).__harnessTold = lines.join('\n');
+    };
     // (&as=view: the same card drawn by the harness engine, Standard or with &mode=three the 3D view, instead of a photo)
     if (params.get('as') === 'view') return [{ label: `VIEW (${params.get('mode') ?? 'standard'}), pieces on ${today ? "TODAY'S" : 'NEW'} hot glue: ${name}`, project: p }];
     try {
@@ -347,9 +364,9 @@ export const scenes: Record<string, SceneFn> = {
       c.style.cssText = 'display:block;margin:10px';
       c.id = 'photo';
       stage.appendChild(c);
-      const told = (globalThis as { __hotPressTold?: { volumeIn: number; volumeOut: number; onTop: number; spared: number; rests: ({ gapLow: number; gapHigh: number; squeezed: number; onTop: number; force: number } | null)[] } }).__hotPressTold;
+      const told = (globalThis as { __hotPressTold?: { volumeIn: number; volumeOut: number; onTop: number; spared: number; joined?: number; rests: ({ gapLow: number; gapHigh: number; squeezed: number; onTop: number; force: number } | null)[] } }).__hotPressTold;
       say.textContent = `PHOTO, pieces pressed on ${today ? "TODAY'S hot glue" : 'NEW hot glue (slow solver, then the press)'}: ${name}. ` +
-        (today ? '' : told ? `Glue ${told.volumeIn.toFixed(2)} mm3 before, ${told.volumeOut.toFixed(2)} mm3 after; ${told.spared.toFixed(2)} mm3 of the drawn glue not laid (the hand lays less under a piece). ` + told.rests.map((r, i) => (r ? `Piece ${i + 1}: lies ${r.gapLow.toFixed(2)} to ${r.gapHigh.toFixed(2)} mm high, ${r.squeezed.toFixed(2)} mm3 squeezed out, ${r.force.toFixed(1)} N.` : `Piece ${i + 1}: no glue.`)).join(' ') : 'THE PRESS DID NOT RUN (not ready).');
+        (today ? '' : told ? `Glue ${told.volumeIn.toFixed(2)} mm3 before, ${told.volumeOut.toFixed(2)} mm3 after; ${told.spared.toFixed(2)} mm3 of the drawn glue not laid (the hand lays less under a piece); ${(told.joined ?? 0).toFixed(2)} mm3 filled gaps between fronts. ` + told.rests.map((r, i) => (r ? `Piece ${i + 1}: lies ${r.gapLow.toFixed(2)} to ${r.gapHigh.toFixed(2)} mm high, ${r.squeezed.toFixed(2)} mm3 squeezed out, ${r.force.toFixed(1)} N.` : `Piece ${i + 1}: no glue.`)).join(' ') + ((told as { by?: string }).by === 'quick' ? ' NOTE: made from the QUICK shapes (a photo of 700 px or less is not laid by the slow solver, RayRenderer takePhoto).' : '') : 'THE PRESS DID NOT RUN (not ready).');
       if (params.get('bare') === '1') { stage.dataset.told = say.textContent; return []; }
     } catch (e) {
       say.textContent = `PHOTO NOT READY (${name}, ${today ? 'today' : 'new'}): ${e instanceof Error ? e.message : String(e)}`;
