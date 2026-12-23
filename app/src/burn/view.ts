@@ -38,6 +38,8 @@ vec2 U(vec2 m){ return m/u_grid; }
 vec2 warp(vec2 m){ return m + (vec2(fbm(m*0.9), fbm(m*0.9+31.0))-0.5)*1.5 + (vec2(vn(m*3.1), vn(m*3.1+9.0))-0.5)*0.4; }
 vec4 S(int l, vec2 m){ return textureLod(fields, vec3(U(m), float(l)), 0.0); }
 vec3 C(int l, vec2 m){ return textureLod(cards, vec3(m/u_card, float(l)), 0.0).rgb; }
+// (a card with a shape: the pictures are see-through beside it, and premultiplied)
+float A(int l, vec2 m){ return textureLod(cards, vec3(m/u_card, float(l)), 0.0).a; }
 float has(int l, vec2 m){ vec4 h = textureLod(have,U(m),0.0); return h[l]; }
 bool burnt(int l, vec2 q){ return S(l,q).a + (fbm(q*1.7+float(l)*13.0)-0.5)*0.5 > 0.55; }
 bool inCard(vec2 m){ return m.x>=0.0 && m.y>=0.0 && m.x<=u_card.x && m.y<=u_card.y; }
@@ -64,13 +66,14 @@ void main(){
   bool hole = top == 0 && burnt(0,q);
   vec4 G = textureLod(g,U(m),0.0);
   vec3 col; vec3 emit = vec3(0);
-  float light = 1.0;
+  float light = 1.0, there = 1.0;
 
   if (hole) {
+    there = A(0, m);
     col = textureLod(under, m/u_card, 0.0).rgb;
     float sh = 0.0;
     for (int i=1;i<=5;i++) { vec2 a = m + LIGHT*float(i)*0.45; if (inCard(a) && !burnt(0,a+q-m)) sh += 0.2; }
-    col *= 1.0 - 0.4*sh;
+    col *= (1.0 - 0.4*sh)*there;
   } else {
     vec4 st = S(top,q);
     float d = st.g + (fbm(m*1.3)-0.5)*1.1;
@@ -78,6 +81,7 @@ void main(){
     float glen = length(gr); gr = glen > 0.05 ? gr/glen : vec2(0);
     float curl = pow(1.0-smoothstep(0.0, 2.6, d), 2.0);
     vec2 sm = m + gr*curl*0.9;                 // the rim rolls up: its print goes with it
+    there = A(max(k, top), m);
     col = C(max(k, top), sm);
     // wax and ink soften and run down
     if (G.g > 0.05) {
@@ -125,8 +129,8 @@ void main(){
   }
 
   // (the flame's warm light on card and desk alike is the overlay's: burn/overlay.ts)
-  col = min(col + emit, vec3(1.0));
-  o = vec4(col, 1.0);
+  col = min(col + emit*there, vec3(there));
+  o = vec4(col, there);
 }`;
 
 const UNITS = ['cards', 'fields', 'under', 'have', 'g', 'noise'] as const;

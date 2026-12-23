@@ -323,6 +323,38 @@ describe('this window’s records and blob GC', () => {
     expect(blobKeys()).toEqual(['x', 'z']);
   });
 
+  it('a card that could not be restored does not replace the last copy that can; said once', async () => {
+    const c = await newSession('s-a');
+    const small = setCard(c, 'Fits', ['x']);
+    expect(await c.as.autosaveNow()).toBe(true);
+    ui.toasts.length = 0;
+    const size = (widthPx: number) => c.store.useStore.getState().updateProject((d) => void (d.canvas.widthPx = widthPx));
+    for (const w of [9000, 9001, 9002]) {
+      size(w);
+      expect(await c.as.autosaveNow()).toBe(false);
+    }
+    expect(main('s-a')?.project).toEqual(small);
+    expect(ui.toasts.map((t) => t.text)).toEqual([expect.stringMatching(/too large to open: 9002? by|too large to open: 9000 by .*copy from before is kept/)]);
+    // smaller again: written again
+    size(small.canvas.widthPx);
+    expect(await c.as.autosaveNow()).toBe(true);
+    expect(ui.toasts).toHaveLength(1);
+  });
+
+  it('a card that only a card file could not hold is still copied here, and said once', async () => {
+    const c = await newSession('s-a');
+    setCard(c, 'Heavy', ['x']);
+    const heavy = new Blob(['x'], { type: 'image/png' });
+    Object.defineProperty(heavy, 'size', { value: 1024 ** 3 + 1 });
+    c.assets.registerAsset(meta('x'), heavy);
+    ui.toasts.length = 0;
+    expect(await c.as.autosaveNow()).toBe(true);
+    edit(c);
+    expect(await c.as.autosaveNow()).toBe(true);
+    expect(main('s-a')?.assetIds).toEqual(['x']);
+    expect(ui.toasts.map((t) => t.text)).toEqual([expect.stringMatching(/too big to be opened again from a saved file/)]);
+  });
+
   it('a clean (saved) card writes no pictures, is never offered, and its records are cleaned up', async () => {
     const c = await newSession('s-a');
     setCard(c, 'Saved card', ['s'], { dirty: false });

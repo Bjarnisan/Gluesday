@@ -8,7 +8,7 @@ import type { CaptureFraming, CaptureProjectView, CaptureSettings, CompactMp, Fi
 import { RETRO_LONG_PX, instantFormatFor, resolveCapture } from './capture';
 
 /** What fills the scene rect around the card. */
-export type CaptureSurround = 'table' | 'scanner-lid' | 'scanner-void' | 'backdrop' | 'black' | 'none';
+export type CaptureSurround = 'table' | 'scanner-lid' | 'scanner-void' | 'backdrop' | 'black' | 'none' | 'cut';
 
 export function framingOf(c: CaptureSettings): CaptureFraming {
   if (c.mode === 'vhs') return c.vhs.framing;
@@ -113,17 +113,32 @@ export function frameAspect(c: CaptureSettings): number {
 export type ExportFinish = Finish & { exportAspect?: number };
 
 /**
+ * What is around a card that does not fill its rectangle. Where a plain card has nothing around it, there is nothing here either:
+ * 'cut', the picture is see-through there and lies on the desk as it was cut. A scan has the lid of the scanner behind it, and a look
+ * that needs a full picture (a television, a small old camera) has the dark.
+ */
+function aroundShape(s: CaptureSurround, c: CaptureSettings): CaptureSurround {
+  if (s === 'backdrop') return 'black';
+  if (s !== 'none') return s;
+  if (c.mode === 'scanner') return 'scanner-lid';
+  const full = c.mode === 'vhs' || c.mode === 'crt' || c.mode === 'retro' || c.mode === 'render' || c.mode === 'antique' || (c.mode === 'camera' && c.camera.body === 'compact');
+  return full ? 'black' : 'cut';
+}
+
+/**
  * [L2][L4] THE geometry function. renderRect(), present(), the export size (ExportDialog), the editor overlay
  * extent and the tiler all read it. Canvas coordinates are unchanged: the card stays at [0,0,W,H].
  */
-export function captureLayout(cv: CaptureProjectView['canvas'], f: Finish, c: CaptureSettings): CaptureLayout {
+export function captureLayout(cv: CaptureProjectView['canvas'], f: Finish, c: CaptureSettings, beyond?: { px: number }): CaptureLayout {
   const W = cv.widthPx;
   const H = cv.heightPx;
-  const card: Rect = [0, 0, W, H];
-  const surround = captureSurround(f, c);
+  // (`beyond`, model/cardShapes.ts beyondCard: the card has a shape, or pieces stick out of it this far)
+  const over = beyond?.px ?? 0;
+  const card: Rect = [-over, -over, W + over, H + over];
+  const surround = beyond ? aroundShape(captureSurround(f, c), c) : captureSurround(f, c);
   if (framingOf(c) === 'frame') {
     const r = fitAspect(card, frameAspect(c), FRAME_MARGIN);
-    return { framing: 'frame', sceneRect: r, frameRect: r, imageRect: r, surround: surround === 'none' ? 'black' : surround, border: null, presentAs: 'screen' };
+    return { framing: 'frame', sceneRect: r, frameRect: r, imageRect: r, surround: surround === 'none' || surround === 'cut' ? 'black' : surround, border: null, presentAs: 'screen' };
   }
   if (c.mode === 'film' && c.film.stock === 'instant') {
     const fmt = INSTANT_FORMATS[instantFormatFor(c.film.instant, W, H)];
@@ -135,10 +150,10 @@ export function captureLayout(cv: CaptureProjectView['canvas'], f: Finish, c: Ca
     ];
     return {
       framing: 'instant', sceneRect: win, frameRect: frame, imageRect: win,
-      surround: surround === 'none' ? 'black' : surround, border: { kind: 'instant', colour: INSTANT_BORDER }, presentAs: 'print',
+      surround: surround === 'none' || surround === 'cut' ? 'black' : surround, border: { kind: 'instant', colour: INSTANT_BORDER }, presentAs: 'print',
     };
   }
-  const m = surround === 'none' ? 0 : Math.round(Math.min(W, H) * TABLE_MARGIN);
+  const m = surround === 'none' || surround === 'cut' ? over : Math.max(over, Math.round(Math.min(W, H) * TABLE_MARGIN));
   let scene: Rect = [-m, -m, W + m, H + m];
   const aspect = (f as ExportFinish).exportAspect;
   if (aspect && surround !== 'none') scene = fitAspect(scene, aspect, 0);

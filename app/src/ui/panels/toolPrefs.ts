@@ -16,7 +16,8 @@ export interface ToolPrefs {
   /** Colour for new shapes / lasso pieces. null = cycle through the project style palette. */
   shapeColor: RGB | null;
   /** The freehand cut makes a piece of paper, or a window in the card with this tissue behind it (null = an open hole). */
-  lassoCut: 'paper' | 'window';
+  /** ('card': the next loop is the outline of the card itself, ui/cardShape/ops.ts) */
+  lassoCut: 'paper' | 'window' | 'card';
   windowTissue: RGB | null;
   /** Colour for new tape (null = the tape kind's natural colour). */
   tapeColor: RGB | null;

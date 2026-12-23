@@ -13,7 +13,10 @@ import { layerFrame } from '../viewport/geometry';
 import { edgeGeometry, stretchSingle } from '../viewport/stretch';
 import { getStyle, STYLES } from '../../model/styles';
 import { mmToPx, pxToMm } from '../../model/units';
-import { Button, Panel, Slider, Toggle } from '../kit';
+import { Button, Panel, Select, Slider, Toggle } from '../kit';
+import { canStickOut, sticksOut } from '../../model/cardShapes';
+import { crossesEdge, setPieceOverEdge } from '../cardShape/ops';
+import { OVER_EDGE_ONE } from '../cardShape/words';
 import { NumField, Row, Section } from './controls';
 import { CutSection, GlueSection, PaperSection } from './LookSections';
 import { GlueProps, ImageProps, ShapeProps, TapeProps, TextProps } from './KindProps';
@@ -174,6 +177,7 @@ function SizeFields(props: { project: Project; layer: Layer }) {
   );
 }
 
+/** (a piece over the card's edge: CUT-193) */
 function TransformSection(props: { project: Project; layer: Layer }) {
   const { project, layer } = props;
   const t = layer.transform;
@@ -261,6 +265,12 @@ function TransformSection(props: { project: Project; layer: Layer }) {
             Straighten
           </Button>
         </div>
+        </Setting>
+      )}
+      {/* (in Simple only while it matters: the piece reaches over the edge) */}
+      {canStickOut(layer) && (
+        <Setting level="more" changed={!!layer.overEdge} keepWhen={!!layer.overEdge || crossesEdge(project, layer)}>
+          <Select label="Over the card’s edge" value={sticksOut(project, layer) ? 'out' : 'cut'} options={OVER_EDGE_ONE} onChange={(v) => setPieceOverEdge(ids, v)} />
         </Setting>
       )}
     </Section>

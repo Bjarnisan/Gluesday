@@ -5,6 +5,7 @@
 import { engine, layerMatrix, type Engine } from '../engine/Engine';
 import { createOffscreenEngine, type OffscreenEngine } from '../engine/offscreen';
 import { workingView } from '../engine/workingView';
+import { asCut } from '../model/cardShapes';
 import { exportSize } from '../render/capture/caps';
 import { mat3Apply } from '../render/glkit';
 import { lightVector } from '../fx/overlay/paint';
@@ -75,6 +76,7 @@ async function withEngine<T>(p: Project, fn: (e: Engine) => Promise<T>): Promise
   }
   if (!spare) {
     spare = { off: createOffscreenEngine(), mode };
+    spare.off.engine.shapes = true;
     if (mode !== 'standard') await spare.off.follow();
   }
   spare.off.engine.setProject(p);
@@ -147,7 +149,7 @@ export async function makeArt(project: Project, o: ArtOptions): Promise<Art | nu
 }
 
 async function paint(project: Project, o: ArtOptions): Promise<Art | null> {
-  const p = plain(project, o.onScreen);
+  const p = plain(asCut(project), o.onScreen);
   return withEngine(p, async (e) => {
     await e.whenIdle();
     const geo = geoOf(e, p);

@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { PAPER_TYPES, SHELF_PAPERS } from '../../../model/papers';
+import { PAPER_TYPES, SHELF_PAPERS, WATERCOLOURS, getPaperSurface, getPaperType, isWatercolour, shelfPaperOf } from '../../../model/papers';
 import { addFringe, fringeOf } from '../../scene3d/fringe';
 import { triangulateSteps } from '../../scene3d/triangulate';
 import type { Mesh3D } from '../../scene3d/types';
-import { formTile, paperTile, standardTile, tileTone } from '../paperTiles';
+import { drawnOnce, formTile, paperTile, standardTile, tileTone } from '../paperTiles';
 
-const OWN = ['washi', 'crepe', 'recycled'] as const;
+const OWN = ['washi', 'crepe', 'recycled', 'greyboard', 'laid', 'linen'] as const;
 
 describe('papers with a tile of their own', () => {
-  it('are washi, crepe and recycled', () => {
+  it('are the six with strands, ridges, flecks, lines or a weave', () => {
     expect(PAPER_TYPES.filter((p) => paperTile(p.id)).map((p) => p.id).sort()).toEqual([...OWN].sort());
   });
   it.each(OWN)('%s: height has mean 0 and SD 1, the strands stay between 0 and 1', (id) => {
@@ -33,7 +33,7 @@ describe('papers with a tile of their own', () => {
   });
   it('keep their colour: the correction is small and is none without strands', () => {
     for (const id of OWN) {
-      const k = tileTone(id, [0.6, 0.5, 0.4], [0.4, 0.3, 0.2], 1, 1, [0, 0]);
+      const s = getPaperSurface(id), k = tileTone(id, [0.6, 0.5, 0.4], s.fleckTint, 1, s.albedo[2], [0, 0]);
       expect(k).toBeGreaterThan(0.7);
       expect(k).toBeLessThan(1.3);
       expect(tileTone(id, [0.6, 0.5, 0.4], [0.4, 0.3, 0.2], 0, 0, [0, 0])).toBe(1);
@@ -42,10 +42,36 @@ describe('papers with a tile of their own', () => {
   });
 });
 
+describe('ruled papers', () => {
+  it('laid and linen are drawn once (two copies would make a moire), and their lines meet at the edge of the tile', () => {
+    expect(OWN.filter(drawnOnce)).toEqual(['laid', 'linen']);
+    for (const id of ['laid', 'linen'] as const) {
+      const { h, n } = paperTile(id)!;
+      // (the step across the edge is like the steps inside)
+      const step = (x: number, y: number, dx: number, dy: number) => Math.abs(h[y * n + x] - h[((y + dy) % n) * n + ((x + dx) % n)]);
+      let edge = 0, inside = 0;
+      for (let i = 0; i < n; i++) {
+        edge += step(n - 1, i, 1, 0) + step(i, n - 1, 0, 1);
+        inside += step(500, i, 1, 0) + step(505, i, 1, 0) + step(511, i, 1, 0) + step(i, 500, 0, 1) + step(i, 505, 0, 1) + step(i, 511, 0, 1);
+      }
+      expect(edge / n, id).toBeLessThan(inside / n + 0.05);
+    }
+  });
+});
+
 describe('the paper list', () => {
-  it('shows every paper once', () => {
-    expect(SHELF_PAPERS.map((p) => p.id).sort()).toEqual(PAPER_TYPES.map((p) => p.id).sort());
+  it('shows every paper once, and watercolour paper as one', () => {
+    expect(SHELF_PAPERS.map((p) => p.id).sort()).toEqual([...new Set(PAPER_TYPES.map((p) => shelfPaperOf(p.id)))].sort());
+    expect(SHELF_PAPERS).toHaveLength(22);
     expect(SHELF_PAPERS[0].id).toBe('cardstock');
+  });
+  it('watercolour paper has three surfaces, each rougher than the one before', () => {
+    expect(WATERCOLOURS.map((w) => w.label)).toEqual(['Smooth', 'Medium', 'Rough']);
+    const cells = WATERCOLOURS.map((w) => getPaperSurface(w.id).bump[3] * getPaperType(w.id).fiberScaleMm);
+    expect(cells[0]).toBeLessThan(cells[1]);
+    expect(cells[1]).toBeLessThan(cells[2]);
+    expect(PAPER_TYPES.filter((p) => isWatercolour(p.id))).toHaveLength(3);
+    expect(shelfPaperOf('kraft')).toBe('kraft');
   });
 });
 
@@ -62,6 +88,14 @@ describe('long fibres at a tear', () => {
     groups: [{ start: 0, count: tri.index.length, side: 'front' }, { start: tri.index.length, count: tri.index.length, side: 'back' }],
   } as unknown as Mesh3D;
   const grow = (seed: number, strength: number) => addFringe(bare, tri, fringeOf('washi')!, seed, strength, () => 0);
+
+  it('grow only where told: the torn side of a fetched half', () => {
+    const m = addFringe(bare, tri, fringeOf('washi')!, 5, 1, () => 0, (x) => x > 39.9);
+    expect(m.index.length).toBeGreaterThan(index.length);
+    // (roots on the right side: a fibre reaches 5 mm and its root 0.35 mm at most)
+    for (let i = n; i < m.position.length / 3; i++) expect(m.position[3 * i]).toBeGreaterThan(34);
+    expect(m.index.length).toBeLessThan(grow(5, 1).index.length);
+  });
 
   it('belong to the front, and leave the other sides as they were', () => {
     const m = grow(5, 1), verts = m.position.length / 3, more = m.index.length - index.length;

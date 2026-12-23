@@ -12,7 +12,7 @@ import { engine, type Engine } from '../engine/Engine';
 import type { OffscreenEngine } from '../engine/offscreen';
 import { useStore } from '../state/store';
 import { pxPerMm } from '../model/units';
-import { TABLE_MARGIN } from '../model/captureLayout';
+import { asRectangle } from '../model/cardShapes';
 import { layoutOf } from '../render/capture/caps';
 import type { Project } from '../model/types';
 import { allGone } from '../model/burn';
@@ -36,7 +36,7 @@ async function picturesOf(grid: CardGrid, widthPx: number, by: Engine): Promise<
   const finish = plain(p);
   const top = Math.max(0, ...grid.level.values());
   const levels: ImageBitmap[] = [];
-  for (let l = 0; l <= top; l++) levels.push(await by.exportBitmap(scale, { ...p, finish, layers: p.layers.filter((x) => (grid.level.get(x.id) ?? 0) <= l) }));
+  for (let l = 0; l <= top; l++) levels.push(await by.exportCard(scale, { ...p, finish, layers: p.layers.filter((x) => (grid.level.get(x.id) ?? 0) <= l) }));
   return levels;
 }
 
@@ -48,11 +48,7 @@ async function underPicture(p: Project, widthPx: number, by: Engine): Promise<Im
   const table = layoutOf(p).surround === 'table';
   const { widthPx: W, heightPx: H } = p.canvas;
   const scale = Math.min(1, widthPx / W);
-  const shot = await by.exportBitmap(scale, { ...p, finish: table ? p.finish : plain(p), layers: [], burn: allGone(W, H) });
-  if (!table) return shot;
-  // (the card's place inside the table's margin)
-  const m = Math.round(Math.min(W, H) * TABLE_MARGIN) * scale;
-  return createImageBitmap(shot, Math.round(m), Math.round(m), Math.round(W * scale), Math.round(H * scale));
+  return by.exportCard(scale, asRectangle({ ...p, finish: table ? p.finish : plain(p), layers: [], burn: allGone(W, H) }));
 }
 
 interface Fire {
@@ -109,6 +105,7 @@ export default function BurnLayer() {
     const camera = async (project: Project): Promise<Engine> => {
       if (engine.getRenderMode() === 'standard') return engine;
       off ??= (await import('../engine/offscreen')).createOffscreenEngine();
+      off.engine.shapes = true;
       off.engine.setProject(project);
       return off.engine;
     };

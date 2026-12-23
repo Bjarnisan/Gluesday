@@ -5,6 +5,8 @@
  * This is the one rule for all views: how strong and how large, per kind of paper and colour, and what this sheet is like. A sheet is what was
  * bought and cut up: pieces of one card with the same paper and colour come from the same sheet and share its nature.
  */
+import { getPaperType } from './papers';
+import type { PaperTypeId, RGB } from './types';
 import { hashSeed, mulberry32 } from '../util/random';
 
 type Linear = readonly [number, number, number];
@@ -38,9 +40,11 @@ const PULP: Partial<Record<string, { share: number; mm: number; clouds?: number 
   construction: { share: 0.036, mm: 1.7 }, handmade: { share: 0.036, mm: 2 }, recycled: { share: 0.03, mm: 1.7 }, kraft: { share: 0.028, mm: 1.7 }, cardboard: { share: 0.024, mm: 1.7 },
   cardstock: { share: 0.033, mm: 0.42, clouds: 0.5 }, newspaper: { share: 0.02, mm: 1.7 }, tissue: { share: 0.016, mm: 1.7 }, parchment: { share: 0.016, mm: 2 }, printer: { share: 0.015, mm: 1 }, watercolor: { share: 0.014, mm: 1.7 },
   washi: { share: 0.012, mm: 3 }, crepe: { share: 0.01, mm: 2.5 },
+  laid: { share: 0.013, mm: 2.2 }, linen: { share: 0.012, mm: 1 }, greyboard: { share: 0.012, mm: 0.9 }, 'watercolor-smooth': { share: 0.014, mm: 1.7 }, 'watercolor-rough': { share: 0.014, mm: 1.7 },
 };
 /** How far sheets of a kind differ from each other: 1 = as construction paper does. Not in the list: coated paper, which hides its fibres. */
-const RANGE: Partial<Record<string, number>> = { construction: 1, kraft: 1, handmade: 1, recycled: 1, newspaper: 0.8, cardboard: 0.8, watercolor: 0.7, cardstock: 0.7, parchment: 0.7, washi: 0.6, printer: 0.5, tissue: 0.5, crepe: 0.4 };
+const RANGE: Partial<Record<string, number>> = { construction: 1, kraft: 1, handmade: 1, recycled: 1, newspaper: 0.8, cardboard: 0.8, watercolor: 0.7, cardstock: 0.7, parchment: 0.7, washi: 0.6, printer: 0.5, tissue: 0.5, crepe: 0.4,
+  laid: 0.6, linen: 0.5, greyboard: 0.7, 'watercolor-smooth': 0.7, 'watercolor-rough': 0.7 };
 
 /** Value for a hue between those given (hues of linear colour, degrees). Grey and white: 1. */
 function byHue([r, g, b]: Linear, at: readonly (readonly [number, number])[]): number {
@@ -85,6 +89,7 @@ const WHITES: Partial<Record<string, { share: number; drift: number; shade: read
   cardstock: { share: 0.0037, drift: 0.01, shade: [-0.05, 0.025], sheen: 0.6 }, printer: { share: 0.004, drift: 0.009, shade: [-0.06, -0.015], sheen: 0.25 },
   watercolor: { share: 0.0055, drift: 0.018, shade: [-0.02, 0.05], sheen: 0 }, handmade: { share: 0.008, drift: 0.02, shade: [-0.02, 0.05], sheen: 0 }, construction: { share: 0.0075, drift: 0.02, shade: [0, 0.06], sheen: 0 },
   newspaper: { share: 0.008, drift: 0.02, shade: [-0.01, 0.05], sheen: 0 }, recycled: { share: 0.008, drift: 0.02, shade: [-0.01, 0.05], sheen: 0 }, parchment: { share: 0.006, drift: 0.02, shade: [-0.02, 0.04], sheen: 0 },
+  laid: { share: 0.005, drift: 0.012, shade: [-0.02, 0.04], sheen: 0.2 }, linen: { share: 0.004, drift: 0.01, shade: [-0.05, 0.02], sheen: 0.4 }, 'watercolor-smooth': { share: 0.0055, drift: 0.018, shade: [-0.02, 0.05], sheen: 0.2 }, 'watercolor-rough': { share: 0.0055, drift: 0.018, shade: [-0.02, 0.05], sheen: 0 },
 };
 /** Pale and without a colour of its own: 0 = dyed, 1 = white. */
 export function undyed([r, g, b]: Linear): number {
@@ -123,4 +128,106 @@ export function natureOf(cardId: string, paper: string, colour: Linear): Nature 
   // (which way the sheet was turned when the piece was cut: with its sides, or nearly)
   const turn = (r() < 0.5 ? 0 : Math.PI / 2) + at(-0.12, 0.12), mild = (v: number): number => 1 + (v - 1) * k, more = grainOf(colour);
   return { floc, flocMm, grain: mild(n.grain), size: mild(n.size), dye: mild(n.dye) * more, clouds: mild(n.clouds) * (pulp?.clouds ?? 1), streak: n.streak * k, turn, hairs: n.hairs * k * Math.sqrt(more) };
+}
+
+/*
+ * The colour of a dyed sheet. No two sheets of the same colour are quite the same colour: another packet, another dye lot, a sheet that lay in
+ * the light. The builder gives each piece the colour of its sheet (build/builder.ts), so Standard, 3D paper, Ray traced, photo and export show
+ * the same. Stored and picked colours are never changed, white paper is left alone (its whites are above), and so is the face of the card.
+ * natureOf above then gets the colour of the sheet, which is one and the same for all pieces of that sheet.
+ *
+ * Amounts: docs/research/REAL_COLOURS.md, table of differences by skill. ESTIMATES.
+ */
+
+type Triple = [number, number, number];
+
+interface Amount {
+  /** Standard deviation between sheets, Lab. */
+  L: number;
+  a: number;
+  b: number;
+  /** Most a sheet has faded, 0..1. */
+  fade: number;
+}
+
+/** By ladder value (model/skill.ts). The best hands (.99 and up) use perfect sheets: exactly none. */
+const BY_SKILL: readonly (readonly [number, Amount])[] = [
+  [0, { L: 2, a: 1.5, b: 2.5, fade: 0.4 }],
+  [0.25, { L: 1.5, a: 1.2, b: 2, fade: 0.25 }],
+  [0.5, { L: 0.8, a: 0.8, b: 1.5, fade: 0.1 }],
+  [0.75, { L: 0.4, a: 0.6, b: 1.2, fade: 0.03 }],
+  [0.99, { L: 0, a: 0, b: 0, fade: 0 }],
+];
+
+// (fading: most sheets have hardly any, hence the square where it is drawn; the most is kept under the research's 0.6, which turns blue far)
+/** A sheet is never further off than this many standard deviations: a difference, not a fault. */
+const MOST = 1.8;
+
+export function sheetAmount(skill: number): Amount {
+  const s = Math.min(0.99, Math.max(0, skill));
+  const k = Math.max(1, BY_SKILL.findIndex(([x]) => x >= s));
+  const [x0, p] = BY_SKILL[k - 1], [x1, q] = BY_SKILL[k], t = (s - x0) / (x1 - x0);
+  const at = (a: number, b: number): number => a * (1 - t) + b * t;
+  return { L: at(p.L, q.L), a: at(p.a, q.a), b: at(p.b, q.b), fade: at(p.fade, q.fade) };
+}
+
+const linear = (v: number): number => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+const encoded = (v: number): number => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
+const WHITE: Triple = [0.95047, 1, 1.08883];
+const f = (t: number): number => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116);
+const g = (t: number): number => (t ** 3 > 216 / 24389 ? t ** 3 : (116 * t - 16) / (24389 / 27));
+
+function toLab([r, gr, b]: Triple): Triple {
+  const x = f((0.4124564 * r + 0.3575761 * gr + 0.1804375 * b) / WHITE[0]);
+  const y = f((0.2126729 * r + 0.7151522 * gr + 0.072175 * b) / WHITE[1]);
+  const z = f((0.0193339 * r + 0.119192 * gr + 0.9503041 * b) / WHITE[2]);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+
+function toHex([L, a, b]: Triple): RGB {
+  const y = (L + 16) / 116, x = g(y + a / 500) * WHITE[0], z = g(y - b / 200) * WHITE[2], yy = g(y) * WHITE[1];
+  const rgb = [3.2404542 * x - 1.5371385 * yy - 0.4985314 * z, -0.969266 * x + 1.8760108 * yy + 0.041556 * z, 0.0556434 * x - 0.2040259 * yy + 1.0572252 * z];
+  return `#${rgb.map((v) => Math.round(255 * Math.min(1, Math.max(0, encoded(Math.max(0, v))))).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** How fast the dye of a colour goes in the light: pinks and purples first, then blues, then the rest; black and brown hardly. */
+function fugitive([L, a, b]: Triple): number {
+  const C = Math.hypot(a, b), h = ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360;
+  if (C < 8 || (h >= 20 && h < 105 && ((L < 50 && C < 45) || h >= 70))) return 0.1;
+  if (h >= 200 && h < 300) return 0.25;
+  if (h >= 300 || (h < 20 && L > 55)) return 0.3;
+  return 0.18;
+}
+
+/**
+ * How far sheets of a kind are apart in colour, against the table above (1, also for what is not listed: all three watercolour papers are one
+ * paper in three surfaces). Good writing paper and linen card are made to match; grey board is the same grey from everywhere. ESTIMATES.
+ */
+const LOT: Partial<Record<PaperTypeId, number>> = { laid: 0.6, linen: 0.5, greyboard: 0.15 };
+
+/** What faded paper turns towards (Lab), and how much it yellows, by kind: wood pulp greys and yellows, card stays paler. */
+function ageing(paper: PaperTypeId): { to: Triple; yellow: number; fades: boolean } {
+  const fine = paper === 'cardstock' || paper === 'laid' || paper === 'linen';
+  const yellow = paper === 'newspaper' || paper === 'printer' ? 8 : fine ? 1.5 : paper === 'construction' || paper === 'handmade' || paper === 'recycled' ? 6 : 3;
+  return { to: fine ? [92, 0, 8] : [82, 2, 22], yellow, fades: paper !== 'kraft' && paper !== 'cardboard' && paper !== 'greyboard' };
+}
+
+/** The colour of this card's sheet of `colour` paper. */
+export function sheetColour(cardId: string, paper: PaperTypeId, colour: RGB, skill: number): RGB {
+  const amount = sheetAmount(skill);
+  if (!(amount.L > 0) || !/^#[0-9a-f]{6}$/i.test(colour) || getPaperType(paper).metallic) return colour;
+  const lin = [1, 3, 5].map((i) => linear(parseInt(colour.slice(i, i + 2), 16) / 255)) as Triple;
+  // (how much of the difference this colour on this paper takes: white none)
+  const dyed = (1 - undyed(lin)) * (LOT[paper] ?? 1);
+  if (!(dyed > 0)) return colour;
+  // (which pieces share a sheet: as for its nature above)
+  const r = mulberry32(hashSeed(cardId, paper, ...sheetKey(lin), 'shade'));
+  const normal = (): number => Math.min(MOST, Math.max(-MOST, Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r())));
+  const lab = toLab(lin);
+  const age = ageing(paper), s = age.fades ? amount.fade * r() ** 2 : 0, k = fugitive(lab);
+  const sd: Triple = [amount.L * normal(), amount.a * normal(), amount.b * normal()];
+  // (greys and blacks keep to lightness: a tint would make them another colour)
+  const tinted = Math.min(1, Math.hypot(lab[1], lab[2]) / 20);
+  const shade = lab.map((v, i) => v + dyed * (sd[i] * (i ? 0.4 + 0.6 * tinted : 1) + s * k * (age.to[i] - v) + (i === 2 ? s * age.yellow * tinted : 0))) as Triple;
+  return toHex(shade);
 }

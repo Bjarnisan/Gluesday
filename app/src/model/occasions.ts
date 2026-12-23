@@ -4,15 +4,17 @@
  * white balance, so treat them as close, not exact. Motif outlines are in a 100 x 100 box, y down.
  */
 
+import { PAPER } from './paperColours';
+
 /** Paper stock colours. Measured from real photos unless the comment says "app value". */
 export const STOCK = {
-  red: '#b31c1b', darkred: '#762222', maroon: '#4c1c28', rust: '#ac3e27',
+  red: PAPER.red, darkred: '#762222', maroon: '#4c1c28', rust: '#ac3e27',
   orange: '#d3551d', salmon: '#fb9068', amber: '#f8c243', yellow: '#fadf53',
   leaf: '#2d6a2c', mint: '#46b091', pink: '#df8f92', blush: '#f1cec8',
   lavender: '#8075ba', purple: '#614c83', violet: '#2f1e55',
   paleblue: '#abc8d3', sky: '#3784b3', blue: '#34578d', navy: '#292f56',
   white: '#f7f3ea' /* app value */, cream: '#f4efe2' /* app value */,
-  kraft: '#b48958' /* app value */, brown: '#7a4b2b' /* app value */, black: '#141312' /* app value */,
+  kraft: '#b48958' /* app value */, brown: '#7a4b2b' /* app value */, black: PAPER.black /* app value */,
 } as const;
 export type Stock = keyof typeof STOCK;
 

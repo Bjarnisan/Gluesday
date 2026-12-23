@@ -9,6 +9,8 @@ import type { AssetMeta, PaperTypeId } from '../../model/types';
 import { getPaperType } from '../../model/papers';
 import { writeFraming } from '../../model/cardFraming';
 import { DEFAULT_PHOTO_LONG_SIDE_MM, PHOTO_CARD_LONG_SIDES_MM, WHOLE_PHOTO, cardMmForCrop, framingForCrop, isWholePhoto, type Crop } from '../../model/photoCard';
+import { drawCardShape, putShape, shapeOf, type ShapeChoice } from '../cardShape/ops';
+import { ShapePictures, shapeName } from '../cardShape/ShapePictures';
 import { PhotoCropper } from './PhotoCropper';
 import { takePendingPhoto } from './photoStart';
 import { getUiTheme } from '../theme/themes';
@@ -73,6 +75,8 @@ export interface NewCardChoice {
   themeId: string | null;
   /** When set, the card takes the shape of the (cropped) photo and the photo is printed on it; presetId is then not used. */
   photo?: PhotoStart | null;
+  /** Absent: a rectangle. 'own': the person draws it on the new card. */
+  shape?: ShapeChoice;
   /** What the card is printed on (a paper type id from PRINT_ON_PAPERS); absent or null: the style's own card paper. */
   paperId?: PaperTypeId | null;
 }
@@ -128,6 +132,8 @@ export async function startNewCard(choice: NewCardChoice): Promise<boolean> {
     // the owner's pick of what the card (and a picture printed on it) is made of; plain, so no dyed tint stays
     project.background.paper = { ...project.background.paper, type: choice.paperId, tint: null };
   }
+  const shape = choice.shape ?? 'rect';
+  if (shape !== 'own') putShape(project, shapeOf(shape));
   project.editMode = getNewCardMode(); // the new-cards preference (DOC-090)
   st.setProject(project);
   if (choice.themeId) st.setUi({ theme: choice.themeId });
@@ -138,6 +144,7 @@ export async function startNewCard(choice: NewCardChoice): Promise<boolean> {
     useStore.getState().setUi({ status: problem ?? `New card “${name}” from your photo, ${sizeMm!.w} × ${sizeMm!.h} mm, in ${styleName} style` });
   }
   st.closeDialog();
+  if (shape === 'own') drawCardShape();
   // re-fit the view to the new card size once the viewport has the new project
   requestAnimationFrame(() => zoomFit());
   return true;
@@ -172,6 +179,7 @@ export function NewProjectDialog() {
   const [crop, setCrop] = useState<Crop>({ ...WHOLE_PHOTO });
   const [longSide, setLongSide] = useState(DEFAULT_PHOTO_LONG_SIDE_MM);
   const [photoProblem, setPhotoProblem] = useState<string | null>(null);
+  const [shape, setShape] = useState<ShapeChoice>('rect');
   const [paperId, setPaperId] = useState<PaperTypeId | ''>('');
   const [startIn, setStartIn] = useState<EditMode>(getNewCardMode);
   const photoUrl = useRef<string | null>(null);
@@ -209,6 +217,17 @@ export function NewProjectDialog() {
     img.src = url;
   };
   const photoMm = photo ? cardMmForCrop(photo.w, photo.h, crop, longSide) : null;
+  const size = CANVAS_PRESETS.find((c) => c.id === preset) ?? CANVAS_PRESETS[0];
+  // (part of the size: the card is this large and has this shape)
+  const shapes = (
+    <>
+      <div className="pk-field-label pk-np-label">
+        Card shape: <span className="cs-name">{shapeName(shape)}</span>
+      </div>
+      <ShapePictures value={shape} w={photoMm?.w ?? size.widthMm} h={photoMm?.h ?? size.heightMm} onPick={setShape} />
+      {shape === 'own' && <p className="pk-photo-note">You draw it on the card after “Start cutting”.</p>}
+    </>
+  );
   const chosen = STYLES.find((s) => s.id === style) ?? STYLES[0];
   const suggestedTheme = chosen?.uiTheme ? getUiTheme(chosen.uiTheme) : null;
 
@@ -222,6 +241,7 @@ export function NewProjectDialog() {
         name,
         styleId: style,
         presetId: preset,
+        shape,
         themeId: matchTheme && suggestedTheme ? suggestedTheme.id : null,
         paperId: paperId || null,
         photo: photo ? { file: photo.file, imgW: photo.w, imgH: photo.h, crop, longSideMm: longSide } : null,
@@ -309,6 +329,7 @@ export function NewProjectDialog() {
                 </Button>
               </div>
               <p className="pk-photo-note">Drag the bright box to move it and its handles to crop. The card gets the shape of the box. You can still move and zoom the picture later in the Style tab.</p>
+              {shapes}
             </div>
             </Setting>
           ) : (
@@ -319,6 +340,7 @@ export function NewProjectDialog() {
                   <SizeCard key={c.id} id={c.id} name={c.name} w={c.widthMm} h={c.heightMm} active={c.id === preset} onPick={() => setPreset(c.id)} />
                 ))}
               </div>
+              {shapes}
               </Setting>
               <Setting level="simple">
                 <div className="pk-photo-row">

@@ -50,6 +50,8 @@ export type PaperTypeId =
   | 'cardboard'
   | 'tissue'
   | 'watercolor'
+  | 'watercolor-smooth' // (the same paper pressed hot, and
+  | 'watercolor-rough' // dried without a press: papers.ts WATERCOLOURS)
   | 'foil'
   | 'glitter'
   | 'vellum'
@@ -58,6 +60,9 @@ export type PaperTypeId =
   | 'recycled'
   | 'crepe'
   | 'washi'
+  | 'laid'
+  | 'linen'
+  | 'greyboard'
   | 'handmade'; // a sheet made from the desk's scraps (Project.sheets, papermill/)
 
 export type GlueTypeId =
@@ -238,6 +243,8 @@ export interface LayerBase {
   spill?: SpillMap;
   /** It was thrown away and fetched back from the desk (model/fromDesk.ts): torn, one part only, or crumpled. */
   fromDesk?: import('./fromDesk').FromDesk;
+  /** Where it reaches over the card's edge: cut off there, or left to stick out. Absent = as the card says (Background.overEdge). */
+  overEdge?: 'cut' | 'out';
   /** Glued behind the card (model/candle.ts): seen when the candle is lit. Absent = on the front. */
   behind?: true;
   /** Added by the little sibling (src/sibling). The value is the version. Taking its things off removes exactly these. */
@@ -533,6 +540,10 @@ export interface Background {
   imageOffset?: [number, number];
   /** How the card's own outline is finished. */
   edge: CutToolId | 'clean';
+  /** The card's shape (model/cardShapes.ts). Absent = a rectangle. */
+  shape?: import('./cardShapes').CardShape;
+  /** What reaches over the card's edge: cut off there (absent), or left to stick out. A piece can say otherwise (LayerBase.overEdge). */
+  overEdge?: 'out';
   /** What the card lies on when the table is shown (Finish showSurface, see model/captureLayout.ts). */
   surface: SurfaceKind;
 }

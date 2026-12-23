@@ -47,6 +47,7 @@ import { hitGlue, hitTestAll, layerFrame, layerWorldBox, pointInPoly, polygonAre
 import { cancelSmoothZoom, clampPan, fitKey, registerViewportElement, zoomSmoothBy, zoomToFit } from './viewActions';
 import { useWorkSurfaceSync } from './workSurfaceView';
 import { primeRenderMode, useRenderModeSync } from './renderModeSync';
+import { shapeFromLoop, tellAtEdge } from '../cardShape/ops';
 import { OrbitLayer } from './OrbitLayer';
 import { useRenderMode } from '../../state/renderMode';
 import { isSidewaysWheel, wheelPixels, wheelZoomFactor } from './wheelZoom';
@@ -73,6 +74,7 @@ import { GLITTER_INKS } from '../../glitter/model';
 import { dwellAmount, dwellEnd, dwellMove, pointsToMm, startDwell, type Dwell } from '../../glitter/pourPath';
 import { GLITTER_TEXT } from '../../glitter/text';
 import { hasMechanism } from '../../mech/tag';
+import { TEST_SWITCHES } from '../../testSwitches';
 import './viewport.css';
 
 /** The moving parts, only for a card that has some. */
@@ -243,12 +245,12 @@ export function Viewport() {
     });
     const params = new URLSearchParams(location.search);
     const w = window as unknown as Record<string, unknown>;
-    if (import.meta.env.DEV || params.has('demo')) {
+    if (TEST_SWITCHES) {
       w.__store = useStore;
       w.__engine = engine;
       w.__toolPrefs = useToolPrefs;
     }
-    if (params.get('demo') === '1' && !demoLoaded) {
+    if (TEST_SWITCHES && params.get('demo') === '1' && !demoLoaded) {
       demoLoaded = true;
       const demoStyle = params.get('style') ?? undefined;
       const demoFixed = params.get('ids') === 'fixed';
@@ -975,6 +977,7 @@ export function Viewport() {
         // a click that never became a drag: narrow the pick one level (a click on a piece of the picked group picks the piece),
         // or Shift takes a whole group out of it
         if (!g.moved && g.up && e) s.select(g.up);
+        else if (g.moved) tellAtEdge();
         return;
       case 'scale':
       case 'stretch':
@@ -1028,6 +1031,8 @@ export function Viewport() {
           s.setUi({ status: 'Draw a bigger closed loop to cut a piece' });
           return;
         }
+        const { lassoCut, windowTissue } = useToolPrefs.getState();
+        if (lassoCut === 'card') return void shapeFromLoop(pts);
         const b = cornersBox(pts);
         const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
         pts = pts.map(([x, y]) => [x - cx, y - cy] as Vec2);
@@ -1037,7 +1042,7 @@ export function Viewport() {
         l.width = Math.max(2, Math.round(b.x1 - b.x0));
         l.height = Math.max(2, Math.round(b.y1 - b.y0));
         l.transform = { ...l.transform, x: cx, y: cy, rotation: 0 };
-        const { lassoCut, windowTissue } = useToolPrefs.getState();
+
         if (lassoCut === 'window') {
           // (a hole is where it was drawn: nothing is laid down by hand)
           l.name = 'Window';

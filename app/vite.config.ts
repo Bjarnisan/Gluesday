@@ -48,10 +48,13 @@ function buildInfo(): { version: string; time: string; git: string } {
   return { version, time, git };
 }
 
+// (the port the backend itself reads: backend/ai/config.py)
+const BACKEND = `http://127.0.0.1:${/^\d{1,5}$/.test(process.env.CCC_PORT ?? '') ? Number(process.env.CCC_PORT) : 8765}`;
+
 // Dev: `npm run dev` serves the app on http://localhost:5173 and proxies /api to the
 // Python AI/project backend on 127.0.0.1:8765. Production: `npm run build` emits dist/,
 // which the backend serves directly.
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react(), craftCursorCss(), envelopePlayer(), mechPage(), adventPage()],
   define: {
     __GLUESDAY_BUILD__: JSON.stringify(buildInfo()),
@@ -60,7 +63,17 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: {
-      '/api': { target: 'http://127.0.0.1:8765', changeOrigin: false },
+      // The backend takes requests from its own page only (backend/guard.py). This proxy speaks for the page it serves
+      // itself, and only for that one: a request with any other Origin goes on unchanged, and is refused there.
+      '/api': {
+        target: BACKEND,
+        changeOrigin: false,
+        configure: (proxy) => {
+          proxy.on('proxyReq', (out, req) => {
+            if (req.headers.origin === `http://${req.headers.host}`) out.setHeader('origin', BACKEND);
+          });
+        },
+      },
     },
   },
   build: {
@@ -68,11 +81,12 @@ export default defineConfig({
     sourcemap: true,
     chunkSizeWarningLimit: 4000,
     rollupOptions: {
+      // the test pages belong to the test build only (`npm run build:test`, src/testSwitches.ts)
       input: {
         main: resolve(__dirname, 'index.html'),
-        harness: resolve(__dirname, 'harness.html'),
+        ...(mode === 'testbuild' ? { harness: resolve(__dirname, 'harness.html') } : {}),
       },
     },
   },
   worker: { format: 'es' },
-});
+}));

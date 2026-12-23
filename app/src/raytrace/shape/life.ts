@@ -9,6 +9,7 @@
  * cut-torn-collage): a glued 20 mm letter stands 0.2-0.6 mm off at its loose edges and up to about 1 mm at a corner; stiff loose card
  * 1-3 mm. Nothing here goes past 3 mm by itself.
  */
+import type { GlueTypeId } from '../../model/types';
 import type { BuiltPiece } from '../../build/types';
 import { fbm2D } from '../../geometry/noise';
 import { glueCockleFactor } from '../../glue/glueMap';
@@ -17,13 +18,17 @@ import { cardSheet } from '../../sheet/card';
 import { bentTip, cardOutline, wearOf } from './outline';
 import { foldsOf } from './creases';
 import { tearOf } from './tear';
+import { holeOf } from './holes';
+import { chamfer, tipsOf } from './tips';
+import { longFolds } from './wet';
 import { hashSeed, mulberry32 } from '../../util/random';
 
 /** By level: Daycare, Kindergarten, Weekend crafter, Master, God-like. God-like is laid by a perfect hand, but it is still paper. */
 const MESSY = [1.8, 1.4, 1, 0.45, 0.1];
-export function messOf(skill: number): number {
+export const messOf = (skill: number): number => byLevel(MESSY, skill);
+function byLevel(v: readonly number[], skill: number): number {
   const s = Math.min(4, Math.max(0, skill * 4)), i = Math.min(3, Math.floor(s));
-  return MESSY[i] + (MESSY[i + 1] - MESSY[i]) * (s - i);
+  return v[i] + (v[i + 1] - v[i]) * (s - i);
 }
 const smooth = (a: number, b: number, x: number): number => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -75,10 +80,7 @@ function coarseOf(p: BuiltPiece, mm: number): Coarse {
   // held where the glue is at least half as strong as at its best; two chamfer passes give the way there
   const hold = Math.max(0.15, 0.5 * most);
   for (let k = 0; k < far.length; k++) if (bond[k] >= hold) far[k] = 0;
-  const D = COARSE_MM, Q = COARSE_MM * Math.SQRT2;
-  const see = (k: number, x: number, y: number, d: number): void => { if (x >= 0 && y >= 0 && x < w && y < h) far[k] = Math.min(far[k], far[y * w + x] + d); };
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = y * w + x; see(k, x - 1, y, D); see(k, x, y - 1, D); see(k, x - 1, y - 1, Q); see(k, x + 1, y - 1, Q); }
-  for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) { const k = y * w + x; see(k, x + 1, y, D); see(k, x, y + 1, D); see(k, x + 1, y + 1, Q); see(k, x - 1, y + 1, Q); }
+  chamfer(far, w, h, COARSE_MM);
   for (let k = 0; k < far.length; k++) far[k] = Math.min(far[k], 14);
   const free = far;
   blur(free, w, h, 1, 2);
@@ -95,11 +97,24 @@ function at(a: Float32Array, c: Coarse, x: number, y: number): number {
 
 /** Bare paper this close to glue (mm) is held by it: the gaps between the strokes of a glue stick do not rise. */
 const HELD_MM = 3;
+/** From the outline to the middle of the broadest part, mm; where the field ends first (at the padding round the piece): broad. A letter is large and narrow. */
+const depths = new WeakMap<BuiltPiece, number>();
+function deepOf(p: BuiltPiece, mm: number): number {
+  let d = depths.get(p);
+  if (d === undefined) {
+    d = 0;
+    for (let y = 0; y < p.height; y += 2) for (let x = 0; x < p.width; x += 2) d = Math.max(d, p.fields[4 * (y * p.width + x)]);
+    depths.set(p, d);
+  }
+  return d > 0.95 * p.pad ? 1e3 : d * mm;
+}
+/** How badly each glue holds the rim of a sheet, against a stick that was run round its middle. */
+const SLACK: Readonly<Partial<Record<GlueTypeId, number>>> = { 'glue-stick': 1, none: 1, 'hot-glue': 0.8, 'glitter-glue': 0.7, 'rubber-cement': 0.5, pva: 0.5, spray: 0.25 };
 /** The loose part of a sheet rises at this angle from the glue (rise / run), and bends on up with this radius, mm. */
 const PEEL = 0.075, CURL_MM = 48;
 
 export const LIFE: PhotoShape = {
-  key: 'life18',
+  key: 'life26',
   cellMm: 0.2,
   // (the one sheet of all render modes; it takes the place of the scene's own small bow)
   bow(project, W, H) {
@@ -115,7 +130,36 @@ export const LIFE: PhotoShape = {
   // (narrow and slight: as a slope 0.2 mm wide it drew a dark line along every edge that looks away from the light)
   rimMm: 0.1,
   rim: (skill, d) => 1 - (0.05 + 0.05 * Math.min(1, messOf(skill))) * Math.max(0, 1 - d / 0.1),
+  // About every third piece of a card made by a Weekend crafter has one place that stands 1 to 3 mm clear (reference 08 kids-cutout-collage-flowers:
+  // the grass, the tips of the triangles); the others lie down. Which place: the highest of the field that Standard draws, points before edges.
+  comesUp(p, { mm, skill, peak, at: [u0, v0], edge }) {
+    const lift = Math.min(1, Math.max(0, p.look.glue.lift));
+    if (!(lift > 0) || peak < 0.02 || p.look.glue.type === 'foam-pads') return null;
+    // (a corner that Standard lifts too is always one of them)
+    if (peak < 0.22 + 2 * lift && unit(p.seed, p.key, 'comes-up') > byLevel([0.6, 0.5, 0.25, 0.08, 0], skill)) return null;
+    const some = byLevel([1.2, 1.1, 1, 0.55, 0], skill) * Math.min(1, lift / 0.05) * (0.8 + 1.2 * lift);
+    const high = (1 + 2 * unit(p.seed, p.key, 'how-high') ** 2) * some;
+    if (!(high > 0)) return null;
+    // it bends up from a line across the paper: the higher, the further in; a small piece cannot be bent as far
+    const short = Math.min((Math.min(p.width, p.height) - 2 * p.pad) * mm, 4 * deepOf(p, mm)), reach = Math.min(9 + 5 * high, 0.6 * short), up = Math.min(high, 0.16 * reach);
+    // into the paper = towards the middle of what there is of it round that place
+    let x = 0, y = 0, n = 0;
+    for (let a = 0; a < 32; a++) for (let r = 1; r <= 6; r++) {
+      const dx = (Math.cos((a * Math.PI) / 16) * r * reach) / 6, dy = (Math.sin((a * Math.PI) / 16) * r * reach) / 6;
+      if (edge(u0 + dx, v0 + dy) > 0) { x += dx * r; y += dy * r; n += r; }
+    }
+    const l = Math.hypot(x, y);
+    if (!n || l < 1e-6) return null;
+    const turn = (unit(p.seed, p.key, 'hinge') - 0.5) * 0.5, c = Math.cos(turn), s = Math.sin(turn), ix = (x * c - y * s) / l, iy = (x * s + y * c) / l;
+    const wide = reach * (0.8 + 0.7 * unit(p.seed, p.key, 'how-wide'));
+    return (u, v) => {
+      const du = u - u0, dv = v - v0, t = 1 - (du * ix + dv * iy) / reach;
+      if (t <= 0) return 0;
+      return up * Math.min(t, 1.15) ** 1.7 * (1 - smooth(0.35 * wide, 1.5 * wide, Math.abs(dv * ix - du * iy)));
+    };
+  },
   tear: tearOf,
+  hole: holeOf,
   // (office paper: twelve layers of 0.3 mm card go into no pair of scissors)
   snow: { thicknessMm: 0.11, stiffness: 0.25, lift: 0.4 },
   tape(l) {
@@ -165,8 +209,18 @@ export const LIFE: PhotoShape = {
       const lump = rnd() < 0.3, a = lean + 0.7 * (rnd() - 0.5);
       return { u: rnd() * W, v: -rnd() * H, c: Math.cos(a), s: Math.sin(a), long: lump ? 2.5 + 3 * rnd() : 4 + 9 * rnd(), wide: lump ? 2 + 1.5 * rnd() : 1.1 + 0.9 * rnd(), h: (0.1 + 0.22 * rnd() ** 2) * Math.min(1, 0.45 + 1.2 * soft) * Math.min(1.2, 0.5 + 0.5 * messy), way: 0.03 * (rnd() - 0.5) };
     });
+    const folds = longFolds(p, mm, smooth(0.12, 0.5, wet) * Math.min(1.2, messy) * smooth(18, 45, short), Math.min(1, 0.45 + 1.2 * soft), lean);
     // the glue itself is no even film: thicker here and there, more so from a clumsy hand
     const film = foam ? 0 : 0.045 * Math.max(0, messy - 0.1);
+    // pressed down in the middle only: a long stretch of the rim, never all of it, stands a few tenths of a mm up. In reference 08
+    // kids-cutout-collage-flowers half of the edge that looks away from the light has a shadow 1 to 2 mm wide
+    const lift = Math.min(1, Math.max(0, look.glue.lift)), slack = unit(p.seed, p.key, 'slack') < byLevel([0.8, 0.7, 0.5, 0.2, 0], skill)
+      ? (SLACK[look.glue.type] ?? 0) * (0.35 + 0.65 * unit(p.seed, p.key, 'slack-by')) * byLevel([1.3, 1.15, 1, 0.6, 0], skill) * Math.min(1, lift / 0.05) * (1 + 0.6 * lift) * (0.4 + 0.6 * big) : 0;
+    // (its middle stays down: a letter is all rim)
+    const band = Math.min(reach, 0.7 * deepOf(p, mm)), stands = Math.min(slack, 0.12 * band);
+    // teeth, points and thin arms: the stick is run over the broad part, so nearly every tip is free, and each stands up by its own amount
+    const some = (SLACK[look.glue.type] ?? 0) * byLevel([1.3, 1.2, 1, 0.5, 0], skill) * Math.min(1, lift / 0.05) * (0.8 + 1.2 * lift) * yields;
+    const tips = some > 0 ? tipsOf(p, mm, (n) => (unit(p.seed, p.key, 'tip', n) < byLevel([0.05, 0.1, 0.15, 0.6, 1], skill) ? 0 : some * (0.35 + 0.8 * unit(p.seed, p.key, 'tip-by', n)))) : null;
     // how far it is to where the glue holds
     const from = (u: number, v: number): number => (foam ? 0 : Math.max(0, at(c.free, c, u, -v) - 0.4));
     const lies: Lies = (u, v, edgeMm) => {
@@ -181,11 +235,14 @@ export const LIFE: PhotoShape = {
       z /= 1 + z / top;
       // no hand smooths a loose part down everywhere: soft swells some centimetres long. Where the glue holds, the sheet TOUCHES
       z += off * swell * Math.max(0, 0.35 + 0.62 * fbm2D(u, v, seed ^ 0x1f7, long, 2));
+      if (tips) z += tips(u, -v);
+      if (stands > 0 && edgeMm < band) z += stands * (1 - Math.max(0, edgeMm) / band) ** 1.7 * smooth(0.02, 0.34, fbm2D(u, v, seed ^ 0x4e9, 34, 2));
       if (wet > 0.01) {
         const a = u * gc + v * gs, b = -u * gs + v * gc;
         z += high * wet * (0.3 + 0.7 * Math.min(1, bond * 1.5)) * smooth(-0.55, 0.75, fbm2D(a / 3.2, b, seed ^ 0x3c1, ridge, 2));
       }
       if (film > 0) z += film * (1 - 0.7 * off) * smooth(-0.35, 0.75, fbm2D(u, v, seed ^ 0x6b3, 13, 2));
+      if (folds) z += folds(u, -v) * Math.min(1, 1.6 * bond);
       for (const k of puckers) {
         const x = u - k.u, y = v - k.v, a = (x * k.c + y * k.s) / k.long;
         if (a < -2.2 || a > 2.2) continue;

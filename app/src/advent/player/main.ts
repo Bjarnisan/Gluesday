@@ -5,7 +5,7 @@
  */
 import { daysUntil, doorDay, openOn, todayDay, type Day } from '../../model/advent';
 import type { PageData, PageDoor } from '../page';
-import { COME_MS, Holding, received } from '../../hands/received';
+import { COME_MS, doorFinger, handFor, Holding, received, type Grab } from '../../hands/received';
 
 type Pt = [number, number];
 type Img = HTMLImageElement;
@@ -214,6 +214,12 @@ async function start(): Promise<void> {
     for (const q of doors) q.button.setAttribute('aria-label', `Door ${q.d.label}, ${q.opened ? 'open. Press Enter to look, Backspace to shut it' : q.d.day <= n ? 'ready to open' : `opens ${long(doorDay(data.date, N, q.d.day))}`}`);
   };
 
+  /** An open door is pushed shut, or open again. */
+  const push = (q: Door) => {
+    q.to = q.to > 1 ? BENT : openAngle(q.d);
+    q.byHand = true;
+    q.wait = holding ? COME_MS / 1000 : 0;
+  };
   const open = (q: Door) => {
     q.opened = true;
     q.to = openAngle(q.d);
@@ -762,21 +768,25 @@ async function start(): Promise<void> {
       say();
     }
   };
-  /** The hands at the doors that somebody opens or shuts: one, or one for each half of a double door. */
+  /** The hands at the doors that somebody opens or shuts: one finger, or one for each half of a double door. */
   const hands = (now: number, dpr: number): void => {
     if (!holding) return;
     // (the last one that was touched; the ones that rattle and look out do that by themselves)
     const q = doors.filter((o) => o.byHand && !lift && (o.act ? o.act.kind === 'peek' : Math.abs(o.to - o.a) > 0.12 || o.wait > 0)).pop();
     for (const o of doors) if (o !== q && !o.act) o.byHand = false;
-    const leaves = q ? [...q.leaves].sort((a, b) => (data.hands!.left ? 1 : -1) * (b.o[0] - a.o[0])).reverse() : [];
-    for (const [which, lf] of [['lead', leaves[0]], ['other', leaves[1]]] as const) {
-      if (!q || !lf) {
-        holding.want(which, null, now, dpr);
-        continue;
-      }
-      const end = profile(lf, q.a, curlOf(q))[STEPS], p = spot(lf, end.x, end.z, 0), o = at(lf.o[0], lf.o[1]);
-      holding.want(which, { at: [p[0] * dpr, p[1] * dpr], into: [(o[0] - p[0]) * dpr, (o[1] - p[1]) * dpr] }, now, dpr);
+    const does: Record<'lead' | 'other', Grab | null> = { lead: null, other: null }, px = (p: Pt): Pt => [p[0] * dpr, p[1] * dpr];
+    const own = data.hands!.left, middle = q ? q.leaves.reduce((n, lf) => n + lf.o[0], 0) / q.leaves.length : 0;
+    for (const lf of q?.leaves ?? []) {
+      // (the halves of a double door are taken from below, at the lower end of the slit between them: beside each lies the other half)
+      const two = q!.leaves.length > 1, side = two ? (lf.V[1] > 0 ? 0.42 : -0.42) * lf.H : 0;
+      const end = profile(lf, q!.a, curlOf(q!))[STEPS], o = spot(lf, 0, 0, side), far = spot(lf, lf.L, 0, side);
+      const g = doorFinger(px(o), px(spot(lf, end.x, end.z, side)), px([far[0] - o[0], far[1] - o[1]]), q!.to >= q!.a);
+      if (!g) continue;
+      const left = lf.o[0] < middle;
+      if (two) does[left === own ? 'lead' : 'other'] = { ...g, out: [left ? -0.3 : 0.3, 1] };
+      else does[handFor(g.out!, own)] = g;
     }
+    for (const which of ['lead', 'other'] as const) holding.want(which, does[which], now, dpr);
     if (holding.over(now)) return;
     holding.draw(ctx, { w: canvas.width, h: canvas.height, dpr, mm: zoom * dpr, card: { x: off[0] * dpr, y: off[1] * dpr, w: W * zoom * dpr, h: H * zoom * dpr } }, now);
     handsAt = now;
@@ -873,7 +883,7 @@ async function start(): Promise<void> {
       paint();
     } else if (hit) {
       // pushed shut again; it never lies quite flat
-      if (hit.q.opened && hit.leaf) (hit.q.byHand = true), (hit.q.to = hit.q.to > 1 ? BENT : openAngle(hit.q.d));
+      if (hit.q.opened && hit.leaf) push(hit.q);
       else tap(hit.q);
     }
     run();
@@ -902,7 +912,7 @@ async function start(): Promise<void> {
     };
     q.button.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && lift) lift.shut = true;
-      else if (e.key === 'Backspace' && q.opened) (q.byHand = true), (q.to = q.to > 1 ? BENT : openAngle(q.d));
+      else if (e.key === 'Backspace' && q.opened) push(q);
       else if ((e.key === 'Enter' || e.key === ' ') && mayPeek(q)) {
         // holding the key peeks, like holding a finger on it
         e.preventDefault();

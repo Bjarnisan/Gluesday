@@ -36,6 +36,8 @@ const pagesOf = <T>(f: (page: PageId) => T): Pages<T> => Object.fromEntries(PAGE
 // ------------------------------------------------------------------ the sheets
 /** Lattice of a panel, mm: over the round of the fold, where the fold ends, and out on the panel; along the fold. A crumpled card needs more. */
 const ROUND_STEP = 0.05, ROUND_TO = 1.2, OUT_STEP = 2.5, ALONG = 3, CREASED = 0.6;
+/** The two halves reach this far past the crease, into each other: with a hair of a gap light came through, a dotted line. */
+const PAST = 0.02;
 
 function columns(width: number, most: number): number[] {
   const out: number[] = [];
@@ -56,7 +58,7 @@ function columns(width: number, most: number): number[] {
 export function panel(b: Book, page: PageId): Mesh3D {
   const { Hc, Wc } = bookSize(b), { t, W, H } = b, { edgeX, outerX } = panelSpan(b, page), local = onPage(b, page), lift = liftOf(b, page);
   const creased = !!b.crumple && !b.crumple.gentle, ground = b.crumple?.ground[page] ?? (() => 0);
-  const cols = columns(Wc, creased ? CREASED : OUT_STEP), NY = Math.ceil(Hc / (creased ? CREASED : ALONG));
+  const cols = columns(Wc, creased ? CREASED : OUT_STEP).map((c, i) => (i ? c : -PAST)), NY = Math.ceil(Hc / (creased ? CREASED : ALONG));
   const nx = cols.length, walls = page === 'front' || page === 'inside-right' ? 2 * (nx - 1) + NY : 0, count = nx * (NY + 1) + 4 * walls;
   const position = new Float32Array(3 * count), normal = new Float32Array(3 * count), uv = new Float32Array(2 * count);
   let at = 0;

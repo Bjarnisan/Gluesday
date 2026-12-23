@@ -16,11 +16,12 @@ import type { PreviewEngine } from './historyRender';
 export function createLivePreviewEngine(): PreviewEngine<Project, ImageBitmap> {
   const off = createOffscreenEngine(); // throws without WebGL2: the service then keeps the layout thumbnail
   const eng = off.engine;
+  eng.shapes = true;
   return {
     async render(project, width) {
       await off.follow();
       eng.setProject(cutOut(project));
-      const full = exportSize(project, 1);
+      const full = exportSize(eng.asDrawn(project), 1);
       const scale = Math.min(1, Math.max(0.02, width / Math.max(1, full.w)));
       const blob = await eng.exportPng(scale, 'preview'); // (3D paper: fewer passes; the flat renderer draws the same)
       const bmp = await createImageBitmap(blob);

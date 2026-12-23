@@ -15,10 +15,12 @@ import { groupIndex } from '../model/groups';
 import { resolveLook } from '../model/look';
 import { PAGE_IDS, type PageId } from '../model/pages';
 import type { LayerKind, Project } from '../model/types';
+import { asRectangle } from '../model/cardShapes';
 import { layoutOf } from '../render/capture/caps';
 import { cardSkill } from '../sound/filmSound';
 import { playBox } from './comb';
-import { ANGLE, bestSpot, type Busy, type Side, type Spot } from './place';
+import { handsSent } from '../hands/settings';
+import { ANGLE, bestSpot, lowCrank, type Busy, type Side, type Spot } from './place';
 import { craftOf, knobAt, paintOver, paintUnder, type BoxPose, type Mount } from './scene';
 import { compose, cranking, punch, when, type Hole, type Material, type Piece } from './tune';
 
@@ -113,7 +115,7 @@ function busyMap(img: ImageBitmap, pieces: readonly { ring: Pt[]; weight: number
 }
 
 async function photograph(eng: Engine, project: Project, id: PageId): Promise<Shot> {
-  const real = onPage(project, id);
+  const real = asRectangle(onPage(project, id));
   // the card under its own lamp, without the camera effects and the table of its photograph
   const p: Project = cutOut({ ...candleOut(real), finish: withCapture({ ...real.finish, showSurface: false }, captureFor('clean', { clean: { vignette: 0, grain: 0 }, whiteBalance: 'mood' })) });
   const cw = p.canvas.widthPx, ch = p.canvas.heightPx;
@@ -180,7 +182,7 @@ async function withEngine<T>(use: (eng: Engine) => Promise<T>): Promise<T> {
 export function pickSide(project: Project, signal?: AbortSignal): Promise<Side> {
   return withEngine(async (eng) => {
     const shots = await survey(eng, project, () => signal?.throwIfAborted());
-    return bestSpot(shots.map((s) => s.busy), sizeOf(shots[0].project.canvas)).side;
+    return bestSpot(shots.map((s) => s.busy), sizeOf(shots[0].project.canvas), undefined, handsSent()).side;
   });
 }
 
@@ -195,7 +197,7 @@ export async function makeMusicBox(o: MusicBoxOptions): Promise<MusicBoxResult> 
   return withEngine(async (eng) => {
     const shots = await survey(eng, project, stop, (done) => o.onProgress?.(0.08 * done));
     const size = sizeOf(shots[0].project.canvas);
-    const spot = bestSpot(shots.map((s) => s.busy), size, o.from);
+    const spot = bestSpot(shots.map((s) => s.busy), size, o.from, handsSent());
     const card = size(spot.side);
     // the card a little to one side, so the strip can be seen coming in (and going out at the far side)
     const spare = W - card.w;
@@ -206,6 +208,7 @@ export async function makeMusicBox(o: MusicBoxOptions): Promise<MusicBoxResult> 
       y: spot.side === 'bottom' ? top + card.h : top + spot.at * card.h,
       angle: ANGLE[spot.side],
       under: spot.side === 'bottom' ? card.h : card.w,
+      low: lowCrank(spot.side, handsSent()),
     };
     for (const s of shots) {
       stop();
@@ -337,10 +340,8 @@ export async function makeMusicBox(o: MusicBoxOptions): Promise<MusicBoxResult> 
         // a hand turns the crank: the one on that side, so that its arm does not lie over the card. It lets go when the tune is over
         const [x, y] = knobAt(mount, s), turning = s < strip[strip.length - 1];
         const knob = Array.from({ length: 16 }, (_, i): Pt => [x + 17 * Math.cos(i * 0.3927), y + 17 * Math.sin(i * 0.3927)]);
-        // (a crank above the strip is reached from the side, or the arm would lie over the comb)
-        const turn = y < mount.y && spot.side !== 'bottom' ? (x < W * 0.45 ? -1.55 : 1.55) : undefined;
         const gone = turning ? 1 - Math.min(1, (t + 0.05) / 0.35) : Math.min(1, (t - strip.length / 1000 + 0.05) / 0.3);
-        if (gone < 1) hands.hand('pinch', x, y, { other: x < W * 0.45 !== hands.left, under: turning ? [knob] : undefined, away: Math.max(0, gone), lift: 8, tips: true, turn });
+        if (gone < 1) hands.hand('tips', x, y, { other: (spot.side === 'left') !== hands.left, under: turning ? [knob] : undefined, away: Math.max(0, gone), lift: 8, tips: true, turn: spot.side === 'left' ? -0.75 : 0.75 });
       }
       await sink.add(out);
       o.onPose?.(out, f);

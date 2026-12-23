@@ -20,10 +20,20 @@ describe('a hand that places a piece', () => {
     expect(500 + dx > room.w || 300 + dy > room.h).toBe(true);
     expect(h.shift(COME_MS)).toEqual([0, 0]);
     const at = (t: number) => h.pose(t, still, 0, 0, [540, 340])!;
-    expect(at(COME_MS + 100).pose).toBe('pinch');
-    expect(at(COME_MS + 700)).toMatchObject({ pose: 'point', at: [540, 340], away: 0 });
+    expect(at(COME_MS + 100).pose).toBe('tips');
+    const down = at(COME_MS + 700);
+    expect(down).toMatchObject({ pose: 'point', away: 0 });
+    // (a small piece is pressed near its rim, on the side of the hand, so that it is seen)
+    expect(down.at.every((v, i) => v > [540, 340][i] + 5 && v < [580, 380][i])).toBe(true);
     expect(at(h.endMs).away).toBe(1);
     expect(h.endMs).toBe(COME_MS + 800 + GO_MS);
+  });
+
+  it('holds a small piece with the finger tips and a sheet with the whole hand', () => {
+    const pose = (s: number) => new BringingHand(who, room, [piece({ rings: box(400, 200, s) })]).pose(COME_MS + 50, still, 0, 0, [0, 0])!.pose;
+    expect([pose(80), pose(400)]).toEqual(['tips', 'pinch']);
+    // (a sheet is pressed in the middle)
+    expect(new BringingHand(who, room, [piece({ rings: box(400, 200, 400) })]).pose(COME_MS + 700, still, 0, 0, [600, 400])!.at).toEqual([600, 400]);
   });
 
   it('holds the edge that is nearest to its own side, right or left', () => {
@@ -35,14 +45,18 @@ describe('a hand that places a piece', () => {
   it('lets a button go and leaves while it falls', () => {
     const h = new BringingHand(who, room, [piece({ how: 'drop', ms: 500 })]);
     h.pose(COME_MS - 1, still, 0, 0, [0, 0]);
-    expect(h.pose(COME_MS + 50, still, 0, 0, [0, 0])).toMatchObject({ pose: 'open' });
+    // (the finger tips stay as they were: a hand that opens would cover the button)
+    const p = h.pose(COME_MS + 50, still, 0, 0, [0, 0])!;
+    expect(p.pose).toBe('tips');
+    expect(p.lift).toBeGreaterThan(0);
+    expect(p.away).toBeGreaterThan(0);
     expect(h.endMs).toBe(COME_MS + GO_MS);
   });
 
   it('goes along with yarn and tape as they are laid', () => {
     const line: Pt[] = [[100, 300], [500, 300]];
     expect(along(line, 0.5)).toEqual([300, 300]);
-    for (const [q, pose] of [[piece({ how: 'lay', line }), 'pinch'], [piece({ tape: true, line }), 'point']] as const) {
+    for (const [q, pose] of [[piece({ how: 'lay', line }), 'tips'], [piece({ tape: true, line }), 'point']] as const) {
       const h = new BringingHand(who, room, [q]);
       expect(h.carries).toBe(false);
       expect(h.pose(COME_MS, still, 0, 0, [0, 0])).toMatchObject({ pose, at: [100, 300], away: 0 });
