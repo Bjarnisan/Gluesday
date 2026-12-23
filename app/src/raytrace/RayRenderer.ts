@@ -8,6 +8,8 @@
  * Tape, glue and glitter are painted by the app's own passes and lie on the card as see-through films (films.ts).
  * LIMITS: halftone screens and some print effects are only in the standard renderer so far (docs/RAYTRACING.md).
  */
+import { craftSpec } from '../craftbox/model';
+import { yarnLines } from '../craftbox/sprites';
 import { laySlow, takeWantedSlow, type LayProgress } from '../glue/hotSim/cache';
 import type { StrokeJob } from '../glue/hotSim/stroke';
 import { handled } from './matter/nature';
@@ -443,9 +445,14 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     await new Promise((res) => setTimeout(res, 0));
   }
 
-  private adapt(scene: Scene3D, input: RenderInput): Pick<AdapterOptions, 'seed' | 'card' | 'wear' | 'perfect' | 'bent' | 'tape' | 'tapeTurn' | 'glitter' | 'stick' | 'cardPicture'> {
+  private adapt(scene: Scene3D, input: RenderInput): Pick<AdapterOptions, 'seed' | 'card' | 'wear' | 'perfect' | 'bent' | 'tape' | 'tapeTurn' | 'glitter' | 'yarn' | 'stick' | 'cardPicture'> {
     return { seed: hashSeed(input.project.id, 'raytrace'), ...handled(input.project), tapeTurn: new Map(input.layers.map(({ layer: l, layerMatrix: m }) => [l.id, Math.atan2(m[1], m[0])])),
       tape: new Map(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), glitter: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))),
+      yarn: new Map(input.layers.flatMap(({ layer: l, layerMatrix: m, built }) => {
+        if (l.kind !== 'craft' || l.craft !== 'yarn') return [];
+        const px = input.project.canvas.dpi / 25.4, by = built?.buildScale ?? 1, spec = craftSpec(input.project, l, by), big = Math.abs(l.transform.scale);
+        return [[l.id, { lines: () => yarnLines(spec, px * by).map((q) => ({ ...q, lift: q.lift.map((v) => v * big) })), look: { sizeMm: l.sizeMm * big, soft: l.yarn !== 'cord', seed: spec.seed }, to: (x: number, y: number): [number, number] => [(m[0] * x + m[3] * y) * by + m[6] / px, (m[1] * x + m[4] * y) * by + m[7] / px] }] as const];
+      })),
       stick: new Set(input.layers.flatMap(({ layer: l, built }) => ((l.kind === 'glue' ? l.glue === 'glue-stick' : built?.pieces.some((q) => q.look.glue.type === 'glue-stick')) ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null) };
   }
 
