@@ -313,6 +313,13 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
 - The cut side of a burnt card is charred wherever the outline is no longer the card's own (`fromScene3d.ts` `charredWall`).
 - Thread and yarn have light and grooves painted in; traced light darkened them a second time. `craft.ts` `evened` takes most of the painted shade back,
   and their sides are whole (the soft rim of the picture, drawn down the sides, was a comb of white lines).
+- In a photo yarn is no picture any more (`yarn.ts`): three plies (cord) or four (wool) wound round each other, each with strands that turn the other way, and
+  hairs on all sides that rest on the card, and a nap of short fibres along the strands (without it the plies looked like modelling clay). It lies along the line
+  the other views draw (`yarnLines` in `craftbox/sprites.ts`), but no bend is tighter than about its own width: short kinks go, wide bends stay. Real yarn on a card is
+  about 3.4 mm thick (the sheet taken for US letter), with ridges 0.6 of that apart, dull, and hardly hairy from where one looks at a card (reference 11).
+  Ours were 2.5 widths apart before. How many hairs, and how deep the grooves are, is by eye.
+- White glue squeezed out beside it (`squeezed.ts`): a long bead on one side, only from a hand below about Weekend crafter, where Standard paints its dabs. It is a
+  bead like all other wet white glue: domed, pressed flat under the plies themselves (under the yarn's old relief, which is wider, a crushed strip of it stayed in sight), with that material. How steeply it meets the paper has no rule of its own.
 - The burr's inner flank looks back over the face. Its normals must follow the winding, not "outwards": faces are one-sided, so a wrong
   one is a hole, seen as broken white lines along the cut.
 - `scripts/raytrace-shape.mjs` shoots close-ups in either quality under a low lamp.
@@ -518,8 +525,8 @@ times a live one.
   light back, on the way in and on the way out. A glue body says how thick it is (uv.x, mm) and how far its outline is (uv.y, mm).
 - Paper that is wetted throws light against the skin from below, and more than half of it comes back down. That is why paper under dried
   glue or well pressed tape is darker and deeper in colour. Tape more than 0.1 mm off the paper has air under it, and stays pale.
-- Masking tape has its crepe as real relief (`crepe()`), not as painted light: short folds of 1.5 to 2 mm, about half a mm apart, that lie scattered, lean a little and are
-  steeper on one side, with less light down between them (reference 07 crepe-roll-texture, compared at the same number of pixels per mm). Folds in fixed columns stood in rows. For a photo the app's picture of a tape is painted as if
+- Masking tape has its crepe as real relief (`crepe()`), not as painted light: fine wavy ridges across the strip, everywhere, 2 to 3 mm long,
+  that run into each other (reference 07 crepe-roll-texture, compared at the same number of pixels per mm). Single folds on a flat strip looked like brown marks, folds in fixed columns stood in rows. For a photo the app's picture of a tape is painted as if
   the lamp hung straight above; the photo's own light does the rest.
 - **The noise filter** treats two colours on one sheet as an edge (`COLOUR_EDGE`). Without it a red line grew along the tree's trunk.
   And it fits how light follows the slope of the paper in each neighbourhood (`RELIEF_FIT`), so relief stays and only the rest is smoothed.
@@ -547,9 +554,15 @@ A piece without a print is a sheet dyed in its own colour: its clouds, pale spec
 
 **Hot glue** is hazy, not white. A photo of a real blob some 4 mm high shows two fifths of the contrast of what is below it and only about 0.06 more light, and on wood
 it is darker than the wood. So its haze sends most light on, a little aside (`HOT_HAZE`, `HOT_ASIDE`: what lies under it is soft), and little back (`milk` of `glue-hot`):
-thin glue is clear, a thick middle cloudy. Its shape comes from the glue gun study as it is (`GlueMesh.sim`), with its threads and air bubbles as lists
+glue up to 2 mm is clear (`HOT_CLEAR`), a thick middle cloudy. Its shape comes from the glue gun study as it is (`GlueMesh.sim`), with its threads and air bubbles as lists
 (`matter/field.ts` draws them). A bubble mirrors at its rim (`glue-air`); smooth, each was a grain of hard points, so it is drawn a little dull, as through haze.
 Glue without the study's shape is rounded like a drop (`HOT` in `bead.ts`).
+A bead is also a **lens** (`lensLight` in `clear.ts`). For each lamp and each piece of room it is worked out where light that lands on the paper under the glue came in through
+the skin, and how tightly it was gathered there. So a drop is bright inside and has a narrow dark line along its outline, on the side away from the lamp. The skin is taken for a
+curved patch with the height, slope and bend of the triangle the eye looks through, so uneven normals along an outline show as uneven light. Without this the paper was lit as
+if it lay bare, and glue looked like grey foil laid on it. `LENS_ROUND` is light that gets there by other ways, fitted to the darkest place in real beads (0.53 to 0.58 of the
+paper beside them). The fibres under clear glue keep 0.6 of their relief (`WET_RELIEF`), and the noise filter knows them. A cut edge that stands in glue gets less light
+(`LENS_WALL`). Read off videos of glue on brown, pale and printed paper: docs/research/HOT_GLUE_ON_PAPER.md.
 A long thread is not clear like the body: drawn thin it cools at once and turns whitish. So it scatters a share of the light whatever its thickness (`THREAD_MILK`, more in
 some stretches than in others), lets only part through (`THREAD_PASS`) and has a shadow. Fitted to threads of clear glue in a photo (reference 06): 1.8 to 3.2 times as light as
 wood, 0.8 times as light as pale tape. In a photo of hot glue: 1.6 to 3.0 on dark green, 0.77 to 0.84 on white. Those real threads were not hot glue: no photo shows such close up.

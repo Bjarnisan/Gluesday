@@ -27,12 +27,15 @@ export const CRAFT_DEFAULTS: Record<CraftKind, { name: string; sizeMm: number; c
   cotton: { name: 'Cotton wool', sizeMm: 26, color: '#f6f5f2', minMm: 8, maxMm: 60 },
   button: { name: 'Button', sizeMm: 13, color: '#c23b33', minMm: 6, maxMm: 30 },
   eyes: { name: 'Googly eyes', sizeMm: 10, color: '#ffffff', minMm: 5, maxMm: 24 },
-  yarn: { name: 'Yarn', sizeMm: 2.4, color: '#b3262c', minMm: 1, maxMm: 5 },
+  yarn: { name: 'Yarn', sizeMm: 3, color: '#b3262c', minMm: 1, maxMm: 5 },
   pin: { name: 'Split pin', sizeMm: 5.5, color: '#c99a3c', minMm: 4, maxMm: 12 },
   thread: { name: 'Needle and thread', sizeMm: 0.85, color: '#b3262c', minMm: 0.5, maxMm: 1.6 },
   /** sizeMm is how wide a hole the needle makes. */
   pins: { name: 'Pin holes', sizeMm: NEEDLE_DEFAULT, color: '#3a332c', minMm: 0.4, maxMm: 2.6 },
 };
+
+/** How big a new one is, mm. Knitting wool lies about a tenth thicker than its number: 3.4 mm, as measured on a real card. Cord is thinner. */
+export const newSizeMm = (craft: CraftKind, yarn?: CraftLayer['yarn']): number => (craft === 'yarn' && yarn === 'cord' ? 2.4 : CRAFT_DEFAULTS[craft].sizeMm);
 
 /** The lines a needle and thread layer is sewn along, layer-local canvas px. */
 export function threadStrokes(layer: CraftLayer, pxPerMm: number): Vec2[][] {
@@ -56,7 +59,7 @@ export function createCraftLayer(craft: CraftKind, x: number, y: number, opts: P
     opacity: 1,
     look: {},
     seed: opts.seed ?? randomSeed(),
-    sizeMm: opts.sizeMm ?? d.sizeMm,
+    sizeMm: opts.sizeMm ?? newSizeMm(craft, opts.yarn),
     color: opts.color ?? d.color,
     ...(craft === 'yarn' ? { yarn: opts.yarn ?? 'wool' } : {}),
     ...(opts.path ? { path: opts.path } : {}),

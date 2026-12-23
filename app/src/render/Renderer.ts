@@ -23,7 +23,7 @@ import { framingOf, pictureRect } from '../model/cardFraming';
 import { candleCode } from '../candle/load';
 import { STEADY, type Flame } from '../candle/flame';
 import type { CandlePass } from '../candle/pass';
-import { paperGrainAngle } from './paperGrainAngle';
+import { paperGrainAngle, paperSpot } from './paperGrainAngle';
 import { InkPass } from './inkPass';
 import { GLUE_TRANSLUCENCY, PATTERN_ID, PATTERN_SHAPE, PRINT_ID, TOOL_ID, clamp, hash01, hexToRgb, marginFillRgb, matRot, matScale } from './util';
 import { TRANSMIT_MIN_T, ambientColor, castShadowSoftTrim, castShadowStrength, pieceTilt, computeLight, effectiveLighting, lightNorm, lightRoleKey, lightRoleOf } from './light';
@@ -855,7 +855,7 @@ export class Renderer {
   }
   /** For a candle pass that is not made yet. */
   private bentCandle: CandlePass['bent'] = null;
-  /** The table is in the picture: the edge is made here, everything after this reads the wavy card. */
+  /** Something is around the card in the picture (a table; or nothing, see-through, for a card with a shape): the edge is made here, everything after this reads the wavy card. */
   private bend(wavy: NonNullable<ReturnType<typeof wavyEdge>>, input: RenderInput, reg: Region, f: Frame, info: SceneInfo): void {
     if (wavy.in !== 'scene' || this.bentIn(f)) return;
     const k = 25.4 / input.project.canvas.dpi;
@@ -865,6 +865,7 @@ export class Renderer {
       cast: layoutOf(input.project).surround === 'table' ? 0.42 * castShadowStrength(input.style.shadowStrength) : 0,
       holes: this.seenThrough(input),
       tear: (p) => setTear(p.f('u_pxPerMm', 1 / k), this.kit, this.tear, reg.scale, this.cache.dummyTex()),
+      cover: f.cover,
     });
   }
   /** Where one looks through the card at what lies under it. */
@@ -3176,7 +3177,7 @@ export class Renderer {
       .f('u_tilt', ...pieceTilt(piece.seed, piece.key, beyondHumanScale(ladderSkill)))
       .f('u_pxPerMm', pxPerMm)
       .f('u_scale', ctx.scale)
-      .f('u_seedOff', hash01(piece.seed, piece.key, 'x') * 400, hash01(piece.seed, piece.key, 'y') * 400)
+      .f('u_seedOff', ...paperSpot(rl.layer.id, piece.key))
       .f('u_baseH', underside)
       .f('u_liftMm', LIFT_MM * (0.7 + 0.3 * (1 - paper.stiffness)))
       .f('u_opacity', opacity)

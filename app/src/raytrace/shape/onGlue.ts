@@ -43,7 +43,7 @@ function paint(f: Field, P: Float32Array, I: Uint32Array, count: number, of: (i:
 }
 
 /** Between the cells that have a value; `none` where there is none near. */
-function read(f: Field, x: number, y: number, none: number): number {
+function read(f: Field, x: number, y: number, none: number, all = false): number {
   const fx = (x - f.x0) / CELL_MM, fy = (y - f.y0) / CELL_MM, i = Math.floor(fx), j = Math.floor(fy);
   let s = 0, n = 0;
   for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) {
@@ -51,15 +51,17 @@ function read(f: Field, x: number, y: number, none: number): number {
     if (p < 0 || q < 0 || p >= f.w || q >= f.h) continue;
     const v = f.z[q * f.w + p], k = (a ? fx - i : 1 - fx + i) * (b ? fy - j : 1 - fy + j) + 1e-6;
     if (!Number.isNaN(v)) { s += k * v; n += k; }
+    else if (all) return none;
   }
   return n > 0 ? s / n : none;
 }
 
 /**
  * The domed bead, kept under `over` (the undersides of the paper and the things on it), and what the dome added. `flat`: the bead before
- * the dome; `top`: indices of its upper side, first in the mesh.
+ * the dome; `top`: indices of its upper side, first in the mesh. `true_`: the bead has its true heights (the glue gun study's): only what
+ * is quite under the paper is kept down, so that the roll beside a pressed piece stands against the paper's side.
  */
-export function pressed(flat: RtMesh, bead: RtMesh, top: number, over: readonly RtMesh[]): { bead: RtMesh; rise: Rise } {
+export function pressed(flat: RtMesh, bead: RtMesh, top: number, over: readonly RtMesh[], true_ = false): { bead: RtMesh; rise: Rise } {
   const box = boxOf(bead.positions), F = flat.positions, n = F.length / 3;
   let P = bead.positions, uvs = bead.uvs;
   const on = over.filter((m) => { const b = boxOf(m.positions); return b[0] < box[2] && box[0] < b[2] && b[1] < box[3] && box[1] < b[3]; });
@@ -71,7 +73,7 @@ export function pressed(flat: RtMesh, bead: RtMesh, top: number, over: readonly 
     for (let i = 0; i < n; i++) {
       const up = P[3 * i + 2] - F[3 * i + 2];
       if (!(up > 0)) continue;
-      const low = Math.max(0, Math.min(up, read(lid, P[3 * i], P[3 * i + 1], Infinity) - CLEAR_MM - F[3 * i + 2]));
+      const low = Math.max(0, Math.min(up, read(lid, P[3 * i], P[3 * i + 1], Infinity, true_) - CLEAR_MM - F[3 * i + 2]));
       P[3 * i + 2] = F[3 * i + 2] + low;
       if (uvs) uvs[2 * i] -= up - low;
     }
@@ -79,6 +81,13 @@ export function pressed(flat: RtMesh, bead: RtMesh, top: number, over: readonly 
   const f = field(box);
   paint(f, P, bead.indices, top, (i) => P[3 * i + 2] - F[3 * i + 2], Math.max);
   return { bead: on.length ? { ...bead, positions: P, uvs } : bead, rise: { field: f, box } };
+}
+
+/** How high the tops of `things` are over a part of the card (`P`: points in it, and `pad` mm round them); the table (0) where there are none. */
+export function topOf(things: readonly RtMesh[], P: Float32Array, pad: number): (x: number, y: number) => number {
+  const b = boxOf(P), box = [b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad], f = field(box);
+  for (const m of things) paint(f, m.positions, m.indices, m.indices.length, (i) => m.positions[3 * i + 2], Math.max);
+  return (x, y) => read(f, x, y, 0);
 }
 
 /** A film laid on glue, up on its domes. The same mesh when it touches none. */

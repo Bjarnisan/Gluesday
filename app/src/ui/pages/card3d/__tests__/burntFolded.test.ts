@@ -30,9 +30,11 @@ const BEHIND: Record<FoldKind, Record<PageId, PageId>> = {
 };
 const LEAF: Record<PageId, string> = { front: 'card-front', 'inside-left': 'card-inside-left', 'inside-right': 'card', back: 'card-back' };
 
-/** A card burnt through `page` round (0.7, 0.35) of its width and height, as the burn tool leaves it. */
-function burnt(fold: FoldKind, page: PageId): { p: Project; hole: [number, number]; r: number } {
+/** A card burnt through `page` round (0.7, 0.35) of its width and height, as the burn tool leaves it. `id`: the card's (its edges follow it). */
+function burnt(fold: FoldKind, page: PageId, shape?: 'heart', id?: string): { p: Project; hole: [number, number]; r: number } {
   const base = createProject({ dpi: 100 });
+  if (id) base.id = id;
+  if (shape) base.background = { ...base.background, shape: { v: 1, kind: shape } };
   const { widthPx: w, heightPx: h } = base.canvas, cell = 4, gw = Math.ceil(w / cell), gh = Math.ceil(h / cell);
   const g = emptyGrid(0, 0, cell, gw, gh), cx = 0.7 * w, cy = 0.35 * h, r = 0.12 * w;
   for (let j = 0; j < gh; j++)
@@ -144,6 +146,56 @@ describe.each(['side', 'top'] as const)('%s fold, burnt through the front panel,
     for (const s of films) {
       const own = pageOfMarks(s.id) === 'front' ? under : over, other = pageOfMarks(s.id) === 'front' ? over : under;
       expect(Math.abs(z(s) - own), s.id).toBeLessThan(Math.abs(z(s) - other));
+    }
+  });
+});
+
+/** How far (cells of 1 mm, square rings) from this cell to the nearest one where `c` changes; 99 when not within `most`. */
+function toEdge(c: { at(X: number, Y: number): boolean }, X: number, Y: number, most = 3): number {
+  const v = c.at(X, Y);
+  for (let d = 1; d <= most; d++)
+    for (let j = -d; j <= d; j++) for (let i = -d; i <= d; i++) if (Math.max(Math.abs(i), Math.abs(j)) === d && c.at(X + i, Y + j) !== v) return d;
+  return 99;
+}
+
+/** Cards of their own (the outline follows the card's id): 2, 4 and 19 drew the marks 3 mm past the paper before the film was drawn along. */
+const HEART_IDS = ['p_heart0', 'p_heart2', 'p_heart4', 'p_heart19'];
+
+describe.each(['side', 'top'] as const)('%s fold, a heart burnt through the front, lying open in 3D paper', (fold) => {
+  let scenes: [string, Scene3D][];
+  beforeAll(() => {
+    scenes = HEART_IDS.map((id) => [id, opened(burnt(fold, 'front', 'heart', id).p, fold)]);
+  }, 120_000);
+  const leaf = (scene: Scene3D, page: PageId) => scene.sheets.find((s) => s.id === LEAF[page])!;
+
+  it('the two pages of each panel have one outline: where they differ, it is within a cell of both', () => {
+    for (const [id, scene] of scenes)
+      for (const page of ['front', 'back'] as const) {
+        const a = leaf(scene, page), b = leaf(scene, BEHIND[fold][page]), box = bounds(a, -3), ca = cover(a, box), cb = cover(b, box);
+        // (each face's outline falls on the 1 mm lattice a hair differently; a band sticking out of one would lie further off)
+        let off = 0;
+        for (let Y = box[1] + 0.5; Y < box[3]; Y += 1)
+          for (let X = box[0] + 0.5; X < box[2]; X += 1) if (ca.at(X, Y) !== cb.at(X, Y) && (toEdge(ca, X, Y) > 1 || toEdge(cb, X, Y) > 1)) off++;
+        expect(off, `${id}: ${page} and ${BEHIND[fold][page]}`).toBe(0);
+      }
+  });
+
+  it("each page's marks lie on its own panel, into the fold too: none more than a cell beyond it", () => {
+    for (const [id, scene] of scenes) {
+      const films = scene.sheets.filter((s) => pageOfMarks(s.id));
+      expect(films.length, id).toBe(2);
+      for (const film of films) {
+        const panel = leaf(scene, pageOfMarks(film.id)!), box = bounds(film, -4), f = cover(film, box), c = cover(panel, box);
+        let on = 0, beyond = 0;
+        for (let Y = box[1] + 0.5; Y < box[3]; Y += 1)
+          for (let X = box[0] + 0.5; X < box[2]; X += 1) {
+            if (!f.at(X, Y)) continue;
+            on++;
+            if (!c.at(X, Y) && toEdge(c, X, Y) > 1) beyond++;
+          }
+        expect(on, `${id}: ${film.id}`).toBeGreaterThan(1000);
+        expect(beyond, `${id}: ${film.id} beyond its panel`).toBe(0);
+      }
     }
   });
 });

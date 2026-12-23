@@ -263,6 +263,97 @@ export const scenes: Record<string, SceneFn> = {
   },
 
   /**
+   * Pieces pressed onto hot glue, as a photo from low and close: a letter (a dot under it and a line under its upper edge)
+   * and a star (a ring inside its outline). &hot=today|new, &skill=0|0.5|1, &tilt=66 (degrees from straight down), &yaw,
+   * &ax, &ay (what the camera looks at, 0..1 of the card), &span (how much of the card), &px, &samples, &bare=1.
+   */
+  async 'hot-glue-press'(params) {
+    const today = params.get('hot') === 'today', skill = num(params, 'skill', 0.5), name = HOT_SKILLS.find((s) => s[1] === skill)?.[0] ?? `skill ${skill}`;
+    setHotSimOff(today);
+    const stage = document.getElementById('stage')!, say = document.createElement('div');
+    say.style.cssText = 'color:#fff;font:13px sans-serif;padding:6px 10px;white-space:pre-wrap';
+    (globalThis as { __gluePlain?: boolean }).__gluePlain = params.get('plain') === '1';
+    // (to find what draws something, by switching off: &strokes=0 no glue strokes, &pieces=0 no letter and star, &mess=0
+    // the pieces' own glue without mess, &pglue=<type> their own glue type, &view=card straight down on the whole card)
+    // (one id for all of them: the id is the seed of the paper, and switched-off pictures must differ in nothing else)
+    const p = card(params, 70, 40, 'hotpress');
+    const own = { ...(params.get('lift') !== null ? { lift: num(params, 'lift', 0) } : {}), ...(params.get('mess') !== null ? { mess: num(params, 'mess', 0) } : {}), ...(params.get('pglue') ? { type: params.get('pglue') as GlueTypeId } : {}) };
+    const l = createGlueLayer(p);
+    l.glue = 'hot-glue';
+    l.seed = 46;
+    l.laid = { v: 1, skill };
+    const pt = (x: number, y: number): Vec2 => [mm(x), mm(y)];
+    const ring: Vec2[] = Array.from({ length: 25 }, (_, i) => pt(52 + 5.2 * Math.cos((i * Math.PI) / 12), 21 + 5.2 * Math.sin((i * Math.PI) / 12)));
+    l.strokes = [
+      { points: [pt(20, 25)], widthMm: 2.5 },
+      { points: [pt(13.5, 11.4), pt(26.5, 11.4)], widthMm: 2.5 },
+      { points: ring, widthMm: 2.5 },
+    ];
+    if (params.get('strokes') !== '0') p.layers.push(l);
+    const t = createTextLayer(p, 'T');
+    t.sizeMm = 30;
+    t.transform = { ...t.transform, x: mm(20), y: mm(20) };
+    // (&lift: how much the piece's own look lets its loose edges stand up; 0 = it lies as the glue under it says)
+    setLook(t, { paper: { type: 'cardstock', printMode: 'auto' }, glue: own });
+    const star = shapePiece(p, 'star', '#e8b23a', 24, 52, 21, 0, 9);
+    setLook(star, { paper: { type: 'cardstock', printMode: 'auto' }, glue: own });
+    if (params.get('pieces') !== '0') p.layers.push(t, star);
+    // (&third=1: a strip of thin paper laid later across the roll beside the letter's stem and onto the letter)
+    if (params.get('third') === '1') {
+      const strip = shapePiece(p, 'rect', '#c8372d', 9, 13.5, 25, 0, 21);
+      strip.height = mm(4);
+      setLook(strip, { paper: { type: 'printer', printMode: 'auto' }, glue: own });
+      p.layers.push(strip);
+    }
+    // (&wall=x,y0,y1: at ten places from card y0 to y1 mm, the piece's leftmost edge right of card x - 3 and the glue's mesh beside
+    // it, as the meshes leave the scene builder; printed by the caller from window.__harnessTold)
+    const wallAt = params.get('wall')?.split(',').map(Number);
+    if (wallAt) (globalThis as { __sceneSeen?: unknown }).__sceneSeen = (sheets: { layerId: string; kind: string; mesh: { position: Float32Array }; material: { thicknessMm: number } }[], solids: { layerId: string; mesh: { position: Float32Array } }[]) => {
+      const lines: string[] = [];
+      const paper = sheets.filter((s) => s.layerId === t.id && s.kind === 'paper'), glue = solids.filter((s) => s.layerId === l.id);
+      lines.push(`wall: ${paper.length} sheet(s) of the letter (material thickness ${paper.map((s) => s.material.thicknessMm.toFixed(2)).join(' ')} mm), ${glue.length} glue solid(s), card top z ${Math.max(...sheets.filter((s) => s.kind === 'card').map((s) => s.mesh.position.reduce((a, v, i) => (i % 3 === 2 ? Math.max(a, v) : a), -Infinity))).toFixed(2)}`);
+      for (let n = 0; n < 10; n++) {
+        const y = wallAt[1] + ((wallAt[2] - wallAt[1]) * n) / 9, Y = -y;
+        let edge = NaN, lo = Infinity, hi = -Infinity;
+        for (const s of paper) for (let k = 0; k < s.mesh.position.length; k += 3) if (Math.abs(s.mesh.position[k + 1] - Y) < 0.25 && s.mesh.position[k] > wallAt[0] - 3 && !(s.mesh.position[k] >= edge)) edge = s.mesh.position[k];
+        for (const s of paper) for (let k = 0; k < s.mesh.position.length; k += 3) if (Math.abs(s.mesh.position[k + 1] - Y) < 0.25 && Math.abs(s.mesh.position[k] - edge) < 0.2) { lo = Math.min(lo, s.mesh.position[k + 2]); hi = Math.max(hi, s.mesh.position[k + 2]); }
+        const top = (x0: number, x1: number): string => {
+          let z = -Infinity;
+          for (const s of glue) for (let k = 0; k < s.mesh.position.length; k += 3) if (Math.abs(s.mesh.position[k + 1] - Y) < 0.25 && s.mesh.position[k] >= edge + x0 && s.mesh.position[k] <= edge + x1) z = Math.max(z, s.mesh.position[k + 2]);
+          return z > -Infinity ? z.toFixed(2) : '  - ';
+        };
+        lines.push(`y ${y.toFixed(1)}: edge x ${edge.toFixed(2)}, paper z ${lo.toFixed(2)}..${hi.toFixed(2)} | glue top at -2 ${top(-2.25, -1.75)}, -1.5 ${top(-1.75, -1.25)}, -1 ${top(-1.25, -0.75)}, -0.5 ${top(-0.75, -0.3)}, -0.2 ${top(-0.3, -0.1)}, 0 ${top(-0.1, 0.1)}, +0.2 ${top(0.1, 0.3)}, +0.5 ${top(0.3, 0.75)}, +1 ${top(0.75, 1.25)}`);
+      }
+      (globalThis as { __harnessTold?: string }).__harnessTold = lines.join('\n');
+    };
+    try {
+      const { openStudio } = await import('../../raytrace/photo/session');
+      const { ANGLES } = await import('../../raytrace/photo/camera');
+      const studio = await openStudio(p);
+      const whole = params.get('view') === 'card';
+      const width = Math.round(num(params, 'px', 1400)), height = Math.round(width * (whole ? 40 / 70 : 0.5));
+      const angle = whole ? ANGLES.find((a) => a.id === 'card')! : { ...ANGLES.find((a) => a.id === 'close')!, yaw: num(params, 'yaw', -14), tilt: num(params, 'tilt', 58), at: [num(params, 'ax', 0.36), num(params, 'ay', 0.5)] as [number, number], span: num(params, 'span', 0.7), blur: 0.0008 };
+      const px = await studio.take(angle, { width, height, samples: Math.round(num(params, 'samples', 64)) }, {});
+      studio.close();
+      const c = document.createElement('canvas');
+      c.width = px.width;
+      c.height = px.height;
+      c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
+      c.style.cssText = 'display:block;margin:10px';
+      c.id = 'photo';
+      stage.appendChild(c);
+      const told = (globalThis as { __hotPressTold?: { volumeIn: number; volumeOut: number; onTop: number; spared: number; rests: ({ gapLow: number; gapHigh: number; squeezed: number; onTop: number; force: number } | null)[] } }).__hotPressTold;
+      say.textContent = `PHOTO, pieces pressed on ${today ? "TODAY'S hot glue" : 'NEW hot glue (slow solver, then the press)'}: ${name}. ` +
+        (today ? '' : told ? `Glue ${told.volumeIn.toFixed(2)} mm3 before, ${told.volumeOut.toFixed(2)} mm3 after; ${told.spared.toFixed(2)} mm3 of the drawn glue not laid (the hand lays less under a piece). ` + told.rests.map((r, i) => (r ? `Piece ${i + 1}: lies ${r.gapLow.toFixed(2)} to ${r.gapHigh.toFixed(2)} mm high, ${r.squeezed.toFixed(2)} mm3 squeezed out, ${r.force.toFixed(1)} N.` : `Piece ${i + 1}: no glue.`)).join(' ') : 'THE PRESS DID NOT RUN (not ready).');
+      if (params.get('bare') === '1') { stage.dataset.told = say.textContent; return []; }
+    } catch (e) {
+      say.textContent = `PHOTO NOT READY (${name}, ${today ? 'today' : 'new'}): ${e instanceof Error ? e.message : String(e)}`;
+    }
+    stage.appendChild(say);
+    return [];
+  },
+
+  /**
    * Clock time of laying a card of 30 hot-glue strokes with the slow solver, in the workers a photo uses (no picture):
    * 12 dots, 12 lines of 20 to 64 mm, 6 bends; &skill=0.5. Also the quick solver on the same strokes, one after the other.
    */

@@ -60,8 +60,9 @@ export const CLEAR: Record<ClearId, ClearMatter> = {
   'glue-smear': { kind: 'clear', ior: 1.47, eat: [0.01, 0.014, 0.025], milk: 0.012, rough: 0.1, touch: 0.25, relief: 0.05, spread: 0, thick: 0, crepe: 0 },
   'glue-wet': { kind: 'clear', ior: 1.4, eat: [0.005, 0.006, 0.01], milk: 14, rough: 0.03, touch: 1, relief: 0, spread: 0, thick: 0, crepe: 0 },
   /** Hot glue: hazy, not white. A photo of a real blob some 4 mm high shows two fifths of the contrast of what lies below it and hardly 0.06 more light, and on wood it is
-   *  darker than the wood: its haze sends most of the light on, a little aside (HOT_HAZE in clear.ts), and only little back (milk). */
-  'glue-hot': { kind: 'clear', ior: 1.49, eat: [0.008, 0.014, 0.034], milk: 0.04, rough: 0.03, touch: 0.25, relief: 0, spread: 0.02, thick: 0, crepe: 0 },
+   *  darker than the wood: its haze sends most of the light on, a little aside (HOT_HAZE in clear.ts), and only little back (milk).
+   *  Up to 2 mm it is clear (HOT_CLEAR): on video fibres and specks of brown paper are seen right through it, and pale board is 3 % darker under it. */
+  'glue-hot': { kind: 'clear', ior: 1.49, eat: [0.006, 0.012, 0.028], milk: 0.04, rough: 0.025, touch: 0.25, relief: 0, spread: 0.02, thick: 0, crepe: 0 },
   /** A bubble in it. (Seen from the glue: air bends light the other way, and its rim mirrors all of it. rough: seen through haze; smooth, each was a grain of hard points) */
   'glue-air': { kind: 'clear', ior: 1 / 1.49, eat: [0, 0, 0], milk: 0, rough: 0.3, touch: 0, relief: 0, spread: 0, thick: 0, crepe: 0 },
   'tape-clear': { kind: 'film', ior: 1.49, eat: [0.1, 0.15, 0.5], milk: 0, rough: 0.035, touch: 0.25, relief: 1, spread: 0, thick: 0.05, crepe: 0 },
