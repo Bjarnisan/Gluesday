@@ -4,7 +4,7 @@
  * not see beside it. Dark wood also shows dust, as pale specks finer than a pixel or two. All of it from numbers, sizes in mm as on real tables.
  */
 import { DARK_WOOD } from '../../../render/shaders/darkWood';
-import { WOOD_PARTS } from '../wood';
+import { CLOSE, WOOD_PARTS } from '../wood';
 
 /** Needs hash42. */
 export const SPECKS = /* glsl */ `
@@ -24,6 +24,7 @@ float specks(vec2 p, float cell, vec2 r, float seed, float dense, float pix) {
 
 export const VARNISHED = /* glsl */ `
 ${WOOD_PARTS}
+${CLOSE}
 ${DARK_WOOD}
 ${SPECKS}/** Something small fell on it or was pushed over it: a short bent groove, broad at one end. Returns how much of it is here and its slope. */
 vec3 nick(vec2 p, float cell, float seed, float dense, float pix) {
@@ -59,11 +60,20 @@ void photoVarnished(vec2 pmm, vec2 pc, float pixMm, out vec3 alb, out vec2 grad,
   fine *= mix(0.45, 1.25, smoothstep(0.30, 0.66, vnoise(vec2(g.x * 0.055, g.y * 0.55) + bh.wz * 80.0)));
   c *= 1.0 + 0.55 * fine;
   c *= 1.0 - pores * vec3(0.42, 0.46, 0.50);
+  // (single open pores and single fibres, sharp where the card is sharp: without them the grain looks out of focus beside it)
+  float seeQ = 1.0 - smoothstep(0.24, 0.44, pixMm), crowd = clamp(rich * mix(0.55, 1.25, vnoise(vec2(g.x * 0.04, g.y * 0.35) + bh.zx * 70.0)), 0.0, 1.0);
+  vec3 q1 = pore(g, vec2(3.4, 0.62), vec2(0.10, 0.26), 41.0 + bh.x * 50.0, 0.50 * crowd, pixMm), q2 = pore(g + vec2(0.7, 0.23), vec2(1.9, 0.40), vec2(0.06, 0.15), 47.0 + bh.y * 50.0, 0.44 * crowd, pixMm);
+  vec3 q = (q1.x > q2.x ? q1 : q2) * seeQ;
+  float hair_ = (grain(vec2(g.x * 0.45, g.y * 4.4) + bh.yz * 500.0) - 0.5) * (1.0 - smoothstep(0.16, 0.36, pixMm)) + 0.7 * (grain(vec2(g.x * 0.9, g.y * 9.0) + bh.xw * 400.0) - 0.5) * (1.0 - smoothstep(0.07, 0.20, pixMm));
+  c *= 1.0 + 0.26 * hair_;
+  c *= 1.0 - 0.62 * q.x;
+  // (the lip of a pore is planed thin and took less stain; it makes up for the light the pores take)
+  c *= 1.0 + 0.30 * q.y * (1.0 - q.x) * seeQ + 0.045 * crowd * seeQ;
   // (a joint opens here and there and is filled up elsewhere)
   float shut = 1.0 - (1.0 - smoothstep(0.0, 0.12 + pixMm, joint)) * smoothstep(0.50, 0.72, vnoise(vec2(pmm.x * 0.013, board * 7.0 + 0.5)));
   c *= mix(0.72, 1.0, shut);
   // ---- the varnish: thick enough to fill nearly everything, never quite flat
-  grad = vec2(0.0, (e1 * 0.05 + e2 * 0.03) * seeP + fine * 0.016 + (1.0 - shut) * 0.05);
+  grad = vec2(0.0, (e1 * 0.05 + e2 * 0.03) * seeP + 0.12 * q.z + (fine + hair_) * 0.016 + (1.0 - shut) * 0.05);
   grad += (vnoised(pmm / 61.0).yz * vec2(0.7, 1.0) + vnoised(pmm / 17.0 + 7.0).yz * 0.4 + vnoised(pmm / 4.3 + 3.0).yz * 0.22) * 0.013;
   float wiped = fbm3(pmm * vec2(0.012, 0.02) + 12.0 + u_wearSeed) - 0.5, touched = fbm3(pmm * 0.045 + 40.0 + u_wearSeed) - 0.5;
   gloss = 0.70 * (1.0 - 0.35 * pores) * mix(0.6, 1.0, shut);

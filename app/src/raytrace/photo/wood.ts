@@ -56,8 +56,8 @@ float scratch(vec2 p, float cell, float seed, float pix) {
 
 /** From this many mm for a texel on (a picture has 1.6 of them to a pixel) the pores are drawn one by one, and at the second all of them are. Further off nothing changes. */
 const NEAR = [0.070, 0.054] as const;
-/** What is only seen from near. */
-const CLOSE = /* glsl */ `
+/** What is only seen from near (on dark wood from a little further off too: its pores are what is sharp about it, places/varnish.ts). */
+export const CLOSE = /* glsl */ `
 /**
  * Pores as they are: at most one in each cell of len x wid mm. It is one vessel cut open: as wide along its length, blunt at its ends, and made of cells of
  * half a mm to a mm one behind the other, so here and there it is closed. x: how much of the texel it covers, y: its side towards the light, z: its slope.
