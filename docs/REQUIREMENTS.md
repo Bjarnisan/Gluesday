@@ -5425,7 +5425,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 
 - A piece that is gone, new or of another colour is found; it is drawn again up to twice by itself, and then the window says where to look.
 - Source: RND-181.
-- Evidence: `redraw/check.ts`, its tests. Misses: a change of shape or of a letter smaller than about a fifth of a centimetre on the card, and anything on the table.
+- Evidence: `redraw/check.ts`, its tests. Misses: a change of shape or of a letter smaller than about a fifth of a centimetre on the card, anything on the table, and a small mark of the generator's own (one passed: a fleck after a full stop, "More" on a card of handwriting).
 
 ### Superseded in RND
 
