@@ -12,6 +12,7 @@ import { handled } from './matter/nature';
 import { allGone, hasHoles } from '../model/burn';
 import type { EngineRenderer, ExportQuality, PixelImage, RenderModeHost, RenderProgress } from '../engine/renderModes';
 import { createGluePass } from '../glue/gluePass';
+import { reachOf } from '../model/cardShapes';
 import { getPaperType } from '../model/papers';
 import { PAGE_IDS, type PageId } from '../model/pages';
 import type { Project } from '../model/types';
@@ -440,7 +441,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     };
     const { w, h, top, rig, lamps, body, angles: ready, gain, beside, lay } = this.photoFolded ? await this.photoPosed(this.photoFolded, rest, light) : await this.photoFlat(input, rest, light), long = Math.max(width, height);
     const from = (a: PhotoAngle, aspect: number): { camera: RtCamera; pxPerMm: number; seen: number } => {
-      const camera = aim(a, w, h, top, aspect, lamps.key?.dir[0], body), px = aspect > 1 ? long : long * aspect;
+      const camera = aim(a, w, h, top, aspect, lamps.key?.dir[0], body, this.photoFolded ? undefined : reachOf(input.project)), px = aspect > 1 ? long : long * aspect;
       return { camera, pxPerMm: px / (2 * Math.hypot(...camera.right) * Math.hypot(camera.eye[0] - camera.lens!.at[0], camera.eye[1] - camera.lens!.at[1], camera.eye[2] - top)), seen: footprint(camera, [w / 2, h / 2], 900) + 5 };
     };
     // (held by hand: shot number `take` of this card; without a number exactly as asked for)

@@ -237,7 +237,7 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   small bow (`life.ts` `bow`), it is never added to it. A crumpled card has its own shape and gets none.
 - `outline.ts` is the card's own outline: corners blunt by some tenths of a millimetre, edges that waver by less than that, now and then a dent,
   and one tip bent up a little. All by eye. It follows Handling and skill; God-like and a card never handled keep the plain rectangle, a
-  burnt or crumpled card its own outline.
+  burnt or crumpled card its own outline. A card with a shape, or a torn one, has the outline it was cut along (`three/scene3d/rim.ts`).
 - Pieces are draped over what lies on the card, and the long bend of the card is added afterwards (`build.ts` `layDown`). Draped over the
   bent card itself, thin tips stood half a millimetre up, and tape over them showed a dark dimple that read as a stain.
 - `SceneBuilder.buildSteps()` and `fromScene3DSteps()` do the same work in small parts, so that the page can answer in between (longest
@@ -258,7 +258,9 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
 - The inside of a fold (`book.ts`, only when `fine`): the board goes on bending for a couple of mm on both sides, its pressed inside sinks into a narrow
   groove, and the round is tighter in a card that stands open. A wide smooth round mirrored the lamp: a pale line in the shade.
 - A window (`holes.ts`) is a real hole here: through the card and every piece below it, with a wall as thick as the paper. The table shows through, or a scrap of
-  tissue paper behind it. The live pictures paint it. Not done: tape across a window is not cut, and pieces behind the card are not seen through one.
+  tissue paper behind it. The live pictures paint it. Tape, glue and films below
+  the window in the list are cut too; what is stuck on later spans it. Pieces glued behind the card are seen through it. Like the tissue they lie inside the card's
+  thickness, all together no thicker than `STACK` of it, so they look a little less deep than they are.
 - A shadow beside an edge needs a gap AND light from one side. Measured on the flowers card: one lamp gives black shadows where the soft studio light, on
   the same shapes, gives hardly any.
 - Wet glue leaves shapes, not shading: ridges along the grain (5 mm apart and up to 0.3 mm high in copy paper, a few hundredths in card), short slanting
