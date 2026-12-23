@@ -18,7 +18,9 @@ import type { Project } from '../../model/types';
 import type { LightInfo, RenderInput } from '../../render/contracts';
 import { panelSheet } from '../../sheet/card';
 import type { SheetAtRest } from '../../sheet/sheet';
-import { SceneBuilder, type Mesh3D, type Scene3D, type SheetTear } from '../../three/scene3d';
+import { SceneBuilder, type Mesh3D, type Scene3D, type Sheet3D, type SheetTear } from '../../three/scene3d';
+import { PEELS_ID } from '../../three/scene3d/build';
+import { GAP_MM } from '../../three/scene3d/heightfield';
 import type { Folds } from '../../three/scene3d/photo';
 import { alongFold, asDrawn, behind, bookSize, ease, heldAt, leafPanel, middleOf, runOut, liftOf, onPage, panelSpan, placedPages, slopeAt, type Book, type Map3, type V3 } from '../../ui/pages/card3d/book';
 import { bookFrom, nominalTarget, opened, reachOf } from '../../ui/pages/card3d/folded';
@@ -29,6 +31,7 @@ import type { CardShot } from '../photo/camera';
 import { glow, ROOM_SHARE, type Placed } from '../photo/light';
 import { tearBand } from './bare';
 import { moreOpened } from './creases';
+import type { Fire } from './charred';
 import { foldCreases, foldMark, onPaper, onPicture, staysOpen, wornAt } from './foldMark';
 import { LIFE } from './life';
 import { tearOf } from './tear';
@@ -190,6 +193,27 @@ function cutPanel(b: Book, page: PageId, seed: number): Mesh3D | null {
   };
 }
 
+/** How far the fire was from a spot of a panel that was drawn along to the crease: asked of the page as it was drawn. */
+export const fireOn = (b: Book, page: PageId, fire: Fire): Fire => (b.rims || b.burnt?.[page] ? (x, y) => fire(...asDrawn(b, page, x, y, PAST)) : fire);
+
+/**
+ * The page's marks (burnt, spilt, torn off) on a panel with an outline of its own: the very face of that panel, a hair above it, so that they end where
+ * the paper does. Near the fold it was drawn along to the crease, up to about 2 mm: each spot shows what was painted where it lay before.
+ */
+export function marksOn(b: Book, page: PageId, film: Sheet3D, face: Mesh3D): Sheet3D {
+  const rect = film.material.decal?.rect;
+  if (!rect || (!b.rims && !b.burnt?.[page])) return film;
+  const { start, count } = face.groups[0], position = face.position.slice(), uv = new Float32Array((position.length / 3) * 2);
+  for (let i = 0; i < uv.length / 2; i++) {
+    const [x, y] = asDrawn(b, page, position[3 * i], position[3 * i + 1], PAST);
+    position[3 * i + 2] += GAP_MM;
+    uv[2 * i] = (x - rect[0]) / (rect[2] - rect[0]);
+    uv[2 * i + 1] = (-y - rect[1]) / (rect[3] - rect[1]);
+  }
+  const index = face.index.slice(start, start + count);
+  return { ...film, mesh: { ...face, position, uv, index, groups: [{ part: 'front', start: 0, count }, { part: 'back', start: count, count: 0 }, { part: 'wall', start: count, count: 0 }] } };
+}
+
 export interface FoldedCard {
   book: Book;
   scenes: Pages<Scene3D>;
@@ -217,7 +241,8 @@ export function* foldedCard(project: Project, given: Pages<RenderInput>, light: 
     yield;
     const [card, ...rest] = scenes[page].sheets;
     const tear = panelTear(book, page, !book.crumple || !!book.crumple.gentle);
-    scenes[page] = { ...scenes[page], sheets: [{ ...card, tear, material: tear ? card.material : { ...card.material, tornBandMm: 0 }, mesh: panel(book, page, hashSeed(project.id, 'card', 'tear')), ...(page.startsWith('inside') ? { creases: foldCreases(book, page, shape, moreOpened(card.material.faceColor)) } : {}) }, ...rest] };
+    const mesh = panel(book, page, hashSeed(project.id, 'card', 'tear')), { charred } = card.material, fire = charred && { charred: fireOn(book, page, charred) };
+    scenes[page] = { ...scenes[page], sheets: [{ ...card, tear, material: { ...card.material, ...(tear ? {} : { tornBandMm: 0 }), ...fire }, mesh, ...(page.startsWith('inside') ? { creases: foldCreases(book, page, shape, moreOpened(card.material.faceColor)) } : {}) }, ...rest.map((s) => (s.id === PEELS_ID ? marksOn(book, page, s, mesh) : s))] };
   }
   book.pages = scenes;
   return { book, scenes, inputs };

@@ -227,7 +227,7 @@ describe('a hole burnt in a card, in 3D paper: every side of the paper within 0.
     expect(own.length, `${name}: its own cut edge`).toBeGreaterThan(20);
     expect(own.filter(([, , e]) => charredSide(e) > 0).length, `${name}: its own cut edge charred`).toBe(0);
     // the material draws them so: char, nothing lighter
-    expect(s.material.charred, name).toBe(true);
+    expect(s.material.charred, name).toBeTypeOf('function');
     const mats = paperMaterialsForSheet(s), c = (mats.wall.userData.paperUniforms as { pChar: { value: { r: number; g: number; b: number } } }).pChar.value;
     expect(mats.wall.defines?.P_CHAR, name).toBeDefined();
     expect(0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b, name).toBeLessThanOrEqual(CHAR_SIDE.luma);

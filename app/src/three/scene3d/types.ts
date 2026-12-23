@@ -106,8 +106,8 @@ export interface SheetMaterial {
   /** 0 matte .. 1 mirror coating; metallic 0..1. */
   gloss: number;
   metallic: number;
-  /** Fire has eaten into it: a side that is not on the card's own outline is charred. */
-  charred?: boolean;
+  /** Fire has eaten into it: how far a spot of it (sheet mm, y up) is from what is gone, below 0 where it is gone. For photos (raytrace/shape/charred.ts). */
+  charred?: (x: number, y: number) => number;
   decal: Decal | null;
   /** Where the clouds of its paper lie: the flat renderer's place on the sheet is [0] * (x, -y) of paperMm + ([1], [2]), mm. */
   clouds?: [number, number, number];
