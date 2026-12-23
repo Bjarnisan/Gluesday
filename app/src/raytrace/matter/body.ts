@@ -211,7 +211,8 @@ fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
 fn dyeAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
   var d = inkAt(m, M, uv, mm, px, f); let W = weaveOf(m);
   if (W.own) {
-    let q = ownPlace(m, mm); let t = strandsAt(m, W, q, px); var high = 0.0; if (W.bits) { high = pH(pTap(q, W.mm, W.tooth, px).a) * W.a + pH(pTap(W.turn * q, W.mm * W.size, W.tooth, px).a) * W.b; }
+    let q = ownPlace(m, mm); let t = strandsAt(m, W, q, px); var high = 0.0; if (W.bits) {   // (kraft's felt is there already, in how its fibres take the light: measured beside real kraft)
+      high = pH(pTap(q, W.mm, W.tooth, px).a) * W.a + pH(pTap(W.turn * q, W.mm * W.size, W.tooth, px).a) * W.b; }
     d.base = min(withStrands(m, W, d.base, t.x * m.incl.x, min(1.0, t.y * m.incl.y), high), vec3f(0.97));
   }
   return d;
