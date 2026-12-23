@@ -223,7 +223,8 @@ function placer(b: Book, page: PageId, move: Map3, pose: Pose): Map3 {
   const rest = b.crumple && (page === 'front' || page === 'inside-left') ? b.crumple.top * open * (page === 'front' ? -1 : 1) : 0;
   return (ox, oy, over, onx, ony, nz, p, n) => {
     let h = rest ? over + rest * ease(runOut(b, page, ox, oy, b.crumple!.crease) / b.crumple!.runMm) : over;
-    if (deep && fromFold(b, page, ox, oy) < 8) {
+    // (the face only: the other rim of the board's cut edge belongs to the back)
+    if (deep && over > -0.5 * t && fromFold(b, page, ox, oy) < 8) {
       const E = 0.02;
       h -= groove(ox, oy);
       onx += (nz * (groove(ox + E, oy) - groove(ox - E, oy))) / (2 * E);
