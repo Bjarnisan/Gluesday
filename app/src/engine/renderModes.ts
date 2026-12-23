@@ -19,6 +19,7 @@ import type { LightInfo, RenderInput, RenderLayer } from '../render/contracts';
 import type { Scene3D } from '../three/scene3d/types';
 import type { RenderResult, ViewState } from '../render/Renderer';
 import type { Flame } from '../candle/flame';
+import type { PageId } from '../model/pages';
 
 export type RenderModeId = 'standard' | 'three' | 'raytrace';
 export const DEFAULT_RENDER_MODE: RenderModeId = 'standard';
@@ -68,6 +69,8 @@ export interface ScenePose {
   readonly key: string;
   /** Layers that are not on the open page, for what is painted from them. */
   readonly layers?: RenderLayer[];
+  /** Each page as drawn on its own: what its own marks (burn, peels, spills) are painted from. */
+  readonly pages?: Partial<Record<PageId, RenderInput>>;
   apply(scene: Scene3D, input: RenderInput, light: LightInfo): Scene3D;
   /** Where the corner of the card that is edited lies in the posed scene (world x, y): the desk goes with it. Absent = (0, 0). */
   readonly desk?: readonly [number, number];

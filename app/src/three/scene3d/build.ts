@@ -12,7 +12,7 @@ import { meanColor, pieceSides, sheetHex } from '../../build/pieceColour';
 import { fbm2D } from '../../geometry/noise';
 import { marchingSquares } from '../../geometry/contour';
 import { decodeBurn, hasHoles, sampleBurn } from '../../model/burn';
-import { keptInside } from '../../geometry/cutAway';
+import { cutAway, keptInside, liesWithin } from '../../geometry/cutAway';
 import { ownEdgeAt } from '../../build/ownTear';
 import { colouredThrough, sidesOf } from '../../model/paperSides';
 import { bounds, pointInRing, type Ring } from '../../geometry/polygon';
@@ -20,6 +20,7 @@ import { framingOf, pictureRect } from '../../model/cardFraming';
 import { craftTopMm } from '../../craftbox/model';
 import { bladeLip } from '../../cut/scale';
 import { getPaperSurface, getPaperType } from '../../model/papers';
+import type { PageId } from '../../model/pages';
 import type { LayerKind, Project, RGB3 } from '../../model/types';
 import type { LightInfo, RenderInput, RenderLayer, RigGpu } from '../../render/contracts';
 import { mat3Invert, mat3Mul, mat3Scale, mat3Translate, type Mat3 } from '../../render/glkit';
@@ -60,6 +61,9 @@ const SETTLED_MM = 0.02;
 const FILM_MM = 0.02;
 /** The film with the marks of lifted pieces. */
 export const PEELS_ID = 'card#peels';
+/** A folded card: the marks film of each page is its own (ui/pages/card3d/book.ts poseBook), painted from that page. */
+export const marksId = (page: PageId): string => `${PEELS_ID}|${page}`;
+export const pageOfMarks = (id: string): PageId | null => (id.startsWith(`${PEELS_ID}|`) ? (id.slice(PEELS_ID.length + 1) as PageId) : null);
 /** Vinyl of a clear sticker. */
 const STICKER_MM = 0.08;
 /** Kinds of layers made of sheets and glue here; craft box things have craft.ts, every other one is laid down as a flat picture (flatSpec). */
@@ -1433,14 +1437,30 @@ export function buildScene3D(input: RenderInput, opts: SceneOptions = {}): Scene
 
 /** The card's outline in sheet mm (y up), with the holes fire left in it. */
 function cardRings(project: Project, W: number, H: number): Ring[] {
-  const whole: Ring[] = [[[0, 0], [W, 0], [W, -H], [0, -H]]];
+  return firedRings(project, W, H, false) ?? [[[0, 0], [W, 0], [W, -H], [0, -H]]];
+}
+
+/** What fire left of the card (`gone` false) or took (true), sheet mm, y up, traced on a 0.8 mm lattice; null: nothing burnt away. */
+function firedRings(project: Project, W: number, H: number, gone: boolean): Ring[] | null {
   const burn = project.burn;
-  if (!burn) return whole;
+  if (!burn) return null;
   const g = decodeBurn(burn);
-  if (!g.gone.some((v) => v > 127)) return whole;
+  if (!g.gone.some((v) => v > 127)) return null;
   const w = Math.max(2, Math.round(W / 0.8)), h = Math.max(2, Math.round(H / 0.8));
   const field = new Float32Array(w * h);
   const k = project.canvas.widthPx / w, ky = project.canvas.heightPx / h;
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) field[j * w + i] = 1 - sampleBurn(g, g.gone, (i + 0.5) * k, (j + 0.5) * ky);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) field[j * w + i] = sampleBurn(g, g.gone, (i + 0.5) * k, (j + 0.5) * ky);
+  if (!gone) for (let i = 0; i < field.length; i++) field[i] = 1 - field[i];
   return marchingSquares(field, w, h, 0.5, { minVertices: 6 }).map((r) => r.map(([x, y]) => [(x / w) * W, (-y / h) * H] as [number, number]));
+}
+
+/**
+ * A page of a folded card that fire went through: its outline (its shape's, or the rectangle) without what burnt away, sheet mm, y up;
+ * null: nothing burnt away. Holes clear of the edge are cut exactly; where the fire took the edge the outline is traced anew.
+ */
+export function burntRings(project: Project, W: number, H: number): Ring[] | null {
+  const holes = hasHoles(project.burn) ? firedRings(project, W, H, true) : null;
+  if (!holes?.length) return null;
+  const outline = rimOf(project)?.rings ?? [[[0, 0], [W, 0], [W, -H], [0, -H]]];
+  return liesWithin(holes, outline) ? [...outline, ...holes] : cutAway(holes, outline);
 }

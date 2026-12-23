@@ -11,6 +11,9 @@ import { fbm2D } from '../../../geometry/noise';
 import { SHEET, type FoldKind, type PageId } from '../../../model/pages';
 import type { Leaf3D, Mesh3D, Scene3D, Sheet3D, Solid3D } from '../../../three/scene3d';
 import type { Rim } from '../../../three/scene3d/rim';
+import { marksId, PEELS_ID } from '../../../three/scene3d/build';
+import { distanceTo } from '../../../geometry/cutAway';
+import type { Ring } from '../../../geometry/polygon';
 import { leafMesh, type LeafMesh, type Steps } from './leafMesh';
 
 export interface Pose {
@@ -42,6 +45,9 @@ export interface Book {
   crease: Crease;
   /** A card that is not a rectangle: the outline of each page, page mm, y up. */
   rims?: Record<PageId, Rim>;
+  /** A page that fire went through: its outline without what burnt away, page mm, y up (three/scene3d/build.ts burntRings). The
+   *  burn tool writes a burn onto both faces of the board, so both pages of a panel have the hole. */
+  burnt?: Partial<Record<PageId, Ring[]>>;
   /** A card that was crumpled (or has dried in waves), or the gentle bend that any card has (bentOf). */
   crumple?: Crumple;
   /** For a final picture (raytrace/shape/standing.ts): the round of the fold in small steps, and both panels meet in it at every angle. */
@@ -416,7 +422,7 @@ const DRAWN_MM = 20;
 const OUTWARD: Record<FoldKind, Record<PageId, [number, number]>> = { side: { front: [1, 0], 'inside-right': [1, 0], 'inside-left': [-1, 0], back: [-1, 0] }, top: { front: [0, -1], 'inside-right': [0, -1], back: [0, -1], 'inside-left': [0, 1] } };
 /** A panel with an outline of its own: ends at the crease, `past` mm beyond it. `fine`: leafMesh.ts, by the page as it was drawn. */
 export function leafPanel(b: Book, page: PageId, steps: Steps, past = 0, fine?: Parameters<typeof leafMesh>[6]): LeafMesh | null {
-  const m = leafMesh(page, b.fold, b.W, b.H, b.rims![page].rings, steps, fine);
+  const m = leafMesh(page, b.fold, b.W, b.H, b.burnt?.[page] ?? b.rims![page].rings, steps, fine);
   if (!m) return null;
   const [ex, ey] = OUTWARD[b.fold][page];
   for (let i = 0; i < m.xy.length; i += 2) {
@@ -479,9 +485,21 @@ function outerEdge(b: Book): [number, number][] {
 
 /** How close the points of such a panel lie on screen: smooth, and creased. */
 const SMOOTH: Steps = { first: 0.07, round: 0, grow: 0.14, most: 5 }, FOLDED: Steps = { first: 0.9, round: 0, grow: 0.1, most: 2.6 };
+/** How far a point of a page is inside its paper, mm: its outline's, and the edge of what fire took. */
+const edges = new WeakMap<Ring[] | Rim, { inside(x: number, y: number): number }>();
+function edgeOf(b: Book, page: PageId): { inside(x: number, y: number): number } {
+  const burnt = b.burnt?.[page];
+  if (!burnt) return b.rims![page];
+  let e = edges.get(burnt);
+  if (!e) {
+    const away = distanceTo(burnt, 20);
+    edges.set(burnt, (e = { inside: (x, y) => -away(x, y) }));
+  }
+  return e;
+}
 /** The same as slab(), for a panel with an outline. */
 function cutSlab(b: Book, page: PageId, h0: number, h1: number): Mesh3D | null {
-  const { W, H, fold } = b, { Wc, Hc } = bookSize(b), m = leafPanel(b, page, b.crumple && !b.crumple.gentle ? FOLDED : SMOOTH), rim = b.rims![page];
+  const { W, H, fold } = b, { Wc, Hc } = bookSize(b), m = leafPanel(b, page, b.crumple && !b.crumple.gentle ? FOLDED : SMOOTH), rim = edgeOf(b, page);
   if (!m) return null;
   const n = m.xy.length / 2, nv = 2 * n + 2 * m.walls.length, nt = m.index.length;
   const position = new Float32Array(3 * nv), normal = new Float32Array(3 * nv), uv = new Float32Array(2 * nv), paperMm = new Float32Array(2 * nv), edgeMm = new Float32Array(nv), index = new Uint32Array(2 * nt + 3 * m.walls.length);
@@ -657,7 +675,7 @@ function panels(b: Book): { id: string; page: PageId; mesh: Mesh3D }[] {
   // (each page's own height runs outwards: from half the board out to its face)
   made = (['inside-right', 'back', 'inside-left', 'front'] as const).map((page) => {
     const { edgeX, outerX } = panelSpan(b, page);
-    return { id: LEAF_OF[page], page, mesh: (b.rims && cutSlab(b, page, -b.t / 2, 0)) || slab(b, page, -b.t / 2, 0, edgeX, outerX) };
+    return { id: LEAF_OF[page], page, mesh: ((b.rims || b.burnt?.[page]) && cutSlab(b, page, -b.t / 2, 0)) || slab(b, page, -b.t / 2, 0, edgeX, outerX) };
   });
   slabs.set(b, made);
   return made;
@@ -691,7 +709,7 @@ function grid(b: Book): { NX: number; NY: number } {
 const midOf = ({ NX, NY }: { NX: number; NY: number }): number => (NY / 2) * (NX + 1) + NX / 2;
 /** The vertex in the middle of a face (its front is made first). */
 export function faceMid(b: Book): number {
-  if (!b.rims) return midOf(grid(b));
+  if (!b.rims && !b.burnt?.front) return midOf(grid(b));
   const { position: p, groups } = panels(b).find((s) => s.page === 'front')!.mesh, [x, y] = middleOf(b, 'front'), n = groups[0].count ? p.length / 3 : 0;
   let best = 0, near = Infinity;
   for (let i = 0; i < n; i++) {
@@ -785,7 +803,8 @@ export function poseBook(b: Book, pose: Pose, key: string, turn?: Turn): Posed {
     const before = sheets.length;
     const after = (n: number) => (n <= 1 ? LEAVES : before + n - 1);
     const lift = liftOf(b, page);
-    for (const sheet of s.sheets.slice(1)) sheets.push({ ...sheet, ...keep(page, sheet.mesh, lift) });
+    // (each page's marks are a film of its own, painted from that page: three/render/flat.ts)
+    for (const sheet of s.sheets.slice(1)) sheets.push({ ...sheet, ...(sheet.id === PEELS_ID ? { id: marksId(page) } : {}), ...keep(page, sheet.mesh, lift) });
     for (const solid of s.solids) solids.push({ ...solid, ...keep(page, solid.mesh, lift), above: solid.above === undefined ? undefined : after(solid.above) });
     // drawing and handwriting: on this page's own leaf
     for (const q of s.inks ?? []) inks.push({ ...q, sheet: q.sheet === 'card' ? LEAF_OF[page] : q.sheet, above: after(q.above) });
