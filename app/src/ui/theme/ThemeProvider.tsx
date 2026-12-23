@@ -4,7 +4,8 @@
  * OWNER: UI theme agent.
  */
 import React, { lazy, Suspense, useEffect, useLayoutEffect } from 'react';
-import { useStore, type DialogId } from '../../state/store';
+import { useStore } from '../../state/store';
+import { isDialogName } from './dialogNames';
 import { getUiTheme, UI_THEMES, type UiTheme } from './themes';
 import { getDeskTexture, getMottleTexture, getPaperTexture, getTapeTexture } from './textures';
 import { TooltipLayer } from './TooltipLayer';
@@ -98,7 +99,7 @@ function applyUrlParams() {
   const dialog = q.get('dialog');
   if (dialog) {
     if ((LOCAL_DIALOGS as string[]).includes(dialog)) useMenuUi.getState().setLocal(dialog as LocalDialog);
-    else useStore.getState().openDialog(dialog as DialogId);
+    else if (isDialogName(dialog)) useStore.getState().openDialog(dialog);
   }
 }
 

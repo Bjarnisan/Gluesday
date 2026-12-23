@@ -92,63 +92,118 @@ export function orientationTiff(orientation: number): Uint8Array {
 
 const EXIF_HEAD = 'Exif\0\0';
 
+/**
+ * The parts of a file that stay, as stretches of the file itself. A part that starts where the last one ended only makes
+ * that one longer, so a file of very many small parts costs no more than one of a few large ones.
+ */
+class Kept {
+  private readonly at: number[] = [];
+  constructor(private readonly b: Uint8Array) {}
+  add(from: number, to: number): void {
+    const n = this.at.length;
+    if (n && this.at[n - 1] === from) this.at[n - 1] = to;
+    else this.at.push(from, to);
+  }
+  /** The next part starts a stretch of its own (something may be put in before it). Returns its place in `parts`. */
+  cut(): number {
+    this.at.push(-1, -1);
+    return this.at.length / 2 - 1;
+  }
+  parts(): Uint8Array[] {
+    const out: Uint8Array[] = [];
+    for (let i = 0; i < this.at.length; i += 2) out.push(this.at[i] < 0 ? new Uint8Array(0) : this.b.subarray(this.at[i], this.at[i + 1]));
+    return out;
+  }
+}
+
+/** A JFIF header without the small preview picture it may hold: version, density, and a preview of 0 x 0. */
+function plainJfif(b: Uint8Array, data: number, end: number): Uint8Array | null {
+  if (end - data < 14) return null;
+  const head = b.slice(data, data + 14);
+  head[12] = 0;
+  head[13] = 0;
+  return jpegSegment(0xe0, head);
+}
+
+/**
+ * A file that is cut short or has stray bytes between its parts is followed as far as it goes, as a picture viewer does:
+ * what can be shown of it stays, the notes go all the same.
+ */
 function cleanJpeg(b: Uint8Array): Uint8Array | null {
-  const kept: Uint8Array[] = [];
+  const kept = new Kept(b);
+  let jfif: Uint8Array | null = null;
   let orientation = 1;
+  let sawPicture = false;
   let i = 2;
+  const done = (tail: Uint8Array[]): Uint8Array | null => {
+    if (!sawPicture) return null;
+    const turn = orientation !== 1 ? [jpegSegment(0xe1, join([bytesOf(EXIF_HEAD), orientationTiff(orientation)]))] : [];
+    // a JFIF header stays first
+    return join([b.subarray(0, 2), ...(jfif ? [jfif] : []), ...turn, ...kept.parts(), ...tail]);
+  };
   while (i + 1 < b.length) {
-    if (b[i] !== 0xff) return null;
-    while (i + 1 < b.length && b[i + 1] === 0xff) i++; // fill bytes before a marker
-    if (i + 1 >= b.length) return null;
-    const m = b[i + 1];
-    if (m === 0xd9) {
-      // the end of the picture: anything after it (a second picture, a film clip) is left out
-      const head = b.subarray(0, 2);
-      const turn = orientation !== 1 ? [jpegSegment(0xe1, join([bytesOf(EXIF_HEAD), orientationTiff(orientation)]))] : [];
-      // a JFIF header stays first
-      const first = kept.length && kept[0][1] === 0xe0 ? [kept[0]] : [];
-      return join([head, ...first, ...turn, ...kept.slice(first.length), b.subarray(i, i + 2)]);
+    if (b[i] !== 0xff) {
+      i++; // a stray byte between two parts
+      continue;
     }
-    if (m === 0x01 || (m >= 0xd0 && m <= 0xd7)) {
-      kept.push(b.subarray(i, i + 2));
+    if (b[i + 1] === 0xff) {
+      i++; // fill bytes before a marker
+      continue;
+    }
+    const m = b[i + 1];
+    if (m === 0x00) {
       i += 2;
       continue;
     }
-    if (i + 4 > b.length) return null;
+    // the end of the picture: anything after it (a second picture, a film clip) is left out
+    if (m === 0xd9) {
+      sawPicture = true;
+      return done([b.subarray(i, i + 2)]);
+    }
+    if (m === 0x01 || (m >= 0xd0 && m <= 0xd7)) {
+      kept.add(i, i + 2);
+      i += 2;
+      continue;
+    }
+    if (i + 4 > b.length) break;
     const len = (b[i + 2] << 8) | b[i + 3];
-    const end = i + 2 + len;
-    if (len < 2 || end > b.length) return null;
+    if (len < 2) return null;
+    const end = Math.min(b.length, i + 2 + len);
+    const whole = i + 2 + len <= b.length;
     if (m === 0xda) {
-      // a scan: its header, then the picture data up to the next marker
+      // a scan: its header, then the picture data up to the next marker (or the end of a file that is cut short)
       let j = end;
       for (; j + 1 < b.length; j++) {
         if (b[j] !== 0xff) continue;
         const x = b[j + 1];
         if (x !== 0 && x !== 0xff && !(x >= 0xd0 && x <= 0xd7)) break;
       }
-      if (j + 1 >= b.length) return null; // cut short: no end marker
-      kept.push(b.subarray(i, j));
+      if (j + 1 >= b.length) j = b.length;
+      kept.add(i, j);
+      sawPicture = true;
       i = j;
       continue;
     }
     const data = i + 4;
     let keep = true;
-    if (m === 0xe0) keep = startsWith(b, data, 'JFIF\0'); // not JFXX, which is a small preview
-    else if (m === 0xe1) {
+    if (m === 0xe0) {
+      // not JFXX, which is a small preview; and the header only once, without a preview of its own
       keep = false;
-      if (startsWith(b, data, EXIF_HEAD)) {
+      if (!jfif && whole && startsWith(b, data, 'JFIF\0')) jfif = plainJfif(b, data, end);
+    } else if (m === 0xe1) {
+      keep = false;
+      if (whole && startsWith(b, data, EXIF_HEAD)) {
         const o = orientationOfTiff(b, data + 6, end);
         if (o !== 1) orientation = o;
       }
     } else if (m === 0xe2) keep = startsWith(b, data, 'ICC_PROFILE\0');
     else if (m === 0xee) keep = startsWith(b, data, 'Adobe'); // says how the colours are stored
     else if ((m >= 0xe3 && m <= 0xef) || m === 0xfe) keep = false; // other program notes, comments
-    if (keep) kept.push(b.subarray(i, end));
+    if (keep) kept.add(i, end);
     i = end;
   }
-  return null;
+  return done([]);
 }
-
 function jpegSegment(marker: number, data: Uint8Array): Uint8Array {
   const out = new Uint8Array(4 + data.length);
   out[0] = 0xff;
@@ -192,32 +247,34 @@ export function pngChunk(type: string, data: Uint8Array): Uint8Array {
 }
 
 function cleanPng(b: Uint8Array): Uint8Array | null {
-  const kept: Uint8Array[] = [b.subarray(0, 8)];
+  const kept = new Kept(b);
+  kept.add(0, 8);
   let orientation = 1;
   let firstData = -1;
   let i = 8;
-  while (i + 12 <= b.length) {
+  const done = (): Uint8Array | null => {
+    if (firstData < 0) return null;
+    const parts = kept.parts();
+    if (orientation !== 1) parts[firstData] = pngChunk('eXIf', orientationTiff(orientation));
+    return join(parts);
+  };
+  while (i + 8 <= b.length) {
     const len = ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]) >>> 0;
     const type = ascii(b, i + 4, 4);
-    const end = i + 12 + len;
-    if (end > b.length) return null;
-    if (type === 'IEND') {
-      kept.push(b.subarray(i, end));
-      if (orientation !== 1 && firstData > 0) kept.splice(firstData, 0, pngChunk('eXIf', orientationTiff(orientation)));
-      return join(kept);
-    }
+    // a file that is cut short: what is there of the picture stays, as a viewer shows it
+    const end = Math.min(b.length, i + 12 + len);
     if (PNG_KEEP.has(type)) {
-      if (type === 'IDAT' && firstData < 0) firstData = kept.length;
-      kept.push(b.subarray(i, end));
+      if (type === 'IDAT' && firstData < 0) firstData = kept.cut();
+      kept.add(i, end);
+      if (type === 'IEND') return done();
     } else if (type === 'eXIf') {
-      const o = orientationOfTiff(b, i + 8, i + 8 + len);
+      const o = orientationOfTiff(b, i + 8, Math.min(b.length, i + 8 + len));
       if (o !== 1) orientation = o;
     } else if (type.charCodeAt(0) < 97) return null; // a part the picture cannot do without, and that is not known here
     i = end;
   }
-  return null;
+  return done();
 }
-
 // ---------------------------------------------------------------------------
 // WebP
 // ---------------------------------------------------------------------------
@@ -233,7 +290,7 @@ function riffChunk(type: string, data: Uint8Array): Uint8Array {
 }
 
 function cleanWebp(b: Uint8Array): Uint8Array | null {
-  const kept: Uint8Array[] = [];
+  const kept = new Kept(b);
   let header: Uint8Array | null = null;
   let orientation = 1;
   let i = 12;
@@ -249,7 +306,7 @@ function cleanWebp(b: Uint8Array): Uint8Array | null {
       header = b.slice(i, padded);
     } else if (WEBP_KEEP.has(type)) {
       if (type !== 'ICCP' && type !== 'ANIM') sawPicture = true;
-      kept.push(b.subarray(i, padded));
+      kept.add(i, padded);
     } else if (type === 'EXIF') {
       // some writers put "Exif\0\0" in front of the block
       const at = startsWith(b, i + 8, EXIF_HEAD) ? i + 14 : i + 8;
@@ -265,9 +322,9 @@ function cleanWebp(b: Uint8Array): Uint8Array | null {
   if (header) {
     // the header lists what the file holds: bit 3 = camera notes, bit 2 = XMP notes
     header[8] = (header[8] & ~0x0c) | (orientation !== 1 ? 0x08 : 0);
-    parts.push(header, ...kept);
+    parts.push(header, ...kept.parts());
     if (orientation !== 1) parts.push(riffChunk('EXIF', orientationTiff(orientation)));
-  } else parts.push(...kept);
+  } else parts.push(...kept.parts());
   const body = join(parts);
   const out = new Uint8Array(12 + body.length);
   out.set(bytesOf('RIFF'), 0);
@@ -289,7 +346,8 @@ function cleanGif(b: Uint8Array): Uint8Array | null {
   let i = 13;
   if (b[10] & 0x80) i += 3 * (1 << ((b[10] & 7) + 1));
   if (i > b.length) return null;
-  const kept: Uint8Array[] = [b.subarray(0, i)];
+  const kept = new Kept(b);
+  kept.add(0, i);
   /** The end of a run of sub-blocks starting at `at` (after its closing zero), or -1. */
   const subBlocks = (at: number): number => {
     while (at < b.length) {
@@ -302,8 +360,8 @@ function cleanGif(b: Uint8Array): Uint8Array | null {
   while (i < b.length) {
     const kind = b[i];
     if (kind === 0x3b) {
-      kept.push(b.subarray(i, i + 1));
-      return join(kept);
+      kept.add(i, i + 1);
+      return join(kept.parts());
     }
     if (kind === 0x2c) {
       if (i + 10 > b.length) return null;
@@ -311,7 +369,7 @@ function cleanGif(b: Uint8Array): Uint8Array | null {
       if (b[i + 9] & 0x80) at += 3 * (1 << ((b[i + 9] & 7) + 1));
       const end = subBlocks(at + 1); // one byte (code size), then the picture data
       if (end < 0) return null;
-      kept.push(b.subarray(i, end));
+      kept.add(i, end);
       i = end;
     } else if (kind === 0x21) {
       if (i + 2 > b.length) return null;
@@ -320,7 +378,7 @@ function cleanGif(b: Uint8Array): Uint8Array | null {
       if (end < 0) return null;
       let keep = label === 0xf9 || label === 0x01; // timing and transparency; drawn text
       if (label === 0xff) keep = b[i + 2] === 11 && GIF_APPS.has(ascii(b, i + 3, 11));
-      if (keep) kept.push(b.subarray(i, end));
+      if (keep) kept.add(i, end);
       i = end;
     } else return null;
   }
@@ -351,9 +409,11 @@ export function cleanImageBytes(b: Uint8Array): Cleaned | null {
   return { format, bytes: out, removed: b.length - out.length };
 }
 
-/** For bytes on their way into or out of a card file: cleaned when they are a picture this module knows, else as they are. */
-export function cleanedOrSame(bytes: Uint8Array, mime: string): Uint8Array {
-  if (!mime.startsWith('image/')) return bytes;
+/**
+ * For bytes on their way into or out of a card file: cleaned when they are a picture this module knows, else as they are.
+ * The bytes say what they are; the type a card file gives them is not asked.
+ */
+export function cleanedOrSame(bytes: Uint8Array, _mime?: string): Uint8Array {
   return cleanImageBytes(bytes)?.bytes ?? bytes;
 }
 
@@ -390,9 +450,31 @@ async function drawnAgain(blob: Blob): Promise<Blob | null> {
   }
 }
 
+/**
+ * A picture drawn again and stored without loss (PNG), for a file whose structure cannot be followed: what the screen shows
+ * of it stays, pixel for pixel, and nothing else of the file does. null when this browser cannot show it.
+ */
+export async function drawnAgainExact(bytes: Uint8Array, type = ''): Promise<Uint8Array | null> {
+  if (typeof createImageBitmap !== 'function' || typeof OffscreenCanvas === 'undefined') return null;
+  let bmp: ImageBitmap;
+  try {
+    bmp = await createImageBitmap(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: type.startsWith('image/') ? type : '' }));
+  } catch {
+    return null;
+  }
+  try {
+    const c = new OffscreenCanvas(bmp.width, bmp.height);
+    c.getContext('2d')!.drawImage(bmp, 0, 0);
+    return new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer());
+  } catch {
+    return null;
+  } finally {
+    bmp.close();
+  }
+}
+
 /** A stored picture without the notes, never drawn again (so its format stays what the card says it is). */
 export async function cleanStoredBlob(blob: Blob): Promise<Blob> {
-  if (!blob.type.startsWith('image/')) return blob;
   const done = cleanImageBytes(new Uint8Array(await blob.arrayBuffer()));
   return !done || done.removed === 0 ? blob : new Blob([done.bytes as Uint8Array<ArrayBuffer>], { type: blob.type });
 }

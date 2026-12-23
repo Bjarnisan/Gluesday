@@ -122,10 +122,51 @@ describe('camera notes: JPEG', () => {
     }
   });
 
-  it('gives up on a file that is cut short (the caller draws it again)', () => {
-    const { file } = jpegWithNotes(1);
-    expect(cleanImageBytes(file.subarray(0, file.length - 40))).toBeNull();
+  it('a file that is cut short, or has a stray byte between two parts, loses its notes all the same', () => {
+    const { file, picture } = jpegWithNotes(6);
+    const cut = cleanImageBytes(file.subarray(0, file.length - 40))!; // ends inside the picture data
+    for (const n of NOTES) expect(has(cut.bytes, n), n).toBe(false);
+    expect(hasBytes(cut.bytes, picture[0])).toBe(true);
+    expect(orientationOfTiff(cut.bytes, cut.bytes.indexOf(0x4d, 20))).toBe(6);
+    // one byte that belongs to nothing, right after the first header
+    const stray = cat(file.subarray(0, 20), [0x00], file.subarray(20));
+    const done = cleanImageBytes(stray)!;
+    for (const n of NOTES) expect(has(done.bytes, n), n).toBe(false);
+    for (const part of picture) expect(hasBytes(done.bytes, part)).toBe(true);
+    // nothing of a picture in it at all
     expect(cleanImageBytes(Uint8Array.from([0xff, 0xd8, 0xff]))).toBeNull();
+    expect(cleanImageBytes(cat([0xff, 0xd8], seg(0xe1, cat(text('Exif\0\0'), text('TEST-PLACE')))))).toBeNull();
+  });
+
+  it('the first header goes along without the small preview it may hold', () => {
+    const scan = cat(seg(0xda, Uint8Array.from([1, 1, 0, 0, 63, 0])), [0x12, 0x34]);
+    const header = cat(text('JFIF\0'), [1, 2, 1, 0, 72, 0, 72, 2, 1], text('TEST-SMALL-PREVIEW'));
+    const out = cleanImageBytes(cat([0xff, 0xd8], seg(0xe0, header), scan, [0xff, 0xd9]))!.bytes;
+    expect(has(out, 'TEST-SMALL-PREVIEW')).toBe(false);
+    // version 1.2, 72 dots per inch, a preview of 0 by 0
+    expect([...out.subarray(0, 20)]).toEqual([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1, 2, 1, 0, 72, 0, 72, 0, 0]);
+    expect(hasBytes(out, scan)).toBe(true);
+  });
+
+  it('a file of very many tiny parts takes no longer than its size', () => {
+    const n = 1_000_000;
+    const flood = new Uint8Array(4 + n * 2 + 8);
+    flood.set([0xff, 0xd8]);
+    flood.set([0xff, 0xda, 0, 2], 2);
+    for (let i = 0; i < n; i++) flood.set([0xff, 0xd0 + (i & 7)], 6 + i * 2);
+    flood.set([0xff, 0xd9], 6 + n * 2);
+    const t = performance.now();
+    const done = cleanImageBytes(flood.subarray(0, 8 + n * 2))!;
+    expect(done.removed).toBe(0);
+    expect(performance.now() - t).toBeLessThan(1500);
+    // the same for a GIF of a million empty text blocks
+    const gif = new Uint8Array(13 + n * 3 + 1);
+    gif.set(text('GIF89a'));
+    for (let i = 0; i < n; i++) gif.set([0x21, 0x01, 0], 13 + i * 3);
+    gif[13 + n * 3] = 0x3b;
+    const t2 = performance.now();
+    expect(cleanImageBytes(gif)!.removed).toBe(0);
+    expect(performance.now() - t2).toBeLessThan(1500);
   });
 });
 
@@ -168,6 +209,16 @@ describe('camera notes: PNG', () => {
 
   it('gives up when a part it does not know is one the picture needs', () => {
     expect(cleanImageBytes(cat(SIG, ihdr, pngChunk('XYZa', text('x')), idat, end))).toBeNull();
+  });
+
+  it('a file that is cut short loses its notes all the same', () => {
+    const whole = png(1);
+    const cut = whole.subarray(0, whole.length - end.length - 18 - 5); // ends inside the picture data
+    const out = cleanImageBytes(cut)!;
+    for (const n of ['TEST-OWNER-NAME', 'TEST-PLACE', 'TEST-COMMENT', 'TEST-CAMERA', 'TEST-PROGRAM-NOTE']) expect(has(out.bytes, n), n).toBe(false);
+    expect(out.bytes).toEqual(cat(SIG, ihdr, iccp, idat.subarray(0, idat.length - 5)));
+    // cut before any picture data: nothing to keep
+    expect(cleanImageBytes(cat(SIG, ihdr, pngChunk('tEXt', text('Author\0TEST-OWNER-NAME'))))).toBeNull();
   });
 
   it('the checksum is the standard one', () => {
@@ -244,5 +295,9 @@ describe('camera notes: other bytes', () => {
     expect(cleanedOrSame(odd, 'image/png')).toBe(odd);
     const { file } = jpegWithNotes(1);
     expect(has(cleanedOrSame(file, 'image/jpeg'), 'TEST-PLACE')).toBe(false);
+  });
+  it('the bytes say what a file is, not the type a card gives it', () => {
+    const { file } = jpegWithNotes(1);
+    for (const type of ['application/octet-stream', 'image/avif', '']) expect(has(cleanedOrSame(file, type), 'TEST-PLACE'), type).toBe(false);
   });
 });

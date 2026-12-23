@@ -7,7 +7,7 @@ import { newId } from '../util/random';
 import { startDecode } from '../glitter/deposit/cache';
 import { startBake } from '../crumple/maps';
 import { CREASE_MIME } from '../crumple/record';
-import { cleanImageBlob } from './cleanImage';
+import { cleanImageBlob, cleanStoredBlob } from './cleanImage';
 
 /** Mime of a glitter deposit (glitter/model.ts GLITTER_MIME; repeated here so the store pulls in no more than the cache). */
 const GLITTER_MIME = 'application/x-gluesday-glitter';
@@ -52,6 +52,8 @@ export async function imageSize(blob: Blob): Promise<{ width: number; height: nu
  */
 export async function putAsset(blob: Blob, kind: AssetKind, name: string, extra: Partial<AssetMeta> = {}, id?: ID): Promise<AssetMeta> {
   if (blob.type.startsWith('image/')) blob = await cleanImageBlob(blob).catch(() => blob);
+  // a picture file that came without a type: its bytes say what it is
+  else if (kind === 'source' || kind === 'generated' || kind === 'reference') blob = await cleanStoredBlob(blob).catch(() => blob);
   const size = blob.type.startsWith('image/') ? await imageSize(blob) : { width: 0, height: 0 };
   const meta: AssetMeta = {
     id: id ?? newId('a_'),

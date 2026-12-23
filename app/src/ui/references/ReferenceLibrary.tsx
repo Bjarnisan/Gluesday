@@ -337,9 +337,9 @@ export function ReferenceLibraryView(props: { onClose: () => void; initialCatego
           actions={(_, i) => (
             <>
               <PinButton cat={cat} img={ordered[i]} size="md" />
-              {ordered[i].sourcePage && (
+              {webLink(ordered[i].sourcePage) && (
                 <Setting level="all">
-                  <Button variant="plain" onClick={() => window.open(ordered[i].sourcePage, '_blank', 'noopener')}>
+                  <Button variant="plain" title={webLink(ordered[i].sourcePage)!.href} onClick={() => window.open(webLink(ordered[i].sourcePage)!.href, '_blank', 'noopener')}>
                     Source page ↗
                   </Button>
                 </Setting>

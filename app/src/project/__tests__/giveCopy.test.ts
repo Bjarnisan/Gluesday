@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { strFromU8, unzipSync } from 'fflate';
 import { createImageLayer, createProject, createTextLayer } from '../../model/factory';
 import type { AssetMeta, Project } from '../../model/types';
-import { giveDoc, giveLine, giveSummary, packGiveCopy } from '../giveCopy';
+import { giveChoices, giveDoc, giveLine, giveSummary, packGiveCopy, safeSound } from '../giveCopy';
+import { wavBytes, wavSamples } from '../../puppet/clips';
 import { hiddenPixels, keepSpans, paintHidden, trimCandidates, trimMargin } from '../giveTrim';
 import { normalizeProject } from '../zip';
 
@@ -113,11 +114,207 @@ describe('a copy to give to somebody: the file', () => {
 
   it('says in one line what is in it and what is not', () => {
     const s = giveSummary(busyCard(), 12);
-    expect(s).toEqual({ pictures: 1, unused: 3, references: 1, steps: 12, scraps: 2 });
+    expect(s).toMatchObject({ pictures: 1, unused: 3, references: 1, steps: 12, scraps: 2, unseen: { hidden: 0, outside: 0, torn: 0, sounds: 0, soundsUsed: 0 } });
     const line = giveLine(s);
     expect(line.inside).toBe('In the file: the card as it is now and the 1 picture on it.');
     expect(line.left).toBe('Left out: your 12 undo steps, 3 pictures that are not on the card, the mood board (1 picture), the scraps on your desk and the names of your photo files.');
-    expect(giveLine({ pictures: 0, unused: 0, references: 0, steps: 0, scraps: 0 })).toEqual({ inside: 'In the file: the card as it is now.', left: 'Left out: the names of your photo files.' });
+    expect(giveLine(giveSummary(createProject({ name: 'x' }), 0))).toEqual({ inside: 'In the file: the card as it is now.', left: 'Left out: the names of your photo files.' });
+  });
+});
+
+describe('a copy to give to somebody: what cannot be seen on the card', () => {
+  const crop = { x: 0, y: 0, w: 400, h: 300 };
+  /** A card with a photo, and one of each kind of thing that is on it without being seen. */
+  function fullCard(): Project {
+    const p = createProject({ name: 'x' });
+    p.assets = {
+      a: meta('a', 'source', 'IMG_1'),
+      h: meta('h', 'source', 'IMG_2'),
+      g: meta('g', 'source', 'IMG_3'),
+      o: meta('o', 'source', 'IMG_4'),
+      t: meta('t', 'source', 'IMG_5'),
+      snd: meta('snd', 'audio', 'pet-barks.wav', { mime: 'audio/wav' }),
+    };
+    const photo = (id: string, name: string) => createImageLayer(p, { sourceAssetId: id, maskAssetId: null, crop, name });
+    const seen = photo('a', 'seen');
+    const hid = photo('h', 'hidden by its own eye');
+    hid.visible = false;
+    const words = createTextLayer(p, 'WORDS NOBODY SEES');
+    words.visible = false;
+    const inGroup = photo('g', 'hidden with its group');
+    const off = photo('o', 'far off the card');
+    off.transform.x = -5000;
+    const torn = photo('t', 'a torn half');
+    torn.fromDesk = { v: 1, keep: [[0, 0, 10, 0, 10, 10]] };
+    const door = photo('a', 'a door taken off for a moment');
+    door.visible = false;
+    door.moves = { v: 1, id: 'm1', kind: 'flap', part: 'door', off: true };
+    p.layers = [seen, hid, words, inGroup, off, torn, door];
+    p.groups = { v: 1, list: [{ id: 'grp', name: 'a group that is switched off', visible: false, locked: false }], parent: { [inGroup.id]: 'grp' } };
+    p.peels = [{ layerId: hid.id, x: 0, y: 0, rotation: 0, w: 1, h: 1 } as NonNullable<Project['peels']>[number]];
+    return p;
+  }
+
+  it('hidden pieces, photos off the card and torn pieces stay behind, with their pictures', () => {
+    const p = fullCard();
+    const { doc, assetIds, unseen } = giveDoc(p);
+    expect(unseen).toMatchObject({ hidden: 3, outside: 1, torn: 1 });
+    expect(doc.layers.map((l) => l.name)).toEqual(['seen', 'a door taken off for a moment']);
+    expect(assetIds).toEqual(['a']);
+    const text = JSON.stringify(doc);
+    for (const gone of ['WORDS NOBODY SEES', 'switched off', 'hidden', 'far off', 'torn half']) expect(text.includes(gone), gone).toBe(false);
+    expect(doc.groups).toBeUndefined();
+    expect(doc.peels).toEqual([]);
+    // and the card opens
+    const back = normalizeProject(JSON.parse(text));
+    expect(back.layers).toHaveLength(2);
+  });
+
+  it('the same on a page that is not open', () => {
+    const p = fullCard();
+    const page = { face: { color: [1, 1, 1], imageAssetId: null }, layers: p.layers, groups: p.groups, peels: p.peels };
+    p.opening = { v: 1, fold: 'side', open: 'front', parked: { back: page } } as unknown as Project['opening'];
+    p.layers = [];
+    delete p.groups;
+    delete p.peels;
+    const { doc, assetIds, unseen } = giveDoc(p);
+    expect(unseen).toMatchObject({ hidden: 3, outside: 1, torn: 1 });
+    expect(doc.opening!.parked.back!.layers.map((l) => l.name)).toEqual(['seen', 'a door taken off for a moment']);
+    expect(assetIds).toEqual(['a']);
+  });
+
+  it('each kind goes along when the person says so, and only that kind', () => {
+    const p = fullCard();
+    expect(giveDoc(p, { hidden: true }).assetIds.sort()).toEqual(['a', 'g', 'h']);
+    expect(giveDoc(p, { hidden: true }).doc.groups!.list[0].name).toBe('a group that is switched off');
+    expect(giveDoc(p, { outside: true }).assetIds.sort()).toEqual(['a', 'o']);
+    expect(giveDoc(p, { torn: true }).assetIds.sort()).toEqual(['a', 't']);
+    expect(giveDoc(p, { hidden: true, outside: true, torn: true }).doc.layers).toHaveLength(7);
+  });
+
+  it('the dialog names each kind, with a tick box that is off, and says what stays out', () => {
+    const p = fullCard();
+    const s = giveSummary(p, 0);
+    expect(giveChoices(s)).toEqual([
+      { key: 'hidden', label: 'Take 3 hidden pieces along' },
+      { key: 'outside', label: 'Take 1 photo that lies off the card along' },
+      { key: 'torn', label: 'Take 1 torn piece along, with the part that was torn off' },
+    ]);
+    expect(giveLine(s)).toEqual({
+      inside: 'In the file: the card as it is now and the 1 picture on it.',
+      left: 'Left out: 3 hidden pieces, 1 photo that lies off the card, 1 torn piece, 4 pictures that are not on the card and the names of your photo files.',
+    });
+    const ticked = giveSummary(p, 0, { hidden: true });
+    expect(giveLine(ticked).inside).toBe('In the file: the card as it is now and the 3 pictures on it.');
+    expect(giveLine(ticked).left).toBe('Left out: 1 photo that lies off the card, 1 torn piece, 2 pictures that are not on the card and the names of your photo files.');
+    expect(giveChoices(giveSummary(createProject({ name: 'x' }), 0))).toEqual([]);
+  });
+
+  it('a photo that only reaches over the edge of the card is on it', () => {
+    const p = fullCard();
+    const l = p.layers[4];
+    l.transform.x = -20;
+    expect(giveDoc(p).unseen.outside).toBe(0);
+  });
+});
+
+describe('a copy to give to somebody: the pet’s own sounds', () => {
+  const clips = [
+    { from: 0, len: 4, hz: 400 },
+    { from: 4, len: 3, hz: 500 },
+    { from: 7, len: 5, hz: 600 },
+  ];
+  function petCard(voice: string, used: number[]): Project {
+    const p = createProject({ name: 'x' });
+    p.assets = { snd: meta('snd', 'audio', 'pet-barks.wav', { mime: 'audio/wav' }) };
+    p.puppet = { voice, mine: { assetId: 'snd', clips, used } } as unknown as Project['puppet'];
+    return p;
+  }
+
+  it('sounds that are ticked and used go along; the others stay behind', () => {
+    const { doc, assetIds, unseen, sound } = giveDoc(petCard('mine', [2, 0]));
+    expect(unseen).toMatchObject({ sounds: 1, soundsUsed: 2 });
+    expect(assetIds).toEqual(['snd']);
+    expect(sound).toEqual({ assetId: 'snd', keep: [{ from: 0, len: 4 }, { from: 7, len: 5 }] });
+    expect(doc.puppet!.mine).toEqual({ assetId: 'snd', clips: [{ from: 0, len: 4, hz: 400 }, { from: 4, len: 5, hz: 600 }], used: [0, 1] });
+    // the file is cut to them
+    const all = Float32Array.from({ length: 12 }, (_, i) => (i + 1) / 16);
+    const cut = safeSound(wavBytes(all), sound!.keep)!;
+    expect([...wavSamples(cut.buffer as ArrayBuffer)].map((x) => Math.round(x * 16))).toEqual([1, 2, 3, 4, 8, 9, 10, 11, 12]);
+  });
+
+  it('a recording the card does not use stays behind whole', () => {
+    const { doc, assetIds, unseen } = giveDoc(petCard('dog', [0]));
+    expect(unseen).toMatchObject({ sounds: 3, soundsUsed: 0 });
+    expect(assetIds).toEqual([]);
+    expect(doc.puppet!.mine).toBeUndefined();
+    expect(doc.assets).toEqual({});
+  });
+
+  it('they go along when the person says so, and the dialog says which do', () => {
+    const p = petCard('mine', [1]);
+    const all = giveDoc(p, { sounds: true });
+    expect(all.sound).toBeUndefined();
+    expect(all.doc.puppet!.mine).toEqual(p.puppet!.mine);
+    expect(giveChoices(giveSummary(p, 0))).toEqual([{ key: 'sounds', label: 'Take 2 sounds of your pet along that the card does not use' }]);
+    expect(giveLine(giveSummary(p, 0))).toEqual({ inside: 'In the file: the card as it is now and 1 sound of your pet.', left: 'Left out: 2 sounds of your pet that the card does not use and the names of your photo files.' });
+    expect(giveLine(giveSummary(p, 0, { sounds: true })).inside).toBe('In the file: the card as it is now and 3 sounds of your pet.');
+    expect(giveDoc(petCard('dog', [0]), { sounds: true }).assetIds).toEqual(['snd']);
+  });
+
+  it('only the sound itself is written: a file with anything else in it does not go along', () => {
+    const plain = wavBytes(Float32Array.from([0.25, -0.25, 0.5]));
+    expect(safeSound(plain)).toEqual(plain);
+    const longer = new Uint8Array(plain.length + 20);
+    longer.set(plain);
+    longer.set(Uint8Array.from('LIST a note here', (c) => c.charCodeAt(0)), plain.length);
+    expect(safeSound(longer)).toEqual(plain);
+    const other = plain.slice();
+    other[22] = 2; // two channels: not what the program writes
+    expect(safeSound(other)).toBeNull();
+    expect(safeSound(Uint8Array.from('ID3 some other sound file, with words in it....', (c) => c.charCodeAt(0)))).toBeNull();
+    expect(safeSound(plain, [{ from: 2, len: 5 }])).toBeNull();
+  });
+});
+
+describe('a copy to give to somebody: only what the lists name', () => {
+  it('a text at a place no list names is not written, at any depth', () => {
+    const p = busyCard();
+    const add = (to: unknown, value: unknown): void => void ((to as Record<string, unknown>).addedLater = value);
+    add(p.layers[0], 'A NOTE ON A PIECE');
+    add(p.layers[0].look, { deep: ['A NOTE IN A LIST'] });
+    add(p.background, 'A NOTE ON THE BACKGROUND');
+    add(p.finish, { text: 'A NOTE IN THE FINISH' });
+    add(p.canvas, 'A NOTE ON THE SIZE');
+    p.layers[1].fromDesk = { v: 1, creased: 3, text: 'THE WORDS A PIECE WAS TORN FROM' };
+    const { doc } = giveDoc(p);
+    const text = JSON.stringify(doc);
+    for (const gone of ['A NOTE', 'THE WORDS A PIECE']) expect(text.includes(gone), gone).toBe(false);
+    expect(doc.layers[1].fromDesk).toEqual({ v: 1, creased: 3 });
+    // numbers and the program's own fixed words pass
+    add(p.layers[0], { n: 3, on: true, kind: 'inside-left' });
+    expect((giveDoc(p).doc.layers[0] as unknown as Record<string, unknown>).addedLater).toEqual({ n: 3, on: true, kind: 'inside-left' });
+  });
+
+  it('what the lists do name is written as it is', () => {
+    const p = createProject({ name: 'A card for Grandma, 2026!' });
+    p.layers = [createTextLayer(p, 'Happy birthday,\ndear Grandma'), createImageLayer(p, { sourceAssetId: 'a', maskAssetId: null, crop: { x: 0, y: 0, w: 4, h: 3 }, name: 'A photo' })];
+    p.assets = { a: meta('a', 'source', 'x') };
+    const { doc } = giveDoc(p);
+    expect(doc.layers).toEqual(p.layers);
+    for (const k of ['id', 'name', 'styleId', 'canvas', 'background', 'lighting', 'finish', 'pieceDefaults', 'editMode'] as const) expect(doc[k], k).toEqual(p[k]);
+  });
+
+  it('a piece named after a photo that is no longer on the card loses that name too, and the copy does not say when the card was made', () => {
+    const p = busyCard();
+    p.layers[1].name = 'the photo we took off again, as words';
+    p.createdAt = 1_700_000_000_000;
+    p.updatedAt = 1_700_000_500_000;
+    const { doc } = giveDoc(p);
+    expect(doc.layers[1].name).toBe('Photo, as words');
+    expect('createdAt' in doc || 'updatedAt' in doc).toBe(false);
+    expect(JSON.stringify(doc).includes('17000')).toBe(false);
+    expect(Number.isFinite(normalizeProject(JSON.parse(JSON.stringify(doc))).createdAt)).toBe(true);
   });
 });
 
