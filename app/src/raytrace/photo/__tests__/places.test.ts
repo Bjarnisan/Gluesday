@@ -1,13 +1,17 @@
 /** The light round a photo: a second lamp in every shot, and walls with colours. White paper keeps its light, and light and colour change over it as on real paper. */
 import { describe, expect, it } from 'vitest';
+import { createProject } from '../../../model/factory';
+import { presetLighting } from '../../../model/scene';
+import { computeLight } from '../../../render/light';
 import { hash01 } from '../../../render/util';
 import type { RtLight, V3 } from '../../scene';
 import { luminance } from '../../scene';
 import { ANGLES, aim } from '../camera';
-import { flatOf, SHAPE, skyFlat, type Placed } from '../light';
+import { lightOf } from '../casual';
+import { flatOf, keptWarmth, placeLamps, SHAPE, skyFlat, type Placed } from '../light';
 import { across, addSecond, DARKEST, hazeOf, shareWith, SIDE, sideOf, upright, wanted } from '../places/second';
 import { blockers, seenOf } from '../places/shade';
-import { DEPTH, lying, shaded, shadowOn, SOFT, standing, unseen } from '../places/shadow';
+import { DEPTH, lying, shaded, shadowOn, standing, unseen } from '../places/shadow';
 import { colourWalls } from '../places/walls';
 
 const W = 127, H = 178, TOP = 0.3, MID: V3 = [W / 2, H / 2, TOP], SHEET = { w: W, h: H, mid: MID };
@@ -83,6 +87,28 @@ it('on a card that stands, the side to the second lamp stays much darker than th
   }
 });
 
+it('the second lamp never outshines the main light on a standing card, by day, in the evening and by candle, hard or soft', () => {
+  // (it once shone straight onto the side: orange, and as bright as the front)
+  for (const id of ['daylight-window', 'christmas-evening', 'candlelight']) {
+    const project = createProject();
+    project.lighting = presetLighting(id);
+    const rig = computeLight(project, { cardThickMm: 0.3 }).rig!, warm = keptWarmth(rig);
+    for (let n = 0; n < 12; n++) {
+      const s = lightOf(`p_${n % 4}`, n), p = placeLamps(rig, MID, s), had = p.lamps.length;
+      for (const l of p.lamps) l.radiance = l.radiance.map((x, c) => x * warm[c]) as V3;
+      const front = upright(p, MID);
+      addSecond(p, { ...SHEET, stands: true }, warm, (k) => hash01(`p_${n % 4}`, 'light', n, k), n, s.hard);
+      if (p.lamps.length === had) continue; // (a full rig, or a flash)
+      const l = p.lamps[p.lamps.length - 1];
+      // on any upright side, wherever it looks
+      for (let a = 0; a < 12; a++) {
+        const side: V3 = [Math.cos((a * Math.PI) / 6), Math.sin((a * Math.PI) / 6), 0];
+        expect(luminance(l.radiance) * seenOf(l, MID, [], side), `${id}, shot ${n}`).toBeLessThanOrEqual(0.2 * front);
+      }
+    }
+  }
+});
+
 describe('the walls of a room', () => {
   const N = 64, room = (id: string): Float32Array => { const px = new Float32Array(N * N * 4).fill(0.5); colourWalls(px, N, [0.5, 0.866, 0], (k) => hash01(id, 'walls', k)); return px; };
   /** What a sheet that stands on the table and faces n shows of it. */
@@ -140,11 +166,12 @@ describe('what takes light from the card', { timeout: 120000 }, () => {
     for (const { cams, got } of there) for (const m of got.body.put([], 0, 0, 0, 0)) for (const c of cams) expect(unseen(m.positions, c)).toBe(true);
   });
 
-  it('takes a little to a good deal, and never makes the card look dirty', () => {
+  it('makes a large part of the card darker, and never makes it look dirty', () => {
     const deep = there.map((s) => s.got.depth).sort((a, b) => a - b);
     expect(deep[0]).toBeGreaterThanOrEqual(0.05);
     expect(deep[deep.length - 1]).toBeLessThanOrEqual(DEPTH[1]);
-    expect(deep[Math.floor(deep.length / 2)]).toBeGreaterThan(0.09);
+    const broad = there.map((s) => s.got.broad).sort((a, b) => a - b);
+    expect(broad[Math.floor(broad.length / 2)]).toBeGreaterThan(0.1);
     for (const { p, haze, got } of there) {
       expect(got.darker).toBeLessThanOrEqual(Math.max(DARKEST, bare(p, haze)) + 0.02);
       expect(got.gain).toBeGreaterThanOrEqual(0.999);
@@ -158,8 +185,8 @@ describe('what takes light from the card', { timeout: 120000 }, () => {
       for (const y of [-0.3, 0.3]) for (const over of [true, false]) {
         const left = Array.from({ length: 12 }, (_, i) => -0.45 + (0.9 * i) / 11).map((s): V3 => (over ? [MID[0] + s * W, MID[1] + y * H, TOP] : [MID[0] + y * W, MID[1] + s * H, TOP])).map((q) => at(q, by) / at(q, []));
         const step = (0.9 * (over ? W : H)) / 11;
-        // (all of it may go within SOFT; a little steeper in its middle)
-        for (let i = 1; i < left.length; i++) expect(Math.abs(left[i] - left[i - 1])).toBeLessThan((2.2 * DEPTH[1] * step) / SOFT);
+        // (0.4 % of the light in a mm)
+        for (let i = 1; i < left.length; i++) expect(Math.abs(left[i] - left[i - 1])).toBeLessThan(0.004 * step);
       }
     }
   });

@@ -13,9 +13,14 @@ import { add, cross, dot, egg, limb, mul } from './shapes';
 import type { Placed } from '../light';
 
 /** How wide the shadow's edge is at least, mm on the card: nobody can point at it. */
-export const SOFT = 110;
+export const SOFT = 125;
 /** How much of the light it takes at the darkest place, against the lightest: from hardly to clearly. */
-export const DEPTH = [0.08, 0.2] as const;
+export const DEPTH = [0.14, 0.32] as const;
+/** How much darker the darker quarter of the card is to be than the lighter one in the picture, all light together: a shadow in one corner is not seen, and one
+ *  that evens out what the lamp loses by itself does harm. */
+const BROAD = [0.1, 0.18] as const;
+/** The camera makes up for this much at most: a body that shades all of the card brings nothing. */
+const MOST_GAIN = 1.25;
 /** Below this it is not worth a body. */
 const LEAST = 0.05;
 
@@ -53,12 +58,18 @@ export interface Shadow {
   /** What the body takes at the darkest place against the lightest, and how much darker the darkest place of the whole card is then in the picture. */
   depth: number;
   darker: number;
+  /** The same for the darker quarter of it against the lighter one. */
+  broad: number;
 }
 
 const CLOTH = stuff(linear('#4a4b50'), 1, 0), HAIR = stuff([0.03, 0.022, 0.017], 0.6), WOOD = stuff(linear('#6e675c'), 0.7), LEAF = stuff(linear('#4c5a44'), 0.6);
 
 /** The shadow of a shot, or null if none fits (a flash, the sun alone, a lamp too close). haze: what a white sheet shows of the room; cams: every camera of this scene. */
-export function shadowOn(p: Placed, face: Face, haze: V3, cams: readonly RtCamera[], r: Dice): Shadow | null {
+export function shadowOn(...of: Parameters<typeof shadowSteps>): Shadow | null {
+  for (const steps = shadowSteps(...of); ; ) { const s = steps.next(); if (s.done) return s.value; }
+}
+/** The same in small steps, so that the window stays awake. */
+export function* shadowSteps(p: Placed, face: Face, haze: V3, cams: readonly RtCamera[], r: Dice): Generator<void, Shadow | null> {
   const l = p.lamps.find((x) => !x.flash);
   if (!l || p.lamps.some((x) => x.flash)) return null;
   const { mid, x, y, n } = face, way = add(l.center, mid, -1), far = Math.hypot(...way), to = unit(way), t = unit(cross([0, 0, 1], to)), up = cross(to, t);
@@ -66,10 +77,15 @@ export function shadowOn(p: Placed, face: Face, haze: V3, cams: readonly RtCamer
   const wide = 1.6 * Math.min(Math.hypot(...l.u), Math.hypot(...l.v)), soft = SOFT + 90 * r('soft'), first = soft / (soft + wide);
   const on = (a: number, b: number): V3 => add(add(mid, x, a), y, b), spots = Array.from({ length: 35 }, (_, i) => on(-0.94 + (0.47 * (i % 5)), -0.94 + (0.94 * Math.floor(i / 5)) / 3));
   const suns = luminance(haze) + p.suns.reduce((a, s) => a + luminance(s.color), 0);
-  const light = (by: readonly Blocker[]): number[] => spots.map((q) => suns + p.lamps.reduce((a, s) => a + luminance(s.radiance) * seenOf(s, q, by, n, 10), 0));
-  const open = light([]), most = Math.max(...open), shown = (y: number[]): number => { const s = y.map((v) => developed([v / most, v / most, v / most])[1]); return 1 - Math.min(...s) / Math.max(...s); };
+  // (it stands in the way of the main lamp; what it takes from the others is next to nothing)
+  const rest = spots.map((q) => suns + p.lamps.reduce((a, s) => a + (s === l ? 0 : luminance(s.radiance) * seenOf(s, q, [], n, 10)), 0)), own = luminance(l.radiance);
+  const light = (by: readonly Blocker[]): number[] => spots.map((q, i) => rest[i] + own * seenOf(l, q, by, n, 10));
+  const open = light([]), most = Math.max(...open), shown = (y: number[]): [darker: number, broad: number] => {
+    const s = y.map((v) => developed([v / most, v / most, v / most])[1]).sort((a, b) => a - b), sum = (v: number[]): number => v.reduce((a, b) => a + b, 0);
+    return [1 - s[0] / s[34], 1 - sum(s.slice(0, 9)) / sum(s.slice(-9))];
+  };
   if (most < 1e-6) return null;
-  const bare = shown(open), cap = Math.max(DARKEST, bare), want = DEPTH[0] + (DEPTH[1] - DEPTH[0]) * r('depth'), half = Math.max(Math.hypot(...x), Math.hypot(...y));
+  const [bare] = shown(open), cap = Math.max(DARKEST, bare), want = DEPTH[0] + (DEPTH[1] - DEPTH[0]) * r('depth'), enough = BROAD[0] + (BROAD[1] - BROAD[0]) * r('broad'), half = Math.max(Math.hypot(...x), Math.hypot(...y));
 
   for (let k = first; k <= 0.8; k += 0.08) {
     const from = (q: V3): V3 => add(q, add(l.center, q, -1), k), size = 0.5 * wide * k, slip = r('slip') - 0.5, side = r('side') < 0.5 ? 1 : -1;
@@ -96,22 +112,24 @@ export function shadowOn(p: Placed, face: Face, haze: V3, cams: readonly RtCamer
     const kinds = [somebody, bar, leaves], pick = r('kind') < 0.45 ? 0 : r('kind') < 0.7 ? 1 : 2, found: Shadow[] = [];
     for (let i = 0; i < 6; i++) {
       const make = kinds[(pick + (i >> 1)) % 3](i % 2 ? -side : side), judge = (s: number): Shadow => {
-        const body = make(s), after = light(blockers(body.put([], 0, 0, 0, 0))), left = after.map((v, j) => v / open[j]);
-        return { body, gain: most / Math.max(...after), depth: 1 - Math.min(...left) / Math.max(...left), darker: shown(after) };
+        const body = make(s), after = light(blockers(body.put([], 0, 0, 0, 0))), left = after.map((v, j) => v / open[j]), [darker, broad] = shown(after);
+        return { body, gain: most / Math.max(...after), depth: 1 - Math.min(...left) / Math.max(...left), darker, broad };
       };
+      const hidden = (b: Body): boolean => b.put([], 0, 0, 0, 0).every((m) => cams.every((c) => unseen(m.positions, c)) && clear(m.positions, face));
+      if (!hidden(make(0.4))) continue;
       let low = 0, high = 1, best: Shadow | null = null;
       for (let j = 0; j < 7; j++) {
+        yield;
         const s = (low + high) / 2, now = judge(s);
-        if (now.depth <= want && now.darker <= cap) { low = s; best = now; } else high = s;
+        if (now.depth <= want && now.darker <= cap && now.gain <= MOST_GAIN) { low = s; best = now; } else high = s;
       }
       if (!best || best.depth < LEAST) continue;
-      const all = best.body.put([], 0, 0, 0, 0);
-      if (!all.every((m) => cams.every((c) => unseen(m.positions, c))) || !all.every((m) => clear(m.positions, face))) continue;
-      if (best.depth > 0.8 * want) return best;
+      if (!hidden(best.body)) continue;
+      if (best.broad >= enough) return best;
       found.push(best);
     }
-    // (the light falls off by itself too, and both together must stay within the cap: where most is left for it)
-    if (found.length) return found.reduce((a, b) => (b.depth > a.depth ? b : a));
+    // (or what comes nearest to it)
+    if (found.length) return found.reduce((a, b) => (b.broad > a.broad ? b : a));
   }
   return null;
 }
