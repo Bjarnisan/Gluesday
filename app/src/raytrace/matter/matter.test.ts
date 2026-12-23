@@ -285,7 +285,17 @@ describe('an edge under clear glue', () => {
     expect(photo).toContain('solidBelow(bed.xyz');
     expect(traceWgsl('live')).not.toContain('solidBelow');
   });
-});
+
+  it('hot glue is a lens for the light of the paper under it, in photos only, and says so for the lamp, the room and the light that is thrown on', () => {
+    const photo = traceWgsl('photo');
+    expect(photo).toContain('q.light * open * lensed');
+    expect(photo).toContain('thr *= lensed');
+    for (const word of ['lensLight', 'lensed', 'LENS_WALL']) expect(traceWgsl('live')).not.toContain(word);
+    // a card without glue must not pay for it, and has to know what `lensed` is all the same
+    const bare = traceWgsl('photo', new Set());
+    expect(bare).not.toContain('lensed = lensLight(');
+    expect(bare).toContain('var<private> lensed: f32 = 1.0');
+  });});
 
 describe('glitter card', () => {
   it('is dyed flakes with undyed ones among them, and none gives back more light than it gets', () => {

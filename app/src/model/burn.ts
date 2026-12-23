@@ -73,6 +73,16 @@ export function normalizeBurn(v: unknown): BurnMap | undefined {
   const nums = [m.x0, m.y0, m.cell, m.w, m.h];
   if (!nums.every((x) => typeof x === 'number' && Number.isFinite(x))) return undefined;
   if (!(m.cell! > 0) || !Number.isInteger(m.w) || !Number.isInteger(m.h) || m.w! < 1 || m.h! < 1 || m.w! * m.h! > 4_000_000) return undefined;
+  // (the runs must decode and fill the three channels exactly, as encodeBurn writes them: else every draw would throw)
+  let s: string;
+  try {
+    s = atob(m.data);
+  } catch {
+    return undefined;
+  }
+  let cells = 0;
+  for (let i = 0; i < s.length; i += 2) cells += s.charCodeAt(i);
+  if (s.length % 2 || cells !== 3 * m.w! * m.h!) return undefined;
   return { v: 1, x0: m.x0!, y0: m.y0!, cell: m.cell!, w: m.w!, h: m.h!, data: m.data };
 }
 

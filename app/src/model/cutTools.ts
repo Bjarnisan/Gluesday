@@ -14,7 +14,7 @@ export const CUT_TOOLS: CutToolDef[] = [
 /**
  * Range of the cut margin (mm). A negative margin cuts INSIDE the subject's outline: the piece is
  * the subject shrunk by that much (trims a halo or a sloppy selection, or crops into the picture).
- * The sliders use both limits; cutPiece clamps to MARGIN_MIN_MM.
+ * The sliders use both limits; cutPiece clamps to both.
  */
 export const MARGIN_MIN_MM = -5;
 export const MARGIN_MAX_MM = 12;

@@ -1,6 +1,6 @@
 /**
  * Paper-built fonts on the single-stroke skeleton alphabet (fonts/skeleton.ts):
- *   snip-block    chunky block letters from straight scissor snips (curves become facets)
+ *   snip-block    chunky block letters; from Weekend crafter up with round curves, below that in straight cuts (a curve becomes facets)
  *   pinked-block  extra fat block letters for pinking shears
  *   torn-strip    every stroke is a separate hand-torn strip, overlapping at the joints
  *   kinder-wobble thick, wobbly, uneven kid-cut letters (one piece each)
@@ -11,14 +11,18 @@
 import type { FillSpec, PieceSource, Ring } from '../build/types';
 import type { PieceLook, RGB, Vec2 } from '../model/types';
 import { getPaperType } from '../model/papers';
-import { MASTER_LEVEL, childScale, ladderToResearch } from '../model/skill';
+import { colouredThrough } from '../model/paperSides';
+import { MASTER_LEVEL, childScale, ladderToResearch, nearestStop } from '../model/skill';
 import { Rng, hashSeed } from '../util/random';
 import {
   type GlyphBox,
   type LetterEnv,
   type PlacedGlyph,
   contrastRatio,
+  copyShape,
+  copyWarp,
   drawnByHand,
+  ownCopy,
   luminance,
   mix,
   smallPieceGlue,
@@ -47,7 +51,7 @@ import {
   type Mat,
 } from './geom';
 import { profileFromPoints, type FontImpl } from './layout';
-import { getSkeleton, pointAt, polylineLength, sampleStroke, smallCapsScale, CHILD_VARIANT, type Polyline, type SkelGlyph, type SkelVariant } from './skeleton';
+import { getSkeleton, pointAt, polylineLength, sampleStroke, smallCapsScale, CHILD_VARIANT, type Polyline, type SampleOpts, type SkelGlyph, type SkelVariant } from './skeleton';
 import { makePunchFont } from './punch';
 
 export interface SkelData {
@@ -189,14 +193,29 @@ const cutGlyph = (spec: SkelSpec) => (ch: string, env: LetterEnv, flat = 0): Gly
   return skelGlyphFn({ ...drawnSpec(spec, ch, env), sw: spec.sw * (1 - (1 - share) * (1 - childDrawn(env))) })(ch, flat);
 };
 
-/** Per-letter skeleton transform: horizontal stretch + smooth hand-drawn distortion field. */
-export function distorter(spec: SkelSpec, seed: number, ampMul = 1): (p: Vec2) => Vec2 {
+/** Per-letter skeleton transform: horizontal stretch + smooth hand-drawn distortion field, then the copy's own differences (g.own). */
+export function distorter(spec: SkelSpec, g: PlacedGlyph, ampMul = 1): (p: Vec2) => Vec2 {
   const a = spec.distort * ampMul;
   const xs = spec.xScale ?? 1;
-  if (a <= 0) return ([x, y]) => [x * xs, y];
-  const f = spec.distortFreq;
-  return ([x, y]) => [x * xs + a * noise2(x * f, y * f, seed), y + a * noise2(x * f + 17.3, y * f - 4.1, seed + 911)];
+  const f = spec.distortFreq, seed = g.seed;
+  const drawn = (p: Vec2): Vec2 => (a <= 0 ? [p[0] * xs, p[1]] : [p[0] * xs + a * noise2(p[0] * f, p[1] * f, seed), p[1] + a * noise2(p[0] * f + 17.3, p[1] * f - 4.1, seed + 911)]);
+  const own = copyWarp(g.own, [((g.box.data as SkelData).skel.width * xs) / 2, 0.5]);
+  return (p) => own(drawn(p));
 }
+
+/** The font with each copy of a skeleton letter cut in its own stroke weight (CopyShape.stroke). */
+export function withOwnStroke(f: FontImpl): FontImpl {
+  return {
+    ...f,
+    glyph(ch, env, seed, info) {
+      const b = f.glyph(ch, env, seed, info);
+      const own = b && isSkelBox(b) ? ownCopy(env) : 0;
+      return b && own > 0 ? { ...b, data: { ...(b.data as SkelData), sw: (b.data as SkelData).sw * copyShape(seed, own).stroke } } : b;
+    },
+  };
+}
+
+const isSkelBox = (b: GlyphBox): boolean => !!b.data && typeof b.data === 'object' && 'skel' in (b.data as object);
 
 /** Matrix skeleton -> layer px for a placed glyph. */
 export function placeMat(g: PlacedGlyph): Mat {
@@ -358,6 +377,12 @@ function ringPerimeter(r: Ring): number {
   return L;
 }
 
+/** Whether this hand draws the curves of a block letter round. Children cut them in straight lines: at Daycare and Kindergarten an O has eight sides. */
+const drawnRound = (env: LetterEnv): boolean => {
+  const level = env.ctx ? nearestStop(pieceLook(env).cut.skill).id : 'weekend';
+  return level !== 'daycare' && level !== 'kindergarten';
+};
+
 function makeBlockFont(id: string, spec: SkelSpec, pinked = false): FontImpl {
   const bigGlyph = cutGlyph(spec);
   // fat strokes plus the teeth eating in from both sides close the counters of small pinked
@@ -368,10 +393,11 @@ function makeBlockFont(id: string, spec: SkelSpec, pinked = false): FontImpl {
     const d = g.box.data as SkelData;
     const hw = d.sw / 2;
     const hand = drawnByHand(env);
-    const dist = distorter(spec, g.seed, hand);
+    const dist = distorter(spec, g, hand);
     const rng = new Rng(hashSeed(g.seed, 'blk'));
     const out: Ring[] = [];
-    const drawn = d.skel.strokes.map((st) => sampleStroke(st, { arcStepDeg: 45, coarse: true, phaseDeg: 22.5, tangent: 1 - hand }));
+    const curve: SampleOpts = !pinked && drawnRound(env) ? { arcStepDeg: 5, even: true } : { arcStepDeg: 45, coarse: true, phaseDeg: 22.5, tangent: 1 - hand };
+    const drawn = d.skel.strokes.map((st) => sampleStroke(st, curve));
     for (const [k, pl] of drawn.entries()) {
       const inBand = pl.pts.every(([, y]) => y >= -0.02 && y <= 1.02);
       const pts = pl.pts.map(dist);
@@ -512,7 +538,7 @@ function makeKinderFont(spec: SkelSpec): FontImpl {
   const polysFor = (g: PlacedGlyph): Ring[] => {
     const d = g.box.data as SkelData;
     const hw = d.sw / 2;
-    const dist = distorter(spec, g.seed);
+    const dist = distorter(spec, g);
     const M = placeMat(g);
     const px = scaleOf(M);
     const out: Ring[] = [];
@@ -664,7 +690,7 @@ function stripRing(line: Vec2[], hw: number, e0: number, e1: number, rng: Rng): 
 function tornStrips(g: PlacedGlyph, spec: SkelSpec): { ring: Ring; kind: 'strip' | 'dot' | 'fill' }[] {
   const d = g.box.data as SkelData;
   const hw = d.sw / 2;
-  const dist = distorter(spec, g.seed);
+  const dist = distorter(spec, g);
   const rng = new Rng(hashSeed(g.cutSeed, 'torn'));
   const out: { ring: Ring; kind: 'strip' | 'dot' | 'fill' }[] = [];
   for (const st of d.skel.strokes) {
@@ -1045,7 +1071,7 @@ interface RibbonPart {
 function ribbonParts(g: PlacedGlyph, spec: SkelSpec, env: LetterEnv): RibbonPart[] {
   const d = g.box.data as SkelData;
   const hw = d.sw / 2;
-  const dist = distorter(spec, g.seed, drawnByHand(env));
+  const dist = distorter(spec, g, drawnByHand(env));
   const out: RibbonPart[] = [];
   for (const st of d.skel.strokes) {
     const pl = sampleStroke(st, { arcStepDeg: 60, even: true });
@@ -1074,13 +1100,14 @@ function ribbonParts(g: PlacedGlyph, spec: SkelSpec, env: LetterEnv): RibbonPart
 }
 
 /**
- * Back of the strip: like origami paper, coloured on one side and near-white on the other (a
- * hint of the dye bleeds through). backingColor overrides it.
+ * Back of the strip: that of its paper (model/paperSides.ts). One colour all through: the same again. Foil and the like are coloured on one
+ * side and near-white on the other (a hint of the dye bleeds through). backingColor overrides it.
  */
 const RIBBON_PALE_CARD = 0.45, RIBBON_BACK_CONTRAST = 1.6;
 
 function ribbonBackColor(front: RGB, env: LetterEnv): RGB {
   if (env.layer.backingColor) return env.layer.backingColor;
+  if (colouredThrough(getPaperType(pieceLook(env).paper.type), false)) return front;
   // on a pale card a nearly white back cannot be seen, and with half its strips gone the word cannot be read:
   // there the dye has gone further through, until the strip stands out from the card
   const card = env.ctx?.project?.background?.color;
@@ -1246,7 +1273,7 @@ function facetsForPolyline(pts: Vec2[], closed: boolean, hw: number, miterLimit:
 function origamiFacets(g: PlacedGlyph, spec: SkelSpec, env: LetterEnv): Facet[] {
   const d = g.box.data as SkelData;
   const hw = d.sw / 2;
-  const dist = distorter(spec, g.seed, drawnByHand(env));
+  const dist = distorter(spec, g, drawnByHand(env));
   const out: Facet[] = [];
   for (const st of d.skel.strokes) {
     const pl = sampleStroke(st, { arcStepDeg: 45, coarse: true, phaseDeg: 22.5 });
@@ -1374,11 +1401,11 @@ export const RIBBON_SPEC: SkelSpec = { sw: 0.24, sb: 0.08, distort: 0.008, disto
 export const ORIGAMI_SPEC: SkelSpec = { sw: 0.3, sb: 0.07, distort: 0.006, distortFreq: 2, variant: 'round', ring: true };
 
 export const PAPER_FONTS: FontImpl[] = [
-  makeBlockFont('snip-block', SNIP_SPEC),
-  makeBlockFont('pinked-block', PINKED_SPEC, true),
-  makeTornFont(TORN_SPEC),
-  makeKinderFont(KINDER_SPEC),
-  makeRibbonFont(RIBBON_SPEC),
+  withOwnStroke(makeBlockFont('snip-block', SNIP_SPEC)),
+  withOwnStroke(makeBlockFont('pinked-block', PINKED_SPEC, true)),
+  withOwnStroke(makeTornFont(TORN_SPEC)),
+  withOwnStroke(makeKinderFont(KINDER_SPEC)),
+  withOwnStroke(makeRibbonFont(RIBBON_SPEC)),
   makePunchFont(),
-  makeOrigamiFont(ORIGAMI_SPEC),
+  withOwnStroke(makeOrigamiFont(ORIGAMI_SPEC)),
 ];

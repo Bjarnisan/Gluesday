@@ -180,6 +180,25 @@ describe('the second line of a tear', () => {
     expect(mean(gapOf({ ...stroke, wide })) - mean(gapOf(stroke))).toBeLessThan(0.12); // mm
   });
 
+  it('the line where the print ends is as rough as on real sheets, from a quarter of a mm to 4 mm', () => {
+    // three photos of torn printed sheets, each at three guesses of its scale: how far (mm) the line is off the mean of the points this far to both sides
+    const REAL: [number, number, number][] = [[0.25, 0.05, 0.076], [0.5, 0.097, 0.17], [1, 0.167, 0.301], [2, 0.3, 0.516], [4, 0.597, 1.14]];
+    for (const level of [0.5, 1]) {
+      const sum = REAL.map(() => 0), N = 10;
+      for (let seed = 1; seed <= N; seed++) {
+        const look = lookFor('torn', level), f = tornCut([rect(65, 32)], ctxOf('printer', { seed: seed * 7919, sizeMm: 65, featureMm: 32, look: { ...look, paper: { ...look.paper, type: 'printer', printMode: 'photo' } } }, level)).front![0], n = f.length;
+        const L = f.reduce((l, p, i) => l + Math.hypot(f[(i + 1) % n][0] - p[0], f[(i + 1) % n][1] - p[1]), 0);
+        REAL.forEach(([far], z) => {
+          const h = Math.max(1, Math.round((far * MM) / (L / n)));
+          for (let i = 0; i < n; i++) sum[z] += ((f[i][0] - (f[(i + h) % n][0] + f[(i - h + n) % n][0]) / 2) ** 2 + (f[i][1] - (f[(i + h) % n][1] + f[(i - h + n) % n][1]) / 2) ** 2) / (n * N * MM ** 2);
+        });
+      }
+      if (env.TORN_STATS) console.log('level', level, sum.map((v) => Math.sqrt(v).toFixed(3)).join(' '));
+      // (a photo is a little softer than the line in numbers: a sixth more is allowed)
+      REAL.forEach(([, least, most], z) => { expect(Math.sqrt(sum[z])).toBeGreaterThan(least); expect(Math.sqrt(sum[z])).toBeLessThan(1.17 * most); });
+    }
+  });
+
   it('a wide band runs out where the back skin takes over, and is not chopped off', () => {
     const n = 6000, ds = 0.05, pulls = Array.from({ length: 20 }, (_, i) => i * 300);
     let steepest = 0, swaps = 0;

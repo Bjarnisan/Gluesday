@@ -30,6 +30,8 @@ import { rasterizeInside, boxBlur } from '../geometry/raster';
 import { propagateClosestPoints } from '../geometry/edt';
 import { fbm2D } from '../geometry/noise';
 import { hashSeed } from '../util/random';
+import { hash01 } from '../render/util';
+import { paperSpot } from '../render/paperGrainAngle';
 
 /** Exact point-segment distances are computed within this many px of the outline. */
 const BAND = 2.5;
@@ -153,7 +155,7 @@ export function rasterizeFields(src: PieceSource, cut: CutResult, pxPerMm: numbe
   if (glue && src.look.glue.type === 'foam-pads' && src.look.cut.skill >= PADS_HIDDEN) tuckPads(glue);
   lap('glue');
   computeLift(fields, glue, w, h, ox, oy, mm, src.look, paper, src.seed, cut);
-  if (src.look.paper.sheet) sheetRelief(src.look.paper.sheet, fields, w, h, ox, oy, mm, src.paperSeed ?? src.seed);
+  if (src.look.paper.sheet) sheetRelief(src.look.paper.sheet, fields, w, h, ox, oy, mm, sheetSeed(src));
   if (src.folds) stampFolds(fields, w, h, ox, oy, mm, src.folds);
   lap('lift');
   return { src, cut, paper, rect, fields, glue, pxPerMm };
@@ -547,7 +549,7 @@ function stampFlap(ring: Ring, F: Float32Array, w: number, h: number, ox: number
     }
 }
 
-function stampCrease(a: Vec2, b: Vec2, strength: number, widthPx: number, F: Float32Array, w: number, h: number, ox: number, oy: number): void {
+export function stampCrease(a: Vec2, b: Vec2, strength: number, widthPx: number, F: Float32Array, w: number, h: number, ox: number, oy: number): void {
   const sig = widthPx / 2.355;
   const reach = 3 * sig + 1;
   const ax = a[0] - ox, ay = a[1] - oy, bx = b[0] - ox, by = b[1] - oy;
@@ -742,6 +744,9 @@ function computeLift(
 // Albedo
 // ---------------------------------------------------------------------------
 
+/** Where on a handmade sheet a piece was cut: from its layer id (copies keep layer.seed); image layers' paperSeed is this already. */
+const sheetSeed = (src: PieceSource): number => (src.layerId ? hashSeed(src.layerId, 'sheet') : (src.paperSeed ?? src.seed));
+
 function hexRgb(hex: string): [number, number, number] {
   const s = hex.replace('#', '');
   const v = parseInt(s.length === 3 ? s.split('').map((c) => c + c).join('') : s.slice(0, 6), 16);
@@ -753,12 +758,14 @@ function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, o
   const paperColor = look.paper.tint ?? paper.baseColor;
   const data = base ?? drawFillBase(src, paper, w, h, ox, oy);
   // handmade paper: a coloured fill becomes the sheet itself; a picture or print lies on it
-  if (look.paper.sheet && pxPerMm) sheetAlbedo(look.paper.sheet, data, w, h, ox, oy, pxPerMm, src.paperSeed ?? src.seed, src.fill.kind === 'color');
+  if (look.paper.sheet && pxPerMm) sheetAlbedo(look.paper.sheet, data, w, h, ox, oy, pxPerMm, sheetSeed(src), src.fill.kind === 'color');
   if (pxPerMm && typeof OffscreenCanvas !== 'undefined') {
     if (!paintOnWatercolour(src, paper, data, w, h, ox, oy, pxPerMm)) printAtHome(src, paper, data, w, h, ox, oy, pxPerMm);
     // drawn over the print or the painting, so not in drawFillBase either: the painter would repaint the strokes
     const marks = src.look.paper.marks;
-    if (marks) applyMarks(data, w, h, ox + src.originX, oy + src.originY, pxPerMm, paper, src.paperSeed ?? src.seed, src.key, src.grainAngle ?? 0, marks);
+    // (on the tooth Standard draws: the piece's spot of its sheet)
+    const seed = src.paperSeed ?? src.seed;
+    if (marks) applyMarks(data, w, h, ox + src.originX, oy + src.originY, pxPerMm, paper, src.layerId ? paperSpot(src.layerId, src.key) : [hash01(seed, src.key, 'x') * 400, hash01(seed, src.key, 'y') * 400], src.grainAngle ?? 0, marks);
   }
   // margin fill + alpha = subject mask
   const mode = look.cut.marginFill;
@@ -902,7 +909,8 @@ function contentVersion(src: PieceSource, cut: CutResult, w: number, h: number, 
   let hh = 0x811c9dc5 | 0;
   const words: number[] = [w, h, ox, oy, pad, src.seed | 0];
   if (src.paperSeed !== undefined) words.push(src.paperSeed | 0);
-  const str = src.key + JSON.stringify(src.look) + src.elevationMm + (src.folds ? JSON.stringify(src.folds) : '');
+  // (where it lies on its sheet shows only in handmade paper and marks)
+  const str = (src.layerId && (src.look.paper.sheet || src.look.paper.marks) ? src.layerId : '') + src.key + JSON.stringify(src.look) + src.elevationMm + (src.folds ? JSON.stringify(src.folds) : '');
   for (let i = 0; i < str.length; i++) words.push(str.charCodeAt(i));
   const q = (v: number) => Math.round(v * 64) | 0;
   for (const r of cut.rings) {

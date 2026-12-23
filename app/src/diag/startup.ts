@@ -18,7 +18,7 @@
  */
 import { formatTs, log } from './log';
 import { previousCrash, type CrashReport } from './session';
-import { crashNoteCards } from './crashCard';
+import { crashNoteCards, noteLead, noteSessionCard } from './crashCard';
 import { SAVED_CARD_PEEK_TIMEOUT_MS } from '../project/history/format';
 import { claimRestoreOffer, confirmReplaceForRestore, discardRecovery, getRecoveryDetails, getRecoveryHistory, getRecoveryInfo, offerRestoreNote, restoreAutosaveIfAny, restoreRecoveryNow } from '../project/autosave';
 import { fetchSavedCardBytes, loadProjectFromBackend, peekCardHistory, pickAndOpenProjectFile } from '../project/io';
@@ -75,8 +75,9 @@ async function crashFlow(crash: CrashReport): Promise<boolean> {
     { lastAutosaveAt: s.lastAutosaveAt ? formatTs(s.lastAutosaveAt).slice(0, 19) : null, project: s.project ?? null, lastError: s.lastError ?? null, others: crash.others },
   );
   const details = await getRecoveryDetails();
-  const { card, earlier, unrelated } = crashNoteCards(details, s);
-  let { savedCard } = crashNoteCards(details, s);
+  const own = crashNoteCards(details, s);
+  const { unrelated } = own;
+  let { card, earlier, savedCard } = own;
   const sp = s.project;
   let restored = false;
   // the card the note leads with, and what can be done to it without the last change (planCrashRestore)
@@ -84,9 +85,11 @@ async function crashFlow(crash: CrashReport): Promise<boolean> {
   const ctx: CrashContext = { loop: crash.loop, stoppedAt: crash.stoppedAt, crashKind: typeof s.crashedAt === 'number' ? 'render' : 'process' };
   const recSummary = card ? await getRecoveryHistory('recovery') : null;
   const subject: CrashSubject = crashSubject(marker, recSummary, s.id, sp);
-  // an unsaved autosave of another card / session sits next to the saved card the note leads with: "Restore the unsaved X instead"
-  const other = unrelated ? (details.card ?? details.earlier) : null;
-  const alsoRecord = other ? { name: other.name, savedAt: other.savedAt } : null;
+  const lead = noteLead(subject, { card, earlier, unrelated, details, marker, recordCard: recSummary?.card ?? null });
+  card = lead.card;
+  earlier = lead.earlier;
+  // an unsaved autosave of another card / session sits next to the saved card or file the note leads with: "Restore the unsaved X instead"
+  const alsoRecord = lead.also ? { name: lead.also.name, savedAt: lead.also.savedAt } : null;
   let savedBytes: Uint8Array | undefined;
   let summary: RecoverySummary | null = recSummary;
   let cardName = card?.name ?? marker?.name ?? sp?.name ?? '';
@@ -119,7 +122,8 @@ async function crashFlow(crash: CrashReport): Promise<boolean> {
         card: card ? { name: card.name, layers: card.layers, savedAt: card.savedAt } : null,
         earlier: earlier ? { name: earlier.name, layers: earlier.layers, savedAt: earlier.savedAt } : null,
         savedCard,
-        sessionCard: sp ? { name: sp.name, layers: sp.layers } : null,
+        sessionCard: noteSessionCard(marker, sp),
+        lostCard: lead.lostCard,
         reason: crash.reason,
         steps: result?.steps ?? null,
       });
@@ -140,26 +144,19 @@ async function crashFlow(crash: CrashReport): Promise<boolean> {
           restored = await restoreRecoveryNow('recovery', { offset });
           handled = restored;
         } else if (savedCard) {
-          try {
-            await loadProjectFromBackend(savedCard, { skipConfirm: true, bytes: savedBytes, offset });
-            handled = true;
-          } catch {
-            /* loadProjectFromBackend already told the user */
-          }
+          if (!(await openSavedFromNote(savedCard, savedBytes, offset))) continue;
+          handled = true;
         }
       } else if (choice === 'restore-also') {
-        // the unsaved card of another session instead of the saved card: the saved card's open guard stays armed
+        // the unsaved card beside the saved card or file (another session's, or this window's card before it was opened)
+        // instead: the open guard of the card that was open stays armed
         if (!(await confirmReplaceForRestore())) continue;
-        restored = await restoreRecoveryNow('recovery');
+        restored = await restoreRecoveryNow(lead.also?.which ?? 'recovery');
       } else if (choice === 'discard') {
         await discardRecovery();
       } else if ((choice === 'reopen-saved' || choice === 'open-without-last') && savedCard) {
-        try {
-          await loadProjectFromBackend(savedCard, { skipConfirm: true, bytes: savedBytes, offset: offsetFor(choice, result) });
-          handled = true;
-        } catch {
-          /* loadProjectFromBackend already told the user */
-        }
+        if (!(await openSavedFromNote(savedCard, savedBytes, offsetFor(choice, result)))) continue;
+        handled = true;
       } else if (choice === 'choose-file' && subject.kind === 'file') {
         // the file picker is the only way to a disk file: the guard asks "Open without the last change?" once it is read
         armOpenGuard({ card: subject.card, marker: marker!, ctx });
@@ -170,8 +167,8 @@ async function crashFlow(crash: CrashReport): Promise<boolean> {
       }
       break;
     }
-  } else if (unrelated) {
-    log.info('app', `the crashed session left no card to restore; an unsaved card of another session (${details.card?.name ?? details.earlier?.name}) is offered with the corner note`);
+  } else if (lead.also) {
+    log.info('app', `the crashed session left no card to restore; an unsaved card of another session (${lead.also.name}) is offered with the corner note`);
   }
   // not restored or opened from the note: the next open of that card in this session asks about its last change (DOC-022)
   if (!handled && marker && (marker.savedName || marker.fileName)) armOpenGuard({ card: marker.card, marker, ctx });
@@ -181,9 +178,24 @@ async function crashFlow(crash: CrashReport): Promise<boolean> {
   if (backend) ackBackendCrash(backend);
   if (which === 'app') openLogViewer({ session: s.id, crashedSession: s.id });
   else if (which === 'server') openLogViewer({ which: 'server', crashedSession: s.id });
-  // another session's unsaved card: the ordinary corner note (after the viewer, if it was opened)
-  if (!restored && unrelated) restored = await offerRestoreNote();
+  // the unsaved card beside it, if not restored: the ordinary corner note (after the viewer, if it was opened)
+  if (!restored && lead.also) restored = await offerRestoreNote();
   return restored;
+}
+
+/**
+ * Opens the saved card from the crash note. False when it could not be read (the backend that keeps saved cards is not
+ * running: loadProjectFromBackend has told the user): the note comes back, so the user can try again once it runs, or
+ * start fresh, instead of being left on an empty card with the note gone (crash walk-through 23 Dec).
+ */
+async function openSavedFromNote(name: string, bytes: Uint8Array | undefined, offset: number | undefined): Promise<boolean> {
+  try {
+    await loadProjectFromBackend(name, { skipConfirm: true, bytes, offset });
+    return true;
+  } catch {
+    log.info('app', `the saved card “${name}” could not be opened from the crash note: the note is shown again`);
+    return false;
+  }
 }
 
 /** The AI helper's unacknowledged previous crash from /api/health, or null (never throws). */

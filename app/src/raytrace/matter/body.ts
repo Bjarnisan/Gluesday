@@ -15,13 +15,15 @@ import { MAT_HEIGHT, MAT_MM, MAT_SLOPE } from './fibres';
 import { GLEAM_WGSL } from './gleam';
 import { GLITTER_WGSL } from './glitter';
 import { CREASE_WGSL } from './crease';
+import { FELT_WGSL } from './felt';
 import { MOST_MARKS, NATURE_WGSL } from './nature';
+import { PRINT_WGSL } from './print';
 import { MATTER_FLOATS } from './table';
 import { FOIL_PATCH_MM } from '../../three/material/noise';
 import { COLOURS, DEPTHS, DEPTH_ROW } from './walk';
 
 export const BODY_BINDINGS = /* wgsl */ `
-struct Matter { kind: f32, depth: f32, free: f32, mat: f32, relief: f32, dye: f32, gloss: f32, f0: f32, seed: f32, wall: f32, sd: f32, pad1: f32, nature: vec4f, pulp: vec4f, white: vec4f, felt: vec4f, marks: array<vec4f, ${MOST_MARKS}>, crease: vec4f, core: vec4f };   // ${MATTER_FLOATS} floats
+struct Matter { kind: f32, depth: f32, free: f32, mat: f32, relief: f32, dye: f32, gloss: f32, f0: f32, seed: f32, wall: f32, sd: f32, pad1: f32, nature: vec4f, pulp: vec4f, white: vec4f, felt: vec4f, marks: array<vec4f, ${MOST_MARKS}>, print: vec4f, crease: vec4f, core: vec4f };   // ${MATTER_FLOATS} floats
 @group(0) @binding(13) var<storage, read> matter: array<Matter>;
 @group(0) @binding(14) var matTex: texture_2d_array<f32>;
 @group(0) @binding(15) var walkTex: texture_2d<f32>;
@@ -107,6 +109,8 @@ var<private> fibreH: f32;
 var<private> fibreLod: f32;
 /** Light left the paper here, under clear glue this deep (w, mm; 0: it did not). */
 var<private> bed: vec4f;
+/** What fibresLet() found about the light that gets there: more or less than bare paper would have (Lens in clear.ts). */
+var<private> lensed: f32 = 1.0;
 fn solidBelow(o: vec3f, d: vec3f, far: f32) -> Hit {
   var h = Hit(0.0, NONE, 0.0, 0.0);
   for (var i = 0; i < 13; i++) { h = traceRay(/*?leaf*/outPos(/*!*/o/*?leaf*/)/*!*/, /*?leaf*/outDir(/*!*/d/*?leaf*/)/*!*/, h.t, far, false, h.tri); if (h.tri == NONE || (tris[h.tri].mat & FILM) == 0u) { break; } }
@@ -114,7 +118,8 @@ fn solidBelow(o: vec3f, d: vec3f, far: f32) -> Hit {
 }
 /** Does a ray that leaves here towards w get past the higher fibres round it? */
 fn fibresLet(p: vec3f, w: vec3f, ng: vec3f) -> bool {
-/*?clear*/  if (bed.w > 0.0) {
+/*?clear*/  lensed = 1.0; if (bed.w > 0.0) {
+    if (lens.on) { if (ng.z > 0.5) { lensed = lensLight(bed.xyz, w); } else { lensed = LENS_WALL; } if (lensed <= 0.0) { return false; } }
     // (from the skin of clear glue it still has to get down to its bed: a sheet that stands in or beside the glue is in the way. Without this the shadow
     //  along an edge broke off where the glue began, and what was left on bare card looked like stains. Straight, not bent as glue would: with the true,
     //  narrower shadow the bare spots still stood out)
@@ -144,21 +149,23 @@ fn dyeShare(col: vec3f) -> vec3f {
 var<private> uvMm: mat2x2f;
 const INK_SHEEN = vec2f(0.24, 0.027);   // roughness and mirroring of paper full of dark ink. ESTIMATE
 /** Ink creeps along the fibres before it dries: the picture is looked up a little beside the point, so edges in it fray. mm */
+const WET_RELIEF = 0.6;   // how much of the light and shade of its fibres paper keeps under clear glue, which fills the gaps between them
 const CREEP = 0.05;
 const MISSED = 0.055;   // mm
 const HAIRS = 0.3;
 const INK_UNEVEN = 0.2;
 const TIPS = 0.0095;   // how much the pale tips add on average: taken off everywhere, so that a print keeps its colour
+${PRINT_WGSL(DEPTHS)}${FELT_WGSL}
 ${NATURE_WGSL}
 ${CREASE_WGSL}
 fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
   // the clouds of a sheet (where fibres lie closer) and how high this fibre stands, in its own spread
   var cloud = 0.0; var blotch = 0.0; let high = clamp(f.h / max(1e-5, M.sd * M.relief), -4.0, 4.0);
   if (m.form.x > 0.0) { let W = weaveOf(m); let q = ownPlace(m, mm); cloud = pH(pTap(q, W.mm, W.clouds, px).r); blotch = pH(pTap(mat2x2f(0.8, 0.6, -0.6, 0.8) * q, W.mm * 1.7, W.clouds, px).a); }
-  var col = m.color;
+  var col = m.color; let pm = mm + fract(m.fleck.w * vec2f(7.13, 13.7)) * 97.0;   // (every piece has its own place in the fine patterns)
   let printed = m.sheet.w > 0.5;
   var at = uv;
-  if (printed) { at = clamp(uv + uvMm * (select(CREEP, 0.4 * CREEP, m.sheet.w > 1.5) * (vec2f(vnoise(mm * 8.0), vnoise(mm * 8.0 + 31.0)) + 0.7 * vec2f(vnoise(mm * 23.0 + 5.0), vnoise(mm * 23.0 + 57.0)))), vec2f(0.0), vec2f(1.0)); }
+  if (printed) { at = clamp(uv + uvMm * (select(CREEP, 0.4 * CREEP, m.sheet.w > 1.5) * (vec2f(vnoise(pm * 8.0), vnoise(pm * 8.0 + 31.0)) + 0.7 * vec2f(vnoise(pm * 23.0 + 5.0), vnoise(pm * 23.0 + 57.0)))), vec2f(0.0), vec2f(1.0)); }
   if (m.layer >= 0) {
     var c = textureSampleLevel(atlas, samp, m.uv.xy + at * m.uv.zw, m.layer, 0.0).rgb;
     // (the inks are laid one after the other and never quite on top of each other: a hair of colour along what is dark)
@@ -169,7 +176,8 @@ fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
     col *= c;
   }
   col = min(col, vec3f(0.97));
-  if (printed) { col = printInPaper(m, col, mm, Detail(vec4f(0.0), vec2f(0.0), vec2f(1.6 * high, blotch), cloud, 0.0, 0.0, 0.0, 0.0, 1.0), px); }
+  if (m.sheet.w > 1.5) { col = printAt(m, M, col, at, px, high, false); }
+  else if (printed) { col = printInPaper(m, col, mm, Detail(vec4f(0.0), vec2f(0.0), vec2f(1.6 * high, blotch), cloud, 0.0, 0.0, 0.0, 0.0, 1.0), px); }
   // (the app's colours are what a sheet looks like, its sheen included)
   if (m.net > 0.5) { let e = select(m.f0 * clamp(1.49 - 1.17 * m.rough, 0.35, 1.0), SHINE_SEEN * M.f0, m.coat.x <= 0.0 && M.wall < 0.5); col = max((col - e) / (1.0 - e), 0.15 * col); }
   // (light stopped by the next fibre takes on colour twice, but that is well under 1 % of it: measured in an even white room, every paper)
@@ -184,7 +192,7 @@ fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
     let t = markTone(M, mm); c = mix(c, sqrt(max(c, vec3f(1e-4))) * 0.94, clamp(t.y * min(-log(own), 1.0), 0.0, 0.5)) * (1.0 - t.x * vec3f(0.9, 1.0, 1.15));
     let z = tornAt(M, uv, mm); if (z.x > 0.0) { c = tornDye(M, c, z); }
     // undyed specks, 0.1 to 0.2 mm, at random (as Standard's: render/shaders/piece.ts)
-    if (m.incl.z > 0.0) { let sp = max(0.0, 0.5 * vnoise(mm / 0.11) + 0.5 * vnoise(mat2x2f(0.8, 0.6, -0.6, 0.8) * mm / 0.13 + 5.0) - 0.54); c = mix(c, pow(max(c, vec3f(1e-4)), vec3f(0.75)), clamp(1.5 * sp * sp * m.incl.z * (1.0 - smoothstep(0.1, 0.2, px)), 0.0, 1.0)); }
+    if (m.incl.z > 0.0) { let sp = max(0.0, 0.5 * vnoise(pm / 0.11) + 0.5 * vnoise(mat2x2f(0.8, 0.6, -0.6, 0.8) * pm / 0.13 + 5.0) - 0.54); c = mix(c, pow(max(c, vec3f(1e-4)), vec3f(0.75)), clamp(1.5 * sp * sp * m.incl.z * (1.0 - smoothstep(0.1, 0.2, px)), 0.0, 1.0)); }
     return Dye(c, vec3f(1.0));
   }
   // ink does not reach the bottom of the deepest gaps
@@ -192,7 +200,7 @@ fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
   // no two fibres take the same amount, and the densest clumps drink most. (the last term keeps the mean what it was)
   let li = log(ink); let ds = INK_UNEVEN * TONE_SD * li;
   // the head goes to and fro: bands, a little more and a little less; and the drops of a pale tone lie at random (seen as grain, most in the middle tones)
-  var laid = 0.0; if (m.sheet.w < 1.5) { laid = 0.11 * (vnoise(vec2f(mm.x * 0.02, mm.y / 0.85) + 40.0 * M.seed) - 0.5) + 0.22 * (0.6 * vnoise(mm / 0.17) + 0.4 * vnoise(mm / 0.34 + 9.0) - 0.5) * (1.0 - 0.6 * smoothstep(0.7, 2.4, -(li.x + li.y + li.z) / 3.0)); }
+  var laid = 0.0; if (m.sheet.w < 1.5) { laid = 0.11 * (vnoise(vec2f(mm.x * 0.02, mm.y / 0.85) + 40.0 * M.seed) - 0.5) + 0.22 * (0.6 * vnoise(pm / 0.17) + 0.4 * vnoise(pm / 0.34 + 9.0) - 0.5) * (1.0 - 0.6 * smoothstep(0.7, 2.4, -(li.x + li.y + li.z) / 3.0)); }
   ink = min(vec3f(1.0), exp(li * (1.0 + laid + clamp(INK_UNEVEN * f.tone, -0.45, 0.6) + 0.045 * clamp(blotch + 0.6 * cloud - 0.35, -2.5, 2.5)) - 0.5 * ds * ds));
   // the tips of the fibres that stand out most were hardly wetted
   ink = max(0.7 * ink, mix(ink, vec3f(1.0), 0.16 * smoothstep(1.9, 3.0, high) - TIPS));
@@ -203,7 +211,8 @@ fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
 fn dyeAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
   var d = inkAt(m, M, uv, mm, px, f); let W = weaveOf(m);
   if (W.own) {
-    let q = ownPlace(m, mm); let t = strandsAt(m, W, q, px); var high = 0.0; if (W.bits) { high = pH(pTap(q, W.mm, W.tooth, px).a) * W.a + pH(pTap(W.turn * q, W.mm * W.size, W.tooth, px).a) * W.b; }
+    let q = ownPlace(m, mm); let t = strandsAt(m, W, q, px); var high = 0.0; if (W.bits) {   // (kraft's felt is there already, in how its fibres take the light: measured beside real kraft)
+      high = pH(pTap(q, W.mm, W.tooth, px).a) * W.a + pH(pTap(W.turn * q, W.mm * W.size, W.tooth, px).a) * W.b; }
     d.base = min(withStrands(m, W, d.base, t.x * m.incl.x, min(1.0, t.y * m.incl.y), high), vec3f(0.97));
   }
   return d;
@@ -302,7 +311,7 @@ export const RELIEF_FIT = /* wgsl */ `  {
 `;
 
 /** In main(), at the start of every stretch of the path. */
-export const BODY_START = /* wgsl */ `      over.on = 0u; skinHit = 0u; fair = 1.0; bed = vec4f(0.0); wr = hash(pixSeed ^ hash(sampleIx * 0x9e3779b9u + b * 0x51ed270bu));
+export const BODY_START = /* wgsl */ `      over.on = 0u; lens.on = false; skinHit = 0u; fair = 1.0; bed = vec4f(0.0); wr = hash(pixSeed ^ hash(sampleIx * 0x9e3779b9u + b * 0x51ed270bu));
       even = -1.0; if (b == 0u) { even = fract(f32(hash(pixSeed + 77u) >> 12u) / 1048576.0 + f32(sampleIx) * 0.618034); }
 `;
 
@@ -351,6 +360,8 @@ export const BODY_STEP = /* wgsl */ `
         uvMm = mat2x2f(0.0, 0.0, 0.0, 0.0);
         if (m.sheet.w > 0.5 && abs(ng.z) > 0.5) { uvMm = uvPerMm(h.tri); }
         let pxMm = select(P.view.z, 2.0 * length(P.camRight) * h.t, P.tilted > 0.5) / f32(P.size.x); fibreLod = matLod(pxMm);
+        // dots and toner are colour, not noise: the filter is told of them
+        if (m.sheet.w > 1.5) { let tone = col; col = printAt(m, M, tone, uv, pxMm, 0.0, true); if (b == 0u) { sA += vec4f(thr / fair * (col - tone), 0.0); } }
         // where the printed skin is torn off (materials.ts BARE) there is no coating
         if (s.k > 0.0 && m.layer >= 0) { let a = textureSampleLevel(atlas, samp, m.uv.xy + uv * m.uv.zw, m.layer, 0.0).a; if (a > 0.4 && a < 0.6) { s.k = 0.0; s.m = 1.0; } }
         // the outside: each fibre with its own small shine
@@ -370,6 +381,7 @@ export const BODY_STEP = /* wgsl */ `
             s.a = mix(s.a, INK_SHEEN.x, full); s.F0 = mix(s.F0, vec3f(INK_SHEEN.y), full);
           }
           // (what the noise filter knows of the paper: its shine is part of the colour, and fibres are no noise)
+          if (b == 0u && lens.on) { sN += vec4f(WET_RELIEF * (s.n - ns), 0.0); }
           if (b == 0u && (over.on == 0u || over.ior == 1.0)) { sA += vec4f(thr / fair * M.f0, 0.0); sN += vec4f(s.n - ns, 0.0); }
         }
         if (over.on == 1u) { s.m = 0.0; s.k = 0.0; }   // (wetted: no skin of its own)
@@ -397,7 +409,7 @@ export const BODY_STEP = /* wgsl */ `
             let beside = vec3f((e.p - over.p).xy, 0.0); up = over.p + select(vec3f(0.0), beside, length(beside) < 3.0);
             // (clear glue does not shade its bed: that lies flat below and gets its light through it. Tape scatters, and does)
             if (!over.film) { bed = vec4f(e.p, over.deep); }
-            fibreH = 1.0; s.n = select(e.ng, over.n, over.film); if (cockled > 0.0 && !over.film) { s.n = normalize(s.n - vec3f(cockled * cockle(e.p.xy), 0.0)); } s.nd = s.n;
+            fibreH = 1.0; s.n = select(e.ng, over.n, over.film); if (lens.on) { s.n = normalize(e.ng + WET_RELIEF * (e.n - e.ng)); } if (cockled > 0.0 && !over.film) { s.n = normalize(s.n - vec3f(cockled * cockle(e.p.xy), 0.0)); } s.nd = s.n;
           }
         }
       }
@@ -406,5 +418,5 @@ export const BODY_STEP = /* wgsl */ `
 export const BODY_BOUNCE = /* wgsl */ `      gleam = min(vec3f(1.0), gMirror / max(f, vec3f(1e-9))); gleamRoof = select(1.0, 0.1, skinHit == 2u); gleamWave = skinHit == 0u && s.m < 0.5;
       if (!fibresLet(p, wi, ng)) {
         thr *= max(col, vec3f(0.02)); wi = cosineDir(rand2(), ng); mirrored = vec3f(0.0); gleam = vec3f(0.0);
-      }
+      } else { thr *= lensed; }
 `;

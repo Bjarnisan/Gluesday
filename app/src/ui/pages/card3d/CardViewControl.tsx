@@ -80,11 +80,17 @@ function EdgeHand() {
   return <canvas ref={ref} className="card3d-hand" aria-hidden="true" data-testid="card-hand" />;
 }
 
+/** How far one press of an arrow key turns the edge, radians. */
+const KEY_STEP = 0.15;
+
 /** A line along the free edge of the front, wide enough to take hold of. */
 function EdgeGrip() {
   const ref = useRef<SVGSVGElement>(null);
   const [points, setPoints] = useState('');
   const held = useRef(false);
+  // (shown while held: a finger does not hover, and the grip is unseen at rest)
+  const [holding, setHolding] = useState(false);
+  const keyAt = useRef<number | null>(null);
   const orbit = useRenderMode((s) => s.orbit);
 
   const project = () => {
@@ -131,17 +137,45 @@ function EdgeGrip() {
   const end = () => {
     if (!held.current) return;
     held.current = false;
+    keyAt.current = null;
+    setHolding(false);
     holdEdge(null);
   };
+  /** The arrow keys turn the edge a step at a time; letting go of the key lets go of the edge. */
+  const step = (key: string): number => (key === 'ArrowRight' || key === 'ArrowUp' ? 1 : key === 'ArrowLeft' || key === 'ArrowDown' ? -1 : 0);
 
   return (
-    <svg ref={ref} className="card3d-grip" aria-hidden="true">
+    <svg ref={ref} className="card3d-grip">
       <polyline
         points={points}
         data-testid="card-edge"
+        className={holding ? 'held' : undefined}
+        tabIndex={points ? 0 : -1}
+        role="slider"
+        aria-label="The edge of the card: turn it with the arrow keys"
+        aria-valuemin={0}
+        aria-valuemax={180}
+        aria-valuenow={Math.round((thetaNow() * 180) / Math.PI)}
+        onKeyDown={(e) => {
+          const d = step(e.key);
+          if (!d) return;
+          e.preventDefault();
+          e.stopPropagation();
+          held.current = true;
+          // (from where the last press aimed: the swing lags behind, and held keys must add up)
+          keyAt.current = Math.min(Math.PI, Math.max(0, (keyAt.current ?? thetaNow()) + d * KEY_STEP));
+          holdEdge(keyAt.current);
+        }}
+        onKeyUp={(e) => {
+          if (!step(e.key)) return;
+          e.stopPropagation();
+          end();
+        }}
+        onBlur={end}
         onPointerDown={(e) => {
           e.stopPropagation();
           held.current = true;
+          setHolding(true);
           e.currentTarget.setPointerCapture(e.pointerId);
           holdEdge(thetaNow());
         }}

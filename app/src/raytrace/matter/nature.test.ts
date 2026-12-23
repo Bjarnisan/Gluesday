@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { V3 } from '../scene';
 import { bentTip } from '../shape/outline';
 import { natureOf } from '../../model/pulp';
-import { MOST_MARKS, NATURE_FLOATS, bentCorner, feltOf, marksOf, natureRow, pencilAt, traced, yDown } from './nature';
+import { MOST_MARKS, NATURE_FLOATS, bentCorner, marksOf, natureRow, pencilAt, traced, yDown } from './nature';
 
 const RED: V3 = [0.5, 0.03, 0.03];
 const PIECE = [0, -40, 50, 0] as const, CARD = [0, -210, 148, 0] as const;
@@ -32,12 +32,6 @@ describe('what happened to a sheet', () => {
       expect(q.y).toBeGreaterThanOrEqual(-1);
       expect(q.y).toBeLessThanOrEqual(211);
     }
-  });
-  it('no two sheets have the felt equally strong, and none has hardly any', () => {
-    const v = Array.from({ length: 100 }, (_, k) => feltOf(k / 9973));
-    expect(Math.min(...v)).toBeGreaterThan(0.5);
-    expect(Math.max(...v)).toBeGreaterThan(2 * Math.min(...v));
-    expect(feltOf(0.3)).toBe(feltOf(0.3));
   });
   it('knows which corner is bent already', () => {
     for (const id of ['a', 'b', 'c', 'd', 'e', 'f', 'g']) {

@@ -3,6 +3,7 @@
  * (or none), what is in the file, and the button that makes it. The rendering code is loaded here, when first used.
  */
 import { useEffect, useRef, useState } from 'react';
+import { useUrlList } from '../../export/urls';
 import { asCut } from '../../model/cardShapes';
 import { useStore } from '../../state/store';
 import { Button, Field, Spinner, StickyNote, TextArea } from '../../ui/kit';
@@ -23,9 +24,8 @@ export function SendEnvelope() {
   const [result, setResult] = useState<{ url: string; file: string; size: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
-  const urls = useRef<string[]>([]);
+  const urls = useUrlList();
   const card = useRef<{ of: unknown; bmp: Promise<ImageBitmap> } | null>(null);
-  useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), []);
   // the envelope as it will look, with the name on it
   useEffect(() => {
     let alive = true;
@@ -36,9 +36,8 @@ export function SendEnvelope() {
         const art = await import('../art');
         if (card.current?.of !== project) card.current = { of: project, bmp: art.cardPictures(asCut(project), true).then((p) => p[0].bmp) };
         const c = await art.frontPicture(project, name, await card.current.bmp);
-        const url = URL.createObjectURL(await c.convertToBlob({ type: 'image/jpeg', quality: 0.85 }));
-        urls.current.push(url);
-        if (alive) setPreview(url);
+        const url = urls.add(await c.convertToBlob({ type: 'image/jpeg', quality: 0.85 }));
+        if (url && alive) setPreview(url);
       } catch {
         if (alive) setPreview('');
       }
@@ -56,8 +55,8 @@ export function SendEnvelope() {
     try {
       const [{ makeEnvelope }, { download }] = await Promise.all([import('../make'), import('../../export/run')]);
       const made = await makeEnvelope(project, name);
-      const url = URL.createObjectURL(made.blob);
-      urls.current.push(url);
+      const url = urls.add(made.blob);
+      if (!url) return; // the dialog was closed meanwhile
       download(url, made.file);
       setResult({ url, file: made.file, size: made.blob.size });
       useStore.getState().setUi({ status: `Saved ${made.file} (${fmtBytes(made.blob.size)})` });

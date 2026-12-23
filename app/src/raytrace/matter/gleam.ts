@@ -40,10 +40,10 @@ fn gleamL(o: vec3f, d: vec3f) -> vec3f {
     let Q = scn.lights[k]; if (Q.kind > 0.5 || Q.p1 != 2.0) { continue; }
     // what it gives a white card, in its own colour
     let way = Q.center - o; let far = length(way); let to = way / far; let size = length(Q.u); let own = Q.rad * Q.area * max(0.0, -dot(Q.dir, to)) * max(0.0, to.z) / (PI * far * far);
-    // the wall behind it (a hearth: all of its stones)
-    L += own * 1.5 * exp((dot(d, to) - 1.0) * select(14.0, 6.0, size > 60.0));
+    // the wall behind it (a hearth: all of its stones). On glue and tape narrower and weaker: spread wide it lay over flat glue as an even grey film
+    let skin = gleamRoof < 0.5; L += own * select(1.5, 0.8, skin) * exp((dot(d, to) - 1.0) * select(1.0, 2.5, skin) * select(14.0, 6.0, size > 60.0));
     // a flame lights the wall right above it in a tall streak: that is what the waves of glossy paper catch of a candle, which itself stands too low
-    if (size < 15.0) { let across = 1.0 - dot(normalize(d.xy + vec2f(1e-5)), normalize(way.xy + vec2f(1e-5))); L += own * GLEAM_STREAK * exp(-across * select(32.0, 5.0, gleamWave)) * smoothstep(0.2, 0.45, d.z) * (1.0 - smoothstep(0.72, 0.93, d.z)); }
+    if (size < 15.0) { let across = 1.0 - dot(normalize(d.xy + vec2f(1e-5)), normalize(way.xy + vec2f(1e-5))); L += own * GLEAM_STREAK * select(1.0, 0.2, skin) * exp(-across * select(32.0, 5.0, gleamWave)) * smoothstep(0.2, 0.45, d.z) * (1.0 - smoothstep(0.72, 0.93, d.z)); }
     // (a hearth is wider and further off: a glow on that side)
     if (gleamWave && size > 60.0) { L += own * GLEAM_HEARTH * exp((dot(normalize(d.xy + vec2f(1e-5)), normalize(way.xy)) - 1.0) * 2.5) * (1.0 - smoothstep(0.72, 0.93, d.z)); }
     // the ceiling: a lamp shade throws a round pool on it, a flame a soft glow

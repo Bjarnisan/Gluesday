@@ -10,7 +10,8 @@ import { drawFillBase, pieceRect, rasterizeFields, rasterizeFinish, rasterizePie
 import { getPaperType } from '../../model/papers';
 import { DeferredMask, resampleMask, type MaskBytes } from '../maskResample';
 import { buildSprite } from '../../craftbox/sprites';
-import { packRings, pieceToWire, pieceTransfer, translateRings, unpackRings, type FromWorker, type ToWorker, type WireSource } from './protocol';
+import { packRings, pieceToWire, pieceTransfer, translateRings, unpackRings, wireToPiece, type FromWorker, type ToWorker, type WireSource } from './protocol';
+import { keptPieces } from '../keptPiece';
 
 /** Cuts kept between the 'cut' and 'raster' phases (oldest dropped beyond this). */
 const MAX_HELD = 256;
@@ -62,6 +63,7 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
       marginMm: w.marginMm,
       seed: w.seed,
       paperSeed: w.paperSeed,
+      layerId: w.layerId,
       grainAngle: w.grainAngle,
       folds: w.folds,
     };
@@ -88,6 +90,13 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
       case 'drop':
         held.delete(m.cutId);
         return;
+      case 'kept': {
+        const t0 = now();
+        const from = m.pieces.map((k) => ({ ...wireToPiece(k.wire, { look: k.look } as PieceSource, getPaperType(k.paper)), ...(k.grainAngle !== undefined ? { grainAngle: k.grainAngle } : {}) }));
+        const pieces = keptPieces(from, m.opts).map(pieceToWire);
+        post({ type: 'kept', id: m.id, pieces, ms: now() - t0 }, pieces.flatMap(pieceTransfer));
+        return;
+      }
       case 'craft': {
         const t0 = now();
         const sprite = buildSprite(m.spec, m.pxPerMm, m.fine);
@@ -154,7 +163,7 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
   return (m: ToWorker) => {
     chain = chain.then(() =>
       handle(m).catch((e) => {
-        const id = m.type === 'build' || m.type === 'cut' || m.type === 'raster' || m.type === 'pre' || m.type === 'fill' || m.type === 'craft' ? m.id : -1;
+        const id = m.type === 'kept' || m.type === 'build' || m.type === 'cut' || m.type === 'raster' || m.type === 'pre' || m.type === 'fill' || m.type === 'craft' ? m.id : -1;
         post({ type: 'error', id, message: e instanceof Error ? `${e.message}\n${e.stack ?? ''}` : String(e) });
       }),
     );

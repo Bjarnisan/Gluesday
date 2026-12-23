@@ -97,10 +97,12 @@ app = FastAPI(title="Gluesday backend", version="1.0", docs_url=None, redoc_url=
 # not listed: its proxy speaks for its own page (app/vite.config.ts), so nothing else on its port is trusted.
 APP_ORIGINS = [f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}"]
 MAX_IMAGE_BYTES = 256 * 1024 ** 2  # one picture; imageutil.MAX_SIDE limits its pixels
+MAX_REDRAW_BYTES = 32 * 1024 ** 2  # a finished photo, a few megapixels
 guard.install(app, APP_ORIGINS, {
     "/api/projects/": projects.MAX_BYTES,
     "/api/segment/prepare": MAX_IMAGE_BYTES,
     "/api/matting": MAX_IMAGE_BYTES,
+    "/api/redraw": MAX_REDRAW_BYTES,
 })
 
 # the app's log file: POST/GET /api/log, POST /api/log/open (registered before the SPA fallback route).
@@ -196,6 +198,8 @@ def _health_models() -> dict:
             "note": "Automatic subject cut-out; returns an anti-aliased mask (soft=true for a soft matte).",
             "error": matting.birefnet.error,
         },
+        "redraw": {"available": q_av, "name": gen.quality.title,
+                   "note": "Draws a finished photo once more, so that it looks more like a photograph."},
         "generate": {
             "available": fast_av or q_av,
             "loaded": gen.fast.loaded or gen.quality.loaded,
@@ -356,6 +360,21 @@ def generate_run(req: GenerateReq):
                 d["touches_edge"] = it.get("touches_edge")
             imgs.append(d)
         res["images"] = imgs
+        return res
+    except Exception as ex:  # noqa: BLE001
+        _fail(ex)
+
+
+@app.post("/api/redraw")
+def redraw_run(image: UploadFile = File(...), how: str = Form("alone"), noise: float = Form(0.45),
+               seed: int | None = Form(None), words: str = Form("")):
+    """A finished photo, drawn once more (ai/redraw.py)."""
+    from ai import redraw
+
+    try:
+        redraw.check(how, noise, words)  # (before the picture is decoded)
+        res = redraw.redraw(imageutil.decode_image(image.file.read()), how, noise, seed, words)
+        res["image"] = imageutil.pil_png_b64(res.pop("pil"))
         return res
     except Exception as ex:  # noqa: BLE001
         _fail(ex)

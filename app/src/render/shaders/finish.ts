@@ -51,7 +51,8 @@ ${SHEET_CORNER}void main() {
   // a corner that stands up draws the outline in a little: the desk shows there
   if (u_corner.w > 0.0) {
     vec2 q = min(fuv, 1.0 - fuv) * fsz;
-    a *= clamp((min(q.x, q.y) - cornerIn(cp) * u_pxPerMm) / pixCanvas + 0.5, 0.0, 1.0);
+    q = smoothstep(-0.5, 0.5, (q - cornerIn(cp) * u_pxPerMm) / pixCanvas);
+    a = q.x * q.y;
   }
   // when the render includes a table, blend its outer margin into the desk
   if (u_tableFade > 0.5) {
@@ -110,7 +111,8 @@ ${SHEET_CORNER}void main() {
   // a corner that stands up draws the outline in a little: the desk shows there
   if (u_corner.w > 0.0) {
     vec2 q = min(fuv, 1.0 - fuv) * fsz;
-    a *= clamp((min(q.x, q.y) - cornerIn(cp) * u_pxPerMm) / pixCanvas + 0.5, 0.0, 1.0);
+    q = smoothstep(-0.5, 0.5, (q - cornerIn(cp) * u_pxPerMm) / pixCanvas);
+    a = q.x * q.y;
   }
   if (u_tableFade > 0.5) {
     vec2 m = min(fuv, 1.0 - fuv);

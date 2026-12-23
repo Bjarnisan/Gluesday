@@ -94,7 +94,7 @@ export const PHOTO_SKY = /* wgsl */ `
       }
       for (var k = 0; k < 2; k++) {
         let q = shades[k]; if (q.far <= 0.0) { continue; }
-        if (traceRay(/*?leaf*/outPos(/*!*/q.org/*?leaf*/)/*!*/, /*?leaf*/outDir(/*!*/q.to/*?leaf*/)/*!*/, 0.0, q.far, true, NONE).tri == NONE && fibresLet(p, q.to, ng)) { L += min(q.light * open, vec3f(P.clampL)); }
+        if (traceRay(/*?leaf*/outPos(/*!*/q.org/*?leaf*/)/*!*/, /*?leaf*/outDir(/*!*/q.to/*?leaf*/)/*!*/, 0.0, q.far, true, NONE).tri == NONE && fibresLet(p, q.to, ng)) { L += min(q.light * open * lensed, vec3f(P.clampL)); }
       }`;
 
 /**

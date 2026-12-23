@@ -47,7 +47,11 @@ export interface Kept {
   creases: Creases | null;
 }
 /** Where the fibres of a sheet broke, over the flat sheet as its picture lies on it (plain numbers; raytrace/shape/kinks.ts creasesOf). */
-export interface Creases { width: number; height: number; data: Uint8Array }
+export interface Creases {
+  width: number; height: number; data: Uint8Array;
+  /** It was folded right over and pulled apart again: fibres from inside the sheet lie open, which took up less dye. */
+  opened?: boolean;
+}
 
 /** A window that was cut into the card and into what lies on it: world mm, y up. */
 export interface Opening {

@@ -94,7 +94,7 @@ function makeProbe(name) {
 }
 
 // ------------------------------------------------------------------------------------------------ page side
-/** Runs in the page: every GL read and render happens before the first await, then the hashing. */
+/** Runs in the page: once the picture is finished, every GL read and render happens before the next await, then the hashing. */
 async function capturePage(spec) {
   const e = window.__engine, r = e.renderer, gl = r.kit.gl;
   await e.whenWarm();
@@ -102,6 +102,12 @@ async function capturePage(spec) {
   const cm = await import('/src/model/capture.ts');
   const project = e.project;
   const input = e.renderInput(project);
+  // The finished picture, not a stand-in: the same question that a saved file asks (src/render/onItsWay.ts).
+  const { drawAfresh, drawWhole, lacksOf } = await import('/src/render/onItsWay.ts');
+  const ready = await drawWhole(() => r, () => { r.invalidate(); r.render(input, 1); }, { again: 5, limitMs: 120000 });
+  if (ready.lacks.length) throw new Error(`GATE: the picture is not finished, still missing: ${ready.lacks.join(', ')}`);
+  await e.whenIdle();
+  drawAfresh(r);
   const out = { renders: {}, exports: {}, present: {}, env: window.__zk.env() };
   const jobs = [];
   // (the order of the keys below is the order of the golden file)
@@ -153,6 +159,13 @@ async function capturePage(spec) {
   const surround = caps.layoutOf(project).surround;
   const INS = surround === 'table' ? 10 * pxPerMm : 0;
   const desk = e.getView().desk;
+  // The card's outline: a rectangle, drawn in where a corner of the sheet stands up. From the card itself (its paper, size and handling:
+  // sheet/card.ts), not from the picture. A render with the table around it, or a print on the desk, is cut straight.
+  const { cardSheet } = await import('/src/sheet/card.ts');
+  const { cornerOf } = await import('/src/render/sheetDraw.ts');
+  const lifted = surround === 'table' || caps.layoutOf(project).presentAs === 'print' ? null : cornerOf(cardSheet(project), project.lighting.rig?.unevenness ?? 1);
+  /** How far (canvas px) the outline lies inside the rectangle beside this canvas point. */
+  const drawnIn = (cx, cy) => (lifted ? lifted.inMm * pxPerMm * Math.max(0, 1 - Math.hypot(cx / pxPerMm - lifted.x, cy / pxPerMm - lifted.y) / lifted.run) ** 2 : 0);
   for (const zoom of spec.zooms) {
     const view = { zoom, panX: spec.view.panX, panY: spec.view.panY, viewportW: spec.view.vw, viewportH: spec.view.vh, dpr, desk };
     const scale = Math.max(0.05, Math.min(1, zoom * dpr * 1.25));
@@ -183,14 +196,14 @@ async function capturePage(spec) {
     // F4: the composite law above is self-consistent for ANY coverage (P = Cb + D x (1 - a) holds whatever a is), so a changed coverage
     // formula would pass it. This check pins the coverage itself: recovered from the black and white clears (1 - a = (Cw - Cb) / 255, the
     // mean of the three channels) and compared with the analytic coverage of the card composite (finish.ts PRESENT_FS: the one-pixel
-    // smoothstep ramp on every side of the frame rectangle, times the table fade when the render holds the table), over every pixel
+    // smoothstep ramp on every side of the card's outline (the frame rectangle, drawn in at a lifted corner), times the table fade when the render holds the table), over every pixel
     // within two device px of the frame edge (the ramp, the pixels just inside it and the pixels just outside). Error in LSB of coverage.
     const sstep = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
     const fszX = Math.max(fr[2] - fr[0], 1), fszY = Math.max(fr[3] - fr[1], 1);
     const pixCanvas = 1 / (zoom * dpr), bwX = pixCanvas / fszX, bwY = pixCanvas / fszY;
     const analyticCoverage = (cx, cy) => {
-      const ux = (cx - fr[0]) / fszX, uy = (cy - fr[1]) / fszY;
-      let a = sstep(-0.5 * bwX, 0.5 * bwX, ux) * (1 - sstep(1 - 0.5 * bwX, 1 + 0.5 * bwX, ux)) * sstep(-0.5 * bwY, 0.5 * bwY, uy) * (1 - sstep(1 - 0.5 * bwY, 1 + 0.5 * bwY, uy));
+      const ux = (cx - fr[0]) / fszX, uy = (cy - fr[1]) / fszY, inn = drawnIn(cx, cy), dx = inn / fszX, dy = inn / fszY;
+      let a = sstep(-0.5 * bwX, 0.5 * bwX, ux - dx) * (1 - sstep(1 - 0.5 * bwX, 1 + 0.5 * bwX, ux + dx)) * sstep(-0.5 * bwY, 0.5 * bwY, uy - dy) * (1 - sstep(1 - 0.5 * bwY, 1 + 0.5 * bwY, uy + dy));
       if (surround === 'table') a *= sstep(0, 8, Math.min(Math.min(ux, 1 - ux) * fszX, Math.min(uy, 1 - uy) * fszY) / pxPerMm);
       return a;
     };
@@ -203,7 +216,7 @@ async function capturePage(spec) {
         const dIn = Math.min(cx - fr[0], fr[2] - cx, cy - fr[1], fr[3] - cy);
         const o = row + i * 4;
         const dDev = dIn * zoom * dpr; // device px inside the frame edge (negative outside)
-        if (rawD && Math.abs(dDev) <= 2) {
+        if (rawD && dDev >= -2 && dDev - drawnIn(cx, cy) * zoom * dpr <= 2) {
           const a = analyticCoverage(cx, cy);
           const rec3 = ((rawW[o] - rawC[o]) + (rawW[o + 1] - rawC[o + 1]) + (rawW[o + 2] - rawC[o + 2])) / 3; // 255 x (1 - a) as the GPU drew it
           covMax = Math.max(covMax, Math.abs(rec3 - 255 * (1 - a)));
@@ -225,6 +238,7 @@ async function capturePage(spec) {
     out.present[`zoom-${zoom}`] = rec;
     jobs.push(hex(iu).then((h) => { rec.sha256Interior = h; }), hex(ru).then((h) => { rec.sha256Ring = h; }));
   }
+  if (lacksOf(r).length) throw new Error(`GATE: a stand-in was drawn during the capture, missing: ${lacksOf(r).join(', ')}`);
   await Promise.all(jobs);
   e.requestRender();
   return out;

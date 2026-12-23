@@ -73,41 +73,15 @@ const WHITE_CLOUDS = 0.5, WHITE_TINT = 0.6;
 /** Relief and single fibres add to what pulp does here, more than in the other views: this share of its clumps is left, and dyed sheets are as uneven as the real ones (measured per
  *  colour of light, 1 to 3 mm: red paper 2 % in red light and 6 in green, green 3 in green and 4 in blue, orange 0.5, 3 and 5, blue 2 in blue, 5 in green, 7 in red). */
 const PHOTO_CLUMPS = 0.85;
-/** No two sheets of a kind were pressed alike: how strong the felt shows on this one. */
-export const feltOf = (seed: number): number => 0.6 * 2.6 ** mulberry32(hashSeed(Math.round(seed * 9973), 'felt'))();
-/** felt: slope of the felt's pattern, its size mm. */
-export function natureRow(n: Nature | undefined, marks: readonly Mark[] | undefined, w?: White & { dabs: number }, felt: readonly [number, number] = [0, 1]): number[] {
+/** felt: slope of the felt's pattern, its size mm, 1 = a smooth sheet (felt.ts). */
+export function natureRow(n: Nature | undefined, marks: readonly Mark[] | undefined, w?: White & { dabs: number }, felt: readonly [number, number, number] = [0, 1, 0]): number[] {
   const out = n ? [n.size, 0, n.turn, n.hairs, n.floc * PHOTO_CLUMPS, n.flocMm] : [1, 0, 0, 0, 0, 1];
-  out.push(...(w ? [w.mm, DABS * w.dabs, w.share * WHITE_CLOUDS, w.drift * WHITE_TINT, w.shade, 1] : [1, 0, 0, 0, 0, 0]), ...felt, 0, 0);
+  out.push(...(w ? [w.mm, DABS * w.dabs, w.share * WHITE_CLOUDS, w.drift * WHITE_TINT, w.shade, 1] : [1, 0, 0, 0, 0, 0]), ...felt, 0);
   for (let k = 0; k < MOST_MARKS; k++) { const m = marks?.[k]; out.push(...(m ? [m.x, m.y, m.r, { smudge: 2, faded: 4 }[m.kind] + Math.min(0.99, m.strong)] : [0, 0, 0, 0])); }
   return out;
 }
 
 export const NATURE_WGSL = /* wgsl */ `
-/** Slope of vnoise. */
-fn dnoise(p: vec2f) -> vec2f {
-  let i = floor(p); let f = p - i; let w = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); let g = 30.0 * f * f * (f * (f - 2.0) + 1.0);
-  let a = vhash(i); let b = vhash(i + vec2f(1.0, 0.0)); let c = vhash(i + vec2f(0.0, 1.0)); let k = a - b - c + vhash(i + vec2f(1.0, 1.0));
-  return g * vec2f(b - a + k * w.y, c - a + k * w.x);
-}
-/**
- * The pattern of the felt a wet sheet was pressed on: short low ridges, 0.4 to 3 mm, that lie every way. (The slow faces of a sheet that was handled are height: shape/life.ts kept.)
- * Slope, so only light brings it out: strong in light from the side, hardly there in light from everywhere. This is what the eye knows white paper by
- * (blind test of white squares: ours were told by "almost no tooth").
- */
-fn feltSlope(M: Matter, p: vec2f) -> vec2f {
-  if (M.felt.x <= 0.0) { return vec2f(0.0); }
-  let q = p + 53.0 * fract(M.seed * vec2f(9.17, 3.71)); var s = vec2f(0.0);
-  for (var k = 0; k < 4; k++) {
-    let a = M.nature.z + 0.4 + 2.1 * f32(k); let u = vec2f(cos(a), sin(a)); let v = vec2f(-u.y, u.x);
-    let mm = M.felt.y * vec4f(0.5, 0.85, 1.5, 2.9)[k]; let l = mm * vec2f(1.2, 0.82);
-    // (some places have more of it than others)
-    let w = M.felt.x * vec4f(0.5, 1.0, 0.8, 0.5)[k] * (0.7 + 0.6 * vnoise(q / 6.0 + 7.0 * f32(k)));
-    let g = dnoise(vec2f(dot(q, u), dot(q, v)) / l + 19.0 * f32(k)) * vec2f(0.82 / 1.2, 1.0);
-    s += 1.5 * w * (u * g.x + v * g.y);
-  }
-  return s;
-}
 /** x: how much darker, y: how much paler it made the sheet. */
 fn markTone(M: Matter, p: vec2f) -> vec2f {
   var o = vec2f(0.0);
@@ -138,7 +112,7 @@ fn whiteAt(M: Matter, p: vec2f) -> vec3f {
   let slow = 3.4 * (0.62 * vnoise(q / 24.0) + 0.38 * vnoise(q / 9.5 + 9.0) - 0.5);
   let mid = 3.4 * (0.6 * vnoise(q / 3.4 + 27.0) + 0.4 * vnoise(q / 1.5 + 41.0) - 0.5);
   let warm = M.white.z + M.white.y * (slow + 0.7 * mid);
-  var o = vec3f(1.0 + 0.34 * warm, 1.0, 1.0 - warm) * (1.0 + M.white.x * flocs(M, p, M.pulp.z) - 0.35 * M.white.y * slow);
+  var o = vec3f(1.0 + 0.34 * warm, 1.0, 1.0 - warm) * (1.0 + M.white.x * flocs(M, p, M.pulp.z) - 0.35 * M.white.y * slow) * (1.0 - fleckAt(M, p));
   if (M.pulp.w > 0.0) {
     // (each spot lies whole in its own square. It dried from its rim in, so the rim is a little darker)
     let g = p / 19.0 + 31.0 * fract(M.seed * 2.39); let id = floor(g); let h = hash4(id + 7.0);

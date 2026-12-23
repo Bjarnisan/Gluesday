@@ -4,7 +4,7 @@ import { fbm2D } from '../geometry/noise';
 import { meanColor } from '../build/pieceColour';
 import { gainOf, getPaperSurface, isOpaqueSheet, paleness, whiteness } from '../model/papers';
 import { resolvePrintMode } from '../render/Renderer';
-import { hash01 } from '../render/util';
+import { paperSpot } from '../render/paperGrainAngle';
 import { mulberry32 } from '../three/material/noise';
 import { paperPbr, type PaperPbr } from '../three/material/params';
 import { TAPE_T } from '../model/transmission';
@@ -96,7 +96,7 @@ function faceTexture(s: Sheet3D, pbr: PaperPbr, photo = false, shade = 1, pencil
   const m = s.material;
   if (!m.albedo) return null;
   const silhouette = s.piece ? resolvePrintMode(s.piece.look.paper, m.paper) === 'silhouette' : false;
-  const page = photo && !m.backUp ? backPage(m.paper, m.thicknessMm, s.piece ? [hash01(s.piece.seed, s.piece.key, 'x') * 400, hash01(s.piece.seed, s.piece.key, 'y') * 400] : [0, 0], s.piece?.look.paper.showThrough) : null;
+  const page = photo && !m.backUp ? backPage(m.paper, m.thicknessMm, s.piece ? paperSpot(s.layerId!, s.piece.key) : [0, 0], s.piece?.look.paper.showThrough) : null;
   const key = [s.materialVersion, s.piece?.look.cut?.marginFill, m.mmPerTexel, m.tornBandMm, m.coreColor, m.backUp, silhouette, photo, page ? m.thicknessMm : 0, shade, pencil].join('|');
   const hit = faces.get(m.albedo);
   if (hit && hit.key === key) return hit.tex;
@@ -167,10 +167,10 @@ function faceTexture(s: Sheet3D, pbr: PaperPbr, photo = false, shade = 1, pencil
 }
 
 /** The print on a face, for the shader: dots, toner and ink in the fibres (faceTexture holds the continuous tone). */
-export function printOf(p: PaperPbr, sheet: V3): RtPrint | undefined {
+export function printOf(p: PaperPbr, sheet: V3, more?: Pick<RtPrint, 'riso' | 'place'>): RtPrint | undefined {
   if (p.print === 'none') return undefined;
   const kind = p.print === 'photocopy' ? 'photocopy' : p.print === 'ink' ? 'ink' : 'screen';
-  return { kind, absorption: p.inkAbsorption, floor: p.inkFloor, cellMm: 25.4 / p.lpi, dotGain: p.dotGain, sheet };
+  return { kind, absorption: p.inkAbsorption, floor: p.inkFloor, cellMm: 25.4 / p.lpi, dotGain: p.dotGain, sheet, ...more };
 }
 
 export interface SheetLook {
@@ -192,6 +192,8 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
     return { front: tape, back: tape, wall: tape, face: null };
   }
   const print = s.piece ? resolvePrintMode(s.piece.look.paper, m.paper) : undefined;
+  // (the screen the user chose: as three/material/fromSheet.ts)
+  const lpi = s.piece?.look.paper.halftoneLpi || undefined;
   // (a piece without a print is cut from paper of its own colour: its clouds and pale fibres are those of a sheet dyed like that)
   const own = s.piece && !m.backUp && (print === 'none' || print === 'silhouette') ? (print === 'none' && s.piece.albedo ? meanColor(s.piece) : v3(m.faceColor)) : undefined;
   const pale = own && paleness(...own), lum = own && 0.2126 * own[0] + 0.7152 * own[1] + 0.0722 * own[2];
@@ -202,7 +204,7 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
   const marks = nature && marksOf(m.seed, boxOf(s), o.wear ?? 0, s.kind === 'card', own || s.kind === 'card' ? 1 - whiteness(paleness(...sheet)) : 0, o.bent).map(yDown);
   const white = nature && whiteOf(m.paper.id, sheet, m.seed), dabs = white ? dabsOf(s.piece?.look.glue.type, m.thicknessMm, m.seed) : 0;
   const surface = (side: 'front' | 'back' | 'wall'): Omit<RtMaterial, 'color'> => {
-    const p = paperPbr(m.gloss === m.paper.gloss ? m.paper : { ...m.paper, gloss: m.gloss }, side, { thicknessMm: m.thicknessMm, print, ...(side === 'front' ? { pale, lum } : {}) });
+    const p = paperPbr(m.gloss === m.paper.gloss ? m.paper : { ...m.paper, gloss: m.gloss }, side, { thicknessMm: m.thicknessMm, print, lpi, ...(side === 'front' ? { pale, lum } : {}) });
     const coated = p.coatSigmaUm > 0;
     const paper = side === 'wall' ? undefined : withOwn(paperDetailOf(p, m.seed), m.paper.id, p, side === 'back' ? v3(m.backColor) : own ?? v3(m.faceColor), () => grainOf(s.mesh));
     if (paper && p.metalness > 0) paper.crumple.slope *= FOIL_CRUMPLE;
@@ -222,10 +224,13 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
     };
   };
   const up = m.backUp ? 'back' : 'front';
-  const upPbr = paperPbr(m.paper, up, { print });
+  const upPbr = paperPbr(m.paper, up, { print, lpi });
   const face = s.kind === 'card' ? (o.cardPicture ?? null) : faceTexture(s, upPbr, o.quality === 'photo', shade, !!nature && !!own && !(m.tornBandMm > 0) && wideOf(boxOf(s)) > TRACED_MM && traced(m.seed, o.wear ?? 0));
   // (a silhouette and a back side are plain paper; the card's own picture is shown as it is)
-  const printed = s.kind !== 'card' && face && !m.backUp && print !== 'silhouette' ? printOf(upPbr, v3(m.faceColor)) : undefined;
+  const printed = s.kind !== 'card' && face && !m.backUp && print !== 'silhouette' ? printOf(upPbr, v3(m.faceColor), {
+    riso: print === 'riso' || undefined,
+    place: o.quality === 'photo' && s.piece && m.albedo ? [m.albedo.width * m.mmPerTexel, m.albedo.height * m.mmPerTexel, ...paperSpot(s.layerId!, s.piece.key)] : undefined,
+  }) : undefined;
   return {
     front: { ...surface(up), color: v3(m.faceColor), print: printed },
     back: { ...surface(m.backUp ? 'front' : 'back'), color: v3(m.backColor) },

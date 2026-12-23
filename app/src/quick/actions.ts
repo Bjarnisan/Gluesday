@@ -13,13 +13,18 @@ const project = (): Project => useStore.getState().project;
 /** Norwegian greetings on a Norwegian computer, else English. */
 export const greetingLang = (languages: readonly string[] = navigator.languages ?? []): GreetingLang => (/^(nb|nn|no)\b/i.test(languages[0] ?? '') ? 'nb' : 'en');
 
-/** Puts `next` in place of the open card, as one undo step. */
-export function replaceCard(next: Project | QuickProject, label: string): void {
+/**
+ * Puts `next` in place of the open card, as one undo step. Only a version of the open card itself (the same id): never
+ * another card, which a list kept from before would write over the open one and so over its saved file. False = refused.
+ */
+export function replaceCard(next: Project | QuickProject, label: string): boolean {
+  if (next.id !== project().id) return false;
   useStore.getState().updateProject((d) => {
     const to = d as unknown as Record<string, unknown>, from = next as unknown as Record<string, unknown>;
     for (const k of Object.keys(to)) if (!(k in from)) delete to[k];
     Object.assign(to, from);
   }, { label });
+  return true;
 }
 
 export function startCard(input: QuickInput): void {
@@ -32,17 +37,21 @@ export function startCard(input: QuickInput): void {
 let askFirst: () => Promise<boolean> = () => Promise.resolve(true);
 export const setAskFirst = (fn: () => Promise<boolean>): void => void (askFirst = fn);
 
-/** Makes the card again with `patch` on top of what it was made from. False = the person kept the old one. */
-export async function change(patch: Partial<QuickInput>, label: string): Promise<boolean> {
-  const before = project(), input = inputOf(before);
+/**
+ * Makes the card again with `patch` on top of what it was made from. False = the person kept the old one. A function
+ * `patch` is made from the card as it is when the change is laid down (photos that came in one after the other).
+ */
+export async function change(patch: Partial<QuickInput> | ((input: QuickInput) => Partial<QuickInput>), label: string): Promise<boolean> {
+  const before = project(), input = inputOf(before), made = isAsMade(before);
   if (!input) return false;
-  if (!isAsMade(before) && !(await askFirst())) return false;
-  const next = composeCard({ ...input, ...patch });
+  if (!made && !(await askFirst())) return false;
+  const next = composeCard({ ...input, ...(typeof patch === 'function' ? patch(input) : patch) });
   await ensureNote(next);
   // something else was done while the note was drawn: go on from that card
   if (project() !== before) return change(patch, label);
-  replaceCard(next, label);
-  return true;
+  // nothing new (a double click: the first one did it): no second undo step
+  if (made && JSON.stringify(quickOf(next)) === JSON.stringify(quickOf(before))) return true;
+  return replaceCard(next, label);
 }
 
 /** What stays when the layout changes: shapes, colours and what was taken off. Places and sizes belonged to the old layout. */

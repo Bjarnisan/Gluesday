@@ -87,14 +87,17 @@ describe('a card with a shape, posed', () => {
     for (const kind of KINDS) for (const pose of ['standing', 'open', 'closed'] as const) {
       const { project, book } = folded(kind, fold), card = { book: { ...book, fine: true }, scenes: book.pages, inputs: {} } as unknown as FoldedCard, at = stand(project, card, { pose }, -2.5);
       let low = Infinity;
+      // (the extremes of every placed point, checked once below: the same limits as one check per point, and a NaN still fails)
+      const least = [Infinity, Infinity], most = [-Infinity, -Infinity];
       for (const page of PAGE_IDS) {
         const m = panel(card.book, page), p: [number, number, number] = [0, 0, 0];
         for (let i = 0; i < m.position.length; i += 3) {
           at.place[page](m.position[i], -m.position[i + 1], m.position[i + 2], 0, 0, 1, p, [0, 0, 0]);
           low = Math.min(low, p[2]);
-          for (const [k, most] of [[0, at.w], [1, at.h]] as const) { expect(p[k]).toBeGreaterThan(-0.5); expect(p[k]).toBeLessThan(most + 0.5); }
+          for (const k of [0, 1]) { least[k] = Math.min(least[k], p[k]); most[k] = Math.max(most[k], p[k]); }
         }
       }
+      for (const [k, size] of [[0, at.w], [1, at.h]] as const) { expect(least[k], `${kind} ${pose}`).toBeGreaterThan(-0.5); expect(most[k], `${kind} ${pose}`).toBeLessThan(size + 0.5); }
       expect(low, `${kind} ${pose}`).toBeGreaterThan(-0.049 - 0.06);
       expect(low, `${kind} ${pose}`).toBeLessThan(-0.049 + 0.06);
       expect(at.points.length).toBeGreaterThan(20);

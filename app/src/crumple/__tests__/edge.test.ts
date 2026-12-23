@@ -4,7 +4,8 @@ import { createProject, createShapeLayer } from '../../model/factory';
 import { foldCard } from '../../model/pages';
 import type { Project } from '../../model/types';
 import { normalizeProject } from '../../project/zip';
-import { forFile, wavyEdge } from '../../render/edgeWarp';
+import { layoutOf } from '../../render/capture/caps';
+import { forFile, shapeCut, wavyEdge } from '../../render/edgeWarp';
 import { RENDER_PROGRAMS } from '../../render/Renderer';
 import { creaseMeta } from '../apply';
 import { bakeSheet, type CreaseRim } from '../bake';
@@ -147,6 +148,42 @@ describe('who gets the wavy edge', () => {
     expect(forFile(jpeg.project).crease!.edge).toBe('straight');
     const inside = planExport(foldCard(card, 'side'), 'picture', { ...defaultOptions('picture', card), pages: 'spread' });
     for (const p of inside.spread!.pages) expect(p.crease!.edge).toBe('straight');
+  });
+
+  it('a card with a shape and nothing around it: wavy along its own outline too, made in the picture, which stays see-through around it', () => {
+    const heart: Project = { ...card, background: { ...card.background, shape: { v: 1, kind: 'heart' } } };
+    expect(layoutOf(bare(heart)).surround).toBe('cut');
+    const w = wavyEdge(bare(heart));
+    expect(w?.in).toBe('scene');
+    const cut = shapeCut(heart)!, e = w!.edge;
+    let x = 0;
+    while (cut.inside(x, 90) < 0) x += 0.2;
+    expect(Math.hypot(...e.shift(x + 0.5, 90))).toBeGreaterThan(0.05);
+    expect(e.shift(0.5, 2)).toEqual([0, 0]);
+    // (the same outline as on the table and in 3D paper)
+    expect(e).toBe(wavyEdge(table(heart))!.edge);
+    const alone = bare(heart);
+    expect(forFile(alone)).toBe(alone);
+    const png = planExport(heart, 'picture', { ...defaultOptions('picture', heart), table: false });
+    expect(wavyEdge(png.project)?.in).toBe('scene');
+  });
+
+  it('a card with a shape: wavy along its own outline on the table, as in 3D paper; straight with pieces over its edge and in print', () => {
+    const heart: Project = { ...card, background: { ...card.background, shape: { v: 1, kind: 'heart' } } };
+    const w = wavyEdge(table(heart));
+    expect(w?.in).toBe('scene');
+    const cut = shapeCut(heart)!, e = w!.edge, Wm = (1500 * 25.4) / 300;
+    // (along the middle row: the place where the heart's side is, and the rectangle's edge, which is table now)
+    let x = 0;
+    while (cut.inside(x, 90) < 0) x += 0.2;
+    expect(Math.hypot(...e.shift(x + 0.5, 90))).toBeGreaterThan(0.05);
+    expect(e.shift(0.5, 2)).toEqual([0, 0]);
+    expect(e.key).not.toBe(wavyEdge(table(card))!.edge.key);
+    const over = { ...table(heart), background: { ...heart.background, overEdge: 'out' as const }, layers: [{ ...card.layers[0], transform: { ...card.layers[0].transform, x: -100 } }] };
+    expect(wavyEdge(over)).toBeNull();
+    expect(wavyEdge({ ...over, finish: { ...over.finish, showSurface: false } })).toBeNull();
+    for (const c of ['home', 'photo', 'shop'] as const) expect(wavyEdge(planExport(table(heart), c, defaultOptions(c, heart)).project)).toBeNull();
+    expect(Wm).toBeGreaterThan(x);
   });
 
   it('is never written into the card file', () => {

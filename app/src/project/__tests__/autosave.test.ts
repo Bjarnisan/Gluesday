@@ -598,6 +598,7 @@ describe('nothing is lost (critic findings E2E-1, E2E-3, F1–F4)', () => {
     expect(blobKeys()).toEqual(['t', 'w1', 'w2a', 'w2b']);
     // once W2 is answered, the next start offers W1 again (window C is still open)
     await c.as.discardRecovery();
+    await c.as.autosaveNow(); // the write discardRecovery started (it must not land in the next test)
     const e = await newSession('s-e', { alive: ['s-c'] });
     expect((await e.as.getRecoveryDetails()).card?.name).toBe('W1 (kept on purpose)');
   });
@@ -641,6 +642,43 @@ describe('nothing is lost (critic findings E2E-1, E2E-3, F1–F4)', () => {
     const d = await c.as.getRecoveryDetails();
     expect(d.card).toMatchObject({ name: 'Foo', session: 's-b' });
     expect(d.more).toBe(1);
+  });
+});
+
+describe('races with another card and another window', () => {
+  it('a write still running when another card opens keeps the pictures its record lists (the open clears them)', async () => {
+    const a = await newSession('s-a');
+    setCard(a, 'Card A', ['a1']);
+    await a.as.autosaveNow();
+    edit(a, ['a1', 'a2']); // the newest photo
+    const before = a.as.checkpoint('before opening another card', { keepAsEarlier: true });
+    a.assets.clearAssets(); // the open gave up waiting for it (2 s) and goes on
+    expect(await before).toBe(true);
+    expect(main('s-a')?.assetIds.sort()).toEqual(['a1', 'a2']);
+    expect(blobKeys()).toEqual(['a1', 'a2']);
+  });
+
+  it('a window back from the back/forward cache: a window that took its card for gone never cleans up its new pictures', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(30_000_000);
+    const b = await newSession('s-b');
+    setCard(b, 'Card in window B', ['b1']);
+    await b.as.autosaveNow();
+    // B is closed (pagehide) but kept in the back/forward cache; A starts and finds B's card to restore
+    vi.setSystemTime(30_100_000);
+    const a = await newSession('s-a');
+    expect((await a.as.getRecoveryDetails()).card?.session).toBe('s-b');
+    setCard(a, 'Card in window A', ['a1']);
+    await a.as.autosaveNow();
+    // B comes back, imports a photo and autosaves it
+    vi.setSystemTime(30_200_000);
+    edit(b, ['b1', 'p']);
+    expect(await b.as.autosaveNow()).toBe(true);
+    expect(main('s-b')?.assetIds.sort()).toEqual(['b1', 'p']);
+    // A's next write has a picture of its own to clean up
+    edit(a, ['a2']);
+    expect(await a.as.autosaveNow()).toBe(true);
+    expect(blobKeys()).toEqual(expect.arrayContaining(['a2', 'b1', 'p']));
   });
 });
 

@@ -6,7 +6,10 @@
  *
  * Nothing here runs, compiles or allocates for a card without creases.
  */
-import { creaseEdge, type CreaseEdge } from '../crumple/edge';
+import { creaseEdge, type CreaseEdge, type CutOutline } from '../crumple/edge';
+import { cardOutline } from '../cut/cardOutline';
+import { distanceTo } from '../geometry/cutAway';
+import type { Ring } from '../geometry/polygon';
 import { resolveCapture } from '../model/capture';
 import { beyondCard } from '../model/cardShapes';
 import type { Project } from '../model/types';
@@ -24,12 +27,29 @@ import { FULLSCREEN_VS } from './shaders/finish';
  */
 export function wavyEdge(p: Project): { edge: CreaseEdge; in: 'scene' | 'sheet' } | null {
   if (!p.crease || p.crease.edge === 'straight') return null;
-  // (a card with a shape, or with something that sticks out: its edge stays where it was cut)
-  if (beyondCard(p)) return null;
+  // (with something that sticks out: its edge stays where it was cut)
+  const room = beyondCard(p);
+  if (room && room.px > 0) return null;
   const l = layoutOf(p);
   if (l.surround === 'none' && (l.border || l.presentAs !== 'card' || screenLookFor(resolveCapture(p.finish)).kind > 0)) return null;
-  const edge = creaseEdge(p);
+  // (a card with a shape is made in the picture, also alone ('cut': see-through around it, render/cutSheet.ts): EDGE_SHEET_FS knows
+  // only a rectangle's edge)
+  if (room && l.surround === 'none') return null;
+  const edge = creaseEdge(p, room ? shapeCut(p) : undefined);
   return edge && { edge, in: l.surround === 'none' ? 'sheet' : 'scene' };
+}
+
+const cuts = new WeakMap<object, CutOutline>();
+/** A card with a shape: how far a place is in from its own outline (card mm, y down), for crumple/edge.ts. */
+export function shapeCut(p: Project): CutOutline | undefined {
+  const o = cardOutline(p);
+  if (!o) return undefined;
+  let c = cuts.get(o);
+  if (!c) {
+    const away = distanceTo(o.rings.map((q) => q.map(([x, y]) => [x / o.pxPerMm, y / o.pxPerMm]) as Ring), 60);
+    cuts.set(o, (c = { key: o.key, inside: (x, y) => -away(x, y) }));
+  }
+  return c;
 }
 
 const straight = new WeakMap<Project, Project>();
@@ -96,8 +116,11 @@ export class EdgeWarp {
     return p.use().tex('u_edge', map).tex('u_burn', holes ?? map).f('u_burnt', holes ? 1 : 0).f('u_cardMm', e.widthMm, e.heightMm);
   }
 
-  /** The finished scene in `acc` (colour and heights). False: nobody kept what is around the card. */
-  scene(acc: RenderTarget, e: CreaseEdge, o: { mm: readonly [number, number, number, number]; light: readonly number[]; cast: number; holes: Holes; /** The uniforms of a torn outline (cardTearTex.ts). */ tear: (p: Program) => void }): boolean {
+  /**
+   * The finished scene in `acc` (colour and heights). False: nobody kept what is around the card. `cover`: nothing is around it, `acc`
+   * holds the colour as if the paper went on and this how much of each pixel is paper (render/cutSheet.ts split); both are moved.
+   */
+  scene(acc: RenderTarget, e: CreaseEdge, o: { mm: readonly [number, number, number, number]; light: readonly number[]; cast: number; holes: Holes; /** The uniforms of a torn outline (cardTearTex.ts). */ tear: (p: Program) => void; cover?: RenderTarget }): boolean {
     const around = this.tables.get(acc);
     if (!around) return false;
     const { gl } = this.kit;
@@ -115,8 +138,13 @@ export class EdgeWarp {
     o.tear(p);
     p
       .tex('u_pic', this.copy.textures[0]).tex('u_high', this.copy.textures[1]).tex('u_table', around.textures[0])
-      .f('u_map', ...(o.mm as [number, number, number, number])).f('u_slope', o.light[0] / z, o.light[1] / z).f('u_cast', o.cast);
+      .f('u_map', ...(o.mm as [number, number, number, number])).f('u_slope', o.light[0] / z, o.light[1] / z).f('u_cast', o.cast).f('u_cut', o.cover ? 1 : 0);
     this.kit.drawQuad();
+    if (o.cover) {
+      o.cover.bind();
+      p.f('u_cut', 2);
+      this.kit.drawQuad();
+    }
     acc.bindDrawBuffers([true, false]);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     return true;

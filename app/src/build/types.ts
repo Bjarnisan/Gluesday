@@ -67,6 +67,8 @@ export interface PieceSource {
    * `seed`. Image layers set it from the layer id because their `seed` is the cut seed.
    */
   paperSeed?: number;
+  /** The layer it is cut for: where on its sheet it lies (render/paperGrainAngle.ts paperSpot), as Standard draws it. */
+  layerId?: string;
   /**
    * Machine (grain) direction of that sheet in mask px space (radians), if the source knows it
    * (image layers: the same per-layer grain the renderer shades with). Otherwise the cut derives

@@ -3,7 +3,8 @@
  * everything about how light meets it stands here.
  */
 import { CREASE_FLOATS } from './crease';
-import { NATURE_FLOATS, feltOf, natureRow } from './nature';
+import { feltOf } from './felt';
+import { NATURE_FLOATS, natureRow } from './nature';
 import type { RtMaterial } from '../scene';
 import { MATS } from './fibres';
 
@@ -21,9 +22,11 @@ export interface PaperMatter {
    *  fibre mirrors goes into the next (photos of deeply dyed card keep 0.01 to 0.02 in their darkest channel). */
   gloss: number;
   f0: number;
-  /** The pattern of the felt it was pressed on (nature.ts feltSlope): its slope (root mean square) and the size of its ridges, mm. ESTIMATES, set so that white
+  /** The pattern of the felt it was pressed on (felt.ts): its slope (root mean square) and the size of its ridges, mm. ESTIMATES, set so that white
    *  squares have the contrast of photos of real cards (0.13 to 0.8 %, half of them over 0.25 %, at 0.7 to 1.4 mm). */
   felt: readonly [number, number];
+  /** Pressed smooth: no tooth, only the slow unevenness of plain paper (felt.ts smoothSlope). */
+  smooth?: true;
 }
 /** Glue and tape: what lets light through. */
 export interface ClearMatter {
@@ -57,8 +60,9 @@ export const CLEAR: Record<ClearId, ClearMatter> = {
   'glue-smear': { kind: 'clear', ior: 1.47, eat: [0.01, 0.014, 0.025], milk: 0.012, rough: 0.1, touch: 0.25, relief: 0.05, spread: 0, thick: 0, crepe: 0 },
   'glue-wet': { kind: 'clear', ior: 1.4, eat: [0.005, 0.006, 0.01], milk: 14, rough: 0.03, touch: 1, relief: 0, spread: 0, thick: 0, crepe: 0 },
   /** Hot glue: hazy, not white. A photo of a real blob some 4 mm high shows two fifths of the contrast of what lies below it and hardly 0.06 more light, and on wood it is
-   *  darker than the wood: its haze sends most of the light on, a little aside (HOT_HAZE in clear.ts), and only little back (milk). */
-  'glue-hot': { kind: 'clear', ior: 1.49, eat: [0.008, 0.014, 0.034], milk: 0.04, rough: 0.03, touch: 0.25, relief: 0, spread: 0.02, thick: 0, crepe: 0 },
+   *  darker than the wood: its haze sends most of the light on, a little aside (HOT_HAZE in clear.ts), and only little back (milk).
+   *  Up to 2 mm it is clear (HOT_CLEAR): on video fibres and specks of brown paper are seen right through it, and pale board is 3 % darker under it. */
+  'glue-hot': { kind: 'clear', ior: 1.49, eat: [0.006, 0.012, 0.028], milk: 0.04, rough: 0.025, touch: 0.25, relief: 0, spread: 0.02, thick: 0, crepe: 0 },
   /** A bubble in it. (Seen from the glue: air bends light the other way, and its rim mirrors all of it. rough: seen through haze; smooth, each was a grain of hard points) */
   'glue-air': { kind: 'clear', ior: 1 / 1.49, eat: [0, 0, 0], milk: 0, rough: 0.3, touch: 0, relief: 0, spread: 0, thick: 0, crepe: 0 },
   'tape-clear': { kind: 'film', ior: 1.49, eat: [0.1, 0.15, 0.5], milk: 0, rough: 0.035, touch: 0.25, relief: 1, spread: 0, thick: 0.05, crepe: 0 },
@@ -84,9 +88,9 @@ export const MATTER: Record<PaperId, PaperMatter> = {
   /** Construction paper: long, barely pressed, unevenly dyed groundwood. */
   woolly: { kind: 'paper', mat: 'coarse', relief: 0.3, dye: 0.1, freeMm: 0.022, gloss: 0.34, f0: 0.015, felt: [0.042, 0.5] },
   /** Printer paper: short fibres, chalk between them, pressed smooth (smoother than card, as in three/material/params.ts SMOOTH_TOOTH). */
-  plain: { kind: 'paper', mat: 'fine', relief: 0.16, dye: 0.05, freeMm: 0.018, gloss: 0.36, f0: 0.019, felt: [0.018, 0.4] },
+  plain: { kind: 'paper', mat: 'fine', relief: 0.16, dye: 0.05, freeMm: 0.018, gloss: 0.36, f0: 0.019, felt: [0.0115, 0.4], smooth: true },
   /** Card: the same, denser. */
-  card: { kind: 'paper', mat: 'fine', relief: 0.2, dye: 0.07, freeMm: 0.018, gloss: 0.34, f0: 0.017, felt: [0.03, 0.42] },
+  card: { kind: 'paper', mat: 'fine', relief: 0.2, dye: 0.07, freeMm: 0.018, gloss: 0.34, f0: 0.017, felt: [0.0115, 0.42], smooth: true },
   /** Watercolour and handmade paper. */
   cotton: { kind: 'paper', mat: 'coarse', relief: 0.42, dye: 0.06, freeMm: 0.024, gloss: 0.4, f0: 0.016, felt: [0.048, 0.6] },
   /** Smooth watercolour paper: the same, pressed hot between plates. */
@@ -118,9 +122,9 @@ export function matterOf(paper: string, side: 'front' | 'back' | 'wall'): PaperI
 const DENSER: Partial<Record<string, number>> = { washi: 1.3, recycled: 0.7, laid: 0.35 };
 
 /** Floats per material in the photo shader's own table (body.ts Matter). */
-export const MATTER_FLOATS = 12 + NATURE_FLOATS + CREASE_FLOATS;
+export const MATTER_FLOATS = 12 + NATURE_FLOATS + 4 + CREASE_FLOATS;
 /** One row per material: kind, optical depth, free way mm, layer of the mat; relief, dye, gloss, f0; offset of the mat, wall, spread of its heights, how much denser strands are; then nature.ts.
- *  At the end crease.ts: where the picture of its creases is in the atlas, the colour of the core, page + 1 (0 = none).
+ *  Then the place of a print (scene.ts RtPrint.place, print.ts). At the end crease.ts: where the picture of its creases is in the atlas, the colour of the core, page + 1 (0 = none).
  *  Clear matter: kind 2 to 8, index, milk per mm, roughness; absorption per mm, share that touches; relief, spread, thickness, crepe. */
 export function matterRows(materials: readonly RtMaterial[], layers: readonly PaperMatter['mat'][], at?: (texture: number) => readonly number[]): Float32Array<ArrayBuffer> {
   const out = new Float32Array(Math.max(1, materials.length) * MATTER_FLOATS);
@@ -129,6 +133,7 @@ export function matterRows(materials: readonly RtMaterial[], layers: readonly Pa
       const [x, y, w, h, page] = at(m.creases.texture), [u0, du, v0, dv] = m.creases.uv ?? [0, 1, 0, 1];
       out.set([x + u0 * w, y + v0 * h, du * w, dv * h, ...m.creases.core, page + 1], (k + 1) * MATTER_FLOATS - CREASE_FLOATS);
     }
+    if (m.print?.place) out.set(m.print.place, (k + 1) * MATTER_FLOATS - CREASE_FLOATS - 4);
     if (!m.matter) return;
     if (isClear(m.matter)) {
       const c = CLEAR[m.matter];
@@ -140,7 +145,7 @@ export function matterRows(materials: readonly RtMaterial[], layers: readonly Pa
     const depth = m.transmit > 0.01 ? Math.min(24, Math.max(0.6, (1 / m.transmit - 1) / 0.75)) : 24;
     const free = m.transmit > 0.01 ? m.thicknessMm / depth : q.freeMm;
     const wall = !m.paper, nature = m.paper?.nature, white = m.paper?.white, sheen = white?.sheen ?? 0;
-    out.set([1, depth, free, layers.indexOf(q.mat), wall ? 0 : q.relief * (nature?.grain ?? 1), q.dye * (nature?.dye ?? 1) ** 0.5, q.gloss * (1 - 0.3 * sheen), q.f0 * (1 + 0.35 * sheen), m.paper?.seed ?? 0, wall ? 1 : 0, MATS[q.mat].sd, DENSER[m.paper?.own ?? ''] ?? 0, ...natureRow(nature, m.paper?.marks, white, wall ? undefined : [q.felt[0] * Math.sqrt(nature?.grain ?? 0.5) * feltOf(m.paper?.seed ?? 0) * (m.paper?.own ? 0.6 : 1), q.felt[1] * (nature?.size ?? 1)])], k * MATTER_FLOATS);
+    out.set([1, depth, free, layers.indexOf(q.mat), wall ? 0 : q.relief * (nature?.grain ?? 1), q.dye * (nature?.dye ?? 1) ** 0.5, q.gloss * (1 - 0.3 * sheen), q.f0 * (1 + 0.35 * sheen), m.paper?.seed ?? 0, wall ? 1 : 0, MATS[q.mat].sd, DENSER[m.paper?.own ?? ''] ?? 0, ...natureRow(nature, m.paper?.marks, white, wall ? undefined : [q.felt[0] * Math.sqrt(nature?.grain ?? 0.5) * feltOf(m.paper?.seed ?? 0, q.smooth) * (m.paper?.own ? 0.6 : 1), q.felt[1] * (nature?.size ?? 1), q.smooth ? 1 : 0])], k * MATTER_FLOATS);
   });
   return out;
 }

@@ -1,0 +1,201 @@
+/**
+ * A folded card with a hole burnt through one panel, lying open in 3D paper: the hole goes through that panel's both
+ * pages (the burn tool writes the burn mirrored onto the page on the other side, burn/grid.ts), and each page's marks are
+ * a film of its own.
+ */
+import { beforeAll, describe, expect, it } from 'vitest';
+import { emptyGrid, encodeBurn, mirrorBurn } from '../../../../model/burn';
+import { createProject } from '../../../../model/factory';
+import { OPENING_VERSION, PAGE_IDS, pageProject, type FoldKind, type PageId } from '../../../../model/pages';
+import type { Project } from '../../../../model/types';
+import type { RenderInput } from '../../../../render/contracts';
+import { buildScene3D, type Scene3D, type Sheet3D } from '../../../../three/scene3d';
+import { pageOfMarks } from '../../../../three/scene3d/build';
+import { poseBook } from '../book';
+import { bookFrom } from '../folded';
+
+let renderInput: (p: Project) => RenderInput;
+beforeAll(async () => {
+  const g = globalThis as { requestAnimationFrame?: (cb: () => void) => number };
+  if (!g.requestAnimationFrame) g.requestAnimationFrame = () => 0;
+  const E = await import('../../../../engine/Engine');
+  E.engine.builder.setWorkers(false);
+  renderInput = (p) => E.engine.renderInput(p);
+}, 120_000);
+
+/** The page on the other face of the board, for both folds (burn/grid.ts BACK, export/fold.ts). */
+const BEHIND: Record<FoldKind, Record<PageId, PageId>> = {
+  side: { front: 'inside-left', 'inside-left': 'front', 'inside-right': 'back', back: 'inside-right' },
+  top: { front: 'inside-left', 'inside-left': 'front', 'inside-right': 'back', back: 'inside-right' },
+};
+const LEAF: Record<PageId, string> = { front: 'card-front', 'inside-left': 'card-inside-left', 'inside-right': 'card', back: 'card-back' };
+
+/** A card burnt through `page` round (0.7, 0.35) of its width and height, as the burn tool leaves it. `id`: the card's (its edges follow it). */
+function burnt(fold: FoldKind, page: PageId, shape?: 'heart', id?: string): { p: Project; hole: [number, number]; r: number } {
+  const base = createProject({ dpi: 100 });
+  if (id) base.id = id;
+  if (shape) base.background = { ...base.background, shape: { v: 1, kind: shape } };
+  const { widthPx: w, heightPx: h } = base.canvas, cell = 4, gw = Math.ceil(w / cell), gh = Math.ceil(h / cell);
+  const g = emptyGrid(0, 0, cell, gw, gh), cx = 0.7 * w, cy = 0.35 * h, r = 0.12 * w;
+  for (let j = 0; j < gh; j++)
+    for (let i = 0; i < gw; i++) {
+      const d = Math.hypot((i + 0.5) * cell - cx, (j + 0.5) * cell - cy);
+      g.gone[j * gw + i] = d < r ? 255 : 0;
+      g.scorch[j * gw + i] = d < 1.5 * r ? 255 : 0;
+    }
+  const map = encodeBurn(g), other = BEHIND[fold][page];
+  const face = { color: base.background.color, imageAssetId: null };
+  const back = mirrorBurn(map, fold === 'side' ? w : h, fold === 'side' ? 'x' : 'y');
+  const p: Project = { ...base, burn: map, opening: { v: OPENING_VERSION, fold, open: page, parked: { [other]: { face, layers: [], burn: back } } } };
+  const mm = 25.4 / base.canvas.dpi;
+  return { p, hole: [cx * mm, -cy * mm], r: r * mm };
+}
+
+function opened(p: Project, fold: FoldKind): Scene3D {
+  const of = Object.fromEntries(PAGE_IDS.map((page) => [page, pageProject(p, page)])) as Record<PageId, Project>;
+  const pages = Object.fromEntries(PAGE_IDS.map((page) => [page, buildScene3D(renderInput(of[page]), { flat: true })])) as Record<PageId, Scene3D>;
+  return poseBook(bookFrom(of, fold, pages, null), { theta: Math.PI, lag: 0, stand: 0, flip: 0 }, `burnt|${fold}`).scene;
+}
+
+/** Where a sheet's face covers the table, seen from above, on a 1 mm grid over [x0, x1] x [y0, y1]. */
+function cover(s: Sheet3D, [x0, y0, x1, y1]: number[]): { at(X: number, Y: number): boolean } {
+  const w = Math.ceil(x1 - x0), h = Math.ceil(y1 - y0), on = new Uint8Array(w * h);
+  const { position: p, index, groups } = s.mesh, face = groups?.[0] ?? { start: 0, count: index.length };
+  for (let k = face.start; k < face.start + face.count; k += 3) {
+    const [a, b, c] = [index[k], index[k + 1], index[k + 2]].map((v) => [p[3 * v], p[3 * v + 1]]);
+    const d = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+    if (Math.abs(d) < 1e-9) continue;
+    for (let j = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]) - y0)); j <= Math.min(h - 1, Math.ceil(Math.max(a[1], b[1], c[1]) - y0)); j++)
+      for (let i = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]) - x0)); i <= Math.min(w - 1, Math.ceil(Math.max(a[0], b[0], c[0]) - x0)); i++) {
+        const X = x0 + i + 0.5, Y = y0 + j + 0.5;
+        const u = ((b[0] - X) * (c[1] - Y) - (c[0] - X) * (b[1] - Y)) / d, v = ((c[0] - X) * (a[1] - Y) - (a[0] - X) * (c[1] - Y)) / d;
+        if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) on[j * w + i] = 1;
+      }
+  }
+  return { at: (X, Y) => { const i = Math.floor(X - x0), j = Math.floor(Y - y0); return i >= 0 && j >= 0 && i < w && j < h && on[j * w + i] === 1; } };
+}
+
+/** The bounds of a sheet, world mm, `inset` in from them (the rim of a panel, drawn into the fold, is not what is looked at). */
+function bounds(s: Sheet3D, inset = 3): number[] {
+  const p = s.mesh.position, b = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < p.length; i += 3) { b[0] = Math.min(b[0], p[i]); b[1] = Math.min(b[1], p[i + 1]); b[2] = Math.max(b[2], p[i]); b[3] = Math.max(b[3], p[i + 1]); }
+  return [b[0] + inset, b[1] + inset, b[2] - inset, b[3] - inset];
+}
+
+describe.each(['side', 'top'] as const)('%s fold, burnt through the front panel, lying open in 3D paper', (fold) => {
+  let scene: Scene3D;
+  let hole: [number, number], r: number;
+  beforeAll(() => {
+    const made = burnt(fold, 'front');
+    ({ hole, r } = made);
+    scene = opened(made.p, fold);
+  }, 120_000);
+  const leaf = (page: PageId) => scene.sheets.find((s) => s.id === LEAF[page])!;
+
+  it('has the hole through both pages of the panel, and the other panel whole', () => {
+    const front = leaf('front'), back = leaf(BEHIND[fold].front), box = bounds(front);
+    // where the hole is on the open card: the place on the front's panel the front's own hole centre went to (both pages agree on it)
+    const missing = (s: Sheet3D) => {
+      const c = cover(s, box), out: [number, number][] = [];
+      for (let Y = box[1] + 0.5; Y < box[3]; Y += 1) for (let X = box[0] + 0.5; X < box[2]; X += 1) if (!c.at(X, Y)) out.push([X, Y]);
+      return out;
+    };
+    const a = missing(front), b = missing(back), want = Math.PI * r * r;
+    expect(a.length, 'front: the hole').toBeGreaterThan(0.7 * want);
+    expect(a.length, 'front: only the hole').toBeLessThan(1.3 * want);
+    expect(b.length, `${BEHIND[fold].front}: the hole`).toBeGreaterThan(0.7 * want);
+    expect(b.length, `${BEHIND[fold].front}: only the hole`).toBeLessThan(1.3 * want);
+    for (const page of PAGE_IDS.filter((q) => q !== 'front' && q !== BEHIND[fold].front)) {
+      const s = leaf(page), c = cover(s, bounds(s)), [x0, y0, x1, y1] = bounds(s);
+      let gaps = 0;
+      for (let Y = y0 + 0.5; Y < y1; Y += 1) for (let X = x0 + 0.5; X < x1; X += 1) if (!c.at(X, Y)) gaps++;
+      expect(gaps, `${page}: whole`).toBe(0);
+    }
+    void hole;
+  });
+
+  it('front and back agree: the hole is in the same place on both faces of the panel', () => {
+    const front = leaf('front'), back = leaf(BEHIND[fold].front), box = bounds(front);
+    const cf = cover(front, box), cb = cover(back, box);
+    let either = 0, differ = 0;
+    for (let Y = box[1] + 0.5; Y < box[3]; Y += 1)
+      for (let X = box[0] + 0.5; X < box[2]; X += 1) {
+        const f = !cf.at(X, Y), b = !cb.at(X, Y);
+        if (f || b) either++;
+        if (f !== b) differ++;
+      }
+    expect(either).toBeGreaterThan(0);
+    // (the edge of a hole is drawn on a 0.8 mm lattice, a hair different on each face)
+    expect(differ / either).toBeLessThan(0.15);
+  });
+
+  it('each page has a marks film of its own, on its own side of the board', () => {
+    const ids = scene.sheets.map((s) => s.id);
+    expect(new Set(ids).size, ids.join()).toBe(ids.length);
+    const films = scene.sheets.filter((s) => pageOfMarks(s.id));
+    expect(films.map((s) => pageOfMarks(s.id)).sort()).toEqual(['front', BEHIND[fold].front].sort());
+    // lying open the outside faces the table: the front's film lies under the board, its back page's over it
+    const z = (s: Sheet3D, part?: number) => {
+      const { position: p, index, groups } = s.mesh, g = part === undefined ? { start: 0, count: index.length } : groups![part];
+      let sum = 0;
+      for (let k = g.start; k < g.start + g.count; k++) sum += p[3 * index[k] + 2];
+      return sum / g.count;
+    };
+    const under = z(leaf('front'), 0), over = z(leaf(BEHIND[fold].front), 0);
+    expect(under).toBeLessThan(over);
+    for (const s of films) {
+      const own = pageOfMarks(s.id) === 'front' ? under : over, other = pageOfMarks(s.id) === 'front' ? over : under;
+      expect(Math.abs(z(s) - own), s.id).toBeLessThan(Math.abs(z(s) - other));
+    }
+  });
+});
+
+/** How far (cells of 1 mm, square rings) from this cell to the nearest one where `c` changes; 99 when not within `most`. */
+function toEdge(c: { at(X: number, Y: number): boolean }, X: number, Y: number, most = 3): number {
+  const v = c.at(X, Y);
+  for (let d = 1; d <= most; d++)
+    for (let j = -d; j <= d; j++) for (let i = -d; i <= d; i++) if (Math.max(Math.abs(i), Math.abs(j)) === d && c.at(X + i, Y + j) !== v) return d;
+  return 99;
+}
+
+/** Cards of their own (the outline follows the card's id): 2, 4 and 19 drew the marks 3 mm past the paper before the film was drawn along. */
+const HEART_IDS = ['p_heart0', 'p_heart2', 'p_heart4', 'p_heart19'];
+
+describe.each(['side', 'top'] as const)('%s fold, a heart burnt through the front, lying open in 3D paper', (fold) => {
+  let scenes: [string, Scene3D][];
+  beforeAll(() => {
+    scenes = HEART_IDS.map((id) => [id, opened(burnt(fold, 'front', 'heart', id).p, fold)]);
+  }, 120_000);
+  const leaf = (scene: Scene3D, page: PageId) => scene.sheets.find((s) => s.id === LEAF[page])!;
+
+  it('the two pages of each panel have one outline: where they differ, it is within a cell of both', () => {
+    for (const [id, scene] of scenes)
+      for (const page of ['front', 'back'] as const) {
+        const a = leaf(scene, page), b = leaf(scene, BEHIND[fold][page]), box = bounds(a, -3), ca = cover(a, box), cb = cover(b, box);
+        // (each face's outline falls on the 1 mm lattice a hair differently; a band sticking out of one would lie further off)
+        let off = 0;
+        for (let Y = box[1] + 0.5; Y < box[3]; Y += 1)
+          for (let X = box[0] + 0.5; X < box[2]; X += 1) if (ca.at(X, Y) !== cb.at(X, Y) && (toEdge(ca, X, Y) > 1 || toEdge(cb, X, Y) > 1)) off++;
+        expect(off, `${id}: ${page} and ${BEHIND[fold][page]}`).toBe(0);
+      }
+  });
+
+  it("each page's marks lie on its own panel, into the fold too: none more than a cell beyond it", () => {
+    for (const [id, scene] of scenes) {
+      const films = scene.sheets.filter((s) => pageOfMarks(s.id));
+      expect(films.length, id).toBe(2);
+      for (const film of films) {
+        const panel = leaf(scene, pageOfMarks(film.id)!), box = bounds(film, -4), f = cover(film, box), c = cover(panel, box);
+        let on = 0, beyond = 0;
+        for (let Y = box[1] + 0.5; Y < box[3]; Y += 1)
+          for (let X = box[0] + 0.5; X < box[2]; X += 1) {
+            if (!f.at(X, Y)) continue;
+            on++;
+            if (!c.at(X, Y) && toEdge(c, X, Y) > 1) beyond++;
+          }
+        expect(on, `${id}: ${film.id}`).toBeGreaterThan(1000);
+        expect(beyond, `${id}: ${film.id} beyond its panel`).toBe(0);
+      }
+    }
+  });
+});

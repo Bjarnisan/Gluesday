@@ -6,8 +6,10 @@
  * Until the first traced picture of a changed card is there, the standard picture shows, so editing never waits.
  *
  * Tape, glue and glitter are painted by the app's own passes and lie on the card as see-through films (films.ts).
- * LIMITS: halftone screens and some print effects are only in the standard renderer so far (docs/RAYTRACING.md).
+ * LIMITS: docs/RAYTRACING.md.
  */
+import { craftSpec } from '../craftbox/model';
+import { yarnLines } from '../craftbox/sprites';
 import { laySlow, takeWantedSlow, type LayProgress } from '../glue/hotSim/cache';
 import type { StrokeJob } from '../glue/hotSim/stroke';
 import { handled } from './matter/nature';
@@ -48,6 +50,7 @@ import { RESTARTED } from './photo/take';
 import { aimOf, evened, onPages, whiteOnPages } from './photo/standingWhite';
 import { exposureOf, flatOf, INTO, keptWarmth, makeSky, placeLamps, ROOM_SHARE, roomYaw, shareOut, skyFlat, turned, turnOf, whiteAt, type ShotLight } from './photo/light';
 import { addSecond, hazeIn, mainWay } from './photo/places/second';
+import { masksOf, sheetTriangles } from './photo/redraw/keepMask';
 import { lying, shaded, shadowSteps, standing } from './photo/places/shadow';
 import { colourWalls } from './photo/places/walls';
 import { tapePrograms } from './photo/programs';
@@ -444,9 +447,14 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     await new Promise((res) => setTimeout(res, 0));
   }
 
-  private adapt(scene: Scene3D, input: RenderInput): Pick<AdapterOptions, 'seed' | 'card' | 'wear' | 'perfect' | 'bent' | 'tape' | 'tapeTurn' | 'glitter' | 'stick' | 'cardPicture'> {
+  private adapt(scene: Scene3D, input: RenderInput): Pick<AdapterOptions, 'seed' | 'card' | 'wear' | 'perfect' | 'bent' | 'tape' | 'tapeTurn' | 'glitter' | 'yarn' | 'stick' | 'cardPicture'> {
     return { seed: hashSeed(input.project.id, 'raytrace'), ...handled(input.project), tapeTurn: new Map(input.layers.map(({ layer: l, layerMatrix: m }) => [l.id, Math.atan2(m[1], m[0])])),
       tape: new Map(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), glitter: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))),
+      yarn: new Map(input.layers.flatMap(({ layer: l, layerMatrix: m, built }) => {
+        if (l.kind !== 'craft' || l.craft !== 'yarn') return [];
+        const px = input.project.canvas.dpi / 25.4, by = built?.buildScale ?? 1, spec = craftSpec(input.project, l, by), big = Math.abs(l.transform.scale);
+        return [[l.id, { lines: () => yarnLines(spec, px * by).map((q) => ({ ...q, lift: q.lift.map((v) => v * big) })), look: { sizeMm: l.sizeMm * big, soft: l.yarn !== 'cord', seed: spec.seed }, to: (x: number, y: number): [number, number] => [(m[0] * x + m[3] * y) * by + m[6] / px, (m[1] * x + m[4] * y) * by + m[7] / px] }] as const];
+      })),
       stick: new Set(input.layers.flatMap(({ layer: l, built }) => ((l.kind === 'glue' ? l.glue === 'glue-stick' : built?.pieces.some((q) => q.look.glue.type === 'glue-stick')) ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null) };
   }
 
@@ -457,7 +465,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
    */
   private photoTracer: ReturnType<typeof takeTracer> | null = null;
   /** The scene the photo tracer holds: what it was made for, and all but the camera of it. */
-  private staged: { key: unknown[]; view: RtScene['view']; /** How light it is, by angle (meter.ts). */ card: ReadonlyMap<string, number>; /** How much more light the camera takes in, for what is in the way of the lamp (places/shadow.ts). */ gain: number } | null = null;
+  private staged: { key: unknown[]; view: RtScene['view']; /** How light it is, by angle (meter.ts). */ card: ReadonlyMap<string, number>; /** How much more light the camera takes in, for what is in the way of the lamp (places/shadow.ts). */ gain: number; /** Every sheet by itself, for what "Make it more real" keeps (redraw/keepMask.ts). */ sheetsSeen: ReadonlyMap<string, Float32Array> } | null = null;
 
   /** What a photo of this card needs from the driver, asked for before anything else (it takes seconds and runs beside the page). */
   photoSoon(project: Project, warm: Promise<void>, needs: ReadonlySet<Need> = needsOfCard(project), desk?: WorkSurface, folded?: FoldedShot, doors: readonly OpenDoor[] = [], calendar: CalendarShot | null = null): void {
@@ -570,7 +578,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       return t;
     };
     if (!this.staged || !same(this.staged.key, key)) {
-      const rt = await lay(pxPerMm, view);
+      const rt = await lay(pxPerMm, view), sheetsSeen = sheetTriangles(rt.meshes);
       const room = bare ?? roomOf();
       // (how light the card is from each angle, held straight: the same for every shot)
       const card = new Map(ready.filter((a) => small || a.id === angle.id).map((a) => [a.id, lightness(rt, from(a, width / height).camera)]));
@@ -600,12 +608,13 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       this.staged = null;
       if (this.kit.gl.isContextLost()) throw new Error(RESTARTED); // (its pictures would be empty)
       t.setScene({ ...rt, lights: lamps.lamps, rigLights: lamps.suns, sky, room: undefined, exposure: 0.89 / Math.max(1e-6, white), camera: own.camera }, width, height, { bounces: 16 }, { sheets, pictures });
-      this.staged = { key, view, card, gain };
+      this.staged = { key, view, card, gain, sheetsSeen };
     } else {
       const held = await tracer();
       held.setLights(lamps.lamps, lamps.suns);
       held.setView(view, width, height, own.camera);
     }
+    on?.mask?.(masksOf(this.staged!.sheetsSeen, input.project, own.camera, width, height));
     const t = await tracer();
     // (never more than white paper can take: what the shot lets in on top of the meter burns nothing out)
     t.bright = (take && !angle.clean ? Math.min(0.97, angle.bright * metered(this.staged!.card.get(angle.id) ?? 0, night)) : angle.bright) * this.staged!.gain / taken;
@@ -663,7 +672,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const lamps = placeLamps(rig, [W / 2, H / 2, t], light), key = lamps.key?.dir ?? [-0.6, -0.4, 0.7], at = stand(f.project, card, f.shot, Math.atan2(key[1], key[0]));
     const beside: [number, number] = [(at.w - W) / 2, (at.h - H) / 2];
     const doors = (this.doorsMade ??= await this.gently(doorScenes(f.pages[open], this.photoDoors, card.scenes[open], this.lightOf(f.pages.front), true), rest));
-    const corner = f.risers && cornerOf(at.place, W, H, t), risers = f.risers && (this.risersMade ??= await this.gently(riserScenes(f.risers.list, f.risers.inputs, this.lightOf(f.pages.front)), rest)).map((r) => ({ r, at: placeRiser(r.riser, corner!, r.scene) }));
+    const corner = f.risers && cornerOf(at.place, W, H, t), risers = f.risers && (this.risersMade ??= await this.gently(riserScenes(f.risers.list, f.risers.inputs, this.lightOf(f.pages.front)), rest)).map((r) => ({ r, at: placeRiser(r.riser, corner!, r.scene, f.risers!.list, f.project) }));
     for (const l of lamps.lamps) l.center = [l.center[0] + beside[0], l.center[1] + beside[1], l.center[2]];
     const pictures = new Map<PageId, RtTexture | null>();
     const picture = (page: PageId): RtTexture | null => {

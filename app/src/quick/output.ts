@@ -11,11 +11,16 @@ const fileName = (s: string): string => s.trim().replace(/[\\/:*?"<>|]+/g, '-').
 
 /** The whole card at print size (300 dpi). */
 /** (A crumpled card without a table: see-through beyond its wavy edge.) */
-const picture = (p: Project): Promise<Blob> => (p.crease ? engine.exportPng(1, 'final', cutOut(p)) : engine.exportPng(1));
+const picture = (p: Project): Promise<Blob> => engine.exportPng(1, 'final', p.crease ? cutOut(p) : p);
 
-/** Saves the card to the Downloads folder; returns the file name. */
-export async function savePicture(project: Project): Promise<string> {
-  const url = URL.createObjectURL(await picture(project));
+/**
+ * Saves the card to the Downloads folder; returns the file name. Null = the card was changed while its picture was made:
+ * the engine draws with the pieces of the card that is open, so the picture may be of neither card and is not saved.
+ */
+export async function savePicture(project: Project): Promise<string | null> {
+  const png = await picture(project);
+  if (useStore.getState().project !== project) return null;
+  const url = URL.createObjectURL(png);
   const a = document.createElement('a');
   a.href = url;
   a.download = `${fileName(project.name)}.png`;
@@ -34,19 +39,27 @@ export async function printCard(project: Project): Promise<void> {
 /**
  * Keeps the card itself among "Cards I made", so that it can be opened again. Never over another card, never a question.
  * Without the program's own server there is no such list; then only the picture is saved.
+ * `project` is the card the picture was made of. It is kept only while it is still the open card (a save takes the open
+ * card with its own undo steps). True = it still is when this is done: what was saved is what is on screen.
  */
-export async function keepCard(): Promise<void> {
+export async function keepCard(project: Project): Promise<boolean> {
+  let shown = project;
   try {
-    if ((await refreshAiStatus()).state !== 'online') return;
-    const { savedName, project } = useStore.getState();
+    if ((await refreshAiStatus()).state !== 'online') return useStore.getState().project === shown;
+    const { savedName } = useStore.getState();
     const base = sanitizeProjectName(project.name) || 'Card';
     let name = savedName ?? base;
     if (!savedName) {
       const taken = new Set((await listBackendProjects()).map((p) => p.name.toLowerCase()));
       for (let i = 2; taken.has(name.toLowerCase()); i++) name = `${base} ${i}`;
     }
-    await saveProjectAs(name);
+    // changed (or another card opened) while the picture was made or the list was read: that card is not the one shown
+    if (useStore.getState().project !== project) return false;
+    const saving = saveProjectAs(name);
+    shown = useStore.getState().project; // (the save gives the open card the saved name)
+    await saving;
   } catch {
     /* the picture is saved; that is what was asked for */
   }
+  return useStore.getState().project === shown;
 }
