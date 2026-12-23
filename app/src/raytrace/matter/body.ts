@@ -75,7 +75,6 @@ fn walkRand() -> f32 { wr = wr * 747796405u + 2891336453u; let w = ((wr >> ((wr 
 struct Fibre { slope: vec2f, tone: f32, h: f32 };
 const TONE_SD = 0.42;   // of matTap's tone
 const SHINE_SEEN = 0.8;  // of the fibres' own reflectance, what comes back on average between fibres that shade each other
-const STOPPED = 0.27;    // times the root of the relief: share of the light that a neighbouring fibre stops, and colours once more
 const MAT_TURN = mat2x2f(0.8290376, 0.5591929, -0.5591929, 0.8290376);
 fn matTap(M: Matter, p: vec2f, lod: f32) -> Fibre {
   // two mats of unlike size laid over each other: the tile does not show
@@ -164,15 +163,16 @@ fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
   if (printed) { col = printInPaper(m, col, mm, Detail(vec4f(0.0), vec2f(0.0), vec2f(1.6 * high, blotch), cloud, 0.0, 0.0, 0.0, 0.0, 1.0), px); }
   // (the app's colours are what a sheet looks like, its sheen included)
   if (m.net > 0.5) { let e = select(m.f0 * clamp(1.49 - 1.17 * m.rough, 0.35, 1.0), SHINE_SEEN * M.f0, m.coat.x <= 0.0 && M.wall < 0.5); col = max((col - e) / (1.0 - e), 0.15 * col); }
-  // light stopped by the next fibre takes on colour twice; the colour given is that of the whole sheet
-  let again = STOPPED * sqrt(M.relief); col /= 1.0 - again + again * col;
-  let bare = m.sheet.rgb / (1.0 - again + again * m.sheet.rgb);
+  // (light stopped by the next fibre takes on colour twice, but that is well under 1 % of it: measured in an even white room, every paper)
+  let bare = m.sheet.rgb;
   if (!printed) {
     // dye settles where the pulp is dense. White has none to settle
-    // (all colours alike: more and less dye made the clouds of yellow card orange and green)
+    // (more dye takes little from the light a sheet throws back anyway and most from the rest: d ln R = -(1 - R) / (1 + R) per share of dye. So blue has deeper and
+    // paler blue in it, not grey patches. Measured on references 08 kids-cutout-collage-flowers; a quarter is plain light and dark. In luminance the same as before)
     var cl = m.form.y * cloud + m.form.z * blotch; let own = clamp(dot(col, vec3f(0.2126, 0.7152, 0.0722)), 0.02, 1.0);
     if (M.pulp.x > 0.0) { cl += M.pulp.x * flocs(M, mm, M.pulp.y); }
-    var c = col * exp(cl * min(-log(own), 1.0));
+    let Y = vec3f(0.2126, 0.7152, 0.0722) * max(col, vec3f(1e-3)); let K = (1.0 - col) / (1.0 + col);
+    var c = col * exp(cl * min(-log(own), 1.0) * (0.25 + 0.75 * K * (Y.x + Y.y + Y.z) / max(dot(Y, K), 1e-3)));
     if (M.nature.w > 0.0) { let k = HAIRS * M.nature.w * hairs(M, mm, px) * min(-log(own), 1.0); c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(k, 0.0, 0.6)) * exp(min(k, 0.0)); }
     let t = markTone(M, mm); c = mix(c, sqrt(max(c, vec3f(1e-4))) * 0.94, clamp(t.y * min(-log(own), 1.0), 0.0, 0.5)) * (1.0 - t.x * vec3f(0.9, 1.0, 1.15));
     // undyed specks, 0.1 to 0.2 mm, at random (as Standard's: render/shaders/piece.ts)

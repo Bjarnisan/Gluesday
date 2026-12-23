@@ -20,6 +20,8 @@ export interface PaperMatter {
    *  fibre mirrors goes into the next (photos of deeply dyed card keep 0.01 to 0.02 in their darkest channel). */
   gloss: number;
   f0: number;
+  /** How much of the felt's marks (the tooth of 3D paper) is left to draw; 0.35 where nothing is said: the rest is the fibre mat itself. */
+  tooth?: number;
 }
 /** Glue and tape: what lets light through. */
 export interface ClearMatter {
@@ -41,7 +43,7 @@ export interface ClearMatter {
   /** Film: how high its own crepe wrinkles are; 0 = it has none. */
   crepe: number;
 }
-export type PaperId = 'woolly' | 'plain' | 'card' | 'cotton' | 'silky' | 'mixed' | 'pulp' | 'coated';
+export type PaperId = 'woolly' | 'plain' | 'card' | 'cotton' | 'rough' | 'silky' | 'mixed' | 'pulp' | 'coated';
 export type ClearId = 'glue-dry' | 'glue-smear' | 'glue-wet' | 'glue-hot' | 'tape-clear' | 'tape-masking' | 'tape-washi' | 'ink-felt' | 'ink-wax' | 'glitter' | 'glue-glitter' | 'wool';
 export type MatterId = PaperId | ClearId;
 
@@ -81,6 +83,8 @@ export const MATTER: Record<PaperId, PaperMatter> = {
   card: { kind: 'paper', mat: 'fine', relief: 0.2, dye: 0.07, freeMm: 0.018, gloss: 0.34, f0: 0.017 },
   /** Watercolour and handmade paper. */
   cotton: { kind: 'paper', mat: 'coarse', relief: 0.42, dye: 0.06, freeMm: 0.024, gloss: 0.4, f0: 0.016 },
+  /** Rough watercolour paper: the same, dried on a coarse felt. */
+  rough: { kind: 'paper', mat: 'coarse', relief: 0.42, dye: 0.06, freeMm: 0.024, gloss: 0.4, f0: 0.016, tooth: 0.7 },
   /** Washi: long soft bark fibres (the strands one sees are its own structure, three/material/paperTiles.ts), loose, with a faint silk. */
   silky: { kind: 'paper', mat: 'coarse', relief: 0.24, dye: 0.05, freeMm: 0.028, gloss: 0.32, f0: 0.018 },
   /** Recycled: short, worn fibres of many papers. */
@@ -92,7 +96,7 @@ export const MATTER: Record<PaperId, PaperMatter> = {
 };
 
 const PAPERS: Partial<Record<string, PaperId>> = {
-  construction: 'woolly', printer: 'plain', tissue: 'plain', crepe: 'plain', cardstock: 'card', washi: 'silky', recycled: 'mixed', laid: 'plain', linen: 'card', greyboard: 'mixed', 'watercolor-smooth': 'cotton', 'watercolor-rough': 'cotton', watercolor: 'cotton', handmade: 'cotton', parchment: 'cotton',
+  construction: 'woolly', printer: 'plain', tissue: 'plain', crepe: 'plain', cardstock: 'card', washi: 'silky', recycled: 'mixed', laid: 'plain', linen: 'card', greyboard: 'mixed', 'watercolor-smooth': 'cotton', 'watercolor-rough': 'rough', watercolor: 'cotton', handmade: 'cotton', parchment: 'cotton',
   kraft: 'pulp', cardboard: 'pulp', newspaper: 'pulp', 'glossy-photo': 'coated', 'matte-photo': 'coated', magazine: 'coated', wrapping: 'coated', vellum: 'coated',
 };
 /** Of a sheet of this paper type. Undefined: not paper to the eye (foil, glitter). A cut edge and a bare back are always paper. */
@@ -131,10 +135,10 @@ export function matterRows(materials: readonly RtMaterial[], layers: readonly Pa
 /** Light spreads inside the sheet and evens its clouds out by itself, but here they lie on real relief: a little weaker than in 3D paper is as much as Standard shows (measured: 1 to 2 % over 3 to 8 mm). */
 const CLOUDS = 0.8;
 /** Of a paper with a structure of its own, how much of its relief shows (a photo's lamp is harder than 3D paper's: washi looked like bark). */
-const OWN_RELIEF: Partial<Record<string, number>> = { washi: 0.5 };
+const OWN_RELIEF: Partial<Record<string, number>> = { washi: 0.5, linen: 0.5, laid: 0.75 };
 /** A material in photo quality: what the fibre mat shows in truth is not painted on top as well. */
 export function photoMaterial(m: RtMaterial): RtMaterial {
   if (!m.matter || !m.paper) return m;
   const p = m.paper;
-  return { ...m, paper: { ...p, cavity: 0, fibre: { ...p.fibre, slope: 0, cv: 0 }, tooth: { ...p.tooth, slope: p.tooth.slope * (p.own ? OWN_RELIEF[p.own] ?? 1 : 0.35), diffuse: 1 }, form: { ...p.form, mottleCv: p.form.mottleCv * (p.own ? 0.4 : CLOUDS) * (p.nature?.clouds ?? 1) }, lightFibres: p.own ? p.lightFibres : 0 } };
+  return { ...m, paper: { ...p, cavity: 0, fibre: { ...p.fibre, slope: 0, cv: 0 }, tooth: { ...p.tooth, slope: p.tooth.slope * (p.own ? OWN_RELIEF[p.own] ?? 1 : isClear(m.matter) ? 1 : MATTER[m.matter].tooth ?? 0.35), diffuse: 1 }, form: { ...p.form, mottleCv: p.form.mottleCv * (p.own ? 0.4 : CLOUDS) * (p.nature?.clouds ?? 1) }, lightFibres: p.own ? p.lightFibres : 0 } };
 }
