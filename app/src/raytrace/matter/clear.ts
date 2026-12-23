@@ -156,7 +156,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     let e = 0.02; let zs = crepe(p, e); let z = zs.x; let s = (zs.yz - z) / e * M.pad1;
     n = normalize(n - vec3f(cs * s.x + vec2f(-cs.y, cs.x) * s.y, 0.0)); if (dot(n, -*d) < 0.05) { n = nOut; }
     // thicker in the folds, thin in between
-    let fold = 1.0 + 2.2 * (z - 0.032); milk = 1.0 - pow(max(1e-3, 1.0 - milk), max(0.6, fold)); own = pow(max(own, vec3f(1e-3)), vec3f(clamp(0.98 - 3.0 * z, 0.78, 0.98))) * (1.0 + min(1.0, M.pad1) * (0.05 - 0.34 * exp(-z * z / 0.0004)));   // (little light gets down between two folds)
+    let fold = 1.0 + 2.2 * (z - 0.032); milk = 1.0 - pow(max(1e-3, 1.0 - milk), max(0.6, fold)); own = pow(max(own, vec3f(1e-3)), vec3f(clamp(0.98 - 3.0 * z, 0.78, 0.98))) * (1.0 - 0.34 * min(1.0, M.pad1) * smoothstep(0.08, 0.85, -s.x));   // (little light gets down behind the steep side of a fold. Only darker: a pale tape is at the ceiling in red, and made lighter it turned green)
   }/*!*/
   own = min(own, vec3f(0.97));
   if (film && M.free > 0.0) {
