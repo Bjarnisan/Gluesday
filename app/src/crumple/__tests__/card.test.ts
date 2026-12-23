@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startDesk, stopDesk } from '../../desk/session';
 import { createProject, createShapeLayer, createTextLayer } from '../../model/factory';
+import { foldCard, pageContent, switchPage, type PageId } from '../../model/pages';
 import type { Project } from '../../model/types';
 import { normalizeProject, packProject, referencedAssetIds, unpackProject } from '../../project/zip';
 import { creaseRuns } from '../../render/creaseDraw';
@@ -100,6 +101,31 @@ describe('crumpling a card', () => {
     // (a window is a hole, and a secret is behind the card: neither can fall off its front)
     st().updateLayer(star, (l) => void (l.behind = true), { label: 'x' });
     expect(looseIds(st().project)).not.toContain(star);
+  });
+});
+
+describe('on a card that opens', () => {
+  const turn = (page: PageId) => useStore.setState({ project: switchPage(st().project, page) });
+  const onFront = () => pageContent(st().project, 'front').layers.map((l) => l.id);
+  beforeEach(() => useStore.setState({ project: foldCard(st().project, 'side') }));
+  it('what fell off the front goes back on the front, not on the page that is open, in one step', () => {
+    crumple([[star, falls]]);
+    turn('inside-right');
+    const steps = st().past.length;
+    putLooseBack();
+    expect(st().past.length).toBe(steps + 1);
+    expect(st().project.layers).toEqual([]);
+    expect(onFront()).toEqual([star, heart, words]);
+    expect(hasLoose(st().project)).toBe(false);
+  });
+  // known bug: a later crumple overwrites crease.page and a fallen piece does not keep its own (record.ts); drop `.fails` once it does
+  it.fails('also when another page was crumpled since', () => {
+    crumple([[star, falls]]);
+    turn('inside-right');
+    crumple([], 'cr_2');
+    putLooseBack();
+    expect(st().project.layers).toEqual([]);
+    expect(onFront()).toEqual([star, heart, words]);
   });
 });
 

@@ -2,7 +2,7 @@
  * The crumpled card as a document: from what the simulation and the glue decided (loosen.ts) to the edit of the project. Pure; works
  * on a plain project and on an immer draft.
  */
-import { allLayers } from '../model/pages';
+import { allLayers, pageContent } from '../model/pages';
 import { resolveLook } from '../model/look';
 import type { AssetMeta, ID, Layer, Project } from '../model/types';
 import type { FallenLetters } from '../state/letGo';
@@ -124,7 +124,10 @@ export function putBack(d: Project, now: number): void {
   const c = d.crease;
   if (!c) return;
   const here = new Set(allLayers(d).map((l) => l.id));
-  for (const f of [...(c.fell ?? [])].sort((a, b) => a.index - b.index)) if (!here.has(f.layer.id)) d.layers.splice(Math.min(f.index, d.layers.length), 0, { ...f.layer, gluedAt: now });
+  // (back on the page that was crumpled, also when another one is open; a card folded after it was crumpled had it as its front)
+  const page = c.page ?? 'front', o = d.opening;
+  const onto = o && o.open !== page ? (o.parked[page] ??= pageContent(d, page)) : d;
+  for (const f of [...(c.fell ?? [])].sort((a, b) => a.index - b.index)) if (!here.has(f.layer.id)) onto.layers.splice(Math.min(f.index, onto.layers.length), 0, { ...f.layer, gluedAt: now });
   if (d.desk && c.letters) {
     const of = new Set(Object.entries(c.letters).flatMap(([id, l]) => Object.keys(l.at).map((k) => letterOf(id, k))));
     const events = d.desk.events.filter((e) => !('of' in e && of.has(e.of)));
