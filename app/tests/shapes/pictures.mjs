@@ -32,6 +32,10 @@ const states = [
   ...['crease', 'singe', 'match', 'cocoa'].map((does) => ({ name: `${does}-daycare`, shape: { v, kind: 'heart' }, edge: 'scissors', skill: 0, table: true, does })),
   { name: 'singe-heart-table', shape: { v, kind: 'heart' }, edge: 'scissors', skill: WEEK, table: true, does: 'singe' },
   { name: 'match-heart-table', shape: { v, kind: 'heart' }, edge: 'scissors', skill: WEEK, table: true, does: 'match' },
+  // (a card that opens: its inside lies under what burnt away)
+  { name: 'singe-fold-heart', shape: { v, kind: 'heart' }, edge: 'scissors', skill: WEEK, table: true, does: 'singe', fold: true },
+  { name: 'match-fold-heart', shape: { v, kind: 'heart' }, edge: 'scissors', skill: WEEK, table: true, does: 'match', fold: true },
+  { name: 'singe-fold-rect', edge: 'scissors', skill: WEEK, table: true, does: 'singe', fold: true },
   { name: 'singe-rect-table', edge: 'scissors', skill: 0, table: true, does: 'singe' },
   { name: 'match-rect', edge: 'scissors', skill: WEEK, table: false, does: 'match' },
   { name: 'match-rect-table', edge: 'scissors', skill: WEEK, table: true, does: 'match' },
@@ -93,8 +97,8 @@ async function happen(what) {
 await withDemo({ width: 1100, height: 900, dpr: 1 }, async ({ page, errors }) => {
   await page.evaluate(() => { window.__first = window.__store.getState().project; });
   for (const s of states) {
-    await page.evaluate((s) => {
-      const p = structuredClone(window.__first), { widthPx: W, heightPx: H } = p.canvas;
+    await page.evaluate(async (s) => {
+      const first = structuredClone(window.__first), p = s.fold ? (await import('/src/model/pages.ts')).foldCard(first, 'side') : first, { widthPx: W, heightPx: H } = p.canvas;
       p.background = { ...p.background, edge: s.edge };
       if (s.shape) p.background.shape = s.shape;
       if (s.out) p.background.overEdge = 'out';

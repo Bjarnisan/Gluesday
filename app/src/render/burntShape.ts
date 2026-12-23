@@ -1,5 +1,5 @@
 /**
- * A card with a shape whose edge burnt away (project.burn). The fire's own map ends at the paper, and the outline is the one that was cut:
+ * A card whose edge burnt away (project.burn), with a shape or not. The fire's own map ends at the paper, and the outline is the one that was cut:
  * between the two a ghost of the old edge would stay on the table, its fibres and its shadow. Here the holes run on past the edge, and the
  * table gets the outline that the fire left. Both are made once for a burn and an outline.
  */
@@ -24,12 +24,25 @@ function once<T>(made: Made<T>, map: BurnMap, o: CardOutline, make: () => T): T 
   return value;
 }
 
+/** The outline of a plain rectangle, which has none of its own (cardOutline: null). */
+export const wholeCard = (widthPx: number, heightPx: number, pxPerMm: number): CardOutline => ({
+  key: `whole|${widthPx}|${heightPx}|${pxPerMm}`, widthPx, heightPx, pxPerMm, inMm: 0, front: [], thin: [], shaped: false, torn: false,
+  rings: [[[0, 0], [widthPx, 0], [widthPx, heightPx], [0, heightPx]]],
+});
+
+/** Paper of which the fire's map can be believed: along the rim of a plain rectangle its outermost cells often stay whole. */
+function sure(o: CardOutline, cell: number): Ring[] {
+  if (o.shaped || o.torn) return o.rings;
+  const d = Math.max(1.2 * o.pxPerMm, 1.05 * cell);
+  return [[[d, d], [o.widthPx - d, d], [o.widthPx - d, o.heightPx - d], [d, o.heightPx - d]]];
+}
+
 const past: Made<BurnMap> = new WeakMap();
 /** The same burn, but what burnt away at the edge is gone beside it too. */
 export function pastTheEdge(map: BurnMap, o: CardOutline): BurnMap {
   return once(past, map, o, () => {
     const g = decodeBurn(map), { w, h } = g, gone = g.gone.slice();
-    const paper = rasterizeCoverage(o.rings.map((r) => r.map(([x, y]) => [(x - g.x0) / g.cell, (y - g.y0) / g.cell] as [number, number])), w, h);
+    const paper = rasterizeCoverage(sure(o, g.cell).map((r) => r.map(([x, y]) => [(x - g.x0) / g.cell, (y - g.y0) / g.cell] as [number, number])), w, h);
     const known = Uint8Array.from(paper, (v) => (v > 0.98 ? 1 : 0));
     for (let n = Math.ceil((PAST_MM * o.pxPerMm) / g.cell); n > 0; n--) {
       const next: [number, number][] = [];

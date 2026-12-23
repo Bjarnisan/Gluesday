@@ -83,7 +83,7 @@ import { printRegistrationScale, thicknessFor } from './thickness';
 import { drawPeels } from './peelDraw';
 import { BurnCardPass } from './burnCard';
 import { hasHoles, type BurnMap } from '../model/burn';
-import { afterFire, pastTheEdge } from './burntShape';
+import { afterFire, pastTheEdge, wholeCard } from './burntShape';
 import { creaseRuns, CreasePass, type CreaseFrame } from './creaseDraw';
 import { EdgeWarp, wavyEdge } from './edgeWarp';
 import { SpillCardPass } from './spillCard';
@@ -2212,9 +2212,9 @@ export class Renderer {
     const keepAround = !!project.crease && wavyEdge(project)?.in === 'scene';
     const shaped = this.tear?.tear.shaped ?? false;
     // (a card that opens: under what burnt away lies its inside, which still has the whole shape and its shadow)
-    this.fireAt = burntThrough && shaped && !input.underImage ? this.tear!.tear : null;
-    // (the table: what fire took from a card with a shape throws no shadow)
-    const ground = this.fireAt && showTable && !this.tears!.wait ? (this.fireTears ??= new CardTearTex(kit)).shadowOf(afterFire(project.burn!, this.fireAt)) ?? this.tear : this.tear;
+    this.fireAt = burntThrough && (shaped || showTable) && !input.underImage ? this.tear?.tear ?? wholeCard(W, H, pxPerMm) : null;
+    // (the table: what fire took from the card throws no shadow)
+    const ground = this.fireAt && showTable && !this.tears?.wait ? (this.fireTears ??= new CardTearTex(kit)).shadowOf(afterFire(project.burn!, this.fireAt)) ?? this.tear : this.tear;
     if (ground === this.tear) this.fireTears?.rest();
     const beside = (low: number, shadow: number): void => {
       // the card's rectangle was filled with the card's height: beside its shape lies something else
@@ -2280,7 +2280,7 @@ export class Renderer {
         gl.scissor(cardBox[0], cardBox[1], cardBox[2] - cardBox[0], cardBox[3] - cardBox[1]);
         gl.clearBufferfv(gl.COLOR, 0, [cardThick, 1, 1, 1]);
         // where a corner stands up the table shows inside the card's rectangle: its height and its light, not the card's
-        if (showTable && (this.corner || shaped)) {
+        if (showTable && (this.corner || shaped || ground !== this.tear)) {
           gl.colorMask(true, true, true, true);
           setTear(setCorner(tl.use(), this.corner, pxPerMm), kit, ground, scale, this.cache.dummyTex());
           kit.drawQuad();
@@ -2420,7 +2420,7 @@ export class Renderer {
         try {
           (this.burnPass ??= new BurnCardPass(kit)).draw(this.burnOf(project.burn), {
             view, widthPx: W, heightPx: H, pxPerMm, foil: !!cardPaper.metallic, light: light.dir, inside: input.underImage ?? null,
-            beyondPx: this.tear ? EF_REACH_MAX_MM * pxPerMm : 0, open, cast: ground !== this.tear, shape: this.tear?.tear.shaped ? this.tear.tear : null,
+            beyondPx: this.tear ? EF_REACH_MAX_MM * pxPerMm : this.fireAt ? 0.6 * pxPerMm : 0, open, cast: ground !== this.tear, shape: this.tear?.tear.shaped ? this.tear.tear : null,
           });
         } catch (e) {
           console.error('burn marks failed', e);

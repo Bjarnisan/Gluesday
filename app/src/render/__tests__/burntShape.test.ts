@@ -6,7 +6,7 @@ import { rasterizeCoverage } from '../../geometry/raster';
 import { pointInRings } from '../../geometry/polygon';
 import { decodeBurn, emptyGrid, encodeBurn, sampleBurn, type BurnMap } from '../../model/burn';
 import { createProject } from '../../model/factory';
-import { afterFire, pastTheEdge } from '../burntShape';
+import { afterFire, pastTheEdge, wholeCard } from '../burntShape';
 
 function heart(): { o: NonNullable<ReturnType<typeof cardOutline>>; map: BurnMap; cut: number; mm: number } {
   const p = createProject({ dpi: 100 }), { widthPx: W, heightPx: H } = p.canvas, mm = 100 / 25.4;
@@ -16,6 +16,45 @@ function heart(): { o: NonNullable<ReturnType<typeof cardOutline>>; map: BurnMap
   for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) if ((x + 0.5) * mm > cut && pointInRings((x + 0.5) * mm, (y + 0.5) * mm, o.rings)) g.gone[y * g.w + x] = 255;
   return { o, map: encodeBurn(g), cut, mm };
 }
+
+describe('a rectangle that was singed all round', () => {
+  // gone: 6 mm all round, but for the outermost cells, as the fire leaves them
+  const singed = (): { o: ReturnType<typeof wholeCard>; map: BurnMap; mm: number } => {
+    const mm = 100 / 25.4, w = 105, h = 148, g = emptyGrid(0, 0, mm, w, h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const d = Math.min(x, y, w - 1 - x, h - 1 - y);
+      if (d > 0 && d < 6) g.gone[y * w + x] = 255;
+    }
+    return { o: wholeCard(w * mm, h * mm, mm), map: encodeBurn(g), mm };
+  };
+
+  it('keeps no thin frame of its old edge, and the paper inside stays', () => {
+    const { o, map } = singed(), g = decodeBurn(pastTheEdge(map, o));
+    let rim = 1, inside = 0;
+    for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
+      const d = Math.min(x, y, g.w - 1 - x, g.h - 1 - y), v = g.gone[y * g.w + x] / 255;
+      if (d === 0) rim = Math.min(rim, v);
+      if (d >= 6) inside = Math.max(inside, v);
+    }
+    expect(rim).toBeGreaterThan(0.9);
+    expect(inside).toBe(0);
+  });
+
+  it('throws the shadow of what is left', () => {
+    const { o, map, mm } = singed(), all = afterFire(map, o).rings.flat();
+    expect(Math.abs(Math.min(...all.map(([x]) => x)) / mm - 6)).toBeLessThan(0.7);
+    expect(Math.abs(Math.max(...all.map(([, y]) => y)) / mm - 142)).toBeLessThan(0.7);
+  });
+
+  it('a hole in the middle leaves the edge where it was', () => {
+    const { o, mm } = singed(), g = emptyGrid(0, 0, mm, 105, 148);
+    for (let y = 60; y < 80; y++) for (let x = 40; x < 60; x++) g.gone[y * 105 + x] = 255;
+    const map = encodeBurn(g), all = afterFire(map, o).rings;
+    expect(all.length).toBe(2);
+    expect(Math.min(...all.flat().map(([x]) => x)) / mm).toBeLessThan(0.3);
+    expect(decodeBurn(pastTheEdge(map, o)).gone.reduce((n, v) => n + (v ? 1 : 0), 0)).toBe(400);
+  });
+});
 
 describe('the edge of a shape that burnt away', () => {
   it('is gone beside the paper too, as far as a fibre stands out, and nowhere else', () => {
