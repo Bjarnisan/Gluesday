@@ -2,7 +2,8 @@
  * "A card they can move", under Send to someone (ui/dialogs/ExportDialog.tsx), offered only for a card with a mechanism: one button.
  * The code that draws the pictures is loaded here, when first used.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useUrlList } from '../../export/urls';
 import { useStore } from '../../state/store';
 import { Button, Spinner, StickyNote } from '../../ui/kit';
 
@@ -17,8 +18,7 @@ export function SendMoving() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ url: string; file: string; size: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const urls = useRef<string[]>([]);
-  useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), []);
+  const urls = useUrlList();
   useEffect(() => setResult(null), [project]);
 
   const save = async () => {
@@ -28,8 +28,8 @@ export function SendMoving() {
     try {
       const [{ makeMovingCard }, { download }] = await Promise.all([import('./make'), import('../../export/run')]);
       const made = await makeMovingCard(project);
-      const url = URL.createObjectURL(made.blob);
-      urls.current.push(url);
+      const url = urls.add(made.blob);
+      if (!url) return; // the dialog was closed meanwhile
       download(url, made.file);
       setResult({ url, file: made.file, size: made.blob.size });
       useStore.getState().setUi({ status: `Saved ${made.file} (${fmtBytes(made.blob.size)})` });
