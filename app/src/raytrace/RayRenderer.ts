@@ -59,6 +59,7 @@ import type { Map3 } from '../ui/pages/card3d/book';
 import { doorScenes, outlineOf, swing, without, type DoorScene } from './shape/doors';
 import { LIFE } from './shape/life';
 import { cornerOf, placeRiser, raise, riserScenes, type RiserScene } from './shape/popup';
+import type { CalendarScene, CalendarShot } from './shape/calendar';
 import { addFold, bend, exposed, foldedCard, join, otherSide, stand, type CardShot, type FoldedCard, type Pages } from './shape/standing';
 import { RayTracer, sheetFlags } from './tracer';
 
@@ -434,9 +435,10 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   private staged: { key: unknown[]; view: RtScene['view']; /** How light it is, by angle (meter.ts). */ card: ReadonlyMap<string, number>; /** How much more light the camera takes in, for what is in the way of the lamp (places/shadow.ts). */ gain: number } | null = null;
 
   /** What a photo of this card needs from the driver, asked for before anything else (it takes seconds and runs beside the page). */
-  photoSoon(project: Project, warm: Promise<void>, needs: ReadonlySet<Need> = needsOfCard(project), desk?: WorkSurface, folded?: FoldedShot, doors: readonly OpenDoor[] = []): void {
+  photoSoon(project: Project, warm: Promise<void>, needs: ReadonlySet<Need> = needsOfCard(project), desk?: WorkSurface, folded?: FoldedShot, doors: readonly OpenDoor[] = [], calendar: CalendarShot | null = null): void {
     this.photoFolded = folded ?? null;
     this.photoDoors = doors;
+    this.photoCalendar = calendar;
     this.photoWarm = warm;
     this.photoDesk = desk;
     this.photoTracer ??= takeTracer(needs);
@@ -453,6 +455,9 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   }
   /** Doors that stand open (shape/doors.ts). */
   private photoDoors: readonly OpenDoor[] = [];
+  /** The card is an advent calendar (shape/calendar.ts). */
+  private photoCalendar: CalendarShot | null = null;
+  private calendarMade: CalendarScene | null = null;
   /** The app's own programs are compiled. */
   private photoWarm: Promise<void> = Promise.resolve();
 
@@ -590,14 +595,20 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   private async photoFlat(input: RenderInput, rest: () => Promise<void>, light: ShotLight): Promise<Subject> {
     const whole = input;
     if (this.photoDoors.length) input = this.photoShut?.of === input ? this.photoShut.input : (this.photoShut = { of: input, input: without(input, this.photoDoors) }).input;
-    const scene = await this.photoSheets(input, rest), w = scene.widthMm, h = scene.heightMm, top = scene.cardThicknessMm;
+    const scene = await this.photoSheets(input, rest), w = scene.widthMm, h = scene.heightMm, behind = this.photoCalendar, made = behind && (await import('./shape/calendar'));
+    const cal = made && (this.calendarMade ??= await this.gently(made.calendarScene(input, scene, behind.back, behind.leaves, this.lightOf(input)), rest)), top = scene.cardThicknessMm + (cal?.lift ?? 0);
     const doors = (this.doorsMade ??= await this.gently(doorScenes(whole, this.photoDoors, scene, this.lightOf(input)), rest));
     return {
-      more: doors.flatMap((d) => outlineOf(d)),
+      more: [...doors.flatMap((d) => outlineOf(d)), ...(cal?.points ?? [])],
       w, h, top, rig: scene.rig, lamps: placeLamps(scene.rig, [w / 2, h / 2, top], light), angles: ANGLES, gain: () => 1, beside: [0, 0],
       lay: async (pxPerMm, view) => {
         const films = await this.photoFilms(scene, input, pxPerMm, rest);
         const rt = await this.gently(fromScene3DSteps(scene, { quality: 'photo', ...this.adapt(scene, input), view, films, ground: { color: [0.5, 0.5, 0.5] } }), rest);
+        if (cal) {
+          const { input: its, scene: sheet } = cal.back, papers = await this.photoFilms(sheet, its, pxPerMm, rest);
+          const under = await this.gently(fromScene3DSteps(sheet, { quality: 'photo', ...this.adapt(sheet, its), view, films: papers, ground: { color: [0.5, 0.5, 0.5] } }), rest);
+          return join(rt, [under, ...(await this.gently(made!.openUp(rt, under, cal), rest))]);
+        }
         return doors.length ? join(rt, [rt, ...(await this.photoAjar(doors, pxPerMm, view, rest))]) : rt;
       },
     };
