@@ -22,7 +22,7 @@ import { framingOf, pictureRect } from '../model/cardFraming';
 import { candleCode } from '../candle/load';
 import { STEADY, type Flame } from '../candle/flame';
 import type { CandlePass } from '../candle/pass';
-import { paperGrainAngle } from './paperGrainAngle';
+import { paperGrainAngle, paperSpot } from './paperGrainAngle';
 import { InkPass } from './inkPass';
 import { GLUE_TRANSLUCENCY, PATTERN_ID, PATTERN_SHAPE, PRINT_ID, TOOL_ID, clamp, hash01, hexToRgb, marginFillRgb, matRot, matScale } from './util';
 import { TRANSMIT_MIN_T, ambientColor, castShadowSoftTrim, castShadowStrength, pieceTilt, computeLight, effectiveLighting, lightNorm, lightRoleKey, lightRoleOf } from './light';
@@ -3148,7 +3148,7 @@ export class Renderer {
       .f('u_tilt', ...pieceTilt(piece.seed, piece.key, beyondHumanScale(ladderSkill)))
       .f('u_pxPerMm', pxPerMm)
       .f('u_scale', ctx.scale)
-      .f('u_seedOff', hash01(piece.seed, piece.key, 'x') * 400, hash01(piece.seed, piece.key, 'y') * 400)
+      .f('u_seedOff', ...paperSpot(rl.layer.id, piece.key))
       .f('u_baseH', underside)
       .f('u_liftMm', LIFT_MM * (0.7 + 0.3 * (1 - paper.stiffness)))
       .f('u_opacity', opacity)
