@@ -2,7 +2,7 @@
  * Glue brush strokes (GlueLayer): each stroke is rasterised on the CPU into a small low-res
  * glue texture (G = visible glue, B = bead height, A = glitter) covering the stroke's bbox.
  */
-import { applyHotSim, type PlacedShape } from './hotSim/apply';
+import { applyHotSim, hangThreads, type PlacedShape } from './hotSim/apply';
 import { hotSimOff, photoShape, quickShape } from './hotSim/cache';
 import { strokeJob } from './hotSim/stroke';
 import type { GlueStroke, GlueTypeId } from '../model/types';
@@ -649,6 +649,24 @@ function relaxHot(f: GlueField, sigmaMm: number): void {
   }
 }
 
+/** The same path with fewer points: none of the left-out ones lies further than `tol` mm from it. */
+function fewer(p: [number, number][], tol: number): [number, number][] {
+  if (p.length < 3) return p;
+  const keep = new Uint8Array(p.length), stack: [number, number][] = [[0, p.length - 1]];
+  keep[0] = keep[p.length - 1] = 1;
+  while (stack.length) {
+    const [a, b] = stack.pop()!, vx = p[b][0] - p[a][0], vy = p[b][1] - p[a][1], l2 = vx * vx + vy * vy || 1e-12;
+    let worst = tol * tol, at = -1;
+    for (let i = a + 1; i < b; i++) {
+      const t = Math.min(1, Math.max(0, ((p[i][0] - p[a][0]) * vx + (p[i][1] - p[a][1]) * vy) / l2));
+      const d2 = (p[i][0] - p[a][0] - vx * t) ** 2 + (p[i][1] - p[a][1] - vy * t) ** 2;
+      if (d2 > worst) { worst = d2; at = i; }
+    }
+    if (at >= 0) { keep[at] = 1; stack.push([a, at], [at, b]); }
+  }
+  return p.filter((_, i) => keep[i]);
+}
+
 /** A bead in a hot map that may hold the beads of several layers (hotMerge.ts): its own layer's seed, index and hand. */
 export type HotStroke = GlueStroke & { layerSeed?: number; index?: number; skill?: number };
 
@@ -678,6 +696,8 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
   // the glue gun study's shapes (hotSim/) replace the beads where nothing is pressed into them or lies under them
   const sim = !!look && !hotSimOff() && !press?.above.length && !press?.below.length;
   const away = sim ? new Float32Array(n).fill(1e9) : null;
+  /** Where the nozzle went, per stroke (field mm): the study lays its glue along the same wandering path as today's glue. */
+  const went: [number, number][][] = [];
   const crossings: { x: number; y: number; halfW: number }[] = [];
   items.forEach((stroke, si) => {
     const hand = beadHand(stroke.skill ?? skill);
@@ -688,6 +708,7 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
     const drawn = mm[si].map(([x, y]) => [x - minX, y - minY] as [number, number]);
     const walk = handPath(drawn, hs, hashSeed(stroke.layerSeed ?? layerSeed, stroke.index ?? si, 'hand'));
     const pts = resample(walk ? walk.pts : drawn, walk ? 0.6 : 0.8);
+    went.push(stroke.points.length < 2 ? [drawn[0]] : walk ? fewer(pts, 0.05) : drawn);
     const best = new Float32Array(n).fill(1e9);
     const S = new Float32Array(n);
     const T = new Float32Array(n);
@@ -728,12 +749,14 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
   if (sim && look) {
     parts = [];
     items.forEach((stroke, si) => {
-      const { job, ox, oy } = strokeJob(mm[si], stroke.widthMm, stroke.skill ?? skill, hashSeed(stroke.layerSeed ?? layerSeed, stroke.index ?? si, 'sim'));
+      const { job, ox, oy } = strokeJob(went[si], stroke.widthMm, stroke.skill ?? skill, hashSeed(stroke.layerSeed ?? layerSeed, stroke.index ?? si, 'sim'));
       const shape = look.sim === 'photo' ? photoShape(job) : quickShape(job, look.sim === 'wait');
-      if (shape) parts!.push({ shape, x: ox - minX + shape.x0, y: oy - minY + shape.y0 }); else pending++;
+      if (shape) parts!.push({ shape, x: ox + shape.x0, y: oy + shape.y0 }); else pending++;
     });
     // (a shape that has not come yet: today's simple glue is shown for the whole map until it has)
-    if (pending || !applyHotSim(f, parts, away)) parts = undefined;
+    const d = pending ? null : applyHotSim(f, parts, away, look.sim === 'photo');
+    // (today's threads hang on the new glue: each starts at its outline)
+    if (d) hangThreads(f, d); else parts = undefined;
   }
   const out: HotMap = { data: f.toRGBALow(), w: f.w, h: f.h, cell: f.cell, x0: minX * pxPerMm, y0: minY * pxPerMm,
     hairs: f.stamps.flatMap((s) => (s.kind === 'hotstring' ? [{ widthMm: s.widthMm, pts: s.pts.map(([x, y]) => [(x + minX) * pxPerMm, (y + minY) * pxPerMm] as [number, number]) }] : [])),

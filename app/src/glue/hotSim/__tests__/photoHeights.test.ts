@@ -11,7 +11,7 @@ const PPM = 10;
 describe('hot glue from the glue gun study, as the photo gets it', () => {
   beforeEach(() => clearHotSim());
 
-  it('has the study\'s own heights in the photo (also above the map\'s 2.4 mm), and the same outline as the live views', () => {
+  it('has the study\'s own heights in the photo (also above the map\'s 2.4 mm), and an outline that holds the live one and the skirt', () => {
     const layer = createGlueLayer(createProject());
     layer.glue = 'hot-glue';
     layer.seed = 5;
@@ -20,8 +20,11 @@ describe('hot glue from the glue gun study, as the photo gets it', () => {
     const hand = { skill: 1, mess: 0 };
     const live = hotLayer(layer, PPM, hand).fields[0], photo = hotLayer(layer, PPM, hand, true), f = photo.fields[0];
     expect(photo.sim!.parts.length).toBe(2);
-    // the same nodes are glue in both
-    expect(Array.from(f.d)).toEqual(Array.from(live.d));
+    // what is glue in the live views is glue in the photo; the photo's outline lies a little further out (the thin skirt)
+    let more = 0, lost = 0;
+    for (let k = 0; k < f.d.length; k++) { if (live.d[k] > 0 && f.d[k] <= 0) lost++; if (f.d[k] > 0 && live.d[k] <= 0) more++; }
+    expect(lost).toBe(0);
+    expect(more).toBeGreaterThan(0);
     let top = 0, liveTop = 0, worst = 0, inside = 0;
     for (let j = 0, k = 0; j < f.h; j++)
       for (let i = 0; i < f.w; i++, k++) {
