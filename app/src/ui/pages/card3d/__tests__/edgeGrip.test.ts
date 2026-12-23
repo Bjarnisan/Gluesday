@@ -10,12 +10,14 @@ interface NodeFs {
 }
 const fs = (await import(/* @vite-ignore */ ['node', 'fs'].join(':'))) as NodeFs;
 const cwd = (globalThis as unknown as { process: { cwd(): string } }).process.cwd().replace(/\\/g, '/');
-const css = fs.readFileSync(`${cwd.endsWith('/src') ? cwd : cwd + '/src'}/ui/pages/card3d/card3d.css`, 'utf8');
+const SRC = cwd.endsWith('/src') ? cwd : cwd + '/src';
+const css = fs.readFileSync(`${SRC}/ui/pages/card3d/card3d.css`, 'utf8');
+const tsx = fs.readFileSync(`${SRC}/ui/pages/card3d/CardViewControl.tsx`, 'utf8');
 
 const rule = (selector: string): string => {
-  const at = css.indexOf(`${selector} {`);
+  const at = css.search(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*[,{]`));
   expect(at, selector).toBeGreaterThanOrEqual(0);
-  return css.slice(at, css.indexOf('}', at));
+  return css.slice(css.indexOf('{', at), css.indexOf('}', at));
 };
 /** The alpha of a rule's stroke: 0 for none or transparent. */
 const strokeAlpha = (body: string): number => {
@@ -34,7 +36,15 @@ describe('the grip along the edge of a folded card', () => {
     expect(body).toMatch(/pointer-events:\s*stroke/);
     expect(Number(/stroke-width:\s*([\d.]+)/.exec(body)?.[1])).toBeGreaterThanOrEqual(20);
   });
-  it('shows itself under the pointer', () => {
-    expect(strokeAlpha(rule('.card3d-grip polyline:hover'))).toBeGreaterThan(0.3);
+  it('shows itself under the pointer, while a finger holds it (nothing hovers on a touch screen) and when the keyboard is on it', () => {
+    for (const s of ['.card3d-grip polyline:hover', '.card3d-grip polyline.held', '.card3d-grip polyline:focus-visible']) expect(strokeAlpha(rule(s)), s).toBeGreaterThan(0.3);
+    expect(tsx).toMatch(/className=\{holding \? 'held'/);
+    expect(tsx).toMatch(/setHolding\(true\)/);
+  });
+  it('can be reached and turned with the keyboard', () => {
+    expect(tsx).toMatch(/tabIndex=\{points \? 0 : -1\}/);
+    expect(tsx).toMatch(/role="slider"/);
+    expect(tsx).toMatch(/onKeyDown=/);
+    expect(tsx).not.toMatch(/className="card3d-grip" aria-hidden/);
   });
 });
