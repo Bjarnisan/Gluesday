@@ -224,7 +224,7 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     // (poured glitter was laid on it while it was wet and high)
     const strewn = sc.sheets.slice(above).some((q) => q.kind === 'film' && !!q.layerId && !!o.glitter?.has(q.layerId));
     // (hot glue in the glue gun study's shapes has its height already: it is not rounded again, glue/hotSim)
-    const made = pressed(flat, glue.sim ? { ...flat, positions: flat.positions.slice(), normals: flat.normals.slice() } : domed(flat, glue.topCount, is === 'glue-dry' ? (strewn ? { ...DRIED, thin: 1 } : DRIED) : is === 'glue-hot' ? HOT : WET), glue.topCount, over);
+    const made = pressed(flat, glue.sim ? { ...flat, positions: flat.positions.slice(), normals: flat.normals.slice() } : domed(flat, glue.topCount, is === 'glue-dry' ? (strewn ? { ...DRIED, thin: 1 } : DRIED) : is === 'glue-hot' ? HOT : WET), glue.topCount, over, !!glue.sim);
     beads.set(s, made.bead);
     rises.push({ above, rise: made.rise });
   }

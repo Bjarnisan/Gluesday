@@ -25,7 +25,7 @@ export function rollSection(skill: number): number {
 export interface PressedGroup {
   part: PlacedShape;
   /** The cells of the part's grid that lie under a pressed piece. */
-  under: { w: number; h: number; cell: number; mask: Uint8Array };
+  under: { w: number; h: number; cell: number; mask: Uint8Array; /** How high (mm over the ground) the piece's underside came to rest there; 0 where no piece lies or it has no glue. */ gap: Float32Array };
   /** Per piece that met glue: where it came to rest and the volumes (mm, mm3), in the order of `pieces`. */
   rests: (Pick<Pressed, 'plate' | 'gapLow' | 'gapHigh' | 'volumeIn' | 'volumeOut' | 'squeezed' | 'onTop' | 'force' | 'seconds'> & { x0: number; y0: number } | null)[];
   /** mm3 of the whole group before and after, and what lies on the pieces (not in `part`: it is on top of them). */
@@ -66,7 +66,7 @@ export function pressGroup(parts: readonly PlacedShape[], pieces: readonly Press
   for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k++) volumeIn += height[k] = shapesAt(parts, (i + 0.5) * cell, (j + 0.5) * cell);
   let onTop = 0, spared = 0;
   /** Cells under any piece: a bubble or the root of a thread there is under paper. */
-  const covered = new Uint8Array(n);
+  const covered = new Uint8Array(n), gap = new Float32Array(n);
   const free = (x: number, y: number): boolean => { const i = Math.floor(x / cell), j = Math.floor(y / cell); return i < 0 || j < 0 || i >= w || j >= h || !covered[j * w + i]; };
   const rests = pieces.map((piece, at): PressedGroup['rests'][number] => {
     let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
@@ -76,6 +76,9 @@ export function pressGroup(parts: readonly PlacedShape[], pieces: readonly Press
     const cw = i1 - i0, ch = j1 - j0;
     if (cw < 2 || ch < 2) return null;
     const under = mask(piece.rings, ox + i0 * cell, oy + j0 * cell, cw, ch, cell), thick = new Float32Array(cw * ch);
+    // (a piece that lies partly on one pressed before it is carried by that one: it is not pressed into the glue, and the
+    // roll it crosses stays as it is and carries it too)
+    for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) if (under[j * cw + i] && covered[(j0 + j) * w + i0 + i]) return null;
     for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) if (under[j * cw + i]) covered[(j0 + j) * w + i0 + i] = 1;
     let any = false;
     for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) { const v = (thick[j * cw + i] = height[(j0 + j) * w + i0 + i]); if (v > 0 && under[j * cw + i]) any = true; }
@@ -138,6 +141,7 @@ export function pressGroup(parts: readonly PlacedShape[], pieces: readonly Press
       }
     for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) height[(j0 + j) * w + i0 + i] = r.thick[j * cw + i];
     onTop += r.onTop;
+    for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) if (under[j * cw + i]) gap[(j0 + j) * w + i0 + i] = Math.max(0, r.plate.z + r.plate.ax * ((i + 0.5) * cell - r.plate.cx) + r.plate.ay * ((j + 0.5) * cell - r.plate.cy));
     return { plate: r.plate, gapLow: r.gapLow, gapHigh: r.gapHigh, volumeIn: r.volumeIn, volumeOut: r.volumeOut, squeezed: r.squeezed, onTop: r.onTop, force: r.force, seconds: r.seconds, x0: i0 * cell, y0: j0 * cell };
   });
   let volumeOut = 0;
@@ -149,5 +153,5 @@ export function pressGroup(parts: readonly PlacedShape[], pieces: readonly Press
     by: parts.every((p) => p.shape.by === 'slow') ? 'slow' : 'quick',
   };
   const a = cell * cell;
-  return { part: { shape, x: 0, y: 0 }, under: { w, h, cell, mask: covered }, rests, volumeIn: volumeIn * a, volumeOut: volumeOut * a + onTop, onTop, spared };
+  return { part: { shape, x: 0, y: 0 }, under: { w, h, cell, mask: covered, gap }, rests, volumeIn: volumeIn * a, volumeOut: volumeOut * a + onTop, onTop, spared };
 }

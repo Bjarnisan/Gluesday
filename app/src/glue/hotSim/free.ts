@@ -84,10 +84,10 @@ export function settleFree(w: number, h: number, cell: number, v: Float32Array, 
           const m = nb[q];
           if (m >= 0 && W[m]) { d += 1; sb += hb[m]; s1 += h1[m]; continue; }
           if (m >= 0 && wall[m] > 0) {
-            // (glue wets the cut side: it climbs it by CLIMB in a small hollow curve, never lower than the paper's underside, and is held at its upper edge)
+            // (glue wets the cut side: it climbs it by CLIMB in a small hollow curve, never lower than half way up the side of paper that soaks, and is held at its upper edge)
             // (the edge is no cap: a roll that stands higher than the paper leans on its side and bulges over it)
             if (S[k] >= wall[m]) continue;
-            d += 2; sb += 2 * Math.min(wall[m], Math.max(S[k] + CLIMB * paper.soak, wall[m] - paper.thickMm + 0.05));
+            d += 2; sb += 2 * Math.min(wall[m], Math.max(S[k] + CLIMB * paper.soak, wall[m] - paper.thickMm + Math.max(0.05, 0.5 * paper.thickMm * paper.soak)));
             continue;
           }
           // (the edge lies half a cell away)

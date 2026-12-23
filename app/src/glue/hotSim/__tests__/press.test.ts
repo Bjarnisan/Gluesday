@@ -117,6 +117,31 @@ describe('a piece pressed onto hot glue', () => {
     expect(Math.abs(week.r.volumeIn - week.r.spared - week.r.volumeOut), say).toBeLessThan(1e-3 * week.r.volumeIn);
   }, 400000);
 
+  it('a third piece laid across the roll and onto the first piece is not pressed into the glue: the roll stays and carries it', () => {
+    const g = bead(15, 15, 15, 15, 2.2, 1.6);
+    const shape = { w: W, h: H, cell: CELL, x0: 0, y0: 0, height: g, strands: [], bubbles: [], by: 'slow' as const };
+    const strip = { rings: [[[12.5, 5], [17.5, 5], [17.5, 25], [12.5, 25]] as [number, number][]], pressing: 0.5, mm: 0.3 };
+    // (from 6 mm left of the strip, over its roll, to 1.5 mm onto it)
+    const third = { rings: [[[6.5, 13], [14, 13], [14, 17], [6.5, 17]] as [number, number][]], pressing: 0.5, mm: 0.3 };
+    const one = pressGroup([{ shape, x: 0, y: 0 }], [strip], 0, 0, W * CELL, H * CELL, 0.5, 7);
+    const two = pressGroup([{ shape, x: 0, y: 0 }], [strip, third], 0, 0, W * CELL, H * CELL, 0.5, 7);
+    const at = (x: number, y: number): number => Math.floor(y / CELL) * W + Math.floor(x / CELL);
+    let roll = 0;
+    for (let i = 0; i < W; i++) if ((i + 0.5) * CELL < 12.5) roll = Math.max(roll, two.part.shape.height[60 * W + i]);
+    const say = `roll under the third piece ${roll.toFixed(2)} mm high; the strip's underside ${two.under.gap[at(15, 15)].toFixed(2)} mm over the card`;
+    expect(two.rests[0], say).not.toBeNull();
+    expect(two.rests[1], say).toBeNull();
+    expect(Array.from(two.part.shape.height), say).toEqual(Array.from(one.part.shape.height));
+    expect(roll, say).toBeGreaterThan(0.2);
+    // (the place under the third piece alone is not "under a pressed piece": what is there carries it)
+    expect(two.under.mask[at(9, 15)], say).toBe(0);
+    expect(two.under.mask[at(15, 15)], say).toBe(1);
+    // (and the first piece's underside is known where it lies: on its glue, a little over the card)
+    expect(two.under.gap[at(15, 15)], say).toBeGreaterThan(0.03);
+    expect(two.under.gap[at(15, 15)], say).toBeLessThan(0.6);
+    expect(two.under.gap[at(9, 15)], say).toBe(0);
+  }, 400000);
+
   it('the same input gives the same bytes', () => {
     const g = bead(15, 15, 15, 15, 2, 1), a = press(g), b = press(g);
     expect(Array.from(a.thick)).toEqual(Array.from(b.thick));
