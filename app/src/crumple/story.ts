@@ -245,7 +245,7 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
   for (let k = 0; k < 14; k++) {
     const px = (rnd() - 0.5) * w * 0.86, py = (rnd() - 0.5) * h * 0.86;
     const r = (7 + rnd() * 6) * big;
-    const push = (k % 2 ? 0.55 : 1) * (0.55 + 0.3 * rnd()) * big * (k % 2 ? -1 : 1);
+    const push = (k % 2 ? 0.55 : 1) * (0.7 + 0.35 * rnd()) * big * (k % 2 ? -1 : 1);
     for (let i = 0; i < n; i++) {
       const d = Math.hypot(mat[i * 2] - px, mat[i * 2 + 1] - py) / r;
       if (d < 1) poke[i] += push * (1 - d * d);
