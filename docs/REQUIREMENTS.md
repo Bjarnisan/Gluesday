@@ -15,7 +15,7 @@ How this file is kept current:
 
 Sources that are not repo paths are design notes kept outside the repo, named by a short name: for example "contact design", "mark design", "build order" (the plan of build waves W1 to W6), "work log 4" (a dated record of decisions and progress), or a running work item's brief. Repo paths are given as `path:line`.
 
-Snapshot: 22 Dec 2026 (after the ledger audit; see docs/REQUIREMENTS_AUDIT_21DEC.md). Totals: 1257 requirements, 266 user and 991 deduced. Second pass 21 Dec: repeated no-gating sentence, stale peel and History notes and the Partly met list regenerated from the rows; no Status word changed, so the counts are unchanged. Third pass 21 Dec: 19 Status words moved from Designed to Partly met (section 7 of that file), the table, area sentences and Partly met list were recomputed from the rows, and two damaged area headings (GLU, UI) and 15 bare line feeds were repaired. Pass of 22 Dec: statuses brought up to date with the code merged on main (read in code and tests; nothing was run), 13 owner requests added as In progress, and all counts and the Partly met list recomputed.
+Snapshot: 23 Dec 2026 (after the ledger audit; see docs/REQUIREMENTS_AUDIT_21DEC.md). Totals: 1339 requirements, 318 user and 1021 deduced. Second pass 21 Dec: repeated no-gating sentence, stale peel and History notes and the Partly met list regenerated from the rows; no Status word changed, so the counts are unchanged. Third pass 21 Dec: 19 Status words moved from Designed to Partly met (section 7 of that file), the table, area sentences and Partly met list were recomputed from the rows, and two damaged area headings (GLU, UI) and 15 bare line feeds were repaired. Pass of 22 Dec: statuses brought up to date with the code merged on main (read in code and tests; nothing was run), 13 owner requests added as In progress, and all counts and the Partly met list recomputed. Pass of 23 Dec: rows checked against the code (docs/research/LEDGER_CHECK.md), and all counts and the Partly met list recomputed by script.
 
 ### Status words
 
@@ -43,23 +43,23 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 
 ## At a glance
 
-| Area | Met | Partly met | In progress | Designed | Planned | Not started | Standing rule | Superseded | Total | User | Deduced |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| CUT | 45 | 76 | 1 | 30 | 21 | 0 | 0 | 6 | 179 | 42 | 137 |
-| SKL | 19 | 21 | 0 | 21 | 4 | 0 | 1 | 8 | 74 | 15 | 59 |
-| PAP | 16 | 30 | 0 | 3 | 13 | 0 | 0 | 1 | 63 | 13 | 50 |
-| GLU | 26 | 46 | 4 | 68 | 5 | 0 | 0 | 0 | 149 | 49 | 100 |
-| CLR | 6 | 14 | 0 | 13 | 0 | 0 | 0 | 0 | 33 | 5 | 28 |
-| RND | 86 | 64 | 3 | 8 | 14 | 0 | 1 | 3 | 179 | 46 | 133 |
-| TXT | 10 | 4 | 2 | 0 | 0 | 0 | 0 | 1 | 17 | 5 | 12 |
-| AI | 13 | 2 | 0 | 1 | 0 | 0 | 1 | 0 | 17 | 3 | 14 |
-| DOC | 140 | 73 | 1 | 64 | 2 | 0 | 0 | 1 | 281 | 52 | 229 |
-| UI | 56 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 120 | 37 | 83 |
-| REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
-| NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **508** | **383** | **15** | **261** | **63** | **2** | **50** | **31** | **1313** | **299** | **1014** |
+| Area | Met | Partly met | In progress | Designed | Planned | Not started | Unverified | Standing rule | Superseded | Built | Total | User | Deduced |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| CUT | 47 | 84 | 1 | 30 | 21 | 0 | 0 | 0 | 6 | 0 | 189 | 48 | 141 |
+| SKL | 19 | 21 | 0 | 21 | 4 | 0 | 0 | 1 | 8 | 0 | 74 | 15 | 59 |
+| PAP | 16 | 30 | 0 | 3 | 13 | 0 | 0 | 0 | 1 | 0 | 63 | 13 | 50 |
+| GLU | 24 | 48 | 7 | 68 | 5 | 0 | 0 | 0 | 0 | 0 | 152 | 52 | 100 |
+| CLR | 8 | 13 | 0 | 13 | 0 | 0 | 0 | 0 | 0 | 0 | 34 | 5 | 29 |
+| RND | 86 | 64 | 5 | 8 | 13 | 0 | 0 | 1 | 4 | 1 | 182 | 48 | 134 |
+| TXT | 10 | 4 | 4 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 19 | 7 | 12 |
+| AI | 13 | 2 | 0 | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 17 | 3 | 14 |
+| DOC | 139 | 78 | 2 | 62 | 2 | 0 | 0 | 0 | 1 | 0 | 284 | 54 | 230 |
+| UI | 56 | 35 | 3 | 11 | 0 | 0 | 0 | 8 | 7 | 1 | 121 | 38 | 83 |
+| REF | 35 | 2 | 0 | 3 | 1 | 1 | 0 | 8 | 0 | 0 | 50 | 13 | 37 |
+| NFR | 50 | 20 | 2 | 39 | 3 | 1 | 2 | 33 | 4 | 0 | 154 | 22 | 132 |
+| **Total** | **503** | **401** | **24** | **259** | **62** | **2** | **2** | **52** | **32** | **2** | **1339** | **318** | **1021** |
 
-The counts are from 22 Dec. Rows added since then (CUT-190 and up, RND-181 and up, GLU-158 and up, DOC-286, NFR-153, NFR-154) are not in them yet; the Status word on each row is the authority.
+The counts are from 23 Dec: every row of the area sections and every line of their Superseded lists, counted by its Status word and its area prefix by a script. *Built* (RND-180, UI-123) is not a status word yet; those rows are counted in a column of their own.
 
 ### Gaps (Not started)
 
@@ -70,15 +70,15 @@ Nobody owns these yet, unless an owner is named. Each needs an owner or a decisi
 
 ### Partly met
 
-Each line says what is still missing. The full entry is in its area section. This list holds every row whose Status is Partly met, grouped by area and regenerated from the rows on 22 Dec by script, so it matches the counts in the At a glance table; the Status word on each row is the authority (see docs/REQUIREMENTS_AUDIT_21DEC.md).
+Each line says what is still missing. The full entry is in its area section. This list holds every row whose Status is Partly met, grouped by area and regenerated from the rows on 23 Dec by script, so it matches the counts in the At a glance table; the Status word on each row is the authority (see docs/REQUIREMENTS_AUDIT_21DEC.md).
 
-**Cutting (CUT)**: 76 rows
+**Cutting (CUT)**: 84 rows
 
 - **CUT-006** · Laser cutter cut option (owner: build order: L4, print-adjust design): A real laser-cutter option, separate from the die cut, with kerf, browned wall, smoke and set-up skill (CUT-008, CUT-149).
 - **CUT-013** · Scissor cuts look hand-made (owner: build order: W2 csg, then scissors calibration pass after W6): the blind judge still flagged the new scissors tiles as computer-drawn in 34 of 35 (27 by subject shape, 7 of 8 judged on the cut alone: uniform chew and square steps at kid levels,...
 - **CUT-014** · Scissor margin is not an even band (owner: build order: scissors calibration pass after W6 (lead's list)): margins at Master paper artist and God-like are still too even (known gap, calibration pass) and G10 misses at 0.875 and at...
-- **CUT-015** · Scissors cut the way people do (owner: build order: W2 csg, then scissors calibration pass after W6): the blind judge still identifies it as generated (75 of 76 tiles right overall, new scissors 34 of 35, cut-only 7 of 8), there is no explicit long-straight roughing-out pass, disc facets...
-- **CUT-016** · Scissor curves built from straight chords (owner: realistic-cutting job): Chord length does not grow with curve radius.
+- **CUT-015** · Scissors cut the way people do (owner: build order: W2 csg, then scissors calibration pass after W6): the blind judge still identifies it as generated (75 of 76 tiles right overall, new scissors 34 of 35, cut-only 7 of 8), there is no explicit long-straight roughing-out pass, disc facets are about 5...
+- **CUT-016** · Scissor curves built from straight chords (owner: build order: W2 csg (kid-level disc facet count first, lead decision 9.1 item 1), then scissors calibration pass after W6): the 40 mm disc (gates.test.ts G10, discR20) gets 5 facets at Daycare (want 8-13), 5.17 at Kindergarten (want 9-17) and 2.67 at ladder .375 (want 13-30), with facet/R 1.51 to 1.77 against 0.36-0.87,...
 - **CUT-017** · Top skills keep natural chords (owner: build order: scissors calibration pass after W6 (lead's list)): the God-like chord share is 0 (G8 want 0.5-1.0), the God-like mitred share is 0.867 (G10 want 1.0), the blind judge called all 11 Master and God-like tiles generated (subject shape and...
 - **CUT-018** · Every edge keeps its material character (owner: build order: W4 edges): no recorded God-like contact-sheet review or blind recognisability test, and God-like scissors, knife and laser are near-exact polygons told apart only by margin and shader.
 - **CUT-019** · Edge effects defined in millimetres (owner: build order): One mm rule for shapes, lettering, burned bites and dog-ears (contact design §5.3 cutPxPerMm; cut-scale-grain W2).
@@ -90,14 +90,14 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **CUT-041** · God-like slightly beats physical limits (owner: build order: W2 csg, W4 edges): the burned char width hint stays at the Master value (burned.ts:396, a fixed-habit row) and the edge shader does not read the God-like scales, so char width is not x0.75 on screen.
 - **CUT-042** · God-like gates per tool (owner: build order: W2 csg): G8 God-like chords on tight curves 0 (want 0.5-1.0), G10 God-like mitred share 0.867 (want 1.0), G14 God-like over Master roughness and blotchiness ratios miss for torn, folded, pinking...
 - **CUT-045** · Master paper artist almost perfect (owner: build order: W2 csg): folded Master precision is only an info row (1.28 mm p95 against the region, no fold plan exposed), pinking and deckle have no Master expert-band gate (G14 curve ratio 1.53 pinking and...
-- **CUT-048** · Top-skill tools perfect in their own way (owner: build order: W2 csg): no recorded Master and God-like contact-sheet review (the sheet's default subjects lack a heart with a hole), and the G14 God-like over Master evenness ratios miss for pinking 0.87,...
+- **CUT-048** · Top-skill tools perfect in their own way (owner: build order: W2 csg): no recorded Master and God-like contact-sheet review (the sheet's default subjects lack a heart with a hole), and the G14 God-like over Master evenness ratios miss for pinking 0.87, deckle 1.13,...
 - **CUT-050** · Top-skill gates per tool (owner: build order: W2 csg): pinking and deckle have no mean/p95 row in G7 and folded's is info only, the joint-visibility row fails at Master (G10 joint turn p90 1.54 deg, want 2-10), the suite runs only with...
 - **CUT-052** · A child with a craft knife cuts badly (owner: build order: scissors calibration pass after W6 (lead's list)): no blind-judge pass on knife tiles (the judge covered scissors only), knife blotchiness Daycare over Master is 1.69 (want 2.5), small work under 25 mm stays on a 0.75 mm leash...
 - **CUT-054** · Low-end defects from research rates (owner: build order: scissors calibration pass after W6 (lead's list)): scissors fall short at the low end (G14 count 31 at Daycare against 67-103 and 29 at Kindergarten against 34-60; G10 gross excursions 1.49 per 100 mm at Daycare against 3-10), and the...
-- **CUT-055** · Contact sheet shows clear skill steps (owner: build order: W2 csg): the rule that later roles must not narrow the span is open (csg W2 and edges W4 keep it through their D19 contact-sheet gates), and Weekend crafter, Master and God-like differ only at...
+- **CUT-055** · Contact sheet shows clear skill steps (owner: build order: W2 csg): the rule that later roles must not narrow the span is open (csg W2 and edges W4 keep it through their D19 contact-sheet gates), and Weekend crafter, Master and God-like differ only at fine zoom on...
 - **CUT-056** · Gates and blind judge cover low end (owner: build order: W2 csg): the blind judge covered scissors only, the low-end gates still fail (G10 Daycare 13 rows, for example disc facets 5 against 8-13; G14 low-end evenness ratios), and the gate suite is opt-in.
 - **CUT-058** · Edge sharpness and evenness span ladder (owner: build order: W2 csg, W4 edges): evenness does not yet span the range: blotchiness Kindergarten over Master is 1.53 scissors, 1.49 torn, 0.92 burned, 1.43 folded and 1.51 deckle (want 2.0), God-like over Master is...
-- **CUT-059** · God-like burned edge razor sharp (owner: build order: W2 csg (burned.ts evenness gate) and W4 edges (burn rim shader, D19)): the char rim itself is no sharper or more constant than at Master: charMm is a fixed-habit row (burned.ts:51), the shader char width stays noise-driven (paper.ts:460) and u_skill is 1 at...
+- **CUT-059** · God-like burned edge razor sharp (owner: build order: W2 csg (burned.ts evenness gate) and W4 edges (burn rim shader, D19)): the char rim itself is no sharper or more constant than at Master: charMm is a fixed-habit row (burned.ts:51), the shader char width stays noise-driven (paper.ts:460) and u_skill is 1 at both Master...
 - **CUT-060** · Kindergarten burned edge very uneven (owner: build order: W2 csg (burned.ts evenness gate) and W4 edges (burn rim shader, D19)): blotchiness (CV of 5 mm window roughness) at Kindergarten is only 0.92x Master against the required 2x (G14 fails), there is no soot-smear look, and the char band is not blotchy beyond a...
 - **CUT-061** · Burned-edge evenness numbers by level (owner: build order: W2 csg (burned.ts evenness gate) and W4 edges (burn rim shader, D19)): the gate measures edge roughness and blotchiness (metrics.ts:850 edgeEvenness), not rim-width CV: blotchiness fails at Daycare (0.69x vs 2.5x) and Kindergarten (0.92x vs 2x), Daycare...
 - **CUT-062** · Tools comparable at the same skill (owner: build order: W2 csg (D19 per-tool contact sheet); G14 residue in the scissors calibration pass after W6): 7 cells miss by up to 15 % (knife 0.64 at Kindergarten, torn 0.57 and deckle 0.56 at the low end, folded 1.5 and pinking 1.53 at Master), scissors makes about 37 % of the expected gross...
@@ -149,16 +149,24 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **CUT-149** · Laser needs setup; exact only at God-like (owner: build order: L4 printadjust laser (L-render, L-gates)): the render side: the laser edge shader is one fixed thin brown line with a faint halo (paper.ts:496-501), so the fuzzy kerf from focus, the heavy char at low skill and a visible doubled...
 - **CUT-153** · Badly set-up laser symptoms (owner: build order: L4 printadjust laser (L-render, L-gates)): the symptoms that need the renderer: a fuzzy kerf from focus, heavy char and scorch, melted coated paper and a visible doubled cut line; the laser shader is constant (paper.ts:496-501)...
 - **CUT-154** · Laser set-up numbers by skill (owner: build order: L4 printadjust laser (L-render, L-gates)): the dark walls, 0.2-0.4 mm brown top-face bands, 2-5 mm soot blooms and dwell dots and the haze measurements are not built: the shader's laser band is a fixed 0.045 mm line with a faint...
-- **CUT-171** · Laser set-up interface in the cut module (owner: build order: L4 printadjust laser (L-model)): the record rides on result.laser, not the typed CutResult.meta.laser (CutResult.meta is Record<string, number>, build/types.ts:85); planLaserCut and registration(seed, setup, printToCut)...
+- **CUT-171** · Laser set-up interface in the cut module (owner: build order: L4 printadjust laser (L-model)): the record rides on result.laser, not the typed CutResult.meta.laser (CutResult.meta is Record<string, number>, build/types.ts:85); planLaserCut and registration(seed, setup, printToCut) are not...
+- **CUT-180** · The card's own torn edge is a real tear (owner: team/card-tear): the pale strip in 3D paper and Ray traced (the outline is there), print and the cut-out sheet. A card that opens is torn while it is shut: both leaves have the same edge, the fold stays whole, and a...
+- **CUT-190** · Cards that are not rectangles (owner: team/card-shapes): See the row for what is still missing.
+- **CUT-191** · The card's outline is cut like any piece (owner: team/card-shapes): See the row for what is still missing.
+- **CUT-192** · Pieces over the card's edge (owner: team/card-shapes): See the row for what is still missing.
+- **CUT-193** · Over the edge, piece by piece (owner: team/card-shapes): See the row for what is still missing.
+- **CUT-194** · A shape of one's own (owner: team/card-shapes): See the row for what is still missing.
+- **CUT-195** · Where a shape does not show yet, it says so (owner: team/card-shapes): See the row for what is still missing.
+- **CUT-197** · In a photo the card's torn edge is torn paper (owner: team/scissor-strokes): See the row for what is still missing.
 
-**Skill (SKL)**: 19 rows
+**Skill (SKL)**: 21 rows
 
-- **SKL-17** · Style masters placed by who makes them (owner: build order: W1 model-mixer S0a): there is no STYLE_MAKER and no Cutting channel yet, so the self-test 'Cutting channel = converted style cut.skill' cannot exist; model-mixer S0a adds STYLE_MAKER[id].master =...
-- **SKL-35** · Only the renamed level names (owner: realistic-cutting job): `app/src/model/types.ts:76` comment '0 = toddler ... 1 = professional'.
+- **SKL-17** · Style masters placed by who makes them (owner: build order: W1 model-mixer S0a): there is no STYLE_MAKER and no Cutting channel yet, so the self-test 'Cutting channel = converted style cut.skill' cannot exist; model-mixer S0a adds STYLE_MAKER[id].master = STYLE_SKILL[id] by...
+- **SKL-35** · Only the renamed level names (owner: build order: W1 model-mixer (types.ts:76), W2 csg (cut/ comments and test names), W3 ui-mixer (skillNames deny-list test)): the old word 'pro' survives in test names:  Test names still say 'pro scissors keep the requested average margin' (cut.test.ts:62), 'kids leave a wider, uneven margin; pros an even one'...
 - **SKL-36** · Skill names live in one table (owner: build order): `app/src/ui/kit/KitGallery.tsx:67` and `app/src/ui/kit/galleryMain.tsx:91` hardcode ['Daycare','God-like'].
 - **SKL-37** · One shared ladder, no second ladder (owner: build order): Master slider, mixer channels and UI craft do not exist yet.
-- **SKL-42** · God-like scales in the skill model (owner: realistic-cutting job): Nothing outside `skill.ts` uses the scales, so God-like cuts still make mistakes.
-- **SKL-44** · No skill gating of anything: the test is a static code pin, not a run of every tool at every level in every mode.
+- **SKL-42** · God-like scales in the skill model (owner: build order: W1 model-mixer (God-like and Materials rows), W3 M2 (peel care), W4 glue-build, W5 glue-wet): nothing outside cut/ calls either scale (only ladderToResearch is used in build/shapes.ts, fonts/paperFonts.ts, render/Renderer.ts and render/imperfections.ts), so glue, pressing, placing, paper...
+- **SKL-44** · No skill gating of anything: still a static code pin, not a run of every tool at every level in every mode; cut/, render/ and glue/ are not scanned for gating (look thresholds inside generators are allowed).
 - **SKL-45** · Standing no-gating test (owner: build order): See the row for what is still missing.
 - **SKL-46** · Skill sets material quality: magazine and newspaper prints follow skill only in how well their inks meet (PAP-45).
 - **SKL-47** · Material quality along the ladder: no print better than the clean one from Weekend crafter up.
@@ -172,6 +180,7 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **SKL-57** · UI tape follows skill (owner: build order: L1-L3, UI design): no stylesheet reads any --craft-* look variable, so the app's paper does not change with skill; only the pointers and the wave do.
 - **SKL-58** · Some UI geometry fixed at every craft (owner: build order: L1-L3, UI design): no stylesheet reads any --craft-* look variable, so the app's paper does not change with skill; only the pointers and the wave do.
 - **SKL-59** · Low-craft UI edges follow the grain (owner: build order: L1-L3, UI design): no stylesheet reads any --craft-* look variable, so the app's paper does not change with skill; only the pointers and the wave do.
+- **SKL-73** · The kit a maker has shows in the work: cutting mat, tweezers, scissors blade length and glue nozzle have no reader.
 - **SKL-70** · The Roughness slider changes edges visibly (owner: owner decisions build, docs/DECISIONS.md): See the row for what is still missing.
 
 **Paper (PAP)**: 30 rows
@@ -207,13 +216,13 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **PAP-61** · Watercolour edges read as wet paint, not as blur (owner: 21 Dec round 2): not seen at 800 %; the hard cauliflower blooms are subtle in the demo picture (little flat colour);
 - **PAP-62** · Water slider, Dry to Wet (owner: 21 Dec round 2): the owner has not seen the slider against the painted pictures.
 
-**Glue, layer contact, glitter and stickers (GLU)**: 47 rows
+**Glue, layer contact, glitter and stickers (GLU)**: 48 rows
 
 - **GLU-004** · Foam pads and hot glue lift pieces: See the row for what is still missing.
 - **GLU-007** · Tape responds to Pressing and Placing (owner: build order): no separate Pressing ('Rubbed down') or Placing channel exists, and the skill effect is not seen in a browser since 20 Dec.
 - **GLU-008** · More realistic contact between layers (owner: build order): The contact design is not built: glued pieces at glue-film height, the bump through the upper sheet, drape, calibrated contact shadow, wet show-through (GLU-009 to GLU-065).
 - **GLU-010** · Rigid mounts keep the style elevation (owner: build order): Gate G2 (foam shadow at least 3x the glue-stick shadow) is not measured.
-- **GLU-011** · Overlap decided from real outlines (owner: build order): No 0.25 mm tolerance and no raster fallback above 2000 vertices (outlines are decimated to 192 points per ring, `stacking.ts:29`).
+- **GLU-011** · Overlap decided from real outlines (owner: build order): No 0.25 mm tolerance and no raster fallback above 2000 vertices (outlines are decimated to 192 points per ring, `stacking.ts:29`). Overlap is decided per layer, not per piece rise. Gate G6c is not...
 - **GLU-024** · Lower texture sometimes shows through (owner: build order): No relief telegraphing (S2c).
 - **GLU-031** · When real see-through is used (owner: build order): No T >= 0.10 rule for pieces overlapping a lower piece, no wettest-area rule, no Clay dry rule.
 - **GLU-032** · Contact effects depend on skill (owner: build order): Glue has no skill input today (grep 'skill' in `app/src/glue` finds only test fixtures).
@@ -249,6 +258,8 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **GLU-128** · Glitter and sticker answers confirmed (owner: owner decisions build, docs/DECISIONS.md): The pour-again chip, ridges under paper, star glints and stickers are not built.
 - **GLU-134** · Glitter flakes vary in colour and a few flash white (owner: this session): See the row for what is still missing.
 - **GLU-135** · How well tape is laid and torn depends on the skill level (owner: this session): See the row for what is still missing.
+- **GLU-136** · The edge of the glue is not a clean line (owner: this session): no test covers the feathered edge under a blow; the blow ignores the feathered map.
+- **GLU-138** · Materials differ in glitter stickiness; tape is slippery (owner: this session): tissue is tested ('the surface changes what stays…', cling class 1); cardboard has no test; watercolour is tested only against itself (fine flakes stay more than chunky,...
 - **GLU-139** · Glitter moves with the glue it was poured on (build of GLU-124) (owner: this session): See the row for what is still missing.
 - **GLU-140** · Hot glue strings are long, and how many and how long depends on the skill level (build of GLU-123) (owner: this session): See the row for what is still missing.
 - **GLU-141** · How a piece is stuck down changes the piece itself (wetting, foam show-through, lift) (owner: this session): not yet seen in the app; foam sag and corner dimples, hot-glue show-through, tide-marks, ink feather, big-sheet bow, ageing stains, press bubbles (docs/ATTACH_EFFECTS.md, M rows).
@@ -267,7 +278,6 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **CLR-17** · Live preview of the finished result (owner: build order: L4, print-adjust design): what the user sees while dragging is not measured.
 - **CLR-18** · Finished look shown while dragging (owner: build order: L4, print-adjust design): frame-by-frame behaviour during a drag is not measured.
 - **CLR-23** · One undo step per adjustment (owner: build order: L4, print-adjust design): labels carry no value or picture count; no presets or test prints.
-- **CLR-24** · Before/after compare (owner: build order: L4, print-adjust design): export while "Show original" is held must still export the edited photo (open in the backlog).
 - **CLR-30** · Photo colour section placement (owner: build order: L4, print-adjust design): no "Card photo colour" under Style > Background.
 - **CLR-31** · Colour controls accessible (owner: build order: L4, print-adjust design): no axe run or reading-order check.
 - **CLR-32** · Default and suggested paper colours are colours of paper (owner: team/true-colours): the limits are not from measured sheets; the blind test has not been repeated.
@@ -275,13 +285,13 @@ Each line says what is still missing. The full entry is in its area section. Thi
 
 **Rendering (RND)**: 64 rows
 
-- **RND-001** · Hand-crafted look through shaders (owner: build order): No side-by-side check against real paper photos.
-- **RND-012** · Per-style tables include Cut & Glue (owner: build order: W1 model-mixer S0a (STYLE_MAKER); L1-L6 later designs (build_plan D21)): the later designs' tables (STYLE_MAKER, UI, workspace, glitter and stickers, print adjust, contact) are not built, so none carries a cutglue row yet and the STYLE_MAKER compile-time...
-- **RND-018** · Style defaults usable untouched (owner: lead, final end-to-end review (NFR-034)): 'looks good and is pleasant to work on' has no recorded per-style visual sign-off (the 11-style gallery sheet and new-card shots sit in the scratch folder, not the repo), and three...
-- **RND-019** · Every setting has a good default (owner: every wave: usability pass (UI-72)): no test or review covers 'every setting': the lights and table presets, the paper, glue and cut sliders outside the style tables, the Letter colours panel and every control added later...
+- **RND-001** · Hand-crafted look through shaders (owner: build order): No side-by-side check against real paper photos; the realism items R-01..R-19 are still to build (W3 rc S1, W5 render-realism-a, W6 render-realism-b).
+- **RND-012** · Per-style tables include Cut & Glue (owner: build order: W1 model-mixer S0a (STYLE_MAKER); L1-L6 later designs (build_plan D21)): the later designs' tables (STYLE_MAKER, UI, workspace, glitter and stickers, print adjust, contact) are not built, so none carries a cutglue row yet and the STYLE_MAKER compile-time guard does not...
+- **RND-018** · Style defaults usable untouched (owner: lead, final end-to-end review (NFR-034)): 'looks good and is pleasant to work on' has no recorded per-style visual sign-off (the 11-style gallery sheet and new-card shots sit in the scratch folder, not the repo), and three scanner styles...
+- **RND-019** · Every setting has a good default (owner: every wave: usability pass (UI-72)): no test or review covers 'every setting': the lights and table presets, the paper, glue and cut sliders outside the style tables, the Letter colours panel and every control added later have not been...
 - **RND-025** · Demo cards keep their acutance (owner: build order: W4 capture C): at export scale 2 the deep chart reads 0.92 to 0.946 for the camera-captured styles (Cut & Glue 0.927 at skill 0, 0.936 at its own skill, 0.946 at 1; Diorama 0.920 to 0.936) and is only...
-- **RND-028** · Lo-fi looks bounded and crisp (owner: build order: W1 capture-B (VHS, CRT); W4 capture C (retro)): the bound is not 1.60x: the compact digicam measures 1.86x Clean at export scale 1 and the gate allowance was raised to 1.9x on 18 Dec (LIMITS.edgeExempt,...
-- **RND-034** · VHS and CRT default to the crisp end (owner: build order: W1 capture B): there is no VHS or CRT render stage in `app/src/render` yet (only the model and plan code), so the luma edge rise toward 1 px at 720, the chroma smear toward 16 px and the sharp CRT beam...
+- **RND-028** · Lo-fi looks bounded and crisp (owner: build order: W1 capture-B (VHS, CRT); W4 capture C (retro)): the bound is not 1.60x: the compact digicam measures 1.86x Clean at export scale 1 and the gate allowance was raised to 1.9x on 18 Dec (LIMITS.edgeExempt, app/src/harness/scenes/blurGate.ts:99), so...
+- **RND-034** · VHS and CRT default to the crisp end (owner: build order: W1 capture B): there is no VHS or CRT render stage in `app/src/render` yet (only the model and plan code), so the luma edge rise toward 1 px at 720, the chroma smear toward 16 px and the sharp CRT beam cannot be...
 - **RND-040** · Defaults never overwrite user edits (owner: build order: W3 model-mixer S0c): the entry says an untouched camera counts as the style's at any skill; the code accepts only the current skill's capture (`styleDefaults.test.ts:251-260` asserts a camera made for...
 - **RND-047** · Fit-to-view with render off (owner: build order: L8 deferred items): fit does not use the working view. `fitRect` and `fitKey` stay on the full project (`app/src/ui/viewport/viewActions.ts:26-40`; comment at `Viewport.tsx:171-173`), so with an...
 - **RND-055** · White card exposure range (owner: lead decision 18 Dec: clip exemptions accepted): the median is 229, not about 210; and the scanner looks (+6.8 % clipped, white x0.92), high-speed film (+6.9 %) and the Zine, Silhouette and Tissue scans (+0.6 to +1.45 %) do clip. These...
@@ -291,7 +301,7 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **RND-074** · Sub-pixel detail averages, never aliases (owner: build order): No aliasing/moire gate.
 - **RND-075** · Shading in linear light (owner: build order: W5/W6 render-realism): Compositing and accumulation happen on sRGB-encoded values, not linear light.
 - **RND-078** · One reflection source; matte stays stable (owner: build order: W5/W6 render-realism): No test that matte paper stays within a colour difference across rooms.
-- **RND-084** · Christmas evening lighting numbers (owner: render-defaults job): Ambient is 0.32, not the stated 2-5 %.
+- **RND-084** · Christmas evening lighting numbers (owner: build order: W5 render-realism-a (with RND-060); the lead restates the ambient and lamp numbers first): ambient is 0.32 against the stated 2-5 %, the lamp is 2800 K not 2700, and nobody measured paper R/B or background luma under the preset (no test or script does). The render-defaults job was asked to...
 - **RND-091** · Camera settings grouped apart from room (owner: build order): Split of photographer and camera rows (capture-B A-3, W1).
 - **RND-105** · Capture gallery and sub-types (owner: build order): toy camera, clay and early 3D are not shipped (`render/capture/caps.ts`).
 - **RND-107** · Capture modes that are never cut (owner: build order): Studio and 90s computer art 256, 16 and 1-bit ship; Clay does not.
@@ -352,12 +362,13 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **AI-06** · Masks pick pixels; tools make the outline (owner: tests-gates): no test or recorded check with a furry subject shows the outline is a tool path, not the matte's hair.
 - **AI-11** · Sticker outlines and sticker designs (owner: build order: L5, glitter and sticker design): No 0.5 alpha threshold, island drop or hole fill on the alpha.
 
-**Document and editing (DOC)**: 61 rows
+**Document and editing (DOC)**: 78 rows
 
 - **DOC-020** · Crash note leads with the card (owner: build order: H3b, W2): Wired; the real-crash walkthrough in a browser and a startup-flow test are still missing.
 - **DOC-029** · WebGL context loss note and checkpoint (owner: tests-gates): See the row for what is still missing.
 - **DOC-030** · Backend crash note (owner: tests-gates): See the row for what is still missing.
 - **DOC-042** · Session header and captured events (owner: tests-gates): no test covers the window error, rejection, long-task (1 s) and memory (60 s, 80 %) listeners.
+- **DOC-059** · Before-save steps strip private data (owner: build order: H3a, W2): `project/saveHooks.ts` (registered before-save steps) was never built.
 - **DOC-082** · Persistent mode leaves marks (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)): no Dry fit / Stuck down mode (a piece counts as stuck when its own glue is not none), nothing is drawn, no look in the running app.
 - **DOC-089** · Count the dry-fit moves option (owner: build order: mark design waves M1 (W1): See the row for what is still missing.
 - **DOC-092** · Editing-mode switch controls (owner: build order: mark design waves M1 (W1): the 'Yes, as if glued all along · N marks' answer with hover preview (the recorder and the answer are now built, see DOC-087; a lifted glued piece also marks the piece beneath where they overlap: model/peelMarks.ts beneathMarks, state/peel.ts, state/__tests__/...
@@ -378,45 +389,59 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **DOC-149** · Delete randomness seeded and stored (owner: build order: L1-L3, UI design): outcomes are kept in memory by step id, not saved in the file.
 - **DOC-159** · Mood never punishes (owner: build order: L1-L3, UI design): "same frame" is not measured.
 - **DOC-166** · Closed-form paper animations (owner: build order: L1-L3, UI design): drawn on a 2D canvas, not WebGL2; 60 fps is not measured.
+- **DOC-168** · Flattened crumple facets (owner: build order: L1-L3, UI design): the damage is never drawn (`fx/damage.ts`: 'nothing asks for it yet'), so no flattened crumpled piece shows its facets; the facet gate itself is tested ('DOC-168: facets like flattened paper…',...
 - **DOC-169** · Crumple damage defined once (owner: build order: L1-L3, UI design): put-back damage figures exist (fx/damage.ts) but nothing shows them.
 - **DOC-177** · For keeps put-back shows damage (owner: build order: L1-L3, UI design): put-back damage figures exist but nothing calls or shows them.
 - **DOC-178** · Deleted pieces land on the desk (owner: build order: L1-L3, UI design): fx/events.ts raises the event but nothing listens: the desk decides and places its own record.
+- **DOC-179** · Deleting several pieces (owner: build order: L1-L3, UI design): no test runs the delete stage, so the 4 is not tested; the test 'DOC-179: top piece first, 25-45 ms apart, last start within 300 ms; stagger() marks the 10 largest full'...
 - **DOC-183** · A deleted piece rests off the card (owner: build order: L1-L3, UI design): events only: nothing listens to them.
 - **DOC-184** · Deleting a sticker (owner: build order: L1-L3, UI design): sticker peel and fold are built; marks do not appear as the front passes.
 - **DOC-194** · Desk mess follows faders live (owner: build order: workspace roles, workspace design): uses the single skill value, not the Tidiness and Cutting faders.
 - **DOC-197** · Laser and die waste on the desk (owner: build order: workspace roles, workspace design): only the laser (and knife) leave a waste sheet; no separate die-cut sheet waste.
 - **DOC-198** · Sticker backings on the desk (owner: build order: workspace roles, workspace design): the kiss-cut backing with a sticker-shaped gap exists in desk/shapes.ts but nothing in the app sets it.
 - **DOC-200** · The desk is part of undo (owner: build order: workspace roles, workspace design): put-back under For keeps has not been tried.
+- **DOC-285** · Fetch a thrown-away piece back (owner: team/desk-scraps): not by dragging in 3D paper and Ray traced; offcuts, tape wads and backings cannot be taken; a half or a letter comes back without the pen lines drawn on the piece; creases are drawn on the piece,...
+- **DOC-270** · The pet in the picture sings, with real recorded barks: See the row for what is still missing.
 - **DOC-209** · Stretched pieces stay sharp; old cards unchanged (owner: stretch polish (later): no byte-for-byte pixel diff of an unstretched card against the build before the change (the indirect evidence is the pinned goldens, bit-exact matrix tests and the render gates passing); cut features (margin, rim, wobble) across the squeezed axis shrink at lar...
 - **DOC-211** · Side handles for several pieces and for tape (owner: stretch polish (later): a rotated piece in a stretched group is approximated without shear (the union's anchored edge can drift about 3 px); on a thin tape strip the end chips hide below 44 screen px at small zoom (the corner chips still work); the glue lane decides whether glue dots...
-- **DOC-212** · Group layers (owner: build order: layer groups G1 to G3 (before Wave 1): See the row for what is still missing.
-- **DOC-213** · A group is an organising device, never a new kind of paper (owner: build order: layer groups G1 to G3 (before Wave 1): the source scan that finds no group in build, render, cut, glue or fonts (GRP-22), and a pixel comparison of a grouped and an ungrouped card.
-- **DOC-214** · Groups are stored beside the flat layer list (owner: build order: layer groups G1 to G3 (before Wave 1): the byte-identical round trip of every fixture and demo card (GRP-02).
+- **DOC-212** · Group layers (owner: build order: layer groups G1 to G3 (before Wave 1)): See the row for what is still missing.
+- **DOC-213** · A group is an organising device, never a new kind of paper (owner: build order: layer groups G1 to G3 (before Wave 1)): the source scan that finds no group in build, render, cut, glue or fonts (GRP-22), and a pixel comparison of a grouped and an ungrouped card.
+- **DOC-214** · Groups are stored beside the flat layer list (owner: build order: layer groups G1 to G3 (before Wave 1)): the byte-identical round trip of every fixture and demo card (GRP-02).
 - **DOC-215** · Grouping and ungrouping change no render (owner: build order: layer groups G1 to G3 (before Wave 1): no test compares buildKey, build count or pixels of a card before and after grouping (GRP-03 to GRP-05), and the status line saying pieces were gathered is unverified.
-- **DOC-216** · Group and Ungroup commands (owner: build order: layer groups G1 to G3 (before Wave 1): a Put in a group submenu and group icons in the menu (open question UI-G12 and UI-G13).
-- **DOC-217** · Nesting, groups of one and empty groups (owner: build order: layer groups G1 to G3 (before Wave 1): nesting beyond one level is not exposed in the interface yet (first release is one level).
-- **DOC-218** · Hide and lock on a group are inherited (owner: build order: layer groups G1 to G3 (before Wave 1): the eye and lock controls on group rows, the baking on ungroup in the interface (the model operation is tested).
+- **DOC-216** · Group and Ungroup commands (owner: build order: layer groups G1 to G3 (before Wave 1)): a Put in a group submenu and group icons in the menu (open question UI-G12 and UI-G13).
+- **DOC-217** · Nesting, groups of one and empty groups (owner: build order: layer groups G1 to G3 (before Wave 1)): nesting beyond one level is not exposed in the interface yet (first release is one level).
+- **DOC-218** · Hide and lock on a group are inherited (owner: build order: layer groups G1 to G3 (before Wave 1)): the eye and lock controls on group rows, the baking on ungroup in the interface (the model operation is tested).
 - **DOC-219** · Moving, turning, scaling and flipping a group (owner: build order: layer groups G1 to G3 (before Wave 1): the re-cut on release inside the same step (GRP-15, D5: the store has no commit hook for it yet).
-- **DOC-223** · The Layers list is a tree (owner: build order: layer groups G1 to G3 (before Wave 1): thumbnail piles and the App look tilt (both deferred by G1), a numbered side-by-side of the flat card against the committed one.
-- **DOC-224** · Drag and drop of groups has a keyboard equal (owner: build order: layer groups G1 to G3 (before Wave 1): spring-open and auto-scroll while dragging (second step), the level pick while dragging (cut).
-- **DOC-225** · The Layers tree is keyboard- and screen-reader-complete (owner: build order: layer groups G1 to G3 (before Wave 1): the Shift+F10 menu (the list right-click menu is deferred), a screen-reader pass.
-- **DOC-226** · Group controls are at least 44 px with 13 px text and fit every theme (owner: build order: layer groups G1 to G3 (before Wave 1): See the row for what is still missing.
-- **DOC-227** · Properties of a group (owner: build order: layer groups G1 to G3 (before Wave 1): group-wide paper, cut and glue changes (the card says plainly that changes apply to the pieces picked).
-- **DOC-228** · Delete, duplicate, copy and paste of groups (owner: build order: layer groups G1 to G3 (before Wave 1): the paste of real OS clipboard files in the headless test, and the desk scrap report (no desk exists yet).
+- **DOC-223** · The Layers list is a tree (owner: build order: layer groups G1 to G3 (before Wave 1)): thumbnail piles and the App look tilt (both deferred by G1), a numbered side-by-side of the flat card against the committed one.
+- **DOC-224** · Drag and drop of groups has a keyboard equal (owner: build order: layer groups G1 to G3 (before Wave 1)): spring-open and auto-scroll while dragging (second step), the level pick while dragging (cut).
+- **DOC-225** · The Layers tree is keyboard- and screen-reader-complete (owner: build order: layer groups G1 to G3 (before Wave 1)): the Shift+F10 menu (the list right-click menu is deferred), a screen-reader pass.
+- **DOC-226** · Group controls are at least 44 px with 13 px text and fit every theme (owner: build order: layer groups G1 to G3 (before Wave 1)): See the row for what is still missing.
+- **DOC-227** · Properties of a group (owner: build order: layer groups G1 to G3 (before Wave 1)): group-wide paper, cut and glue changes (the card says plainly that changes apply to the pieces picked).
+- **DOC-228** · Delete, duplicate, copy and paste of groups (owner: build order: layer groups G1 to G3 (before Wave 1)): the paste of real OS clipboard files in the headless test, and the desk scrap report (no desk exists yet).
 - **DOC-229** · Open or closed is remembered per card in the browser (owner: build order: layer groups G1 to G3 (before Wave 1): stale-id pruning is lane S's and only unit-tested.
-- **DOC-230** · Cards with groups save, reopen and repair (owner: build order: layer groups G1 to G3 (before Wave 1): the headless file round trip with the real interface (scenario S9) and the saved history check (GRP-11).
+- **DOC-230** · Cards with groups save, reopen and repair (owner: build order: layer groups G1 to G3 (before Wave 1)): the headless file round trip with the real interface (scenario S9) and the saved history check (GRP-11).
 - **DOC-231** · Group steps are in saved history, autosave and crash restore (owner: build order: layer groups G1 to G3 (before Wave 1): the history codec is not wired into saving, opening or autosave (DOC-046, DOC-057), so no group step is yet stored in a file or crash record.
-- **DOC-232** · One user action is one undo step with a plain label (owner: build order: layer groups G1 to G3 (before Wave 1): the saved-history check (GRP-11).
+- **DOC-232** · One user action is one undo step with a plain label (owner: build order: layer groups G1 to G3 (before Wave 1)): the saved-history check (GRP-11).
 - **DOC-233** · Export honours group visibility only (owner: build order: layer groups G1 to G3 (before Wave 1): the `exportPng` pixel comparison against the same pieces hidden one by one (GRP-09).
 - **DOC-234** · Group controls declare Simple or All (owner: build order: layer groups G1 to G3 (before Wave 1): the piece-row eye, lock and height stepper, and two Properties scopes without a level (Simple S2).
-- **DOC-236** · Group wording is plain (owner: build order: layer groups G1 to G3 (before Wave 1): See the row for what is still missing.
+- **DOC-236** · Group wording is plain (owner: build order: layer groups G1 to G3 (before Wave 1)): See the row for what is still missing.
 - **DOC-237** · Group ids never disturb seeded ids (owner: build order: layer groups G1 to G3 (before Wave 1): the `?ids=fixed` pixel comparison of a card with and without a group elsewhere.
 - **DOC-238** · Glued pieces move as one inside a group (owner: build order: layer groups G1 to G3 (before Wave 1): the mark recorder's own gate (no peel event while a glued pair moves in a group), which is the named request to the mark job.
 - **DOC-239** · Side handles and groups (owner: build order: layer groups G1 to G3 (before Wave 1): the 20-member drag re-cuts nothing until release (with GRP-15).
 - **DOC-244** · Saved cards keep 150 undo steps by default (owner: build order: H3a, W2): See the row for what is still missing.
 - **DOC-246** · History steps preview when hovering (owner: hover preview): See the row for what is still missing.
+- **DOC-252** · Folding is offered for a new card: a choice in the New card dialog. A tenth control there breaks the dialog's Simple budget (at most half of All once All has 10 controls, and Simple has 8), so it needs the owner's say.
+- **DOC-253** · The fold of the open spread looks like one scored sheet: not seen by the owner; no crack on dark printed card.
 - **DOC-254** · Print a folded card: not tried on a real printer.
 - **DOC-258** · Printing leaves a white card’s paper bare: not tried on a real printer.
+- **DOC-268** · The folded card opens, closes and stands in 3D paper: light through paper, 30 pictures a second while moving (median 45 ms, about 22 a second, at 99–100 % processor load; not measured on a quiet machine).
+- **DOC-272** · A drawing becomes a card of real paper pieces: only tried on pictures made by a program, never on a real photo of a real drawing.
+- **DOC-273** · The card can be crumpled into a ball, thrown and smoothed out again: the edge is still straight in a JPEG or a post without a table, in the two inside pages as one picture, in VHS and CRT looks without a table, in the advent calendar, while a match is held or parts...
+- **DOC-274** · Cards with parts that move, from ready-made mechanisms: nothing has been built in real paper, so the measures are not checked.
+- **DOC-287** · Moving parts keep out of the strip along the card's edge (owner: cloud/mech-strip): a door over a picture (one wider than half the card opens past the edge and says so, docs/MECHANISMS.md) and jumping jacks glued for keeps can still reach the strip (by up to about 1 mm).
+- **DOC-281** · Sewing on the card: lines, words, buttons, and stitches instead of glue: nothing sewn in real paper to compare; a sewn piece's edges barely lift.
+- **DOC-284** · Pictures made of pin holes that shine by candlelight: nothing pricked in real paper to compare; the folded card in 3D paper was not looked at.
+- **DOC-280** · Spill cocoa on the card, as a real part of it: See the row for what is still missing.
 
 **User interface (UI)**: 35 rows
 
@@ -448,7 +473,7 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **UI-47** · Warm-up overlay while compiling: audit 20 Dec: built, not seen in a recorded browser check of its own; unit test added 20 Dec (`app/src/ui/viewport/__tests__/engineStatus.test.tsx`: shown with title, text, spinner and `role=status` while warming; gone when ready; not shown for a build alone);...
 - **UI-63** · Plain laser and die descriptions (owner: build order: L4, print-adjust design): No separate laser and die tools with their own plain descriptions yet.
 - **UI-68** · Render tab works in all themes (owner: UI usability job): No recorded check in all six themes and no 340 px tab-bar fit check.
-- **UI-71** · Headless usability pass (owner: every wave: usability pass (UI-72)): the check scripts live in design notes, not in the repo, and the full regression run was not repeated after the deferred fixes.
+- **UI-71** · Headless usability pass (owner: every wave: usability pass (UI-72)): the repo has per-feature headless scripts (`app/tests/ui/*.mjs`, for example `defaults.mjs`, `level.mjs` and `groups.mjs` check console errors, aria labels, themes and sizes), but no script runs the...
 - **UI-73** · Higher-impact settings placed higher (owner: every wave: usability pass (UI-72)): the open question UI-A2 (Position first?) and every control later waves add (the Width and Height fields, Simple interface levels) still has to be placed by this rule.
 - **UI-74** · Settings ordered by measured impact (owner: every wave: usability pass (UI-72)): the impact table is in design notes, not in the repo; the only fold for low-impact controls is the Render tab "More" group; new controls are not measured yet.
 - **UI-106** · Glue strokes turn with a group (owner: owner decisions build, docs/DECISIONS.md): See the row for what is still missing.
@@ -461,18 +486,22 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **REF-13** · Glitter checked on real photos (owner: build order: L5, glitter and sticker design): no recorded G-R1 to G-R5 side-by-side sheet found in the repo; the full photo review (G4) is not done.
 - **REF-49** · Real photos of hot glue and duct tape tears (owner: hot-glue and duct-tape jobs): 8 is short of the 10 to 20 asked for (Wikimedia Commons answered HTTP 429, Pexels refused the automated request, Unsplash and Pixabay had almost nothing usable); no photo shows a thin film or squeeze-out along a glued paper edge, strings lying on paper in clos...
 
-**Process and non-functional (NFR)**: 16 rows
+**Process and non-functional (NFR)**: 20 rows
 
+- **NFR-020** · Co-Authored-By trailer: 8 non-merge commits up to fb73d84e lack it: the initial commit, 2 backlog commits of 20 Dec, a paper commit and 2 drag fixes of 23 Dec, and the 2 ledger-fix commits of 23 Dec (made without trailers...
 - **NFR-057** · Version field on every stored format (owner: build order: W1 M1): Peel state does not exist yet.
 - **NFR-085** · Frame and build time budgets (owner: build order: tests-gates): No gate for the 400 ms piece build from a full-card photo.
 - **NFR-087** · Glue map under 100 ms (owner: build order: tests-gates): The test asserts < 500 ms, not < 100 ms (its comment says 55-75 ms).
 - **NFR-089** · First frame under 5 s (owner: build order: tests-gates): No recorded cold-start < 5 s measurement.
+- **NFR-096** · No getExtension after compiles start: the 3D paper mode on the same context asks later, after the main kit has started compiling (`three/mode.ts:6`, `three/render/ThreeRenderer.ts:191`, `three/render/workDesk.ts:127`); no test or grep...
 - **NFR-115** · History cost budgets (owner: build order: H2 W1, H3 W2): G5, G7, G8, G10, G11 need the wired app.
-- **NFR-118** · Paper and lighting budget (owner: build order: tests-gates): No recorded numbers for compile +20 %, shadow 60 ms, 12 MB.
-- **NFR-119** · Export matches the viewport (owner: render-defaults job): No ΔL\* 2 viewport-vs-export check.
-- **NFR-120** · Capture cost budget (owner: build order: capture B W1, capture C W4): No recorded compile and frame-cost numbers.
-- **NFR-121** · Clean capture cost (owner: build order: capture B W1, capture C W4): No recorded compile and frame-cost numbers.
+- **NFR-118** · Paper and lighting budget (owner: build order: tests-gates): No recorded numbers for compile +20 %, shadow 60 ms, 12 MB. Baselines recorded 20 Dec by `app/tests/budget/budget.mjs` (golden `tests/budget/golden/budget.json`, RTX 3080 via ANGLE/D3D11, headless):...
+- **NFR-119** · Export matches the viewport (owner: build order: W1 capture-B (G8 viewport-against-export gate, with RND-127 and RND-128)): there is no viewport-versus-export comparison in delta L* at all (G8 compares edge widths, not tone or colour; no Lab code in tests). No repo test checks tile seams (RND-127). Exports are not...
+- **NFR-120** · Capture cost budget (owner: build order: capture B W1, capture C W4): No recorded compile and frame-cost numbers; gate scripts come in W1/W4. Partial 20 Dec (`app/tests/budget/budget.mjs`, RTX 3080 via ANGLE/D3D11, headless): render-table cold compile 1.1 s,...
+- **NFR-121** · Clean capture cost (owner: build order: capture B W1, capture C W4): No recorded compile and frame-cost numbers; gate scripts come in W1/W4. Partial 20 Dec: `app/tests/budget/budget.mjs` measures the whole static frame of the demo card (Clean is the default capture),...
+- **NFR-122** · Capture programs prefetched: the VHS and CRT screen looks draw with 'render-present-look' and 'render-present-view-look', which are not in that list and compile on first use (`render/Renderer.ts`, look.kind > 0); test 'VHS and...
 - **NFR-123** · VHS and CRT budget (owner: build order: capture C, W4): No recorded VHS/CRT costs or VRAM numbers.
+- **NFR-124** · Render-off at least as fast (owner: none): G17 fails only on new shader programs (`blurgate.mjs` G17); it measures the frame times but never fails when render off is slower.
 - **NFR-126** · Realistic cutting cost limit (owner: build order: scissors calibration pass after W6 (lead decision 9.1 item 1)): no before/after for the ornament, and lettering has only the absolute 120 ms budget; the plan stage takes 24.7-29.9 ms against a 4 ms target and the per-hole grids 0.39-0.59 ms against...
 - **NFR-137** · Glitter performance budget (owner: build order: L5, glitter and sticker design): the idle-frame and per-frame glitter-pass timings.
 - **NFR-144** · Groups cost nothing when unused and little when used (owner: build order: layer groups G1 to G3 (before Wave 1): no GRP-17 benchmark test exists, so the 0.2 ms, 20 microsecond and 0.3 ms budgets were never measured. Design: `docs/LAYER_GROUPS.md`.
@@ -606,7 +635,7 @@ Each entry gives the ID and title, the status (with owner), whether the user ask
 
 ## Cutting (CUT)
 
-Which cutting tools exist and how their edges look, and how skill, scale, rotation, paper grain, holes, margins and copying change a cut. 177 requirements (42 met, 76 partly met, 2 in progress, 30 designed, 21 planned, 6 superseded).
+Which cutting tools exist and how their edges look, and how skill, scale, rotation, paper grain, holes, margins and copying change a cut. 189 requirements (47 met, 84 partly met, 1 in progress, 30 designed, 21 planned, 6 superseded).
 
 **CUT-001 · Scissors cut tool** — *Met* · user
 
@@ -2052,7 +2081,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 
 ## Skill (SKL)
 
-The skill ladder (five named levels, no gating), the master and per-category skill mixer, material quality, and how skill shows in the cursor and the UI. 71 requirements (15 met, 19 partly met, 1 in progress, 23 designed, 4 planned, 1 standing rule, 8 superseded).
+The skill ladder (five named levels, no gating), the master and per-category skill mixer, material quality, and how skill shows in the cursor and the UI. 74 requirements (19 met, 21 partly met, 21 designed, 4 planned, 1 standing rule, 8 superseded).
 
 **SKL-01 · Overall card-maker skill** — *Designed* (owner: build order) · user
 
@@ -2553,7 +2582,7 @@ The skill ladder (five named levels, no gating), the master and per-category ski
 
 ## Paper (PAP)
 
-Paper types and how they look: texture, imperfections, light passing through, grain, thickness, and the quality of paper and print. 62 requirements (15 met, 29 partly met, 3 designed, 14 planned, 1 superseded).
+Paper types and how they look: texture, imperfections, light passing through, grain, thickness, and the quality of paper and print. 63 requirements (16 met, 30 partly met, 3 designed, 13 planned, 1 superseded).
 
 **PAP-01 · Paper types incl. the five named** — *Met* · user
 
@@ -3030,7 +3059,7 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Evidence: Built 22 Dec: app/src/papermill (sheets.ts, maps.ts, actions.ts, ui/DeskPaper.tsx), unit tests papermill/__tests__/sheets.test.ts. Headless: click to sheet 250 ms (longest task 229 ms), export after reopening identical pixel for pixel, three and raytrace seen tilted. Missing: a card with a photo background takes no sheet texture; a piece pasted into another card loses its sheet; not compared side by side with a photo of real handmade paper; the owner has not seen it.
 ## Glue, layer contact, glitter and stickers (GLU)
 
-Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 148 requirements (24 met, 47 partly met, 4 in progress, 68 designed, 5 planned).
+Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 152 requirements (24 met, 48 partly met, 7 in progress, 68 designed, 5 planned).
 
 **GLU-001 · Glue effects such as smears** — *Met* · user
 
@@ -4170,7 +4199,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 
 ## Colour adjustments (CLR)
 
-Colour and brightness adjustments that respect the print medium and printing technique, with a live preview of the finished result. 33 requirements (6 met, 14 partly met, 13 designed).
+Colour and brightness adjustments that respect the print medium and printing technique, with a live preview of the finished result. 34 requirements (8 met, 13 partly met, 13 designed).
 
 **CLR-01 · Adjust colour and brightness** — *Met* (owner: build order: L4, print-adjust design) · user
 
@@ -4427,7 +4456,7 @@ Colour and brightness adjustments that respect the print medium and printing tec
 
 ## Rendering (RND)
 
-Rendering realism: lights, the Render environment tab, rooms and skyboxes, capture modes, styles, defaults and blur, and the render on/off switch. 174 requirements (83 met, 64 partly met, 1 in progress, 8 designed, 14 planned, 1 standing rule, 3 superseded).
+Rendering realism: lights, the Render environment tab, rooms and skyboxes, capture modes, styles, defaults and blur, and the render on/off switch. 182 requirements (86 met, 64 partly met, 5 in progress, 8 designed, 13 planned, 1 standing rule, 4 superseded, 1 built).
 
 **RND-001 · Hand-crafted look through shaders** — *Partly met* (owner: build order) · user
 
@@ -5775,7 +5804,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Evidence: 20 Dec: `render/edgeOcclusion.ts` (EO_FLOOR, edgeOcclusionAoWithFloor, eoAoFloor in GLSL), `render/shaders/shadow.ts` (a second disc-filtered coverage tap centred on the pixel), `render/__tests__/edgeOcclusionFloor.test.ts`, `docs/EDGE_OCCLUSION.md` section 13. Not seen in a browser: the shader was not compiled on a GPU here and the look was not judged; the 0.5 fraction is a pure-function estimate. The lit side already had a ring AT the edge (about 4 to 26 percent of the ambient at default strength 1.0), so the floor mainly lengthens its tail.
 ## Lettering (TXT)
 
-Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkiness. 17 requirements (10 met, 4 partly met, 2 in progress, 1 superseded).
+Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkiness. 19 requirements (10 met, 4 partly met, 4 in progress, 1 superseded).
 
 **TXT-01 · Six to twelve cut-out fonts** — *Met* · user
 
@@ -6051,7 +6080,7 @@ AI selection for cut-out masks, and a local generative AI for quickly making ext
 
 ## Document and editing (DOC)
 
-Layers, saving, undo history in the file, the history panel, editing modes and marks, autosave and crash restore, the log viewer, delete animations and workspace scraps. 248 requirements (119 met, 61 partly met, 1 in progress, 64 designed, 2 planned, 1 superseded).
+Layers, saving, undo history in the file, the history panel, editing modes and marks, autosave and crash restore, the log viewer, delete animations and workspace scraps. 284 requirements (139 met, 78 partly met, 2 in progress, 62 designed, 2 planned, 1 superseded).
 
 **DOC-001 · Layers** — *Met* · user
 
@@ -8170,7 +8199,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 ## User interface (UI)
 
-The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 116 requirements (52 met, 35 partly met, 3 in progress, 11 designed, 8 standing rules, 7 superseded).
+The app's own look and feel: a physical paper UI, animations, themes, slider direction and naming, and usability. 121 requirements (56 met, 35 partly met, 3 in progress, 11 designed, 8 standing rules, 7 superseded, 1 built).
 
 **UI-01 · Whole UI in cut-out paper style** — *Partly met* (owner: build order: L1-L3, UI design) · user
 
@@ -9399,7 +9428,7 @@ Reference photos (real vs rendered, where they live, kept in projects), research
 
 ## Process and non-functional (NFR)
 
-Process and non-functional rules: the name, the repo and pushing, privacy and licensing, how work is done and tested, the compatibility policy, performance, determinism and platform. 151 requirements (56 met, 16 partly met, 1 in progress, 39 designed, 3 planned, 1 not started, 31 standing rules, 4 superseded).
+Process and non-functional rules: the name, the repo and pushing, privacy and licensing, how work is done and tested, the compatibility policy, performance, determinism and platform. 154 requirements (50 met, 20 partly met, 2 in progress, 39 designed, 3 planned, 1 not started, 2 unverified, 33 standing rules, 4 superseded).
 
 **NFR-001 · Paper-craft image editor** — *Met* · user
 
