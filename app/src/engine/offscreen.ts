@@ -8,6 +8,8 @@ export interface OffscreenEngine {
   engine: Engine;
   /** Draws the way the user sees the card from now on (a mode that cannot run here leaves the standard one). */
   follow(): Promise<void>;
+  /** Comes true when the graphics card was restarted (or this engine was put away): what still waits for it waits for ever. */
+  gone: Promise<void>;
   /** Frees the renderer and the built pieces. */
   dispose(): void;
 }
@@ -18,10 +20,12 @@ export function createOffscreenEngine(photo = false): OffscreenEngine {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 16;
   off.shapes = false;
+  const gone = new Promise<void>((r) => canvas.addEventListener?.('webglcontextlost', () => r(), { once: true }));
   if (photo) void off.setRenderMode('raytrace'); // (before the canvas is there: the standard renderer is not started for nothing)
   off.attach(canvas);
   return {
     engine: off,
+    gone,
     async follow() {
       if (off.getRenderMode() !== engine.getRenderMode()) await off.setRenderMode(engine.getRenderMode());
     },
