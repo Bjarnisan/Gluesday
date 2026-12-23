@@ -7,7 +7,7 @@ import { ANGLES, aim } from '../camera';
 import { flatOf, SHAPE, skyFlat, type Placed } from '../light';
 import { needsOf } from '../needs';
 import { furnish, unseen, type RoomAt } from '../places/around';
-import { across, addSecond, DARKEST, hazeOf, shareWith, wanted } from '../places/second';
+import { across, addSecond, DARKEST, hazeOf, shareWith, SIDE, sideOf, upright, wanted } from '../places/second';
 import { blockers, seenOf } from '../places/shade';
 import { colourWalls } from '../places/walls';
 import { fromCard } from '../things/place';
@@ -76,6 +76,15 @@ it('a second light takes nothing from the main one when the card stands', () => 
     expect(p.lamps).toHaveLength(2);
     if (stands) expect(luminance(p.lamps[0].radiance)).toBeCloseTo(was, 9);
     else expect(luminance(p.lamps[0].radiance)).toBeLessThan(was);
+  }
+});
+
+it('on a card that stands, the side to the second lamp stays much darker than the front', () => {
+  for (let i = 0; i < 30; i++) {
+    const p = lamps(i % 3 !== 0, i % 2 === 0), front = upright(p, MID);
+    addSecond(p, { ...SHEET, stands: true }, [1, 1, 1], (k) => hash01(`p_${i}`, 'light', i % 5, k), i % 5);
+    const l = p.lamps[1];
+    expect(luminance(l.radiance) * seenOf(l, MID, [], sideOf(l))).toBeLessThanOrEqual(SIDE * front * 1.001);
   }
 });
 

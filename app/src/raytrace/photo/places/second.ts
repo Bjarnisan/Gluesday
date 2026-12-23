@@ -19,6 +19,8 @@ export const CHANGE = [0.02, 0.3] as const;
 const SECOND = [0.02, 0.3] as const;
 /** Of the cast that it leaves on the middle of the card, the camera takes away this much when it balances the white. */
 const BALANCED = 0.8;
+/** On a card that stands, the side that faces the second lamp gets at most this much of what the front gets of the main light: it stays the darker side. */
+export const SIDE = 0.15;
 /** The tracer knows eight lamps. */
 const MOST_LAMPS = 8;
 
@@ -31,7 +33,7 @@ export interface Sheet {
   mid: V3;
   /** Where the camera is; without it whoever takes the photo sits before the card. */
   eye?: V3;
-  /** It stands: its front faces the main light and sees nothing of the second one. */
+  /** It stands: its front faces the main light, and one of its sides may face the second one. */
   stands?: boolean;
 }
 
@@ -107,7 +109,7 @@ export function shareWith(p: Placed, second: RtLight, { w, h, mid, stands }: She
   const whole = luminance(second.radiance) * Math.max(0.75 * flatOf(second, mid), seenOf(second, mid, inWay, undefined, 18));
   second.radiance = mul(second.radiance, white / Math.max(1e-9, whole));
   const two = spots.map((q) => mul(second.radiance, seenOf(second, q, inWay, undefined, 18))), sky = spots.map((q) => mul(haze, inWay.length ? openSky(q, inWay) : 1));
-  const settled = settle(got, two, sky, want), kept = stands ? 1 : 1 - settled.share, s = stands ? settled.share / (1 - settled.share) : settled.share;
+  const settled = settle(got, two, sky, want), kept = stands ? 1 : 1 - settled.share, s = stands ? Math.min(settled.share / (1 - settled.share), (SIDE * upright(p, mid)) / Math.max(1e-9, luminance(second.radiance) * seenOf(second, mid, [], sideOf(second)))) : settled.share;
   for (const l of lamps) l.radiance = mul(l.radiance, kept);
   for (const l of p.suns) l.color = mul(l.color, kept);
   second.radiance = mul(second.radiance, s);
@@ -116,6 +118,15 @@ export function shareWith(p: Placed, second: RtLight, { w, h, mid, stands }: She
   // (and it takes in more light when somebody stands in it)
   const more = open ? Math.min(1.6, Math.max(1, (open + luminance(haze)) / luminance(after))) : 1;
   return { balance: before.map((x, c) => more * (x / luminance(before) / (after[c] / luminance(after))) ** BALANCED) as V3, settled };
+}
+
+/** The way an upright sheet faces that looks at a lamp. */
+export const sideOf = (l: RtLight): V3 => (Math.hypot(l.dir[0], l.dir[1]) > 1e-3 ? unit([-l.dir[0], -l.dir[1], 0]) : [0, -1, 0]);
+/** What an upright white sheet shows of the main light if it faces it. */
+export function upright(p: Placed, at: V3): number {
+  const n = mul(mainWay(p), -1);
+  return p.lamps.reduce((a, l) => a + (l.flash ? 0 : luminance(l.radiance) * seenOf(l, at, [], n)), 0)
+    + p.suns.reduce((a, l) => a + (luminance(l.color) * Math.max(0, l.direction[0] * n[0] + l.direction[1] * n[1])) / Math.max(0.2, l.direction[2]), 0);
 }
 
 /** What a white sheet at p shows of all the lamps. */
