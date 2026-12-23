@@ -9,9 +9,9 @@ import { effectiveDefault } from '../../state/pieceDefaults';
 import { hashSeed, mulberry32 } from '../../util/random';
 import { wearOf } from '../shape/outline';
 
-/** What a card says about its sheets. perfect: made by the best hands there are, from paper without a flaw. bent: the corner that shape/outline.ts bends (x + 2 y, y up), no second fold there. aged: the card's own sheet, 0..1. */
-export function handled(p: Project): { card: string; wear: number; perfect: boolean; bent: number; aged: number } {
-  return { card: p.id, wear: wearOf(p), perfect: effectiveDefault(p, 'skill') >= 0.99, bent: bentCorner(p.id), aged: p.background.paper.aging };
+/** What a card says about its sheets. perfect: made by the best hands there are, from paper without a flaw. bent: the corner that shape/outline.ts bends (x + 2 y, y up), no second fold there. aged, wrinkled: the card's own sheet, 0..1. */
+export function handled(p: Project): { card: string; wear: number; perfect: boolean; bent: number; aged: number; wrinkled: number } {
+  return { card: p.id, wear: wearOf(p), perfect: effectiveDefault(p, 'skill') >= 0.99, bent: bentCorner(p.id), aged: p.background.paper.aging, wrinkled: p.background.paper.wrinkle };
 }
 export function bentCorner(id: string): number { const k = Math.floor(4 * mulberry32(hashSeed(id, 'tip'))()); return (k & 1) + 2 * (1 - (k >> 1)); }
 

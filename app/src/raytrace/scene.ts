@@ -14,6 +14,7 @@ import type { Nature, White } from '../model/pulp';
 import type { PaperTypeId } from '../model/types';
 import type { Sky } from './photo/light';
 import type { Age } from './matter/age';
+import type { Smoothed } from './smoothed';
 import type { MatterId } from './matter/table';
 
 export type V3 = [number, number, number];
@@ -49,8 +50,10 @@ export interface RtMaterial {
   varnish?: boolean;
   /** What it is made of, for photo quality (matter/table.ts). None: only its surface is known. */
   matter?: MatterId;
-  /** An old sheet (matter/age.ts, photo). */
+  /** An old sheet (matter/age.ts). */
   age?: Age;
+  /** Crumpled once and smoothed out again (smoothed.ts). */
+  smoothed?: Smoothed;
   /** Where the sheet was bent too far (matter/crease.ts, photo): its picture, which part of that the uv covers (u0, du, v0, dv), the colour under the skin. */
   creases?: { texture: number; uv?: [number, number, number, number]; core: V3 };
   /** Tape: the direction of the strip on the card, radians. */

@@ -501,12 +501,18 @@ There is no quick sketch of a standing card or a calendar: the frame shows a spi
 
 ### Photo quality: paper as a body
 
-Only in photo quality (`RayTracer.create('photo')`); the live shader has nothing of it. All of it is in `raytrace/matter/`.
+Only in photo quality (`RayTracer.create('photo')`), but for old and wrinkled paper: those two are in the live shader as well. All of it is in `raytrace/matter/`.
 
 **Old paper** (`matter/age.ts`, the Ageing of the card and of each piece): the photo never read it, so an old sheet was as new. Now it goes slowly from pale to
 brown, further along the edges and some centimetres in from them, with a few damp stains, uneven fibres and specks; blotches of 3 to 15 mm are faint and soft, as on
 a letter of 1778 (hard ones, as on paper soaked in tea, read as camouflage). Strengths measured on photos of old kraft and of old sheets; the numbers stand in
-the file. Each layer of noise lies turned another way and bent by a slower one: straight on their grid, stains ended in long sides and square corners. Missing: the live Ray traced view shows none of it.
+the file. Each layer of noise lies turned another way and bent by a slower one: straight on their grid, stains ended in long sides and square corners. The live view
+takes the same law and the same stains (`/*AGED*/` in `surface.ts`; a photo ages the bare sheet inside `body.ts` instead).
+
+**Wrinkled paper** (`smoothed.ts`, the Wrinkle of the card and of each piece; live and photo): every sheet is a piece of one large sheet, 300 mm wide, that the
+crumpling (`src/crumple`) worked out beforehand; each is cut from another place of it and turned another way. `scripts/smoothed-sheet.mjs` makes its picture
+(`smoothed.png`, 1.2 MB, fetched the first time a tracer starts): slopes, and where the print broke. It is light and shade only: the sheet stays flat, and so
+do its edge and its shadow. Before, the facets of the 3D paper mode were tried: in a photo they looked like broken glass and repeated.
 
 - **Which matter a body has** is one word, `RtMaterial.matter`, and one small table, `table.ts`. Whoever makes a new body picks a word.
 - **Light walks inside the sheet** (`body.ts`). It goes in, is turned at every fibre and comes out beside the point it went in, on the back,
