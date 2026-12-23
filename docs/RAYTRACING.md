@@ -237,7 +237,7 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   small bow (`life.ts` `bow`), it is never added to it. A crumpled card has its own shape and gets none.
 - `outline.ts` is the card's own outline: corners blunt by some tenths of a millimetre, edges that waver by less than that, now and then a dent,
   and one tip bent up a little. All by eye. It follows Handling and skill; God-like and a card never handled keep the plain rectangle, a
-  burnt or crumpled card its own outline.
+  burnt or crumpled card its own outline. A card with a shape, or a torn one, has the outline it was cut along (`three/scene3d/rim.ts`).
 - Pieces are draped over what lies on the card, and the long bend of the card is added afterwards (`build.ts` `layDown`). Draped over the
   bent card itself, thin tips stood half a millimetre up, and tape over them showed a dark dimple that read as a stain.
 - `SceneBuilder.buildSteps()` and `fromScene3DSteps()` do the same work in small parts, so that the page can answer in between (longest
@@ -258,7 +258,9 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
 - The inside of a fold (`book.ts`, only when `fine`): the board goes on bending for a couple of mm on both sides, its pressed inside sinks into a narrow
   groove, and the round is tighter in a card that stands open. A wide smooth round mirrored the lamp: a pale line in the shade.
 - A window (`holes.ts`) is a real hole here: through the card and every piece below it, with a wall as thick as the paper. The table shows through, or a scrap of
-  tissue paper behind it. The live pictures paint it. Not done: tape across a window is not cut, and pieces behind the card are not seen through one.
+  tissue paper behind it. The live pictures paint it. Tape, glue and films below
+  the window in the list are cut too; what is stuck on later spans it. Pieces glued behind the card are seen through it. Like the tissue they lie inside the card's
+  thickness, all together no thicker than `STACK` of it, so they look a little less deep than they are.
 - A shadow beside an edge needs a gap AND light from one side. Measured on the flowers card: one lamp gives black shadows where the soft studio light, on
   the same shapes, gives hardly any.
 - Wet glue leaves shapes, not shading: ridges along the grain (5 mm apart and up to 0.3 mm high in copy paper, a few hundredths in card), short slanting
@@ -286,6 +288,11 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   the height of the simulation's mesh, blunt. Sheets built on that height looked like heavy cloth. The height is now fitted to the slopes
   (least squares, held to the old height beyond 4 mm), the mesh is 0.32 mm fine along the folds only, and pieces that were on the card when it
   was crumpled take the very same folds. Where print broke, the white core shows (`Scene3D.cracks`), as in Standard.
+- `facets.ts` then makes those folds the folds of paper. Cloth bends in curves; paper hardly stretches, so it breaks into flat facets with straight
+  folds between corner points. The height is simplified to such facets (edges collapsed while they are less than about 0.16 mm off); hard folds
+  are sharp, more so near a corner point, soft ones stay bends, and a third of what the facets left out comes back as slow waves. Where folds meet the
+  sheet is pinched to a point with one to three short arms (`pinches`, seeded, not simulated); they never change how high the sheet stands over
+  more than 3.5 mm, and paper that comes down to the table lies on it. Cracks in the print move onto the straight fold they belong to.
 - `onGlue.ts`: a bead is laid with a flat top and then drawn up into a dome (`matter/bead.ts`). Poured glitter was drowned in it: films now ride up on
   the dome, and paper and craft things press it flat under them.
 - Clear film gets no side (it was a dark line), and the cloth threads painted at the torn ends of duct tape go whole: their thick bits stayed as loose crumbs.
@@ -541,9 +548,17 @@ still picked out, so cards get the black pair.
 
 A flat polished blade mirrors the window all over and reads as white paper, whatever colour the steel is given. So no blade is flat:
 each is crowned across, bent along and rolled its own way (in the normals), which leaves the lamp as a streak with an edge and lets the
-rest mirror the room; the surface is a little rough, and duller in smears. Both points come down to the table. Checked in the picture
-under six lights: no blade is white all over, though under the snow light much of a blade is still pale. Still short of a photograph:
-real blades look more satin and grainy, and the handles end at the steel in a slanted stub.
+rest mirror the room; the surface is satin, with fine grinding lines from edge to back and duller smears. Both points come down to the
+table. The plastic ends round over the steel. Checked in the picture under six lights: no blade is white all over, though under the snow
+and kitchen lights much of a blade is still pale. Still short of a photograph: the steel mirrors smooth bands rather than a room, and
+the handles are too clean, with no mould line.
+
+What is left, as named by fresh blind viewers (23 Dec; six renders 7-10 % 'photograph', four real photos 90-98 %): the steel shows
+smooth light and dark bands where a room should show, with even grinding and no nicks; the handles have no mould line, dust or wear; the
+joint has no depth and the screw no washer. Part of the score is the test itself: the six renders share one card, offcuts and wood.
+Measured: under snow light 25 % and under kitchen light 1 % of the steel's pixels are still nearly pure white (>= 245 of 255).
+Triangles cost nothing that could be measured: halving every thing's mesh gave the same samples per second (medians 55 to 59, with
+single runs swinging four-fold from other use of the GPU). That was measured before the blades' mesh was made finer.
 
 ## If we want a Python tracer as well
 

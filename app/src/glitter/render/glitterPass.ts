@@ -20,6 +20,7 @@ import { mat3Mul, type GLKit, type Program } from '../../render/glkit';
 import { affDet, isIdentity } from '../follow';
 import type { GlitterLayer } from '../../model/types';
 import { depositCache, startDecode } from '../deposit/cache';
+import { liveDepositOf } from '../deposit/live';
 import type { Lattice } from '../deposit/format';
 import { GLITTER_SLOTS_FS, GLITTER_SLOTS_VS } from './shaders';
 import { hexRgb, latticeSalt, occupiedBox, presenceTexels, sheenOf, sizeClass, toLinear } from './look';
@@ -45,6 +46,8 @@ interface TexEntry {
   h: number;
   box: [number, number, number, number] | null;
   used: number;
+  /** A lattice that is being blown (deposit/live.ts): the version of the bytes that were uploaded. */
+  version?: number;
 }
 
 export interface GlitterPass {
@@ -92,13 +95,40 @@ export function createGlitterPass(kit: GLKit, deps: GlitterPassDeps): GlitterPas
     return e;
   }
 
+  /** The texture of a lattice that changes while a blow is shown: uploaded again whenever its version moved on. */
+  function liveTexFor(layerId: string, lat: Lattice, version: number): TexEntry | null {
+    const key = `live:${layerId}|${lat.key}`;
+    const old = textures.get(key);
+    if (old && (old.w !== lat.w || old.h !== lat.h)) {
+      gl.deleteTexture(old.tex);
+      textures.delete(key);
+    }
+    const e = texFor(`live:${layerId}`, lat);
+    if (!e) return null;
+    if (e.version !== version) {
+      if (e.version !== undefined) {
+        gl.bindTexture(gl.TEXTURE_2D, e.tex);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, lat.w, lat.h, gl.RG, gl.UNSIGNED_BYTE, presenceTexels(lat.data, lat.w * lat.h));
+        gl.generateMipmap(gl.TEXTURE_2D);
+      }
+      e.version = version;
+      // flakes come down anywhere: the whole lattice is drawn
+      e.box = [0, 0, lat.w - 1, lat.h - 1];
+    }
+    return e;
+  }
+
   return {
     programList: () => [[GLITTER_PROGRAM, GLITTER_SLOTS_VS, GLITTER_SLOTS_FS, 2]],
 
     draw(ctx, layer, _rl) {
       const id = layer.depositId;
       if (!id) return;
-      const dep = depositCache.get(id);
+      const blown = liveDepositOf(layer.id);
+      const dep = blown ? blown.deposit : depositCache.get(id);
       if (!dep) {
         // not decoded yet: ask for it (a no-op when it is decoding or known bad); the epoch redraws the frame when done
         const blob = getAssetBlob(id);
@@ -109,13 +139,13 @@ export function createGlitterPass(kit: GLKit, deps: GlitterPassDeps): GlitterPas
       deps.restore(ctx);
       // glitter that follows its glue (glitter/follow.ts): the lattice is placed through the layer's map, so the view matrix
       // takes it first; a scale in the map scales the flakes' pixel size with it
-      const fm = layer.follow?.m;
+      const fm = blown ? undefined : layer.follow?.m;
       const view = fm && !isIdentity(fm) ? mat3Mul(ctx.view, new Float32Array([fm[0], fm[1], 0, fm[2], fm[3], 0, fm[4], fm[5], 1])) : ctx.view;
       const tpmm = deps.targetPxPerCanvasPx(ctx) * ctx.pxPerMm * (fm && !isIdentity(fm) ? Math.sqrt(Math.abs(affDet(fm))) : 1);
       const flat = ctx.project.lighting === (WORK_LIGHTING as unknown) ? 1 : 0;
       const opacity = Math.max(0, Math.min(1, layer.opacity));
       for (const lat of dep.lattices) {
-        const e = texFor(id, lat);
+        const e = blown ? liveTexFor(layer.id, lat, blown.version) : texFor(id, lat);
         if (!e || !e.box) continue;
         const sh = sheenOf(lat.ink);
         const glint = hexRgb(sh.glint).map(toLinear);
@@ -131,7 +161,8 @@ export function createGlitterPass(kit: GLKit, deps: GlitterPassDeps): GlitterPas
           .f('u_tpmm', tpmm)
           .f('u_glint', glint[0], glint[1], glint[2])
           .f('u_body', body[0], body[1], body[2])
-          .f('u_salt', latticeSalt(id, lat.key))
+          // (by layer, not by deposit: a blow or one more pour must not make the flakes that stay sparkle differently)
+          .f('u_salt', latticeSalt(layer.id, lat.key))
           .f('u_chunk', sizeClass(lat.pitchMm))
           .f('u_flat', flat)
           .f('u_holo', lat.ink === 'holo' ? 1 : 0)

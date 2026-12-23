@@ -236,25 +236,38 @@ function halfSize(l: Layer, pxPerMm: number): Vec2 {
 /** The room around the card, in shares of its short side: few steps, so that the picture does not grow with every pixel of a drag. */
 const STEPS = [0.08, 0.16, 0.28, 0.45] as const;
 
-/** How much room (px) the picture needs around the card for what sticks out of it. 0 = nothing does. */
-export function stickOutPx(p: Laid): number {
-  if (!p.background || !p.layers) return 0;
-  const { widthPx: W, heightPx: H, dpi } = p.canvas, mm = dpi / 25.4, short = Math.min(W, H);
+/** The box (px) around the card (its rectangle, or `card`: the box of its shape) and everything that sticks out of it. */
+export function boxPx(p: Laid, card?: readonly [number, number, number, number]): [number, number, number, number] {
+  const { widthPx: W, heightPx: H, dpi } = p.canvas, box: [number, number, number, number] = card ? [...card] : [0, 0, W, H];
+  if (!p.background || !p.layers) return box;
   const shown = groupIndex(p);
-  let over = 0;
   for (const l of p.layers) {
     if (!shown.visible(l) || l.behind || !sticksOut({ background: p.background }, l)) continue;
-    const [w, h] = halfSize(l, mm), c = Math.abs(Math.cos(l.transform.rotation)), s = Math.abs(Math.sin(l.transform.rotation));
+    const [w, h] = halfSize(l, dpi / 25.4), c = Math.abs(Math.cos(l.transform.rotation)), s = Math.abs(Math.sin(l.transform.rotation));
     const hx = w * c + h * s, hy = w * s + h * c, { x, y } = l.transform;
-    over = Math.max(over, hx - x, hy - y, x + hx - W, y + hy - H);
+    box[0] = Math.min(box[0], x - hx); box[1] = Math.min(box[1], y - hy); box[2] = Math.max(box[2], x + hx); box[3] = Math.max(box[3], y + hy);
   }
+  return box;
+}
+
+/** That box in mm (x0, y0, x1, y1), for a camera that has to have all of it in the picture. Undefined: nothing sticks out. */
+export function reachOf(p: Laid): [number, number, number, number] | undefined {
+  if (p.opening || !beyondCard(p)?.px) return undefined;
+  const mm = p.canvas.dpi / 25.4;
+  return boxPx(p).map((v) => v / mm) as [number, number, number, number];
+}
+
+/** How much room (px) the picture needs around the card for what sticks out of it. 0 = nothing does. */
+export function stickOutPx(p: Laid): number {
+  const { widthPx: W, heightPx: H, dpi } = p.canvas, mm = dpi / 25.4, short = Math.min(W, H);
+  const b = boxPx(p), over = Math.max(-b[0], -b[1], b[2] - W, b[3] - H);
   // (a piece that only touches the edge needs none)
   if (over <= 0.5 * mm) return 0;
   const need = (over + 3 * mm) / short;
   return Math.round(short * (STEPS.find((v) => v >= need) ?? STEPS[STEPS.length - 1]));
 }
 
-type Laid = { canvas: Pick<Project['canvas'], 'widthPx' | 'heightPx' | 'dpi'> } & Partial<Pick<Project, 'background' | 'layers' | 'groups'>>;
+type Laid = { canvas: Pick<Project['canvas'], 'widthPx' | 'heightPx' | 'dpi'> } & Partial<Pick<Project, 'background' | 'layers' | 'groups' | 'opening'>>;
 const rooms = new WeakMap<readonly Layer[], { bg: Background; canvas: Laid['canvas']; groups: Laid['groups']; room: { px: number } | undefined }>();
 /**
  * The card is not simply its rectangle: it has a shape, or something sticks out of it. `px`: how much room that needs around it.

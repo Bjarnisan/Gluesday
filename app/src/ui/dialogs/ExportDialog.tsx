@@ -63,7 +63,7 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
   const options: ExportOptions | null = choice ? { ...defaultOptions(choice, project), ...(tilted ? { tilted } : {}), ...changed } : null;
   // (a renderer that shows the card as a rectangle also saves it as one)
   const plan = choice && options ? planExport(engine.asDrawn?.(project) ?? project, choice, options) : null;
-  const rectangle = plan && choice ? notExported(project, isPrint(choice) && choice !== 'photo' ? 'print' : picked === 'picture' || picked === 'moving' || choice !== 'send' ? 'picture' : 'film', engine.getRenderMode?.() ?? 'standard') : null;
+  const rectangle = plan && choice ? notExported(project, isPrint(choice) && choice !== 'photo' ? (options?.make === 'folded' ? 'folded' : 'print') : picked === 'picture' || picked === 'moving' || choice !== 'send' ? 'picture' : 'film') : null;
   const settingsKey = JSON.stringify([choice, options, name]);
   const set = (patch: Partial<ExportOptions>) => setChanged((c) => ({ ...c, ...patch }));
   const pick = (c: ExportChoice) => {
@@ -406,7 +406,7 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
               )}
               {choice === 'shop' && (
                 <Setting level="more">
-                  <Toggle label="Cutting marks" checked={options.marks} onChange={(marks) => set({ marks })} />
+                  <Toggle label={plan.outline ? 'Cutting line' : 'Cutting marks'} checked={options.marks} onChange={(marks) => set({ marks })} />
                 </Setting>
               )}
               {!isPrint(choice) && (

@@ -20,7 +20,7 @@ import { FOIL_PATCH_MM } from '../../three/material/noise';
 import { COLOURS, DEPTHS, DEPTH_ROW } from './walk';
 
 export const BODY_BINDINGS = /* wgsl */ `
-struct Matter { kind: f32, depth: f32, free: f32, mat: f32, relief: f32, dye: f32, gloss: f32, f0: f32, seed: f32, wall: f32, sd: f32, pad1: f32, nature: vec4f, pulp: vec4f, white: vec4f, marks: array<vec4f, ${MOST_MARKS}> };   // ${MATTER_FLOATS} floats
+struct Matter { kind: f32, depth: f32, free: f32, mat: f32, relief: f32, dye: f32, gloss: f32, f0: f32, seed: f32, wall: f32, sd: f32, pad1: f32, nature: vec4f, pulp: vec4f, white: vec4f, felt: vec4f, marks: array<vec4f, ${MOST_MARKS}> };   // ${MATTER_FLOATS} floats
 @group(0) @binding(13) var<storage, read> matter: array<Matter>;
 @group(0) @binding(14) var matTex: texture_2d_array<f32>;
 @group(0) @binding(15) var walkTex: texture_2d<f32>;
@@ -75,7 +75,6 @@ fn walkRand() -> f32 { wr = wr * 747796405u + 2891336453u; let w = ((wr >> ((wr 
 struct Fibre { slope: vec2f, tone: f32, h: f32 };
 const TONE_SD = 0.42;   // of matTap's tone
 const SHINE_SEEN = 0.8;  // of the fibres' own reflectance, what comes back on average between fibres that shade each other
-const STOPPED = 0.27;    // times the root of the relief: share of the light that a neighbouring fibre stops, and colours once more
 const MAT_TURN = mat2x2f(0.8290376, 0.5591929, -0.5591929, 0.8290376);
 fn matTap(M: Matter, p: vec2f, lod: f32) -> Fibre {
   // two mats of unlike size laid over each other: the tile does not show
@@ -134,20 +133,25 @@ fn absorption(depth: f32, col: vec3f) -> vec3f {
 }
 /** Colour of the sheet itself, and what of white the ink on it leaves (there and back), at a point of its face. */
 struct Dye { base: vec3f, ink: vec3f };
+/** What a share more of dye does to each colour of light, in ln, in luminance as much as if all became darker alike. (More dye takes little from the light a sheet throws back anyway and
+ *  most from the rest: d ln R = -(1 - R) / (1 + R) per share. So blue has deeper and paler blue in it, not grey patches. Measured on references 08 kids-cutout-collage-flowers.) */
+fn dyeShare(col: vec3f) -> vec3f {
+  let Y = vec3f(0.2126, 0.7152, 0.0722) * max(col, vec3f(1e-3)); let K = (1.0 - col) / (1.0 + col);
+  return K * (Y.x + Y.y + Y.z) / max(dot(Y, K), 1e-3);
+}
 /** How far one mm on the card is in the picture of the sheet (its two columns); 0 = not known. Set by BODY_STEP. */
 var<private> uvMm: mat2x2f;
 /** Ink creeps along the fibres before it dries: the picture is looked up a little beside the point, so edges in it fray. mm */
 const CREEP = 0.05;
 const MISSED = 0.055;   // mm
-const STREAKS = 0.075;
 const HAIRS = 0.3;
 const INK_UNEVEN = 0.2;
 const TIPS = 0.0095;   // how much the pale tips add on average: taken off everywhere, so that a print keeps its colour
 ${NATURE_WGSL}
-fn dyeAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
+fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
   // the clouds of a sheet (where fibres lie closer) and how high this fibre stands, in its own spread
   var cloud = 0.0; var blotch = 0.0; let high = clamp(f.h / max(1e-5, M.sd * M.relief), -4.0, 4.0);
-  if (m.form.x > 0.0) { let q = mm + fract(m.fleck.w * vec2f(7.13, 13.7)) * 97.0; cloud = pH(pTap(q, m.form.x, 2, px).r); blotch = pH(pTap(mat2x2f(0.8, 0.6, -0.6, 0.8) * q, m.form.x * 1.7, 2, px).a); }
+  if (m.form.x > 0.0) { let W = weaveOf(m); let q = ownPlace(m, mm); cloud = pH(pTap(q, W.mm, W.clouds, px).r); blotch = pH(pTap(mat2x2f(0.8, 0.6, -0.6, 0.8) * q, W.mm * 1.7, W.clouds, px).a); }
   var col = m.color;
   let printed = m.sheet.w > 0.5;
   var at = uv;
@@ -165,16 +169,14 @@ fn dyeAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
   if (printed) { col = printInPaper(m, col, mm, Detail(vec4f(0.0), vec2f(0.0), vec2f(1.6 * high, blotch), cloud, 0.0, 0.0, 0.0, 0.0, 1.0), px); }
   // (the app's colours are what a sheet looks like, its sheen included)
   if (m.net > 0.5) { let e = select(m.f0 * clamp(1.49 - 1.17 * m.rough, 0.35, 1.0), SHINE_SEEN * M.f0, m.coat.x <= 0.0 && M.wall < 0.5); col = max((col - e) / (1.0 - e), 0.15 * col); }
-  // light stopped by the next fibre takes on colour twice; the colour given is that of the whole sheet
-  let again = STOPPED * sqrt(M.relief); col /= 1.0 - again + again * col;
-  let bare = m.sheet.rgb / (1.0 - again + again * m.sheet.rgb);
+  // (light stopped by the next fibre takes on colour twice, but that is well under 1 % of it: measured in an even white room, every paper)
+  let bare = m.sheet.rgb;
   if (!printed) {
     // dye settles where the pulp is dense. White has none to settle
-    // (all colours alike: more and less dye made the clouds of yellow card orange and green)
+    // (a quarter is plain light and dark)
     var cl = m.form.y * cloud + m.form.z * blotch; let own = clamp(dot(col, vec3f(0.2126, 0.7152, 0.0722)), 0.02, 1.0);
     if (M.pulp.x > 0.0) { cl += M.pulp.x * flocs(M, mm, M.pulp.y); }
-    if (M.nature.y > 0.0) { cl += STREAKS * M.nature.y * streaks(M, mm); }
-    var c = col * exp(cl * min(-log(own), 1.0));
+    var c = col * exp(cl * min(-log(own), 1.0) * (0.25 + 0.75 * dyeShare(col)));
     if (M.nature.w > 0.0) { let k = HAIRS * M.nature.w * hairs(M, mm, px) * min(-log(own), 1.0); c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(k, 0.0, 0.6)) * exp(min(k, 0.0)); }
     let t = markTone(M, mm); c = mix(c, sqrt(max(c, vec3f(1e-4))) * 0.94, clamp(t.y * min(-log(own), 1.0), 0.0, 0.5)) * (1.0 - t.x * vec3f(0.9, 1.0, 1.15));
     // undyed specks, 0.1 to 0.2 mm, at random (as Standard's: render/shaders/piece.ts)
@@ -192,6 +194,17 @@ fn dyeAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
   ink = max(0.7 * ink, mix(ink, vec3f(1.0), 0.16 * smoothstep(1.9, 3.0, high) - TIPS));
   return Dye(min(bare, vec3f(0.97)), mix(ink, vec3f(1.0), 0.3 * smoothstep(2.5, 3.4, -high - 0.2 * blotch)));
 }
+/** The same with the strands, ridges and flecks of a paper that has some (surface.ts Weave). */
+fn dyeAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
+  var d = inkAt(m, M, uv, mm, px, f); let W = weaveOf(m);
+  if (W.own) { let t = strandsAt(m, W, ownPlace(m, mm), px); d.base = min(withStrands(m, W, d.base, t.x * m.incl.x, min(1.0, t.y * m.incl.y)), vec3f(0.97)); }
+  return d;
+}
+fn ownPlace(m: Mat, mm: vec2f) -> vec2f { return weaveOf(m).grain * (mm + fract(m.fleck.w * vec2f(7.13, 13.7)) * 97.0); }
+fn ownSlope(m: Mat, mm: vec2f, px: f32) -> vec2f {
+  let W = weaveOf(m); if (!W.own) { return vec2f(0.0); }
+  let q = ownPlace(m, mm); return (pSlope(pTap(q, W.mm, W.tooth, px)) * W.a + pSlope(pTap(W.turn * q, W.mm * W.size, W.tooth, px)) * W.turn * W.b) * W.grain * m.relief.y;
+}
 /** Where light that went in comes out: the point, the surface there, what is left of each colour. */
 struct Exit { p: vec3f, n: vec3f, ng: vec3f, w: vec3f, h: f32, back: bool, mat: u32, uv: vec2f };
 fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f32) -> Exit {
@@ -200,9 +213,12 @@ fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f3
   let d0 = dyeAt(m, M, uv, p.xy, px, f0);
   // a fibre that took up less dye is paler, one that took more deeper
   // (uneven dye makes a sheet paler on average, dark colours most: the mean stays what the sheet looks like)
-  let lc = vec3f(log(clamp(dot(d0.base, vec3f(0.2126, 0.7152, 0.0722)), 0.02, 1.0)));   // (darker and lighter, in one hue: more and less dye made yellow orange and green)
+  // (not by the whole colour once more: that made yellow orange and green. And not all colours alike: that made blue pale and grey, like felt)
+  let lc = log(clamp(dot(d0.base, vec3f(0.2126, 0.7152, 0.0722)), 0.02, 1.0)) * (0.1 + 0.9 * dyeShare(d0.base));
     let ds = M.dye * TONE_SD * lc;
-  let a = absorption(M.depth, clamp(d0.base * exp(clamp(M.dye * f0.tone, -0.8, 0.9) * lc - 0.5 * ds * ds), vec3f(0.0), vec3f(1.0)));
+  // (where strands lie the sheet is denser: less gets through)
+  var deep = M.depth; if (M.pad1 > 0.0) { let t = strandsAt(m, weaveOf(m), ownPlace(m, p.xy), px); deep *= 1.0 + M.pad1 * max(t.x, t.y); }
+  let a = absorption(deep, clamp(d0.base * exp(clamp(M.dye * f0.tone, -0.8, 0.9) * lc - 0.5 * ds * ds), vec3f(0.0), vec3f(1.0)));
   let least = min(a.x, min(a.y, a.z));
   var q = vec3f(0.0); var way = 0.0; var side = 0;   // 0 lost, 1 front, 2 back
   let c0 = sqrt(walkRand()); let t0 = 2.0 * PI * walkRand();
@@ -210,7 +226,7 @@ fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f3
   for (var i = 0; i < 600; i++) {
     let s = -log(1.0 - walkRand()); let to = q + d * s;
     if (to.z < 0.0) { let k = -q.z / d.z; way += k; q += d * k; side = 1; break; }
-    if (to.z > M.depth) { let k = (M.depth - q.z) / d.z; way += k; q += d * k; side = 2; break; }
+    if (to.z > deep) { let k = (deep - q.z) / d.z; way += k; q += d * k; side = 2; break; }
     q = to; way += s;
     if (way * least > 14.0) { break; }
     let c = 2.0 * walkRand() - 1.0; let t = 2.0 * PI * walkRand();
@@ -251,7 +267,7 @@ fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f3
   let f1 = matTap(M, e.p.xy, fibreLod); e.h = f1.h;
   let d1 = dyeAt(m, M, uv1, e.p.xy, px, f1); e.w *= sqrt(d1.ink);
   e.uv = uv1;
-  if (abs(e.ng.z) > 0.5) { e.n = normalize(e.n - vec3f((f1.slope + markSlope(M, e.p.xy)) * sign(e.ng.z), 0.0)); }
+  if (abs(e.ng.z) > 0.5) { e.n = normalize(e.n - vec3f((f1.slope + feltSlope(M, e.p.xy) + markSlope(M, e.p.xy) + ownSlope(m, e.p.xy, px)) * sign(e.ng.z), 0.0)); }
   return e;
 }
 ${GLEAM_WGSL}${GLITTER_WGSL}${WOOL_WGSL}${CLEAR_WGSL}${CLEAR_OUT}`;
@@ -330,7 +346,7 @@ export const BODY_STEP = /* wgsl */ `
         // the outside: each fibre with its own small shine
         if (M.wall < 0.5) {
           let f = matTap(M, p.xy, fibreLod); fibreH = f.h;
-          if (abs(ng.z) > 0.5) { s.n = normalize(s.n - vec3f((f.slope + markSlope(M, p.xy)) * sign(ng.z), 0.0)); }
+          if (abs(ng.z) > 0.5) { s.n = normalize(s.n - vec3f((f.slope + feltSlope(M, p.xy) + markSlope(M, p.xy)) * sign(ng.z), 0.0)); }
           if (s.k <= 0.0) { s.a = M.gloss; s.F0 = vec3f(M.f0); }
           // toner is plastic, melted on: smooth and a little glossy where it lies thick
           if (m.sheet.w > 1.5 && m.sheet.w < 2.5) {

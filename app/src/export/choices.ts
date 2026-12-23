@@ -9,7 +9,9 @@ import { candleOf, needsCandle } from '../model/candle';
 import { captureFor, resolveCapture, withCapture } from '../model/capture';
 import { tableSwitch, type ExportFinish } from '../model/captureLayout';
 import type { OrbitShot } from '../engine/renderModes';
-import { asRectangle } from '../model/cardShapes';
+import { cardOutline } from '../cut/cardOutline';
+import { bounds } from '../geometry/polygon';
+import { asRectangle, beyondCard, boxPx } from '../model/cardShapes';
 import type { Project } from '../model/types';
 import { CANVAS_PRESETS, MM_PER_INCH, mmToPx, pxToMm } from '../model/units';
 import { exportSize, renderedCapture } from '../render/capture/caps';
@@ -149,8 +151,8 @@ export function cameraLookName(project: Project): string | null {
 
 /** The throw-away copy of the card that is rendered for a choice; the card itself when nothing differs. */
 export function exportProject(project: Project, choice: ExportChoice, o: ExportOptions): Project {
-  // (printing a card with a shape comes later: until then the whole sheet is printed, and the dialog says so)
-  if ((isPrint(choice) && choice !== 'photo') || o.tilted) project = asRectangle(project);
+  // (a folded card with a shape comes later: until then it is printed whole, and the dialog says so)
+  if (isPrint(choice) && choice !== 'photo' && o.make === 'folded') project = asRectangle(project);
   // a crumpled card: straight on paper; as a picture without its table see-through beyond the wavy edge, when the file can be that
   // (else render/edgeWarp.ts: wavy on the table, straight without)
   if (project.crease && !project.crease.edge) {
@@ -204,6 +206,9 @@ export interface ExportPlan {
   card: { widthMm: number; heightMm: number; of: number } | null;
   /** Folded cards and print-shop files: what goes where on the page(s). */
   paper: PaperPlan | null;
+  /** A flat print of a card with a shape, or with pieces that stick out: `padMm` of paper around it; `runMm`: so far its colours run on
+   *  past the edge; `line`: with a line to cut along. `sizeMm`: what is cut out. (outlineDraw.ts) */
+  outline: { padMm: number; runMm: number; line: boolean; sizeMm: [number, number] } | null;
   /** Home: a cut-out kit (export/kitDraw.ts); `width`/`height` and the mm are then the paper's. */
   kit: { sheet: SheetId; cardMm: [number, number] } | null;
   /** A folded print of a card with pages: the copies rendered for its back and inside. */
@@ -288,6 +293,13 @@ function planSpread(whole: Project, choice: ExportChoice, options: ExportOptions
   };
 }
 
+/** How large the card is that is cut out: its shape and what sticks out of it, mm. */
+export function cutSizeMm(p: Project): [number, number] {
+  const o = p.background.shape ? cardOutline(p) : null, mm = p.canvas.dpi / MM_PER_INCH;
+  const b = o && bounds(o.rings), box = beyondCard(p)?.px || b ? boxPx(p, b ? [b.minX, b.minY, b.maxX, b.maxY] : undefined) : null;
+  return box ? [(box[2] - box[0]) / mm, (box[3] - box[1]) / mm] : cardSizeMm(p.canvas);
+}
+
 function planOne(project: Project, choice: ExportChoice, options: ExportOptions, leaves: { fold?: 'side' | 'top'; pages?: Exclude<Face, 'front'>[]; empty?: Exclude<Face, 'front'>[] } = {}): ExportPlan {
   const p = exportProject(project, choice, options);
   const base = exportSize(p, 1);
@@ -301,7 +313,7 @@ function planOne(project: Project, choice: ExportChoice, options: ExportOptions,
     const heightMm = flat ? cardH : pxToMm(base.h, cardDpi);
     const width = over.width ?? size.w;
     const height = over.height ?? size.h;
-    return { choice, options, project: p, renderScale, width, height, place: null, dpi: (width / widthMm) * MM_PER_INCH, widthMm, heightMm, card: null, paper: null, kit: null, faces: null, spread: null, zip: null, ...over };
+    return { choice, options, project: p, renderScale, width, height, place: null, dpi: (width / widthMm) * MM_PER_INCH, widthMm, heightMm, card: null, paper: null, outline: null, kit: null, faces: null, spread: null, zip: null, ...over };
   };
 
   if (choice === 'photo') {
@@ -329,6 +341,15 @@ function planOne(project: Project, choice: ExportChoice, options: ExportOptions,
   }
 
   const folded = (choice === 'home' || choice === 'shop') && options.make === 'folded';
+  if (!folded && (choice === 'home' || choice === 'shop') && beyondCard(p)) {
+    // (the page is what is cut out and a little round it; how large to a hair is known when it is drawn)
+    const pad = BLEED_MM, sizeMm = cutSizeMm(p), k = (cardDpi * options.detail) / MM_PER_INCH, home = choice === 'home';
+    const [widthMm, heightMm] = sizeMm.map((v) => v + 2 * pad);
+    return done(options.detail, {
+      width: Math.round(widthMm * k), height: Math.round(heightMm * k), dpi: cardDpi * options.detail, widthMm, heightMm,
+      outline: { padMm: pad, runMm: home || options.bleed ? pad : 0, line: home || options.marks, sizeMm },
+    });
+  }
   if (folded || (choice === 'shop' && (options.bleed || options.marks))) {
     const paper = paperPlan(cardW, cardH, { folded, sheet: choice === 'home' ? options.sheet : null, bleed: options.bleed, marks: options.marks, message: options.message, ...leaves });
     // the front at 300 dpi (or 600) at the size it is printed, which is smaller when the card had to shrink to fit
@@ -393,6 +414,15 @@ export function describePlan(project: Project, plan: ExportPlan): string {
       out.push(`${message || plan.paper.others.some((f) => f.page === 1) ? 'Outside and inside pages' : 'The outside, blank inside'}${o.bleed ? `, with ${BLEED_MM} mm extra around it (“bleed”)` : ''}${o.marks ? ' and cutting and fold marks' : ''}. Tell the shop it is folded.`);
     }
     out.push(envelopeText(front.w, front.h));
+  } else if (plan.outline) {
+    const [w, h] = plan.outline.sizeMm;
+    out.push(`A ${FORMAT_NAME[o.format]} of the card in its shape, ${sizeText(w, h)}.`);
+    if (choice === 'home') out.push('In the print window choose “Actual size”, not “Fit to page”. Then cut along the thin line: the colours run on a little past it.');
+    else {
+      if (o.bleed) out.push(`Its colours run ${BLEED_MM} mm past the edge (“bleed”).`);
+      out.push(o.marks && o.format === 'pdf' ? 'The pink line shows where it is cut; it is called “CutContour”, as cutting machines expect, and is not printed.' : 'There is no line to cut along in it: a PDF with cutting lines has one.');
+    }
+    out.push(envelopeText(w, h));
   } else if (choice === 'home') {
     out.push(`A ${FORMAT_NAME[o.format]} of exactly ${sizeText(plan.widthMm, plan.heightMm)}. ${table}`);
     out.push('In the print window choose “Actual size”, not “Fit to page”. Then cut along the edge of the card.');

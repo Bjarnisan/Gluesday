@@ -1,11 +1,12 @@
 /** Style tab, "The card": its shape, and what happens to pieces that reach over its edge. */
 import { useState } from 'react';
 import type { Project } from '../../model/types';
-import { useRenderMode } from '../../state/renderMode';
+
 import { useStore } from '../../state/store';
 import { Button, Select } from '../kit';
 import { Setting } from '../level/Setting';
 import { anyCrosses, drawCardShape, outlineOf, setCardShape, setOverEdge, shapeFromPiece, type ShapeChoice } from './ops';
+import { EdgeLine } from './EdgeLine';
 import { ShapePictures, shapeName } from './ShapePictures';
 import { notShown, OVER_EDGE } from './words';
 
@@ -13,13 +14,13 @@ export function CardShapeRow(props: { project: Project }) {
   const { project } = props;
   const { shape } = project.background, { widthPx: w, heightPx: h } = project.canvas;
   const picked = useStore((s) => (s.selection.length === 1 ? s.selection[0] : null));
-  const mode = useRenderMode((s) => s.status.mode);
+
   // ("My own shape" was clicked, and nothing has come of it yet: for this card with this shape only)
   const [asked, setAsked] = useState<{ card: string; shape: typeof shape } | null>(null);
   const value: ShapeChoice = asked && asked.card === project.id && asked.shape === shape ? 'own' : shape?.kind ?? 'rect';
   const piece = value === 'own' && picked ? project.layers.find((l) => l.id === picked) : undefined;
   const usable = piece && outlineOf(piece) ? piece : undefined;
-  const note = notShown(project, mode);
+  const note = notShown(project);
   return (
     <>
       <Setting level="simple">
@@ -47,6 +48,7 @@ export function CardShapeRow(props: { project: Project }) {
           </div>
         )}
         {note && <p className="pp-desc">{note}</p>}
+        <EdgeLine project={project} />
       </Setting>
       <Setting level="more" changed={project.background.overEdge === 'out'} keepWhen={anyCrosses(project)}>
         <Select label="Pieces over the edge" value={project.background.overEdge ?? 'cut'} options={OVER_EDGE} onChange={setOverEdge} hint="For every piece on the card. A single piece can differ: click it, then look under Position" />

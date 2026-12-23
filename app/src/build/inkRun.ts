@@ -3,6 +3,7 @@ import { writeText, type WriteOptions } from '../fonts/handwriting/write';
 import { getPaperType } from '../model/papers';
 import type { PaperTypeId } from '../model/types';
 import { unpackStroke, type StoredStroke } from './drawing';
+import { handStroke } from './marks/hand';
 import { renderInk, type Ink } from './marks/media';
 import type { MarkStroke } from './marks/types';
 
@@ -47,6 +48,8 @@ export interface InkResult extends Ink {
 /** How far to move a span [a, b] to lie inside [lo, hi] (centred when it cannot). */
 const inside = (a: number, b: number, lo: number, hi: number): number => (b - a > hi - lo ? (lo + hi - a - b) / 2 : a < lo ? lo - a : b > hi ? hi - b : 0);
 
+const least = (a: number[]): number => a.reduce((x, y) => Math.min(x, y), Infinity), most = (a: number[]): number => a.reduce((x, y) => Math.max(x, y), -Infinity);
+
 /** The texel rect round `box` (layer-local build px), with the strokes drawn into it. */
 function render(box: InkResult['box'], pxPerMm: number, paper: PaperTypeId, seed: number, strokes: MarkStroke[]): InkResult {
   const x = Math.floor(box[0]), y = Math.floor(box[1]);
@@ -79,9 +82,10 @@ export function runInk(j: InkJob, onLaid?: (strokes: MarkStroke[]) => void): Ink
     const st = unpackStroke(j.stroke);
     // room for the tip, a brush's rag and a child's wobble
     const pad = st.widthMm * 0.7 + 2 * (st.shake ?? 0) + 1;
-    const xs = st.points.map((p) => p[0]), ys = st.points.map((p) => p[1]);
+    // (where the hand really goes: at a sharp turn it swings out past its points, and was cut off there)
+    const path = handStroke(st, 0), xs = [...st.points.map((p) => p[0]), ...path.map((p) => p.x)], ys = [...st.points.map((p) => p[1]), ...path.map((p) => p.y)];
     const k = j.pxPerMm;
-    return render([(Math.min(...xs) - pad) * k, (Math.min(...ys) - pad) * k, (Math.max(...xs) + pad) * k, (Math.max(...ys) + pad) * k], k, j.paper, j.seed, [st]);
+    return render([(least(xs) - pad) * k, (least(ys) - pad) * k, (most(xs) + pad) * k, (most(ys) + pad) * k], k, j.paper, j.seed, [st]);
   }
   const { pxPerMm } = j;
   const { strokes, box } = layWrite(j);

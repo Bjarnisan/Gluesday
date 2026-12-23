@@ -10,9 +10,9 @@ export type Limb = readonly [number, number, number, number, number, number];
 /**
  * open = fingers spread (it can close round a thing), flat = fingers side by side (smoothing, pressing down), pinch = fingers under and
  * thumb over a piece, tips = a small piece between the ends of thumb and forefinger, the others bent out of the way, point = one finger out,
- * grip = closed round a tool.
+ * grip = closed round a tool, snip = forefinger and thumb in the rings of a pair of scissors.
  */
-export type PoseId = 'open' | 'flat' | 'pinch' | 'tips' | 'point' | 'grip';
+export type PoseId = 'open' | 'flat' | 'pinch' | 'tips' | 'point' | 'grip' | 'snip';
 
 export interface Cutout {
   limbs: readonly Limb[];
@@ -70,6 +70,10 @@ export const POSES: Record<PoseId, readonly Cutout[]> = {
     { limbs: [[1, -20, 1, 8, 26, 29], HEEL, [-19, 18, -19, 30, 9.4, 9], [-3, 22, -3, 33, 9.4, 9.2], [12, 21, 12.5, 30, 9.2, 9], [26, 13, 26.5, 21, 8.4, 8]], arm: true },
     { limbs: [[-22, -22, -30, 8, 14, 11], [-30, 8, -14, 38, 11, 8.6]], arm: false, over: true },
   ],
+  snip: [
+    { limbs: [[1, -20, 1, 6, 26, 28], HEEL, [-6, 16, 6, 60, 9.2, 7.2], [10, 20, 15, 34, 9.2, 8.8], [20, 14, 22, 25, 8.8, 8.4], [27, 6, 28, 14, 8.2, 7.8]], arm: true },
+    { limbs: [[-20, -22, -31, 4, 14, 11], [-31, 4, -36, 54, 11, 7.6]], arm: false, over: true },
+  ],
 };
 
 /** Distance to the outline, mm; below 0 = on the hand. */
@@ -83,7 +87,7 @@ export function distanceTo(limbs: readonly Limb[], x: number, y: number): number
 }
 
 /** Where the finger tips of a pose are: the point that touches. */
-export const TOUCH: Record<PoseId, Vec2> = { open: [0, 76], flat: [0, 30], pinch: [-5, 54], tips: [-11, 63], point: [-20, 76], grip: [-14, 40] };
+export const TOUCH: Record<PoseId, Vec2> = { open: [0, 76], flat: [0, 30], pinch: [-5, 54], tips: [-11, 63], point: [-20, 76], grip: [-14, 40], snip: [6, 50] };
 
 /**
  * How a hand takes a piece that is `wide` across, mm at its own scale: a large one deep between fingers and thumb, a small one with the very
