@@ -31,8 +31,9 @@ const BEHIND: Record<FoldKind, Record<PageId, PageId>> = {
 const LEAF: Record<PageId, string> = { front: 'card-front', 'inside-left': 'card-inside-left', 'inside-right': 'card', back: 'card-back' };
 
 /** A card burnt through `page` round (0.7, 0.35) of its width and height, as the burn tool leaves it. */
-function burnt(fold: FoldKind, page: PageId): { p: Project; hole: [number, number]; r: number } {
+function burnt(fold: FoldKind, page: PageId, shape?: 'heart'): { p: Project; hole: [number, number]; r: number } {
   const base = createProject({ dpi: 100 });
+  if (shape) base.background = { ...base.background, shape: { v: 1, kind: shape } };
   const { widthPx: w, heightPx: h } = base.canvas, cell = 4, gw = Math.ceil(w / cell), gh = Math.ceil(h / cell);
   const g = emptyGrid(0, 0, cell, gw, gh), cx = 0.7 * w, cy = 0.35 * h, r = 0.12 * w;
   for (let j = 0; j < gh; j++)
@@ -144,6 +145,42 @@ describe.each(['side', 'top'] as const)('%s fold, burnt through the front panel,
     for (const s of films) {
       const own = pageOfMarks(s.id) === 'front' ? under : over, other = pageOfMarks(s.id) === 'front' ? over : under;
       expect(Math.abs(z(s) - own), s.id).toBeLessThan(Math.abs(z(s) - other));
+    }
+  });
+});
+
+describe.each(['side', 'top'] as const)('%s fold, a heart burnt through the front, lying open in 3D paper', (fold) => {
+  let scene: Scene3D;
+  beforeAll(() => {
+    scene = opened(burnt(fold, 'front', 'heart').p, fold);
+  }, 120_000);
+  const leaf = (page: PageId) => scene.sheets.find((s) => s.id === LEAF[page])!;
+
+  it('the two pages of each panel have one outline: neither sticks out past the other', () => {
+    for (const page of ['front', 'back'] as const) {
+      const a = leaf(page), b = leaf(BEHIND[fold][page]), box = bounds(a, -3), ca = cover(a, box), cb = cover(b, box);
+      let one = 0;
+      for (let Y = box[1] + 0.5; Y < box[3]; Y += 1) for (let X = box[0] + 0.5; X < box[2]; X += 1) if (ca.at(X, Y) !== cb.at(X, Y)) one++;
+      expect(one, `${page} and ${BEHIND[fold][page]}`).toBe(0);
+    }
+  });
+
+  it("each page's marks lie on its own panel, never more than a hair beyond it", () => {
+    const films = scene.sheets.filter((s) => pageOfMarks(s.id));
+    expect(films.length).toBe(2);
+    for (const film of films) {
+      const panel = leaf(pageOfMarks(film.id)!), box = bounds(film, -4), f = cover(film, box), c = cover(panel, box);
+      // (into the fold it reaches a little further than the panel's drawn-along rim: 2 mm is allowed)
+      const near = (X: number, Y: number) => { for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (c.at(X + i, Y + j)) return true; return false; };
+      let on = 0, beyond = 0;
+      for (let Y = box[1] + 0.5; Y < box[3]; Y += 1)
+        for (let X = box[0] + 0.5; X < box[2]; X += 1) {
+          if (!f.at(X, Y)) continue;
+          on++;
+          if (!near(X, Y)) beyond++;
+        }
+      expect(on, film.id).toBeGreaterThan(1000);
+      expect(beyond, `${film.id}: beyond its panel`).toBe(0);
     }
   });
 });

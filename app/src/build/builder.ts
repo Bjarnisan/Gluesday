@@ -574,6 +574,7 @@ export class LayerBuilder {
     else if (layer.kind === 'shape') sources = await shapeSources(layer, ctx);
     // the colour of the sheet each piece was cut from (a die-cut sticker is printed in a factory: it keeps its own)
     if (!('sticker' in layer && layer.sticker)) for (const s of sources) s.fill = onItsSheet(project, s);
+    for (const s of sources) s.layerId = layer.id;
     const setGrain = layerCutGrain(layer);
     if (setGrain !== undefined) for (const s of sources) s.grainAngle = setGrain;
     // die-cut sticker (image / shape layers): the main piece gets the machine-clean sticker outline and its printed border
