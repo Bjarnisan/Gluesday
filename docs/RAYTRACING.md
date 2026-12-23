@@ -505,7 +505,7 @@ Only in photo quality (`RayTracer.create('photo')`); the live shader has nothing
 
 **Old paper** (`matter/age.ts`, the Ageing of the card and of each piece): the photo never read it, so an old sheet was as new. Now it goes slowly from pale to
 brown, further along the edges, with damp stains, uneven fibres and specks. Strengths measured on photos of old kraft and of a tea-stained sheet; the numbers stand in
-the file. Missing: the live Ray traced view shows none of it.
+the file. Each layer of noise lies turned another way and bent by a slower one: straight on their grid, stains ended in long sides and square corners. Missing: the live Ray traced view shows none of it.
 
 - **Which matter a body has** is one word, `RtMaterial.matter`, and one small table, `table.ts`. Whoever makes a new body picks a word.
 - **Light walks inside the sheet** (`body.ts`). It goes in, is turned at every fibre and comes out beside the point it went in, on the back,

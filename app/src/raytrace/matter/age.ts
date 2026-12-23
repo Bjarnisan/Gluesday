@@ -20,17 +20,21 @@ export const BROWN: V3 = [0.5, 0.74, 1];
 
 /** Needs vnoise, hash4 and Matter: how old in nature.y, the sheet in age. */
 export const AGE_WGSL = /* wgsl */ `
+fn turnBy(p: vec2f, c: f32, s: f32) -> vec2f { return vec2f(c * p.x + s * p.y, c * p.y - s * p.x); }
 fn agedAt(M: Matter, p: vec2f) -> vec3f {
   let a = M.nature.y; if (a <= 0.0) { return vec3f(1.0); }
   // (along the way the machine ran all of it is longer than across)
   let c = cos(M.nature.z); let s = sin(M.nature.z); let q = vec2f(c * p.x + s * p.y, c * p.y - s * p.x) + 83.0 * fract(M.seed * vec2f(3.77, 7.13));
   let w = vec2f(vnoise(q / 11.0), vnoise(q / 11.0 + 51.0)) - 0.5;
-  let slow = smoothstep(0.28, 0.72, 0.62 * vnoise(q / vec2f(70.0, 34.0) + 0.5 * w) + 0.38 * vnoise(q / vec2f(26.0, 13.0) + 7.0 + 0.7 * w));
+  // (vnoise lies on a square grid: each layer is turned another way and bent by a slower one, or a stain ends in straight sides and square corners)
+  let v = vec2f(vnoise(q / 29.0 + 61.0), vnoise(q / 29.0 + 17.0)) - 0.5; let b = q / vec2f(1.3, 1.0) + 34.0 * v + 7.0 * w;
+  let slow = smoothstep(0.29, 0.71, 0.5 * vnoise(turnBy(b, 0.84, 0.545) / 33.0) + 0.32 * vnoise(turnBy(b, 0.914, -0.407) / 17.0 + 7.0) + 0.18 * vnoise(turnBy(b, 0.326, 0.946) / 8.0 + 3.0));
   let g = M.age.zw - abs(p - M.age.xy); let rim = exp(-max(0.0, min(g.x, g.y)) / (1.5 + 4.5 * vnoise(p / 14.0 + 23.0)));
   // damp: more of it where the sheet is brown already; it dried from its rim in, so the rim is darkest
   let n = 0.36 * vnoise(q / 9.5 + 1.6 * w + 19.0) + 0.32 * vnoise(q / 3.1 + 41.0 + 0.8 * w) + 0.2 * vnoise(q / 1.3 + 67.0) + 0.12 * vnoise(q / 0.5 + 29.0) - mix(0.59, 0.48, slow);
   let damp = 0.24 * smoothstep(-0.02, 0.05, n) + 0.05 * exp(-n * n / 0.0004);
-  let k = q + 2.4 * vec2f(vnoise(q / 5.0 + 31.0), vnoise(q / 5.0 + 87.0)); let fibres = 0.42 * (0.55 * vnoise(k / vec2f(3.8, 1.2) + 5.0) + 0.45 * vnoise(k / vec2f(1.7, 0.45) + 13.0) - 0.5);
+  let k = q + 2.4 * w + vec2f(0.0, 1.6) * vnoise(q / 6.0 + 31.0);
+  let fibres = 0.5 * (0.36 * vnoise(turnBy(k, 0.97, 0.242) / vec2f(2.7, 1.5) + 5.0) + 0.34 * vnoise(turnBy(k, 0.982, -0.191) / vec2f(1.7, 0.95) + 9.0) + 0.3 * vnoise(turnBy(k, 0.999, 0.052) / vec2f(1.0, 0.55) + 13.0) - 0.5);
   var o = exp(-max(0.0, a * (0.12 + 0.66 * slow + 0.4 * rim * rim + damp + fibres)) * vec3f(${BROWN.join(', ')}));
   // (each speck lies whole in its own square)
   let u = p / 8.0 + 47.0 * fract(M.seed * 5.31); let id = floor(u); let h = hash4(id + 19.0);
