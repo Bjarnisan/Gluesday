@@ -95,7 +95,7 @@ function faceTexture(s: Sheet3D, pbr: PaperPbr, photo = false): RtTexture | null
             bare = tornBand(c, m.coreColor, f[4 * i] * m.mmPerTexel, (f[4 * i + 1] + TORN_LINE_BIAS) * m.mmPerTexel, Math.min(1, Math.max(0, -f[4 * i + 2])), !ink) * (photo ? 1 : 0);
             r = enc(c[0]); g = enc(c[1]); b = enc(c[2]);
           }
-        } else if (m.tornBandMm > 0) {
+        } else if (m.tornBandMm > 0 && m.cut === 'torn') { // (all the way round: only what the tear cut made)
           const d = f[4 * i] * m.mmPerTexel;
           if (d < m.tornBandMm * 2) {
             const x = (i % width) * m.mmPerTexel, y = Math.floor(i / width) * m.mmPerTexel;

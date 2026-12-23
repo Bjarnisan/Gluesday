@@ -1113,7 +1113,8 @@ function pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: F
     decal: null,
     backUp: spec.kind === 'flap',
     cut: look.cut.tool,
-    tornBandMm: look.cut.tool === 'torn' ? tornBand(paper) : 0,
+    // (a half fetched from the desk was torn whatever cut it: the band shows only where its second line is, G below 0)
+    tornBandMm: look.cut.tool === 'torn' || (lay.kind !== 'craft' && lay.fromDesk?.torn) ? tornBand(paper) : 0,
     lip: bladeLipOf(piece),
     trace: traceOf(rl, piece, print, handling, Math.sqrt(F.sx * F.sy)),
     translucency: T > 0 ? 1 / (1 + (1 / T - 1) * (thick / paper.thicknessMm)) : 0,
