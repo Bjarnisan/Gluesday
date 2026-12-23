@@ -104,6 +104,16 @@ export function lightOf(id: string, take: number, across = 0): ShotLight {
   return { high: mix([0.1, 1], u(0)), loss: (take ? uneven(u(1)) : mix([0.42, 0.7], u(1))) * Math.min(1, LARGE / Math.max(1, across)), turn: mix([-0.55, 0.5], u(2)), room: mix([0.07, 0.32], u(3) ** 1.5) * (1 - 0.8 * hard), tint: mix([-1.6, 1.4], u(4)), hard };
 }
 
+/**
+ * How the lens of the phone shifts colours over the picture, for wgsl.ts: red up and blue down by so much at the edge. White paper is never one white from
+ * end to end: red against blue changes by 3 to 25 % over real sheets, in most by about 10. An orange lamp from the side does that as well, but then it is all that
+ * shadows get, and they came out brown. This way shadows shift with the paper they lie on.
+ */
+export function lensTint(id: string, take: number): [number, number, number] {
+  const u = dice(hash32(hashed(id), 78), take), much = (take ? mix([0.02, 0.2], u(0) ** 1.3) : mix([0.08, 0.13], u(0))) / 4, way = 2 * Math.PI * u(1);
+  return [0.9 * much * Math.cos(way), 0.9 * much * Math.sin(way), 0.45 * much * (u(2) < 0.5 ? -1 : 1)];
+}
+
 /** How little light the phone has to work with: grain. */
 const DARK: Partial<Record<LightKind | 'flash', number>> = { window: 0.12, lamp: 0.65, fairy: 0.8, fire: 0.85, candle: 1 };
 export const nightOf = (kind?: LightKind | 'flash'): number => (kind && DARK[kind]) ?? 0;
@@ -114,8 +124,8 @@ export const nightOf = (kind?: LightKind | 'flash'): number => (kind && DARK[kin
  */
 export const WHITE_MISS = 1;
 /** How much light a shot takes in, times what the meter says: most a good deal more, since people tap on the card to make white paper white, now and then
- *  one is too dark (white at 150 to 200). */
-const exposed = (u: number): number => (u < 0.22 ? mix([0.76, 1.07], u / 0.22) : mix([1.12, 1.47], (u - 0.22) / 0.78));
+ *  one is a little dark (white at 190 to 210). */
+const exposed = (u: number): number => (u < 0.22 ? mix([0.96, 1.1], u / 0.22) : mix([1.12, 1.47], (u - 0.22) / 0.78));
 /** Most shots miss a little and a few miss much (`more` below 1.7: a few more to the upper side; white is more often too warm than too cool). */
 const seldom = (u: number, more = 1.7): number => Math.sign(u - 0.5) * Math.abs(2 * u - 1) ** (u > 0.5 ? more : 1.7);
 /**

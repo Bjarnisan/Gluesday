@@ -18,7 +18,7 @@ import { backLayers } from '../craftbox/backSide';
 import { isPins, punctureLayers } from '../craftbox/pins';
 import { GLKit, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate, type Mat3 } from '../render/glkit';
 import { Renderer, type RenderResult, type ViewState } from '../render/Renderer';
-import { asRectangle } from '../model/cardShapes';
+import { asCut, asRectangle } from '../model/cardShapes';
 import { exportSize, layoutOf } from '../render/capture/caps';
 import { forFile } from '../render/edgeWarp';
 import { createGluePass } from '../glue/gluePass';
@@ -799,11 +799,11 @@ export class Engine {
   }
 
   /**
-   * The card as this engine draws it. Cards that open do not know shapes yet, nor does most of what draws with an engine of its own:
-   * there the card is its rectangle (the interface says so, ui/cardShape/words.ts).
+   * The card as this engine draws it. Some of what draws with an engine of its own does not know shapes yet: there the card is its
+   * rectangle (the interface says so, ui/cardShape/words.ts). From a card that opens nothing sticks out: it could not be shut.
    */
   asDrawn(p: Project): Project {
-    return this.shapes && !p.opening ? p : asRectangle(p);
+    return !this.shapes ? asRectangle(p) : p.opening ? asCut(p) : p;
   }
   /** Draws cards with a shape, and pieces that stick out. An engine off screen only when its owner is ready for such pictures. */
   shapes = true;

@@ -7,6 +7,7 @@
  */
 import type { CutResult, PieceSource } from '../build/types';
 import { bounds, type Ring } from '../geometry/polygon';
+import { leafOf } from '../model/cardShapes';
 import { styleDefaultOf } from '../model/pieceDefaults';
 import type { PaperParams, PieceLook, Project } from '../model/types';
 import { hashSeed } from '../util/random';
@@ -103,10 +104,11 @@ export function cardTearSpec(p: TornCard): CardTearSpec | null {
   if (bg.edge !== 'torn') return null;
   // (a card without a picture is a sheet of its own colour, whatever that paper is usually printed with: as the renderer draws it)
   const printMode = !bg.imageAssetId ? 'none' : bg.paper.printMode === 'none' ? 'photo' : bg.paper.printMode;
+  const leaf = leafOf(p);
   return {
     widthPx: canvas.widthPx, heightPx: canvas.heightPx, pxPerMm: canvas.dpi / 25.4,
     paper: { ...bg.paper, printMode }, skill: makerSkill(p), seed: hashSeed(p.id, 'card-tear'),
-    ...(p.opening ? { whole: [p.opening.fold === 'top' ? 'top' : 'left'] as const } : {}),
+    ...(leaf ? { whole: [leaf.fold === 'top' ? 'top' : 'left'] as const } : {}),
   };
 }
 

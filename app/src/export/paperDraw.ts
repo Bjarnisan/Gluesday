@@ -2,6 +2,7 @@
 import { MM_PER_INCH, mmToPx } from '../model/units';
 import { bleedParts, type Edges, type Face, type Rect } from './fold';
 import { setJpegDpi } from './imageMeta';
+import { onPaper, trace } from './outlineDraw';
 import { bledBox, type PaperPlan } from './paperPlan';
 import type { PdfSheet } from './pdf';
 
@@ -13,8 +14,26 @@ export type Faces = Partial<Record<Face, ImageBitmap>> & { front: ImageBitmap };
 /** A panel's cut edges as its picture has them: one printed upside down has them upside down too. */
 const cutOfPicture = ({ turned, cut }: { turned: boolean; cut: Edges }): Edges => (turned ? { left: cut.right, right: cut.left, top: cut.bottom, bottom: cut.top } : cut);
 
+/** A face with a shape, its colours run on past its edge but not over the fold. `line`: with the line to cut along. */
+function shapedFace(img: ImageBitmap, p: PaperPlan, cut: Edges, line: boolean): OffscreenCanvas {
+  const pxPerMm = img.width / p.front.w, b = Math.round(p.bleedMm * pxPerMm), { canvas } = onPaper(img, { pxPerMm, padMm: p.bleedMm, runMm: p.shape!.runMm, line });
+  const l = cut.left ? b : 0, t = cut.top ? b : 0, c = new OffscreenCanvas(img.width + l + (cut.right ? b : 0), img.height + t + (cut.bottom ? b : 0));
+  const g = c.getContext('2d')!;
+  g.drawImage(canvas, l - b, t - b);
+  if (line) {
+    // (not along the fold: one does not cut there)
+    const bare = onPaper(img, { pxPerMm, padMm: p.bleedMm, runMm: p.shape!.runMm, line: false }).canvas, s = Math.max(2, Math.ceil(0.4 * pxPerMm));
+    if (!cut.left) g.drawImage(bare, b, 0, s, bare.height, 0, t - b, s, bare.height);
+    if (!cut.right) g.drawImage(bare, b + img.width - s, 0, s, bare.height, c.width - s, t - b, s, bare.height);
+    if (!cut.top) g.drawImage(bare, 0, b, bare.width, s, l - b, 0, bare.width, s);
+    if (!cut.bottom) g.drawImage(bare, 0, b + img.height - s, bare.width, s, l - b, c.height - s, bare.width, s);
+  }
+  return c;
+}
+
 /** A face's picture with its bleed mirrored on. */
-export function withBleed(img: ImageBitmap, p: PaperPlan, cut: Edges = p.cut): OffscreenCanvas {
+export function withBleed(img: ImageBitmap, p: PaperPlan, cut: Edges = p.cut, line = false): OffscreenCanvas {
+  if (p.shape) return shapedFace(img, p, cut, line);
   const b = p.bleedMm ? Math.round((img.width / p.front.w) * p.bleedMm) : 0;
   const g = bleedParts(img.width, img.height, b, cut);
   const c = new OffscreenCanvas(g.width, g.height);
@@ -63,7 +82,7 @@ export const messageCapMm = (text: string): number => 5 - Math.min(1, Math.max(0
  * The typed message, centred on its panel over two thirds of its width, on white or on the card's own face. The letters
  * only get smaller than messageCapMm when the words would not fit the page.
  */
-export async function messagePicture(text: string, box: Rect, dpi: number, ground?: ImageBitmap): Promise<OffscreenCanvas> {
+export async function messagePicture(text: string, box: Rect, dpi: number, ground?: ImageBitmap | OffscreenCanvas, within?: Rect): Promise<OffscreenCanvas> {
   await document.fonts?.load(`48px ${FONT}`).catch(() => undefined);
   const w = Math.round(mmToPx(box.w, dpi));
   const h = Math.round(mmToPx(box.h, dpi));
@@ -72,16 +91,17 @@ export async function messagePicture(text: string, box: Rect, dpi: number, groun
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, w, h);
   let dark = false;
+  const px = (mm: number) => mmToPx(mm, dpi), mid = within ? [px(within.x + within.w / 2), px(within.y + within.h / 2)] : [w / 2, h / 2];
   if (ground) {
     ctx.drawImage(ground, 0, 0, w, h);
-    const [r, g, b] = ctx.getImageData(w >> 1, h >> 1, 1, 1).data;
+    const [r, g, b] = ctx.getImageData(Math.floor(mid[0]), Math.floor(mid[1]), 1, 1).data;
     dark = 0.3 * r + 0.6 * g + 0.1 * b < 120;
   }
   // (light words on a dark card)
   ctx.fillStyle = dark ? '#fbf7ee' : '#2b2119';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const room = { w: (w * 2) / 3, h: h * 0.8 };
+  const room = within ? { w: px(within.w) * 0.92, h: px(within.h) * 0.92 } : { w: (w * 2) / 3, h: h * 0.8 };
   let size = mmToPx(messageCapMm(text) / CAP, dpi);
   let lines: string[] = [];
   for (; ; size *= 0.92) {
@@ -90,8 +110,14 @@ export async function messagePicture(text: string, box: Rect, dpi: number, groun
     if (lines.length * size * 1.35 <= room.h || size < mmToPx(2.5, dpi)) break;
   }
   const step = size * 1.35;
-  lines.forEach((line, i) => ctx.fillText(line, w / 2, h / 2 + (i - (lines.length - 1) / 2) * step));
+  lines.forEach((line, i) => ctx.fillText(line, mid[0], mid[1] + (i - (lines.length - 1) / 2) * step));
   return c;
+}
+
+/** The card's own colour under the words. (With a shape: on white, the colour run on inside the panel.) */
+function groundOf(p: PaperPlan, faces: Faces): ImageBitmap | OffscreenCanvas | undefined {
+  const img = faces.insideRight, none = { left: false, top: false, right: false, bottom: false };
+  return img && p.shape ? shapedFace(img, p, none, false) : img;
 }
 
 async function jpegOf(c: OffscreenCanvas, dpi: number, quality: number): Promise<Uint8Array<ArrayBuffer>> {
@@ -104,14 +130,16 @@ export async function paperSheets(p: PaperPlan, faces: Faces, quality: number): 
   const dpi = (faces.front.width / p.front.w) * MM_PER_INCH;
   const pictures: [PdfSheet['pictures'], PdfSheet['pictures']] = [[], []];
   const add = async (page: 0 | 1, img: OffscreenCanvas, box: Rect, turned = false) => void pictures[page].push({ jpeg: await jpegOf(img, dpi, quality), widthPx: img.width, heightPx: img.height, box, turned });
-  await add(0, withBleed(faces.front, p), bledBox(p));
+  await add(0, withBleed(faces.front, p, p.cut, p.shape?.line), bledBox(p));
   for (const f of p.others) {
     const img = faces[f.face];
     if (img) await add(f.page, withBleed(img, p, cutOfPicture(f)), bledBox(p, f), f.turned);
   }
-  if (p.message) await add(1, await messagePicture(p.message.text, p.message.box, dpi, faces.insideRight), p.message.box);
+  if (p.message) await add(1, await messagePicture(p.message.text, p.message.box, dpi, groundOf(p, faces), p.message.room), p.message.box);
   const sheet = (pics: PdfSheet['pictures'], lines: PdfSheet['lines']): PdfSheet => ({ widthMm: p.pageW, heightMm: p.pageH, pictures: pics, lines, trim: p.trim, bleed: p.bleed });
-  return [sheet(pictures[0], p.lines), ...(pictures[1].length ? [sheet(pictures[1], [])] : [])];
+  const outside = sheet(pictures[0], p.lines);
+  if (p.shape?.cuts.length && !p.shape.line) outside.cuts = p.shape.cuts;
+  return [outside, ...(pictures[1].length ? [sheet(pictures[1], [])] : [])];
 }
 
 /** What the pages look like, side by side, with the same marks the file has. `longPx` = long side of one page. */
@@ -155,11 +183,15 @@ export async function paperPreview(p: PaperPlan, faces: Faces, longPx: number): 
     ctx.setLineDash([]);
   };
   sheet();
-  draw(withBleed(faces.front, p), bledBox(p));
+  draw(withBleed(faces.front, p, p.cut, p.shape?.line), bledBox(p));
   face(0);
   const flat = p.trim ?? p.layout?.flat;
   // the unfolded card's edge, so that a blank half can be seen
-  if (flat && p.layout) {
+  if (p.shape) {
+    trace(ctx, p.shape.cuts.map((r) => r.map(([x, y]) => [x * k, y * k])));
+    ctx.strokeStyle = p.shape.line ? '#c4c4c4' : '#ec008c';
+    ctx.stroke();
+  } else if (flat && p.layout) {
     ctx.strokeStyle = '#c4c4c4';
     ctx.strokeRect(flat.x * k, flat.y * k, flat.w * k, flat.h * k);
   }
@@ -169,7 +201,7 @@ export async function paperPreview(p: PaperPlan, faces: Faces, longPx: number): 
     ctx.translate(stacked ? 0 : pw + gap, stacked ? ph + gap : 0);
     sheet();
     face(1);
-    if (p.message) draw(await messagePicture(p.message.text, p.message.box, 150, faces.insideRight), p.message.box);
+    if (p.message) draw(await messagePicture(p.message.text, p.message.box, 150, groundOf(p, faces), p.message.room), p.message.box);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
   return c;
