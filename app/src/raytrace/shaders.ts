@@ -265,7 +265,7 @@ fn tent(x: f32) -> f32 { return select(1.0 - sqrt(2.0 - 2.0 * x), sqrt(2.0 * x) 
 
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) gid: vec3u) {
-  let px = vec2u(gid.x, gid.y + P.rowStart);
+  let px = vec2u(gid.x${photo(' + u32(P.lens.w)')}, gid.y + P.rowStart);
   if (px.x >= P.size.x || px.y >= P.size.y || gid.y >= P.rowCount) { return; }
   let id = px.y * P.size.x + px.x;
   pixSeed = hash(id ^ hash(P.seed));
@@ -419,7 +419,7 @@ ${photo(BODY_BOUNCE)}      if (b >= 2u) { let q = clamp(max(thr.x, max(thr.y, th
  * would come out in stripes of pink and cyan, so there a colourless share is added to what it is divided by.
  */
 export const denoiseWgsl = (quality: Quality, shine = false): string => /* wgsl */ `
-struct D { size: vec2u, step: u32, samples: f32, first: u32, sigmaL: f32, zMm: f32, last: u32 };
+struct D { size: vec2u, step: u32, samples: f32, first: u32, sigmaL: f32, zMm: f32, last: u32${quality === 'photo' ? ', top: u32, p0: u32, p1: u32, p2: u32' : ''} };
 @group(0) @binding(0) var<uniform> D0: D;
 @group(0) @binding(1) var<storage, read> acc: array<vec4f>;
 @group(0) @binding(2) var<storage, read> aux: array<vec4f>;
@@ -434,7 +434,7 @@ fn load(i: u32) -> vec4f {
   return vec4f(c / a, max(0.0, acc[i].w / D0.samples - y * y) / max(1.0, D0.samples - 1.0) / (la * la));
 }
 @compute @workgroup_size(8, 8)
-fn main(@builtin(global_invocation_id) g: vec3u) {
+fn main(@builtin(global_invocation_id) ${quality === 'photo' ? 'gid: vec3u) {\n  let g = vec3u(gid.x, gid.y + D0.top, 0u);' : 'g: vec3u) {'}
   if (g.x >= D0.size.x || g.y >= D0.size.y) { return; }
   let i = g.y * D0.size.x + g.x; let c = load(i);
   let n = normalize(aux[i * 2u + 1u].xyz + vec3f(0.0, 0.0, 1e-6)); let z = aux[i * 2u].w / D0.samples;

@@ -81,7 +81,12 @@ let work: { stop: AbortController; done: Promise<void> } | null = null;
 let enough = false;
 const KEY = 'gluesday:photo';
 
-const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+/** What went wrong, in our own words; what the browser says about it goes to the console. */
+const message = (e: unknown): string => {
+  if (e instanceof Error && e.name === 'Error') return e.message;
+  console.warn('photo:', e);
+  return 'Something on this computer got in the way.';
+};
 /** The mat this card lies on in the straight-down view (ui/viewport/workSurfaceView.ts). */
 const deskOf = (p: Project): WorkSurface => workSurfaceForCanvas(p.canvas, p.desk?.left ? 'left' : 'right', useStore.getState().ui.theme);
 const sizeOf = (p: Project, a: PhotoAngle, long: number): { width: number; height: number } => pictureSize(a, ...shotSize(p, get().shot), long);
@@ -297,7 +302,7 @@ export async function takePhoto(): Promise<void> {
     });
   } catch (e) {
     if ((e as Error).name === 'AbortError') set({ phase: studio ? 'ready' : 'closed', picture: null });
-    else if (get().picture) set({ phase: 'done', note: `It stopped early (${message(e)}), but this much of the photo is yours.` });
+    else if (get().picture) set({ phase: 'done', note: `It stopped early (${message(e)}), but this much of the photo is yours.`.replace('.)', ')') });
     else set({ phase: 'failed', note: message(e) });
   } finally {
     void awake?.release().catch(() => undefined);
@@ -319,6 +324,9 @@ export function another(project: Project): void {
     void lookAround();
   } else void layOut(project);
 }
+
+/** After something went wrong: the card is laid on the table once more. */
+export const tryAgain = (project: Project): void => void layOut(project);
 
 /** The dialog closes. A photo under way goes on; anything else is put away. */
 export function leavePhoto(): void {
