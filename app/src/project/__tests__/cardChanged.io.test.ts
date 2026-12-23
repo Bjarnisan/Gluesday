@@ -14,7 +14,9 @@ vi.mock('../../ui/project/overlays', () => ({
   toast: (t: string) => void ui.toasts.push(t),
   showRestoreNote: () => Promise.resolve('fresh'),
 }));
-vi.mock('../../engine/Engine', () => ({ engine: { getProject: () => null, setProject: () => {}, exportPng: () => Promise.resolve(null) } }));
+/** The card's preview: `gate` holds it (it can take up to 25 s). */
+const thumbs = vi.hoisted(() => ({ gate: null as Promise<null> | null, started: 0 }));
+vi.mock('../../engine/Engine', () => ({ engine: { getProject: () => null, setProject: () => {}, exportPng: () => (thumbs.started++, thumbs.gate ?? Promise.resolve(null)) } }));
 const photos = vi.hoisted(() => ({ gate: null as Promise<void> | null, started: 0 }));
 vi.mock('../photos', async (orig) => ({
   ...(await orig<typeof import('../photos')>()),
@@ -29,7 +31,7 @@ import { useStore } from '../../state/store';
 import { createProject, startLoose } from '../../model/factory';
 import { clearAssets, registerAsset } from '../../assets/assetStore';
 import { MAX_FILES } from '../limits';
-import { importPhotos, saveProject, saveProjectAs, saveProjectAsInteractive } from '../io';
+import { downloadProjectFile, importPhotos, saveProject, saveProjectAs, saveProjectAsInteractive } from '../io';
 import { addFilesToMoodBoard, addLibraryImageToMoodBoard } from '../moodboard';
 
 const st = () => useStore.getState();
@@ -52,7 +54,8 @@ vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
   }
   return new Response(JSON.stringify([...cards.keys()].map((name) => ({ name, updatedAt: 1, size: 1 }))));
 });
-vi.stubGlobal('document', { createElement: () => ({ style: {}, click() {}, remove() {} }), body: { appendChild() {} }, querySelector: () => null });
+const downloads: string[] = [];
+vi.stubGlobal('document', { createElement: () => ({ style: {}, click(this: { download: string }) { downloads.push(this.download); }, remove() {} }), body: { appendChild() {} }, querySelector: () => null });
 
 function gate(): { wait: Promise<void>; open(): void } {
   let open!: () => void;
@@ -78,6 +81,9 @@ beforeEach(() => {
   ui.asked = ui.named = 0;
   putGate = listGate = null;
   puts = lists = 0;
+  thumbs.gate = null;
+  thumbs.started = 0;
+  downloads.length = 0;
   photos.gate = null;
   photos.started = 0;
   clearAssets();
@@ -142,6 +148,34 @@ describe('another card opened while the card before it is saved', () => {
     expect([...cards.keys()]).toEqual(['Family']);
     expect(st().ui.status).toBe('Kept a copy as “Family”');
     expect(ui.toasts.join(' ')).not.toMatch(/open now/);
+    expect(st()).toMatchObject({ savedName: 'Garden', dirty: true });
+  });
+
+  it('a download too big to open again: no question about it once another card is open', async () => {
+    bigFamily();
+    let preview!: (v: null) => void;
+    thumbs.gate = new Promise((r) => (preview = r));
+    const downloading = downloadProjectFile();
+    await until(() => thumbs.started === 1);
+    openGarden();
+    preview(null);
+    await downloading;
+    expect(ui.asked).toBe(0);
+    expect(downloads).toEqual([]);
+    expect(st().ui.status).toBe('Not downloaded: “Family” is too big to open again');
+  });
+
+  it('a download too big to open again: kept when asked, and the message does not speak of the card opened meanwhile', async () => {
+    bigFamily();
+    let answer!: (yes: boolean) => void;
+    ui.answer = new Promise<boolean>((r) => (answer = r));
+    const downloading = downloadProjectFile();
+    await until(() => ui.asked === 1);
+    openGarden();
+    answer(true);
+    await downloading;
+    expect(downloads).toEqual(['Family.gluesday']);
+    expect(st().ui.status).toBe('Downloaded Family.gluesday: too big to open again');
     expect(st()).toMatchObject({ savedName: 'Garden', dirty: true });
   });
 

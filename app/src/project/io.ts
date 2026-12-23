@@ -448,9 +448,10 @@ export async function downloadProjectFile(): Promise<void> {
     const big = tooBigToOpen(bytes, snapshot);
     if (big) {
       busy(null);
-      const keep = await askTooBig(big, null, 'Download it anyway');
+      // the question is about the card the download started from: not asked once another card is open
+      const keep = still() && (await askTooBig(big, null, 'Download it anyway'));
       if (keep) triggerDownload(bytes, `${name}${PROJECT_EXT}`);
-      status(keep ? `Downloaded ${name}${PROJECT_EXT}: too big to open again, the card itself is not saved` : `Not downloaded: “${name}” is too big to open again`);
+      status(keep ? `Downloaded ${name}${PROJECT_EXT}: too big to open again${still() ? ', the card itself is not saved' : ''}` : `Not downloaded: “${name}” is too big to open again`);
       return;
     }
     triggerDownload(bytes, `${name}${PROJECT_EXT}`);
