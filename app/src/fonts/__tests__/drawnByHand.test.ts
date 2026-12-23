@@ -46,9 +46,13 @@ describe('a letter drawn by hand before it is cut', () => {
     }
   });
 
-  it('is the same drawing from Daycare to Master paper artist', async () => {
-    const [a] = await letters('R', 0), [b] = await letters('R', 0.75);
-    expect(a.mask.data).toEqual(b.mask.data);
+  it('is the same drawing from Daycare to Master paper artist, but for the curves: straight cuts for a child, round from Weekend crafter up', async () => {
+    const at = async (s: number) => (await letters('R', s))[0];
+    const [day, kinder, week, master] = [await at(0), await at(0.25), await at(0.5), await at(0.75)];
+    expect(day.mask.data).toEqual(kinder.mask.data);
+    expect(week.mask.data).toEqual(master.mask.data);
+    expect(differ(kinder, week)).toBeGreaterThan(0);
+    expect(differ(kinder, week)).toBeLessThan(0.12);
   });
 
   it('is even at God-like: a Y is the same on both sides and its arms end flat on the cap line', async () => {

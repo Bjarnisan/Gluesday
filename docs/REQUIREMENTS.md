@@ -2086,6 +2086,14 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/raytrace/shape/tear.ts` (frayed, coreTone, hazy), `app/src/raytrace/materials.ts` (tornBand), `app/src/raytrace/shape/life.ts` (strained, sloped). Tests: `tornLift.test.ts`, `shape.test.ts`. Measured on two real photos: the face is at most 0.6 L lighter or darker towards the tear, ours 0.6 to 1.9 (before up to 5).
 - Note: The depth of the shadow comes from the light of the shot. In the real photos it is 23 to 24 L deep and 2.5 to 3.4 mm wide; ours is 42 to 47 L and 1 mm in the hard first shot, 13 L and 0.6 to 1 mm in soft light. Only two real photos, both in soft light. No blind test of the new edge yet.
 
+**CUT-200 · Block letters are round from Weekend crafter up, in straight lines below** — *Met* (owner: team/scissor-strokes) · user
+
+- The curves of the block letters (O, D, B, R, S) are drawn round at Weekend crafter, Master paper artist and God-like. At Daycare and Kindergarten they are cut in straight lines, so an O has about eight sides.
+- Source: 23 Dec. Asked whether the best levels should get round letters too, the owner said "Yes, round at every level", and "Kindergarten should still have straight lines". The question came from a blind test in which whole cards were told from real ones by letters cut into odd polygons: the font laid every curve out in 45 degree steps before the scissors came.
+- Check: Write MERRY ANNA BOB OSLO in block letters at each level. The O is round at Weekend crafter and above and has straight sides at Kindergarten and Daycare.
+- Evidence: `app/src/fonts/paperFonts.ts` (drawnRound). Tests: `roundLetters.test.ts`, `drawnByHand.test.ts`. Share of the bends in curves that turn in one spot, block letters of 30 mm: Weekend crafter 54 to 25 %, Master 64 to 24 %, God-like 68 to 17 %; Daycare (35 %) and Kindergarten (38 %) as before. In photos of real letters it is 21 % (a child's), 16 % and 14 % (adults'), only three photos.
+- Note: Small round holes (about 1 mm radius, in the B and R of 20 mm letters) can still end in a point, also at God-like: scissors cannot steer round so tightly (`minFeatureMm`). Letters for pinking shears keep their eight-sided outline under the teeth.
+
 ### Superseded in CUT
 
 - **CUT-007 · Eight cut tools, laser and die combined** (deduced) — superseded by CUT-008. Was: Eight cut tools: scissors, craft knife, torn, burned, folded, pinking shears, deckle edge and laser/die cut. Source: work log 1 §3 (CutToolId); work log 8 §2. Note: The die/laser split (CUT-008) makes nine tools. Today's code still matches CUT-007: eight tools with one combined die/laser tool (`app/src/model/cutTools.ts:4-11`).

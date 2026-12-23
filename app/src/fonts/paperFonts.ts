@@ -1,6 +1,6 @@
 /**
  * Paper-built fonts on the single-stroke skeleton alphabet (fonts/skeleton.ts):
- *   snip-block    chunky block letters from straight scissor snips (curves become facets)
+ *   snip-block    chunky block letters; from Weekend crafter up with round curves, below that in straight cuts (a curve becomes facets)
  *   pinked-block  extra fat block letters for pinking shears
  *   torn-strip    every stroke is a separate hand-torn strip, overlapping at the joints
  *   kinder-wobble thick, wobbly, uneven kid-cut letters (one piece each)
@@ -12,7 +12,7 @@ import type { FillSpec, PieceSource, Ring } from '../build/types';
 import type { PieceLook, RGB, Vec2 } from '../model/types';
 import { getPaperType } from '../model/papers';
 import { colouredThrough } from '../model/paperSides';
-import { MASTER_LEVEL, childScale, ladderToResearch } from '../model/skill';
+import { MASTER_LEVEL, childScale, ladderToResearch, nearestStop } from '../model/skill';
 import { Rng, hashSeed } from '../util/random';
 import {
   type GlyphBox,
@@ -48,7 +48,7 @@ import {
   type Mat,
 } from './geom';
 import { profileFromPoints, type FontImpl } from './layout';
-import { getSkeleton, pointAt, polylineLength, sampleStroke, smallCapsScale, CHILD_VARIANT, type Polyline, type SkelGlyph, type SkelVariant } from './skeleton';
+import { getSkeleton, pointAt, polylineLength, sampleStroke, smallCapsScale, CHILD_VARIANT, type Polyline, type SampleOpts, type SkelGlyph, type SkelVariant } from './skeleton';
 import { makePunchFont } from './punch';
 
 export interface SkelData {
@@ -359,6 +359,12 @@ function ringPerimeter(r: Ring): number {
   return L;
 }
 
+/** Whether this hand draws the curves of a block letter round. Children cut them in straight lines: at Daycare and Kindergarten an O has eight sides. */
+const drawnRound = (env: LetterEnv): boolean => {
+  const level = env.ctx ? nearestStop(pieceLook(env).cut.skill).id : 'weekend';
+  return level !== 'daycare' && level !== 'kindergarten';
+};
+
 function makeBlockFont(id: string, spec: SkelSpec, pinked = false): FontImpl {
   const bigGlyph = cutGlyph(spec);
   // fat strokes plus the teeth eating in from both sides close the counters of small pinked
@@ -372,7 +378,8 @@ function makeBlockFont(id: string, spec: SkelSpec, pinked = false): FontImpl {
     const dist = distorter(spec, g.seed, hand);
     const rng = new Rng(hashSeed(g.seed, 'blk'));
     const out: Ring[] = [];
-    const drawn = d.skel.strokes.map((st) => sampleStroke(st, { arcStepDeg: 45, coarse: true, phaseDeg: 22.5, tangent: 1 - hand }));
+    const curve: SampleOpts = !pinked && drawnRound(env) ? { arcStepDeg: 5, even: true } : { arcStepDeg: 45, coarse: true, phaseDeg: 22.5, tangent: 1 - hand };
+    const drawn = d.skel.strokes.map((st) => sampleStroke(st, curve));
     for (const [k, pl] of drawn.entries()) {
       const inBand = pl.pts.every(([, y]) => y >= -0.02 && y <= 1.02);
       const pts = pl.pts.map(dist);
