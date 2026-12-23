@@ -340,8 +340,9 @@ export function stand(project: Project, card: FoldedCard, shot: CardShot, lampAz
     x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); top = Math.max(top, p[2]);
     return p;
   });
-  // the slit under each half: by where a spot is over the table, so whatever is stuck there goes with it (a crumpled card has its own)
-  const halves = up && (!b.crumple || b.crumple.gentle) ? (['front', 'back'] as const).map((page) => {
+  // the slit under each half: by where a spot is over the table, so whatever is stuck there goes with it (a crumpled card has its own,
+  // and a card with a shape stands on its tips: lifted there, it would hang in the air)
+  const halves = up && !rim.size && (!b.crumple || b.crumple.gentle) ?(['front', 'back'] as const).map((page) => {
     // (a card with its fold on top stands on the edges across from it)
     const { edgeX, outerX } = panelSpan(b, page), local = onPage(b, page), ends: [number, number][] = b.fold === 'top' ? [[outerX, 0], [outerX, -Hc]] : [[edgeX(-Hc), -Hc], [outerX, -Hc]];
     const [from, to] = ends.map(([e, along]): V3 => {
