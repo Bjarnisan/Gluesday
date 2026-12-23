@@ -178,7 +178,7 @@ const FROM_LAMP = 0.35, BESIDE = -0.4;
  * there is a slit one looks through into the dark under the card. Without it a card seems to float. So high it is at its middle, mm: least, most;
  * and so far above the table nothing of the page is moved by it any more.
  */
-const SLIT = [0.22, 0.7] as const, SLIT_FADES = 12;
+const SLIT = [0.35, 0.95] as const, SLIT_FADES = 12;
 
 /** Rigid move: rows of the turn, then the shift. */
 type Move = [V3, V3, V3, V3];
