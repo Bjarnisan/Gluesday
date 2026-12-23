@@ -20,6 +20,7 @@ import { hashSeed } from '../../util/random';
 import { hotLayer, layerFields, pieceField, pieceStrings, type GlueHand, type HeightField } from './glueField';
 import { groundUnder, isGlueMesh, meshGlue, meshThreads, planGlue, type Affine, type GlueMesh, type Plan } from './glueMesh';
 import type { Grid } from './heightfield';
+import type { Rim } from './rim';
 import type { Decal, Solid3D } from './types';
 
 /** Where glue goes. Called once per place: before a piece is laid down ('under'), after it ('over'), and for a glue layer ('layer'). */
@@ -41,6 +42,8 @@ export interface GlueSite {
   /** The card: x 0..widthMm, y -heightMm..0. Nothing may reach past it. */
   widthMm: number;
   heightMm: number;
+  /** ... and the edge of a card that is not simply that rectangle. */
+  rim?: Pick<Rim, 'key' | 'inside'> | null;
   /** Changes when what lies under the site or its place does; NOT when the glue itself changes (piece.version, the layer's strokes). */
   version: string;
 }
@@ -135,7 +138,7 @@ export const glueStats = { fields: 0, plans: 0, meshes: 0, ms: 0 };
 
 /** The solids of a site isSolidGlue() said yes to. Ids are unique in the scene and stable. */
 export function glueSolids(site: GlueSite): Solid3D[] {
-  const { rl, piece, what, widthMm: W, heightMm: H } = site;
+  const { rl, piece, what, widthMm: W, heightMm: H, rim } = site;
   const now = () => (typeof performance === 'undefined' ? 0 : performance.now());
   const t0 = now();
   const l = rl.layer;
@@ -173,13 +176,13 @@ export function glueSolids(site: GlueSite): Solid3D[] {
     m = { fieldKey, fields, strings, planKey: '', plans: [], siteKey: '', meshKey: '', solids: [] };
     slots.set(slot, m);
   }
-  const planKey = [...at, W, H].join();
+  const planKey = [...at, W, H, ...(rim ? [rim.key] : [])].join();
   if (m.planKey !== planKey) {
     glueStats.plans++;
     // squeezed-out glue ends just inside the edge of the paper that is going to lie on it
     const limit = piece && what === 'under' ? (x: number, y: number) => TUCK_MM - edgeOf(piece, x, y) * site.mmPer : undefined;
     const areas = m.fields.map((q) => q.d.reduce((n, v) => n + (v > 0 ? 1 : 0), 0) * q.step * q.step), all = areas.reduce((x, y) => x + y, 0);
-    m.plans = m.fields.map((q, i) => planGlue(q, { at, W, H, spacingMm: site.photo ? FINE_MM : SPACING_MM[type] ?? 0.5, maxCells: Math.max(100, ((site.photo ? FINE_CELLS : MAX_CELLS) * areas[i]) / all), limit, fine: site.photo }));
+    m.plans = m.fields.map((q, i) => planGlue(q, { at, W, H, spacingMm: site.photo ? FINE_MM : SPACING_MM[type] ?? 0.5, maxCells: Math.max(100, ((site.photo ? FINE_CELLS : MAX_CELLS) * areas[i]) / all), limit, on: rim?.inside, fine: site.photo }));
     m.planKey = planKey;
     m.meshKey = m.siteKey = '';
   }
@@ -208,7 +211,7 @@ export function glueSolids(site: GlueSite): Solid3D[] {
       const mesh = p && meshGlue(p, grounds[i], { look, wet, opacity, seed, origin: [e, f] });
       return mesh ? [solid(`glue${i}`, mesh)] : [];
     });
-    const hair = m.strings.length ? meshThreads(m.strings, at, W, H, ground, { opacity, seed, origin: [e, f] }) : null;
+    const hair = m.strings.length ? meshThreads(m.strings, at, W, H, ground, { opacity, seed, origin: [e, f] }, rim?.inside) : null;
     if (hair) m.solids.push(solid('hair', hair));
     m.meshKey = meshKey;
   }

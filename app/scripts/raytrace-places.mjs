@@ -59,13 +59,13 @@ try {
       for (let i = 0; i < b.length; i += 32768) str += String.fromCharCode(...b.subarray(i, i + 32768));
       return btoa(str);
     };
-    return { took, at, card: [W, H], eye: c.eye, lamps: seen.lights, png: await png(), alone: alone && !shot ? await png(at) : null };
+    return { took, at, card: [W, H], eye: c.eye, shot: take && { ...(await pageCopy('/src/raytrace/photo/casual.ts')).lightOf(p.id, take.n), shadow: (await pageCopy('/src/raytrace/photo/places/shadow.ts')).shaded(p.id, take.n) }, lamps: seen.lights, png: await png(), alone: alone && !shot ? await png(at) : null };
   }, { take: arg('take', null) === null ? undefined : { n: +arg('take', 0) }, raw: process.argv.includes('--raw'), turn: +arg('turn', 0), angle: arg('angle', 'table'), w: +arg('w', 900), h: +arg('h', 1200), spp: +arg('spp', 120), edit: edit && readFileSync(edit, 'utf8'), set: json('set', {}), shot: json('shot', null), things: process.argv.includes('--things'), alone: process.argv.includes('--alone') });
   const file = join(out, `${name}.png`), bytes = Buffer.from(r.png, 'base64'), short = (k, v) => (typeof v === 'number' ? +v.toPrecision(4) : v);
   writeFileSync(file, bytes);
   if (r.alone) writeFileSync(join(out, `${name}-alone.png`), Buffer.from(r.alone, 'base64'));
   writeFileSync(join(out, `${name}.json`), JSON.stringify([{ name, file, quads: [r.at] }]));
-  console.log(file, JSON.stringify({ took: r.took, hash: createHash('sha1').update(bytes).digest('hex').slice(0, 12), card: r.card, eye: r.eye, at: r.at }, short));
+  console.log(file, JSON.stringify({ took: r.took, hash: createHash('sha1').update(bytes).digest('hex').slice(0, 12), card: r.card, shot: r.shot, eye: r.eye, at: r.at }, short));
   for (const l of r.lamps) console.log('  lamp', JSON.stringify(l, short));
 } finally {
   await browser.close();

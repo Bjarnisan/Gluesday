@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { split, waxResist } from '../inkMix';
+import { soaked, split, waxResist } from '../inkMix';
 import type { InkResult } from '../inkRun';
 
 const solid = (w: number, h: number, rgba: number[], multiply = false): InkResult => ({
@@ -32,5 +32,21 @@ describe('ink on what it was drawn on', () => {
     const onWax = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((x) => felt.rgba[4 * x + 3]);
     expect(Math.max(...onWax)).toBeLessThan(160);
     expect(felt.rgba[0]).toBeGreaterThan(100); // nearly clear: not black
+  });
+
+  it('a second stroke of the same pen is only a little deeper, another colour still mixes', () => {
+    const blue = (): InkResult => solid(4, 4, [40, 150, 220, 215], true);
+    const again = blue();
+    soaked(again, blue(), 0.6);
+    // deeper than once, well short of twice
+    const once = 40 / 255, both = (once * again.rgba[0]) / 255;
+    expect(both).toBeLessThan(0.7 * once);
+    expect(both).toBeGreaterThan(2 * once * once);
+    expect(again.rgba[3]).toBe(255 - again.rgba[0]);
+    const over = blue();
+    soaked(over, solid(4, 4, [250, 215, 30, 225], true), 0.6);
+    // (yellow takes no red: the blue pen still takes it all there, and the two are green)
+    expect(over.rgba[0]).toBeLessThan(46);
+    expect(over.rgba[2]).toBeGreaterThan(220);
   });
 });

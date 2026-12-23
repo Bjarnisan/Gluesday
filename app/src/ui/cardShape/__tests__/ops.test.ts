@@ -1,7 +1,7 @@
 /** Choosing a shape and letting pieces stick out: one undo step each, and nothing left behind (CUT-190, CUT-192, CUT-193). */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { applyStyle, createGlueLayer, createProject, createShapeLayer } from '../../../model/factory';
-import { useRenderMode } from '../../../state/renderMode';
+
 import { useStore } from '../../../state/store';
 import { useToolPrefs } from '../../panels/toolPrefs';
 import { drawCardShape, setCardShape, setOverEdge, setPieceOverEdge, shapeFromLoop } from '../ops';
@@ -74,20 +74,14 @@ describe('over the edge', () => {
 });
 
 describe('what is said where it does not show yet', () => {
-  it('nothing for a plain card or in Standard; plain words elsewhere', () => {
-    for (const mode of ['standard', 'three', 'raytrace'] as const) expect(notShown(st().project, mode)).toBeNull();
+  it('nothing on screen; plain words for print, and for a card that opens', () => {
+    expect(notShown(st().project)).toBeNull();
     setCardShape('heart');
-    expect(notShown(st().project, 'standard')).toBeNull();
-    expect(notShown(st().project, 'three')).toContain('Standard shows it');
-    expect(notExported(st().project, 'print', 'standard')).toContain('rectangle');
-    // (chosen while such a view is on: the line at the bottom does not claim a heart that nobody sees)
-    const was = useRenderMode.getState().status;
-    useRenderMode.setState({ status: { ...was, mode: 'three' } });
-    setCardShape('star');
-    expect(st().ui.status).toContain('3D paper does not show');
-    useRenderMode.setState({ status: was });
-    setCardShape('heart');
+    expect(notShown(st().project)).toBeNull();
     expect(st().ui.status).toContain('The card is cut out: heart');
-    expect(notExported(st().project, 'picture', 'standard')).toBeNull();
+    expect(notExported(st().project, 'picture')).toBeNull();
+    expect(notExported(st().project, 'print')).toContain('rectangle');
+    // (the line at the bottom does not claim a heart that nobody sees)
+    expect(notShown({ ...st().project, opening: { fold: 'side', open: 'front' } as never })).toContain('plain rectangle');
   });
 });
