@@ -11,6 +11,7 @@ import { LevelScope } from '../../../ui/level/LevelScope';
 import { Setting } from '../../../ui/level/Setting';
 import type { CardPose } from '../../../ui/pages/card3d/cardView';
 import { anglesOf } from '../camera';
+import { deviceOf } from '../device';
 import { aboutTime, another, anotherShot, chooseAngle, choosePose, chooseQuality, chooseThings, giveUp, guessMs, leavePhoto, notYet, openPhoto, putAway, QUALITIES, stopAndKeep, takePhoto, usePhoto, type QualityId } from '../job';
 import './photo.css';
 
@@ -33,10 +34,10 @@ function Picture(props: { px: PixelImage; label: string }) {
   return <canvas ref={ref} role="img" aria-label={props.label} />;
 }
 
-async function toBlob(px: PixelImage, type: 'image/jpeg' | 'image/png'): Promise<Blob> {
+async function toBlob(px: PixelImage, type: 'image/jpeg' | 'image/png', quality = 0.95): Promise<Blob> {
   const c = new OffscreenCanvas(px.width, px.height);
   c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
-  return c.convertToBlob({ type, quality: 0.93 }); // (as phones save theirs)
+  return c.convertToBlob({ type, quality });
 }
 
 /** At 250 dots to the inch, which nobody sees any more. */
@@ -59,11 +60,12 @@ export default function PhotoDialog() {
   const taking = phase === 'taking', done = phase === 'done';
   const angles = anglesOf(job.shot), angle = angles.find((a) => a.id === job.angle) ?? angles[0];
   const real = picture ?? previews[job.angle] ?? null, shown = real ?? sketches[job.angle] ?? null;
-  const time = guessMs(job.quality, job.speed), lacks = notYet(useStore((s) => s.project));
+  const project = useStore((s) => s.project), device = deviceOf(project), most = angle.clean ? Infinity : device.long;
+  const time = guessMs(job.quality, job.speed, most), lacks = notYet(project);
 
   const name = () => `${safeName(useStore.getState().project.name)} photo`;
   const save = async () => {
-    const blob = await toBlob(picture!, 'image/jpeg'), url = URL.createObjectURL(blob), file = `${name()}.jpg`;
+    const blob = await toBlob(picture!, 'image/jpeg', angle.clean ? 0.95 : device.jpeg), url = URL.createObjectURL(blob), file = `${name()}.jpg`;
     download(url, file);
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
     kept.current = true;
@@ -191,7 +193,7 @@ export default function PhotoDialog() {
                 </Setting>
                 <Setting level="simple">
                   <div className="pk-field-label pk-np-label">How good?</div>
-                  <ChoiceChips<QualityId> ariaLabel="How good?" value={job.quality} onChange={chooseQuality} columns={3} options={QUALITIES.map((q) => ({ value: q.id, label: q.name, hint: `${q.long} dots along the long side` }))} />
+                  <ChoiceChips<QualityId> ariaLabel="How good?" value={job.quality} onChange={chooseQuality} columns={3} options={QUALITIES.map((q) => ({ value: q.id, label: q.name, hint: `${Math.min(q.long, most)} dots along the long side` }))} />
                   <p className="pk-dlg-hint" role="status">
                     {time ? `Takes ${aboutTime(time)} on this computer. The light is followed ray by ray, so better means longer.` : 'Working out how long it takes on this computer…'}
                   </p>
@@ -201,7 +203,7 @@ export default function PhotoDialog() {
                   <p className="pk-dlg-hint">A pencil, offcuts of your paper and the tools you used lie beside the card, never on it.</p>
                 </Setting>
                 {lacks && <p className="pk-dlg-hint">{lacks}</p>}
-                <p className="pk-dlg-hint">The light and the table are the ones of your card. Change them in the Light tab.</p>
+                <p className="pk-dlg-hint">The light and the table are the ones of your card. Change them in the Light tab.{most < 3000 ? ' It is taken with the 2000s digicam you chose under Camera, so it has fewer dots.' : ''}</p>
               </>
             )}
           </div>

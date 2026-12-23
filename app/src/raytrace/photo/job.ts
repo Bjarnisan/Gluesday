@@ -14,6 +14,7 @@ import { nominalTarget } from '../../ui/pages/card3d/folded';
 import { layerWorldBox } from '../../ui/viewport/geometry';
 import { ANGLES, anglesOf, shotSize, type CardShot, type PhotoAngle } from './camera';
 import { casual } from './casual';
+import { deviceOf } from './device';
 import type { PhotoStudio } from './session';
 
 export type QualityId = 'quick' | 'good' | 'best';
@@ -93,7 +94,7 @@ const angles = (): PhotoAngle[] => [...anglesOf(get().shot)].sort((x, y) => Numb
 export function shotNow(p: Project): CardShot | null {
   if (!p.opening) return null;
   const pose = useCardView.getState().pose ?? 'standing', drawn = useCardView.getState().pose === 'standing' ? thetaNow() : 0;
-  return drawn > 0.4 && Math.abs(drawn - nominalTarget(pose, p.opening.fold)) > 0.02 ? { pose, angle: drawn } : { pose };
+  return drawn > 0.4 && Math.abs(drawn - nominalTarget(pose, p.opening.fold)) > 0.02 ? { pose, angle: drawn, fold: p.opening.fold } : { pose, fold: p.opening.fold };
 }
 
 /** What a photo cannot show yet, in a plain sentence. */
@@ -113,9 +114,9 @@ async function whole(p: Project): Promise<Project> {
 }
 
 /** How long a photo takes here, ms. */
-export function guessMs(q: QualityId, speed: number | null): number | null {
-  const s = QUALITIES.find((x) => x.id === q)!;
-  return speed ? (s.long * s.long * 0.75 * s.samples) / speed : null;
+export function guessMs(q: QualityId, speed: number | null, most = Infinity): number | null {
+  const s = QUALITIES.find((x) => x.id === q)!, long = Math.min(s.long, most);
+  return speed ? (long * long * 0.75 * s.samples) / speed : null;
 }
 
 /** The dialog opens: a photo under way or just taken is shown again, else the card as it is now is laid on the table. */
@@ -236,7 +237,7 @@ export function chooseAngle(id: string): void {
 /** The card is stood up, opened or shut for the photo. */
 export function choosePose(pose: CardPose): void {
   if (!card?.opening || get().shot?.pose === pose) return;
-  const now = shotNow(card), shot: CardShot = now?.pose === pose ? now : { pose };
+  const now = shotNow(card), shot: CardShot = now?.pose === pose ? now : { pose, fold: card.opening.fold };
   set({ shot, previews: {} });
   if (!anglesOf(shot).some((a) => a.id === get().angle)) set({ angle: ANGLES[0].id });
   studio?.pose(shot);
@@ -266,9 +267,9 @@ export async function takePhoto(): Promise<void> {
   const s = studio, p = card;
   if (!s || !p || get().phase !== 'ready') return;
   const angle = angles()[0], q = QUALITIES.find((x) => x.id === get().quality)!;
-  const size = sizeOf(p, angle, q.long);
+  const size = sizeOf(p, angle, angle.clean ? q.long : Math.min(q.long, deviceOf(p).long));
   enough = false;
-  const guess = guessMs(q.id, get().speed);
+  const guess = guessMs(q.id, get().speed, angle.clean ? undefined : deviceOf(p).long);
   set({ phase: 'taking', picture: null, note: null, progress: { share: 0, leftMs: guess } });
   // (the computer should not fall asleep over it; a browser that does not know this just goes on)
   const awake = await (navigator as { wakeLock?: { request(k: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock?.request('screen').catch(() => null);

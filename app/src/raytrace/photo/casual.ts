@@ -7,6 +7,7 @@ import type { LightKind } from '../../model/types';
 import { hash32 } from '../../cut/scale';
 import type { V3 } from '../scene';
 import { aim, type PhotoAngle } from './camera';
+import type { ShotLight } from './light';
 
 /** Which way of holding the camera (0 is the card's own), and where the words on the card are, mm: x0 y0 x1 y1. */
 export interface Take {
@@ -32,6 +33,7 @@ const HANDS: Record<string, Hand> = {
 const HANDS_STANDING: Record<string, Hand> = {
   table: { yaw: [-11, 11], tilt: [-9, 6], roll: [-2, 3.6], view: [28, 42], margin: [0.06, 0.12] },
   close: { yaw: [-6, 12], tilt: [-5, 4], roll: [-2, 3.5], view: [28, 38], margin: [0, 0] },
+  inside: { yaw: [-12, 12], tilt: [-14, 5], roll: [-2.5, 2.5], view: [26, 40], margin: [0.06, 0.12] },
   above: { yaw: [-10, 6], tilt: [-8, 6], roll: [-3, 3], view: [30, 44], margin: [0.06, 0.12] },
 };
 
@@ -84,6 +86,15 @@ export function casual(a: PhotoAngle, id: string, take: number, card: { w: numbe
     if (fine(back)) return back;
   }
   return x;
+}
+
+/**
+ * The light of one shot. Real photos of a sheet of paper lose anything between next to nothing and 30 % of the light from side to side, and
+ * more often little than much; and they have short shadows as often as long ones.
+ */
+export function lightOf(id: string, take: number): ShotLight {
+  const u = dice(hash32(hashed(id), 77), take);
+  return { high: mix([0.1, 1], u(0)), loss: mix([0.15, 1], u(1) ** 1.6), turn: mix([-0.55, 0.5], u(2)), room: mix([0.1, 0.42], u(3) ** 1.8) };
 }
 
 /** How little light the phone has to work with: grain. */

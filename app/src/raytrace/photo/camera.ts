@@ -30,6 +30,8 @@ export interface PhotoAngle {
   blur: number;
   /** What the camera takes for white: too warm (+) or too cool, and too green (+), -1..1 (casual.ts). */
   white?: [number, number];
+  /** Of a card that stands: how far the light goes round with the camera, degrees, to fall on the side it looks at. */
+  lit?: number;
   /** No traces of a camera at all: neither grain nor its sharpening. */
   clean?: boolean;
 }
@@ -46,6 +48,7 @@ export const ANGLES: readonly PhotoAngle[] = [
 export const STANDING: readonly PhotoAngle[] = [
   { ...ANGLES[0], about: 'The card as it stands, seen from your chair', yaw: 0, tilt: 60, roll: -0.8, view: 30, margin: 0.12 },
   { ...ANGLES[1], about: 'Near the front, what is behind it a little soft', yaw: -6, tilt: 62, roll: -0.8, view: 30, blur: 0.003 },
+  { ...ANGLES[0], id: 'inside', name: 'Look inside', about: 'Into the open card, from behind', yaw: 154, tilt: 68, roll: 0.6, view: 32, margin: 0.09, lit: 154 },
   { ...ANGLES[2], name: 'From higher up', about: 'Down on the card, with more of the table', yaw: 4, tilt: 42, view: 32 },
 ];
 
@@ -53,8 +56,10 @@ export const STANDING: readonly PhotoAngle[] = [
 export interface CardShot {
   pose: CardPose;
   angle?: number;
+  /** Where it folds. (One looks into a card with its fold at the side; one that stands like a tent has its insides at the bottom.) */
+  fold?: 'side' | 'top';
 }
-export const anglesOf = (shot: CardShot | null): readonly PhotoAngle[] => (shot?.pose === 'standing' ? STANDING : ANGLES);
+export const anglesOf = (shot: CardShot | null): readonly PhotoAngle[] => (shot?.pose !== 'standing' ? ANGLES : shot.fold === 'top' ? STANDING.filter((a) => !a.lit) : STANDING);
 
 /** Width and height of what the picture shows, mm: for the shape of the picture before anything is cut. */
 export function shotSize(p: Pick<Project, 'canvas'> & { opening?: Project['opening'] }, shot: CardShot | null): [number, number] {
