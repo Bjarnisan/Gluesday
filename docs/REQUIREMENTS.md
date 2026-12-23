@@ -1990,6 +1990,10 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: 23 Dec, task for CUT-190.
 - Check: `node app/tests/shapes/usability.mjs`: drag a star over the edge, let it stick out, undo.
 - Evidence: `app/src/ui/cardShape/ops.ts`; `ops.test.ts`.
+- A shape can cut pieces off, as scissors would. A line under the shapes counts them, with a button "Move them inside": the shortest way in, clear of the others, tape and groups as one, smaller only without room and never too small to read; what has no room is named and stays. The same line says when less than a quarter of a piece that sticks out is glued on. Nothing moves by itself, and one undo brings it back. (Asked by the coordinator, 23 Dec.)
+- Check: Demo card, Heart, "Move them inside"; `node app/tests/shapes/inside.mjs` does it for every shape.
+- Evidence: `app/src/model/inside.ts`, `app/src/ui/cardShape/inside.ts`; `inside.test.ts`.
+- Note: On a card with a shape, Arrange also brings its pieces inside, but leaves what is taped to the card where it is.
 
 **CUT-194 · A shape of one's own** — *Partly met* (owner: team/card-shapes) · user
 
