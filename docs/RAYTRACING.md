@@ -495,6 +495,12 @@ from the other side: warm by day, bluish in the evening (a screen or a window). 
 as the darkest place keeps within 24 % (the card's bend comes on top). It is added before `whiteAt()` and `shareOut()` (light.ts), so the camera
 takes its colour away in the middle and only the ends differ. Not with a flash, and not without a shot number. `developed()` in `shade.ts` is a copy
 of the camera's curve for white in `photo/wgsl.ts`: change both.
+When the card stands, the main light keeps all of its strength: the front gets nothing back from the second lamp and would turn grey.
+
+**What the surroundings do to white.** The tracer carries this by itself; nothing is added by hand. A sheet that lies flat looks at the ceiling: it
+is the same white on wood and on the green mat, and a flat coloured piece leaves no tint beside it. A sheet that stands does get it, strongest at
+its foot: 15 % more red against blue over wood than over a grey table, 2 % more green over the mat. `photo/places/walls.ts` makes the room itself
+cooler on the window's side, warmer across from it, with one coloured side; a flat sheet keeps exactly its white. Only for a shot with a number.
 
 **A room around it** (`photo/places/around.ts`, a switch in the photo window, off unless asked for): bars and a blind in the window, somebody with a
 phone at the camera, and something coloured just outside the picture. All are bodies from the card's seed, seen on the card and never in the

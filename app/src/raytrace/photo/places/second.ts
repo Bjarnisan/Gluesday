@@ -1,6 +1,6 @@
 /**
  * The second light of a shot, from the other side and of another colour: by day a lamp that was left on, in the evening the blue of a screen or
- * a window.  * Under one lamp and an even haze red against blue changed by 1 % across a white sheet; in real photos of one it is 3 to 25 %. How much it is to be
+ * a window. Under one lamp and an even haze red against blue changed by 1 % across a white sheet; in real photos of one it is 3 to 25 %. How much it is to be
  * differs from shot to shot, and how strong the lamp has to be for it follows from the light it leaves on the sheet (settle). White paper keeps as
  * much light as it had. Only for a photo that is a shot (`take`) or has a room round it (around.ts): any other is as it was, byte for byte. Pure.
  */
@@ -31,6 +31,8 @@ export interface Sheet {
   mid: V3;
   /** Where the camera is; without it whoever takes the photo sits before the card. */
   eye?: V3;
+  /** It stands: its front faces the main light and sees nothing of the second one. */
+  stands?: boolean;
 }
 
 export interface Settled {
@@ -90,10 +92,11 @@ export function settle(main: readonly V3[], second: readonly V3[], haze: readonl
 
 /**
  * Adds the second lamp with its share of the light (the others get that much less), given what stands in the way. Returns what the camera has to
- * multiply rgb with to take most of the new cast off the middle of the card again. `haze`: what a white sheet shows of the room; `open`: of the
+ * multiply rgb with to take most of the new cast off the middle of the card again. A card that stands keeps all of the main light: its front gets nothing
+ * back from the second lamp and would only turn grey. `haze`: what a white sheet shows of the room; `open`: of the
  * lamps if nothing stood in the way.
  */
-export function shareWith(p: Placed, second: RtLight, { w, h, mid }: Sheet, haze: V3, want: number, inWay: readonly Blocker[] = [], open = 0): { balance: V3; settled: Settled | null } {
+export function shareWith(p: Placed, second: RtLight, { w, h, mid, stands }: Sheet, haze: V3, want: number, inWay: readonly Blocker[] = [], open = 0): { balance: V3; settled: Settled | null } {
   const none = { balance: [1, 1, 1] as V3, settled: null }, lamps = p.lamps.filter((l) => !l.flash);
   if (p.lamps.length >= MOST_LAMPS || p.lamps.some((l) => l.flash)) return none; // (a flash outshines it)
   const spots = Array.from({ length: 35 }, (_, i): V3 => [mid[0] + w * (-0.47 + (0.94 * (i % 5)) / 4), mid[1] + h * (-0.47 + (0.94 * Math.floor(i / 5)) / 6), mid[2]]), m = 17;
@@ -104,12 +107,12 @@ export function shareWith(p: Placed, second: RtLight, { w, h, mid }: Sheet, haze
   const whole = luminance(second.radiance) * Math.max(0.75 * flatOf(second, mid), seenOf(second, mid, inWay, undefined, 18));
   second.radiance = mul(second.radiance, white / Math.max(1e-9, whole));
   const two = spots.map((q) => mul(second.radiance, seenOf(second, q, inWay, undefined, 18))), sky = spots.map((q) => mul(haze, inWay.length ? openSky(q, inWay) : 1));
-  const settled = settle(got, two, sky, want), s = settled.share;
-  for (const l of lamps) l.radiance = mul(l.radiance, 1 - s);
-  for (const l of p.suns) l.color = mul(l.color, 1 - s);
+  const settled = settle(got, two, sky, want), kept = stands ? 1 : 1 - settled.share, s = stands ? settled.share / (1 - settled.share) : settled.share;
+  for (const l of lamps) l.radiance = mul(l.radiance, kept);
+  for (const l of p.suns) l.color = mul(l.color, kept);
   second.radiance = mul(second.radiance, s);
   p.lamps.push(second);
-  const before = add(got[m], sky[m]), after = add(add(mul(got[m], 1 - s), two[m], s), sky[m]);
+  const before = add(got[m], sky[m]), after = add(add(mul(got[m], kept), two[m], s), sky[m]);
   // (and it takes in more light when somebody stands in it)
   const more = open ? Math.min(1.6, Math.max(1, (open + luminance(haze)) / luminance(after))) : 1;
   return { balance: before.map((x, c) => more * (x / luminance(before) / (after[c] / luminance(after))) ** BALANCED) as V3, settled };
