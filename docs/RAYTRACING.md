@@ -233,8 +233,10 @@ meshes usually show. A depth of 0.05 mm made contact shadows of thin sheets too 
 Live quality is untouched: its meshes are the same to the last bit. With quality `photo` a scene builder of its own gets
 `SceneOptions.photo` (`three/scene3d/photo.ts`), and `fromScene3D` gets `quality: 'photo'`.
 
-- The bare card lies as `sheet/card.ts` says: one sheet for all render modes. In photo quality its height takes the place of the scene's own
-  small bow (`life.ts` `bow`), it is never added to it. A crumpled card has its own shape and gets none.
+- The bare card is the sheet of `sheet/card.ts`, the same in all render modes, but in photo quality it lies lower (`life.ts` `lies`): its long bend a quarter as high, its lifted corner 0.4,
+  its soft waves 0.8, and low parts settle on the table. Real cards do: along 13 edges in 8 photos the shadow is 0.25 % of the edge wide in the middle, 2.7 % at most, ours were up to 6 %.
+  One card in six lies as high as in the other modes. This height takes the place of the scene's own small bow (`life.ts` `bow`), it is never added to it. A crumpled card has its own shape
+  and gets none.
 - `outline.ts` is the card's own outline: corners blunt by some tenths of a millimetre, edges that waver by less than that, now and then a dent,
   and one tip bent up a little. All by eye. It follows Handling and skill; God-like and a card never handled keep the plain rectangle, a
   burnt or crumpled card its own outline. A card with a shape, or a torn one, has the outline it was cut along (`three/scene3d/rim.ts`).
