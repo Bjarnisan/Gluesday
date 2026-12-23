@@ -284,7 +284,7 @@ export const PAPER_SURFACES: Record<PaperTypeId, PaperSurface> = {
   parchment:      SURF({ formMm: 6, albedo: [1.0, 0.15, 0.5, 0.22], toothAlbedo: 0.5, whiteFormation: 0, glossMottle: 0.05, bump: [0.05, 0.012, 0.005, 0], fibreTint: [1, 0.98, 0.92], fleckTint: [0.6, 0.5, 0.38], pattern: { kind: 'laid', pitchMm: 1, slope: 0.012 }, sss: SSS(0.2, 0.08, 0.15, 0.08) }),
   // (these three have a tile of their own: three/material/paperTiles.ts)
   recycled:       SURF({ formMm: 5, albedo: [0.07, 0.55, 1, 0.02], toothAlbedo: 0.14, fine: 0, whiteFormation: 0, bump: [0.1, 0, 0, 0], fibreTint: [1, 1, 1], fleckTint: [0.2, 0.18, 0.17], sss: SSS(0.07, 0.1, 0.12, 0.08) }),
-  crepe:          SURF({ formMm: 6, albedo: [0.2, 0, 1, 0], toothAlbedo: 0, fine: 0, whiteFormation: 0, bump: [0.42, 0, 0, 0], fleckTint: [0.36, 0.23, 0.15], sss: SSS(0.22, 0.06, 0.2, 0.05) }),
+  crepe:          SURF({ formMm: 6, albedo: [0.1, 0.12, 1, 0], toothAlbedo: 0, fine: 0, whiteFormation: 0, bump: [0.34, 0, 0, 0], fleckTint: [0.6, 0.48, 0.4], sss: SSS(0.22, 0.06, 0.2, 0.05) }),
   washi:          SURF({ formMm: 7, albedo: [0.1, 0.42, 0.8, 0], toothAlbedo: 0.05, fine: 0, whiteFormation: 0.02, bump: [0.06, 0, 0, 0], fleckTint: [0.76, 0.62, 0.42], sss: SSS(0.32, 0.1, 0.25, 0.05) }),
 };
 

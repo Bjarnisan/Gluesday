@@ -9,6 +9,8 @@ import { casterFor, glowFor, type FaceColour, type Look } from './look';
 import { inkMaterial, inkTextures, type InkTextures } from './inks';
 import { solidGeometry, solidLook } from './solidLook';
 import type { LightUniforms } from './lighting';
+import { flawless, sheetNature } from '../../sheet/nature';
+import type { Project } from '../../model/types';
 
 interface Entry {
   mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material[]>;
@@ -62,8 +64,8 @@ function filmLook(s: Sheet3D, film: Decal3D, pass: { value: number }): Look {
   };
 }
 
-function paperLook(s: Sheet3D, pass: { value: number }): Look {
-  const p = paperMaterialsForSheet(s, { envDiffuse: false });
+function paperLook(s: Sheet3D, pass: { value: number }, card: Project | null): Look {
+  const p = paperMaterialsForSheet(s, { envDiffuse: false, natureOf: card ? (paper, colour) => sheetNature(card, paper, colour) : undefined });
   for (const m of [p.front, p.back]) m.defines = { ...m.defines, GD_GAIN: '1.05' };
   return { materials: [p.front, p.back, p.wall], caster: casterFor(pass, null, p.front.userData.paperUniforms as FaceColour), through: throughOf(p.front), dispose: () => p.dispose() };
 }
@@ -100,7 +102,8 @@ export class SheetSet {
   }
 
   /** Returns true when something changed. */
-  sync(scene: Scene3D, films: Map<string, Decal3D>): boolean {
+  sync(scene: Scene3D, films: Map<string, Decal3D>, card: Project | null = null): boolean {
+    const kind = card ? `${card.id} ${flawless(card)}` : '';
     let changed = this.flat !== (scene.flatGlow !== false);
     this.flat = scene.flatGlow !== false;
     this.filmKey = [...films.values()].map((f) => f.key).join();
@@ -109,12 +112,12 @@ export class SheetSet {
       const film = films.get(sheet.id);
       if (sheet.material.decal && !film) return;
       seen.add(sheet.id);
-      const key = film ? film.key : sheet.materialVersion;
+      const key = film ? film.key : `${sheet.materialVersion} ${kind}`;
       let e = this.entries.get(sheet.id);
       if (!e || e.key !== key || e.meshVersion !== sheet.meshVersion) {
         changed = true;
         const geometry = e && e.meshVersion === sheet.meshVersion ? e.mesh.geometry : geometryOf(sheet);
-        const look = e && e.key === key ? e.look : film ? filmLook(sheet, film, this.pass) : paperLook(sheet, this.pass);
+        const look = e && e.key === key ? e.look : film ? filmLook(sheet, film, this.pass) : paperLook(sheet, this.pass, card);
         if (e) {
           this.group.remove(e.mesh);
           if (e.shadow) this.casters.remove(e.shadow);

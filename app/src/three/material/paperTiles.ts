@@ -122,35 +122,45 @@ function washi(n: number, px: number): Fields {
   return { h: base, pale, dark };
 }
 
-/** Crepe: scraped off the drying drum in small wavy folds that branch and run out (references/14 crepe__orange-crepe-flat). */
+/**
+ * Crepe: scraped off the drying drum in small sharp folds, close and nearly parallel, that run into each other (references/14
+ * crepe__orange-crepe-flat, crepe__yellow-blue-crepe-sheets). A fold is a thin groove with one steep and one gentle side.
+ */
 function crepe(n: number, px: number): Fields {
-  const r = mulberry32(83), raw = field(n), wx = field(n), pale = field(n), dark = field(n);
-  const ridges = Math.round(n / px / 0.5);
-  addNoise(raw, n, Math.round(ridges / 9), ridges, 1, r);
-  addNoise(raw, n, Math.round(ridges / 4), Math.round(ridges * 1.7), 0.7, r);
-  addNoise(raw, n, Math.round(ridges / 12), Math.round(ridges * 0.5), 0.3, r);
-  addNoise(raw, n, ridges * 2, ridges * 4, 0.12, r);
-  addNoise(wx, n, 7, 9, 1, r);
-  addNoise(wx, n, 19, 23, 0.4, r);
-  // the folds do not run straight
-  const m = n - 1, h = field(n);
-  for (let y = 0; y < n; y++) {
+  const r = mulberry32(83), h = field(n), wave = field(n), pale = field(n), dark = field(n), m = n - 1;
+  const rows = Math.round(n / px / CREPE_PITCH), pitch = n / rows, steep = 0.045 * px, gentle = 0.5 * pitch, line = 0.034 * px;
+  // the folds do not run straight, and neighbours bend together
+  addNoise(wave, n, 5, 9, 1, r);
+  addNoise(wave, n, 13, 26, 0.4, r);
+  const up = Math.ceil(steep * 5), down = Math.ceil(gentle * 2.6);
+  const fold = (at: number, k: number): void => {
+    // (one line right across the tile: how far it strays and how deep it is change as it goes)
+    const waves = (fs: readonly number[]): ((x: number) => number) => {
+      const w = fs.map((f) => [Math.round(f * between(r, 0.7, 1.4)), r() * 6.2831853, gauss(r) / Math.sqrt(fs.length)]);
+      return (x) => w.reduce((s, [f, p, a]) => s + a * Math.sin((6.2831853 * f * x) / n + p), 0);
+    };
+    const stray = waves([2, 5, 9, 13]), depth = waves([4, 7, 12, 18]), kink = waves([31, 47, 70]);
     for (let x = 0; x < n; x++) {
-      const yy = y + wx[y * n + x] * 0.7 * px, y0 = Math.floor(yy), f = yy - y0;
-      h[y * n + x] = raw[(y0 & m) * n + x] * (1 - f) + raw[((y0 + 1) & m) * n + x] * f;
+      const y = at + pitch * (0.27 * stray(x) + 0.03 * kink(x)) + 0.45 * px * wave[(Math.round(at) & m) * n + x], d = k * smooth(-2.4, 0.6, depth(x));
+      if (d < 0.02) continue;
+      const y0 = Math.floor(y);
+      for (let i = -up; i <= down; i++) {
+        const v = y0 + i - y, p = ((y0 + i) & m) * n + x;
+        h[p] -= d * (v < 0 ? Math.exp(v / steep) : Math.exp(-v / gentle));
+        if (v > 3 * line) continue;
+        dark[p] = Math.max(dark[p], d * Math.exp(-((v / line) ** 2)));
+        pale[p] = Math.max(pale[p], 0.6 * d * Math.exp(-(((v + 2.4 * steep) / (1.5 * steep)) ** 2)));
+      }
     }
+  };
+  for (let i = 0; i < rows; i++) {
+    fold((i + 0.5) * pitch, 1);
+    fold((i + between(r, -0.2, 0.2)) * pitch, 0.45);
   }
-  // round backs, narrow valleys
-  const u = unit(h);
-  for (let i = 0; i < u.length; i++) u[i] = u[i] > 0 ? 0.75 * u[i] : u[i] * (1 - 0.25 * u[i]);
-  const k = unit(blur(u, n, 1));
-  for (let i = 0; i < k.length; i++) {
-    // (the deeper the valley the darker, and no two alike)
-    dark[i] = Math.min(1, Math.max(0, (0.9 - k[i]) / 3.4));
-    pale[i] = 0.7 * smooth(0.6, 2.4, k[i]);
-  }
-  return { h: k, pale, dark };
+  return { h: unit(blur(h, n, 1)), pale, dark };
 }
+/** From one fold to the next, mm. */
+const CREPE_PITCH = 0.64;
 
 /** Recycled paper: an even ground with bits of what it was before (references/14 cardboard__chipboard-flecks: about 4 dark and 3 light ones per cm2, 0.3 to 0.6 mm). */
 function recycled(n: number, px: number): Fields {
