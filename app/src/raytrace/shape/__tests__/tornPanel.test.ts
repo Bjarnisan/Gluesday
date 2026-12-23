@@ -11,9 +11,9 @@ import { panel, panelTear, type Pages } from '../standing';
 function torn(fold: FoldKind): Book {
   const made = createProject({ styleId: 'cutglue' });
   made.id = 'torn-and-folded';
-  // (small: the mesh on a band is fine)
+  // (small, and one leaf at a time below: the mesh on a band is fine)
   const px = (mm: number): number => Math.round((mm * made.canvas.dpi) / 25.4);
-  made.canvas = { ...made.canvas, widthPx: px(24), heightPx: px(30) };
+  made.canvas = { ...made.canvas, widthPx: px(20), heightPx: px(25) };
   made.background = { ...made.background, edge: 'torn' };
   const project = foldCard(made, fold), of = Object.fromEntries(PAGE_IDS.map((p) => [p, pageProject(project, p)])) as Record<PageId, typeof project>;
   const scenes = Object.fromEntries(PAGE_IDS.map((p) => [p, { sheets: [], solids: [] }])) as unknown as Pages<Scene3D>;
@@ -21,10 +21,10 @@ function torn(fold: FoldKind): Book {
 }
 
 describe('a torn card that opens, in a photo', () => {
-  for (const fold of ['side', 'top'] as const) it(`${fold} fold: a pale, thin band at the edge, none along the fold, and the two pages of a leaf never meet`, () => {
+  for (const fold of ['side', 'top'] as const) for (const leaf of [['front', 'inside-left'], ['inside-right', 'back']] as const) it(`${fold} fold, ${leaf[0]} leaf: a pale, thin band at the edge, none along the fold, and the two pages of a leaf never meet`, () => {
     const b = torn(fold);
     let banded = 0;
-    for (const page of PAGE_IDS) {
+    for (const page of leaf) {
       const m = panel(b, page, 7), P = m.position, lines = panelTear(b, page)!, seen = new Set<number>(m.index.subarray(0, m.groups[0].count));
       let band = 0, deepest = b.t, least = Infinity, most = 0, off = 0, atFold = 0;
       for (const i of seen) {
@@ -53,7 +53,7 @@ describe('a torn card that opens, in a photo', () => {
       expect(thin, page).toBeLessThan(0.7 * b.t);
       expect(low, page).toBeGreaterThan(-0.2 * b.t);
     }
-    expect(banded).toBeGreaterThanOrEqual(2);
+    expect(banded).toBeGreaterThanOrEqual(1);
   });
 
   it('a spot of a page is found again where it was before the paper was drawn along to the crease', () => {

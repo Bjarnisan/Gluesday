@@ -5,10 +5,10 @@ import { triangulateSteps } from '../../scene3d/triangulate';
 import type { Mesh3D } from '../../scene3d/types';
 import { drawnOnce, formTile, paperTile, standardTile, tileTone } from '../paperTiles';
 
-const OWN = ['washi', 'crepe', 'recycled', 'greyboard', 'laid', 'linen'] as const;
+const OWN = ['washi', 'crepe', 'recycled', 'greyboard', 'kraft', 'laid', 'linen'] as const;
 
 describe('papers with a tile of their own', () => {
-  it('are the six with strands, ridges, flecks, lines or a weave', () => {
+  it('are the seven with strands, ridges, flecks, shives, lines or a weave', () => {
     expect(PAPER_TYPES.filter((p) => paperTile(p.id)).map((p) => p.id).sort()).toEqual([...OWN].sort());
   });
   it.each(OWN)('%s: height has mean 0 and SD 1, the strands stay between 0 and 1', (id) => {
@@ -42,7 +42,7 @@ describe('papers with a tile of their own', () => {
   });
 });
 
-describe('grey board', () => {
+describe('bits in the pulp', () => {
   const { pale, dark, n, mm } = paperTile('greyboard')!, cm2 = (mm / 10) ** 2;
   /** Spots that pass, counted by their first pixel. */
   const spots = (is: (p: number) => boolean): number => {
@@ -67,12 +67,19 @@ describe('grey board', () => {
     return count;
   };
 
-  it('has a few bits of other paper: more white ones than ochre ones, and never many', () => {
+  it('grey board has a few bits of other paper: more white ones than ochre ones, and never many', () => {
     const ochre = spots((p) => Math.min(pale[p], dark[p]) > 0.55) / cm2, white = spots((p) => pale[p] > 0.76 && dark[p] < 0.5) / cm2;
     expect(ochre).toBeGreaterThan(0.5);
     expect(ochre).toBeLessThan(3);
     expect(white).toBeGreaterThan(ochre);
     expect(white).toBeLessThan(20);
+  });
+  it('kraft has a few dark shives in an even ground (two copies of the tile: some 1.6 times as many on the sheet)', () => {
+    const k = paperTile('kraft')!, shives = spots((p) => k.dark[p] > 0.85) / cm2, ground = k.dark.reduce((s, v) => s + (v > 0.35 ? 1 : 0), 0) / k.dark.length;
+    expect(k.mm).toBe(mm);
+    expect(shives).toBeGreaterThan(1);
+    expect(shives).toBeLessThan(6);
+    expect(ground).toBeLessThan(0.02);
   });
 });
 
