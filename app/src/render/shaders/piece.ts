@@ -405,7 +405,7 @@ void main() {
     grain = mix(grain, fine * 3.0, u_fine.y);
   }
   float dens = ((pf.f - 0.5) * 2.0 * u_surfA.x + grain * 2.0 * u_surfA2.x) * (0.45 + 0.55 * smoothstep(0.0, 0.35, luma(col)));
-  col = kmScale(col, exp(dens * u_mottle.x));
+  col = kmScale(col, exp(dens * u_mottle.x + (pf.f - 0.5) * 2.0 * u_flocDye));
   // achromatic part for white / undyed sheets (flocs: a little more opaque, lighter), and the felted
   // tooth on light sheets, where KM barely moves a near-white: albedo, so a soft, high key cannot
   // flatten it (critic paper-A/B; mean-preserving)
@@ -416,7 +416,8 @@ void main() {
   //     Dark: dye-dense fibres, shives.
   //     Printed ink lies on top of the fibres and covers them (x the ink's transmittance): no pale
   //     hairs scratched across dark ink (critic paper-L).
-  vec3 lightC = min(mix(paperLin, vec3(1.0), 0.45) * u_fibTint, vec3(1.0));
+  //     (a pale fibre took less dye: a paler brown on brown. Mixed with white it was a pink scratch)
+  vec3 lightC = min(mix(kmScale(paperLin, 0.22), vec3(1.0), 0.12) * u_fibTint, vec3(1.0));
   float fibK = u_surfA.y * luma(inkT);
   // (undyed specks: small and round, 0.1 to 0.2 mm, at random)
   float sp = 0.0;

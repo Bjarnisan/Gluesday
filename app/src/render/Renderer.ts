@@ -89,7 +89,7 @@ import { spillRelief } from '../spill/relief';
 import { cardSheet, type CardSheet } from '../sheet/card';
 import type { LiftedCorner } from '../sheet/sheet';
 import { meanColor } from '../build/pieceColour';
-import { cardColour, sheetColour, sheetNature, type SheetNature } from '../sheet/nature';
+import { cardColour, dyeSplit, sheetColour, sheetNature, type SheetNature } from '../sheet/nature';
 import { bendLight, cornerOf, SheetPass, setCorner, setRim, sheetLight } from './sheetDraw';
 import { SHEET_FS, SHEET_VS } from './shaders/sheet';
 import { CORNER_KEEP_FS, CornerKeep, type Box4 } from './cornerKeep';
@@ -266,7 +266,7 @@ export interface Region {
 const SURFACE_ID: Record<string, number> = { none: 0, wood: 1, 'cutting-mat': 2, linen: 3, 'kraft-desk': 4, felt: 5 };
 const LIFT_MM = 3.0;
 /** Flocs (model/pulp.ts) in this renderer's cloud texture: its strength per share, and its largest cell against the size of a floc. */
-const FLOC_SUM = 6.2, FLOC_CELL = 1;
+const FLOC_SUM = 4.4, FLOC_CELL = 1.25;
 /** Largest diffusion radius (mm) of what is seen through a translucent paper. */
 const FROST_MAX_MM = 3.5;
 /** Largest neighbourhood (mm) the SCENE passes read in screen space (the frost of translucent papers reads acc). */
@@ -1942,8 +1942,10 @@ export class Renderer {
     const ts = clamp(tex.strength, 0, 2);
     const rs = 1 + (ts - 1) * 0.7;
     const hT = surf.bump[0] * fs * (0.5 + paper.roughness) * rs;
-    const hF = surf.bump[1] * fs * (0.2 + 0.5 * paper.fiberStrength) * rs;
-    const hK = surf.bump[2] * fs * rs;
+    // (the tooth of the baked tile has its fibres standing up by 0.12: finish.ts)
+    const down = surf.matted ? 0.12 * hT : 0;
+    const hF = surf.bump[1] * fs * (0.2 + 0.5 * paper.fiberStrength) * rs * (surf.matted ? 0 : 1) - down;
+    const hK = surf.bump[2] * fs * rs - down;
     const hC = surf.bump[3] * fs * rs;
     const pat = surf.pattern;
     const gloss = pp.gloss ?? paper.gloss;
@@ -1975,7 +1977,12 @@ export class Renderer {
     const light = Math.min(1, Math.max(0, (baseLum - 0.3) / 0.5));
     // how uneven its pulp is, through the part that is plain light and dark (lightK: its sign does not matter, near 0 there is little to see)
     const lightK = light * light * (3 - 2 * light) * (1 - plain) - 0.42 * gain * plain;
-    const flocs = nature ? (FLOC_SUM * nature.share * lightK) / (lightK * lightK + 0.01) : 0;
+    // of a dyed sheet most of it is more and less dye (sheet/nature.ts dyeSplit); where there is more fibre it is darker
+    const split = nature && plain > 0 ? dyeSplit(own ?? [base[0] ** 2.2, base[1] ** 2.2, base[2] ** 2.2]) : null;
+    const flocs = nature ? ((split ? -1 : 1) * FLOC_SUM * nature.share * (split ? 1 - plain + plain * split.plain : 1) * lightK) / (lightK * lightK + 0.01) : 0;
+    // (beside what its kind has already, u_surfA.x: the piece shader's own factors)
+    const dark = Math.min(1, baseLum / 0.35), had = form * (nature?.clouds ?? 1) * (0.45 + 0.55 * dark * dark * (3 - 2 * dark)) * (1 - 0.7 * plain);
+    const flocDye = nature && split ? Math.max(0, FLOC_SUM * nature.share * plain * split.dye - had) * ts : 0;
     const formW = surf.whiteFormation + (0.35 * form - surf.whiteFormation) * plain;
     const hairK = 0.5 + 0.5 * Math.min(1, Math.max(0, (baseLum - 0.01) / 0.09));
     p.f('u_base', Math.min(base[0] * tone, 1), Math.min(base[1] * tone, 1), Math.min(base[2] * tone, 1))
@@ -2006,7 +2013,8 @@ export class Renderer {
       .f('u_twoTaps', drawnOnce(paper.id) ? 0 : 1)
       .f('u_surfHd', hT * mtf(1.3), hF * mtf(0.15), hK * mtf(0.35), hC * mtf(1.7))
       .f('u_surfA', form * (nature?.clouds ?? 1) * ts, (paleFibresOf(surf, pale) / gain) * (nature?.fibres ?? 1) * ts, surf.albedo[2] * ts, surf.albedo[3] * (nature?.clouds ?? 1) * ts)
-      .f('u_surfA2', toothOf(surf, pale) * (nature?.grain ?? 1) * ts, (Math.abs(flocs) > formW ? flocs : formW) * ts, surf.glossMottle, surf.peel)
+      .f('u_surfA2', toothOf(surf, pale) * (nature?.grain ?? 1) * ts, (split || Math.abs(flocs) > formW ? flocs : formW) * ts, surf.glossMottle, surf.peel)
+      .f('u_flocDye', flocDye)
       .f('u_mottle', 1 - 0.7 * plain, lightK, grainOf(surf, pale) / Math.max(toothOf(surf, pale), 1e-6), shade * keep)
       .f('u_fine', specksOf(surf, pale, gain) * (nature?.fibres ?? 1) * ts, fineOf(surf, plain))
       .f('u_formMm', nature ? FLOC_CELL * nature.mm : surf.formMm)
