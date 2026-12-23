@@ -26,6 +26,11 @@ export function noise1(seed: number): (t: number) => number {
 }
 
 export const STEP_MM = 0.12;
+/**
+ * A curve through a long run and then a short one comes in so fast that it swings far past the turn (4 mm in a scribble with lines 30 mm long: a row
+ * of round tongues). In a drawn line it comes in and leaves with at most this many times the way between the two points: a small loop, as a hand makes.
+ */
+const OVERSHOOT = 2.5;
 
 export function handStroke(st: MarkStroke, index: number): Sample[] {
   const seed = (st.seed ?? 1) * 7919 + index * 131 + 5;
@@ -40,10 +45,13 @@ export function handStroke(st: MarkStroke, index: number): Sample[] {
     const len = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
     if (len < 1e-6) continue;
     const n = Math.max(2, Math.ceil(len / STEP_MM));
+    const into = Math.hypot(p2[0] - p0[0], p2[1] - p0[1]) / 2, out_ = Math.hypot(p3[0] - p1[0], p3[1] - p1[1]) / 2, most = OVERSHOOT * len;
+    const slow = st.drawn && Math.max(into, out_) > most ? [Math.min(1, most / into), Math.min(1, most / Math.max(1e-6, out_))] : null;
     for (let k = 0; k < n; k++) {
       const t = k / n, t2 = t * t, t3 = t2 * t;
-      const c = (d: number) =>
-        0.5 * (2 * p1[d] + (p2[d] - p0[d]) * t + (2 * p0[d] - 5 * p1[d] + 4 * p2[d] - p3[d]) * t2 + (3 * p1[d] - p0[d] - 3 * p2[d] + p3[d]) * t3);
+      const c = (d: number) => slow
+        ? (2 * t3 - 3 * t2 + 1) * p1[d] + (t3 - 2 * t2 + t) * slow[0] * 0.5 * (p2[d] - p0[d]) + (3 * t2 - 2 * t3) * p2[d] + (t3 - t2) * slow[1] * 0.5 * (p3[d] - p1[d])
+        : 0.5 * (2 * p1[d] + (p2[d] - p0[d]) * t + (2 * p0[d] - 5 * p1[d] + 4 * p2[d] - p3[d]) * t2 + (3 * p1[d] - p0[d] - 3 * p2[d] + p3[d]) * t3);
       const pr = p1[2] === undefined || p2[2] === undefined ? undefined : p1[2] + (p2[2] - p1[2]) * t;
       raw.push({ x: c(0), y: c(1), p: pr });
     }

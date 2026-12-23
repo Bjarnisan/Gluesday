@@ -50,5 +50,5 @@ export function unpackStroke(s: StoredStroke): MarkStroke {
   }
   const skill = s.k / 100;
   // the line is the one the person drew: no shake at any skill (skill still shapes the pressure of a mouse line)
-  return { tool: s.t, color: s.c, widthMm: s.w / 10, points, skill, shake: 0, seed: s.s, ...(skill >= 0.99 ? { clean: true } : {}) };
+  return { tool: s.t, color: s.c, widthMm: s.w / 10, points, skill, shake: 0, drawn: true, seed: s.s, ...(skill >= 0.99 ? { clean: true } : {}) };
 }

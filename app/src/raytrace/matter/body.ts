@@ -133,6 +133,12 @@ fn absorption(depth: f32, col: vec3f) -> vec3f {
 }
 /** Colour of the sheet itself, and what of white the ink on it leaves (there and back), at a point of its face. */
 struct Dye { base: vec3f, ink: vec3f };
+/** What a share more of dye does to each colour of light, in ln, in luminance as much as if all became darker alike. (More dye takes little from the light a sheet throws back anyway and
+ *  most from the rest: d ln R = -(1 - R) / (1 + R) per share. So blue has deeper and paler blue in it, not grey patches. Measured on references 08 kids-cutout-collage-flowers.) */
+fn dyeShare(col: vec3f) -> vec3f {
+  let Y = vec3f(0.2126, 0.7152, 0.0722) * max(col, vec3f(1e-3)); let K = (1.0 - col) / (1.0 + col);
+  return K * (Y.x + Y.y + Y.z) / max(dot(Y, K), 1e-3);
+}
 /** How far one mm on the card is in the picture of the sheet (its two columns); 0 = not known. Set by BODY_STEP. */
 var<private> uvMm: mat2x2f;
 /** Ink creeps along the fibres before it dries: the picture is looked up a little beside the point, so edges in it fray. mm */
@@ -167,12 +173,10 @@ fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
   let bare = m.sheet.rgb;
   if (!printed) {
     // dye settles where the pulp is dense. White has none to settle
-    // (more dye takes little from the light a sheet throws back anyway and most from the rest: d ln R = -(1 - R) / (1 + R) per share of dye. So blue has deeper and
-    // paler blue in it, not grey patches. Measured on references 08 kids-cutout-collage-flowers; a quarter is plain light and dark. In luminance the same as before)
+    // (a quarter is plain light and dark)
     var cl = m.form.y * cloud + m.form.z * blotch; let own = clamp(dot(col, vec3f(0.2126, 0.7152, 0.0722)), 0.02, 1.0);
     if (M.pulp.x > 0.0) { cl += M.pulp.x * flocs(M, mm, M.pulp.y); }
-    let Y = vec3f(0.2126, 0.7152, 0.0722) * max(col, vec3f(1e-3)); let K = (1.0 - col) / (1.0 + col);
-    var c = col * exp(cl * min(-log(own), 1.0) * (0.25 + 0.75 * K * (Y.x + Y.y + Y.z) / max(dot(Y, K), 1e-3)));
+    var c = col * exp(cl * min(-log(own), 1.0) * (0.25 + 0.75 * dyeShare(col)));
     if (M.nature.w > 0.0) { let k = HAIRS * M.nature.w * hairs(M, mm, px) * min(-log(own), 1.0); c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(k, 0.0, 0.6)) * exp(min(k, 0.0)); }
     let t = markTone(M, mm); c = mix(c, sqrt(max(c, vec3f(1e-4))) * 0.94, clamp(t.y * min(-log(own), 1.0), 0.0, 0.5)) * (1.0 - t.x * vec3f(0.9, 1.0, 1.15));
     // undyed specks, 0.1 to 0.2 mm, at random (as Standard's: render/shaders/piece.ts)
@@ -209,7 +213,8 @@ fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f3
   let d0 = dyeAt(m, M, uv, p.xy, px, f0);
   // a fibre that took up less dye is paler, one that took more deeper
   // (uneven dye makes a sheet paler on average, dark colours most: the mean stays what the sheet looks like)
-  let lc = vec3f(log(clamp(dot(d0.base, vec3f(0.2126, 0.7152, 0.0722)), 0.02, 1.0)));   // (darker and lighter, in one hue: more and less dye made yellow orange and green)
+  // (not by the whole colour once more: that made yellow orange and green. And not all colours alike: that made blue pale and grey, like felt)
+  let lc = log(clamp(dot(d0.base, vec3f(0.2126, 0.7152, 0.0722)), 0.02, 1.0)) * (0.1 + 0.9 * dyeShare(d0.base));
     let ds = M.dye * TONE_SD * lc;
   // (where strands lie the sheet is denser: less gets through)
   var deep = M.depth; if (M.pad1 > 0.0) { let t = strandsAt(m, weaveOf(m), ownPlace(m, p.xy), px); deep *= 1.0 + M.pad1 * max(t.x, t.y); }
