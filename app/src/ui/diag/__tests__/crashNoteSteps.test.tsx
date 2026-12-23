@@ -64,6 +64,12 @@ describe('crash note: without the last change', () => {
     expect(link?.cls).toContain('dg-link');
   });
 
+  it('a new card that was never autosaved: the restore button names the card it brings back', () => {
+    const b = buttons(html(info({ lostCard: 'New card', card: { name: 'Old card', layers: 2, savedAt: T(21, 41) }, steps: null })));
+    expect(b.find((x) => x.cls.includes('pk-btn-primary'))?.text).toContain('Restore “Old card”');
+    expect(b.some((x) => x.text.includes('Restore my card'))).toBe(false);
+  });
+
   it('recommended (loop, just opened, render error): "without" is the primary button', () => {
     const b = buttons(html(info({ steps: steps({ recommendWithout: true }) })));
     expect(b.find((x) => x.cls.includes('pk-btn-primary'))?.text).toContain('Restore without the last change');
