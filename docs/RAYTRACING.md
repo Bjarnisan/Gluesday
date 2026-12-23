@@ -579,6 +579,10 @@ times a live one.
 - Masking tape has its crepe as real relief (`crepe()`), not as painted light: fine wavy ridges across the strip, everywhere, 2 to 3 mm long,
   that run into each other (reference 07 crepe-roll-texture, compared at the same number of pixels per mm). Single folds on a flat strip looked like brown marks, folds in fixed columns stood in rows. For a photo the app's picture of a tape is painted as if
   the lamp hung straight above; the photo's own light does the rest.
+- **The noise filter is told how unevenly dye and ink were taken up** (`dyeSeen`). Before, it took that for noise: printed green kept 65 % of its finest grain at 600 samples, brown 72 %;
+  now 86 and 95 % (measured against a separate picture of 3000 samples; dyed, white and torn paper kept 91 to 100 % all along). Without a filter 3000 samples still have twice as much noise as fibre.
+- **Very best** is 3000 dots and 1200 samples: 7 minutes on the RTX 3080 with nothing else on it (1:41 of that before the first light, for a card with hot glue). It was 3600 dots and 2500 samples, about
+  27 minutes, and looked no different. More bounces (40), no limit on bright light, finer meshes, marks painted twice as fine and loose fibres on the faces were tried at 600 samples and changed nothing one sees.
 - **The noise filter** treats two colours on one sheet as an edge (`COLOUR_EDGE`). Without it a red line grew along the tree's trunk. In a photo with a number of a shot it fits the paper's surface over
   9 x 9 dots (`WIDE_FIT`), and weighs how light a dot is as it is seen, on the colour of the paper (`eyeOf`): in light alone (seen, divided by the paper's colour) dark red card has next to no green to
   divide by, every small gleam counted as something real, and stayed as a lone bright dot.

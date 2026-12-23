@@ -27,7 +27,7 @@ export type QualityId = 'quick' | 'good' | 'best';
 export const QUALITIES: readonly { id: QualityId; name: string; long: number; samples: number }[] = [
   { id: 'quick', name: 'Quick', long: 2000, samples: 200 },
   { id: 'good', name: 'Good', long: 3000, samples: 600 },
-  { id: 'best', name: 'Very best', long: 3600, samples: 2500 },
+  { id: 'best', name: 'Very best', long: 3000, samples: 1200 },
 ];
 
 const PREVIEW = { long: 520, samples: 40 };
@@ -128,10 +128,14 @@ async function whole(p: Project): Promise<{ project: Project; doors: Left }> {
 /** The card and how its moving parts were left: another photo of the same is one of the same scene. */
 const stamp = (p: Project): string => JSON.stringify([p, useMech.getState().left]);
 
+/** Before the first light: the pieces in full detail, the hot glue laid (60 to 100 s on an RTX 3080, the most where there is hot glue). */
+const READY_MS = 60000;
+/** A small picture keeps the graphics card waiting between its passes: a photo goes this much faster (15 000 against 26 000 dots a ms). */
+const SMALL = 1.7;
 /** How long a photo takes here, ms. */
 export function guessMs(q: QualityId, speed: number | null, most = Infinity): number | null {
   const s = QUALITIES.find((x) => x.id === q)!, long = Math.min(s.long, most);
-  return speed ? (long * long * 0.75 * s.samples) / speed : null;
+  return speed ? READY_MS + (long * long * 0.75 * s.samples) / speed : null;
 }
 
 /** The dialog opens: a photo under way or just taken is shown again, else the card as it is now is laid on the table. */
@@ -220,7 +224,7 @@ async function only(job: (signal: AbortSignal) => Promise<void>): Promise<void> 
 
 /** The best this computer has shown: short jobs only show their overhead, and so do the first passes of a small picture. */
 const measure = (p: { speed: number; samples: number }): void => {
-  if (p.samples >= 10 && p.speed > (get().speed ?? 0)) set({ speed: p.speed });
+  if (p.samples >= 10 && p.speed * SMALL > (get().speed ?? 0)) set({ speed: p.speed * SMALL });
 };
 
 /** Small pictures of all the angles, the chosen one first. */

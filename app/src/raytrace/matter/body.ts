@@ -226,6 +226,15 @@ fn dyeAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
   }
   return d;
 }
+/** What colour that is to the eye, dye and ink of this one fibre together: for the noise filter, which else sees the even colour of the sheet. */
+fn dyeSeen(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre, even_: vec3f) -> vec3f {
+  let d = dyeAt(m, M, uv, mm, px, f);
+  let lc = log(clamp(dot(d.base, vec3f(0.2126, 0.7152, 0.0722)), 0.02, 1.0)) * (0.1 + 0.9 * dyeShare(d.base)); let ds = M.dye * TONE_SD * lc;
+  let c = d.base * exp(clamp(M.dye * f.tone, -0.8, 0.9) * lc - 0.5 * ds * ds);
+  if (m.sheet.w < 0.5) { return c; }
+  // (half of the light came in through other ink than it goes out through: that half is even)
+  return c * sqrt(d.ink * clamp(even_ / max(d.base, vec3f(1e-3)), vec3f(0.0), vec3f(1.0)));
+}
 fn ownPlace(m: Mat, mm: vec2f) -> vec2f { return weaveOf(m).grain * (mm + fract(m.fleck.w * vec2f(7.13, 13.7)) * 97.0); }
 fn ownSlope(m: Mat, mm: vec2f, px: f32) -> vec2f {
   let W = weaveOf(m); if (!W.own) { return vec2f(0.0); }
@@ -392,6 +401,8 @@ export const BODY_STEP = /* wgsl */ `
             s.a = mix(s.a, INK_SHEEN.x, full); s.F0 = mix(s.F0, vec3f(INK_SHEEN.y), full);
           }
           // (what the noise filter knows of the paper: its shine is part of the colour, and fibres are no noise)
+          // (and it is told how unevenly the fibres took dye or ink: it took that for noise, and a third of the finest grain in print was gone. White has none)
+          if (b == 0u && over.on == 0u && (M.white.w <= 0.5 || m.sheet.w > 0.5)) { sA += vec4f(thr / fair * (dyeSeen(m, M, uv, p.xy, pxMm, f, col) - col), 0.0); }
           if (b == 0u && lens.on) { sN += vec4f(WET_RELIEF * (s.n - ns), 0.0); }
           if (b == 0u && (over.on == 0u || over.ior == 1.0)) { sA += vec4f(thr / fair * M.f0, 0.0); sN += vec4f(s.n - ns, 0.0); }
         }
