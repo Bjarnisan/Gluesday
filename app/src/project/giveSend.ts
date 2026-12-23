@@ -6,8 +6,7 @@ import { useStore } from '../state/store';
 import { giveDoc, giveSummary, packGiveCopy, safeSound, type GiveOptions, type GivePacked, type GiveSummary } from './giveCopy';
 import { trimForGive } from './giveTrim';
 import { makeThumbnail } from './io';
-import * as cardFile from './zip';
-import { PROJECT_EXT, sanitizeProjectName } from './zip';
+import { PROJECT_EXT, sanitizeProjectName, tooBigToOpen } from './zip';
 import { DEFAULT_PROJECT_NAME } from '../model/factory';
 
 export interface GiveFile {
@@ -37,15 +36,6 @@ export async function safePicture(bytes: Uint8Array, mime: string): Promise<{ by
   const again = await drawnAgainExact(bytes, mime);
   return again ? { bytes: again, mime: 'image/png', redrawn: true } : null;
 }
-
-interface TooBig {
-  why: string;
-  advice: string;
-}
-
-/** The card file reader's own check that a finished file opens again (project/zip.ts), where the reader has one. */
-const tooBigToOpen = (bytes: Uint8Array, doc: Project): TooBig | null =>
-  ((cardFile as unknown as Record<string, unknown>)['tooBigToOpen'] as ((b: Uint8Array, p: Project) => TooBig | null) | undefined)?.(bytes, doc) ?? null;
 
 export async function buildGiveCopy(project: Project, opts: GiveOptions & { thumbnail?: boolean } = {}): Promise<GiveFile> {
   const summary = giveSummary(project, liveSteps(), opts);
@@ -83,6 +73,7 @@ export async function buildGiveCopy(project: Project, opts: GiveOptions & { thum
   const thumb = opts.thumbnail === false ? null : await makeThumbnail(differs ? doc : project);
   const name = sanitizeProjectName(project.name) || DEFAULT_PROJECT_NAME;
   const file = packGiveCopy(doc, packed, thumb);
+  // the reader's own check that the finished file opens again
   const big = tooBigToOpen(file, doc);
   if (big) throw new Error(`This copy would be too big to open, so it was not made. ${big.why} ${big.advice}`);
   return { bytes: file, fileName: `${name} (copy to give)${PROJECT_EXT}`, summary, trimmed: trimmed.count, missing, redrawn, leftOut };

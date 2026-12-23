@@ -28,12 +28,12 @@
  *   - when the card was begun and last changed
  *   - the part of a cut-out photo that does not show (project/giveTrim.ts)
  */
-import { strToU8, zipSync, type Zippable } from 'fflate';
+import { strToU8, type Zippable } from 'fflate';
 import type { AssetMeta, ID, Layer, PeelMark, Project } from '../model/types';
 import { groupIndex, type GroupSet } from '../model/groups';
 import { allLayers, PAGE_IDS } from '../model/pages';
 import { SR } from '../sound/dsp';
-import { PROJECT_JSON, THUMBNAIL_PATH, assetPath, referencedAssetIds } from './zip';
+import { PROJECT_JSON, THUMBNAIL_PATH, assetPath, referencedAssetIds, zipCard } from './zip';
 
 /** Every part of a card: does it go along in a copy for somebody else? */
 const CARRIED: Record<keyof Project, 'carry' | 'leave'> = {
@@ -518,14 +518,18 @@ export interface GivePacked {
   bytes: Uint8Array;
 }
 
+/** A picture's id as the card file reader takes it (project/zip.ts). */
+const PLAIN_ID = /^[\w-][\w.-]{0,99}$/;
+
 /** The bytes of the copy: the card, its pictures and a small preview. Nothing else is written. */
 export function packGiveCopy(doc: Project, assets: GivePacked[], thumbnail?: Uint8Array | null): Uint8Array {
   const files: Zippable = { [PROJECT_JSON]: [strToU8(JSON.stringify(doc)), { level: 6 }] };
   for (const a of assets) {
-    if (!doc.assets[a.id]) continue; // only what the card lists
+    if (!doc.assets[a.id] || !PLAIN_ID.test(a.id)) continue; // only what the card lists, under a name that is no path
     const path = assetPath(a.id, a.mime);
     files[path] = [a.bytes, { level: /\.(png|jpg|webp|gif|avif)$/.test(path) ? 0 : 6 }];
   }
   if (thumbnail?.length) files[THUMBNAIL_PATH] = [thumbnail, { level: 0 }];
-  return zipSync(files);
+  // (written so that the reader opens it again: project/zip.ts)
+  return zipCard(files);
 }

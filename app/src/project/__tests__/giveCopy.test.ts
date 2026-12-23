@@ -9,7 +9,7 @@ import type { AssetMeta, Project } from '../../model/types';
 import { giveChoices, giveDoc, giveLine, giveSummary, packGiveCopy, safeSound } from '../giveCopy';
 import { wavBytes, wavSamples } from '../../puppet/clips';
 import { hiddenPixels, keepSpans, paintHidden, trimCandidates, trimMargin } from '../giveTrim';
-import { normalizeProject } from '../zip';
+import { normalizeProject, tooBigToOpen, unpackProject } from '../zip';
 
 const meta = (id: string, kind: AssetMeta['kind'], name: string, extra: Partial<AssetMeta> = {}): AssetMeta => ({ id, kind, name, mime: kind === 'mask' ? 'image/png' : 'image/jpeg', width: 400, height: 300, createdAt: 1_700_000_000_000, ...extra });
 
@@ -110,6 +110,30 @@ describe('a copy to give to somebody: the file', () => {
     const files = unzipSync(bytes);
     expect(Object.keys(files).sort()).toEqual(['assets/a_mask.png', 'assets/a_used.jpg', 'assets/thumbnail.png', 'project.json']);
     expect(JSON.parse(strFromU8(files['project.json']))).toEqual(JSON.parse(JSON.stringify(doc)));
+  });
+
+  it('a large and very even card is given so that it opens again', () => {
+    const p = createProject({ name: 'x' });
+    const star = createTextLayer(p, 'A');
+    p.layers = Array.from({ length: 9000 }, (_, i) => ({ ...star, id: `s${i}` }));
+    // blank pictures, 40 MB together
+    const blank = Array.from({ length: 5 }, (_, i) => ({ id: `b${i}`, mime: 'image/png', bytes: new Uint8Array(8 * 1024 ** 2) }));
+    p.assets = Object.fromEntries(blank.map((b) => [b.id, meta(b.id, 'source', b.id, { mime: 'image/png' })]));
+    p.layers.push(...blank.map((b) => createImageLayer(p, { sourceAssetId: b.id, maskAssetId: null, crop: { x: 0, y: 0, w: 4, h: 3 }, name: 'blank' })));
+    const { doc } = giveDoc(p);
+    const file = packGiveCopy(doc, blank);
+    expect(tooBigToOpen(file, doc)).toBeNull();
+    const back = unpackProject(file);
+    expect(back.project.layers).toHaveLength(9005);
+    expect(back.assets.size).toBe(5);
+  });
+
+  it('a picture whose id would be a path is not written', () => {
+    const p = busyCard();
+    const { doc } = giveDoc(p);
+    doc.assets['../x'] = { ...doc.assets.a_used, id: '../x' };
+    const files = unzipSync(packGiveCopy(doc, [{ id: '../x', mime: 'image/png', bytes: Uint8Array.from([1]) }, { id: 'a_used', mime: 'image/jpeg', bytes: Uint8Array.from([2]) }]));
+    expect(Object.keys(files).sort()).toEqual(['assets/a_used.jpg', 'project.json']);
   });
 
   it('says in one line what is in it and what is not', () => {
