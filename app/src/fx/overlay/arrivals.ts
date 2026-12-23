@@ -6,12 +6,24 @@
 import { glueZigzag, liftShadow, liftView, lineUpTo } from '../../motion/handMotion';
 import type { ID, Layer, Project } from '../../model/types';
 import { resolveLook } from '../../model/look';
+import { effectiveDefault } from '../../state/pieceDefaults';
 import { arrivePose, arriveStarts, dropPose, stickPose, type How, carryLift, GLUE_MS, IN_AIR, mannerOf, SETTLE_MS, settlePose, type Manner } from '../arriveMotion';
 import { ringBounds } from '../rip';
 import { clamp01, smooth, type Pt } from '../types';
 import { patchOf, ringsPath, spriteOf, takeShot, type Canvas, type Sprite, type View } from './sprites';
 import type { StageHost } from './stage';
 import { drawNeedle, sewMs } from './needle';
+import { handsWanted, useHands } from '../../hands/settings';
+import type { BringingHand, CarryingHand, Who } from './placeHands';
+
+/** View > Show hands: loaded when it is on, never otherwise. */
+type Hands = typeof import('./placeHands');
+let hands: Hands | null = null;
+export function readyHands(): void {
+  if (!hands && handsWanted()) void import('./placeHands').then((m) => (hands = m), () => undefined); // (decoration only)
+}
+const handsNow = (): Hands | null => (readyHands(), handsWanted() ? hands : null);
+const whoOf = (project: Project, skill: number): Who => ({ project, skill, card: useHands.getState().card, left: !!project.desk?.left });
 
 const WAIT_MS = 600;
 /** The picture from before gives way at the end, so the piece's own shadow does not pop in. */
@@ -54,6 +66,14 @@ function laid(line: { points: Pt[]; widthMm: number }, share: number): Path2D {
   }
   return path;
 }
+
+/** A strip of tape along its own turn: from `lo` to `hi`, between `y0` and `y1` across. */
+function strip(rings: Pt[][], turn: number) {
+  const c = Math.cos(turn), n = Math.sin(turn);
+  const along = rings.flat().map(([px, py]) => px * c + py * n), cross = rings.flat().map(([px, py]) => -px * n + py * c);
+  return { lo: Math.min(...along) - 1, hi: Math.max(...along) + 1, y0: Math.min(...cross) - 2, y1: Math.max(...cross) + 2, at: (d: number, e: number): Pt => [d * c - e * n, d * n + e * c] };
+}
+
 interface Arrival {
   ids: ID[];
   project: Project;
@@ -66,6 +86,8 @@ interface Arrival {
   sewing?: boolean;
   t0: number;
   totalMs: number;
+  skill: number;
+  hand?: BringingHand;
 }
 interface Carry {
   ids: ID[];
@@ -73,6 +95,7 @@ interface Carry {
   stuck: boolean;
   /** Let go: when, and from how high. */
   down: { at: number; lift: number } | null;
+  hand?: CarryingHand;
 }
 
 export class Arrivals {
@@ -88,12 +111,17 @@ export class Arrivals {
     return { k: (v.zoom * v.dpr * dpi) / MM_IN, ox: v.panX * v.dpr, oy: v.panY * v.dpr };
   }
 
+  private room(mm: number): { w: number; h: number; mm: number; dpr: number } | null {
+    const src = this.host.source();
+    return src && { w: src.width, h: src.height, mm, dpr: this.host.view().dpr };
+  }
+
   /** Called at once after the edit, while the engine's picture is still the one from before. */
   arrive(project: Project, ids: ID[], skill: number): void {
     this.finish();
     const src = this.host.source();
     if (!src || src.width <= 1) return;
-    this.arrival = { ids, project, before: takeShot(src), view: this.view(project.canvas.dpi), manner: mannerOf(skill), bornAt: this.host.now(), pieces: null, t0: 0, totalMs: 0 };
+    this.arrival = { ids, project, before: takeShot(src), view: this.view(project.canvas.dpi), manner: mannerOf(skill), bornAt: this.host.now(), pieces: null, t0: 0, totalMs: 0, skill };
     this.start();
   }
 
@@ -105,7 +133,8 @@ export class Arrivals {
 
   /** A press anywhere ends the sewing at once (it takes longer than the other animations). */
   skipSewing(): void {
-    if (this.arrival?.pieces?.some((p) => p.how === 'sew')) {
+    // (nor does a hand stay in the way of somebody who wants to click)
+    if (this.arrival?.hand || this.arrival?.pieces?.some((p) => p.how === 'sew')) {
       this.arrival = null;
       this.draw();
     }
@@ -115,6 +144,8 @@ export class Arrivals {
     this.finish();
     if (!project || !ids.length) return;
     this.carried = { ids, t0: this.host.now(), stuck, down: null };
+    const h = handsNow(), room = h && this.room(this.view(project.canvas.dpi).k);
+    if (h && room) this.carried.hand = new h.CarryingHand(whoOf(project, effectiveDefault(project, 'skill')), room, this.host.now());
     this.start();
   }
   release(): void {
@@ -162,7 +193,10 @@ export class Arrivals {
     const seen = this.host.visible(shown);
     const found = shown.layers.filter((l) => a.ids.includes(l.id) && seen(l) && !isInk(l)).flatMap((layer) => (a.sewing && layer.kind !== 'craft' ? (this.host.seam?.(shown, layer) ?? []) : this.host.pieces(shown, layer)).map((piece) => ({ layer, piece })));
     if (!found.length) return;
-    const starts = arriveStarts(found.length, a.manner);
+    // (sewing has no hand yet: docs/HANDS.md, step 3)
+    const h = a.sewing || found.some((f) => howOf(f.layer, !!f.piece.line) === 'sew') ? null : handsNow(), slower = h?.SLOWER ?? 1;
+    // (with a hand: it has to come first)
+    const starts = arriveStarts(found.length, a.manner).map((s) => (h ? h.COME_MS + s * slower : s));
     const shot = takeShot(src);
     a.pieces = found.map(({ layer, piece }, i): Piece => {
       const how: How = a.sewing ? 'sew' : howOf(layer, !!piece.line);
@@ -172,17 +206,25 @@ export class Arrivals {
         sprite: spriteOf(shot, a.view, piece.rings, null, piece.print),
         cover: patchOf(a.before, a.view, piece.rings),
         rings: piece.rings,
-        startMs: starts[i] + (glued ? GLUE_MS : 0),
+        startMs: starts[i] + (glued && !h ? GLUE_MS : 0),
         glue: glued,
         tape: layer.kind === 'tape' ? layer.transform.rotation : null,
         how,
         line: piece.line ?? null,
         // (the hand's pace: a careful one is slower)
-        ms: how === 'sew' && piece.line ? sewMs(piece.line.points, a.manner.ms / 500) : a.manner.ms,
+        ms: how === 'sew' && piece.line ? sewMs(piece.line.points, a.manner.ms / 500) : a.manner.ms * (how === 'drop' ? 1 : slower),
       };
     });
     a.t0 = now;
     a.totalMs = Math.max(...a.pieces.map((p) => p.startMs + p.ms));
+    const room = h && this.room(a.view.k);
+    if (h && room) {
+      const px = ([x, y]: Pt): Pt => [x * a.view.k + a.view.ox, y * a.view.k + a.view.oy];
+      a.hand = new h.BringingHand(whoOf(shown, a.skill), room, a.pieces.map((p) => {
+        const s = p.tape === null ? null : strip(p.rings, p.tape);
+        return { rings: p.rings.map((r) => r.map(px)), how: p.how, tape: !!s, line: s ? [px(s.at(s.lo, (s.y0 + s.y1) / 2)), px(s.at(s.hi, (s.y0 + s.y1) / 2))] : p.line && p.line.points.length > 1 ? p.line.points.map(px) : null, startMs: p.startMs, ms: p.ms };
+      }));
+    }
   }
 
   private paint(now: number, engineDrew: boolean): void {
@@ -195,9 +237,9 @@ export class Arrivals {
         if (engineDrew) this.prepare(a, now);
         if (!a.pieces && now - a.bornAt > WAIT_MS) this.arrival = null;
       }
-      if (this.arrival?.pieces && now - a.t0 >= a.totalMs) this.arrival = null;
+      if (this.arrival?.pieces && now - a.t0 >= Math.max(a.totalMs, a.hand?.endMs ?? 0)) this.arrival = null;
     }
-    if (this.carried?.down && now - this.carried.down.at >= SETTLE_MS) this.carried = null;
+    if (this.carried?.down && now - this.carried.down.at >= (this.carried.hand && hands ? hands.GO_MS + 60 : SETTLE_MS)) this.carried = null;
     if (!this.arrival && !this.carried) return this.stop();
     const src = this.host.source();
     if (!src) return;
@@ -214,16 +256,43 @@ export class Arrivals {
   }
 
   private paintArrival(x: CanvasRenderingContext2D, a: Arrival, t: number): void {
+    const v = a.view, { hand } = a;
+    this.paintCovers(x, a, t);
+    if (!hand) return this.paintPieces(x, a, t);
+    const p = a.pieces![0], q = this.stand(a, p, t), c = Math.cos(q.rot), n = Math.sin(q.rot);
+    const b = ringBounds(p.rings), press: Pt = [(b.x0 + (b.x1 - b.x0) * q.at[0]) * v.k + v.ox, (b.y0 + (b.y1 - b.y0) * q.at[1]) * v.k + v.oy];
+    const held = hand.pose(t, ([px, py]) => [q.x + ((px - q.cx) * c - (py - q.cy) * n) * q.view.scale, q.y + ((px - q.cx) * n + (py - q.cy) * c) * q.view.scale], q.rot, q.lift, press);
+    const between = held?.pose === 'pinch'; // the piece is between fingers and thumb; else it all lies over it
+    if (between) hand.draw(x, held, 'under');
+    if (t < a.totalMs) this.paintPieces(x, a, t);
+    if (!between) hand.draw(x, held, 'under');
+    hand.draw(x, held, 'over');
+  }
+
+  /** Where a piece is on its way, px. */
+  private stand(a: Arrival, p: Piece, t: number) {
+    const v = a.view, dpr = this.host.view().dpr, b = ringBounds(p.rings), u = Math.max(0, (t - p.startMs) / p.ms);
+    const pose = p.how === 'drop' ? { dx: 0, dy: 0, push: 0, at: [0.5, 0.5] as Pt, ...dropPose(u, a.manner) } : p.how === 'stick' ? stickPose(u, a.manner) : arrivePose(u, a.manner);
+    const lift = pose.lift * dpr, view = liftView(lift), off = a.hand?.shift(t) ?? [0, 0];
+    const cx = ((b.x0 + b.x1) / 2) * v.k + v.ox, cy = ((b.y0 + b.y1) / 2) * v.k + v.oy;
+    return { ...pose, lift, view, cx, cy, x: cx + pose.dx * dpr + view.dx + off[0], y: cy + pose.dy * dpr + view.dy + off[1] };
+  }
+
+  private still(x: CanvasRenderingContext2D, v: View, s: Sprite, alpha: number): void {
+    x.setTransform(1, 0, 0, 1, 0, 0);
+    x.globalAlpha = alpha;
+    x.drawImage(s.canvas, Math.round(s.x * v.k + v.ox), Math.round(s.y * v.k + v.oy));
+    x.globalAlpha = 1;
+  }
+  /** The card from before, where the pieces are going to be. */
+  private paintCovers(x: CanvasRenderingContext2D, a: Arrival, t: number): void {
+    if (t < a.totalMs) for (const p of a.pieces!) if (p.cover) this.still(x, a.view, p.cover, 1 - clamp01((t - (a.totalMs - FADE_MS)) / FADE_MS));
+  }
+
+  private paintPieces(x: CanvasRenderingContext2D, a: Arrival, t: number): void {
     const v = a.view;
     const mm = (): void => x.setTransform(v.k, 0, 0, v.k, v.ox, v.oy);
-    const still = (s: Sprite, alpha: number): void => {
-      x.setTransform(1, 0, 0, 1, 0, 0);
-      x.globalAlpha = alpha;
-      x.drawImage(s.canvas, Math.round(s.x * v.k + v.ox), Math.round(s.y * v.k + v.oy));
-      x.globalAlpha = 1;
-    };
-    for (const p of a.pieces!) if (p.cover) still(p.cover, 1 - clamp01((t - (a.totalMs - FADE_MS)) / FADE_MS));
-    const dpr = this.host.view().dpr;
+    const still = (s: Sprite, alpha: number): void => this.still(x, v, s, alpha);
     for (const p of a.pieces!) {
       const b = ringBounds(p.rings);
       const u = (t - p.startMs) / p.ms;
@@ -244,15 +313,12 @@ export class Arrivals {
           x.restore();
         }
       }
-      if (u < 0) continue;
+      if (u < 0 && !a.hand?.carries) continue;
       const s = p.sprite;
       if (p.tape !== null) {
         // rolled down from one end: what is down stays put
         const down = smooth(u / 0.75);
-        const c = Math.cos(p.tape), n = Math.sin(p.tape);
-        const along = p.rings.flat().map(([px, py]) => px * c + py * n), cross = p.rings.flat().map(([px, py]) => -px * n + py * c);
-        const lo = Math.min(...along) - 1, hi = lo + (Math.max(...along) + 1 - lo) * down, y0 = Math.min(...cross) - 2, y1 = Math.max(...cross) + 2;
-        const at = (d: number, e: number): Pt => [d * c - e * n, d * n + e * c];
+        const { at, lo, y0, y1, hi: end } = strip(p.rings, p.tape), hi = lo + (end - lo) * down;
         x.save();
         mm();
         x.clip(ringsPath([[at(lo, y0), at(hi, y0), at(hi, y1), at(lo, y1)]]));
@@ -280,11 +346,9 @@ export class Arrivals {
         x.restore();
         continue;
       }
-      const pose = p.how === 'drop' ? { dx: 0, dy: 0, push: 0, at: [0.5, 0.5] as Pt, ...dropPose(u, a.manner) } : p.how === 'stick' ? stickPose(u, a.manner) : arrivePose(u, a.manner);
-      const lift = pose.lift * dpr;
-      const view = liftView(lift), shadow = liftShadow(lift);
-      const cx = ((b.x0 + b.x1) / 2) * v.k + v.ox, cy = ((b.y0 + b.y1) / 2) * v.k + v.oy;
-      x.setTransform(1, 0, 0, 1, cx + pose.dx * dpr + view.dx, cy + pose.dy * dpr + view.dy);
+      const pose = this.stand(a, p, t);
+      const { lift, view, cx, cy } = pose, shadow = liftShadow(lift);
+      x.setTransform(1, 0, 0, 1, pose.x, pose.y);
       x.rotate(pose.rot);
       x.scale(view.scale, view.scale);
       if (lift > 0.2) {
@@ -293,7 +357,7 @@ export class Arrivals {
         x.shadowOffsetX = shadow.dx;
         x.shadowOffsetY = shadow.dy;
       }
-      x.globalAlpha = clamp01(u / 0.08);
+      x.globalAlpha = a.hand?.carries ? 1 : clamp01(u / 0.08);
       x.drawImage(s.canvas, s.x * v.k + v.ox - cx, s.y * v.k + v.oy - cy);
       x.shadowColor = 'transparent';
       x.globalAlpha = 1;
@@ -346,6 +410,10 @@ export class Arrivals {
       x.fillStyle = '#000';
       for (const p of pieces) x.fill(ringsPath(p.rings), 'evenodd');
       x.restore();
+    }
+    if (c.hand) {
+      const rings = pieces.flatMap((p) => p.rings).map((r) => r.map(([px, py]): Pt => [px * v.k + v.ox, py * v.k + v.oy]));
+      c.hand.draw(x, c.hand.pose(rings, now, s.lift * dpr * 0.5, c.down?.at ?? null), rings);
     }
     if (s.push > 0.02) for (const l of layers) if (howOf(l, false) !== 'stick') for (const p of this.host.pieces(shown, l)) this.press(x, v, p.rings, [0.5, 0.5], s.push);
   }

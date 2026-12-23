@@ -54,6 +54,7 @@ uniform vec4 pForm;        // tile mm, mottle CV, blotch CV, gloss mottle
 uniform vec4 pInclude;     // light fibres, dark flecks, grazing, specular comp
 uniform vec3 pFleckTint;
 uniform vec4 pCoat;        // sigma um, peel slope, peel tile mm, show-through
+uniform vec2 pShade;       // shade of this piece (x), undyed specks
 uniform vec3 pSheetCol;    // colour of the unprinted sheet (linear)
 #ifdef P_ALBEDO
 uniform sampler2D pAlbedo;
@@ -200,9 +201,17 @@ const FRAG_SURFACE = /* glsl */ `
   vec4 tT = texture2D( pToothTex, mm / pTooth.x + pOffset.zw );
   // second, turned and smaller tap: the two tiles never line up again
   mat2 R = mat2( 0.8, 0.6, -0.6, 0.8 );
-  vec4 tU = texture2D( pToothTex, R * mm / ( pTooth.x * 0.61 ) + pOffset.wx );
+  #ifdef P_OWN
+    // (strands and ridges keep their direction: turned 6 degrees only, as in Standard)
+    mat2 Q = mat2( 0.9945, 0.1045, -0.1045, 0.9945 );
+    float qS = 0.77;
+  #else
+    mat2 Q = R;
+    float qS = 0.61;
+  #endif
+  vec4 tU = texture2D( pToothTex, Q * mm / ( pTooth.x * qS ) + pOffset.wx );
   vec2 sF = pSlope( tF ), sT = pSlope( tT ), sU = pSlope( tU );
-  vec2 sT2 = ( sT + sU * R ) * 0.7071;
+  vec2 sT2 = ( sT + sU * Q ) * 0.7071;
   float hF = pH( tF.a ), hT = ( pH( tT.a ) + pH( tU.a ) ) * 0.7071;
   float a2 = pFibre.y * pFibre.y * pRest( tF, sF ) + pTooth.y * pTooth.y * 0.5 * ( pRest( tT, sT ) + pRest( tU, sU ) );
   vec2 sSpec = sF * pFibre.y + sT2 * pTooth.y;
@@ -265,6 +274,9 @@ const FRAG_SURFACE = /* glsl */ `
 
   // --- formation
   vec4 tM = texture2D( pFormTex, mm / pForm.x + pOffset.yw );
+  #ifdef P_OWN
+    tM.gb = max( tM.gb, 0.85 * texture2D( pFormTex, Q * mm / ( pForm.x * qS ) + pOffset.zy ).gb );
+  #endif
   float form = pH( tM.r );
   #if !defined( P_WALL )
     float blotch = pH( texture2D( pFormTex, R * mm / ( pForm.x * 1.7 ) + pOffset.zx ).a );
@@ -282,11 +294,13 @@ const FRAG_SURFACE = /* glsl */ `
     #endif
   #endif
   // dye follows the fibre mass: more fibre = darker AND more saturated, so the change is an exponent. White stays white.
-  float od = max( - log( max( pLuma( col ), 1e-3 ) ), 0.35 );
+  // (density of the channels that carry the light: a red sheet's light is all in its red, which is hardly dyed at all)
+  vec3 colD = max( col, vec3( 1e-3 ) );
+  float od = max( pLuma( - log( colD ) * colD ) / pLuma( colD ), 0.35 );
   float dye = ( pForm.y * form + pForm.z * blotch - pFibre.w * ( hF + 0.25 * hT ) ) / od;
   col = pow( max( col, vec3( 1e-4 ) ), vec3( clamp( 1.0 + dye, 0.5, 1.5 ) ) );
-  col = mix( col, pow( max( col, vec3( 1e-4 ) ), vec3( 0.75 ) ), tM.g * pInclude.x );
-  col *= mix( vec3( 1.0 ), pFleckTint, min( tM.b * pInclude.y, 1.0 ) );
+  col = mix( col, pow( max( col, vec3( 1e-4 ) ), vec3( 0.75 ) ), min( tM.g * pInclude.x + smoothstep( 0.6, 2.4, 0.7 * hF + 0.7 * hT ) * pShade.y, 1.0 ) );
+  col *= pShade.x * mix( vec3( 1.0 ), pFleckTint, min( tM.b * pInclude.y, 1.0 ) );
   #ifdef P_ALBEDO
     #if defined( P_INK ) || defined( P_SCREEN )
       // as in the flat renderer: the picture is what the ink lets through, on this sheet's own colour
@@ -393,6 +407,9 @@ const FRAG_SURFACE = /* glsl */ `
       pTrans *= clamp( 1.0 - 0.35 * pThin.z * ( form + 0.5 * blotch ), 0.3, 1.7 );
     #else
       pTrans *= clamp( 1.0 - pThin.z * ( form + 0.5 * blotch ), 0.3, 1.7 );
+    #endif
+    #ifdef P_OWN
+      pTrans *= 1.0 - P_OWN * max( tM.g, tM.b );
     #endif
     #ifdef P_BACKINK
       pTrans *= sqrt( backInk );
@@ -530,13 +547,6 @@ const FRAG_SEE = /* glsl */ `
   vec2 texel = 1.0 / vec2( textureSize( pBehind, 0 ) );
   float pxMm = max( length( dFdx( vPaperMm ) ), length( dFdy( vPaperMm ) ) );
   float rad = min( pSee.y / max( pxMm, 1e-5 ), 14.0 );
-  vec3 below = vec3( 0.0 );
-  for ( int i = 0; i < 16; i ++ ) {
-    float r = rad * sqrt( ( float( i ) + 0.5 ) / 16.0 ), a = 2.3999632 * float( i );
-    vec3 c = texture2D( pBehind, ( gl_FragCoord.xy + r * vec2( cos( a ), sin( a ) ) ) * texel ).rgb;
-    below += pBehindSrgb > 0.5 ? mix( c / 12.92, pow( ( c + 0.055 ) / 1.055, vec3( 2.4 ) ), step( 0.04045, c ) ) : c;
-  }
-  below /= 16.0;
   // light goes back and forth between the sheet and what it lies on. What is lit down there: this sheet's own glow and some bounce
   #ifdef GD_LIT
     vec3 lit = gdAll * pTrans + gdKeep;
@@ -544,6 +554,15 @@ const FRAG_SEE = /* glsl */ `
   #else
     vec3 lit = vec3( pSee.x );
   #endif
+  vec3 below = vec3( 0.0 );
+  for ( int i = 0; i < 16; i ++ ) {
+    float r = rad * sqrt( ( float( i ) + 0.5 ) / 16.0 ), a = 2.3999632 * float( i );
+    vec3 c = texture2D( pBehind, ( gl_FragCoord.xy + r * vec2( cos( a ), sin( a ) ) ) * texel ).rgb;
+    if ( pBehindSrgb > 0.5 ) c = mix( c / 12.92, pow( ( c + 0.055 ) / 1.055, vec3( 2.4 ) ), step( 0.04045, c ) );
+    // (no lighter than white paper down there: glue that touches the sheet has no glint of its own)
+    below += min( c, 1.1 * lit );
+  }
+  below /= 16.0;
   totalDiffuse += below * pSeeT / ( 1.0 - diffuseColor.rgb * min( below / max( lit, vec3( 1e-3 ) ), 0.9 ) );
 }
 #endif

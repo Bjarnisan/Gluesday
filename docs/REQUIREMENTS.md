@@ -44,7 +44,7 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 
 | Area | Met | Partly met | In progress | Designed | Planned | Not started | Standing rule | Superseded | Total | User | Deduced |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| CUT | 44 | 76 | 1 | 30 | 21 | 0 | 0 | 6 | 178 | 41 | 137 |
+| CUT | 45 | 76 | 1 | 30 | 21 | 0 | 0 | 6 | 179 | 42 | 137 |
 | SKL | 19 | 21 | 0 | 21 | 4 | 0 | 1 | 8 | 74 | 15 | 59 |
 | PAP | 16 | 30 | 0 | 3 | 13 | 0 | 0 | 1 | 63 | 13 | 50 |
 | GLU | 26 | 46 | 4 | 68 | 5 | 0 | 0 | 0 | 149 | 49 | 100 |
@@ -56,7 +56,7 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | UI | 56 | 35 | 3 | 11 | 0 | 0 | 8 | 7 | 120 | 37 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 8 | 0 | 50 | 13 | 37 |
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
-| **Total** | **507** | **381** | **15** | **261** | **63** | **2** | **50** | **31** | **1310** | **296** | **1014** |
+| **Total** | **508** | **381** | **15** | **261** | **63** | **2** | **50** | **31** | **1311** | **297** | **1014** |
 
 ### Gaps (Not started)
 
@@ -1583,14 +1583,14 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: Correlation of band width with convex curvature on harness tears ≥0.3.
 - Evidence: build order D15 C7 -> cut-scale-grain W2, edges W4 (design notes, not in repo). Missing: Band width following convexity.
 - Note: r ≥ 0.3 is [E]. The convexity rule comes from PAPER_MECHANICS change 7 and is not named in the D15 row; make sure the role picks it up.
-- Note: 22 Dec: the research on real tears (`references/research/EDGE_SIMULATION.md`) supports this only weakly: one of four measured stretches was clearly wider on bulges than two unrelated lines would give. The band in `app/src/cut/tornLine.ts` therefore follows the side the hand pulls to, not the convexity. Treat r ≥ 0.3 as likely, not proven.
+- Note: 22 Dec: the research on real tears (`references/research/EDGE_SIMULATION.md`) supports this only weakly: one of four measured stretches was clearly wider on bulges than two unrelated lines would give. The band in `app/src/cut/tornLine.ts` therefore follows the side the hand pulls to, not the convexity. Treat r ≥ 0.3 as likely, not proven. Since CUT-179 the band is also up to half as wide again where the tear turns, most on a bulge; the correlation is not measured.
 
 **CUT-132 · White band width per paper** — *Partly met* (owner: build order) · deduced
 
 - Torn white-band width per paper: copy paper 0.3-1.5 mm, coated magazine 0.5-2 mm and brilliant white, cardstock 1-3 mm with visible ply steps, uncoated newsprint 0.5-2 mm grey-white and translucent (back print faintly visible), RC photo paper 0.2-1 mm and clean.
 - Source: Deduced from `references/03-torn-edges/NOTES.md` §1.1, §1.5, §1.6, §1.9: Calibration facts from real photos; the generator must honour them for each paper type.
 - Check: Measure band width on harness tears per paper against the 03 ground-truth photos.
-- Evidence: `app/src/cut/torn.ts` coreMm = paper.tearCoreMm x TORN.core by level, at most a quarter of the narrowest feature, half on dyed-through paper, varied along the tear by `app/src/cut/tornLine.ts` coreGap; `app/src/model/papers.ts` tearCoreMm per paper. Missing: Cardstock ply steps and the translucent grey-white newsprint band; no role names them (closest: C7, edges W4).
+- Evidence: `app/src/cut/torn.ts` coreMm = paper.tearCoreMm x TORN.core by level, at most a quarter of the narrowest feature, half on dyed-through paper, varied along the tear by `app/src/cut/tornLine.ts` coreGap, open stretches about twice as wide since CUT-179; `app/src/model/papers.ts` tearCoreMm per paper. Missing: Cardstock ply steps and the translucent grey-white newsprint band; no role names them (closest: C7, edges W4).
 - Note: Estimates from photos; tune on ground truth.
 
 **CUT-133 · Torn core is always matte** — *Planned* (owner: build order: W4 edges) · deduced
@@ -1932,6 +1932,29 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: U080.
 - Check: Freehand cut, "Window", draw a loop.
 - Evidence: `app/src/candle/tissue.ts`; `candle.test.ts` ("the scrap of tissue behind a window").
+
+**CUT-179 · A wider white strip along a torn edge** — *Met* (owner: team/wide-tear) · user
+
+- The pale strip along a torn edge is wide in places (up to about 3 mm on large pieces of printer paper) and nearly gone a few centimetres further, in every way of showing the card. It is broader where the tear runs across the fibres and where it changes direction. A small piece gets a strip that fits its size, so letters stay easy to read. Skill makes it neater, but it is how paper tears and no mistake, so it is there at every level.
+- Source: 22 Dec. Asked on the review site "Should the white strip along a torn edge be wider?", after pictures in Standard, 3D paper and Ray traced: "Yes, wider everywhere" (owner).
+- Check: On a torn sheet of 80 mm the widest places are over 1.6 and under 3.3 mm and a tenth of the edge has under 0.2 mm; the mean falls from Kindergarten over Weekend crafter to Master; a letter stroke of 4.5 mm gains less than 0.12 mm; Standard, 3D paper, Ray traced and its photo draw the same strip.
+- Evidence: `app/src/cut/tornLine.ts` coreGap (`wide`, `across`, `turn`, WIDE_MAX_MM), `app/src/cut/torn.ts` TORN.wide and lostRuns, `app/src/build/rasterize.ts` stampTornLine, `app/src/build/burnPiece.ts` STRIP_BURNS, `app/src/raytrace/materials.ts` faceTexture. Tests: `tornLine.test.ts` "wide in places and nearly gone in others", "a wide band is broader across the fibres", "a barb the hand made keeps its print", "a wide band runs out where the back skin takes over", "fire takes the strip where it burns", "is carried in the G field below 0"; `materials.test.ts` "draws the torn band where the second line says". Mean width round the 80 mm tree, 4 seeds, before and after: Daycare 0.62 and 0.87 mm, Kindergarten 0.57 and 0.86, Weekend crafter 0.46 and 0.75, Master 0.41 and 0.64, God-like 0.45 and 0.68; one place in a hundred is wider than 2.3 mm at Weekend crafter (1.2 before).
+- Note: These are the pieces. For the card's own torn edge see CUT-180. At Daycare a curl of the paper of about 1 mm can still be bare all through.
+
+**CUT-180 · The card's own torn edge is a real tear** — *Partly met* (owner: team/card-tear) · user
+
+- A card with a torn edge has one torn outline and one pale strip, made the way the pieces' are: they follow the paper and the skill of the card and are the same each time for the same card. Every way of showing the card uses them. A card with any other edge looks as it did, and pieces near the edge keep lying as they do.
+- Source: 22 Dec, "Yes, wider everywhere" (owner, see CUT-179); worked out from it: the card's strip was a guess in Standard only.
+- Check: Turn the table on, choose a torn card edge and change paper and skill. The outline reaches the card's rectangle and never goes beyond it; pieces, glue and shadow end at it; a crumpled or burnt card keeps it.
+- Evidence: `app/src/cut/cardTear.ts`, `app/src/build/cardEdgeField.ts`, `app/src/render/cardTearTex.ts`, `app/src/render/shaders/cardTear.ts`. Tests: `cardTear.test.ts`, `cardEdgeField.test.ts`, `cornerKeep.test.ts`. Exported pictures of cards with the other edges, before and after: the same, except single pixels that differ by 1 of 255.
+- Note: Missing: 3D paper, Ray traced and its photo (there the card is a plain rectangle), print, the cut-out sheet and folding cards, whose fold is never torn. A card with no picture on it counts as dyed through, so its strip is narrow and only a little paler.
+
+**CUT-181 · A white border stops the torn strip before the picture** — *Met* (owner: team/card-tear) · deduced
+
+- Where a white border is asked for, a torn piece's pale strip stays in the border and does not eat into the picture. A Daycare hand may just touch it.
+- Source: 22 Dec, deduced from CUT-179: a person tears round the picture and stops before it.
+- Check: A torn bauble with a white border keeps its whole outline at Weekend crafter and above.
+- Evidence: `app/src/cut/torn.ts` (keepMm, outsidePicture). Test: `tornLine.test.ts` "with a white border the strip stays outside the picture": at most 0.28 mm into the picture at Daycare, 0.05 at Kindergarten and Weekend crafter, 0 above.
 
 ### Superseded in CUT
 
@@ -3994,6 +4017,22 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Check: Two hot-glue strokes on separate glue layers, crossing: one bead with no seam; change the skybox or room and the glue's glints and tint follow it.
 - Evidence: Environment reflection exists in code: `app/src/glue/hotGlueShader.ts:24-27, 99` (u_envOn, envSample, roomL), seen: no. Cross-layer merge: not checked here, no evidence yet (the backlog says the merge works only inside one layer). Row added in the 21 Dec ledger audit (docs/REQUIREMENTS_AUDIT_21DEC.md).
 
+**GLU-155 · Glue flows like real glue** — *In progress* (owner: exp/glue-bead, exp/glue-film, exp/glue-thread, exp/glue-stick, exp/glue-wet) · user
+
+- The flow of hot glue is simulated, with help from research on 3D printers. The gun is held by a hand, so it is unsteady, and the trigger controls the flow. Glue stick and other glues are simulated too.
+- Deduced: several approaches on one test bench (`app/src/glue/sim/bench.ts`), first alone, then again after comparing notes; the flow follows the trigger with a delay; skill works through the hand and the trigger; same card, same result; quick enough to use while drawing.
+- Source: 22 Dec, U085.
+- Check: each approach beside real photos of glue and beside today's glue, at the same size.
+- Evidence so far: none.
+
+**GLU-156 · Blown glitter moves like glitter in a real breath** — *In progress* (owner: exp/glitter-blow) · user
+
+- Glitter sticks differently to different surfaces, a breath is turbulent, and the wind moves across the card.
+- Deduced: flakes hold by glue, paper roughness, static and flake size; the wind slows near the sheet, goes round and over what stands up, and comes in gusts; held glitter on glue stays (GLU-077 and the rows after it still hold).
+- Source: 22 Dec, U086.
+- Check: films beside today's blow; what is left on each surface against published measurements.
+- Evidence so far: none.
+
 **GLU-150 · Hot glue is pressed and stretched over steps** — *In progress* (owner: team/glue) · user
 
 - Where hot glue goes up onto something taller it is squished (nearer the gun); going down it is slightly stretched; a piece laid on glue squishes it.
@@ -5281,20 +5320,23 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Source: 22 Dec, U084. Measured first: over areas of 4 mm and up our card varies by 0.3-0.6 % (0.13 % in a ray traced photo), real sheets in photos by roughly 1-3 %, bowing and camera included (docs/research/PAPER_SAMPLES.md).
 - Check: a bare card beside a real blank sheet, same crop.
 - Deduced: Evenness all the way to the right also evens out the light on the bend (lead decision, 22 Dec; built in bbbca24, 0.3 % left).
-- Evidence so far: `app/src/sheet/` and its tests (white card and copy paper in Standard); photos bend in `app/src/raytrace/shape/`. One corner lifts and the outline and shadows follow it; a thumb fold and low ridges give 0.56-1.00 % over 4-20 mm in Standard; light across a default card is at most 20 % (limit 25 %). tests/zoom seams.mjs passes: the one pixel lay outside the visible picture and was already 1 level off. 3D paper lies on the same sheet, folding cards bend very gently; glue, ink and glitter end at the lifted corner (`cornerKeep.test.ts`); copy paper lifts under 5 mm. Cut pieces have soft clouds in the colour and a bend that fits their size, and the dark line on their lit edge is gone (`app/src/build/pieceColour.ts`, `imperfections.test.ts`); kraft, coloured, construction and watercolour paper are tuned beside real samples (`app/src/model/papers.ts`, `paperSurfaces.test.ts`). Open: cut letters still look completely even close up; kraft in Standard looks a little like leather; pop-up cards are flat in 3D; full Evenness does not take the light off the bend in 3D paper; the photo shows only 0.30-0.52 % over 4-20 mm.
+- Evidence so far: `app/src/sheet/` and its tests (white card and copy paper in Standard); photos bend in `app/src/raytrace/shape/`. One corner lifts and the outline and shadows follow it; a thumb fold and low ridges give 0.56-1.00 % over 4-20 mm in Standard; light across a default card is at most 20 % (limit 25 %). tests/zoom seams.mjs passes: the one pixel lay outside the visible picture and was already 1 level off. Coloured letters, printed ink and kraft have visible paper structure since 3679df58 (blue letter 0.62 / 0.82 L* at 0.6-2 and 0.2-0.6 mm, was 0.17 / 0.18). Open: specks lean one way close up in Standard; letters calmer in 3D paper; pop-up sheets flat in 3D paper; the eight new papers. 3D paper lies on the same sheet, folding cards bend very gently; glue, ink and glitter end at the lifted corner (`cornerKeep.test.ts`); copy paper lifts under 5 mm. Cut pieces have soft clouds in the colour and a bend that fits their size, and the dark line on their lit edge is gone (`app/src/build/pieceColour.ts`, `imperfections.test.ts`); kraft, coloured, construction and watercolour paper are tuned beside real samples (`app/src/model/papers.ts`, `paperSurfaces.test.ts`). Open: cut letters still look completely even close up; kraft in Standard looks a little like leather; pop-up cards are flat in 3D; full Evenness does not take the light off the bend in 3D paper; the photo shows only 0.30-0.52 % over 4-20 mm.
 
 **RND-180 · Things on the desk lie on the desk when the view is tilted** — *Built* (owner: team/three-desk) · deduced
 
 - Scraps, balls, wads and handmade sheets keep their place on the table in the tilted view, in 3D paper and live Ray traced, with a contact shadow; the card hides what is behind it. Straight down is unchanged.
 - Source: found in review, 22 Dec.
-- Evidence: 40239a4; `app/src/desk/top.ts`, `app/src/desk/ui/useTiltedDesk.ts`, `app/src/three/render/desk.ts`, `app/src/desk/__tests__/top.test.ts`. Open: Ray traced shows a plain grey table when tilted; torn letters too dark on the mat in 3D paper; delete animations are still drawn flat on the screen.
+- Evidence: 40239a4; `app/src/desk/top.ts`, `app/src/desk/ui/useTiltedDesk.ts`, `app/src/three/render/desk.ts`, `app/src/desk/__tests__/top.test.ts`. Since 0251f539 both tilted views show the A3 cutting mat of the straight-down view (`app/src/render/workSurface.ts`) or the chosen table, scraps have the same light as straight down, delete animations run in the perspective of the table, and a standing card's shadow falls as far as it reaches (at most 250 mm). Open: a crumpled ball is larger and whiter in flight than when it lies; a slow turn at a steep angle has not been filmed; the pop-up dialog takes 16-17 s before the card stands.
 
 **RND-178 · A ray traced final picture that passes for a photo** — *In progress* (owner: team/ray-photo, team/ray-matter, team/ray-shape) · user
 
 - The final picture in Ray traced may take ten minutes or more. Paper has thickness, fibres and bends; tape and glue are real bodies; light comes from a believable room and falls on a card lying on a real table, seen through a camera. The view while you work stays fast.
 - Source: U083.
 - Check: Side by side with real photos of handmade cards at the same size, a fresh viewer cannot quickly say which is the computer picture.
-- Evidence so far (light, camera, table): View > Take a photo…; `app/src/raytrace/photo/__tests__/photo.test.ts`, `app/scripts/photo-ui.mjs`, docs/RAYTRACING.md "Taking a photo". A blank white card shows its bow and surface under the low window. Still short of the real macro photo: details of 0.1 mm have about a fifth of its light and dark. Light over a bare white card, lamps and bend together: 24, 21, 10 and 24 % on the four measured cards (limit 25 %); its brightest part 240 to 246 of 255 ("Whiter, like the photo"). Materials: dried glue shows by its shine, glitter glue is red from the side, torn bands are felted, tape has straight sides, white card keeps a fine tooth because the noise filter follows the slope of the paper (`app/src/raytrace/matter/` and its `matter.test.ts`, `app/src/raytrace/shape/`, the filter in `shaders.ts`; error against 1500 samples 0.91 % on white card). First picture in about 12 s (median), 9-18 s. The table is measured oak (b33981e). Crumpled cards have sharp folds, poured glitter lies on the glue, burnt edges are charred and clear tape is clean (a7eca0b; `app/src/raytrace/shape/creases.ts`, `onGlue.ts`, `shapeOn.test.ts`). A tour of every kind of card found these faults: folding cards, pop-ups, open doors and advent calendars come out as one flat sheet without a word; hot glue and dried white glue look like beige paint; foil and glitter paper too dark; no gloss on photo paper and stickers; newspaper loses its lines; cotton looks sandy; the snowflake is too thick. Not yet judged by a fresh viewer.
+- Evidence so far (light, camera, table): View > Take a photo…; `app/src/raytrace/photo/__tests__/photo.test.ts`, `app/scripts/photo-ui.mjs`, docs/RAYTRACING.md "Taking a photo". A blank white card shows its bow and surface under the low window. Still short of the real macro photo: details of 0.1 mm have about a fifth of its light and dark. Light over a bare white card, lamps and bend together: 24, 21, 10 and 24 % on the four measured cards (limit 25 %); its brightest part 240 to 246 of 255 ("Whiter, like the photo"). Materials: dried glue shows by its shine, glitter glue is red from the side, torn bands are felted, tape has straight sides, white card keeps a fine tooth because the noise filter follows the slope of the paper (`app/src/raytrace/matter/` and its `matter.test.ts`, `app/src/raytrace/shape/`, the filter in `shaders.ts`; error against 1500 samples 0.91 % on white card). First picture in about 12 s (median), 9-18 s. The table is measured oak (b33981e). Crumpled cards have sharp folds, poured glitter lies on the glue, burnt edges are charred and clear tape is clean (a7eca0b; `app/src/raytrace/shape/creases.ts`, `onGlue.ts`, `shapeOn.test.ts`). A tour of every kind of card found these faults: folding cards, pop-ups, open doors and advent calendars come out as one flat sheet without a word; hot glue and dried white glue look like beige paint; foil and glitter paper too dark; no gloss on photo paper and stickers; newspaper loses its lines; cotton looks sandy; the snowflake is too thick. Not yet judged by a fresh viewer. Torn edges: the photo shows the wider strip of CUT-179, and the view while you work now draws the same strip (before, it guessed an even one all round).
+- Owner's answers, 22 Dec: the table looks used, evening photos are a little darker, one side of a card may be up to 30 % darker in photos (25 % elsewhere), glitter paper lies between a deep colour and bright white sparks, saved pictures show the A3 mat. Built: used tables, evenings, felt, linen and kraft (f9f0ed7e). Being built: glitter paper, the mat in saved pictures.
+- Folding cards (4f059a8c): the photo window asks "How is the card?" and photographs the card standing, open or closed; `app/src/raytrace/shape/standing.ts`, docs/RAYTRACING.md "A card that folds". Open: doors, pop-ups and advent calendars still come out flat and the window says so; the fold of a crumpled card is too straight.
+- Things on the table (team/photo-things): a switch, off unless asked for, lays a pencil, offcuts, scissors, glue and the like round the card; `app/src/raytrace/photo/__tests__/things.test.ts`, docs/RAYTRACING.md "Taking a photo".
 
 ### Superseded in RND
 
@@ -7457,6 +7499,14 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: G11 UI tests.
 - Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `app/src/desk/`, DeskLayer and DeskBroom mounted in `Viewport.tsx`; tests `desk/__tests__/{controls,motion,place,session,shapes}`. 
 
+**DOC-285 · Fetch a thrown-away piece back** — *Partly met* (owner: team/desk-scraps) · user
+
+- "Should you be able to pick up pieces from the desk and use them again?" "Yes, as it lies there" ("Like a real desk. Torn stays torn").
+- A deleted piece is dragged from the desk back onto the card and glued down as it lay: turned as it lay, only the torn half or letter that was taken, a crumpled ball flattened with its creases. One undo step. Also from the broom and the desk's right-click menu ("Put back on the card: …"). Escape or letting go off the card leaves it.
+- The torn edge is the same on the desk and on the card: a pale core on a printed piece, hardly any rim on a piece that shows only its own colour (as the program's own tear cut draws it).
+- Check: `desk/__tests__/putBack.test.ts`; headless browser at 1440 (Daycare) and 1024 (Master), desk and card side by side.
+- Missing: not by dragging in 3D paper and Ray traced; offcuts, tape wads and backings cannot be taken; a half or a letter comes back without the pen lines drawn on the piece; creases are drawn on the piece, not simulated like the card's; pieces thrown away before this cannot be taken; the dents of pieces that lay on top are not kept; in the tilted views a fetched half shows no core along its tear.
+
 **DOC-206 · 'Scraps in the picture' toggle** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
 - Scraps are not in exports or captured photos by default; a per-card 'Scraps in the picture' toggle (Render tab, Camera > Table) turns the table on and widens the card framing margin so nearby scraps are in shot; surrounds without a table never show scraps.
@@ -8513,6 +8563,15 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Source: 22 Dec. The owner's answer to the little-sibling experiment: "Yes, but only when I pause".
 - Check: `app/src/sibling/__tests__/`; used in the running app in a headless browser.
 - Evidence: `app/src/sibling/`; tests `mind.test.ts`, `things.test.ts`, `door.test.ts`; branch team/sibling.
+
+**UI-123 · Hands can be shown doing the work** — *In progress* (owner: team/hands) · user
+
+- One switch shows hands cut out of card in the animations: crumpling first, then everything else a hand does.
+- Deduced: off at first; one shared set of hands for the whole program, cut at the card's skill level; they never catch the pointer or hide what must be clicked; none with less motion.
+- Source: review site, 22 Dec: "Make it an option. Will have to add hand for all the other stuff as well then".
+- Owner, 22 Dec: placing a piece with hands on takes about 1 second ("A little faster, about 1 second"; it was 1.6).
+- Check: a film of each animation with the switch on; pictures unchanged with it off.
+- Evidence so far: three example films (3143fb19). Steps 1 and 2 of 5 (branch team/hands): the switch and the card colour in the View menu, the crumple film, and laying, dropping, sticking, taping and moving pieces. Which hand does what, or why none: docs/HANDS.md. Tests: app/src/hands/__tests__, app/src/fx/__tests__/placeHands.test.ts. Open: steps 3 (tools), 4 (deleting), 5 (receiver pages and films).
 
 ### Superseded in UI
 
@@ -9932,6 +9991,14 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Evidence: build plan (design notes, not in repo) D23.
 - Note: Checked by compile ledger each wave.
 
+**NFR-152 · Opening, saving and sending cards is safe and private** — *In progress* (owner: team/safe-server, team/safe-files) · user
+
+- A card file from somebody else cannot call outside addresses or fill the memory; other websites cannot use the local server; photos lose their camera data; a card given to others holds only what the card shows.
+- Deduced: the owner's own saved card keeps its history and photos; the pages people send stay clean; what cannot be fixed is said plainly.
+- Source: 22 Dec, U088, after two security audits.
+- Check: each fix has a test, and somebody other than its builder has tried to get round it.
+- Evidence so far: none.
+
 **NFR-100 · WebGL context restored in place** — *Planned* (owner: build order: L8) · deduced
 
 - When the WebGL context is lost, the renderer restores it and redraws without a page reload.
@@ -10950,3 +11017,31 @@ Carried by: RND-178.
 > Work on making a plain piece of paper as realistic as possible. Find samples of different types of paper
 
 Carried by: RND-179.
+
+### U085 · 22 Dec 2026 (time not recorded)
+
+> Can you set a few fable agents to work on simulating the hot glue flow? It should be some useful stuff with fdm printer research since they are both pushing out plastic. I want to try a few different approaches and see if we're able to improve. Remember the glue gun is held by hand so is unstable and the holder uses the trigger to control out flow.
+
+> Set some agents to try to simulate glue stick and such as well. After they've finished their first try they can compare notes and try to improve and learn from each other
+
+Carried by: GLU-155.
+
+### U086 · 22 Dec 2026 (time not recorded)
+
+> I want another agent to try to simulate blowing glitter blowing. It should try to simulate glitters differences in stickiness to different surfaces and how turbulent blowing is and how the wind moves across the card
+
+Carried by: GLU-156.
+
+### U087 · 22 Dec 2026 (time not recorded)
+
+> Can you get another agent to look into it we should refactor the code base so it's easier to work with?
+
+Carried by: docs/BACKLOG.md (an investigation first; rows follow if the owner says yes).
+
+### U088 · 22 Dec 2026 (time not recorded)
+
+> Set one fable and one opus agent to do a security audit. Then check each other's work. Then give me a summary of which one did best etc
+
+> Fix så the findings
+
+Carried by: NFR-152.

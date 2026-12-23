@@ -42,6 +42,8 @@ export interface AdapterOptions {
   glitter?: ReadonlySet<string>;
   /** The painted tape, glue and glitter by sheet id (films.ts). Without it tape is a plain strip, glue and glitter are left out. */
   films?: ReadonlyMap<string, RtFilm>;
+  /** One page of a folded card: what the page on the other side of its board shows (shape/standing.ts otherSide). */
+  otherSide?: { color: V3; texture?: RtTexture; uv?: [number, number, number, number] };
 }
 
 /** Duct tape mirrors 0.45 of its colour; painted without its sheen it shows 0.7 of it (glue/shaders.ts TK 3). */
@@ -313,7 +315,8 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     const add = (x: RtMaterial): number => materials.push(x) - 1;
     const printed: RtMaterial = face ? { ...look.front, color: [1, 1, 1], texture: tex(face) } : look.front;
     // ink sits on one side but dims light going either way
-    const behind = (x: RtMaterial, o2: RtMaterial): RtMaterial => (x.transmit > 0 ? { ...x, behind: { color: o2.color, texture: o2.texture } } : x);
+    const page = s.kind === 'card' ? o.otherSide : undefined, there = page && { color: page.color, texture: page.texture && tex(page.texture), uv: page.uv };
+    const behind = (x: RtMaterial, o2: RtMaterial): RtMaterial => (x.transmit > 0 ? { ...x, behind: there ?? { color: o2.color, texture: o2.texture } } : x);
     const front = add(behind(printed, look.back)), back = add(behind(look.back, printed)), wall = add(look.wall);
     const ms = sheetMeshes(s);
     const pic = s.kind === 'card' && face ? m.picture : null;

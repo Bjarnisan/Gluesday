@@ -14,13 +14,11 @@ import { mat3Mul, mat3Translate } from '../../render/glkit';
 import { getPaperType } from '../../model/papers';
 import { straightEdge } from '../../crumple/record';
 import { hasHoles } from '../../model/burn';
-import { layoutOf, renderedCapture } from '../../render/capture/caps';
+import { layoutOf } from '../../render/capture/caps';
 import { edgeOcclusionSoft } from '../../render/edgeOcclusion';
 import { tablePlacement } from '../../render/tablePlace';
-import { hash01 } from '../../render/util';
-import { legacyLook, resolveCapture, withCapture } from '../../model/capture';
+import { resolveCapture } from '../../model/capture';
 import type { RasterSpec } from '../../model/captureLayout';
-import { captureUniforms } from '../../render/capture/uniforms';
 import { screenLookFor } from '../../render/capture/screenLook';
 import { Renderer, type Frame, type Region, type RenderResult, type SceneInfo, type ViewState } from '../../render/Renderer';
 import { SceneBuilder, hexLinear, type Scene3D } from '../scene3d';
@@ -30,6 +28,11 @@ import { SheetSet } from './sheets';
 import { DecalPainter } from './decals';
 import { FlatPainter } from './flat';
 import { Table } from './table';
+import { fadeAt, ROUND_IT, WorkDesk } from './workDesk';
+import { deskLightFor, surfaceForView } from '../../render/deskPass';
+import { liesOnMat } from '../../render/deskSheet';
+import { photographTilted, wholeWindow } from '../../render/tiltedLook';
+import { computeLight } from '../../render/light';
 import { DeskThings } from './desk';
 import type { DeskTop } from '../../desk/top';
 
@@ -121,6 +124,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   private ring = new EdgeRing(this.lights.u);
   private ringLight: RingLight = { k: 0, dir: [0, 0, 1], soft: 0 };
   private table = new Table(this.lights.u);
+  /** The mat of the straight-down view, for the tilted one. */
+  private work = new WorkDesk(this.kit, this.lights.u);
   /** Beside the card, in the tilted view only. */
   private desk = new DeskThings(this.lights.u);
   private decals: DecalPainter;
@@ -166,6 +171,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.world.matrixWorldAutoUpdate = false;
     this.world.add(this.sheets.group);
     this.world.add(this.table.mesh);
+    this.world.add(this.work.group);
     this.world.add(this.desk.group);
     this.decals = new DecalPainter(this.kit, this.glue);
     this.flats = new FlatPainter(this.kit, (input, reg) => this.standardScene(input, reg), (f) => this.disposeFrame(f), () => !!this.pieceWait());
@@ -202,6 +208,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const scene = this.sceneFor(input, light, cam, reg.w / ((reg.cx1 - reg.cx0) * (25.4 / project.canvas.dpi)));
     // (only a hole burnt through: the cutting mat lies there, as in the flat view)
     this.setTable(scene, project, onTable ? (layoutOf(project).surround === 'table' ? project.background.surface : 'cutting-mat') : null, 200);
+    this.work.show(null);
     this.sheets.showCardEdge(onTable);
     this.desk.show(null);
     const k = 25.4 / project.canvas.dpi;
@@ -308,10 +315,10 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     return scene;
   }
 
-  private setTable(s: Scene3D, project: RenderInput['project'], surface: string | null, reach: number): void {
+  private setTable(s: Scene3D, project: RenderInput['project'], surface: string | null, reach: number, fade = 0): void {
     if (!surface) return this.table.set(null);
     if (!this.noise3 || this.noise3.sourceTexture !== this.noise) this.noise3 = new THREE.ExternalTexture(this.noise);
-    this.table.set({ surface, noise: this.noise3, widthMm: s.widthMm, heightMm: s.heightMm, reach, turn: tablePlacement(project.id, s.widthMm, s.heightMm).turn });
+    this.table.set({ surface, noise: this.noise3, widthMm: s.widthMm, heightMm: s.heightMm, reach, fade, turn: tablePlacement(project.id, s.widthMm, s.heightMm).turn });
   }
 
   /** What shows where there is no paper. */
@@ -506,16 +513,15 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.pending = null;
     // (a card that is opening is another scene in every frame: one pass each, or it stutters)
     if (opts.interacting && this.pose) this.want.first = 1;
+    this.surface = view.workSurface;
     const tilt = this.drawTilted(input, view.orbit, w, h, w / h, 12, view.desk);
     if (opts.interacting) this.pending = null;
     const { frame, capture } = this.photograph(input, tilt);
-    // the card composite draws it one to one over the whole canvas ('print': no fading margin); only VHS brings a screen look
-    const { project } = input;
-    const vhs = resolveCapture(project.finish).mode === 'vhs';
-    const shown = vhs ? input : { ...input, project: { ...project, finish: withCapture(project.finish, capture) } };
-    const whole: [number, number, number, number] = [0, 0, w, h];
-    this.present({ texture: frame.out.textures[0], width: w, height: h, rect: whole, frameRect: whole, presentAs: 'print' }, { ...view, zoom: 1 / view.dpr, panX: 0, panY: 0, orbit: undefined }, shown);
+    this.present(...wholeWindow(frame, input, view, capture));
   }
+
+  /** The mat of the view that was drawn last: a picture of the tilted view has the same. */
+  private surface: ViewState['workSurface'];
 
   /** The tilted view as a picture: from the same place, its frame drawn round what of the card shows in the window. */
   orbitToPixels(input: RenderInput, shot: OrbitShot, w: number, h: number, quality: ExportQuality = 'final'): PixelImage {
@@ -551,10 +557,13 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const cardThick = project.background.paper.thicknessMm ?? getPaperType(project.background.paper.type).thicknessMm;
     const { light, cam } = this.sceneLight(input, cardThick);
     const scene = this.sceneFor(input, light, cam, pxPerMm);
-    // (without a table of its own the card lies on the work mat, as in the straight-down view)
-    this.setTable(scene, project, layoutOf(project).surround === 'table' ? project.background.surface : 'cutting-mat', 900);
     this.sheets.showCardEdge(true);
-    this.desk.show(desk ?? null, this.pose?.desk, this.ringLight.dir, this.pose && scene.sheets.filter((s) => s.kind === 'card').map((s) => s.mesh));
+    const mat = liesOnMat(project) ? surfaceForView(this.surface, project.canvas) : null;
+    this.setTable(scene, project, mat ? null : project.background.surface, 900, fadeAt(orbit.tiltDeg));
+    // (a card that is not one of ours, the pop-up, stands in the middle of it)
+    const [mx, my] = this.pose?.desk ?? (this.pose && mat ? [scene.camera.target[0] - mat.mat.cx, scene.camera.target[1] + mat.mat.cy] : [0, 0]);
+    this.work.show(mat && { spec: mat, light: deskLightFor(computeLight(project)), at: [mx, my], tiltDeg: orbit.tiltDeg, size: [w, h] });
+    this.desk.show(desk ?? null, this.pose?.desk, this.ringLight.dir, this.pose && scene.sheets.filter((s) => s.kind === 'card').map((s) => s.mesh), mat);
     const { yawDeg, tiltDeg, zoom } = orbit;
     const c = this.eye;
     const yaw = (yawDeg * Math.PI) / 180, tilt = (tiltDeg * Math.PI) / 180;
@@ -565,34 +574,28 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const fit = (0.56 * diag) / up / Math.min(1, window);
     const dist = fit / zoom;
     const target = new THREE.Vector3(...scene.camera.target);
+    const [panX, panY] = orbit.pan ?? [0, 0];
     // tilt 0 = straight down with the card's top up; yaw turns round the card's normal
     c.position.set(target.x + dist * Math.sin(tilt) * Math.sin(yaw), target.y - dist * Math.sin(tilt) * Math.cos(yaw), target.z + dist * Math.cos(tilt));
     c.up.set(-Math.sin(yaw), Math.cos(yaw), 0);
     if (tilt > 0.02) c.up.set(0, 0, 1);
-    c.near = Math.max(2, dist - diag);
+    // (from low down the table at the lower edge of the picture is much nearer than the card)
+    c.near = Math.max(2, Math.min(dist - diag, 0.1 * dist));
     c.far = dist + 6 * diag;
     c.lookAt(target);
     c.updateMatrixWorld();
     if (Math.abs(window - c.aspect) > 1e-6) c.fov = (360 / Math.PI) * Math.atan(frameHalf(cardHalf(c, scene), up, window, c.aspect));
     const aim = (jx: number, jy: number) => {
-      c.setViewOffset(w, h, jx, jy, w, h);
+      c.setViewOffset(w, h, jx - panX * w, jy - panY * h, w, h);
       return c;
     };
-    const m = 20;
-    const lit: Bounds2 = { x0: -m, x1: scene.widthMm + m, y0: -scene.heightMm - m, y1: m };
-    const sum = this.accumulate(scene, `orbit|${yawDeg.toFixed(2)}|${tiltDeg.toFixed(2)}|${zoom.toFixed(3)}|${c.fov.toFixed(3)}|${desk?.version ?? ''}`, w, h, aim, lit);
+    const lit = standingBounds(scene);
+    const sum = this.accumulate(scene, `orbit|${yawDeg.toFixed(2)}|${tiltDeg.toFixed(2)}|${zoom.toFixed(3)}|${panX.toFixed(4)}|${panY.toFixed(4)}|${c.fov.toFixed(3)}|${desk?.version ?? ''}`, w, h, aim, lit);
     return { sum, light, cardThick };
   }
 
-  /**
-   * The tilted picture through the capture stage: a camera's look (camera, film, phone; VHS with its screen look) is taken of the
-   * card from here too. A flatbed scanner, a photocopier and a TV screen are not ways to look at a tilted card, and the old digicam
-   * and computer pictures are made on their own pixel grid from above: for those this is the clean look.
-   * No depth of field (the height picture is flat: the capture's focus is by height above the card, not by distance).
-   */
+  /** The tilted picture through the capture stage (render/tiltedLook.ts). */
   private photograph(input: RenderInput, { sum, light, cardThick }: Tilted): { frame: Frame; capture: CaptureSettings } {
-    const { project } = input;
-    const rig = light.rig!;
     const w = sum.w, h = sum.h;
     if (!this.tilted || this.tilted.w !== w || this.tilted.h !== h) {
       this.freeTilted();
@@ -600,21 +603,9 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     }
     const f = this.tilted;
     f.acc.bindDrawBuffers([true, true]);
-    this.resolve(sum, [0.045, 0.04, 0.035], cardThick, true, true);
+    this.resolve(sum, [...ROUND_IT], cardThick, true, true);
     f.acc.bindDrawBuffers([true, false]);
-    const c = tiltedCapture(renderedCapture(project));
-    // (target px per canvas px, as if the card filled the window: what sizes grain and lens softness)
-    const scale = Math.min(w / project.canvas.widthPx, h / project.canvas.heightPx);
-    const all = [0, 0, w / scale, h / scale];
-    // (the same seed as straight down: Renderer.ts captureSeed, which is not exported)
-    const seed = c.seed > 0 ? c.seed : Math.floor(hash01(project.id, 'grain') * 65535);
-    const u = captureUniforms(c, {
-      scale, pxPerMm: project.canvas.dpi / 25.4, frameW: w, frameRect: all, imageRect: all, seed, legacy: legacyLook(project.finish),
-      maxH: cardThick, cardH: cardThick, lampFalloff: rig.lampFalloff, finishWbS: rig.finishWbS, lightDir: light.dir,
-      sceneWhite: rig.sceneWhite, mWhite: rig.mWhite, classic: rig.classic,
-    });
-    this.optical().run({ acc: f.acc, w, h, tileX: 0, tileY: 0, fullW: w, fullH: h, seed }, f.out, u, u.glowAmt > 0 ? 'own' : null);
-    return { frame: f, capture: c };
+    return { frame: f, capture: photographTilted(this.optical(), f, input, light, cardThick) };
   }
 
   private freeTilted(): void {
@@ -624,7 +615,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
 
   // ------------------------------------------------------------------ memory
   private bytes3(): number {
-    let n = this.lights.bytes + this.ring.bytes + this.sheets.bytes + this.decals.bytes + this.flats.bytes;
+    let n = this.lights.bytes + this.ring.bytes + this.sheets.bytes + this.decals.bytes + this.flats.bytes + this.work.bytes;
     for (const s of this.sums) n += s.w * s.h * (16 + 8 + 4);
     if (this.one) n += this.one.width * this.one.height * 12;
     return n;
@@ -638,6 +629,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.decals.dispose();
     this.flats.dispose();
     this.table.dispose();
+    this.work.dispose();
     this.desk.dispose();
     this.lights.dispose();
     this.freeTilted();
@@ -679,10 +671,20 @@ export function frameHalf(card: readonly [number, number], up: number, window: n
   return Math.max(Math.min(card[1], up), Math.min(card[0], up * window) / aspect);
 }
 
-/** The capture that is taken of the tilted card: the chosen one if it is a camera, else the clean look (photograph). */
-export function tiltedCapture(c: CaptureSettings): CaptureSettings {
-  const camera = c.mode === 'film' || c.mode === 'phone' || (c.mode === 'camera' && c.camera.body !== 'compact');
-  return camera || c.mode === 'clean' ? c : { ...c, mode: 'clean' };
+/** What the shadow maps of the tilted view cover: the card and 20 mm round it, and as far as the shadow of a standing one falls (at most 250 mm). */
+export function standingBounds(s: Pick<Scene3D, 'widthMm' | 'heightMm' | 'topMm' | 'lights'>): Bounds2 {
+  const b = { x0: 0, x1: s.widthMm, y0: -s.heightMm, y1: 0 };
+  for (const { direction: [x, y, z] } of s.lights) {
+    const far = (v: number): number => Math.max(-250, Math.min(250, (-v / Math.max(z, 0.05)) * s.topMm));
+    const dx = far(x), dy = far(y);
+    b.x0 = Math.min(b.x0, dx);
+    b.x1 = Math.max(b.x1, s.widthMm + dx);
+    b.y0 = Math.min(b.y0, dy - s.heightMm);
+    b.y1 = Math.max(b.y1, dy);
+  }
+  // (a low flat card keeps its sharp maps)
+  const flat = s.topMm < 20 ? { x0: 0, x1: s.widthMm, y0: -s.heightMm, y1: 0 } : b;
+  return { x0: flat.x0 - 20, x1: flat.x1 + 20, y0: flat.y0 - 20, y1: flat.y1 + 20 };
 }
 
 /** The card-plane rectangle whose light matters for what is seen in `b`: paper above it is seen where its rays cross the plane. */

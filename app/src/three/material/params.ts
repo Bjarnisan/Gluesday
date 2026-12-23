@@ -4,7 +4,7 @@
  * Sources: references/research/RENDER_REALISM.md (R-05, R-09, R-13, R-16, R-18).
  */
 import type { PaperType, PrintModeId } from '../../model/types';
-import { formationOf, getPaperSurface, paleFibresOf, sheetTransmittance, toothOf } from '../../model/papers';
+import { formationOf, gainOf, getPaperSurface, grainOf, paleFibresOf, sheetTransmittance, specksOf, whiteness } from '../../model/papers';
 import { dyePowerOf, transmissionCv } from '../../model/transmission';
 
 export type PaperSide = 'front' | 'back' | 'wall';
@@ -37,6 +37,8 @@ export interface PaperPbr {
   fibreDiffuse: number;
   toothMm: number;
   toothSlope: number;
+  /** The same for a paper drawn with a tile of its own (paperTiles.ts), in place of `toothSlope`; 0 = it has none. */
+  ownSlope: number;
   toothDiffuse: number;
   /** Darkening of the valleys under soft light. */
   cavity: number;
@@ -51,6 +53,8 @@ export interface PaperPbr {
   blotchCv: number;
   fibreCv: number;
   lightFibres: number;
+  /** Undyed specks of a deep coloured sheet. */
+  specks: number;
   darkFlecks: number;
   fleckTint: [number, number, number];
   /** Lightening and loss of colour toward grazing view. */
@@ -103,11 +107,17 @@ export function coherentFraction(sigmaUm: number, c: number): number {
  */
 const SMOOTH_TOOTH: Partial<Record<string, number>> = { cardstock: 0.08, printer: 0.055 };
 
+/** Slope of the papers with a tile of their own (paperTiles.ts), RMS: crepe's folds are steep. */
+const OWN_SLOPE: Partial<Record<string, number>> = { washi: 0.075, crepe: 0.36, recycled: 0.06 };
+
 const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
 
-/** `pale`: how light the sheet's own colour is (papers.ts paleness): deep colours show the fibres and the clouds more. */
-export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { thicknessMm?: number; print?: Exclude<PrintModeId, 'auto'>; lpi?: number; wrinkle?: number; pale?: number } = {}): PaperPbr {
+/** `pale`: how light the sheet's own colour is (papers.ts paleness): deep colours show the fibres and the clouds more. `lum`: its luminance. */
+export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { thicknessMm?: number; print?: Exclude<PrintModeId, 'auto'>; lpi?: number; wrinkle?: number; pale?: number; lum?: number } = {}): PaperPbr {
   const s = getPaperSurface(paper.id);
+  // (a dyed sheet: strengths by what the eye sees, papers.ts gainOf; white: 1 and 0)
+  const dyed = opts.pale === undefined ? 0 : 1 - whiteness(opts.pale);
+  const gain = opts.pale === undefined ? 1 : gainOf(s, opts.lum ?? 1, opts.pale);
   const thick = opts.thicknessMm ?? paper.thicknessMm;
   const coatedFront = COAT_SIGMA_UM[paper.id] !== undefined || (paper.metallic ?? 0) > 0;
   // the back of a coated, foil or glitter sheet is its plain base paper (photo paper: resin coated on both sides, but satin)
@@ -149,7 +159,9 @@ export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { th
     fibreSlope: metal > 0 || isGlitter ? 0 : 0.01 + 0.3 * fibre,
     fibreDiffuse: reliefMtf(0.2 * fibreScale, ell),
     toothMm,
-    toothSlope: metal > 0 || isGlitter ? 0 : 0.24 * bump + 1.8 * cells,
+    // (who does not draw the paper's own tile yet, sees smooth paper: the shared pebble as steep as the ridges is orange peel)
+    toothSlope: metal > 0 || isGlitter ? 0 : paper.id in OWN_SLOPE ? 0.02 : 0.24 * bump + 1.8 * cells,
+    ownSlope: side === 'wall' ? 0 : OWN_SLOPE[paper.id] ?? 0,
     toothDiffuse: reliefMtf(toothMm, ell),
     cavity: metal > 0 ? 0 : clamp(0.015 + 0.8 * (0.35 * bump + 0.8 * cells), 0.01, 0.07),
     crumpleSlope: Math.hypot(crinkle, wrinkle),
@@ -158,11 +170,12 @@ export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { th
     formMm: s.formMm,
     mottleCv: metal > 0 ? 0 : RAW_PULP[paper.id]?.[0] ?? (
       // (real dyed paper: 0.5-0.8 %; the root keeps the calmer papers of the table apart without going flat)
-      clamp(0.003 + 0.012 * Math.sqrt(s.albedo[0]), 0.003, 0.008) * (opts.pale === undefined ? 1 : formationOf(s, opts.pale) / Math.max(s.albedo[0], 1e-6))),
+      clamp(0.003 + 0.012 * Math.sqrt(s.albedo[0]), 0.003, 0.008) * (opts.pale === undefined ? 1 : formationOf(s, opts.pale) / Math.max(s.albedo[0], 1e-6)) * gain),
     blotchCv: plain ? 0 : 0.15 * s.albedo[3],
-    fibreCv: metal > 0 ? 0 : RAW_PULP[paper.id]?.[1] ?? clamp(0.045 * (opts.pale === undefined ? s.toothAlbedo : toothOf(s, opts.pale)), 0, 0.018),
-    lightFibres: plain ? 0 : opts.pale === undefined ? s.albedo[1] : paleFibresOf(s, opts.pale),
-    darkFlecks: plain ? 0 : 2 * s.albedo[2],
+    fibreCv: metal > 0 ? 0 : RAW_PULP[paper.id]?.[1] ?? clamp((0.045 + 0.045 * dyed) * (opts.pale === undefined ? s.toothAlbedo : grainOf(s, opts.pale)), 0, 0.018 + 0.018 * dyed) * gain,
+    lightFibres: plain ? 0 : paper.id in OWN_SLOPE ? 1.8 * s.albedo[1] * (1 + 1.5 * dyed) : opts.pale === undefined ? s.albedo[1] : paleFibresOf(s, opts.pale) * (1 + 3 * dyed),
+    specks: plain || opts.pale === undefined ? 0 : 8 * specksOf(s, opts.pale, gain),
+    darkFlecks: plain ? 0 : (paper.id in OWN_SLOPE ? 1 : 2) * s.albedo[2],
     fleckTint: s.fleckTint,
     grazing: metal > 0 || isGlitter ? 0 : clamp(0.55 + 0.5 * (s.sss.T / 0.2), 0.55, 1) * (gloss > 0.4 ? 0.5 : 1),
     transmittance: T < 0.03 ? 0 : T,

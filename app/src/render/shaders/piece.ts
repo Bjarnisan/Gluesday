@@ -11,6 +11,7 @@
  * Output: premultiplied colour (sRGB-encoded). Single output on purpose: the height is drawn by
  * HEIGHT_FS (see there why).
  */
+import { CARD_TEAR } from './cardTear';
 import { SHEET_CORNER } from './sheet';
 import { COLOR, HEADER, NOISE } from './common';
 import { EDGES, LEGACY_TORN_FIBRES, LIGHT_UNIFORMS, PAPER_SURFACE, PAPER_UNIFORMS, PRINT, SHEET_OPTICS } from './paper';
@@ -37,8 +38,8 @@ void main() {
 }`;
 
 /** Canvas-px card outline helpers (the piece program, and render/cornerKeep.ts). */
-export const CARD_SDF = /* glsl */ `${SHEET_CORNER}
-/** How far (mm) the card's cut edge lies inside its nominal rectangle. All tools share 3 noise taps. */
+export const CARD_SDF = /* glsl */ `${SHEET_CORNER}${CARD_TEAR}
+/** How far (mm) the card's cut edge lies inside its nominal rectangle. All tools share 3 noise taps. (A torn card: cardTearAt.) */
 float cardDisp(vec2 c, vec2 d, int tool) {
   if (tool == 8 || tool == 4) return 0.0;
   if (tool == 1 || tool == 7) return 0.05;
@@ -47,7 +48,6 @@ float cardDisp(vec2 c, vec2 d, int tool) {
   vec4 nA = vnoise4(c / 9.5);            // large wander (4 independent channels)
   vec4 nB = vnoise4(c / 2.0 + 3.0);      // medium
   float nC = vnoise(c / 0.65);           // fine
-  if (tool == 2) return 0.25 + 1.5 * (nA.r * 0.7 + nB.g * 0.3) + 0.6 * nB.r + 0.25 * nC;
   if (tool == 3) return 0.6 + 2.6 * (nA.g * 0.75 + nB.b * 0.25) + 0.5 * nB.a;
   if (tool == 6) return 0.35 + 0.9 * (nB.g * 0.6 + nA.b * 0.4) + 0.25 * nC;
   // scissors: slow wander along the side + short facets
@@ -58,6 +58,7 @@ float cardDisp(vec2 c, vec2 d, int tool) {
  * edge of the given tool, or (cut = false) the plain rounded rectangle.
  */
 float cardSdfAt(vec2 t, vec2 sizePx, int tool, bool cut) {
+  if (cut && u_tearA.x > 0.5) return cardTearAt(t, sizePx).r / u_pxPerMm - cornerIn(t);
   vec2 hm = sizePx * 0.5 / u_pxPerMm;
   vec2 c = t / u_pxPerMm - hm;
   vec2 d = abs(c) - hm;
@@ -187,7 +188,13 @@ void main() {
   float cardE = card || edgeOn ? cardSdfAt(v_canvas, u_clip.xy, int(u_clip.w + 0.5), edgeOn) : 1e4;
   vec4 F, gX, gY;
   vec2 nOut;
-  if (card) {
+  // a torn card has the same two lines as a torn piece, in the same form
+  bool lines = !card;
+  if (card && edgeOn && u_tearA.x > 0.5) {
+    lines = true;
+    F = cardTearAt(v_canvas, u_clip.xy);
+    F.r -= cornerIn(v_canvas) * u_pxPerMm;
+  } else if (card) {
     F = vec4(cardE * u_pxPerMm / u_pieceScale, 0.0, 0.0, 0.0);
     gX = vec4(0.0);
     gY = vec4(0.0);
@@ -196,6 +203,9 @@ void main() {
     // (the two gradient taps come below the early discard: the enlarged quad of the edge fibres costs one tap away from edges)
     F = textureLod(u_fields, v_tex / u_texSize, lodF);
   }
+  // a second line in G (below 0) says this stretch is torn, whatever cut the rest of the piece (a torn half fetched back
+  // from the desk: build/keptPiece.ts)
+  torn = torn || (!card && F.g < -0.5);
   float e = F.r * mmPerTex;
   // B < 0: the edge of a tear where the BACK skin is the missing one (build/rasterize.ts stampThin)
   float tornBack = clamp(-F.b, 0.0, 1.0);
@@ -218,9 +228,9 @@ void main() {
   float efReach = efEdge ? u_efA.w : 0.0;
   ${legacyTorn ? 'float reach = max(efReach, torn ? u_tearFiber + 0.15 : 0.0) + pixMm;' : 'float reach = efReach + pixMm;'}
   if (e < -reach) discard;
-  if (!card) {
-    vec4 Fx = textureLod(u_fields, (v_tex + vec2(stepT, 0.0)) / u_texSize, lodF);
-    vec4 Fy = textureLod(u_fields, (v_tex + vec2(0.0, stepT)) / u_texSize, lodF);
+  if (lines) {
+    vec4 Fx = card ? cardTearAt(v_canvas + vec2(stepT, 0.0), u_clip.xy) : textureLod(u_fields, (v_tex + vec2(stepT, 0.0)) / u_texSize, lodF);
+    vec4 Fy = card ? cardTearAt(v_canvas + vec2(0.0, stepT), u_clip.xy) : textureLod(u_fields, (v_tex + vec2(0.0, stepT)) / u_texSize, lodF);
     Fx.b = max(Fx.b, 0.0);
     Fy.b = max(Fy.b, 0.0);
     gX = (Fx - F) / stepT;
@@ -329,7 +339,7 @@ void main() {
     if (pm == 1) {
       T = satur(img, 1.06);
     } else if (pm == 2) {
-      T = inkjetT(img, pmm, ps.tooth, u_inkAbs, pixMm);
+      T = inkjetT(img, pmm, ps.tooth, pf.f, u_inkAbs, pixMm);
 #ifndef PIECE_LEAN
     } else if (pm == 5) {
       T = photocopyT(img, pmm, pixMm);
@@ -369,12 +379,21 @@ void main() {
   //     Kubelka-Munk: more fibre / dye per area scales K/S; a saturated dye channel moves ~d, a white
   //     one barely ((1-R)/(1+R)): the hue/saturation mottle of dyed paper and of ink on uncoated stock
   //     (a deep dye saturates the fibres: K/S swings less there, or navy mottles 5 x as much as yellow; R-05)
-  float dens = ((pf.f - 0.5) * 2.0 * u_surfA.x + (ps.tooth - 0.5) * 2.0 * u_surfA2.x) * (0.45 + 0.55 * smoothstep(0.0, 0.35, luma(col)));
+  // (dyed sheets and raw pulp: single fibres as well as bundles; two finer taps across each other, so that nothing looks combed)
+  float grain = ps.tooth - 0.5, fine = 0.0;
+  if (u_fine.y > 0.0) {
+    float ft = u_fibScale * 18.0;
+    vec2 fq = mat2(0.8, 0.6, -0.6, 0.8) * ps.q / ft + ps.wq * 0.3, gx = vec2(pixMm / ft, 0.0), gy = vec2(0.0, pixMm / ft);
+    fine = (textureGrad(u_paperTex, fq, gx, gy).r + textureGrad(u_paperTex, vec2(-fq.y, fq.x) * 1.13 + 0.37, gx, gy).r - 1.0) * 0.7071;
+    grain = mix(grain, fine * 3.0, u_fine.y);
+  }
+  float dens = ((pf.f - 0.5) * 2.0 * u_surfA.x + grain * 2.0 * u_surfA2.x) * (0.45 + 0.55 * smoothstep(0.0, 0.35, luma(col)));
   col = kmScale(col, exp(dens * u_mottle.x));
   // achromatic part for white / undyed sheets (flocs: a little more opaque, lighter), and the felted
   // tooth on light sheets, where KM barely moves a near-white: albedo, so a soft, high key cannot
   // flatten it (critic paper-A/B; mean-preserving)
-  col *= 1.0 + ((pf.f - 0.5) * 2.0 * u_surfA2.y + (ps.tooth - 0.5) * 0.6 * u_surfA2.x) * u_mottle.y;   // (a dyed sheet the other way: where there is more fibre it is darker, in one hue)
+  col *= 1.0 + ((pf.f - 0.5) * 2.0 * u_surfA2.y + grain * 0.6 * u_surfA2.x * u_mottle.z) * u_mottle.y;   // (a dyed sheet the other way: where there is more fibre it is darker, in one hue)
+  col *= u_mottle.w;
   // (b) inclusions, normalised so the sheet's average colour stays its base colour.
   //     Light: pale fibre hairs and undyed specks on top (they show the paper even over ink).
   //     Dark: dye-dense fibres, shives.
@@ -382,9 +401,12 @@ void main() {
   //     hairs scratched across dark ink (critic paper-L).
   vec3 lightC = min(mix(paperLin, vec3(1.0), 0.45) * u_fibTint, vec3(1.0));
   float fibK = u_surfA.y * luma(inkT);
+  // (undyed specks: small and round, 0.1 to 0.2 mm, at random)
+  float sp = 0.0;
+  if (u_fine.x > 0.0) { sp = max(0.0, vnoise(pmm / 0.11) * 0.5 + vnoise(mat2(0.8, 0.6, -0.6, 0.8) * pmm / 0.13 + 5.0) * 0.5 - 0.54); sp *= sp * (1.0 - smoothstep(0.1, 0.2, pixMm)); }
   float mL = fibK * FIBL_MEAN;
   col = max((col - mL * lightC) / (1.0 - mL), vec3(0.0));
-  col = mix(col, lightC, clamp(ps.fibL * fibK, 0.0, 1.0));
+  col = mix(col, lightC, clamp(ps.fibL * fibK + sp * 12.0 * u_fine.x, 0.0, 1.0));
   col *= mix(vec3(1.0), u_fleckTint, clamp(ps.fibD * u_surfA.z, 0.0, 1.0))
        / mix(vec3(1.0), u_fleckTint, u_surfA.z * FIBD_MEAN);
   // (c) large cloudy mottle (unbleached / recycled / handmade sheets; darkens, as before)
@@ -736,7 +758,7 @@ void main() {
     looseLin = mix(col, mix(dull, vec3(1.0), 0.09), k);
   }
   if (efEdge && u_efB.x > 0.0 && e < 0.5) eC = e + edgeRim(pmm + nOut * e, u_efA.y, u_efB.x);
-  if (!card || edgeOn) cutEdge(u_tool, eC, pmm, nOut, pixMm, ps.tooth, coreLin, bandMax, frontE, dyedLook ? 1.0 : 0.0, wallT, col, alpha, grad, hgt, bevel, sheen, lip);
+  if (!card || edgeOn) cutEdge(torn ? 2 : u_tool, eC, pmm, nOut, pixMm, ps.tooth, coreLin, bandMax, frontE, dyedLook ? 1.0 : 0.0, wallT, col, alpha, grad, hgt, bevel, sheen, lip);
   // the closed slit itself, fading towards its tip with B: a cut is a dark hairline (the shadow between
   // the lips); an over-tear shows its fibrous light core with the dark hairline in the middle
   float slitL = slitC * smoothstep(0.45, 0.9, F.b);

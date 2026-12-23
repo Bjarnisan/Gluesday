@@ -1,7 +1,8 @@
 /**
  * The desk in the viewport: starts the recording (session.ts), turns the project into a scene, moves from one scene to the
- * next and hands it to a DeskPainter. The canvas takes no pointer input and is hidden from assistive tech: the desk is
- * decoration, its commands are in the broom, the menus and the right-click menu.
+ * next and hands it to a DeskPainter. The canvases take no pointer input and are hidden from assistive tech: what can be
+ * done with the desk is in the broom, the menus and the right-click menu, and a thrown-away piece can also be dragged
+ * back onto the card (useTake.ts).
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { getAssetBitmap } from '../../assets/assetStore';
@@ -13,7 +14,7 @@ import { deskLightFor } from '../../render/deskPass';
 import { computeLight } from '../../render/light';
 import { candleLit } from '../../model/candle';
 import { useStore } from '../../state/store';
-import { useRenderMode } from '../../state/renderMode';
+import { seesTilted, useRenderMode } from '../../state/renderMode';
 import { prefersReducedMotion } from '../../ui/kit/useExit';
 import { onLanded, withoutFlying } from '../flying';
 import { deskScene } from '../scene';
@@ -22,6 +23,7 @@ import type { Desk, DeskPainter, DeskScene, DeskView } from '../types';
 import { engineOutlines } from './actions';
 import { between, MOTION_MS, motionKind, REDUCED_MS, type MotionKind } from './motion';
 import { DeskPaint2D } from './paint2d';
+import { useTake, type Held } from './useTake';
 import { useTiltedDesk } from './useTiltedDesk';
 
 export const usePileUp = (): boolean => useSyncExternalStore(onPileUp, getPileUp, getPileUp);
@@ -85,11 +87,14 @@ interface Motion {
 
 export function DeskLayer() {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const heldCanvas = useRef<HTMLCanvasElement>(null);
+  const held = useRef<Held | null>(null);
+  const heldPainter = useRef<DeskPainter | null>(null);
   const pile = usePileUp();
   const project = useStore((s) => s.project);
   const zoom = useStore((s) => s.ui.zoom), panX = useStore((s) => s.ui.panX), panY = useStore((s) => s.ui.panY);
   const renderOn = useStore((s) => s.ui.renderOn);
-  const tilted = useRenderMode((s) => !!s.orbit && s.status.canOrbit);
+  const tilted = useRenderMode(seesTilted);
   const dark = useStore((s) => candleLit(s.project) && s.ui.renderOn && !s.ui.behindView && !s.ui.byLamp) && !tilted; // (only the candle behind the card is lit; the tilted view is by day)
   const [tick, setTick] = useState(0);
   // one mark for everything that lies or walks on the desk: scraps, handmade sheets, the cat (desk.css)
@@ -162,7 +167,16 @@ export function DeskLayer() {
     const v = viewNow();
     if (!v) return;
     r.painter ??= new DeskPaint2D(el, pictureSource(() => paint.current()));
+    // the scrap in the hand lies on a sheet of its own, above the card
+    const h = held.current;
+    if (h) show = { ...show, scraps: show.scraps.filter((s) => s.key !== h.key) };
     r.painter.paint(show, r.motion || draft ? { ...v, draft: true } : v);
+    const over = heldCanvas.current;
+    const s = h && r.scene.scraps.find((x) => x.key === h.key);
+    if (over && (s || heldPainter.current)) {
+      heldPainter.current ??= new DeskPaint2D(over, pictureSource(() => paint.current()));
+      heldPainter.current.paint({ ...r.scene, scraps: s ? [{ ...s, x: h.x, y: h.y, z: 0 }] : [] }, { ...v, keepOut: null, overCard: true, draft: true });
+    }
   };
 
   useEffect(() => onLanded(() => paint.current()), []);
@@ -183,7 +197,8 @@ export function DeskLayer() {
   }, [scene, card]);
 
   useLayoutEffect(() => paint.current(), [tilted]);
-  useTiltedDesk(tilted, scene, card.desk);
+  // (laid while the first tilted picture is still being made)
+  useTiltedDesk(useRenderMode((s) => !!s.orbit && s.status.canOrbit), scene, card.desk);
 
   // the view: a quick picture at once, in step with the card; the full one when it rests
   const { canvas: cv, lighting, finish } = project;
@@ -207,8 +222,18 @@ export function DeskLayer() {
       r.raf = 0;
       r.painter?.dispose();
       r.painter = null;
+      heldPainter.current?.dispose();
+      heldPainter.current = null;
     };
   }, []);
 
-  return <canvas ref={canvas} className="desk-canvas" aria-hidden="true" data-testid="desk-canvas" />;
+  // (not in the tilted view, which has no way yet to tell where on its table the pointer is)
+  useTake(canvas, held, () => st.current.scene, pile && !tilted, () => paint.current());
+
+  return (
+    <>
+      <canvas ref={canvas} className="desk-canvas" aria-hidden="true" data-testid="desk-canvas" />
+      <canvas ref={heldCanvas} className="desk-canvas desk-held" aria-hidden="true" data-testid="desk-held" />
+    </>
+  );
 }

@@ -1,6 +1,8 @@
 /** What the stage asks of the app, answered by the engine (read only: outlines, built pieces, the last frame). */
 import { engine, layerMatrix } from '../../engine/Engine';
 import type { BuiltPiece } from '../../build/types';
+import { useRenderMode } from '../../state/renderMode';
+import { eyeNow, useCardView } from '../../ui/pages/card3d/cardView';
 import { groupIndex } from '../../model/groups';
 import type { Layer, Project } from '../../model/types';
 import { resolveLook } from '../../model/look';
@@ -81,6 +83,11 @@ export function engineHost(source: () => HTMLCanvasElement | null): StageHost {
     seam: seamOf,
     source,
     view: () => engine.getView(),
+    tilted: () => {
+      const s = useRenderMode.getState(), p = engine.getProject(), { viewportW, viewportH } = engine.getView();
+      if (!s.orbit || !s.status.canOrbit || !p) return null;
+      return useCardView.getState().pose ? 'posed' : eyeNow(p, viewportW, viewportH);
+    },
     pieces: (p, layer) => piecesOf(p.canvas.dpi, layer),
     visible: (p) => {
       const gi = groupIndex(p);
@@ -95,6 +102,7 @@ export function engineHost(source: () => HTMLCanvasElement | null): StageHost {
         return !!l && (l.kind === 'tape' || l.kind === 'glue' || l.kind === 'glitter' || !!engine.builder.latest(id));
       });
     },
+    waits: () => !!engine.getView().orbit && !engine.pictureIsCurrent(),
     onFrame: (fn) => engine.onFrame(fn),
     liftedCorner,
     now: () => performance.now(),

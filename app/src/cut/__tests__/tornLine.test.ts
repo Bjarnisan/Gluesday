@@ -5,12 +5,14 @@ import { Rng } from '../../util/random';
 import { getPaperType } from '../../model/papers';
 import type { PaperTypeId } from '../../model/types';
 import { rasterizePiece, TORN_LINE_BIAS } from '../../build/rasterize';
+import { burnPieces } from '../../build/burnPiece';
+import { emptyGrid, encodeBurn } from '../../model/burn';
 import { cutPiece } from '..';
 import { TORN, tornCut } from '../torn';
-import { BAND_WIDTH_SHARE, coreGap, fibreSkips, raggedness, tornKinds } from '../tornLine';
+import { BAND_WIDTH_SHARE, coreGap, fibreSkips, raggedness, tornKinds, WIDE_MAX_MM, type CoreGapInput } from '../tornLine';
 import type { ToolContext } from '../context';
 import { skillScales } from '../scale';
-import { lookFor, MM, treeSource } from './fixtures';
+import { circleRing, lookFor, maskFromRings, MM, source, treeSource } from './fixtures';
 
 const env: Record<string, string | undefined> = (globalThis as unknown as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
 
@@ -137,6 +139,97 @@ describe('the second line of a tear', () => {
     expect(all.filter((v) => v < 0.04).length / all.length).toBeLessThan(0.06);
   });
 
+  it('wide in places and nearly gone in others, at every level (owner, 22 Dec: wider everywhere)', () => {
+    const at = (ladder: number): number[] => {
+      const v: number[] = [];
+      for (let seed = 1; seed <= 5; seed++) {
+        const cut = tornCut([rect(80, 50)], ctxOf('printer', { seed, featureMm: 50 }, ladder));
+        v.push(...dists(cut.rings[0], cut.front![0], 8));
+      }
+      return v;
+    };
+    const [kid, week, master, god] = [0.25, 0.5, 0.75, 1].map(at);
+    if (env.TORN_STATS) for (const v of [kid, week, master, god]) console.log('wide', mean(v).toFixed(2), 'q10', quant(v, 0.1).toFixed(2), 'q90', quant(v, 0.9).toFixed(2), 'q99', quant(v, 0.99).toFixed(2));
+    for (const v of [kid, week, master, god]) {
+      expect(quant(v, 0.99)).toBeGreaterThan(1.6); // (the narrow tear: 1.2 to 1.6)
+      expect(quant(v, 0.99)).toBeLessThan(WIDE_MAX_MM);
+      expect(quant(v, 0.1)).toBeLessThan(0.2);
+    }
+    // a Master tears neater; how paper splits is no mistake, so God-like has the band too
+    expect(mean(master)).toBeLessThan(mean(week));
+    expect(mean(week)).toBeLessThan(mean(kid));
+  });
+
+  const gapOf = (more: Partial<CoreGapInput>): number[] => {
+    const v: number[] = [];
+    for (let seed = 1; seed <= 12; seed++) {
+      const g = coreGap({ seed: seed * 7919, n: 3000, ds: 0.05, coreMm: 1, skipMm: 0.08, pulls: [0, 400, 900, 1300, 1800, 2300, 2700], normal: (i) => [Math.cos((i * Math.PI) / 1500), Math.sin((i * Math.PI) / 1500)], side: 0, widthMm: () => 40, ...more });
+      for (let i = 0; i < 3000; i++) if (!g.back[i]) v.push(g.gap[i]);
+    }
+    return v;
+  };
+
+  it('a wide band is broader across the fibres and where the tear turns; a stroke of a letter hardly changes', () => {
+    const wide = 2.4, plain = mean(gapOf({ wide }));
+    expect(mean(gapOf({ wide, across: () => 1 })) / mean(gapOf({ wide, across: () => 0 }))).toBeGreaterThan(1.5);
+    expect(mean(gapOf({ wide, turn: () => 1 }))).toBeGreaterThan(1.2 * plain);
+    expect(mean(gapOf({ wide, turn: () => -1 }))).toBeLessThan(mean(gapOf({ wide, turn: () => 1 })));
+    // a stroke of 4.5 mm keeps the old limit: its band can never be wider than it could be before
+    const stroke = { widthMm: () => 4.5, coreMm: 0.6 };
+    expect(Math.max(...gapOf({ ...stroke, wide }))).toBeLessThanOrEqual(1.5 * BAND_WIDTH_SHARE * 4.5 + 1e-9);
+    expect(mean(gapOf({ ...stroke, wide })) - mean(gapOf(stroke))).toBeLessThan(0.12); // mm
+  });
+
+  it('a wide band runs out where the back skin takes over, and is not chopped off', () => {
+    const n = 6000, ds = 0.05, pulls = Array.from({ length: 20 }, (_, i) => i * 300);
+    let steepest = 0, swaps = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const a = tornKinds(seed * 7919, n, ds, pulls), b = tornKinds(seed * 7919, n, ds, pulls, 5);
+      expect(b.back).toEqual(a.back); // the same stretches as ever
+      for (let i = 0; i < n; i++) {
+        if (b.back[i]) continue;
+        if (b.back[(i + 1) % n]) { swaps++; expect(b.open[i]).toBeLessThan(0.02); }
+        steepest = Math.max(steepest, Math.abs(b.open[(i + 1) % n] - b.open[i]) / ds);
+      }
+    }
+    expect(swaps).toBeGreaterThan(20);
+    expect(steepest).toBeLessThan(1.5 / 3 + 0.01); // per mm (0.9 with the short one): at least 3 mm to close
+  });
+
+  it('fire takes the strip where it burns, and leaves it alone everywhere else', () => {
+    const src = { ...treeSource(40, lookFor('torn', 0.5)), seed: 5 };
+    src.look = { ...src.look, paper: { ...src.look.paper, type: 'printer', printMode: 'inkjet' } };
+    const p = rasterizePiece(src, cutPiece(src, MM), MM);
+    // a hole over the lower right quarter of the piece (cells of 1 mm)
+    const w = Math.ceil(p.width / MM), h = Math.ceil(p.height / MM), g = emptyGrid(p.x, p.y, MM, w, h), far = 6;
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (i > w / 2 && j > h / 2) g.gone[j * w + i] = g.scorch[j * w + i] = 255;
+    const [b] = burnPieces([p], { map: encodeBurn(g), buildScale: 1, pxPerMm: MM, tag: 'x' });
+    expect(b.paper.coreColor).toBe(p.paper.coreColor); // (it went to char, and with it the strip all the way round)
+    let kept = 0, near = 0;
+    for (let y = 0; y < p.height; y++) for (let x = 0; x < p.width; x++) {
+      const q = 4 * (y * p.width + x), i = x / MM - w / 2, j = y / MM - h / 2;
+      if (p.fields[q] <= 0 || p.fields[q + 1] + TORN_LINE_BIAS > -1) continue; // (not in the strip)
+      if (i < -far || j < -far) { kept++; expect(b.fields[q + 1]).toBe(p.fields[q + 1]); }
+      else if (i > 2 && j > 2) { near++; expect(b.fields[q + 1]).toBe(-1); }
+    }
+    expect(kept).toBeGreaterThan(500);
+    expect(near).toBeGreaterThan(100);
+  });
+
+  it('a barb the hand made keeps its print: the band is made to fit it', () => {
+    const src = { ...treeSource(80, lookFor('torn', 0)), seed: 7919 };
+    src.look = { ...src.look, cut: { ...src.look.cut, seed: 1 }, paper: { ...src.look.paper, type: 'printer', printMode: 'inkjet' } };
+    const cut = cutPiece(src, MM);
+    // (8.7 mm of bare core before, on a thin barb under the tree; what is left is a curl of 1 mm)
+    expect(Math.max(...cut.rings.flatMap((r, i) => dists(r, cut.front![i], 6)))).toBeLessThan(6);
+  });
+
+  it('without `wide` it is the band it always was (the tear of the envelope page)', () => {
+    const v = gapOf({});
+    expect(gapOf({ wide: 1, across: () => 1, turn: () => 1 })).toEqual(v);
+    expect(mean(v)).toBeCloseTo(0.5286038674794651, 9);
+  });
+
   it('which skin is missing: about a third back-side, in long stretches that swap at a pull and meet in a closed gap', () => {
     const n = 2400, ds = 0.12, pulls = Array.from({ length: 14 }, (_, i) => i * 170);
     let share = 0, runs = 0, atPull = 0;
@@ -182,6 +275,26 @@ describe('the second line of a tear', () => {
     expect(Math.min(...g.gap)).toBeGreaterThanOrEqual(0);
   });
 
+  it('with a white border the strip stays outside the picture: a person tears round it and stops before it', () => {
+    // a ball of 28 mm with a 4 mm border -> how deep (mm) the end of the print, and the outline, come into it at worst
+    const R = 14 * MM, W = Math.round(2 * R + 30 * MM), mask = maskFromRings([circleRing(W / 2, W / 2, R)], W, W);
+    const into = (ladder: number, marginFill: 'white' | 'source'): number => {
+      let worst = 0;
+      for (let seed = 1; seed <= 6; seed++) {
+        const cut = cutPiece(source(mask, lookFor('torn', ladder, { marginMm: 4, marginFill, seed }), { seed }), MM);
+        const deep = (rs: readonly Ring[]) => Math.max(0, ...rs.flatMap((r) => r.map(([x, y]) => (R - Math.hypot(x - W / 2, y - W / 2)) / MM)));
+        worst = Math.max(worst, deep(cut.front!) - deep(cut.rings));
+      }
+      return worst;
+    };
+    const v = [0, 0.25, 0.5, 0.75, 1].map((s) => into(s, 'white'));
+    if (env.TORN_STATS) console.log('into the picture, mm', v.map((x) => x.toFixed(2)).join(' '), 'photo running on', into(0.5, 'source').toFixed(2));
+    expect(v[0]).toBeLessThan(0.45);
+    expect(v[1]).toBeLessThan(0.3);
+    // (0.05 mm is the thinnest strip there is: what is left where the hand itself tore as far in as the picture)
+    for (const x of v.slice(2)) expect(x).toBeLessThan(0.06);
+  }, 60_000);
+
   it('fibre skips close around the ring and have fat tails', () => {
     const s = fibreSkips(9, 6000, 0.04, 0.075);
     expect(Math.abs(s[0] - s[5999])).toBeLessThan(0.35);
@@ -196,19 +309,30 @@ describe('the second line of a tear', () => {
     expect(raggedness(0.5, 1)).toBe(1);
   });
 
-  it('is carried in the G field below 0 and never where a flap would be read', () => {
+  it('is carried in the G field below 0, as deep as the band is wide, and never where a flap would be read', () => {
     const src = treeSource(30, lookFor('torn', 0.5));
     const cut = cutPiece(src, MM);
     const p = rasterizePiece(src, cut, MM);
-    let lo = Infinity, hi = -Infinity, seen = 0;
+    // the numbers a half-float texture can hold (that is what the card gets, render/resources.ts): 1/32 px apart from 32 to 64
+    const half = (v: number) => { const q = 2 ** (Math.floor(Math.log2(Math.abs(v))) - 10); return Math.round(v / q) * q; };
+    let lo = Infinity, hi = -Infinity, seen = 0, inField = 0, rounding = 0;
     for (let i = 0; i < p.width * p.height; i++) {
       const R = p.fields[i * 4], G = p.fields[i * 4 + 1];
       lo = Math.min(lo, G);
       hi = Math.max(hi, G);
       if (R > 2 && G + TORN_LINE_BIAS < -1) seen++;
+      if (R > 0) rounding = Math.max(rounding, Math.abs(half(G) - G) / MM);
+      if (R > 0 && R < 1) inField = Math.max(inField, (R - G - TORN_LINE_BIAS) / MM);
     }
     expect(hi).toBeLessThanOrEqual(-1);
-    expect(lo).toBeGreaterThanOrEqual(-31);
+    // Until 22 Dec: not below -31. That was only the old clamp, 7 px (0.6 mm) under the bias of 24, and protected nothing: the readers
+    // take the width of the band from R - G, so a wide band would come out 0.6 mm wide. Now G stops where R does, at the padding
+    expect(lo).toBeGreaterThanOrEqual(-(p.pad + TORN_LINE_BIAS));
+    // ... and what it has to be good for: the widest band in the field is the widest one between the two lines, to a pixel
+    const between = Math.max(...cut.rings.flatMap((r, i) => dists(r, cut.front![i], 1)));
+    expect(between).toBeGreaterThan(1.2);
+    expect(Math.abs(inField - between)).toBeLessThan(1.5 / MM);
+    expect(rounding).toBeLessThan(0.003); // mm
     expect(seen).toBeGreaterThan(50); // core: inside the outline, outside the printed skin
   });
 

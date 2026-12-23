@@ -103,6 +103,8 @@ export interface IdealRegion {
   rings: Ring[];
   /** Subject outline (mask px) as traced (for debugging / bites). */
   subject: Ring[];
+  /** How far (mask px) a point lies outside the subject; 0 on or inside it. */
+  outside?: (x: number, y: number) => number;
 }
 
 /** Bounding box of the subject in mask px, or null if empty. */
@@ -367,7 +369,13 @@ export function idealRegion(src: PieceSource, pxPerMm: number, o: RegionOptions)
     return rr.length >= 8 ? smoothRing(rr, f, sp) : r;
   });
   lap(tt, 'r.smooth');
-  return { rings, subject: [] };
+  const outside = (x: number, y: number): number => {
+    const u = Math.min(gw - 1.001, Math.max(0, (x - g.gx0) / f - 0.5)), v = Math.min(gh - 1.001, Math.max(0, (y - g.gy0) / f - 0.5));
+    const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * gw + i;
+    const d = (s1[k] * (1 - a) + s1[k + 1] * a) * (1 - b) + (s1[k + gw] * (1 - a) + s1[k + gw + 1] * a) * b;
+    return Math.max(0, -d) * f;
+  };
+  return { rings, subject: [], outside };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
