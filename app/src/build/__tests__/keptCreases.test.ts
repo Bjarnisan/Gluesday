@@ -120,4 +120,20 @@ describe('DOC-168: a crumpled piece put back keeps its creases', () => {
     expect(a.out.albedo.data).toEqual(b.out.albedo.data);
     expect(c.out.fields).not.toEqual(a.out.fields);
   });
+  it('the Ray traced paper gets the same creases: inside the piece, each along its groove, fewer on card than on tissue', () => {
+    const t = flattened('printer');
+    const folds = t.out.creases ?? [];
+    expect(folds.length).toBeGreaterThan(10);
+    for (const f of folds) {
+      for (const q of [f.a, f.b]) {
+        expect(q[0]).toBeGreaterThanOrEqual(-1e-6);
+        expect(q[1]).toBeGreaterThanOrEqual(-1e-6);
+        expect(q[0]).toBeLessThanOrEqual(t.w + 1e-6);
+        expect(q[1]).toBeLessThanOrEqual(t.h + 1e-6);
+      }
+      const mx = (f.a[0] + f.b[0]) / 2, my = (f.a[1] + f.b[1]) / 2;
+      if (inside(mx, my, t.w, t.h)) expect(t.B(mx, my)).toBeGreaterThan(0.05);
+    }
+    expect((flattened('cardstock').out.creases ?? []).length).toBeLessThan((flattened('tissue').out.creases ?? []).length);
+  });
 });

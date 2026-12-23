@@ -138,7 +138,7 @@ export function creaseSegments(creases: readonly PieceCrease[], pxPerMm: number)
  * it), with sharp creases of different strength between them (B, the groove the renderers draw), and on stiff paper the
  * print cracked open along the strong ones: a pale, broken line.
  */
-function crease(p: BuiltPiece, o: KeptOpts, seed: number, net: CreaseNetwork, box: { x: number; y: number; w: number; h: number }, albedo: Uint8ClampedArray, fields: Float32Array): void {
+function crease(p: BuiltPiece, o: KeptOpts, seed: number, net: CreaseNetwork, box: { x: number; y: number; w: number; h: number }, albedo: Uint8ClampedArray, fields: Float32Array): PieceCrease[] {
   const w = p.width, h = p.height, k = o.pxPerMm;
   const stiff = p.paper.stiffness ?? 0.5;
   // one lean per facet, no pattern: most lean a little, some a lot; card stays more open than thin paper
@@ -212,6 +212,28 @@ function crease(p: BuiltPiece, o: KeptOpts, seed: number, net: CreaseNetwork, bo
         }
       }
   });
+  return creases;
+}
+
+/**
+ * The creases as folds for the Ray traced paper (BuiltPiece.creases, texture px): each crease whole, a petering one up to
+ * where half of it is left, clipped to the piece's texture.
+ */
+export function creaseFolds(creases: readonly PieceCrease[], w: number, h: number): { a: Vec2; b: Vec2; strength: number }[] {
+  const out: { a: Vec2; b: Vec2; strength: number }[] = [];
+  for (const c of creases) {
+    const dx = c.b[0] - c.a[0], dy = c.b[1] - c.a[1];
+    let t0 = c.fade < 0 ? -c.fade / 2 : 0, t1 = c.fade > 0 ? 1 - c.fade / 2 : 1;
+    // (Liang-Barsky against 0..w, 0..h)
+    for (const [q, r] of [[-dx, c.a[0]], [dx, w - c.a[0]], [-dy, c.a[1]], [dy, h - c.a[1]]] as const) {
+      if (q === 0) { if (r < 0) t1 = -1; continue; }
+      const t = r / q;
+      if (q < 0) t0 = Math.max(t0, t);
+      else t1 = Math.min(t1, t);
+    }
+    if (t1 > t0) out.push({ a: [c.a[0] + dx * t0, c.a[1] + dy * t0], b: [c.a[0] + dx * t1, c.a[1] + dy * t1], strength: c.strength });
+  }
+  return out;
 }
 
 export function keptPieces(pieces: BuiltPiece[], o: KeptOpts): BuiltPiece[] {
@@ -261,8 +283,13 @@ export function keptPieces(pieces: BuiltPiece[], o: KeptOpts): BuiltPiece[] {
         .filter((r) => r.length > 2);
       if (!rings.length) continue;
     }
-    if (creased !== undefined && box && !p.ink) crease(p, o, creased, (net ??= flattenedCreases(creased, p.paper.id, box.w, box.h, p.grainAngle ?? 0)), box, albedo, fields);
-    out.push({ ...p, albedo: { width: w, height: h, data: albedo }, fields, glue, rings, version: `${p.version}:${o.tag}` });
+    let creases = p.creases;
+    if (creased !== undefined && box && !p.ink) {
+      const folds = creaseFolds(crease(p, o, creased, (net ??= flattenedCreases(creased, p.paper.id, box.w, box.h, p.grainAngle ?? 0)), box, albedo, fields), w, h);
+      // (the Ray traced paper bends along them as along the folds of the cut: raytrace/shape/kinks.ts cutKinks)
+      if (folds.length) creases = [...(p.creases ?? []), ...folds];
+    }
+    out.push({ ...p, albedo: { width: w, height: h, data: albedo }, fields, glue, rings, ...(creases ? { creases } : {}), version: `${p.version}:${o.tag}` });
   }
   return out;
 }
