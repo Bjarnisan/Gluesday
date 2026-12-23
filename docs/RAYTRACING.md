@@ -321,6 +321,11 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
 - **Marks on a white card** (`offWhite`). The painter (`three/render/flat.ts`) makes the marks opaque where the card is lighter than 98 %: all of a
   burnt white card was under a coat of plain white, without its paper. In a photo the card's colour is taken out of that picture again. And the
   marks go on to the very edge of the card (`toEdges`): they ended half a mm short of it, in spots.
+- **Marks at the card's own edge** (`overSide`, `unmarked`). `toEdges` also has to know a picture that was cut close round its marks (every flat card's):
+  only the sides near the edge are carried on. The marks go over the cut side too, in the tone of the face beside them, and no loose fibre stands out where
+  the paper is marked. Without these three a row of white dots stood along the edge where the brown ran over it.
+- **A hole burnt in from the edge of a folded card** (`burntRings` in `three/scene3d/build.ts`, `SLIVER_MM`). The traced hole closes up to 0.4 mm inside the edge, so
+  a strip as thin as a hair was left across the gap. A hole nearer than 0.5 mm to the edge now takes the edge; 3D paper has the same outline.
 - Thread and yarn have light and grooves painted in; traced light darkened them a second time. `craft.ts` `evened` takes most of the painted shade back,
   and their sides are whole (the soft rim of the picture, drawn down the sides, was a comb of white lines).
 - In a photo yarn is no picture any more (`yarn.ts`): plies wound round each other, each with strands that turn the other way, a nap of short fibres along them,

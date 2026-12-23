@@ -211,7 +211,7 @@ export function marksOn(b: Book, page: PageId, film: Sheet3D, face: Mesh3D): She
     uv[2 * i + 1] = (-y - rect[1]) / (rect[3] - rect[1]);
   }
   const index = face.index.slice(start, start + count);
-  return { ...film, mesh: { ...face, position, uv, index, groups: [{ part: 'front', start: 0, count }, { part: 'back', start: count, count: 0 }, { part: 'wall', start: count, count: 0 }] } };
+  return { ...film, material: { ...film.material, drawnAt: (x, y) => asDrawn(b, page, x, y, PAST) }, mesh: { ...face, position, uv, index, groups: [{ part: 'front', start: 0, count }, { part: 'back', start: count, count: 0 }, { part: 'wall', start: count, count: 0 }] } };
 }
 
 export interface FoldedCard {

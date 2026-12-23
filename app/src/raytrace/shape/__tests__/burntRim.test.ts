@@ -13,7 +13,7 @@ import { FILM_CELLS, type RtFilm } from '../../films';
 import { fromScene3D } from '../../fromScene3d';
 import type { RtMesh } from '../../scene';
 import { LIFE } from '../life';
-import { byFire, charredFilm, leftAt, offWhite, RIM_SHARE, singed, thinBurnt, thinned, toEdges, WALL_MM } from '../charred';
+import { byFire, charredFilm, leftAt, offWhite, overSide, RIM_SHARE, singed, thinBurnt, thinned, toEdges, unmarked, WALL_MM } from '../charred';
 import { fireOn, marksOn, panel, type Pages } from '../standing';
 
 /** A card of 60 x 70 mm, burnt through at `at` (mm), about 4 mm round, with a wavy edge; the burn has no marks at all: the worst case. */
@@ -167,6 +167,25 @@ describe('the rim of a hole burnt through a card, in a photo', () => {
     expect(Math.max(...tall)).toBeLessThan(2 * RIM_SHARE);
   });
 
+  it('a hole burnt in from the edge of a folded card leaves no strip standing where the edge was', () => {
+    // (from just over the edge to well past it: the lattice the hole is traced on falls another way each time)
+    for (const fold of ['side', 'top'] as const) for (const over of [0.4, 0.7, 1, 1.4, 1.9, 2.5, 3.2]) {
+      const at: [number, number] = fold === 'side' ? [W + over - R, 30] : [26, H + over - R], { book: b } = folded(project('strip', at, fold), fold);
+      for (const page of ['front', 'inside-left'] as const) {
+        const { position: P, index: I, groups: [face] } = panel(b, page, 3), x = page === 'inside-left' && fold === 'side' ? W - at[0] : at[0], y = page === 'inside-left' && fold === 'top' ? at[1] - H : -at[1];
+        // (a line across the gap, from the middle of the hole out over the edge)
+        const out: [number, number] = fold === 'side' ? [Math.sign(x - W / 2), 0] : [0, Math.sign(y + H / 2)];
+        for (let s = 0; s < R + 1; s += 0.02) {
+          const X = x + s * out[0], Y = y + s * out[1];
+          for (let t = face.start; t < face.start + face.count; t += 3) {
+            const [a, c, e] = [3 * I[t], 3 * I[t + 1], 3 * I[t + 2]], side = (p: number, q: number): number => (P[q] - P[p]) * (Y - P[p + 1]) - (P[q + 1] - P[p + 1]) * (X - P[p]), u = side(a, c), v = side(c, e), w = side(e, a);
+            if ((u > 0 && v > 0 && w > 0) || (u < 0 && v < 0 && w < 0)) throw new Error(`${fold} fold, ${page}, ${over} mm over the edge: paper ${s.toFixed(2)} mm from the middle of the hole`);
+          }
+        }
+      }
+    }
+  });
+
   it('a hole burnt in from the edge: the cut edge beside it keeps its colour, the burnt one is char', () => {
     const fire = charredBy(project('from-the-edge', [W - 1, 30], null), W, H).charred!;
     const side = (pts: [number, number][]): RtMesh => ({ positions: Float32Array.from(pts.flatMap(([x, y]) => [x, y, 0, x, y, 0.3, x, y, 0.15])), normals: new Float32Array(9 * pts.length), indices: Uint32Array.from({ length: 3 * pts.length }, (_, i) => i), material: 0 });
@@ -199,6 +218,38 @@ describe('the rim of a hole burnt through a card, in a photo', () => {
     red.set([10, 5, 5, 90], 400);
     const on: RtFilm = { tex: { width: w, height: h, data: red }, crop: [0, 0, 1, 1], cells: new Uint8Array(FILM_CELLS ** 2) };
     expect(offWhite(on)).toBe(on);
+  });
+
+  it('marks cut close out of their picture reach the edge too, and only the edge they are near', () => {
+    const w = 80, h = 100, data = new Uint8Array(4 * w * h), X = 4, Y = 300, full = [W * PX, H * PX];
+    for (let k = 0; k < w * h; k++) if (k % w > 1) data.set([90, 50, 20, 200], 4 * k);
+    const cells = new Uint8Array(FILM_CELLS ** 2).fill(1), small: RtFilm = { tex: { width: w, height: h, data }, crop: [X / full[0], Y / full[1], w / full[0], h / full[1]], cells }, f = toEdges(small, [W, H]);
+    expect([f.tex.width, f.tex.height, f.crop[0]]).toEqual([w + X, h, 0]);
+    for (let j = 0; j < h; j++) for (let i = 0; i < 12; i++) expect(f.tex.data[4 * (j * f.tex.width + i) + 3]).toBe(200);
+    const middle: RtFilm = { ...small, crop: [0.4, 0.4, small.crop[2], small.crop[3]] };
+    expect(toEdges(middle, [W, H])).toBe(middle);
+  });
+
+  it('scorch goes on over the cut side beside it, and leaves no pale fibre there', () => {
+    // the left edge of the card, scorched between 30 and 40 mm down
+    const data = new Uint8Array(4 * 60 * 100).fill(0), y0 = 30;
+    for (let k = 0; k < 60 * 100; k++) data.set([90, 50, 20, 230], 4 * k);
+    const cells = new Uint8Array(FILM_CELLS ** 2);
+    for (let b = Math.floor((30 / H) * FILM_CELLS); b <= Math.floor((40 / H) * FILM_CELLS); b++) for (let a = 0; a < 14; a++) cells[b * FILM_CELLS + a] = 1;
+    const f: RtFilm = { tex: { width: 60, height: 100, data }, crop: [0, y0 / H, 6 / W, 10 / H], cells }, at = (x: number, y: number): [number, number] => [x / W, -y / H];
+    const P: number[] = [], I: number[] = [];
+    for (let y = 0; y < H; y++) { const k = P.length / 3; P.push(-0.02, y, 0, -0.02, y + 1, 0, -0.02, y + 1, 0.3, -0.02, y, 0.3); I.push(k, k + 1, k + 2, k, k + 2, k + 3); }
+    const side: RtMesh = { positions: Float32Array.from(P), normals: Float32Array.from(P, (_, i) => (i % 3 ? 0 : -1)), indices: Uint32Array.from(I), material: 0 };
+    const over = overSide(side, f, at)!, ys = [...over.indices].map((i) => over.positions[3 * i + 1]);
+    expect(Math.min(...ys)).toBeLessThanOrEqual(30);
+    expect(Math.max(...ys)).toBeGreaterThanOrEqual(40);
+    expect(Math.min(...ys)).toBeGreaterThan(27);
+    expect(Math.max(...ys)).toBeLessThan(43);
+    for (const i of over.indices) { expect(over.positions[3 * i]).toBeLessThan(-0.02); expect(over.uvs![2 * i]).toBe(0); }
+    // (fibres: the ones at the scorch go, all others stay)
+    const left = unmarked({ ...side, positions: side.positions.map((v, i) => (i % 3 ? v : 0.05)) }, f, at), rows = new Set([...left.indices].map((i) => i >> 2));
+    expect([rows.has(35), rows.has(10), rows.has(60)]).toEqual([false, true, true]);
+    expect(rows.size).toBe(H - 10);
   });
 
   it('marks that end short of a hole grow to its rim, and stay as they were away from it', () => {
