@@ -36,6 +36,7 @@ export function contentSecurityPolicy(p: Pick<PlayerText, 'scriptHash' | 'styleH
 
 export function buildPage(config: EnvelopeConfig, pictures: readonly PagePicture[], player: PlayerText): string {
   for (const src of Object.values(config.tex)) picture(src);
+  if (config.hands) for (const h of [config.hands.lead, config.hands.other]) (picture(h.under), picture(h.over));
   // (a data block is not run; "<" escaped all the same)
   const json = JSON.stringify(config).replace(/</g, '\\u003c');
   const figures = pictures

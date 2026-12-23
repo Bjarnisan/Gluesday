@@ -87,7 +87,7 @@ export function startLoose(project: Project): Project {
 }
 
 /** Dyed-through papers nobody would run through a printer for a full-bleed picture. */
-const UNPRINTABLE_CARD = new Set(['construction', 'tissue', 'wrapping', 'glitter', 'foil']);
+const UNPRINTABLE_CARD = new Set(['construction', 'tissue', 'crepe', 'wrapping', 'glitter', 'foil']);
 
 function hexLightness(hex: string): number {
   const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex);

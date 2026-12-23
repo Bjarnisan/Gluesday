@@ -24,13 +24,12 @@ import type { CutResult } from '../build/types';
 import type { Vec2 } from '../model/types';
 import { area, removeSelfIntersections, resample, signedArea, smoothRingVar, type Ring } from '../geometry/polygon';
 import { LoopFbm, LoopNoise } from '../geometry/noise';
-import { coreGap, fibreSkips, raggedness } from './tornLine';
+import { coreGap, fibreSkips, raggedness, TEAR_BAND, tornBandRule } from './tornLine';
 import { hashSeed, mulberry32 } from '../util/random';
 import { analyzeRaw, arcAt, planStrokes } from './path';
 import { GRAIN_PULL_MAX_MM, getPaperGrain } from '../model/grain';
 import { grainFactor, lerp, type ToolContext } from './context';
 import { insideField, ringHalfWidths } from './width';
-import { ladderToResearch } from '../model/skill';
 import { inradius } from './region';
 import { grainAlong, grossAmplitudeScale, grossHalfBandMm, TOOL_FACTOR, roughFactor, wanderGain, type Level7 } from './scale';
 import { ArcDrift, bumpProfile, grossPool, legacyWander, LATERAL_CAP_FRAC, nearestVertex, row, softCap, toolSkill } from './toolRegion';
@@ -75,8 +74,8 @@ export const TORN = {
   tearOutDepthMm: [6, 5.4, 4.8, 3.6, 2.4, 1.8, 1.8] as Level7, // J (max; min = 1/3)
   chunkPer100: [0.5, 0.4, 0.3, 0.12, 0.04, 0, 0] as Level7, // M
   overTear: [0.35, 0.3, 0.24, 0.12, 0.04, 0, 0] as Level7, // M (per pull boundary)
-  core: [1.35, 1.25, 1.15, 1.0, 0.9, 0.85, 0.8] as Level7, // F (white core width factor)
-  wide: [2.4, 2.4, 2.4, 2.4, 2.4, 2.2, 2] as Level7, // F (an open band is this many times wider; how paper tears, so God-like has it too)
+  core: TEAR_BAND.core, // F (white core width factor; cut/tornLine.ts, with the rest of the band's rule)
+  wide: TEAR_BAND.wide, // F (an open band is this many times wider)
   skipMm: 0.11, // x physics (mean sideways skip of the fine edge when a clump of fibres comes out; the same for every hand)
 };
 
@@ -152,9 +151,8 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
   // (a sheet that shows its own dye and no print has no white core: only a slightly paler, narrow fibrous rim here and there)
   const pm = ctx.look.paper.printMode === 'auto' ? paper.defaultPrint : ctx.look.paper.printMode;
   const dyed = pm === 'none' || pm === 'posterize' || pm === 'silhouette';
-  const coreMm = Math.min(paper.tearCoreMm * F(TORN.core), 0.25 * (ctx.featureMm ?? Infinity)) * (dyed ? 0.5 : 1);
   // owner, 22 Dec: wider (a dyed sheet had hardly a rim at all, so more there)
-  const wide = F(TORN.wide) * (dyed ? 1.5 : 1);
+  const { coreMm, wide } = tornBandRule(paper, k.s, dyed, ctx.featureMm);
   const side = 2 * Math.PI * mulberry32(hashSeed(ctx.seed, 'torn-side'))();
   const skipMm = TORN.skipMm * ps * (0.65 + 0.35 * fibre) * Math.min(1.5, rf / roughFactor(0.2)); // (1 at the default Roughness)
   const size = ctx.sizeMm ?? 100;
@@ -478,10 +476,6 @@ function lostRuns(all: readonly Vec2[], kept: readonly Vec2[], min: number): [nu
   }
   return runs;
 }
-
-/** Mean width of the pale core a tear shows on this paper by this hand, mm (`dyed`: the sheet shows its own dye and no print). */
-export const tornCoreMm = (paper: { tearCoreMm: number }, look: { cut: { skill: number } }, dyed: boolean): number =>
-  paper.tearCoreMm * atLevelS(ladderToResearch(look.cut.skill), TORN.core) * (dyed ? 0.5 : 1);
 
 /** Level table value (no human / physics factor). */
 function atLevelS(s: number, v: Level7): number {

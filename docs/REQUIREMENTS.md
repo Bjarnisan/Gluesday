@@ -2003,6 +2003,14 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/ui/cardShape/words.ts`, `asRectangle` in `app/src/model/cardShapes.ts`; `ops.test.ts`.
 - Note: Still rectangles: 3D paper, Ray traced and its photo, print, cut-out sheet, cards that open, films, the envelope.
 
+**CUT-196 · A scissor cut is a row of clean strokes** — *Met* (owner: team/scissor-strokes) · deduced
+
+- One closing of the blades is one stroke: smooth inside, with a small turn to the next. Tight curves become short straight strokes, straight edges long ones; sometimes there is a small nick or an overshoot. How long the strokes are and how shaky the hand is are two separate things: Roughness changes only the second. Kindergarten circles have clear corners and an uneven shape, Weekend crafter shows faint corners, Master paper artist a few, God-like none.
+- Source: 23 Dec, deduced from the owner's wish for more realism in the final picture: viewers told our photos from real ones by the cut edges, whose wobble had the same size everywhere.
+- Check: Cut a circle of about 66 mm and a square at every level. A circle bends against its own curve only at a tag or a slip, and a square cut by a weekend crafter has straight sides.
+- Evidence: `app/src/cut/snips.ts` (stroke ends, one list of errors, one way round a curve), `app/src/cut/scissors.ts` (share of big bumps kept). Test: `strokes.test.ts`. Corners of 5 degrees and more on a circle: 16-22 on five real child-cut ones; ours 16-24 at Kindergarten (before 27-40), 11-14 at Weekend crafter, 2-3 at Master paper artist, 0 at God-like, whose cuts did not change.
+- Note: The real samples are few: five circles and three leaves by one child, one quick and one careful adult cut, and no Daycare sample, so Daycare is set by the older notes. The rates of tags, slits and big bumps the owner approved on 22 Dec are kept.
+
 ### Superseded in CUT
 
 - **CUT-007 · Eight cut tools, laser and die combined** (deduced) — superseded by CUT-008. Was: Eight cut tools: scissors, craft knife, torn, burned, folded, pinking shears, deckle edge and laser/die cut. Source: work log 1 §3 (CutToolId); work log 8 §2. Note: The die/laser split (CUT-008) makes nine tools. Today's code still matches CUT-007: eight tools with one combined die/laser tool (`app/src/model/cutTools.ts:4-11`).
@@ -7543,9 +7551,9 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 - "Should you be able to pick up pieces from the desk and use them again?" "Yes, as it lies there" ("Like a real desk. Torn stays torn").
 - A deleted piece is dragged from the desk back onto the card and glued down as it lay: turned as it lay, only the torn half or letter that was taken, a crumpled ball flattened with its creases. One undo step. Also from the broom and the desk's right-click menu ("Put back on the card: …"). Escape or letting go off the card leaves it.
-- The torn edge is the same on the desk and on the card: a pale core on a printed piece, hardly any rim on a piece that shows only its own colour (as the program's own tear cut draws it).
+- The torn edge is the same on the desk, in the delete animation and on the card, and as wide as the program's own tear cut by the same rule (`cut/tornLine.ts` `tornBandRule`, `tornRun`): a pale core on a printed piece, a faint rim on one that shows only its own colour. A fetched half shows it in Standard, 3D paper, Ray traced and the photo (seen 23 Dec at Daycare).
 - Check: `desk/__tests__/putBack.test.ts`; headless browser at 1440 (Daycare) and 1024 (Master), desk and card side by side.
-- Missing: not by dragging in 3D paper and Ray traced; offcuts, tape wads and backings cannot be taken; a half or a letter comes back without the pen lines drawn on the piece; creases are drawn on the piece, not simulated like the card's; pieces thrown away before this cannot be taken; the dents of pieces that lay on top are not kept; in the tilted views a fetched half shows no core along its tear.
+- Missing: not by dragging in 3D paper and Ray traced; offcuts, tape wads and backings cannot be taken; a half or a letter comes back without the pen lines drawn on the piece; creases are drawn on the piece, not simulated like the card's; pieces thrown away before this cannot be taken; the dents of pieces that lay on top are not kept; a fetched half of washi has no long fringe in 3D paper, as a torn-cut piece has. The ripped run of a fetched half has the hairs of a torn edge, by the same rule, and is thinned like one (23 Dec: seen on the card at Daycare with Edge fibres on and off, and in a photo; hairs in the tilted views are the photo's, as for any piece).
 
 **DOC-206 · 'Scraps in the picture' toggle** — *Designed* (owner: build order: workspace roles, workspace design) · deduced
 
@@ -8604,14 +8612,14 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Check: `app/src/sibling/__tests__/`; used in the running app in a headless browser.
 - Evidence: `app/src/sibling/`; tests `mind.test.ts`, `things.test.ts`, `door.test.ts`; branch team/sibling.
 
-**UI-123 · Hands can be shown doing the work** — *In progress* (owner: team/hands) · user
+**UI-123 · Hands can be shown doing the work** — *Built* (owner: team/hands) · user
 
 - One switch shows hands cut out of card in the animations: crumpling first, then everything else a hand does.
 - Deduced: off at first; one shared set of hands for the whole program, cut at the card's skill level; they never catch the pointer or hide what must be clicked; none with less motion.
 - Source: review site, 22 Dec: "Make it an option. Will have to add hand for all the other stuff as well then".
 - Owner, 22 Dec: placing a piece with hands on takes about 1 second ("A little faster, about 1 second"; it was 1.6).
 - Check: a film of each animation with the switch on; pictures unchanged with it off.
-- Evidence so far: three example films (3143fb19). Steps 1 and 2 of 5 (branch team/hands): the switch and the card colour in the View menu, the crumple film, and laying, dropping, sticking, taping and moving pieces. Which hand does what, or why none: docs/HANDS.md. Tests: app/src/hands/__tests__, app/src/fx/__tests__/placeHands.test.ts. Open: steps 3 (tools), 4 (deleting), 5 (receiver pages and films).
+- Evidence so far: three example films (3143fb19). All 5 steps (branch team/hands): the switch and the card colour in the View menu, the crumple film, laying, dropping, sticking, taping and moving pieces, and the tools (pens, glue, glitter tube, needle, match, mug, snowflake), every way of taking a piece off, the broom, taking a piece back from the desk, the folded card, moving parts, the pop-up, the receiver's envelope and advent pages, and the making-of, music box and singing pet films. A piece is placed in about 1 second (owner, 22 Dec: "A little faster, about 1 second"). Which hand does what, or why none: docs/HANDS.md. Tests: app/src/hands/__tests__, app/src/fx/__tests__/placeHands.test.ts, leaveHands.test.ts.
 
 ### Superseded in UI
 
@@ -9629,11 +9637,11 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 
 **NFR-042 · Backend local-only with origin checks** — *Met* · deduced
 
-- The backend listens only on 127.0.0.1 (port 8765 by default) and rejects every request whose Host is not this computer or whose Origin is not the app or the dev/preview server, so other websites can neither save, delete, start GPU jobs, read projects nor write the log.
+- The backend listens only on 127.0.0.1 (port 8765 by default; another address needs two settings) and rejects every request whose Host is not this computer, whose Origin is not the app, or that another page started (Sec-Fetch-Site; a link to the start page is allowed), so other websites can neither save, delete, start GPU jobs, read projects nor write the log. Its pages load nothing from elsewhere (Content-Security-Policy), and every route limits what it takes in.
 - Source: Deduced from `backend/README.md` (app log, env vars); `LOCAL_AI.md` §6; work log 1 §2; work log 2 §2: Local-only app; protects against DNS rebinding and cross-site requests (CORS alone only stops reading the answer, not the request).
-- Check: `backend/tests/guard_test.py` (57 checks: foreign Origin refused on reads, writes, deletes, form posts and preflights; rebinding Hosts refused without an Origin; the app's own origins pass) and applog_test origin and host checks (403).
-- Evidence: `backend/guard.py` (installed for the whole app in `backend/server.py`, before any route); `backend/ai/config.py:125-126` (HOST 127.0.0.1, PORT 8765); `backend/applog.py:572-585` (the log's own JSON-only rule). Takes effect in a running backend at its next restart.
-- Note: The Vite dev server on :5173 proxies /api to it with Origin http://localhost:5173, which is allowed.
+- Check: `backend/tests/guard_test.py` (foreign Origin, rebinding Host and requests from other pages refused; the app's own pass; body limits), `backend/tests/server_test.py` (paths, headers, limits, picture formats, settings), `app/tests/csp.mjs` (the built app without a policy violation) and applog_test origin and host checks (403).
+- Evidence: `backend/guard.py` (installed for the whole app in `backend/server.py`, before any route); `backend/ai/config.py` (`_host`: 127.0.0.1 unless CCC_HOST and CCC_ALLOW_NETWORK=1); `backend/applog.py:572-585` (the log's own JSON-only rule). Takes effect in a running backend at its next restart.
+- Note: The Vite dev server on :5173 is not on the list; its proxy (`app/vite.config.ts`) passes on requests of its own page as the backend's own.
 
 **NFR-043 · Log endpoint limits** — *Met* · deduced
 
@@ -9655,7 +9663,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Source: Deduced from `docs/ARCHITECTURE.md` (quality bar); `backend/README.md`; `LOCAL_AI.md` §6.2; `app/package.json` (@fontsource fonts): U001 asks for a local gen-AI model; a local-only app also protects privacy.
 - Check: Run the app with the network disabled: all features with installed models work; no outgoing requests in the browser network log.
 - Evidence: `backend/ai/config.py:25-27` (CCC_ALLOW_DOWNLOAD default 0), :48, :86 (pinned revisions); `backend/ai/hub.py:36-44` (local_files_only); `app/package.json` (@fontsource fonts bundled).
-- Note: The explainer site is separate and may load web fonts. Offline is enforced by local_files_only, not by HF_HUB_OFFLINE.
+- Note: The explainer site is separate and may load web fonts. Offline is enforced by local_files_only and, in the server, by HF_HUB_OFFLINE.
 
 **NFR-046 · Generic client name, no personal data** — *Standing rule* · deduced
 

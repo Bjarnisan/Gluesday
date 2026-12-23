@@ -290,7 +290,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     );
     this.flats.sync(scene, drawn, pxPerMm, films);
     this.three.resetState();
-    const changed = this.sheets.sync(scene, films);
+    const changed = this.sheets.sync(scene, films, input.project);
     this.scene = { key, built, pose: pose?.key, scene, epoch: (old?.epoch ?? 0) + (changed ? 1 : 0) };
     this.info3.sceneMs = performance.now() - t0;
     // room and bounce

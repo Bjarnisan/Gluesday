@@ -1,4 +1,6 @@
-/** What the app hands to the envelope page. No imports: both the app (export) and the page (player/) read it. */
+/** What the app hands to the envelope page. Types only: both the app (export) and the page (player/) read it. */
+import type { PackedHands } from '../hands/received';
+
 export interface EnvelopeTextures {
   /** The addressed side. */
   front: string;
@@ -27,6 +29,8 @@ export interface EnvelopeConfig {
   /** Paper colour of the envelope (flecks that come off when it tears). */
   paper: string;
   tex: EnvelopeTextures;
+  /** The maker shows hands: pictures of theirs (View > Show hands). */
+  hands?: PackedHands;
 }
 
 /** The card's long side inside the page, in page units. */

@@ -21,7 +21,9 @@ import { behindUniforms, copyBehind, disposeBehind } from './behind';
 import { patchShader, tiles } from './glsl';
 import { mulberry32 } from './noise';
 import { paperPbr, type PaperPbr, type PaperPrint, type PaperSide } from './params';
-import { disposePaperTextures as disposeTextures, facetTexture, paperTextures } from './textures';
+import { disposePaperTextures as disposeTextures, facetTexture, ownTextures, paperTextures } from './textures';
+import { drawnOnce, tileTone } from './paperTiles';
+import type { SheetNature } from '../../sheet/nature';
 import { gainOf, getPaperSurface, paleness, whiteness } from '../../model/papers';
 
 export { paperPbr };
@@ -72,6 +74,10 @@ export interface PaperMaterialOptions {
   backLight?: number;
   /** false: the environment map lights the gloss only (the renderer adds the soft light itself). Default true. */
   envDiffuse?: boolean;
+  /** What this sheet is like among others of its kind (sheet/nature.ts). */
+  nature?: SheetNature;
+  /** It is the card itself: nothing is seen through it, however thin it is. */
+  whole?: boolean;
   /** Air gap to what lies below a tissue or vellum sheet: it blurs what is seen through. */
   gapMm?: number;
 }
@@ -85,13 +91,18 @@ export interface PaperMaterials {
   dispose(): void;
 }
 
+/** How much of the light that comes through a sheet its strands or flecks hold back. */
+const STRAND_BLOCKS: Partial<Record<string, number>> = { washi: 0.45, recycled: 0.35, laid: 0.3 };
+
 function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
   const own = new Color((o.dyed ? o.coreColor : o.sheetColor) ?? o.paper.baseColor);
   const pale = side === 'front' ? paleness(own.r, own.g, own.b) : undefined;
   const lum = 0.2126 * own.r + 0.7152 * own.g + 0.0722 * own.b;
-  const p = paperPbr(o.paper, side, { thicknessMm: o.thicknessMm, print: side === 'front' ? o.print : undefined, lpi: o.lpi, wrinkle: o.wrinkle, pale, lum });
+  const p = paperPbr(o.paper, side, { thicknessMm: o.thicknessMm, print: side === 'front' ? o.print : undefined, lpi: o.lpi, wrinkle: o.wrinkle, pale, lum, nature: o.nature });
   const dyed = pale === undefined ? 0 : 1 - whiteness(pale);
   const t = paperTextures();
+  // washi, crepe and recycled paper: their own strands, ridges and flecks
+  const ownTex = side === 'wall' ? null : ownTextures(o.paper.id, p.formMm);
   const color = (side === 'front' ? o.sheetColor : side === 'back' ? o.backColor : o.coreColor) ?? p.colorHex;
   const albedo = side === 'front' && o.print !== 'silhouette' ? o.albedo : side === 'back' ? o.backAlbedo : null;
   const other = side === 'front' ? o.backAlbedo : side === 'back' ? o.albedo : null;
@@ -99,12 +110,12 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
   const defines: Record<string, string> = {};
   const uniforms: Record<string, IUniform> = {
     pFibreTex: { value: t.fibre },
-    pToothTex: { value: t.tooth },
-    pFormTex: { value: t.form },
+    pToothTex: { value: ownTex?.tooth ?? t.tooth },
+    pFormTex: { value: ownTex?.form ?? t.form },
     pOffset: { value: new Vector4(r(), r(), r(), r()) },
     pFibre: { value: new Vector4(tiles.fibre(p.fibreScale), p.fibreSlope, p.fibreDiffuse, p.fibreCv) },
-    pTooth: { value: new Vector4(tiles.tooth(p.toothMm), p.toothSlope, p.toothDiffuse, p.cavity) },
-    pForm: { value: new Vector4(tiles.form(p.formMm), p.mottleCv, p.blotchCv, p.glossMottle) },
+    pTooth: { value: new Vector4(ownTex?.mm ?? tiles.tooth(p.toothMm), ownTex ? p.ownSlope : p.toothSlope, p.toothDiffuse, p.cavity) },
+    pForm: { value: new Vector4(ownTex?.mm ?? tiles.form(p.formMm), p.mottleCv, p.blotchCv, p.glossMottle) },
     pInclude: { value: new Vector4(p.lightFibres * 0.5, p.darkFlecks, p.grazing, p.coatSigmaUm > 0 && p.coatSigmaUm < 0.3 ? 0 : p.specular) },
     pFleckTint: { value: new Vector3(...p.fleckTint) },
     pCoat: { value: new Vector4(p.coatSigmaUm, p.peelSlope, tiles.tooth(p.peelMm), p.showThrough) },
@@ -112,6 +123,12 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
     // no two pieces are quite the same shade (as Renderer.setPaper)
     pShade: { value: new Vector2(1 + (r() - 0.5) * 0.036 * (pale === undefined ? 1 : gainOf(getPaperSurface(o.paper.id), lum, pale)) * dyed, p.specks) },
   };
+  if (ownTex) {
+    defines.P_OWN = (STRAND_BLOCKS[o.paper.id] ?? 0).toFixed(2);
+    if (drawnOnce(o.paper.id)) defines.P_ONCE = '';
+    const c = new Color(color);
+    (uniforms.pShade.value as Vector2).x /= tileTone(o.paper.id, [c.r, c.g, c.b], p.fleckTint, p.lightFibres * 0.5, p.darkFlecks, [0, 0]);
+  }
   if (albedo) {
     defines.P_ALBEDO = '';
     uniforms.pAlbedo = { value: albedo };
@@ -131,7 +148,8 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
     uniforms.pThin = { value: new Vector4(p.transmittance, p.dyePower, p.transmissionCv, o.backLight ?? 0) };
     uniforms.pThickMm = { value: p.thicknessMm };
   }
-  const see = p.seeThrough;
+  // (the card itself lies on a table: like the flat renderer, it shows its own colour, not the table's)
+  const see = p.seeThrough && !o.whole;
   if (see) {
     defines.P_SEE = '';
     // the sheet's own shadow leaves T of the lamps and the sky, and the light bounced between the papers

@@ -21,9 +21,13 @@ import { cardGone, type CardGrid } from './grid';
 import { follow, handOf, shake } from './hand';
 import { MOST, type SimState } from './sim';
 import { LiveView } from './view';
-import { Overlay } from './overlay';
+import { matchHeld, Overlay } from './overlay';
 import { putAwayMatch } from './session';
+import { lazyHands, roomOf, whose } from '../hands/who';
 import './burn.css';
+
+/** View > Show hands: the match is in a hand. */
+const handsNow = lazyHands(() => import('../hands/hold'));
 
 /** The app's own pictures of the card: the card with one more stacking level each time. */
 async function picturesOf(grid: CardGrid, widthPx: number, by: Engine): Promise<ImageBitmap[]> {
@@ -272,7 +276,13 @@ export default function BurnLayer() {
         flare = Math.max(0, flare - dt * (held ? 0 : 1.2));
         match = { x: pointer.x, y: pointer.y, lit: flare };
       }
-      overlay.draw(g, match, origin, ppm, time, calm);
+      const hands = match && handsNow();
+      if (match && hands) {
+        const room = roomOf(W, H, dpr, origin, ppm), held = { at: matchHeld(match, origin, ppm), pose: 'pinch' as const, lift: 14 * dpr, rot: 0, away: 0, alpha: 1 };
+        hands.paint(g, whose(), room, held, 'under');
+        overlay.draw(g, match, origin, ppm, time, calm);
+        hands.paint(g, whose(), room, held, 'over');
+      } else overlay.draw(g, match, origin, ppm, time, calm);
     };
 
     const toMm = (e: PointerEvent) => {

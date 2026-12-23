@@ -133,6 +133,9 @@ uniform float u_frostMax;     // mm
 // general (width, maxAng, zoneRate, zoneMult); u_efA = (strength K, piece seed, hair opacity, reach mm: 0 = no hairs);
 // u_efB = (rim roughness mm, inside lightening, its width mm, 1 = ash flakes). K = 0 skips every term.
 uniform vec4 u_efS, u_efS2, u_efL, u_efL2, u_efGen, u_efA, u_efB;
+// a piece torn along a part of its outline only (a torn half fetched back from the desk): u_efRip = 1, and the hair field of a torn edge for that part
+uniform float u_efRip;
+uniform vec4 u_efTS, u_efTS2, u_efTL, u_efTL2, u_efTGen, u_efTA, u_efTB;
 #ifndef PIECE_LEAN
 uniform float u_regScale;     // print plate misregistration x this (render/thickness.ts printRegistrationScale; 1 = the base offsets, 0 = perfectly registered)
 #endif
@@ -226,6 +229,8 @@ void main() {
   // reach: how far outside the cut anything is drawn (the hair field's reach, u_efA.w; 0 with Edge fibres 0 or no hairs)
   bool efEdge = !card || edgeOn;
   float efReach = efEdge ? u_efA.w : 0.0;
+  bool ripped = !card && u_efRip > 0.5;
+  if (ripped) efReach = max(efReach, u_efTA.w);   // (until it is known which part this is)
   ${legacyTorn ? 'float reach = max(efReach, torn ? u_tearFiber + 0.15 : 0.0) + pixMm;' : 'float reach = efReach + pixMm;'}
   if (e < -reach) discard;
   if (lines) {
@@ -237,6 +242,18 @@ void main() {
     gY = (Fy - F) / stepT;
     vec2 gS = vec2(gX.r, gY.r);
     nOut = -gS / max(length(gS), 1e-4);
+  }
+  // the share of the torn hair field: whether G marks the ripped run here and 0.6 mm to each side along the edge, so it fades in over
+  // about a millimetre; a pixel farther out than the reach of its own part is not drawn
+  float efW = 0.0;
+  vec4 efB = u_efB;
+  if (ripped) {
+    vec2 along = vec2(-nOut.y, nOut.x) * (0.6 / mmPerTex);
+    float ga = textureLod(u_fields, (v_tex + along) / u_texSize, lodF).g, gb = textureLod(u_fields, (v_tex - along) / u_texSize, lodF).g;
+    efW = (step(F.g, -0.5) + step(ga, -0.5) + step(gb, -0.5)) / 3.0;
+    efReach = efW > 0.0 ? max(u_efA.w, u_efTA.w) : u_efA.w;
+    efB = mix(u_efB, u_efTB, efW);
+    if (e < -(efReach + pixMm)) discard;
   }
 
   vec2 pmm = v_tex * mmPerTex + u_seedOff;
@@ -757,7 +774,7 @@ void main() {
     coreLin = mix(col, mix(dull, vec3(1.0), 0.05), rim * k);
     looseLin = mix(col, mix(dull, vec3(1.0), 0.09), k);
   }
-  if (efEdge && u_efB.x > 0.0 && e < 0.5) eC = e + edgeRim(pmm + nOut * e, u_efA.y, u_efB.x);
+  if (efEdge && efB.x > 0.0 && e < 0.5) eC = e + edgeRim(pmm + nOut * e, u_efA.y, efB.x);
   if (!card || edgeOn) cutEdge(torn ? 2 : u_tool, eC, pmm, nOut, pixMm, ps.tooth, coreLin, bandMax, frontE, dyedLook ? 1.0 : 0.0, wallT, col, alpha, grad, hgt, bevel, sheen, lip);
   // the closed slit itself, fading towards its tip with B: a cut is a dark hairline (the shadow between
   // the lips); an over-tear shows its fibrous light core with the dark hairline in the middle
@@ -774,8 +791,11 @@ void main() {
     vec2 efN = efIn ? vec2(gX.g, gY.g) / max(length(vec2(gX.g, gY.g)), 1e-4) : nOut;
     float efD = efIn ? frontE : -e;
     vec2 efTng = vec2(-efN.y, efN.x);
-    float efLg = efGrain(efTng.x, efTng.y, u_grainV.x, u_grainV.y, u_efL2.z);
-    float efCov = edgeHairs(pmm - efN * efD + (efIn ? 37.3 : 0.0), efTng, max(efD, 0.0), u_efS, u_efS2, u_efL, u_efL2, u_efGen, efLg, pixMm, u_efA.y) * u_efA.z;
+    // (the edge's own field, or on a ripped run the torn one, each fading towards where the other takes over: one call site, no loop)
+    bool rip = efW > 0.5;
+    float efLg = efGrain(efTng.x, efTng.y, u_grainV.x, u_grainV.y, rip ? u_efTL2.z : u_efL2.z);
+    float efCov = edgeHairs(pmm - efN * efD + (efIn ? 37.3 : 0.0), efTng, max(efD, 0.0), rip ? u_efTS : u_efS, rip ? u_efTS2 : u_efS2,
+      rip ? u_efTL : u_efL, rip ? u_efTL2 : u_efL2, rip ? u_efTGen : u_efGen, efLg, pixMm, u_efA.y) * (rip ? u_efTA.z : u_efA.z) * (rip ? efW : 1.0 - efW);
     // (inside they lie on the paper: part of its colour, lit with it) a see-through sheet's fibres are see-through
     // (its own hairs, not the outer ones run through; fewer show where the core is only a thread)
     if (efIn) col = mix(col, looseLin, efCov * (dyedLook ? 0.4 : 0.85) * smoothstep(0.02, 0.3, e - frontE));
@@ -831,7 +851,7 @@ void main() {
   // the band just inside the cut (edge fibres: nap raised by the blade) also lights up on the lamp's side only
   vec3 wallC = dyedLook ? mix(col, vec3(luma(col)), 0.15) * 0.96 + 0.015 : coreC;
   float side = clamp(luma(rg.rim) / max(luma(rg.eflat), 1e-3), 0.0, 1.0);
-  float nap = efEdge ? u_efB.y * (1.0 - smoothstep(0.0, max(u_efB.z, 1e-3), eC)) : 0.0;
+  float nap = efEdge ? efB.y * (1.0 - smoothstep(0.0, max(efB.z, 1e-3), eC)) : 0.0;
   lit *= 1.0 + nap * side;
   // (a squeezed lip is round, not a wall: on the lamp's side part of it still looks up, so it is about as light as the face. On printed paper
   // that part still carries its ink: only the wall below it is white)
@@ -878,7 +898,7 @@ void main() {
   }
 #endif
   if (fibA > 0.0) {
-    vec3 fibCol = (u_efB.w > 0.5 ? vec3(0.3) : dyedLook ? mix(looseLin, vec3(0.9), torn ? 0.1 : 0.3) : looseLin * 0.96) * rg.eflat * mix(mix(0.5, 0.85, tornBack), 1.0, side);  // (on a wall away from the light they stand in the sheet's own shadow)
+    vec3 fibCol = (efB.w > 0.5 ? vec3(0.3) : dyedLook ? mix(looseLin, vec3(0.9), torn ? 0.1 : 0.3) : looseLin * 0.96) * rg.eflat * mix(mix(0.5, 0.85, tornBack), 1.0, side);  // (on a wall away from the light they stand in the sheet's own shadow)
     fibA *= 1.0 - 0.45 * tornBack;   // half see-through, and never darker than the piece
     fibCol = mix(fibCol, max(fibCol, lit), tornBack);
     float outA = alpha + fibA;

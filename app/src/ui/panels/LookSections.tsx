@@ -13,7 +13,7 @@ import { PIECE_DEFAULT_LOOK, type PieceDefaultField } from '../../model/pieceDef
 import { followState, setFollow, type FollowState } from '../../state/pieceDefaults';
 import { useStore } from '../../state/store';
 import { CUT_TOOLS, getCutTool, formatMarginMm, MARGIN_MAX_MM, MARGIN_MIN_MM, marginValueText } from '../../model/cutTools';
-import { HANDMADE_PAPER, PAPER_TYPES, getPaperType } from '../../model/papers';
+import { HANDMADE_PAPER, SHELF_PAPERS, getPaperType, isWatercolour, shelfPaperOf, WATERCOLOURS } from '../../model/papers';
 import { GLUE_TYPES, getGlueType } from '../../model/glues';
 import { getStyle } from '../../model/styles';
 import { defaultPressing } from '../../glue/contact';
@@ -72,6 +72,14 @@ const PAPER_SHORT: Record<PaperTypeId, string> = {
   vellum: 'Vellum',
   wrapping: 'Gift wrap',
   parchment: 'Parchment',
+  recycled: 'Recycled',
+  crepe: 'Crepe',
+  washi: 'Washi',
+  laid: 'Laid',
+  linen: 'Linen',
+  greyboard: 'Grey board',
+  'watercolor-smooth': 'Watercolour',
+  'watercolor-rough': 'Watercolour',
 };
 
 export const PRINT_MODES: { value: PrintModeId; label: string; hint: string }[] = [
@@ -385,16 +393,18 @@ export function PaperSection(props: Props) {
       <Setting level="simple" changed={ovr('type')}>
       <div className="pp-sub">{L('Printed on', 'type')}</div>
       <ChoiceChips<string>
-        value={mixed('type') || mixed('sheetId') ? '' : look.sheet ? `sheet:${look.sheet.id}` : look.type}
+        value={mixed('type') || mixed('sheetId') ? '' : look.sheet ? `sheet:${look.sheet.id}` : shelfPaperOf(look.type)}
         columns={3}
         options={[
-          ...PAPER_TYPES.map((p) => ({ value: p.id as string, label: PAPER_SHORT[p.id], swatch: paperSwatch(p.id), hint: `${p.name}: ${p.description}` })),
+          ...SHELF_PAPERS.map((p) => ({ value: p.id as string, label: PAPER_SHORT[p.id], swatch: paperSwatch(p.id), hint: `${p.name}: ${p.description}` })),
           // your own sheets, made from the desk's scraps
           ...sheetsOf(project).map((h) => ({ value: `sheet:${h.id}`, label: sheetLabel(h).replace('Handmade', 'Own'), swatch: sheetSwatch(h), hint: `${sheetLabel(h)} paper: ${HANDMADE_PAPER.description}` })),
         ]}
-        onChange={(v) => (v.startsWith('sheet:') ? cutFrom(v.slice(6), ids) : set({ type: v as PaperTypeId, ...(layers.some((l) => l.look.paper?.sheetId) ? UNDRESS : {}) }))}
+        // (already on watercolour paper: it keeps its surface)
+        onChange={(v) => (v === 'watercolor' && !mixed('type') && !look.sheet && isWatercolour(look.type) ? undefined : v.startsWith('sheet:') ? cutFrom(v.slice(6), ids) : set({ type: v as PaperTypeId, ...(layers.some((l) => l.look.paper?.sheetId) ? UNDRESS : {}) }))}
       />
       <p className="pp-desc">{mixed('type') ? 'The selected pieces are on different papers: pick one for all of them.' : pt.description}</p>
+      {!mixed('type') && !look.sheet && isWatercolour(look.type) && <WatercolourSurface value={look.type} onChange={(type) => set({ type })} />}
       {look.sheet && !mixed('sheetId') && (
         <div className="pp-actions">
           <Button size="sm" variant="plain" icon="trash" onClick={() => throwAway(look.sheet!.id)} title="Remove this sheet; what was cut from it goes back on ordinary paper">
@@ -415,6 +425,22 @@ export function PaperSection(props: Props) {
       <Slider label={L('Wrinkles', 'wrinkle')} fx="wrinkles" value={look.wrinkle} min={0} max={1} step={0.01} ends={['Flat', 'Crumpled']} {...fmt('wrinkle', pct, pctText)} hint="Crumples and handling creases" onChange={(v) => set({ wrinkle: v }, 'wrinkle')} />
       </Setting>
     </Section>
+  );
+}
+
+/** Watercolour paper is one paper in the list; how rough it is, is chosen below it. */
+export function WatercolourSurface(props: { value: PaperTypeId; onChange: (v: PaperTypeId) => void }) {
+  return (
+    <>
+      <div className="pp-sub">Surface</div>
+      <ChoiceChips<PaperTypeId>
+        ariaLabel="Surface of the watercolour paper"
+        value={props.value}
+        columns={3}
+        options={WATERCOLOURS.map((w) => ({ value: w.id, label: w.label, hint: getPaperType(w.id).description }))}
+        onChange={props.onChange}
+      />
+    </>
   );
 }
 

@@ -49,7 +49,7 @@ function outlineOn(project: Project, w: number, h: number, cellPx: number, cellM
 
 export function materialOf(p: PaperType): number {
   if (p.metallic) return MAT.foil;
-  if (p.id === 'tissue' || p.id === 'vellum') return MAT.tissue;
+  if (p.id === 'tissue' || p.id === 'vellum' || p.id === 'crepe') return MAT.tissue;
   if (p.thicknessMm >= 0.25) return MAT.card;
   return p.dyedThrough ? MAT.construction : MAT.paper;
 }
