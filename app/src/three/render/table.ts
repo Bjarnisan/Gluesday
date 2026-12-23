@@ -10,7 +10,7 @@ import { litBy } from './litMaterial';
 import type { LightUniforms } from './lighting';
 import { FADE_MM, ROUND_IT } from './workDesk';
 
-export const SURFACE_KIND: Record<string, number> = { none: 0, wood: 1, 'cutting-mat': 2, linen: 3, 'kraft-desk': 4, felt: 5, 'dark-wood': 6 };
+export const SURFACE_KIND: Record<string, number> = { none: 0, wood: 1, 'cutting-mat': 2, linen: 3, 'kraft-desk': 4, felt: 5, 'dark-wood': 6, 'grey-paper': 7 };
 
 export class Table {
   readonly mesh: THREE.Mesh;

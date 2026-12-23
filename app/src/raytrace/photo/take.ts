@@ -4,6 +4,7 @@
  */
 import type { PixelImage } from '../../engine/renderModes';
 import type { RayTracer } from '../tracer';
+import { blackOf } from './black';
 import { givenUp } from './heavy';
 
 export interface PhotoProgress {
@@ -37,7 +38,12 @@ export async function develop(t: RayTracer, samples: number, on: PhotoHooks = {}
   };
   stopped();
   t.corner = corner;
-  const picture = async (): Promise<PixelImage> => ({ width, height, data: await t.readPixels(true) });
+  const picture = async (): Promise<PixelImage> => {
+    t.black = 0;
+    const data = await t.readPixels(true);
+    if (t.deep) t.black = blackOf(data);
+    return { width, height, data: t.black ? await t.readPixels(true) : data };
+  };
   let next = 4, told = 0; // (the filter needs a few samples to tell noise from paper)
   const left = (): number => ((samples - t.samples) * width * height) / t.speed;
   while (t.samples < samples) {
