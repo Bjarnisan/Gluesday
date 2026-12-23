@@ -786,9 +786,12 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   private standardScene(input: RenderInput, reg: Region): Frame {
     const { ambient, envFrame, clip, cardScissor, stats } = this, kept = { ...stats };
     const f = this.makeFrame(reg.w, reg.h);
+    // (a film keeps its picture until its project changes: it must not take an older outline, CardTearTex.of `later`)
+    this.outlineNow = true;
     try {
       super.drawScene(input, reg, f);
     } finally {
+      this.outlineNow = false;
       Object.assign(this, { ambient, envFrame, clip, cardScissor });
       Object.assign(stats, kept);
     }
