@@ -12,6 +12,7 @@ import {
   type LetterEnv,
   type PlacedGlyph,
   contrastRatio,
+  copyWarp,
   luminance,
   mix,
   paperThicknessMm,
@@ -210,6 +211,8 @@ const PUFFY_BARRED = 'Bb8';
 const PAD_MM = 2.4;
 /** What stands over a letter: free of it by this, this much larger than the face has it; and an A's ring with the hole in it (radii). Fractions of cap height. */
 const PUFFY_GAP = 0.09, PUFFY_MARK = 1.2, PUFFY_RING = 0.2, PUFFY_RING_HOLE = 0.085;
+/** About half the stroke of a bubble letter, fraction of cap height: what a copy's own stroke weight (CopyShape.stroke) scales. */
+const PUFFY_HALF_STROKE = 0.12;
 
 /** A bubble letter as somebody with scissors draws it. The face has an Å in one blob with its ring, and dots too small to cut. */
 function puffyBox(ch: string, env: LetterEnv): GlyphBox | null {
@@ -234,14 +237,20 @@ export function autoBackingColor(letter: RGB): RGB {
 }
 
 function makePuffy(): FontImpl {
+  /** Glyph-space rings as this copy of the letter is cut (g.own), in layer px. */
+  const own = (g: PlacedGlyph, rings: Ring[]): Ring[] => {
+    const w = copyWarp(g.own, [(g.box.ink.x0 + g.box.ink.x1) / 2, -0.5]);
+    return mapRings(rings.map((r) => r.map(w)), g.mat);
+  };
+  const ownRings = (g: PlacedGlyph): Ring[] => own(g, ttGlyphRings(g.box, 0.25 / Math.max(8, g.capPx)));
   const roundedMask = (g: PlacedGlyph) => {
     // morphological opening rounds every outside corner without closing the gaps between arms
     const r1 = PUFFY_ROUND * g.capPx;
-    const u = unionMask(placedRings(g), r1 + 2);
+    const u = unionMask(ownRings(g), r1 + 2);
     if (!u) return null;
-    const { marks, thin = 0 } = g.box.data as TTData, part = (rings: Ring[]) => rasterizeRings(mapRings(rings, g.mat), u.mask.width, u.mask.height, u.ox, u.oy);
+    const { marks, thin = 0 } = g.box.data as TTData, part = (rings: Ring[]) => rasterizeRings(own(g, rings), u.mask.width, u.mask.height, u.ox, u.oy);
     const shrunk = offsetMask(marks ? part(letterRings(g.box.data as TTData, 0.25 / Math.max(8, g.capPx))) : u.mask, -r1);
-    const m = offsetMask(shrunk, r1 * 1.08 - thin * g.capPx);
+    const m = offsetMask(shrunk, r1 * 1.08 - thin * g.capPx + (g.own.stroke - 1) * PUFFY_HALF_STROKE * g.capPx);
     if (marks) part(marks).data.forEach((v, i) => { if (v > m.data[i]) m.data[i] = v; });
     return { mask: m, ox: u.ox, oy: u.oy };
   };
@@ -257,7 +266,7 @@ function makePuffy(): FontImpl {
     kern: (a, b) => ttKern(a, b) + 0.06,
     defaultBacking: 'outline',
     ownBacking: ['outline'],
-    letterPolys: (g) => placedRings(g),
+    letterPolys: (g) => ownRings(g),
     build(glyphs, env) {
       const letters: PieceSource[] = [];
       const backings: PieceSource[] = [];
@@ -286,7 +295,7 @@ function makePuffy(): FontImpl {
         for (const [k, ws] of words) {
           const cap = Math.max(...ws.map((g) => g.capPx));
           const grow = (PUFFY_ROUND * 0.45 + PUFFY_OUTLINE) * cap;
-          const rings = ws.flatMap((g) => placedRings(g));
+          const rings = ws.flatMap((g) => ownRings(g));
           const u = unionMask(rings, grow + 3);
           if (!u) continue;
           const m = offsetMask(u.mask, grow);

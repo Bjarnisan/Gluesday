@@ -13,14 +13,14 @@ import { hashSeed } from '../util/random';
 import { genericBackings, raiseOverBacking } from './backings';
 import type { LetterEnv } from './common';
 import { isZeroWidth, layoutText, likelyDrawable, resolveLetterColors, setCanDrawProvider, type CanDraw, type FontImpl, type LayoutResult } from './layout';
-import { PAPER_FONTS } from './paperFonts';
+import { PAPER_FONTS, withOwnStroke } from './paperFonts';
 import { PRINT_FONTS } from './printFonts';
 import { makeRansom } from './ransom';
 import { getFont } from './registry';
 import { makeStencilFont } from './stencil';
 
 const IMPLS = new Map<string, FontImpl>();
-for (const f of [makeRansom(), ...PAPER_FONTS, ...PRINT_FONTS, makeStencilFont()]) IMPLS.set(f.id, f);
+for (const f of [makeRansom(), ...PAPER_FONTS, ...PRINT_FONTS, withOwnStroke(makeStencilFont())]) IMPLS.set(f.id, f);
 
 export function getFontImpl(id: string): FontImpl {
   return IMPLS.get(id) ?? IMPLS.get(getFont(id).id) ?? IMPLS.get('snip-block')!;
