@@ -12,6 +12,7 @@ import { meanColor } from '../../build/pieceColour';
 import { fbm2D } from '../../geometry/noise';
 import { marchingSquares } from '../../geometry/contour';
 import { decodeBurn, hasHoles, sampleBurn } from '../../model/burn';
+import { keptInside } from '../../geometry/cutAway';
 import { bounds, pointInRing, type Ring } from '../../geometry/polygon';
 import { framingOf, pictureRect } from '../../model/cardFraming';
 import { craftTopMm } from '../../craftbox/model';
@@ -347,6 +348,8 @@ const SAG_MM = 0.8, SAG_AT_MM = 40;
 const SHEET_STEP_MM = 2;
 
 export class SceneBuilder {
+  /** A burnt card with nothing under it: all that is left of the card. */
+  private air: { key: string; rings: Ring[] } | null = null;
   private crease: CreaseHeights | null = null;
   private photo: PhotoShape | null = null;
   /** The folds of a crumpled card in a final picture, and its height with them at world x, y. */
@@ -436,6 +439,7 @@ export class SceneBuilder {
     this.cardMm = cardThick;
     this.folds = folds && { sharp: (x, y) => folds.sharp(x, -y), z: bow };
     const rim = (this.rim = rimOf(project)), room = 2 + Math.ceil((beyondCard(project)?.px ?? 0) / ppm);
+    this.air = layoutOf(project).surround === 'cut' && hasHoles(project.burn) ? { key: `air|${hashSeed(project.burn!.data)}|${rim?.key ?? ''}`, rings: this.cardRings(project, W, H) } : null;
     const size = (this.size = [W, H] as [number, number]);
     const ground = makeGrid(-room, -H - room, W + room, room, 0, photo?.cellMm);
     const inCard = rim ? (x: number, y: number) => rim.inside(x, y) > 0 : (x: number, y: number) => x >= -1e-6 && x <= W + 1e-6 && y <= 1e-6 && y >= -H - 1e-6;
@@ -1066,7 +1070,13 @@ export class SceneBuilder {
       stiffness: 0, wave: 0, waveLength: 40, waveSeed: 0, raster: false, bevel: 0,
       decal: { what, rect, opacity }, ...(out ? { out: true } : {}),
     };
-    const { rim } = this, left = rim && !out ? rim.cut(spec.rings) : null, own = spec.edge;
+    // (where the card burnt away and nothing lies under it, glue would hang in the air)
+    const { rim, air } = this;
+    if (air && (what === 'under' || what === 'layer')) {
+      const rings = keptInside(air.rings, spec.rings);
+      return rings.length ? { ...spec, rings, outlineKey: `${spec.outlineKey}|${air.key}` } : null;
+    }
+    const left = rim && !out ? rim.cut(spec.rings) : null, own = spec.edge;
     if (!left) return spec;
     return left.length ? { ...spec, rings: left, outlineKey: `${spec.outlineKey}|${rim!.key}`, edge: (u, v) => Math.min(own(u, v), rim!.inside(u, v)) } : null;
   }

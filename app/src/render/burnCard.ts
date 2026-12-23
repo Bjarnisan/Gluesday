@@ -4,6 +4,8 @@
  */
 import type { BurnMap } from '../model/burn';
 import { bakeCardBurn } from '../build/burnPiece';
+import type { CardOutline } from '../cut/cardOutline';
+import { rasterizeCoverage } from '../geometry/raster';
 import type { GLKit, Mat3, RenderTarget } from './glkit';
 
 const VS = `#version 300 es
@@ -22,13 +24,15 @@ uniform int u_pass;          // 0 multiply, 1 add, 2 the holes
 uniform float u_image;       // 1: u_under is a picture of the inside page, over the card's rectangle
 uniform vec2 u_targetSize;
 uniform vec2 u_shadow;       // towards the light, in uv
+uniform float u_cast;        // how dark a step of it is (0: what lies under the card has that shadow already)
 uniform vec2 u_rim;          // uv: the burn along the card's very rim is the one this far inside it (0: as it is)
 float gone(vec2 uv) { return texture(u_mul, u_rim.x > 0.0 ? clamp(uv, u_rim, 1.0 - u_rim) : uv).a; }
 layout(location=0) out vec4 o;
 void main() {
-  vec4 m = texture(u_mul, v_uv);
-  if (u_pass == 0) o = vec4(m.rgb, 1.0);
-  else if (u_pass == 1) o = vec4(texture(u_addT, v_uv).rgb * (1.0 - m.a), 0.0);
+  vec4 m = texture(u_mul, v_uv), s = texture(u_addT, v_uv);
+  // (s.a: how much of this is paper. The table beside a card with a shape is not browned)
+  if (u_pass == 0) o = vec4(mix(vec3(1.0), m.rgb, s.a), 1.0);
+  else if (u_pass == 1) o = vec4(s.rgb * (1.0 - m.a) * s.a, 0.0);
   else {
     float a = u_rim.x > 0.0 ? gone(v_uv) : m.a;
     if (a < 0.004) discard;
@@ -37,13 +41,15 @@ void main() {
     float sh = 0.0;
     for (int i = 1; i <= 4; i++) sh += 1.0 - gone(v_uv + u_shadow * float(i));
     if (u_rim.x > 0.0 && any(greaterThan(abs(v_uv - 0.5), vec2(0.5)))) sh = 0.0;   // (beside the card)
-    under *= 1.0 - 0.11 * sh;
+    under *= 1.0 - u_cast * sh;
     o = vec4(under * a, a);
   }
 }`;
 
 interface Baked {
   map: BurnMap;
+  /** The outline that the colours keep to; '' = the whole rectangle. */
+  paper: string;
   mul: WebGLTexture;
   add: WebGLTexture;
 }
@@ -55,14 +61,16 @@ export class BurnCardPass {
 
   constructor(private readonly kit: GLKit) {}
 
-  private bake(map: BurnMap, widthPx: number, heightPx: number, pxPerMm: number, foil: boolean): Baked {
-    if (this.baked?.map === map) return this.baked;
+  /** `shape` undefined: any outline will do (the holes are the same for all). */
+  private bake(map: BurnMap, widthPx: number, heightPx: number, pxPerMm: number, foil: boolean, shape?: CardOutline | null): Baked {
+    if (this.baked?.map === map && (shape === undefined || this.baked.paper === (shape?.key ?? ''))) return this.baked;
     this.freeBaked();
     const k = Math.min(6 / pxPerMm, 1400 / Math.max(widthPx, heightPx));
     const w = Math.max(2, Math.round(widthPx * k)), h = Math.max(2, Math.round(heightPx * k));
-    const { mul, add } = bakeCardBurn(map, w, h, k, pxPerMm * k, foil);
+    const paper = shape ? rasterizeCoverage(shape.rings.map((r) => r.map(([x, y]) => [x * k, y * k] as [number, number])), w, h) : undefined;
+    const { mul, add } = bakeCardBurn(map, w, h, k, pxPerMm * k, foil, paper);
     const tex = (data: Uint8ClampedArray) => this.kit.texture({ width: w, height: h, data: new Uint8Array(data.buffer), mipmap: true });
-    this.baked = { map, mul: tex(mul), add: tex(add) };
+    this.baked = { map, paper: shape?.key ?? '', mul: tex(mul), add: tex(add) };
     return this.baked;
   }
 
@@ -88,9 +96,9 @@ export class BurnCardPass {
   }
 
   /** Over the card just drawn. Leaves the blend function at premultiplied over. */
-  draw(map: BurnMap, o: { view: Mat3; widthPx: number; heightPx: number; pxPerMm: number; foil: boolean; light: readonly number[]; inside: ImageBitmap | null; /** Canvas px the fibres of a torn edge stand out beyond the card: gone with it. */ beyondPx: number; /** Nothing lies under the card: its holes are see-through. */ open?: boolean }): void {
+  draw(map: BurnMap, o: { view: Mat3; widthPx: number; heightPx: number; pxPerMm: number; foil: boolean; light: readonly number[]; inside: ImageBitmap | null; /** Canvas px the fibres of a torn edge stand out beyond the card: gone with it. */ beyondPx: number; /** Nothing lies under the card: its holes are see-through. */ open?: boolean; /** The table's shadow follows the holes already (burntShape.ts). */ cast?: boolean; /** The outline of a card with a shape: beside it nothing is browned. */ shape?: CardOutline | null }): void {
     const gl = this.kit.gl;
-    const b = this.bake(map, o.widthPx, o.heightPx, o.pxPerMm, o.foil);
+    const b = this.bake(map, o.widthPx, o.heightPx, o.pxPerMm, o.foil, o.shape ?? null);
     if (o.inside && this.image?.bmp !== o.inside) {
       if (this.image) gl.deleteTexture(this.image.tex);
       this.image = { bmp: o.inside, tex: this.kit.texture({ width: o.inside.width, height: o.inside.height, source: o.inside, mipmap: true }) };
@@ -103,6 +111,7 @@ export class BurnCardPass {
       // (marks without a hole keep nothing of what is under the card: the hole pass then draws nothing)
       .tex('u_under', o.inside ? this.image!.tex : (this.under?.textures[0] ?? b.mul))
       .f('u_image', o.inside ? 1 : 0)
+      .f('u_cast', o.cast ? 0 : 0.11)
       .mat3('u_view', o.view)
       .f('u_size', o.widthPx, o.heightPx)
       .f('u_targetSize', this.under?.width ?? 1, this.under?.height ?? 1)

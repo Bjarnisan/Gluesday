@@ -82,7 +82,8 @@ import { styleDefaultOf } from '../model/pieceDefaults';
 import { printRegistrationScale, thicknessFor } from './thickness';
 import { drawPeels } from './peelDraw';
 import { BurnCardPass } from './burnCard';
-import { hasHoles } from '../model/burn';
+import { hasHoles, type BurnMap } from '../model/burn';
+import { afterFire, pastTheEdge } from './burntShape';
 import { creaseRuns, CreasePass, type CreaseFrame } from './creaseDraw';
 import { EdgeWarp, wavyEdge } from './edgeWarp';
 import { SpillCardPass } from './spillCard';
@@ -416,10 +417,12 @@ export class Renderer {
   /** Enables a scissor to the card rect for glue passes when the table is shown (set per frame). */
   protected cardScissor: () => void = () => {};
   /** Before something is drawn that must stay on the card: keeps the table beside a corner that stands up. Call what it gives afterwards. */
-  private holdCorner: (box: Box4 | null, gone?: WebGLTexture | null) => () => void = () => () => {};
+  private holdCorner: (box: Box4 | null, gone?: WebGLTexture | null, air?: boolean) => () => void = () => () => {};
   private cornerKeep: CornerKeep | null = null;
   /** The torn edge of the card (null: it is not torn, or nothing lies around it). */
   private tears: CardTearTex | null = null;
+  /** The outline that fire left of a card with a shape, for its shadow on the table. */
+  private fireTears: CardTearTex | null = null;
   private tear: CardTearOn | null = null;
   /** The room around the card: baked radiance map + SH ambient (ENVIRONMENT; re-baked only when its content changes). */
   readonly env: EnvironmentMaps;
@@ -851,7 +854,11 @@ export class Renderer {
   /** Where one looks through the card at what lies under it. */
   private seenThrough({ project: p, underImage }: RenderInput): WebGLTexture | null {
     if (!p.burn || underImage || !hasHoles(p.burn)) return null;
-    return (this.burnPass ??= new BurnCardPass(this.kit)).mask(p.burn, p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4, !!getPaperType(p.background.paper.type).metallic);
+    return (this.burnPass ??= new BurnCardPass(this.kit)).mask(this.burnOf(p.burn), p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4, !!getPaperType(p.background.paper.type).metallic);
+  }
+  /** The card's burn: on a card with a shape its holes run on past the edge. */
+  private burnOf(burn: BurnMap): BurnMap {
+    return this.tear?.tear.shaped && hasHoles(burn) ? pastTheEdge(burn, this.tear.tear) : burn;
   }
   /** The pixels of a finished file: see-through beyond the edge when there is nothing around the card (engine/Engine.ts asks for that). */
   private cutPixels(input: RenderInput, px: { width: number; height: number; data: Uint8Array }, bent: boolean): typeof px {
@@ -1751,6 +1758,8 @@ export class Renderer {
     this.cornerKeep = null;
     this.tears?.rest();
     this.tears = null;
+    this.fireTears?.rest();
+    this.fireTears = null;
     this.tear = null;
     this.holdCorner = () => () => {};
     this.sheetPass = null;
@@ -2196,6 +2205,9 @@ export class Renderer {
     const burntThrough = hasHoles(project.burn);
     const keepAround = !!project.crease && wavyEdge(project)?.in === 'scene';
     const shaped = this.tear?.tear.shaped ?? false;
+    // (the table: what fire took from a card with a shape throws no shadow)
+    const ground = shaped && showTable && burntThrough && !this.tears!.wait ? (this.fireTears ??= new CardTearTex(kit)).shadowOf(afterFire(project.burn!, this.tear!.tear)) ?? this.tear : this.tear;
+    if (ground === this.tear) this.fireTears?.rest();
     const beside = (low: number, shadow: number): void => {
       // the card's rectangle was filled with the card's height: beside its shape lies something else
       gl.bindFramebuffer(gl.FRAMEBUFFER, f.hw);
@@ -2204,7 +2216,7 @@ export class Renderer {
       gl.scissor(cardBox[0], cardBox[1], cardBox[2] - cardBox[0], cardBox[3] - cardBox[1]);
       const tl = this.prog('render-table-lit');
       setRim(tl.use(), rim);
-      setTear(setCorner(tl, this.corner, pxPerMm), kit, this.tear, scale, this.cache.dummyTex());
+      setTear(setCorner(tl, this.corner, pxPerMm), kit, ground, scale, this.cache.dummyTex());
       tl.mat3('u_view', view).f('u_rect', reg.cx0, reg.cy0, reg.cx1, reg.cy1).f('u_cardSize', W, H).f('u_pxPerMm', pxPerMm)
         .f('u_cardH', cardThick + CARD_REST_MM).f('u_shadowStr', shadow).f('u_low', low)
         .i('u_nS', rig.shadow.n).f4v('u_sPos', rig.shadow.pos).f4v('u_sPar', rig.shadow.par);
@@ -2217,7 +2229,7 @@ export class Renderer {
       const tp = this.prog('render-table');
       setRim(tp.use(), rim);
       if (onMat) tp.tex('u_mat', onMat.textures[0]);
-      setTear(tp, kit, this.tear, scale, this.cache.dummyTex());
+      setTear(tp, kit, ground, scale, this.cache.dummyTex());
       tp.tex('u_noise', this.noise)
         .mat3('u_view', view)
         .f('u_rect', reg.cx0, reg.cy0, reg.cx1, reg.cy1)
@@ -2244,7 +2256,7 @@ export class Renderer {
       gl.colorMask(false, true, true, false);
       const tl = this.prog('render-table-lit');
       setRim(tl.use(), rim);
-      setTear(tl, kit, this.tear, scale, this.cache.dummyTex());
+      setTear(tl, kit, ground, scale, this.cache.dummyTex());
       setCorner(tl, null, pxPerMm);
       tl.f('u_low', 0);
       tl.mat3('u_view', view)
@@ -2262,7 +2274,7 @@ export class Renderer {
         // where a corner stands up the table shows inside the card's rectangle: its height and its light, not the card's
         if (showTable && (this.corner || shaped)) {
           gl.colorMask(true, true, true, true);
-          setTear(setCorner(tl.use(), this.corner, pxPerMm), kit, this.tear, scale, this.cache.dummyTex());
+          setTear(setCorner(tl.use(), this.corner, pxPerMm), kit, ground, scale, this.cache.dummyTex());
           kit.drawQuad();
         }
         gl.disable(gl.SCISSOR_TEST);
@@ -2382,8 +2394,8 @@ export class Renderer {
       // (with nothing around a card, whatever ran over its cut edge would hang in the air)
       if (onSurface && (this.corner || this.tear || open)) {
         const keep = (this.cornerKeep ??= new CornerKeep(kit, this.floatTargets)), corner = this.corner, tear = this.tear;
-        this.holdCorner = (box, gone) =>
-          keep.keep({ acc: f.acc, x0: reg.cx0, y0: reg.cy0, scale, view, noise: this.noise, corner, tear, dummy, gone, size: [W, H], pxPerMm, tool: this.clip[3], open }, box) ?? (() => {});
+        this.holdCorner = (box, gone, air) =>
+          keep.keep({ acc: f.acc, x0: reg.cx0, y0: reg.cy0, scale, view, noise: this.noise, corner, tear, dummy, gone, size: [W, H], pxPerMm, tool: this.clip[3], open, air: air && open && burntThrough }, box) ?? (() => {});
       } else this.holdCorner = () => () => {};
       // peel marks on the card (render/peelDraw.ts)
       const marked = project.peels?.length || project.spill || project.burn ? this.holdCorner(null, this.tear && this.seenThrough(input)) : null;
@@ -2396,9 +2408,9 @@ export class Renderer {
       // what fire left on the card (render/burnCard.ts)
       if (project.burn) {
         try {
-          (this.burnPass ??= new BurnCardPass(kit)).draw(project.burn, {
+          (this.burnPass ??= new BurnCardPass(kit)).draw(this.burnOf(project.burn), {
             view, widthPx: W, heightPx: H, pxPerMm, foil: !!cardPaper.metallic, light: light.dir, inside: input.underImage ?? null,
-            beyondPx: this.tear ? EF_REACH_MAX_MM * pxPerMm : 0, open,
+            beyondPx: this.tear ? EF_REACH_MAX_MM * pxPerMm : 0, open, cast: ground !== this.tear, shape: this.tear?.tear.shaped ? this.tear.tear : null,
           });
         } catch (e) {
           console.error('burn marks failed', e);
@@ -2496,13 +2508,13 @@ export class Renderer {
             // the strip is a new, fully lit surface (clear tape is not: the shadows below show through it)
             if (layer.tape !== 'clear' && (layer.opacity ?? 1) > 0.5) this.markLit(f, view, rl, layer.lengthMm * pxPerMm, layer.widthMm * pxPerMm);
           } else if (layer.kind === 'glitter') {
-            const back = this.holdCorner(null);
+            const back = this.holdCorner(null, null, true);
             this.cardScissor();
             this.glue.drawGlitterLayer?.(ctx, layer, rl);
             restore();
             back();
           } else {
-            const back = this.holdCorner(null);
+            const back = this.holdCorner(null, null, true);
             this.cardScissor();
             this.glue.drawGlueLayer(ctx, layer, rl);
             restore();
@@ -2903,7 +2915,7 @@ export class Renderer {
     // 1. glue on the surface below
     try {
       restore();
-      const back = this.holdCorner(reach);
+      const back = this.holdCorner(reach, null, true);
       this.cardScissor();
       this.glue.drawGlueUnderlay(ctx, piece, gpu, rl);
       restore();
