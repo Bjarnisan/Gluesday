@@ -237,7 +237,7 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   small bow (`life.ts` `bow`), it is never added to it. A crumpled card has its own shape and gets none.
 - `outline.ts` is the card's own outline: corners blunt by some tenths of a millimetre, edges that waver by less than that, now and then a dent,
   and one tip bent up a little. All by eye. It follows Handling and skill; God-like and a card never handled keep the plain rectangle, a
-  burnt or crumpled card its own outline.
+  burnt or crumpled card its own outline. A card with a shape, or a torn one, has the outline it was cut along (`three/scene3d/rim.ts`).
 - Pieces are draped over what lies on the card, and the long bend of the card is added afterwards (`build.ts` `layDown`). Draped over the
   bent card itself, thin tips stood half a millimetre up, and tape over them showed a dark dimple that read as a stain.
 - `SceneBuilder.buildSteps()` and `fromScene3DSteps()` do the same work in small parts, so that the page can answer in between (longest
