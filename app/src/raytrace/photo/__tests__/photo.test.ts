@@ -216,6 +216,11 @@ describe('the lamps', () => {
       expect(s.room).toBeGreaterThanOrEqual(0.08);
       expect(s.room).toBeLessThanOrEqual(0.15);
       expect(s.high * (1 - s.hard!)).toBeLessThanOrEqual(0.25);
+      // (not by lamp light: more of the white room, and the evening would be cooler)
+      const by = (rig: string): number => placeLamps(rigOf(rig), [74, 105, 0.3], s).room;
+      expect(by('daylight-window')).toBe(s.room);
+      for (const rig of ['warm-evening', 'candlelight', 'cosy-fireside']) expect(by(rig)).toBeLessThan(0.13);
+      expect(by('candlelight')).toBe(s.dusk!.room);
     }
   });
   it('a window that shines along the table loses no more light over it than FALL_OFF says', () => {
