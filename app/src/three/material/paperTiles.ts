@@ -174,8 +174,15 @@ function crepe(n: number, px: number): Fields {
 const CREPE_PITCH = 0.64;
 /** How much darker the patches of crepe are, on average. */
 const PATCHES = 0.09;
-/** How strong the two tones of grey board are, 0..1. */
-const PEPPER = 0.42;
+/** How strong the two tones of grey board are, 0..1 for one standard deviation. */
+const PEPPER = 0.24;
+/** In grey board the strong flecks are bits of other paper: a white one where the tile is very pale, an ochre one where it is pale and dark at once (both shaders). */
+export const BITS_GLSL = /* glsl */ `
+float ochreBit( float pale, float dark ) { return smoothstep( 0.25, 0.55, min( pale, dark ) ); }
+vec3 paperBits( vec3 col, float pale, float ochre ) {
+  return mix( mix( col, vec3( 0.78, 0.76, 0.70 ), smoothstep( 0.64, 0.76, pale ) ), vec3( 0.42, 0.33, 0.18 ), ochre );
+}`;
+export const warmSpecks = (id: PaperTypeId): boolean => id === 'greyboard';
 
 /** Recycled paper: an even ground with bits of what it was before (references/14 cardboard__chipboard-flecks: about 4 dark and 3 light ones per cm2, 0.3 to 0.6 mm). */
 function recycled(n: number, px: number): Fields {
@@ -193,27 +200,53 @@ function recycled(n: number, px: number): Fields {
   return { h: unit(h), pale, dark };
 }
 
+/** Short fibres over and under each other, paler and darker, in no bunches: a felt. Lengths in px; the sum, to be brought to scale. */
+function felt(n: number, count: number, len: [number, number], spread: number, r: Rnd): Float32Array {
+  const out = field(n), m = n - 1;
+  for (let i = 0; i < count; i++) {
+    const a = gauss(r) * spread, c = Math.cos(a), s = Math.sin(a), steps = Math.round(between(r, ...len)), v = gauss(r);
+    let x = r() * n, y = r() * n;
+    for (let k = 0; k < steps; k++, x += c, y += s) {
+      const i0 = Math.floor(x), j0 = Math.floor(y), fx = x - i0, fy = y - j0;
+      out[(j0 & m) * n + (i0 & m)] += v * (1 - fx) * (1 - fy);
+      out[(j0 & m) * n + ((i0 + 1) & m)] += v * fx * (1 - fy);
+      out[((j0 + 1) & m) * n + (i0 & m)] += v * (1 - fx) * fy;
+      out[((j0 + 1) & m) * n + ((i0 + 1) & m)] += v * fx * fy;
+    }
+  }
+  return out;
+}
+
 /**
- * Grey board: old paper of every kind, beaten grey. Dark and pale fibres lie side by side, a fine grain in two tones like pepper and salt, with small
- * bits in it, more of them light (references/14 cardboard__grey-board-recycled).
+ * Grey board: old paper of every kind, beaten grey. Pale and dark fibres lie in a felt, one tone running into the other, and in it a few small, sharp
+ * bits: white ones, fewer ochre and black ones, and pale hairs (references/14 cardboard__grey-board-recycled).
  */
 function greyboard(n: number, px: number): Fields {
   const r = mulberry32(109), h = field(n), pale = field(n), dark = field(n), cm2 = (n / px / 10) ** 2;
-  flecks(pale, n, Math.round(6 * cm2), [0.07 * px, 0.18 * px], [0.4, 1], r);
-  flecks(pale, n, Math.round(150 * cm2), [0.03 * px, 0.08 * px], [0.15, 0.6], r);
-  flecks(dark, n, Math.round(1 * cm2), [0.06 * px, 0.14 * px], [0.5, 1], r);
-  flecks(dark, n, Math.round(80 * cm2), [0.03 * px, 0.085 * px], [0.2, 0.65], r);
-  strands(pale, n, { count: Math.round(40 * cm2), len: [0.4 * px, 1.6 * px], radius: [0.02 * px, 0.04 * px], alpha: [0.2, 0.7], spread: 1, curl: 0.9 }, r);
-  strands(dark, n, { count: Math.round(14 * cm2), len: [0.4 * px, 1.3 * px], radius: [0.02 * px, 0.035 * px], alpha: [0.1, 0.4], spread: 1, curl: 0.9 }, r);
-  const tones = field(n);
-  addNoise(tones, n, 100, 120, 0.35, r);
-  addNoise(tones, n, 190, 240, 0.8, r);
-  addNoise(tones, n, 340, 430, 1.1, r);
+  const tones = unit(felt(n, Math.round(16000 * cm2), [0.08 * px, 0.36 * px], 0.9, r));
+  addNoise(tones, n, 90, 110, 0.22, r);
+  addNoise(tones, n, 330, 400, 0.4, r);
   const grain = unit(tones);
   for (let p = 0; p < n * n; p++) {
-    const g = grain[p], v = PEPPER * smooth(0.1, 1.9, Math.abs(g));
-    if (g > 0) pale[p] = Math.max(pale[p], v);
-    else dark[p] = Math.max(dark[p], v);
+    if (grain[p] > 0) pale[p] = Math.min(0.6, PEPPER * grain[p]);
+    else dark[p] = Math.min(0.6, -PEPPER * grain[p]);
+  }
+  flecks(pale, n, Math.round(3.5 * cm2), [0.08 * px, 0.17 * px], [0.75, 0.86], r);
+  flecks(pale, n, Math.round(14 * cm2), [0.045 * px, 0.08 * px], [0.6, 0.86], r);
+  flecks(dark, n, Math.round(1.6 * cm2), [0.055 * px, 0.12 * px], [0.9, 1], r);
+  flecks(dark, n, Math.round(6 * cm2), [0.04 * px, 0.08 * px], [0.35, 0.7], r);
+  strands(pale, n, { count: Math.round(7 * cm2), len: [0.5 * px, 2 * px], radius: [0.02 * px, 0.045 * px], alpha: [0.45, 0.72], spread: 1.3, curl: 1.2 }, r);
+  // (pale over dark is pale: both at once means ochre, BITS_GLSL)
+  for (let p = 0; p < n * n; p++) {
+    if (pale[p] > dark[p]) dark[p] = Math.min(dark[p], 0.2);
+    else pale[p] = Math.min(pale[p], 0.2);
+  }
+  const ochre = field(n);
+  flecks(ochre, n, Math.round(2 * cm2), [0.08 * px, 0.16 * px], [0.9, 1], r);
+  for (let p = 0; p < n * n; p++) {
+    if (!ochre[p]) continue;
+    pale[p] = Math.max(pale[p], ochre[p]);
+    dark[p] = Math.max(dark[p], ochre[p]);
   }
   addNoise(h, n, 40, 56, 0.6, r);
   addNoise(h, n, 80, 110, 1, r);

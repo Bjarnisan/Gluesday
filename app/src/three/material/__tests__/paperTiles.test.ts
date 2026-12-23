@@ -42,6 +42,40 @@ describe('papers with a tile of their own', () => {
   });
 });
 
+describe('grey board', () => {
+  const { pale, dark, n, mm } = paperTile('greyboard')!, cm2 = (mm / 10) ** 2;
+  /** Spots that pass, counted by their first pixel. */
+  const spots = (is: (p: number) => boolean): number => {
+    const seen = new Uint8Array(n * n), m = n - 1;
+    let count = 0;
+    for (let p = 0; p < n * n; p++) {
+      if (seen[p] || !is(p)) continue;
+      count++;
+      const todo = [p];
+      seen[p] = 1;
+      while (todo.length) {
+        const q = todo.pop()!, x = q % n, y = (q - x) / n;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const k = ((y + dy) & m) * n + ((x + dx) & m);
+          if (!seen[k] && is(k)) {
+            seen[k] = 1;
+            todo.push(k);
+          }
+        }
+      }
+    }
+    return count;
+  };
+
+  it('has a few bits of other paper: more white ones than ochre ones, and never many', () => {
+    const ochre = spots((p) => Math.min(pale[p], dark[p]) > 0.55) / cm2, white = spots((p) => pale[p] > 0.76 && dark[p] < 0.5) / cm2;
+    expect(ochre).toBeGreaterThan(0.5);
+    expect(ochre).toBeLessThan(3);
+    expect(white).toBeGreaterThan(ochre);
+    expect(white).toBeLessThan(20);
+  });
+});
+
 describe('ruled papers', () => {
   it('laid and linen are drawn once (two copies would make a moire), and their lines meet at the edge of the tile', () => {
     expect(OWN.filter(drawnOnce)).toEqual(['laid', 'linen']);
