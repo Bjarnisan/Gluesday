@@ -30,7 +30,7 @@ import { GLITTER_GLUE as GG } from '../three/render/markLook';
 import { BODY_BINDINGS, BODY_BOUNCE, BODY_START, BODY_STEP, BODY_WGSL, COLOUR_EDGE, RELIEF_FIT, RELIEF_SUMS, RELIEF_TAP } from './matter/body';
 import { CLEAR_DIMS, CLEAR_MEET } from './matter/clear';
 import { NEEDS, only, type Need } from './photo/needs';
-import { PHOTO_CAMERA, PHOTO_LAMP, PHOTO_SHADES, PHOTO_SKY, PHOTO_WGSL } from './photo/wgsl';
+import { PHOTO_CAMERA, PHOTO_LAMP, PHOTO_SHADES, PHOTO_SKY, PHOTO_WGSL, WIDE_FIT } from './photo/wgsl';
 import type { Quality } from './quality';
 import { SURFACE_WGSL } from './surface';
 
@@ -260,7 +260,7 @@ fn lampHit(o: vec3f, d: vec3f, tmax: f32) -> vec4f {
   return r;
 }
 ${photo(PHOTO_WGSL)}
-${SURFACE_WGSL}${photo(BODY_WGSL)}
+${quality === 'photo' ? SURFACE_WGSL.replace('/*PRINTS*/', ' && m.sheet.w < 1.5') : SURFACE_WGSL}${photo(BODY_WGSL)}
 fn tent(x: f32) -> f32 { return select(1.0 - sqrt(2.0 - 2.0 * x), sqrt(2.0 * x) - 1.0, x < 0.5); }
 
 @compute @workgroup_size(8, 8)
@@ -329,7 +329,7 @@ ${photo(CLEAR_MEET)}        let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c
           let q = select(want / max(1e-6, want + 0.8 * clear), 1.0, clear < 0.004 || f > 14u);
           var hit = q >= 1.0;
           if (q > 0.0 && q < 1.0) { hit = rand2().x < q; }
-          if (hit) { let over = max(1.0, big / 0.97); thr *= over / q; paint = c.rgb / over; break; }
+          if (hit) { let over = max(1.0, big / 0.97); thr *= over / q; paint = c.rgb / over${photo(' * (*body).color')}; break; }
           thr *= clear * (1.0 - shine) / (1.0 - q);
         }
       }
@@ -352,7 +352,7 @@ ${photo(CLEAR_MEET)}        let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c
       ${v} ng = normalize(/*?leaf*/inDir(/*!*/cross(T.e1, T.e2)/*?leaf*/)/*!*/);   // outward: upload turns every triangle the right way round
       let uv = vec2f(A.u0, A.v0) * w0 + vec2f(A.u1, A.v1) * h.u + vec2f(A.u2, A.v2) * h.v;
       let wo = -d; let look = surfaceAt(m, p, uv, nOut, ng, wo, b, h.t);
-      ${v} s = look.s; let ns = s.n; let col = look.col;
+      ${v} s = look.s; let ns = s.n; ${v} col = look.col;
       if (b == 0u && P.tilted < 0.5 && P.c2 > 0.0) { away = vec3f((p.xy - vec2f(P.c0, P.c1)) / P.c2 * select(1.0, /*PRINT_CURL*/ 1.12, m.extra.w > 0.0), 0.0); soft = m.extra.w > 0.0; }
       ${plain(FADES)}
       if (b == 0u) { sA += vec4f(col * thr${photo(' / fair')}, p.z/*?leaf*/ + 100.0 * leafNo/*!*/); sN += vec4f(ns, 0.0); }
@@ -422,7 +422,7 @@ export const denoiseWgsl = (quality: Quality, shine = false): string => {
   // (a photo that is stopped in the middle of a pass has one more in its upper part: every dot knows how many it has)
   const count = (i: string): string => (quality === 'photo' ? `aux[${i} * 2u + 1u].w` : 'D0.samples');
   return /* wgsl */ `
-struct D { size: vec2u, step: u32, samples: f32, first: u32, sigmaL: f32, zMm: f32, last: u32${quality === 'photo' ? ', top: u32, p0: u32, p1: u32, p2: u32' : ''} };
+struct D { size: vec2u, step: u32, samples: f32, first: u32, sigmaL: f32, zMm: f32, last: u32${quality === 'photo' ? ', top: u32, wide: u32, p1: u32, p2: u32' : ''} };
 @group(0) @binding(0) var<uniform> D0: D;
 @group(0) @binding(1) var<storage, read> acc: array<vec4f>;
 @group(0) @binding(2) var<storage, read> aux: array<vec4f>;
@@ -458,7 +458,7 @@ ${quality === 'photo' ? RELIEF_SUMS : ''}  var K = array<f32, 3>(0.375, 0.25, 0.
 ${quality === 'photo' ? COLOUR_EDGE + RELIEF_TAP : ''}    sum += vec4f(s.rgb * w, s.w * w * w); ws += w;
   } }
   var r = vec4f(sum.rgb / ws, sum.w / (ws * ws));
-${quality === 'photo' ? RELIEF_FIT : ''}  if (D0.last != 0u) { r = vec4f(r.rgb * ${shine ? 'seen' : 'alb'}(i), 1.0); }
+${quality === 'photo' ? `  if (D0.wide == 0u) ${RELIEF_FIT.trimStart()}  else ${WIDE_FIT}` : ''}  if (D0.last != 0u) { r = vec4f(r.rgb * ${shine ? 'seen' : 'alb'}(i), 1.0); }
   dst[i] = r;
 }
 `;

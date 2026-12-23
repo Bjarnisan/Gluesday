@@ -5,7 +5,7 @@
  * fit the slopes: least squares, held to the baked height over anything longer than `HOLD_MM`, so the sheet stands as high as it did.
  * Then its folds are made straight (facets.ts): cloth bends in curves, paper from one corner point to the next.
  */
-import type { CreaseMap } from '../../crumple/bake';
+import { NO_CRACK_MM, paleMm, type CreaseMap } from '../../crumple/bake';
 import { creaseHeights } from '../../crumple/heights';
 import { creaseMap } from '../../crumple/maps';
 import { creaseView } from '../../crumple/record';
@@ -58,13 +58,22 @@ export function* sharpen(m: CreaseMap, mmPerPx: number): Generator<void, Sharp> 
   }
   yield;
   const data = d.slice(), folds = new Uint8Array(n);
-  const paper = yield* refolded(z, Float32Array.from({ length: n }, (_, k) => d[4 * k + 3]), w, h, mmPerPx, (x, y) => fbm2D(x, y, 0x3f1, 16, 2), mulberry32(0x5a7));
+  // (one number says how near a crack is, or a pale line: they go along each for itself)
+  const crack = new Float32Array(n), pale = new Float32Array(n);
+  let anyPale = false;
+  for (let k = 0; k < n; k++) {
+    const v = d[4 * k + 3];
+    crack[k] = Math.min(v, NO_CRACK_MM);
+    pale[k] = Math.min(paleMm(v), NO_CRACK_MM);
+    anyPale ||= v > NO_CRACK_MM;
+  }
+  const paper = yield* refolded(z, crack, w, h, mmPerPx, (x, y) => fbm2D(x, y, 0x3f1, 16, 2), mulberry32(0x5a7), anyPale ? pale : undefined);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const k = y * w + x, a = x > 0 ? k - 1 : k, b = x + 1 < w ? k + 1 : k, c = y > 0 ? k - w : k, e = y + 1 < h ? k + w : k;
     data[4 * k] = (paper.z[b] - paper.z[a]) / ((b - a || 1) * mmPerPx);
     data[4 * k + 1] = (paper.z[e] - paper.z[c]) / (((e - c) / w || 1) * mmPerPx);
     data[4 * k + 2] = paper.z[k];
-    data[4 * k + 3] = paper.crack[k];
+    data[4 * k + 3] = paper.pale && paper.pale[k] < paper.crack[k] ? paleMm(paper.pale[k]) : paper.crack[k];
   }
   yield;
   const turn = 2 * mmPerPx * TURN;
@@ -85,9 +94,33 @@ function noise(x: number, y: number): number {
   const i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b);
   return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v;
 }
-/** Where the print broke, over the whole card: colour times coverage, and coverage. Null: nowhere. */
+/** A sheet of one colour where its fibres let go: they scatter half as much again (raytrace/matter/crease.ts `looser`, Kubelka and Munk). Linear. */
+export const paler = (c: readonly number[], more = 1.5): [number, number, number] => {
+  const of = (v: number): number => { const r = Math.min(0.999, Math.max(1e-3, v)), q = ((1 - r) * (1 - r)) / (2 * r * more); return 1 + q - Math.sqrt(q * q + 2 * q); };
+  return [of(c[0]), of(c[1]), of(c[2])];
+};
+/** What a broken line shows of a sheet: its white core under a print; of paper that is one colour all through its opened fibres, as in an old fold. (A plain piece keeps its
+ *  own colour in `coreColor`: `faceColor` is the stock it was made of, white for most card.) */
+export const brokenColour = (m: { ownColour?: boolean; coreColor: readonly number[] }): [number, number, number] => (m.ownColour ? openedFibres(m.coreColor) : [1, 1, 1]);
+/** The fibres that lie open in an old fold scatter so many times as much as the sheet (by eye from folds of red, orange and dark paper, references 05). */
+const OPENED = 5;
+const luma = (c: readonly number[]): number => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+/** ... and a part of that light never met the dye: paler and duller at once, never white. */
+const DULLER = 0.25;
+export function openedFibres(c: readonly number[]): [number, number, number] {
+  const p = paler(c, OPENED), y = luma(p);
+  return [p[0] + (y - p[0]) * DULLER, p[1] + (y - p[1]) * DULLER, p[2] + (y - p[2]) * DULLER];
+}
+/** How much more of them must lie open in a dark sheet before the eye finds the line as light as on dark green (CIE L*): 1 on green and on every light sheet, 1.5 on dark red. */
+export function moreOpened(c: readonly number[]): number {
+  const L = (y: number): number => 116 * Math.cbrt(Math.max(0.0089, y)) - 16, own = L(luma(c)), lift = L(luma(openedFibres(c))) - own;
+  return 1 + Math.min(0.6, Math.max(0, 23 / Math.max(1, lift) - 1)) * Math.min(1, Math.max(0, (60 - own) / 15));
+}
+
+/** Where the print broke, over the whole card: colour times coverage, and coverage; where paper of one colour was bent as sharply it is white, to be
+ *  multiplied by `paler`. Null: nowhere. */
 const cracked = new WeakMap<CreaseMap, { width: number; height: number; data: Uint8Array } | null>();
-function* cracksOf(maps: readonly CreaseMap[], W: number, fx: boolean, fy: boolean): Generator<void, { width: number; height: number; data: Uint8Array } | null> {
+export function* cracksOf(maps: readonly CreaseMap[], W: number, fx: boolean, fy: boolean): Generator<void, { width: number; height: number; data: Uint8Array } | null> {
   const m = maps[maps.length - 1], known = m && cracked.get(m);
   if (known !== undefined) return known;
   if (!m) return null;
@@ -97,10 +130,11 @@ function* cracksOf(maps: readonly CreaseMap[], W: number, fx: boolean, fy: boole
     if (y % 128 === 127) yield;
     for (let x = 0; x < w; x++) {
       const u = ((fx ? w - 1 - x : x) + 0.5) / w, v = ((fy ? h - 1 - y : y) + 0.5) / h;
-      let d = Infinity;
+      let d = Infinity, own = false;
       for (const q of maps) {
         const a = Math.min(q.width - 1.001, Math.max(0, u * q.width - 0.5)), b = Math.min(q.height - 1.001, Math.max(0, v * q.height - 0.5)), i = Math.floor(a), j = Math.floor(b), o = 4 * (j * q.width + i) + 3, r = 4 * q.width, s = a - i, t = b - j;
-        d = Math.min(d, (q.data[o] * (1 - s) + q.data[o + 4] * s) * (1 - t) + (q.data[o + r] * (1 - s) + q.data[o + r + 4] * s) * t);
+        const e = (q.data[o] * (1 - s) + q.data[o + 4] * s) * (1 - t) + (q.data[o + r] * (1 - s) + q.data[o + r + 4] * s) * t, near = Math.min(e, paleMm(e));
+        if (near < d) (d = near), (own = e > near);
       }
       if (d > 0.35) continue;
       // chipped into flakes: gaps along the fold, ragged sides
@@ -109,7 +143,7 @@ function* cracksOf(maps: readonly CreaseMap[], W: number, fx: boolean, fy: boole
       const c = Math.min(1, Math.max(0, 0.5 - d / (2 * soft)));
       if (c < 0.02) continue;
       const o = 4 * (y * w + x), tone = 0.88 + 0.2 * noise(X * 11, Y * 11);
-      for (let k = 0; k < 3; k++) data[o + k] = Math.round(255 * toSrgb(Math.min(1, CORE[k] * tone) * c));
+      for (let k = 0; k < 3; k++) data[o + k] = Math.round(255 * toSrgb(Math.min(1, own ? 0.96 + 0.2 * (tone - 0.88) : CORE[k] * tone) * c));
       data[o + 3] = Math.round(255 * c);
       any = true;
     }

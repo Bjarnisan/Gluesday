@@ -13,7 +13,7 @@ import { posedTime } from '../timing';
 import { clamp, clamp01, lerp, smooth, type Pt } from '../types';
 import type { Rise } from './ground';
 import { drawPick, type CraftPlay } from './pickOff';
-import { makeBar, makePart, newCanvas, type Bar, type Canvas, type Ctx, type PartPicture, type Sprite, type View } from './sprites';
+import { makeBar, makePart, newCanvas, ownBack, type Bar, type Canvas, type Ctx, type PartPicture, type Sprite, type View } from './sprites';
 
 /** Where the light comes from (the card's main light), and the viewer: straight above the card's centre. */
 export interface Scene {
@@ -404,7 +404,7 @@ export class Painter {
     const m = part.mesh!;
     const pts = crumpleAt(m, k);
     const paper = getPaperType(plan.paper.id);
-    const reverse = paper.dyedThrough ? (plan.tint ?? paper.backColor) : paper.backColor;
+    const own = ownBack(plan), reverse = own ?? paper.backColor;
     const solid = smooth((k - 0.35) / 0.35);
     const cs = Math.cos(turn), sn = Math.sin(turn);
     // (tilted: every point of the ball where it is seen, on the table)
@@ -486,7 +486,7 @@ export class Painter {
       if (solid > 0 && inside > 1) {
         // a ball shows both sides of the paper, and no holes
         x.globalAlpha = solid;
-        x.fillStyle = back ? reverse : paper.coreColor;
+        x.fillStyle = back ? reverse : own ?? paper.coreColor;
         x.fill();
       }
       x.globalAlpha = back && !paper.dyedThrough ? 0.12 + 0.88 * (1 - solid) : 1;

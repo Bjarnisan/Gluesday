@@ -22,6 +22,8 @@ export interface GlueField {
 /** A thread or pulled tip: points x, y, z (above the sheet), radius, all mm, in the field's own coordinates. */
 export interface GlueThread { pts: number[][] }
 
+/** uv.y of a thread: farther from an outline than any body of glue, so that it is known as one (./clear.ts CLEAR_DIMS). */
+export const THREAD = 99;
 /** Below this the glue is not there (mm). */
 const DRY = 0.02;
 
@@ -71,8 +73,7 @@ export function fieldMesh(f: GlueField, material: number): RtMesh {
 
 /**
  * Threads and tips: the UPPER HALF of a tube only. The clear matter takes the depth of glue from uv.x, not from where the ray
- * leaves, so a closed tube would be met twice. uv.x = the chord through the thread at that point, uv.y = well clear of the
- * 0.07 mm under which the matter takes glue as not there. Both functions use y DOWN, as the tracer does.
+ * leaves, so a closed tube would be met twice. uv.x = the chord through the thread at that point, uv.y = THREAD. Both functions use y DOWN, as the tracer does.
  */
 export function threadMesh(threads: GlueThread[], f: Pick<GlueField, 'x0' | 'y0' | 'z0'>, material: number): RtMesh {
   const pos: number[] = [], nor: number[] = [], uv: number[] = [], idx: number[] = [], SIDES = 4;
@@ -96,7 +97,7 @@ export function threadMesh(threads: GlueThread[], f: Pick<GlueField, 'x0' | 'y0'
         const ang = (Math.PI * s) / SIDES, c = Math.cos(ang), q = Math.sin(ang), ox = ux * c + wx * q, oy = uy * c + wy * q, oz = uz * c + wz * q;
         pos.push(f.x0 + p[i][0] + ox * r, f.y0 + p[i][1] + oy * r, f.z0 + p[i][2] + oz * r);
         nor.push(ox, oy, oz);
-        uv.push(2 * p[i][3] * Math.max(0.15, q), 1);
+        uv.push(2 * p[i][3] * Math.max(0.15, q), THREAD);
       }
       if (i > 0)
         for (let s = 0; s < SIDES; s++) {

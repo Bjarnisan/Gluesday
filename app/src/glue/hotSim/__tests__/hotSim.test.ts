@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GlueStroke } from '../../../model/types';
 import { GlueField } from '../../field';
 import { HOT_HEIGHT_MM, hotDecodeD } from '../../hotGlueCodec';
@@ -123,4 +123,23 @@ describe('hot glue from the glue gun study, in the program\'s map', () => {
     expect(photoShape(job).by).toBe('slow');
     expect((await laySlow([job])).slow).toBe(0); // laid before: nothing to do
   }, 120_000);
+
+  it('never writes a file with today\'s glue in it because the shape was still on its way on the screen', async () => {
+    vi.resetModules();
+    vi.stubGlobal('Worker', class { postMessage(): void {} terminate(): void {} }); // (a worker that has not answered yet)
+    try {
+      const cache = await import('../cache'), { buildHotLayerMap: build } = await import('../../strokes');
+      const screen = build([line()], PPM, 7, 0.5, undefined, { sim: 'live' })!, madeAt = cache.hotSimGeneration();
+      expect(screen.pending).toBeTruthy();
+      expect(cache.hotMapStale(madeAt)).toBe(false); // the screen keeps it until the shape comes
+      cache.hotSimSync(true);
+      expect(cache.hotMapStale(madeAt)).toBe(true); // a file does not
+      expect(cache.hotMapStale(undefined)).toBe(false); // and does not make a finished one again
+      const file = build([line()], PPM, 7, 0.5, undefined, { sim: 'live' })!;
+      cache.hotSimSync(false);
+      expect(file.pending).toBeFalsy();
+      expect(Array.from(file.data)).not.toEqual(Array.from(screen.data));
+      expect(Array.from(file.data)).toEqual(Array.from(buildHotLayerMap([line()], PPM, 7, 0.5, undefined, { sim: 'wait' })!.data));
+    } finally { vi.unstubAllGlobals(); }
+  }, 60_000);
 });

@@ -88,6 +88,11 @@ let syncDepth = 0;
 export function hotSimSync(on: boolean): void {
   syncDepth = Math.max(0, syncDepth + (on ? 1 : -1));
 }
+/**
+ * Must a map be made again? `madeAt` is the generation it was made in while a shape was still missing (undefined: nothing
+ * was). A file never takes such a map: right after a card is opened no shape has come yet, so the generation is the same.
+ */
+export const hotMapStale = (madeAt: number | undefined): boolean => madeAt !== undefined && (syncDepth > 0 || madeAt !== gen);
 /** For the harness and for comparing: with this on, today's hot glue is made everywhere (strokes.ts buildHotLayerMap). */
 let off = false;
 export const hotSimOff = (): boolean => off;

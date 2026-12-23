@@ -2047,6 +2047,14 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: Torn outlines have hardly any square steps left (less than a fifth of them): a fibre skip leans over some hundredths of a millimetre to a few tenths (`fibreSkips` in `app/src/cut/tornLine.ts`). Test: `tornLine.test.ts` "fibre skips lean". All torn pieces and cards changed a little by it.
 - Note: A torn foil piece still shows its strip in the foil's own colour when nothing is printed on it; the card shows the white core.
 
+**CUT-198 · In a photo a tear frays and the sheet beside it stands off here and there** — *Partly met* (owner: team/scissor-strokes) · deduced
+
+- The print does not end at a line: it frays out over some tenths of a millimetre, by single fibres and by tufts. The bare core is not one white: it is matted in some places and thin in others, with low lumps where it is wide. More loose fibres cross the edge. Beside the tear the sheet lies flat for some millimetres and stands off by some tenths at others, so its shadow comes and goes; it slopes there and does not curl, so the face gets no shine beside the tear. Limp paper (magazine, tissue, newsprint) stands half as high. Less with skill, and nothing of the lift at God-like. Photos only: the live views keep their shape.
+- Source: 23 Dec, deduced from the owner's wish for more realism in the final picture, and from a blind test in which torn edges were told from real ones by a flat white band with a crisp outline and a hard, even shadow.
+- Check: Photograph a card of torn printed strips, close, in the first shot and in soft light.
+- Evidence: `app/src/raytrace/shape/tear.ts` (frayed, coreTone, hazy), `app/src/raytrace/materials.ts` (tornBand), `app/src/raytrace/shape/life.ts` (strained, sloped). Tests: `tornLift.test.ts`, `shape.test.ts`. Measured on two real photos: the face is at most 0.6 L lighter or darker towards the tear, ours 0.6 to 1.9 (before up to 5).
+- Note: The depth of the shadow comes from the light of the shot. In the real photos it is 23 to 24 L deep and 2.5 to 3.4 mm wide; ours is 42 to 47 L and 1 mm in the hard first shot, 13 L and 0.6 to 1 mm in soft light. Only two real photos, both in soft light. No blind test of the new edge yet.
+
 ### Superseded in CUT
 
 - **CUT-007 · Eight cut tools, laser and die combined** (deduced) — superseded by CUT-008. Was: Eight cut tools: scissors, craft knife, torn, burned, folded, pinking shears, deckle edge and laser/die cut. Source: work log 1 §3 (CutToolId); work log 8 §2. Note: The die/laser split (CUT-008) makes nine tools. Today's code still matches CUT-007: eight tools with one combined die/laser tool (`app/src/model/cutTools.ts:4-11`).
@@ -3307,12 +3315,12 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Check: Gate G16b on printer and cardstock; drag shows lifting edges with no rebuild.
 - Evidence: contact design §3.3 Lift (F2, CR-06), §11.3 G16b (design notes, not in repo); build order W3 rc S1. `contactLiftMm(look, paper)` (air-gap driven lift in mm, exported from `glue/contact.ts`, tested, deliberately NOT fed into bigSheetBow or the shader: it would move defaults; seen: no). Missing: Today's 'Lifted edges' slider (`app/src/ui/panels/LookSections.tsx:286-297`) changes lift through a rebuild (`build/rasterize.ts` computeLift), not live from Pressing.
 
-**GLU-036 · Lifted edges shade smoothly** — *Designed* (owner: build order) · deduced
+**GLU-036 · Lifted edges shade smoothly** — *Partly met* (owner: team/scissor-strokes) · deduced
 
 - Lifted edges shade smoothly, with no step greater than 0.5 L\* between neighbouring pixels.
 - Source: Deduced from contact design §11.3 G16; contact design §4.1 Lift: Quality bar for U014; the critique found blocky lift fields.
 - Check: Gate G16 on V11.
-- Evidence: contact design §11.3 G16, §4.1 Lift (design notes, not in repo); build order W3 rc S1 gates. Missing: No code or measurement.
+- Evidence: `app/src/build/rasterize.ts`: the lift is worked out on 0.4 mm cells and enlarged with a slope that has no jumps (before, in straight lines, every cell showed as a square of its own tone). Test: `app/src/cut/__tests__/rasterize.test.ts` "a lifted part has no jumps in its slope". Missing: the 0.5 L\* is not measured in a picture.
 
 **GLU-037 · Harder pressing: sharper ridge, less lift** — *Designed* (owner: build order) · deduced
 
@@ -5494,6 +5502,23 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Folding cards (4f059a8c): the photo window asks "How is the card?" and photographs the card standing, open or closed; `app/src/raytrace/shape/standing.ts`, docs/RAYTRACING.md "A card that folds". Open: doors, pop-ups and advent calendars still come out flat and the window says so; the fold of a crumpled card is too straight.
 - Things on the table (team/photo-things): a switch, off unless asked for, lays a pencil, offcuts, scissors, glue and the like round the card; `app/src/raytrace/photo/__tests__/things.test.ts`, docs/RAYTRACING.md "Taking a photo". Scissors remade after "they look fake": black adult pair only, judged blind beside real photographs; child and orange pairs built or tried but not good enough; blades no longer flat white (checked under six lights, 23 Dec), still smoother than real steel.
 
+**RND-181 · A finished photo can be made more real by the installed picture generator** — *Built* (owner: team/redraw) · user
+
+- After a photo, "Make it more real" in two strengths, in plain words; the exact photo is kept beside the new one, "Try again" draws it with another seed, either can be saved. The window says that a picture generator redraws the photo and may change small things. Without the model or the helper program the choice is left out, with the reason. The words to the model follow the chosen light and table. Nothing is downloaded.
+- Source: the owner, 23 Dec: "is there a way to get that to make a realistic version of the card?", "add some noise to it for the image gen model to fix", "98% noise and an image as example?".
+- Evidence: `backend/ai/redraw.py`, `backend/tests/redraw_test.py`, `app/src/raytrace/photo/redraw/`, docs/RAYTRACING.md "Making a photo more real".
+
+**RND-182 · Photos on the card are never redrawn** — *Built* (owner: team/redraw) · deduced
+
+- Where a photo piece is seen (a face above all), the pixels of the exact photo are put back, only made as light or dark as their surroundings.
+- Source: RND-181; a redrawn face is another person.
+- Evidence: `redraw/keepMask.ts`, `redraw/compose.ts`, `redraw/__tests__/redraw.test.ts` "photos put back".
+
+**RND-183 · A redrawn photo that is not the same card says so** — *Built* (owner: team/redraw) · deduced
+
+- A piece that is gone, new or of another colour is found; it is drawn again up to twice by itself, and then the window says where to look.
+- Source: RND-181.
+- Evidence: `redraw/check.ts`, its tests. Misses: a change of shape or of a letter smaller than about a fifth of a centimetre on the card, anything on the table, and a small mark of the generator's own (one passed: a fleck after a full stop, "More" on a card of handwriting).
 **RND-184 · Paper keeps the marks of being bent and folded** — *In progress* (owner: team/ray-shape, team/ray-matter) · user
 
 - Dents in paper are flat faces and small sharp ridges of very different sizes, never smooth round hills of one size. A fold breaks and loosens fibres: the crease stays as a rough, slightly paler line, and the sheet never lies quite flat again after it is opened, flattened or moved.

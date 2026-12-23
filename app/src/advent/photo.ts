@@ -65,8 +65,8 @@ export function leftOpen(doors: readonly DoorPlan[], seed: number, skill: number
   const all = doors.flatMap(leavesOf), open = all.filter((l) => l.day <= openDoorsOf(doors.length));
   return all.map((l, i) => {
     const r = rng(seed + l.day * 409 + i * 31);
-    // (a shut door never lies quite flat again after the knife; under a perfect hand it does)
-    if (!open.includes(l)) return { ...l, open: 0.045 * r() * Math.max(0, 1 - skill) };
+    // (a shut door never lies quite flat again after the knife: most stand off a little, a few clearly. Under a perfect hand they lie flat)
+    if (!open.includes(l)) return { ...l, open: (0.02 + 0.11 * r() ** 1.5) * Math.max(0, 1 - skill) };
     const mine = beyond(l), others = open.filter((o) => o.day !== l.day);
     const most = others.some((o) => meet(mine, beyond(o))) ? 1.35 : others.some((o) => meet(mine, boxOf(o.poly))) ? 1.6 : 2.55;
     return { ...l, open: Math.min(most, 1.75 + 0.8 * r()) - 0.12 * r() };

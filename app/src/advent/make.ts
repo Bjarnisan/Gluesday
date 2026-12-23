@@ -32,6 +32,7 @@ import { canGoBehind, picturesOf } from './pieces';
 import { keepClear, outlineBox, planDoors, skillOf } from './plan';
 import { PEEK, PEEKED, REFUSALS, drawSlip, loadHand } from './slips';
 import { PAPER } from '../model/paperColours';
+import { hashSeed } from '../util/random';
 
 export interface AdventOptions {
   /** The day it is made (tests, films); default: now. */
@@ -227,9 +228,10 @@ export function inside(card: Engine, p: Project, doors: DoorPlan[], k: number, s
   const lit: Layer[] = [];
   const photos = picturesOf(p);
   const auto = autoFill({ seed: s.seed, doors: doors.length, feast, pictures: photos.length > 0, shuffled: (n) => (s.behind[n]?.kind === 'auto' ? (s.behind[n] as { shuffle: number }).shuffle : 0) });
-  const out: Inside['doors'] = [];
+  const out: Inside['doors'] = [], first: [number, number][] = [];
   for (const d of doors) {
     const r = rng(s.seed + d.day * 131);
+    first.push([day.length, lit.length]);
     const [x0, y0, x1, y1] = d.box.map((v) => v * k);
     const [cx, cy, w, h] = [(x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0];
     const side = Math.min(w, h);
@@ -338,6 +340,13 @@ export function inside(card: Engine, p: Project, doors: DoorPlan[], k: number, s
       }
     }
   }
+  // the same card, the same picture: how a piece is cut and lies goes by its id and seed, so they come from the card and the door, never from chance
+  for (const [side, layers] of [day, lit].entries()) doors.forEach((d, i) => {
+    for (let n = first[i][side], end = first[i + 1]?.[side] ?? layers.length, k = 0; n < end; n++, k++) {
+      const id = `advent_in_${p.id}_${d.day}_${side ? 'lit' : 'day'}_${k}`;
+      Object.assign(layers[n], { id, seed: hashSeed(id, s.seed) });
+    }
+  });
   const base = clean(p);
   const bare: Project = { ...unhurt(base), groups: undefined, opening: undefined };
   const background = { ...base.background, imageAssetId: null, color: '#d9c49a', paper: { ...base.background.paper, type: 'kraft' as const, tint: null } };

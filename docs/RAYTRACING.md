@@ -194,7 +194,6 @@ light over an eye is left out.
   elsewhere, its outside is thin haze, and loose fibres curl on it. How deep a point lies is looked up in a map of its heights.
 - On a folded corner the print on its hidden side does not tint the light that comes through.
 - The thin ghost of the back print, and paler paper at grazing angles.
-- The halftone cell size is one value for all pieces.
 - The table is Standard's own picture of it, laid flat: it receives shadows but has no relief.
 - Views over 4.5 million pixels are traced smaller and scaled up. Exports are always full size.
 
@@ -256,8 +255,12 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   their outline they stand a few tenths of a mm up (`SLACK`). How far in that goes follows the broadest part of the piece (`deepOf`): a letter stays down.
 - Teeth, points and thin arms are free tips (`tips.ts`): what a disc that fits well into the broad part of a piece cannot reach. Nearly every one stands up from
   its root by an amount of its own, up to about 3 mm for a long one. The corner of a card, a circle and the stroke of a letter are none.
-- The inside of a fold (`book.ts`, only when `fine`): the board goes on bending for a couple of mm on both sides, its pressed inside sinks into a narrow
-  groove, and the round is tighter in a card that stands open. A wide smooth round mirrored the lamp: a pale line in the shade.
+- The inside of a fold (`book.ts`, only when `fine`): the board goes on bending for a couple of mm on both sides, and the round is tighter in a card
+  that stands open. A wide smooth round mirrored the lamp: a pale line in the shade.
+- What a fold leaves for good (`foldMark.ts`): the board is wide and round where it turned over (more so the thicker it is), with a shallow groove and
+  low swellings that come and go, and broken fibres, most at the two ends. The crease is scored by hand, up to 2 mm beside the middle and askew, so
+  the picture of a page is drawn out to it over the last 12 mm (`onPicture`). An opened card does not lie flat again: it keeps 1.3 to 4.3 degrees
+  (`staysOpen`) and rests on one of its halves.
 - A window (`holes.ts`) is a real hole here: through the card and every piece below it, with a wall as thick as the paper. The table shows through, or a scrap of
   tissue paper behind it. The live pictures paint it. Tape, glue and films below
   the window in the list are cut too; what is stuck on later spans it. Pieces glued behind the card are seen through it. Like the tissue they lie inside the card's
@@ -344,7 +347,8 @@ with the processor almost fully taken by other programs; they have not been repe
   When the camera balances the white, 30 % of a warm lamp's colour stays: candlelight looks like candlelight. And in the evening it does not make
   the card as bright as by day (`EVENING`, 0.5 to 0.6 stops less with a lamp, candles or a fire as the main light; a dark card loses a third of that,
   or dark letters on it would be lost). The card's own Exposure comes on top (`exposureOf`); before, a photo ignored it.
-- **Light from shot to shot** (`casual.ts` `lightOf`, `ShotLight` in `light.ts`). About half of the shots, and always a card's first one, are
+- **Light from shot to shot** (`casual.ts` `lightOf`, `ShotLight` in `light.ts`). A card's first shot is a window with its room (`hard` 0.35 to 0.6, 8 to 15 % of the light from the room, as low as before: 86 % of the
+  relief that a bare lamp gave on white card). About half of the others are
   `hard`: the main light is smaller and lower. In every shot the studio's three lamps overhead and the room give less than the Light tab says, in a hard one
   hardly anything, and the main light gives what they lose, so white paper stays as light. Reason, measured beside a real card of coloured paper: 40 % of
   the edges there are darker than half. The same card, glued as the program glues it, had 6 % under the studio light; without the lamps overhead
@@ -495,6 +499,11 @@ Only in photo quality (`RayTracer.create('photo')`); the live shader has nothing
   out what is broader: 1 mm lumps are true to copy paper in low light, but in a photo from a chair they read as a plastered wall.
   What is finer than about two pixels is averaged away (`matLod`), so a photo from further off has less relief, not noise. They are
   real height, so they show in low light and are quiet from above. Printer paper has 0.8 of the relief of card.
+- **Printed dots and toner** (`print.ts`) are Standard's own rule, with its inks and its noise, in the piece's own mm: the same dots, blotches and
+  specks lie in the same places in both. The walk gets the bare ink of each dot and spreads the light under them by itself. The noise filter is
+  told the colour with that spread worked out by Standard's formula, so it keeps the dots. A screen is only faded to an even tint when its dots
+  come near to one a pixel, where they would make moire: before that the rays of a pixel make the mean, as a camera does. The live view keeps its
+  simpler dots, now also in the size the user chose.
 - **Ink** is passed once going in and once coming out, and follows the height of the fibres.
 
 What the eye decided, against real photos: how flat each paper is pressed, how uneven the dye is, and the shine of a fibre. The last is
@@ -541,6 +550,9 @@ it is darker than the wood. So its haze sends most light on, a little aside (`HO
 thin glue is clear, a thick middle cloudy. Its shape comes from the glue gun study as it is (`GlueMesh.sim`), with its threads and air bubbles as lists
 (`matter/field.ts` draws them). A bubble mirrors at its rim (`glue-air`); smooth, each was a grain of hard points, so it is drawn a little dull, as through haze.
 Glue without the study's shape is rounded like a drop (`HOT` in `bead.ts`).
+A long thread is not clear like the body: drawn thin it cools at once and turns whitish. So it scatters a share of the light whatever its thickness (`THREAD_MILK`, more in
+some stretches than in others), lets only part through (`THREAD_PASS`) and has a shadow. Fitted to threads of clear glue in a photo (reference 06): 1.8 to 3.2 times as light as
+wood, 0.8 times as light as pale tape. In a photo of hot glue: 1.6 to 3.0 on dark green, 0.77 to 0.84 on white. Those real threads were not hot glue: no photo shows such close up.
 
 By candlelight and at the fireside a small flame
 lights a tall streak on the wall above it (`GLEAM_STREAK` in `gleam.ts`); glossy paper mirrors that, drawn wide since it is never quite even (`gleamWave`).
@@ -636,6 +648,25 @@ joint has no depth and the screw no washer. Part of the score is the test itself
 Measured: under snow light 25 % and under kitchen light 1 % of the steel's pixels are still nearly pure white (>= 245 of 255).
 Triangles cost nothing that could be measured: halving every thing's mesh gave the same samples per second (medians 55 to 59, with
 single runs swinging four-fold from other use of the GPU). That was measured before the blades' mesh was made finer.
+
+## Making a photo more real (`raytrace/photo/redraw/`, `backend/ai/redraw.py`)
+
+A finished photo can be drawn once more by FLUX.2 klein (the generator that is installed anyway), at up to 1.8 megapixels (1152 x 1536: about 8 s for "A little", 13 s with the example, 5.4 GB of graphics memory at the peak, 7.4 GB while the model loads).
+
+- **A little**: the model gets only the photo with 45 % noise on it. Paper and light become more real, the card stays.
+- **More** (94 % noise): the model also sees the photo as its example. More lifelike; small things may change. A third step at 97.5 % noise was tried and taken out: once colour and shape are the exact photo's, it looked like More, with more faults along the edges.
+- Words to the model: the table and the light of the card, what is written on it, and that everything stays as it is.
+- **Colour from the exact photo, light and texture from the generator** (`compose.ts`): every dot gets the generator's lightness and the exact photo's colour. Of the generator's own colour only the finest grain is let through, at most 3 of 255 (`GRAIN_COLOUR`), so white paper gets no more colour than that. The generator moves edges by some dots; where the exact photo has several colours close together, the colour is taken from the dots near by that are as light and as coloured as the redrawn one. The price: the generator's warmer or cooler light is not kept.
+- **Moved back first** (`align.ts`): the generator moves and stretches what it draws, at "Most" by 30 to 60 dots. Stretch by stretch the redrawn picture is pushed back onto the exact one before anything else is done.
+- A strongly coloured dot is made at most 14 % lighter or darker than the paper round it was (`COLOURED`), so a green piece stays that green.
+- **Outlines** of the card and of every piece: in a narrow band (0.4 % of the long side) the exact dots win (`outlineBand`).
+- **Marks** that the generator puts on plain paper are replaced by the exact photo at that spot.
+- **Photo pieces** are put back from the exact photo, times one brightness that is carried in from the redrawn surroundings. The masks come from the sheets of the scene, projected with the camera of the shot (`keepMask.ts`).
+- **A picture printed on the card** keeps every line of its own: only the slow light and a little grain are taken (`asPrint`).
+- **Fine detail** of the exact photo comes back where the two show the same thing at the smaller size.
+- **The same card?** `check.ts` compares the two at 600 dots, only on the card and outside photos: a changed spot of 45 dots or more, or a small spot of colour that lost its colour, and it is drawn again (three times in all). Then the window says so.
+- All of this runs in a worker (`attempt.ts`), so the window keeps answering; Stop ends the worker.
+- The ray tracer lets go of the graphics card before the model is asked.
 
 ## If we want a Python tracer as well
 
