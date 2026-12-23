@@ -72,7 +72,7 @@ export interface SheetMaterial {
   faceColor: RGB3;
   coreColor: RGB3;
   backColor: RGB3;
-  /** A piece of coloured paper, not a print: the cut shows the same colour. */
+  /** Coloured paper, not a print: the cut and the back show the same colour (model/paperSides.ts). */
   ownColour?: boolean;
   /**
    * Printed face: the raster the uv points into, RGBA8, sRGB, NOT premultiplied. ALPHA IS NOT OPACITY: 255 inside the printed

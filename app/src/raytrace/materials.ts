@@ -59,7 +59,6 @@ export function grainOf(mesh: Pick<Sheet3D['mesh'], 'position' | 'paperMm' | 'ed
   return Math.atan2((ax * b - bx * a) / det, (a * by - b * ay) / det);
 }
 
-const DYED_THROUGH: ReadonlySet<string> = new Set(['cardstock', 'printer', 'watercolor', 'watercolor-smooth', 'watercolor-rough', 'laid', 'linen']);
 /** Photo quality: light that gets through a sheet of copy paper (80 g), one way. Over black it is 90 to 92 % as light as over a pile of itself (its opacity), which makes 0.15 to 0.17. */
 const COPY_T = 0.17;
 const wideOf = (b: readonly number[]): number => Math.min(b[2] - b[0], b[3] - b[1]);
@@ -221,9 +220,6 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
       paper,
     };
   };
-  // coloured card and copy paper are dyed all through: the scene's white core is for paper that is coloured on its skin only (its pieces know that already)
-  // (and a shape cut from a plain sheet has the sheet's colour at its cut, not that of the picture it was cut after)
-  const through = o.quality === 'photo' && ((s.kind === 'card' && DYED_THROUGH.has(m.paper.id)) || print === 'silhouette'), core = through ? v3(m.faceColor) : v3(m.coreColor), back = through ? v3(m.faceColor) : v3(m.backColor);
   const up = m.backUp ? 'back' : 'front';
   const upPbr = paperPbr(m.paper, up, { print });
   const face = s.kind === 'card' ? (o.cardPicture ?? null) : faceTexture(s, upPbr, o.quality === 'photo', shade, !!nature && !!own && !(m.tornBandMm > 0) && wideOf(boxOf(s)) > TRACED_MM && traced(m.seed, o.wear ?? 0));
@@ -231,8 +227,8 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
   const printed = s.kind !== 'card' && face && !m.backUp && print !== 'silhouette' ? printOf(upPbr, v3(m.faceColor)) : undefined;
   return {
     front: { ...surface(up), color: v3(m.faceColor), print: printed },
-    back: { ...surface(m.backUp ? 'front' : 'back'), color: back },
-    wall: { ...surface('wall'), thicknessMm: 0.1, color: core },
+    back: { ...surface(m.backUp ? 'front' : 'back'), color: v3(m.backColor) },
+    wall: { ...surface('wall'), thicknessMm: 0.1, color: v3(m.coreColor) },
     face,
   };
 }

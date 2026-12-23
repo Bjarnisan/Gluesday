@@ -9,6 +9,7 @@ import { fixings } from '../mech/tag';
 import { createShapeLayer } from '../model/factory';
 import { groupIndex } from '../model/groups';
 import { OPENING_VERSION, pageContent, type PageContent } from '../model/pages';
+import { getPaperType } from '../model/papers';
 import type { Layer, Project, RGB } from '../model/types';
 import { cardParts, faces, movedLayers, solveCard, stripColors, unitArt } from './collect';
 import { STRUT_TAB, stripKey, TAB, type Solution } from './solver';
@@ -35,7 +36,7 @@ export interface PopupCard {
 
 /** The front of a standing piece lies so far before its place, mm. */
 const ON_PIECE = 0.5;
-const hex = (c: readonly number[] | undefined): RGB => `#${(c ?? [246, 243, 234]).map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}` as RGB;
+const hex = (c: readonly number[]): RGB => `#${c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}` as RGB;
 
 export async function popupCard(project: Project): Promise<PopupCard> {
   const parts = await cardParts(project), { units, solution } = solveCard(parts, project.popup?.stand ?? {});
@@ -65,10 +66,12 @@ export function assemble(project: Project, view: Project, units: readonly Unit[]
   };
 
   const projects: Project[] = [], of: number[] = [], risers: Riser[] = [], strips: Layer[] = [];
+  // (what is cut from the card's own paper)
+  const own = imageAssetId ? view.background.paper.tint ?? getPaperType(view.background.paper.type).baseColor : color;
   const mid: [number, number] = [view.canvas.widthPx / 2 / ppm, view.canvas.heightPx / 2 / ppm];
   const strip = (id: string, long: number, wide: number, c: readonly number[] | undefined, r: Pick<Extract<Riser, { kind: 'strip' }>, 'x' | 'from' | 'ways' | 'runs' | 'gives' | 'to'>): void => {
     // (coloured right through: where it is folded one sees its other side)
-    const l = createShapeLayer(view, 'rect', hex(c));
+    const l = createShapeLayer(view, 'rect', c ? hex(c) : own);
     l.id = `popup ${id}`;
     l.seed = [...id].reduce((h, q) => (Math.imul(h, 31) + q.charCodeAt(0)) >>> 0, 7);
     l.width = long * ppm;

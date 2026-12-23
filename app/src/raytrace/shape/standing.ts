@@ -438,7 +438,7 @@ const LINE_PX = 40, LONG_PX = 14, LINE_MM = 1.1;
  */
 export function foldLine(project: Project, card: FoldedCard, page: 'front' | 'back'): { mesh: RtMesh; material: RtMaterial; tex: RtTexture } | null {
   const { book: b } = card, m = card.scenes[page].sheets[0].material, { Hc } = bookSize(b), shape = foldShape(card.inputs.front.project);
-  const plain = !m.picture, core = m.coreColor.map((c, i) => (m.paper.dyedThrough ? Math.min(0.92, 1.25 * m.faceColor[i] + 0.06) : c));
+  const plain = !m.picture, through = m.paper.dyedThrough || !!m.ownColour, core = m.coreColor.map((c, i) => (through ? Math.min(0.92, 1.25 * m.faceColor[i] + 0.06) : c));
   if (plain && Math.hypot(...core.map((c, i) => c - m.faceColor[i])) < 0.05) return null;
   const width = Math.round(LINE_MM * LINE_PX), height = Math.min(4000, Math.round(Hc * LONG_PX)), data = new Uint8Array(4 * width * height), seed = shape.seed;
   const enc = (v: number): number => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055), ink = core.map(enc);
@@ -448,7 +448,7 @@ export function foldLine(project: Project, card: FoldedCard, page: 'front' | 'ba
     const y = (j + 0.5) / LONG_PX, open = 0.34 + 1.1 * fbm2D(y, 3, seed, 7, 2) + 0.75 * fbm2D(y, 9, seed ^ 5, 0.9, 2), press = Math.max(0, 2 - shape.soft(y - Hc / 2));
     const c = middle + 0.12 * fbm2D(y, 0, seed ^ 9, 3, 2), half = (-0.02 + 0.17 * Math.max(0, open)) * (0.5 + 0.5 * shape.wear) * Math.min(1, 0.4 + press);
     for (let i = 0; i < width; i++) {
-      const s = (i + 0.5) / LINE_PX, fray = fbm2D(s * 2.2, y, seed ^ 21, 0.16, 2), d = Math.abs(s - c) - half * (1 + 1.1 * fray), k = Math.min(1, Math.max(0, 0.5 - d / 0.05)) * (m.paper.dyedThrough ? 0.7 : 0.92), o = 4 * (j * width + i);
+      const s = (i + 0.5) / LINE_PX, fray = fbm2D(s * 2.2, y, seed ^ 21, 0.16, 2), d = Math.abs(s - c) - half * (1 + 1.1 * fray), k = Math.min(1, Math.max(0, 0.5 - d / 0.05)) * (through ? 0.7 : 0.92), o = 4 * (j * width + i);
       for (let q = 0; q < 3; q++) data[o + q] = ink[q] * k;
       data[o + 3] = 255 * k;
     }
