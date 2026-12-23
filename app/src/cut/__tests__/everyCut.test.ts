@@ -4,12 +4,13 @@
  */
 import { describe, expect, it } from 'vitest';
 import { hashSeed, Rng } from '../../util/random';
+import { lastCutDebug } from '../index';
 import { giveWay } from '../giveWay';
 import { netCaught, NearestOn, safetyNet, worstMm } from '../net';
 import type { CutResult } from '../../build/types';
 import type { Vec2 } from '../../model/types';
 import { crowd, cutOne, pick } from './crowd';
-import { circleRing, TOOLS } from './fixtures';
+import { circleRing, MM, TOOLS } from './fixtures';
 
 const env = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env;
 const CUTS = Number(env.CUTS ?? 600), FROM = Number(env.FROM ?? 0);
@@ -93,13 +94,34 @@ describe('the safety net', () => {
 
 it('the cuts that once lost a point far outside the picture stay near the line', async () => {
   const shapes = await crowd(), had = netCaught.cuts;
-  for (const n of [409, 6426, 7242]) {
-    const { shape, cut } = pick(shapes, n, ['scissors']), f = cutOne(shape, { ...cut, marginMm: 0 });
+  const lost: [string, number, number, number][] = [['letter burnt-serif g7', 0, 0, 959976], ['letter stencil-cut g3', 0.25, 1, 81901], ['letter pinked-block g1', 0.25, 1, 638536]];
+  for (const [id, skill, rough, seed] of lost) {
+    const cut = { id, tool: 'scissors' as const, skill, rough, sizeMm: 400, seed, marginMm: 0 }, f = cutOne(shapes.find((s) => s.id === id)!, cut);
     expect(f.finite, cut.id).toBe(true);
     expect(f.offMm, cut.id).toBeLessThan(worstMm('scissors', cut.skill));
   }
   expect(netCaught.cuts).toBe(had);
 }, 60_000);
+
+it('a needle gets a point a few margins long, not one that runs out of the picture', () => {
+  // (the first one ran 16 m out; the others are as thin, turned to all sides)
+  const sliver: Vec2[] = [[0, 0], [1, 0.01], [0, 0.03]];
+  const needle = (deg: number, turn: number): Vec2[] => {
+    const w = Math.tan((deg * Math.PI) / 360), c = Math.cos(turn), s = Math.sin(turn);
+    return [[0, -w], [1, 0], [0, w]].map(([x, y]): Vec2 => [1 + x * c - y * s, 1 + x * s + y * c]);
+  };
+  const shapes = [sliver, needle(0.5, 0.3), needle(1.2, 2), needle(2.5, 4), needle(5, 5.5)], far = (ring: readonly Vec2[], tip: readonly Vec2[]): number => Math.max(...ring.map((p) => Math.min(...tip.map((q) => Math.hypot(p[0] - q[0], p[1] - q[1])))));
+  const had = netCaught.cuts;
+  for (const [i, ring] of shapes.entries()) for (const skill of [0, 0.25, 0.5, 0.75, 1]) for (const marginMm of [-1, 0, 1.5, 4, 10]) {
+    const cut = { id: `needle ${i}`, tool: 'scissors' as const, skill, rough: 0.2, sizeMm: 60, seed: i ? i : 555376, marginMm };
+    const f = cutOne({ id: cut.id, rings: [ring] }, cut), what = JSON.stringify(cut);
+    expect(f.finite, what).toBe(true);
+    // the mitre limit of plan.ts (1.6 to 3.2 margins, 10 for God-like), a margin of slack, and the hand
+    const side = ring.flatMap((a, k) => { const b = ring[(k + 1) % 3]; return Array.from({ length: 60 }, (_, j): Vec2 => [((a[0] + ((b[0] - a[0]) * j) / 60) * 60 + 20) * MM, ((a[1] + ((b[1] - a[1]) * j) / 60) * 60 + 20) * MM]); });
+    for (const r of lastCutDebug.region ?? []) expect(far(r, side) / MM, what).toBeLessThan(((skill === 1 ? 10 : 3.2) + 1) * Math.abs(marginMm) + 1.5);
+  }
+  expect(netCaught.cuts).toBe(had);
+}, 120_000);
 
 it(`a crowd of ${CUTS} cuts: every shape, tool, level and roughness`, async () => {
   const shapes = await crowd(), wrong: string[] = [], had = netCaught.cuts;

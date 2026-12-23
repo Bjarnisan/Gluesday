@@ -512,6 +512,13 @@ takes its colour away in the middle and only the ends differ. Not with a flash, 
 of the camera's curve for white in `photo/wgsl.ts`: change both.
 When the card stands, the main light keeps all of its strength: the front gets little back from the second lamp and would turn grey. The side that faces the second lamp gets at most 15 % of what the front gets, or it would be as bright and orange.
 
+**A soft shadow in half of the shots** (`photo/places/shadow.ts`, chosen by the shot number). Somebody bending over from one side, an upright bar or
+a few leaves stand between the main light and the card, as real bodies outside every camera's picture. No edge is narrower than 125 mm, and the
+darkest place of the card stays within `DARKEST` (24 % darker in the picture, below the 30 % of `MOST_DARKER`). The aim is that the darker quarter of
+the card is 10 to 18 % darker than the lighter one, as a shadow in one corner is not seen. In such a shot the main light itself falls off less
+(`loss` times 0.4) to leave room for it, and the exposure rises by `gain`, 25 % at most. If nothing fits (a flash, a candle too near) there is none.
+The search looks at the lamps only; in the picture the light from the room makes the shadow a little fainter than it says.
+
 **What the surroundings do to white.** The tracer carries this by itself; nothing is added by hand. A sheet that lies flat looks at the ceiling: it
 is the same white on wood and on the green mat, and a flat coloured piece leaves no tint beside it. A sheet that stands does get it, strongest at
 its foot: 15 % more red against blue over wood than over a grey table, 2 % more green over the mat. `photo/places/walls.ts` makes the room itself
@@ -525,9 +532,17 @@ still picked out, so cards get the black pair.
 
 A flat polished blade mirrors the window all over and reads as white paper, whatever colour the steel is given. So no blade is flat:
 each is crowned across, bent along and rolled its own way (in the normals), which leaves the lamp as a streak with an edge and lets the
-rest mirror the room; the surface is a little rough, and duller in smears. Both points come down to the table. Checked in the picture
-under six lights: no blade is white all over, though under the snow light much of a blade is still pale. Still short of a photograph:
-real blades look more satin and grainy, and the handles end at the steel in a slanted stub.
+rest mirror the room; the surface is satin, with fine grinding lines from edge to back and duller smears. Both points come down to the
+table. The plastic ends round over the steel. Checked in the picture under six lights: no blade is white all over, though under the snow
+and kitchen lights much of a blade is still pale. Still short of a photograph: the steel mirrors smooth bands rather than a room, and
+the handles are too clean, with no mould line.
+
+What is left, as named by fresh blind viewers (23 Dec; six renders 7-10 % 'photograph', four real photos 90-98 %): the steel shows
+smooth light and dark bands where a room should show, with even grinding and no nicks; the handles have no mould line, dust or wear; the
+joint has no depth and the screw no washer. Part of the score is the test itself: the six renders share one card, offcuts and wood.
+Measured: under snow light 25 % and under kitchen light 1 % of the steel's pixels are still nearly pure white (>= 245 of 255).
+Triangles cost nothing that could be measured: halving every thing's mesh gave the same samples per second (medians 55 to 59, with
+single runs swinging four-fold from other use of the GPU). That was measured before the blades' mesh was made finer.
 
 ## If we want a Python tracer as well
 

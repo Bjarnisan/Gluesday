@@ -1,4 +1,4 @@
-﻿# Gluesday - start everything and open the app window.
+﻿﻿# Gluesday - start everything and open the app window.
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File start.ps1            (or double-click start.bat)
 #   start.ps1 -Rebuild        rebuild the frontend (app\dist) even if it exists
@@ -6,7 +6,7 @@
 #   start.ps1 -Restart        restart a backend that is already running
 #   start.ps1 -Stop           stop the backend and start nothing
 #
-# 1. builds app\dist with the portable Node in tools\node if it is missing
+# 1. builds app\dist with the portable Node in tools\node if it is missing or older than the code
 # 2. checks the AI models (backend\download_models.py --check) and offers to download missing ones
 # 3. starts the backend (FastAPI/uvicorn, 127.0.0.1:8765) in the background, logs in backend\logs
 #    (server.log, console.*.log, crash.log, and app.log from the app; -Restart and -Stop first remove
@@ -53,23 +53,35 @@ if ($Stop) {
 }
 
 # --- 1. frontend build ---------------------------------------------------------------------------
-$dist = Join-Path $root "app\dist\index.html"
-if ($Rebuild -or -not (Test-Path $dist)) {
-    Write-Step "Building the app (app\dist) ..."
-    $node = Join-Path $root "tools\node"
-    if (Test-Path (Join-Path $node "node.exe")) { $env:PATH = "$node;" + $env:PATH }
-    if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
-        Write-Host "npm not found (expected the portable Node in tools\node)." -ForegroundColor Red
-        exit 1
-    }
-    Push-Location (Join-Path $root "app")
-    try {
-        if (-not (Test-Path "node_modules")) { npm ci --no-audit --no-fund; if ($LASTEXITCODE) { throw "npm ci failed" } }
-        npm run build
-        if ($LASTEXITCODE) { throw "npm run build failed" }
-    } finally { Pop-Location }
+$app = Join-Path $root "app"
+$dist = Join-Path $app "dist\index.html"
+$built = Test-Path $dist
+$stale = $false
+if ($built) {
+    # is anything the build reads newer than the build? (after a git pull it is)
+    $since = (Get-Item $dist).LastWriteTime
+    $stale = [bool](@(Get-ChildItem (Join-Path $app "src"), (Join-Path $app "public") -Recurse -File -ErrorAction SilentlyContinue) +
+        @(Get-ChildItem $app -File | Where-Object { $_.Name -match '\.(html|ts)$|^package' }) |
+        Where-Object { $_.LastWriteTime -gt $since } | Select-Object -First 1)
 }
-
+if ($Rebuild -or $stale -or -not $built) {
+    Write-Step "Building the app (app\dist) ..."
+    try {
+        $node = Join-Path $root "tools\node"
+        if (Test-Path (Join-Path $node "node.exe")) { $env:PATH = "$node;" + $env:PATH }
+        if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { throw "npm not found (expected the portable Node in tools\node)" }
+        Push-Location $app
+        try {
+            if (-not (Test-Path "node_modules")) { npm ci --no-audit --no-fund; if ($LASTEXITCODE) { throw "npm ci failed" } }
+            npm run build
+            if ($LASTEXITCODE) { throw "npm run build failed" }
+        } finally { Pop-Location }
+    } catch {
+        # (an older build still works; only without one, or when a rebuild was asked for, is this the end)
+        if ($Rebuild -or -not (Test-Path $dist)) { Write-Host "$_" -ForegroundColor Red; exit 1 }
+        Write-Host "$_. Starting the version that was built before." -ForegroundColor Yellow
+    }
+}
 # --- 2. python + models --------------------------------------------------------------------------
 if (-not (Test-Path $py)) {
     Write-Host "Python environment missing. Create it once with:" -ForegroundColor Red

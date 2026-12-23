@@ -7,6 +7,7 @@ import { closeRound, corners, Feel, heightsOf, layFlat, pinchAt, placed } from '
 import { armTo, awayAt, gripOf } from '../path';
 import { HAND_CARDS, HANDS_CARD_KEY, HANDS_KEY, handsWanted, setHandCard, setShowHands, useHands } from '../settings';
 import { distanceTo, JOINT, JOINT2, KNUCKLES, POSES, TOUCH, WRIST } from '../shape';
+import { snipAt } from '../snip';
 
 const less = vi.hoisted(() => ({ motion: false }));
 vi.mock('../../ui/kit/useExit', async (real) => ({ ...(await real<object>()), prefersReducedMotion: () => less.motion }));
@@ -54,6 +55,26 @@ describe('the cut-outs', () => {
       const [x, y] = TOUCH[pose as keyof typeof TOUCH];
       expect(Math.min(...cutouts.map((c) => distanceTo(c.limbs, x, y)))).toBeLessThan(6);
     }
+  });
+});
+
+describe('scissors in a hand', () => {
+  it('stay in finger and thumb as they open and shut, whichever hand it is', () => {
+    for (const left of [false, true])
+      for (const turn of [-0.6, 0, 0.9])
+        for (const open of [0.05, 0.16, 0.3]) {
+          const m = left ? -1 : 1, k = 3, q = snipAt({ tip: [400, 300], turn, open }, k, left), ring = q.of(1, [-17, -34]);
+          // a point of the thumb as it is drawn: 46 mm from its root, in the middle of its ring
+          const c = Math.cos(q.thumb), s = Math.sin(q.thumb), [x, y] = [-5 * m * k, -46 * k], end = [q.root[0] + x * c + y * s, q.root[1] - x * s + y * c];
+          expect(Math.hypot(end[0] - ring[0], end[1] - ring[1]) / k).toBeLessThan(3);
+          expect(Math.abs(q.thumb - turn)).toBeLessThan(0.25);
+          // the thumb's ring is on the thumb's side, and further from the finger's the further they are open
+          const d = [ring[0] - q.hand[0], ring[1] - q.hand[1]], across = -m * (d[0] * Math.cos(turn) - d[1] * Math.sin(turn)) / k;
+          expect(across).toBeGreaterThan(34);
+          expect(across).toBeCloseTo(2 * (17 * Math.cos(open) + 34 * Math.sin(open)), 5);
+          // what is cut lies straight ahead of the screw
+          expect([q.screw[0] - 400, q.screw[1] - 300].map((v) => v / k / 24)).toEqual([expect.closeTo(Math.sin(turn), 5), expect.closeTo(Math.cos(turn), 5)]);
+        }
   });
 });
 

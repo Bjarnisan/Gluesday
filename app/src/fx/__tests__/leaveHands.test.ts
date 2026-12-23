@@ -79,6 +79,23 @@ describe('the hands that take a piece off', () => {
     }
   });
 
+  it('tear between them: each keeps to the outer edge of its own part, comes from the side, and never crosses the other', () => {
+    for (const left of [false, true])
+      for (let seed = 1; seed <= 24; seed++) {
+        const q = leaver(seed % 3 ? { removal: 'rip', disposal: 'aside', parts: 2, seed } : { removal: 'bend', disposal: 'tear-up', parts: 4, seed }), { plan } = q, tear = plan.tear!;
+        const hands = handle(q, down, 1, left), [right, other] = [hands.find((h) => h.other === left)!, hands.find((h) => h.other !== left)!];
+        const line = tear.path.filter(([x, y]) => x > 40 && x < 70 && y > 60 && y < 90);
+        // before the paper moves the whole tear is still to be seen
+        for (const h of plan.outcome.removal === 'rip' ? hands : []) expect(Math.min(...line.map((p) => near(p, h.at(0).at)))).toBeGreaterThan(5);
+        for (let t = Math.max(right.from, other.from); t <= Math.min(tear.toMs, right.until, other.until); t += 15) {
+          const [r, l] = [right.at(t), other.at(t)];
+          expect([r.pose, l.pose, r.turned, l.turned]).toEqual(['tips', 'tips', 1, 1]);
+          expect([Math.sign(r.out![0]), Math.sign(l.out![0])]).toEqual([1, -1]);
+        }
+        for (const t of [Math.max(right.from, other.from), tear.fromMs]) expect(right.at(t).at[0]).toBeGreaterThan(other.at(t).at[0]);
+      }
+  });
+
   it('are the leading one where both could take it', () => {
     const q = leaver({ removal: 'lift', disposal: 'aside' }), low = { ...q, bar: () => ({ angle: -Math.PI / 2, L: 30, W: 30, o: [55, 90] as Pt }) };
     for (const left of [false, true]) expect(new LeaveHands({ ...who, left }, room, view, [low], []).poses(50, view, [52, 74], 1).map((p) => p.left)).toEqual([left]);
