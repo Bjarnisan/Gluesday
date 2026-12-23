@@ -39,6 +39,7 @@ import { tapePrograms } from './photo/programs';
 import { footprint, layTable, onMat, paintTable, tablePrograms, tiles } from './photo/table';
 import { layTilted, paintMat, paintTilted, TABLE_PROGRAM, type Tilted } from './table';
 import { develop, type PhotoHooks } from './photo/take';
+import type { Around } from './photo/places';
 import { environmentDef } from '../render/environmentDefs';
 import { RoomBaker } from './room';
 import { luminance, type RtCamera, type RtScene, type RtTexture, type V3 } from './scene';
@@ -425,8 +426,8 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   /** The app's own programs are compiled. */
   private photoWarm: Promise<void> = Promise.resolve();
 
-  async photo(input: RenderInput, angle: PhotoAngle, size: { width: number; height: number; samples: number; things?: boolean }, on?: PhotoHooks): Promise<PixelImage> {
-    const { width, height, samples, things } = size, rest = async (): Promise<void> => {
+  async photo(input: RenderInput, angle: PhotoAngle, size: { width: number; height: number; samples: number; things?: boolean; around?: Around }, on?: PhotoHooks): Promise<PixelImage> {
+    const { width, height, samples, things, around } = size, rest = async (): Promise<void> => {
       await breathe();
       if (on?.signal?.aborted) throw givenUp();
     };
@@ -439,7 +440,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     // (the small pictures of all the angles are taken of one and the same scene, sharp enough for each of them)
     const small = long <= 700, all = small ? angles.map((a) => from(a, a.id === angle.id ? width / height : width > height ? 4 / 3 : 3 / 4)) : [own];
     const seen = Math.max(0.5 * Math.max(w, h) + 65, ...all.map((x) => x.seen)), pxPerMm = Math.max(...all.map((x) => x.pxPerMm));
-    const key = [input, pxPerMm, seen, small ? '' : `${angle.id} ${width} ${height}`, JSON.stringify(this.photoFolded?.shot), ...(things ? ['things'] : [])], view = { x: 0, y: 0, width: w, height: h };
+    const key = [input, pxPerMm, seen, small ? '' : `${angle.id} ${width} ${height}`, JSON.stringify(this.photoFolded?.shot), ...(things ? ['things'] : []), ...(around?.room ? ['room'] : [])], view = { x: 0, y: 0, width: w, height: h };
     const tracer = async (needs: ReadonlySet<Need> = new Set()): Promise<RayTracer> => {
       const held = tracerFor(this.photoTracer, needs, takeTracer);
       if (held !== this.photoTracer) this.staged = null;
@@ -459,10 +460,12 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       layTable(rt, await paintTable(this.kit, this.noise, input.project, tiles(all.map((x) => ({ camera: x.camera, tall: height })), [w / 2, h / 2], seen, mat), mat), mat);
       // ("Things on the table": loaded only when it is on; a sun alone has no lamp in the room)
       if (things) (await import('./photo/things')).addThings(rt, input.project, { w, h, top, mat, stands: body && { body, angle: angles[0], aspect: width > height ? 4 / 3 : 3 / 4 }, lamp: lamps.lamps[0] ? ([w / 2, h / 2, top].map((m, k) => lamps.lamps[0].center[k] - m) as V3) : lamps.suns[0]?.direction });
+      // ("A room around it": the same; whoever holds the phone stands where the first ready picture is taken from)
+      const ready = angles.some((a) => a.id === angle.id && a.yaw === angle.yaw && a.tilt === angle.tilt), haze = around?.room ? (await import('./photo/places')).furnish(rt, { w, h, mid: body?.face ?? [w / 2, h / 2, top], points: body?.points ?? [[0, 0, top], [w, 0, top], [w, h, top], [0, h, top]], lamps, haze: room.data, seed: input.project.id, cameras: (ready ? angles.map((a) => from(a, width > height ? 4 / 3 : 3 / 4)) : [own]).map((x) => x.camera) }).haze : ROOM_SHARE;
       await rest();
-      const sky = makeSky(room.data, room.size, lamps.white);
+      const sky = makeSky(room.data, room.size, lamps.white, haze);
       // (exposure 1 = a white card under the lamps and the room shows as white; the camera gives it a little less, or white paper would have no light and dark)
-      const white = lamps.white / (1 - ROOM_SHARE) / exposureOf(lamps.key, input.project);
+      const white = lamps.white / (1 - haze) / exposureOf(lamps.key, input.project);
       const sheets = await heavy('sheets', { meshes: rt.meshes, flags: sheetFlags(rt.materials) }, on?.signal);
       const t = await tracer(needsOf(rt.materials)), todo = t.pictures(rt.textures);
       const pictures = await this.gently(todo, breathe); // (to the end: they are on the graphics card)

@@ -469,6 +469,15 @@ them, a glue stick or bottle if glued with one, a crayon if drawn on, a needle i
 never on the card and never where their shadow (from the main lamp) reaches it. No new shader code; off gives the same photo byte for
 byte. Placement is decided for the first ready picture, so other pictures may see less of a thing.
 
+**A room around it** (`photo/places/`, a switch in the photo window, off unless asked for): the light of a lived-in room, seen on the card and
+never in the picture. Across one plain white sheet in a real photo it gets 8 to 31 % darker and red against blue changes by 3 to 25 %; with one
+lamp and an even haze the colour changed by 1 %. So there is a second lamp of another colour (warm by day, a blue window in the evening), bars
+and a blind in the main window, somebody with a phone at the camera, and something coloured just outside the picture. All are bodies and lamps
+from the card's seed: no new shader code, and off gives the same photo byte for byte. `shade.ts` works out the light at 35 places of a white
+card, `settle()` picks the strength of the second lamp from it: a colour change of 9 to 20 %, as long as the darkest place keeps within 24 % (the
+card's bend comes on top). `developed()` there is a copy of the camera's curve in `photo/wgsl.ts`: change both. The middle of a white card keeps
+its light, and most of the second lamp's cast is balanced away there. Pictures to measure: `scripts/raytrace-places.mjs`.
+
 ## If we want a Python tracer as well
 
 **Mitsuba, for developers.** `pip install mitsuba numpy pillow` in a separate environment, never in the app's `backend\.venv`. It
