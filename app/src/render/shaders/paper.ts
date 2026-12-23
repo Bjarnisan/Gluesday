@@ -28,6 +28,7 @@ uniform vec4 u_surfHd;          // relief seen by DIFFUSE light: u_surfH x the s
 uniform vec4 u_surfA;           // albedo: formation density (KM), light inclusions, dark inclusions, large mottle (x strength)
 uniform vec4 u_surfA2;          // tooth density (KM, x strength), white formation (x strength), gloss mottle, peel slope RMS
 uniform vec2 u_fine;            // undyed specks of a deep coloured sheet; share of fine fibre in the grain; 0 = none
+uniform float u_flocDye;        // how much more and less dye lies in a floc (KM density); 0 = plain light and dark only
 uniform vec4 u_mottle;          // share of that density that is dye; how much of it is plain light and dark (white: +, dyed: -); the tooth's part in that (x); shade of this piece (x)
 uniform sampler2D u_paperTex2;  // 1024^2 tileable formation: R flocs, G mottle, BA coating peel slope (mipmapped)
 uniform float u_formMm;         // floc size (mm); u_paperTex2 tile = 8 x u_formMm
@@ -57,7 +58,7 @@ uniform vec3 u_cam;      // camera position in mm (canvas mm x,y; height z)
 export const PAPER_SURFACE = /* glsl */ `
 // means of the baked inclusion fields as paperSurf reads them (max of two taps). Re-measure after
 // changing BAKE_FS (measured E[max(a, 0.85 b)] at mip 0-3: G 0.059-0.056, B 0.015; ~1.8 x the means)
-const float FIBL_MEAN = 0.058;
+const float FIBL_MEAN = 0.048;
 const float FIBD_MEAN = 0.015;
 
 // g: relief slope (specular + diffuse), gd: relief slope that diffuse light sees (lateral transport
@@ -121,7 +122,7 @@ PSurf paperSurf(vec2 pmm, float pixMm) {
 
 /**
  * Formation / mottle / coating peel from u_paperTex2 (tile 8 x u_formMm), two taps: the second
- * smaller (0.61) and turned 6 deg so the tiles never line up; the first is domain-warped by a third,
+ * smaller (0.61) and turned 37 deg so the tiles never line up; the first is domain-warped by a third,
  * coarse tap (3.7 x the tile) so its lattice does not repeat either. q = grain-space mm.
  * f: formation 0..1 (mean 0.5, SD ~0.18; high = floc), m: mottle 0..1 (raw),
  * peel: coating slope (unit RMS per component, piece-mm frame), peelVis: resolved fraction of the peel.
@@ -131,14 +132,16 @@ PForm paperForm(vec2 q, vec2 wq, float pixMm) {
   PForm r;
   float tile = u_formMm * 8.0;
   float tile2 = tile * 0.61;
-  mat2 R6 = mat2(0.9945, 0.1045, -0.1045, 0.9945);
-  vec2 far = wq * 0.55 * max(u_warpMm / u_formMm, 1.0);   // (as far in mm where the clouds are small: their tile is small too, and would be seen to repeat)
+  mat2 R6 = mat2(0.8, 0.6, -0.6, 0.8);     // (well turned: the lumps have next to no direction, and two tiles at an angle do not repeat together)
+  vec2 far = wq * 0.7;
   vec4 B = textureGrad(u_paperTex2, R6 * q / tile2 + vec2(0.43, 0.19) - far.yx, vec2(pixMm / tile2, 0.0), vec2(0.0, pixMm / tile2));
+  B.ba = (B.ba - 0.5) * R6 + 0.5;          // (its slopes turned back)
   // the main tap is domain-warped by the same texture 3.7x larger (flocs ~15 mm apart, displaced
   // ~+-3 mm): its 8 x formMm lattice no longer repeats across a card (critic paper-H)
   vec4 A = textureGrad(u_paperTex2, q / tile + far, vec2(pixMm / tile, 0.0), vec2(0.0, pixMm / tile));
   // two independent fields: re-normalise the blend to the baked contrast
-  r.f = 0.5 + ((A.r - 0.5) * 0.62 + (B.r - 0.5) * 0.38) * 1.375;
+  // (and stronger in one place than in another, as the slow wander goes: a sheet as lumpy everywhere looks printed)
+  r.f = 0.5 + ((A.r - 0.5) * 0.62 + (B.r - 0.5) * 0.38) * 1.375 * clamp(1.0 + 2.0 * wq.x, 0.5, 1.5);
   r.m = A.g * 0.65 + B.g * 0.35;
   vec2 pq = (A.ba + B.ba - 1.0) * 5.657;      // (v-0.5)*8 per tap, /sqrt(2): unit RMS
   r.peel = grainToPmm(pq);

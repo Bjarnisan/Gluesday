@@ -1964,7 +1964,8 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: 23 Dec, "start building the cards that aren't rectangles" (owner). Four of six real cards could not be made without it.
 - Check: New card, or Style > The card: click a shape. The picture, shadow, glue, glitter, creases and burnt edges end at it. One undo brings the rectangle back; saving and opening keeps it.
 - Evidence: `app/src/model/cardShapes.ts`, `app/src/cut/cardOutline.ts`, `app/src/ui/cardShape`. Tests: `cardOutline.test.ts`, `cardShapes.test.ts`, `shapedCard.test.ts`, `ops.test.ts`; `app/tests/shapes/rectangle.mjs` compares exported rectangles before and after.
-- Note: Standard view only. See CUT-195 for the others. The edge of a crumpled card with a shape does not go wavy.
+- Evidence in 3D paper, Ray traced and the photo: `app/src/three/scene3d/rim.ts`, `rim.test.ts`; `app/tests/shapes/meshes.mjs` compares every mesh of a rectangle before and after.
+- Note: See CUT-195 for what is still a rectangle. The edge of a crumpled card with a shape does not go wavy.
 
 **CUT-191 · The card's outline is cut like any piece** — *Partly met* (owner: team/card-shapes) · user
 
@@ -1972,7 +1973,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: 23 Dec, task for CUT-190.
 - Check: A heart at each of the five levels; a stamp edge at Daycare and at God-like; a torn heart.
 - Evidence: `app/src/cut/cardOutline.ts`; `cardOutline.test.ts` measures the distance from the drawn line and the spread of the holes.
-- Note: One outline for all who ask. A stamp edge ignores the chosen edge tool: it is always punched.
+- Note: One outline for all who ask. A stamp edge ignores the chosen edge tool: it is always punched. In 3D paper, Ray traced and the photo a torn card has its torn outline, but not yet the pale band and the thin rim of a tear: that shows on coloured or printed card.
 
 **CUT-192 · Pieces over the card's edge** — *Partly met* (owner: team/card-shapes) · user
 
@@ -1980,7 +1981,8 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: 23 Dec, task for CUT-190: pieces glued on so that they stick out.
 - Check: Put a star across the edge and let it stick out, with and without the table; the exported picture has room for it.
 - Evidence: `app/src/model/cardShapes.ts` (sticksOut, beyondCard), `app/src/render/Renderer.ts`; `cardShapes.test.ts`.
-- Note: "Burn the edges" browns what sticks out but does not eat into it.
+- Evidence in 3D paper, Ray traced and the photo: `app/src/three/scene3d/build.ts` (layDown), `app/src/raytrace/photo/camera.ts`; `rim.test.ts`. There a piece goes straight on over the table and sags with its free length (by eye, from the bending of printer paper); one that lies quite beside the card lies on the table.
+- Note: "Burn the edges" browns what sticks out but does not eat into it. "Only the card" photographs the box around the card and what sticks out, with the table in its corners.
 
 **CUT-193 · Over the edge, piece by piece** — *Partly met* (owner: team/card-shapes) · user
 
@@ -1988,6 +1990,10 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: 23 Dec, task for CUT-190.
 - Check: `node app/tests/shapes/usability.mjs`: drag a star over the edge, let it stick out, undo.
 - Evidence: `app/src/ui/cardShape/ops.ts`; `ops.test.ts`.
+- A shape can cut pieces off, as scissors would. A line under the shapes counts them, with a button "Move them inside": the shortest way in, clear of the others, tape and groups as one, smaller only without room and never too small to read; what has no room is named and stays. The same line says when less than a quarter of a piece that sticks out is glued on. Nothing moves by itself, and one undo brings it back. (Asked by the coordinator, 23 Dec.)
+- Check: Demo card, Heart, "Move them inside"; `node app/tests/shapes/inside.mjs` does it for every shape.
+- Evidence: `app/src/model/inside.ts`, `app/src/ui/cardShape/inside.ts`; `inside.test.ts`.
+- Note: On a card with a shape, Arrange also brings its pieces inside, but leaves what is taped to the card where it is.
 
 **CUT-194 · A shape of one's own** — *Partly met* (owner: team/card-shapes) · user
 
@@ -2001,16 +2007,17 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 
 - A view that does not know shapes yet draws the plain rectangle, never something broken, and the interface says so in plain words.
 - Source: 23 Dec, task for CUT-190.
-- Check: Choose a heart, switch to 3D paper or Ray traced, open Export and choose printing.
+- Check: Choose a heart, open Export and choose printing; make a card that opens and give it a shape.
 - Evidence: `app/src/ui/cardShape/words.ts`, `asRectangle` in `app/src/model/cardShapes.ts`; `ops.test.ts`.
-- Note: Still rectangles: 3D paper, Ray traced and its photo, print, cut-out sheet, cards that open, films, the envelope.
+- Note: Still rectangles: print, cut-out sheet, cards that open (in every view and in the photo), films, the envelope.
 
 **CUT-196 · A scissor cut is a row of clean strokes** — *Met* (owner: team/scissor-strokes) · deduced
 
 - One closing of the blades is one stroke: smooth inside, with a small turn to the next. Tight curves become short straight strokes, straight edges long ones; sometimes there is a small nick or an overshoot. How long the strokes are and how shaky the hand is are two separate things: Roughness changes only the second. Kindergarten circles have clear corners and an uneven shape, Weekend crafter shows faint corners, Master paper artist a few, God-like none.
 - Source: 23 Dec, deduced from the owner's wish for more realism in the final picture: viewers told our photos from real ones by the cut edges, whose wobble had the same size everywhere.
 - Check: Cut a circle of about 66 mm and a square at every level. A circle bends against its own curve only at a tag or a slip, and a square cut by a weekend crafter has straight sides.
-- Evidence: `app/src/cut/snips.ts` (stroke ends, one list of errors, one way round a curve), `app/src/cut/scissors.ts` (share of big bumps kept). Test: `strokes.test.ts`. Corners of 5 degrees and more on a circle: 16-22 on five real child-cut ones; ours 16-24 at Kindergarten (before 27-40), 11-14 at Weekend crafter, 2-3 at Master paper artist, 0 at God-like, whose cuts did not change.
+- Evidence: `app/src/cut/snips.ts` (stroke ends, one list of errors, one way round a curve), `app/src/cut/scissors.ts` (share of big bumps kept). Test: `strokes.test.ts`. Corners of 5 degrees and more on a circle: 16-22 on five real child-cut ones; ours 16-22 at Kindergarten (before 27-40), 10-15 at Weekend crafter, 2-3 at Master paper artist, 0 at God-like, whose cuts did not change.
+- Evidence: Whatever the shape, no point of a cut is lost or further from the wanted line than the worst slip of the tool at that level: `app/src/cut/giveWay.ts` (stroke ends that give way to each other cannot make the errors grow) and `app/src/cut/net.ts` (a counted safety net under all eight tools). Test: `everyCut.test.ts` (the shape kit, the cat, the hands, letters of every font; CUTS=... makes a long run).
 - Note: The real samples are few: five circles and three leaves by one child, one quick and one careful adult cut, and no Daycare sample, so Daycare is set by the older notes. The rates of tags, slits and big bumps the owner approved on 22 Dec are kept.
 
 ### Superseded in CUT
@@ -5400,7 +5407,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Evidence so far (light, camera, table): View > Take a photo…; `app/src/raytrace/photo/__tests__/photo.test.ts`, `app/scripts/photo-ui.mjs`, docs/RAYTRACING.md "Taking a photo". A blank white card shows its bow and surface under the low window. Still short of the real macro photo: details of 0.1 mm have about a fifth of its light and dark. Light over a bare white card, lamps and bend together: 24, 21, 10 and 24 % on the four measured cards (limit 25 %); its brightest part 240 to 246 of 255 ("Whiter, like the photo"). Materials: dried glue shows by its shine, glitter glue is red from the side, torn bands are felted, tape has straight sides, white card keeps a fine tooth because the noise filter follows the slope of the paper (`app/src/raytrace/matter/` and its `matter.test.ts`, `app/src/raytrace/shape/`, the filter in `shaders.ts`; error against 1500 samples 0.91 % on white card). First picture in about 12 s (median), 9-18 s. The table is measured oak (b33981e). Crumpled cards have sharp folds, poured glitter lies on the glue, burnt edges are charred and clear tape is clean (a7eca0b; `app/src/raytrace/shape/creases.ts`, `onGlue.ts`, `shapeOn.test.ts`). A tour of every kind of card found these faults: folding cards, pop-ups, open doors and advent calendars come out as one flat sheet without a word; hot glue and dried white glue look like beige paint; foil and glitter paper too dark; no gloss on photo paper and stickers; newspaper loses its lines; cotton looks sandy; the snowflake is too thick. Not yet judged by a fresh viewer. Torn edges: the photo shows the wider strip of CUT-179, and the view while you work now draws the same strip (before, it guessed an even one all round).
 - Owner's answers, 22 Dec: the table looks used, evening photos are a little darker, one side of a card may be up to 30 % darker in photos (25 % elsewhere), glitter paper lies between a deep colour and bright white sparks, saved pictures show the A3 mat. Built: used tables, evenings, felt, linen and kraft (f9f0ed7e). Being built: glitter paper, the mat in saved pictures.
 - Folding cards (4f059a8c): the photo window asks "How is the card?" and photographs the card standing, open or closed; `app/src/raytrace/shape/standing.ts`, docs/RAYTRACING.md "A card that folds". Open: doors, pop-ups and advent calendars still come out flat and the window says so; the fold of a crumpled card is too straight.
-- Things on the table (team/photo-things): a switch, off unless asked for, lays a pencil, offcuts, scissors, glue and the like round the card; `app/src/raytrace/photo/__tests__/things.test.ts`, docs/RAYTRACING.md "Taking a photo".
+- Things on the table (team/photo-things): a switch, off unless asked for, lays a pencil, offcuts, scissors, glue and the like round the card; `app/src/raytrace/photo/__tests__/things.test.ts`, docs/RAYTRACING.md "Taking a photo". Scissors remade after "they look fake": black adult pair only, judged blind beside real photographs; child and orange pairs built or tried but not good enough; blades no longer flat white (checked under six lights, 23 Dec), still smoother than real steel.
 
 ### Superseded in RND
 
@@ -5548,7 +5555,7 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - With Table on, the table inside the picture uses the same surface chunk, light rig and millimetre shadow model as the desk, without the 8 mm blended halo and without a plank seam on the card edge; the old infinite cutting-mat choice is replaced by Cutting mat on a table.
 - Source: Deduced from U059 to U062 (the zoom, texture, mat and table requests, 18 Dec); the design in `docs/ZOOM_TEXTURES.md`.
 - Check: No brightness step > 2 % along the frame margin at zoom 0.25 and 1; exports with Table off unchanged.
-- Evidence: Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
+- Evidence: The mat part is built (22 Dec, owner: "Yes, the A3 mat"): every picture of a card on the cutting mat shows the mat of the screen (`render/deskSheet.ts` paintMatUnder, `render/__tests__/matUnder.test.ts`, `docs/ZOOM_TEXTURES.md` 3.7b); the other tables are byte-identical. The rest is open. Designed on 18 Dec in `docs/ZOOM_TEXTURES.md` (seven studies, a synthesis and a review against the code; the amendments Z1 to Z15 resolve the review's eight blockers). Nothing is built yet.
 
 **RND-150 · The card picture can be moved and zoomed on the card** — *Met* (owner: piece defaults build job) · deduced
 
@@ -8637,7 +8644,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Owner, 23 Dec: a rip may take longer than the one second ("Yes, a rip may take longer"): 1.5 s, only when it really rips.
 - Owner, 23 Dec: the receiver sees the hands "Yes, if I had hands on": the maker's switch goes with every sent page and film; the receiver's own setting changes nothing, and a card sent before this shows none.
 - Check: a film of each animation with the switch on; pictures unchanged with it off.
-- Evidence so far: three example films (3143fb19). All 5 steps (branch team/hands): the switch and the card colour in the View menu, the crumple film, laying, dropping, sticking, taping and moving pieces, and the tools (pens, glue, glitter tube, needle, match, mug, snowflake), every way of taking a piece off, the broom, taking a piece back from the desk, the folded card, moving parts, the pop-up, the receiver's envelope and advent pages, and the making-of, music box and singing pet films. A piece is placed in about 1 second (owner, 22 Dec: "A little faster, about 1 second"). Second round (22 to 23 Dec): the hand glides behind the scissors on one side, small pieces are held with finger tips, doors are opened by one finger, the crank of the music box is reached without covering the comb, and the scenes of steps 4 and 5 were looked at left-handed and those of step 5 at 1024 wide (no button is under a hand). Which hand does what, or why none: docs/HANDS.md. Tests: app/src/hands/__tests__, app/src/fx/__tests__/placeHands.test.ts, leaveHands.test.ts.
+- Evidence so far: three example films (3143fb19). All 5 steps (branch team/hands): the switch and the card colour in the View menu, the crumple film, laying, dropping, sticking, taping and moving pieces, and the tools (pens, glue, glitter tube, needle, match, mug, snowflake), every way of taking a piece off, the broom, taking a piece back from the desk, the folded card, moving parts, the pop-up, the receiver's envelope and advent pages, and the making-of, music box and singing pet films. A piece is placed in about 1 second (owner, 22 Dec: "A little faster, about 1 second"). Second round (22 to 23 Dec): the hand glides behind the scissors on one side, small pieces are held with finger tips, doors are opened by one finger, the crank of the music box is reached without covering the comb, and the scenes of steps 4 and 5 were looked at left-handed and those of step 5 at 1024 wide (no button is under a hand). Third round (23 Dec): a sheet that is torn is held by its outer edges from both sides, so that the tear is seen, and finger and thumb go through the rings of the scissors in the making-of and singing pet films. Which hand does what, or why none: docs/HANDS.md. Tests: app/src/hands/__tests__, app/src/fx/__tests__/placeHands.test.ts, leaveHands.test.ts.
 
 ### Superseded in UI
 

@@ -271,8 +271,8 @@ void main() {
 
   // ---- G light / B dark fibres: 2 slots per cell (24 cells per tile = 2 x fibScale mm), 85% filled:
   //      63% pale hairs (G), 22% dye-dense dark fibres (B, 0.7x shorter). Orientation ~N(0, 30 deg)
-  //      about the grain; lognormal length (median 0.6 cell, sigma 0.75: most 0.3-1.5, a few 2-3.6
-  //      cells and curly); 0.02-0.045 cell wide (20-45 um at fibScale 0.5)
+  //      about the grain; lognormal length (median 0.6 cell, sigma 0.6: most 0.3-1.4, none over 2.2:
+  //      longer ones look like scratches and folds, and are fainter); 0.02-0.045 cell wide (20-45 um at fibScale 0.5)
   float fibL = 0.0, fibD = 0.0;
   const float G = 24.0;
   vec2 gp = t * G;
@@ -287,7 +287,7 @@ void main() {
         float gauss = (h.z + h2.y + h2.z - 1.5) * 2.0;          // ~N(0, 1)
         float ang = (h.w + h2.w - 1.0) * 1.25;                    // triangular, SD ~0.51 rad
         bool dark = h2.x < 0.22;
-        float len = min(0.6 * exp(0.75 * gauss) * (dark ? 0.7 : 1.0), 3.6);
+        float len = min(0.6 * exp(0.6 * gauss) * (dark ? 0.7 : 1.0), 2.2);
         vec2 dir = vec2(cos(ang), sin(ang));
         vec2 perp = vec2(-dir.y, dir.x);
         vec2 d = gp - c - h.xy;
@@ -298,7 +298,7 @@ void main() {
         float dist = length(d - dir * al - perp * bend);
         float w = 0.02 + 0.025 * fract(h.y * 5.7);
         float v = (1.0 - smoothstep(w * 0.4, w * 1.3, dist)) * (1.0 - smoothstep(0.75, 1.0, abs(tn)));
-        v *= (0.5 + 0.5 * fract(h.w * 3.3)) * step(h2.x, 0.85);
+        v *= (0.5 + 0.5 * fract(h.w * 3.3)) * step(h2.x, 0.85) * (1.0 - 0.6 * smoothstep(0.8, 2.0, len));
         if (dark) fibD = max(fibD, v); else fibL = max(fibL, v);
       }
     }
@@ -367,6 +367,7 @@ void main() {
 export const PAPER2_BAKE_FS = /* glsl */ `${HEADER}
 out vec4 o;
 uniform float u_res;
+const float FLOC_GAIN = 0.56;  // R: SD 0.18 (re-measure after edits)
 const float PEEL_RMS = 6.6;   // RMS of s per component (re-measure after edits: decoded SD must be 1)
 uint uhash2(uvec2 v) {
   uint h = v.x * 0x8da6b343u ^ v.y * 0xd8163841u;
@@ -393,20 +394,19 @@ vec3 pnoiseAD(vec2 p, vec2 per) {
 }
 void main() {
   vec2 t = gl_FragCoord.xy / u_res;
-  // ---- R: formation. Octaves at formMm, /2, /4, /8 (1.75 x longer along the grain), ~1/f weights;
-  //      a fine periodic warp makes floc edges fibrous; a soft threshold clumps them
-  vec2 w = (vec2(pnoiseA(t * 64.0, vec2(64.0)), pnoiseA(t * 64.0 + 7.0, vec2(64.0))) - 0.5) * (0.6 / 64.0)
-         + (vec2(pnoiseA(t * 16.0 + 2.0, vec2(16.0)), pnoiseA(t * 16.0 + 4.0, vec2(16.0))) - 0.5) * (0.5 / 16.0);
-  vec2 tw = t + w;
-  float f = 0.0, amp = 1.0, nrm = 0.0;
-  for (int k = 0; k < 4; k++) {
-    vec2 per = vec2(8.0, 14.0) * exp2(float(k));
-    f += amp * pnoiseA(tw * per + float(k) * 23.0, per);
-    nrm += amp;
-    amp *= 0.7;
-  }
-  f = 0.5 + (f / nrm - 0.5) * 0.88;  // gain measured (V2): R mean 0.51, SD 0.18
-  f = mix(f, smoothstep(0.25, 0.75, f), 0.5);
+  // ---- R: formation, the lumps pulp settles in: soft, of many sizes, CLUMP_STRETCH longer along the grain and no more. Every second
+  //      octave lies on a lattice turned 45 degrees, which closes on itself too, so there are no rows and columns; a slight bend
+  //      makes them irregular. Soft: with a threshold they are islands, and stretched they are denim
+  vec2 tw = t + (vec2(pnoiseA(t * 64.0, vec2(64.0)), pnoiseA(t * 64.0 + 7.0, vec2(64.0))) - 0.5) * (0.5 / 64.0)
+              + (vec2(pnoiseA(t * 16.0 + 2.0, vec2(16.0)), pnoiseA(t * 16.0 + 4.0, vec2(16.0))) - 0.5) * (0.45 / 16.0)
+              + (vec2(pnoiseA(t * 5.0 + 9.0, vec2(5.0)), pnoiseA(t * 5.0 + 13.0, vec2(5.0))) - 0.5) * (0.3 / 5.0);
+  vec2 tr = vec2(tw.x + tw.y, tw.y - tw.x);
+  float f = (pnoiseA(tw * vec2(10.0, 11.0), vec2(10.0, 11.0)) - 0.5)
+          + (pnoiseA(tr * 14.0 + 23.0, vec2(14.0)) - 0.5) * 0.85
+          + (pnoiseA(tw * vec2(38.0, 42.0) + 46.0, vec2(38.0, 42.0)) - 0.5) * 0.7
+          + (pnoiseA(tr * 54.0 + 69.0, vec2(54.0)) - 0.5) * 0.5
+          + (pnoiseA(tw * vec2(145.0, 160.0) + 92.0, vec2(145.0, 160.0)) - 0.5) * 0.35;
+  f = clamp(0.5 + f * FLOC_GAIN, 0.0, 1.0);
   // ---- G: large mottle (~2.7 x formMm blotches + ~0.7 x formMm detail)
   float m = 0.8 * pnoiseA(t * vec2(3.0, 4.0) + 11.0, vec2(3.0, 4.0))
           + 0.2 * pnoiseA(t * vec2(10.0, 12.0) + 5.0, vec2(10.0, 12.0));

@@ -19,7 +19,7 @@ export interface Rim {
 }
 
 /** Beside the card distances are told this far out, mm: until there paper that sticks out hangs lower and lower. */
-const FAR_MM = 30;
+const FAR_MM = 60;
 
 const made = new WeakMap<CardOutline, Rim>();
 export function rimOf(project: Project): Rim | null {

@@ -10,7 +10,10 @@
 import { gutterFor, packAtlas, withGutter, type AtlasSlot } from './atlas';
 import { packSheets, type PackedSheets } from './pack';
 import { flatWhite, luminance, type RtCamera, type RtMaterial, type RtScene, type RtTexture } from './scene';
-import { paperLevels, paperLevelsFrom } from './paper';
+import { SHARED_LAYERS, ownLevels, paperLevels, paperLevelsFrom } from './paper';
+import { drawnOnce } from '../three/material/paperTiles';
+import { FORM_CELLS } from '../three/material/textures';
+import type { PaperTypeId } from '../model/types';
 import { breathe, heavy } from './photo/heavy';
 import { PHOTO_PRESENT_WGSL } from './photo/wgsl';
 import { matsFrom, PhotoMatter } from './matter/photoMatter';
@@ -99,7 +102,9 @@ export class RayTracer {
   private bind: GPUBindGroup | null = null;
   private readonly matter: PhotoMatter | null = null;
   private readonly params: GPUBuffer;
-  private readonly paper: GPUTexture;
+  private paper: GPUTexture;
+  /** Papers with a structure of their own that `paper` holds, behind what all share, and how wide their clouds are, mm. */
+  private owns = new Map<PaperTypeId, number>();
   private readonly paperSampler: GPUSampler;
   private row = 0;
   private spp = 1;
@@ -125,12 +130,7 @@ export class RayTracer {
     }
     this.params = device.createBuffer({ size: PARAMS_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.paperSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat' });
-    const levels = paperLevels();
-    this.paper = device.createTexture({ size: [1024, 1024, levels.length], mipLevelCount: levels[0].length, format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-    levels.forEach((l, layer) => l.forEach((data, mipLevel) => {
-      const n = 1024 >> mipLevel;
-      device.queue.writeTexture({ texture: this.paper, mipLevel, origin: [0, 0, layer] }, data, { bytesPerRow: n * 4 }, [n, n]);
-    }));
+    this.paper = this.paperTexture(paperLevels());
     void device.lost.then((i) => {
       if (i.reason === 'destroyed') return;
       this.lost = i.message || 'the graphics device was lost';
@@ -216,6 +216,15 @@ export class RayTracer {
     this.lookRes = [look.scn, look.atlas, look.room];
   }
 
+  /** The same scene with its lamps elsewhere. Follow with setView. */
+  setLights(lights: RtScene['lights'], rigLights: RtScene['rigLights']): void {
+    if (!this.scene || !this.bufs) throw new Error('setScene first');
+    this.scene = { ...this.scene, lights, rigLights };
+    const head = new Float32Array(MAX_LIGHTS * LIGHT_FLOATS);
+    this.lightsInto(head, this.scene);
+    this.device.queue.writeBuffer(this.bufs.scn, 0, head);
+  }
+
   get materialCount(): number {
     return this.scene?.materials.length ?? 0;
   }
@@ -236,6 +245,45 @@ export class RayTracer {
       yield;
     }
     return { atlas, slots, pages };
+  }
+
+  private paperTexture(levels: Uint8Array<ArrayBuffer>[][]): GPUTexture {
+    const texture = this.device.createTexture({ size: [1024, 1024, levels.length], mipLevelCount: levels[0].length, format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    levels.forEach((l, layer) => l.forEach((data, mipLevel) => {
+      const n = 1024 >> mipLevel;
+      this.device.queue.writeTexture({ texture, mipLevel, origin: [0, 0, layer] }, data, { bytesPerRow: n * 4 }, [n, n]);
+    }));
+    return texture;
+  }
+
+  /** Papers with a structure of their own: theirs is added when a card first has one. */
+  private bringOwn(materials: readonly RtMaterial[]): void {
+    const more = new Map<PaperTypeId, number>();
+    for (const { paper: p } of materials) if (p?.own && !this.owns.has(p.own)) more.set(p.own, p.form.tileMm / FORM_CELLS);
+    if (!more.size) return;
+    this.owns = new Map([...this.owns, ...more]);
+    const old = this.paper;
+    this.paper = this.paperTexture([...paperLevels(), ...[...this.owns].flatMap(([id, mm]) => ownLevels(id, mm))]);
+    old.destroy();
+  }
+
+  /** The lamps as the shader reads them, at the front of `scn`. */
+  private lightsInto(scn: Float32Array, scene: RtScene): void {
+    let power = 0;
+    scene.rigLights?.forEach((l, k) => {
+      const w = Math.max(1e-9, luminance(l.color));
+      power += w;
+      const f = l.falloff;
+      scn.set([...(l.position ?? [0, 0, 0]), w, l.radius, f?.d2a2 ?? 1, f?.a2 ?? 0, 1, f?.tau ?? 0, Math.max(1e-3, l.direction[2]), 0, l.position ? 1 : 2, ...l.direction, 0, ...l.color, 0], (scene.lights.length + k) * LIGHT_FLOATS);
+    });
+    scene.lights.forEach((l, k) => {
+      const o = k * LIGHT_FLOATS;
+      const area = 4 * Math.hypot(...l.u) * Math.hypot(...l.v);
+      const w = Math.max(1e-9, luminance(flatWhite({ lights: [l], env: { zenith: [0, 0, 0], horizon: [0, 0, 0] } }, [scene.view.x + scene.view.width / 2, scene.view.y + scene.view.height / 2, 0])));
+      power += w;
+      scn.set([...l.center, w, ...l.u, area, ...l.v, 0, ...l.dir, l.shape ?? 0, ...l.radiance, 0], o);
+    });
+    this.lightPower = power;
   }
 
   /** Lamps, room, materials and their pictures, uploaded. */
@@ -268,22 +316,9 @@ export class RayTracer {
       });
     }
     const scnI = new Int32Array(scn.buffer);
-    let power = 0;
-    scene.rigLights?.forEach((l, k) => {
-      const w = Math.max(1e-9, luminance(l.color));
-      power += w;
-      const f = l.falloff;
-      scn.set([...(l.position ?? [0, 0, 0]), w, l.radius, f?.d2a2 ?? 1, f?.a2 ?? 0, 1, f?.tau ?? 0, Math.max(1e-3, l.direction[2]), 0, l.position ? 1 : 2, ...l.direction, 0, ...l.color, 0], (scene.lights.length + k) * LIGHT_FLOATS);
-    });
     if (scene.env.sh) for (let i = 0; i < 9; i++) scn.set(scene.env.sh.subarray(i * 3, i * 3 + 3), MAX_LIGHTS * LIGHT_FLOATS + i * 4);
-    scene.lights.forEach((l, k) => {
-      const o = k * LIGHT_FLOATS;
-      const area = 4 * Math.hypot(...l.u) * Math.hypot(...l.v);
-      const w = Math.max(1e-9, luminance(flatWhite({ lights: [l], env: { zenith: [0, 0, 0], horizon: [0, 0, 0] } }, [scene.view.x + scene.view.width / 2, scene.view.y + scene.view.height / 2, 0])));
-      power += w;
-      scn.set([...l.center, w, ...l.u, area, ...l.v, 0, ...l.dir, l.shape ?? 0, ...l.radiance, 0], o);
-    });
-    this.lightPower = power;
+    this.lightsInto(scn, scene);
+    this.bringOwn(scene.materials);
     this.matter?.setMaterials(scene.materials);
     scene.materials.forEach((asIs, k) => {
       const m = this.matter ? photoMaterial(asIs) : asIs;
@@ -295,10 +330,10 @@ export class RayTracer {
         scn.set([s.x / PAGE, s.y / PAGE, t.width / PAGE, t.height / PAGE], o + 4);
       }
       scnI[o + 8] = t ? slots[m.texture!].page : -1;
-      scn.set([m.thicknessMm, m.roughness, m.f0, m.tooth, m.metal ?? 0, m.netColor ? 1 : 0, m.paper ? 1 : 0], o + 9);
+      scn.set([m.thicknessMm, m.roughness, m.f0, m.paper?.own ? -8 - (m.paper.grain ?? 0) : m.tooth, m.metal ?? 0, m.netColor ? 1 : 0, !m.paper ? 0 : m.paper.own ? SHARED_LAYERS + 1 + 2 * [...this.owns.keys()].indexOf(m.paper.own) + (drawnOnce(m.paper.own) ? 0.25 : 0) : 1], o + 9);
       const p = m.paper;
       if (p) scn.set([p.fibre.tileMm, p.fibre.slope, p.fibre.diffuse, p.fibre.cv, p.tooth.tileMm, p.tooth.slope, p.tooth.diffuse, p.crumple.slope,
-        p.form.tileMm, p.form.mottleCv, p.form.blotchCv, p.form.glossMottle, p.lightFibres, p.darkFlecks, p.specks ?? 0, p.crumple.tileMm, ...p.fleckTint, p.seed], o + 16);
+        p.own ? p.ownTone ?? 1 : p.form.tileMm, p.form.mottleCv, p.form.blotchCv, p.form.glossMottle, p.lightFibres, p.darkFlecks, p.specks ?? 0, p.crumple.tileMm, ...p.fleckTint, p.seed], o + 16);
       if (m.film) scn.set([...m.film.crop, m.film.under ? 1 : 0, 0, m.film.loose ?? 0], o + 16);
       else if (m.body) {
         scn.set([m.opacity ?? 1, ...m.body.veil, ...m.body.absorb, m.body.flank], o + 21);
@@ -336,6 +371,17 @@ export class RayTracer {
   corner = 0;
   /** Photo: how much of a phone's camera shows, 0..1: a little grain where it is dark, its sharpening. */
   sensor = 0;
+  /** Photo: how little light the phone had to work with, 0 by day to 1 by a candle: more grain. */
+  night = 0;
+  /** Photo: a noisier sensor, times; and a soft lens, spread in dots of this picture. */
+  noise = 1;
+  soft = 0;
+  /** Photo: its sharpening (fine, wide), the colour in its grain, and what strong colours get near the top (photo/device.ts). */
+  finish: readonly [number, number, number, number] = [1, 1, 0.4, 0];
+  /** Photo: how the camera took white, rgb. */
+  balance: readonly [number, number, number] = [1.015, 1, 0.968];
+  /** Photo: the colour white paper has in this light, its strongest channel 1. */
+  lamp: readonly [number, number, number] = [1, 1, 1];
   private topMm = 1;
 
   /** Same sheets, another part of the card (or another camera) or size. Restarts. */
@@ -407,7 +453,7 @@ export class RayTracer {
     if (s.camera) f.set([...s.camera.eye, 1, ...s.camera.forward, 0, ...s.camera.right, 0, ...s.camera.down, 0], 32);
     else if (s.room) [f[39], f[43], f[47]] = s.room.eye;
     const lens = s.camera?.lens;
-    if (lens) f.set([lens.radius, s.materials.length, 0, 0, ...lens.normal, lens.normal[0] * lens.at[0] + lens.normal[1] * lens.at[1] + lens.normal[2] * lens.at[2]], 48);
+    if (lens) f.set([lens.radius, s.materials.length, this.soft, 0, ...lens.normal, lens.normal[0] * lens.at[0] + lens.normal[1] * lens.at[1] + lens.normal[2] * lens.at[2]], 48);
     this.device.queue.writeBuffer(this.params, 0, buf);
     const enc = this.device.createCommandEncoder();
     const pass = enc.beginComputePass();
@@ -467,10 +513,10 @@ export class RayTracer {
 
   private draw(enc: GPUCommandEncoder, view: GPUTextureView, denoised: boolean): void {
     const src = denoised ? this.denoise(enc, this.samples) : this.img!.acc;
-    const ub = this.device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true });
+    const photo = this.quality === 'photo', ub = this.device.createBuffer({ size: photo ? 80 : 32, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true });
     const m = ub.getMappedRange();
     new Uint32Array(m).set([this.width, this.height]);
-    if (this.quality === 'photo') new Float32Array(m).set([this.corner, denoised ? 1 : 0, this.sensor, ((this.scene!.seed ?? 0) >>> 0) % 65521], 2);
+    if (photo) new Float32Array(m).set([this.corner, denoised ? 1 : 0, this.sensor, ((this.scene!.seed ?? 0) >>> 0) % 65521, this.night, this.noise, ...this.balance, 0, ...this.lamp, this.soft, ...this.finish], 2);
     else new Float32Array(m)[2] = denoised ? 1 : 1 / this.samples;
     ub.unmap();
     const pass = enc.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });

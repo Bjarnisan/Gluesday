@@ -38,6 +38,17 @@ describe('everything on the card reaches the tracer', () => {
   });
 });
 
+describe('many strokes in one place', () => {
+  it.each([true, false])('no two that cross share a height, or a ray would meet only one of them (felt-tip: %s)', (felt) => {
+    const one = scene.inks.find((q) => q.piece.ink!.multiply === felt)!, name = felt ? 'ink-felt' : 'ink-wax';
+    const rt = fromScene3D({ ...scene, inks: Array.from({ length: 40 }, () => one) }, { ground: { color: [0.3, 0.3, 0.3] }, view: { x: 0, y: 0, width: 10, height: 10 }, seed: 1, films: new Map(), quality: 'photo' });
+    const up = rt.meshes.filter((m) => rt.materials[m.material].matter === name).map((m) => m.positions[3 * m.indices[0] + 2]).sort((a, b) => a - b);
+    expect(up).toHaveLength(40);
+    for (let k = 1; k < up.length; k++) expect(up[k] - up[k - 1]).toBeGreaterThan(0.001);
+    expect(up[39] - up[0]).toBeLessThan(0.15);
+  });
+});
+
 describe('ink as a film', () => {
   const ink = (data: number[], multiply: boolean): Ink3D => ({ opacity: 1, under: [0.6, 0.6, 0.6], toUv: [1, 0, 0, -1, 0, 1], piece: { width: 1, height: 1, albedo: { data: Uint8ClampedArray.from(data) }, ink: { multiply, map: new Uint8ClampedArray(4) } } }) as unknown as Ink3D;
   const lin = (v: number): number => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);

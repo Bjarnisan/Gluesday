@@ -6,6 +6,7 @@ import { useStore } from '../../state/store';
 import { Button, Select } from '../kit';
 import { Setting } from '../level/Setting';
 import { anyCrosses, drawCardShape, outlineOf, setCardShape, setOverEdge, shapeFromPiece, type ShapeChoice } from './ops';
+import { EdgeLine } from './EdgeLine';
 import { ShapePictures, shapeName } from './ShapePictures';
 import { notShown, OVER_EDGE } from './words';
 
@@ -47,6 +48,7 @@ export function CardShapeRow(props: { project: Project }) {
           </div>
         )}
         {note && <p className="pp-desc">{note}</p>}
+        <EdgeLine project={project} />
       </Setting>
       <Setting level="more" changed={project.background.overEdge === 'out'} keepWhen={anyCrosses(project)}>
         <Select label="Pieces over the edge" value={project.background.overEdge ?? 'cut'} options={OVER_EDGE} onChange={setOverEdge} hint="For every piece on the card. A single piece can differ: click it, then look under Position" />
