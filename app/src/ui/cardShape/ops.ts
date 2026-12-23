@@ -10,7 +10,7 @@ import { CARD_SHAPE_NAMES, CARD_SHAPE_VERSION, canStickOut, ownShape, sticksOut,
 import { groupIndex } from '../../model/groups';
 import { getStyle } from '../../model/styles';
 import type { ID, Layer, Project, Vec2 } from '../../model/types';
-import { useRenderMode } from '../../state/renderMode';
+
 import { useStore } from '../../state/store';
 import { useToolPrefs } from '../panels/toolPrefs';
 import { notShown } from './words';
@@ -19,7 +19,7 @@ export type ShapeChoice = CardShapeKind | 'rect';
 
 const st = () => useStore.getState();
 /** What was done; or, where this view cannot show it yet, that. */
-const said = (done: string): void => st().setUi({ status: notShown(st().project, useRenderMode.getState().status.mode) ?? done });
+const said = (done: string): void => st().setUi({ status: notShown(st().project) ?? done });
 
 /** Puts the shape on a card (a draft, or a card that is not in the store yet). A card trimmed by machine is cut out by hand from now on. */
 export function putShape(p: Project | Draft<Project>, shape: CardShape | null): void {

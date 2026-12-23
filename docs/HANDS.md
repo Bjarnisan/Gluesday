@@ -16,6 +16,7 @@ scissors at the card's skill level. The code is in `app/src/hands/`.
 | `room.ts` | A hand at a point of a flat view, as plain numbers: size, arm, see-through. Here is **`PLACE_MS`**, the one number for the pace. |
 | `hold.ts` | Draws such a hand, with or without a tool in it. |
 | `tools.ts` | Crayon, felt-tip, pencil, brush, glue, glitter tube and broom, cut out of card. The glue is the plain one of the pointer drawing. |
+| `snip.ts` | Scissors held by the rings: two halves cut out of card, in the right order with finger and thumb. |
 | `atPointer.ts`, `ToolHand.tsx` | The hand that holds the tool the person works with. |
 | `holding.ts`, `over.ts` | Hands that hold on to something that moves by itself or with the pointer: a card's edge, a tab, a door. |
 | `packed.ts`, `received.ts` | Pictures of the maker's hands for a page a receiver opens, and drawing them there. |
@@ -23,7 +24,8 @@ scissors at the card's skill level. The code is in `app/src/hands/`.
 | `who.ts` | Whose hands they are, and loading them for another scene only when the switch is on. |
 
 Poses: **open** (closes round a thing), **flat** (smooths, presses down), **pinch** (fingers under, thumb over), **tips** (a small
-piece between the ends of thumb and forefinger), **point** (one finger), **grip** (round a tool). The leading hand is the right one, or the left one when the card says "I cut with my left hand".
+piece between the ends of thumb and forefinger), **point** (one finger), **grip** (round a tool), **snip** (forefinger and thumb in the
+rings of a pair of scissors). The leading hand is the right one, or the left one when the card says "I cut with my left hand".
 
 ## Rules
 
@@ -39,6 +41,7 @@ piece between the ends of thumb and forefinger), **point** (one finger), **grip*
 6. A piece less than about 6 cm across is held with the finger tips at its rim (`takes` in `shape.ts`) and pressed near its rim, so that
    it is always seen. An edge is taken by the hand on whose side it is, and an edge at the top from the side, so that no arm goes over the
    piece. A door is opened by one finger from the side where it opens, which lets go when the door stands up (`doorFinger` in `holding.ts`).
+   A sheet that is torn is held by its outer edges, each hand from its own side, so that the tear runs free between them (`apart` in `leaveHands.ts`).
 7. Over a card that is small for a hand, the hand is smaller and comes in over the nearer edge, so that little of the card is covered.
 
 ## Every animation
@@ -69,9 +72,9 @@ Step 1 to 5 is the order of work. "-" in the last column: no hand is planned.
 | Scissors on the cutting mat | `ui/ai/mat/` | no hand, because the line under the pointer has to be seen | - | - |
 | Mug of cocoa | `spill/SpillLayer.tsx` | leading | grip at the handle; flat for the knock and for the paper towel | 3 |
 | Snowflake: fold, snip, open | `snowflake/hands.ts` | both, turn about | pinch at the edge that moves; no hand while snipping, because the pointer is the scissors | 3 |
-| Delete: rip | `fx/overlay/leaveHands.ts` | both; one carries the piece away, the other the torn off part | pinch on both sides of the tear | 4 |
+| Delete: rip | `fx/overlay/leaveHands.ts` | in half: both, each its own part from its own side; a corner: one carries the piece away, the other the torn off part | tips at the outer edges; point on a corner that stays | 4 |
 | Delete: crumple a piece, wad up tape | `fx/overlay/leaveHands.ts` | leading | open, closing to a grip | 4 |
-| Delete: tear up | `fx/overlay/leaveHands.ts` | both | pinch | 4 |
+| Delete: tear up | `fx/overlay/leaveHands.ts` | both, from the sides | tips at the outer edges | 4 |
 | Delete: put aside, flick away, fold a sticker | `fx/overlay/leaveHands.ts` | leading | pinch, then it carries the piece off or lets go | 4 |
 | Delete: several pieces at once | `fx/overlay/leaveHands.ts` | leading | one flat hand sweeps over all of them | 4 |
 | Delete: peel or pick off | `fx/overlay/pickOff.ts` | leading | pinch | 4 |
@@ -87,10 +90,10 @@ Step 1 to 5 is the order of work. "-" in the last column: no hand is planned.
 | Envelope for the receiver | `envelope/player/` | both | pinch; the page has no settings, so the maker's choice goes with it | 5 |
 | Moving card for the receiver | `mech/send/`, `mech/hold.ts` | as on the card in the program | the same; only the poses that the card needs are in the file | 5 |
 | Advent doors for the receiver | `advent/player/` | the one on that side; both for a double door | point at the free edge, from outside; as the envelope | 5 |
-| Making-of film | `film/film.ts` | both | all of them. With scissors the hand stays on its own side of the cut and glides after it; the scissors turn in its fingers | 5 |
+| Making-of film | `film/film.ts` | both | all of them. With scissors the hand stays on its own side of the cut and glides after it, finger and thumb in the rings; a sheet is torn between two hands at its outer edges | 5 |
 | Toy theatre | `theatre/` | the stagehand's own paper glove, with the switch on or off: it belongs to the play | - | - |
 | Music box film | `musicbox/film.ts` | the one on the side of the box | tips at the crank. With hands on, a box on the right has its crank below the strip, so that the arm lies over neither the comb nor the card | 5 |
-| Your pet sings (film) | `puppet/film.ts` | leading | grip round the scissors, point presses the split pin and the eyes | 5 |
+| Your pet sings (film) | `puppet/film.ts` | leading | snip: finger and thumb in the scissors, point presses the split pin and the eyes | 5 |
 | Quick view | `quick/` | as for moving a piece | pinch | 2 or later |
 | Card comes alive | `alive/` | no hand, because the point is that nobody touches it | - | - |
 | Fifty years | `timemachine/` | no hand, because time does it | - | - |

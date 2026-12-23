@@ -70,6 +70,8 @@ export interface PlanOptions {
   maxCells: number;
   /** Extra limit of the outline at a layer point, mm (+ = glue may be here). */
   limit?: (x: number, y: number) => number;
+  /** Distance to the card's edge at world mm, + on it, where the card is not simply W x H. */
+  on?: (X: number, Y: number) => number;
   /** For a final picture: levels out over the same width whatever the spacing, and its shading runs smoothly round the rim. */
   fine?: boolean;
 }
@@ -105,6 +107,7 @@ export function planGlue(f: HeightField, o: PlanOptions): Plan | null {
       const own = fieldAt(f, f.d, x, y, -1);
       // the card's edge cuts what hangs over it
       let D = Math.min(own, X - 0.02, o.W - X - 0.02, -Y - 0.02, o.H + Y - 0.02);
+      if (o.on && D > -s) D = Math.min(D, o.on(X, Y) - 0.02);
       if (o.limit && D > -s) D = Math.min(D, o.limit(x, y));
       const cut = D < own - 1e-6;
       // (never a crossing right at a node: no needles)
@@ -289,7 +292,7 @@ export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' |
 const SIDES = 4;
 
 /** Hairs of glue as thin closed tubes lying on the card; the long ones bow up a little between the points where they stick. */
-export function meshThreads(paths: readonly HotStringPath[], at: Affine, W: number, H: number, ground: Ground, info: Pick<GlueMesh, 'opacity' | 'seed' | 'origin'>): GlueMesh | null {
+export function meshThreads(paths: readonly HotStringPath[], at: Affine, W: number, H: number, ground: Ground, info: Pick<GlueMesh, 'opacity' | 'seed' | 'origin'>, on?: PlanOptions['on']): GlueMesh | null {
   const [a, b, c, d, e, f] = at;
   const position: number[] = [], normal: number[] = [], index: number[] = [], glue: number[] = [];
   const lay = (run: [number, number][], r: number, phase: number) => {
@@ -328,7 +331,7 @@ export function meshThreads(paths: readonly HotStringPath[], at: Affine, W: numb
     let run: [number, number][] = [];
     for (const [x, y] of path.pts) {
       const X = a * x + c * y + e, Y = b * x + d * y + f;
-      if (X > 2 * r && Y < -2 * r && X < W - 2 * r && Y > 2 * r - H) run.push([X, Y]);
+      if (X > 2 * r && Y < -2 * r && X < W - 2 * r && Y > 2 * r - H && (!on || on(X, Y) > 2 * r)) run.push([X, Y]);
       else {
         lay(run, r, 2.4 * pi);
         run = [];

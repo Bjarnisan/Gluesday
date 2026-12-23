@@ -22,7 +22,8 @@ import { patchShader, tiles } from './glsl';
 import { mulberry32 } from './noise';
 import { paperPbr, type PaperPbr, type PaperPrint, type PaperSide } from './params';
 import { disposePaperTextures as disposeTextures, facetTexture, ownTextures, paperTextures } from './textures';
-import { drawnOnce, paler3d, tileTone } from './paperTiles';
+import { drawnOnce, paler3d, tileTone, warmSpecks } from './paperTiles';
+import { FLOC_SUM, flocAmounts, flocTileMm } from '../../sheet/flocs';
 import type { SheetNature } from '../../sheet/nature';
 import { gainOf, getPaperSurface, paleness, whiteness } from '../../model/papers';
 
@@ -76,6 +77,10 @@ export interface PaperMaterialOptions {
   envDiffuse?: boolean;
   /** What this sheet is like among others of its kind (sheet/nature.ts). */
   nature?: SheetNature;
+  /** Finish.paperTexture: how strongly every paper shows its fibres and grain, 1 = like real paper. */
+  texture?: number;
+  /** Where its clouds lie (SheetMaterial.clouds). */
+  clouds?: readonly [number, number, number];
   /** It is the card itself: nothing is seen through it, however thin it is. */
   whole?: boolean;
   /** Air gap to what lies below a tissue or vellum sheet: it blurs what is seen through. */
@@ -98,7 +103,7 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
   const own = new Color((o.dyed ? o.coreColor : o.sheetColor) ?? o.paper.baseColor);
   const pale = side === 'front' ? paleness(own.r, own.g, own.b) : undefined;
   const lum = 0.2126 * own.r + 0.7152 * own.g + 0.0722 * own.b;
-  const p = paperPbr(o.paper, side, { thicknessMm: o.thicknessMm, print: side === 'front' ? o.print : undefined, lpi: o.lpi, wrinkle: o.wrinkle, pale, lum, nature: o.nature });
+  const p = paperPbr(o.paper, side, { thicknessMm: o.thicknessMm, print: side === 'front' ? o.print : undefined, lpi: o.lpi, wrinkle: o.wrinkle, pale, lum, nature: o.nature, texture: o.texture });
   const dyed = pale === undefined ? 0 : 1 - whiteness(pale);
   const t = paperTextures();
   // washi, crepe and recycled paper: their own strands, ridges and flecks
@@ -107,6 +112,8 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
   const albedo = side === 'front' && o.print !== 'silhouette' ? o.albedo : side === 'back' ? o.backAlbedo : null;
   const other = side === 'front' ? o.backAlbedo : side === 'back' ? o.albedo : null;
   const r = mulberry32((o.seed ^ (side === 'front' ? 0 : side === 'back' ? 0x5bd1 : 0x2f0b)) >>> 0);
+  // (a sheet of no known nature: as uneven as its kind, params.ts; the field's standard deviation is 0.36)
+  const cloud = flocAmounts(o.nature && side !== 'wall' && p.metalness === 0 ? Math.max(FLOC_SUM * o.nature.share * (o.texture ?? 1), p.mottleCv / 0.36) : (p.mottleCv / 0.36) * (0.3 + 0.7 * dyed), [own.r, own.g, own.b], dyed);
   const defines: Record<string, string> = {};
   const uniforms: Record<string, IUniform> = {
     pFibreTex: { value: t.fibre },
@@ -116,6 +123,8 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
     pFibre: { value: new Vector4(tiles.fibre(p.fibreScale), p.fibreSlope, p.fibreDiffuse, p.fibreCv) },
     pTooth: { value: new Vector4(ownTex?.mm ?? tiles.tooth(p.toothMm), ownTex ? p.ownSlope : p.toothSlope, p.toothDiffuse, p.cavity) },
     pForm: { value: new Vector4(ownTex?.mm ?? tiles.form(p.formMm), p.mottleCv, p.blotchCv, p.glossMottle) },
+    pFloc: { value: new Vector4(flocTileMm(o.nature, getPaperSurface(o.paper.id).formMm), cloud.light, cloud.dye, o.clouds?.[0] ?? 1) },
+    pFlocAt: { value: new Vector2(o.clouds?.[1] ?? 400 * r(), o.clouds?.[2] ?? 400 * r()) },
     pInclude: { value: new Vector4(p.lightFibres * 0.5, p.darkFlecks, p.grazing, p.coatSigmaUm > 0 && p.coatSigmaUm < 0.3 ? 0 : p.specular) },
     pFleckTint: { value: new Vector3(...p.fleckTint) },
     pCoat: { value: new Vector4(p.coatSigmaUm, p.peelSlope, tiles.tooth(p.peelMm), p.showThrough) },
@@ -125,9 +134,10 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
   };
   if (ownTex) {
     defines.P_OWN = (STRAND_BLOCKS[o.paper.id] ?? 0).toFixed(2);
+    if (warmSpecks(o.paper.id)) defines.P_WARM = '';
     if (drawnOnce(o.paper.id)) defines.P_ONCE = '';
     const c = new Color(color);
-    (uniforms.pShade.value as Vector2).x /= tileTone(o.paper.id, [c.r, c.g, c.b], p.fleckTint, p.lightFibres, p.darkFlecks, [0, 0], paler3d);
+    (uniforms.pShade.value as Vector2).x /= tileTone(o.paper.id, [c.r, c.g, c.b], p.fleckTint, 0.5 * p.lightFibres, p.darkFlecks, [0, 0], paler3d);
   }
   if (albedo) {
     defines.P_ALBEDO = '';
@@ -234,7 +244,7 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
     Object.assign(shader.uniforms, uniforms);
     patchShader(shader);
   };
-  m.customProgramCacheKey = () => 'gluesday-paper-2';
+  m.customProgramCacheKey = () => 'gluesday-paper-3';
   return m;
 }
 

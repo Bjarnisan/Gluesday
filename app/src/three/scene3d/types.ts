@@ -104,6 +104,8 @@ export interface SheetMaterial {
   /** Fire has eaten into it: a side that is not on the card's own outline is charred. */
   charred?: boolean;
   decal: Decal | null;
+  /** Where the clouds of its paper lie: the flat renderer's place on the sheet is [0] * (x, -y) of paperMm + ([1], [2]), mm. */
+  clouds?: [number, number, number];
   /** Offsets of procedural texture, so two sheets never show the same patch. */
   seed: number;
 }
@@ -238,6 +240,8 @@ export interface Scene3D {
   widthMm: number;
   heightMm: number;
   cardThicknessMm: number;
+  /** Something sticks out over the edge of the card: so much room around it takes all of that in, mm. */
+  roomMm?: number;
   /** Highest point, mm above the table. */
   topMm: number;
   /** True: the card lies on a visible table (project.finish.showSurface); false: the picture ends at the card edge. */

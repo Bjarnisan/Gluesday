@@ -1,0 +1,62 @@
+/**
+ * Outlines cut by other outlines, in any unit called mm here: what is left of a sheet with a hole in it, what is left of a piece at the
+ * edge of the card. A cut that stays clear of the sheet's own outline is exact; where two outlines cross, the new one is made from a
+ * picture of both, and its corners are rounded by less than a tenth of a millimetre.
+ */
+import { marchingSquares } from './contour';
+import { sdfFromCoverage } from './edt';
+import { bounds, pointInRings, segmentIntersection, type Ring } from './polygon';
+import { rasterizeCoverage } from './raster';
+
+/** Samples per mm: of the distance to an outline, and of an outline that a cut breaks open. */
+const NEAR_PX = 4, CUT_PX = 10;
+/** No more samples than this, whatever the size. */
+const MOST = 5e6;
+
+/** Do these outlines lie in the paper, all of them, with nothing of the paper's outline inside them? */
+export function liesWithin(inner: readonly Ring[], paper: readonly Ring[]): boolean {
+  for (const h of inner) for (const [x, y] of h) if (!pointInRings(x, y, paper)) return false;
+  for (const r of paper) for (const [x, y] of r) if (pointInRings(x, y, inner)) return false;
+  for (const h of inner) {
+    const b = bounds([h]);
+    for (const r of paper) for (let i = 0; i < r.length; i++) {
+      const p = r[i], q = r[(i + 1) % r.length];
+      if (Math.max(p[0], q[0]) < b.minX || Math.min(p[0], q[0]) > b.maxX || Math.max(p[1], q[1]) < b.minY || Math.min(p[1], q[1]) > b.maxY) continue;
+      for (let k = 0; k < h.length; k++) if (segmentIntersection(p, q, h[k], h[(k + 1) % h.length])) return false;
+    }
+  }
+  return true;
+}
+
+/** Both outlines as coverage on one grid over the paper, joined point by point, and traced again. */
+function joined(paper: readonly Ring[], other: readonly Ring[], left: (paper: number, other: number) => number): Ring[] {
+  const b = bounds(paper), k = Math.min(CUT_PX, Math.sqrt(MOST / Math.max(1, (b.maxX - b.minX + 1) * (b.maxY - b.minY + 1))));
+  const x0 = b.minX - 2 / k, y0 = b.minY - 2 / k, w = Math.ceil((b.maxX - x0) * k) + 2, h = Math.ceil((b.maxY - y0) * k) + 2;
+  const px = (rings: readonly Ring[]): Ring[] => rings.map((r) => r.map(([x, y]) => [(x - x0) * k, (y - y0) * k]));
+  const all = rasterizeCoverage(px(paper), w, h), by = rasterizeCoverage(px(other), w, h);
+  for (let i = 0; i < all.length; i++) all[i] = left(all[i], by[i]);
+  return marchingSquares(all, w, h, 0.5, { minVertices: 4 }).map((r) => r.map(([x, y]) => [x / k + x0, y / k + y0]));
+}
+
+/** What is left of the paper without the hole. */
+export const cutAway = (hole: readonly Ring[], paper: readonly Ring[]): Ring[] => joined(paper, hole, (p, h) => Math.min(p, 1 - h));
+/** What is left of the paper inside `keep`. */
+export const keptInside = (keep: readonly Ring[], paper: readonly Ring[]): Ring[] => joined(paper, keep, Math.min);
+
+/** Distance to the outlines, + outside them, never more than `FAR_MM`. The field is made when it is first asked. */
+export function distanceTo(rings: readonly Ring[], FAR_MM = 8): (X: number, Y: number) => number {
+  if (!rings.length) return () => FAR_MM;
+  const b = bounds(rings), x0 = b.minX - FAR_MM, y0 = b.minY - FAR_MM, W = b.maxX - b.minX + 2 * FAR_MM, H = b.maxY - b.minY + 2 * FAR_MM;
+  const n = Math.min(NEAR_PX, Math.sqrt(MOST / (W * H)));
+  let near: { d: Float32Array; w: number; h: number } | null = null;
+  return (X, Y) => {
+    if (X < x0 || Y < y0 || X > x0 + W || Y > y0 + H) return FAR_MM;
+    if (!near) {
+      const w = Math.ceil(W * n) + 2, h = Math.ceil(H * n) + 2;
+      near = { d: sdfFromCoverage(rasterizeCoverage(rings.map((r) => r.map(([x, y]) => [(x - x0) * n, (y - y0) * n])), w, h), w, h), w, h };
+    }
+    const { d, w, h } = near, fx = Math.min(w - 1.001, Math.max(0, (X - x0) * n - 0.5)), fy = Math.min(h - 1.001, Math.max(0, (Y - y0) * n - 0.5));
+    const i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, k = j * w + i;
+    return Math.min(FAR_MM, -((d[k] * (1 - u) + d[k + 1] * u) * (1 - v) + (d[k + w] * (1 - u) + d[k + w + 1] * u) * v) / n);
+  };
+}

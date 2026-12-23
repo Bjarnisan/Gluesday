@@ -514,7 +514,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
     };
 
     const scissors = (x: number, y: number, a: number, open: number): void => {
-      if (hands) a = hands.cutter(x, y, 96);
+      if (hands) return hands.cutter(x, y, open);
       g.save();
       g.translate(x, y);
       g.rotate(a);
@@ -527,8 +527,8 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       g.restore();
     };
 
-    /** The outline cut as far as `t` (0..1) of its whole length, with the scissors at the end of the cut. */
-    const cutting = (s: Sprite, dx: number, dy: number, t: number, open?: number, torn = false): void => {
+    /** The outline cut as far as `t` (0..1) of its whole length, with the scissors at the end of the cut. `torn`: how wide and high the sheet is that it is torn out of. */
+    const cutting = (s: Sprite, dx: number, dy: number, t: number, open?: number, torn: readonly [number, number] | null = null): void => {
       const lens = s.rings.map((r) => r.reduce((n, p, i) => n + Math.hypot(p[0] - r[(i + 1) % r.length][0], p[1] - r[(i + 1) % r.length][1]), 0));
       let left = lens.reduce((a, b) => a + b, 0) * t;
       let tip: [number, number, number] | null = null;
@@ -551,10 +551,11 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       }
       g.restore();
       if (tip && torn && hands) {
-        // torn between two hands
-        const m = hands.left ? -1 : 1;
-        hands.hand('tips', tip[0] + m * 12, tip[1] + 4, { tips: true });
-        hands.hand('tips', tip[0] - m * 30, tip[1] + 4, { tips: true, other: true });
+        // torn between two hands: each has the sheet by its outer edge, from its own side, and goes a little with the tear
+        const m = hands.left ? -1 : 1, x = s.cx + dx, mid = s.cy + dy, y = mid + (tip[1] - mid) * 0.25, [w, h] = [torn[0] / 2, torn[1] / 2];
+        const under = [[[x - w, mid - h], [x + w, mid - h], [x + w, mid + h], [x - w, mid + h]] as Pt[]];
+        hands.hand('tips', x + m * (w - 5), y, { turn: m * 1.2, under });
+        hands.hand('tips', x - m * (w - 5), y, { turn: -m * 1.2, other: true, under });
       } else if (tip && torn) finger(tip[0], tip[1]);
       else if (tip && t < 1) scissors(tip[0], tip[1], tip[2], open ?? 0.07 + 0.2 * rnd());
     };
@@ -1241,7 +1242,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         for (const [i, t] of [0.2, 0.46, 0.73, 0.96].entries()) {
           pose(before, before);
           sheet(s, layer, b, 0, false);
-          cutting(s, b.dx, b.dy, t, long ? 0.27 - (0.22 * i) / 3 : i % 2 ? 0.05 : 0.27, torn);
+          cutting(s, b.dx, b.dy, t, long ? 0.27 - (0.22 * i) / 3 : i % 2 ? 0.05 : 0.27, torn ? [b.w, b.h] : null);
           if (torn) cue({ kind: 'tear', key: layer.id, x: s.cx + b.dx, mm: along / 4, thick });
           else if (long ? !i : !(i % 2)) cue({ kind: 'snip', x: s.cx + b.dx, mm: long ? along : along / 2, thick, frames: long ? 4 : 2 });
           await emit(label);

@@ -799,11 +799,11 @@ export class Engine {
   }
 
   /**
-   * The card as this engine draws it. 3D paper and Ray traced do not know cards with a shape yet, nor do cards that open and most of
-   * what draws with an engine of its own: there the card is its rectangle (the interface says so, ui/cardShape/words.ts).
+   * The card as this engine draws it. Cards that open do not know shapes yet, nor does most of what draws with an engine of its own:
+   * there the card is its rectangle (the interface says so, ui/cardShape/words.ts).
    */
   asDrawn(p: Project): Project {
-    return this.shapes && this.mode === 'standard' && !p.opening ? p : asRectangle(p);
+    return this.shapes && !p.opening ? p : asRectangle(p);
   }
   /** Draws cards with a shape, and pieces that stick out. An engine off screen only when its owner is ready for such pictures. */
   shapes = true;
@@ -1278,7 +1278,7 @@ export class Engine {
     if (warm) await this.whenWarm();
     await this.whenIdle();
     if (!this.renderer) throw new Error('engine not attached');
-    return { renderer: this.renderer, input: this.renderInput(asRectangle(project)) };
+    return { renderer: this.renderer, input: this.renderInput(project) };
   }
 
   /** The tilted view on screen, when there is one and it can be saved as a picture (not of the folded card: a file is always the flat one). */
