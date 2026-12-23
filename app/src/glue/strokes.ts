@@ -561,7 +561,7 @@ export type HotMap = StrokeMap & {
   dome?: Uint8ClampedArray;
   /** The study's shapes this map was made from, with their true heights (the map's own thickness ends at 2.4 mm), their threads and bubbles: for the photo. Corner of each grid in mm from x0Mm, y0Mm (layer mm). */
   /** under: the cells (of cell mm, from the same corner) that lie under a piece pressed onto this glue. */
-  sim?: { parts: PlacedShape[]; x0Mm: number; y0Mm: number; under?: { w: number; h: number; cell: number; mask: Uint8Array } };
+  sim?: { parts: PlacedShape[]; x0Mm: number; y0Mm: number; under?: { w: number; h: number; cell: number; mask: Uint8Array; gap: Float32Array } };
   /** Strokes whose shape has not come yet (the map shows today's glue; make it again when hotSimGeneration() has changed). */
   pending?: number;
   /** The hairs drawn into the map, as lines in source px (3D makes real threads of them). */

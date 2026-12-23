@@ -258,29 +258,31 @@ export function glueSolids(site: GlueSite): Solid3D[] {
         }
         if (sim.under) {
           const u = sim.under, det = at[0] * at[3] - at[2] * at[1];
-          // how far (mm) each cell is from the nearest cell under a pressed piece (two sweeps, steps of 1 and 1.4 cells)
-          const far = new Float32Array(u.w * u.h);
+          // how far (cells) each cell is from the nearest cell under a pressed piece, and how high that piece's underside is
+          // there (two sweeps, steps of 1 and 1.4 cells)
+          const far = new Float32Array(u.w * u.h), gap = Float32Array.from(u.gap);
           for (let k = 0; k < far.length; k++) far[k] = u.mask[k] ? 0 : 1e9;
           for (let pass = 0; pass < 2; pass++)
             for (let n = 0; n < far.length; n++) {
               const k = pass ? far.length - 1 - n : n, i = k % u.w, s = pass ? 1 : -1;
-              let d = far[k];
-              if (pass ? i < u.w - 1 : i > 0) d = Math.min(d, far[k + s] + 1);
+              const from = (m: number, step: number): void => { if (far[m] + step < far[k]) { far[k] = far[m] + step; gap[k] = gap[m]; } };
+              if (pass ? i < u.w - 1 : i > 0) from(k + s, 1);
               const row = k + s * u.w;
               if (row >= 0 && row < far.length) {
-                d = Math.min(d, far[row] + 1);
-                if (i > 0) d = Math.min(d, far[row - 1] + 1.4);
-                if (i < u.w - 1) d = Math.min(d, far[row + 1] + 1.4);
+                from(row, 1);
+                if (i > 0) from(row - 1, 1.4);
+                if (i < u.w - 1) from(row + 1, 1.4);
               }
-              far[k] = d;
             }
-          mesh.lifts = (X, Y, reach) => {
+          // Under a pressed piece, and within `reach` mm beside it, what is laid later rests where the press left that
+          // piece's underside: the mesh rounds the roll off into that place, and the roll right beside a piece does not lift
+          // the piece that made it. Further out the roll carries what is laid across it.
+          mesh.rest = (X, Y, reach) => {
             const x = (((X - at[4]) * at[3] - (Y - at[5]) * at[2]) / det) / ppm - sim.x0Mm, y = ((-(X - at[4]) * at[1] + (Y - at[5]) * at[0]) / det) / ppm - sim.y0Mm;
             const i = Math.floor(x / u.cell), j = Math.floor(y / u.cell);
-            if (i < 0 || j < 0 || i >= u.w || j >= u.h) return true;
-            const d = far[j * u.w + i] * u.cell;
-            // (under the piece the glue carries it; the roll right beside it does not lift the piece that made it, further out it carries what is laid across it later)
-            return d <= 0 || d > reach;
+            if (i < 0 || j < 0 || i >= u.w || j >= u.h) return NaN;
+            const k = j * u.w + i;
+            return far[k] * u.cell <= reach && gap[k] > 0 ? ground(X, Y) + gap[k] : NaN;
           };
         }
         mesh.bubbles = sim.parts.flatMap((p) => p.shape.bubbles.map(([x, y, z, r]) => world(p, x, y, z, r)));
@@ -343,9 +345,9 @@ function topOf(m: GlueMesh, g: Grid, grid: string) {
       for (let i = Math.max(0, Math.ceil(Math.min(ax, bx, cx))); i <= i1; i++) {
         const u = ((bx - i) * (cy - j) - (by - j) * (cx - i)) / det, v = ((cx - i) * (ay - j) - (cy - j) * (ax - i)) / det;
         if (u < -1e-6 || v < -1e-6 || u + v > 1 + 1e-6) continue;
-        if (m.lifts && !m.lifts(g.x0 + i * g.cell, g.y0 + j * g.cell, 1.5 * g.cell + 0.3)) continue;
+        const rest = m.rest ? m.rest(g.x0 + i * g.cell, g.y0 + j * g.cell, 1.5 * g.cell + 0.3) : NaN;
         at.push(j * g.w + i);
-        z.push(u * p[a + 2] + v * p[b + 2] + (1 - u - v) * p[c + 2]);
+        z.push(rest === rest ? rest : u * p[a + 2] + v * p[b + 2] + (1 - u - v) * p[c + 2]);
       }
   }
   return { grid, box, at, z };
@@ -371,4 +373,23 @@ function glitterRgb(seed: number): RGB3 {
   const n = parseInt(glitterColorFor(seed).c.slice(1), 16);
   const lin = (v: number) => (v / 255) ** 2.2;
   return [lin((n >> 16) & 255), lin((n >> 8) & 255), lin(n & 255)];
+}
+
+/**
+ * For hot glue among these solids: a question "is there glue within `reach` mm of this place" (world mm), answered from
+ * cells of 2 mm that hold a point of the glue's mesh. null when none of them is hot glue.
+ */
+export function hotGlueNear(solids: readonly Solid3D[]): ((X: number, Y: number, reach: number) => boolean) | null {
+  const cells = new Set<number>(), C = 2, key = (i: number, j: number): number => (i + 4096) * 16384 + (j + 4096);
+  for (const s of solids) {
+    const m = s.mesh;
+    if (!isGlueMesh(m) || m.look !== 'hot') continue;
+    for (let k = 0; k < m.position.length; k += 3) cells.add(key(Math.floor(m.position[k] / C), Math.floor(m.position[k + 1] / C)));
+  }
+  if (!cells.size) return null;
+  return (X, Y, reach) => {
+    const i0 = Math.floor(X / C), j0 = Math.floor(Y / C), n = Math.ceil(reach / C);
+    for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) if (i * i + j * j <= n * n && cells.has(key(i0 + i, j0 + j))) return true;
+    return false;
+  };
 }
