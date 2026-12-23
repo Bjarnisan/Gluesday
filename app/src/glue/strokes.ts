@@ -3,8 +3,8 @@
  * glue texture (G = visible glue, B = bead height, A = glitter) covering the stroke's bbox.
  */
 import { applyHotSim, hangThreads, OUT_PHOTO, type PlacedShape } from './hotSim/apply';
-import { hotSimOff, photoShape, quickShape } from './hotSim/cache';
-import { HOT_SIM_CELL, strokeJob } from './hotSim/stroke';
+import { hotSimOff, liveShape, onSettleWarm, photoShape, settleLayer } from './hotSim/cache';
+import { HOT_SIM_CELL, jobKey, strokeJob, type StrokeJob, type StrokeShape } from './hotSim/stroke';
 import type { GlueStroke, GlueTypeId } from '../model/types';
 import { Rng, hashSeed } from '../util/random';
 import { GlueField } from './field';
@@ -554,8 +554,13 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
   };
 }
 
-/** Which hot glue to make: the glue gun study's shapes; 'live' asks for missing ones and goes on, 'wait' works them out now, 'photo' takes the slow ones where they are laid. Left out: today's glue, unchanged. */
-export interface HotLook { sim: 'live' | 'wait' | 'photo' }
+/**
+ * Which hot glue to make: the glue gun study's shapes; 'live' asks for missing ones and goes on, 'wait' works them out now,
+ * 'photo' takes the slow ones where they are laid. Left out: today's glue, unchanged. `owner` (a layer id; live and wait):
+ * the slow shapes of these strokes are worked out in the background and settled into (hotSim/cache.ts settleLayer); `end`
+ * says which side of a settling the map is (cache.ts liveShape; settledHotMap blends the two).
+ */
+export interface HotLook { sim: 'live' | 'wait' | 'photo'; owner?: string; end?: 'from' | 'to' }
 
 export type HotMap = StrokeMap & {
   dome?: Uint8ClampedArray;
@@ -568,6 +573,18 @@ export type HotMap = StrokeMap & {
   /** The hairs drawn into the map, as lines in source px (3D makes real threads of them). */
   hairs: { pts: [number, number][]; widthMm: number }[];
 };
+
+/** The last few maps with the study's shapes (by today's glue and the shapes), and each shape's number for that key. */
+const made = new Map<string, HotMap>(), shapeIds = new WeakMap<StrokeShape, number>();
+let shapeCount = 0;
+const shapeId = (s: StrokeShape): number => shapeIds.get(s) ?? (shapeIds.set(s, ++shapeCount), shapeCount);
+/** The last map each view made of each layer, to make again with a slow shape that has come before it settles. */
+const calls = new Map<string, { keys: string[]; again: () => void }>(), CALLS_KEPT = 16;
+onSettleWarm((key) => { for (const c of [...calls.values()]) if (c.keys.includes(key)) c.again(); });
+
+/** Today's hot glue of the last few layer maps, before the study's shapes went in (buildHotLayerMap). */
+const today = new Map<string, { under: Float32Array; surf: Float32Array; height: Float32Array; glit: Float32Array; stamps: GlueField['stamps']; away: Float32Array; went: [number, number][][] }>();
+const TODAY_KEPT = 8;
 
 /** Three box blurs of radius r cells (close to a Gaussian), zero outside. */
 function blurred(h: Float32Array, w: number, rows: number, r: number): Float32Array {
@@ -707,7 +724,15 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
   /** Where the nozzle went, per stroke (field mm): the study lays its glue along the same wandering path as today's glue. */
   const went: [number, number][][] = [];
   const crossings: { x: number; y: number; halfW: number }[] = [];
-  items.forEach((stroke, si) => {
+  // (today's glue under the study's shapes is the slow part of a map, and the same while only the shapes change: kept)
+  const todayKey = sim ? `${pxPerMm}|${layerSeed}|${skill}|${f.w}x${f.h}|${items.map((s) => `${s.layerSeed}.${s.index}.${s.skill}.${s.widthMm}.${s.points.length}:${s.points.flat().join(',')}`).join('|')}` : '';
+  const kept = sim ? today.get(todayKey) : undefined;
+  if (kept) {
+    f.under.set(kept.under); f.surf.set(kept.surf); f.height.set(kept.height); f.glit.set(kept.glit);
+    f.stamps.push(...kept.stamps.map((s) => ({ ...s })));
+    away!.set(kept.away);
+    went.push(...kept.went);
+  } else items.forEach((stroke, si) => {
     const hand = beadHand(stroke.skill ?? skill);
     const rng = new Rng(hashSeed(hashSeed(stroke.layerSeed ?? layerSeed, stroke.index ?? si), 'glue-stroke', 'hot-glue'));
     const halfW = Math.max(0.3, stroke.widthMm / 2);
@@ -751,16 +776,36 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
       }
     laid.push({ pts, halfW });
   });
-  addCrossingPools(f, crossings, layerSeed);
-  relaxHot(f, 0.55 + 0.35 * (1 - skill));
-  let parts: PlacedShape[] | undefined, pending = 0, under: NonNullable<HotMap['sim']>['under'];
+  if (!kept) {
+    addCrossingPools(f, crossings, layerSeed);
+    relaxHot(f, 0.55 + 0.35 * (1 - skill));
+    if (sim) {
+      today.set(todayKey, { under: f.under.slice(), surf: f.surf.slice(), height: f.height.slice(), glit: f.glit.slice(), stamps: f.stamps.map((s) => ({ ...s })), away: away!.slice(), went });
+      if (today.size > TODAY_KEPT) today.delete(today.keys().next().value!);
+    }
+  }
+  let parts: PlacedShape[] | undefined, pending = 0, madeKey = '', under: NonNullable<HotMap['sim']>['under'];
+  // (a piece pressed into it or lying under it: today's glue, so nothing of the layer settles; a job running for it stops)
+  if (!sim && look?.owner && look.sim !== 'photo') settleLayer(look.owner, []);
   if (sim && look) {
     parts = [];
+    const jobs: StrokeJob[] = [];
     items.forEach((stroke, si) => {
       const { job, ox, oy } = strokeJob(went[si], stroke.widthMm, stroke.skill ?? skill, hashSeed(stroke.layerSeed ?? layerSeed, stroke.index ?? si, 'sim'));
-      const shape = look.sim === 'photo' ? photoShape(job) : quickShape(job, look.sim === 'wait');
+      const shape = look.sim === 'photo' ? photoShape(job) : liveShape(job, look.sim === 'wait', look.end);
       if (shape) parts!.push({ shape, x: ox + shape.x0, y: oy + shape.y0 }); else pending++;
+      jobs.push(job);
     });
+    if (look.owner && look.sim !== 'photo') {
+      settleLayer(look.owner, jobs);
+      calls.set(`${look.owner}|${look.sim}|${pxPerMm}`, { keys: jobs.map((j) => jobKey(j, 'slow')), again: () => buildHotLayerMap(list, pxPerMm, layerSeed, skill, press, { ...look, end: 'to' }) });
+      if (calls.size > CALLS_KEPT) calls.delete(calls.keys().next().value!);
+    }
+    // (the same shapes on the same glue: the same map, made before)
+    // (not a pressed map: the pieces on it are not in this key)
+    madeKey = pending || pressNew ? '' : `${todayKey}|${look.sim}|${parts.map((p) => shapeId(p.shape)).join(',')}`;
+    const hit = madeKey ? made.get(madeKey) : undefined;
+    if (hit) return hit;
     // (a shape that has not come yet: today's simple glue is shown for the whole map until it has)
     if (!pending && pressNew) {
       // (the press's grid hangs on the card's own millimetres, not on this map's corner: the same glue at every size of picture)
@@ -791,5 +836,28 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
 
   if (parts) out.sim = { parts, x0Mm: minX, y0Mm: minY, outMm: pressNew ? OUT_PRESSED : OUT_PHOTO, ...(under ? { under } : {}) };
   if (pending) out.pending = pending;
+  if (madeKey) {
+    made.set(madeKey, out);
+    if (made.size > TODAY_KEPT) made.delete(made.keys().next().value!);
+  }
   return out;
+}
+
+/**
+ * The map of a layer that is settling onto its slow shapes (hotSim/cache.ts hotSettle `t`): the one before and the one
+ * after, blended (both are made before the settling starts, so a step costs a blend). `build` makes the map of one end.
+ */
+export function settledHotMap(build: (end: 'from' | 'to') => HotMap | null, t: number): HotMap | null {
+  if (t <= 0) return build('from');
+  const b = build('to');
+  if (t >= 1 || !b) return b;
+  const a = build('from');
+  return a && !a.pending && !b.pending ? blendHotMaps(a, b, t) : b;
+}
+/** Two maps of the same glue on the same grid, `t` of the way from `a` to `b` (eased). */
+export function blendHotMaps(a: HotMap, b: HotMap, t: number): HotMap {
+  if (a.w !== b.w || a.h !== b.h || a.x0 !== b.x0 || a.y0 !== b.y0) return b;
+  const e = t * t * (3 - 2 * t), data = new Uint8ClampedArray(b.data.length), A = a.data, B = b.data;
+  for (let k = 0; k < data.length; k++) data[k] = A[k] + (B[k] - A[k]) * e;
+  return { ...(e < 0.5 ? a : b), data };
 }

@@ -28,8 +28,8 @@ import { GLUE_HEIGHT_MM } from './glueMap';
 import { buildOverlayMap } from './overlay';
 import { buildStringMap } from './hotStringMap';
 import { hotCluster } from './hotMerge';
-import { buildHotLayerMap, buildStrokeMap, type HotStroke } from './strokes';
-import { hotMapStale, hotSimGeneration, hotSimReady } from './hotSim/cache';
+import { buildHotLayerMap, buildStrokeMap, settledHotMap, type HotStroke } from './strokes';
+import { hotMapStale, hotSettle, hotSettleKey, hotSimGeneration, hotSimReady, hotSlowReady, slowShapePending } from './hotSim/cache';
 import { assemblySeed, planTapeStrips, type TapeStrip } from './tapePlan';
 import { DUCT_FIB_MAX, DUCT_LONG_FIB_MAX, DUCT_WEFT_MM, TAPE_KIND_ID, cornerTapeFor, profileMips, tapeLongEdges, tapeProfile, tapeSpec, type TapeLongEdges, type TapeSpec } from './tapeLook';
 import { MAX_WRINKLES, tapeHand } from './tapeSkill';
@@ -1043,7 +1043,7 @@ export function createGluePass(kit: GLKit): GluePass {
           if (!cluster) return;
           const beads = cluster.strokes.length ? cluster.strokes : layer.strokes;
           const press = hotPress(ctx, layer, beads, rl);
-          const key = `hotlayer|${press.key}|${layer.seed}|${skill}|${ctx.pxPerMm}|${beads.map((st: HotStroke) => `${st.layerSeed}.${st.index}.${st.skill}.${st.widthMm}:${hashPoints(st.points)}`).join(',')}`;
+          const key = `hotlayer|${press.key}|${layer.seed}|${skill}|${ctx.pxPerMm}|${beads.map((st: HotStroke) => `${st.layerSeed}.${st.index}.${st.skill}.${st.widthMm}:${hashPoints(st.points)}`).join(',')}|${hotSettleKey(layer.id)}`;
           let e = strokes.get(key) as HotEntry | null | undefined;
           // (made while a stroke's shape was still being worked out: made again now that one has come, and always for a file)
           if (e && hotMapStale(e.gen)) { freeStroke(e); strokes.delete(key); e = undefined; }
@@ -1056,12 +1056,13 @@ export function createGluePass(kit: GLKit): GluePass {
               strokes.delete(prev);
             }
             strokeSlots.set(slot, key);
-            const sm = timed('stroke map', () => buildHotLayerMap(beads, ctx.pxPerMm, layer.seed, skill, press.input, { sim: 'live' }));
+            const sm = timed('stroke map', () => settledHotMap((end) => buildHotLayerMap(beads, ctx.pxPerMm, layer.seed, skill, press.input, { sim: 'live', owner: layer.id, end }), hotSettle(layer.id)));
             e = sm ? { tex: uploadRGBA(sm.data, sm.w, sm.h), w: sm.w, h: sm.h, cell: sm.cell, x0: sm.x0, y0: sm.y0, used: 0, dome: sm.dome ? uploadRGBA(sm.dome, sm.w, sm.h) : null, gen: sm.pending ? hotSimGeneration() : undefined } : null;
             strokes.set(key, e);
           }
           if (e) {
             if (e.gen !== undefined) ctx.lack?.('the shape of the hot glue', hotSimReady());
+            if (slowShapePending([layer.id])) ctx.lack?.('the slow shape of the hot glue', hotSlowReady());
             e.used = ++serial;
             let m = mat3Mul(rl.layerMatrix, mat3Translate(e.x0, e.y0));
             m = mat3Mul(m, mat3Scale(e.cell, e.cell));
