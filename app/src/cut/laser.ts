@@ -227,17 +227,19 @@ export function laserCut(rings: Ring[], ctx: ToolContext): CutResult {
       const kc = 0.5 * k * mm;
       if (R > kc + 0.01 * mm) {
         const win = Math.max(1, Math.round((0.3 * mm) / sp));
+        // (a crumb's edge can have fewer points than the window or the bite is wide: more than once round)
+        const round = (a: number) => ((a % n) + n) % n;
         for (let i = 0; i < n; i++) {
           let turn = 0;
-          for (let d = -win; d <= win; d++) turn += info.turn[(i + d + n) % n];
+          for (let d = -win; d <= win; d++) turn += info.turn[round(i + d)];
           if (Math.abs(turn) < Math.PI / 3) continue;
           // local maximum of the turn only
           let isMax = true;
           for (let d = 1; d <= win && isMax; d++) {
             let t2 = 0, t3 = 0;
             for (let e = -win; e <= win; e++) {
-              t2 += info.turn[(i + d + e + n) % n];
-              t3 += info.turn[(i - d + e + n) % n];
+              t2 += info.turn[round(i + d + e)];
+              t3 += info.turn[round(i - d + e)];
             }
             if (Math.abs(t2) > Math.abs(turn) || Math.abs(t3) > Math.abs(turn)) isMax = false;
           }
@@ -247,7 +249,7 @@ export function laserCut(rings: Ring[], ctx: ToolContext): CutResult {
           const C: Vec2 = [q[0] + nn[0] * kc, q[1] + nn[1] * kc];
           const span = Math.ceil((R + kc) / sp) + 1;
           for (let d = -span; d <= span; d++) {
-            const j = (i + d + n) % n;
+            const j = round(i + d);
             const p = info.pts[j];
             const dd = Math.hypot(p[0] + info.nrm[j][0] * disp[j] - C[0], p[1] + info.nrm[j][1] * disp[j] - C[1]);
             if (dd < R) disp[j] -= R - dd;
