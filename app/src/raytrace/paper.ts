@@ -54,12 +54,12 @@ const shares = new Map<PaperTypeId, [number, number]>();
 function toneOf(id: PaperTypeId, colour: V3, tint: V3, paleK: number, darkK: number): number {
   let s = shares.get(id);
   if (!s) {
-    const { pale, dark } = paperTile(id)!, n = pale.length;
+    const { pale, dark, single } = paperTile(id)!, under = single ? 0 : 0.85, n = pale.length;
     s = [0, 0];
     for (let i = 0; i < n; i += 3) {
       const j = (i * 7919 + 4321) % n;
-      s[0] += Math.max(pale[i], 0.85 * pale[j]);
-      s[1] += Math.max(dark[i], 0.85 * dark[j]);
+      s[0] += Math.max(pale[i], under * pale[j]);
+      s[1] += Math.max(dark[i], under * dark[j]);
     }
     shares.set(id, (s = [(3 * s[0]) / n, (3 * s[1]) / n]));
   }

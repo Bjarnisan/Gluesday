@@ -1,5 +1,5 @@
 /**
- * No two sheets of paper are alike. One shows its fibres, one has streaks from the machine, one is almost smooth, and in all of them the pulp
+ * No two sheets of paper are alike. One shows its fibres, one is cloudy, one is almost smooth, and in all of them the pulp
  * settled in clumps. With the same fine, even grain on every colour a card looks made by a computer, however good that grain is.
  *
  * This is the one rule for all views: how strong and how large, per kind of paper and colour, and what this sheet is like. A sheet is what was
@@ -20,13 +20,17 @@ export interface Nature {
   /** How unevenly its single fibres took the dye, and how strong its slow clouds are. 1 = as its kind. */
   dye: number;
   clouds: number;
-  /** Bands along the way it ran through the machine: how strong (0..1), and which way (radians). */
-  streak: number;
+  /** Which way it ran through the machine, radians. It hardly shows: CLUMP_STRETCH. */
   turn: number;
   /** Single fibres that can be seen, paler and darker, 0..1. */
   hairs: number;
 }
-export type Character = 'fibrous' | 'streaky' | 'smooth';
+export type Character = 'fibrous' | 'cloudy' | 'smooth';
+/**
+ * How much longer a clump of pulp is along the way of the machine than across it, in every view. Next to nothing: coloured paper has lumps, not
+ * streaks. (With 1.35 and bands on top the photo's blue card looked like brushed cloth.)
+ */
+export const CLUMP_STRETCH = 1.1;
 
 /**
  * Measured in photos on luminance, shading taken out, in octaves of size (references 08 kids-cutout-collage-flowers and 24 adult-scissor-cut-star:
@@ -38,9 +42,11 @@ const PULP: Partial<Record<string, { share: number; mm: number; clouds?: number 
   construction: { share: 0.036, mm: 1.7 }, handmade: { share: 0.036, mm: 2 }, recycled: { share: 0.018, mm: 1.2 }, kraft: { share: 0.028, mm: 1.7 }, cardboard: { share: 0.024, mm: 1.7 },
   cardstock: { share: 0.033, mm: 0.42, clouds: 0.5 }, newspaper: { share: 0.02, mm: 1.7 }, tissue: { share: 0.016, mm: 1.7 }, parchment: { share: 0.016, mm: 2 }, printer: { share: 0.015, mm: 1 }, watercolor: { share: 0.014, mm: 1.7 },
   washi: { share: 0.012, mm: 3 }, crepe: { share: 0.01, mm: 2.5 },
+  laid: { share: 0.013, mm: 2.2 }, linen: { share: 0.012, mm: 1 }, greyboard: { share: 0.012, mm: 0.9 }, 'watercolor-smooth': { share: 0.014, mm: 1.7 }, 'watercolor-rough': { share: 0.014, mm: 1.7 },
 };
 /** How far sheets of a kind differ from each other: 1 = as construction paper does. Not in the list: coated paper, which hides its fibres. */
-const RANGE: Partial<Record<string, number>> = { construction: 1, kraft: 1, handmade: 1, recycled: 1, newspaper: 0.8, cardboard: 0.8, watercolor: 0.7, cardstock: 0.7, parchment: 0.7, washi: 0.6, printer: 0.5, tissue: 0.5, crepe: 0.4 };
+const RANGE: Partial<Record<string, number>> = { construction: 1, kraft: 1, handmade: 1, recycled: 1, newspaper: 0.8, cardboard: 0.8, watercolor: 0.7, cardstock: 0.7, parchment: 0.7, washi: 0.6, printer: 0.5, tissue: 0.5, crepe: 0.4,
+  laid: 0.6, linen: 0.5, greyboard: 0.7, 'watercolor-smooth': 0.7, 'watercolor-rough': 0.7 };
 
 /** Value for a hue between those given (hues of linear colour, degrees). Grey and white: 1. */
 function byHue([r, g, b]: Linear, at: readonly (readonly [number, number])[]): number {
@@ -85,6 +91,7 @@ const WHITES: Partial<Record<string, { share: number; drift: number; shade: read
   cardstock: { share: 0.0037, drift: 0.01, shade: [-0.05, 0.025], sheen: 0.6 }, printer: { share: 0.004, drift: 0.009, shade: [-0.06, -0.015], sheen: 0.25 },
   watercolor: { share: 0.0055, drift: 0.018, shade: [-0.02, 0.05], sheen: 0 }, handmade: { share: 0.008, drift: 0.02, shade: [-0.02, 0.05], sheen: 0 }, construction: { share: 0.0075, drift: 0.02, shade: [0, 0.06], sheen: 0 },
   newspaper: { share: 0.008, drift: 0.02, shade: [-0.01, 0.05], sheen: 0 }, recycled: { share: 0.008, drift: 0.02, shade: [-0.01, 0.05], sheen: 0 }, parchment: { share: 0.006, drift: 0.02, shade: [-0.02, 0.04], sheen: 0 },
+  laid: { share: 0.005, drift: 0.012, shade: [-0.02, 0.04], sheen: 0.2 }, linen: { share: 0.004, drift: 0.01, shade: [-0.05, 0.02], sheen: 0.4 }, 'watercolor-smooth': { share: 0.0055, drift: 0.018, shade: [-0.02, 0.05], sheen: 0.2 }, 'watercolor-rough': { share: 0.0055, drift: 0.018, shade: [-0.02, 0.05], sheen: 0 },
 };
 /** Pale and without a colour of its own: 0 = dyed, 1 = white. */
 export function undyed([r, g, b]: Linear): number {
@@ -107,7 +114,7 @@ const sheetKey = (c: Linear): number[] => c.map((v) => Math.round(24 * Math.sqrt
 export function characterOf(cardId: string, paper: string, colour: Linear): Character {
   const even = flocOf(colour), a = even < 0.55 ? 0.18 : even > 0.8 ? 0.5 : 0.38, b = even < 0.55 ? 0.38 : even > 0.8 ? 0.86 : 0.7;
   const r = mulberry32(hashSeed(cardId, paper, ...sheetKey(colour), 'sheet'))();
-  return r < a ? 'fibrous' : r < b ? 'streaky' : 'smooth';
+  return r < a ? 'fibrous' : r < b ? 'cloudy' : 'smooth';
 }
 
 /** What a sheet is like. colour: of the sheet, linear. Undefined: coated paper. The best hands (skill 1) use calmer paper: do not ask for theirs, it keeps the even clouds of its kind. */
@@ -116,11 +123,11 @@ export function natureOf(cardId: string, paper: string, colour: Linear): Nature 
   if (!k) return undefined;
   const r = mulberry32(hashSeed(cardId, paper, ...sheetKey(colour), 'nature')), is = characterOf(cardId, paper, colour);
   const at = (a: number, b: number): number => a + (b - a) * r();
-  const n = is === 'fibrous' ? { grain: at(0.95, 1.25), size: at(1.05, 1.5), dye: at(1.2, 1.9), clouds: at(0.7, 1.1), streak: at(0, 0.3), hairs: at(0.7, 1) }
-    : is === 'streaky' ? { grain: at(0.65, 1), size: at(0.8, 1.15), dye: at(0.6, 1), clouds: at(1, 1.6), streak: at(0.7, 1), hairs: at(0.1, 0.35) }
-    : { grain: at(0.45, 0.7), size: at(0.8, 1.05), dye: at(0.45, 0.7), clouds: at(0.5, 0.9), streak: at(0, 0.25), hairs: at(0, 0.15) };
+  const n = is === 'fibrous' ? { grain: at(0.95, 1.25), size: at(1.05, 1.5), dye: at(1.2, 1.9), clouds: at(0.7, 1.1), hairs: at(0.7, 1) }
+    : is === 'cloudy' ? { grain: at(0.65, 1), size: at(0.8, 1.15), dye: at(0.6, 1), clouds: at(1, 1.6), hairs: at(0.1, 0.35) }
+    : { grain: at(0.45, 0.7), size: at(0.8, 1.05), dye: at(0.45, 0.7), clouds: at(0.5, 0.9), hairs: at(0, 0.15) };
   const floc = (pulp?.share ?? 0) * flocOf(colour) * (is === 'smooth' ? at(0.7, 0.9) : at(0.9, 1.2)), flocMm = (pulp?.mm ?? 1.7) * at(0.85, 1.2);
   // (which way the sheet was turned when the piece was cut: with its sides, or nearly)
   const turn = (r() < 0.5 ? 0 : Math.PI / 2) + at(-0.12, 0.12), mild = (v: number): number => 1 + (v - 1) * k, more = grainOf(colour);
-  return { floc, flocMm, grain: mild(n.grain), size: mild(n.size), dye: mild(n.dye) * more, clouds: mild(n.clouds) * (pulp?.clouds ?? 1), streak: n.streak * k, turn, hairs: n.hairs * k * Math.sqrt(more) };
+  return { floc, flocMm, grain: mild(n.grain), size: mild(n.size), dye: mild(n.dye) * more, clouds: mild(n.clouds) * (pulp?.clouds ?? 1), turn, hairs: n.hairs * k * Math.sqrt(more) };
 }

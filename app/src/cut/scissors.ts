@@ -15,7 +15,7 @@ import type { Vec2 } from '../model/types';
 import type { CutResult } from '../build/types';
 import { dedupe, normalizeOrientation, pointInRings, removeSelfIntersections, resample, segmentIntersection, signedArea, type Ring } from '../geometry/polygon';
 import type { ToolContext } from './context';
-import { beyondHumanScale, beyondPhysicsScale, grossAmplitudeScale, grossCandidates, grossCount, grossHalfBandMm, hash32, hashU01, keepCandidate, ladderToResearch } from './scale';
+import { atLevel, beyondHumanScale, beyondPhysicsScale, grossAmplitudeScale, grossCandidates, grossCount, grossHalfBandMm, hash32, hashU01, keepCandidate, ladderToResearch } from './scale';
 import { PK_MITRE, PK_RUN, PK_V, type HolePlan, type PlanRing, type ScissorsPlan } from './planTypes';
 import { executeRing, nearestOnRing, PlanIndex, snipParams, type DampSpan, type ExecEvent, type ExecRing, type GrossEvent, type SnipParams } from './snips';
 import { executeHole, holeMarks, holePlanOf, type HoleExec } from './holes';
@@ -61,7 +61,9 @@ export function grossPool(plan: ScissorsPlan, p: SnipParams, seed: number, pxPer
     Pg += P;
   }
   if (!pool.length || Pg <= 0) return out;
-  const count = grossCount(Pg, plan.r, plan.ladder);
+  // (the share of them that is kept: clean strokes seldom cross each other, so few are lost to the crossing check any more; the owner's
+  // number of about 1.5 in 100 mm at the kid levels is what is seen on the finished cut)
+  const count = grossCount(Pg, plan.r, plan.ladder) * atLevel(plan.ladder, [0.5, 0.58, 0.72, 1, 1, 1, 1]);
   if (!(count > 0)) return out;
   const gseed = hash32(seed, 0x67726f73);
   const hb = grossHalfBandMm('scissors', plan.r) * grossAmplitudeScale(Math.max(1, plan.sizeMm));
@@ -100,7 +102,7 @@ export function grossPool(plan: ScissorsPlan, p: SnipParams, seed: number, pxPer
     if (small) len = Math.max(len, (0.15 + 0.1 * hashU01(gseed, 3000 + ci)) * seg.P);
     const u = hashU01(gseed, 2000 + ci);
     let type: GrossEvent['type'];
-    if (p.ladder < 0.375) type = u < 0.6 ? 'out' : u < 0.85 ? 'in' : 'lurch';
+    if (p.ladder < 0.375) type = u < 0.6 ? 'out' : u < 0.85 + 0.28 * p.ladder ? 'in' : 'lurch';
     else type = u < 0.6 / 0.85 ? 'out' : 'in';
     const list = out.get(seg.ri) ?? [];
     list.push({ a: aa, ampMm: amp, lenMm: Math.max(1, len), type });

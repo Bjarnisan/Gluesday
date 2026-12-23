@@ -103,7 +103,7 @@ export function matterOf(paper: string, side: 'front' | 'back' | 'wall'): PaperI
 }
 
 /** How much denser a sheet is where its strands or flecks lie (three/material/index.ts STRAND_BLOCKS says the same as light held back). */
-const DENSER: Partial<Record<string, number>> = { washi: 1.3, recycled: 0.7 };
+const DENSER: Partial<Record<string, number>> = { washi: 1.3, recycled: 0.7, laid: 0.35 };
 
 /** Floats per material in the photo shader's own table (body.ts Matter). */
 export const MATTER_FLOATS = 12 + NATURE_FLOATS;

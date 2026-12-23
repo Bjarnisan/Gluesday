@@ -3,7 +3,7 @@
  * to the piece. Same card, same seeds: same picture.
  */
 import { fbm2D } from '../../geometry/noise';
-import type { Nature, White } from '../../model/pulp';
+import { CLUMP_STRETCH, type Nature, type White } from '../../model/pulp';
 import type { Project } from '../../model/types';
 import { effectiveDefault } from '../../state/pieceDefaults';
 import { hashSeed, mulberry32 } from '../../util/random';
@@ -67,10 +67,10 @@ export function dabsOf(glue: string | undefined, thick: number, seed: number): n
   const wet = glue === 'pva' ? 1 : glue === 'glue-stick' ? 0.45 : 0;
   return wet > 0 && thick < 0.14 ? wet * Math.min(1, (0.14 - thick) / 0.04) * (0.6 + 0.4 * mulberry32(hashSeed(seed, 'dabs'))()) : 0;
 }
-/** In a material's row (table.ts): nature 4 floats, pulp 4, white 4, then 4 per mark: x, y, r, kind + how strong. */
+/** In a material's row (table.ts): nature 4 floats (the second is free), pulp 4, white 4, then 4 per mark: x, y, r, kind + how strong. */
 export const NATURE_FLOATS = 12 + 4 * MOST_MARKS;
 export function natureRow(n: Nature | undefined, marks: readonly Mark[] | undefined, w?: White & { dabs: number }): number[] {
-  const out = n ? [n.size, n.streak, n.turn, n.hairs, n.floc, n.flocMm] : [1, 0, 0, 0, 0, 1];
+  const out = n ? [n.size, 0, n.turn, n.hairs, n.floc, n.flocMm] : [1, 0, 0, 0, 0, 1];
   out.push(...(w ? [w.mm, DABS * w.dabs, w.share, w.drift, w.shade, 1] : [1, 0, 0, 0, 0, 0]));
   for (let k = 0; k < MOST_MARKS; k++) { const m = marks?.[k]; out.push(...(m ? [m.x, m.y, m.r, { dent: 1, smudge: 2, fold: 3, faded: 4 }[m.kind] + Math.min(0.99, m.strong)] : [0, 0, 0, 0])); }
   return out;
@@ -111,14 +111,9 @@ fn markTone(M: Matter, p: vec2f) -> vec2f {
   }
   return o;
 }
-/** Bands along the way of the machine, about -1 to 1. */
-fn streaks(M: Matter, p: vec2f) -> f32 {
-  let c = cos(M.nature.z); let s = sin(M.nature.z); let q = vec2f(c * p.x + s * p.y, c * p.y - s * p.x) + 97.0 * fract(M.seed * 7.13);
-  return 2.2 * (0.5 * vnoise(q / vec2f(26.0, 1.7)) + 0.3 * vnoise(q / vec2f(11.0, 0.62) + 7.0) + 0.2 * vnoise(q / vec2f(5.0, 0.3) + 31.0) - 0.5);
-}
 /** Clumps of pulp, longer along the way of the machine: about 1 (standard deviation) in each octave, less in the largest (model/pulp.ts). */
 fn flocs(M: Matter, p: vec2f, mm: f32) -> f32 {
-  let c = cos(M.nature.z); let s = sin(M.nature.z); var q = vec2f((c * p.x + s * p.y) / 1.35, c * p.y - s * p.x) + 61.0 * fract(M.seed * 3.31); var o = 0.0;
+  let c = cos(M.nature.z); let s = sin(M.nature.z); var q = vec2f((c * p.x + s * p.y) / ${CLUMP_STRETCH.toFixed(2)}, c * p.y - s * p.x) + 61.0 * fract(M.seed * 3.31); var o = 0.0;
   // (their outlines wander: the squares of the noise showed as a weave)
   q += mm * 0.9 * (vec2f(vnoise(q / (0.8 * mm) + 3.0), vnoise(q / (0.8 * mm) + 83.0)) - 0.5);
   for (var k = 0; k < 4; k++) { let n = f32(k); o += vec4f(0.34, 0.7, 1.15, 1.35)[k] * (vnoise((q * mat2x2f(cos(n), sin(n), -sin(n), cos(n))) / (mm * vec4f(2.2, 1.03, 0.49, 0.235)[k]) + 17.0 * n) - 0.5); }

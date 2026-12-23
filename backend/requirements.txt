@@ -1,10 +1,11 @@
 # Gluesday - local AI backend (Python 3.12, Windows, NVIDIA GPU with CUDA 12.8 driver)
 #
 #   py -3.12 -m venv backend\.venv
-#   backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+#   backend\.venv\Scripts\python.exe -m pip install --require-hashes -r backend\requirements.lock.txt
 #   backend\.venv\Scripts\python.exe backend\download_models.py      (~25 GB, once)
 #
-# These are the exact versions the backend was developed and measured with.
+# These are the exact versions the backend was developed and measured with. requirements.lock.txt has them again, with
+# everything they need and the SHA-256 of every file, so that pip installs these files and no others.
 
 --extra-index-url https://download.pytorch.org/whl/cu128
 torch==2.11.0+cu128

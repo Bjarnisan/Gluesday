@@ -18,9 +18,11 @@ import os
 import re
 import shutil
 import tempfile
+import threading
 import time
 import unicodedata
 import zipfile
+from collections import OrderedDict
 from pathlib import Path
 
 from ai.config import PROJECTS_DIR
@@ -207,6 +209,7 @@ def commit_upload(name: str, tmp: str, total: int) -> dict:
                 os.replace(old, bdir / old.name)
             except OSError as e:  # the save itself succeeded; the list prefers the .gluesday anyway
                 log.warning("could not move %s to .backups: %s", old.name, e)
+    _forget_thumb(dest, *legacy)
     st = dest.stat()
     return {"name": _stem(dest), "updatedAt": int(st.st_mtime * 1000), "size": st.st_size}
 
@@ -223,11 +226,30 @@ def delete(name: str) -> bool:
     for p in found:
         ext = _ext_of(p.name) or p.suffix
         os.replace(p, tdir / f"{_stem(p)}.{stamp}{ext}")
+    _forget_thumb(*found)
     housekeeping()
     return True
 
 
-_thumb_cache: dict[str, tuple[float, bytes, str]] = {}
+THUMB_MAX_BYTES = 8 * 1024 ** 2  # a larger "thumbnail" is not one the app wrote: the list shows the card without
+THUMB_CACHE_ITEMS = 64
+THUMB_CACHE_BYTES = 32 * 1024 ** 2
+_thumb_cache: OrderedDict[str, tuple[float, bytes, str]] = OrderedDict()  # oldest use first
+_thumb_lock = threading.Lock()
+
+
+def _remember_thumb(key: str, value: tuple[float, bytes, str]) -> None:
+    with _thumb_lock:
+        _thumb_cache[key] = value
+        _thumb_cache.move_to_end(key)
+        while len(_thumb_cache) > THUMB_CACHE_ITEMS or sum(len(v[1]) for v in _thumb_cache.values()) > THUMB_CACHE_BYTES:
+            _thumb_cache.popitem(last=False)
+
+
+def _forget_thumb(*paths: Path) -> None:
+    with _thumb_lock:
+        for p in paths:
+            _thumb_cache.pop(str(p), None)
 
 
 def thumbnail(name: str) -> tuple[bytes, str] | None:
@@ -237,16 +259,19 @@ def thumbnail(name: str) -> tuple[bytes, str] | None:
     mtime = p.stat().st_mtime
     hit = _thumb_cache.get(str(p))
     if hit and hit[0] == mtime:
+        _remember_thumb(str(p), hit)
         return hit[1], hit[2]
     try:
         with zipfile.ZipFile(p) as z:
             names = set(z.namelist())
             for t in THUMB_NAMES:
                 if t in names:
+                    if z.getinfo(t).file_size > THUMB_MAX_BYTES:
+                        return None
                     data = z.read(t)
                     ext = t.rsplit(".", 1)[-1].lower()
                     mime = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp"}[ext]
-                    _thumb_cache[str(p)] = (mtime, data, mime)
+                    _remember_thumb(str(p), (mtime, data, mime))
                     return data, mime
     except zipfile.BadZipFile:
         return None
