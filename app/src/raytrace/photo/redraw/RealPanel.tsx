@@ -2,11 +2,18 @@
 import { useEffect, useState } from 'react';
 import type { PixelImage } from '../../../engine/renderModes';
 import { Button, ChoiceChips, Spinner } from '../../../ui/kit';
+import { freeCard } from '../job';
 import { canRedraw } from './client';
-import type { KeepMask } from './keepMask';
-import { chooseStrength, makeReal, showWhich, stopReal, STRENGTHS, useReal, type StrengthId } from './real';
+import { chooseStrength, makeReal, showWhich, stopReal, STRENGTHS, useReal, type Scene, type StrengthId } from './real';
 
-export function RealPanel(props: { picture: PixelImage; scene: { keep: KeepMask | null; words: string }; onChange: () => void }) {
+/** "near the top left": where the check found the change. */
+function placeOf([x, y]: [number, number]): string {
+  const up = y < 0.38 ? 'top' : y > 0.62 ? 'bottom' : '', side = x < 0.38 ? 'left' : x > 0.62 ? 'right' : '';
+  const where = [up, side].filter(Boolean).join(' ') || 'middle';
+  return `near the ${where} of the picture`;
+}
+
+export function RealPanel(props: { picture: PixelImage; scene: Scene; onChange: () => void }) {
   const s = useReal(), [there, setThere] = useState<boolean | null>(null);
   useEffect(() => {
     let gone = false;
@@ -20,6 +27,7 @@ export function RealPanel(props: { picture: PixelImage; scene: { keep: KeepMask 
   const has = s.of === props.picture && !!s.result, strength = STRENGTHS.find((x) => x.id === s.strength)!;
   const go = (): void => {
     props.onChange();
+    freeCard(); // (the photo renderer lets go of the graphics card first)
     void makeReal(props.picture, props.scene);
   };
   return (
@@ -29,7 +37,7 @@ export function RealPanel(props: { picture: PixelImage; scene: { keep: KeepMask 
       <p className="pk-dlg-hint">{strength.about} A picture generator draws the photo once more and may change small things. Your exact photo is kept.{props.scene.keep ? ' Photos on the card are not redrawn.' : ''}</p>
       {s.busy ? (
         <div role="status">
-          <Spinner label="Drawing it once more. About ten seconds, longer the first time." />
+          <Spinner label={s.doing} />
           <Button size="sm" variant="plain" onClick={stopReal}>
             Stop
           </Button>
@@ -40,6 +48,11 @@ export function RealPanel(props: { picture: PixelImage; scene: { keep: KeepMask 
       {s.error && s.of === props.picture && (
         <p className="pk-dlg-error" role="alert">
           {s.error}
+        </p>
+      )}
+      {has && s.found && !s.found.same && (
+        <p className="pk-dlg-error" role="alert">
+          Look closely: something in this one is not as on your card{s.found.at ? `, ${placeOf(s.found.at)}` : ''}. Try again, choose less, or keep the exact photo.
         </p>
       )}
       {has && (

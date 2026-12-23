@@ -16,8 +16,8 @@ import { layerWorldBox } from '../../ui/viewport/geometry';
 import { ANGLES, anglesOf, shotSize, type CardShot, type PhotoAngle } from './camera';
 import { casual } from './casual';
 import { deviceOf } from './device';
-import type { KeepMask } from './redraw/keepMask';
 import { wordsFor } from './redraw/words';
+import type { Scene } from './redraw/real';
 import type { PhotoStudio } from './session';
 
 export type QualityId = 'quick' | 'good' | 'best';
@@ -64,12 +64,12 @@ export interface PhotoJob {
   /** What went wrong, or what to know about the picture. */
   note: string | null;
   /** For "Make it more real" (redraw/): where the picture shows photos, and what to say about the scene. Of the photo that was taken. */
-  scene: { keep: KeepMask | null; words: string };
+  scene: Scene;
   /** Pixel samples per ms on this computer; null = not measured yet. */
   speed: number | null;
 }
 
-export const usePhoto = create<PhotoJob>(() => ({ phase: 'closed', angle: ANGLES[0].id, shot: null, quality: 'good', things: false, take: 0, previews: {}, sketches: {}, picture: null, progress: { share: 0, leftMs: null }, note: null, scene: { keep: null, words: '' }, speed: null }));
+export const usePhoto = create<PhotoJob>(() => ({ phase: 'closed', angle: ANGLES[0].id, shot: null, quality: 'good', things: false, take: 0, previews: {}, sketches: {}, picture: null, progress: { share: 0, leftMs: null }, note: null, scene: { keep: null, card: null, words: '' }, speed: null }));
 const set = usePhoto.setState, get = usePhoto.getState;
 
 let card: Project | null = null;
@@ -275,7 +275,7 @@ export async function takePhoto(): Promise<void> {
   const size = sizeOf(p, angle, angle.clean ? q.long : Math.min(q.long, deviceOf(p).long));
   enough = false;
   const guess = guessMs(q.id, get().speed, angle.clean ? undefined : deviceOf(p).long);
-  set({ phase: 'taking', picture: null, note: null, scene: { keep: null, words: wordsFor(p, angle.clean) }, progress: { share: 0, leftMs: guess } });
+  set({ phase: 'taking', picture: null, note: null, scene: { keep: null, card: null, words: wordsFor(p, angle.clean) }, progress: { share: 0, leftMs: guess } });
   // (the computer should not fall asleep over it; a browser that does not know this just goes on)
   const awake = await (navigator as { wakeLock?: { request(k: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock?.request('screen').catch(() => null);
   try {
@@ -287,7 +287,7 @@ export async function takePhoto(): Promise<void> {
           set({ progress: { share: o.samples / o.of, leftMs: o.leftMs ?? get().progress.leftMs } });
         },
         look: (px) => set({ picture: px }),
-        mask: (keep) => set((o) => ({ scene: { ...o.scene, keep } })),
+        mask: (keep, outline) => set((o) => ({ scene: { ...o.scene, keep, card: outline } })),
       });
       set({ phase: 'done', picture, progress: { share: 1, leftMs: 0 } });
       if (!watched) useStore.getState().setUi({ status: 'Your photo is ready: View > Take a photo…' });
@@ -301,6 +301,11 @@ export async function takePhoto(): Promise<void> {
     // nobody is looking: the memory goes back, the picture stays
     if (!watched) closeStudio();
   }
+}
+
+/** The studio goes and gives the graphics card back (the picture generator needs it); "Take another" lays the card out anew. */
+export function freeCard(): void {
+  if (get().phase === 'done') closeStudio();
 }
 
 /** Enough: the photo as it is now. */

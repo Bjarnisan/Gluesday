@@ -24,15 +24,25 @@ function scaled(from: CanvasImageSource, width: number, height: number): Offscre
   return c;
 }
 
-/** Is there a picture generator to ask? False also when the helper program is not running. */
-export async function canRedraw(): Promise<boolean> {
+interface Health {
+  models?: { redraw?: { available?: boolean } };
+  vram?: { models?: Record<string, string> };
+}
+
+async function health(): Promise<Health | null> {
   try {
     const r = await fetch('/api/health', { cache: 'no-store' });
-    return r.ok && ((await r.json()) as { models?: { redraw?: { available?: boolean } } }).models?.redraw?.available === true;
+    return r.ok ? ((await r.json()) as Health) : null;
   } catch {
-    return false;
+    return null;
   }
 }
+
+/** Is there a picture generator to ask? False also when the helper program is not running. */
+export const canRedraw = async (): Promise<boolean> => (await health())?.models?.redraw?.available === true;
+
+/** 'gpu' when the model is ready to draw. */
+export const generatorState = async (): Promise<string> => (await health())?.vram?.models?.flux2_klein ?? 'unloaded';
 
 export async function redrawPicture(picture: PixelImage, how: Way, noise: number, seed: number, words: string, signal?: AbortSignal): Promise<PixelImage> {
   const [w, h] = workSize(picture.width, picture.height);

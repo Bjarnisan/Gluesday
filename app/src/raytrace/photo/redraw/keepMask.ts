@@ -22,9 +22,9 @@ export function photoIds(p: Project): Set<string> {
   return ids;
 }
 
-/** The corners of their triangles, nine numbers each, where they lie in the scene. */
-export function photoTriangles(meshes: readonly RtMesh[], ids: ReadonlySet<string>): Float32Array {
-  const mine = meshes.filter((m) => m.layerId !== undefined && ids.has(m.layerId));
+/** The corners of their triangles, nine numbers each, where they lie in the scene. null: of every sheet, the whole card. */
+export function photoTriangles(meshes: readonly RtMesh[], ids: ReadonlySet<string> | null): Float32Array {
+  const mine = meshes.filter((m) => m.layerId !== undefined && (!ids || ids.has(m.layerId)));
   const out = new Float32Array(mine.reduce((n, m) => n + m.indices.length * 3, 0));
   let at = 0;
   for (const m of mine) for (const i of m.indices) for (let c = 0; c < 3; c++) out[at++] = m.positions[3 * i + c];
@@ -41,8 +41,32 @@ function seen(cam: RtCamera, x: number, y: number, z: number, width: number, hei
   return [(across(cam.right) + 1) * 0.5 * width, (across(cam.down) + 1) * 0.5 * height];
 }
 
-/** A few pixels more than the pieces themselves, for the soft lens and the blur beside what is sharp. */
-export const grownBy = (width: number, height: number): number => Math.max(2, Math.round(0.004 * Math.max(width, height)));
+/** A few pixels more than the pieces themselves: a photo's own border must be inside, with the soft lens and the blur beside what is sharp. */
+export const grownBy = (width: number, height: number): number => Math.max(2, Math.round(0.006 * Math.max(width, height)));
+
+/** Widest (most = true) or narrowest value within `r` along every row, then every column. */
+function spread(data: Uint8Array, width: number, height: number, r: number, most: boolean): void {
+  const row = new Uint8Array(Math.max(width, height));
+  const line = (start: number, step: number, len: number): void => {
+    for (let i = 0; i < len; i++) row[i] = data[start + i * step];
+    const want = most ? 255 : 0;
+    // (black and white only: how far back the wanted one was last seen, from both ends)
+    for (const [from, to, by] of [[0, len, 1], [len - 1, -1, -1]]) {
+      for (let i = from, since = r + 1; i !== to; i += by) {
+        since = row[i] === want ? 0 : since + 1;
+        if (since <= r) data[start + i * step] = want;
+      }
+    }
+  };
+  for (let y = 0; y < height; y++) line(y * width, 1, width);
+  for (let x = 0; x < width; x++) line(x, width, height);
+}
+
+/** Notches and teeth in the outline are filled: grown and shrunk again. */
+export function smoothOut(data: Uint8Array, width: number, height: number, r: number): void {
+  spread(data, width, height, r, true);
+  spread(data, width, height, r, false);
+}
 
 /** null: no photo is in the picture. */
 export function keepMask(triangles: Float32Array, cam: RtCamera, width: number, height: number, grow = grownBy(width, height)): KeepMask | null {
@@ -70,5 +94,7 @@ export function keepMask(triangles: Float32Array, cam: RtCamera, width: number, 
       }
     }
   }
-  return any ? { width, height, data } : null;
+  if (!any) return null;
+  smoothOut(data, width, height, Math.round(0.012 * Math.max(width, height)));
+  return { width, height, data };
 }

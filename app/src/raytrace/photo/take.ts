@@ -25,8 +25,8 @@ export interface PhotoHooks {
   progress?: (p: PhotoProgress) => void;
   /** The picture so far, more often at first. */
   look?: (px: PixelImage) => void | Promise<void>;
-  /** Where the finished picture shows photos (redraw/keepMask.ts); null: nowhere. */
-  mask?: (keep: KeepMask | null) => void;
+  /** Where the finished picture shows photos, and where the card (redraw/keepMask.ts); null: nowhere. */
+  mask?: (keep: KeepMask | null, card: KeepMask | null) => void;
 }
 
 /** The graphics card gets this long at a stretch, ms. */
