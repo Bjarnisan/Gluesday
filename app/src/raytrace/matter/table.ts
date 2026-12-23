@@ -79,13 +79,13 @@ export const MATTER: Record<PaperId, PaperMatter> = {
   /** Construction paper: long, barely pressed, unevenly dyed groundwood. */
   woolly: { kind: 'paper', mat: 'coarse', relief: 0.3, dye: 0.14, freeMm: 0.022, gloss: 0.34, f0: 0.015, felt: [0.042, 0.5] },
   /** Printer paper: short fibres, chalk between them, pressed smooth (smoother than card, as in three/material/params.ts SMOOTH_TOOTH). */
-  plain: { kind: 'paper', mat: 'fine', relief: 0.16, dye: 0.05, freeMm: 0.018, gloss: 0.36, f0: 0.019, felt: [0.022, 0.4] },
+  plain: { kind: 'paper', mat: 'fine', relief: 0.16, dye: 0.05, freeMm: 0.018, gloss: 0.36, f0: 0.019, felt: [0.018, 0.4] },
   /** Card: the same, denser. */
-  card: { kind: 'paper', mat: 'fine', relief: 0.2, dye: 0.07, freeMm: 0.018, gloss: 0.34, f0: 0.017, felt: [0.036, 0.42] },
+  card: { kind: 'paper', mat: 'fine', relief: 0.2, dye: 0.07, freeMm: 0.018, gloss: 0.34, f0: 0.017, felt: [0.03, 0.42] },
   /** Watercolour and handmade paper. */
-  cotton: { kind: 'paper', mat: 'coarse', relief: 0.42, dye: 0.06, freeMm: 0.024, gloss: 0.4, f0: 0.016, felt: [0.055, 0.6] },
+  cotton: { kind: 'paper', mat: 'coarse', relief: 0.42, dye: 0.06, freeMm: 0.024, gloss: 0.4, f0: 0.016, felt: [0.048, 0.6] },
   /** Smooth watercolour paper: the same, pressed hot between plates. */
-  pressed: { kind: 'paper', mat: 'coarse', relief: 0.3, dye: 0.06, freeMm: 0.024, gloss: 0.38, f0: 0.016, felt: [0.03, 0.5] },
+  pressed: { kind: 'paper', mat: 'coarse', relief: 0.3, dye: 0.06, freeMm: 0.024, gloss: 0.38, f0: 0.016, felt: [0.026, 0.5] },
   /** Rough watercolour paper: the same, dried on a coarse felt. */
   rough: { kind: 'paper', mat: 'coarse', relief: 0.42, dye: 0.06, freeMm: 0.024, gloss: 0.4, f0: 0.016, felt: [0.055, 1] },
   /** Washi: long soft bark fibres (the strands one sees are its own structure, three/material/paperTiles.ts), loose, with a faint silk. */

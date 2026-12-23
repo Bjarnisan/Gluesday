@@ -43,7 +43,7 @@ export function marksOf(seed: number, box: readonly [number, number, number, num
     const side = Math.floor(4 * r()), t = 0.15 + 0.7 * r(), d = 3 + 4 * r();
     out.push({ kind: 'smudge', x: side === 0 ? x0 + d : side === 1 ? x1 - d : x0 + w * t, y: side === 2 ? y0 + d : side === 3 ? y1 - d : y0 + h * t, r: 5 + 3 * r(), strong: most * (0.5 + 0.5 * r()) });
   }
-  if (card && luck(0.4)) {
+  if (card && luck(0.2)) {
     const c = Math.floor(4 * r()), d = 7 + 9 * r(), right = c & 1, low = c >> 1, a = Math.PI / 4 + 0.4 * (r() - 0.5), dx = (right ? 1 : -1) * Math.cos(a), dy = (low ? 1 : -1) * Math.sin(a);
     if (c !== skipCorner) out.push({ kind: 'fold', x: (right ? x1 : x0) - dx * d, y: (low ? y1 : y0) - dy * d, r: Math.atan2(dy, dx), strong: most * (0.4 + 0.6 * r()) });
   }
