@@ -283,6 +283,13 @@ export function anotherShot(step: 1 | -1 = 1): void {
   void lookAround();
 }
 
+/** The window will open like this (the Ray traced view asks for a better picture of what it shows). A photo on its way or just taken stays. */
+export function aimPhoto(angle: string, quality: QualityId): void {
+  if (get().phase !== 'closed') return;
+  set({ angle, quality });
+  remember();
+}
+
 export function chooseQuality(quality: QualityId): void {
   set({ quality });
   remember();
