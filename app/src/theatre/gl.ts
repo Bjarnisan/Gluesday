@@ -3,6 +3,8 @@
  * row, a random direction of the room's soft light) and accumulation: each sample moves every light and the pixel grid a
  * little, so the average has soft shadows, contact darkening under paper and smooth edges.
  */
+import { releaseGpu, watchGpu } from '../gpu/loss';
+
 export type V3 = [number, number, number];
 export type Mat = Float32Array;
 
@@ -208,6 +210,7 @@ export class Renderer {
   private empty: WebGLTexture;
 
   constructor(canvas: HTMLCanvasElement | OffscreenCanvas, mapSize = 2048) {
+    watchGpu(canvas);
     const gl = canvas.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true, alpha: false }) as WebGL2RenderingContext | null;
     if (!gl) throw new Error('This computer cannot draw the theatre (no WebGL2).');
     if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('This computer cannot draw the theatre (no float buffers).');
@@ -435,6 +438,6 @@ export class Renderer {
   }
 
   dispose(): void {
-    this.gl.getExtension('WEBGL_lose_context')?.loseContext();
+    releaseGpu(this.gl.canvas);
   }
 }

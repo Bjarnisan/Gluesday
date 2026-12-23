@@ -13,6 +13,7 @@ import { useEffect, useRef } from 'react';
 import type { Project } from '../../model/types';
 import { DEFAULT_FRAMING, PICTURE_ZOOM_MAX, PICTURE_ZOOM_MIN, framingOf, isDefaultFraming, moveFraming, pictureRect, writeFraming, zoomFraming, type Framing } from '../../model/cardFraming';
 import { endCoalesce, useStore } from '../../state/store';
+import { beginDrag, endDrag } from '../../project/history/coalesce';
 import { Button, Slider } from '../kit';
 import { useThumb } from '../ai/sources';
 import { Setting } from '../level/Setting';
@@ -33,7 +34,17 @@ export function CardPictureFraming(props: { project: Pick<Project, 'background' 
   const meta = id ? assets[id] : undefined;
   const thumb = useThumb(id, 480);
   const box = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ pid: number; x: number; y: number; from: Framing; key: string } | null>(null);
+  /** The drag of the picture: one undo step from pointer down to up, however long it rests (`token`: project/history/coalesce.ts). */
+  const drag = useRef<{ pid: number; x: number; y: number; from: Framing; key: string; token: number } | null>(null);
+  // taken away while the picture is held (the panel closes): no pointer up comes, so the drag ends here
+  useEffect(
+    () => () => {
+      const g = drag.current;
+      drag.current = null;
+      if (g) endDrag(g.token);
+    },
+    [],
+  );
   // the freshest values for the native wheel listener (React's own wheel handler is passive and cannot stop the page scrolling)
   const live = useRef({ imgW: 1, imgH: 1, W: 1, H: 1 });
   const W = canvas.widthPx;
@@ -69,7 +80,8 @@ export function CardPictureFraming(props: { project: Pick<Project, 'background' 
     if (e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     e.currentTarget.focus();
-    drag.current = { pid: e.pointerId, x: e.clientX, y: e.clientY, from: framingOf(st().project.background), key: `pic-move:${++gestureSeq}` };
+    const key = `pic-move:${++gestureSeq}`;
+    drag.current = { pid: e.pointerId, x: e.clientX, y: e.clientY, from: framingOf(st().project.background), key, token: beginDrag(key) };
   };
   const onMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const g = drag.current;
@@ -80,9 +92,10 @@ export function CardPictureFraming(props: { project: Pick<Project, 'background' 
     applyFraming(next, 'Move card picture', g.key);
   };
   const onUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (drag.current?.pid !== e.pointerId) return;
+    const g = drag.current;
+    if (g?.pid !== e.pointerId) return;
     drag.current = null;
-    endCoalesce();
+    endDrag(g.token);
   };
   const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const step = 0.02;

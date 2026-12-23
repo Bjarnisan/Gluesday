@@ -33,12 +33,15 @@ export interface CardEdgeField {
   channels: 1 | 4;
 }
 
+/** G from texels to card px. It stays at or below -1, "far from the line": above that the shader takes the card for a flap that shows its back. */
+const secondLine = (g: number, cell: number): number => Math.min(-1, (g + TORN_LINE_BIAS) * cell - TORN_LINE_BIAS);
+
 /** Texels of a picture of the whole card at most: 32 MB with its small copies. */
 const WHOLE_MAX = 3.2e6;
 
-function wholeField(t: CardTear): CardEdgeField {
+function wholeField(t: CardTear, most = WHOLE_MAX): CardEdgeField {
   const mm = t.pxPerMm, W = t.widthPx + 2 * EDGE_OUT_MM * mm, H = t.heightPx + 2 * EDGE_OUT_MM * mm;
-  const cell = Math.max(1, Math.sqrt((W * H) / WHOLE_MAX), Math.max(W, H) / MAX_SIDE), out = Math.ceil((EDGE_OUT_MM * mm) / cell);
+  const cell = Math.max(1, Math.sqrt((W * H) / most), Math.max(W, H) / MAX_SIDE), out = Math.ceil((EDGE_OUT_MM * mm) / cell);
   const width = Math.ceil(t.widthPx / cell) + 2 * out, height = Math.ceil(t.heightPx / cell) + 2 * out, channels = t.front.length ? 4 : 1;
   const scaled = (rs: readonly Ring[]): Ring[] => (cell === 1 ? (rs as Ring[]) : rs.map((r) => r.map(([x, y]) => [x / cell, y / cell])));
   const data = new Float32Array(width * height * channels), clamp = Math.ceil(Math.max(t.widthPx, t.heightPx) / cell);
@@ -50,7 +53,7 @@ function wholeField(t: CardTear): CardEdgeField {
   if (cell !== 1)
     for (let i = 0; i < data.length; i += channels) {
       data[i] *= cell;
-      if (channels === 4) data[i + 1] = (data[i + 1] + TORN_LINE_BIAS) * cell - TORN_LINE_BIAS;
+      if (channels === 4) data[i + 1] = secondLine(data[i + 1], cell);
     }
   return { width, height, data, cell, outPx: out * cell, inMm: t.inMm, whole: true, channels };
 }
@@ -67,8 +70,9 @@ function fromBehind(f: CardEdgeField, pxPerMm: number): CardEdgeField {
   return f;
 }
 
-export function cardEdgeField(t: CardTear & { shaped?: boolean }): CardEdgeField {
-  const f = t.shaped ? wholeField(t) : stripField(t);
+/** `most`: no more texels than this for a card with a shape (for a soft shadow a few are enough). */
+export function cardEdgeField(t: CardTear & { shaped?: boolean }, most?: number): CardEdgeField {
+  const f = t.shaped ? wholeField(t, most) : stripField(t);
   return t.behind ? fromBehind(f, t.pxPerMm) : f;
 }
 
@@ -89,7 +93,7 @@ function stripField(t: CardTear): CardEdgeField {
       for (let along = 0; along < (turned ? ny : nx); along++) {
         const a = flip ? T - 1 - across : across, i = 4 * (turned ? along * nx + a : a * nx + along), o = 4 * ((k * T + across) * width + along);
         data[o] = f[i] * cell;
-        data[o + 1] = (f[i + 1] + TORN_LINE_BIAS) * cell - TORN_LINE_BIAS;
+        data[o + 1] = secondLine(f[i + 1], cell);
         data[o + 2] = f[i + 2];
       }
   };

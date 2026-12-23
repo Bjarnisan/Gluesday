@@ -54,6 +54,19 @@ describe('the torn edge of the card for the graphics card', () => {
     expect(strip).toBeGreaterThan(100);
   });
 
+  it('a card larger than its picture: far from the tear it is still the front of the paper, not a flap', () => {
+    // (3.6 million px of card in 3.2 million texels; a strip gets larger texels beyond 8192 px)
+    for (const [w, h, shaped] of [[1500, 2100, true], [2400, 3200, true], [9000, 400, false]] as const) {
+      const t = tearCard({ widthPx: w, heightPx: h, pxPerMm: 300 / 25.4, skill: 0.25, seed: 5, paper: { type: 'cardstock', tint: null, printMode: 'photo', halftoneLpi: 150, wrinkle: 0, aging: 0 } as PaperParams });
+      const f = cardEdgeField({ ...t, shaped });
+      expect(f.cell).toBeGreaterThan(1);
+      let most = -Infinity;
+      // (all zero: beyond the end of the shorter strips, where nothing is ever read)
+      for (let i = 1; i < f.data.length; i += 4) if (f.data[i] || f.data[i - 1]) most = Math.max(most, f.data[i]);
+      expect(most, `${w} x ${h}`).toBe(-1);
+    }
+  });
+
   for (const shaped of [false, true]) it(`${shaped ? 'as one picture' : 'as four strips'}: read in numbers it says the same, also between the texels`, () => {
     const t = tear(), field = cardEdgeAt({ ...t, shaped, torn: true });
     let seen = 0;
