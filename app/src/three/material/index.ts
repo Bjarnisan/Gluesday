@@ -22,7 +22,8 @@ import { patchShader, tiles } from './glsl';
 import { mulberry32 } from './noise';
 import { paperPbr, type PaperPbr, type PaperPrint, type PaperSide } from './params';
 import { disposePaperTextures as disposeTextures, facetTexture, ownTextures, paperTextures } from './textures';
-import { tileTone } from './paperTiles';
+import { drawnOnce, tileTone } from './paperTiles';
+import type { SheetNature } from '../../sheet/nature';
 import { gainOf, getPaperSurface, paleness, whiteness } from '../../model/papers';
 
 export { paperPbr };
@@ -73,6 +74,8 @@ export interface PaperMaterialOptions {
   backLight?: number;
   /** false: the environment map lights the gloss only (the renderer adds the soft light itself). Default true. */
   envDiffuse?: boolean;
+  /** What this sheet is like among others of its kind (sheet/nature.ts). */
+  nature?: SheetNature;
   /** It is the card itself: nothing is seen through it, however thin it is. */
   whole?: boolean;
   /** Air gap to what lies below a tissue or vellum sheet: it blurs what is seen through. */
@@ -89,13 +92,13 @@ export interface PaperMaterials {
 }
 
 /** How much of the light that comes through a sheet its strands or flecks hold back. */
-const STRAND_BLOCKS: Partial<Record<string, number>> = { washi: 0.45, recycled: 0.35 };
+const STRAND_BLOCKS: Partial<Record<string, number>> = { washi: 0.45, recycled: 0.35, laid: 0.3 };
 
 function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
   const own = new Color((o.dyed ? o.coreColor : o.sheetColor) ?? o.paper.baseColor);
   const pale = side === 'front' ? paleness(own.r, own.g, own.b) : undefined;
   const lum = 0.2126 * own.r + 0.7152 * own.g + 0.0722 * own.b;
-  const p = paperPbr(o.paper, side, { thicknessMm: o.thicknessMm, print: side === 'front' ? o.print : undefined, lpi: o.lpi, wrinkle: o.wrinkle, pale, lum });
+  const p = paperPbr(o.paper, side, { thicknessMm: o.thicknessMm, print: side === 'front' ? o.print : undefined, lpi: o.lpi, wrinkle: o.wrinkle, pale, lum, nature: o.nature });
   const dyed = pale === undefined ? 0 : 1 - whiteness(pale);
   const t = paperTextures();
   // washi, crepe and recycled paper: their own strands, ridges and flecks
@@ -122,6 +125,7 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
   };
   if (ownTex) {
     defines.P_OWN = (STRAND_BLOCKS[o.paper.id] ?? 0).toFixed(2);
+    if (drawnOnce(o.paper.id)) defines.P_ONCE = '';
     const c = new Color(color);
     (uniforms.pShade.value as Vector2).x /= tileTone(o.paper.id, [c.r, c.g, c.b], p.fleckTint, p.lightFibres * 0.5, p.darkFlecks, [0, 0]);
   }

@@ -3,6 +3,7 @@
  * story does to a card. Pure (no DOM, no GL). Times are years, light is megalux-hours (Mlx h) per year.
  * What is known from conservation practice and what is guessed: docs/TIME_VIEW.md.
  */
+import { isWatercolour } from '../model/papers';
 import type { PaperTypeId, PrintModeId, TapeKind, GlueTypeId } from '../model/types';
 import type { MarkTool } from '../build/marks/types';
 import { hashSeed } from '../util/random';
@@ -94,6 +95,11 @@ export const MATERIALS: readonly MaterialRow[] = [
   row('recycled', 60, 20, 0.7, 1),
   row('crepe', 7, 25, 0.6, 1.6), // (dyed like tissue: fades at once)
   row('washi', 150, 300, 0.3, 0.8), // (mulberry bark, hardly any lignin: keeps for centuries)
+  row('laid', 120, 200, 0.35, 0.9), // (cotton and good pulp)
+  row('linen', 60, 90, 0.6, 1),
+  row('greyboard', 90, 40, 0.5, 0.9),
+  row('watercolor-smooth', 150, 400, 0.3, 0.8),
+  row('watercolor-rough', 150, 400, 0.3, 0.8),
   // tape: the carrier and its glue
   row('tape-clear', 0, 10, 0.85, 0.8),
   row('tape-masking', 40, 8, 0.85, 1),
@@ -158,7 +164,7 @@ export function inkClass(paper: PaperTypeId, mode: Exclude<PrintModeId, 'auto'>,
   if (o.sticker) return inkIndex('sticker');
   if (mode === 'photocopy') return inkIndex('toner');
   if (mode === 'silhouette' || !o.picture) return 0;
-  if (paper === 'watercolor') return inkIndex('watercolour');
+  if (isWatercolour(paper)) return inkIndex('watercolour');
   if (mode === 'halftone' || mode === 'newsprint') return inkIndex('offset');
   if (mode === 'riso') return inkIndex('riso');
   if (mode === 'photo' || paper === 'glossy-photo' || paper === 'matte-photo') return inkIndex('photo');

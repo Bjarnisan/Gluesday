@@ -6,11 +6,15 @@
  *  - re-aims only when its heading has drifted theta_turn from the plan: FACETS (a Daycare hand every 10-17 mm on a
  *    40 mm disc, a master paper artist every 1-3 mm and steered in between; even God-like cuts chords where no
  *    blade can steer);
- *  - wanders sideways with a mean-reverting drift (an Ornstein-Uhlenbeck process whose sd and correlation length
- *    come straight from the level table) plus a fine wobble, wider where the cut is awkward or across the grain,
- *    and a cautious offset toward the waste where it is awkward;
- *  - cuts in SNIPS: kids close the blade to the tip every 8 mm and restart off the old line (jogs, hangnails,
- *    restart notches, chewed ends with blunt blades, ticks at concave joins);
+ *  - cuts in STROKES, one per closing of the blades (10 mm for a child, 15-30 mm for a grown hand). Every facet ends at
+ *    a closing. All sideways errors (drift, uneven margin, caution, heading, big bumps) are drawn at the ends of the
+ *    strokes and nowhere else, so a stroke is one clean line, and on a curve they never bend the line back against
+ *    it. How long the strokes are (L50, thetaTurn, steer) and how shaky the hand is (sigmaE, traceSigma, joinSigma,
+ *    all x roughness) are two separate things;
+ *  - wanders with a mean-reverting drift (an Ornstein-Uhlenbeck process whose sd and correlation length come straight
+ *    from the level table), wider where the cut is awkward or across the grain;
+ *  - restarts off the old line at some closings (jogs, hangnails, restart notches, chewed ends with blunt blades,
+ *    ticks at concave joins);
  *  - pauses to REGRIP every 20-60 mm (a jump in the drift, a kink on curves);
  *  - has corner habits (chopped, rounded with 2-3 facets, torn tags, clean mitres), overcuts and undershoots at
  *    V notches, refinement jogs at pocket shoulders, gross excursions from the piece's shared pool, accidental
@@ -100,6 +104,8 @@ export interface SnipParams {
   spread: number;
   fullClosure: number;
   joinSigma: number; // rad
+  /** Chance that a stroke end on a curve bends against the curve. */
+  turnBack: number;
   jogLo: number;
   jogHi: number;
   rhoS: number;
@@ -126,6 +132,8 @@ export interface SnipParams {
   hangWidth: [number, number];
   notch: number;
   chew: number;
+  /** Chance that a closing inside a chew zone chews. */
+  chewEnd: number;
   overshoot: number;
   /** The least inward turn (rad, over seven joints) at which the blade runs straight on. */
   overshootTurn: number;
@@ -199,21 +207,22 @@ export function snipParams(o: SnipParamInput): SnipParams {
     fuzz,
     safety,
     thick,
-    sigmaE: J([1.2, 1.0, 0.8, 0.4, 0.2, 0.12, 0.07]) * rf * (1 + 0.5 * dull),
+    sigmaE: J([1.2, 1.0, 0.8, 0.45, 0.25, 0.16, 0.08]) * rf * (1 + 0.5 * dull),
     ell: L([20, 17, 14, 9, 6, 7, 8]),
     sigmaW: J([0.15, 0.13, 0.12, 0.08, 0.05, 0.04, 0.03]) * rf,
-    kA: L([1.2, 1.2, 1.2, 1.4, 1.5, 1.2, 1.0]),
+    kA: L([1.2, 1.2, 1.2, 1.6, 2.4, 2.2, 1.3]),
     cA: J([0.8, 0.7, 0.6, 0.35, 0.15, 0.08, 0.04]),
-    thetaTurn: L([38, 34, 30, 20, 12, 10, 8]) * DEG,
+    thetaTurn: L([25, 22, 18, 17, 16, 13, 8]) * DEG,
     lTight: Pk([4, 3.5, 3, 2, 1.4, 1.2, 1.0]),
-    steer: Q([0.05, 0.15, 0.3, 0.55, 0.85, 0.92, 0.96]) * (thick ? 0.85 : 1),
+    steer: Q([0.05, 0.15, 0.3, 0.52, 0.6, 0.75, 0.97]) * (thick ? 0.85 : 1),
     // (blind-judge computer-drawn pass: a kid's straight snip barely sags; a deep bow ate the joint turn and a disc
     // read as a smooth wobbly circle instead of 8-13 flat facets)
-    bow: J([0.03, 0.028, 0.025, 0.014, 0, 0, 0]),
+    bow: J([0.01, 0.009, 0.008, 0.005, 0, 0, 0]),
     rMin: minFeatureMm('scissors', r).radiusMm * ps * (thick ? 1.3 : 1),
-    L50: L([8, 9, 10, 15, 25, 22, 20]) * (safety ? 0.7 : 1) * (thick ? 0.75 : 1),
+    L50: L([10, 10, 10, 15, 24, 29, 33]) * (safety ? 0.7 : 1) * (thick ? 0.75 : 1),
     spread: L([0.4, 0.4, 0.38, 0.3, 0.25, 0.2, 0.15]),
     fullClosure: J([0.95, 0.9, 0.85, 0.6, 0.3, 0.15, 0.05]),
+    turnBack: J([0.12, 0.08, 0.05, 0.03, 0, 0, 0]),
     joinSigma: J([12, 10, 8, 5, 3, 2.5, 2]) * DEG,
     // restart offsets (fixer, blind-judge F1): real kid cuts show no 90 deg steps; the restarted snip starts at most
     // ~1 mm off the old line at Daycare (<= .4 mm at Kindergarten) and converges back as a tapered tag / shallow V
@@ -222,26 +231,28 @@ export function snipParams(o: SnipParamInput): SnipParams {
     rhoS: L([3, 2.6, 2.2, 1.5, 1, 0.8, 0.6]),
     G: L([20, 22, 25, 35, 50, 55, 60]),
     sigmaR: J([1, 0.8, 0.6, 0.3, 0.12, 0.08, 0.05]) * rf,
-    kinkSigma: J([20, 18, 16, 13, 12, 11, 10]) * DEG,
+    kinkSigma: J([17, 17, 16, 13, 12, 11, 10]) * DEG,
     // the skilled hand's regrip trace (owner: Master = small but visible imperfections; God-like none, J scales to 0)
     kinkP: J([0, 0, 0, 0, 0.21, 0.16, 0.12]), // skill model E.1.6
-    kinkPhi: J([0, 0, 0, 0, 12.5, 16, 14.5]) * DEG,
+    kinkPhi: J([0, 0, 0, 0, 9, 13, 13]) * DEG,
     regripTag: J([0, 0, 0, 0, 0.1, 0.04, 0.01]),
     tagMm: L([0.5, 0.5, 0.5, 0.5, 0.4, 0.48, 0.45]),
     // the hand trace (x h: none at God-like)
     // (sizes sit at the top of each level's calibrated deviation band: visible at Master, still a skilled hand)
     traceStroke: L([13, 13, 14, 16, 17, 16, 15]),
-    traceSigma: J([0.25, 0.25, 0.2, 0.2, 0.15, 0.09, 0.07]) * rf,
+    traceSigma: J([0.25, 0.25, 0.25, 0.3, 0.24, 0.16, 0.1]) * rf,
     traceFlat: J([0, 0, 0, 0.1, 0.16, 0.11, 0.07]),
     // a hand-cut round hole is never a true circle (x h: none at God-like)
     holeOval: J([0.015, 0.015, 0.015, 0.02, 0.03, 0.035, 0.035]),
     holeLobe: J([0, 0, 0, 0.01, 0.015, 0.02, 0.02]),
-    hangnail: J([0.25, 0.2, 0.15, 0.06, 0.02, 0.01, 0]) * rf,
+    hangnail: J([0.22, 0.2, 0.17, 0.06, 0.02, 0.01, 0]) * rf,
     hangLen: pair([1, 0.9, 0.8, 0.6, 0.45, 0.35, 0.3], [3.2, 2.8, 2.5, 1.8, 1, 0.8, 0.6]),
     hangWidth: pair([0.35, 0.32, 0.3, 0.2, 0.12, 0.1, 0.08], [0.9, 0.8, 0.7, 0.5, 0.3, 0.2, 0.15]),
-    notch: J([0.12, 0.1, 0.09, 0.06, 0.08, 0.03, 0]) * rf,
+    notch: J([0.12, 0.1, 0.1, 0.07, 0.22, 0.08, 0]) * rf,
     chew: Math.min(0.5, 0.4 * dull2 * rf),
-    overshoot: J([0.35, 0.32, 0.3, 0.2, 0.08, 0.04, 0]),
+    chewEnd: Math.min(0.75, 2.2 * dull2 * rf * L([1, 0.4, 0.35, 0.5, 1, 1, 1])),
+    // (most strokes now end where the line turns, so there are more places for it: a smaller chance at each)
+    overshoot: J([0.09, 0.07, 0.08, 0.07, 0.05, 0.03, 0]),
     overshootTurn: L([3, 3, 3, 3, 30, 30, 30]) * DEG,
     chop: J([0.35, 0.3, 0.25, 0.15, 0.05, 0.02, 0]) * (thick && s < 0.375 ? 1.3 : 1),
     chopChord: pair([2, 1.8, 1.6, 1, 0.5, 0.3, 0.3], [4, 3.5, 2.8, 2, 1.2, 0.8, 0.8]),
@@ -255,7 +266,7 @@ export function snipParams(o: SnipParamInput): SnipParams {
     undershootMax: J([3, 2.5, 2, 0.8, 0.3, 0.2, 0.1]),
     refineJog: J([0, 0.2, 0.35, 0.25, 0.1, 0.05, 0]),
     inward: J([1.5, 1.25, 1, 0.5, 0.2, 0.15, 0.1]),
-    accidentalPerM: J([4, 3.2, 2.5, 0.75, 0, 0, 0]),
+    accidentalPerM: J([2.6, 1.9, 1.6, 0.5, 0, 0, 0]),
     accLen: pair([3, 3, 3, 2, 2, 2, 2], [10, 9, 8, 5, 5, 5, 5]),
     tornStretchPer100: 4 * dull2 * rf,
     lipPer100: fuzz >= 1 ? 1.5 * dull2 * rf : 0,
@@ -612,7 +623,7 @@ interface OffEvent {
  * Share of full-closure joins whose restart sits off the old line (blind-judge F1: real kid cuts change direction at
  * a join far more often than they step; a step at every join read as a staircase).
  */
-const JOG_SHARE = 0.35;
+const JOG_SHARE = 0.15;
 
 /** A skilled hand's regrip kink: chord length on either side of the regrip (mm of arc) and the plain line it needs. */
 const JOG_RISE_MM = 2.1;
@@ -802,6 +813,8 @@ export function executeRing(o: ExecOpts): ExecRing {
       if (!narrow && !smallPlan) STROKE[k] = Infinity;
     }
   } else if (smallPlan) SW.fill(swGlobal);
+  // (narrow strokes are steered with more care than a picture's outline: a chord there costs a letter its notch)
+  if (lettering && p.h > 0 && p.steer >= 0.5) for (let k = 0; k < n; k++) if (smallPlan || STROKE[k] < 3) STE[k] = 1 - 0.5 * (1 - STE[k]);
   const smallAt = (k: number): boolean => (smallPlan || STROKE[k] < 3) && lettering;
   // the floor (section 5.9), measured from the REQUESTED offset: a negative margin's plan sits |m| inside the subject
   // on purpose (R1: measured to the subject, the floor pushed every cut at m < 0 back out to ~.3 |m|)
@@ -1154,7 +1167,7 @@ export function executeRing(o: ExecOpts): ExecRing {
           if (!placed && RAD[pick] >= 100) straightKinks.push({ u: U[pick], phi: gaussH(hash32(o.seed, S_KINK ^ 0x55), cell) * (p.kinkSigma / 4) });        } else straightKinks.push({ u: U[pick], phi: gaussH(hash32(o.seed, S_KINK ^ 0x55), cell) * (p.kinkSigma / 4) });
         // the odd tiny tag where the blade was reset (a skilled hand's one sliver per few dozen regrips)
         if (!hole && hashU01(hash32(o.seed, S_KINK ^ 0x41), cell) < p.regripTag) tagRegrips.push({ k: pick, cell, u: uK });
-      } else if (kid) BRK[pick] = 1;
+      }
       target = (skilled ? target : U[pick]) + p.G * (0.7 + 0.6 * hashU01(sR, skilled ? 1000 + rgIdx : cell + 1));
     }
     if (skilled) {
@@ -1167,7 +1180,74 @@ export function executeRing(o: ExecOpts): ExecRing {
     }
     buildFacets();
   }
+  // ---- blade closings: where a stroke ends and the next one begins ----
+  const isFacetEnd = new Uint8Array(n + 1);
+  for (const k of FS) isFacetEnd[k] = 1;
+  const restarts: number[] = [];
+  for (let k = 0; k < n; k++) if (BREAK_KINDS(KIND[k]) || (BRK[k] && k > 0 && (isChord(k) !== isChord(k - 1) || isChord(k) !== isChord(k + 1)))) restarts.push(k);
+  const isRestart = new Uint8Array(n + 1);
+  for (const k of restarts) isRestart[k] = 1;
+  // (a child takes a new hold when the blades close anyway: no stop of its own)
+  if (p.steer >= 0.5) for (const k of regripK) isRestart[k] = 1;
+  const joins: number[] = [0];
+  {
+    const sS = hash32(o.seed, S_SNIP);
+    let cur = 0;
+    let guard = 0;
+    while (cur < n && guard++ < 100000) {
+      const cell = Math.floor(AA[cur] * 4);
+      let L = p.L50 * (1 + p.spread * (2 * hashU01(sS, cell) - 1));
+      // a hole loop is cut in >= 6 short snips: the blade re-enters a small loop (F6: visible joins even at Master)
+      if (hole) L = Math.min(L, (P / 6) * (0.8 + 0.4 * hashU01(sS, cell + 7)));
+      let k = cur + 1;
+      while (k < n && U[k] - U[cur] < L && !isRestart[k]) k++;
+      if (k < n && !isRestart[k]) {
+        // snap to a restart a little ahead (no sliver of a snip before it)
+        let j = k;
+        while (j < n && U[j] - U[cur] < 1.3 * L && !isRestart[j]) j++;
+        if (j < n && isRestart[j]) k = j;
+        else {
+          // the blade closes where the hand turns the sheet anyway: a facet end near the end of the stroke
+          let best = -1;
+          for (let i = cur + 1; i < n && U[i] - U[cur] < 1.3 * L; i++)
+            if (isFacetEnd[i] && U[i] - U[cur] > 0.6 * L && (best < 0 || Math.abs(U[i] - U[cur] - L) < Math.abs(U[best] - U[cur] - L))) best = i;
+          if (best > 0) k = best;
+        }
+      }
+      if (k >= n || (U[n] - U[k] < 0.5 * L && !isRestart[k])) break;
+      joins.push(k);
+      cur = k;
+    }
+  }
+  // One stroke = one closing of the blades. Every facet ends at a closing or at a turn of the sheet, and all sideways errors below are
+  // drawn there, so the line between two ends is one clean sweep. (Errors drawn anywhere else look like noise on an outline: real
+  // child-cut discs bend the wrong way once in 100 mm, ours did six times.)
+  if (p.h > 0) {
+    const inKink = new Uint8Array(n + 1);
+    for (let f = 0; f + 1 < FS.length; f++) if (UNST[FS[f]]) for (let k = FS[f] + 1; k < FS[f + 1]; k++) inKink[k] = 1;
+    const isJoin = new Uint8Array(n + 1);
+    for (const k of joins) if (!inKink[k]) isJoin[k] = 1;
+    const ends: number[] = [];
+    for (let k = 0; k <= n; k++) if (isFacetEnd[k] || isJoin[k]) ends.push(k);
+    // no sliver of a facet beside a closing: shorter than a third of the facets around it
+    const at = new Map(FS.map((k, i) => [k, i])), F0 = FS;
+    FS = ends.filter((k, i) => {
+      if (k === 0 || k === n || BRK[k] || isJoin[k]) return true;
+      const f = at.get(k) as number, sliver = Math.min(0.3 * p.L50, (U[F0[f + 1]] - U[F0[f - 1]]) / 6);
+      return !((isJoin[ends[i - 1]] && U[k] - U[ends[i - 1]] < sliver) || (isJoin[ends[i + 1]] && U[ends[i + 1]] - U[k] < sliver));
+    });
+  }
   const nf = FS.length - 1;
+  // A grown hand turns the paper through a gentle curve and falls into straight snips only where it is tight; a child does not. The bend is
+  // that of the whole stroke: read point by point it flickers on a traced outline and draws teeth.
+  if (!hole && p.steer >= 0.5 && p.h > 0) {
+    for (let f = 0; f < nf; f++) {
+      let turn = 0;
+      for (let k = FS[f] + 1; k < FS[f + 1]; k++) turn += TURN_S[k];
+      const gentle = Math.min(1, 28 / Math.max(1, (U[FS[f + 1]] - U[FS[f]]) / Math.max(1e-6, Math.abs(turn))));
+      for (let k = FS[f]; k < FS[f + 1]; k++) STE[k] = 1 - (1 - STE[k]) * gentle;
+    }
+  }
   // A kid's straight snip across a convex run cuts outside the line, not through the paper: with the longer facets of
   // the real turn budget a chord on a 40 mm disc would otherwise run ~1 mm inside the subject (G10 disc margin). Each
   // facet end is pushed out by .7 of the plan arc's sagitta over its facet (the chord then straddles the line).
@@ -1205,17 +1285,37 @@ export function executeRing(o: ExecOpts): ExecRing {
       minStrokes: hole ? 6 : 5,
     });
   }
+  // Facet-joint turn errors (section 5.3): each snip runs straight at its own small heading error, so the line is a
+  // polyline through offsets z_j at the joins and a joint turns by about N(0, joinSigma): z ~ joinSigma L / sqrt 6,
+  // less where the hand steers back (x (1 - steer)). Corners and V bottoms keep their own angle error.
+  const HEAD = new Float64Array(n);
+  if (joins.length >= 3 && p.joinSigma > 0) {
+    const sZ = hash32(o.seed, S_JOIN ^ 0x99);
+    // (a kid-level rule "only the joins at facet ends turn" was tried for F5 and dropped: the turn-budget facets are
+    // drawn as sagging arcs, so a 40 mm disc read as 4 facets instead of 8-13; the joins stay the facets)
+    // holes: the joins of a small loop show even at Master (F6), so less of the turn error is steered away
+    const holeJ = hole ? (p.ladder >= 0.5 ? 2 : 1) : 1;
+    for (let j = 0; j < joins.length; j++) {
+      const k = joins[j];
+      const uPrev = j > 0 ? U[joins[j - 1]] : U[joins[joins.length - 1]] - P;
+      const uNext = j + 1 < joins.length ? U[joins[j + 1]] : P;
+      const L = (uNext - uPrev) / 2;
+      const steerK = hole ? Math.max(0.7, 1 - STE[k]) : 1 - STE[k];
+      let z = BREAK_KINDS(KIND[k]) || quietAt(U[k]) ? 0 : gaussH(sZ, Math.floor(AA[k] * 4)) * ((p.joinSigma * holeJ * p.rf * L) / Math.sqrt(6)) * steerK;
+      z = z > 0 ? Math.min(evCap(k, z), wasteCap(k, z)) : -evCap(k, -z);
+      HEAD[k] = z;
+    }
+  }
   // ---- lateral error per vertex (section 5.2) ----
   const E = new Float64Array(n);
   {
-    const lam = 1.5 + 3.5 * hashU01(o.seed, 0x77);
     const ls = lateralSeries({
       lengthMm: P,
       seed: o.seed,
       sigmaE: p.sigmaE * sizeK,
       ell: p.ell,
-      sigmaW: p.sigmaW,
-      lambdaW: lam,
+      sigmaW: 0,
+      lambdaW: 1,
       sigmaR: p.sigmaR * sizeK,
       meanGapMm: p.G,
       regrips: regripsU,
@@ -1229,16 +1329,15 @@ export function executeRing(o: ExecOpts): ExecRing {
     const ovalPh = 2 * Math.PI * hashU01(o.seed, 0x0a2);
     const lobeAmp = hole && p.h > 0 ? p.holeLobe * (0.6 + 0.8 * hashU01(o.seed, 0x0a3)) * holeRmm : 0;
     const lobePh = 2 * Math.PI * hashU01(o.seed, 0x0a4);
+    const HAND = new Float64Array(n);
     for (let k = 0; k < n; k++) {
       const f = U[k] / ls.step;
       const i = Math.min(ls.n - 1, Math.floor(f));
       const t = f - i;
       const xv = lerp(ls.x[i], ls.x[i + 1], t);
-      const wv = lerp(ls.w[i], ls.w[i + 1], t);
-      let e = FA_[k] * G_[k] * SW[k] * (xv + wv) + p.cA * sizeK * AW[k] + KP[k];
+      let e = FA_[k] * G_[k] * SW[k] * xv + p.cA * sizeK * AW[k] + KP[k];
       if (TR) e += TR[k] * SW[k];
-      if (plan.grainPullMm) e += grainPull(Math.cos(ANG[k]), Math.sin(ANG[k]), NX[k], NY[k], plan.grainAngle, plan.grainPullMm);
-      if (ovalAmp) e += ovalAmp * Math.cos((4 * Math.PI * U[k]) / P + ovalPh) + lobeAmp * Math.cos((6 * Math.PI * U[k]) / P + lobePh);
+      e += HEAD[k];
       for (const g of gross) {
         if (g.type === 'lurch') continue;
         let du = U[k] - (g.u - g.lenMm / 2);
@@ -1246,6 +1345,16 @@ export function executeRing(o: ExecOpts): ExecRing {
         if (du > P - 1e-9) du -= P;
         if (du >= 0 && du <= g.lenMm) e += (g.type === 'out' ? 1 : -1) * g.ampMm * 0.5 * (1 - Math.cos((2 * Math.PI * du) / g.lenMm));
       }
+      HAND[k] = e;
+    }
+    for (let f = 0; f < nf; f++) {
+      const ka = FS[f], kb = FS[f + 1], ea = HAND[ka], eb = HAND[W(kb)], span = Math.max(1e-9, U[kb] - U[ka]);
+      for (let k = ka; k < kb; k++) E[k] = lerp(ea, eb, (U[k] - U[ka]) / span);
+    }
+    for (let k = 0; k < n; k++) {
+      let e = E[k];
+      if (plan.grainPullMm) e += grainPull(Math.cos(ANG[k]), Math.sin(ANG[k]), NX[k], NY[k], plan.grainAngle, plan.grainPullMm);
+      if (ovalAmp) e += ovalAmp * Math.cos((4 * Math.PI * U[k]) / P + ovalPh) + lobeAmp * Math.cos((6 * Math.PI * U[k]) / P + lobePh);
       E[k] = e * DK[k] * (o.eScale ?? 1);
     }
     // caps (section 5.9)
@@ -1265,6 +1374,42 @@ export function executeRing(o: ExecOpts): ExecRing {
         e = Math.max(e, -Math.max(0, 0.45 * (wp - 0.25)));
       }
       E[k] = e;
+    }
+    // On a curve the hand turns the sheet one way, never back: where the errors of two strokes would bend the line against the curve, the
+    // stroke ends give way to each other until it no longer does. Large, slow errors of the shape stay. A small child now and then does it anyway.
+    if (p.h > 0 && nf >= 4) {
+      const m = nf, ks = FS.slice(0, m), DE = new Float64Array(m), keep = new Float64Array(m), plan0 = new Float64Array(m), sB = hash32(o.seed, S_JOIN ^ 0x3b);
+      const at = (i: number): number => (i + m) % m;
+      const px = (i: number, e: boolean): number => X[ks[i]] + (e ? NX[ks[i]] * (E[ks[i]] + DE[i]) * mm : 0);
+      const py = (i: number, e: boolean): number => Y[ks[i]] + (e ? NY[ks[i]] * (E[ks[i]] + DE[i]) * mm : 0);
+      const turnAt = (i: number, e: boolean): number => {
+        const h = at(i - 1), j = at(i + 1), ax = px(i, e) - px(h, e), ay = py(i, e) - py(h, e), bx = px(j, e) - px(i, e), by = py(j, e) - py(i, e);
+        return Math.atan2(ax * by - ay * bx, ax * bx + ay * by);
+      };
+      const fixed = (i: number): boolean => BREAK_KINDS(KIND[ks[i]]) || UNST[ks[i]] > 0 || UNST[ks[at(i - 1)]] > 0 || DK[ks[i]] < 0.01;
+      for (let i = 0; i < m; i++) {
+        plan0[i] = fixed(i) ? 0 : turnAt(i, false);
+        keep[i] = hashU01(sB, 2 * Math.floor(AA[ks[i]] * 4)) < p.turnBack ? -1 : 0.35 + 0.35 * hashU01(sB, 2 * Math.floor(AA[ks[i]] * 4) + 1);
+      }
+      for (let pass = 0; pass < 40; pass++) {
+        let moved = false;
+        for (let i = 0; i < m; i++) {
+          if (keep[i] < 0 || Math.abs(plan0[i]) < 3 * DEG) continue;
+          const goal = keep[i] * plan0[i], t = turnAt(i, true);
+          if (plan0[i] > 0 ? t >= goal - 1e-3 : t <= goal + 1e-3) continue;
+          const h = at(i - 1), j = at(i + 1), la = Math.max(0.3, Math.hypot(px(i, true) - px(h, true), py(i, true) - py(h, true)) / mm), lb = Math.max(0.3, Math.hypot(px(j, true) - px(i, true), py(j, true) - py(i, true)) / mm);
+          const d = ((goal - t) / (1 / la + 1 / lb)) * (2 / 3);
+          DE[i] += d;
+          if (!fixed(h)) DE[h] -= d / 2;
+          if (!fixed(j)) DE[j] -= d / 2;
+          moved = true;
+        }
+        if (!moved) break;
+      }
+      for (let i = 0; i < m; i++) {
+        const ka = FS[i], kb = FS[i + 1], span = Math.max(1e-9, U[kb] - U[ka]);
+        for (let k = ka; k < kb; k++) E[k] += lerp(DE[i], DE[at(i + 1)], (U[k] - U[ka]) / span);
+      }
     }
     // regrip kinks: the joint off the line (capped like any event)
     for (const kb of kinkBend) {
@@ -1340,25 +1485,6 @@ export function executeRing(o: ExecOpts): ExecRing {
     addOff({ u0, span: 2 * kt.l, type: 3, v: kt.d, rel: kt.l });
     extraSamples.push(u0, u0 + kt.l, u0 + 2 * kt.l);
   }
-  const JZu: number[] = [], JZ: number[] = [];
-  /** The join polyline (piecewise linear between the joins' offsets, cyclic). */
-  const zAt = (u: number): number => {
-    const m = JZ.length;
-    if (!m) return 0;
-    let lo = 0, hi = m - 1;
-    if (u < JZu[0]) lo = m - 1;
-    else {
-      while (lo < hi) {
-        const mid = (lo + hi + 1) >> 1;
-        if (JZu[mid] <= u) lo = mid;
-        else hi = mid - 1;
-      }
-    }
-    const a = JZu[lo], b = lo + 1 < m ? JZu[lo + 1] : JZu[0] + P;
-    const uu = u < a ? u + P : u;
-    const t = b > a ? (uu - a) / (b - a) : 0;
-    return lerp(JZ[lo], JZ[(lo + 1) % m], t);
-  };
   const offAt = (u: number): number => {
     let v = 0;
     for (const ev of OFF) {
@@ -1391,17 +1517,13 @@ export function executeRing(o: ExecOpts): ExecRing {
     const st = DK[k] < 0.01 || DK[k1] < 0.01 ? 1 : FUN[f] ? 0 : lerp(STE[k], STE[k1], t);
     let ox = cx + (sx - cx) * st, oy = cy + (sy - cy) * st;
     let latBase = ((ox - px) * nx + (oy - py) * ny) / mm;
-    if (withOff && (OFF.length || JZ.length)) {
+    if (withOff && OFF.length) {
       // a damped span (post-check) damps the offsets too (R3)
       const dk = Math.min(1, lerp(DK[k], DK[k1], t));
       const sc = (o.eScale ?? 1) * dk;
-      const z = zAt(u) * sc;
-      const off = (offAt(u) * sc + z) * mm;
+      const off = offAt(u) * sc * mm;
       ox += nx * off;
       oy += ny * off;
-      // the straight snips' own heading error (the join polyline, already capped per join) is part of the facet:
-      // only the jogs, impulses and drift are held at the floor
-      if (z < 0) latBase += z;
     }
     // every term together through the floor, small-work and hole caps (section 5.9, R2)
     const lat = ((ox - px) * nx + (oy - py) * ny) / mm;
@@ -1469,55 +1591,6 @@ export function executeRing(o: ExecOpts): ExecRing {
   const hairline = lerp(0.12, 0.06, p.r);
 
   // ---- corners, V notches, shoulders (section 5.4) ----
-  const restarts: number[] = [];
-  for (let k = 0; k < n; k++) if (BREAK_KINDS(KIND[k]) || (BRK[k] && k > 0 && (isChord(k) !== isChord(k - 1) || isChord(k) !== isChord(k + 1)))) restarts.push(k);
-  const isRestart = new Uint8Array(n + 1);
-  for (const k of restarts) isRestart[k] = 1;
-  for (const k of regripK) isRestart[k] = 1;
-  const joins: number[] = [0];
-  {
-    const sS = hash32(o.seed, S_SNIP);
-    let cur = 0;
-    let guard = 0;
-    while (cur < n && guard++ < 100000) {
-      const cell = Math.floor(AA[cur] * 4);
-      let L = p.L50 * (1 + p.spread * (2 * hashU01(sS, cell) - 1));
-      // a hole loop is cut in >= 6 short snips: the blade re-enters a small loop (F6: visible joins even at Master)
-      if (hole) L = Math.min(L, (P / 6) * (0.8 + 0.4 * hashU01(sS, cell + 7)));
-      let k = cur + 1;
-      while (k < n && U[k] - U[cur] < L && !isRestart[k]) k++;
-      if (k < n && !isRestart[k]) {
-        // snap to a restart a little ahead (no sliver of a snip before it)
-        let j = k;
-        while (j < n && U[j] - U[cur] < 1.3 * L && !isRestart[j]) j++;
-        if (j < n && isRestart[j]) k = j;
-      }
-      if (k >= n) break;
-      joins.push(k);
-      cur = k;
-    }
-  }
-  // Facet-joint turn errors (section 5.3): each snip runs straight at its own small heading error, so the line is a
-  // polyline through offsets z_j at the joins and a joint turns by about N(0, joinSigma): z ~ joinSigma L / sqrt 6,
-  // less where the hand steers back (x (1 - steer)). Corners and V bottoms keep their own angle error.
-  if (joins.length >= 3 && p.joinSigma > 0) {
-    const sZ = hash32(o.seed, S_JOIN ^ 0x99);
-    // (a kid-level rule "only the joins at facet ends turn" was tried for F5 and dropped: the turn-budget facets are
-    // drawn as sagging arcs, so a 40 mm disc read as 4 facets instead of 8-13; the joins stay the facets)
-    // holes: the joins of a small loop show even at Master (F6), so less of the turn error is steered away
-    const holeJ = hole ? (p.ladder >= 0.5 ? 2 : 1) : 1;
-    for (let j = 0; j < joins.length; j++) {
-      const k = joins[j];
-      const uPrev = j > 0 ? U[joins[j - 1]] : U[joins[joins.length - 1]] - P;
-      const uNext = j + 1 < joins.length ? U[joins[j + 1]] : P;
-      const L = (uNext - uPrev) / 2;
-      const steerK = hole ? Math.max(0.7, 1 - STE[k]) : 1 - STE[k];
-      let z = BREAK_KINDS(KIND[k]) || quietAt(U[k]) ? 0 : gaussH(sZ, Math.floor(AA[k] * 4)) * ((p.joinSigma * holeJ * p.rf * L) / Math.sqrt(6)) * steerK * DK[k];
-      z = z > 0 ? Math.min(evCap(k, z), wasteCap(k, z)) : -evCap(k, -z);
-      JZu.push(U[k]);
-      JZ.push(z);
-    }
-  }
   for (const k of restarts) {
     const kind = KIND[k];
     const u = U[k];
@@ -1655,13 +1728,13 @@ export function executeRing(o: ExecOpts): ExecRing {
   const fullC = Math.min(1, p.fullClosure + (hole ? 0.2 * p.h : 0));
   let chewLen = 0;
   const sCZ = hash32(o.seed, 0xc4e3);
-  /** Chew zones: about half of the 60 mm arc cells hold one 12 mm stretch where the blunt blade chews (F4). */
+  /** Chew zones: about half of the 60 mm arc cells hold one 14 mm stretch where the blunt blade chews (F4). */
   const chewZone = (u: number): boolean => {
     const a = absArc(u);
     const c = Math.floor(a / 60);
     if (hashU01(sCZ, 2 * c) > 0.55) return false;
     const ctr = (c + 0.15 + 0.7 * hashU01(sCZ, 2 * c + 1)) * 60;
-    return Math.abs(a - ctr) < 6;
+    return Math.abs(a - ctr) < 7;
   };
   for (const k of joins) {
     const u = U[k];
@@ -1683,10 +1756,9 @@ export function executeRing(o: ExecOpts): ExecRing {
       }
     }
     const aniso = (plan.anisotropy ?? 0) >= 0.8 ? 0.6 + 0.6 * G_[k] : 1;
-    const roll = rng.float();
-    // chews cluster where the blunt blade struggles (1-2 zones per 60 mm cell, F4); a zone takes most of them
-    const inChew = chewZone(u);
-    const pChew = inChew ? Math.min(0.85, 3 * p.chew) : 0;
+    // chews cluster where the blunt blade struggles (1-2 zones per 60 mm cell, F4); in a zone nearly every closing chews, before any other mark
+    const chews = chewZone(u) && rng.chance(p.chewEnd) && chewLen < 0.1 * P;
+    const roll = chews ? 1 : rng.float();
     if (roll < p.hangnail * aniso) {
       if (tagsLeft > 0 && hangnailAt(u, k, rng)) tagsLeft--;
     } else if (roll < p.hangnail * aniso + p.notch) {
@@ -1698,7 +1770,7 @@ export function executeRing(o: ExecOpts): ExecRing {
         const q: Vec2 = [J[0] - nO[0] * d * mm + dIn[0] * d * mm * rng.range(-0.3, 0.3), J[1] - nO[1] * d * mm + dIn[1] * d * mm * rng.range(-0.3, 0.3)];
         if (addSplice(u - d * rng.range(0.3, 0.7), u + d * rng.range(0.4, 0.9), [q])) ev('notch', u, q);
       }
-    } else if (roll < p.hangnail * aniso + p.notch + pChew && chewLen < 0.1 * P) {
+    } else if (chews) {
       // a chewed snip end: shallow (<= .25 mm), irregular, sawtooth-ish with rounded bottoms (F4), never a row of
       // identical flat-bottomed squares
       const depth = evCap(k, rng.range(0.08, 0.2) * (0.7 + 0.6 * Math.min(1, p.dull))), len = rng.range(0.5, 2);

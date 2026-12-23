@@ -320,9 +320,9 @@ export const EF_ASH_LIN = 0.3;
 /** Paper length multiplier `sc` (section 5.1): construction 0.7, parchment 0.8, the rest 1. */
 export const EDGE_FIBRE_LENGTH_SC: Readonly<Partial<Record<PaperTypeId, number>>> = { construction: 0.7, parchment: 0.8 };
 /** Watercolour paper is made of long cotton fibres: a tear pulls longer ones out (the long class only). Washi: long as its fibres are, most of what a tear pulls out is a part of one. */
-export const EDGE_FIBRE_TEAR_LENGTH: Readonly<Partial<Record<PaperTypeId, number>>> = { watercolor: 1.35, washi: 0.6 };
+export const EDGE_FIBRE_TEAR_LENGTH: Readonly<Partial<Record<PaperTypeId, number>>> = { watercolor: 1.35, 'watercolor-smooth': 1.35, 'watercolor-rough': 1.35, washi: 0.6 };
 /** Cardboard's ply fuzz raises the long cap on tears (mm). */
-export const EDGE_FIBRE_TEAR_CAP_BONUS: Readonly<Partial<Record<PaperTypeId, number>>> = { cardboard: 0.6 };
+export const EDGE_FIBRE_TEAR_CAP_BONUS: Readonly<Partial<Record<PaperTypeId, number>>> = { cardboard: 0.6, greyboard: 0.4 };
 /** Newsprint is mechanical wood pulp, hardly bonded: a tear pulls out more long fibres than from office paper. */
 export const EDGE_FIBRE_LONG_K: Readonly<Partial<Record<PaperTypeId, number>>> = { newspaper: 1.5, washi: 4 };
 /** Washi's fibres are not single ones but strands of bark: wide enough to be seen. */

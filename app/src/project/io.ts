@@ -37,8 +37,10 @@ import {
   referencedAssetIds,
   sanitizeProjectName,
   stripProjectExt,
+  tooBigToOpen,
   unpackProject,
   type PackedAsset,
+  type TooBig,
 } from './zip';
 import { DEFAULT_PROJECT_NAME } from '../model/factory';
 import { allLayers } from '../model/pages';
@@ -312,14 +314,59 @@ export function askProjectName(title = 'Save card', initial?: string): Promise<s
   }).then((v) => (v == null ? null : sanitizeProjectName(v) || null));
 }
 
+/** Says that the card would not open again, and asks whether to keep a copy of it all the same. */
+function askTooBig(big: TooBig, savedName: string | null, keep: string): Promise<boolean> {
+  const parts = big.largest.map((x) => `${x.name} (${formatBytes(x.bytes)})`).join(', ');
+  return confirmBox({
+    title: 'This card is too big to open again',
+    message: `${big.why}${parts ? ` What takes the most room: ${parts}.` : ''} ${big.advice} ${savedName ? `Your saved card “${savedName}” stays as it was. ` : ''}The card stays open here, not saved. You can keep a copy of it as it is now: all your pictures are in it, but Gluesday cannot open it.`,
+    confirmLabel: keep,
+    cancelLabel: 'Back to the card',
+  });
+}
+
+/** Keeps a card that would not open again, if the person wants to: never over a saved card, and the open card stays unsaved. */
+async function saveTooBig(clean: string, bytes: Uint8Array, big: TooBig): Promise<void> {
+  log.warn('io', `“${clean}” is too big to open again (${formatBytes(bytes.length)}): asked before saving`);
+  // (without a list of the saved cards there is no telling which name is free: then the copy goes to the downloads)
+  const list = await listBackendProjectsDetailed();
+  const names = list.error === undefined ? list.projects : null;
+  const taken = new Set(names?.map((p) => p.name.toLowerCase()));
+  const over = taken.has(clean.toLowerCase());
+  busy(null);
+  if (!(await askTooBig(big, over ? clean : null, names ? 'Keep a copy anyway' : 'Download a copy anyway'))) {
+    status(`Not saved: “${clean}” is too big to open again`);
+    return;
+  }
+  busy('Saving…');
+  let copy = clean;
+  for (let i = 1; taken.has(copy.toLowerCase()); i++) copy = sanitizeProjectName(`${clean.slice(0, 60)} (too big${i > 1 ? ` ${i}` : ''})`);
+  try {
+    if (!names) throw new BackendUnavailableError();
+    await backendFetch(projectUrl(copy), { method: 'PUT', headers: { 'Content-Type': 'application/zip' }, body: bytes as Uint8Array<ArrayBuffer> });
+  } catch (e) {
+    if (!(e instanceof BackendUnavailableError)) throw e;
+    copy = `${copy}${PROJECT_EXT}`;
+    triggerDownload(bytes, copy);
+  }
+  status(`Kept a copy as “${copy}”; the card itself is not saved`);
+  toast(`Kept a copy as “${copy}”. Gluesday cannot open it, so the card that is open now still counts as not saved.`, 'warn', 9000);
+}
+
 async function saveUnder(name: string): Promise<void> {
   const clean = sanitizeProjectName(name);
   if (!clean) throw new Error('Invalid project name');
+  const before = useStore.getState().project.name;
   const snapshot = renameProject(clean);
   busy('Saving…');
   log.info('io', `saving “${clean}” (${snapshot.layers.length} pieces)`);
   try {
     const { bytes, missing, saved } = await buildProjectZip(snapshot);
+    const big = tooBigToOpen(bytes, snapshot);
+    if (big) {
+      await saveTooBig(clean, bytes, big).finally(() => renameProject(before));
+      return;
+    }
     try {
       await backendFetch(projectUrl(clean), { method: 'PUT', headers: { 'Content-Type': 'application/zip' }, body: bytes as Uint8Array<ArrayBuffer> });
       finishSaved(saved, clean);
@@ -377,6 +424,14 @@ export async function downloadProjectFile(): Promise<void> {
   busy('Packing card file…');
   try {
     const { bytes, missing, saved } = await buildProjectZip(snapshot);
+    const big = tooBigToOpen(bytes, snapshot);
+    if (big) {
+      busy(null);
+      const keep = await askTooBig(big, null, 'Download it anyway');
+      if (keep) triggerDownload(bytes, `${name}${PROJECT_EXT}`);
+      status(keep ? `Downloaded ${name}${PROJECT_EXT}: too big to open again, the card itself is not saved` : `Not downloaded: “${name}” is too big to open again`);
+      return;
+    }
     triggerDownload(bytes, `${name}${PROJECT_EXT}`);
     finishSaved(saved, st.savedName);
     log.info('io', `downloaded “${name}${PROJECT_EXT}” (${formatBytes(bytes.length)}${missing.length ? `, ${missing.length} missing picture(s) skipped` : ''})`);

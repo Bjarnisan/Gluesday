@@ -50,6 +50,8 @@ export type PaperTypeId =
   | 'cardboard'
   | 'tissue'
   | 'watercolor'
+  | 'watercolor-smooth' // (the same paper pressed hot, and
+  | 'watercolor-rough' // dried without a press: papers.ts WATERCOLOURS)
   | 'foil'
   | 'glitter'
   | 'vellum'
@@ -58,6 +60,9 @@ export type PaperTypeId =
   | 'recycled'
   | 'crepe'
   | 'washi'
+  | 'laid'
+  | 'linen'
+  | 'greyboard'
   | 'handmade'; // a sheet made from the desk's scraps (Project.sheets, papermill/)
 
 export type GlueTypeId =
