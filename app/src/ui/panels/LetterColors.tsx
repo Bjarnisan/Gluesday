@@ -16,6 +16,7 @@ import { Button, ChoiceChips, ColorSwatch, CHRISTMAS_SWATCHES, type SwatchGroup 
 import { Section } from './controls';
 import { Setting } from '../level/Setting';
 import { editLayers, luminance } from './layerOps';
+import { PAPER } from '../../model/paperColours';
 
 function edit(layer: TextLayer, recipe: (l: Draft<TextLayer>) => void, label: string, coalesce?: string) {
   editLayers([layer.id], (l) => recipe(l as Draft<TextLayer>), label, coalesce);
@@ -162,7 +163,7 @@ export function LetterColors(props: { project: Project; layer: TextLayer }) {
                       {ch}
                     </span>
                   );
-                const c = colors[i] ?? palette[0] ?? '#b3202a';
+                const c = colors[i] ?? palette[0] ?? PAPER.red;
                 const own = layer.colorMode === 'custom' && !!layer.letterColors[i];
                 const wordIdx = tok.chars.map((_, j) => tok.start + j);
                 const sameIdx = chars.map((x, j) => (x.toLowerCase() === ch.toLowerCase() ? j : -1)).filter((j) => j >= 0);
@@ -252,11 +253,11 @@ export function LetterColors(props: { project: Project; layer: TextLayer }) {
         </Setting>
         <Setting level="simple">
         <ColorSwatch
-          color={palette[0] ?? '#b3202a'}
+          color={palette[0] ?? PAPER.red}
           label="One colour for every letter"
           title="Cut every letter from the same paper: pick it"
           className="pp-onecolour"
-          groups={swatchGroups(palette[0] ?? '#b3202a')}
+          groups={swatchGroups(palette[0] ?? PAPER.red)}
           onChange={(c) =>
             edit(
               layer,

@@ -28,6 +28,7 @@ import { buildAdventPage, pageName, type PageData, type PageDoor } from './page'
 import { canGoBehind, picturesOf } from './pieces';
 import { keepClear, outlineBox, planDoors, skillOf } from './plan';
 import { PEEK, PEEKED, REFUSALS, drawSlip, loadHand } from './slips';
+import { PAPER } from '../model/paperColours';
 
 export interface AdventOptions {
   /** The day it is made (tests, films); default: now. */
@@ -300,7 +301,7 @@ function inside(card: Engine, p: Project, doors: DoorPlan[], k: number, s: Adven
       day.push(shaped(p, 'star', '#fbf3df', cx + side * 0.02, cy + side * 0.08, side * 0.3, side * 0.3, r() - 0.5));
     } else if (a.kind === 'sticker') {
       const shapes: ShapeKind[] = feast ? ['heart', 'star', 'bell', 'stocking'] : ['heart', 'star'];
-      const colors = ['#d8454b', '#f2c14e', '#4a9b6e', '#4f7fc4'];
+      const colors = [PAPER.brightRed, '#f2c14e', '#4a9b6e', '#4f7fc4'];
       const f = shaped(p, shapes[a.variant % shapes.length], colors[(a.variant >> 2) % colors.length], cx, cy, side * 0.66, side * 0.66, (r() - 0.5) * 0.6);
       f.sticker = { ...DEFAULT_STICKER };
       day.push(f);
@@ -397,7 +398,7 @@ export async function makeAdvent(project: Project, o: AdventOptions = {}): Promi
         const flake = shaped(p, 'snowflake', '#fbfaf6', 450, 450, (part.x1 - part.x0) * k, (part.y1 - part.y0) * k);
         flake.snow = { ...recipe, part: 0, at: [(part.x0 + part.x1) / 2, (part.y0 + part.y1) / 2] };
         bit = flake;
-      } else bit = shaped(p, (['star', 'heart', 'circle', 'rect', 'circle'] as const)[i], ['#f2c14e', '#d8454b', '#4a9b6e', '#4f7fc4', '#e98bb0'][i], 450, 450, 300, i === 3 ? 180 : 300);
+      } else bit = shaped(p, (['star', 'heart', 'circle', 'rect', 'circle'] as const)[i], ['#f2c14e', PAPER.brightRed, '#4a9b6e', '#4f7fc4', '#e98bb0'][i], 450, 450, 300, i === 3 ? 180 : 300);
       const at = await draw(e, { ...small, canvas: { ...p.canvas, widthPx: 900, heightPx: 900 }, layers: [bit] }, 0.3);
       falling.push(cutOut(e, at, [bit], 0.3).canvas);
     }
