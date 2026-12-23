@@ -9,6 +9,7 @@ import type { GlueStroke, GlueTypeId } from '../model/types';
 import { Rng, hashSeed } from '../util/random';
 import { GlueField } from './field';
 import { addCrossingPools, hotStrings, paintHotStroke } from './hotGlue';
+import { pressGroup } from './hotSim/pressed';
 import { pressField, stepProfile, type PressInput, type StepProfile } from './hotPress';
 import { handDot, handPath, type HandPath } from './handPath';
 import { clamp01, fbm2, lerp, noise1, noise2, smoothstep } from './noise';
@@ -691,10 +692,12 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
   const f = new GlueField({ width: Math.ceil((maxX - minX) * pxPerMm), height: Math.ceil((maxY - minY) * pxPerMm), pxPerMm, maxCells: 600_000, cellMm: 0.22 });
   f.setNoShape();
   const n = f.w * f.h;
-  const flat = pressField(f, press, minX, minY, layerSeed);
+  // (a photo presses the pieces onto the study's own glue, hotSim/press.ts: good and slow; the views still show today's)
+  const pressNew = !!look && look.sim === 'photo' && !hotSimOff() && !!press?.above.length && !press.below.length;
+  const flat = pressNew ? null : pressField(f, press, minX, minY, layerSeed);
   const laid: { pts: [number, number][]; halfW: number }[] = [];
   // the glue gun study's shapes (hotSim/) replace the beads where nothing is pressed into them or lies under them
-  const sim = !!look && !hotSimOff() && !press?.above.length && !press?.below.length;
+  const sim = !!look && !hotSimOff() && ((!press?.above.length && !press?.below.length) || pressNew);
   const away = sim ? new Float32Array(n).fill(1e9) : null;
   /** Where the nozzle went, per stroke (field mm): the study lays its glue along the same wandering path as today's glue. */
   const went: [number, number][][] = [];
@@ -754,6 +757,11 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
       if (shape) parts!.push({ shape, x: ox + shape.x0, y: oy + shape.y0 }); else pending++;
     });
     // (a shape that has not come yet: today's simple glue is shown for the whole map until it has)
+    if (!pending && pressNew) {
+      const g = pressGroup(parts, press!.above, minX, minY, f.w * f.mm, f.h * f.mm, skill, layerSeed);
+      parts = [g.part];
+      (globalThis as { __hotPressTold?: unknown }).__hotPressTold = { volumeIn: g.volumeIn, volumeOut: g.volumeOut, onTop: g.onTop, rests: g.rests };
+    }
     const d = pending ? null : applyHotSim(f, parts, away, look.sim === 'photo');
     // (today's threads hang on the new glue: each starts at its outline)
     if (d) hangThreads(f, d); else parts = undefined;

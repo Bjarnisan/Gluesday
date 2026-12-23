@@ -489,6 +489,46 @@ exp/glue-cross).
    cases; the model knows the order of the layers only, which is enough for the first and the third.
 6. The live map holds one thickness per cell. Air under a bridge (`pocket`) and glue that ran in under a raised edge (`below`)
    can be shown in a photo first.
+
+### Known fault: at Daycare the quick shape and the slow one differ too much (measured 23 Dec, not mended)
+
+What one sees while working (quick) is not what the photo shows (slow). The same job, a 20 mm line of 4 mm, three seeds, the
+area where the glue is thicker than 0.09 mm: at Daycare the two outlines share 0.77 of their joint area (1 = the same), at
+Weekend crafter 0.84; the quick one is wider at both (6.05 against 5.45 mm2 per mm of line at Daycare, 5.24 against 4.72 at
+Weekend). In the pictures: the upright arm of the Daycare cross is a thin line in the photo and a full bead in the views.
+Target when it is taken up: 0.9 at every level.
+
+### Pressed pieces, first step (`hotSim/press.ts`, `hotSim/pressed.ts`; photo only)
+
+Decided by the coordinator: everyone who draws glue reads one interface (per cell top, thickness, pocket, and one mesh);
+glue is grouped by what touches; a group on level paper keeps the per-stroke shapes, a group that crosses a step of 0.1 mm
+or more goes through `sim/cross/crossGlue` as a whole (key: `jobKey` plus `groundKey`); a pressed piece is a step after
+either, written against the interface.
+
+`pressPiece(w, h, cell, thick, under, options)` takes the thickness per cell and the cells the piece covers, nothing else.
+The piece is a stiff plate; a hand pushes it down with 3 to 12 N (by Pressing) at a point that lies beside the middle the
+less skill there is. Where glue touches the plate, pressure follows the Reynolds squeeze film (conjugate gradients, one
+solve for each of the plate's three speeds and one for what is too much); the three speeds follow from the balance of the
+hand's force and moments against the glue's, so glue under one side holds that side up. Thin glue cools quickly (time with
+thickness squared, 0.45 s at 0.3 mm), its viscosity rises, and that stops the plate. Glue moves from cell to cell only:
+volume in equals volume out but for rounding. What comes out at the rim stands at a slope of 0.7 and comes over the edge
+where its roll is 0.35 mm higher than the piece's top. `pressGroup` presses each piece of a layer in turn and hands back
+one shape.
+
+Numbers (`press.test.ts`, a 16 mm square, card 0.3 mm, 0.25 mm cells):
+
+| case | glue mm3 in → out | squeezed out | on the piece | piece lies at | time |
+| --- | --- | --- | --- | --- | --- |
+| a dot in the middle, God-like | 13.750 → 13.750 | 0 | 0 | 0.11 to 0.14 mm | 0.6 s of work |
+| a line 2 mm inside one edge, Weekend | 25.242 → 25.242 | 11.4 (10.0 at that edge, 0 elsewhere) | 1.4 | 0.03 to 0.18 mm, higher at the glue | 3 s |
+| the same line in the middle | 25.242 → 25.242 | 0 | 0 | 0.03 to 0.33 mm (it tips over the line) | 3 s |
+| a thick line under the edge, Daycare | 114.79 → 114.79 | 64.7 | 22.0 | 0.04 to 0.26 mm | 12 s |
+
+Not there yet: the glue that came up on the piece is counted but not drawn (it needs a glue body laid after the piece);
+the scene lays the piece on the glue's top as it does for any glue (bent over it), it does not yet take the plate's own
+height and tilt; the piece is stiff (thin paper would bend over a bead); glue that was laid long before the piece is as
+soft as fresh glue; the views (Standard, 3D) still show today's pressed glue, only the photo has this; no quick version.
+
 ## A mesh for the photo ray tracer (`app/src/raytrace/matter/field.ts`, prepared, not used)
 
 `raytrace/matter/bead.ts` bulges a dome of its own over the program's glue map. A glue that brings its own height field must

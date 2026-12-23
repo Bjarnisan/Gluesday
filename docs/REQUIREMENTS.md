@@ -4196,6 +4196,19 @@ The threads and droplets the owner approved are today's and are kept in every vi
 - Round D, 23 Dec: the tip is the glue itself drawn out to a point over its rim (a teardrop, as today's glue has it), not a ridge on top; a thread starts on glue that is at least 0.2 mm thick.
 - Not there: in a photo with the clear glue the long threads are nearly invisible (seen in the Standard view, hardly in the photo): open with the photo's glue material; the study's thin threads between dots are in the photo's list only, not in the live views; a tip that stands up (a spike) is not possible in a height map.
 
+**GLU-162 · A piece pressed onto hot glue squeezes it out at the rim and lies on it** — *In progress* (owner: team/hot-glue) · user
+
+A piece of card laid on hot glue presses it thin and wide; glue comes out at the rim where the bead was close to the edge and not where it was far; the piece lies a little higher and tilted where the glue is thick; with too much glue it comes up over the edge. The volume of the glue is kept.
+- Source: owner, 22 Dec ("where the glue is under the red felt pad, it should have gotten squished when the red felt was placed on top"); coordinator's order of 23 Dec.
+- Check: `hotSim/__tests__/press.test.ts` (dot, line under the edge, line far from it, too much glue; volume kept to 0.1 %; same input, same bytes); harness `harness.html?scene=hot-glue-press&hot=new` against `&hot=today`.
+- Not there: photo only (the views show today's pressed glue); glue on top of the piece is counted, not drawn; the piece takes the glue's top from the scene as with any glue, not the plate's own height and tilt; no quick version; not yet joined with glue across cut-outs.
+
+**GLU-164 · What one sees while working is what the photo shows (hot glue)** — *Not met* (owner: team/hot-glue) · deduced
+
+The quick shape of the views and the slow shape of the photo must agree. Known fault: at Daycare the two outlines share 0.77 of their joint area (Weekend crafter 0.84), the quick one wider; the upright arm of a Daycare cross is a full bead in the views and a thin line in the photo. Target 0.9 at every level.
+- Source: coordinator, 23 Dec.
+- Check: none kept yet (measured once by hand, see GLUE_SIM_JOINT.md "Known fault").
+
 **DOC-269 · The card’s setting is asked as a question** — *Met* (owner: team/gui-answers) · user
 
 - The status line reads "Moving a stuck piece: leaves no mark, leaves a mark, or not allowed" (these replace the names Dry fit, Stuck down and For keeps wherever they show). Below 1200 px only the chosen answer shows and a click opens the three.
