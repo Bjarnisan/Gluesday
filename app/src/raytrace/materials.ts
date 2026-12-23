@@ -4,7 +4,7 @@ import { fbm2D } from '../geometry/noise';
 import { meanColor } from '../build/pieceColour';
 import { gainOf, getPaperSurface, isOpaqueSheet, paleness, whiteness } from '../model/papers';
 import { resolvePrintMode } from '../render/Renderer';
-import { hash01 } from '../render/util';
+import { paperSpot } from '../render/paperGrainAngle';
 import { mulberry32 } from '../three/material/noise';
 import { paperPbr, type PaperPbr } from '../three/material/params';
 import { TAPE_T } from '../model/transmission';
@@ -96,7 +96,7 @@ function faceTexture(s: Sheet3D, pbr: PaperPbr, photo = false, shade = 1, pencil
   const m = s.material;
   if (!m.albedo) return null;
   const silhouette = s.piece ? resolvePrintMode(s.piece.look.paper, m.paper) === 'silhouette' : false;
-  const page = photo && !m.backUp ? backPage(m.paper, m.thicknessMm, s.piece ? [hash01(s.piece.seed, s.piece.key, 'x') * 400, hash01(s.piece.seed, s.piece.key, 'y') * 400] : [0, 0], s.piece?.look.paper.showThrough) : null;
+  const page = photo && !m.backUp ? backPage(m.paper, m.thicknessMm, s.piece ? paperSpot(s.layerId!, s.piece.key) : [0, 0], s.piece?.look.paper.showThrough) : null;
   const key = [s.materialVersion, s.piece?.look.cut?.marginFill, m.mmPerTexel, m.tornBandMm, m.coreColor, m.backUp, silhouette, photo, page ? m.thicknessMm : 0, shade, pencil].join('|');
   const hit = faces.get(m.albedo);
   if (hit && hit.key === key) return hit.tex;
@@ -229,7 +229,7 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
   // (a silhouette and a back side are plain paper; the card's own picture is shown as it is)
   const printed = s.kind !== 'card' && face && !m.backUp && print !== 'silhouette' ? printOf(upPbr, v3(m.faceColor), {
     riso: print === 'riso' || undefined,
-    place: o.quality === 'photo' && s.piece && m.albedo ? [m.albedo.width * m.mmPerTexel, m.albedo.height * m.mmPerTexel, hash01(s.piece.seed, s.piece.key, 'x') * 400, hash01(s.piece.seed, s.piece.key, 'y') * 400] : undefined,
+    place: o.quality === 'photo' && s.piece && m.albedo ? [m.albedo.width * m.mmPerTexel, m.albedo.height * m.mmPerTexel, ...paperSpot(s.layerId!, s.piece.key)] : undefined,
   }) : undefined;
   return {
     front: { ...surface(up), color: v3(m.faceColor), print: printed },

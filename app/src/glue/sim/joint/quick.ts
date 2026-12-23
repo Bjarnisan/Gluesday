@@ -35,17 +35,15 @@ export const BEAD = 0.9;
 /** How much lower a lump on a bead stays than a lump alone (learned). */
 const DRAIN = 0.25;
 /** A lump's width falls off into its bead by at most this (mm per mm of path). */
-const TAPER = 0.3;
+const TAPER_MM = 0.3;
 /** The skin evens the surface out over about this (mm). */
 const SKIN = 0.25;
 /** Less glue than this (mm3) on its own is not laid. */
 const SPECK = 0.5;
 /** Caps closer together than this (mm) are drawn as one. */
 const SAME = 0.4;
-/** Glue within this distance (mm) of a point counts as having come down "there". */
-const NEAR = 3;
-/** A bead is glue that goes on to this distance (mm) with as much again. */
-const FAR = 2 * NEAR;
+/** Glue within this distance (mm) of a point counts as having come down "there"; a bead is glue that goes on to twice this with as much again. */
+const NEAR_MM = 3;
 /** Longest step along the path between two stamps (mm). */
 const STEP = 0.3;
 /** Above this (mm) with the trigger let go the glue no longer comes down as a bead (it hangs, or becomes thread). */
@@ -67,7 +65,13 @@ const LIFT_LOW = 2.5, LIFT_HIGH = 4;
 /** Above this nozzle height (mm) the falling glue swings, by SWING mm per mm more. */
 const HIGH = 4, SWING = 0.12;
 
-export interface QuickOptions { skill?: number; seed?: number; gun?: Gun; /** for tuning only */ shape?: number; cap?: number; bead?: number; settle?: number }
+export interface QuickOptions {
+  skill?: number; seed?: number; gun?: Gun;
+  /** for tuning only */ shape?: number; cap?: number; bead?: number; settle?: number;
+  /** Other rules than the study's (default: the constants here): the shape across of a lump and of a bead (POWER), the skin's
+   *  blur (SKIN, mm), how fast a lump may run out into its bead (TAPER, mm per mm) and what counts as near (NEAR, mm). */
+  power?: readonly [number, number]; skin?: number; taper?: number; near?: number;
+}
 export interface QuickResult {
   w: number; h: number; cell: number;
   height: Float32Array;
@@ -89,7 +93,8 @@ export function heightOf(w: number, shape = SHAPE, cap = CAP): number {
 }
 
 /** The shape across: height H (1 - r^2)^p at r of the half width. A dab is half an ellipsoid (p = 0.5), a bead a parabola (p = 1). */
-const power = (line: number): number => 0.5 + 0.5 * line;
+const POWER = [0.5, 1] as const;
+const power = (line: number, pw: readonly [number, number] = POWER): number => pw[0] + (pw[1] - pw[0]) * line;
 /** Height (mm) of glue `w` mm wide that is a bead by `line` (0 = a lump alone, 1 = a bead). */
 export function heightIn(w: number, line: number, shape = SHAPE, cap = CAP, bead = BEAD): number {
   // a bead is a little flatter, and a lump that sits on a bead drains into it: it stays lower than a lump alone
@@ -100,8 +105,8 @@ export function heightIn(w: number, line: number, shape = SHAPE, cap = CAP, bead
  * Width (mm) of glue of volume `vol` (mm3) within NEAR of a point, that is a bead by `line`.
  * A lump holds (pi/4) w^2 h / (p + 1), a bead B w h per mm, B = 0.785 for p = 0.5 and 2/3 for p = 1.
  */
-export function widthOf(vol: number, line: number, shape = SHAPE, cap = CAP, bead = BEAD): number {
-  const p = power(line), a = ((Math.PI / 4) / (p + 1)) * (1 - line), b = (0.903 - 0.236 * p) * 2 * NEAR * line;
+export function widthOf(vol: number, line: number, shape = SHAPE, cap = CAP, bead = BEAD, near = NEAR_MM, pw: readonly [number, number] = POWER): number {
+  const p = power(line, pw), a = ((Math.PI / 4) / (p + 1)) * (1 - line), b = (0.903 - 0.236 * p) * 2 * near * line;
   let lo = 0, hi = 80;
   for (let i = 0; i < 32; i++) {
     const w = 0.5 * (lo + hi);
@@ -111,6 +116,7 @@ export function widthOf(vol: number, line: number, shape = SHAPE, cap = CAP, bea
 }
 export function solveQuick(c: GlueCase, cell: number, o: QuickOptions = {}): QuickResult {
   const gun = o.gun ?? GOOD_GUN, skill = o.skill ?? 1, clean = skill >= 0.999;
+  const NEAR = o.near ?? NEAR_MM, FAR = 2 * NEAR, pw = o.power ?? POWER, TAPER = o.taper ?? TAPER_MM;
   const hand: HandSample[] = clean ? c.hand.map((s) => ({ ...s })) : humanHand(c.hand, handSkill(skill), o.seed ?? 1, { strokeSeconds: gun.stroke / gun.full });
   const g = runGun(hand, gun, { endless: clean });
   const nx = Math.round(c.w / cell), ny = Math.round(c.h / cell), height = new Float32Array(nx * ny);
@@ -195,7 +201,7 @@ export function solveQuick(c: GlueCase, cell: number, o: QuickOptions = {}): Qui
     // a bead or a lump? A bead goes on beyond NEAR with as much glue again; a lump (a dab, the start of a line, a hand that
     // trembles on the spot) has little or nothing around it
     const line = Math.min(1, far / near);
-    pr[i] = Math.max(0.5 * widthOf(near, line, o.shape, o.cap, o.bead), 0.6 * cell);
+    pr[i] = Math.max(0.5 * widthOf(near, line, o.shape, o.cap, o.bead, NEAR, pw), 0.6 * cell);
     // In a lump the glue is drawn to the middle of the lump (its skin pulls it in): the stamp sits at the middle of the glue
     // nearby, the more so the less that glue is a bead.
     lump[i] = 1 - line;
@@ -229,7 +235,7 @@ export function solveQuick(c: GlueCase, cell: number, o: QuickOptions = {}): Qui
           for (let k = first[v * bw + u]; k >= 0; k = next[k])
             if ((sxs[k] - sxs[i]) ** 2 + (sys[k] - sys[i]) ** 2 <= 1) all += pv[k];
       const f = Math.min(1, 2 * lump[i]);
-      R += (Math.max(R, 0.5 * widthOf(all, 1 - lump[i], o.shape, o.cap, o.bead)) - R) * f;
+      R += (Math.max(R, 0.5 * widthOf(all, 1 - lump[i], o.shape, o.cap, o.bead, NEAR, pw)) - R) * f;
     }
     rf[i] = R;
   }
@@ -255,7 +261,7 @@ export function solveQuick(c: GlueCase, cell: number, o: QuickOptions = {}): Qui
   for (let round = 0; round < 3; round++) {
     if (round) height.fill(0);
     for (const i of caps) {
-      const sx = sxs[i], sy = sys[i], R = Math.max(rf[i] * narrow, 0.6 * cell), line = 1 - lump[i], p = power(line), H = heightIn(2 * R, line, o.shape, o.cap, o.bead);
+      const sx = sxs[i], sy = sys[i], R = Math.max(rf[i] * narrow, 0.6 * cell), line = 1 - lump[i], p = power(line, pw), H = heightIn(2 * R, line, o.shape, o.cap, o.bead);
       const i0 = Math.max(0, Math.floor((sx - R) / cell)), i1 = Math.min(nx - 1, Math.floor((sx + R) / cell));
       const j0 = Math.max(0, Math.floor((sy - R) / cell)), j1 = Math.min(ny - 1, Math.floor((sy + R) / cell));
       for (let j = j0; j <= j1; j++)
@@ -271,7 +277,7 @@ export function solveQuick(c: GlueCase, cell: number, o: QuickOptions = {}): Qui
     narrow *= (volumeOut / held) ** 0.4;
   }
   // the skin evens out what is left of the single stamps (a blur of about SKIN mm that keeps the volume)
-  const passes = Math.round((SKIN / cell) ** 2 * 2), tmp = new Float32Array(nx * ny);
+  const passes = Math.round(((o.skin ?? SKIN) / cell) ** 2 * 2), tmp = new Float32Array(nx * ny);
   for (let p = 0; p < passes; p++) {
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; tmp[k] = 0.25 * ((i > 0 ? height[k - 1] : height[k]) + 2 * height[k] + (i < nx - 1 ? height[k + 1] : height[k])); }
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; height[k] = 0.25 * ((j > 0 ? tmp[k - nx] : tmp[k]) + 2 * tmp[k] + (j < ny - 1 ? tmp[k + nx] : tmp[k])); }

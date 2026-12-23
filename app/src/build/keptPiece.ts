@@ -32,7 +32,7 @@ const SPARE_MM = 0.3;
 const REACH_MM = 4.5;
 
 /** One sample of a torn run: where (layer build px), how far the edge strays there and how far behind it the print ends, mm. */
-interface Torn {
+export interface Torn {
   x: number;
   y: number;
   out: number;
@@ -57,6 +57,14 @@ function tornSamples(o: KeptOpts, p: BuiltPiece): Torn[] {
     along.forEach((s, i) => out.push({ x: s.x * o.pxPerMm, y: s.y * o.pxPerMm, out: skips[i] + s.tongue + 0.12 * fbm2D(s.x, s.y, seed, 0.7, 2), gap: s.gap }));
   });
   return out;
+}
+
+/**
+ * How far behind the torn edge the print ends at this sample, mm: the width of the pale rim along the edge. One function of the
+ * sample, so that widths measured on real tears (a rim that widens, thins out to nothing in places) can go in here.
+ */
+export function rimWidthMm(s: Torn): number {
+  return s.gap;
 }
 
 /** For each pixel near a torn run: the distance to it (mm) and which sample is nearest. */
@@ -259,9 +267,11 @@ export function keptPieces(pieces: BuiltPiece[], o: KeptOpts): BuiltPiece[] {
       let left = 0;
       for (let k = 0; k < n; k++) {
         const q = 4 * k, t = torn ? torn.d[k] : 99;
-        const by = t < 99 ? samples[torn!.at[k]] : null;
-        const spare = by && t < 1.6 ? by.out * o.pxPerMm : SPARE_MM * o.pxPerMm;
-        const inside = Math.max(-p.pad, sdf[k] + spare);
+        const near = t < 99 ? samples[torn!.at[k]] : null;
+        const tornIn = Math.max(-p.pad, sdf[k] + (near && t < 1.6 ? near.out : SPARE_MM) * o.pxPerMm);
+        // (only where the tear is the nearer edge: a side the scissors cut stays sharp, however close the tear runs by it)
+        const by = near && tornIn <= fields[q] ? near : null;
+        const inside = by ? tornIn : Math.max(-p.pad, sdf[k] + SPARE_MM * o.pxPerMm);
         outline[k] = p.rings.length ? Math.min(drawn[k], inside) : fields[q];
         if (inside < fields[q]) {
           // cut here: no flap, no crease from the part that went
@@ -272,7 +282,7 @@ export function keptPieces(pieces: BuiltPiece[], o: KeptOpts): BuiltPiece[] {
         if (fields[q] > 0) left++;
         if (by && fields[q] > -2 * o.pxPerMm) {
           // (in G, below 0, as for any torn piece: build/rasterize.ts stampTornLine)
-          const v = Math.min(fields[q] - by.gap * o.pxPerMm, 23);
+          const v = Math.min(fields[q] - rimWidthMm(by) * o.pxPerMm, 23);
           fields[q + 1] = Math.max(-p.pad, v) - TORN_LINE_BIAS;
         }
       }

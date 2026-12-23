@@ -94,7 +94,7 @@ export const PHOTO_SKY = /* wgsl */ `
       }
       for (var k = 0; k < 2; k++) {
         let q = shades[k]; if (q.far <= 0.0) { continue; }
-        if (traceRay(/*?leaf*/outPos(/*!*/q.org/*?leaf*/)/*!*/, /*?leaf*/outDir(/*!*/q.to/*?leaf*/)/*!*/, 0.0, q.far, true, NONE).tri == NONE && fibresLet(p, q.to, ng)) { L += min(q.light * open, vec3f(P.clampL)); }
+        if (traceRay(/*?leaf*/outPos(/*!*/q.org/*?leaf*/)/*!*/, /*?leaf*/outDir(/*!*/q.to/*?leaf*/)/*!*/, 0.0, q.far, true, NONE).tri == NONE && fibresLet(p, q.to, ng)) { L += min(q.light * open * lensed, vec3f(P.clampL)); }
       }`;
 
 /**
@@ -205,7 +205,7 @@ export const WIDE_FIT = /* wgsl */ `{
       let q = vec2i(g.xy) + vec2i(x, y) * i32(D0.step); if (any(q < vec2i(0)) || any(q >= vec2i(D0.size))) { continue; }
       let k = u32(q.y) * D0.size.x + u32(q.x); let s = load(k);
       let nq = normalize(aux[k * 2u + 1u].xyz + vec3f(0.0, 0.0, 1e-6)); let zq = aux[k * 2u].w / aux[k * 2u + 1u].w;
-      var w = exp(-abs(lum(s.rgb) - l0) / sl - abs(zq - z) / D0.zMm) * pow(max(0.0, dot(n, nq)), 64.0);
+      var w = exp(-abs(dot(s.rgb, eye) - l0) / sl - abs(zq - z) / D0.zMm) * pow(max(0.0, dot(n, nq)), 64.0);
       if (k != i) { w *= exp(-5.0 * max(0.0, length(log(alb(i)) - log(alb(k))) - 0.3)); }
       let dn = nq.xy - n.xy; wf += w; wc += w * s.rgb; wm += w * dn; wn += w * vec3f(dn.x * dn.x, dn.y * dn.y, dn.x * dn.y); wx += w * dn.x * s.rgb; wy += w * dn.y * s.rgb;
     } }

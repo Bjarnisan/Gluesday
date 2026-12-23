@@ -53,6 +53,7 @@ uniform sampler2D u_pic, u_high, u_table;   // the finished scene, its heights, 
 uniform vec4 u_map;          // mm of the picture's first pixel (its corner), mm per pixel
 uniform vec2 u_slope;        // towards the lamp
 uniform float u_cast;        // how dark the shadow of a raised edge is (0 = there is nothing it could fall on)
+uniform float u_cut;         // nothing around the card (render/cutSheet.ts): 1 its colour as if the paper went on, 2 how much is paper
 uniform float u_pxPerMm;
 ${edge(true)}
 void main() {
@@ -65,12 +66,13 @@ void main() {
   vec2 q = p + e.xy;
   float far = outside(q);
   float a = cover(far, pix);
-  if (dot(e.xy, e.xy) < 1e-6) return;
+  if (dot(e.xy, e.xy) < 1e-6) { if (u_cut > 1.5) discard; return; }
   // (just inside the straight edge: the pixels on it are half table)
   vec2 in_ = clamp(q, vec2(1.6 * pix), u_cardMm - 1.6 * pix);
   vec4 card = sharp(u_pic, (in_ - u_map.xy) / u_map.zw, last);
   float open = hole(q) * step(far, 0.0);
   a *= 1.0 - open;
+  if (u_cut > 1.5) { o_color = vec4(a); return; }
   if (a < 1.0) {
     vec2 c = q - 0.5 * u_cardMm, over = abs(c) - 0.5 * u_cardMm, off = q;
     float least = 1.2 * pix;
@@ -87,7 +89,8 @@ void main() {
     o_color = vec4(mix(around, card.rgb, a), 1.0);
     if (a < 0.5) o_height = texelFetch(u_high, there, 0);
   }
-  else o_color = vec4(card.rgb, 1.0);
+  // (nothing around it: the paper's own colour all the way, how much of the pixel is paper the cover says)
+  if (a >= 1.0 || u_cut > 0.5) o_color = vec4(card.rgb, 1.0);
   if (a >= 0.5) o_height = texelFetch(u_high, clamp(ivec2((in_ - u_map.xy) / u_map.zw), ivec2(0), last), 0);
 }`;
 

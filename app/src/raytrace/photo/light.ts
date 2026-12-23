@@ -104,8 +104,8 @@ export interface ShotLight {
   steep?: number;
   /** For a card that stands: the share it would be if it lay. Its front is to stay as light as with that (shape/standing.ts exposed). */
   lying?: number;
-  /** The same two when the main light is no window but a lamp, a candle or a fire. */
-  dusk?: { room: number; lying?: number };
+  /** What is otherwise when the main light is no window but a lamp, a candle or a fire. */
+  dusk?: Pick<ShotLight, 'hard' | 'high' | 'room' | 'lying'>;
   /** The colours of window and room, times: 1 a warm window in a cool room, -1 the other way round (a grey sky, wood and lamps indoors). In
    *  the evening the lamp is what it is and only the room changes, 0 by default. */
   tint?: number;
@@ -144,6 +144,11 @@ export function shareOut(p: Placed): V3 {
   return by.map((x) => (x * (1 + usual)) / (k + usual)) as V3;
 }
 
+/**
+ * With the camera to the inside of a card the lamp stands on the viewer's side (camera.ts `lit`, 130 degrees round), and goes only this share of `turn` further, 19 degrees
+ * at most. Beyond that it comes to stand behind one of the pages: the table between them goes black, and the front of the card shows through.
+ */
+export const INTO = 0.6;
 /** All lamps go round the upright through `mid`. */
 export function turned(p: Placed, mid: V3, by: number): Placed {
   const c = Math.cos(by), s = Math.sin(by), r = ([x, y, z]: V3): V3 => [c * x - s * y, s * x + c * y, z];
@@ -171,6 +176,8 @@ export interface Placed {
   /** And its share. */
   room: number;
   lying?: number;
+  /** How hard the light of the shot is (ShotLight). */
+  hard?: number;
 }
 
 /** The share of its light that is lost over 150 mm of table round `mid`, going away from it. */
@@ -180,21 +187,23 @@ export function fallOff(l: RtLight, mid: V3): number {
 }
 
 /** The rig's lamps as things round the table. `mid` = the middle of the card's face, mm. */
-export function placeLamps(rig: RigGpu, mid: V3, shot: ShotLight = { high: 1, loss: 1 }): Placed {
+export function placeLamps(rig: RigGpu, mid: V3, asked: ShotLight = { high: 1, loss: 1 }): Placed {
   const lamps: RtLight[] = [], suns: RtRigLight[] = [];
   const seen = lampsFromRig(rig, mid);
   // an old card has one lamp without a kind, at no distance: it lies by a window
   if (rig.classic && seen[0]) seen[0] = { ...seen[0], kind: 'window', half: Math.max(seen[0].half, 0.35) };
   let white = 0;
-  const day = seen[0]?.kind === 'window', hard = shot.hard ?? 0;
+  const day = seen[0]?.kind === 'window', shot: ShotLight = day ? asked : { ...asked, ...asked.dusk }, hard = shot.hard ?? 0;
   // what a white sheet shows of each. In a shot the wall across and a studio's other lamps give less, the more the harder it is, and the main light gives what
   // they lose: the sheet stays as light as it was. (Three soft lamps overhead shine under every piece: of the edges on a real card 40 % are darker than half,
   // with them 6 %, without 27 %)
   const flats = seen.map((l, i) => { const k = i > 0 && l.kind === 'window' ? 0.35 : 1; return [0, 1, 2].map((c) => rig.col[4 * i + c] * k) as V3; });
   let lost = 0;
   if (shot.hard !== undefined && seen[0]?.kind !== 'flash') seen.forEach((l, i) => {
-    if (!i || (l.kind !== 'window' && l.kind !== 'softbox')) return;
-    const less = l.kind === 'window' ? 0.7 * hard : 0.6 + 0.34 * hard;
+    // (a lamp that is on by day is weak beside the sky: by snow light an orange one gave a fifth of all light, and the table was brown)
+    const indoors = day && l.kind !== 'window' && l.kind !== 'softbox' && l.kind !== 'sun' && l.kind !== 'flash';
+    if (!i || (l.kind !== 'window' && l.kind !== 'softbox' && !indoors)) return;
+    const less = indoors ? 0.9 : l.kind === 'window' ? 0.7 * hard : 0.6 + 0.34 * hard;
     lost += less * luminance(flats[i]);
     flats[i] = flats[i].map((x) => x * (1 - less)) as V3;
   });
@@ -235,7 +244,7 @@ export function placeLamps(rig: RigGpu, mid: V3, shot: ShotLight = { high: 1, lo
     lamp.radiance = lamp.radiance.map((x) => x / own) as V3;
     lamps.push(lamp);
   });
-  return { lamps, suns, key: seen[0] ?? null, white, roomTint: day ? ROOM_TINT : [1, 1, 1], shotTint: roomTint(shot.tint ?? (day ? 1 : 0)), room: shot.room ?? ROOM_SHARE, lying: shot.lying, ...(day ? {} : shot.dusk) };
+  return { lamps, suns, key: seen[0] ?? null, white, roomTint: day ? ROOM_TINT : [1, 1, 1], shotTint: roomTint(shot.tint ?? (day ? 1 : 0)), room: shot.room ?? ROOM_SHARE, lying: shot.lying, hard: shot.hard };
 }
 
 /** How much of a lamp's own colour a camera leaves in the picture when it balances the white by itself: candlelight stays warm. */
@@ -280,13 +289,13 @@ export interface Sky {
   table: Float32Array<ArrayBuffer>;
 }
 
-/** What a flat white sheet shows of a room picture: rgb. */
-export function skyFlat(px: Float32Array, size: number): V3 {
+/** What a white sheet that faces `n` shows of a room picture: rgb; one that lies: all of it. */
+export function skyFlat(px: Float32Array, size: number, n?: V3): V3 {
   const up: V3 = [0, 0, 0];
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
     const sx = ((i + 0.5) / size) * 2 - 1, sy = ((j + 0.5) / size) * 2 - 1;
     const x = (sx + sy) / 2, y = (sx - sy) / 2, z = 1 - Math.abs(x) - Math.abs(y), l = Math.hypot(x, y, z);
-    const w = (2 / (size * size * l ** 3)) * (z / l) / Math.PI; // solid angle of the texel, times the cosine, over pi
+    const w = (2 / (size * size * l ** 3)) * ((n ? Math.max(0, x * n[0] + y * n[1] + z * n[2]) : z) / l) / Math.PI; // solid angle of the texel, times the cosine, over pi
     for (let c = 0; c < 3; c++) up[c] += px[(j * size + i) * 4 + c] * w;
   }
   return up;

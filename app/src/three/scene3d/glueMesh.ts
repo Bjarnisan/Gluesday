@@ -31,6 +31,8 @@ export interface GlueMesh {
    */
   strands?: number[][][];
   bubbles?: number[][];
+  /** Hot glue with pieces pressed on it: the height (world mm) at which a piece's underside came to rest, under that piece and within `reach` mm beside it; NaN elsewhere. */
+  rest?: (X: number, Y: number, reach: number) => number;
   /** Per vertex: thickness mm, distance to the outline mm, haze or density of flakes 0..1, slope of the top (tangent). */
   glue: Float32Array;
   /** Opacity of the layer. */

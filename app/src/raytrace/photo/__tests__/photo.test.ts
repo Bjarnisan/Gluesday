@@ -5,11 +5,11 @@ import { createProject } from '../../../model/factory';
 import { computeLight } from '../../../render/light';
 import { luminance, type RtCamera, type RtScene, type V3 } from '../../scene';
 import { PARAMS_BYTES, traceWgsl } from '../../shaders';
-import { aim, ANGLES } from '../camera';
+import { aim, ANGLES, anglesOf, type CardShot } from '../camera';
 import { blackOf, PIVOT } from '../black';
 import { casual, keepsWords, lensTint, lightOf, nightOf, whiteOf } from '../casual';
 import { aboutTime, guessMs, pictureSize } from '../job';
-import { aliasTable, FALL_OFF, FALL_OFF_OTHER, fallOff, flatOf, glow, keptWarmth, lowered, makeSky, placeLamps, ROOM_SHARE, SHAPE, shareOut, SKY_CELLS, skyFlat, turned, turnOf, whiteAt, windowHeight } from '../light';
+import { aliasTable, FALL_OFF, FALL_OFF_OTHER, fallOff, flatOf, glow, INTO, keptWarmth, lowered, makeSky, placeLamps, ROOM_SHARE, SHAPE, shareOut, SKY_CELLS, skyFlat, turned, turnOf, whiteAt, windowHeight } from '../light';
 import { lightness, metered } from '../meter';
 import { footprint, layTable, tiles, type Patch } from '../table';
 import { PHOTO_PRESENT_WGSL } from '../wgsl';
@@ -198,6 +198,14 @@ describe('the lamps', () => {
     expect(flatOf(b.lamps[0], mid)).toBeCloseTo(flatOf(a.lamps[0], mid), 9);
     expect(b.lamps[0].center).not.toEqual(a.lamps[0].center);
   });
+  it('looking into a card, no shot has the lamp behind a page', () => {
+    const lit = anglesOf({ pose: 'standing', angle: 1.2 } as CardShot).find((a) => a.lit)!.lit!;
+    for (let n = 0; n < 60; n++) {
+      const at = lit - ((lightOf('card', n, 218, true).turn ?? 0) * INTO * 180) / Math.PI;
+      expect(at).toBeGreaterThan(105);
+      expect(at).toBeLessThan(155);
+    }
+  });
   it('a window stands as high as it was set, and a shot may have it lower', () => {
     expect(windowHeight(55)).toBe(55);
     expect(windowHeight(55, 0)).toBeCloseTo(26.2);
@@ -221,6 +229,7 @@ describe('the lamps', () => {
       expect(by('daylight-window')).toBe(s.room);
       for (const rig of ['warm-evening', 'candlelight', 'cosy-fireside']) expect(by(rig)).toBeLessThan(0.13);
       expect(by('candlelight')).toBe(s.dusk!.room);
+      expect(placeLamps(rigOf('candlelight'), [74, 105, 0.3], s).hard).toBeGreaterThanOrEqual(0.75);
     }
   });
   it('a window that shines along the table loses no more light over it than FALL_OFF says', () => {
