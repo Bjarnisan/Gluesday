@@ -12,6 +12,8 @@ import { cardSheetImage } from '../papermill/maps';
 import type { GlueLayer, Layer, Project, TapeLayer } from '../model/types';
 import type { BuiltLayer } from '../build/types';
 import { LayerBuilder, isBuiltLayer, isPieceLayer } from '../build/builder';
+import { ownTear } from '../build/ownTear';
+import { cardOutline } from '../cut/cardOutline';
 import { craftLocalBox, craftRings, hitCraft } from '../craftbox/model';
 import { seamLayer } from '../craftbox/seamLayer';
 import { backLayers } from '../craftbox/backSide';
@@ -114,6 +116,9 @@ export const LOST_AGAIN_MS = 60_000;
 export const CONTEXT_FALLBACK_TEXT = 'The graphics card was reset, so your card is drawn with the Standard renderer again.';
 
 type WarmableRenderer = EngineRenderer;
+
+/** How long a layer across a torn card edge must lie still before it is torn where it lies, ms. */
+const OWN_EDGE_STILL_MS = 160;
 
 export class Engine {
   /** Harness switches: boxStacking = the pre-R2 layer stacking by world bounding boxes (A/B renders only). */
@@ -828,6 +833,8 @@ export class Engine {
     }
     // pin holes (craftbox/pins.ts): those in the card lie under everything, a pierced piece shows its own on top
     const punct = punctureLayers(project);
+    // (a torn card: what lies across its edge tears along a line of its own, build/ownTear.ts)
+    const torn = !!cardOutline(project)?.torn;
     const ordered = project.layers.some(isPins) ? [...project.layers.filter(isPins), ...project.layers.filter((l) => !isPins(l))] : project.layers;
     for (const layer of ordered) {
       if (!gi.visible(layer)) continue;
@@ -856,7 +863,8 @@ export class Engine {
         const thick = Math.max(0, ...built.pieces.map((p) => p.paper.thicknessMm + p.elevationMm));
         placed.push({ fp, box, top: base + elevationMm + thick });
       }
-      const rl: RenderLayer = { layer, built, baseHeightMm: base, elevationMm, layerMatrix: m };
+      let rl: RenderLayer = { layer, built, baseHeightMm: base, elevationMm, layerMatrix: m };
+      if (built && torn) rl = this.ownEdge(project, rl);
       if (project.crease?.letters && built) layers.push(...this.looseLetters(project, rl));
       else layers.push(rl);
       if (built?.seam) layers.push(seamLayer(rl));
@@ -914,6 +922,34 @@ export class Engine {
       layers: [...front, ...behind.map((rl) => ({ ...rl, baseHeightMm: top }))],
       candle: input.candle && { ...input.candle, behind: [] },
     };
+  }
+
+  private ownCache = new WeakMap<BuiltLayer, { mk: string; out: { runs: number[][]; built: BuiltLayer } | null; layer?: [Layer, Layer]; moving?: { mk: string; since: number } }>();
+  /**
+   * A layer across a torn card edge, torn along its own line (build/ownTear.ts): its pieces, and a layer that says so to the
+   * views (`fromDesk.torn` for the band and hairs of a torn run, `overEdge` 'out' as it trims itself). While it is being
+   * moved it keeps today's trim at the card's line; once it has lain still for a moment it is torn where it lies.
+   */
+  private ownEdge(project: Project, rl: RenderLayer): RenderLayer {
+    const built = rl.built!, l = rl.layer;
+    const mk = `${cardOutline(project)?.key}|${l.seed}|${l.overEdge}|${project.background.overEdge}|${Array.from(rl.layerMatrix).map((v) => v.toFixed(3)).join(',')}`;
+    let hit = this.ownCache.get(built);
+    if (hit && hit.mk !== mk) {
+      // (moved: wait until it lies still)
+      const now = performance.now();
+      if (hit.moving?.mk !== mk) hit.moving = { mk, since: now };
+      if (now - hit.moving.since < OWN_EDGE_STILL_MS) {
+        setTimeout(() => this.requestRender(), OWN_EDGE_STILL_MS + 10);
+        return rl;
+      }
+    }
+    if (!hit || hit.mk !== mk) {
+      const t = ownTear(project, l, built, rl.layerMatrix);
+      this.ownCache.set(built, (hit = { mk, out: t && { runs: t.runs, built: t.built } }));
+    }
+    if (!hit.out) return rl;
+    if (hit.layer?.[0] !== l) hit.layer = [l, { ...l, overEdge: 'out', fromDesk: { ...(l.fromDesk ?? { v: 1 }), torn: [...(l.fromDesk?.torn ?? []), ...hit.out.runs] } }];
+    return { ...rl, layer: hit.layer[1], built: hit.out.built };
   }
 
   private letterCache = new WeakMap<BuiltLayer, { at: object; out: { built: BuiltLayer; pose: LetterPose | null }[] }>();

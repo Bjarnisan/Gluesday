@@ -45,7 +45,7 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 
 | Area | Met | Partly met | In progress | Designed | Planned | Not started | Unverified | Standing rule | Superseded | Built | Total | User | Deduced |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| CUT | 47 | 84 | 1 | 30 | 21 | 0 | 0 | 0 | 6 | 0 | 189 | 48 | 141 |
+| CUT | 47 | 85 | 1 | 30 | 21 | 0 | 0 | 0 | 6 | 0 | 190 | 49 | 141 |
 | SKL | 19 | 21 | 0 | 21 | 4 | 0 | 0 | 1 | 8 | 0 | 74 | 15 | 59 |
 | PAP | 16 | 30 | 0 | 3 | 13 | 0 | 0 | 0 | 1 | 0 | 63 | 13 | 50 |
 | GLU | 26 | 47 | 7 | 68 | 5 | 0 | 0 | 0 | 0 | 0 | 153 | 52 | 101 |
@@ -57,7 +57,7 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | UI | 56 | 35 | 3 | 11 | 0 | 0 | 0 | 8 | 7 | 1 | 121 | 38 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 0 | 8 | 0 | 0 | 50 | 13 | 37 |
 | NFR | 50 | 20 | 2 | 39 | 3 | 1 | 2 | 33 | 4 | 0 | 154 | 22 | 132 |
-| **Total** | **506** | **399** | **24** | **259** | **62** | **2** | **2** | **52** | **32** | **2** | **1340** | **318** | **1022** |
+| **Total** | **506** | **400** | **24** | **259** | **62** | **2** | **2** | **52** | **32** | **2** | **1341** | **319** | **1022** |
 
 The counts are from 23 Dec: every row of the area sections and every line of their Superseded lists, counted by its Status word and its area prefix by a script. *Built* (RND-180, UI-123) is not a status word yet; those rows are counted in a column of their own.
 
@@ -72,7 +72,7 @@ Nobody owns these yet, unless an owner is named. Each needs an owner or a decisi
 
 Each line says what is still missing. The full entry is in its area section. This list holds every row whose Status is Partly met, grouped by area and regenerated from the rows on 23 Dec by script, so it matches the counts in the At a glance table; the Status word on each row is the authority (see docs/REQUIREMENTS_AUDIT_21DEC.md).
 
-**Cutting (CUT)**: 84 rows
+**Cutting (CUT)**: 85 rows
 
 - **CUT-006** · Laser cutter cut option (owner: build order: L4, print-adjust design): A real laser-cutter option, separate from the die cut, with kerf, browned wall, smoke and set-up skill (CUT-008, CUT-149).
 - **CUT-013** · Scissor cuts look hand-made (owner: build order: W2 csg, then scissors calibration pass after W6): the blind judge still flagged the new scissors tiles as computer-drawn in 34 of 35 (27 by subject shape, 7 of 8 judged on the cut alone: uniform chew and square steps at kid levels,...
@@ -158,6 +158,7 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **CUT-194** · A shape of one's own (owner: team/card-shapes): See the row for what is still missing.
 - **CUT-195** · Where a shape does not show yet, it says so (owner: team/card-shapes): See the row for what is still missing.
 - **CUT-197** · In a photo the card's torn edge is torn paper (owner: team/scissor-strokes): See the row for what is still missing.
+- **CUT-198** · A piece across the card's torn edge tears on a line of its own (owner: this session): See the row for what is still missing.
 
 **Skill (SKL)**: 21 rows
 
@@ -633,7 +634,7 @@ Each entry gives the ID and title, the status (with owner), whether the user ask
 
 ## Cutting (CUT)
 
-Which cutting tools exist and how their edges look, and how skill, scale, rotation, paper grain, holes, margins and copying change a cut. 189 requirements (47 met, 84 partly met, 1 in progress, 30 designed, 21 planned, 6 superseded).
+Which cutting tools exist and how their edges look, and how skill, scale, rotation, paper grain, holes, margins and copying change a cut. 190 requirements (47 met, 85 partly met, 1 in progress, 30 designed, 21 planned, 6 superseded).
 
 **CUT-001 · Scissors cut tool** — *Met* · user
 
@@ -2087,6 +2088,14 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 
 The skill ladder (five named levels, no gating), the master and per-category skill mixer, material quality, and how skill shows in the cursor and the UI. 74 requirements (19 met, 21 partly met, 21 designed, 4 planned, 1 standing rule, 8 superseded).
 
+
+**CUT-198 · A piece across the card's torn edge tears on a line of its own** — *Partly met* (owner: this session) · user
+
+- A piece that lies across the torn edge of the card is torn there too, but as a sheet of its own: its line follows the card's tear loosely, inside or outside it, and is torn as its own paper (its fibre length, core, colour). Where it ends inside the card's line the card's torn core shows in front of it; where it reaches outside it hangs over the table with its own shadow. Cut and burnt card edges, cards without a tear, and pieces let stick out over the edge are as they were.
+- Source: 23 Dec, the owner on a photo of a torn heart with letters across the torn edge: "The letters tear shouldn't align perfectly with the tear in the card as it's a different element and often a different material", and "The tear looks amazingly realistic overall though" (so the look of the tear stays).
+- Check: Tear the demo card as a heart, put the lettering across its edge and look at Standard, 3D paper and a photo at Daycare, Weekend crafter and God-like.
+- Evidence: Built 23 Dec. `app/src/build/ownTear.ts`: the card's torn line (`cardEdgeAt`, the one Standard draws) moved by a slow wobble of the layer's own seed, up to 2.2 / 1.5 / 0.9 / 0.3 mm from Daycare to God-like, never more than 0.6 mm into the piece, and torn as the piece's paper by the rule of a torn half from the desk (`keptPiece.ts`). `app/src/engine/Engine.ts` hands every view these pieces, with a layer that trims itself and is torn along those runs, so Standard, 3D paper and the photo draw the same line; a layer being moved keeps the card's trim until it has lain still for 160 ms. Test `build/__tests__/ownTear.test.ts` (three of its five checks failed first; the other two guard what must not change): the line strays from the card's both ways, by more than 0.3 mm on average at Weekend crafter and less at God-like; it never takes more than 1.5 mm beyond the card's line, at Daycare either; the band of its tear is its own paper's in 3D paper and the photo, and its pieces keep their paper in Standard; none of the three views trims it at the card's line; a cut card, a piece away from the edge and one that sticks out keep the very same objects. Pictures before and after at three levels, Standard: `docs/research/torn-pieces/`.
+- Missing: tape lying across the edge is still trimmed at the card's line, not torn; cloth, felt and foil pieces tear by the same rule as paper (by their own numbers), not looked at; 3D paper and the photo not looked at yet. A letter the line goes through loses at most 1.3 mm more than the card's own trim took (Daycare, three seeds in the test; 1.5 allowed).
 **SKL-01 · Overall card-maker skill** — *Designed* (owner: build order) · user
 
 - The user can set an overall skill level for the card maker.
