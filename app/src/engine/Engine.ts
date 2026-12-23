@@ -37,6 +37,7 @@ import { setPieceOutlineSource } from '../model/peelMarks';
 import type { LetterPose } from '../crumple/record';
 import { creaseMap, onCreasesReady, startBake, whenCreasesReady } from '../crumple/maps';
 import { hotSimSync, onHotGlueReady } from '../glue/hotSim/cache';
+import { drawWhole } from '../render/onItsWay';
 import { depositCache, isBadDeposit, onGlitterDecoded, startDecode, whenGlitterReady } from '../glitter/deposit/cache';
 import { glueLocalBox, hitGlueStrokes, layerScaleXY, strokeOutline, type LocalBox } from './layerGeometry';
 import { tapeOutline, tapePose } from '../glue/tapePose';
@@ -1322,10 +1323,9 @@ export class Engine {
     const want = exportSize(project, scale);
     // (edit: the time view leaves single pieces out of the picture, src/timemachine/maps.ts)
     const made = (): RenderInput => (edit ? edit(this.renderInput(project)) : this.renderInput(project));
-    let input = made();
     const draw = async () => {
-      const r = this.renderer!;
-      r.missedFullPiece = false;
+      if (!this.renderer || !this.project) throw new Error('engine not attached');
+      const r = this.renderer, input = made();
       const flame = r.flame;
       r.flame = this.exportFlame;
       // a file is always the flat card, also while the folded card is being looked at
@@ -1335,21 +1335,15 @@ export class Engine {
       hotSimSync(true);
       try {
         const px = tilted && r.orbitToPixels ? r.orbitToPixels(input, tilted, want.w, want.h, quality) : r.renderToPixelsAsync ? await r.renderToPixelsAsync(input, scale, quality) : r.renderToPixels(input, scale, quality);
-        return { r, px };
+        return px;
       } finally {
         hotSimSync(false);
         if (posed) posed.pose = this.scenePose ?? undefined;
         r.flame = flame;
       }
     };
-    let { r, px } = await draw();
-    // an export never leaves a feature out: wait (without blocking) for the program the frame missed, then draw again
-    for (let tries = 0; r.missedFullPiece && tries < 3; tries++) {
-      while (this.renderer === r && r.pieceWait?.()) await new Promise((res) => setTimeout(res, 100));
-      if (!this.renderer || !this.project) throw new Error('engine not attached');
-      input = made();
-      ({ r, px } = await draw());
-    }
+    // an export never leaves a feature out: what is still on its way is waited for (without blocking), then it draws again
+    const { drawn: px } = await drawWhole(() => this.renderer, draw);
     if (!tilted && (px.width !== want.w || px.height !== want.h)) console.warn(`export: ${px.width}x${px.height} px, outputSize says ${want.w}x${want.h}`);
     const c = new OffscreenCanvas(px.width, px.height);
     const ctx = c.getContext('2d')!;
