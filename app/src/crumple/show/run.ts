@@ -109,7 +109,7 @@ export async function crumpleShow(seed?: number): Promise<Outcome | null> {
   let stopped = false;
   let begun = seed === undefined ? takeReady(project) : (forget(), null);
   let skipped = false;
-  const box = panel(() => stop(), () => {
+  const box = panel(!reduced, () => stop(), () => {
     skipped = true;
     begun?.worker.postMessage({ do: 'hurry' } satisfies HurryJob);
   });
@@ -120,7 +120,7 @@ export async function crumpleShow(seed?: number): Promise<Outcome | null> {
   };
   running = { stop };
   const key = (e: KeyboardEvent) => {
-    if (e.key !== 'Escape') return;
+    if (e.key !== 'Escape' || escIsFor(e.target)) return;
     e.preventDefault();
     e.stopPropagation();
     stop();
@@ -152,7 +152,7 @@ export async function crumpleShow(seed?: number): Promise<Outcome | null> {
     const { survey, story } = begun;
     if (reduced) {
       box.say('Crumpling the card and smoothing it out again…');
-      await until(() => !!story.bytes || !!story.failed || stopped);
+      await worked(story, box, () => stopped);
       check();
     } else {
       const seen = candleOut(st().ui.renderOn ? project : workingView(project));
@@ -234,13 +234,15 @@ interface Story {
   blob: Blob | null;
   bytes: Uint8Array | null;
   failed: Error | null;
+  /** So much of it is worked out, 0..1. */
+  far: number;
 }
 
 /** The creases, stored as they will be with the card. */
 const blobOf = (s: Story): Blob => (s.blob ??= new Blob([s.bytes as Uint8Array<ArrayBuffer>], { type: CREASE_MIME }));
 
 function follow(worker: Worker, survey: Survey, seed: number, project: Project, hurry: boolean): Story {
-  const s: Story = { id: newId('cr_'), sheet: null, frames: [], pressed: [], fates: null, ball: null, lines: null, marks: null, bytes: null, blob: null, failed: null };
+  const s: Story = { id: newId('cr_'), sheet: null, frames: [], pressed: [], fates: null, ball: null, lines: null, marks: null, bytes: null, blob: null, failed: null, far: 0 };
   worker.onmessage = ({ data: m }: MessageEvent<StoryMessage>) => {
     if (m.is === 'sheet') s.sheet = m;
     else if (m.is === 'frame') s.frames.push(m.frame);
@@ -249,13 +251,15 @@ function follow(worker: Worker, survey: Survey, seed: number, project: Project, 
       if (!m.ball) return;
       s.fates = s.pressed[s.pressed.length - 1];
       s.ball = { time: s.frames[s.frames.length - 1]?.time ?? 0, bend: m.bend, peak: m.peak };
-    } else if (m.is === 'lines') s.lines = m.lines;
+    } else if (m.is === 'far') s.far = m.share;
+    else if (m.is === 'lines') s.lines = m.lines;
     else if (m.is === 'marks') s.marks = m.marks;
     else s.bytes = m.bytes;
   };
   worker.onerror = (e) => (s.failed = new Error(e.message || 'the crumple worker stopped'));
   const { w, h, solid, sight, core } = survey;
-  worker.postMessage({ do: 'story', w, h, seed, solid, sight, core, hurry } satisfies StoryJob);
+  const { paper } = project.background;
+  worker.postMessage({ do: 'story', w, h, seed, thicknessMm: paper.thicknessMm ?? getPaperType(paper.type).thicknessMm, solid, sight, core, hurry } satisfies StoryJob);
   return s;
 }
 
@@ -464,7 +468,11 @@ function settle(pos: Float32Array, plan: Float32Array, k: number, eye: number): 
 
 async function finishUnseen(story: Story, box: Panel, stopped: () => boolean): Promise<void> {
   box.say('Working out the last creases…');
-  await until(() => !!story.bytes || !!story.failed || stopped());
+  await worked(story, box, stopped);
+}
+/** Until the creases are there: some seconds, and the note shows how far it is. */
+async function worked(story: Story, box: Panel, stopped: () => boolean): Promise<void> {
+  await until(() => (box.far(story.far), !!story.bytes || !!story.failed || stopped()));
 }
 
 const SAYS: Record<StoryFrame['phase'], string> = {
@@ -592,6 +600,8 @@ async function loosePieces(stage: Stage, story: Story, survey: Survey, prev: Pro
 
 interface Panel {
   say(text: string): void;
+  /** How far the work is, 0..1: a line under the words. */
+  far(share: number): void;
   show(canvas: HTMLCanvasElement): void;
   /** A canvas under the sheet. */
   under(): HTMLCanvasElement;
@@ -600,7 +610,12 @@ interface Panel {
   close(): void;
 }
 
-function panel(onStop: () => void, onSkip: () => void): Panel {
+/** The rest of the app goes on while a card is crumpled: Esc closes a menu or a window that is open, or leaves a field, before it stops this. */
+const escIsFor = (at: EventTarget | null): boolean =>
+  !!document.querySelector('[role="menu"], [aria-modal="true"], [role="alertdialog"]') || (at instanceof Element && !!at.closest('input, textarea, select, [contenteditable="true"], [role="listbox"]'));
+
+/** `film`: there is something to see, so it can be skipped. */
+function panel(film: boolean, onStop: () => void, onSkip: () => void): Panel {
   const host = document.querySelector<HTMLElement>('[data-testid="viewport"]') ?? document.body;
   const el = document.createElement('div');
   el.className = 'crumple-show';
@@ -621,17 +636,22 @@ function panel(onStop: () => void, onSkip: () => void): Panel {
   const skip = document.createElement('button');
   skip.type = 'button';
   skip.textContent = 'Skip';
+  skip.hidden = !film;
   skip.title = 'Go straight to the crumpled card';
   skip.dataset.testid = 'crumple-skip';
   skip.addEventListener('click', () => {
     skip.disabled = true;
     onSkip();
   });
-  note.append(text, skip, stop);
+  const bar = document.createElement('i');
+  bar.className = 'crumple-far';
+  bar.setAttribute('aria-hidden', 'true');
+  note.append(text, skip, stop, bar);
   el.append(note);
   host.append(el);
   return {
     say: (s) => void (text.textContent = s),
+    far: (share) => void (bar.style.transform = `scaleX(${share.toFixed(2)})`),
     show: (c) => el.prepend(c),
     under: () => {
       const c = document.createElement('canvas');

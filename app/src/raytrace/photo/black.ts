@@ -2,7 +2,8 @@
  * The black point of the phone. It does not leave the darkest thing in a picture grey: its curve pulls it down to nearly black, and the darks near it
  * with it. So how much is not one number but follows from the picture. Where something black is in it already (black card, a deep shadow), next to
  * nothing happens. White and everything of medium light stay as they are. Measured in photos of real cards: their darkest thousandth is at 2 to 21 of
- * 255, 8 or 9 in the middle; ours without this at 10 to 54.
+ * 255, 8 or 9 in the middle; ours without this at 10 to 54. Most of those photos have something black in them, though: where nothing is black, only
+ * a shadow at the paper, it is at 27 to 50, 37 in the middle (22 photos), and a white card of ours with this at 41. So MOST need not be higher.
  */
 
 /** From here on nothing changes (0..1, as the screen counts; so does wgsl.ts developed()). */

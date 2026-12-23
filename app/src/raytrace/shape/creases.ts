@@ -10,25 +10,26 @@ import { NO_CRACK_MM, paleMm, type CreaseMap } from '../../crumple/bake';
 import { creaseHeights } from '../../crumple/heights';
 import { creaseMap } from '../../crumple/maps';
 import { creaseView } from '../../crumple/record';
+import { getPaperType } from '../../model/papers';
 import type { Project } from '../../model/types';
 import { toSrgb } from '../../three/render/mixing';
 import type { Folds } from '../../three/scene3d/photo';
 import { fbm2D } from '../../geometry/noise';
 import { mulberry32 } from '../../util/random';
-import { refolded } from './facets';
+import { fineOf, refolded } from './facets';
 
 const HOLD_MM = 4;
 const ROUNDS = 70, OVER = 1.75;
 /** Where the paper turns this fast (slope per mm) there is a fold, and the mesh is fine so far around it (map texels). */
 const TURN = 0.22, AROUND = 2;
 
-interface Sharp { map: CreaseMap; folds: Uint8Array }
+interface Sharp { map: CreaseMap; folds: Uint8Array; fine: number }
 const made = new WeakMap<CreaseMap, Sharp>();
 
-/** The same map with a height that fits its slopes, and where its folds are. `mmPerPx`: of a texel. */
-export function* sharpen(m: CreaseMap, mmPerPx: number): Generator<void, Sharp> {
+/** The same map with a height that fits its slopes, and where its folds are. `mmPerPx`: of a texel; `fine`: facets.ts fineOf. */
+export function* sharpen(m: CreaseMap, mmPerPx: number, fine = 1): Generator<void, Sharp> {
   const old = made.get(m);
-  if (old) return old;
+  if (old?.fine === fine) return old;
   const { width: w, height: h, data: d } = m, n = w * h, hold = (mmPerPx / HOLD_MM) ** 2;
   const z = new Float32Array(n), want = new Float32Array(n);
   for (let k = 0; k < n; k++) z[k] = d[4 * k + 2];
@@ -68,7 +69,7 @@ export function* sharpen(m: CreaseMap, mmPerPx: number): Generator<void, Sharp> 
     pale[k] = Math.min(paleMm(v), NO_CRACK_MM);
     anyPale ||= v > NO_CRACK_MM;
   }
-  const paper = yield* refolded(z, crack, w, h, mmPerPx, (x, y) => fbm2D(x, y, 0x3f1, 16, 2), mulberry32(0x5a7), anyPale ? pale : undefined);
+  const paper = yield* refolded(z, crack, w, h, mmPerPx, (x, y) => fbm2D(x, y, 0x3f1, 16, 2), mulberry32(0x5a7), anyPale ? pale : undefined, fine);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const k = y * w + x, a = x > 0 ? k - 1 : k, b = x + 1 < w ? k + 1 : k, c = y > 0 ? k - w : k, e = y + 1 < h ? k + w : k;
     data[4 * k] = (paper.z[b] - paper.z[a]) / ((b - a || 1) * mmPerPx);
@@ -83,7 +84,7 @@ export function* sharpen(m: CreaseMap, mmPerPx: number): Generator<void, Sharp> 
     if (Math.hypot(data[o + 4] - data[o - 4], data[o + 5] - data[o - 3], data[o + r] - data[o - r], data[o + r + 1] - data[o - r + 1]) < turn) continue;
     for (let b = Math.max(0, y - AROUND); b <= Math.min(h - 1, y + AROUND); b++) folds.fill(1, b * w + Math.max(0, x - AROUND), b * w + Math.min(w, x + AROUND + 1));
   }
-  const out = { map: { ...m, data }, folds };
+  const out = { map: { ...m, data }, folds, fine };
   made.set(m, out);
   return out;
 }
@@ -102,8 +103,8 @@ export const paler = (c: readonly number[], more = 1.5): [number, number, number
  *  nearly white). Measured beside the lines of a crumpled kraft sheet (red, green, blue 1.11, 1.17, 1.29 times the paper) and of orange tissue, which stays full orange. */
 const LOOSENED = 1.65;
 /** What a broken line shows of a crumpled sheet: the paper's own inside under a print (white, or brown in kraft); paper of one colour all through is only a little paler there. (A plain piece keeps its
- *  own colour in `coreColor`: `faceColor` is the stock it was made of, white for most card.) */
-export const brokenColour = (m: { ownColour?: boolean; coreColor: readonly number[] }): [number, number, number] => (m.ownColour ? paler(m.coreColor, LOOSENED) : [m.coreColor[0], m.coreColor[1], m.coreColor[2]]);
+ *  own colour in `coreColor`: `faceColor` is the stock it was made of, white for most card.) Tissue has little thickness to loosen; in a dark sheet it takes more before the eye sees a line. */
+export const brokenColour = (m: { ownColour?: boolean; coreColor: readonly number[]; thicknessMm?: number }): [number, number, number] => (m.ownColour ? paler(m.coreColor, 1 + (LOOSENED * moreOpened(m.coreColor) - 1) * Math.min(1, (m.thicknessMm ?? 1) / 0.1)) : [m.coreColor[0], m.coreColor[1], m.coreColor[2]]);
 /** ... and such a line has no edge: it fades out over so many mm to each side. */
 const FADES_MM = 0.12;
 /** The fibres that lie open in an old fold scatter so many times as much as the sheet (by eye from folds of red, orange and dark paper, references 05). */
@@ -160,9 +161,10 @@ export function* cracksOf(maps: readonly CreaseMap[], W: number, fx: boolean, fy
 /** The heights the final picture builds its sheets on; null without creases. */
 export function* foldsOf(p: Project): Generator<void, Folds | null> {
   const sharp = new Map<CreaseMap, Sharp>(), W = (p.canvas.widthPx * 25.4) / p.canvas.dpi, H = (p.canvas.heightPx * 25.4) / p.canvas.dpi;
+  const { paper } = p.background, fine = fineOf(paper.thicknessMm ?? getPaperType(paper.type).thicknessMm);
   for (const id of p.crease?.sheets ?? []) {
     const m = creaseMap(id);
-    if (m) sharp.set(m, yield* sharpen(m, W / m.width));
+    if (m) sharp.set(m, yield* sharpen(m, W / m.width, fine));
   }
   const heights = creaseHeights(p, (m) => sharp.get(m)?.map ?? m);
   if (!heights) return null;

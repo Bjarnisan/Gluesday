@@ -7,7 +7,7 @@ import type { GlueLayer } from '../../../model/types';
 import type * as Cache from '../cache';
 import { solveStrokeQuick, strokeJob, type StrokeJob, type StrokeShape } from '../stroke';
 
-interface Ask { id: number; job: StrokeJob; slow: boolean }
+interface Ask { id: number; job: StrokeJob; slow: boolean; press?: Cache.PressJob }
 class StandIn {
   static all: StandIn[] = [];
   name: string;
@@ -19,6 +19,7 @@ class StandIn {
   constructor(_url: unknown, o?: { name?: string }) { this.name = o?.name ?? ''; StandIn.all.push(this); }
   postMessage(m: Ask): void { this.asked.push(m); }
   terminate(): void { this.dead = true; }
+  answerWith(data: object): void { const a = this.asked[this.answered++]; this.onmessage?.({ data: { id: a.id, ...data } }); }
   answer(shape: StrokeShape): void { const a = this.asked[this.answered++]; this.onmessage?.({ data: { id: a.id, shape } }); }
 }
 /** The slow jobs the background has been given, in order, and the one it works on now. */
@@ -74,6 +75,8 @@ describe('the slow shape in the background (GLU-166)', () => {
     expect(given()).toEqual([C, B, A]);
     working()[0].answer(slowOf(A));
     expect(working()).toHaveLength(0);
+    expect(cache.slowShapePending(['L', 'M'])).toBe(true); // (come, and still settling in: a file waits for that too)
+    vi.advanceTimersByTime(600);
     expect(cache.slowShapePending(['L', 'M'])).toBe(false);
   });
 
@@ -119,18 +122,55 @@ describe('the slow shape in the background (GLU-166)', () => {
     expect(given()).toEqual([A, B]); // (and B is not asked for again)
   });
 
-  it('stops a layer\'s job when a piece is laid on its glue (the glue under a piece is not the study\'s yet)', async () => {
+  it('presses a piece laid on the glue as one more job, once the strokes under it have their slow shapes', async () => {
     const { buildHotLayerMap } = await import('../../strokes');
+    const { pressGroup } = await import('../pressed');
     const glue = [{ points: [[300, 300]] as [number, number][], widthMm: 3 }];
     buildHotLayerMap(glue, 10, 7, 0.5, undefined, { sim: 'wait', owner: 'L' });
     vi.advanceTimersByTime(600);
     const w = working()[0];
     expect(w).toBeDefined();
+    const pieceAt = (x: number) => ({ rings: [[[x, 250], [x + 100, 250], [x + 100, 350], [x, 350]] as [number, number][]], mm: 0.3, pressing: 0.5 });
+    const pressOf = (x: number) => ({ above: [pieceAt(x)], below: [] } as unknown as NonNullable<Parameters<typeof buildHotLayerMap>[4]>);
+    const before = buildHotLayerMap(glue, 10, 7, 0.5, pressOf(250), { sim: 'wait', owner: 'L' })!;
+    expect(before.sim).toBeUndefined(); // (today's glue until the press has come)
+    expect(w.dead).toBe(true); // (what the layer shows has changed)
+    expect(cache.slowShapePending(['L'])).toBe(true);
+    vi.advanceTimersByTime(600);
+    // the stroke first: no press is asked for while its slow shape is not there
+    const s = working()[0];
+    expect(s.asked[0].press).toBeUndefined();
+    s.answer(slowOf(s.asked[0].job));
+    const p = working()[0], ask = p.asked[0].press!;
+    expect(ask).toBeDefined();
+    expect(ask.parts).toHaveLength(1);
+    expect(ask.parts[0].shape.by).toBe('slow');
+    expect(ask.pieces).toHaveLength(1);
+    p.answerWith({ pressed: pressGroup(ask.parts, ask.pieces, ask.ox, ask.oy, ask.wMm, ask.hMm, ask.skill, ask.seed, ask.join) });
+    expect(working()).toHaveLength(0);
+    vi.advanceTimersByTime(1000);
+    expect(cache.slowShapePending(['L'])).toBe(false);
+    const after = buildHotLayerMap(glue, 10, 7, 0.5, pressOf(250), { sim: 'wait', owner: 'L' })!;
+    expect(after.sim!.under).toBeDefined(); // (the pressed shape, as in the photo)
+    // the piece moved: its press is another job, and until that has come the layer shows today's glue again
+    const moved = buildHotLayerMap(glue, 10, 7, 0.5, pressOf(260), { sim: 'wait', owner: 'L' })!;
+    expect(moved.sim).toBeUndefined();
+    expect(cache.slowShapePending(['L'])).toBe(true);
+    vi.advanceTimersByTime(600);
+    expect(working()[0].asked[0].press).toBeDefined(); // (the stroke's slow shape is kept: only the press is made again)
+  }, 60_000);
+
+  it('keeps today\'s glue under a piece when a stroke\'s slow shape fails', async () => {
+    const { buildHotLayerMap } = await import('../../strokes');
+    const glue = [{ points: [[300, 300]] as [number, number][], widthMm: 3 }];
     const piece = { rings: [[[250, 250], [350, 250], [350, 350], [250, 350]] as [number, number][]], mm: 0.3, pressing: 0.5 };
     const press = { above: [piece], below: [] } as unknown as NonNullable<Parameters<typeof buildHotLayerMap>[4]>;
     buildHotLayerMap(glue, 10, 7, 0.5, press, { sim: 'wait', owner: 'L' });
-    expect(w.dead).toBe(true);
+    vi.advanceTimersByTime(600);
+    working()[0].onerror?.();
+    expect(working()).toHaveLength(0);
     expect(cache.slowShapePending(['L'])).toBe(false);
+    expect(buildHotLayerMap(glue, 10, 7, 0.5, press, { sim: 'wait', owner: 'L' })!.sim).toBeUndefined();
   }, 60_000);
 
   it('stops it when the layer is deleted, and asks nothing more for it', () => {
@@ -208,6 +248,9 @@ describe('the slow shape in the background (GLU-166)', () => {
     await Promise.resolve();
     expect(come).toBe(false);
     working()[0].answer(slowOf(A));
+    await Promise.resolve();
+    expect(come).toBe(false); // (it has come, but has not settled in yet)
+    vi.advanceTimersByTime(600);
     await Promise.resolve();
     expect(come).toBe(true);
     expect(cache.slowShapePending(['L'])).toBe(false);

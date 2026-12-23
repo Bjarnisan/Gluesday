@@ -108,6 +108,8 @@ export interface SheetMaterial {
   metallic: number;
   /** Fire has eaten into it: how far a spot of it (sheet mm, y up) is from what is gone, below 0 where it is gone. For photos (raytrace/shape/charred.ts). */
   charred?: (x: number, y: number) => number;
+  /** The same, only from the sheet's own edge, when that was cut with fire (in `charred` too): no picture has these marks, a photo makes them. */
+  burntEdge?: (x: number, y: number) => number;
   /** A film whose sheet was drawn along after it was painted (a folded card, near its fold): where a spot of the sheet was then, mm, y up. */
   drawnAt?: (x: number, y: number) => [number, number];
   decal: Decal | null;

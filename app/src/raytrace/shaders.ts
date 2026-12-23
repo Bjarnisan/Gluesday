@@ -34,7 +34,7 @@ import { PHOTO_CAMERA, PHOTO_LAMP, PHOTO_SHADES, PHOTO_SKY, PHOTO_WGSL, WIDE_FIT
 import type { Quality } from './quality';
 import { SURFACE_WGSL } from './surface';
 
-export const MATERIAL_FLOATS = 60;
+export const MATERIAL_FLOATS = 72;
 export const MAX_LIGHTS = 8;
 
 const COMMON = /* wgsl */ `
@@ -75,7 +75,7 @@ struct Attr { n0: vec3f, u0: f32, n1: vec3f, v0: f32, n2: vec3f, u1: f32, v1: f3
 struct Mat { color: vec3f, transmit: f32, uv: vec4f, layer: i32, thickness: f32, rough: f32, f0: f32, tooth: f32, metal: f32, net: f32, paper: f32,
   fibre: vec4f, relief: vec4f, form: vec4f, incl: vec4f, fleck: vec4f,
   ink: vec4f, sheet: vec4f, coat: vec4f, extra: vec4f,
-  behind: vec4f, behindUv: vec4f };   // (a film: fibre = crop, relief.x = 1 on its underside; a see-through solid: relief.y = opacity,
+  behind: vec4f, behindUv: vec4f, age: vec4f, old: vec4f, bent: vec4f };   // (old: how old, which way it ran, matter/age.ts; how steep, how torn, and bent: smoothed.ts; a film: fibre = crop, relief.x = 1 on its underside; a see-through solid: relief.y = opacity,
                                              // relief.zw = veil, form = absorbed per mm and flank, uv.x = thickness)
 /**
  * kind 0: rectangle, u and v half extents, physical falloff. kind 1: a disc lamp of the card's light rig, dir towards it
@@ -260,7 +260,7 @@ fn lampHit(o: vec3f, d: vec3f, tmax: f32) -> vec4f {
   return r;
 }
 ${photo(PHOTO_WGSL)}
-${quality === 'photo' ? SURFACE_WGSL.replace('/*PRINTS*/', ' && m.sheet.w < 1.5') : SURFACE_WGSL}${photo(BODY_WGSL)}
+${quality === 'photo' ? SURFACE_WGSL.replace('/*PRINTS*/', ' && m.sheet.w < 1.5').replace(/\/\*AGED\*\/.*?\/\*DEGA\*\//, '') : SURFACE_WGSL}${photo(BODY_WGSL)}
 fn tent(x: f32) -> f32 { return select(1.0 - sqrt(2.0 - 2.0 * x), sqrt(2.0 * x) - 1.0, x < 0.5); }
 
 @compute @workgroup_size(8, 8)
