@@ -6,7 +6,8 @@ import { computeLight } from '../../../render/light';
 import { luminance, type RtCamera, type RtScene, type V3 } from '../../scene';
 import { PARAMS_BYTES, traceWgsl } from '../../shaders';
 import { aim, ANGLES } from '../camera';
-import { casual, keepsWords, lightOf, nightOf, whiteOf } from '../casual';
+import { blackOf, PIVOT } from '../black';
+import { casual, keepsWords, lensTint, lightOf, nightOf, whiteOf } from '../casual';
 import { aboutTime, guessMs, pictureSize } from '../job';
 import { aliasTable, FALL_OFF, FALL_OFF_OTHER, fallOff, flatOf, glow, keptWarmth, lowered, makeSky, placeLamps, ROOM_SHARE, SHAPE, shareOut, SKY_CELLS, skyFlat, turned, turnOf, whiteAt, windowHeight } from '../light';
 import { lightness, metered } from '../meter';
@@ -163,6 +164,25 @@ describe('the lamps', () => {
   });
   it('the first shot of a card is never far off in brightness', () => {
     for (let i = 0; i < 60; i++) expect(casual(ANGLES[0], `c${i}`, 0, { w: 127, h: 178, aspect: 0.75 }).bright).toBeGreaterThan(0.74);
+  });
+  it('the lens shifts colours over the picture as over real sheets, and not in the middle', () => {
+    const over = Array.from({ length: 200 }, (_, i) => { const [x, y, z] = lensTint(`c${i % 40}`, i % 5), at = (a: number, b: number): number => { const s = x * a + y * b + z * (a * a + b * b); return (1 + s) / (1 - s); }; const all = [at(-0.5, -0.6), at(0.5, -0.6), at(-0.5, 0.6), at(0.5, 0.6), at(0, 0)]; expect(all[4]).toBe(1); return Math.max(...all) / Math.min(...all) - 1; }).sort((a, b) => a - b);
+    expect(over[199]).toBeLessThan(0.25);
+    expect(over[100]).toBeGreaterThan(0.03);
+    expect(over[100]).toBeLessThan(0.12);
+  });
+  it('the darkest thing in a picture comes out nearly black, and black paper keeps what it shows', () => {
+    const picture = (dark: number, share = 0.01) => Uint8Array.from({ length: 40000 }, (_, i) => (i % 4 === 3 ? 255 : i < 40000 * share ? dark : 200));
+    expect(blackOf(picture(4))).toBe(0);
+    for (const [dark, most] of [[37, 19], [50, 26], [22, 12]]) {
+      const y = dark / 255, b = blackOf(picture(dark)), out = 255 * (y - b * (1 - y / PIVOT) ** 2);
+      expect(out).toBeLessThan(most);
+      expect(out).toBeGreaterThan(5);
+    }
+    // (darker stays darker, also with the most it may do; and medium light is not touched)
+    const most = blackOf(picture(90));
+    expect(most).toBeLessThanOrEqual(0.35);
+    for (let y = 0; y < PIVOT; y += 0.01) expect(y + 0.01 - most * Math.max(0, 1 - (y + 0.01) / PIVOT) ** 2).toBeGreaterThan(y - most * (1 - y / PIVOT) ** 2);
   });
   it('the meter: a white card comes out greyer, on a colourful one white stays white', () => {
     const sheet = (color: V3) => ({ textures: [], materials: [{ color, transmit: 0, thicknessMm: 0.3, roughness: 0.5, f0: 0.04, tooth: 0 }], meshes: [{ positions: new Float32Array([0, 0, 0, 127, 0, 0, 127, 178, 0, 0, 178, 0]), normals: new Float32Array(12), indices: new Uint32Array([0, 1, 2, 0, 2, 3]), material: 0 }] });

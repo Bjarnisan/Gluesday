@@ -526,7 +526,7 @@ export type Layer = ImageLayer | TextLayer | ShapeLayer | TapeLayer | GlueLayer 
 // Project
 // ---------------------------------------------------------------------------
 
-export type SurfaceKind = 'none' | 'wood' | 'dark-wood' | 'cutting-mat' | 'linen' | 'kraft-desk' | 'felt';
+export type SurfaceKind = 'none' | 'wood' | 'dark-wood' | 'cutting-mat' | 'linen' | 'kraft-desk' | 'felt' | 'grey-paper';
 
 export interface Background {
   /** The card itself: material + colour. */
