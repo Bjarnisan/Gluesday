@@ -86,15 +86,23 @@ export function PuppetFilm() {
   const selected = useStore((s) => s.selection);
   const layer = pictures.find((l) => l.id === (picked ?? saved?.layerId)) ?? pictures.find((l) => l.id && selected.includes(l.id)) ?? pictures[0];
   const [guessed, setGuessed] = useState<{ id: string; face: Face; found: boolean } | null>(null);
+  /** The picture whose file could not be read (missing from the store, or damaged). */
+  const [unreadable, setUnreadable] = useState<string | null>(null);
 
   useEffect(() => {
     if (!layer || saved?.layerId === layer.id) return;
     let gone = false;
-    void guess(layer).then((r) => !gone && setGuessed({ id: layer.id, ...r }));
+    guess(layer).then(
+      (r) => !gone && setGuessed({ id: layer.id, ...r }),
+      () => !gone && setUnreadable(layer.id),
+    );
     return () => void (gone = true);
   }, [layer?.id, layer?.assetId, saved?.layerId]);
 
   const settings: PuppetSettings | null = !layer ? null : saved?.layerId === layer.id ? saved : guessed?.id === layer.id ? { ...(saved ? { ...saved, layerId: layer.id, face: guessed.face } : defaultSettings(layer.id, guessed.face)) } : null;
+  // what a finished recording or sound file builds on: the settings as they are when it finishes, not when it began
+  const latest = useRef(settings);
+  latest.current = settings;
 
   const [sound, setSound] = useState(true);
   const [support, setSupport] = useState<SoundSupport | null>(null);
@@ -108,6 +116,9 @@ export function PuppetFilm() {
   const recorder = useRef<MediaRecorder | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const gone = useRef(false);
+  /** One voice at a time: a microphone being asked for or recording, or a sound being listened to. Set before any await. */
+  const voiceBusy = useRef(false);
+  const [asking, setAsking] = useState(false);
 
   useEffect(() => {
     let off = false;
@@ -140,10 +151,11 @@ export function PuppetFilm() {
     );
 
   const set = (patch: Partial<PuppetSettings>, label: string, coalesce?: string, asset?: AssetMeta): void => {
-    if (!settings) return;
+    const now = latest.current;
+    if (!now) return;
     update(
       (d) => {
-        d.puppet = { ...settings, ...patch };
+        d.puppet = { ...now, ...patch };
         if (asset) d.assets[asset.id] = asset;
       },
       { label, coalesce },
@@ -155,8 +167,12 @@ export function PuppetFilm() {
     return blob ? wavSamples(await blob.arrayBuffer()) : new Float32Array(0);
   };
 
-  /** A sound file or a recording -> the barks in it. */
-  const listen = async (data: Blob): Promise<void> => {
+  /** A sound file or a recording -> the barks in it. A recording that just stopped hands its claim on the voice over (`claimed`). */
+  const listen = async (data: Blob, claimed = false): Promise<void> => {
+    if (!claimed) {
+      if (voiceBusy.current) return;
+      voiceBusy.current = true;
+    }
     setError(null);
     setHeard(null);
     setBusyVoice(true);
@@ -189,18 +205,25 @@ export function PuppetFilm() {
     } catch (e) {
       if (!gone.current) setError(e instanceof Error ? e.message : String(e));
     } finally {
+      voiceBusy.current = false;
       if (!gone.current) setBusyVoice(false);
     }
   };
 
   const record = async (): Promise<void> => {
+    if (voiceBusy.current) return;
+    voiceBusy.current = true;
+    setAsking(true);
     setError(null);
     setHeard(null);
     hush();
     try {
       // the pet as it sounds: none of the clean-up meant for speech, which takes a bark for noise
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-      if (gone.current) return stream.getTracks().forEach((t) => t.stop());
+      if (gone.current) {
+        voiceBusy.current = false;
+        return stream.getTracks().forEach((t) => t.stop());
+      }
       const rec = new MediaRecorder(stream);
       const parts: Blob[] = [];
       rec.ondataavailable = (e) => parts.push(e.data);
@@ -209,15 +232,18 @@ export function PuppetFilm() {
         clearTimeout(limit);
         stream.getTracks().forEach((t) => t.stop());
         recorder.current = null;
-        if (gone.current) return;
+        if (gone.current) return void (voiceBusy.current = false);
         setRecording(false);
-        void listen(new Blob(parts, { type: rec.mimeType }));
+        void listen(new Blob(parts, { type: rec.mimeType }), true);
       };
       recorder.current = rec;
       rec.start();
       setRecording(true);
     } catch {
-      setError('The microphone could not be used. Allow it in the browser when asked, or pick a sound file instead.');
+      voiceBusy.current = false;
+      if (!gone.current) setError('The microphone could not be used. Allow it in the browser when asked, or pick a sound file instead.');
+    } finally {
+      if (!gone.current) setAsking(false);
     }
   };
 
@@ -235,10 +261,12 @@ export function PuppetFilm() {
       const who = await singerOf(settings);
       if (who.kind === 'computer' && who.standIn) setError(STAND_IN);
       const { track } = soundTrack(t, who);
+      // (put together after the dialog was closed: nobody is left to press Stop)
+      if (gone.current) return;
       const from = Math.round(((t.sing - 2) / 12) * SR);
       play(track[0].subarray(from), track[1].subarray(from));
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (!gone.current) setError(e instanceof Error ? e.message : String(e));
     }
   };
 
@@ -287,7 +315,15 @@ export function PuppetFilm() {
             : 'No face was found. Drag the red points to the two ends of the mouth and the bottom of the chin, the blue ones to the eyes.'
           : 'Red points: the two ends of the mouth and the bottom of the chin. Blue points: the eyes.'}
       </p>
-      {settings ? <FaceMarker layer={layer} face={settings.face} eyes={settings.eyes} onChange={(face) => set({ face }, 'Mark the mouth and eyes')} /> : <p className="pk-dlg-hint">Looking at the picture…</p>}
+      {settings ? (
+        <FaceMarker layer={layer} face={settings.face} eyes={settings.eyes} onChange={(face) => set({ face }, 'Mark the mouth and eyes')} />
+      ) : unreadable === layer.id ? (
+        <p className="pk-dlg-error" role="alert">
+          {pictures.length > 1 ? 'This picture could not be found. Choose another one.' : 'This picture could not be found. Put it on the card again.'}
+        </p>
+      ) : (
+        <p className="pk-dlg-hint">Looking at the picture…</p>
+      )}
       {settings && (
         <>
           <div className="pk-field-label pk-np-label">Voice</div>
@@ -322,7 +358,7 @@ export function PuppetFilm() {
             </>
           )}
           <div className="film-row">
-            <Button onClick={() => file.current?.click()} disabled={busy || busyVoice || recording}>
+            <Button onClick={() => file.current?.click()} disabled={busy || busyVoice || recording || asking}>
               Use a sound file…
             </Button>
             {recording ? (
@@ -330,7 +366,7 @@ export function PuppetFilm() {
                 Stop recording
               </Button>
             ) : (
-              <Button onClick={() => void record()} disabled={busy || busyVoice}>
+              <Button onClick={() => void record()} disabled={busy || busyVoice || asking}>
                 Record my pet
               </Button>
             )}

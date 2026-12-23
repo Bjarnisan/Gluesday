@@ -2,7 +2,7 @@
  * The crumpled card as a document: from what the simulation and the glue decided (loosen.ts) to the edit of the project. Pure; works
  * on a plain project and on an immer draft.
  */
-import { allLayers } from '../model/pages';
+import { allLayers, PAGE_IDS, pageContent, type PageId } from '../model/pages';
 import { resolveLook } from '../model/look';
 import type { AssetMeta, ID, Layer, Project } from '../model/types';
 import type { FallenLetters } from '../state/letGo';
@@ -75,7 +75,7 @@ export function applyCrumple(d: Project, sheet: AssetMeta, fates: ReadonlyMap<st
     if (!mine) return;
     if (mine.every((m) => m.falls)) {
       gone.add(l.id);
-      fell.push({ layer: plain(l), index });
+      fell.push({ layer: plain(l), index, ...(page ? { page } : {}) });
       return;
     }
     const lost = mine.reduce((n, m) => n + m.lost, 0) / mine.length;
@@ -119,12 +119,20 @@ function moved(l: Layer, m: Move, perMm: number): Layer['transform'] {
 /** Is there anything that came off and can be glued on again? */
 export const hasLoose = (p: Pick<Project, 'crease'>): boolean => !!p.crease && (!!p.crease.fell?.length || !!p.crease.letters);
 
-/** Everything that came off, and every letter that hangs, back where it was, glued again. */
-export function putBack(d: Project, now: number): void {
+/** Everything that came off, and every letter that hangs, back where it was, glued again. Returns the pages the pieces went back on. */
+export function putBack(d: Project, now: number): PageId[] {
   const c = d.crease;
-  if (!c) return;
+  if (!c) return [];
   const here = new Set(allLayers(d).map((l) => l.id));
-  for (const f of [...(c.fell ?? [])].sort((a, b) => a.index - b.index)) if (!here.has(f.layer.id)) d.layers.splice(Math.min(f.index, d.layers.length), 0, { ...f.layer, gluedAt: now });
+  const o = d.opening, pages = new Set<PageId>();
+  for (const f of [...(c.fell ?? [])].sort((a, b) => a.index - b.index)) {
+    if (here.has(f.layer.id)) continue;
+    // (on its own page, also when another one is open; without one, the page that was crumpled; a card folded after it was crumpled had it as its front)
+    const page = f.page ?? c.page ?? 'front';
+    const onto = o && o.open !== page ? (o.parked[page] ??= pageContent(d, page)) : d;
+    if (o) pages.add(page);
+    onto.layers.splice(Math.min(f.index, onto.layers.length), 0, { ...f.layer, gluedAt: now });
+  }
   if (d.desk && c.letters) {
     const of = new Set(Object.entries(c.letters).flatMap(([id, l]) => Object.keys(l.at).map((k) => letterOf(id, k))));
     const events = d.desk.events.filter((e) => !('of' in e && of.has(e.of)));
@@ -132,4 +140,5 @@ export function putBack(d: Project, now: number): void {
   }
   delete c.fell;
   delete c.letters;
+  return PAGE_IDS.filter((p) => pages.has(p));
 }

@@ -26,6 +26,8 @@ import { depositIdOf } from '../../glitter/deposit/hash';
 import { whenGlitterReady } from '../../glitter/deposit/cache';
 import { addLattice, emptyDeposit, encodeDeposit } from '../../glitter/deposit/format';
 import type { SimScene, Pt } from '../../glitter/simPort';
+import { buildSimScene } from '../../glitter/sceneInput';
+import { layerMatrix } from '../../engine/Engine';
 import type { PaperTypeId, Project } from '../../model/types';
 
 const DPI = 300;
@@ -113,7 +115,8 @@ async function builtCard(params: URLSearchParams, bg: string, id: string): Promi
   const scene: SimScene = {
     widthMm: W,
     heightMm: H,
-    glue: [{ order: 1, grab: 0.95, strokes }],
+    // (the glue as the app tells it: as it is drawn, glitter/sceneInput.ts)
+    glue: buildSimScene(p, { latest: () => undefined, matrix: (l) => layerMatrix(l, null) }).glue,
     pieces: [{ order: 0, rings: [[[px, py], [px + 24, py], [px + 24, py + 16], [px, py + 16]]], stepMm: 0.3 + 0.25, paperId: 'cardstock' }],
   };
   const pours = [

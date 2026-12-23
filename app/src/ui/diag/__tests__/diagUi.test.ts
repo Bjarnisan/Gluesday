@@ -29,6 +29,15 @@ describe('crash note wording (step 1)', () => {
     expect(c.earlierLabel).toBe('');
   });
 
+  it('a new card that was never autosaved: named as the one worked on, and the autosave named as the card before it', () => {
+    // crash walk-through 23 Dec: the note called the card before it "the card you were working on"
+    const c = crashNoteCopy(info({ lostCard: 'New card', card: { name: 'Old card', layers: 2, savedAt: T(21, 41) } }), NOW);
+    expect(c.variant).toBe('card');
+    expect(c.text).toBe('Last time, Gluesday stopped at 21:42 while you were working on “New card”, before it was autosaved. The autosave has the card you had open before it: “Old card” (2 pieces).');
+    expect(c.restoreLabel).toBe('Restore “Old card”');
+    expect(crashNoteCopy(info(), NOW).restoreLabel).toBeUndefined();
+  });
+
   it('the earlier copy link names its time', () => {
     const c = crashNoteCopy(info({ earlier: { name: 'Family card', layers: 9, savedAt: T(21, 35) } }), NOW);
     expect(c.earlierLabel).toBe('Restore the earlier copy (from 21:35)');

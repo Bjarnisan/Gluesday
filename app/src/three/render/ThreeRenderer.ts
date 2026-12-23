@@ -7,7 +7,8 @@
  */
 import * as THREE from 'three';
 import { createGluePass } from '../../glue/gluePass';
-import type { EngineRenderer, ExportQuality, OrbitShot, OrbitView, PixelImage, RenderModeHost, RenderProgress } from '../../engine/renderModes';
+import type { EngineRenderer, ExportQuality, OrbitShot, OrbitView, PixelImage, RenderModeHost, RenderProgress, ScenePose } from '../../engine/renderModes';
+import { openPage } from '../../model/pages';
 import type { LightInfo, RenderInput, RenderLayer } from '../../render/contracts';
 import type { CaptureSettings } from '../../model/types';
 import { mat3Mul, mat3Translate } from '../../render/glkit';
@@ -152,7 +153,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
    * whose moved meshes have a new meshVersion. When only `key` changes nothing is built again. `layers`: what the films and flat pictures
    * of sheets it adds are painted from, when their layers are not in the picture's own input.
    */
-  pose?: { key: string; layers?: RenderLayer[]; desk?: readonly [number, number]; apply(scene: Scene3D, input: RenderInput, light: LightInfo): Scene3D };
+  pose?: ScenePose;
   /** Passes wanted now, and whether they may be spread over frames. */
   private want: { passes: number; spread: boolean; first?: number } = { passes: PASSES.view, spread: true };
   private pending: { n: number; of: number } | null = null;
@@ -297,7 +298,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       },
       pxPerMm,
     );
-    this.flats.sync(scene, drawn, pxPerMm, films);
+    this.flats.sync(scene, drawn, pxPerMm, films, pose?.pages && { ...pose.pages, [openPage(input.project)]: input });
     this.three.resetState();
     const changed = this.sheets.sync(scene, films, input.project);
     this.scene = { key, built, pose: pose?.key, scene, epoch: (old?.epoch ?? 0) + (changed ? 1 : 0) };
