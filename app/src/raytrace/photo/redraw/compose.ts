@@ -148,7 +148,7 @@ function mixed(exact: PixelImage, was: Float32Array, r: number): Uint8Array {
  * as the redrawn dot.
  */
 export function recolour(exact: PixelImage, redrawn: PixelImage, was = lights(exact), is = lights(redrawn)): PixelImage {
-  const { width, height } = exact, n = width * height, data = new Uint8Array(4 * n), long = Math.max(width, height);
+  const { width, height } = exact, n = width * height, data = new Uint8ClampedArray(4 * n), long = Math.max(width, height);
   const colour = new Float32Array(n), grain = [0, 1, 2].map((c) => {
     for (let p = 0; p < n; p++) colour[p] = redrawn.data[4 * p + c] - is[p];
     const soft = boxed(colour, width, height, 2);
@@ -199,7 +199,7 @@ export function recolour(exact: PixelImage, redrawn: PixelImage, was = lights(ex
       data[i + 3] = 255;
     }
   }
-  return { width, height, data };
+  return { width, height, data: new Uint8Array(data.buffer) };
 }
 
 /** A printed picture keeps every line of its own: of the generator only the slow light and a little grain. */
@@ -291,7 +291,8 @@ export function compose(exact: PixelImage, redrawn: PixelImage, masks: Partial<M
   if (!held.length) return out;
   const keep: KeepMask = { width, height, data: Uint8Array.from(held[0].data) };
   for (const m of held.slice(1)) for (let p = 0; p < keep.data.length; p++) if (m.data[p]) keep.data[p] = 255;
-  const data = out.data;
+  // (clamped: a bright dot made lighter must stop at white, not start over from black)
+  const data = new Uint8ClampedArray(out.data.buffer);
   const { cell, w, h, gain } = gainField(exact, redrawn, keep), soft = softMask(keep, Math.max(width, height) * 0.002);
   for (let y = 0; y < height; y++) {
     const gy = Math.min(h - 1, Math.max(0, (y + 0.5) / cell - 0.5)), y0 = gy | 0, y1 = Math.min(h - 1, y0 + 1), fy = gy - y0;

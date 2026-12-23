@@ -95,6 +95,14 @@ describe('light from the generator, colour from the exact photo', () => {
   });
 });
 
+describe('a picture made lighter than white', () => {
+  it('stops at white, also where the exact pixels are put back', () => {
+    const exact = card([[0, 0, 300, [250, 244, 225]]]), redrawn = card([[0, 0, 300, [255, 255, 255]]]);
+    const out = compose(exact, redrawn, { edges: box(100, 100, 140, 140) });
+    for (let p = 0; p < W * H; p++) expect(Math.min(...out.data.subarray(4 * p, 4 * p + 3))).toBeGreaterThan(200);
+  });
+});
+
 describe('outlines and marks', () => {
   const exact = card(base);
   const all = box(0, 0, W, H);
