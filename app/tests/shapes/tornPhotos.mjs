@@ -53,7 +53,9 @@ await withDemo({ width: 1300, height: 1000, dpr: 1 }, async ({ page, errors }) =
         g.fillStyle = sky; g.fillRect(0, 0, 800, 1100);
         g.fillStyle = '#e8c04a';
         for (let i = 0; i < 90; i++) { g.beginPath(); g.arc((i * 337) % 800, (i * 211) % 1100, 4 + (i % 5) * 2, 0, 7); g.fill(); }
-        const meta = await (await import('/src/assets/assetStore.ts')).putAsset(await k.convertToBlob({ type: 'image/png' }), 'image', 'night');
+        // (the copy the page itself uses: after an edit the dev server serves it under another address, and a second copy knows no pictures)
+        const store = performance.getEntriesByType('resource').map((r) => r.name).find((n) => /assets\/assetStore\.ts/.test(n)) ?? '/src/assets/assetStore.ts';
+        const meta = await (await import(store)).putAsset(await k.convertToBlob({ type: 'image/png' }), 'image', 'night');
         p.assets = { ...p.assets, [meta.id]: meta };
         b.imageAssetId = meta.id;
       }

@@ -17,6 +17,7 @@ import { PAGE_IDS, type PageId } from '../../model/pages';
 import type { Project } from '../../model/types';
 import type { LightInfo, RenderInput } from '../../render/contracts';
 import { panelSheet } from '../../sheet/card';
+import type { SheetAtRest } from '../../sheet/sheet';
 import { SceneBuilder, type Mesh3D, type Scene3D } from '../../three/scene3d';
 import type { Folds } from '../../three/scene3d/photo';
 import { alongFold, behind, bookSize, ease, heldAt, leafPanel, middleOf, runOut, liftOf, onPage, panelSpan, placedPages, slopeAt, type Book, type Map3, type V3 } from '../../ui/pages/card3d/book';
@@ -143,6 +144,12 @@ export interface FoldedCard {
   inputs: Pages<RenderInput>;
 }
 
+/** How a panel lies: its own long bend, and the slow flat faces of a sheet that went through hands (life.ts kept). */
+function* panelOf(p: Project): Generator<void, SheetAtRest | null> {
+  const s = panelSheet(p), mm = 25.4 / p.canvas.dpi, slow = s && (yield* LIFE.kept(p, p.canvas.widthPx * mm, p.canvas.heightPx * mm))?.slow;
+  return slow ? { ...s, height: (x, y) => s.height(x, y) + slow(x, -y) } : s;
+}
+
 /** The four pages of a folding card as flat scenes, their card replaced by the panels of the one sheet, in small parts. */
 export function* foldedCard(project: Project, given: Pages<RenderInput>, light: LightInfo): Generator<void, FoldedCard> {
   const inputs = pagesOf((page) => ({ ...given[page], project: straightEdge(given[page].project) })), scenes = {} as Pages<Scene3D>;
@@ -152,7 +159,7 @@ export function* foldedCard(project: Project, given: Pages<RenderInput>, light: 
     heights.set(p, yield* LIFE.folds(p));
     scenes[page] = yield* new SceneBuilder().buildSteps(inputs[page], { light, photo: LIFE, flat: true });
   }
-  const book: Book = { ...bookFrom(pagesOf((page) => inputs[page].project), project.opening!.fold, scenes, panelSheet(inputs.front.project), (p) => heights.get(p) ?? null, RUN_MM), fine: true };
+  const book: Book = { ...bookFrom(pagesOf((page) => inputs[page].project), project.opening!.fold, scenes, yield* panelOf(inputs.front.project), (p) => heights.get(p) ?? null, RUN_MM), fine: true };
   for (const page of PAGE_IDS) {
     yield;
     const [card, ...rest] = scenes[page].sheets;
@@ -206,6 +213,8 @@ const LOOSE = 0.09;
  * side where the back page shows.
  */
 const FROM_LAMP = 0.35, BESIDE = -0.4;
+/** The wall of a pop-up is turned further: its pieces throw their shadows beside themselves, where one sees them. */
+const WALL_FROM_LAMP = 0.75;
 
 /**
  * No sheet was cut dead straight, and none stands on all of its edge: it touches the table at the fold and near its outer corner, and between them
@@ -323,14 +332,15 @@ export function stand(project: Project, card: FoldedCard, shot: CardShot, lampAz
   const rest = putDown(spots), q: V3 = [0, 0, 0];
   // turned about the upright, so that the light falls over the front from the side
   let spin = 0, yaw: number | undefined;
-  if (up) {
-    const p: V3 = [0, 0, 0], m: V3 = [0, 0, 0], [mx, my] = middleOf(b, 'front');
-    raw.front(mx, my, b.t + ground('front', mx, my), 0, 0, 1, p, m);
+  if (up || shot.popup) {
+    // (a pop-up: its back wall, seen from before the floor)
+    const to: PageId = up ? 'front' : 'inside-left', p: V3 = [0, 0, 0], m: V3 = [0, 0, 0], [mx, my] = middleOf(b, to);
+    raw[to](mx, my, b.t + ground(to, mx, my), 0, 0, 1, p, m);
     run(rest, m, q, false);
-    const want = FROM_LAMP - lampAz;
+    const want = (up ? FROM_LAMP : WALL_FROM_LAMP) - lampAz;
     spin = want - Math.atan2(q[1], q[0]);
     // (an eye at azimuth e, y up, is the camera's yaw e + 90 degrees)
-    yaw = ((want + BESIDE) * 180) / Math.PI + 90;
+    yaw = ((want + (up ? BESIDE : 0)) * 180) / Math.PI + 90;
   }
   const c = Math.cos(spin), s = Math.sin(spin);
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, top = 0;
@@ -342,7 +352,7 @@ export function stand(project: Project, card: FoldedCard, shot: CardShot, lampAz
   });
   // the slit under each half: by where a spot is over the table, so whatever is stuck there goes with it (a crumpled card has its own,
   // and a card with a shape stands on its tips: lifted there, it would hang in the air)
-  const halves = up && !rim.size && (!b.crumple || b.crumple.gentle) ?(['front', 'back'] as const).map((page) => {
+  const halves = up && !rim.size && (!b.crumple || b.crumple.gentle) ? (['front', 'back'] as const).map((page) => {
     // (a card with its fold on top stands on the edges across from it)
     const { edgeX, outerX } = panelSpan(b, page), local = onPage(b, page), ends: [number, number][] = b.fold === 'top' ? [[outerX, 0], [outerX, -Hc]] : [[edgeX(-Hc), -Hc], [outerX, -Hc]];
     const [from, to] = ends.map(([e, along]): V3 => {
@@ -377,6 +387,7 @@ export function stand(project: Project, card: FoldedCard, shot: CardShot, lampAz
   });
   const face: V3 = [0, 0, 0], shown: PageId = shot.pose === 'open' ? 'inside-right' : 'front', [fx, fy] = middleOf(b, shown);
   place[shown](fx, -fy, b.t + ground(shown, fx, fy), 0, 0, 1, face, [0, 0, 0]);
+  if (shot.popup) { const a: V3 = [0, 0, 0]; place['inside-left'](W / 2, 0.6 * H, b.t, 0, 0, 1, a, [0, 0, 0]); for (let i = 0; i < 3; i++) face[i] = (face[i] + a[i]) / 2; }
   const seen = (['front', 'back', 'inside-left', 'inside-right'] as const).map((page): [V3, V3] => { const p: V3 = [0, 0, 0], m: V3 = [0, 0, 1], [mx, my] = middleOf(b, page); place[page](mx, -my, b.t, 0, 0, 1, p, m); return [p, m]; });
   // (corners and the middle of the sides are enough to frame it; of a card with a shape its whole outline)
   const points = moved.filter((_, k) => { if (rim.size) return rim.has(k); const j = Math.floor(k / 25) % 41, i = k % 25; return j % 20 === 0 && (i === 0 || i === 24); }).map((p): V3 => [p[0] - x0, p[1] - y0, p[2] + TABLE_Z]);
@@ -504,7 +515,7 @@ const LINE_PX = 40, LONG_PX = 14, LINE_MM = 1.1;
  */
 export function foldLine(project: Project, card: FoldedCard, page: 'front' | 'back'): { mesh: RtMesh; material: RtMaterial; tex: RtTexture } | null {
   const { book: b } = card, m = card.scenes[page].sheets[0].material, { Hc } = bookSize(b), shape = foldShape(card.inputs.front.project);
-  const plain = !m.picture, core = m.coreColor.map((c, i) => (m.paper.dyedThrough ? Math.min(0.92, 1.25 * m.faceColor[i] + 0.06) : c));
+  const plain = !m.picture, through = m.paper.dyedThrough || !!m.ownColour, core = m.coreColor.map((c, i) => (through ? Math.min(0.92, 1.25 * m.faceColor[i] + 0.06) : c));
   if (plain && Math.hypot(...core.map((c, i) => c - m.faceColor[i])) < 0.05) return null;
   const width = Math.round(LINE_MM * LINE_PX), height = Math.min(4000, Math.round(Hc * LONG_PX)), data = new Uint8Array(4 * width * height), seed = shape.seed;
   const enc = (v: number): number => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055), ink = core.map(enc);
@@ -514,7 +525,7 @@ export function foldLine(project: Project, card: FoldedCard, page: 'front' | 'ba
     const y = (j + 0.5) / LONG_PX, open = 0.34 + 1.1 * fbm2D(y, 3, seed, 7, 2) + 0.75 * fbm2D(y, 9, seed ^ 5, 0.9, 2), press = Math.max(0, 2 - shape.soft(y - Hc / 2));
     const c = middle + 0.12 * fbm2D(y, 0, seed ^ 9, 3, 2), half = (-0.02 + 0.17 * Math.max(0, open)) * (0.5 + 0.5 * shape.wear) * Math.min(1, 0.4 + press);
     for (let i = 0; i < width; i++) {
-      const s = (i + 0.5) / LINE_PX, fray = fbm2D(s * 2.2, y, seed ^ 21, 0.16, 2), d = Math.abs(s - c) - half * (1 + 1.1 * fray), k = Math.min(1, Math.max(0, 0.5 - d / 0.05)) * (m.paper.dyedThrough ? 0.7 : 0.92), o = 4 * (j * width + i);
+      const s = (i + 0.5) / LINE_PX, fray = fbm2D(s * 2.2, y, seed ^ 21, 0.16, 2), d = Math.abs(s - c) - half * (1 + 1.1 * fray), k = Math.min(1, Math.max(0, 0.5 - d / 0.05)) * (through ? 0.7 : 0.92), o = 4 * (j * width + i);
       for (let q = 0; q < 3; q++) data[o + q] = ink[q] * k;
       data[o + 3] = 255 * k;
     }

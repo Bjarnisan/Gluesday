@@ -5,15 +5,17 @@
 import { engine, layerMatrix, type Engine } from '../engine/Engine';
 import { createOffscreenEngine, type OffscreenEngine } from '../engine/offscreen';
 import { workingView } from '../engine/workingView';
-import { asCut } from '../model/cardShapes';
+import { pieceSides } from '../build/pieceColour';
+import { asCut, asRectangle } from '../model/cardShapes';
 import { exportSize } from '../render/capture/caps';
 import { mat3Apply } from '../render/glkit';
 import { lightVector } from '../fx/overlay/paint';
 import { captureFor, withCapture } from '../model/capture';
-import { candleLit, isOfTheCard } from '../model/candle';
+import { candleLit, candleOut, isOfTheCard } from '../model/candle';
 import { groupIndex } from '../model/groups';
 import { isPins } from '../craftbox/pins';
-import type { ID, Layer, Project, Vec2 } from '../model/types';
+import type { ID, Layer, PaperTypeId, Project, RGB, RGB3, Vec2 } from '../model/types';
+import { resolvePrintMode } from '../render/Renderer';
 import { punchPart } from './burnt';
 import { apply, gain, inv, mul, scaling, type Mat } from './frames';
 import type { Box } from './make';
@@ -98,6 +100,16 @@ function plain(p: Project, asOnScreen: boolean): Project {
   }
   return { ...q, finish: withCapture({ ...q.finish, showSurface: false }, captureFor('clean', { clean: { vignette: 0, grain: 0 } })) };
 }
+
+/** Nothing but a sheet of this paper, as large as the card, lit as the card is: the back of a door is cut from it. */
+export function bareSheet(p: Project, type: PaperTypeId, color: RGB): Project {
+  const q = candleOut(asRectangle(p)), paper = { ...q.background.paper, type, tint: null, printMode: 'none' as const, wrinkle: 0, aging: 0 };
+  return { ...q, layers: [], groups: undefined, burn: undefined, crease: undefined, spill: undefined, peels: undefined, background: { ...q.background, imageAssetId: null, color, edge: 'clean', paper } };
+}
+
+const hexOf = (c: RGB3): RGB => `#${c.map((v) => Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)).toString(16).padStart(2, '0')).join('')}`;
+/** Tape from its sticky side, and what is no paper. By candlelight the side turned to the room is this much darker. */
+const TAPE_BACK = '#e9e4d2', OTHER_BACK = '#efeae0', IN_THE_DARK = '#2e2420';
 
 /** What the player and the pictures need to know before anything is drawn. Pure apart from `Geo`. */
 export function layOut(p: Project, geo: Geo, r: Resolved): { base: ID[]; runs: { mech: number; part: string; ids: ID[]; still: boolean }[] } {
@@ -190,23 +202,24 @@ async function paint(project: Project, o: ArtOptions): Promise<Art | null> {
         continue;
       }
       const part: PartConfig = { mech: run.mech, part: run.part, m: mul(toMm, frame), box: front.box, pic };
-      if (m.kind === 'flap') {
-        const bare = own.length ? await shot(own) : null;
-        const other = bare && cutOut(bare, own, frame, S, front.box);
-        bare?.close();
-        if (other) {
-          // seen from behind: the door's own paper, and the backs of what sticks out over its edge
-          const c = new OffscreenCanvas(front.canvas.width, front.canvas.height);
-          const x = c.getContext('2d')!;
-          x.drawImage(front.canvas, 0, 0);
-          x.globalCompositeOperation = 'source-in';
-          x.fillStyle = candleLit(p) ? '#2b2119' : '#efeae0';
-          x.fillRect(0, 0, c.width, c.height);
-          x.globalCompositeOperation = 'source-over';
-          x.drawImage(other.canvas, 0, 0);
-          pictures.push(c);
-          part.back = pictures.length - 1;
+      if (m.kind === 'flap' && own.length) {
+        // seen from behind: the backs of what sticks out over its edge, the lowest nearest, and the door's own paper before them all
+        const c = new OffscreenCanvas(front.canvas.width, front.canvas.height), x = c.getContext('2d')!;
+        for (const id of [...run.ids.filter((q) => !own.includes(q)).reverse(), ...own]) {
+          const l = byId.get(id)!, piece = l.kind === 'tape' ? undefined : e.builder.latest(id)?.pieces[0];
+          const colour = piece ? hexOf(pieceSides(l, piece, resolvePrintMode(piece.look.paper, piece.paper)).back) : l.kind === 'tape' ? TAPE_BACK : OTHER_BACK;
+          const sheet = piece && own.includes(id) ? await createImageBitmap(await e.exportPng(o.scale, 'final', bareSheet(p, piece.paper.id, colour))) : null;
+          const side = cutOut(sheet, [id], frame, S, front.box, colour);
+          sheet?.close();
+          if (side) x.drawImage(side.canvas, 0, 0);
         }
+        if (candleLit(p)) {
+          x.globalCompositeOperation = 'source-atop';
+          x.fillStyle = `${IN_THE_DARK}d0`;
+          x.fillRect(0, 0, c.width, c.height);
+        }
+        pictures.push(c);
+        part.back = pictures.length - 1;
       }
       parts.push(part);
       order.push({ part: parts.length - 1 });
@@ -226,8 +239,8 @@ async function paint(project: Project, o: ArtOptions): Promise<Art | null> {
     };
     return { config, pictures, resolved: r };
 
-    /** The pieces cut out of a picture of the whole card, laid straight in their own frame. */
-    function cutOut(img: ImageBitmap, ids: readonly ID[], frame: Mat, s: number, box?: [number, number, number, number]): { canvas: OffscreenCanvas; box: [number, number, number, number] } | null {
+    /** The pieces cut out of a picture of the whole card, laid straight in their own frame. `plain`: their colour where the picture has nothing. */
+    function cutOut(img: ImageBitmap | null, ids: readonly ID[], frame: Mat, s: number, box?: [number, number, number, number], plain?: RGB): { canvas: OffscreenCanvas; box: [number, number, number, number] } | null {
       const back = inv(frame);
       const shapes = ids.flatMap((id) => geo.rings(id) ?? []);
       const b = boxOfRings(shapes.map((piece) => piece.map((ring) => ring.map((q) => apply(back, q)))));
@@ -241,7 +254,7 @@ async function paint(project: Project, o: ArtOptions): Promise<Art | null> {
       // canvas px -> this picture's px
       const m = mul(mul(scaling(ppm), [1, 0, 0, 1, -x, -y]), back);
       g.setTransform(...m);
-      g.fillStyle = '#000';
+      g.fillStyle = plain ?? '#000';
       for (const piece of shapes) {
         g.beginPath();
         for (const ring of piece) {
@@ -250,9 +263,9 @@ async function paint(project: Project, o: ArtOptions): Promise<Art | null> {
         }
         g.fill('evenodd');
       }
-      g.globalCompositeOperation = 'source-in';
+      g.globalCompositeOperation = plain ? 'source-atop' : 'source-in';
       g.setTransform(...mul(m, scaling(1 / s)));
-      g.drawImage(img, 0, 0);
+      if (img) g.drawImage(img, 0, 0);
       punchPart(g, ids.flatMap((id) => byId.get(id) ?? []), m);
       return { canvas: c, box: [x, y, w, h] };
     }

@@ -1,8 +1,8 @@
 /**
  * Papers whose own structure is what one knows them by: the strands of washi, the ridges of crepe, the flecks of recycled paper and grey board,
- * the lines of laid paper, the weave of linen card. Each has a tile
- * of its own instead of the shared one; Standard and 3D paper draw the same tile, at the same size in mm. Pure, seeded, made when the paper is
- * first drawn. x = along the grain (crepe: along the ridges).
+ * the speckle and shives of kraft, the lines of laid paper, the weave of linen card. Each has a tile of its own instead of the shared one; Standard
+ * and 3D paper draw the same tile, at the same size in mm and in the same places of the sheet (OWN_TAPS_GLSL). Pure, seeded, made when the paper
+ * is first drawn. x = along the grain (crepe: along the ridges).
  */
 import type { PaperTypeId } from '../../model/types';
 import { addNoise, blur, mulberry32, packRelief, packScalar } from './noise';
@@ -176,6 +176,7 @@ const CREPE_PITCH = 0.64;
 const PATCHES = 0.09;
 /** How strong the two tones of grey board are, 0..1 for one standard deviation. Weak: most of its grain is in its height, where two copies add up. */
 const PEPPER = 0.14;
+const GREY_FELT = 0.18, KRAFT_FELT = 0.1;
 /** In grey board the strong flecks are bits of other paper: a white one where the tile is very pale, an ochre one where it is pale and dark at once (both shaders). */
 export const BITS_GLSL = /* glsl */ `
 float ochreBit( float pale, float dark ) { return smoothstep( 0.25, 0.55, min( pale, dark ) ); }
@@ -184,8 +185,20 @@ float darkBit( float dark ) { return 1.0 - 0.5 * smoothstep( 0.68, 0.84, dark );
 vec3 paperBits( vec3 col, float pale, float ochre ) {
   return mix( mix( col, vec3( 0.78, 0.76, 0.70 ), smoothstep( 0.64, 0.76, pale ) ), vec3( 0.42, 0.33, 0.18 ), ochre );
 }`;
-/** Grey board: how much lighter its high fibres are, per standard deviation (both shaders). */
-export const FELT_TONE = '0.18';
+/** A felt of paler and darker fibres (grey board, kraft): how much lighter the high ones are, per standard deviation (both shaders). */
+const FELT: Partial<Record<PaperTypeId, number>> = { greyboard: GREY_FELT, kraft: KRAFT_FELT };
+export const feltTone = (id: PaperTypeId): number => FELT[id] ?? 0;
+/**
+ * Where both shaders read a tile of this file. q: mm on the sheet as in sheet/flocs.ts. Two copies, the second smaller and turned a little (strands and
+ * ridges keep their direction). First slid along its ridges, some millimetres over a card, so that no two of its repeats stand in a row; the
+ * ridges stay as they are, for each slides along itself. Not where it is drawn once: ruled lines are straight.
+ */
+export const OWN_TAPS_GLSL = /* glsl */ `
+const mat2 OWN_TURN = mat2( 0.9945, 0.1045, -0.1045, 0.9945 );
+const float OWN_SECOND = 0.77;
+vec2 ownSlide( vec2 q ) { return q + vec2( 5.0 * sin( q.y * 0.061 + 1.0 ) + 2.0 * sin( q.y * 0.147 + 2.6 ), 0.8 * sin( q.x * 0.058 + 4.0 ) ); }
+vec2 ownTap2( vec2 q, float tile ) { return OWN_TURN * q / ( tile * OWN_SECOND ) + vec2( 0.31, 0.57 ); }
+`;
 export const warmSpecks = (id: PaperTypeId): boolean => id === 'greyboard';
 
 /** Recycled paper: an even ground with bits of what it was before (references/14 cardboard__chipboard-flecks: about 4 dark and 3 light ones per cm2, 0.3 to 0.6 mm). */
@@ -260,6 +273,33 @@ function greyboard(n: number, px: number): Fields {
 }
 
 /**
+ * Kraft: raw brown pulp, a fine close speckle of paler and darker fibres, hardly longer one way than the other; in it small sharp shives (bits of
+ * wood), and here and there a thin pale hair. Measured on references/14 cardboard__kraft-liner-surface and kraft__kraft-strip-flat (no ruler: 10 and
+ * 6 px/mm assumed): 1 to 3 shives per cm2 half as light as the sheet and some 10 fainter ones, 0.1 mm wide and 0.2 to 0.4 long.
+ */
+function kraft(n: number, px: number): Fields {
+  const r = mulberry32(131), h = field(n), pale = field(n), dark = field(n), cm2 = (n / px / 10) ** 2;
+  const tones = unit(felt(n, Math.round(24000 * cm2), [0.06 * px, 0.34 * px], 0.9, r));
+  addNoise(tones, n, 60, 72, 0.4, r);
+  addNoise(tones, n, 330, 400, 0.45, r);
+  const grain = unit(tones);
+  for (let p = 0; p < n * n; p++) {
+    if (grain[p] > 0) pale[p] = Math.min(0.4, 0.04 * grain[p]);
+    else dark[p] = Math.min(0.3, -0.03 * grain[p]);
+  }
+  // (two copies over each other: a little over half of what is to be seen)
+  flecks(dark, n, Math.round(2.6 * cm2), [0.08 * px, 0.15 * px], [0.9, 1], r);
+  flecks(dark, n, Math.round(14 * cm2), [0.055 * px, 0.09 * px], [0.35, 0.9], r);
+  strands(dark, n, { count: Math.round(1.2 * cm2), len: [0.3 * px, 0.8 * px], radius: [0.04 * px, 0.065 * px], alpha: [0.6, 1], spread: 0.9, curl: 0.4 }, r);
+  flecks(pale, n, Math.round(12 * cm2), [0.05 * px, 0.09 * px], [0.5, 1], r);
+  strands(pale, n, { count: Math.round(2.5 * cm2), len: [0.8 * px, 4 * px], radius: [0.02 * px, 0.045 * px], alpha: [0.35, 0.9], spread: 1.1, curl: 1.3 }, r);
+  addNoise(h, n, 60, 80, 0.3, r);
+  const slow = unit(h);
+  for (let p = 0; p < n * n; p++) h[p] = grain[p] + 0.3 * slow[p];
+  return { h: unit(h), pale, dark };
+}
+
+/**
  * Laid paper: the pulp lay on a screen of wires, thinner over each wire and thinnest over the chains that held them (references/14
  * transmitted-light__laid-chain-lines). Lines across the grain, chains along it. `dark` = where the sheet is thick: it holds back light from behind,
  * and is hardly to be seen from the front.
@@ -324,6 +364,7 @@ const MAKE: Partial<Record<PaperTypeId, { mm: number; make: (n: number, px: numb
   crepe: { mm: 38.4, make: crepe },
   recycled: { mm: 38.4, make: recycled },
   greyboard: { mm: 38.4, make: greyboard },
+  kraft: { mm: 38.4, make: kraft },
   laid: { mm: 50.4, make: laid, single: true },
   linen: { mm: 57.6, make: linen, single: true },
 };

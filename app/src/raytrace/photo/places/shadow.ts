@@ -33,6 +33,8 @@ export interface Face {
   x: V3;
   y: V3;
   n: V3;
+  /** How high the highest part of it reaches that stands up from it (an open door), when that is above the face. */
+  top?: number;
 }
 export const lying = (w: number, h: number, mid: V3): Face => ({ mid, x: [w / 2, 0, 0], y: [0, h / 2, 0], n: [0, 0, 1] });
 /** Of a card that stands the side that gets most of the main light. sides: the middle of each and where it looks (standing.ts). */
@@ -135,8 +137,8 @@ export function* shadowSteps(p: Placed, face: Face, haze: V3, cams: readonly RtC
 }
 
 /** It does not touch the card: 60 mm from its middle's reach, whatever is lower than the card's top. */
-function clear(p: ArrayLike<number>, { mid, x, y }: Face): boolean {
-  const reach = Math.hypot(...x) + Math.hypot(...y) + 60, top = mid[2] + Math.abs(y[2]) + 20;
+function clear(p: ArrayLike<number>, { mid, x, y, top: high = 0 }: Face): boolean {
+  const reach = Math.hypot(...x) + Math.hypot(...y) + 60, top = Math.max(mid[2] + Math.abs(y[2]), high) + 20;
   for (let i = 0; i < p.length; i += 3) if (p[i + 2] < top && Math.hypot(p[i] - mid[0], p[i + 1] - mid[1]) < reach) return false;
   return true;
 }

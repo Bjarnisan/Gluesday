@@ -157,10 +157,13 @@ export function skelGlyphFn(spec: SkelSpec) {
 /** How far letters are drawn the way a small child does it: 1 at Daycare, 0 from Kindergarten up. */
 const childDrawn = (env: LetterEnv): number => (env.ctx ? childScale(pieceLook(env).cut.skill) : 0);
 
-/** The font as this hand draws it: between Daycare and Kindergarten one letter after the other gets its way in (CHILD_VARIANT). */
+/** Whether this hand draws the letter as a small child does: between Daycare and Kindergarten one after the other gets its way in. */
+export const drawnShut = (ch: string, env: LetterEnv): boolean => hashSeed(1, 'way-in', ch) / 2 ** 32 < childDrawn(env);
+
+/** The font as this hand draws it (CHILD_VARIANT). */
 export function drawnSpec(spec: SkelSpec, ch: string, env: LetterEnv): SkelSpec {
   const child = spec.variant && CHILD_VARIANT[spec.variant];
-  return child && hashSeed(1, 'way-in', ch) / 2 ** 32 < childDrawn(env) ? { ...spec, variant: child } : spec;
+  return child && drawnShut(ch, env) ? { ...spec, variant: child } : spec;
 }
 
 /** The glyph function of a font whose strokes end square at every level. */
