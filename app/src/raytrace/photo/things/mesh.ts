@@ -51,6 +51,11 @@ export class Body {
     }
   }
 
+  /** Made larger or smaller about its own origin (normals stay as they are). */
+  scale(k: number): void {
+    for (const q of this.parts.values()) for (let i = 0; i < q.p.length; i++) q.p[i] *= k;
+  }
+
   /** The meshes, laid on the table: turned by `turn` (radians) and moved to (x, y, z). `materials`: the scene's list, added to. */
   put(materials: RtMaterial[], x: number, y: number, z: number, turn: number): RtMesh[] {
     const c = Math.cos(turn), s = Math.sin(turn);
