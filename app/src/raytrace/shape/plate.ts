@@ -9,7 +9,7 @@
  * grid first. Pure number work, millimetres.
  */
 import { fbm2D } from '../../geometry/noise';
-import { GAP_MM, makeGrid, sampleGrid, smoothed, type Grid } from '../../three/scene3d/heightfield';
+import { GAP_MM, makeGrid, sampleGrid, smoothed, soften, type Grid } from '../../three/scene3d/heightfield';
 import { YIELD } from './yields';
 
 export interface Plate {
@@ -172,18 +172,29 @@ export function* layOn(support: Grid, o: Laid): Generator<void, Grid> {
 /**
  * A sheet asked to take a shape it did not choose: swells, puckers, a wave. A round hill needs it to stretch as well as to bend, which paper hardly
  * does and which is not in the sum above. What stands for it: here EVERY bend is gathered, also those it would spring back from (GATHER: from this
- * bend on, 1/mm). What is left are flat faces, straight ridges and points where they meet. KEEP: how closely it keeps to the shape, against the
- * bending; thin paper more closely, in more and smaller faces. ESTIMATES, by eye: with a limit 30 times higher the hills stayed round.
+ * bend on, 1/mm). What is left are flat faces, straight ridges and points where they meet. With a limit 30 times higher the hills stayed round.
+ * KEEP: how closely it keeps to the shape, against the bending, where the shape bends by KEEP_AT (1/mm); more where it bends more, by the square root.
+ * Tried on waves of 6, 15 and 34 mm: so 50 to 90 % of their height is left, in flat faces. One number for all left 5 % of the ripples wet glue makes.
+ * Thin paper keeps closer, in more and smaller faces (by eye).
  */
-const GATHER = 1e-4, KEEP = 5e-4, QUICK = 300;
-const keeps = (thicknessMm: number): number => KEEP * Math.min(4, 0.3 / Math.max(0.05, thicknessMm));
+const GATHER = 1e-4, KEEP = 1.5e-3, KEEP_AT = 0.0105, AROUND_MM = 8, QUICK = 300;
+/** A bend that does not break the sheet is this wide, mm (measured on two folds in real sheets: 1 to 2). Lines closer together than that are one round bend. */
+const TURN_MM = 1.6;
+function keeps(want: Grid, thicknessMm: number): Float32Array {
+  const { w, h, cell, z } = want, o = new Float32Array(w * h), by = KEEP * Math.sqrt(Math.min(4, 0.3 / Math.max(0.05, thicknessMm)));
+  for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) { const k = j * w + i; o[k] = Math.abs(z[k - 1] + z[k + 1] + z[k - w] + z[k + w] - 4 * z[k]) / (cell * cell); }
+  soften(o, want, AROUND_MM);
+  for (let k = 0; k < o.length; k++) o[k] = by * Math.sqrt(Math.min(0.25, Math.max(5e-4, o[k])) / KEEP_AT);
+  return o;
+}
 
 /** `b`: a sheet with all its swells and puckers on it, drawn as round hills: as paper would have them, flat faces and ridges. In place. */
 export function* asPaper(b: Grid, support: Grid, o: Laid): Generator<void, void> {
-  const keep = keeps(o.thicknessMm), want = coarse(b, false), low = coarse(support, true), n = want.z.length, z = want.z.slice(), hold = new Float32Array(n);
+  const want = coarse(b, false), low = coarse(support, true), n = want.z.length, z = want.z.slice(), hold = keeps(want, o.thicknessMm);
   // (beside its outline as closely: what drifts there takes the rim along)
-  for (let k = 0; k < n; k++) { hold[k] = keep; if (low.z[k] <= NONE) low.z[k] = -1e9; }
+  for (let k = 0; k < n; k++) if (low.z[k] <= NONE) low.z[k] = -1e9;
   yield* rest({ w: want.w, h: want.h, cell: STEP_MM, z, low: low.z, to: want.z, hold, press: 0, limit: uneven(want, GATHER, o.seed ^ 0x2b7), lean: QUICK }, [240, 320, 400]);
+  soften(z, want, TURN_MM);
   const by = fine({ ...want, z: z.map((v, k) => v - want.z[k]) }, b);
   for (let j = 0, k = 0; j < b.h; j++) for (let i = 0; i < b.w; i++, k++) b.z[k] = Math.max(b.z[k] + by(b.x0 + i * b.cell, b.y0 + j * b.cell), support.z[k]);
 }
@@ -191,5 +202,5 @@ export function* asPaper(b: Grid, support: Grid, o: Laid): Generator<void, void>
 /** A loose sheet asked to take the shape `want` (heights, mm), as paper takes it. In place. */
 export function* gathered(want: Grid, thicknessMm: number, seed: number): Generator<void, void> {
   const { w, h, cell } = want, n = w * h;
-  yield* rest({ w, h, cell, z: want.z, low: new Float32Array(n).fill(-1e9), to: want.z.slice(), hold: new Float32Array(n).fill(keeps(thicknessMm)), press: 0, limit: uneven(want, GATHER, seed), lean: QUICK }, [240, 320, 400]);
+  yield* rest({ w, h, cell, z: want.z, low: new Float32Array(n).fill(-1e9), to: want.z.slice(), hold: keeps(want, thicknessMm), press: 0, limit: uneven(want, GATHER, seed), lean: QUICK }, [240, 320, 400]);
 }
