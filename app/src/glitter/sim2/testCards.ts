@@ -129,6 +129,29 @@ export function lettersCard(): Card2 {
 }
 
 /**
+ * 127 x 178 mm white card, laid out like the program's demo card: a paper tree, a foil star, a moon, a bauble, a strip of
+ * tape, a wavy line of wet glue and a row of paper letters under it. The card the blow is tuned on.
+ */
+export function demoCard(): Card2 {
+  const c = makeCard(127, 178, SURF.card);
+  const P = { thick: 0.3, surf: SURF.copy };
+  layRings(c, [[[62, 62], [92, 132], [74, 132], [74, 146], [56, 146], [56, 132], [22, 132]]], P);
+  layRings(c, [star(95, 38, 9)], { thick: 0.3, surf: SURF.foil });
+  layRings(c, [disc(30, 30, 9)], P);
+  layRings(c, [disc(93, 128, 14)], P);
+  layRect(c, 76, 86, 108, 102, { thick: 0.05, surf: SURF.tape });
+  rimRect(c, 76, 86, 108, 102, 0.5, SURF.tapeedge);
+  const glue: [number, number][] = [];
+  for (let k = 0; k <= 24; k++) {
+    const [s] = sinCosTurn(k / 12);
+    glue.push([20 + k * 3.6, 150 + 3 * s]);
+  }
+  layBead(c, glue, 5, 0.12, { grab: 0.95 });
+  for (let k = 0; k < 9; k++) layRect(c, 14 + k * 11.5, 158, 22 + k * 11.5, 170, P);
+  return c;
+}
+
+/**
  * Loose glitter over the whole card: `cover` of the slots hold a flake, with heaps (2-5 deep) in blotches, and where glue is
  * wet a flake is held (9 in 10 slots) with loose ones lying on top. The same hash decides every time.
  */

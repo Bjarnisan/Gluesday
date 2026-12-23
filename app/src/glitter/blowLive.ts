@@ -20,7 +20,7 @@ export interface LiveHandle {
   quiet(): void;
 }
 
-type Out = { type: 'start'; id: number; breathMs: number; setupMs: [number, number] } | { type: 'frame'; id: number; frame: LiveFrame } | { type: 'done'; id: number; outcomes: SimOutcome[] } | { type: 'error'; id: number; message: string };
+type Out = { type: 'need'; id: number } | { type: 'start'; id: number; breathMs: number; setupMs: [number, number] } | { type: 'frame'; id: number; frame: LiveFrame } | { type: 'done'; id: number; outcomes: SimOutcome[] } | { type: 'error'; id: number; message: string };
 
 let worker: Worker | null = null;
 let broken = false;
@@ -52,9 +52,17 @@ export function warmBlowWorker(): void {
   theWorker();
 }
 
-/** The card will probably be blown soon: the worker builds its field now (nothing happens without a worker). */
-export function prepareBlowLive(scene: LiveJob['scene']): void {
-  theWorker()?.postMessage({ type: 'prepare', scene });
+let preps = 0;
+/**
+ * This job will probably be asked for soon: the worker sets it up now (the card's field, the deposits, the tables), so
+ * that the run starts at once. Returns a number to give to startBlowLive with the very same job (0: no worker, nothing
+ * was done). Only the last job prepared is kept.
+ */
+export function prepareBlowLive(job: LiveJob): number {
+  const w = theWorker();
+  if (!w) return 0;
+  w.postMessage({ type: 'prepare', prep: ++preps, job });
+  return preps;
 }
 
 const pause = (): Promise<void> =>
@@ -87,7 +95,7 @@ async function inline(job: LiveJob, hooks: LiveHooks, isQuiet: () => boolean, sl
   return live.outcomes();
 }
 
-export function startBlowLive(job: LiveJob, hooks: LiveHooks = {}, opts: { quiet?: boolean; inline?: boolean } = {}): LiveHandle {
+export function startBlowLive(job: LiveJob, hooks: LiveHooks = {}, opts: { quiet?: boolean; inline?: boolean; prep?: number } = {}): LiveHandle {
   let quiet = !!opts.quiet;
   const w = opts.inline ? null : theWorker();
   if (!w) {
@@ -99,7 +107,8 @@ export function startBlowLive(job: LiveJob, hooks: LiveHooks = {}, opts: { quiet
       if (m === null) {
         waiting.delete(id);
         inline(job, {}, () => true).then(res, rej);
-      } else if (m.type === 'start') hooks.onStart?.(m.breathMs, m.setupMs);
+      } else if (m.type === 'need') w.postMessage({ type: 'run', id, job });
+      else if (m.type === 'start') hooks.onStart?.(m.breathMs, m.setupMs);
       else if (m.type === 'frame') {
         if (!quiet) hooks.onFrame?.(m.frame);
       } else {
@@ -109,7 +118,8 @@ export function startBlowLive(job: LiveJob, hooks: LiveHooks = {}, opts: { quiet
       }
     });
   });
-  w.postMessage({ type: 'run', id, job });
+  // (a job that was set up ahead is not sent again: copying its deposits would cost the time that was won)
+  w.postMessage(opts.prep ? { type: 'run', id, prep: opts.prep } : { type: 'run', id, job });
   if (quiet) w.postMessage({ type: 'quiet', id });
   return {
     result,

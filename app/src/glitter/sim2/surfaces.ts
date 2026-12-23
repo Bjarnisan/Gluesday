@@ -188,5 +188,5 @@ export function holdOf(s: Surface2, fk: FlakeKind, h: number, layer: number, dry
  * poorly wetted patch). ESTIMATE, set so that Gentle and Normal strip nothing and Hard strips patches in the core of the jet.
  */
 export function glueHold(h: number, luck: number): number {
-  return (1.25 + 3 * luck * luck) * expish(0.25 * gauss(h, 9));
+  return (0.62 + 3.6 * luck * luck) * expish(0.25 * gauss(h, 9));
 }

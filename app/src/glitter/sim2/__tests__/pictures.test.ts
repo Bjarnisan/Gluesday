@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { cloneDeposit, type Deposit } from '../../deposit/format';
 import { blowNow } from '../../sim/run';
 import { emptyField, finishField } from '../../sim/field';
-import type { Strength } from '../../sim/blow';
+import type { Strength } from '../../sim/blowDir';
 import { glitterSkillEffects } from '../../skill';
 import { Blow2, countBySurface } from '../blow2';
 import { fieldOfCard, type Card2 } from '../card';

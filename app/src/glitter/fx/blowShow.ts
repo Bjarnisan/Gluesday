@@ -13,7 +13,7 @@
  * is not part of the card).
  */
 import { liveDepositsChanged, setLiveDeposit } from '../deposit/live';
-import type { Deposit } from '../deposit/format';
+import { COUNT_MASK, type Deposit } from '../deposit/format';
 import { sheenOf } from '../render/look';
 import type { LiveFrame } from '../sim2/liveRun';
 
@@ -155,6 +155,7 @@ export class BlowShow {
   private readonly tick = (): void => {
     this.raf = 0;
     if (this.over) return;
+    endStir(false);
     const real = this.host.now();
     const gap = real - this.lastReal;
     if (this.stats.drawn > 0 && gap > this.stats.worstGapMs) this.stats.worstGapMs = gap;
@@ -355,14 +356,18 @@ export function setBlowShowHost(h: ShowHost | null): void {
   host = h;
 }
 
+/** False where nothing can be shown: no canvas, or the card is seen at an angle (the blow is then worked out unseen and the card changes in one go). */
 export function canShowBlow(): boolean {
-  return host !== null;
+  return host !== null && !host.tilted();
 }
 
 /** Starts a show (ending one that still plays). Null when there is nothing to show it on. */
 export function beginBlowShow(layers: ShowLayer[], dpi: number, pressedAt?: number): BlowShow | null {
-  stopBlowShow();
-  if (!host || !layers.length) return null;
+  current?.stop();
+  if (!host || !layers.length) {
+    endStir(true);
+    return null;
+  }
   const show = new BlowShow(layers, dpi, host);
   if (pressedAt !== undefined) show.stats.pressToStartMs = Math.round(host.now() - pressedAt);
   current = show;
@@ -375,6 +380,105 @@ export function beginBlowShow(layers: ShowLayer[], dpi: number, pressedAt?: numb
 
 export function stopBlowShow(): void {
   current?.stop();
+  endStir(true);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// before the run is set up: the breath is felt
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Flakes that stir at most, and how near the mouth's side of the card they lie (mm). */
+const STIR_MAX = 90;
+const STIR_BAND_MM = 34;
+
+let stir: { pts: number[]; cols: Colours[]; t0: number; raf: number } | null = null;
+
+function endStir(wipe: boolean): void {
+  if (!stir) return;
+  if (stir.raf && host) host.cancel(stir.raf);
+  stir = null;
+  const c = host?.canvas();
+  if (wipe && c) {
+    c.style.display = 'none';
+    c.width = c.height = 1;
+  }
+}
+
+/**
+ * A blow was asked for and its run is not set up yet: until its first frame plays, a few loose flakes nearest the mouth
+ * tremble where they lie. This is only drawn (over the resting glitter, which stays as it is); it is not the run and has
+ * no say in the result. `wind` is the unit vector the breath goes along (card space, y down). Ends by itself with the
+ * show's first frame, or with stopBlowShow().
+ */
+export function beginBlowStir(deposits: readonly Deposit[], wind: readonly [number, number], dpi: number): void {
+  stopBlowShow();
+  const h = host;
+  if (!h || !deposits.length || h.tilted()) return;
+  const pts: number[] = [];
+  const cols: Colours[] = [];
+  for (const d of deposits) {
+    // how far down the wind the card begins
+    let tMin = Infinity;
+    for (const [x, y] of [[0, 0], [d.wMm, 0], [0, d.hMm], [d.wMm, d.hMm]]) tMin = Math.min(tMin, x * wind[0] + y * wind[1]);
+    for (const lat of d.lattices) {
+      let found = 0;
+      let s = (Math.imul(lat.w, 0x9e3779b1) + lat.h) >>> 0;
+      for (let tries = 0; tries < 6000 && found < STIR_MAX / deposits.length && pts.length < STIR_MAX * 3; tries++) {
+        s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+        const i = (s >>> 8) % lat.w;
+        s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+        const j = (s >>> 8) % lat.h;
+        if (!(lat.data[j * lat.w + i] & COUNT_MASK)) continue;
+        const x = (i + 0.5) * lat.pitchMm;
+        const y = (j + 0.5) * lat.pitchMm;
+        if (x * wind[0] + y * wind[1] - tMin > STIR_BAND_MM) continue;
+        pts.push(x, y, cols.length);
+        found++;
+      }
+      cols.push({ ...sheenOf(lat.ink), px: lat.pitchMm });
+    }
+  }
+  if (!pts.length) return;
+  const mine = (stir = { pts, cols, t0: h.now(), raf: 0 });
+  const tick = (): void => {
+    if (stir !== mine || host !== h) return;
+    mine.raf = 0;
+    const c = h.canvas();
+    const src = h.source();
+    const ctx = c && src && src.width >= 2 ? c.getContext('2d') : null;
+    if (c && src && ctx) {
+      if (c.width !== src.width || c.height !== src.height) {
+        c.width = src.width;
+        c.height = src.height;
+      }
+      c.style.display = 'block';
+      ctx.clearRect(0, 0, c.width, c.height);
+      const v = h.view();
+      const k = (v.zoom * v.dpr * dpi) / MM_IN;
+      const t = h.now() - mine.t0;
+      // the breath comes on: the tremble grows over a third of a second (to about a third of a millimetre)
+      const amp = 0.35 * Math.min(1, t / 320);
+      let last = '';
+      for (let i = 0; i < pts.length; i += 3) {
+        const col = mine.cols[pts[i + 2]];
+        const ph = i * 1.7;
+        const x = (pts[i] + amp * (Math.sin(t * 0.045 + ph) + wind[0] * 0.8)) * k + v.panX * v.dpr;
+        const y = (pts[i + 1] + amp * (Math.cos(t * 0.038 + ph * 1.3) + wind[1] * 0.8)) * k + v.panY * v.dpr;
+        const turn = Math.abs(((t * 0.004 + ph * 0.137) % 1) - 0.5) * 2;
+        const fill = turn > 0.8 ? col.glint : col.body;
+        if (fill !== last) ctx.fillStyle = last = fill;
+        const sz = Math.max(1.4, col.px * k);
+        ctx.fillRect(x - sz / 2, y - sz / 2, sz * (0.5 + 0.5 * turn), sz);
+      }
+    }
+    mine.raf = h.raf(tick);
+  };
+  mine.raf = h.raf(tick);
+}
+
+/** True while flakes stir ahead of a show (tests, the film script). */
+export function blowStirring(): boolean {
+  return stir !== null;
 }
 
 let committing = false;

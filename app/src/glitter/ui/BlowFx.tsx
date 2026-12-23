@@ -6,9 +6,9 @@
 import { useEffect, useRef } from 'react';
 import { engine } from '../../engine/Engine';
 import { useStore } from '../../state/store';
-import { blowShowBuffer, blowShowPlaying, isBlowCommit, lastBlowShowStats, setBlowShowHost, stopBlowShow } from '../fx/blowShow';
+import { blowShowBuffer, blowShowPlaying, blowStirring, isBlowCommit, lastBlowShowStats, setBlowShowHost, stopBlowShow } from '../fx/blowShow';
 import { warmBlowWorker } from '../blowLive';
-import { prepareBlow } from '../actions';
+import { blowIsReady, prepareBlow } from '../actions';
 import { useToolPrefs } from '../../ui/panels/toolPrefs';
 
 export function BlowFx() {
@@ -39,12 +39,32 @@ export function BlowFx() {
       if (s.ui.tool === 'glitter' && prev.ui.tool !== 'glitter') warmBlowWorker();
     });
     if (useStore.getState().ui.tool === 'glitter') warmBlowWorker();
-    const offStep = useToolPrefs.subscribe((s, prev) => {
-      if (s.glitterStep === 'blow' && prev.glitterStep !== 'blow') void prepareBlow();
+    // The blow is got ready ahead (card, deposits, tables, off the page), so that it starts the moment it is asked for:
+    // whenever the glitter tool is in the hand or a glitter layer is picked, and the card or a Blow setting has come to
+    // rest in a new state. Never while a pour or a blow runs, and not while glitter still flies.
+    let timer = 0;
+    const wanted = (): boolean => {
+      const s = useStore.getState();
+      return s.ui.tool === 'glitter' || s.selection.some((id) => s.project.layers.some((l) => l.id === id && l.kind === 'glitter'));
+    };
+    const soon = (ms = 140): void => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (!wanted()) return;
+        if (useToolPrefs.getState().glitterBusy || blowShowPlaying()) soon(300);
+        else void prepareBlow();
+      }, ms);
+    };
+    const offReady = useStore.subscribe((s, prev) => {
+      if (s.project !== prev.project || s.ui.tool !== prev.ui.tool || s.selection !== prev.selection) soon();
     });
+    const offStep = useToolPrefs.subscribe((s, prev) => {
+      if (s.glitterStep !== prev.glitterStep || s.glitterStrength !== prev.glitterStrength || s.glitterDir !== prev.glitterDir || (prev.glitterBusy && !s.glitterBusy)) soon();
+    });
+    soon();
     // anything else that changes the card while the glitter still flies: the show is over, the card is as stored
     const offCard = useStore.subscribe((s, prev) => {
-      if (s.project !== prev.project && blowShowPlaying() && !isBlowCommit()) stopBlowShow();
+      if (s.project !== prev.project && (blowShowPlaying() || blowStirring()) && !isBlowCommit()) stopBlowShow();
     });
     // for tests and for looking at it, in a DEV build: __gluesdayBlow.stats(), and for a film on a busy computer
     // filmClock(true), then step(ms) draws the next frame of the show ms later on the show's own clock
@@ -53,6 +73,8 @@ export function BlowFx() {
         stats: lastBlowShowStats,
         buffer: blowShowBuffer,
         playing: blowShowPlaying,
+        stirring: blowStirring,
+        ready: blowIsReady,
         filmClock: (on: boolean) => {
           film.on = on;
           film.t = performance.now();
@@ -68,7 +90,9 @@ export function BlowFx() {
       };
     }
     return () => {
+      window.clearTimeout(timer);
       offTool();
+      offReady();
       offStep();
       offCard();
       setBlowShowHost(null);

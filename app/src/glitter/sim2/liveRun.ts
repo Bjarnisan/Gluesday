@@ -14,10 +14,10 @@
  * Pure and DOM-free (it runs in a worker, glitter/blow.worker.ts, or in slices on the page).
  */
 import { depositCounts, encodeDeposit } from '../deposit/format';
-import { depositForJob, sceneToFieldSpec } from '../sim/port';
+import { depositForJob, sceneToFieldSpec } from '../sim/sceneField';
 import { buildField } from '../sim/field';
 import type { SimOutcome, SimScene } from '../simPort';
-import type { Strength } from '../sim/blow';
+import type { Strength } from '../sim/blowDir';
 import { Blow2 } from './blow2';
 import { cardOfField, surfRings, type Card2 } from './card';
 import { SURF, surfaceOfPaper } from './surfaces';
@@ -82,7 +82,10 @@ export class LiveRun {
   readonly setupMs: [number, number] = [0, 0];
   private readonly per: number;
 
-  constructor(readonly job: LiveJob) {
+  readonly job: LiveJob;
+
+  constructor(job: LiveJob) {
+    this.job = job;
     const clock = (): number => (typeof performance !== 'undefined' ? performance.now() : 0);
     const t0 = clock();
     const card = cardOfScene(job.scene);

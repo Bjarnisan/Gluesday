@@ -124,7 +124,11 @@ class JetStamp {
   box: [number, number, number, number] = [0, 0, -1, -1];
   private readonly g = new Float32Array(2);
   private gust = new Float32Array(0);
-  constructor(private readonly w: { cw: number; nx: number; ny: number; ox: number; oy: number }, private readonly plan: BlowPlan) {
+  private readonly w: { cw: number; nx: number; ny: number; ox: number; oy: number };
+  private readonly plan: BlowPlan;
+  constructor(w: { cw: number; nx: number; ny: number; ox: number; oy: number }, plan: BlowPlan) {
+    this.w = w;
+    this.plan = plan;
     this.src = new Float32Array(w.nx * w.ny);
     this.jx = new Float32Array(w.nx * w.ny);
     this.jy = new Float32Array(w.nx * w.ny);
@@ -224,7 +228,10 @@ export class GridWind implements Wind {
   /** Largest divergence left after the last pressure solve, as a share of the largest source (a health figure). */
   residual = 0;
 
-  constructor(card: Card2, private readonly plan: BlowPlan, opts: GridOpts = {}) {
+  private readonly plan: BlowPlan;
+
+  constructor(card: Card2, plan: BlowPlan, opts: GridOpts = {}) {
+    this.plan = plan;
     this.cw = opts.cw ?? 1;
     this.sweeps = opts.sweeps ?? 24;
     this.quick = opts.quick ?? this.cw > 1;
@@ -516,7 +523,10 @@ export class CheapWind implements Wind {
   private jet: JetStamp;
   private hasBlock = false;
 
-  constructor(card: Card2, private readonly plan: BlowPlan, opts: { cw?: number } = {}) {
+  private readonly plan: BlowPlan;
+
+  constructor(card: Card2, plan: BlowPlan, opts: { cw?: number } = {}) {
+    this.plan = plan;
     this.cw = opts.cw ?? 2;
     const d = gridDims(card, this.cw);
     const { nx, ny } = d;

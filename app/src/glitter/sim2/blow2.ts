@@ -41,7 +41,7 @@ const T_L = 12;
 /** A flake on the thin rim of a glue line is held by this share of the hold in the middle of it. ESTIMATE. */
 const RIM_HOLD = 0.55;
 /** No glued flake lets go below this friction velocity (m/s): above the strongest gust of a Normal blow, so only Hard tears glitter off glue. */
-const GLUE_FLOOR = 0.66;
+const GLUE_FLOOR = 0.56;
 /** At most this many flakes fly as one. */
 const PARCEL = 12;
 const AIR = 0;
@@ -115,6 +115,7 @@ export class Blow2 {
   private readonly damp: Uint8Array | null;
   private hmode = 0;
   private readonly ustCap: number;
+  private readonly strips: boolean;
   private exitWeight = 1;
   private born = new Float32Array(1024);
   /** How many flakes this one stands for: the flakes of one slot that let go in the same moment fly as one. */
@@ -136,7 +137,15 @@ export class Blow2 {
   private nextFrame = 0;
   private readonly endMs: number;
 
-  constructor(deposit: Deposit, readonly card: Card2, readonly params: Blow2Params, readonly opts: Blow2Opts = {}) {
+  // (plain fields, not parameter properties: tests/glitter/*.mjs load this file with Node's type stripping)
+  readonly card: Card2;
+  readonly params: Blow2Params;
+  readonly opts: Blow2Opts;
+
+  constructor(deposit: Deposit, card: Card2, params: Blow2Params, opts: Blow2Opts = {}) {
+    this.card = card;
+    this.params = params;
+    this.opts = opts;
     this.deposit = deposit;
     this.plan = planBlow(card.wMm, card.hMm, params);
     const kindOfWind = opts.wind ?? 'grid';
@@ -152,6 +161,7 @@ export class Blow2 {
     this.seed = params.seed >>> 0;
     this.dirIdx = (normBlowDir(params.dirDeg ?? 0) / 45) & 7;
     this.track = !!opts.track;
+    this.strips = params.strength === 'hard';
     this.ustCap = CF_USTAR * 1.5 * this.plan.u0 * ((6.2 * LIP_D) / this.plan.dist) * 0.6 * COS_A;
     this.thr = deposit.lattices.map((l) => new Float32Array(l.w * l.h));
     this.thrMode = deposit.lattices.map((l) => new Uint8Array(l.w * l.h));
@@ -406,7 +416,8 @@ export class Blow2 {
           if (v & SLOT_HELD) {
             const lk = luck(patchNoise((this.patchSeeds[li] ^ 0x7a3f19c5) >>> 0, x, y));
             const hg = Math.max(GLUE_FLOOR, glueHold(hash4(this.seed ^ 0x77aa, k, li, 3), lk) * (this.rim[fc] ? RIM_HOLD : 1));
-            if (ue > hg) {
+            // (only a hard blow takes glitter off glue: the rule of the program, whatever a gust does)
+            if (this.strips && ue > hg) {
               lat.data[k] = v & ~SLOT_HELD;
               this.touch(li, k);
               this.stats.stripped++;
@@ -617,7 +628,7 @@ export class Blow2 {
       if (state === SLIDE) {
         const ue = ust * (shf < 0 ? -shf : shf);
         const slot = Math.min(lat.h - 1, Math.floor(y / lat.pitchMm)) * lat.w + Math.min(lat.w - 1, Math.floor(x / lat.pitchMm));
-        if (card.grab[fc] && this.stick(k, li, lat, slot, fc, x, y, 0)) return true;
+        if (card.grab[fc] && this.stick(k, li, lat, slot, x, y, 0)) return true;
         const holdU = this.hold(fc, fkind, hash4(this.seed ^ 0x51f7, slot, li, 0), 0);
         const v = Math.sqrt(vx * vx + vy * vy);
         if (ue < 0.75 * holdU) {
@@ -759,9 +770,15 @@ export class Blow2 {
   }
 
   /** Wet glue under a flake: it sticks (slow flakes surely, fast ones may skip off; bare patches of the pour stay bare). */
-  private stick(k: number, li: number, lat: Lattice, slot: number, fc: number, x: number, y: number, speed: number): boolean {
+  private stick(k: number, li: number, lat: Lattice, slot: number, x: number, y: number, speed: number): boolean {
     if (lat.data[slot] & SLOT_HELD) return false;
-    const g = this.card.grab[fc] / 255;
+    // (glue is asked for at the slot's own middle: a held flake must lie on glue, also a coarse flake at the edge of it)
+    const card = this.card;
+    const pm = lat.pitchMm;
+    const si = slot % lat.w;
+    const gc = Math.min(card.fh - 1, Math.floor((((slot - si) / lat.w + 0.5) * pm) / card.cell)) * card.fw + Math.min(card.fw - 1, Math.floor(((si + 0.5) * pm) / card.cell));
+    const g = card.grab[gc] / 255;
+    if (g <= 0) return false;
     let p = (g * g) / (1 + (speed * speed) / 9);
     if (this.patchiness > 0) p *= densityOf(patchNoise(this.patchSeeds[li], x, y), this.patchiness);
     if (this.r(k) >= p) return false;
@@ -789,7 +806,7 @@ export class Blow2 {
     const si = Math.min(lat.w - 1, Math.floor(x / p));
     const sj = Math.min(lat.h - 1, Math.floor(y / p));
     const slot = sj * lat.w + si;
-    if (card.grab[fc] && this.stick(k, li, lat, slot, fc, x, y, speed)) return true;
+    if (card.grab[fc] && this.stick(k, li, lat, slot, x, y, speed)) return true;
     const s = SURFACES[card.surf[fc]];
     const v = lat.data[slot];
     const cnt = (v & COUNT_MASK) >> COUNT_SHIFT;
@@ -837,7 +854,7 @@ export class Blow2 {
   /** At the end: one loose flake that rests against a step (within a flake's width of something higher) is marked caught. */
   private markCaught(): void {
     const card = this.card;
-    if (card.hMax < 0.06) return;
+    if (card.hMax < 0.045) return;
     const hAt = (x: number, y: number): number => (x < 0 || y < 0 || x >= card.wMm || y >= card.hMm ? 0 : card.h[Math.floor(y / card.cell) * card.fw + Math.floor(x / card.cell)]);
     for (const lat of this.deposit.lattices) {
       const p = lat.pitchMm;
@@ -849,7 +866,7 @@ export class Blow2 {
           if (!(v & COUNT_MASK) || v & SLOT_CAUGHT) continue;
           const x = (i + 0.5) * p;
           const y = (j + 0.5) * p;
-          const z = hAt(x, y) + 0.06;
+          const z = hAt(x, y) + 0.045;
           if (hAt(x + r, y) > z || hAt(x - r, y) > z || hAt(x, y + r) > z || hAt(x, y - r) > z) {
             lat.data[k] = (v - (1 << COUNT_SHIFT)) | SLOT_CAUGHT | (this.dirIdx << CATCH_DIR_SHIFT);
           }

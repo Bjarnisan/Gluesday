@@ -13,13 +13,13 @@
  * little (the skill's aim error), the aim trembles and the strength wavers; God-like does none of that.
  * Pure and DOM-free; arithmetic only.
  */
-import { windOf, type Strength } from '../sim/blow';
+import { windOf, type Strength } from '../sim/blowDir';
 import { glitterSkillEffects } from '../skill';
 import { beyondHumanScale } from '../../model/skill';
 import { hash4, rnd } from '../sim/rng';
 import { bell, gauss, noise1u, noise3 } from './det';
 
-export const LIP_SPEED: Record<Strength, number> = { gentle: 6, normal: 12, hard: 25 };
+export const LIP_SPEED: Record<Strength, number> = { gentle: 6, normal: 16.5, hard: 25 };
 /** Lip opening (mm), distance from the lips to the aim point (mm), sin and cos of the angle above the card (30 degrees). */
 export const LIP_D = 12;
 export const MOUTH_DIST = 150;
@@ -83,6 +83,16 @@ export interface BlowPlan {
   spit: { x: number; y: number; r: number }[];
 }
 
+/**
+ * How much of the strength a breath has by skill: a small child has small lungs and lets half the air go past the card
+ * (0.75), a weekend crafter blows as hard as the setting says (1), and a God-like one gets more out of the same breath than
+ * anybody could (1.4: beyond what is physical, like the rest of that level).
+ */
+export function breathPower(skill: number): number {
+  const s = Math.max(0, Math.min(1, skill));
+  return s <= 0.5 ? 0.75 + 0.5 * s : 1 + 0.8 * (s - 0.5);
+}
+
 export function planBlow(wMm: number, hMm: number, p: Blow2Params): BlowPlan {
   const [wx, wy] = windOf(p.dirDeg ?? 0);
   const nx = -wy;
@@ -117,7 +127,7 @@ export function planBlow(wMm: number, hMm: number, p: Blow2Params): BlowPlan {
     const a0 = tMin - 14;
     const a1 = tMax + 10 - (1 - fx.puffCoverage) * 60 * rnd(h, 2, 0, 0);
     const swings = Math.max(1, Math.min(Math.round(dur / 270), Math.round((a1 - a0) / 24)));
-    breaths.push({ t0: 0, t1: dur, s: (sMin + sMax) / 2, lean: (rnd(h, 4, 0, 0) * 2 - 1) * fx.aimTan * 0.5, power: 1, a0, a1, swings: sMax - sMin > 44 ? swings : 0, s0: sMin + half, s1: sMax - half });
+    breaths.push({ t0: 0, t1: dur, s: (sMin + sMax) / 2, lean: (rnd(h, 4, 0, 0) * 2 - 1) * fx.aimTan * 0.5, power: breathPower(p.skill), a0, a1, swings: sMax - sMin > 44 ? swings : 0, s0: sMin + half, s1: sMax - half });
     const plan: BlowPlan = { p, wx, wy, u0, turb: Math.max(0, Math.min(1, p.turbulence ?? 0.7)), human, breaths, totalMs: dur, dist, spit: [] };
     spitOf(plan, wMm, hMm);
     return plan;
@@ -174,7 +184,7 @@ export function poseAt(plan: BlowPlan, tMs: number): Pose | null {
     const br = plan.breaths[b];
     if (tMs < br.t0 || tMs >= br.t1) continue;
     const f = (tMs - br.t0) / (br.t1 - br.t0);
-    const rise = Math.min(1, (tMs - br.t0) / 120);
+    const rise = Math.min(1, (tMs - br.t0) / 70);
     const fall = Math.min(1, (br.t1 - tMs) / (br.swings ? 320 : 180));
     let env = rise * rise * (3 - 2 * rise) * fall * fall * (3 - 2 * fall) * (1 - 0.2 * f);
     if (plan.p.oneBreath) {

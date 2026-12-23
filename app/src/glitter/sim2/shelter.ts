@@ -70,7 +70,12 @@ export class Shelter {
   private readonly h: Float32Array;
   private readonly near: Uint8Array;
 
-  constructor(private readonly card: Card2, private readonly overShare: (h: number) => number = () => 1) {
+  private readonly card: Card2;
+  private readonly overShare: (h: number) => number;
+
+  constructor(card: Card2, overShare: (h: number) => number = () => 1) {
+    this.card = card;
+    this.overShare = overShare;
     this.sw = Math.ceil(card.wMm / SHELTER_CELL);
     this.sh = Math.ceil(card.hMm / SHELTER_CELL);
     const per = Math.round(SHELTER_CELL / card.cell);

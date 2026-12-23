@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { cloneDeposit, decodeDeposit, depositCounts, encodeDeposit, type Deposit } from '../../deposit/format';
-import type { Strength } from '../../sim/blow';
+import type { Strength } from '../../sim/blowDir';
 import { Blow2, countBySurface } from '../blow2';
 import { planBlow } from '../breath';
 import { layBead, layRect, makeCard, type Card2 } from '../card';
@@ -111,15 +111,16 @@ describe('sim2: the blow with a computed wind', () => {
     expect(top).toBeLessThan(bottom * 0.7);
   });
 
-  it('glitter on glue stays at Gentle and Normal; Hard tears off a little, in patches', () => {
+  it('glitter on glue stays at Gentle and Normal; Hard tears off patches of it', () => {
     const card = patchCard('wetglue');
     for (const strength of ['gentle', 'normal', 'hard'] as const) {
       const d = sprinkle(card, 3);
       const held0 = depositCounts(d).held;
       const sim = new Blow2(d, card, { seed: 9, strength, skill: 0.5 }).run();
       if (strength === 'hard') {
-        expect(sim.stats.stripped).toBeGreaterThan(held0 * 0.002);
-        expect(sim.stats.stripped).toBeLessThan(held0 * 0.15);
+        // (the poorly wetted patches in the core of the breath: a tenth to a third, never the whole patch)
+        expect(sim.stats.stripped).toBeGreaterThan(held0 * 0.05);
+        expect(sim.stats.stripped).toBeLessThan(held0 * 0.45);
       } else {
         // (at most a flake or two from the thin rim of the glue: under a thousandth)
         expect(sim.stats.stripped).toBeLessThanOrEqual(held0 * 0.001);
@@ -179,10 +180,12 @@ describe('sim2: the blow with a computed wind', () => {
     }
     expect(n).toBeGreaterThan(20);
     // (24 sweeps leave up to an eighth of the peak inflow unbalanced on this card with a tall wall)
-    expect(worst).toBeLessThan(0.15);
-    // the breath: 12 m/s at the lips is 5-6 m/s where it lands
-    expect(peak).toBeGreaterThan(3);
-    expect(peak).toBeLessThan(9);
+    // (it grows with the speed at the lips: 0.152 at 16.5 m/s x 1.4)
+    expect(worst).toBeLessThan(0.17);
+    // the breath: 16.5 m/s at the lips (Normal) x 1.4 (God-like, `breathPower`) = 23 m/s is 10-11 m/s where it lands; the
+    // squeeze past the wall reaches 18
+    expect(peak).toBeGreaterThan(5);
+    expect(peak).toBeLessThan(20);
     expect(up / n).toBeGreaterThan(0.5);
     expect(edge / n).toBeGreaterThan(0);
     // NOT calm behind the wall: the layer squeezes through the nearly closed cells and comes out as fast as beside it

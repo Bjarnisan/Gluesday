@@ -31,6 +31,9 @@ const SKILL = flag('skill') === null ? null : Number(flag('skill'));
 const DIR = Number(flag('dir') || 0);
 const REDUCED = !!flag('reduced');
 const STEPPED = !!flag('stepped');
+const COLD = !!flag('cold');
+const TILT = !!flag('tilt');
+const LAYERS = Number(flag('layers') || 1);
 const W = 1500;
 const H = 940;
 mkdirSync(OUT, { recursive: true });
@@ -157,24 +160,65 @@ try {
   // pour: plenty, back and forth over the whole card, then along the glue
   await page.getByRole('radio', { name: 'Pour', exact: true }).click();
   await page.evaluate(() => window.__toolPrefs.getState().set({ glitterStreamMm: 24 }));
+  let k = 0;
   for (const fy of [0.16, 0.36, 0.56, 0.8]) {
+    if (LAYERS > 1 && k++ === 2) {
+      // a second glitter layer: the first is moved under the top piece, so the next pour (another colour) starts a new one
+      await page.evaluate(() =>
+        window.__store.getState().updateProject((d) => {
+          const i = d.layers.findIndex((l) => l.kind === 'glitter');
+          const [g] = d.layers.splice(i, 1);
+          d.layers.splice(i - 1, 0, g);
+        }, { label: 'Glitter under the top piece' }));
+      await page.evaluate(() => window.__toolPrefs.getState().set({ glitterInk: 'red' }));
+      await idle();
+    }
     await dragMm(Array.from({ length: 9 }, (_, i) => [card.w * (0.08 + (0.84 * i) / 8), card.h * fy + Math.sin(i * 1.3) * 3]));
     await jobDone();
   }
   await idle();
+  const glitterLayers = await page.evaluate(() => window.__store.getState().project.layers.filter((l) => l.kind === 'glitter' && l.depositId).length);
+  if (TILT) {
+    // the card seen at an angle (the 3D way of drawing): the blow must give the same result and not look broken
+    await page.evaluate(async () => {
+      const rm = (await import('/src/state/renderMode.ts')).useRenderMode;
+      rm.getState().choose('three');
+    });
+    await page.waitForFunction(async () => (await import('/src/state/renderMode.ts')).useRenderMode.getState().status.canOrbit, null, { timeout: 120000, polling: 300 });
+    await page.evaluate(async () => (await import('/src/state/renderMode.ts')).useRenderMode.getState().setOrbit({ yawDeg: 18, tiltDeg: 38, zoom: 1 }));
+    await idle();
+    await sleep(2500);
+  }
   const before = await counts();
   await page.screenshot({ path: join(OUT, `${NAME}-before.png`) });
   // blow
   await page.getByRole('radio', { name: 'Blow', exact: true }).click();
   await page.evaluate(([strength, dir]) => window.__toolPrefs.getState().set({ glitterStrength: strength, glitterDir: dir }), [STRENGTH, DIR]);
   await nextFrames(3);
-  await sleep(600);
+  // the blow is got ready ahead (ui/BlowFx.tsx); --cold presses before that is done, to see what happens then
+  await page.waitForFunction(() => window.__gluesdayBlow && window.__gluesdayBlow.ready(), null, { timeout: 60000, polling: 50 }).catch(() => {});
+  await sleep(300);
+  let wasReady = await page.evaluate(() => !!(window.__gluesdayBlow && window.__gluesdayBlow.ready()));
+  /** Presses Blow. With --cold the card is changed in the same instant, so nothing is ready when the press comes. */
+  const pressBlow = async (button) => {
+    if (!COLD) return button.click();
+    wasReady = await page.evaluate(() => {
+      window.__store.getState().updateProject((d) => void (d.name = (d.name || '') + ' '), { label: 'Touch' });
+      const ready = window.__gluesdayBlow.ready();
+      const all = document.querySelectorAll('.gl-action');
+      const el = all[all.length - 1];
+      el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      el.click();
+      return ready;
+    });
+  };
   // frames of the page while it plays
   await page.evaluate(() => {
     const log = (window.__blowFilm = { press: 0, frames: [], busyEnd: 0, shown: 0, gone: 0 });
     const fx = document.querySelector('[data-testid=blow-fx]');
     const tick = (t) => {
       log.frames.push(t);
+      if (log.press && !log.stir && window.__gluesdayBlow && window.__gluesdayBlow.stirring()) log.stir = t;
       if (log.press && !log.shown && fx && fx.style.display === 'block') log.shown = t;
       if (log.shown && !log.gone && fx && fx.style.display !== 'block') log.gone = t;
       if (log.press && !log.busyEnd && window.__toolPrefs.getState().glitterBusy === null && log.frames.length > 3) log.busyEnd = t;
@@ -197,7 +241,7 @@ try {
     const shot = () => page.screenshot({ path: join(frames, String(n++).padStart(5, '0') + '.jpg'), type: 'jpeg', quality: 92 });
     await page.evaluate(() => window.__gluesdayBlow.filmClock(true));
     for (let i = 0; i < 10; i++) await shot();
-    await button.click();
+    await pressBlow(button);
     const t0 = Date.now();
     for (;;) {
       if (Date.now() - t0 > 15 * 60 * 1000) throw new Error('the film took longer than 15 minutes');
@@ -240,7 +284,7 @@ try {
     });
     await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 92, everyNthFrame: 1 });
     await sleep(500);
-    await button.click();
+    await pressBlow(button);
     await sleep(STRENGTH === 'hard' ? 1300 : 900);
     await page.screenshot({ path: join(OUT, `${NAME}-mid.png`) });
     await jobDone();
@@ -295,6 +339,10 @@ try {
     leftPercent: +(((after.loose + after.caught) / Math.max(1, before.loose + before.caught)) * 100).toFixed(1),
     heldBefore: before.held,
     heldAfter: after.held,
+    glitterLayers,
+    tilted: TILT,
+    readyAtPress: wasReady,
+    pressToStirMs: film.stir ? +(film.stir - film.press).toFixed(0) : null,
     oneUndoTakesItBack: same(undone, before),
     redoGivesItAgain: same(redone, after),
     cutShort: cut,
