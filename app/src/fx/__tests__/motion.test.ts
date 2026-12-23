@@ -1,7 +1,7 @@
 /** DOC-140, 158, 164, 165, 167..171: closed-form motion. */
 import { describe, expect, it } from 'vitest';
 import { getPaperGrain } from '../../model/grain';
-import { ballDiameterMm, crumpleAt, crumpleDamage, crumpleMesh, creaseNetwork, extentMm, facetStats, firstDensity, RECRUMPLE, tightnessOf } from '../crumple';
+import { ballDiameterMm, crumpleAt, crumpleDamage, crumpleMesh, creaseNetwork, extentMm, facetStats, firstDensity, FLATTENED, RECRUMPLE, tightnessOf } from '../crumple';
 import { droopShare, GRAVITY_LENGTH_MM, paperFx } from '../paperFx';
 import { bendAngles, droopAngles, endDrop, foldAngleDeg, foldRestDeg, peelAngles, poseFromAngles } from '../pose';
 import { crackAt, crackSteps, gapAt, leftOfPath, leftShare, offGrain, ripPath, ripToShare, sidePolygon, inRings } from '../rip';
@@ -143,7 +143,7 @@ describe('crumple', () => {
     expect(extentMm(crumpleAt(m, 0.6))).toBeLessThan(extentMm(crumpleAt(m, 0.2)));
   });
   it('DOC-168: facets like flattened paper: a third triangles, 4.0-4.8 corners, a wide spread of sizes', () => {
-    const all = Array.from({ length: 12 }, (_, seed) => facetStats(creaseNetwork({ wMm: 150, hMm: 110, density: firstDensity('printer') * 1.6, seed })));
+    const all = Array.from({ length: 12 }, (_, seed) => facetStats(creaseNetwork({ wMm: 150, hMm: 110, density: firstDensity('printer') * FLATTENED, seed })));
     const mean = (k: keyof (typeof all)[0]) => all.reduce((s, v) => s + v[k], 0) / all.length;
     expect(mean('triangles')).toBeGreaterThanOrEqual(0.3);
     expect(mean('corners')).toBeGreaterThanOrEqual(4);

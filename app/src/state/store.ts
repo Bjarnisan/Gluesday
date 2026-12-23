@@ -177,6 +177,15 @@ function markOf(project: Project, future: readonly HistoryEntry[]): CleanMark<Pr
   return { project, redo: !future.length && getFileHistorySteps() === 0 ? null : future };
 }
 
+/**
+ * For work that waits (a save, an import): call when it starts; the returned check is false once another card was
+ * opened (or a new or restored one). When it finishes, it touches the open card only while the check holds.
+ */
+export function sameCard(): () => boolean {
+  const seq = useStore.getState().loaded.seq;
+  return () => useStore.getState().loaded.seq === seq;
+}
+
 /** The saved file is gone (deleted): nothing on disk matches the card, whatever Undo or Redo do. */
 export function forgetSaved(): void {
   savedMark = null;

@@ -12,6 +12,8 @@ import type { SheetAtRest } from '../../../sheet/sheet';
 import type { Scene3D } from '../../../three/scene3d';
 import { smoothed } from '../../../three/scene3d/heightfield';
 import { rimOf, type Rim } from '../../../three/scene3d/rim';
+import { burntRings } from '../../../three/scene3d/build';
+import type { Ring } from '../../../geometry/polygon';
 import { foldShape } from '../foldLine';
 import { bentOf, crumpleOf, restAngle, type Book, type Crease } from './book';
 
@@ -61,7 +63,28 @@ export function bookFrom(of: Record<PageId, Project>, fold: FoldKind, pages: Rec
   const crease = { off: shape.at(0), skew: Math.atan(fold === 'side' ? -slope : slope) };
   const rims = of.front.background.shape || of.front.background.edge === 'torn' ? PAGE_IDS.map((page) => rimOf(of[page])) : [];
   const cut = rims.length && rims.every((r) => r) ? { rims: Object.fromEntries(PAGE_IDS.map((page, i) => [page, rims[i]])) as Record<PageId, Rim> } : {};
-  return { ...cut, fold, W, H, t, pages, crease, crumple: sheet ? bentOf({ fold, W, H }, smoothed((x, y) => sheet.height(x, -y), 0, -H, W, 0, 2)) : crumpled(of, fold, W, H, read, runMm ? { runMm, crease } : undefined) };
+  const burnt = burntOf(of, fold, W, H);
+  return { ...cut, ...(burnt ? { burnt } : {}), fold, W, H, t, pages, crease, crumple: sheet ? bentOf({ fold, W, H }, smoothed((x, y) => sheet.height(x, -y), 0, -H, W, 0, 2)) : crumpled(of, fold, W, H, read, runMm ? { runMm, crease } : undefined) };
+}
+
+/** Within this of the fold, mm, a burnt outline traced anew lies on it: the two panels meet there, without a wall between them. */
+const ON_FOLD_MM = 0.3;
+
+/** The outline of each page that fire went through (three/scene3d/build.ts burntRings). */
+function burntOf(of: Record<PageId, Project>, fold: FoldKind, W: number, H: number): Partial<Record<PageId, Ring[]>> | null {
+  const out: Partial<Record<PageId, Ring[]>> = {};
+  for (const page of PAGE_IDS) {
+    const rings = burntRings(of[page], W, H);
+    if (!rings) continue;
+    // (the fold: the top edge of a page that lifts open, the bottom of the inside top; the left edge of a page that opens like a book, the right of the other two)
+    const far = fold === 'top' ? page === 'inside-left' : page === 'inside-left' || page === 'back';
+    out[page] = rings.map((r) => r.map(([x, y]): [number, number] => {
+      const s = fold === 'top' ? (far ? H + y : -y) : far ? W - x : x;
+      if (s <= 0 || s >= ON_FOLD_MM) return [x, y];
+      return fold === 'top' ? [x, far ? -H : 0] : [far ? W : 0, y];
+    }));
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 /** The angles between which this card can move: shut (what is glued inside keeps it open, the crease springs back) and wide open. */

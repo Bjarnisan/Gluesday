@@ -116,6 +116,13 @@ describe('cutPiece', () => {
     expect(Math.abs(area(nan.rings[0]) / (Math.PI * r * r) - 1)).toBeLessThan(0.02);
   });
 
+  it('a margin above the maximum is clamped to +12 mm (CUT-032)', () => {
+    const { mask, r } = disc(10, 30);
+    const wide = cutPiece(source(mask, lookFor('laser', 1, { marginMm: 40 })), MM);
+    const R = r + 12 * MM;
+    expect(Math.abs(area(wide.rings[0]) / (Math.PI * R * R) - 1)).toBeLessThan(0.02);
+  });
+
   it('kids leave a wider, uneven margin; pros an even one', () => {
     const { mask, W } = disc(20);
     const c = W / 2;

@@ -1,0 +1,10 @@
+onto-edge: {"longest":0,"tornAfterMs":253}
+turned: {"longest":0,"tornAfterMs":265}
+scaled: {"longest":0,"tornAfterMs":367}
+undo: {"longest":0,"tornAfterMs":380}
+redo: {"longest":0,"tornAfterMs":365}
+off-edge: {"longest":0,"tornAfterMs":null}
+back-on-edge: {"longest":0,"tornAfterMs":310}
+tree across the edge: {"longest":114,"tornAfterMs":1458}
+tearing alone, main thread: {"Moon":{"line":8,"tear":63,"px":158004},"Gold star":{"line":5,"tear":84,"px":305805},"Christmas tree":{"line":60,"tear":747,"px":4623360},"Bauble":{"line":7,"tear":96,"px":327368},"MERRY XMAS":{"line":4,"tear":162,"px":863333}}
+saved and opened again: the very same picture (star {"x":1475.8946397587526,"y":477,"r":0.5974941853974376,"s":0.7416497154149718})

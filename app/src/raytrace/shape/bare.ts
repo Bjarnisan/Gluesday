@@ -6,7 +6,7 @@
 import type { Sheet3D, SheetTear } from '../../three/scene3d';
 import { tornBand } from '../materials';
 import type { RtMaterial, RtMesh, V3 } from '../scene';
-import { bandAt } from './tear';
+import { bandAt, frayed } from './tear';
 
 /** The band at a spot of the sheet, mm (v up). */
 export const tearBand = (t: SheetTear, u: number, v: number): ReturnType<typeof bandAt> => bandAt(t.field(0, u, v), t.field(1, u, v), t.field(2, u, v), t.mm);
@@ -24,7 +24,7 @@ export function withoutBand(s: Sheet3D, face: RtMesh, widthMm: number, heightMm:
     let u = 0, v = 0;
     for (let c = 0; c < 3; c++) { u += (uv[2 * I[k + c]] * widthMm) / 3; v -= (uv[2 * I[k + c] + 1] * heightMm) / 3; }
     const b = tearBand(t, u, v);
-    (b.front < 0 && b.gap > 0.02 && b.back < 0.5 ? bare : skin).push(I[k], I[k + 1], I[k + 2]);
+    (b.front + frayed(u, v, s.material.seed) < 0 && b.gap > 0.02 && b.back < 0.5 ? bare : skin).push(I[k], I[k + 1], I[k + 2]);
   }
   const made: [RtMesh, RtMesh | null] = [{ ...face, indices: Uint32Array.from(skin) }, bare.length ? { ...face, indices: Uint32Array.from(bare) } : null];
   parts.set(s.mesh, made);

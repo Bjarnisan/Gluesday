@@ -16,6 +16,7 @@ import type { SceneFn } from '../main';
 import { createGlueLayer, createImageLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer, fitLetteringSize } from '../../model/factory';
 import { getPaperType } from '../../model/papers';
 import { captureFinish, captureFor } from '../../model/capture';
+import { skillName } from '../../model/skill';
 import type { GlueTypeId, Layer, LookOverrides, PaperTypeId, Project, ShapeKind, TapeKind, Vec2 } from '../../model/types';
 import { ornamentPhoto, treePhoto } from '../testImages';
 import { clearHotSim, laySlow, layWorkers, quickShape, setHotSimOff } from '../../glue/hotSim/cache';
@@ -32,7 +33,7 @@ function setLook(l: Layer, o: LookOverrides): void {
   l.look = { cut: { ...l.look.cut, ...o.cut }, paper: { ...l.look.paper, ...o.paper }, glue: { ...l.look.glue, ...o.glue } };
 }
 
-const HOT_SKILLS: [string, number][] = [['Daycare', 0], ['Weekend crafter', 0.5], ['God-like', 1]];
+const HOT_SKILLS: [string, number][] = [0, 0.5, 1].map((v) => [skillName(v), v]);
 /** The strokes of the hot-glue comparison: three dots, a line, a crossing and a bend, laid at `skill`. */
 function hotCard(params: URLSearchParams, skill: number): Project {
   const p = card(params, 110, 46, `hotnew_${skill}`);

@@ -1,7 +1,8 @@
 /**
  * A crumpled sheet -> the picture the renderer reads (render/creaseDraw.ts): per texel the slope of the paper (mm per mm along x and
  * y of the canvas), its height (mm) and the distance to the nearest place where the print has cracked (mm, below 0 = inside the
- * crack; so a crack has a sharp edge at any zoom). Pure; runs in the worker.
+ * crack; so a crack has a sharp edge at any zoom). Paper of one colour all through has no print to crack: there the fibres let go and the
+ * line is only paler; its distance is kept as 2 x NO_CRACK_MM less itself. Pure; runs in the worker.
  */
 import type { CreaseSheet } from './format';
 import { creaseLines, type CreaseLine } from './lines';
@@ -26,6 +27,8 @@ const RIM_PX_PER_MM = 2;
 export const MAP_PX_PER_MM = 5;
 /** No crack anywhere near. */
 export const NO_CRACK_MM = 4;
+/** Distance to a pale line, from the same number. */
+export const paleMm = (v: number): number => 2 * NO_CRACK_MM - v;
 /** Two faces that met in a blunter bend than this in the ball (rad) are one soft bend, not a fold. */
 const SOFT = 0.5;
 /** Card does not fold like a knife edge: the radius of a fold (mm). */
@@ -122,7 +125,7 @@ export function bakeSheet(s: CreaseSheet, pxPerMm = MAP_PX_PER_MM): CreaseMap {
 
 /**
  * The fold lines alone, for the film (show/stage.ts), as bytes: slope x and slope y of the fine ridges (128 = none, `LINES_SLOPE` at
- * either end), distance to a crack (0 = `-LINES_CRACK_MM` .. 255 = as far the other way). First row = top of the card.
+ * either end), distance to a crack (0 = `-LINES_CRACK_MM` .. 255 = as far the other way), and to a pale line. First row = top of the card.
  */
 export const LINES_SLOPE = 0.6;
 export const LINES_CRACK_MM = 0.6;
@@ -139,7 +142,7 @@ export function bakeLines(s: CreaseSheet, pxPerMm: number): { width: number; hei
     data[i] = byte(f[i] / LINES_SLOPE);
     data[i + 1] = byte(f[i + 1] / LINES_SLOPE);
     data[i + 2] = byte(f[i + 3] / LINES_CRACK_MM);
-    data[i + 3] = 255;
+    data[i + 3] = byte(paleMm(f[i + 3]) / LINES_CRACK_MM);
   }
   return { width: W, height: H, data };
 }
@@ -238,7 +241,7 @@ function ridges(s: CreaseSheet, lines: CreaseLine[], d: Float32Array, W: number,
   }
 }
 
-/** Where the fold was sharp enough to crack the print, as a distance. Only on paper that is another colour inside. */
+/** Where the fold was sharp enough to crack the print, or to loosen the fibres of a sheet of one colour, as a distance. */
 function cracks(s: CreaseSheet, lines: CreaseLine[], d: Float32Array, W: number, H: number, kx: number, ky: number): void {
   const sharp = new Float32Array(s.mat.length / 2);
   s.peak.forEach((p, k) => {
@@ -247,7 +250,7 @@ function cracks(s: CreaseSheet, lines: CreaseLine[], d: Float32Array, W: number,
     if (v > 0) for (let e = 2; e < 4; e++) sharp[s.bend[k * 4 + e]] = Math.max(v, sharp[s.bend[k * 4 + e]]);
   });
   const { core } = s;
-  const white = (x: number, y: number) => core.data[Math.min(core.h - 1, Math.max(0, Math.floor((y / s.h) * core.h))) * core.w + Math.min(core.w - 1, Math.max(0, Math.floor((x / s.w) * core.w)))] > 0;
+  const kind = (x: number, y: number) => core.data[Math.min(core.h - 1, Math.max(0, Math.floor((y / s.h) * core.h))) * core.w + Math.min(core.w - 1, Math.max(0, Math.floor((x / s.w) * core.w)))];
   for (const line of lines)
     for (let i = 0; i + 1 < line.pts.length; i++) {
       const s0 = sharp[line.ids[i]], s1 = sharp[line.ids[i + 1]];
@@ -255,7 +258,8 @@ function cracks(s: CreaseSheet, lines: CreaseLine[], d: Float32Array, W: number,
       const [a, b] = [line.pts[i], line.pts[i + 1]];
       along(a[0] + s.w / 2, s.h / 2 - a[1], b[0] + s.w / 2, s.h / 2 - b[1], 1.5, W, H, kx, ky, (at, u, r, _x, _y, px, py) => {
         const v = r - ((s0 + (s1 - s0) * u) * CRACK_MM * 0.5 - 0.05);
-        if (v < d[at * 4 + 3] && white(px, py)) d[at * 4 + 3] = v;
+        const o = at * 4 + 3, k = v < Math.min(d[o], paleMm(d[o])) ? kind(px, py) : 0;
+        if (k) d[o] = k > 1 ? paleMm(v) : v;
       });
     }
 }

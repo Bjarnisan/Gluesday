@@ -136,6 +136,9 @@ const provider = (v: Live): ScenePose => ({
   get key() {
     return `card|${v.n}`;
   },
+  get pages() {
+    return v.inputs;
+  },
   get layers() {
     const shown = openPage(v.project);
     return PAGE_IDS.filter((p) => p !== shown).flatMap((p) => v.inputs[p].layers);

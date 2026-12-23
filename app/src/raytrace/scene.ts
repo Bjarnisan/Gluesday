@@ -146,6 +146,8 @@ export interface RtMesh {
   uvs?: Float32Array;
   indices: Uint32Array;
   material: number;
+  /** The sheet it is of ('card' for the card itself); only what the photo's mask needs (photo/redraw/). */
+  layerId?: string;
 }
 
 /** One-sided rectangular lamp facing `dir`. */

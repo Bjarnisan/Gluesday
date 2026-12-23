@@ -202,7 +202,7 @@ export function CrashNoteCard(props: { info: CrashNoteInfo; onAnswer: (c: CrashN
         <>
           {withoutButton}
           <Button variant={lead()} icon="refresh" onClick={() => done('restore')} disabled={busy}>
-            Restore my card
+            {copy.restoreLabel ?? 'Restore my card'}
           </Button>
           <Button variant="plain" onClick={() => done('fresh')} disabled={busy} title="Your autosave is kept: you can still restore it next time">
             Start fresh

@@ -101,9 +101,15 @@ function* unfold(d: Float32Array, w: number, h: number, mx: number, my: number):
   }
 }
 
+/** A card with an outline of its own (a shape): how far a place is in from it, card mm, y down (+ on the paper). */
+export interface CutOutline {
+  key: string;
+  inside(x: number, y: number): number;
+}
+
 export const edgeOf = (...a: Parameters<typeof edgeSteps>): CreaseEdge => finish(edgeSteps(...a));
-/** In small pieces, a few ms each. */
-function* edgeSteps(key: string, W: number, H: number, sheets: readonly RimSheet[], fx = false, fy = false, up: 1 | -1 = 1): Generator<void, CreaseEdge> {
+/** In small pieces, a few ms each. `cut`: the paper near this outline is moved, not near the card's rectangle. */
+function* edgeSteps(key: string, W: number, H: number, sheets: readonly RimSheet[], fx = false, fy = false, up: 1 | -1 = 1, cut?: CutOutline): Generator<void, CreaseEdge> {
   const deep = Math.min(DEEP_MM, 0.42 * Math.min(W, H)), most = Math.min(12, 0.1 * Math.min(W, H));
   const rims = sheets.map(({ rim, relief }) => ({ at: sampler(rim.width, rim.height, rim.data, 3), rim, relief }));
   const sum = (x: number, y: number): [number, number, number] => {
@@ -117,11 +123,20 @@ function* edgeSteps(key: string, W: number, H: number, sheets: readonly RimSheet
     }
     return [dx, dy, z];
   };
+  /** How far in from the edge, and how far out beyond it, mm. */
+  const depth = (px: number, py: number): [number, number] => {
+    if (cut) {
+      const d = cut.inside(px, py);
+      return [Math.max(0, d), Math.max(0, -d)];
+    }
+    const x = Math.min(W, Math.max(0, px)), y = Math.min(H, Math.max(0, py));
+    return [Math.min(x, y, W - x, H - y), Math.hypot(Math.max(0, -px, px - W), Math.max(0, -py, py - H))];
+  };
   const moved = (px: number, py: number): [number, number] => {
-    const out = Math.hypot(Math.max(0, -px, px - W), Math.max(0, -py, py - H));
+    const [inn, out] = depth(px, py);
     if (out >= OUT_MM) return [0, 0];
     const x = Math.min(W, Math.max(0, px)), y = Math.min(H, Math.max(0, py));
-    const k = (1 - ease((Math.min(x, y, W - x, H - y) - NEAR_MM) / (deep - NEAR_MM))) * (1 - ease(out / OUT_MM));
+    const k = (1 - ease((inn - NEAR_MM) / (deep - NEAR_MM))) * (1 - ease(out / OUT_MM));
     if (k <= 0) return [0, 0];
     const [dx, dy, z] = sum(x, y);
     const big = z / (EYE_MM - z);
@@ -158,7 +173,7 @@ function* edgeSteps(key: string, W: number, H: number, sheets: readonly RimSheet
       const x = (i + 0.5) * mx - OUT_MM, y = (j + 0.5) * my - OUT_MM;
       // the place that has come here: x = q + shift(q)
       let qx = x, qy = y;
-      if (Math.min(x, y, W - x, H - y) < deep + most)
+      if (depth(x, y)[0] < deep + most)
         for (let n = 0; n < 20; n++) {
           const a = (qx + OUT_MM) / mx - 0.5, b = (qy + OUT_MM) / my - 0.5;
           const ex = x - at(a, b, 0) - qx, ey = y - at(a, b, 1) - qy;
@@ -189,9 +204,9 @@ function* edgeSteps(key: string, W: number, H: number, sheets: readonly RimSheet
 /** The last few: the pages of a card, a step of undo. */
 const made: CreaseEdge[] = [];
 
-/** Null: the outline is straight (no creases, a picture for paper, creases that are still being read). */
-export function creaseEdge(p: Creased): CreaseEdge | null {
-  const e = wanted(p);
+/** Null: the outline is straight (no creases, a picture for paper, creases that are still being read). `cut`: a shape's own outline. */
+export function creaseEdge(p: Creased, cut?: CutOutline): CreaseEdge | null {
+  const e = wanted(p, cut);
   if (!e) return null;
   return 'next' in e.edge ? keep(finish(e.edge)) : e.edge;
 }
@@ -211,7 +226,7 @@ function keep(e: CreaseEdge): CreaseEdge {
   return e;
 }
 /** The one that is there already, or the work that makes it. */
-function wanted(p: Creased): { key: string; edge: CreaseEdge | Generator<void, CreaseEdge> } | null {
+function wanted(p: Creased, cut?: CutOutline): { key: string; edge: CreaseEdge | Generator<void, CreaseEdge> } | null {
   const c = p.crease;
   if (!c || c.edge === 'straight') return null;
   const maps = c.sheets.map((id) => creaseMap(id));
@@ -220,6 +235,6 @@ function wanted(p: Creased): { key: string; edge: CreaseEdge | Generator<void, C
   if (!sheets.length) return null;
   const { fx, fy, up } = creaseView(c, p.opening?.open, p.opening?.fold);
   const W = (p.canvas.widthPx * 25.4) / p.canvas.dpi, H = (p.canvas.heightPx * 25.4) / p.canvas.dpi;
-  const key = [c.sheets.join(), c.relief, fx, fy, up, W, H].join('|');
-  return { key, edge: made.find((q) => q.key === key) ?? edgeSteps(key, W, H, sheets, fx, fy, up) };
+  const key = [c.sheets.join(), c.relief, fx, fy, up, W, H, cut?.key ?? ''].join('|');
+  return { key, edge: made.find((q) => q.key === key) ?? edgeSteps(key, W, H, sheets, fx, fy, up, cut) };
 }

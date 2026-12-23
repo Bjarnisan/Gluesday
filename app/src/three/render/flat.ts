@@ -12,7 +12,8 @@ import type { RenderInput, RenderLayer } from '../../render/contracts';
 import type { GLKit } from '../../render/glkit';
 import type { Frame, Region } from '../../render/Renderer';
 import { getPaperType } from '../../model/papers';
-import { PEELS_ID } from '../scene3d/build';
+import { pageOfMarks, PEELS_ID } from '../scene3d/build';
+import type { PageId } from '../../model/pages';
 import type { Scene3D, Sheet3D } from '../scene3d';
 import type { Decal3D } from './decals';
 import { cardLinear, SRGB_MIX, toSrgb } from './mixing';
@@ -86,24 +87,28 @@ export class FlatPainter {
     return v;
   }
 
-  /** Paints what changed and adds the films to `out`, by sheet id. */
-  sync(scene: Scene3D, input: RenderInput, pxPerMm: number, out: Map<string, Decal3D>): void {
+  /**
+   * Paints what changed and adds the films to `out`, by sheet id. `pages`: a folded card, each page as it is drawn on its own: the marks
+   * film of a page (build.ts marksId) is painted from it. Without them every marks film is painted from `input`.
+   */
+  sync(scene: Scene3D, input: RenderInput, pxPerMm: number, out: Map<string, Decal3D>, pages?: Partial<Record<PageId, RenderInput>>): void {
     const seen = new Set<string>();
-    const { project } = input;
     for (const s of scene.sheets) {
       const d = s.material.decal;
       if (d?.what !== 'flat') continue;
-      const rl = input.layers.find((l) => l.layer.id === s.layerId);
-      if (!rl && s.id !== PEELS_ID) continue;
+      const rl = input.layers.find((l) => l.layer.id === s.layerId), page = pageOfMarks(s.id);
+      const from = rl ? input : s.id === PEELS_ID ? input : page ? (pages ? pages[page] : input) : undefined;
+      if (!from) continue;
+      const { project } = from;
       const side = Math.max(d.rect[2] - d.rect[0], d.rect[3] - d.rect[1]);
       const ppm = Math.min(LEVELS.find((l) => l >= pxPerMm * 0.9) ?? LEVELS[LEVELS.length - 1], MAX_SIDE / side);
       const what = rl ? [this.id(rl.layer), this.id(rl.built), Array.from(rl.layerMatrix).join()] : [this.id(project.peels), this.id(project.burn), this.id(project.spill), this.id(project.background)];
-      const key = ['flat', ...what, d.rect.join(), ppm, s.castsShadow, project.background.color, this.id(input.backgroundImage), this.id(project.lighting), this.id(input.style), project.background.paper.type].join('|');
+      const key = ['flat', ...what, d.rect.join(), ppm, s.castsShadow, project.background.color, this.id(from.backgroundImage), this.id(project.lighting), this.id(from.style), project.background.paper.type].join('|');
       let e = this.made.get(s.id);
       if (!e || e.base !== key || (e.early && !this.waiting())) {
         const again = e?.base === key;
         if (e) this.drop(e);
-        const made = rl ? this.paint(s, rl, input, ppm) : this.paintPeels(s, input, ppm);
+        const made = rl ? this.paint(s, rl, input, ppm) : this.paintPeels(s, from, ppm);
         e = { ...made, base: key, key: again ? `${key}|again` : key, early: this.waiting() };
         this.made.set(s.id, e);
       }

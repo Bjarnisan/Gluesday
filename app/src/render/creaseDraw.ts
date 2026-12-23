@@ -6,7 +6,7 @@
  *
  * Nothing here runs, compiles or allocates for a card without creases.
  */
-import type { CreaseMap } from '../crumple/bake';
+import { NO_CRACK_MM, type CreaseMap } from '../crumple/bake';
 import { creaseMap, startBake } from '../crumple/maps';
 import { creaseView, type CardCrease } from '../crumple/record';
 import { getAssetBlob } from '../assets/assetStore';
@@ -74,7 +74,8 @@ function merged(maps: CreaseMap[]): CreaseMap {
       data[i] += m.data[i] * left;
       data[i + 1] += m.data[i + 1] * left;
       data[i + 2] += m.data[i + 2] * left;
-      data[i + 3] = Math.min(data[i + 3], m.data[i + 3]);
+      // (whichever line is nearer, a crack or a pale one)
+      if (Math.abs(m.data[i + 3] - NO_CRACK_MM) > Math.abs(data[i + 3] - NO_CRACK_MM)) data[i + 3] = m.data[i + 3];
     }
   });
   return { ...top, data };
@@ -103,7 +104,8 @@ export class CreasePass {
   static soon = (kit: GLKit): Promise<unknown> => kit.programAsync('render-crease', CREASE_VS, CREASE_FS);
 
   private waves: { map: CreaseMap; tex: WebGLTexture } | null = null;
-  private tex: { key: string; tex: WebGLTexture; w: number; h: number } | null = null;
+  /** `pale`: somewhere on it a fold only made the paper paler. */
+  private tex: { key: string; tex: WebGLTexture; w: number; h: number; pale: boolean } | null = null;
   private before: { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number } | null = null;
 
   constructor(private readonly kit: GLKit, private readonly half: boolean) {}
@@ -127,7 +129,9 @@ export class CreasePass {
     if (this.tex) gl.deleteTexture(this.tex.tex);
     const m = merged(maps);
     const tex = this.upload(m);
-    this.tex = { key, tex, w: m.width, h: m.height };
+    let pale = false;
+    for (let i = 3; i < m.data.length && !pale; i += 4) pale = m.data[i] > NO_CRACK_MM;
+    this.tex = { key, tex, w: m.width, h: m.height, pale };
     return tex;
   }
 
@@ -260,6 +264,12 @@ export class CreasePass {
       gl.blendEquation(gl.MAX);
       p.f('u_pass', 1);
       kit.drawQuad();
+      if (this.tex!.pale) {
+        gl.blendEquation(gl.FUNC_ADD);
+        gl.blendFunc(gl.ONE, gl.ONE);
+        p.f('u_pass', 2);
+        kit.drawQuad();
+      }
     } catch (e) {
       console.error('creases failed', e);
     } finally {

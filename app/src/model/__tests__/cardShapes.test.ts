@@ -2,8 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import { docForWrite, normalizeProject, packProject, unpackProject } from '../../project/zip';
 import { asCut, asRectangle, beyondCard, CARD_SHAPE_KINDS, CARD_SHAPE_VERSION, hasShapeOrOver, normalizeShape, ownShape, shapeBox, sticksOut, type CardShapeKind } from '../cardShapes';
-import { createGlueLayer, createProject, createShapeLayer } from '../factory';
-import type { Project, Vec2 } from '../types';
+import { createCraftLayer } from '../../craftbox/model';
+import { createGlitterLayer } from '../../glitter/model';
+import { createGlueLayer, createImageLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer } from '../factory';
+import type { Layer, Project, ShapeKind, Vec2 } from '../types';
 
 const at = (x: number, y: number, more: Partial<Project> = {}): Project => {
   const p = { ...createProject({ styleId: 'cutglue' }), ...more };
@@ -108,5 +110,36 @@ describe('pieces over the edge', () => {
     expect(hasShapeOrOver(asRectangle(p))).toBe(false);
     expect(asCut(p).background.shape).toEqual(shaped('star'));
     expect(sticksOut(asCut(p), asCut(p).layers[0])).toBe(false);
+  });
+  // (a Record, so the type check fails when a shape kind is added and not listed here)
+  const SHAPE_KINDS = Object.keys({
+    rect: 0, circle: 0, star: 0, heart: 0, tree: 0, snowflake: 0, ornament: 0, stocking: 0, bell: 0, 'candy-cane': 0, gift: 0, moon: 0, polygon: 0,
+    balloon: 0, cake: 0, flower: 0, leaf: 0, egg: 0, rabbit: 0, pumpkin: 0, bat: 0, sun: 0, cloud: 0, house: 0, bird: 0, boat: 0, 'star-hole': 0,
+    crescent: 0, lantern: 0, diya: 0, mortarboard: 0, dreidel: 0, hanukkiah: 0,
+  } satisfies Record<ShapeKind, 0>) as ShapeKind[];
+  it('a piece over the edge keeps its own shape in a view for rectangles and in a cut one: every kind of piece, every shape', () => {
+    const p = at(0, 900);
+    const pieces: Layer[] = [
+      ...SHAPE_KINDS.map((k) => createShapeLayer(p, k)),
+      createTextLayer(p, 'Hi'),
+      createImageLayer(p, { sourceAssetId: 'a1', maskAssetId: null, crop: { x: 0, y: 0, w: 100, h: 100 } }),
+      createTapeLayer(p, 10, 10),
+      createGlueLayer(p),
+      createGlitterLayer(p),
+      createCraftLayer('button', 10, 10),
+    ];
+    for (const over of ['out', 'cut'] as const) {
+      const q: Project = { ...p, background: { ...p.background, shape: shaped('heart'), overEdge: 'out' }, layers: pieces.map((l) => ({ ...l, overEdge: over })) };
+      for (const view of [asRectangle(q), asCut(q)]) {
+        expect(view.layers.map((l) => l.kind === 'shape' && l.shape)).toEqual(q.layers.map((l) => l.kind === 'shape' && l.shape));
+        view.layers.forEach((l, i) => {
+          const { overEdge: _, ...own } = q.layers[i];
+          expect(l).toEqual(own);
+          expect('overEdge' in l).toBe(false);
+        });
+      }
+      expect(asRectangle(q).background.shape).toBeUndefined();
+      expect(asCut(q).background.shape).toEqual(shaped('heart'));
+    }
   });
 });

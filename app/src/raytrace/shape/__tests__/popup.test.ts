@@ -6,7 +6,7 @@ import type { Solution } from '../../../popup/solver';
 import type { Unit } from '../../../popup/units';
 import type { Scene3D } from '../../../three/scene3d';
 import type { V3 } from '../../../ui/pages/card3d/book';
-import { placeRiser, type Corner } from '../popup';
+import { bendOf, placeRiser, type Corner } from '../popup';
 
 /** A card of 100 x 150 mm opened so far, its fold along y = 0, the floor towards +y (y down). */
 const corner = (open: number): Corner => ({ across: [1, 0, 0], up: [0, Math.cos(open), Math.sin(open)], front: [0, 1, 0], floor: (x, a) => [x, a, 0], wall: (x, up) => [x, up * Math.cos(open), up * Math.sin(open)] });
@@ -59,6 +59,39 @@ describe('what stands on a pop-up card', () => {
     expect(p[0]).toBeCloseTo(45, 6);
     expect(p[2]).toBeCloseTo(30, 6);
     expect(n[1]).toBeCloseTo(1, 6);
+  });
+  it('a piece is held at its foot and by its strip, and bends a little above, more in clumsy hands', () => {
+    const top = (skill: number): number => { let most = 0; for (let i = 0; i < 60; i++) most += Math.abs(bendOf(`c ${i}`, 30, 50, 20, skill)(0, 50)[2]) / 60; return (most * 180) / Math.PI; };
+    expect(top(1)).toBeGreaterThan(0.8);
+    expect(top(1)).toBeLessThan(2);
+    expect(top(0)).toBeGreaterThan(2.5 * top(1));
+    for (let i = 0; i < 30; i++) {
+      const b = bendOf(`c ${i}`, 30, 50, 20, 0), e = 1e-4;
+      for (const up of [0, 10, 20]) expect(Math.abs(b(0, up)[0])).toBeLessThan(1e-9);
+      expect(b(9, 40)).toEqual(bendOf(`c ${i}`, 30, 50, 20, 0)(9, 40));
+      // its slopes are those of its shape, and it has no kink where it is held
+      for (const [x, up] of [[7, 12], [-11, 33], [14, 49]]) {
+        expect((b(x + e, up)[0] - b(x - e, up)[0]) / (2 * e)).toBeCloseTo(b(x, up)[1], 5);
+        expect((b(x, up + e)[0] - b(x, up - e)[0]) / (2 * e)).toBeCloseTo(b(x, up)[2], 5);
+      }
+      expect(Math.abs(b(14, 20.01)[2] - b(14, 19.99)[2])).toBeLessThan(1e-3);
+    }
+  });
+  it('a piece and its strip still meet where they are glued', () => {
+    const p = card(), r: Riser = { kind: 'piece', ids: ['p'], a: 30, x: 40, foot: [60, 90], w: 30, h: 75 }, c = corner(Math.PI / 2), all = [r, strut, foot];
+    const at = placeRiser(r, c, scene, all, p), by = placeRiser(strut, c, scene, all, p), q: V3 = [0, 0, 0], s: V3 = [0, 0, 0], n: V3 = [0, 0, 0];
+    for (const up of [53, 56, 59]) {
+      at.place(60, 90 - up, T, 0, 0, 1, q, n);
+      expect(q[1]).toBeCloseTo(30, 6);
+      expect(Math.hypot(...n)).toBeCloseTo(1, 6);
+    }
+    by.place(50 + 22, 75, T + THICK, 0, 0, 1, s, n);
+    expect(s[1]).toBeCloseTo(30 - 0.04, 3);
+    // the way between bows, by less than a millimetre
+    by.place(50, 75, T + THICK, 0, 0, 1, s, n);
+    const flat = go(strut, Math.PI / 2, 50, 75, T + THICK).p;
+    expect(Math.abs(s[2] - flat[2])).toBeGreaterThan(0);
+    expect(Math.abs(s[2] - flat[2])).toBeLessThan(1);
   });
   it('is built from the card: the wall keeps what lies flat, the floor gets the words that would be hidden', () => {
     let p = card();

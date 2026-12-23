@@ -33,6 +33,18 @@ export function onHotGlueReady(fn: () => void): () => void {
   listeners.add(fn);
   return () => void listeners.delete(fn);
 }
+/** Resolves when every shape asked for has come: a picture drawn without one says so (render/onItsWay.ts). One promise for all who ask. */
+let allCome: Promise<void> | null = null;
+export function hotSimReady(): Promise<void> {
+  return (allCome ??= new Promise((come) => {
+    const off = onHotGlueReady(() => {
+      if (asked.size) return;
+      off();
+      allCome = null;
+      come();
+    });
+  }));
+}
 /** Counts up with every shape that comes: a map made with shapes missing is made again when this has changed. */
 export const hotSimGeneration = (): number => gen;
 
@@ -88,6 +100,11 @@ let syncDepth = 0;
 export function hotSimSync(on: boolean): void {
   syncDepth = Math.max(0, syncDepth + (on ? 1 : -1));
 }
+/**
+ * Must a map be made again? `madeAt` is the generation it was made in while a shape was still missing (undefined: nothing
+ * was). A file never takes such a map: right after a card is opened no shape has come yet, so the generation is the same.
+ */
+export const hotMapStale = (madeAt: number | undefined): boolean => madeAt !== undefined && (syncDepth > 0 || madeAt !== gen);
 /** For the harness and for comparing: with this on, today's hot glue is made everywhere (strokes.ts buildHotLayerMap). */
 let off = false;
 export const hotSimOff = (): boolean => off;

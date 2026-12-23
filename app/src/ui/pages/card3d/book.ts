@@ -11,6 +11,9 @@ import { fbm2D } from '../../../geometry/noise';
 import { SHEET, type FoldKind, type PageId } from '../../../model/pages';
 import type { Leaf3D, Mesh3D, Scene3D, Sheet3D, Solid3D } from '../../../three/scene3d';
 import type { Rim } from '../../../three/scene3d/rim';
+import { marksId, PEELS_ID } from '../../../three/scene3d/build';
+import { distanceTo } from '../../../geometry/cutAway';
+import type { Ring } from '../../../geometry/polygon';
 import { leafMesh, type LeafMesh, type Steps } from './leafMesh';
 
 export interface Pose {
@@ -42,10 +45,25 @@ export interface Book {
   crease: Crease;
   /** A card that is not a rectangle: the outline of each page, page mm, y up. */
   rims?: Record<PageId, Rim>;
+  /** A page that fire went through: its outline without what burnt away, page mm, y up (three/scene3d/build.ts burntRings). The
+   *  burn tool writes a burn onto both faces of the board, so both pages of a panel have the hole. */
+  burnt?: Partial<Record<PageId, Ring[]>>;
   /** A card that was crumpled (or has dried in waves), or the gentle bend that any card has (bentOf). */
   crumple?: Crumple;
   /** For a final picture (raytrace/shape/standing.ts): the round of the fold in small steps, and both panels meet in it at every angle. */
   fine?: boolean;
+  /** ... and what the fold left in the board for good (raytrace/shape/foldMark.ts). */
+  mark?: FoldMark;
+}
+
+/** Heights, mm, at `along` the fold (alongFold) and `s` mm from the crease. */
+export interface FoldMark {
+  /** On the inner face only; `side`: 0 on the swinging panel, 1 on the resting one. */
+  inside(side: 0 | 1, along: number, s: number): number;
+  /** Of the whole board, when the card lies open; 0 at the crease. `half`: 0 the swinging one, 1 the resting one. */
+  valley(half: 0 | 1, along: number, s: number): number;
+  /** Within about so many mm of the crease the slope of either half grows from nothing. */
+  turn: number;
 }
 
 /** The paper of a crumpled card, page by page (page mm, y up from the top edge: 0..-H). Both faces of a panel say the same. */
@@ -75,11 +93,12 @@ const STEP = 0.4, FINE_STEP = 0.04;
 const DIP = 0.13;
 const DIP_MM = 3.5;
 /**
- * Final picture, a card half open. Board does not turn in its round alone: on both sides it goes on bending a little (radians) over so many mm. And
- * inside, where it was pressed together, it sinks into a narrow groove, here deeper, there less (mm, never more than a third of the board).
+ * Final picture, a card half open. Board does not turn in its round alone: on both sides it goes on bending a little (radians) over so many mm.
  * The round is so much tighter (mm) than in a shut card: a wide smooth one caught the light, a pale line right in the shade.
  */
-const SOFT = 0.2, SOFT_MM = 1.2, GROOVE = 0.09, GROOVE_MM = 0.17, TIGHTER = 0.58;
+const SOFT = 0.2, SOFT_MM = 1.2, TIGHTER = 0.58;
+/** ... and lying open so much wider, against what the fold left in the board (FoldMark.turn): both halves turn alike. */
+const WIDER = 0.9;
 /**
  * The creases of a crumpled card run out towards the fold, so that its two panels meet: within so many mm. The heights, the
  * outline and what lifts the turned panel (placer) all by the same measure: so no ridge ever goes under the table.
@@ -160,7 +179,7 @@ function swing(b: Book, pose: Pose): Map3 {
   // (tables: a moving card asks for hundreds of thousands of points a picture)
   const px = new Float64Array(count), pz = new Float64Array(count), pc = new Float64Array(count), ps = new Float64Array(count);
   const soft = b.fine ? SOFT * Math.sin(pose.theta) : 0;
-  const round = b.fine ? ROUND_MM - TIGHTER * Math.sin(pose.theta) : ROUND_MM;
+  const round = b.fine ? ROUND_MM - TIGHTER * Math.sin(pose.theta) + (b.mark ? WIDER * b.mark.turn * (pose.theta / Math.PI) ** 4 : 0) : ROUND_MM;
   const angle = (s: number): number => {
     const k = Math.min(1, s / round);
     // (open, the sheet dips into its fold: a scored crease never irons out)
@@ -217,22 +236,24 @@ function placer(b: Book, page: PageId, move: Map3, pose: Pose): Map3 {
   const tn: V3 = [0, 0, 0];
   const flat = b.fine ? open : 1;
   const soft = b.fine ? SOFT * Math.sin(pose.theta) : 0;
-  const deep = b.fine && (page === 'inside-left' || page === 'inside-right') ? Math.min(GROOVE, 0.33 * t) : 0;
-  const groove = (x: number, y: number): number => {
-    const s = Math.max(0, runOut(b, page, x, y, b.crease));
-    return s > 4 * GROOVE_MM ? 0 : deep * Math.max(0.25, 0.75 + 0.7 * fbm2D(alongFold(b, page, x, y), 0, 11, 1.6, 2)) * Math.exp(-((s / GROOVE_MM) ** 2));
+  const { mark } = b, inner = page === 'inside-left' || page === 'inside-right', half = page === 'inside-left' || page === 'front' ? 0 : 1;
+  // (round only when it lies open: half open the board turns in a tight round)
+  const turn = mark ? mark.turn * open ** 4 : 0, late = (far: number): number => (turn > 1e-3 ? Math.exp(-far / turn) : 0);
+  const kept = (x: number, y: number, face: boolean): number => {
+    const s = Math.max(0, runOut(b, page, x, y, b.crease)), along = alongFold(b, page, x, y);
+    return (inner ? 1 : -1) * open ** 4 * mark!.valley(half, along, s) + (face ? mark!.inside(page === 'inside-left' ? 0 : 1, along, s) : 0);
   };
   const turned = SHEET[fold].turned.includes(page);
   // (a crumpled panel turned over lies on what was its highest ridge)
   const rest = b.crumple && (page === 'front' || page === 'inside-left') ? b.crumple.top * open * (page === 'front' ? -1 : 1) : 0;
   return (ox, oy, over, onx, ony, nz, p, n) => {
     let h = rest ? over + rest * ease(runOut(b, page, ox, oy, b.crumple!.crease) / b.crumple!.runMm) : over;
-    // (the face only: the other rim of the board's cut edge belongs to the back)
-    if (deep && over > -0.5 * t && fromFold(b, page, ox, oy) < 8) {
-      const E = 0.02;
-      h -= groove(ox, oy);
-      onx += (nz * (groove(ox + E, oy) - groove(ox - E, oy))) / (2 * E);
-      ony += (nz * (groove(ox, oy + E) - groove(ox, oy - E))) / (2 * E);
+    if (mark) {
+      // (the face only: the other rim of the board's cut edge belongs to the back)
+      const E = 0.02, face = inner && over > -0.5 * t;
+      h += kept(ox, oy, face);
+      onx -= (nz * (kept(ox + E, oy, face) - kept(ox - E, oy, face))) / (2 * E);
+      ony -= (nz * (kept(ox, oy + E, face) - kept(ox, oy - E, face))) / (2 * E);
     }
     // as the page lies on the sheet, then the book frame's way up
     const px = turned ? W - ox : ox, py = turned ? -H - oy : oy;
@@ -243,14 +264,14 @@ function placer(b: Book, page: PageId, move: Map3, pose: Pose): Map3 {
     if (page === 'inside-right') {
       // the resting panel's side of the valley
       const far = Math.max(0, x - b.crease.off - askew * (y + Hc / 2)), fall = Math.exp(-far / DIP_MM) * open, near = soft && Math.exp(-far / SOFT_MM);
-      p[0] = Wc + x; p[1] = y; p[2] = t + h + DIP * DIP_MM * (flat - fall) + soft * SOFT_MM * (1 - near);
-      const mx = nx - (DIP * fall + soft * near) * nz, len = Math.sqrt(mx * mx + ny * ny + nz * nz) || 1;
+      p[0] = Wc + x; p[1] = y; p[2] = t + h + DIP * DIP_MM * (flat - fall) - DIP * open * turn * (1 - late(far)) + soft * SOFT_MM * (1 - near);
+      const mx = nx - (DIP * (fall - open * late(far)) + soft * near) * nz, len = Math.sqrt(mx * mx + ny * ny + nz * nz) || 1;
       n[0] = mx / len; n[1] = ny / len; n[2] = nz / len;
     } else if (page === 'back') {
       // (the same sheet seen from below: it rises with the valley too)
       const far = Math.max(0, Wc - x - b.crease.off - askew * (y + Hc / 2)), fall = Math.exp(-far / DIP_MM) * open, near = soft && Math.exp(-far / SOFT_MM);
-      p[0] = Wc + (Wc - x); p[1] = y; p[2] = -h + DIP * DIP_MM * (flat - fall) + soft * SOFT_MM * (1 - near);
-      const mx = -nx + (DIP * fall + soft * near) * nz, len = Math.sqrt(mx * mx + ny * ny + nz * nz) || 1;
+      p[0] = Wc + (Wc - x); p[1] = y; p[2] = -h + DIP * DIP_MM * (flat - fall) - DIP * open * turn * (1 - late(far)) + soft * SOFT_MM * (1 - near);
+      const mx = -nx + (DIP * (fall - open * late(far)) + soft * near) * nz, len = Math.sqrt(mx * mx + ny * ny + nz * nz) || 1;
       n[0] = mx / len; n[1] = ny / len; n[2] = -nz / len;
     } else {
       // the swinging panel: inside left lies face up on it, the front face down under it
@@ -416,7 +437,7 @@ const DRAWN_MM = 20;
 const OUTWARD: Record<FoldKind, Record<PageId, [number, number]>> = { side: { front: [1, 0], 'inside-right': [1, 0], 'inside-left': [-1, 0], back: [-1, 0] }, top: { front: [0, -1], 'inside-right': [0, -1], back: [0, -1], 'inside-left': [0, 1] } };
 /** A panel with an outline of its own: ends at the crease, `past` mm beyond it. `fine`: leafMesh.ts, by the page as it was drawn. */
 export function leafPanel(b: Book, page: PageId, steps: Steps, past = 0, fine?: Parameters<typeof leafMesh>[6]): LeafMesh | null {
-  const m = leafMesh(page, b.fold, b.W, b.H, b.rims![page].rings, steps, fine);
+  const m = leafMesh(page, b.fold, b.W, b.H, b.burnt?.[page] ?? b.rims![page].rings, steps, fine);
   if (!m) return null;
   const [ex, ey] = OUTWARD[b.fold][page];
   for (let i = 0; i < m.xy.length; i += 2) {
@@ -479,9 +500,21 @@ function outerEdge(b: Book): [number, number][] {
 
 /** How close the points of such a panel lie on screen: smooth, and creased. */
 const SMOOTH: Steps = { first: 0.07, round: 0, grow: 0.14, most: 5 }, FOLDED: Steps = { first: 0.9, round: 0, grow: 0.1, most: 2.6 };
+/** How far a point of a page is inside its paper, mm: its outline's, and the edge of what fire took. */
+const edges = new WeakMap<Ring[] | Rim, { inside(x: number, y: number): number }>();
+function edgeOf(b: Book, page: PageId): { inside(x: number, y: number): number } {
+  const burnt = b.burnt?.[page];
+  if (!burnt) return b.rims![page];
+  let e = edges.get(burnt);
+  if (!e) {
+    const away = distanceTo(burnt, 20);
+    edges.set(burnt, (e = { inside: (x, y) => -away(x, y) }));
+  }
+  return e;
+}
 /** The same as slab(), for a panel with an outline. */
 function cutSlab(b: Book, page: PageId, h0: number, h1: number): Mesh3D | null {
-  const { W, H, fold } = b, { Wc, Hc } = bookSize(b), m = leafPanel(b, page, b.crumple && !b.crumple.gentle ? FOLDED : SMOOTH), rim = b.rims![page];
+  const { W, H, fold } = b, { Wc, Hc } = bookSize(b), m = leafPanel(b, page, b.crumple && !b.crumple.gentle ? FOLDED : SMOOTH), rim = edgeOf(b, page);
   if (!m) return null;
   const n = m.xy.length / 2, nv = 2 * n + 2 * m.walls.length, nt = m.index.length;
   const position = new Float32Array(3 * nv), normal = new Float32Array(3 * nv), uv = new Float32Array(2 * nv), paperMm = new Float32Array(2 * nv), edgeMm = new Float32Array(nv), index = new Uint32Array(2 * nt + 3 * m.walls.length);
@@ -657,7 +690,7 @@ function panels(b: Book): { id: string; page: PageId; mesh: Mesh3D }[] {
   // (each page's own height runs outwards: from half the board out to its face)
   made = (['inside-right', 'back', 'inside-left', 'front'] as const).map((page) => {
     const { edgeX, outerX } = panelSpan(b, page);
-    return { id: LEAF_OF[page], page, mesh: (b.rims && cutSlab(b, page, -b.t / 2, 0)) || slab(b, page, -b.t / 2, 0, edgeX, outerX) };
+    return { id: LEAF_OF[page], page, mesh: ((b.rims || b.burnt?.[page]) && cutSlab(b, page, -b.t / 2, 0)) || slab(b, page, -b.t / 2, 0, edgeX, outerX) };
   });
   slabs.set(b, made);
   return made;
@@ -691,7 +724,7 @@ function grid(b: Book): { NX: number; NY: number } {
 const midOf = ({ NX, NY }: { NX: number; NY: number }): number => (NY / 2) * (NX + 1) + NX / 2;
 /** The vertex in the middle of a face (its front is made first). */
 export function faceMid(b: Book): number {
-  if (!b.rims) return midOf(grid(b));
+  if (!b.rims && !b.burnt?.front) return midOf(grid(b));
   const { position: p, groups } = panels(b).find((s) => s.page === 'front')!.mesh, [x, y] = middleOf(b, 'front'), n = groups[0].count ? p.length / 3 : 0;
   let best = 0, near = Infinity;
   for (let i = 0; i < n; i++) {
@@ -785,7 +818,8 @@ export function poseBook(b: Book, pose: Pose, key: string, turn?: Turn): Posed {
     const before = sheets.length;
     const after = (n: number) => (n <= 1 ? LEAVES : before + n - 1);
     const lift = liftOf(b, page);
-    for (const sheet of s.sheets.slice(1)) sheets.push({ ...sheet, ...keep(page, sheet.mesh, lift) });
+    // (each page's marks are a film of its own, painted from that page: three/render/flat.ts)
+    for (const sheet of s.sheets.slice(1)) sheets.push({ ...sheet, ...(sheet.id === PEELS_ID ? { id: marksId(page) } : {}), ...keep(page, sheet.mesh, lift) });
     for (const solid of s.solids) solids.push({ ...solid, ...keep(page, solid.mesh, lift), above: solid.above === undefined ? undefined : after(solid.above) });
     // drawing and handwriting: on this page's own leaf
     for (const q of s.inks ?? []) inks.push({ ...q, sheet: q.sheet === 'card' ? LEAF_OF[page] : q.sheet, above: after(q.above) });

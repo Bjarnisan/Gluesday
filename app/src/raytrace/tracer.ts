@@ -578,7 +578,7 @@ export class RayTracer {
     new Uint32Array(m)[4] = k === 0 ? 1 : 0;
     new Float32Array(m).set([3, 0.05], 5);
     new Uint32Array(m)[7] = k === passes - 1 ? 1 : 0;
-    if (photo) new Uint32Array(m)[8] = top;
+    if (photo) new Uint32Array(m).set([top, this.deep ? 1 : 0], 8);
     ub.unmap();
     const pass = enc.beginComputePass();
     pass.setPipeline(pipe);

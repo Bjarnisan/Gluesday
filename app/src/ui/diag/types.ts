@@ -27,6 +27,11 @@ export interface CrashNoteInfo {
   savedCard: string | null;
   /** What the crashed session was working on (from its marker), when known. */
   sessionCard?: { name: string; layers: number } | null;
+  /**
+   * The window had moved on to a new card, by this name, that was never autosaved (it closed within seconds): `card` is
+   * the card before it. The note says so instead of calling `card` the one the user was working on.
+   */
+  lostCard?: string | null;
   /** The crash reason as recorded (may be technical). */
   reason?: string;
   /** What the note leads with and offers (planCrashRestore, from the step marker); absent = the plain note. */

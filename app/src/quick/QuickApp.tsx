@@ -9,7 +9,7 @@ import type { LevelId } from '../model/compositionRecipes';
 import { STOCK } from '../model/occasions';
 import type { Project } from '../model/types';
 import { isImageFile, isProjectFile } from '../project/photos';
-import { useStore } from '../state/store';
+import { sameCard, useStore } from '../state/store';
 import { APP_LOGO_SEED, APP_NAME, Button, CutoutTitle, StickyNote } from '../ui/kit';
 import { confirmBox, toast } from '../ui/project/overlays';
 import { anotherColour, anotherOne, anotherShape, change, changeOccasion, greetingLang, partOf, replaceCard, setAskFirst, startCard, takeOff, withoutPlaces, wordsFor } from './actions';
@@ -103,9 +103,13 @@ function Quick() {
   const [saved, setSaved] = useState<string | null>(null);
   const [working, setWorking] = useState<string | null>(null);
   const [over, setOver] = useState(false);
-  const [carried, setCarried] = useState<QuickPhoto[]>([]);
+  /** Photos taken in for the card that is made next. */
+  const carried = useRef<QuickPhoto[]>([]);
   /** How many photos were just taken in while the occasion is chosen: said under the tiles. */
   const [took, setTook] = useState(0);
+  /** Where a photo dropped now goes, for photos that are ready later: the card, or the next one (`waits`). */
+  const screen = useRef({ waits: !q || (picking && fresh), picking });
+  screen.current = { waits: !q || (picking && fresh), picking };
   /** The photo that the next chosen file takes the place of; null = the file is one more. */
   const instead = useRef<number | null>(null);
   const stage = useRef<StageApi>(null);
@@ -128,6 +132,10 @@ function Quick() {
   useEffect(() => {
     if (seq.current === loaded.seq) return;
     seq.current = loaded.seq;
+    // what was kept beside the card before belongs to that card
+    setKept([]);
+    carried.current = [];
+    setTook(0);
     if (quickOf(useStore.getState().project)) { setPicking(false); setFresh(false); setPicked(null); setSaved(null); }
     else if (loaded.kind !== 'new') useQuickEntry.setState({ view: 'full' });
   }, [loaded]);
@@ -153,9 +161,9 @@ function Quick() {
   };
   const pickOccasion = async (theme: string): Promise<void> => {
     if (!q || fresh) {
-      startCard({ theme, skill: q && !fresh ? q.skill : 'weekend', lang, photos: carried });
+      startCard({ theme, skill: q && !fresh ? q.skill : 'weekend', lang, photos: carried.current });
       setKept([]);
-      setCarried([]);
+      carried.current = [];
     } else if (theme !== q.theme) {
       const old = keep();
       if (!(await changeOccasion(theme))) return;
@@ -172,17 +180,29 @@ function Quick() {
   const usePhotos = async (files: readonly File[], at: number | null = null): Promise<void> => {
     if (!files.length) return;
     setWorking(T.photoBusy);
+    const still = sameCard();
+    /** Where new photos go among `had`, and how many fit. */
+    const slot = (had: readonly QuickPhoto[]): { from: number; room: number } => {
+      const own = at !== null && at < had.length, from = own ? at : Math.min(had.length, MOST_PHOTOS - 1);
+      return { from, room: own ? 1 : MOST_PHOTOS - from };
+    };
     try {
-      const waits = !q || (picking && fresh), had = waits ? carried : photosOf(useStore.getState().project);
-      const from = at ?? Math.min(had.length, MOST_PHOTOS - 1), room = at === null ? MOST_PHOTOS - from : 1;
+      const { room } = slot(screen.current.waits ? carried.current : photosOf(useStore.getState().project));
       const pictures = files.filter(isImageFile), taken: QuickPhoto[] = [];
       for (const f of pictures.slice(0, room)) { const p = await takePhoto(f); if (p) taken.push(p); }
       if (!taken.length) { toast(T.notAPhoto, 'warn'); return; }
       if (pictures.length > room) toast(T.photoTooMany, 'ok', 6000);
-      const photos = [...had.slice(0, from), ...taken, ...had.slice(from + taken.length)];
-      if (picking) setTook(photos.length);
-      if (waits) setCarried(photos);
-      else await change({ photos, edits: withoutPlaces(quickOf(useStore.getState().project)?.edits) }, taken.length > 1 ? 'Photos' : 'Photo');
+      // looking at them can take 20 s: where they go, and what is there, is read now. A card opened meanwhile did not
+      // ask for them (one made here meanwhile did)
+      if (!still() && useStore.getState().loaded.kind !== 'new') return;
+      const into = (had: readonly QuickPhoto[]): QuickPhoto[] => {
+        const { from, room: n } = slot(had), put = taken.slice(0, n);
+        return [...had.slice(0, from), ...put, ...had.slice(from + put.length)];
+      };
+      const { waits } = screen.current;
+      if (waits) carried.current = into(carried.current);
+      else await change((input) => ({ photos: into(input.photos ?? []), edits: withoutPlaces(input.edits) }), taken.length > 1 ? 'Photos' : 'Photo');
+      if (screen.current.picking) setTook(waits ? carried.current.length : photosOf(useStore.getState().project).length);
     } catch (e) {
       toast((e as Error).message, 'warn');
     } finally {
@@ -196,9 +216,9 @@ function Quick() {
   };
   const bring = (k: Kept): void => {
     const now = keep();
+    if (!replaceCard(k.project, 'Earlier card')) return;
     setKept((list) => list.map((x) => (x === k ? now : x)));
     setPicked(null);
-    replaceCard(k.project, 'Earlier card');
   };
   const out = async (how: 'save' | 'print'): Promise<void> => {
     if (working) return;
@@ -206,10 +226,12 @@ function Quick() {
     try {
       if (how === 'print') await printCard(useStore.getState().project);
       else {
-        const file = await savePicture(useStore.getState().project);
+        const shown = useStore.getState().project;
+        const file = await savePicture(shown);
         setPicked(null);
-        await keepCard();
-        setSaved(file);
+        // "saved" is said of the card on screen only: one changed meanwhile is saved again
+        if (file && (await keepCard(shown))) setSaved(file);
+        else toast(T.saveChanged, 'warn');
       }
     } catch {
       toast(how === 'print' ? T.printFailed : T.saveFailed, 'error');
