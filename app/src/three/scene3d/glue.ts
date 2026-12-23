@@ -253,6 +253,33 @@ export function glueSolids(site: GlueSite): Solid3D[] {
             return [X, Y, ground(X, Y) + r + Math.max(top(x, y), top0 * fall * fall), r];
           }));
         }
+        if (sim.under) {
+          const u = sim.under, det = at[0] * at[3] - at[2] * at[1];
+          // how far (mm) each cell is from the nearest cell under a pressed piece (two sweeps, steps of 1 and 1.4 cells)
+          const far = new Float32Array(u.w * u.h);
+          for (let k = 0; k < far.length; k++) far[k] = u.mask[k] ? 0 : 1e9;
+          for (let pass = 0; pass < 2; pass++)
+            for (let n = 0; n < far.length; n++) {
+              const k = pass ? far.length - 1 - n : n, i = k % u.w, s = pass ? 1 : -1;
+              let d = far[k];
+              if (pass ? i < u.w - 1 : i > 0) d = Math.min(d, far[k + s] + 1);
+              const row = k + s * u.w;
+              if (row >= 0 && row < far.length) {
+                d = Math.min(d, far[row] + 1);
+                if (i > 0) d = Math.min(d, far[row - 1] + 1.4);
+                if (i < u.w - 1) d = Math.min(d, far[row + 1] + 1.4);
+              }
+              far[k] = d;
+            }
+          mesh.lifts = (X, Y, reach) => {
+            const x = (((X - at[4]) * at[3] - (Y - at[5]) * at[2]) / det) / ppm - sim.x0Mm, y = ((-(X - at[4]) * at[1] + (Y - at[5]) * at[0]) / det) / ppm - sim.y0Mm;
+            const i = Math.floor(x / u.cell), j = Math.floor(y / u.cell);
+            if (i < 0 || j < 0 || i >= u.w || j >= u.h) return true;
+            const d = far[j * u.w + i] * u.cell;
+            // (under the piece the glue carries it; the roll right beside it does not lift the piece that made it, further out it carries what is laid across it later)
+            return d <= 0 || d > reach;
+          };
+        }
         mesh.bubbles = sim.parts.flatMap((p) => p.shape.bubbles.map(([x, y, z, r]) => world(p, x, y, z, r)));
       }
       return mesh ? [solid(`glue${i}`, mesh)] : [];
@@ -313,6 +340,7 @@ function topOf(m: GlueMesh, g: Grid, grid: string) {
       for (let i = Math.max(0, Math.ceil(Math.min(ax, bx, cx))); i <= i1; i++) {
         const u = ((bx - i) * (cy - j) - (by - j) * (cx - i)) / det, v = ((cx - i) * (ay - j) - (cy - j) * (ax - i)) / det;
         if (u < -1e-6 || v < -1e-6 || u + v > 1 + 1e-6) continue;
+        if (m.lifts && !m.lifts(g.x0 + i * g.cell, g.y0 + j * g.cell, 1.5 * g.cell + 0.3)) continue;
         at.push(j * g.w + i);
         z.push(u * p[a + 2] + v * p[b + 2] + (1 - u - v) * p[c + 2]);
       }

@@ -263,6 +263,65 @@ export const scenes: Record<string, SceneFn> = {
   },
 
   /**
+   * Pieces pressed onto hot glue, as a photo from low and close: a letter (a dot under it and a line under its upper edge)
+   * and a star (a ring inside its outline). &hot=today|new, &skill=0|0.5|1, &tilt=66 (degrees from straight down), &yaw,
+   * &ax, &ay (what the camera looks at, 0..1 of the card), &span (how much of the card), &px, &samples, &bare=1.
+   */
+  async 'hot-glue-press'(params) {
+    const today = params.get('hot') === 'today', skill = num(params, 'skill', 0.5), name = HOT_SKILLS.find((s) => s[1] === skill)?.[0] ?? `skill ${skill}`;
+    setHotSimOff(today);
+    const stage = document.getElementById('stage')!, say = document.createElement('div');
+    say.style.cssText = 'color:#fff;font:13px sans-serif;padding:6px 10px;white-space:pre-wrap';
+    (globalThis as { __gluePlain?: boolean }).__gluePlain = params.get('plain') === '1';
+    const p = card(params, 70, 40, `hotpress_${skill}${params.get('plain') ?? ''}_${params.get('lift') ?? ''}`);
+    const l = createGlueLayer(p);
+    l.glue = 'hot-glue';
+    l.seed = 46;
+    l.laid = { v: 1, skill };
+    const pt = (x: number, y: number): Vec2 => [mm(x), mm(y)];
+    const ring: Vec2[] = Array.from({ length: 25 }, (_, i) => pt(52 + 5.2 * Math.cos((i * Math.PI) / 12), 21 + 5.2 * Math.sin((i * Math.PI) / 12)));
+    l.strokes = [
+      { points: [pt(20, 25)], widthMm: 2.5 },
+      { points: [pt(13.5, 11.4), pt(26.5, 11.4)], widthMm: 2.5 },
+      { points: ring, widthMm: 2.5 },
+    ];
+    p.layers.push(l);
+    const t = createTextLayer(p, 'T');
+    t.sizeMm = 30;
+    t.transform = { ...t.transform, x: mm(20), y: mm(20) };
+    // (&lift: how much the piece's own look lets its loose edges stand up; 0 = it lies as the glue under it says)
+    setLook(t, { paper: { type: 'cardstock', printMode: 'auto' }, glue: { lift: num(params, 'lift', 0) } });
+    p.layers.push(t);
+    const star = shapePiece(p, 'star', '#e8b23a', 24, 52, 21, 0, 9);
+    setLook(star, { paper: { type: 'cardstock', printMode: 'auto' }, glue: { lift: num(params, 'lift', 0) } });
+    p.layers.push(star);
+    try {
+      const { openStudio } = await import('../../raytrace/photo/session');
+      const { ANGLES } = await import('../../raytrace/photo/camera');
+      const studio = await openStudio(p);
+      const width = Math.round(num(params, 'px', 1400)), height = Math.round(width * 0.5);
+      const angle = { ...ANGLES.find((a) => a.id === 'close')!, yaw: num(params, 'yaw', -14), tilt: num(params, 'tilt', 58), at: [num(params, 'ax', 0.36), num(params, 'ay', 0.5)] as [number, number], span: num(params, 'span', 0.7), blur: 0.0008 };
+      const px = await studio.take(angle, { width, height, samples: Math.round(num(params, 'samples', 64)) }, {});
+      studio.close();
+      const c = document.createElement('canvas');
+      c.width = px.width;
+      c.height = px.height;
+      c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
+      c.style.cssText = 'display:block;margin:10px';
+      c.id = 'photo';
+      stage.appendChild(c);
+      const told = (globalThis as { __hotPressTold?: { volumeIn: number; volumeOut: number; onTop: number; spared: number; rests: ({ gapLow: number; gapHigh: number; squeezed: number; onTop: number; force: number } | null)[] } }).__hotPressTold;
+      say.textContent = `PHOTO, pieces pressed on ${today ? "TODAY'S hot glue" : 'NEW hot glue (slow solver, then the press)'}: ${name}. ` +
+        (today ? '' : told ? `Glue ${told.volumeIn.toFixed(2)} mm3 before, ${told.volumeOut.toFixed(2)} mm3 after; ${told.spared.toFixed(2)} mm3 of the drawn glue not laid (the hand lays less under a piece). ` + told.rests.map((r, i) => (r ? `Piece ${i + 1}: lies ${r.gapLow.toFixed(2)} to ${r.gapHigh.toFixed(2)} mm high, ${r.squeezed.toFixed(2)} mm3 squeezed out, ${r.force.toFixed(1)} N.` : `Piece ${i + 1}: no glue.`)).join(' ') : 'THE PRESS DID NOT RUN (not ready).');
+      if (params.get('bare') === '1') { stage.dataset.told = say.textContent; return []; }
+    } catch (e) {
+      say.textContent = `PHOTO NOT READY (${name}, ${today ? 'today' : 'new'}): ${e instanceof Error ? e.message : String(e)}`;
+    }
+    stage.appendChild(say);
+    return [];
+  },
+
+  /**
    * Clock time of laying a card of 30 hot-glue strokes with the slow solver, in the workers a photo uses (no picture):
    * 12 dots, 12 lines of 20 to 64 mm, 6 bends; &skill=0.5. Also the quick solver on the same strokes, one after the other.
    */

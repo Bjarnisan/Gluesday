@@ -80,7 +80,7 @@ function chamfer(on: Uint8Array, w: number, h: number): Float32Array {
  * beside the bead, the blob of a thread) stays and the new glue joins it. Everything else in the field is replaced.
  * Returns false (and changes nothing) when the shapes hold no glue.
  */
-export function applyHotSim(f: GlueField, parts: readonly PlacedShape[], keep: Float32Array | null, photo = false): Float32Array | null {
+export function applyHotSim(f: GlueField, parts: readonly PlacedShape[], keep: Float32Array | null, photo = false, outMm = OUT_PHOTO): Float32Array | null {
   const n = f.w * f.h, H = new Float32Array(n), wet = new Uint8Array(n), dry = new Uint8Array(n);
   let any = false;
   for (const p of parts) {
@@ -122,7 +122,7 @@ export function applyHotSim(f: GlueField, parts: readonly PlacedShape[], keep: F
     const was = S; S = T; T = was === D ? new Float32Array(n) : was;
   }
   // (a photo: the outline lies a little outside the thinnest glue, so that the skirt thins out inside the mesh)
-  if (photo) for (let k = 0; k < n; k++) S[k] += OUT_PHOTO;
+  if (photo) for (let k = 0; k < n; k++) S[k] += outMm;
   // today's glue falls into pieces that hang together; a piece that reaches into a bead's own body IS today's bead (however
   // far a shaky hand let it wander) and goes, a piece that lies wholly beside the beads is a droplet or a thread's blob and stays
   let stays: Uint8Array | null = null;
