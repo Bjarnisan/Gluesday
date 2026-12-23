@@ -5,6 +5,7 @@
 import { create } from 'zustand';
 import type { PixelImage } from '../../engine/renderModes';
 import { hasMechanism } from '../../mech/tag';
+import { groupIndex } from '../../model/groups';
 import { allLayers } from '../../model/pages';
 import type { Project } from '../../model/types';
 import { workSurfaceForCanvas, type WorkSurface } from '../../render/workSurface';
@@ -49,8 +50,6 @@ export interface PhotoJob {
   quality: QualityId;
   /** "Things on the table" (things/): off unless asked for. */
   things: boolean;
-  /** "A room around it" (places/): off unless asked for. */
-  room: boolean;
   /** "Another shot": how the camera is held this time (casual.ts), 0 is the card's own way. */
   take: number;
   /** Small pictures of the ready angles, as they come. */
@@ -66,7 +65,7 @@ export interface PhotoJob {
   speed: number | null;
 }
 
-export const usePhoto = create<PhotoJob>(() => ({ phase: 'closed', angle: ANGLES[0].id, shot: null, quality: 'good', things: false, room: false, take: 0, previews: {}, sketches: {}, picture: null, progress: { share: 0, leftMs: null }, note: null, speed: null }));
+export const usePhoto = create<PhotoJob>(() => ({ phase: 'closed', angle: ANGLES[0].id, shot: null, quality: 'good', things: false, take: 0, previews: {}, sketches: {}, picture: null, progress: { share: 0, leftMs: null }, note: null, speed: null }));
 const set = usePhoto.setState, get = usePhoto.getState;
 
 let card: Project | null = null;
@@ -85,7 +84,7 @@ const message = (e: unknown): string => (e instanceof Error ? e.message : String
 const deskOf = (p: Project): WorkSurface => workSurfaceForCanvas(p.canvas, p.desk?.left ? 'left' : 'right', useStore.getState().ui.theme);
 const sizeOf = (p: Project, a: PhotoAngle, long: number): { width: number; height: number } => pictureSize(a, ...shotSize(p, get().shot), long);
 /** Where the words on the card are, mm. */
-export const wordsOn = (p: Project): number[][] => p.layers.filter((l) => l.kind === 'text' && l.visible).flatMap((l) => {
+export const wordsOn = (p: Project): number[][] => p.layers.filter((l) => l.kind === 'text' && groupIndex(p).visible(l)).flatMap((l) => {
   const b = layerWorldBox(p, l), mm = 25.4 / p.canvas.dpi;
   return b ? [[b.x0 * mm, b.y0 * mm, b.x1 * mm, b.y1 * mm]] : [];
 });
@@ -126,8 +125,8 @@ export async function openPhoto(project: Project): Promise<void> {
   watched = true;
   if (get().phase === 'taking' || get().phase === 'done' || get().phase === 'opening') return;
   try {
-    const kept = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { angle?: string; quality?: string; things?: boolean; room?: boolean } | null;
-    if (kept) set({ angle: ANGLES.find((a) => a.id === kept.angle)?.id ?? ANGLES[0].id, quality: QUALITIES.find((q) => q.id === kept.quality)?.id ?? 'good', things: kept.things === true, room: kept.room === true });
+    const kept = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { angle?: string; quality?: string; things?: boolean } | null;
+    if (kept) set({ angle: ANGLES.find((a) => a.id === kept.angle)?.id ?? ANGLES[0].id, quality: QUALITIES.find((q) => q.id === kept.quality)?.id ?? 'good', things: kept.things === true });
   } catch {
     /* storage blocked: the first ones */
   }
@@ -212,8 +211,8 @@ async function lookAround(): Promise<void> {
       for (const a of angles()) {
         if (get().previews[a.id]) continue;
         const size = sizeOf(p, a, PREVIEW.long);
-        const { things, room, take } = get(), px = await s.take(a, { ...size, samples: PREVIEW.samples, things, around: { room }, take: { n: take, words: wordsOn(p) } }, { signal, progress: measure });
-        if (things !== get().things || room !== get().room || take !== get().take) return;
+        const { things, take } = get(), px = await s.take(a, { ...size, samples: PREVIEW.samples, things, take: { n: take, words: wordsOn(p) } }, { signal, progress: measure });
+        if (things !== get().things || take !== get().take) return;
         set((o) => ({ previews: { ...o.previews, [a.id]: px } }));
       }
     });
@@ -224,7 +223,7 @@ async function lookAround(): Promise<void> {
 
 const remember = (): void => {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ angle: get().angle, quality: get().quality, things: get().things, room: get().room }));
+    localStorage.setItem(KEY, JSON.stringify({ angle: get().angle, quality: get().quality, things: get().things }));
   } catch {
     /* storage blocked */
   }
@@ -265,12 +264,6 @@ export function chooseThings(things: boolean): void {
   if (get().phase === 'ready') void lookAround();
 }
 
-export function chooseRoom(room: boolean): void {
-  set({ room, previews: {} });
-  remember();
-  if (get().phase === 'ready') void lookAround();
-}
-
 export async function takePhoto(): Promise<void> {
   const s = studio, p = card;
   if (!s || !p || get().phase !== 'ready') return;
@@ -283,7 +276,7 @@ export async function takePhoto(): Promise<void> {
   const awake = await (navigator as { wakeLock?: { request(k: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock?.request('screen').catch(() => null);
   try {
     await only(async (signal) => {
-      const picture = await s.take(angle, { ...size, samples: q.samples, things: get().things, around: { room: get().room }, take: { n: get().take, words: wordsOn(p) } }, {
+      const picture = await s.take(angle, { ...size, samples: q.samples, things: get().things, take: { n: get().take, words: wordsOn(p) } }, {
         signal,
         enough: () => enough,
         progress: (o) => {

@@ -41,7 +41,11 @@ export function edgeLookOf(s: Sheet3D): EdgeLook {
 /** The edge a tear leaves. */
 function tornLook(s: Sheet3D): EdgeLook {
   const m = s.material, t = m.thicknessMm, fuzz = m.paper.edgeFuzz, seed = m.seed ^ 0x2e6b;
-  return { bulge: 0.01, rough: 0.05 + 0.1 * t, burr: 0.02, hairs: 60 + 20 * fuzz, hairMm: 0.04 + 0.035 * m.paper.tearFiberMm, hairMax: 0.3 * m.paper.tearFiberMm, hairR: 0.0038, band: 0.6 * m.tornBandMm, tear: tearLines(s), long: fringeOf(m.paper.id), seed };
+  // single fibres that lie flat; a dyed-through sheet has a finer, denser nap of its own colour (reference 03)
+  const dyed = !!m.paper.dyedThrough;
+  const long = m.paper.tearFiberMm;
+  // (copy paper: a few hairs one can count, as thick as a real fibre; reference 03 black-paper-jagged-tear)
+  return { bulge: 0.004, rough: 0.02 + 0.05 * t, burr: 0, lie: 0.25, shreds: dyed ? 45 : 12, hairs: dyed ? 30 : 11 + 4 * fuzz, hairMm: dyed ? 0.04 + 0.035 * long : 0.1 + 0.03 * long, hairMax: dyed ? 0.3 * long : 0.25 + 0.2 * long, hairR: dyed ? 0.003 : 0.0055, band: 0.6 * m.tornBandMm, tear: tearLines(s), long: fringeOf(m.paper.id), seed };
 }
 
 /** How much of the outline at a uv is the ripped run, 0..1: its second line (field G, below 0) on a millimetre around the spot. */

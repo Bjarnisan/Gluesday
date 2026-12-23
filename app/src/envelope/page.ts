@@ -3,6 +3,7 @@
  * page's own script: nothing of the project, no names of files, nothing typed (a name on the envelope is part of its
  * picture). Its Content-Security-Policy allows nothing from outside, and no other script than this one.
  */
+import { packedPictures } from '../hands/received';
 import type { EnvelopeConfig } from './config';
 
 export interface PagePicture {
@@ -36,7 +37,7 @@ export function contentSecurityPolicy(p: Pick<PlayerText, 'scriptHash' | 'styleH
 
 export function buildPage(config: EnvelopeConfig, pictures: readonly PagePicture[], player: PlayerText): string {
   for (const src of Object.values(config.tex)) picture(src);
-  if (config.hands) for (const h of [config.hands.lead, config.hands.other]) (picture(h.under), picture(h.over));
+  packedPictures(config.hands).forEach(picture);
   // (a data block is not run; "<" escaped all the same)
   const json = JSON.stringify(config).replace(/</g, '\\u003c');
   const figures = pictures

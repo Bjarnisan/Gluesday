@@ -8,7 +8,8 @@
  * texel = 2^(L+1) frame px. Every rendered origin and size is a multiple of alignPx, so every level's texel grid
  * has the same phase in every tile and in the viewport frame.
  */
-import type { CaptureProjectView, CaptureSettings, TapeKind } from '../../model/types';
+import { beyondCard } from '../../model/cardShapes';
+import type { CaptureProjectView, CaptureSettings, Project, TapeKind } from '../../model/types';
 import { TAPE_RING_MAX_STEP_MM, edgeOcclusionTapeStepMm } from '../edgeOcclusion';
 import { captureLighting, scannerBlur } from '../../model/capture';
 import { captureLayout, captureRaster } from '../../model/captureLayout';
@@ -257,8 +258,8 @@ export function regionReachMm(c: CaptureSettings, frameWCanvas: number, pxPerMm:
  * The plan of one frame (viewport) or one export (all its tiles share it). `capture` is the RENDERABLE capture
  * (renderableCapture(resolveCapture(f), CAPTURE_CAPS.shipped)).
  */
-export function planCapture(project: CaptureProjectView, capture: CaptureSettings, scale: number, displayScale: number, opts: PlanOptions): CapturePlan {
-  const layout = captureLayout(project.canvas, project.finish, capture);
+export function planCapture(project: CaptureProjectView & Partial<Pick<Project, 'background' | 'layers'>>, capture: CaptureSettings, scale: number, displayScale: number, opts: PlanOptions): CapturePlan {
+  const layout = captureLayout(project.canvas, project.finish, capture, beyondCard(project));
   const raster = captureRaster(layout, capture);
   const pxPerMm = project.canvas.dpi / 25.4;
   const frameW = layout.frameRect[2] - layout.frameRect[0];

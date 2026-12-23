@@ -22,7 +22,7 @@ import { patchShader, tiles } from './glsl';
 import { mulberry32 } from './noise';
 import { paperPbr, type PaperPbr, type PaperPrint, type PaperSide } from './params';
 import { disposePaperTextures as disposeTextures, facetTexture, ownTextures, paperTextures } from './textures';
-import { drawnOnce, tileTone } from './paperTiles';
+import { drawnOnce, paler3d, tileTone } from './paperTiles';
 import type { SheetNature } from '../../sheet/nature';
 import { gainOf, getPaperSurface, paleness, whiteness } from '../../model/papers';
 
@@ -127,7 +127,7 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
     defines.P_OWN = (STRAND_BLOCKS[o.paper.id] ?? 0).toFixed(2);
     if (drawnOnce(o.paper.id)) defines.P_ONCE = '';
     const c = new Color(color);
-    (uniforms.pShade.value as Vector2).x /= tileTone(o.paper.id, [c.r, c.g, c.b], p.fleckTint, p.lightFibres * 0.5, p.darkFlecks, [0, 0]);
+    (uniforms.pShade.value as Vector2).x /= tileTone(o.paper.id, [c.r, c.g, c.b], p.fleckTint, p.lightFibres, p.darkFlecks, [0, 0], paler3d);
   }
   if (albedo) {
     defines.P_ALBEDO = '';

@@ -93,12 +93,12 @@ describe('Properties: a photo (UI-85)', () => {
     for (const l of basic) expect(has(s, l) || s.includes(l), `${l} at Simple`).toBe(true);
     const pos = basic.map((l) => s.indexOf(l));
     expect(pos.every((p) => p >= 0)).toBe(true);
-    for (const l of ['Paper colour', 'Age', 'Wrinkles', 'Margin shows', 'Roughness', 'Holes inside the shape', 'New wobble', 'Straighten']) {
+    for (const l of ['Paper colour', 'Age', 'Wrinkles', 'Margin shows', 'Roughness', 'Holes inside the shape', 'New wobble', 'Straighten', 'Over the card’s edge']) {
       expect(has(s, l) || s.includes(`>${l}`), `${l} hidden at Simple`).toBe(false);
       expect(has(a, l) || a.includes(l), `${l} at All settings`).toBe(true);
     }
-    // what the chips count (Paper: Print, Paper colour, Age, Wrinkles; Cut: Margin shows, Roughness, Holes, New wobble; Position: X and Y, Flip and Straighten)
-    expect(moreByScope(a)).toMatchObject({ paper: 4, cut: 4, transform: 2 });
+    // what the chips count (Paper: Print, Paper colour, Age, Wrinkles; Cut: Margin shows, Roughness, Holes, New wobble; Position: X and Y, Flip and Straighten, Over the card's edge)
+    expect(moreByScope(a)).toMatchObject({ paper: 4, cut: 4, transform: 3 });
   });
 
   it('Photo colour (CLR-08): Brightness, Contrast, Colour at Simple; the other four behind the chip; Reset only once something changed', () => {
@@ -184,12 +184,12 @@ describe('Style tab (UI-86)', () => {
     setup();
     const s = at('simple', <StylePanel />);
     const a = at('all', <StylePanel />);
-    for (const l of ['Card colour', 'Picture printed on the card']) expect(s.includes(l), l).toBe(true);
-    for (const l of ['Card paper', 'Age', 'Wrinkles', 'Card edge']) {
+    for (const l of ['Card shape', 'Card colour', 'Picture printed on the card']) expect(s.includes(l), l).toBe(true);
+    for (const l of ['Card paper', 'Age', 'Wrinkles', 'Card edge', 'Pieces over the edge']) {
       expect(has(s, l), `${l} hidden at Simple`).toBe(false);
       expect(a.includes(l), `${l} at All settings`).toBe(true);
     }
-    expect(moreByScope(a)['style-bg']).toBe(4);
+    expect(moreByScope(a)['style-bg']).toBe(5);
     // budget 7 (firstcard.mjs): "Reset all pieces to style" is behind the chip until a piece was changed by hand
     expect(s).not.toContain('Reset all pieces to style');
     expect(a).toContain('Reset all pieces to style');

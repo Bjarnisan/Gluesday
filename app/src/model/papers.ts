@@ -1,4 +1,5 @@
 import type { PaperType, PaperTypeId } from './types';
+import { PAPER } from './paperColours';
 
 /**
  * Paper type registry. Values are physical-ish and drive both the cut builder
@@ -16,7 +17,7 @@ export const PAPER_TYPES: PaperType[] = [
   },
   {
     id: 'construction', name: 'Construction paper', description: 'Coarse, fibrous, dyed-through school paper. Colours fade.',
-    baseColor: '#c8302c', coreColor: '#c8302c', backColor: '#c8302c', dyedThrough: true,
+    baseColor: PAPER.red, coreColor: PAPER.red, backColor: PAPER.red, dyedThrough: true,
     thicknessMm: 0.22, gloss: 0, roughness: 0.75, fiberScaleMm: 0.5, fiberStrength: 0.7,
     translucency: 0, showThrough: 0, defaultPrint: 'none', inkAbsorption: 0.8,
     tearFiberMm: 1.4, edgeFuzz: 1.4, tearCoreMm: 1.0, cockle: 0.55, stiffness: 0.45,
@@ -72,7 +73,7 @@ export const PAPER_TYPES: PaperType[] = [
   },
   {
     id: 'tissue', name: 'Tissue paper', description: 'Very thin translucent paper with crinkles.',
-    baseColor: '#e84a5f', coreColor: '#e84a5f', backColor: '#e84a5f', dyedThrough: true,
+    baseColor: PAPER.tissuePink, coreColor: PAPER.tissuePink, backColor: PAPER.tissuePink, dyedThrough: true,
     thicknessMm: 0.03, gloss: 0.03, roughness: 0.3, fiberScaleMm: 0.3, fiberStrength: 0.35,
     translucency: 0.6, showThrough: 0, defaultPrint: 'none', inkAbsorption: 0.5,
     tearFiberMm: 1.5, edgeFuzz: 0.7, tearCoreMm: 0.4, cockle: 1, stiffness: 0.02,
@@ -107,7 +108,7 @@ thicknessMm: 0.5, gloss: 0, roughness: 1, fiberScaleMm: 1.7, fiberStrength: 0.6,
   },
   {
     id: 'glitter', name: 'Glitter card', description: 'Card coated with glitter flakes that sparkle with the light.',
-    baseColor: '#b8202a', coreColor: '#f6f2ea', backColor: '#f3efe6', dyedThrough: false,
+    baseColor: PAPER.red, coreColor: '#f6f2ea', backColor: '#f3efe6', dyedThrough: false,
     thicknessMm: 0.35, gloss: 0.6, roughness: 0.5, fiberScaleMm: 0.25, fiberStrength: 0,
     translucency: 0, showThrough: 0, defaultPrint: 'none', inkAbsorption: 0,
     tearFiberMm: 0.4, edgeFuzz: 0, tearCoreMm: 1.0, cockle: 0.05, stiffness: 0.9, metallic: 0.6, sparkle: 1,
@@ -264,6 +265,8 @@ export interface PaperSurface {
   fine?: number;
   /** Pale fibres of a DYED sheet (default albedo[1]): undyed specks show on coloured card, on white nobody sees them. */
   fibreDyed?: number;
+  /** Its fibres are matted down: they do not stand up from its tooth, where long ones catch the light like folds in cloth. */
+  matted?: boolean;
   /** Achromatic formation for white / undyed sheets (relative, x (F-0.5)*2). */
   whiteFormation: number;
   /** Relative gloss variation with formation (coated stock). */
@@ -322,9 +325,9 @@ export const PAPER_SURFACES: Record<PaperTypeId, PaperSurface> = {
   // (corrugated flutes as a ribbed pattern, pitch 8 mm, is an open question: not drawn)
   cardboard:      SURF({ formMm: 6, albedo: [0.08, 0.14, 0.45, 0.025], toothAlbedo: 0.22, whiteFormation: 0, bump: [0.09, 0.02, 0.01, 0], fibreTint: [0.97, 0.92, 0.84], fleckTint: [0.45, 0.36, 0.26], sss: SSS(0, 0.15, 0.1, 0.06) }),
   tissue:         SURF({ formMm: 3, albedo: [0.35, 0.15, 0.1, 0], toothAlbedo: 0.1, whiteFormation: 0.02, bump: [0.04, 0.015, 0, 0], crinkle: 0.7, sss: SSS(0.6, 0.05, 0.35, 0) }),
-  watercolor:     SURF({ formMm: 6, albedo: [0.15, 0.06, 0.06, 0], toothAlbedo: 0.1, whiteFormation: 0.03, bump: [0.28, 0.005, 0, 0.2], fleckTint: [0.7, 0.68, 0.64], sss: SSS(0.03, 0.15, 0.18, 0.14) }),
-  'watercolor-smooth': SURF({ formMm: 6, albedo: [0.13, 0.06, 0.05, 0], toothAlbedo: 0.08, whiteFormation: 0.03, bump: [0.12, 0.005, 0, 0.025], fleckTint: [0.7, 0.68, 0.64], sss: SSS(0.03, 0.15, 0.16, 0.14) }),
-  'watercolor-rough': SURF({ formMm: 8, albedo: [0.15, 0.06, 0.06, 0], toothAlbedo: 0.1, whiteFormation: 0.03, bump: [0.16, 0.005, 0, 0.32], fleckTint: [0.7, 0.68, 0.64], sss: SSS(0.03, 0.15, 0.18, 0.14) }),
+  watercolor:     SURF({ matted: true, formMm: 6, albedo: [0.15, 0.06, 0.06, 0], toothAlbedo: 0.1, whiteFormation: 0.03, bump: [0.1, 0, 0, 0.23], fleckTint: [0.7, 0.68, 0.64], sss: SSS(0.03, 0.15, 0.18, 0.14) }),
+  'watercolor-smooth': SURF({ matted: true, formMm: 6, albedo: [0.13, 0.06, 0.05, 0], toothAlbedo: 0.08, whiteFormation: 0.03, bump: [0.12, 0.005, 0, 0.025], fleckTint: [0.7, 0.68, 0.64], sss: SSS(0.03, 0.15, 0.16, 0.14) }),
+  'watercolor-rough': SURF({ matted: true, formMm: 8, albedo: [0.15, 0.06, 0.06, 0], toothAlbedo: 0.1, whiteFormation: 0.03, bump: [0.16, 0.005, 0, 0.32], fleckTint: [0.7, 0.68, 0.64], sss: SSS(0.03, 0.15, 0.18, 0.14) }),
   handmade:       SURF({ formMm: 5, albedo: [0.07, 0.05, 0.1, 0], toothAlbedo: 0.12, whiteFormation: 0.02, bump: [0.16, 0.02, 0.005, 0.08], fleckTint: [0.7, 0.66, 0.6], sss: SSS(0.04, 0.18, 0.2, 0.16) }),
   foil:           SURF({ formMm: 3, albedo: [0, 0, 0, 0], toothAlbedo: 0, whiteFormation: 0, bump: [0.004, 0, 0, 0], crinkle: 0.4, sss: SSS(0, 0, 0, 0) }),
   glitter:        SURF({ formMm: 3, albedo: [0, 0, 0, 0], toothAlbedo: 0, whiteFormation: 0, bump: [0, 0, 0, 0], sss: SSS(0, 0, 0, 0) }),

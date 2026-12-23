@@ -2,6 +2,8 @@
 /**
  * Production-build measurements (docs/REQUIREMENTS.md NFR-085, 086, 089, GPU timers). Needs the BUILT app served, e.g.
  * `.\start.ps1 -NoBrowser` (127.0.0.1:8765, serves app\dist). Report only (no golden gate): numbers go into the NFR rows.
+ * The demo card from the address and the handles on window are in the TEST build only (the same program with the test
+ * switches on): `npm run build:test`, `npm run preview:test` (127.0.0.1:8766, /api goes on to 8765), then --base http://127.0.0.1:8766.
  *
  *   node tests/budget/prod.mjs [--base http://127.0.0.1:8765] [--runs 3] [--json out.json] [--headed] [--no-proxy]
  *

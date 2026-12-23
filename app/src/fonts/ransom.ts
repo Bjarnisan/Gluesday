@@ -29,6 +29,7 @@ import { face, loadFaces, type FaceKey } from './fontFiles';
 import { applyMat, mapRings, orientCW, type Mat } from './geom';
 import type { FontImpl } from './layout';
 import { tracePath, ttBox, ttGlyphRings, type TTData } from './printFonts';
+import { PAPER } from '../model/paperColours';
 
 interface RansomFace {
   key: FaceKey;
@@ -78,10 +79,10 @@ interface PageColor {
 const PAGES: PageColor[] = [
   { c: '#f7f5ef', w: 3 },
   { c: '#e8e1cf', w: 1.5 },
-  { c: '#161616', w: 1.3 },
-  { c: '#c8202c', w: 0.9 },
+  { c: PAPER.black, w: 1.3 },
+  { c: PAPER.red, w: 0.9 },
   { c: '#f4d03f', w: 0.8 },
-  { c: '#2a5db0', w: 0.6 },
+  { c: PAPER.scrapBlue, w: 0.6 },
   { c: '#ef7fa8', w: 0.5 },
   { c: '#2e8b57', w: 0.5 },
   { c: '#c9a77c', w: 0.4 },
@@ -143,7 +144,7 @@ function chooseBg(ink: RGB, r: Rng, forced: RGB | null, pages: PageColor[] = PAG
     const avg = p.c2 ? mix(p.c, p.c2, 0.5) : p.c;
     if (contrastRatio(ink, avg) >= 2.6 && (!p.c2 || (contrastRatio(ink, p.c) >= 2 && contrastRatio(ink, p.c2) >= 2))) return { page: p, color: p.c };
   }
-  const c = luminance(ink) > 0.4 ? '#161616' : '#f7f5ef';
+  const c = luminance(ink) > 0.4 ? PAPER.black : '#f7f5ef';
   return { page: { c, w: 1 }, color: c };
 }
 
@@ -226,7 +227,7 @@ function colorfulness(c: RGB): number {
 
 /** Black or white print, whichever reads better on `page`. */
 function printOn(page: RGB): RGB {
-  return contrastRatio('#151413', page) >= contrastRatio('#f7f5ef', page) ? '#151413' : '#f7f5ef';
+  return contrastRatio(PAPER.black, page) >= contrastRatio('#f7f5ef', page) ? PAPER.black : '#f7f5ef';
 }
 
 /** Share of letters whose colour is the page they were cut from (the rest: the printed letter). */
@@ -274,7 +275,7 @@ function resolveColors(g: PlacedGlyph, env: LetterEnv): RansomColors {
         ? shade(ink, 0.35)
         : luminance(color) < 0.3
           ? '#f7f5ef'
-          : '#111111';
+          : PAPER.black;
   return { bg: page, bgColor: color, ink, accent, paper, role };
 }
 
@@ -496,7 +497,7 @@ export function makeRansom(): FontImpl {
             const l = Math.hypot(dx, dy) || 1;
             return [x + (dx / l) * grow * 1.3 + r.range(-0.2, 0.2) * grow, y + (dy / l) * grow * 1.3 + r.range(-0.2, 0.2) * grow] as Vec2;
           });
-          const matColor = env.layer.backingColor ? (luminance(col.bgColor) > 0.5 ? '#1b1b1b' : '#f7f5ef') : luminance(col.bgColor) > 0.5 ? '#1b1b1b' : '#f7f5ef';
+          const matColor = env.layer.backingColor ? (luminance(col.bgColor) > 0.5 ? PAPER.black : '#f7f5ef') : luminance(col.bgColor) > 0.5 ? PAPER.black : '#f7f5ef';
           const q = pieceFromRings(`b${g.index}`, [orientCW(big)], { kind: 'color', color: matColor }, pieceLook(env), {
             seed: hashSeed(g.cutSeed, 'b'),
             marginMm: 0,

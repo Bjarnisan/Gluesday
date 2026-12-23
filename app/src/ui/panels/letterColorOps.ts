@@ -5,20 +5,21 @@
 import type { RGB, TextLayer } from '../../model/types';
 import { resolveLayerLetterColors } from '../../fonts/lettering';
 import { mulberry32 } from '../../util/random';
+import { PAPER } from '../../model/paperColours';
 
 export const sameColor = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
 
 /** Named paper palettes for lettering. */
 export const LETTER_PRESETS: { id: string; name: string; colors: RGB[] }[] = [
-  { id: 'classic', name: 'Classic Christmas', colors: ['#b3202a', '#1f6b3a', '#e8b23a'] },
-  { id: 'candy', name: 'Candy cane', colors: ['#c8102e', '#f7f3ea'] },
-  { id: 'nordic', name: 'Nordic', colors: ['#b3202a', '#f4efe2', '#1d3557'] },
+  { id: 'classic', name: 'Classic Christmas', colors: [PAPER.red, '#1f6b3a', '#e8b23a'] },
+  { id: 'candy', name: 'Candy cane', colors: [PAPER.red, '#f7f3ea'] },
+  { id: 'nordic', name: 'Nordic', colors: [PAPER.red, '#f4efe2', '#1d3557'] },
   { id: 'gold', name: 'Gold & green', colors: ['#c9a227', '#1f4d2e', '#e8b23a', '#0f4a22'] },
-  { id: 'kids', name: 'Crayon box', colors: ['#e63946', '#ffb703', '#219ebc', '#8ac926', '#ff70a6'] },
-  { id: 'ransom', name: 'Ransom note', colors: ['#111111', '#c8102e', '#f7f5ef', '#1d4f9a', '#f4d03f'] },
+  { id: 'kids', name: 'Crayon box', colors: [PAPER.brightRed, PAPER.marigold, '#219ebc', PAPER.lime, PAPER.pink] },
+  { id: 'ransom', name: 'Ransom note', colors: [PAPER.black, PAPER.red, '#f7f5ef', '#1d4f9a', '#f4d03f'] },
   { id: 'frost', name: 'Frosty blues', colors: ['#2a4d8f', '#7fb3d5', '#f4efe2', '#3b5f8a'] },
-  { id: 'ginger', name: 'Gingerbread', colors: ['#8d5524', '#f2c9a0', '#b3202a', '#f7f3ea'] },
-  { id: 'mono', name: 'Black paper', colors: ['#171514', '#1f1b19', '#2a2421'] },
+  { id: 'ginger', name: 'Gingerbread', colors: ['#8d5524', '#f2c9a0', PAPER.red, '#f7f3ea'] },
+  { id: 'mono', name: 'Black paper', colors: [PAPER.black1, PAPER.black2, PAPER.black3] },
 ];
 
 /**
@@ -53,7 +54,7 @@ export function remapToPalette(letterColors: (RGB | null)[], oldPal: readonly RG
 
 /** Random palette colour per letter, never the same as the letter before (when the palette allows). */
 export function shuffledLetterColors(text: string, palette: readonly RGB[], seed: number): (RGB | null)[] {
-  const pal = palette.length ? palette : ['#b3202a'];
+  const pal = palette.length ? palette : [PAPER.red];
   const rnd = mulberry32(seed >>> 0);
   let prev = -1;
   return [...text].map((ch) => {

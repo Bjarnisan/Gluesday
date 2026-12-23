@@ -54,7 +54,7 @@ const BACKEND = `http://127.0.0.1:${/^\d{1,5}$/.test(process.env.CCC_PORT ?? '')
 // Dev: `npm run dev` serves the app on http://localhost:5173 and proxies /api to the
 // Python AI/project backend on 127.0.0.1:8765. Production: `npm run build` emits dist/,
 // which the backend serves directly.
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react(), craftCursorCss(), envelopePlayer(), mechPage(), adventPage()],
   define: {
     __GLUESDAY_BUILD__: JSON.stringify(buildInfo()),
@@ -81,11 +81,12 @@ export default defineConfig({
     sourcemap: true,
     chunkSizeWarningLimit: 4000,
     rollupOptions: {
+      // the test pages belong to the test build only (`npm run build:test`, src/testSwitches.ts)
       input: {
         main: resolve(__dirname, 'index.html'),
-        harness: resolve(__dirname, 'harness.html'),
+        ...(mode === 'testbuild' ? { harness: resolve(__dirname, 'harness.html') } : {}),
       },
     },
   },
   worker: { format: 'es' },
-});
+}));

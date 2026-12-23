@@ -1,6 +1,6 @@
 /**
- * How light lies on a white sheet between lamps, with bodies in the way: worked out here for a few points, so that a room can be set up by
- * numbers (room.ts) instead of by looking. Pure.
+ * How light lies on a white sheet between lamps, with bodies in the way: worked out here for a few points, so that light can be set up by
+ * numbers (second.ts) instead of by looking. Pure.
  */
 import type { RtLight, RtMesh, V3 } from '../../scene';
 import { glow } from '../light';
@@ -63,16 +63,6 @@ export function seenOf(l: RtLight, p: V3, by: readonly Blocker[], n: V3 = [0, 0,
     if (c > 0 && !blocked(p, d, by)) e += (g * c) / (r2 * r2);
   }
   return (e * area) / (N * N) / Math.PI;
-}
-
-/** The share of an even sky that a sheet lying at p still sees. */
-export function openSky(p: V3, by: readonly Blocker[], N = 12): number {
-  let open = 0;
-  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
-    const r = Math.sqrt((i + 0.5) / N), a = (2 * Math.PI * (j + 0.5 * (i % 2))) / N;
-    if (!blocked(p, [3000 * r * Math.cos(a), 3000 * r * Math.sin(a), 3000 * Math.sqrt(1 - r * r)], by)) open++;
-  }
-  return open / (N * N);
 }
 
 /** What the camera makes of light (rgb, a white card = 1; `bright`: how much of it is taken in): the curve of wgsl.ts developed(), still counted as light. */
