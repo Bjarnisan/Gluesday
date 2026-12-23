@@ -23,9 +23,11 @@ export interface GlueMesh {
   /** Hot glue whose height is the glue gun study's own shape (glue/hotSim): nothing is to round it again. */
   sim?: boolean;
   /**
-   * Photo only, hot glue of the study: its own threads and fallen tips as lists of points x, y, z, radius, and its air
-   * bubbles x, y, z, radius, all in the scene's mm (z from the table up). Nothing draws them yet; today's hairs are still
-   * in the scene as their own solid.
+   * Photo only, hot glue of the study: ALL its threads (the study's own thin ones and today's long ones, each leaving the
+   * glue at the glue's height and lying down on the card) as lists of points x, y, z, radius, and its air bubbles x, y, z,
+   * radius, all in the scene's mm (z from the table up). The photo's glue material draws them (raytrace/matter); today's
+   * hairs are also still in the scene as their own solid, for what does not read these lists. Pulled tips are not in the
+   * list: they are part of the heights.
    */
   strands?: number[][][];
   bubbles?: number[][];

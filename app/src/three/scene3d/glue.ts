@@ -9,6 +9,7 @@
  *   glueField.ts   the app's glue maps -> heights in mm
  *   glueMesh.ts    heights -> meshes
  */
+import { isTip } from '../../glue/hotSim/stroke';
 import type { HotMap } from '../../glue/strokes';
 import type { BuiltPiece } from '../../build/types';
 import { glitterColorFor, glueLayerMess, hotPress } from '../../glue/gluePass';
@@ -18,7 +19,7 @@ import type { GlueLayer, GlueTypeId, RGB3 } from '../../model/types';
 import type { RenderInput, RenderLayer } from '../../render/contracts';
 import { effectiveDefault } from '../../state/pieceDefaults';
 import { hashSeed } from '../../util/random';
-import { hotLayer, layerFields, pieceField, pieceStrings, type GlueHand, type HeightField } from './glueField';
+import { fieldAt, hotLayer, layerFields, pieceField, pieceStrings, type GlueHand, type HeightField } from './glueField';
 import { hotSimGeneration } from '../../glue/hotSim/cache';
 import { groundUnder, isGlueMesh, meshGlue, meshThreads, planGlue, type Affine, type GlueMesh, type Plan } from './glueMesh';
 import type { Grid } from './heightfield';
@@ -120,6 +121,9 @@ function handOf(site: GlueSite, l: GlueLayer, ppm: number): { hand: GlueHand; ke
   }
   return { hand, key: key.join('|') };
 }
+
+/** A thread that leaves hot glue comes down to the card over this length (mm). */
+const THREAD_FALL_MM = 4;
 
 /** What was made last at one place. */
 interface Made {
@@ -226,7 +230,22 @@ export function glueSolids(site: GlueSite): Solid3D[] {
           const [X, Y] = site.toWorld((sim.x0Mm + p.x + x) * ppm, (sim.y0Mm + p.y + y) * ppm);
           return [X, Y, ground(X, Y) + z, r];
         };
-        mesh.strands = sim.parts.flatMap((p) => p.shape.strands.map((s) => s.pts.map(([x, y, z, r]) => world(p, x, y, z, r))));
+        // (the thin ones only: a pulled tip is a body of glue and is in the heights already, glue/hotSim/stroke.ts withTips)
+        mesh.strands = sim.parts.flatMap((p) => p.shape.strands.filter((s) => !isTip(s)).map((s) => s.pts.map(([x, y, z, r]) => world(p, x, y, z, r))));
+        // today's long threads too, as the same kind of list: each leaves the glue at the height the glue has there, comes
+        // down over a few mm and lies on the card (or on the glue it crosses) from there on
+        const field = m!.fields[i], mmPer = 1 / ppm;
+        for (const s of m!.strings) {
+          if (s.pts.length < 2) continue;
+          const r = Math.max(0.025, s.widthMm / 2), top = (x: number, y: number): number => Math.max(0, fieldAt(field, field.z, x, y, 0));
+          const top0 = top(s.pts[0][0], s.pts[0][1]);
+          let way = 0;
+          mesh.strands.push(s.pts.map(([x, y], n) => {
+            if (n) way += Math.hypot(x - s.pts[n - 1][0], y - s.pts[n - 1][1]) * mmPer;
+            const [X, Y] = site.toWorld(x, y), fall = Math.max(0, 1 - way / THREAD_FALL_MM);
+            return [X, Y, ground(X, Y) + r + Math.max(top(x, y), top0 * fall * fall), r];
+          }));
+        }
         mesh.bubbles = sim.parts.flatMap((p) => p.shape.bubbles.map(([x, y, z, r]) => world(p, x, y, z, r)));
       }
       return mesh ? [solid(`glue${i}`, mesh)] : [];

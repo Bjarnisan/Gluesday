@@ -43,7 +43,8 @@ describe('hot glue from the glue gun study, in the program\'s map', () => {
     expect(Array.from(a.data)).toEqual(Array.from(b.data));
     expect(Array.from(a.data)).not.toEqual(Array.from(today.data));
     expect(a.sim!.parts.length).toBe(1);
-    expect(a.hairs).toEqual(today.hairs);
+    // (today's threads, each moved as it is to hang on the new glue: threads.test.ts)
+    expect(a.hairs.map((h) => [h.widthMm, h.pts.length])).toEqual(today.hairs.map((h) => [h.widthMm, h.pts.length]));
     const mid = across(a, 40);
     expect(mid.width).toBeGreaterThan(2.6);
     expect(mid.width).toBeLessThan(6.5);
@@ -76,7 +77,7 @@ describe('hot glue from the glue gun study, in the program\'s map', () => {
     f.setNoShape();
     for (const [s, x] of [[line(), 5], [dot, 60]] as [GlueStroke, number][]) {
       const { job } = strokeJob(s.points.map(([px, py]) => [px / PPM, py / PPM] as [number, number]), s.widthMm, 0.5, 7), shape = solveStrokeQuick(job);
-      expect(applyHotSim(f, [{ shape, x: x + shape.x0 + 12, y: 20 + shape.y0 }], null)).toBe(true);
+      expect(applyHotSim(f, [{ shape, x: x + shape.x0 + 12, y: 20 + shape.y0 }], null)).not.toBeNull();
       let rim = 0, top = 0;
       for (let k = 0; k < f.w * f.h; k++) {
         const d = hotDecodeD(f.surf[k]), h = f.height[k] * HOT_HEIGHT_MM;

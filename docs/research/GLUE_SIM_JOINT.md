@@ -416,10 +416,59 @@ Measured in the browser (harness scene hot-glue-lay, 30 strokes, 12 cores, the m
 asked at once, ready after 1.5 s in the worker with the page never held up for more than 10 ms; slow, 46 to 70 s of clock
 time on four workers. Not yet timed with the machine to itself.
 
-Not done, said plainly: nothing draws the strands and bubbles yet (today's threads are shown); the skirt under 0.09 mm is
-in no mesh; a folded card's photo and the small pictures of the angles use the quick shapes; the landing temperature is
-not handed over; pressed pieces and squeeze-out are today's; a stroke's speed is not stored, so it cannot be used; laid
-strokes are kept for the session only.
+Not done, said plainly: a folded card's photo and the small pictures of the angles use the quick shapes; the landing
+temperature is not handed over; pressed pieces and squeeze-out are today's; a stroke's speed is not stored, so it cannot be
+used; laid strokes are kept for the session only.
+
+### Round C (after the first pictures)
+
+- The hand's path. The study lays its glue along the path today's hand walks (`glue/handPath.ts`, thinned to 0.05 mm), not
+  along the drawn one: Daycare wanders as far as it did, Weekend crafter in between, and today's threads and droplets, which
+  are made from the same walk, lie where the new bead is.
+- Threads hang on the glue (`apply.ts hangThreads`): a thread of today that does not start at the outline of the glue is
+  moved, as it is, to start just inside the nearest outline. In the 3D views it is today's tube. In a photo every thread is in
+  `GlueMesh.strands` (x, y, z, radius): it leaves at the height the glue has there, comes down over 4 mm and lies on the card.
+  `threads.test.ts`: all five levels, 20 seeds each, every thread starts within 0.3 mm of the outline.
+- Pulled tips (`stroke.ts withTips`): the study's thick strands (radius over 0.12 mm) are put into the heights, so every view
+  and the photo show them. Bluntly: the study's own tip is 2 mm long and up to 0.5 mm thick, which at 0.25 mm cells is lost
+  in a 4.6 mm dab; it is therefore drawn out to 1.8 times its length, lies on the surface under it and is never thinner than
+  0.15 mm (0.31 at its root). That stretch is a choice for the eye, not a result. Per 40 dots: most at Daycare, none at
+  God-like. A tip that STANDS (a spike) cannot be a height field's: it is a fallen one in every view.
+- God-like (`stroke.ts idealBead`): a line at skill 1 is not solved but written down: the study's own bead across (a
+  parabola as high as `heightIn` says) along the drawn path, the same width from start to end, round ends of the same size.
+  No lump, nub or ripple; quick and slow are the same. Dots at God-like stay the solver's.
+- Where beads cross (`apply.ts shapesAt`): the cube root of the sum of the cubes of the heights instead of the higher of the
+  two. No crease along the diagonal, and the crossing stands higher than a single bead (1.26 times for two equal ones).
+- The outline (`apply.ts`): next to the outline the distance is read from the height itself (how far the surface is from the
+  level that counts as the edge, along its slope) and then smoothed three times, so the 0.25 mm cells no longer show as
+  scallops. A photo's map has its own outline: glue from 0.01 mm on and 0.1 mm outside that, run out over the last 0.12 mm,
+  so that the thin skirt (0.03 to 0.07 mm) is in the mesh.
+- Room around a path is 6 mm (was 10): less to solve.
+
+### Pressed pieces and glue over cut-outs: what it needs (the next step, not done)
+
+Most hot glue on a card holds a piece. Today such a layer keeps today's glue altogether: `strokes.ts buildHotLayerMap` has
+`const sim = ... && !press?.above.length && !press?.below.length`. That one line is where BOTH open jobs come in: a piece
+pressed INTO the glue (above) and glue laid OVER pieces, steps and windows (below; the study in `sim/cross/`, branch
+exp/glue-cross).
+
+1. The ground. The solver must be given what lies under the stroke: per 0.25 mm cell the top of the highest piece, and air
+   under a raised one (`sim/cross/ground.ts` GroundGrid, plain typed arrays, so it can be posted to a worker). `PressPiece`
+   (`glue/hotPress.ts`) has outline rings and the height of the top; it needs `under` (the piece's underside) and a material.
+2. The key. `StrokeJob.ground` is in `jobKey` already and `groundKey(pieces, box)` makes it from the outlines (seen from the
+   stroke's corner), tops and undersides to 0.01 mm: a piece under a stroke that moves or changes height lays the stroke
+   again. Nothing sets it yet. The same key must take the pieces pressed in from above.
+3. The pressed shape. The slow solver has it (`good.ts`, `pressArea`); the quick one does not. Reference case
+   (`joint.test.ts`, "a pressed piece rests at its gap and a rim stands outside its edge", failing on exp/glue-joint): the
+   quick version stops the piece at 0.61 mm where the reference run reaches 0.3 mm. The quick version needs: the glue under
+   the piece flattened to the gap the piece comes to rest at, the volume that was above the gap moved out sideways (width
+   times 1.5 to 2 for a bead of 4 mm pressed to 0.3), and a rim standing outside the edge of the piece.
+4. The piece's rest height. `fromScene3d.ts pressed()` lifts the piece by today's glue; with the study it must take the gap
+   from the shape (the photo's `trueHeights`), or a field stands through the piece.
+5. Order in time. A stroke laid before the piece is pressed, a piece laid on cold glue and glue laid over the piece are three
+   cases; the model knows the order of the layers only, which is enough for the first and the third.
+6. The live map holds one thickness per cell. Air under a bridge (`pocket`) and glue that ran in under a raised edge (`below`)
+   can be shown in a photo first.
 ## A mesh for the photo ray tracer (`app/src/raytrace/matter/field.ts`, prepared, not used)
 
 `raytrace/matter/bead.ts` bulges a dome of its own over the program's glue map. A glue that brings its own height field must

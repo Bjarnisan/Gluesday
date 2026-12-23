@@ -247,7 +247,10 @@ export const scenes: Record<string, SceneFn> = {
       c.height = px.height;
       c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
       c.style.cssText = 'display:block;margin:10px';
+      c.id = 'photo';
       stage.appendChild(c);
+      // (&bare=1: the picture alone, for a comparison sheet)
+      if (params.get('bare') === '1') return [];
       say.textContent = `PHOTO, ${today ? "TODAY'S hot glue" : 'NEW hot glue (glue gun study, slow solver)'}: ${name}. ` +
         (today ? '' : told.length ? `Told while laying: "${told[0]}" ... "${told[told.length - 1]}" (${told.length} lines); until the last of them ${(laidMs / 1000).toFixed(1)} s. ` : 'NOTHING WAS LAID SLOWLY (no line was told). ') +
         `All of it: ${((performance.now() - t0) / 1000).toFixed(1)} s.`;

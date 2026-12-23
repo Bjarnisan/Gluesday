@@ -8,7 +8,7 @@
 import type { BuiltPiece } from '../../build/types';
 import { glueHeightMm } from '../../glue/glueMap';
 import { hotDecodeD } from '../../glue/hotGlueCodec';
-import { RUN_OUT, shapeAt } from '../../glue/hotSim/apply';
+import { RUN_OUT_PHOTO, shapesAt } from '../../glue/hotSim/apply';
 import { hotStringPaths, type HotStringPath } from '../../glue/hotStringMap';
 import { buildOverlayMap } from '../../glue/overlay';
 import type { PressInput } from '../../glue/hotPress';
@@ -157,8 +157,8 @@ export function hotLayer(layer: GlueLayer, pxPerMm: number, h: GlueHand, photo =
 
 /**
  * A photo gets the glue gun study's own heights, not the map's: the map holds 2.4 mm at most in 255 steps and is smoothed on
- * its way here. The outline (and with it the run-out to nothing over RUN_OUT) stays the map's, so the photo and the live
- * views agree on where the glue is. What the map has beside the shapes (today's droplets) stays as it is.
+ * its way here. The outline is the photo map's own (a little wider than the live one: it holds the thin skirt), and the
+ * glue runs out to nothing over the last RUN_OUT_PHOTO mm. What the map has beside the shapes (today's droplets) stays.
  */
 function trueHeights(f: HeightField, sim: NonNullable<HotMap['sim']>, pxPerMm: number): void {
   for (let j = 0, k = 0; j < f.h; j++)
@@ -166,10 +166,10 @@ function trueHeights(f: HeightField, sim: NonNullable<HotMap['sim']>, pxPerMm: n
       const d = f.d[k];
       if (d <= 0) continue;
       const x = (f.x0 + i * f.step) / pxPerMm - sim.x0Mm, y = (f.y0 + j * f.step) / pxPerMm - sim.y0Mm;
-      let h = 0;
-      for (const p of sim.parts) h = Math.max(h, shapeAt(p.shape, x - p.x, y - p.y));
-      const q = Math.min(1, d / RUN_OUT);
-      f.z[k] = Math.max(f.z[k], h * q * q * (3 - 2 * q));
+      const h = shapesAt(sim.parts, x, y);
+      const q = Math.min(1, d / RUN_OUT_PHOTO);
+      // (where the shapes have glue it is theirs, dents and all; beside them the map's stays)
+      if (h > 0.01) f.z[k] = h * q * q * (3 - 2 * q);
     }
 }
 
