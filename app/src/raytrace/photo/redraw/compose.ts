@@ -4,7 +4,7 @@
  * picture is around them, with a soft edge. A dark or light mark of the generator's own on plain paper is taken away the same way.
  */
 import type { PixelImage } from '../../../engine/renderModes';
-import type { KeepMask, Masks } from './keepMask';
+import { smoothOut, type KeepMask, type Masks } from './keepMask';
 
 /** The light is compared in squares of this share of the long side. */
 const CELLS = 96;
@@ -218,19 +218,39 @@ function asPrint(out: PixelImage, exact: PixelImage, print: KeepMask, was: Float
 
 /** A mark this much darker or lighter than what is round it, where the exact photo is even, is the generator's own. */
 export const MARK = 26;
+/** So is a stretch whose light has changed by this much more, or less, than the light round it (a patch of tape that was never there). */
+const PATCH = 0.085;
+/** And beside the card, a thing that has changed it by this much. */
+const BESIDE = 0.3;
 
-/** Such marks on the card, a little larger than they are; null: none. */
+/** Such marks on the card and close to it, a little larger than they are; null: none. */
 export function marks(was: Float32Array, is: Float32Array, card: KeepMask): KeepMask | null {
-  const { width, height } = card, long = Math.max(width, height), r = Math.max(4, Math.round(long / 150)), least = Math.max(6, Math.round((long / 600) ** 2));
-  const then = boxed(boxed(was, width, height, r), width, height, r), now = boxed(boxed(is, width, height, r), width, height, r);
-  const a = boxed(was, width, height, 1), b = boxed(is, width, height, 1), uneven = new Float32Array(width * height);
-  for (let p = 0; p < uneven.length; p++) uneven[p] = Math.abs(a[p] - then[p]);
-  highest(uneven, width, height, Math.max(2, Math.round(long * SHIFT)));
-  const found = new Uint8Array(width * height);
-  for (let p = 0; p < found.length; p++) {
+  const { width, height } = card, n = width * height, long = Math.max(width, height), least = Math.max(6, Math.round((long / 600) ** 2));
+  const near = Float32Array.from(card.data);
+  highest(near, width, height, Math.round(long / 30));
+  const a = boxed(was, width, height, 1), b = boxed(is, width, height, 1), shift = Math.max(2, Math.round(long * SHIFT));
+  const r = Math.max(4, Math.round(long / 150)), then = boxed(boxed(was, width, height, r), width, height, r), now = boxed(boxed(is, width, height, r), width, height, r);
+  const uneven = Float32Array.from(a, (v, p) => Math.abs(v - then[p]));
+  highest(uneven, width, height, shift);
+  // (for a stretch, what is close by: a mark may lie near an edge)
+  const close = boxed(was, width, height, shift >> 1), rough = Float32Array.from(a, (v, p) => Math.abs(v - close[p]));
+  highest(rough, width, height, shift);
+  // (how much the light has changed, dot by dot, and as it changes over a wide stretch of the card or of what is beside it)
+  const fine = Math.max(2, shift >> 1), x = boxed(was, width, height, fine), y = boxed(is, width, height, fine);
+  const change = Float32Array.from(x, (v, p) => Math.log((y[p] + 4) / (v + 4)));
+  const wide = Math.round(long / 12);
+  const slow = [true, false].map((on) => {
+    const of = Float32Array.from({ length: n }, (_, p) => (!!card.data[p] === on ? 1 : 0)), sum = boxed(Float32Array.from(change, (v, p) => v * of[p]), width, height, wide), count = boxed(of, width, height, wide);
+    return Float32Array.from(sum, (v, p) => v / Math.max(count[p], 1e-4));
+  });
+  const found = new Uint8Array(n);
+  for (let p = 0; p < n; p++) {
+    if (!near[p]) continue;
+    const on = !!card.data[p], off = Math.abs(change[p] - slow[on ? 0 : 1][p]);
     // (its share of the lightness round it, so that another light does not count; even = nothing there in the exact photo)
     const before = a[p] - then[p], after = ((b[p] - now[p]) * (then[p] + 4)) / (now[p] + 4);
-    if (card.data[p] && uneven[p] < MARK / 2 && Math.abs(before) < MARK / 3 && Math.abs(after - before) > MARK) found[p] = 1;
+    if (uneven[p] < MARK / 2 && Math.abs(before) < MARK / 3 && Math.abs(after - before) > MARK) found[p] = 1;
+    else if (on ? rough[p] < MARK / 3 && off > PATCH : off > BESIDE) found[p] = 1;
   }
   const data = new Uint8Array(width * height), spot: number[] = [], stack: number[] = [];
   let any = false;
@@ -254,6 +274,8 @@ export function marks(was: Float32Array, is: Float32Array, card: KeepMask): Keep
     for (const p of spot) data[p] = 255;
   }
   if (!any) return null;
+  // (holes in a stretch are filled)
+  smoothOut(data, width, height, Math.round(long / 100));
   const grown = boxed(Float32Array.from(data), width, height, Math.round(long / 300));
   for (let p = 0; p < data.length; p++) data[p] = grown[p] > 4 ? 255 : 0;
   return { width, height, data };
