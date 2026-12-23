@@ -136,13 +136,18 @@ try {
         if (-not $python) { Install-Program "Python 3.12" "Python.Python.3.12" "https://www.python.org/downloads/"; $python = Find-Python }
         if (-not $python) { throw "Python was not found. Close this window and start Gluesday again." }
         # the AI part is for NVIDIA cards, and its package list for Python 3.12 only
-        $ai = $python.Version -eq "3.12" -and (Get-Command nvidia-smi -ErrorAction SilentlyContinue) -and
+        $nvidia = [bool](Get-Command nvidia-smi -ErrorAction SilentlyContinue)
+        # an ARM computer (Snapdragon) without one: the AI selection only, on the processor (requirements-arm.lock.txt)
+        $arm = -not $nvidia -and $python.Version -eq "3.12" -and "$(& $python.Exe -c "import platform; print(platform.machine())" 2>$null)".Trim() -eq "ARM64"
+        $ai = $python.Version -eq "3.12" -and $nvidia -and
             (Confirm-Yes "Install the AI part too (cut-outs and picture making; several GB, and about 25 GB of models after that)?")
+        $ai = $ai -or ($arm -and
+            (Confirm-Yes "Install the AI selection (click or type to cut out a photo, on the processor; about 1 GB, and 2.3 GB of models after that; it uses up to 9 GB of memory)? Picture making needs an NVIDIA card"))
         Write-Step "Setting up Python (once) ..."
         & $python.Exe -m venv $venv
         if ($LASTEXITCODE) { throw "The Python environment could not be made." }
         if ($ai) {
-            & $py -m pip install --disable-pip-version-check --require-hashes -r (Join-Path $backend "requirements.lock.txt") | Out-Host
+            & $py -m pip install --disable-pip-version-check --require-hashes -r (Join-Path $backend $(if ($arm) { "requirements-arm.lock.txt" } else { "requirements.lock.txt" })) | Out-Host
             if ($LASTEXITCODE) { Write-Host "The AI part could not be installed. Gluesday starts without it." -ForegroundColor Yellow; $ai = $false }
         }
     }
@@ -177,13 +182,16 @@ if ($running -and $Restart) {
 }
 
 if (-not $running) {
-    if ($hasAi) { & $py (Join-Path $backend "download_models.py") --check | Out-Host }
+    # without an NVIDIA card only the selection models (SAM 2.1, Grounding DINO, BiRefNet): the picture makers need CUDA
+    $models = if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) { @() } else { @("sam2", "gdino", "birefnet") }
+    $size = if ($models) { "2.3 GB" } else { "about 25 GB" }
+    if ($hasAi) { & $py (Join-Path $backend "download_models.py") @models --check | Out-Host }
     if ($hasAi -and $LASTEXITCODE -ne 0) {
         Write-Host "Some AI models are missing (the app works without them; AI buttons stay disabled)." -ForegroundColor Yellow
         $answer = ""
-        try { $answer = Read-Host "Download them now (about 25 GB, official Hugging Face repos)? [y/N]" } catch { }
+        try { $answer = Read-Host "Download them now ($size, official Hugging Face repos)? [y/N]" } catch { }
         if ($answer -match '^(y|yes|j|ja)$') {
-            & $py (Join-Path $backend "download_models.py")
+            & $py (Join-Path $backend "download_models.py") @models
         }
     }
 
