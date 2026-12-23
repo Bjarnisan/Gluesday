@@ -1,7 +1,9 @@
 /** UI-123: the hand that brings, presses and carries pieces: where it is and when. */
 import { describe, expect, it } from 'vitest';
 import type { Project } from '../../model/types';
-import { along, BringingHand, CarryingHand, COME_MS, GO_MS, sizeOf, type Coming } from '../overlay/placeHands';
+import { PLACE_MS, sizeOf } from '../../hands/hold';
+import { mannerOf } from '../arriveMotion';
+import { along, BringingHand, CarryingHand, COME_MS, GO_MS, SLOWER, type Coming } from '../overlay/placeHands';
 import type { Pt } from '../types';
 
 const room = { w: 1200, h: 800, mm: 4, dpr: 1 };
@@ -52,6 +54,25 @@ describe('a hand that places a piece', () => {
     const letters = [0, 1, 2, 3].map((i) => piece({ rings: box(200 + i * 100, 300), startMs: COME_MS + i * 100 }));
     const h = new BringingHand(who, room, letters);
     letters.forEach((l, i) => expect(h.pose(l.startMs + l.ms * 0.72, still, 0, 0, [0, 0])!.at).toEqual([240 + i * 100, 340]));
+  });
+
+  it('takes about a second in all, most of it at the work', () => {
+    const ms = mannerOf(0.5).ms * SLOWER;
+    expect(PLACE_MS).toBe(1000);
+    expect(new BringingHand(who, room, [piece({ ms })]).endMs).toBeCloseTo(PLACE_MS, 6);
+    expect(ms).toBeGreaterThan(COME_MS + GO_MS);
+  });
+
+  it('holds yarn with the ends of the fingers, beside its end', () => {
+    const p = new BringingHand(who, room, [piece({ how: 'lay', line: [[100, 300], [500, 300]] })]).pose(COME_MS, still, 0, 0, [0, 0])!;
+    // (further out than where it holds a sheet: nothing of the hand is ahead of the thread)
+    expect(p.touch![1]).toBeGreaterThan(65);
+  });
+
+  it('is never wider than about half of a small card', () => {
+    const card = { x: 300, y: 100, w: 296, h: 420 };
+    expect(sizeOf({ ...room, card }) * 82).toBeCloseTo(296 * 0.55, 6);
+    expect(sizeOf({ ...room, card: { ...card, w: 592, h: 700 } })).toBeCloseTo(sizeOf(room), 6);
   });
 
   it('is never wider than about a fifth of the view', () => {

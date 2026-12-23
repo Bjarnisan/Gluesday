@@ -324,7 +324,7 @@ export const PAPER_SURFACES: Record<PaperTypeId, PaperSurface> = {
   tissue:         SURF({ formMm: 3, albedo: [0.35, 0.15, 0.1, 0], toothAlbedo: 0.1, whiteFormation: 0.02, bump: [0.04, 0.015, 0, 0], crinkle: 0.7, sss: SSS(0.6, 0.05, 0.35, 0) }),
   watercolor:     SURF({ formMm: 6, albedo: [0.15, 0.06, 0.06, 0], toothAlbedo: 0.1, whiteFormation: 0.03, bump: [0.28, 0.005, 0, 0.2], fleckTint: [0.7, 0.68, 0.64], sss: SSS(0.03, 0.15, 0.18, 0.14) }),
   'watercolor-smooth': SURF({ formMm: 6, albedo: [0.13, 0.06, 0.05, 0], toothAlbedo: 0.08, whiteFormation: 0.03, bump: [0.12, 0.005, 0, 0.025], fleckTint: [0.7, 0.68, 0.64], sss: SSS(0.03, 0.15, 0.16, 0.14) }),
-  'watercolor-rough': SURF({ formMm: 8, albedo: [0.15, 0.06, 0.06, 0], toothAlbedo: 0.1, whiteFormation: 0.03, bump: [0.26, 0.005, 0, 0.36], fleckTint: [0.7, 0.68, 0.64], sss: SSS(0.03, 0.15, 0.18, 0.14) }),
+  'watercolor-rough': SURF({ formMm: 8, albedo: [0.15, 0.06, 0.06, 0], toothAlbedo: 0.1, whiteFormation: 0.03, bump: [0.16, 0.005, 0, 0.44], fleckTint: [0.7, 0.68, 0.64], sss: SSS(0.03, 0.15, 0.18, 0.14) }),
   handmade:       SURF({ formMm: 5, albedo: [0.07, 0.05, 0.1, 0], toothAlbedo: 0.12, whiteFormation: 0.02, bump: [0.16, 0.02, 0.005, 0.08], fleckTint: [0.7, 0.66, 0.6], sss: SSS(0.04, 0.18, 0.2, 0.16) }),
   foil:           SURF({ formMm: 3, albedo: [0, 0, 0, 0], toothAlbedo: 0, whiteFormation: 0, bump: [0.004, 0, 0, 0], crinkle: 0.4, sss: SSS(0, 0, 0, 0) }),
   glitter:        SURF({ formMm: 3, albedo: [0, 0, 0, 0], toothAlbedo: 0, whiteFormation: 0, bump: [0, 0, 0, 0], sss: SSS(0, 0, 0, 0) }),

@@ -4,14 +4,15 @@
  * heights to the shape a piece takes on what lies under it, so everything that is laid on it later follows.
  *
  * All of it comes from what the card already knows: the adhesive map, the paper, the skill, the seeds. The same card, the same shape.
+ * WHERE THE GLUE HOLDS A PIECE TOUCHES what it lies on. Every height added there lifts the whole edge and draws the same dark rim round it.
  * HEIGHTS are ESTIMATED BY EYE from shadows in photos, not measured (no scale and no lamp height is known there; references 06 ransom-letters, 16 scattered-white-cards, 06
  * cut-torn-collage): a glued 20 mm letter stands 0.2-0.6 mm off at its loose edges and up to about 1 mm at a corner; stiff loose card
- * 1-3 mm. Nothing here goes past that by itself.
+ * 1-3 mm. Nothing here goes past 3 mm by itself.
  */
 import type { BuiltPiece } from '../../build/types';
 import { fbm2D } from '../../geometry/noise';
 import { glueCockleFactor } from '../../glue/glueMap';
-import type { PhotoShape } from '../../three/scene3d/photo';
+import type { Lies, PhotoShape } from '../../three/scene3d/photo';
 import { cardSheet } from '../../sheet/card';
 import { bentTip, cardOutline, wearOf } from './outline';
 import { foldsOf } from './creases';
@@ -92,13 +93,13 @@ function at(a: Float32Array, c: Coarse, x: number, y: number): number {
   return (a[k] * (1 - u) + a[k + 1] * u) * (1 - v) + (a[k + c.w] * (1 - u) + a[k + c.w + 1] * u) * v;
 }
 
+/** Bare paper this close to glue (mm) is held by it: the gaps between the strokes of a glue stick do not rise. */
+const HELD_MM = 3;
 /** The loose part of a sheet rises at this angle from the glue (rise / run), and bends on up with this radius, mm. */
 const PEEL = 0.075, CURL_MM = 48;
-/** No loose edge stands higher than this by itself, mm. */
-const HIGHEST_MM = 1.1;
 
 export const LIFE: PhotoShape = {
-  key: 'life11',
+  key: 'life18',
   cellMm: 0.2,
   // (the one sheet of all render modes; it takes the place of the scene's own small bow)
   bow(project, W, H) {
@@ -107,8 +108,13 @@ export const LIFE: PhotoShape = {
   },
   folds: foldsOf,
   foldMm: 0.32,
-  rimMm: 0.22,
-  rim: (skill, d) => 1 - (0.12 + 0.12 * Math.min(1, messOf(skill))) * Math.max(0, 1 - d / 0.22),
+  // (a step of one card, 0.3 mm, is crossed in 2 cm: in 5 mm it was a dark dent across every piece that lay over another)
+  over: 7,
+  // (a tenth of a millimetre all along an edge is what drew the dark rim; a corner that is really up keeps nearly all of its height)
+  lifted: (mm) => (mm * mm) / (mm + 0.25),
+  // (narrow and slight: as a slope 0.2 mm wide it drew a dark line along every edge that looks away from the light)
+  rimMm: 0.1,
+  rim: (skill, d) => 1 - (0.05 + 0.05 * Math.min(1, messOf(skill))) * Math.max(0, 1 - d / 0.1),
   tear: tearOf,
   // (office paper: twelve layers of 0.3 mm card go into no pair of scissors)
   snow: { thicknessMm: 0.11, stiffness: 0.25, lift: 0.4 },
@@ -137,38 +143,60 @@ export const LIFE: PhotoShape = {
     const paper = p.paper, look = p.look, messy = messOf(skill), foam = look.glue.type === 'foam-pads';
     const c = coarseOf(p, mm), seed = hashSeed(p.seed, p.key, 'life'), soft = 1 - paper.stiffness;
     // (a small piece is stiff for its size: a glued letter lies nearly flat, ref 06 ransom-letters)
-    const big = 0.35 + 0.65 * smooth(8, 50, Math.min(p.width, p.height) * mm);
-    // no two are stuck down alike: most letters lie nearly flat, some do not, and here and there one corner stands up
-    const small = 1 - smooth(14, 45, Math.min(p.width, p.height) * mm), luck = unit(p.seed, p.key, 'luck'), corner = unit(p.seed, p.key, 'corner');
-    const loose = (0.55 + 0.9 * look.glue.lift) * messy * big * (1 - small * (0.75 - 0.9 * luck ** 2));
-    const pops = foam || corner > 0.28 * Math.min(1.6, messy) ? 0 : small * messy * (0.25 + 0.4 * luck), way = Math.PI * (0.25 + 0.5 * Math.floor(4 * unit(p.seed, p.key, 'way'))) + 0.5 * (luck - 0.5);
-    const W = p.width * mm, H = p.height * mm, pc = Math.cos(way), ps = Math.sin(way), tip = (Math.abs(pc) * W + Math.abs(ps) * H) / 2;
+    const short = Math.min(p.width, p.height) * mm, big = 0.35 + 0.65 * smooth(8, 50, short), small = 1 - smooth(14, 45, short);
+    // no two are stuck down alike: many lie nearly flat, some do not, and here and there one corner stands well up (ref 08 kids-cutout-collage-flowers)
+    const luck = unit(p.seed, p.key, 'luck'), corner = unit(p.seed, p.key, 'corner'), way = Math.PI * (0.25 + 0.5 * Math.floor(4 * unit(p.seed, p.key, 'way'))) + 0.5 * (luck - 0.5);
+    const loose = (0.45 + 0.8 * look.glue.lift) * messy * big * (0.35 + 2 * luck ** 2), pull = 3.2 * corner ** 2, top = 0.5 + 2.4 * corner ** 3 * Math.min(1, messy);
+    // (small stiff pieces stay flat: bent like leaves the triangles of ref 08 kids-cutout-collage-flowers gave themselves away)
+    const yields = 1 - 0.7 * small * paper.stiffness;
+    // (the field of distances ends at the padding round the piece)
+    const reach = Math.min(9, 0.95 * p.pad * mm), W = p.width * mm, H = p.height * mm, pc = Math.cos(way), ps = Math.sin(way), tip = (Math.abs(pc) * W + Math.abs(ps) * H) / 2;
     const curl = (1 / CURL_MM) * (0.5 + 0.9 * soft);
-    // wet glue: ridges along the grain, narrower in thin paper
-    const wet = Math.min(1, 1.4 * glueCockleFactor(look, paper)), ridge = 7 + 7 * paper.stiffness;
-    const wide = smooth(35, 100, Math.min(p.width, p.height) * mm), swell = foam ? 0.05 : (0.16 + 0.3 * soft) * big * (1 + 1.6 * wide) * (0.25 + 0.75 * messy), long = (15 + 20 * paper.stiffness) * (1 + 0.7 * wide);
+    // wet glue: the fibres swell across the grain, so ridges run along it, close together and high in thin paper, far apart and low in card
+    const wet = Math.min(1, 1.4 * glueCockleFactor(look, paper)) * Math.min(1, 1.2 * messy), ridge = Math.min(26, Math.max(5, 65 * (look.paper.thicknessMm ?? paper.thicknessMm)));
+    // (0.1-0.3 mm in copy paper, a few hundredths in card)
+    const high = Math.min(0.3, 0.02 / Math.max(0.05, look.paper.thicknessMm ?? paper.thicknessMm));
+    const wide = smooth(35, 100, short), swell = foam ? 0.05 : (0.16 + 0.3 * soft) * big * (1 + 1.6 * wide) * (0.25 + 0.75 * messy), long = (15 + 20 * paper.stiffness) * (1 + 0.7 * wide);
     const gc = Math.cos(grain), gs = Math.sin(grain);
     const blade = look.cut.tool === 'knife' || look.cut.tool === 'laser' || look.cut.punched ? 0.3 : look.cut.tool === 'torn' ? 0.8 : 1;
-    return (u, v, edgeMm) => {
-      const x = u, y = -v; // (texel axes, mm)
-      const free = foam ? 0 : Math.max(0, at(c.free, c, x, y) - 0.4), bond = foam ? 1 : at(c.bond, c, x, y);
-      // one side of a piece lets go more than another, and two or three spots of it most
-      const will = 0.25 + 1.5 * smooth(-0.45, 0.6, fbm2D(u, v, seed, 24, 2));
-      let z = loose * will * (PEEL * free + 0.5 * curl * free * free);
-      z /= 1 + z / HIGHEST_MM;
-      // no hand smooths a sheet down everywhere: soft swells some centimetres long, shorter and higher in thin paper
-      z += swell * Math.max(0, 0.5 + 0.62 * fbm2D(u, v, seed ^ 0x1f7, long, 2));
-      if (pops > 0) z += pops * smooth(0.35, 1.05, ((u - W / 2) * pc + (v + H / 2) * ps) / tip) ** 1.4;
+    // a wet sheet that was rubbed down leaves short slanting puckers and a few lumps where it had grown too big for its place (the letters of a
+    // real card, reference "dad"): most in thin paper, hardly any from glue that is nearly dry, none from a perfect hand
+    const rnd = mulberry32(seed ^ 0x51b), lean = grain + (rnd() < 0.5 ? -1 : 1) * (0.45 + 0.5 * rnd()), puckers = wet < 0.02 || messy < 0.2 ? [] : Array.from({ length: Math.min(60, Math.round(0.0022 * W * H * wet * messy * (0.6 + 0.8 * rnd()))) }, () => {
+      const lump = rnd() < 0.3, a = lean + 0.7 * (rnd() - 0.5);
+      return { u: rnd() * W, v: -rnd() * H, c: Math.cos(a), s: Math.sin(a), long: lump ? 2.5 + 3 * rnd() : 4 + 9 * rnd(), wide: lump ? 2 + 1.5 * rnd() : 1.1 + 0.9 * rnd(), h: (0.1 + 0.22 * rnd() ** 2) * Math.min(1, 0.45 + 1.2 * soft) * Math.min(1.2, 0.5 + 0.5 * messy), way: 0.03 * (rnd() - 0.5) };
+    });
+    // the glue itself is no even film: thicker here and there, more so from a clumsy hand
+    const film = foam ? 0 : 0.045 * Math.max(0, messy - 0.1);
+    // how far it is to where the glue holds
+    const from = (u: number, v: number): number => (foam ? 0 : Math.max(0, at(c.free, c, u, -v) - 0.4));
+    const lies: Lies = (u, v, edgeMm) => {
+      const free = from(u, v), bond = foam ? 1 : at(c.bond, c, u, -v);
+      const side = tip > 0 ? ((u - W / 2) * pc + (v + H / 2) * ps) / tip : 0;
+      // where no glue is the sheet curls up from where it holds: one side of a piece more than another, two or three spots of it, or one corner, most
+      const will = 0.1 + 1.7 * smooth(-0.1, 0.55, fbm2D(u, v, seed, 24, 2)) + pull * smooth(0.25, 1, side) ** 2;
+      // inside a piece a strip without glue is held from both sides; at the outline it is free, and comes up along some of it
+      const rim = free < 0.2 || edgeMm > reach ? 0 : smooth(0.2, 2.2, free) * (1 - smooth(0.3 * reach, reach, edgeMm)) * smooth(-0.12, 0.4, fbm2D(u, v, seed ^ 0x2d5, 26, 2) + 0.35 * (luck - 0.4) + 0.35 * (messy - 1));
+      const off = foam ? 1 : Math.max(smooth(HELD_MM, 11, free), rim);
+      let z = loose * yields * will * off * (PEEL * free + 0.5 * curl * free * free);
+      z /= 1 + z / top;
+      // no hand smooths a loose part down everywhere: soft swells some centimetres long. Where the glue holds, the sheet TOUCHES
+      z += off * swell * Math.max(0, 0.35 + 0.62 * fbm2D(u, v, seed ^ 0x1f7, long, 2));
       if (wet > 0.01) {
         const a = u * gc + v * gs, b = -u * gs + v * gc;
-        z += 0.4 * wet * messy ** 0.5 * (0.35 + 0.65 * Math.min(1, bond * 1.5)) * Math.max(0, 0.5 + 0.75 * fbm2D(a / 2.8, b, seed ^ 0x3c1, ridge, 2));
+        z += high * wet * (0.3 + 0.7 * Math.min(1, bond * 1.5)) * smooth(-0.55, 0.75, fbm2D(a / 3.2, b, seed ^ 0x3c1, ridge, 2));
       }
-      // the bite of the blades: the rim waves a little, a few mm long, gone 2 mm in
-      if (edgeMm < 4) {
-        const q = Math.exp(-Math.max(0, edgeMm) / 1.3);
-        z += 0.17 * blade * messy * q * (0.4 + 0.6 * Math.min(1, free / 2)) * Math.max(0, 0.45 + fbm2D(u, v, seed ^ 0x77, 5.5, 2));
+      if (film > 0) z += film * (1 - 0.7 * off) * smooth(-0.35, 0.75, fbm2D(u, v, seed ^ 0x6b3, 13, 2));
+      for (const k of puckers) {
+        const x = u - k.u, y = v - k.v, a = (x * k.c + y * k.s) / k.long;
+        if (a < -2.2 || a > 2.2) continue;
+        const b = (y * k.c - x * k.s) / k.wide - k.way * a * a * k.long;
+        if (b > -3 && b < 3) z += k.h * bond * Math.exp(-a * a - b * b);
       }
+      // the bite of the blades: a loose rim waves a little, a few mm long, gone 2 mm in
+      if (edgeMm < 4 && off > 0) z += 0.14 * blade * messy * off * Math.exp(-Math.max(0, edgeMm) / 1.3) * Math.max(0, 0.45 + fbm2D(u, v, seed ^ 0x77, 5.5, 2));
       return z;
     };
+    lies.held = (u, v) => (foam ? 0 : 1 - yields * smooth(HELD_MM, 9, from(u, v)));
+    return lies;
   },
 };

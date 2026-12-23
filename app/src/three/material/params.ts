@@ -5,7 +5,7 @@
  */
 import type { PaperType, PrintModeId } from '../../model/types';
 import { formationOf, gainOf, getPaperSurface, grainOf, paleFibresOf, sheetTransmittance, specksOf, whiteness, isWatercolour } from '../../model/papers';
-import { flocShare, type Nature } from '../../model/pulp';
+import type { SheetNature } from '../../sheet/nature';
 import { dyePowerOf, transmissionCv } from '../../model/transmission';
 
 export type PaperSide = 'front' | 'back' | 'wall';
@@ -120,7 +120,7 @@ const FLOC_SUM = 1.9, FLOC_CELL = 1.2;
 const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
 
 /** `pale`: how light the sheet's own colour is (papers.ts paleness): deep colours show the fibres and the clouds more. `lum`: its luminance. */
-export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { thicknessMm?: number; print?: Exclude<PrintModeId, 'auto'>; lpi?: number; wrinkle?: number; pale?: number; lum?: number; nature?: Nature } = {}): PaperPbr {
+export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { thicknessMm?: number; print?: Exclude<PrintModeId, 'auto'>; lpi?: number; wrinkle?: number; pale?: number; lum?: number; nature?: SheetNature } = {}): PaperPbr {
   const s = getPaperSurface(paper.id);
   // (a dyed sheet: strengths by what the eye sees, papers.ts gainOf; white: 1 and 0)
   const dyed = opts.pale === undefined ? 0 : 1 - whiteness(opts.pale);
@@ -151,7 +151,9 @@ export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { th
   // crumpled and flattened again: stiff stock breaks into larger facets
   const wrinkle = side === 'wall' ? 0 : clamp(opts.wrinkle ?? 0, 0, 1) * (metal > 0 ? 0.25 : 0.55);
   // (its flocs, as uneven and as large as this sheet's: model/pulp.ts)
-  const flocs = opts.nature && side !== 'wall' ? FLOC_SUM * flocShare(opts.nature, opts.lum ?? 1) : 0;
+  const flocs = opts.nature && side !== 'wall' ? FLOC_SUM * opts.nature.share : 0;
+  // (and against others of its kind; a cut wall is too small for it)
+  const of = (k: 'grain' | 'clouds' | 'fibres'): number => (opts.nature && side !== 'wall' ? opts.nature[k] : 1);
   const lpi = opts.lpi ?? (mode === 'riso' ? 55 : print === 'newsprint' ? 125 : 150);
   return {
     colorHex: side === 'front' ? paper.baseColor : side === 'back' ? paper.backColor : paper.coreColor,
@@ -176,14 +178,14 @@ export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { th
     crumpleSlope: Math.hypot(crinkle, wrinkle),
     crumpleMm: metal > 0 ? 4.8 : wrinkle > crinkle ? 9 + 8 * paper.stiffness : 8,
     facets: metal > 0 || wrinkle > crinkle,
-    formMm: flocs > 0 && opts.nature ? FLOC_CELL * opts.nature.flocMm : s.formMm,
+    formMm: flocs > 0 && opts.nature ? FLOC_CELL * opts.nature.mm : s.formMm,
     mottleCv: metal > 0 ? 0 : Math.max(flocs, RAW_PULP[paper.id]?.[0] ?? (
       // (real dyed paper: 0.5-0.8 %; the root keeps the calmer papers of the table apart without going flat)
       clamp(0.003 + 0.012 * Math.sqrt(s.albedo[0]), 0.003, 0.008) * (opts.pale === undefined ? 1 : formationOf(s, opts.pale) / Math.max(s.albedo[0], 1e-6)) * gain)),
-    blotchCv: plain ? 0 : 0.15 * s.albedo[3],
-    fibreCv: metal > 0 ? 0 : RAW_PULP[paper.id]?.[1] ?? clamp((0.045 + 0.045 * dyed) * (opts.pale === undefined ? s.toothAlbedo : grainOf(s, opts.pale)), 0, 0.018 + 0.018 * dyed) * gain,
-    lightFibres: plain ? 0 : paper.id in OWN_SLOPE ? 1.8 * s.albedo[1] * (1 + 1.5 * dyed) : opts.pale === undefined ? s.albedo[1] : paleFibresOf(s, opts.pale) * (1 + 3 * dyed),
-    specks: plain || opts.pale === undefined ? 0 : 8 * specksOf(s, opts.pale, gain),
+    blotchCv: plain ? 0 : 0.15 * s.albedo[3] * of('clouds'),
+    fibreCv: metal > 0 ? 0 : RAW_PULP[paper.id]?.[1] ?? clamp((0.045 + 0.045 * dyed) * (opts.pale === undefined ? s.toothAlbedo : grainOf(s, opts.pale)), 0, 0.018 + 0.018 * dyed) * gain * of('grain'),
+    lightFibres: plain ? 0 : of('fibres') * (paper.id in OWN_SLOPE ? 1.8 * s.albedo[1] * (1 + 1.5 * dyed) : opts.pale === undefined ? s.albedo[1] : paleFibresOf(s, opts.pale) * (1 + 3 * dyed)),
+    specks: plain || opts.pale === undefined ? 0 : 8 * specksOf(s, opts.pale, gain) * of('fibres'),
     darkFlecks: plain ? 0 : (paper.id in OWN_SLOPE ? 1 : 2) * s.albedo[2],
     fleckTint: s.fleckTint,
     grazing: metal > 0 || isGlitter ? 0 : clamp(0.55 + 0.5 * (s.sss.T / 0.2), 0.55, 1) * (gloss > 0.4 ? 0.5 : 1),

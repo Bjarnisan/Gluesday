@@ -89,8 +89,7 @@ import { spillRelief } from '../spill/relief';
 import { cardSheet, type CardSheet } from '../sheet/card';
 import type { LiftedCorner } from '../sheet/sheet';
 import { meanColor } from '../build/pieceColour';
-import { sheetNature } from '../sheet/nature';
-import { flocShare, type Nature } from '../model/pulp';
+import { cardColour, sheetColour, sheetNature, type SheetNature } from '../sheet/nature';
 import { bendLight, cornerOf, SheetPass, setCorner, setRim, sheetLight } from './sheetDraw';
 import { SHEET_FS, SHEET_VS } from './shaders/sheet';
 import { CORNER_KEEP_FS, CornerKeep, type Box4 } from './cornerKeep';
@@ -268,7 +267,6 @@ const SURFACE_ID: Record<string, number> = { none: 0, wood: 1, 'cutting-mat': 2,
 const LIFT_MM = 3.0;
 /** Flocs (model/pulp.ts) in this renderer's cloud texture: its strength per share, and its largest cell against the size of a floc. */
 const FLOC_SUM = 6.2, FLOC_CELL = 1;
-const linearOf = (c: readonly number[]): [number, number, number] => [c[0] ** 2.2, c[1] ** 2.2, c[2] ** 2.2];
 /** Largest diffusion radius (mm) of what is seen through a translucent paper. */
 const FROST_MAX_MM = 3.5;
 /** Largest neighbourhood (mm) the SCENE passes read in screen space (the frost of translucent papers reads acc). */
@@ -1934,7 +1932,7 @@ export class Renderer {
     tex: { strength: number; grain: [number, number] },
     thickSeed?: number, // per-piece caliper variation (render/thickness.ts); absent = the paper's constant
     own?: readonly [number, number, number] | null, // linear colour of an unprinted sheet where it is not `base` (a yellow star on white stock)
-    nature?: Nature, // what this sheet is like among others of its kind (model/pulp.ts)
+    nature?: SheetNature, // what this sheet is like among others of its kind (model/pulp.ts)
   ): void {
     const surf = getPaperSurface(paper.id);
     const { skill: regLadder } = cut; // a LADDER value: printRegistrationScale takes the ladder (render/thickness.ts)
@@ -1977,7 +1975,7 @@ export class Renderer {
     const light = Math.min(1, Math.max(0, (baseLum - 0.3) / 0.5));
     // how uneven its pulp is, through the part that is plain light and dark (lightK: its sign does not matter, near 0 there is little to see)
     const lightK = light * light * (3 - 2 * light) * (1 - plain) - 0.42 * gain * plain;
-    const flocs = nature ? (FLOC_SUM * flocShare(nature, own ? 0.2126 * own[0] + 0.7152 * own[1] + 0.0722 * own[2] : baseLum) * lightK) / (lightK * lightK + 0.01) : 0;
+    const flocs = nature ? (FLOC_SUM * nature.share * lightK) / (lightK * lightK + 0.01) : 0;
     const formW = surf.whiteFormation + (0.35 * form - surf.whiteFormation) * plain;
     const hairK = 0.5 + 0.5 * Math.min(1, Math.max(0, (baseLum - 0.01) / 0.09));
     p.f('u_base', Math.min(base[0] * tone, 1), Math.min(base[1] * tone, 1), Math.min(base[2] * tone, 1))
@@ -2007,11 +2005,11 @@ export class Renderer {
       .f('u_warpMm', surf.formMm)
       .f('u_twoTaps', drawnOnce(paper.id) ? 0 : 1)
       .f('u_surfHd', hT * mtf(1.3), hF * mtf(0.15), hK * mtf(0.35), hC * mtf(1.7))
-      .f('u_surfA', form * ts, (paleFibresOf(surf, pale) / gain) * ts, surf.albedo[2] * ts, surf.albedo[3] * ts)
-      .f('u_surfA2', toothOf(surf, pale) * ts, (Math.abs(flocs) > formW ? flocs : formW) * ts, surf.glossMottle, surf.peel)
+      .f('u_surfA', form * (nature?.clouds ?? 1) * ts, (paleFibresOf(surf, pale) / gain) * (nature?.fibres ?? 1) * ts, surf.albedo[2] * ts, surf.albedo[3] * (nature?.clouds ?? 1) * ts)
+      .f('u_surfA2', toothOf(surf, pale) * (nature?.grain ?? 1) * ts, (Math.abs(flocs) > formW ? flocs : formW) * ts, surf.glossMottle, surf.peel)
       .f('u_mottle', 1 - 0.7 * plain, lightK, grainOf(surf, pale) / Math.max(toothOf(surf, pale), 1e-6), shade * keep)
-      .f('u_fine', specksOf(surf, pale, gain) * ts, fineOf(surf, plain))
-      .f('u_formMm', nature ? FLOC_CELL * nature.flocMm : surf.formMm)
+      .f('u_fine', specksOf(surf, pale, gain) * (nature?.fibres ?? 1) * ts, fineOf(surf, plain))
+      .f('u_formMm', nature ? FLOC_CELL * nature.mm : surf.formMm)
       .f('u_grainV', tex.grain[0], tex.grain[1])
       .f('u_pattern', pat ? PATTERN_ID[pat.kind] : 0, pat?.pitchMm ?? 1, (pat?.slope ?? 0) * rs)
       .f('u_patShape', ...(pat ? PATTERN_SHAPE[pat.kind].shape : PATTERN_SHAPE.laid.shape))
@@ -2285,7 +2283,7 @@ export class Renderer {
       this.setPaper(cp, cardPaper, bgp.paper, { tool: edge, skill: CARD_EDGE_SKILL, roughness: 0.2 }, base, print, {
         strength: project.finish.paperTexture ?? 1,
         grain: W >= H ? [1, 0] : [0, 1],
-      }, undefined, null, sheetNature(project, cardPaper.id, linearOf(base)));
+      }, undefined, null, sheetNature(project, cardPaper.id, cardColour(img ? bgp.paper.tint ?? cardPaper.baseColor : bgp.color)));
       // edge fibres of the card's own cut edge (only with the table shown: nothing exists beyond the card without it);
       // the quad grows by the hairs' reach
       const cardFib = this.edgeFibreParams(project, cardPaper, edge, CARD_EDGE_SKILL, onSurface);
@@ -3062,7 +3060,7 @@ export class Renderer {
     this.setPaper(prog, paper, look.paper, { ...look.cut, lip }, base, print, {
       strength: project.finish.paperTexture ?? 1,
       grain: [Math.cos(ga), Math.sin(ga)],
-    }, hash01(piece.seed, piece.key, 'caliper'), own, sheetNature(project, paper.id, own ?? linearOf(base)));
+    }, hash01(piece.seed, piece.key, 'caliper'), own, sheetNature(project, paper.id, sheetColour(paper, print, own, fillTint ?? look.paper.tint ?? paper.baseColor)));
     const imp = this.pieceImperf(project, rl, piece, print, mmPerTex);
     setImperfections(prog, imp, scratchGlint(imp, rot, light.dir));
     kit.drawQuad();

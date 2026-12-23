@@ -32,11 +32,11 @@ export type Character = 'fibrous' | 'streaky' | 'smooth';
  * Measured in photos on luminance, shading taken out, in octaves of size (references 08 kids-cutout-collage-flowers and 24 adult-scissor-cut-star:
  * construction paper; 12 papercut__snowman-card: card). Green construction paper: 3.2 % at 2.7 to 5 mm, 4.1 % at 1.3 to 2.7, 3.8 % at 0.7 to 1.3.
  * Blue 3.5, 3.9, 3.0. Red 2.0, 2.7, 2.9. Orange 1.3, 1.5, 1.1. Red and blue card 1.4, 2.6, 2.5 at half those sizes, white card 0.4 to 0.6.
- * The others are ESTIMATES beside these two. share: for a green sheet.
+ * The others are ESTIMATES beside these two. share: for a green sheet. clouds: smooth card has weaker slow clouds than its kind has in 3D paper.
  */
-const PULP: Partial<Record<string, { share: number; mm: number }>> = {
+const PULP: Partial<Record<string, { share: number; mm: number; clouds?: number }>> = {
   construction: { share: 0.036, mm: 1.7 }, handmade: { share: 0.036, mm: 2 }, recycled: { share: 0.03, mm: 1.7 }, kraft: { share: 0.028, mm: 1.7 }, cardboard: { share: 0.024, mm: 1.7 },
-  cardstock: { share: 0.027, mm: 0.75 }, newspaper: { share: 0.02, mm: 1.7 }, tissue: { share: 0.016, mm: 1.7 }, parchment: { share: 0.016, mm: 2 }, printer: { share: 0.015, mm: 1 }, watercolor: { share: 0.014, mm: 1.7 },
+  cardstock: { share: 0.033, mm: 0.42, clouds: 0.5 }, newspaper: { share: 0.02, mm: 1.7 }, tissue: { share: 0.016, mm: 1.7 }, parchment: { share: 0.016, mm: 2 }, printer: { share: 0.015, mm: 1 }, watercolor: { share: 0.014, mm: 1.7 },
   washi: { share: 0.012, mm: 3 }, crepe: { share: 0.01, mm: 2.5 },
   laid: { share: 0.013, mm: 2.2 }, linen: { share: 0.012, mm: 1 }, greyboard: { share: 0.02, mm: 1.7 }, 'watercolor-smooth': { share: 0.014, mm: 1.7 }, 'watercolor-rough': { share: 0.014, mm: 1.7 },
 };
@@ -125,5 +125,5 @@ export function natureOf(cardId: string, paper: string, colour: Linear): Nature 
   const floc = (pulp?.share ?? 0) * flocOf(colour) * (is === 'smooth' ? at(0.7, 0.9) : at(0.9, 1.2)), flocMm = (pulp?.mm ?? 1.7) * at(0.85, 1.2);
   // (which way the sheet was turned when the piece was cut: with its sides, or nearly)
   const turn = (r() < 0.5 ? 0 : Math.PI / 2) + at(-0.12, 0.12), mild = (v: number): number => 1 + (v - 1) * k, more = grainOf(colour);
-  return { floc, flocMm, grain: mild(n.grain), size: mild(n.size), dye: mild(n.dye) * more, clouds: mild(n.clouds), streak: n.streak * k, turn, hairs: n.hairs * k * Math.sqrt(more) };
+  return { floc, flocMm, grain: mild(n.grain), size: mild(n.size), dye: mild(n.dye) * more, clouds: mild(n.clouds) * (pulp?.clouds ?? 1), streak: n.streak * k, turn, hairs: n.hairs * k * Math.sqrt(more) };
 }

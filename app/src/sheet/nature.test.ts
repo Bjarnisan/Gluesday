@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { getPaperType } from '../model/papers';
-import { flocShare } from '../model/pulp';
+import { flocShare, natureOf } from '../model/pulp';
 import { paperPbr } from '../three/material/params';
-import { flawless, sheetNature } from './nature';
+import { cardColour, flawless, sheetColour, sheetNature } from './nature';
 
 const card = (id: string, skill = 0.5) => ({ id, styleId: 'classic', pieceDefaults: { skill } }) as never;
 const BLUE = [0.03, 0.12, 0.35] as const, WHITE = [0.92, 0.9, 0.85] as const;
@@ -11,7 +11,22 @@ const lum = (c: readonly number[]): number => 0.2126 * c[0] + 0.7152 * c[1] + 0.
 describe('how uneven a sheet of paper is', () => {
   it('is the same for all pieces of one sheet, and different on another card', () => {
     expect(sheetNature(card('a'), 'construction', BLUE)).toEqual(sheetNature(card('a'), 'construction', BLUE));
-    expect(new Set(['a', 'b', 'c', 'd', 'e'].map((id) => sheetNature(card(id), 'construction', BLUE)!.floc)).size).toBe(5);
+    expect(new Set(['a', 'b', 'c', 'd', 'e'].map((id) => sheetNature(card(id), 'construction', BLUE)!.share)).size).toBe(5);
+  });
+
+  it('is as strong as in the photo, which asks the same rule with the same words', () => {
+    const n = natureOf('a', 'construction', BLUE)!, s = sheetNature(card('a'), 'construction', BLUE)!;
+    expect(s.share).toBeCloseTo(flocShare(n, lum(BLUE)), 10);
+    expect(s.mm).toBe(n.flocMm);
+    expect(s.grain).toBe(n.grain);
+  });
+
+  it('asks for a sheet by its own colour: unprinted by what it is, printed by its paper, not by the ink', () => {
+    const own = [0.1, 0.2, 0.3] as const, stock = getPaperType('cardstock'), dyed = getPaperType('construction');
+    expect(sheetColour(stock, 'none', own, '#ff0000')).toBe(own);
+    expect(sheetColour(stock, 'inkjet', null, '#ff0000')).toEqual(cardColour(stock.coreColor));
+    expect(sheetColour(dyed, 'inkjet', null, '#ff0000')).toEqual([1, 0, 0]);
+    expect(sheetColour(stock, 'silhouette', null, '#ff0000')).toEqual([1, 0, 0]);
   });
 
   it('the best hands use calm paper, and coated paper has no flocs', () => {
@@ -25,6 +40,6 @@ describe('how uneven a sheet of paper is', () => {
       paperPbr(getPaperType(id as never), 'front', { print: 'none', pale: 0.5 * (lum(c) + Math.min(...c)), lum: lum(c), nature: on ? sheetNature(card('a'), id, c) : undefined }).mottleCv;
     expect(cv('construction', BLUE, true)).toBeGreaterThan(3 * cv('construction', BLUE, false));
     expect(cv('cardstock', WHITE, true)).toBeLessThan(0.012);
-    expect(flocShare(sheetNature(card('a'), 'cardstock', WHITE)!, lum(WHITE))).toBeLessThan(0.006);
+    expect(sheetNature(card('a'), 'cardstock', WHITE)!.share).toBeLessThan(0.006);
   });
 });

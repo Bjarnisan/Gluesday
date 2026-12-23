@@ -90,13 +90,14 @@ describe('putting a thrown-away piece back', () => {
   });
 
   /** A square of paper, 30 mm, of which the left 20 mm are kept: torn along x = 20 mm, cut everywhere else. */
-  function half(printMode: 'photo' | 'silhouette') {
+  function half(printMode: 'photo' | 'silhouette', slit = false) {
     const k = 8, w = 30 * k, h = 30 * k;
     const fields = new Float32Array(w * h * 4);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) fields[4 * (y * w + x)] = Math.min(x, y, w - x, h - y) - 4;
+    if (slit) for (let x = 0; x < 40; x++) for (let y = 118; y < 121; y++) fields[4 * (y * w + x)] = -1;
     const p = createProject();
     const look = resolveLook(p, createShapeLayer(p, 'rect'));
-    const piece = { key: 'main', x: 0, y: 0, width: w, height: h, pad: 4, albedo: { width: w, height: h, data: new Uint8ClampedArray(w * h * 4).fill(200) }, fields, glue: null, rings: [], version: 'v', paper: getPaperType('construction'), look: { ...look, paper: { ...look.paper, printMode } } } as unknown as BuiltPiece;
+    const piece = { key: 'main', x: 0, y: 0, width: w, height: h, pad: 4, albedo: { width: w, height: h, data: new Uint8ClampedArray(w * h * 4).fill(200) }, fields, glue: null, rings: [[[4, 4], [w - 4, 4], [w - 4, h - 4], [4, h - 4]]], version: 'v', paper: getPaperType('construction'), look: { ...look, paper: { ...look.paper, printMode } } } as unknown as BuiltPiece;
     const [out] = keptPieces([piece], { map: { v: 1, keep: [[0, 0, 160, 0, 160, 240, 0, 240]], torn: [[160, 0, 160, 240]] }, buildScale: 1, pxPerMm: k, tag: 't' });
     return { out, k, w, g: (x: number, y: number) => out.fields[4 * (y * w + x) + 1], d: (x: number, y: number) => out.fields[4 * (y * w + x)] };
   }
@@ -127,6 +128,11 @@ describe('putting a thrown-away piece back', () => {
   it('gives a dyed sheet the narrow rim of its own tear cut', () => {
     const mean = (t: ReturnType<typeof half>) => band(t).reduce((a, r) => a + r.n, 0) / 160;
     expect(mean(half('silhouette'))).toBeLessThan(mean(half('photo')));
+  });
+
+  it('does not turn a slit of the scissors into a notch of the outline, where glue and shadow would run out', () => {
+    const near = (t: ReturnType<typeof half>) => Math.max(...t.out.rings.flat().filter(([, y]) => y > 100 && y < 140).map(([x]) => Math.min(x, 100)).filter((x) => x < 100));
+    expect(near(half('photo', true))).toBeLessThan(8); // px: the left side stays where the cut drew it
   });
 
   it('is drawn as torn by the piece shader, whatever cut the rest of the piece', () => {

@@ -2,7 +2,8 @@
 import { Color, DataTexture, FloatType, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RedFormat, RGBAFormat, SRGBColorSpace, Texture, UnsignedByteType } from 'three';
 import { resolvePrintMode } from '../../render/Renderer';
 import type { Sheet3D, SheetMaterial } from '../scene3d/types';
-import type { Nature } from '../../model/pulp';
+import { meanColor as pieceColour } from '../../build/pieceColour';
+import type { SheetNature } from '../../sheet/nature';
 import { createPaperMaterials, type PaperMaterials } from './index';
 
 function mipped<T extends Texture>(t: T, srgb: boolean): T {
@@ -52,7 +53,7 @@ export function meanColor(a: NonNullable<SheetMaterial['albedo']>): Color | null
  * front / back / wall belong to the mesh groups in that order. A flap (backUp) shows the back of its paper on the front group.
  * `envDiffuse` as in PaperMaterialOptions. `wrinkle` and `aging` come from the piece; pass them for the card. dispose() frees the textures made here too.
  */
-export function paperMaterialsForSheet(s: Sheet3D, o: { envDiffuse?: boolean; wrinkle?: number; aging?: number; lpi?: number; natureOf?: (paper: string, colour: readonly [number, number, number]) => Nature | undefined } = {}): PaperMaterials {
+export function paperMaterialsForSheet(s: Sheet3D, o: { envDiffuse?: boolean; wrinkle?: number; aging?: number; lpi?: number; natureOf?: (paper: string, colour: readonly [number, number, number]) => SheetNature | undefined } = {}): PaperMaterials {
   const m = s.material;
   const own: Texture[] = [];
   let albedo: Texture | null = null;
@@ -84,7 +85,9 @@ export function paperMaterialsForSheet(s: Sheet3D, o: { envDiffuse?: boolean; wr
   const print = s.piece ? resolvePrintMode(s.piece.look.paper, m.paper) : undefined;
   const look = s.piece?.look.paper;
   const own1 = m.paper.dyedThrough && m.albedo && print === 'none' ? meanColor(m.albedo) : null;
-  const own2 = m.albedo && print === 'none' ? (own1 ?? meanColor(m.albedo)) : null, sheet = own2 ? own2.toArray() : m.faceColor;
+  const own2 = m.albedo && print === 'none' ? (own1 ?? meanColor(m.albedo)) : null;
+  // (the sheet it was cut from: the same colour as the photo and Standard ask for, or it would be another sheet there)
+  const sheet = !s.piece || print === 'silhouette' ? m.faceColor : print === 'none' && m.albedo ? pieceColour(s.piece) : print === 'none' ? m.faceColor : m.coreColor;
   const mats = createPaperMaterials({
     paper: m.gloss === m.paper.gloss ? m.paper : { ...m.paper, gloss: m.gloss },
     seed: m.seed,
@@ -105,7 +108,7 @@ export function paperMaterialsForSheet(s: Sheet3D, o: { envDiffuse?: boolean; wr
     rawMm: raw ? m.mmPerTexel : undefined,
     envDiffuse: o.envDiffuse,
     whole: s.kind === 'card',
-    nature: o.natureOf?.(m.paper.id, [sheet[0], sheet[1], sheet[2]]),
+    nature: s.kind === 'tape' ? undefined : o.natureOf?.(m.paper.id, [sheet[0], sheet[1], sheet[2]]),
   });
   const free = mats.dispose;
   return {

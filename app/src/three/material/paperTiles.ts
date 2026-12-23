@@ -187,7 +187,7 @@ function greyboard(n: number, px: number): Fields {
   flecks(pale, n, Math.round(6 * cm2), [0.07 * px, 0.18 * px], [0.4, 1], r);
   flecks(pale, n, Math.round(150 * cm2), [0.03 * px, 0.08 * px], [0.15, 0.6], r);
   flecks(dark, n, Math.round(1 * cm2), [0.06 * px, 0.14 * px], [0.5, 1], r);
-  flecks(dark, n, Math.round(60 * cm2), [0.03 * px, 0.08 * px], [0.15, 0.6], r);
+  flecks(dark, n, Math.round(80 * cm2), [0.03 * px, 0.085 * px], [0.2, 0.65], r);
   strands(pale, n, { count: Math.round(40 * cm2), len: [0.4 * px, 1.6 * px], radius: [0.02 * px, 0.04 * px], alpha: [0.2, 0.7], spread: 1, curl: 0.9 }, r);
   strands(dark, n, { count: Math.round(14 * cm2), len: [0.4 * px, 1.3 * px], radius: [0.02 * px, 0.035 * px], alpha: [0.1, 0.4], spread: 1, curl: 0.9 }, r);
   addNoise(h, n, 40, 56, 0.6, r);
@@ -226,25 +226,28 @@ function linen(n: number, px: number): Fields {
   const r = mulberry32(127), h = field(n), dark = field(n), pale = field(n), slub = field(n);
   const threads = Math.round(n / px / LINEN_PITCH), pitch = n / threads;
   addNoise(slub, n, 24, 24, 1, r);
-  // [where, how strong, how it comes and goes, how it wanders]
-  const set = (): number[][] =>
-    Array.from({ length: threads }, () => [(r() - 0.5) * 0.3 * pitch, Math.max(0.15, 0.85 + 0.42 * gauss(r)), 2 + Math.floor(5 * r()), r() * 6.2831853, r() * 6.2831853, 0.34 + 0.12 * r()]);
-  const warp = set(), weft = set();
-  const thread = (t: number[][], across: number, along: number): number => {
-    let v = 0;
-    const i0 = Math.floor(across / pitch);
-    for (let i = i0 - 1; i <= i0 + 1; i++) {
-      const [off, k, f, a, b, w] = t[(i + threads) % threads], s = (6.2831853 * along) / n;
-      const d = (across - (i + 0.5) * pitch - off - 0.1 * pitch * Math.sin(2 * s + b)) / (w * pitch);
-      v += k * (0.72 + 0.28 * Math.sin(f * s + a)) * Math.exp(-d * d);
+  const bell = Float32Array.from({ length: 512 }, (_, i) => Math.exp(-((i / 128) ** 2)));
+  /** All threads one way: over[across * n + along]. Each comes and goes, wanders a little, and has a width and strength of its own. */
+  const lay = (): Float32Array => {
+    const over = field(n), reach = Math.ceil(1.5 * pitch);
+    for (let i = 0; i < threads; i++) {
+      const at = (i + 0.5) * pitch + (r() - 0.5) * 0.3 * pitch, k = Math.max(0.15, 0.85 + 0.42 * gauss(r)), turns = 2 + Math.floor(5 * r()), a = r() * 6.2831853, b = r() * 6.2831853, w = (0.34 + 0.12 * r()) * pitch;
+      for (let s = 0; s < n; s++) {
+        const q = (6.2831853 * s) / n, mid = at + 0.1 * pitch * Math.sin(2 * q + b), here = k * (0.72 + 0.28 * Math.sin(turns * q + a));
+        for (let y = Math.round(mid) - reach; y <= mid + reach; y++) {
+          const d = (Math.abs(y - mid) / w) * 128;
+          if (d < 512) over[(y & (n - 1)) * n + s] += here * bell[d | 0];
+        }
+      }
     }
-    return v;
+    return over;
   };
+  const warp = lay(), weft = lay();
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
-      const p = y * n + x, a = thread(warp, y, x), b = thread(weft, x, y);
+      const p = y * n + x, a = warp[p], b = 0.78 * weft[x * n + y];
       // (over and under: the higher of the two shows, the other presses on it a little)
-      h[p] = (Math.max(a, 0.78 * b) + 0.35 * (a + 0.78 * b)) * (1 + 0.1 * slub[p]);
+      h[p] = (Math.max(a, b) + 0.35 * (a + b)) * (1 + 0.1 * slub[p]);
     }
   }
   const out = unit(h);

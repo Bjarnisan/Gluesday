@@ -23,7 +23,7 @@ import { mulberry32 } from './noise';
 import { paperPbr, type PaperPbr, type PaperPrint, type PaperSide } from './params';
 import { disposePaperTextures as disposeTextures, facetTexture, ownTextures, paperTextures } from './textures';
 import { drawnOnce, tileTone } from './paperTiles';
-import type { Nature } from '../../model/pulp';
+import type { SheetNature } from '../../sheet/nature';
 import { gainOf, getPaperSurface, paleness, whiteness } from '../../model/papers';
 
 export { paperPbr };
@@ -74,8 +74,8 @@ export interface PaperMaterialOptions {
   backLight?: number;
   /** false: the environment map lights the gloss only (the renderer adds the soft light itself). Default true. */
   envDiffuse?: boolean;
-  /** What this sheet is like among others of its kind (model/pulp.ts). */
-  nature?: Nature;
+  /** What this sheet is like among others of its kind (sheet/nature.ts). */
+  nature?: SheetNature;
   /** It is the card itself: nothing is seen through it, however thin it is. */
   whole?: boolean;
   /** Air gap to what lies below a tissue or vellum sheet: it blurs what is seen through. */

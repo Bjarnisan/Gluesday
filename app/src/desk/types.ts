@@ -38,6 +38,8 @@ export interface DeskPaper {
   pic?: { a: ID; crop: [number, number, number, number]; w: number; h: number };
   /** It shows its own colour and no print: a tear has only a barely paler rim (absent = only on a dyed sheet). */
   own?: true;
+  /** Research level of the hand that made it, when not the middle one: a tear is as wide as this hand's. */
+  r?: number;
   /** Grain angle in the piece's frame, radians (absent = 0). */
   g?: number;
 }
