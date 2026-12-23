@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RtMaterial } from '../scene';
-import { ageOf, BROWN } from './age';
+import { ageOf, BROWN, YELLOW } from './age';
 import { traceWgsl } from '../shaders';
 import { NATURE_FLOATS } from './nature';
 import { MATTER_FLOATS, matterRows } from './table';
@@ -26,9 +26,16 @@ describe('old paper', () => {
     expect(BROWN[2]).toBeGreaterThan(BROWN[1]);
     expect(BROWN[1]).toBeGreaterThan(BROWN[0]);
   });
+  it('white card that is quite old is as yellow as real old sheets: 0.50 to 0.59 as much blue as red where red is down to 0.77', () => {
+    const depth = (-Math.log(0.77) - 0.8 * YELLOW[0]) / BROWN[0], at = (c: number): number => Math.exp(-depth * BROWN[c] - 0.8 * YELLOW[c]);
+    expect(at(2) / at(0)).toBeGreaterThan(0.5);
+    expect(at(2) / at(0)).toBeLessThan(0.59);
+    expect(at(1) / at(0)).toBeGreaterThan(0.8);
+    expect(at(1) / at(0)).toBeLessThan(0.9);
+  });
   it('shows on dyed paper and on the paper under a print, not on the ink', () => {
     const code = traceWgsl('photo', new Set());
-    expect(code).toContain('let old = agedAt(M.nature.y, M.nature.z, M.seed, M.age, mm)');
+    expect(code).toContain('let old = agedAt(M.nature.y, M.nature.z, M.seed, M.age, mm, select(col, bare, printed))');
     expect(code).toContain('return Dye(min(bare, vec3f(0.97)) * old, mix(ink');
     // (once: the live law is not in the photo as well)
     expect(code).not.toContain('m.old.x');

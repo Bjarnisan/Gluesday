@@ -507,7 +507,7 @@ Only in photo quality (`RayTracer.create('photo')`), but for old and wrinkled pa
 brown, further along the edges and some centimetres in from them, with a few damp stains, uneven fibres and specks; blotches of 3 to 15 mm are faint and soft, as on
 a letter of 1778 (hard ones, as on paper soaked in tea, read as camouflage). Strengths measured on photos of old kraft and of old sheets; the numbers stand in
 the file. Each layer of noise lies turned another way and bent by a slower one: straight on their grid, stains ended in long sides and square corners. The live view
-takes the same law and the same stains (`/*AGED*/` in `surface.ts`; a photo ages the bare sheet inside `body.ts` instead).
+takes the same law and the same stains. White card also turns yellow as a whole (`YELLOW`, set by the hue of real old sheets beside something white); kraft hardly does (`/*AGED*/` in `surface.ts`; a photo ages the bare sheet inside `body.ts` instead).
 
 **Wrinkled paper** (`smoothed.ts`, the Wrinkle of the card and of each piece; live and photo): every sheet is a piece of one large sheet, 300 mm wide, that the
 crumpling (`src/crumple`) worked out beforehand; each is cut from another place of it and turned another way. `scripts/smoothed-sheet.mjs` makes its picture

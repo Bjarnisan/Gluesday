@@ -190,7 +190,7 @@ fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
   // (the app's colours are what a sheet looks like, its sheen included)
   if (m.net > 0.5) { let e = select(m.f0 * clamp(1.49 - 1.17 * m.rough, 0.35, 1.0), SHINE_SEEN * M.f0, m.coat.x <= 0.0 && M.wall < 0.5); col = max((col - e) / (1.0 - e), 0.15 * col); }
   // (light stopped by the next fibre takes on colour twice, but that is well under 1 % of it: measured in an even white room, every paper)
-  let old = agedAt(M.nature.y, M.nature.z, M.seed, M.age, mm); let bare = m.sheet.rgb;
+  let bare = m.sheet.rgb; let old = agedAt(M.nature.y, M.nature.z, M.seed, M.age, mm, select(col, bare, printed));
   if (!printed) {
     // dye settles where the pulp is dense. White has none to settle
     // (a quarter is plain light and dark)

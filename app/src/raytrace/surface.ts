@@ -362,7 +362,7 @@ fn surfaceAt(m0: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b:
     col = max((col - e) / (1.0 - e), 0.15 * col); other = max((other - e) / (1.0 - e), 0.15 * other);
   }
   col *= cavity;
-  /*AGED*/if (m.old.x > 0.0 && (P.flags & F_WHITE) == 0u) { col *= agedAt(m.old.x, m.old.y, m.fleck.w, m.age, p.xy); }/*DEGA*/
+  /*AGED*/if (m.old.x > 0.0 && (P.flags & F_WHITE) == 0u) { col *= agedAt(m.old.x, m.old.y, m.fleck.w, m.age, p.xy, m.color); }/*DEGA*/
 
   // ink sits on one side, so light crossing the sheet passes it once, light coming back passes it twice. It is passed whichever
   // way the light goes: the darker of the two sides counts. (R is that of a sheet of this side's colour, so a print on the

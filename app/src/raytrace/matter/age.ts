@@ -17,13 +17,15 @@ export function ageOf(much: number | undefined, [x0, y0, x1, y1]: readonly [numb
 }
 /** How much of each colour a depth of 1 takes: exp(-depth * this). */
 export const BROWN: V3 = [0.5, 0.74, 1];
-/** And all of an old sheet is yellower: blue goes long before the brown comes. Without it old white card was pink. ESTIMATE */
-const YELLOW: V3 = [0, 0.03, 0.12];
+/** And all of an old sheet is yellower: blue goes long before the brown comes. Measured against something white in the same picture: a notebook page and a sheet
+ *  soaked in tea send back 0.50 to 0.59 as much blue as red where red is down to 0.77 (with 0.12 here, white card had 0.73 and looked grey). The green keeps the hue
+ *  where theirs is (Lab, balanced on the white: a* +0.6 to +1.5, 86 to 88 degrees; without it the card was olive). Paper that is brown from new, as kraft, has little blue left to lose. */
+export const YELLOW: V3 = [0, 0.055, 0.36];
 
-/** Needs vnoise and hash4. a: how old, turn, seed: of the sheet, sheet: as Age.at. */
+/** Needs vnoise and hash4. a: how old, turn, seed: of the sheet, sheet: as Age.at, own: its colour when new. */
 export const AGE_WGSL = /* wgsl */ `
 fn turnBy(p: vec2f, c: f32, s: f32) -> vec2f { return vec2f(c * p.x + s * p.y, c * p.y - s * p.x); }
-fn agedAt(a: f32, turn: f32, seed: f32, sheet: vec4f, p: vec2f) -> vec3f {
+fn agedAt(a: f32, turn: f32, seed: f32, sheet: vec4f, p: vec2f, own: vec3f) -> vec3f {
   if (a <= 0.0) { return vec3f(1.0); }
   // (along the way the machine ran all of it is longer than across)
   let c = cos(turn); let s = sin(turn); let q = vec2f(c * p.x + s * p.y, c * p.y - s * p.x) + 83.0 * fract(seed * vec2f(3.77, 7.13));
@@ -41,7 +43,7 @@ fn agedAt(a: f32, turn: f32, seed: f32, sheet: vec4f, p: vec2f) -> vec3f {
   let damp = 0.06 * smoothstep(-0.14, 0.14, n) + 0.1 * smoothstep(-0.01, 0.03, t) + 0.13 * exp(-t * t / 0.000256) * smoothstep(0.2, 0.7, vnoise(q / 13.0 + 91.0));
   let k = q + 2.4 * w + vec2f(0.0, 1.6) * vnoise(q / 6.0 + 31.0);
   let fibres = 0.38 * (0.36 * vnoise(turnBy(k, 0.97, 0.242) / vec2f(2.7, 1.5) + 5.0) + 0.34 * vnoise(turnBy(k, 0.982, -0.191) / vec2f(1.7, 0.95) + 9.0) + 0.3 * vnoise(turnBy(k, 0.999, 0.052) / vec2f(1.0, 0.55) + 13.0) - 0.5);
-  var o = exp(-max(0.0, a * (0.14 + 0.38 * slow + 0.42 * far + 0.3 * rim * rim + damp + fibres)) * vec3f(${BROWN.join(', ')}) - a * vec3f(${YELLOW.join(', ')}));
+  var o = exp(-max(0.0, a * (0.14 + 0.38 * slow + 0.42 * far + 0.3 * rim * rim + damp + fibres)) * vec3f(${BROWN.join(', ')}) - a * smoothstep(0.2, 0.8, own.b / max(own.r, 1e-3)) * vec3f(${YELLOW.join(', ')}));
   // (each speck lies whole in its own square)
   let u = p / 8.0 + 47.0 * fract(seed * 5.31); let id = floor(u); let h = hash4(id + 19.0);
   if (h.w < 0.6 * a) { let d = 8.0 * length((u - id - 0.1 - 0.8 * h.xy) * vec2f(1.0, 0.7 + 0.6 * h.z)) + 0.12 * (vnoise(p / 0.12) - 0.5); let r = 0.08 + 0.18 * h.z * h.z; o *= 1.0 - 0.72 * smoothstep(r + 0.05, r - 0.05, d) * vec3f(0.85, 0.95, 1.0); }
