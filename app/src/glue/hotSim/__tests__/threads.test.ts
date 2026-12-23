@@ -78,8 +78,13 @@ describe('hot glue from the glue gun study: threads and tips', () => {
       const s = solveStrokeQuick(strokeJob([[0, 0]], 4, 0, seed).job), tip = s.strands.find(isTip);
       if (!tip) continue;
       seen++;
-      const mid = tip.pts[2], k = Math.floor(mid[1] / s.cell) * s.w + Math.floor(mid[0] / s.cell);
-      expect(s.height[k]).toBeGreaterThan(mid[2]);
+      // the glue is drawn out to a point there: its rim lies further from the dab's middle that way than the other way
+      const o = tip.pts[0], e = tip.pts[tip.pts.length - 1], l = Math.hypot(e[0] - o[0], e[1] - o[1]), ux = (e[0] - o[0]) / l, uy = (e[1] - o[1]) / l;
+      const rim = (sx: number, sy: number): number => {
+        for (let d = 0; d < 8; d += 0.05) { const i = Math.floor((o[0] + sx * d) / s.cell), j = Math.floor((o[1] + sy * d) / s.cell); if (!(s.height[j * s.w + i] > 0.09)) return d; }
+        return 8;
+      };
+      expect(rim(ux, uy)).toBeGreaterThan(rim(-ux, -uy) + 0.2);
     }
     expect(seen).toBe(5);
   }, 120_000);
