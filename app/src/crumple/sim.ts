@@ -74,7 +74,7 @@ function irregular(mat: number[], tris: number[], w: number, h: number, step: nu
 }
 
 /** An irregular triangle lattice (jittered, so that creases have no preferred direction). */
-export function makeSheet(w: number, h: number, step: number, seed = 1): Sheet {
+export function makeSheet(w: number, h: number, step: number, seed = 1, folds: readonly Fold[] = []): Sheet {
   const rnd = mulberry(seed);
   const rows = Math.max(2, Math.round(h / (step * 0.866)));
   const mat: number[] = [];
@@ -108,7 +108,56 @@ export function makeSheet(w: number, h: number, step: number, seed = 1): Sheet {
     }
   }
   irregular(mat, tris, w, h, step, rnd);
+  for (const f of folds) along(mat, tris, w, h, step, f, folds);
   return { w, h, step, mat: new Float32Array(mat), tris: new Uint32Array(tris), ...hingesOf(tris, mat.length / 2) };
+}
+
+/** A long fold, nearly straight: a point of it (mm), which way it runs there, how much it bows (1 / mm), and how far it goes to either side of that point. */
+export interface Fold { x: number; y: number; dx: number; dy: number; bow: number; from: number; to: number }
+/** How far a point lies beside a fold; Infinity beyond its ends. */
+function beside(f: Fold, x: number, y: number): number {
+  const s = (x - f.x) * f.dx + (y - f.y) * f.dy;
+  return s < f.from || s > f.to ? Infinity : (y - f.y) * f.dx - (x - f.x) * f.dy - f.bow * s * s;
+}
+const ON = 0.06;
+/** Is this point of the mesh on the fold? */
+export const onFold = (f: Fold, x: number, y: number): boolean => Math.abs(beside(f, x, y)) < ON;
+/** Lets the sides of triangles run along a fold: points beside it move onto it, and sides that still cross it are flipped. */
+function along(mat: number[], tris: number[], w: number, h: number, step: number, f: Fold, all: readonly Fold[]): void {
+  const nv = mat.length / 2, nt = tris.length / 3;
+  const area = (a: number, b: number, c: number) => (mat[b * 2] - mat[a * 2]) * (mat[c * 2 + 1] - mat[a * 2 + 1]) - (mat[b * 2 + 1] - mat[a * 2 + 1]) * (mat[c * 2] - mat[a * 2]);
+  const off = (i: number) => beside(f, mat[i * 2], mat[i * 2 + 1]);
+  const bound = (i: number) => all.some((g) => g !== f && Math.abs(beside(g, mat[i * 2], mat[i * 2 + 1])) < ON);
+  const of: number[][] = Array.from({ length: nv }, () => []);
+  for (let t = 0; t < tris.length; t++) of[tris[t]].push(Math.floor(t / 3));
+  const near = Array.from({ length: nv }, (_, i) => i).filter((i) => Math.abs(off(i)) < step * 0.62).sort((a, b) => Math.abs(off(a)) - Math.abs(off(b)));
+  for (const i of near) {
+    const d = off(i), ox = mat[i * 2], oy = mat[i * 2 + 1];
+    if (Math.abs(d) < ON || bound(i)) continue;
+    const onX = Math.abs(ox) > w / 2 - 0.01, onY = Math.abs(oy) > h / 2 - 0.01;
+    if (onX && onY) continue;
+    // (a point on the rim of the sheet stays on it)
+    if (onY) mat[i * 2] += d / f.dy;
+    else if (onX) mat[i * 2 + 1] -= d / f.dx;
+    else (mat[i * 2] += d * f.dy), (mat[i * 2 + 1] -= d * f.dx);
+    if (Math.hypot(mat[i * 2] - ox, mat[i * 2 + 1] - oy) > step * 0.62 || of[i].some((t) => area(tris[t * 3], tris[t * 3 + 1], tris[t * 3 + 2]) < step * step * 0.16)) (mat[i * 2] = ox), (mat[i * 2 + 1] = oy);
+  }
+  const crosses = (a: number, b: number) => { const p = off(a), q = off(b); return Math.abs(p) > ON && Math.abs(q) > ON && Number.isFinite(p) && Number.isFinite(q) && p * q < 0; };
+  for (let round = 0; round < 4; round++) {
+    const owner = new Map<number, number>(), dirty = new Uint8Array(nt);
+    for (let t = 0; t < nt; t++)
+      for (let e = 0; e < 3 && !dirty[t]; e++) {
+        const a = tris[t * 3 + e], b = tris[t * 3 + ((e + 1) % 3)], c = tris[t * 3 + ((e + 2) % 3)];
+        const u = owner.get(b * nv + a);
+        if (u === undefined || dirty[u]) { owner.set(a * nv + b, t); continue; }
+        if (!crosses(a, b)) continue;
+        const d = tris[u * 3] + tris[u * 3 + 1] + tris[u * 3 + 2] - a - b;
+        if (area(c, a, d) < step * step * 0.12 || area(c, d, b) < step * step * 0.12) continue;
+        tris[t * 3] = c; tris[t * 3 + 1] = a; tris[t * 3 + 2] = d;
+        tris[u * 3] = c; tris[u * 3 + 1] = d; tris[u * 3 + 2] = b;
+        dirty[t] = dirty[u] = 1;
+      }
+  }
 }
 
 /** The edges of a triangle mesh, and its hinges (an edge with a triangle on both sides), always in the same order. */
