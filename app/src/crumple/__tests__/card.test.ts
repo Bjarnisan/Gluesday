@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startDesk, stopDesk } from '../../desk/session';
 import { createProject, createShapeLayer, createTextLayer } from '../../model/factory';
+import { foldCard, pageContent, switchPage, type PageId } from '../../model/pages';
 import type { Project } from '../../model/types';
 import { normalizeProject, packProject, referencedAssetIds, unpackProject } from '../../project/zip';
 import { creaseRuns } from '../../render/creaseDraw';
@@ -14,7 +15,7 @@ import { bakeSheet, paleMm } from '../bake';
 import { decodeSheet, encodeSheet, type CreaseSheet } from '../format';
 import { creaseHeights } from '../heights';
 import type { Fate } from '../loosen';
-import { canSmooth, CREASE_MIME, creaseView, RELIEF_FLOOR, smoothed, type CardCrease } from '../record';
+import { canSmooth, CREASE_MIME, creaseView, normalizeCrease, RELIEF_FLOOR, smoothed, type CardCrease } from '../record';
 import { makeSheet } from '../sim';
 
 const st = () => useStore.getState();
@@ -103,6 +104,59 @@ describe('crumpling a card', () => {
   });
 });
 
+describe('on a card that opens', () => {
+  const turn = (page: PageId) => useStore.setState({ project: switchPage(st().project, page) });
+  const onFront = () => pageContent(st().project, 'front').layers.map((l) => l.id);
+  beforeEach(() => useStore.setState({ project: foldCard(st().project, 'side') }));
+  it('what fell off the front goes back on the front, not on the page that is open, in one step', () => {
+    crumple([[star, falls]]);
+    turn('inside-right');
+    const steps = st().past.length;
+    putLooseBack();
+    expect(st().past.length).toBe(steps + 1);
+    expect(st().project.layers).toEqual([]);
+    expect(onFront()).toEqual([star, heart, words]);
+    expect(hasLoose(st().project)).toBe(false);
+    expect(st().ui.status).toBe('The loose pieces are back on the front, glued again.');
+  });
+  it('also when another page was crumpled since', () => {
+    crumple([[star, falls]]);
+    turn('inside-right');
+    crumple([], 'cr_2');
+    putLooseBack();
+    expect(st().project.layers).toEqual([]);
+    expect(onFront()).toEqual([star, heart, words]);
+  });
+  it('a page that had nothing left on it is there again with its piece', () => {
+    turn('inside-right');
+    const bell = createShapeLayer(st().project, 'star', '#30c030');
+    st().addLayer(bell);
+    crumple([[bell.id, falls]]);
+    turn('front');
+    expect(st().project.opening!.parked['inside-right']).toBeUndefined();
+    putLooseBack();
+    expect(pageContent(st().project, 'inside-right').layers.map((l) => l.id)).toEqual([bell.id]);
+    expect(st().project.layers.map((l) => l.id)).toEqual([star, heart, words]);
+  });
+  it('pieces from two pages go back to both, and both are named', () => {
+    crumple([[star, falls]]);
+    turn('inside-left');
+    const bell = createShapeLayer(st().project, 'star', '#30c030');
+    st().addLayer(bell);
+    crumple([[bell.id, falls]], 'cr_2');
+    turn('inside-right');
+    putLooseBack();
+    expect(onFront()).toEqual([star, heart, words]);
+    expect(pageContent(st().project, 'inside-left').layers.map((l) => l.id)).toEqual([bell.id]);
+    expect(st().ui.status).toBe('The loose pieces are back on the front and the inside left, glued again.');
+  });
+  it('on the page that is open: the message as before', () => {
+    crumple([[star, falls]]);
+    putLooseBack();
+    expect(st().ui.status).toBe('Back in place, and glued again.');
+  });
+});
+
 describe('in the file', () => {
   it('is saved and opened with the sheet, the letters and what fell off', () => {
     crumple([[star, falls], [`${words}#0`, falls], [`${words}#1`, stays]]);
@@ -113,6 +167,13 @@ describe('in the file', () => {
     expect(up.warnings).toEqual([]);
     expect(up.project.crease).toEqual(JSON.parse(JSON.stringify(p.crease)));
     expect(up.assets.get('cr_1')!.bytes).toEqual(bytes);
+  });
+  it('a fallen piece keeps its page; an unknown page is the front', () => {
+    const layer = st().project.layers[0];
+    const read = (page: unknown) => normalizeCrease({ v: 1, sheets: ['cr_1'], fell: [{ layer, index: 0, page }] }, () => true, (l) => l as typeof layer)!.fell![0].page;
+    expect(read('inside-left')).toBe('inside-left');
+    for (const bad of ['attic', 5, null, {}]) expect(read(bad)).toBe('front');
+    expect(read(undefined)).toBeUndefined(); // (an older file: the page that was crumpled)
   });
   it('a file without the sheet, or with nonsense, opens as a flat card; a card without creases has no key', () => {
     crumple([]);

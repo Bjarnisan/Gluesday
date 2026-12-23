@@ -86,20 +86,27 @@ function crossings(list: readonly Quad[]): string[] {
 
 function check(s: Solution, degrees: number[]): void {
   const { W, D } = s;
+  // (the extremes over every corner, each checked once: the same limits as one check per corner, and a NaN still fails)
+  let lift = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (const q of quads(s, 0).flatMap((x) => x.q)) {
-    // shut: flat, inside the card with room to spare
-    expect(q[2]).toBeCloseTo(0, 6);
-    expect(q[0]).toBeGreaterThanOrEqual(0);
-    expect(q[0]).toBeLessThanOrEqual(W);
-    expect(-q[1]).toBeGreaterThanOrEqual(0);
-    expect(-q[1]).toBeLessThanOrEqual(D - MARGIN + 1e-6);
+    lift = Math.max(lift, Math.abs(q[2]));
+    x0 = Math.min(x0, q[0]), x1 = Math.max(x1, q[0]), y0 = Math.min(y0, -q[1]), y1 = Math.max(y1, -q[1]);
   }
+  // shut: flat (toBeCloseTo(0, 6): within 0.5e-6), inside the card with room to spare
+  expect(lift).toBeLessThan(0.5e-6);
+  expect(x0).toBeGreaterThanOrEqual(0);
+  expect(x1).toBeLessThanOrEqual(W);
+  expect(y0).toBeGreaterThanOrEqual(0);
+  expect(y1).toBeLessThanOrEqual(D - MARGIN + 1e-6);
   for (const deg of degrees) {
     const th = (deg * Math.PI) / 180;
+    let low = Infinity, steep = -Infinity;
     for (const p of quads(s, th).flatMap((x) => x.q)) {
-      expect(p[2]).toBeGreaterThanOrEqual(-1e-9);
-      if (Math.hypot(p[1], p[2]) > 1e-3) expect(Math.atan2(p[2], -p[1])).toBeLessThanOrEqual(th + 1e-6);
+      low = Math.min(low, p[2]);
+      if (Math.hypot(p[1], p[2]) > 1e-3) steep = Math.max(steep, Math.atan2(p[2], -p[1]));
     }
+    expect(low, `${deg} degrees`).toBeGreaterThanOrEqual(-1e-9);
+    expect(steep, `${deg} degrees`).toBeLessThanOrEqual(th + 1e-6);
     if (deg > 0 && deg < 180) expect(crossings(quads(s, th))).toEqual([]);
   }
   for (const [i, l] of s.layers.entries()) {

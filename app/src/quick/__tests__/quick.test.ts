@@ -193,6 +193,16 @@ describe('choices', () => {
     expect(q().words).toBe('Get well soon Ella');
   });
 
+  it('a double click on a choice is one undo step', async () => {
+    let before = useStore.getState().past.length;
+    await Promise.all([anotherOne(), anotherOne()]);
+    expect(useStore.getState().past.length - before).toBe(1);
+    before = useStore.getState().past.length;
+    await Promise.all([changeOccasion('christmas'), changeOccasion('christmas')]);
+    expect(useStore.getState().past.length - before).toBe(1);
+    expect(q().theme).toBe('christmas');
+  });
+
   it('leaves no scraps, peel marks or groups of pieces that are gone', async () => {
     for (let i = 0; i < 4; i++) await anotherOne();
     takeOff('small0');
