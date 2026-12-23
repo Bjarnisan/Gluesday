@@ -36,6 +36,7 @@
 import type { AssetMeta, ID, Project } from '../model/types';
 import { useStore, withStepIds } from '../state/store';
 import { clearAssets, getAssetBlob, getAssetMeta, hasAsset, registerAsset } from '../assets/assetStore';
+import { cleanStoredBlob } from '../assets/cleanImage';
 import { getBlobRecord, getRecord, idbAvailable, openDb, writeBatch } from './idb';
 import { referencedAssetIds } from './zip';
 import { canvasTooLarge, tooHeavy } from './limits';
@@ -863,7 +864,8 @@ export async function restoreRecoveryNow(which: 'recovery' | 'recovery-prev' = '
     const blobs: [AssetMeta, Blob][] = [];
     for (const id of rec.assetIds) {
       const b = await getBlobRecord<BlobRecord>(id);
-      if (b?.blob) blobs.push([rec.project.assets?.[id] ?? b.meta, b.blob]);
+      // (a copy kept before pictures lost their camera notes on the way in: they go now)
+      if (b?.blob) blobs.push([rec.project.assets?.[id] ?? b.meta, await cleanStoredBlob(b.blob).catch(() => b.blob)]);
       else missing.push(rec.project.assets?.[id]?.name ?? id);
     }
     clearAssets();
