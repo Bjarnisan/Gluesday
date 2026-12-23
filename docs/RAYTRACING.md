@@ -359,7 +359,7 @@ with the processor almost fully taken by other programs; they have not been repe
   the card as bright as by day (`EVENING`, 0.5 to 0.6 stops less with a lamp, candles or a fire as the main light; a dark card loses a third of that,
   or dark letters on it would be lost). The card's own Exposure comes on top (`exposureOf`); before, a photo ignored it.
 - **Light from shot to shot** (`casual.ts` `lightOf`, `ShotLight` in `light.ts`). A card's first shot is a window with its room (`hard` 0.35 to 0.6, 8 to 15 % of the light from the room, as low as before: 86 % of the
-  relief that a bare lamp gave on white card). About half of the others are
+  relief that a bare lamp gave on white card). The others get at least 5 % from the room by day (`ROOM_LEAST`); by lamp it may be less. About half of the others are
   `hard`: the main light is smaller and lower. In every shot the studio's three lamps overhead and the room give less than the Light tab says, in a hard one
   hardly anything, and the main light gives what they lose, so white paper stays as light. Reason, measured beside a real card of coloured paper: 40 % of
   the edges there are darker than half. The same card, glued as the program glues it, had 6 % under the studio light; without the lamps overhead
