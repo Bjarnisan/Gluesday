@@ -210,7 +210,8 @@ light over an eye is left out.
   Ink gets it from its mark map, tape and flat glue from the app's own glue pass (`u_mirror` in `glue/shaders.ts`), craft box things from
   their pictures. The numbers for ink and glue are shared with 3D paper (`three/render/markLook.ts`).
 - Films can lie at the same height. A ray passes them in the order of their numbers, so none is skipped.
-- Folds show the piece's own colour when the paper is dyed through, and the white back when it is printed.
+- The cut edge and the back of a sheet have one rule for all views (`model/paperSides.ts`): paper of one colour has it all through, tinted card too;
+  a printed sheet shows the core and back of its kind of paper; foil, glitter, glossy photo and wrapping paper are pale inside and behind.
 - `tracer.ts` and `shaders.ts` trace in short slices (about 28 ms), so the page stays usable. The random numbers are seeded: the
   same card gives the same picture on the same machine, but for a step or two of 255 in about a hundred pixels (the samples are
   summed in batches as large as the time allows).
@@ -275,7 +276,8 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   paper. Its widths and how much is left when it is laid flat are estimates too.
 - `kinks.ts`: dents are short crooked lines, steep on one side and long on the other, of very different lengths, most of them where hands
   held the sheet; more in thin paper, none from a perfect hand. A folded corner is a line across it. They are height in the mesh, no longer slopes in the shader. The
-  same list gives `Sheet3D.creases`, a small map of where the fibres broke, for the look of the line (`matter/`). A crumpled card has its own folds
+  same list gives `Sheet3D.creases`, a small map of where the fibres broke, for the look of the line (`matter/`). The folds that cutting left
+  (`CutResult.creases`: paper that slipped in the blades or was bent over at a tip) are such lines too (`cutKinks`). A crumpled card has its own folds
   instead. The panels of a folded card have the slow faces but no dents yet.
 - Tape has pinched wrinkles, trapped air and ends that do not lie down, and holds down what it goes over.
 - `edges.ts` replaces the smooth wall of a cut by an uneven, bulging one with a burr and loose fibres (three-sided hairs, 5-6 µm thick
@@ -453,11 +455,13 @@ what 3D paper shows at that moment, as far open as the card was drawn; from a pa
 - **`shape/doors.ts`**: the card is built without what rides on an open door. Each door is a flat scene of its own, shut; then its meshes are cut
   into strips along the crease (`sliced`) and bent round it (`placeOf`). On a folding card they then go through the place of their page.
 - The crease is as round as the paper and tape at it are thick, and a little more: with a tighter one the inside goes through itself and shows specks.
-- The outline of an open door is in the picture (`aim`, `more`). The back of a door is the back of its paper: white for cardstock.
+- The outline of an open door is in the picture (`aim`, `more`). The back of a door is the back of its paper (`paperSides.ts`).
 
 #### Pop-up cards
 - A pop-up is a folded card that is open, by the angle it was left at (`popup/left.ts`). What stands on it, and the strips that hold it, come from the
   pop-up's own plan (`popup/photo.ts`); `shape/popup.ts` makes each a flat scene of its own and puts it where it goes, a strip bent round its folds.
+- The strips are at most a third as wide as their piece and as short as they can be, and stand behind it where the plan is free to choose
+  (`popup/solver.ts`), as somebody who makes one hides them. A strip has the colour of the card or its piece all through.
 - The wall is turned further from the lamp than the front of a standing card (`WALL_FROM_LAMP`): its pieces then throw their shadows beside themselves.
 - Limits: the end of a strip on the front of another piece takes one colour from it, and other ways of putting a pop-up down cannot be chosen.
 
