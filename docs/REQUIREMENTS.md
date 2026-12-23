@@ -48,7 +48,7 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | CUT | 47 | 84 | 1 | 30 | 21 | 0 | 0 | 0 | 6 | 0 | 189 | 48 | 141 |
 | SKL | 19 | 21 | 0 | 21 | 4 | 0 | 0 | 1 | 8 | 0 | 74 | 15 | 59 |
 | PAP | 16 | 30 | 0 | 3 | 13 | 0 | 0 | 0 | 1 | 0 | 63 | 13 | 50 |
-| GLU | 25 | 47 | 7 | 68 | 5 | 0 | 0 | 0 | 0 | 0 | 152 | 52 | 100 |
+| GLU | 26 | 47 | 7 | 68 | 5 | 0 | 0 | 0 | 0 | 0 | 153 | 52 | 101 |
 | CLR | 8 | 13 | 0 | 13 | 0 | 0 | 0 | 0 | 0 | 0 | 34 | 5 | 29 |
 | RND | 86 | 64 | 5 | 8 | 13 | 0 | 0 | 1 | 4 | 1 | 182 | 48 | 134 |
 | TXT | 10 | 4 | 4 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 19 | 7 | 12 |
@@ -57,7 +57,7 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | UI | 56 | 35 | 3 | 11 | 0 | 0 | 0 | 8 | 7 | 1 | 121 | 38 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 0 | 8 | 0 | 0 | 50 | 13 | 37 |
 | NFR | 50 | 20 | 2 | 39 | 3 | 1 | 2 | 33 | 4 | 0 | 154 | 22 | 132 |
-| **Total** | **504** | **400** | **24** | **259** | **62** | **2** | **2** | **52** | **32** | **2** | **1339** | **318** | **1021** |
+| **Total** | **505** | **400** | **24** | **259** | **62** | **2** | **2** | **52** | **32** | **2** | **1340** | **318** | **1022** |
 
 The counts are from 23 Dec: every row of the area sections and every line of their Superseded lists, counted by its Status word and its area prefix by a script. *Built* (RND-180, UI-123) is not a status word yet; those rows are counted in a column of their own.
 
@@ -3058,7 +3058,7 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Evidence: Built 22 Dec: app/src/papermill (sheets.ts, maps.ts, actions.ts, ui/DeskPaper.tsx), unit tests papermill/__tests__/sheets.test.ts. Headless: click to sheet 250 ms (longest task 229 ms), export after reopening identical pixel for pixel, three and raytrace seen tilted. Missing: a card with a photo background takes no sheet texture; a piece pasted into another card loses its sheet; not compared side by side with a photo of real handmade paper; the owner has not seen it.
 ## Glue, layer contact, glitter and stickers (GLU)
 
-Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 152 requirements (25 met, 47 partly met, 7 in progress, 68 designed, 5 planned).
+Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 153 requirements (26 met, 47 partly met, 7 in progress, 68 designed, 5 planned).
 
 **GLU-001 · Glue effects such as smears** — *Met* · user
 
@@ -4187,6 +4187,13 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Source: 22 Dec. "A nice bonus to simulating the blowing would be for it to animate blowing as well" (owner). Before that: "I want another agent to try to simulate blowing glitter blowing. It should try to simulate glitters differences in stickiness to different surfaces and how turbulent blowing is and how the wind moves across the card".
 - Check: Pour glitter over a card with letters, foil and a line of wet glue; blow at Normal and at Hard; watch it, undo once, blow again and change something while it flies. `node tests/glitter/blow-film.mjs` films it and measures it.
 - Evidence: On `exp/glitter-blow` with `team/integrate` 46c75bd5 merged in, made ready to merge 23 Dec; the owner has not seen the films yet. The first, rule-based blow (`sim/blow.ts`, `turbulence.ts`, `seams.ts`) is removed: GLU rows that name those files or `turbulence.test.ts` as evidence are now carried by `sim2` and by `sim.test.ts`, `patchy.test.ts`, `blowDirection.test.ts`, `materialStick.test.ts`. Measured 23 Dec (`docs/research/GLITTER_BLOW.md` section 10): Normal leaves 6.4 % on the test card and 7 to 10 % on the demo card in the browser, Daycare 37 to 42 % (29 and 51 % in the browser), God-like 3 % (on foil and tape; 1 % on plain paper); stir 2 to 14 ms after the press, first flake of the run 55 to 150 ms when ready, 370 ms when not; two glitter layers and the tilted view tried in the browser. `app/src/glitter/sim2/` (the run: `liveRun.ts`, `blow2.ts`, `breath.ts`), `app/src/glitter/blow.worker.ts`, `blowLive.ts`, `fx/blowShow.ts`, `deposit/live.ts`, `ui/BlowFx.tsx`; tests `glitter/__tests__/blowLive.test.ts`, `glitter/sim2/__tests__/sim2.test.ts`; notes `docs/research/GLITTER_BLOW.md` section 9. Round 4, 23 Dec (section 11 of the notes; `team/integrate` 713c9770 merged in): bare wet glue now catches what is blown low over it (a 4 mm strip takes more than 5000 flakes and is more than half covered after one Normal blow; letters written in bare glue read after one blow; dried glue catches nothing; tests in `sim.test.ts`), Hard tears 8 to 20 % of the glued glitter by card in small spots (11 to 14 % was asked), Normal leaves 9 to 10 % on the demo card in the browser, and one glue smear is one undo step however slow the hand (`ui/viewport/Viewport.tsx`). Open: on a busy computer the run falls behind the clock and the show slows down with it; tilted views are not animated; a blow straight from the other side clears only half of what an edge caught; the share Hard tears off differs by card.
+
+**GLU-163 · Loose glitter sticks to the glue as it is drawn, at every skill level** — *Met* (owner: this session) · deduced
+
+- The glitter simulation is told the glue as the glue pass draws it (the hand's walk, dabs, blobs and lobes move and widen it), not the bare stroke, so what sticks lies on the drawn glue and covers it across its whole width.
+- Source: 23 Dec, found in the GLU-136 close-ups: the drawn white glue was about twice as wide as the glue the simulation saw, and lay elsewhere.
+- Check: at five skill levels, for a line, a ring and a dab, at least 95 % of the stuck glitter lies on drawn glue; across a drawn line the outer fifth on each side holds at least half of what the middle holds.
+- Evidence: Built 23 Dec. `glitter/sceneInput.ts` builds each stroke's `buildStrokeMap` with the glue pass's seed, mess, skill and wetness and hands the simulation its surface at the 0.25 mm field cells; `glitter/sim/field.ts` takes it in place of the stroke discs. Test `glitter/__tests__/onGlue.test.ts` (failed first: 0.51 on drawn glue for a line at Daycare). Close-ups before and after at three levels: `docs/research/glitter-on-glue/`. Known limit: a cell holds glue when the drawing covers half of it or more, so threads and mist thinner than half a 0.25 mm cell hold no glitter. The first pour after the glue changes spends about 130 ms building the maps (about 11 ms after that, cached per stroke).
 
 **DOC-269 · The card’s setting is asked as a question** — *Met* (owner: team/gui-answers) · user
 
