@@ -9,14 +9,15 @@
  * cut-torn-collage): a glued 20 mm letter stands 0.2-0.6 mm off at its loose edges and up to about 1 mm at a corner; stiff loose card
  * 1-3 mm. Nothing here goes past 3 mm by itself.
  */
-import type { GlueTypeId } from '../../model/types';
+import type { GlueTypeId, Project } from '../../model/types';
 import type { BuiltPiece } from '../../build/types';
 import { fbm2D } from '../../geometry/noise';
 import { glueCockleFactor } from '../../glue/glueMap';
 import type { Kept, Lies, PhotoShape } from '../../three/scene3d/photo';
 import { makeGrid, sampleGrid, smoothed, type Grid } from '../../three/scene3d/heightfield';
 import { getPaperType } from '../../model/papers';
-import { cardSheet } from '../../sheet/card';
+import { cardSheet, cardSheetSpec } from '../../sheet/card';
+import { sheetAtRest, type SheetForm } from '../../sheet/sheet';
 import { bentTip, cardOutline, wearOf } from './outline';
 import { bentCorner } from '../matter/nature';
 import { foldsOf } from './creases';
@@ -167,15 +168,39 @@ function keptBy(seed: number, W: number, H: number, o: Omit<Handled, 'box'>, fol
 const SLOW = [[22, 0.085], [9, 0.07]] as const, SLOW_STEP = 0.8, DEEP = 2, PATCH_MM = 38;
 let slow: { key: string; z: Grid } | null = null;
 
+/**
+ * How the card lies on its table in a photo. In real photos (13 edges of flat cards and sheets, 8 photos) the shadow along an edge is a thread, 0.25 % of the edge wide in the middle and
+ * 2.7 % at most: they lie down, touch in two or three places and stand up at a corner or towards one side. The sheet of all render modes (sheet/card.ts) stands 1.8 mm off along its front edge,
+ * and here that was a shadow of up to 6 %. So its long bend and its lifted corner are lower, and what is low `settles` (mm). Its soft waves and the folds of thumbs stay nearly as they are:
+ * lowered with the rest they took half of the slow light out of the paper, and it looked flat. One card in HIGH_ONE_IN lies as high as the sheets of the other modes usually do.
+ */
+const LIES = { bow: 0.25, corner: 0.4, waves: 0.8, settles: 0.4 }, LIES_HIGH = { bow: 0.9, corner: 0.9, waves: 0.8, settles: 0 }, HIGH_ONE_IN = 6;
+/** It rests on the lowest of its slow waves and dimples (`kept`, both ways round nothing), not on their middle: so far up, mm, for a card of wear 1. 60 cards: 0.107 at most. */
+const RESTS_UP = 0.115;
+export const restsUp = (wear: number): number => RESTS_UP * Math.min(1.2, wear);
+export const liesHigh = (id: string): boolean => unit(id, 'stands-off') < 1 / HIGH_ONE_IN;
+let lying: { key: string; z: (x: number, y: number) => number } | null = null;
+/** Height over the table, mm; x, y from the top left corner, y down. Null: it lies dead flat. */
+export function lies(p: Project): { key: string; z: (x: number, y: number) => number } | null {
+  const o = cardSheetSpec(p), s = cardSheet(p);
+  if (!o || !s) return null;
+  if (lying?.key !== s.key) {
+    const by = liesHigh(p.id) ? LIES_HIGH : LIES, f: SheetForm = { ...o.form, bow: by.bow * o.form.bow, corner: by.corner * o.form.corner, hold: by.waves * o.form.hold, waves: by.waves * o.form.waves };
+    const sheet = sheetAtRest({ ...o, form: f });
+    lying = { key: s.key, z: (x, y) => { const z = sheet.height(x, y); return z > 0 ? (z * z) / (z + by.settles) : 0; } };
+  }
+  return lying;
+}
+
 export const LIFE: PhotoShape = {
-  key: 'life41',
+  key: 'life42',
   lay: layOn,
   asPaper,
   cellMm: 0.2,
-  // (the one sheet of all render modes; it takes the place of the scene's own small bow)
+  // (it takes the place of the scene's own small bow)
   bow(project, W, H) {
-    const s = cardSheet(project), wear = s ? wearOf(project) : 0, tip = bentTip(project.id, W, H, wear);
-    return { key: `${s?.key ?? 'flat'}|${wear}`, z: s ? (x, y) => s.sheet.height(x, -y) + tip(x, -y) : () => 0, outline: cardOutline(project.id, W, H, wear) };
+    const s = lies(project), wear = s ? wearOf(project) : 0, tip = bentTip(project.id, W, H, wear);
+    return { key: `${s?.key ?? 'flat'}|${wear}`, z: s ? (x, y) => s.z(x, -y) + tip(x, -y) + restsUp(wear) : () => 0, outline: cardOutline(project.id, W, H, wear) };
   },
   *kept(project, W, H) {
     const wear = wearOf(project), bg = project.background.paper, thick = bg.thicknessMm ?? getPaperType(bg.type).thicknessMm;

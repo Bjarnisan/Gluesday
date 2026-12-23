@@ -13,9 +13,8 @@ import { heightsOf, withoutPaintedHairs } from '../shape/film';
 import { bandAt, tearOf } from '../shape/tear';
 import { TORN_LINE_BIAS } from '../../build/rasterize';
 import { edgeLookOf } from '../shape/look';
-import { LIFE } from '../shape/life';
+import { LIFE, lies, restsUp } from '../shape/life';
 import { cardOutline, wearOf } from '../shape/outline';
-import { cardSheet } from '../../sheet/card';
 
 let E: typeof import('../../engine/Engine');
 beforeAll(async () => {
@@ -143,18 +142,18 @@ describe('the bodies of a final picture', { timeout: 90000 }, () => {
     expect(mean(master.tops)).toBeLessThan(mean(weekend.tops));
   });
 
-  it('bend the card as the one sheet of all modes says, once, and again when the hand changes', async () => {
+  it('bend the card as life.ts says it lies in a photo, once, and again when the hand changes', async () => {
     const p = createProject({ dpi: 100 });
     p.id = 'bare';
     const b = new SceneBuilder(), of = (skill: number): Scene3D => ((p.pieceDefaults = { skill }), b.build(E.engine.renderInput({ ...p }), { photo: LIFE }));
     const tops: number[] = [];
     for (const skill of [0.5, 1]) {
-      const sc = of(skill), s = cardSheet({ ...p })!.sheet, g = sc.sheets[0].mesh.groups[0], v = sc.sheets[0].mesh.position;
+      const sc = of(skill), s = lies({ ...p })!, up = restsUp(wearOf(p)), g = sc.sheets[0].mesh.groups[0], v = sc.sheets[0].mesh.position;
       let off = 0, top = 0;
       for (const k of sc.sheets[0].mesh.index.subarray(g.start, g.start + g.count)) {
         // (but for the one bent tip)
         const x = v[3 * k], y = -v[3 * k + 1];
-        if (Math.min(x, sc.widthMm - x) + Math.min(y, sc.heightMm - y) > 14) off = Math.max(off, Math.abs(v[3 * k + 2] - sc.cardThicknessMm - s.height(x, y)));
+        if (Math.min(x, sc.widthMm - x) + Math.min(y, sc.heightMm - y) > 14) off = Math.max(off, Math.abs(v[3 * k + 2] - sc.cardThicknessMm - s.z(x, y) - up));
         top = Math.max(top, v[3 * k + 2]);
       }
       expect(off).toBeLessThan(0.1);
