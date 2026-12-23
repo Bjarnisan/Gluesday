@@ -46,7 +46,7 @@ import { hitGlue, hitTestAll, layerFrame, layerWorldBox, pointInPoly, polygonAre
 import { cancelSmoothZoom, clampPan, fitKey, registerViewportElement, zoomSmoothBy, zoomToFit } from './viewActions';
 import { useWorkSurfaceSync } from './workSurfaceView';
 import { primeRenderMode, useRenderModeSync } from './renderModeSync';
-import { shapeFromLoop } from '../cardShape/ops';
+import { shapeFromLoop, tellAtEdge } from '../cardShape/ops';
 import { OrbitLayer } from './OrbitLayer';
 import { useRenderMode } from '../../state/renderMode';
 import { isSidewaysWheel, wheelPixels, wheelZoomFactor } from './wheelZoom';
@@ -975,6 +975,7 @@ export function Viewport() {
         // a click that never became a drag: narrow the pick one level (a click on a piece of the picked group picks the piece),
         // or Shift takes a whole group out of it
         if (!g.moved && g.up && e) s.select(g.up);
+        else if (g.moved) tellAtEdge();
         return;
       case 'scale':
       case 'stretch':

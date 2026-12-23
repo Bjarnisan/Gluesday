@@ -46,7 +46,11 @@ uniform vec3 u_light;        // towards the lamp
 uniform vec2 u_share;        // how much of the desk's light comes from the lamp, and from everywhere
 uniform float u_shade;
 vec2 size;
-float at(vec2 g, float lod) { return textureLod(u_tex, clamp(g, vec2(0.0), u_last + 1.0) / size, lod).a; }
+/** Coverage at texel g; beyond the picture there is no paper, even where the card reaches its very edge. */
+float at(vec2 g, float lod) {
+  vec2 end = u_last + 1.0, in_ = clamp(0.5 + min(g, end - g) / exp2(lod), 0.0, 1.0);
+  return textureLod(u_tex, clamp(g, vec2(0.0), end) / size, lod).a * in_.x * in_.y;
+}
 /** Coverage around texel g, over a disc of r mm. */
 float disc(vec2 g, float r) {
   float R = r * u_perMm, lod = max(0.0, log2(max(R, 1.0) * 0.55)), sum = at(g, lod);

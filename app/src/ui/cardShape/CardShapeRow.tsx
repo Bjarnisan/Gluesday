@@ -14,8 +14,9 @@ export function CardShapeRow(props: { project: Project }) {
   const { shape } = project.background, { widthPx: w, heightPx: h } = project.canvas;
   const picked = useStore((s) => (s.selection.length === 1 ? s.selection[0] : null));
   const mode = useRenderMode((s) => s.status.mode);
-  const [own, setOwn] = useState(false);
-  const value: ShapeChoice = own ? 'own' : shape?.kind ?? 'rect';
+  // ("My own shape" was clicked, and nothing has come of it yet: for this card with this shape only)
+  const [asked, setAsked] = useState<{ card: string; shape: typeof shape } | null>(null);
+  const value: ShapeChoice = asked && asked.card === project.id && asked.shape === shape ? 'own' : shape?.kind ?? 'rect';
   const piece = value === 'own' && picked ? project.layers.find((l) => l.id === picked) : undefined;
   const usable = piece && outlineOf(piece) ? piece : undefined;
   const note = notShown(project, mode);
@@ -31,7 +32,7 @@ export function CardShapeRow(props: { project: Project }) {
           w={w}
           h={h}
           onPick={(k) => {
-            setOwn(k === 'own');
+            setAsked(k === 'own' ? { card: project.id, shape } : null);
             if (k !== 'own') setCardShape(k);
           }}
         />

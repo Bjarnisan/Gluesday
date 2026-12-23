@@ -32,6 +32,7 @@ import { useToolPrefs } from '../panels/toolPrefs';
 import { requestEditMode } from './ModeSwitch';
 import { tidyItems, wholeDeskItem } from '../../desk/ui/actions';
 import { crumpleItems } from '../../crumple/actions';
+import { showCardShape } from '../cardShape/ops';
 import { AiStatusDialog } from '../dialogs/AiStatusDialog';
 import { useInterfaceLevel } from '../level/useInterfaceLevel';
 import { LevelSwitch } from '../level/LevelSwitch';
@@ -176,6 +177,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
             action: () => A.applyProjectStyle(s.id),
           }),
         ),
+        { id: 'card-shape', label: 'Card shape…', icon: 'shape', action: showCardShape },
         { id: 'sep', label: '', separator: true },
         // the app's own look, inline (a submenu off a full-width row has nowhere good to open)
         { id: 'h2', label: 'App look (UI theme) — menus & panels only', heading: true },

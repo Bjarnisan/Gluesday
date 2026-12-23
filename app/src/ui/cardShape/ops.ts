@@ -144,4 +144,11 @@ export function crossesEdge(p: Project, l: Layer): boolean {
   return yes;
 }
 
+/** A piece was just put down across the edge and is cut off there: how it could stick out instead. */
+export function tellAtEdge(): void {
+  const { project, selection } = st(), mine = new Set(selection);
+  const over = project.layers.filter((l) => mine.has(l.id) && !sticksOut(project, l) && crossesEdge(project, l));
+  if (over.length) st().setUi({ status: `Cut off at the card’s edge. Right-click ${over.length === 1 ? 'the piece to let it' : 'the pieces to let them'} stick out.` });
+}
+
 export const anyCrosses = (p: Project): boolean => p.layers.some((l) => l.visible && (sticksOut(p, l) || crossesEdge(p, l)));
