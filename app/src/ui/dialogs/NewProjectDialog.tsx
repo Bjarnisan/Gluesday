@@ -15,6 +15,7 @@ import { PhotoCropper } from './PhotoCropper';
 import { takePendingPhoto } from './photoStart';
 import { getUiTheme } from '../theme/themes';
 import { confirmDiscardChanges } from '../../project/io';
+import { readablePhoto } from '../../project/photos';
 import { checkpoint } from '../../project/autosave';
 import { EDIT_MODES, EDIT_MODE_NAME, getNewCardMode, moveSentence, setNewCardMode, type EditMode } from '../../state/mode';
 import { capital } from '../../util/capital';
@@ -193,14 +194,21 @@ export function NewProjectDialog() {
   const choosePhoto = async () => {
     const { pickImageFiles } = await import('../ai/sources');
     const file = (await pickImageFiles(false))[0];
-    if (file) loadPhoto(file);
+    if (file) void loadPhoto(file);
   };
   // opened with a photo already picked (File menu, the note on an empty card)
   useEffect(() => {
     const file = takePendingPhoto();
-    if (file) loadPhoto(file);
+    if (file) void loadPhoto(file);
   }, []);
-  const loadPhoto = (file: File) => {
+  const loadPhoto = async (picked: File) => {
+    let file: File;
+    try {
+      file = await readablePhoto(picked);
+    } catch (e) {
+      setPhotoProblem(e instanceof Error ? e.message : String(e));
+      return;
+    }
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {

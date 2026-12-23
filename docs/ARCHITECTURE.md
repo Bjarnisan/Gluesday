@@ -1169,6 +1169,7 @@ There is no `/docs` or `/openapi.json` (those pages load scripts from the intern
 | `POST /api/segment/prepare` | Multipart `image`: `{image_id, width, height, cached, ms}`; caches the image embedding (`image_id` is the content hash) |
 | `POST /api/segment` | JSON `{image_id, points, labels, box?, text?, multimask?}`: `{masks (base64 PNG, best first), scores, ...}`. 404 means the image is no longer cached: prepare again |
 | `POST /api/matting` | Multipart `image`: `{mask, source, ms}` (automatic subject cut-out) |
+| `POST /api/image/heic` | Multipart `image` (a HEIC/HEIF photo, by its first bytes): `image/jpeg`, upright and without the camera's notes, by Windows' own decoder (`backend/heic.py`; also without the AI part). 400 if not HEIC, 415 with what to do if Windows cannot read it |
 | `POST /api/generate` | JSON `{prompt (or subject / style / extra), width?, height?, steps?, seed?, quality: 'fast' \| 'quality', count?, cutout?}`: `{images: [{image, mask?, seed, bbox?, ...}], ...}`. One generation at a time; others queue |
 | `GET /api/projects` | `[{name, updatedAt, size}]` |
 | `GET`, `PUT`, `DELETE /api/projects/{name}` | The `.gluesday` zip bytes (see [section 8](#8-project-files-history-and-compatibility)) |
