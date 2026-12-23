@@ -31,6 +31,7 @@ import { bladeScale } from './decorative';
 import { cutTimings, lap, now, skillTable } from './context';
 import { findCrossings, scissorsCutPlan } from './scissors';
 import { nearestOnRing } from './snips';
+import { safetyNet } from './net';
 import { knifeCutPiece } from './knife';
 import { tornCut } from './torn';
 import { burnedCut } from './burned';
@@ -212,6 +213,7 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
   res.rings = res.rings.filter((r) => r.length >= 3);
   if (tool === 'burned' || tool === 'torn') dropCrossingHoles(res, pxPerMm);
   if (tool !== 'scissors') settleSlits(res);
+  safetyNet(res, lineRings, tool, ladder, marginMm, pxPerMm);
   if (tool === 'scissors' || tool === 'pinking' || tool === 'deckle') handlingCreases(res, ctx);
   res.meta = { skill: ladder, ladder, r: skill, seed: seed % 100000, ...(res.meta ?? {}) };
   lastCutTimings.tool = now() - t1;
