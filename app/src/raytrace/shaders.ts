@@ -53,6 +53,9 @@ struct Params {
 @group(0) @binding(0) var<uniform> P: Params;
 `;
 
+/** The live picture looks at sheets that lie. */
+const LIVE_NEEDS: ReadonlySet<Need> = new Set(NEEDS.filter((n) => n !== 'leaf'));
+
 /** The tracer's kernel. What only a photo needs is left out of the live one altogether, and what a card does not need out of its photo's. */
 /** The tilted view: the quiet dark round the table (as in 3D paper), and how the table goes over into it. */
 const ROUND_IT = 'vec3f(0.0468, 0.0395, 0.0331)';
@@ -129,11 +132,11 @@ fn ramp(a: f32, b: f32, x: f32) -> f32 { let t = clamp((x - a) / (b - a), 0.0, 1
 struct Clear { own: vec3f, T: vec3f, n: vec3f, veil: f32, steep: f32 };
 fn clearAt(i: u32, u: f32, v: f32) -> Clear {
   let A = attrs[i]; let m = &scn.mats[tris[i].mat & MAT_IX]; let w = 1.0 - u - v;
-  let n = normalize(A.n0 * w + A.n1 * u + A.n2 * v); let t = max(0.0, A.u0 * w + A.u1 * u + A.u2 * v);
+  let n = normalize(/*?leaf*/ownDir(tris[i].mat & MAT_IX, /*!*/A.n0 * w + A.n1 * u + A.n2 * v/*?leaf*/)/*!*/); let t = max(0.0, A.u0 * w + A.u1 * u + A.u2 * v);
   let slope = length(n.xy) / max(abs(n.z), 0.05); let edge = A.v0 * w + A.v1 * u + A.v2 * v;
   // a flank sends the eye sideways into the dimmer part of the room; the one towards the lamp sees its bright half, and the light the
   // dome gathers lands on the other side (solidLook.ts clearLook)
-  let lit = ramp(-0.7, 0.9, dot(n.xy, scn.lights[0].dir.xy + vec2f(1e-5)) / max(1e-4, length(n.xy) * length(scn.lights[0].dir.xy + vec2f(1e-5))));
+  let lit = ramp(-0.7, 0.9, dot(n.xy, /*?leaf*/ownDir(tris[i].mat & MAT_IX, /*!*/scn.lights[0].dir/*?leaf*/)/*!*/.xy + vec2f(1e-5)) / max(1e-4, length(n.xy) * length(/*?leaf*/ownDir(tris[i].mat & MAT_IX, /*!*/scn.lights[0].dir/*?leaf*/)/*!*/.xy + vec2f(1e-5))));
   let steep = (*m).form.w * ramp(0.1, 1.3, slope) * mix(1.0, 0.4, lit);
   let veil = (*m).relief.z + (*m).relief.w * (1.0 - exp(-t / 1.1));
   let T = exp(-(*m).form.xyz * t * (1.0 + 0.5 * min(slope, 2.0))) * (1.0 - steep) * (1.0 - veil) * (1.0 - (*m).incl.x * ramp(0.0, 0.05, t))
@@ -276,23 +279,23 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
       let q = (xy - P.view.xy) / P.view.zw * 2.0 - 1.0;
       o = P.eye; d = normalize(P.camFwd + P.camRight * q.x + P.camDown * q.y);${photo(PHOTO_CAMERA)}
     } else if (P.camHeight > 0.0) { o = vec3f(P.view.xy + P.view.zw * 0.5, P.camHeight); d = normalize(vec3f(xy, 0.0) - o); }
-    var thr = vec3f(1.0); var L = vec3f(0.0); var pdfPrev = 0.0;
+    var thr = vec3f(1.0); var L = vec3f(0.0); var pdfPrev = 0.0;/*?leaf*/ leafNo = 0.0; leafR = mat3x3f(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0); leafT = vec3f(0.0);/*!*/
     var away = vec3f(0.0);       // how far a mirror seen from the camera above the card looks past straight up
     var soft = false;            // a photo print: its broad reflection takes in less of a bright window than a mirror would
     var mirrored = vec3f(0.0);   // share of the ray that left a sharp reflection: it sees the room as a mirror does
     for (var b = 0u; b <= P.bounces; b++) {
       var h = Hit(0.0, NONE, 0.0, 0.0);
-${photo(BODY_START)}      var paint = vec3f(-1.0);
+${photo(BODY_START)}      var paint = vec3f(-1.0);/*?leaf*/ var oW = outPos(o); var dW = outDir(d);   // (the search goes on in the world; what it finds is looked at as the page lies flat)/*!*/
       for (var f = 0u; ; f++) {
         // the same ray again, from here on: no new start, so nothing that touches the film can be missed
         // (one place that searches, not three: the driver copies the search into each, and compiling takes seconds)
-        h = traceRay(o, d, h.t, 1e29, false, h.tri); if (h.tri == NONE) { break; }
-        let F = tris[h.tri]; if ((F.mat & FILM) == 0u) { break; }
+        h = traceRay(o/*?leaf*/W/*!*/, d/*?leaf*/W/*!*/, h.t, 1e29, false, h.tri); if (h.tri == NONE) { break; }
+        let F = tris[h.tri];/*?leaf*/ if (enterLeaf(F.mat & MAT_IX)) { o = inPos(oW); d = inDir(dW); }/*!*/ if ((F.mat & FILM) == 0u) { break; }
 ${photo(CLEAR_MEET)}        let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c.a; let big = max(c.r, max(c.g, c.b));
         let body = &scn.mats[F.mat & MAT_IX];
 /*?solid*/        if ((*body).relief.x > 1.5) {
           // flakes in gel: a flake or the gel's shine, or the card between them
-          let A = attrs[h.tri]; let w = 1.0 - h.u - h.v; let n = normalize(A.n0 * w + A.n1 * h.u + A.n2 * h.v);
+          let A = attrs[h.tri]; let w = 1.0 - h.u - h.v; let n = normalize(/*?leaf*/inDir(/*!*/A.n0 * w + A.n1 * h.u + A.n2 * h.v/*?leaf*/)/*!*/);
           if (n.z < 0.0) { thr *= clear; }
           else {
             let k = gelAt(*body, o + d * h.t, vec2f(A.u0, A.v0) * w + vec2f(A.u1, A.v1) * h.u + vec2f(A.u2, A.v2) * h.v, n);
@@ -319,7 +322,7 @@ ${photo(CLEAR_MEET)}        let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c
           var shine = 0.0;
           if (b == 0u && (*body).fleck.y > 0.5) {
             let A = attrs[h.tri]; let w = 1.0 - h.u - h.v;
-            let k = skinAt(*body, (vec2f(A.u0, A.v0) * w + vec2f(A.u1, A.v1) * h.u + vec2f(A.u2, A.v2) * h.v - (*body).fibre.xy) / (*body).fibre.zw, normalize(A.n0 * w + A.n1 * h.u + A.n2 * h.v));
+            let k = skinAt(*body, (vec2f(A.u0, A.v0) * w + vec2f(A.u1, A.v1) * h.u + vec2f(A.u2, A.v2) * h.v - (*body).fibre.xy) / (*body).fibre.zw, normalize(/*?leaf*/inDir(/*!*/A.n0 * w + A.n1 * h.u + A.n2 * h.v/*?leaf*/)/*!*/));
             shine = schlick(vec3f(k.f0), clamp(-dot(k.n, d), 0.0, 1.0)).x;
           }
           let want = big + 4.0 * shine;
@@ -331,34 +334,34 @@ ${photo(CLEAR_MEET)}        let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c
         }
       }
       if (b > 0u) {
-        let l = lampHit(o, d, h.t);
+        let l = lampHit(o/*?leaf*/W/*!*/, d/*?leaf*/W/*!*/, h.t);
         if (l.w > 0.0) { let w = pdfPrev * pdfPrev / (pdfPrev * pdfPrev + l.w * l.w); L += min(thr * l.rgb * w, vec3f(P.clampL)); }
         if (l.w > 0.0) { break; }
       }
       if (h.tri == NONE) {
         var sky = envL(d);
         if (mirrored.x + mirrored.y + mirrored.z > 0.0) { var r = roomL(normalize(d + away)); if (soft) { r *= /*SOFT_A*/ 1.22 / (1.0 + r / /*SOFT_B*/ 30.0); } sky = mix(sky, r, mirrored); }
-        ${photo('sky = skyL(d); if (b > 0u) { let ps = skyPdf(d); sky *= pdfPrev * pdfPrev / (pdfPrev * pdfPrev + ps * ps); sky += gleam * gleamL(d); }')}
+        ${photo('sky = skyL(d/*?leaf*/W/*!*/); if (b > 0u) { let ps = skyPdf(d/*?leaf*/W/*!*/); sky *= pdfPrev * pdfPrev / (pdfPrev * pdfPrev + ps * ps); sky += gleam * gleamL(o/*?leaf*/W/*!*/, d/*?leaf*/W/*!*/); }')}
         ${plain(`if (b == 0u && P.tilted > 0.5) { sky = ${ROUND_IT} / P.exposure; }`)}
         L += min(thr * sky, vec3f(P.clampL)); if (b == 0u) { sA += vec4f(1.0, 1.0, 1.0, -1000.0); } break; }
       let T = tris[h.tri]; let A = attrs[h.tri]; var m = scn.mats[T.mat & MAT_IX];
       if (paint.x >= 0.0) { m.color = paint; m.layer = -1; }
       let w0 = 1.0 - h.u - h.v;
-      ${v} p = T.v0 + T.e1 * h.u + T.e2 * h.v;
-      let nOut = normalize(A.n0 * w0 + A.n1 * h.u + A.n2 * h.v);
-      ${v} ng = normalize(cross(T.e1, T.e2));   // outward: upload turns every triangle the right way round
+      ${v} p = /*?leaf*/inPos(/*!*/T.v0 + T.e1 * h.u + T.e2 * h.v/*?leaf*/)/*!*/;
+      let nOut = normalize(/*?leaf*/inDir(/*!*/A.n0 * w0 + A.n1 * h.u + A.n2 * h.v/*?leaf*/)/*!*/);
+      ${v} ng = normalize(/*?leaf*/inDir(/*!*/cross(T.e1, T.e2)/*?leaf*/)/*!*/);   // outward: upload turns every triangle the right way round
       let uv = vec2f(A.u0, A.v0) * w0 + vec2f(A.u1, A.v1) * h.u + vec2f(A.u2, A.v2) * h.v;
       let wo = -d; let look = surfaceAt(m, p, uv, nOut, ng, wo, b, h.t);
       ${v} s = look.s; let ns = s.n; let col = look.col;
       if (b == 0u && P.tilted < 0.5 && P.c2 > 0.0) { away = vec3f((p.xy - vec2f(P.c0, P.c1)) / P.c2 * select(1.0, /*PRINT_CURL*/ 1.12, m.extra.w > 0.0), 0.0); soft = m.extra.w > 0.0; }
       ${plain(FADES)}
-      if (b == 0u) { sA += vec4f(col * thr${photo(' / fair')}, p.z); sN += vec4f(ns, 0.0); }
+      if (b == 0u) { sA += vec4f(col * thr${photo(' / fair')}, p.z/*?leaf*/ + 100.0 * leafNo/*!*/); sN += vec4f(ns, 0.0); }
 
       ${v} up = p - ng * min(P.sink, m.thickness * 0.5); ${v} down = p - ng * (m.thickness * 0.5);
 ${photo(BODY_STEP)}
 ${photo(PHOTO_SHADES)}      if (P.lightCount > 0u) {
         let c = rand2(); let u = rand2();
-        let pick = pickLight(c.x); let Lt = scn.lights[u32(pick.x)];
+        let pick = pickLight(c.x); let Lt = /*?leaf*/lampIn(/*!*/scn.lights[u32(pick.x)]/*?leaf*/)/*!*/;
         var target_ = vec3f(0.0); var gain = vec3f(0.0); var far = 1e29; var area = false;
         if (Lt.kind < 0.5) {
           target_ = Lt.center + Lt.u * (2.0 * u.x - 1.0) + Lt.v * (2.0 * u.y - 1.0); area = true;
@@ -366,12 +369,12 @@ ${photo(PHOTO_SHADES)}      if (P.lightCount > 0u) {
           var dc = Lt.dir; var flat_ = 1.0;
           if (Lt.kind < 1.5) {
             let q = Lt.center - p; let q2 = dot(q, q); dc = q / sqrt(q2);
-            flat_ = pow(max(1e-3, dc.z) / Lt.v.y * Lt.u.y / (q2 + Lt.u.z), Lt.v.x);
+            flat_ = pow(max(1e-3, /*?leaf*/outDir(/*!*/dc/*?leaf*/)/*!*/.z) / Lt.v.y * Lt.u.y / (q2 + Lt.u.z), Lt.v.x);
           }
           let r = Lt.u.x * sqrt(u.x); let a = 2.0 * PI * u.y;
           let disc = basis(dc) * vec3f(r * cos(a), r * sin(a), 0.0);
           target_ = select(p + (dc + disc) * 1e5, Lt.center + disc, Lt.kind < 1.5);
-          gain = Lt.rad * (PI * flat_ / max(0.05, dc.z) / pick.y);
+          gain = Lt.rad * (PI * flat_ / max(0.05, /*?leaf*/outDir(/*!*/dc/*?leaf*/)/*!*/.z) / pick.y);
         }
         let org = select(down, up, dot(target_ - p, ng) > 0.0);
         let dv = target_ - org; let r2 = dot(dv, dv); let r = sqrt(r2); let wi = dv / r;
@@ -406,7 +409,7 @@ ${photo(BODY_BOUNCE)}      if (b >= 2u) { let q = clamp(max(thr.x, max(thr.y, th
   if (P.sampleStart == 0u) { acc[id] = sum; aux[id * 2u] = sA; aux[id * 2u + 1u] = sN; }
   else { acc[id] += sum; aux[id * 2u] += sA; aux[id * 2u + 1u] += sN; }
 }
-`, needs);
+`, quality === 'photo' ? needs : LIVE_NEEDS);
 }
 
 /**

@@ -2,6 +2,8 @@
  * The camera of a photo: where somebody would hold it over a card on a table. A ready angle says how far it leans and which lens it has;
  * the distance follows from the card, so that a stamp and a poster both fill the picture.
  */
+import type { Project } from '../../model/types';
+import type { CardPose } from '../../ui/pages/card3d/folded';
 import type { RtCamera, V3 } from '../scene';
 
 export interface PhotoAngle {
@@ -36,6 +38,36 @@ export const ANGLES: readonly PhotoAngle[] = [
   { id: 'card', name: 'Only the card', about: 'Straight down to its edges, for printing', yaw: 0, tilt: 0, roll: 0, view: 14, margin: 0, bright: 0.95, blur: 0, clean: true },
 ];
 
+/** Of a card that stands: seen from the side, as one looks at it on a shelf or a table. There is no "only the card" of it. */
+export const STANDING: readonly PhotoAngle[] = [
+  { ...ANGLES[0], about: 'The card as it stands, seen from your chair', yaw: 0, tilt: 60, roll: -0.8, view: 30, margin: 0.12 },
+  { ...ANGLES[1], about: 'Near the front, what is behind it a little soft', yaw: -6, tilt: 62, roll: -0.8, view: 30, blur: 0.003 },
+  { ...ANGLES[2], name: 'From higher up', about: 'Down on the card, with more of the table', yaw: 4, tilt: 42, view: 32 },
+];
+
+/** How a folding card is photographed. `angle`: as far open as it was on the screen (nominal: 0 shut, PI lying open). */
+export interface CardShot {
+  pose: CardPose;
+  angle?: number;
+}
+export const anglesOf = (shot: CardShot | null): readonly PhotoAngle[] => (shot?.pose === 'standing' ? STANDING : ANGLES);
+
+/** Width and height of what the picture shows, mm: for the shape of the picture before anything is cut. */
+export function shotSize(p: Pick<Project, 'canvas'> & { opening?: Project['opening'] }, shot: CardShot | null): [number, number] {
+  const mm = 25.4 / p.canvas.dpi, w = p.canvas.widthPx * mm, h = p.canvas.heightPx * mm;
+  return shot?.pose !== 'open' || !p.opening ? [w, h] : p.opening.fold === 'side' ? [2 * w, h] : [w, 2 * h];
+}
+
+/** What is photographed when it is not one flat sheet (shape/standing.ts Stood). */
+export interface Body {
+  /** Its outline, mm: all of it is in the picture. */
+  points: readonly V3[];
+  /** The middle of what it shows, how wide that is, and where one stands to see it (degrees round, absent: it lies). */
+  face: V3;
+  wide: number;
+  yaw?: number;
+}
+
 const D = Math.PI / 180;
 const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const mul = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
@@ -45,16 +77,16 @@ const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
  * `lightX` < 0: the light comes from the left; then the camera stands a little to the left as well, else the other way round: the light
  * falls across the card and shows how it lies, and the table has its sheen at the top. Against a low light it glares and the colours go
  * pale; from further round the sheen is gone. */
-export function aim(a: PhotoAngle, w: number, h: number, z: number, aspect: number, lightX = -1): RtCamera {
-  const side = lightX > 0 ? -1 : 1, yaw = side * a.yaw * D, tilt = a.tilt * D, roll = side * a.roll * D;
+export function aim(a: PhotoAngle, w: number, h: number, z: number, aspect: number, lightX = -1, body?: Body): RtCamera {
+  const side = lightX > 0 && body?.yaw === undefined ? -1 : 1, yaw = ((body?.yaw ?? 0) + side * a.yaw) * D, tilt = a.tilt * D, roll = side * a.roll * D;
   // tilt 0 = straight down with the card's top up; canvas axes (y down)
   const out: V3 = [Math.sin(tilt) * Math.sin(yaw), Math.sin(tilt) * Math.cos(yaw), Math.cos(tilt)];
   const r0: V3 = [Math.cos(yaw), -Math.sin(yaw), 0], d0: V3 = [Math.cos(tilt) * Math.sin(yaw), Math.cos(tilt) * Math.cos(yaw), -Math.sin(tilt)];
   const right = add(mul(r0, Math.cos(roll)), d0, Math.sin(roll)), down = add(mul(d0, Math.cos(roll)), r0, -Math.sin(roll));
   const forward = mul(out, -1);
   const long = Math.tan((a.view / 2) * D), hx = aspect >= 1 ? long : long * aspect, hy = aspect >= 1 ? long / aspect : long;
-  const corners = [[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]): V3 => [x, y, z]);
-  let at: V3 = [w * (a.at?.[0] ?? 0.5), h * (a.at?.[1] ?? 0.5), z], dist = a.at ? (w * (a.span ?? 1)) / (2 * hx) : (w + h) / long;
+  const corners = body?.points ?? [[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]): V3 => [x, y, z]);
+  let at: V3 = body ? body.face : [w * (a.at?.[0] ?? 0.5), h * (a.at?.[1] ?? 0.5), z], dist = a.at ? ((body?.wide ?? w) * (a.span ?? 1)) / (2 * hx) : (w + h) / long;
   // all four corners in the picture, as much table on both sides: a few rounds of looking and stepping
   for (let i = 0; i < 24 && !a.at; i++) {
     const eye = add(at, out, dist);

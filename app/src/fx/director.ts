@@ -22,6 +22,9 @@ import { chooseOutcome, cornerOfMark } from './outcome';
 import { outcomesOf, rememberOutcomes } from './registry';
 import type { Rest } from './rest';
 import { useMotionSettings } from './settings';
+import { showsOwnColour } from '../cut/tornLine';
+import { getPaperType } from '../model/papers';
+import { ladderToResearch } from '../model/skill';
 import { glueHolds, tearOf } from './tear';
 import { FADE_MS, JUMP_FADE_MS, stagger } from './timing';
 import type { Corner, FxKind, Outcome, Pt } from './types';
@@ -41,6 +44,12 @@ export interface Leaving {
   lies?: Rest[];
   /** The torn edge the desk has recorded, piece's own frame, mm. */
   torn?: Pt[];
+  /** It shows its own colour and no print. */
+  own?: boolean;
+  /** Research level of the hand that made it. */
+  tearR?: number;
+  /** Where the layer's origin lies on the card, mm (the recorded edge is measured from it). */
+  origin?: Pt;
   /** Under which names the desk keeps the last picture of each scrap (desk/pictures.ts). */
   keys?: string[];
 }
@@ -234,7 +243,7 @@ export function installDirector(store: Pick<StoreApi<AppState>, 'subscribe'>, op
         const paper = layer.kind === 'tape' || layer.kind === 'glue' || layer.kind === 'glitter' ? 'magazine' : resolveLook(prev.project, layer).paper.type;
         const e = written.get(layer.id);
         const torn = e?.torn && unpackRing(e.torn);
-        return { layer, z, kind: kindOf(layer)!, outcome: outcomes.get(layer.id)!, paper, grainAngle: grainAngleFor(layer), startMs: slot.startMs, full: slot.full, lies: places?.get(layer.id), torn, keys: keys.get(layer.id) };
+        return { layer, z, kind: kindOf(layer)!, outcome: outcomes.get(layer.id)!, paper, grainAngle: grainAngleFor(layer), startMs: slot.startMs, full: slot.full, tearR: ladderToResearch(resolveLook(prev.project, layer).cut.skill), own: layer.kind !== 'tape' && layer.kind !== 'glue' && layer.kind !== 'glitter' && layer.kind !== 'craft' && showsOwnColour(resolveLook(prev.project, layer).paper.printMode, getPaperType(paper).defaultPrint), lies: places?.get(layer.id), torn, origin: [(layer.transform.x * 25.4) / prev.project.canvas.dpi, (layer.transform.y * 25.4) / prev.project.canvas.dpi] as Pt, keys: keys.get(layer.id) };
       }),
     });
   };

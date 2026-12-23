@@ -48,6 +48,50 @@ describe('print', () => {
     expect(Array.from(face.data.slice(4, 7))).toEqual([203, 63, 63]);
     expect(face.data[0]).toBeGreaterThan(0); // black ink is never quite black
   });
+
+  it('lets the print, with its ink, go on past the drawn shape when no margin fill was asked for', () => {
+    const s = sheet('printer', 'inkjet'), inside = sheet('printer', 'inkjet');
+    (s.piece as unknown as { look: { cut: unknown } }).look.cut = { marginFill: 'source' };
+    inside.material.albedo!.data[7] = 255;
+    const at = (q: Sheet3D) => Array.from(sheetMaterials(q, {}).face!.data.slice(4, 7));
+    expect(at(s)).toEqual(at(inside));
+  });
+
+  it('draws the torn band where the second line says, in the view as in the photo', () => {
+    // G = distance to the end of the skin - 24 (build/rasterize.ts): the first texel is bare core, the second is printed
+    for (const quality of ['live', 'photo'] as const) {
+      const s = sheet('printer', 'inkjet');
+      Object.assign(s.material, { tornBandMm: 1, coreColor: [0.9, 0.9, 0.9], fields: { width: 2, height: 1, data: new Float32Array([20, -34, 0, 0, 20, -14, 0, 0]) } });
+      const d = sheetMaterials(s, { quality }).face!.data;
+      expect(d[1]).toBeGreaterThan(200);
+      expect(d[5]).toBe(63);
+    }
+  });
+});
+
+describe('a sheet dyed in its own colour', () => {
+  /** An unprinted piece cut from paper of this colour (its colour sits in its picture alone). */
+  const cut = (rgb: number[], mode: Print = 'none', id: PaperTypeId = 'cardstock', seed = 7) => {
+    const s = sheet(id, mode);
+    s.piece!.albedo = s.material.albedo = { width: 1, height: 1, data: new Uint8ClampedArray([...rgb, 255]) } as never;
+    s.material.seed = seed;
+    return s;
+  };
+  const BLUE = [40, 80, 150], WHITE = [252, 252, 252];
+  const paper = (s: Sheet3D) => sheetMaterials(s, { quality: 'photo' }).front.paper!;
+  it('has stronger clouds and pale specks, white has neither (papers.ts gainOf, specksOf)', () => {
+    expect(paper(cut(BLUE)).form.mottleCv).toBeGreaterThan(1.5 * paper(cut(WHITE)).form.mottleCv);
+    expect(paper(cut(BLUE)).specks).toBeGreaterThan(0);
+    expect(paper(cut(WHITE)).specks).toBe(0);
+  });
+  it('differs a little in shade from the next piece; a white or printed one does not', () => {
+    const shade = (rgb: number[], mode: Print, seed: number) => sheetMaterials(cut(rgb, mode, 'cardstock', seed), { quality: 'photo' }).face!.data[2];
+    const blues = [1, 2, 3, 4, 5, 6].map((k) => shade(BLUE, 'none', k));
+    expect(new Set(blues).size).toBeGreaterThan(2);
+    for (const b of blues) expect(Math.abs(b - BLUE[2])).toBeLessThan(5);
+    expect(shade(WHITE, 'none', 1)).toBe(shade(WHITE, 'none', 2));
+    expect(shade(BLUE, 'inkjet', 1)).toBe(shade(BLUE, 'inkjet', 2));
+  });
 });
 
 describe('coating, glitter and foil', () => {

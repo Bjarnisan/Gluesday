@@ -8,6 +8,9 @@ import { pieceFootprint } from '../model/peelMarks';
 import { layerScaleXY } from '../engine/layerGeometry';
 import { resolveLetterColors } from '../fonts/layout';
 import { compactOutline, type Box } from './geometry';
+import { showsOwnColour } from '../cut/tornLine';
+import { ladderToResearch } from '../model/skill';
+import { getPaperType } from '../model/papers';
 import type { DeskOutline, DeskPaper } from './types';
 
 /** The part of a BuiltLayer (build/types.ts) that is read. */
@@ -108,6 +111,9 @@ export function describePiece(project: Project, layer: PaperLayer, built?: Built
   if (!out.length) return null;
 
   const paper: DeskPaper = { t: look.paper.type };
+  if (showsOwnColour(look.paper.printMode, getPaperType(look.paper.type).defaultPrint)) paper.own = true;
+  const r = Math.round(ladderToResearch(look.cut.skill) * 100) / 100;
+  if (r !== ladderToResearch(0.5)) paper.r = r;
   let sheet: Box | null = null;
   if (layer.kind === 'image') {
     const w = layer.crop.w * layer.sourceScale * sx * mm, h = layer.crop.h * layer.sourceScale * sy * mm;

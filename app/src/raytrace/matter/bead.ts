@@ -4,6 +4,7 @@
  * tight and bulges evenly, like a soap film with air behind it. That is one equation (the bend is the same everywhere, height 0 at the
  * outline), solved on the mesh. A dome has one narrow place where it mirrors the window: the bright line along a real bead.
  */
+import { fbm2D } from '../../geometry/noise';
 import type { RtMesh } from '../scene';
 
 export interface Bulge {
@@ -13,16 +14,26 @@ export interface Bulge {
   highest: number;
   /** How much of the slope of the app's own map stays: its rounded rim is a step beside a dome. */
   keep: number;
+  /** What is left of the height of the app's map: white glue is half water, and the paper drinks from it. */
+  thin: number;
+  /** How uneven it was laid: share by which it rises and falls along the way. */
+  lumps: number;
 }
-export const DRIED: Bulge = { rim: 0.75, highest: 0.9, keep: 0.7 };
+/**
+ * White glue, dried: hardly seen but for its shine, unless there is much of it (blind viewers: "glue is hardly seen in real cards").
+ * thin, 0.3, is an ESTIMATE: about half of white glue is water (makers give 40 to 55 % solids), and of the rest paper drinks some, taken as a
+ * third. No photo gives the height itself. What the one good photo does show (references 11 kid-letter-k, dried on blue construction paper): no
+ * step and no shadow at the outline, a soft darker patch there, and small sharp glints in the middle only. That is what this is checked against.
+ */
+export const DRIED: Bulge = { rim: 0.2, highest: 0.45, keep: 0.3, thin: 0.3, lumps: 0.3 };
 /** Hot glue sets before it can run: the steepest and the highest. */
-export const HOT: Bulge = { rim: 1, highest: 1.5, keep: 0.45 };
-export const WET: Bulge = { rim: 0.8, highest: 1.2, keep: 0.4 };
+export const HOT: Bulge = { rim: 1, highest: 1.6, keep: 0.45, thin: 1, lumps: 0.45 };
+export const WET: Bulge = { rim: 0.8, highest: 1.2, keep: 0.4, thin: 1, lumps: 0 };
 const ROUNDS = 220;
 
 /** Dried rim of glue that was brushed out: how far in it lies and how wide it is (mm), how steep its flanks are at most, and how much of the
  * slope of the app's map stays: that ends like a bead, far too steep for a film. */
-const RIM = { at: 0.45, wide: 0.26, slope: 0.5, keep: 0.5 };
+const RIM = { at: 0.45, wide: 0.26, slope: 0.13, keep: 0.12 };
 /**
  * Glue brushed out thin. It dries from the edge inwards and draws glue there: a low rim runs along the outline. The app's map says how far
  * the outline is only for the first quarter of a mm; here it is measured on the mesh, and is in uv.y after this.
@@ -75,7 +86,7 @@ export function brushedOut(mesh: RtMesh, top: number): RtMesh {
 }
 
 /** `top`: indices of the part seen from above, first in the mesh. uv = thickness mm, distance to the outline mm. */
-export function domed(mesh: RtMesh, top: number, { rim: slope, highest, keep }: Bulge): RtMesh {
+export function domed(mesh: RtMesh, top: number, { rim: slope, highest, keep, thin, lumps }: Bulge): RtMesh {
   const { positions: P, normals: N, indices: I } = mesh, n = P.length / 3, uv = mesh.uvs!;
   const area = new Float32Array(n), rim = new Uint8Array(n), edges = new Map<number, { w: number; uses: number }>();
   for (let t = 0; t < top; t += 3)
@@ -107,6 +118,7 @@ export function domed(mesh: RtMesh, top: number, { rim: slope, highest, keep }: 
       for (let k = 0; k < q.length; k += 2) s += q[k + 1] * u[q[k]];
       u[i] += 1.85 * (s / sum[i] - u[i]);
     }
+  if (lumps) for (let i = 0; i < n; i++) u[i] *= Math.max(0.3, 1 + lumps * (1.6 * fbm2D(P[3 * i], P[3 * i + 1], 11, 7, 1) + 0.7 * fbm2D(P[3 * i], P[3 * i + 1], 12, 2.6, 1)));
   const grad = new Float32Array(2 * n), share = new Float32Array(n);
   for (let t = 0; t < top; t += 3) {
     const [a, b, c] = [I[t], I[t + 1], I[t + 2]];
@@ -130,8 +142,9 @@ export function domed(mesh: RtMesh, top: number, { rim: slope, highest, keep }: 
   const positions = P.slice(), normals = N.slice(), uvs = uv.slice();
   for (let i = 0; i < n; i++) {
     if (!share[i]) continue;
-    positions[3 * i + 2] += k * u[i];
-    uvs[2 * i] += k * u[i];
+    const lost = (1 - thin) * Math.max(0, uvs[2 * i]);
+    positions[3 * i + 2] += k * u[i] - lost;
+    uvs[2 * i] += k * u[i] - lost;
     const z = Math.max(0.05, N[3 * i + 2]), sx = (-keep * N[3 * i]) / z + k * grad[2 * i], sy = (-keep * N[3 * i + 1]) / z + k * grad[2 * i + 1], l = 1 / Math.hypot(sx, sy, 1);
     normals.set([-sx * l, -sy * l, l], 3 * i);
   }

@@ -1,0 +1,84 @@
+import { describe, expect, it, vi } from 'vitest';
+import { cardTearKey, tearCard } from '../../cut/cardTear';
+import type { Ring } from '../../geometry/polygon';
+import { createProject } from '../../model/factory';
+import type { PaperParams } from '../../model/types';
+import type { GLKit } from '../../render/glkit';
+import { CardTearTex } from '../../render/cardTearTex';
+import { cardEdgeField, type CardEdgeField } from '../cardEdgeField';
+import { TORN_LINE_BIAS } from '../rasterize';
+
+const W = 700, H = 500, MM = 10;
+const tear = (skill = 0.25) => tearCard({ widthPx: W, heightPx: H, pxPerMm: MM, skill, seed: 5, paper: { type: 'cardstock', tint: null, printMode: 'photo', halftoneLpi: 150, wrinkle: 0, aging: 0 } as PaperParams });
+
+/** The texel for a card pixel, as render/shaders/cardTear.ts finds it. */
+function at(f: CardEdgeField, x: number, y: number, side: 0 | 1 | 2 | 3): number[] {
+  const px = x + 0.5, py = y + 0.5, along = side < 2 ? px : py, across = [py, H - py, px, W - px][side];
+  const col = Math.floor((along + f.outPx) / f.cell), row = Math.floor((across + f.outPx) / f.cell) + (side * f.height) / 4;
+  return Array.from(f.data.subarray((row * f.width + col) * 4, (row * f.width + col) * 4 + 4));
+}
+
+/** The real distance to the lines (+ inside), measured to every piece of them. */
+function away(rings: readonly Ring[], x: number, y: number): number {
+  let best = 1e9, inside = false;
+  for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [ax, ay] = r[j], [bx, by] = r[i], dx = bx - ax, dy = by - ay;
+    const k = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+    best = Math.min(best, Math.hypot(x - ax - k * dx, y - ay - k * dy));
+    if (ay > y !== by > y && x < ax + ((y - ay) / dy) * dx) inside = !inside;
+  }
+  return inside ? best : -best;
+}
+
+describe('the torn edge of the card for the graphics card', () => {
+  it('each of the four strips says how far the two lines are, also round the corners and outside the card', () => {
+    const t = tear(), f = cardEdgeField(t), out = f.outPx;
+    let seen = 0, strip = 0;
+    for (let y = -out + 1; y < H + out; y += 5) for (let x = -out + 1; x < W + out; x += 5) {
+      const d = [y, H - 1 - y, x, W - 1 - x], near = Math.min(...d);
+      if (near > 6 * MM) continue;
+      const line = away(t.rings, x + 0.5, y + 0.5), skin = away(t.front, x + 0.5, y + 0.5);
+      for (const side of [0, 1, 2, 3] as const) {
+        // (the reader takes the nearest side, and mixes two of them only close to a corner)
+        if (d[side] > near + MM) continue;
+        const [r, g] = at(f, x, y, side), end = g + TORN_LINE_BIAS;
+        if (Math.abs(line) < 15) expect(Math.abs(r - line), `${x},${y} outline, side ${side}`).toBeLessThan(0.12);
+        if (line > 0.2 && Math.abs(skin) < 15) expect(Math.abs(end - Math.min(skin, line)), `${x},${y} end of the skin, side ${side}`).toBeLessThan(0.12);
+        expect(g).toBeLessThan(-0.5);
+        if (r > 0 && end < 0) strip++;
+        seen++;
+      }
+    }
+    expect(seen).toBeGreaterThan(3000);
+    expect(strip).toBeGreaterThan(100);
+  });
+
+  it('is made once per card; while a slider is dragged the old one stays until the hand rests', async () => {
+    vi.useFakeTimers();
+    try {
+      let made = 0;
+      const gl = new Proxy({}, { get: (_t, k) => (k === 'isContextLost' ? () => false : k === 'deleteTexture' ? () => {} : 1) });
+      const tex = new CardTearTex({ gl, colorBufferFloat: true, texture: () => ({ n: ++made }) } as unknown as GLKit);
+      const p = createProject({ dpi: 60 });
+      expect(tex.of(p)).toBeNull();
+      p.background = { ...p.background, edge: 'torn' };
+      const first = tex.of(p, true);
+      expect(first!.tear.key).toBe(cardTearKey(p));
+      expect(tex.of({ ...p }, true)).toBe(first);
+      expect(made).toBe(1);
+      const drag = (skill: number) => ({ ...p, pieceDefaults: { skill } });
+      for (const s of [0.1, 0.2, 0.3]) expect(tex.of(drag(s), true)).toBe(first);
+      const wait = tex.wait!;
+      await vi.advanceTimersByTimeAsync(400);
+      await wait;
+      expect(made).toBe(2);
+      expect(tex.wait).toBeNull();
+      expect(tex.of(drag(0.3), true)!.tear.key).toBe(cardTearKey(drag(0.3)));
+      // a file never gets the old one
+      expect(tex.of(drag(0.9))!.tear.key).toBe(cardTearKey(drag(0.9)));
+      expect(made).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

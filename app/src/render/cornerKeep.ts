@@ -2,8 +2,10 @@
  * Glue, ink and glitter lie on the card and are cut at its rectangle with a scissor. Where a corner of the card stands up its outline
  * lies inside that rectangle (sheet/sheet.ts liftedCorner), and what was drawn there would lie on the table. So the narrow strips along
  * the two sides of that corner are copied before such a draw, and afterwards everything outside the outline gets its copy back.
+ * The same for all four sides of a torn card.
  */
 import type { LiftedCorner } from '../sheet/sheet';
+import { setTear, type CardTearOn } from './cardTearTex';
 import type { GLKit, RenderTarget } from './glkit';
 import { HEADER, NOISE } from './shaders/common';
 import { CREASE_VS } from './shaders/crease';
@@ -22,16 +24,19 @@ uniform vec2 u_size;          // card, canvas px
 uniform float u_pxPerMm;
 uniform float u_outPxPerMm;
 uniform int u_tool;
+uniform sampler2D u_gone;     // a = burnt away: there is no edge to put anything back beside
+uniform float u_burnt;
 ${NOISE}
 ${CARD_SDF}
 void main() {
   float off = clamp(0.5 - cardSdfAt(v_px, u_size, u_tool, true) * u_outPxPerMm, 0.0, 1.0);
+  if (u_burnt > 0.5) off *= 1.0 - texture(u_gone, v_px / u_size).a;
   if (off <= 0.0) discard;
   o_color = vec4(texelFetch(u_kept, ivec2(gl_FragCoord.xy - u_at), 0).rgb, 1.0) * off;
 }`;
 
 /** How far (mm) a cut edge of each tool can lie inside the rectangle (shaders/piece.ts cardDisp). */
-const TOOL_IN_MM: Record<number, number> = { 1: 0.05, 2: 2.6, 3: 3.7, 4: 0, 5: 1.5, 6: 1.5, 7: 0.05, 8: 0 };
+const TOOL_IN_MM: Record<number, number> = { 1: 0.05, 3: 3.7, 4: 0, 5: 1.5, 6: 1.5, 7: 0.05, 8: 0 };
 
 /** The two strips a lifted corner leaves bare, canvas px. */
 export function cornerStrips(c: LiftedCorner, w: number, h: number, pxPerMm: number, tool: number, soft: number): Box4[] {
@@ -43,6 +48,12 @@ export function cornerStrips(c: LiftedCorner, w: number, h: number, pxPerMm: num
   ];
 }
 
+/** All of the rim that a torn outline (at most `inMm` inside the rectangle) leaves bare. */
+export function tornStrips(w: number, h: number, pxPerMm: number, inMm: number, soft: number): Box4[] {
+  const d = Math.min(inMm * pxPerMm + soft, w / 2, h / 2);
+  return [[0, 0, w, d], [0, h - d, w, h], [0, d, d, h - d], [w - d, d, w, h - d]];
+}
+
 export interface KeepFrame {
   acc: RenderTarget;
   /** Canvas px of the target's first px, and target px per canvas px. */
@@ -51,7 +62,12 @@ export interface KeepFrame {
   scale: number;
   view: Float32Array;
   noise: WebGLTexture;
-  corner: LiftedCorner;
+  corner: LiftedCorner | null;
+  tear: CardTearOn | null;
+  /** A 1x1 texture to bind where there is no tear. */
+  dummy: WebGLTexture;
+  /** Where fire takes the card away between the copy and its return (BurnCardPass.mask). */
+  gone?: WebGLTexture | null;
   size: [number, number];
   pxPerMm: number;
   tool: number;
@@ -65,7 +81,8 @@ export class CornerKeep {
   /** Copies the strips (those that `box`, canvas px, reaches). -> gives them back; null: nothing to do. */
   keep(f: KeepFrame, box: Box4 | null): (() => void) | null {
     const { gl } = this.kit, format = this.float ? gl.RGBA16F : gl.RGBA8;
-    const strips = cornerStrips(f.corner, ...f.size, f.pxPerMm, f.tool, 1.5 / f.scale)
+    const soft = 1.5 / f.scale;
+    const strips = (f.tear ? tornStrips(...f.size, f.pxPerMm, f.tear.tear.inMm + (f.corner?.inMm ?? 0), soft) : f.corner ? cornerStrips(f.corner, ...f.size, f.pxPerMm, f.tool, soft) : [])
       .filter((s) => !box || (box[0] < s[2] && s[0] < box[2] && box[1] < s[3] && s[1] < box[3]))
       .map(([x0, y0, x1, y1]): Box4 => [
         Math.max(0, Math.floor((x0 - f.x0) * f.scale)), Math.max(0, Math.floor((y0 - f.y0) * f.scale)),
@@ -93,7 +110,8 @@ export class CornerKeep {
     return () => {
       f.acc.bindDrawBuffers([true, false]);
       const p = this.kit.program('render-corner-keep', CREASE_VS, CORNER_KEEP_FS);
-      setCorner(p.use(), f.corner, f.pxPerMm);
+      setTear(setCorner(p.use(), f.corner, f.pxPerMm), this.kit, f.tear, f.scale, f.dummy);
+      p.tex('u_gone', f.gone ?? f.dummy).f('u_burnt', f.gone ? 1 : 0);
       p.tex('u_noise', f.noise).mat3('u_view', f.view).f('u_size', ...f.size).f('u_pxPerMm', f.pxPerMm).f('u_outPxPerMm', f.pxPerMm * f.scale).i('u_tool', f.tool);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);

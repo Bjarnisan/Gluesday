@@ -111,7 +111,7 @@ export function deskScene(project: Project, outlines: SceneOutlines = () => unde
       }
     }
   }
-  return { card: { w: card.w, h: card.h }, clearMm: card.clearMm, hand: card.hand, scraps };
+  return { card: { w: card.w, h: card.h }, clearMm: card.clearMm, hand: card.hand, scraps: scraps.filter((s) => !s.gone) };
 }
 
 /** The box around the card and every scrap, card mm ('Show the whole desk', DOC-204). */

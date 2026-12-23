@@ -32,6 +32,13 @@ export interface AdapterOptions {
   /** What to show, canvas mm. */
   view: RtScene['view'];
   seed: number;
+  /** How much the card was handled (shape/outline.ts wearOf). */
+  wear?: number;
+  /** Id of the card: which sheets of paper it was made from (model/pulp.ts). */
+  card?: string;
+  /** Paper without a flaw, and the corner of the card that is bent already (matter/nature.ts). */
+  perfect?: boolean;
+  bent?: number;
   /** What mirrors see (room.ts). */
   room?: RtScene['room'];
   /** Which tape a tape layer is (the scene does not say). */
@@ -42,6 +49,8 @@ export interface AdapterOptions {
   glitter?: ReadonlySet<string>;
   /** The painted tape, glue and glitter by sheet id (films.ts). Without it tape is a plain strip, glue and glitter are left out. */
   films?: ReadonlyMap<string, RtFilm>;
+  /** One page of a folded card: what the page on the other side of its board shows (shape/standing.ts otherSide). */
+  otherSide?: { color: V3; texture?: RtTexture; uv?: [number, number, number, number] };
 }
 
 /** Duct tape mirrors 0.45 of its colour; painted without its sheen it shows 0.7 of it (glue/shaders.ts TK 3). */
@@ -202,7 +211,9 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     yield;
     const flat: RtMesh = { positions: down(s.mesh.position), normals: down(s.mesh.normal), uvs: glueUvs(glue), indices: s.mesh.index, material: 0 };
     const above = s.above ?? 0, over = [...sc.sheets.slice(above).filter((q) => q.kind !== 'film').map((q) => sheetMeshes(q)[1]), ...sc.solids.slice(n + 1).filter((q) => q.kind === 'craft' && q.skin?.part === 'body').map((q): RtMesh => ({ positions: down(q.mesh.position), normals: flat.normals, indices: q.mesh.index, material: 0 }))];
-    const made = pressed(flat, domed(flat, glue.topCount, is === 'glue-dry' ? DRIED : is === 'glue-hot' ? HOT : WET), glue.topCount, over);
+    // (poured glitter was laid on it while it was wet and high)
+    const strewn = sc.sheets.slice(above).some((q) => q.kind === 'film' && !!q.layerId && !!o.glitter?.has(q.layerId));
+    const made = pressed(flat, domed(flat, glue.topCount, is === 'glue-dry' ? (strewn ? { ...DRIED, thin: 1 } : DRIED) : is === 'glue-hot' ? HOT : WET), glue.topCount, over);
     beads.set(s, made.bead);
     rises.push({ above, rise: made.rise });
   }
@@ -313,7 +324,8 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     const add = (x: RtMaterial): number => materials.push(x) - 1;
     const printed: RtMaterial = face ? { ...look.front, color: [1, 1, 1], texture: tex(face) } : look.front;
     // ink sits on one side but dims light going either way
-    const behind = (x: RtMaterial, o2: RtMaterial): RtMaterial => (x.transmit > 0 ? { ...x, behind: { color: o2.color, texture: o2.texture } } : x);
+    const page = s.kind === 'card' ? o.otherSide : undefined, there = page && { color: page.color, texture: page.texture && tex(page.texture), uv: page.uv };
+    const behind = (x: RtMaterial, o2: RtMaterial): RtMaterial => (x.transmit > 0 ? { ...x, behind: there ?? { color: o2.color, texture: o2.texture } } : x);
     const front = add(behind(printed, look.back)), back = add(behind(look.back, printed)), wall = add(look.wall);
     const ms = sheetMeshes(s);
     const pic = s.kind === 'card' && face ? m.picture : null;

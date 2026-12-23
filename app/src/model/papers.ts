@@ -120,7 +120,38 @@ export const PAPER_TYPES: PaperType[] = [
     translucency: 0.15, showThrough: 0, defaultPrint: 'inkjet', inkAbsorption: 0.5,
     tearFiberMm: 1.2, edgeFuzz: 0.8, tearCoreMm: 1.0, cockle: 0.4, stiffness: 0.5,
   },
+  {
+    id: 'recycled', name: 'Recycled paper', description: 'Greyish paper made of old paper, with little dark and light flecks.',
+    baseColor: '#cbc3b1', coreColor: '#d0c8b7', backColor: '#c7bfad', dyedThrough: true,
+    thicknessMm: 0.18, gloss: 0, roughness: 0.5, fiberScaleMm: 0.8, fiberStrength: 0.5,
+    translucency: 0.02, showThrough: 0, defaultPrint: 'inkjet', inkAbsorption: 0.65,
+    tearFiberMm: 1.0, edgeFuzz: 1.2, tearCoreMm: 1.1, cockle: 0.45, stiffness: 0.5,
+  },
+  {
+    id: 'crepe', name: 'Crepe paper', description: 'Soft, stretchy paper with small wavy ridges, for flowers and streamers.',
+    baseColor: '#e2711d', coreColor: '#e2711d', backColor: '#e2711d', dyedThrough: true,
+    thicknessMm: 0.12, gloss: 0, roughness: 0.6, fiberScaleMm: 0.8, fiberStrength: 0.35,
+    translucency: 0.3, showThrough: 0, defaultPrint: 'none', inkAbsorption: 0.85,
+    tearFiberMm: 0.9, edgeFuzz: 1.1, tearCoreMm: 0.6, cockle: 0.7, stiffness: 0.05,
+  },
+  {
+    id: 'washi', name: 'Japanese washi', description: 'Thin, strong paper with long silky fibres that show, most of all along a tear.',
+    baseColor: '#f3ead6', coreColor: '#f6eedd', backColor: '#f1e7d2', dyedThrough: true,
+    thicknessMm: 0.11, gloss: 0, roughness: 0.4, fiberScaleMm: 1.2, fiberStrength: 0.6,
+    translucency: 0.35, showThrough: 0, defaultPrint: 'inkjet', inkAbsorption: 0.7,
+    tearFiberMm: 4.5, edgeFuzz: 1.3, tearCoreMm: 0.7, cockle: 0.6, stiffness: 0.15,
+  },
 ];
+
+/**
+ * The order papers are offered in: families side by side, what people reach for first at the top. In rows of three: plain paper and card, the
+ * soft thin ones, the see-through and the fine ones, the printed, the shiny.
+ */
+const SHELF: readonly PaperTypeId[] = [
+  'cardstock', 'construction', 'printer', 'kraft', 'recycled', 'cardboard', 'tissue', 'crepe', 'washi', 'vellum', 'parchment', 'watercolor',
+  'matte-photo', 'glossy-photo', 'magazine', 'newspaper', 'wrapping', 'foil', 'glitter',
+];
+export const SHELF_PAPERS: readonly PaperType[] = [...PAPER_TYPES].sort((a, b) => SHELF.indexOf(a.id) - SHELF.indexOf(b.id));
 
 /**
  * Handmade paper: not one of the papers on the shelf (PAPER_TYPES), a sheet of it only exists once made from scraps.
@@ -251,6 +282,10 @@ export const PAPER_SURFACES: Record<PaperTypeId, PaperSurface> = {
   vellum:         SURF({ formMm: 8, albedo: [0.08, 0, 0.02, 0], toothAlbedo: 0.02, whiteFormation: 0.04, glossMottle: 0.1, peel: 0.01, bump: [0.02, 0, 0, 0], sss: SSS(0.55, 0.03, 0.15, 0.02) }),
   wrapping:       SURF({ formMm: 3, albedo: [0.05, 0, 0.02, 0], toothAlbedo: 0.03, whiteFormation: 0.01, glossMottle: 0.15, peel: 0.012, bump: [0.02, 0, 0, 0], crinkle: 0.1, sss: SSS(0.12, 0.04, 0.06, 0.03) }),
   parchment:      SURF({ formMm: 6, albedo: [1.0, 0.15, 0.5, 0.22], toothAlbedo: 0.5, whiteFormation: 0, glossMottle: 0.05, bump: [0.05, 0.012, 0.005, 0], fibreTint: [1, 0.98, 0.92], fleckTint: [0.6, 0.5, 0.38], pattern: { kind: 'laid', pitchMm: 1, slope: 0.012 }, sss: SSS(0.2, 0.08, 0.15, 0.08) }),
+  // (these three have a tile of their own: three/material/paperTiles.ts)
+  recycled:       SURF({ formMm: 5, albedo: [0.07, 0.55, 1, 0.02], toothAlbedo: 0.14, fine: 0, whiteFormation: 0, bump: [0.1, 0, 0, 0], fibreTint: [1, 1, 1], fleckTint: [0.2, 0.18, 0.17], sss: SSS(0.07, 0.1, 0.12, 0.08) }),
+  crepe:          SURF({ formMm: 6, albedo: [0.2, 0, 1, 0], toothAlbedo: 0, fine: 0, whiteFormation: 0, bump: [0.42, 0, 0, 0], fleckTint: [0.36, 0.23, 0.15], sss: SSS(0.22, 0.06, 0.2, 0.05) }),
+  washi:          SURF({ formMm: 7, albedo: [0.1, 0.42, 0.8, 0], toothAlbedo: 0.05, fine: 0, whiteFormation: 0.02, bump: [0.06, 0, 0, 0], fleckTint: [0.76, 0.62, 0.42], sss: SSS(0.32, 0.1, 0.25, 0.05) }),
 };
 
 export function getPaperSurface(id: PaperTypeId): PaperSurface {
@@ -365,6 +400,9 @@ export const PAPER_IMPERFECTIONS: Record<PaperTypeId, PaperImperf> = {
   vellum:         IMP(0.3,  0.4, 0.6, 0.4, 1.0, 0.2, 0.5),
   wrapping:       IMP(0.3,  0.6, 0.7, 0.9, 1.0, 0.2, 0.8),
   parchment:      IMP(0.4,  0,   0.4, 0.4, 1.0, 0.5, 0.5),
+  recycled:       IMP(0.4,  0,   0.3, 0.5, 1.0, 0.5, 0.4),
+  crepe:          IMP(0,    0,   0.1, 0,   0.8, 0,   0.2),
+  washi:          IMP(0.2,  0,   0.2, 0.2, 0.8, 0.1, 0.3),
 };
 /**
  * How paint behaves on an absorbent sheet (build/watercolour.ts, build/watercolourPaint.ts; owner, 21 Dec: "the water color

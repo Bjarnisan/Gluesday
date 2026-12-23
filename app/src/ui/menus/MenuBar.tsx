@@ -42,6 +42,8 @@ import { T as QUICK_TEXT } from '../../quick/text';
 import './menus.css';
 import { motionMenuItems } from './motionItems';
 import { useMotionSettings } from '../../fx/settings';
+import { handsMenuItems } from './handsItems';
+import { useHands } from '../../hands/settings';
 import { catMenuItems } from './catItems';
 import { BURN_TEXT, burnEdges, holdMatch } from '../../burn/session';
 import { SPILL_TEXT, spillCocoa } from '../../spill/session';
@@ -86,6 +88,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
   const desk = useStore((s) => s.project.desk);
   const opening = useStore((s) => s.project.opening);
   const motion = useMotionSettings();
+  const hands = useHands();
   const cat = useCat();
   const alive = useAlive((s) => s.welcome);
   const siblingOn = useSibling((s) => s.on);
@@ -208,6 +211,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         A.handCursorsMenuItem(handCursors),
         appLook,
         ...motionMenuItems(motion),
+        ...handsMenuItems(hands),
         { id: 'sepr', label: '', separator: true },
         ...A.rendererMenuItems({ wanted: rendererWanted, canOrbit, tilted, problems: rendererProblems }),
         { id: 'take-photo', label: 'Take a photo…', icon: 'camera', action: () => useStore.getState().openDialog('take-photo'), hint: 'Your card on its table, lit and photographed like a real one' },
