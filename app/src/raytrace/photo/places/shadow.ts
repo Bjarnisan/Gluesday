@@ -1,0 +1,124 @@
+/**
+ * What takes light from the card in about half of the shots: somebody who bends over from one side, an upright bar between window and card, a few
+ * leaves. Without it light goes over white paper in one smooth sweep, which no snapshot has. It is a real body on the way of the main light, never
+ * in the picture, and so far from the card that no edge of its shadow is narrower than SOFT. How dark it gets follows from the light that is left at
+ * places on the card, not from the size of the body. Shadow, not colour: the bodies are dull and dark, and far away. Pure.
+ */
+import { hash01 } from '../../../render/util';
+import { luminance, type RtCamera, type V3 } from '../../scene';
+import { Body, linear, stuff, unit } from '../things/mesh';
+import { DARKEST, mainWay, type Dice } from './second';
+import { blockers, developed, seenOf, type Blocker } from './shade';
+import { add, cross, dot, egg, limb, mul } from './shapes';
+import type { Placed } from '../light';
+
+/** How wide the shadow's edge is at least, mm on the card: nobody can point at it. */
+export const SOFT = 110;
+/** How much of the light it takes at the darkest place, against the lightest: from hardly to clearly. */
+export const DEPTH = [0.08, 0.2] as const;
+/** Below this it is not worth a body. */
+const LEAST = 0.05;
+
+/** Has shot n of this card one? */
+export const shaded = (id: string, n: number): boolean => hash01(id, 'shadow', n) < 0.5;
+
+/** The face of the card that is photographed: its middle, half of it across and half of it down as vectors, and the way it looks. */
+export interface Face {
+  mid: V3;
+  x: V3;
+  y: V3;
+  n: V3;
+}
+export const lying = (w: number, h: number, mid: V3): Face => ({ mid, x: [w / 2, 0, 0], y: [0, h / 2, 0], n: [0, 0, 1] });
+/** Of a card that stands the side that gets most of the main light. sides: the middle of each and where it looks (standing.ts). */
+export function standing(sides: readonly (readonly [V3, V3])[], wide: number, tall: number, p: Placed): Face {
+  const from = mul(mainWay(p), -1), [mid, n] = sides.reduce((a, b) => (dot(b[1], from) > dot(a[1], from) ? b : a)), across = unit([-n[1], n[0], 0]);
+  return { mid, x: mul(across, wide / 2), y: mul(cross(n, across), tall / 2), n };
+}
+
+/** Are these points outside the picture: all behind the camera, or all beyond the same side of it? */
+export function unseen(points: ArrayLike<number>, c: RtCamera): boolean {
+  const rr = dot(c.right, c.right), dd = dot(c.down, c.down), out = [true, true, true, true, true];
+  for (let i = 0; i < points.length; i += 3) {
+    const d: V3 = [points[i] - c.eye[0], points[i + 1] - c.eye[1], points[i + 2] - c.eye[2]], f = 1.04 * dot(d, c.forward), x = dot(d, c.right) / rr, y = dot(d, c.down) / dd;
+    [f <= 0, x > f, x < -f, y > f, y < -f].forEach((o, k) => (out[k] &&= o));
+  }
+  return out.some(Boolean);
+}
+
+export interface Shadow {
+  body: Body;
+  /** The camera takes in this much more light, so that the lightest place stays as light as it was. */
+  gain: number;
+  /** What the body takes at the darkest place against the lightest, and how much darker the darkest place of the whole card is then in the picture. */
+  depth: number;
+  darker: number;
+}
+
+const CLOTH = stuff(linear('#4a4b50'), 1, 0), HAIR = stuff([0.03, 0.022, 0.017], 0.6), WOOD = stuff(linear('#6e675c'), 0.7), LEAF = stuff(linear('#4c5a44'), 0.6);
+
+/** The shadow of a shot, or null if none fits (a flash, the sun alone, a lamp too close). haze: what a white sheet shows of the room; cams: every camera of this scene. */
+export function shadowOn(p: Placed, face: Face, haze: V3, cams: readonly RtCamera[], r: Dice): Shadow | null {
+  const l = p.lamps.find((x) => !x.flash);
+  if (!l || p.lamps.some((x) => x.flash)) return null;
+  const { mid, x, y, n } = face, way = add(l.center, mid, -1), far = Math.hypot(...way), to = unit(way), t = unit(cross([0, 0, 1], to)), up = cross(to, t);
+  // (a lamp of this width draws an edge of `soft` from here: the nearer to the lamp, the softer)
+  const wide = 1.6 * Math.min(Math.hypot(...l.u), Math.hypot(...l.v)), soft = SOFT + 90 * r('soft'), first = soft / (soft + wide);
+  const on = (a: number, b: number): V3 => add(add(mid, x, a), y, b), spots = Array.from({ length: 35 }, (_, i) => on(-0.94 + (0.47 * (i % 5)), -0.94 + (0.94 * Math.floor(i / 5)) / 3));
+  const suns = luminance(haze) + p.suns.reduce((a, s) => a + luminance(s.color), 0);
+  const light = (by: readonly Blocker[]): number[] => spots.map((q) => suns + p.lamps.reduce((a, s) => a + luminance(s.radiance) * seenOf(s, q, by, n, 10), 0));
+  const open = light([]), most = Math.max(...open), shown = (y: number[]): number => { const s = y.map((v) => developed([v / most, v / most, v / most])[1]); return 1 - Math.min(...s) / Math.max(...s); };
+  if (most < 1e-6) return null;
+  const bare = shown(open), cap = Math.max(DARKEST, bare), want = DEPTH[0] + (DEPTH[1] - DEPTH[0]) * r('depth'), half = Math.max(Math.hypot(...x), Math.hypot(...y));
+
+  for (let k = first; k <= 0.8; k += 0.08) {
+    const from = (q: V3): V3 => add(q, add(l.center, q, -1), k), size = 0.5 * wide * k, slip = r('slip') - 0.5, side = r('side') < 0.5 ? 1 : -1;
+    // each of them for s from 0, no shadow, to 1, much too much; hand: over which side of the card
+    const somebody = (hand: number) => (s: number): Body => {
+      const b = new Body(), at = add(add(mid, to, far * k), t, hand * (95 + (half + soft) * (1.25 - 1.25 * s))), z = add(at, up, 60 * slip);
+      egg(b, z, mul(t, 82), mul(to, 98), mul(up, 118), HAIR, 12, 7);
+      egg(b, add(add(z, up, -290), t, hand * 40), mul(t, 215), mul(to, 120), mul(up, 200), CLOTH, 14, 8);
+      return b;
+    };
+    const bar = (hand: number) => (s: number): Body => {
+      const b = new Body(), at = from(on(0.9 * hand * slip, 0)), lean = unit(add(up, t, 0.5 * (r('lean') - 0.5))), thick = Math.max(0.5, size * s);
+      limb(b, add(at, lean, -420), add(at, lean, 700), thick, thick, WOOD, 10);
+      return b;
+    };
+    const leaves = (hand: number) => (s: number): Body => {
+      const b = new Body();
+      for (let i = 0; i < 5; i++) {
+        const at = from(on(hand * (1.4 * r(`x${i}`) - 0.4), 1.7 * (r(`y${i}`) - 0.5))), a = Math.PI * r(`a${i}`), e = unit(add(mul(t, Math.cos(a)), up, Math.sin(a))), long = Math.max(0.5, size * s * (0.7 + 0.6 * r(`s${i}`)));
+        egg(b, at, mul(e, 1.5 * long), mul(cross(to, e), 0.8 * long), mul(to, 0.15 * long), LEAF, 10, 6);
+      }
+      return b;
+    };
+    const kinds = [somebody, bar, leaves], pick = r('kind') < 0.45 ? 0 : r('kind') < 0.7 ? 1 : 2, found: Shadow[] = [];
+    for (let i = 0; i < 6; i++) {
+      const make = kinds[(pick + (i >> 1)) % 3](i % 2 ? -side : side), judge = (s: number): Shadow => {
+        const body = make(s), after = light(blockers(body.put([], 0, 0, 0, 0))), left = after.map((v, j) => v / open[j]);
+        return { body, gain: most / Math.max(...after), depth: 1 - Math.min(...left) / Math.max(...left), darker: shown(after) };
+      };
+      let low = 0, high = 1, best: Shadow | null = null;
+      for (let j = 0; j < 7; j++) {
+        const s = (low + high) / 2, now = judge(s);
+        if (now.depth <= want && now.darker <= cap) { low = s; best = now; } else high = s;
+      }
+      if (!best || best.depth < LEAST) continue;
+      const all = best.body.put([], 0, 0, 0, 0);
+      if (!all.every((m) => cams.every((c) => unseen(m.positions, c))) || !all.every((m) => clear(m.positions, face))) continue;
+      if (best.depth > 0.8 * want) return best;
+      found.push(best);
+    }
+    // (the light falls off by itself too, and both together must stay within the cap: where most is left for it)
+    if (found.length) return found.reduce((a, b) => (b.depth > a.depth ? b : a));
+  }
+  return null;
+}
+
+/** It does not touch the card: 60 mm from its middle's reach, whatever is lower than the card's top. */
+function clear(p: ArrayLike<number>, { mid, x, y }: Face): boolean {
+  const reach = Math.hypot(...x) + Math.hypot(...y) + 60, top = mid[2] + Math.abs(y[2]) + 20;
+  for (let i = 0; i < p.length; i += 3) if (p[i + 2] < top && Math.hypot(p[i] - mid[0], p[i + 1] - mid[1]) < reach) return false;
+  return true;
+}

@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { hash01 } from '../../../render/util';
 import type { RtLight, V3 } from '../../scene';
 import { luminance } from '../../scene';
+import { ANGLES, aim } from '../camera';
 import { flatOf, SHAPE, skyFlat, type Placed } from '../light';
 import { across, addSecond, DARKEST, hazeOf, shareWith, SIDE, sideOf, upright, wanted } from '../places/second';
-import { seenOf } from '../places/shade';
+import { blockers, seenOf } from '../places/shade';
+import { DEPTH, lying, shaded, shadowOn, SOFT, standing, unseen } from '../places/shadow';
 import { colourWalls } from '../places/walls';
 
 const W = 127, H = 178, TOP = 0.3, MID: V3 = [W / 2, H / 2, TOP], SHEET = { w: W, h: H, mid: MID };
@@ -110,4 +112,62 @@ describe('the walls of a room', () => {
 it('light is counted as light.ts does', () => {
   const l = lamps(true, true).lamps[0];
   expect(seenOf(l, MID, [], undefined, 48) / flatOf(l, MID)).toBeCloseTo(1, 1);
+});
+
+describe('what takes light from the card', { timeout: 120000 }, () => {
+  /** A bare bulb: small lamps draw hard edges. */
+  const small = (): Placed => { const p = lamps(false, true), l = p.lamps[0], k = 0.35; Object.assign(l, { u: l.u.map((v) => v * k) as V3, v: l.v.map((v) => v * k) as V3, radiance: l.radiance.map((v) => v / k ** 2) as V3 }); return p; };
+  const face = lying(W, H, MID), shots = Array.from({ length: 45 }, (_, i) => {
+    const p = i % 3 === 2 ? small() : lamps(i % 3 === 0, i % 2 === 0), haze = hazeOf(p, MID, [1, 1, 1]), cams = ANGLES.filter((a) => !a.clean).map((a) => aim(a, W, H, TOP, 0.75, i % 2 ? 0.5 : -0.5));
+    addSecond(p, SHEET, [1, 1, 1], (k) => hash01(`p_${i}`, 'light', 0, k), 0, 0.8);
+    return { i, p, cams, haze, got: shadowOn(p, face, haze, cams, (k) => hash01(`p_${i}`, 'shadow', 0, k)) };
+  });
+  const there = shots.filter((s) => s.got).map((s) => ({ ...s, got: s.got! }));
+  /** How much darker the darkest corner is without it. */
+  const bare = (p: Placed, haze: V3): number => {
+    const y = [[-0.47, -0.47], [0.47, -0.47], [0.47, 0.47], [-0.47, 0.47]].map(([a, b]) => luminance(haze) + p.lamps.reduce((s, l) => s + luminance(l.radiance) * flatOf(l, [MID[0] + a * W, MID[1] + b * H, TOP]), 0));
+    return 1 - Math.min(...y) / Math.max(...y);
+  };
+
+  it('is there in about half of the shots, by the number of the shot', () => {
+    const n = Array.from({ length: 400 }, (_, i) => shaded(`p_${i % 20}`, i)).filter(Boolean).length;
+    expect(n).toBeGreaterThan(160);
+    expect(n).toBeLessThan(240);
+    expect(there.length / shots.length).toBeGreaterThan(0.85);
+  });
+
+  it('is never in the picture', () => {
+    for (const { cams, got } of there) for (const m of got.body.put([], 0, 0, 0, 0)) for (const c of cams) expect(unseen(m.positions, c)).toBe(true);
+  });
+
+  it('takes a little to a good deal, and never makes the card look dirty', () => {
+    const deep = there.map((s) => s.got.depth).sort((a, b) => a - b);
+    expect(deep[0]).toBeGreaterThanOrEqual(0.05);
+    expect(deep[deep.length - 1]).toBeLessThanOrEqual(DEPTH[1]);
+    expect(deep[Math.floor(deep.length / 2)]).toBeGreaterThan(0.09);
+    for (const { p, haze, got } of there) {
+      expect(got.darker).toBeLessThanOrEqual(Math.max(DARKEST, bare(p, haze)) + 0.02);
+      expect(got.gain).toBeGreaterThanOrEqual(0.999);
+      expect(got.gain).toBeLessThan(1.3);
+    }
+  });
+
+  it('has no edge one can point at', () => {
+    for (const { p, haze, got } of there) {
+      const by = blockers(got.body.put([], 0, 0, 0, 0)), at = (q: V3, b: typeof by): number => luminance(haze) + p.lamps.reduce((a, l) => a + luminance(l.radiance) * seenOf(l, q, b, [0, 0, 1], 24), 0);
+      for (const y of [-0.3, 0.3]) for (const over of [true, false]) {
+        const left = Array.from({ length: 12 }, (_, i) => -0.45 + (0.9 * i) / 11).map((s): V3 => (over ? [MID[0] + s * W, MID[1] + y * H, TOP] : [MID[0] + y * W, MID[1] + s * H, TOP])).map((q) => at(q, by) / at(q, []));
+        const step = (0.9 * (over ? W : H)) / 11;
+        // (all of it may go within SOFT; a little steeper in its middle)
+        for (let i = 1; i < left.length; i++) expect(Math.abs(left[i] - left[i - 1])).toBeLessThan((2.2 * DEPTH[1] * step) / SOFT);
+      }
+    }
+  });
+
+  it('finds the side of a standing card that the light falls on', () => {
+    const p = lamps(true, true), f = standing([[[60, 40, 89], [-0.5, -0.86, 0]], [[60, 90, 89], [0.5, 0.86, 0]]], W, H, p);
+    expect(f.n).toEqual([-0.5, -0.86, 0]);
+    expect(Math.abs(f.y[2])).toBeCloseTo(H / 2, 0);
+    expect(Math.hypot(...f.x)).toBeCloseTo(W / 2, 5);
+  });
 });
