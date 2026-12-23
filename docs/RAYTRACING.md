@@ -603,6 +603,10 @@ are more windows, a lit ceiling and a lamp over the table, and only the sharp pa
 picture). Paper, shadows and colours do not change. The windows are narrow: a wide one lay over a whole piece of glossy paper as an even veil. In the
 evening rooms there is what their own lamps light: the wall behind each, as bright as the lamp makes a card, and the ceiling, with a round pool from a lamp shade.
 
+In a shot the fairy lights are a tree in the room (`TREE` in `light.ts`: 1.8 to 2.6 m off, 0.9 m wide), not one bulb where the rig has them: that bulb threw a second hard shadow. On paper its light is one
+soft glow without an edge. Only what mirrors sharply (foil, glossy paper, glue) sees single small bulbs (`glowSeen` in `photo/wgsl.ts`). Both hold the same light in all. The bulbs are not made smaller or brighter than
+they are, because one path of light may bring at most 25 times white, and anything above that is lost: tiny bright bulbs took the shine away from glue and glossy paper.
+
 Dried white glue is clear and touches about a third of the paper below. Where all of it
 touched, the light that its skin threw back down made white card beige.
 
@@ -689,6 +693,7 @@ of the camera's curve for white in `photo/wgsl.ts`: change both.
 A shadow gets only what shines in from elsewhere, so by day it was lit by that orange lamp alone and came out brown: red against blue was 1.4 to 4 times
 that of the lit paper (worst under *Snowy day*). In photos of shadows on white paper it is 1.04 to 1.4 by day. So `tintShade()` gives all white lamps
 but the main one the colour with which a shadow comes to `SHADE_DAY` or `SHADE_LAMP`, as bright as they were. Lamps with a colour (green, red) keep it. The
+In the evening the light of the room is also warmer than its lamps (`WALLS` in `light.ts`), as walls and wood give it back. The
 colour change over the sheet then no longer comes from the lamp but from the lens (`lensTint()` in `casual.ts`, `drift` in the present pass): red up and blue
 down towards one side and the corners, nothing in the middle. So a shadow shifts together with the paper it lies on.
 When the card stands, the main light keeps all of its strength: the front gets little back from the second lamp and would turn grey. The side that faces the second lamp gets at most 15 % of what the front gets, or it would be as bright and orange.

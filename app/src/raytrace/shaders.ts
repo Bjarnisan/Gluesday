@@ -244,7 +244,7 @@ fn pickLight(r: f32) -> vec2f { // index, probability
   return vec2f(0.0, 0.0);
 }
 /** Lamp a ray meets before tmax: radiance, and the density with which lamp sampling would have picked it. */
-fn lampHit(o: vec3f, d: vec3f, tmax: f32) -> vec4f {
+fn lampHit(o: vec3f, d: vec3f, tmax: f32${photo(', much: f32')}) -> vec4f {
   var best = tmax; var r = vec4f(0.0);
   for (var i = 0u; i < P.lightCount; i++) {
     let L = scn.lights[i];
@@ -254,7 +254,7 @@ fn lampHit(o: vec3f, d: vec3f, tmax: f32) -> vec4f {
     if (t <= 0.0 || t >= best) { continue; }
     let q = o + d * t - L.center;
     if (abs(dot(q, L.u)) > dot(L.u, L.u) || abs(dot(q, L.v)) > dot(L.v, L.v)) { continue; }
-    var rad = L.rad;${photo(` let g = glow(L.p1, dot(q, L.u) / dot(L.u, L.u), dot(q, L.v) / dot(L.v, L.v)); if (g.x < 0.0) { continue; } rad *= g;`)}
+    var rad = L.rad;${photo(` let g = glowSeen(L.p1, dot(q, L.u) / dot(L.u, L.u), dot(q, L.v) / dot(L.v, L.v), much); if (g.x < 0.0) { continue; } rad *= g;`)}
     best = t; r = vec4f(rad, (L.power / P.lightPowerSum) * t * t / (L.area * -c));
   }
   return r;
@@ -334,7 +334,7 @@ ${photo(CLEAR_MEET)}        let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c
         }
       }
       if (b > 0u) {
-        let l = lampHit(o/*?leaf*/W/*!*/, d/*?leaf*/W/*!*/, h.t);
+        let l = lampHit(o/*?leaf*/W/*!*/, d/*?leaf*/W/*!*/, h.t${photo(', pdfPrev')});
         if (l.w > 0.0) { let w = pdfPrev * pdfPrev / (pdfPrev * pdfPrev + l.w * l.w); L += min(thr * l.rgb * w, vec3f(P.clampL)); }
         if (l.w > 0.0) { break; }
       }

@@ -97,7 +97,7 @@ export function settle(main: readonly V3[], second: readonly V3[], haze: readonl
 /** Red against blue in a shadow on white paper, times that of the lit paper beside it (linear light): by day, and by lamp. Measured in photos of white
  *  paper: by day 1.04 to 1.4, 1.1 in the middle. By a lamp only two of 24 evening photos show a clean shadow on white: 1.28 to 1.5 and 1.27 to 1.43. In three
  *  more a coloured thing threw it (1.1 to 3.4), in one a second, cool light filled it (0.4 to 0.7). A shadow is a little warm, never brown. */
-export const SHADE_DAY = [1.04, 1.38] as const, SHADE_LAMP = [1.12, 1.46] as const;
+export const SHADE_DAY = [1.04, 1.38] as const, SHADE_LAMP = [1.16, 1.44] as const;
 /** The colour of a flame, a lamp, the sky: green lies between red and blue, and there is enough of it for red or blue light to look white; yellow and
  *  turquoise have too little of the third colour for that. */
 export const isWhite = ([r, g, b]: V3): boolean => { const most = Math.max(r, b), least = Math.min(r, b), y = g / Math.max(1e-12, most); return y > 0.125 && y < 1.1 && g >= 0.98 * least && least / Math.max(1e-12, most) > y ** 3 - 0.12; };
@@ -179,8 +179,8 @@ export const wanted = (r: Dice, shot = 1): number => (shot ? CHANGE[0] + (CHANGE
 export function addSecond(p: Placed, at: Sheet, warm: V3, r: Dice, shot = 1, hard = 0, much = 1): V3 {
   if (p.lamps.length >= MOST_LAMPS || p.lamps.some((l) => l.flash)) return [1, 1, 1]; // (somebody's own full set of lamps, or a flash that outshines all)
   const second = across(p, at, r, true), haze = hazeOf(p, at.mid, warm);
-  // (by day the side of a card that stands gets most of its light from here: as orange as a lamp is, the side would be of another paper than the front)
-  if (at.stands && byDay(p)) { const y = luminance(second.radiance), room = luminance(haze); second.radiance = second.radiance.map((x, c) => (1 - LIKE_ROOM) * x + (LIKE_ROOM * y * haze[c]) / Math.max(1e-9, room)) as V3; }
+  // (the side of a card that stands gets most of its light from here: as orange as a lamp is, or in the evening as blue as a screen, the side would be of another paper than the front)
+  if (at.stands) { const y = luminance(second.radiance), room = luminance(haze); second.radiance = second.radiance.map((x, c) => (1 - LIKE_ROOM) * x + (LIKE_ROOM * y * haze[c]) / Math.max(1e-9, room)) as V3; }
   shareWith(p, second, at, haze, wanted(r, shot) * (0.85 - 0.55 * hard), much);
   if (at.stands) return [1, 1, 1];
   const was = whiteAt(p, at.mid, warm);
