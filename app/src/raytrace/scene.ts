@@ -46,6 +46,8 @@ export interface RtMaterial {
   paper?: RtPaper;
   /** What it is made of, for photo quality (matter/table.ts). None: only its surface is known. */
   matter?: MatterId;
+  /** Where the sheet was bent too far (matter/crease.ts, photo): its picture, which part of that the uv covers (u0, du, v0, dv), the colour under the skin. */
+  creases?: { texture: number; uv?: [number, number, number, number]; core: V3 };
   /** Tape: the direction of the strip on the card, radians. */
   grain?: number;
   /** The texture is a painted film: where it is clear a ray goes on, and what the paint lets through it dims by 1 - alpha. */
