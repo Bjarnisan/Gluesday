@@ -228,6 +228,7 @@ export function QuickStage(props: {
 
   // --- keyboard ---
   const key = (e: KeyboardEvent, part: QuickPart): void => {
+    if (e.key === 'Escape' && live.current) { e.preventDefault(); up(true); return; } // lets go of a drag: nothing moves
     const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     const mm = dpi / 25.4;
     if (picked === part.role && part.role !== 'card') {
