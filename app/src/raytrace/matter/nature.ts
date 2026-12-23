@@ -78,11 +78,14 @@ export function dabsOf(glue: string | undefined, thick: number, seed: number): n
 export const NATURE_FLOATS = 16 + 4 * MOST_MARKS;
 /** What relief shows of a white sheet needs no paint: these shares of its clouds and of their yellow and blue are left (model/pulp.ts WHITES was measured before there was any). */
 const WHITE_CLOUDS = 0.5, WHITE_TINT = 0.6;
+/** Relief and single fibres add to what pulp does here, more than in the other views: this share of its clumps is left, and dyed sheets are as uneven as the real ones (measured per
+ *  colour of light, 1 to 3 mm: red paper 2 % in red light and 6 in green, green 3 in green and 4 in blue, orange 0.5, 3 and 5, blue 2 in blue, 5 in green, 7 in red). */
+const PHOTO_CLUMPS = 0.85;
 /** No two sheets of a kind were pressed alike: how strong the felt shows on this one. */
 export const feltOf = (seed: number): number => 0.6 * 2.6 ** mulberry32(hashSeed(Math.round(seed * 9973), 'felt'))();
 /** felt: slope of the felt's pattern, its size mm, slope of the slow waves of a sheet that was handled. */
 export function natureRow(n: Nature | undefined, marks: readonly Mark[] | undefined, w?: White & { dabs: number }, felt: readonly [number, number, number] = [0, 1, 0]): number[] {
-  const out = n ? [n.size, 0, n.turn, n.hairs, n.floc, n.flocMm] : [1, 0, 0, 0, 0, 1];
+  const out = n ? [n.size, 0, n.turn, n.hairs, n.floc * PHOTO_CLUMPS, n.flocMm] : [1, 0, 0, 0, 0, 1];
   out.push(...(w ? [w.mm, DABS * w.dabs, w.share * WHITE_CLOUDS, w.drift * WHITE_TINT, w.shade, 1] : [1, 0, 0, 0, 0, 0]), ...felt, 0);
   for (let k = 0; k < MOST_MARKS; k++) { const m = marks?.[k]; out.push(...(m ? [m.x, m.y, m.r, { dent: 1, smudge: 2, fold: 3, faded: 4, crease: 5 }[m.kind] + Math.min(0.99, m.strong)] : [0, 0, 0, 0])); }
   return out;
