@@ -43,7 +43,7 @@ import { matInPicture, paintMatUnder } from './deskSheet';
 import type { DeskTop } from '../desk/top';
 import type { WorkSurface } from './workSurface';
 import { facetData } from '../three/material/noise';
-import { drawnOnce, paperTile, standardTile, tileTone, warmSpecks } from '../three/material/paperTiles';
+import { drawnOnce, feltTone, paperTile, standardTile, tileTone, warmSpecks } from '../three/material/paperTiles';
 import { BAKE_FS, CRUMPLE_BAKE_FS, FULLSCREEN_VS, PAPER2_BAKE_FS, PRESENT_FS, PRESENT_VIEW_FS, PRESENT_VS } from './shaders/finish';
 import { LOOK_EXPORT_FS, PRESENT_LOOK_FS, PRESENT_LOOK_VIEW_FS } from './shaders/screenLook';
 import { lookTimeFor, screenLookFor, type ScreenLook } from './capture/screenLook';
@@ -2043,6 +2043,8 @@ export class Renderer {
       .f('u_surfH', hT, hF, hK, hC)
       .f('u_warpMm', surf.formMm)
       .f('u_twoTaps', drawnOnce(paper.id) ? 0 : 1)
+      .f('u_own', paperTile(paper.id) ? 1 : 0)
+      .f('u_felt', feltTone(paper.id) * ts)
       .f('u_warm', warmSpecks(paper.id) ? 1 : 0)
       .f('u_surfHd', hT * mtf(1.3), hF * mtf(0.15), hK * mtf(0.35), hC * mtf(1.7))
       // (dyed card: fewer loose pale hairs, they look combed. The real one is a felt: references/14 construction-paper__magenta)
