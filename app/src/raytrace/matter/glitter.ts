@@ -42,8 +42,11 @@ fn cardShare(k: Chip) -> f32 { let h = hash4(floor(k.mid * 40.0) + 3.0).x; retur
 const CARD_MEAN = 1.6;   // (makes up for the deeper ones)
 /** Between the dyed flakes lie undyed ones, bright as foil: they flash in the colour of the lamp, white by day. (The owner: a deep colour, but more and whiter sparks.) */
 const BARE_SHARE = 0.2;
-/** ... but hardly any among dark ones: black glitter is black flakes, near black with fine dim sparks (reference 12 papercut__snowman-card, its eyes and buttons: 0.03 on average, 4 % of it over 0.1). */
-fn bareShare(dye: vec3f) -> f32 { return mix(0.03, BARE_SHARE, cardBright(dye)); }
+/** ... but fewer among dark ones: black glitter is near black with fine sparks (reference 12 papercut__snowman-card, its eyes and buttons: 0.03 on average, 4 % of it over 0.1). */
+fn bareShare(dye: vec3f) -> f32 { return mix(0.024, BARE_SHARE, cardBright(dye)); }
+/** In a dark sheet such a flake is a mirror and nothing else: dark until it has the lamp, then as bright as in a red one. Lit from all sides as well, it lay there like dust. */
+fn bareGlow(dye: vec3f) -> f32 { return BARE_GLOW * cardBright(dye); }
+fn bareRough(dye: vec3f) -> f32 { return mix(0.08, BARE_ROUGH, cardBright(dye)); }
 /** 0 = black or nearly, 1 = a colour (red, blue, gold). */
 fn cardBright(dye: vec3f) -> f32 { return smoothstep(0.05, 0.35, max(dye.x, max(dye.y, dye.z))); }
 /** Every flake has a clear skin that mirrors a little of the room. A colour is what a sheet looks like, so in a dark one this much of it is not dye. */
