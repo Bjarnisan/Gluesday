@@ -362,11 +362,12 @@ const FRAG_SURFACE = /* glsl */ `
   #endif
   #ifdef P_WEAR
     #if defined( P_CRUMPLE ) && ( defined( P_INK ) || defined( P_SCREEN ) )
-      // the print cracks off the sharpest ridges
+      // the print cracks off the sharpest ridges: barely there on a handled sheet, plain on a crumpled one (as Standard, piece.ts).
+      // The mix is linear light, where a little white over a dark print already shows as a line
       float RD = max( 0.2, px );
       #define P_BEND( ax ) ( pSlope( texture2D( pCrumpleTex, ( fm + RD * ax ) / pCrumple.x + pOffset.yz ) ) - pSlope( texture2D( pCrumpleTex, ( fm - RD * ax ) / pCrumple.x + pOffset.yz ) ) )
       float bend = - ( P_BEND( vec2( 1.0, 0.0 ) ).x + P_BEND( vec2( 0.0, 1.0 ) ).y ) / ( 2.0 * RD );
-      col = mix( col, pCoreCol, min( pWear.x * pWear.x, 0.65 ) * smoothstep( 1.8, 3.4, bend + 0.35 * hF + 0.35 * hT ) );
+      col = mix( col, pCoreCol, 0.12 * pWear.x * pWear.x * smoothstep( 1.8, 3.4, bend + 0.35 * hF + 0.35 * hT ) );
     #endif
     if ( pWear.y > 0.0 ) {
       // yellowing from the edges inwards, a brown rim, foxing (as render/shaders/paper.ts applyAging)
