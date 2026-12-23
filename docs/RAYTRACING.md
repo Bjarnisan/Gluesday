@@ -496,12 +496,12 @@ is left out of that picture, and "Only the card" has none. A card that stands or
 
 **A second light in every shot** (`photo/places/second.ts`). Across one plain white sheet in a real photo it gets 8 to 31 % darker and red against
 blue changes by 3 to 25 %; under one lamp and an even haze the colour changed by 1 %, which reads as grey paper. So every shot has a second lamp
-from the other side: warm by day, bluish in the evening (a screen or a window). `shade.ts` works out the light at 35 places of a white card, and
+from one side: warm by day, bluish in the evening (a screen or a window). `shade.ts` works out the light at 35 places of a white card, and
 `settle()` picks the lamp's share from it: enough for the colour change this shot is to have (2 to 30 %; 14 to 21 % in a card's first shot), as long
 as the darkest place keeps within 24 % (the card's bend comes on top). It is added before `whiteAt()` and `shareOut()` (light.ts), so the camera
 takes its colour away in the middle and only the ends differ. Not with a flash, and not without a shot number. `developed()` in `shade.ts` is a copy
 of the camera's curve for white in `photo/wgsl.ts`: change both.
-When the card stands, the main light keeps all of its strength: the front gets nothing back from the second lamp and would turn grey.
+When the card stands, the main light keeps all of its strength: the front gets little back from the second lamp and would turn grey. The side that faces the second lamp gets at most 15 % of what the front gets, or it would be as bright and orange.
 
 **What the surroundings do to white.** The tracer carries this by itself; nothing is added by hand. A sheet that lies flat looks at the ceiling: it
 is the same white on wood and on the green mat, and a flat coloured piece leaves no tint beside it. A sheet that stands does get it, strongest at
