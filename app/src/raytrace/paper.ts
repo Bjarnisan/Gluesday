@@ -1,7 +1,7 @@
 /** The 3D paper material's own numbers and textures (three/material), in the form the tracer reads: both 3D modes show one paper. */
 import type { PaperPbr } from '../three/material/params';
 import { CRUMPLE_CELLS, FIBRE_TILE_MM, FORM_CELLS, TOOTH_CELLS, crumpleData, facetData, fibreData, formData, toothData } from '../three/material/textures';
-import { formTile, paperTile, reliefTile } from '../three/material/paperTiles';
+import { formTile, paperTile, reliefTile, warmSpecks } from '../three/material/paperTiles';
 import type { PaperTypeId } from '../model/types';
 import { luminance, type RtPaper, type V3 } from './scene';
 
@@ -46,6 +46,16 @@ export function ownLevels(id: PaperTypeId, flocMm: number): Uint8Array<ArrayBuff
   if (!l) own.set(id, (l = [reliefTile(paperTile(id)!), formTile(paperTile(id)!, flocMm)].map((d) => mipChain(d, 1024))));
   return l;
 }
+/** How light grey board is on average, bits of other paper and all (surface.ts withStrands, in light and dark only). */
+function bitsMean(id: PaperTypeId, L: number, tint: number, paleK: number, darkK: number): number {
+  const { pale, dark } = paperTile(id)!, step = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  let sum = 0, n = 0;
+  for (let i = 0; i < pale.length; i += 7, n++) {
+    const p = pale[i], ochre = step(0.25, 0.55, Math.min(p, dark[i])), d = dark[i] * (1 - ochre), c = L + (L ** 0.75 - L) * Math.min(1, p * paleK), white = c + (0.76 - c) * step(0.64, 0.76, p);
+    sum += (c + 0.85 * (white + (0.34 - white) * ochre - c)) * (1 - 0.5 * step(0.68, 0.84, d)) * (1 - Math.min(1, d * darkK) * (1 - tint));
+  }
+  return sum / n;
+}
 const shares = new Map<PaperTypeId, [number, number]>();
 /**
  * What keeps the sheet at its own colour (three/material/paperTiles.ts tileTone is meant for the same, but takes the two copies of the tile for
@@ -64,6 +74,7 @@ function toneOf(id: PaperTypeId, colour: V3, tint: V3, paleK: number, darkK: num
     shares.set(id, (s = [(3 * s[0]) / n, (3 * s[1]) / n]));
   }
   const L = Math.max(luminance(colour), 1e-3);
+  if (warmSpecks(id)) return L / bitsMean(id, L, luminance(tint), paleK, darkK);
   return 1 / ((1 + paleK * s[0] * ((0.45 * (1 - L)) / L)) * (1 - darkK * s[1] * (1 - luminance(tint))));
 }
 /** The same sheet with the paper's own structure in it, if it has one. */

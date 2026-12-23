@@ -8,7 +8,8 @@
 
 import { WEAR_WOOD } from './wear';
 
-export const WOOD = /* glsl */ `
+/** What any wood is painted from. */
+export const WOOD_PARTS = /* glsl */ `
 ${WEAR_WOOD}
 /** Value noise that never repeats (vnoise comes round after 256 cells: a few centimetres of fibres). */
 float grain(vec2 p) {
@@ -49,6 +50,9 @@ float scratch(vec2 p, float cell, float seed, float pix) {
   float t = dot(q, d), y = dot(q, vec2(-d.y, d.x)) + 0.004 * t * t * (h.w - 0.5);
   return covers(y, 0.02, max(pix, 0.04)) * (1.0 - smoothstep(0.6, 1.0, abs(t) / l)) * h.w;
 }
+`;
+
+export const WOOD = /* glsl */ `${WOOD_PARTS.slice(0, -1)}
 void photoWood(vec2 pmm, vec2 pc, float pixMm, out vec3 alb, out vec2 grad, out float gloss, out float rough) {
   // ---- the boards, as in surface()
   float pw = 150.0;
