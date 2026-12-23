@@ -307,6 +307,7 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   are sharp, more so near a corner point, soft ones stay bends, and a third of what the facets left out comes back as slow waves. Where folds meet the
   sheet is pinched to a point with one to three short arms (`pinches`, seeded, not simulated); they never change how high the sheet stands over
   more than 3.5 mm, and paper that comes down to the table lies on it. Cracks in the print move onto the straight fold they belong to.
+  All these sizes are for card and shrink in thinner paper (`fineOf`: tissue half), as the ball itself has more and finer folds there (`crumple/story.ts` `stepFor`).
 - `onGlue.ts`: a bead is laid with a flat top and then drawn up into a dome (`matter/bead.ts`). Poured glitter was drowned in it: films now ride up on
   the dome, and paper and craft things press it flat under them.
 - Clear film gets no side (it was a dark line), and the cloth threads painted at the torn ends of duct tape go whole: their thick bits stayed as loose crumbs.

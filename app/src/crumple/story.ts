@@ -13,9 +13,15 @@ import { aim, bodyOf, fly, qAxis, qBack, qMat, qMul, qPart, type Flight, type Qu
 /** How much of a crease the paper keeps once it is opened (`keep`), and how soft a bend it forgets altogether (`dead`, rad). */
 const KEEP = 0.62;
 const DEAD = 0.18;
-/** Side of a triangle for a 5 x 7 inch card (mm); a larger card gets larger ones, so the time stays the same. */
+/** Side of a triangle for a 5 x 7 inch card 0.3 mm thick (mm). Thin paper takes more and finer folds, a thick board few and wide ones; a larger sheet has larger ones, though not as much larger as it is. */
 export const STEP_MM = 2.95;
-export const stepFor = (w: number, h: number): number => STEP_MM * Math.sqrt((w * h) / (127 * 177.8));
+const CARD_THICK = 0.3, BY_THICKNESS = 0.12, BY_SIZE = 0.6;
+/** Thinner than a sheet for the printer (mm) it gives way everywhere: tissue. */
+const LIMP = 0.1, BY_LIMP = 0.36;
+/** So many points at most while the film has to keep up, and when nobody watches. */
+export const MOST_POINTS = { watched: 4000, unseen: 12000 };
+export const stepFor = (w: number, h: number, thicknessMm = CARD_THICK, points = MOST_POINTS.watched): number =>
+  Math.max(STEP_MM * Math.sqrt((w * h) / (127 * 177.8)) ** BY_SIZE * (Math.max(0.02, thicknessMm) / CARD_THICK) ** BY_THICKNESS * Math.min(1, Math.max(0.02, thicknessMm) / LIMP) ** BY_LIMP, Math.sqrt((w * h) / (0.82 * points)));
 
 export type Phase = 'squeeze' | 'throw' | 'lie' | 'fetch' | 'open' | 'smooth';
 /** A hand, seen from above: the middle of its palm. */
@@ -44,8 +50,10 @@ export interface StoryInput {
   w: number;
   h: number;
   seed: number;
-  /** Side of a triangle, mm (absent = stepFor). */
+  /** Side of a triangle, mm (absent = stepFor), and what that depends on: how thick the paper is, and the most points there may be. */
   step?: number;
+  thicknessMm?: number;
+  points?: number;
   /** 0 plain card .. 1 a glued piece on it, at card mm. */
   solid(x: number, y: number): number;
   /** 0 bare paper .. 1 something to look at that will stay on (absent = solid). The ball likes to lie with that upwards. */
@@ -167,7 +175,8 @@ export function runStory(input: StoryInput, emit: (f: StoryFrame) => void, tell:
 
 /**
  * The same in small pieces, so that whoever runs it can listen in between. As soon as `hurry` says so nobody is looking any more: no
- * more frames, no throw, and longer steps to the same end.
+ * more frames, no throw, and longer steps to the same end. Not in the presses: with fewer steps the first grab digs less, and the middle of
+ * the sheet stayed without a fold.
  */
 export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell: StoryNews, hurry: () => boolean): Generator<void, StoryResult> {
   const { w, h, seed } = input;
@@ -175,7 +184,7 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
   /** The next of `n` steps after `s`. */
   const next = (s: number, n: number, stride: number): number => (s >= n ? n + 1 : Math.min(n, s + (hurry() ? stride : 1)));
   const big = Math.sqrt((w * h) / (127 * 177.8));
-  const sheet = makeSheet(w, h, input.step ?? stepFor(w, h), seed);
+  const sheet = makeSheet(w, h, input.step ?? stepFor(w, h, input.thicknessMm, input.points), seed);
   const cloth = new Cloth(sheet, input.solid, seed + 1);
   tell.sheet?.(sheet);
   const { mat, bend } = sheet;
@@ -290,7 +299,7 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
       const ways = Array.from({ length: 8 }, (_, i): [V3, number] => [[Math.cos(first + i * 0.7854), Math.sin(first + i * 0.7854), 0.45], 1.35 + 0.3 * rnd()]);
       turn = ways.map((way) => ({ way, worth: seen(qAxis(way[0], way[1])) })).reduce((p, q) => (q.worth > p.worth ? q : p)).way;
     }
-    for (let s = 1; s <= part.steps; s = next(s, part.steps, part.turn ? 4 : 2.6)) {
+    for (let s = 1; s <= part.steps; s++) {
       yield;
       const u = s / part.steps;
       // (a press starts hard and dies away against the paper; opening and turning start and end softly)

@@ -4,13 +4,15 @@
  */
 import { bakeLines, bakeSheet } from './bake';
 import { decodeSheet, encodeSheet } from './format';
-import { storyOf, type Marks, type StoryFrame } from './story';
+import { MOST_POINTS, storyOf, type Marks, type StoryFrame } from './story';
 
 export interface StoryJob {
   do: 'story';
   w: number;
   h: number;
   seed: number;
+  /** Of the card's paper. */
+  thicknessMm: number;
   /** How much stiffer the glued pieces make the card, 0..255, and where the paper has a white core (first row = top of the card). */
   solid: { w: number; h: number; data: Uint8Array };
   /** How much there is to see that stays on (survey.ts), on the same cells. */
@@ -60,7 +62,7 @@ async function story(job: StoryJob): Promise<void> {
   const at = (g: StoryJob['solid']) => (x: number, y: number) =>
     g.data[Math.min(g.h - 1, Math.max(0, Math.floor((0.5 - y / h) * g.h))) * g.w + Math.min(g.w - 1, Math.max(0, Math.floor((x / w + 0.5) * g.w)))] / 255;
   const it = storyOf(
-    { w, h, seed: job.seed, solid: at(job.solid), sight: at(job.sight) },
+    { w, h, seed: job.seed, thicknessMm: job.thicknessMm, points: hurried ? MOST_POINTS.unseen : MOST_POINTS.watched, solid: at(job.solid), sight: at(job.sight) },
     (frame) => self_.postMessage({ is: 'frame', frame } satisfies StoryMessage, [frame.pos.buffer]),
     {
       sheet: ({ mat, tris }) => self_.postMessage({ is: 'sheet', mat, tris } satisfies StoryMessage),
