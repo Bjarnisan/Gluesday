@@ -3,6 +3,7 @@
  * (or none), what is in the file, and the button that makes it. The rendering code is loaded here, when first used.
  */
 import { useEffect, useRef, useState } from 'react';
+import { asCut } from '../../model/cardShapes';
 import { useStore } from '../../state/store';
 import { Button, Field, Spinner, StickyNote, TextArea } from '../../ui/kit';
 import './sendEnvelope.css';
@@ -33,7 +34,7 @@ export function SendEnvelope() {
     const t = setTimeout(async () => {
       try {
         const art = await import('../art');
-        if (card.current?.of !== project) card.current = { of: project, bmp: art.cardPictures(project, true).then((p) => p[0].bmp) };
+        if (card.current?.of !== project) card.current = { of: project, bmp: art.cardPictures(asCut(project), true).then((p) => p[0].bmp) };
         const c = await art.frontPicture(project, name, await card.current.bmp);
         const url = URL.createObjectURL(await c.convertToBlob({ type: 'image/jpeg', quality: 0.85 }));
         urls.current.push(url);

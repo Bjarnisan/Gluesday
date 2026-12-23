@@ -96,6 +96,7 @@ export function inputOf(project: Project): QuickInput | null {
     ...(q.letters ? { letters: q.letters } : {}),
     ...(q.ink ? { ink: q.ink } : {}),
     ...(q.setPicked ? { set: q.set } : {}),
+    ...(project.background.shape || project.background.overEdge ? { edge: { shape: project.background.shape, overEdge: project.background.overEdge } } : {}),
     id: project.id, now: project.createdAt,
   };
 }

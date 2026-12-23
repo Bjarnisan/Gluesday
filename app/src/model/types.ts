@@ -542,6 +542,8 @@ export interface Background {
   edge: CutToolId | 'clean';
   /** The card's shape (model/cardShapes.ts). Absent = a rectangle. */
   shape?: import('./cardShapes').CardShape;
+  /** Never saved, only on a page taken out of a torn rectangle that opens (pageProject): which page it is, for its fold stays whole. (A shape has its own.) */
+  leaf?: import('./cardShapes').Leaf;
   /** What reaches over the card's edge: cut off there (absent), or left to stick out. A piece can say otherwise (LayerBase.overEdge). */
   overEdge?: 'out';
   /** What the card lies on when the table is shown (Finish showSurface, see model/captureLayout.ts). */

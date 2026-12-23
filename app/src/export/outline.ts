@@ -4,7 +4,22 @@
  * pixels in, pixels and rings out. outlineDraw.ts puts them on the page.
  */
 import { marchingSquares } from '../geometry/contour';
-import { rdp, signedArea, type Ring } from '../geometry/polygon';
+import { bounds, pointInRings, rdp, signedArea, type Ring } from '../geometry/polygon';
+
+/** The largest upright box in an outline, for a few lines of words: at least as wide as it is high. */
+export function roomIn(rings: readonly Ring[], step = 1.5): { x: number; y: number; w: number; h: number } | null {
+  if (!rings.length) return null;
+  const b = bounds(rings), nx = Math.floor((b.maxX - b.minX) / step), ny = Math.floor((b.maxY - b.minY) / step), high = new Int32Array(nx);
+  let best = 0, at: { x: number; y: number; w: number; h: number } | null = null;
+  for (let j = 0; j < ny; j++) {
+    for (let i = 0; i < nx; i++) high[i] = pointInRings(b.minX + (i + 0.5) * step, b.minY + (j + 0.5) * step, rings) ? high[i] + 1 : 0;
+    for (let i = 0; i < nx; i++) for (let k = i, h = Infinity; k < nx && (h = Math.min(h, high[k])) > 0; k++) {
+      const w = k - i + 1, use = Math.min(h, w);
+      if (w * use > best) { best = w * use; at = { x: b.minX + i * step, y: b.minY + (j + 1 - use) * step, w: w * step, h: use * step }; }
+    }
+  }
+  return at;
+}
 
 /** RGBA, as a canvas gives it. */
 export interface Pixels {
