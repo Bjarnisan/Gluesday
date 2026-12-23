@@ -197,7 +197,7 @@ fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
     // dye settles where the pulp is dense. White has none to settle
     // (a quarter is plain light and dark)
     var cl = m.form.y * cloud + m.form.z * blotch; let own = clamp(dot(col, vec3f(0.2126, 0.7152, 0.0722)), 0.02, 1.0);
-    if (M.pulp.x > 0.0) { cl += M.pulp.x * flocs(M, mm, M.pulp.y); }
+    if (M.pulp.x > 0.0) { cl += M.pulp.x * flocs(M, mm, M.pulp.y); if (M.felt.w > 0.5) { cl += M.pulp.x * slowCloud(M, mm); } }
     var c = col * exp(cl * min(-log(own), 1.0) * (0.25 + 0.75 * dyeShare(col)));
     if (M.nature.w > 0.0) { let k = HAIRS * M.nature.w * hairs(M, mm, px) * min(-log(own), 1.0); c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(k, 0.0, 0.6)) * exp(min(k, 0.0)); }
     let t = markTone(M, mm); c = mix(c, sqrt(max(c, vec3f(1e-4))) * 0.94, clamp(t.y * min(-log(own), 1.0), 0.0, 0.5)) * (1.0 - t.x * vec3f(0.9, 1.0, 1.15)) * old;

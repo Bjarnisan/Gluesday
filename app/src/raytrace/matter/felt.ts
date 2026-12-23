@@ -12,7 +12,7 @@ const drawn = (seed: number): number => mulberry32(hashSeed(Math.round(seed * 99
  */
 export const feltOf = (seed: number, smooth = false): number => (smooth ? 0.5 * 2.3 ** drawn(seed) : 0.75 * 1.75 ** drawn(seed));
 
-/** M.felt: slope, size mm, 1 = a smooth sheet. */
+/** M.felt: slope, size mm, 1 = a smooth sheet, 1 = dyed construction paper. */
 export const FELT_WGSL = /* wgsl */ `
 /** vnoise and its slope. */
 fn hdnoise(p: vec2f) -> vec3f {
@@ -28,7 +28,9 @@ fn toothSlope(M: Matter, p: vec2f) -> vec2f {
     let mm = M.felt.y * vec4f(0.5, 0.85, 1.5, 2.9)[k]; let l = mm * vec2f(1.2, 0.82);
     // (some places have more of it than others)
     let w = M.felt.x * vec4f(0.5, 1.0, 0.8, 0.5)[k] * (0.7 + 0.6 * vnoise(q / 6.0 + 7.0 * f32(k)));
-    let g = hdnoise(vec2f(dot(q, u), dot(q, v)) / l + 19.0 * f32(k)).yz * vec2f(0.82 / 1.2, 1.0);
+    let at = vec2f(dot(q, u), dot(q, v)) / l + 19.0 * f32(k); var g = hdnoise(at).yz * vec2f(0.82 / 1.2, 1.0);
+    // (dyed sheets: a lamp from one side shows no streaks across the light. Half is slope turned a quarter, as in smoothSlope)
+    if (M.felt.w > 0.5) { let h = hdnoise(at + vec2f(137.0, 71.0)).yz * vec2f(0.82 / 1.2, 1.0); g = 0.707 * (g + vec2f(-h.y, h.x)); }
     s += 1.5 * w * (u * g.x + v * g.y);
   }
   return s;
