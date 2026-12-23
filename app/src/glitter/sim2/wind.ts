@@ -21,8 +21,14 @@
  * Units: mm, ms, m/s (= mm/ms). Pure and DOM-free; arithmetic only; Float32 everywhere, so every engine gives the same bytes.
  */
 import type { Card2 } from './card';
-import { jetAt, jetGust, poseAt, COS_A, LIP_D, type BlowPlan, type Pose } from './breath';
-import { bell, noise3 } from './det';
+import * as breath from './breath';
+import type { BlowPlan, Pose } from './breath';
+import * as det from './det';
+
+// Local names for helpers called per flake (as in blow2.ts): vitest's module runner reaches imports through getters,
+// which would keep them from being inlined. In the app and in plain Node this changes nothing.
+const { jetAt, jetGust, poseAt, COS_A, LIP_D } = breath;
+const { bell, noise3 } = det;
 
 /** Thickness of the layer the jet pours into (mm): sets how fast a given flux spreads. ESTIMATE (wall jet half height near impact). */
 export const LAYER_MM = 6;

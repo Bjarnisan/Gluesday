@@ -121,6 +121,24 @@ describe('a redrawn picture that has moved', () => {
   });
 });
 
+describe('along the outline of a card that the generator made lighter', () => {
+  // a blue card on a tan table; redrawn, only the card is lighter
+  const two = (blue: [number, number, number]): PixelImage => {
+    const data = new Uint8Array(W * H * 4);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) data.set([...(x < 150 ? [200, 170, 130] : blue), 255], 4 * (y * W + x));
+    return { width: W, height: H, data };
+  };
+  const out = compose(two([60, 80, 110]), two([80, 106, 146]), { edges: box(142, 0, 158, H) });
+  const at = (x: number) => [...out.data.slice(4 * (200 * W + x), 4 * (200 * W + x) + 3)];
+
+  it('the table beside it has no pale rim', () => {
+    for (const x of [144, 147, 149]) at(x).forEach((v, c) => expect(Math.abs(v - at(60)[c])).toBeLessThan(5));
+  });
+  it('and the card is as light up to its edge as further in', () => {
+    for (const x of [150, 153, 156]) at(x).forEach((v, c) => expect(Math.abs(v - at(240)[c])).toBeLessThan(5));
+  });
+});
+
 describe('outlines and marks', () => {
   const exact = card(base);
   const all = box(0, 0, W, H);

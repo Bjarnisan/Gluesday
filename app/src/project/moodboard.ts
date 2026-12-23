@@ -4,7 +4,7 @@
  */
 import { allLayers } from '../model/pages';
 import type { AssetMeta, AssetSource, ID } from '../model/types';
-import { useStore } from '../state/store';
+import { sameCard, useStore } from '../state/store';
 import { putAsset } from '../assets/assetStore';
 import { preparePhoto, isImageFile, photoName } from './photos';
 import { toast } from '../ui/project/overlays';
@@ -20,6 +20,11 @@ export type RefAssetMeta = AssetMeta;
 export function moodBoardMetas(): AssetMeta[] {
   const p = useStore.getState().project;
   return p.referenceAssetIds.map((id) => p.assets[id]).filter(Boolean);
+}
+
+/** The pictures belong to the card they were meant for, and that card is gone. */
+function cardChanged(): void {
+  toast('The pictures were not pinned: another card was opened before they were ready.', 'warn', 9000);
 }
 
 function addMetas(metas: AssetMeta[], label: string): void {
@@ -46,6 +51,7 @@ export async function addLibraryImageToMoodBoard(urls: string[], title: string, 
     const existing = findOnMoodBoard(source.category, source.file);
     if (existing) return useStore.getState().project.assets[existing];
   }
+  const still = sameCard();
   let blob: Blob | null = null;
   for (const u of urls) {
     try {
@@ -66,6 +72,10 @@ export async function addLibraryImageToMoodBoard(urls: string[], title: string, 
   }
   const prepared = await preparePhoto(Object.assign(blob, { name: source.file }), REF_MAX_SIDE);
   const meta = await putAsset(prepared, 'reference', title || source.file || 'Reference');
+  if (!still()) {
+    cardChanged();
+    return null;
+  }
   const full: AssetMeta = { ...meta, source: { ...source, url: source.url ?? urls[0] } };
   addMetas([full], 'Pin reference');
   useStore.getState().setUi({ status: `Pinned “${full.name}” to the mood board` });
@@ -75,13 +85,20 @@ export async function addLibraryImageToMoodBoard(urls: string[], title: string, 
 /** Adds the user's own pictures to the mood board. */
 export async function addFilesToMoodBoard(files: File[]): Promise<AssetMeta[]> {
   const out: AssetMeta[] = [];
+  const still = sameCard();
   for (const f of files.filter(isImageFile)) {
+    if (!still()) break;
     try {
       const b = await preparePhoto(f, REF_MAX_SIDE);
+      if (!still()) break;
       out.push(await putAsset(b, 'reference', photoName(f.name, 'Reference')));
     } catch (e) {
       toast(`${f.name}: ${(e as Error).message}`, 'error');
     }
+  }
+  if (!still()) {
+    cardChanged();
+    return [];
   }
   if (out.length) addMetas(out, out.length > 1 ? `Pin ${out.length} references` : 'Pin reference');
   return out;

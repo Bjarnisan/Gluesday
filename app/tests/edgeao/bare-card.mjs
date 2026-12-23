@@ -37,6 +37,12 @@ async function capturePage(spec) {
   await e.whenWarm();
   await e.whenIdle();
   const input = e.renderInput(e.project);
+  // The finished picture, not a stand-in: the same question that a saved file asks (src/render/onItsWay.ts).
+  const { drawAfresh, drawWhole, lacksOf } = await import('/src/render/onItsWay.ts');
+  const ready = await drawWhole(() => r, () => { r.invalidate(); r.render(input, 1); }, { again: 5, limitMs: 120000 });
+  if (ready.lacks.length) throw new Error(`GATE: the picture is not finished, still missing: ${ready.lacks.join(', ')}`);
+  await e.whenIdle();
+  drawAfresh(r);
   const hex = async (u8) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', u8)), (b) => b.toString(16).padStart(2, '0')).join('');
   const readTex = (tex, w, h) => {
     const fb = gl.createFramebuffer();
@@ -62,6 +68,7 @@ async function capturePage(spec) {
   const rec = { scale: 1, width: px.width, height: px.height };
   out.exports['default@1'] = rec;
   jobs.push(hex(px.data).then((h) => { rec.sha256 = h; }));
+  if (lacksOf(r).length) throw new Error(`GATE: a stand-in was drawn during the capture, missing: ${lacksOf(r).join(', ')}`);
   await Promise.all(jobs);
   e.requestRender();
   return out;
@@ -109,7 +116,7 @@ if (mode === 'capture') {
     code = 1;
   } else {
     mkdirSync(dirname(GOLDEN), { recursive: true });
-    writeFileSync(GOLDEN, JSON.stringify({ recorded: new Date().toISOString().slice(0, 10), gpu: a.env.renderer, note: 'bare card (no piece, table shown), recorded BEFORE the edge shadow shader (lane E1); re-recorded by lane DET with the GPU settle burn-in (tests/zoom/lib.mjs settleGpu): the earlier file held the scale-1 render and the export in the transient driver code variant, this one holds the steady variant (bit-identical to the first-use variant)', ...a }, null, 1) + '\n');
+    writeFileSync(GOLDEN, JSON.stringify({ recorded: new Date().toISOString().slice(0, 10), gpu: a.env.renderer, note: String(flag('note', 'bare card (no piece, table shown)')), ...a }, null, 1) + '\n');
     console.log(`PASS bare record: ${fa.size} hashes identical in two fresh runs -> ${GOLDEN}`);
   }
 } else {

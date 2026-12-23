@@ -18,6 +18,7 @@
  *   1: R16F/RGBA16F height (mm above the table) — written by paper pieces, read by shadows.
  * Passes that only colour must disable attachment 1 (target.bindDrawBuffers([true,false])).
  */
+import type { OwnEdge } from '../build/ownTear';
 import type { CaptureProjectView, CaptureSettings, EnvironmentId, GlitterLayer, GlueLayer, Layer, Project, ProjectStyle, Rect, RGB3, TapeLayer } from '../model/types';
 import type { CaptureEnvInfo, CaptureFeature, CaptureLightingRequest } from '../model/capture';
 import type { CaptureLayout, RasterSpec } from '../model/captureLayout';
@@ -35,6 +36,8 @@ export interface RenderLayer {
   elevationMm: number;
   /** Layer-local build px -> canvas px affine. */
   layerMatrix: Mat3;
+  /** Tape across the card's torn edge: where it tore on its own line (build/ownTear.ts tapeTear), in place of the card's. */
+  ownEdge?: OwnEdge;
 }
 
 export interface RenderInput {
@@ -217,6 +220,8 @@ export interface PassContext {
   env?: { tex: WebGLTexture; floor: readonly number[]; m: ArrayLike<number> };
   /** The frame's layers in draw order (hot glue is pressed flat by pieces lying on it and steps over pieces under it). */
   layers?: readonly RenderLayer[];
+  /** Something is drawn in a simpler way for now, `until` it has come: a file waits for it and draws again (render/onItsWay.ts). */
+  lack?: (what: string, until: Promise<unknown>) => void;
 }
 
 /** Textures of a piece, uploaded by the renderer. */

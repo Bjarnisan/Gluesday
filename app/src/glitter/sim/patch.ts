@@ -136,34 +136,37 @@ const FEATHER_RINGS = [0.5, 1.1, 1.8];
  * outline of the stroke. Proximity to the rim is the share of 8 probes per ring (0.5, 1.1, 1.8 mm out) that fall on bare card.
  */
 export function featherGlueEdges(m: PatchMap, seed: number, grab: Uint8Array, fw: number, fh: number, cell: number): void {
-  const inv = 1 / cell;
-  const probe = (x: number, y: number): number => {
-    const i = Math.floor(x * inv);
-    const j = Math.floor(y * inv);
-    return i >= 0 && j >= 0 && i < fw && j < fh && grab[j * fw + i] ? 0 : 1;
-  };
-  const D = 0.7071;
   for (let j = 0; j < m.h; j++) {
     for (let i = 0; i < m.w; i++) {
       const k = j * m.w + i;
       if (!m.data[k]) continue;
-      const x = m.x0 + (i + 0.5) * PATCH_CELL_MM;
-      const y = m.y0 + (j + 0.5) * PATCH_CELL_MM;
-      let bare = 0;
-      let w = 0;
-      for (let r = 0; r < 3; r++) {
-        const d = FEATHER_RINGS[r];
-        const dd = d * D;
-        const s = probe(x + d, y) + probe(x - d, y) + probe(x, y + d) + probe(x, y - d) + probe(x + dd, y + dd) + probe(x - dd, y + dd) + probe(x + dd, y - dd) + probe(x - dd, y - dd);
-        bare += s * (3 - r);
-        w += 8 * (3 - r);
-      }
-      if (!bare) continue;
-      const near = bare / w; // 0 deep inside .. about 0.5 on the rim
-      const reach = 0.25 + 0.75 * luck(patchNoise((seed ^ 0x9e3779b1) >>> 0, x * 2.2, y * 2.2), 0.25, 0.75);
-      m.data[k] = Math.round(m.data[k] * Math.max(0, 1 - Math.min(1, near * 2.4) * reach * 1.15));
+      m.data[k] = Math.round(m.data[k] * featherAt(seed, grab, fw, fh, cell, m.x0 + (i + 0.5) * PATCH_CELL_MM, m.y0 + (j + 0.5) * PATCH_CELL_MM));
     }
   }
+}
+
+/** The share of the glue's grab left at (x, y) mm by the thinning near its rim (see featherGlueEdges): 1 deep inside. */
+export function featherAt(seed: number, grab: Uint8Array, fw: number, fh: number, cell: number, x: number, y: number): number {
+  const inv = 1 / cell;
+  const probe = (px: number, py: number): number => {
+    const i = Math.floor(px * inv);
+    const j = Math.floor(py * inv);
+    return i >= 0 && j >= 0 && i < fw && j < fh && grab[j * fw + i] ? 0 : 1;
+  };
+  const D = 0.7071;
+  let bare = 0;
+  let w = 0;
+  for (let r = 0; r < 3; r++) {
+    const d = FEATHER_RINGS[r];
+    const dd = d * D;
+    const s = probe(x + d, y) + probe(x - d, y) + probe(x, y + d) + probe(x, y - d) + probe(x + dd, y + dd) + probe(x - dd, y + dd) + probe(x + dd, y - dd) + probe(x - dd, y - dd);
+    bare += s * (3 - r);
+    w += 8 * (3 - r);
+  }
+  if (!bare) return 1;
+  const near = bare / w; // 0 deep inside .. about 0.5 on the rim
+  const reach = 0.25 + 0.75 * luck(patchNoise((seed ^ 0x9e3779b1) >>> 0, x * 2.2, y * 2.2), 0.25, 0.75);
+  return Math.max(0, 1 - Math.min(1, near * 2.4) * reach * 1.15);
 }
 
 /** The density (0..1) of a baked map at (x, y) mm; 1 outside the box. */
