@@ -18,6 +18,7 @@ import { FELT, LINEN } from './cloth';
 import { breathe, painted } from './heavy';
 import { KRAFT } from './kraft';
 import { MAT, matUniforms } from './matLook';
+import { GREY_PAPER } from './places/greyPaper';
 import { VARNISHED } from './places/varnish';
 import { LIVED_IN, wearUniforms } from './wear';
 import { WOOD } from './wood';
@@ -26,13 +27,13 @@ const VS = `#version 300 es
 layout(location=0) in vec2 a_unit;
 out vec2 v_uv;
 void main() { v_uv = a_unit; gl_Position = vec4(a_unit * 2.0 - 1.0, 0.0, 1.0); }`;
-type Look = 'wood' | 'dark' | 'mat' | 'linen' | 'kraft' | 'felt' | 'other';
+type Look = 'wood' | 'dark' | 'grey' | 'mat' | 'linen' | 'kraft' | 'felt' | 'other';
 /** Each look: its text, and how it is called. (`other`: the plain backdrop, as everywhere in the program.) */
 const LOOKS: Record<Look, [glsl: string, call: string]> = {
-  wood: [WOOD, 'photoWood(p, pc, '], dark: [VARNISHED, 'photoVarnished(p, pc, '], mat: [MAT, 'photoMat(p, '], linen: [LINEN, 'photoLinen(p, '], kraft: [KRAFT, 'photoKraft(p, '], felt: [FELT, 'photoFelt(p, '], other: [SURFACES, 'surface(u_kind, p, '],
+  wood: [WOOD, 'photoWood(p, pc, '], dark: [VARNISHED, 'photoVarnished(p, pc, '], grey: [GREY_PAPER, 'photoStudio(p, pc, '], mat: [MAT, 'photoMat(p, '], linen: [LINEN, 'photoLinen(p, '], kraft: [KRAFT, 'photoKraft(p, '], felt: [FELT, 'photoFelt(p, '], other: [SURFACES, 'surface(u_kind, p, '],
 };
 /** By the number of the surface (three/render/table.ts SURFACE_KIND); what is not there is `other`. */
-const BY_KIND: Partial<Record<number, Look>> = { 1: 'wood', 3: 'linen', 4: 'kraft', 5: 'felt', 6: 'dark' };
+const BY_KIND: Partial<Record<number, Look>> = { 1: 'wood', 3: 'linen', 4: 'kraft', 5: 'felt', 6: 'dark', 7: 'grey' };
 const FS = (look: Look): string => /* glsl */ `${HEADER}
 in vec2 v_uv;
 out vec4 o;
@@ -148,7 +149,7 @@ export async function paintTable(kit: GLKit, noise: WebGLTexture, project: Proje
         .f('u_rect', ...rect).f('u_turn', ...(look === 'mat' ? [1, 0, 0, 0] : turn)).f('u_mid', w / 2, h / 2).f('u_pix', rect[2] / px)
         .i('u_what', what);
       if (look === 'other') p.i('u_kind', SURFACE_KIND[project.background.surface]);
-      if (look === 'wood' || look === 'dark' || look === 'mat') for (const [name, ...value] of [['u_lived', LIVED_IN.on] as const, ...wearUniforms(project.id, w, h)]) p.f(name, ...value);
+      if (look === 'wood' || look === 'dark' || look === 'grey' || look === 'mat') for (const [name, ...value] of [['u_lived', LIVED_IN.on] as const, ...wearUniforms(project.id, w, h)]) p.f(name, ...value);
       if (look === 'mat') for (const [name, ...value] of matUniforms(mat!)) p.f(name, ...value);
       kit.drawQuad();
       await painted(gl);

@@ -6,9 +6,8 @@
 import { DARK_WOOD } from '../../../render/shaders/darkWood';
 import { WOOD_PARTS } from '../wood';
 
-export const VARNISHED = /* glsl */ `
-${WOOD_PARTS}
-${DARK_WOOD}
+/** Needs hash42. */
+export const SPECKS = /* glsl */ `
 /** Specks of dust: at most one in each cell of so many mm, of r.x to r.y mm radius, uneven. How much of the texel it covers. */
 float specks(vec2 p, float cell, vec2 r, float seed, float dense, float pix) {
   vec2 id = floor(p / cell);
@@ -21,7 +20,12 @@ float specks(vec2 p, float cell, vec2 r, float seed, float dense, float pix) {
   float w = max(size, 0.6 * pix);
   return (1.0 - smoothstep(0.6 * w, 1.2 * w, length(q))) * min(1.0, size * size / (w * w)) * (0.5 + 0.5 * k.z);
 }
-/** Something small fell on it or was pushed over it: a short bent groove, broad at one end. Returns how much of it is here and its slope. */
+`;
+
+export const VARNISHED = /* glsl */ `
+${WOOD_PARTS}
+${DARK_WOOD}
+${SPECKS}/** Something small fell on it or was pushed over it: a short bent groove, broad at one end. Returns how much of it is here and its slope. */
 vec3 nick(vec2 p, float cell, float seed, float dense, float pix) {
   vec2 id = floor(p / cell);
   vec4 h = hash42(id + seed), k = hash42(id.yx + seed * 1.9 + 3.0);

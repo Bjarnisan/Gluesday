@@ -13,6 +13,7 @@ import { across, addSecond, DARKEST, hazeOf, shareWith, SIDE, sideOf, upright, w
 import { blockers, seenOf } from '../places/shade';
 import { DEPTH, lying, shaded, shadowOn, standing, unseen } from '../places/shadow';
 import { colourWalls } from '../places/walls';
+import { backOf, roomFor, sweep } from '../places/behind';
 
 const W = 127, H = 178, TOP = 0.3, MID: V3 = [W / 2, H / 2, TOP], SHEET = { w: W, h: H, mid: MID };
 /** The window by day, or the lamp in the evening, as light.ts places them. */
@@ -196,5 +197,42 @@ describe('what takes light from the card', { timeout: 120000 }, () => {
     expect(f.n).toEqual([-0.5, -0.86, 0]);
     expect(Math.abs(f.y[2])).toBeCloseTo(H / 2, 0);
     expect(Math.hypot(...f.x)).toBeCloseTo(W / 2, 5);
+  });
+});
+
+describe('the studio paper behind a card that stands', () => {
+  const mid: V3 = [W / 2, H / 2, H / 2], front = (): Placed => { const p = lamps(true, true); for (const l of p.lamps) { l.center = [mid[0] - 550, mid[1] + 900, 500]; l.dir = [0.52, -0.85, 0]; } return p; };
+
+  it('begins on the table without a step, ends upright, and looks at the card all the way', () => {
+    const back = backOf(20), room = roomFor(front(), mid, back, H, (k) => hash01('p', 'behind', k))!, m = sweep(mid, back, room, 700, -0.05, [mid[0] - 1500, mid[1] - 1500, 3000, 3000], 3);
+    const at = (i: number, of: Float32Array = m.positions): V3 => [of[3 * i], of[3 * i + 1], of[3 * i + 2]], last = m.positions.length / 3 - 1;
+    expect(at(0)[2]).toBeLessThan(0.05);
+    expect(at(0, m.normals)[2]).toBeCloseTo(1, 6);
+    expect(at(last)[2]).toBeGreaterThan(690);
+    expect(Math.abs(at(last, m.normals)[2])).toBeLessThan(1e-6);
+    for (let i = 0; i <= last; i++) {
+      const [p, n] = [at(i), at(i, m.normals)];
+      expect(Math.hypot(...n)).toBeCloseTo(1, 5);
+      // (never nearer than a hand behind it, and the camera's side of it is the one that is lit)
+      expect((p[0] - mid[0]) * back[0] + (p[1] - mid[1]) * back[1]).toBeGreaterThan(160);
+      expect(n[0] * (mid[0] - p[0]) + n[1] * (mid[1] - p[1]) + n[2] * (900 - p[2])).toBeGreaterThan(0);
+      expect(m.uvs![2 * i]).toBeGreaterThanOrEqual(0);
+      expect(m.uvs![2 * i]).toBeLessThanOrEqual(1);
+    }
+    // (the triangles turn the way their normals look)
+    for (let i = 0; i < m.indices.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => at(m.indices[i + k])), u = b.map((v, k) => v - a[k]), v = c.map((x, k) => x - a[k]), n = at(m.indices[i], m.normals);
+      expect((u[1] * v[2] - u[2] * v[1]) * n[0] + (u[2] * v[0] - u[0] * v[2]) * n[1] + (u[0] * v[1] - u[1] * v[0]) * n[2]).toBeGreaterThan(0);
+    }
+  });
+
+  it('leaves the lamps free, and is not there when one shines from behind', () => {
+    const p = front(), back = backOf(0), dice = (k: string): number => hash01('q', 'behind', k), open = roomFor(p, mid, back, H, dice)!;
+    p.lamps.push({ ...structuredClone(p.lamps[0]), center: [mid[0], mid[1] - 520, 300], u: [100, 0, 0], v: [0, 0, 100] });
+    const near = roomFor(p, mid, back, H, dice);
+    expect(open.from + open.round).toBeGreaterThan(300);
+    if (near) expect(near.from + near.round).toBeLessThanOrEqual(400.001);
+    p.lamps[1].center = [mid[0], mid[1] - 200, 300];
+    expect(roomFor(p, mid, back, H, dice)).toBeNull();
   });
 });
