@@ -240,22 +240,24 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
   // way from hand to hand gets shorter: up and away from the person it gives way, so it folds in another direction each time.
   const GRIPS = 4;
   const grips = Array.from({ length: GRIPS }, () => grip(rnd, 18));
-  // the first grab: fingertips dig into the sheet from both sides
+  // the first grab: fingertips dig into the sheet from both sides, hard enough to start its folds in every direction
   const poke = new Float32Array(n);
   for (let k = 0; k < 14; k++) {
     const px = (rnd() - 0.5) * w * 0.86, py = (rnd() - 0.5) * h * 0.86;
     const r = (7 + rnd() * 6) * big;
-    const push = (k % 2 ? 0.55 : 1) * (0.22 + 0.12 * rnd()) * big * (k % 2 ? -1 : 1);
+    const push = (k % 2 ? 0.55 : 1) * (0.55 + 0.3 * rnd()) * big * (k % 2 ? -1 : 1);
     for (let i = 0; i < n; i++) {
       const d = Math.hypot(mat[i * 2] - px, mat[i * 2 + 1] - py) / r;
       if (d < 1) poke[i] += push * (1 - d * d);
     }
   }
-  const dome = Float32Array.from({ length: n }, (_, i) => 0.24 * big * Math.max(0, 1 - (mat[i * 2] / (w * 0.42)) ** 2) * (1 - 0.6 * (mat[i * 2 + 1] / (h / 2)) ** 2));
-  const b = big, H = h / big / 177.8;
+  // (as round as the sheet allows: a vault from top to bottom laid the first folds straight across it, and all later ones along those)
+  const dome = Float32Array.from({ length: n }, (_, i) => 0.24 * big * Math.max(0, 1 - (mat[i * 2] / (w / 2)) ** 2 - (mat[i * 2 + 1] / (h / 2)) ** 2));
+  // (the first press takes the same share of a sheet that lies as of one that stands)
+  const b = big, H = h / big / 177.8, W = w / big / 127;
   const PARTS: Part[] = [
-    { press: 0, steps: 215, seconds: 0.72, to: [37 * b, 96 * b * H, 29 * b], up: 17 * b },
-    { press: 0, steps: 34, seconds: 0.17, to: [46 * b, 100 * b * H, 34 * b], up: 21 * b },
+    { press: 0, steps: 215, seconds: 0.72, to: [37 * b * W, 96 * b * H, 29 * b], up: 17 * b },
+    { press: 0, steps: 34, seconds: 0.17, to: [46 * b * W, 100 * b * H, 34 * b], up: 21 * b },
     { press: 1, steps: 66, seconds: 0.36, to: [104 * b, 66 * b, 48 * b], up: 32 * b, turn: [[0.08, 0.1, 1], 1.42 + 0.2 * rnd()] },
     { press: 1, steps: 180, seconds: 0.56, to: [36 * b, 46 * b, 36 * b], up: 32 * b },
     { press: 1, steps: 32, seconds: 0.16, to: [44 * b, 50 * b, 40 * b], up: 34 * b },

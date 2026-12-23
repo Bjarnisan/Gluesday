@@ -459,7 +459,9 @@ Edit menu (and right-click on the card): *Crumple the card…*, *Smooth it more*
 - **Calculation** (`sim.ts`, `story.ts`, in `worker.ts`): a thin sheet of about 3 mm triangles with hinges that stay bent. One sheet
   from the first grip to the last frame, in mm and seconds with the desk at z = 0: four presses between two hands with a turn and a
   small spring back between, the throw, a slow relax where it lies, a hand that fetches it, three pulls at the corners, two strokes
-  of the palm. It sends its frames while it works; those frames are the film. About 8 s of processor time for a 5 x 7 in card.
+  of the palm. The first press bulges the sheet like a dome. (It was a vault from top to bottom, and that laid bands of folds across the sheet, on a
+  white A4 plain to see; counted over the smoothed sheet, folds now favour no direction: 0.03 to 0.04 of all their length, before 0.08.) It
+  sends its frames while it works; those frames are the film. About 8 s of processor time for a 5 x 7 in card.
   `storyOf` is a generator, so the worker can listen in between: after *Skip* (`hurry`) and with reduced motion it sends no more
   frames, leaves the throw out and takes longer steps to the same kind of card. Fine folds cost time: 8 s for a 5 x 7 in card, up to 20 s
   for a large or thin sheet. The note then has a line that shows how far it is (`StoryNews.far`), and the rest of the app can be used in
