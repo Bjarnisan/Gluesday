@@ -100,6 +100,8 @@ export interface ShotLight {
   second?: number;
   /** Share of the light that comes from the room, without a direction: ROOM_SHARE beside a window, 0.4 in the middle of a bright room. */
   room?: number;
+  /** For a card that stands: how high the main lamp is, 0 to 1 as `high`, however hard it is. */
+  steep?: number;
   /** For a card that stands: the share it would be if it lay. Its front is to stay as light as with that (shape/standing.ts exposed). */
   lying?: number;
   /** The colours of window and room, times: 1 a warm window in a cool room, -1 the other way round (a grey sky, wood and lamps indoors). In
@@ -206,7 +208,7 @@ export function placeLamps(rig: RigGpu, mid: V3, shot: ShotLight = { high: 1, lo
       return;
     }
     const k = PLACE[l.kind], az = Math.atan2(l.dir[1], l.dir[0]), set = (Math.asin(clamp(l.dir[2], 0.05, 1)) * 180) / Math.PI;
-    const el = ((l.kind === 'flash' ? set : l.kind === 'window' && !wall ? windowHeight(set, shot.high * (1 - hard)) : lowered(set, wall ? 0 : shot.high * (1 - hard))) * Math.PI) / 180;
+    const height = shot.steep ?? shot.high * (1 - hard), el = ((l.kind === 'flash' ? set : l.kind === 'window' && !wall ? windowHeight(set, height) : lowered(set, wall ? 0 : height)) * Math.PI) / 180;
     const p = rig.pos.subarray(4 * i, 4 * i + 4);
     const far = p[3] > 0.5 ? Math.hypot(p[0] - mid[0], p[1] - mid[1], p[2] - mid[2]) : 1e9;
     const to: V3 = [Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el)];
