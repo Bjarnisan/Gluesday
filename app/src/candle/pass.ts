@@ -41,6 +41,8 @@ export interface CandleHost {
   noise(): WebGLTexture;
   picture(input: RenderInput): { tex: WebGLTexture; w: number; h: number } | null;
   creases(project: Project): ReturnType<CreasePass['sheet']>;
+  /** Tells the program where a card with a shape ends (shaders/cardTear.ts). `scale`: target px per card px. */
+  outline(p: Program, project: Project, scale: number): void;
   /** The card's cocoa stain as the flat picture multiplies by it; null on a clean card. */
   spill(project: Project): WebGLTexture | null;
   /** The card's burn as a texture over the card (rgb multiplies, a = hole); null for a card that was never on fire. */
@@ -122,6 +124,7 @@ export class CandlePass {
       .f('u_vp', ...vp).f('u_view', view.panX, view.panY, view.zoom, view.dpr)
       .f('u_card', project.canvas.widthPx, project.canvas.heightPx).f('u_pxPerMm', project.canvas.dpi / 25.4);
     const p = kit.program('candle-desk', FULLSCREEN_VS, DESK_FS).f('u_add', 0);
+    this.host.outline(p, project, view.zoom * view.dpr);
     kit.drawQuad();
     const k = flameLight(light) * flame.k;
     gl.blendColor(k, k, k, 1);
@@ -598,6 +601,7 @@ export class CandlePass {
       .f('u_waver', flame.x, flame.y, flame.k)
       .f('u_mip', Math.max(0, Math.log2(1.5 * k * reg.scale)))
       .f('u_expo', nightExposure(cardThrough(input.project)));
+    this.host.outline(p, input.project, reg.scale);
     kit.drawQuad();
   }
 }

@@ -36,6 +36,7 @@ import { normalizePeels } from '../model/peelMarks';
 import { normalizeBurn } from '../model/burn';
 import { normalizeSpill } from '../model/spill';
 import { CREASE_MIME, normalizeCrease } from '../crumple/record';
+import { normalizeOverEdge, normalizeShape } from '../model/cardShapes';
 import { normalizeDesk } from '../desk/log';
 import { normalizeFromDesk } from '../model/fromDesk';
 import { normalizePuppet } from '../puppet/model';
@@ -286,6 +287,7 @@ const str = (v: unknown, d: string) => (typeof v === 'string' ? v : d);
 export function sanitizeLayerOptionals(layer: Layer): void {
   const l = layer as unknown as Record<string, unknown>;
   if (l.sibling !== undefined && l.sibling !== 1) delete l.sibling;
+  if (l.overEdge !== undefined && !normalizeOverEdge(l.overEdge)) delete l.overEdge;
   if (l.cutScale !== undefined) {
     const v = l.cutScale;
     if (typeof v === 'number' && Number.isFinite(v) && v > 0) l.cutScale = Math.min(1000, Math.max(0.001, v));
@@ -418,6 +420,11 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   delete p.background.imageZoom;
   delete p.background.imageOffset;
   Object.assign(p.background, normalizeFraming(json.background));
+  // the card's shape (model/cardShapes.ts): absent, or one we do not know = a rectangle
+  const shape = isObj(json.background) ? normalizeShape(json.background.shape) : undefined;
+  if (shape) p.background.shape = shape;
+  else delete p.background.shape;
+  if (normalizeOverEdge(p.background.overEdge) !== 'out') delete p.background.overEdge;
   // Render environment migration (CONTRACT v1 section 4; CURRENT_VERSION stays 1).
   if (isObj(json.lighting) && !isObj(json.lighting.rig)) delete p.lighting.rig; // pre-scene file: stay classic
   else if (p.lighting.rig) p.lighting.rig = normalizeRig(p.lighting.rig, def.lighting.rig ?? rigFromLegacy(p.lighting), warnings);

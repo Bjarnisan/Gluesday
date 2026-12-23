@@ -2,7 +2,7 @@
  * Glue, ink and glitter lie on the card and are cut at its rectangle with a scissor. Where a corner of the card stands up its outline
  * lies inside that rectangle (sheet/sheet.ts liftedCorner), and what was drawn there would lie on the table. So the narrow strips along
  * the two sides of that corner are copied before such a draw, and afterwards everything outside the outline gets its copy back.
- * The same for all four sides of a torn card.
+ * The same for all four sides of a torn card, and all round a card with a shape (there with what is see-through beside it).
  */
 import type { LiftedCorner } from '../sheet/sheet';
 import { setTear, type CardTearOn } from './cardTearTex';
@@ -26,13 +26,15 @@ uniform float u_outPxPerMm;
 uniform int u_tool;
 uniform sampler2D u_gone;     // a = burnt away: there is no edge to put anything back beside
 uniform float u_burnt;
+uniform float u_part;         // 0: both at once, over an opaque picture; 1: takes away what was drawn; 2: puts back what was there
 ${NOISE}
 ${CARD_SDF}
 void main() {
   float off = clamp(0.5 - cardSdfAt(v_px, u_size, u_tool, true) * u_outPxPerMm, 0.0, 1.0);
   if (u_burnt > 0.5) off *= 1.0 - texture(u_gone, v_px / u_size).a;
   if (off <= 0.0) discard;
-  o_color = vec4(texelFetch(u_kept, ivec2(gl_FragCoord.xy - u_at), 0).rgb, 1.0) * off;
+  vec4 was = texelFetch(u_kept, ivec2(gl_FragCoord.xy - u_at), 0);
+  o_color = u_part < 0.5 ? vec4(was.rgb, 1.0) * off : u_part < 1.5 ? vec4(0.0, 0.0, 0.0, off) : was * off;
 }`;
 
 /** How far (mm) a cut edge of each tool can lie inside the rectangle (shaders/piece.ts cardDisp). */
@@ -54,6 +56,26 @@ export function tornStrips(w: number, h: number, pxPerMm: number, inMm: number, 
   return [[0, 0, w, d], [0, h - d, w, h], [0, d, d, h - d], [w - d, d, w, h - d]];
 }
 
+/** The part of `box` where the edge of a card with a shape is, or what lies beside it: null when `box` is all paper. */
+export function besideShape(rings: readonly (readonly (readonly [number, number])[])[], box: Box4 | null, w: number, h: number, soft: number): Box4 | null {
+  const b: Box4 = box ? [Math.max(-soft, box[0]), Math.max(-soft, box[1]), Math.min(w + soft, box[2]), Math.min(h + soft, box[3])] : [-soft, -soft, w + soft, h + soft];
+  if (!(b[2] > b[0] && b[3] > b[1])) return null;
+  if (!box) return b;
+  // (the box around each stretch of the line is enough: a copy too many does no harm)
+  for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [x0, y0] = r[j], [x1, y1] = r[i];
+    if (Math.max(x0, x1) > b[0] - soft && Math.min(x0, x1) < b[2] + soft && Math.max(y0, y1) > b[1] - soft && Math.min(y0, y1) < b[3] + soft) return b;
+  }
+  // no line in it: all paper, or all beside the card
+  const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;
+  let inside = false;
+  for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [x0, y0] = r[j], [x1, y1] = r[i];
+    if (y0 > cy !== y1 > cy && cx < x0 + ((cy - y0) / (y1 - y0)) * (x1 - x0)) inside = !inside;
+  }
+  return inside ? null : b;
+}
+
 export interface KeepFrame {
   acc: RenderTarget;
   /** Canvas px of the target's first px, and target px per canvas px. */
@@ -71,6 +93,8 @@ export interface KeepFrame {
   size: [number, number];
   pxPerMm: number;
   tool: number;
+  /** Nothing is around the card: what is put back is see-through. */
+  open?: boolean;
 }
 
 export class CornerKeep {
@@ -82,7 +106,8 @@ export class CornerKeep {
   keep(f: KeepFrame, box: Box4 | null): (() => void) | null {
     const { gl } = this.kit, format = this.float ? gl.RGBA16F : gl.RGBA8;
     const soft = 1.5 / f.scale;
-    const strips = (f.tear ? tornStrips(...f.size, f.pxPerMm, f.tear.tear.inMm + (f.corner?.inMm ?? 0), soft) : f.corner ? cornerStrips(f.corner, ...f.size, f.pxPerMm, f.tool, soft) : [])
+    const shaped = f.tear?.tear.shaped ? f.tear.tear : null, part = shaped && besideShape(shaped.rings, box, ...f.size, soft);
+    const strips = (shaped ? (part ? [part] : []) : f.tear ? tornStrips(...f.size, f.pxPerMm, f.tear.tear.inMm + (f.corner?.inMm ?? 0), soft) : f.corner ? cornerStrips(f.corner, ...f.size, f.pxPerMm, f.tool, soft) : [])
       .filter((s) => !box || (box[0] < s[2] && s[0] < box[2] && box[1] < s[3] && s[1] < box[3]))
       .map(([x0, y0, x1, y1]): Box4 => [
         Math.max(0, Math.floor((x0 - f.x0) * f.scale)), Math.max(0, Math.floor((y0 - f.y0) * f.scale)),
@@ -119,7 +144,18 @@ export class CornerKeep {
       strips.forEach(([x0, y0, x1, y1], i) => {
         p.tex('u_kept', this.kept[i].tex).f('u_at', x0, y0);
         gl.scissor(x0, y0, x1 - x0, y1 - y0);
-        this.kit.drawQuad();
+        if (shaped || f.open) {
+          gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
+          p.f('u_part', 1);
+          this.kit.drawQuad();
+          gl.blendFunc(gl.ONE, gl.ONE);
+          p.f('u_part', 2);
+          this.kit.drawQuad();
+          gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        } else {
+          p.f('u_part', 0);
+          this.kit.drawQuad();
+        }
       });
       gl.disable(gl.SCISSOR_TEST);
     };

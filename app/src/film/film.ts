@@ -26,6 +26,7 @@ import { allLayers, type PageId } from '../model/pages';
 import type { ID, Layer, Project } from '../model/types';
 import { carryPose, easeInOut, glueZigzag, liftShadow, liftView, lineUpTo, peelFold, pressPose, seeded, type Pt } from '../motion/handMotion';
 import { getPaperType } from '../model/papers';
+import { asRectangle } from '../model/cardShapes';
 import { layoutOf } from '../render/capture/caps';
 import { mat3Apply } from '../render/glkit';
 import { END_POSES, FPS, filmScript, filmSeconds, inLetters, INTRO_POSES, LAND, motionOf, onPage, PAGE_HOLD, poseCost, rowPlan, traced, traceFrames, type Beat, type ScriptOptions } from './plan';
@@ -216,7 +217,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
   let script = parts[0];
   // the card under its own lamp, without the camera effects and the table of its photograph
   const lens = withCapture({ ...real.finish, showSurface: false }, captureFor('clean', { clean: { vignette: 0, grain: 0 }, whiteBalance: 'mood' }));
-  const final: Project = { ...candleOut(real), finish: lens };
+  const final: Project = { ...candleOut(asRectangle(real)), finish: lens };
   const mm = 25.4 / final.canvas.dpi;
   let cardH = Math.round(H * 0.84), cardW = Math.round((cardH * final.canvas.widthPx) / final.canvas.heightPx);
   if (cardW > W * 0.5) (cardW = Math.round(W * 0.5)), (cardH = Math.round((cardW * final.canvas.heightPx) / final.canvas.widthPx));
@@ -259,7 +260,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       const key = [[...on], [...unmoved].filter((id) => on.has(id)), [...binned], [...stale].filter((id) => on.has(id)), [...(only ?? [])].map(([id, keep]) => `${id}:${[...keep].sort()}`), [...shown].map(([id, n]) => `${id}=${n}`), [...bare]].map((a) => a.sort().join()).join('|') + (crumpled ? '|crumpled' : '');
       const hit = photos.get(key);
       if (hit) return (photos.delete(key), photos.set(key, hit), hit);
-      let p: Project = { ...candleOut(script.state(on, unmoved, binned, stale, shown)), finish: lens };
+      let p: Project = { ...candleOut(asRectangle(script.state(on, unmoved, binned, stale, shown))), finish: lens };
       if (bare.size) p = { ...p, layers: p.layers.map((l) => (bare.has(l.id) ? { ...l, look: { ...l.look, glue: { ...l.look.glue, type: 'none' as const, lift: 0 } } } : l)) };
       if (crumpled) p = wavy({ ...p, crease: real.crease });
       eng.setProject(p);

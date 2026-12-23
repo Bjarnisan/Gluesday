@@ -6,7 +6,8 @@
 import type { CaptureFeature } from '../../model/capture';
 import { renderableCapture, resolveCapture } from '../../model/capture';
 import { captureLayout, outputSize, type CaptureLayout } from '../../model/captureLayout';
-import type { CaptureProjectView, CaptureSettings } from '../../model/types';
+import { beyondCard } from '../../model/cardShapes';
+import type { CaptureProjectView, CaptureSettings, Project } from '../../model/types';
 
 /**
  * Features rendered AND gated by this build (step A2: today's three looks on the new optical chain; A5 film, A6 phone,
@@ -28,11 +29,13 @@ export function renderedCapture(project: Pick<CaptureProjectView, 'finish'>): Ca
 }
 
 /** [A3] The layout the renderer draws (scene rect, frame rect, presentAs). */
-export function layoutOf(project: Pick<CaptureProjectView, 'canvas' | 'finish'>): CaptureLayout {
-  return captureLayout(project.canvas, project.finish, renderedCapture(project));
+export function layoutOf(project: LaidOut): CaptureLayout {
+  return captureLayout(project.canvas, project.finish, renderedCapture(project), beyondCard(project));
 }
+/** (with its background and layers, when it has them: a card with a shape, pieces that stick out) */
+export type LaidOut = Pick<CaptureProjectView, 'canvas' | 'finish'> & Partial<Pick<Project, 'background' | 'layers'>>;
 
 /** [A3] Export pixel size at scale k: outputSize of the drawn layout (the frame, table margin included). */
-export function exportSize(project: Pick<CaptureProjectView, 'canvas' | 'finish'>, k: number): { w: number; h: number } {
+export function exportSize(project: LaidOut, k: number): { w: number; h: number } {
   return outputSize(layoutOf(project), k);
 }

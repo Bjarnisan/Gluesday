@@ -7,7 +7,7 @@ import { engine, layerMatrix } from '../engine/Engine';
 import { mat3Apply } from '../render/glkit';
 import { tapeOutline, tapePose } from '../glue/tapePose';
 import { cardGrid } from '../burn/actions';
-import { TABLE_MARGIN } from '../model/captureLayout';
+import { asRectangle } from '../model/cardShapes';
 import { allGone } from '../model/burn';
 import { layoutOf } from '../render/capture/caps';
 import { resolveLook } from '../model/look';
@@ -104,17 +104,13 @@ export async function readCard(widthPx: number): Promise<Card> {
   // (one picture per task: the window must answer between them)
   const shoot = async (layers: Layer[]) => {
     await yieldToMain();
-    return engine.exportBitmap(scale, { ...p, finish, layers });
+    return engine.exportCard(scale, { ...p, finish, layers });
   };
   const top = Math.max(0, ...burn.level.values());
   const levels: ImageBitmap[] = [];
   for (let l = 0; l <= top; l++) levels.push(await shoot(p.layers.filter((x) => (burn.level.get(x.id) ?? 0) <= l)));
   const table = layoutOf(p).surround === 'table';
-  let under = await engine.exportBitmap(scale, { ...p, finish: table ? p.finish : finish, layers: [], burn: allGone(p.canvas.widthPx, p.canvas.heightPx) });
-  if (table) {
-    const m = Math.round(Math.min(p.canvas.widthPx, p.canvas.heightPx) * TABLE_MARGIN) * scale;
-    under = await createImageBitmap(under, Math.round(m), Math.round(m), Math.round(p.canvas.widthPx * scale), Math.round(p.canvas.heightPx * scale));
-  }
+  const under = await engine.exportCard(scale, asRectangle({ ...p, finish: table ? p.finish : finish, layers: [], burn: allGone(p.canvas.widthPx, p.canvas.heightPx) }));
 
   // the card's cells (the desk round it takes nothing)
   const colW = Math.max(1, Math.round(cardW / cell)), colH = Math.max(1, Math.round(cardH / cell));
@@ -125,6 +121,8 @@ export async function readCard(widthPx: number): Promise<Card> {
     for (let i = 0; i < w; i++) {
       const [x, y] = at(i, j);
       if (x < 0 || y < 0 || x > cardW || y > cardH) continue;
+      // (beside a card with a shape the picture is see-through)
+      if (picture[pixel(x, y) + 3] < 128) continue;
       const c = j * w + i;
       ground.onCard[c] = 1;
       ground.z[c] = 0.35;
@@ -206,7 +204,7 @@ export async function readCard(widthPx: number): Promise<Card> {
       for (let i = 0; i < w; i++) {
         const [x, y] = at(i, j);
         if (x < 0 || y < 0 || x >= cardW || y >= cardH) continue;
-        if (covered[Math.floor(y * fine) * ids.width + Math.floor(x * fine)]) cells.push(j * w + i);
+        if (ground.onCard[j * w + i] && covered[Math.floor(y * fine) * ids.width + Math.floor(x * fine)]) cells.push(j * w + i);
       }
     if (!cells.length) continue;
     const moves = layer.kind === 'image' || layer.kind === 'shape' || layer.kind === 'text';

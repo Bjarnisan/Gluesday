@@ -46,6 +46,7 @@ import { hitGlue, hitTestAll, layerFrame, layerWorldBox, pointInPoly, polygonAre
 import { cancelSmoothZoom, clampPan, fitKey, registerViewportElement, zoomSmoothBy, zoomToFit } from './viewActions';
 import { useWorkSurfaceSync } from './workSurfaceView';
 import { primeRenderMode, useRenderModeSync } from './renderModeSync';
+import { shapeFromLoop } from '../cardShape/ops';
 import { OrbitLayer } from './OrbitLayer';
 import { useRenderMode } from '../../state/renderMode';
 import { isSidewaysWheel, wheelPixels, wheelZoomFactor } from './wheelZoom';
@@ -1027,6 +1028,8 @@ export function Viewport() {
           s.setUi({ status: 'Draw a bigger closed loop to cut a piece' });
           return;
         }
+        const { lassoCut, windowTissue } = useToolPrefs.getState();
+        if (lassoCut === 'card') return void shapeFromLoop(pts);
         const b = cornersBox(pts);
         const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
         pts = pts.map(([x, y]) => [x - cx, y - cy] as Vec2);
@@ -1036,7 +1039,7 @@ export function Viewport() {
         l.width = Math.max(2, Math.round(b.x1 - b.x0));
         l.height = Math.max(2, Math.round(b.y1 - b.y0));
         l.transform = { ...l.transform, x: cx, y: cy, rotation: 0 };
-        const { lassoCut, windowTissue } = useToolPrefs.getState();
+
         if (lassoCut === 'window') {
           // (a hole is where it was drawn: nothing is laid down by hand)
           l.name = 'Window';

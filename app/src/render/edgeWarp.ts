@@ -8,6 +8,7 @@
  */
 import { creaseEdge, type CreaseEdge } from '../crumple/edge';
 import { resolveCapture } from '../model/capture';
+import { beyondCard } from '../model/cardShapes';
 import type { Project } from '../model/types';
 import { layoutOf } from './capture/caps';
 import { screenLookFor } from './capture/screenLook';
@@ -23,6 +24,8 @@ import { FULLSCREEN_VS } from './shaders/finish';
  */
 export function wavyEdge(p: Project): { edge: CreaseEdge; in: 'scene' | 'sheet' } | null {
   if (!p.crease || p.crease.edge === 'straight') return null;
+  // (a card with a shape, or with something that sticks out: its edge stays where it was cut)
+  if (beyondCard(p)) return null;
   const l = layoutOf(p);
   if (l.surround === 'none' && (l.border || l.presentAs !== 'card' || screenLookFor(resolveCapture(p.finish)).kind > 0)) return null;
   const edge = creaseEdge(p);

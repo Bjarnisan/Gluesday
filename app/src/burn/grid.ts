@@ -10,6 +10,9 @@ import { pxPerMm } from '../model/units';
 import { mat3Apply, mat3Invert, mat3Mul, mat3Translate, type Mat3 } from '../render/glkit';
 import { tapeOutline, tapePose } from '../glue/tapePose';
 import { pointInRing } from '../geometry/polygon';
+import { signedDistance } from '../build/rasterize';
+import { cardOutline } from '../cut/cardOutline';
+import { sticksOut } from '../model/cardShapes';
 import type { BuiltLayer } from '../build/types';
 import type { Layer, PaperType, Project } from '../model/types';
 import { HOLE_F, LEVELS, MAT, Sim, incombustible } from './sim';
@@ -30,6 +33,18 @@ export interface CardGrid {
   level: Map<string, number>;
   /** The cells each paper or tape layer covers. */
   foot: Map<string, number[]>;
+  /** A card with a shape: how far (mm) each cell lies inside its outline, below 0 beside it. */
+  inMm?: Float32Array;
+  /** Cells (level x cells + cell) of the pieces that stick out over the card's edge. */
+  out?: Set<number>;
+}
+
+/** How deep inside the card's outline every cell lies. Null = a rectangle: all of the grid is card. */
+function outlineOn(project: Project, w: number, h: number, cellPx: number, cellMm: number): Float32Array | null {
+  const o = project.background.shape ? cardOutline(project) : null;
+  if (!o) return null;
+  const d = signedDistance(o.rings.map((r) => r.map(([x, y]) => [x / cellPx, y / cellPx] as [number, number])), w, h, 0, 0, 60);
+  return d.map((v) => v * cellMm);
 }
 
 export function materialOf(p: PaperType): number {
@@ -110,6 +125,9 @@ export function buildGrid(project: Project, shapes: Shapes): CardGrid {
   const cardPaper = getPaperType(project.background.paper.type);
   const cardMat = materialOf(cardPaper);
   sim.mat[0].fill(cardMat);
+  const inMm = outlineOn(project, w, h, cellPx, cellMm) ?? undefined;
+  // (a cell that is cut through is paper: the fire goes to the very edge)
+  if (inMm) for (let i = 0; i < inMm.length; i++) if (inMm[i] < -0.7 * cellMm) sim.mat[0][i] = 0;
   sim.rate[0].fill(rateOf(cardMat, project.background.paper.thicknessMm ?? cardPaper.thicknessMm));
   const old = project.burn ? decodeBurn(project.burn) : null;
   const load = (l: number, i: number, scorch: number, gone: number, melt: number): void => {
@@ -129,6 +147,7 @@ export function buildGrid(project: Project, shapes: Shapes): CardGrid {
   const foot = new Map<string, number[]>();
   const top = new Uint8Array(w * h);
   const gi = groupIndex(project);
+  let out: Set<number> | undefined;
   for (const layer of project.layers) {
     if (!gi.visible(layer)) continue;
     const cells = layer.kind === 'tape' || layer.kind === 'image' || layer.kind === 'text' || layer.kind === 'shape' || layer.kind === 'craft' ? footprint(layer, shapes, project, w, h, cellPx) : null;
@@ -138,6 +157,7 @@ export function buildGrid(project: Project, shapes: Shapes): CardGrid {
     const l = Math.min(LEVELS - 1, under + 1);
     level.set(layer.id, l);
     foot.set(layer.id, [...cells.keys()]);
+    if (sticksOut(project, layer)) for (const i of cells.keys()) (out ??= new Set()).add(l * w * h + i);
     const burn = layer.burn ? decodeBurn(layer.burn) : null;
     const inv = burn ? mat3Invert(shapes.matrix(layer, undefined)) : null;
     for (const [i, c] of cells) {
@@ -151,7 +171,7 @@ export function buildGrid(project: Project, shapes: Shapes): CardGrid {
       }
     }
   }
-  return { project, sim, cellMm, cellPx, level, foot };
+  return { project, sim, cellMm, cellPx, level, foot, inMm, out };
 }
 
 /** How brown a spot of a level is; the card stays cleaner under what was glued on it. */
@@ -233,12 +253,23 @@ export function burnResult(g: CardGrid, shapes: Shapes): BurnResult {
     for (let l = LEVELS - 1; l > 0; l--) if (i >= 0 && sim.mat[l][i]) return l;
     return 0;
   };
+  // (beside a card with a shape: what its nearest paper is, for the same reason as below)
+  const paper = (i: number, j: number): number => {
+    if (!g.inMm || sim.mat[0][j * w + i]) return j * w + i;
+    let best = j * w + i, near = 9;
+    for (let v = Math.max(0, j - 2); v <= Math.min(h - 1, j + 2); v++)
+      for (let u = Math.max(0, i - 2); u <= Math.min(w - 1, i + 2); u++) {
+        const d = (u - i) ** 2 + (v - j) ** 2;
+        if (d < near && sim.mat[0][v * w + u]) (near = d), (best = v * w + u);
+      }
+    return best;
+  };
   const out: BurnResult = { layers: [] };
   // one cell wider than the card all round: a map is read as unburnt beyond its own edge, which would leave a thread of
   // paper along the card's edge where the fire took it all
   const card = mapOf(project.burn, -cellPx, -cellPx, cellPx, w + 2, h + 2, (x, y) => {
     const i = Math.min(w - 1, Math.max(0, Math.floor(x / cellPx))), j = Math.min(h - 1, Math.max(0, Math.floor(y / cellPx)));
-    return stateAt(0, j * w + i);
+    return stateAt(0, paper(i, j));
   });
   if (card) out.card = card;
 

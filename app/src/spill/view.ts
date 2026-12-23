@@ -33,8 +33,10 @@ const vec3 COCOA = vec3(0.40,0.235,0.135);
 float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return textureLod(noise,(i+f+0.5)/256.0,0.0).r; }
 float fbm(vec2 p){ return 0.55*vn(p)+0.3*vn(p*2.13+7.1)+0.15*vn(p*4.71+3.3); }
 vec2 U(vec2 m){ return (m-u_g0)/u_gsize; }
-vec3 C(int l, vec2 m){ return textureLod(cards, vec3(m/u_card, float(l)), 0.0).rgb; }
+vec3 C(int l, vec2 m){ vec4 c = textureLod(cards, vec3(m/u_card, float(l)), 0.0); return c.rgb/max(c.a, 0.02); }
 bool inCard(vec2 m){ return m.x>=0.0 && m.y>=0.0 && m.x<=u_card.x && m.y<=u_card.y; }
+// (a card with a shape: the pictures are see-through beside it)
+float paper(vec2 m){ return inCard(m) ? textureLod(cards, vec3(m/u_card, float(u_levels-1)), 0.0).a : 0.0; }
 // piece slot and stacking level
 ivec2 M(vec2 m){ if (!inCard(m)) return ivec2(0); vec4 t = textureLod(ids, m/u_card, 0.0); return ivec2(int(t.r*25.5+0.5), int(t.g*6.375+0.5)); }
 
@@ -82,11 +84,11 @@ void main(){
   vec2 m = mid + r*persp*(1.0 + abs(u_tilt)*0.05);
   float tilted = length(u_tilt);
   vec4 bg = vec4(0);
-  bool card = inCard(m);
+  bool card = paper(m) > 0.5;
   if (!card && inCard(sm) && tilted > 0.01) bg = vec4(textureLod(under, sm/u_card, 0.0).rgb, 1.0);
   if (!card && tilted > 0.01) {
     float s = 0.0;
-    for (int i=1;i<=4;i++) if (inCard(m + L2*float(i)*tilted*1.4)) s += 0.25;
+    for (int i=1;i<=4;i++) if (paper(m + L2*float(i)*tilted*1.4) > 0.5) s += 0.25;
     bg = bg.a > 0.0 ? vec4(bg.rgb*(1.0-0.35*s),1.0) : vec4(0,0,0,0.35*s);
   }
   vec3 col = vec3(0.0);

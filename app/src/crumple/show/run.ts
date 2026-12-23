@@ -266,7 +266,7 @@ function follow(worker: Worker, survey: Survey, seed: number, project: Project, 
 async function cardPicture(p: Project): Promise<ImageBitmap> {
   const scale = Math.min(1, CARD_PX / Math.max(p.canvas.widthPx, p.canvas.heightPx));
   const as = { ...p, finish: { ...p.finish, mode: 'clean', capture: undefined, vignette: 0, grain: 0, showSurface: false } as Project['finish'] };
-  return punchHoles(await engine.exportBitmap(scale, as, engine.getModeStatus().mode === 'raytrace' ? 'preview' : 'final'), p);
+  return punchHoles(await engine.exportCard(scale, as, engine.getModeStatus().mode === 'raytrace' ? 'preview' : 'final'), p);
 }
 
 /** Lamp and back of the paper, from the card's own light. */

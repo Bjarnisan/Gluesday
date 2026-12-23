@@ -120,6 +120,8 @@ export function styleBackground(current: Background, styleId: string): Backgroun
   const style = getStyle(styleId);
   const background: Background & { paperBeforePicture?: unknown } = { ...current, ...style.background, imageAssetId: current.imageAssetId };
   delete background.paperBeforePicture;
+  // (a card with a shape was cut out by hand: a style whose card is trimmed by machine does not take that away)
+  if (current.shape && background.edge === 'clean') background.edge = current.edge;
   if (background.imageAssetId) background.paper = printableCardPaper(background.paper);
   return background;
 }
