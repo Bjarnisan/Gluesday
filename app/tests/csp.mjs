@@ -62,6 +62,15 @@ const app = async () => {
   await sleep(4000);
   return page;
 };
+/** The file window by its key. On a busy computer the first press can come before the page takes keys, so it is pressed again. */
+const chooser = async (page) => {
+  for (let n = 0; ; n++) {
+    const came = page.waitForEvent('filechooser', { timeout: 20_000 }).catch((e) => { if (n >= 4) throw e; return null; });
+    await page.keyboard.press('Control+i');
+    const c = await came;
+    if (c) return c;
+  }
+};
 const idle = (page) => page.waitForFunction(() => !window.__store?.getState().ui.busy, null, { timeout: 180_000 });
 const menu = async (page, top, item) => {
   await page.getByRole('menubar').getByRole('menuitem', { name: top, exact: true }).click();
@@ -137,8 +146,7 @@ for (const [id, label] of [['standard', 'Standard'], ['three', '3D paper'], ['ra
 await step('a photo, saved, opened again, with its thumbnail', async (is) => {
   const p = is(await app());
   const before = await p.evaluate(() => Object.keys(window.__store.getState().project.assets).length);
-  const choose = p.waitForEvent('filechooser');
-  await p.keyboard.press('Control+i');
+  const choose = chooser(p);
   await (await choose).setFiles(resolve('public/samples/dog-corgi.jpg'));
   await p.waitForFunction((n) => Object.keys(window.__store.getState().project.assets).length > n, before);
   await p.getByRole('button', { name: 'Cut out the whole photo' }).click(); // (the cutting mat opens by itself)
@@ -200,8 +208,7 @@ await step('export: Your pet sings (recordings)', async (is) => { const p = is(a
 
 await step('AI: cutting mat with the wand', async (is) => {
   const p = is(await app());
-  const choose = p.waitForEvent('filechooser');
-  await p.keyboard.press('Control+i');
+  const choose = chooser(p);
   await (await choose).setFiles(resolve('public/samples/cat-tabby.jpg'));
   await p.getByRole('button', { name: /Find the subject/ }).click(); // (works without a model)
   await sleep(8000);
