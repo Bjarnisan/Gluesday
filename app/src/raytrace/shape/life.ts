@@ -18,6 +18,8 @@ import { cardSheet } from '../../sheet/card';
 import { bentTip, cardOutline, wearOf } from './outline';
 import { foldsOf } from './creases';
 import { tearOf } from './tear';
+import { holeOf } from './holes';
+import { chamfer, tipsOf } from './tips';
 import { hashSeed, mulberry32 } from '../../util/random';
 
 /** By level: Daycare, Kindergarten, Weekend crafter, Master, God-like. God-like is laid by a perfect hand, but it is still paper. */
@@ -77,10 +79,7 @@ function coarseOf(p: BuiltPiece, mm: number): Coarse {
   // held where the glue is at least half as strong as at its best; two chamfer passes give the way there
   const hold = Math.max(0.15, 0.5 * most);
   for (let k = 0; k < far.length; k++) if (bond[k] >= hold) far[k] = 0;
-  const D = COARSE_MM, Q = COARSE_MM * Math.SQRT2;
-  const see = (k: number, x: number, y: number, d: number): void => { if (x >= 0 && y >= 0 && x < w && y < h) far[k] = Math.min(far[k], far[y * w + x] + d); };
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = y * w + x; see(k, x - 1, y, D); see(k, x, y - 1, D); see(k, x - 1, y - 1, Q); see(k, x + 1, y - 1, Q); }
-  for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) { const k = y * w + x; see(k, x + 1, y, D); see(k, x, y + 1, D); see(k, x + 1, y + 1, Q); see(k, x - 1, y + 1, Q); }
+  chamfer(far, w, h, COARSE_MM);
   for (let k = 0; k < far.length; k++) far[k] = Math.min(far[k], 14);
   const free = far;
   blur(free, w, h, 1, 2);
@@ -114,7 +113,7 @@ const SLACK: Readonly<Partial<Record<GlueTypeId, number>>> = { 'glue-stick': 1, 
 const PEEL = 0.075, CURL_MM = 48;
 
 export const LIFE: PhotoShape = {
-  key: 'life23',
+  key: 'life25',
   cellMm: 0.2,
   // (the one sheet of all render modes; it takes the place of the scene's own small bow)
   bow(project, W, H) {
@@ -159,6 +158,7 @@ export const LIFE: PhotoShape = {
     };
   },
   tear: tearOf,
+  hole: holeOf,
   // (office paper: twelve layers of 0.3 mm card go into no pair of scissors)
   snow: { thicknessMm: 0.11, stiffness: 0.25, lift: 0.4 },
   tape(l) {
@@ -216,6 +216,9 @@ export const LIFE: PhotoShape = {
       ? (SLACK[look.glue.type] ?? 0) * (0.35 + 0.65 * unit(p.seed, p.key, 'slack-by')) * byLevel([1.3, 1.15, 1, 0.6, 0], skill) * Math.min(1, lift / 0.05) * (1 + 0.6 * lift) * (0.4 + 0.6 * big) : 0;
     // (its middle stays down: a letter is all rim)
     const band = Math.min(reach, 0.7 * deepOf(p, mm)), stands = Math.min(slack, 0.12 * band);
+    // teeth, points and thin arms: the stick is run over the broad part, so nearly every tip is free, and each stands up by its own amount
+    const some = (SLACK[look.glue.type] ?? 0) * byLevel([1.3, 1.2, 1, 0.5, 0], skill) * Math.min(1, lift / 0.05) * (0.8 + 1.2 * lift) * yields;
+    const tips = some > 0 ? tipsOf(p, mm, (n) => (unit(p.seed, p.key, 'tip', n) < byLevel([0.05, 0.1, 0.15, 0.6, 1], skill) ? 0 : some * (0.35 + 0.8 * unit(p.seed, p.key, 'tip-by', n)))) : null;
     // how far it is to where the glue holds
     const from = (u: number, v: number): number => (foam ? 0 : Math.max(0, at(c.free, c, u, -v) - 0.4));
     const lies: Lies = (u, v, edgeMm) => {
@@ -230,6 +233,7 @@ export const LIFE: PhotoShape = {
       z /= 1 + z / top;
       // no hand smooths a loose part down everywhere: soft swells some centimetres long. Where the glue holds, the sheet TOUCHES
       z += off * swell * Math.max(0, 0.35 + 0.62 * fbm2D(u, v, seed ^ 0x1f7, long, 2));
+      if (tips) z += tips(u, -v);
       if (stands > 0 && edgeMm < band) z += stands * (1 - Math.max(0, edgeMm) / band) ** 1.7 * smooth(0.02, 0.34, fbm2D(u, v, seed ^ 0x4e9, 34, 2));
       if (wet > 0.01) {
         const a = u * gc + v * gs, b = -u * gs + v * gc;

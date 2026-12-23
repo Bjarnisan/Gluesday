@@ -40,7 +40,7 @@ import { craftSolids, raiseOnCraft, type CraftSite } from './craft';
 import { prisms, type Block } from './solids';
 import { addFringe, fringeOf } from './fringe';
 import { cleanRings, clipRing, triangulateSteps, type Tri2D } from './triangulate';
-import type { Lies, PhotoShape, Tear } from './photo';
+import type { Hole, Lies, PhotoShape, Tear } from './photo';
 import type { AreaLight3D, Decal, Ink3D, Mesh3D, Scene3D, Sheet3D, SheetMaterial, Solid3D } from './types';
 
 /** Height (mm) of a fully lifted corner (fields.A = 1), as the standard renderer lights it. */
@@ -338,6 +338,9 @@ export class SceneBuilder {
   private strips: Strip[] = [];
   /** The card's own bend as a part of every mesh key; '' = flat. */
   private lies = '';
+  /** (photo) The windows of the card, and those that go through the layer being laid down. */
+  private holes: Hole[] = [];
+  private through: Hole[] = [];
   private sheetAt: { key: string; z: (x: number, y: number) => number } | null = null;
   /** Height of the card's sheet at world x, y. */
   private bendOf(s: CardSheet): (x: number, y: number) => number {
@@ -425,6 +428,15 @@ export class SceneBuilder {
       }
     }
     if (!known) this.bare = { key: bareKey, z };
+    // (the live pictures paint windows over the finished card: candle/pass.ts)
+    this.through = [];
+    this.holes = photo ? (input.candle?.windows ?? []).filter((q) => (q.rl.layer.opacity ?? 1) > 0.001 && q.rl.built).map((q) => photo.hole({
+      id: q.rl.layer.id, at: q.at, tissue: q.tissue, look: q.rl.built!.pieces[0]?.look, seed: q.rl.layer.seed,
+      rings: q.rl.built!.pieces.flatMap((p) => {
+        const F = frameOf(mat3Mul(q.rl.layerMatrix, mat3Translate(p.x, p.y)), ppm);
+        return p.rings.map((r) => r.map(([x, y]) => toWorld(F, (x - p.x) * F.sx, -(y - p.y) * F.sy)));
+      }),
+    }, project)) : [];
     const used = new Set<string>();
     const sheets: Sheet3D[] = [yield* this.cardSheet(input, W, H, cardThick, bow, used, lies?.outline)];
     if (folds?.cracks) sheets[0].cracked = true;
@@ -443,7 +455,8 @@ export class SceneBuilder {
       placed.push({ x0: 0, y0: -H, x1: W, y1: 0, version: marks.meshVersion });
     }
 
-    for (const rl of input.layers) {
+    for (const [n, rl] of input.layers.entries()) {
+      this.through = this.holes.filter((q) => n < q.at);
       if ((rl.layer.opacity ?? 1) <= 0.001) continue;
       const shaped = SHAPED.has(rl.layer.kind);
       this.strips = this.strips.filter((s) => s.id !== rl.layer.id);
@@ -487,7 +500,7 @@ export class SceneBuilder {
         const squeezed = piece ? glue('under') : [];
         // (a trace too thin to be a body stays a painted film)
         const smear = photo && !piece && rl.layer.kind === 'glue' ? glue('layer') : null;
-        for (const spec of piece ? this.specs(rl, piece, F, W, H) : shaped ? this.filmSpecs(rl, F, W, H, ppm) : this.flatSpec(rl, F, W, H)) {
+        for (const spec of piece ? this.specs(rl, piece, F, W, H).map((s) => this.holed(s)) : shaped ? this.filmSpecs(rl, F, W, H, ppm) : this.flatSpec(rl, F, W, H)) {
           if (spec.decal && (smear ? smear.length > 0 : isSolidGlue(rl, piece, spec.decal.what))) continue;
           const box = worldBox(spec);
           if (!box || box.x1 <= 0 || box.y0 >= 0 || box.x0 >= W || box.y1 <= -H) continue;
@@ -539,6 +552,10 @@ export class SceneBuilder {
     for (const s of solids) for (let k = 2; k < s.mesh.position.length; k += 3) if (s.mesh.position[k] > topMm) topMm = s.mesh.position[k];
     for (const map of [this.tris, this.meshes] as Map<string, unknown>[]) for (const k of [...map.keys()]) if (!used.has(k)) map.delete(k);
 
+    for (const q of this.holes) {
+      const s = yield* this.tissue(q, W, H, bow, used);
+      if (s) sheets.push(s);
+    }
     // (its outline: everything was laid out on the flat card, now what is near the edge goes where the edge is)
     const edge = crease ? wavyEdge(project)?.edge : undefined;
     if (edge) for (const s of [...sheets, ...solids]) {
@@ -553,12 +570,64 @@ export class SceneBuilder {
     return {
       version: String(hashSeed(...sheets.map((s) => `${s.id}:${s.meshVersion}:${s.materialVersion}`), ...solids.map((s) => `${s.id}:${s.meshVersion}`), ...inks.map((q) => [q.id, q.above, q.piece.version, ...q.toUv, q.opacity, ...q.under].join(':')), rigKey(rig))),
       widthMm: W, heightMm: H, cardThicknessMm: cardThick, topMm, ...(folds?.cracks ? { cracks: folds.cracks } : {}),
-      table: layoutOf(project).surround === 'table' || hasHoles(project.burn),
+      table: layoutOf(project).surround === 'table' || hasHoles(project.burn) || this.holes.length > 0,
       sheets, solids, inks,
       lights: areaLights(rig, W, H, cardThick),
       ambientSh: rig.sh.slice(),
       rig,
       camera: { position: [cam[0], -cam[1], cam[2]], target: [W / 2, -H / 2, cardThick] },
+    };
+  }
+
+  /** A sheet with the windows that were cut through it. */
+  private holed(s: SheetSpec): SheetSpec {
+    const F = s.frame, own = s.edge;
+    let rings = s.rings;
+    const by = this.through.filter((q) => {
+      const left = q.cut(rings.map((r) => r.map(([u, v]) => toWorld(F, u, v))));
+      if (left) rings = left.map((r) => r.map(([X, Y]) => toSheet(F, X, Y)));
+      return left;
+    });
+    if (!by.length) return s;
+    return {
+      ...s, rings, outlineKey: [s.outlineKey, F.a, F.b, F.c, F.d, F.e, F.f, ...by.map((q) => q.key)].join('|'),
+      edge: (u, v) => { const [X, Y] = toWorld(F, u, v); return by.reduce((d, q) => Math.min(d, q.outside(X, Y)), own(u, v)); },
+    };
+  }
+
+  /** The tissue paper behind a window. It lies between the card and the table: where the card is, it is inside the card's thickness and not seen. */
+  private *tissue(q: Hole, W: number, H: number, bow: (x: number, y: number) => number, used: Set<string>): Generator<void, Sheet3D | null> {
+    if (!q.scrap || !q.tissue) return null;
+    const paper = getPaperType('tissue'), id = `${q.id}#tissue`, thick = paper.thicknessMm, scrap = q.scrap, seed = hashSeed(q.seed, 'tissue');
+    const F: Frame = { sx: 1, sy: 1, a: 1, b: 0, c: 0, d: 1, e: 0, f: 0, mirrored: false };
+    const { clipped } = trim(scrap.rings, F, W, H);
+    const spec: SheetSpec = {
+      id, layerId: q.id, kind: 'paper', piece: null, frame: F, rings: clipped, outlineKey: `${q.key}|${W}|${H}|tissue`, spacing: 1.5,
+      edge: (u, v) => Math.min(-scrap.outside(u, v), u, W - u, -v, H + v), uvScale: [1 / W, 1 / H], grain: Math.PI / 2, thickness: () => thick,
+      stiffness: paper.stiffness, wave: 0, waveLength: 40, waveSeed: 0, raster: false, bevel: 0, decal: null,
+    };
+    const box = worldBox(spec);
+    if (!box) return null;
+    used.add(id);
+    const key = [spec.outlineKey, this.photo!.key, this.crease?.key ?? ''].join('|');
+    let hit = this.meshes.get(id);
+    if (!hit || hit.key !== key) {
+      const under = makeGrid(box.x0 - 1, box.y0 - 1, box.x1 + 1, box.y1 + 1, 0, 0.5), tri = yield* this.triFor(spec);
+      for (let j = 0, k = 0; j < under.h; j++) for (let i = 0; i < under.w; i++, k++) {
+        const x = under.x0 + i * under.cell, y = under.y0 + j * under.cell;
+        under.z[k] = Math.max(0, bow(x, y)) + 0.01 + scrap.z(x, y);
+      }
+      hit = { key, value: { mesh: tri ? yield* this.inParts(sheetMesh(tri, spec, under)) : EMPTY_MESH, top: null } };
+      this.meshes.set(id, hit);
+    }
+    if (!hit.value.mesh.index.length) return null;
+    const color = hexLinear(q.tissue);
+    return {
+      id, layerId: q.id, kind: 'paper', mesh: hit.value.mesh, meshVersion: String(hashSeed(key)), materialVersion: `tissue|${q.tissue}|${seed}`, piece: null, castsShadow: true,
+      material: {
+        paper, thicknessMm: thick, faceColor: color, coreColor: color, backColor: color, albedo: null, picture: null, fields: null, mmPerTexel: 1, decal: null, backUp: false, cut: 'scissors',
+        tornBandMm: 0, translucency: getPaperSurface(paper.id).sss.T, gloss: paper.gloss, metallic: 0, seed,
+      },
     };
   }
 
@@ -683,10 +752,10 @@ export class SceneBuilder {
       id: 'card', layerId: null, kind: 'card', piece: null,
       frame: { sx: 1, sy: 1, a: 1, b: 0, c: 0, d: 1, e: 0, f: 0, mirrored: false },
       // (fire and creases make an outline of their own)
-      rings: outline && !project.burn && !this.crease ? [outline] : cardRings(project, W, H),
-      outlineKey: `card|${W}|${H}${this.crease ? '|creased' : this.lies ? '|bent' : ''}${project.burn ? `|${hashSeed(project.burn.data)}` : ''}`,
+      rings: this.holes.reduce((r, q) => q.cut(r) ?? r, outline && !project.burn && !this.crease ? [outline] : cardRings(project, W, H)),
+      outlineKey: `card|${W}|${H}${this.crease ? '|creased' : this.lies ? '|bent' : ''}${project.burn ? `|${hashSeed(project.burn.data)}` : ''}${this.holes.map((q) => `|${q.key}`).join('')}`,
       spacing: this.crease ? 1.3 : this.photo ? 2 : this.lies ? 3 : 6,
-      edge: (u, v) => Math.min(u, W - u, -v, H + v),
+      edge: this.holes.length ? (u, v) => this.holes.reduce((d, q) => Math.min(d, q.outside(u, v)), Math.min(u, W - u, -v, H + v)) : (u, v) => Math.min(u, W - u, -v, H + v),
       uvScale: [1 / W, 1 / H],
       // the card's machine direction runs along its long side
       grain: W >= H ? 0 : Math.PI / 2,
@@ -741,6 +810,10 @@ export class SceneBuilder {
     if (burn) {
       spec.rings = cardRings(input.project, W, H);
       spec.outlineKey += `|${hashSeed(burn.data)}`;
+    }
+    for (const q of this.holes) {
+      const left = q.cut(spec.rings);
+      if (left) (spec.rings = left), (spec.outlineKey += `|${q.key}`);
     }
     if (spill) spec.outlineKey += `|${hashSeed(spill.data)}`;
     if (this.crease) {
@@ -1043,6 +1116,8 @@ function trim(rings: Ring[], F: Frame, W: number, H: number): { clipped: Ring[];
     .map((r) => r.map(([X, Y]) => toSheet(F, X, Y)) as Ring);
   return { clipped, key: [F.a, F.b, F.c, F.d, F.e, F.f, W, H].join(',') };
 }
+
+const toWorld = (F: Frame, u: number, v: number): [number, number] => [F.a * u + F.c * v + F.e, F.b * u + F.d * v + F.f];
 
 function toSheet(F: Frame, X: number, Y: number): [number, number] {
   const x = X - F.e, y = Y - F.f;
