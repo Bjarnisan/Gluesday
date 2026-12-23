@@ -329,6 +329,8 @@ export const scenes: Record<string, SceneFn> = {
       }
       (globalThis as { __harnessTold?: string }).__harnessTold = lines.join('\n');
     };
+    // (&as=view: the same card drawn by the harness engine, Standard or with &mode=three the 3D view, instead of a photo)
+    if (params.get('as') === 'view') return [{ label: `VIEW (${params.get('mode') ?? 'standard'}), pieces on ${today ? "TODAY'S" : 'NEW'} hot glue: ${name}`, project: p }];
     try {
       const { openStudio } = await import('../../raytrace/photo/session');
       const { ANGLES } = await import('../../raytrace/photo/camera');
