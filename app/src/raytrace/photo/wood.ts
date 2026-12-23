@@ -54,7 +54,7 @@ float scratch(vec2 p, float cell, float seed, float pix) {
 }
 `;
 
-/** From this many mm for a texel on (a picture has 1.6 of them to a pixel) the pores are drawn one by one, and at the second all of them are. Further off nothing changes. */
+/** From this many mm for a texel on (a picture has 1.6 of them to a pixel) the pores are drawn one by one, and at the second all of them are. Further off nothing changes but the rounding of a few pixels (docs/RAYTRACING.md). */
 const NEAR = [0.070, 0.054] as const;
 /** What is only seen from near (on dark wood from a little further off too: its pores are what is sharp about it, places/varnish.ts). */
 export const CLOSE = /* glsl */ `
@@ -146,7 +146,7 @@ void photoWood(vec2 pmm, vec2 pc, float pixMm, out vec3 alb, out vec2 grad, out 
   if (near > 0.0) {
     // the rows: a year begins with two or three of them close together, and has hardly any for the rest of it
     float crowd = spring * spring * rich, by = v + 0.12 * (grain(vec2(g.x * 0.7, v * 1.9) + bh.xw * 200.0) - 0.5);
-    vec3 a1 = pore(vec2(g.x, by), vec2(4.6, 0.34), vec2(0.13, 0.30), 41.0 + bh.x * 50.0, 0.03 + 1.25 * crowd, pixMm), a2 = pore(vec2(g.x, by + 0.13), vec2(2.7, 0.25), vec2(0.08, 0.19), 47.0 + bh.y * 50.0, 0.05 + 1.05 * crowd, pixMm);
+    vec3 a1 = pore(vec2(g.x, by), vec2(4.6, 0.38), vec2(0.17, 0.37), 41.0 + bh.x * 50.0, 0.03 + 1.25 * crowd, pixMm), a2 = pore(vec2(g.x, by + 0.13), vec2(2.7, 0.29), vec2(0.11, 0.25), 47.0 + bh.y * 50.0, 0.05 + 1.05 * crowd, pixMm);
     vec3 a3 = pore(vec2(g.x, by + 0.29), vec2(1.3, 0.17), vec2(0.03, 0.08), 53.0 + bh.z * 50.0, 0.10 + 0.22 * summer, pixMm);
     q = a1.x > a2.x ? a1 : a2;
     q.y = max(a1.y, a2.y) * (1.0 - q.x);

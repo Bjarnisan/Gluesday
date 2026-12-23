@@ -1,6 +1,7 @@
 /**
  * Photo colour (CLR-08, CLR-10, CLR-22, CLR-24): per-picture print adjustments, 0 = unchanged; the source picture is never
- * changed. The maths is color/adjust.ts, what the paper can show of a change is color/media.ts.
+ * changed. The maths is color/adjust.ts, what the paper can show of a change is color/media.ts. "Show original" never reaches a
+ * saved picture (compareOriginal.ts).
  */
 import { useEffect } from 'react';
 import type { Draft } from 'immer';
@@ -13,7 +14,7 @@ import { resolveLook } from '../../model/look';
 import { getPaperType } from '../../model/papers';
 import { Section } from './controls';
 import { Setting } from '../level/Setting';
-import { beginCompareOriginal, endCompareOriginal, useCompareOriginal } from './compareOriginal';
+import { beginCompareOriginal, dropStrayCompareFlag, endCompareOriginal, useCompareOriginal } from './compareOriginal';
 import { editLayers } from './layerOps';
 import './photoColour.css';
 
@@ -76,12 +77,9 @@ export function PhotoColourSection(props: { project: Project; layer: ImageLayer 
   useEffect(() => {
     if (!changed) endCompareOriginal();
   }, [changed]);
-  // a flag that came back without a button holding it (undo, an old autosave) is cleared by starting and ending a compare
+  // a flag that came back without a button holding it (undo, an old autosave) is cleared
   useEffect(() => {
-    if (layer.photoAdjustBypass && !comparing) {
-      beginCompareOriginal(layer.id);
-      endCompareOriginal();
-    }
+    if (layer.photoAdjustBypass && !comparing) dropStrayCompareFlag(layer.id);
   }, [layer.id, layer.photoAdjustBypass, comparing]);
 
   const look = resolveLook(project, layer);

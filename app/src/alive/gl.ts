@@ -19,6 +19,8 @@ export interface Draw {
   tex: WebGLTexture;
   /** 0 paper piece, 1 the card, 2 the desk (only shadows fall on it), 3 glue string */
   mode: 0 | 1 | 2 | 3;
+  /** Paper from behind, linear. */
+  back?: readonly [number, number, number];
 }
 
 export interface Shot {
@@ -50,7 +52,7 @@ const FS = `#version 300 es
 precision highp float;
 in vec3 v_p; in vec3 v_n; in vec2 v_uv;
 uniform sampler2D u_tex, u_shadow;
-uniform vec3 u_cam, u_L, u_amb, u_dir; uniform float u_under; uniform int u_mode; uniform vec4 u_dom; uniform float u_night;
+uniform vec3 u_cam, u_L, u_amb, u_dir; uniform float u_under; uniform int u_mode; uniform vec3 u_back; uniform vec4 u_dom; uniform float u_night;
 out vec4 o;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -76,7 +78,7 @@ void main() {
     else if (back) {
       // the back of the sheet: plain paper, the print faintly through, and the glue it was stuck with
       float g = noise(v_uv * 9.0) * 0.65 + noise(v_uv * 31.0) * 0.35;
-      c = mix(vec3(0.92, 0.90, 0.84), t.rgb, 0.17) * (0.96 + 0.07 * noise(v_uv * 240.0));
+      c = mix(u_back, t.rgb, 0.17) * (0.96 + 0.07 * noise(v_uv * 240.0));
       float glue = smoothstep(0.48, 0.56, g);
       c = mix(c, c * vec3(0.87, 0.76, 0.50), glue * 0.85) + glue * pow(max(dot(n, normalize(u_L + view)), 0.0), 24.0) * 0.18 * u_dir;
     }
@@ -257,10 +259,11 @@ export class Camera {
       gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 32, off);
     }
     const uni = (p: WebGLProgram, n: string): WebGLUniformLocation | null => gl.getUniformLocation(p, n);
-    const each = (pick: (d: Draw) => boolean, modeAt: WebGLUniformLocation | null): void => {
+    const each = (pick: (d: Draw) => boolean, modeAt: WebGLUniformLocation | null, backAt: WebGLUniformLocation | null = null): void => {
       draws.forEach((d, k) => {
         if (!pick(d)) return;
         gl.uniform1i(modeAt, d.mode);
+        if (backAt) gl.uniform3fv(backAt, (d.back ?? [0.83, 0.79, 0.67]).map((v) => v ** (1 / 2.2))); // (this show reckons with the numbers of the picture)
         gl.bindTexture(gl.TEXTURE_2D, d.tex);
         gl.drawElements(gl.TRIANGLES, d.index.length, gl.UNSIGNED_INT, offsets[k] * 4);
       });
@@ -318,7 +321,7 @@ export class Camera {
       gl.uniform2f(uni(P, 'u_jit'), ((ja - 0.5) * 2) / W, ((jb - 0.5) * 2) / H);
       const mode = uni(P, 'u_mode'), under = uni(P, 'u_under');
       gl.uniform1f(under, 0);
-      each((d) => d.mode < 3, mode);
+      each((d) => d.mode < 3, mode, uni(P, 'u_back'));
       gl.uniform1f(under, 0.38);
       each((d) => d.mode === 0, mode);
       gl.uniform1f(under, 0);

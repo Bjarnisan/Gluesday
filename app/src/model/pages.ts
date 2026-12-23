@@ -9,6 +9,7 @@ import { produce } from 'immer';
 import { groupIndex } from './groups';
 import { applyDeleteGroups, applyPaste, clipboardFor, planPaste, type LayerCloner } from './groupsOps';
 import { getPaperType } from './papers';
+import { colouredThrough } from './paperSides';
 import type { GroupSet } from './groups';
 import type { BurnMap } from './burn';
 import type { SpillMap } from './spill';
@@ -87,12 +88,12 @@ export function withFace(bg: Background, face: PageFace): Background {
   return { ...next, ...face };
 }
 
-/** A face nothing has been done to: the paper's own colour (dyed-through paper has the card's colour on both sides). */
+/** A face nothing has been done to: the other side of the sheet the front is on (model/paperSides.ts), or the paper's own colour. */
 function freshFace(p: Project): PageFace {
   const paper = p.background.paper;
   const type = getPaperType(paper.type);
-  const front = openPage(p) === 'front' ? p.background.color : (p.opening?.parked.front?.face.color ?? p.background.color);
-  return { color: type.dyedThrough ? front : (paper.tint ?? type.baseColor), imageAssetId: null };
+  const front = openPage(p) === 'front' ? p.background : (p.opening?.parked.front?.face ?? p.background);
+  return { color: type.dyedThrough || colouredThrough(type, !!front.imageAssetId) ? front.color : (paper.tint ?? type.baseColor), imageAssetId: null };
 }
 
 function openContent(p: Project): PageContent {
