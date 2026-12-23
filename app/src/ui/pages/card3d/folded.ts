@@ -12,7 +12,7 @@ import type { SheetAtRest } from '../../../sheet/sheet';
 import type { Scene3D } from '../../../three/scene3d';
 import { smoothed } from '../../../three/scene3d/heightfield';
 import { foldShape } from '../foldLine';
-import { bentOf, crumpleOf, restAngle, type Book } from './book';
+import { bentOf, crumpleOf, restAngle, type Book, type Crease } from './book';
 
 export type CardPose = 'closed' | 'open' | 'standing';
 
@@ -23,7 +23,7 @@ export const STANDS = { side: [0.55, 2.6], top: [0.5, 2.3] } as const;
 export const nominalTarget = (pose: CardPose, fold: FoldKind): number => (pose === 'closed' ? 0 : pose === 'open' ? Math.PI : fold === 'side' ? 1.75 : 1.3);
 
 /** The creases of the four pages; undefined for a smooth card, and while they are being read. */
-function crumpled(of: Record<PageId, Project>, fold: FoldKind, W: number, H: number, read: (p: Project) => CreaseHeights | null): Book['crumple'] {
+function crumpled(of: Record<PageId, Project>, fold: FoldKind, W: number, H: number, read: (p: Project) => CreaseHeights | null, close?: { runMm: number; crease: Crease }): Book['crumple'] {
   const heights = PAGE_IDS.map((page) => read(of[page]));
   if (!heights.some((h) => h)) return undefined;
   const by = <T>(f: (page: PageId, i: number) => T) => Object.fromEntries(PAGE_IDS.map((page, i) => [page, f(page, i)])) as Record<PageId, T>;
@@ -40,6 +40,8 @@ function crumpled(of: Record<PageId, Project>, fold: FoldKind, W: number, H: num
         return [dx, -dy];
       };
     }),
+    close?.runMm,
+    close?.crease,
   );
 }
 
@@ -49,14 +51,14 @@ export function pageSize(front: Project): { W: number; H: number; t: number } {
   return { W: (front.canvas.widthPx / front.canvas.dpi) * 25.4, H: (front.canvas.heightPx / front.canvas.dpi) * 25.4, t: paper.thicknessMm ?? getPaperType(paper.type).thicknessMm };
 }
 
-/** `of`: the pages as single cards (pageProject); `pages`: their scenes, made on a flat card; `sheet`: how one panel bends (panelSheet of the front). `read`: the creases of a page. */
-export function bookFrom(of: Record<PageId, Project>, fold: FoldKind, pages: Record<PageId, Scene3D>, sheet: SheetAtRest | null, read: (p: Project) => CreaseHeights | null = creaseHeights): Book {
+/** `of`: the pages as single cards (pageProject); `pages`: their scenes, made on a flat card; `sheet`: how one panel bends (panelSheet of the front). `read`: the creases of a page; `runMm`: how close to the crease they come (absent: as on screen). */
+export function bookFrom(of: Record<PageId, Project>, fold: FoldKind, pages: Record<PageId, Scene3D>, sheet: SheetAtRest | null, read: (p: Project) => CreaseHeights | null = creaseHeights, runMm?: number): Book {
   const { W, H, t } = pageSize(of.front);
   // the same crease the flat spread draws; `at` is measured across the middle of the sheet, towards the resting page
   const shape = foldShape(of.front);
   const slope = (shape.at(60) - shape.at(-60)) / 120;
   const crease = { off: shape.at(0), skew: Math.atan(fold === 'side' ? -slope : slope) };
-  return { fold, W, H, t, pages, crease, crumple: sheet ? bentOf({ fold, W, H }, smoothed((x, y) => sheet.height(x, -y), 0, -H, W, 0, 2)) : crumpled(of, fold, W, H, read) };
+  return { fold, W, H, t, pages, crease, crumple: sheet ? bentOf({ fold, W, H }, smoothed((x, y) => sheet.height(x, -y), 0, -H, W, 0, 2)) : crumpled(of, fold, W, H, read, runMm ? { runMm, crease } : undefined) };
 }
 
 /** The angles between which this card can move: shut (what is glued inside keeps it open, the crease springs back) and wide open. */

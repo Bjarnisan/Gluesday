@@ -440,7 +440,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     // (the small pictures of all the angles are taken of one and the same scene, sharp enough for each of them)
     const small = long <= 700, all = small ? angles.map((a) => from(a, a.id === angle.id ? width / height : width > height ? 4 / 3 : 3 / 4)) : [own];
     const seen = Math.max(0.5 * Math.max(w, h) + 65, ...all.map((x) => x.seen)), pxPerMm = Math.max(...all.map((x) => x.pxPerMm));
-    const key = [input, pxPerMm, seen, small ? '' : `${angle.id} ${width} ${height}`, JSON.stringify(this.photoFolded?.shot), ...(things ? ['things'] : [])], view = { x: 0, y: 0, width: w, height: h };
+    const key = [input, pxPerMm, seen, small ? '' : `${angle.id} ${width} ${height}`, JSON.stringify(this.photoFolded?.shot), ...(things && !angle.clean ? [`things ${angle.id}`] : [])], view = { x: 0, y: 0, width: w, height: h };
     const tracer = async (needs: ReadonlySet<Need> = new Set()): Promise<RayTracer> => {
       const held = tracerFor(this.photoTracer, needs, takeTracer);
       if (held !== this.photoTracer) this.staged = null;
@@ -459,7 +459,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       const cut = onMat(input.project) ? surfaceForView(this.photoDesk, input.project.canvas).mat : null, mat = cut && this.photoFolded ? { ...cut, x: cut.x + beside[0], y: cut.y + beside[1] } : cut;
       layTable(rt, await paintTable(this.kit, this.noise, input.project, tiles(all.map((x) => ({ camera: x.camera, tall: height })), [w / 2, h / 2], seen, mat), mat), mat);
       // ("Things on the table": loaded only when it is on; a sun alone has no lamp in the room)
-      if (things) (await import('./photo/things')).addThings(rt, input.project, { w, h, top, mat, stands: body && { body, angle: angles[0], aspect: width > height ? 4 / 3 : 3 / 4 }, lamp: lamps.lamps[0] ? ([w / 2, h / 2, top].map((m, k) => lamps.lamps[0].center[k] - m) as V3) : lamps.suns[0]?.direction });
+      if (things && !angle.clean) (await import('./photo/things')).addThings(rt, input.project, { w, h, top, mat, angle: angle.id, stands: body && { body, angle: angles[0], aspect: width > height ? 4 / 3 : 3 / 4 }, lamp: lamps.lamps[0] ? ([w / 2, h / 2, top].map((m, k) => lamps.lamps[0].center[k] - m) as V3) : lamps.suns[0]?.direction });
       await rest();
       const sky = makeSky(room.data, room.size, lamps.white);
       // (exposure 1 = a white card under the lamps and the room shows as white; the camera gives it a little less, or white paper would have no light and dark)

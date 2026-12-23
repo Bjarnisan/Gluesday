@@ -242,11 +242,18 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   bent card itself, thin tips stood half a millimetre up, and tape over them showed a dark dimple that read as a stain.
 - `SceneBuilder.buildSteps()` and `fromScene3DSteps()` do the same work in small parts, so that the page can answer in between (longest
   part measured on the demo card with a busy machine: 0.18 s).
-- `life.ts` gives the glued sheets their height: loose parts that curl up from where the glue map says
-  they are held, cockling along the grain where glue was wet, a rim that waves from the scissors. Tape has pinched wrinkles, trapped air
-  and ends that do not lie down, and holds down what it goes over. Small pieces lie flatter, each a little differently, and every glued piece sinks
-  until it touches what is under it (`build.ts`, `SETTLED_MM`): waves that only add height made letters float. Everything comes from seeds and from the
-  skill; God-like keeps a tenth of it.
+- `life.ts` says how a glued piece lies. **Where the glue holds, it touches** (0.02 mm, `SETTLED_MM`): a tenth of a millimetre all along
+  an edge drew the same dark line round every piece, the first thing three viewers named. Everything that lifts asks `held()`, which comes
+  from the glue map: free is how far it is to glue that holds. A gap between two strokes of a glue stick is held from both sides and stays down; at
+  the outline it may come up, along some of it, and no two pieces alike.
+- Loose edges and corners stand where Standard has them too: the lift field of the piece (`build/rasterize.ts`, `build/cornerLift.ts`), so the
+  setting Lifted edges works at any skill. `lifted()` takes away the faint lift it has everywhere. In a style that lies flat, Height
+  counts in true millimetres here: the edges stand clear by about that, up to 2 to 4 mm.
+- Wet glue leaves shapes, not shading: ridges along the grain (5 mm apart and up to 0.3 mm high in copy paper, a few hundredths in card), short slanting
+  puckers and lumps. The film of glue itself is uneven, more from a clumsy hand. God-like has none of it.
+- A sheet over the edge of another bridges it in a bend seven times as wide as the live one (`over`), wider still in thicker paper. At the live
+  radius a step of 0.3 mm was a dark dent 5 mm wide. Tape still follows closely.
+- Tape has pinched wrinkles, trapped air and ends that do not lie down, and holds down what it goes over.
 - `edges.ts` replaces the smooth wall of a cut by an uneven, bulging one with a burr and loose fibres (three-sided hairs, 5-6 µm thick
   each way). It keeps the rims of both faces exactly and only stands outwards, so nothing gapes. `look.ts` holds the numbers per tool.
 - `tear.ts` is the torn edge as a shape. It asks nothing new: the piece's fields already hold both lines of a tear (`cut/tornLine.ts`), and
@@ -373,7 +380,10 @@ what 3D paper shows at that moment, as far open as the card was drawn; from a pa
   (`photo/wgsl.ts`, A CARD THAT STANDS). A frame is 12 numbers per material (`RtMaterial.leaf`), behind the materials in `scn`. The need
   `leaf` keeps all of it out of the shader for a flat card: its photo is the same to the last byte.
 - **Put down.** `putDown` finds the plane the card rests on, so a crease that is a little askew makes the card lean. It stands up to
-  0.09 rad more or less open than asked, by the card's id. A test checks that both panels touch the table.
+  0.09 rad more or less open than asked, by the card's id. A test checks that both panels touch the table. The front
+  is turned to the lamp, the back page is left in half shade (`FROM_LAMP`).
+- **A crumpled card's fold** goes where the creases that cross it push it: at the fold both panels are moved by one and the same way (`pushed`),
+  worked out from how high each side's creases stand there. The creases come to 7 mm from it; in 3D paper they fade out over 20.
 - **The fold.** Where ink or a coloured face went round it, a thin broken line of bare board shows (`foldLine`).
 - **Exposure** follows the front, but the other panel may not burn out (`exposed`).
 - **Things on the table** keep clear of where the card really is and of what it hides from the camera (`covered` in `photo/things/index.ts`);
@@ -382,9 +392,6 @@ what 3D paper shows at that moment, as far open as the card was drawn; from a pa
 Not yet: doors and other moving parts (photographed shut, also when somebody works behind one), pop-ups (lying), the doors of an advent
 calendar. The window says so in a sentence (`notYet` in `photo/job.ts`). There is no quick sketch of a standing card: the frame shows a
 spinner until the first small picture.
-
-Known in 3D paper, not changed: `carry()` in `book.ts` sets a tent upright exactly only at a right angle; at others its back edge hangs over
-the table. The photo corrects this for itself (`askew` in `stand`).
 
 ### Photo quality: paper as a body
 
@@ -477,7 +484,9 @@ Not done yet: duct and electrical tape are as in the live picture.
 of it. A used pencil, its shavings, offcuts with the edge a shape of this card left, sometimes a thread; scissors if the card was cut with
 them, a glue stick or bottle if glued with one, a crayon if drawn on, a needle if sewn. All made in code, placed from the card's seed,
 never on the card and never where their shadow (from the main lamp) reaches it. No new shader code; off gives the same photo byte for
-byte. Placement is decided for the first ready picture, so other pictures may see less of a thing.
+byte. Between the card and the camera lie only small, light things, and a pencil along the edge; a larger tool with no room elsewhere is left
+out. Places are chosen for the first picture and kept; a tool of which another choice would show only a sliver, or little but its shadow,
+is left out of that picture, and "Only the card" has none. A card that stands or lies open uses its own camera choices.
 
 ## If we want a Python tracer as well
 

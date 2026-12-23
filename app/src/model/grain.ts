@@ -58,6 +58,10 @@ export const PAPER_GRAIN: Readonly<Record<PaperTypeId, PaperGrain>> = {
   vellum: G(0.3, false, 1.1, 1.1, 1.3, 1.5),
   wrapping: G(1, false, 2.8, 2, 2.5, 3.2),
   parchment: G(0.4, true, 1.4, 1.3, 1.5, 2),
+  recycled: G(0.5, false, 1.5, 1.3, 1.6, 2),
+  // (x of a crepe sheet is along its ridges: it tears easily along them)
+  crepe: G(0.8, false, 2.2, 1.5, 3, 1.5),
+  washi: G(0.6, true, 2.4, 1.8, 2, 2),
 };
 
 /** Neutral: no grain, no direction preference in any field (ratios 1). */

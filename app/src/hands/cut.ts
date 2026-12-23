@@ -9,10 +9,10 @@ import { resolveLook } from '../model/look';
 import type { PieceLook, Project, Vec2 } from '../model/types';
 import { seeded } from '../motion/handMotion';
 import { HAND_CARDS, type HandCard } from './settings';
-import { ABOVE, BELOW, distanceTo, POSES, SIDE, type Cutout, type PoseId } from './shape';
+import { ABOVE, BELOW, distanceTo, POSES, PX, SIDE, type Cutout, type PoseId } from './shape';
 
-/** Pixels of a picture per mm. */
-export const PX = 5;
+export { PX };
+
 /** A strip at the right of every picture that has the colour of the cut edge. */
 const EDGE_PX = 40;
 const W = 2 * SIDE * PX;
@@ -59,6 +59,20 @@ function scissors(what: Cutout | readonly Vec2[], w: number, h: number, project:
   return cutPiece(src, PX).rings.map((r) => r.map(([x, y]): Vec2 => [x / PX - SIDE, ABOVE - y / PX]));
 }
 
+/** A tool: flat shapes (mm) glued on each other from the bottom up, `below` mm down from the palm. */
+export function cutThing(parts: readonly { ring: readonly Vec2[]; colour: string }[], below: number, project: Project, skill: number, seed: number): CutHand {
+  const h = (ABOVE + below) * PX, picture = document.createElement('canvas');
+  picture.width = W + EDGE_PX;
+  picture.height = h;
+  const g = picture.getContext('2d')!, lay = layer(g, h, seed), all: Vec2[][] = [];
+  parts.forEach(({ ring, colour }, i) => {
+    const rings = scissors(ring, W, h, project, skill, seed + i * 7);
+    lay(rings, colour, i > 0);
+    all.push(...rings);
+  });
+  return { picture, below, rings: all.map((ring) => ({ ring, from: -BELOW, to: ABOVE })), over: true, shape: { limbs: [], arm: false, over: true } };
+}
+
 function cutOut(shape: Cutout, project: Project, skill: number, seed: number, card: HandCard): CutHand {
   // (the hand itself is a small mask: most of the picture is sleeve, whose sides are two straight cuts)
   const hand = scissors(shape, W, (ABOVE + (shape.arm ? 96 : 40)) * PX, project, skill, seed);
@@ -71,9 +85,18 @@ function cutOut(shape: Cutout, project: Project, skill: number, seed: number, ca
   const picture = document.createElement('canvas');
   picture.width = W + EDGE_PX;
   picture.height = h;
-  const g = picture.getContext('2d', { willReadFrequently: true })!;
+  const g = picture.getContext('2d', { willReadFrequently: true })!, lay = layer(g, h, seed);
+  lay(hand, HAND_CARDS[card].hand, false);
+  for (const { rings, colour } of glued) lay(rings, colour, true);
+  g.fillStyle = EDGE_COLOUR;
+  g.fillRect(W, 0, EDGE_PX, h);
+  return { picture, below, rings: [...hand.map((ring) => ({ ring, from: shape.arm ? -49 : -BELOW, to: ABOVE })), ...glued.flatMap((q) => q.rings.map((ring) => ({ ring, from: -BELOW, to: q.to })))], over: !!shape.over, shape };
+}
+
+/** Lays one cut piece of card on what is there already. */
+function layer(g: CanvasRenderingContext2D, h: number, seed: number): (rings: Vec2[][], colour: string, shadow: boolean) => void {
   const grain = fibres(seed);
-  const lay = (rings: Vec2[][], colour: string, shadow: boolean): void => {
+  return (rings: Vec2[][], colour: string, shadow: boolean): void => {
     const path = new Path2D();
     for (const r of rings) {
       r.forEach(([x, y], i) => (i ? path.lineTo((x + SIDE) * PX, (ABOVE - y) * PX) : path.moveTo((x + SIDE) * PX, (ABOVE - y) * PX)));
@@ -103,11 +126,6 @@ function cutOut(shape: Cutout, project: Project, skill: number, seed: number, ca
     g.stroke(path);
     g.restore();
   };
-  lay(hand, HAND_CARDS[card].hand, false);
-  for (const { rings, colour } of glued) lay(rings, colour, true);
-  g.fillStyle = EDGE_COLOUR;
-  g.fillRect(W, 0, EDGE_PX, h);
-  return { picture, below, rings: [...hand.map((ring) => ({ ring, from: shape.arm ? -49 : -BELOW, to: ABOVE })), ...glued.flatMap((q) => q.rings.map((ring) => ({ ring, from: -BELOW, to: q.to })))], over: !!shape.over, shape };
 }
 
 /** The fibres of the card: a pattern to lay over a colour. */

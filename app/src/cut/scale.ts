@@ -248,6 +248,9 @@ export const PAPER_ANISOTROPY: Readonly<Record<PaperTypeId, number>> = {
   glitter: 0.1,
   watercolor: 0.2,
   handmade: 0.15,
+  recycled: 0.5,
+  crepe: 0.8,
+  washi: 0.6,
   cardboard: 0.7,
 };
 export const anisotropyOf = (paper: PaperTypeId | string | undefined): number => (paper && paper in PAPER_ANISOTROPY ? PAPER_ANISOTROPY[paper as PaperTypeId] : 0.5);
@@ -266,6 +269,9 @@ export const DULL_FUZZ: Readonly<Record<PaperTypeId, number>> = {
   vellum: 0.8,
   watercolor: 0.7,
   handmade: 0.9,
+  recycled: 1.1,
+  crepe: 1.9,
+  washi: 1.8,
   cardboard: 0.6,
   cardstock: 0.5,
   glitter: 0.5,

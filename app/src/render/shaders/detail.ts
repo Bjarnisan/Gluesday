@@ -67,7 +67,7 @@ export function cardSdfChunk(): string {
 export const DETAIL_UNIFORMS = ['u_dGate', 'u_dTooth', 'u_dToothA', 'u_dFibA', 'u_dFibB', 'u_dFibG', 'u_dMean', 'u_dSpeck', 'u_dHair', 'u_dHair2', 'u_dHairC', 'u_dSlope'] as const;
 export const DETAIL_GEOMETRY_UNIFORMS = ['u_view', 'u_piece', 'u_texSize', 'u_quadMin', 'u_quadMax', 'u_pieceScale', 'u_pieceRotV', 'u_pxPerMm', 'u_scale', 'u_grainV', 'u_clip'] as const;
 /** Samplers per variant. */
-export const DETAIL_SAMPLERS = { piece: ['u_fields'], card: ['u_noise'] } as const;
+export const DETAIL_SAMPLERS = { piece: ['u_fields'], card: ['u_noise', 'u_tear'] } as const;
 /** The blend the program is written for. */
 export const DETAIL_BLEND = { colour: ['ONE', 'SRC_ALPHA'], alpha: ['ZERO', 'ONE'], drawBuffers: 'COLOR_ATTACHMENT0 only' } as const;
 

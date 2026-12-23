@@ -54,6 +54,9 @@ export interface PiecePlan {
   /** See PlanArgs.tint. */
   tint?: string;
   own?: boolean;
+  tearR?: number;
+  /** Grain of the sheet on the card, radians. */
+  grain?: number;
   /** The desk has a place for every part: the picture ends there. */
   toDesk?: boolean;
 }
@@ -82,6 +85,8 @@ export interface PlanArgs {
   torn?: Pt[];
   /** The piece shows its own colour and no print (cut/tornLine.ts showsOwnColour). */
   own?: boolean;
+  /** Research level of the hand that made it (cut/tornLine.ts tornRun: how wide its tears are). */
+  tearR?: number;
   /** Where that frame's origin (the layer's) lies on the card, mm. */
   origin?: Pt;
   /** The colour the sheet is, when it is one plain colour: what a dyed sheet's back shows. */
@@ -199,7 +204,7 @@ export function planPiece(args: PlanArgs): PiecePlan {
   if (inHalf && parts.length > 1) parts[1].rest = besideRest(parts[0], parts[1], a.card);
   const lies = a.lies;
   if (lies && lies.length >= parts.length) parts.forEach((p, i) => (p.rest = lies[i]));
-  return { id: a.id, layerId: a.layerId, kind: a.kind, outcome: o, paper, rings: a.rings, centre, areaMm2, diagMm, time, start, pull, tear, scrap, parts, tint: a.tint, own: a.own, toDesk: !!lies && lies.length >= parts.length };
+  return { id: a.id, layerId: a.layerId, kind: a.kind, outcome: o, paper, rings: a.rings, centre, areaMm2, diagMm, time, start, pull, tear, scrap, parts, tint: a.tint, own: a.own, tearR: a.tearR, grain: a.grainAngle, toDesk: !!lies && lies.length >= parts.length };
 }
 
 /** The tear at the card: torn.ts in the piece's own frame, turned (and mirrored) back onto the card. */

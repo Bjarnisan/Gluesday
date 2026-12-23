@@ -36,6 +36,9 @@ export const PAPER_BEND: Readonly<Record<PaperTypeId, BendData>> = {
   vellum: B(95, 5, 8, 0.1),
   wrapping: B(60, 4, 5, 0.2),
   parchment: B(110, 4, 9, 0),
+  recycled: B(120, 2.5, 9, 0),
+  crepe: B(45, 0.4, 2, 0),
+  washi: B(45, 2.5, 3, 0),
 };
 
 /** Flexural rigidity per unit width, N m: E t^3 / 12 (thin plate, Poisson term left out as test sheets do). */

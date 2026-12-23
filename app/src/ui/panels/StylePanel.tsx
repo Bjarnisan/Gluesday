@@ -8,7 +8,7 @@ import type { Background, CutToolId, PaperTypeId, Project } from '../../model/ty
 import { useStore } from '../../state/store';
 import { STYLES, getStyle } from '../../model/styles';
 import { styleBackground } from '../../model/factory';
-import { HANDMADE_PAPER, PAPER_TYPES, getPaperType } from '../../model/papers';
+import { HANDMADE_PAPER, SHELF_PAPERS, getPaperType } from '../../model/papers';
 import { cardFrom, cardOffSheet } from '../../papermill/actions';
 import { sheetLabel, sheetsOf } from '../../papermill/sheets';
 import { CUT_TOOLS } from '../../model/cutTools';
@@ -188,7 +188,7 @@ function BackgroundSection(props: { project: Project }) {
         label="Card paper"
         value={bg.paper.sheetId ? `sheet:${bg.paper.sheetId}` : bg.paper.type}
         options={[
-          ...PAPER_TYPES.map((p) => ({ value: p.id as string, label: p.name, hint: p.description })),
+          ...SHELF_PAPERS.map((p) => ({ value: p.id as string, label: p.name, hint: p.description })),
           ...sheetsOf(project).map((h) => ({ value: `sheet:${h.id}`, label: `Your own: ${sheetLabel(h).toLowerCase()}`, hint: HANDMADE_PAPER.description })),
         ]}
         onChange={(v) => {
