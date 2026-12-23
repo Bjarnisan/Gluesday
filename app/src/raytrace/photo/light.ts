@@ -104,8 +104,8 @@ export interface ShotLight {
   steep?: number;
   /** For a card that stands: the share it would be if it lay. Its front is to stay as light as with that (shape/standing.ts exposed). */
   lying?: number;
-  /** The same two when the main light is no window but a lamp, a candle or a fire. */
-  dusk?: { room: number; lying?: number };
+  /** What is otherwise when the main light is no window but a lamp, a candle or a fire. */
+  dusk?: Pick<ShotLight, 'hard' | 'high' | 'room' | 'lying'>;
   /** The colours of window and room, times: 1 a warm window in a cool room, -1 the other way round (a grey sky, wood and lamps indoors). In
    *  the evening the lamp is what it is and only the room changes, 0 by default. */
   tint?: number;
@@ -171,6 +171,8 @@ export interface Placed {
   /** And its share. */
   room: number;
   lying?: number;
+  /** How hard the light of the shot is (ShotLight). */
+  hard?: number;
 }
 
 /** The share of its light that is lost over 150 mm of table round `mid`, going away from it. */
@@ -180,13 +182,13 @@ export function fallOff(l: RtLight, mid: V3): number {
 }
 
 /** The rig's lamps as things round the table. `mid` = the middle of the card's face, mm. */
-export function placeLamps(rig: RigGpu, mid: V3, shot: ShotLight = { high: 1, loss: 1 }): Placed {
+export function placeLamps(rig: RigGpu, mid: V3, asked: ShotLight = { high: 1, loss: 1 }): Placed {
   const lamps: RtLight[] = [], suns: RtRigLight[] = [];
   const seen = lampsFromRig(rig, mid);
   // an old card has one lamp without a kind, at no distance: it lies by a window
   if (rig.classic && seen[0]) seen[0] = { ...seen[0], kind: 'window', half: Math.max(seen[0].half, 0.35) };
   let white = 0;
-  const day = seen[0]?.kind === 'window', hard = shot.hard ?? 0;
+  const day = seen[0]?.kind === 'window', shot: ShotLight = day ? asked : { ...asked, ...asked.dusk }, hard = shot.hard ?? 0;
   // what a white sheet shows of each. In a shot the wall across and a studio's other lamps give less, the more the harder it is, and the main light gives what
   // they lose: the sheet stays as light as it was. (Three soft lamps overhead shine under every piece: of the edges on a real card 40 % are darker than half,
   // with them 6 %, without 27 %)
@@ -235,7 +237,7 @@ export function placeLamps(rig: RigGpu, mid: V3, shot: ShotLight = { high: 1, lo
     lamp.radiance = lamp.radiance.map((x) => x / own) as V3;
     lamps.push(lamp);
   });
-  return { lamps, suns, key: seen[0] ?? null, white, roomTint: day ? ROOM_TINT : [1, 1, 1], shotTint: roomTint(shot.tint ?? (day ? 1 : 0)), room: shot.room ?? ROOM_SHARE, lying: shot.lying, ...(day ? {} : shot.dusk) };
+  return { lamps, suns, key: seen[0] ?? null, white, roomTint: day ? ROOM_TINT : [1, 1, 1], shotTint: roomTint(shot.tint ?? (day ? 1 : 0)), room: shot.room ?? ROOM_SHARE, lying: shot.lying, hard: shot.hard };
 }
 
 /** How much of a lamp's own colour a camera leaves in the picture when it balances the white by itself: candlelight stays warm. */
