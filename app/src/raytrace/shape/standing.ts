@@ -28,6 +28,7 @@ import type { RtMaterial, RtMesh, RtScene, RtTexture } from '../scene';
 import type { CardShot } from '../photo/camera';
 import { glow, ROOM_SHARE, type Placed } from '../photo/light';
 import { tearBand } from './bare';
+import { moreOpened } from './creases';
 import { foldCreases, foldMark, onPaper, onPicture, staysOpen, wornAt } from './foldMark';
 import { LIFE } from './life';
 import { tearOf } from './tear';
@@ -216,7 +217,7 @@ export function* foldedCard(project: Project, given: Pages<RenderInput>, light: 
     yield;
     const [card, ...rest] = scenes[page].sheets;
     const tear = panelTear(book, page, !book.crumple || !!book.crumple.gentle);
-    scenes[page] = { ...scenes[page], sheets: [{ ...card, tear, material: tear ? card.material : { ...card.material, tornBandMm: 0 }, mesh: panel(book, page, hashSeed(project.id, 'card', 'tear')), ...(page.startsWith('inside') ? { creases: foldCreases(book, page, shape) } : {}) }, ...rest] };
+    scenes[page] = { ...scenes[page], sheets: [{ ...card, tear, material: tear ? card.material : { ...card.material, tornBandMm: 0 }, mesh: panel(book, page, hashSeed(project.id, 'card', 'tear')), ...(page.startsWith('inside') ? { creases: foldCreases(book, page, shape, moreOpened(card.material.faceColor)) } : {}) }, ...rest] };
   }
   book.pages = scenes;
   return { book, scenes, inputs };

@@ -7,6 +7,7 @@ import { bookSize, onPage, panelSpan } from '../../../ui/pages/card3d/book';
 import { bookFrom } from '../../../ui/pages/card3d/folded';
 import { foldShape } from '../../../ui/pages/foldLine';
 import type { V3 } from '../../scene';
+import { moreOpened, openedFibres } from '../creases';
 import { foldCreases, foldMark, onPaper, onPicture, staysOpen, wornAt } from '../foldMark';
 import { panel, stand, type FoldedCard, type Pages } from '../standing';
 
@@ -41,6 +42,41 @@ describe('the mark of a fold', () => {
     expect(spread(along.map((y) => m.inside(0, y, 0.5) - m.inside(1, y, 0.5)))).toBeGreaterThan(0.004);
     for (const y of along) { expect(m.valley(0, y, 0)).toBeCloseTo(0, 9); expect(m.inside(0, y, 0)).toBeCloseTo(m.inside(1, y, 0), 9); }
     expect(m.inside(0, -40, 5)).toBe(0);
+  });
+
+  it('cracks are short and never one width: torn fibres, no cut of a knife', () => {
+    for (const seed of [3, 1009, 77777]) {
+      const m = foldMark({ ...folded('side', 0.5).shape, seed, soft: () => 1 }, 'side', HC, T), wide: number[] = [];
+      let run = 0, longest = 0, runs = 0;
+      for (let y = 0; y > -HC; y -= 0.05) {
+        let n = 0;
+        // (deeper than the groove ever is)
+        for (let x = -0.9; x <= 0.9; x += 0.03) if (m.inside(x < 0 ? 0 : 1, y, Math.abs(x)) < -0.055) n++;
+        if (n) { wide.push(n); run += 0.05; if (run < 0.06) runs++; } else run = 0;
+        longest = Math.max(longest, run);
+      }
+      expect(runs).toBeGreaterThan(3);
+      expect(longest).toBeLessThan(1.5);
+      expect(spread(wide)).toBeGreaterThan(0.8);
+    }
+  });
+
+  it('the line is paler by as much dye as the sheet has to lose: much on dark green and red, next to nothing on white', () => {
+    const light = (c: readonly number[]): number => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], gain = (c: number[]): number => light(openedFibres(c)) / light(c);
+    expect(gain([0.014, 0.1, 0.045])).toBeGreaterThan(2);
+    expect(gain([0.17, 0.008, 0.012])).toBeGreaterThan(1.8);
+    expect(gain([0.76, 0.21, 0.33])).toBeLessThan(1.9);
+    expect(gain([0.9, 0.89, 0.87])).toBeLessThan(1.08);
+    const { card, shape } = folded('side');
+    expect(foldCreases(card.book, 'inside-left', shape).opened).toBe(true);
+    // (paler and duller together: less full a colour for the light it throws back, and still its own colour)
+    const full = (c: readonly number[]): number => (Math.max(...c) - Math.min(...c)) / Math.max(...c);
+    for (const c of [[0.014, 0.1, 0.045], [0.27, 0.012, 0.016]]) { const o = openedFibres(c); expect(full(o)).toBeLessThan(0.93 * full(c)); expect(full(o)).toBeGreaterThan(0.4); }
+    const torn = (c: number[]): number => { const { data } = foldCreases(card.book, 'inside-left', shape, moreOpened(c)); let s = 0, n = 0; for (let i = 0; i < data.length; i += 4) if (data[i]) { s += data[i]; n++; } return s / n / 255; };
+    const white = torn([0.9, 0.89, 0.87]);
+    expect(Math.abs(torn([0.014, 0.1, 0.045]) / white - 1)).toBeLessThan(0.06);
+    expect(torn([0.27, 0.012, 0.016])).toBeGreaterThan(1.2 * white);
+    expect(torn([0.76, 0.21, 0.33])).toBeCloseTo(white, 9);
   });
 
   it('is worn most at its ends, and less where a clumsy hand did not press', () => {

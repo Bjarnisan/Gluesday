@@ -4,7 +4,7 @@
  *
  * Axes: scene3d has y up, the tracer the card canvas's y down, so y changes sign here and nowhere else.
  */
-import { brokenColour } from './shape/creases';
+import { brokenColour, openedFibres } from './shape/creases';
 import { ambientAt, type Ink3D, type Scene3D, type Sheet3D, type Skin3D, type Solid3D } from '../three/scene3d';
 import { CLEAR_GLUE, GLITTER_GLUE, MILK_GLUE } from '../three/render/markLook';
 import { isGlueMesh, type GlueMesh } from '../three/scene3d/glueMesh';
@@ -339,7 +339,7 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     const behind = (x: RtMaterial, o2: RtMaterial): RtMaterial => (x.transmit > 0 ? { ...x, behind: there ?? { color: o2.color, texture: o2.texture } } : x);
     const pic = s.kind === 'card' && face ? m.picture : null, broken = photo ? s.creases : undefined;
     // (the card's picture may be larger than the card: its creases are not)
-    if (broken) printed.creases = { texture: tex(creaseTexture(broken)), core: look.wall.color, ...(pic ? { uv: [-pic.offset[0] / pic.scale[0], 1 / pic.scale[0], -pic.offset[1] / pic.scale[1], 1 / pic.scale[1]] } : {}) };
+    if (broken) printed.creases = { texture: tex(creaseTexture(broken)), core: broken.opened ? openedFibres(look.wall.color) : look.wall.color, ...(pic ? { uv: [-pic.offset[0] / pic.scale[0], 1 / pic.scale[0], -pic.offset[1] / pic.scale[1], 1 / pic.scale[1]] } : {}) };
     const front = add(behind(printed, look.back)), back = add(behind(look.back, printed)), wall = add(look.wall);
     const ms = sheetMeshes(s);
     const uvs = pic ? ms[0].uvs!.map((u, i) => u * pic.scale[i & 1] + pic.offset[i & 1]) : ms[0].uvs;

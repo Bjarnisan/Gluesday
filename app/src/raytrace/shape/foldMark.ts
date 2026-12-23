@@ -73,9 +73,12 @@ export function foldMark(shape: FoldShape, fold: FoldKind, long: number, t: numb
     for (let k = Math.floor(y / CRACK_MM) - 1, e = k + 2; k <= e; k++) {
       const h = (n: number): number => hash2(k, n, seed ^ 607), y0 = (k + h(1)) * CRACK_MM;
       if (h(0) > 1.1 * crude * worn(y0)) continue;
-      // (a little askew to the fold, as the fibres lie)
-      const dx = (x - line(y0) - 0.25 * (h(3) - 0.5) - 0.3 * (h(4) - 0.5) * (y - y0)) / 0.075, dy = (y - y0) / (0.25 + 0.45 * h(2));
-      z -= 0.24 * t * Math.exp(-dx * dx - dy ** 4);
+      // (a little askew to the fold, as the fibres lie. No knife made it: it runs from fibre to fibre, wide where they gave way and closed where one still
+      //  bridges it, and its ends fray)
+      const far = y - y0, dy = far / ((0.14 + 0.3 * h(2)) * (0.65 + 0.5 * shape.wear)), end = Math.min(1, Math.abs(dy)) ** 2;
+      if (Math.abs(dy) > 2.2) continue;
+      const gave = Math.min(1, Math.max(0, 0.62 + 1.5 * fbm2D(y, k, seed ^ 617, 0.3, 1))), way = x - line(y0) - 0.25 * (h(3) - 0.5) - 0.6 * (h(4) - 0.5) * far - 0.2 * fbm2D(y, k, seed ^ 613, 0.45, 2);
+      for (const side of [-1, 1]) z -= 0.12 * t * gave * Math.exp(-(((way - side * 0.07 * end) / (0.045 + 0.05 * gave)) ** 2) - dy * dy);
     }
     return z;
   };
@@ -127,14 +130,14 @@ export function onPaper(b: Book, page: PageId, x: number, y: number): [number, n
   return s >= PULL_MM || !more ? [x, y] : shifted(b, page, x, y, (s * (PULL_MM + more)) / PULL_MM - more - s);
 }
 
-/** Where the fold broke the fibres of an inside page, in the form of kinks.ts creasesOf: this side is the inside of the bend. */
-export function foldCreases(b: Book, page: PageId, shape: FoldShape): Creases {
+/** Where the fold broke the fibres of an inside page, in the form of kinks.ts creasesOf: this side is the inside of the bend. `more`: of them in a dark sheet, creases.ts moreOpened. */
+export function foldCreases(b: Book, page: PageId, shape: FoldShape, more = 1): Creases {
   const { W, H } = b, width = Math.max(2, Math.ceil(W / TEXEL_MM)), height = Math.max(2, Math.ceil(H / TEXEL_MM)), data = new Uint8Array(4 * width * height), worn = wornAt(shape, b.fold, bookSize(b).Hc), broken = YIELD.broken(Math.PI);
   for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) {
     const [x, y] = onPaper(b, page, ((i + 0.5) * W) / width, (-(j + 0.5) * H) / height), d = runOut(b, page, x, y, b.crease), o = 4 * (j * width + i), red = clamp((RED_MM[1] - Math.abs(d)) / (RED_MM[1] - RED_MM[0]));
-    data[o] = red ? Math.round(255 * broken * red * (0.62 + 0.38 * worn(alongFold(b, page, x, y)))) : 0;
+    data[o] = red ? Math.round(255 * red * Math.min(1, more * broken * (0.62 + 0.38 * worn(alongFold(b, page, x, y))))) : 0;
     data[o + 1] = Math.round(255 * PULLED);
     data[o + 3] = Math.min(255, Math.max(0, Math.round(127.5 + (127.5 * d) / FAR_MM)));
   }
-  return { width, height, data };
+  return { width, height, data, opened: true };
 }

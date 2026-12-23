@@ -99,11 +99,24 @@ export const paler = (c: readonly number[], more = 1.5): [number, number, number
   const of = (v: number): number => { const r = Math.min(0.999, Math.max(1e-3, v)), q = ((1 - r) * (1 - r)) / (2 * r * more); return 1 + q - Math.sqrt(q * q + 2 * q); };
   return [of(c[0]), of(c[1]), of(c[2])];
 };
-/** A crease sharp enough to break fibres lies at the upper end of what was measured on real folds (1.25 to 1.65 times the scattering). */
-const SHARP = 1.65;
-/** What a broken line shows of a sheet: its white core under a print; of paper that is one colour all through that colour, paler. (A plain piece keeps its
+/** What a broken line shows of a sheet: its white core under a print; of paper that is one colour all through its opened fibres, as in an old fold. (A plain piece keeps its
  *  own colour in `coreColor`: `faceColor` is the stock it was made of, white for most card.) */
-export const brokenColour = (m: { ownColour?: boolean; coreColor: readonly number[] }): [number, number, number] => (m.ownColour ? paler(m.coreColor, SHARP) : [1, 1, 1]);
+export const brokenColour = (m: { ownColour?: boolean; coreColor: readonly number[] }): [number, number, number] => (m.ownColour ? openedFibres(m.coreColor) : [1, 1, 1]);
+/** The fibres that lie open in an old fold scatter so many times as much as the sheet (by eye from folds of red, orange and dark paper, references 05). */
+const OPENED = 5;
+const luma = (c: readonly number[]): number => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+/** ... and a part of that light never met the dye: paler and duller at once, never white. */
+const DULLER = 0.25;
+export function openedFibres(c: readonly number[]): [number, number, number] {
+  const p = paler(c, OPENED), y = luma(p);
+  return [p[0] + (y - p[0]) * DULLER, p[1] + (y - p[1]) * DULLER, p[2] + (y - p[2]) * DULLER];
+}
+/** How much more of them must lie open in a dark sheet before the eye finds the line as light as on dark green (CIE L*): 1 on green and on every light sheet, 1.5 on dark red. */
+export function moreOpened(c: readonly number[]): number {
+  const L = (y: number): number => 116 * Math.cbrt(Math.max(0.0089, y)) - 16, own = L(luma(c)), lift = L(luma(openedFibres(c))) - own;
+  return 1 + Math.min(0.6, Math.max(0, 23 / Math.max(1, lift) - 1)) * Math.min(1, Math.max(0, (60 - own) / 15));
+}
+
 /** Where the print broke, over the whole card: colour times coverage, and coverage; where paper of one colour was bent as sharply it is white, to be
  *  multiplied by `paler`. Null: nowhere. */
 const cracked = new WeakMap<CreaseMap, { width: number; height: number; data: Uint8Array } | null>();

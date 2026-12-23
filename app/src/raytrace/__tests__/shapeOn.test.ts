@@ -3,7 +3,7 @@ import { NO_CRACK_MM, paleMm, type CreaseMap } from '../../crumple/bake';
 import { finish } from '../../util/steps';
 import type { RtMesh } from '../scene';
 import { srgbToLinear } from '../../three/scene3d';
-import { brokenColour, cracksOf, paler, sharpen } from '../shape/creases';
+import { brokenColour, cracksOf, openedFibres, paler, sharpen } from '../shape/creases';
 import { traceWgsl } from '../shaders';
 import { lifted, pressed } from '../shape/onGlue';
 
@@ -59,7 +59,10 @@ describe('a crumpled card in a final picture', () => {
   });
   it('a plain piece breaks in its own colour, a little paler: never the white of the stock it was made of', () => {
     const green = [0.028, 0.147, 0.06], white = [0.96, 0.95, 0.91], c = brokenColour({ ownColour: true, faceColor: white, coreColor: green } as { ownColour: boolean; coreColor: number[] });
-    for (let i = 0; i < 3; i++) { expect(c[i]).toBeGreaterThan(1.1 * green[i]); expect(c[i]).toBeLessThan(1.8 * green[i]); }
+    // (the same as in an old fold, and far from white)
+    expect(c).toEqual(openedFibres(green));
+    for (let i = 0; i < 3; i++) { expect(c[i]).toBeGreaterThan(1.1 * green[i]); expect(c[i]).toBeLessThan(0.45); }
+    expect(c[1]).toBeGreaterThan(1.5 * Math.max(c[0], c[2]));
     // (the core under a print is white already)
     expect(brokenColour({ coreColor: white })).toEqual([1, 1, 1]);
   });
