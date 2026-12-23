@@ -306,7 +306,7 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   folds between corner points. The height is simplified to such facets (edges collapsed while they are less than about 0.16 mm off); hard folds
   are sharp, more so near a corner point, soft ones stay bends, and a third of what the facets left out comes back as slow waves. Where folds meet the
   sheet is pinched to a point with one to three short arms (`pinches`, seeded, not simulated); they never change how high the sheet stands over
-  more than 3.5 mm, and paper that comes down to the table lies on it. Cracks in the print move onto the straight fold they belong to.
+  more than 3.5 mm, and paper that comes down to the table lies on it. The folds arrive straight already (`crumple/lines.ts straightened`), so cracks in the print lie on them as they are (`CreaseMap.bits`).
   All these sizes are for card and shrink in thinner paper (`fineOf`: tissue half), as the ball itself has more and finer folds there (`crumple/story.ts` `stepFor`).
   Folds in white look softer than real ones, but are not wider: light changes to dark over 0.64 mm (middle value; half of them 0.53 to 0.92), on
   a photo of real white paper over 1.12 (0.67 to 1.73), both brought to the same sharpness. So they stay as they are.

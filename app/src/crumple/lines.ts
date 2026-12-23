@@ -78,3 +78,26 @@ export function creaseLines(st: Creased): CreaseLine[] {
   }
   return lines;
 }
+
+/** Paper folds along a ruler: where the mesh lets a line wander less than this (mm) it does not turn. */
+const RULER_MM = 0.75;
+/** The same lines, straight from one place where folds meet to the next, or to where they really turn. The strongest are laid first; a weaker one keeps the places it shares with them. */
+export function straightened(lines: readonly CreaseLine[]): CreaseLine[] {
+  const at = new Map<number, [number, number]>();
+  const out: CreaseLine[] = [];
+  for (const line of [...lines].sort((a, b) => b.s * b.ids.length - a.s * a.ids.length)) {
+    const { ids } = line, p = ids.map((i, k) => at.get(i) ?? line.pts[k]), keep = new Uint8Array(p.length);
+    const cut = (a: number, b: number): void => {
+      if (b - a < 2) return;
+      const [x, y] = p[a], dx = p[b][0] - x, dy = p[b][1] - y, l = Math.hypot(dx, dy) || 1;
+      let far = 0, top = 0;
+      for (let k = a + 1; k < b; k++) { const d = Math.abs((p[k][0] - x) * dy - (p[k][1] - y) * dx) / l * (at.has(ids[k]) ? 4 : 1); if (d > far) (far = d), (top = k); }
+      if (far > RULER_MM) { keep[top] = 1; cut(a, top); cut(top, b); return; }
+      for (let k = a + 1; k < b; k++) { const u = Math.min(1, Math.max(0, ((p[k][0] - x) * dx + (p[k][1] - y) * dy) / (l * l))); p[k] = [x + dx * u, y + dy * u]; }
+    };
+    cut(0, p.length - 1);
+    ids.forEach((i, k) => { if (!at.has(i)) at.set(i, p[k]); });
+    out.push({ ...line, pts: p });
+  }
+  return out;
+}

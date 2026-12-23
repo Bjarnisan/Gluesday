@@ -5,14 +5,17 @@
  * line is only paler; its distance is kept as 2 x NO_CRACK_MM less itself. Pure; runs in the worker.
  */
 import type { CreaseSheet } from './format';
-import { cracksAlong, harmOf, nearBits } from './cracks';
-import { creaseLines, type CreaseLine } from './lines';
+import { cracksAlong, harmOf, nearBits, type Bit } from './cracks';
+import { cracksAlong as cracksAlongV1 } from './cracksV1';
+import { creaseLines, straightened, type CreaseLine } from './lines';
 
 export interface CreaseMap {
   width: number;
   height: number;
   /** RGBA per texel: slope x, slope y (y down), height, distance to a crack. First row = top of the card. */
   data: Float32Array;
+  /** The same cracks as straight bits (only of a `ruled` sheet), for a picture finer than this one: x, y, half width at either end (mm, y down), then 1 where print broke, 2 where paper of one colour is only paler. */
+  bits?: Float32Array;
   /** How the paper has moved in the plane (edge.ts); absent on a sheet that does not know it. */
   rim?: CreaseRim;
 }
@@ -43,7 +46,7 @@ export function bakeSheet(s: CreaseSheet, pxPerMm = MAP_PX_PER_MM): CreaseMap {
   const kx = W / s.w, ky = H / s.h;
   const nt = s.tris.length / 3, nv = s.mat.length / 2;
   const { tris, z } = s;
-  const lines = creaseLines(s);
+  const lines = s.ruled ? straightened(creaseLines(s)) : creaseLines(s);
   // the mesh's zigzag along a fold is not the paper's: its points move onto the drawn-out line
   const mat = Float32Array.from(s.mat);
   const sum = new Float32Array(nv * 3);
@@ -114,8 +117,8 @@ export function bakeSheet(s: CreaseSheet, pxPerMm = MAP_PX_PER_MM): CreaseMap {
   soften(data, W, H, FOLD_MM * pxPerMm);
   for (let i = 3; i < data.length; i += 4) data[i] = NO_CRACK_MM;
   ridges(s, lines, data, W, H, kx, ky);
-  cracks(s, lines, data, W, H, kx, ky);
-  return { width: W, height: H, data, ...(s.off ? { rim: bakeRim(s, s.off) } : {}) };
+  const bits = cracks(s, lines, data, W, H, kx, ky);
+  return { width: W, height: H, data, ...(bits ? { bits } : {}), ...(s.off ? { rim: bakeRim(s, s.off) } : {}) };
 }
 
 /**
@@ -126,7 +129,7 @@ export const LINES_SLOPE = 0.6;
 export const LINES_CRACK_MM = 0.6;
 export function bakeLines(s: CreaseSheet, pxPerMm: number): { width: number; height: number; data: Uint8Array } {
   const W = Math.max(8, Math.round(s.w * pxPerMm)), H = Math.max(8, Math.round(s.h * pxPerMm));
-  const lines = creaseLines(s);
+  const lines = s.ruled ? straightened(creaseLines(s)) : creaseLines(s);
   const f = new Float32Array(W * H * 4);
   for (let i = 3; i < f.length; i += 4) f[i] = NO_CRACK_MM;
   ridges(s, lines, f, W, H, W / s.w, H / s.h);
@@ -237,16 +240,24 @@ function ridges(s: CreaseSheet, lines: CreaseLine[], d: Float32Array, W: number,
 }
 
 /** Where the print cracked along the folds, or where the fibres of a sheet of one colour are loosened, as a distance. */
-function cracks(s: CreaseSheet, lines: CreaseLine[], d: Float32Array, W: number, H: number, kx: number, ky: number): void {
+function cracks(s: CreaseSheet, lines: CreaseLine[], d: Float32Array, W: number, H: number, kx: number, ky: number): Float32Array | undefined {
   const harm = new Float32Array(s.mat.length / 2);
   s.peak.forEach((p, k) => {
     const v = harmOf(p);
     if (v > 0) for (let e = 2; e < 4; e++) harm[s.bend[k * 4 + e]] = Math.max(v, harm[s.bend[k * 4 + e]]);
   });
+  // (a bend that is all but gone was soft: it scatters what broke there, and nobody sees a fold)
+  const kept = new Float32Array(harm.length);
+  s.rest.forEach((p, k) => { for (let e = 2; e < 4; e++) kept[s.bend[k * 4 + e]] = Math.max(Math.abs(p), kept[s.bend[k * 4 + e]]); });
+  const left = kept.map((v) => 0.25 + 0.75 * Math.min(1, v / 0.35));
   const { core } = s;
   const kind = (x: number, y: number) => core.data[Math.min(core.h - 1, Math.max(0, Math.floor((y / s.h) * core.h))) * core.w + Math.min(core.w - 1, Math.max(0, Math.floor((x / s.w) * core.w)))];
-  nearBits(cracksAlong(lines.map((l) => ({ pts: l.pts.map(([x, y]) => [x + s.w / 2, s.h / 2 - y]), harm: l.ids.map((i) => harm[i]) }))), W, H, kx, ky, (at, v, x, y) => {
+  const torn = (by: (i: number) => number) => lines.map(({ pts, ids }) => ({ pts: pts.map(([x, y]) => [x + s.w / 2, s.h / 2 - y]), harm: ids.map(by) }));
+  const all: Bit[] = s.ruled ? [...cracksAlong(torn((i) => harm[i] * left[i]), 1, s.w * s.h)] : [...cracksAlongV1(torn((i) => harm[i]))];
+  nearBits(all, W, H, kx, ky, (at, v, x, y) => {
     const o = at * 4 + 3, k = v < Math.min(d[o], paleMm(d[o])) ? kind(x, y) : 0;
     if (k) d[o] = k > 1 ? paleMm(v) : v;
   });
+  if (!s.ruled) return undefined;
+  return Float32Array.from(all.flatMap((b) => { const k = kind((b[0] + b[3]) / 2, (b[1] + b[4]) / 2); return k ? [...b, Math.min(2, k)] : []; }));
 }

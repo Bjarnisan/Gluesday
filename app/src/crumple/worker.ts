@@ -91,6 +91,6 @@ async function story(job: StoryJob): Promise<void> {
     last = performance.now();
   }
   const { sheet, ...end } = r.value;
-  const bytes = encodeSheet({ w, h, mat: sheet.mat, tris: sheet.tris, bend: sheet.bend, ...end, core: job.core });
+  const bytes = encodeSheet({ w, h, mat: sheet.mat, tris: sheet.tris, bend: sheet.bend, ...end, core: job.core, ruled: true });
   self_.postMessage({ is: 'done', bytes } satisfies StoryMessage, [bytes.buffer]);
 }
