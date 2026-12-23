@@ -289,6 +289,7 @@ export const scenes: Record<string, SceneFn> = {
       { points: [pt(13.5, 11.4), pt(26.5, 11.4)], widthMm: 2.5 },
       { points: ring, widthMm: 2.5 },
     ];
+    l.id = 'press-glue'; // (fixed: every letter and every piece is cut its own way, by its id)
     if (params.get('strokes') !== '0') p.layers.push(l);
     const t = createTextLayer(p, 'T');
     t.sizeMm = 30;
@@ -297,6 +298,8 @@ export const scenes: Record<string, SceneFn> = {
     setLook(t, { paper: { type: 'cardstock', printMode: 'auto' }, glue: own });
     const star = shapePiece(p, 'star', '#e8b23a', 24, 52, 21, 0, 9);
     setLook(star, { paper: { type: 'cardstock', printMode: 'auto' }, glue: own });
+    t.id = 'press-letter';
+    star.id = 'press-star';
     if (params.get('pieces') !== '0') p.layers.push(t, star);
     // (&third=1: a strip of thin paper laid later across the roll beside the letter's stem and onto the letter)
     if (params.get('third') === '1') {

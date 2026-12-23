@@ -278,7 +278,7 @@ export function glueSolids(site: GlueSite): Solid3D[] {
           // piece's underside: the mesh rounds the roll off into that place, and the roll right beside a piece does not lift
           // the piece that made it. Further out the roll carries what is laid across it.
           mesh.rest = (X, Y, reach) => {
-            const x = (((X - at[4]) * at[3] - (Y - at[5]) * at[2]) / det) / ppm - sim.x0Mm, y = ((-(X - at[4]) * at[1] + (Y - at[5]) * at[0]) / det) / ppm - sim.y0Mm;
+            const x = (((X - at[4]) * at[3] - (Y - at[5]) * at[2]) / det) / ppm - sim.x0Mm - u.x, y = ((-(X - at[4]) * at[1] + (Y - at[5]) * at[0]) / det) / ppm - sim.y0Mm - u.y;
             const i = Math.floor(x / u.cell), j = Math.floor(y / u.cell);
             if (i < 0 || j < 0 || i >= u.w || j >= u.h) return NaN;
             const k = j * u.w + i;

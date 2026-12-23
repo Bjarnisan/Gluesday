@@ -148,8 +148,12 @@ fn dyeShare(col: vec3f) -> vec3f {
 /** How far one mm on the card is in the picture of the sheet (its two columns); 0 = not known. Set by BODY_STEP. */
 var<private> uvMm: mat2x2f;
 const INK_SHEEN = vec2f(0.24, 0.027);   // roughness and mirroring of paper full of dark ink. ESTIMATE
-/** Ink creeps along the fibres before it dries: the picture is looked up a little beside the point, so edges in it fray. mm */
+/** Bare paper that hot glue ran into: its fibres are soaked, and light goes deeper into the dye before it is out again. White has none, and a coated sheet lets no glue in.
+ *  (Video of glue on brown and pale board, reference 06b: beside the paper it takes 0 to 30 % more from blue than from red.) */
+fn soaked(c: vec3f) -> vec3f { return pow(max(c, vec3f(1e-3)) / max(1e-3, max(c.x, max(c.y, c.z))), vec3f(SOAKED)); }
+const SOAKED = 0.2;
 const WET_RELIEF = 0.6;   // how much of the light and shade of its fibres paper keeps under clear glue, which fills the gaps between them
+/** Ink creeps along the fibres before it dries: the picture is looked up a little beside the point, so edges in it fray. mm */
 const CREEP = 0.05;
 const MISSED = 0.055;   // mm
 const HAIRS = 0.3;
@@ -408,7 +412,7 @@ export const BODY_STEP = /* wgsl */ `
             // out of the skin of what lies on it
             let beside = vec3f((e.p - over.p).xy, 0.0); up = over.p + select(vec3f(0.0), beside, length(beside) < 3.0);
             // (clear glue does not shade its bed: that lies flat below and gets its light through it. Tape scatters, and does)
-            if (!over.film) { bed = vec4f(e.p, over.deep); }
+            if (!over.film) { bed = vec4f(e.p, over.deep); if (lens.on && m.coat.x <= 0.0) { thr *= soaked(col); } }
             fibreH = 1.0; s.n = select(e.ng, over.n, over.film); if (lens.on) { s.n = normalize(e.ng + WET_RELIEF * (e.n - e.ng)); } if (cockled > 0.0 && !over.film) { s.n = normalize(s.n - vec3f(cockled * cockle(e.p.xy), 0.0)); } s.nd = s.n;
           }
         }
