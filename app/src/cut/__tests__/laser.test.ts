@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { cutPiece, lastCutDebug, setCutDebug } from '..';
-import { laserSetupLite, type LaserCutMeta } from '../laser';
+import { laserCut, laserSetupLite, type LaserCutMeta } from '../laser';
 import { circleRing, lookFor, maskFromRings, MM, source, treeSource } from './fixtures';
 import { signedArea } from '../../geometry/polygon';
 import type { Vec2 } from '../../model/types';
@@ -112,6 +112,18 @@ describe('laser cut', () => {
     expect(pieces(0)).toBe(2);
   });
 
+  it('cuts a crumb hardly larger than the burnt corner itself (its edge has fewer points than the bite is wide)', () => {
+    for (const pxPerMm of [3, 5.9, 11.8])
+      for (let size = 0.4; size < 1.2; size += 0.02)
+        for (const skill of [0, 0.25, 0.5]) {
+          const s = size * pxPerMm;
+          const shapes: Vec2[][] = [[[0, 0], [s, 0], [s, s], [0, s]], [[0, 0], [s, 0], [s / 2, s]], [[0, 0], [3 * s, 0], [0, s]]];
+          for (const ring of shapes) {
+            const out = laserCut([ring], { pxPerMm, seed: 7, skill } as unknown as Parameters<typeof laserCut>[1]);
+            for (const q of out.rings.flat()) expect(Number.isFinite(q[0] + q[1]), `${size} mm at skill ${skill}`).toBe(true);
+          }
+        }
+  });
   it('is deterministic per seed at every level', () => {
     for (const s of [0, 0.5, 1]) {
       const a = cutPiece(treeSource(60, lookFor('laser', s, { seed: 4 })), MM);
