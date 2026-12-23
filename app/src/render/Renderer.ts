@@ -97,7 +97,7 @@ import { cardColour, sheetColour, sheetNature, type SheetNature } from '../sheet
 import { bendLight, cornerOf, SheetPass, setCorner, setRim, sheetLight } from './sheetDraw';
 import { SHEET_FS, SHEET_VS } from './shaders/sheet';
 import { CORNER_KEEP_FS, CornerKeep, type Box4 } from './cornerKeep';
-import { cardEdgeTool } from '../cut/cardOutline';
+import { cardEdgeTool, type CardOutline } from '../cut/cardOutline';
 import { sticksOut } from '../model/cardShapes';
 import { CutSheet } from './cutSheet';
 import { CardTearTex, setTear, type CardTearOn } from './cardTearTex';
@@ -425,6 +425,8 @@ export class Renderer {
   /** The outline that fire left of a card with a shape, for its shadow on the table. */
   private fireTears: CardTearTex | null = null;
   private tear: CardTearOn | null = null;
+  /** The outline along which what burnt away is gone beside the paper too (render/burntShape.ts); null: only the fire's own map counts. */
+  private fireAt: CardOutline | null = null;
   /** The room around the card: baked radiance map + SH ambient (ENVIRONMENT; re-baked only when its content changes). */
   readonly env: EnvironmentMaps;
   /** This frame's room map and floor for setLight (null: classic / 'plain', a dummy is bound). */
@@ -859,7 +861,7 @@ export class Renderer {
   }
   /** The card's burn: on a card with a shape its holes run on past the edge. */
   private burnOf(burn: BurnMap): BurnMap {
-    return this.tear?.tear.shaped && hasHoles(burn) ? pastTheEdge(burn, this.tear.tear) : burn;
+    return this.fireAt && hasHoles(burn) ? pastTheEdge(burn, this.fireAt) : burn;
   }
   /** The pixels of a finished file: see-through beyond the edge when there is nothing around the card (engine/Engine.ts asks for that). */
   private cutPixels(input: RenderInput, px: { width: number; height: number; data: Uint8Array }, bent: boolean): typeof px {
@@ -2209,8 +2211,10 @@ export class Renderer {
     const burntThrough = hasHoles(project.burn);
     const keepAround = !!project.crease && wavyEdge(project)?.in === 'scene';
     const shaped = this.tear?.tear.shaped ?? false;
+    // (a card that opens: under what burnt away lies its inside, which still has the whole shape and its shadow)
+    this.fireAt = burntThrough && shaped && !input.underImage ? this.tear!.tear : null;
     // (the table: what fire took from a card with a shape throws no shadow)
-    const ground = shaped && showTable && burntThrough && !this.tears!.wait ? (this.fireTears ??= new CardTearTex(kit)).shadowOf(afterFire(project.burn!, this.tear!.tear)) ?? this.tear : this.tear;
+    const ground = this.fireAt && showTable && !this.tears!.wait ? (this.fireTears ??= new CardTearTex(kit)).shadowOf(afterFire(project.burn!, this.fireAt)) ?? this.tear : this.tear;
     if (ground === this.tear) this.fireTears?.rest();
     const beside = (low: number, shadow: number): void => {
       // the card's rectangle was filled with the card's height: beside its shape lies something else
