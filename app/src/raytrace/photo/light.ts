@@ -20,7 +20,8 @@ export const ROOM_SHARE = 0.13;
 /** By day the light through the window is a little warm and what comes back from the room a little cool: shadows on white paper are
  * bluish. (Colours only: as bright as without.) */
 const tint = (c: V3): V3 => c.map((x) => x / luminance(c)) as V3;
-export const WINDOW_TINT = tint([1.036, 1, 0.932]), ROOM_TINT = tint([0.905, 1, 1.173]);
+const windowTint = (k: number): V3 => tint([1 + 0.036 * k, 1, 1 - 0.068 * k]), roomTint = (k: number): V3 => tint([1 - 0.095 * k, 1, 1 + 0.173 * k]);
+export const WINDOW_TINT = windowTint(1), ROOM_TINT = roomTint(1);
 /** How a lamp's rectangle glows (RtLight.shape, glow()). */
 export const SHAPE = { plain: 0, window: 1, round: 2 } as const;
 
@@ -94,6 +95,9 @@ export interface ShotLight {
   loss: number;
   /** Share of the light that comes from the room, without a direction: ROOM_SHARE beside a window, 0.4 in the middle of a bright room. */
   room?: number;
+  /** The colours of window and room, times: 1 a warm window in a cool room, -1 the other way round (a grey sky, wood and lamps indoors). In
+   *  the evening the lamp is what it is and only the room changes, 0 by default. */
+  tint?: number;
   /** Only for a card that stands: how far the lamps go round it, radians. (One that lies has them where the Light tab says.) */
   turn?: number;
 }
@@ -107,15 +111,26 @@ export const turnOf = (azimuthDeg: number): number => {
   return (-Math.sign(d) * Math.max(0, Math.abs(d) - 50) * Math.PI) / 180;
 };
 
+/** The colour of all light together on a white sheet at `at` (luminance 1): the lamps, and the room by its share. `warm`: keptWarmth. */
+export function whiteAt(p: Placed, at: V3, warm: V3): V3 {
+  const sum = [0, 0, 0];
+  for (const l of p.lamps) { const f = flatOf(l, at); for (let c = 0; c < 3; c++) sum[c] += l.radiance[c] * f; }
+  for (const l of p.suns) for (let c = 0; c < 3; c++) sum[c] += l.color[c];
+  const own = Math.max(luminance(sum as V3), 1e-9), all = sum.map((x, c) => ((1 - p.room) * x) / own + p.room * p.shotTint[c] * warm[c]) as V3, y = luminance(all);
+  return all.map((x) => x / y) as V3;
+}
+
 /**
  * The room gives `p.room` of the light instead of ROOM_SHARE. The picture of the room stays as it was made (it takes long); the lamps
- * change against it. Returns what the camera has to take in more, so that white paper stays as light as it was.
+ * change against it, each colour by itself. Returns what the camera has to take in more of each colour, so that white paper in the middle
+ * stays as light as it was.
  */
-export function shareOut(p: Placed): number {
+export function shareOut(p: Placed): V3 {
   const usual = ROOM_SHARE / (1 - ROOM_SHARE), k = ((1 - p.room) / p.room) * usual;
-  for (const l of p.lamps) l.radiance = l.radiance.map((x) => x * k) as V3;
-  for (const l of p.suns) l.color = l.color.map((x) => x * k) as V3;
-  return (1 + usual) / (k + usual);
+  const by = p.shotTint.map((x, c) => x / p.roomTint[c]);
+  for (const l of p.lamps) l.radiance = l.radiance.map((x, c) => (x * k) / by[c]) as V3;
+  for (const l of p.suns) l.color = l.color.map((x, c) => (x * k) / by[c]) as V3;
+  return by.map((x) => (x * (1 + usual)) / (k + usual)) as V3;
 }
 
 /** All lamps go round the upright through `mid`. */
@@ -139,8 +154,9 @@ export interface Placed {
   key: EnvLamp | null;
   /** What a white sheet at the middle of the card shows of all of them. */
   white: number;
-  /** Colour of the light that comes from the room itself. */
+  /** Colour of the light that comes from the room itself: as its picture is made, and as it is to be in this shot (shareOut). */
   roomTint: V3;
+  shotTint: V3;
   /** And its share. */
   room: number;
 }
@@ -190,12 +206,12 @@ export function placeLamps(rig: RigGpu, mid: V3, shot: ShotLight = { high: 1, lo
     if (l.kind !== 'flash' && !wall && fallOff(at(clamp(far, near, Math.max(near, k.far))), mid) > most) for (let a = near, b = 9000, n = 0; n < 12; n++) fallOff(at((near = (a + b) / 2)), mid) > most ? (a = near) : (b = near);
     const lamp = at(clamp(far, near, Math.max(near, k.far)));
     const g = Math.max(1e-9, flatOf(lamp, mid));
-    lamp.radiance = flat.map((x, c) => (x / g) * (l.kind === 'window' && day ? (wall ? ROOM_TINT : WINDOW_TINT)[c] : 1)) as V3;
+    lamp.radiance = flat.map((x, c) => (x / g) * (l.kind === 'window' && day ? (wall ? roomTint(shot.tint ?? 1) : windowTint(shot.tint ?? 1))[c] : 1)) as V3;
     const own = luminance(lamp.radiance) / luminance(flat.map((x) => x / g) as V3); // (a lamp that has a colour already: as bright as it was)
     lamp.radiance = lamp.radiance.map((x) => x / own) as V3;
     lamps.push(lamp);
   });
-  return { lamps, suns, key: seen[0] ?? null, white, roomTint: day ? ROOM_TINT : [1, 1, 1], room: shot.room ?? ROOM_SHARE };
+  return { lamps, suns, key: seen[0] ?? null, white, roomTint: day ? ROOM_TINT : [1, 1, 1], shotTint: roomTint(shot.tint ?? (day ? 1 : 0)), room: shot.room ?? ROOM_SHARE };
 }
 
 /** How much of a lamp's own colour a camera leaves in the picture when it balances the white by itself: candlelight stays warm. */

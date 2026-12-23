@@ -8,7 +8,8 @@ import { PARAMS_BYTES, traceWgsl } from '../../shaders';
 import { aim, ANGLES } from '../camera';
 import { casual, keepsWords, lightOf, nightOf, whiteOf } from '../casual';
 import { aboutTime, guessMs, pictureSize } from '../job';
-import { aliasTable, FALL_OFF, FALL_OFF_OTHER, fallOff, flatOf, glow, keptWarmth, lowered, makeSky, placeLamps, ROOM_SHARE, SHAPE, shareOut, SKY_CELLS, skyFlat, turned, turnOf, windowHeight } from '../light';
+import { aliasTable, FALL_OFF, FALL_OFF_OTHER, fallOff, flatOf, glow, keptWarmth, lowered, makeSky, placeLamps, ROOM_SHARE, SHAPE, shareOut, SKY_CELLS, skyFlat, turned, turnOf, whiteAt, windowHeight } from '../light';
+import { lightness, metered } from '../meter';
 import { footprint, layTable, tiles, type Patch } from '../table';
 import { PHOTO_PRESENT_WGSL } from '../wgsl';
 
@@ -98,13 +99,15 @@ describe('held by hand', () => {
     const a = ANGLES.find((x) => x.clean)!;
     expect(casual(a, 'x', 3, { w: 127, h: 178, aspect: 0.7 })).toBe(a);
   });
+  // The owner approved these limits on 23 December 2026 ("Yes, widen the limit. Realism is number 1 priority"): in real photos the white of paper is as
+  // often warm or bluish as white, and with 0.89 to 1.04 for blue and 0.98 to 1.05 for red ours was told apart by it. They are the outer edge, not the aim.
   it('white is never far off, and lamp light stays warm', () => {
     for (const w of [-1, 0, 1]) for (const g of [-1, 0, 1]) for (const night of [0, 1]) {
       const [r, gg, b] = whiteOf({ white: [w, g] }, night);
-      expect(r / gg).toBeGreaterThan(0.98);
-      expect(r / gg).toBeLessThan(1.05);
-      expect(b / gg).toBeGreaterThan(0.89);
-      expect(b / gg).toBeLessThan(night ? 1.01 : 1.04);
+      expect(r / gg).toBeGreaterThan(0.94);
+      expect(r / gg).toBeLessThan(1.08);
+      expect(b / gg).toBeGreaterThan(0.7);
+      expect(b / gg).toBeLessThan(night ? 1.05 : 1.15);
     }
     expect(nightOf('candle')).toBeGreaterThan(nightOf('window'));
     expect(nightOf(undefined)).toBe(0);
@@ -128,10 +131,42 @@ describe('the lamps', () => {
   it('the room may give more of the light, and white paper stays as light', () => {
     const mid: V3 = [74, 105, 0.3], sky = ROOM_SHARE / (1 - ROOM_SHARE), sum = (p: ReturnType<typeof placeLamps>): number => p.lamps.reduce((s, l) => s + luminance(l.radiance) * flatOf(l, mid), 0);
     for (const room of [0.1, 0.13, 0.4]) {
-      const p = placeLamps(rigOf('daylight-window'), mid, { high: 1, loss: 1, room }), more = shareOut(p), lamps = sum(p) / p.white;
+      const p = placeLamps(rigOf('daylight-window'), mid, { high: 1, loss: 1, room }), more = luminance(shareOut(p)), lamps = sum(p) / p.white;
       expect(sky / (lamps + sky)).toBeCloseTo(room, 6);
       expect((lamps + sky) * more).toBeCloseTo(1 + sky, 6);
     }
+  });
+  it('the camera knows what colour the light has on the card, whatever lamps there are', () => {
+    for (const id of ['daylight-window', 'snowy-day', 'christmas-evening']) {
+      const mid: V3 = [74, 105, 0.3], rig = rigOf(id), warm = keptWarmth(rig), p = placeLamps(rig, mid, { high: 1, loss: 1, tint: -1 });
+      for (const l of p.lamps) l.radiance = l.radiance.map((x, c) => x * warm[c]) as V3; // (as RayRenderer.photo does)
+      const white = whiteAt(p, mid, warm);
+      expect(luminance(white)).toBeCloseTo(1, 6);
+      if (id === 'christmas-evening') expect(white[0] / white[2]).toBeGreaterThan(1.3);
+    }
+  });
+  it('window and room may change colours', () => {
+    const mid: V3 = [74, 105, 0.3], sky = ROOM_SHARE / (1 - ROOM_SHARE);
+    for (const shot of [{ tint: 1 }, { tint: -1.5 }, { tint: 0, room: 0.4 }]) {
+      const p = placeLamps(rigOf('daylight-window'), mid, { high: 1, loss: 1, ...shot }), tint = p.shotTint, more = shareOut(p);
+      const room = p.roomTint.map((x, c) => sky * x * more[c]); // (the room as the camera sees it)
+      expect(room[2] / room[0]).toBeCloseTo(tint[2] / tint[0], 6);
+    }
+  });
+  it('most shots miss white by little, a few by much', () => {
+    const b = Array.from({ length: 400 }, (_, i) => whiteOf(casual(ANGLES[0], `c${i % 80}`, i % 5, { w: 127, h: 178, aspect: 0.75 }), 0)[2]).sort((x, y) => x - y);
+    expect(b[300] - b[100]).toBeLessThan(0.16);
+    expect(b[380] - b[20]).toBeGreaterThan(0.24);
+  });
+  it('the first shot of a card is never far off in brightness', () => {
+    for (let i = 0; i < 60; i++) expect(casual(ANGLES[0], `c${i}`, 0, { w: 127, h: 178, aspect: 0.75 }).bright).toBeGreaterThan(0.74);
+  });
+  it('the meter: a white card comes out greyer, on a colourful one white stays white', () => {
+    const sheet = (color: V3) => ({ textures: [], materials: [{ color, transmit: 0, thicknessMm: 0.3, roughness: 0.5, f0: 0.04, tooth: 0 }], meshes: [{ positions: new Float32Array([0, 0, 0, 127, 0, 0, 127, 178, 0, 0, 178, 0]), normals: new Float32Array(12), indices: new Uint32Array([0, 1, 2, 0, 2, 3]), material: 0 }] });
+    const seen = (c: V3) => lightness(sheet(c), aim(ANGLES[2], 127, 178, 0, 0.75));
+    expect(seen([0.85, 0.85, 0.85])).toBeCloseTo(0.85, 3);
+    expect(metered(seen([0.85, 0.85, 0.85]))).toBeLessThan(0.62);
+    expect(metered(seen([0.4, 0.05, 0.06]))).toBe(1);
   });
   it('the light goes round a standing card only when it was turned on purpose', () => {
     for (const az of [90, 120, 165]) expect(turnOf(az)).toBeCloseTo(0);
