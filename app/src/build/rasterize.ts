@@ -19,7 +19,6 @@ import { CREASE_UP } from '../snowflake/geometry';
 import type { BuiltPiece, CutResult, PieceSource, Ring } from './types';
 import type { GlueTypeId, PaperType, PieceLook, Vec2 } from '../model/types';
 import { getInkBleed, getPaperType } from '../model/papers';
-import { MASTER_LEVEL } from '../model/skill';
 import { sheetAlbedo, sheetRelief } from '../papermill/maps';
 import { applyHomePrint, homePrintKind } from './homePrint';
 import { applyWatercolourPrint, inkBleedScale } from './watercolour';
@@ -95,13 +94,16 @@ export interface RasterStage {
   pxPerMm: number;
 }
 
+/** From this skill up (Weekend crafter) no foam pad shows from above. */
+const PADS_HIDDEN = 0.5;
+
 export function rasterizePiece(src: PieceSource, cut: CutResult, pxPerMm: number, opts: RasterizeOptions = {}): BuiltPiece {
   return rasterizeFinish(rasterizeFields(src, cut, pxPerMm, opts), opts.albedoBase);
 }
 
 /**
- * A careful hand cuts its foam pads down and keeps them under the piece: drop whatever of them sticks out (the glue
- * map's G and B; the part under the paper, in R, stays). Below Master paper artist the pads may still peep out.
+ * An adult cuts foam pads smaller than the piece and keeps them under it: drop whatever of them sticks out (the glue
+ * map's G and B; the part under the paper, in R, stays). Below Weekend crafter (PADS_HIDDEN) they may still peep out.
  */
 export function tuckPads(glue: Uint8ClampedArray): void {
   for (let k = 0; k < glue.length; k += 4) glue[k + 1] = glue[k + 2] = 0;
@@ -148,7 +150,7 @@ export function rasterizeFields(src: PieceSource, cut: CutResult, pxPerMm: numbe
   const glueArgs: GlueMapArgs & { groupRings?: Ring[][] } = { cut, rectX: ox, rectY: oy, width: w, height: h, look: src.look, paper, pxPerMm: mm, seed: src.seed };
   if (opts.groupRings) glueArgs.groupRings = opts.groupRings;
   const glue = buildGlueMap(glueArgs);
-  if (glue && src.look.glue.type === 'foam-pads' && src.look.cut.skill >= MASTER_LEVEL) tuckPads(glue);
+  if (glue && src.look.glue.type === 'foam-pads' && src.look.cut.skill >= PADS_HIDDEN) tuckPads(glue);
   lap('glue');
   computeLift(fields, glue, w, h, ox, oy, mm, src.look, paper, src.seed, cut);
   if (src.look.paper.sheet) sheetRelief(src.look.paper.sheet, fields, w, h, ox, oy, mm, src.paperSeed ?? src.seed);

@@ -101,6 +101,20 @@ function textLayer(text: string, fontId: string, extra: Partial<TextLayer> = {})
   };
 }
 
+describe('puffy letters on foam', () => {
+  it('a letter too thin for a foam pad is stuck flat on the layer below, a big one stands on pads', async () => {
+    const of = async (sizeMm: number) => (await letteringSources(textLayer('ER', 'puffy-layered', { sizeMm }), fakeCtx())).filter((p) => p.key.startsWith('g'));
+    for (const p of await of(5)) {
+      expect(p.look.glue.type).toBe('glue-stick');
+      expect(p.elevationMm).toBeLessThan(0.5);
+    }
+    for (const p of await of(24)) {
+      expect(p.look.glue.type).toBe('foam-pads');
+      expect(p.elevationMm).toBeGreaterThan(1);
+    }
+  });
+});
+
 describe('ttf parser', () => {
   it('parses Anton and flattens glyphs', async () => {
     const f = await loadFace('anton');
