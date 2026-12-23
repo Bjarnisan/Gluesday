@@ -354,6 +354,9 @@ export async function settleGpu(page, o = {}) {
     await e.whenWarm();
     await e.whenIdle();
     const input = e.renderInput(e.project);
+    // (the finished picture first: a program that comes later, the full piece shader of a halftone, would be measured unsettled)
+    const { drawWhole } = await import('/src/render/onItsWay.ts');
+    await drawWhole(() => r, () => { r.invalidate(); r.render(input, scale); }, { again: 5, limitMs: 120000 });
     for (let i = 0; i < renders; i++) { r.invalidate(); r.render(input, scale); }
     for (let i = 0; i < exports; i++) r.renderToPixels(input, scale);
     await r.kit.gpuIdle();

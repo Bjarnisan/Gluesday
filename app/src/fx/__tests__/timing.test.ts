@@ -53,7 +53,8 @@ describe('timeline', () => {
     expect(posedTime(400, 125, 400)).toBe(400);
     expect(posedTime(130, 0, 400)).toBe(130);
   });
-  it('DOC-179: top piece first, 25-45 ms apart, last start within 300 ms, the 10 largest in full', () => {
+  // stagger() marks up to FULL_MAX (10) pieces full; the delete stage (fx/overlay/stage.ts MOST_FULL) then keeps the 4 largest
+  it('DOC-179: top piece first, 25-45 ms apart, last start within 300 ms; stagger() marks the 10 largest full', () => {
     for (const n of [1, 2, 6, 12, 40]) {
       const s = stagger(Array.from({ length: n }, (_, i) => ({ id: `p${i}`, z: i, areaMm2: (i * 7) % 11 })));
       expect(s[0].id).toBe(`p${n - 1}`);

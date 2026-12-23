@@ -7,12 +7,12 @@ import { openPage, pageContent, pageProject, type PageId } from '../model/pages'
 import type { Project } from '../model/types';
 import { hasHoles } from '../model/burn';
 
-function facing(p: Project): PageId | null {
-  const o = p.opening;
-  if (!o) return null;
-  const side = o.fold === 'side';
-  if (openPage(p) === 'front') return side ? 'inside-right' : 'inside-left';
-  if (openPage(p) === 'back') return side ? 'inside-left' : 'inside-right';
+/** The inside page one sees through a hole burnt in the open page, when the card is shut; null: the open page is inside. */
+export function seenThrough(p: Project): PageId | null {
+  if (!p.opening) return null;
+  // (shut, the front's own other face, inside left, lies on the inside right: that is what shows through; for both folds)
+  if (openPage(p) === 'front') return 'inside-right';
+  if (openPage(p) === 'back') return 'inside-left';
   return null;
 }
 
@@ -22,7 +22,7 @@ let pending: Promise<void> | null = null;
 
 /** The picture to show through, if it is needed and ready. Starts making it when it is needed and not ready. */
 export function underImage(p: Project, ready: () => void): ImageBitmap | null {
-  const page = facing(p);
+  const page = seenThrough(p);
   if (!page || !hasHoles(p.burn)) return null;
   const content = p.opening!.parked[page];
   const next = [p.id, page, content?.layers, content?.face.color, content?.face.imageAssetId, content?.burn, p.background.paper, p.lighting, p.styleId, p.background.shape];

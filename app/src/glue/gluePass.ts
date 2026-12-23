@@ -28,7 +28,7 @@ import { buildOverlayMap } from './overlay';
 import { buildStringMap } from './hotStringMap';
 import { hotCluster } from './hotMerge';
 import { buildHotLayerMap, buildStrokeMap, type HotStroke } from './strokes';
-import { hotMapStale, hotSimGeneration } from './hotSim/cache';
+import { hotMapStale, hotSimGeneration, hotSimReady } from './hotSim/cache';
 import { assemblySeed, planTapeStrips, type TapeStrip } from './tapePlan';
 import { DUCT_FIB_MAX, DUCT_LONG_FIB_MAX, DUCT_WEFT_MM, TAPE_KIND_ID, cornerTapeFor, profileMips, tapeLongEdges, tapeProfile, tapeSpec, type TapeLongEdges, type TapeSpec } from './tapeLook';
 import { MAX_WRINKLES, tapeHand } from './tapeSkill';
@@ -1058,6 +1058,7 @@ export function createGluePass(kit: GLKit): GluePass {
             strokes.set(key, e);
           }
           if (e) {
+            if (e.gen !== undefined) ctx.lack?.('the shape of the hot glue', hotSimReady());
             e.used = ++serial;
             let m = mat3Mul(rl.layerMatrix, mat3Translate(e.x0, e.y0));
             m = mat3Mul(m, mat3Scale(e.cell, e.cell));
