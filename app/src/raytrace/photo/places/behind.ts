@@ -5,7 +5,7 @@
  */
 import type { RtMaterial, RtMesh, RtScene, RtTexture, V3 } from '../../scene';
 import { turned, type Placed } from '../light';
-import { linear } from '../things/mesh';
+import { linear, unit } from '../things/mesh';
 import type { Dice } from './second';
 import { add, cross, dot } from './shapes';
 
@@ -14,6 +14,8 @@ export type Behind = 'paper' | 'wall';
 const LAMP_CLEAR = 120;
 /** Half as wide as a roll of studio paper; and as the wall. */
 const HALF = 680, WALL = 1500;
+/** Points across a strip less one; strips in the curve. */
+const COLS = 8, CURVE = 24;
 
 /** Which way is behind the card, for somebody who stands `yaw` degrees round it. */
 export const backOf = (yaw: number): V3 => [-Math.sin((yaw * Math.PI) / 180), -Math.cos((yaw * Math.PI) / 180), 0];
@@ -53,7 +55,7 @@ export function roomFor(p: Placed, mid: V3, back: V3, tall: number, kind: Behind
 interface Step { out: number; z: number; n: V3; gone: number; /** So much further out for each mm across. */ lean?: number }
 /** A surface that is the same all the way across: `steps` from the bottom to the top, 2 x half mm wide. */
 function strip(mid: V3, back: V3, steps: readonly Step[], half: number, uv: (across: number, s: Step) => [number, number], material: number): RtMesh {
-  const across: V3 = [-back[1], back[0], 0], p: number[] = [], n: number[] = [], t: number[] = [], indices: number[] = [], cols = 8;
+  const across: V3 = [-back[1], back[0], 0], p: number[] = [], n: number[] = [], t: number[] = [], indices: number[] = [], cols = COLS;
   steps.forEach((s, j) => {
     for (let i = 0; i <= cols; i++) {
       const x = half * ((2 * i) / cols - 1), at = add(add([mid[0], mid[1], 0], back, s.out + (s.lean ?? 0) * x), across, x);
@@ -66,15 +68,21 @@ function strip(mid: V3, back: V3, steps: readonly Step[], half: number, uv: (acr
   return { positions: Float32Array.from(p), normals: Float32Array.from(n), uvs: Float32Array.from(t), indices: Uint32Array.from(indices), material };
 }
 
+/**
+ * The axes of something flat that does not lie: across it, and the way it looks (RtMaterial.leaf, as the pages of a card that stands have them). The
+ * noise filter tells an edge by a step in height: without them it smooths each row of the picture by itself, and a wall looks like brushed metal.
+ */
+const ownAxes = (across: V3, n: V3, at: V3): number[] => [across, cross(n, across), n].flatMap((a) => [...a, -dot(a, at)]);
+
 /** The curve and the straight part above it, `high` mm in all. floor: height of the table's top; rect: what of the table its picture shows, x, y, width, height. */
 export function sweep(mid: V3, back: V3, { from, round }: Room, high: number, floor: number, rect: readonly number[], material: number): RtMesh {
   const steps: Step[] = [], up = Math.max(60, high - round), across: V3 = [-back[1], back[0], 0];
   // (a hair above the table where it begins, so that no ray has to choose between the two)
-  for (let i = 0; i <= 24; i++) {
-    const a = ((i / 24) * Math.PI) / 2;
+  for (let i = 0; i <= CURVE; i++) {
+    const a = ((i / CURVE) * Math.PI) / 2;
     steps.push({ out: from + round * Math.sin(a), z: floor + 0.03 + round * (1 - Math.cos(a)), n: [-back[0] * Math.sin(a), -back[1] * Math.sin(a), Math.cos(a)], gone: from + round * a });
   }
-  const last = steps[24], turned = (t: number): number => { const m = ((t % 2) + 2) % 2; return m > 1 ? 2 - m : m; };
+  const last = steps[CURVE], turned = (t: number): number => { const m = ((t % 2) + 2) % 2; return m > 1 ? 2 - m : m; };
   for (let i = 1; i <= 6; i++) steps.push({ ...last, z: last.z + (up * i) / 6, gone: last.gone + (up * i) / 6 });
   return strip(mid, back, steps, HALF, (x, s) => { const q = add(add([mid[0], mid[1], 0], back, s.gone), across, x); return [turned((q[0] - rect[0]) / rect[2]), turned((q[1] - rect[1]) / rect[3])]; }, material);
 }
@@ -82,8 +90,14 @@ export function sweep(mid: V3, back: V3, { from, round }: Room, high: number, fl
 /** Lets the table (its first mesh is all of it, table.ts layTable) go up behind the card. */
 export function riseBehind(rt: RtScene, mid: V3, back: V3, room: Room, high: number, rect: readonly number[]): void {
   // (the tilt of the paper is drawn for a table; upright and out of focus only its colour counts)
-  const { skin: _, ...look } = rt.materials[0];
-  rt.meshes.push(sweep(mid, back, room, high, rt.meshes[0].positions[2] + 0.02, rect, rt.materials.push({ ...look, roughness: 0.66, f0: 0.024 }) - 1));
+  const { skin: _, ...look } = rt.materials[0], all = sweep(mid, back, room, high, rt.meshes[0].positions[2] + 0.02, rect, 0), { positions: p, normals: n, indices } = all;
+  // (each strip of the curve is nearly flat, and has axes of its own; what is straight above it shares them)
+  const row = 6 * COLS, at = (a: Float32Array, i: number): V3 => [a[3 * i], a[3 * i + 1], a[3 * i + 2]];
+  for (let j = 0; j <= CURVE; j++) {
+    const a = j * (COLS + 1), b = a + COLS + 1, up = j < CURVE ? unit(add(at(n, a), at(n, b))) : at(n, a);
+    const leaf = ownAxes(unit(add(at(p, a + COLS), at(p, a), -1)), up, at(p, a));
+    rt.meshes.push({ ...all, indices: indices.slice(j * row, j < CURVE ? (j + 1) * row : undefined), material: rt.materials.push({ ...look, roughness: 0.66, f0: 0.024, leaf }) - 1 });
+  }
 }
 
 /** What people paint a wall with: mostly some white, else a dull colour. (More of the light ones: a colourful wall is what one looks at.) */
@@ -109,10 +123,7 @@ export function painted(high: number, r: Dice): RtTexture {
 /** Puts a wall behind the card, `high` mm. The table does not quite touch it, nor stand quite straight before it: a dark gap, a mm or two at the card and wider to one side. */
 export function wallBehind(rt: RtScene, mid: V3, back: V3, { from }: Room, high: number, r: Dice): void {
   const floor = rt.meshes[0].positions[2], n: V3 = [-back[0], -back[1], 0], look: RtMaterial = { color: [1, 1, 1], texture: rt.textures.push(painted(high, r)) - 1, transmit: 0, thicknessMm: 1, roughness: 0.62, f0: 0.02, tooth: 0 };
-  // (it has axes of its own, as a page that stands has: the noise filter tells an edge by a step in height, and of a wall that is not lying down it would
-  // smooth each row by itself, like brushed metal)
-  const right: V3 = [-back[1], back[0], 0], foot: V3 = [mid[0] + back[0] * from, mid[1] + back[1] * from, floor];
-  look.leaf = [right, cross(n, right), n].flatMap((a) => [...a, -dot(a, foot)]);
+  look.leaf = ownAxes([-back[1], back[0], 0], n, [mid[0] + back[0] * from, mid[1] + back[1] * from, floor]);
   const steps = [0, 0.25, 0.5, 0.75, 1].map((k): Step => ({ out: from, z: floor + (high - floor) * k, n, gone: k }));
   rt.meshes.push(strip(mid, back, steps, WALL, (x, s) => [(x / WALL + 1) / 2, 1 - s.gone], rt.materials.push(look) - 1));
   const wide = 1.2 + 2.4 * r('gap') ** 2, lean = (r('lean') - 0.5) * 0.009;
