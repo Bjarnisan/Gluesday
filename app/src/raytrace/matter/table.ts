@@ -118,9 +118,9 @@ export function matterOf(paper: string, side: 'front' | 'back' | 'wall'): PaperI
 const DENSER: Partial<Record<string, number>> = { washi: 1.3, recycled: 0.7, laid: 0.35 };
 
 /** Floats per material in the photo shader's own table (body.ts Matter). */
-export const MATTER_FLOATS = 12 + NATURE_FLOATS + CREASE_FLOATS;
+export const MATTER_FLOATS = 12 + NATURE_FLOATS + 4 + CREASE_FLOATS;
 /** One row per material: kind, optical depth, free way mm, layer of the mat; relief, dye, gloss, f0; offset of the mat, wall, spread of its heights, how much denser strands are; then nature.ts.
- *  At the end crease.ts: where the picture of its creases is in the atlas, the colour of the core, page + 1 (0 = none).
+ *  Then the place of a print (scene.ts RtPrint.place, print.ts). At the end crease.ts: where the picture of its creases is in the atlas, the colour of the core, page + 1 (0 = none).
  *  Clear matter: kind 2 to 8, index, milk per mm, roughness; absorption per mm, share that touches; relief, spread, thickness, crepe. */
 export function matterRows(materials: readonly RtMaterial[], layers: readonly PaperMatter['mat'][], at?: (texture: number) => readonly number[]): Float32Array<ArrayBuffer> {
   const out = new Float32Array(Math.max(1, materials.length) * MATTER_FLOATS);
@@ -129,6 +129,7 @@ export function matterRows(materials: readonly RtMaterial[], layers: readonly Pa
       const [x, y, w, h, page] = at(m.creases.texture), [u0, du, v0, dv] = m.creases.uv ?? [0, 1, 0, 1];
       out.set([x + u0 * w, y + v0 * h, du * w, dv * h, ...m.creases.core, page + 1], (k + 1) * MATTER_FLOATS - CREASE_FLOATS);
     }
+    if (m.print?.place) out.set(m.print.place, (k + 1) * MATTER_FLOATS - CREASE_FLOATS - 4);
     if (!m.matter) return;
     if (isClear(m.matter)) {
       const c = CLEAR[m.matter];

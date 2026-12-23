@@ -8,6 +8,7 @@
 import { dyedRim, tornRun } from '../../cut/tornLine';
 import { ladderToResearch } from '../../model/skill';
 import { getPaperType } from '../../model/papers';
+import { colouredThrough, sidesOf } from '../../model/paperSides';
 import type { GlueTypeId, ID, RGB, TapeKind } from '../../model/types';
 import { hashSeed, mulberry32 } from '../../util/random';
 import { pictureOf } from '../pictures';
@@ -36,11 +37,11 @@ export function faceColour(p: DeskPaper, part: number): RGB {
   const c = Array.isArray(p.c) ? p.c[part % p.c.length] : p.c;
   return c ?? getPaperType(p.t).baseColor;
 }
-/** The back: the paper itself when it is dyed through, else its unprinted side. */
-export function backColour(p: DeskPaper, part: number): RGB {
-  const t = getPaperType(p.t);
-  return t.dyedThrough ? faceColour(p, part) : t.backColor;
-}
+/** Something is printed on it (`own`: it shows the colour of its paper). */
+const printed = (p: DeskPaper): boolean => !!p.pic || !p.own;
+/** The back and the inside (model/paperSides.ts): the paper's own colour all through, or its unprinted side and pale core. */
+const sides = (p: DeskPaper, part: number) => sidesOf(getPaperType(p.t), faceColour(p, part), printed(p), (hex) => hex);
+export const backColour = (p: DeskPaper, part: number): RGB => sides(p, part).back;
 
 /** Height above the desk that throws the shadow, mm. */
 function liftMm(s: ScrapShape, r: number): number {
@@ -405,7 +406,7 @@ export class DeskPaint2D implements DeskPainter {
     // the side of the sheet: seen as a thin darker line on the side away from the light
     const thick = t.thicknessMm * k * 0.8;
     if (thick > 0.35 && see === 1) {
-      g.fillStyle = lit(s.kind === 'char' ? '#0d0a08' : t.dyedThrough ? colour : t.coreColor, rgb, 0.45);
+      g.fillStyle = lit(s.kind === 'char' ? '#0d0a08' : colouredThrough(t, printed(s.paper)) ? colour : t.coreColor, rgb, 0.45);
       this.frame(s, k, x, y, (-dir[0] / flat) * thick, (-dir[1] / flat) * thick);
       g.fill(p.body, 'evenodd');
     }

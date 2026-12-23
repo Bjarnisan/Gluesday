@@ -2411,7 +2411,7 @@ export class Renderer {
       const marked = project.peels?.length || project.spill || project.burn ? this.holdCorner(null, this.tear || this.corner ? this.seenThrough(input) : null) : null;
       this.peelTex = drawPeels(kit, project.peels, this.peelTex, {
         width: W, height: H, pxPerMm, view, base: img ? hexToRgb(bgp.paper.tint ?? cardPaper.baseColor) : bgc,
-        core: hexToRgb(cardPaper.coreColor), dyedThrough: cardPaper.dyedThrough, light: light.dir, image: img ? img.tex : null, imgMap,
+        core: hexToRgb(cardPaper.coreColor), dyedThrough: colouredThrough(cardPaper, !!img), light: light.dir, image: img ? img.tex : null, imgMap,
       }, dummy);
       // what spilt cocoa left on the card (render/spillCard.ts)
       if (project.spill) (this.spillPass ??= new SpillCardPass(kit)).draw(project.spill, { view, widthPx: W, heightPx: H, pxPerMm });

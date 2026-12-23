@@ -11,6 +11,7 @@
 import type { FillSpec, PieceSource, Ring } from '../build/types';
 import type { PieceLook, RGB, Vec2 } from '../model/types';
 import { getPaperType } from '../model/papers';
+import { colouredThrough } from '../model/paperSides';
 import { MASTER_LEVEL, childScale, ladderToResearch } from '../model/skill';
 import { Rng, hashSeed } from '../util/random';
 import {
@@ -1074,13 +1075,14 @@ function ribbonParts(g: PlacedGlyph, spec: SkelSpec, env: LetterEnv): RibbonPart
 }
 
 /**
- * Back of the strip: like origami paper, coloured on one side and near-white on the other (a
- * hint of the dye bleeds through). backingColor overrides it.
+ * Back of the strip: that of its paper (model/paperSides.ts). One colour all through: the same again. Foil and the like are coloured on one
+ * side and near-white on the other (a hint of the dye bleeds through). backingColor overrides it.
  */
 const RIBBON_PALE_CARD = 0.45, RIBBON_BACK_CONTRAST = 1.6;
 
 function ribbonBackColor(front: RGB, env: LetterEnv): RGB {
   if (env.layer.backingColor) return env.layer.backingColor;
+  if (colouredThrough(getPaperType(pieceLook(env).paper.type), false)) return front;
   // on a pale card a nearly white back cannot be seen, and with half its strips gone the word cannot be read:
   // there the dye has gone further through, until the strip stands out from the card
   const card = env.ctx?.project?.background?.color;
