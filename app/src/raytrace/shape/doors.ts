@@ -20,7 +20,8 @@ export function without(input: RenderInput, doors: readonly OpenDoor[]): RenderI
   return doors.length ? only(input, (id) => !doors.some((d) => d.ids.has(id)), true) : input;
 }
 
-function only(input: RenderInput, keep: (id: string) => boolean, card: boolean): RenderInput {
+/** The card with only these layers on it. `card`: also what lies behind it. */
+export function only(input: RenderInput, keep: (id: string) => boolean, card: boolean): RenderInput {
   const { candle } = input;
   return {
     ...input,

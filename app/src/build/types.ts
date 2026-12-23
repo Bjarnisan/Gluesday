@@ -148,6 +148,8 @@ export interface BuiltPiece {
    * lives in piece texel space). Absent when the layer sets none: the renderer then keeps its seed-derived angle.
    */
   grainAngle?: number;
+  /** Folds the cut left in it (CutResult.creases; already dark in `fields`), in texture px: a photo bends the paper there (raytrace/shape/kinks.ts). */
+  creases?: CutResult['creases'];
   /** Changes whenever any pixel content changes (texture cache key). */
   version: string;
   /** Ink on top of what lies below, not paper (handwriting): albedo holds the ink, map its relief (render/inkPass.ts). */

@@ -210,7 +210,8 @@ light over an eye is left out.
   Ink gets it from its mark map, tape and flat glue from the app's own glue pass (`u_mirror` in `glue/shaders.ts`), craft box things from
   their pictures. The numbers for ink and glue are shared with 3D paper (`three/render/markLook.ts`).
 - Films can lie at the same height. A ray passes them in the order of their numbers, so none is skipped.
-- Folds show the piece's own colour when the paper is dyed through, and the white back when it is printed.
+- The cut edge and the back of a sheet have one rule for all views (`model/paperSides.ts`): paper of one colour has it all through, tinted card too;
+  a printed sheet shows the core and back of its kind of paper; foil, glitter, glossy photo and wrapping paper are pale inside and behind.
 - `tracer.ts` and `shaders.ts` trace in short slices (about 28 ms), so the page stays usable. The random numbers are seeded: the
   same card gives the same picture on the same machine, but for a step or two of 255 in about a hundred pixels (the samples are
   summed in batches as large as the time allows).
@@ -266,8 +267,18 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
 - Wet glue leaves shapes, not shading: ridges along the grain (5 mm apart and up to 0.3 mm high in copy paper, a few hundredths in card), short slanting
   puckers and lumps, and two to five long bent folds that follow the outline (`wet.ts`: measured on the letters of a real card, relative to their size).
   The film of glue itself is uneven, more from a clumsy hand. God-like has none of it.
-- A sheet over the edge of another bridges it in a bend seven times as wide as the live one (`over`), wider still in thicker paper. At the live
-  radius a step of 0.3 mm was a dark dent 5 mm wide. Tape still follows closely.
+- **Paper gives way as paper does** (`plate.ts`). It hardly stretches, so it makes no dome and no row of even waves: it bends one way at a time, and
+  a bend it does not want is gathered into a narrow line between flat faces. A piece over an edge (`layOn`) spans from high spot to high spot and is
+  held where the film of glue reached. Everything `life.ts` asks of it (swells, puckers) goes through `asPaper`, the slow swells of the card itself
+  through `gathered`. Solved as a plate that yields, coarse lattice first; numbers by eye. It settles on its lowest fiftieth, not on the point
+  of one tip. Laid with the smooth `drape` of the live scene, two edges 3 mm apart gave two soft ripples in every piece above them. Tape still uses that.
+- **When a bend stays** is said in one place, `yields.ts`: beyond about 0.8 % stretch at the outside of the bend (an estimate), so sooner in card than in thin
+  paper. Its widths and how much is left when it is laid flat are estimates too.
+- `kinks.ts`: dents are short crooked lines, steep on one side and long on the other, of very different lengths, most of them where hands
+  held the sheet; more in thin paper, none from a perfect hand. A folded corner is a line across it. They are height in the mesh, no longer slopes in the shader. The
+  same list gives `Sheet3D.creases`, a small map of where the fibres broke, for the look of the line (`matter/`). The folds that cutting left
+  (`CutResult.creases`: paper that slipped in the blades or was bent over at a tip) are such lines too (`cutKinks`). A crumpled card has its own folds
+  instead. The panels of a folded card have the slow faces but no dents yet.
 - Tape has pinched wrinkles, trapped air and ends that do not lie down, and holds down what it goes over.
 - `edges.ts` replaces the smooth wall of a cut by an uneven, bulging one with a burr and loose fibres (three-sided hairs, 5-6 µm thick
   each way). It keeps the rims of both faces exactly and only stands outwards, so nothing gapes. `look.ts` holds the numbers per tool.
@@ -299,7 +310,7 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
 - The cut side of a burnt card is charred wherever the outline is no longer the card's own (`fromScene3d.ts` `charredWall`).
 - Thread and yarn have light and grooves painted in; traced light darkened them a second time. `craft.ts` `evened` takes most of the painted shade back,
   and their sides are whole (the soft rim of the picture, drawn down the sides, was a comb of white lines).
-- A photo always shows the page that is open, as one flat sheet: folded, standing, pop-up cards and open doors are not built for it.
+- The doors of an advent calendar are not built for a photo yet: it shows them lying flat, or not at all.
 - The burr's inner flank looks back over the face. Its normals must follow the winding, not "outwards": faces are one-sided, so a wrong
   one is a hole, seen as broken white lines along the cut.
 - `scripts/raytrace-shape.mjs` shoots close-ups in either quality under a low lamp.
@@ -367,15 +378,22 @@ with the processor almost fully taken by other programs; they have not been repe
   varnish makes it look real: a broad soft shine that takes the colour out of the wood and shows nicks and hair scratches; pale dust. Tilt and
   roughness are stored in 8 bits, so both get a fine dither, or the shine has contours like a map. The noise filter divides by the colour of
   the wood; for white shine on nearly black wood that gave stripes of pink and cyan, so a scene with such a table uses a second version of
-  the filter (`denoiseWgsl(quality, true)`). Every other scene keeps the first one.
+  the filter (`denoiseWgsl(quality, true)`). Every other scene keeps the first one. Open pores and single fibres (`pore`, as in the oak) are
+  drawn up to 0.4 mm to a texel: they are what is sharp about this wood; without them it looks out of focus beside the card.
 - **The oak from close by** (`wood.ts`, `NEAR`). Below about 0.1 mm of table to a pixel the streaks give way to what they are made of: pores in rows
   where a year begins, each a chain of cells, nearly black with a pale lip; a thin line where a year ends; small pale flecks; calm wood between. From
-  further off the table is byte for byte as it was.
+  further off the table looks as it did, but it is not identical: in three photos on oak (480 x 640) 4 to 10 pixels differ by one step of 255 from
+  those before this was added. Nobody sees it; it is known and accepted. The old version gives 0 against itself, so it is not noise of the
+  comparison. Likely cause, not proven: the driver rounds a longer shader differently. Mat, felt and "nothing" are identical.
 - **Grey studio paper** (`photo/places/greyPaper.ts`). Pulp, long waves from the roll, a few half-moons where fingers bent it, rubbed places, dust; each
   card has its own grey. Behind a card that stands it goes up in a curve (`photo/places/behind.ts`). "Nothing (just the card)" is as it was.
 - **A wall behind a card that stands** (`photo/places/behind.ts`; a switch in the photo window, off by itself). A painted wall 13 to 45 cm behind it,
   with a gap where the table ends. It is really there: the shadow of the card falls on it. Lamps that would stand in it or behind it go round the card
-  to its front and give as much as before; if the main light shines from behind, there is no wall.
+  to its front and give as much as before; if the main light shines from behind, there is no wall. In about half of the cards a strip of
+  painted wood runs along its foot. What stands upright has axes of its own (`leaf`, as the pages of a card that stands): the noise filter
+  tells an edge by a step in height, and would smooth a wall row by row, like brushed metal.
+- **The slit under a card that stands** (`shape/standing.ts`, `SLIT`). Each half touches the table at the fold and near its outer corner, and is up
+  to a mm above it in between: one looks into the dark under the card. On a dead straight edge it seemed to float. Only the lowest 12 mm move.
 - **Cutting mat** (`mat.ts`, `matLook.ts`). *Cutting mat* is the mat of the straight-down view: `workSurface.ts` says how large it is, where the
   card lies on it and which colours it has in this look, and the print is the text of `shaders/desk.ts` itself (`MAT_PRINT_FUNCS`, `MAT_INK`),
   so lines and digits are where one sees them while working. It is a body: 3 mm thick, rounded corners and edge, on the oak, which lies turned
@@ -437,7 +455,24 @@ what 3D paper shows at that moment, as far open as the card was drawn; from a pa
 - **Things on the table** keep clear of where the card really is and of what it hides from the camera (`covered` in `photo/things/index.ts`);
   a sheet that lies there is still its plain box.
 
-Not yet: doors and other moving parts (photographed shut, also when somebody works behind one), pop-ups (lying), the doors of an advent
+#### Doors that stand open
+- **How the card was left** (`mech/left.ts`): `MechLayer` writes how far each part stands (`useMech.left`) when it comes to a stop. `asLeft` lays what
+  moves in the plane of the card where it was left (a figure pulled up, a wheel turned) and says how far each door is open; a door that is
+  off while somebody works behind it hangs there wide open. The angle and the bow of the paper are asked of the same `Player` that moves the card on screen.
+- **`shape/doors.ts`**: the card is built without what rides on an open door. Each door is a flat scene of its own, shut; then its meshes are cut
+  into strips along the crease (`sliced`) and bent round it (`placeOf`). On a folding card they then go through the place of their page.
+- The crease is as round as the paper and tape at it are thick, and a little more: with a tighter one the inside goes through itself and shows specks.
+- The outline of an open door is in the picture (`aim`, `more`). The back of a door is the back of its paper (`paperSides.ts`).
+
+#### Pop-up cards
+- A pop-up is a folded card that is open, by the angle it was left at (`popup/left.ts`). What stands on it, and the strips that hold it, come from the
+  pop-up's own plan (`popup/photo.ts`); `shape/popup.ts` makes each a flat scene of its own and puts it where it goes, a strip bent round its folds.
+- The strips are at most a third as wide as their piece and as short as they can be, and stand behind it where the plan is free to choose
+  (`popup/solver.ts`), as somebody who makes one hides them. A strip has the colour of the card or its piece all through.
+- The wall is turned further from the lamp than the front of a standing card (`WALL_FROM_LAMP`): its pieces then throw their shadows beside themselves.
+- Limits: the end of a strip on the front of another piece takes one colour from it, and other ways of putting a pop-up down cannot be chosen.
+
+Not yet: the doors of an advent
 calendar. The window says so in a sentence (`notYet` in `photo/job.ts`). There is no quick sketch of a standing card: the frame shows a
 spinner until the first small picture.
 
