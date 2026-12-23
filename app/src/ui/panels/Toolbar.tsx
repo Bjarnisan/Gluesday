@@ -5,6 +5,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore, type ToolId } from '../../state/store';
 import { Button, ChoiceChips, ColorSwatch, Icon, IconButton, PaperSheet, Panel, Slider, Toggle, CHRISTMAS_SWATCHES, type IconName } from '../kit';
+import { DRAW_HINT } from '../cardShape/ops';
 import { useUiTheme } from '../theme/useUiTheme';
 import { boardEdgeKind } from '../theme/themes';
 import type { GlueTypeId, ShapeKind, TapeKind } from '../../model/types';
@@ -118,7 +119,7 @@ function LassoFlyout() {
     <LevelScope id="flyout:lasso" title="Freehand cut" level="simple" chip="none">
       {/* (one choice: what is cut out, and of which colour) */}
       <Setting level="simple">
-      <ChoiceChips<'paper' | 'window'>
+      <ChoiceChips<'paper' | 'window' | 'card'>
         ariaLabel="What you cut"
         value={cut}
         columns={2}
@@ -131,7 +132,7 @@ function LassoFlyout() {
           setUi({ status: v === 'window' ? 'Window: draw a loop on the card, it becomes a hole in it.' : TOOL_HINTS.lasso });
         }}
       />
-      {cut === 'window' ? (
+      {cut === 'card' ? null : cut === 'window' ? (
         <>
           <div className="pp-sub">Tissue paper behind it</div>
           <TissuePick value={tissue} onChange={(c) => set({ windowTissue: c })} />
@@ -146,7 +147,7 @@ function LassoFlyout() {
       <Setting level="simple">
         <Toggle label="Hand cursors" checked={handCursors} onChange={(v) => set({ handCursors: v })} hint="Draw every pointer by hand: thick crayon at low skill, fine and precise at high skill" />
       </Setting>
-      <p className="tb-hint">{cut === 'window' ? 'Draw a loop on the card — a hole is cut in it along your line.' : 'Draw a loop on the card — a piece of paper is cut along your line.'}</p>
+      <p className="tb-hint">{cut === 'card' ? DRAW_HINT : cut === 'window' ? 'Draw a loop on the card — a hole is cut in it along your line.' : 'Draw a loop on the card — a piece of paper is cut along your line.'}</p>
     </LevelScope>
   );
 }

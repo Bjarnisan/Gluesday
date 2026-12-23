@@ -3,9 +3,10 @@
  * the paper does, as without hands; the hands take hold where it is pulled, rip, squeeze or carry it, and leave. Loaded only when the switch
  * is on. An undo plays backwards and has none.
  */
-import { armAt, COME_MS, GO_MS, paint, type Pose, type Room, type Who } from '../../hands/hold';
-import { awayAt, gripOf } from '../../hands/path';
-import type { PoseId } from '../../hands/shape';
+import { armAt, COME_MS, GO_MS, paint, sizeOf, type Pose, type Room, type Who } from '../../hands/hold';
+import { acrossOf, awayAt, gripOf } from '../../hands/path';
+import { handFor, turnFrom } from '../../hands/holding';
+import { takes, type PoseId } from '../../hands/shape';
 import type { PiecePlan } from '../plan';
 import { poseFromAngles } from '../pose';
 import { crackAt, ringBounds } from '../rip';
@@ -25,7 +26,7 @@ export interface Leaver {
 }
 
 /** Where a hand is, card mm. `over`: all of it lies over the paper (else the fingers are under it). */
-interface Hold { at: Pt; z: number; pose: PoseId; over?: boolean; touch?: Pt }
+interface Hold { at: Pt; z: number; pose: PoseId; over?: boolean; touch?: Pt; /** The arm comes from this side (as Grab.out), as far as `turned` says (0..1). */ out?: Pt; turned?: number }
 /** One hand: from when it is there until it lets go, and what it does. */
 interface Work { other: boolean; from: number; until: number; at(t: number): Hold }
 
@@ -50,29 +51,39 @@ function carried(p: PiecePlan, i: number, b: ReturnType<Leaver['bar']>, v: numbe
   return { at: mix(off.at, [c[0] + flat[0], c[1] + flat[1]], u), z: lerp(off.z, 0, u) + (p.outcome.disposal === 'flick' ? 45 : 14) * Math.sin(Math.PI * v) };
 }
 
-/** What the hands do with one piece; times from the moment it begins to move. */
-export function handle(q: Leaver, backOf: (at: Pt) => Pt): Work[] {
+/** What the hands do with one piece; times from the moment it begins to move. `backOf`: where the arm of the leading (or the other) hand comes from. */
+export function handle(q: Leaver, backOf: (at: Pt, other: boolean) => Pt, mmOfHand = 1, left = false): Work[] {
   const p = q.plan, o = p.outcome, { removeMs, totalMs } = p.time, main = totalMs - (p.time.pullMs ?? 0);
-  const [bx, by] = backOf(p.centre);
   // (fingers go under an edge on their own side; at the far side the whole hand lies over the paper)
-  const near = (at: Pt): boolean => (at[0] - p.centre[0]) * bx + (at[1] - p.centre[1]) * by > -1;
+  const ahead = (at: Pt, other: boolean): number => { const [bx, by] = backOf(p.centre, other); return (at[0] - p.centre[0]) * bx + (at[1] - p.centre[1]) * by; };
+  // the hand on whose side the edge lies takes it, so that its arm does not go over the piece
+  const at = o.removal === 'wipe' ? p.centre : edge(p, q.bar('pull'), 0).at, out: Pt = [at[0] - p.centre[0], at[1] - p.centre[1]];
+  const mine = ahead(at, false) > -1, theirs = !mine && ahead(at, true) > 1, beyond = !mine && !theirs;
+  const swap = theirs || (beyond && handFor(out, left) === 'other');
+  const work = plan(q, p, o, removeMs, totalMs, main, (e, other) => (beyond && !other) || ahead(e, other !== swap) > -1, takes(acrossOf(p.rings) / mmOfHand).pose);
+  // (an edge at the top: the arm comes from the side until the paper is off)
+  if (beyond) work.filter((w) => !w.other).forEach((w) => { const { at: does } = w; w.at = (t) => ({ ...does(t), out, turned: 1 - smooth((t - removeMs) / (0.4 * Math.max(1, main - removeMs))) }); });
+  return swap ? work.map((w) => ({ ...w, other: !w.other })) : work;
+}
+
+function plan(q: Leaver, p: PiecePlan, o: PiecePlan['outcome'], removeMs: number, totalMs: number, main: number, near: (at: Pt, other: boolean) => boolean, pose: PoseId): Work[] {
   if (o.removal === 'wipe') {
     const b = ringBounds(p.rings), mid: Pt = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2], reach = p.diagMm / 2 + 3;
     return [{ other: false, from: 0, until: totalMs, at: (t) => { const d = lerp(-reach, reach + 14, clamp01(t / totalMs)); return { at: [mid[0] + Math.cos(p.pull) * d, mid[1] + Math.sin(p.pull) * d], z: 0, pose: 'flat', touch: PRESS, over: true }; } }];
   }
-  const pull = q.bar('pull'), over = !near(edge(p, pull, 0).at);
+  const pull = q.bar('pull'), over = !near(edge(p, pull, 0).at, false);
   const v = (t: number): number => clamp01((t - removeMs) / (main - removeMs));
   const off = (t: number): number => (o.removal === 'rip' && p.tear ? lerp(clamp01(t / removeMs), crackAt(p.tear.crack, t) / p.tear.lengthMm, 0.2) : clamp01(t / removeMs));
-  const taking = (t: number): Hold => ({ ...edge(p, pull, off(t)), pose: 'pinch', over });
+  const taking = (t: number): Hold => ({ ...edge(p, pull, off(t)), pose, over });
   const lead = (until: number, after: (t: number) => Hold): Work => ({ other: false, from: 0, until, at: (t) => (t < removeMs ? taking(t) : after(t)) });
 
   if (o.removal === 'rip' && o.parts > 1 && p.parts.length > 1) {
     // in half: one hand pulls, the other holds down what stays, and then takes that
-    const from2 = removeMs + 0.08 * totalMs, peel2 = 0.2 * totalMs, second = q.bar('second'), over2 = !near(edge(p, second, 0).at);
+    const from2 = removeMs + 0.08 * totalMs, peel2 = 0.2 * totalMs, second = q.bar('second'), over2 = !near(edge(p, second, 0).at, true);
     const v1 = (t: number): number => clamp01((t - removeMs) / (0.3 * totalMs)), v2 = (t: number): number => clamp01((t - from2 - peel2) / (totalMs - from2 - peel2));
     return [
-      lead(removeMs + 0.3 * totalMs, (t) => ({ ...carried(p, 0, pull, v1(t), smooth(v1(t))), pose: 'pinch', over })),
-      { other: true, from: 0, until: totalMs, at: (t) => (t < removeMs ? { at: mix(p.parts[1].centre, edge(p, second, 0).at, 0.35), z: 0, pose: 'point', over: true } : t < from2 + peel2 ? { ...edge(p, second, (t - from2) / peel2), pose: 'pinch', over: over2 } : { ...carried(p, 1, second, v2(t), smooth(v2(t))), pose: 'pinch', over: over2 }) },
+      lead(removeMs + 0.3 * totalMs, (t) => ({ ...carried(p, 0, pull, v1(t), smooth(v1(t))), pose, over })),
+      { other: true, from: 0, until: totalMs, at: (t) => (t < removeMs ? { at: mix(p.parts[1].centre, edge(p, second, 0).at, 0.35), z: 0, pose: 'point', over: true } : t < from2 + peel2 ? { ...edge(p, second, (t - from2) / peel2), pose, over: over2 } : { ...carried(p, 1, second, v2(t), smooth(v2(t))), pose, over: over2 }) },
     ];
   }
   const work: Work[] = [];
@@ -87,7 +98,7 @@ export function handle(q: Leaver, backOf: (at: Pt) => Pt): Work[] {
     const side = (i: number) => (t: number): Hold => {
       const part = halves[i], d = Math.hypot(part.centre[0] - p.centre[0], part.centre[1] - p.centre[1]) || 1, u = v(t), go = smooth((u - f) / (1 - f)), out = part.radiusMm * 0.45 + 5 * smooth(u / f);
       const c = mix(part.centre, part.rest.at, go);
-      return { at: [c[0] + ((part.centre[0] - p.centre[0]) / d) * out, c[1] + ((part.centre[1] - p.centre[1]) / d) * out], z: lerp(14, 4, go), pose: 'pinch' };
+      return { at: [c[0] + ((part.centre[0] - p.centre[0]) / d) * out, c[1] + ((part.centre[1] - p.centre[1]) / d) * out], z: lerp(14, 4, go), pose };
     };
     const letGo = removeMs + (totalMs - removeMs) * lerp(f, 1, 0.6), join = 0.12;
     const right = side(0), left = side(1);
@@ -106,10 +117,10 @@ export function handle(q: Leaver, backOf: (at: Pt) => Pt): Work[] {
   if (o.disposal === 'flick' || o.disposal === 'fold') {
     // thrown: the hand opens and stays behind
     const free = o.disposal === 'flick' ? 0.12 : 0.36, letGo = removeMs + (main - removeMs) * free;
-    work.push(lead(letGo, (t) => (t < letGo ? { ...carried(p, 0, pull, v(t), o.disposal === 'flick' ? 1 - (1 - v(t)) ** 2 : smooth((v(t) - 0.3) / 0.7)), pose: 'pinch', over } : { ...carried(p, 0, pull, free, 0), pose: 'open', over: true })));
+    work.push(lead(letGo, (t) => (t < letGo ? { ...carried(p, 0, pull, v(t), o.disposal === 'flick' ? 1 - (1 - v(t)) ** 2 : smooth((v(t) - 0.3) / 0.7)), pose, over } : { ...carried(p, 0, pull, free, 0), pose: 'open', over: true })));
     return work;
   }
-  work.push(lead(main, (t) => ({ ...carried(p, 0, pull, v(t), smooth(v(t))), pose: 'pinch', over })));
+  work.push(lead(main, (t) => ({ ...carried(p, 0, pull, v(t), smooth(v(t))), pose, over })));
   return work;
 }
 
@@ -130,34 +141,35 @@ export class LeaveHands {
   readonly endMs: number;
 
   constructor(private readonly who: Who, room: Room, view: View, plays: readonly Leaver[], picks: readonly CraftPlay[]) {
-    const backOf = (at: Pt): Pt => armAt([at[0] * view.k + view.ox, at[1] * view.k + view.oy], room, who.left).back;
+    const backOf = (at: Pt, other = false): Pt => armAt([at[0] * view.k + view.ox, at[1] * view.k + view.oy], room, who.left !== other).back, mm = sizeOf(room) / view.k;
     const [one] = plays;
     if (plays.length + picks.length > 1) this.work = [sweep([...plays.map((q) => ({ at: q.plan.centre, ms: q.startMs + q.plan.time.removeMs * 0.5 })), ...picks.map((q, i) => { const b = ringBounds(q.rings); return { at: [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2] as Pt, ms: pickMs(q.holds) * 0.4 + i * 30 }; })])];
-    else if (one) this.work = handle(one, backOf).map((w) => ({ ...w, from: w.from + one.startMs, until: w.until + one.startMs, at: (t) => w.at(t - one.startMs) }));
+    else if (one) this.work = handle(one, backOf, mm, who.left).map((w) => ({ ...w, from: w.from + one.startMs, until: w.until + one.startMs, at: (t) => w.at(t - one.startMs) }));
     else this.work = picks.map((q) => {
-      const b = ringBounds(q.rings), c: Pt = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2], g = gripOf(q.rings, backOf(c), 5) ?? c;
-      return { other: false, from: 0, until: pickMs(q.holds) * 0.75, at: (t) => { const h = pickHeld(q, view, room.w, t); return { at: q.line ? h.at : [h.at[0] + g[0] - c[0], h.at[1] + g[1] - c[1]], z: h.lift, pose: 'pinch', touch: q.line ? [-13, 71] : undefined }; } };
+      const b = ringBounds(q.rings), c: Pt = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2], how = takes(acrossOf(q.rings) / mm), g = gripOf(q.rings, backOf(c), how.inside * mm) ?? c;
+      return { other: false, from: 0, until: pickMs(q.holds) * 0.75, at: (t) => { const h = pickHeld(q, view, room.w, t); return { at: q.line ? h.at : [h.at[0] + g[0] - c[0], h.at[1] + g[1] - c[1]], z: h.lift, pose: q.line ? 'tips' : how.pose, touch: q.line ? [-11, 69] : undefined }; } };
     });
     this.endMs = Math.max(0, ...this.work.map((w) => w.until)) + TAIL_MS;
   }
 
   /** Where they are, px; `t`: ms since the paper began to move (below 0: they are coming). */
-  poses(t: number, view: View, centre: Pt, dpr: number): { left: boolean; over: boolean; pose: Pose }[] {
+  poses(t: number, view: View, centre: Pt, dpr: number): { left: boolean; over: boolean; pose: Pose; out?: Pt; turned?: number }[] {
     return this.work.flatMap((w) => {
       const away = Math.max(awayAt(t - w.from + COME_MS, COME_MS, Infinity, 1), t < w.until ? 0 : awayAt(t - w.until, 0, 0, GO_MS));
       if (away >= 1) return [];
       const h = w.at(Math.min(Math.max(t, w.from), w.until)), q = EYE_MM / (EYE_MM - Math.min(h.z, EYE_MM * 0.6));
       const at: Pt = [(centre[0] + (h.at[0] - centre[0]) * q) * view.k + view.ox, (centre[1] + (h.at[1] - centre[1]) * q) * view.k + view.oy];
-      return [{ left: w.other !== this.who.left, over: !!h.over, pose: { pose: h.pose, touch: h.touch, at, lift: h.z * 0.5 * dpr, rot: 0, away, alpha: 1 } }];
+      return [{ left: w.other !== this.who.left, over: !!h.over, out: h.out, turned: h.turned, pose: { pose: h.pose, touch: h.touch, at, lift: h.z * 0.5 * dpr, rot: 0, away, alpha: 1 } }];
     });
   }
 
   /** `below`: the fingers that are under the paper, before it is drawn; else what lies over it. */
   draw(x: CanvasRenderingContext2D, room: Room, view: View, centre: Pt, t: number, below: boolean): void {
     for (const h of this.poses(t, view, centre, room.dpr)) {
-      const who = { ...this.who, left: h.left };
-      if (below === !h.over) paint(x, who, room, h.pose, 'under');
-      if (!below) paint(x, who, room, h.pose, 'over');
+      const who = { ...this.who, left: h.left }, own = h.out && h.turned ? armAt(h.pose.at, room, h.left).turn : 0;
+      const seen = h.out && h.turned ? { ...room, turn: lerp(own, turnFrom(h.out, h.left), h.turned) } : room;
+      if (below === !h.over) paint(x, who, seen, h.pose, 'under');
+      if (!below) paint(x, who, seen, h.pose, 'over');
     }
   }
 }

@@ -27,6 +27,7 @@ import { applyMat, mapRings, offsetMask, orientCW, translateRings } from './geom
 import type { FontImpl } from './layout';
 import { getSkeleton } from './skeleton';
 import { flattenGlyph } from './ttf';
+import { PAPER } from '../model/paperColours';
 
 export interface TTData {
   faceKey: FaceKey;
@@ -119,7 +120,7 @@ function weightedPick<T extends { w: number }>(arr: T[], r: number): T {
 const NEWSPRINT = ['#ece7da', '#e6dfcc', '#efebe1', '#e9e2d2'];
 
 /** Paper colour behind printed ink: newsprint unless the ink is too light to read on it. */
-export function paperFor(ink: RGB, candidates: RGB[], rng: Rng, dark: RGB = '#1e1d1b'): RGB {
+export function paperFor(ink: RGB, candidates: RGB[], rng: Rng, dark: RGB = PAPER.black): RGB {
   const c = rng.pick(candidates);
   if (contrastRatio(ink, c) >= 2.2) return c;
   return luminance(ink) > 0.35 ? dark : '#f4f1ea';

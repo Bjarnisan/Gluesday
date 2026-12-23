@@ -6,7 +6,7 @@ import type { Room } from './room';
 export { COME_MS } from './room';
 
 export class HandsOver extends HandsCanvas {
-  constructor(canvas: HTMLCanvasElement, who: Who, room: (w: number, h: number, dpr: number) => Room, ask: (now: number, dpr: number) => { lead: Grab | null; other?: Grab | null }) {
+  constructor(canvas: HTMLCanvasElement, who: Who, room: (w: number, h: number, dpr: number) => Room, ask: (now: number, dpr: number) => { lead?: Grab | null; other?: Grab | null }) {
     super(canvas, who.left, (x, left, r, pose, part, outside) => paint(x, { ...who, left }, r, pose, part, outside), room, ask);
   }
 }

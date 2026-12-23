@@ -8,6 +8,7 @@
  * change the tool/paper of any lettering, and switching project style still re-skins the rest.
  */
 import type { CutToolId, LookOverrides, PaperTypeId } from '../model/types';
+import { PAPER } from '../model/paperColours';
 
 export type FontFamilyKind = 'clipped' | 'built' | 'printed';
 
@@ -43,7 +44,7 @@ export const FONTS: CutoutFont[] = [
     sample: 'Ransom',
     defaults: { backing: 'chip', cutTool: 'scissors', paper: 'magazine', jitter: 0.5 },
     look: { cut: { tool: 'scissors', marginMm: 0, fillHoles: false }, paper: { printMode: 'auto' } },
-    palette: ['#111111', '#c8102e', '#f7f5ef', '#1d4f9a', '#f4d03f'],
+    palette: [PAPER.black, PAPER.red, '#f7f5ef', '#1d4f9a', '#f4d03f'],
     piecesPerLetter: 1,
   },
   {
@@ -54,7 +55,7 @@ export const FONTS: CutoutFont[] = [
     sample: 'Snip',
     defaults: { backing: 'none', cutTool: 'scissors', paper: 'construction', jitter: 0.3 },
     look: { cut: { tool: 'scissors', marginMm: 0, fillHoles: false }, paper: { printMode: 'none' } },
-    palette: ['#d62828', '#2a9d3c', '#f4d35e', '#3a86ff'],
+    palette: [PAPER.brightRed, PAPER.brightGreen, '#f4d35e', PAPER.brightBlue],
     piecesPerLetter: 1,
   },
   {
@@ -77,7 +78,7 @@ export const FONTS: CutoutFont[] = [
     sample: 'Wobble',
     defaults: { backing: 'none', cutTool: 'scissors', paper: 'construction', jitter: 0.6 },
     look: { cut: { tool: 'scissors', marginMm: 0, fillHoles: false }, paper: { type: 'construction', printMode: 'none' } },
-    palette: ['#e63946', '#ffb703', '#219ebc', '#8ac926', '#ff70a6'],
+    palette: [PAPER.brightRed, PAPER.marigold, '#219ebc', PAPER.lime, PAPER.pink],
     piecesPerLetter: 1,
   },
   {
@@ -88,7 +89,7 @@ export const FONTS: CutoutFont[] = [
     sample: 'Stencil',
     defaults: { backing: 'none', cutTool: 'knife', paper: 'cardstock', jitter: 0.15 },
     look: { cut: { tool: 'knife', marginMm: 0, fillHoles: false }, paper: { printMode: 'none' } },
-    palette: ['#1f3a2b', '#b3202a', '#e8b23a', '#2b2b2b'],
+    palette: ['#1f3a2b', PAPER.red, '#e8b23a', '#2b2b2b'],
     piecesPerLetter: 1,
   },
   {
@@ -99,7 +100,7 @@ export const FONTS: CutoutFont[] = [
     sample: 'Ribbon',
     defaults: { backing: 'none', cutTool: 'knife', paper: 'printer', jitter: 0.15 },
     look: { cut: { tool: 'knife', marginMm: 0, fillHoles: false }, paper: { printMode: 'none' } },
-    palette: ['#c1121f', '#1d6f42', '#264653', '#e76f51'],
+    palette: [PAPER.red, '#1d6f42', '#264653', '#e76f51'],
     piecesPerLetter: 4,
   },
   {
@@ -110,7 +111,7 @@ export const FONTS: CutoutFont[] = [
     sample: 'NEWS',
     defaults: { backing: 'none', cutTool: 'scissors', paper: 'newspaper', jitter: 0.2 },
     look: { cut: { tool: 'scissors', fillHoles: 'auto' }, paper: { type: 'newspaper', printMode: 'auto' } },
-    palette: ['#141414', '#141414', '#b3202a'],
+    palette: [PAPER.black, PAPER.black, PAPER.red],
     piecesPerLetter: 1,
   },
   {
@@ -135,7 +136,7 @@ export const FONTS: CutoutFont[] = [
     // tool + paper given so picking this font replaces the previous font's overrides (e.g. torn)
     defaults: { backing: 'outline', cutTool: 'scissors', paper: 'cardstock', jitter: 0.25 },
     look: { cut: { marginMm: 0, fillHoles: false }, paper: { printMode: 'none' } },
-    palette: ['#c1121f', '#2a9d3c', '#e8b23a', '#3a86ff'],
+    palette: [PAPER.red, PAPER.brightGreen, '#e8b23a', PAPER.brightBlue],
     piecesPerLetter: 1.2,
   },
   {
@@ -147,7 +148,7 @@ export const FONTS: CutoutFont[] = [
     defaults: { backing: 'none', cutTool: 'knife', paper: 'cardstock', jitter: 0.1 },
     // (knife or scissors = a paper punch: punch.ts)
     look: { cut: { tool: 'knife', marginMm: 0, fillHoles: false }, paper: { printMode: 'none' } },
-    palette: ['#e63946', '#2a9d3c', '#f4d35e', '#ffffff'],
+    palette: [PAPER.brightRed, PAPER.brightGreen, '#f4d35e', '#ffffff'],
     // far-apart dots share pieces from ~4.7 mm caps (~2-4 per letter); one piece per dot below
     // (~12), and for torn / burned dots below ~17 mm caps (punch.ts punchGroupMinMm)
     piecesPerLetter: 3,
@@ -160,7 +161,7 @@ export const FONTS: CutoutFont[] = [
     sample: 'Fold',
     defaults: { backing: 'none', cutTool: 'knife', paper: 'printer', jitter: 0.1 },
     look: { cut: { tool: 'knife', marginMm: 0, fillHoles: false }, paper: { printMode: 'none' } },
-    palette: ['#c1121f', '#1d6f42', '#e8b23a', '#3a5a9b'],
+    palette: [PAPER.red, '#1d6f42', '#e8b23a', '#3a5a9b'],
     piecesPerLetter: 1,
   },
   {
@@ -171,7 +172,7 @@ export const FONTS: CutoutFont[] = [
     sample: 'Hello',
     defaults: { backing: 'chip', cutTool: 'burned', paper: 'parchment', jitter: 0.2 },
     look: { cut: { tool: 'burned', fillHoles: true }, paper: { type: 'parchment', printMode: 'auto' } },
-    palette: ['#6e1414', '#1e3a28', '#24170f'],
+    palette: ['#6e1414', '#1e3a28', '#33241a'],
     piecesPerLetter: 1,
   },
 ];

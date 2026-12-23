@@ -4,6 +4,7 @@ import { engine } from '../../engine/Engine';
 import { renderModeDef } from '../../engine/renderModes';
 import { useRenderMode } from '../../state/renderMode';
 import { useStore } from '../../state/store';
+import { notShown } from '../cardShape/words';
 
 const say = (status: string) => useStore.getState().setUi({ status });
 
@@ -35,7 +36,7 @@ export function useRenderModeSync(): void {
     const name = renderModeDef(wanted)?.label ?? wanted;
     say(`Renderer: getting ${name} ready`);
     void engine.setRenderMode(wanted).then((r) => {
-      if (r.ok) say(`Renderer: ${name}`);
+      if (r.ok) say(notShown(useStore.getState().project, wanted) ?? `Renderer: ${name}`);
       else if (engine.getModeStatus().error) say(`${name} cannot be used: ${r.reason}`);
     });
   }, [wanted]);

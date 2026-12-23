@@ -253,10 +253,17 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   from a line across the paper (Daycare many, Master few and low, God-like none, none either with Lifted edges at 0). It is the highest place of
   the same field, so Standard and the photo agree on where. On top of it half of the pieces were pressed down in the middle only: along part of
   their outline they stand a few tenths of a mm up (`SLACK`). How far in that goes follows the broadest part of the piece (`deepOf`): a letter stays down.
+- Teeth, points and thin arms are free tips (`tips.ts`): what a disc that fits well into the broad part of a piece cannot reach. Nearly every one stands up from
+  its root by an amount of its own, up to about 3 mm for a long one. The corner of a card, a circle and the stroke of a letter are none.
+- The inside of a fold (`book.ts`, only when `fine`): the board goes on bending for a couple of mm on both sides, its pressed inside sinks into a narrow
+  groove, and the round is tighter in a card that stands open. A wide smooth round mirrored the lamp: a pale line in the shade.
+- A window (`holes.ts`) is a real hole here: through the card and every piece below it, with a wall as thick as the paper. The table shows through, or a scrap of
+  tissue paper behind it. The live pictures paint it. Not done: tape across a window is not cut, and pieces behind the card are not seen through one.
 - A shadow beside an edge needs a gap AND light from one side. Measured on the flowers card: one lamp gives black shadows where the soft studio light, on
   the same shapes, gives hardly any.
 - Wet glue leaves shapes, not shading: ridges along the grain (5 mm apart and up to 0.3 mm high in copy paper, a few hundredths in card), short slanting
-  puckers and lumps. The film of glue itself is uneven, more from a clumsy hand. God-like has none of it.
+  puckers and lumps, and two to five long bent folds that follow the outline (`wet.ts`: measured on the letters of a real card, relative to their size).
+  The film of glue itself is uneven, more from a clumsy hand. God-like has none of it.
 - A sheet over the edge of another bridges it in a bend seven times as wide as the live one (`over`), wider still in thicker paper. At the live
   radius a step of 0.3 mm was a dark dent 5 mm wide. Tape still follows closely.
 - Tape has pinched wrinkles, trapped air and ends that do not lie down, and holds down what it goes over.
@@ -512,6 +519,16 @@ cooler on the window's side, warmer across from it, with one coloured side; a fl
 phone at the camera, and something coloured just outside the picture. All are bodies from the card's seed, seen on the card and never in the
 picture: no new shader code. The light belongs to the scene it was made for, so each shot is staged anew. Pictures to measure:
 `scripts/raytrace-places.mjs`; the switch in the window: `scripts/photo-room-ui.mjs`.
+
+The scissors (`things/scissors.ts`) are two ground steel blades under a slotted screw and two moulded handles built from one outline each.
+They were judged cut out on black among photographs of real ones: the black adult's pair holds up; a child's pair and orange handles are
+still picked out, so cards get the black pair.
+
+A flat polished blade mirrors the window all over and reads as white paper, whatever colour the steel is given. So no blade is flat:
+each is crowned across, bent along and rolled its own way (in the normals), which leaves the lamp as a streak with an edge and lets the
+rest mirror the room; the surface is a little rough, and duller in smears. Both points come down to the table. Checked in the picture
+under six lights: no blade is white all over, though under the snow light much of a blade is still pale. Still short of a photograph:
+real blades look more satin and grainy, and the handles end at the steel in a slanted stub.
 
 ## If we want a Python tracer as well
 

@@ -22,20 +22,24 @@ scissors at the card's skill level. The code is in `app/src/hands/`.
 | `film/hands.ts` | Hands in the program's own films, picture by picture. |
 | `who.ts` | Whose hands they are, and loading them for another scene only when the switch is on. |
 
-Poses: **open** (closes round a thing), **flat** (smooths, presses down), **pinch** (fingers under, thumb over), **point** (one
-finger), **grip** (round a tool). The leading hand is the right one, or the left one when the card says "I cut with my left hand".
+Poses: **open** (closes round a thing), **flat** (smooths, presses down), **pinch** (fingers under, thumb over), **tips** (a small
+piece between the ends of thumb and forefinger), **point** (one finger), **grip** (round a tool). The leading hand is the right one, or the left one when the card says "I cut with my left hand".
 
 ## Rules
 
 1. A hand never covers what has to be seen or clicked. It holds a thing at its edge and comes from below, from its own side. A press of
    the pointer ends it at once. While a piece is dragged, the hand gets see-through as soon as the pointer slows down to aim.
 2. It never takes the pointer. Where the person's own pointer does the work, the hand follows and never leads.
-3. Less motion: no hands. Turned off: nothing is loaded and nothing is drawn.
+3. Less motion: no hands. Turned off: nothing is loaded and nothing is drawn. What is sent (a page or a film) goes by the switch of its
+   maker alone: on = the hands are in the file, off = they are not. No setting of the receiver changes that; only less motion hides them.
 4. A hand is drawn on the canvas of the animation, so it is never in an export or a print. (The films and the receiver's pages are the exception: they are made with hands or without, as the switch is when they are made.)
 5. The paper decides. A hand follows the motion that is there; no animation gets longer because of it, except where the
    hand has to come and go. A piece takes about 1 second with a hand (the owner's choice) and 0.7 without: 0.22 s to come, 0.6 s for the
-   work, 0.18 s to leave. All of it follows from `PLACE_MS` in `room.ts`, and every other hand over the card comes and goes as fast.
-6. Over a card that is small for a hand, the hand is smaller and comes in over the nearer edge, so that little of the card is covered.
+   work, 0.18 s to leave. A piece that rips may take 1.5 s (the owner's choice); one that comes off whole keeps to about a second. All of it follows from `PLACE_MS` in `room.ts`, and every other hand over the card comes and goes as fast.
+6. A piece less than about 6 cm across is held with the finger tips at its rim (`takes` in `shape.ts`) and pressed near its rim, so that
+   it is always seen. An edge is taken by the hand on whose side it is, and an edge at the top from the side, so that no arm goes over the
+   piece. A door is opened by one finger from the side where it opens, which lets go when the door stands up (`doorFinger` in `holding.ts`).
+7. Over a card that is small for a hand, the hand is smaller and comes in over the nearer edge, so that little of the card is covered.
 
 ## Every animation
 
@@ -76,15 +80,16 @@ Step 1 to 5 is the order of work. "-" in the last column: no hand is planned.
 | Take a piece back from the desk | `desk/ui/deskHands.ts`, `fx/overlay/arrivals.ts` | leading | pinch, see-through while it aims; the same hand presses it down | 4 |
 | Scraps that fall while cutting | `desk/` | no hand, because they fall by themselves | - | - |
 | New sheet of handmade paper | `papermill/` | no hand, because the finished sheet only sinks the last bit onto the desk | - | - |
-| Fold the card, open the card | `ui/pages/card3d/` | leading | pinch at the outer edge | 5 |
+| Fold the card, open the card | `ui/pages/card3d/` | leading | pinch low at the outer edge, so that the arm goes under the picture | 5 |
 | Tilt the view | `ui/viewport/tiltMove.ts` | no hand, because the eye moves and not the paper | - | - |
-| Doors, pull tabs, jumping jack, wheels | `mech/ui/MechLayer.tsx` | leading | pinch at the tab or the edge, when the program shows it off and when the pointer pulls it | 5 |
+| Doors, pull tabs, jumping jack, wheels | `mech/ui/MechLayer.tsx` | the one on that side | a door: point at its free edge, from outside; a tab or a wheel: tips at its rim; a string: pinch. When the program shows it off and when the pointer pulls it | 5 |
 | Pop-up card | `ui/popup/PopupView.tsx` | both | pinch at the two outer edges, while the slider moves | 5 |
 | Envelope for the receiver | `envelope/player/` | both | pinch; the page has no settings, so the maker's choice goes with it | 5 |
-| Advent doors for the receiver | `advent/player/` | leading | pinch at the door; as the envelope | 5 |
-| Making-of film | `film/film.ts` | both | all of them | 5 |
+| Moving card for the receiver | `mech/send/`, `mech/hold.ts` | as on the card in the program | the same; only the poses that the card needs are in the file | 5 |
+| Advent doors for the receiver | `advent/player/` | the one on that side; both for a double door | point at the free edge, from outside; as the envelope | 5 |
+| Making-of film | `film/film.ts` | both | all of them. With scissors the hand stays on its own side of the cut and glides after it; the scissors turn in its fingers | 5 |
 | Toy theatre | `theatre/` | the stagehand's own paper glove, with the switch on or off: it belongs to the play | - | - |
-| Music box film | `musicbox/film.ts` | leading | pinch at the crank | 5 |
+| Music box film | `musicbox/film.ts` | the one on the side of the box | tips at the crank. With hands on, a box on the right has its crank below the strip, so that the arm lies over neither the comb nor the card | 5 |
 | Your pet sings (film) | `puppet/film.ts` | leading | grip round the scissors, point presses the split pin and the eyes | 5 |
 | Quick view | `quick/` | as for moving a piece | pinch | 2 or later |
 | Card comes alive | `alive/` | no hand, because the point is that nobody touches it | - | - |

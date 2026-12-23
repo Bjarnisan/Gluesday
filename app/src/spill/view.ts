@@ -33,8 +33,11 @@ const vec3 COCOA = vec3(0.40,0.235,0.135);
 float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return textureLod(noise,(i+f+0.5)/256.0,0.0).r; }
 float fbm(vec2 p){ return 0.55*vn(p)+0.3*vn(p*2.13+7.1)+0.15*vn(p*4.71+3.3); }
 vec2 U(vec2 m){ return (m-u_g0)/u_gsize; }
-vec3 C(int l, vec2 m){ return textureLod(cards, vec3(m/u_card, float(l)), 0.0).rgb; }
+vec3 C(int l, vec2 m){ vec4 c = textureLod(cards, vec3(m/u_card, float(l)), 0.0); return c.rgb/max(c.a, 0.02); }
 bool inCard(vec2 m){ return m.x>=0.0 && m.y>=0.0 && m.x<=u_card.x && m.y<=u_card.y; }
+// (a card with a shape: the pictures are see-through beside it)
+float A(int l, vec2 m){ return textureLod(cards, vec3(m/u_card, float(l)), 0.0).a; }
+float paper(vec2 m){ return inCard(m) ? A(u_levels-1, m) : 0.0; }
 // piece slot and stacking level
 ivec2 M(vec2 m){ if (!inCard(m)) return ivec2(0); vec4 t = textureLod(ids, m/u_card, 0.0); return ivec2(int(t.r*25.5+0.5), int(t.g*6.375+0.5)); }
 
@@ -81,18 +84,12 @@ void main(){
   float persp = 1.0 + dot(r, u_tilt)*0.0016;
   vec2 m = mid + r*persp*(1.0 + abs(u_tilt)*0.05);
   float tilted = length(u_tilt);
-  vec4 bg = vec4(0);
-  bool card = inCard(m);
-  if (!card && inCard(sm) && tilted > 0.01) bg = vec4(textureLod(under, sm/u_card, 0.0).rgb, 1.0);
-  if (!card && tilted > 0.01) {
-    float s = 0.0;
-    for (int i=1;i<=4;i++) if (inCard(m + L2*float(i)*tilted*1.4)) s += 0.25;
-    bg = bg.a > 0.0 ? vec4(bg.rgb*(1.0-0.35*s),1.0) : vec4(0,0,0,0.35*s);
-  }
   vec3 col = vec3(0.0);
   float alpha = 0.0;
 
   vec2 grad = vec2(cockle(m+vec2(1.0,0.0)) - cockle(m-vec2(1.0,0.0)), cockle(m+vec2(0.0,1.0)) - cockle(m-vec2(0.0,1.0)))*0.5;
+  // (is there card or a piece here? beside a card with a shape that is known only once the pieces that slid are found)
+  bool card = inCard(m), left = false;
   vec2 src = card ? m - grad*1.6 : m;
   int lv = 0;
   float lifted = 0.0, shade = 0.0;
@@ -115,7 +112,7 @@ void main(){
       }
     }
     // what a moved piece has left behind shows what was under it
-    if (!found && here.x > 0 && here.x <= u_np && length(u_piece[here.x-1].zw) + abs(u_turn[here.x-1].x) > 0.001) lv = max(here.y - 1, 0);
+    if (!found && here.x > 0 && here.x <= u_np && length(u_piece[here.x-1].zw) + abs(u_turn[here.x-1].x) > 0.001) { lv = max(here.y - 1, 0); left = true; }
     if (!found && here.x == 0) {
       for (int s=0;s<8;s++) {
         float an = float(s)*0.7854;
@@ -124,16 +121,25 @@ void main(){
       }
     }
     lv = min(lv, u_levels-1);
-    col = C(found || lv < here.y ? lv : u_levels-1, src);
-    alpha = 1.0;
+    int layer = found || lv < here.y ? lv : u_levels-1;
+    card = A(layer, src) > 0.5;
+    if (card) { col = C(layer, src); alpha = 1.0; }
+  }
+  // the desk, where the card or a piece lay and is not now (the picture under this one still shows it there)
+  vec4 bg = vec4(0);
+  if (!card && (tilted > 0.01 || left) && paper(sm) > 0.5) bg = vec4(textureLod(under, sm/u_card, 0.0).rgb, 1.0);
+  if (!card && tilted > 0.01) {
+    float s = 0.0;
+    for (int i=1;i<=4;i++) if (paper(m + L2*float(i)*tilted*1.4) > 0.5) s += 0.25;
+    bg = bg.a > 0.0 ? vec4(bg.rgb*(1.0-0.35*s),1.0) : vec4(0,0,0,0.35*s);
   }
 
   vec2 on = card ? m - grad*1.6 : m;
-  float wet; vec3 A = stainOf(on, wet);
+  float wet; vec3 dried = stainOf(on, wet);
   vec4 F1 = smoothTex(f1, on + (vec2(vn(on*1.7), vn(on*1.7+3.0))-0.5)*0.8);
   vec4 F2 = textureLod(f2, U(on), 0.0);
-  if (card && textureLod(ids, src/u_card, 0.0).b > 0.5) { A *= 0.06; wet = 0.0; F1.rgb *= 0.1; }
-  if (card && textureLod(meta, U(on), 0.0).a > 0.5) A *= 0.3;
+  if (card && textureLod(ids, src/u_card, 0.0).b > 0.5) { dried *= 0.06; wet = 0.0; F1.rgb *= 0.1; }
+  if (card && textureLod(meta, U(on), 0.0).a > 0.5) dried *= 0.3;
 
   if (card) {
     // wet paper: darker, richer, and a little see-through
@@ -141,7 +147,7 @@ void main(){
     if (w > 0.0 && lv > 0) col = mix(col, C(lv-1, src + vec2(0.3,0.3)), 0.13*w);
     float lum = dot(col, vec3(0.3,0.59,0.11));
     col = mix(col, clamp(mix(vec3(lum), col, 1.28), 0.0, 1.0)*vec3(0.80,0.765,0.71), w);
-    col *= exp(-A);
+    col *= exp(-dried);
     // dye that bled out of coloured paper and felt tip
     col *= exp(-F1.rgb*2.3*(0.15 + 0.85*smoothstep(0.2,0.65,dot(col, vec3(0.3,0.59,0.11)))));
     // fibres rubbed into little rolls
@@ -166,7 +172,7 @@ void main(){
   float depth = max(smoothTex(f0, m).r - 0.05, 0.0)*inside(m);
   if (!card) {
     // on the desk a stain is brown and shines a little at its rim: a plain darkening reads as a shadow
-    float a = clamp(dot(A, vec3(0.3,0.4,0.3))*1.5, 0.0, 0.8);
+    float a = clamp(dot(dried, vec3(0.3,0.4,0.3))*1.5, 0.0, 0.8);
     col = vec3(0.47,0.27,0.11) + 0.25*vec3(smoothTex(f0,on).a); alpha = a;
   }
   float edge = smoothstep(0.47, 0.52, h);

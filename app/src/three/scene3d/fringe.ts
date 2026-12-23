@@ -22,8 +22,9 @@ const STEPS = 7;
 
 /**
  * `m` with the fibres on its front. `ground`: how high what it lies on is, at world x, y. `strength`: the piece's Edge fibres setting.
+ * `only`: roots at world x, y that are torn (a fetched half is torn along one run of its outline only); without it the whole outline is.
  */
-export function addFringe(m: Mesh3D, tri: Tri2D, q: Fringe, seed: number, strength: number, ground: (x: number, y: number) => number): Mesh3D {
+export function addFringe(m: Mesh3D, tri: Tri2D, q: Fringe, seed: number, strength: number, ground: (x: number, y: number) => number, only?: (x: number, y: number) => boolean): Mesh3D {
   const nb = tri.boundary.length / 2, r = mulberry32(seed), root = 0.35, P = m.position;
   // walk the outline; the paper lies on its left (a mirrored sheet: on its right)
   const pos: number[] = [], uv: number[] = [], mm: number[] = [], index: number[] = [];
@@ -42,6 +43,7 @@ export function addFringe(m: Mesh3D, tri: Tri2D, q: Fringe, seed: number, streng
       at += due / (q.perMm * strength);
       due = -Math.log(1 - r());
       const t = at / len;
+      if (only && !only(P[3 * a] + dx * t, P[3 * a + 1] + dy * t)) continue;
       const L = Math.min(q.mostMm, q.midMm * Math.exp(0.85 * Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(6.283185307 * r()))), w = q.widthMm * (0.6 + 0.8 * r()) * 0.5;
       let dir = Math.atan2(-dx * side, dy * side) + (r() + r() + r() - 1.5) * 1.2, bend = ((r() + r() - 1) * 2.6) / STEPS;
       const step = (L + root) / STEPS;

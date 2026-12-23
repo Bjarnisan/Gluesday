@@ -47,7 +47,10 @@ export function CardViewControl() {
   );
 }
 
-/** View > Show hands: the hand that swings the front, at the middle of its free edge. */
+/** Where along the free edge the hand holds it: near its lower end, or on a card with the fold at the top near the end on the side of the hand. */
+const LOW = 0.2;
+
+/** View > Show hands: the hand that swings the front, at its free edge: low, so that the arm does not lie over the picture. */
 function EdgeHand() {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -57,7 +60,8 @@ function EdgeHand() {
       const seen = seenNow(), orbit = useRenderMode.getState().orbit;
       if (!seen || !orbit || !el.clientWidth) return null;
       const at = eyeProjector({ ...seen, orbit, viewW: el.clientWidth, viewH: el.clientHeight }), n = seen.edge.length;
-      const [a, b, mid] = [at(seen.edge[0]), at(seen.edge[n - 1]), at(seen.edge[n >> 1])], [p, q] = [seen.edge[0], seen.edge[n - 1]];
+      const [p, q] = [seen.edge[0], seen.edge[n - 1]], [a, b] = [at(p), at(q)], who = whose();
+      const along = who.project.opening?.fold === 'top' && !who.left ? 1 - LOW : LOW, mid = at(seen.edge[Math.round((n - 1) * along)]);
       return { mid, in: at(seen.target), scale: Math.hypot(b[0] - a[0], b[1] - a[1]) / (Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) || 1) };
     };
     const wake = () => {

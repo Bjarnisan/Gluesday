@@ -3,7 +3,9 @@
  * program (../player.ts). Built into one self-contained file (mechPlugin.ts, page.ts): it loads nothing from anywhere.
  */
 import type { Vec2 } from '../../model/types';
+import { COME_MS, Holding, received } from '../../hands/received';
 import { mul, scaling, shift, type Mat } from '../frames';
+import { holdPart } from '../hold';
 import { Player, type MechConfig } from '../player';
 import type { PageData } from './page';
 
@@ -28,8 +30,11 @@ const load = (src: string) =>
   });
 
 async function start(): Promise<void> {
-  const { config, pics } = JSON.parse(el('data').textContent!) as PageData;
+  const { config, pics, hands } = JSON.parse(el('data').textContent!) as PageData;
   const player = new Player(config, await Promise.all(pics.map(load)));
+  // the maker's own hands, when they are in the file; not for somebody who asked for less motion
+  const paintHand = hands && !matchMedia('(prefers-reduced-motion: reduce)').matches ? await received(hands).catch(() => null) : null;
+  const holding = paintHand && new Holding(hands!.left, paintHand);
   const stage = el('stage');
   const canvas = el<HTMLCanvasElement>('c');
   const hint = el('hint');
@@ -71,9 +76,25 @@ async function start(): Promise<void> {
     stage.classList.remove('new');
     hint.textContent = '';
   };
+  /** The part a hand has hold of, and until when it is still on its way to it. */
+  let pulled = { i: -1, wait: 0, opening: true };
+  const withHand = (i: number): number => {
+    if (!holding) return 0;
+    if (i !== pulled.i) holding.drop();
+    pulled = { i, wait: performance.now() + COME_MS + 60, opening: player.motions[i].pos < 0.5 };
+    return COME_MS;
+  };
+  /** By itself: at once, or when the hand is there. */
   const tap = (i: number) => {
-    player.tap(i);
+    const go = () => {
+      if (player.motions[i].held) return;
+      player.tap(i);
+      run();
+    };
+    const ms = withHand(i);
     used();
+    if (!ms) return go();
+    setTimeout(go, ms);
     run();
   };
 
@@ -98,6 +119,13 @@ async function start(): Promise<void> {
     }
     ctx.globalAlpha = 1;
     player.draw(ctx, view);
+    if (holding && pulled.i >= 0) {
+      const now = performance.now(), q = player.motions[pulled.i];
+      const grab = q.held || q.shown || now < pulled.wait ? holdPart(player, pulled.i, view, hands!.left, pulled.opening, q.held) : {};
+      holding.want('lead', grab.lead ?? null, now, d);
+      holding.want('other', grab.other ?? null, now, d);
+      holding.draw(ctx, { w, h, dpr: d, mm: zoom * d, card: { x: off[0] * d, y: off[1] * d, w: config.w * zoom * d, h: config.h * zoom * d } }, now);
+    }
     config.mechs.forEach((m, i) => {
       const at = player.handle(i);
       // away from the part, whichever way it is turned
@@ -119,9 +147,10 @@ async function start(): Promise<void> {
     if (raf) return;
     last = performance.now();
     const loop = (now: number) => {
-      const busy = player.step(Math.min(0.05, Math.max(0.001, (now - last) / 1000)));
+      const moves = player.step(Math.min(0.05, Math.max(0.001, (now - last) / 1000)));
       last = now;
       paint();
+      const busy = moves || (!!holding && !holding.over(performance.now()));
       const stuck = player.motions.some((q) => q.jammed);
       if (stuck && hint.textContent === '') hint.textContent = AGAIN;
       else if (!stuck && hint.textContent === AGAIN) hint.textContent = '';
@@ -156,6 +185,7 @@ async function start(): Promise<void> {
       stage.classList.add('held');
       used();
       player.grab(hand.i, hand.from);
+      withHand(hand.i);
     }
     if (hand.moved) {
       player.move(mm(e));
