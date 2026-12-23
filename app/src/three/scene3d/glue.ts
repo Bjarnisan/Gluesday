@@ -18,6 +18,7 @@ import type { RenderInput, RenderLayer } from '../../render/contracts';
 import { effectiveDefault } from '../../state/pieceDefaults';
 import { hashSeed } from '../../util/random';
 import { hotLayer, layerFields, pieceField, pieceStrings, type GlueHand, type HeightField } from './glueField';
+import { hotSimGeneration } from '../../glue/hotSim/cache';
 import { groundUnder, isGlueMesh, meshGlue, meshThreads, planGlue, type Affine, type GlueMesh, type Plan } from './glueMesh';
 import type { Grid } from './heightfield';
 import type { Rim } from './rim';
@@ -122,6 +123,8 @@ function handOf(site: GlueSite, l: GlueLayer, ppm: number): { hand: GlueHand; ke
 /** What was made last at one place. */
 interface Made {
   fieldKey: string;
+  /** Hot glue in the glue gun study's shapes (glue/hotSim). */
+  sim: boolean;
   fields: HeightField[];
   strings: HotStringPath[];
   planKey: string;
@@ -160,20 +163,22 @@ export function glueSolids(site: GlueSite): Solid3D[] {
   let m = slots.get(slot);
   const maker = !piece && l.kind === 'glue' ? handOf(site, l, ppm) : undefined;
   if (maker === null) return [];
-  const fieldKey = `${type}|${ppm}|${wet}|${piece ? piece.version : `${l.seed}|${maker?.key}`}`;
+  // (a photo takes the slowly laid hot glue where it is there: made again when more of it has come, glue/hotSim/cache.ts)
+  const fieldKey = `${type}|${ppm}|${wet}|${piece ? piece.version : `${l.seed}|${maker?.key}`}${site.photo && type === 'hot-glue' ? `|${hotSimGeneration()}` : ''}`;
   if (!m || m.fieldKey !== fieldKey) {
     glueStats.fields++;
     let fields: HeightField[] = [];
     let strings: HotStringPath[] = [];
+    let sim = false;
     if (piece && what !== 'layer' && what !== 'flat') {
       const one = pieceField(piece, what, ppm);
       if (one) fields = [one];
       if (type === 'hot-glue' && what === 'over') strings = pieceStrings(piece, ppm);
     } else if (l.kind === 'glue') {
-      if (type === 'hot-glue') ({ fields, hairs: strings } = hotLayer(l, ppm, maker!.hand));
+      if (type === 'hot-glue') { const hot = hotLayer(l, ppm, maker!.hand, !!site.photo); fields = hot.fields; strings = hot.hairs; sim = !!hot.sim; }
       else fields = layerFields(l, ppm, maker!.hand);
     }
-    m = { fieldKey, fields, strings, planKey: '', plans: [], siteKey: '', meshKey: '', solids: [] };
+    m = { fieldKey, sim, fields, strings, planKey: '', plans: [], siteKey: '', meshKey: '', solids: [] };
     slots.set(slot, m);
   }
   const planKey = [...at, W, H, ...(rim ? [rim.key] : [])].join();
@@ -209,6 +214,7 @@ export function glueSolids(site: GlueSite): Solid3D[] {
     });
     m.solids = m.plans.flatMap((p, i) => {
       const mesh = p && meshGlue(p, grounds[i], { look, wet, opacity, seed, origin: [e, f] });
+      if (mesh && m!.sim) mesh.sim = true;
       return mesh ? [solid(`glue${i}`, mesh)] : [];
     });
     const hair = m.strings.length ? meshThreads(m.strings, at, W, H, ground, { opacity, seed, origin: [e, f] }, rim?.inside) : null;

@@ -20,6 +20,8 @@ export interface GlueMesh {
   wet?: boolean;
   /** Indices of the part seen from above; the rest is the underside. */
   topCount: number;
+  /** Hot glue whose height is the glue gun study's own shape (glue/hotSim): nothing is to round it again. */
+  sim?: boolean;
   /** Per vertex: thickness mm, distance to the outline mm, haze or density of flakes 0..1, slope of the top (tangent). */
   glue: Float32Array;
   /** Opacity of the layer. */

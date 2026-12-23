@@ -8,6 +8,8 @@
  * Tape, glue and glitter are painted by the app's own passes and lie on the card as see-through films (films.ts).
  * LIMITS: halftone screens and some print effects are only in the standard renderer so far (docs/RAYTRACING.md).
  */
+import { laySlow, takeWantedSlow, type LayProgress } from '../glue/hotSim/cache';
+import type { StrokeJob } from '../glue/hotSim/stroke';
 import { handled } from './matter/nature';
 import { allGone, hasHoles } from '../model/burn';
 import type { EngineRenderer, ExportQuality, PixelImage, RenderModeHost, RenderProgress } from '../engine/renderModes';
@@ -167,6 +169,8 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   private running = false;
   private exporting = false;
   private gone = false;
+  /** The photo's hot glue is being laid by the slow solver (glue/hotSim/cache.ts laySlow). */
+  private laying: LayProgress | null = null;
   private failed: string | null = null;
   private quiet: ReturnType<typeof setTimeout> | 0 = 0;
   private wake: (() => void) | null = null;
@@ -359,7 +363,27 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const quality = j.quality ?? 'live';
     const old = this.traced && same(this.traced.scene, j.scene) && t.stats && this.held?.quality === quality ? this.held : null;
     const t0 = performance.now();
-    const scene = old?.sheets ?? (quality === 'photo' ? this.photoBuilder.build(j.input, { light: j.light, photo: LIFE }) : this.builder.build(j.input, { light: j.light }));
+    if (quality === 'photo' && !old) takeWantedSlow();
+    let scene = old?.sheets ?? (quality === 'photo' ? this.photoBuilder.build(j.input, { light: j.light, photo: LIFE }) : this.builder.build(j.input, { light: j.light }));
+    // A photo lays its hot glue with the slow solver (glue/hotSim): the strokes the build asked for are laid in workers, with
+    // a word on how far it is, and the card is built again with them. Another job, or leaving, stops the laying at once;
+    // what is not laid then keeps its quick shape.
+    const toLay = quality === 'photo' && !old ? takeWantedSlow() : [];
+    if (toLay.length) {
+      const stop = new AbortController(), left = (): boolean => this.gone || (!tile && (this.exporting || this.job !== j));
+      const watch = setInterval(() => { if (left()) stop.abort(); }, 200);
+      this.laying = { done: 0, of: toLay.length, text: `Laying the glue, 1 of ${toLay.length}` };
+      this.host.progressChanged();
+      try {
+        await laySlow(toLay, { signal: stop.signal, progress: (p) => { this.laying = p; this.host.progressChanged(); } });
+      } finally {
+        clearInterval(watch);
+        this.laying = null;
+      }
+      if (left()) return;
+      scene = this.photoBuilder.build(j.input, { light: j.light, photo: LIFE });
+      takeWantedSlow();
+    }
     const t1 = performance.now();
     // (a closer look at the same card wants sharper films; one from further away keeps them. An export has its own sharpness:
     // the file must not depend on how close the user has looked)
@@ -443,7 +467,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       await breathe();
       if (on?.signal?.aborted) throw givenUp();
     };
-    const { w, h, top, rig, lamps, body, sides, angles: ready, gain, beside, lay } = this.photoFolded ? await this.photoPosed(this.photoFolded, rest, light) : await this.photoFlat(input, rest, light), long = Math.max(width, height);
+    const { w, h, top, rig, lamps, body, sides, angles: ready, gain, beside, lay } = this.photoFolded ? await this.photoPosed(this.photoFolded, rest, light) : await this.photoFlat(input, rest, light, Math.max(width, height) > 700 ? on : undefined), long = Math.max(width, height);
     const from = (a: PhotoAngle, aspect: number): { camera: RtCamera; pxPerMm: number; seen: number } => {
       const camera = aim(a, w, h, top, aspect, lamps.key?.dir[0], body, this.photoFolded ? undefined : reachOf(input.project)), px = aspect > 1 ? long : long * aspect;
       return { camera, pxPerMm: px / (2 * Math.hypot(...camera.right) * Math.hypot(camera.eye[0] - camera.lens!.at[0], camera.eye[1] - camera.lens!.at[1], camera.eye[2] - top)), seen: footprint(camera, [w / 2, h / 2], 900) + 5 };
@@ -529,8 +553,8 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   }
 
   /** A card of one sheet, lying on the table. */
-  private async photoFlat(input: RenderInput, rest: () => Promise<void>, light: ShotLight): Promise<Subject> {
-    const scene = await this.photoSheets(input, rest), w = scene.widthMm, h = scene.heightMm, top = scene.cardThicknessMm;
+  private async photoFlat(input: RenderInput, rest: () => Promise<void>, light: ShotLight, lay?: PhotoHooks): Promise<Subject> {
+    const scene = await this.photoSheets(input, rest, lay), w = scene.widthMm, h = scene.heightMm, top = scene.cardThicknessMm;
     return {
       w, h, top, rig: scene.rig, lamps: placeLamps(scene.rig, [w / 2, h / 2, top], light), angles: ANGLES, gain: () => 1, beside: [0, 0],
       lay: async (pxPerMm, view) => {
@@ -581,14 +605,30 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   }
 
   /** The sheets of a photo; the same ones for every picture of this card. */
-  private async photoSheets(input: RenderInput, rest: () => Promise<void>): Promise<Scene3D> {
-    if (this.photoOf?.input === input) return this.photoOf.scene;
-    await this.progSoon('render-env-bake'); // (sceneLight)
-    const scene = await this.gently(this.photoBuilder.buildSteps(input, { light: this.lightOf(input), photo: LIFE }), rest);
-    this.photoOf = { input, scene };
-    return scene;
+  private async photoSheets(input: RenderInput, rest: () => Promise<void>, lay?: PhotoHooks): Promise<Scene3D> {
+    const build = (): Promise<Scene3D> => this.gently(this.photoBuilder.buildSteps(input, { light: this.lightOf(input), photo: LIFE }), rest);
+    if (this.photoOf?.input !== input) {
+      await this.progSoon('render-env-bake'); // (sceneLight)
+      takeWantedSlow();
+      const scene = await build();
+      this.photoOf = { input, scene, toLay: takeWantedSlow() };
+    }
+    // The photo itself (`lay`; not the small pictures of the angles, which keep the quick shapes) lays the card's hot glue with
+    // the slow solver first (glue/hotSim): in workers, with a line on how far it is, stopped by the photo's own signal.
+    // Then the card is built again with the laid strokes; a stroke that failed keeps its quick shape.
+    const of = this.photoOf;
+    if (lay && of.toLay.length) {
+      const jobs = of.toLay, told = (text: string): void => lay.progress?.({ samples: 0, of: 1, leftMs: null, speed: 0, doing: text });
+      told(`Laying the glue, 1 of ${jobs.length}`);
+      const r = await laySlow(jobs, { signal: lay.signal, progress: (p) => told(p.text) });
+      if (lay.signal?.aborted || r.stopped) throw givenUp();
+      of.toLay = [];
+      of.scene = await build();
+      takeWantedSlow();
+    }
+    return of.scene;
   }
-  private photoOf: { input: RenderInput; scene: Scene3D } | null = null;
+  private photoOf: { input: RenderInput; scene: Scene3D; /** Hot-glue strokes the slow solver has not laid yet. */ toLay: StrokeJob[] } | null = null;
 
   /** Its painted films, one after the other (the painter keeps them too). */
   private async photoFilms(scene: Scene3D, input: RenderInput, pxPerMm: number, rest: () => Promise<void>): Promise<Map<string, RtFilm>> {
@@ -742,6 +782,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
 
   progress(): RenderProgress | null {
     if (this.failed) return { value: 1, label: this.failed };
+    if (this.laying) return { value: 0, label: this.laying.text };
     if (!this.tracer || !this.job || this.traced?.job !== this.job) return { value: 0, label: 'Getting the light ready' };
     const n = this.tracer.samples;
     return n >= SAMPLES.view ? { value: 1 } : { value: n / SAMPLES.view, label: `${n} of ${SAMPLES.view} light samples` };

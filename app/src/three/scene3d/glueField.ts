@@ -11,7 +11,7 @@ import { hotDecodeD } from '../../glue/hotGlueCodec';
 import { hotStringPaths, type HotStringPath } from '../../glue/hotStringMap';
 import { buildOverlayMap } from '../../glue/overlay';
 import type { PressInput } from '../../glue/hotPress';
-import { buildHotLayerMap, buildStrokeMap, type HotStroke } from '../../glue/strokes';
+import { buildHotLayerMap, buildStrokeMap, type HotMap, type HotStroke } from '../../glue/strokes';
 import type { GlueLayer, GlueStroke, GlueTypeId } from '../../model/types';
 import { hashSeed } from '../../util/random';
 
@@ -146,10 +146,11 @@ export interface GlueHand {
 }
 
 /** Hot glue of a layer: one body, whatever number of beads (and layers) melted into it, and the hairs the nozzle left. */
-export function hotLayer(layer: GlueLayer, pxPerMm: number, h: GlueHand): { fields: HeightField[]; hairs: HotStringPath[] } {
-  const m = buildHotLayerMap(h.beads ?? layer.strokes, pxPerMm, layer.seed, h.skill, h.press);
+export function hotLayer(layer: GlueLayer, pxPerMm: number, h: GlueHand, photo = false): { fields: HeightField[]; hairs: HotStringPath[]; sim?: HotMap['sim'] } {
+  // (the same shapes as the standard view; worked out here and now if they are not there yet. The photo takes the slow ones.)
+  const m = buildHotLayerMap(h.beads ?? layer.strokes, pxPerMm, layer.seed, h.skill, h.press, { sim: photo ? 'photo' : 'wait' });
   const f = m && heightField(m, layer.glue, 1 / pxPerMm);
-  return { fields: f ? [f] : [], hairs: m?.hairs ?? [] };
+  return { fields: f ? [f] : [], hairs: m?.hairs ?? [], sim: m?.sim };
 }
 
 /** The gels keep a body per stroke. */

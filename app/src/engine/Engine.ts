@@ -36,6 +36,7 @@ import { pxPerMm } from '../model/units';
 import { setPieceOutlineSource } from '../model/peelMarks';
 import type { LetterPose } from '../crumple/record';
 import { creaseMap, onCreasesReady, startBake, whenCreasesReady } from '../crumple/maps';
+import { hotSimSync, onHotGlueReady } from '../glue/hotSim/cache';
 import { depositCache, isBadDeposit, onGlitterDecoded, startDecode, whenGlitterReady } from '../glitter/deposit/cache';
 import { glueLocalBox, hitGlueStrokes, layerScaleXY, strokeOutline, type LocalBox } from './layerGeometry';
 import { tapeOutline, tapePose } from '../glue/tapePose';
@@ -217,6 +218,7 @@ export class Engine {
     this.builder.onBuilt(() => this.requestRender());
     onGlitterDecoded(() => this.requestRender()); // a glitter deposit finished decoding: draw it
     onCreasesReady(() => this.requestRender());
+    onHotGlueReady(() => this.requestRender()); // a hot-glue stroke's shape has come from its worker: draw it
     this.builder.onStatus(() => this.emitStatus());
   }
 
@@ -1237,10 +1239,13 @@ export class Engine {
       // a file is always the flat card, also while the folded card is being looked at
       const posed = this.scenePose ? (r as { pose?: ScenePose }) : null;
       if (posed) posed.pose = undefined;
+      // (a file does not go out with today's simple glue where a hot-glue stroke's shape has not come yet: it is worked out now)
+      hotSimSync(true);
       try {
         const px = tilted && r.orbitToPixels ? r.orbitToPixels(input, tilted, want.w, want.h, quality) : r.renderToPixelsAsync ? await r.renderToPixelsAsync(input, scale, quality) : r.renderToPixels(input, scale, quality);
         return { r, px };
       } finally {
+        hotSimSync(false);
         if (posed) posed.pose = this.scenePose ?? undefined;
         r.flame = flame;
       }
