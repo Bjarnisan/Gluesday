@@ -43,6 +43,8 @@ export interface RtMaterial {
   /** The colour is what a flat sheet LOOKS like, sheen included (as the app's colours are): the tracer takes the sheen out. */
   netColor?: boolean;
   paper?: RtPaper;
+  /** Dark under a shining varnish: the noise filter takes care that its shine stays without colour (shaders.ts denoiseWgsl). */
+  varnish?: boolean;
   /** What it is made of, for photo quality (matter/table.ts). None: only its surface is known. */
   matter?: MatterId;
   /** Tape: the direction of the strip on the card, radians. */

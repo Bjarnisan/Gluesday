@@ -453,10 +453,16 @@ export class RayTracer {
     }
   }
 
+  /** The filter for a scene with dark varnish in it, made when the first one comes. */
+  private shinePipe(): GPUComputePipeline {
+    return (this.shine ??= this.device.createComputePipeline({ layout: 'auto', compute: { module: this.device.createShaderModule({ code: denoiseWgsl(this.quality, true), label: 'denoise-shine' }), entryPoint: 'main' } }));
+  }
+  private shine: GPUComputePipeline | null = null;
+
   /** Filters the current average into a buffer of its own; the running average is untouched. */
   private denoise(enc: GPUCommandEncoder, samples: number, passes = 5): GPUBuffer {
     const { device, width, height } = this;
-    const img = this.img!;
+    const img = this.img!, pipe = this.scene?.materials.some((m) => m.varnish) ? this.shinePipe() : this.denoisePipe;
     if (!img.a || !img.b) {
       const mk = (): GPUBuffer => device.createBuffer({ size: width * height * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
       img.a = mk();
@@ -474,8 +480,8 @@ export class RayTracer {
       new Uint32Array(m)[7] = k === passes - 1 ? 1 : 0;
       ub.unmap();
       const pass = enc.beginComputePass();
-      pass.setPipeline(this.denoisePipe);
-      pass.setBindGroup(0, device.createBindGroup({ layout: this.denoisePipe.getBindGroupLayout(0), entries: [ub, img.acc, img.aux, src, dst].map((buffer, binding) => ({ binding, resource: { buffer } })) }));
+      pass.setPipeline(pipe);
+      pass.setBindGroup(0, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [ub, img.acc, img.aux, src, dst].map((buffer, binding) => ({ binding, resource: { buffer } })) }));
       pass.dispatchWorkgroups(Math.ceil(width / 8), Math.ceil(height / 8));
       pass.end();
       [src, dst] = [dst, src];
