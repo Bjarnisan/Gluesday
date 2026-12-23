@@ -412,11 +412,13 @@ export function panelSpan(b: Book, page: PageId): { edgeX: (y: number) => number
 
 /** The paper within this of the fold is drawn along to where the crease really is, mm. */
 const DRAWN_MM = 20;
-/** A panel with an outline of its own: ends at the crease, `past` mm beyond it. */
-export function leafPanel(b: Book, page: PageId, steps: Steps, past = 0): LeafMesh | null {
-  const m = leafMesh(page, b.fold, b.W, b.H, b.rims![page].rings, steps);
+/** Away from the fold, on each page. */
+const OUTWARD: Record<FoldKind, Record<PageId, [number, number]>> = { side: { front: [1, 0], 'inside-right': [1, 0], 'inside-left': [-1, 0], back: [-1, 0] }, top: { front: [0, -1], 'inside-right': [0, -1], back: [0, -1], 'inside-left': [0, 1] } };
+/** A panel with an outline of its own: ends at the crease, `past` mm beyond it. `fine`: leafMesh.ts, by the page as it was drawn. */
+export function leafPanel(b: Book, page: PageId, steps: Steps, past = 0, fine?: Parameters<typeof leafMesh>[6]): LeafMesh | null {
+  const m = leafMesh(page, b.fold, b.W, b.H, b.rims![page].rings, steps, fine);
   if (!m) return null;
-  const [ex, ey] = { side: { front: [1, 0], 'inside-right': [1, 0], 'inside-left': [-1, 0], back: [-1, 0] }, top: { front: [0, -1], 'inside-right': [0, -1], back: [0, -1], 'inside-left': [0, 1] } }[b.fold][page];
+  const [ex, ey] = OUTWARD[b.fold][page];
   for (let i = 0; i < m.xy.length; i += 2) {
     const x = m.xy[i], y = m.xy[i + 1], s = fromFold(b, page, x, y);
     if (s > DRAWN_MM) continue;
@@ -425,6 +427,14 @@ export function leafPanel(b: Book, page: PageId, steps: Steps, past = 0): LeafMe
     m.xy[i + 1] += ey * by;
   }
   return m;
+}
+/** Where a spot of leafPanel() was before the paper was drawn along. */
+export function asDrawn(b: Book, page: PageId, x: number, y: number, past = 0): [number, number] {
+  const to = fromFold(b, page, x, y), by = to - runOut(b, page, x, y, b.crease) - past, [ex, ey] = OUTWARD[b.fold][page];
+  if (to > DRAWN_MM) return [x, y];
+  let s = to;
+  for (let i = 0; i < 5; i++) s = to - by * (1 - ease(s / DRAWN_MM));
+  return [x + ex * (s - to), y + ey * (s - to)];
 }
 /** Where a page's outline runs along the fold: from, to (mm down the fold, alongFold turned round). A rectangle: all of it. */
 export function heldAt(b: Book, page: PageId): [number, number][] {
