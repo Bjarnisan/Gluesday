@@ -332,7 +332,7 @@ function askTooBig(big: TooBig, savedName: string | null, keep: string): Promise
 }
 
 /** Keeps a card that would not open again, if the person wants to: never over a saved card, and the open card stays unsaved. */
-async function saveTooBig(clean: string, bytes: Uint8Array, big: TooBig): Promise<void> {
+async function saveTooBig(clean: string, bytes: Uint8Array, big: TooBig, still: () => boolean): Promise<void> {
   log.warn('io', `“${clean}” is too big to open again (${formatBytes(bytes.length)}): asked before saving`);
   // (without a list of the saved cards there is no telling which name is free: then the copy goes to the downloads)
   const list = await listBackendProjectsDetailed();
@@ -340,7 +340,8 @@ async function saveTooBig(clean: string, bytes: Uint8Array, big: TooBig): Promis
   const taken = new Set(names?.map((p) => p.name.toLowerCase()));
   const over = taken.has(clean.toLowerCase());
   busy(null);
-  if (!(await askTooBig(big, over ? clean : null, names ? 'Keep a copy anyway' : 'Download a copy anyway'))) {
+  // the question is about the card the save started from: not asked once another card is open
+  if (!still() || !(await askTooBig(big, over ? clean : null, names ? 'Keep a copy anyway' : 'Download a copy anyway'))) {
     status(`Not saved: “${clean}” is too big to open again`);
     return;
   }
@@ -355,8 +356,9 @@ async function saveTooBig(clean: string, bytes: Uint8Array, big: TooBig): Promis
     copy = `${copy}${PROJECT_EXT}`;
     triggerDownload(bytes, copy);
   }
-  status(`Kept a copy as “${copy}”; the card itself is not saved`);
-  toast(`Kept a copy as “${copy}”. Gluesday cannot open it, so the card that is open now still counts as not saved.`, 'warn', 9000);
+  const open = still();
+  status(open ? `Kept a copy as “${copy}”; the card itself is not saved` : `Kept a copy as “${copy}”`);
+  toast(open ? `Kept a copy as “${copy}”. Gluesday cannot open it, so the card that is open now still counts as not saved.` : `Kept a copy as “${copy}”. Gluesday cannot open it.`, 'warn', 9000);
 }
 
 async function saveUnder(name: string): Promise<void> {
@@ -371,7 +373,7 @@ async function saveUnder(name: string): Promise<void> {
     const { bytes, missing, saved } = await buildProjectZip(snapshot);
     const big = tooBigToOpen(bytes, snapshot);
     if (big) {
-      await saveTooBig(clean, bytes, big).finally(() => still() && renameProject(before));
+      await saveTooBig(clean, bytes, big, still).finally(() => still() && renameProject(before));
       return;
     }
     try {
@@ -398,12 +400,23 @@ async function saveUnder(name: string): Promise<void> {
   }
 }
 
+/** The name question of a save: the answer is for the card it was asked for, so none once another card is open. */
+async function askNameForThisCard(title: string): Promise<string | null> {
+  const still = sameCard();
+  const name = await askProjectName(title);
+  if (!name || still()) return name;
+  const msg = 'Not saved: another card was opened before you chose a name.';
+  status(msg);
+  toast(msg, 'warn');
+  return null;
+}
+
 /** Save to the backend under the project's current saved name (asks for a name the first time). */
 export function saveProject(): Promise<void> {
   return once(async () => {
     let name = useStore.getState().savedName;
     if (!name) {
-      name = await askProjectName('Save card');
+      name = await askNameForThisCard('Save card');
       if (!name) return;
     }
     await saveUnder(name).catch(() => {});
@@ -418,7 +431,7 @@ export function saveProjectAs(name: string): Promise<void> {
 /** Asks for a new name, then saves under it. */
 export function saveProjectAsInteractive(): Promise<void> {
   return once(async () => {
-    const name = await askProjectName('Save card as…');
+    const name = await askNameForThisCard('Save card as…');
     if (name) await saveUnder(name).catch(() => {});
   });
 }

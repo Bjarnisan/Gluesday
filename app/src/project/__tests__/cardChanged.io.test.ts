@@ -6,11 +6,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ui = vi.hoisted(() => {
   vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} });
-  return { answer: null as Promise<boolean> | null, toasts: [] as string[] };
+  return { answer: null as Promise<boolean> | null, name: null as Promise<string | null> | null, asked: 0, named: 0, toasts: [] as string[] };
 });
 vi.mock('../../ui/project/overlays', () => ({
-  confirmBox: () => ui.answer ?? Promise.resolve(true),
-  askText: () => Promise.resolve(null),
+  confirmBox: () => (ui.asked++, ui.answer ?? Promise.resolve(true)),
+  askText: () => (ui.named++, ui.name ?? Promise.resolve(null)),
   toast: (t: string) => void ui.toasts.push(t),
   showRestoreNote: () => Promise.resolve('fresh'),
 }));
@@ -29,13 +29,15 @@ import { useStore } from '../../state/store';
 import { createProject, startLoose } from '../../model/factory';
 import { clearAssets, registerAsset } from '../../assets/assetStore';
 import { MAX_FILES } from '../limits';
-import { importPhotos, saveProjectAs } from '../io';
+import { importPhotos, saveProject, saveProjectAs, saveProjectAsInteractive } from '../io';
 import { addFilesToMoodBoard, addLibraryImageToMoodBoard } from '../moodboard';
 
 const st = () => useStore.getState();
 const cards = new Map<string, Uint8Array>();
 let putGate: Promise<void> | null = null;
+let listGate: Promise<void> | null = null;
 let puts = 0;
+let lists = 0;
 
 vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
   if (init?.method === 'PUT') {
@@ -43,6 +45,10 @@ vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     await putGate;
     cards.set(decodeURIComponent(url.split('/').pop()!), init.body as Uint8Array);
     return new Response('{}');
+  }
+  if (url === '/api/projects') {
+    lists++;
+    await listGate;
   }
   return new Response(JSON.stringify([...cards.keys()].map((name) => ({ name, updatedAt: 1, size: 1 }))));
 });
@@ -68,8 +74,10 @@ beforeEach(() => {
   cards.clear();
   ui.toasts.length = 0;
   ui.answer = null;
-  putGate = null;
-  puts = 0;
+  ui.name = null;
+  ui.asked = ui.named = 0;
+  putGate = listGate = null;
+  puts = lists = 0;
   photos.gate = null;
   photos.started = 0;
   clearAssets();
@@ -95,14 +103,7 @@ describe('another card opened while the card before it is saved', () => {
   });
 
   it('a card too big to open again: the open card keeps its name when the person answers', async () => {
-    const p = startLoose(createProject({ name: 'Family' }));
-    const empty = new Blob([], { type: 'image/png' });
-    for (let i = 1; i <= MAX_FILES; i++) {
-      const m = { id: `a${i}`, kind: 'source' as const, name: `Photo ${i}`, mime: 'image/png', width: 1, height: 1, createdAt: 1 };
-      p.assets[m.id] = m;
-      registerAsset(m, empty);
-    }
-    st().setProject(p);
+    bigFamily();
     let answer!: (yes: boolean) => void;
     ui.answer = new Promise<boolean>((r) => (answer = r));
     const saving = saveProjectAs('Family again');
@@ -114,7 +115,73 @@ describe('another card opened while the card before it is saved', () => {
     expect(st().project.name).toBe('Garden');
     expect(st()).toMatchObject({ savedName: 'Garden', dirty: true });
   });
+
+  it('a card too big to open again: no question about it once another card is open', async () => {
+    bigFamily();
+    const held = gate();
+    listGate = held.wait;
+    const saving = saveProjectAs('Family');
+    await until(() => lists === 1);
+    openGarden();
+    held.open();
+    await saving;
+    expect(ui.asked).toBe(0);
+    expect(cards.size).toBe(0);
+    expect(st().ui.status).toBe('Not saved: “Family” is too big to open again');
+  });
+
+  it('a card too big to open again: the copy is kept, and the message does not speak of the card opened meanwhile', async () => {
+    bigFamily();
+    let answer!: (yes: boolean) => void;
+    ui.answer = new Promise<boolean>((r) => (answer = r));
+    const saving = saveProjectAs('Family');
+    await until(() => ui.asked === 1);
+    openGarden();
+    answer(true);
+    await saving;
+    expect([...cards.keys()]).toEqual(['Family']);
+    expect(st().ui.status).toBe('Kept a copy as “Family”');
+    expect(ui.toasts.join(' ')).not.toMatch(/open now/);
+    expect(st()).toMatchObject({ savedName: 'Garden', dirty: true });
+  });
+
+  it('the name question of the first save: another card opened while it shows is not saved under that name', async () => {
+    let name!: (v: string | null) => void;
+    ui.name = new Promise((r) => (name = r));
+    const saving = saveProject();
+    await until(() => ui.named === 1);
+    openGarden();
+    name('Family');
+    await saving;
+    expect(puts).toBe(0);
+    expect(st().project.name).toBe('Garden');
+    expect(st().ui.status).toBe('Not saved: another card was opened before you chose a name.');
+  });
+
+  it('the same for Save as', async () => {
+    let name!: (v: string | null) => void;
+    ui.name = new Promise((r) => (name = r));
+    const saving = saveProjectAsInteractive();
+    await until(() => ui.named === 1);
+    openGarden();
+    name('Family');
+    await saving;
+    expect(puts).toBe(0);
+    expect(st()).toMatchObject({ savedName: 'Garden', dirty: true });
+  });
 });
+
+/** "Family" with so many pictures that its file would not open again. */
+function bigFamily(): void {
+  const p = startLoose(createProject({ name: 'Family' }));
+  const empty = new Blob([], { type: 'image/png' });
+  for (let i = 1; i <= MAX_FILES; i++) {
+    const m = { id: `a${i}`, kind: 'source' as const, name: `Photo ${i}`, mime: 'image/png', width: 1, height: 1, createdAt: 1 };
+    p.assets[m.id] = m;
+    registerAsset(m, empty);
+  }
+  st().setProject(p);
+}
 
 describe('another card opened while photos are imported', () => {
   const files = () => [new File(['1'], 'one.png', { type: 'image/png' }), new File(['2'], 'two.png', { type: 'image/png' })];
