@@ -9,7 +9,7 @@ import { RIG } from './rig';
 import { CARD_TEAR } from './cardTear';
 import { SHEET_CORNER, SHEET_RIM } from './sheet';
 
-/** Needs NOISE, COLOR. kind: 0 none (studio paper), 1 wood, 3 linen, 4 kraft-desk, 5 felt, 6 dark varnished wood. (2 is the cutting mat: no pattern but a thing, painted
+/** Needs NOISE, COLOR. kind: 0 none (studio paper), 1 wood, 3 linen, 4 kraft-desk, 5 felt, 6 dark varnished wood, 7 grey studio paper (as 0). (2 is the cutting mat: no pattern but a thing, painted
  * by shaders/desk.ts and handed over as a picture, render/deskSheet.ts paintMatUnder.) */
 export const SURFACES = /* glsl */ `${DARK_WOOD}
 void surface(int kind, vec2 pmm, float pixMm, out vec3 alb, out vec2 grad, out float gloss, out float rough) {
