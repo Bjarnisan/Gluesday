@@ -1,7 +1,10 @@
 /** Which doors of the calendar stand open in a photo, and how: the same every time, and none hides what is behind another. */
 import { describe, expect, it } from 'vitest';
 import type { DoorPlan } from '../layout';
-import { leavesOf, leftOpen, openDoorsOf } from '../photo';
+import type { Engine } from '../../engine/Engine';
+import { adventOf } from '../../model/advent';
+import { createProject } from '../../model/factory';
+import { calendarOf, leavesOf, leftOpen, openDoorsOf } from '../photo';
 
 const door = (day: number, x: number, y: number, hinge: DoorPlan['hinge']): DoorPlan => ({ day, label: String(day), hinge, tilt: 0, at: [x + 10, y + 10], box: [x, y, x + 20, y + 20], poly: [[x, y], [x + 20, y], [x + 20, y + 20], [x, y + 20]] }) as unknown as DoorPlan;
 const HINGES = ['left', 'right', 'top', 'bottom'] as const;
@@ -33,6 +36,24 @@ describe('the doors of a calendar in a photo', () => {
     expect(shut(0)).toBeLessThan(0.14);
     expect(shut(0.6)).toBeLessThan(0.6 * shut(0));
     expect(shut(1)).toBe(0);
+  });
+
+  it('two takes of one calendar are the same scene, piece by piece, and another card has other pieces', async () => {
+    const card = (id: string, seed: number) => { const p = createProject({ styleId: 'cutglue' }); return { ...p, id, layers: [], background: { ...p.background, imageAssetId: null }, advent: { ...adventOf(p), seed } } as typeof p; };
+    // (no pieces on it: nothing asks the engine)
+    const e = {} as Engine, kinds = new Set<string>();
+    for (const seed of [1, 7, 23, 51, 90, 404]) {
+      const p = card('p_one', seed), [a, b] = [await calendarOf(p, e), await calendarOf(structuredClone(p), e)];
+      expect(a.back.layers.length).toBeGreaterThan(openDoorsOf(a.leaves.length));
+      expect(b).toEqual(a);
+      const ids = [...a.card.layers, ...a.back.layers].map((l) => l.id);
+      expect(new Set(ids).size).toBe(ids.length);
+      for (const l of a.back.layers) kinds.add(l.kind === 'shape' ? l.shape : l.kind);
+      const other = await calendarOf({ ...p, id: 'p_two' }, e);
+      expect(other.back.layers.map((l) => l.seed)).not.toEqual(a.back.layers.map((l) => l.seed));
+    }
+    // (snowflakes, baubles, stickers and slips were all among them)
+    for (const k of ['snowflake', 'circle', 'text']) expect(kinds).toContain(k);
   });
 
   it('two that would swing into each other both stay up, and none lies over an open hole', () => {
