@@ -545,7 +545,7 @@ function stampFlap(ring: Ring, F: Float32Array, w: number, h: number, ox: number
     }
 }
 
-function stampCrease(a: Vec2, b: Vec2, strength: number, widthPx: number, F: Float32Array, w: number, h: number, ox: number, oy: number): void {
+export function stampCrease(a: Vec2, b: Vec2, strength: number, widthPx: number, F: Float32Array, w: number, h: number, ox: number, oy: number): void {
   const sig = widthPx / 2.355;
   const reach = 3 * sig + 1;
   const ax = a[0] - ox, ay = a[1] - oy, bx = b[0] - ox, by = b[1] - oy;
