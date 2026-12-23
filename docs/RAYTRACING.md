@@ -256,8 +256,12 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   their outline they stand a few tenths of a mm up (`SLACK`). How far in that goes follows the broadest part of the piece (`deepOf`): a letter stays down.
 - Teeth, points and thin arms are free tips (`tips.ts`): what a disc that fits well into the broad part of a piece cannot reach. Nearly every one stands up from
   its root by an amount of its own, up to about 3 mm for a long one. The corner of a card, a circle and the stroke of a letter are none.
-- The inside of a fold (`book.ts`, only when `fine`): the board goes on bending for a couple of mm on both sides, its pressed inside sinks into a narrow
-  groove, and the round is tighter in a card that stands open. A wide smooth round mirrored the lamp: a pale line in the shade.
+- The inside of a fold (`book.ts`, only when `fine`): the board goes on bending for a couple of mm on both sides, and the round is tighter in a card
+  that stands open. A wide smooth round mirrored the lamp: a pale line in the shade.
+- What a fold leaves for good (`foldMark.ts`): the board is wide and round where it turned over (more so the thicker it is), with a shallow groove and
+  low swellings that come and go, and broken fibres, most at the two ends. The crease is scored by hand, up to 2 mm beside the middle and askew, so
+  the picture of a page is drawn out to it over the last 12 mm (`onPicture`). An opened card does not lie flat again: it keeps 1.3 to 4.3 degrees
+  (`staysOpen`) and rests on one of its halves.
 - A window (`holes.ts`) is a real hole here: through the card and every piece below it, with a wall as thick as the paper. The table shows through, or a scrap of
   tissue paper behind it. The live pictures paint it. Tape, glue and films below
   the window in the list are cut too; what is stuck on later spans it. Pieces glued behind the card are seen through it. Like the tissue they lie inside the card's

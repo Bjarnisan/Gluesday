@@ -167,7 +167,7 @@ export function kinkNear(kinks: readonly Kink[], mm: number): (u: number, v: num
 
 export interface Creases { width: number; height: number; data: Uint8Array }
 /** Red is whole up to the first and gone at the second, mm: halfway between two lines the sign of the distance jumps, and there must be nothing to see. */
-const TEXEL_MM = 0.4, FAR_MM = 2, RED_MM = [0.7, 1.1] as const;
+export const TEXEL_MM = 0.4, FAR_MM = 2, RED_MM = [0.7, 1.1] as const;
 /**
  * Where the fibres broke, over a sheet W x H mm that lies flat with its top left corner at 0, 0 (v up): red how broken, green 1 where the front is
  * the outside of the bend, alpha the distance to the line, -2..2 mm as 0..255, + on the steep side. Plain numbers, no colours. Null: no crease.

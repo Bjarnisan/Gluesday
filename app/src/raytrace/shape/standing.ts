@@ -28,6 +28,7 @@ import type { RtMaterial, RtMesh, RtScene, RtTexture } from '../scene';
 import type { CardShot } from '../photo/camera';
 import { glow, ROOM_SHARE, type Placed } from '../photo/light';
 import { tearBand } from './bare';
+import { foldCreases, foldMark, onPaper, onPicture, staysOpen, wornAt } from './foldMark';
 import { LIFE } from './life';
 import { tearOf } from './tear';
 
@@ -37,8 +38,8 @@ export type Pages<T> = Record<PageId, T>;
 const pagesOf = <T>(f: (page: PageId) => T): Pages<T> => Object.fromEntries(PAGE_IDS.map((p) => [p, f(p)])) as Pages<T>;
 
 // ------------------------------------------------------------------ the sheets
-/** Lattice of a panel, mm: over the round of the fold, where the fold ends, and out on the panel; along the fold. A crumpled card needs more. */
-const ROUND_STEP = 0.05, ROUND_TO = 1.2, OUT_STEP = 2.5, ALONG = 3, CREASED = 0.6;
+/** Lattice of a panel, mm: over the round of the fold, where the fold ends, and out on the panel; along the fold. A crumpled card needs more, and so do the marks along the inside of a fold. */
+const ROUND_STEP = 0.05, ROUND_TO = 1.2, OUT_STEP = 2.5, ALONG = 3, CREASED = 0.6, MARKED = 0.09;
 /** The two halves reach this far past the crease, into each other: with a hair of a gap light came through, a dotted line. */
 const PAST = 0.02;
 
@@ -63,14 +64,15 @@ export function panel(b: Book, page: PageId, seed = 0): Mesh3D {
   if (cut) return cut;
   const { Hc, Wc } = bookSize(b), { t, W, H } = b, { edgeX, outerX } = panelSpan(b, page), local = onPage(b, page), lift = liftOf(b, page);
   const creased = !!b.crumple && !b.crumple.gentle, ground = b.crumple?.ground[page] ?? (() => 0);
-  const cols = columns(Wc, creased ? CREASED : OUT_STEP).map((c, i) => (i ? c : -PAST)), NY = Math.ceil(Hc / (creased ? CREASED : ALONG));
+  const cols = columns(Wc, creased ? CREASED : OUT_STEP).map((c, i) => (i ? c : -PAST)), NY = Math.ceil(Hc / (b.mark && page.startsWith('inside') ? MARKED : creased ? CREASED : ALONG));
   const nx = cols.length, walls = page === 'front' || page === 'inside-right' ? 2 * (nx - 1) + NY : 0, count = nx * (NY + 1) + 4 * walls;
   const position = new Float32Array(3 * count), normal = new Float32Array(3 * count), uv = new Float32Array(2 * count);
   let at = 0;
   const put = (x: number, y: number, over: number, n: V3): void => {
     position.set([x, y, t + over + ground(x, y)], 3 * at);
     normal.set(n, 3 * at);
-    uv.set([Math.min(1, Math.max(0, x / W)), Math.min(1, Math.max(0, -y / H))], 2 * at++);
+    const [px, py] = creased ? [x, y] : onPicture(b, page, x, y);
+    uv.set([Math.min(1, Math.max(0, px / W)), Math.min(1, Math.max(0, -py / H))], 2 * at++);
   };
   const spot = (i: number, j: number): [number, number] => {
     const y = -Hc + (Hc * j) / NY, e = edgeX(y);
@@ -109,10 +111,10 @@ export function panel(b: Book, page: PageId, seed = 0): Mesh3D {
   };
 }
 
-/** The two lines of a torn edge on a panel, which was drawn along to where the crease is. */
-export function panelTear(b: Book, page: PageId): SheetTear | undefined {
+/** The two lines of a torn edge on a panel, which was drawn along to where the crease is. `seen`: asked by the spot of the picture, not of the paper. */
+export function panelTear(b: Book, page: PageId, seen = false): SheetTear | undefined {
   const lines = b.rims?.[page].tear;
-  return lines && { mm: lines.mm, field: (ch, u, v) => lines.field(ch, ...asDrawn(b, page, u, v, PAST)) };
+  return lines && { mm: lines.mm, field: (ch, u, v) => lines.field(ch, ...asDrawn(b, page, ...(seen ? onPaper(b, page, u, v) : [u, v] as [number, number]), PAST)) };
 }
 
 /** The other side of the same paper. */
@@ -147,7 +149,7 @@ function shareOf(b: Book, page: PageId, seed: number): ((x: number, y: number) =
 function cutPanel(b: Book, page: PageId, seed: number): Mesh3D | null {
   const { t, W, H } = b, lift = liftOf(b, page), creased = !!b.crumple && !b.crumple.gentle, ground = b.crumple?.ground[page] ?? (() => 0);
   const drawn = b.rims![page].tear, torn = drawn && tearOf(drawn.field, drawn.mm, seed);
-  const m = leafPanel(b, page, { first: ROUND_STEP, round: ROUND_TO, grow: 0.25, most: creased ? CREASED : OUT_STEP }, PAST, torn && { mm: torn.fineMm, at: torn.fine });
+  const m = leafPanel(b, page, { first: ROUND_STEP, round: ROUND_TO, grow: 0.25, most: b.mark && page.startsWith('inside') ? 0.5 * CREASED : creased ? CREASED : OUT_STEP }, PAST, torn && { mm: torn.fineMm, at: torn.fine });
   if (!m) return null;
   const share = torn ? shareOf(b, page, seed) : null, under = share && shareOf(b, OVER[page], seed), E = 0.05;
   const walls = page === 'front' || page === 'inside-right' ? m.walls : new Uint32Array(0), n = m.xy.length / 2, count = n + 2 * walls.length;
@@ -157,7 +159,8 @@ function cutPanel(b: Book, page: PageId, seed: number): Mesh3D | null {
     const x = m.xy[2 * i], y = m.xy[2 * i + 1];
     position.set([x, y, t + over + ground(x, y)], 3 * at);
     normal.set([nx, ny, nz], 3 * at);
-    uv.set([Math.min(1, Math.max(0, x / W)), Math.min(1, Math.max(0, -y / H))], 2 * at++);
+    const [px, py] = creased ? [x, y] : onPicture(b, page, x, y);
+    uv.set([Math.min(1, Math.max(0, px / W)), Math.min(1, Math.max(0, -py / H))], 2 * at++);
   };
   for (let i = 0; i < n; i++) {
     const x = m.xy[2 * i], y = m.xy[2 * i + 1];
@@ -207,12 +210,13 @@ export function* foldedCard(project: Project, given: Pages<RenderInput>, light: 
     heights.set(p, yield* LIFE.folds(p));
     scenes[page] = yield* new SceneBuilder().buildSteps(inputs[page], { light, photo: LIFE, flat: true });
   }
-  const book: Book = { ...bookFrom(pagesOf((page) => inputs[page].project), project.opening!.fold, scenes, yield* panelOf(inputs.front.project), (p) => heights.get(p) ?? null, RUN_MM), fine: true };
+  const book: Book = { ...bookFrom(pagesOf((page) => inputs[page].project), project.opening!.fold, scenes, yield* panelOf(inputs.front.project), (p) => heights.get(p) ?? null, RUN_MM), fine: true }, shape = foldShape(inputs.front.project);
+  book.mark = foldMark(shape, book.fold, bookSize(book).Hc, book.t);
   for (const page of PAGE_IDS) {
     yield;
     const [card, ...rest] = scenes[page].sheets;
-    const tear = panelTear(book, page);
-    scenes[page] = { ...scenes[page], sheets: [{ ...card, tear, material: tear ? card.material : { ...card.material, tornBandMm: 0 }, mesh: panel(book, page, hashSeed(project.id, 'card', 'tear')) }, ...rest] };
+    const tear = panelTear(book, page, !book.crumple || !!book.crumple.gentle);
+    scenes[page] = { ...scenes[page], sheets: [{ ...card, tear, material: tear ? card.material : { ...card.material, tornBandMm: 0 }, mesh: panel(book, page, hashSeed(project.id, 'card', 'tear')), ...(page.startsWith('inside') ? { creases: foldCreases(book, page, shape) } : {}) }, ...rest] };
   }
   book.pages = scenes;
   return { book, scenes, inputs };
@@ -324,7 +328,8 @@ export interface Stood {
 export function stand(project: Project, card: FoldedCard, shot: CardShot, lampAz: number): Stood {
   const { book: b } = card, { W, H, fold } = b, { Wc, Hc } = bookSize(b), up = shot.pose === 'standing';
   const loose = up && shot.angle === undefined ? LOOSE * (2 * (hashSeed(project.id, 'put down') / 4294967296) - 1) : 0;
-  const theta = opened(reachOf(project, b), (shot.angle ?? nominalTarget(shot.pose, fold)) + loose);
+  const wide = shot.pose === 'open' && shot.angle === undefined && !shot.popup ? staysOpen(foldShape(project), b.t) : 0;
+  const theta = opened(reachOf(project, b), (shot.angle ?? nominalTarget(shot.pose, fold)) + loose - wide);
   const placed = placedPages(b, { theta, lag: 0, stand: up ? 1 : 0, flip: 0 });
   const push = pushed(b, theta, placed), NONE: V3 = [0, 0, 0], OFF: V3 = [0, 0, 0], DIR: V3 = [0, 0, 0];
   const raw = pagesOf((page): Map3 => {
@@ -565,13 +570,13 @@ export function foldLine(project: Project, card: FoldedCard, page: 'front' | 'ba
   const { book: b } = card, m = card.scenes[page].sheets[0].material, { Hc } = bookSize(b), shape = foldShape(card.inputs.front.project);
   const plain = !m.picture, through = m.paper.dyedThrough || !!m.ownColour, core = m.coreColor.map((c, i) => (through ? Math.min(0.92, 1.25 * m.faceColor[i] + 0.06) : c));
   if (plain && Math.hypot(...core.map((c, i) => c - m.faceColor[i])) < 0.05) return null;
-  const width = Math.round(LINE_MM * LINE_PX), height = Math.min(4000, Math.round(Hc * LONG_PX)), data = new Uint8Array(4 * width * height), seed = shape.seed;
+  const width = Math.round(LINE_MM * LINE_PX), height = Math.min(4000, Math.round(Hc * LONG_PX)), data = new Uint8Array(4 * width * height), seed = shape.seed, worn = wornAt(shape, b.fold, Hc);
   const enc = (v: number): number => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055), ink = core.map(enc);
   // (the round belongs to the panel that swings: the page on the resting one has only the end of it)
   const middle = page === 'front' ? 0.4 : -0.4;
   for (let j = 0; j < height; j++) {
-    const y = (j + 0.5) / LONG_PX, open = 0.34 + 1.1 * fbm2D(y, 3, seed, 7, 2) + 0.75 * fbm2D(y, 9, seed ^ 5, 0.9, 2), press = Math.max(0, 2 - shape.soft(y - Hc / 2));
-    const c = middle + 0.12 * fbm2D(y, 0, seed ^ 9, 3, 2), half = (-0.02 + 0.17 * Math.max(0, open)) * (0.5 + 0.5 * shape.wear) * Math.min(1, 0.4 + press);
+    const y = (j + 0.5) / LONG_PX, open = 0.34 + 1.1 * fbm2D(y, 3, seed, 7, 2) + 0.75 * fbm2D(y, 9, seed ^ 5, 0.9, 2);
+    const c = middle + 0.12 * fbm2D(y, 0, seed ^ 9, 3, 2), half = (-0.02 + 0.17 * Math.max(0, open)) * (0.5 + 0.5 * shape.wear) * (0.35 + 1.3 * worn(-y));
     for (let i = 0; i < width; i++) {
       const s = (i + 0.5) / LINE_PX, fray = fbm2D(s * 2.2, y, seed ^ 21, 0.16, 2), d = Math.abs(s - c) - half * (1 + 1.1 * fray), k = Math.min(1, Math.max(0, 0.5 - d / 0.05)) * (through ? 0.7 : 0.92), o = 4 * (j * width + i);
       for (let q = 0; q < 3; q++) data[o + q] = ink[q] * k;
