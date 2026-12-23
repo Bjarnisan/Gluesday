@@ -141,7 +141,7 @@ fn developed(at: vec2i) -> vec3f {
 const LUM = vec3f(0.299, 0.587, 0.114);
 const EDGE = 0.5;           // of the difference to its surroundings a dot gets on top,
 const EDGE_MOST = 0.035;    // but no more than this. (With HALO: 0.7 and 0.085 in photos by phones, in a dim room 0.1)
-const GRAIN = 1.6;          // steps of 255
+const GRAIN = 1.2;          // steps of 255
 /** Even noise with the spread of a bell curve of width 1, one number for the light and two for the colour. */
 fn grain(p: vec2i) -> vec3f {
   let q = vec2u(p + 7) + vec2u(u32(V0.seed) * 131u, u32(V0.seed) * 71u);
@@ -169,7 +169,7 @@ fn spots(p: vec2f, cell: f32, salt: i32) -> vec3f {
     let unit = f32(max(V0.size.x, V0.size.y)) / 3000.0;
     // (0.624 and 0.495: the dots above add up to a spread of 1.6 and 2.02. Neighbours are alike by 0.7 in light and 0.8 in colour, as in photos by
     // four cameras (0.62-0.78 and 0.76-0.94): the phone smooths. A smaller picture is one made smaller: a little less of the finest grain is left)
-    let much = GRAIN * (0.45 + 0.55 * smoothstep(0.0, 0.18, y0)) * sqrt(max(0.0, 1.0 - y0)) * 0.624 / 255.0 * V0.sensor * V0.noise * mix(1.0, 1.6, V0.night) * clamp(unit, 0.7, 1.0);
+    let much = GRAIN * (0.45 + 0.55 * smoothstep(0.0, 0.18, y0)) * sqrt(max(0.0, 1.08 - y0)) * 0.624 / 255.0 * V0.sensor * V0.noise * mix(1.0, 1.6, V0.night) * clamp(unit, 0.7, 1.0);
     s += much * (vec3f(g.x) + V0.finish.z * 0.793 * vec3f(gc.y, -0.5 * (gc.y + gc.z), gc.z));
     // the same at the size the picture is looked at
     let far = max(1, i32(round(2.0 * unit + V0.lamp.w)));
