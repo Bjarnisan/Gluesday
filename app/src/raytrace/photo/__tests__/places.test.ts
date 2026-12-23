@@ -13,7 +13,7 @@ import { across, addSecond, DARKEST, hazeOf, shareWith, SIDE, sideOf, upright, w
 import { blockers, seenOf } from '../places/shade';
 import { DEPTH, lying, shaded, shadowOn, standing, unseen } from '../places/shadow';
 import { colourWalls } from '../places/walls';
-import { backOf, painted, roomFor, sweep, wallBehind } from '../places/behind';
+import { backOf, painted, riseBehind, roomFor, sweep, wallBehind } from '../places/behind';
 
 const W = 127, H = 178, TOP = 0.3, MID: V3 = [W / 2, H / 2, TOP], SHEET = { w: W, h: H, mid: MID };
 /** The window by day, or the lamp in the evening, as light.ts places them. */
@@ -246,6 +246,19 @@ describe('the studio paper behind a card that stands', () => {
     const p = front();
     p.lamps[0].center = [mid[0], mid[1] - 500, 300];
     expect(roomFor(p, mid, backOf(0), H, 'wall', () => 0.5)).toBeNull();
+  });
+
+  it('gives each strip of the studio paper its own axes, in which it is flat', () => {
+    const rt = { textures: [], materials: [{}], meshes: [{ positions: new Float32Array([0, 0, -0.07]) }] } as unknown as RtScene, room = { from: 210, round: 250 }, whole = sweep(mid, backOf(20), room, 700, -0.05, [0, 0, 3000, 3000], 0);
+    riseBehind(rt, mid, backOf(20), room, 700, [0, 0, 3000, 3000]);
+    const strips = rt.meshes.slice(1);
+    // (none is lost, none comes twice)
+    expect(strips.flatMap((m) => [...m.indices])).toEqual([...whole.indices]);
+    for (const m of strips) {
+      const l = rt.materials[m.material].leaf!, high = [...m.indices].map((i) => l[8] * m.positions[3 * i] + l[9] * m.positions[3 * i + 1] + l[10] * m.positions[3 * i + 2] + l[11]);
+      expect(Math.max(...high) - Math.min(...high)).toBeLessThan(0.02);
+      for (const [a, b] of [[0, 4], [0, 8], [4, 8]]) expect(l[a] * l[b] + l[a + 1] * l[b + 1] + l[a + 2] * l[b + 2]).toBeCloseTo(0, 5);
+    }
   });
 
   it('paints a wall that is nearly even, and stands it on the table', () => {
