@@ -104,11 +104,19 @@ const STANDS = [0.2, 0.42] as const;
 /** How high its lamp stands. One looks down on it at about 45 degrees: a lamp lower than that shines through the slit under the card as far as one can see into it, and the
  *  dark line at its foot is gone (measured: none with the lamp at 27 degrees, there with 48). The first shot, the others. */
 const STEEP = [[0.8, 1], [0.5, 1]] as const;
+/**
+ * The first shot of a card is what somebody takes at a table by a window: shadows with an edge, but they fade. A bare lamp, as it was before (`hard` 0.75 to 1), made shadows
+ * like black tape. The other shots are soft or hard, half and half: both are real. FIRST_LOW: how low the light of the first one stands, just as low as with the bare
+ * lamp, for that is what shows the surface of the paper (0 to 0.25 of windowHeight; the relief of white card is 86 % of what the bare lamp gave).
+ */
+const FIRST = [0.35, 0.6] as const, FIRST_LOW = 0.25;
+/** What walls and ceiling of the room give back in the first shot, share of all light. */
+const ROOM_FIRST = [0.08, 0.15] as const;
 /** across: the card from corner to corner, mm. */
 export function lightOf(id: string, take: number, across = 0, stands = false): ShotLight {
-  const u = dice(hash32(hashed(id), 77), take), hard = take ? (u(5) < 0.5 ? mix([0, 0.35], 2 * u(5)) : mix([0.6, 1], 2 * u(5) - 1)) : mix([0.75, 1], u(5));
-  const lying = mix([0.07, 0.32], u(3) ** 1.5) * (1 - 0.8 * hard);
-  return { high: mix([0.1, 1], u(0)), loss: (take ? uneven(u(1)) : mix([0.42, 0.7], u(1))) * Math.min(1, LARGE / Math.max(1, across)), turn: mix([-0.55, 0.5], u(2)), room: stands ? mix(STANDS, u(3)) * (1 - 0.35 * hard) : lying, lying: stands ? lying : undefined, steep: stands ? mix(STEEP[take ? 1 : 0], u(0)) : undefined, tint: mix([-1.6, 1.4], u(4)), hard };
+  const u = dice(hash32(hashed(id), 77), take), hard = take ? (u(5) < 0.5 ? mix([0, 0.35], 2 * u(5)) : mix([0.6, 1], 2 * u(5) - 1)) : mix(FIRST, u(5));
+  const lying = take ? mix([0.07, 0.32], u(3) ** 1.5) * (1 - 0.8 * hard) : mix(ROOM_FIRST, u(3));
+  return { high: take ? mix([0.1, 1], u(0)) : (mix([0.1, 1], u(0)) * FIRST_LOW * (1 - u(5))) / (1 - hard), loss: (take ? uneven(u(1)) : mix([0.42, 0.7], u(1))) * Math.min(1, LARGE / Math.max(1, across)), turn: mix([-0.55, 0.5], u(2)), room: stands ? mix(STANDS, u(3)) * (1 - 0.35 * hard) : lying, lying: stands ? lying : undefined, steep: stands ? mix(STEEP[take ? 1 : 0], u(0)) : undefined, tint: mix([-1.6, 1.4], u(4)), hard };
 }
 
 /**
