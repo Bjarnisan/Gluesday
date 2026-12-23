@@ -28,6 +28,11 @@ Owner, 23 Dec 11:45: "I want you to wrap up stuff that isn't improving realism".
 
 **NO NEW TASKS. Owner, 23 Dec about 23:25: "don't start any new tasks anymore. just let the current ones finnish".** Being finished: burnt edges, evening light in photos, dyed card, loose tips of glued pieces, cracks in crumpled print and the colour of old card, ink-jet drops (full test), and the PR for AI on ARM computers. Everything else in this file waits until the owner asks: hairs at torn edges, worn corners, copying the six real cards again, round 2 of the guessing game.
 
+**Left when the agents stopped** (23 Dec, waits until the owner asks):
+
+- Photos, light and camera (team/ray-photo 0c0afc10, the false second shadow of the fairy lights is gone): white paper is still too beige by lamp, narrow evening shadows hardly changed (NOT fixed), grain in dark corners and the speckled back page, colour and fall-off across the sheet, lens and colour noise, gold star by candle, a first-time-user run of the photo panel.
+- Ink-jet print made of drops: done and in main (6e96eb96), not on GitHub yet.
+
 **Next version after 1.0.0** (found 23 Dec while making the release, none of it stops anybody):
 
 - The note after a crash says "It was saved, so nothing was lost" also when something was changed after the save. A change of the last 2.5 seconds is not in the automatic copy; the note should say so.
