@@ -197,11 +197,12 @@ describe('Reference library, Crash log, Warmth link (UI-83, UI-87), read from so
     expect(libSrc).toMatch(/<Setting level="simple">\s*<TextInput/);
     expect(libSrc).toMatch(/<Setting level="all">\s*<Button variant="plain" icon="refresh"/);
   });
-  it('the Crash log keeps Copy all, Save as .txt and Close basic; session, filter and refresh are behind the chip; file and helper-log rows are all', () => {
+  it('the Crash log keeps Send error report, Save as .txt and Close basic; Copy all, session, filter and refresh are behind the chip; file and helper-log rows are all', () => {
     expect(logSrc).toContain('id="dialog:crash-log"');
-    expect(logSrc).toMatch(/<Setting level="simple">\s*<Button icon="duplicate"/);
+    expect(logSrc).toMatch(/<Setting level="more">\s*<Button icon="duplicate"/);
+    expect(logSrc).toMatch(/<Setting level="simple">\s*<Button\s+onClick=[^]{0,200}openReport/);
     expect(logSrc).toMatch(/<Setting level="simple">\s*<Button icon="download"/);
-    expect((logSrc.match(/<Setting level="more">/g) ?? []).length).toBe(4);
+    expect((logSrc.match(/<Setting level="more">/g) ?? []).length).toBe(5);
     expect((logSrc.match(/<Setting level="all"/g) ?? []).length).toBe(3);
     expect(logSrc).toContain('<MoreSettings />');
   });

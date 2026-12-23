@@ -8300,6 +8300,14 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: right-click a piece > Make it move; `app/src/mech/__tests__`; `docs/MECHANISMS.md`.
 - Evidence: `app/src/mech/`. Missing: nothing has been built in real paper, so the measures are not checked.
 
+**DOC-288 · Cards saved with 1.0.0 or later open in every later version** — *Met for 1.0.0* (owner: lead) · user
+
+- A card saved with any release opens whole in every later one: every value and picture that was in the file is there, and nothing is complained about.
+- Deduced: each release leaves sample cards; they are never changed to fit a new reader, the reader learns the old way of saving.
+- Source: U099 (the owner starts to use the program); replaces NFR-055.
+- Check: `src/project/__tests__/samples.test.ts` opens every card in `samples/`. New ones per release: `app/scripts/sample-cards.mjs <version>`.
+- Evidence: three cards of 1.0.0: photos with a group and undo steps; burnt, crumpled, stained and folded with words inside; one of every kind of thing.
+
 **DOC-287 · Moving parts keep out of the strip along the card's edge** — *Partly met* (owner: cloud/mech-strip) · deduced
 
 - No part of a new mechanism reaches into the 1.5 mm strip kept free along the card's edge, cut as the builder cuts it, at rest, on its way and while it is played, at every level.
@@ -8893,6 +8901,14 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Source: 22 Dec. The owner's answer to the little-sibling experiment: "Yes, but only when I pause".
 - Check: `app/src/sibling/__tests__/`; used in the running app in a headless browser.
 - Evidence: `app/src/sibling/`; tests `mind.test.ts`, `things.test.ts`, `door.test.ts`; branch team/sibling.
+
+**UI-124 · "Send error report"** — *Met* (owner: lead) · user
+
+- Help > Send error report, a button in the crash log and one on the crash screen. The user says what happened, sees and can change everything that goes along, and a filled-in report opens on Gluesday's GitHub page; it is sent when they press Create there. "Save as a file" for someone without an account.
+- Deduced: the page is public, so card names, folders and e-mail addresses are taken out before it is shown, the card itself is never sent, and nothing leaves the computer without two clicks of the user. The crash log keeps its limit of five controls: "Copy all" moved behind "more settings".
+- Source: U101.
+- Check: `src/diag/__tests__/report.test.ts` (what is taken out, the length of the address); the button in the browser, with the opening of GitHub caught.
+- Evidence: `diag/report.ts`, `ui/diag/ReportDialog.tsx`; browser trial 23 Dec: menu, crash log and crash screen, names and folders gone, address under 5,600 characters.
 
 **UI-123 · Hands can be shown doing the work** — *Built* (owner: team/hands) · user
 
@@ -10018,7 +10034,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Check: Build with git missing from PATH succeeds; the log shows build info.
 - Evidence: `app/vite.config.ts:22-53` (build info; "Never fails the build").
 
-**NFR-055 · No backward compatibility yet** — *Standing rule* · user
+**NFR-055 · No backward compatibility yet** — *Ended 23 Dec 2026 with release 1.0.0, see DOC-288* · user
 
 - No backward-compatibility work is done for now: no migrations of old project fields, no legacy look-parity gates and no old-reader tricks; existing compatibility code may stay until it gets in the way.
 - Source: U022, 18 Dec. Standing-rules note no-backcompat-yet spells out how to apply it.
@@ -10713,6 +10729,13 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Source: owner's request, 23 Dec.
 - Check: stages `film`, `twice`, `making`, `photo` of `tests/diag/context-lost.mjs`; `src/gpu/__tests__/loss.test.ts`.
 - Evidence: `gpu/loss.ts` (redoIfLost), `film/sink.ts`. Browser (23 Dec): a saved picture (all three views, same picture), the making-of film (made after one restart) and the show (stops after two, in these words). The other films in the browser are not checked (stage `film` not run).
+
+**NFR-156 · Installs, starts and saves on a computer without an NVIDIA card** — *Met* (owner: lead) · user
+
+- `start.bat` in a fresh copy sets up what is missing (it asks before it installs Node.js or Python), builds the program and opens it. Without the AI part everything else works, saving and opening above all; the AI buttons say it is not installed. `update.bat` gets the newest version; an old server that still runs is replaced.
+- Source: U099, "I'll be using the program on a different machine".
+- Check: `backend/tests/light_test.py` (the server with every AI package hidden); a fresh clone started with no tools folder and no NVIDIA program in sight.
+- Evidence: `start.ps1`, `backend/requirements-light.lock.txt` (17 packages with hashes, for Intel, AMD and ARM), `backend/server.py`. Fresh clone installed and started on 23 Dec on this computer. Not tried: a Windows without Python or Node.js, and an ARM computer.
 
 ### Superseded in NFR
 
@@ -11480,3 +11503,25 @@ Carried by: RND-186.
 > The edge of the burn is to predictable and should be more uneven like real burnt paper, but a lot better. It should also curl as well
 
 Carried by: CUT-203. (The hole in the picture it was said about came from a test drawing, not from the match.)
+
+### U099 · 23 Dec 2026, 22:05
+
+> I'm going to start to use the program soon. Is there anything to finish before that? Realism improvements can keep getting developed as I'm using it. There is auto save right
+
+> I'll be using the program on a different machine so there won't be any conflicts
+
+Carried by: NFR-156, DOC-288.
+
+### U100 · 23 Dec 2026, 22:14
+
+> Get a git version ready and Mark it as first release
+
+> Please prioritize this work so I can get started
+
+Carried by: version 1.0.0 (tag v1.0.0), NFR-156, DOC-288.
+
+### U101 · 23 Dec 2026, 22:18
+
+> Can you add a "send error report" button as well
+
+Carried by: UI-124.

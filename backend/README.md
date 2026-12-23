@@ -12,8 +12,10 @@ Everything runs locally. No network is used at runtime unless `CCC_ALLOW_DOWNLOA
 |---|---|
 | Whole app (build `app/dist` if missing, start the backend detached, open Edge in app mode) | `start.bat` or `powershell -File start.ps1 [-Rebuild] [-Restart] [-Stop] [-NoBrowser]` |
 | Backend only, in the foreground (for frontend work; Vite on :5173 proxies `/api`) | `powershell -File backend\dev.ps1 [-Restart] [-Stop]` |
-| One-time setup | `py -3.12 -m venv backend\.venv` then `backend\.venv\Scripts\python.exe -m pip install --require-hashes -r backend\requirements.lock.txt` |
+| One-time setup without the AI part (`start.ps1` does this by itself) | `py -3.12 -m venv backend\.venv` then `backend\.venv\Scripts\python.exe -m pip install --require-hashes -r backend\requirements-light.lock.txt` (Python 3.12 to 3.14, Intel, AMD or ARM) |
+| One-time setup with the AI part (NVIDIA card, Python 3.12) | `py -3.12 -m venv backend\.venv` then `backend\.venv\Scripts\python.exe -m pip install --require-hashes -r backend\requirements.lock.txt` |
 | Server unit test (no models; temp folders): pages, headers, body limits, picture formats, thumbnails, settings, pinned models | `backend\.venv\Scripts\python.exe -I backend\tests\server_test.py` |
+| The server without the AI part: cards are saved and opened, the AI says it is not there | `backend\.venv\Scripts\python.exe -I backend\tests\light_test.py` |
 | Models (~25 GB, official repos, pinned revisions, stored in `backend\models`) | `backend\.venv\Scripts\python.exe backend\download_models.py` (`--check` only reports) |
 | Smoke test (server must be running): every endpoint on every `app/public/samples/*.jpg`, checks mask content, writes overlays to `<dir>` | `backend\.venv\Scripts\python.exe backend\tests\smoke.py --out <dir> [--no-gen] [--no-quality]` |
 | Concurrency stress test: clicks, matting, health and prepares hammered while fast/quality generations swap models; fails on any error, wrong mask, health > 2 s or click p95 > 3 s | `backend\.venv\Scripts\python.exe backend\tests\stress.py [--rounds 4] [--no-quality]` |

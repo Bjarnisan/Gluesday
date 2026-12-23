@@ -84,6 +84,11 @@ export interface AskViewLogOptions {
 /** 'app': [View log]; 'server': [View its log] (the AI helper's log); null: [Not now] / Esc. */
 export type ViewLogChoice = 'app' | 'server' | null;
 
+export interface ReportOptions {
+  /** The session the report is about (default: this one, or the one that crashed when this one is fine). */
+  session?: string;
+}
+
 export interface LogViewerOptions {
   /** Session to show first (default: the crashed session if any, else this session). */
   session?: string;

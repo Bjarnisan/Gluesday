@@ -27,7 +27,8 @@ import type { HistoryRow } from '../../project/history/format';
 import { LogViewer } from './LogViewer';
 import { useDiagEscape } from './escape';
 import { ERROR_TOAST_TEXT } from './text';
-import type { AskViewLogOptions, CrashNoteChoice, CrashNoteInfo, LogViewerOptions, StepPickerOptions, ViewLogChoice } from './types';
+import type { AskViewLogOptions, CrashNoteChoice, CrashNoteInfo, LogViewerOptions, ReportOptions, StepPickerOptions, ViewLogChoice } from './types';
+import { ReportDialog } from './ReportDialog';
 import '../project/project.css';
 import './diag.css';
 
@@ -35,7 +36,8 @@ type Item =
   | { id: number; kind: 'crash'; info: CrashNoteInfo; resolve: (c: CrashNoteChoice) => void }
   | { id: number; kind: 'pick'; rows: HistoryRow[]; opts: StepPickerOptions; resolve: (o: number | null) => void }
   | { id: number; kind: 'ask'; opts: AskViewLogOptions; resolve: (c: ViewLogChoice) => void }
-  | { id: number; kind: 'viewer'; opts: LogViewerOptions };
+  | { id: number; kind: 'viewer'; opts: LogViewerOptions }
+  | { id: number; kind: 'report'; opts: ReportOptions };
 type NewItem = Item extends infer I ? (I extends Item ? Omit<I, 'id'> : never) : never;
 
 const useDiagUi = create<{ list: Item[] }>(() => ({ list: [] }));
@@ -100,6 +102,13 @@ export function openLogViewer(opts: LogViewerOptions = {}): void {
   push({ kind: 'viewer', opts });
 }
 
+/** Opens "Send error report" (Help, the Crash log). One at a time. */
+export function openReport(opts: ReportOptions = {}): void {
+  const open = useDiagUi.getState().list.find((o) => o.kind === 'report');
+  if (open) remove(open.id);
+  push({ kind: 'report', opts });
+}
+
 /** Whether the Crash log viewer is open. */
 export function isLogViewerOpen(): boolean {
   return useDiagUi.getState().list.some((o) => o.kind === 'viewer');
@@ -148,12 +157,13 @@ function DiagHost() {
   const promptOpen = useOverlayModalOpen();
   const restoreOpen = useRestoreNoteOpen();
   const viewer = list.find((o) => o.kind === 'viewer') as Extract<Item, { kind: 'viewer' }> | undefined;
+  const report = list.find((o) => o.kind === 'report') as Extract<Item, { kind: 'report' }> | undefined;
   const note = list.find((o) => o.kind === 'crash' || o.kind === 'ask' || o.kind === 'pick') as Extract<Item, { kind: 'crash' | 'ask' | 'pick' }> | undefined;
   const ready = useWarmupClear(!!note);
   const corner = note?.kind === 'ask' && !note.opts.appCrash;
   // a note waits (hidden) while a dialog, a prompt or the viewer is open; the AI helper's corner
   // note also waits for "Unsaved work found!" (they share the same spot): one note at a time
-  const covered = !!viewer || !!appDialog || !!menuDialog || promptOpen || (corner && restoreOpen);
+  const covered = !!viewer || !!report || !!appDialog || !!menuDialog || promptOpen || (corner && restoreOpen);
   const showing = !!note && ready && !covered;
   // a modal note is up: the viewport's empty-card hint must not peek out around it (diag.css)
   const modalUp = showing && !corner;
@@ -174,6 +184,7 @@ function DiagHost() {
   return (
     <>
       {viewer && <ViewerSlot key={viewer.id} item={viewer} />}
+      {report && <ReportSlot key={report.id} item={report} />}
       {notes.map(({ item: n, closing }) =>
         n.kind === 'crash' ? (
           <CrashNoteCard key={n.id} info={n.info} closing={closing} onAnswer={(c) => finish(n, c)} />
@@ -185,6 +196,15 @@ function DiagHost() {
       )}
     </>
   );
+}
+
+function ReportSlot({ item }: { item: Extract<Item, { kind: 'report' }> }) {
+  const close = () => remove(item.id);
+  useDiagEscape(() => {
+    close();
+    return true;
+  });
+  return <ReportDialog opts={item.opts} onClose={close} />;
 }
 
 function ViewerSlot({ item }: { item: Extract<Item, { kind: 'viewer' }> }) {

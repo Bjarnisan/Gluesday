@@ -63,6 +63,7 @@ export const TARGETS: readonly BudgetTarget[] = [
   { surface: 'dialog:mat', name: 'Cutting mat', simple: 18, allToday: 50, unit: 'interactive' },
   { surface: 'dialog:references', name: 'References', simple: 6, unit: 'interactive' },
   { surface: 'dialog:crash-log', name: 'Crash log', simple: 5, unit: 'interactive' },
+  { surface: 'dialog:report', name: 'Send error report', simple: 5, unit: 'interactive' },
 ];
 
 export function targetFor(surface: string): BudgetTarget | undefined {
