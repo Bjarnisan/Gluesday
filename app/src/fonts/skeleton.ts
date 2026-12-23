@@ -22,6 +22,8 @@ type Seg = { t: 'L'; a: Vec2; b: Vec2 } | { t: 'A'; cx: number; cy: number; rx: 
 export interface SkelStroke {
   segs: Seg[];
   closed: boolean;
+  /** A stroke of its own width, in cap units. Absent = the font's. */
+  sw?: number;
 }
 
 export interface SkelGlyph {
@@ -280,7 +282,12 @@ function baseGlyph(ch: string, variant: SkelVariant = 'default'): SkelGlyph | nu
   return g;
 }
 
-function accentStrokes(acc: Accent, cx: number, sw: number): { strokes: SkelStroke[]; dots: Vec2[] } {
+/** The ring of an Å as somebody cuts it who wants a ring: as large as that, with a hole the scissors get into, and free of the letter. */
+const RING = { r: 0.185, sw: 0.15, gap: 0.1 };
+/** ... and over a small å, where that hole would be too small for them. */
+const SMALL_RING = { r: 0.22, sw: 0.145, gap: 0.1 };
+
+function accentStrokes(acc: Accent, cx: number, sw: number, openRing?: typeof RING): { strokes: SkelStroke[]; dots: Vec2[] } {
   // accents sit above the cap line, clear of the stroke thickness
   const y = -0.1 - sw; // accent bottom centre-line
   const s = (str: string) => parseStroke(str);
@@ -293,6 +300,7 @@ function accentStrokes(acc: Accent, cx: number, sw: number): { strokes: SkelStro
     case 'diaeresis':
       return { strokes: [], dots: [[cx - 0.17, y - 0.06], [cx + 0.17, y - 0.06]] };
     case 'ring':
+      if (openRing) return { strokes: [{ ...s(`A${f(cx)} ${f(-sw / 2 - openRing.gap - openRing.sw / 2 - openRing.r)} ${openRing.r} ${openRing.r} -90 270 Z`), sw: openRing.sw }], dots: [] };
       return { strokes: [s(`A${f(cx)} ${f(y - 0.1)} 0.11 0.1 -90 270 Z`)], dots: [] };
     case 'circumflex':
       return { strokes: [s(`M${f(cx - 0.17)} ${f(y)} L${f(cx)} ${f(y - 0.18)} L${f(cx + 0.17)} ${f(y)}`)], dots: [] };
@@ -313,6 +321,7 @@ function accentStrokes(acc: Accent, cx: number, sw: number): { strokes: SkelStro
 function transformStroke(st: SkelStroke, sx: number, sy: number, dx: number, dy: number): SkelStroke {
   return {
     closed: st.closed,
+    ...(st.sw ? { sw: st.sw * Math.abs(sx) } : {}),
     segs: st.segs.map((g) =>
       g.t === 'L'
         ? { t: 'L', a: [g.a[0] * sx + dx, g.a[1] * sy + dy] as Vec2, b: [g.b[0] * sx + dx, g.b[1] * sy + dy] as Vec2 }
@@ -336,9 +345,9 @@ export function hasSkeleton(ch: string): boolean {
 
 /**
  * Skeleton of a character, or null if the alphabet has no glyph for it. `sw` = the font's stroke
- * width in cap units (accents are placed clear of it).
+ * width in cap units (accents are placed clear of it). openRing: the ring over an Å has its hole (with strokes as fat as these it is a dot).
  */
-export function getSkeleton(ch: string, sw: number, variant: SkelVariant = 'default'): SkelGlyph | null {
+export function getSkeleton(ch: string, sw: number, variant: SkelVariant = 'default', openRing = false): SkelGlyph | null {
   const upper = ch.toUpperCase();
   const isLower = ch !== upper && upper.length === 1;
   let g: SkelGlyph | null = null;
@@ -349,7 +358,7 @@ export function getSkeleton(ch: string, sw: number, variant: SkelVariant = 'defa
     if (comp) {
       const b = baseGlyph(comp[0], variant);
       if (b) {
-        const a = accentStrokes(comp[1], b.width / 2, sw);
+        const a = accentStrokes(comp[1], b.width / 2, sw, openRing ? (isLower ? SMALL_RING : RING) : undefined);
         g = { width: b.width, strokes: [...b.strokes, ...a.strokes], dots: [...b.dots, ...a.dots], fills: b.fills };
       }
     } else {
