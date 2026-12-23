@@ -213,11 +213,11 @@ describe('glue mess (round 2)', () => {
       for (let rep = 0; rep < 12; rep++) {
         for (let i = 0; i < 4; i++) {
           const f = field(6, 45, 8);
-          paintFoamPads(f, args(f, mess, 100 * rep + i + 1));
+          paintFoamPads(f, { ...args(f, mess, 100 * rep + i + 1), skill: 0 });
           word += exposed(f);
         }
         const f = field(33, 33, 8);
-        paintFoamPads(f, args(f, mess, 100 * rep + 7));
+        paintFoamPads(f, { ...args(f, mess, 100 * rep + 7), skill: 0 });
         one += exposed(f);
       }
       // (round 2 first pass: 4.5x at mess 0.8: sloppiness scaled by cnt * 2.5)

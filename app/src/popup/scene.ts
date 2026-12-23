@@ -4,6 +4,7 @@
  */
 import { fixings } from '../mech/tag';
 import { getPaperType } from '../model/papers';
+import { sidesOf } from '../model/paperSides';
 import type { LightInfo, RenderInput } from '../render/contracts';
 import { hash01 } from '../render/util';
 import { SceneBuilder, type Scene3D, type Sheet3D, type Solid3D } from '../three/scene3d';
@@ -110,13 +111,14 @@ export function popupScenes(): (input: RenderInput, light: LightInfo, plan: Scen
       for (const q of hit.scene.sheets.slice(1)) sheets.push(moved(q, floor, (x, y, z) => [x, y, flatZ(z)]));
     }
 
-    /** A part of plain card, in a colour or in the card's own. */
+    /** A part of plain card, in a colour (coloured paper, as in the photo) or in the card's own. */
     const stock = (id: string, f: Frame, mesh: Sheet3D['mesh'], color?: readonly number[], picture: Sheet3D['material']['picture'] = null) => {
       const c = color ? ([linear(color[0]), linear(color[1]), linear(color[2])] as [number, number, number]) : paperMaterial.faceColor;
+      const { core, back } = color ? sidesOf(getPaperType('construction'), c, false, () => c) : { core: paperMaterial.coreColor, back: paperMaterial.backColor };
       sheets.push({
         ...card, id, kind: 'card', mesh: place(mesh, f), meshVersion: `${version}|${id}`,
         materialVersion: `${card.materialVersion}|${id}|${color?.join() ?? ''}|${picture ? `${picture.image.width}` : ''}`,
-        material: { ...cutFrom(id), faceColor: c, coreColor: c, backColor: c, picture },
+        material: { ...cutFrom(id), faceColor: c, coreColor: core, backColor: back, picture },
       });
     };
 

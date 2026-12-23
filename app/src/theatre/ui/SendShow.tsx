@@ -2,6 +2,7 @@
  * Save or send > A show: the play as a film file. MP4 with the same encoder as the other films, WebM where the browser cannot.
  * The sound (paper and craft sounds) is only in the file; the program stays quiet. Nothing leaves the computer.
  */
+import { failText } from '../../gpu/loss';
 import { useEffect, useRef, useState } from 'react';
 import { soundSupport, type SoundSupport } from '../../film/support';
 import { useStore } from '../../state/store';
@@ -58,7 +59,7 @@ export default function SendShow() {
       const url = URL.createObjectURL(new Blob([r.bytes.slice().buffer as ArrayBuffer], { type: r.mime }));
       setMade({ url, file: `${safeName(project.name)} - show.${r.ext}`, ext: r.ext, size: r.bytes.length, seconds: r.seconds, sound: r.sound });
     } catch (e) {
-      if (!ctl.signal.aborted) setError(e instanceof Error ? e.message : String(e));
+      if (!ctl.signal.aborted) setError(failText('The film could not be made: ', e));
     } finally {
       if (job.current === ctl) {
         job.current = null;
@@ -112,7 +113,7 @@ export default function SendShow() {
           {made.ext === 'webm' && <p className="pk-dlg-hint">This browser could not make an MP4. Some phones and message apps will not play a WebM file.</p>}
         </div>
       )}
-      {error && <p className="pk-dlg-error">The film could not be made: {error}</p>}
+      {error && <p className="pk-dlg-error">{error}</p>}
       <details className="film-steps" onToggle={(e) => setWho(e.currentTarget.open)}>
         <summary>Who plays</summary>
         {who && <CastList disabled={busy} />}

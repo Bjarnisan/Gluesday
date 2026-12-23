@@ -2,14 +2,14 @@
  * A short film of the candle burning behind the card: one round of the flame (LOOP_S), so it can play for ever. A card
  * with pin holes starts by day instead, so that the candle is lit before your eyes and the picture appears.
  */
+import { redoIfLost } from '../gpu/loss';
 import { isPins } from '../craftbox/pins';
 import { onEngine } from '../export/engineFor';
 import { videoSink, type Video } from '../film/sink';
 import { candleOut } from '../model/candle';
 import { groupIndex } from '../model/groups';
 import type { Project } from '../model/types';
-import { asRectangle } from '../model/cardShapes';
-import { exportSize } from '../render/capture/caps';
+import { exportSize, layoutOf } from '../render/capture/caps';
 import { FLAME_FPS, LOOP_S, STEADY, flameAt, type Flame } from './flame';
 
 /** Long side of the picture, px. */
@@ -34,7 +34,12 @@ export function lightingAt(t: number): { day: number; flame: Flame } {
 }
 
 export function flameFilm(project: Project, o: { signal?: AbortSignal; onProgress?(p: number): void; want?: 'auto' | 'webm' } = {}): Promise<Video & { seconds: number }> {
-  project = asRectangle(project);
+  return redoIfLost('film', () => flameOnce(project, o), { signal: o.signal });
+}
+
+function flameOnce(project: Project, o: { signal?: AbortSignal; onProgress?(p: number): void; want?: 'auto' | 'webm' }): Promise<Video & { seconds: number }> {
+  // (a film has no see-through: a card with a shape and no table stands before a dark room)
+  const open = layoutOf(project).surround === 'cut';
   return onEngine(project, async (engine) => {
     const one = exportSize(project, 1);
     const scale = Math.min(1, LONG / Math.max(one.w, one.h));
@@ -53,6 +58,10 @@ export function flameFilm(project: Project, o: { signal?: AbortSignal; onProgres
       if (lighting) day = await createImageBitmap(await engine.exportPng(scale, 'final', candleOut(project)));
       for (let i = 0; i < frames; i++) {
         o.signal?.throwIfAborted();
+        if (open) {
+          ctx.fillStyle = '#17120e';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
         const now = lighting ? lightingAt(i / FLAME_FPS) : { day: 0, flame: flameAt(i / FLAME_FPS) };
         if (now.day < 1) {
           engine.exportFlame = now.flame;

@@ -9,11 +9,12 @@ import { produce } from 'immer';
 import { groupIndex } from './groups';
 import { applyDeleteGroups, applyPaste, clipboardFor, planPaste, type LayerCloner } from './groupsOps';
 import { getPaperType } from './papers';
+import { colouredThrough } from './paperSides';
 import type { GroupSet } from './groups';
 import type { BurnMap } from './burn';
 import type { SpillMap } from './spill';
 import { creaseView } from '../crumple/record';
-import { asRectangle } from './cardShapes';
+import { asCut, withLeaf } from './cardShapes';
 import { backLayers } from '../craftbox/backSide';
 import type { Background, ID, Layer, PeelMark, Project, RGB } from './types';
 
@@ -87,12 +88,12 @@ export function withFace(bg: Background, face: PageFace): Background {
   return { ...next, ...face };
 }
 
-/** A face nothing has been done to: the paper's own colour (dyed-through paper has the card's colour on both sides). */
+/** A face nothing has been done to: the other side of the sheet the front is on (model/paperSides.ts), or the paper's own colour. */
 function freshFace(p: Project): PageFace {
   const paper = p.background.paper;
   const type = getPaperType(paper.type);
-  const front = openPage(p) === 'front' ? p.background.color : (p.opening?.parked.front?.face.color ?? p.background.color);
-  return { color: type.dyedThrough ? front : (paper.tint ?? type.baseColor), imageAssetId: null };
+  const front = openPage(p) === 'front' ? p.background : (p.opening?.parked.front?.face ?? p.background);
+  return { color: type.dyedThrough || colouredThrough(type, !!front.imageAssetId) ? front.color : (paper.tint ?? type.baseColor), imageAssetId: null };
 }
 
 function openContent(p: Project): PageContent {
@@ -150,8 +151,12 @@ export function pageProject(p: Project, page: PageId): Project {
   // (a page on its own still shows the back of what is sewn through it)
   const behind = backLayers({ ...next, opening: switchPage(p, page).opening });
   if (behind.length) next.sewnBack = behind;
-  // (a card that opens is a rectangle for now: cut to a shape it needs a straight stretch left at its fold)
-  return asRectangle(next);
+  // (all four pages are one paper: its shape is the front's, joined at the fold. What would stick out of it is cut off: folded shut, it
+  // would have to go through the other panel)
+  const shape = next.background.shape;
+  if (shape) next.background = { ...next.background, shape: withLeaf(shape, { fold: p.opening.fold, page }) };
+  else if (next.background.edge === 'torn') next.background = { ...next.background, leaf: { fold: p.opening.fold, page } };
+  return asCut(next);
 }
 
 /** The pieces of every page. */
@@ -168,7 +173,10 @@ export function foldCard(p: Project, fold: FoldKind): Project {
 
 /** A single card again: the front stays, the other pages go. */
 export function flattenCard(p: Project): Project {
-  return pageProject(p, 'front');
+  if (!p.opening) return p;
+  // (a single card keeps its shape and what may stick out of it)
+  const front = pageProject(p, 'front'), page = switchPage(p, 'front'), { shape } = page.background;
+  return { ...front, layers: page.layers, background: shape ? { ...page.background, shape: withLeaf(shape, null) } : page.background };
 }
 
 /**

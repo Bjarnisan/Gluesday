@@ -34,6 +34,7 @@ export { chipsKeyDown, radioTarget } from './radioKeys';
 export { CRAFT_LIMITS } from './paperCraft';
 import { PaperSelect } from './PaperSelect';
 import { PAPER } from '../../model/paperColours';
+import { beginDrag, endDrag } from '../../project/history/coalesce';
 export { PaperSelect, type PaperSelectOption } from './PaperSelect';
 
 type Children = { children?: React.ReactNode };
@@ -486,6 +487,15 @@ export function Slider(props: {
   const markPct = props.mark !== undefined && span > 0 && props.mark > props.min && props.mark < props.max ? (props.mark - props.min) / span : null;
   const seed = useSeed(textOf(props.label) || undefined);
   const fx = props.mixed ? undefined : thumbFxOf(props.fx);
+  // a drag of the knob is ONE undo step, however long it rests on the way (project/history/coalesce.ts)
+  const drag = useRef(0);
+  const gestureEnd = () => {
+    props.onGesture?.(false);
+    endDrag(drag.current);
+  };
+  // a slider taken away while held (its panel closes, the pick changes, the layout switches) gets no pointer up: end its
+  // drag here, or the arrow keys on that setting would keep joining the drag's step (endDrag ignores a drag already ended)
+  useEffect(() => () => endDrag(drag.current), []);
   return (
     <div className={`pk-slider ${props.disabled ? 'is-disabled' : ''}`} title={props.hint} data-fx-key={props.fx} data-mixed={props.mixed ? 'true' : undefined}>
       <div className="pk-slider-top">
@@ -527,13 +537,17 @@ export function Slider(props: {
                 }
               : undefined
           }
-          onPointerDown={props.onGesture ? () => props.onGesture?.(true) : undefined}
+          onPointerDown={() => {
+            drag.current = beginDrag();
+            props.onGesture?.(true);
+          }}
           onPointerUp={(e) => {
             props.onGesture?.(false);
             props.onCommit?.(parseFloat((e.target as HTMLInputElement).value));
+            endDrag(drag.current);
           }}
-          onPointerCancel={props.onGesture ? () => props.onGesture?.(false) : undefined}
-          onLostPointerCapture={props.onGesture ? () => props.onGesture?.(false) : undefined}
+          onPointerCancel={gestureEnd}
+          onLostPointerCapture={gestureEnd}
           onKeyUp={(e) => props.onCommit?.(parseFloat((e.target as HTMLInputElement).value))}
         />
         {/* the knob: painted, never touched. It sits AFTER the input so input:hover ~ .pk-knob and input:focus-visible ~ .pk-knob match. */}

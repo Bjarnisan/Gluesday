@@ -4,6 +4,7 @@
  * kept afterwards is the change (plan.ts), made by the caller once everything has landed. The whole walk is worked out
  * before the first frame; after it (END) nothing is drawn until the person is back.
  */
+import { watchGpu } from '../gpu/loss';
 import { engine } from '../engine/Engine';
 import { Camera, type Draw } from './gl';
 import { deform, home, liftOf, type Pose, type V3 } from './motion';
@@ -137,6 +138,8 @@ function play(vp: HTMLElement, stage: Stage, project: Project, dpr: () => number
   document.body.append(veil, canvas);
 
   const camera = new Camera(canvas);
+  // (a restarted graphics card: the walk goes on unseen, over the card as it was, so that what it changes is still kept)
+  watchGpu(canvas, () => (canvas.style.display = veil.style.display = 'none'));
   const [ground, gg] = canvasOf(stage.ground.width, stage.ground.height);
   const groundTex = camera.texture(stage.ground);
   const [white] = canvasOf(2, 2);
@@ -306,7 +309,7 @@ function play(vp: HTMLElement, stage: Stage, project: Project, dpr: () => number
         const normal = unit(cross(sub(point(q, u + 0.35, v), point(q, u - 0.35, v)), sub(point(q, u, v + 0.35), point(q, u, v - 0.35))));
         data.set([...at, ...normal, mesh.uv[2 * i], mesh.uv[2 * i + 1]], i * 8);
       }
-      draws.push({ data, index: mesh.index, tex: texes.get(p)!, mode: 0 });
+      draws.push({ data, index: mesh.index, tex: texes.get(p)!, mode: 0, back: p.actor.back });
     }
     draws.push(...extra);
     const shot = { lamp, lean, cx: (panX + (widthPx * zoom) / 2) * d, cy: (panY + (heightPx * zoom) / 2) * d, pxPerMm: zoom * d * (dpi / 25.4), passes };

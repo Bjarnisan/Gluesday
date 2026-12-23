@@ -442,6 +442,15 @@ out is not cut; beyond the edge it lies on the card's height as if the card went
 shadow maps how much further to look; a photo takes the exact box, `reachOf(p)`. `rimOf(p)` is null for a plain rectangle, which goes
 the way it always went: `tests/shapes/meshes.mjs` compares all its meshes and keys.
 
+A card that opens has one outline for its four pages. `pageProject` tells the shape which page it is on (`CardShape.leaf`, never saved;
+ask `leafOf(p)`), and `cardOutline` mirrors it for the pages seen from the other side. `cut/hinge.ts` moves the drawn shape over the fold
+until it has a straight stretch there; the cut runs on past the fold and is clipped at it, so the hand's wander never shows on the fold.
+`unfolded(rings, fold)` is the open sheet, for print. In 3D and in the photo `Book.rims` holds the outlines and
+`ui/pages/card3d/leafMesh.ts` the panels; without a shape there is none of that. `tests/shapes/opens.mjs` compares rectangular cards that open.
+
+Beside a card with nothing around it the picture is see-through (`render/cutSheet.ts`). Every renderer therefore has to leave in the alpha
+of the scene how much paper there is: 3D paper does it in its resolve step, Ray traced keeps what the standard scene below it says.
+
 ### Crumpling the card
 
 Edit menu (and right-click on the card): *Crumple the card…*, *Smooth it more*, *Put the loose pieces back*. All of it is in

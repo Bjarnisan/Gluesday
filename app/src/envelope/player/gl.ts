@@ -89,7 +89,7 @@ void main(){
     core = E.x < E.y + (nz2-.5)*.55;
   }
   vec4 c = gl_FrontFacing ? texture(tf,U) : texture(tb,U);
-  if (c.a < .5) discard;
+  if (c.a < .5 || texture(tf,U).a < .5) discard;
   c.rgb /= c.a; // (beyond a wavy edge the picture is empty: nothing dark from there)
   vec3 n = normalize(gl_FrontFacing ? N : -N);
   float hx = texture(noise,(q+vec2(.25,0))/19.).a - texture(noise,(q-vec2(.25,0))/19.).a;

@@ -123,6 +123,7 @@ export interface WirePiece {
   elevationMm: number;
   rings: PackedRings;
   seed: number;
+  creases?: BuiltPiece['creases'];
   version: string;
 }
 
@@ -179,6 +180,7 @@ export function pieceToWire(p: BuiltPiece): WirePiece {
     elevationMm: p.elevationMm,
     rings: packRings(p.rings),
     seed: p.seed,
+    ...(p.creases ? { creases: p.creases } : {}),
     version: p.version,
   };
 }
@@ -207,6 +209,7 @@ export function wireToPiece(w: WirePiece, src: PieceSource, paper: BuiltPiece['p
     elevationMm: w.elevationMm,
     rings: unpackRings(w.rings),
     seed: w.seed,
+    ...(w.creases ? { creases: w.creases } : {}),
     version: w.version,
   };
 }

@@ -140,7 +140,7 @@ export function crossesEdge(p: Project, l: Layer): boolean {
   const built = engine.builder?.latest(l.id), had = crossing.get(l);
   if (had && had.bg === p.background && had.built === built) return had.yes;
   const { widthPx: W, heightPx: H, dpi } = p.canvas, slack = (0.5 * dpi) / 25.4;
-  const card = p.background?.shape && !p.opening ? cardOutline(p) : null;
+  const card = p.background?.shape ? cardOutline(p) : null;
   let yes = false;
   for (const ring of outlinesOf(l.id)) {
     const step = Math.max(1, Math.floor(ring.length / 60));

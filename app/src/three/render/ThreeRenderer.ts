@@ -55,6 +55,7 @@ uniform float u_aroundH;
 uniform float u_h;
 uniform float u_flip;
 uniform float u_flat;
+uniform float u_open;        // nothing at all around the card: the picture says how much paper there is (render/cutSheet.ts)
 layout(location=0) out vec4 o_color;
 layout(location=1) out vec4 o_height;
 vec3 enc(vec3 v) { return mix(v * 12.92, 1.055 * pow(v, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, v)); }
@@ -62,7 +63,7 @@ void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   if (u_flip > 0.5) p.y = int(u_h) - 1 - p.y;
   vec4 c = texelFetch(u_sum, p, 0);
-  o_color = vec4(enc(max(c.rgb + u_around * (1.0 - c.a), vec3(0.0))), 1.0);
+  o_color = u_open > 0.5 ? vec4(enc(max(c.rgb / max(c.a, 1e-4), vec3(0.0))) * c.a, c.a) : vec4(enc(max(c.rgb + u_around * (1.0 - c.a), vec3(0.0))), 1.0);
   vec4 z = texelFetch(u_z, p, 0);
   o_height = vec4(z.a > 0.5 && u_flat < 0.5 ? z.r : u_aroundH, 0.0, 0.0, 1.0);
 }`;
@@ -204,7 +205,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.stats.sceneRenders++;
     const { light, cam } = this.sceneLight(input, cardThick);
     // (through a hole burnt in the card one sees the table it lies on)
-    const onTable = layoutOf(project).surround === 'table' || hasHoles(project.burn);
+    const { surround } = layoutOf(project), open = surround === 'cut';
+    const onTable = surround === 'table' || (hasHoles(project.burn) && !open);
     const scene = this.sceneFor(input, light, cam, reg.w / ((reg.cx1 - reg.cx0) * (25.4 / project.canvas.dpi)));
     // (only a hole burnt through: the cutting mat lies there, as in the flat view)
     const under = matInPicture(project) ? paintMatUnder(this.kit, input, light, [reg.cx0, reg.cy0], reg.w, reg.h, reg.scale) : null;
@@ -242,7 +244,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const around = this.surround(input, scene.topMm, cardThick);
     f.acc.bind();
     f.acc.bindDrawBuffers([true, true]);
-    this.resolve(sum, around.color, around.height, true);
+    this.resolve(sum, around.color, around.height, true, false, open);
     f.acc.bindDrawBuffers([true, false]);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     const rig = light.rig!;
@@ -333,7 +335,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const s = layoutOf(input.project).surround;
     if (s === 'scanner-lid') return { color: [0.85, 0.85, 0.83], height: top };
     if (s === 'scanner-void' || s === 'black') return { color: [0.003, 0.003, 0.0035], height: -200 };
-    return { color: hexLinear(input.project.background.color), height: s === 'table' ? 0 : cardThick };
+    return { color: hexLinear(input.project.background.color), height: s === 'table' || s === 'cut' ? 0 : cardThick };
   }
 
   /** Brings the average of this view up to what is wanted now. */
@@ -418,7 +420,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   }
 
   /** The average into the bound framebuffer. `flatH`: the height picture says `aroundH` everywhere (tilted view). */
-  private resolve(s: Sum, around: readonly number[], aroundH: number, flip: boolean, flatH = false): void {
+  private resolve(s: Sum, around: readonly number[], aroundH: number, flip: boolean, flatH = false, open = false): void {
     const raw = (t: THREE.Texture) => (this.three.properties.get(t) as { __webglTexture: WebGLTexture }).__webglTexture;
     const gl = this.kit.gl;
     gl.disable(gl.DEPTH_TEST);
@@ -433,7 +435,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       .f('u_aroundH', aroundH)
       .f('u_h', s.h)
       .f('u_flip', flip ? 1 : 0)
-      .f('u_flat', flatH ? 1 : 0);
+      .f('u_flat', flatH ? 1 : 0)
+      .f('u_open', open ? 1 : 0);
     this.kit.drawQuad();
   }
 

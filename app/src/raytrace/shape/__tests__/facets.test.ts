@@ -30,6 +30,17 @@ describe('the folds of a crumpled sheet', () => {
     expect(far).toBeLessThan(2);
     expect(Math.abs(sum / n)).toBeLessThan(0.15);
   });
+  it('come down on the table and never through it, also where the heights they are made from dip under it', () => {
+    // (heights are fitted to slopes: seen in real ones, dips of 0.2 mm on 1 % of a card. The table lies 0.05 mm below 0)
+    const dips = z.map((v, k) => v - 0.25 * Math.exp(-(((k % W) - 30) ** 2 + (Math.floor(k / W) - 20) ** 2) / 60) - 0.2 * Math.exp(-(((k % W) - 120) ** 2 + (Math.floor(k / W) - 100) ** 2) / 90));
+    expect(Math.min(...dips)).toBeLessThan(-0.2);
+    const down = finish(refolded(dips, crack, W, H, mm, () => 0, mulberry32(7))).z;
+    expect(Math.min(...down)).toBeGreaterThanOrEqual(0);
+    // (and away from the dips the sheet is where it was: its folds may fall a little differently, its height does not)
+    let sum = 0, count = 0;
+    for (let k = 0; k < n; k++) if (z[k] > 1) { sum += down[k] - made.z[k]; count++; }
+    expect(Math.abs(sum / count)).toBeLessThan(0.03);
+  });
   it('take the crack in the print along', () => {
     let near = 0, away = 0;
     for (let k = 0; k < n; k++) if (made.crack[k] < 0.3) { near++; if (Math.abs((Math.floor(k / W) + 0.5) * mm - bow(((k % W) + 0.5) * mm)) > 2) away++; }

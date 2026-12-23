@@ -2,6 +2,7 @@
  * Export: "What is it for?" first, then one short page for that choice. The settings behind it (format, size, table,
  * camera look) start right and sit one chip away. What each choice means: export/choices.ts. OWNER: UI theme agent.
  */
+import { failText } from '../../gpu/loss';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
 import { engine } from '../../engine/Engine';
@@ -63,7 +64,7 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
   const options: ExportOptions | null = choice ? { ...defaultOptions(choice, project), ...(tilted ? { tilted } : {}), ...changed } : null;
   // (a renderer that shows the card as a rectangle also saves it as one)
   const plan = choice && options ? planExport(engine.asDrawn?.(project) ?? project, choice, options) : null;
-  const rectangle = plan && choice ? notExported(project, isPrint(choice) && choice !== 'photo' ? (options?.make === 'folded' ? 'folded' : 'print') : picked === 'picture' || picked === 'moving' || choice !== 'send' ? 'picture' : 'film') : null;
+  const rectangle = plan && choice ? notExported(project, isPrint(choice) && choice !== 'photo' ? (options?.make === 'folded' ? 'folded' : 'print') : picked === 'picture' || picked === 'moving' || choice !== 'send' ? 'picture' : picked === 'show' || picked === 'advent' ? 'flat' : 'film') : null;
   const settingsKey = JSON.stringify([choice, options, name]);
   const set = (patch: Partial<ExportOptions>) => setChanged((c) => ({ ...c, ...patch }));
   const pick = (c: ExportChoice) => {
@@ -117,9 +118,9 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
     try {
       await work();
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
+      const msg = failText('Export failed: ', e);
       setError(msg);
-      useStore.getState().setUi({ status: `Export failed: ${msg}` });
+      useStore.getState().setUi({ status: msg });
     } finally {
       setStage(null);
     }
@@ -426,7 +427,7 @@ export function ExportDialog(props: { initialChoice?: ExportChoice } = {}) {
                 </StickyNote>
               )}
               {note && <p className="pk-dlg-hint" role="status">{note}</p>}
-              {error && <p className="pk-dlg-error">Export failed: {error}</p>}
+              {error && <p className="pk-dlg-error">{error}</p>}
               </>
               )}
             </div>

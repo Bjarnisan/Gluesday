@@ -143,6 +143,7 @@ fn dyeShare(col: vec3f) -> vec3f {
 }
 /** How far one mm on the card is in the picture of the sheet (its two columns); 0 = not known. Set by BODY_STEP. */
 var<private> uvMm: mat2x2f;
+const INK_SHEEN = vec2f(0.24, 0.027);   // roughness and mirroring of paper full of dark ink. ESTIMATE
 /** Ink creeps along the fibres before it dries: the picture is looked up a little beside the point, so edges in it fray. mm */
 const CREEP = 0.05;
 const MISSED = 0.055;   // mm
@@ -203,7 +204,10 @@ fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
 /** The same with the strands, ridges and flecks of a paper that has some (surface.ts Weave). */
 fn dyeAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
   var d = inkAt(m, M, uv, mm, px, f); let W = weaveOf(m);
-  if (W.own) { let t = strandsAt(m, W, ownPlace(m, mm), px); d.base = min(withStrands(m, W, d.base, t.x * m.incl.x, min(1.0, t.y * m.incl.y)), vec3f(0.97)); }
+  if (W.own) {
+    let q = ownPlace(m, mm); let t = strandsAt(m, W, q, px); var high = 0.0; if (W.bits) { high = pH(pTap(q, W.mm, W.tooth, px).a) * W.a + pH(pTap(W.turn * q, W.mm * W.size, W.tooth, px).a) * W.b; }
+    d.base = min(withStrands(m, W, d.base, t.x * m.incl.x, min(1.0, t.y * m.incl.y), high), vec3f(0.97));
+  }
   return d;
 }
 fn ownPlace(m: Mat, mm: vec2f) -> vec2f { return weaveOf(m).grain * (mm + fract(m.fleck.w * vec2f(7.13, 13.7)) * 97.0); }
@@ -361,6 +365,11 @@ export const BODY_STEP = /* wgsl */ `
           if (m.sheet.w > 1.5 && m.sheet.w < 2.5) {
             let thick = (1.0 - z) * smoothstep(0.6, 0.15, dot(col, vec3f(0.3333)) / max(0.05, dot(m.sheet.rgb, vec3f(0.3333))));
             s.a = mix(s.a, 0.3, thick); s.F0 = mix(s.F0, vec3f(0.035), thick); s.n = normalize(mix(s.n, ns, 0.6 * thick));
+          }
+          // ink that soaked in leaves its binder between the fibres: a little smoother and glossier the more of it there is, in patches (INK_SHEEN)
+          if (m.sheet.w > 0.5 && m.sheet.w < 1.5 && s.k <= 0.0) {
+            let full = (1.0 - z) * smoothstep(0.8, 0.12, dot(col, vec3f(0.3333)) / max(0.05, dot(m.sheet.rgb, vec3f(0.3333)))) * (0.45 + 0.55 * smoothstep(0.3, 0.7, 0.6 * vnoise(p.xy / 0.9 + 3.0) + 0.4 * vnoise(p.xy / 0.21)));
+            s.a = mix(s.a, INK_SHEEN.x, full); s.F0 = mix(s.F0, vec3f(INK_SHEEN.y), full);
           }
           // (what the noise filter knows of the paper: its shine is part of the colour, and fibres are no noise)
           if (b == 0u && (over.on == 0u || over.ior == 1.0)) { sA += vec4f(thr / fair * M.f0, 0.0); sN += vec4f(s.n - ns, 0.0); }

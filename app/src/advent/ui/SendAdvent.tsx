@@ -2,6 +2,7 @@
  * "An advent calendar" among the ways to send: one press makes it. Choosing what is behind the doors is extra (AdventDialog).
  * The code that draws it is loaded when first used.
  */
+import { failText } from '../../gpu/loss';
 import { useState } from 'react';
 import { useStore } from '../../state/store';
 import { adventOf, daysUntil, defaultAdvent, isChristmas, isoDay, openOn, parseDay, targetDay, todayDay, type AdventSettings } from '../../model/advent';
@@ -70,7 +71,7 @@ export function useMakeAdvent() {
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
       setDone(`Saved ${made.file} (${(made.blob.size / 1e6).toFixed(1)} MB) to your downloads.`);
     } catch (e) {
-      setDone(`Export failed: ${e instanceof Error ? e.message : String(e)}`);
+      setDone(failText('Export failed: ', e));
     } finally {
       setStage(null);
     }

@@ -4,6 +4,7 @@
  * photographed by an offscreen Engine (the real renderer), the extra bits are paper cut by the same engine under the same
  * lamp, and each picture is composed on a 2D canvas. The project itself is never changed.
  */
+import { redoIfLost, releaseGpu } from '../gpu/loss';
 import { getAssetBlob } from '../assets/assetStore';
 import { engine as liveEngine, layerMatrix, type Engine } from '../engine/Engine';
 import { table } from '../film/film';
@@ -17,7 +18,7 @@ import { captureFor, withCapture } from '../model/capture';
 import { createProject, createShapeLayer, createTextLayer, fitLetteringSize } from '../model/factory';
 import type { Layer, PaperTypeId, Project, ShapeLayer, TextLayer, Vec2 } from '../model/types';
 import { seeded } from '../motion/handMotion';
-import { asRectangle } from '../model/cardShapes';
+import { asCut } from '../model/cardShapes';
 import { layoutOf } from '../render/capture/caps';
 import { mat3Apply } from '../render/glkit';
 import { effectiveDefault } from '../state/pieceDefaults';
@@ -170,11 +171,15 @@ export async function singerOf(s: PuppetSettings): Promise<Singer> {
   return { kind: 'barks', barks };
 }
 
-export async function makePuppetFilm(o: PuppetOptions): Promise<PuppetResult> {
+export function makePuppetFilm(o: PuppetOptions): Promise<PuppetResult> {
+  return redoIfLost('film', () => puppetOnce(o), { signal: o.signal });
+}
+
+async function puppetOnce(o: PuppetOptions): Promise<PuppetResult> {
   const t0 = performance.now();
   const s = o.settings;
   const lens = withCapture({ ...o.project.finish, showSurface: false }, captureFor('clean', { clean: { vignette: 0, grain: 0 }, whiteBalance: 'mood' }));
-  const card: Project = cutOut({ ...candleOut(asRectangle(o.project)), finish: lens });
+  const card: Project = cutOut({ ...candleOut(asCut(o.project)), finish: lens });
   const pet = sitters(card).find((q) => q.id === s.layerId);
   if (!pet) throw new Error('The picture that was to sing is no longer on the card.');
 
@@ -686,6 +691,6 @@ export async function makePuppetFilm(o: PuppetOptions): Promise<PuppetResult> {
     sink.close();
     eng.releaseGpu();
     eng.detach();
-    gl.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+    releaseGpu(gl);
   }
 }

@@ -1,4 +1,5 @@
 /** Draws the aged card: the maps go to the GPU once, after that a year is one quick frame. */
+import { watchGpu, releaseGpu } from '../gpu/loss';
 import { FRAG, VERT } from './shader';
 import { mulberry32 } from '../util/random';
 import { INKS, MATERIALS, STORY_IDS, YEARS_MAX, captionAt, glitterShed, seeded, yearsLabel } from './model';
@@ -24,7 +25,19 @@ export interface View {
 const NAMES = ['u_c', 'u_a', 'u_m', 'u_k', 'u_c2', 'u_a2', 'u_m2', 'u_k2', 'u_b', 'u_s', 'u_s2'];
 
 /** The program starts to be built at once, so it can be made while the card is still being drawn. */
+/** Where the paper of a card with a shape begins, seen from above at `across` of its width (px from that spot of the rectangle); the nearest place that has some. */
+export function paperAt(card: { data: Uint8ClampedArray; width: number; height: number }, across: number): [number, number] {
+  const { data, width: W, height: H } = card, x0 = Math.round(across * W), deep = Math.round(0.1 * H);
+  const solid = (x: number, y: number): boolean => data[4 * (y * W + x) + 3] > 127;
+  for (let step = 0; step < W; step += 4) for (const x of [x0 - step, x0 + step]) {
+    if (x < 0 || x >= W) continue;
+    for (let y = 0; y + deep < H; y += 2) if (solid(x, y) && solid(x, y + deep) && solid(x, y + (deep >> 1))) return [x - x0, y];
+  }
+  return [0, 0];
+}
+
 export function createView(canvas: OffscreenCanvas | HTMLCanvasElement): View {
+  watchGpu(canvas);
   const got = canvas.getContext('webgl2', { premultipliedAlpha: false, preserveDrawingBuffer: true, antialias: false });
   if (!got) throw new Error('This browser cannot draw the view (no WebGL2).');
   const gl = got as WebGL2RenderingContext;
@@ -133,6 +146,9 @@ export function createView(canvas: OffscreenCanvas | HTMLCanvasElement): View {
       scatter(Math.floor(seeded(card.project.id, story.id) * 1e9));
       gl.uniform1i(u('u_story'), STORY_IDS.indexOf(story.id));
       for (const [name, v] of [['u_light', story.light], ['u_warmth', story.warmth], ['u_dust', story.dust], ['u_fox', story.foxing], ['u_wear', story.wear], ['u_oil', story.oil], ['u_coffee', story.coffeeAt], ['u_folds', story.folds ? 1 : 0]] as const) gl.uniform1f(u(name), v);
+      const shaped = !!card.project.background.shape, hold: [number, number] = shaped ? paperAt(top.c, story.id === 'shoebox' ? 0.82 : 0.5) : [0, 0];
+      gl.uniform1i(u('u_shaped'), shaped ? 1 : 0);
+      gl.uniform2f(u('u_hold'), ...hold);
       gl.uniform4fv(u('u_fall'), next.fall);
       gl.uniform1f(u('u_shed'), glitterShed(card.glitterSkill));
     },
@@ -177,7 +193,7 @@ export function createView(canvas: OffscreenCanvas | HTMLCanvasElement): View {
       gl.deleteTexture(noise);
       gl.deleteProgram(prog);
       gl.deleteBuffer(buf);
-      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      releaseGpu(canvas);
     },
   };
   return self;

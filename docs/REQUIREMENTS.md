@@ -58,6 +58,8 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | NFR | 56 | 16 | 1 | 39 | 3 | 1 | 31 | 4 | 151 | 19 | 132 |
 | **Total** | **508** | **383** | **15** | **261** | **63** | **2** | **50** | **31** | **1313** | **299** | **1014** |
 
+The counts are from 22 Dec. Rows added since then (CUT-190 and up, RND-181 and up, GLU-158 and up, DOC-286, NFR-153, NFR-154) are not in them yet; the Status word on each row is the authority.
+
 ### Gaps (Not started)
 
 Nobody owns these yet, unless an owner is named. Each needs an owner or a decision to drop it.
@@ -1497,7 +1499,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Dyed-through papers (construction paper, kraft, dyed card) show no white core at torn or cut edges: the edge is the same hue, lighter and less saturated (about ×1.15 lightness, ×0.7 saturation), most visible on dark colours.
 - Source: Deduced from `references/03-torn-edges/NOTES.md` §1.3, §2; `references/01-scissors-cuts/NOTES.md` §1a; `RENDERING.md` §4.1 (core visibility by paper): Observed on ground-truth photos of construction paper and flax deckle (pink, not white, rim).
 - Check: Render dyed-through paper tears and cuts: no white band; rim lighter tint of the sheet colour.
-- Evidence: `app/src/model/papers.ts` coreColor per paper (dyed papers use their own hue). Missing: Lighter (x1.15) and less saturated (x0.7) edge not applied.
+- Evidence: `app/src/model/papers.ts` coreColor per paper (dyed papers use their own hue). Missing: Lighter (x1.15) and less saturated (x0.7) edge not applied: on a torn dark green card in the Standard view the band can hardly be told from the face.
 - Note: Conflicts with CUT-118 (x1.05-1.1); see wrongly stated.
 
 **CUT-120 · Skill-dependent cut bevel** — *Designed* (owner: build order) · deduced
@@ -1949,7 +1951,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: 22 Dec, "Yes, wider everywhere" (owner, see CUT-179); worked out from it: the card's strip was a guess in Standard only.
 - Check: Turn the table on, choose a torn card edge and change paper and skill. The outline reaches the card's rectangle and never goes beyond it; pieces, glue and shadow end at it; a crumpled or burnt card keeps it.
 - Evidence: `app/src/cut/cardTear.ts`, `app/src/build/cardEdgeField.ts`, `app/src/render/cardTearTex.ts`, `app/src/render/shaders/cardTear.ts`. Tests: `cardTear.test.ts`, `cardEdgeField.test.ts`, `cornerKeep.test.ts`. Exported pictures of cards with the other edges, before and after: the same, except single pixels that differ by 1 of 255.
-- Note: The photo: CUT-197. Missing: the pale strip in 3D paper and Ray traced (the outline is there), print and the cut-out sheet. A card that opens is torn while it is shut: both leaves have the same edge, the fold stays whole, and a page seen from behind has its pale strip where the back's skin came away (`cardOutline.test.ts`, `cardEdgeField.test.ts`); posed in 3D and in the photo its panels are still rectangles. A card with no picture on it counts as dyed through, so its strip is narrow and only a little paler.
+- Note: The photo: CUT-197. Missing: the pale strip in 3D paper and Ray traced (the outline is there), print and the cut-out sheet. A card that opens is torn while it is shut: both leaves have the same edge, the fold stays whole, and a page seen from behind has its pale strip where the back's skin came away (`cardOutline.test.ts`, `cardEdgeField.test.ts`); posed in 3D and in the photo its panels have the torn outline, and in the photo the pale strip and the thin rim on all four pages (`tornPanel.test.ts`); in 3D paper not the strip yet. A card with no picture on it counts as dyed through, so its strip is narrow and only a little paler.
 
 **CUT-181 · A white border stops the torn strip before the picture** — *Met* (owner: team/card-tear) · deduced
 
@@ -1965,6 +1967,14 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: New card, or Style > The card: click a shape. The picture, shadow, glue, glitter, creases and burnt edges end at it. One undo brings the rectangle back; saving and opening keeps it.
 - Evidence: `app/src/model/cardShapes.ts`, `app/src/cut/cardOutline.ts`, `app/src/ui/cardShape`. Tests: `cardOutline.test.ts`, `cardShapes.test.ts`, `shapedCard.test.ts`, `ops.test.ts`; `app/tests/shapes/rectangle.mjs` compares exported rectangles before and after.
 - Evidence in 3D paper, Ray traced and the photo: `app/src/three/scene3d/rim.ts`, `rim.test.ts`; `app/tests/shapes/meshes.mjs` compares every mesh of a rectangle before and after.
+- A crumpled, burnt or cocoa-stained card keeps its shape. Without a table, a hole burnt in it is see-through in every view, and glue goes with the paper that burnt away.
+- Check: `node app/tests/shapes/pictures.mjs --only crease-heart,singe-heart,match-heart,cocoa-heart --mode standard,three`. Evidence: `rim.test.ts` "glue goes with the paper that burnt away".
+- Glue that shows beside a piece ends at a hole that fire made, also over a table and on a rectangle; what lies on a piece above the hole stays. Evidence: `CornerKeep` in `app/src/render/cornerKeep.ts`, `rim.test.ts` "glue beside a piece ends at a hole". Note: over a table a whole layer of glue or glitter still crosses a hole in 3D paper.
+- An edge that burnt away leaves nothing of itself on the table: no fibres, no shadow, no charred line. The same for a rectangle. Evidence: `app/src/render/burntShape.ts`, `burntShape.test.ts`.
+- A card with a shape has the same face as a rectangle of the same paper, at every size. Check: `node app/tests/shapes/face.mjs`. Evidence: `cardEdgeField.test.ts` "a card larger than its picture".
+- A card that opens can have a shape too: it is joined along a straight stretch at the fold (a heart by its side, a star by its top), all four pages have the one outline, and each panel follows it on the page, in 3D paper, lying or standing, in the photo and in print. Nothing sticks out of such a card.
+- Check: Heart, then "Fold the card: opens at the side" and "opens upwards"; `node app/tests/shapes/folds.mjs` makes the pictures of every view.
+- Evidence: `app/src/cut/hinge.ts`, `app/src/ui/pages/card3d/leafMesh.ts`; `hinge.test.ts`, `leafShape.test.ts`; `app/tests/shapes/opens.mjs` compares rectangular cards that open before and after (pictures, PDFs, meshes).
 - Note: See CUT-195 for what is still a rectangle. The edge of a crumpled card with a shape does not go wavy.
 
 **CUT-191 · The card's outline is cut like any piece** — *Partly met* (owner: team/card-shapes) · user
@@ -2012,7 +2022,12 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - A flat print has the shape: at home with a thin line to cut along and colours that run on 3 mm past it; for a print shop with that line as a path of its own named CutContour, not printed; in the cut-out kit the card's own sheet has its outline, and pieces quite beside the card are left out. Holes and what sticks out are cut out too.
 - Check: Heart, File > Print; `node app/tests/shapes/print.mjs` writes the files for every shape. A plain or torn rectangle gives the same PDFs, byte for byte, as before.
 - Evidence: `app/src/export/outline.ts`, `outlineDraw.ts`, `choices.ts` (cutSizeMm), `pdf.ts` (cuts), `kitDraw.ts`; `outline.test.ts`.
-- Note: Still rectangles: a folded print, cards that open (in every view and in the photo), films, the envelope. The program writes no SVG files.
+- A folded print has the shape too: at home the line is on the front only and one cuts through both halves, but not along the fold; a print shop gets the outline of the unfolded card. A typed message stays inside the shape.
+- The films, the song box, the candle film, singing, the time view and the envelope have the shape too, with the pieces cut off at its edge. The Simple view keeps the shape in every choice and lays its layouts where the shape has room.
+- Check: `node app/tests/shapes/sends.mjs` makes a sheet of moments of each. In Simple view, "Another one" on a heart stays a heart.
+- Words that would run over the edge of the shape there move towards the middle, then get smaller (`quick.test.ts` "no word of the youngest runs over the edge").
+- Evidence: `asCut` in `app/src/film/film.ts`, `app/src/envelope/make.ts` and the others; `app/src/quick/onShape.ts`; `quick.test.ts`, `ops.test.ts`.
+- Note: Still rectangles: a show and an advent calendar (Export says so). The program writes no SVG files. The Simple view offers no choice of shape of its own. In a photo of a torn card that opens, its panels lack the pale band of the tear.
 
 **CUT-196 · A scissor cut is a row of clean strokes** — *Met* (owner: team/scissor-strokes) · deduced
 
@@ -2025,7 +2040,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 
 **CUT-197 · In a photo the card's torn edge is torn paper** — *Partly met* (owner: team/scissor-strokes) · deduced
 
-- Where the printed skin came away from a torn card the sheet is thinner, with a ragged edge where the skin ends and loose fibres at the rim, by the same numbers as a torn piece. A printed, glossy or foil card shows its white core there; paper dyed right through is only a little paler. A torn card with a shape has it too. A card with any other edge, and the sheet of the live view, stay as they were. A card that opens has no torn edge in the photo yet: its panels are rectangles.
+- Where the printed skin came away from a torn card the sheet is thinner, with a ragged edge where the skin ends and loose fibres at the rim, by the same numbers as a torn piece. A printed, glossy or foil card shows its white core there; paper dyed right through is only a little paler. A torn card with a shape has it too. A card with any other edge, and the sheet of the live view, stay as they were. A card that opens has it on all four pages (`tornPanel.test.ts`).
 - Source: 23 Dec, deduced from the owner's wish for more realism in the final picture, and from CUT-180.
 - Check: Photograph a torn card in white, red, with a dark picture and in foil, close to its edge (`app/tests/shapes/tornPhotos.mjs`).
 - Evidence: `app/src/build/cardEdgeAt.ts` (the lines of the tear in numbers), `app/src/raytrace/shape/bare.ts` (bare paper), `app/src/three/scene3d/build.ts` (cardSheet). Tests: `rim.test.ts` "a torn card in a photo", `cardEdgeField.test.ts`.
@@ -3052,6 +3067,7 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Check: Engine tests or code review of effectiveElevationMm.
 - Evidence: `app/src/engine/Engine.ts:46-55` effectiveElevationMm: foam +2\*max(0.5, depthScale/2) mm, hot glue +0.8 mm. Missing (audit 20 Dec): code exists but no unit test calls effectiveElevationMm or pins the 0.8 / foam values (only UI tests mock it), so it is Partly met until one is added.
 - Note: `Engine.ts` has uncommitted edits by the render-defaults job; the function is unchanged. The contact design's stage S0 (GLU-009/010) changes which glues keep the style elevation.
+- Update 23 Dec: pads are cut smaller than the piece they carry, down to a narrow strip under a thin stroke. From Weekend crafter up none shows from straight above; at Daycare some peep out by up to about 1.5 mm, at Kindergarten by half of that. A cut edge of foam is clean. A puffy letter whose strokes are too thin for a pad is stuck flat with glue instead (`glue/painters.ts` fitPad, `build/rasterize.ts` tuckPads, `fonts/printFonts.ts` PAD_MM). Tests: `glue/__tests__/foamPads.test.ts`, `fonts.test.ts` 'puffy letters on foam'.
 
 **GLU-005 · Glue-stick crumbs small and attached** — *Met* · deduced
 
@@ -5428,6 +5444,20 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 - Folding cards (4f059a8c): the photo window asks "How is the card?" and photographs the card standing, open or closed; `app/src/raytrace/shape/standing.ts`, docs/RAYTRACING.md "A card that folds". Open: doors, pop-ups and advent calendars still come out flat and the window says so; the fold of a crumpled card is too straight.
 - Things on the table (team/photo-things): a switch, off unless asked for, lays a pencil, offcuts, scissors, glue and the like round the card; `app/src/raytrace/photo/__tests__/things.test.ts`, docs/RAYTRACING.md "Taking a photo". Scissors remade after "they look fake": black adult pair only, judged blind beside real photographs; child and orange pairs built or tried but not good enough; blades no longer flat white (checked under six lights, 23 Dec), still smoother than real steel.
 
+**RND-184 · Paper keeps the marks of being bent and folded** — *In progress* (owner: team/ray-shape, team/ray-matter) · user
+
+- Dents in paper are flat faces and small sharp ridges of very different sizes, never smooth round hills of one size. A fold breaks and loosens fibres: the crease stays as a rough, slightly paler line, and the sheet never lies quite flat again after it is opened, flattened or moved.
+- Source: U096, a comment on the review site.
+- Check: the orange circle of the recreated flower card before and after, a white sheet in side light and a folded card opened again; then the owner looks.
+- Evidence so far: none in the main version.
+
+**RND-185 · White paper in photos is as white and as smooth as in photographs** — *In progress* (owner: team/ray-photo, team/plain-paper) · user
+
+- The colour of white paper follows the light it lies in, inside the wider limit the owner allowed (blue/green 0.70 to 1.15 by day and 0.70 to 1.05 by lamp, red/green 0.94 to 1.08). Plain card has little relief and slow, uneven clouds.
+- Source: U094.
+- Check: the limits in `app/src/raytrace/photo/__tests__/photo.test.ts`; a blind test with squares of 14 mm and pieces of 40 mm from real and made pictures.
+- Evidence so far: second blind test, 23 Dec. Squares of 14 mm: 29 and 38 of 72 right (guessing gives 33 and 30). Pieces of 40 mm: the better viewer had 26 of 28 right, but 14 of our 16 pieces came from one sheet whose relief was about three times too strong; the other cards were near real ones.
+
 ### Superseded in RND
 
 - **RND-009 · New cards default to diorama** (deduced) — superseded by RND-008. Was: New cards default to the diorama (2.5D) style. Source: work log 8 §3, §5. Note: Superseded by U040: the default is the basic Cut & Glue style. HEAD still behaves this way until the render-defaults job lands.
@@ -5780,7 +5810,7 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Check: `cutfixes.test.ts` lettering cases green.
 - Evidence: Counters stay open at all nine ladder levels: gate G12 on HEAD gives 'Cut out' every counter open 36/36 and counter area and facets 36/36 for 'MERRY XMAS' and for 'ABDOPQR' in both hand models (718 of 720 checks), and cutfixes.test.ts:117-135 (kindergarten scissors on letter strokes), :170-186 (decorative blades on lettering) and local.test.ts:69-84 (the notches of an 8 mm E stay open for every tool at skill 0.5 and 1) pass (18 tests). Missing: notches are only tested at Weekend crafter and God-like (kid levels bridge them by design, notchFollow 0-0.35 at Daycare, gates.test.ts:252), W is in no lettering test, and 2 G12 validity checks fail at 12 mm 'ABDOPQR' (ladder 0.5 and 0.625, hole wall under 0.25 mm).
 - Update 22 Dec: `cut/__tests__/lettering.test.ts` checks A-Z and 0-9 (W included) at five levels, so scissor lettering stays readable from Weekend crafter up. The owner since asked for Daycare letters to be hard to read (TXT-16).
-- Update 23 Dec: small letters could not be read because the fonts drew them shut: in the block font G, g, the bowl of 5 and (at God-like) S were rings at every size and skill, 4 had no hole, and small caps a, e, ø, å were too fat for theirs. Now G, S, 3, 4, 5 and Q have wide openings (`fonts/skeleton.ts` BLOCK_DEFS, ROUND_DEFS) and letters under 9 mm and small caps are drawn with lighter strokes (`fonts/paperFonts.ts` strokeShare). `lettering.test.ts` 'a letter keeps its holes and its open mouths, from 5 mm up' compares the number of holes as drawn and as cut at 5, 8, 12 and 20 mm: none wrong in the block font from Weekend crafter up, under 12.5 % at Kindergarten; a mouth under 0.3 mm counts as shut. Daycare keeps the old closed letters and fat strokes (TXT-16; `paperFonts.ts` drawnSpec, CHILD_VARIANT), point for point as before, and between Daycare and Kindergarten one letter after the other opens; the test 'a small child draws its letters shut' holds about a third of them wrong. Missing: small a and å in the wobbly and the origami font at small sizes, and puffy letters lose holes at 5 mm.
+- Update 23 Dec: small letters could not be read because the fonts drew them shut: in the block font G, g, the bowl of 5 and (at God-like) S were rings at every size and skill, 4 had no hole, and small caps a, e, ø, å were too fat for theirs. Now G, S, 3, 4, 5 and Q have wide openings (`fonts/skeleton.ts` BLOCK_DEFS, ROUND_DEFS) and letters under 9 mm and small caps are drawn with lighter strokes (`fonts/paperFonts.ts` strokeShare). `lettering.test.ts` 'a letter keeps its holes and its open mouths, from 5 mm up' compares the number of holes as drawn and as cut at 5, 8, 12 and 20 mm: none wrong in the block font from Weekend crafter up, under 12.5 % at Kindergarten; a mouth under 0.3 mm counts as shut. Daycare keeps the old closed letters and fat strokes (TXT-16; `paperFonts.ts` drawnSpec, CHILD_VARIANT), point for point as before, and between Daycare and Kindergarten one letter after the other opens; the test 'a small child draws its letters shut' holds about a third of them wrong. The puffy font drew an Å in one blob with its ring and dots too small to cut: from Kindergarten up its ring, dots and accents now stand free of the letter and are larger (`fonts/printFonts.ts` puffyBox), and its letters under 14 mm are drawn thinner so that their holes can be cut; the round 4 of the wobbly font is open (tests 'what stands over a bubble letter, and the round 4'). The ring of an Å was a dot in every cut font: from Kindergarten up it is now a ring with its own thinner stroke and a hole, free of the letter, in the block, wobbly, stencil and origami fonts (`fonts/skeleton.ts` RING; test 'and so in the other cut fonts'). Torn and pinked letters keep the dot. Missing: small a and å and the A of Æ in the wobbly font, small a and å in the origami font, and the puffy B at 5 mm.
 
 **TXT-05 · Colour per letter** — *Met* · user
 
@@ -6239,7 +6269,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: Deduced from crash-log brief §D WebGL: Serves U013.
 - Check: Forced context loss test.
 - Evidence: `app/src/diag/install.ts:171-190` (CONTEXT_RESTORE_WAIT 5 s, toast, checkpoint). Missing (audit 20 Dec): no test or recorded browser check forces a context loss (`install.test.ts` and `tests/diag/crash.mjs` do not cover it).
-- Note: Restoring the context itself is left to the renderer (open). The context is not restored in place; see NFR-100.
+- Note: The card is brought back in place, on a new canvas if need be (NFR-100); this note and checkpoint remain for when neither works. A forced loss is now tested by `tests/diag/context-lost.mjs` (which brings it back, so the note itself does not show).
 
 **DOC-030 · Backend crash note** — *Partly met* (owner: tests-gates) · deduced
 
@@ -7669,6 +7699,13 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Check: Right-click a piece, glue it behind the card, light the candle.
 - Evidence: `app/src/ui/candle/ops.ts`, `app/src/candle/pass.ts`; `candle.test.ts`.
 
+**DOC-286 · Cards that are not rectangles** — *In progress* (owner: team/card-shapes) · user
+
+- A card can be cut or torn to a heart, a tree, a circle or any other shape, on screen, in photos, in print and in what is sent. A card with a shape can fold and open.
+- Source: U092.
+- Check: the same card in all three views, in a photo, in print and in the sent page; its edge follows the skill level.
+- Evidence so far: flat cards with a shape are in the main version (`app/src/raytrace/shape/`, torn hearts in photos, 23 Dec). Folding and opening are being built.
+
 ### Superseded in DOC
 
 - **DOC-097 · Refuse moves likely to tear** (deduced) — superseded by DOC-096. Was: Moving, rotating or flipping a stuck piece is refused with a message when more than 60 % of its bonded area would tear through; delete, replace, reglue and restack stay allowed. Source: mark design §2.9 refusal; mark design open questions Q8.
@@ -8037,6 +8074,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 **DOC-268 · The folded card opens, closes and stands in 3D paper** — *Partly met* · user
 
 - In the 3D paper mode a folded card can be seen Closed, Open and Standing and its outer edge dragged; a page in the strip turns to that page and editing goes on flat; Escape goes back. No other new control.
+- A card that changes while it is folded up is folded again with what is on it now. If it cannot be folded, the flat page comes back and the status line says so. Evidence: `cardView.test.ts`.
 - Source: the owner's yes to the card with four pages and the 3D paper.
 - Evidence: `app/src/ui/pages/card3d` and its tests (every kind of layer on every turned page, both folds); drawing and handwriting seen on all four pages of both folds in the app. Missing: light through paper, 30 pictures a second while moving (median 45 ms, about 22 a second, at 99–100 % processor load; not measured on a quiet machine).
 
@@ -10092,13 +10130,13 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Check: each fix has a test, and somebody other than its builder has tried to get round it.
 - Evidence so far: none.
 
-**NFR-100 · WebGL context restored in place** — *Planned* (owner: build order: L8) · deduced
+**NFR-100 · WebGL context restored in place** — *Partly met* (owner: team/context-lost) · deduced
 
-- When the WebGL context is lost, the renderer restores it and redraws without a page reload.
-- Source: Deduced from work log 6 §5, §7 item 4; work log 7 §7 item 5; work log 8 §7 item 6: Left open by the crash-logging work item; today a toast asks the user to reload.
-- Check: Force WEBGL_lose_context lose/restore; the card redraws with no reload and no data loss.
-- Evidence: `app/src/diag/install.ts:171-190` (toast asks for a reload). Missing: No in-place context restore.
-- Note: Leftover, assigned 18 Dec to the build order's L8 (deferred items) by the lead.
+- When the graphics driver is restarted (the WebGL context or the WebGPU device is lost), everything comes back without loading the page, and neither the card nor the undo history loses anything: all three views draw again in the same view (lost twice within a minute: Standard, and the program says why), a canvas the browser does not give back is replaced by a new one after 4 s, and every other canvas on screen is made again.
+- Source: Deduced from work log 6 §5, §7 item 4; work log 7 §7 item 5; work log 8 §7 item 6; a real driver restart on 23 Dec 09:47 (event nvlddmkm 153) during the toy theatre film.
+- Check: `node tests/diag/context-lost.mjs` against the dev server (WEBGL_lose_context, all contexts of the page at once); `src/gpu/__tests__/loss.test.ts`, `src/engine/__tests__/contextLost.test.ts`.
+- Evidence: `app/src/gpu/loss.ts`, `engine/Engine.ts`, `ui/useGpuAgain.ts`. Tests: gpu + engine 79 passed. Browser (23 Dec): the three views and a refused canvas draw the same picture after a loss (at most 1 level apart, 0 % of pixels off); fifty years and the theatre come back. The match did not report ready again within the test's time, and the cocoa tool never appeared in the script; neither is verified in the browser.
+- Not checked: a real driver restart (only the browser's own lose/restore was used); what a restart does to pictures held in 2D canvases and ImageBitmaps (no way to force it). The envelope page that is sent to somebody else shows the card flat after a loss. A ray traced photo taken by `raytrace/photo` outside the Engine is the ray photo work's.
 
 **NFR-101 · Render realism GPU budget** — *Designed* (owner: build order: realism-a W5, realism-b W6) · deduced
 
@@ -10454,6 +10492,26 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Source: 22 Dec. "I want you to use more agents for random experiments and then review if it's something we want to use" (owner; docs/BACKLOG.md).
 - Check: No experiment branch is merged without an approval.
 - Evidence: Running on exp/craftbox, exp/film and exp/crayon.
+
+**NFR-153 · Real cards are recreated, compared and recreated again** — *Standing rule* (owner: lead) · user
+
+- Real cards are recreated as closely as possible, the differences are measured and seen, the worst ones are fixed, and the same cards are made again. Different models do the same card without seeing each other's work. In comparisons only the card is seen, on black; some also show the card on its table, or a made card laid into a real photo. Realism goes before speed and before older limits, but each limit is still the owner's to change.
+- Source: U089, U094.
+- Check: each round ends with a report and a blind test by fresh viewers. Real photos stay on the owner's computer.
+- Evidence so far: round 1 done, 23 Dec (six cards, four runs).
+
+**NFR-154 · Work that needs neither the graphics card nor real photos runs in the cloud** — *Standing rule* (owner: lead) · user
+
+- Source: U091.
+- Check: before a job starts here, ask whether it could run there. Branches from the cloud are merged when they pass.
+- Evidence so far: two rounds of cloud jobs, 22 Dec. The next jobs are written and wait to be started.
+
+**NFR-155 · A film or picture that the graphics restart interrupts is begun again** — *Partly met* (owner: team/context-lost) · user
+
+- A film (show, making of, music box, pet, candle, fifty years) or a saved picture that the restart interrupts starts again by itself, once, from the beginning. Lost a second time it stops with "The graphics card was restarted while the film was being made. Try again." (or "picture") and the normal button. No browser error text is shown for it.
+- Source: owner's request, 23 Dec.
+- Check: stages `film`, `twice`, `making`, `photo` of `tests/diag/context-lost.mjs`; `src/gpu/__tests__/loss.test.ts`.
+- Evidence: `gpu/loss.ts` (redoIfLost), `film/sink.ts`. Browser (23 Dec): a saved picture (all three views, same picture), the making-of film (made after one restart) and the show (stops after two, in these words). The other films in the browser are not checked (stage `film` not run).
 
 ### Superseded in NFR
 
@@ -11138,3 +11196,75 @@ Carried by: docs/BACKLOG.md (an investigation first; rows follow if the owner sa
 > Fix så the findings
 
 Carried by: NFR-152.
+
+### U089 · 22 and 23 Dec 2026
+
+> I really want to work more on realism. Especially in terms of final result. What more can we do our try?
+
+> I want you to try to recreate some of the cards as accurately as you can. Use the learnings from that to spin up new improvements, then try again so it's a loop
+
+> I want parallel runs using different agent models to get different perspectives
+
+> When running comparisons you should crop away/black or the background so only the card it's visible as that's what we care about and the background quality can give it away
+
+> You can do some comparisons with background as well since it's nice of the cards blend properly with the environment. You can also try to composite a fake card on top of a photo of a real card. Get creative with different ways of measuring
+
+Carried by: NFR-153, RND-178.
+
+### U090 · 23 Dec 2026 (time not recorded)
+
+> The scissors in our background look fake btw. Can you set an agent to work on that?
+
+> No feel feel to update the colors to make them more accurate
+
+Carried by: RND-178 (things on the table), CLR-32, CLR-33.
+
+### U091 · 23 Dec 2026 (time not recorded)
+
+> Can you utilize cloud agents more?
+
+> I'm general you should unload as much as possible to cloud agents to speed up overall progress
+
+Carried by: NFR-154.
+
+### U092 · 23 Dec 2026 (time not recorded)
+
+> start building the cards that aren't rectangles
+
+Carried by: DOC-286.
+
+### U093 · 23 Dec 2026 (time not recorded)
+
+> You can make the glue simulation really good even if it's slow, then use that as a basis for making a quicker version
+
+Carried by: GLU-155.
+
+### U094 · 23 Dec 2026 (time not recorded)
+
+> Do what you can to fix the white
+
+> Yes, widen the limit. Realism is number 1 priority
+
+The second line answers the question whether the limit for how warm or bluish white paper can look in photos may be widened. It covers that limit only.
+
+Carried by: RND-185, NFR-153.
+
+### U095 · 23 Dec 2026 (time not recorded)
+
+> Since we are already using an image generator, kids there a way to get that to make a realistic version of the card?
+
+> Can't you take our best render, then add some noise to is for the image gen model to fix
+
+> What about 98% noise and an image as example?
+
+> You should also evaluate if any of the results can be used to help up the realism of our renders? Even if image gen route is good, I want the staying point as realistic as possible
+
+Carried by: RND-181, RND-178.
+
+### U096 · 23 Dec 2026, on the review site
+
+> The bumps don't look real. They look too smooth and even. It gives them a very computer generated look
+
+> Remember folding and such does permanently deform paper. I assume that's because there are internal micro tears or something.
+
+Carried by: RND-184.
