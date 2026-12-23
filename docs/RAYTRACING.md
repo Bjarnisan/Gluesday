@@ -523,9 +523,17 @@ still picked out, so cards get the black pair.
 
 A flat polished blade mirrors the window all over and reads as white paper, whatever colour the steel is given. So no blade is flat:
 each is crowned across, bent along and rolled its own way (in the normals), which leaves the lamp as a streak with an edge and lets the
-rest mirror the room; the surface is a little rough, and duller in smears. Both points come down to the table. Checked in the picture
-under six lights: no blade is white all over, though under the snow light much of a blade is still pale. Still short of a photograph:
-real blades look more satin and grainy, and the handles end at the steel in a slanted stub.
+rest mirror the room; the surface is satin, with fine grinding lines from edge to back and duller smears. Both points come down to the
+table. The plastic ends round over the steel. Checked in the picture under six lights: no blade is white all over, though under the snow
+and kitchen lights much of a blade is still pale. Still short of a photograph: the steel mirrors smooth bands rather than a room, and
+the handles are too clean, with no mould line.
+
+What is left, as named by fresh blind viewers (23 Dec; six renders 7-10 % 'photograph', four real photos 90-98 %): the steel shows
+smooth light and dark bands where a room should show, with even grinding and no nicks; the handles have no mould line, dust or wear; the
+joint has no depth and the screw no washer. Part of the score is the test itself: the six renders share one card, offcuts and wood.
+Measured: under snow light 25 % and under kitchen light 1 % of the steel's pixels are still nearly pure white (>= 245 of 255).
+Triangles cost nothing that could be measured: halving every thing's mesh gave the same samples per second (medians 55 to 59, with
+single runs swinging four-fold from other use of the GPU). That was measured before the blades' mesh was made finer.
 
 ## If we want a Python tracer as well
 
