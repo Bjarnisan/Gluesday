@@ -393,7 +393,8 @@ with the processor almost fully taken by other programs; they have not been repe
   `light: { second: 0 }` beside a shot number turns the second lamp off. **Measure shadows only in real shots, on a card as the program glues it**: pieces lifted by hand
   and light without a shot number gave numbers three to four times too good.
 - **The darkest places** (`black.ts`). In 108 photos of cards and paper the darkest thousandth, hundredth and twentieth of the picture are at 9, 18 and 36 of
-  255; ours were at 22 to 39 and up, grey fog. More shadow is not the cure: the camera sets its black. After a shot is traced, `blackOf()` looks for its
+  255. But most of those have something black in them (print, a pen, a dark table). In 22 where nothing is black and the darkest place is a shadow at the paper it is at 37, half of them
+  between 27 and 50; a white card of ours is at 41, so nothing is missing there. After a shot is traced, `blackOf()` looks for its
   darkest places and takes part of that away, only below middle grey (`PIVOT`), so white and mid tones stay to a tenth of a step. A black card keeps its paper.
 - **The dark end of the curve** (`photo/wgsl.ts` `straight`). Below middle grey a shot goes down more gently than it did (and than `take: null` still does): with the steep end, black paper came
   out at 0.010 of white where a real one has 0.019, and a shadow that keeps a tenth of the light kept a twentieth. White moves by less than a tenth of a step in the curve itself. The copy of the curve
