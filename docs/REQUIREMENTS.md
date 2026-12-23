@@ -1973,6 +1973,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: 22 Dec. Asked on the review site "Should the white strip along a torn edge be wider?", after pictures in Standard, 3D paper and Ray traced: "Yes, wider everywhere" (owner).
 - Check: On a torn sheet of 80 mm the widest places are over 1.6 and under 3.3 mm and a tenth of the edge has under 0.2 mm; the mean falls from Kindergarten over Weekend crafter to Master; a letter stroke of 4.5 mm gains less than 0.12 mm; Standard, 3D paper, Ray traced and its photo draw the same strip.
 - Evidence: `app/src/cut/tornLine.ts` coreGap (`wide`, `across`, `turn`, WIDE_MAX_MM), `app/src/cut/torn.ts` TORN.wide and lostRuns, `app/src/build/rasterize.ts` stampTornLine, `app/src/build/burnPiece.ts` STRIP_BURNS, `app/src/raytrace/materials.ts` faceTexture. Tests: `tornLine.test.ts` "wide in places and nearly gone in others", "a wide band is broader across the fibres", "a barb the hand made keeps its print", "a wide band runs out where the back skin takes over", "fire takes the strip where it burns", "is carried in the G field below 0"; `materials.test.ts` "draws the torn band where the second line says". Mean width round the 80 mm tree, 4 seeds, before and after: Daycare 0.62 and 0.87 mm, Kindergarten 0.57 and 0.86, Weekend crafter 0.46 and 0.75, Master 0.41 and 0.64, God-like 0.45 and 0.68; one place in a hundred is wider than 2.3 mm at Weekend crafter (1.2 before).
+- Evidence: The line where the print ends is as rough as on three real torn sheets, at every length from a quarter of a millimetre to 4 mm (their scale is a guess, so the range is wide). Test: `tornLine.test.ts` "as rough as on real sheets". A smoother line was tried on 23 Dec and dropped: at God-like it was smoother than any real sheet.
 - Note: These are the pieces. For the card's own torn edge see CUT-180. At Daycare a curl of the paper of about 1 mm can still be bare all through.
 
 **CUT-180 · The card's own torn edge is a real tear** — *Partly met* (owner: team/card-tear) · user
@@ -2084,6 +2085,14 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: Photograph a card of torn printed strips, close, in the first shot and in soft light.
 - Evidence: `app/src/raytrace/shape/tear.ts` (frayed, coreTone, hazy), `app/src/raytrace/materials.ts` (tornBand), `app/src/raytrace/shape/life.ts` (strained, sloped). Tests: `tornLift.test.ts`, `shape.test.ts`. Measured on two real photos: the face is at most 0.6 L lighter or darker towards the tear, ours 0.6 to 1.9 (before up to 5).
 - Note: The depth of the shadow comes from the light of the shot. In the real photos it is 23 to 24 L deep and 2.5 to 3.4 mm wide; ours is 42 to 47 L and 1 mm in the hard first shot, 13 L and 0.6 to 1 mm in soft light. Only two real photos, both in soft light. No blind test of the new edge yet.
+
+**CUT-200 · Block letters are round from Weekend crafter up, in straight lines below** — *Met* (owner: team/scissor-strokes) · user
+
+- The curves of the block letters (O, D, B, R, S) are drawn round at Weekend crafter, Master paper artist and God-like. At Daycare and Kindergarten they are cut in straight lines, so an O has about eight sides.
+- Source: 23 Dec. Asked whether the best levels should get round letters too, the owner said "Yes, round at every level", and "Kindergarten should still have straight lines". The question came from a blind test in which whole cards were told from real ones by letters cut into odd polygons: the font laid every curve out in 45 degree steps before the scissors came.
+- Check: Write MERRY ANNA BOB OSLO in block letters at each level. The O is round at Weekend crafter and above and has straight sides at Kindergarten and Daycare.
+- Evidence: `app/src/fonts/paperFonts.ts` (drawnRound). Tests: `roundLetters.test.ts`, `drawnByHand.test.ts`. Share of the bends in curves that turn in one spot, block letters of 30 mm: Weekend crafter 54 to 25 %, Master 64 to 24 %, God-like 68 to 17 %; Daycare (35 %) and Kindergarten (38 %) as before. In photos of real letters it is 21 % (a child's), 16 % and 14 % (adults'), only three photos.
+- Note: Small round holes (about 1 mm radius, in the B and R of 20 mm letters) can still end in a point, also at God-like: scissors cannot steer round so tightly (`minFeatureMm`). Letters for pinking shears keep their eight-sided outline under the teeth.
 
 ### Superseded in CUT
 
