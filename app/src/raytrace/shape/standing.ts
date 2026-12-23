@@ -170,6 +170,8 @@ const LOOSE = 0.09;
  * side where the back page shows.
  */
 const FROM_LAMP = 0.35, BESIDE = -0.4;
+/** The wall of a pop-up is turned further: its pieces throw their shadows beside themselves, where one sees them. */
+const WALL_FROM_LAMP = 0.75;
 
 /** Rigid move: rows of the turn, then the shift. */
 type Move = [V3, V3, V3, V3];
@@ -270,14 +272,16 @@ export function stand(project: Project, card: FoldedCard, shot: CardShot, lampAz
   const rest = putDown(spots), q: V3 = [0, 0, 0];
   // turned about the upright, so that the light falls over the front from the side
   let spin = 0, yaw: number | undefined;
-  if (up) {
+  if (up || shot.popup) {
     const p: V3 = [0, 0, 0], m: V3 = [0, 0, 0];
-    raw.front(W / 2, -H / 2, b.t + ground('front', W / 2, -H / 2), 0, 0, 1, p, m);
+    // (a pop-up: its back wall, seen from before the floor)
+    const to: PageId = up ? 'front' : 'inside-left';
+    raw[to](W / 2, -H / 2, b.t + ground(to, W / 2, -H / 2), 0, 0, 1, p, m);
     run(rest, m, q, false);
-    const want = FROM_LAMP - lampAz;
+    const want = (up ? FROM_LAMP : WALL_FROM_LAMP) - lampAz;
     spin = want - Math.atan2(q[1], q[0]);
     // (an eye at azimuth e, y up, is the camera's yaw e + 90 degrees)
-    yaw = ((want + BESIDE) * 180) / Math.PI + 90;
+    yaw = ((want + (up ? BESIDE : 0)) * 180) / Math.PI + 90;
   }
   const c = Math.cos(spin), s = Math.sin(spin);
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, top = 0;
@@ -299,6 +303,7 @@ export function stand(project: Project, card: FoldedCard, shot: CardShot, lampAz
   });
   const face: V3 = [0, 0, 0], shown: PageId = shot.pose === 'open' ? 'inside-right' : 'front';
   place[shown](W / 2, H / 2, b.t + ground(shown, W / 2, -H / 2), 0, 0, 1, face, [0, 0, 0]);
+  if (shot.popup) { const a: V3 = [0, 0, 0]; place['inside-left'](W / 2, 0.6 * H, b.t, 0, 0, 1, a, [0, 0, 0]); for (let i = 0; i < 3; i++) face[i] = (face[i] + a[i]) / 2; }
   const seen = (['front', 'back', 'inside-left', 'inside-right'] as const).map((page): [V3, V3] => { const p: V3 = [0, 0, 0], m: V3 = [0, 0, 1]; place[page](W / 2, H / 2, b.t, 0, 0, 1, p, m); return [p, m]; });
   // (corners and the middle of the sides are enough to frame it)
   const points = moved.filter((_, k) => { const j = Math.floor(k / 25) % 41, i = k % 25; return j % 20 === 0 && (i === 0 || i === 24); }).map((p): V3 => [p[0] - x0, p[1] - y0, p[2] + TABLE_Z]);
