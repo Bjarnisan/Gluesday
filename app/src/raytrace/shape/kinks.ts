@@ -27,6 +27,8 @@ export interface Kink {
   rest: number;
   /** 0..1, for the look of the line. */
   broken: number;
+  /** As high and as broken all along: a fold that was made on purpose, or by the hand that cut. */
+  even?: true;
   box: [number, number, number, number];
 }
 export interface Handled {
@@ -104,6 +106,33 @@ export function kinksOf(seed: number, o: Handled): Kink[] {
   return out;
 }
 
+/** A fold from the cutting, `strength` as in CutResult.creases; mm of the sheet, v up. */
+export interface CutFold { a: readonly [number, number]; b: readonly [number, number]; strength: number }
+/**
+ * Paper that slipped in the blades, was bent over at a tip or folded under at an edge: really folded, so far more broken than a dent. No ruler was
+ * laid along it: it wanders a little, and it stands up along most of its length by a few hundredths.
+ */
+export function cutKinks(seed: number, folds: readonly CutFold[], o: Omit<Handled, 'box'>): Kink[] {
+  if (!(o.wear > 0.05)) return [];
+  const out: Kink[] = [], r = mulberry32(hashSeed(seed, 'cut-folds')), wide = YIELD.wide(o), bell = (): number => r() + r() + r() + r() + r() + r() - 3;
+  for (const { a, b, strength } of folds) {
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (long < 1.5) continue;
+    const ux = (b[0] - a[0]) / long, uy = (b[1] - a[1]) / long, steps = Math.max(3, Math.round(long / 0.5)), at: [number, number][] = [], most = Math.min(0.45, 0.03 * long);
+    let off = 0, tilt = 0;
+    for (let i = 0; i <= steps; i++) {
+      tilt = 0.8 * tilt + 0.05 * bell(); off = Math.min(most, Math.max(-most, 0.95 * off + (long / steps) * tilt));
+      at.push([a[0] + (ux * long * i) / steps - uy * off, a[1] + (uy * long * i) / steps + ux * off]);
+    }
+    const high = Math.min(MOST_MM, 0.015 + 0.09 * strength) * (0.8 + 0.4 * r()) * (r() < 0.7 ? 1 : -1), far = Math.min(6, 1.5 + 0.12 * long) * (0.8 + 0.4 * r()), near = Math.max(1.2 * wide, 0.4 * far), side = r() < 0.5, e = far + 2;
+    out.push({
+      at, long, peak: 0.5, high, left: side ? near : far, right: side ? far : near, wide, rest: 0, broken: Math.min(1, Math.max(0, 0.5 + (strength - 0.3) / 1.3)), even: true,
+      box: [Math.min(a[0], b[0]) - e, Math.min(a[1], b[1]) - e, Math.max(a[0], b[0]) + e, Math.max(a[1], b[1]) + e],
+    });
+  }
+  return out;
+}
+
 /** Nearest place on a line: how far off (+ to its left) and how far along, mm. */
 function near(k: Kink, x: number, y: number): [number, number] {
   let best = 1e9, d = 0, along = 0, run = 0;
@@ -116,7 +145,7 @@ function near(k: Kink, x: number, y: number): [number, number] {
 }
 const inBox = (k: Kink, x: number, y: number): boolean => x > k.box[0] && x < k.box[2] && y > k.box[1] && y < k.box[3];
 /** How much of its height it has here: from nothing at its ends straight up to its peak, and level there for a while, so that the faces beside it are flat. */
-const share = (k: Kink, s: number): number => { const p = k.peak * k.long; return Math.min(1, Math.max(0, 1.5 * (s < p ? s / p : (k.long - s) / (k.long - p)))); };
+const share = (k: Kink, s: number): number => { if (k.even) return Math.min(1, Math.max(0, Math.min(s, k.long - s) / Math.min(2, 0.3 * k.long))); const p = k.peak * k.long; return Math.min(1, Math.max(0, 1.5 * (s < p ? s / p : (k.long - s) / (k.long - p)))); };
 
 /** What the kinks add to the height of the sheet, mm. */
 export function kinkHeight(kinks: readonly Kink[]): (u: number, v: number) => number {
