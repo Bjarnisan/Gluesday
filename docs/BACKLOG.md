@@ -16,7 +16,7 @@ Owner, 23 Dec 11:45: "I want you to wrap up stuff that isn't improving realism".
 2. White card and plain paper: the third blind test, the slanting streaks, then into main (`team/white-card`, `team/plain-paper`).
 3. Torn edges in photos and in every view (`team/scissor-strokes`), then a new blind test of edges.
 4. Light in photos: evening shadows, the contact line under a standing card, streaks on the inside page (`team/ray-photo`).
-5. Hot glue: the slow good version, glue across pieces at different heights as one skin, then the quick version (`team/hot-glue`, `exp/glue-cross`, GLU-162).
+5. Hot glue: the slow good version, glue across pieces at different heights as one skin, then the quick version (`team/hot-glue`, `exp/glue-cross`, GLU-162). New shapes (`team/hot-glue` e7012708) and clear glue (`team/ray-matter` 03d4f7e1) approved together 23 Dec, picture shown to the owner. Left before it goes in: the pulled tips look carved, a thread starts on bare paper, Daycare too tidy, small regular bumps along the rim. Then glue pressed under a piece.
 6. Materials: tape, dyed paper, felt, yarn (`team/ray-matter`, `team/ray-shape`).
 7. Recreating the same six real cards again with all models, compared with only the card visible.
 8. A piece that was crumpled and put back shows a made-up pattern of bumps instead of the creases it really got (DOC-168; first noted here as "never drawn", which was wrong). Being replaced with the real creases on the other computer, `cloud/piece-creases`. The photo part is judged here.
