@@ -131,6 +131,8 @@ export function clingClassOfPaper(paperTypeId: string): number {
     case 'washi':
       return 1;
     case 'watercolor':
+    case 'watercolor-smooth':
+    case 'watercolor-rough':
       return 2;
     case 'cardboard':
       return 3;

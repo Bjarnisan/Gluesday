@@ -8,6 +8,7 @@ import { videoSink, type Video } from '../film/sink';
 import { candleOut } from '../model/candle';
 import { groupIndex } from '../model/groups';
 import type { Project } from '../model/types';
+import { asRectangle } from '../model/cardShapes';
 import { exportSize } from '../render/capture/caps';
 import { FLAME_FPS, LOOP_S, STEADY, flameAt, type Flame } from './flame';
 
@@ -33,6 +34,7 @@ export function lightingAt(t: number): { day: number; flame: Flame } {
 }
 
 export function flameFilm(project: Project, o: { signal?: AbortSignal; onProgress?(p: number): void; want?: 'auto' | 'webm' } = {}): Promise<Video & { seconds: number }> {
+  project = asRectangle(project);
   return onEngine(project, async (engine) => {
     const one = exportSize(project, 1);
     const scale = Math.min(1, LONG / Math.max(one.w, one.h));

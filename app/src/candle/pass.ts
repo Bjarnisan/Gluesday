@@ -27,12 +27,16 @@ import type { PieceCache } from '../render/resources';
 import { resolvePrintMode, type Region } from '../render/Renderer';
 import { FULLSCREEN_VS } from '../render/shaders/finish';
 import { PIECE_VS } from '../render/shaders/piece';
-import { GLUE_TRANSLUCENCY, clamp, hexToRgb, matScale } from '../render/util';
+import { paperGrainAngle } from '../render/paperGrainAngle';
+import { GLUE_TRANSLUCENCY, clamp, hash01, hexToRgb, matScale } from '../render/util';
 import { hashSeed, Rng } from '../util/random';
 import { paintFlat, paintShine } from './flat';
 import { tissueRings } from './tissue';
 import type { Flame } from './flame';
 import { BURN_FS, CARD_FS, CREASES_FS, DESK_FS, FLAT_FS, HOLE_FS, INK_FS, LIGHT_BENT_FS, LIGHT_FS, SEEN_FS, SHEET_FS, SMEAR_FS, TISSUE_FS, WINDOW_FS } from './shaders';
+
+/** How much the lines of laid paper show against the light. */
+const laidOf = (paper: PaperType): number => (paper.id === 'laid' ? 0.13 : 0);
 
 export interface CandleHost {
   kit: GLKit;
@@ -41,6 +45,8 @@ export interface CandleHost {
   noise(): WebGLTexture;
   picture(input: RenderInput): { tex: WebGLTexture; w: number; h: number } | null;
   creases(project: Project): ReturnType<CreasePass['sheet']>;
+  /** Tells the program where a card with a shape ends (shaders/cardTear.ts). `scale`: target px per card px. */
+  outline(p: Program, project: Project, scale: number): void;
   /** The card's cocoa stain as the flat picture multiplies by it; null on a clean card. */
   spill(project: Project): WebGLTexture | null;
   /** The card's burn as a texture over the card (rgb multiplies, a = hole); null for a card that was never on fire. */
@@ -122,6 +128,7 @@ export class CandlePass {
       .f('u_vp', ...vp).f('u_view', view.panX, view.panY, view.zoom, view.dpr)
       .f('u_card', project.canvas.widthPx, project.canvas.heightPx).f('u_pxPerMm', project.canvas.dpi / 25.4);
     const p = kit.program('candle-desk', FULLSCREEN_VS, DESK_FS).f('u_add', 0);
+    this.host.outline(p, project, view.zoom * view.dpr);
     kit.drawQuad();
     const k = flameLight(light) * flame.k;
     gl.blendColor(k, k, k, 1);
@@ -428,7 +435,7 @@ export class CandlePass {
     this.quad(kit.program('candle-card', PIECE_VS, CARD_FS), view, mat3Translate(0, 0), W, H)
       .tex('u_noise', this.host.noise()).tex('u_img', img ? img.tex : this.host.cache.dummyTex())
       .f('u_hasImg', img ? 1 : 0).f('u_imgMap', ...((r ? [r.x, r.y, 1 / r.w, 1 / r.h] : [0, 0, 1, 1]) as [number, number, number, number]))
-      .f('u_seed', 11, 47).f('u_paper', paper.metallic ? 0 : T, dyePower, cv, 1).f('u_base', ...lin(img ? b.paper.tint ?? paper.baseColor : b.color), 1).f('u_pxPerMm', k);
+      .f('u_laid', W >= H ? 1 : 0, W >= H ? 0 : 1, laidOf(paper)).f('u_seed', 11, 47).f('u_paper', paper.metallic ? 0 : T, dyePower, cv, 1).f('u_base', ...lin(img ? b.paper.tint ?? paper.baseColor : b.color), 1).f('u_pxPerMm', k);
     kit.drawQuad();
   }
 
@@ -510,9 +517,11 @@ export class CandlePass {
           continue;
         }
         const tex = this.pieceTex(piece, project), m = this.matrix(rl, piece), pp = this.paperOf(rl, piece);
+        // (the way of its grain on the card: as Renderer, which lays the same sheet)
+        const ga = paperGrainAngle(piece, hash01(rl.layer.id, 'grain') < 0.5 ? 0 : Math.PI / 2), gx = Math.cos(ga) / matScale(m), gy = Math.sin(ga) / matScale(m);
         this.quad(kit.program('candle-sheet', PIECE_VS, SHEET_FS), view, m, piece.width, piece.height)
           .tex('u_noise', this.host.noise()).tex('u_albedo', tex.albedo).tex('u_fields', tex.fields).tex('u_glue', tex.glue ?? this.host.cache.dummyTex())
-          .f('u_seed', piece.seed % 199, piece.seed % 157).f('u_k', reg.scale * matScale(m)).f('u_pxPerMm', k)
+          .f('u_laid', m[0] * gx + m[3] * gy, m[1] * gx + m[4] * gy, laidOf(piece.paper)).f('u_seed', piece.seed % 199, piece.seed % 157).f('u_k', reg.scale * matScale(m)).f('u_pxPerMm', k)
           .f('u_paper', ...pp.par).f('u_base', ...pp.base).f('u_tint', ...pp.tint).f('u_glueGain', tex.glue ? pp.gain : 0)
           .f('u_card', project.canvas.widthPx, project.canvas.heightPx);
         kit.drawQuad();
@@ -598,6 +607,7 @@ export class CandlePass {
       .f('u_waver', flame.x, flame.y, flame.k)
       .f('u_mip', Math.max(0, Math.log2(1.5 * k * reg.scale)))
       .f('u_expo', nightExposure(cardThrough(input.project)));
+    this.host.outline(p, input.project, reg.scale);
     kit.drawQuad();
   }
 }

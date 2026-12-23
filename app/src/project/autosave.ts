@@ -30,12 +30,16 @@
  *     opening another card)
  * A write that blocks the main thread for > 150 ms raises the debounce (logged at debug).
  * Two failures in a row show ONE toast (again only after a success and new failures).
+ * A card whose size in pixels could not be restored is not written over the last copy that can. One that is only too heavy
+ * for a card file is written: this store has no such limit, and may then be the only copy. Either is said once per card.
  */
 import type { AssetMeta, ID, Project } from '../model/types';
 import { useStore, withStepIds } from '../state/store';
 import { clearAssets, getAssetBlob, getAssetMeta, hasAsset, registerAsset } from '../assets/assetStore';
+import { cleanStoredBlob } from '../assets/cleanImage';
 import { getBlobRecord, getRecord, idbAvailable, openDb, writeBatch } from './idb';
 import { referencedAssetIds } from './zip';
+import { canvasTooLarge, tooHeavy } from './limits';
 import { allLayers } from '../model/pages';
 import type { AutosaveHistoryV1, RecoverySummary } from './history/format';
 import { encodeRecordHistory, restoreRecordHistory, summarizeRecordHistory } from './history/record';
@@ -441,6 +445,21 @@ async function writeTimed(op: { records: Record<string, unknown>; putBlobs: Reco
   return { mainThreadMs };
 }
 
+/** The card (its id) the person was told about: once, not at every write. */
+let toldTooBig: ID | null = null;
+
+/** False when this card could not be restored, so the last copy that can stays. Says so once; also when only a card file could not hold it. */
+function mayReplaceLastCopy(project: Project, ids: readonly ID[]): boolean {
+  const canvas = canvasTooLarge(project.canvas.widthPx, project.canvas.heightPx);
+  const heavy = canvas ? null : tooHeavy(ids.length, ids.reduce((n, id) => n + (getAssetBlob(id)?.size ?? 0), 0));
+  if ((canvas || heavy) && toldTooBig !== project.id) {
+    toldTooBig = project.id;
+    log.warn('autosave', `the open card is too big to open again: ${canvas ?? heavy}`);
+    toast(canvas ? `${canvas} The automatic copy from before is kept, and this card is not copied over it.` : `This card has grown too big to be opened again from a saved file. Take away pictures you do not need (Assets tab) before you save.`, 'warn', 12_000);
+  }
+  return !canvas;
+}
+
 function onWriteFailure(e: unknown): void {
   const reason = describeAutosaveError(e);
   log.warn('autosave', `autosave failed: ${reason}`, e);
@@ -481,6 +500,7 @@ export function autosaveNow(force = false): Promise<boolean> {
       if (!force && project === lastProject && clean === lastClean && st.future === lastFuture) return false;
       const t0 = performance.now();
       const { ids, history } = recordContent(st, project, clean);
+      if (!clean && !mayReplaceLastCopy(project, ids)) return false;
       const prepMs = performance.now() - t0;
       // read the keys every time: another window may have added or removed records and blobs
       const keys = await withTimeout(readStoreKeys(), WRITE_TIMEOUT_MS, 'reading the autosave');
@@ -574,6 +594,7 @@ function writeOnHide(): void {
     const clean = !st.dirty;
     if (project === lastProject && clean === lastClean && st.future === lastFuture) return;
     const { ids, history } = recordContent(st, project, clean);
+    if (!clean && !mayReplaceLastCopy(project, ids)) return;
     const known = knownBlobs ?? new Set<string>();
     const now = Date.now();
     const me = ownerId();
@@ -843,7 +864,8 @@ export async function restoreRecoveryNow(which: 'recovery' | 'recovery-prev' = '
     const blobs: [AssetMeta, Blob][] = [];
     for (const id of rec.assetIds) {
       const b = await getBlobRecord<BlobRecord>(id);
-      if (b?.blob) blobs.push([rec.project.assets?.[id] ?? b.meta, b.blob]);
+      // (a copy kept before pictures lost their camera notes on the way in: they go now)
+      if (b?.blob) blobs.push([rec.project.assets?.[id] ?? b.meta, await cleanStoredBlob(b.blob).catch(() => b.blob)]);
       else missing.push(rec.project.assets?.[id]?.name ?? id);
     }
     clearAssets();

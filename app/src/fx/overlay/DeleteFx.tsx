@@ -12,7 +12,7 @@ import { useHands } from '../../hands/settings';
 import { Mood } from '../mood';
 import { watchMood } from '../moodWatch';
 import { engineHost } from './host';
-import { OverlayStage } from './stage';
+import { leaveHands, OverlayStage } from './stage';
 import { useRenderMode } from '../../state/renderMode';
 
 export function DeleteFx() {
@@ -23,7 +23,10 @@ export function DeleteFx() {
     const mood = new Mood();
     const now = (): number => performance.now();
     const stage = new OverlayStage(canvas, engineHost(() => canvas.parentElement?.querySelector<HTMLCanvasElement>('.viewport-canvas') ?? null));
-    const stops = [installDirector(useStore, { stage, mood, now, reducedMotion: prefersReducedMotion }), watchMood(mood, now), () => stage.dispose()];
+    const drop = (): void => stage.dropHands();
+    window.addEventListener('pointerdown', drop, true);
+    leaveHands.ready();
+    const stops = [() => window.removeEventListener('pointerdown', drop, true), useHands.subscribe(() => void leaveHands.ready()), installDirector(useStore, { stage, mood, now, reducedMotion: prefersReducedMotion }), watchMood(mood, now), () => stage.dispose()];
     return () => stops.forEach((f) => f());
   }, []);
   return (

@@ -12,6 +12,7 @@ import { tapeOutline, tapePose } from '../glue/tapePose';
 import { captureFor, resolveCapture, withCapture } from '../model/capture';
 import { groupIndex } from '../model/groups';
 import { resolveLook } from '../model/look';
+import { asRectangle } from '../model/cardShapes';
 import type { Layer, Project } from '../model/types';
 import { mat3Apply, type Mat3 } from '../render/glkit';
 import { candleOut } from '../model/candle';
@@ -46,7 +47,7 @@ function drawEngine(): { get: () => Promise<Engine>; dispose: () => void } {
 /** The card with nothing photographed about it: its own light, no camera look, no table. */
 function flatCard(p: Project): Project {
   const capture = captureFor('clean', { clean: { vignette: 0, grain: 0 }, whiteBalance: 'mood', seed: resolveCapture(p.finish).seed });
-  return { ...candleOut(p), finish: withCapture({ ...p.finish, showSurface: false }, capture) };
+  return { ...candleOut(asRectangle(p)), finish: withCapture({ ...p.finish, showSurface: false }, capture) };
 }
 
 // ---- patches: a small mask (and colour) somewhere on the card ------------------------------------

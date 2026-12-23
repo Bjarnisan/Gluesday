@@ -13,6 +13,7 @@ import type { GroupSet } from './groups';
 import type { BurnMap } from './burn';
 import type { SpillMap } from './spill';
 import { creaseView } from '../crumple/record';
+import { asRectangle } from './cardShapes';
 import { backLayers } from '../craftbox/backSide';
 import type { Background, ID, Layer, PeelMark, Project, RGB } from './types';
 
@@ -149,7 +150,8 @@ export function pageProject(p: Project, page: PageId): Project {
   // (a page on its own still shows the back of what is sewn through it)
   const behind = backLayers({ ...next, opening: switchPage(p, page).opening });
   if (behind.length) next.sewnBack = behind;
-  return next;
+  // (a card that opens is a rectangle for now: cut to a shape it needs a straight stretch left at its fold)
+  return asRectangle(next);
 }
 
 /** The pieces of every page. */

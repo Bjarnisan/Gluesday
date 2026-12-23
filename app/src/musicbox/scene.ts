@@ -24,6 +24,7 @@ const PLATE_U = -34;
 
 /** The room the fitting takes on the card. */
 export const FOOT = { u0: SLIT_U - 6, u1: 0, v0: CRANK_V - 48, v1: HALF + 20 };
+export const FOOT_LOW = { ...FOOT, v0: -FOOT.v1, v1: -FOOT.v0 };
 
 export interface Mount {
   /** The point on the card's edge at the middle of the strip, film px. */
@@ -33,6 +34,8 @@ export interface Mount {
   angle: number;
   /** Length of the card under which the strip runs. */
   under: number;
+  /** The crank is at the other end of the roller. */
+  low?: boolean;
 }
 
 /** How far the hand that fitted it was off. All 0 = exact. */
@@ -324,15 +327,15 @@ function roller(g: Ctx, p: BoxPose, lit: 1 | -1): void {
 }
 
 /** The crank on the roller's axle: a cardboard cog, its split pin through the card, an arm and a red knob. */
-function crank(g: Ctx, p: BoxPose, lit: 1 | -1): void {
-  const a = (-p.s * SLOT_PX) / ROLL_R, x = ROLL_U, y = CRANK_V;
+function crank(g: Ctx, p: BoxPose, lit: 1 | -1, low = false): void {
+  const a = (-p.s * SLOT_PX) / ROLL_R, x = ROLL_U, y = low ? -CRANK_V : CRANK_V;
   const off = p.craft.rough * 3;
   g.save();
   shadow(g, 3, 3, 4);
   g.strokeStyle = '#aeb4bd';
   g.lineWidth = 8;
   g.beginPath();
-  g.moveTo(x, -HALF - 18);
+  g.moveTo(x, low ? HALF + 18 : -HALF - 18);
   g.lineTo(x, y);
   g.stroke();
   g.restore();
@@ -380,6 +383,12 @@ function crank(g: Ctx, p: BoxPose, lit: 1 | -1): void {
   g.stroke();
 }
 
+/** Where the knob of the crank is, film px. */
+export function knobAt(m: Mount, s: number): [number, number] {
+  const a = (-s * SLOT_PX) / ROLL_R, u = ROLL_U + 53 * Math.cos(a), v = (m.low ? -CRANK_V : CRANK_V) + 53 * Math.sin(a), c = Math.cos(m.angle), n = Math.sin(m.angle);
+  return [m.x + u * c - v * n, m.y + u * n + v * c];
+}
+
 /** What lies on top of the card. Paint it after the card. */
 export function paintOver(g: Ctx, m: Mount, p: BoxPose): void {
   enter(g, m);
@@ -390,6 +399,6 @@ export function paintOver(g: Ctx, m: Mount, p: BoxPose): void {
   slit(g, line, lit);
   roller(g, p, lit);
   comb(g, p, lit);
-  crank(g, p, lit);
+  crank(g, p, lit, m.low);
   g.restore();
 }

@@ -415,7 +415,7 @@ export interface ZipHooks {
   extraEntries?: (projectJson: Uint8Array) => Record<string, Uint8Array>;
 }
 
-/** UnpackedProject.raw (role H3a): access to what unzipSync already inflated. */
+/** UnpackedProject.raw (role H3a): the rest of the file. A picture is unpacked when it is asked for. */
 export interface UnpackedRaw {
   prefix: string;
   /** The project.json bytes exactly as stored (before BOM stripping). */

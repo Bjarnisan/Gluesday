@@ -19,7 +19,7 @@ import type { LightInfo, RenderInput } from '../../render/contracts';
 import { panelSheet } from '../../sheet/card';
 import { SceneBuilder, type Mesh3D, type Scene3D } from '../../three/scene3d';
 import type { Folds } from '../../three/scene3d/photo';
-import { behind, bookSize, liftOf, onPage, panelSpan, placedPages, slopeAt, type Book, type Map3, type V3 } from '../../ui/pages/card3d/book';
+import { alongFold, behind, bookSize, ease, runOut, liftOf, onPage, panelSpan, placedPages, slopeAt, type Book, type Map3, type V3 } from '../../ui/pages/card3d/book';
 import { bookFrom, nominalTarget, opened, reachOf } from '../../ui/pages/card3d/folded';
 import { foldShape } from '../../ui/pages/foldLine';
 import { hashSeed } from '../../util/random';
@@ -36,6 +36,8 @@ const pagesOf = <T>(f: (page: PageId) => T): Pages<T> => Object.fromEntries(PAGE
 // ------------------------------------------------------------------ the sheets
 /** Lattice of a panel, mm: over the round of the fold, where the fold ends, and out on the panel; along the fold. A crumpled card needs more. */
 const ROUND_STEP = 0.05, ROUND_TO = 1.2, OUT_STEP = 2.5, ALONG = 3, CREASED = 0.6;
+/** The two halves reach this far past the crease, into each other: with a hair of a gap light came through, a dotted line. */
+const PAST = 0.02;
 
 function columns(width: number, most: number): number[] {
   const out: number[] = [];
@@ -56,7 +58,7 @@ function columns(width: number, most: number): number[] {
 export function panel(b: Book, page: PageId): Mesh3D {
   const { Hc, Wc } = bookSize(b), { t, W, H } = b, { edgeX, outerX } = panelSpan(b, page), local = onPage(b, page), lift = liftOf(b, page);
   const creased = !!b.crumple && !b.crumple.gentle, ground = b.crumple?.ground[page] ?? (() => 0);
-  const cols = columns(Wc, creased ? CREASED : OUT_STEP), NY = Math.ceil(Hc / (creased ? CREASED : ALONG));
+  const cols = columns(Wc, creased ? CREASED : OUT_STEP).map((c, i) => (i ? c : -PAST)), NY = Math.ceil(Hc / (creased ? CREASED : ALONG));
   const nx = cols.length, walls = page === 'front' || page === 'inside-right' ? 2 * (nx - 1) + NY : 0, count = nx * (NY + 1) + 4 * walls;
   const position = new Float32Array(3 * count), normal = new Float32Array(3 * count), uv = new Float32Array(2 * count);
   let at = 0;
@@ -117,7 +119,7 @@ export function* foldedCard(project: Project, given: Pages<RenderInput>, light: 
     heights.set(p, yield* LIFE.folds(p));
     scenes[page] = yield* new SceneBuilder().buildSteps(inputs[page], { light, photo: LIFE, flat: true });
   }
-  const book: Book = { ...bookFrom(pagesOf((page) => inputs[page].project), project.opening!.fold, scenes, panelSheet(inputs.front.project), (p) => heights.get(p) ?? null), fine: true };
+  const book: Book = { ...bookFrom(pagesOf((page) => inputs[page].project), project.opening!.fold, scenes, panelSheet(inputs.front.project), (p) => heights.get(p) ?? null, RUN_MM), fine: true };
   for (const page of PAGE_IDS) {
     yield;
     const [card, ...rest] = scenes[page].sheets;
@@ -127,16 +129,47 @@ export function* foldedCard(project: Project, given: Pages<RenderInput>, light: 
   return { book, scenes, inputs };
 }
 
+// ------------------------------------------------------------------ the fold of a crumpled card
+/** The creases come so close to the fold (3D paper lets them run out over 20 mm, book.ts FOLD_MM), and the fold gives way this much. */
+const RUN_MM = 7, GIVES = 0.8;
+
+/**
+ * The card was folded first and crumpled later, so its fold is no longer straight: it goes where the creases that cross it push it. Along the
+ * fold both panels are moved by one and the same way, D: there each of the two lies as high as its own creases want it, as nearly as both can
+ * have their way. Off the fold a panel goes over from D to its own height. Null: a smooth card, whose fold stays as it was scored.
+ */
+function pushed(b: Book, theta: number, placed: (page: PageId) => Map3): ((page: PageId, x: number, y: number) => V3 | null) | null {
+  const { crumple } = b;
+  if (!crumple || crumple.gentle) return null;
+  const { Hc } = bookSize(b), STEP = 0.5, count = Math.ceil(Hc / STEP) + 1, D: V3[] = [], p: V3 = [0, 0, 0], a: V3 = [0, 0, 0], c: V3 = [0, 0, 0];
+  placed('front')(b.W / 2, -b.H / 2, 0, 0, 0, 1, p, a);
+  placed('back')(b.W / 2, -b.H / 2, 0, 0, 0, 1, p, c);
+  const dot = a[0] * c[0] + a[1] * c[1] + a[2] * c[2], EASY = 1.12, det = EASY * EASY - dot * dot, swung = (crumple.top * theta) / Math.PI;
+  const one = panelSpan(b, 'front').edgeX, two = panelSpan(b, 'inside-right').edgeX, there = onPage(b, 'front'), other = onPage(b, 'inside-right');
+  for (let i = 0; i < count; i++) {
+    const y = -Math.min(Hc, i * STEP), u = crumple.ground.front(...there(one(y), y)) - swung, v = -crumple.ground['inside-right'](...other(two(y), y));
+    const s = (GIVES * (EASY * u - dot * v)) / det, t = (GIVES * (EASY * v - dot * u)) / det;
+    D.push([s * a[0] + t * c[0], s * a[1] + t * c[1], s * a[2] + t * c[2]]);
+  }
+  return (page, x, y) => {
+    const w = 1 - ease(runOut(b, page, x, y, b.crease) / RUN_MM);
+    if (w <= 0) return null;
+    const at = Math.min(count - 1.001, Math.max(0, -alongFold(b, page, x, y) / STEP)), i = Math.floor(at), k = at - i;
+    return [0, 1, 2].map((q) => w * (D[i][q] + (D[i + 1][q] - D[i][q]) * k)) as V3;
+  };
+}
+
 // ------------------------------------------------------------------ how it stands
 /** The table lies this much under z = 0 (photo/table.ts GAP_MM); the lowest spot of the card touches it. */
 const TABLE_Z = -0.049;
 /** No hand puts a card down twice at the same angle: so much more or less open, radians. */
 const LOOSE = 0.09;
 /**
- * The front is turned so far from the lamp, and the camera stands so far beside the front, towards the lamp. Turned the same way as in 3D
- * paper (cardView.ts ASIDE, EYE_ASIDE) but further: there the light comes over one's shoulder, and the shadow hides behind the card.
+ * The front is turned so far from the lamp: nearly square to it, as one holds a card one is proud of to the window, and the back page is left
+ * in half shade (0.95 lit the back more than the front; -0.45 leaves the back in the dark). The camera stands so far beside the front, on the
+ * side where the back page shows.
  */
-const FROM_LAMP = 0.95, BESIDE = -0.4;
+const FROM_LAMP = 0.35, BESIDE = -0.4;
 
 /** Rigid move: rows of the turn, then the shift. */
 type Move = [V3, V3, V3, V3];
@@ -195,17 +228,9 @@ export function stand(project: Project, card: FoldedCard, shot: CardShot, lampAz
   const loose = up && shot.angle === undefined ? LOOSE * (2 * (hashSeed(project.id, 'put down') / 4294967296) - 1) : 0;
   const theta = opened(reachOf(project, b), (shot.angle ?? nominalTarget(shot.pose, fold)) + loose);
   const placed = placedPages(b, { theta, lag: 0, stand: up ? 1 : 0, flip: 0 });
-  // (the book's tent has its fold right above the middle of its feet only when it is open at a right angle: book.ts carry)
-  const askew = up && fold === 'top' ? theta - Math.PI / 2 : 0, ca = Math.cos(askew), sa = Math.sin(askew);
-  const map = (page: PageId): Map3 => {
-    const f = placed(page);
-    return !askew ? f : (x, y, z, nx, ny, nz, p, n) => {
-      f(x, y, z, nx, ny, nz, p, n);
-      for (const v of [p, n]) [v[1], v[2]] = [ca * v[1] - sa * v[2], sa * v[1] + ca * v[2]];
-    };
-  };
+  const push = pushed(b, theta, placed), NONE: V3 = [0, 0, 0], OFF: V3 = [0, 0, 0], DIR: V3 = [0, 0, 0];
   const raw = pagesOf((page): Map3 => {
-    const f = map(page), lift = liftOf(b, page), { now, gentle } = lift;
+    const f = placed(page), lift = liftOf(b, page), { now, gentle } = lift;
     return (x, y, z, nx, ny, nz, p, n) => {
       const h = lift(x, y, z);
       if (now && gentle) {
@@ -216,6 +241,19 @@ export function stand(project: Project, card: FoldedCard, shot: CardShot, lampAz
       } else if (now) {
         const [, dx, dy] = now(x, y);
         f(x + dx, y + dy, h, nx, ny, nz, p, n);
+        const g = push?.(page, x, y);
+        if (!g) return;
+        for (let i = 0; i < 3; i++) p[i] += g[i];
+        // the surface leans with it: what the push grows by along the page is taken off the normal
+        const m: V3 = [n[0], n[1], n[2]], E = 0.4;
+        for (const [ex, ey] of [[1, 0], [0, 1]] as const) {
+          const u = push!(page, x - E * ex, y - E * ey) ?? NONE, v = push!(page, x + E * ex, y + E * ey) ?? NONE;
+          const grow = ((v[0] - u[0]) * m[0] + (v[1] - u[1]) * m[1] + (v[2] - u[2]) * m[2]) / (2 * E);
+          f(x + dx, y + dy, h, ex, ey, 0, OFF, DIR);
+          for (let i = 0; i < 3; i++) n[i] -= grow * DIR[i];
+        }
+        const l = 1 / (Math.hypot(n[0], n[1], n[2]) || 1);
+        n[0] *= l; n[1] *= l; n[2] *= l;
       } else f(x, y, h, nx, ny, nz, p, n);
     };
   });

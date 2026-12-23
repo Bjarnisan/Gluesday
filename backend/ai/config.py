@@ -6,6 +6,7 @@ because it pins HF_HOME to backend/models (the Hugging Face cache lives inside t
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -14,7 +15,20 @@ REPO_DIR = BACKEND_DIR.parent
 MODELS_DIR = BACKEND_DIR / "models"
 PROJECTS_DIR = Path(os.environ.get("CCC_PROJECTS_DIR", REPO_DIR / "projects"))
 REFERENCES_DIR = REPO_DIR / "references"
-DIST_DIR = REPO_DIR / "app" / "dist"
+
+
+def _dist(want: str, default: Path) -> tuple[Path, str]:
+    """The built app to serve. Another folder (the test build) only from the environment, and only one that is a built app:
+    everything in it can be read by any page of the app."""
+    if not want:
+        return default, ""
+    p = Path(want).resolve()
+    if (p / "index.html").is_file() and (p / "assets").is_dir():
+        return p, ""
+    return default, "CCC_DIST_DIR is ignored: that folder is not a built app (it needs index.html and assets)."
+
+
+DIST_DIR, DIST_WARNING = _dist(os.environ.get("CCC_DIST_DIR", ""), REPO_DIR / "app" / "dist")
 
 os.environ["HF_HOME"] = str(MODELS_DIR)
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
@@ -40,7 +54,8 @@ class ModelSpec:
     extra: dict = field(default_factory=dict)
 
 
-# All repos are the publishers' official repos. Revisions pinned to the commits verified on 2026-12-17.
+# All repos are the publishers' official repos. Revisions pinned to the commits verified on 2026-12-17 (sam3: 12-22).
+# Weights are fetched and loaded as .safetensors only (plain numbers; other weight formats can carry code).
 MODELS: dict[str, ModelSpec] = {
     "sam2": ModelSpec(
         key="sam2",
@@ -54,7 +69,7 @@ MODELS: dict[str, ModelSpec] = {
     "sam3": ModelSpec(
         key="sam3",
         repo="facebook/sam3",
-        revision="main",
+        revision="3c879f39826c281e95690f02c7821c4de09afae7",
         allow=("*.json", "merges.txt", "vocab.json", "model.safetensors"),
         licence="SAM License (Meta)",
         size_gb=3.5,
@@ -108,7 +123,8 @@ MODELS: dict[str, ModelSpec] = {
         key="flux2_klein",
         repo="black-forest-labs/FLUX.2-klein-4B",
         revision="e7b7dc27f91deacad38e78976d1f2b499d76a294",
-        allow=("model_index.json", "scheduler/*", "text_encoder/*", "tokenizer/*", "transformer/*", "vae/*"),
+        allow=("*.json", "text_encoder/*.safetensors", "tokenizer/*.txt", "tokenizer/*.jinja",
+               "transformer/*.safetensors", "vae/*.safetensors"),
         licence="Apache-2.0",
         size_gb=16.0,
         purpose="quality generator (FLUX.2 [klein] 4B, 4-step distilled)",
@@ -122,5 +138,20 @@ FEATURES = {
     "generate": ("sdxl_base", "sdxl_lightning", "flux2_klein"),
 }
 
-HOST = os.environ.get("CCC_HOST", "127.0.0.1")
+
+def _host(want: str, allow: bool) -> tuple[str, str]:
+    """(address to listen on, warning). The backend has no password, so it leaves this computer only when that was
+    asked for twice: CCC_HOST and CCC_ALLOW_NETWORK=1."""
+    want = want.strip() or "127.0.0.1"
+    if want.lower() in ("localhost", "::1") or re.fullmatch(r"127(\.\d{1,3}){3}", want):
+        return want, ""
+    if not allow:
+        return "127.0.0.1", (f"CCC_HOST={want} is ignored: other computers could then reach your projects and the AI "
+                             "without a password. Listening on 127.0.0.1. If you really want it, also set "
+                             "CCC_ALLOW_NETWORK=1.")
+    return want, (f"Listening on {want}: OTHER COMPUTERS ON THE NETWORK CAN REACH THIS SERVER. There is no password: "
+                  "they can read, change and delete your projects. Unset CCC_HOST to stop this.")
+
+
+HOST, HOST_WARNING = _host(os.environ.get("CCC_HOST", ""), os.environ.get("CCC_ALLOW_NETWORK", "0") == "1")
 PORT = int(os.environ.get("CCC_PORT", "8765"))

@@ -1,5 +1,6 @@
 node_modules/
 app/dist/
+app/dist-test/
 tools/
 backend/.venv/
 backend/models/

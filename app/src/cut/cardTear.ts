@@ -1,7 +1,7 @@
 /**
  * The torn edge of the card itself: one outline and one second line (where the printed skin ends) for the whole card, made by the
  * tear of the pieces (cutPiece -> torn.ts), so it follows the kind of paper, its grain and the maker's skill like theirs. Made once
- * per card; every view, the photo and print take it from here. Same card, same tear.
+ * per card. This is the tear of a rectangle; who wants to know where the card ends asks cut/cardOutline.ts. Same card, same tear.
  *
  * Coordinates: card px, (0, 0) = the upper left corner of the card.
  */
@@ -89,6 +89,9 @@ const keyOf = (o: CardTearSpec): string =>
 
 type TornCard = Pick<Project, 'id' | 'styleId' | 'pieceDefaults' | 'canvas' | 'background'>;
 
+/** Ladder skill of who made the card. */
+export const makerSkill = (p: Pick<Project, 'styleId' | 'pieceDefaults'>): number => p.pieceDefaults?.skill ?? styleDefaultOf(p.styleId, 'skill');
+
 /** What the tear of this card is made from; null = its edge is not torn. */
 export function cardTearSpec(p: TornCard): CardTearSpec | null {
   const { background: bg, canvas } = p;
@@ -97,7 +100,7 @@ export function cardTearSpec(p: TornCard): CardTearSpec | null {
   const printMode = !bg.imageAssetId ? 'none' : bg.paper.printMode === 'none' ? 'photo' : bg.paper.printMode;
   return {
     widthPx: canvas.widthPx, heightPx: canvas.heightPx, pxPerMm: canvas.dpi / 25.4,
-    paper: { ...bg.paper, printMode }, skill: p.pieceDefaults?.skill ?? styleDefaultOf(p.styleId, 'skill'), seed: hashSeed(p.id, 'card-tear'),
+    paper: { ...bg.paper, printMode }, skill: makerSkill(p), seed: hashSeed(p.id, 'card-tear'),
   };
 }
 

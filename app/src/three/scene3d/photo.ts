@@ -3,7 +3,8 @@
  * numbers live with the renderer (raytrace/shape/life.ts); without it the scene is what it always was, to the last bit.
  */
 import type { BuiltPiece } from '../../build/types';
-import type { Project, TapeLayer } from '../../model/types';
+import type { Ring } from '../../geometry/polygon';
+import type { PieceLook, Project, TapeLayer } from '../../model/types';
 import type { CreaseHeights } from '../../crumple/heights';
 
 /** A torn edge as a shape, at sheet mm. */
@@ -23,6 +24,35 @@ export interface Folds extends CreaseHeights {
   cracks: { width: number; height: number; data: Uint8Array } | null;
 }
 
+/** Height (mm, never below 0) a piece rises over what carries it, at sheet mm (u right, v up) and its distance to the outline. */
+export interface Lies {
+  (u: number, v: number, edgeMm: number): number;
+  /** 1 where the glue holds it down: there it touches, whatever else would lift it. */
+  held?(u: number, v: number): number;
+}
+
+/** A window that was cut into the card and into what lies on it: world mm, y up. */
+export interface Opening {
+  id: string;
+  rings: Ring[];
+  /** It goes through so many of RenderInput.layers, from the bottom, and through the card. */
+  at: number;
+  /** Colour of the tissue paper behind it (#rrggbb); null: an open hole. */
+  tissue: string | null;
+  look?: PieceLook;
+  seed: number;
+}
+export interface Hole extends Opening {
+  /** Part of a mesh key. */
+  key: string;
+  /** Distance to the hole, mm: + outside it. */
+  outside(X: number, Y: number): number;
+  /** Paper with these outlines without what lay in the hole; null = the hole does not reach it. */
+  cut(paper: Ring[]): Ring[] | null;
+  /** The scrap of tissue behind it: outlines, distance to them (+ outside), and how far it stands off the back of the card, mm. */
+  scrap: { rings: Ring[]; outside(X: number, Y: number): number; z(X: number, Y: number): number } | null;
+}
+
 export interface PhotoShape {
   /** Part of every mesh key. */
   key: string;
@@ -36,6 +66,7 @@ export interface PhotoShape {
   /** Thickness of a cut sheet at so far from its edge, as a share: the blades squeeze the rim. `rimMm`: that wide. */
   rimMm: number;
   rim(skill: number, edgeMm: number): number;
+  hole(o: Opening, project: Project): Hole;
   /** The torn edge of a piece. `field`: a channel of its fields at sheet mm; `mm`: per texel. */
   tear(field: (ch: number, u: number, v: number) => number, mm: number, seed: number): Tear;
   /** A snowflake that was folded in twelve and cut (snowflake/): paper that can be folded so is this thick at most, and this stiff; its
@@ -43,6 +74,14 @@ export interface PhotoShape {
   snow: { thicknessMm: number; stiffness: number; lift: number };
   /** Height of a strip of tape over what carries it: u along it, v across, mm. */
   tape(l: TapeLayer): (u: number, v: number, edgeMm: number) => number;
-  /** Height (mm, never below 0) a piece rises over what carries it, at sheet mm (u right, v up) and its distance to the outline. */
-  piece(p: BuiltPiece, o: { mm: number; skill: number; grain: number; spacing: number }): (u: number, v: number, edgeMm: number) => number;
+  piece(p: BuiltPiece, o: { mm: number; skill: number; grain: number; spacing: number }): Lies;
+  /** A piece crosses the edge of what it lies on in a bend so many times wider than in the live picture: long and faint. */
+  over: number;
+  /** Height of a loose edge or corner from what the piece's own field says, mm: faint lift everywhere is none. */
+  lifted(mm: number): number;
+  /**
+   * The one place of a piece that stands clear, as height (mm) at sheet mm; null = it lies down. `at`: the highest place of its own lift
+   * field, sheet mm, and `peak` what that says there, mm. `edge`: distance to the outline, + inside.
+   */
+  comesUp(p: BuiltPiece, o: { mm: number; skill: number; peak: number; at: readonly [number, number]; edge(u: number, v: number): number }): ((u: number, v: number) => number) | null;
 }

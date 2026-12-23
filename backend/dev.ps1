@@ -84,7 +84,7 @@ if ($running) {
 
 if (-not (Test-Path $py)) {
     Write-Host "No venv at $py. Create it:" -ForegroundColor Red
-    Write-Host "  py -3.12 -m venv backend\.venv; backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt"
+    Write-Host "  py -3.12 -m venv backend\.venv; backend\.venv\Scripts\python.exe -m pip install --require-hashes -r backend\requirements.lock.txt"
     exit 1
 }
 

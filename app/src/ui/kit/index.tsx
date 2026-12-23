@@ -33,6 +33,7 @@ import { chipsKeyDown } from './radioKeys';
 export { chipsKeyDown, radioTarget } from './radioKeys';
 export { CRAFT_LIMITS } from './paperCraft';
 import { PaperSelect } from './PaperSelect';
+import { PAPER } from '../../model/paperColours';
 export { PaperSelect, type PaperSelectOption } from './PaperSelect';
 
 type Children = { children?: React.ReactNode };
@@ -674,7 +675,7 @@ export function TextArea(props: { value: string; onChange: (v: string) => void; 
 
 /** The default colour swatches: paper colours for any occasion (model/occasions.ts STOCK). The old name is kept so that
  * the panels that import it need no change. */
-export const CHRISTMAS_SWATCHES = ['#b31c1b', '#d3551d', '#f8c243', '#fadf53', '#2d6a2c', '#46b091', '#3784b3', '#34578d', '#292f56', '#614c83', '#df8f92', '#f1cec8', '#f4efe2', '#ffffff', '#141312', '#7a4b2b'];
+export const CHRISTMAS_SWATCHES = [PAPER.red, '#d3551d', '#f8c243', '#fadf53', '#2d6a2c', '#46b091', '#3784b3', '#34578d', '#292f56', '#614c83', '#df8f92', '#f1cec8', '#f4efe2', '#ffffff', PAPER.black, '#7a4b2b'];
 
 export interface SwatchGroup {
   label: string;

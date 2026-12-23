@@ -1,16 +1,19 @@
 /**
- * The torn edge of the card on the graphics card: made once per card (cut/cardTear.ts), read by shaders/cardTear.ts. Making it takes a
+ * The card's outline (cut/cardOutline.ts: a torn edge, a card with a shape) on the graphics card, read by shaders/cardTear.ts. Making it takes a
  * few tenths of a second, so while a slider is dragged the app keeps the tear it has and makes the new one when the hand rests.
  */
 import { cardEdgeField } from '../build/cardEdgeField';
-import { cardTear, cardTearKey, type CardTear } from '../cut/cardTear';
+import { cardOutline, cardOutlineKey, type CardOutline } from '../cut/cardOutline';
 import type { Project } from '../model/types';
 import type { GLKit, Program } from './glkit';
 
 /** As far out as the mip levels of neighbouring strips do not run into each other where they are read. */
 const MAX_LOD = 2.5;
 
-export interface CardTearOn { tear: CardTear; tex: WebGLTexture; size: [number, number]; inMm: number; cell: number; outPx: number }
+/** A picture of the whole card has no neighbours to run into. */
+const WHOLE_MAX_LOD = 4;
+
+export interface CardTearOn { tear: CardOutline; tex: WebGLTexture; size: [number, number]; inMm: number; cell: number; outPx: number }
 
 /** How long the hand must rest (ms). */
 const REST_MS = 160;
@@ -24,9 +27,9 @@ export class CardTearTex {
 
   constructor(private readonly kit: GLKit) {}
 
-  /** Null: the card is not torn. `later`: an older tear of a card of this size will do for now (`wait` tells when to draw again). */
+  /** Null: the card is a plain rectangle. `later`: an older outline of a card of this size will do for now (`wait` tells when to draw again). */
   of(p: Project, later = false): CardTearOn | null {
-    const key = cardTearKey(p);
+    const key = cardOutlineKey(p);
     if (!key) return this.rest();
     if (this.made?.tear.key === key) return this.settle(), this.made;
     if (later && this.made && this.made.tear.widthPx === p.canvas.widthPx && this.made.tear.heightPx === p.canvas.heightPx) {
@@ -48,10 +51,10 @@ export class CardTearTex {
 
   private make(p: Project): CardTearOn | null {
     this.rest();
-    const tear = cardTear(p);
+    const tear = cardOutline(p);
     if (!tear || this.kit.gl.isContextLost()) return null;
     const { gl } = this.kit, f = cardEdgeField(tear);
-    const tex = this.kit.texture({ width: f.width, height: f.height, internalFormat: gl.RGBA16F, format: gl.RGBA, type: gl.FLOAT, data: f.data, filter: gl.LINEAR, wrap: gl.CLAMP_TO_EDGE, mipmap: this.kit.colorBufferFloat });
+    const tex = this.kit.texture({ width: f.width, height: f.height, internalFormat: f.channels === 1 ? gl.R16F : gl.RGBA16F, format: f.channels === 1 ? gl.RED : gl.RGBA, type: gl.FLOAT, data: f.data, filter: gl.LINEAR, wrap: gl.CLAMP_TO_EDGE, mipmap: this.kit.colorBufferFloat });
     return (this.made = { tear, tex, size: [f.width, f.height], inMm: f.inMm, cell: f.cell, outPx: f.outPx });
   }
 
@@ -64,7 +67,7 @@ export class CardTearTex {
 
 /** The uniforms of CARD_TEAR. `scale`: target px per card px. */
 export function setTear(p: Program, kit: GLKit, t: CardTearOn | null, scale: number, dummy: WebGLTexture): Program {
-  const lod = t && kit.colorBufferFloat ? Math.min(MAX_LOD, Math.max(0, Math.log2(1 / (scale * t.cell)) - 0.5)) : 0;
-  p.tex('u_tear', t?.tex ?? dummy).f('u_tearA', t ? 1 : 0, t?.cell ?? 1, t?.outPx ?? 0, lod);
+  const lod = t && kit.colorBufferFloat ? Math.min(t.tear.shaped ? WHOLE_MAX_LOD : MAX_LOD, Math.max(0, Math.log2(1 / (scale * t.cell)) - 0.5)) : 0;
+  p.tex('u_tear', t?.tex ?? dummy).f('u_tearA', t ? (t.tear.shaped ? 2 : 1) : 0, t?.cell ?? 1, t?.outPx ?? 0, lod);
   return p.f('u_tearSize', t?.size[0] ?? 1, t?.size[1] ?? 1, t?.inMm ?? 0);
 }
