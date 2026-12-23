@@ -567,7 +567,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const { yawDeg, tiltDeg, zoom } = orbit;
     const c = this.eye;
     const yaw = (yawDeg * Math.PI) / 180, tilt = (tiltDeg * Math.PI) / 180;
-    const diag = Math.hypot(scene.widthMm, scene.heightMm);
+    const out = 2 * (scene.roomMm ?? 0), diag = Math.hypot(scene.widthMm + out, scene.heightMm + out);
     c.fov = ORBIT_FOV;
     c.aspect = w / h;
     const up = Math.tan((ORBIT_FOV * Math.PI) / 360);
@@ -654,8 +654,9 @@ interface Tilted {
 /** How far the card reaches from the middle of the picture, sideways and up (tangents of the angles), with a little air for its shadow. */
 function cardHalf(c: THREE.PerspectiveCamera, s: Scene3D): [number, number] {
   const p = new THREE.Vector3();
+  const o = s.roomMm ?? 0;
   let x = 0, y = 0;
-  for (const X of [0, s.widthMm]) for (const Y of [0, -s.heightMm]) for (const Z of [0, s.topMm]) {
+  for (const X of [-o, s.widthMm + o]) for (const Y of [o, -s.heightMm - o]) for (const Z of [0, s.topMm]) {
     p.set(X, Y, Z).applyMatrix4(c.matrixWorldInverse);
     x = Math.max(x, Math.abs(p.x / p.z));
     y = Math.max(y, Math.abs(p.y / p.z));
@@ -672,7 +673,7 @@ export function frameHalf(card: readonly [number, number], up: number, window: n
 }
 
 /** What the shadow maps of the tilted view cover: the card and 20 mm round it, and as far as the shadow of a standing one falls (at most 250 mm). */
-export function standingBounds(s: Pick<Scene3D, 'widthMm' | 'heightMm' | 'topMm' | 'lights'>): Bounds2 {
+export function standingBounds(s: Pick<Scene3D, 'widthMm' | 'heightMm' | 'topMm' | 'lights' | 'roomMm'>): Bounds2 {
   const b = { x0: 0, x1: s.widthMm, y0: -s.heightMm, y1: 0 };
   for (const { direction: [x, y, z] } of s.lights) {
     const far = (v: number): number => Math.max(-250, Math.min(250, (-v / Math.max(z, 0.05)) * s.topMm));
@@ -684,12 +685,14 @@ export function standingBounds(s: Pick<Scene3D, 'widthMm' | 'heightMm' | 'topMm'
   }
   // (a low flat card keeps its sharp maps)
   const flat = s.topMm < 20 ? { x0: 0, x1: s.widthMm, y0: -s.heightMm, y1: 0 } : b;
-  return { x0: flat.x0 - 20, x1: flat.x1 + 20, y0: flat.y0 - 20, y1: flat.y1 + 20 };
+  const m = 20 + (s.roomMm ?? 0);
+  return { x0: flat.x0 - m, x1: flat.x1 + m, y0: flat.y0 - m, y1: flat.y1 + m };
 }
 
 /** The card-plane rectangle whose light matters for what is seen in `b`: paper above it is seen where its rays cross the plane. */
 function shadowBounds(b: Bounds2, s: Scene3D): Bounds2 {
   // (a point at height z looks its light up at most 6 z further on, for the lowest light that matters)
   const m = Math.min(25, 0.5 + 3 * (s.topMm - s.cardThicknessMm));
-  return { x0: Math.max(-30, b.x0 - m), y0: Math.max(-s.heightMm - 30, b.y0 - m), x1: Math.min(s.widthMm + 30, b.x1 + m), y1: Math.min(30, b.y1 + m) };
+  const most = 30 + (s.roomMm ?? 0);
+  return { x0: Math.max(-most, b.x0 - m), y0: Math.max(-s.heightMm - most, b.y0 - m), x1: Math.min(s.widthMm + most, b.x1 + m), y1: Math.min(most, b.y1 + m) };
 }

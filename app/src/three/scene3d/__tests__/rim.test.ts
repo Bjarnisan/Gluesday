@@ -1,0 +1,131 @@
+/** A card with a shape in 3D and in a photo (CUT-190, CUT-192): the sheet, the pieces and the ground end at one and the same edge, and what may stick out does. */
+import { beforeAll, describe, expect, it } from 'vitest';
+import { cardOutline } from '../../../cut/cardOutline';
+import { cutAway, distanceTo, keptInside, liesWithin } from '../../../geometry/cutAway';
+import { signedArea, type Ring } from '../../../geometry/polygon';
+import { reachOf, type CardShapeKind } from '../../../model/cardShapes';
+import { createProject, createShapeLayer } from '../../../model/factory';
+import type { Project, ShapeLayer } from '../../../model/types';
+import { ANGLES, aim, shotSize } from '../../../raytrace/photo/camera';
+import { LIFE } from '../../../raytrace/shape/life';
+import { setSeededRandom } from '../../../util/random';
+import { SceneBuilder, type Scene3D } from '..';
+import { rimOf } from '../rim';
+
+let E: typeof import('../../../engine/Engine');
+beforeAll(async () => {
+  const g = globalThis as { requestAnimationFrame?: (cb: () => void) => number };
+  if (!g.requestAnimationFrame) g.requestAnimationFrame = () => 0;
+  E = await import('../../../engine/Engine');
+  E.engine.builder.setWorkers(false);
+}, 90000);
+
+/** A card with one square of paper, its middle at x, y (shares of the card), a quarter of the card wide. */
+async function card(shape: CardShapeKind | null, x: number, y: number, out = false): Promise<Project> {
+  setSeededRandom(1);
+  const p = createProject({ dpi: 100 }), { widthPx: W, heightPx: H } = p.canvas;
+  p.id = 'rim';
+  if (shape) p.background = { ...p.background, shape: { v: 1, kind: shape }, edge: 'scissors' };
+  if (out) p.background = { ...p.background, overEdge: 'out' };
+  const l = createShapeLayer(p, 'rect', '#c03028') as ShapeLayer;
+  p.layers = [{ ...l, id: 'piece', seed: 7, width: 0.25 * W, height: 0.25 * W, transform: { ...l.transform, x: x * W, y: y * H, scale: 1, rotation: 0 }, look: { ...l.look, cut: { ...l.look.cut, skill: 1 } } }];
+  setSeededRandom(null);
+  for (const q of p.layers) await E.engine.builder.ensure(p, q);
+  return p;
+}
+const scene = (p: Project, photo = false): Scene3D => new SceneBuilder().build(E.engine.renderInput(p), photo ? { photo: LIFE } : {});
+const piece = (s: Scene3D) => s.sheets.find((q) => q.id.startsWith('piece/') && q.kind === 'paper');
+const area = (rings: readonly Ring[]): number => Math.abs(rings.reduce((a, r) => a + signedArea(r), 0));
+/** The size of a sheet's face, mm2, seen from above. */
+function face(s: Scene3D['sheets'][number]): number {
+  const { position: p, index, groups: [g] } = s.mesh;
+  let a = 0;
+  for (let t = g.start; t < g.start + g.count; t += 3) {
+    const [i, j, k] = [3 * index[t], 3 * index[t + 1], 3 * index[t + 2]];
+    a += ((p[j] - p[i]) * (p[k + 1] - p[i + 1]) - (p[k] - p[i]) * (p[j + 1] - p[i + 1])) / 2;
+  }
+  return Math.abs(a);
+}
+
+describe('outlines cut by outlines', () => {
+  const square = (x: number, y: number, s: number): Ring => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
+  it('what is left inside and what is left outside make up the whole', () => {
+    const paper = [square(0, 0, 20)], other = [square(10, 10, 20)];
+    expect(liesWithin([square(5, 5, 5)], paper)).toBe(true);
+    expect(liesWithin(other, paper)).toBe(false);
+    expect(area(keptInside(other, paper))).toBeCloseTo(100, 0);
+    expect(area(cutAway(other, paper))).toBeCloseTo(300, 0);
+  });
+  it('distance: + outside, and no further than asked', () => {
+    const d = distanceTo([square(0, 0, 20)], 15);
+    expect(d(10, 10)).toBeLessThan(-9);
+    expect(d(25, 10)).toBeCloseTo(5, 0);
+    expect(d(200, 10)).toBe(15);
+  });
+});
+
+describe('the edge of the card in the scene', { timeout: 90000 }, () => {
+  it('a plain rectangle has none: build.ts goes its old way', async () => {
+    const p = await card(null, 0.5, 0.5);
+    expect(rimOf(p)).toBeNull();
+    expect(scene(p).roomMm).toBeUndefined();
+  });
+
+  for (const photo of [false, true]) it(`${photo ? 'photo' : 'live'}: the sheet is the outline that is cut in Standard`, async () => {
+    for (const kind of ['heart', 'stamp', 'tag'] as const) {
+      const p = await card(kind, 0.5, 0.4), o = cardOutline(p)!, s = scene(p, photo).sheets[0];
+      // (a blade slants the wall by a tenth of a millimetre)
+      const want = area(o.rings) / o.pxPerMm ** 2;
+      expect(Math.abs(face(s) / want - 1), kind).toBeLessThan(0.02);
+      expect(s.mesh.position.every(Number.isFinite)).toBe(true);
+    }
+  });
+
+  it('a piece ends at the edge, is not there beside it, or sticks out', async () => {
+    // (low on the left of a heart there is no card)
+    const whole = face(piece(scene(await card(null, 0.5, 0.5)))!);
+    const cut = await card('heart', 0.25, 0.62), rim = rimOf(cut)!, there = piece(scene(cut))!;
+    expect(face(there)).toBeGreaterThan(0.1 * whole);
+    expect(face(there)).toBeLessThan(0.9 * whole);
+    for (let k = 0; k < there.mesh.position.length; k += 3) expect(rim.inside(there.mesh.position[k], there.mesh.position[k + 1])).toBeGreaterThan(-0.3);
+    expect(piece(scene(await card('heart', 0.13, 0.87)))).toBeUndefined();
+    expect(face(piece(scene(await card('heart', 0.25, 0.62, true)))!) / whole).toBeCloseTo(1, 1);
+  });
+
+  for (const photo of [false, true]) it(`${photo ? 'photo' : 'live'}: what sticks out goes straight on over the table; what lies beside the card lies on it`, async () => {
+    const s = scene(await card(null, 1, 0.5, true), photo), { position: p } = piece(s)!.mesh, W = s.widthMm;
+    let low = Infinity, high = -Infinity;
+    for (let k = 0; k < p.length; k += 3) if (p[k] > W + 2) { low = Math.min(low, p[k + 2]); high = Math.max(high, p[k + 2]); }
+    expect(low).toBeGreaterThan(0.05);
+    expect(high).toBeLessThan(s.cardThicknessMm + 3);
+    expect(s.roomMm).toBeGreaterThan(0.12 * W);
+    const beside = piece(scene(await card(null, 1.2, 0.5, true), photo))!.mesh.position;
+    let foot = Infinity;
+    for (let k = 2; k < beside.length; k += 3) foot = Math.min(foot, beside[k]);
+    expect(foot).toBeLessThan(0.1);
+  });
+});
+
+describe('the camera of a photo', { timeout: 90000 }, () => {
+  it('stands where it stood when nothing sticks out, a card with a shape too', async () => {
+    for (const p of [await card(null, 0.5, 0.5), await card(null, 1, 0.5), await card('heart', 1, 0.5)]) {
+      const mm = 25.4 / p.canvas.dpi, w = p.canvas.widthPx * mm, h = p.canvas.heightPx * mm;
+      expect(reachOf(p)).toBeUndefined();
+      expect(shotSize(p, null)).toEqual([w, h]);
+      for (const a of ANGLES) expect(aim(a, w, h, 0.3, 0.75, -0.6, undefined, reachOf(p))).toEqual(aim(a, w, h, 0.3, 0.75, -0.6));
+    }
+  });
+  it('has all of what sticks out in the picture', async () => {
+    const p = await card(null, 1, 0.5, true), mm = 25.4 / p.canvas.dpi, w = p.canvas.widthPx * mm, h = p.canvas.heightPx * mm, reach = reachOf(p)!;
+    expect(reach[2]).toBeCloseTo(1.125 * w, 1);
+    expect(shotSize(p, null)[0]).toBeCloseTo(1.125 * w, 1);
+    for (const a of ANGLES.filter((q) => !q.at)) {
+      const c = aim(a, w, h, 0.3, 0.75, -0.6, undefined, reach), dot = (u: readonly number[], v: readonly number[]) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+      for (const [x, y] of [[reach[0], reach[1]], [reach[2], reach[1]], [reach[0], reach[3]], [reach[2], reach[3]]]) {
+        const q = [x - c.eye[0], y - c.eye[1], 0.3 - c.eye[2]], f = dot(q, c.forward);
+        expect(Math.abs(dot(q, c.right) / f / dot(c.right, c.right)), a.id).toBeLessThan(1.02);
+        expect(Math.abs(dot(q, c.down) / f / dot(c.down, c.down)), a.id).toBeLessThan(1.02);
+      }
+    }
+  });
+});

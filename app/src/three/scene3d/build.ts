@@ -338,8 +338,8 @@ export interface SceneOptions {
   flat?: boolean;
 }
 
-/** Paper that reaches over the edge of the card goes straight on, and hangs down the more the longer it is: this share of the card's thickness, after about so many mm. */
-const HANGS = 0.8, HANG_MM = 12;
+/** Paper that reaches over the edge of the card goes straight on, and sinks with the fourth power of its free length: a strip of printer paper 40 mm long by so many mm. */
+const SAG_MM = 0.8, SAG_AT_MM = 40;
 
 /** The card's sheet (sheet/card.ts) is asked for its height this far apart, mm: its narrowest fold is some 13 mm wide. */
 const SHEET_STEP_MM = 2;
@@ -445,7 +445,8 @@ export class SceneBuilder {
       if (photo && !known && j % 64 === 63) yield* this.pause();
       for (let i = 0; i < ground.w; i++) {
         const k = j * ground.w + i, x = ground.x0 + i * ground.cell, y = ground.y0 + j * ground.cell;
-        if (!known) z[k] = cardThick + bow(x, y);
+        // (its bend goes on for 2 mm; from there on what sticks out is not bent by it any more)
+        if (!known) z[k] = cardThick + (roomy.length ? bow(Math.min(W + 2, Math.max(-2, x)), Math.min(2, Math.max(-H - 2, y))) : bow(x, y));
         // (beside it lies the table; the bend itself goes on, for what reaches over the edge)
         if (inCard(x, y)) ground.z[k] = z[k];
       }
@@ -702,13 +703,16 @@ export class SceneBuilder {
     this.stats.meshed++;
     const F = spec.frame;
     const support = supportUnder(ground, box.x0, box.y0, box.x1, box.y1, coverOf(spec, ground.cell + (spec.over ?? 0)));
-    if ((this.rim || spec.out) && this.bare) {
+    // (a letter that lies quite beside the card, on nothing: on the table)
+    if ((this.rim || spec.out) && this.bare && (!spec.out || support.z.some((v) => v > 0))) {
       // (beyond its edge the card goes on, for what lies on it: paper does not fold down there)
       const { z } = this.bare, i0 = Math.round((support.x0 - ground.x0) / ground.cell), j0 = Math.round((support.y0 - ground.y0) / ground.cell);
-      const hangs = spec.out ? HANGS * this.cardMm * (1 - 0.5 * spec.stiffness) : 0;
+      const soft = spec.out ? SAG_MM * (1 - 0.6 * spec.stiffness) : 0;
       for (let j = 0, k = 0; j < support.h; j++) for (let i = 0; i < support.w; i++, k++) {
         const d = -this.toEdge(support.x0 + i * support.cell, support.y0 + j * support.cell);
-        if (d >= 0) support.z[k] = Math.max(support.z[k], z[Math.min(ground.h - 1, j0 + j) * ground.w + Math.min(ground.w - 1, i0 + i)] - hangs * (1 - Math.exp(-((d / HANG_MM) ** 2))));
+        if (d < 0) continue;
+        const flat = z[Math.min(ground.h - 1, j0 + j) * ground.w + Math.min(ground.w - 1, i0 + i)], most = 0.9 * flat;
+        support.z[k] = Math.max(support.z[k], flat - (soft ? most * (1 - Math.exp((-soft * (d / SAG_AT_MM) ** 4) / most)) : 0));
       }
     }
     yield* this.pause();

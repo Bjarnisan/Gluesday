@@ -16,7 +16,9 @@ mkdirSync(out, { recursive: true });
 const of = (kind) => ({ v: 1, kind });
 const CARDS = {
   plain: {},
-  heart: { shape: of('heart'), inside: 0.62 },
+  // (the outline of the first picture on the card, by the button "Same as ...")
+  own: { piece: true, inside: 0.42, down: 0.62 },
+  heart: { shape: of('heart'), inside: 0.55 },
   stamp: { shape: of('stamp') },
   torn: { edge: 'torn' },
   'torn-heart': { shape: of('heart'), edge: 'torn', inside: 0.62 },
@@ -44,7 +46,14 @@ await withDemo({ width: 1300, height: 1000, dpr: 1 }, async ({ page, errors }) =
   });
   for (const [name, card] of Object.entries(CARDS)) {
     if (only && !only.includes(name)) continue;
-    await page.evaluate((c) => {
+    await page.evaluate(async (c) => {
+      window.__store.setState({ project: window.__first });
+      if (c.piece) {
+        await window.__engine.whenIdle();
+        const { shapeFromPiece } = await import('/src/ui/cardShape/ops.ts');
+        if (!shapeFromPiece(window.__first.layers.find((l) => l.kind === 'image').id)) throw new Error('no outline');
+        c.shape = window.__store.getState().project.background.shape;
+      }
       const p = structuredClone(window.__first), { widthPx: W, heightPx: H } = p.canvas;
       p.background = { ...p.background, edge: c.edge ?? 'scissors' };
       if (c.shape) p.background.shape = c.shape;
@@ -52,7 +61,7 @@ await withDemo({ width: 1300, height: 1000, dpr: 1 }, async ({ page, errors }) =
       if (c.skill !== undefined) p.pieceDefaults = { ...p.pieceDefaults, skill: c.skill };
       p.finish = { ...p.finish, showSurface: true };
       // (all pieces moved in towards the middle, and smaller)
-      if (c.inside) for (const l of p.layers) if (l.transform) l.transform = { ...l.transform, x: W / 2 + (l.transform.x - W / 2) * c.inside, y: H * 0.47 + (l.transform.y - H / 2) * c.inside, scale: l.transform.scale * c.inside };
+      if (c.inside) for (const l of p.layers) if (l.transform) l.transform = { ...l.transform, x: W / 2 + (l.transform.x - W / 2) * c.inside, y: H * (c.down ?? 0.47) + (l.transform.y - H / 2) * c.inside, scale: l.transform.scale * c.inside };
       if (c.moved) {
         const at = [[0.02, 0.2, -0.2], [0.97, 0.35, 0.15], [0.3, 0.99, 0.1], [0.75, 0.02, -0.1]];
         p.layers.filter((l) => ['image', 'shape', 'text'].includes(l.kind)).slice(0, at.length).forEach((l, i) => { l.transform = { ...l.transform, x: at[i][0] * W, y: at[i][1] * H, rotation: at[i][2] }; });
