@@ -3,7 +3,11 @@
  * + - * / and Math.sqrt, which are exactly rounded in every engine, so the same input gives the same bytes everywhere
  * (the rule of sim/rng.ts). Pure and DOM-free.
  */
-import { draw, hash4 } from '../sim/rng';
+import * as rng from '../sim/rng';
+
+// Local names for helpers called per flake (as in blow2.ts): vitest's module runner reaches imports through getters,
+// which would keep them from being inlined. In the app and in plain Node this changes nothing.
+const { draw, hash4 } = rng;
 
 /** A bell that stands in for exp(-x), x >= 0: (1 + x/8)^-8. Within 6 % of exp(-x) up to x = 1, a slightly fatter tail after. */
 export function bell(x: number): number {
