@@ -306,7 +306,7 @@ function play(vp: HTMLElement, stage: Stage, project: Project, dpr: () => number
         const normal = unit(cross(sub(point(q, u + 0.35, v), point(q, u - 0.35, v)), sub(point(q, u, v + 0.35), point(q, u, v - 0.35))));
         data.set([...at, ...normal, mesh.uv[2 * i], mesh.uv[2 * i + 1]], i * 8);
       }
-      draws.push({ data, index: mesh.index, tex: texes.get(p)!, mode: 0 });
+      draws.push({ data, index: mesh.index, tex: texes.get(p)!, mode: 0, back: p.actor.back });
     }
     draws.push(...extra);
     const shot = { lamp, lean, cx: (panX + (widthPx * zoom) / 2) * d, cy: (panY + (heightPx * zoom) / 2) * d, pxPerMm: zoom * d * (dpi / 25.4), passes };

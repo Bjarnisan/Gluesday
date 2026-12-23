@@ -219,7 +219,13 @@ export function hides(keep: readonly Keep[], t: Strut, a: number): 0 | 1 | 2 {
   return out;
 }
 
-/** A strip at card x `x` from layer `l`, as high as it can go without cutting through anything. */
+/** Seen from someone who looks down on the card a strip rises about this much behind the piece for each mm it is long: does the piece hide all of it? */
+const isHidden = (l: Layer, t: Strut): boolean =>
+  [t.x0, (t.x0 + t.x1) / 2, t.x1].every((x) => solidAt([...l.piece.rects, ...(l.post ? [l.post] : [])], x - l.piece.cx, t.b + 0.6 * (l.a - t.pBack)));
+/** Lower than this share of its height a strip does not hold a piece upright. */
+const LOWEST = 0.3;
+
+/** A strip at card x `x` from layer `l`, where the piece hides it if there is such a place, else as high as it can go, without cutting through anything. */
 function strutAt(l: Layer, behind: readonly Layer[], x: number, half: number, allowed: (t: Strut) => boolean): Strut | null {
   const p = l.piece;
   const paper = [...p.rects, ...(l.post ? [l.post] : [])];
@@ -245,10 +251,8 @@ function strutAt(l: Layer, behind: readonly Layer[], x: number, half: number, al
     const s = out;
     if (behind.some((q) => q.struts.some((t) => t.x1 > s.x0 - 1 && t.x0 < s.x1 + 1 && Math.abs(t.b - s.b) < 2 && q.a > s.pBack + 0.01))) continue;
     if (!allowed(s)) continue;
-    // as high as it holds well, and better still where the piece itself hides it from someone looking down on the card
     high ??= s;
-    const seen = b + 0.6 * (l.a - s.pBack);
-    if (b >= 0.45 * p.h && xs.every((X) => solidAt(paper, X - p.cx, seen))) return s;
+    if (b >= LOWEST * p.h && isHidden(l, s)) return s;
   }
   return high;
 }
@@ -277,8 +281,8 @@ function layOut(pieces: readonly PieceIn[], D: number, keep: readonly Keep[]): {
     let lo = least;
     for (let j = 0; j < i; j++) if (xOverlap(order[j], p)) lo = Math.max(lo, depth[j] + GAP);
     if (lo > most[i] + 1e-9) return { fail: 'room' };
-    // short strips, and every piece at a depth of its own: 25 mm at the back to 45 mm at the front
-    const wish = order.length < 2 ? 35 : 25 + (20 * i) / (order.length - 1);
+    // short strips (a real one is hardly seen), and every piece at a depth of its own: 18 mm at the back to 34 mm at the front
+    const wish = order.length < 2 ? 26 : 18 + (16 * i) / (order.length - 1);
     depth.push(Math.max(lo, Math.min(most[i], wish)));
   }
   const moved = moveWords(keep.filter((k) => !ids.has(k.owner)), order.map((piece, i) => ({ piece, a: depth[i] })), D);
@@ -290,21 +294,23 @@ function layOut(pieces: readonly PieceIn[], D: number, keep: readonly Keep[]): {
     const f = feet(p);
     if (!f) return { fail: 'foot' };
     const l: Layer = { piece: p, a, struts: [], ...f };
-    const half = Math.max(4, Math.min(6, 0.07 * p.w));
+    // (at most about a third of the piece, but never too narrow to glue)
+    const half = Math.max(3, Math.min(6, 0.16 * p.w, Math.max(4, 0.07 * p.w)));
     const place = (worst: number): Strut[] => {
       const allowed = (t: Strut) => hides(wall, t, a) <= worst;
       const first = (set: number[]) => {
         let best: Strut | null = null;
         for (const k of set) {
           const s = strutAt(l, layers, p.cx + k * p.w, half, allowed);
-          // the one nearer the middle unless another can be clearly higher
-          if (s && (!best || s.b > best.b + 0.08 * p.h)) best = s;
+          // one that is not seen; of those the one nearer the middle, unless another can be clearly higher
+          const better = s && best ? Number(isHidden(l, s)) - Number(isHidden(l, best)) : 1;
+          if (s && (better > 0 || (better === 0 && s.b > best!.b + 0.08 * p.h))) best = s;
         }
         return best;
       };
       // a wide piece gets a strip on each side; else one, as near the middle as it can
       const two = p.w >= 70 ? [first([-0.32, -0.4, -0.22]), first([0.32, 0.4, 0.22])] : [];
-      if (two.length && two[0] && two[1] && two[1].x0 > two[0].x1 + 2 && Math.min(two[0].b, two[1].b) >= 0.4 * p.h) return [two[0], two[1]];
+      if (two.length && two[0] && two[1] && two[1].x0 > two[0].x1 + 2 && Math.min(two[0].b, two[1].b) >= LOWEST * p.h) return [two[0], two[1]];
       const one = first([0, -0.07, 0.07, -0.14, 0.14, -0.2, 0.2, -0.27, 0.27, -0.32, 0.32, -0.36, 0.36, -0.42, 0.42]);
       return one ? [one] : [];
     };

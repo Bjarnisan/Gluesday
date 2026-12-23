@@ -1,5 +1,6 @@
 /**
- * Hot glue that brings its own shape (PREPARED, not used by the program yet: nothing makes such a glue today).
+ * Hot glue that brings its own shape: its threads and bubbles, which a photo draws (fromScene3d.ts), and its body (fieldMesh, for tests and
+ * studies only: the program's comes from three/scene3d/glueMesh.ts).
  *
  * The glue simulation (glue/sim/joint) knows the height of the glue in every cell and where its threads and pulled tips lie.
  * For such a glue the dome of ./bead.ts must not be bulged on top: these two functions make the meshes directly.
@@ -103,6 +104,27 @@ export function threadMesh(threads: GlueThread[], f: Pick<GlueField, 'x0' | 'y0'
           idx.push(a0, a1, b1, a0, b1, b0);
         }
     }
+  }
+  return { positions: new Float32Array(pos), normals: new Float32Array(nor), uvs: new Float32Array(uv), indices: new Uint32Array(idx), material };
+}
+
+/** Bubbles in the glue (x, y, z of the middle, radius): the upper half of each, which is all one sees from above. uv: it is there, and thin. */
+export function bubbleMesh(bubbles: readonly number[][], material: number): RtMesh {
+  const pos: number[] = [], nor: number[] = [], uv: number[] = [], idx: number[] = [], ROUND = 12, UP = 4;
+  for (const [x, y, z, r] of bubbles) {
+    if (!(r > 0)) continue;
+    const base = pos.length / 3;
+    for (let j = 0; j <= UP; j++)
+      for (let i = 0; i < ROUND; i++) {
+        const a = (2 * Math.PI * i) / ROUND, b = (0.5 * Math.PI * j) / UP, c = j === UP ? 0 : Math.cos(b), n = [Math.cos(a) * c, Math.sin(a) * c, Math.sin(b)];
+        pos.push(x + r * n[0], y + r * n[1], z + r * n[2]);
+        nor.push(...n);
+        uv.push(0.01, 1);
+        if (j === UP) continue;
+        const k = base + j * ROUND, next = (i + 1) % ROUND;
+        idx.push(k + i, k + next, k + ROUND + next);
+        if (j < UP - 1) idx.push(k + i, k + ROUND + next, k + ROUND + i);
+      }
   }
   return { positions: new Float32Array(pos), normals: new Float32Array(nor), uvs: new Float32Array(uv), indices: new Uint32Array(idx), material };
 }

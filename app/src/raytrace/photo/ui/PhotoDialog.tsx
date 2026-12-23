@@ -161,7 +161,7 @@ export default function PhotoDialog() {
               </>
             ) : (
               <>
-                {job.shot && (
+                {job.shot && !job.shot.popup && (
                   <Setting level="simple">
                     <div className="pk-field-label pk-np-label">How is the card?</div>
                     <ChoiceChips<CardPose> ariaLabel="How is the card?" value={job.shot.pose} onChange={choosePose} columns={3} options={POSES} />

@@ -21,6 +21,7 @@ import { workingView } from '../../engine/workingView';
 import { candleOut } from '../../model/candle';
 import { handsWanted, useHands } from '../../hands/settings';
 import { getPaperType } from '../../model/papers';
+import { cardSides } from '../../model/paperSides';
 import type { ID, Project } from '../../model/types';
 import { computeLight } from '../../render/light';
 import { hexToRgb } from '../../render/util';
@@ -281,7 +282,7 @@ function lookOf(p: Project): { sun: V3; share: number; back: V3; core: V3 } {
     share = lum(r.col, 0) / Math.max(1e-3, lamps + lum(r.sh, 0) + lum(r.sh, 6) + 2 * lum(r.sh, 18));
   }
   const paper = getPaperType(p.background.paper.type);
-  const back = hexToRgb(paper.dyedThrough ? p.background.color : paper.backColor), core = hexToRgb(paper.coreColor);
+  const back = hexToRgb(cardSides(p.background).back), core = hexToRgb(paper.coreColor);
   return { sun: [li.dir[0], -li.dir[1], Math.max(0.25, li.dir[2])], share: Math.min(0.8, Math.max(0.35, share)), back: [back[0], back[1], back[2]], core: [core[0], core[1], core[2]] };
 }
 

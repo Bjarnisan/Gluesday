@@ -14,6 +14,7 @@ import { drawPages, pdfSheets, type PopupArt, type UnitArt } from '../../popup/d
 import type { ScenePlan } from '../../popup/scene';
 import { planSheets } from '../../popup/sheets';
 import { never, WHY, type Solution } from '../../popup/solver';
+import { usePopupOpen } from '../../popup/left';
 import { useStore } from '../../state/store';
 import { printSheets } from '../menus/printCard';
 import { Button, ChoiceChips, Dialog, Slider, Spinner, Toggle } from '../kit';
@@ -47,7 +48,7 @@ export default function PopupDialog() {
   const [parts, setParts] = useState<CardParts | null>(null);
   const [art, setArt] = useState<Made | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState(1);
+  const open = usePopupOpen((s) => s.open), setOpen = (v: number) => usePopupOpen.setState({ open: v });
   const [sheet, setSheet] = useState<SheetId>(defaultSheet);
   const [busy, setBusy] = useState<string | null>(null);
   const view = useRef<ViewHandle | null>(null);
