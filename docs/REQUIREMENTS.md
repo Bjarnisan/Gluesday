@@ -9547,11 +9547,11 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 
 **NFR-042 · Backend local-only with origin checks** — *Met* · deduced
 
-- The backend listens only on 127.0.0.1 (port 8765 by default) and rejects every request whose Host is not this computer or whose Origin is not the app or the dev/preview server, so other websites can neither save, delete, start GPU jobs, read projects nor write the log.
+- The backend listens only on 127.0.0.1 (port 8765 by default; another address needs two settings) and rejects every request whose Host is not this computer, whose Origin is not the app, or that another page started (Sec-Fetch-Site; a link to the start page is allowed), so other websites can neither save, delete, start GPU jobs, read projects nor write the log. Its pages load nothing from elsewhere (Content-Security-Policy), and every route limits what it takes in.
 - Source: Deduced from `backend/README.md` (app log, env vars); `LOCAL_AI.md` §6; work log 1 §2; work log 2 §2: Local-only app; protects against DNS rebinding and cross-site requests (CORS alone only stops reading the answer, not the request).
-- Check: `backend/tests/guard_test.py` (57 checks: foreign Origin refused on reads, writes, deletes, form posts and preflights; rebinding Hosts refused without an Origin; the app's own origins pass) and applog_test origin and host checks (403).
-- Evidence: `backend/guard.py` (installed for the whole app in `backend/server.py`, before any route); `backend/ai/config.py:125-126` (HOST 127.0.0.1, PORT 8765); `backend/applog.py:572-585` (the log's own JSON-only rule). Takes effect in a running backend at its next restart.
-- Note: The Vite dev server on :5173 proxies /api to it with Origin http://localhost:5173, which is allowed.
+- Check: `backend/tests/guard_test.py` (foreign Origin, rebinding Host and requests from other pages refused; the app's own pass; body limits), `backend/tests/server_test.py` (paths, headers, limits, picture formats, settings), `app/tests/csp.mjs` (the built app without a policy violation) and applog_test origin and host checks (403).
+- Evidence: `backend/guard.py` (installed for the whole app in `backend/server.py`, before any route); `backend/ai/config.py` (`_host`: 127.0.0.1 unless CCC_HOST and CCC_ALLOW_NETWORK=1); `backend/applog.py:572-585` (the log's own JSON-only rule). Takes effect in a running backend at its next restart.
+- Note: The Vite dev server on :5173 is not on the list; its proxy (`app/vite.config.ts`) passes on requests of its own page as the backend's own.
 
 **NFR-043 · Log endpoint limits** — *Met* · deduced
 
@@ -9573,7 +9573,7 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Source: Deduced from `docs/ARCHITECTURE.md` (quality bar); `backend/README.md`; `LOCAL_AI.md` §6.2; `app/package.json` (@fontsource fonts): U001 asks for a local gen-AI model; a local-only app also protects privacy.
 - Check: Run the app with the network disabled: all features with installed models work; no outgoing requests in the browser network log.
 - Evidence: `backend/ai/config.py:25-27` (CCC_ALLOW_DOWNLOAD default 0), :48, :86 (pinned revisions); `backend/ai/hub.py:36-44` (local_files_only); `app/package.json` (@fontsource fonts bundled).
-- Note: The explainer site is separate and may load web fonts. Offline is enforced by local_files_only, not by HF_HUB_OFFLINE.
+- Note: The explainer site is separate and may load web fonts. Offline is enforced by local_files_only and, in the server, by HF_HUB_OFFLINE.
 
 **NFR-046 · Generic client name, no personal data** — *Standing rule* · deduced
 

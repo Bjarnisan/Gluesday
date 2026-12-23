@@ -11,6 +11,10 @@ Image.MAX_IMAGE_PIXELS = 300_000_000  # big scans are fine; still guards against
 
 MAX_SIDE = 8192
 
+# What the app sends and the reference library holds. The first bytes decide, not the name: anything else is refused
+# (Pillow knows many more formats, some of which hand the file to other programs).
+FORMATS = ("JPEG", "PNG", "WEBP", "AVIF", "GIF", "BMP")
+
 
 class BadImage(ValueError):
     pass
@@ -22,7 +26,7 @@ def decode_image(data: bytes) -> Image.Image:
     if not data:
         raise BadImage("empty image upload")
     try:
-        im = Image.open(io.BytesIO(data))
+        im = Image.open(io.BytesIO(data), formats=FORMATS)
     except UnidentifiedImageError as e:
         raise BadImage("not an image file, or a format that cannot be read (use JPEG, PNG or WebP)") from e
     except Exception as e:  # noqa: BLE001
@@ -51,7 +55,7 @@ def decode_image(data: bytes) -> Image.Image:
 def alpha_of(data: bytes) -> np.ndarray | None:
     """Returns the uploaded image's own alpha channel (H, W uint8) if it has a meaningful one."""
     try:
-        im = Image.open(io.BytesIO(data))
+        im = Image.open(io.BytesIO(data), formats=FORMATS)
         if im.width > MAX_SIDE or im.height > MAX_SIDE:
             return None  # decode_image() rejects it with a proper message
         if im.mode not in ("RGBA", "LA", "PA") and not (im.mode == "P" and "transparency" in im.info):

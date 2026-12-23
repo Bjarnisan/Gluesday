@@ -177,7 +177,7 @@ class SdxlLightning(Managed):
         unet.load_state_dict(load_file(str(light / "sdxl_lightning_4step_unet.safetensors")), assign=True)
         unet = unet.to(torch.float16).eval()
         pipe = StableDiffusionXLPipeline.from_pretrained(
-            str(base), unet=unet, dtype=torch.float16, variant="fp16"
+            str(base), unet=unet, dtype=torch.float16, variant="fp16", use_safetensors=True
         )
         pipe.vae.to(torch.bfloat16)  # stock SDXL VAE produces NaNs in fp16; bf16 has the range and is fast
         pipe.vae.tile_latent_min_size = 64
@@ -338,7 +338,7 @@ class Flux2Klein(Managed):
         from diffusers.hooks import apply_layerwise_casting
 
         path = hub.model_path("flux2_klein")
-        pipe = Flux2KleinPipeline.from_pretrained(str(path), dtype=torch.bfloat16)
+        pipe = Flux2KleinPipeline.from_pretrained(str(path), dtype=torch.bfloat16, use_safetensors=True)
         te = pipe.text_encoder
         # FLUX.2 only reads hidden_states[9, 18, 27]: hidden_states[k] is the *input* of layer k, so layers
         # 0..27 are needed and layers 28+ (8 of 36) are dead weight -> drop them (-1.6 GB).

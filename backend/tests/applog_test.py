@@ -136,8 +136,8 @@ def test_guards() -> None:
     r = client.get("/api/log", headers={"Host": "evil.example"})
     check("GET with a foreign Host: 403", r.status_code == 403, f"{r.status_code}")
     r = client.get("/api/log")
-    check("GET same-origin: 200 with path and folder", r.status_code == 200 and r.json()["path"].endswith("app.log")
-          and Path(r.json()["folder"]) == d.resolve(), r.text[:200])
+    check("GET same-origin: 200 with the file's path, home folder hidden", r.status_code == 200 and "folder" not in r.json()
+          and r.json()["path"] == applog.redact(str((d / "app.log").resolve())), r.text[:200])
 
 
 def test_limits() -> None:
@@ -802,14 +802,14 @@ def test_server_module() -> None:
           f"{i_log} < {i_spa}")
     c = TestClient(server.app, base_url=BASE)
     r = c.post("/api/log", content=json.dumps({"session": "s-srv", "entries": [entry("through server.py", 1)]}),
-               headers={**JSON, "Origin": "http://localhost:5173"})
+               headers={**JSON, "Origin": BASE})
     check("POST /api/log through server.app", r.status_code == 200 and r.json()["acked"] == 1, r.text)
     r = c.post("/api/log", content=json.dumps({"session": "s-srv", "entries": [entry("x")]}),
                headers={**JSON, "Origin": "http://evil.example"})
     check("... foreign Origin: 403", r.status_code == 403, f"{r.status_code}")
     r = c.get("/api/log", params={"session": "s-srv"})
     check("GET /api/log through server.app", r.status_code == 200 and r.json()["lines"][0].endswith("through server.py")
-          and Path(r.json()["path"]) == (d / "app.log").resolve(), r.text[:200])
+          and r.json()["path"] == applog.redact(str((d / "app.log").resolve())), r.text[:200])
     r = c.get("/api/logs")
     check("unknown /api route still 404 from the SPA fallback", r.status_code == 404)
     server._health_models = lambda: {}

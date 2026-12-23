@@ -64,7 +64,7 @@ if ($Rebuild -or -not (Test-Path $dist)) {
     }
     Push-Location (Join-Path $root "app")
     try {
-        if (-not (Test-Path "node_modules")) { npm install --no-audit --no-fund; if ($LASTEXITCODE) { throw "npm install failed" } }
+        if (-not (Test-Path "node_modules")) { npm ci --no-audit --no-fund; if ($LASTEXITCODE) { throw "npm ci failed" } }
         npm run build
         if ($LASTEXITCODE) { throw "npm run build failed" }
     } finally { Pop-Location }
@@ -74,7 +74,7 @@ if ($Rebuild -or -not (Test-Path $dist)) {
 if (-not (Test-Path $py)) {
     Write-Host "Python environment missing. Create it once with:" -ForegroundColor Red
     Write-Host "  py -3.12 -m venv backend\.venv"
-    Write-Host "  backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt"
+    Write-Host "  backend\.venv\Scripts\python.exe -m pip install --require-hashes -r backend\requirements.lock.txt"
     exit 1
 }
 

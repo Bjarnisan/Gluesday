@@ -490,8 +490,7 @@ def read_app_log(session: str | None = None, tail: int = DEFAULT_TAIL) -> dict:
     picked, truncated = _tail_blocks(blocks, tail)
     d = _state.log_dir
     return {
-        "path": str((d / APP_LOG).resolve()),
-        "folder": str(d.resolve()),
+        "path": redact(str((d / APP_LOG).resolve())),  # shown under the log, so that a person can find the file
         "session": session,
         "lines": [ln for b in picked for ln in b["lines"]],
         "entries": [_entry_of(b) for b in picked],
@@ -551,12 +550,12 @@ def read_server_log(tail: int = DEFAULT_TAIL) -> dict:
     for name, n in ((SERVER_LOG, tail), (CRASH_LOG, 300), (CONSOLE_ERR_LOG, 300)):
         p = d / name
         lines = [redact(x) for x in _tail_lines(p, n)]
-        sections.append({"name": name, "path": str(p.resolve()), "exists": p.is_file(), "lines": lines})
+        sections.append({"name": name, "exists": p.is_file(), "lines": lines})
     lines = list(sections[0]["lines"])
     for s in sections[1:]:
         if any(x.strip() for x in s["lines"]):
             lines += ["", f"===== {s['name']} (last {len(s['lines'])} lines) =====", *s["lines"]]
-    return {"path": sections[0]["path"], "folder": str(d.resolve()), "lines": lines, "sections": sections}
+    return {"path": redact(str((d / SERVER_LOG).resolve())), "lines": lines, "sections": sections}
 
 
 # ------------------------------------------------------------------------------------------------
@@ -694,11 +693,11 @@ async def open_log(request: Request):
         raise HTTPException(501, "opening log files is only supported on Windows")
     which = payload["which"]
     try:
-        p = await run_in_threadpool(_open_target, which)
+        await run_in_threadpool(_open_target, which)
     except OSError as ex:
         log.warning("could not open the %s log: %s", which, ex)
-        raise HTTPException(500, f"could not open it: {ex}")
-    return {"ok": True, "which": which, "path": str(p)}
+        raise HTTPException(500, f"could not open it: {ex.strerror or ex}")
+    return {"ok": True, "which": which}
 
 
 # ------------------------------------------------------------------------------------------------

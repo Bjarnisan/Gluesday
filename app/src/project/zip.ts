@@ -34,6 +34,8 @@ import { DEFAULT_STYLE_ID } from '../model/styleIds';
 import { normalizePieceDefaults } from '../model/pieceDefaults';
 import { normalizePeels } from '../model/peelMarks';
 import { normalizeBurn } from '../model/burn';
+import { readBackgroundColours, readLayerColours } from '../model/fileColours';
+import { canvasTooLarge, fileLimits, LimitError } from './limits';
 import { normalizeSpill } from '../model/spill';
 import { CREASE_MIME, normalizeCrease } from '../crumple/record';
 import { normalizeDesk } from '../desk/log';
@@ -194,18 +196,22 @@ export function unpackProject(bytes: Uint8Array): UnpackedProject {
   const skipped: string[] = [];
   if (isZip(bytes)) {
     try {
+      const limit = fileLimits();
       // entries that are not the card (project.json, assets/) and are huge are not inflated (a hostile history.json)
       files = unzipSync(bytes, {
         filter: (f) => {
+          limit.entry();
           const card = f.name === PROJECT_JSON || f.name.endsWith('/' + PROJECT_JSON) || /(^|\/)assets\//.test(f.name);
           if (!card && f.originalSize > FILE_HISTORY_READ_MAX_BYTES) {
             skipped.push(f.name);
             return false;
           }
+          limit.inflate(f, f.name === PROJECT_JSON || f.name.endsWith('/' + PROJECT_JSON));
           return true;
         },
       });
     } catch (e) {
+      if (e instanceof LimitError) throw new ProjectFileError(e.message);
       throw new ProjectFileError(`The file is damaged (could not unzip: ${(e as Error).message}).`);
     }
   } else if (bytes.length && (bytes[0] === 0x7b || (bytes[0] === 0xef && bytes[3] === 0x7b))) {
@@ -381,6 +387,8 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
 
   const def = createProject({ styleId: str(json.styleId, DEFAULT_STYLE_ID) });
   const canvas = isObj(json.canvas) ? json.canvas : {};
+  const tooLarge = canvasTooLarge(num(canvas.widthPx, def.canvas.widthPx), num(canvas.heightPx, def.canvas.heightPx));
+  if (tooLarge) throw new ProjectFileError(tooLarge);
   const p: Project = {
     ...def,
     format: PROJECT_FORMAT,
@@ -408,6 +416,7 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   if (isObj(json.background) && isObj(json.background.paper)) {
     p.background.paper = { ...def.background.paper, ...(json.background.paper as object) };
   }
+  p.background = readBackgroundColours(p.background, def.background);
   // the card picture's zoom and place (card-picture-move): absent = centred cover; anything odd is cleaned (model/cardFraming.ts)
   delete p.background.imageZoom;
   delete p.background.imageOffset;
@@ -470,8 +479,9 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
     if (!own) id = newId('l_');
     seen.add(id);
     const t = isObj(raw.transform) ? raw.transform : {};
-    const layer = {
-      ...kindDefaults(def, raw),
+    const fresh = kindDefaults(def, raw);
+    let layer = {
+      ...fresh,
       ...raw,
       id,
       name: str(raw.name, String(raw.kind)),
@@ -494,6 +504,7 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
     } as unknown as Layer;
     sanitizeLayerOptionals(layer);
     if (layer.kind === 'craft') sanitizeCraft(layer);
+    layer = readLayerColours(layer, fresh); // (model/fileColours.ts: only colours pass)
     if (layer.pricked !== true) delete layer.pricked;
     if (layer.punctures !== undefined) {
       const kept = isObj(layer.punctures) ? Object.entries(layer.punctures).slice(0, 200).map(([k, v]) => [k, sanitizeHoles(v)] as const).filter(([, v]) => v.length) : [];
