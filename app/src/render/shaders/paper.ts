@@ -132,10 +132,11 @@ PForm paperForm(vec2 q, vec2 wq, float pixMm) {
   float tile = u_formMm * 8.0;
   float tile2 = tile * 0.61;
   mat2 R6 = mat2(0.9945, 0.1045, -0.1045, 0.9945);
-  vec4 B = textureGrad(u_paperTex2, R6 * q / tile2 + vec2(0.43, 0.19), vec2(pixMm / tile2, 0.0), vec2(0.0, pixMm / tile2));
+  vec2 far = wq * 0.55 * max(u_warpMm / u_formMm, 1.0);   // (as far in mm where the clouds are small: their tile is small too, and would be seen to repeat)
+  vec4 B = textureGrad(u_paperTex2, R6 * q / tile2 + vec2(0.43, 0.19) - far.yx, vec2(pixMm / tile2, 0.0), vec2(0.0, pixMm / tile2));
   // the main tap is domain-warped by the same texture 3.7x larger (flocs ~15 mm apart, displaced
   // ~+-3 mm): its 8 x formMm lattice no longer repeats across a card (critic paper-H)
-  vec4 A = textureGrad(u_paperTex2, q / tile + wq * 0.55, vec2(pixMm / tile, 0.0), vec2(0.0, pixMm / tile));
+  vec4 A = textureGrad(u_paperTex2, q / tile + far, vec2(pixMm / tile, 0.0), vec2(0.0, pixMm / tile));
   // two independent fields: re-normalise the blend to the baked contrast
   r.f = 0.5 + ((A.r - 0.5) * 0.62 + (B.r - 0.5) * 0.38) * 1.375;
   r.m = A.g * 0.65 + B.g * 0.35;

@@ -281,11 +281,21 @@ const FRAG_SURFACE = /* glsl */ `
   #endif
 
   // --- formation
-  vec4 tM = texture2D( pFormTex, mm / pForm.x + pOffset.yw );
+  // the tile is a few centimetres wide: bent by some millimetres, no two of its repeats look alike
+  vec2 wm = mm + 1.5 * sin( mm.yx * vec2( 0.13, 0.15 ) + 6.28 * pOffset.xy ) + 1.1 * sin( mm.yx * vec2( 0.29, 0.26 ) + 6.28 * pOffset.zw );
+  #if defined( P_OWN ) || defined( P_WALL )
+    vec4 tM = texture2D( pFormTex, mm / pForm.x + pOffset.yw );         // (its strands and ridges lie on its own relief)
+  #else
+    vec4 tM = texture2D( pFormTex, wm / pForm.x + pOffset.yw );
+  #endif
   #if defined( P_OWN ) && !defined( P_ONCE )
     tM.gb = max( tM.gb, 0.85 * texture2D( pFormTex, Q * mm / ( pForm.x * qS ) + pOffset.zy ).gb );
   #endif
-  float form = pH( tM.r );
+  #if defined( P_OWN ) && !defined( P_WALL )
+    float form = pH( texture2D( pFormTex, R * wm / pForm.x + pOffset.wx ).r );
+  #else
+    float form = pH( tM.r );
+  #endif
   #if !defined( P_WALL )
     float blotch = pH( texture2D( pFormTex, R * mm / ( pForm.x * 1.7 ) + pOffset.zx ).a );
   #else
