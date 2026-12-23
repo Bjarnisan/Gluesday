@@ -4,6 +4,7 @@
  * kept afterwards is the change (plan.ts), made by the caller once everything has landed. The whole walk is worked out
  * before the first frame; after it (END) nothing is drawn until the person is back.
  */
+import { watchGpu } from '../gpu/loss';
 import { engine } from '../engine/Engine';
 import { Camera, type Draw } from './gl';
 import { deform, home, liftOf, type Pose, type V3 } from './motion';
@@ -137,6 +138,8 @@ function play(vp: HTMLElement, stage: Stage, project: Project, dpr: () => number
   document.body.append(veil, canvas);
 
   const camera = new Camera(canvas);
+  // (a restarted graphics card ends the show: the card is underneath as it was)
+  watchGpu(canvas, () => vanish());
   const [ground, gg] = canvasOf(stage.ground.width, stage.ground.height);
   const groundTex = camera.texture(stage.ground);
   const [white] = canvasOf(2, 2);

@@ -1,4 +1,5 @@
 /** Draws the aged card: the maps go to the GPU once, after that a year is one quick frame. */
+import { watchGpu, releaseGpu } from '../gpu/loss';
 import { FRAG, VERT } from './shader';
 import { mulberry32 } from '../util/random';
 import { INKS, MATERIALS, STORY_IDS, YEARS_MAX, captionAt, glitterShed, seeded, yearsLabel } from './model';
@@ -36,6 +37,7 @@ export function paperAt(card: { data: Uint8ClampedArray; width: number; height: 
 }
 
 export function createView(canvas: OffscreenCanvas | HTMLCanvasElement): View {
+  watchGpu(canvas);
   const got = canvas.getContext('webgl2', { premultipliedAlpha: false, preserveDrawingBuffer: true, antialias: false });
   if (!got) throw new Error('This browser cannot draw the view (no WebGL2).');
   const gl = got as WebGL2RenderingContext;
@@ -191,7 +193,7 @@ export function createView(canvas: OffscreenCanvas | HTMLCanvasElement): View {
       gl.deleteTexture(noise);
       gl.deleteProgram(prog);
       gl.deleteBuffer(buf);
-      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      releaseGpu(canvas);
     },
   };
   return self;

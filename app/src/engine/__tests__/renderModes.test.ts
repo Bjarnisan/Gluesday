@@ -224,7 +224,8 @@ describe('render modes', () => {
     expect(sizes).toEqual([[1, 1], [w, h]]);
   });
 
-  it('a lost graphics context: nothing is drawn or saved until it is back, then Standard starts and says why', async () => {
+  // (one loss brings the same mode back, contextLost.test.ts; this is the second one in a row and the Standard mode's own)
+  it('a lost graphics context: nothing is drawn or saved until it is back; lost again soon, Standard starts and says why', async () => {
     const three = fake('three', { orbit: true });
     const on: Record<string, (e: Event) => void> = {};
     const c = Object.assign(canvas(), { addEventListener: (t: string, f: (e: Event) => void) => void (on[t] = f), removeEventListener: (t: string) => void delete on[t] });
@@ -238,7 +239,10 @@ describe('render modes', () => {
     expect(three.made[0].disposed).toBe(1);
     await expect(e.exportPng(1)).rejects.toThrow('being reset');
     expect((await e.setRenderMode('three')).ok).toBe(false);
+    on.webglcontextrestored({} as Event);
+    await vi.waitFor(() => expect(three.made).toHaveLength(2));
     const before = made.standard.length;
+    on.webglcontextlost({ preventDefault } as unknown as Event);
     on.webglcontextrestored({} as Event);
     expect(made.standard).toHaveLength(before + 1);
     expect(e.getModeStatus()).toMatchObject({ mode: 'standard', pending: null, error: E.CONTEXT_FALLBACK_TEXT });

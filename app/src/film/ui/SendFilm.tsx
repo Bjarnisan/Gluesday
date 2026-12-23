@@ -4,6 +4,7 @@
  * ever in the film file (the preview starts muted): the program itself stays quiet. Nothing leaves the computer. Deleted
  * pieces stay out unless the person turns them on.
  */
+import { failText } from '../../gpu/loss';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
 import { groupIndex } from '../../model/groups';
@@ -92,7 +93,7 @@ export function SendFilm({ kind }: { kind: FilmKind }) {
       const url = URL.createObjectURL(new Blob([r.bytes.slice().buffer as ArrayBuffer], { type: r.mime }));
       setMade({ url, file: `${safeName(project.name)} - ${FILE[kind]}.${r.ext}`, ext: r.ext, size: r.bytes.length, seconds: r.seconds, sound: r.sound });
     } catch (e) {
-      if (!ctl.signal.aborted) setError(e instanceof Error ? e.message : String(e));
+      if (!ctl.signal.aborted) setError(failText('The film could not be made: ', e));
     } finally {
       if (job.current === ctl) {
         job.current = null;
@@ -188,7 +189,7 @@ export function SendFilm({ kind }: { kind: FilmKind }) {
           {made.ext === 'webm' && <p className="pk-dlg-hint">This browser could not make an MP4. Some phones and message apps will not play a WebM file.</p>}
         </div>
       )}
-      {error && <p className="pk-dlg-error">The film could not be made: {error}</p>}
+      {error && <p className="pk-dlg-error">{error}</p>}
     </section>
   );
 }

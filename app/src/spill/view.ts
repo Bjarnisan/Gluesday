@@ -2,6 +2,7 @@
  * The card with the cocoa on it, drawn live over the viewport: the app's own pictures of the card,
  * darkened and see-through where wet, stained, dyed, cockled, with the liquid standing on it.
  */
+import { releaseGpu, watchGpu } from '../gpu/loss';
 import { MAX_PIECES, type Card } from './card';
 import { blur, type Spill } from './sim';
 
@@ -287,6 +288,7 @@ export class SpillView {
   private frame = 0;
 
   constructor() {
+    watchGpu(this.canvas);
     const gl = this.canvas.getContext('webgl2', { premultipliedAlpha: true, preserveDrawingBuffer: true, antialias: false });
     if (!gl) throw new Error('WebGL is not available');
     this.gl = gl;
@@ -442,6 +444,6 @@ export class SpillView {
   }
 
   dispose(): void {
-    this.gl.getExtension('WEBGL_lose_context')?.loseContext();
+    releaseGpu(this.gl.canvas);
   }
 }

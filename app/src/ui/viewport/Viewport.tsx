@@ -12,6 +12,7 @@
  *  - text / shape / lasso / tape / glue tools
  *  - drag & drop or paste photos -> import + cutting mat
  */
+import { useEngineCanvas } from '../useGpuAgain';
 import { isSnipped, openSnowflake } from '../../snowflake/ops';
 import { placeByHand } from '../../state/placeByHand';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
@@ -228,6 +229,8 @@ export function Viewport() {
   };
 
   // ---- engine ------------------------------------------------------------------------------
+  // (another canvas element when the graphics card was restarted and the old one stays dead)
+  const canvasNo = useEngineCanvas(engine, canvas);
   useEffect(() => {
     primeRenderMode();
     if (canvas.current) engine.attach(canvas.current);
@@ -1212,7 +1215,7 @@ export function Viewport() {
       onDrop={onDrop}
       data-testid="viewport"
     >
-      <canvas ref={canvas} className="viewport-canvas" />
+      <canvas key={canvasNo} ref={canvas} className="viewport-canvas" />
       <DeskLayer />
       <DeleteFx />
       <BlowFx />
