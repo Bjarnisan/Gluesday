@@ -6,6 +6,25 @@ Standing orders (owner, 20 Dec): "ALWAYS WORK ON OUTSTANDING TASKS. don't wait f
 
 Updated 22 Dec 2026. Rewritten that day from three audits: stale, double and finished rows were dropped. Earlier text, look-check logs and agent notes are in the git history of this file, in PROGRESS_21DEC.md and in ATTACH_EFFECTS.md.
 
+## Now: realism only
+
+Owner, 23 Dec 11:45: "I want you to wrap up stuff that isn't improving realism". This list wins over the standing orders above and over every older row below: rows outside realism are parked where they stand, and nobody starts them until the owner asks.
+
+**Goes on, in this order**
+
+1. The fold that stays in the paper after the card is opened, wide and worn enough (`team/ray-shape`; the owner's own remark on the review site).
+2. White card and plain paper: the third blind test, the slanting streaks, then into main (`team/white-card`, `team/plain-paper`).
+3. Torn edges in photos and in every view (`team/edge-sim`), then a new blind test of edges.
+4. Light in photos: evening shadows, the contact line under a standing card, streaks on the inside page (`team/ray-photo`).
+5. Hot glue: the slow good version, glue across pieces at different heights as one skin, then the quick version (`team/hot-glue`, `exp/glue-cross`, GLU-162).
+6. Materials: tape, dyed paper, felt, yarn (`team/ray-matter`, `team/ray-shape`).
+7. Recreating the same six real cards again with all models, compared with only the card visible.
+8. Damage from crumpling that is stored but never drawn (DOC-168).
+
+**Being finished, then closed:** card shapes (1e3b363b), the card coming back after a graphics restart (`team/context-lost`), "Make it more real" (`team/redraw`), four more pictures of surroundings (`team/photo-places`), and on the other computer the fixes for saving, films, the card model, crumpled pages and the quick start, the shorter tests and the corrected requirement list.
+
+**Parked:** new wild experiments (three wait for the owner's yes or no), code reviews, faster tests, GUI work, hands films, refactoring, and all rows under Open that do not change how a card looks.
+
 ## Running
 
 | Item | Notes / row IDs |
