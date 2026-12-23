@@ -63,8 +63,11 @@ export function tearOf(field: (ch: number, u: number, v: number) => number, mm: 
       const felt = 0.015 * fbm2D(u, v, seed, 0.9, 2) + 0.035 * fbm2D(u, v, seed ^ 0x35, 0.15, 2);
       // the skin broke fibre by fibre: its edge is sharp and ragged, and stands up a little, more here than there
       const front = b.front + 0.035 * fbm2D(u, v, seed ^ 0x71, 0.12, 2);
-      const skin = smooth(-0.11, 0.03, front);
-      const lip = LIP * Math.max(0, 0.1 + fbm2D(u, v, seed ^ 0x53, 0.8, 2)) * Math.exp(-(((front - 0.04) / 0.07) ** 2)) * smooth(0.04, 0.15, b.gap);
+      // (and not everywhere alike: in places the skin thins away over a few tenths and no lip is left, so that white on white shows
+      // only as a faint shadow that comes and goes, not as a drawn line)
+      const stands = smooth(-0.15, 0.45, fbm2D(u, v, seed ^ 0x53, 1.6, 2));
+      const skin = smooth(-0.11 - 0.3 * (1 - stands), 0.03, front);
+      const lip = LIP * stands * Math.exp(-(((front - 0.04) / 0.07) ** 2)) * smooth(0.04, 0.15, b.gap);
       const open = Math.min(0.93, Math.max(0.1, wedge(b.gap, e) + felt * smooth(0.03, 0.2, b.gap)));
       const shown = open + (1 - open) * skin + lip;
       return b.back > 0 ? shown + (1 - lost(b.front) * sag(u, v, seed) - shown) * b.back : shown;
