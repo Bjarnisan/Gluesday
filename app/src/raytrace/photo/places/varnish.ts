@@ -26,11 +26,11 @@ vec3 nick(vec2 p, float cell, float seed, float dense, float pix) {
   vec2 id = floor(p / cell);
   vec4 h = hash42(id + seed), k = hash42(id.yx + seed * 1.9 + 3.0);
   if (h.x > dense) return vec3(0.0);
-  float a = h.y * 6.283, l = mix(1.0, 5.5, h.z * h.z);
+  float a = h.y * 6.283, l = mix(0.5, 3.6, h.z * h.z);
   vec2 d = vec2(cos(a), sin(a)), n = vec2(-d.y, d.x), q = p - (id + mix(vec2(0.3), vec2(0.7), k.xy)) * cell;
-  float t = dot(q, d) / l, y = dot(q, n) + (h.w - 0.5) * 0.5 * l * t * t;
+  float t = dot(q, d) / l, y = dot(q, n) + (h.w - 0.5) * 0.22 * l * t * t + (vnoise(vec2(t * l * 1.3, h.w * 90.0)) - 0.5) * 0.35;
   if (abs(t) >= 1.0) return vec3(0.0);
-  float w = mix(0.07, 0.32, k.z * k.z) * sqrt(1.0 - t * t) * (0.65 + 0.5 * t) + 0.02;
+  float w = mix(0.07, 0.32, k.z * k.z) * sqrt(1.0 - t * t) * (0.65 + 0.5 * t) * (0.45 + 1.1 * vnoise(vec2(t * l * 2.6 + 7.0, h.w * 70.0))) + 0.01;
   float s = covers(y, w, max(pix, 0.05));
   return vec3(s, n * (s * clamp(y / w, -1.0, 1.0) * 0.45));
 }
@@ -39,6 +39,8 @@ void photoVarnished(vec2 pmm, vec2 pc, float pixMm, out vec3 alb, out vec2 grad,
   float board, joint, tone;
   vec3 c = darkBase(pmm, g, board, joint, tone);
   vec4 bh = hash42(vec2(board, 83.0));
+  // (fibres run round what was a twig or a bump, close up here and apart there: never side by side like combed hair)
+  g.y += (vnoise(vec2(g.x * 0.021, g.y * 0.09) + bh.zx * 30.0) - 0.5) * 2.6 + (vnoise(vec2(g.x * 0.06, g.y * 0.31) + bh.yw * 30.0) - 0.5) * 1.0 + (vnoise(vec2(g.x * 0.19, g.y * 0.9) + bh.xw * 30.0) - 0.5) * 0.4;
   // ---- fibres, and pores: short, fine and everywhere (this wood has no rings of them as oak has), filled with stain
   float fine = 0.6 * grain(vec2(g.x * 0.07, g.y * 1.7) + bh.xy * 900.0) + 0.4 * mix(0.5, grain(vec2(g.x * 0.19, g.y * 5.3) + bh.yx * 700.0), 1.0 - smoothstep(0.1, 0.45, pixMm)) - 0.5;
   float rich = 0.35 + 1.2 * fbm3(vec2(g.x * 0.010, g.y * 0.06) + bh.wx * 90.0), e1, e2;
@@ -49,6 +51,8 @@ void photoVarnished(vec2 pmm, vec2 pc, float pixMm, out vec3 alb, out vec2 grad,
   fine += 0.75 * (grain(vec2(g.x * 0.33, g.y * 2.4) + bh.zw * 600.0) - 0.5) * smoothstep(0.42, 0.62, vnoise(vec2(g.x * 0.03, g.y * 0.11) + bh.xw * 40.0));
   // (clear in some places and drowned in stain in others)
   fine *= mix(0.35, 1.35, smoothstep(0.34, 0.62, fbm3(vec2(g.x * 0.014, g.y * 0.05) + bh.wy * 50.0)));
+  // (and each streak ends somewhere)
+  fine *= mix(0.45, 1.25, smoothstep(0.30, 0.66, vnoise(vec2(g.x * 0.055, g.y * 0.55) + bh.wz * 80.0)));
   c *= 1.0 + 0.55 * fine;
   c *= 1.0 - pores * vec3(0.42, 0.46, 0.50);
   // (a joint opens here and there and is filled up elsewhere)
@@ -58,17 +62,21 @@ void photoVarnished(vec2 pmm, vec2 pc, float pixMm, out vec3 alb, out vec2 grad,
   grad = vec2(0.0, (e1 * 0.05 + e2 * 0.03) * seeP + fine * 0.016 + (1.0 - shut) * 0.05);
   grad += (vnoised(pmm / 61.0).yz * vec2(0.7, 1.0) + vnoised(pmm / 17.0 + 7.0).yz * 0.4 + vnoised(pmm / 4.3 + 3.0).yz * 0.22) * 0.013;
   float wiped = fbm3(pmm * vec2(0.012, 0.02) + 12.0 + u_wearSeed) - 0.5, touched = fbm3(pmm * 0.045 + 40.0 + u_wearSeed) - 0.5;
-  gloss = 0.95 * (1.0 - 0.35 * pores) * mix(0.6, 1.0, shut);
-  rough = 0.40 + 0.16 * wiped + 0.12 * touched + 0.10 * pores;
+  gloss = 0.70 * (1.0 - 0.35 * pores) * mix(0.6, 1.0, shut);
+  rough = 0.43 + 0.18 * wiped + 0.12 * touched + 0.10 * pores;
   if (u_lived > 0.5) {
     livedIn(pmm, pc, vec4(1e3), board, pixMm, c, grad, gloss, rough);
     float far_ = calm(pc), key = u_wearSeed;
     // hair scratches of years of wiping, and a few that went through the varnish: those are pale
     float hair = scratch(pmm, 19.0, 2.0 + key, pixMm) + scratch(pmm + 31.0, 27.0, 8.0 + key, pixMm) + scratch(pmm + 11.0, 44.0, 15.0 + key, pixMm);
     float cut = dragged(pmm + 71.0, 92.0, 91.0 + key, 0.5, pixMm) * far_;
-    c += (0.045 * hair * (0.4 + 0.6 * far_) + 0.13 * cut) * vec3(1.0, 0.80, 0.62);
-    gloss *= 1.0 - 0.45 * min(1.0, hair) - 0.55 * cut;
+    // and coarse ones: a box or a pan was pushed over it
+    cut = max(cut, dragged(pmm / 2.1 + 17.0, 61.0, 97.0 + key, 0.62, pixMm / 2.1) * far_);
+    c += (0.05 * hair * (0.4 + 0.6 * far_) + 0.13 * cut) * vec3(1.0, 0.80, 0.62);
+    gloss *= 1.0 - 0.5 * min(1.0, hair) - 0.55 * min(1.0, cut);
     vec3 hit = nick(pmm, 33.0, 51.0 + key, 0.40, pixMm) + nick(pmm + 13.0, 71.0, 57.0 + key, 0.75, pixMm) + nick(pmm + 29.0, 17.0, 63.0 + key, 0.22, pixMm);
+    // (a few that one can feel: something heavy or a corner)
+    hit += (nick(pmm / 2.6 + 7.0, 27.0, 71.0 + key, 0.5, pixMm / 2.6) + nick(pmm / 1.7 + 19.0, 23.0, 79.0 + key, 0.42, pixMm / 1.7)) * far_;
     hit *= mix(0.35, 1.0, far_);
     grad += hit.yz;
     c *= 1.0 - 0.35 * hit.x;
