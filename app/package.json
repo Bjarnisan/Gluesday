@@ -1,6 +1,6 @@
 {
   "name": "gluesday",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Gluesday: cards, invitations and collages that look printed, cut out by hand and glued together - simulated scissors, knives, torn and burned edges, glue and paper.",
   "type": "module",

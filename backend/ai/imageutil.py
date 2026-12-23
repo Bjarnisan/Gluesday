@@ -7,15 +7,13 @@ import io
 import numpy as np
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+from .config import FORMATS
+
 Image.MAX_IMAGE_PIXELS = 300_000_000  # big scans are fine; still guards against decompression bombs
 
 MAX_SIDE = 8192
 # the most pixels a card may have (MAX_CANVAS_AREA in app/src/project/limits.ts); a photo in the app has at most 4000 x 4000
 MAX_PIXELS = 40_000_000
-
-# What the app sends and the reference library holds. The first bytes decide, not the name: anything else is refused
-# (Pillow knows many more formats, some of which hand the file to other programs).
-FORMATS = ("JPEG", "PNG", "WEBP", "AVIF", "GIF", "BMP")
 
 
 class BadImage(ValueError):

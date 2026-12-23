@@ -88,11 +88,11 @@ export function AssetsPanel() {
         </Setting>
         <Setting level="simple">
         <div className="as-status" title={ai.state === 'offline' ? `${ai.message} — importing and cutting by hand still work.` : ai.message}>
-          <span className={`cm-ai ${ai.state === 'online' ? 'is-on' : ai.state === 'offline' ? 'is-off' : 'is-wait'}`} style={{ display: 'inline-flex' }}>
+          <span className={`cm-ai ${ai.state === 'online' && ai.health?.ai !== false ? 'is-on' : ai.state === 'offline' ? 'is-off' : 'is-wait'}`} style={{ display: 'inline-flex' }}>
             <span className="cm-dot" />
           </span>
           <span className="as-status-text">
-            {ai.state === 'online' ? 'AI ready' : ai.state === 'offline' ? 'AI helper off (restart Gluesday)' : 'Checking the AI helper…'}
+            {ai.state === 'online' ? (ai.health?.ai === false ? 'AI not installed' : 'AI ready') : ai.state === 'offline' ? 'AI helper off (restart Gluesday)' : 'Checking the AI helper…'}
           </span>
         </div>
         </Setting>

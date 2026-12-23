@@ -32,8 +32,7 @@ import time
 from pathlib import Path
 from urllib.parse import quote
 
-from ai.config import REFERENCES_DIR
-from ai.imageutil import FORMATS
+from ai.config import FORMATS, REFERENCES_DIR
 
 log = logging.getLogger("ccc.references")
 

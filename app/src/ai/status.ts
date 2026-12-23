@@ -58,6 +58,7 @@ export function isWarming(h: Health | null | undefined): boolean {
 }
 
 function describe(h: Health): string {
+  if (h.ai === false) return 'The AI part is not installed on this computer. Everything else works.';
   if (isWarming(h)) return `AI helper warming up${h.gpu ? ` on ${h.gpu}` : ''}…`;
   const dev = h.gpu ? h.gpu : h.device;
   return `AI helper running${dev ? ` on ${dev}` : ''}`;
