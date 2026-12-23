@@ -17,6 +17,9 @@ scissors at the card's skill level. The code is in `app/src/hands/`.
 | `hold.ts` | Draws such a hand, with or without a tool in it. |
 | `tools.ts` | Crayon, felt-tip, pencil, brush, glue, glitter tube and broom, cut out of card. The glue is the plain one of the pointer drawing. |
 | `atPointer.ts`, `ToolHand.tsx` | The hand that holds the tool the person works with. |
+| `holding.ts`, `over.ts` | Hands that hold on to something that moves by itself or with the pointer: a card's edge, a tab, a door. |
+| `packed.ts`, `received.ts` | Pictures of the maker's hands for a page a receiver opens, and drawing them there. |
+| `film/hands.ts` | Hands in the program's own films, picture by picture. |
 | `who.ts` | Whose hands they are, and loading them for another scene only when the switch is on. |
 
 Poses: **open** (closes round a thing), **flat** (smooths, presses down), **pinch** (fingers under, thumb over), **point** (one
@@ -28,7 +31,7 @@ finger), **grip** (round a tool). The leading hand is the right one, or the left
    the pointer ends it at once. While a piece is dragged, the hand gets see-through as soon as the pointer slows down to aim.
 2. It never takes the pointer. Where the person's own pointer does the work, the hand follows and never leads.
 3. Less motion: no hands. Turned off: nothing is loaded and nothing is drawn.
-4. A hand is drawn on the canvas of the animation, so it is never in an export or a print. (The films of step 5 are the exception: they are made with hands or without.)
+4. A hand is drawn on the canvas of the animation, so it is never in an export or a print. (The films and the receiver's pages are the exception: they are made with hands or without, as the switch is when they are made.)
 5. The paper decides. A hand follows the motion that is there; no animation gets longer because of it, except where the
    hand has to come and go. A piece takes about 1 second with a hand (the owner's choice) and 0.7 without: 0.22 s to come, 0.6 s for the
    work, 0.18 s to leave. All of it follows from `PLACE_MS` in `room.ts`, and every other hand over the card comes and goes as fast.
@@ -58,7 +61,7 @@ Step 1 to 5 is the order of work. "-" in the last column: no hand is planned.
 | Glitter: blow | `glitter/` | no hand, because it is breath | - | - |
 | Match | `burn/BurnLayer.tsx` | leading | pinch at the end of the match | 3 |
 | Candle behind the card (a light, nothing is moved) | `candle/` | no hand, because it stands behind the card | - | - |
-| Candle film: the candle is lit | `candle/film.ts` | leading | pinch at the match | 5 |
+| Candle film: the candle is lit | `candle/film.ts` | no hand, because the candle is lit behind the card, where nobody would see it | - | - |
 | Scissors on the cutting mat | `ui/ai/mat/` | no hand, because the line under the pointer has to be seen | - | - |
 | Mug of cocoa | `spill/SpillLayer.tsx` | leading | grip at the handle; flat for the knock and for the paper towel | 3 |
 | Snowflake: fold, snip, open | `snowflake/hands.ts` | both, turn about | pinch at the edge that moves; no hand while snipping, because the pointer is the scissors | 3 |
@@ -75,14 +78,14 @@ Step 1 to 5 is the order of work. "-" in the last column: no hand is planned.
 | New sheet of handmade paper | `papermill/` | no hand, because the finished sheet only sinks the last bit onto the desk | - | - |
 | Fold the card, open the card | `ui/pages/card3d/` | leading | pinch at the outer edge | 5 |
 | Tilt the view | `ui/viewport/tiltMove.ts` | no hand, because the eye moves and not the paper | - | - |
-| Pull tabs, wheels, sliders | `mech/ui/MechLayer.tsx` | leading | pinch at the tab, only while the program shows it off | 5 |
-| Pop-up card | `ui/popup/PopupView.tsx` | both | pinch at the two outer edges | 5 |
+| Doors, pull tabs, jumping jack, wheels | `mech/ui/MechLayer.tsx` | leading | pinch at the tab or the edge, when the program shows it off and when the pointer pulls it | 5 |
+| Pop-up card | `ui/popup/PopupView.tsx` | both | pinch at the two outer edges, while the slider moves | 5 |
 | Envelope for the receiver | `envelope/player/` | both | pinch; the page has no settings, so the maker's choice goes with it | 5 |
 | Advent doors for the receiver | `advent/player/` | leading | pinch at the door; as the envelope | 5 |
 | Making-of film | `film/film.ts` | both | all of them | 5 |
-| Toy theatre | `theatre/` | leading | pinch at the curtain string and for the stagehand's mishaps; the figures play by themselves | 5 |
+| Toy theatre | `theatre/` | the stagehand's own paper glove, with the switch on or off: it belongs to the play | - | - |
 | Music box film | `musicbox/film.ts` | leading | pinch at the crank | 5 |
-| Your pet sings (film) | `puppet/film.ts` | both | grip round the scissors, pinch at the split pin | 5 |
+| Your pet sings (film) | `puppet/film.ts` | leading | grip round the scissors, point presses the split pin and the eyes | 5 |
 | Quick view | `quick/` | as for moving a piece | pinch | 2 or later |
 | Card comes alive | `alive/` | no hand, because the point is that nobody touches it | - | - |
 | Fifty years | `timemachine/` | no hand, because time does it | - | - |

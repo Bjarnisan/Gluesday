@@ -9,10 +9,10 @@ import { resolveLook } from '../model/look';
 import type { PieceLook, Project, Vec2 } from '../model/types';
 import { seeded } from '../motion/handMotion';
 import { HAND_CARDS, type HandCard } from './settings';
-import { ABOVE, BELOW, distanceTo, POSES, SIDE, type Cutout, type PoseId } from './shape';
+import { ABOVE, BELOW, distanceTo, POSES, PX, SIDE, type Cutout, type PoseId } from './shape';
 
-/** Pixels of a picture per mm. */
-export const PX = 5;
+export { PX };
+
 /** A strip at the right of every picture that has the colour of the cut edge. */
 const EDGE_PX = 40;
 const W = 2 * SIDE * PX;

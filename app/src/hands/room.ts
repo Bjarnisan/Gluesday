@@ -4,7 +4,7 @@ import { armTo, awayAt, type Arm } from './path';
 import { TIP, type PoseId } from './shape';
 
 /** The view, device px; `mm`: px per mm of the card; `dpr`; `card`: where the card is; `most`: the share of a small view a hand may be wide. */
-export interface Room { w: number; h: number; mm: number; dpr: number; card?: { x: number; y: number; w: number; h: number }; most?: number }
+export interface Room { w: number; h: number; mm: number; dpr: number; card?: { x: number; y: number; w: number; h: number }; most?: number; /** Which way the fingers point (rad, as Arm.turn), where a scene knows better than the arm's own rule. */ turn?: number }
 
 export interface Pose {
   /** Where the point of the pose that touches is, px. */
@@ -35,7 +35,13 @@ const WIDE = 82;
 export const sizeOf = (room: Room): number => Math.min(room.mm * 0.8, (room.w * (room.most ?? 0.22)) / WIDE, room.card ? (Math.min(room.card.w, room.card.h) * 0.55) / WIDE : Infinity);
 
 /** The arm of this person at a point of this view. */
-export const armAt = (p: Pt, room: Room, left: boolean, reach = TIP * sizeOf(room)): Arm => armTo(p, room, left, reach, room.card && { ...room.card, hand: WIDE * room.mm * 0.8 });
+export function armAt(p: Pt, room: Room, left: boolean, reach = TIP * sizeOf(room)): Arm {
+  const { turn } = room;
+  if (turn === undefined) return armTo(p, room, left, reach, room.card && { ...room.card, hand: WIDE * room.mm * 0.8 });
+  const back: Pt = [Math.sin(turn), Math.cos(turn)];
+  const to = (at: number, way: number, size: number): number => (Math.abs(way) < 1e-3 ? Infinity : ((way > 0 ? size : 0) - at) / way);
+  return { turn, back, gone: Math.max(0, Math.min(to(p[0], back[0], room.w), to(p[1], back[1], room.h))) + reach * 0.4 + 24 };
+}
 
 /** What is under a piece that the engine draws, below this canvas, is left out: everything but `rings` (px). */
 export function outsideOf(room: Pick<Room, 'w' | 'h'>, rings: readonly (readonly Pt[])[]): Path2D {

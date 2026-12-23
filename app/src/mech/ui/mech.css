@@ -8,6 +8,10 @@
   pointer-events: none;
 }
 
+.mech-canvas.is-hand {
+  z-index: 3;
+}
+
 .mech-canvas[hidden] {
   display: none;
 }

@@ -2,6 +2,7 @@
 import type { Project } from '../model/types';
 import { cardPictures, encodePictures, envelopeConfig, PICTURE_STEPS } from './art';
 import { buildPage, ENVELOPE_FILE } from './page';
+import { packHands } from '../hands/packed';
 
 /** The size the file should stay under. */
 export const SIZE_GOAL = 3e6;
@@ -10,7 +11,7 @@ export async function makeEnvelope(project: Project, name: string): Promise<{ bl
   const player = await import('virtual:envelope-player');
   const pages = await cardPictures(project);
   try {
-    const config = await envelopeConfig(project, name, pages[0].bmp);
+    const config = { ...(await envelopeConfig(project, name, pages[0].bmp)), hands: await packHands(project) };
     let html = '';
     for (const step of PICTURE_STEPS) {
       html = buildPage(config, await encodePictures(pages, step, !!project.crease), player);
