@@ -16,6 +16,8 @@ import { candleLit } from '../../model/candle';
 import { useStore } from '../../state/store';
 import { seesTilted, useRenderMode } from '../../state/renderMode';
 import { prefersReducedMotion } from '../../ui/kit/useExit';
+import { onTaken, useHands } from '../../hands/settings';
+import { lazyHands, roomOf, whose } from '../../hands/who';
 import { onLanded, withoutFlying } from '../flying';
 import { deskScene } from '../scene';
 import { getPileUp, handFollows, onPileUp, startDesk } from '../session';
@@ -25,6 +27,10 @@ import { between, MOTION_MS, motionKind, REDUCED_MS, type MotionKind } from './m
 import { DeskPaint2D } from './paint2d';
 import { useTake, type Held } from './useTake';
 import { useTiltedDesk } from './useTiltedDesk';
+import type { BroomHand, TakingHand } from './deskHands';
+
+/** View > Show hands: loaded when it is on, never otherwise. */
+const deskHands = lazyHands(() => import('./deskHands'));
 
 export const usePileUp = (): boolean => useSyncExternalStore(onPileUp, getPileUp, getPileUp);
 
@@ -135,7 +141,7 @@ export function DeskLayer() {
 
   const scene = useMemo(() => deskScene(pile ? card : { ...card, desk: undefined }, engineOutlines(card)), [card, pile, tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const st = useRef<{ painter: DeskPainter | null; shown: DeskScene | null; scene: DeskScene; desk: Desk | undefined; card: string; motion: Motion | null; raf: number; late: ReturnType<typeof setTimeout> | 0 }>({
+  const st = useRef<{ painter: DeskPainter | null; shown: DeskScene | null; scene: DeskScene; desk: Desk | undefined; card: string; motion: Motion | null; raf: number; late: ReturnType<typeof setTimeout> | 0; broom?: BroomHand | null; taking?: TakingHand | null }>({
     painter: null, shown: null, scene, desk: undefined, card: '', motion: null, raf: 0, late: 0,
   });
 
@@ -153,16 +159,18 @@ export function DeskLayer() {
     const r = st.current;
     const el = canvas.current;
     if (!el) return;
-    const m = r.motion;
+    const m = r.motion, now = performance.now(), hands = tiltedNow.current ? null : deskHands();
+    if (r.broom && (!hands || r.broom.over(now))) r.broom = null;
+    if (r.taking && (!hands || r.taking.over(now))) r.taking = null;
     let show = r.scene;
     if (m) {
-      const t = (performance.now() - m.start) / m.ms;
+      const t = (now - m.start) / m.ms;
       if (t >= 1) r.motion = null;
-      else show = between(m.from, r.scene, m.kind, t, m.reduced);
+      else show = between(m.from, r.scene, m.kind, t, m.reduced, r.broom ? hands?.SWEEP : undefined);
     }
     r.shown = show;
     show = tiltedNow.current ? { ...show, scraps: [] } : withoutFlying(show, r.desk?.events);
-    if (r.motion) r.raf ||= requestAnimationFrame(() => ((r.raf = 0), paint.current()));
+    if (r.motion || r.broom || r.taking) r.raf ||= requestAnimationFrame(() => ((r.raf = 0), paint.current()));
     if (!show.scraps.length && !r.painter) return;
     const v = viewNow();
     if (!v) return;
@@ -170,16 +178,48 @@ export function DeskLayer() {
     // the scrap in the hand lies on a sheet of its own, above the card
     const h = held.current;
     if (h) show = { ...show, scraps: show.scraps.filter((s) => s.key !== h.key) };
-    r.painter.paint(show, r.motion || draft ? { ...v, draft: true } : v);
+    r.painter.paint(show, r.motion || r.broom || r.taking || draft ? { ...v, draft: true } : v);
     const over = heldCanvas.current;
     const s = h && r.scene.scraps.find((x) => x.key === h.key);
-    if (over && (s || heldPainter.current)) {
+    if (!s && r.taking) r.taking.release(now, !r.scene.scraps.some((q) => q.key === r.taking!.key));
+    const lies = s && h ? { ...s, x: h.x, y: h.y } : r.taking?.still;
+    if (over && (s || r.broom || heldPainter.current)) {
       heldPainter.current ??= new DeskPaint2D(over, pictureSource(() => paint.current()));
-      heldPainter.current.paint({ ...r.scene, scraps: s ? [{ ...s, x: h.x, y: h.y, z: 0 }] : [] }, { ...v, keepOut: null, overCard: true, draft: true });
+      heldPainter.current.paint({ ...r.scene, scraps: lies ? [{ ...lies, z: 0 }] : [] }, { ...v, keepOut: null, overCard: true, draft: true });
+      const x = hands && over.getContext('2d');
+      if (!x) return;
+      const room = roomOf(over.width, over.height, v.dpr, [v.x * v.dpr, v.y * v.dpr], v.pxPerMm * v.dpr);
+      r.broom?.draw(x, room, v, now);
+      if (s && r.taking?.key !== s.key) {
+        r.taking = new hands.TakingHand(whose(), room, s.key, now);
+        r.raf ||= requestAnimationFrame(() => ((r.raf = 0), paint.current()));
+      }
+      if (s && lies) r.taking?.move(lies, v);
+      r.taking?.draw(x, v.dpr, now);
+      x.setTransform(1, 0, 0, 1, 0, 0);
     }
   };
 
   useEffect(() => onLanded(() => paint.current()), []);
+  useEffect(() => {
+    onTaken(() => (st.current.taking?.taken(), paint.current()));
+    return () => onTaken(null);
+  }, []);
+  // hands: fetched as soon as they are wanted, and gone at a press of the pointer (nobody wants one where they click)
+  useEffect(() => {
+    void deskHands.ready();
+    const off = useHands.subscribe(() => void deskHands.ready());
+    const press = (): void => {
+      const r = st.current;
+      if (r.broom && r.motion) r.motion.start = Math.min(r.motion.start, performance.now());
+      r.broom = null;
+    };
+    window.addEventListener('pointerdown', press, true);
+    return () => {
+      off();
+      window.removeEventListener('pointerdown', press, true);
+    };
+  }, []);
 
   // a new scene: work out how to get there
   useLayoutEffect(() => {
@@ -190,6 +230,12 @@ export function DeskLayer() {
     const reduced = prefersReducedMotion();
     const still = kind === 'fader' && r.desk === card.desk && from.scraps.length === scene.scraps.length && scene.scraps.every((s, i) => s.key === from.scraps[i].key && s.x === from.scraps[i].x && s.y === from.scraps[i].y && s.rot === from.scraps[i].rot);
     r.motion = kind === 'snap' || still || !MOTION_MS[kind] || (!from.scraps.length && !scene.scraps.length) ? null : { from, kind, start: performance.now(), ms: reduced ? REDUCED_MS : MOTION_MS[kind], reduced };
+    const hands = r.motion && !reduced && !tiltedNow.current && (kind === 'tidy' || kind === 'clean') ? deskHands() : null;
+    r.broom = null;
+    if (hands && r.motion && (kind === 'tidy' || kind === 'clean')) {
+      const start = r.motion.start + hands.LEAD_MS, broom = new hands.BroomHand(whose(card), from, scene, kind, start, r.motion.ms);
+      if (!broom.idle) [r.broom, r.motion.start] = [broom, start];
+    }
     r.scene = scene;
     r.desk = card.desk;
     r.card = card.id;

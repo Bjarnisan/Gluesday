@@ -49,6 +49,9 @@ export const KERF0_MM: Readonly<Record<string, number>> = {
   vellum: 0.12,
   wrapping: 0.12,
   parchment: 0.13,
+  recycled: 0.15,
+  crepe: 0.12,
+  washi: 0.12,
 };
 
 /** The laser set-up of a cut (printadjust contract laserSetup, the parts the cut needs). */

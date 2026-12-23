@@ -9,7 +9,7 @@ import { layWrite } from '../build/inkRun';
 import { writeJob } from '../build/written';
 import { threadStrokes } from '../craftbox/model';
 import { seamLines, SEAM_INSET_MM, SEAM_THREAD } from '../craftbox/stitches';
-import { drawNeedle } from '../fx/overlay/needle';
+import { drawNeedle, needleHeld } from '../fx/overlay/needle';
 import { cardSkill, eventsFrom, type Cue, type TimedCue } from '../sound/filmSound';
 import { mix, type SoundEvent } from '../sound/mix';
 import { loadBlades } from '../sound/scissors';
@@ -25,10 +25,12 @@ import { resolveLook } from '../model/look';
 import { allLayers, type PageId } from '../model/pages';
 import type { ID, Layer, Project } from '../model/types';
 import { carryPose, easeInOut, glueZigzag, liftShadow, liftView, lineUpTo, peelFold, pressPose, seeded, type Pt } from '../motion/handMotion';
+import type { ToolId } from '../hands/tools';
 import { getPaperType } from '../model/papers';
 import { layoutOf } from '../render/capture/caps';
 import { mat3Apply } from '../render/glkit';
 import { END_POSES, FPS, filmScript, filmSeconds, inLetters, INTRO_POSES, LAND, motionOf, onPage, PAGE_HOLD, poseCost, rowPlan, traced, traceFrames, type Beat, type ScriptOptions } from './plan';
+import { filmHands } from './hands';
 import { handShadow, makeProps, type Prop } from './props';
 import { videoSink, type Video } from './sink';
 
@@ -353,6 +355,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
 
     // ---- camera and frames -------------------------------------------------------------------------------------------------
     const [out, g] = canvasOf(W, H);
+    const hands = await filmHands(g, final, cardSkill(final), k / mm);
     const rnd = seeded(1224);
     const cam: Cam = { x: W / 2, y: H / 2, z: 1 };
     const wide: Cam = { ...cam };
@@ -396,6 +399,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
     let planned = INTRO_POSES + END_POSES + parts.reduce((n, part) => n + part.beats.reduce((m, b) => m + poseCost(b, part.layer(b.ids[0])), PAGE_HOLD + 3), 0);
     const emit = async (label: string): Promise<void> => {
       stop();
+      hands?.done();
       const flick = (rnd() - 0.5) * 0.045;
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.fillStyle = flick > 0 ? `rgba(255,244,220,${flick})` : `rgba(20,10,0,${-flick})`;
@@ -470,9 +474,12 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       return s ? [{ id, key: null, s }] : [];
     };
 
+    /** The last piece that was drawn above the table: where it is. */
+    let inHand: { s: Sprite; x: number; y: number; rot: number; scale: number } | null = null;
     /** A piece held above the table. */
     const held = (s: Sprite, dx: number, dy: number, lift: number, rot: number): void => {
       const view = liftView(lift), sh = liftShadow(lift);
+      inHand = { s, x: s.cx + dx + view.dx, y: s.cy + dy + view.dy, rot, scale: view.scale };
       g.save();
       g.translate(s.cx + dx + view.dx, s.cy + dy + view.dy);
       g.rotate(rot);
@@ -492,15 +499,21 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
     };
     /** The hand's shadow, forefinger tip at (x, y). */
     const finger = (x: number, y: number, a = 1): void => {
+      if (hands) return hands.hand('point', x, y);
       g.save();
       g.globalAlpha = 0.27 * a;
       g.drawImage(hand.img, x - hand.ox * 0.9, y - hand.oy * 0.9, hand.w * 0.9, hand.h * 0.9);
       g.restore();
     };
     /** Pinching the lower right of a held piece. */
-    const pinch = (s: Sprite, dx: number, dy: number, lift = 0): void => finger(s.x + dx + s.w * 0.74 - lift * 0.2, s.y + dy + s.h * 0.72 - 22 - lift * 0.4);
+    const pinch = (s: Sprite, dx: number, dy: number, lift = 0): void => {
+      if (!hands || inHand?.s !== s) return finger(s.x + dx + s.w * 0.74 - lift * 0.2, s.y + dy + s.h * 0.72 - 22 - lift * 0.4);
+      const { x, y, rot, scale } = inHand, c = Math.cos(rot) * scale, n = Math.sin(rot) * scale;
+      hands.hold(s.rings.map((r) => r.map(([u, v]): Pt => [x + (u - s.cx) * c - (v - s.cy) * n, y + (u - s.cx) * n + (v - s.cy) * c])), { lift });
+    };
 
     const scissors = (x: number, y: number, a: number, open: number): void => {
+      hands?.cutter(x - Math.cos(a) * 96, y - Math.sin(a) * 96, a);
       g.save();
       g.translate(x, y);
       g.rotate(a);
@@ -536,7 +549,12 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         g.stroke();
       }
       g.restore();
-      if (tip && torn) finger(tip[0], tip[1]);
+      if (tip && torn && hands) {
+        // torn between two hands
+        const m = hands.left ? -1 : 1;
+        hands.hand('pinch', tip[0] + m * 12, tip[1] + 4, { tips: true });
+        hands.hand('pinch', tip[0] - m * 30, tip[1] + 4, { tips: true, other: true });
+      } else if (tip && torn) finger(tip[0], tip[1]);
       else if (tip && t < 1) scissors(tip[0], tip[1], tip[2], open ?? 0.07 + 0.2 * rnd());
     };
 
@@ -557,7 +575,8 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       g.restore();
       const end = line[line.length - 1];
       if (bottle) cue({ kind: 'squeeze', key: 'glue', x: end[0] });
-      if (bottle) prop(props.bottle, end[0], end[1], 0.7, 0.9, 14);
+      if (bottle && hands) hands.tool('glue', '', end[0], end[1]);
+      else if (bottle) prop(props.bottle, end[0], end[1], 0.7, 0.9, 14);
     };
 
     /** The paper a piece is cut from (or the backing a sticker comes off). */
@@ -764,6 +783,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         });
         const push = nudge as Sprite | null, take = hand as [Sprite, number, number, number] | null;
         if (push) finger(push.x + push.w, push.y + push.h, 0.85);
+        else if (take && hands) pinch(...take);
         else if (take) finger(take[0].x + take[1] + take[0].w + 5, take[0].y + take[2] + take[0].h - 4 - take[3] * 0.4, 0.85);
         await emit(r.label);
       }
@@ -901,25 +921,36 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         if (flecks) {
           g.fillStyle = flecks;
           for (let i = 0; i < 40; i++) g.fillRect(tip[0] + (rnd() - 0.5) * 34, tip[1] - rnd() * 46, 2, 2);
-          finger(tip[0] + 8, tip[1] - 40, 0.8);
+          if (hands) hands.tool('shaker', flecks, tip[0], tip[1] - 46, { lift: f % 2 ? 6 : 0 });
+          else finger(tip[0] + 8, tip[1] - 40, 0.8);
         } else if (needle) {
           // (drawn in card mm, as on screen; never quite at an end, or there would be no needle to see)
           const s = k / mm;
+          const line = needle.line.map(([x, y]): Pt => [x / s, y / s]), share = Math.min(0.99, Math.max(0.01, needle.share));
           g.save();
           g.scale(s, s);
-          drawNeedle(g, needle.line.map(([x, y]): Pt => [x / s, y / s]), Math.min(0.99, Math.max(0.01, needle.share)), needle.colour);
+          drawNeedle(g, line, share, needle.colour, !!hands);
           g.restore();
-        } else finger(tip[0], tip[1]);
+          if (hands) {
+            const [x, y] = needleHeld(line, share, needle.colour);
+            hands.hand('pinch', x * s, y * s, { tips: true });
+          }
+        } else if (hands && pen) hands.tool(pen.tool, pen.colour, tip[0], tip[1]);
+        else if (hands && laid) hands.hand('pinch', tip[0], tip[1], { tips: true });
+        else finger(tip[0], tip[1]);
         await emit(label);
       }
       for (let i = 0; i < 2; i++) {
         pose(desk ?? top, top);
-        if (!i && ways.length) finger(tip[0] + 46, tip[1] + 34, 0.6);
+        // (a card hand is seen leaving by itself)
+        if (!i && ways.length && !hands) finger(tip[0] + 46, tip[1] + 34, 0.6);
         await emit(label);
       }
     };
 
     let tracing: Cue['kind'] = 'paper';
+    /** With hands: what the hand writes with, and whether it lays down yarn. */
+    let pen: { tool: ToolId; colour: string } | null = null, laid = false;
     /** The line a yarn or a poured glitter follows. */
     const waysOf = (layer: Layer, on: Photo, s: Sprite | null): Way[] => {
       const mine = on.ways.get(layer.id);
@@ -984,7 +1015,11 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         look(Math.min(...xs) + w / 2, Math.min(...ys) + h / 2, Math.max(w, h));
       }
       const frames = beat.style === 'short' ? 5 : traceFrames(layer, strokes ? ways.length : undefined);
+      if (layer.kind === 'text' && layer.written) pen = { tool: layer.written.tool, colour: layer.written.strokes?.[beat.from ?? 0]?.c ?? layer.letterColors[0] ?? '#3a3a3a' };
+      laid = layer.kind === 'craft';
       await trail(before, after, ways, frames, label, s && layer.kind === 'glitter' ? s.colour : undefined);
+      pen = null;
+      laid = false;
     };
 
     /** A thing from the craft box: taken in the fingers, set down and pressed. */
@@ -1138,6 +1173,8 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         const roll = props.roll(layer.color);
         const size = Math.max(0.6, Math.min(1.1, (wide * 2.2) / 108));
         look(cx, cy, len);
+        /** The hand has the roll by its rim. */
+        const rolled = (x: number, y: number): void => hands?.hold([Array.from({ length: 24 }, (_, i): Pt => [x + 50 * size * Math.cos(i * 0.2618), y + 50 * size * Math.sin(i * 0.2618)])]);
         const strip = (t: number): void => {
           g.save();
           g.translate(cx, cy);
@@ -1152,6 +1189,7 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         };
         pose(before, before);
         prop(roll, ...end(-0.5), 0.3, size, 22);
+        rolled(...end(-0.5));
         await emit(label);
         for (const t of [0.06, 0.4, 0.72, 1]) {
           const [x, y] = end(t);
@@ -1159,12 +1197,14 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
           cue({ kind: 'tapePull', key: 'tape', x: x });
           strip(t);
           prop(roll, x + c * 54 * size, y + n * 54 * size, t * 5, size, 12);
+          rolled(x + c * 54 * size, y + n * 54 * size);
           await emit(label);
         }
         const [x, y] = end(1);
         pose(before, before);
         strip(1);
         prop(roll, x + c * 130, y + n * 130 - 30, 6, size, 34);
+        rolled(x + c * 130, y + n * 130 - 30);
         cue({ kind: 'tapeRip', x });
         await emit(label);
         await press();
@@ -1403,7 +1443,8 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
       }
       g.restore();
       const tip = put(far, half * 0.55);
-      finger(tip[0] + 4, tip[1], 0.9);
+      if (hands) hands.hand('pinch', tip[0], tip[1], { under: top || tip[0] > cardX + cardW / 2 !== hands.left ? [outline] : undefined });
+      else finger(tip[0] + 4, tip[1], 0.9);
     };
     /** To the front or the back the card closes over its fold (the new page is on the leaf); else it opens (the old one is). */
     const turnPage = async (from: Photo, to: Photo, page: PageId): Promise<void> => {
@@ -1451,6 +1492,9 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
         for (const u of [0.05, 0.45, 0.8, 1, 1, 1]) {
           const q = 1 - easeInOut(u);
           pose(first, first, 560 * q, 260 * q);
+          // (by the edge on its own side, where the camera can see it)
+          const x = cardX + 560 * q, y = cardY + 260 * q;
+          if (hands && u < 1) hands.hand('pinch', hands.left ? x + 12 : x + cardW - 12, Math.min(H * 0.72, y + cardH * 0.7), { lift: 12 * q, under: [[[x, y], [x + cardW, y], [x + cardW, y + cardH], [x, y + cardH]]] });
           if (u === 0.8) cue({ kind: 'paper', x: W / 2, thick: 0.3 });
           await emit('the card');
         }

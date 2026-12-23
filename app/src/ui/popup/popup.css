@@ -17,6 +17,12 @@
   touch-action: none;
 }
 
+.popup-stage canvas.popup-hands {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
 .popup-stage canvas:active {
   cursor: grabbing;
 }

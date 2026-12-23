@@ -13,7 +13,7 @@ import { PIECE_DEFAULT_LOOK, type PieceDefaultField } from '../../model/pieceDef
 import { followState, setFollow, type FollowState } from '../../state/pieceDefaults';
 import { useStore } from '../../state/store';
 import { CUT_TOOLS, getCutTool, formatMarginMm, MARGIN_MAX_MM, MARGIN_MIN_MM, marginValueText } from '../../model/cutTools';
-import { HANDMADE_PAPER, PAPER_TYPES, getPaperType } from '../../model/papers';
+import { HANDMADE_PAPER, SHELF_PAPERS, getPaperType } from '../../model/papers';
 import { GLUE_TYPES, getGlueType } from '../../model/glues';
 import { getStyle } from '../../model/styles';
 import { defaultPressing } from '../../glue/contact';
@@ -72,6 +72,9 @@ const PAPER_SHORT: Record<PaperTypeId, string> = {
   vellum: 'Vellum',
   wrapping: 'Gift wrap',
   parchment: 'Parchment',
+  recycled: 'Recycled',
+  crepe: 'Crepe',
+  washi: 'Washi',
 };
 
 export const PRINT_MODES: { value: PrintModeId; label: string; hint: string }[] = [
@@ -388,7 +391,7 @@ export function PaperSection(props: Props) {
         value={mixed('type') || mixed('sheetId') ? '' : look.sheet ? `sheet:${look.sheet.id}` : look.type}
         columns={3}
         options={[
-          ...PAPER_TYPES.map((p) => ({ value: p.id as string, label: PAPER_SHORT[p.id], swatch: paperSwatch(p.id), hint: `${p.name}: ${p.description}` })),
+          ...SHELF_PAPERS.map((p) => ({ value: p.id as string, label: PAPER_SHORT[p.id], swatch: paperSwatch(p.id), hint: `${p.name}: ${p.description}` })),
           // your own sheets, made from the desk's scraps
           ...sheetsOf(project).map((h) => ({ value: `sheet:${h.id}`, label: sheetLabel(h).replace('Handmade', 'Own'), swatch: sheetSwatch(h), hint: `${sheetLabel(h)} paper: ${HANDMADE_PAPER.description}` })),
         ]}

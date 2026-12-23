@@ -102,8 +102,7 @@ export class Overlay {
     g.translate(origin[0], origin[1]);
     this.drawFlakes(g, ppm);
     this.drawSmoke(g, ppm);
-    // never smaller than the eye can follow, whatever the zoom
-    if (m) drawMatch(g, m.x * ppm, m.y * ppm, Math.max(ppm, 4.2), m.lit, time, calm);
+    if (m) drawMatch(g, m.x * ppm, m.y * ppm, matchScale(ppm), m.lit, time, calm);
     g.restore();
   }
 
@@ -135,13 +134,23 @@ export class Overlay {
   }
 }
 
+/** Never smaller than the eye can follow, whatever the zoom (px per mm of the match). */
+const matchScale = (ppm: number): number => Math.max(ppm, 4.2);
+/** How the match lies from its head on (rad), and how long it is, mm. */
+const LIES = 0.62, LONG = 48;
+/** Where somebody has the match: near its other end, px of the view. */
+export function matchHeld(m: { x: number; y: number }, origin: readonly [number, number], ppm: number): [number, number] {
+  const K = matchScale(ppm), far = (LONG - 7) * K;
+  return [origin[0] + m.x * ppm + 1.8 * K + Math.cos(LIES) * far, origin[1] + m.y * ppm + 3.6 * K + Math.sin(LIES) * far];
+}
+
 /** A wooden match held from the lower right. (x, y) is where the flame touches; the head is just below it. */
 function drawMatch(g: CanvasRenderingContext2D, x: number, y: number, K: number, lit: number, time: number, calm: boolean): void {
   const hx = x + 1.8 * K, hy = y + 3.6 * K;
-  const len = 48 * K, half = 1.15 * K;
+  const len = LONG * K, half = 1.15 * K;
   g.save();
   g.translate(hx + 5 * K, hy + 7 * K);
-  g.rotate(0.62);
+  g.rotate(LIES);
   g.fillStyle = 'rgba(0,0,0,0.2)';
   g.shadowColor = 'rgba(0,0,0,0.25)';
   g.shadowBlur = 8;
@@ -149,7 +158,7 @@ function drawMatch(g: CanvasRenderingContext2D, x: number, y: number, K: number,
   g.restore();
   g.save();
   g.translate(hx, hy);
-  g.rotate(0.62);
+  g.rotate(LIES);
   const wood = g.createLinearGradient(0, -half, 0, half);
   wood.addColorStop(0, '#e9c58c');
   wood.addColorStop(0.45, '#c99a5c');
