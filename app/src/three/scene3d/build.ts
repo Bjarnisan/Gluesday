@@ -12,6 +12,7 @@ import { meanColor, pieceSides, sheetHex } from '../../build/pieceColour';
 import { fbm2D } from '../../geometry/noise';
 import { marchingSquares } from '../../geometry/contour';
 import { decodeBurn, hasHoles, sampleBurn } from '../../model/burn';
+import { keptInside } from '../../geometry/cutAway';
 import { colouredThrough, sidesOf } from '../../model/paperSides';
 import { bounds, pointInRing, type Ring } from '../../geometry/polygon';
 import { framingOf, pictureRect } from '../../model/cardFraming';
@@ -353,6 +354,8 @@ const SAG_MM = 0.8, SAG_AT_MM = 40;
 const SHEET_STEP_MM = 2;
 
 export class SceneBuilder {
+  /** A card that fire burnt through: all that is left of it. `bare`: nothing lies under it. */
+  private air: { key: string; rings: Ring[]; bare: boolean } | null = null;
   private crease: CreaseHeights | null = null;
   private photo: PhotoShape | null = null;
   /** (photo) Dents and creases of the card itself. */
@@ -445,6 +448,7 @@ export class SceneBuilder {
     this.cardMm = cardThick;
     this.folds = folds && { sharp: (x, y) => folds.sharp(x, -y), z: bow };
     const rim = (this.rim = rimOf(project)), room = 2 + Math.ceil((beyondCard(project)?.px ?? 0) / ppm);
+    this.air = hasHoles(project.burn) ? { key: `air|${hashSeed(project.burn!.data)}|${rim?.key ?? ''}`, rings: this.cardRings(project, W, H), bare: layoutOf(project).surround === 'cut' } : null;
     const size = (this.size = [W, H] as [number, number]);
     const ground = makeGrid(-room, -H - room, W + room, room, 0, photo?.cellMm);
     const inCard = rim ? (x: number, y: number) => rim.inside(x, y) > 0 : (x: number, y: number) => x >= -1e-6 && x <= W + 1e-6 && y <= 1e-6 && y >= -H - 1e-6;
@@ -1055,7 +1059,7 @@ export class SceneBuilder {
     if (foam) {
       // the glue map has each pad: the part under the paper in R, what sticks out in G
       const g = new Float32Array(piece.width * piece.height);
-      for (let i = 0; i < g.length; i++) g[i] = (piece.glue![4 * i] + piece.glue![4 * i + 1]) / 255;
+      for (let i = 0; i < g.length; i++) g[i] = Math.max(piece.glue![4 * i], piece.glue![4 * i + 1]) / 255;
       pads = this.trim(marchingSquares(g, piece.width, piece.height, 0.5, { minVertices: 4 }).map((r) => toMm(r, 0, 0)), F, W, H).clipped;
     }
     out.push({ ...base, id, kind: 'paper', rings, outlineKey: shape, edge, lift, life, pads, thicker: Math.min(4, Math.max(0.25, (full / paper.thicknessMm) ** 2)) });
@@ -1088,7 +1092,13 @@ export class SceneBuilder {
       stiffness: 0, wave: 0, waveLength: 40, waveSeed: 0, raster: false, bevel: 0,
       decal: { what, rect, opacity }, ...(out ? { out: true } : {}),
     };
-    const { rim } = this, left = rim && !out ? rim.cut(spec.rings) : null, own = spec.edge;
+    // (where the card burnt away, glue would hang in the air. Over a table a whole layer of it stays: it may lie on a piece above the hole)
+    const { rim, air } = this;
+    if (air && (what === 'under' || (what === 'layer' && air.bare))) {
+      const rings = keptInside(air.rings, spec.rings);
+      return rings.length ? { ...spec, rings, outlineKey: `${spec.outlineKey}|${air.key}` } : null;
+    }
+    const left = rim && !out ? rim.cut(spec.rings) : null, own = spec.edge;
     if (!left) return spec;
     return left.length ? { ...spec, rings: left, outlineKey: `${spec.outlineKey}|${rim!.key}`, edge: (u, v) => Math.min(own(u, v), rim!.inside(u, v)) } : null;
   }

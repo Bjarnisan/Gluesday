@@ -311,7 +311,7 @@ export function compose(exact: PixelImage, redrawn: PixelImage, masks: Partial<M
   for (const m of held.slice(1)) for (let p = 0; p < keep.data.length; p++) if (m.data[p]) keep.data[p] = 255;
   // (clamped: a bright dot made lighter must stop at white, not start over from black)
   const data = new Uint8ClampedArray(out.data.buffer);
-  const { cell, w, h, gain } = gainField(exact, redrawn, keep), soft = softMask(keep, Math.max(width, height) * 0.002);
+  const { cell, w, h, gain } = gainField(exact, out, keep), soft = softMask(keep, Math.max(width, height) * 0.002);
   for (let y = 0; y < height; y++) {
     const gy = Math.min(h - 1, Math.max(0, (y + 0.5) / cell - 0.5)), y0 = gy | 0, y1 = Math.min(h - 1, y0 + 1), fy = gy - y0;
     for (let x = 0; x < width; x++) {

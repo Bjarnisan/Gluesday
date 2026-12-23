@@ -26,14 +26,19 @@ uniform float u_outPxPerMm;
 uniform int u_tool;
 uniform sampler2D u_gone;     // a = burnt away: there is no edge to put anything back beside
 uniform float u_burnt;
+uniform float u_air;          // 1: nothing stays where there was nothing either (glue over a hole burnt through); 2: the same over a table: u_gone is the hole, and what lies over it is higher than u_top
+uniform sampler2D u_heights;
+uniform float u_top;
 uniform float u_part;         // 0: both at once, over an opaque picture; 1: takes away what was drawn; 2: puts back what was there
 ${NOISE}
 ${CARD_SDF}
 void main() {
   float off = clamp(0.5 - cardSdfAt(v_px, u_size, u_tool, true) * u_outPxPerMm, 0.0, 1.0);
   if (u_burnt > 0.5) off *= 1.0 - texture(u_gone, v_px / u_size).a;
-  if (off <= 0.0) discard;
+  if (u_air > 1.5 && texelFetch(u_heights, ivec2(gl_FragCoord.xy), 0).r < u_top) off = max(off, texture(u_gone, v_px / u_size).a);
+  if (off <= 0.0 && (u_air < 0.5 || u_air > 1.5)) discard;
   vec4 was = texelFetch(u_kept, ivec2(gl_FragCoord.xy - u_at), 0);
+  if (u_air > 0.5 && u_air < 1.5) off = max(off, 1.0 - clamp(was.a, 0.0, 1.0));
   o_color = u_part < 0.5 ? vec4(was.rgb, 1.0) * off : u_part < 1.5 ? vec4(0.0, 0.0, 0.0, off) : was * off;
 }`;
 
@@ -98,6 +103,10 @@ export interface KeepFrame {
   tool: number;
   /** Nothing is around the card: what is put back is see-through. */
   open?: boolean;
+  /** ...and nothing is under its burnt holes: what is drawn now goes from there too. */
+  air?: boolean;
+  /** ...or the table is: where the card burnt through (BurnCardPass.mask) and nothing glued lies over the hole (heights, mm, below `top`). */
+  hole?: { gone: WebGLTexture; heights: WebGLTexture; top: number } | null;
 }
 
 export class CornerKeep {
@@ -110,7 +119,7 @@ export class CornerKeep {
     const { gl } = this.kit, format = this.float ? gl.RGBA16F : gl.RGBA8;
     const soft = 1.5 / f.scale;
     const shaped = f.tear?.tear.shaped ? f.tear.tear : null, part = shaped && besideShape(shaped.rings, box, ...f.size, soft);
-    const strips = (shaped ? (part ? [part] : []) : f.tear ? tornStrips(...f.size, f.pxPerMm, f.tear.tear.inMm + (f.corner?.inMm ?? 0), soft)
+    const strips = (f.air || f.hole ? [box ?? [-soft, -soft, f.size[0] + soft, f.size[1] + soft] as Box4] : shaped ? (part ? [part] : []) : f.tear ? tornStrips(...f.size, f.pxPerMm, f.tear.tear.inMm + (f.corner?.inMm ?? 0), soft)
       : f.open ? tornStrips(...f.size, f.pxPerMm, straightInMm(f.tool, f.corner), soft) : f.corner ? cornerStrips(f.corner, ...f.size, f.pxPerMm, f.tool, soft) : [])
       .filter((s) => !box || (box[0] < s[2] && s[0] < box[2] && box[1] < s[3] && s[1] < box[3]))
       .map(([x0, y0, x1, y1]): Box4 => [
@@ -140,7 +149,8 @@ export class CornerKeep {
       f.acc.bindDrawBuffers([true, false]);
       const p = this.kit.program('render-corner-keep', CREASE_VS, CORNER_KEEP_FS);
       setTear(setCorner(p.use(), f.corner, f.pxPerMm), this.kit, f.tear, f.scale, f.dummy);
-      p.tex('u_gone', f.gone ?? f.dummy).f('u_burnt', f.gone ? 1 : 0);
+      p.tex('u_gone', f.hole?.gone ?? f.gone ?? f.dummy).f('u_burnt', f.gone && !f.hole ? 1 : 0).f('u_air', f.hole ? 2 : f.air ? 1 : 0);
+      p.tex('u_heights', f.hole?.heights ?? f.dummy).f('u_top', f.hole?.top ?? 0);
       p.tex('u_noise', f.noise).mat3('u_view', f.view).f('u_size', ...f.size).f('u_pxPerMm', f.pxPerMm).f('u_outPxPerMm', f.pxPerMm * f.scale).i('u_tool', f.tool);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);

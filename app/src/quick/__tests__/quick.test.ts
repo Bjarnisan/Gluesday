@@ -7,7 +7,8 @@ import { anotherColour, anotherOne, anotherShape, change, changeOccasion, greeti
 import { pointInRings } from '../../geometry/polygon';
 import { CARD_SHAPE_KINDS, drawnShape } from '../../model/cardShapes';
 import { startView } from '../entry';
-import { fitOn } from '../onShape';
+import { fitOn, wordsOn } from '../onShape';
+import { measureLettering } from '../composeCard';
 import { inputOf, isAsMade, photoOnPaper, photosOf, quickOf } from '../meta';
 import { trustedBox } from '../photo';
 import { LEVEL_NAMES } from '../text';
@@ -62,6 +63,26 @@ describe('a card with a shape', () => {
       const { rings } = drawnShape(heart, W, H, dpi / 25.4);
       for (const l of card().layers.filter((x) => x.kind === 'text')) expect(pointInRings(l.transform.x, l.transform.y, rings), l.name).toBe(true);
     }
+  });
+  it('no word of the youngest runs over the edge', () => {
+    const { canvas } = card(), mm = canvas.dpi / 25.4;
+    for (const kind of CARD_SHAPE_KINDS) {
+      const shape = { v: 1, kind } as const, { rings } = drawnShape(shape, canvas.widthPx / mm, canvas.heightPx / mm, 1);
+      startCard({ theme: 'birthday', skill: 'daycare', lang: 'en', edge: { shape } });
+      const words = card().layers.filter((l) => l.kind === 'text');
+      expect(words.length).toBeGreaterThan(0);
+      for (const l of words) {
+        const { w, h } = measureLettering(card(), l), c = Math.cos(l.transform.rotation), s = Math.sin(l.transform.rotation);
+        for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+          const a = (u * w) / 2, b = (v * h) / 2;
+          expect(pointInRings((l.transform.x + a * c - b * s) / mm, (l.transform.y + a * s + b * c) / mm, rings), `${kind} ${l.name}`).toBe(true);
+        }
+      }
+    }
+  });
+  it('words that have room stay where they are', () => {
+    const { canvas } = card(), mm = canvas.dpi / 25.4, x = canvas.widthPx / mm / 2, y = canvas.heightPx / mm / 2;
+    expect(wordsOn({ v: 1, kind: 'oval' }, canvas, { x, y, w: 40, h: 10, turn: 0.1 }, x)).toEqual({ x, y, size: 1 });
   });
   it('finds room in every shape, and leaves a layout alone that has room already', () => {
     for (const kind of CARD_SHAPE_KINDS) {

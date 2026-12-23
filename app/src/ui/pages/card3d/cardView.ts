@@ -249,6 +249,15 @@ function eyeFrom(to: Eye | null): void {
   v.eye = { from: o ? { yaw: o.yawDeg, tilt: o.tiltDeg, zoom: o.zoom } : FLAT, to, k: 0 };
 }
 
+const FOLDING = 'Folding the card up…', FAILED = 'The card could not be folded up. Please try again.';
+
+/** The card could not be made: back to the flat page, and the status line says so. */
+function giveUp(e: unknown): void {
+  console.error('folding the card failed', e);
+  leaveCardView();
+  useStore.getState().setUi({ status: FAILED });
+}
+
 const inputsOf = async (project: Project): Promise<Record<PageId, RenderInput>> => {
   const list = await engine.renderInputs(PAGE_IDS.map((page) => pageProject(project, page)));
   return Object.fromEntries(PAGE_IDS.map((page, i) => [page, list[i]])) as Record<PageId, RenderInput>;
@@ -259,14 +268,28 @@ const startOf = (page: PageId) => ({ theta: page === 'inside-left' || page === '
 
 /** Look at the card closed, open or standing. */
 export async function showCard(pose: CardPose): Promise<void> {
-  const project = useStore.getState().project;
+  let project = useStore.getState().project;
   if (!project.opening) return;
   useCardView.setState({ pose });
   if (!live) {
     const mine = ++token;
-    useStore.getState().setUi({ status: 'Folding the card up…' });
-    const inputs = await inputsOf(project);
-    if (mine !== token || useStore.getState().project !== project || useCardView.getState().pose === null) return;
+    useStore.getState().setUi({ status: FOLDING });
+    let inputs: Record<PageId, RenderInput>;
+    try {
+      for (;;) {
+        inputs = await inputsOf(project);
+        // (left again, or another button since: whoever did that has put things right)
+        if (mine !== token) return;
+        const now = useStore.getState().project;
+        if (now === project) break;
+        if (!now.opening || now.id !== project.id) return leaveCardView();
+        // it changed meanwhile: folded again, with what is on it now
+        project = now;
+      }
+    } catch (e) {
+      if (mine === token) giveUp(e);
+      return;
+    }
     const start = startOf(openPage(project));
     live = { project, inputs, swing: { theta: start.theta, speed: 0 }, stand: 0, flip: start.flip, target: start.theta, hand: null, standTo: 0, flipTo: start.flip, eye: null, page: null, n: 0, raf: 0, last: 0, wait: 0, made: null, seen: null };
     if (!orbitNow()) useRenderMode.getState().setOrbit({ yawDeg: 0, tiltDeg: 0, zoom: FLAT.zoom });
@@ -339,6 +362,7 @@ export function leaveCardView(): void {
   unwatch?.();
   unwatch = null;
   if (!had) return;
+  if (useStore.getState().ui.status === FOLDING) useStore.getState().setUi({ status: 'Ready' });
   useCardView.setState({ pose: null });
   engine.setScenePose(null);
   engine.setInteracting(false);
@@ -364,6 +388,8 @@ function watch(): void {
       v.made = null;
       v.n = ++stamp;
       engine.requestRender();
+    }).catch((e) => {
+      if (mine === token && live === v) giveUp(e);
     });
   });
   unwatch = () => {

@@ -3,6 +3,7 @@
  * private GL context and read back, then sampled exactly as paperSurf() does (render/shaders/paper.ts), so wax sits
  * on the very bumps the shader lights.
  */
+import { releaseGpu } from '../../gpu/loss';
 import { GLKit } from '../../render/glkit';
 import { bakePaperTexture, createNoiseTexture } from '../../render/resources';
 
@@ -19,7 +20,7 @@ function bake(): Uint8Array {
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
   const out = new Uint8Array(RES * RES * 4);
   gl.readPixels(0, 0, RES, RES, gl.RGBA, gl.UNSIGNED_BYTE, out);
-  gl.getExtension('WEBGL_lose_context')?.loseContext();
+  releaseGpu(gl.canvas);
   data = out;
   return out;
 }
