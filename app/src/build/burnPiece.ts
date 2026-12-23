@@ -285,8 +285,11 @@ export function burnSprite(sprite: Sprite, o: BurnOpts, burns: boolean): Sprite 
   return { ...sprite, alb, ...(holes ? { holes } : {}) };
 }
 
-/** The card's own burn as pictures of w x h texels: what its colour is multiplied by, what is added, and where it is gone. */
-export function bakeCardBurn(map: BurnMap, w: number, h: number, texelsPerPx: number, pxPerMm: number, foil: boolean): { mul: Uint8ClampedArray; add: Uint8ClampedArray } {
+/**
+ * The card's own burn as pictures of w x h texels: what its colour is multiplied by, what is added, and where it is gone.
+ * `paper` (0..1 for each texel): where a card with a shape is; it goes into the alpha of `add`, and beside it nothing is coloured.
+ */
+export function bakeCardBurn(map: BurnMap, w: number, h: number, texelsPerPx: number, pxPerMm: number, foil: boolean, paper?: ArrayLike<number>): { mul: Uint8ClampedArray; add: Uint8ClampedArray } {
   const mul = new Uint8ClampedArray(w * h * 4).fill(255);
   const add = new Uint8ClampedArray(w * h * 4);
   // (nothing of the card left, what the match's "under" picture asks for: all hole, no paper to colour)
@@ -300,7 +303,7 @@ export function bakeCardBurn(map: BurnMap, w: number, h: number, texelsPerPx: nu
     for (let i = 0; i < w; i++) {
       const k = j * w + i, q = 4 * k;
       mul[q + 3] = f.cov[k] * 255;
-      add[q + 3] = 255;
+      add[q + 3] = paper ? paper[k] * 255 : 255;
       // (nothing to colour: untouched, or burnt away altogether)
       if ((f.s[k] < 0.03 && f.dist[k] > 6) || f.cov[k] > 0.999) continue;
       // the same colouring as a piece, read off a black and a mid grey pixel

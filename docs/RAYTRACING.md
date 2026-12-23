@@ -310,7 +310,6 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
 - The cut side of a burnt card is charred wherever the outline is no longer the card's own (`fromScene3d.ts` `charredWall`).
 - Thread and yarn have light and grooves painted in; traced light darkened them a second time. `craft.ts` `evened` takes most of the painted shade back,
   and their sides are whole (the soft rim of the picture, drawn down the sides, was a comb of white lines).
-- The doors of an advent calendar are not built for a photo yet: it shows them lying flat, or not at all.
 - The burr's inner flank looks back over the face. Its normals must follow the winding, not "outwards": faces are one-sided, so a wrong
   one is a hole, seen as broken white lines along the cut.
 - `scripts/raytrace-shape.mjs` shoots close-ups in either quality under a low lamp.
@@ -472,9 +471,15 @@ what 3D paper shows at that moment, as far open as the card was drawn; from a pa
 - The wall is turned further from the lamp than the front of a standing card (`WALL_FROM_LAMP`): its pieces then throw their shadows beside themselves.
 - Limits: the end of a strip on the front of another piece takes one colour from it, and other ways of putting a pop-up down cannot be chosen.
 
-Not yet: the doors of an advent
-calendar. The window says so in a sentence (`notYet` in `photo/job.ts`). There is no quick sketch of a standing card: the frame shows a
-spinner until the first small picture.
+#### Advent calendars
+- `advent/photo.ts` makes the calendar as somebody would with a knife: the card with its numbers on, and a sheet of brown paper with the surprises behind it.
+  Doors, numbers and surprises are those of the calendar that is sent (`advent/make.ts`). A quarter of the doors stand open, the first days;
+  which ones never depends on today.
+- The knife went through everything at once, so the card is made whole and flat and its finished bodies are cut (`shape/leaves.ts`), then the doors are
+  bent up as the glued ones are (`shape/calendar.ts`). A shut door stands off by a hair, unless the hand was perfect.
+- The photo window asks what lies on the table: the calendar, or the card it was made from.
+
+There is no quick sketch of a standing card or a calendar: the frame shows a spinner until the first small picture.
 
 ### Photo quality: paper as a body
 
@@ -504,8 +509,8 @@ times a live one.
   light back, on the way in and on the way out. A glue body says how thick it is (uv.x, mm) and how far its outline is (uv.y, mm).
 - Paper that is wetted throws light against the skin from below, and more than half of it comes back down. That is why paper under dried
   glue or well pressed tape is darker and deeper in colour. Tape more than 0.1 mm off the paper has air under it, and stays pale.
-- Masking tape has its crepe as real relief (`crepe()`), not as painted light: short folds of 1 to 2 mm that lie scattered, lean a little and are
-  steeper on one side (reference 07 crepe-roll-texture, set beside it at the same strip width). Folds in fixed columns stood in rows. For a photo the app's picture of a tape is painted as if
+- Masking tape has its crepe as real relief (`crepe()`), not as painted light: short folds of 1.5 to 2 mm, about half a mm apart, that lie scattered, lean a little and are
+  steeper on one side, with less light down between them (reference 07 crepe-roll-texture, compared at the same number of pixels per mm). Folds in fixed columns stood in rows. For a photo the app's picture of a tape is painted as if
   the lamp hung straight above; the photo's own light does the rest.
 - **The noise filter** treats two colours on one sheet as an edge (`COLOUR_EDGE`). Without it a red line grew along the tree's trunk.
   And it fits how light follows the slope of the paper in each neighbourhood (`RELIEF_FIT`), so relief stays and only the rest is smoothed.
@@ -544,11 +549,20 @@ few sparks) and Standard (bright, many white ones).
 - A bead of white glue bulges like a drop (`bead.ts`): a flat clear top would mirror the whole window and look painted white.
 - White glue brushed out thin (`glue-smear`, `brushedOut()` in `bead.ts`) is seen by its shine: a smooth film, a low rim where the edge
   dried first, and card below that went slightly wavy and is a few per cent darker. It is not painted darker.
+- A dried glue stick (`stick.ts`) is nearly clear. The app paints it as damp glue; in a photo most of that darkening goes, a trace of a veil and
+  the crumbs stay, and its sheen is stronger. It is seen on dark or glossy paper, in low light. How strong is an estimate: there was no real photo of it.
 - Washi is mostly stained clear paper (`milk` = the share that is stain), so writing below shows through in the colour of the tape.
 
 **Ink** (`dyeAt()` in `body.ts`): each fibre takes a little more or less of it, the tallest tips stay paler, and edges in a print creep
 about 0.05 mm along the fibres (`CREEP`, less for toner). The mean colour is kept. Toner has a smooth, slightly glossy skin where it is thick.
+Inkjet ink on plain paper makes it a little smoother and glossier where there is much of it, in patches (`INK_SHEEN`, an estimate): that shine moves
+with the lamps, unlike a highlight that is part of the picture.
 Felt tip (`ink-felt`) is dye in the paper with no skin. Crayon, pencil and paint (`ink-wax`) lie on top: they catch on what stands up.
+
+**Creases** (`crease.ts`): where a sheet was bent too far its fibres let go of each other. `shape/kinks.ts` says where, as a small picture per sheet
+(`Sheet3D.creases`: distance to the line, how broken, inside or outside of the bend). There the paper scatters more, by one rule for all three colours
+(Kubelka and Munk), so dyed paper gets paler and white hardly changes. Ink, toner, coating and foil crack and show the core. The line is a few tenths of
+a mm wide, wanders and comes and goes. Plain paper keeps its faint shine there: without it the line on deep red came out darker, not paler.
 
 **Torn edges** (`tornBand()` in `materials.ts`): the pale band lies where the build says the printed skin ends (`cut/tornLine.ts`), as in
 Standard: wide on one side of a tear, nearly gone on the other. No coating there. The live picture still guesses its width.

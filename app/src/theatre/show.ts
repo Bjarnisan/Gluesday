@@ -1,4 +1,5 @@
 /** Puts the show on: reads the card, casts it, writes the play, then either plays it over the app or films it. */
+import { gpuReady, redoIfLost, watchGpu } from '../gpu/loss';
 import { videoSink, type Video } from '../film/sink';
 import type { ShowChoice } from '../model/show';
 import type { Project } from '../model/types';
@@ -59,8 +60,13 @@ export interface RecordOptions extends Options {
   lean?: number;
 }
 
+/** Begun again once if the graphics card is restarted meanwhile (gpu/loss.ts). */
+export function recordShow(project: Project, choice: ShowChoice | undefined, o: RecordOptions): Promise<Film> {
+  return redoIfLost('film', () => filmShow(project, choice, o), { signal: o.signal });
+}
+
 /** The whole show as a film, drawn picture by picture (slower than it plays). */
-export async function recordShow(project: Project, choice: ShowChoice | undefined, o: RecordOptions): Promise<Film> {
+async function filmShow(project: Project, choice: ShowChoice | undefined, o: RecordOptions): Promise<Film> {
   const width = 1280, height = 720, fps = 24;
   const stop = (): void => {
     if (o.signal?.aborted) throw new DOMException('cancelled', 'AbortError');
@@ -110,7 +116,7 @@ export async function putOnShow(project: Project, hallDoes: Hall = {}, opts: Opt
   hall.setAttribute('aria-modal', 'true');
   hall.setAttribute('aria-label', 'The show');
   hall.style.cssText = 'position:fixed;inset:0;z-index:2000;background:#0b0809;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px';
-  const canvas = document.createElement('canvas');
+  let canvas = document.createElement('canvas');
   const wide = Math.max(240, Math.min(window.innerWidth - 24, (window.innerHeight - 100) * (16 / 9)));
   canvas.style.cssText = `width:${wide}px;height:${(wide * 9) / 16}px`;
   canvas.width = Math.min(1280, Math.round(wide * Math.min(1.5, window.devicePixelRatio || 1)));
@@ -157,34 +163,51 @@ export async function putOnShow(project: Project, hallDoes: Hall = {}, opts: Opt
     film: hallDoes.onFilm && (() => (leave(), hallDoes.onFilm?.())),
     close: leave,
   });
-  canvas.onpointermove = (e) => (look = (e.offsetX / canvas.clientWidth - 0.5) * 0.7);
-  canvas.onpointerleave = () => (look = 0);
-
-  try {
-    const s = await prepare(project, canvas, project.show, opts);
-    if (gone) return s.dispose();
-    dispose = s.dispose;
-    note.textContent = 'Move the mouse to look round the stage.';
-    let began = performance.now(), eased = 0, samples = 6, still = false;
-    restart = () => ((began = performance.now()), (still = false));
-    const tick = (): void => {
-      if (gone) return;
-      const t = Math.min(s.play.duration, (performance.now() - began) / 1000);
-      const moved = Math.abs(look - eased) > 0.002;
-      eased += (look - eased) * 0.12;
-      if (!still || moved) {
-        const from = performance.now();
-        s.draw(t, samples, eased);
-        s.renderer.gl.finish();
-        // (fewer points of light where the machine is slow)
-        samples = Math.max(2, Math.min(10, samples + (performance.now() - from < 28 ? 1 : performance.now() - from > 45 ? -1 : 0)));
-        still = t >= s.play.duration;
-        if (still) s.draw(t, 24, eased);
-      }
-      raf = requestAnimationFrame(tick);
-    };
-    tick();
-  } catch (e) {
-    note.textContent = `The show could not start: ${e instanceof Error ? e.message : String(e)}`;
-  }
+  const raise = async (): Promise<void> => {
+    canvas.onpointermove = (e) => (look = (e.offsetX / canvas.clientWidth - 0.5) * 0.7);
+    canvas.onpointerleave = () => (look = 0);
+    // a restarted graphics card: the theatre is built again on a new canvas and the show begins again
+    const stops = watchGpu(canvas, () => {
+      stops();
+      cancelAnimationFrame(raf);
+      dispose();
+      dispose = () => {};
+      const next = canvas.cloneNode() as HTMLCanvasElement;
+      canvas.replaceWith(next);
+      canvas = next;
+      canvas.style.visibility = 'hidden';
+      note.textContent = 'Building the theatre…';
+      void gpuReady(undefined, 60_000).then((ok) => {
+        if (!gone && ok) void raise().then(() => (canvas.style.visibility = ''));
+      });
+    });
+    try {
+      const s = await prepare(project, canvas, project.show, opts);
+      if (gone) return s.dispose();
+      dispose = s.dispose;
+      note.textContent = 'Move the mouse to look round the stage.';
+      let began = performance.now(), eased = 0, samples = 6, still = false;
+      restart = () => ((began = performance.now()), (still = false));
+      const tick = (): void => {
+        if (gone) return;
+        const t = Math.min(s.play.duration, (performance.now() - began) / 1000);
+        const moved = Math.abs(look - eased) > 0.002;
+        eased += (look - eased) * 0.12;
+        if (!still || moved) {
+          const from = performance.now();
+          s.draw(t, samples, eased);
+          s.renderer.gl.finish();
+          // (fewer points of light where the machine is slow)
+          samples = Math.max(2, Math.min(10, samples + (performance.now() - from < 28 ? 1 : performance.now() - from > 45 ? -1 : 0)));
+          still = t >= s.play.duration;
+          if (still) s.draw(t, 24, eased);
+        }
+        raf = requestAnimationFrame(tick);
+      };
+      tick();
+    } catch (e) {
+      note.textContent = `The show could not start: ${e instanceof Error ? e.message : String(e)}`;
+    }
+  };
+  await raise();
 }

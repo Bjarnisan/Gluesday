@@ -373,7 +373,8 @@ export function planSheets(s: Solution, names: ReadonlyMap<string, string>, shee
           add('front', 0, D * k);
           add('back', D * k, D * k);
         } else if (g.name === 'wall') add('front', 0, g.h);
-        else add('back', HINGE_TAB, g.h - HINGE_TAB);
+        // (laid on its side, the turned sheet has the hinge tab at the other end: v runs across the sheet)
+        else add('back', g.turned ? 0 : HINGE_TAB, g.h - HINGE_TAB);
         // (turning the sheet over like a page changes left and right)
         return { ...g, name: `${g.name} outside`, x: shortMm - g.x - footprint(g).w, ops };
       });

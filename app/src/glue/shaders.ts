@@ -411,6 +411,9 @@ void main() {
   float hl = hAt(v_tex - vec2(e, 0.0)), hr = hAt(v_tex + vec2(e, 0.0));
   float hu = hAt(v_tex - vec2(0.0, e)), hd = hAt(v_tex + vec2(0.0, e));
   vec2 g = vec2(hr - hl, hd - hu) / (2.0 * e * u_mmPerTexel);
+#if GT == 7
+  g *= 0.15;   // a pad is cut straight down: from above its sides are not seen, only its flat top
+#endif
   vec3 nt = normalize(vec3(-g, 1.0));
   vec3 N = normalize(vec3(u_rot * nt.xy, nt.z));
   vec2 pmm = v_tex * u_mmPerTexel + vec2(u_seed * 3.7, u_seed * 1.9);

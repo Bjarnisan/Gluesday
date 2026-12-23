@@ -4,7 +4,8 @@ import { cardOutline } from '../../../cut/cardOutline';
 import { cutAway, distanceTo, keptInside, liesWithin } from '../../../geometry/cutAway';
 import { signedArea, type Ring } from '../../../geometry/polygon';
 import { reachOf, type CardShapeKind } from '../../../model/cardShapes';
-import { createProject, createShapeLayer } from '../../../model/factory';
+import { encodeBurn } from '../../../model/burn';
+import { createGlueLayer, createProject, createShapeLayer } from '../../../model/factory';
 import type { Project, ShapeLayer } from '../../../model/types';
 import { ANGLES, aim, shotSize } from '../../../raytrace/photo/camera';
 import { fromScene3D } from '../../../raytrace/fromScene3d';
@@ -80,6 +81,34 @@ describe('the edge of the card in the scene', { timeout: 90000 }, () => {
       const want = area(o.rings) / o.pxPerMm ** 2;
       expect(Math.abs(face(s) / want - 1), kind).toBeLessThan(0.02);
       expect(s.mesh.position.every(Number.isFinite)).toBe(true);
+    }
+  });
+
+  it('glue goes with the paper that burnt away, unless a table lies under it', async () => {
+    const film = async (burnt: boolean, table: boolean): Promise<number> => {
+      const p = await card('heart', 0.5, 0.4), { widthPx: W, heightPx: H } = p.canvas, w = 80, h = Math.ceil((w * H) / W), n = w * h;
+      // (the right half is gone)
+      if (burnt) p.burn = encodeBurn({ x0: 0, y0: 0, cell: W / w, w, h, scorch: new Uint8Array(n), melt: new Uint8Array(n), gone: Uint8Array.from({ length: n }, (_, i) => (i % w >= w / 2 ? 255 : 0)) });
+      p.finish = { ...p.finish, showSurface: table };
+      p.layers = [{ ...createGlueLayer(p), id: 'glue', strokes: [{ widthMm: 6, points: [[-0.2 * W, 0], [0.2 * W, 0]] }], transform: { ...p.layers[0].transform } } as (typeof p.layers)[number]];
+      return face(scene(p).sheets.find((s) => s.layerId === 'glue')!);
+    };
+    const whole = await film(false, false);
+    expect(await film(true, true)).toBeCloseTo(whole, 0);
+    expect((await film(true, false)) / whole).toBeCloseTo(0.5, 1);
+  });
+
+  it('glue beside a piece ends at a hole that fire made, also over a table and on a rectangle', async () => {
+    for (const shape of [null, 'heart'] as const) {
+      const under = async (burnt: boolean): Promise<number> => {
+        const p = await card(shape, 0.5, 0.4), { widthPx: W, heightPx: H } = p.canvas, w = 80, h = Math.ceil((w * H) / W), n = w * h;
+        if (burnt) p.burn = encodeBurn({ x0: 0, y0: 0, cell: W / w, w, h, scorch: new Uint8Array(n), melt: new Uint8Array(n), gone: Uint8Array.from({ length: n }, (_, i) => (i % w >= w / 2 ? 255 : 0)) });
+        p.finish = { ...p.finish, showSurface: true };
+        return scene(p).sheets.filter((s) => s.id.endsWith('#under')).reduce((sum, s) => sum + face(s), 0);
+      };
+      const whole = await under(false);
+      expect(whole).toBeGreaterThan(0);
+      expect((await under(true)) / whole).toBeCloseTo(0.5, 1);
     }
   });
 

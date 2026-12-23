@@ -165,7 +165,7 @@ describe('cut-out lettering keeps its notches and counters from ladder .4 up', (
 });
 
 /** Holes a letter has; every other one has none. A G, C or S with a hole is one whose mouth is shut: it reads as an O. (The 4 is the open one.) */
-const HOLES: Record<string, number> = { A: 1, B: 2, D: 1, O: 1, P: 1, Q: 1, R: 1, a: 1, d: 1, o: 1, å: 1, '0': 1, '6': 1, '8': 2, '9': 1, Æ: 1, Å: 1, Ø: 2, ø: 2 };
+const HOLES: Record<string, number> = { A: 1, B: 2, D: 1, O: 1, P: 1, Q: 1, R: 1, a: 1, d: 1, o: 1, å: 2, '0': 1, '6': 1, '8': 2, '9': 1, Æ: 1, Å: 2, Ø: 2, ø: 2 };
 /** A way in narrower than this counts as shut, mm. */
 const SHUT_MM = 0.3;
 
@@ -237,6 +237,14 @@ describe('what stands over a bubble letter, and the round 4', () => {
   });
   it('a small child still makes one blob of an A and its ring', async () => {
     for (const s of (await got(8, 0)).filter((x) => x.startsWith('Å'))) expect(s.startsWith('Å 1')).toBe(true);
+  });
+  // (a stencil's own A is cut open by its bridge: the ring is what Å has more than A)
+  it('and so in the other cut fonts: a ring with a hole, free of the letter', { timeout: 120_000 }, async () => {
+    const of = async (font: string, size: number, level: number, ch: string) => (await got(size, level, font, ch)).map((s) => s.split(' ').slice(1).map(Number));
+    for (const font of ['kinder-wobble', 'stencil-cut', 'snip-block', 'origami-facet']) for (const size of [12, 20]) for (const level of [0.25, 0.5, 1]) {
+      const plain = await of(font, size, level, 'A');
+      expect(await of(font, size, level, 'Å'), `${font} ${size} mm @${level}`).toEqual(plain.map(([parts, holes]) => [parts + 1, holes + 1]));
+    }
   });
   it('the round 4 is open', { timeout: 120_000 }, async () => {
     for (const size of [5, 8, 12]) for (const level of [0.25, 0.5, 1]) for (const seed of SEEDS) for (const p of await letteringPieces('4', size, 'kinder-wobble', 'scissors', level, seed)) expect(holesOf(p, size), `${size} mm @${level}`).toMatchObject({ drawn: 0, cut: 0, shut: 0, parts: 1 });

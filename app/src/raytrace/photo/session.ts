@@ -33,8 +33,8 @@ export interface PhotoStudio {
 /** Cuts and glues the copy once; any number of photos can then be taken of it, one after the other. `needs`: a guess at what the shader
  *  must know; a wrong one costs time, never a part of the picture. `desk`: the mat the card lies on in the straight-down view.
  *  `shot`: a folding card is photographed folded, so; without it the page that is open lies there as one sheet. `doors`: how far each door of
- *  the page that is open stands open (mech/left.ts asLeft). */
-export async function openStudio(project: Project, needs?: ReturnType<typeof needsOfCard>, desk?: WorkSurface, shot?: CardShot | null, doors: Left = {}): Promise<PhotoStudio> {
+ *  the page that is open stands open (mech/left.ts asLeft). `calendar`: as an advent calendar, some of its doors open (advent/photo.ts). */
+export async function openStudio(project: Project, needs?: ReturnType<typeof needsOfCard>, desk?: WorkSurface, shot?: CardShot | null, doors: Left = {}, calendar = false): Promise<PhotoStudio> {
   // (a pop-up card is a folded card with its wall and its floor inside, and the pieces that stand on it)
   const pop = shot?.popup ? await import('../../popup/photo').then((m) => m.popupCard(project)) : null, whole = pop?.card ?? project;
   const pages = shot && whole.opening ? [...PAGE_IDS.map((page) => pageProject(whole, page)), ...(pop?.projects ?? [])] : null;
@@ -48,6 +48,11 @@ export async function openStudio(project: Project, needs?: ReturnType<typeof nee
     const { mode, error } = off.engine.getModeStatus();
     if (mode !== 'raytrace') throw new Error(error ?? 'Ray tracing could not start here.');
     const studio = renderer as RayRenderer;
+    if (calendar) {
+      const { card, back, leaves } = await (await import('../../advent/photo')).calendarOf(project, off.engine), [front, behind] = await off.engine.renderInputs([card, back]);
+      studio.photoSoon(card, off.engine.whenWarm(), new Set([...needs, ...needsOfCard(card), ...needsOfCard(back)]), desk, undefined, [], { leaves, back: behind });
+      return { take: (angle, size, on) => studio.photo(front, angle, size, on), pose: () => undefined, lost: () => studio.photoLost, close: () => off.dispose() };
+    }
     const inputs = pages && (await off.engine.renderInputs(pages));
     const folded = inputs && { project: whole, shot: shot!, ...(pop && { risers: { list: pop.risers, inputs: pop.of.map((i) => inputs[PAGE_IDS.length + i]) } }), pages: Object.fromEntries(PAGE_IDS.map((page, i) => [page, inputs[i]])) as Record<PageId, RenderInput> };
     const ajar = Object.keys(doors).length && !pop ? await Promise.all([import('../../mech/left'), import('../../mech/art')]).then(([l, a]) => l.openDoors(project, a.geoOf(off.engine, project), doors)) : [];

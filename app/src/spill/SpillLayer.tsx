@@ -2,6 +2,8 @@
  * The mug of cocoa, out on the desk (Spill cocoa, spill/session.ts). Lies over the viewport with a paper slip for what
  * can be done, as the match does (burn/BurnLayer.tsx); table.ts does the work. The hands are the card's own skill.
  */
+import { useGpuAgain } from '../ui/useGpuAgain';
+import { watchGpu } from '../gpu/loss';
 import { useEffect, useRef, useState } from 'react';
 import { effectiveDefault } from '../state/pieceDefaults';
 import { useStore } from '../state/store';
@@ -18,7 +20,12 @@ export default function SpillLayer() {
   const [ready, setReady] = useState(false);
   const [, setTurn] = useState(0);
 
+  // the graphics card was restarted: the mug is put away (what is spilt is kept) and got out again
+  const [turn, lost] = useGpuAgain();
+
   useEffect(() => {
+    setReady(false);
+    setText('Looking at your card…');
     const el = root.current!;
     const t = new Table();
     table.current = t;
@@ -27,6 +34,11 @@ export default function SpillLayer() {
     t.mugView.canvas.className = 'spill-canvas spill-mug';
     t.towelCanvas.className = 'spill-canvas spill-towel';
     el.prepend(t.view.canvas, t.mugView.canvas, t.towelCanvas);
+    for (const c of [t.view.canvas, t.mugView.canvas])
+      watchGpu(c, () => {
+        c.style.display = 'none';
+        lost();
+      });
     t.say = setText;
     t.changed = () => setTurn((n) => n + 1);
     const skill = () => effectiveDefault(useStore.getState().project, 'skill');
@@ -145,7 +157,7 @@ export default function SpillLayer() {
       t.dispose();
       table.current = null;
     };
-  }, []);
+  }, [turn]);
 
   const t = table.current;
   const wet = t?.phase === 'wet';

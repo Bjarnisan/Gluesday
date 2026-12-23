@@ -4,6 +4,7 @@
  * is the average of several exposures, each with one point of the lamp (soft shadows that stay sharp where paper touches)
  * and a sub-pixel offset (clean edges). Everything off the card and the pieces is see-through (shadows aside).
  */
+import { releaseGpu, watchGpu } from '../gpu/loss';
 import type { V3 } from './motion';
 
 const SW = 1536;
@@ -135,6 +136,7 @@ export class Camera {
 
   /** Throws without WebGL2 and float targets. */
   constructor(private canvas: HTMLCanvasElement) {
+    watchGpu(canvas);
     const gl = canvas.getContext('webgl2', { antialias: false, premultipliedAlpha: true })!;
     if (!gl || !gl.getExtension('EXT_color_buffer_float')) throw new Error('no float targets');
     this.gl = gl;
@@ -354,6 +356,6 @@ export class Camera {
 
   /** Frees the GL context. */
   dispose(): void {
-    this.gl.getExtension('WEBGL_lose_context')?.loseContext();
+    releaseGpu(this.gl.canvas);
   }
 }

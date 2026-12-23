@@ -15,6 +15,9 @@ const WHOLE_MAX_LOD = 4;
 
 export interface CardTearOn { tear: CardOutline; tex: WebGLTexture; size: [number, number]; inMm: number; cell: number; outPx: number }
 
+/** Texels of an outline that is only there for its shadow. */
+const SHADOW_MOST = 4e5;
+
 /** How long the hand must rest (ms). */
 const REST_MS = 160;
 
@@ -51,9 +54,19 @@ export class CardTearTex {
 
   private make(p: Project): CardTearOn | null {
     this.rest();
-    const tear = cardOutline(p);
+    return this.draw(cardOutline(p));
+  }
+
+  /** An outline made elsewhere (burntShape.ts), for a shadow: small and quick, because it changes while a match burns. */
+  shadowOf(o: CardOutline): CardTearOn | null {
+    if (this.made?.tear.key === o.key) return this.made;
+    this.rest();
+    return this.draw(o, SHADOW_MOST);
+  }
+
+  private draw(tear: CardOutline | null, most?: number): CardTearOn | null {
     if (!tear || this.kit.gl.isContextLost()) return null;
-    const { gl } = this.kit, f = cardEdgeField(tear);
+    const { gl } = this.kit, f = cardEdgeField(tear, most);
     const tex = this.kit.texture({ width: f.width, height: f.height, internalFormat: f.channels === 1 ? gl.R16F : gl.RGBA16F, format: f.channels === 1 ? gl.RED : gl.RGBA, type: gl.FLOAT, data: f.data, filter: gl.LINEAR, wrap: gl.CLAMP_TO_EDGE, mipmap: this.kit.colorBufferFloat });
     return (this.made = { tear, tex, size: [f.width, f.height], inMm: f.inMm, cell: f.cell, outPx: f.outPx });
   }
