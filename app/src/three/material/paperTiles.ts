@@ -175,10 +175,12 @@ const CREPE_PITCH = 0.64;
 /** How much darker the patches of crepe are, on average. */
 const PATCHES = 0.09;
 /** How strong the two tones of grey board are, 0..1 for one standard deviation. */
-const PEPPER = 0.24;
+const PEPPER = 0.3;
 /** In grey board the strong flecks are bits of other paper: a white one where the tile is very pale, an ochre one where it is pale and dark at once (both shaders). */
 export const BITS_GLSL = /* glsl */ `
 float ochreBit( float pale, float dark ) { return smoothstep( 0.25, 0.55, min( pale, dark ) ); }
+/** The darkest are nearly black: on top of the fleck's own tint. */
+float darkBit( float dark ) { return 1.0 - 0.5 * smoothstep( 0.68, 0.84, dark ); }
 vec3 paperBits( vec3 col, float pale, float ochre ) {
   return mix( mix( col, vec3( 0.78, 0.76, 0.70 ), smoothstep( 0.64, 0.76, pale ) ), vec3( 0.42, 0.33, 0.18 ), ochre );
 }`;
@@ -233,7 +235,7 @@ function greyboard(n: number, px: number): Fields {
   }
   flecks(pale, n, Math.round(3.5 * cm2), [0.08 * px, 0.17 * px], [0.75, 0.86], r);
   flecks(pale, n, Math.round(14 * cm2), [0.045 * px, 0.08 * px], [0.6, 0.86], r);
-  flecks(dark, n, Math.round(1.6 * cm2), [0.055 * px, 0.12 * px], [0.9, 1], r);
+  flecks(dark, n, Math.round(2.2 * cm2), [0.055 * px, 0.12 * px], [0.95, 1], r);
   flecks(dark, n, Math.round(6 * cm2), [0.04 * px, 0.08 * px], [0.35, 0.7], r);
   strands(pale, n, { count: Math.round(7 * cm2), len: [0.5 * px, 2 * px], radius: [0.02 * px, 0.045 * px], alpha: [0.45, 0.72], spread: 1.3, curl: 1.2 }, r);
   // (pale over dark is pale: both at once means ochre, BITS_GLSL)

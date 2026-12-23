@@ -337,6 +337,7 @@ const FRAG_SURFACE = /* glsl */ `
     float ochre = ochreBit( tM.g, tM.b );
     col = mix( col, paperBits( col, tM.g, ochre ), 0.85 );
     tM.b *= 1.0 - ochre;
+    col *= darkBit( tM.b );
   #endif
   col *= pShade.x * mix( vec3( 1.0 ), pFleckTint, min( tM.b * pInclude.y, 1.0 ) );
   #ifdef P_ALBEDO
