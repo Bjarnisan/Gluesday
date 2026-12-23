@@ -35,6 +35,7 @@ export function singeEdges(g: CardGrid, skill: number, seed: number): void {
         // (a piece that sticks out has its own edge elsewhere: a bite where it crosses the card's would cut it in two)
         if (!sim.mat[l][k] || g.out?.has(l * w * h + k)) continue;
         sim.c[l][k] = Math.max(sim.c[l][k], Math.min(1, s));
+        sim.had[l][k] = Math.max(sim.had[l][k], 0.85 * Math.min(1, s));
         if (d >= bite) continue;
         if (l === 0 && sim.f[0][k] >= HOLE_F && spare-- <= 0) continue;
         sim.f[l][k] = 0;

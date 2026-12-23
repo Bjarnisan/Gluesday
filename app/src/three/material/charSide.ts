@@ -1,8 +1,10 @@
+import { CHAR_RGB } from '../../burn/look';
+
 /**
- * The side of paper fire made: char (linear; the colour of the char core of a burnt piece, build/burnPiece.ts), from `from` mm inside
+ * The side of paper fire made: char (linear; the same as the marks beside it, burn/look.ts, or it would be a band of its own round the hole), from `from` mm inside
  * the sheet's own outline, all of it from `full` (a side on its own cut edge is 0 there: three/scene3d/build.ts sidesFrom).
  */
-const colour: [number, number, number] = [0.023, 0.01, 0.005];
+const colour = CHAR_RGB.map((v) => ((v + 0.055) / 1.055) ** 2.4) as [number, number, number];
 // (from: past the bevel of a cut edge, up to 0.12 mm)
 export const CHAR_SIDE = { colour, from: 0.15, full: 0.25, luma: 0.2126 * colour[0] + 0.7152 * colour[1] + 0.0722 * colour[2] };
 

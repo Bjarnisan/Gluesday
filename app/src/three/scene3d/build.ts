@@ -15,7 +15,7 @@ import { decodeBurn, hasHoles, sampleBurn } from '../../model/burn';
 import { cutAway, distanceTo, keptInside, liesWithin } from '../../geometry/cutAway';
 import { ownEdgeAt } from '../../build/ownTear';
 import { colouredThrough, sidesOf } from '../../model/paperSides';
-import { bounds, pointInRing, type Ring } from '../../geometry/polygon';
+import { bounds, pointInRing, rdp, type Ring } from '../../geometry/polygon';
 import { framingOf, pictureRect } from '../../model/cardFraming';
 import { craftTopMm } from '../../craftbox/model';
 import { bladeLip } from '../../cut/scale';
@@ -47,6 +47,7 @@ import { liesOnHotGlue } from '../../glue/onHot';
 import { craftSolids, raiseOnCraft, type CraftSite } from './craft';
 import { prisms, type Block } from './solids';
 import { burntLeft, fireDistance } from './burntRim';
+import { curlOf, gluedOn, marksOver, thinned } from './burntSheet';
 import { addFringe, fringeOf } from './fringe';
 import { cleanRings, clipRing, triangulateSteps, type Tri2D } from './triangulate';
 import type { Hole, Kept, Lies, PhotoShape, Tear } from './photo';
@@ -207,6 +208,8 @@ interface SheetSpec {
   raster: boolean;
   /** Width (mm) of the slanted rim a blade leaves: the core shows there. */
   bevel: number;
+  /** Where the wall stands square to the sheet all the same (sheet mm): fire is no knife, and a rim that bends would cross a slanted one. */
+  square?: (u: number, v: number) => boolean;
   decal: Decal | null;
   /** Outlines (sheet mm) of the foam pads holding it up. */
   pads?: Ring[];
@@ -244,8 +247,9 @@ function* sheetMesh(tri: Tri2D, s: SheetSpec, bottom: Grid | number, plus?: (X: 
     for (let i = 0; i < n; i++) {
       const l = Math.hypot(inX[i], inY[i]);
       if (l > 0) {
-        inX[i] *= s.bevel / l;
-        inY[i] *= s.bevel / l;
+        const by = s.square?.(tri.xy[2 * i], tri.xy[2 * i + 1]) ? 0 : s.bevel / l;
+        inX[i] *= by;
+        inY[i] *= by;
       }
     }
   }
@@ -656,6 +660,19 @@ export class SceneBuilder {
       s.meshVersion += `~${hashSeed(edge.key)}`;
     }
 
+    // (the rim of a burnt hole curls, and the films on the card with it. A photo does that itself, in finer triangles; the pages of a folded card are
+    // made elsewhere, and stay flat there)
+    const fire = photo || project.opening ? undefined : charredBy(project, W, H).charred;
+    const curl = fire && curlOf(fire, W, H, gluedOn({ sheets, solids }), true, [...sheets, ...solids].map((s) => s.meshVersion).join());
+    const bent = curl && sheets.find((s) => s.kind === 'card');
+    if (curl && bent) bent.mesh = thinned(bent.mesh, fire, 0, curl, BENT_MM, bent.material.thicknessMm);
+    if (curl) for (const s of sheets) if ((s.kind === 'card' || s.kind === 'film') && s.mesh.index.length) {
+      // (the marks on the card's own face: between corners of their own white paper came through)
+      const rect = bent && !edge && s.id === PEELS_ID && s.material.decal?.rect;
+      if (s !== bent) s.mesh = rect ? marksOver(bent!.mesh, rect) : thinned(s.mesh, fire, 0, curl, BENT_MM);
+      s.meshVersion += `~${hashSeed(curl.key)}`;
+    }
+
     const light = opts.light ?? computeLight(project, { cardThickMm: cardThick });
     const rig = light.rig!;
     const cam = cameraFor(project);
@@ -969,6 +986,10 @@ export class SceneBuilder {
       thickness: tear ? (_, u, v) => (u === undefined ? thick : thick * tear.share(u, v!)) : () => thick, ...(tear ? { tear } : {}),
       stiffness: 1, wave: 0, waveLength: 40, waveSeed: 0, raster: false, bevel: tear ? 0 : Math.min(0.12, 0.25 * thick), decal: null,
     };
+    if (project.burn && hasHoles(project.burn)) {
+      const fire = fireDistance(spec.rings, toRim);
+      spec.square = (u, v) => fire(u, v) < 0.5;
+    }
     if (project.burn && !this.photo) {
       // thin where fire took it, from both faces alike; whole again a millimetre in, and wherever no fire came near
       // (a photo thins it itself, in finer triangles: raytrace/shape/charred.ts thinBurnt; both at once would turn the rim inside out)
@@ -1523,20 +1544,24 @@ function cardRings(project: Project, W: number, H: number): Ring[] {
   return firedRings(project, W, H, false) ?? [[[0, 0], [W, 0], [W, -H], [0, -H]]];
 }
 
-/** What fire left of the card (`gone` false) or took (true), sheet mm, y up, traced on a 0.8 mm lattice; null: nothing burnt away. */
+/** The holes are traced on a lattice of this, mm (their ragged edge has teeth of 0.4 mm and up), and then drawn with no more points than they need, mm. */
+const TRACE_MM = 0.2, TRACE_EPS_MM = 0.03;
+/** What fire left of the card (`gone` false) or took (true), sheet mm, y up; null: nothing burnt away. */
 function firedRings(project: Project, W: number, H: number, gone: boolean): Ring[] | null {
   const burn = project.burn;
   if (!burn) return null;
   const g = decodeBurn(burn);
   if (!g.gone.some((v) => v > 127)) return null;
-  const w = Math.max(2, Math.round(W / 0.8)), h = Math.max(2, Math.round(H / 0.8));
+  const w = Math.max(2, Math.round(W / TRACE_MM)), h = Math.max(2, Math.round(H / TRACE_MM));
   const field = new Float32Array(w * h);
   const k = project.canvas.widthPx / w, ky = project.canvas.heightPx / h;
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) field[j * w + i] = sampleBurn(g, g.gone, (i + 0.5) * k, (j + 0.5) * ky);
   if (!gone) for (let i = 0; i < field.length; i++) field[i] = 1 - field[i];
-  return marchingSquares(field, w, h, 0.5, { minVertices: 6 }).map((r) => r.map(([x, y]) => [(x / w) * W, (-y / h) * H] as [number, number]));
+  return marchingSquares(field, w, h, 0.5, { minVertices: 6 }).map((r) => rdp(r.map(([x, y]) => [(x / w) * W, (-y / h) * H] as [number, number]), TRACE_EPS_MM)).filter((r) => r.length > 2);
 }
 
+/** Where a burnt rim curls in the live view its triangles are no longer than this, mm. */
+const BENT_MM = 0.9;
 /** Beyond this no spot is asked how near the fire was, mm. */
 const FIRE_MM = 8;
 /** How far a spot of the card is from what fire took of it (SheetMaterial.charred), worked out only when it is asked. */
@@ -1579,8 +1604,8 @@ export function firedBy(project: Project, W: number, H: number): Pick<SheetMater
 }
 
 /**
- * A hole this near to the edge of the card has taken the edge, mm: where the fire map runs out over the edge the tracing closes the hole up to half a
- * lattice step inside it, and a strip of paper as thin as a hair was left standing across the gap.
+ * A hole this near to the edge of the card has taken the edge, mm: where the fire map runs out over the edge the tracing closes the hole a little
+ * inside it, and a strip of paper as thin as a hair was left standing across the gap.
  */
 const SLIVER_MM = 0.5;
 
