@@ -1,5 +1,6 @@
 /**
- * Papers whose own structure is what one knows them by: the strands of washi, the ridges of crepe, the flecks of recycled paper. Each has a tile
+ * Papers whose own structure is what one knows them by: the strands of washi, the ridges of crepe, the flecks of recycled paper and grey board,
+ * the lines of laid paper, the weave of linen card. Each has a tile
  * of its own instead of the shared one; Standard and 3D paper draw the same tile, at the same size in mm. Pure, seeded, made when the paper is
  * first drawn. x = along the grain (crepe: along the ridges).
  */
@@ -18,6 +19,8 @@ export interface PaperTile {
   /** Means of the two: the sheet as a whole keeps its colour. */
   paleMean: number;
   darkMean: number;
+  /** Ruled lines: drawn once. Two copies, one a little turned and smaller, would make a moire of them. */
+  single: boolean;
 }
 
 type Rnd = () => number;
@@ -122,35 +125,45 @@ function washi(n: number, px: number): Fields {
   return { h: base, pale, dark };
 }
 
-/** Crepe: scraped off the drying drum in small wavy folds that branch and run out (references/14 crepe__orange-crepe-flat). */
+/**
+ * Crepe: scraped off the drying drum in small sharp folds, close and nearly parallel, that run into each other (references/14
+ * crepe__orange-crepe-flat, crepe__yellow-blue-crepe-sheets). A fold is a thin groove with one steep and one gentle side.
+ */
 function crepe(n: number, px: number): Fields {
-  const r = mulberry32(83), raw = field(n), wx = field(n), pale = field(n), dark = field(n);
-  const ridges = Math.round(n / px / 0.5);
-  addNoise(raw, n, Math.round(ridges / 9), ridges, 1, r);
-  addNoise(raw, n, Math.round(ridges / 4), Math.round(ridges * 1.7), 0.7, r);
-  addNoise(raw, n, Math.round(ridges / 12), Math.round(ridges * 0.5), 0.3, r);
-  addNoise(raw, n, ridges * 2, ridges * 4, 0.12, r);
-  addNoise(wx, n, 7, 9, 1, r);
-  addNoise(wx, n, 19, 23, 0.4, r);
-  // the folds do not run straight
-  const m = n - 1, h = field(n);
-  for (let y = 0; y < n; y++) {
+  const r = mulberry32(83), h = field(n), wave = field(n), pale = field(n), dark = field(n), m = n - 1;
+  const rows = Math.round(n / px / CREPE_PITCH), pitch = n / rows, steep = 0.045 * px, gentle = 0.5 * pitch, line = 0.034 * px;
+  // the folds do not run straight, and neighbours bend together
+  addNoise(wave, n, 5, 9, 1, r);
+  addNoise(wave, n, 13, 26, 0.4, r);
+  const up = Math.ceil(steep * 5), down = Math.ceil(gentle * 2.6);
+  const fold = (at: number, k: number): void => {
+    // (one line right across the tile: how far it strays and how deep it is change as it goes)
+    const waves = (fs: readonly number[]): ((x: number) => number) => {
+      const w = fs.map((f) => [Math.round(f * between(r, 0.7, 1.4)), r() * 6.2831853, gauss(r) / Math.sqrt(fs.length)]);
+      return (x) => w.reduce((s, [f, p, a]) => s + a * Math.sin((6.2831853 * f * x) / n + p), 0);
+    };
+    const stray = waves([2, 5, 9, 13]), depth = waves([4, 7, 12, 18]), kink = waves([31, 47, 70]);
     for (let x = 0; x < n; x++) {
-      const yy = y + wx[y * n + x] * 0.7 * px, y0 = Math.floor(yy), f = yy - y0;
-      h[y * n + x] = raw[(y0 & m) * n + x] * (1 - f) + raw[((y0 + 1) & m) * n + x] * f;
+      const y = at + pitch * (0.27 * stray(x) + 0.03 * kink(x)) + 0.45 * px * wave[(Math.round(at) & m) * n + x], d = k * smooth(-2.4, 0.6, depth(x));
+      if (d < 0.02) continue;
+      const y0 = Math.floor(y);
+      for (let i = -up; i <= down; i++) {
+        const v = y0 + i - y, p = ((y0 + i) & m) * n + x;
+        h[p] -= d * (v < 0 ? Math.exp(v / steep) : Math.exp(-v / gentle));
+        if (v > 3 * line) continue;
+        dark[p] = Math.max(dark[p], d * Math.exp(-((v / line) ** 2)));
+        pale[p] = Math.max(pale[p], 0.6 * d * Math.exp(-(((v + 2.4 * steep) / (1.5 * steep)) ** 2)));
+      }
     }
+  };
+  for (let i = 0; i < rows; i++) {
+    fold((i + 0.5) * pitch, 1);
+    fold((i + between(r, -0.2, 0.2)) * pitch, 0.45);
   }
-  // round backs, narrow valleys
-  const u = unit(h);
-  for (let i = 0; i < u.length; i++) u[i] = u[i] > 0 ? 0.75 * u[i] : u[i] * (1 - 0.25 * u[i]);
-  const k = unit(blur(u, n, 1));
-  for (let i = 0; i < k.length; i++) {
-    // (the deeper the valley the darker, and no two alike)
-    dark[i] = Math.min(1, Math.max(0, (0.9 - k[i]) / 3.4));
-    pale[i] = 0.7 * smooth(0.6, 2.4, k[i]);
-  }
-  return { h: k, pale, dark };
+  return { h: unit(blur(h, n, 1)), pale, dark };
 }
+/** From one fold to the next, mm. */
+const CREPE_PITCH = 0.64;
 
 /** Recycled paper: an even ground with bits of what it was before (references/14 cardboard__chipboard-flecks: about 4 dark and 3 light ones per cm2, 0.3 to 0.6 mm). */
 function recycled(n: number, px: number): Fields {
@@ -168,14 +181,94 @@ function recycled(n: number, px: number): Fields {
   return { h: unit(h), pale, dark };
 }
 
-const MAKE: Partial<Record<PaperTypeId, { mm: number; make: (n: number, px: number) => Fields }>> = {
+/** Grey board: old paper of every kind, beaten grey. Fine, even grain with small bits, more of them light (references/14 cardboard__grey-board-recycled). */
+function greyboard(n: number, px: number): Fields {
+  const r = mulberry32(109), h = field(n), pale = field(n), dark = field(n), cm2 = (n / px / 10) ** 2;
+  flecks(pale, n, Math.round(6 * cm2), [0.07 * px, 0.18 * px], [0.4, 1], r);
+  flecks(pale, n, Math.round(150 * cm2), [0.03 * px, 0.08 * px], [0.15, 0.6], r);
+  flecks(dark, n, Math.round(1 * cm2), [0.06 * px, 0.14 * px], [0.5, 1], r);
+  flecks(dark, n, Math.round(80 * cm2), [0.03 * px, 0.085 * px], [0.2, 0.65], r);
+  strands(pale, n, { count: Math.round(40 * cm2), len: [0.4 * px, 1.6 * px], radius: [0.02 * px, 0.04 * px], alpha: [0.2, 0.7], spread: 1, curl: 0.9 }, r);
+  strands(dark, n, { count: Math.round(14 * cm2), len: [0.4 * px, 1.3 * px], radius: [0.02 * px, 0.035 * px], alpha: [0.1, 0.4], spread: 1, curl: 0.9 }, r);
+  addNoise(h, n, 40, 56, 0.6, r);
+  addNoise(h, n, 80, 110, 1, r);
+  addNoise(h, n, 160, 210, 0.7, r);
+  return { h: unit(h), pale, dark };
+}
+
+/**
+ * Laid paper: the pulp lay on a screen of wires, thinner over each wire and thinnest over the chains that held them (references/14
+ * transmitted-light__laid-chain-lines). Lines across the grain, chains along it. `dark` = where the sheet is thick: it holds back light from behind,
+ * and is hardly to be seen from the front.
+ */
+function laid(n: number, px: number): Fields {
+  const r = mulberry32(113), h = field(n), wave = field(n), thick = field(n), pale = field(n);
+  const lines = Math.round(n / px / LAID_PITCH), pitch = n / lines, chain = n / CHAINS;
+  addNoise(wave, n, 9, 14, 1, r);
+  addNoise(wave, n, 40, 60, 0.6, r);
+  const wire = Array.from({ length: lines }, () => [(r() - 0.5) * 0.16 * pitch, 0.75 + 0.5 * r()]);
+  for (let y = 0; y < n; y++) {
+    const c = ((y / chain) % 1) - 0.5, over = Math.exp(-(((c * chain) / (0.32 * px)) ** 2)), near = Math.exp(-(((c * chain) / (1.6 * px)) ** 2));
+    for (let x = 0; x < n; x++) {
+      const p = y * n + x, i = Math.floor(x / pitch), [off, deep] = wire[i], u = (x - (i + 0.5) * pitch - off) / pitch;
+      const v = Math.min(1, Math.max(0, 0.5 - 0.5 * deep * Math.cos(6.2831853 * u) + 0.09 * wave[p])) * (1 - 0.85 * over);
+      thick[p] = Math.min(1, v + 0.22 * near * (1 - over));
+      h[p] = v;
+    }
+  }
+  return { h: unit(blur(h, n, 1)), pale, dark: thick };
+}
+const LAID_PITCH = 0.9;
+const CHAINS = 2;
+
+/** Linen card: the weave of a cloth pressed into it. Every thread has its own width and strength, and fades and comes back; one way they are stronger (references/14 cardstock__white-linen-emboss). */
+function linen(n: number, px: number): Fields {
+  const r = mulberry32(127), h = field(n), dark = field(n), pale = field(n), slub = field(n);
+  const threads = Math.round(n / px / LINEN_PITCH), pitch = n / threads;
+  addNoise(slub, n, 24, 24, 1, r);
+  const bell = Float32Array.from({ length: 512 }, (_, i) => Math.exp(-((i / 128) ** 2)));
+  /** All threads one way: over[across * n + along]. Each comes and goes, wanders a little, and has a width and strength of its own. */
+  const lay = (): Float32Array => {
+    const over = field(n), reach = Math.ceil(1.5 * pitch);
+    for (let i = 0; i < threads; i++) {
+      const at = (i + 0.5) * pitch + (r() - 0.5) * 0.3 * pitch, k = Math.max(0.15, 0.85 + 0.42 * gauss(r)), turns = 2 + Math.floor(5 * r()), a = r() * 6.2831853, b = r() * 6.2831853, w = (0.34 + 0.12 * r()) * pitch;
+      for (let s = 0; s < n; s++) {
+        const q = (6.2831853 * s) / n, mid = at + 0.1 * pitch * Math.sin(2 * q + b), here = k * (0.72 + 0.28 * Math.sin(turns * q + a));
+        for (let y = Math.round(mid) - reach; y <= mid + reach; y++) {
+          const d = (Math.abs(y - mid) / w) * 128;
+          if (d < 512) over[(y & (n - 1)) * n + s] += here * bell[d | 0];
+        }
+      }
+    }
+    return over;
+  };
+  const warp = lay(), weft = lay();
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const p = y * n + x, a = warp[p], b = 0.78 * weft[x * n + y];
+      // (over and under: the higher of the two shows, the other presses on it a little)
+      h[p] = (Math.max(a, b) + 0.35 * (a + b)) * (1 + 0.1 * slub[p]);
+    }
+  }
+  const out = unit(h);
+  for (let i = 0; i < out.length; i++) dark[i] = smooth(0.2, 2.2, -out[i]);
+  return { h: out, pale, dark };
+}
+const LINEN_PITCH = 0.72;
+
+const MAKE: Partial<Record<PaperTypeId, { mm: number; make: (n: number, px: number) => Fields; single?: boolean }>> = {
   washi: { mm: 57.6, make: washi },
   crepe: { mm: 38.4, make: crepe },
   recycled: { mm: 38.4, make: recycled },
+  greyboard: { mm: 38.4, make: greyboard },
+  laid: { mm: 50.4, make: laid, single: true },
+  linen: { mm: 57.6, make: linen, single: true },
 };
 const N = 1024;
 
 const made = new Map<PaperTypeId, PaperTile>();
+/** Whether this paper's tile is drawn once (PaperTile.single). */
+export const drawnOnce = (id: PaperTypeId): boolean => !!MAKE[id]?.single;
 /** The tile of this paper, or null for a paper that uses the shared ones. */
 export function paperTile(id: PaperTypeId): PaperTile | null {
   const k = MAKE[id];
@@ -183,7 +276,7 @@ export function paperTile(id: PaperTypeId): PaperTile | null {
   let t = made.get(id);
   if (!t) {
     const f = k.make(N, N / k.mm), mean = (a: Float32Array): number => a.reduce((s, v) => s + v, 0) / a.length;
-    made.set(id, (t = { mm: k.mm, n: N, ...f, paleMean: mean(f.pale), darkMean: mean(f.dark) }));
+    made.set(id, (t = { mm: k.mm, n: N, ...f, paleMean: mean(f.pale), darkMean: mean(f.dark), single: !!k.single }));
   }
   return t;
 }
@@ -201,7 +294,7 @@ export function tileTone(id: PaperTypeId, colour: readonly [number, number, numb
   if (!t) return 1;
   const L = Math.max(luma(colour), 1e-3), up = Math.min(1, L * 0.55 + 0.45) / L - 1, down = 1 - luma(tint);
   // (two copies over each other, the second at 0.85)
-  const both = (m: number): number => 1 - (1 - m) * (1 - 0.85 * m);
+  const both = (m: number): number => (t.single ? m : 1 - (1 - m) * (1 - 0.85 * m));
   return (1 + up * paleK * (both(t.paleMean) - less[0])) * ((1 - down * darkK * both(t.darkMean)) / (1 - down * darkK * less[1]));
 }
 

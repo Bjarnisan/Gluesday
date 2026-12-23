@@ -12,7 +12,8 @@ Everything runs locally. No network is used at runtime unless `CCC_ALLOW_DOWNLOA
 |---|---|
 | Whole app (build `app/dist` if missing, start the backend detached, open Edge in app mode) | `start.bat` or `powershell -File start.ps1 [-Rebuild] [-Restart] [-Stop] [-NoBrowser]` |
 | Backend only, in the foreground (for frontend work; Vite on :5173 proxies `/api`) | `powershell -File backend\dev.ps1 [-Restart] [-Stop]` |
-| One-time setup | `py -3.12 -m venv backend\.venv` then `backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt` |
+| One-time setup | `py -3.12 -m venv backend\.venv` then `backend\.venv\Scripts\python.exe -m pip install --require-hashes -r backend\requirements.lock.txt` |
+| Server unit test (no models; temp folders): pages, headers, body limits, picture formats, thumbnails, settings, pinned models | `backend\.venv\Scripts\python.exe -I backend\tests\server_test.py` |
 | Models (~25 GB, official repos, pinned revisions, stored in `backend\models`) | `backend\.venv\Scripts\python.exe backend\download_models.py` (`--check` only reports) |
 | Smoke test (server must be running): every endpoint on every `app/public/samples/*.jpg`, checks mask content, writes overlays to `<dir>` | `backend\.venv\Scripts\python.exe backend\tests\smoke.py --out <dir> [--no-gen] [--no-quality]` |
 | Concurrency stress test: clicks, matting, health and prepares hammered while fast/quality generations swap models; fails on any error, wrong mask, health > 2 s or click p95 > 3 s | `backend\.venv\Scripts\python.exe backend\tests\stress.py [--rounds 4] [--no-quality]` |
@@ -61,13 +62,15 @@ Environment variables:
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `CCC_PORT` / `CCC_HOST` | `8765` / `127.0.0.1` | Address the server listens on |
+| `CCC_PORT` | `8765` | Port the server listens on |
+| `CCC_HOST` | `127.0.0.1` | Address the server listens on. Anything but this computer is ignored (with a warning) unless `CCC_ALLOW_NETWORK=1` is set too: the server has no password |
+| `CCC_ALLOW_NETWORK` | off | The second yes for `CCC_HOST`. The request guard still answers only requests addressed to `localhost` / `127.0.0.1` |
 | `CCC_PRELOAD` | `matting` | What to load at start. `fast` / `quality` / `all` also load the generators into RAM (first generation is faster; costs about 7 GB of RAM each) |
 | `CCC_VRAM_RESERVE_GB` | `1.5` | VRAM left to the desktop and browser. PyTorch is capped at total minus this |
 | `CCC_GEN_IDLE_S` | `120` | Seconds an idle generator stays on the GPU before it is parked in RAM (moving it back takes 1-2.5 s) |
 | `CCC_PROJECTS_DIR` | `<repo>\projects` | Where projects are stored |
 | `CCC_LOG_DIR` | `backend\logs` | Where the logs, `crash.log` and the `backend.running` marker go (`start.ps1` honours it too) |
-| `CCC_ALLOW_DOWNLOAD` | off | Let the server download missing models itself |
+| `CCC_ALLOW_DOWNLOAD` | off | Let the server download missing models itself. Off: the server sets `HF_HUB_OFFLINE=1`, so the model libraries never go online either |
 
 ## Models
 
@@ -75,7 +78,7 @@ Environment variables:
 |---|---|---|---|
 | Click / box selection | `facebook/sam2.1-hiera-large` @ `665f8e2` | Apache-2.0 | transformers `Sam2Model`, bf16. Image embeddings are cached per `image_id` (LRU of 12) |
 | Text selection ("the dog") | `IDEA-Research/grounding-dino-base` @ `12bdfa3`, then SAM 2.1 | Apache-2.0 | Boxes from text, then a SAM mask per box |
-| Text selection, preferred | `facebook/sam3` | SAM licence, **gated** | See "SAM 3 gating" below. Used automatically if present |
+| Text selection, preferred | `facebook/sam3` @ `3c879f3` | SAM licence, **gated** | See "SAM 3 gating" below. Used automatically if present |
 | Cut-out / matting | `ZhengPeng7/BiRefNet` @ `e2bf8e4` | MIT | `trust_remote_code`, pinned to a reviewed revision (pure torch/timm/kornia/einops code). fp16 at 1024², then a guided-filter edge refine at full resolution. Its `deform_conv2d` is swapped for a pure-PyTorch DCNv2 when running on the interactive CUDA stream (see below) |
 | Generate, fast | `ByteDance/SDXL-Lightning` 4-step UNet @ `c9a24f4` on `stabilityai/stable-diffusion-xl-base-1.0` @ `4621659` | CreativeML OpenRAIL++-M | fp16 UNet, bf16 VAE (fp16 gives NaNs), tiled decode. Prompts over 75 CLIP tokens are encoded in 75-token chunks (A1111-style, up to 300 tokens) instead of being cut off |
 | Generate, quality | `black-forest-labs/FLUX.2-klein-4B` @ `e7b7dc2` | Apache-2.0 | Transformer and Qwen3 text encoder are stored in fp8 and compute in bf16. The text encoder is cut to the 28 layers FLUX reads, and streamed through the GPU layer by layer when VRAM is short |

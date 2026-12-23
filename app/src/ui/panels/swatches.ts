@@ -58,6 +58,12 @@ export function paperSwatch(id: PaperTypeId): string {
       const hairs = "<svg xmlns='http://www.w3.org/2000/svg' width='44' height='26' fill='none' stroke='#a88452' stroke-width='.8'><path d='M1 6Q14 1 27 9T43 7M3 20Q16 24 24 16T42 21M12 13Q20 8 31 14' opacity='.75'/><path d='M0 14Q12 9 22 20' stroke='#fff' stroke-width='1.2'/></svg>";
       return `url("data:image/svg+xml,${encodeURIComponent(hairs)}") 0 0 / 44px 26px, ${base}`;
     }
+    case 'laid':
+      return `linear-gradient(90deg, transparent 48%, rgba(120,100,60,.35) 50%, transparent 53%) 0 0 / 20px 100%, repeating-linear-gradient(0deg, rgba(120,100,60,.24) 0 1px, transparent 1px 3px), ${base}`;
+    case 'linen':
+      return `repeating-linear-gradient(0deg, rgba(90,85,75,.2) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgba(90,85,75,.16) 0 1px, transparent 1px 3px), ${base}`;
+    case 'greyboard':
+      return `radial-gradient(circle at 30% 35%, rgba(235,233,226,.8) 0 .6px, transparent 1.2px) 0 0 / 9px 8px, radial-gradient(circle at 70% 60%, rgba(60,60,60,.45) 0 .6px, transparent 1.2px) 0 0 / 8px 9px, ${base}`;
     case 'construction':
       return `repeating-linear-gradient(20deg, rgba(0,0,0,.08) 0 1px, transparent 1px 3px), ${base}`;
     default:

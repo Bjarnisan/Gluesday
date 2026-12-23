@@ -97,7 +97,7 @@ class BiRefNet(Managed):
 
         path = hub.model_path("birefnet")
         self.model = AutoModelForImageSegmentation.from_pretrained(
-            str(path), trust_remote_code=True, revision=MODELS["birefnet"].revision
+            str(path), trust_remote_code=True, revision=MODELS["birefnet"].revision, use_safetensors=True
         ).eval()
         if torch.cuda.is_available():
             self.model.half()

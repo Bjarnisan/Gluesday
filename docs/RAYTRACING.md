@@ -249,6 +249,12 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
 - Loose edges and corners stand where Standard has them too: the lift field of the piece (`build/rasterize.ts`, `build/cornerLift.ts`), so the
   setting Lifted edges works at any skill. `lifted()` takes away the faint lift it has everywhere. In a style that lies flat, Height
   counts in true millimetres here: the edges stand clear by about that, up to 2 to 4 mm.
+- Some places come up without being asked. `comesUp()`: about every third piece of a Weekend crafter has one that stands 1 to 3 mm clear, bent up
+  from a line across the paper (Daycare many, Master few and low, God-like none, none either with Lifted edges at 0). It is the highest place of
+  the same field, so Standard and the photo agree on where. On top of it half of the pieces were pressed down in the middle only: along part of
+  their outline they stand a few tenths of a mm up (`SLACK`). How far in that goes follows the broadest part of the piece (`deepOf`): a letter stays down.
+- A shadow beside an edge needs a gap AND light from one side. Measured on the flowers card: one lamp gives black shadows where the soft studio light, on
+  the same shapes, gives hardly any.
 - Wet glue leaves shapes, not shading: ridges along the grain (5 mm apart and up to 0.3 mm high in copy paper, a few hundredths in card), short slanting
   puckers and lumps. The film of glue itself is uneven, more from a clumsy hand. God-like has none of it.
 - A sheet over the edge of another bridges it in a bend seven times as wide as the live one (`over`), wider still in thicker paper. At the live
@@ -443,10 +449,20 @@ evening rooms there is what their own lamps light: the wall behind each, as brig
 Hot glue is milky and bulges like a drop (`HOT` in `bead.ts`); dried white glue is clear and touches about a third of the paper below. Where all of it
 touched, the light that its skin threw back down made white card beige.
 
-Newspaper and magazine paper show the page on their back (`backPage.ts`, drawn into the picture of the piece), as in Standard.
+Newspaper and magazine paper show the page on their back (`backPage.ts`, drawn into the picture of the piece): the same page as Standard, letter for letter.
 
-A piece without a print is a sheet dyed in its own colour: its clouds and pale fibres come from `model/papers.ts` (`paleness`), and it varies in how light it is, never in hue.
-In a photo the clouds of a dyed sheet are 2.3 times stronger (`DYED_CLOUDS` in `materials.ts`; to be replaced by `gainOf` once that is merged).
+A piece without a print is a sheet dyed in its own colour: its clouds, pale specks and its own small difference in shade come from `model/papers.ts`
+(`paleness`, `gainOf`, `specksOf`), as in 3D paper. It varies in how light it is, never in hue.
+
+Hot glue is clear where it is thinner than 0.6 mm and milky, yellowish white where it is thick (`HOT_CLEAR`). By candlelight and at the fireside a small flame
+lights a tall streak on the wall above it (`GLEAM_STREAK` in `gleam.ts`); glossy paper mirrors that, drawn wide since it is never quite even (`gleamWave`).
+
+Light that leaves the paper under clear glue starts from the skin of the glue. It must first get past any sheet that stands in it (`bed` in `body.ts`):
+without that the shadow beside an edge broke off where glue covered it, and what was left on bare card looked like stains.
+
+Glitter card is flakes edge to edge, each with its own share of the light in the heap (`cardShare`). With the same for all, it read as felt with dots.
+One flake in five is undyed (`BARE_SHARE`): it flashes in the colour of the lamp, so white by day. The owner chose this, between real glitter card (deep,
+few sparks) and Standard (bright, many white ones).
 
 - A bead of white glue bulges like a drop (`bead.ts`): a flat clear top would mirror the whole window and look painted white.
 - White glue brushed out thin (`glue-smear`, `brushedOut()` in `bead.ts`) is seen by its shine: a smooth film, a low rim where the edge

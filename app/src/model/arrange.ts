@@ -3,6 +3,7 @@
  * that applies it is state/arrange.ts. Never changes colours, papers or words, never adds, removes or reorders a piece.
  * The pieces are sorted into the main thing, the words and the small things; compose.ts decides where those go.
  */
+import { isWatercolour } from './papers';
 import { compose, extent, orientationOf, overlapArea, rngFor, type Block, type Card, type Piece, type Placed } from './compose';
 import { LEVEL_STYLE, RECIPES, type LevelId, type Orientation, type Recipe } from './compositionRecipes';
 import { groupIndex } from './groups';
@@ -97,7 +98,7 @@ function isBackground(it: Item, W: number, H: number): boolean {
   if (it.layer.kind === 'text') return false;
   if (wide && tall) return true;
   const paper = it.layer.look?.paper?.type;
-  return paper === 'watercolor' && area(it.box) >= 0.45 * W * H;
+  return !!paper && isWatercolour(paper) && area(it.box) >= 0.45 * W * H;
 }
 
 interface Sorted { units: Unit[]; loose: Item[]; followers: Map<Item, Unit> }

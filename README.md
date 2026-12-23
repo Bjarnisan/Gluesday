@@ -26,6 +26,14 @@ pictures to print and cut).
 - First-time setup of the Python environment and the AI models is described in [`backend/README.md`](backend/README.md).
   Without the models the app still works; the AI buttons stay disabled.
 
+### Who can get at your cards
+
+- Other websites cannot: the local backend answers only the app's own page.
+- **Other people who use this computer can**, also with their own Windows account, while Gluesday is running. It has no
+  password, and does not ask who is there. Close it (or log off) before you leave a shared computer.
+- Other devices on your network cannot, unless you set `CCC_ALLOW_NETWORK=1`. Then **anyone on the network** can see, change
+  and delete your saved cards. Use it only on a network where you trust everybody.
+
 ## Where things are
 
 | What | Where |
