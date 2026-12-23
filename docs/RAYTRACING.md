@@ -275,6 +275,9 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   held where the film of glue reached. Everything `life.ts` asks of it (swells, puckers) goes through `asPaper`, the slow swells of the card itself
   through `gathered`. Solved as a plate that yields, coarse lattice first; numbers by eye. It settles on its lowest fiftieth, not on the point
   of one tip. Laid with the smooth `drape` of the live scene, two edges 3 mm apart gave two soft ripples in every piece above them. Tape still uses that.
+- **Narrow and small pieces** (est in plate.ts, LONG, SHORT, SMALL). A 3 mm strip with one end on another piece stood out at that height for its
+  whole length: too narrow for the coarse rounds that bring a sheet down as a whole. Such a piece gets eight times the rounds on its own grid instead.
+  Balanced on its own middle a tiny piece still stays up.
 - **When a bend stays** is said in one place, `yields.ts`: beyond about 0.8 % stretch at the outside of the bend (an estimate), so sooner in card than in thin
   paper. Its widths and how much is left when it is laid flat are estimates too.
 - `kinks.ts`: dents are short crooked lines, steep on one side and long on the other, of very different lengths, most of them where hands
