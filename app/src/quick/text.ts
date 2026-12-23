@@ -55,6 +55,7 @@ export const T = {
   savedTitle: 'Your card is saved',
   savedWhere: 'It is in your Downloads folder:',
   saveFailed: 'The picture could not be saved. Try again.',
+  saveChanged: 'The card was changed while it was being saved. Save it again to keep it as it is now.',
   printFailed: 'The card could not be printed. Save the picture and print that.',
   makeAnother: 'Make another card',
   keepWorking: 'Keep working in full Gluesday',
