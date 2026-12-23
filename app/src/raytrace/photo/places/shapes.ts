@@ -1,5 +1,5 @@
 /**
- * The plain bodies the room round a photo is made of. None is ever seen sharp: they shade, throw their colour back, and show in what
+ * The plain bodies that stand round a photo, out of the picture. None is ever seen sharp: they shade, throw their colour back, and show in what
  * mirrors. Canvas mm, y down, z up. Pure.
  */
 import type { RtMaterial, V3 } from '../../scene';
