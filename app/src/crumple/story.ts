@@ -7,12 +7,10 @@
  *
  * The world: the desk is z = 0, the middle of the card (0, 0), x to the right, y away from whoever sits there; mm and seconds.
  */
-import { Cloth, makeSheet, mulberry, type Sheet } from './sim';
+import { Cloth, makeSheet, mulberry, onFold, type Sheet } from './sim';
+import { temperOf, wavesOf } from './temper';
 import { aim, bodyOf, fly, qAxis, qBack, qMat, qMul, qPart, type Flight, type Quat, type V3 } from './throw';
 
-/** How much of a crease the paper keeps once it is opened (`keep`), and how soft a bend it forgets altogether (`dead`, rad). */
-const KEEP = 0.62;
-const DEAD = 0.18;
 /** Side of a triangle for a 5 x 7 inch card 0.3 mm thick (mm). Thin paper takes more and finer folds, a thick board few and wide ones; a larger sheet has larger ones, though not as much larger as it is. */
 export const STEP_MM = 2.95;
 const CARD_THICK = 0.3, BY_THICKNESS = 0.12, BY_SIZE = 0.6;
@@ -20,8 +18,8 @@ const CARD_THICK = 0.3, BY_THICKNESS = 0.12, BY_SIZE = 0.6;
 const LIMP = 0.1, BY_LIMP = 0.36;
 /** So many points at most while the film has to keep up, and when nobody watches. */
 export const MOST_POINTS = { watched: 4000, unseen: 12000 };
-export const stepFor = (w: number, h: number, thicknessMm = CARD_THICK, points = MOST_POINTS.watched): number =>
-  Math.max(STEP_MM * Math.sqrt((w * h) / (127 * 177.8)) ** BY_SIZE * (Math.max(0.02, thicknessMm) / CARD_THICK) ** BY_THICKNESS * Math.min(1, Math.max(0.02, thicknessMm) / LIMP) ** BY_LIMP, Math.sqrt((w * h) / (0.82 * points)));
+export const stepFor = (w: number, h: number, thicknessMm = CARD_THICK, points = MOST_POINTS.watched, size = 1): number =>
+  Math.max(size * STEP_MM * Math.sqrt((w * h) / (127 * 177.8)) ** BY_SIZE * (Math.max(0.02, thicknessMm) / CARD_THICK) ** BY_THICKNESS * Math.min(1, Math.max(0.02, thicknessMm) / LIMP) ** BY_LIMP, Math.sqrt((w * h) / (0.82 * points)));
 
 export type Phase = 'squeeze' | 'throw' | 'lie' | 'fetch' | 'open' | 'smooth';
 /** A hand, seen from above: the middle of its palm. */
@@ -128,7 +126,7 @@ export function oneMoreStroke(t: number, w: number, h: number): [Hand, Hand] | n
 
 interface Plate { n: V3; at: number }
 /** The inside of a closing hand: flat plates all round, each a little further in or out than its neighbours. */
-function grip(rnd: () => number, count: number): Plate[] {
+function grip(rnd: () => number, count: number, rough = 0.2): Plate[] {
   const turn = rnd() * 7, tilt = rnd() * 7;
   const c = Math.cos(tilt), s = Math.sin(tilt);
   return Array.from({ length: count }, (_, i) => {
@@ -136,7 +134,7 @@ function grip(rnd: () => number, count: number): Plate[] {
     const r = Math.sqrt(1 - z * z);
     const a = i * 2.399963 + turn + (rnd() - 0.5) * 0.5;
     const x = r * Math.cos(a), y = r * Math.sin(a);
-    return { n: [x, y * c - z * s, y * s + z * c], at: 0.9 + rnd() * 0.2 };
+    return { n: [x, y * c - z * s, y * s + z * c], at: 1 + (rnd() - 0.5) * rough };
   });
 }
 
@@ -186,8 +184,10 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
   /** The next of `n` steps after `s`. */
   const next = (s: number, n: number, stride: number): number => (s >= n ? n + 1 : Math.min(n, s + (hurry() ? stride : 1)));
   const big = Math.sqrt((w * h) / (127 * 177.8));
-  const sheet = makeSheet(w, h, input.step ?? stepFor(w, h, input.thicknessMm, input.points), seed);
+  const way = temperOf(seed, w, h);
+  const sheet = makeSheet(w, h, input.step ?? stepFor(w, h, input.thicknessMm, input.points, way.size), seed, way.folds);
   const cloth = new Cloth(sheet, input.solid, seed + 1);
+  for (let k = 0; k < cloth.yieldAt.length; k++) cloth.yieldAt[k] *= way.stands;
   tell.sheet?.(sheet);
   const { mat, bend } = sheet;
   const n = cloth.n;
@@ -239,20 +239,26 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
   // ---- four presses. Two hands push the paper together from both sides, let it spring back a little, turn it, push again. Only the
   // way from hand to hand gets shorter: up and away from the person it gives way, so it folds in another direction each time.
   const GRIPS = 4;
-  const grips = Array.from({ length: GRIPS }, () => grip(rnd, 18));
+  const grips = Array.from({ length: GRIPS }, () => grip(rnd, 18, way.rough));
   // the first grab: fingertips dig into the sheet from both sides, hard enough to start its folds in every direction
   const poke = new Float32Array(n);
   for (let k = 0; k < 14; k++) {
     const px = (rnd() - 0.5) * w * 0.86, py = (rnd() - 0.5) * h * 0.86;
     const r = (7 + rnd() * 6) * big;
-    const push = (k % 2 ? 0.55 : 1) * (0.7 + 0.35 * rnd()) * big * (k % 2 ? -1 : 1);
+    const push = (k % 2 ? 0.55 : 1) * (0.7 + 0.35 * rnd()) * way.grab * big * (k % 2 ? -1 : 1);
     for (let i = 0; i < n; i++) {
       const d = Math.hypot(mat[i * 2] - px, mat[i * 2 + 1] - py) / r;
       if (d < 1) poke[i] += push * (1 - d * d);
     }
   }
   // (as round as the sheet allows: a vault from top to bottom laid the first folds straight across it, and all later ones along those)
-  const dome = Float32Array.from({ length: n }, (_, i) => 0.24 * big * Math.max(0, 1 - (mat[i * 2] / (w / 2)) ** 2 - (mat[i * 2 + 1] / (h / 2)) ** 2));
+  const dome = Float32Array.from({ length: n }, (_, i) => 0.24 * big * Math.max(0, 1 - (mat[i * 2] / (w / 2) - way.bulge[0]) ** 2 - (mat[i * 2 + 1] / (h / 2) - way.bulge[1]) ** 2));
+  // where it is folded straight across: which hinges, and how sharply
+  const creased: { k: number; to: number }[] = [];
+  for (let k = 0; k < bend.length / 4; k++) {
+    const a = bend[k * 4 + 2], e = bend[k * 4 + 3];
+    for (const f of way.folds) if (onFold(f, mat[a * 2], mat[a * 2 + 1]) && onFold(f, mat[e * 2], mat[e * 2 + 1])) creased.push({ k, to: f.up * f.bend });
+  }
   // (the first press takes the same share of a sheet that lies as of one that stands)
   const b = big, H = h / big / 177.8, W = w / big / 127;
   const PARTS: Part[] = [
@@ -268,6 +274,7 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
     { press: 3, steps: 150, seconds: 0.44, to: [R * 0.94, R * 1.0, R * 1.0], up: R + 3 * b },
     { press: 3, steps: 30, seconds: 0.12, to: [R * 0.96, R * 1.0, R * 1.0], up: R + 3 * b },
   ];
+  for (const part of PARTS) if (part.press > 1 && !part.turn) part.to = part.to.map((v) => v * way.room) as Room;
   // (a step in the hands takes about five times as long as one on the desk, where nothing touches itself)
   const OP = 400, SM = 170, REST = 160, ON_DESK = 0.2;
   const work = PARTS.reduce((s, p) => s + p.steps, 0) + ON_DESK * (OP + STROKES.length * SM + REST);
@@ -325,14 +332,23 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
         cloth.carry(qMat(step), c, [c[0] * 0.95, c[1] * 0.95, c[2] + (up - c[2]) * 0.06]);
       }
       const digging = index === 0 && u < 0.6;
+      if (index === 0) for (const { k, to } of creased) if (Math.abs(cloth.rest[k]) < Math.abs(to) * u * 0.6) (cloth.rest[k] = to * u * 0.6), (cloth.peak[k] = Math.abs(cloth.peak[k]) > Math.abs(to * u) ? cloth.peak[k] : to * u);
       const push = squeezed(room, [0, 0, up], grips[part.press], 1, index < 2 ? 0.02 : 0.004);
       cloth.step(
         (x) => {
           // (pushed from both sides on a desk it can only go up in the middle: the printed side comes to be the outside)
           if (digging) for (let i = 0; i < n; i++) x[i * 3 + 2] += poke[i] + dome[i];
           push(x);
+          if (closing && index > 2 && u < 0.3 && way.nips) {
+            for (const { n: [nx, ny, nz] } of grips[part.press].slice(0, way.nips)) {
+              // (a finger tip digs into the ball: the paper nearest to it goes in)
+              let far = -Infinity, top = 0;
+              for (let i = 0; i < m; i += 3) { const d = x[i] * nx + x[i + 1] * ny + (x[i + 2] - up) * nz; if (d > far) (far = d), (top = i); }
+              for (let i = 0; i < m; i += 3) { const d = Math.hypot(x[i] - x[top], x[i + 1] - x[top + 1], x[i + 2] - x[top + 2]) / (9 * big); if (d < 1) { const k = way.dig * big * (1 - d * d); x[i] -= nx * k; x[i + 1] -= ny * k; x[i + 2] -= nz * k; } }
+            }
+          }
         },
-        { plastic: 0.07, contact: 0.8, keep: 0.8, iters: 6, max: 1.25 * big },
+        { plastic: way.gives, contact: 0.8, keep: 0.8, iters: 6, max: 1.25 * big },
       );
       if (s % each === 0 || s === part.steps) {
         time += (part.seconds * (s % each || each)) / part.steps;
@@ -400,7 +416,8 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
   }
 
   // ---- it flies, bounces, rolls; and as nothing presses on it any more, it opens a little by itself, a fold at a time
-  const kept = (p: number, share: number) => Math.sign(p) * Math.max(0, Math.abs(p) - DEAD * share) * (1 - (1 - KEEP) * share);
+  const kept = (p: number, share: number) => Math.sign(p) * Math.max(0, Math.abs(p) - way.dead * share) * (1 - (1 - way.keep) * share);
+  const wavy = wavesOf(way, seed, mat);
   const PATCHES = 16;
   const patch = Array.from({ length: PATCHES }, () => ({ x: (rnd() - 0.5) * w, y: (rnd() - 0.5) * h, at: rnd() ** 1.7 - 0.12, by: 0.45 + 0.45 * rnd(), rock: (0.03 + 0.05 * rnd()) * (rnd() < 0.5 ? -1 : 1), way: rnd() * Math.PI }));
   const patchOf = new Uint8Array(peak.length);
@@ -703,12 +720,15 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
   // ---- settle under its own weight
   setRest((k) => settleShare(k, 1), 0.85);
   const leave = moving(1, { ...away(1), z: 90 * big });
-  for (let s = 1; s <= REST; s = next(s, REST, 3)) {
+  for (let s = 1, up = 0; s <= REST; s = next(s, REST, 3)) {
+    const u = ease(s / REST), more = u - up;
+    up = u;
     yield;
     far(ON_DESK * (hurry() ? 3 : 1));
     cloth.step(
       (x) => {
         for (let i = 0; i < n; i++) {
+          x[i * 3 + 2] += 0.2 * wavy[i] * more; // (it keeps 0.8 of its speed, so this takes it five times as far)
           x[i * 3] += (mat[i * 2] - x[i * 3]) * hold[i];
           x[i * 3 + 1] += (mat[i * 2 + 1] - x[i * 3 + 1]) * hold[i];
         }
@@ -717,7 +737,7 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
       { plastic: 0, contact: 0, keep: 0.8, iters: 8, max: 0.8 * big },
     );
     if (s % 8 === 0) {
-      time += 0.5 / 20;
+      time += 0.75 / 20; // (the broad waves come up as the hand leaves: paper that relaxes, not a spring)
       leave(s / 120);
       snap('smooth');
     }

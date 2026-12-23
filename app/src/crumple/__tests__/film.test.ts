@@ -3,6 +3,7 @@ import { flutter, planOff, whenOff } from '../show/bits';
 import { EYE_MM } from '../edge';
 import { makeSheet } from '../sim';
 import { ballRadius, EYE, eyeOver, MOST_POINTS, runStory, stepFor, THROW_MM, type Marks, type StoryFrame } from '../story';
+import { temperOf, wavesOf } from '../temper';
 import { aim, bodyOf, fly, G, qAxis, qMat, type V3 } from '../throw';
 
 const range = (p: Float32Array, a: number): [number, number] => {
@@ -53,10 +54,11 @@ describe('the film', () => {
   const frames: StoryFrame[] = [];
   const news: string[] = [];
   let marks: Marks;
+  let mat: Float32Array;
   let ball = 0;
   const [w, h] = [60, 84], big = Math.sqrt((w * h) / (127 * 177.8));
   beforeAll(() => {
-    runStory({ w, h, seed: 5, solid: () => 0 }, (f) => frames.push(f), { pressed: (_s, _p, done) => (news.push(done ? 'ball' : 'press'), done && (ball = frames.at(-1)!.time)), marks: (m) => (marks = m) });
+    runStory({ w, h, seed: 5, solid: () => 0 }, (f) => frames.push(f), { pressed: (_s, _p, done) => (news.push(done ? 'ball' : 'press'), done && (ball = frames.at(-1)!.time)), marks: (m) => (marks = m), sheet: (s) => (mat = s.mat) });
   });
   const size = (f: StoryFrame) => range(f.pos, 0)[1] - range(f.pos, 0)[0];
   const at = (t: number) => frames.reduce((p, q) => (Math.abs(q.time - t) < Math.abs(p.time - t) ? q : p));
@@ -121,14 +123,16 @@ describe('the film', () => {
     expect(far).toBeLessThan(1.05);
   });
   it('opens with its creases: it is never as flat as a new sheet', () => {
-    const { pos } = frames.at(-1)!;
-    const mean = (p: Float32Array) => {
-      let s = 0;
-      for (let i = 2; i < p.length; i += 3) s += p[i];
-      return s / (p.length / 3);
-    };
-    const flattest = Math.min(...frames.filter((f) => f.phase === 'open').map((f) => mean(f.pos)));
-    expect(flattest).toBeGreaterThan(mean(pos) * 0.4);
+    const mean = (z: ArrayLike<number>) => Array.from(z).reduce((s, v) => s + v, 0) / z.length;
+    const high = (p: Float32Array) => p.filter((_, i) => i % 3 === 2);
+    // Under the hands it is held against what the creases alone hold up at the end. The broad waves of the finished sheet come only when the hands
+    // let go (they press them flat before), so what those lift is taken off, by least squares; else a wavy sheet would fail for being wavy.
+    const end = high(frames.at(-1)!.pos), wave = wavesOf(temperOf(5, w, h), 5, mat), [e, v] = [mean(end), mean(wave)];
+    const through = mean(end.map((z, i) => (z - e) * (wave[i] - v))) / mean(wave.map((q) => (q - v) ** 2));
+    const flattest = Math.min(...frames.filter((f) => f.phase === 'open').map((f) => mean(high(f.pos))));
+    expect(e - through * v).toBeGreaterThan(0.4);
+    expect(flattest).toBeGreaterThan((e - through * v) * 0.4);
+    expect(flattest).toBeGreaterThan(0.6); // (mm, whatever it ends as)
   });
 });
 
