@@ -263,8 +263,10 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   Lifted edges, light pressing and Wrinkles bring bends from any hand. The angles are by eye.
 - A piece that crosses the edge of a higher sheet is let down only beside it, so it had a step like a cliff there; the height now runs out over some mm (`runOut`).
   `clearOf` then lifts the corners of a triangle that would cut through what lies below.
-- Teeth, points and thin arms are free tips (`tips.ts`): what a disc that fits well into the broad part of a piece cannot reach. Nearly every one stands up from
-  its root by an amount of its own, up to about 3 mm for a long one. The corner of a card, a circle and the stroke of a letter are none.
+- Teeth, points and thin arms are free tips (`tips.ts`): what a disc that fits well into the broad part of a piece cannot reach. The corner of a card, a circle and the
+  stroke of a letter are none. A piece is loose or not by its id (`LOOSE`, `LOOSE_LARGE`: 43 and 60 % at Weekend crafter, none at God-like; chosen, not counted). On a loose one some of the tips that are
+  thin or over 7 mm long stand up, the longest twice as often and to about 3 mm, and it gets no fold as well. All others stay nearly down: with every tip up a card looked lumpy,
+  with none a tree looked printed on it.
 - The inside of a fold (`book.ts`, only when `fine`): the board goes on bending for a couple of mm on both sides, and the round is tighter in a card
   that stands open. A wide smooth round mirrored the lamp: a pale line in the shade.
 - What a fold leaves for good (`foldMark.ts`): the board is wide and round where it turned over (more so the thicker it is), with a shallow groove and
