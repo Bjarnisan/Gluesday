@@ -31,7 +31,7 @@ try {
       window.__studio?.close();
       const s = (window.__studio = await openStudio(p));
       const t1 = performance.now();
-      const img = await s.take({ ...ANGLES.find((a) => a.id === angle), ...set }, { width: w, height: h, samples: spp, light, take: take < 0 ? undefined : { n: take, words: (await import('/src/raytrace/photo/job.ts')).wordsOn(p) } });
+      const img = await s.take({ ...ANGLES.find((a) => a.id === angle), ...set }, { width: w, height: h, samples: spp, light, take: take < 0 ? null : { n: take, words: (await import('/src/raytrace/photo/job.ts')).wordsOn(p) } });
       const t2 = performance.now();
       const c = new OffscreenCanvas(img.width, img.height);
       c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(img.data), img.width, img.height), 0, 0);

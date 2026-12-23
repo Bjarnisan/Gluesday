@@ -122,6 +122,18 @@ export const turnOf = (azimuthDeg: number): number => {
   return (-Math.sign(d) * Math.max(0, Math.abs(d) - 50) * Math.PI) / 180;
 };
 
+/** "Room light" of the Light tab at which a shot is just as it came (casual.ts lightOf): what the card's style starts with, and in a room of another time of day than the style's what is usual there. */
+export function usualRoomLight(lighting: Project['lighting'], style: Partial<Project['lighting']>): number {
+  const evening = (l: Partial<Project['lighting']>): boolean => !!l.rig && EVENING_ROOMS.includes(l.rig.environmentId);
+  return evening(lighting) === evening(style) && style.ambient !== undefined ? style.ambient : evening(lighting) ? 0.32 : 0.45;
+}
+/** And further to either side: more of the room and lighter shadows, or less and deeper ones. The room against the lamps changes by the same factor for every step. */
+export function withRoomLight(light: ShotLight, set: number, usual: number): ShotLight {
+  if (set === usual) return light;
+  const k = Math.exp(3.2 * (set - usual)), by = (x: number | undefined): number | undefined => (x === undefined ? x : (x * k) / (1 - x + x * k));
+  return { ...light, room: by(light.room), lying: by(light.lying), ...(light.dusk && { dusk: { ...light.dusk, room: by(light.dusk.room), lying: by(light.dusk.lying) } }) };
+}
+
 /** The colour of all light together on a white sheet at `at` (luminance 1): the lamps, and the room by its share. `warm`: keptWarmth. */
 export function whiteAt(p: Placed, at: V3, warm: V3): V3 {
   const sum = [0, 0, 0];
