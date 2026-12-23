@@ -488,6 +488,19 @@ byte. Between the card and the camera lie only small, light things, and a pencil
 out. Places are chosen for the first picture and kept; a tool of which another choice would show only a sliver, or little but its shadow,
 is left out of that picture, and "Only the card" has none. A card that stands or lies open uses its own camera choices.
 
+**A second light in every shot** (`photo/places/second.ts`). Across one plain white sheet in a real photo it gets 8 to 31 % darker and red against
+blue changes by 3 to 25 %; under one lamp and an even haze the colour changed by 1 %, which reads as grey paper. So every shot has a second lamp
+from the other side: warm by day, bluish in the evening (a screen or a window). `shade.ts` works out the light at 35 places of a white card, and
+`settle()` picks the lamp's share from it: enough for the colour change this shot is to have (2 to 30 %; 14 to 21 % in a card's first shot), as long
+as the darkest place keeps within 24 % (the card's bend comes on top). It is added before `whiteAt()` and `shareOut()` (light.ts), so the camera
+takes its colour away in the middle and only the ends differ. Not with a flash, and not without a shot number. `developed()` in `shade.ts` is a copy
+of the camera's curve for white in `photo/wgsl.ts`: change both.
+
+**A room around it** (`photo/places/around.ts`, a switch in the photo window, off unless asked for): bars and a blind in the window, somebody with a
+phone at the camera, and something coloured just outside the picture. All are bodies from the card's seed, seen on the card and never in the
+picture: no new shader code. The light belongs to the scene it was made for, so each shot is staged anew. Pictures to measure:
+`scripts/raytrace-places.mjs`; the switch in the window: `scripts/photo-room-ui.mjs`.
+
 ## If we want a Python tracer as well
 
 **Mitsuba, for developers.** `pip install mitsuba numpy pillow` in a separate environment, never in the app's `backend\.venv`. It
