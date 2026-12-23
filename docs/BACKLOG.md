@@ -31,6 +31,7 @@ Owner, 23 Dec 11:45: "I want you to wrap up stuff that isn't improving realism".
 - The note after a crash says "It was saved, so nothing was lost" also when something was changed after the save. A change of the last 2.5 seconds is not in the automatic copy; the note should say so.
 - DONE, in main, not on GitHub yet: films in ray tracing could keep an old card outline (3eb7a57d). Burn marks on more than one page of a folded card were read through too: each page is painted with its own marks, no fault.
 - First install on a Windows ARM computer (the owner's): every part exists for it, the install itself is not tried by us.
+- Owner, 23 Dec about 23:05: "I asked the session on my machine to make a PR that enables some AI on ARM machines and let you know when it's done so you can merge it". WAITING for the PR. Before it goes in: read it, licences and sizes of what it downloads (it asks first, never the 33 GB model by itself), computers without AI and with NVIDIA still work as in 1.0.0, light install list, backend tests, full test.
 
 ## Running
 
