@@ -205,7 +205,8 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
     };
   };
   // coloured card and copy paper are dyed all through: the scene's white core is for paper that is coloured on its skin only (its pieces know that already)
-  const through = s.kind === 'card' && DYED_THROUGH.has(m.paper.id), core = through ? v3(m.faceColor) : v3(m.coreColor), back = through ? v3(m.faceColor) : v3(m.backColor);
+  // (and a shape cut from a plain sheet has the sheet's colour at its cut, not that of the picture it was cut after)
+  const through = o.quality === 'photo' && ((s.kind === 'card' && DYED_THROUGH.has(m.paper.id)) || print === 'silhouette'), core = through ? v3(m.faceColor) : v3(m.coreColor), back = through ? v3(m.faceColor) : v3(m.backColor);
   const up = m.backUp ? 'back' : 'front';
   const upPbr = paperPbr(m.paper, up, { print });
   const face = s.kind === 'card' ? (o.cardPicture ?? null) : faceTexture(s, upPbr, o.quality === 'photo', shade, !!nature && !!own && !(m.tornBandMm > 0) && wideOf(boxOf(s)) > TRACED_MM && traced(m.seed, o.wear ?? 0));
