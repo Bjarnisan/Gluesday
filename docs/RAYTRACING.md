@@ -299,7 +299,7 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
 - The cut side of a burnt card is charred wherever the outline is no longer the card's own (`fromScene3d.ts` `charredWall`).
 - Thread and yarn have light and grooves painted in; traced light darkened them a second time. `craft.ts` `evened` takes most of the painted shade back,
   and their sides are whole (the soft rim of the picture, drawn down the sides, was a comb of white lines).
-- A photo always shows the page that is open, as one flat sheet: folded, standing, pop-up cards and open doors are not built for it.
+- A pop-up card and the doors of an advent calendar are not built for a photo yet: it shows them lying flat, or not at all.
 - The burr's inner flank looks back over the face. Its normals must follow the winding, not "outwards": faces are one-sided, so a wrong
   one is a hole, seen as broken white lines along the cut.
 - `scripts/raytrace-shape.mjs` shoots close-ups in either quality under a low lamp.
@@ -409,7 +409,16 @@ what 3D paper shows at that moment, as far open as the card was drawn; from a pa
 - **Things on the table** keep clear of where the card really is and of what it hides from the camera (`covered` in `photo/things/index.ts`);
   a sheet that lies there is still its plain box.
 
-Not yet: doors and other moving parts (photographed shut, also when somebody works behind one), pop-ups (lying), the doors of an advent
+#### Doors that stand open
+- **How the card was left** (`mech/left.ts`): `MechLayer` writes how far each part stands (`useMech.left`) when it comes to a stop. `asLeft` lays what
+  moves in the plane of the card where it was left (a figure pulled up, a wheel turned) and says how far each door is open; a door that is
+  off while somebody works behind it hangs there wide open. The angle and the bow of the paper are asked of the same `Player` that moves the card on screen.
+- **`shape/doors.ts`**: the card is built without what rides on an open door. Each door is a flat scene of its own, shut; then its meshes are cut
+  into strips along the crease (`sliced`) and bent round it (`placeOf`). On a folding card they then go through the place of their page.
+- The crease is as round as the paper and tape at it are thick, and a little more: with a tighter one the inside goes through itself and shows specks.
+- The outline of an open door is in the picture (`aim`, `more`). The back of a door is the back of its paper: white for cardstock.
+
+Not yet: pop-ups (photographed lying), the doors of an advent
 calendar. The window says so in a sentence (`notYet` in `photo/job.ts`). There is no quick sketch of a standing card: the frame shows a
 spinner until the first small picture.
 
