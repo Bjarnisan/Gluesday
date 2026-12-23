@@ -106,7 +106,7 @@ export function coherentFraction(sigmaUm: number, c: number): number {
  * Smooth white stock: its pebble is 0.1-0.4 mm (references/14 white-paper__fingerprint-macro-raking). The table's number is for that; the
  * tooth here is broader (toothMm), and as deep as that it read as plaster.
  */
-const SMOOTH_TOOTH: Partial<Record<string, number>> = { cardstock: 0.08, printer: 0.055 };
+const SMOOTH_TOOTH: Partial<Record<string, number>> = { cardstock: 0.08, printer: 0.055, watercolor: 0.28 };
 
 /** Slope of the papers with a tile of their own (paperTiles.ts), RMS: crepe's folds are steep. */
 const OWN_SLOPE: Partial<Record<string, number>> = { washi: 0.075, crepe: 0.36, recycled: 0.06, laid: 0.05, linen: 0.1, greyboard: 0.07 };
