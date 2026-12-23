@@ -109,6 +109,22 @@ export function detailBack(exact: PixelImage, redrawn: PixelImage, small: number
 /** Of the generator's own colour only this much is let through, in the finest grain (of 255). White paper gets no more colour than this. */
 export const GRAIN_COLOUR = 3;
 
+/** A strongly coloured dot is made no more than this much lighter or darker than the paper round it was: or a green piece turns another green. */
+export const COLOURED = 0.14;
+
+/** How much lighter the light as a whole has become, dot by dot: by the pale dots, over a wide stretch. */
+function paleLight(exact: PixelImage, was: Float32Array, is: Float32Array): Float32Array {
+  const { width, height } = exact, n = width * height, r = Math.max(4, Math.round(Math.max(width, height) / 16));
+  const pale = new Float32Array(n), change = new Float32Array(n);
+  for (let p = 0; p < n; p++) {
+    const i = 4 * p, top = Math.max(exact.data[i], exact.data[i + 1], exact.data[i + 2]);
+    pale[p] = top - Math.min(exact.data[i], exact.data[i + 1], exact.data[i + 2]) < 0.25 * top ? 1 : 0.02;
+    change[p] = (pale[p] * (is[p] + 4)) / (was[p] + 4);
+  }
+  const sum = boxed(boxed(change, width, height, r), width, height, r), count = boxed(boxed(pale, width, height, r), width, height, r);
+  return Float32Array.from(sum, (v, p) => v / count[p]);
+}
+
 const lights = (px: PixelImage): Float32Array => Float32Array.from({ length: px.width * px.height }, (_, p) => light(px.data, 4 * p));
 
 /** How far the generator may have moved an edge, as a part of the long side. */
@@ -159,7 +175,7 @@ export function recolour(exact: PixelImage, redrawn: PixelImage, was = lights(ex
   const step = Math.max(2, Math.round(r / 5)), e = r - (r % step);
   // (the light as a whole taken out, so that the two can be compared dot by dot)
   const wide = Math.max(4, Math.round(long / 60)), then = boxed(boxed(was, width, height, wide), width, height, wide), now = boxed(boxed(is, width, height, wide), width, height, wide);
-  const at = [0, 0, 0];
+  const at = [0, 0, 0], pale = paleLight(exact, was, is);
   for (let y = 0, p = 0; y < height; y++) {
     for (let x = 0; x < width; x++, p++) {
       const i = 4 * p;
@@ -192,7 +208,9 @@ export function recolour(exact: PixelImage, redrawn: PixelImage, was = lights(ex
           light_ = sl / sum;
         }
       }
-      const k = (is[p] + 4) / (light_ + 4);
+      let k = (is[p] + 4) / (light_ + 4);
+      const top = Math.max(at[0], at[1], at[2]), strong = Math.min(1, Math.max(0, (top - Math.min(at[0], at[1], at[2])) / (top || 1) - 0.25) * 4);
+      k += strong * (Math.min(pale[p] * (1 + COLOURED), Math.max(pale[p] * (1 - COLOURED), k)) - k);
       // (none of the three may clip, or the colour would turn)
       const fit = Math.min(k, 255 / Math.max(at[0], at[1], at[2], 1));
       for (let c = 0; c < 3; c++) data[i + c] = at[c] * fit + grain[c][p];

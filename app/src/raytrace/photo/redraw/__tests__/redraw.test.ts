@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { align } from '../align';
 import type { PixelImage } from '../../../../engine/renderModes';
 import type { RtCamera } from '../../../scene';
 import { sameness } from '../check';
@@ -100,6 +101,23 @@ describe('a picture made lighter than white', () => {
     const exact = card([[0, 0, 300, [250, 244, 225]]]), redrawn = card([[0, 0, 300, [255, 255, 255]]]);
     const out = compose(exact, redrawn, { edges: box(100, 100, 140, 140) });
     for (let p = 0; p < W * H; p++) expect(Math.min(...out.data.subarray(4 * p, 4 * p + 3))).toBeGreaterThan(200);
+  });
+});
+
+describe('a redrawn picture that has moved', () => {
+  const exact = card(base);
+  // the same card, ten dots to the right and six down
+  const moved = card([[50, 66, 80, RED], [170, 206, 90, GREEN], [230, 66, 8, YELLOW]]);
+
+  it('is put back where the exact one has things', () => {
+    const out = align(exact, moved);
+    for (const [x, y] of [[44, 100], [116, 100], [80, 64], [200, 204], [200, 286]]) {
+      const i = 4 * (y * W + x);
+      expect(Math.abs(out.data[i] - exact.data[i]) + Math.abs(out.data[i + 1] - exact.data[i + 1])).toBeLessThan(60);
+    }
+  });
+  it('one that has not moved is left as it is', () => {
+    expect(align(exact, exact).data).toEqual(exact.data);
   });
 });
 

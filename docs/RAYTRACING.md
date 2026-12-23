@@ -590,6 +590,8 @@ A finished photo can be drawn once more by FLUX.2 klein (the generator that is i
 - **More** (94 % noise) and **Most** (97.5 %): the model also sees the photo as its example. More lifelike; glue, tape and edges change.
 - Words to the model: the table and the light of the card, what is written on it, and that everything stays as it is.
 - **Colour from the exact photo, light and texture from the generator** (`compose.ts`): every dot gets the generator's lightness and the exact photo's colour. Of the generator's own colour only the finest grain is let through, at most 3 of 255 (`GRAIN_COLOUR`), so white paper gets no more colour than that. The generator moves edges by some dots; where the exact photo has several colours close together, the colour is taken from the dots near by that are as light and as coloured as the redrawn one. The price: the generator's warmer or cooler light is not kept.
+- **Moved back first** (`align.ts`): the generator moves and stretches what it draws, at "Most" by 30 to 60 dots. Stretch by stretch the redrawn picture is pushed back onto the exact one before anything else is done.
+- A strongly coloured dot is made at most 14 % lighter or darker than the paper round it was (`COLOURED`), so a green piece stays that green.
 - **Outlines** of the card and of every piece: in a narrow band (0.4 % of the long side) the exact dots win (`outlineBand`).
 - **Marks** that the generator puts on plain paper are replaced by the exact photo at that spot.
 - **Photo pieces** are put back from the exact photo, times one brightness that is carried in from the redrawn surroundings. The masks come from the sheets of the scene, projected with the camera of the shot (`keepMask.ts`).
