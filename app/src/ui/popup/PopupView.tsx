@@ -2,6 +2,7 @@
  * The picture of the pop-up card: a 3D paper view of its own, on its own canvas, so the card on screen is not touched.
  * Drag to turn it.
  */
+import { useEngineCanvas } from '../useGpuAgain';
 import { useEffect, useRef, useState } from 'react';
 import { Engine } from '../../engine/Engine';
 import type { Project } from '../../model/types';
@@ -46,6 +47,8 @@ export function PopupView({ plain, plan, open, handle }: Props) {
   const [state, setState] = useState<'loading' | 'ready' | string>('loading');
   /** A picture is on the canvas (until then it is black). */
   const [drawn, setDrawn] = useState(false);
+
+  const canvasNo = useEngineCanvas(engine.current, canvas);
 
   /** Shows the plan at this opening. */
   const pose = () => {
@@ -156,6 +159,7 @@ export function PopupView({ plain, plan, open, handle }: Props) {
   return (
     <div className="popup-stage">
       <canvas
+        key={canvasNo}
         ref={canvas}
         style={{ visibility: drawn ? 'visible' : 'hidden' }}
         role="img"

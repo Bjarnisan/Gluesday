@@ -3,6 +3,7 @@
  * photographed by an offscreen Engine (the real renderer), the offcuts are the desk's own painter, the tools are paper cut by
  * the same engine (props.ts), the motion is motion/handMotion.ts, and each held pose is composed on a 2D canvas, offline.
  */
+import { redoIfLost, releaseGpu } from '../gpu/loss';
 import { getAssetBitmap } from '../assets/assetStore';
 import { unpackStroke } from '../build/drawing';
 import { layWrite } from '../build/inkRun';
@@ -211,7 +212,11 @@ function tidyScene(scene: DeskScene, cardX: number, cardY: number, cardW: number
 /** A cut at least this long round (mm) is one slow closing of the scissors, not two snips. */
 const LONG_CUT_MM = 220;
 
-export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
+export function makeFilm(o: FilmOptions): Promise<FilmResult> {
+  return redoIfLost('film', () => filmOnce(o), { signal: o.signal });
+}
+
+async function filmOnce(o: FilmOptions): Promise<FilmResult> {
   const t0 = performance.now();
   const real = onPage(o.history[o.history.length - 1], 'front');
   const whole = filmScript(o.history, o);
@@ -1560,6 +1565,6 @@ export async function makeFilm(o: FilmOptions): Promise<FilmResult> {
     sink.close();
     eng.releaseGpu();
     eng.detach();
-    glCanvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+    releaseGpu(glCanvas);
   }
 }

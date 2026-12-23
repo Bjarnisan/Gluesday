@@ -2,6 +2,8 @@
  * View > Your card in fifty years: the user's own card, aged. Only looks: the card itself is never changed, so there is
  * nothing to undo and closing gives it back as it was.
  */
+import { useGpuAgain } from '../useGpuAgain';
+import { failText, watchGpu } from '../../gpu/loss';
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
 import { engine } from '../../engine/Engine';
@@ -34,6 +36,15 @@ export default function YearsDialog() {
   const years = yearsAt(at / STEPS);
   const other = engine.getRenderMode() !== 'standard';
 
+  // after a restart of the graphics card: another canvas, another view, the same moment
+  const [turn, lost] = useGpuAgain();
+  const watch = (el: HTMLCanvasElement) => watchGpu(el, () => {
+    el.style.visibility = 'hidden';
+    view.current = null;
+    setReady(null);
+    lost();
+  });
+
   // one card for as long as the view is open
   useEffect(() => {
     const whole = prepare(useStore.getState().project);
@@ -42,7 +53,7 @@ export default function YearsDialog() {
     // the view's program is built meanwhile (not at once: a canvas whose view was thrown away cannot get another)
     const soon = setTimeout(() => {
       try {
-        if (canvas.current) view.current ??= createView(canvas.current);
+        if (canvas.current) view.current ??= (watch(canvas.current), createView(canvas.current));
       } catch {
         // said when the card is to be shown
       }
@@ -73,7 +84,7 @@ export default function YearsDialog() {
         const k = Math.min(1, 1500 / Math.max(size.w, size.h));
         const [w, h] = [Math.round(size.w * k), Math.round(size.h * k)];
         if (el.width !== w || el.height !== h) (el.width = w), (el.height = h);
-        view.current ??= createView(el);
+        view.current ??= (watch(el), createView(el));
         view.current.show(p, maps);
         await view.current.ready();
         if (!live) return;
@@ -87,7 +98,7 @@ export default function YearsDialog() {
     return () => {
       live = false;
     };
-  }, [story]);
+  }, [story, turn]);
 
   useEffect(() => {
     if (!ready) return;
@@ -116,7 +127,7 @@ export default function YearsDialog() {
     } catch (e) {
       if ((e as Error).name !== 'AbortError') {
         console.error('time view save failed', e);
-        setBusy(e instanceof Error ? `That did not work: ${e.message}` : 'That did not work.');
+        setBusy(failText('That did not work: ', e));
       }
     }
   };
@@ -131,7 +142,7 @@ export default function YearsDialog() {
     >
       <div className="years">
         <div className="years-picture">
-          <canvas ref={canvas} data-years-canvas aria-label={`Your card, ${yearsLabel(years)}, ${STORIES[story].name.toLowerCase()}`} />
+          <canvas key={turn} ref={canvas} data-years-canvas aria-label={`Your card, ${yearsLabel(years)}, ${STORIES[story].name.toLowerCase()}`} />
           {!ready && <p className="years-wait" role="status">{problem || 'Getting your card ready…'}</p>}
         </div>
         <div className="years-side">
