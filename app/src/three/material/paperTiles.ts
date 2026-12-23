@@ -174,8 +174,8 @@ function crepe(n: number, px: number): Fields {
 const CREPE_PITCH = 0.64;
 /** How much darker the patches of crepe are, on average. */
 const PATCHES = 0.09;
-/** How strong the two tones of grey board are, 0..1 for one standard deviation. */
-const PEPPER = 0.3;
+/** How strong the two tones of grey board are, 0..1 for one standard deviation. Weak: most of its grain is in its height, where two copies add up. */
+const PEPPER = 0.14;
 /** In grey board the strong flecks are bits of other paper: a white one where the tile is very pale, an ochre one where it is pale and dark at once (both shaders). */
 export const BITS_GLSL = /* glsl */ `
 float ochreBit( float pale, float dark ) { return smoothstep( 0.25, 0.55, min( pale, dark ) ); }
@@ -184,6 +184,8 @@ float darkBit( float dark ) { return 1.0 - 0.5 * smoothstep( 0.68, 0.84, dark );
 vec3 paperBits( vec3 col, float pale, float ochre ) {
   return mix( mix( col, vec3( 0.78, 0.76, 0.70 ), smoothstep( 0.64, 0.76, pale ) ), vec3( 0.42, 0.33, 0.18 ), ochre );
 }`;
+/** Grey board: how much lighter its high fibres are, per standard deviation (both shaders). */
+export const FELT_TONE = '0.18';
 export const warmSpecks = (id: PaperTypeId): boolean => id === 'greyboard';
 
 /** Recycled paper: an even ground with bits of what it was before (references/14 cardboard__chipboard-flecks: about 4 dark and 3 light ones per cm2, 0.3 to 0.6 mm). */
@@ -225,9 +227,9 @@ function felt(n: number, count: number, len: [number, number], spread: number, r
  */
 function greyboard(n: number, px: number): Fields {
   const r = mulberry32(109), h = field(n), pale = field(n), dark = field(n), cm2 = (n / px / 10) ** 2;
-  const tones = unit(felt(n, Math.round(16000 * cm2), [0.08 * px, 0.36 * px], 0.9, r));
-  addNoise(tones, n, 90, 110, 0.22, r);
-  addNoise(tones, n, 330, 400, 0.4, r);
+  const tones = unit(felt(n, Math.round(30000 * cm2), [0.05 * px, 0.22 * px], 0.9, r));
+  addNoise(tones, n, 90, 110, 0.3, r);
+  addNoise(tones, n, 330, 400, 0.5, r);
   const grain = unit(tones);
   for (let p = 0; p < n * n; p++) {
     if (grain[p] > 0) pale[p] = Math.min(0.6, PEPPER * grain[p]);
@@ -250,9 +252,10 @@ function greyboard(n: number, px: number): Fields {
     pale[p] = Math.max(pale[p], ochre[p]);
     dark[p] = Math.max(dark[p], ochre[p]);
   }
-  addNoise(h, n, 40, 56, 0.6, r);
-  addNoise(h, n, 80, 110, 1, r);
-  addNoise(h, n, 160, 210, 0.7, r);
+  addNoise(h, n, 40, 56, 0.25, r);
+  addNoise(h, n, 160, 210, 0.3, r);
+  const fine = unit(h);
+  for (let p = 0; p < n * n; p++) h[p] = grain[p] + 0.35 * fine[p];
   return { h: unit(h), pale, dark };
 }
 

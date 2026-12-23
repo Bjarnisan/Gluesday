@@ -2,7 +2,8 @@
  * The four pages of a card that opens, at the bottom of the card view. Nothing at all on a single card.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { openPage, PAGE_IDS, pageContent, pageLabel, type PageId } from '../../model/pages';
+import { cardOutline } from '../../cut/cardOutline';
+import { openPage, PAGE_IDS, pageContent, pageLabel, pageProject, type PageId } from '../../model/pages';
 import type { Project } from '../../model/types';
 import { useStore } from '../../state/store';
 import { isTypingTarget } from '../viewport/shortcuts';
@@ -25,14 +26,23 @@ function Thumb({ project, page, picture }: { project: Project; page: PageId; pic
   useEffect(() => {
     const g = ref.current?.getContext('2d');
     if (!g) return;
+    // (a card with a shape: its picture is see-through beside it)
+    const cut = project.background.shape ? cardOutline(pageProject(project, page)) : null;
+    g.clearRect(0, 0, w * 2, h * 2);
     g.fillStyle = pageContent(project, page).face.color;
-    g.fillRect(0, 0, w * 2, h * 2);
+    if (!cut) g.fillRect(0, 0, w * 2, h * 2);
+    else if (!picture) {
+      const s = (w * 2) / cut.widthPx;
+      g.beginPath();
+      for (const r of cut.rings) { r.forEach(([x, y], i) => (i ? g.lineTo(x * s, y * s) : g.moveTo(x * s, y * s))); g.closePath(); }
+      g.fill();
+    }
     if (picture) {
       g.imageSmoothingQuality = 'high';
       g.drawImage(picture, 0, 0, w * 2, h * 2);
     }
   });
-  return <canvas ref={ref} width={w * 2} height={h * 2} style={{ width: w, height: h }} aria-hidden="true" />;
+  return <canvas ref={ref} width={w * 2} height={h * 2} className={project.background.shape ? 'is-cut' : undefined} style={{ width: w, height: h }} aria-hidden="true" />;
 }
 
 /** Air between the strip and the view controls, px. */

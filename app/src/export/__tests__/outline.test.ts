@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { bounds, signedArea } from '../../geometry/polygon';
+import { bounds, pointInRing, signedArea } from '../../geometry/polygon';
 import { createProject } from '../../model/factory';
 import type { Project } from '../../model/types';
 import { cutSizeMm, defaultOptions, describePlan, planExport } from '../choices';
-import { cutRings, fillOut, nearestSeed, runOn, type Pixels } from '../outline';
+import { cutRings, fillOut, nearestSeed, roomIn, runOn, type Pixels } from '../outline';
 import { makePdfDoc } from '../pdf';
 
 /** A red disc with a blue right half, see-through beside it, and a round hole. */
@@ -104,8 +104,36 @@ describe('the plan of a card with a shape', () => {
     expect(describePlan(heart, planExport(heart, 'shop', { ...o, format: 'png' }))).not.toContain('pink');
   });
 
-  it('folded it is the whole rectangle still, and a photo print is a picture of the shape', () => {
-    expect(planExport(heart, 'home', { ...defaultOptions('home', heart), make: 'folded', format: 'pdf' }).project.background.shape).toBeUndefined();
+  it('folded it is one outline over both halves, held together at the fold: a line to cut along at home, a path for a machine', () => {
+    const plan = (choice: 'home' | 'shop', more = {}) => planExport(heart, choice, { ...defaultOptions(choice, heart), make: 'folded', format: 'pdf', ...more });
+    const home = plan('home', { message: 'With love' }), { shape, layout, front, message, lines } = home.paper!;
+    expect(home.project.background.shape!.leaf).toEqual({ fold: 'side', page: 'front' });
+    expect(shape).toMatchObject({ runMm: 3, line: true });
+    expect(shape!.cuts).toHaveLength(1);
+    // as far to the left of the fold as to the right of it
+    const b = bounds(shape!.cuts), fold = layout!.flat.x + layout!.flat.w / 2;
+    expect(fold).toBeCloseTo(front.x);
+    expect(b.maxX - fold).toBeCloseTo(fold - b.minX);
+    // no marks to cut a rectangle by, only those of the fold
+    expect(lines.every((l) => l.dashed)).toBe(true);
+    // the words stand inside the heart, not across its notch
+    const r = message!.room!, own = shape!.cuts[0];
+    for (const x of [r.x + 1, r.x + r.w - 1]) for (const y of [r.y + 1, r.y + r.h - 1]) expect(pointInRing(front.x + x, front.y + y, own)).toBe(true);
+    expect(describePlan(heart, home)).toMatch(/in its shape.*Fold at the dashed marks first.*not along the fold/s);
+    const shop = plan('shop');
+    expect(shop.paper!.shape).toMatchObject({ runMm: 3, line: false });
+    expect(describePlan(heart, shop)).toContain('CutContour');
+    expect(plan('shop', { marks: false, bleed: false }).paper!.shape).toEqual({ cuts: [], runMm: 0, line: false });
+    // a coloured card: the empty pages are the same paper seen from their side
+    const red = { ...heart, background: { ...heart.background, color: '#b3202c' } }, faces = planExport(red, 'home', { ...defaultOptions('home', red), make: 'folded', format: 'pdf' }).faces!;
+    expect(faces.back!.background.shape!.leaf!.page).toBe('back');
+    expect(faces.insideLeft!.background.shape!.leaf!.page).toBe('inside-left');
+  });
+  it('finds room for words in an outline', () => {
+    expect(roomIn([[[0, 0], [90, 0], [90, 60], [0, 60]]])).toMatchObject({ x: 0, y: 0, w: 90, h: 60 });
+    expect(roomIn([])).toBeNull();
+  });
+  it('a photo print is a picture of the shape', () => {
     const photo = planExport(heart, 'photo', defaultOptions('photo', heart));
     expect(photo.project.background.shape?.kind).toBe('heart');
     expect(photo.outline).toBeNull();

@@ -15,10 +15,10 @@ import type { Placed } from '../light';
 /** How wide the shadow's edge is at least, mm on the card: nobody can point at it. */
 export const SOFT = 125;
 /** How much of the light it takes at the darkest place, against the lightest: from hardly to clearly. */
-export const DEPTH = [0.14, 0.32] as const;
+export const DEPTH = [0.2, 0.36] as const;
 /** How much darker the darker quarter of the card is to be than the lighter one in the picture, all light together: a shadow in one corner is not seen, and one
  *  that evens out what the lamp loses by itself does harm. */
-const BROAD = [0.1, 0.18] as const;
+const BROAD = [0.14, 0.2] as const;
 /** The camera makes up for this much at most: a body that shades all of the card brings nothing. */
 const MOST_GAIN = 1.25;
 /** Below this it is not worth a body. */

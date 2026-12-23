@@ -3,14 +3,15 @@
  * (surface lit by the light rig, with the card's own coloured shadows). OWNER: renderer agent (lighting: LIGHTS).
  */
 import { COLOR, HEADER, NOISE, VORONOI } from './common';
+import { DARK_WOOD } from './darkWood';
 import { LIGHT_UNIFORMS } from './paper';
 import { RIG } from './rig';
 import { CARD_TEAR } from './cardTear';
 import { SHEET_CORNER, SHEET_RIM } from './sheet';
 
-/** Needs NOISE, COLOR. kind: 0 none (studio paper), 1 wood, 3 linen, 4 kraft-desk, 5 felt. (2 is the cutting mat: no pattern but a thing, painted
+/** Needs NOISE, COLOR. kind: 0 none (studio paper), 1 wood, 3 linen, 4 kraft-desk, 5 felt, 6 dark varnished wood, 7 grey studio paper (as 0). (2 is the cutting mat: no pattern but a thing, painted
  * by shaders/desk.ts and handed over as a picture, render/deskSheet.ts paintMatUnder.) */
-export const SURFACES = /* glsl */ `
+export const SURFACES = /* glsl */ `${DARK_WOOD}
 void surface(int kind, vec2 pmm, float pixMm, out vec3 alb, out vec2 grad, out float gloss, out float rough) {
   grad = vec2(0.0);
   gloss = 0.0;
@@ -150,6 +151,17 @@ void surface(int kind, vec2 pmm, float pixMm, out vec3 alb, out vec2 grad, out f
     alb = toLin(c);
     grad = (vec2(vnoise(pmm / 0.5), vnoise(pmm / 0.5 + 9.0)) - 0.5) * 0.25 * (1.0 - smoothstep(0.1, 0.4, pixMm));
     rough = 1.0;
+  } else if (kind == 6) {
+    // ---- dark varnished wood
+    vec2 g;
+    float board, joint, tone;
+    vec3 c = darkBase(pmm, g, board, joint, tone);
+    float streak = fbmLod(vec2(g.x * 0.03 + board * 9.0, g.y * 1.6), pixMm * 1.6, 4) - 0.5;
+    c *= (1.0 + 0.55 * streak) * mix(0.75, 1.0, smoothstep(0.0, 0.15 + pixMm, joint));
+    alb = toLin(c);
+    grad = vec2(0.0, streak * 0.02);
+    gloss = 0.5;
+    rough = 0.36 + 0.1 * tone;
   } else {
     // ---- studio backdrop: plain warm grey paper
     vec3 c = vec3(0.56, 0.55, 0.53) * (0.97 + 0.06 * fbmLod(pmm / 20.0, pixMm / 20.0, 3));

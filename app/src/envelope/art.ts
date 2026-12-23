@@ -222,8 +222,8 @@ export async function frontPicture(project: Project, name: string, card: ImageBi
 /** Longest side of the card's pictures, and their JPEG quality: smaller steps when the file would be too big. */
 export const PICTURE_STEPS: readonly [number, number][] = [[1500, 0.86], [1250, 0.82], [1000, 0.78]];
 
-/** A crumpled card is see-through beyond its wavy edge (not its two inside pages: they are joined). */
-const planOf = (p: Project, pages: 'front' | 'spread'): ExportPlan => planExport(p, 'send', { ...defaultOptions('send', p), format: p.crease && pages === 'front' ? 'png' : 'jpeg', table: false, pages });
+/** A crumpled card is see-through beyond its wavy edge (not its two inside pages: they are joined), one with a shape beside it. */
+const planOf = (p: Project, pages: 'front' | 'spread'): ExportPlan => planExport(p, 'send', { ...defaultOptions('send', p), format: p.background.shape || (p.crease && pages === 'front') ? 'png' : 'jpeg', table: false, pages });
 
 /** The finished pictures of the card's pages: the front, and (unless `frontOnly`) the inside and back of a card that opens. */
 export async function cardPictures(project: Project, frontOnly = false): Promise<{ id: PagePicture['id']; bmp: ImageBitmap }[]> {
@@ -234,7 +234,7 @@ export async function cardPictures(project: Project, frontOnly = false): Promise
   return out;
 }
 
-export async function encodePictures(pages: { id: PagePicture['id']; bmp: ImageBitmap }[], [long, quality]: readonly [number, number], wavy = false): Promise<PagePicture[]> {
+export async function encodePictures(pages: { id: PagePicture['id']; bmp: ImageBitmap }[], [long, quality]: readonly [number, number], wavy = false, shaped = false): Promise<PagePicture[]> {
   const out: PagePicture[] = [];
   for (const { id, bmp } of pages) {
     // (the inside is two pages side by side: it may be wider)
@@ -242,7 +242,7 @@ export async function encodePictures(pages: { id: PagePicture['id']; bmp: ImageB
     const [c, g] = canvas(bmp.width * k, bmp.height * k);
     g.imageSmoothingQuality = 'high';
     g.drawImage(bmp, 0, 0, c.width, c.height);
-    out.push({ id, src: await dataUrl(c, quality, wavy && id !== 'inside' ? 'image/webp' : undefined) });
+    out.push({ id, src: await dataUrl(c, quality, shaped || (wavy && id !== 'inside') ? 'image/webp' : undefined) });
   }
   return out;
 }
