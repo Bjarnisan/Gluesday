@@ -1055,7 +1055,7 @@ export class SceneBuilder {
     if (foam) {
       // the glue map has each pad: the part under the paper in R, what sticks out in G
       const g = new Float32Array(piece.width * piece.height);
-      for (let i = 0; i < g.length; i++) g[i] = (piece.glue![4 * i] + piece.glue![4 * i + 1]) / 255;
+      for (let i = 0; i < g.length; i++) g[i] = Math.max(piece.glue![4 * i], piece.glue![4 * i + 1]) / 255;
       pads = this.trim(marchingSquares(g, piece.width, piece.height, 0.5, { minVertices: 4 }).map((r) => toMm(r, 0, 0)), F, W, H).clipped;
     }
     out.push({ ...base, id, kind: 'paper', rings, outlineKey: shape, edge, lift, life, pads, thicker: Math.min(4, Math.max(0.25, (full / paper.thicknessMm) ** 2)) });

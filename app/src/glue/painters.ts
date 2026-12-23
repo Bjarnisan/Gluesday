@@ -959,7 +959,7 @@ export function paintHotGlue(f: GlueField, a: PaintArgs): void {
 /**
  * Stamp one foam pad (square of foam tape) into the field: R under the piece, G/B where it sticks
  * out. Die-cut pads have rounded corners; hand-cut ones (snipped off a foam strip with scissors) are
- * a little skewed with sharper corners. Cut edges are slightly ragged (crushed foam cells).
+ * a little skewed with sharper corners. The cut itself is clean.
  */
 export function stampFoamPad(
   f: GlueField,
@@ -974,7 +974,7 @@ export function stampFoamPad(
   const skew = o.skew ?? 0;
   const rc = o.handCut ? 0.25 : Math.min(1.1, size * 0.14);
   const R = Math.max(hx, hy) * 1.5 + 0.5;
-  const sd = o.seed;
+  const sd = o.seed, ramp = Math.max(0.2, 1.4 * f.mm);
   f.box(x - R, y - R, x + R, y + R, (k, X, Y) => {
     const dx = X - x, dy = Y - y;
     let u = dx * ca + dy * sa;
@@ -985,19 +985,40 @@ export function stampFoamPad(
     const qx = Math.max(au - hx + rc, 0), qy = Math.max(av - hy + rc, 0);
     let d = Math.hypot(qx, qy) + Math.min(Math.max(au - hx + rc, av - hy + rc), 0) - rc;
     if (d > 0.6) return;
-    // ragged cut: crushed cells and scissor nicks
-    d += (noise2(X * 2.6, Y * 2.6, sd) - 0.5) * 0.12 + (o.handCut ? (noise2(X * 0.7, Y * 0.7, sd + 1) - 0.5) * 0.12 : 0);
-    const cov = smoothstep(0.1, -0.1, d);
+    // (scissors do not go quite straight)
+    if (o.handCut) d += (noise2(X * 0.7, Y * 0.7, sd + 1) - 0.5) * 0.12;
+    // (the ramp is as wide as a cell: a steeper one makes steps of a slanting edge)
+    const cov = Math.max(0, Math.min(1, 0.5 - d / ramp));
     if (cov <= 0) return;
-    if (f.inside[k] && !o.onlyOutside) {
-      if (cov > f.under[k]) f.under[k] = cov;
-    } else if (!f.inside[k]) {
-      // the part of a pad sticking out from under the piece: flat top, slightly rounded cut edge
+    if (f.inside[k] && !o.onlyOutside && cov > f.under[k]) f.under[k] = cov;
+    // the part of a pad sticking out from under the piece: flat top, upright sides. It goes on a little under the paper, or there is a gap beside it
+    if (f.sd[k] < 1.5 * f.mm) {
       if (cov > f.surf[k]) f.surf[k] = cov;
-      const h = smoothstep(0.18, -0.4, d);
-      if (h > f.height[k]) f.height[k] = h;
+      if (cov > f.height[k]) f.height[k] = cov;
     }
   });
+}
+
+/** How far (mm) a small child's pads stick out where they do; nobody's do from Weekend crafter up. */
+const PAD_OUT_MM = 1.5;
+/** What is left of the piece round a pad that was cut to fit, and the narrowest strip of foam anybody cuts. */
+const PAD_CLEAR_MM = 0.25, PAD_LEAST_MM = 0.8;
+
+/** Half the width and half the length of the biggest pad up to `size` that fits under the piece at (x, y), and how it lies. */
+function fitPad(f: GlueField, x: number, y: number, size: number, ang: number, clear: number): [number, number, number] {
+  const free = f.sdAt(x, y) - clear, most = size / 2, w = Math.max(PAD_LEAST_MM / 2, Math.min(most, free * 0.9));
+  let best = 0, turn = ang;
+  for (let i = 0; i < 8 && best < most; i++) {
+    const t = ang + ((i % 2 ? -1 : 1) * Math.ceil(i / 2) * Math.PI) / 8, c = Math.cos(t), s = Math.sin(t);
+    const fits = (u: number): boolean => [u, -u].every((p) => [w, 0, -w].every((v) => f.sdAt(x + p * c - v * s, y + p * s + v * c) >= clear));
+    let u = 0;
+    while (u < most && fits(Math.min(most, u + 0.25))) u += 0.25;
+    if (u > best + 0.1) {
+      best = Math.min(most, u);
+      turn = t;
+    }
+  }
+  return [w, Math.max(PAD_LEAST_MM / 2, best), turn];
 }
 
 export function paintFoamPads(f: GlueField, a: PaintArgs): void {
@@ -1013,7 +1034,8 @@ export function paintFoamPads(f: GlueField, a: PaintArgs): void {
   const M = sloppy ? a.mess : a.mess * 0.1;
   const handCut = rng.chance(0.45);
   const big = Math.max(f.maxX - f.minX, f.maxY - f.minY);
-  // a careful crafter cuts the pads down to fit a thin strip (ribbon, trunk); a messy one doesn't bother
+  // pads are cut down to fit a thin strip (ribbon, trunk); a child doesn't always bother
+  const clear = PAD_CLEAR_MM - (sloppy ? (PAD_CLEAR_MM + PAD_OUT_MM) * Math.max(0, 1 - 2 * (a.skill ?? 0.5)) : 0);
   const r = f.maxInsideSd;
   const fit = 2 * r * lerp(0.8, 1.6, M);
   const size = Math.max(2, Math.min(rng.range(6, 10), big * 0.38, Math.max(3.5 * M, fit)));
@@ -1057,11 +1079,12 @@ export function paintFoamPads(f: GlueField, a: PaintArgs): void {
     pads.push([x, y, theta]);
   }
   for (const [x, y, ang] of pads) {
-    stampFoamPad(f, x, y, size * rng.range(0.92, 1.08), ang, {
+    const [w, l, turn] = fitPad(f, x, y, size * rng.range(0.92, 1.08), ang, clear);
+    stampFoamPad(f, x, y, 2 * Math.sqrt(w * l), turn, {
       handCut,
       seed: rng.int(0, 1 << 30),
-      aspect: handCut ? rng.range(0.88, 1.12) : 1,
-      skew: handCut ? rng.gauss() * 0.06 : 0,
+      aspect: Math.sqrt(l / w) * (handCut ? rng.range(0.96, 1.04) : 1),
+      skew: handCut ? rng.gauss() * 0.04 : 0,
     });
   }
 }
