@@ -467,6 +467,8 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     }
   }
 
+  /** The photo is with its tracer, which gets over a restart by itself (photo/take.ts). */
+  photoGoesOn = false;
   /** The graphics card was restarted: the engine around it has put this renderer away (or is about to). */
   get photoLost(): boolean {
     return this.gone || this.kit.gl.isContextLost();
@@ -578,9 +580,12 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     t.sensor = small || angle.clean ? 0 : 1; // (made smaller, the grain of a photo is gone)
     // (after a restart the photo needs only its tracer: this renderer has been put away by then, with the pictures it drew)
     let spare: RayTracer | null = null;
+    if (this.photoLost) throw new Error(RESTARTED);
+    this.photoGoesOn = true;
     try {
       return await develop(t, samples, on, device.corner, async (lost) => (spare = await lost.again(on?.signal)));
     } finally {
+      this.photoGoesOn = false;
       if (spare && !this.gone && this.photoTracer) this.photoTracer = { ...this.photoTracer, tracer: Promise.resolve(spare) };
       else (spare as RayTracer | null)?.dispose();
     }

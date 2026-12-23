@@ -16,7 +16,8 @@ import type { Take } from './casual';
 import type { ShotLight } from './light';
 import { needsOfCard } from './needs';
 import { tracerSoon } from './ready';
-import type { PhotoHooks } from './take';
+import { givenUp } from './heavy';
+import { RESTARTED, type PhotoHooks } from './take';
 
 export interface PhotoStudio {
   /** `take`: the how-manyth way of holding the camera (casual.ts); without it exactly as the angle says. `light`: this light, whatever the shot (light.ts). */
@@ -43,7 +44,7 @@ export async function openStudio(project: Project, needs?: ReturnType<typeof nee
   off.engine.shapes = true;
   try {
     off.engine.setProject(project);
-    const { renderer, input } = await off.engine.readyToDraw(project, false);
+    const { renderer, input } = await Promise.race([off.engine.readyToDraw(project, false), off.gone.then(() => Promise.reject(new Error(RESTARTED)))]);
     const { mode, error } = off.engine.getModeStatus();
     if (mode !== 'raytrace') throw new Error(error ?? 'Ray tracing could not start here.');
     const studio = renderer as RayRenderer;
@@ -51,7 +52,7 @@ export async function openStudio(project: Project, needs?: ReturnType<typeof nee
     const folded = inputs && { project: whole, shot: shot!, ...(pop && { risers: { list: pop.risers, inputs: pop.of.map((i) => inputs[PAGE_IDS.length + i]) } }), pages: Object.fromEntries(PAGE_IDS.map((page, i) => [page, inputs[i]])) as Record<PageId, RenderInput> };
     const ajar = Object.keys(doors).length && !pop ? await Promise.all([import('../../mech/left'), import('../../mech/art')]).then(([l, a]) => l.openDoors(project, a.geoOf(off.engine, project), doors)) : [];
     studio.photoSoon(project, off.engine.whenWarm(), needs, desk, folded ?? undefined, ajar);
-    return { take: (angle, size, on) => studio.photo(input, angle, size, on), pose: (to) => studio.photoPose(to), lost: () => studio.photoLost, close: () => off.dispose() };
+    return { take: (angle, size, on) => Promise.race([studio.photo(input, angle, size, on), off.gone.then(() => (studio.photoGoesOn ? new Promise<never>(() => undefined) : Promise.reject(on?.signal?.aborted ? givenUp() : new Error(RESTARTED))))]), pose: (to) => studio.photoPose(to), lost: () => studio.photoLost, close: () => off.dispose() };
   } catch (e) {
     off.dispose();
     throw e;
