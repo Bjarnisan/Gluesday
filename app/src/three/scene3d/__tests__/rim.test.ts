@@ -127,5 +127,8 @@ describe('the camera of a photo', { timeout: 90000 }, () => {
         expect(Math.abs(dot(q, c.down) / f / dot(c.down, c.down)), a.id).toBeLessThan(1.02);
       }
     }
+    // (close up is held over a point of the card: what sticks out does not move it. So casual.ts may look for cut words without it)
+    const near = ANGLES.find((q) => q.at)!, { lens: _a, ...with_ } = aim(near, w, h, 0.3, 0.75, -0.6, undefined, reach), { lens: _b, ...without } = aim(near, w, h, 0.3, 0.75, -0.6);
+    expect(with_).toEqual(without);
   });
 });

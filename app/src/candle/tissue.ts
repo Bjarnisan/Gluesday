@@ -1,11 +1,12 @@
 /**
  * The scrap of tissue paper behind a window: cut a little larger than the hole, following its shape, by whoever makes the card.
  * Nobody cuts a scrap that ends up behind the card as carefully as the hole itself, so the line keeps its distance only
- * roughly (5 to 10 mm); then the app's own scissors follow it. God-like keeps an even margin. Pure.
+ * roughly (5 to 10 mm); then the app's own scissors follow it. They slip, a small child's by several mm: whoever sees the cut run far out into
+ * the sheet, or up to the hole, turns back in time (`watched`). God-like keeps an even margin. Pure.
  */
 import type { Raster } from '../build/types';
 import { cutPiece } from '../cut';
-import { bounds, rasterizeCoverage, rdp, type Ring } from '../geometry';
+import { bounds, pointInRings, rasterizeCoverage, rdp, type Ring } from '../geometry';
 import { noise1D } from '../geometry/noise';
 import { beyondHumanScale } from '../model/skill';
 import { offsetOuter } from '../model/sticker';
@@ -16,6 +17,12 @@ import { hashSeed } from '../util/random';
 export const TISSUE_MIN_MM = 5;
 export const TISSUE_MAX_MM = 10;
 const NEAT_MM = 6.5;
+/** A scrap that runs further out than this past any side of the hole is drawn in: from EASE_MM on ever more, so that it never gets past REACH_MM. */
+const REACH_MM = TISSUE_MAX_MM + 1.4;
+const EASE_MM = 9.5;
+/** Closer to the hole than the first, its edge could show once the scrap is laid a little askew: such a place is cut at the second. */
+const TOO_CLOSE_MM = 2.5;
+const CLOSE_MM = 3;
 /** Mask px per mm: the scissors work in mm, this only has to carry the shape. */
 const PX = 5;
 
@@ -44,7 +51,36 @@ export function tissueRings(hole: readonly Ring[], look: PieceLook, skill: numbe
     if (pts.length < 3) return;
     out.push(...scissors(pts, look, skill, s));
   });
-  return out.length ? out : base;
+  return watched(out.length ? out : base, hole);
+}
+
+/** The scrap as it is when it keeps to its bounds; else with only the places that do not moved. */
+function watched(scrap: Ring[], hole: readonly Ring[]): Ring[] {
+  const a = bounds(scrap), b = bounds(hole);
+  const far = Math.max(b.minX - a.minX, b.minY - a.minY, a.maxX - b.maxX, a.maxY - b.maxY) > REACH_MM;
+  const room = REACH_MM - EASE_MM;
+  let moved = false;
+  const out = scrap.map((r) => r.map((p) => {
+    const { x, y, d } = nearestOn(hole, p), over = pointInRings(p[0], p[1], hole);
+    const to = over || d < TOO_CLOSE_MM ? CLOSE_MM : far && d > EASE_MM ? EASE_MM + room * (1 - Math.exp((EASE_MM - d) / room)) : d;
+    if (to === d && !over) return p;
+    moved = true;
+    const f = (over ? -to : to) / (d || 1);
+    return [x + (p[0] - x) * f, y + (p[1] - y) * f] as Vec2;
+  }));
+  return moved ? out : scrap;
+}
+
+/** The place on the outline of the hole that is nearest to a point. */
+function nearestOn(hole: readonly Ring[], [px, py]: Vec2): { x: number; y: number; d: number } {
+  let x = px, y = py, best = Infinity;
+  for (const r of hole) for (let i = 0; i < r.length; i++) {
+    const a = r[i], b = r[(i + 1) % r.length], dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy;
+    const t = l > 0 ? Math.min(1, Math.max(0, ((px - a[0]) * dx + (py - a[1]) * dy) / l)) : 0;
+    const qx = a[0] + t * dx, qy = a[1] + t * dy, q = (px - qx) ** 2 + (py - qy) ** 2;
+    if (q < best) { best = q; x = qx; y = qy; }
+  }
+  return { x, y, d: Math.sqrt(best) };
 }
 
 function scissors(ring: Ring, look: PieceLook, skill: number, seed: number): Ring[] {

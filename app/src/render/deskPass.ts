@@ -88,6 +88,17 @@ export function deskLightFor(li: Pick<LightInfo, 'dir' | 'color' | 'ambient' | '
   };
 }
 
+/**
+ * The light the mat is painted with for a saved picture (deskSheet.ts paintMatUnder): white, from where the project's lamp stands, as much of
+ * it direct as there; what lies flat comes out as its own colour. The table pass then lights that picture as it lights every table.
+ */
+export function plainLightFrom(li: Pick<LightInfo, 'dir' | 'ambient' | 'intensity'>): DeskLight {
+  const n = Math.hypot(...li.dir) || 1, [x, y, z] = li.dir.map((v) => v / n), zc = Math.max(z, DESK_MIN_LAMP_Z);
+  const direct = Math.max(0, li.intensity) * Math.max(z, 0), share = direct / Math.max(direct + Math.max(0, li.ambient), 0.05);
+  const key = share / zc, amb = 1 - share;
+  return { dir: [x, y, Math.max(z, 0.05)], col: [key, key, key], amb: [amb, amb, amb], dist: DESK_WORK_LIGHT.dist };
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // The capture finishing of the desk
 // ---------------------------------------------------------------------------------------------------------------------

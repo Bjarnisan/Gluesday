@@ -39,6 +39,7 @@ import { tapePressedTop } from './tapePress';
 import { DESK_FS, DESK_UNIFORMS, DESK_VS } from './shaders/desk';
 import { deskCaptureFor, deskFrameUniforms, deskLightFor, surfaceForView } from './deskPass';
 import { isWorkingView } from '../engine/workingView';
+import { matInPicture, paintMatUnder } from './deskSheet';
 import type { DeskTop } from '../desk/top';
 import type { WorkSurface } from './workSurface';
 import { facetData } from '../three/material/noise';
@@ -89,7 +90,7 @@ import { spillRelief } from '../spill/relief';
 import { cardSheet, type CardSheet } from '../sheet/card';
 import type { LiftedCorner } from '../sheet/sheet';
 import { meanColor } from '../build/pieceColour';
-import { cardColour, sheetColour, sheetNature, type SheetNature } from '../sheet/nature';
+import { cardColour, dyeSplit, sheetColour, sheetNature, type SheetNature } from '../sheet/nature';
 import { bendLight, cornerOf, SheetPass, setCorner, setRim, sheetLight } from './sheetDraw';
 import { SHEET_FS, SHEET_VS } from './shaders/sheet';
 import { CORNER_KEEP_FS, CornerKeep, type Box4 } from './cornerKeep';
@@ -270,10 +271,11 @@ export interface Region {
   fullH: number;
 }
 
+/** 'cutting-mat': a picture of the mat on screen (deskSheet.ts), not a pattern. */
 const SURFACE_ID: Record<string, number> = { none: 0, wood: 1, 'cutting-mat': 2, linen: 3, 'kraft-desk': 4, felt: 5 };
 const LIFT_MM = 3.0;
 /** Flocs (model/pulp.ts) in this renderer's cloud texture: its strength per share, and its largest cell against the size of a floc. */
-const FLOC_SUM = 6.2, FLOC_CELL = 1;
+const FLOC_SUM = 4.4, FLOC_CELL = 1.25;
 /** Largest diffusion radius (mm) of what is seen through a translucent paper. */
 const FROST_MAX_MM = 3.5;
 /** Largest neighbourhood (mm) the SCENE passes read in screen space (the frost of translucent papers reads acc). */
@@ -1786,6 +1788,7 @@ export class Renderer {
       p.id, p.styleId, p.canvas, p.background, p.lighting,
       finishSceneKey(p.finish), captureSceneKey(p.canvas, p.finish, rc), lightRoleKey(lightRoleOf(p)), rc.mode === 'scanner', [...layoutOf(p).frameRect, layoutOf(p).surround].join(','),
       input.style, input.backgroundImage, scale, input.layers.length, glitterEpoch(), p.peels, p.burn, p.spill, input.underImage, p.pieceDefaults?.skill,
+      matInPicture(p) || input.candle?.windows.length ? input.workSurface : null,
     ];
     if (p.crease) k.push(p.crease, creaseEpoch(), p.opening?.open);
     for (const rl of input.layers) {
@@ -1972,8 +1975,10 @@ export class Renderer {
     const ts = clamp(tex.strength, 0, 2);
     const rs = 1 + (ts - 1) * 0.7;
     const hT = surf.bump[0] * fs * (0.5 + paper.roughness) * rs;
-    const hF = surf.bump[1] * fs * (0.2 + 0.5 * paper.fiberStrength) * rs;
-    const hK = surf.bump[2] * fs * rs;
+    // (the tooth of the baked tile has its fibres standing up by 0.12: finish.ts)
+    const down = surf.matted ? 0.12 * hT : 0;
+    const hF = surf.bump[1] * fs * (0.2 + 0.5 * paper.fiberStrength) * rs * (surf.matted ? 0 : 1) - down;
+    const hK = surf.bump[2] * fs * rs - down;
     const hC = surf.bump[3] * fs * rs;
     const pat = surf.pattern;
     const gloss = pp.gloss ?? paper.gloss;
@@ -2005,7 +2010,12 @@ export class Renderer {
     const light = Math.min(1, Math.max(0, (baseLum - 0.3) / 0.5));
     // how uneven its pulp is, through the part that is plain light and dark (lightK: its sign does not matter, near 0 there is little to see)
     const lightK = light * light * (3 - 2 * light) * (1 - plain) - 0.42 * gain * plain;
-    const flocs = nature ? (FLOC_SUM * nature.share * lightK) / (lightK * lightK + 0.01) : 0;
+    // of a dyed sheet most of it is more and less dye (sheet/nature.ts dyeSplit); where there is more fibre it is darker
+    const split = nature && plain > 0 ? dyeSplit(own ?? [base[0] ** 2.2, base[1] ** 2.2, base[2] ** 2.2]) : null;
+    const flocs = nature ? ((split ? -1 : 1) * FLOC_SUM * nature.share * (split ? 1 - plain + plain * split.plain : 1) * lightK) / (lightK * lightK + 0.01) : 0;
+    // (beside what its kind has already, u_surfA.x: the piece shader's own factors)
+    const dark = Math.min(1, baseLum / 0.35), had = form * (nature?.clouds ?? 1) * (0.45 + 0.55 * dark * dark * (3 - 2 * dark)) * (1 - 0.7 * plain);
+    const flocDye = nature && split ? Math.max(0, FLOC_SUM * nature.share * plain * split.dye - had) * ts : 0;
     const formW = surf.whiteFormation + (0.35 * form - surf.whiteFormation) * plain;
     const hairK = 0.5 + 0.5 * Math.min(1, Math.max(0, (baseLum - 0.01) / 0.09));
     p.f('u_base', Math.min(base[0] * tone, 1), Math.min(base[1] * tone, 1), Math.min(base[2] * tone, 1))
@@ -2036,7 +2046,8 @@ export class Renderer {
       .f('u_twoTaps', drawnOnce(paper.id) ? 0 : 1)
       .f('u_surfHd', hT * mtf(1.3), hF * mtf(0.15), hK * mtf(0.35), hC * mtf(1.7))
       .f('u_surfA', form * (nature?.clouds ?? 1) * ts, (paleFibresOf(surf, pale) / gain) * (nature?.fibres ?? 1) * ts, surf.albedo[2] * ts, surf.albedo[3] * (nature?.clouds ?? 1) * ts)
-      .f('u_surfA2', toothOf(surf, pale) * (nature?.grain ?? 1) * ts, (Math.abs(flocs) > formW ? flocs : formW) * ts, surf.glossMottle, surf.peel)
+      .f('u_surfA2', toothOf(surf, pale) * (nature?.grain ?? 1) * ts, (split || Math.abs(flocs) > formW ? flocs : formW) * ts, surf.glossMottle, surf.peel)
+      .f('u_flocDye', flocDye)
       .f('u_mottle', 1 - 0.7 * plain, lightK, grainOf(surf, pale) / Math.max(toothOf(surf, pale), 1e-6), shade * keep)
       .f('u_fine', specksOf(surf, pale, gain) * (nature?.fibres ?? 1) * ts, fineOf(surf, plain))
       .f('u_formMm', nature ? FLOC_CELL * nature.mm : surf.formMm)
@@ -2128,6 +2139,7 @@ export class Renderer {
     this.paper2();
     this.wear();
     this.crumple();
+    const onMat = matInPicture(project) ? paintMatUnder(kit, input, light, [reg.cx0, reg.cy0], reg.w, reg.h, scale) : null;
 
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.SCISSOR_TEST);
@@ -2203,11 +2215,12 @@ export class Renderer {
       const place = tablePlacement(project.id, W / pxPerMm, H / pxPerMm);
       const tp = this.prog('render-table');
       setRim(tp.use(), rim);
+      if (onMat) tp.tex('u_mat', onMat.textures[0]);
       setTear(tp, kit, this.tear, scale, this.cache.dummyTex());
       tp.tex('u_noise', this.noise)
         .mat3('u_view', view)
         .f('u_rect', reg.cx0, reg.cy0, reg.cx1, reg.cy1)
-        .i('u_surface', SURFACE_ID[showTable ? bgp.surface : 'cutting-mat'] ?? 1)
+        .i('u_surface', onMat ? 2 : SURFACE_ID[bgp.surface] ?? 1)
         .f('u_cardSize', W, H)
         .f('u_pxPerMm', pxPerMm)
         .f('u_scale', scale)
@@ -2255,6 +2268,7 @@ export class Renderer {
       }
       gl.colorMask(true, true, true, true);
       f.acc.bindDrawBuffers([true, false]);
+      onMat?.dispose();
     } else if (keepAround) this.edges().keepAround(f.acc);
     if (shaped && !showTable && cardBox[2] > cardBox[0] && cardBox[3] > cardBox[1]) beside(surroundH, 0);
 
