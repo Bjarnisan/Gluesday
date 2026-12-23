@@ -42,6 +42,13 @@ const rememberedLang = (): GreetingLang => {
 
 interface Kept { project: Project; thumb: string }
 
+const viewCanvas = (): HTMLCanvasElement => {
+  const c = document.createElement('canvas');
+  c.className = 'q-canvas';
+  c.setAttribute('aria-hidden', 'true');
+  return c;
+};
+
 export function QuickApp() {
   const view = useQuickEntry((s) => s.view);
   return view === 'ask' ? <AskStart /> : <Quick />;
@@ -86,12 +93,7 @@ function Quick() {
   const loaded = useStore((s) => s.loaded);
   const canUndo = useStore((s) => s.past.length > 0);
   const q = useMemo(() => quickOf(project), [project]);
-  const [canvas] = useState(() => {
-    const c = document.createElement('canvas');
-    c.className = 'q-canvas';
-    c.setAttribute('aria-hidden', 'true');
-    return c;
-  });
+  const [canvas, setCanvas] = useState(viewCanvas);
   const [picking, setPicking] = useState(!q);
   /** The next occasion makes a new card, not another version of the open one. */
   const [fresh, setFresh] = useState(!q);
@@ -112,6 +114,8 @@ function Quick() {
   const words = useRef<HTMLTextAreaElement>(null);
   const chooser = useRef<HTMLInputElement>(null);
 
+  // (another canvas when the graphics card was restarted and the old one stays dead)
+  useEffect(() => engine.onDeadCanvas?.(() => setCanvas(viewCanvas())), []);
   // the engine warms up while the occasion is chosen
   useEffect(() => {
     engine.attach(canvas);

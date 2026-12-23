@@ -2,6 +2,7 @@
  * An engine of its own, off screen: it renders a copy of the card (another page, an earlier step) without touching the one
  * on screen. It has its own GL context on a small hidden canvas and draws no viewport frames, only exportPng().
  */
+import { releaseGpu } from '../gpu/loss';
 import { Engine, engine } from './Engine';
 
 export interface OffscreenEngine {
@@ -33,7 +34,7 @@ export function createOffscreenEngine(photo = false): OffscreenEngine {
       off.detach();
       off.builder.prune(new Set());
       // (left to the garbage collector it would stop the page for seconds while the graphics card is busy with the next photo)
-      if (photo) canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+      if (photo) releaseGpu(canvas);
     },
   };
 }

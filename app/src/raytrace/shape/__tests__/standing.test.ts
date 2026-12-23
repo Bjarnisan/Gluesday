@@ -4,7 +4,7 @@ import { PAGE_IDS, type FoldKind, type PageId } from '../../../model/pages';
 import { foldCard, pageProject } from '../../../model/pages';
 import { createProject, createShapeLayer } from '../../../model/factory';
 import type { Scene3D } from '../../../three/scene3d';
-import { bookSize, crumpleOf, onPage, panelSpan } from '../../../ui/pages/card3d/book';
+import { bookSize, crumpleOf, leafPanel, onPage, panelSpan } from '../../../ui/pages/card3d/book';
 import { bookFrom } from '../../../ui/pages/card3d/folded';
 import { aim, anglesOf, shotSize, STANDING } from '../../photo/camera';
 import { addThings, covered, seenFrom } from '../../photo/things';
@@ -14,9 +14,14 @@ import { leafAt, panel, putDown, stand, type FoldedCard, type Pages } from '../s
 
 const TABLE = -0.049;
 const LAMP = Math.atan2(-0.4, -0.6);
-function folded(fold: FoldKind): { card: FoldedCard; project: ReturnType<typeof createProject> } {
+function folded(fold: FoldKind, small?: Partial<ReturnType<typeof createProject>['background']>): { card: FoldedCard; project: ReturnType<typeof createProject> } {
   const made = createProject({ styleId: 'cutglue' });
   made.id = 'stands';
+  if (small) {
+    const px = (mm: number): number => Math.round((mm * made.canvas.dpi) / 25.4);
+    made.canvas = { ...made.canvas, widthPx: px(30), heightPx: px(36) };
+    made.background = { ...made.background, ...small };
+  }
   const project = foldCard(made, fold);
   const of = Object.fromEntries(PAGE_IDS.map((p) => [p, pageProject(project, p)])) as Record<PageId, typeof project>;
   const scenes = Object.fromEntries(PAGE_IDS.map((p) => [p, { sheets: [], solids: [] }])) as unknown as Pages<Scene3D>;
@@ -87,6 +92,23 @@ describe('a folded card in a photo', () => {
       }
     }
   });
+
+  for (const [name, edge] of [['a heart', { edge: 'scissors', shape: { v: 1, kind: 'heart' } }], ['a torn card', { edge: 'torn' }]] as const) for (const fold of ['side', 'top'] as const)
+    it(`${name}, ${fold} fold: stands with both halves on what reaches the table, not over it`, () => {
+      const { card, project } = folded(fold, edge), at = stand(project, card, { pose: 'standing' }, LAMP);
+      expect(card.book.rims).toBeDefined();
+      let low = Infinity;
+      for (const page of ['front', 'back'] as const) {
+        // (its outline is what it stands on, by one side of the board or the other)
+        const { xy } = leafPanel(card.book, page, { first: 0.4, round: 0, grow: 0.2, most: 1 })!;
+        let least = Infinity;
+        for (let i = 0; i < xy.length; i += 2) for (const side of [0, card.book.t]) least = Math.min(least, point(at.place[page], xy[i], -xy[i + 1], side)[2]);
+        expect(least, page).toBeLessThan(TABLE + 0.35);
+        low = Math.min(low, least);
+      }
+      expect(low).toBeGreaterThan(TABLE - 0.05);
+      expect(low).toBeLessThan(TABLE + 0.05);
+    });
 
   it('the page as it lies and as it stands are one: there and back', () => {
     const { card, project } = folded('side'), at = stand(project, card, { pose: 'standing' }, LAMP), { W, H, t } = card.book;

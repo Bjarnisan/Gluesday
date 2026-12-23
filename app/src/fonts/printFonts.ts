@@ -14,6 +14,7 @@ import {
   contrastRatio,
   luminance,
   mix,
+  paperThicknessMm,
   pieceFromMask,
   pieceFromRings,
   pieceLook,
@@ -205,6 +206,8 @@ const PUFFY_OUTLINE = 0.13;
 const PUFFY_THIN = 0.045, PUFFY_THIN_MM = [6, 14] as const;
 /** ... but not these: the bar between their two holes is thin in the face already. */
 const PUFFY_BARRED = 'Bb8';
+/** The smallest foam pad a hand cuts, with a hair of the letter left round it. */
+const PAD_MM = 2.4;
 /** What stands over a letter: free of it by this, this much larger than the face has it; and an A's ring with the hole in it (radii). Fractions of cap height. */
 const PUFFY_GAP = 0.09, PUFFY_MARK = 1.2, PUFFY_RING = 0.2, PUFFY_RING_HOLE = 0.085;
 
@@ -258,16 +261,18 @@ function makePuffy(): FontImpl {
     build(glyphs, env) {
       const letters: PieceSource[] = [];
       const backings: PieceSource[] = [];
-      const foamMm = 1.2;
+      const foamMm = 1.2, padPx = PAD_MM * env.pxPerMm;
       const wantOutline = (env.layer.backing === 'font' ? 'outline' : env.layer.backing) === 'outline';
       for (const g of glyphs) {
         const rm = roundedMask(g);
         if (!rm) continue;
-        const look = pieceLook(env, wantOutline ? { glue: { type: 'foam-pads' } } : undefined);
+        // (nobody cuts a pad that fits under strokes so thin: those letters are stuck flat on the layer below)
+        const raised = wantOutline && offsetMask(rm.mask, -padPx / 2).data.some((v) => v > 127);
+        const look = pieceLook(env, raised ? { glue: { type: 'foam-pads' } } : undefined);
         const p = pieceFromMask(`g${g.index}`, rm.mask, rm.ox, rm.oy, { kind: 'color', color: g.color }, look, {
           seed: g.cutSeed,
           marginMm: 0,
-          elevationMm: wantOutline ? foamMm : 0,
+          elevationMm: raised ? foamMm : wantOutline ? paperThicknessMm(look) : 0,
         });
         if (p) letters.push(p);
       }

@@ -7,6 +7,7 @@
  *   while (t.samples < 256) await t.step(30);
  *   const px = await t.readPixels(true);
  */
+import { noteGpuDeviceLost } from '../gpu/loss';
 import { gutterFor, packAtlas, withGutter, type AtlasSlot } from './atlas';
 import { packSheets, type PackedSheets } from './pack';
 import { flatWhite, luminance, type RtCamera, type RtMaterial, type RtScene, type RtTexture } from './scene';
@@ -162,6 +163,7 @@ export class RayTracer {
     void device.lost.then((i) => {
       if (i.reason === 'destroyed') return;
       this.lost = i.message || 'the graphics device was lost';
+      noteGpuDeviceLost();
       this.onLost?.();
     });
   }
