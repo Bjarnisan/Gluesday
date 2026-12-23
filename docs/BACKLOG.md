@@ -32,6 +32,7 @@ Owner, 23 Dec 11:45: "I want you to wrap up stuff that isn't improving realism".
 
 - Photos, light and camera (team/ray-photo 0c0afc10, the false second shadow of the fairy lights is gone): white paper is still too beige by lamp, narrow evening shadows hardly changed (NOT fixed), grain in dark corners and the speckled back page, colour and fall-off across the sheet, lens and colour noise, gold star by candle, a first-time-user run of the photo panel.
 - Glued pieces (team/piece-curl e778ba8a, loose tips are back, more of them, the longest one highest): hairs at torn edges (a first version is parked outside the repo in Gluesday-worktrees/parked-hair, never tried on this code), pieces with one fold like a roof, bruised corners and corners a degree or two off square, the same bends in 3D paper. At Daycare nearly every piece is loose.
+- Materials in photos (team/photo-detail 1456bac4, dyed card without slanting streaks): green still a little too rough, blue, brown and yellow a little too smooth (needs more real sheets), slow clouds in blue too weak, watercolour paper looks like stone at arm's length (its tooth was never compared with a real sheet), white card and copy paper beside real ones, foil, glitter and hot glue with no limit on bright light, the seam beside hot glue (start from bb572ff1), pale bits in grey board, a real pipe cleaner.
 - Ink-jet print made of drops: done and in main (6e96eb96), not on GitHub yet.
 
 **Next version after 1.0.0** (found 23 Dec while making the release, none of it stops anybody):
