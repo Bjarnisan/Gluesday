@@ -12,7 +12,7 @@ import { Setting } from '../../../ui/level/Setting';
 import type { CardPose } from '../../../ui/pages/card3d/cardView';
 import { anglesOf } from '../camera';
 import { deviceOf } from '../device';
-import { aboutTime, another, anotherShot, chooseAngle, choosePose, chooseQuality, chooseThings, giveUp, guessMs, leavePhoto, notYet, openPhoto, putAway, QUALITIES, stopAndKeep, takePhoto, usePhoto, type QualityId } from '../job';
+import { aboutTime, another, anotherShot, chooseAngle, choosePose, chooseQuality, chooseThings, chooseWall, giveUp, guessMs, leavePhoto, notYet, openPhoto, putAway, QUALITIES, stopAndKeep, takePhoto, usePhoto, type QualityId } from '../job';
 import { RealPanel } from '../redraw/RealPanel';
 import { shownPicture, useReal } from '../redraw/real';
 import './photo.css';
@@ -206,6 +206,12 @@ export default function PhotoDialog() {
                   <Toggle label="Things on the table" checked={job.things} onChange={chooseThings} />
                   <p className="pk-dlg-hint">A pencil, offcuts of your paper and the tools you used lie beside the card, never on it.</p>
                 </Setting>
+                {job.shot?.pose === 'standing' && project.background.surface !== 'grey-paper' && (
+                  <Setting level="simple">
+                    <Toggle label="A wall behind the card" checked={job.wall} onChange={chooseWall} />
+                    <p className="pk-dlg-hint">A painted wall close behind it, with the shadow of your card on it.</p>
+                  </Setting>
+                )}
                 {lacks && <p className="pk-dlg-hint">{lacks}</p>}
                 <p className="pk-dlg-hint">The light and the table are the ones of your card. Change them in the Light tab.{most < 3000 ? ' It is taken with the 2000s digicam you chose under Camera, so it has fewer dots.' : ''}</p>
               </>

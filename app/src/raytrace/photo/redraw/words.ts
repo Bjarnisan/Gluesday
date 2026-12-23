@@ -20,6 +20,7 @@ const TABLE: Record<SurfaceKind, string> = {
   'kraft-desk': 'a desk covered in brown kraft paper',
   felt: 'a sheet of felt',
   'dark-wood': 'a dark wooden table',
+  'grey-paper': 'a sheet of grey paper',
 };
 
 /** As much of the writing as the generator is told. */

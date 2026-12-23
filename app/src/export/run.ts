@@ -88,8 +88,10 @@ async function spreadPicture(plan: ExportPlan, shrink: number): Promise<Offscree
   const h = side ? a.height : a.height + b.height;
   const c = new OffscreenCanvas(plan.place ? Math.max(w, Math.round(plan.width * shrink)) : w, plan.place ? Math.max(h, Math.round(plan.height * shrink)) : h);
   const g = c.getContext('2d')!;
+  // (a card with a shape: see-through beside it, like the picture of a single page, unless the file cannot be or has a white border)
+  const open = !plan.place && plan.options.format === 'png' && !!plan.spread!.pages[0].background.shape;
   g.fillStyle = '#ffffff';
-  g.fillRect(0, 0, c.width, c.height);
+  if (!open) g.fillRect(0, 0, c.width, c.height);
   const x = Math.round((c.width - w) / 2);
   const y = Math.round((c.height - h) / 2);
   g.drawImage(a, x, y);
@@ -101,7 +103,17 @@ async function spreadPicture(plan: ExportPlan, shrink: number): Promise<Offscree
   shade.addColorStop(0.5, 'rgba(0,0,0,0.16)');
   shade.addColorStop(1, 'rgba(0,0,0,0)');
   g.fillStyle = shade;
-  g.fillRect(side ? at - d : x, side ? y : at - d, side ? 2 * d : w, side ? h : 2 * d);
+  if (plan.spread!.pages[0].background.shape) {
+    // (only on the paper: there is no valley beside it)
+    const [s, q] = [new OffscreenCanvas(w, h), side ? 0 : a.height], sg = s.getContext('2d')!;
+    sg.drawImage(a, 0, 0);
+    sg.drawImage(b, side ? a.width : 0, q);
+    sg.globalCompositeOperation = 'source-in';
+    sg.translate(-x, -y);
+    sg.fillStyle = shade;
+    sg.fillRect(side ? at - d : x, side ? y : at - d, side ? 2 * d : w, side ? h : 2 * d);
+    g.drawImage(s, x, y);
+  } else g.fillRect(side ? at - d : x, side ? y : at - d, side ? 2 * d : w, side ? h : 2 * d);
   a.close();
   b.close();
   return c;

@@ -19,7 +19,7 @@ import type { LightInfo, RenderInput } from '../../render/contracts';
 import { panelSheet } from '../../sheet/card';
 import { SceneBuilder, type Mesh3D, type Scene3D } from '../../three/scene3d';
 import type { Folds } from '../../three/scene3d/photo';
-import { alongFold, behind, bookSize, ease, runOut, liftOf, onPage, panelSpan, placedPages, slopeAt, type Book, type Map3, type V3 } from '../../ui/pages/card3d/book';
+import { alongFold, behind, bookSize, ease, heldAt, leafPanel, middleOf, runOut, liftOf, onPage, panelSpan, placedPages, slopeAt, type Book, type Map3, type V3 } from '../../ui/pages/card3d/book';
 import { bookFrom, nominalTarget, opened, reachOf } from '../../ui/pages/card3d/folded';
 import { foldShape } from '../../ui/pages/foldLine';
 import { hashSeed } from '../../util/random';
@@ -56,6 +56,8 @@ function columns(width: number, most: number): number[] {
  * edge down to the page on the other side. It ends at the crease, where the other panel goes on.
  */
 export function panel(b: Book, page: PageId): Mesh3D {
+  const cut = b.rims && cutPanel(b, page);
+  if (cut) return cut;
   const { Hc, Wc } = bookSize(b), { t, W, H } = b, { edgeX, outerX } = panelSpan(b, page), local = onPage(b, page), lift = liftOf(b, page);
   const creased = !!b.crumple && !b.crumple.gentle, ground = b.crumple?.ground[page] ?? (() => 0);
   const cols = columns(Wc, creased ? CREASED : OUT_STEP).map((c, i) => (i ? c : -PAST)), NY = Math.ceil(Hc / (creased ? CREASED : ALONG));
@@ -104,6 +106,37 @@ export function panel(b: Book, page: PageId): Mesh3D {
   };
 }
 
+/** The same for a card with a shape: its page's outline, all round but for the fold. */
+function cutPanel(b: Book, page: PageId): Mesh3D | null {
+  const { t, W, H } = b, lift = liftOf(b, page), creased = !!b.crumple && !b.crumple.gentle, ground = b.crumple?.ground[page] ?? (() => 0);
+  const m = leafPanel(b, page, { first: ROUND_STEP, round: ROUND_TO, grow: 0.25, most: creased ? CREASED : OUT_STEP }, PAST);
+  if (!m) return null;
+  const walls = page === 'front' || page === 'inside-right' ? m.walls : new Uint32Array(0), n = m.xy.length / 2, count = n + 2 * walls.length;
+  const position = new Float32Array(3 * count), normal = new Float32Array(3 * count), uv = new Float32Array(2 * count), index = new Uint32Array(m.index.length + 3 * walls.length);
+  let at = 0;
+  const put = (i: number, over: number, nx: number, ny: number, nz: number): void => {
+    const x = m.xy[2 * i], y = m.xy[2 * i + 1];
+    position.set([x, y, t + over + ground(x, y)], 3 * at);
+    normal.set([nx, ny, nz], 3 * at);
+    uv.set([Math.min(1, Math.max(0, x / W)), Math.min(1, Math.max(0, -y / H))], 2 * at++);
+  };
+  for (let i = 0; i < n; i++) {
+    const [sx, sy] = creased ? slopeAt(lift.now!, m.xy[2 * i], m.xy[2 * i + 1]) : [0, 0], l = Math.hypot(sx, sy, 1);
+    put(i, 0, -sx / l, -sy / l, 1 / l);
+  }
+  index.set(m.index);
+  for (let k = 0, w = m.index.length; k < walls.length; k += 2, w += 6) {
+    // (the paper lies on the left of a wall)
+    const i = walls[k], j = walls[k + 1], dx = m.xy[2 * j] - m.xy[2 * i], dy = m.xy[2 * j + 1] - m.xy[2 * i + 1], l = Math.hypot(dx, dy) || 1e-6, a = at;
+    put(i, 0, dy / l, -dx / l, 0); put(i, -t, dy / l, -dx / l, 0); put(j, -t, dy / l, -dx / l, 0); put(j, 0, dy / l, -dx / l, 0);
+    index.set([a, a + 1, a + 2, a, a + 2, a + 3], w);
+  }
+  return {
+    position, normal, uv, paperMm: uv, edgeMm: new Float32Array(0), index,
+    groups: [{ part: 'front', start: 0, count: m.index.length }, { part: 'back', start: m.index.length, count: 0 }, { part: 'wall', start: m.index.length, count: 3 * walls.length }],
+  };
+}
+
 export interface FoldedCard {
   book: Book;
   scenes: Pages<Scene3D>;
@@ -125,7 +158,8 @@ export function* foldedCard(project: Project, given: Pages<RenderInput>, light: 
     const [card, ...rest] = scenes[page].sheets;
     scenes[page] = { ...scenes[page], 
       // (the panels are rectangles as yet: the lines of a torn edge do not fit them)
-      sheets: [{ ...card, tear: undefined, material: { ...card.material, tornBandMm: 0 }, mesh: panel(book, page) }, ...rest] };
+      sheets: [{ ...card, tear: undefined, material: { ...card.material, tornBandMm: 0 }, mesh: panel(book, page) }, ...rest],
+    };
   }
   book.pages = scenes;
   return { book, scenes, inputs };
@@ -172,6 +206,13 @@ const LOOSE = 0.09;
  * side where the back page shows.
  */
 const FROM_LAMP = 0.35, BESIDE = -0.4;
+
+/**
+ * No sheet was cut dead straight, and none stands on all of its edge: it touches the table at the fold and near its outer corner, and between them
+ * there is a slit one looks through into the dark under the card. Without it a card seems to float. So high it is at its middle, mm: least, most;
+ * and so far above the table nothing of the page is moved by it any more.
+ */
+const SLIT = [0.35, 0.95] as const, SLIT_FADES = 12;
 
 /** Rigid move: rows of the turn, then the shift. */
 type Move = [V3, V3, V3, V3];
@@ -260,9 +301,19 @@ export function stand(project: Project, card: FoldedCard, shot: CardShot, lampAz
     };
   });
   // the board itself, both sides of it, spot by spot
-  const spots: V3[] = [], n: V3 = [0, 0, 0], ground = (page: PageId, x: number, y: number): number => b.crumple?.ground[page](x, y) ?? 0;
+  const spots: V3[] = [], rim = new Set<number>(), n: V3 = [0, 0, 0], ground = (page: PageId, x: number, y: number): number => b.crumple?.ground[page](x, y) ?? 0;
   for (const page of PAGE_IDS) {
-    const { edgeX, outerX } = panelSpan(b, page), local = onPage(b, page);
+    const { edgeX, outerX } = panelSpan(b, page), local = onPage(b, page), cut = b.rims && leafPanel(b, page, { first: 0.4, round: 0, grow: 0.2, most: 4 });
+    if (cut) {
+      const first = spots.length;
+      for (let i = 0; i < cut.xy.length; i += 2) {
+        const x = cut.xy[i], y = cut.xy[i + 1], p: V3 = [0, 0, 0];
+        raw[page](x, y, b.t + ground(page, x, y), 0, 0, 1, p, n);
+        spots.push(p);
+      }
+      for (const i of cut.walls) rim.add(first + i);
+      continue;
+    }
     for (let j = 0; j <= 40; j++) for (let i = 0; i <= 24; i++) {
       const y = -Hc + (Hc * j) / 40, e = edgeX(y), [x, py] = local(e + (outerX - e) * (i / 24) ** 2, y), p: V3 = [0, 0, 0];
       raw[page](x, py, b.t + ground(page, x, py), 0, 0, 1, p, n);
@@ -273,8 +324,8 @@ export function stand(project: Project, card: FoldedCard, shot: CardShot, lampAz
   // turned about the upright, so that the light falls over the front from the side
   let spin = 0, yaw: number | undefined;
   if (up) {
-    const p: V3 = [0, 0, 0], m: V3 = [0, 0, 0];
-    raw.front(W / 2, -H / 2, b.t + ground('front', W / 2, -H / 2), 0, 0, 1, p, m);
+    const p: V3 = [0, 0, 0], m: V3 = [0, 0, 0], [mx, my] = middleOf(b, 'front');
+    raw.front(mx, my, b.t + ground('front', mx, my), 0, 0, 1, p, m);
     run(rest, m, q, false);
     const want = FROM_LAMP - lampAz;
     spin = want - Math.atan2(q[1], q[0]);
@@ -289,21 +340,46 @@ export function stand(project: Project, card: FoldedCard, shot: CardShot, lampAz
     x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); top = Math.max(top, p[2]);
     return p;
   });
+  // the slit under each half: by where a spot is over the table, so whatever is stuck there goes with it (a crumpled card has its own,
+  // and a card with a shape stands on its tips: lifted there, it would hang in the air)
+  const halves = up && !rim.size && (!b.crumple || b.crumple.gentle) ?(['front', 'back'] as const).map((page) => {
+    // (a card with its fold on top stands on the edges across from it)
+    const { edgeX, outerX } = panelSpan(b, page), local = onPage(b, page), ends: [number, number][] = b.fold === 'top' ? [[outerX, 0], [outerX, -Hc]] : [[edgeX(-Hc), -Hc], [outerX, -Hc]];
+    const [from, to] = ends.map(([e, along]): V3 => {
+      const [x, y] = local(e, along), p: V3 = [0, 0, 0], m: V3 = [0, 0, 0];
+      raw[page](x, y, b.t, 0, 0, 1, p, m);
+      run(rest, p, m, true);
+      return m;
+    });
+    const long = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1, dice = (k: string): number => hashSeed(`${project.id} ${page}`, k) / 4294967296;
+    return { from, long, way: [(to[0] - from[0]) / long, (to[1] - from[1]) / long], high: SLIT[0] + (SLIT[1] - SLIT[0]) * dice('slit'), at: 0.38 + 0.24 * dice('slit at') };
+  }) : [];
+  const slit = ([x, y, z]: V3): number => {
+    if (z >= SLIT_FADES) return 0;
+    let near = Infinity, u = 0, high = 0, at = 0.5;
+    for (const h of halves) {
+      const dx = x - h.from[0], dy = y - h.from[1], v = Math.min(1, Math.max(0, (dx * h.way[0] + dy * h.way[1]) / h.long)), off = Math.hypot(dx - v * h.long * h.way[0], dy - v * h.long * h.way[1]);
+      if (off < near) [near, u, high, at] = [off, v, h.high, h.at];
+    }
+    if (u <= 0 || u >= 1) return 0;
+    const v = u < at ? (0.5 * u) / at : 0.5 + (0.5 * (u - at)) / (1 - at);
+    return high * Math.sin(Math.PI * v) ** 2 * (1 - ease(Math.max(0, z) / SLIT_FADES));
+  };
   const place = pagesOf((page): Map3 => {
     const f = raw[page], a: V3 = [0, 0, 0], m: V3 = [0, 0, 0], r: V3 = [0, 0, 0];
     return (x, y, z, nx, ny, nz, p, o) => {
       f(x, -y, z, nx, -ny, nz, a, m);
       run(rest, a, r, true);
-      p[0] = c * r[0] - s * r[1] - x0; p[1] = -(s * r[0] + c * r[1]) - y0; p[2] = r[2] + TABLE_Z;
+      p[0] = c * r[0] - s * r[1] - x0; p[1] = -(s * r[0] + c * r[1]) - y0; p[2] = r[2] + TABLE_Z + slit(r);
       run(rest, m, r, false);
       o[0] = c * r[0] - s * r[1]; o[1] = -(s * r[0] + c * r[1]); o[2] = r[2];
     };
   });
-  const face: V3 = [0, 0, 0], shown: PageId = shot.pose === 'open' ? 'inside-right' : 'front';
-  place[shown](W / 2, H / 2, b.t + ground(shown, W / 2, -H / 2), 0, 0, 1, face, [0, 0, 0]);
-  const seen = (['front', 'back', 'inside-left', 'inside-right'] as const).map((page): [V3, V3] => { const p: V3 = [0, 0, 0], m: V3 = [0, 0, 1]; place[page](W / 2, H / 2, b.t, 0, 0, 1, p, m); return [p, m]; });
-  // (corners and the middle of the sides are enough to frame it)
-  const points = moved.filter((_, k) => { const j = Math.floor(k / 25) % 41, i = k % 25; return j % 20 === 0 && (i === 0 || i === 24); }).map((p): V3 => [p[0] - x0, p[1] - y0, p[2] + TABLE_Z]);
+  const face: V3 = [0, 0, 0], shown: PageId = shot.pose === 'open' ? 'inside-right' : 'front', [fx, fy] = middleOf(b, shown);
+  place[shown](fx, -fy, b.t + ground(shown, fx, fy), 0, 0, 1, face, [0, 0, 0]);
+  const seen = (['front', 'back', 'inside-left', 'inside-right'] as const).map((page): [V3, V3] => { const p: V3 = [0, 0, 0], m: V3 = [0, 0, 1], [mx, my] = middleOf(b, page); place[page](mx, -my, b.t, 0, 0, 1, p, m); return [p, m]; });
+  // (corners and the middle of the sides are enough to frame it; of a card with a shape its whole outline)
+  const points = moved.filter((_, k) => { if (rim.size) return rim.has(k); const j = Math.floor(k / 25) % 41, i = k % 25; return j % 20 === 0 && (i === 0 || i === 24); }).map((p): V3 => [p[0] - x0, p[1] - y0, p[2] + TABLE_Z]);
   return { shot, w: x1 - x0, h: y1 - y0, top: top + TABLE_Z, points, face, seen, yaw, place };
 }
 
@@ -355,8 +431,13 @@ export function leafAt(place: Map3, x: number, y: number, z: number): number[] {
 
 /** The bodies of a page (fromScene3d, lying flat; the ground, its first, is left out) where the page is now. */
 export function* bend(rt: RtScene, card: FoldedCard, at: Stood, page: PageId): Generator<void, void> {
-  const place = at.place[page], { W, H, t } = card.book, done = new Map<Float32Array, [Float32Array, Float32Array]>();
-  const p: V3 = [0, 0, 0], n: V3 = [0, 0, 0], own = leafAt(place, W / 2, H / 2, t + (card.book.crumple?.ground[page](W / 2, -H / 2) ?? 0));
+  const place = at.place[page], { W, H, t } = card.book;
+  yield* bendBy(rt, place, leafAt(place, W / 2, H / 2, t + (card.book.crumple?.ground[page](W / 2, -H / 2) ?? 0)), (x, y) => leafAt(place, x, y, t));
+}
+
+/** Every body of a flat scene to where `place` has it. `own`: the leaf of its materials; `at`: of what stands stiff at a spot. */
+export function* bendBy(rt: RtScene, place: Map3, own: number[], at: (x: number, y: number) => number[]): Generator<void, void> {
+  const p: V3 = [0, 0, 0], n: V3 = [0, 0, 0], done = new Map<Float32Array, [Float32Array, Float32Array]>();
   rt.materials = rt.materials.map((m) => ({ ...m, leaf: own }));
   let since = 0;
   for (const m of rt.meshes) {
@@ -365,7 +446,7 @@ export function* bend(rt: RtScene, card: FoldedCard, at: Stood, page: PageId): G
       // (a cloud looks its height up in a map of its own: it stands stiff where it was glued)
       const box = [Infinity, Infinity, -Infinity, -Infinity];
       for (let i = 0; i < P.length; i += 3) for (let c = 0; c < 2; c++) { box[c] = Math.min(box[c], P[i + c]); box[c + 2] = Math.max(box[c + 2], P[i + c]); }
-      rt.materials[m.material] = { ...rt.materials[m.material], leaf: leafAt(place, (box[0] + box[2]) / 2, (box[1] + box[3]) / 2, t) };
+      rt.materials[m.material] = { ...rt.materials[m.material], leaf: at((box[0] + box[2]) / 2, (box[1] + box[3]) / 2) };
     }
     // (faces of one sheet share their corners)
     const known = done.get(P);
@@ -438,14 +519,17 @@ export function foldLine(project: Project, card: FoldedCard, page: 'front' | 'ba
       data[o + 3] = 255 * k;
     }
   }
-  const { edgeX, outerX } = panelSpan(b, page), local = onPage(b, page), dir = Math.sign(outerX - edgeX(0)) || 1, NY = Math.ceil(Hc / ALONG), NX = Math.round(LINE_MM / ROUND_STEP);
+  const { edgeX, outerX } = panelSpan(b, page), local = onPage(b, page), dir = Math.sign(outerX - edgeX(0)) || 1, NX = Math.round(LINE_MM / ROUND_STEP);
   const positions: number[] = [], normals: number[] = [], uvs: number[] = [], indices: number[] = [];
-  for (let j = 0; j <= NY; j++) for (let i = 0; i <= NX; i++) {
-    const y = -(Hc * j) / NY, [x, py] = local(edgeX(y) + (dir * LINE_MM * i) / NX, y);
-    positions.push(x, -py, b.t + 0.004 + (b.crumple?.ground[page](x, py) ?? 0));
-    normals.push(0, 0, 1);
-    uvs.push(i / NX, j / NY);
-    if (i && j) { const a = j * (NX + 1) + i; indices.push(a - NX - 2, a - NX - 1, a, a - NX - 2, a, a - 1); }
+  for (const [lo, hi] of heldAt(b, page)) {
+    const NY = Math.ceil((hi - lo) / ALONG), first = positions.length / 3;
+    for (let j = 0; j <= NY; j++) for (let i = 0; i <= NX; i++) {
+      const y = -(lo + ((hi - lo) * j) / NY), [x, py] = local(edgeX(y) + (dir * LINE_MM * i) / NX, y);
+      positions.push(x, -py, b.t + 0.004 + (b.crumple?.ground[page](x, py) ?? 0));
+      normals.push(0, 0, 1);
+      uvs.push(i / NX, lo / Hc + ((hi - lo) / Hc) * (j / NY));
+      if (i && j) { const a = first + j * (NX + 1) + i; indices.push(a - NX - 2, a - NX - 1, a, a - NX - 2, a, a - 1); }
+    }
   }
   return {
     tex: { width, height, data },

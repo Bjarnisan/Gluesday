@@ -17,7 +17,7 @@ import { COLOR, HEADER, NOISE } from './common';
 import { EDGES, LEGACY_TORN_FIBRES, LIGHT_UNIFORMS, PAPER_SURFACE, PAPER_UNIFORMS, PRINT, SHEET_OPTICS } from './paper';
 import { FILM_CONTACT } from '../../sticker/filmContact';
 import { FOIL_PATCH_GLSL, FOIL_PATCH_MM } from '../../three/material/noise';
-import { BITS_GLSL } from '../../three/material/paperTiles';
+import { BITS_GLSL, FELT_TONE } from '../../three/material/paperTiles';
 import { IMPERF } from './imperfections';
 import { RIG } from './rig';
 import { TEST_SWITCHES } from '../../testSwitches';
@@ -425,7 +425,7 @@ void main() {
     float ochre = ochreBit(ps.fibL, ps.fibD);
     lightC = paperBits(lightC, ps.fibL, ochre);
     ps.fibD *= 1.0 - ochre;
-    col *= darkBit(ps.fibD);
+    col *= darkBit(ps.fibD) * (1.0 + ${FELT_TONE} * u_surfA.z * 2.19 * grain);   // (3.03 from ps.tooth to standard deviations; less, as it is cut off at 1.5 of them: as strong as in 3D)
   }
   float fibK = u_surfA.y * luma(inkT);
   // (undyed specks: small and round, 0.1 to 0.2 mm, at random)

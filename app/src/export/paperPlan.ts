@@ -3,6 +3,9 @@
  * shop. Pure: millimetres in, millimetres out. choices.ts decides when it applies, run.ts draws it.
  */
 import { BLEED_MM, MARK_MM, SHEET_MARGIN_MM, cropMarks, envelopeFor, foldLayout, foldMarks, panelOf, type Edges, type Face, type FoldLayout, type Line, type Rect, type SheetId } from './fold';
+import { unfolded } from '../cut/hinge';
+import type { Ring } from '../geometry/polygon';
+import { roomIn } from './outline';
 
 /** A face besides the front that has a picture of its own (a real page of the card). */
 export interface FacePlan {
@@ -26,8 +29,13 @@ export interface PaperPlan {
   lines: Line[];
   trim?: Rect;
   bleed?: Rect;
-  /** Typed message on the inside, as the second page. */
-  message: { box: Rect; text: string } | null;
+  /** Typed message on the inside, as the second page. `room`: where on the panel words may stand, when it is not a rectangle. */
+  message: { box: Rect; text: string; room?: Rect } | null;
+  /**
+   * A folded card with a shape. `cuts`: the outline of the unfolded card on page 0, mm; `runMm`: so far its colours run on past it (never
+   * over the fold); `line`: printed on the front, to cut along with the card folded (else only in the file, for a machine).
+   */
+  shape?: { cuts: Ring[]; runMm: number; line: boolean };
   /** The card's own other pages, in place of the message. */
   others: FacePlan[];
   layout: FoldLayout | null;
@@ -43,7 +51,7 @@ const moveLine = (l: Line, d: number): Line => ({ ...l, x1: l.x1 + d, y1: l.y1 +
  * `sheet` = the paper in the home printer; null = a print shop, whose page is the card plus room for bleed and marks.
  * A flat card at home needs none of this (its page is the card): callers ask only for folded or shop.
  */
-export function paperPlan(cardW: number, cardH: number, o: { folded: boolean; sheet: SheetId | null; bleed: boolean; marks: boolean; message: string; fold?: 'side' | 'top'; pages?: readonly Exclude<Face, 'front'>[]; empty?: readonly Exclude<Face, 'front'>[] }): PaperPlan {
+export function paperPlan(cardW: number, cardH: number, o: { folded: boolean; sheet: SheetId | null; bleed: boolean; marks: boolean; message: string; fold?: 'side' | 'top'; pages?: readonly Exclude<Face, 'front'>[]; empty?: readonly Exclude<Face, 'front'>[]; /** The front's outline, mm. */ outline?: readonly Ring[] }): PaperPlan {
   const pad = o.sheet ? 0 : o.marks ? BLEED_MM + MARK_MM : o.bleed ? BLEED_MM : 0;
   const layout = o.folded ? foldLayout(cardW, cardH, o.sheet, SHEET_MARGIN_MM, o.fold) : null;
   const faces = [...(o.pages ?? []).map((face) => ({ face, blank: false })), ...(o.empty ?? []).map((face) => ({ face, blank: true }))];
@@ -57,19 +65,22 @@ export function paperPlan(cardW: number, cardH: number, o: { folded: boolean; sh
   const trim = move(flat, pad);
   const panel = layout ? panelOf(layout, 'front') : null;
   const front = move(panel ? panel.box : flat, pad);
-  const marks = o.marks || !!o.sheet;
+  const marks = o.marks || !!o.sheet, k = layout?.scale ?? 1, at = (r: Ring): Ring => r.map(([x, y]) => [front.x + x * k, front.y + y * k]);
+  const shape = o.outline && layout ? { cuts: marks ? unfolded(o.outline, layout.fold).map(at) : [], runMm: o.sheet || o.bleed ? BLEED_MM : 0, line: !!o.sheet } : undefined;
+  const words = shape && roomIn(o.outline!), room = words ? { x: words.x * k, y: words.y * k, w: words.w * k, h: words.h * k } : undefined;
   // words go where nothing of the card's own is
   const text = o.folded && !others.some((f) => f.page === 1 && !f.blank) ? o.message.trim() : '';
   return {
     pageW: (layout ? layout.sheetW : cardW) + 2 * pad,
     pageH: (layout ? layout.sheetH : cardH) + 2 * pad,
     front,
-    bleedMm: !o.sheet && o.bleed ? BLEED_MM : 0,
+    bleedMm: shape ? BLEED_MM : !o.sheet && o.bleed ? BLEED_MM : 0,
+    ...(shape ? { shape } : {}),
     cut: panel ? panel.cut : ALL,
-    lines: marks ? [...cropMarks(flat), ...(layout ? foldMarks(layout) : [])].map((l) => moveLine(l, pad)) : [],
+    lines: marks ? [...(shape ? [] : cropMarks(flat)), ...(layout ? foldMarks(layout) : [])].map((l) => moveLine(l, pad)) : [],
     trim: o.sheet ? undefined : trim,
     bleed: !o.sheet && o.bleed ? grow(trim, BLEED_MM) : undefined,
-    message: text && layout ? { box: move(panelOf(layout, 'insideRight').box, pad), text } : null,
+    message: text && layout ? { box: move(panelOf(layout, 'insideRight').box, pad), text, ...(room ? { room } : {}) } : null,
     others,
     layout,
   };

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { area, bounds, pointInRing, type Ring } from '../../geometry/polygon';
 import { CARD_SHAPE_KINDS, CARD_SHAPE_VERSION, drawnShape, type CardShapeKind } from '../../model/cardShapes';
 import { createProject } from '../../model/factory';
-import { HINGE_EDGE, OPENING_VERSION, PAGE_IDS, type FoldKind, type PageId } from '../../model/pages';
+import { HINGE_EDGE, OPENING_VERSION, PAGE_IDS, pageProject, type FoldKind, type PageId } from '../../model/pages';
 import type { CutToolId, Project } from '../../model/types';
 import { Rng } from '../../util/random';
 import { cardOutline, cardOutlineKey, stampEdge } from '../cardOutline';
@@ -94,6 +94,10 @@ describe('a torn card that opens', () => {
         else expect(gap[side], `${open} ${side}`).toBeCloseTo(0.1 * mm, 3);
       }
       expect(!!o.behind).toBe(open === 'inside-left' || open === 'back');
+      // (a page taken out of the card, for a picture, a print or a film, is the same paper)
+      const alone = pageProject(page(fold, 'front'), open);
+      expect(alone.opening).toBeUndefined();
+      expect(cardOutline(alone)!.rings).toEqual(o.rings);
     }
   });
 
