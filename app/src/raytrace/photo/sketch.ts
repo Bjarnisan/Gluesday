@@ -13,7 +13,7 @@ import { aim, type PhotoAngle } from './camera';
 import { placeLamps } from './light';
 
 /** Mean colour of each table (the one a mat lies on is wood). */
-const TABLE: Record<string, string> = { wood: '#8a6343', linen: '#b9ad98', 'kraft-desk': '#a98357', felt: '#7a2c30', none: '#8a6343' };
+const TABLE: Record<string, string> = { wood: '#8a6343', 'dark-wood': '#452d22', 'grey-paper': '#898886', linen: '#b9ad98', 'kraft-desk': '#a98357', felt: '#7a2c30', none: '#8a6343' };
 
 /** The card alone, about `long` pixels high or wide. */
 export async function flatCard(p: Project, long: number): Promise<PixelImage> {
