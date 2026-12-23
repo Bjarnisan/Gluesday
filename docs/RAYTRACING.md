@@ -194,7 +194,6 @@ light over an eye is left out.
   elsewhere, its outside is thin haze, and loose fibres curl on it. How deep a point lies is looked up in a map of its heights.
 - On a folded corner the print on its hidden side does not tint the light that comes through.
 - The thin ghost of the back print, and paler paper at grazing angles.
-- The halftone cell size is one value for all pieces.
 - The table is Standard's own picture of it, laid flat: it receives shadows but has no relief.
 - Views over 4.5 million pixels are traced smaller and scaled up. Exports are always full size.
 
@@ -499,6 +498,11 @@ Only in photo quality (`RayTracer.create('photo')`); the live shader has nothing
   out what is broader: 1 mm lumps are true to copy paper in low light, but in a photo from a chair they read as a plastered wall.
   What is finer than about two pixels is averaged away (`matLod`), so a photo from further off has less relief, not noise. They are
   real height, so they show in low light and are quiet from above. Printer paper has 0.8 of the relief of card.
+- **Printed dots and toner** (`print.ts`) are Standard's own rule, with its inks and its noise, in the piece's own mm: the same dots, blotches and
+  specks lie in the same places in both. The walk gets the bare ink of each dot and spreads the light under them by itself. The noise filter is
+  told the colour with that spread worked out by Standard's formula, so it keeps the dots. A screen is only faded to an even tint when its dots
+  come near to one a pixel, where they would make moire: before that the rays of a pixel make the mean, as a camera does. The live view keeps its
+  simpler dots, now also in the size the user chose.
 - **Ink** is passed once going in and once coming out, and follows the height of the fibres.
 
 What the eye decided, against real photos: how flat each paper is pressed, how uneven the dye is, and the shine of a fibre. The last is

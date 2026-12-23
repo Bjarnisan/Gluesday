@@ -2,6 +2,7 @@
 import { mipChain } from '../paper';
 import type { RtMaterial } from '../scene';
 import { MATS, matTexels } from './fibres';
+import { NOISE_SIDE, printNoise } from './print';
 import { matterRows } from './table';
 import { COLOURS, DEPTHS, absorptionTable } from './walk';
 
@@ -33,8 +34,10 @@ export class PhotoMatter {
       const n = SIDE >> mipLevel;
       device.queue.writeTexture({ texture: this.mat, mipLevel, origin: [0, 0, layer] }, data, { bytesPerRow: n * 4 }, [n, n]);
     }));
-    this.walk = device.createTexture({ size: [COLOURS, DEPTHS], format: 'r32float', usage });
+    this.walk = device.createTexture({ size: [NOISE_SIDE, DEPTHS + NOISE_SIDE], format: 'r32float', usage });
     device.queue.writeTexture({ texture: this.walk }, table, { bytesPerRow: COLOURS * 4 }, [COLOURS, DEPTHS]);
+    // (below it the noise of the prints: print.ts)
+    device.queue.writeTexture({ texture: this.walk, origin: [0, DEPTHS] }, printNoise(), { bytesPerRow: NOISE_SIDE * 4 }, [NOISE_SIDE, NOISE_SIDE]);
   }
 
   /** at: where in the atlas a texture is: x, y, width, height (0..1), page. */
