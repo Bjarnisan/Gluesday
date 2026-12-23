@@ -38,6 +38,14 @@ describe('hot glue from the glue gun study: threads and tips', () => {
           const d = Math.abs(outline(m, h.pts[0][0], h.pts[0][1]));
           worst = Math.max(worst, d);
           expect(d, `skill ${skill} seed ${seed}: a thread starts ${d.toFixed(2)} mm from the outline`).toBeLessThan(0.3);
+          // ... of glue that is DRAWN: within 0.7 mm of its start the glue is at least 0.2 mm thick (not a film on bare paper)
+          let thick = 0;
+          for (let j = 0; j < m.h; j++)
+            for (let i = 0; i < m.w; i++) {
+              const x = m.x0 + (i + 0.5) * m.cell, y = m.y0 + (j + 0.5) * m.cell;
+              if (Math.hypot(x - h.pts[0][0], y - h.pts[0][1]) <= 0.7 * PPM) thick = Math.max(thick, (m.data[(j * m.w + i) * 4 + 2] / 255) * 2.4);
+            }
+          expect(thick, `skill ${skill} seed ${seed}: a thread starts where no glue is seen (${thick.toFixed(2)} mm)`).toBeGreaterThan(0.18);
           n++;
         }
         // and they are today's threads: as many, as long
@@ -70,8 +78,13 @@ describe('hot glue from the glue gun study: threads and tips', () => {
       const s = solveStrokeQuick(strokeJob([[0, 0]], 4, 0, seed).job), tip = s.strands.find(isTip);
       if (!tip) continue;
       seen++;
-      const mid = tip.pts[2], k = Math.floor(mid[1] / s.cell) * s.w + Math.floor(mid[0] / s.cell);
-      expect(s.height[k]).toBeGreaterThan(mid[2]);
+      // the glue is drawn out to a point there: its rim lies further from the dab's middle that way than the other way
+      const o = tip.pts[0], e = tip.pts[tip.pts.length - 1], l = Math.hypot(e[0] - o[0], e[1] - o[1]), ux = (e[0] - o[0]) / l, uy = (e[1] - o[1]) / l;
+      const rim = (sx: number, sy: number): number => {
+        for (let d = 0; d < 8; d += 0.05) { const i = Math.floor((o[0] + sx * d) / s.cell), j = Math.floor((o[1] + sy * d) / s.cell); if (!(s.height[j * s.w + i] > 0.09)) return d; }
+        return 8;
+      };
+      expect(rim(ux, uy)).toBeGreaterThan(rim(-ux, -uy) + 0.2);
     }
     expect(seen).toBe(5);
   }, 120_000);

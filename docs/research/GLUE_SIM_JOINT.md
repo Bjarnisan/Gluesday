@@ -445,6 +445,26 @@ used; laid strokes are kept for the session only.
   so that the thin skirt (0.03 to 0.07 mm) is in the mesh.
 - Room around a path is 6 mm (was 10): less to solve.
 
+### Round D (what Round C got wrong, and what replaced it)
+
+- Tips. The ridge laid on top of the dab read as a scratch. A pulled tip is now what today's glue has: the glue itself
+  drawn out to a point (`stroke.ts withTips`). It grows out of the glue 1.4 mm inside the rim, as high as the glue is there
+  and a third of the dab wide, runs to a point 0.5 to 2 mm outside the rim, and is joined like two crossing beads. The
+  study gives only where the nozzle left and which way the tip fell. A tip with no rim within 5 mm melts away.
+- God-like corners: the path's corners are rounded (by the bead's width, at most half of each leg) before the bead is
+  written down, so the ridge bends round the corner and there is no crease.
+- Daycare lays more unevenly: the hand's pace varies along a stroke in slow waves of 8 to 20 mm, so the glue per mm goes
+  from 0.75 to 1.7 times at Daycare (a quarter of that swing at Weekend crafter, none at God-like). Never under 0.75: with
+  less, half a stroke came out as specks and was not laid at all.
+- The end of a line (`stroke.ts evenEnd`): the solvers leave the last glue as a row of drops. Along the last 9 mm the
+  heights are evened along the path over 5 mm, fully from Weekend crafter up, not at Daycare. This is a mend on top of the
+  solvers, not a rule inside them.
+- A thread starts on glue that is drawn: at least 0.2 mm thick within two cells (`apply.ts hangThreads`; test).
+- The photo's outline is the live one moved out by 0.25 mm, not the outline of the thinnest glue: the skirt comes in patches
+  3 to 6 mm apart (`sim/joint/marks.ts`), and its own outline showed as a row of small bumps along one side of a bead.
+- Open: in a photo with the clear glue the long threads are nearly invisible (a clear hair of 0.13 mm on green); the
+  photo's Daycare beads (slow solver) are thinner than the live ones (quick solver) in places.
+
 ### Pressed pieces and glue over cut-outs: what it needs (the next step, not done)
 
 Most hot glue on a card holds a piece. Today such a layer keeps today's glue altogether: `strokes.ts buildHotLayerMap` has

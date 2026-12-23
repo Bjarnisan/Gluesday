@@ -6,6 +6,7 @@ import { create } from 'zustand';
 import type { PixelImage } from '../../engine/renderModes';
 import type { Left } from '../../mech/left';
 import { useMech } from '../../mech/state';
+import { asRectangle } from '../../model/cardShapes';
 import { groupIndex } from '../../model/groups';
 import type { Project } from '../../model/types';
 import { isPopup, usePopupOpen } from '../../popup/left';
@@ -35,12 +36,13 @@ export function pictureSize(angle: PhotoAngle, w: number, h: number, long: numbe
   return w > h ? { width: long, height: short } : { width: short, height: long };
 }
 
-/** "about 40 seconds", "about 6 minutes". */
+/** "about 40 seconds", "about 6 minutes", "about 3 hours" (a slow graphics card). */
 export function aboutTime(ms: number): string {
   const s = ms / 1000;
   if (s < 8) return 'a few seconds';
   if (s < 90) return `about ${Math.round(s / 10) * 10 || 10} seconds`;
-  return `about ${Math.round(s / 60)} minutes`;
+  if (s < 5400) return `about ${Math.round(s / 60)} minutes`;
+  return `about ${Math.round(s / 3600)} hours`;
 }
 
 export interface PhotoJob {
@@ -48,6 +50,8 @@ export interface PhotoJob {
   angle: string;
   /** How a card that folds stands or lies; null: this one is a single sheet. */
   shot: CardShot | null;
+  /** The card is an advent calendar, and that is what lies on the table. */
+  calendar: boolean;
   quality: QualityId;
   /** "Things on the table" (things/): off unless asked for. */
   things: boolean;
@@ -68,7 +72,7 @@ export interface PhotoJob {
   speed: number | null;
 }
 
-export const usePhoto = create<PhotoJob>(() => ({ phase: 'closed', angle: ANGLES[0].id, shot: null, quality: 'good', things: false, wall: false, take: 0, previews: {}, sketches: {}, picture: null, progress: { share: 0, leftMs: null }, note: null, speed: null }));
+export const usePhoto = create<PhotoJob>(() => ({ phase: 'closed', angle: ANGLES[0].id, shot: null, calendar: false, quality: 'good', things: false, wall: false, take: 0, previews: {}, sketches: {}, picture: null, progress: { share: 0, leftMs: null }, note: null, speed: null }));
 const set = usePhoto.setState, get = usePhoto.getState;
 
 let card: Project | null = null;
@@ -82,10 +86,15 @@ let work: { stop: AbortController; done: Promise<void> } | null = null;
 let enough = false;
 const KEY = 'gluesday:photo';
 
-const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+/** What went wrong, in our own words; what the browser says about it goes to the console. */
+const message = (e: unknown): string => {
+  if (e instanceof Error && e.name === 'Error') return e.message;
+  console.warn('photo:', e);
+  return 'Something on this computer got in the way.';
+};
 /** The mat this card lies on in the straight-down view (ui/viewport/workSurfaceView.ts). */
 const deskOf = (p: Project): WorkSurface => workSurfaceForCanvas(p.canvas, p.desk?.left ? 'left' : 'right', useStore.getState().ui.theme);
-const sizeOf = (p: Project, a: PhotoAngle, long: number): { width: number; height: number } => pictureSize(a, ...shotSize(p, get().shot), long);
+const sizeOf = (p: Project, a: PhotoAngle, long: number): { width: number; height: number } => pictureSize(a, ...shotSize(get().calendar ? asRectangle(p) : p, get().shot), long);
 /** Where the words on the card are, mm. */
 export const wordsOn = (p: Project): number[][] => p.layers.filter((l) => l.kind === 'text' && groupIndex(p).visible(l)).flatMap((l) => {
   const b = layerWorldBox(p, l), mm = 25.4 / p.canvas.dpi;
@@ -100,12 +109,6 @@ export function shotNow(p: Project): CardShot | null {
   if (!p.opening) return null;
   const pose = useCardView.getState().pose ?? 'standing', drawn = useCardView.getState().pose === 'standing' ? thetaNow() : 0;
   return drawn > 0.4 && Math.abs(drawn - nominalTarget(pose, p.opening.fold)) > 0.02 ? { pose, angle: drawn, fold: p.opening.fold } : { pose, fold: p.opening.fold };
-}
-
-/** What a photo cannot show yet, in a plain sentence. */
-export function notYet(p: Project): string | null {
-  if (p.advent) return 'Photos show the card without the doors of the calendar for now.';
-  return null;
 }
 
 /** The card as it was left: doors stand open as far as they do on screen, and one that is off while somebody works behind it hangs there wide open. */
@@ -135,16 +138,21 @@ export async function openPhoto(project: Project): Promise<void> {
   } catch {
     /* storage blocked: the first ones */
   }
-  set({ shot: shotNow(project), take: 0 });
+  set({ calendar: !!project.advent, shot: project.advent ? null : shotNow(project), take: 0 });
   await layOut(project);
 }
 
+/** Which laying-out is the last one asked for. */
+let laid = 0;
+
 async function layOut(project: Project): Promise<void> {
   closeStudio();
+  const turn = ++laid;
   given = stamp(project);
   card = structuredClone(project);
-  const { shot } = get();
-  if (!(project.opening || isPopup(project)) !== !shot) set({ shot: shotNow(project) });
+  if (!project.advent) set({ calendar: false });
+  const { shot, calendar } = get();
+  if ((calendar || !(project.opening || isPopup(project))) !== !shot) set({ shot: calendar ? null : shotNow(project) });
   if (!anglesOf(get().shot).some((a) => a.id === get().angle)) set({ angle: ANGLES[0].id });
   set({ phase: 'opening', previews: {}, sketches: {}, picture: null, note: null });
   try {
@@ -153,21 +161,23 @@ async function layOut(project: Project): Promise<void> {
     card = hung;
     void sketchAll(card);
     const { openStudio } = await import('./session');
-    const s = await openStudio(card, undefined, deskOf(card), get().shot, doors);
+    const s = await openStudio(card, undefined, deskOf(card), get().shot, calendar ? {} : doors, calendar);
+    // (the calendar or the card was chosen meanwhile: that one is on its way)
+    if (turn !== laid) return s.close();
     if (!watched) return s.close(), set({ phase: 'closed' });
     studio = s;
     if (get().shot) s.pose(get().shot!); // (chosen anew meanwhile)
     set({ phase: 'ready' });
     void lookAround();
   } catch (e) {
-    set({ phase: 'failed', note: message(e) });
+    if (turn === laid) set({ phase: 'failed', note: message(e) });
   }
 }
 
 /** The frame is never empty: something to look at while the light is worked out. */
 async function sketchAll(p: Project): Promise<void> {
   // (a card that is not one sheet lying there: the frame says that it is being folded up)
-  if (get().shot) return;
+  if (get().shot || get().calendar) return;
   try {
     const { flatCard, sketch, lightFrom } = await import('./sketch'), flat = await flatCard(p, 700), { take } = get(), [w, h] = shotSize(p, null), words = wordsOn(p), lightX = lightFrom(p)[0];
     for (const a of angles()) {
@@ -202,9 +212,9 @@ async function only(job: (signal: AbortSignal) => Promise<void>): Promise<void> 
   }
 }
 
-/** The best this computer has shown: short jobs only show their overhead. */
-const measure = (p: { speed: number }): void => {
-  if (p.speed > (get().speed ?? 0)) set({ speed: p.speed });
+/** The best this computer has shown: short jobs only show their overhead, and so do the first passes of a small picture. */
+const measure = (p: { speed: number; samples: number }): void => {
+  if (p.samples >= 10 && p.speed > (get().speed ?? 0)) set({ speed: p.speed });
 };
 
 /** Small pictures of all the angles, the chosen one first. */
@@ -217,6 +227,8 @@ async function lookAround(): Promise<void> {
         if (get().previews[a.id]) continue;
         const size = sizeOf(p, a, PREVIEW.long);
         const { things, wall, take } = get(), px = await s.take(a, { ...size, samples: PREVIEW.samples, things, wall, take: { n: take, words: wordsOn(p) } }, { signal, progress: measure });
+        // (finished in the same moment as it was given up: it is of the card as it stood before)
+        if (signal.aborted) return;
         if (things !== get().things || wall !== get().wall || take !== get().take) return;
         set((o) => ({ previews: { ...o.previews, [a.id]: px } }));
       }
@@ -248,6 +260,13 @@ export function choosePose(pose: CardPose): void {
   if (!anglesOf(shot).some((a) => a.id === get().angle)) set({ angle: ANGLES[0].id });
   studio?.pose(shot);
   if (get().phase === 'ready') void lookAround();
+}
+
+/** The calendar with its doors, or the card it is made from. */
+export function chooseCalendar(calendar: boolean): void {
+  if (calendar === get().calendar || !card?.advent) return;
+  set({ calendar });
+  void layOut(useStore.getState().project);
 }
 
 /** "Another shot": the camera is held differently, from everywhere (or as it was before). */
@@ -299,8 +318,12 @@ export async function takePhoto(): Promise<void> {
       if (!watched) useStore.getState().setUi({ status: 'Your photo is ready: View > Take a photo…' });
     });
   } catch (e) {
-    if ((e as Error).name === 'AbortError') set({ phase: studio ? 'ready' : 'closed', picture: null });
-    else if (get().picture) set({ phase: 'done', note: `It stopped early (${message(e)}), but this much of the photo is yours.` });
+    if ((e as Error).name === 'AbortError') {
+      set({ phase: studio ? 'ready' : 'closed', picture: null });
+      // (the photo had stopped the small pictures: on with them)
+      if (studio === s && watched) void lookAround();
+    }
+    else if (get().picture) set({ phase: 'done', note: `It stopped early (${message(e)}), but this much of the photo is yours.`.replace('.)', ')') });
     else set({ phase: 'failed', note: message(e) });
   } finally {
     void awake?.release().catch(() => undefined);
@@ -317,11 +340,14 @@ export const giveUp = (): void => work?.stop.abort();
 /** Back to choosing an angle, with the card as it is now. */
 export function another(project: Project): void {
   set({ picture: null, note: null });
-  if (studio && card && project === useStore.getState().project && stamp(project) === given) {
+  if (studio && !studio.lost() && card && project === useStore.getState().project && stamp(project) === given) {
     set({ phase: 'ready' });
     void lookAround();
   } else void layOut(project);
 }
+
+/** After something went wrong: the card is laid on the table once more. */
+export const tryAgain = (project: Project): void => void layOut(project);
 
 /** The dialog closes. A photo under way goes on; anything else is put away. */
 export function leavePhoto(): void {

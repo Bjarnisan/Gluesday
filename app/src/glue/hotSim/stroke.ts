@@ -13,7 +13,7 @@ import { GOOD_GUN, solveGood } from '../sim/joint/good';
 import { heightIn, solveQuick } from '../sim/joint/quick';
 
 /** Bump when a change here or in the solvers changes a shape: kept shapes of an older number are not used. */
-export const HOT_SIM_VERSION = 2;
+export const HOT_SIM_VERSION = 3;
 /** Cell of the shapes (mm). */
 export const HOT_SIM_CELL = 0.25;
 /** Room around the path (mm): a Daycare hand strays, and a lump is wider than the bead. */
@@ -116,11 +116,26 @@ export function strokeCase(j: StrokeJob): { c: GlueCase; gun: Gun } {
     // (the better the hand, the shorter the wait and the smaller the lump)
     t = 0.2 - 0.06 * Math.min(1, Math.max(0, j.skill));
     keys.push({ t: 0.1, trigger: SQUEEZE }, { t, x: p[0][0], y: p[0][1] });
+    // An unsure hand squeezes and lets go, hurries and lingers on the way: the amount of glue per mm swells and thins along
+    // the stroke (Daycare from 0.75 to 1.7 times: never so little that the bead breaks off; Weekend crafter a quarter of that, God-like none), in slow waves of 8 to 20 mm chosen
+    // by the seed. It is the hand's PACE that carries it here (the gun evens out a trigger that moves this fast).
+    const sway = 0.55 * (1 - Math.min(1, Math.max(0, j.skill))) ** 2, wave = 8 + 12 * unit(j.seed, 1);
+    const amount = (s: number): number => {
+      const q = s / wave, n = Math.floor(q), f = q - n, e = f * f * (3 - 2 * f);
+      return 1 + sway * ((unit(j.seed, 10 + n) * (1 - e) + unit(j.seed, 11 + n) * e) * 2 - 1) * 1.3;
+    };
+    let way = 0;
     for (let i = 1; i < p.length; i++) {
       const d = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
       if (d < 1e-6) continue;
-      t += d / PACE;
-      keys.push({ t, x: p[i][0], y: p[i][1], trigger: SQUEEZE });
+      const parts = sway > 0.01 ? Math.max(1, Math.ceil(d / 2)) : 1;
+      for (let k = 1; k <= parts; k++) {
+        const f = k / parts;
+        // (more glue per mm = the same flow for longer over that mm)
+        t += ((d / parts) / PACE) * (sway > 0.01 ? Math.min(1.7, Math.max(0.75, 0.1 + amount(way + d * (f - 0.5 / parts)))) : 1);
+        keys.push({ t, x: p[i - 1][0] + (p[i][0] - p[i - 1][0]) * f, y: p[i - 1][1] + (p[i][1] - p[i - 1][1]) * f, trigger: SQUEEZE });
+      }
+      way += d;
     }
     // let go, drift on a little, lift
     const a = p[Math.max(0, p.length - 2)], b = p[p.length - 1], dl = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
@@ -132,10 +147,54 @@ export function strokeCase(j: StrokeJob): { c: GlueCase; gun: Gun } {
 
 const roomOf = (j: StrokeJob): number => ROOM + Math.max(1, j.widthMm);
 
+/** A number from 0 to 1 that belongs to a seed and a place (no state, the same everywhere). */
+function unit(seed: number, n: number): number {
+  let h = Math.imul((seed | 0) ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(n | 0, 0xc2b2ae35);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+  return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+}
+
+/** Height (mm) of a shape's own grid at a point (mm), between the cells; 0 outside. */
+function at(height: Float32Array, w: number, h: number, cell: number, x: number, y: number): number {
+  const u = x / cell - 0.5, v = y / cell - 0.5;
+  if (u < 0 || v < 0 || u >= w - 1 || v >= h - 1) return 0;
+  const i = Math.floor(u), j = Math.floor(v), k = j * w + i, a = u - i, b = v - j;
+  return (height[k] * (1 - a) + height[k + 1] * a) * (1 - b) + (height[k + w] * (1 - a) + height[k + w + 1] * a) * b;
+}
+
+/**
+ * The end of a line: where a hand of some skill lets go, the last of the glue runs out as one piece. The solvers leave it as
+ * a row of single drops there (a string of beads); along the last 9 mm of the path and the drift after it the heights are
+ * evened ALONG the path (5 mm, the amount stays), fully from Weekend crafter up, not at all at Daycare.
+ */
+function evenEnd(s: StrokeShape, j: StrokeJob): StrokeShape {
+  const much = Math.min(1, Math.max(0, 2 * j.skill));
+  if (j.pts.length < 2 || much <= 0) return s;
+  const room = -s.x0, e = j.pts[j.pts.length - 1];
+  let b = e;
+  for (let n = j.pts.length - 2; n >= 0; n--) { b = j.pts[n]; if (Math.hypot(e[0] - b[0], e[1] - b[1]) >= 3) break; }
+  const l = Math.hypot(e[0] - b[0], e[1] - b[1]);
+  if (l < 1e-6) return s;
+  const ux = (e[0] - b[0]) / l, uy = (e[1] - b[1]) / l, ex = e[0] + room, ey = e[1] + room, side = Math.max(1, j.widthMm) + 2, was = s.height.slice();
+  for (let jj = 0; jj < s.h; jj++)
+    for (let i = 0; i < s.w; i++) {
+      const x = (i + 0.5) * s.cell, y = (jj + 0.5) * s.cell, along = (x - ex) * ux + (y - ey) * uy, across = Math.abs(-(x - ex) * uy + (y - ey) * ux);
+      if (along < -9 || along > 6 || across > side) continue;
+      const q = Math.min(1, (along + 9) / 3), k = much * q * q * (3 - 2 * q);
+      let sum = 0, weight = 0;
+      for (let g = -10; g <= 10; g++) { const wt = 11 - Math.abs(g); sum += wt * at(was, s.w, s.h, s.cell, x + ux * g * 0.25, y + uy * g * 0.25); weight += wt; }
+      const n = jj * s.w + i;
+      s.height[n] = was[n] + (sum / weight - was[n]) * k;
+    }
+  return s;
+}
+
 /** A strand at least this thick somewhere (radius, mm) is a pulled tip, a body of glue; thinner ones are threads. */
 export const TIP_RADIUS = 0.12;
 export const isTip = (s: { pts: readonly (readonly number[])[] }): boolean => s.pts.some((p) => p[3] > TIP_RADIUS);
-const TIP_REACH = 1.8, TIP_THIN = 0.15;
+/** A pulled tip: how far inside the rim it grows out of the glue, and its half width at the point (mm). */
+const TIP_ROOT = 1.4, TIP_THIN = 0.14;
 
 /**
  * God-like lays a bead without a mistake, which no hand and no gun can: the same width from start to end, round ends of the
@@ -147,7 +206,17 @@ function idealBead(j: StrokeJob, by: 'quick' | 'slow'): StrokeShape {
   let mx = 0, my = 0;
   for (const [x, y] of j.pts) { if (x > mx) mx = x; if (y > my) my = y; }
   const w = Math.round(Math.ceil(mx + 2 * room) / cell), h = Math.round(Math.ceil(my + 2 * room) / cell), height = new Float32Array(w * h);
-  const p = j.pts.map(([x, y]) => [x + room, y + room]);
+  // (molten glue turns no sharp corner: every corner of the path is rounded, by about the bead's width, so the ridge of the
+  // bead bends round it and there is no crease across the corner)
+  const raw = j.pts.map(([x, y]) => [x + room, y + room]), p: number[][] = [raw[0]];
+  for (let n = 1; n < raw.length - 1; n++) {
+    const a = raw[n - 1], b = raw[n], c = raw[n + 1], la = Math.hypot(a[0] - b[0], a[1] - b[1]), lc = Math.hypot(c[0] - b[0], c[1] - b[1]);
+    const t = Math.min(wd, la / 2, lc / 2);
+    if (t < 0.2) { p.push(b); continue; }
+    const p1 = [b[0] + ((a[0] - b[0]) / la) * t, b[1] + ((a[1] - b[1]) / la) * t], p2 = [b[0] + ((c[0] - b[0]) / lc) * t, b[1] + ((c[1] - b[1]) / lc) * t];
+    for (let k = 0; k <= 12; k++) { const f = k / 12, g = 1 - f; p.push([g * g * p1[0] + 2 * g * f * b[0] + f * f * p2[0], g * g * p1[1] + 2 * g * f * b[1] + f * f * p2[1]]); }
+  }
+  p.push(raw[raw.length - 1]);
   for (let n = 1; n < p.length; n++) {
     const a = p[n - 1], b = p[n], vx = b[0] - a[0], vy = b[1] - a[1], l2 = vx * vx + vy * vy;
     if (l2 < 1e-12) continue;
@@ -176,29 +245,32 @@ function withTips(s: StrokeShape): StrokeShape {
   for (const strand of s.strands) {
     if (!isTip(strand)) continue;
     under ??= s.height.slice();
-    // It lies ON the glue it was pulled from and reaches out over it: drawn out to TIP_REACH times the study's length (at
-    // 0.25 mm cells the study's own 2 mm would be lost in the dab), never thinner than TIP_THIN, on the surface under it.
-    const o = strand.pts[0], base = under;
-    const p = strand.pts.map(([x, y, z, r], n, all) => {
-      // (thick where it leaves the glue, drawn thin towards its end)
-      const X = o[0] + (x - o[0]) * TIP_REACH, Y = o[1] + (y - o[1]) * TIP_REACH, R = Math.max(TIP_THIN + 0.16 * (1 - n / Math.max(1, all.length - 1)), r);
-      const i = Math.min(s.w - 1, Math.max(0, Math.floor(X / s.cell))), j = Math.min(s.h - 1, Math.max(0, Math.floor(Y / s.cell)));
-      return [X, Y, Math.max(z, base[j * s.w + i], 0.6 * R), R];
-    });
-    for (let n = 1; n < p.length; n++) {
-      const a = p[n - 1], b = p[n], len = Math.hypot(b[0] - a[0], b[1] - a[1]), R = Math.max(a[3], b[3]);
-      const i0 = Math.max(0, Math.floor((Math.min(a[0], b[0]) - R) / s.cell)), i1 = Math.min(s.w - 1, Math.ceil((Math.max(a[0], b[0]) + R) / s.cell));
-      const j0 = Math.max(0, Math.floor((Math.min(a[1], b[1]) - R) / s.cell)), j1 = Math.min(s.h - 1, Math.ceil((Math.max(a[1], b[1]) + R) / s.cell));
-      for (let j = j0; j <= j1; j++)
-        for (let i = i0; i <= i1; i++) {
-          const x = (i + 0.5) * s.cell, y = (j + 0.5) * s.cell;
-          const t = len > 1e-6 ? Math.min(1, Math.max(0, ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / (len * len))) : 0;
-          const r = a[3] + (b[3] - a[3]) * t, d2 = (x - a[0] - (b[0] - a[0]) * t) ** 2 + (y - a[1] - (b[1] - a[1]) * t) ** 2;
-          if (d2 >= r * r) continue;
-          const top = a[2] + (b[2] - a[2]) * t + Math.sqrt(r * r - d2), k = j * s.w + i;
-          if (top > s.height[k]) s.height[k] = top;
-        }
-    }
+    // The pulled tip as today's glue has it: the glue itself drawn out to a point where the nozzle left, a teardrop. The
+    // study gives the place and the way it fell; the tip grows out of the glue from TIP_ROOT mm inside its rim, as high
+    // there as the glue is, a third of the dab wide, and runs to a point a little outside the rim. It melts into the glue
+    // (the same join as two beads that cross): no groove beside it, no line on top.
+    const o = strand.pts[0], e = strand.pts[strand.pts.length - 1], ls = Math.hypot(e[0] - o[0], e[1] - o[1]), base = under;
+    if (ls < 1e-6) continue;
+    const ux = (e[0] - o[0]) / ls, uy = (e[1] - o[1]) / ls;
+    let out = -1;
+    for (let d = 0; d <= 5; d += 0.125) if (at(base, s.w, s.h, s.cell, o[0] + ux * d, o[1] + uy * d) < 0.09) { out = d; break; }
+    // (no rim within 5 mm: it fell onto the middle of a big lump and melted away in it)
+    if (out < 0) continue;
+    const from = Math.max(0, out - TIP_ROOT), L = out - from + 0.5 + 0.6 * Math.min(2.5, ls), sx = o[0] + ux * from, sy = o[1] + uy * from;
+    const foot = Math.min(1.1, Math.max(0.45, 0.35 * out)), high = Math.max(0.25, 0.9 * at(base, s.w, s.h, s.cell, sx, sy));
+    const i0 = Math.max(0, Math.floor((Math.min(sx, sx + ux * L) - foot) / s.cell)), i1 = Math.min(s.w - 1, Math.ceil((Math.max(sx, sx + ux * L) + foot) / s.cell));
+    const j0 = Math.max(0, Math.floor((Math.min(sy, sy + uy * L) - foot) / s.cell)), j1 = Math.min(s.h - 1, Math.ceil((Math.max(sy, sy + uy * L) + foot) / s.cell));
+    for (let j = j0; j <= j1; j++)
+      for (let i = i0; i <= i1; i++) {
+        const x = (i + 0.5) * s.cell - sx, y = (j + 0.5) * s.cell - sy, along = x * ux + y * uy;
+        if (along > L) continue;
+        // (behind its root it is round, and lies under the glue's own surface)
+        const t = Math.max(0, along) / L, d = along < 0 ? Math.hypot(x, y) : Math.abs(-x * uy + y * ux);
+        const wide = Math.max(TIP_THIN, foot * (1 - t) ** 0.8);
+        if (d >= wide) continue;
+        const end = Math.min(1, (1 - t) / 0.1), tip = high * (0.25 + 0.75 * (1 - t) ** 0.9) * end * end * (3 - 2 * end) * (1 - (d / wide) ** 2), k = j * s.w + i;
+        s.height[k] = Math.cbrt(s.height[k] ** 3 + tip ** 3);
+      }
   }
   return s;
 }
@@ -207,7 +279,7 @@ function withTips(s: StrokeShape): StrokeShape {
 export function solveStrokeQuick(j: StrokeJob): StrokeShape {
   if (ideal(j)) return idealBead(j, 'quick');
   const { c, gun } = strokeCase(j), r = solveQuick(c, HOT_SIM_CELL, { skill: j.skill, seed: j.seed, gun });
-  return withTips({ w: r.w, h: r.h, cell: r.cell, x0: -roomOf(j), y0: -roomOf(j), height: r.height, strands: r.strands, bubbles: r.bubbles, by: 'quick' });
+  return withTips(evenEnd({ w: r.w, h: r.h, cell: r.cell, x0: -roomOf(j), y0: -roomOf(j), height: r.height, strands: r.strands, bubbles: r.bubbles, by: 'quick' }, j));
 }
 
 /**
@@ -217,5 +289,5 @@ export function solveStrokeQuick(j: StrokeJob): StrokeShape {
 export function solveStrokeSlow(j: StrokeJob, tick?: (t: number) => void): StrokeShape {
   if (ideal(j)) return idealBead(j, 'slow');
   const { c, gun } = strokeCase(j), r = solveGood(c, HOT_SIM_CELL, { skill: j.skill, seed: j.seed, gun, progress: tick });
-  return withTips({ w: r.w, h: r.h, cell: r.cell, x0: -roomOf(j), y0: -roomOf(j), height: r.height, strands: r.strands.map((s) => ({ pts: s.pts })), bubbles: r.bubbles, by: 'slow' });
+  return withTips(evenEnd({ w: r.w, h: r.h, cell: r.cell, x0: -roomOf(j), y0: -roomOf(j), height: r.height, strands: r.strands.map((s) => ({ pts: s.pts })), bubbles: r.bubbles, by: 'slow' }, j));
 }

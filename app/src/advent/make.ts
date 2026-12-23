@@ -120,7 +120,7 @@ function cutOut(e: Engine, sheet: OffscreenCanvas, layers: readonly Layer[], sca
 
 const NUMBER_PAPERS: [string, string][] = [['#b8312f', '#fbf3df'], ['#f6ecd4', '#1f5b3c'], ['#1f5b3c', '#fbf3df'], ['#f2c14e', '#5a1d1b']];
 
-function numberLayers(p: Project, doors: DoorPlan[], k: number, seed: number): { disc: Layer; text: Layer }[] {
+export function numberLayers(p: Project, doors: DoorPlan[], k: number, seed: number): { disc: Layer; text: Layer }[] {
   return doors.map((d, i) => {
     const r = rng(seed + d.day * 77);
     const big = d.day === doors.length;
@@ -208,14 +208,21 @@ function choiceFor(p: Project, b: Behind | undefined): Behind | undefined {
   return b;
 }
 
-interface Inside {
+export interface Inside {
   day: Project;
   lit: Project;
   doors: { kind: PageDoor['kind']; words?: string; photo?: string }[];
 }
 
+/** The cut-outs of the card's picture pieces: a little print behind a door stays inside them. */
+export async function cutOutsOf(p: Project): Promise<Map<string, CutOut>> {
+  const cuts = new Map<string, CutOut>();
+  for (const l of picturesOf(p)) if (l.maskAssetId && !cuts.has(l.maskAssetId)) await getMaskData(l.maskAssetId).then((m) => void cuts.set(l.maskAssetId!, m), () => undefined);
+  return cuts;
+}
+
 /** What waits behind the doors, as two sheets (by day and by candlelight). `card`: the engine that has the card's own pieces. */
-function inside(card: Engine, p: Project, doors: DoorPlan[], k: number, s: AdventSettings, feast: boolean, cuts: ReadonlyMap<string, CutOut>): Inside {
+export function inside(card: Engine, p: Project, doors: DoorPlan[], k: number, s: AdventSettings, feast: boolean, cuts: ReadonlyMap<string, CutOut>): Inside {
   const day: Layer[] = [];
   const lit: Layer[] = [];
   const photos = picturesOf(p);
@@ -370,10 +377,7 @@ export async function makeAdvent(project: Project, o: AdventOptions = {}): Promi
     o.onStage?.('Hiding the surprises…');
     // (before the numbers: a piece of the card is measured while the engine still has the card's pieces)
     await draw(e, p, 0.1);
-    // the cut-outs of the card's picture pieces: a little print behind a door stays inside them
-    const cuts = new Map<string, CutOut>();
-    for (const l of picturesOf(p)) if (l.maskAssetId && !cuts.has(l.maskAssetId)) await getMaskData(l.maskAssetId).then((m) => void cuts.set(l.maskAssetId!, m), () => undefined);
-    const ins = inside(e, p, doors, k, s, feast, cuts);
+    const ins = inside(e, p, doors, k, s, feast, await cutOutsOf(p));
     const daySheet = await draw(e, ins.day, CELL);
     const litSheet = await draw(e, ins.lit, CELL);
 

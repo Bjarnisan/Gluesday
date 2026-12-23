@@ -2,6 +2,7 @@
  * Canvas frames (and, at the end, one stereo track) -> a video file in the browser: MP4 (H.264 + AAC) where the browser can
  * make it, else WebM (VP9 / VP8 + Opus). Where it cannot encode the sound that belongs in the file, the file is silent.
  */
+import { gpuJobSpoilt } from '../gpu/loss';
 import { writeMp4, type AudioTrack, type Sample } from './mp4';
 import { AUDIO_RATE, audioCodecOf, audioConfig, canEncodeAudio, pickVideo, AUDIO_BITRATE } from './support';
 import { writeWebm, type Chunk, type WebmAudio } from './webm';
@@ -127,6 +128,8 @@ export async function videoSink(width: number, height: number, fps: number, want
   return {
     ext,
     async add(canvas) {
+      // (the film is begun again: no use drawing the rest of this one)
+      if (gpuJobSpoilt()) throw new Error('the graphics card was restarted');
       if (failed) throw failed;
       const f = new VideoFrame(canvas, { timestamp: Math.round((frames * 1e6) / fps), duration: Math.round(1e6 / fps) });
       encoder.encode(f, { keyFrame: frames % (fps * 3) === 0 });

@@ -31,7 +31,7 @@ export function heavy<K extends keyof HeavyJobs>(what: K, ask: HeavyJobs[K]['ask
       w.onmessage = ({ data }: MessageEvent<{ got?: Get; error?: string }>) => {
         end();
         if (data.got) resolve(data.got);
-        else reject(new Error(data.error));
+        else reject(Object.assign(new Error(data.error), { name: 'WorkerError' })); // (not our words: photo/job.ts message)
       };
       w.onerror = here; // (it could not be loaded)
       signal?.addEventListener('abort', stop, { once: true });

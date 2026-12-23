@@ -241,7 +241,8 @@ export function glueSolids(site: GlueSite): Solid3D[] {
         const top = (x: number, y: number): number => m!.fields.reduce((h, q) => Math.max(h, fieldAt(q, q.z, x, y, 0)), 0);
         for (const s of first ? m!.strings : []) {
           if (s.pts.length < 2) continue;
-          const r = Math.max(0.025, s.widthMm / 2), [sx, sy] = s.pts[0];
+          // (as thick as today's hair solid draws it, meshThreads: thinner is lost between the pixels)
+          const r = 0.5 * Math.max(0.13, s.widthMm), [sx, sy] = s.pts[0];
           // (it starts at the outline, where the glue has run out to nothing: the height it leaves at is the glue's just inside)
           let top0 = top(sx, sy);
           for (let a = 0; a < 8; a++) top0 = Math.max(top0, top(sx + 0.6 * ppm * Math.cos((a * Math.PI) / 4), sy + 0.6 * ppm * Math.sin((a * Math.PI) / 4)));

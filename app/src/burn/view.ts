@@ -3,6 +3,7 @@
  * so that a hole shows what really is underneath) and the fire's fields. The picture the card keeps afterwards is made
  * by the builder and the renderer from the same ramp (burn/look.ts).
  */
+import { releaseGpu, watchGpu } from '../gpu/loss';
 import { RAMP } from './look';
 import { LEVELS, MAT, type Sim } from './sim';
 import { scorchAt, goneAt, type CardGrid } from './grid';
@@ -148,6 +149,7 @@ export class LiveView {
   private holes: number[] = [];
 
   constructor() {
+    watchGpu(this.canvas);
     const gl = this.canvas.getContext('webgl2', { premultipliedAlpha: true, preserveDrawingBuffer: true, antialias: false });
     if (!gl) throw new Error('WebGL is not available');
     this.gl = gl;
@@ -283,6 +285,6 @@ export class LiveView {
   }
 
   dispose(): void {
-    this.gl.getExtension('WEBGL_lose_context')?.loseContext();
+    releaseGpu(this.gl.canvas);
   }
 }
