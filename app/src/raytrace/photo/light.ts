@@ -200,8 +200,10 @@ export function placeLamps(rig: RigGpu, mid: V3, asked: ShotLight = { high: 1, l
   const flats = seen.map((l, i) => { const k = i > 0 && l.kind === 'window' ? 0.35 : 1; return [0, 1, 2].map((c) => rig.col[4 * i + c] * k) as V3; });
   let lost = 0;
   if (shot.hard !== undefined && seen[0]?.kind !== 'flash') seen.forEach((l, i) => {
-    if (!i || (l.kind !== 'window' && l.kind !== 'softbox')) return;
-    const less = l.kind === 'window' ? 0.7 * hard : 0.6 + 0.34 * hard;
+    // (a lamp that is on by day is weak beside the sky: by snow light an orange one gave a fifth of all light, and the table was brown)
+    const indoors = day && l.kind !== 'window' && l.kind !== 'softbox' && l.kind !== 'sun' && l.kind !== 'flash';
+    if (!i || (l.kind !== 'window' && l.kind !== 'softbox' && !indoors)) return;
+    const less = indoors ? 0.9 : l.kind === 'window' ? 0.7 * hard : 0.6 + 0.34 * hard;
     lost += less * luminance(flats[i]);
     flats[i] = flats[i].map((x) => x * (1 - less)) as V3;
   });

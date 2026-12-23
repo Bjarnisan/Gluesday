@@ -620,7 +620,8 @@ The search looks at the lamps only; in the picture the light from the room makes
 
 **The white of a card that stands** (`photo/standingWhite.ts`, by day). The camera takes away the colour of the light on the pages that are in the picture, not of that on the table: under
 *Snowy day* white card was blue in every shot, and by the window in 5 of 100. What has at least half the light of the lightest spot stays within the limits for white (red/green 0.94 to 1.08,
-blue/green 0.70 to 1.15); a shot that would come near a limit is brought down smoothly, also of a card that lies. A page in deeper shade keeps the colour of what lights it. With *Look inside* the lamp stands 130 degrees round,
+blue/green 0.70 to 1.15); a shot that would come near a limit is brought down smoothly, also of a card that lies.
+Each light keeps its own aim (`aimOf`): near neutral by the window, a little cool by snow light, where an orange lamp that is on gives a tenth of what it did. A page in deeper shade keeps the colour of what lights it. With *Look inside* the lamp stands 130 degrees round,
 on the viewer's side, and turns 19 degrees at most (`INTO`): behind a page it left the table between them black.
 
 **What the surroundings do to white.** The tracer carries this by itself; nothing is added by hand. A sheet that lies flat looks at the ceiling: it

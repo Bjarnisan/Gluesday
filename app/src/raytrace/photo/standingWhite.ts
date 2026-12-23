@@ -4,6 +4,7 @@
  * the evening a camera leaves the lamp its colour. Pure.
  */
 import { luminance, type V3 } from '../scene';
+import { whiteOf } from './casual';
 import { flatOf, type Placed } from './light';
 import { blocked, seenOf, type Blocker } from './places/shade';
 import { cross } from './places/shapes';
@@ -18,7 +19,9 @@ export const WHITE_DAY = [[0.94, 1.08], [0.7, 1.15]] as const;
 /** Kept back of them, for what the lens shifts between the middle of the picture and that of a page (casual.ts lensTint), and for what this reckoning leaves out. */
 const KEPT_BACK = [0.015, 0.03] as const;
 /** White card by itself in a picture, against the colour the camera was set to: a little bluish (measured in lying shots: red/green 0.95 to 0.98, blue/green 1.06 to 1.09 of it). */
-const PAPER: V3 = [0.97, 1, 1.075];
+const LYING: V3 = [0.97, 1, 1.075];
+/** And of one that stands: it sees more of the lower, warmer half of a window (wgsl.ts glow), and is nearly white. */
+const STANDING: V3 = [0.99, 1, 1.015];
 /** Up to this share of the way from the middle to a limit a shot keeps its colour; beyond, it is brought down smoothly, so that shots do not gather at the limit. */
 const FREE = 0.7;
 
@@ -58,9 +61,10 @@ const WHITE_FROM = 0.5;
 export const inLight = (light: readonly V3[]): V3[] => { const most = Math.max(...light.map(luminance)); return light.filter((l) => luminance(l) >= WHITE_FROM * most); };
 
 /** How near the limits white is where it is worst: 0 in the middle between them, 1 at a limit. */
-export function strayed(white: V3, spots: readonly V3[], back: readonly [number, number] = [0, 0]): number {
+export const PAPER = { LYING, STANDING };
+export function strayed(white: V3, spots: readonly V3[], back: readonly [number, number] = [0, 0], paper = STANDING): number {
   return Math.max(...spots.flatMap((q) => [0, 2].map((c, i) => {
-    const [a, b] = WHITE_DAY[i], x = (white[c] * q[c] * PAPER[c]) / (white[1] * q[1]);
+    const [a, b] = WHITE_DAY[i], x = (white[c] * q[c] * paper[c]) / (white[1] * q[1]);
     return Math.abs(x - (a + b) / 2) / ((b - a) / 2 - back[i]);
   })));
 }
@@ -69,6 +73,16 @@ export function strayed(white: V3, spots: readonly V3[], back: readonly [number,
 const eased = (x: number, free: number): number => (x <= free ? x : free + ((1 - free) * (x - free)) / (x - free + 0.5));
 /** How far apart two lit places of white may be in colour, against the room between the limits: up to APART[0] as they are, never more than APART[1]. */
 const APART = [0.3, 0.75] as const;
+
+/** From this much blue against red on (times) a light by day is a cool one: a snowy sky, not the window. Up to COOL[1] it gets cooler. */
+const COOL = [1.1, 1.35] as const;
+/** What white is to be under this light (its colour on a sheet, rgb): by a window what whiteOf says, by a snowy sky a little cool, for that is how one knows it. `missed`: how far the
+ *  camera misses in this shot; by a cool light less than half as far, or the shot would be of another day. cool: 0..1. */
+export function aimOf(light: V3, white: [number, number], stands = false): { aim: V3; missed: V3; cool: number } {
+  const cool = Math.min(1, Math.max(0, Math.log(Math.max(1e-6, light[2]) / Math.max(1e-6, light[0]) / COOL[0]) / Math.log(COOL[1] / COOL[0]))), as = (c: number): number => (stands ? (LYING[c] / STANDING[c]) ** cool : 1), by: V3 = [(1 - 0.05 * cool) * as(0), 1, (1 + 0.095 * cool) * as(2)], calm = 1 - 0.9 * cool;
+  const of = (k: number): V3 => whiteOf({ white: [white[0] * k, white[1] * k] }, 0).map((x, c) => x * by[c]) as V3;
+  return { aim: of(0), missed: of(calm), cool };
+}
 
 /** What the camera makes of white in this shot. */
 export interface Balance {
@@ -79,18 +93,23 @@ export interface Balance {
   /** How much of the colour that lamps and room have against each other is left out (evened). */
   even: number;
 }
-/** white: how far it would miss (casual.ts whiteOf). Every lit spot of the pages stays inside the limits: lamps of very different colours come closer to each other, and the camera misses by less.
+/** white: how far it would miss, aim: what it is to be without that (aimOf). Every lit spot of the pages stays inside the limits: lamps of very different colours come closer to each other, and the camera misses by less.
  *  takes: what the camera takes away, when that is settled (a card that lies). */
-export function whiteOnPages(light: readonly V3[], white: V3, takes?: V3): Balance {
-  const lit = inLight(light), all = [0, 1, 2].map((c) => lit.reduce((a, l) => a + l[c], 0)) as V3, y = luminance(all), away = takes ?? (all.map((x) => x / y) as V3);
+export function whiteOnPages(light: readonly V3[], white: V3, aim: V3, takes?: V3): Balance {
+  const lit = inLight(light), all = [0, 1, 2].map((c) => lit.reduce((a, l) => a + l[c], 0)) as V3, y = luminance(all), away = takes ?? (all.map((x) => x / y) as V3), paper = takes ? LYING : STANDING;
   const rest = lit.map((l) => { const s = luminance(l); return l.map((x, c) => x / (s * away[c])) as V3; });
   const span = (k: number, c: number): [number, number] => { const x = rest.map((q) => (1 + (q[c] - 1) * k) / (1 + (q[1] - 1) * k)); return [Math.min(...x), Math.max(...x)]; };
   const apart = (k: number): number => Math.max(...[0, 2].map((c, i) => { const [a, b] = span(k, c), [m, n] = WHITE_DAY[i]; return (((b - a) / (b + a)) * (m + n)) / (n - m - 2 * KEPT_BACK[i]); }));
   const most = (f: (k: number) => number, want: number): number => { if (f(1) <= want) return 1; let a = 0, b = 1; for (let i = 0; i < 20; i++) { const k = (a + b) / 2; if (f(k) < want) a = k; else b = k; } return a; };
   const keep = most(apart, APART[1] * eased(apart(1) / APART[1], APART[0] / APART[1])), left = rest.map((q) => q.map((x) => 1 + (x - 1) * keep) as V3);
-  const middle = [0, 1, 2].map((c) => { const [a, b] = span(keep, c), [m, n] = c === 1 ? [1, 1] : WHITE_DAY[c / 2]; return (m + n) / ((a + b) * PAPER[c]); }) as V3;
-  const by = (k: number): V3 => middle.map((m, c) => m + (white[c] / white[1] - m) * k) as V3, far = strayed(white, left, KEPT_BACK);
-  return { away, white: far <= FREE ? white : by(most((k) => strayed(by(k), left, KEPT_BACK), eased(far, FREE))), even: 1 - keep };
+  // (each light keeps its own aim, moved only as far as its spots need to be well inside; not to the middle between the limits, or every light would have the same white)
+  const base = [0, 1, 2].map((c) => {
+    if (c === 1) return 1;
+    const [a, b] = span(keep, c).map((x) => x * paper[c]), [m, n] = WHITE_DAY[c / 2], in_ = KEPT_BACK[c / 2] + 0.1 * (n - m), least = (m + in_) / a, most = (n - in_) / b;
+    return least > most ? (m + n) / (a + b) : Math.min(most, Math.max(least, aim[c] / aim[1]));
+  }) as V3;
+  const by = (k: number): V3 => base.map((m, c) => m + (white[c] / white[1] - m) * k) as V3, far = strayed(white, left, KEPT_BACK, paper);
+  return { away, white: far <= FREE ? white : by(most((k) => strayed(by(k), left, KEPT_BACK, paper), eased(far, FREE))), even: 1 - keep };
 }
 
 /** Lamps and room closer to the colour `away`, each as bright as it was: before shareOut. */

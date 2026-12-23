@@ -45,7 +45,7 @@ import { lightness, metered } from './photo/meter';
 import { needsOf, needsOfCard, type Need } from './photo/needs';
 import { takeTracer, tracerFor } from './photo/ready';
 import { RESTARTED } from './photo/take';
-import { evened, onPages, whiteOnPages } from './photo/standingWhite';
+import { aimOf, evened, onPages, whiteOnPages } from './photo/standingWhite';
 import { exposureOf, flatOf, INTO, keptWarmth, makeSky, placeLamps, ROOM_SHARE, roomYaw, shareOut, skyFlat, turned, turnOf, whiteAt, type ShotLight } from './photo/light';
 import { addSecond, hazeIn, mainWay } from './photo/places/second';
 import { lying, shaded, shadowSteps, standing } from './photo/places/shadow';
@@ -536,7 +536,8 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     if (flash) flashAt(flash, own.camera, body?.face ?? [w / 2, h / 2, top], 45, flatOf);
     // the second light of a shot, from one side and of another colour; in about half of them something takes light from the card, and less colour comes with it
     const sheet = { w, h, mid: body?.face ?? ([w / 2, h / 2, top] as V3), stands: body?.yaw !== undefined };
-    const lit: V3 = !take ? [1, 1, 1] : addSecond(lamps, sheet, warm, (k) => hash01(id, 'light', take.n, k), take.n, dark ? Math.max(lamps.hard ?? 0, 0.8) : lamps.hard, light.second);
+    const keyColour = [0, 1, 2].map((c) => rig.col[c] * warm[c]) as V3;
+    const lit: V3 = !take ? [1, 1, 1] : addSecond(lamps, sheet, warm, (k) => hash01(id, 'light', take.n, k), take.n, dark ? Math.max(lamps.hard ?? 0, 0.8) : lamps.hard, light.second ?? 1 - 0.8 * aimOf(keyColour, [0, 0]).cool);
     const free = clear();
     const ofWhite = lamps.lamps[0]?.radiance ?? lamps.suns[0]?.color ?? [1, 1, 1], most = Math.max(...ofWhite, 1e-6), night = nightOf(lamps.key?.kind), middle: V3 = [w / 2, h / 2, top];
     // (of a card that stands it goes by the pages in the picture, not by the table)
@@ -547,9 +548,9 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       return room;
     }, bare = day ? roomOf() : null;
     const sky = (n: V3): V3 => { const c = skyFlat(bare!.data, bare!.size, n).map((x, i) => x / (warm[i] * lamps.roomTint[i])) as V3, y = luminance(c); return c.map((x) => x / Math.max(1e-9, y)) as V3; };
-    const pages = upright ? onPages(lamps, middle, warm, sides, [body!.wide, input.project.canvas.heightPx * (25.4 / input.project.canvas.dpi)], own.camera.eye, sky) : [], onPage = pages.length ? whiteOnPages(pages, whiteOf(angle, night)) : null;
+    const pages = upright ? onPages(lamps, middle, warm, sides, [body!.wide, input.project.canvas.heightPx * (25.4 / input.project.canvas.dpi)], own.camera.eye, sky) : [], goal = aimOf(keyColour, angle.white ?? [0, 0], upright), onPage = pages.length ? whiteOnPages(pages, goal.missed, goal.aim) : null;
     if (onPage) { const up = sky([0, 0, 1]); evened(lamps, onPage, warm.map((x, c) => x * up[c]) as V3); }
-    const white = onPage?.away ?? whiteAt(lamps, middle, warm), up = day && !upright && sky([0, 0, 1]), missed = onPage?.white ?? (up ? whiteOnPages([whiteAt(lamps, middle, warm.map((x, c) => x * up[c]) as V3)], whiteOf(angle, night), white).white : null), more = shareOut(lamps);
+    const white = onPage?.away ?? whiteAt(lamps, middle, warm), up = day && !upright && sky([0, 0, 1]), missed = onPage?.white ?? (up ? whiteOnPages([whiteAt(lamps, middle, warm.map((x, c) => x * up[c]) as V3)], goal.missed, goal.aim, white).white : null), more = shareOut(lamps);
     // (the camera takes away the colour that all light together has in the middle of the card: by day all of it, by a warm lamp a third. The rest is whiteOf)
     const away = night < 0.5 ? 1 : take ? 0.33 : 0, mixed = more.map((x, c) => (x / white[c] ** away) * lit[c] ** (1 - away)) as V3, level = luminance(mixed) / luminance(more);
     // (the small pictures of all the angles are taken of one and the same scene, sharp enough for each of them)
