@@ -601,7 +601,18 @@ export class SceneBuilder {
     // (a loose edge bows up over some millimetres, tissue less, card more)
     if (lift) {
       soften(lift, support, 2.4 + 4 * spec.stiffness);
-      for (let j = 0, k = 0; j < b.h; j++) for (let i = 0; i < b.w; i++, k++) b.z[k] += held && lift[k] > 0 ? this.photo!.lifted(lift[k]) : lift[k];
+      const at = (i: number, j: number) => toSheet(F, b.x0 + i * b.cell, b.y0 + j * b.cell);
+      let peak = 0, top: readonly [number, number] = [0, 0];
+      if (held && !raised && spec.kind === 'paper') for (let j = 0, k = 0; j < b.h; j++) for (let i = 0; i < b.w; i++, k++) if (lift[k] > peak) {
+        const q = at(i, j);
+        if (spec.edge(q[0], q[1]) > 0) { peak = lift[k]; top = [q[0], q[1]]; }
+      }
+      const { look } = spec.piece ?? {}, up = peak > 0 && look ? this.photo!.comesUp(spec.piece!, { mm: Math.sqrt(F.sx * F.sy), skill: look.cut.skill, peak, at: top, edge: spec.edge }) : null;
+      for (let j = 0, k = 0; j < b.h; j++) for (let i = 0; i < b.w; i++, k++) {
+        let z = held && lift[k] > 0 ? this.photo!.lifted(lift[k]) : lift[k];
+        if (up) { const [u, v] = at(i, j); z = Math.max(z, up(u, v) * looseUnder(this.strips, b.x0 + i * b.cell, b.y0 + j * b.cell)); }
+        b.z[k] += z;
+      }
     }
     if (spec.life && !raised) for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) {
       if (i === 0 && j % 24 === 23) yield* this.pause();

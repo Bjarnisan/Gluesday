@@ -249,6 +249,12 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
 - Loose edges and corners stand where Standard has them too: the lift field of the piece (`build/rasterize.ts`, `build/cornerLift.ts`), so the
   setting Lifted edges works at any skill. `lifted()` takes away the faint lift it has everywhere. In a style that lies flat, Height
   counts in true millimetres here: the edges stand clear by about that, up to 2 to 4 mm.
+- Some places come up without being asked. `comesUp()`: about every third piece of a Weekend crafter has one that stands 1 to 3 mm clear, bent up
+  from a line across the paper (Daycare many, Master few and low, God-like none, none either with Lifted edges at 0). It is the highest place of
+  the same field, so Standard and the photo agree on where. On top of it half of the pieces were pressed down in the middle only: along part of
+  their outline they stand a few tenths of a mm up (`SLACK`). How far in that goes follows the broadest part of the piece (`deepOf`): a letter stays down.
+- A shadow beside an edge needs a gap AND light from one side. Measured on the flowers card: one lamp gives black shadows where the soft studio light, on
+  the same shapes, gives hardly any.
 - Wet glue leaves shapes, not shading: ridges along the grain (5 mm apart and up to 0.3 mm high in copy paper, a few hundredths in card), short slanting
   puckers and lumps. The film of glue itself is uneven, more from a clumsy hand. God-like has none of it.
 - A sheet over the edge of another bridges it in a bend seven times as wide as the live one (`over`), wider still in thicker paper. At the live
