@@ -4196,6 +4196,27 @@ The threads and droplets the owner approved are today's and are kept in every vi
 - Round D, 23 Dec: the tip is the glue itself drawn out to a point over its rim (a teardrop, as today's glue has it), not a ridge on top; a thread starts on glue that is at least 0.2 mm thick.
 - Not there: in a photo with the clear glue the long threads are nearly invisible (seen in the Standard view, hardly in the photo): open with the photo's glue material; the study's thin threads between dots are in the photo's list only, not in the live views; a tip that stands up (a spike) is not possible in a height map.
 
+**GLU-162 · A piece pressed onto hot glue squeezes it out at the rim and lies on it** — *In progress* (owner: team/hot-glue) · user
+
+A piece of card laid on hot glue presses it thin and wide; glue comes out at the rim where the bead was close to the edge and not where it was far; the piece lies a little higher and tilted where the glue is thick; with too much glue it comes up over the edge. The volume of the glue is kept.
+- Source: owner, 22 Dec ("where the glue is under the red felt pad, it should have gotten squished when the red felt was placed on top"); coordinator's order of 23 Dec.
+- Check: `hotSim/__tests__/press.test.ts` (dot, line under the edge, line far from it, too much glue; volume kept to 0.1 %; same input, same bytes); harness `harness.html?scene=hot-glue-press&hot=new` against `&hot=today`.
+- Not there: photo only (the views show today's pressed glue); glue on top of the piece is counted, not drawn; the piece takes the glue's top from the scene as with any glue, not the plate's own height and tilt; no quick version; not yet joined with glue across cut-outs.
+
+**GLU-165 · Where hot glue meets the card and the cut side of a piece, it looks like glue** — *In progress* (owner: team/hot-glue) · user
+
+Squeezed-out glue is a rounded roll with a steep front that meets the card at 30 to 60 degrees, uneven along the edge; it touches the cut side of the piece, climbs it a little and is held at its upper edge; with too much glue it bulges over that edge as one body. How the glue meets paper depends on the paper (thickness, roughness, how much it soaks up, how fast it cools the glue).
+- Source: owner, 23 Dec: "The transition from glue to green paper and glue to cutout looks wrong"; "Try to find more samples of hot glue on paper as well since materials matter".
+- Check: `hotSim/__tests__/press.test.ts` "what comes out is a round roll ...": front 38.7 to 50.0 degrees, sharpest bend in the profile 0.044 mm per cell squared for a roll 1.01 mm high, volume kept; harness `scene=hot-glue-press`.
+- How: `hotSim/free.ts`: `contactTan(x, y, seed, paper)` is the one rule for the angle (takes a `GluedPaper`), `settleFree` gives free glue the shape of a liquid at constant volume and wets the cut side.
+- Not there: glue over the upper edge of the piece is not made (the roll is held at the edge; nothing is drawn on the piece); 2 of 55 places at the ends of a roll where the glue is lower than the paper's underside; the glue ends at the cells of the piece's mask (0.25 mm), not at its drawn outline; the piece is laid by the scene on the glue's top like on any glue, not at the press's own height and tilt, and stiff card hangs over the card beside the glue (today's glue does the same); the paper values are plain card for every paper so far (nothing hands in the real paper yet); not compared with real photos by me yet.
+
+**GLU-164 · What one sees while working is what the photo shows (hot glue)** — *Not met* (owner: team/hot-glue) · deduced
+
+The quick shape of the views and the slow shape of the photo must agree. Known fault: at Daycare the two outlines share 0.77 of their joint area (Weekend crafter 0.84), the quick one wider; the upright arm of a Daycare cross is a full bead in the views and a thin line in the photo. Target 0.9 at every level.
+- Source: coordinator, 23 Dec.
+- Check: none kept yet (measured once by hand, see GLUE_SIM_JOINT.md "Known fault").
+
 **DOC-269 · The card’s setting is asked as a question** — *Met* (owner: team/gui-answers) · user
 
 - The status line reads "Moving a stuck piece: leaves no mark, leaves a mark, or not allowed" (these replace the names Dry fit, Stuck down and For keeps wherever they show). Below 1200 px only the chosen answer shows and a click opens the three.
