@@ -333,6 +333,8 @@ describe('every drag handler holds its drag (source)', () => {
     expect(src).toMatch(/onPointerUp = [\s\S]*?release\(e\);/);
     expect(src).toMatch(/onPointerCancel=\{\(\) => release\(null\)\}/);
     expect(src.match(/\bfinish\(/g)).toHaveLength(1); // only through release
+    // taken away in the middle of a drag (no pointer up): the held step ends on unmount (mounted tests: dragUnmount.test.tsx)
+    expect(src).toMatch(/useEffect\(\(\) => \(\) => endDrag\(dragToken\.current\), \[\]\);/);
     const cancel = src.slice(src.indexOf('cancelGesture()'), src.indexOf('pasteFiles'));
     expect(cancel).toMatch(/rewindTo\(g\.mark\);\s*endDrag\(dragToken\.current\);/);
 

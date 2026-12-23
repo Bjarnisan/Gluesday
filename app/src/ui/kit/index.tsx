@@ -493,6 +493,9 @@ export function Slider(props: {
     props.onGesture?.(false);
     endDrag(drag.current);
   };
+  // a slider taken away while held (its panel closes, the pick changes, the layout switches) gets no pointer up: end its
+  // drag here, or the arrow keys on that setting would keep joining the drag's step (endDrag ignores a drag already ended)
+  useEffect(() => () => endDrag(drag.current), []);
   return (
     <div className={`pk-slider ${props.disabled ? 'is-disabled' : ''}`} title={props.hint} data-fx-key={props.fx} data-mixed={props.mixed ? 'true' : undefined}>
       <div className="pk-slider-top">

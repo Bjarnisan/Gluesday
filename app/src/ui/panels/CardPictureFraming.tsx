@@ -36,6 +36,15 @@ export function CardPictureFraming(props: { project: Pick<Project, 'background' 
   const box = useRef<HTMLDivElement>(null);
   /** The drag of the picture: one undo step from pointer down to up, however long it rests (`token`: project/history/coalesce.ts). */
   const drag = useRef<{ pid: number; x: number; y: number; from: Framing; key: string; token: number } | null>(null);
+  // taken away while the picture is held (the panel closes): no pointer up comes, so the drag ends here
+  useEffect(
+    () => () => {
+      const g = drag.current;
+      drag.current = null;
+      if (g) endDrag(g.token);
+    },
+    [],
+  );
   // the freshest values for the native wheel listener (React's own wheel handler is passive and cannot stop the page scrolling)
   const live = useRef({ imgW: 1, imgH: 1, W: 1, H: 1 });
   const W = canvas.widthPx;

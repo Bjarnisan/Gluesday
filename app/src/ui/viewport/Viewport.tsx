@@ -222,6 +222,8 @@ export function Viewport() {
   const gesture = useRef<Gesture | null>(null);
   /** The undo step the gesture edits is held open from pointer down to release (project/history/coalesce.ts). */
   const dragToken = useRef(0);
+  // the canvas taken away in the middle of a drag (the layout switches): no pointer up comes, so the held step ends here
+  useEffect(() => () => endDrag(dragToken.current), []);
   const spaceRef = useRef(false);
   const pointerRef = useRef<Vec2 | null>(null);
   const updatePointer = (p: Vec2 | null) => {
