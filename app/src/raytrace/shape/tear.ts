@@ -20,6 +20,8 @@ const smooth = (a: number, b: number, x: number): number => {
 
 /** Mesh width on the band, mm. */
 const FINE_MM = 0.07;
+/** The skin frays this far into the print (mm): as far the mesh is fine. */
+const FRAY_MM = 0.4;
 /** Share of the sheet left at the end of the skin: the core lies clearly lower than the print. */
 const STEP = 0.66;
 /** How high the lip of the skin stands, as a share of the sheet (by some hundredths of a mm on copy paper). */
@@ -42,6 +44,21 @@ const slope = (gap: number, e: number): number => {
 export const stepAt = (u: number, v: number, seed: number): number =>
   smooth(-0.02, 0.42, 0.8 * fbm2D(u, v, seed ^ 0x53, 5, 2) + 0.45 * fbm2D(u, v, seed ^ 0x2b, 1.3, 2));
 
+/** How far (mm) the end of the printed skin is out of its line at a spot: it does not end, it frays. Where it stands as a step only by single
+ *  fibres, where it thinned away by tufts of some tenths. In the two real photos with a white core the colour comes up over 0.6 mm. */
+export const frayed = (u: number, v: number, seed: number): number =>
+  (0.09 + 0.3 * (1 - stepAt(u, v, seed))) * (0.8 * strands(u, v, 0.6, seed ^ 0x39) + 0.8 * strands(u, v, -0.75, seed ^ 0x9d) + 0.4 * fbm2D(u, v, seed ^ 0x1c7, 0.6, 2));
+/** Fibres that lie about one way: streaks 0.1 mm wide and five times as long. */
+const strands = (u: number, v: number, way: number, seed: number): number => {
+  const a = way + 0.7 * fbm2D(u, v, seed ^ 0x5, 2.5, 1), c = Math.cos(a), s = Math.sin(a);
+  return fbm2D((u * c + v * s) / 5, v * c - u * s, seed, 0.13, 2);
+};
+/** Over how many mm (half of it) colour gives way to bare core there: single fibres lie across the end of the skin. */
+export const hazy = (u: number, v: number, seed: number): number => 0.05 + 0.15 * (1 - stepAt(u, v, seed));
+
+/** How light the bare core is at a spot, about 1: matted here, thin there. */
+export const coreTone = (u: number, v: number, seed: number): number => 0.95 + 0.11 * fbm2D(u, v, seed ^ 0x2e3, 1.3, 2) + 0.07 * fbm2D(u, v, seed ^ 0x18d, 0.3, 2);
+
 /** Width of the band (mm) and how far the back skin is the missing one (0..1), from the three field values of a spot. */
 export function bandAt(edge: number, second: number, crease: number, mm: number): { gap: number; front: number; back: number } {
   if (second > -0.5) return { gap: 0, front: 1e3, back: 0 };
@@ -59,9 +76,9 @@ export function tearOf(field: (ch: number, u: number, v: number) => number, mm: 
   return {
     fineMm: FINE_MM,
     fine(u, v) {
-      if ((field(1, u, v) + TORN_LINE_BIAS) * mm > 0.22) return false;
+      if ((field(1, u, v) + TORN_LINE_BIAS) * mm > FRAY_MM) return false;
       const b = bandAt(field(0, u, v), field(1, u, v), field(2, u, v), mm);
-      return b.front < 0.22 && b.gap > 0.02 && b.back < 0.9;
+      return b.front < FRAY_MM && b.gap > 0.02 && b.back < 0.9;
     },
     share(u, v) {
       // (most of a sheet is far from its tear)
@@ -69,13 +86,15 @@ export function tearOf(field: (ch: number, u: number, v: number) => number, mm: 
       if (second > -0.5 || (second + TORN_LINE_BIAS) * mm > 1.5) return 1;
       const edge = field(0, u, v), b = bandAt(edge, second, field(2, u, v), mm);
       const e = Math.max(0, edge * mm);
-      // felt: bumps no wider than a few fibres, hardly anything larger
-      const felt = 0.015 * fbm2D(u, v, seed, 0.9, 2) + 0.035 * fbm2D(u, v, seed ^ 0x35, 0.15, 2);
+      // felt: bumps no wider than a few fibres, and on a wide band low lumps
+      const felt = (0.015 + 0.045 * smooth(0.6, 1.5, b.gap)) * fbm2D(u, v, seed, 0.9, 2) + 0.045 * fbm2D(u, v, seed ^ 0x35, 0.15, 2);
       // the skin broke fibre by fibre: its edge is sharp and ragged, and stands up a little, more here than there
-      const front = b.front + 0.035 * fbm2D(u, v, seed ^ 0x71, 0.12, 2);
+      const front = b.front + frayed(u, v, seed);
       const stands = stepAt(u, v, seed);
-      const skin = smooth(-0.11 - 0.3 * (1 - stands), 0.03, front);
-      const lip = LIP * stands * Math.exp(-(((front - 0.04) / 0.07) ** 2)) * smooth(0.04, 0.15, b.gap);
+      // (what of it reaches out over the core hangs down on that, its tip lowest)
+      const hangs = smooth(0, 0.1, -b.front);
+      const skin = smooth(-0.16 - 0.45 * (1 - stands), 0.05, front) * (1 - 0.25 * hangs - 0.45 * smooth(0.1, 0.4, -b.front));
+      const lip = LIP * stands * stands * (1 - hangs) * Math.exp(-(((front - 0.04) / 0.07) ** 2)) * smooth(0.04, 0.15, b.gap);
       const open = Math.min(0.93, Math.max(0.1, slope(b.gap, e) + (wedge(b.gap, e) - slope(b.gap, e)) * stands + felt * smooth(0.03, 0.2, b.gap)));
       const shown = open + (1 - open) * skin + lip;
       return b.back > 0 ? shown + (1 - lost(b.front) * sag(u, v, seed) - shown) * b.back : shown;
