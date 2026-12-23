@@ -321,7 +321,7 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   folds between corner points. The height is simplified to such facets (edges collapsed while they are less than about 0.16 mm off); hard folds
   are sharp, more so near a corner point, soft ones stay bends, and a third of what the facets left out comes back as slow waves. Where folds meet the
   sheet is pinched to a point with one to three short arms (`pinches`, seeded, not simulated); they never change how high the sheet stands over
-  more than 3.5 mm, and paper that comes down to the table lies on it. Cracks in the print move onto the straight fold they belong to.
+  more than 3.5 mm, and paper that comes down to the table lies on it. The folds arrive straight already (`crumple/lines.ts straightened`), so cracks in the print lie on them as they are (`CreaseMap.bits`).
   All these sizes are for card and shrink in thinner paper (`fineOf`: tissue half), as the ball itself has more and finer folds there (`crumple/story.ts` `stepFor`).
   Folds in white look softer than real ones, but are not wider: light changes to dark over 0.64 mm (middle value; half of them 0.53 to 0.92), on
   a photo of real white paper over 1.12 (0.67 to 1.73), both brought to the same sharpness. So they stay as they are.
@@ -552,7 +552,7 @@ Only in photo quality (`RayTracer.create('photo')`), but for old and wrinkled pa
 brown, further along the edges and some centimetres in from them, with a few damp stains, uneven fibres and specks; blotches of 3 to 15 mm are faint and soft, as on
 a letter of 1778 (hard ones, as on paper soaked in tea, read as camouflage). Strengths measured on photos of old kraft and of old sheets; the numbers stand in
 the file. Each layer of noise lies turned another way and bent by a slower one: straight on their grid, stains ended in long sides and square corners. The live view
-takes the same law and the same stains (`/*AGED*/` in `surface.ts`; a photo ages the bare sheet inside `body.ts` instead).
+takes the same law and the same stains. White card also turns yellow as a whole (`YELLOW`, set by the hue of real old sheets beside something white); kraft hardly does (`/*AGED*/` in `surface.ts`; a photo ages the bare sheet inside `body.ts` instead).
 
 **Wrinkled paper** (`smoothed.ts`, the Wrinkle of the card and of each piece; live and photo): every sheet is a piece of one large sheet, 300 mm wide, that the
 crumpling (`src/crumple`) worked out beforehand; each is cut from another place of it and turned another way. `scripts/smoothed-sheet.mjs` makes its picture

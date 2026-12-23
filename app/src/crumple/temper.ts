@@ -6,8 +6,8 @@ import { mulberry, type Fold } from './sim';
 
 /** Pressed once, lightly: a few long folds and broad soft waves. The usual ball. Crushed hard, again and again: small facets all over. (bends sharper than 0.68 rad: 1.6, 3.5 and 7 cm on every cm2) */
 export const KINDS = ['light', 'usual', 'crushed'] as const;
-/** How often each comes up. (Crushed is not ready: its cracks in print look like confetti, and it takes too long.) */
-export const SHARE = [0.3, 0.7, 0];
+/** How often each comes up. */
+export const SHARE = [0.3, 0.4, 0.3];
 export interface Temper {
   kind: (typeof KINDS)[number];
   /** How soon the paper gives way (share of the angle that it stands), how fast (sim.ts plastic), how deep the first grab digs, and the size of its folds (share of the mesh's step). */

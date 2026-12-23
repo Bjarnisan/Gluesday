@@ -16,7 +16,7 @@ import { CREASE_MIME, cutOut, straightEdge } from '../record';
 import { makeSheet } from '../sim';
 
 /** A sheet whose edges have come in by a wave of up to 2 mm, a corner standing up 6 mm. */
-const crumpled = (w: number, h: number): Required<CreaseSheet> => {
+const crumpled = (w: number, h: number): Required<Omit<CreaseSheet, 'ruled'>> => {
   const s = makeSheet(w, h, 4, 1), N = s.mat.length / 2, n = s.bend.length / 4;
   const off = new Float32Array(N * 2), z = new Float32Array(N);
   for (let i = 0; i < N; i++) {
@@ -28,7 +28,7 @@ const crumpled = (w: number, h: number): Required<CreaseSheet> => {
   return { ...s, z, off, peak: new Float32Array(n), rest: new Float32Array(n), core: { w: 1, h: 1, data: new Uint8Array(1) } };
 };
 const W = 127, H = 177.8;
-let sheet: Required<CreaseSheet>, rim: CreaseRim;
+let sheet: Required<Omit<CreaseSheet, 'ruled'>>, rim: CreaseRim;
 beforeAll(() => {
   sheet = crumpled(W, H);
   rim = bakeSheet(sheet, 2).rim!;
