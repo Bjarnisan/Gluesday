@@ -23,6 +23,31 @@ export interface CardShape {
   aspect?: number;
   /** 'own' only, a line drawn on the card: where its box lies, in shares of the card (x, y, w, h). Absent = as large as fits. */
   box?: [number, number, number, number];
+  /** Never saved, only on a page taken out of a card that opens (pageProject): how it is folded, and which of its pages this is. */
+  leaf?: Leaf;
+}
+export interface Leaf {
+  fold: 'side' | 'top';
+  page: 'front' | 'inside-left' | 'inside-right' | 'back';
+}
+/** The page of a card that opens which is looked at here. Null = a single card. */
+export const leafOf = (p: { opening?: Project['opening']; background: Pick<Background, 'shape'> }): Leaf | null =>
+  p.opening ? { fold: p.opening.fold, page: p.opening.open } : (p.background.shape?.leaf ?? null);
+const leaves = new WeakMap<CardShape, Map<string, CardShape>>();
+/** The shape as one page of a card that opens has it (the same object every time). Null: a single card's. */
+export function withLeaf(s: CardShape, leaf: Leaf | null): CardShape {
+  if (!leaf && !s.leaf) return s;
+  const key = leaf ? `${leaf.fold}|${leaf.page}` : '';
+  let of = leaves.get(s);
+  if (!of) leaves.set(s, (of = new Map()));
+  let made = of.get(key);
+  if (!made) {
+    made = { ...s };
+    delete made.leaf;
+    if (leaf) made.leaf = { ...leaf };
+    of.set(key, made);
+  }
+  return made;
 }
 
 export const CARD_SHAPE_NAMES: Record<CardShapeKind | 'rect', string> = {
@@ -294,8 +319,11 @@ export function asRectangle(p: Project): Project {
 /** The card with its shape, but nothing sticking out of it: for a view that lays its own pictures exactly over the card. */
 export function asCut(p: Project): Project {
   if (p.background.overEdge !== 'out' && !p.layers.some((l) => l.overEdge === 'out')) return p;
-  return { ...asRectangle(p), background: { ...p.background, overEdge: undefined } };
+  let r = trimmed.get(p);
+  if (!r) trimmed.set(p, (r = { ...asRectangle(p), background: { ...p.background, overEdge: undefined } }));
+  return r;
 }
+const trimmed = new WeakMap<Project, Project>();
 const plain = new WeakMap<Project, Project>();
 const bare = new WeakMap<object, object>();
 /** (the same object every time: the views keep what they made for it) */

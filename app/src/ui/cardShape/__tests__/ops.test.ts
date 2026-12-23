@@ -74,15 +74,19 @@ describe('over the edge', () => {
 });
 
 describe('what is said where it does not show yet', () => {
-  it('nothing on screen; plain words for a folded print, and for a card that opens', () => {
+  it('a shape shows everywhere; from a card that opens nothing sticks out, and it says so', () => {
     expect(notShown(st().project)).toBeNull();
     setCardShape('heart');
     expect(notShown(st().project)).toBeNull();
     expect(st().ui.status).toContain('The card is cut out: heart');
     expect(notExported(st().project, 'picture')).toBeNull();
     expect(notExported(st().project, 'print')).toBeNull();
-    expect(notExported(st().project, 'folded')).toContain('rectangle');
-    // (the line at the bottom does not claim a heart that nobody sees)
-    expect(notShown({ ...st().project, opening: { fold: 'side', open: 'front' } as never })).toContain('plain rectangle');
+    expect(notExported(st().project, 'folded')).toBeNull();
+    const opens = () => ({ ...st().project, opening: { fold: 'side', open: 'front', parked: {} } as never });
+    expect(notShown(opens())).toBeNull();
+    setOverEdge('out');
+    expect(notShown(st().project)).toBeNull();
+    expect(notShown(opens())).toContain('cut off at its edge');
+    expect(notExported(st().project, 'folded')).toContain('cut off at its edge');
   });
 });

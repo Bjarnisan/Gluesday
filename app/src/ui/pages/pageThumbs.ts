@@ -30,7 +30,7 @@ export function thumbKey(p: Project, page: PageId): string {
   const bg = p.background;
   return [
     idOf(c.layers), idOf(c.groups), f.color, f.imageAssetId, f.imageZoom, idOf(f.imageOffset as object | undefined),
-    idOf(bg.paper), bg.edge, idOf(p.lighting), idOf(p.finish), p.styleId, idOf(p.pieceDefaults), idOf(p.canvas), idOf(p.crease),
+    idOf(bg.paper), bg.edge, idOf(bg.shape), idOf(p.lighting), idOf(p.finish), p.styleId, idOf(p.pieceDefaults), idOf(p.canvas), idOf(p.crease),
   ].join('|');
 }
 
