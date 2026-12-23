@@ -175,7 +175,7 @@ export const STYLES: ProjectStyle[] = [
     shadowSoftness: 0.8,
     // +-12 degrees
     placementJitter: 0.21,
-    background: { paper: { type: 'construction', tint: PAPER.darkGreen, printMode: 'none', halftoneLpi: 150, wrinkle: 0.1, aging: 0 }, color: PAPER.darkGreen, edge: 'clean', surface: 'none' },
+    background: { paper: { type: 'construction', tint: '#2f6d3f', printMode: 'none', halftoneLpi: 150, wrinkle: 0.1, aging: 0 }, color: '#2f6d3f', edge: 'clean', surface: 'none' },
     lighting: styleLighting('kindergarten'),
     finish: styleFinish('kindergarten', { mode: 'photo', vignette: 0.2, grain: 0.12, showSurface: false }),
     fontId: 'kinder-wobble',

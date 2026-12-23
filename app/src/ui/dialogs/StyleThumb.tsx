@@ -171,7 +171,7 @@ function Cartoon({ s }: { s: ProjectStyle }) {
 }
 
 function Kinder({ s }: { s: ProjectStyle }) {
-  const bg = s.background.color ?? PAPER.darkGreen;
+  const bg = s.background.color ?? '#2f6d3f';
   const p = s.palette;
   return (
     <>

@@ -26,8 +26,11 @@ function lab(hex: string): [number, number, number] {
   return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
 }
 
-/** Largest C* of fresh matte dyed card by hue (real-colours.json, chroma_limit_fresh_matte_card). */
-const LIMIT: [number, number][] = [[0, 62], [30, 65], [50, 70], [70, 80], [90, 80], [110, 62], [140, 48], [170, 42], [220, 40], [270, 46], [300, 46], [330, 42], [360, 62]];
+/**
+ * Largest C* of fresh matte dyed paper by hue (real-colours.json, chroma_limit_fresh_matte_card). Red is raised from the
+ * study's 65 to 78: red school paper measured C* 77 at h 27, and red is among the strongest colours paper can have.
+ */
+const LIMIT: [number, number][] = [[0, 62], [22, 75], [28, 78], [40, 72], [50, 70], [70, 80], [90, 80], [110, 62], [140, 48], [170, 42], [220, 40], [270, 46], [300, 46], [330, 42], [360, 62]];
 const maxChroma = (h: number): number => {
   const i = LIMIT.findIndex(([at]) => at >= h);
   if (i <= 0) return LIMIT[0][1];
