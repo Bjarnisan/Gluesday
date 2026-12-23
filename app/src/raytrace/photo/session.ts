@@ -23,6 +23,8 @@ export interface PhotoStudio {
   take(angle: PhotoAngle, size: { width: number; height: number; samples: number; things?: boolean; wall?: boolean; take?: Take; light?: Partial<ShotLight> }, on?: PhotoHooks): Promise<PixelImage>;
   /** The next photos are of the card standing or lying so (a card that folds only). */
   pose(shot: CardShot): void;
+  /** The graphics card was restarted: no more photos from here, another studio has to be opened. */
+  lost(): boolean;
   /** Gives the memory back. */
   close(): void;
 }
@@ -49,7 +51,7 @@ export async function openStudio(project: Project, needs?: ReturnType<typeof nee
     const folded = inputs && { project: whole, shot: shot!, ...(pop && { risers: { list: pop.risers, inputs: pop.of.map((i) => inputs[PAGE_IDS.length + i]) } }), pages: Object.fromEntries(PAGE_IDS.map((page, i) => [page, inputs[i]])) as Record<PageId, RenderInput> };
     const ajar = Object.keys(doors).length && !pop ? await Promise.all([import('../../mech/left'), import('../../mech/art')]).then(([l, a]) => l.openDoors(project, a.geoOf(off.engine, project), doors)) : [];
     studio.photoSoon(project, off.engine.whenWarm(), needs, desk, folded ?? undefined, ajar);
-    return { take: (angle, size, on) => studio.photo(input, angle, size, on), pose: (to) => studio.photoPose(to), close: () => off.dispose() };
+    return { take: (angle, size, on) => studio.photo(input, angle, size, on), pose: (to) => studio.photoPose(to), lost: () => studio.photoLost, close: () => off.dispose() };
   } catch (e) {
     off.dispose();
     throw e;

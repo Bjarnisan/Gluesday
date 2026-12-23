@@ -458,12 +458,18 @@ export class RayRenderer extends Renderer implements EngineRenderer {
 
   async photo(...of: Parameters<RayRenderer['takePhoto']>): Promise<PixelImage> {
     try {
+      if (this.photoLost) throw new Error(RESTARTED);
       return await this.takePhoto(...of);
     } catch (e) {
-      if (of[3]?.signal?.aborted || !this.kit.gl.isContextLost()) throw e;
+      if (of[3]?.signal?.aborted || !this.photoLost) throw e;
       console.warn('photo:', e);
       throw new Error(RESTARTED);
     }
+  }
+
+  /** The graphics card was restarted: the engine around it has put this renderer away (or is about to). */
+  get photoLost(): boolean {
+    return this.gone || this.kit.gl.isContextLost();
   }
 
   private async takePhoto(input: RenderInput, angle: PhotoAngle, size: { width: number; height: number; samples: number; things?: boolean; wall?: boolean; take?: Take; light?: Partial<ShotLight> }, on?: PhotoHooks): Promise<PixelImage> {
@@ -570,12 +576,14 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     t.balance = whiteOf(angle, t.night).map((x, c) => (x * mixed[c]) / level) as V3;
     t.lamp = ofWhite.map((x) => x / most) as V3;
     t.sensor = small || angle.clean ? 0 : 1; // (made smaller, the grain of a photo is gone)
-    return develop(t, samples, on, device.corner, async (lost) => {
-      const next = await lost.again(on?.signal);
-      if (this.gone || !this.photoTracer) return next.dispose(), Promise.reject(givenUp());
-      this.photoTracer = { ...this.photoTracer, tracer: Promise.resolve(next) };
-      return next;
-    });
+    // (after a restart the photo needs only its tracer: this renderer has been put away by then, with the pictures it drew)
+    let spare: RayTracer | null = null;
+    try {
+      return await develop(t, samples, on, device.corner, async (lost) => (spare = await lost.again(on?.signal)));
+    } finally {
+      if (spare && !this.gone && this.photoTracer) this.photoTracer = { ...this.photoTracer, tracer: Promise.resolve(spare) };
+      else (spare as RayTracer | null)?.dispose();
+    }
   }
 
   /** A card of one sheet, lying on the table. */

@@ -491,6 +491,10 @@ export class RayTracer {
       this.fresh = false;
       this.device.queue.submit([]);
       await this.device.queue.onSubmittedWorkDone(); // (not measured as part of the first piece)
+      this.trips = [];
+    }
+    if (this.cut && !this.row && !this.col) {
+      await this.roundTrip();
       if (epoch !== this.epoch || this.lost) return;
     }
     const room = Math.max(1, Math.min(maxSamples - this.samples, 64));
@@ -582,6 +586,19 @@ export class RayTracer {
     pass.dispatchWorkgroups(Math.ceil(width / 8), Math.ceil(rows / 8));
     pass.end();
     return dst;
+  }
+
+  /** Photo: the last times an empty piece took. */
+  private trips: number[] = [];
+  /** Photo: how long nothing takes on this computer just now: the shortest of the last three times. */
+  private async roundTrip(): Promise<void> {
+    do {
+      const t0 = performance.now();
+      this.device.queue.submit([this.device.createCommandEncoder().finish()]);
+      await this.device.queue.onSubmittedWorkDone();
+      this.trips = [...this.trips, performance.now() - t0].slice(-3);
+    } while (this.trips.length < 3);
+    for (const c of Object.values(this.cut!)) c.idle = Math.min(15, ...this.trips);
   }
 
   /** Photo: whole rows of the picture, piece by piece, each waited for. */
@@ -734,6 +751,7 @@ export class RayTracer {
   }
 
   dispose(): void {
+    this.lost ??= 'put away'; // (whoever still waits for its picture must not wait for ever)
     this.epoch++;
     this.sceneRes.forEach((r) => r.destroy());
     this.lookRes.forEach((r) => r.destroy());

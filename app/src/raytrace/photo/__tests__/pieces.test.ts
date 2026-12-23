@@ -62,6 +62,23 @@ describe('pieces of work for the graphics card', () => {
     }
   });
 
+  it('does not stay small because every trip to the graphics card takes a while', () => {
+    const cut = new Pieces(675, 900), runs: number[] = [];
+    cut.idle = 8;
+    for (let k = 0; k < 3; k++) {
+      let n = 0;
+      for (let x = 0, y = 0; y < 900; n++) {
+        const p = cut.next(x, y, 1);
+        cut.done(p, 1, 8 + 5 * Math.abs(Math.sin(n)) + (p.w * p.h) / 27000);
+        x = p.x + p.w;
+        if (x >= 675) (x = 0), (y += p.h);
+      }
+      runs.push(n);
+    }
+    expect(runs[0]).toBeLessThan(80);
+    expect(runs[2]).toBeLessThan(8);
+  });
+
   it('a glittering card in the middle of a bare table never gets a piece that is too long', () => {
     const cut = new Pieces(1500, 2000), glitter = (x: number, y: number): number => (x > 300 && x < 1200 && y > 500 && y < 1500 ? 1 / 60 : 1 / 1500);
     for (let k = 0; k < 4; k++) expect(longest(pass(cut, 1, glitter)), `pass ${k}`).toBeLessThan(MOST_MS);
