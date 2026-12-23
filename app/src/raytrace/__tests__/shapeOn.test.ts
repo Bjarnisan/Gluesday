@@ -62,8 +62,8 @@ describe('a crumpled card in a final picture', () => {
     // (less than in a fold that was pressed and pulled apart again, and far from white)
     for (let i = 0; i < 3; i++) { expect(c[i]).toBeGreaterThan(1.1 * green[i]); expect(c[i]).toBeLessThan(openedFibres(green)[i]); expect(c[i]).toBeLessThan(0.45); }
     expect(c[1]).toBeGreaterThan(1.5 * Math.max(c[0], c[2]));
-    // (the core under a print is white already)
-    expect(brokenColour({ coreColor: white })).toEqual([1, 1, 1]);
+    // (under a print it is the inside of the paper: white, and brown in printed kraft)
+    expect(brokenColour({ coreColor: white })).toEqual(white);
   });
 
   it('crumpled orange tissue shows no white: its lines are orange, as much paler as those of real kraft', () => {
@@ -78,7 +78,7 @@ describe('a crumpled card in a final picture', () => {
   it('a card dyed all through keeps its colour: paler along the lines, the same on average', () => {
     // (what went wrong once: "no line here" was read as "on a line", and the whole card came out white)
     const own = data.slice(), red = [0.42, 0.018, 0.022], pale = paler(red);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = Math.abs((x + 0.5) * mm - 20); own[4 * (y * W + x) + 3] = v < NO_CRACK_MM ? paleMm(v) : NO_CRACK_MM; }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = Math.abs((x + 0.5) * mm - 20) - 0.1; own[4 * (y * W + x) + 3] = v < NO_CRACK_MM ? paleMm(v) : NO_CRACK_MM; } // (a line 0.2 mm wide)
     const { map: made } = finish(sharpen({ width: W, height: H, data: own }, mm)), film = finish(cracksOf([made], W * mm, false, false))!, n = film.width * film.height, sum = [0, 0, 0];
     let most = 0;
     for (let k = 0; k < n; k++) {

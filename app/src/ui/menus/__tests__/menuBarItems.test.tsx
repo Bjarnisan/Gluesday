@@ -37,6 +37,7 @@ import { MenuBar } from '../MenuBar';
 import { useMenuUi } from '../menuStore';
 import type { MenuItem } from '../NotepadMenu';
 import * as A from '../actions';
+import { useRenderMode } from '../../../state/renderMode';
 import { LevelOverride } from '../../level/useInterfaceLevel';
 import { useLevel } from '../../level/levelStore';
 import { useToolPrefs } from '../../panels/toolPrefs';
@@ -113,6 +114,32 @@ describe('View menu', () => {
   });
 });
 
+describe('View menu: from the quick Ray traced view to a better picture (RND-186)', () => {
+  it('Better quality stands under Ray traced, and only when that is chosen', () => {
+    const labels = (wanted: 'standard' | 'three' | 'raytrace') => A.rendererMenuItems({ wanted, canOrbit: true, tilted: false, problems: {} }).map((i) => i.label);
+    for (const other of ['standard', 'three'] as const) expect(labels(other)).not.toContain('Better quality\u2026');
+    const items = labels('raytrace');
+    expect(items[items.indexOf('Ray traced') + 1]).toBe('Better quality\u2026');
+  });
+  it('opens the photo window at Very best: only the card from straight above, on the table when tilted', async () => {
+    const { usePhoto } = await import('../../../raytrace/photo/job');
+    try {
+      await A.betterQuality();
+      expect(st().ui.dialog).toBe('take-photo');
+      expect(usePhoto.getState()).toMatchObject({ angle: 'card', quality: 'best' });
+      useRenderMode.setState({ orbit: { yawDeg: 0, tiltDeg: 40, zoom: 1 } });
+      await A.betterQuality();
+      expect(usePhoto.getState()).toMatchObject({ angle: 'table', quality: 'best' });
+      // a photo that was just taken is not thrown away
+      usePhoto.setState({ phase: 'done', angle: 'close', quality: 'good' });
+      await A.betterQuality();
+      expect(usePhoto.getState()).toMatchObject({ angle: 'close', quality: 'good' });
+    } finally {
+      usePhoto.setState({ phase: 'closed' });
+      useRenderMode.setState({ orbit: null });
+    }
+  });
+});
 describe('View menu: Hand cursors', () => {
   const itemHtml = (): string => {
     openMenu('view');

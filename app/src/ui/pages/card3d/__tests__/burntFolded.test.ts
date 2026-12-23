@@ -9,7 +9,10 @@ import { createProject } from '../../../../model/factory';
 import { OPENING_VERSION, PAGE_IDS, pageProject, type FoldKind, type PageId } from '../../../../model/pages';
 import type { Project } from '../../../../model/types';
 import type { RenderInput } from '../../../../render/contracts';
+import { CHAR_FACE_MM, charredSide, CHAR_SIDE } from '../../../../three/material';
+import { paperMaterialsForSheet } from '../../../../three/material/fromSheet';
 import { buildScene3D, type Scene3D, type Sheet3D } from '../../../../three/scene3d';
+import { BURNT_LEFT } from '../../../../three/scene3d/burntRim';
 import { pageOfMarks } from '../../../../three/scene3d/build';
 import { poseBook } from '../book';
 import { bookFrom } from '../folded';
@@ -30,13 +33,16 @@ const BEHIND: Record<FoldKind, Record<PageId, PageId>> = {
 };
 const LEAF: Record<PageId, string> = { front: 'card-front', 'inside-left': 'card-inside-left', 'inside-right': 'card', back: 'card-back' };
 
-/** A card burnt through `page` round (0.7, 0.35) of its width and height, as the burn tool leaves it. `id`: the card's (its edges follow it). */
-function burnt(fold: FoldKind, page: PageId, shape?: 'heart', id?: string): { p: Project; hole: [number, number]; r: number } {
+/**
+ * A card burnt through `page` round (0.7, 0.35) of its width and height (or `at`), as the burn tool leaves it. `id`: the card's
+ * (its edges follow it).
+ */
+function burnt(fold: FoldKind, page: PageId, shape?: 'heart', id?: string, at: [number, number] = [0.7, 0.35]): { p: Project; hole: [number, number]; r: number } {
   const base = createProject({ dpi: 100 });
   if (id) base.id = id;
   if (shape) base.background = { ...base.background, shape: { v: 1, kind: shape } };
   const { widthPx: w, heightPx: h } = base.canvas, cell = 4, gw = Math.ceil(w / cell), gh = Math.ceil(h / cell);
-  const g = emptyGrid(0, 0, cell, gw, gh), cx = 0.7 * w, cy = 0.35 * h, r = 0.12 * w;
+  const g = emptyGrid(0, 0, cell, gw, gh), cx = at[0] * w, cy = at[1] * h, r = 0.12 * w;
   for (let j = 0; j < gh; j++)
     for (let i = 0; i < gw; i++) {
       const d = Math.hypot((i + 0.5) * cell - cx, (j + 0.5) * cell - cy);
@@ -197,5 +203,93 @@ describe.each(['side', 'top'] as const)('%s fold, a heart burnt through the fron
         expect(beyond, `${id}: ${film.id} beyond its panel`).toBe(0);
       }
     }
+  });
+});
+
+/** [x, y, edgeMm] of every vertex of a sheet's sides (world mm). */
+function sides(s: Sheet3D): [number, number, number][] {
+  const { position: p, index, groups, edgeMm } = s.mesh, g = groups!.find((q) => q.part === 'wall')!, seen = new Set<number>(), out: [number, number, number][] = [];
+  for (let k = g.start; k < g.start + g.count; k++) {
+    const v = index[k];
+    if (!seen.has(v)) seen.add(v), out.push([p[3 * v], p[3 * v + 1], edgeMm[v]]);
+  }
+  return out;
+}
+
+describe('a hole burnt in a card, in 3D paper: every side of the paper within 0.4 mm of its edge is char, and the faces next to it', () => {
+  /** The sides of a burnt sheet: those of its holes char all through, those of its own cut edge not at all. */
+  const charred = (s: Sheet3D, name: string) => {
+    const box = bounds(s, 0), inner = bounds(s, 3), all = sides(s);
+    const ofHoles = all.filter(([x, y]) => x > inner[0] && x < inner[2] && y > inner[1] && y < inner[3]);
+    const own = all.filter(([x, y]) => Math.min(x - box[0], box[2] - x, y - box[1], box[3] - y) < 0.05);
+    expect(ofHoles.length, `${name}: the sides of the hole`).toBeGreaterThan(20);
+    expect(ofHoles.filter(([, , e]) => charredSide(e) < 1).length, `${name}: sides of the hole not all char`).toBe(0);
+    expect(own.length, `${name}: its own cut edge`).toBeGreaterThan(20);
+    expect(own.filter(([, , e]) => charredSide(e) > 0).length, `${name}: its own cut edge charred`).toBe(0);
+    // the material draws them so: char, nothing lighter
+    expect(s.material.charred, name).toBeTypeOf('function');
+    const mats = paperMaterialsForSheet(s), c = (mats.wall.userData.paperUniforms as { pChar: { value: { r: number; g: number; b: number } } }).pChar.value;
+    expect(mats.wall.defines?.P_CHAR, name).toBeDefined();
+    expect(0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b, name).toBeLessThanOrEqual(CHAR_SIDE.luma);
+    // and so is its paper within CHAR_FACE_MM of the fire, both faces (the marks float a hair above it): none of it further off
+    expect(mats.front.defines?.P_FIRE, name).toBeDefined();
+    const { position: P, index, groups, nearFire } = s.mesh;
+    expect(nearFire, `${name}: how near fire came`).toBeDefined();
+    let rim = 0, off = 0;
+    for (const g of groups!.filter((q) => q.part !== 'wall'))
+      for (let k = g.start; k < g.start + g.count; k++) {
+        const v = index[k], d = Math.min(...ofHoles.map(([x, y]) => Math.hypot(x - P[3 * v], y - P[3 * v + 1])));
+        if (d < 0.02) rim++, expect(1 - nearFire![v], `${name}: mm to the fire at its rim`).toBeLessThan(CHAR_FACE_MM - 0.05);
+        if (d > 1.5 && Math.min(...own.map(([x, y]) => Math.hypot(x - P[3 * v], y - P[3 * v + 1]))) > 1.5) off++, expect(nearFire![v], name).toBe(0);
+      }
+    expect(rim, `${name}: face points at the rim`).toBeGreaterThan(20);
+    expect(off, `${name}: face points well away from it`).toBeGreaterThan(100);
+    mats.dispose();
+  };
+
+  it('a card that does not fold: a hole in the middle, and one burnt in from its edge', () => {
+    for (const at of [[0.55, 0.55], [1, 0.6]] as [number, number][]) {
+      const { opening: _, ...flat } = burnt('side', 'front', undefined, 'p_burnside', at).p;
+      const card = buildScene3D(renderInput(flat as Project)).sheets.find((s) => s.id === 'card')!;
+      if (at[0] < 1) charred(card, `flat, hole at ${at}`);
+      else {
+        // (burnt in from the edge: the side the fire made is char, the card's own edge elsewhere is not)
+        const all = sides(card), box = bounds(card, 0);
+        const fire = all.filter(([x]) => x < box[2] - 0.4 && x > box[2] - 0.12 * (box[2] - box[0]) - 1);
+        expect(fire.filter(([, y]) => y > box[1] + 1 && y < box[3] - 1).every(([, , e]) => charredSide(e) === 1), 'burnt in from the edge').toBe(true);
+      }
+    }
+  });
+
+  it('burnt paper is thin at the rim of the hole: a quarter of the sheet there, whole a millimetre or more in', () => {
+    const { opening: _, ...flat } = burnt('side', 'front', undefined, 'p_burnside', [0.55, 0.55]).p;
+    const card = buildScene3D(renderInput(flat as Project)).sheets.find((s) => s.id === 'card')!, { position: P, index, groups } = card.mesh;
+    // (sheetMesh: the top face's points, then the same points underneath, then the sides, which start from points of the rim)
+    const wall = groups.find((q) => q.part === 'wall')!;
+    let n = Infinity;
+    for (let k = wall.start; k < wall.start + wall.count; k++) n = Math.min(n, index[k]);
+    n /= 2;
+    const thick = (i: number) => P[3 * i + 2] - P[3 * (n + i) + 2], inner = bounds(card, 3);
+    const within = (i: number) => P[3 * i] > inner[0] && P[3 * i] < inner[2] && P[3 * i + 1] > inner[1] && P[3 * i + 1] < inner[3];
+    const at = new Map<string, number>();
+    for (let i = 0; i < n; i++) at.set(`${P[3 * i]},${P[3 * i + 1]}`, i);
+    const rim = new Set<number>();
+    for (let k = wall.start; k < wall.start + wall.count; k++) {
+      const i = at.get(`${P[3 * index[k]]},${P[3 * index[k] + 1]}`);
+      if (i !== undefined && within(i)) rim.add(i);
+    }
+    let whole = 0;
+    for (let i = 0; i < n; i++) whole = Math.max(whole, thick(i));
+    const away: number[] = [];
+    for (let i = 0; i < n; i++) if (within(i) && [...rim].every((j) => Math.hypot(P[3 * j] - P[3 * i], P[3 * j + 1] - P[3 * i + 1]) > 2)) away.push(thick(i) / whole);
+    expect(rim.size, 'points on the rim of the hole').toBeGreaterThan(20);
+    for (const i of rim) expect(thick(i) / whole).toBeCloseTo(BURNT_LEFT, 2);
+    expect(away.length).toBeGreaterThan(100);
+    for (const t of away) expect(t).toBeCloseTo(1, 3);
+  });
+
+  it.each(['side', 'top'] as const)('%s fold, lying open: the hole through the front panel, on both its pages', (fold) => {
+    const scene = opened(burnt(fold, 'front', undefined, 'p_burnside').p, fold);
+    for (const page of ['front', BEHIND[fold].front] as const) charred(scene.sheets.find((s) => s.id === LEAF[page])!, `${fold}: ${page}`);
   });
 });

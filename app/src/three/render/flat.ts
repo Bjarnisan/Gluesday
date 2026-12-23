@@ -11,6 +11,7 @@
 import type { RenderInput, RenderLayer } from '../../render/contracts';
 import type { GLKit } from '../../render/glkit';
 import type { Frame, Region } from '../../render/Renderer';
+import { decodeBurn, encodeBurn, hasHoles, type BurnMap } from '../../model/burn';
 import { getPaperType } from '../../model/papers';
 import { pageOfMarks, PEELS_ID } from '../scene3d/build';
 import type { PageId } from '../../model/pages';
@@ -68,6 +69,17 @@ void main() {
   if (a < 0.003) { o = vec4(0.0); return; }
   o = vec4(max(w - C * (1.0 - a), vec3(0.0)), a);
 }`;
+
+const unholedOf = new WeakMap<BurnMap, BurnMap>();
+/** The same burn without its holes: char where they were. */
+function unholed(m: BurnMap): BurnMap {
+  let u = unholedOf.get(m);
+  if (!u) {
+    const g = decodeBurn(m);
+    unholedOf.set(m, (u = encodeBurn({ ...g, scorch: g.scorch.map((v, i) => Math.max(v, g.gone[i])), gone: new Uint8Array(g.gone.length) })));
+  }
+  return u;
+}
 
 export class FlatPainter {
   private made = new Map<string, Decal3D & { fbo: WebGLFramebuffer; early?: boolean; base: string }>();
@@ -136,7 +148,9 @@ export class FlatPainter {
     const shot = (over: Partial<RenderInput['project']>, image: RenderInput['backgroundImage']) =>
       this.draw({ ...input, layers: [], backgroundImage: image, project: { ...project, crease: undefined, finish: BARE, ...over } }, reg);
     const none = { peels: undefined, burn: undefined, spill: undefined };
-    const frames = [shot({}, input.backgroundImage), shot(none, input.backgroundImage), shot({ ...none, background: { ...project.background, imageAssetId: null, color: '#ffffff' } }, null)];
+    // (burnt through: painted without the holes, so its char runs on up to the paper, wherever the outline of the 3D paper lies;
+    // through a hole Standard shows what is under the card, which is no mark)
+    const frames = [shot(hasHoles(project.burn) ? { burn: unholed(project.burn!) } : {}, input.backgroundImage), shot(none, input.backgroundImage), shot({ ...none, background: { ...project.background, imageAssetId: null, color: '#ffffff' } }, null)];
     return this.film(reg, frames, 'three-peels', PEEL_FS, ['u_with', 'u_none', 'u_noneW']);
   }
 

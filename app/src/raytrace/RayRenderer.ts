@@ -20,6 +20,7 @@ import type { OpenDoor } from '../mech/left';
 import { reachOf } from '../model/cardShapes';
 import { getPaperType } from '../model/papers';
 import { PAGE_IDS, type PageId } from '../model/pages';
+import { getStyle } from '../model/styles';
 import type { Project } from '../model/types';
 import type { Riser } from '../popup/photo';
 import { hashSeed } from '../util/random';
@@ -48,7 +49,7 @@ import { needsOf, needsOfCard, type Need } from './photo/needs';
 import { takeTracer, tracerFor } from './photo/ready';
 import { RESTARTED } from './photo/take';
 import { aimOf, evened, onPages, whiteOnPages } from './photo/standingWhite';
-import { exposureOf, flatOf, INTO, keptWarmth, makeSky, placeLamps, ROOM_SHARE, roomYaw, shareOut, skyFlat, turned, turnOf, whiteAt, type ShotLight } from './photo/light';
+import { exposureOf, flatOf, INTO, keptWarmth, makeSky, placeLamps, ROOM_SHARE, roomYaw, shareOut, skyFlat, turned, turnOf, usualRoomLight, whiteAt, withRoomLight, type ShotLight } from './photo/light';
 import { addSecond, hazeIn, mainWay } from './photo/places/second';
 import { masksOf, sheetTriangles } from './photo/redraw/keepMask';
 import { lying, shaded, shadowSteps, standing } from './photo/places/shadow';
@@ -513,10 +514,10 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     return this.gone || this.kit.gl.isContextLost();
   }
 
-  private async takePhoto(input: RenderInput, angle: PhotoAngle, size: { width: number; height: number; samples: number; things?: boolean; wall?: boolean; take?: Take; light?: Partial<ShotLight> }, on?: PhotoHooks): Promise<PixelImage> {
-    // (the light of this shot, or just as it was set; `light` says it outright, to copy the light of a real photo. dark: something takes light from the
+  private async takePhoto(input: RenderInput, angle: PhotoAngle, size: { width: number; height: number; samples: number; things?: boolean; wall?: boolean; take?: Take | null; light?: Partial<ShotLight> }, on?: PhotoHooks): Promise<PixelImage> {
+    // (the light of this shot, of the first one with the camera held still, or (null) just as it was set; `light` says it outright, to copy the light of a real photo. dark: something takes light from the
     // card, places/shadow.ts, and then the light falls off less by itself)
-    const { width, height, samples, things, take } = size, id = (this.photoFolded?.project ?? input.project).id, dark = !!take && !angle.clean && shaded(id, take.n), shot = take && lightOf(id, take.n, Math.hypot(input.project.canvas.widthPx, input.project.canvas.heightPx) * (25.4 / input.project.canvas.dpi), this.photoFolded?.shot.pose === 'standing'), light: ShotLight = { high: 1, loss: 1, ...shot, ...(dark && shot && { loss: 0.4 * shot.loss }), ...size.light, ...(size.light && { dusk: undefined }) }, rest = async (): Promise<void> => {
+    const { width, height, samples, things } = size, take: Take | null = size.take === undefined && !size.light ? { n: 0, words: [], still: true } : size.take ?? null, id = (this.photoFolded?.project ?? input.project).id, dark = !!take && !angle.clean && shaded(id, take.n), lit0 = (this.photoFolded?.project ?? input.project).lighting, shot = take ? withRoomLight(lightOf(id, take.n, Math.hypot(input.project.canvas.widthPx, input.project.canvas.heightPx) * (25.4 / input.project.canvas.dpi), this.photoFolded?.shot.pose === 'standing'), lit0.ambient, usualRoomLight(lit0, getStyle((this.photoFolded?.project ?? input.project).styleId).lighting)) : undefined, light: ShotLight = { high: 1, loss: 1, ...shot, ...(dark && shot && { loss: 0.4 * shot.loss }), ...size.light, ...(size.light && { dusk: undefined }) }, rest = async (): Promise<void> => {
       await breathe();
       if (on?.signal?.aborted) throw givenUp();
     };

@@ -310,7 +310,22 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
 - `onGlue.ts`: a bead is laid with a flat top and then drawn up into a dome (`matter/bead.ts`). Poured glitter was drowned in it: films now ride up on
   the dome, and paper and craft things press it flat under them.
 - Clear film gets no side (it was a dark line), and the cloth threads painted at the torn ends of duct tape go whole: their thick bits stayed as loose crumbs.
-- The cut side of a burnt card is charred wherever the outline is no longer the card's own (`fromScene3d.ts` `charredWall`).
+- **The rim of a burnt hole** (`shape/charred.ts`). One question decides, how far a spot is from what the fire took (`SheetMaterial.charred`, from the
+  same outline the hole is cut by): the face is char up to about half a mm from it, then brown; the cut side within 0.5 mm of it is char, so a
+  heart keeps its own pale sides; loose fibres within 1.2 mm are singed off. On a folded card the marks lie on the very face of the panel
+  (`standing.ts` `marksOn`), which near the fold is drawn along by up to 2 mm: only placed, they left a white line on the hole's side towards the fold.
+  The paper gets thin there: 25 % of the sheet at the very rim, whole 1 mm further in, smoothstep between, both faces coming in alike
+  (`RIM_SHARE`, `THINS_MM`; the share is chosen, not measured). Char only darkens what was painted: laid over a black scorch it was a paler line.
+- **The paper under the marks** (`FACE_MM`) is char itself for the last 0.3 mm. The marks' film lies 0.02 mm above it (`GAP_MM`): seen at a slant, past the
+  film's edge, a sliver of white paper was a thin grey line round the hole.
+- **Marks on a white card** (`offWhite`). The painter (`three/render/flat.ts`) makes the marks opaque where the card is lighter than 98 %: all of a
+  burnt white card was under a coat of plain white, without its paper. In a photo the card's colour is taken out of that picture again. And the
+  marks go on to the very edge of the card (`toEdges`): they ended half a mm short of it, in spots.
+- **Marks at the card's own edge** (`overSide`, `unmarked`). `toEdges` also has to know a picture that was cut close round its marks (every flat card's):
+  only the sides near the edge are carried on. The marks go over the cut side too, in the tone of the face beside them, and no loose fibre stands out where
+  the paper is marked. Without these three a row of white dots stood along the edge where the brown ran over it.
+- **A hole burnt in from the edge of a folded card** (`burntRings` in `three/scene3d/build.ts`, `SLIVER_MM`). The traced hole closes up to 0.4 mm inside the edge, so
+  a strip as thin as a hair was left across the gap. A hole nearer than 0.5 mm to the edge now takes the edge; 3D paper has the same outline.
 - Thread and yarn have light and grooves painted in; traced light darkened them a second time. `craft.ts` `evened` takes most of the painted shade back,
   and their sides are whole (the soft rim of the picture, drawn down the sides, was a comb of white lines).
 - In a photo yarn is no picture any more (`yarn.ts`): plies wound round each other, each with strands that turn the other way, a nap of short fibres along them,
@@ -358,20 +373,28 @@ with the processor almost fully taken by other programs; they have not been repe
   When the camera balances the white, 30 % of a warm lamp's colour stays: candlelight looks like candlelight. And in the evening it does not make
   the card as bright as by day (`EVENING`, 0.5 to 0.6 stops less with a lamp, candles or a fire as the main light; a dark card loses a third of that,
   or dark letters on it would be lost). The card's own Exposure comes on top (`exposureOf`); before, a photo ignored it.
-- **Light from shot to shot** (`casual.ts` `lightOf`, `ShotLight` in `light.ts`). A card's first shot is a window with its room (`hard` 0.35 to 0.6, 8 to 15 % of the light from the room, as low as before: 86 % of the
-  relief that a bare lamp gave on white card). The others get at least 5 % from the room by day (`ROOM_LEAST`); by lamp it may be less. About half of the others are
+- **Light from shot to shot** (`casual.ts` `lightOf`, `ShotLight` in `light.ts`). A card's first shot is a window with its room (`hard` 0.35 to 0.6, 20 to 28 % of the light from the room, as low as before: about 80 % of the
+  relief that a bare lamp gave on white card). The others get 10 to 50 % from the room by day, 21 % in the middle and less where the light is hard (`ROOM_LEAST`, `roomOf`); by lamp
+  it may be less. Measured in 16 real photos of paper (and two tables) in clear direct light with a hard shadow, spots set by hand, light in the shadow against light beside it in the
+  finished picture: 3.7 to 42 %, half of them 5.6 to 17.5, 10 in the middle. Shots 0 to 5 of a card of coloured paper had 2.8 to 9.3, 4.4 in the middle. About half of the others are
   `hard`: the main light is smaller and lower. In every shot the studio's three lamps overhead and the room give less than the Light tab says, in a hard one
   hardly anything, and the main light gives what they lose, so white paper stays as light. Reason, measured beside a real card of coloured paper: 40 % of
   the edges there are darker than half. The same card, glued as the program glues it, had 6 % under the studio light; without the lamps overhead
   27 %; without the second lamp still only 7 %. The room is next: with almost none of it the darkest place by a window goes from 21 to 4 of 255 (in 243
   photographers' pictures the darkest thousandth is at 8, half of them between 2 and 21). A sheet larger than `LARGE` from corner to corner
-  loses less per mm, or it would go past `MOST_DARKER`, which counts light, not pixel values. A photo without a shot number has the light as set.
-  To compare with a real photo: `take: { n, words: [], still: true }` gives all of a shot but leaves the camera where one asks;
-  `light: { second: 0 }` turns the second lamp off. **Measure shadows only in real shots, on a card as the program glues it**: pieces lifted by hand
+  loses less per mm, or it would go past `MOST_DARKER`, which counts light, not pixel values. **Room light** in the Light tab moves the room's share of every shot (`withRoomLight`): nothing happens at the number the card's style starts with, further right
+  shadows get lighter, further left deeper, and the ready lights go by their own number.
+  To compare with a real photo, call `take` without a shot number: that is the light of the first shot, with the camera where one asks (`take: { n, words: [], still: true }` for
+  another one). `take: null` gives the lamps just as the Light tab has them, with three soft ones overhead: nobody sees that light in the program, no bend of the paper shows in it, and it
+  is only there to check that nothing else changed.
+  `light: { second: 0 }` beside a shot number turns the second lamp off. **Measure shadows only in real shots, on a card as the program glues it**: pieces lifted by hand
   and light without a shot number gave numbers three to four times too good.
 - **The darkest places** (`black.ts`). In 108 photos of cards and paper the darkest thousandth, hundredth and twentieth of the picture are at 9, 18 and 36 of
   255; ours were at 22 to 39 and up, grey fog. More shadow is not the cure: the camera sets its black. After a shot is traced, `blackOf()` looks for its
   darkest places and takes part of that away, only below middle grey (`PIVOT`), so white and mid tones stay to a tenth of a step. A black card keeps its paper.
+- **The dark end of the curve** (`photo/wgsl.ts` `straight`). Below middle grey a shot goes down more gently than it did (and than `take: null` still does): with the steep end, black paper came
+  out at 0.010 of white where a real one has 0.019, and a shadow that keeps a tenth of the light kept a twentieth. White moves by less than a tenth of a step in the curve itself. The copy of the curve
+  in `places/shade.ts`, by which the second lamp and the shadows from outside are judged, is the old one on purpose: it is the stricter of the two by about 0.3 % on white paper.
 - **Camera** (`camera.ts`). Four ready angles. The distance follows from the card, and the camera stands on the side the light comes
   from, so that it falls across the card (against a low window the table glares and colours go pale). `bright` is the exposure: the
   brightest part of a white card is about 245 of 255 and nothing is clipped, as a phone does it with a white subject. The shoulder of the

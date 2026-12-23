@@ -110,17 +110,27 @@ const STEEP = [[0.8, 1], [0.5, 1]] as const;
  * lamp, for that is what shows the surface of the paper (0 to 0.25 of windowHeight; the relief of white card is 86 % of what the bare lamp gave).
  */
 const FIRST = [0.35, 0.6] as const, FIRST_LOW = 0.25;
-/** What walls and ceiling of the room give back in the first shot, share of all light. */
-const ROOM_FIRST = [0.08, 0.15] as const;
-/** And in the others never less than this by day, however bare the lamp: no room has black walls. (With 2 % the shade under a card was a hole.) */
-export const ROOM_LEAST = 0.05;
+/** What walls and ceiling of the room give back in the first shot, share of all light: a shadow in it is then about as light as in the middle one of the real photos (below). */
+const ROOM_FIRST = [0.2, 0.28] as const;
+/**
+ * And in the others by day. In 16 real photos of paper in clear direct light with a hard shadow, the shadow holds 3.7 to 42 % of the light beside it: half of them 5.6 to
+ * 17.5 %, the middle one 10 %. Before the camera's curve that is a room of a tenth to a half, a fifth in the middle. So: least and most, more often little than much.
+ */
+export const ROOM_LEAST = 0.1;
+const ROOM_MOST = 0.5;
+/** 0 to 1, evenly spread over the shots, and lower where the light is hard (`b` the hardness, itself even): a bare sun and a bright room seldom go together. */
+const between = (a: number, b: number): number => {
+  const w = 0.35, x = (1 - w) * a + w * (1 - b), z = Math.min(x, 1 - x), y = z < w ? (z * z) / (2 * w * (1 - w)) : (z - w / 2) / (1 - w);
+  return x < 0.5 ? y : 1 - y;
+};
+const roomOf = (u: number): number => ROOM_LEAST * (ROOM_MOST / ROOM_LEAST) ** (u ** 1.15);
 /** across: the card from corner to corner, mm. */
 export function lightOf(id: string, take: number, across = 0, stands = false): ShotLight {
   const u = dice(hash32(hashed(id), 77), take), hard = take ? (u(5) < 0.5 ? mix([0, 0.35], 2 * u(5)) : mix([0.6, 1], 2 * u(5) - 1)) : mix(FIRST, u(5));
-  const bare = take ? hard : mix([0.75, 1], u(5)), little = mix([0.07, 0.32], u(3) ** 1.5) * (1 - 0.8 * bare), lying = take ? ROOM_LEAST + 0.8 * little : mix(ROOM_FIRST, u(3));
+  const bare = take ? hard : mix([0.75, 1], u(5)), little = mix([0.07, 0.32], u(3) ** 1.5) * (1 - 0.8 * bare), lying = take ? roomOf(between(u(3), u(5))) : mix(ROOM_FIRST, u(3));
   // (by lamp or candle it is as it was, and the first shot bare: the room and the other lamps are too white there, and more of them made the evening cooler)
   const dusk = { hard: bare, high: mix([0.1, 1], u(0)), room: stands ? mix(STANDS, u(3)) * (1 - 0.35 * bare) : little, lying: stands ? little : undefined };
-  return { high: take ? mix([0.1, 1], u(0)) : (mix([0.1, 1], u(0)) * FIRST_LOW * (1 - u(5))) / (1 - hard), loss: (take ? uneven(u(1)) : mix([0.42, 0.7], u(1))) * Math.min(1, LARGE / Math.max(1, across)), turn: mix([-0.55, 0.5], u(2)), room: stands ? mix(STANDS, u(3)) * (1 - 0.35 * hard) : lying, lying: stands ? lying : undefined, dusk, steep: stands ? mix(STEEP[take ? 1 : 0], u(0)) : undefined, tint: mix([-1.6, 1.4], u(4)), hard };
+  return { high: take ? mix([0.1, 1], u(0)) : (mix([0.1, 1], u(0)) * FIRST_LOW * (1 - u(5))) / (1 - hard), loss: (take ? uneven(u(1)) : mix([0.42, 0.7], u(1))) * Math.min(1, LARGE / Math.max(1, across)), turn: mix([-0.55, 0.5], u(2)), room: stands ? Math.max(mix(STANDS, u(3)) * (1 - 0.35 * hard), lying + 0.05) : lying, lying: stands ? lying : undefined, dusk, steep: stands ? mix(STEEP[take ? 1 : 0], u(0)) : undefined, tint: mix([-1.6, 1.4], u(4)), hard };
 }
 
 /**

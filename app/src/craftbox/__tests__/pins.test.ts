@@ -89,4 +89,14 @@ describe('pin holes and what happens to the card', () => {
     expect(back.transform.x).toBe(p.canvas.widthPx - pins.transform.x);
     expect(craftSpec(front, back, 1).holes).toEqual([-5, 5, 2, -30, 5, 2]);
   });
+
+  it('on a top fold, the inside top shows the front top for bottom, the inside bottom shows the back left for right', () => {
+    for (const [from, open, mirror] of [['front', 'inside-left', 'y'], ['back', 'inside-right', 'x']] as const) {
+      const p = switchPage(foldCard(createProject(), 'top'), open);
+      const q = { ...p, sewnBack: undefined, opening: { ...p.opening!, parked: { ...p.opening!.parked, [from]: { ...(p.opening!.parked[from] ?? { face: p.opening!.parked.front!.face }), layers: [pins] } } } };
+      const [back] = backLayers(q) as CraftLayer[];
+      expect(back, from).toBeDefined();
+      expect([back.transform.x, back.transform.y], from).toEqual(mirror === 'x' ? [p.canvas.widthPx - pins.transform.x, pins.transform.y] : [pins.transform.x, p.canvas.heightPx - pins.transform.y]);
+    }
+  });
 });

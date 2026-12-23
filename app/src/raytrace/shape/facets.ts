@@ -2,6 +2,7 @@
  * A height field as few flat facets: every fold becomes a straight line from one corner point to the next, coarse where the sheet is calm,
  * fine where it was squashed. Edges are merged in the order of the error that makes (quadrics, Garland and Heckbert 1997).
  */
+import { cracksAlong, harmAt, nearBits, type Torn } from '../../crumple/cracks';
 export interface Facets { x: Float64Array; y: Float64Array; z: Float64Array; tris: Int32Array }
 
 /** `at`: height at mm. `step`: of the lattice it starts from. Stops when the next merge would be off by more than `off` mm, or at `least` corner points. */
@@ -231,29 +232,23 @@ export function* refolded(z: Float32Array, crack: Float32Array, w: number, h: nu
     out[k] = low + 0.5 * (up + Math.hypot(up, REST_MM));
   }
   yield;
-  // the cracks go along: onto the fold they belong to
+  // the cracks go along: what broke beside a straight fold broke along that fold; all others stay where they are
   const onFolds = (crack: Float32Array): Float32Array => {
-    const most = crack.reduce((m, v) => Math.max(m, v), 0), moved = new Float32Array(n).fill(most);
+    const moved = crack.slice(), most = crack.reduce((m, v) => Math.max(m, v), 0), torn: Torn[] = [];
     for (const { a, b, bend } of edges.values()) {
       if (bend < 0.12) continue;
-      const dx = f.x[b] - f.x[a], dy = f.y[b] - f.y[a], l = Math.hypot(dx, dy), parts = Math.max(1, Math.round(l / 0.6));
-      const deep = Array.from({ length: parts + 1 }, (_, i) => {
+      const dx = f.x[b] - f.x[a], dy = f.y[b] - f.y[a], l = Math.hypot(dx, dy), parts = Math.max(1, Math.round(l / 1.2)), pts: number[][] = [], harm: number[] = [];
+      for (let i = 0; i <= parts; i++) {
         const x = f.x[a] + (dx * i) / parts, y = f.y[a] + (dy * i) / parts;
         let d = most;
         for (let q = -CRACK_MM; q <= CRACK_MM; q += 0.5 * mm) d = Math.min(d, tap(crack, x + (dy / l) * q, y - (dx / l) * q));
-        return d > 0 ? Math.max(0, d - 0.6 * mm) : d; // (as near as the grid can tell; below 0 = inside a wide one)
-      });
-      // (where folds meet, all of them are near the one that cracked)
-      if (deep.filter((v) => v <= 0.05).length < 0.6 * deep.length) continue;
-      for (let i = 0; i < parts; i++) {
-        if (deep[i] > 0.05 && deep[i + 1] > 0.05) continue;
-        const ax = f.x[a] + (dx * i) / parts, ay = f.y[a] + (dy * i) / parts, bx = dx / parts, by = dy / parts;
-        for (let v = Math.max(0, Math.floor((Math.min(ay, ay + by) - 1) / mm)); v <= Math.min(h - 1, (Math.max(ay, ay + by) + 1) / mm); v++) for (let u = Math.max(0, Math.floor((Math.min(ax, ax + bx) - 1) / mm)); u <= Math.min(w - 1, (Math.max(ax, ax + bx) + 1) / mm); u++) {
-          const px = (u + 0.5) * mm - ax, py = (v + 0.5) * mm - ay, s = Math.min(1, Math.max(0, (px * bx + py * by) / (bx * bx + by * by))), k = v * w + u;
-          moved[k] = Math.min(moved[k], Math.hypot(px - s * bx, py - s * by) + deep[i] * (1 - s) + deep[i + 1] * s);
-        }
+        pts.push([x, y]); harm.push(harmAt(d - 0.3 * mm)); // (between two texels a hair looks farther off than it is)
       }
+      if (Math.max(...harm) > 0) torn.push({ pts, harm: harm.map((v, i) => Math.max(v, 0.6 * (harm[i - 1] ?? 0), 0.6 * (harm[i + 1] ?? 0))) });
     }
+    // (what lay beside such a fold is on it now)
+    for (const { pts } of torn) nearBits(pts.slice(1).map((p, i) => [pts[i][0], pts[i][1], 0, p[0], p[1], 0] as const), w, h, 1 / mm, 1 / mm, (k) => { moved[k] = most; }, 0.45 * CRACK_MM);
+    nearBits(cracksAlong(torn, 7, false), w, h, 1 / mm, 1 / mm, (k, d) => { if (d < moved[k]) moved[k] = d; });
     return moved;
   };
   return { z: out, crack: onFolds(crack), ...(pale ? { pale: onFolds(pale) } : {}) };

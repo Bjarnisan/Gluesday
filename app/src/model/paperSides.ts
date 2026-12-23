@@ -4,7 +4,8 @@
  *
  *   one plain colour, nothing printed on it   dyed all through: front, edge and back in that colour, tinted card too
  *   printed with a picture or a pattern       the paper type's own inside and back, white or cream; dyed paper: the sheet under the print
- *   foil, glitter, glossy photo, gift wrap    a skin on a pale sheet: always the paper type's own inside and back
+ *   foil, glitter, glossy photo, gift wrap,   a skin on a pale sheet: always the paper type's own inside and back
+ *   magazine page (its colour is ink)
  */
 import { getPaperType } from './papers';
 import type { Background, PaperType, RGB } from './types';
@@ -15,7 +16,7 @@ export interface Sides<C> {
   back: C;
 }
 
-const SKIN: ReadonlySet<string> = new Set(['foil', 'glitter', 'glossy-photo', 'wrapping']);
+const SKIN: ReadonlySet<string> = new Set(['foil', 'glitter', 'glossy-photo', 'wrapping', 'magazine']);
 /** The colour is a skin on a sheet of another colour. */
 export const hasSkin = (paper: PaperType): boolean => (paper.metallic ?? 0) > 0 || SKIN.has(paper.id);
 

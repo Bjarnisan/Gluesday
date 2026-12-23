@@ -6,7 +6,7 @@
  * and only the diffuse law and the surface inputs are ours. The price is a fixed three version: every splice
  * checks its anchor and throws with a clear message when three changed (patchShader; unit test in __tests__).
  *
- * Defines: P_WALL, P_ALBEDO, P_INK, P_COPY (photocopy toner), P_SCREEN, P_THIN, P_SEE, P_CRUMPLE, P_WAVE, P_FLAKES, P_BACKINK, P_FIELDS, P_RAW, P_LIP, P_TRACE, P_DYED, P_TORN, P_WEAR, P_EDGE
+ * Defines: P_WALL, P_CHAR (a side fire made, needs P_EDGE), P_FIRE (the faces near fire, aNearFire), P_ALBEDO, P_INK, P_COPY (photocopy toner), P_SCREEN, P_THIN, P_SEE, P_CRUMPLE, P_WAVE, P_FLAKES, P_BACKINK, P_FIELDS, P_RAW, P_LIP, P_TRACE, P_DYED, P_TORN, P_WEAR, P_EDGE
  * (needs aEdgeMm), P_NO_ENV_DIFFUSE.
  */
 import { ShaderChunk } from 'three';
@@ -15,6 +15,7 @@ import { FLOC_GLSL } from '../../sheet/flocs';
 import { BITS_GLSL, OWN_TAPS_GLSL } from './paperTiles';
 import { CRUMPLE_CELLS, FACET_CELLS, FIBRE_TILE_MM, FORM_CELLS, TOOTH_CELLS } from './textures';
 import { MOMENT_RANGE, SLOPE_RANGE } from './noise';
+import { CHAR_FACE_MM, CHAR_SIDE } from './charSide';
 
 const f = (v: number): string => (Number.isInteger(v) ? `${v}.0` : String(v));
 
@@ -25,6 +26,10 @@ varying vec2 vSheetUv;
 #ifdef P_EDGE
 attribute float aEdgeMm;
 varying float vEdgeMm;
+#endif
+#ifdef P_FIRE
+attribute float aNearFire;
+varying float vNearFire;
 #endif
 #ifdef P_THIN
 uniform float pThickMm;
@@ -42,6 +47,9 @@ vPaperMm = aPaperMm;
 vSheetUv = uv;
 #ifdef P_EDGE
 vEdgeMm = aEdgeMm;
+#endif
+#ifdef P_FIRE
+vNearFire = aNearFire;
 #endif
 `;
 
@@ -117,6 +125,13 @@ uniform vec3 pCoreCol;
 #ifdef P_WALL
 uniform vec2 pWall;        // thickness mm, darker centre ply
 #endif
+#if defined( P_CHAR ) || defined( P_FIRE )
+uniform vec3 pChar;        // P_CHAR: a side fire made is char (needs vEdgeMm: mm inside the sheet's own outline); P_FIRE: the faces near it
+#endif
+#ifdef P_FIRE
+varying float vNearFire;   // 1 - mm to the fire's outline
+#endif
+float pCharK = 0.0;        // how much of this spot is char
 
 // set by the surface block, read by the patched light equations
 vec3 pNd;                  // normal that diffuse light sees
@@ -437,6 +452,15 @@ const FRAG_SURFACE = /* glsl */ `
     float mid = smoothstep( 0.12, 0.3, 0.5 - abs( mm.y / pWall.x - 0.5 ) );
     col = mix( col, vec3( pLuma( col ) ), 0.12 ) * ( 1.0 - pWall.y * mid );
     col *= 1.0 + 0.04 * clamp( hF, -2.0, 2.0 );
+    #ifdef P_CHAR
+      pCharK = smoothstep( ${f(CHAR_SIDE.from)}, ${f(CHAR_SIDE.full)}, vEdgeMm );
+    #endif
+  #endif
+  #ifdef P_FIRE
+    pCharK = max( pCharK, 1.0 - smoothstep( ${f(CHAR_FACE_MM - 0.05)}, ${f(CHAR_FACE_MM)}, 1.0 - vNearFire ) );
+  #endif
+  #if defined( P_CHAR ) || defined( P_FIRE )
+    col = mix( col, pChar, pCharK );
   #endif
 
   float NV = saturate( dot( normal, V ) );
@@ -462,6 +486,8 @@ const FRAG_SURFACE = /* glsl */ `
     #ifdef P_BACKINK
       pTrans *= sqrt( backInk );
     #endif
+    // char lets no light through (else a side seen edge-on glows grey with what comes from behind it)
+    pTrans *= 1.0 - pCharK;
   #endif
   #ifdef P_SEE
     // the given colour is the sheet on white: over black it is darker, and what lies below is added in FRAG_SEE. The light below
@@ -578,6 +604,16 @@ const FRAG_COAT = /* glsl */ `
   material.specularColor *= 1.0 - pCoatK;
   material.specularColorBlended *= 1.0 - pCoatK;
   material.specularF90 *= 1.0 - pCoatK;
+#endif
+#if defined( P_CHAR ) || defined( P_FIRE )
+  // char is matte: a side seen edge-on (the rim of a hole) would otherwise mirror the room as a pale line round it
+  float pMatte = 1.0 - 0.95 * pCharK;
+  material.specularColor *= pMatte;
+  material.specularColorBlended *= pMatte;
+  material.specularF90 *= pMatte;
+  #ifdef USE_CLEARCOAT
+    material.clearcoat *= pMatte;
+  #endif
 #endif
 `;
 

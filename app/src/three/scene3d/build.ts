@@ -12,7 +12,7 @@ import { meanColor, pieceSides, sheetHex } from '../../build/pieceColour';
 import { fbm2D } from '../../geometry/noise';
 import { marchingSquares } from '../../geometry/contour';
 import { decodeBurn, hasHoles, sampleBurn } from '../../model/burn';
-import { cutAway, keptInside, liesWithin } from '../../geometry/cutAway';
+import { cutAway, distanceTo, keptInside, liesWithin } from '../../geometry/cutAway';
 import { ownEdgeAt } from '../../build/ownTear';
 import { colouredThrough, sidesOf } from '../../model/paperSides';
 import { bounds, pointInRing, type Ring } from '../../geometry/polygon';
@@ -46,6 +46,7 @@ import { liesOnHotGlue } from '../../glue/onHot';
 
 import { craftSolids, raiseOnCraft, type CraftSite } from './craft';
 import { prisms, type Block } from './solids';
+import { burntLeft, fireDistance } from './burntRim';
 import { addFringe, fringeOf } from './fringe';
 import { cleanRings, clipRing, triangulateSteps, type Tri2D } from './triangulate';
 import type { Hole, Kept, Lies, PhotoShape, Tear } from './photo';
@@ -66,6 +67,26 @@ const FILM_MM = 0.02;
 export const PEELS_ID = 'card#peels';
 /** A folded card: the marks film of each page is its own (ui/pages/card3d/book.ts poseBook), painted from that page. */
 export const marksId = (page: PageId): string => `${PEELS_ID}|${page}`;
+/** Mesh3D.nearFire of points (x, y at `stride`), from the distance to the fire's outline. */
+export function nearFireOf(xy: Float32Array, stride: number, fire: (x: number, y: number) => number): Float32Array {
+  const out = new Float32Array(xy.length / stride);
+  for (let i = 0; i < out.length; i++) out[i] = Math.max(0, 1 - fire(xy[stride * i], xy[stride * i + 1]));
+  return out;
+}
+/**
+ * Each side of a mesh (its 'wall' group) told how far it lies inside the sheet's own outline, mm (Mesh3D.edgeMm): 0 on its own cut
+ * edge, more where fire made the side, which 3D paper draws char (three/material CHAR_SIDE).
+ */
+export function sidesFrom(m: Mesh3D, own: (x: number, y: number) => number, fire?: (x: number, y: number) => number): void {
+  // (and every point told how near fire came: Mesh3D.nearFire)
+  if (fire) m.nearFire = nearFireOf(m.position, 3, fire);
+  const g = m.groups.find((q) => q.part === 'wall');
+  if (!g) return;
+  for (let k = g.start; k < g.start + g.count; k++) {
+    const v = m.index[k];
+    m.edgeMm[v] = Math.max(0, own(m.position[3 * v], m.position[3 * v + 1]));
+  }
+}
 export const pageOfMarks = (id: string): PageId | null => (id.startsWith(`${PEELS_ID}|`) ? (id.slice(PEELS_ID.length + 1) as PageId) : null);
 /** Vinyl of a clear sticker. */
 const STICKER_MM = 0.08;
@@ -160,6 +181,8 @@ interface SheetSpec {
   grain: number;
   /** At so far from the edge, and at sheet mm (a torn edge in a final picture is another one at every spot). */
   thickness: (edgeMm: number, u?: number, v?: number) => number;
+  /** Its underside raised off what it lies on at sheet mm (burnt paper thins from both faces: burntRim.ts). */
+  under?: (u: number, v: number) => number;
   tear?: Tear;
   /** Torn along a part of its outline: its thickness there is another, so it is asked for with the spot. */
   ripped?: boolean;
@@ -236,7 +259,7 @@ function* sheetMesh(tri: Tri2D, s: SheetSpec, bottom: Grid | number, plus?: (X: 
     const d = onRim[i] ? 0 : Math.max(0, s.edge(u, v));
     const z = kinks ? zAt(X, Y) + kinks(X, Y) : zAt(X, Y);
     position.set([X + F.a * inX[i] + F.c * inY[i], Y + F.b * inX[i] + F.d * inY[i], z + s.thickness(d, u, v)], 3 * i);
-    position.set([X, Y, s.tear ? z + s.thickness(100) * s.tear.hollow(u, v) : z], 3 * (n + i));
+    position.set([X, Y, (s.tear ? z + s.thickness(100) * s.tear.hollow(u, v) : z) + (s.under ? s.under(u, v) : 0)], 3 * (n + i));
     let gx = 0, gy = 0;
     if (typeof bottom !== 'number') {
       gx = (zAt(X + H, Y) - zAt(X - H, Y)) / (2 * H);
@@ -945,6 +968,13 @@ export class SceneBuilder {
       thickness: tear ? (_, u, v) => (u === undefined ? thick : thick * tear.share(u, v!)) : () => thick, ...(tear ? { tear } : {}),
       stiffness: 1, wave: 0, waveLength: 40, waveSeed: 0, raster: false, bevel: tear ? 0 : Math.min(0.12, 0.25 * thick), decal: null,
     };
+    if (project.burn && !this.photo) {
+      // thin where fire took it, from both faces alike; whole again a millimetre in, and wherever no fire came near
+      // (a photo thins it itself, in finer triangles: raytrace/shape/charred.ts thinBurnt; both at once would turn the rim inside out)
+      const fire = fireDistance(spec.rings, toRim), whole = spec.thickness;
+      spec.thickness = (d, u, v) => (u === undefined ? whole(d) : (whole(d, u, v) * (1 + burntLeft(fire(u, v!)))) / 2);
+      spec.under = (u, v) => (thick * (1 - burntLeft(fire(u, v)))) / 2;
+    }
     used.add('card');
     const key = `${spec.outlineKey}|${thick}|${project.id}|${paper.stiffness}|${this.lies}${this.crease ? `|${this.crease.key}` : ''}${this.photo ? `|${this.photo.key}` : ''}`;
     let hit = this.meshes.get('card');
@@ -954,6 +984,7 @@ export class SceneBuilder {
       for (let j = 0; j < under.h; j++) for (let i = 0; i < under.w; i++) under.z[j * under.w + i] = bow(i * under.cell, -H + j * under.cell);
       const tri = (yield* this.triFor(spec))!;
       hit = { key, value: { mesh: yield* this.inParts(this.folds ? sheetMesh(tri, spec, makeGrid(0, -H, W, 0, 0, 2), this.folds.z) : sheetMesh(tri, spec, under, undefined, this.kept?.z)), top: null } };
+      if (project.burn) sidesFrom(hit.value.mesh, toRim, fireDistance(spec.rings, toRim));
       this.meshes.set('card', hit);
     }
     const img = input.backgroundImage;
@@ -968,7 +999,7 @@ export class SceneBuilder {
     const material: SheetMaterial = {
       paper, thicknessMm: thick, faceColor: face, coreColor: core, backColor: back, ownColour: colouredThrough(paper, !!img),
       albedo: null, picture, fields: null, mmPerTexel: 1, decal: null, backUp: false, cut: bg.edge, tornBandMm: lines ? tornBand(paper) : 0,
-      translucency: 0, gloss: bg.paper.gloss ?? paper.gloss, metallic: paper.metallic ?? 0, seed: hashSeed(project.id, 'card'), clouds: cloudsAt(300 * hash01(project.id, 'bx'), 300 * hash01(project.id, 'by'), W >= H ? 0 : Math.PI / 2, W >= H ? 0 : Math.PI / 2), ...(project.burn ? { charred: true } : {}),
+      translucency: 0, gloss: bg.paper.gloss ?? paper.gloss, metallic: paper.metallic ?? 0, seed: hashSeed(project.id, 'card'), clouds: cloudsAt(300 * hash01(project.id, 'bx'), 300 * hash01(project.id, 'by'), W >= H ? 0 : Math.PI / 2, W >= H ? 0 : Math.PI / 2), ...charredBy(project, W, H),
     };
     return {
       id: 'card', layerId: null, kind: 'card', mesh: hit.value.mesh, meshVersion: String(hashSeed(key)),
@@ -1018,7 +1049,7 @@ export class SceneBuilder {
       id: PEELS_ID, layerId: null, kind: 'film', mesh: hit.value.mesh, meshVersion: String(hashSeed(key)), materialVersion: String(hashSeed(burn?.data ?? '', spill?.data ?? '', ...peels.flatMap((p) => [p.seed, p.strength, p.x, p.y]))),
       material: {
         paper: getPaperType('printer'), thicknessMm: FILM_MM, faceColor: face, coreColor: face, backColor: face, albedo: null, picture: null, fields: null, mmPerTexel: 1,
-        decal: spec.decal, backUp: false, cut: 'clean', tornBandMm: 0, translucency: 0, gloss: 0.1, metallic: 0, seed: hashSeed(PEELS_ID),
+        decal: spec.decal, backUp: false, cut: 'clean', tornBandMm: 0, translucency: 0, gloss: 0.1, metallic: 0, seed: hashSeed(PEELS_ID), ...charredBy(input.project, W, H),
       },
       piece: null, castsShadow: false,
     };
@@ -1500,13 +1531,30 @@ function firedRings(project: Project, W: number, H: number, gone: boolean): Ring
   return marchingSquares(field, w, h, 0.5, { minVertices: 6 }).map((r) => r.map(([x, y]) => [(x / w) * W, (-y / h) * H] as [number, number]));
 }
 
+/** Beyond this no spot is asked how near the fire was, mm. */
+const FIRE_MM = 8;
+/** How far a spot of the card is from what fire took of it (SheetMaterial.charred), worked out only when it is asked. */
+export function charredBy(project: Project, W: number, H: number): Pick<SheetMaterial, 'charred'> {
+  if (!hasHoles(project.burn)) return {};
+  let near: ((x: number, y: number) => number) | null = null;
+  return { charred: (x, y) => (near ??= distanceTo(firedRings(project, W, H, true) ?? [], FIRE_MM))(x, y) };
+}
+
+/**
+ * A hole this near to the edge of the card has taken the edge, mm: where the fire map runs out over the edge the tracing closes the hole up to half a
+ * lattice step inside it, and a strip of paper as thin as a hair was left standing across the gap.
+ */
+const SLIVER_MM = 0.5;
+
 /**
  * A page of a folded card that fire went through: its outline (its shape's, or the rectangle) without what burnt away, sheet mm, y up;
  * null: nothing burnt away. Holes clear of the edge are cut exactly; where the fire took the edge the outline is traced anew.
  */
 export function burntRings(project: Project, W: number, H: number): Ring[] | null {
-  const holes = hasHoles(project.burn) ? firedRings(project, W, H, true) : null;
-  if (!holes?.length) return null;
+  const fired = hasHoles(project.burn) ? firedRings(project, W, H, true) : null;
+  if (!fired?.length) return null;
+  const over = (v: number, size: number): number => (v < SLIVER_MM ? -1 : v > size - SLIVER_MM ? size + 1 : v);
+  const holes = fired.map((r) => r.map(([x, y]) => [over(x, W), -over(-y, H)] as [number, number]));
   const outline = rimOf(project)?.rings ?? [[[0, 0], [W, 0], [W, -H], [0, -H]]];
   return liesWithin(holes, outline) ? [...outline, ...holes] : cutAway(holes, outline);
 }

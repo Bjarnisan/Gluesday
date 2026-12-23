@@ -65,6 +65,23 @@ export const HINGE_EDGE: Record<FoldKind, Record<PageId, 'left' | 'right' | 'top
   top: { front: 'top', 'inside-left': 'bottom', 'inside-right': 'top', back: 'top' },
 };
 
+/**
+ * The page on the other face of the same leaf. The sheet turns over on the fold's own axis (export/fold.ts), so for both folds the
+ * front is backed by the inside left (or top), and the back by the inside right (or bottom).
+ */
+export const OTHER_FACE: Record<PageId, PageId> = { front: 'inside-left', 'inside-left': 'front', 'inside-right': 'back', back: 'inside-right' };
+
+/**
+ * How a spot on a page comes out on the other face of its leaf (OTHER_FACE), each page the right way up: left for right ('x') or
+ * top for bottom ('y'). Two faces with the fold on opposite edges are mirrored across it; with the fold on the same edge (the back
+ * of a top fold, turned half round, and the inside bottom) along it.
+ */
+export function otherFaceAxis(fold: FoldKind, page: PageId): 'x' | 'y' {
+  const here = HINGE_EDGE[fold][page], there = HINGE_EDGE[fold][OTHER_FACE[page]];
+  const across = here === 'top' || here === 'bottom' ? 'y' : 'x';
+  return here === there ? (across === 'x' ? 'y' : 'x') : across;
+}
+
 export function pageLabel(page: PageId, fold: FoldKind): string {
   if (page === 'front') return 'Front';
   if (page === 'back') return 'Back';

@@ -7,6 +7,7 @@
 import type { YarnLine } from '../craftbox/sprites';
 import { SQUEEZED, seated, squeezedGlue } from './shape/squeezed';
 import { laidLines, yarnFibres, yarnMeshes, type YarnLook } from './shape/yarn';
+import { PEELS_ID } from '../three/scene3d/build';
 import { WET_WHITE } from '../three/scene3d/glue';
 import { brokenColour, openedFibres } from './shape/creases';
 import { ambientAt, type Ink3D, type Scene3D, type Sheet3D, type Skin3D, type Solid3D } from '../three/scene3d';
@@ -25,6 +26,7 @@ import type { Quality } from './quality';
 import { hashSeed } from '../util/random';
 import { finish } from '../util/steps';
 import { barePaper, withoutBand } from './shape/bare';
+import { CHAR, FACE_MM, WALL_MM, byFire, charredFilm, offWhite, overSide, singed, thinBurnt, toEdges, unmarked, type InMarks } from './shape/charred';
 import { edgeSteps, type EdgeBody } from './shape/edges';
 import { filmSide, rimOf, withoutPaintedHairs } from './shape/film';
 import { edgeLookOf, feltColour } from './shape/look';
@@ -142,21 +144,19 @@ function* edgeOf(s: Sheet3D, cardMm: readonly [number, number]): Generator<void,
   if (!e) edges.set(s.mesh, (e = yield* edgeSteps(sheetMeshes(s)[2], edgeLookOf(s, cardMm))));
   return e;
 }
+/** What burnt, spilt and torn off paper left on the card. */
+const marks = (s: Sheet3D, painted: RtFilm): RtFilm => {
+  const { charred } = s.material, [x0, y0, x1, y1] = s.material.decal!.rect, own = offWhite(painted);
+  const whole = toEdges(own, [x1 - x0, y1 - y0]);
+  return charred ? charredFilm(whole, [x0, y0, x1, y1], charred) : whole;
+};
+/** Where a spot of the card is in that picture. */
+const inMarks = (s: Sheet3D): InMarks => {
+  const [x0, y0, x1, y1] = s.material.decal!.rect, was = s.material.drawnAt;
+  return (x, y) => { const [X, Y] = was ? was(x, y) : [x, y]; return [(X - x0) / (x1 - x0), (-Y - y0) / (y1 - y0)]; };
+};
 /** A loose fibre: so thin that a ray must not start far inside it. */
 const FIBRE_MM = 0.012;
-
-/** Paper that fire has eaten into. */
-const CHAR: V3 = [0.012, 0.01, 0.009];
-/** The cut side of a burnt card: where the outline is no longer the card's own, fire made it. */
-function charredWall(m: RtMesh, w: number, h: number): [RtMesh, RtMesh] {
-  const parts: [number[], number[]] = [[], []], { positions: P, indices: I } = m;
-  for (let t = 0; t < I.length; t += 3) {
-    let x = 0, y = 0;
-    for (let c = 0; c < 3; c++) { x += P[3 * I[t + c]] / 3; y += P[3 * I[t + c] + 1] / 3; }
-    parts[Math.min(x, y, w - x, h - y) > 0.25 ? 1 : 0].push(I[t], I[t + 1], I[t + 2]);
-  }
-  return parts.map((p) => ({ ...m, indices: Uint32Array.from(p) })) as [RtMesh, RtMesh];
-}
 
 /** Glue rougher than this was brushed out and dried dull: a film, not the glossy body of a bead. */
 const DULL_GLUE = 0.5;
@@ -208,7 +208,8 @@ function layYarn(sc: Scene3D, yarns: NonNullable<AdapterOptions['yarn']>): { sc:
 }
 
 /** The same in small parts, one sheet at a time, for a page that has to answer in between. */
-export function* fromScene3DSteps(scene: Scene3D, o: AdapterOptions): Generator<void, RtScene> {
+export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<void, RtScene> {
+  const scene = o.quality === 'photo' ? thinBurnt(given) : given;
   const { sc, made: yarns, beside } = o.quality === 'photo' && o.yarn?.size ? layYarn(scene, o.yarn) : { sc: scene, made: new Map() as Yarns, beside: new Set<Solid3D>() };
   const materials: RtMaterial[] = [];
   const textures: RtTexture[] = [];
@@ -254,9 +255,10 @@ export function* fromScene3DSteps(scene: Scene3D, o: AdapterOptions): Generator<
     beads.set(s, beside.has(s) ? seated(made.bead) : made.bead);
     rises.push({ above, rise: made.rise });
   }
+  const peels = photo ? sc.sheets.find((q) => q.id === PEELS_ID) : undefined, painted0 = peels && o.films?.get(PEELS_ID), marked = peels && painted0 ? { film: marks(peels, painted0), at: inMarks(peels) } : null;
   /** A painted face, and under one that casts a shadow a second face that dims what comes up through it. */
   const addFilm = (s: Sheet3D, painted: RtFilm, ink?: Ink3D): void => {
-    const film = photo && s.kind === 'tape' && !ink ? withoutPaintedHairs(painted, painted.crop[2] * (s.material.decal!.rect[2] - s.material.decal!.rect[0])) : photo && !ink && s.kind === 'film' && o.stick?.has(s.layerId ?? '') ? driedStick(painted) : painted;
+    const film = photo && s.kind === 'tape' && !ink ? withoutPaintedHairs(painted, painted.crop[2] * (s.material.decal!.rect[2] - s.material.decal!.rect[0])) : photo && !ink && s.kind === 'film' && o.stick?.has(s.layerId ?? '') ? driedStick(painted) : marked && !ink && s === peels ? marked.film : painted;
     const [cx, cy, cw, ch] = film.crop, flat = sheetMeshes(s)[0], front = rises.length && !ink && s.kind === 'film' ? lifted(flat, rises.flatMap((q) => (q.above <= sc.sheets.indexOf(s) ? [q.rise] : []))) : flat, uvs = ink ? inkUvs(s, ink) : front.uvs!;
     const g = s.mesh.groups[0], indices = paintedTriangles(film, uvs, s.mesh.index, g.start, g.count);
     if (!indices.length) return;
@@ -386,7 +388,14 @@ export function* fromScene3DSteps(scene: Scene3D, o: AdapterOptions): Generator<
     const uvs = pic ? ms[0].uvs!.map((u, i) => u * pic.scale[i & 1] + pic.offset[i & 1]) : ms[0].uvs;
     // (where the card's own skin was torn off there is no picture and no coating)
     const [skin, bare] = photo ? withoutBand(s, ms[0], sc.widthMm, sc.heightMm) : [ms[0], null];
-    out.push({ ...skin, uvs, material: front }, { ...ms[1], uvs, material: back });
+    // (no sheen on char: it is as dull as soot)
+    const fire = photo ? m.charred : undefined, char = fire ? add({ ...look.wall, transmit: 0, color: CHAR, matter: undefined, roughness: 1, f0: 0 }) : -1;
+    for (const [face, is] of [[{ ...skin, uvs }, front], [{ ...ms[1], uvs }, back]] as const) {
+      // (the marks lie a hair over the paper: past their edge its white was a thin line round the hole)
+      const [pale, dark] = fire ? byFire(face, fire, FACE_MM) : [face, null];
+      out.push({ ...pale, material: is });
+      if (dark?.indices.length) out.push({ ...dark, material: char });
+    }
     if (bare) out.push({ ...bare, material: add(barePaper(behind(look.front, look.back), look.back, v3(m.faceColor), look.wall.color, !!face)) });
     if (cracks && s.cracked) {
       // (where the print broke in a crumpled card the white of the paper shows; a sheet of one colour all through is only paler there)
@@ -395,12 +404,14 @@ export function* fromScene3DSteps(scene: Scene3D, o: AdapterOptions): Generator<
       if (indices.length) out.push({ ...ms[0], positions: ms[0].positions.map((v, i) => (i % 3 === 2 ? v + FILM_STEP : v)), uvs: at, indices, material: add({ color: brokenColour(m), texture: tex(cracks.tex), transmit: 0, thicknessMm: 0.01, roughness: 0.8, f0: 0, tooth: 0, film: { crop: cracks.crop, shadow: false } }) });
     }
     const edge = photo ? yield* edgeOf(s, [sc.widthMm, sc.heightMm]) : null;
-    const side = edge?.side ?? ms[2], [plain, burnt] = photo && m.charred ? charredWall(side, sc.widthMm, sc.heightMm) : [side, null];
+    const side = edge?.side ?? ms[2], [plain, burnt] = fire ? byFire(side, fire, WALL_MM) : [side, null], left = (q: RtMesh): RtMesh => (fire ? singed(q, fire) : q);
     if (plain.indices.length) out.push({ ...plain, material: wall });
-    if (burnt) out.push({ ...burnt, material: add({ ...look.wall, transmit: 0, color: CHAR, matter: undefined }) });
-    if (edge?.felt) out.push({ ...edge.felt, material: add({ ...look.wall, thicknessMm: FIBRE_MM, color: feltColour(paleFibres(look.wall.color, 0.02)) }) });
-    if (edge?.ripped) out.push({ ...edge.ripped, material: add({ ...look.wall, thicknessMm: FIBRE_MM, color: feltColour(paleFibres(look.wall.color)) }) });
-    if (edge?.hairs) out.push({ ...edge.hairs, material: add({ ...look.wall, thicknessMm: FIBRE_MM, ...(m.cut === 'torn' ? { color: feltColour(paleFibres(look.wall.color)) } : {}) }) });
+    const own = s.kind === 'card' ? marked : null, over = own && overSide(plain, own.film, own.at);
+    if (over) out.push({ ...over, material: add({ color: [1, 1, 1], texture: tex(own.film.tex), transmit: 0, thicknessMm: 0.01, roughness: 0.8, f0: 0, tooth: 0, film: { crop: own.film.crop, shadow: false } }) });
+    if (burnt?.indices.length) out.push({ ...burnt, material: char });
+    if (edge?.felt) out.push({ ...left(edge.felt), material: add({ ...look.wall, thicknessMm: FIBRE_MM, color: feltColour(paleFibres(look.wall.color, 0.02)) }) });
+    if (edge?.ripped) out.push({ ...left(edge.ripped), material: add({ ...look.wall, thicknessMm: FIBRE_MM, color: feltColour(paleFibres(look.wall.color)) }) });
+    if (edge?.hairs) out.push({ ...(own ? unmarked(left(edge.hairs), own.film, own.at) : left(edge.hairs)), material: add({ ...look.wall, thicknessMm: FIBRE_MM, ...(m.cut === 'torn' ? { color: feltColour(paleFibres(look.wall.color)) } : {}) }) });
     tag();
   }
   yield;

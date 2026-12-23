@@ -11,7 +11,7 @@ import { sheetMaterials } from '../../raytrace/materials';
 import { buildScene3D, hexLinear, type Sheet3D } from '../../three/scene3d';
 import { pieceSides } from '../pieceColour';
 
-const RED = '#c0202a', GREEN = '#1f7a3c', SKINS: PaperTypeId[] = ['foil', 'glitter', 'glossy-photo', 'wrapping'];
+const RED = '#c0202a', GREEN = '#1f7a3c', SKINS: PaperTypeId[] = ['foil', 'glitter', 'glossy-photo', 'wrapping', 'magazine'];
 const hex = (c: RGB): RGB => c;
 
 let E: typeof import('../../engine/Engine');

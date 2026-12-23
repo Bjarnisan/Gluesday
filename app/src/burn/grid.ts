@@ -4,7 +4,7 @@
  */
 import { decodeBurn, emptyGrid, encodeBurn, mirrorBurn, sampleBurn, type BurnMap } from '../model/burn';
 import { groupIndex } from '../model/groups';
-import { openPage, pageContent, type PageId } from '../model/pages';
+import { openPage, OTHER_FACE, otherFaceAxis, pageContent, type PageId } from '../model/pages';
 import { getPaperType } from '../model/papers';
 import { pxPerMm } from '../model/units';
 import { mat3Apply, mat3Invert, mat3Mul, mat3Translate, type Mat3 } from '../render/glkit';
@@ -228,9 +228,6 @@ export interface BurnResult {
   back?: { page: PageId; burn: BurnMap };
 }
 
-/** The page on the other face of the board. The sheet turns over on the fold's own axis (export/fold.ts), so for both folds the
- *  front is backed by the inside left (or top) and the back by the inside right (or bottom); only the mirror's axis differs. */
-const BACK: Record<PageId, PageId> = { front: 'inside-left', 'inside-left': 'front', 'inside-right': 'back', back: 'inside-right' };
 
 function darker(hex: string, t: number): string {
   const n = parseInt(hex.slice(1, 7), 16);
@@ -380,8 +377,8 @@ export function burnResult(g: CardGrid, shapes: Shapes): BurnResult {
   }
 
   if (project.opening && out.card) {
-    const page = BACK[openPage(project)];
-    const axis = project.opening.fold === 'side' ? 'x' : 'y';
+    // (the other face of the same leaf: the back of a top fold and the inside bottom left for right, model/pages.ts)
+    const page = OTHER_FACE[openPage(project)], axis = otherFaceAxis(project.opening.fold, openPage(project));
     const mirrored = mirrorBurn(out.card, axis === 'x' ? project.canvas.widthPx : project.canvas.heightPx, axis);
     const was = pageContent(project, page).burn;
     const a = decodeBurn(mirrored);
