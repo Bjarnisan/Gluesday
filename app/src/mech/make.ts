@@ -18,7 +18,7 @@ import type { GroupSet } from '../model/groups';
 import type { ID, Layer, MechKind, MoveTag, Project, ShapeLayer, Vec2 } from '../model/types';
 import { Rng, newId, randomSeed } from '../util/random';
 import { apply, frameToLocal, hingeMm, inv, layerToCard, type Side } from './frames';
-import { EDGE_MM, fitOn, spill, sweptBox } from './room';
+import { cutReach, EDGE_MM, fitOn, spill, sweptBox } from './room';
 import { MECH_NAMES } from './tag';
 
 export interface Box {
@@ -150,7 +150,8 @@ export function makeMechanism(p: Project, a: MakeArgs): Made {
   const box = b && { x0: b.x0 / k, y0: b.y0 / k, x1: b.x1 / k, y1: b.y1 / k };
   const at: Vec2 = a.at ? [a.at[0] / k, a.at[1] / k] : [W / 2, H / 2];
   const rng = new Rng(randomSeed());
-  const edge = EDGE_MM + (1 - a.skill) * (a.kind === 'pullup' ? 2.2 : 1);
+  // (the play of the parts is in the room they swing through: sweptBox)
+  const edge = EDGE_MM + cutReach(a.skill);
   /** Arms and legs shorter than they would like to be. */
   let trim = 1;
   const build = { flap, pullup, jack, wheel }[a.kind];
@@ -158,7 +159,7 @@ export function makeMechanism(p: Project, a: MakeArgs): Made {
   if (typeof plan === 'string') return { ok: false, reason: plan };
   let block = pile(plan);
   let note: string | undefined;
-  const room = () => sweptBox(block, id, k, outline);
+  const room = () => sweptBox(block, id, k, outline, a.skill);
 
   if (a.kind === 'flap' && picked.length) {
     // (it has to stay over its picture, wherever that is)
@@ -221,7 +222,7 @@ export function makeMechanism(p: Project, a: MakeArgs): Made {
 
   /** The edge a door hangs from: the first one from which it opens over the card. */
   function bestSide(sides: readonly Side[], slack: number, door: (side: Side) => Layer): Side {
-    const all = sides.map((s) => over(sweptBox([door(s)], id, k, outline)));
+    const all = sides.map((s) => over(sweptBox([door(s)], id, k, outline, a.skill)));
     const least = Math.min(...all);
     return sides[all.findIndex((v) => v <= least + slack * k)];
   }

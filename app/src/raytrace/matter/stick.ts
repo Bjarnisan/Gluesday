@@ -16,7 +16,7 @@ const FULL = 0.2;
 /** The app paints most of its sheen away on porous paper; dry glue closes the pores: so many times more, and no more than clear plastic. */
 const SHEEN = 2;
 /** From this light on (linear, times opacity) a painted spot is a crumb. */
-const CRUMB = [0.06, 0.25] as const;
+const CRUMB = [0.22, 0.5] as const;
 
 const LIN = Float32Array.from({ length: 256 }, (_, i) => srgbToLinear(i / 255));
 const dried = new WeakMap<RtFilm, RtFilm>();

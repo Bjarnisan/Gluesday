@@ -18,6 +18,7 @@ import { withDesk } from '../desk/session';
 import { openPage, switchPage } from '../model/pages';
 import { newId } from '../util/random';
 import { isCleanState, offsetOf, shiftHistory } from '../project/history/nav';
+import { editRuns } from '../project/history/coalesce';
 import { getFileHistorySteps } from '../project/history/prefs';
 import type { CleanMark, HistoryEntryV2,HistoryLeftOut, HistoryTarget, LoadKind } from '../project/history/format';
 
@@ -122,7 +123,8 @@ export interface AppState {
   jumpTo(target: HistoryTarget): boolean;
   /**
    * Edit the project. `label` names the undo step. Pass `coalesce` (a key) to merge rapid
-   * consecutive edits (slider drags, moves) into a single undo step.
+   * consecutive edits (slider drags, moves) into a single undo step: all of a drag held open with
+   * beginDrag, otherwise edits less than 1.2 s apart (project/history/coalesce.ts).
    */
   updateProject(recipe: (draft: Draft<Project>) => void, opts?: { label?: string; coalesce?: string; noHistory?: boolean }): void;
   updateLayer(id: ID, recipe: (draft: Draft<Layer>) => void, opts?: { label?: string; coalesce?: string }): void;
@@ -143,7 +145,6 @@ export interface AppState {
 }
 
 const MAX_HISTORY = 150;
-let lastCoalesce: { key: string; t: number } | null = null;
 
 /** Every field of the two cards is the very same value (structural sharing), except maybe updatedAt. */
 function sameIgnoringUpdatedAt(a: Project, b: Project): boolean {
@@ -154,11 +155,12 @@ function sameIgnoringUpdatedAt(a: Project, b: Project): boolean {
 }
 
 /**
- * Ends the current coalescing run: the next coalescing edit starts a new undo step even within 1.2 s (UI-L5: a
- * slider drag ends on pointerup, so two quick drags are two undo steps; key repeats still merge by time).
+ * Ends the current coalescing run, and any drag held open with beginDrag: the next coalescing edit starts a new undo
+ * step even within 1.2 s (UI-L5: a slider drag ends on pointerup, so two quick drags are two undo steps; key repeats
+ * still merge by time).
  */
 export function endCoalesce(): void {
-  lastCoalesce = null;
+  editRuns.reset();
 }
 
 /**
@@ -189,8 +191,9 @@ export function continueLastStep(label: string, coalesce: string): void {
   const { past } = useStore.getState();
   const e = past[past.length - 1];
   if (!e) return;
-  useStore.setState({ past: [...past.slice(0, -1), { ...e, label }] });
-  lastCoalesce = { key: coalesce, t: performance.now() };
+  const id = e.id ?? newId('h_');
+  useStore.setState({ past: [...past.slice(0, -1), { ...e, label, id }] });
+  editRuns.wrote(coalesce, performance.now(), id);
 }
 
 /** Where the undo history stood when a drag began (see `rewindTo`). */
@@ -216,7 +219,7 @@ export function rewindTo(mark: HistoryMark): boolean {
   const newest = past[past.length - 1];
   const top = mark.past[mark.past.length - 1];
   if (!newest || (top ? past[past.length - 2] !== top : past.length !== 1)) return false;
-  lastCoalesce = null;
+  editRuns.endRun();
   useStore.setState({
     project: newest.project,
     past: mark.past, // (also gives back the oldest step when the new one pushed it off the end)
@@ -312,7 +315,7 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   installHistory(p, h, opts) {
-    lastCoalesce = null;
+    editRuns.endRun();
     get().setProject(p, { savedName: opts.savedName, kind: opts.kind ?? 'open', fileName: opts.fileName });
     const loaded = get().loaded;
     const future = h.future.slice(0, MAX_HISTORY);
@@ -326,7 +329,7 @@ export const useStore = create<AppState>((set, get) => ({
     const back = offset < 0 ? past[past.length + offset]?.project : undefined;
     const r = shiftHistory(past as HistoryEntryV2<Project>[], future as HistoryEntryV2<Project>[], back ? switchPage(project, openPage(back)) : project, offset);
     if (!r) return false;
-    lastCoalesce = null;
+    editRuns.endRun();
     // the selection that went with the step now current: before the oldest undone step, or after the last redone one
     const sel = offset < 0 ? past[past.length + offset]?.selection : future[offset - 1]?.selection;
     const noSel = (e: HistoryEntryV2<Project> & { selection?: ID[] }): HistoryEntry => ({ ...e, selection: undefined });
@@ -354,7 +357,8 @@ export const useStore = create<AppState>((set, get) => ({
     // (healAfterProduce: one property read on a card without groups; it keeps the layers and groups in step otherwise)
     // (followGlitter: glitter poured on glue moves with that glue; returns the same object when nothing follows)
     const now = performance.now();
-    const coalesce = opts?.coalesce && lastCoalesce && lastCoalesce.key === opts.coalesce && now - lastCoalesce.t < 1200;
+    // (merges into the newest step when it was made by this run of edits: project/history/coalesce.ts)
+    const coalesce = editRuns.joins(opts?.coalesce, now, get().past.at(-1)?.id);
     // (withPeels: a glued piece that is moved or removed leaves peel marks, in this same step; Loose pieces leave none)
     const edited = followGlitter(prev, healAfterProduce(prev, produce(prev, (d) => {
       recipe(d);
@@ -370,11 +374,13 @@ export const useStore = create<AppState>((set, get) => ({
       set({ project: next, dirty: true });
       return;
     }
-    lastCoalesce = opts?.coalesce ? { key: opts.coalesce, t: now } : null;
     if (coalesce) {
+      editRuns.wrote(opts?.coalesce, now, get().past.at(-1)?.id);
       set({ project: next, dirty: true, future: [] });
     } else {
-      const past = [...get().past, { project: prev, label: opts?.label ?? 'Edit', selection: get().selection, id: newId('h_'), at: Date.now() }];
+      const id = newId('h_');
+      editRuns.wrote(opts?.coalesce, now, id);
+      const past = [...get().past, { project: prev, label: opts?.label ?? 'Edit', selection: get().selection, id, at: Date.now() }];
       if (past.length > MAX_HISTORY) past.shift();
       set({ project: next, dirty: true, past, future: [] });
     }
@@ -448,7 +454,7 @@ export const useStore = create<AppState>((set, get) => ({
     const { past, future, project, ui, selection } = get();
     const e = past[past.length - 1];
     if (!e) return;
-    lastCoalesce = null;
+    editRuns.endRun();
     // (a card with pages: Redo must come back showing the page of the change, wherever the page was turned to since)
     const redoList = [{ project: switchPage(project, openPage(e.project)), label: e.label, selection, id: e.id, at: e.at }, ...future];
     set({
@@ -464,7 +470,7 @@ export const useStore = create<AppState>((set, get) => ({
     const { past, future, project, ui, selection } = get();
     const e = future[0];
     if (!e) return;
-    lastCoalesce = null;
+    editRuns.endRun();
     set({
       project: e.project,
       future: future.slice(1),
@@ -479,8 +485,9 @@ export const useStore = create<AppState>((set, get) => ({
     const { project, future, savedName } = get();
     savedMark = saved ?? markOf(project, future);
     const clean = isCleanState(project, future, savedMark);
-    // the next drag is its own step: otherwise it would merge into the step before the save, and Undo would skip the saved card
-    if (clean) lastCoalesce = null;
+    // the next drag is its own step: otherwise it would merge into the step before the save, and Undo would skip the saved
+    // card. A drag still held keeps its one step (a save in the middle of a drag): the card is then changed again at release
+    if (clean && !editRuns.dragging) editRuns.endRun();
     marking = true;
     try {
       set({ savedName: name ?? savedName, dirty: !clean });

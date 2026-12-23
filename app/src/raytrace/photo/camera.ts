@@ -53,21 +53,30 @@ export const STANDING: readonly PhotoAngle[] = [
   { ...ANGLES[2], name: 'From higher up', about: 'Down on the card, with more of the table', yaw: 4, tilt: 42, view: 32 },
 ];
 
+/** Of an open pop-up card: from the front, low enough for its pieces to stand before the wall. */
+const POPUP: readonly PhotoAngle[] = [
+  { ...ANGLES[0], about: 'The open card, seen from your chair', yaw: -9, tilt: 60, roll: -0.8, view: 32, margin: 0.1 },
+  { ...ANGLES[1], about: 'Near the pieces, the wall behind them a little soft', yaw: -16, tilt: 68, roll: -0.8, view: 30, at: [0.5, 0.5], span: 0.7, blur: 0.003 },
+  { ...ANGLES[2], name: 'From higher up', about: 'Down on the card, with more of the table', yaw: 6, tilt: 38, view: 32 },
+];
+
 /** How a folding card is photographed. `angle`: as far open as it was on the screen (nominal: 0 shut, PI lying open). */
 export interface CardShot {
   pose: CardPose;
   angle?: number;
   /** Where it folds. (One looks into a card with its fold at the side; one that stands like a tent has its insides at the bottom.) */
   fold?: 'side' | 'top';
+  /** It is a pop-up card, opened so far (popup/photo.ts). */
+  popup?: true;
 }
-export const anglesOf = (shot: CardShot | null): readonly PhotoAngle[] => (shot?.pose !== 'standing' ? ANGLES : shot.fold === 'top' ? STANDING.filter((a) => !a.lit) : STANDING);
+export const anglesOf = (shot: CardShot | null): readonly PhotoAngle[] => (shot?.popup ? POPUP : shot?.pose !== 'standing' ? ANGLES : shot.fold === 'top' ? STANDING.filter((a) => !a.lit) : STANDING);
 
 /** Width and height of what the picture shows, mm: for the shape of the picture before anything is cut. */
 export function shotSize(p: Pick<Project, 'canvas'> & Partial<Pick<Project, 'opening' | 'background' | 'layers' | 'groups'>>, shot: CardShot | null): [number, number] {
   const out = reachOf(p);
   if (out) return [out[2] - out[0], out[3] - out[1]];
   const mm = 25.4 / p.canvas.dpi, w = p.canvas.widthPx * mm, h = p.canvas.heightPx * mm;
-  return shot?.pose !== 'open' || !p.opening ? [w, h] : p.opening.fold === 'side' ? [2 * w, h] : [w, 2 * h];
+  return shot?.pose !== 'open' || shot.popup || !p.opening ? [w, h] : p.opening.fold === 'side' ? [2 * w, h] : [w, 2 * h];
 }
 
 /** What is photographed when it is not one flat sheet (shape/standing.ts Stood). */

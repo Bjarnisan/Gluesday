@@ -41,7 +41,7 @@ fn pleats(p: vec2f, apart: f32, long: f32, seed: f32) -> f32 {
     let i = floor(x) + f32(k); let y = p.y / long + 17.0 * hash4(vec2f(i, seed)).x;   // (every column starts somewhere else, or they would stand in rows)
     for (var m = -1; m <= 1; m++) {
       let j = floor(y) + f32(m); let r = hash4(vec2f(i + 3.0 * seed, j)); let s = y - j - r.y; let v = s / (0.35 + 0.6 * r.w);
-      let f = x - i - r.x + (r.z - 0.5) * 0.42 * s * long / apart;
+      let f = x - i - r.x + (r.z - 0.5) * 0.24 * s * long / apart;
       z = max(z, (0.62 + 0.38 * fract(r.x * 7.31 + r.w * 3.7)) * max(0.0, 1.0 - v * v) * exp(-abs(f) * select(2.1, 4.4, f > 0.0)));
     }
   }
@@ -52,7 +52,7 @@ fn crepe(p: vec2f, e: f32) -> vec3f {
   var z = vec3f(0.0);
   for (var k = 0; k < 3; k++) {
     let q = p + vec2f(select(0.0, e, k == 1), select(0.0, e, k == 2)); var h = 0.0;
-    for (var j = 0; j < 2; j++) { let a = j == 0; h += select(0.042, 0.06, a) * pleats(q + select(40.0, 0.0, a), select(0.27, 0.37, a), select(1.0, 1.5, a), select(5.0, 3.0, a)); }
+    for (var j = 0; j < 2; j++) { let a = j == 0; h += select(0.042, 0.06, a) * pleats(q + select(40.0, 0.0, a), select(0.36, 0.5, a), select(1.5, 2.2, a), select(5.0, 3.0, a)); }
     z[k] = h + 0.005 * vnoise(q * 9.0);
   }
   return z;
@@ -156,7 +156,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     let e = 0.02; let zs = crepe(p, e); let z = zs.x; let s = (zs.yz - z) / e * M.pad1;
     n = normalize(n - vec3f(cs * s.x + vec2f(-cs.y, cs.x) * s.y, 0.0)); if (dot(n, -*d) < 0.05) { n = nOut; }
     // thicker in the folds, thin in between
-    let fold = 1.0 + 2.2 * (z - 0.032); milk = 1.0 - pow(max(1e-3, 1.0 - milk), max(0.6, fold)); own = pow(max(own, vec3f(1e-3)), vec3f(clamp(0.98 - 3.0 * z, 0.78, 0.98)));
+    let fold = 1.0 + 2.2 * (z - 0.032); milk = 1.0 - pow(max(1e-3, 1.0 - milk), max(0.6, fold)); own = pow(max(own, vec3f(1e-3)), vec3f(clamp(0.98 - 3.0 * z, 0.78, 0.98))) * (1.0 - 0.34 * min(1.0, M.pad1) * smoothstep(0.08, 0.85, -s.x));   // (little light gets down behind the steep side of a fold. Only darker: a pale tape is at the ceiling in red, and made lighter it turned green)
   }/*!*/
   own = min(own, vec3f(0.97));
   if (film && M.free > 0.0) {
