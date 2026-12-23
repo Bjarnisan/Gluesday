@@ -78,6 +78,14 @@ export function throughOf(front: THREE.Material): THREE.Color | undefined {
   return new THREE.Color().fromArray(c.map((v) => p.transmittance * Math.min(1, Math.max(0, v / 0.9)) ** p.dyePower));
 }
 
+/**
+ * The card's draw goes to the graphics card on its own. On an Adreno (Windows on ARM, Direct3D 11 under ANGLE) that other programs use
+ * at the same time, the piece drawn right after the card in the same batch now and then wrote a wrong alpha (0 or +-65504 in blocks; its
+ * colour right, although the shader writes 1.0): the picture showed that piece in black, white and its own colour, like bricks
+ * (docs/research/stray-texture). A flush here cured it there in every try; it costs some per cent of a 3D paper picture.
+ */
+export const afterCard = (r: THREE.WebGLRenderer): void => r.getContext().flush();
+
 export class SheetSet {
   readonly group = new THREE.Group();
   /** The shadow casters, a scene of their own. */
@@ -137,6 +145,7 @@ export class SheetSet {
         const leaf = sheet.mesh.onLeaf?.[2] ?? 0;
         for (const o of [shadow, glow]) if (o && leaf) o.layers.enable(leaf);
         mesh.userData.film = !!film;
+        if (sheet.kind === 'card') mesh.onAfterRender = afterCard;
         this.group.add(mesh);
         if (shadow) this.casters.add(shadow);
         if (glow) this.glows.add(glow);

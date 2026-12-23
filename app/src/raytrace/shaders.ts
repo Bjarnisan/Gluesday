@@ -421,6 +421,9 @@ ${photo(BODY_BOUNCE)}      if (b >= 2u) { let q = clamp(max(thr.x, max(thr.y, th
 export const denoiseWgsl = (quality: Quality, shine = false): string => {
   // (a photo that is stopped in the middle of a pass has one more in its upper part: every dot knows how many it has)
   const count = (i: string): string => (quality === 'photo' ? `aux[${i} * 2u + 1u].w` : 'D0.samples');
+  // (how light a dot is, against the noise. The noise is known as it is seen, on the colour of the paper; in a shot the light is weighed the same way. Light alone is the colour divided by the
+  // paper's: on red card, green by next to nothing, and every small gleam counted as something that is there and stayed, a bright dot)
+  const EYE = 'vec3f(0.2126, 0.7152, 0.0722)', light = (v: string): string => (quality === 'photo' ? `dot(${v}.rgb, eye)` : `lum(${v}.rgb)`);
   return /* wgsl */ `
 struct D { size: vec2u, step: u32, samples: f32, first: u32, sigmaL: f32, zMm: f32, last: u32${quality === 'photo' ? ', top: u32, wide: u32, p1: u32, p2: u32' : ''} };
 @group(0) @binding(0) var<uniform> D0: D;
@@ -430,7 +433,7 @@ struct D { size: vec2u, step: u32, samples: f32, first: u32, sigmaL: f32, zMm: f
 @group(0) @binding(4) var<storage, read_write> dst: array<vec4f>;
 fn alb(i: u32) -> vec3f { return max(aux[i * 2u].rgb / ${count('i')}, vec3f(0.02)); }
 ${shine ? 'fn seen(i: u32) -> vec3f { let a = alb(i); return a + 0.15 * (1.0 - smoothstep(0.03, 0.3, max(a.x, max(a.y, a.z)))); }\n' : ''}fn lum(c: vec3f) -> f32 { return dot(c, vec3f(0.2126, 0.7152, 0.0722)); }
-fn load(i: u32) -> vec4f {
+${quality === 'photo' ? `fn eyeOf(k: u32) -> vec3f { let own = ${shine ? 'seen' : 'alb'}(k); return select(${EYE}, ${EYE} * own / lum(own), D0.wide == 1u); }\n` : ''}fn load(i: u32) -> vec4f {
   if (D0.first == 0u) { return src[i]; }
   let c = acc[i].rgb / ${count('i')}; let y = lum(c);
   let a = ${shine ? 'seen' : 'alb'}(i); let la = lum(a);
@@ -447,14 +450,14 @@ fn main(@builtin(global_invocation_id) ${quality === 'photo' ? 'gid: vec3u) {\n 
     let q = vec2i(g.xy) + vec2i(x, y); if (any(q < vec2i(0)) || any(q >= vec2i(D0.size))) { continue; }
     let w = f32((2 - abs(x)) * (2 - abs(y))); vs += w * load(u32(q.y) * D0.size.x + u32(q.x)).w; vw += w;
   } }
-  let sl = D0.sigmaL * sqrt(vs / vw) + 1e-5; let l0 = lum(c.rgb);
+  let sl = D0.sigmaL * sqrt(vs / vw) + 1e-5;${quality === 'photo' ? ` let eye = eyeOf(i);` : ''} let l0 = ${light('c')};
   var sum = vec4f(0.0); var ws = 0.0;
 ${quality === 'photo' ? RELIEF_SUMS : ''}  var K = array<f32, 3>(0.375, 0.25, 0.0625);
   for (var y = -2; y <= 2; y++) { for (var x = -2; x <= 2; x++) {
     let q = vec2i(g.xy) + vec2i(x, y) * i32(D0.step); if (any(q < vec2i(0)) || any(q >= vec2i(D0.size))) { continue; }
     let k = u32(q.y) * D0.size.x + u32(q.x); let s = load(k);
     let nq = normalize(aux[k * 2u + 1u].xyz + vec3f(0.0, 0.0, 1e-6)); let zq = aux[k * 2u].w / ${count('k')};
-    ${quality === 'photo' ? 'var' : 'let'} w = K[abs(x)] * K[abs(y)] * exp(-abs(lum(s.rgb) - l0) / sl - abs(zq - z) / D0.zMm) * pow(max(0.0, dot(n, nq)), 64.0);
+    ${quality === 'photo' ? 'var' : 'let'} w = K[abs(x)] * K[abs(y)] * exp(-abs(${light('s')} - l0) / sl - abs(zq - z) / D0.zMm) * pow(max(0.0, dot(n, nq)), 64.0);
 ${quality === 'photo' ? COLOUR_EDGE + RELIEF_TAP : ''}    sum += vec4f(s.rgb * w, s.w * w * w); ws += w;
   } }
   var r = vec4f(sum.rgb / ws, sum.w / (ws * ws));

@@ -49,7 +49,7 @@ export const ANGLES: readonly PhotoAngle[] = [
 export const STANDING: readonly PhotoAngle[] = [
   { ...ANGLES[0], about: 'The card as it stands, seen from your chair', yaw: 0, tilt: 60, roll: -0.8, view: 30, margin: 0.12 },
   { ...ANGLES[1], about: 'Near the front, what is behind it a little soft', yaw: -6, tilt: 62, roll: -0.8, view: 30, blur: 0.003 },
-  { ...ANGLES[0], id: 'inside', name: 'Look inside', about: 'Into the open card, from behind', yaw: 154, tilt: 68, roll: 0.6, view: 32, margin: 0.09, lit: 90 },
+  { ...ANGLES[0], id: 'inside', name: 'Look inside', about: 'Into the open card, from behind', yaw: 154, tilt: 68, roll: 0.6, view: 32, margin: 0.09, lit: 130 },
   { ...ANGLES[2], name: 'From higher up', about: 'Down on the card, with more of the table', yaw: 4, tilt: 42, view: 32 },
 ];
 
