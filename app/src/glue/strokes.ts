@@ -3,13 +3,13 @@
  * glue texture (G = visible glue, B = bead height, A = glitter) covering the stroke's bbox.
  */
 import { applyHotSim, hangThreads, OUT_PHOTO, type PlacedShape } from './hotSim/apply';
-import { hotSimOff, liveShape, onSettleWarm, photoShape, settleLayer } from './hotSim/cache';
+import { hotSimOff, liveShape, onSettleWarm, photoShape, pressedLive, settleLayer, slowShape, type PressJob } from './hotSim/cache';
 import { HOT_SIM_CELL, jobKey, strokeJob, type StrokeJob, type StrokeShape } from './hotSim/stroke';
 import type { GlueStroke, GlueTypeId } from '../model/types';
 import { Rng, hashSeed } from '../util/random';
 import { GlueField } from './field';
 import { addCrossingPools, hotStrings, paintHotStroke } from './hotGlue';
-import { pressGroup } from './hotSim/pressed';
+import { pressGroup, type PressedGroup } from './hotSim/pressed';
 import { pressField, stepProfile, type PressInput, type StepProfile } from './hotPress';
 import { handDot, handPath, type HandPath } from './handPath';
 import { clamp01, fbm2, lerp, noise1, noise2, smoothstep } from './noise';
@@ -560,7 +560,7 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
  * the slow shapes of these strokes are worked out in the background and settled into (hotSim/cache.ts settleLayer); `end`
  * says which side of a settling the map is (cache.ts liveShape; settledHotMap blends the two).
  */
-export interface HotLook { sim: 'live' | 'wait' | 'photo'; owner?: string; end?: 'from' | 'to' }
+export interface HotLook { sim: 'live' | 'wait' | 'photo'; owner?: string; end?: 'from' | 'to'; /** The pieces pressed onto the slow shapes, made in the background (cache.ts pressedLive): the map is made with it. */ pressed?: PressedGroup }
 
 export type HotMap = StrokeMap & {
   dome?: Uint8ClampedArray;
@@ -698,6 +698,13 @@ export type HotStroke = GlueStroke & { layerSeed?: number; index?: number; skill
  */
 /** A pressed group in a photo: the roll's steep front is the solver's own, the outline is moved out by the half cell the front lies beyond its last cell only (mm). */
 const OUT_PRESSED = 0.1;
+/**
+ * Do fronts of glue that come near each other run together after the press (pressed.ts joinFronts)? Off: it closes the
+ * groove between what was squeezed out and the roll beside it, but with the groove's outline gone the photo draws the
+ * strip along the paper's side from fewer points, and the line where glue meets paper comes out stepped. On again when
+ * that strip is drawn as well without an outline near it. (The harness switches it on with &join=1.)
+ */
+const JOIN_FRONTS = false;
 
 export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, layerSeed: number, skill = 0.5, press?: PressInput, look?: HotLook): HotMap | null {
   const items = list.filter((s) => s.points.length);
@@ -715,7 +722,9 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
   f.setNoShape();
   const n = f.w * f.h;
   // (a photo presses the pieces onto the study's own glue, hotSim/press.ts: good and slow; the views still show today's)
-  const pressNew = !!look && look.sim === 'photo' && !hotSimOff() && !!press?.above.length && !press.below.length;
+  // (the views get the same once it has been worked out in the background, look.pressed; until then today's)
+  const pressable = !!look && !hotSimOff() && !!press?.above.length && !press.below.length;
+  const pressNew = pressable && (look!.sim === 'photo' || !!look!.pressed);
   const flat = pressNew ? null : pressField(f, press, minX, minY, layerSeed);
   const laid: { pts: [number, number][]; halfW: number }[] = [];
   // the glue gun study's shapes (hotSim/) replace the beads where nothing is pressed into them or lies under them
@@ -786,11 +795,35 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
   }
   let parts: PlacedShape[] | undefined, pending = 0, madeKey = '', under: NonNullable<HotMap['sim']>['under'];
   // (a piece pressed into it or lying under it: today's glue, so nothing of the layer settles; a job running for it stops)
-  if (!sim && look?.owner && look.sim !== 'photo') settleLayer(look.owner, []);
+  if (!sim && look?.owner && look.sim !== 'photo') {
+    if (pressable) {
+      // The pieces on it are pressed onto the strokes' slow shapes in the background, as one more job after the strokes'
+      // own; when it has come, this map is made with it (and the views blend from today's glue to it).
+      const laidJobs = items.map((stroke, si) => strokeJob(went[si], stroke.widthMm, stroke.skill ?? skill, hashSeed(stroke.layerSeed ?? layerSeed, stroke.index ?? si, 'sim')));
+      const gx = Math.floor(minX / HOT_SIM_CELL) * HOT_SIM_CELL, gy = Math.floor(minY / HOT_SIM_CELL) * HOT_SIM_CELL, sx = minX - gx, sy = minY - gy;
+      let h = 2166136261;
+      const mix = (v: number): void => { h = Math.imul(h ^ Math.round(v * 100), 16777619); };
+      for (const q of press!.above) { mix(q.pressing); mix(q.mm ?? 0.3); for (const ring of q.rings) { mix(ring.length); for (const [x, y] of ring) { mix(x); mix(y); } } }
+      for (const j of laidJobs) { mix(j.ox); mix(j.oy); }
+      mix(minX); mix(minY);
+      const key = `press|${laidJobs.map((j) => jobKey(j.job, 'slow')).join('+')}|${h >>> 0}|${press!.above.length}|${skill}|${layerSeed}`;
+      const above = press!.above, wMm = maxX - minX + sx, hMm = maxY - minY + sy;
+      const make = (): PressJob | null => {
+        const placed: PlacedShape[] = [];
+        for (const j of laidJobs) { const s = slowShape(j.job); if (!s) return null; placed.push({ shape: s, x: j.ox + s.x0 + sx, y: j.oy + s.y0 + sy }); }
+        return { parts: placed, pieces: above, ox: gx, oy: gy, wMm, hMm, skill, seed: layerSeed, join: JOIN_FRONTS };
+      };
+      settleLayer(look.owner, laidJobs.map((j) => j.job), { key, make });
+      calls.set(`${look.owner}|${look.sim}|${pxPerMm}`, { keys: [key], again: () => buildHotLayerMap(list, pxPerMm, layerSeed, skill, press, { ...look, end: 'to' }) });
+      if (calls.size > CALLS_KEPT) calls.delete(calls.keys().next().value!);
+      const g = pressedLive(key, look.end, look.owner);
+      if (g) return buildHotLayerMap(list, pxPerMm, layerSeed, skill, press, { sim: look.sim, end: look.end, pressed: g });
+    } else settleLayer(look.owner, []);
+  }
   if (sim && look) {
     parts = [];
     const jobs: StrokeJob[] = [];
-    items.forEach((stroke, si) => {
+    if (!look.pressed) items.forEach((stroke, si) => {
       const { job, ox, oy } = strokeJob(went[si], stroke.widthMm, stroke.skill ?? skill, hashSeed(stroke.layerSeed ?? layerSeed, stroke.index ?? si, 'sim'));
       const shape = look.sim === 'photo' ? photoShape(job) : liveShape(job, look.sim === 'wait', look.end);
       if (shape) parts!.push({ shape, x: ox + shape.x0, y: oy + shape.y0 }); else pending++;
@@ -810,7 +843,7 @@ export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, la
     if (!pending && pressNew) {
       // (the press's grid hangs on the card's own millimetres, not on this map's corner: the same glue at every size of picture)
       const gx = Math.floor(minX / HOT_SIM_CELL) * HOT_SIM_CELL, gy = Math.floor(minY / HOT_SIM_CELL) * HOT_SIM_CELL, sx = minX - gx, sy = minY - gy;
-      const g = pressGroup(parts.map((p) => ({ ...p, x: p.x + sx, y: p.y + sy })), press!.above, gx, gy, f.w * f.mm + sx, f.h * f.mm + sy, skill, layerSeed, !(globalThis as { __hotNoJoin?: boolean }).__hotNoJoin);
+      const g = look.pressed ?? pressGroup(parts.map((p) => ({ ...p, x: p.x + sx, y: p.y + sy })), press!.above, gx, gy, maxX - minX + sx, maxY - minY + sy, skill, layerSeed, JOIN_FRONTS || !!(globalThis as { __hotJoin?: boolean }).__hotJoin);
       parts = [{ ...g.part, x: -sx, y: -sy }];
       under = { ...g.under, x: -sx, y: -sy };
       (globalThis as { __hotPressTold?: unknown }).__hotPressTold = { volumeIn: g.volumeIn, volumeOut: g.volumeOut, onTop: g.onTop, spared: g.spared, joined: g.joined, rests: g.rests, by: g.part.shape.by };

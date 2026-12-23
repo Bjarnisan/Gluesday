@@ -273,8 +273,8 @@ export const scenes: Record<string, SceneFn> = {
     const stage = document.getElementById('stage')!, say = document.createElement('div');
     say.style.cssText = 'color:#fff;font:13px sans-serif;padding:6px 10px;white-space:pre-wrap';
     (globalThis as { __gluePlain?: boolean }).__gluePlain = params.get('plain') === '1';
-    // (&join=0: fronts of glue that come near each other do not run together, pressed.ts joinFronts; to compare)
-    (globalThis as { __hotNoJoin?: boolean }).__hotNoJoin = params.get('join') === '0';
+    // (&join=1: fronts of glue that come near each other run together, pressed.ts joinFronts; off in the program for now)
+    (globalThis as { __hotJoin?: boolean }).__hotJoin = params.get('join') === '1';
     // (to find what draws something, by switching off: &strokes=0 no glue strokes, &pieces=0 no letter and star, &mess=0
     // the pieces' own glue without mess, &pglue=<type> their own glue type, &view=card straight down on the whole card)
     // (one id for all of them: the id is the seed of the paper, and switched-off pictures must differ in nothing else)

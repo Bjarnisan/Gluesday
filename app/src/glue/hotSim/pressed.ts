@@ -67,7 +67,8 @@ const GAP_BELOW = 0.1;
  * Two fronts of the same molten glue that come nearer than JOIN_MM run together (what was squeezed out from under a piece
  * and the roll beside it, say): the gap between them fills to a saddle of 0.8 times the lower front, and has no outline
  * any more. The glue for it comes from all the glue that lies free, each cell giving its share: the volume stays.
- * `covered`: cells under a piece; their glue counts as a front, but nothing changes there. Changes `height`.
+ * `covered`: cells under a piece. They are no front, and nothing changes under a piece or in the cells right beside one:
+ * only a gap between two fronts of free glue fills. Changes `height`.
  */
 export function joinFronts(height: Float32Array, w: number, h: number, cell: number, covered: Uint8Array): number {
   const reach = Math.max(1, Math.round(JOIN_MM / cell)), DIRS = [[1, 0], [0, 1], [1, 1], [1, -1]], LOW = 0.05;
@@ -78,6 +79,8 @@ export function joinFronts(height: Float32Array, w: number, h: number, cell: num
       const k = j * w + i;
       // (only where there is next to no glue, less than the outline's own 0.09 mm: a valley in the glue is no gap)
       if (covered[k] || height[k] >= GAP_BELOW) continue;
+      // (and not right at a piece's side: the line where the glue meets the paper stays as the press left it)
+      if (i > 0 && j > 0 && i < w - 1 && j < h - 1 && (covered[k - 1] || covered[k + 1] || covered[k - w] || covered[k + w] || covered[k - w - 1] || covered[k - w + 1] || covered[k + w - 1] || covered[k + w + 1])) continue;
       let best = 0;
       for (const [di, dj] of DIRS) {
         // (the nearest glue higher than this cell on each side, and how far it is)
@@ -86,15 +89,14 @@ export function joinFronts(height: Float32Array, w: number, h: number, cell: num
             const x = i + s * q * di, y = j + s * q * dj;
             if (x < 0 || y < 0 || x >= w || y >= h) break;
             const v = height[y * w + x];
-            // (a piece's edge is a front whatever lies under it: glue this near the paper's side leans on it, so the
-            // saddle goes by the free front alone)
-            if (covered[y * w + x]) return [Infinity, q];
+            // (a piece's edge is no front: the strip of glue along the paper's side stays as the press left it)
+            if (covered[y * w + x]) break;
             if (v > LOW && v > height[k]) return [v, q];
           }
           return [0, 0];
         };
         const [a, qa] = side(1), [b, qb] = side(-1);
-        if (!a || !b || qa + qb > reach + 1 || (a === Infinity && b === Infinity)) continue;
+        if (!a || !b || qa + qb > reach + 1) continue;
         best = Math.max(best, 0.8 * Math.min(a, b));
       }
       if (best > height[k]) { to[k] = best; any = true; }
@@ -126,7 +128,7 @@ export function joinFronts(height: Float32Array, w: number, h: number, cell: num
 /**
  * `parts` lie in a field of `wMm` x `hMm` whose corner is at `ox, oy` in the rings' millimetres.
  */
-export function pressGroup(parts: readonly PlacedShape[], pieces: readonly PressPiece[], ox: number, oy: number, wMm: number, hMm: number, skill: number, seed: number, join = true): PressedGroup {
+export function pressGroup(parts: readonly PlacedShape[], pieces: readonly PressPiece[], ox: number, oy: number, wMm: number, hMm: number, skill: number, seed: number, join = false): PressedGroup {
   const cell = HOT_SIM_CELL, w = Math.ceil(wMm / cell), h = Math.ceil(hMm / cell), n = w * h;
   const height = new Float32Array(n);
   let volumeIn = 0;
