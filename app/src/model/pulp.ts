@@ -40,9 +40,11 @@ const PULP: Partial<Record<string, { share: number; mm: number; clouds?: number 
   construction: { share: 0.036, mm: 1.7 }, handmade: { share: 0.036, mm: 2 }, recycled: { share: 0.03, mm: 1.7 }, kraft: { share: 0.028, mm: 1.7 }, cardboard: { share: 0.024, mm: 1.7 },
   cardstock: { share: 0.033, mm: 0.42, clouds: 0.5 }, newspaper: { share: 0.02, mm: 1.7 }, tissue: { share: 0.016, mm: 1.7 }, parchment: { share: 0.016, mm: 2 }, printer: { share: 0.015, mm: 1 }, watercolor: { share: 0.014, mm: 1.7 },
   washi: { share: 0.012, mm: 3 }, crepe: { share: 0.01, mm: 2.5 },
+  laid: { share: 0.013, mm: 2.2 }, linen: { share: 0.012, mm: 1 }, greyboard: { share: 0.012, mm: 0.9 }, 'watercolor-smooth': { share: 0.014, mm: 1.7 }, 'watercolor-rough': { share: 0.014, mm: 1.7 },
 };
 /** How far sheets of a kind differ from each other: 1 = as construction paper does. Not in the list: coated paper, which hides its fibres. */
-const RANGE: Partial<Record<string, number>> = { construction: 1, kraft: 1, handmade: 1, recycled: 1, newspaper: 0.8, cardboard: 0.8, watercolor: 0.7, cardstock: 0.7, parchment: 0.7, washi: 0.6, printer: 0.5, tissue: 0.5, crepe: 0.4 };
+const RANGE: Partial<Record<string, number>> = { construction: 1, kraft: 1, handmade: 1, recycled: 1, newspaper: 0.8, cardboard: 0.8, watercolor: 0.7, cardstock: 0.7, parchment: 0.7, washi: 0.6, printer: 0.5, tissue: 0.5, crepe: 0.4,
+  laid: 0.6, linen: 0.5, greyboard: 0.7, 'watercolor-smooth': 0.7, 'watercolor-rough': 0.7 };
 
 /** Value for a hue between those given (hues of linear colour, degrees). Grey and white: 1. */
 function byHue([r, g, b]: Linear, at: readonly (readonly [number, number])[]): number {
@@ -87,6 +89,7 @@ const WHITES: Partial<Record<string, { share: number; drift: number; shade: read
   cardstock: { share: 0.0037, drift: 0.01, shade: [-0.05, 0.025], sheen: 0.6 }, printer: { share: 0.004, drift: 0.009, shade: [-0.06, -0.015], sheen: 0.25 },
   watercolor: { share: 0.0055, drift: 0.018, shade: [-0.02, 0.05], sheen: 0 }, handmade: { share: 0.008, drift: 0.02, shade: [-0.02, 0.05], sheen: 0 }, construction: { share: 0.0075, drift: 0.02, shade: [0, 0.06], sheen: 0 },
   newspaper: { share: 0.008, drift: 0.02, shade: [-0.01, 0.05], sheen: 0 }, recycled: { share: 0.008, drift: 0.02, shade: [-0.01, 0.05], sheen: 0 }, parchment: { share: 0.006, drift: 0.02, shade: [-0.02, 0.04], sheen: 0 },
+  laid: { share: 0.005, drift: 0.012, shade: [-0.02, 0.04], sheen: 0.2 }, linen: { share: 0.004, drift: 0.01, shade: [-0.05, 0.02], sheen: 0.4 }, 'watercolor-smooth': { share: 0.0055, drift: 0.018, shade: [-0.02, 0.05], sheen: 0.2 }, 'watercolor-rough': { share: 0.0055, drift: 0.018, shade: [-0.02, 0.05], sheen: 0 },
 };
 /** Pale and without a colour of its own: 0 = dyed, 1 = white. */
 export function undyed([r, g, b]: Linear): number {
@@ -196,11 +199,17 @@ function fugitive([L, a, b]: Triple): number {
   return 0.18;
 }
 
+/**
+ * How far sheets of a kind are apart in colour, against the table above (1, also for what is not listed: all three watercolour papers are one
+ * paper in three surfaces). Good writing paper and linen card are made to match; grey board is the same grey from everywhere. ESTIMATES.
+ */
+const LOT: Partial<Record<PaperTypeId, number>> = { laid: 0.6, linen: 0.5, greyboard: 0.15 };
+
 /** What faded paper turns towards (Lab), and how much it yellows, by kind: wood pulp greys and yellows, card stays paler. */
 function ageing(paper: PaperTypeId): { to: Triple; yellow: number; fades: boolean } {
-  const card = paper === 'cardstock';
-  const yellow = paper === 'newspaper' || paper === 'printer' ? 8 : card ? 1.5 : paper === 'construction' || paper === 'handmade' ? 6 : 3;
-  return { to: card ? [92, 0, 8] : [82, 2, 22], yellow, fades: paper !== 'kraft' && paper !== 'cardboard' };
+  const fine = paper === 'cardstock' || paper === 'laid' || paper === 'linen';
+  const yellow = paper === 'newspaper' || paper === 'printer' ? 8 : fine ? 1.5 : paper === 'construction' || paper === 'handmade' || paper === 'recycled' ? 6 : 3;
+  return { to: fine ? [92, 0, 8] : [82, 2, 22], yellow, fades: paper !== 'kraft' && paper !== 'cardboard' && paper !== 'greyboard' };
 }
 
 /** The colour of this card's sheet of `colour` paper. */
@@ -208,7 +217,8 @@ export function sheetColour(cardId: string, paper: PaperTypeId, colour: RGB, ski
   const amount = sheetAmount(skill);
   if (!(amount.L > 0) || !/^#[0-9a-f]{6}$/i.test(colour) || getPaperType(paper).metallic) return colour;
   const lin = [1, 3, 5].map((i) => linear(parseInt(colour.slice(i, i + 2), 16) / 255)) as Triple;
-  const dyed = 1 - undyed(lin);
+  // (how much of the difference this colour on this paper takes: white none)
+  const dyed = (1 - undyed(lin)) * (LOT[paper] ?? 1);
   if (!(dyed > 0)) return colour;
   // (which pieces share a sheet: as for its nature above)
   const r = mulberry32(hashSeed(cardId, paper, ...sheetKey(lin), 'shade'));

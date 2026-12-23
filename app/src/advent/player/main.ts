@@ -5,6 +5,7 @@
  */
 import { daysUntil, doorDay, openOn, todayDay, type Day } from '../../model/advent';
 import type { PageData, PageDoor } from '../page';
+import { COME_MS, Holding, received } from '../../hands/received';
 
 type Pt = [number, number];
 type Img = HTMLImageElement;
@@ -28,6 +29,9 @@ interface Door {
   opened: boolean;
   peeked: boolean;
   tries: number;
+  /** Seconds until the hand is there, and whether a hand moves it at all. */
+  wait: number;
+  byHand: boolean;
   /** A running act: rattle, peek with eyes, peek. */
   act: null | { kind: 'rattle' | 'eyes' | 'peek'; t: number };
   slip: null | { pic: number; t: number };
@@ -67,6 +71,8 @@ const TAP = 44; // no door is tapped smaller than about this, css px
 
 async function start(): Promise<void> {
   const data = JSON.parse(el('data').textContent!) as PageData;
+  const paintHand = data.hands && !matchMedia('(prefers-reduced-motion: reduce)').matches ? await received(data.hands).catch(() => null) : null;
+  const holding = paintHand && new Holding(data.hands!.left, paintHand);
   const pics = await Promise.all(data.pics.map(load));
   const stage = el('stage');
   const canvas = el<HTMLCanvasElement>('c');
@@ -172,7 +178,7 @@ async function start(): Promise<void> {
     button.type = 'button';
     boxEl.append(button);
     const made = kept.seen || calm ? 1 : 0;
-    return { d, leaves: leavesOf(d), a: opened ? openAngle(d) : 0, va: 0, to: opened ? openAngle(d) : 0, opened, peeked: !!kept.peeked?.includes(d.day), tries: 0, act: null, slip: null, cut: made, drop: made, button };
+    return { d, leaves: leavesOf(d), a: opened ? openAngle(d) : 0, va: 0, to: opened ? openAngle(d) : 0, opened, peeked: !!kept.peeked?.includes(d.day), tries: 0, wait: 0, byHand: false, act: null, slip: null, cut: made, drop: made, button };
   });
   const keep = () => {
     try {
@@ -212,6 +218,9 @@ async function start(): Promise<void> {
     q.opened = true;
     q.to = openAngle(q.d);
     q.va = 2.2;
+    // (the hand comes first)
+    q.byHand = true;
+    q.wait = holding ? COME_MS / 1000 : 0;
     q.slip = null;
     q.act = null;
     if (calm) q.a = q.to;
@@ -243,7 +252,7 @@ async function start(): Promise<void> {
     }
   };
   const peek = (q: Door) => {
-    q.peeked = true;
+    q.peeked = q.byHand = true;
     q.slip = null;
     q.act = { kind: 'peek', t: 0 };
     tell(`You peeked. ${words(q.d.say)}`);
@@ -713,7 +722,8 @@ async function start(): Promise<void> {
         }
       }
       // a door swings like a stiff bit of card: a spring with a little bounce; shutting is a slap
-      if (calm) {
+      if (q.wait > 0) q.wait -= dt;
+      else if (calm) {
         q.a = q.to;
         q.va = 0;
       } else if (q.act?.kind !== 'rattle') {
@@ -752,6 +762,26 @@ async function start(): Promise<void> {
       say();
     }
   };
+  /** The hands at the doors that somebody opens or shuts: one, or one for each half of a double door. */
+  const hands = (now: number, dpr: number): void => {
+    if (!holding) return;
+    // (the last one that was touched; the ones that rattle and look out do that by themselves)
+    const q = doors.filter((o) => o.byHand && !lift && (o.act ? o.act.kind === 'peek' : Math.abs(o.to - o.a) > 0.12 || o.wait > 0)).pop();
+    for (const o of doors) if (o !== q && !o.act) o.byHand = false;
+    const leaves = q ? [...q.leaves].sort((a, b) => (data.hands!.left ? 1 : -1) * (b.o[0] - a.o[0])).reverse() : [];
+    for (const [which, lf] of [['lead', leaves[0]], ['other', leaves[1]]] as const) {
+      if (!q || !lf) {
+        holding.want(which, null, now, dpr);
+        continue;
+      }
+      const end = profile(lf, q.a, curlOf(q))[STEPS], p = spot(lf, end.x, end.z, 0), o = at(lf.o[0], lf.o[1]);
+      holding.want(which, { at: [p[0] * dpr, p[1] * dpr], into: [(o[0] - p[0]) * dpr, (o[1] - p[1]) * dpr] }, now, dpr);
+    }
+    if (holding.over(now)) return;
+    holding.draw(ctx, { w: canvas.width, h: canvas.height, dpr, mm: zoom * dpr, card: { x: off[0] * dpr, y: off[1] * dpr, w: W * zoom * dpr, h: H * zoom * dpr } }, now);
+    handsAt = now;
+  };
+  let handsAt = -Infinity;
   /** Is anything still on its way? When not, nothing is drawn until somebody touches the page. */
   const busy = () => {
     const big = doors.find(isLast)!;
@@ -771,7 +801,8 @@ async function start(): Promise<void> {
     step(Math.min(0.05, Math.max(0.001, (now - (last || now)) / 1000)));
     last = now;
     paint();
-    if (busy()) raf = requestAnimationFrame(frame);
+    hands(now, Math.min(2, window.devicePixelRatio || 1));
+    if (busy() || now - handsAt < 60) raf = requestAnimationFrame(frame);
     else {
       raf = 0;
       last = 0;
@@ -842,7 +873,7 @@ async function start(): Promise<void> {
       paint();
     } else if (hit) {
       // pushed shut again; it never lies quite flat
-      if (hit.q.opened && hit.leaf) hit.q.to = hit.q.to > 1 ? BENT : openAngle(hit.q.d);
+      if (hit.q.opened && hit.leaf) (hit.q.byHand = true), (hit.q.to = hit.q.to > 1 ? BENT : openAngle(hit.q.d));
       else tap(hit.q);
     }
     run();
@@ -871,7 +902,7 @@ async function start(): Promise<void> {
     };
     q.button.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && lift) lift.shut = true;
-      else if (e.key === 'Backspace' && q.opened) q.to = q.to > 1 ? BENT : openAngle(q.d);
+      else if (e.key === 'Backspace' && q.opened) (q.byHand = true), (q.to = q.to > 1 ? BENT : openAngle(q.d));
       else if ((e.key === 'Enter' || e.key === ' ') && mayPeek(q)) {
         // holding the key peeks, like holding a finger on it
         e.preventDefault();

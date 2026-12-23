@@ -23,6 +23,13 @@ export interface Folds extends CreaseHeights {
   cracks: { width: number; height: number; data: Uint8Array } | null;
 }
 
+/** Height (mm, never below 0) a piece rises over what carries it, at sheet mm (u right, v up) and its distance to the outline. */
+export interface Lies {
+  (u: number, v: number, edgeMm: number): number;
+  /** 1 where the glue holds it down: there it touches, whatever else would lift it. */
+  held?(u: number, v: number): number;
+}
+
 export interface PhotoShape {
   /** Part of every mesh key. */
   key: string;
@@ -43,6 +50,14 @@ export interface PhotoShape {
   snow: { thicknessMm: number; stiffness: number; lift: number };
   /** Height of a strip of tape over what carries it: u along it, v across, mm. */
   tape(l: TapeLayer): (u: number, v: number, edgeMm: number) => number;
-  /** Height (mm, never below 0) a piece rises over what carries it, at sheet mm (u right, v up) and its distance to the outline. */
-  piece(p: BuiltPiece, o: { mm: number; skill: number; grain: number; spacing: number }): (u: number, v: number, edgeMm: number) => number;
+  piece(p: BuiltPiece, o: { mm: number; skill: number; grain: number; spacing: number }): Lies;
+  /** A piece crosses the edge of what it lies on in a bend so many times wider than in the live picture: long and faint. */
+  over: number;
+  /** Height of a loose edge or corner from what the piece's own field says, mm: faint lift everywhere is none. */
+  lifted(mm: number): number;
+  /**
+   * The one place of a piece that stands clear, as height (mm) at sheet mm; null = it lies down. `at`: the highest place of its own lift
+   * field, sheet mm, and `peak` what that says there, mm. `edge`: distance to the outline, + inside.
+   */
+  comesUp(p: BuiltPiece, o: { mm: number; skill: number; peak: number; at: readonly [number, number]; edge(u: number, v: number): number }): ((u: number, v: number) => number) | null;
 }

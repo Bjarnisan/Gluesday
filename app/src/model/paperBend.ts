@@ -30,12 +30,20 @@ export const PAPER_BEND: Readonly<Record<PaperTypeId, BendData>> = {
   cardboard: B(1100, 2.5, 20, 0.8),
   tissue: B(18, 2, 1, 0),
   watercolor: B(300, 2.5, 14, 0),
+  'watercolor-smooth': B(300, 2.5, 14, 0),
+  'watercolor-rough': B(300, 2.5, 14, 0),
   handmade: B(280, 2.5, 14, 0),
   foil: B(100, 4, 3, 0.2),
   glitter: B(300, 4, 18, 0.8),
   vellum: B(95, 5, 8, 0.1),
   wrapping: B(60, 4, 5, 0.2),
   parchment: B(110, 4, 9, 0),
+  recycled: B(120, 2.5, 9, 0),
+  crepe: B(45, 0.4, 2, 0),
+  washi: B(45, 2.5, 3, 0),
+  laid: B(100, 3, 8, 0),
+  linen: B(250, 4, 12, 0.25),
+  greyboard: B(1100, 3, 20, 1),
 };
 
 /** Flexural rigidity per unit width, N m: E t^3 / 12 (thin plate, Poisson term left out as test sheets do). */

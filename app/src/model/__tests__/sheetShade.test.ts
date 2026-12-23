@@ -41,6 +41,16 @@ describe('sheets of one colour differ', () => {
     expect(sheetColour('a', 'foil', PAPER.red, 0)).toBe(PAPER.red);
   });
 
+  it('newer papers: watercolour as watercolour, fine writing paper less, grey board hardly any, their whites untouched', () => {
+    const by = (paper: 'construction' | 'laid' | 'linen' | 'greyboard' | 'watercolor-smooth' | 'watercolor-rough', colour: string): number =>
+      mean(cards.map((c) => Math.hypot(...lab(sheetColour(c, paper, colour, 0)).map((v, i) => v - lab(colour)[i]))));
+    expect(by('laid', PAPER.red)).toBeLessThan(by('construction', PAPER.red));
+    expect(by('linen', PAPER.red)).toBeLessThan(by('construction', PAPER.red));
+    expect(by('greyboard', '#9a9994')).toBeLessThan(0.5);
+    for (const [paper, white] of [['laid', '#f4eee0'], ['linen', '#f6f4ee'], ['watercolor-smooth', '#f8f4ea'], ['watercolor-rough', '#f8f4ea']] as const)
+      expect(cards.every((c) => sheetColour(c, paper, white, 0) === white)).toBe(true);
+  });
+
   it('the amounts run smoothly between the steps of the ladder', () => {
     expect(sheetAmount(0.125).L).toBeCloseTo(1.75);
     expect(sheetAmount(-1)).toEqual(sheetAmount(0));

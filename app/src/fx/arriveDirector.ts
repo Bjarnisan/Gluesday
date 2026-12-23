@@ -5,6 +5,7 @@ import type { Project } from '../model/types';
 import { effectiveDefault } from '../state/pieceDefaults';
 import { storedMode } from '../state/mode';
 import type { AppState } from '../state/store';
+import { isFromTheHand } from '../hands/settings';
 import { arrivals } from './arriveMotion';
 import { cardChange } from './change';
 import type { Arrivals } from './overlay/arrivals';
@@ -54,7 +55,8 @@ export function installArrivals(store: Pick<StoreApi<AppState>, 'subscribe'>, st
       const sewn = newlySewn(prev.project, next.project);
       if (sewn.length && label !== 'Undo') return stage.sew(next.project, sewn, effectiveDefault(next.project, 'skill'));
       const ids = arrivals(cardChange(prev, next), label);
-      if (ids.length) stage.arrive(next.project, ids, effectiveDefault(next.project, 'skill'));
+      if (ids.length && isFromTheHand()) stage.arrive(next.project, ids, effectiveDefault(next.project, 'skill'), true);
+      else if (ids.length) stage.arrive(next.project, ids, effectiveDefault(next.project, 'skill'));
       else stage.finish(); // (any other edit: what was still coming down is down)
     } catch (e) {
       console.warn('placing animation skipped', e); // decoration only: the edit is done

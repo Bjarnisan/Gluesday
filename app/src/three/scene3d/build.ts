@@ -20,6 +20,7 @@ import { getPaperSurface, getPaperType } from '../../model/papers';
 import type { LayerKind, Project, RGB3 } from '../../model/types';
 import type { LightInfo, RenderInput, RenderLayer, RigGpu } from '../../render/contracts';
 import { mat3Invert, mat3Mul, mat3Scale, mat3Translate, type Mat3 } from '../../render/glkit';
+import { edgeFibresStrength } from '../../render/edgeFibres';
 import { computeLight } from '../../render/light';
 import { paperGrainAngle } from '../../render/paperGrainAngle';
 import { layoutOf } from '../../render/capture/caps';
@@ -37,8 +38,9 @@ import { bendRadiusMm, drapeSteps, GAP_MM, makeGrid, sampleGrid, smoothed, softe
 import { glueSolids, isSolidGlue, raiseGround, type GlueSite } from './glue';
 import { craftSolids, raiseOnCraft, type CraftSite } from './craft';
 import { prisms, type Block } from './solids';
+import { addFringe, fringeOf } from './fringe';
 import { cleanRings, clipRing, triangulateSteps, type Tri2D } from './triangulate';
-import type { PhotoShape, Tear } from './photo';
+import type { Lies, PhotoShape, Tear } from './photo';
 import type { AreaLight3D, Decal, Ink3D, Mesh3D, Scene3D, Sheet3D, SheetMaterial, Solid3D } from './types';
 
 /** Height (mm) of a fully lifted corner (fields.A = 1), as the standard renderer lights it. */
@@ -71,6 +73,18 @@ const smooth = (a: number, b: number, x: number): number => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
+
+/**
+ * The thickness of a sheet ripped along a part of its outline: `ripped` where its second line (`second`, field G) is there, `whole` along the
+ * cut edges. Without a spot: the whole sheet's.
+ */
+export function rippedThickness(
+  whole: (d: number) => number,
+  ripped: (d: number, u: number, v: number) => number,
+  second: (u: number, v: number) => number,
+): (d: number, u?: number, v?: number) => number {
+  return (d, u, v) => (u === undefined ? whole(d) : second(u, v!) > -0.5 ? whole(d) : Math.min(whole(d), ripped(d, u, v!)));
+}
 
 /** One raster channel of the fields, bilinear, in texel coordinates (texel centres at .5). */
 function fieldAt(p: BuiltPiece, ch: number, tx: number, ty: number): number {
@@ -126,6 +140,8 @@ interface SheetSpec {
   /** At so far from the edge, and at sheet mm (a torn edge in a final picture is another one at every spot). */
   thickness: (edgeMm: number, u?: number, v?: number) => number;
   tear?: Tear;
+  /** Torn along a part of its outline: its thickness there is another, so it is asked for with the spot. */
+  ripped?: boolean;
   /** How it bends: PaperType.stiffness; height (mm) and length of its slow wave; extra height at sheet mm. */
   stiffness: number;
   wave: number;
@@ -133,7 +149,9 @@ interface SheetSpec {
   waveSeed: number;
   lift?: (u: number, v: number) => number;
   /** ... and what a renderer with time adds to it (photo.ts). */
-  life?: (u: number, v: number, edgeMm: number) => number;
+  life?: Lies;
+  /** (photo) How much wider than paper of this kind it bends, for its own thickness. */
+  thicker?: number;
   /** It rests on what lies this far beyond its edge too (torn ends of tape reach there), mm. */
   over?: number;
   /** The sheet ends at its raster (pieces). */
@@ -184,7 +202,7 @@ function* sheetMesh(tri: Tri2D, s: SheetSpec, bottom: Grid | number, plus?: (X: 
   }
   const cg = Math.cos(s.grain), sg = Math.sin(s.grain);
   const zAt = (X: number, Y: number) => (typeof bottom === 'number' ? bottom : plus ? sampleGrid(bottom, X, Y) + plus(X, Y) : sampleGrid(bottom, X, Y));
-  const taper = Math.abs(s.thickness(0) - s.thickness(100)) > 1e-6;
+  const taper = s.ripped || Math.abs(s.thickness(0) - s.thickness(100)) > 1e-6;
   const H = plus ? 0.12 : 0.35;
   for (let i = 0; i < n; i++) {
     if (i % 4000 === 3999) yield;
@@ -209,7 +227,7 @@ function* sheetMesh(tri: Tri2D, s: SheetSpec, bottom: Grid | number, plus?: (X: 
     } else if (taper) {
       // the torn bevel tilts the face: slope of the thickness along the way in from the edge
       const gu = (s.edge(u + H, v) - s.edge(u - H, v)) / (2 * H), gv = (s.edge(u, v + H) - s.edge(u, v - H)) / (2 * H);
-      const st = (s.thickness(d + H) - s.thickness(Math.max(0, d - H))) / (d < H ? H + d : 2 * H);
+      const st = (s.thickness(d + H, u, v) - s.thickness(Math.max(0, d - H), u, v)) / (d < H ? H + d : 2 * H);
       gx += st * (F.a * gu + F.c * gv);
       gy += st * (F.b * gu + F.d * gv);
       l = 1 / Math.hypot(gx, gy, 1);
@@ -475,11 +493,12 @@ export class SceneBuilder {
           if (!box || box.x1 <= 0 || box.y0 >= 0 || box.x0 >= W || box.y1 <= -H) continue;
           const under = placed.filter((p) => p.x0 < box.x1 && box.x0 < p.x1 && p.y0 < box.y1 && box.y0 < p.y1).map((p) => p.version);
           const raise = spec.kind === 'paper' ? rl.elevationMm + (piece?.elevationMm ?? 0) : 0;
-          const key = [spec.outlineKey, F.a, F.b, F.c, F.d, F.e, F.f, raise, spec.thickness(100), cardThick, project.id, cardPaper.stiffness, W, H, this.lies, ...under, ...(crease ? [crease.key, crease.creased(rl.layer)] : []), ...(photo ? [photo.key, ...(piece ? this.strips.map((s) => s.key) : [])] : [])].join('|');
+          const hairs = piece?.look.cut.tool === 'torn' && spec.kind === 'paper' && !photo && fringeOf(piece.paper.id) ? edgeFibresStrength(project.finish) : 0;
+          const key = [spec.outlineKey, F.a, F.b, F.c, F.d, F.e, F.f, raise, spec.thickness(100), cardThick, project.id, cardPaper.stiffness, W, H, this.lies, ...under, ...(hairs ? [`hairs ${hairs}`] : []), ...(crease ? [crease.key, crease.creased(rl.layer)] : []), ...(photo ? [photo.key, ...(piece ? this.strips.map((s) => s.key) : [])] : [])].join('|');
           used.add(spec.id);
           let hit = this.meshes.get(spec.id);
           if (!hit || hit.key !== key) {
-            const made = yield* this.layDown(spec, raise, ground, box, !!crease?.creased(rl.layer));
+            const made = yield* this.layDown(spec, raise, ground, box, !!crease?.creased(rl.layer), hairs);
             hit = { key, value: made ?? { mesh: EMPTY_MESH, top: null } };
             this.meshes.set(spec.id, hit);
           }
@@ -556,8 +575,8 @@ export class SceneBuilder {
     return value;
   }
 
-  /** Lays one sheet on what is there; `top` = its upper face on the ground lattice. */
-  private *layDown(spec: SheetSpec, raise: number, ground: Grid, box: { x0: number; y0: number; x1: number; y1: number }, creased = false): Generator<void, { mesh: Mesh3D; top: Grid; pads: Solid3D['mesh'] | null } | null> {
+  /** Lays one sheet on what is there; `top` = its upper face on the ground lattice. `hairs`: how many long fibres stand out of its tear, 1 = as many as in real paper. */
+  private *layDown(spec: SheetSpec, raise: number, ground: Grid, box: { x0: number; y0: number; x1: number; y1: number }, creased = false, hairs = 0): Generator<void, { mesh: Mesh3D; top: Grid; pads: Solid3D['mesh'] | null } | null> {
     const tri = yield* this.triFor(spec);
     if (!tri) return null;
     yield* this.pause();
@@ -576,12 +595,12 @@ export class SceneBuilder {
       const { z } = this.bare!, i0 = Math.round((support.x0 - ground.x0) / ground.cell), j0 = Math.round((support.y0 - ground.y0) / ground.cell);
       for (let j = 0; j < support.h; j++) for (let i = 0; i < support.w; i++) bent[j * support.w + i] = z[Math.min(ground.h - 1, j0 + j) * ground.w + Math.min(ground.w - 1, i0 + i)];
     }
-    const b = yield* this.inParts(drapeSteps(bent ? { ...support, z: support.z.map((z, i) => z - bent[i]) } : support, creased ? CREASED_MM : raised ? 4000 : bendRadiusMm(spec.stiffness), spec.spacing * 0.5));
+    const b = yield* this.inParts(drapeSteps(bent ? { ...support, z: support.z.map((z, i) => z - bent[i]) } : support, creased ? CREASED_MM : raised ? 4000 : bendRadiusMm(spec.stiffness) * (spec.life?.held && this.photo ? this.photo.over * (spec.thicker ?? 1) : 1), spec.spacing * 0.5));
     if (bent && !same) for (let i = 0; i < bent.length; i++) b.z[i] += bent[i];
     yield* this.pause();
     // paper is never quite flat: a slow wave, and a hair of air under loosely glued parts
     const wave = raised ? 0.05 : spec.wave + 0.45 * raise;
-    const lift = spec.lift ? new Float32Array(b.z.length) : null;
+    const lift = spec.lift ? new Float32Array(b.z.length) : null, held = spec.life?.held;
     for (let j = 0; j < b.h; j++) {
       if (j % 48 === 47) yield* this.pause();
       for (let i = 0; i < b.w; i++) {
@@ -589,14 +608,25 @@ export class SceneBuilder {
         const [u, v] = toSheet(F, X, Y);
         const w = wave > 0 ? Math.max(0, 0.5 + 0.6 * fbm2D(u, v, spec.waveSeed, spec.waveLength, 2)) : 0;
         if (lift) lift[j * b.w + i] = spec.lift!(u, v);
-        b.z[j * b.w + i] += wave * w + (raised ? raise : 0);
+        b.z[j * b.w + i] += wave * w * (held && !raised && w > 0 ? 1 - held(u, v) : 1) + (raised ? raise : 0);
       }
     }
     yield* this.pause();
     // (a loose edge bows up over some millimetres, tissue less, card more)
     if (lift) {
       soften(lift, support, 2.4 + 4 * spec.stiffness);
-      for (let i = 0; i < lift.length; i++) b.z[i] += lift[i];
+      const at = (i: number, j: number) => toSheet(F, b.x0 + i * b.cell, b.y0 + j * b.cell);
+      let peak = 0, top: readonly [number, number] = [0, 0];
+      if (held && !raised && spec.kind === 'paper') for (let j = 0, k = 0; j < b.h; j++) for (let i = 0; i < b.w; i++, k++) if (lift[k] > peak) {
+        const q = at(i, j);
+        if (spec.edge(q[0], q[1]) > 0) { peak = lift[k]; top = [q[0], q[1]]; }
+      }
+      const { look } = spec.piece ?? {}, up = peak > 0 && look ? this.photo!.comesUp(spec.piece!, { mm: Math.sqrt(F.sx * F.sy), skill: look.cut.skill, peak, at: top, edge: spec.edge }) : null;
+      for (let j = 0, k = 0; j < b.h; j++) for (let i = 0; i < b.w; i++, k++) {
+        let z = held && lift[k] > 0 ? this.photo!.lifted(lift[k]) : lift[k];
+        if (up) { const [u, v] = at(i, j); z = Math.max(z, up(u, v) * looseUnder(this.strips, b.x0 + i * b.cell, b.y0 + j * b.cell)); }
+        b.z[k] += z;
+      }
     }
     if (spec.life && !raised) for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) {
       if (i === 0 && j % 24 === 23) yield* this.pause();
@@ -616,7 +646,8 @@ export class SceneBuilder {
     }
     yield* this.pause();
     const { cardMm } = this;
-    const mesh = yield* this.inParts(sheetMesh(tri, spec, b, same ? (X, Y) => cardMm + same.z(X, Y) : undefined));
+    let mesh = yield* this.inParts(sheetMesh(tri, spec, b, same ? (X, Y) => cardMm + same.z(X, Y) : undefined));
+    if (hairs > 0) mesh = addFringe(mesh, tri, fringeOf(spec.piece!.paper.id)!, hashSeed(spec.piece!.seed, spec.id, 'fringe'), hairs, (X, Y) => sampleGrid(ground, X, Y));
     if (same && bent) for (let i = 0; i < bent.length; i++) b.z[i] += bent[i];
     yield* this.pause();
     const top: Grid = { ...b, z: new Float32Array(b.z.length) };
@@ -745,10 +776,16 @@ export class SceneBuilder {
     const snow = rl.layer.kind === 'shape' && rl.layer.snow && look.paper.thicknessMm === undefined ? this.photo?.snow : undefined, full = look.paper.thicknessMm ?? paper.thicknessMm;
     const thick = thicknessFor(paper, look.cut.skill, piece.seed, snow ? Math.min(snow.thicknessMm, full) : full);
     const torn = look.cut.tool === 'torn';
-    const band = torn ? tornBand(paper) : 0;
+    // a half fetched back from the desk is torn along one run only (its second line, G below 0, marks it): thinned there as a torn piece
+    const ripped = !torn && rl.layer.kind !== 'craft' && !!rl.layer.fromDesk?.torn;
+    const band = torn || ripped ? tornBand(paper) : 0;
     // torn paper thins out towards the edge: fibres pull out of the sheet instead of ending in a wall
-    const tear = torn && this.photo ? this.photo.tear((ch, u, v) => fieldAt(piece, ch, u / F.sx, -v / F.sy), Math.sqrt(F.sx * F.sy), hashSeed(piece.seed, piece.key, 'tear')) : undefined;
-    const thickness = tear ? (_: number, u?: number, v?: number) => (u === undefined ? thick : thick * tear.share(u, v!)) : torn ? (d: number) => thick * (0.22 + 0.78 * smooth(0, band, d)) : this.photo ? (d: number) => thick * this.photo!.rim(look.cut.skill, d) : () => thick;
+    const tear = (torn || ripped) && this.photo ? this.photo.tear((ch, u, v) => fieldAt(piece, ch, u / F.sx, -v / F.sy), Math.sqrt(F.sx * F.sy), hashSeed(piece.seed, piece.key, 'tear')) : undefined;
+    const thinned = (d: number) => thick * (0.22 + 0.78 * smooth(0, band, d));
+    const bladed = this.photo ? (d: number) => thick * this.photo!.rim(look.cut.skill, d) : () => thick;
+    const thickness = ripped
+      ? rippedThickness(bladed, tear ? (_, u, v) => thick * tear.share(u, v) : (d) => thinned(d), (u, v) => fieldAt(piece, 1, u / F.sx, -v / F.sy))
+      : tear ? (_: number, u?: number, v?: number) => (u === undefined ? thick : thick * tear.share(u, v!)) : torn ? thinned : bladed;
     const mm = Math.sqrt(F.sx * F.sy);
     const toMm = (r: readonly (readonly number[])[], ox: number, oy: number): Ring => r.map(([x, y]) => [(x - ox) * F.sx, -(y - oy) * F.sy]);
     const id = `${rl.layer.id}/${piece.key}`;
@@ -758,6 +795,8 @@ export class SceneBuilder {
     const lid = rl.layer.id;
     const grain = -paperGrainAngle(piece, (hash01(lid, 'grain') < 0.5 ? 0 : Math.PI / 2) + (hash01(lid, piece.key, 'gw') - 0.5) * 0.07);
     const liftMm = LIFT_MM * (0.7 + 0.3 * (1 - paper.stiffness)) * (snow?.lift ?? 1);
+    // (a piece that was set higher, in a style that lies flat: in a photo its loose edges stand clear by about that, in true mm)
+    const stands = this.photo && rl.elevationMm < RAISED_MM ? 0.7 * Math.max(0, rl.layer.elevationMm - 0.4) : 0;
     const field = (ch: number, u: number, v: number) => fieldAt(piece, ch, u / F.sx, -v / F.sy);
     // how far it leaves the flat goes with its size: a letter hardly, a big tree a little
     const own = 0.4 + 0.9 * smooth(14, 40, Math.max(piece.width - 2 * piece.pad, piece.height - 2 * piece.pad) * mm);
@@ -767,7 +806,7 @@ export class SceneBuilder {
       // a blade or a tear never leaves a square wall: scissors squeeze it, about a third of the thickness
       bevel: torn ? 0 : Math.min(0.1, 0.45 * thick),
     };
-    const base = { ...bends, layerId: rl.layer.id, piece, frame: F, uvScale: [1 / (piece.width * F.sx), 1 / (piece.height * F.sy)] as [number, number], grain, thickness, tear, spacing };
+    const base = { ...bends, layerId: rl.layer.id, piece, frame: F, uvScale: [1 / (piece.width * F.sx), 1 / (piece.height * F.sy)] as [number, number], grain, thickness, tear, spacing, ripped };
     // the card's edge trims what hangs over it
     let rings = piece.rings.filter((r) => r.length > 2).map((r) => toMm(r, piece.x, piece.y));
     const { clipped, key: clipKey } = trim(rings, F, W, H);
@@ -796,10 +835,10 @@ export class SceneBuilder {
     if (under) out.push(under);
     // (a flap's own rise belongs to the flap, not to the paper it was folded from)
     const flaps = hasFlap(piece);
-    const lift = (u: number, v: number) => liftMm * Math.max(0, field(3, u, v)) * (flaps ? 1 - smooth(0.05, 0.6, field(1, u, v)) : 1);
+    const lift = (u: number, v: number) => (liftMm + stands) * Math.max(0, field(3, u, v)) * (flaps ? 1 - smooth(0.05, 0.6, field(1, u, v)) : 1);
     const loose = this.photo?.piece(piece, { mm, skill: look.cut.skill, grain, spacing });
     // (paper lace has no broad parts that could swell)
-    const life = loose && snow ? (u: number, v: number, e: number) => snow.lift * loose(u, v, e) : loose;
+    const life: Lies | undefined = loose && snow ? Object.assign((u: number, v: number, e: number) => snow.lift * loose(u, v, e), { held: loose.held }) : loose;
     let pads: Ring[] | undefined;
     if (foam) {
       // the glue map has each pad: the part under the paper in R, what sticks out in G
@@ -807,7 +846,7 @@ export class SceneBuilder {
       for (let i = 0; i < g.length; i++) g[i] = (piece.glue![4 * i] + piece.glue![4 * i + 1]) / 255;
       pads = trim(marchingSquares(g, piece.width, piece.height, 0.5, { minVertices: 4 }).map((r) => toMm(r, 0, 0)), F, W, H).clipped;
     }
-    out.push({ ...base, id, kind: 'paper', rings, outlineKey: shape, edge, lift, life, pads });
+    out.push({ ...base, id, kind: 'paper', rings, outlineKey: shape, edge, lift, life, pads, thicker: Math.min(4, Math.max(0.25, (full / paper.thicknessMm) ** 2)) });
     if (flaps) {
       const g = new Float32Array(piece.width * piece.height);
       for (let i = 0; i < g.length; i++) g[i] = piece.fields[4 * i + 1];
@@ -1105,7 +1144,8 @@ function pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: F
     decal: null,
     backUp: spec.kind === 'flap',
     cut: look.cut.tool,
-    tornBandMm: look.cut.tool === 'torn' ? tornBand(paper) : 0,
+    // (a half fetched from the desk was torn whatever cut it: the band shows only where its second line is, G below 0)
+    tornBandMm: look.cut.tool === 'torn' || (lay.kind !== 'craft' && lay.fromDesk?.torn) ? tornBand(paper) : 0,
     lip: bladeLipOf(piece),
     trace: traceOf(rl, piece, print, handling, Math.sqrt(F.sx * F.sy)),
     translucency: T > 0 ? 1 / (1 + (1 / T - 1) * (thick / paper.thicknessMm)) : 0,

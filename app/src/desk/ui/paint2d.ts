@@ -5,7 +5,8 @@
  *
  * It decides nothing about what lies where; a WebGL pass in the renderer can take its place behind the same interface.
  */
-import { dyedRim } from '../../cut/tornLine';
+import { dyedRim, tornRun } from '../../cut/tornLine';
+import { ladderToResearch } from '../../model/skill';
 import { getPaperType } from '../../model/papers';
 import type { GlueTypeId, ID, RGB, TapeKind } from '../../model/types';
 import { hashSeed, mulberry32 } from '../../util/random';
@@ -101,6 +102,8 @@ interface Prepared {
   cutLines: Line[];
   ripLines: Line[];
   bands: Map<string, Path2D>;
+  /** Which way is out of the paper along a line (cut/tornLine.ts TornRunOpts.out). */
+  out: 1 | -1;
   /** Largest distance from the middle, mm. */
   r: number;
 }
@@ -148,6 +151,31 @@ function band(p: Prepared, which: 'cut' | 'rip', mm: number, seed: number): Path
   p.bands.set(key, path);
   return path;
 }
+/**
+ * The band of a tear along a line, as wide as the tear cut's rule says (cut/tornLine.ts tornRun) times `k`. It lies on
+ * both sides of the line; the caller clips it to the paper.
+ */
+function tearBand(p: Prepared, which: 'cut' | 'rip', paper: DeskPaper, dyed: boolean, k: number): Path2D {
+  const key = `tear ${which}${k}${dyed}`;
+  const hit = p.bands.get(key);
+  if (hit) return hit;
+  const t = getPaperType(paper.t);
+  const path = new Path2D();
+  for (const { pts, close } of which === 'cut' ? p.cutLines : p.ripLines) {
+    const along = tornRun(close ? [...pts, pts[0]] : pts, { paper: { id: paper.t, tearCoreMm: t.tearCoreMm, tearFibreMm: t.tearFiberMm }, r: paper.r ?? ladderToResearch(0.5), dyed, out: p.out, grain: paper.g });
+    for (let i = 1; i < along.length; i++) {
+      const a = along[i - 1], b = along[i], u = a.gap * k, w = b.gap * k;
+      path.moveTo(a.x + a.nx * u, a.y + a.ny * u);
+      path.lineTo(b.x + b.nx * w, b.y + b.ny * w);
+      path.lineTo(b.x - b.nx * w, b.y - b.ny * w);
+      path.lineTo(a.x - a.nx * u, a.y - a.ny * u);
+      path.closePath();
+    }
+  }
+  p.bands.set(key, path);
+  return path;
+}
+
 const prepared = new WeakMap<ScrapShape['rings'], Prepared>();
 function prepare(s: ScrapShape): Prepared {
   const hit = prepared.get(s.rings);
@@ -176,7 +204,10 @@ function prepare(s: ScrapShape): Prepared {
     cutLines.push({ pts: s.rings[span.ring].slice(span.from, span.to + 1), close: false });
   }
   const ripLines = (s.rip ?? []).map((q): Line => ({ pts: s.rings[q.ring].slice(q.from, q.to + 1), close: false }));
-  const out: Prepared = { body, cut, cutLines, ripLines, bands: new Map(), r };
+  // (the sign of the outer ring's area: its holes run the other way round, so it holds for them too)
+  const first = s.rings[0] ?? [];
+  const twice = first.reduce((a, [x, y], i) => a + x * first[(i + 1) % first.length][1] - first[(i + 1) % first.length][0] * y, 0);
+  const out: Prepared = { body, cut, cutLines, ripLines, bands: new Map(), r, out: twice < 0 ? -1 : 1 };
   prepared.set(s.rings, out);
   return out;
 }
@@ -462,12 +493,13 @@ export class DeskPaint2D implements DeskPainter {
     };
     /** The bare lip of a tear: on one face only. */
     const lip = (which: 'cut' | 'rip', top: boolean): void => {
-      // (as wide as on the card; a piece in its own colour has the same narrow, barely paler rim as there)
+      // (as wide as on the card; the face without the lip shows only a little of it)
       const own = s.paper.own || (t.dyedThrough && !s.paper.pic);
-      const w = t.tearCoreMm * (top ? 1 : 0.28) * (own ? 0.35 : 0.55);
       const core = own ? `#${dyedRim(rgbOf(colour).map((v) => v * 255) as [number, number, number]).map((v) => v.toString(16).padStart(2, '0')).join('')}` : t.coreColor;
-      strip(which, w * 1.2, lit(core, rgb, 0.93), 0.5);
-      strip(which, w * 0.75, lit(core, rgb, 1.03), 0.9);
+      // (a dyed sheet has only loose fibres there, fading inwards on the card: half as strong on the average)
+      g.globalAlpha = a0 * (own ? 0.45 : 0.95);
+      g.fillStyle = lit(core, rgb, 1);
+      g.fill(tearBand(p, which, s.paper, !!s.paper.own, top ? 1 : 0.28), 'nonzero');
     };
     const line = (mm: number, style: string, a: number): void => {
       g.lineWidth = Math.max(mm * 2, 0.7 / k);
@@ -514,8 +546,8 @@ export class DeskPaint2D implements DeskPainter {
         line(s.edge.tool === 'knife' ? 0.09 : 0.2, up ? lit(mix(colour, '#ffffff', 0.55), rgb, 1.08) : lit(colour, rgb, 0.62), 0.55);
       }
     }
-    // where it was ripped: one half keeps the lip, the other lost it
-    if (p.ripLines.length) lip('rip', (s.seed % 2 === 0) !== s.faceDown);
+    // where it was ripped: a half that lies face up shows its core, as it does fetched back onto the card
+    if (p.ripLines.length) lip('rip', !s.faceDown);
     g.globalAlpha = a0;
   }
 

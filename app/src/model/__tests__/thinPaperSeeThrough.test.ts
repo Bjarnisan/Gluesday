@@ -30,7 +30,7 @@ describe('thin paper see-through (thin-paper-see-through)', () => {
       const T = getPaperSurface(p.id).sss.T;
       if (T >= TRANSMIT_MIN_T) {
         // the Renderer passes 0 for these (transmit) -- the table must not make a thin one also qualify by thickness alone
-        expect(p.id === 'tissue' || p.id === 'vellum' || p.id === 'newspaper' || p.id === 'parchment').toBe(true);
+        expect(p.id === 'tissue' || p.id === 'vellum' || p.id === 'newspaper' || p.id === 'parchment' || p.id === 'washi' || p.id === 'crepe').toBe(true);
       }
     }
     for (const id of ['printer', 'magazine', 'wrapping']) expect(getPaperSurface(id as never).sss.T).toBeLessThan(TRANSMIT_MIN_T);

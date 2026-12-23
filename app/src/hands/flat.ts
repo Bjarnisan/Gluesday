@@ -1,7 +1,7 @@
 /** Draws a cut-out hand on a flat canvas over the card, with the shadow of card that is held a little above the paper. */
 import type { Pt } from '../motion/handMotion';
-import { PX, type CutHand } from './cut';
-import { ABOVE, JOINT, JOINT2, KNUCKLES, SIDE } from './shape';
+import type { CutHand } from './cut';
+import { ABOVE, JOINT, JOINT2, KNUCKLES, PX, SIDE } from './shape';
 
 type Ctx = CanvasRenderingContext2D;
 

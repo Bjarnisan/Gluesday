@@ -47,6 +47,20 @@ describe('the folded card, posed', () => {
     expect(tent.max[2]).toBeGreaterThan(100);
   });
 
+  it('a tent has both feet on the table however far it is opened', () => {
+    for (const theta of [0.7, 1.3, Math.PI / 2, 2.1]) {
+      const { scene, max } = poseBook(book('top'), at({ theta, stand: 1 }), 't'), y: number[] = [];
+      let fold = 0;
+      for (const { mesh } of scene.sheets.filter((s) => s.id.startsWith('card-'))) for (let i = 0; i < mesh.position.length; i += 3) {
+        if (mesh.position[i + 2] < 1) y.push(mesh.position[i + 1]);
+        if (mesh.position[i + 2] === max[2]) fold = mesh.position[i + 1];
+      }
+      const [far, near] = [Math.max(...y), Math.min(...y)];
+      expect(far - near, `${theta}`).toBeCloseTo(280 * Math.sin(theta / 2), -1);
+      expect(Math.abs(fold - (far + near) / 2), `${theta}`).toBeLessThan(2);
+    }
+  });
+
   it('a hand finds the edge of a standing card where the card is drawn', () => {
     for (const fold of ['side', 'top'] as const) {
       const b = book(fold), turn = { angle: 0.7, pivot: [40, -60] as [number, number] };

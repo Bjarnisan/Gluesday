@@ -6,8 +6,8 @@ import { sdfFromCoverage } from '../geometry/edt';
 import { marchingSquares } from '../geometry/contour';
 import { rdp } from '../geometry/polygon';
 import { rasterizeCoverage } from '../geometry/raster';
-import { coreGap, fibreSkips, showsOwnColour } from '../cut/tornLine';
-import { TORN, tornCoreMm } from '../cut/torn';
+import { fibreSkipMm, fibreSkips, showsOwnColour, tornRun } from '../cut/tornLine';
+import { ladderToResearch } from '../model/skill';
 import { fbm2D } from '../geometry/noise';
 import { hashSeed } from '../util/random';
 import type { FromDesk } from '../model/fromDesk';
@@ -26,8 +26,8 @@ export interface KeptOpts {
 
 /** The kept outline was simplified when the desk stored it: an edge that is not torn gets this much back, mm. */
 const SPARE_MM = 0.3;
-/** Spacing of the samples along a torn run, mm, and how far into the paper its second line is worked out. */
-const STEP_MM = 0.1, REACH_MM = 2.5;
+/** How far into the paper the second line of a torn run is worked out, mm (wider than the widest band). */
+const REACH_MM = 4.5;
 /** Creases: the size of a facet, mm. */
 const FACET_MM = 8;
 
@@ -46,32 +46,21 @@ interface Torn {
 }
 
 /**
- * The torn runs as the tear cut makes them (cut/torn.ts): fibre skips and tongues on the outline, and behind it the second
- * line where the printed skin ends (cut/tornLine.ts), by the piece's own paper: a sheet that shows its own dye has a narrow,
- * barely paler rim, a printed one its pale core.
+ * The torn runs: fibre skips and tongues on the outline, and behind it the band where the printed skin ends, by the rule
+ * of the tear cut (cut/tornLine.ts tornRun) for the piece's own paper and level.
  */
 function tornSamples(o: KeptOpts, p: BuiltPiece): Torn[] {
   const out: Torn[] = [];
   const paper = p.paper;
-  const look = p.look.paper;
-  const dyed = showsOwnColour(look.printMode, paper.defaultPrint);
-  const coreMm = tornCoreMm(paper, p.look, dyed);
-  const skipMm = TORN.skipMm * (0.65 + 0.35 * Math.max(0.3, paper.tearFiberMm));
+  const dyed = showsOwnColour(p.look.paper.printMode, paper.defaultPrint);
+  const r = ladderToResearch(p.look.cut.skill);
   const k = o.buildScale / o.pxPerMm;
   o.map.torn?.forEach((run, ri) => {
-    const pts: [number, number, number, number][] = []; // x, y (mm) and the way out of the paper
-    for (let n = 0; n + 3 < run.length; n += 2) {
-      const ax = run[n] * k, ay = run[n + 1] * k, dx = run[n + 2] * k - ax, dy = run[n + 3] * k - ay, l = Math.hypot(dx, dy);
-      const count = Math.ceil(l / STEP_MM);
-      for (let i = 0; i < count; i++) pts.push([ax + (dx * i) / count, ay + (dy * i) / count, dy / l, -dx / l]);
-    }
-    const n = pts.length;
-    if (n < 8) return;
+    const pts = Array.from({ length: run.length / 2 }, (_, i): Vec2 => [run[2 * i] * k, run[2 * i + 1] * k]);
+    const along = tornRun(pts, { paper: { id: paper.id, tearCoreMm: paper.tearCoreMm, tearFibreMm: paper.tearFiberMm }, r, dyed, out: 1, grain: p.grainAngle });
     const seed = hashSeed('kept', ri, Math.round(run[0]), Math.round(run[1]));
-    const pulls = Array.from({ length: Math.max(1, Math.round((n * STEP_MM) / 15)) }, (_, i) => Math.floor((i * n) / Math.max(1, Math.round((n * STEP_MM) / 15))));
-    const c = coreGap({ seed, n, ds: STEP_MM, coreMm, skipMm, pulls, normal: (i) => [pts[i][2], pts[i][3]], side: (seed % 628) / 100, widthMm: () => 20, dyed });
-    const skips = fibreSkips(hashSeed(seed, 'skips'), n, STEP_MM, skipMm);
-    pts.forEach(([x, y], i) => out.push({ x: x * o.pxPerMm, y: y * o.pxPerMm, out: skips[i] + c.tongue[i] + 0.12 * fbm2D(x, y, seed, 0.7, 2), gap: c.gap[i] }));
+    const skips = fibreSkips(hashSeed(seed, 'skips'), along.length, 0.1, fibreSkipMm(paper.tearFiberMm));
+    along.forEach((s, i) => out.push({ x: s.x * o.pxPerMm, y: s.y * o.pxPerMm, out: skips[i] + s.tongue + 0.12 * fbm2D(s.x, s.y, seed, 0.7, 2), gap: s.gap }));
   });
   return out;
 }
@@ -138,12 +127,16 @@ export function keptPieces(pieces: BuiltPiece[], o: KeptOpts): BuiltPiece[] {
       const sdf = sdfFromCoverage(cov, w, h, 1); // (+ inside the kept part)
       const samples = tornSamples(o, p);
       const torn = nearTorn(samples, o, p);
+      // (the outline as the cut drew it, without its slits: traced from the field, a slit is a notch that glue and shadow run out of)
+      const drawn = sdfFromCoverage(rasterizeCoverage(p.rings.map((r) => r.map(([x, y]): Vec2 => [x - p.x, y - p.y])), w, h), w, h, 1);
+      const outline = new Float32Array(n);
       let left = 0;
       for (let k = 0; k < n; k++) {
         const q = 4 * k, t = torn ? torn.d[k] : 99;
         const by = t < 99 ? samples[torn!.at[k]] : null;
         const spare = by && t < 1.6 ? by.out * o.pxPerMm : SPARE_MM * o.pxPerMm;
         const inside = Math.max(-p.pad, sdf[k] + spare);
+        outline[k] = p.rings.length ? Math.min(drawn[k], inside) : fields[q];
         if (inside < fields[q]) {
           // cut here: no flap, no crease from the part that went
           fields[q] = inside;
@@ -154,14 +147,12 @@ export function keptPieces(pieces: BuiltPiece[], o: KeptOpts): BuiltPiece[] {
         if (by && fields[q] > -2 * o.pxPerMm) {
           // (in G, below 0, as for any torn piece: build/rasterize.ts stampTornLine)
           const v = Math.min(fields[q] - by.gap * o.pxPerMm, 23);
-          fields[q + 1] = Math.max(-7, v) - TORN_LINE_BIAS;
+          fields[q + 1] = Math.max(-p.pad, v) - TORN_LINE_BIAS;
         }
       }
       // (a letter that did not come: nothing of it is left)
       if (left < 2 * o.pxPerMm * o.pxPerMm) continue;
-      const sd = new Float32Array(n);
-      for (let k = 0; k < n; k++) sd[k] = fields[4 * k];
-      rings = marchingSquares(sd, w, h, 0, { minVertices: 6 })
+      rings = marchingSquares(outline, w, h, 0, { minVertices: 6 })
         .map((r) => rdp(r, 0.6).map(([x, y]): Vec2 => [x + p.x, y + p.y]))
         .filter((r) => r.length > 2);
       if (!rings.length) continue;

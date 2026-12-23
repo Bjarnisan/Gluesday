@@ -14,7 +14,7 @@
 import { normalizeSheets } from '../papermill/sheets';
 import { TAPE_LAID_VERSION } from '../glue/tapeSkill';
 import { normalizeSnow } from '../snowflake/geometry';
-import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync, type UnzipFileInfo, type Zippable } from 'fflate';
 import type { AssetMeta, CraftKind, CraftLayer, ID, Layer, PhotoAdjust, Project, ShapeKind } from '../model/types';
 import { CRAFT_DEFAULTS, CRAFT_KINDS } from '../craftbox/model';
 import { MOST_HOLES } from '../craftbox/pins';
@@ -34,6 +34,8 @@ import { DEFAULT_STYLE_ID } from '../model/styleIds';
 import { normalizePieceDefaults } from '../model/pieceDefaults';
 import { normalizePeels } from '../model/peelMarks';
 import { normalizeBurn } from '../model/burn';
+import { readBackgroundColours, readLayerColours } from '../model/fileColours';
+import { canvasTooLarge, fileLimits, LimitError, MAX_DPI, MAX_PROJECT_JSON_BYTES } from './limits';
 import { normalizeSpill } from '../model/spill';
 import { CREASE_MIME, normalizeCrease } from '../crumple/record';
 import { normalizeDesk } from '../desk/log';
@@ -130,6 +132,9 @@ export interface PackedAsset {
   bytes: Uint8Array;
 }
 
+/** An asset's id is also its file name in the zip: letters, digits, _ - and . (not first), never a path. */
+const ASSET_ID = /^[\w-][\w.-]{0,99}$/;
+
 export function assetPath(id: ID, mime: string): string {
   return `assets/${id}.${extForMime(mime)}`;
 }
@@ -171,7 +176,19 @@ export function packProject(
     files[`assets/${a.id}.${ext}`] = [a.bytes, { level: levelFor(ext) }];
   }
   if (thumbnail && thumbnail.length) files[THUMBNAIL_PATH] = [thumbnail, { level: 0 }];
-  return zipSync(files);
+  return zipCard(files);
+}
+
+/** The files of a card (each `[bytes, { level }]`) as one file that can be opened again, as far as that is possible. */
+export function zipCard(files: Zippable): Uint8Array {
+  const zip = zipSync(files);
+  try {
+    listZip(zip, () => false);
+  } catch (e) {
+    // a large and very even card (blank sheets, thousands of the same piece) shrinks so much that opening would refuse it
+    if (e instanceof LimitError && e.growth) return zipSync(Object.fromEntries(Object.entries(files).map(([path, f]) => [path, [(f as [Uint8Array, object])[0], { level: 0 as const }]])));
+  }
+  return zip;
 }
 
 export interface UnpackedProject {
@@ -181,7 +198,7 @@ export interface UnpackedProject {
   thumbnail: Uint8Array | null;
   /** Human-readable problems that did not prevent opening (missing assets...). */
   warnings: string[];
-  /** What the unzip already inflated, for readers of extra entries (the saved undo history). */
+  /** The rest of the file, for readers of extra entries (the saved undo history). */
   raw: UnpackedRaw;
 }
 
@@ -189,26 +206,81 @@ function isZip(bytes: Uint8Array): boolean {
   return bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && (bytes[2] === 3 || bytes[2] === 5) && (bytes[3] === 4 || bytes[3] === 6);
 }
 
+/** Goes through the list of what a zip holds with the reader's rules; `take` = what to unpack. Throws LimitError. */
+function listZip(bytes: Uint8Array, take: (f: UnzipFileInfo) => boolean, skipped: string[] = []): Record<string, Uint8Array> {
+  const limit = fileLimits(bytes.length);
+  return unzipSync(bytes, {
+    filter: (f) => {
+      limit.entry();
+      const json = f.name === PROJECT_JSON || f.name.endsWith('/' + PROJECT_JSON);
+      // entries that are not the card (project.json, assets/) and are huge are not inflated (a hostile history.json)
+      if (!json && !/(^|\/)assets\//.test(f.name) && f.originalSize > FILE_HISTORY_READ_MAX_BYTES) {
+        skipped.push(f.name);
+        return false;
+      }
+      limit.inflate(f, json);
+      return take(f);
+    },
+  });
+}
+
+export interface TooBig {
+  /** For the person: what is too large, and the limit. */
+  why: string;
+  /** What they can do about it. */
+  advice: string;
+  /** What takes the most room, largest first. */
+  largest: { name: string; bytes: number }[];
+}
+
+const THE_PIECES = 'the pieces themselves';
+
+/** Whether the finished file would open again: the reader's own rules, without unpacking anything. null = it opens. */
+export function tooBigToOpen(bytes: Uint8Array, project: Project): TooBig | null {
+  const canvas = canvasTooLarge(project.canvas.widthPx, project.canvas.heightPx);
+  if (canvas) return { why: canvas, advice: 'Start a card of a smaller size, and copy your pieces over.', largest: [] };
+  try {
+    listZip(bytes, () => false);
+    return null;
+  } catch (e) {
+    if (!(e instanceof LimitError)) throw e;
+    const all: { name: string; bytes: number }[] = [];
+    unzipSync(bytes, {
+      filter: (f) => {
+        const id = /^assets\/(.+)\.[^.]+$/.exec(f.name)?.[1];
+        const name = f.name === PROJECT_JSON ? THE_PIECES : id ? `“${project.assets[id]?.name || id}”` : '';
+        if (name) all.push({ name, bytes: f.originalSize });
+        return false;
+      },
+    });
+    const largest = all.sort((a, b) => b.bytes - a.bytes).slice(0, 3);
+    const advice =
+      largest[0]?.name === THE_PIECES && largest[0].bytes > MAX_PROJECT_JSON_BYTES
+        ? 'Take away pieces with very much drawing, glue or cutting on them.'
+        : 'Take away pictures you do not need: the bin on a picture, in the Assets tab.';
+    return { why: e.message, advice, largest };
+  }
+}
+
 /** Parses a .gluesday / .xmascard file (zip) — or a bare project.json — into a validated project + asset bytes. */
 export function unpackProject(bytes: Uint8Array): UnpackedProject {
   let files: Record<string, Uint8Array>;
   const skipped: string[] = [];
-  if (isZip(bytes)) {
+  /** Every asset file in the zip; one is unpacked when the card (or its undo history) names it. */
+  const assetPaths: string[] = [];
+  const damaged = <T>(run: () => T): T => {
     try {
-      // entries that are not the card (project.json, assets/) and are huge are not inflated (a hostile history.json)
-      files = unzipSync(bytes, {
-        filter: (f) => {
-          const card = f.name === PROJECT_JSON || f.name.endsWith('/' + PROJECT_JSON) || /(^|\/)assets\//.test(f.name);
-          if (!card && f.originalSize > FILE_HISTORY_READ_MAX_BYTES) {
-            skipped.push(f.name);
-            return false;
-          }
-          return true;
-        },
-      });
+      return run();
     } catch (e) {
+      if (e instanceof LimitError) throw new ProjectFileError(e.message);
       throw new ProjectFileError(`The file is damaged (could not unzip: ${(e as Error).message}).`);
     }
+  };
+  if (isZip(bytes)) {
+    // the limits are looked at for the whole file first: nothing is unpacked from one that passes them
+    const rest = new Set<string>();
+    damaged(() => listZip(bytes, (f) => (/(^|\/)assets\//.test(f.name) ? assetPaths.push(f.name) : rest.add(f.name), false), skipped));
+    files = damaged(() => unzipSync(bytes, { filter: (f) => rest.has(f.name) }));
   } else if (bytes.length && (bytes[0] === 0x7b || (bytes[0] === 0xef && bytes[3] === 0x7b))) {
     // a bare project.json ("{")
     files = { [PROJECT_JSON]: bytes };
@@ -238,13 +310,15 @@ export function unpackProject(bytes: Uint8Array): UnpackedProject {
 
   // index asset files by id
   const byId = new Map<string, { path: string; ext: string }>();
-  for (const path of Object.keys(files)) {
+  for (const path of assetPaths) {
     if (!path.startsWith(prefix + 'assets/') || path.endsWith('/')) continue;
     const base = path.slice((prefix + 'assets/').length);
     const dot = base.lastIndexOf('.');
     const id = dot > 0 ? base.slice(0, dot) : base;
     byId.set(id, { path, ext: dot > 0 ? base.slice(dot + 1) : '' });
   }
+  const named = new Set([prefix + THUMBNAIL_PATH, ...Object.keys(project.assets).flatMap((id) => byId.get(id)?.path ?? [])]);
+  if (assetPaths.length) Object.assign(files, damaged(() => unzipSync(bytes, { filter: (f) => named.has(f.name) })));
   const assets = new Map<ID, { mime: string; bytes: Uint8Array }>();
   for (const [id, meta] of Object.entries(project.assets)) {
     const f = byId.get(id);
@@ -263,7 +337,14 @@ export function unpackProject(bytes: Uint8Array): UnpackedProject {
     entry: (path) => files[path] ?? null,
     assetFile: (id) => {
       const f = byId.get(id);
-      return f ? { ext: f.ext, bytes: files[f.path] } : null;
+      if (f && !files[f.path]) {
+        try {
+          Object.assign(files, unzipSync(bytes, { filter: (x) => x.name === f.path }));
+        } catch {
+          return null; // (damaged: the undo steps that need it are cut)
+        }
+      }
+      return f && files[f.path] ? { ext: f.ext, bytes: files[f.path] } : null;
     },
     skipped,
   };
@@ -387,6 +468,8 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
 
   const def = createProject({ styleId: str(json.styleId, DEFAULT_STYLE_ID) });
   const canvas = isObj(json.canvas) ? json.canvas : {};
+  const tooLarge = canvasTooLarge(num(canvas.widthPx, def.canvas.widthPx), num(canvas.heightPx, def.canvas.heightPx));
+  if (tooLarge) throw new ProjectFileError(tooLarge);
   const p: Project = {
     ...def,
     format: PROJECT_FORMAT,
@@ -399,7 +482,7 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
     canvas: {
       widthPx: Math.max(16, num(canvas.widthPx, def.canvas.widthPx)),
       heightPx: Math.max(16, num(canvas.heightPx, def.canvas.heightPx)),
-      dpi: Math.max(30, num(canvas.dpi, def.canvas.dpi)),
+      dpi: Math.min(MAX_DPI, Math.max(30, num(canvas.dpi, def.canvas.dpi))),
       presetId: str(canvas.presetId, def.canvas.presetId),
     },
     background: mergeObj(def.background, json.background) as Project['background'],
@@ -414,6 +497,7 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   if (isObj(json.background) && isObj(json.background.paper)) {
     p.background.paper = { ...def.background.paper, ...(json.background.paper as object) };
   }
+  p.background = readBackgroundColours(p.background, def.background);
   // the card picture's zoom and place (card-picture-move): absent = centred cover; anything odd is cleaned (model/cardFraming.ts)
   delete p.background.imageZoom;
   delete p.background.imageOffset;
@@ -436,6 +520,10 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   if (isObj(json.assets)) {
     for (const [id, m] of Object.entries(json.assets)) {
       if (!isObj(m)) continue;
+      if (!ASSET_ID.test(id)) {
+        warnings.push(`A picture was left out: its name in the file (${id.slice(0, 40)}) cannot be used.`);
+        continue;
+      }
       const meta: AssetMeta = {
         ...(m as object),
         id,
@@ -476,8 +564,9 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
     if (!own) id = newId('l_');
     seen.add(id);
     const t = isObj(raw.transform) ? raw.transform : {};
-    const layer = {
-      ...kindDefaults(def, raw),
+    const fresh = kindDefaults(def, raw);
+    let layer = {
+      ...fresh,
       ...raw,
       id,
       name: str(raw.name, String(raw.kind)),
@@ -500,6 +589,7 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
     } as unknown as Layer;
     sanitizeLayerOptionals(layer);
     if (layer.kind === 'craft') sanitizeCraft(layer);
+    layer = readLayerColours(layer, fresh); // (model/fileColours.ts: only colours pass)
     if (layer.pricked !== true) delete layer.pricked;
     if (layer.punctures !== undefined) {
       const kept = isObj(layer.punctures) ? Object.entries(layer.punctures).slice(0, 200).map(([k, v]) => [k, sanitizeHoles(v)] as const).filter(([, v]) => v.length) : [];

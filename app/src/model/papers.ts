@@ -86,6 +86,20 @@ export const PAPER_TYPES: PaperType[] = [
     tearFiberMm: 2.2, edgeFuzz: 0.9, tearCoreMm: 1.8, cockle: 0.2, stiffness: 0.85,
   },
   {
+    id: 'watercolor-smooth', name: 'Watercolour paper', description: 'Heavy cotton paper pressed hot: nearly smooth, for fine lines and small details.',
+    baseColor: '#f8f4ea', coreColor: '#faf7ef', backColor: '#f6f1e6', dyedThrough: true,
+thicknessMm: 0.4, gloss: 0, roughness: 0.6, fiberScaleMm: 0.7, fiberStrength: 0.4,
+    translucency: 0, showThrough: 0, defaultPrint: 'inkjet', inkAbsorption: 0.5,
+    tearFiberMm: 2.2, edgeFuzz: 0.9, tearCoreMm: 1.8, cockle: 0.2, stiffness: 0.85,
+  },
+  {
+    id: 'watercolor-rough', name: 'Watercolour paper', description: 'Heavy cotton paper dried without a press: deep hollows that catch the paint.',
+    baseColor: '#f8f4ea', coreColor: '#faf7ef', backColor: '#f6f1e6', dyedThrough: true,
+thicknessMm: 0.5, gloss: 0, roughness: 1, fiberScaleMm: 1.7, fiberStrength: 0.6,
+    translucency: 0, showThrough: 0, defaultPrint: 'inkjet', inkAbsorption: 0.5,
+    tearFiberMm: 2.2, edgeFuzz: 0.9, tearCoreMm: 1.8, cockle: 0.2, stiffness: 0.85,
+  },
+  {
     id: 'foil', name: 'Metallic foil paper', description: 'Mirror-like metallic foil laminated on paper; white paper core at edges.',
     baseColor: '#d9b45a', coreColor: '#f4f1ea', backColor: '#f1efe8', dyedThrough: false,
     thicknessMm: 0.12, gloss: 1, roughness: 0.12, fiberScaleMm: 0.2, fiberStrength: 0,
@@ -121,7 +135,71 @@ export const PAPER_TYPES: PaperType[] = [
     translucency: 0.15, showThrough: 0, defaultPrint: 'inkjet', inkAbsorption: 0.5,
     tearFiberMm: 1.2, edgeFuzz: 0.8, tearCoreMm: 1.0, cockle: 0.4, stiffness: 0.5,
   },
+  {
+    id: 'recycled', name: 'Recycled paper', description: 'Greyish paper made of old paper, with little dark and light flecks.',
+    baseColor: '#cbc3b1', coreColor: '#d0c8b7', backColor: '#c7bfad', dyedThrough: true,
+    thicknessMm: 0.18, gloss: 0, roughness: 0.5, fiberScaleMm: 0.8, fiberStrength: 0.5,
+    translucency: 0.02, showThrough: 0, defaultPrint: 'inkjet', inkAbsorption: 0.65,
+    tearFiberMm: 1.0, edgeFuzz: 1.2, tearCoreMm: 1.1, cockle: 0.45, stiffness: 0.5,
+  },
+  {
+    id: 'crepe', name: 'Crepe paper', description: 'Soft, stretchy paper with small wavy ridges, for flowers and streamers.',
+    baseColor: '#e2711d', coreColor: '#e2711d', backColor: '#e2711d', dyedThrough: true,
+    thicknessMm: 0.12, gloss: 0, roughness: 0.6, fiberScaleMm: 0.8, fiberStrength: 0.35,
+    translucency: 0.3, showThrough: 0, defaultPrint: 'none', inkAbsorption: 0.85,
+    tearFiberMm: 0.9, edgeFuzz: 1.1, tearCoreMm: 0.6, cockle: 0.7, stiffness: 0.05,
+  },
+  {
+    id: 'washi', name: 'Japanese washi', description: 'Thin, strong paper with long silky fibres that show, most of all along a tear.',
+    baseColor: '#f3ead6', coreColor: '#f6eedd', backColor: '#f1e7d2', dyedThrough: true,
+    thicknessMm: 0.11, gloss: 0, roughness: 0.4, fiberScaleMm: 1.2, fiberStrength: 0.6,
+    translucency: 0.35, showThrough: 0, defaultPrint: 'inkjet', inkAbsorption: 0.7,
+    tearFiberMm: 4.5, edgeFuzz: 1.3, tearCoreMm: 0.7, cockle: 0.6, stiffness: 0.15,
+  },
+  {
+    id: 'laid', name: 'Laid writing paper', description: 'Fine old-style letter paper with thin lines in it. They show best against the light.',
+    baseColor: '#f4eee0', coreColor: '#f7f2e6', backColor: '#f2ecdd', dyedThrough: true,
+    thicknessMm: 0.12, gloss: 0.02, roughness: 0.4, fiberScaleMm: 1.05, fiberStrength: 0.35,
+    translucency: 0.12, showThrough: 0, defaultPrint: 'inkjet', inkAbsorption: 0.5,
+    tearFiberMm: 1.4, edgeFuzz: 0.9, tearCoreMm: 1.0, cockle: 0.55, stiffness: 0.4,
+  },
+  {
+    id: 'linen', name: 'Linen card', description: 'Smart white card pressed with a fine weave, like cloth. For invitations.',
+    baseColor: '#f6f4ee', coreColor: '#fbfaf5', backColor: '#f3f1ea', dyedThrough: false,
+    thicknessMm: 0.3, gloss: 0.04, roughness: 0.4, fiberScaleMm: 1.2, fiberStrength: 0.25,
+    translucency: 0, showThrough: 0, defaultPrint: 'inkjet', inkAbsorption: 0.3,
+    tearFiberMm: 0.6, edgeFuzz: 0.5, tearCoreMm: 1.4, cockle: 0.15, stiffness: 0.9,
+  },
+  {
+    id: 'greyboard', name: 'Grey board', description: 'Thick, stiff grey board made of old paper, as in book covers. It does not bend.',
+    baseColor: '#9a9994', coreColor: '#92918c', backColor: '#979691', dyedThrough: true,
+    thicknessMm: 1.5, gloss: 0, roughness: 0.55, fiberScaleMm: 0.8, fiberStrength: 0.45,
+    translucency: 0, showThrough: 0, defaultPrint: 'inkjet', inkAbsorption: 0.7,
+    tearFiberMm: 0.9, edgeFuzz: 0.9, tearCoreMm: 2.2, cockle: 0.05, stiffness: 1,
+  },
 ];
+
+/**
+ * The order papers are offered in: families side by side, what people reach for first at the top. In rows of three: plain paper and card, the
+ * soft thin ones, the see-through and the fine ones, the printed, the shiny.
+ */
+const SHELF: readonly PaperTypeId[] = [
+  'cardstock', 'construction', 'printer', 'kraft', 'recycled', 'cardboard', 'greyboard', 'tissue', 'crepe', 'washi', 'vellum', 'parchment',
+  'laid', 'linen', 'watercolor',
+  'matte-photo', 'glossy-photo', 'magazine', 'newspaper', 'wrapping', 'foil', 'glitter',
+];
+
+/** Watercolour paper is one paper on the shelf, made with three surfaces. The middle one (cold pressed) is what it is when nothing is chosen. */
+export const WATERCOLOURS: readonly { id: PaperTypeId; label: string }[] = [
+  { id: 'watercolor-smooth', label: 'Smooth' },
+  { id: 'watercolor', label: 'Medium' },
+  { id: 'watercolor-rough', label: 'Rough' },
+];
+export const isWatercolour = (id: string): boolean => WATERCOLOURS.some((w) => w.id === id);
+/** The paper on the shelf that this one is a kind of. */
+export const shelfPaperOf = (id: PaperTypeId): PaperTypeId => (isWatercolour(id) ? 'watercolor' : id);
+
+export const SHELF_PAPERS: readonly PaperType[] = SHELF.map((id) => PAPER_TYPES.find((p) => p.id === id)!);
 
 /**
  * Handmade paper: not one of the papers on the shelf (PAPER_TYPES), a sheet of it only exists once made from scraps.
@@ -246,12 +324,21 @@ export const PAPER_SURFACES: Record<PaperTypeId, PaperSurface> = {
   cardboard:      SURF({ formMm: 6, albedo: [0.08, 0.14, 0.45, 0.025], toothAlbedo: 0.22, whiteFormation: 0, bump: [0.09, 0.02, 0.01, 0], fibreTint: [0.97, 0.92, 0.84], fleckTint: [0.45, 0.36, 0.26], sss: SSS(0, 0.15, 0.1, 0.06) }),
   tissue:         SURF({ formMm: 3, albedo: [0.35, 0.15, 0.1, 0], toothAlbedo: 0.1, whiteFormation: 0.02, bump: [0.04, 0.015, 0, 0], crinkle: 0.7, sss: SSS(0.6, 0.05, 0.35, 0) }),
   watercolor:     SURF({ formMm: 6, albedo: [0.15, 0.06, 0.06, 0], toothAlbedo: 0.1, whiteFormation: 0.03, bump: [0.28, 0.005, 0, 0.2], fleckTint: [0.7, 0.68, 0.64], sss: SSS(0.03, 0.15, 0.18, 0.14) }),
+  'watercolor-smooth': SURF({ formMm: 6, albedo: [0.13, 0.06, 0.05, 0], toothAlbedo: 0.08, whiteFormation: 0.03, bump: [0.12, 0.005, 0, 0.025], fleckTint: [0.7, 0.68, 0.64], sss: SSS(0.03, 0.15, 0.16, 0.14) }),
+  'watercolor-rough': SURF({ formMm: 8, albedo: [0.15, 0.06, 0.06, 0], toothAlbedo: 0.1, whiteFormation: 0.03, bump: [0.16, 0.005, 0, 0.32], fleckTint: [0.7, 0.68, 0.64], sss: SSS(0.03, 0.15, 0.18, 0.14) }),
   handmade:       SURF({ formMm: 5, albedo: [0.07, 0.05, 0.1, 0], toothAlbedo: 0.12, whiteFormation: 0.02, bump: [0.16, 0.02, 0.005, 0.08], fleckTint: [0.7, 0.66, 0.6], sss: SSS(0.04, 0.18, 0.2, 0.16) }),
   foil:           SURF({ formMm: 3, albedo: [0, 0, 0, 0], toothAlbedo: 0, whiteFormation: 0, bump: [0.004, 0, 0, 0], crinkle: 0.4, sss: SSS(0, 0, 0, 0) }),
   glitter:        SURF({ formMm: 3, albedo: [0, 0, 0, 0], toothAlbedo: 0, whiteFormation: 0, bump: [0, 0, 0, 0], sss: SSS(0, 0, 0, 0) }),
   vellum:         SURF({ formMm: 8, albedo: [0.08, 0, 0.02, 0], toothAlbedo: 0.02, whiteFormation: 0.04, glossMottle: 0.1, peel: 0.01, bump: [0.02, 0, 0, 0], sss: SSS(0.55, 0.03, 0.15, 0.02) }),
   wrapping:       SURF({ formMm: 3, albedo: [0.05, 0, 0.02, 0], toothAlbedo: 0.03, whiteFormation: 0.01, glossMottle: 0.15, peel: 0.012, bump: [0.02, 0, 0, 0], crinkle: 0.1, sss: SSS(0.12, 0.04, 0.06, 0.03) }),
   parchment:      SURF({ formMm: 6, albedo: [1.0, 0.15, 0.5, 0.22], toothAlbedo: 0.5, whiteFormation: 0, glossMottle: 0.05, bump: [0.05, 0.012, 0.005, 0], fibreTint: [1, 0.98, 0.92], fleckTint: [0.6, 0.5, 0.38], pattern: { kind: 'laid', pitchMm: 1, slope: 0.012 }, sss: SSS(0.2, 0.08, 0.15, 0.08) }),
+  // (these have a tile of their own: three/material/paperTiles.ts)
+  recycled:       SURF({ formMm: 5, albedo: [0.07, 0.55, 1, 0.02], toothAlbedo: 0.14, fine: 0, whiteFormation: 0, bump: [0.1, 0, 0, 0], fibreTint: [1, 1, 1], fleckTint: [0.2, 0.18, 0.17], sss: SSS(0.07, 0.1, 0.12, 0.08) }),
+  crepe:          SURF({ formMm: 6, albedo: [0.1, 0.12, 1, 0], toothAlbedo: 0, fine: 0, whiteFormation: 0, bump: [0.34, 0, 0, 0], fleckTint: [0.6, 0.48, 0.4], sss: SSS(0.22, 0.06, 0.2, 0.05) }),
+  washi:          SURF({ formMm: 7, albedo: [0.1, 0.42, 0.8, 0], toothAlbedo: 0.05, fine: 0, whiteFormation: 0.02, bump: [0.06, 0, 0, 0], fleckTint: [0.76, 0.62, 0.42], sss: SSS(0.32, 0.1, 0.25, 0.05) }),
+  laid:           SURF({ formMm: 5, albedo: [0.1, 0, 1, 0], toothAlbedo: 0.03, fine: 0, whiteFormation: 0.014, bump: [0.05, 0, 0, 0], fleckTint: [0.965, 0.96, 0.95], sss: SSS(0.15, 0.07, 0.12, 0.06) }),
+  linen:          SURF({ formMm: 4, albedo: [0.05, 0, 1, 0], toothAlbedo: 0.03, fine: 0, whiteFormation: 0.012, glossMottle: 0.03, bump: [0.09, 0, 0, 0], fleckTint: [0.95, 0.948, 0.94], sss: SSS(0.04, 0.08, 0.1, 0.12) }),
+  greyboard:      SURF({ formMm: 5, albedo: [0.06, 1, 1, 0.01], toothAlbedo: 0.26, fine: 0, whiteFormation: 0, bump: [0.1, 0, 0, 0], fleckTint: [0.36, 0.35, 0.36], sss: SSS(0, 0.1, 0.1, 0.05) }),
 };
 
 export function getPaperSurface(id: PaperTypeId): PaperSurface {
@@ -360,12 +447,20 @@ export const PAPER_IMPERFECTIONS: Record<PaperTypeId, PaperImperf> = {
   cardboard:      IMP(0.1,  0,   0.2, 0.3, 1.0, 0.5, 0.4),
   tissue:         IMP(0,    0,   0.1, 0,   0.6, 0,   0.2),
   watercolor:     IMP(0.2,  0,   0.2, 0.3, 1.0, 0.4, 0.4),
+  'watercolor-smooth': IMP(0.2,  0,   0.3, 0.4, 1.0, 0.4, 0.4),
+  'watercolor-rough': IMP(0.2,  0,   0.1, 0.2, 1.0, 0.4, 0.4),
   handmade:       IMP(0.3,  0,   0.2, 0.3, 1.0, 0.4, 0.4),
   foil:           IMP(0.4,  1.0, 1.0, 1.0, 1.2, 0,   0.3),
   glitter:        IMP(0.2,  0,   0,   0.2, 0.5, 0,   0.3),
   vellum:         IMP(0.3,  0.4, 0.6, 0.4, 1.0, 0.2, 0.5),
   wrapping:       IMP(0.3,  0.6, 0.7, 0.9, 1.0, 0.2, 0.8),
   parchment:      IMP(0.4,  0,   0.4, 0.4, 1.0, 0.5, 0.5),
+  recycled:       IMP(0.4,  0,   0.3, 0.5, 1.0, 0.5, 0.4),
+  crepe:          IMP(0,    0,   0.1, 0,   0.8, 0,   0.2),
+  washi:          IMP(0.2,  0,   0.2, 0.2, 0.8, 0.1, 0.3),
+  laid:           IMP(0.4,  0,   0.3, 0.5, 1.0, 0.3, 0.6),
+  linen:          IMP(0.25, 0,   0.3, 0.3, 1.0, 0.4, 0.5),
+  greyboard:      IMP(0.05, 0,   0.2, 0.3, 1.0, 0.5, 0.4),
 };
 /**
  * How paint behaves on an absorbent sheet (build/watercolour.ts, build/watercolourPaint.ts; owner, 21 Dec: "the water color
@@ -386,6 +481,9 @@ export interface InkBleed {
 }
 export const PAPER_INK_BLEED: Partial<Record<PaperTypeId, InkBleed>> = {
   watercolor: { amount: 1, warpMm: 0.4, edgeMm: 0.25, edgeDark: 0.9, gradient: 0.22, fade: 1, lift: 0.08, granulation: 0.1, dryBrush: 1 },
+  // (smooth: the paint lies on top, runs further and dries in a harder rim; rough: it settles in the hollows and skips the hills)
+  'watercolor-smooth': { amount: 1, warpMm: 0.55, edgeMm: 0.25, edgeDark: 1.1, gradient: 0.26, fade: 1, lift: 0.08, granulation: 0.04, dryBrush: 0.45 },
+  'watercolor-rough': { amount: 1, warpMm: 0.4, edgeMm: 0.25, edgeDark: 0.8, gradient: 0.22, fade: 1, lift: 0.08, granulation: 0.2, dryBrush: 1.6 },
 };
 export function getInkBleed(id: PaperTypeId): InkBleed | undefined {
   return PAPER_INK_BLEED[id];

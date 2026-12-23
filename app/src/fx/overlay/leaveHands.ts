@@ -1,0 +1,163 @@
+/**
+ * View > Show hands, while pieces are taken off the card: where the hands are at every moment of a delete. The plan (fx/plan.ts) decides what
+ * the paper does, as without hands; the hands take hold where it is pulled, rip, squeeze or carry it, and leave. Loaded only when the switch
+ * is on. An undo plays backwards and has none.
+ */
+import { armAt, COME_MS, GO_MS, paint, type Pose, type Room, type Who } from '../../hands/hold';
+import { awayAt, gripOf } from '../../hands/path';
+import type { PoseId } from '../../hands/shape';
+import type { PiecePlan } from '../plan';
+import { poseFromAngles } from '../pose';
+import { crackAt, ringBounds } from '../rip';
+import { clamp01, lerp, smooth, type Pt } from '../types';
+import { EYE_MM, removalAngles, stripsFor } from './paint';
+import { pickHeld, pickMs, type CraftPlay } from './pickOff';
+import type { Bar, View } from './sprites';
+
+/** The hand is there before the paper moves, and gone a moment after it lies still. */
+export const LEAD_MS = COME_MS, TAIL_MS = GO_MS;
+
+/** What of a leaving piece the hands need. */
+export interface Leaver {
+  plan: PiecePlan;
+  startMs: number;
+  bar(which: 'pull' | 'second'): Pick<Bar, 'o' | 'L' | 'W' | 'angle'>;
+}
+
+/** Where a hand is, card mm. `over`: all of it lies over the paper (else the fingers are under it). */
+interface Hold { at: Pt; z: number; pose: PoseId; over?: boolean; touch?: Pt }
+/** One hand: from when it is there until it lets go, and what it does. */
+interface Work { other: boolean; from: number; until: number; at(t: number): Hold }
+
+const mix = (a: Pt, b: Pt, u: number): Pt => [lerp(a[0], b[0], u), lerp(a[1], b[1], u)];
+const turned = ([x, y]: Pt, a: number): Pt => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
+/** The flat of a hand that presses, and the palm that closes over a thing: mm on the hand. */
+const PRESS: Pt = [0, 48], CLOSE: Pt = [0, 34];
+
+/** The edge that is pulled, `u` of the way off the card. */
+function edge(p: PiecePlan, b: ReturnType<Leaver['bar']>, u: number): { at: Pt; z: number } {
+  const r = removalAngles(p, b.L, clamp01(u)), n = stripsFor(b.L), s = poseFromAngles(r.angles, b.L, r.anchor)[0];
+  // (a little in from the very edge)
+  const d = s.x0 + (b.L / n) * 1.2 * Math.cos(s.angle);
+  return { at: [b.o[0] + Math.cos(b.angle) * d, b.o[1] + Math.sin(b.angle) * d], z: Math.max(0, r.z + s.z0) };
+}
+
+/** A sheet that is carried to its place by the edge it was pulled at: `v` 0..1 from the card to where it lies. */
+function carried(p: PiecePlan, i: number, b: ReturnType<Leaver['bar']>, v: number, go: number): { at: Pt; z: number } {
+  const part = p.parts[i], off = edge(p, b, 1), k = p.outcome.disposal === 'hand' && !p.toDesk ? 0 : go;
+  const flat = turned([b.o[0] + Math.cos(b.angle) * 3 - part.centre[0], b.o[1] + Math.sin(b.angle) * 3 - part.centre[1]], part.rest.turn * k);
+  const c = mix(part.centre, part.rest.at, k), u = smooth(v * 2.4);
+  return { at: mix(off.at, [c[0] + flat[0], c[1] + flat[1]], u), z: lerp(off.z, 0, u) + (p.outcome.disposal === 'flick' ? 45 : 14) * Math.sin(Math.PI * v) };
+}
+
+/** What the hands do with one piece; times from the moment it begins to move. */
+export function handle(q: Leaver, backOf: (at: Pt) => Pt): Work[] {
+  const p = q.plan, o = p.outcome, { removeMs, totalMs } = p.time, main = totalMs - (p.time.pullMs ?? 0);
+  const [bx, by] = backOf(p.centre);
+  // (fingers go under an edge on their own side; at the far side the whole hand lies over the paper)
+  const near = (at: Pt): boolean => (at[0] - p.centre[0]) * bx + (at[1] - p.centre[1]) * by > -1;
+  if (o.removal === 'wipe') {
+    const b = ringBounds(p.rings), mid: Pt = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2], reach = p.diagMm / 2 + 3;
+    return [{ other: false, from: 0, until: totalMs, at: (t) => { const d = lerp(-reach, reach + 14, clamp01(t / totalMs)); return { at: [mid[0] + Math.cos(p.pull) * d, mid[1] + Math.sin(p.pull) * d], z: 0, pose: 'flat', touch: PRESS, over: true }; } }];
+  }
+  const pull = q.bar('pull'), over = !near(edge(p, pull, 0).at);
+  const v = (t: number): number => clamp01((t - removeMs) / (main - removeMs));
+  const off = (t: number): number => (o.removal === 'rip' && p.tear ? lerp(clamp01(t / removeMs), crackAt(p.tear.crack, t) / p.tear.lengthMm, 0.2) : clamp01(t / removeMs));
+  const taking = (t: number): Hold => ({ ...edge(p, pull, off(t)), pose: 'pinch', over });
+  const lead = (until: number, after: (t: number) => Hold): Work => ({ other: false, from: 0, until, at: (t) => (t < removeMs ? taking(t) : after(t)) });
+
+  if (o.removal === 'rip' && o.parts > 1 && p.parts.length > 1) {
+    // in half: one hand pulls, the other holds down what stays, and then takes that
+    const from2 = removeMs + 0.08 * totalMs, peel2 = 0.2 * totalMs, second = q.bar('second'), over2 = !near(edge(p, second, 0).at);
+    const v1 = (t: number): number => clamp01((t - removeMs) / (0.3 * totalMs)), v2 = (t: number): number => clamp01((t - from2 - peel2) / (totalMs - from2 - peel2));
+    return [
+      lead(removeMs + 0.3 * totalMs, (t) => ({ ...carried(p, 0, pull, v1(t), smooth(v1(t))), pose: 'pinch', over })),
+      { other: true, from: 0, until: totalMs, at: (t) => (t < removeMs ? { at: mix(p.parts[1].centre, edge(p, second, 0).at, 0.35), z: 0, pose: 'point', over: true } : t < from2 + peel2 ? { ...edge(p, second, (t - from2) / peel2), pose: 'pinch', over: over2 } : { ...carried(p, 1, second, v2(t), smooth(v2(t))), pose: 'pinch', over: over2 }) },
+    ];
+  }
+  const work: Work[] = [];
+  if (p.scrap) {
+    // the corner that stays: held down while the piece is torn away, then it is pulled off too
+    const { scrap } = p, to = p.parts[0].rest.at, pullMs = totalMs - main;
+    work.push({ other: true, from: 0, until: totalMs, at: (t) => { const u = clamp01((t - main) / pullMs), go = smooth((u - 0.35) / 0.65); return { at: mix(scrap.centre, to, go), z: 6 * Math.sin(Math.PI * go), pose: t < main ? 'point' : 'pinch', over: true }; } });
+  }
+  if (o.disposal === 'tear-up' && p.tear && p.parts.length > 1) {
+    // two hands pull it apart; each keeps its part until it is thrown
+    const f = clamp01((p.tear.toMs - removeMs) / (totalMs - removeMs)), halves = [p.parts[0], p.parts[p.parts.length - 1]].sort((a, b) => b.centre[0] - a.centre[0]);
+    const side = (i: number) => (t: number): Hold => {
+      const part = halves[i], d = Math.hypot(part.centre[0] - p.centre[0], part.centre[1] - p.centre[1]) || 1, u = v(t), go = smooth((u - f) / (1 - f)), out = part.radiusMm * 0.45 + 5 * smooth(u / f);
+      const c = mix(part.centre, part.rest.at, go);
+      return { at: [c[0] + ((part.centre[0] - p.centre[0]) / d) * out, c[1] + ((part.centre[1] - p.centre[1]) / d) * out], z: lerp(14, 4, go), pose: 'pinch' };
+    };
+    const letGo = removeMs + (totalMs - removeMs) * lerp(f, 1, 0.6), join = 0.12;
+    const right = side(0), left = side(1);
+    work.push(lead(letGo, (t) => { const a = right(t), e = edge(p, pull, 1), u = smooth(v(t) / join); return { ...a, at: mix(e.at, a.at, u), z: lerp(e.z, a.z, u) }; }), { other: true, from: removeMs * 0.7, until: letGo, at: (t) => left(Math.max(t, removeMs)) });
+    return work;
+  }
+  if (o.disposal === 'crumple' || o.disposal === 'wad') {
+    // it closes round it, carries the ball a little and throws it
+    const part = p.parts[0];
+    work.push(lead(removeMs + (main - removeMs) * 0.72, (t) => {
+      const u = clamp01((v(t) - 0.1) / 0.9), go = smooth((u - 0.42) / 0.58), e = edge(p, pull, 1), k = smooth(v(t) / 0.14), at = mix(e.at, mix(part.centre, part.rest.at, go), k);
+      return u < 0.3 ? { at, z: lerp(e.z, 22, k), pose: 'open', touch: CLOSE, over: true } : { at, z: 14 + 30 * Math.sin(Math.PI * go), pose: 'grip', touch: [-6, 26], over: u < 0.5 };
+    }));
+    return work;
+  }
+  if (o.disposal === 'flick' || o.disposal === 'fold') {
+    // thrown: the hand opens and stays behind
+    const free = o.disposal === 'flick' ? 0.12 : 0.36, letGo = removeMs + (main - removeMs) * free;
+    work.push(lead(letGo, (t) => (t < letGo ? { ...carried(p, 0, pull, v(t), o.disposal === 'flick' ? 1 - (1 - v(t)) ** 2 : smooth((v(t) - 0.3) / 0.7)), pose: 'pinch', over } : { ...carried(p, 0, pull, free, 0), pose: 'open', over: true })));
+    return work;
+  }
+  work.push(lead(main, (t) => ({ ...carried(p, 0, pull, v(t), smooth(v(t))), pose: 'pinch', over })));
+  return work;
+}
+
+/** One hand that goes over several things that leave at once: past each of them as it goes. */
+export function sweep(stops: readonly { at: Pt; ms: number }[]): Work {
+  const s = [...stops].sort((a, b) => a.ms - b.ms), end = s[s.length - 1].ms;
+  return {
+    other: false, from: s[0].ms, until: end,
+    at: (t) => {
+      const n = Math.max(1, s.findIndex((q) => q.ms > t)), a = s[t >= end ? s.length - 1 : n - 1], b = s[t >= end ? s.length - 1 : n];
+      return { at: mix(a.at, b.at, b.ms > a.ms ? smooth((t - a.ms) / (b.ms - a.ms)) : 1), z: 6, pose: 'flat', touch: PRESS, over: true };
+    },
+  };
+}
+
+export class LeaveHands {
+  private readonly work: Work[];
+  readonly endMs: number;
+
+  constructor(private readonly who: Who, room: Room, view: View, plays: readonly Leaver[], picks: readonly CraftPlay[]) {
+    const backOf = (at: Pt): Pt => armAt([at[0] * view.k + view.ox, at[1] * view.k + view.oy], room, who.left).back;
+    const [one] = plays;
+    if (plays.length + picks.length > 1) this.work = [sweep([...plays.map((q) => ({ at: q.plan.centre, ms: q.startMs + q.plan.time.removeMs * 0.5 })), ...picks.map((q, i) => { const b = ringBounds(q.rings); return { at: [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2] as Pt, ms: pickMs(q.holds) * 0.4 + i * 30 }; })])];
+    else if (one) this.work = handle(one, backOf).map((w) => ({ ...w, from: w.from + one.startMs, until: w.until + one.startMs, at: (t) => w.at(t - one.startMs) }));
+    else this.work = picks.map((q) => {
+      const b = ringBounds(q.rings), c: Pt = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2], g = gripOf(q.rings, backOf(c), 5) ?? c;
+      return { other: false, from: 0, until: pickMs(q.holds) * 0.75, at: (t) => { const h = pickHeld(q, view, room.w, t); return { at: q.line ? h.at : [h.at[0] + g[0] - c[0], h.at[1] + g[1] - c[1]], z: h.lift, pose: 'pinch', touch: q.line ? [-13, 71] : undefined }; } };
+    });
+    this.endMs = Math.max(0, ...this.work.map((w) => w.until)) + TAIL_MS;
+  }
+
+  /** Where they are, px; `t`: ms since the paper began to move (below 0: they are coming). */
+  poses(t: number, view: View, centre: Pt, dpr: number): { left: boolean; over: boolean; pose: Pose }[] {
+    return this.work.flatMap((w) => {
+      const away = Math.max(awayAt(t - w.from + COME_MS, COME_MS, Infinity, 1), t < w.until ? 0 : awayAt(t - w.until, 0, 0, GO_MS));
+      if (away >= 1) return [];
+      const h = w.at(Math.min(Math.max(t, w.from), w.until)), q = EYE_MM / (EYE_MM - Math.min(h.z, EYE_MM * 0.6));
+      const at: Pt = [(centre[0] + (h.at[0] - centre[0]) * q) * view.k + view.ox, (centre[1] + (h.at[1] - centre[1]) * q) * view.k + view.oy];
+      return [{ left: w.other !== this.who.left, over: !!h.over, pose: { pose: h.pose, touch: h.touch, at, lift: h.z * 0.5 * dpr, rot: 0, away, alpha: 1 } }];
+    });
+  }
+
+  /** `below`: the fingers that are under the paper, before it is drawn; else what lies over it. */
+  draw(x: CanvasRenderingContext2D, room: Room, view: View, centre: Pt, t: number, below: boolean): void {
+    for (const h of this.poses(t, view, centre, room.dpr)) {
+      const who = { ...this.who, left: h.left };
+      if (below === !h.over) paint(x, who, room, h.pose, 'under');
+      if (!below) paint(x, who, room, h.pose, 'over');
+    }
+  }
+}

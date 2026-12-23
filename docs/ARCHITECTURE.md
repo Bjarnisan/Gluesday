@@ -67,7 +67,8 @@ $env:PATH = "C:\Source\ChristmasCardCreator\tools\node;C:\Source\ChristmasCardCr
   then runs `backend/server.py`). A clean stop (Ctrl+C, a normal exit, `-Stop` or `-Restart`) removes its own
   `backend.running` marker, so only a real crash is reported on the next start
   ([section 9](#9-autosave-crashes-and-the-log)); `scripts/__tests__/backend-dev-marker.test.ps1` checks this.
-- **URL options** of the app: `?demo=1` loads the demo card; `?tab=layers|style|scene|assets|references` opens a
+- **URL options** of the app: `?demo=1` loads the demo card (dev server and test build,
+  `npm run build:test`, only); `?tab=layers|style|scene|assets|references` opens a
   right-panel tab (`scene` is the Render tab); `?view=ask|quick|full` picks the quick card or the full app
   (`quick/entry.ts`); `?renderer=standard|three` picks a render mode for that load; `?render=0|1` the Render view.
 - **Other pages** served by Vite: `harness.html` (render harness), `cutdebug.html`, `fontdebug.html`,
@@ -81,7 +82,7 @@ $env:PATH = "C:\Source\ChristmasCardCreator\tools\node;C:\Source\ChristmasCardCr
 
 `start.bat` runs `start.ps1`, which:
 
-1. builds `app\dist` with the portable Node if it is missing (`npm install` the first time, then `npm run build`);
+1. builds `app\dist` with the portable Node if it is missing (`npm ci` the first time, exactly what `package-lock.json` lists; then `npm run build`);
 2. runs `backend\download_models.py --check` and, when models are missing, asks whether to download them now (about
    25 GB from the official repositories; without them the app works and the AI buttons stay disabled);
 3. starts the backend detached (through WMI, no window, `CCC_LAUNCHED_BY=start.ps1`), appending its stdout / stderr to
@@ -106,12 +107,14 @@ All are optional. The `CCC_` prefix comes from the old folder name.
 
 | Variable | Default | Read by | Meaning |
 |---|---|---|---|
-| `CCC_PORT` | `8765` | `backend/ai/config.py`, `start.ps1`, `backend/dev.ps1` | Port of the backend |
-| `CCC_HOST` | `127.0.0.1` | `backend/ai/config.py` | Address the backend listens on |
+| `CCC_PORT` | `8765` | `backend/ai/config.py`, `start.ps1`, `backend/dev.ps1`, `app/vite.config.ts` | Port of the backend |
+| `CCC_HOST` | `127.0.0.1` | `backend/ai/config.py` | Address the backend listens on. Anything but this computer is ignored unless `CCC_ALLOW_NETWORK` is on |
+| `CCC_ALLOW_NETWORK` | off (`1` = on) | `backend/ai/config.py` | The second yes for `CCC_HOST`; the backend has no password and warns about it |
 | `CCC_PRELOAD` | `matting` | `backend/server.py` | What the start-up warm-up loads besides SAM 2.1: a value containing `matting` (BiRefNet), `fast` and / or `quality` (the generators into RAM, about 7 GB each) or `all`. Anything else (e.g. `none`) warms up SAM 2.1 only |
 | `CCC_VRAM_RESERVE_GB` | `1.5` | `backend/server.py` | VRAM left to the desktop and the browser's WebGL; PyTorch is capped at total minus this |
 | `CCC_GEN_IDLE_S` | `120` | `backend/ai/generate.py` | Seconds an idle generator stays on the GPU before it is parked in RAM |
 | `CCC_PROJECTS_DIR` | `<repo>\projects` | `backend/ai/config.py` | Where projects are stored (tests point it at a temporary folder) |
+| `CCC_DIST_DIR` | `<repo>\app\dist` | `backend/ai/config.py` | The built app the backend serves, e.g. `app\dist-test` for `app/tests/csp.mjs`. A folder without `index.html` and `assets` is ignored |
 | `CCC_LOG_DIR` | `backend\logs` | `backend/server.py`, `start.ps1`, `backend/dev.ps1` | Logs, `crash.log` and the `backend.running` marker |
 | `CCC_ALLOW_DOWNLOAD` | off (`1` = on) | `backend/ai/config.py` | Lets the backend download a missing model itself. Off: no network at runtime |
 | `CCC_LAUNCHED_BY` | unset (= started by hand) | `backend/applog.py` | Set by `start.ps1` only; tells the crash detection who started the backend |
@@ -1088,14 +1091,30 @@ The backend listens on 127.0.0.1, but any web page the user opens could still se
 reading answers, not from sending a form post that saves, deletes or starts a GPU job). The guard is the outermost
 middleware and checks every request:
 
-- **Host** must name this computer (`localhost`, `127.0.0.1`, `::1`), which also stops DNS rebinding;
-- **Origin**, when present, must be the app itself: the backend's own address, the Vite dev server (:5173) or the
-  preview server (:4173).
+- **Host** must be sent, once, and name this computer (`localhost`, `127.0.0.1`, `::1`), which also stops DNS rebinding;
+- **Origin**, when present, must be the app itself (the backend's own address);
+- **Sec-Fetch-Site**, when present, must be `same-origin` or `none` (typed, a bookmark). A link in another page may open
+  the start page `/` in a tab, and nothing else.
 
 Anything else gets 403. Requests without an Origin (same-origin reads, scripts, tests) pass. The log endpoints add a
-JSON-only rule (415). Test: `backend/tests/guard_test.py`.
+JSON-only rule (415). The Vite dev and preview servers are not on the list: their proxy (`app/vite.config.ts`) puts the
+backend's address in the Origin of requests from the page it serves itself, so another program on the same port gets
+nothing. Other limits: a request body is at most 1 MB, a picture 256 MB, a project 2 GB (413); a picture
+is refused by the size in its header, above 8192 pixels a side or 40 million in all, before it is decoded (400).
+
+What it does not do: tell people apart. Every program and every account on this computer can ask it for the saved cards, and
+with `CCC_ALLOW_NETWORK=1` every device on the network can.
+
+Every answer carries the security headers (`guard.SECURITY_HEADERS`): a **Content-Security-Policy** that lets the pages
+load only what the backend serves, plus `blob:` / `data:` pictures, films, fonts and workers the app makes itself;
+`X-Frame-Options`, `nosniff`, a same-origin referrer and opener policy. **A feature that needs something new (another
+host, an inline script, `eval`, WebAssembly, an iframe with a page in it) works on the dev server and fails in the built
+app until the policy allows it**: try new features in the build. Tests: `backend/tests/guard_test.py`, `server_test.py`,
+and `app/tests/csp.mjs` (the test build in a browser, served with `CCC_DIST_DIR`; lists every violation).
 
 ### API
+
+There is no `/docs` or `/openapi.json` (those pages load scripts from the internet); this is the list.
 
 | Method and path | What |
 |---|---|

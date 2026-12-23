@@ -63,6 +63,12 @@ const PAPER: Record<string, { cap: number; rate: number; dye: number }> = {
   'matte-photo': { cap: 0.08, rate: 0.2, dye: 0.25 },
   magazine: { cap: 0.06, rate: 0.15, dye: 0.25 },
   tissue: { cap: 0.1, rate: 1.2, dye: 1.6 },
+  crepe: { cap: 0.25, rate: 1.1, dye: 1.7 },
+  washi: { cap: 0.16, rate: 1.1, dye: 0.4 },
+  recycled: { cap: 0.2, rate: 0.7, dye: 0.3 },
+  laid: { cap: 0.14, rate: 0.5, dye: 0.3 },
+  linen: { cap: 0.2, rate: 0.35, dye: 0.25 },
+  greyboard: { cap: 0.5, rate: 0.8, dye: 0.3 },
   vellum: { cap: 0.05, rate: 0.1, dye: 0.2 },
 };
 const paperOf = (id: string) => PAPER[id] ?? { cap: 0.16, rate: 0.4, dye: 0.3 };

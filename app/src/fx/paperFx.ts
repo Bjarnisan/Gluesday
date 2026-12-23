@@ -12,8 +12,10 @@ import { clamp } from './types';
  * 47-86, tissue 24-65, card 110-190 (DOC-171); the rest is placed between them by grammage and thickness [estimates].
  */
 export const GRAVITY_LENGTH_MM: Readonly<Record<PaperTypeId, number>> = {
+  crepe: 32,
   tissue: 38,
   newspaper: 52,
+  washi: 50,
   wrapping: 54,
   magazine: 56,
   printer: 66,
@@ -21,14 +23,20 @@ export const GRAVITY_LENGTH_MM: Readonly<Record<PaperTypeId, number>> = {
   foil: 78,
   parchment: 82,
   construction: 86,
+  recycled: 85,
+  laid: 72,
   kraft: 88,
   'matte-photo': 122,
   'glossy-photo': 128,
   cardstock: 150,
+  linen: 150,
   glitter: 155,
   watercolor: 165,
+  'watercolor-smooth': 170,
+  'watercolor-rough': 165,
   handmade: 165,
   cardboard: 420,
+  greyboard: 480,
 };
 
 export interface PaperFx {

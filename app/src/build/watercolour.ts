@@ -9,6 +9,7 @@
  * CPU, deterministic (seeded by the sheet, in piece coordinates), applied ONLY where PAPER_INK_BLEED has a row (the
  * 'watercolor' paper). Works on the RGBA tile before the cut mask; alpha is left alone.
  */
+import { isWatercolour } from '../model/papers';
 import type { InkBleed } from '../model/papers';
 import { backrun, dryRim, lattice, smooth, valueNoise } from './watercolourNoise';
 import { paintPicture } from './watercolourPaint';
@@ -23,7 +24,7 @@ export function inkBleedScale(ink: number | undefined): number {
 
 /** Whether its slider (Water) is offered: a picture in the selection and the watercolour paper. */
 export function inkBleedSliderShown(hasPrint: boolean, paperType: string): boolean {
-  return hasPrint && paperType === 'watercolor';
+  return hasPrint && isWatercolour(paperType);
 }
 
 /**
