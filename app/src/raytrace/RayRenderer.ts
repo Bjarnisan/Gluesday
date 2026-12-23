@@ -407,9 +407,10 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     await new Promise((res) => setTimeout(res, 0));
   }
 
-  private adapt(scene: Scene3D, input: RenderInput): Pick<AdapterOptions, 'seed' | 'card' | 'wear' | 'perfect' | 'bent' | 'tape' | 'tapeTurn' | 'glitter' | 'cardPicture'> {
+  private adapt(scene: Scene3D, input: RenderInput): Pick<AdapterOptions, 'seed' | 'card' | 'wear' | 'perfect' | 'bent' | 'tape' | 'tapeTurn' | 'glitter' | 'stick' | 'cardPicture'> {
     return { seed: hashSeed(input.project.id, 'raytrace'), ...handled(input.project), tapeTurn: new Map(input.layers.map(({ layer: l, layerMatrix: m }) => [l.id, Math.atan2(m[1], m[0])])),
-      tape: new Map(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), glitter: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null) };
+      tape: new Map(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), glitter: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))),
+      stick: new Set(input.layers.flatMap(({ layer: l, built }) => ((l.kind === 'glue' ? l.glue === 'glue-stick' : built?.pieces.some((q) => q.look.glue.type === 'glue-stick')) ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null) };
   }
 
   // ------------------------------------------------------------------ a photo (photo/)
