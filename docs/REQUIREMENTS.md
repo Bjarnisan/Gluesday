@@ -4193,7 +4193,8 @@ Before a photo is traced, every hot-glue stroke of the card is laid by the slow 
 The threads and droplets the owner approved are today's and are kept in every view: the new shape replaces the bead only, and what today's glue has beside the bead (droplets, the blobs of threads) stays and joins it. A thread hangs on the glue: it starts at the outline of the new bead (moved there as it is when the new bead ends elsewhere), and in a photo it leaves at the height of the glue and lies down on the card. A dot or the end of a line may keep a pulled tip that has fallen over: more often the less skill, never at God-like.
 - Source: owner on threads and droplets: "this looks amazing"; long strings GLU-123, GLU-140.
 - Check: `hotSim/__tests__/threads.test.ts`: every thread begins within 0.3 mm of the outline of the glue, all five levels, 20 seeds each, as many threads and as long as today's; tips counted over 40 dots per level.
-- Not there: the study's thin threads between dots are in the photo's list only, not in the live views; a tip that stands up (a spike) is not possible in a height map, every tip is a fallen one; the tip is drawn 1.8 times as long as the study has it, to be seen at all.
+- Round D, 23 Dec: the tip is the glue itself drawn out to a point over its rim (a teardrop, as today's glue has it), not a ridge on top; a thread starts on glue that is at least 0.2 mm thick.
+- Not there: in a photo with the clear glue the long threads are nearly invisible (seen in the Standard view, hardly in the photo): open with the photo's glue material; the study's thin threads between dots are in the photo's list only, not in the live views; a tip that stands up (a spike) is not possible in a height map.
 
 **DOC-269 · The card’s setting is asked as a question** — *Met* (owner: team/gui-answers) · user
 
