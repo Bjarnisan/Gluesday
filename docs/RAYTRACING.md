@@ -310,7 +310,6 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
 - The cut side of a burnt card is charred wherever the outline is no longer the card's own (`fromScene3d.ts` `charredWall`).
 - Thread and yarn have light and grooves painted in; traced light darkened them a second time. `craft.ts` `evened` takes most of the painted shade back,
   and their sides are whole (the soft rim of the picture, drawn down the sides, was a comb of white lines).
-- The doors of an advent calendar are not built for a photo yet: it shows them lying flat, or not at all.
 - The burr's inner flank looks back over the face. Its normals must follow the winding, not "outwards": faces are one-sided, so a wrong
   one is a hole, seen as broken white lines along the cut.
 - `scripts/raytrace-shape.mjs` shoots close-ups in either quality under a low lamp.
@@ -472,9 +471,15 @@ what 3D paper shows at that moment, as far open as the card was drawn; from a pa
 - The wall is turned further from the lamp than the front of a standing card (`WALL_FROM_LAMP`): its pieces then throw their shadows beside themselves.
 - Limits: the end of a strip on the front of another piece takes one colour from it, and other ways of putting a pop-up down cannot be chosen.
 
-Not yet: the doors of an advent
-calendar. The window says so in a sentence (`notYet` in `photo/job.ts`). There is no quick sketch of a standing card: the frame shows a
-spinner until the first small picture.
+#### Advent calendars
+- `advent/photo.ts` makes the calendar as somebody would with a knife: the card with its numbers on, and a sheet of brown paper with the surprises behind it.
+  Doors, numbers and surprises are those of the calendar that is sent (`advent/make.ts`). A quarter of the doors stand open, the first days;
+  which ones never depends on today.
+- The knife went through everything at once, so the card is made whole and flat and its finished bodies are cut (`shape/leaves.ts`), then the doors are
+  bent up as the glued ones are (`shape/calendar.ts`). A shut door stands off by a hair, unless the hand was perfect.
+- The photo window asks what lies on the table: the calendar, or the card it was made from.
+
+There is no quick sketch of a standing card or a calendar: the frame shows a spinner until the first small picture.
 
 ### Photo quality: paper as a body
 

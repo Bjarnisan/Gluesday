@@ -21,7 +21,7 @@ import { hashSeed, Rng } from '../util/random';
 import { appKind, DETAILS, FIXED, hasUp, MIXED, motifAspect, motifBox, motifRing, NATURAL } from './motifs';
 import { HAND } from './hand';
 import { measurePuffy } from './letterWidths';
-import { fitOn, type Fit } from './onShape';
+import { fitOn, wordsOn, type Fit } from './onShape';
 import { layoutNote, LEAST_CUT_MM, MOST_CUT_LINES, splitWords, type Note } from './noteText';
 import { DAYCARE_GREETING, greetingOf, SHORT_GREETING, themeById, type GreetingLang, type QuickTheme } from './themes';
 
@@ -559,6 +559,11 @@ function makeCard(input: QuickInput, greeting: string, split?: { head: string; r
     project.background.shape = cardShape;
     const fit = fitOn(cardShape, project.canvas, plan.placed.some((p) => p.id === 'ground' || p.id.startsWith('strip')));
     if (fit.size < 1) smaller(project, fit);
+    for (const l of project.layers) if (l.kind === 'text') {
+      const own = measureLettering(project, l), x = l.transform.x / mm, y = l.transform.y / mm;
+      const to = wordsOn(cardShape, project.canvas, { x, y, w: own.w / mm, h: own.h / mm, turn: l.transform.rotation }, fit.x);
+      if (to.size < 1 || to.x !== x) movePart(project, [l.id], [to.x, to.y], to.size);
+    }
   }
   // where the person put things, last: over everything the layout and the hand decided
   for (const p of left) {

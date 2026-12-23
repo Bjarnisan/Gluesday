@@ -1,4 +1,5 @@
 /** What the view can save: a picture of the old card, and a film of the years. */
+import { redoIfLost } from '../gpu/loss';
 import { videoSink, type Video } from '../film/sink';
 import type { Prepared, StoryMaps } from './maps';
 import { YEARS_MAX, yearsAt } from './model';
@@ -15,7 +16,11 @@ function viewOf(card: Prepared, maps: StoryMaps, longSide: number): View {
 }
 
 /** The old card on the surface it lived on, at print size. */
-export async function oldPicture(card: Prepared, maps: StoryMaps, years: number): Promise<Blob> {
+export function oldPicture(card: Prepared, maps: StoryMaps, years: number): Promise<Blob> {
+  return redoIfLost('picture', () => pictureOnce(card, maps, years));
+}
+
+async function pictureOnce(card: Prepared, maps: StoryMaps, years: number): Promise<Blob> {
   const view = viewOf(card, maps, 4096);
   try {
     await view.ready();
@@ -32,7 +37,11 @@ const SWEEP = 10;
 const HOLD1 = 2.2;
 
 /** From just made to fifty years later, at the pace of the slider. */
-export async function film(card: Prepared, maps: StoryMaps, onPart?: (part: number) => void, signal?: AbortSignal, want: 'auto' | 'webm' = 'auto'): Promise<Video> {
+export function film(card: Prepared, maps: StoryMaps, onPart?: (part: number) => void, signal?: AbortSignal, want: 'auto' | 'webm' = 'auto'): Promise<Video> {
+  return redoIfLost('film', () => filmOnce(card, maps, onPart, signal, want), { signal: signal });
+}
+
+async function filmOnce(card: Prepared, maps: StoryMaps, onPart: ((part: number) => void) | undefined, signal: AbortSignal | undefined, want: 'auto' | 'webm'): Promise<Video> {
   const view = viewOf(card, maps, 1280);
   await view.ready();
   const { width, height } = view.canvas;

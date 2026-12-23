@@ -95,8 +95,9 @@ export function settle(main: readonly V3[], second: readonly V3[], haze: readonl
 }
 
 /** Red against blue in a shadow on white paper, times that of the lit paper beside it (linear light): by day, and by lamp. Measured in photos of white
- *  paper: by day 1.04 to 1.4, 1.2 in the middle, by a lamp 1.2 and 1.4, with both 1.07. A shadow is a little warm, never brown. */
-export const SHADE_DAY = [1.04, 1.38] as const, SHADE_LAMP = [0.95, 1.4] as const;
+ *  paper: by day 1.04 to 1.4, 1.1 in the middle. By a lamp only two of 24 evening photos show a clean shadow on white: 1.28 to 1.5 and 1.27 to 1.43. In three
+ *  more a coloured thing threw it (1.1 to 3.4), in one a second, cool light filled it (0.4 to 0.7). A shadow is a little warm, never brown. */
+export const SHADE_DAY = [1.04, 1.38] as const, SHADE_LAMP = [1.12, 1.46] as const;
 /** The colour of a flame, a lamp, the sky: green lies between red and blue, and there is enough of it for red or blue light to look white; yellow and
  *  turquoise have too little of the third colour for that. */
 export const isWhite = ([r, g, b]: V3): boolean => { const most = Math.max(r, b), least = Math.min(r, b), y = g / Math.max(1e-12, most); return y > 0.125 && y < 1.1 && g >= 0.98 * least && least / Math.max(1e-12, most) > y ** 3 - 0.12; };
