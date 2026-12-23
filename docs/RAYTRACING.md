@@ -549,6 +549,18 @@ Measured: under snow light 25 % and under kitchen light 1 % of the steel's pixel
 Triangles cost nothing that could be measured: halving every thing's mesh gave the same samples per second (medians 55 to 59, with
 single runs swinging four-fold from other use of the GPU). That was measured before the blades' mesh was made finer.
 
+## Making a photo more real (`raytrace/photo/redraw/`, `backend/ai/redraw.py`)
+
+A finished photo can be drawn once more by FLUX.2 klein (the generator that is installed anyway), at up to 1.8 megapixels (1152 x 1536: about 8 s for "A little", 13 s with the example, 5.4 GB of graphics memory at the peak, 7.4 GB while the model loads).
+
+- **A little**: the model gets only the photo with 45 % noise on it. Paper and light become more real, the card stays.
+- **More** (94 % noise) and **Most** (97.5 %): the model also sees the photo as its example. More lifelike; glue, tape and edges change.
+- Words to the model: the table and the light of the card, what is written on it, and that everything stays as it is.
+- **Photo pieces** are put back from the exact photo: the renderer projects the sheets of photo layers with the camera of the shot (`keepMask.ts`), grows and smooths that mask, and `compose.ts` lays the exact pixels there, times one brightness that is carried in from the redrawn surroundings.
+- **Fine detail** of the exact photo comes back where the two show the same thing at the smaller size.
+- **The same card?** `check.ts` compares the two at 600 dots, only on the card and outside photos: a changed spot of 45 dots or more, or a small spot of colour that lost its colour, and it is drawn again (three times in all). Then the window says so. Set on tried pictures: 50 % noise passes, 85 % fails, a lamp on the tree that turned grey fails.
+- The ray tracer lets go of the graphics card before the model is asked.
+
 ## If we want a Python tracer as well
 
 **Mitsuba, for developers.** `pip install mitsuba numpy pillow` in a separate environment, never in the app's `backend\.venv`. It

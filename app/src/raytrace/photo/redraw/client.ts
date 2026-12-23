@@ -4,7 +4,7 @@ import type { PixelImage } from '../../../engine/renderModes';
 export type Way = 'alone' | 'example';
 
 /** As backend/ai/redraw.py work_size: what is sent is no bigger than what it works on. */
-export function workSize(width: number, height: number, pixels = 1_050_000): [number, number] {
+export function workSize(width: number, height: number, pixels = 1_770_000): [number, number] {
   let k = Math.min(1, Math.sqrt(pixels / Math.max(1, width * height)), 1536 / Math.max(width, height));
   k = Math.max(k, 256 / Math.max(1, Math.min(width, height)));
   return [width, height].map((v) => Math.min(1536, Math.max(256, Math.round((v * k) / 16) * 16))) as [number, number];

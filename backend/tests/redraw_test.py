@@ -51,7 +51,7 @@ def post(data: bytes | None = None, **form):
 
 
 print("-- the size it works at")
-for given, want in (((1500, 2000), (880, 1184)), ((2000, 1500), (1184, 880)), ((672, 896), (672, 896)),
+for given, want in (((1500, 2000), (1152, 1536)), ((2000, 1500), (1536, 1152)), ((672, 896), (672, 896)),
                     ((100, 100), (256, 256)), ((8000, 500), (1536, 256))):
     got = redraw.work_size(*given)
     check(f"{given} -> {want}", got == want, str(got))
@@ -101,9 +101,9 @@ try:
     print("-- a good request")
     r = post(png(1500, 2000), how="example", noise=0.94, seed=7, words="lit by candlelight")
     body = r.json()
-    check("200, at the work size", r.status_code == 200 and (body["width"], body["height"]) == (880, 1184), r.text[:120])
-    check("the picture comes back as PNG", Image.open(io.BytesIO(base64.b64decode(body["image"]))).size == (880, 1184))
-    check("way, noise, seed and words reach the model", called and called[-1][:4] == ((880, 1184), "example", 0.94, 7) and "candlelight" in called[-1][4])
+    check("200, at the work size", r.status_code == 200 and (body["width"], body["height"]) == (1152, 1536), r.text[:120])
+    check("the picture comes back as PNG", Image.open(io.BytesIO(base64.b64decode(body["image"]))).size == (1152, 1536))
+    check("way, noise, seed and words reach the model", called and called[-1][:4] == ((1152, 1536), "example", 0.94, 7) and "candlelight" in called[-1][4])
     check("the seed is told", body["seed"] == 7)
     check("a seed of its own when none is given", post().json()["seed"] >= 0)
     check("nobody is left waiting", generate.queued() == 0)

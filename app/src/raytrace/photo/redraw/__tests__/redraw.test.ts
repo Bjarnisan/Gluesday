@@ -115,7 +115,7 @@ describe('the mask', () => {
     expect(data[30 * w + 50]).toBe(0);
   });
   it('the size sent is the size the helper works at', () => {
-    expect(workSize(1500, 2000)).toEqual([880, 1184]);
+    expect(workSize(1500, 2000)).toEqual([1152, 1536]);
     expect(workSize(672, 896)).toEqual([672, 896]);
     expect(workSize(100, 100)).toEqual([256, 256]);
   });
