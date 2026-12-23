@@ -362,10 +362,12 @@ export function tornRun(pts: readonly (readonly [number, number])[], o: TornRunO
   const grained = o.grain !== undefined && getPaperGrain(o.paper.id).tearRatio > 1;
   const gx = Math.cos(o.grain ?? 0), gy = Math.sin(o.grain ?? 0);
   const turnN = Math.round(2.5 / RUN_STEP_MM);
+  const bump = outOfCourse(Float64Array.from(out, (t) => t.x), Float64Array.from(out, (t) => t.y), (i) => [out[i].nx, out[i].ny], RUN_STEP_MM, false);
   const g = coreGap({
     seed, n: all, ds: RUN_STEP_MM, dyed: o.dyed, side: 0,
     ...tornBandRule(o.paper, o.r, o.dyed),
     skipMm: fibreSkipMm(o.paper.tearFibreMm),
+    bump: (i) => bump(i % n),
     pulls: Array.from({ length: m }, (_, i) => Math.floor((i * all) / m)),
     normal: (i) => {
       const a = 2 * Math.PI * ((0.618034 * Math.floor((i * m) / all) + 0.1) % 1);
