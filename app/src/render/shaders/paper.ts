@@ -7,6 +7,7 @@
  */
 import { CRUMPLE_CELLS } from './common';
 import { edgeFibresGlsl } from '../edgeFibres';
+import { FLOC_GLSL } from '../../sheet/flocs';
 
 export const PAPER_UNIFORMS = /* glsl */ `
 uniform sampler2D u_paperTex;   // 1024^2 tileable: R tooth, G fibres, B flecks, A cold-press cells (mipmapped)
@@ -24,6 +25,7 @@ uniform float u_foil;          // foil only: how deep its creases are; u_crumple
 uniform vec4 u_surfH;           // bump amplitudes (mm): tooth, fibres, flecks, cells
 uniform float u_warpMm;          // length of the slow wander, as a floc size (sheetWarp)
 uniform float u_twoTaps;         // 1 = two copies of the tile over each other, 0 = one (ruled lines: they would make a moire)
+uniform float u_warm;            // 1 = the palest flecks of the tile are bits of other paper (three/material/paperTiles.ts BITS_GLSL)
 uniform vec4 u_surfHd;          // relief seen by DIFFUSE light: u_surfH x the sheet's lateral-diffusion MTF
 uniform vec4 u_surfA;           // albedo: formation density (KM), light inclusions, dark inclusions, large mottle (x strength)
 uniform vec4 u_surfA2;          // tooth density (KM, x strength), white formation (x strength), gloss mottle, peel slope RMS
@@ -75,7 +77,7 @@ vec2 grainToPmm(vec2 v) { return v.x * u_grainV + v.y * vec2(-u_grainV.y, u_grai
 
 /**
  * A slow wander of the sheet's textures (-0.5..0.5 per axis, over ~7 flocs): u_paperTex2 at 7.1 x its tile, longer than a card.
- * paperSurf and paperForm shift their taps by it, so no tile repeats across a card (one tap for both).
+ * paperSurf shifts its taps by it, so no tile repeats across a card.
  */
 vec2 sheetWarp(vec2 q) {
   // (read at half its flocs, so it bends the texture by a few percent and never smears it)
@@ -121,40 +123,26 @@ PSurf paperSurf(vec2 pmm, float pixMm) {
 }
 
 /**
- * Formation / mottle / coating peel from u_paperTex2 (tile 8 x u_formMm), two taps: the second
- * smaller (0.61) and turned 37 deg so the tiles never line up; the first is domain-warped by a third,
- * coarse tap (3.7 x the tile) so its lattice does not repeat either. q = grain-space mm.
+ * Formation / mottle / coating peel from u_paperTex2 (tile 8 x u_formMm), in the two taps of sheet/flocs.ts, which 3D paper reads too. q = grain-space mm.
  * f: formation 0..1 (mean 0.5, SD ~0.18; high = floc), m: mottle 0..1 (raw),
  * peel: coating slope (unit RMS per component, piece-mm frame), peelVis: resolved fraction of the peel.
  */
+${FLOC_GLSL}
 struct PForm { float f; float m; vec2 peel; float peelVis; };
-PForm paperForm(vec2 q, vec2 wq, float pixMm) {
+PForm paperForm(vec2 q, float pixMm) {
   PForm r;
-  float tile = u_formMm * 8.0;
-  float tile2 = tile * 0.61;
-  mat2 R6 = mat2(0.8, 0.6, -0.6, 0.8);     // (well turned: the lumps have next to no direction, and two tiles at an angle do not repeat together)
-  vec2 far = wq * 0.7;
-  vec4 B = textureGrad(u_paperTex2, R6 * q / tile2 + vec2(0.43, 0.19) - far.yx, vec2(pixMm / tile2, 0.0), vec2(0.0, pixMm / tile2));
-  B.ba = (B.ba - 0.5) * R6 + 0.5;          // (its slopes turned back)
-  // the main tap is domain-warped by the same texture 3.7x larger (flocs ~15 mm apart, displaced
-  // ~+-3 mm): its 8 x formMm lattice no longer repeats across a card (critic paper-H)
-  vec4 A = textureGrad(u_paperTex2, q / tile + far, vec2(pixMm / tile, 0.0), vec2(0.0, pixMm / tile));
-  // two independent fields: re-normalise the blend to the baked contrast
-  // (and stronger in one place than in another, as the slow wander goes: a sheet as lumpy everywhere looks printed)
-  r.f = 0.5 + ((A.r - 0.5) * 0.62 + (B.r - 0.5) * 0.38) * 1.375 * clamp(1.0 + 2.0 * wq.x, 0.5, 1.5);
+  float tile = u_formMm * 8.0, tile2 = tile * FLOC_SECOND;
+  vec2 w = flocWander(q);
+  vec4 B = textureGrad(u_paperTex2, flocTap2(q, w, tile), vec2(pixMm / tile2, 0.0), vec2(0.0, pixMm / tile2));
+  B.ba = (B.ba - 0.5) * FLOC_TURN + 0.5;   // (its slopes turned back)
+  vec4 A = textureGrad(u_paperTex2, flocTap1(q, w, tile), vec2(pixMm / tile, 0.0), vec2(0.0, pixMm / tile));
+  r.f = flocMix(A.r, B.r, q);
   r.m = A.g * 0.65 + B.g * 0.35;
   vec2 pq = (A.ba + B.ba - 1.0) * 5.657;      // (v-0.5)*8 per tap, /sqrt(2): unit RMS
   r.peel = grainToPmm(pq);
   // the finest peel wavelength (formMm/4) is gone below ~2 px: its slope variance moves to roughness
   r.peelVis = 1.0 - smoothstep(0.06, 0.25, pixMm / u_formMm);
   return r;
-}
-
-/** Kubelka-Munk: reflectance after scaling the sheet's K/S by k (more dye / fibre per area). Stable form. */
-vec3 kmScale(vec3 R, float k) {
-  R = clamp(R, 1e-3, 0.999);
-  vec3 ks = (1.0 - R) * (1.0 - R) / (2.0 * R) * k;
-  return 1.0 / (1.0 + ks + sqrt(ks * ks + 2.0 * ks));
 }
 
 /**

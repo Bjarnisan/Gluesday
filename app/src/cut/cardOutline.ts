@@ -41,7 +41,10 @@ function turned(p: Card): 'x' | 'y' | null {
 /** What tells the outline of this card from another, without making it. Null = the plain rectangle. */
 export function cardOutlineKey(p: Card): string | null {
   const s = p.background.shape;
-  if (!s) return cardTearKey(p);
+  if (!s) {
+    const key = cardTearKey(p), turn = turned(p);
+    return key && turn ? `${key}|${turn}` : key;
+  }
   const { widthPx: W, heightPx: H, dpi } = p.canvas, torn = cardTearSpec(p);
   return ['shape', s.kind, s.kind === 'own' ? ownKey(s) : '', W, H, dpi, p.id, makerSkill(p), cardEdgeTool(p), torn ? `${torn.paper.type}|${torn.paper.printMode}` : p.background.paper.type, turned(p) ?? '', leafOf(p)?.fold ?? ''].join('|');
 }
@@ -62,10 +65,22 @@ export function cardOutline(p: Card): CardOutline | null {
   if (had >= 0) return last[had];
   let made: CardOutline;
   if (p.background.shape) made = shaped(p, p.background.shape, key);
-  else made = { ...cardTear(p)!, shaped: false, torn: true };
+  else {
+    const t = cardTear(p)!;
+    made = { ...t, ...turnedOver(t, turned(p), t.widthPx, t.heightPx), key, shaped: false, torn: true };
+  }
   last.unshift(made);
   last.length = Math.min(last.length, 3);
   return made;
+}
+
+type Lines = Pick<CardTear, 'rings' | 'front' | 'thin' | 'behind'>;
+/** The outline as the other side of the paper sees it. */
+function turnedOver(o: Lines, turn: 'x' | 'y' | null, W: number, H: number): Lines {
+  if (!turn) return { rings: o.rings, front: o.front, thin: o.thin };
+  const over = (r: Ring): Ring => r.map(([x, y]) => (turn === 'x' ? [W - x, y] : [x, H - y]) as [number, number]);
+  const thin = o.thin.map((v, i) => (turn === 'x' && i % 3 === 0 ? W - v : turn === 'y' && i % 3 === 1 ? H - v : v));
+  return { rings: o.rings.map(over), front: o.front.map(over), thin, ...(o.front.length ? { behind: true } : {}) };
 }
 
 /** Torn paper keeps this far (mm) from the card's rectangle, for its fibres. */
@@ -90,14 +105,7 @@ function shaped(p: Card, s: CardShape, key: string): CardOutline {
       if (front.length) front = [...front, hole.map((q) => [q[0], q[1]])];
     }
   }
-  const turn = turned(p);
-  if (turn) {
-    const over = (r: Ring): Ring => r.map(([x, y]) => (turn === 'x' ? [W - x, y] : [x, H - y]) as [number, number]);
-    rings = rings.map(over);
-    front = front.map(over);
-    for (let i = 0; i + 2 < thin.length; i += 3) if (turn === 'x') thin[i] = W - thin[i]; else thin[i + 1] = H - thin[i + 1];
-  }
-  return { key, widthPx: W, heightPx: H, pxPerMm: mm, rings, front, thin, inMm: Math.min(W, H) / 2 / mm, shaped: true, torn: front.length > 0 };
+  return { key, widthPx: W, heightPx: H, pxPerMm: mm, ...turnedOver({ rings, front, thin }, turned(p), W, H), inMm: Math.min(W, H) / 2 / mm, shaped: true, torn: front.length > 0 };
 }
 
 /** Cut out along the drawn line by a hand with a tool. What came off in bits is thrown away: the card is one piece. */

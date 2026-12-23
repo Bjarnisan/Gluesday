@@ -31,8 +31,8 @@ export interface Leaf {
   page: 'front' | 'inside-left' | 'inside-right' | 'back';
 }
 /** The page of a card that opens which is looked at here. Null = a single card. */
-export const leafOf = (p: { opening?: Project['opening']; background: Pick<Background, 'shape'> }): Leaf | null =>
-  p.opening ? { fold: p.opening.fold, page: p.opening.open } : (p.background.shape?.leaf ?? null);
+export const leafOf = (p: { opening?: Project['opening']; background: Pick<Background, 'shape' | 'leaf'> }): Leaf | null =>
+  p.opening ? { fold: p.opening.fold, page: p.opening.open } : (p.background.shape?.leaf ?? p.background.leaf ?? null);
 const leaves = new WeakMap<CardShape, Map<string, CardShape>>();
 /** The shape as one page of a card that opens has it (the same object every time). Null: a single card's. */
 export function withLeaf(s: CardShape, leaf: Leaf | null): CardShape {

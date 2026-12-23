@@ -7,6 +7,7 @@
  */
 import type { CutResult, PieceSource } from '../build/types';
 import { bounds, type Ring } from '../geometry/polygon';
+import { leafOf } from '../model/cardShapes';
 import { styleDefaultOf } from '../model/pieceDefaults';
 import type { PaperParams, PieceLook, Project } from '../model/types';
 import { hashSeed } from '../util/random';
@@ -25,6 +26,8 @@ export interface CardTear {
   front: Ring[];
   /** Where the back skin is the missing one: discs x, y, radius (px), as CutResult.thin. */
   thin: number[];
+  /** Seen from the other side of the paper: where the printed skin is the missing one there, the skin on this side is whole, and the other way round. */
+  behind?: true;
   /** How far (mm) the outline lies inside the card's rectangle at most. */
   inMm: number;
 }
@@ -87,20 +90,25 @@ export function tearCard(o: CardTearSpec): CardTear {
 const keyOf = (o: CardTearSpec): string =>
   [o.widthPx, o.heightPx, o.pxPerMm.toFixed(4), o.paper.type, o.paper.printMode, o.skill, o.seed, (o.whole ?? []).join('')].join('|');
 
-type TornCard = Pick<Project, 'id' | 'styleId' | 'pieceDefaults' | 'canvas' | 'background'>;
+type TornCard = Pick<Project, 'id' | 'styleId' | 'pieceDefaults' | 'canvas' | 'background' | 'opening'>;
 
 /** Ladder skill of who made the card. */
 export const makerSkill = (p: Pick<Project, 'styleId' | 'pieceDefaults'>): number => p.pieceDefaults?.skill ?? styleDefaultOf(p.styleId, 'skill');
 
-/** What the tear of this card is made from; null = its edge is not torn. */
+/**
+ * What the tear of this card is made from; null = its edge is not torn. A card that opens is torn while it is shut: both its leaves have the
+ * same edge, and its fold (at the left of the front, or at its top) stays whole. As seen from the front; cardOutline.ts turns it over.
+ */
 export function cardTearSpec(p: TornCard): CardTearSpec | null {
   const { background: bg, canvas } = p;
   if (bg.edge !== 'torn') return null;
   // (a card without a picture is a sheet of its own colour, whatever that paper is usually printed with: as the renderer draws it)
   const printMode = !bg.imageAssetId ? 'none' : bg.paper.printMode === 'none' ? 'photo' : bg.paper.printMode;
+  const leaf = leafOf(p);
   return {
     widthPx: canvas.widthPx, heightPx: canvas.heightPx, pxPerMm: canvas.dpi / 25.4,
     paper: { ...bg.paper, printMode }, skill: makerSkill(p), seed: hashSeed(p.id, 'card-tear'),
+    ...(leaf ? { whole: [leaf.fold === 'top' ? 'top' : 'left'] as const } : {}),
   };
 }
 

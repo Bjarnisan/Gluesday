@@ -5,7 +5,7 @@
 import { addLattice, depositCounts, emptyDeposit, SIZE_PITCH_MM, type Deposit, type FlakeSize, type Lattice } from '../deposit/format';
 import { buildField, type SimField } from '../sim/field';
 import { blowNow, pourNow } from '../sim/run';
-import type { Strength } from '../sim/blow';
+import type { Strength } from '../sim/blowDir';
 import { glitterSkillEffects, type GlitterSkillEffects } from '../skill';
 import type { SimScene } from '../simPort';
 
@@ -82,8 +82,8 @@ export function pourAlong(field: SimField, seed: number, path: [number, number][
   });
 }
 
-export const blow = (d: Deposit, field: SimField, seed: number, skill: number, strength: Strength = 'normal', maxBreaths?: number) =>
-  blowNow(d, field, { seed, turbulence: 0, strength, effects: fx(skill), maxBreaths });
+export const blow = (d: Deposit, field: SimField, seed: number, skill: number, strength: Strength = 'normal') =>
+  blowNow(d, field, { seed, strength, effects: fx(skill) });
 
 /** Slots whose centre is on a glue cell (not covered), and how many of them hold a flake. */
 export function glueSlotCoverage(d: Deposit, field: SimField): { slots: number; held: number; heldOffGlue: number; heldTotal: number } {

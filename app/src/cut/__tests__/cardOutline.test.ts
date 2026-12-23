@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { area, bounds, pointInRing, type Ring } from '../../geometry/polygon';
 import { CARD_SHAPE_KINDS, CARD_SHAPE_VERSION, drawnShape, type CardShapeKind } from '../../model/cardShapes';
 import { createProject } from '../../model/factory';
+import { HINGE_EDGE, OPENING_VERSION, PAGE_IDS, pageProject, type FoldKind, type PageId } from '../../model/pages';
 import type { CutToolId, Project } from '../../model/types';
 import { Rng } from '../../util/random';
 import { cardOutline, cardOutlineKey, stampEdge } from '../cardOutline';
@@ -79,6 +80,35 @@ describe('the hand', () => {
     expect(o.torn).toBe(true);
     expect(o.front).toHaveLength(o.rings.length);
     expect(area(o.front[0])).toBeLessThan(area(o.rings[0]));
+  });
+});
+
+describe('a torn card that opens', () => {
+  const page = (fold: FoldKind, open: PageId): Project => ({ ...card(null, 0.5, 'torn'), opening: { v: OPENING_VERSION, fold, open, parked: {} } });
+  for (const fold of ['side', 'top'] as const) it(`fold at the ${fold}: whole along the fold on every page, torn on the other three sides`, () => {
+    for (const open of PAGE_IDS) {
+      const p = page(fold, open), { widthPx: W, heightPx: H, dpi } = p.canvas, o = cardOutline(p)!, b = bounds(o.rings), mm = dpi / 25.4;
+      const gap = { left: b.minX, top: b.minY, right: W - b.maxX, bottom: H - b.maxY }, hinge = HINGE_EDGE[fold][open];
+      for (const side of ['left', 'top', 'right', 'bottom'] as const) {
+        if (side === hinge) expect(gap[side], `${open} ${side}`).toBe(0);
+        else expect(gap[side], `${open} ${side}`).toBeCloseTo(0.1 * mm, 3);
+      }
+      expect(!!o.behind).toBe(open === 'inside-left' || open === 'back');
+      // (a page taken out of the card, for a picture, a print or a film, is the same paper)
+      const alone = pageProject(page(fold, 'front'), open);
+      expect(alone.opening).toBeUndefined();
+      expect(cardOutline(alone)!.rings).toEqual(o.rings);
+    }
+  });
+
+  it('both sides of a leaf are the same paper, and no two pages are mixed up', () => {
+    const front = cardOutline(page('side', 'front'))!, W = front.widthPx, inside = cardOutline(page('side', 'inside-left'))!;
+    expect(inside.rings[0]).toEqual(front.rings[0].map(([x, y]) => [W - x, y]));
+    expect(inside.thin.filter((_, i) => i % 3 === 0)).toEqual(front.thin.filter((_, i) => i % 3 === 0).map((x) => W - x));
+    expect(cardOutline(page('side', 'front'))!.rings).toEqual(front.rings);
+    const keys = [card(null, 0.5, 'torn'), page('side', 'front'), page('side', 'inside-left'), page('top', 'front'), page('top', 'inside-left')].map(cardOutlineKey);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(cardOutlineKey(page('side', 'inside-right'))).toBe(keys[1]);
   });
 });
 

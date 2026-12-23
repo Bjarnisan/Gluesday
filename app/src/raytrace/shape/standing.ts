@@ -156,7 +156,10 @@ export function* foldedCard(project: Project, given: Pages<RenderInput>, light: 
   for (const page of PAGE_IDS) {
     yield;
     const [card, ...rest] = scenes[page].sheets;
-    scenes[page] = { ...scenes[page], sheets: [{ ...card, mesh: panel(book, page) }, ...rest] };
+    scenes[page] = { ...scenes[page], 
+      // (the panels are rectangles as yet: the lines of a torn edge do not fit them)
+      sheets: [{ ...card, tear: undefined, material: { ...card.material, tornBandMm: 0 }, mesh: panel(book, page) }, ...rest],
+    };
   }
   book.pages = scenes;
   return { book, scenes, inputs };

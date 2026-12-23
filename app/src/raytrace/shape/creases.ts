@@ -3,6 +3,7 @@
  * sharp and the fine line it leaves, which is what the flat view lights; and its height, straight from the simulation's mesh, with
  * the mesh's facets and without those lines. A real sheet built on that height looked like heavy cloth. Here the height is made to
  * fit the slopes: least squares, held to the baked height over anything longer than `HOLD_MM`, so the sheet stands as high as it did.
+ * Then its folds are made straight (facets.ts): cloth bends in curves, paper from one corner point to the next.
  */
 import type { CreaseMap } from '../../crumple/bake';
 import { creaseHeights } from '../../crumple/heights';
@@ -11,6 +12,9 @@ import { creaseView } from '../../crumple/record';
 import type { Project } from '../../model/types';
 import { toSrgb } from '../../three/render/mixing';
 import type { Folds } from '../../three/scene3d/photo';
+import { fbm2D } from '../../geometry/noise';
+import { mulberry32 } from '../../util/random';
+import { refolded } from './facets';
 
 const HOLD_MM = 4;
 const ROUNDS = 70, OVER = 1.75;
@@ -54,11 +58,19 @@ export function* sharpen(m: CreaseMap, mmPerPx: number): Generator<void, Sharp> 
   }
   yield;
   const data = d.slice(), folds = new Uint8Array(n);
-  for (let k = 0; k < n; k++) data[4 * k + 2] = z[k];
+  const paper = yield* refolded(z, Float32Array.from({ length: n }, (_, k) => d[4 * k + 3]), w, h, mmPerPx, (x, y) => fbm2D(x, y, 0x3f1, 16, 2), mulberry32(0x5a7));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const k = y * w + x, a = x > 0 ? k - 1 : k, b = x + 1 < w ? k + 1 : k, c = y > 0 ? k - w : k, e = y + 1 < h ? k + w : k;
+    data[4 * k] = (paper.z[b] - paper.z[a]) / ((b - a || 1) * mmPerPx);
+    data[4 * k + 1] = (paper.z[e] - paper.z[c]) / (((e - c) / w || 1) * mmPerPx);
+    data[4 * k + 2] = paper.z[k];
+    data[4 * k + 3] = paper.crack[k];
+  }
+  yield;
   const turn = 2 * mmPerPx * TURN;
   for (let y = 1; y + 1 < h; y++) for (let x = 1; x + 1 < w; x++) {
     const o = 4 * (y * w + x), r = 4 * w;
-    if (Math.hypot(d[o + 4] - d[o - 4], d[o + 5] - d[o - 3], d[o + r] - d[o - r], d[o + r + 1] - d[o - r + 1]) < turn) continue;
+    if (Math.hypot(data[o + 4] - data[o - 4], data[o + 5] - data[o - 3], data[o + r] - data[o - r], data[o + r + 1] - data[o - r + 1]) < turn) continue;
     for (let b = Math.max(0, y - AROUND); b <= Math.min(h - 1, y + AROUND); b++) folds.fill(1, b * w + Math.max(0, x - AROUND), b * w + Math.min(w, x + AROUND + 1));
   }
   const out = { map: { ...m, data }, folds };
