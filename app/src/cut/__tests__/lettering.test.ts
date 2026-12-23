@@ -4,7 +4,8 @@
  * purpose, unevenly: at Daycare some are a struggle and others still come out, at Kindergarten only the odd one.
  *
  * A letter's "bays" are the connected parts of its convex hull that are not ink (notches and counters), eroded so that a
- * wobbly edge does not count. A bay is lost when the cut leaves almost none of it open.
+ * wobbly edge does not count. A bay is lost when the cut leaves almost none of it open. That cannot see a mouth that is shut
+ * (nearly all of the bay is still there, behind paper), nor one the font never opened: the number of holes can.
  */
 import { describe, expect, it } from 'vitest';
 import type { PieceSource } from '../../build/types';
@@ -29,9 +30,9 @@ interface Grid {
 }
 
 /** Non-zero fill of a set of rings (mask px) onto the test grid. */
-function fill(rings: readonly Ring[], g: Grid, mm: number): Uint8Array {
+function fill(rings: readonly Ring[], g: Grid, mm: number, res = RES): Uint8Array {
   const out = new Uint8Array(g.w * g.h);
-  const k = RES / mm;
+  const k = res / mm;
   for (let y = 0; y < g.h; y++) {
     const cy = y + 0.5;
     const xs: [number, number][] = [];
@@ -161,6 +162,76 @@ describe('cut-out lettering keeps its notches and counters from ladder .4 up', (
     for (const font of ['kinder-wobble', 'pinked-block']) bad.push(...(await lostShare(18, 0.5, font)).lost.map((x) => `${font} ${x}`));
     expect(bad).toEqual([]);
   });
+});
+
+/** Holes a letter has; every other one has none. A G, C or S with a hole is one whose mouth is shut: it reads as an O. (The 4 is the open one.) */
+const HOLES: Record<string, number> = { A: 1, B: 2, D: 1, O: 1, P: 1, Q: 1, R: 1, a: 1, d: 1, o: 1, å: 1, '0': 1, '6': 1, '8': 2, '9': 1, Æ: 1, Å: 1, Ø: 2, ø: 2 };
+/** A way in narrower than this counts as shut, mm. */
+const SHUT_MM = 0.3;
+
+/** Holes of a letter: as designed, as cut, and as cut when every way in under SHUT_MM is shut. */
+function holesOf(src: PieceSource, capMm: number): { drawn: number; cut: number; shut: number } {
+  const run = runCut(src), res = Math.max(10, 90 / capMm), all = [...run.subject!.flat(), ...run.cut.rings.flat()];
+  const xs = all.map((p) => p[0]), ys = all.map((p) => p[1]), pad = MM;
+  const g: Grid = { x0: Math.min(...xs) - pad, y0: Math.min(...ys) - pad, w: Math.ceil(((Math.max(...xs) - Math.min(...xs) + 2 * pad) / MM) * res), h: Math.ceil(((Math.max(...ys) - Math.min(...ys) + 2 * pad) / MM) * res) };
+  const free = (rings: readonly Ring[]) => fill(rings, g, MM, res).map((v) => (v ? 0 : 1));
+  // (all but the outside; a speck of a few pixels is where two outlines cross)
+  const count = (m: Uint8Array) => components(m, g).filter((c) => c.length > 6).length - 1;
+  const cut = free(run.cut.rings);
+  const grown = cut.map((v, i) => (v && !near(cut, g, i, (SHUT_MM / 2) * res) ? 1 : 0));
+  // (what is left of the rim of the raster is one piece with the outside)
+  return { drawn: count(free(run.subject!)), cut: count(cut), shut: count(grown) };
+}
+
+/** Whether paper lies within r pixels of a free one. */
+function near(free: Uint8Array, g: Grid, i: number, r: number): boolean {
+  const n = Math.ceil(r), x = i % g.w, y = (i / g.w) | 0;
+  for (let b = -n; b <= n; b++) for (let a = -n; a <= n; a++) if (a * a + b * b <= r * r && x + a >= 0 && x + a < g.w && y + b >= 0 && y + b < g.h && !free[(y + b) * g.w + x + a]) return true;
+  return false;
+}
+
+describe('a letter keeps its holes and its open mouths, from 5 mm up', () => {
+  const chars = CHARS + 'aegÅØø';
+  const wrong = async (font: string, size: number, level: number, seeds = SEEDS, text = chars) => {
+    const drawn: string[] = [], cut: string[] = [];
+    for (const seed of seeds) {
+      const pieces = await letteringPieces(text, size, font, 'scissors', level, seed);
+      expect(pieces.length).toBe([...text].length);
+      pieces.forEach((p, i) => {
+        const h = holesOf(p, size), want = HOLES[text[i]] ?? 0, at = `${font} ${text[i]} ${size} mm @${level}/${seed}`;
+        if (h.drawn !== want) drawn.push(`${at}: ${h.drawn}`);
+        if (h.cut !== want || h.shut > want) cut.push(`${at}: ${h.cut}, ${h.shut}`);
+      });
+    }
+    return { drawn, cut };
+  };
+  for (const size of [5, 8, 12, 20])
+    it(`${size} mm: none lost from Weekend crafter up, only the odd one at Kindergarten`, { timeout: 120_000 }, async () => {
+      for (const level of [0.5, 0.75, 1]) expect(await wrong(FONT, size, level)).toEqual({ drawn: [], cut: [] });
+      const kinder = await wrong(FONT, size, 0.25);
+      expect(kinder.drawn).toEqual([]);
+      expect(kinder.cut.length / (SEEDS.length * chars.length), kinder.cut.join(' ')).toBeLessThan(0.125);
+    });
+
+  it('G, C and S of the other cut fonts are open', { timeout: 120_000 }, async () => {
+    for (const font of ['kinder-wobble', 'pinked-block', 'origami-facet', 'stencil-cut'])
+      for (const size of [5, 12]) expect(await wrong(font, size, 0.5, [1234], 'GCSg35')).toEqual({ drawn: [], cut: [] });
+  });
+});
+
+describe('a small child draws its letters shut', () => {
+  // (Daycare letters are to stay really hard to read. The share of letters with a wrong hole or a shut mouth was 31 to 39 % on 23 Dec)
+  for (const size of [5, 8, 12, 20])
+    it(`${size} mm: about a third of the letters at Daycare, far fewer at Kindergarten`, { timeout: 120_000 }, async () => {
+      const text = 'ABCDEGOQRS35689aegåøÅ', share = async (level: number) => {
+        let bad = 0;
+        for (const seed of SEEDS) (await letteringPieces(text, size, FONT, 'scissors', level, seed)).forEach((p, i) => { const h = holesOf(p, size), want = HOLES[text[i]] ?? 0; if (h.cut !== want || h.shut > want) bad++; });
+        return bad / (SEEDS.length * text.length);
+      };
+      const daycare = await share(0), kinder = await share(0.25);
+      expect(daycare).toBeGreaterThan(0.3);
+      expect(kinder).toBeLessThan(0.5 * daycare);
+    });
 });
 
 describe("a small child's lettering is hard to read, unevenly", () => {

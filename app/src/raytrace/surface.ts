@@ -37,22 +37,30 @@ struct Detail { slope: vec4f, crumple: vec2f, h: vec2f, form: f32, rest: f32, dy
 /**
  * Where a paper's structure comes from. Most share one tooth and one set of clouds. m.paper over 1: washi, crepe and such have a tile of their own
  * (paper.ts ownLevels), layers m.paper - 1 and the next, as wide as the tooth; m.form.x is then what keeps the sheet at its own colour.
- * m.tooth is -8 less the angle its grain lies at. Its second copy is turned 6 degrees only: strands and ridges keep their direction (three/material/glsl.ts P_OWN). A quarter more: one copy.
+ * m.tooth is -8 less the angle its grain lies at. Its second copy is turned 6 degrees only: strands and ridges keep their direction (three/material/glsl.ts P_OWN). A quarter more: one copy. A half more: its strong flecks are bits of other paper.
  */
-struct Weave { tooth: i32, clouds: i32, mm: f32, turn: mat2x2f, size: f32, a: f32, b: f32, own: bool, grain: mat2x2f };
+struct Weave { tooth: i32, clouds: i32, mm: f32, turn: mat2x2f, size: f32, a: f32, b: f32, own: bool, grain: mat2x2f, bits: bool };
 fn weaveOf(m: Mat) -> Weave {
-  if (m.paper < 1.5) { return Weave(1, 2, m.form.x, mat2x2f(0.8, 0.6, -0.6, 0.8), 0.61, 0.7071, 0.7071, false, mat2x2f(1.0, 0.0, 0.0, 1.0)); }
+  if (m.paper < 1.5) { return Weave(1, 2, m.form.x, mat2x2f(0.8, 0.6, -0.6, 0.8), 0.61, 0.7071, 0.7071, false, mat2x2f(1.0, 0.0, 0.0, 1.0), false); }
   let c = cos(m.tooth + 8.0); let s = -sin(m.tooth + 8.0);
-  let once = fract(m.paper) > 0.1; let L = i32(m.paper) - 1;
-  return Weave(L, L + 1, m.relief.x, mat2x2f(0.9945, 0.1045, -0.1045, 0.9945), 0.77, select(0.7071, 1.0, once), select(0.7071, 0.0, once), true, mat2x2f(c, -s, s, c));
+  let bits = fract(m.paper) >= 0.5; let once = fract(m.paper) - select(0.0, 0.5, bits) > 0.1; let L = i32(m.paper) - 1;
+  return Weave(L, L + 1, m.relief.x, mat2x2f(0.9945, 0.1045, -0.1045, 0.9945), 0.77, select(0.7071, 1.0, once), select(0.7071, 0.0, once), true, mat2x2f(c, -s, s, c), bits);
 }
 /** Paler and darker than the sheet, 0 to 1: strands, ridge tops and troughs, flecks. */
-fn strandsAt(m: Mat, W: Weave, q: vec2f, px: f32) -> vec2f {
+// (bits of other paper are read at full size, each ray its own point: averaged first, no bit is pale enough to be one)
+fn strandsAt(m: Mat, W: Weave, q: vec2f, seen: f32) -> vec2f {
+  let px = select(seen, 0.0, W.bits);
   let a = pTap(q, W.mm, W.clouds, px).gb;
   if (!W.own || W.b == 0.0) { return a; }
   return max(a, 0.85 * pTap(W.turn * q, W.mm * W.size, W.clouds, px).gb);
 }
 fn withStrands(m: Mat, W: Weave, col: vec3f, light: f32, dark: f32) -> vec3f {
+  if (W.bits) {
+    // grey board, as in the other views (three/material/paperTiles.ts BITS_GLSL): the palest are white bits, pale and dark at once is ochre, the darkest nearly black
+    let pale = light / max(m.incl.x, 1e-3); let deep = dark / max(m.incl.y, 1e-3); let ochre = smoothstep(0.25, 0.55, min(pale, deep));
+    let c = mix(col, pow(max(col, vec3f(1e-4)), vec3f(0.75)), min(light, 1.0));
+    return mix(c, mix(mix(c, vec3f(0.78, 0.76, 0.70), smoothstep(0.64, 0.76, pale)), vec3f(0.42, 0.33, 0.18), ochre), 0.85) * (1.0 - 0.5 * smoothstep(0.68, 0.84, deep * (1.0 - ochre))) * mix(vec3f(1.0), m.fleck.rgb, dark * (1.0 - ochre)) * m.form.x;
+  }
   // (washi's strands are white bark, whatever the sheet is dyed: as Standard's, render/shaders/piece.ts lightC)
   return mix(col, select(pow(max(col, vec3f(1e-4)), vec3f(0.75)), 0.45 + 0.55 * col, W.own), min(light, 1.0)) * mix(vec3f(1.0), m.fleck.rgb, dark) * select(1.0, m.form.x, W.own);
 }

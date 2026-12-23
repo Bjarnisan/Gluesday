@@ -292,7 +292,7 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
     const wander = new LoopFbm(seed, L, { wavelength: 52 * mm, minWavelength: 8 * mm, hurst: 0.85 });
     const drift = driftAmp > 0 ? new ArcDrift(hashSeed(seed, 'drift'), L, driftAmp, F(TORN.driftEllMm) * mm, Math.max(fine, (F(TORN.driftEllMm) * mm) / 4)) : null;
     const rough = new LoopFbm(seed ^ 0x2545f491, L, { wavelength: roughWl, minWavelength: 0.09 * mm, hurst: 0.68 });
-    const skips = fibreSkips(hashSeed(seed, 'skips'), info.n, fine / mm, skipMm * (0.25 + 0.75 * h)); // (God-like: hardly any)
+    const skips = fibreSkips(hashSeed(seed, 'skips'), info.n, fine / mm, skipMm * (0.25 + 0.75 * h), true); // (God-like: hardly any)
     // occasional bigger "rips" where the tear jumped (steps of 0.5-2 mm over a short distance)
     const rip = new LoopNoise(seed ^ 0x1b873593, L, (9 + 9 * Math.min(1, k.s / 0.75)) * mm);
     const disp = new Float64Array(info.n);

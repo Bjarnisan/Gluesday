@@ -109,7 +109,7 @@ export function coherentFraction(sigmaUm: number, c: number): number {
 const SMOOTH_TOOTH: Partial<Record<string, number>> = { cardstock: 0.08, printer: 0.055, watercolor: 0.28 };
 
 /** Slope of the papers with a tile of their own (paperTiles.ts), RMS: crepe's folds are steep. */
-const OWN_SLOPE: Partial<Record<string, number>> = { washi: 0.075, crepe: 0.36, recycled: 0.06, laid: 0.05, linen: 0.1, greyboard: 0.07 };
+const OWN_SLOPE: Partial<Record<string, number>> = { washi: 0.075, crepe: 0.36, recycled: 0.06, laid: 0.05, linen: 0.1, greyboard: 0.1 };
 
 /**
  * Flocs (model/pulp.ts) in this renderer's cloud texture: all its octaves together against the strongest one, and its largest cell against the

@@ -21,17 +21,26 @@ const SKIP_RELAX_MM = 1.1;
 /**
  * Fine fibre skips along a ring of n samples `ds` apart (mm): Laplace-distributed jumps (fat tails) that relax back. SD about
  * 2.1 x `meanMm`. The recursion is run up over the end of the ring first, so it closes.
+ * `lean`: fibres pull out at a slant, each clump at its own. Without it a jump is over within one sample and stands up as a wall with a
+ * flat top: a side of a card was a row of square steps. (The tear of the envelope page is drawn small and keeps its own.)
  */
-export function fibreSkips(seed: number, n: number, ds: number, meanMm: number): Float64Array {
+export function fibreSkips(seed: number, n: number, ds: number, meanMm: number, lean = false): Float64Array {
   const out = new Float64Array(n);
   if (!(meanMm > 0) || n < 2) return out;
   const r = mulberry32(seed);
   const p = Math.min(1, ds / SKIP_EVERY_MM);
-  const kick = new Float64Array(n);
+  const kick = new Float64Array(n), slant = mulberry32(seed ^ 0x5bd1e995);
   for (let i = 0; i < n; i++) {
     if (r() < p) {
       const u = r();
-      kick[i] = (r() < 0.5 ? 1 : -1) * Math.min(4, -Math.log(1 - u * 0.999)) * meanMm;
+      const jump = (r() < 0.5 ? 1 : -1) * Math.min(4, -Math.log(1 - u * 0.999)) * meanMm;
+      if (!lean) {
+        kick[i] = jump;
+        continue;
+      }
+      // (from nearly upright to a long ramp, and no ramp is a ruler line: every sample takes a share of its own)
+      const over = Math.max(1, Math.round((Math.abs(jump) * (0.35 + 1.5 * slant())) / ds)), share = Array.from({ length: over }, () => 0.15 + slant()), all = share.reduce((a, b) => a + b, 0);
+      for (let j = 0; j < over; j++) kick[(i + j) % n] += (jump * share[j]) / all;
     }
   }
   const k = Math.exp(-ds / SKIP_RELAX_MM);
@@ -204,7 +213,7 @@ export function coreGap(o: CoreGapInput): CoreGap {
   relaxLoop(gap, (0.9 * c * Math.sqrt(W)) / ds);
   // 2. the ply bond varies: the split zone swells and pinches over 1 to 3 band widths. 3. the front skin has its own fibres
   const bond = new LoopFbm((o.seed ^ 0x1f83d9ab) >>> 0, L, { wavelength: Math.max(1.2, 3.4 * c * Math.sqrt(W)), minWavelength: Math.max(0.25, 0.4 * c), hurst: 0.45 });
-  const own = fibreSkips((o.seed ^ 0x2b3e6c1f) >>> 0, n, ds, o.skipMm);
+  const own = fibreSkips((o.seed ^ 0x2b3e6c1f) >>> 0, n, ds, o.skipMm, W > 1);
   const floor = o.dyed ? 1e-6 : Math.min(0.07, 0.06 * c + 0.01);
   for (let i = 0; i < n; i++) {
     // (a closed pull varies less in mm but more in proportion: it breaks up, it does not swell)
