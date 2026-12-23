@@ -43,8 +43,8 @@ export interface CardCrease {
   at: Record<ID, Transform>;
   /** Letters that let go, by layer and by letter (the number in the piece's key). */
   letters?: Record<ID, LooseLetters>;
-  /** Pieces that came off, with their place in the pile, so that they can be put back. */
-  fell?: { layer: Layer; index: number }[];
+  /** Pieces that came off, with their place in the pile and the page they were on (none: a flat card, or an older file), so that they can be put back. */
+  fell?: { layer: Layer; index: number; page?: PageId }[];
   /**
    * Only on a throw-away copy of the card that becomes a picture, never stored: 'straight' = the card has its straight edges (what
    * is printed, and parts that are put together again); 'cut' = the picture is see-through beyond the wavy edge.
@@ -66,6 +66,7 @@ export const canSmooth = (c: CardCrease | undefined): boolean => !!c && c.relief
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isPage = (v: unknown): v is PageId => v === 'front' || v === 'inside-left' || v === 'inside-right' || v === 'back';
 
 function readTransform(v: unknown): Transform | null {
   if (!isObj(v) || !fin(v.x) || !fin(v.y) || !fin(v.rotation) || !fin(v.scale) || v.scale <= 0) return null;
@@ -86,7 +87,7 @@ export function normalizeCrease(raw: unknown, hasAsset: (id: ID) => boolean, rea
     if (q) at[id] = q;
   }
   const out: CardCrease = { v: CREASE_VERSION, sheets, relief: fin(raw.relief) ? Math.min(1, Math.max(RELIEF_FLOOR, raw.relief)) : 1, at };
-  if (raw.page === 'front' || raw.page === 'inside-left' || raw.page === 'inside-right' || raw.page === 'back') out.page = raw.page;
+  if (isPage(raw.page)) out.page = raw.page;
   if (isObj(raw.view)) out.view = { fx: raw.view.fx === true, fy: raw.view.fy === true, up: raw.view.up === -1 ? -1 : 1 };
   if (isObj(raw.letters)) {
     const letters: NonNullable<CardCrease['letters']> = {};
@@ -101,7 +102,8 @@ export function normalizeCrease(raw: unknown, hasAsset: (id: ID) => boolean, rea
   if (Array.isArray(raw.fell)) {
     const fell = raw.fell.flatMap((f) => {
       const layer = isObj(f) ? readLayer(f.layer) : null;
-      return layer ? [{ layer, index: fin((f as { index: unknown }).index) ? Math.max(0, Math.floor((f as { index: number }).index)) : Infinity }] : [];
+      const page = isObj(f) ? f.page : undefined;
+      return layer ? [{ layer, index: fin((f as { index: unknown }).index) ? Math.max(0, Math.floor((f as { index: number }).index)) : Infinity, ...(page === undefined ? {} : { page: isPage(page) ? page : ('front' as const) }) }] : [];
     });
     if (fell.length) out.fell = fell.slice(0, 200);
   }

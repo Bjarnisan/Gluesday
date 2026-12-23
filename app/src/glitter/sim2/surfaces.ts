@@ -21,8 +21,13 @@
  *
  * No measured detachment data for craft glitter was found; every number below says where it comes from. Pure and DOM-free.
  */
-import { expish, gauss } from './det';
-import { draw } from '../sim/rng';
+import * as det from './det';
+import * as rng from '../sim/rng';
+
+// Local names for helpers called per flake (as in blow2.ts): vitest's module runner reaches imports through getters,
+// which would keep them from being inlined. In the app and in plain Node this changes nothing.
+const { expish, gauss } = det;
+const { draw } = rng;
 
 /** Air: density kg/m3 and kinematic viscosity m2/s (20 C). */
 export const RHO_AIR = 1.2;

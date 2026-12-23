@@ -29,6 +29,19 @@ export interface SimGlueLayer {
   /** 0 to 1: how well this glue holds a flake (white glue 0.95). */
   grab: number;
   strokes: SimStroke[];
+  /**
+   * The glue as it is drawn (glue/strokes.ts), on the simulation's own grid: when given, the glue is this and the
+   * strokes only say where it was laid.
+   */
+  cover?: GlueCover;
+}
+/** Drawn glue on the field's grid (FIELD_CELL_MM cells from the card's corner): from cell (i0, j0), w x h, 0..255 cover. */
+export interface GlueCover {
+  i0: number;
+  j0: number;
+  w: number;
+  h: number;
+  data: Uint8Array;
 }
 export interface SimPiece {
   order: number;

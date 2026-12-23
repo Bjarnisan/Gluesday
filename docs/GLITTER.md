@@ -135,8 +135,11 @@ rings at 0.25 mm is more than 4 ms on a busy card):
   glitter is poured, so it holds none; the slice skips it as it skips the gel). Stroke points are layer-local canvas px
   and the glue layer can have a transform: apply `layerMatrix(layer, null)` and scale the width by the layer scale
   (`Engine.hitTest` does the same), then convert px to mm. Cells covered by a piece above the glue layer are zeroed.
-  (`buildStrokeMap` is not reused: its RGBA map is made for the glue shader and for render density, and the sim must
-  have no DOM.)
+  The glue is the glue as it is drawn: `sceneInput.ts` builds each stroke's `buildStrokeMap` with the glue pass's seed,
+  mess, skill and wetness (the hand's walk, its dabs and blobs move and widen the glue a long way from the bare stroke)
+  and hands the sim its surface (G) sampled at the field's cells; a cell holds glue when half of it is covered. The
+  map is pure (no DOM) and is built on the main thread, cached per stroke: about 130 ms the first time on the demo card,
+  about 11 ms after that. The stroke discs remain only for a scene without the map.
 - Step field: every visible piece's rings rasterised on the same field, the step height of a piece = paper thickness +
   `elevationMm` (default 0.3 mm for card), 0 for bare card. The rasteriser is `rasterizeRings(rings, ox, oy, cell, w, h)`
   in **`glue/sdf.ts`** (pure, even-odd, takes a cell size); the function of the same name in `fonts/geom.ts` has no cell

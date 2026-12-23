@@ -7,11 +7,17 @@
  * Pure: the engine's two lookups (the latest build of a layer, and the layer's matrix) come in as `deps`, so the tests
  * need no engine. Cells covered by a piece above a glue layer are zeroed by the simulation from the `order` numbers.
  */
-import type { Layer, Project } from '../model/types';
+import type { GlueLayer, GlueStroke, Layer, Project } from '../model/types';
 import { groupIndex } from '../model/groups';
 import type { Mat3 } from '../render/glkit';
-import { mat3Apply } from '../render/glkit';
-import type { Pt, SimGlueLayer, SimPiece, SimScene } from './simPort';
+import { mat3Apply, mat3Invert } from '../render/glkit';
+import { buildStrokeMap, type StrokeMap } from '../glue/strokes';
+import { glueLayerMess } from '../glue/gluePass';
+import { getStyle } from '../model/styles';
+import { effectiveDefault } from '../state/pieceDefaults';
+import { hashSeed } from '../util/random';
+import { FIELD_CELL_MM } from './sim/field';
+import type { GlueCover, Pt, SimGlueLayer, SimPiece, SimScene } from './simPort';
 
 /** How well each paintable glue holds a flake (docs/GLITTER.md 1.5). Gel glitter glue and hot glue hold none: skipped. */
 export const GLUE_GRAB: Readonly<Record<string, number>> = {
@@ -63,7 +69,7 @@ export function buildSimScene<B extends BuiltLike>(project: Project, deps: Scene
           }),
           widthMm: s.widthMm * layer.transform.scale,
         }));
-      if (strokes.length) glue.push({ order, grab, strokes });
+      if (strokes.length) glue.push({ order, grab, strokes, ...coverOf(project, layer, m) });
       return;
     }
     if (layer.kind === 'tape') {
@@ -101,6 +107,54 @@ export function buildSimScene<B extends BuiltLike>(project: Project, deps: Scene
     }
   });
   return { widthMm: mm(project.canvas.widthPx), heightMm: mm(project.canvas.heightPx), glue, pieces };
+}
+
+/** The map the glue pass draws for one stroke (glue/gluePass.ts drawGlueLayer: the same seed, mess, skill and wetness). */
+const maps = new WeakMap<GlueStroke, { key: string; map: StrokeMap | null }>();
+function strokeMap(project: Project, layer: GlueLayer, i: number): StrokeMap | null {
+  const st = layer.strokes[i];
+  const pxPerMm = project.canvas.dpi / 25.4;
+  const mess = glueLayerMess({ project, style: getStyle(project.styleId) }, layer);
+  const skill = layer.laid ? layer.laid.skill : effectiveDefault(project, 'skill');
+  const key = `${layer.glue}|${layer.seed}|${i}|${st.widthMm}|${pxPerMm}|${mess}|${skill}|${layer.wet ? 1 : 0}`;
+  let hit = maps.get(st);
+  if (hit?.key !== key) {
+    hit = { key, map: buildStrokeMap(layer.glue, st, pxPerMm, hashSeed(layer.seed, i), mess, skill, layer.wet) };
+    maps.set(st, hit);
+  }
+  return hit.map;
+}
+
+/**
+ * The glue of a layer as it is drawn, on the simulation's grid: every cell's middle is looked up in the stroke maps
+ * (their glue surface, G) through the layer's matrix `m` (layer px to canvas px).
+ */
+function coverOf(project: Project, layer: GlueLayer, m: Mat3): { cover?: GlueCover } {
+  const k = project.canvas.dpi / 25.4;
+  const list = layer.strokes.map((_, i) => strokeMap(project, layer, i)).filter((x): x is StrokeMap => !!x);
+  if (!list.length) return {};
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const sm of list)
+    for (const [u, v] of [[0, 0], [sm.w, 0], [0, sm.h], [sm.w, sm.h]]) {
+      const [cx, cy] = mat3Apply(m, sm.x0 + u * sm.cell, sm.y0 + v * sm.cell);
+      x0 = Math.min(x0, cx / k), y0 = Math.min(y0, cy / k), x1 = Math.max(x1, cx / k), y1 = Math.max(y1, cy / k);
+    }
+  const i0 = Math.max(0, Math.floor(x0 / FIELD_CELL_MM)), j0 = Math.max(0, Math.floor(y0 / FIELD_CELL_MM));
+  const w = Math.max(0, Math.ceil(x1 / FIELD_CELL_MM) - i0), h = Math.max(0, Math.ceil(y1 / FIELD_CELL_MM) - j0);
+  if (!w || !h) return {};
+  const data = new Uint8Array(w * h);
+  const inv = mat3Invert(m);
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++) {
+      const [lx, ly] = mat3Apply(inv, (i0 + i + 0.5) * FIELD_CELL_MM * k, (j0 + j + 0.5) * FIELD_CELL_MM * k);
+      let v = 0;
+      for (const sm of list) {
+        const u = Math.floor((lx - sm.x0) / sm.cell), t = Math.floor((ly - sm.y0) / sm.cell);
+        if (u >= 0 && t >= 0 && u < sm.w && t < sm.h) v = Math.max(v, sm.data[(t * sm.w + u) * 4 + 1]);
+      }
+      data[j * w + i] = v;
+    }
+  return { cover: { i0, j0, w, h, data } };
 }
 
 /** True when the card has any glue a pour could land on. */

@@ -19,19 +19,37 @@
  * earlier blow start as ordinary resting flakes (a wind from another side finds them unsheltered: that is the whole
  * "blowing again from another side loosens them" rule), and at the end a flake resting against a step is marked caught.
  */
-import { CATCH_DIR_MASK, CATCH_DIR_SHIFT, COUNT_MASK, COUNT_SHIFT, MAX_LOOSE, SLOT_CAUGHT, SLOT_HELD, type Deposit, type Lattice } from '../deposit/format';
+import * as fmt from '../deposit/format';
+import type { Deposit, Lattice } from '../deposit/format';
 import { normBlowDir } from '../model';
-import { addLoose } from '../sim/common';
-import { densityOf, luck, patchNoise, patchSeedOf } from '../sim/patch';
-import { draw, hash4 } from '../sim/rng';
+import * as common from '../sim/common';
+import * as patch from '../sim/patch';
+import * as rng from '../sim/rng';
 import { glitterSkillEffects } from '../skill';
-import { COS_A, LIP_D, breathPower, planBlow, poseAt, type Blow2Params, type BlowPlan, type Pose } from './breath';
+import * as breath from './breath';
+import type { Blow2Params, BlowPlan, Pose } from './breath';
 import type { Card2 } from './card';
-import { gauss } from './det';
-import { Shelter, SHELTER_CELL, dirBin } from './shelter';
-import { CF_USTAR, SURFACES, flakeKind, glueHold, holdOf, type FlakeKind } from './surfaces';
+import * as det from './det';
+import * as shelter from './shelter';
+import { Shelter } from './shelter';
+import * as surfaces from './surfaces';
+import type { FlakeKind } from './surfaces';
 export type { Blow2Params } from './breath';
-import { BLOCK_MM, CheapWind, GridWind, LAYER_MM, type Wind } from './wind';
+import * as wind from './wind';
+import { CheapWind, GridWind } from './wind';
+import type { Wind } from './wind';
+
+// Local names for everything used per flake. A test runner that reaches each import through a getter (vitest's module
+// runner) would otherwise keep these helpers from being inlined; in the app and in plain Node this changes nothing.
+const { CATCH_DIR_MASK, CATCH_DIR_SHIFT, COUNT_MASK, COUNT_SHIFT, MAX_LOOSE, SLOT_CAUGHT, SLOT_HELD } = fmt;
+const { addLoose } = common;
+const { densityOf, featherAt, luck, patchNoise, patchSeedOf } = patch;
+const { draw, hash4 } = rng;
+const { COS_A, LIP_D, breathPower, planBlow, poseAt } = breath;
+const { gauss } = det;
+const { SHELTER_CELL, dirBin } = shelter;
+const { CF_USTAR, SURFACES, flakeKind, glueHold, holdOf } = surfaces;
+const { BLOCK_MM, LAYER_MM } = wind;
 
 const G_MM = 9.81e-3;
 /** How much the wall shear flickers (share of u*, at turbulence 1). PUBLISHED order: tau_w rms is about 0.4 of its mean. */
@@ -142,6 +160,8 @@ export class Blow2 {
   private readonly kinds: FlakeKind[];
   private readonly patchSeeds: number[];
   private readonly patchiness: number;
+  /** Per lattice, per card cell: the thinning of the glue near its rim, worked out when a flake first lands there (-1: not yet). */
+  private readonly rims: (Float32Array | null)[];
   private readonly dry: number;
   private readonly seed: number;
   private readonly dirIdx: number;
@@ -174,6 +194,7 @@ export class Blow2 {
     this.kinds = deposit.lattices.map((l) => flakeKind(l.pitchMm));
     this.patchSeeds = deposit.lattices.map((l) => patchSeedOf(l.key));
     this.patchiness = glitterSkillEffects(params.skill).patchiness;
+    this.rims = deposit.lattices.map(() => null);
     this.dry = Math.max(0, Math.min(1, params.dryAir ?? 0.6));
     this.seed = params.seed >>> 0;
     this.dirIdx = (normBlowDir(params.dirDeg ?? 0) / 45) & 7;
@@ -851,7 +872,8 @@ export class Blow2 {
       const g = card.grab[gc] / 255;
       if (g <= 0) continue;
       let p = g * fast;
-      if (this.patchiness > 0) p *= densityOf(patchNoise(this.patchSeeds[li], sx, sy), this.patchiness);
+      // (and glue never ends on a clean line: near its rim it grabs less, unevenly, as under a pour)
+      if (this.patchiness > 0) p *= densityOf(patchNoise(this.patchSeeds[li], sx, sy), this.patchiness) * this.rimAt(li, gc);
       if (this.r(k) >= p) continue;
       lat.data[s] |= SLOT_HELD;
       if (this.track) this.dirty.push(li, s);
@@ -864,6 +886,18 @@ export class Blow2 {
     if (stuck >= many) return true;
     this.wt[k] = many - stuck;
     return false;
+  }
+  /** The share of the glue's grab left near its rim at card cell c of lattice li (the pour's featherGlueEdges). */
+  private rimAt(li: number, c: number): number {
+    const card = this.card;
+    let m = this.rims[li];
+    if (!m) m = this.rims[li] = new Float32Array(card.fw * card.fh).fill(-1);
+    let v = m[c];
+    if (v < 0) {
+      const i = c % card.fw;
+      v = m[c] = featherAt(this.patchSeeds[li], card.grab, card.fw, card.fh, card.cell, (i + 0.5) * card.cell, ((c - i) / card.fw + 0.5) * card.cell);
+    }
+    return v;
   }
   /**
    * Flake k touches the surface at (x, y) with `speed`; `ue` is the surface friction velocity there. Returns true when the

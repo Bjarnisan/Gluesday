@@ -14,11 +14,12 @@
  * (lossless, so both paths see exactly the same coordinates).
  */
 import type { BuiltPiece, PieceSource, Raster, Ring } from '../types';
-import type { PieceLook, RGB, Vec2 } from '../../model/types';
+import type { PaperTypeId, PieceLook, RGB, Vec2 } from '../../model/types';
 import type { PieceRect } from '../rasterize';
 import type { MaskCrop } from '../maskResample';
 import type { CraftSpec } from '../../craftbox/model';
 import type { Sprite } from '../../craftbox/sprites';
+import type { KeptOpts } from '../keptPiece';
 
 export interface PackedRings {
   /** Vertex count of each ring. */
@@ -154,6 +155,8 @@ export type ToWorker =
   | { type: 'fill'; id: number; src: WireSource; rect: PieceRect; pxPerMm: number }
   /** A craft box thing (no paper): build its relief sprite. */
   | { type: 'craft'; id: number; spec: CraftSpec; pxPerMm: number; fine: number }
+  /** Tear pieces along a map, as build/keptPiece.ts keptPieces (a piece across the card's torn edge, build/ownTear.ts). Reply 'kept'. */
+  | { type: 'kept'; id: number; pieces: KeptWire[]; opts: KeptOpts }
   /** Forget a kept cut (the build was cancelled between the phases). No reply. */
   | { type: 'drop'; cutId: number };
 
@@ -164,7 +167,25 @@ export type FromWorker =
   | { type: 'pre'; id: number; ms: number }
   | { type: 'fill'; id: number; albedo: Uint8ClampedArray; ms: number }
   | { type: 'craft'; id: number; sprite: Sprite; ms: number }
+  | { type: 'kept'; id: number; pieces: WirePiece[]; ms: number }
   | { type: 'error'; id: number; message: string };
+
+/** A built piece for a 'kept' job: the wire piece with what keptPieces reads of the rest (the paper by its id). */
+export interface KeptWire {
+  wire: WirePiece;
+  look: PieceLook;
+  paper: PaperTypeId;
+  grainAngle?: number;
+}
+
+export function keptToWire(p: BuiltPiece): KeptWire {
+  return { wire: pieceToWire(p), look: p.look, paper: p.paper.id, ...(p.grainAngle !== undefined ? { grainAngle: p.grainAngle } : {}) };
+}
+
+/** Main thread: a torn piece back from the worker over the piece it came from (all else of that piece kept). */
+export function keptFromWire(w: WirePiece, from: BuiltPiece): BuiltPiece {
+  return { ...from, albedo: { width: w.width, height: w.height, data: w.albedo }, fields: w.fields, glue: w.glue, rings: unpackRings(w.rings), ...(w.creases ? { creases: w.creases } : {}), version: w.version };
+}
 
 export function pieceToWire(p: BuiltPiece): WirePiece {
   return {
