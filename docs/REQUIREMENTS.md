@@ -2094,6 +2094,14 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/fonts/paperFonts.ts` (drawnRound). Tests: `roundLetters.test.ts`, `drawnByHand.test.ts`. Share of the bends in curves that turn in one spot, block letters of 30 mm: Weekend crafter 54 to 25 %, Master 64 to 24 %, God-like 68 to 17 %; Daycare (35 %) and Kindergarten (38 %) as before. In photos of real letters it is 21 % (a child's), 16 % and 14 % (adults'), only three photos.
 - Note: Small round holes (about 1 mm radius, in the B and R of 20 mm letters) can still end in a point, also at God-like: scissors cannot steer round so tightly (`minFeatureMm`). Letters for pinking shears keep their eight-sided outline under the teeth.
 
+**CUT-201 · The white rim of a tear has a course of its own, and smooth runs alternate with ragged ones** — *Partly met* (owner: team/scissor-strokes) · deduced
+
+- The end of the printed skin does not follow the bumps of the paper's outline: the rim is wide behind a bulge and thin behind a bay. From Weekend crafter up a tear has long even stretches with small teeth between ragged ones. A child's outline stays ragged all along. The tear keeps the look the owner called "amazingly realistic overall".
+- Source: 23 Dec, second blind test of edges: three viewers said the white rim is one band of even width with teeth of one size.
+- Check: Tear a printed sheet at Weekend crafter. The inner line of the white must not copy the outer one, and some centimetres are smoother than others.
+- Evidence: `app/src/cut/tornLine.ts` (outOfCourse, coreGap `bump`), `app/src/cut/torn.ts` (CALM, RAGGED, TUG_MM, TEETH_KEEP). Tests: `tornLine.test.ts`. In photos, before to after, real in brackets: likeness of the two lines over 2 to 6 mm r = .42 to .22 (.06); teeth of about 1 mm 48 to 43 µm (34); bumps of 2 to 6 mm 96 to 83 µm (74). Real: four edges in photos, scale estimated.
+- Note: How much the width of the rim varies was right before (.49 of its mean, now .57, real .54), so that is not what the viewers saw. No blind test of the new rim yet.
+
 ### Superseded in CUT
 
 - **CUT-007 · Eight cut tools, laser and die combined** (deduced) — superseded by CUT-008. Was: Eight cut tools: scissors, craft knife, torn, burned, folded, pinking shears, deckle edge and laser/die cut. Source: work log 1 §3 (CutToolId); work log 8 §2. Note: The die/laser split (CUT-008) makes nine tools. Today's code still matches CUT-007: eight tools with one combined die/laser tool (`app/src/model/cutTools.ts:4-11`).

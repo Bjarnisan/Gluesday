@@ -134,6 +134,12 @@ export interface CoreGapInput {
   across?: (i: number) => number;
   /** With `wide`: how much the tear changes direction at a sample (radians over a few mm), + where the piece bulges out. */
   turn?: (i: number) => number;
+  /**
+   * How far the outline stands out of its own course at a sample (mm, + outwards), bumps of about 1 to 6 mm. The skin does not make them
+   * with it: over an open band it runs on, so the band is wide behind a bump and gone behind a bay (in four real photos the two lines
+   * have r = .06 over 2 to 6 mm).
+   */
+  bump?: (i: number) => number;
   /** Size of the fine fibre skips (mm, mean). */
   skipMm: number;
   /** Pull boundaries: sample index where each pull starts, ascending (at least one). */
@@ -160,6 +166,31 @@ export const WIDE_MAX_MM = 3.3;
 const WIDE_ACROSS = 0.6, WIDE_TURN = 0.5;
 /** Mean of |sin|: a sheet torn in every direction is as wide as one without grain. */
 const MEAN_ACROSS = 2 / Math.PI;
+
+/** Mean of `v` over `half` samples to both sides; at the ends of an open line over as many as there are on both. */
+function evened(v: Float64Array, half: number, ring: boolean): Float64Array {
+  const n = v.length, out = new Float64Array(n), sum = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) sum[i + 1] = sum[i] + v[i];
+  for (let i = 0; i < n; i++) {
+    const h = Math.min(half, ring ? (n - 1) >> 1 : Math.min(i, n - 1 - i)), a = i - h, b = i + h + 1;
+    out[i] = (sum[Math.min(n, b)] - sum[Math.max(0, a)] + (a < 0 ? sum[n] - sum[n + a] : 0) + (b > n ? sum[b - n] : 0)) / (2 * h + 1);
+  }
+  return out;
+}
+
+/**
+ * How far a torn line stands out of its own course, along its normal: bumps of about 1 to 6 mm. `step`: between two samples, mm.
+ * (Above 0.6 mm: single teeth belong to the outline alone.)
+ */
+export function outOfCourse(x: Float64Array, y: Float64Array, normal: (i: number) => readonly number[], step: number, ring: boolean): (i: number) => number {
+  const near = Math.round(0.3 / step), far = Math.round(3.2 / step);
+  const [ax, ay] = [x, y].map((v) => evened(v, near, ring)), [bx, by] = [x, y].map((v) => evened(evened(v, far, ring), far, ring));
+  return (i) => {
+    const q = normal(i);
+    return (ax[i] - bx[i]) * q[0] + (ay[i] - by[i]) * q[1];
+  };
+}
+
 /** Share of `coreMm` a pull keeps when the front skin was NOT pulled back: a thin, broken, hairy line, never nothing. */
 export const CLOSED_PULL = 0.25;
 
@@ -218,6 +249,7 @@ export function coreGap(o: CoreGapInput): CoreGap {
   for (let i = 0; i < n; i++) {
     // (a closed pull varies less in mm but more in proportion: it breaks up, it does not swell)
     let v = gap[i] * Math.exp(0.6 * bond.at(i * ds) - 0.08) + own[i] * (o.ragged ? o.ragged(i) : 1) * Math.min(1, 0.45 + gap[i] / c);
+    if (o.bump && !back[i]) v += o.bump(i) * Math.min(1, gap[i] / (0.6 * c));
     // soft floor: thin and broken, hardly ever gone
     v = v > floor ? v : floor * Math.max(0, 1 + 0.35 * (v / floor - 1));
     gap[i] = v;
