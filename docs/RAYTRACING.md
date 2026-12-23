@@ -513,8 +513,8 @@ times a live one.
   light back, on the way in and on the way out. A glue body says how thick it is (uv.x, mm) and how far its outline is (uv.y, mm).
 - Paper that is wetted throws light against the skin from below, and more than half of it comes back down. That is why paper under dried
   glue or well pressed tape is darker and deeper in colour. Tape more than 0.1 mm off the paper has air under it, and stays pale.
-- Masking tape has its crepe as real relief (`crepe()`), not as painted light: short folds of 1.5 to 2 mm, about half a mm apart, that lie scattered, lean a little and are
-  steeper on one side, with less light down between them (reference 07 crepe-roll-texture, compared at the same number of pixels per mm). Folds in fixed columns stood in rows. For a photo the app's picture of a tape is painted as if
+- Masking tape has its crepe as real relief (`crepe()`), not as painted light: fine wavy ridges across the strip, everywhere, 2 to 3 mm long,
+  that run into each other (reference 07 crepe-roll-texture, compared at the same number of pixels per mm). Single folds on a flat strip looked like brown marks, folds in fixed columns stood in rows. For a photo the app's picture of a tape is painted as if
   the lamp hung straight above; the photo's own light does the rest.
 - **The noise filter** treats two colours on one sheet as an edge (`COLOUR_EDGE`). Without it a red line grew along the tree's trunk.
   And it fits how light follows the slope of the paper in each neighbourhood (`RELIEF_FIT`), so relief stays and only the rest is smoothed.

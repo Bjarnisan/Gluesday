@@ -62,7 +62,7 @@ fn cockle(p: vec2f) -> vec2f {
  * lamp, and its outline is a thin line, bright on one side, dark on the other.) The skin near the point is taken for a curved patch: its height,
  * slope and bend come from the triangle the eye looked through.
  */
-const LENS_ROUND = 0.42;   // of the light, what comes to the paper by other ways: thrown back and forth in the bead, or turned by its haze. (Real beads are 0.53 to 0.58 of the paper at their darkest, reference 06b)
+const LENS_ROUND = 0.5;   // of the light, what comes to the paper by other ways: thrown back and forth in the bead, or turned by its haze. (Real beads are 0.53 to 0.58 of the paper at their darkest, reference 06b)
 const LENS_WALL = 0.65;   // a cut that stands in glue: light comes down to it steeply, never level, so it gets less of it than a dry one
 struct Lens { on: bool, at: vec2f, deep: f32, slope: vec2f, bend: vec3f };   // bend: xx, yy, xy, per mm
 var<private> lens: Lens;
@@ -106,10 +106,10 @@ const HOT_HAZE = 0.2;     // per mm: light its haze turns aside on its way throu
 const HOT_ASIDE = 0.45;   // how far: slope
 const HOT_GLOW = 1.0;     // it is lit from all sides, not only on its skin
 // (a thread drawn out of hot glue: it cools at once, its plastic lines up and scatters far more than the thick glue, the more the thinner it was drawn: so a share, not one per mm.
-//  Fitted to threads of clear glue in a photo, reference 06 clear-blobs-strings: 1.8 to 3.2 times as light as the wood below, 0.8 times as light as pale tape)
-const THREAD_MILK = 0.3;
-const THREAD_ROUGH = 0.1;
-const THREAD_PASS = 0.7;   // what a round rod lets through to the eye, the rest goes aside
+//  Less than the threads of clear glue in reference 06 clear-blobs-strings have: with as much they looked like white cotton on dyed card)
+const THREAD_MILK = 0.13;
+const THREAD_ROUGH = 0.06;
+const THREAD_PASS = 0.85;   // what a round rod lets through to the eye, the rest goes aside
 const LOOSE_GLOW = 0.5;   // share of the light on strewn flakes that goes on from flake to flake
 const CLEAR_VEIL = 0.2;
 const CLEAR_WAVES = 0.022;   // their slope
