@@ -12,7 +12,7 @@
 import { ShaderChunk } from 'three';
 import { FOIL_PATCH_GLSL, FOIL_PATCH_MM } from './noise';
 import { FLOC_GLSL } from '../../sheet/flocs';
-import { BITS_GLSL } from './paperTiles';
+import { BITS_GLSL, FELT_TONE } from './paperTiles';
 import { CRUMPLE_CELLS, FACET_CELLS, FIBRE_TILE_MM, FORM_CELLS, TOOTH_CELLS } from './textures';
 import { MOMENT_RANGE, SLOPE_RANGE } from './noise';
 
@@ -337,7 +337,7 @@ const FRAG_SURFACE = /* glsl */ `
     float ochre = ochreBit( tM.g, tM.b );
     col = mix( col, paperBits( col, tM.g, ochre ), 0.85 );
     tM.b *= 1.0 - ochre;
-    col *= darkBit( tM.b );
+    col *= darkBit( tM.b ) * ( 1.0 + ${FELT_TONE} * pInclude.y * clamp( hT, -2.5, 2.5 ) );
   #endif
   col *= pShade.x * mix( vec3( 1.0 ), pFleckTint, min( tM.b * pInclude.y, 1.0 ) );
   #ifdef P_ALBEDO
