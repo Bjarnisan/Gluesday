@@ -15,6 +15,7 @@ import { MAT_HEIGHT, MAT_MM, MAT_SLOPE } from './fibres';
 import { GLEAM_WGSL } from './gleam';
 import { GLITTER_WGSL } from './glitter';
 import { CREASE_WGSL } from './crease';
+import { FELT_WGSL } from './felt';
 import { MOST_MARKS, NATURE_WGSL } from './nature';
 import { MATTER_FLOATS } from './table';
 import { FOIL_PATCH_MM } from '../../three/material/noise';
@@ -148,6 +149,7 @@ const MISSED = 0.055;   // mm
 const HAIRS = 0.3;
 const INK_UNEVEN = 0.2;
 const TIPS = 0.0095;   // how much the pale tips add on average: taken off everywhere, so that a print keeps its colour
+${FELT_WGSL}
 ${NATURE_WGSL}
 ${CREASE_WGSL}
 fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
