@@ -52,15 +52,30 @@ import guard  # noqa: E402
 
 applog.install_crash_handlers(LOG_DIR)
 
-import torch  # noqa: E402
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile  # noqa: E402
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile  # noqa: E402
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
 import projects  # noqa: E402
 import references  # noqa: E402
-from ai import hub, imageutil, segment, vram  # noqa: E402
-from ai.vram import manager  # noqa: E402
+
+# The AI part needs PyTorch and more (requirements.txt). A computer without a suitable graphics card has only
+# requirements-light.txt: then everything but the AI works, above all saving and opening cards.
+AI_OFF: str | None = None
+try:
+    import torch
+    from ai import hub, imageutil, segment, vram
+    from ai.vram import manager
+except Exception as _e:  # noqa: BLE001  (also a broken install: a card must still be saved)
+    AI_OFF = "The AI part is not installed on this computer. Everything else works."
+    if not (isinstance(_e, ModuleNotFoundError) and _e.name == "torch"):
+        log.exception("the AI part could not be loaded")
+
+
+def _need_ai() -> None:
+    if AI_OFF:
+        raise HTTPException(503, AI_OFF)
+
 
 try:
     from transformers.utils import logging as hf_logging
@@ -118,11 +133,11 @@ def _fail(e: Exception):
     """Maps internal exceptions to HTTP errors with a helpful message."""
     if isinstance(e, HTTPException):
         raise e
-    if isinstance(e, (imageutil.BadImage, ValueError, projects.BadName, projects.BadProject)):
+    if isinstance(e, (ValueError, projects.BadName, projects.BadProject)):  # (imageutil.BadImage is a ValueError)
         raise HTTPException(400, str(e))
-    if isinstance(e, (hub.ModelMissing, hub.ModelGated, hub.Unavailable)):
+    if not AI_OFF and isinstance(e, (hub.ModelMissing, hub.ModelGated, hub.Unavailable)):
         raise HTTPException(503, str(e))
-    if isinstance(e, torch.cuda.OutOfMemoryError):
+    if not AI_OFF and isinstance(e, torch.cuda.OutOfMemoryError):
         log.error("CUDA OOM: %s", e)
         torch.cuda.empty_cache()
         raise HTTPException(503, "GPU out of memory - close other GPU-heavy apps or try a smaller size")
@@ -135,6 +150,8 @@ def _fail(e: Exception):
 # health
 # ------------------------------------------------------------------------------------------------
 def _gpu_name() -> str | None:
+    if AI_OFF:
+        return None
     try:
         return torch.cuda.get_device_name(0) if torch.cuda.is_available() else None
     except Exception:  # noqa: BLE001
@@ -142,6 +159,11 @@ def _gpu_name() -> str | None:
 
 
 def _health_models() -> dict:
+    if AI_OFF:
+        off = {"available": False, "loaded": False, "warming": False, "ready": False, "note": AI_OFF, "error": None}
+        return {"segment": {**off, "name": "", "text": False, "text_backend": "none"}, "matting": {**off, "name": ""},
+                "redraw": {"available": False, "name": "", "note": AI_OFF},
+                "generate": {**off, "loading": False, "busy": False, "queued": 0, "name": "", "qualities": {}}}
     from ai import generate as gen
     from ai import matting
 
@@ -222,10 +244,11 @@ def _health_models() -> dict:
 def health(request: Request):
     return {
         "ok": True,
-        "device": "cuda" if torch.cuda.is_available() else "cpu",
+        "device": "cuda" if not AI_OFF and torch.cuda.is_available() else "cpu",
+        "ai": AI_OFF is None,
         "gpu": _gpu_name(),
         "models": _health_models(),
-        "vram": manager.stats(),
+        "vram": None if AI_OFF else manager.stats(),
         "warmup": dict(WARMUP),
         "uptime_s": round(time.time() - STARTED),
         "version": app.version,
@@ -235,7 +258,7 @@ def health(request: Request):
     }
 
 
-@app.post("/api/models/unload")
+@app.post("/api/models/unload", dependencies=[Depends(_need_ai)])
 def unload_models():
     """Frees all model memory (VRAM + RAM). Models reload lazily on next use."""
     manager.unload_all()
@@ -245,7 +268,7 @@ def unload_models():
 # ------------------------------------------------------------------------------------------------
 # segmentation
 # ------------------------------------------------------------------------------------------------
-@app.post("/api/segment/prepare")
+@app.post("/api/segment/prepare", dependencies=[Depends(_need_ai)])
 def segment_prepare(image: UploadFile = File(...)):
     t0 = time.time()
     try:
@@ -274,7 +297,7 @@ class SegmentReq(BaseModel):
     clean: bool = True
 
 
-@app.post("/api/segment")
+@app.post("/api/segment", dependencies=[Depends(_need_ai)])
 def segment_run(req: SegmentReq):
     try:
         if req.box is not None and len(req.box) != 4:
@@ -298,7 +321,7 @@ def segment_run(req: SegmentReq):
 # ------------------------------------------------------------------------------------------------
 # matting
 # ------------------------------------------------------------------------------------------------
-@app.post("/api/matting")
+@app.post("/api/matting", dependencies=[Depends(_need_ai)])
 def matting_run(image: UploadFile = File(...), soft: bool = Form(False), clean: bool = Form(True),
                 use_alpha: bool = Form(True)):
     from ai import matting
@@ -340,7 +363,7 @@ class GenerateReq(BaseModel):
     lab: dict | None = None  # testing knobs (backend/tests/prompt_lab.py), not for the app
 
 
-@app.post("/api/generate")
+@app.post("/api/generate", dependencies=[Depends(_need_ai)])
 def generate_run(req: GenerateReq):
     from ai import generate as gen
 
@@ -365,7 +388,7 @@ def generate_run(req: GenerateReq):
         _fail(ex)
 
 
-@app.post("/api/redraw")
+@app.post("/api/redraw", dependencies=[Depends(_need_ai)])
 def redraw_run(image: UploadFile = File(...), how: str = Form("alone"), noise: float = Form(0.45),
                seed: int | None = Form(None), words: str = Form("")):
     """A finished photo, drawn once more (ai/redraw.py)."""
@@ -531,6 +554,9 @@ WARMUP = {"segment": False, "matting": False, "done": False, "seconds": None}
 def _warmup() -> None:
     """Loads SAM 2.1 in the background so the first click on the cutting mat is instant."""
     t0 = time.time()
+    if AI_OFF:
+        WARMUP.update(segment=True, matting=True, done=True, seconds=0)
+        return
     try:
         if hub.is_downloaded("sam2"):
             with vram.interactive():  # same stream as real requests -> its cuBLAS/cuDNN handles get created now
@@ -565,11 +591,14 @@ def _warmup() -> None:
 def _startup() -> None:
     projects.ensure_dirs()
     # Leave room for the desktop + the app's own WebGL canvas (Edge: ~0.4-1.5 GB depending on the card size).
-    vram.cap_process_memory(float(os.environ.get("CCC_VRAM_RESERVE_GB", "1.5")))
-    manager.start_housekeeping()
-    log.info("backend on http://%s:%d  device=%s gpu=%s", HOST, PORT,
-             "cuda" if torch.cuda.is_available() else "cpu", _gpu_name())
-    log.info("models: %s", {k: hub.is_downloaded(k) for k in MODELS})
+    if AI_OFF:
+        log.info("backend on http://%s:%d  without the AI part", HOST, PORT)
+    else:
+        vram.cap_process_memory(float(os.environ.get("CCC_VRAM_RESERVE_GB", "1.5")))
+        manager.start_housekeeping()
+        log.info("backend on http://%s:%d  device=%s gpu=%s", HOST, PORT,
+                 "cuda" if torch.cuda.is_available() else "cpu", _gpu_name())
+        log.info("models: %s", {k: hub.is_downloaded(k) for k in MODELS})
     if config.HOST_WARNING:
         log.warning(config.HOST_WARNING)
     if config.DIST_WARNING:

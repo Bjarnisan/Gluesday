@@ -11,5 +11,5 @@
  * The error boundaries and the crash screen (./ErrorBoundary.tsx, ./CrashScreen.tsx) are imported
  * directly by main.tsx / App.tsx (not from here, so this module stays light).
  */
-export { askViewLog, isLogViewerOpen, openLogViewer, pickRecoveryStep, showCrashNote, showErrorToast } from './DiagHost';
-export type { AskViewLogOptions, BackendCrashInfo, CrashNoteCard, CrashNoteChoice, CrashNoteInfo, LogViewerOptions, StepPickerOptions, ViewLogChoice } from './types';
+export { askViewLog, isLogViewerOpen, openLogViewer, openReport, pickRecoveryStep, showCrashNote, showErrorToast } from './DiagHost';
+export type { AskViewLogOptions, BackendCrashInfo, CrashNoteCard, CrashNoteChoice, CrashNoteInfo, LogViewerOptions, ReportOptions, StepPickerOptions, ViewLogChoice } from './types';

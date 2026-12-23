@@ -51,14 +51,19 @@ export function AiStatusDialog() {
       <div className={`pk-ai-head pk-ai-${sum.level}`}>
         <span className="pk-ai-dot" aria-hidden />
         <strong>{sum.text}</strong>
-        {health && <span className="pk-dlg-hint"> — running on the {health.gpu ? 'graphics card' : 'processor'}</span>}
+        {health && health.ai !== false && <span className="pk-dlg-hint"> — running on the {health.gpu ? 'graphics card' : 'processor'}</span>}
       </div>
       {health === null && (
         <StickyNote seed="ai-off">
           The AI helper isn't running. Restart Gluesday to start it. Cutting, lettering, glue and everything else work without it; only the AI selection on the cutting mat and “Make a picture with AI” need it.
         </StickyNote>
       )}
-      {models.length > 0 && (
+      {health?.ai === false && (
+        <StickyNote seed="ai-none">
+          The AI part is not installed on this computer: it needs an NVIDIA graphics card. Cutting, lettering, glue, saving and everything else work without it; only the AI selection on the cutting mat and “Make a picture with AI” need it.
+        </StickyNote>
+      )}
+      {models.length > 0 && health?.ai !== false && (
         <table className="pk-ai-table">
           <tbody>
             {models.map(([k, m]) => (
@@ -74,7 +79,7 @@ export function AiStatusDialog() {
           </tbody>
         </table>
       )}
-      {health && (
+      {health && health.ai !== false && (
         <details className="pk-ai-details" data-level-chrome="details">
           <summary>Details for helpers</summary>
           <ul>

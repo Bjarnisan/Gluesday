@@ -1,10 +1,14 @@
-﻿﻿# Gluesday - start everything and open the app window.
+﻿# Gluesday - start everything and open the app window.
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File start.ps1            (or double-click start.bat)
 #   start.ps1 -Rebuild        rebuild the frontend (app\dist) even if it exists
 #   start.ps1 -NoBrowser      only start the backend
 #   start.ps1 -Restart        restart a backend that is already running
 #   start.ps1 -Stop           stop the backend and start nothing
+#
+# On a new computer it first sets up what is missing, and asks before it installs a program (Node.js, Python).
+# Without an NVIDIA graphics card, or if you say no to the AI part, only the small list of packages is installed
+# (backend\requirements-light.lock.txt): everything works then but the AI buttons.
 #
 # 1. builds app\dist with the portable Node in tools\node if it is missing or older than the code
 # 2. checks the AI models (backend\download_models.py --check) and offers to download missing ones
@@ -33,6 +37,42 @@ function Get-Backend {
     # this folder's backend: the venv's python.exe and the interpreter it starts, both running backend\server.py
     Get-CimInstance Win32_Process -Filter "Name='python.exe'" |
         Where-Object { $_.CommandLine -and $_.CommandLine -like "*backend\server.py*" -and $_.CommandLine -like "*$root*" }
+}
+
+function Confirm-Yes([string]$question) {
+    try { return (Read-Host "$question [y/N]") -match '^(y|yes|j|ja)$' } catch { return $false }
+}
+
+function Install-Program([string]$what, [string]$id, [string]$page) {
+    # with Windows' own installer (winget), and only after a yes
+    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { throw "$what is missing. Install it from $page, then start Gluesday again." }
+    if (-not (Confirm-Yes "$what is missing. Install it now (winget, $id)?")) { throw "$what is needed. Install it from $page, then start Gluesday again." }
+    winget install --id $id --exact --source winget --accept-package-agreements --accept-source-agreements | Out-Host
+    # (this window does not know the new program yet)
+    $env:PATH = $env:PATH + ";" + [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
+}
+
+function Find-Python {
+    # a Python that both package lists are made for
+    foreach ($v in "3.12", "3.13", "3.14") {
+        if (Get-Command py -ErrorAction SilentlyContinue) {
+            $exe = try { & py "-$v" -c "import sys; print(sys.executable)" 2>$null } catch { $null }
+            if ($LASTEXITCODE -eq 0 -and $exe) { return @{ Exe = "$exe".Trim(); Version = $v } }
+        }
+        # (Python for ARM computers has its own folder name)
+        foreach ($dir in (Join-Path $env:LOCALAPPDATA "Programs\Python"), $env:ProgramFiles) {
+            foreach ($end in "", "-arm64") {
+                $exe = Join-Path $dir ("Python" + $v.Replace(".", "") + $end + "\python.exe")
+                if (Test-Path $exe) { return @{ Exe = $exe; Version = $v } }
+            }
+        }
+    }
+    # one that was put on the PATH (Windows' own "python" only opens the Store: it answers nothing)
+    if (Get-Command python -ErrorAction SilentlyContinue) {
+        $v = try { "$(& python -c "import sys; print('%d.%d' % sys.version_info[:2])" 2>$null)".Trim() } catch { "" }
+        if ($v -in "3.12", "3.13", "3.14") { return @{ Exe = (Get-Command python).Source; Version = $v } }
+    }
+    return $null
 }
 
 $logs = if ($env:CCC_LOG_DIR) { $env:CCC_LOG_DIR } else { Join-Path $backend "logs" }
@@ -69,10 +109,13 @@ if ($Rebuild -or $stale -or -not $built) {
     try {
         $node = Join-Path $root "tools\node"
         if (Test-Path (Join-Path $node "node.exe")) { $env:PATH = "$node;" + $env:PATH }
-        if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { throw "npm not found (expected the portable Node in tools\node)" }
+        if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { Install-Program "Node.js" "OpenJS.NodeJS.LTS" "https://nodejs.org" }
+        if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { throw "Node.js was not found. Close this window and start Gluesday again." }
         Push-Location $app
         try {
-            if (-not (Test-Path "node_modules")) { npm ci --no-audit --no-fund; if ($LASTEXITCODE) { throw "npm ci failed" } }
+            # (also after an update that needs other packages)
+            node scripts\packages-ok.mjs
+            if ($LASTEXITCODE) { npm ci --no-audit --no-fund; if ($LASTEXITCODE) { throw "npm ci failed" } }
             npm run build
             if ($LASTEXITCODE) { throw "npm run build failed" }
         } finally { Pop-Location }
@@ -83,14 +126,46 @@ if ($Rebuild -or $stale -or -not $built) {
     }
 }
 # --- 2. python + models --------------------------------------------------------------------------
-if (-not (Test-Path $py)) {
-    Write-Host "Python environment missing. Create it once with:" -ForegroundColor Red
-    Write-Host "  py -3.12 -m venv backend\.venv"
-    Write-Host "  backend\.venv\Scripts\python.exe -m pip install --require-hashes -r backend\requirements.lock.txt"
+$venv = Join-Path $backend ".venv"
+$light = Join-Path $backend "requirements-light.lock.txt"
+$mark = Join-Path $venv "gluesday-light.txt"   # what the light list was when it was installed
+try {
+    $new = -not (Test-Path $py)
+    if ($new) {
+        $python = Find-Python
+        if (-not $python) { Install-Program "Python 3.12" "Python.Python.3.12" "https://www.python.org/downloads/"; $python = Find-Python }
+        if (-not $python) { throw "Python was not found. Close this window and start Gluesday again." }
+        # the AI part is for NVIDIA cards, and its package list for Python 3.12 only
+        $ai = $python.Version -eq "3.12" -and (Get-Command nvidia-smi -ErrorAction SilentlyContinue) -and
+            (Confirm-Yes "Install the AI part too (cut-outs and picture making; several GB, and about 25 GB of models after that)?")
+        Write-Step "Setting up Python (once) ..."
+        & $python.Exe -m venv $venv
+        if ($LASTEXITCODE) { throw "The Python environment could not be made." }
+        if ($ai) {
+            & $py -m pip install --disable-pip-version-check --require-hashes -r (Join-Path $backend "requirements.lock.txt") | Out-Host
+            if ($LASTEXITCODE) { Write-Host "The AI part could not be installed. Gluesday starts without it." -ForegroundColor Yellow; $ai = $false }
+        }
+    }
+    if (($new -and -not $ai) -or ((Test-Path $mark) -and (Get-Content $mark -Raw) -ne (Get-Content $light -Raw))) {
+        Write-Step "Installing the packages that save and open your cards ..."
+        & $py -m pip install --disable-pip-version-check --require-hashes -r $light | Out-Host
+        if ($LASTEXITCODE) { throw "The packages could not be installed. Is the computer online? Start Gluesday again to try once more." }
+        Copy-Item -LiteralPath $light -Destination $mark -Force
+    }
+} catch {
+    # (half a set-up would look finished the next time)
+    if ($new -and (Test-Path $venv) -and -not (Test-Path $mark)) { Remove-Item -LiteralPath $venv -Recurse -Force -ErrorAction SilentlyContinue }
+    Write-Host "$_" -ForegroundColor Red
     exit 1
 }
+$hasAi = Test-Path (Join-Path $venv "Lib\site-packages\torch")
 
 $running = Get-Backend
+if ($running -and -not $Restart) {
+    # after an update the backend that is still running is the old one
+    $began = ($running | Sort-Object CreationDate | Select-Object -First 1).CreationDate
+    $Restart = [bool](Get-ChildItem $backend, (Join-Path $backend "ai") -Filter *.py -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -gt $began } | Select-Object -First 1)
+}
 if ($running -and $Restart) {
     Write-Step "Stopping the running backend ..."
     # A deliberate restart is not a crash: remove the unclean-shutdown marker first, or the next backend would
@@ -102,8 +177,8 @@ if ($running -and $Restart) {
 }
 
 if (-not $running) {
-    & $py (Join-Path $backend "download_models.py") --check | Out-Host
-    if ($LASTEXITCODE -ne 0) {
+    if ($hasAi) { & $py (Join-Path $backend "download_models.py") --check | Out-Host }
+    if ($hasAi -and $LASTEXITCODE -ne 0) {
         Write-Host "Some AI models are missing (the app works without them; AI buttons stay disabled)." -ForegroundColor Yellow
         $answer = ""
         try { $answer = Read-Host "Download them now (about 25 GB, official Hugging Face repos)? [y/N]" } catch { }

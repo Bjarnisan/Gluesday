@@ -36,6 +36,7 @@ import {
   type SessionLog,
 } from '../../diag/logSource';
 import { countRecords, countsText, lastErrorIndex, levelClass, rawLineClass, sessionLabel, splitHead, visibleSlice } from './model';
+import { openReport } from './DiagHost';
 import type { LogViewerOptions } from './types';
 
 export const RENDER_CAP = 2000;
@@ -240,6 +241,17 @@ export function LogViewer({ opts, onClose, initialData }: { opts: LogViewerOptio
             </Button>
           </Setting>
           <Setting level="simple">
+            <Button
+              onClick={() => {
+                onClose();
+                openReport({ session: session || undefined });
+              }}
+              title="Shows what goes along before anything is sent"
+            >
+              Send error report
+            </Button>
+          </Setting>
+          <Setting level="more">
             <Button icon="duplicate" onClick={() => void copyAll()} disabled={empty}>
               Copy all
             </Button>
