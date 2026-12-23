@@ -5,8 +5,8 @@
  * Axes: scene3d has y up, the tracer the card canvas's y down, so y changes sign here and nowhere else.
  */
 import type { YarnLine } from '../craftbox/sprites';
-import { squeezedGlue } from './shape/squeezed';
-import { laidLines, yarnMeshes, type YarnLook } from './shape/yarn';
+import { SQUEEZED, seated, squeezedGlue } from './shape/squeezed';
+import { laidLines, yarnFibres, yarnMeshes, type YarnLook } from './shape/yarn';
 import { WET_WHITE } from '../three/scene3d/glue';
 import { brokenColour, openedFibres } from './shape/creases';
 import { ambientAt, type Ink3D, type Scene3D, type Sheet3D, type Skin3D, type Solid3D } from '../three/scene3d';
@@ -191,8 +191,8 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
 type Yarns = Map<Solid3D, ReturnType<typeof yarnMeshes>>;
 
 /** The yarn as bodies on what lies below it, by its solid, and the scene with the glue that came out beside it, just under it. */
-function layYarn(sc: Scene3D, yarns: NonNullable<AdapterOptions['yarn']>): { sc: Scene3D; made: Yarns } {
-  const made: Yarns = new Map();
+function layYarn(sc: Scene3D, yarns: NonNullable<AdapterOptions['yarn']>): { sc: Scene3D; made: Yarns; beside: Set<Solid3D> } {
+  const made: Yarns = new Map(), beside = new Set<Solid3D>();
   const solids = sc.solids.flatMap((s, n): Solid3D[] => {
     const y = s.skin?.part === 'body' && !s.skin.wool ? yarns.get(s.layerId ?? '') : undefined;
     if (!y) return [s];
@@ -200,14 +200,16 @@ function layYarn(sc: Scene3D, yarns: NonNullable<AdapterOptions['yarn']>): { sc:
     const below = [...sc.sheets.slice(0, above).filter((q) => q.kind !== 'film').map((q) => sheetMeshes(q)[0]), ...sc.solids.slice(0, n).filter((q) => q.kind === 'craft' && q.skin?.part === 'body').map((q): RtMesh => made.get(q)?.body ?? { positions: down(q.mesh.position), normals: down(q.mesh.normal), indices: q.mesh.index, material: 0 })];
     const ground = topOf(below, down(s.mesh.position), 3 * y.look.sizeMm);
     made.set(s, yarnMeshes(lines, y.look, asIs, ground, 0));
-    return [...squeezedGlue(lines, y.look.sizeMm, y.look.seed, asIs, ground, sc.widthMm, sc.heightMm).map((mesh, i): Solid3D => ({ ...WET_WHITE, id: `${s.id}#glue-${i}`, layerId: s.layerId, above, mesh, meshVersion: s.meshVersion })), s];
+    const glue = squeezedGlue(lines, y.look.sizeMm, y.look.seed, asIs, ground, sc.widthMm, sc.heightMm).map((mesh, i): Solid3D => ({ ...WET_WHITE, id: `${s.id}#glue-${i}`, layerId: s.layerId, above, mesh, meshVersion: s.meshVersion }));
+    for (const g of glue) beside.add(g);
+    return [...glue, s];
   });
-  return { sc: { ...sc, solids }, made };
+  return { sc: { ...sc, solids }, made, beside };
 }
 
 /** The same in small parts, one sheet at a time, for a page that has to answer in between. */
 export function* fromScene3DSteps(scene: Scene3D, o: AdapterOptions): Generator<void, RtScene> {
-  const { sc, made: yarns } = o.quality === 'photo' && o.yarn?.size ? layYarn(scene, o.yarn) : { sc: scene, made: new Map() as Yarns };
+  const { sc, made: yarns, beside } = o.quality === 'photo' && o.yarn?.size ? layYarn(scene, o.yarn) : { sc: scene, made: new Map() as Yarns, beside: new Set<Solid3D>() };
   const materials: RtMaterial[] = [];
   const textures: RtTexture[] = [];
   const out: RtMesh[] = [];
@@ -248,8 +250,8 @@ export function* fromScene3DSteps(scene: Scene3D, o: AdapterOptions): Generator<
     // (poured glitter was laid on it while it was wet and high)
     const strewn = sc.sheets.slice(above).some((q) => q.kind === 'film' && !!q.layerId && !!o.glitter?.has(q.layerId));
     // (hot glue in the glue gun study's shapes has its height already: it is not rounded again, glue/hotSim)
-    const made = pressed(flat, glue.sim ? { ...flat, positions: flat.positions.slice(), normals: flat.normals.slice() } : domed(flat, glue.topCount, is === 'glue-dry' ? (strewn ? { ...DRIED, thin: 1 } : DRIED) : is === 'glue-hot' ? HOT : WET), glue.topCount, over, !!glue.sim);
-    beads.set(s, made.bead);
+    const made = pressed(flat, glue.sim ? { ...flat, positions: flat.positions.slice(), normals: flat.normals.slice() } : domed(flat, glue.topCount, is === 'glue-dry' ? (strewn ? { ...DRIED, thin: 1 } : DRIED) : is === 'glue-hot' ? HOT : beside.has(s) ? SQUEEZED : WET), glue.topCount, over, !!glue.sim);
+    beads.set(s, beside.has(s) ? seated(made.bead) : made.bead);
     rises.push({ above, rise: made.rise });
   }
   /** A painted face, and under one that casts a shadow a second face that dims what comes up through it. */
@@ -329,8 +331,8 @@ export function* fromScene3DSteps(scene: Scene3D, o: AdapterOptions): Generator<
     if (photo && !skin.wool && skin.part !== 'body' && o.yarn?.has(s.layerId ?? '')) return;
     const yarn = yarns.get(s);
     if (yarn) {
-      const c = s.color, m = materials.length;
-      materials.push({ color: [c[0], c[1], c[2]], transmit: 0, thicknessMm: 0.3, roughness: 0.95, f0: 0.01, tooth: 0 }, { color: [c[0], c[1], c[2]], transmit: 0.45, thicknessMm: FIBRE_MM, roughness: 0.6, f0: 0.03, tooth: 0 });
+      const c = s.color, m = materials.length, f = yarnFibres(Math.max(c[0], c[1], c[2]));
+      materials.push({ color: [c[0] / f.mean, c[1] / f.mean, c[2] / f.mean], texture: tex(f.tex), transmit: 0, thicknessMm: 0.3, roughness: 0.8, f0: 0.02, tooth: 0 }, { color: [c[0], c[1], c[2]], transmit: 0.45, thicknessMm: FIBRE_MM, roughness: 0.6, f0: 0.03, tooth: 0 });
       out.push({ ...yarn.body, material: m }, { ...yarn.hairs, material: m + 1 });
       return;
     }

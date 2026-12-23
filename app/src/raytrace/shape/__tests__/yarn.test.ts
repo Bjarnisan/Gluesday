@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { yarnLines } from '../../../craftbox/sprites';
 import { topOf } from '../onGlue';
-import { laidLines, yarnMeshes } from '../yarn';
+import { laidLines, yarnFibres, yarnMeshes } from '../yarn';
 
 const look = { sizeMm: 3, soft: true, seed: 5 }, step = (x: number): number => (x > 20 ? 0.6 : 0.3);
 const line = { pts: Array.from({ length: 101 }, (_, i): [number, number] => [0.5 * i, 2 * Math.sin(i / 12)]), lift: Array.from({ length: 101 }, () => 0), thin: 1 };
@@ -29,18 +29,48 @@ describe('yarn in a final picture', () => {
     for (let i = 0; i < hairs.positions.length; i += 3) if (Math.abs(hairs.positions[i] - 20) > 0.05) expect(hairs.positions[i + 2]).toBeGreaterThan(step(hairs.positions[i]) - 0.02);
   });
 
-  it('has ridges as close together as real yarn: 0.6 to 0.8 of its width', () => {
-    for (const soft of [true, false]) {
-      // the outline of its top along the middle, and after how many steps of 0.1 mm it looks most like itself again
-      const m = make(soft).body, top = new Float32Array(500).fill(NaN), size = soft ? 3 * 1.12 : 3;
-      for (let i = 0; i < m.positions.length; i += 3) { const [x, y, z] = m.positions.subarray(i, i + 3), k = Math.floor(x * 10); if (k >= 0 && k < 500 && Math.abs(y - 2 * Math.sin(x / 6)) < 0.3) top[k] = Math.max(Number.isNaN(top[k]) ? -1 : top[k], z - step(x)); }
-      const used = Array.from(top.slice(60, 440)), mean = used.reduce((a, v) => a + (v || 0), 0) / used.filter((v) => !Number.isNaN(v)).length;
-      const like = (lag: number): number => { let a = 0, n = 0; for (let k = 0; k + lag < used.length; k++) if (!Number.isNaN(used[k]) && !Number.isNaN(used[k + lag])) { a += (used[k] - mean) * (used[k + lag] - mean); n++; } return a / n; };
-      let best = 8;
-      for (let lag = 8; lag < 45; lag++) if (like(lag) > like(best)) best = lag;
-      expect(best / 10 / size, soft ? 'wool' : 'cord').toBeGreaterThan(0.5);
-      expect(best / 10 / size, soft ? 'wool' : 'cord').toBeLessThan(0.82);
-    }
+  it('is twisted like real yarn: loose, drifting wool with ridges about 0.8 of its width apart, hard and even cord with 0.6', () => {
+    const long = { pts: Array.from({ length: 401 }, (_, i): [number, number] => [0.5 * i, 0]), lift: Array.from({ length: 401 }, () => 0), thin: 1 };
+    const twist = (soft: boolean): { ridge: number; drift: number; swell: number } => {
+      // one ply after another, ring after ring (yarn.ts): the middle of a ring says how far round the yarn its ply is there
+      const P = yarnMeshes([long], { ...look, soft }, (x, y) => [x, y], () => 0, 3).body.positions, plies = soft ? 6 : 3, round = soft ? 30 : 40, n = Math.floor(P.length / 3 / plies / round), size = soft ? 3 * 1.12 : 3;
+      const mid = (i: number): number[] => [0, 1, 2].map((c) => { let a = 0; for (let k = 0; k < round; k++) a += P[3 * (i * round + k) + c]; return a / round; });
+      const at = Array.from({ length: n }, (_, i) => mid(i)), z0 = at.reduce((a, p) => a + p[2], 0) / n, turned = [0], thick: number[] = [];
+      for (let i = 1; i < n; i++) { const d = Math.atan2(at[i][2] - z0, at[i][1]) - Math.atan2(at[i - 1][2] - z0, at[i - 1][1]); turned.push(turned[i - 1] + Math.atan2(Math.sin(d), Math.cos(d))); }
+      for (let i = 20; i < n - 20; i++) thick.push(Math.max(...Array.from({ length: round }, (_, k) => Math.hypot(...[0, 1, 2].map((c) => P[3 * (i * round + k) + c] - at[i][c])))));
+      // (over 6 mm each: the pressed underside makes single rings uneven)
+      const each = Math.round(6 / (at[n >> 1][0] - at[(n >> 1) - 1][0])), leads: number[] = [];
+      for (let i = 20; i + each < n - 20; i += each) leads.push((2 * Math.PI * (at[i + each][0] - at[i][0])) / Math.abs(turned[i + each] - turned[i]));
+      const mean = (a: number[]): number => a.reduce((x, v) => x + v, 0) / a.length, spread = (a: number[]): number => Math.sqrt(mean(a.map((v) => (v - mean(a)) ** 2))) / mean(a);
+      return { ridge: mean(leads) / plies / size, drift: spread(leads), swell: spread(thick) };
+    };
+    const wool = twist(true), cord = twist(false);
+    expect(wool.ridge).toBeGreaterThan(0.72);
+    expect(wool.ridge).toBeLessThan(0.92);
+    expect(cord.ridge).toBeGreaterThan(0.55);
+    expect(cord.ridge).toBeLessThan(0.7);
+    // (its pitch differs by a tenth from stretch to stretch, up to a quarter; cord's hardly)
+    expect(wool.drift).toBeGreaterThan(0.07);
+    expect(cord.drift).toBeLessThan(0.04);
+    expect(wool.swell).toBeGreaterThan(2 * cord.swell);
+  });
+
+  it('has fibres along its plies that leave its colour as it was, without a seam', () => {
+    const { tex, mean } = yarnFibres(0.3), row = (y: number): number[] => Array.from({ length: tex.width }, (_, x) => tex.data[4 * (y * tex.width + x)]), diff = (a: number[], b: number[]): number => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / a.length;
+    expect(mean).toBeGreaterThan(0.45);
+    expect(mean).toBeLessThan(0.75);
+    // (white wool too gives back no more light than it gets, and red wool keeps the full play of light and dark)
+    const linear = (b: number): number => (b / 255 <= 0.04045 ? b / 255 / 12.92 : ((b / 255 + 0.055) / 1.055) ** 2.4), peak = (c: number): number => { const f = yarnFibres(c); let m = 0; for (let i = 0; i < f.tex.data.length; i += 4) m = Math.max(m, f.tex.data[i]); return (c * linear(m)) / f.mean; };
+    for (const c of [0.1, 0.5, 0.7, 0.85, 0.94]) expect(peak(c)).toBeLessThan(0.97);
+    expect(peak(0.3)).toBeGreaterThan(0.3 * 1.3);
+    // (much more alike along than across)
+    const across = row(300), shifted = [...across.slice(4), ...across.slice(0, 4)];
+    expect(diff(across, row(304))).toBeLessThan(0.4 * diff(across, shifted));
+    const { uvs, indices } = body;
+    expect(uvs!.every((v) => v >= 0 && v <= 1)).toBe(true);
+    let jump = 0;
+    for (let t = 0; t < indices.length - 6 * 200; t += 3) for (let c = 0; c < 2; c++) { const v = [0, 1, 2].map((k) => uvs![2 * indices[t + k] + c]); jump = Math.max(jump, Math.max(...v) - Math.min(...v)); }
+    expect(jump).toBeLessThan(0.25);
   });
 
   it('has hairs on all sides and beyond its outline, cord fewer', () => {
