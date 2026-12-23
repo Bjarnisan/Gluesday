@@ -2020,9 +2020,9 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: Whatever the shape, no point of a cut is lost or further from the wanted line than the worst slip of the tool at that level: `app/src/cut/giveWay.ts` (stroke ends that give way to each other cannot make the errors grow) and `app/src/cut/net.ts` (a counted safety net under all eight tools). Test: `everyCut.test.ts` (the shape kit, the cat, the hands, letters of every font; CUTS=... makes a long run).
 - Note: The real samples are few: five circles and three leaves by one child, one quick and one careful adult cut, and no Daycare sample, so Daycare is set by the older notes. The rates of tags, slits and big bumps the owner approved on 22 Dec are kept.
 
-**CUT-197 · In a photo the card's torn edge is torn paper** — *Met* (owner: team/scissor-strokes) · deduced
+**CUT-197 · In a photo the card's torn edge is torn paper** — *Partly met* (owner: team/scissor-strokes) · deduced
 
-- Where the printed skin came away from a torn card the sheet is thinner, with a ragged edge where the skin ends and loose fibres at the rim, by the same numbers as a torn piece. A printed, glossy or foil card shows its white core there; paper dyed right through is only a little paler. A torn card with a shape has it too. A card with any other edge, and the sheet of the live view, stay as they were.
+- Where the printed skin came away from a torn card the sheet is thinner, with a ragged edge where the skin ends and loose fibres at the rim, by the same numbers as a torn piece. A printed, glossy or foil card shows its white core there; paper dyed right through is only a little paler. A torn card with a shape has it too. A card with any other edge, and the sheet of the live view, stay as they were. A card that opens has no torn edge in the photo yet: its panels are rectangles.
 - Source: 23 Dec, deduced from the owner's wish for more realism in the final picture, and from CUT-180.
 - Check: Photograph a torn card in white, red, with a dark picture and in foil, close to its edge (`app/tests/shapes/tornPhotos.mjs`).
 - Evidence: `app/src/build/cardEdgeAt.ts` (the lines of the tear in numbers), `app/src/raytrace/shape/bare.ts` (bare paper), `app/src/three/scene3d/build.ts` (cardSheet). Tests: `rim.test.ts` "a torn card in a photo", `cardEdgeField.test.ts`.
