@@ -118,9 +118,9 @@ describe('sim2: the blow with a computed wind', () => {
       const held0 = depositCounts(d).held;
       const sim = new Blow2(d, card, { seed: 9, strength, skill: 0.5 }).run();
       if (strength === 'hard') {
-        // (the poorly wetted patches in the core of the breath: a tenth to a third, never the whole patch)
+        // (small weak spots: an eighth to a fifth on this small card, which lies wholly in the breath; never a big bite)
         expect(sim.stats.stripped).toBeGreaterThan(held0 * 0.05);
-        expect(sim.stats.stripped).toBeLessThan(held0 * 0.45);
+        expect(sim.stats.stripped).toBeLessThan(held0 * 0.25);
       } else {
         // (at most a flake or two from the thin rim of the glue: under a thousandth)
         expect(sim.stats.stripped).toBeLessThanOrEqual(held0 * 0.001);

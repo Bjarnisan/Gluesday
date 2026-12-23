@@ -183,8 +183,11 @@ removed. What holds now:
   Nothing is drawn from a probability per breath; edges catch because the air is still there.
 - Skill (`breathPower`, puffs, tremor, spit): a child's breath is weaker (0.75) and comes in puffs that stop short; a
   weekend crafter's is even (1); God-like is 1.4 with no puffs and no spit.
-- Glitter on glue stays at Gentle and Normal, always. Hard tears patches out of it where the flakes were poorly wetted
-  (`glueHold`, the same patch map as the pour).
+- Glitter on glue stays at Gentle and Normal, always. Hard tears small spots out of it: about a sixth of the glue is
+  weak (`glueHold`: a fine pattern with a little of the pour's patch map in it), and the side that faces the breath and
+  thin lines go first; 8 to 20 % of the glued flakes by card. A spot torn bare takes no flake again in that blow.
+- Bare wet glue catches what rolls, slides or hops low over it (under 4 mm; `stick` in `sim2/blow2.ts`), with the
+  glue's grab, until the spot is covered; the next flakes go on over the glitter. Glue with grab 0 catches nothing.
 - A flake that rests against a step at the end is marked caught (bits 5-7 = the blow's direction). The next blow treats
   it as an ordinary resting flake: from the side the wind finds it unsheltered and takes it.
 - Patchy glue (19 Dec 2026, GLU-130..138; `sim/patch.ts`, skill `patchiness` 1 / .9 / .75 / .55 / 0 at God-like): a baked

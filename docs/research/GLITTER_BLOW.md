@@ -361,7 +361,7 @@ the card leaves 11 % of a small pour at the letters' edges (the check asked for 
 
 **Faults that remain**
 
-0. Glitter blown across bare wet glue hardly sticks to it (85 flakes on a 4 mm strip where the old blow left hundreds):
+0. (Fixed in section 11.) Glitter blown across bare wet glue hardly sticks to it (85 flakes on a 4 mm strip where the old blow left hundreds):
    a flying parcel touches down rarely, and only one flake of a parcel sticks per touch. A card that was poured all over
    (the films) does not show it; glue that was poured only in part stays partly bare, where the old blow filled it.
    Where to change it: `stick` and the landing in `sim2/blow2.ts` (wet glue stands proud of the paper, so a flake that
@@ -376,3 +376,67 @@ the card leaves 11 % of a small pour at the letters' edges (the check asked for 
 6. Tilted view: no flakes in the air, the card changes in one go.
 7. Still open from section 9: on a busy computer the run falls behind and the show slows with it; at most 7000 flakes
    are drawn in the air; desk flakes fade.
+
+## 11. Round 4: bare glue catches, Hard tears less (23 Dec 2026)
+
+`team/integrate` 713c9770 is merged in. Three things changed in `sim2/blow2.ts` and `sim2/surfaces.ts`; Normal was to
+stay as it is and does (9.3, 9.7 and 10.0 % left on the demo card in the browser, three runs; 7 to 10 % before).
+
+**Wet glue catches what goes over it** (fault 0 of section 10)
+
+- `stick`: a touch on bare wet glue stays with the glue's grab (0.85 to 0.95 for wet glues), a little less for a fast
+  hit (grab / (1 + v^2/50), v in m/s). All flakes that travel as one are tried, each on a spot of its own beside the
+  others; a spot that already holds a flake takes no second one, so the rest go on over the glitter that is there. The
+  bare patches of a careless glue line still stay bare (`densityOf`, as in the pour). Glue with grab 0 (dried, hot glue
+  that has set) catches nothing: test "glue that has dried catches nothing".
+- Flakes that fly low are tested too, not only those that land or slide: under 0.8 mm (`GLUE_REACH`: the wet line
+  stands about that proud, and a flake tumbles) always, up to 4 mm (`HOP_LAYER`) with the share 0.8 / height. What flies
+  above 4 mm is never caught.
+- The hops were too high, as the coordinator guessed: a flake that the wind tipped over took off with 0.8 to 2.5 u*
+  and one that hopped on with 0.5 to 2 u*, so at Normal about half of the distance flown was above 3 mm. Now both take
+  off with 0.4 to 1.5 u* (`HOP_LO`, `HOP_SPAN`); with 0.3 to 1.1 u* the letters filled even more, but Normal then left
+  11.6 % in the browser and edges caught twice as much, in an even line.
+- Measured: a 4 mm strip of wet glue, glitter poured 50 mm before it, one Normal blow: more than 5000 flakes stick (85
+  before, more than 100 asked) and about 70 % of the strip is covered (measured before the last widening of the reach;
+  not less now); test "glitter blown over a glued strip sticks to it" asks for
+  more than 100 and more than half covered. The harness card (`scene=glitter`): the gold letters read, thickest
+  at the side the breath comes from. In the browser, three letters written in bare glue with the glitter poured below them only: 4 800 ->
+  56 000 stuck after one Normal blow, thickest at the side the breath comes from, thinner at the far side.
+
+**Hard tears small spots, not a bite**
+
+- `glueHold` has a wall: about a sixth of the glue is weak (hold 0.42 to 0.5 m/s of u*), the rest holds whatever the
+  breath does. The weak spots are a fine pattern (3.3 times finer than the pour's patches, `WEAK_FINE`) with a little
+  of the pour's own large patches in it (`WEAK_COARSE` 0.3).
+- A glued flake with no held flake in the two places before it, seen from the mouth, holds with 0.75 (`OPEN_HOLD`): the
+  side that faces the breath and thin lines go first. The outer cells of a glue patch hold with 0.95 (was 0.55).
+- A spot that was torn bare takes no flake again in the same blow (the flake took the skin of the glue with it).
+  Without this the holes filled again at once with what was torn off further up, and the count of what was lost said
+  little.
+- The hold follows the strength of the breath by skill, so every level tears about the same share.
+- Measured (share of the glued flakes torn off by one Hard blow): demo test card 10.3 % (weekend crafter), 7 to 9 %
+  (Daycare), 8 % (God-like); the small test patch that lies wholly in the breath 20 %; a 60 x 60 mm field of glitter
+  8 to 13 % with the first settings of this round (not measured again with the last ones). So the share depends on how
+  much of the glue lies in the strong part of the breath: 11 to 14 % was asked, and it is 8 to 20 %.
+- In the browser the glued count on the demo card hardly changes at Hard (24 251 -> 24 132) because loose glitter
+  sticks to bare glue in the same blow; at Normal it rises (24 229 -> 30 414).
+
+**One smear, one undo step**
+
+Edits of one drag merge into one undo step only if they follow each other within 1.2 s (`state/store.ts`,
+`lastCoalesce`). A glue smear makes its layer at the press ("Glue smear") and adds points while the mouse moves ("Glue
+stroke"); if the first move came later than 1.2 s after the press (a slow hand, or a busy computer: the UI script), it
+became a second step. The code is the same on `team/integrate`. Fixed for the glue smear in
+`ui/viewport/Viewport.tsx`: while the step that the smear made is still the newest one, the drag keeps going into it
+(`continueLastStep`). The same 1.2 s rule still holds for the other drags that merge by key (not looked at).
+
+**Faults that remain**
+
+0. Hard: the share torn off is 8 to 20 % by card, not 11 to 14 % on every card, and in the browser it could not be
+   counted (only held before and after, which the catching hides).
+1. At Hard the bare patches a careless pour left stay bare, while Normal fills them: Hard looks patchier than the
+   torn share alone says.
+2. Normal on the demo card is at the top of its band (9.3 to 10.0 %).
+3. The letters fill to the brim when much glitter is blown over them (56 000 flakes on three letters); the thinning
+   towards the far side shows only when the glitter runs short.
+4. Faults 1 to 7 of section 10 stand.

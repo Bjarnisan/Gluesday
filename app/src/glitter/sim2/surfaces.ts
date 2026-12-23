@@ -185,8 +185,12 @@ export function holdOf(s: Surface2, fk: FlakeKind, h: number, layer: number, dry
 /**
  * A flake held in glue. Wet white glue wets the whole face (surface tension about 0.04 N/m round the rim of a 0.2 mm flake is
  * thousands of Pa): only flakes that barely touch it can go, and those come in patches. `luck` 0..1 is the patch field (0 = a
- * poorly wetted patch). ESTIMATE, set so that Gentle and Normal strip nothing and Hard strips patches in the core of the jet.
+ * poorly wetted patch). ESTIMATE, set so that Gentle and Normal strip nothing and Hard strips the weak spots only: below
+ * WEAK_LUCK (about a sixth of the glue) the hold is low, above it it rises so fast that no breath takes the flake, however
+ * near the mouth is.
  */
+const WEAK_LUCK = 0.27;
 export function glueHold(h: number, luck: number): number {
-  return (0.62 + 3.6 * luck * luck) * expish(0.25 * gauss(h, 9));
+  const firm = luck > WEAK_LUCK ? luck - WEAK_LUCK : 0;
+  return (0.42 + 1.0 * luck * luck + 600 * firm * firm) * expish(0.25 * gauss(h, 9));
 }

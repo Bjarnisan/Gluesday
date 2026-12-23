@@ -34,6 +34,8 @@ const STEPPED = !!flag('stepped');
 const COLD = !!flag('cold');
 const TILT = !!flag('tilt');
 const LAYERS = Number(flag('layers') || 1);
+/** --bare: three letters are written in glue and left bare, the glitter is poured below them only, and the blow carries it across them. */
+const BARE = !!flag('bare');
 const W = 1500;
 const H = 940;
 mkdirSync(OUT, { recursive: true });
@@ -155,13 +157,30 @@ try {
   });
   // a wavy line of glue low on the card
   const wave = Array.from({ length: 13 }, (_, i) => [card.w * (0.16 + (0.68 * i) / 12), card.h * 0.8 + Math.sin(i / 1.4) * 3]);
-  await dragMm(wave);
-  await nextFrames(4);
+  if (BARE) {
+    const y0 = card.h * 0.4;
+    const y1 = card.h * 0.6;
+    const r = card.h * 0.035;
+    const u = card.w * 0.16;
+    const at = (n) => card.w * (0.17 + 0.25 * n);
+    const letters = [
+      [[at(0) + u, y0], [at(0) + u, y1 - r], [at(0) + u / 2, y1], [at(0), y1 - r]],
+      [[at(1), y0], [at(1), y1 - r], [at(1) + u / 2, y1], [at(1) + u, y1 - r], [at(1) + u, y0]],
+      [[at(2), y0], [at(2), y1], [at(2) + u, y1]],
+    ];
+    for (const l of letters) {
+      await dragMm(l, 8);
+      await nextFrames(4);
+    }
+  } else {
+    await dragMm(wave);
+    await nextFrames(4);
+  }
   // pour: plenty, back and forth over the whole card, then along the glue
   await page.getByRole('radio', { name: 'Pour', exact: true }).click();
   await page.evaluate(() => window.__toolPrefs.getState().set({ glitterStreamMm: 24 }));
   let k = 0;
-  for (const fy of [0.16, 0.36, 0.56, 0.8]) {
+  for (const fy of BARE ? [0.76, 0.86] : [0.16, 0.36, 0.56, 0.8]) {
     if (LAYERS > 1 && k++ === 2) {
       // a second glitter layer: the first is moved under the top piece, so the next pour (another colour) starts a new one
       await page.evaluate(() =>

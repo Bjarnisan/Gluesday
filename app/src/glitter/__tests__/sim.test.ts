@@ -461,9 +461,27 @@ describe('seams', () => {
     const p = pourAlong(f, 2, [[15, 120], [90, 120]], { amount: 3 });
     expect(depositCounts(p.deposit).held).toBe(0);
     const b = blow(cloneDeposit(p.deposit), f, 3, 0.5);
-    // (most fly over a strip 4 mm wide; those that touch down on it stick)
-    expect(b.stats.stuck).toBeGreaterThan(40);
+    // (what rolls, slides or hops low over wet glue stays on it: one Normal blow of loose glitter fills the line)
+    expect(b.stats.stuck).toBeGreaterThan(100);
     expect(depositCounts(b.deposit).held).toBe(b.stats.stuck);
+    const l = b.deposit.lattices[0];
+    let n = 0;
+    let held = 0;
+    for (let j = Math.floor(68.2 / l.pitchMm); j < Math.floor(71.8 / l.pitchMm); j++) {
+      for (let i = Math.floor(20 / l.pitchMm); i < Math.floor(85 / l.pitchMm); i++) {
+        n++;
+        if (l.data[j * l.w + i] & SLOT_HELD) held++;
+      }
+    }
+    expect(held / n).toBeGreaterThan(0.5);
+  });
+
+  it('glue that has dried catches nothing of what is blown over it', () => {
+    const f = buildField({ wMm: A6.w, hMm: A6.h, layers: [{ kind: 'glue', grab: 0, strokes: [{ pts: [10, 70, 95, 70], widthMm: 4 }] }] });
+    const p = pourAlong(f, 2, [[15, 120], [90, 120]], { amount: 3 });
+    const b = blow(cloneDeposit(p.deposit), f, 3, 0.5);
+    expect(b.stats.stuck).toBe(0);
+    expect(depositCounts(b.deposit).held).toBe(0);
   });
 });
 

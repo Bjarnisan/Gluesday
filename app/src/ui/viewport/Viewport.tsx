@@ -134,7 +134,7 @@ type Gesture =
   | { kind: 'shape'; a: Vec2; b: Vec2; shape: ShapeKind; color: string }
   | { kind: 'lasso'; points: Vec2[]; color: string }
   | { kind: 'tape'; a: Vec2; b: Vec2; tape: TapeKind; color: string; widthMm: number }
-  | { kind: 'glue'; layerId: ID; key: string; last: Vec2 }
+  | { kind: 'glue'; layerId: ID; key: string; last: Vec2; step?: string }
   /** The craft box: the line being drawn for yarn or cotton wool. */
   | { kind: 'craft'; points: Vec2[]; pick: CraftPick; widthPx: number }
   /** The glitter pour: the drag in canvas px, how long the pointer rested (holding still pours more), the colour and stream width for the preview. */
@@ -649,7 +649,7 @@ export function Viewport() {
       const tid = target.id;
       s.updateLayer(tid, (l) => void (l as GlueLayer).strokes.push({ points: [lp], widthMm }), { label: 'Glue stroke', coalesce: key });
       if (s.selection.length !== 1 || s.selection[0] !== tid) s.select([tid]);
-      begin({ kind: 'glue', layerId: tid, key, last: p });
+      begin({ kind: 'glue', layerId: tid, key, last: p, step: st().past.at(-1)?.id });
       return;
     }
     const l = createGlueLayer(s.project);
@@ -661,7 +661,7 @@ export function Viewport() {
     l.strokes = [{ points: [lp], widthMm }];
     s.updateProject((d) => void d.layers.push(l as never), { label: 'Glue smear', coalesce: key });
     s.select([l.id]);
-    begin({ kind: 'glue', layerId: l.id, key, last: p });
+    begin({ kind: 'glue', layerId: l.id, key, last: p, step: st().past.at(-1)?.id });
   };
 
   /**
@@ -951,6 +951,10 @@ export function Viewport() {
         if (Math.hypot(p[0] - g.last[0], p[1] - g.last[1]) < spacing) return;
         g.last = p;
         const lp = mat3Apply(mat3Invert(layerMatrix(layer, null)), p[0], p[1]);
+        // one press is one undo step, however long the hand rests before it moves on: while the step this smear made is
+        // still the newest one, the drag keeps going into it (edits merge by key only within a short time otherwise)
+        const newest = s.past.at(-1);
+        if (g.step && newest && newest.id === g.step) continueLastStep(newest.label, g.key);
         s.updateLayer(
           g.layerId,
           (l) => {

@@ -25,7 +25,7 @@ import { addLoose } from '../sim/common';
 import { densityOf, luck, patchNoise, patchSeedOf } from '../sim/patch';
 import { draw, hash4 } from '../sim/rng';
 import { glitterSkillEffects } from '../skill';
-import { COS_A, LIP_D, planBlow, poseAt, type Blow2Params, type BlowPlan, type Pose } from './breath';
+import { COS_A, LIP_D, breathPower, planBlow, poseAt, type Blow2Params, type BlowPlan, type Pose } from './breath';
 import type { Card2 } from './card';
 import { gauss } from './det';
 import { Shelter, SHELTER_CELL, dirBin } from './shelter';
@@ -39,9 +39,20 @@ const BURST = 0.3;
 /** Memory of the turbulent pushes on a flying flake (ms). ESTIMATE. */
 const T_L = 12;
 /** A flake on the thin rim of a glue line is held by this share of the hold in the middle of it. ESTIMATE. */
-const RIM_HOLD = 0.55;
-/** No glued flake lets go below this friction velocity (m/s): above the strongest gust of a Normal blow, so only Hard tears glitter off glue. */
-const GLUE_FLOOR = 0.56;
+const RIM_HOLD = 0.95;
+/** No glued flake lets go below this friction velocity (m/s). (Only Hard tears glitter off glue at all: `strips`.) */
+const GLUE_FLOOR = 0.4;
+/** Take-off speed of a flake that the wind tips over or picks up again, as a share of the friction velocity: from, and the span above that. ESTIMATE. */
+const HOP_LO = 0.4;
+const HOP_SPAN = 1.1;
+/** A flake that flies lower than this over wet glue touches it (mm): the wet line is about this high, and a flake tumbles. ESTIMATE. */
+const GLUE_REACH = 0.8;
+/** How much finer the second pattern of weak glue is than the pour's patches, and the hold a glued flake keeps when nothing held lies before it. ESTIMATES. */
+const WEAK_FINE = 3.3;
+const WEAK_COARSE = 0.3;
+const OPEN_HOLD = 0.75;
+/** The hopping layer (mm): below this a flake counts as travelling along the sheet. */
+const HOP_LAYER = 4;
 /** At most this many flakes fly as one. */
 const PARCEL = 12;
 const AIR = 0;
@@ -110,6 +121,12 @@ export class Blow2 {
   /** Per lattice, per slot: the hold of the top loose flake (0 = not worked out) and how it lets go. */
   private readonly thr: Float32Array[];
   private readonly thrMode: Uint8Array[];
+  /** Slots whose flake this blow tore off the glue: the flake took the skin of the glue with it, nothing sticks there again in this blow. */
+  private readonly torn: Uint8Array[];
+  /** The hold of the glued flake at each slot, before the wind's side counts (0 = not worked out yet); Hard only. */
+  private readonly heldHold: Float32Array[];
+  /** A stronger breath comes from a better hand, whose glitter was also pressed in better: the hold of glued glitter follows it (TUNED so that a Hard blow tears about the same share at every level). */
+  private readonly holdScale: number;
   /** Field cells at the rim of wet glue (thin film: a flake there is only half in it), and cells damp with spit. */
   private readonly rim: Uint8Array;
   private readonly damp: Uint8Array | null;
@@ -165,6 +182,9 @@ export class Blow2 {
     this.ustCap = CF_USTAR * 1.5 * this.plan.u0 * ((6.2 * LIP_D) / this.plan.dist) * 0.6 * COS_A;
     this.thr = deposit.lattices.map((l) => new Float32Array(l.w * l.h));
     this.thrMode = deposit.lattices.map((l) => new Uint8Array(l.w * l.h));
+    this.torn = deposit.lattices.map((l) => new Uint8Array(this.strips ? l.w * l.h : 0));
+    this.heldHold = deposit.lattices.map((l) => new Float32Array(this.strips ? l.w * l.h : 0));
+    this.holdScale = breathPower(params.skill) * (params.skill < 0.5 ? 1 - 0.4 * (0.5 - params.skill) : 1 - 0.3 * (params.skill - 0.5));
     this.rim = new Uint8Array(card.fw * card.fh);
     for (let j = 0; j < card.fh; j++) {
       for (let i = 0; i < card.fw; i++) {
@@ -402,8 +422,9 @@ export class Blow2 {
                 aY = (j + draw(fh, 21)) * p;
                 aFc = fc;
                 aF = f;
-                // tilted flakes take off like sand grains (a few u*), a flat one that lifts at the front edge only flips over
-                aUp = wentMode === 0 ? (0.8 + 1.7 * draw(fh, 22)) * ue : (0.3 + 0.5 * draw(fh, 22)) * ue;
+                // a tilted flake is tipped over and tumbles off in low hops (about u*: most stay within a few millimetres of the
+                // sheet, gusts carry some higher); a flat one that lifts at the front edge only flips over
+                aUp = wentMode === 0 ? (HOP_LO + HOP_SPAN * draw(fh, 22)) * ue : (0.3 + 0.5 * draw(fh, 22)) * ue;
               }
               aW += went;
               if (aW >= PARCEL) {
@@ -413,12 +434,33 @@ export class Blow2 {
             }
           }
           resting += cnt;
-          if (v & SLOT_HELD) {
-            const lk = luck(patchNoise((this.patchSeeds[li] ^ 0x7a3f19c5) >>> 0, x, y));
-            const hg = Math.max(GLUE_FLOOR, glueHold(hash4(this.seed ^ 0x77aa, k, li, 3), lk) * (this.rim[fc] ? RIM_HOLD : 1));
+          if (this.strips && v & SLOT_HELD) {
             // (only a hard blow takes glitter off glue: the rule of the program, whatever a gust does)
-            if (this.strips && ue > hg) {
+            // the glue is weak in small spots (mostly a fine pattern, a little the pour's own large patches); the place
+            // decides, so it is worked out once
+            const hb = this.heldHold[li];
+            let h0 = hb[k];
+            if (h0 === 0) {
+              const ps = (this.patchSeeds[li] ^ 0x7a3f19c5) >>> 0;
+              const lk = WEAK_COARSE * luck(patchNoise(ps, x, y)) + (1 - WEAK_COARSE) * luck(patchNoise((ps ^ 0x3c6ef372) >>> 0, x * WEAK_FINE, y * WEAK_FINE));
+              h0 = glueHold(hash4(this.seed ^ 0x77aa, k, li, 3), lk) * this.holdScale * (this.rim[fc] ? RIM_HOLD : 1);
+              hb[k] = h0;
+            }
+            // the flake at the side the breath comes from, with no held flake in the two places before it, takes the wind
+            // on its edge
+            const along = Math.abs(wx) >= Math.abs(wy);
+            const di = along ? (wx > 0 ? -1 : 1) : 0;
+            const dj = along ? 0 : wy > 0 ? -1 : 1;
+            let open = true;
+            for (let q = 1; q <= 2 && open; q++) {
+              const ui = i + di * q;
+              const uj = j + dj * q;
+              if (ui >= 0 && uj >= 0 && ui < lat.w && uj < lat.h && lat.data[uj * lat.w + ui] & SLOT_HELD) open = false;
+            }
+            const hg = Math.max(GLUE_FLOOR, h0 * (open ? OPEN_HOLD : 1));
+            if (ue > hg) {
               lat.data[k] = v & ~SLOT_HELD;
+              this.torn[li][k] = 1;
               this.touch(li, k);
               this.stats.stripped++;
               const fh = hash4(this.seed ^ 0x9d22, k, this.stepIdx, li);
@@ -715,6 +757,14 @@ export class Blow2 {
       const nc = Math.floor(ny2 / card.cell) * card.fw + Math.floor(nx2 / card.cell);
       const hn = card.h[nc];
       if (nz > hn) {
+        // wet glue stands proud of the paper and is sticky: a flake that skims this low over it touches it. Those that
+        // hop along within a few millimetres of the sheet are a loose cloud about as deep as its height: the share of it
+        // that is down at the glue touches it.
+        if (nz - hn < HOP_LAYER && card.grab[nc]) {
+          const slot = Math.min(lat.h - 1, Math.floor(ny2 / lat.pitchMm)) * lat.w + Math.min(lat.w - 1, Math.floor(nx2 / lat.pitchMm));
+          const up = nz - hn;
+          if (this.stick(k, li, lat, slot, nx2, ny2, v, up <= GLUE_REACH ? 1 : GLUE_REACH / up)) return true;
+        }
         x = nx2;
         y = ny2;
         z = nz;
@@ -769,33 +819,52 @@ export class Blow2 {
     return false;
   }
 
-  /** Wet glue under a flake: it sticks (slow flakes surely, fast ones may skip off; bare patches of the pour stay bare). */
-  private stick(k: number, li: number, lat: Lattice, slot: number, x: number, y: number, speed: number): boolean {
-    if (lat.data[slot] & SLOT_HELD) return false;
-    // (glue is asked for at the slot's own middle: a held flake must lie on glue, also a coarse flake at the edge of it)
+  /**
+   * Wet glue under flake k (or the several that fly as one): whatever touches bare wet glue nearly always stays (the
+   * glue's grab, 0.85 to 0.95 for wet glues, a little less for a fast hit), each on a spot of its own; a spot that is
+   * covered holds no second flake, so the rest go on over the glitter that is there. Bare patches of a careless glue
+   * line stay bare. Returns true when all of them stuck.
+   */
+  private stick(k: number, li: number, lat: Lattice, slot: number, x: number, y: number, speed: number, share = 1): boolean {
     const card = this.card;
     const pm = lat.pitchMm;
-    const si = slot % lat.w;
-    const gc = Math.min(card.fh - 1, Math.floor((((slot - si) / lat.w + 0.5) * pm) / card.cell)) * card.fw + Math.min(card.fw - 1, Math.floor(((si + 0.5) * pm) / card.cell));
-    const g = card.grab[gc] / 255;
-    if (g <= 0) return false;
-    let p = (g * g) / (1 + (speed * speed) / 9);
-    if (this.patchiness > 0) p *= densityOf(patchNoise(this.patchSeeds[li], x, y), this.patchiness);
-    if (this.r(k) >= p) return false;
-    lat.data[slot] |= SLOT_HELD;
-    if (this.track) this.dirty.push(li, slot);
-    this.stats.stuck++;
-    const w = this.wind;
-    const c = Math.floor((y - w.oy) / w.cw) * w.nx + Math.floor((x - w.ox) / w.cw);
-    if (this.minHeld[c] > 0.4) this.minHeld[c] = 0.4;
-    // one of several flying together sticks; the others go on
-    if (this.wt[k] > 1) {
-      this.wt[k]--;
-      return false;
+    const many = this.wt[k];
+    const spread = many > 1 ? 0.8 * Math.sqrt(many) : 0;
+    const fast = share / (1 + (speed * speed) / 50);
+    let stuck = 0;
+    for (let q = 0; q < many; q++) {
+      let s = slot;
+      let sx = x;
+      let sy = y;
+      if (q > 0) {
+        // (those that came together touch down beside each other)
+        const hq = hash4(this.fh[k], q, 0x57c, this.fk[k]);
+        sx = Math.min(card.wMm - 1e-3, Math.max(0, x + (draw(hq, 1) - 0.5) * spread));
+        sy = Math.min(card.hMm - 1e-3, Math.max(0, y + (draw(hq, 2) - 0.5) * spread));
+        s = Math.min(lat.h - 1, Math.floor(sy / pm)) * lat.w + Math.min(lat.w - 1, Math.floor(sx / pm));
+      }
+      if (lat.data[s] & SLOT_HELD) continue;
+      if (this.strips && this.torn[li][s]) continue;
+      // (glue is asked for at the slot's own middle: a held flake must lie on glue, also a coarse flake at the edge of it)
+      const si = s % lat.w;
+      const gc = Math.min(card.fh - 1, Math.floor((((s - si) / lat.w + 0.5) * pm) / card.cell)) * card.fw + Math.min(card.fw - 1, Math.floor(((si + 0.5) * pm) / card.cell));
+      const g = card.grab[gc] / 255;
+      if (g <= 0) continue;
+      let p = g * fast;
+      if (this.patchiness > 0) p *= densityOf(patchNoise(this.patchSeeds[li], sx, sy), this.patchiness);
+      if (this.r(k) >= p) continue;
+      lat.data[s] |= SLOT_HELD;
+      if (this.track) this.dirty.push(li, s);
+      this.stats.stuck++;
+      stuck++;
+      const w = this.wind;
+      const c = Math.min(w.ny - 1, Math.max(0, Math.floor((sy - w.oy) / w.cw))) * w.nx + Math.min(w.nx - 1, Math.max(0, Math.floor((sx - w.ox) / w.cw)));
+      if (this.minHeld[c] > 0.4) this.minHeld[c] = 0.4;
     }
-    return true;
+    if (stuck >= many) return true;
+    this.wt[k] = many - stuck;
+    return false;
   }
-
   /**
    * Flake k touches the surface at (x, y) with `speed`; `ue` is the surface friction velocity there. Returns true when the
    * flake is gone (stuck or at rest); otherwise its state and velocity (this.st, this.vx..) say how it goes on.
@@ -844,7 +913,7 @@ export class Blow2 {
       return false;
     }
     // the wind takes it straight up again: saltation
-    this.vz[k] = (0.5 + 1.5 * this.r(k)) * ue;
+    this.vz[k] = (HOP_LO + HOP_SPAN * this.r(k)) * ue;
     this.vx[k] *= 0.5;
     this.vy[k] *= 0.5;
     this.st[k] = AIR;
