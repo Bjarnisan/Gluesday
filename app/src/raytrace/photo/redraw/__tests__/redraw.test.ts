@@ -52,7 +52,7 @@ describe('photos put back', () => {
   // the generator drew another face there, and made everything a tenth darker
   const redrawn = card([[60, 80, 150, [120, 160, 90]]], 0.9);
   const keep = box(55, 75, 215, 235);
-  const out = compose(exact, redrawn, keep);
+  const out = compose(exact, redrawn, { keep });
 
   it('inside the mask nothing but the brightness differs from the exact photo', () => {
     let gains = [Infinity, -Infinity];
@@ -67,12 +67,50 @@ describe('photos put back', () => {
     expect(gains[0]).toBeGreaterThan(0.86);
     expect(gains[1]).toBeLessThan(0.94);
   });
-  it('outside it, away from the edge, it is the redrawn picture', () => {
-    const i = 4 * (300 * W + 40);
-    expect([...out.data.slice(i, i + 3)]).toEqual([...redrawn.data.slice(i, i + 3)]);
+});
+
+describe('light from the generator, colour from the exact photo', () => {
+  const exact = card(base);
+  // the generator made it darker towards one side, and turned the blue of the paper and the red piece another colour
+  const redrawn = card([[40, 60, 80, [120, 20, 140]], [160, 200, 90, GREEN], [220, 60, 8, YELLOW]]);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const i = 4 * (y * W + x), k = 1 - (0.2 * x) / W;
+      redrawn.data.set([redrawn.data[i] * k, redrawn.data[i + 1] * k * (x < 150 ? 0.9 : 1), redrawn.data[i + 2] * k], i);
+    }
+  const out = compose(exact, redrawn);
+  const lum = (px: PixelImage, i: number) => 0.2126 * px.data[i] + 0.7152 * px.data[i + 1] + 0.0722 * px.data[i + 2];
+  const tint = (px: PixelImage, x: number, y: number) => {
+    const i = 4 * (y * W + x);
+    return [px.data[i] - lum(px, i), px.data[i + 2] - lum(px, i)];
+  };
+
+  it('has the lightness of the redrawn picture', () => {
+    for (const [x, y] of [[20, 20], [280, 390], [80, 100], [200, 240]]) expect(Math.abs(lum(out, 4 * (y * W + x)) - lum(redrawn, 4 * (y * W + x)))).toBeLessThan(5);
   });
-  it('without photos it is the redrawn picture', () => {
-    expect(compose(exact, redrawn, null).data).toEqual(redrawn.data);
+  it('and the colour of the exact photo, on white paper within 3 of 255', () => {
+    for (const [x, y] of [[20, 20], [100, 380], [280, 390]]) tint(out, x, y).forEach((v, c) => expect(Math.abs(v - tint(exact, x, y)[c] * (lum(out, 4 * (y * W + x)) / lum(exact, 4 * (y * W + x))))).toBeLessThanOrEqual(3));
+    const [r, , b] = out.data.slice(4 * (100 * W + 80), 4 * (100 * W + 80) + 3);
+    expect(r).toBeGreaterThan(3 * b);
+  });
+});
+
+describe('outlines and marks', () => {
+  const exact = card(base);
+  const all = box(0, 0, W, H);
+
+  it('along an outline the exact picture wins', () => {
+    const ragged = card([[40, 60, 83, RED], base[1], base[2]]);
+    const out = compose(exact, ragged, { edges: box(116, 60, 126, 140) });
+    expect(out.data[4 * (100 * W + 121)]).toBeGreaterThan(215);
+    expect(out.data[4 * (100 * W + 121) + 1]).toBeGreaterThan(210);
+  });
+  it('a mark of the generator on plain paper is taken away', () => {
+    const marked = card([...base, [150, 340, 7, [30, 30, 60]]]);
+    const out = compose(exact, marked, { card: all });
+    expect(out.data[4 * (343 * W + 153) + 1]).toBeGreaterThan(210);
+    // (a piece of the card stays)
+    expect(out.data[4 * (100 * W + 80) + 1]).toBeLessThan(60);
   });
 });
 

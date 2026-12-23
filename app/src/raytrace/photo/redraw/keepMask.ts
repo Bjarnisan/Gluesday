@@ -14,21 +14,31 @@ export interface KeepMask {
   data: Uint8Array;
 }
 
-/** The sheets that carry a picture: photo pieces, shapes filled with a picture, and a card with a picture printed on it. */
+/** The pieces that are photos: their faces above all are never left to the picture generator. */
 export function photoIds(p: Project): Set<string> {
-  const ids = new Set<string>(allLayers(p).filter((l) => (l.kind === 'image' && !l.sticker) || (l.kind === 'shape' && l.fill.kind === 'image')).map((l) => l.id));
-  const printed = [p.background, ...Object.values(p.opening?.parked ?? {}).map((c) => (c as { background?: Project['background'] }).background)];
-  if (printed.some((b) => b?.imageAssetId)) ids.add('card');
-  return ids;
+  return new Set<string>(allLayers(p).filter((l) => (l.kind === 'image' && !l.sticker) || (l.kind === 'shape' && l.fill.kind === 'image')).map((l) => l.id));
 }
 
-/** The corners of their triangles, nine numbers each, where they lie in the scene. null: of every sheet, the whole card. */
-export function photoTriangles(meshes: readonly RtMesh[], ids: ReadonlySet<string> | null): Float32Array {
-  const mine = meshes.filter((m) => m.layerId !== undefined && (!ids || ids.has(m.layerId)));
-  const out = new Float32Array(mine.reduce((n, m) => n + m.indices.length * 3, 0));
-  let at = 0;
-  for (const m of mine) for (const i of m.indices) for (let c = 0; c < 3; c++) out[at++] = m.positions[3 * i + c];
-  return out;
+/** Is a picture printed on the card itself (on any of its pages)? It is redrawn as paper, its picture kept. */
+export const printedCard = (p: Project): boolean =>
+  [p.background, ...Object.values(p.opening?.parked ?? {}).map((c) => (c as { background?: Project['background'] }).background)].some((b) => !!b?.imageAssetId);
+
+/** The corners of the triangles of every sheet by itself ('card': the card), nine numbers each, where they lie in the scene. */
+export function sheetTriangles(meshes: readonly RtMesh[]): Map<string, Float32Array> {
+  const mine = new Map<string, RtMesh[]>();
+  for (const m of meshes) {
+    if (m.layerId === undefined) continue;
+    if (!mine.has(m.layerId)) mine.set(m.layerId, []);
+    mine.get(m.layerId)!.push(m);
+  }
+  return new Map(
+    [...mine].map(([id, list]) => {
+      const out = new Float32Array(list.reduce((n, m) => n + m.indices.length * 3, 0));
+      let at = 0;
+      for (const m of list) for (const i of m.indices) for (let c = 0; c < 3; c++) out[at++] = m.positions[3 * i + c];
+      return [id, out];
+    }),
+  );
 }
 
 /** The corner as the camera sees it, in pixels; null = behind it. */
@@ -68,9 +78,8 @@ export function smoothOut(data: Uint8Array, width: number, height: number, r: nu
   spread(data, width, height, r, false);
 }
 
-/** null: no photo is in the picture. */
-export function keepMask(triangles: Float32Array, cam: RtCamera, width: number, height: number, grow = grownBy(width, height)): KeepMask | null {
-  const data = new Uint8Array(width * height);
+/** The dots that the triangles cover, and `grow` dots more; true if there is any. */
+function raster(data: Uint8Array, triangles: Float32Array, cam: RtCamera, width: number, height: number, grow: number): boolean {
   let any = false;
   for (let t = 0; t + 8 < triangles.length; t += 9) {
     const p = [0, 3, 6].map((o) => seen(cam, triangles[t + o], triangles[t + o + 1], triangles[t + o + 2], width, height));
@@ -94,7 +103,59 @@ export function keepMask(triangles: Float32Array, cam: RtCamera, width: number, 
       }
     }
   }
-  if (!any) return null;
+  return any;
+}
+
+/** A mask of the triangles, with no teeth along its sides; null: nothing of them is in the picture. */
+export function keepMask(triangles: Float32Array, cam: RtCamera, width: number, height: number, grow = grownBy(width, height)): KeepMask | null {
+  const data = new Uint8Array(width * height);
+  if (!raster(data, triangles, cam, width, height, grow)) return null;
   smoothOut(data, width, height, Math.round(0.012 * Math.max(width, height)));
   return { width, height, data };
+}
+
+/** Half the width of the band along every outline in which the exact picture wins, dots. */
+export const bandOf = (width: number, height: number): number => Math.max(2, Math.round(0.004 * Math.max(width, height)));
+
+/** A narrow band along the outline of the card and of every piece on it. */
+export function outlineBand(sheets: ReadonlyMap<string, Float32Array>, cam: RtCamera, width: number, height: number, r = bandOf(width, height)): KeepMask | null {
+  const data = new Uint8Array(width * height), one = new Uint8Array(width * height);
+  let any = false;
+  for (const triangles of sheets.values()) {
+    one.fill(0);
+    if (!raster(one, triangles, cam, width, height, 0.5)) continue;
+    for (let y = 1; y < height - 1; y++) {
+      for (let x = 1, p = y * width + 1; x < width - 1; x++, p++) {
+        if (one[p] && !(one[p - 1] && one[p + 1] && one[p - width] && one[p + width])) {
+          data[p] = 255;
+          any = true;
+        }
+      }
+    }
+  }
+  if (!any) return null;
+  spread(data, width, height, r, true);
+  return { width, height, data };
+}
+
+/** What the photo is put together by (compose.ts), all in the dots of the photo. */
+export interface Masks {
+  /** Photos on the card. */
+  keep: KeepMask | null;
+  /** The card and all on it. */
+  card: KeepMask | null;
+  /** Along the outlines. */
+  edges: KeepMask | null;
+  /** A card with a picture printed on it. */
+  print: KeepMask | null;
+}
+
+export function masksOf(sheets: ReadonlyMap<string, Float32Array>, project: Project, cam: RtCamera, width: number, height: number): Masks {
+  const of = (ids: (id: string) => boolean): KeepMask | null => {
+    const list = [...sheets].filter(([id]) => ids(id)).map(([, v]) => v), all = new Float32Array(list.reduce((n, v) => n + v.length, 0));
+    list.reduce((at, v) => (all.set(v, at), at + v.length), 0);
+    return all.length ? keepMask(all, cam, width, height) : null;
+  };
+  const photos = photoIds(project), printed = printedCard(project);
+  return { keep: of((id) => photos.has(id)), card: of(() => true), edges: outlineBand(sheets, cam, width, height), print: printed ? of((id) => id === 'card') : null };
 }

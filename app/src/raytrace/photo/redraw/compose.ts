@@ -1,9 +1,10 @@
 /**
- * The redrawn picture put together with the exact one: where a photo is seen (keepMask.ts) the pixels of the exact one, made as light or
- * dark as the redrawn picture is around them, with a soft edge outside the mask.
+ * The redrawn picture put together with the exact one. The generator gives the light and the texture; the colour is the exact photo's.
+ * Where a photo is seen, and along every outline (keepMask.ts), the pixels are the exact ones, made as light or dark as the redrawn
+ * picture is around them, with a soft edge. A dark or light mark of the generator's own on plain paper is taken away the same way.
  */
 import type { PixelImage } from '../../../engine/renderModes';
-import type { KeepMask } from './keepMask';
+import type { KeepMask, Masks } from './keepMask';
 
 /** The light is compared in squares of this share of the long side. */
 const CELLS = 96;
@@ -105,13 +106,171 @@ export function detailBack(exact: PixelImage, redrawn: PixelImage, small: number
   return { width, height, data };
 }
 
-/** Both pictures and the mask have the same size. */
-export function compose(exact: PixelImage, redrawn: PixelImage, keep: KeepMask | null): PixelImage {
-  const { width, height } = exact;
-  if (redrawn.width !== width || redrawn.height !== height || (keep && (keep.width !== width || keep.height !== height))) throw new Error('compose: the sizes differ');
-  const data = new Uint8ClampedArray(redrawn.data);
-  if (!keep) return { width, height, data: new Uint8Array(data.buffer) };
-  const { cell, w, h, gain } = gainField(exact, redrawn, keep), soft = softMask(keep, Math.max(width, height) * 0.003);
+/** Of the generator's own colour only this much is let through, in the finest grain (of 255). White paper gets no more colour than this. */
+export const GRAIN_COLOUR = 3;
+
+const lights = (px: PixelImage): Float32Array => Float32Array.from({ length: px.width * px.height }, (_, p) => light(px.data, 4 * p));
+
+/** How far the generator may have moved an edge, as a part of the long side. */
+const SHIFT = 0.006;
+
+/** The most within r of every dot, along the lines and then down them. */
+function highest(v: Float32Array, width: number, height: number, r: number): void {
+  const line = new Float32Array(Math.max(width, height));
+  const most = (start: number, step: number, n: number) => {
+    for (let i = 0; i < n; i++) line[i] = v[start + i * step];
+    for (let i = 0; i < n; i++) {
+      let m = line[i];
+      for (let j = Math.max(0, i - r), end = Math.min(n - 1, i + r); j <= end; j++) if (line[j] > m) m = line[j];
+      v[start + i * step] = m;
+    }
+  };
+  for (let y = 0; y < height; y++) most(y * width, 1, width);
+  for (let x = 0; x < width; x++) most(x, width, height);
+}
+
+/** Where the exact picture has more than one colour within r: there a colour taken from the wrong dot would show. */
+function mixed(exact: PixelImage, was: Float32Array, r: number): Uint8Array {
+  const { width, height } = exact, n = width * height, out = new Uint8Array(n), one = new Float32Array(n);
+  for (const c of [0, 2]) {
+    for (let p = 0; p < n; p++) one[p] = exact.data[4 * p + c] - was[p];
+    const near = boxed(one, width, height, 1), round = boxed(one, width, height, 2 * r);
+    for (let p = 0; p < n; p++) one[p] = Math.abs(near[p] - round[p]);
+    highest(one, width, height, r);
+    for (let p = 0; p < n; p++) if (one[p] > 16) out[p] = 1;
+  }
+  return out;
+}
+
+/**
+ * The redrawn picture's lightness at every dot, in the colour of the exact one. The generator moves edges by some dots, so where the
+ * exact picture has several colours close together the colour is taken from those of its dots near by that are as light and as coloured
+ * as the redrawn dot.
+ */
+export function recolour(exact: PixelImage, redrawn: PixelImage, was = lights(exact), is = lights(redrawn)): PixelImage {
+  const { width, height } = exact, n = width * height, data = new Uint8Array(4 * n), long = Math.max(width, height);
+  const colour = new Float32Array(n), grain = [0, 1, 2].map((c) => {
+    for (let p = 0; p < n; p++) colour[p] = redrawn.data[4 * p + c] - is[p];
+    const soft = boxed(colour, width, height, 2);
+    return Float32Array.from(colour, (v, p) => Math.min(GRAIN_COLOUR, Math.max(-GRAIN_COLOUR, v - soft[p])));
+  });
+  const r = Math.max(2, Math.round(long * SHIFT)), uneven = mixed(exact, was, r);
+  // (the light as a whole taken out, so that the two can be compared dot by dot)
+  const wide = Math.max(4, Math.round(long / 60)), then = boxed(boxed(was, width, height, wide), width, height, wide), now = boxed(boxed(is, width, height, wide), width, height, wide);
+  const at = [0, 0, 0];
+  for (let y = 0, p = 0; y < height; y++) {
+    for (let x = 0; x < width; x++, p++) {
+      const i = 4 * p;
+      at[0] = exact.data[i];
+      at[1] = exact.data[i + 1];
+      at[2] = exact.data[i + 2];
+      let light_ = was[p];
+      if (uneven[p]) {
+        const want = ((is[p] + 4) * (then[p] + 4)) / (now[p] + 4) - 4;
+        const cr = redrawn.data[i] - is[p], cb = redrawn.data[i + 2] - is[p];
+        let sum = 0, sr = 0, sg = 0, sb = 0, sl = 0, best = Infinity;
+        // (every other dot, the dot itself among them)
+        const e = r - (r % 2);
+        for (let v = y - e < 0 ? y % 2 : y - e; v <= Math.min(height - 1, y + e); v += 2) {
+          for (let u = x - e < 0 ? x % 2 : x - e; u <= Math.min(width - 1, x + e); u += 2) {
+            const q = v * width + u, j = 4 * q, dl = (want - was[q]) / 14, dr = (cr - (exact.data[j] - was[q])) / 36, db = (cb - (exact.data[j + 2] - was[q])) / 36;
+            const cost = dl * dl + dr * dr + db * db + ((u - x) * (u - x) + (v - y) * (v - y)) / (r * r);
+            if (cost > best + 6) continue;
+            if (cost < best) best = cost;
+            const w = Math.exp(-2 * cost);
+            sum += w;
+            sr += w * exact.data[j];
+            sg += w * exact.data[j + 1];
+            sb += w * exact.data[j + 2];
+            sl += w * was[q];
+          }
+        }
+        if (sum > 0) {
+          at[0] = sr / sum;
+          at[1] = sg / sum;
+          at[2] = sb / sum;
+          light_ = sl / sum;
+        }
+      }
+      const k = (is[p] + 4) / (light_ + 4);
+      // (none of the three may clip, or the colour would turn)
+      const fit = Math.min(k, 255 / Math.max(at[0], at[1], at[2], 1));
+      for (let c = 0; c < 3; c++) data[i + c] = at[c] * fit + grain[c][p];
+      data[i + 3] = 255;
+    }
+  }
+  return { width, height, data };
+}
+
+/** A printed picture keeps every line of its own: of the generator only the slow light and a little grain. */
+function asPrint(out: PixelImage, exact: PixelImage, print: KeepMask, was: Float32Array, is: Float32Array): void {
+  const { width, height } = exact, r = Math.max(3, Math.round(Math.max(width, height) / 100));
+  const then = boxed(boxed(was, width, height, r), width, height, r), now = boxed(boxed(is, width, height, r), width, height, r);
+  const fine = boxed(is, width, height, 2), mine = boxed(was, width, height, 2), soft = softMask(print, r / 4);
+  for (let p = 0; p < width * height; p++) {
+    const m = soft[p];
+    if (!m) continue;
+    const i = 4 * p, k = (now[p] + 4) / (then[p] + 4), grain = Math.min(6, Math.max(-6, is[p] - fine[p] - (was[p] - mine[p])));
+    const top = Math.max(exact.data[i], exact.data[i + 1], exact.data[i + 2]), fit = top * k > 255 ? 255 / top : k;
+    for (let c = 0; c < 3; c++) out.data[i + c] = m * Math.min(255, Math.max(0, exact.data[i + c] * fit + grain)) + (1 - m) * out.data[i + c];
+  }
+}
+
+/** A mark this much darker or lighter than what is round it, where the exact photo is even, is the generator's own. */
+export const MARK = 26;
+
+/** Such marks on the card, a little larger than they are; null: none. */
+export function marks(was: Float32Array, is: Float32Array, card: KeepMask): KeepMask | null {
+  const { width, height } = card, long = Math.max(width, height), r = Math.max(4, Math.round(long / 150)), least = Math.max(6, Math.round((long / 600) ** 2));
+  const then = boxed(boxed(was, width, height, r), width, height, r), now = boxed(boxed(is, width, height, r), width, height, r);
+  const a = boxed(was, width, height, 1), b = boxed(is, width, height, 1), uneven = new Float32Array(width * height);
+  for (let p = 0; p < uneven.length; p++) uneven[p] = Math.abs(a[p] - then[p]);
+  highest(uneven, width, height, Math.max(2, Math.round(long * SHIFT)));
+  const found = new Uint8Array(width * height);
+  for (let p = 0; p < found.length; p++) {
+    // (its share of the lightness round it, so that another light does not count; even = nothing there in the exact photo)
+    const before = a[p] - then[p], after = ((b[p] - now[p]) * (then[p] + 4)) / (now[p] + 4);
+    if (card.data[p] && uneven[p] < MARK / 2 && Math.abs(before) < MARK / 3 && Math.abs(after - before) > MARK) found[p] = 1;
+  }
+  const data = new Uint8Array(width * height), spot: number[] = [], stack: number[] = [];
+  let any = false;
+  for (let start = 0; start < found.length; start++) {
+    if (!found[start]) continue;
+    spot.length = 0;
+    found[start] = 0;
+    stack.push(start);
+    while (stack.length) {
+      const p = stack.pop()!;
+      spot.push(p);
+      for (const q of [p - 1, p + 1, p - width, p + width]) {
+        if (q >= 0 && q < found.length && found[q]) {
+          found[q] = 0;
+          stack.push(q);
+        }
+      }
+    }
+    if (spot.length < least) continue;
+    any = true;
+    for (const p of spot) data[p] = 255;
+  }
+  if (!any) return null;
+  const grown = boxed(Float32Array.from(data), width, height, Math.round(long / 300));
+  for (let p = 0; p < data.length; p++) data[p] = grown[p] > 4 ? 255 : 0;
+  return { width, height, data };
+}
+
+/** All the pictures and masks have the same size. */
+export function compose(exact: PixelImage, redrawn: PixelImage, masks: Partial<Masks> = {}): PixelImage {
+  const { width, height } = exact, given = [masks.keep, masks.card, masks.edges, masks.print];
+  if (redrawn.width !== width || redrawn.height !== height || given.some((m) => m && (m.width !== width || m.height !== height))) throw new Error('compose: the sizes differ');
+  const was = lights(exact), is = lights(redrawn), out = recolour(exact, redrawn, was, is);
+  if (masks.print) asPrint(out, exact, masks.print, was, is);
+  const flecks = masks.card ? marks(was, is, masks.card) : null, held = [masks.keep, masks.edges, flecks].filter((m): m is KeepMask => !!m);
+  if (!held.length) return out;
+  const keep: KeepMask = { width, height, data: Uint8Array.from(held[0].data) };
+  for (const m of held.slice(1)) for (let p = 0; p < keep.data.length; p++) if (m.data[p]) keep.data[p] = 255;
+  const data = out.data;
+  const { cell, w, h, gain } = gainField(exact, redrawn, keep), soft = softMask(keep, Math.max(width, height) * 0.002);
   for (let y = 0; y < height; y++) {
     const gy = Math.min(h - 1, Math.max(0, (y + 0.5) / cell - 0.5)), y0 = gy | 0, y1 = Math.min(h - 1, y0 + 1), fy = gy - y0;
     for (let x = 0; x < width; x++) {
@@ -122,8 +281,8 @@ export function compose(exact: PixelImage, redrawn: PixelImage, keep: KeepMask |
       const i = 4 * p, top = Math.max(exact.data[i], exact.data[i + 1], exact.data[i + 2]);
       // (one number for red, green and blue, and none of them may clip: the colour stays)
       const k = top * g > 255 ? 255 / top : g;
-      for (let c = 0; c < 3; c++) data[i + c] = m * exact.data[i + c] * k + (1 - m) * redrawn.data[i + c];
+      for (let c = 0; c < 3; c++) data[i + c] = m * exact.data[i + c] * k + (1 - m) * data[i + c];
     }
   }
-  return { width, height, data: new Uint8Array(data.buffer) };
+  return out;
 }

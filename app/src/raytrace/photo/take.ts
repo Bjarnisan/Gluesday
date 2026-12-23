@@ -5,7 +5,7 @@
 import type { PixelImage } from '../../engine/renderModes';
 import type { RayTracer } from '../tracer';
 import { givenUp } from './heavy';
-import type { KeepMask } from './redraw/keepMask';
+import type { Masks } from './redraw/keepMask';
 
 export interface PhotoProgress {
   /** Light samples per pixel so far, and when it is done. */
@@ -25,8 +25,8 @@ export interface PhotoHooks {
   progress?: (p: PhotoProgress) => void;
   /** The picture so far, more often at first. */
   look?: (px: PixelImage) => void | Promise<void>;
-  /** Where the finished picture shows photos, and where the card (redraw/keepMask.ts); null: nowhere. */
-  mask?: (keep: KeepMask | null, card: KeepMask | null) => void;
+  /** What "Make it more real" keeps of the finished picture (redraw/keepMask.ts). */
+  mask?: (masks: Masks) => void;
 }
 
 /** The graphics card gets this long at a stretch, ms. */

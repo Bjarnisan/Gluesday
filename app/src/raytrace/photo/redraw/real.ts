@@ -4,10 +4,10 @@
  */
 import { create } from 'zustand';
 import type { PixelImage } from '../../../engine/renderModes';
-import { sameness, type Sameness } from './check';
-import { generatorState, redrawPicture, workSize, type Way } from './client';
-import { compose, detailBack } from './compose';
-import type { KeepMask } from './keepMask';
+import { attempt } from './attempt';
+import type { Sameness } from './check';
+import { generatorState, type Way } from './client';
+import type { Masks } from './keepMask';
 
 export type StrengthId = 'little' | 'more' | 'most';
 export const STRENGTHS: readonly { id: StrengthId; name: string; about: string; how: Way; noise: number }[] = [
@@ -19,10 +19,8 @@ export const STRENGTHS: readonly { id: StrengthId; name: string; about: string; 
 /** How often it is drawn before the window says that it is not the same card. */
 export const TRIES = 3;
 
-/** Of the photo that was taken: where it shows photos and the card, and what the generator is told. */
-export interface Scene {
-  keep: KeepMask | null;
-  card: KeepMask | null;
+/** Of the photo that was taken: what is kept of it, and what the generator is told. */
+export interface Scene extends Masks {
   words: string;
 }
 
@@ -84,10 +82,9 @@ export async function makeReal(exact: PixelImage, scene: Scene): Promise<void> {
       const said = n ? `It was not quite your card. Trying again (${n + 1} of ${TRIES})…` : 'Drawing it once more…';
       set({ doing: said });
       const loaded = watchLoading(said, stop.signal);
-      const redrawn = await redrawPicture(exact, s.how, s.noise, newSeed(), scene.words, stop.signal).finally(loaded);
+      const { words, ...masks } = scene;
+      const { picture, found } = await attempt({ exact, how: s.how, noise: s.noise, seed: newSeed(), words, masks }, stop.signal).finally(loaded);
       if (stop.signal.aborted) return;
-      const [sent] = workSize(exact.width, exact.height);
-      const picture = compose(exact, detailBack(exact, redrawn, exact.width / sent), scene.keep), found = sameness(exact, picture, scene.keep, scene.card);
       if (!best || found.same || off(found) < off(best.found)) best = { picture, found };
     }
     set({ result: best!.picture, found: best!.found, show: 'real' });
