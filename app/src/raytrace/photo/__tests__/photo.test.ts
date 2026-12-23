@@ -7,7 +7,7 @@ import { luminance, type RtCamera, type RtScene, type V3 } from '../../scene';
 import { PARAMS_BYTES, traceWgsl } from '../../shaders';
 import { aim, ANGLES, anglesOf, type CardShot } from '../camera';
 import { blackOf, PIVOT } from '../black';
-import { casual, keepsWords, lensTint, lightOf, nightOf, whiteOf } from '../casual';
+import { casual, keepsWords, lensTint, lightOf, nightOf, ROOM_LEAST, whiteOf } from '../casual';
 import { aboutTime, guessMs, pictureSize } from '../job';
 import { aliasTable, FALL_OFF, FALL_OFF_OTHER, fallOff, flatOf, glow, INTO, keptWarmth, lowered, makeSky, placeLamps, ROOM_SHARE, SHAPE, shareOut, SKY_CELLS, skyFlat, turned, turnOf, whiteAt, windowHeight } from '../light';
 import { lightness, metered } from '../meter';
@@ -211,6 +211,12 @@ describe('the lamps', () => {
     expect(windowHeight(55, 0)).toBeCloseTo(26.2);
     expect(windowHeight(15, 0)).toBe(15);
     const all = Array.from({ length: 40 }, (_, n) => lightOf('card', n)), mid: V3 = [74, 105, 0.3];
+    // no room has black walls: by day at least a twentieth of the light comes from it, in every shot; by lamp it may be less
+    for (const id of ['card', 'other', 'third']) for (let n = 0; n < 60; n++) for (const stands of [false, true]) {
+      const s = lightOf(id, n, 218, stands);
+      expect(Math.min(s.room!, s.lying ?? 1)).toBeGreaterThanOrEqual(ROOM_LEAST);
+      expect(s.dusk!.room).toBeGreaterThan(0.01);
+    }
     // (often nearly even, now and then as uneven as may be)
     expect(all.filter((x) => x.loss < 0.4).length).toBeGreaterThan(15);
     expect(Math.max(...all.map((x) => x.loss))).toBeGreaterThan(0.85);
