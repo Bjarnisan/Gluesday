@@ -380,6 +380,12 @@ function crank(g: Ctx, p: BoxPose, lit: 1 | -1): void {
   g.stroke();
 }
 
+/** Where the knob of the crank is, film px. */
+export function knobAt(m: Mount, s: number): [number, number] {
+  const a = (-s * SLOT_PX) / ROLL_R, u = ROLL_U + 53 * Math.cos(a), v = CRANK_V + 53 * Math.sin(a), c = Math.cos(m.angle), n = Math.sin(m.angle);
+  return [m.x + u * c - v * n, m.y + u * n + v * c];
+}
+
 /** What lies on top of the card. Paint it after the card. */
 export function paintOver(g: Ctx, m: Mount, p: BoxPose): void {
   enter(g, m);

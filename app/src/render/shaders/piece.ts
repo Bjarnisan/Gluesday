@@ -11,6 +11,7 @@
  * Output: premultiplied colour (sRGB-encoded). Single output on purpose: the height is drawn by
  * HEIGHT_FS (see there why).
  */
+import { CARD_TEAR } from './cardTear';
 import { SHEET_CORNER } from './sheet';
 import { COLOR, HEADER, NOISE } from './common';
 import { EDGES, LEGACY_TORN_FIBRES, LIGHT_UNIFORMS, PAPER_SURFACE, PAPER_UNIFORMS, PRINT, SHEET_OPTICS } from './paper';
@@ -37,8 +38,8 @@ void main() {
 }`;
 
 /** Canvas-px card outline helpers (the piece program, and render/cornerKeep.ts). */
-export const CARD_SDF = /* glsl */ `${SHEET_CORNER}
-/** How far (mm) the card's cut edge lies inside its nominal rectangle. All tools share 3 noise taps. */
+export const CARD_SDF = /* glsl */ `${SHEET_CORNER}${CARD_TEAR}
+/** How far (mm) the card's cut edge lies inside its nominal rectangle. All tools share 3 noise taps. (A torn card: cardTearAt.) */
 float cardDisp(vec2 c, vec2 d, int tool) {
   if (tool == 8 || tool == 4) return 0.0;
   if (tool == 1 || tool == 7) return 0.05;
@@ -47,7 +48,6 @@ float cardDisp(vec2 c, vec2 d, int tool) {
   vec4 nA = vnoise4(c / 9.5);            // large wander (4 independent channels)
   vec4 nB = vnoise4(c / 2.0 + 3.0);      // medium
   float nC = vnoise(c / 0.65);           // fine
-  if (tool == 2) return 0.25 + 1.5 * (nA.r * 0.7 + nB.g * 0.3) + 0.6 * nB.r + 0.25 * nC;
   if (tool == 3) return 0.6 + 2.6 * (nA.g * 0.75 + nB.b * 0.25) + 0.5 * nB.a;
   if (tool == 6) return 0.35 + 0.9 * (nB.g * 0.6 + nA.b * 0.4) + 0.25 * nC;
   // scissors: slow wander along the side + short facets
@@ -58,6 +58,7 @@ float cardDisp(vec2 c, vec2 d, int tool) {
  * edge of the given tool, or (cut = false) the plain rounded rectangle.
  */
 float cardSdfAt(vec2 t, vec2 sizePx, int tool, bool cut) {
+  if (cut && u_tearA.x > 0.5) return cardTearAt(t, sizePx).r / u_pxPerMm - cornerIn(t);
   vec2 hm = sizePx * 0.5 / u_pxPerMm;
   vec2 c = t / u_pxPerMm - hm;
   vec2 d = abs(c) - hm;
@@ -187,7 +188,13 @@ void main() {
   float cardE = card || edgeOn ? cardSdfAt(v_canvas, u_clip.xy, int(u_clip.w + 0.5), edgeOn) : 1e4;
   vec4 F, gX, gY;
   vec2 nOut;
-  if (card) {
+  // a torn card has the same two lines as a torn piece, in the same form
+  bool lines = !card;
+  if (card && edgeOn && u_tearA.x > 0.5) {
+    lines = true;
+    F = cardTearAt(v_canvas, u_clip.xy);
+    F.r -= cornerIn(v_canvas) * u_pxPerMm;
+  } else if (card) {
     F = vec4(cardE * u_pxPerMm / u_pieceScale, 0.0, 0.0, 0.0);
     gX = vec4(0.0);
     gY = vec4(0.0);
@@ -221,9 +228,9 @@ void main() {
   float efReach = efEdge ? u_efA.w : 0.0;
   ${legacyTorn ? 'float reach = max(efReach, torn ? u_tearFiber + 0.15 : 0.0) + pixMm;' : 'float reach = efReach + pixMm;'}
   if (e < -reach) discard;
-  if (!card) {
-    vec4 Fx = textureLod(u_fields, (v_tex + vec2(stepT, 0.0)) / u_texSize, lodF);
-    vec4 Fy = textureLod(u_fields, (v_tex + vec2(0.0, stepT)) / u_texSize, lodF);
+  if (lines) {
+    vec4 Fx = card ? cardTearAt(v_canvas + vec2(stepT, 0.0), u_clip.xy) : textureLod(u_fields, (v_tex + vec2(stepT, 0.0)) / u_texSize, lodF);
+    vec4 Fy = card ? cardTearAt(v_canvas + vec2(0.0, stepT), u_clip.xy) : textureLod(u_fields, (v_tex + vec2(0.0, stepT)) / u_texSize, lodF);
     Fx.b = max(Fx.b, 0.0);
     Fy.b = max(Fy.b, 0.0);
     gX = (Fx - F) / stepT;

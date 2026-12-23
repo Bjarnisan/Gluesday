@@ -29,6 +29,8 @@ export interface Cutout {
 export const WRIST = -44, KNUCKLES = 23, JOINT = 43, JOINT2 = 60;
 /** The end of the longest finger. */
 export const TIP = 84;
+/** Pixels of a picture of a hand per mm. */
+export const PX = 5;
 /** What the picture of a cut-out covers: to the sides, up, and down along the arm. */
 export const SIDE = 68, ABOVE = 90, BELOW = 330;
 

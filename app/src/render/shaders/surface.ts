@@ -5,6 +5,7 @@
 import { COLOR, HEADER, NOISE, VORONOI } from './common';
 import { LIGHT_UNIFORMS } from './paper';
 import { RIG } from './rig';
+import { CARD_TEAR } from './cardTear';
 import { SHEET_CORNER, SHEET_RIM } from './sheet';
 
 /** Needs NOISE, COLOR. kind: 0 none (studio paper), 1 wood, 3 linen, 4 kraft-desk, 5 felt. (2 is the cutting mat: no pattern but a thing, painted
@@ -171,8 +172,9 @@ void main() {
 
 /** The card's shadow on the table: coverage 0..1 for the lamp lp (slot position / direction) with penumbra slope sl. */
 const CARD_SHADOW = /* glsl */ `
-${SHEET_RIM}
+${SHEET_RIM}${CARD_TEAR}
 float boxSd(vec2 pmm) {
+  if (u_tearA.x > 0.5) return -cardTearAt(pmm * u_pxPerMm, u_cardSize).r / u_pxPerMm;
   vec2 hm = u_cardSize * 0.5 / u_pxPerMm;
   vec2 d = abs(pmm - hm) - hm;
   return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); // + outside

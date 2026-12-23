@@ -5,6 +5,7 @@
  * (mech/send/page.ts).
  */
 import type { Day } from '../model/advent';
+import type { PackedHands } from '../hands/received';
 import type { Box, Hinge } from './layout';
 
 export interface PageText {
@@ -58,6 +59,8 @@ export interface PageData {
   peeked: number;
   greeting: number;
   pics: string[];
+  /** The maker shows hands: pictures of theirs (View > Show hands). */
+  hands?: PackedHands;
 }
 
 export const pageName = (feast: boolean): string => (feast ? 'An advent calendar for you.html' : 'A countdown for you.html');
@@ -73,6 +76,7 @@ export function contentSecurityPolicy(p: Pick<PageText, 'scriptHash' | 'styleHas
 
 export function buildAdventPage(data: PageData, still: string, page: PageText): string {
   data.pics.forEach(picture);
+  if (data.hands) for (const h of [data.hands.lead, data.hands.other]) (picture(h.under), picture(h.over));
   const json = JSON.stringify(data).replace(/</g, '\\u003c');
   const title = data.feast ? 'An advent calendar for you' : 'A countdown for you';
   return `<!doctype html>

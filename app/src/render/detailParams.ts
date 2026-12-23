@@ -178,6 +178,9 @@ const CLASS_OF: Record<PaperTypeId, DetailClass> = {
   vellum: 'coated',
   foil: 'metal',
   glitter: 'none',
+  recycled: 'uncoated',
+  crepe: 'uncoated',
+  washi: 'uncoated',
 };
 export const detailClassOf = (id: PaperTypeId): DetailClass => CLASS_OF[id] ?? 'uncoated';
 
@@ -257,6 +260,9 @@ export const PAPER_GAIN: Partial<Record<PaperTypeId, number>> = {
   'matte-photo': 0.7,
   parchment: 0.64,
   watercolor: 0.5,
+  recycled: 0.5,
+  crepe: 0.25,
+  washi: 0.7,
 };
 
 export interface DetailLayer {
