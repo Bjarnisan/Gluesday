@@ -528,7 +528,7 @@ are more windows, a lit ceiling and a lamp over the table, and only the sharp pa
 picture). Paper, shadows and colours do not change. The windows are narrow: a wide one lay over a whole piece of glossy paper as an even veil. In the
 evening rooms there is what their own lamps light: the wall behind each, as bright as the lamp makes a card, and the ceiling, with a round pool from a lamp shade.
 
-Hot glue is milky and bulges like a drop (`HOT` in `bead.ts`); dried white glue is clear and touches about a third of the paper below. Where all of it
+Dried white glue is clear and touches about a third of the paper below. Where all of it
 touched, the light that its skin threw back down made white card beige.
 
 Newspaper and magazine paper show the page on their back (`backPage.ts`, drawn into the picture of the piece): the same page as Standard, letter for letter.
@@ -536,7 +536,16 @@ Newspaper and magazine paper show the page on their back (`backPage.ts`, drawn i
 A piece without a print is a sheet dyed in its own colour: its clouds, pale specks and its own small difference in shade come from `model/papers.ts`
 (`paleness`, `gainOf`, `specksOf`), as in 3D paper. It varies in how light it is, never in hue.
 
-Hot glue is clear where it is thinner than 0.6 mm and milky, yellowish white where it is thick (`HOT_CLEAR`). By candlelight and at the fireside a small flame
+**Hot glue** is hazy, not white. A photo of a real blob some 4 mm high shows two fifths of the contrast of what is below it and only about 0.06 more light, and on wood
+it is darker than the wood. So its haze sends most light on, a little aside (`HOT_HAZE`, `HOT_ASIDE`: what lies under it is soft), and little back (`milk` of `glue-hot`):
+thin glue is clear, a thick middle cloudy. Its shape comes from the glue gun study as it is (`GlueMesh.sim`), with its threads and air bubbles as lists
+(`matter/field.ts` draws them). A bubble mirrors at its rim (`glue-air`); smooth, each was a grain of hard points, so it is drawn a little dull, as through haze.
+Glue without the study's shape is rounded like a drop (`HOT` in `bead.ts`).
+A long thread is not clear like the body: drawn thin it cools at once and turns whitish. So it scatters a share of the light whatever its thickness (`THREAD_MILK`, more in
+some stretches than in others), lets only part through (`THREAD_PASS`) and has a shadow. Fitted to threads of clear glue in a photo (reference 06): 1.8 to 3.2 times as light as
+wood, 0.8 times as light as pale tape. In a photo of hot glue: 1.6 to 3.0 on dark green, 0.77 to 0.84 on white. Those real threads were not hot glue: no photo shows such close up.
+
+By candlelight and at the fireside a small flame
 lights a tall streak on the wall above it (`GLEAM_STREAK` in `gleam.ts`); glossy paper mirrors that, drawn wide since it is never quite even (`gleamWave`).
 
 Light that leaves the paper under clear glue starts from the skin of the glue. It must first get past any sheet that stands in it (`bed` in `body.ts`):
