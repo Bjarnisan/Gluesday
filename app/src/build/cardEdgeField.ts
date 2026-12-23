@@ -55,8 +55,24 @@ function wholeField(t: CardTear): CardEdgeField {
   return { width, height, data, cell, outPx: out * cell, inMm: t.inMm, whole: true, channels };
 }
 
+/** The same tear from the other side: the skin is missing there where it is whole here. (Only near the tear: elsewhere both are whole.) */
+function fromBehind(f: CardEdgeField, pxPerMm: number): CardEdgeField {
+  const d = f.data;
+  if (f.channels === 4) for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 1] > -1.5) continue;
+    // (no band, as at the fold: nothing is missing on either side)
+    const gap = (Math.max(0, d[i]) - d[i + 1] - TORN_LINE_BIAS) / pxPerMm;
+    d[i + 2] = (-1 - d[i + 2]) * Math.min(1, Math.max(0, (gap - 0.05) / 0.2));
+  }
+  return f;
+}
+
 export function cardEdgeField(t: CardTear & { shaped?: boolean }): CardEdgeField {
-  if (t.shaped) return wholeField(t);
+  const f = t.shaped ? wholeField(t) : stripField(t);
+  return t.behind ? fromBehind(f, t.pxPerMm) : f;
+}
+
+function stripField(t: CardTear): CardEdgeField {
   const mm = t.pxPerMm, cell = Math.max(1, (Math.max(t.widthPx, t.heightPx) + 2 * EDGE_OUT_MM * mm) / MAX_SIDE);
   const out = Math.ceil((EDGE_OUT_MM * mm) / cell), inMm = t.inMm + EDGE_IN_MM, T = out + Math.ceil((inMm * mm) / cell);
   const w = Math.ceil(t.widthPx / cell), h = Math.ceil(t.heightPx / cell), width = Math.max(w, h) + 2 * out;

@@ -860,6 +860,8 @@ export class SceneBuilder {
     const bg = project.background;
     const paper = getPaperType(bg.paper.type);
     const { rim } = this, toRim = rim ? (u: number, v: number) => rim.inside(u, v) : (u: number, v: number) => Math.min(u, W - u, -v, H + v);
+    // (torn as its pieces are: the same two lines, the same thickness between them)
+    const lines = this.photo ? rim?.tear : undefined, tear = lines && this.photo!.tear(lines.field, lines.mm, hashSeed(project.id, 'card', 'tear'));
     const spec: SheetSpec = {
       id: 'card', layerId: null, kind: 'card', piece: null,
       frame: { sx: 1, sy: 1, a: 1, b: 0, c: 0, d: 1, e: 0, f: 0, mirrored: false },
@@ -871,8 +873,8 @@ export class SceneBuilder {
       uvScale: [1 / W, 1 / H],
       // the card's machine direction runs along its long side
       grain: W >= H ? 0 : Math.PI / 2,
-      thickness: () => thick,
-      stiffness: 1, wave: 0, waveLength: 40, waveSeed: 0, raster: false, bevel: Math.min(0.12, 0.25 * thick), decal: null,
+      thickness: tear ? (_, u, v) => (u === undefined ? thick : thick * tear.share(u, v!)) : () => thick, ...(tear ? { tear } : {}),
+      stiffness: 1, wave: 0, waveLength: 40, waveSeed: 0, raster: false, bevel: tear ? 0 : Math.min(0.12, 0.25 * thick), decal: null,
     };
     used.add('card');
     const key = `${spec.outlineKey}|${thick}|${project.id}|${paper.stiffness}|${this.lies}${this.crease ? `|${this.crease.key}` : ''}${this.photo ? `|${this.photo.key}` : ''}`;
@@ -897,12 +899,12 @@ export class SceneBuilder {
       paper, thicknessMm: thick, faceColor: face,
       coreColor: paper.dyedThrough ? face : hexLinear(paper.coreColor),
       backColor: paper.dyedThrough ? face : hexLinear(paper.backColor),
-      albedo: null, picture, fields: null, mmPerTexel: 1, decal: null, backUp: false, cut: bg.edge, tornBandMm: 0,
+      albedo: null, picture, fields: null, mmPerTexel: 1, decal: null, backUp: false, cut: bg.edge, tornBandMm: lines ? tornBand(paper) : 0,
       translucency: 0, gloss: bg.paper.gloss ?? paper.gloss, metallic: paper.metallic ?? 0, seed: hashSeed(project.id, 'card'), clouds: cloudsAt(300 * hash01(project.id, 'bx'), 300 * hash01(project.id, 'by'), W >= H ? 0 : Math.PI / 2, W >= H ? 0 : Math.PI / 2), ...(project.burn ? { charred: true } : {}),
     };
     return {
       id: 'card', layerId: null, kind: 'card', mesh: hit.value.mesh, meshVersion: String(hashSeed(key)),
-      materialVersion: JSON.stringify([bg, project.id, img ? project.background.imageAssetId : null]), material, castsShadow: true, piece: null,
+      materialVersion: JSON.stringify([bg, project.id, img ? project.background.imageAssetId : null]), material, castsShadow: true, piece: null, ...(lines ? { tear: lines } : {}),
     };
   }
 

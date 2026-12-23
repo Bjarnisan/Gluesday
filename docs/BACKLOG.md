@@ -251,7 +251,7 @@ Updated 22 Dec 2026. Rewritten that day from three audits: stale, double and fin
 | Scissors at Weekend crafter and Master still read a little like a drawn outline; holes too round; no long straight roughing cuts; knife at Daycare looks torn instead of slipped | CUT; opt-in gates G4, G8, G10, G11 |
 | Copies: status texts, AI cut-out re-cut | CUT-108, CUT-110 |
 | Burn: char evenness read by a shader; laser side rendering | CUT |
-| Some cuts cross their own edge: 20 of 7,400 with torn, knife, folded, pinking and deckle, 1 of 15,036 with scissors, mostly Daycare and Kindergarten, often stencil letters | Old: the same 20 with the strokes from before CUT-196. Not looked into; nobody has reported seeing one |
+| Some cuts cross their own edge: 21 of 8,000 with torn, knife, folded, pinking and deckle, 1 of 18,000 with scissors, mostly Daycare and Kindergarten, often stencil letters | Old: the same ones with the strokes from before CUT-196 and without the safety net. Not looked into; nobody has reported seeing one |
 | Mechanism parts reach into the strip kept free at the card's edge: 115 of 240 at Daycare (94 before the new strokes), 25 at Kindergarten, 0 at Weekend crafter | An estimate of the slip in `mech` that is too small for a child's cut. Nobody has seen it go wrong |
 
 ### Rendering and looks
