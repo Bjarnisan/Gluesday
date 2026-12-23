@@ -122,6 +122,6 @@ export function whiteOf(a: Pick<PhotoAngle, 'white'>, night: number): V3 {
   // (bluish white has less red too, or it would be lilac; that happens in real photos, but as seldom as pink)
   const pink = green < 0 && warm < 0 ? 0.3 * green : green;
   // (by day it starts out a little warm: white paper itself is bluish, and in photos of it red and blue are about even)
-  const r = (lampLit ? 1.014 : 1.034) + WHITE_MISS * (warm * (lampLit ? 0.044 : warm > 0 ? 0.029 : 0.062) - 0.015 * pink), b = (lampLit ? 0.95 : 0.89) - WHITE_MISS * (warm * (lampLit ? (warm > 0 ? 0.2 : 0.08) : warm > 0 ? 0.16 : 0.13) + 0.013 * pink);
+  const r = (lampLit ? 1.014 : 1.045) + WHITE_MISS * (warm * (lampLit ? 0.044 : warm > 0 ? 0.02 : 0.07) - 0.014 * pink), b = (lampLit ? 0.95 : 0.93) - WHITE_MISS * (warm * (lampLit ? (warm > 0 ? 0.2 : 0.08) : warm > 0 ? 0.16 : 0.13) + 0.013 * pink);
   return [r, 1, b];
 }

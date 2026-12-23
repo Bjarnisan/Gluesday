@@ -50,6 +50,12 @@ describe('the second light of a shot', () => {
     expect(Math.max(...shots.map((s) => s.settled!.darker))).toBeLessThanOrEqual(DARKEST + 0.02);
   });
 
+  it('does not even out the light: about as much is lost over the sheet as under the main light alone', () => {
+    const lost = (p: Placed): number => { const y = [[-0.45, -0.45], [0.45, -0.45], [0.45, 0.45], [-0.45, 0.45]].map(([x, z]) => p.lamps.reduce((a, l) => a + luminance(l.radiance) * flatOf(l, [MID[0] + W * x, MID[1] + H * z, TOP]), 0)); return 1 - Math.min(...y) / Math.max(...y); };
+    const kept = shots.filter((s) => s.day).map((_, i) => { const p = lamps(true, i % 2 === 0), was = lost(p); addSecond(p, SHEET, [1, 1, 1], dice(`p_${i % 8}`, i), i); return lost(p) / was; }).sort((a, b) => a - b);
+    expect(kept[Math.floor(kept.length / 2)]).toBeGreaterThan(0.8);
+  });
+
   it('stays away from a flash and from a full rig', () => {
     const p = lamps(true, true), q = lamps(true, true);
     p.lamps[0].flash = true;

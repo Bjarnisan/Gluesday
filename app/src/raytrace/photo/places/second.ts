@@ -54,10 +54,11 @@ export function facing(center: V3, mid: V3, half: number, tall: number, shape: n
   return { center, u: mul(u, half), v: mul(v, tall), dir, radiance, shape };
 }
 
-/** The second lamp, before its strength is known (radiance 1 in its colour): across from the main light, but not behind whoever takes the photo. */
-export function across(p: Placed, { mid, eye }: Sheet, r: Dice): RtLight {
+/** The second lamp, before its strength is known (radiance 1 in its colour): across from the main light, but not behind whoever takes the photo. aside: to one side of its way instead (straight across it fills the dark side, and white gets even again). */
+export function across(p: Placed, { mid, eye }: Sheet, r: Dice, aside = false): RtLight {
   const main = mainWay(p), day = byDay(p);
-  let turn = Math.atan2(main[1], main[0]) + (r('from') - 0.5) * 0.9;
+  const side = 2 * r('from') - 1;
+  let turn = Math.atan2(main[1], main[0]) + (aside ? Math.sign(side || 1) * (1.25 + 0.7 * Math.abs(side)) : 0.45 * side);
   const off = turn - (eye ? Math.atan2(eye[1] - mid[1], eye[0] - mid[0]) : Math.PI / 2), past = Math.atan2(Math.sin(off), Math.cos(off));
   if (Math.abs(past) < 0.75) turn += (past < 0 ? -0.75 : 0.75) - past;
   const from = (far: number, el: number): V3 => add(mid, [Math.cos(turn) * Math.cos(el), Math.sin(turn) * Math.cos(el), Math.sin(el)], far);
@@ -129,5 +130,5 @@ export const wanted = (r: Dice, shot = 1): number => (shot ? CHANGE[0] + (CHANGE
 
 /** The second light of a shot without a room round it. The camera takes the colour of the middle away by itself (light.ts whiteAt). */
 export function addSecond(p: Placed, at: Sheet, warm: V3, r: Dice, shot = 1): void {
-  shareWith(p, across(p, at, r), at, hazeOf(p, at.mid, warm), wanted(r, shot));
+  shareWith(p, across(p, at, r, true), at, hazeOf(p, at.mid, warm), wanted(r, shot));
 }
