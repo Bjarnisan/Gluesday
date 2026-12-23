@@ -242,11 +242,18 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   bent card itself, thin tips stood half a millimetre up, and tape over them showed a dark dimple that read as a stain.
 - `SceneBuilder.buildSteps()` and `fromScene3DSteps()` do the same work in small parts, so that the page can answer in between (longest
   part measured on the demo card with a busy machine: 0.18 s).
-- `life.ts` gives the glued sheets their height: loose parts that curl up from where the glue map says
-  they are held, cockling along the grain where glue was wet, a rim that waves from the scissors. Tape has pinched wrinkles, trapped air
-  and ends that do not lie down, and holds down what it goes over. Small pieces lie flatter, each a little differently, and every glued piece sinks
-  until it touches what is under it (`build.ts`, `SETTLED_MM`): waves that only add height made letters float. Everything comes from seeds and from the
-  skill; God-like keeps a tenth of it.
+- `life.ts` says how a glued piece lies. **Where the glue holds, it touches** (0.02 mm, `SETTLED_MM`): a tenth of a millimetre all along
+  an edge drew the same dark line round every piece, the first thing three viewers named. Everything that lifts asks `held()`, which comes
+  from the glue map: free is how far it is to glue that holds. A gap between two strokes of a glue stick is held from both sides and stays down; at
+  the outline it may come up, along some of it, and no two pieces alike.
+- Loose edges and corners stand where Standard has them too: the lift field of the piece (`build/rasterize.ts`, `build/cornerLift.ts`), so the
+  setting Lifted edges works at any skill. `lifted()` takes away the faint lift it has everywhere. In a style that lies flat, Height
+  counts in true millimetres here: the edges stand clear by about that, up to 2 to 4 mm.
+- Wet glue leaves shapes, not shading: ridges along the grain (5 mm apart and up to 0.3 mm high in copy paper, a few hundredths in card), short slanting
+  puckers and lumps. The film of glue itself is uneven, more from a clumsy hand. God-like has none of it.
+- A sheet over the edge of another bridges it in a bend seven times as wide as the live one (`over`), wider still in thicker paper. At the live
+  radius a step of 0.3 mm was a dark dent 5 mm wide. Tape still follows closely.
+- Tape has pinched wrinkles, trapped air and ends that do not lie down, and holds down what it goes over.
 - `edges.ts` replaces the smooth wall of a cut by an uneven, bulging one with a burr and loose fibres (three-sided hairs, 5-6 µm thick
   each way). It keeps the rims of both faces exactly and only stands outwards, so nothing gapes. `look.ts` holds the numbers per tool.
 - `tear.ts` is the torn edge as a shape. It asks nothing new: the piece's fields already hold both lines of a tear (`cut/tornLine.ts`), and
