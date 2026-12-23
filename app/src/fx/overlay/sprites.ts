@@ -4,7 +4,8 @@
  * print. Canvas 2D only; nothing here touches the WebGL renderer.
  */
 import type { BuiltPiece } from '../../build/types';
-import { dyedRim } from '../../cut/tornLine';
+import { ladderToResearch } from '../../model/skill';
+import { dyedRim, tornRun } from '../../cut/tornLine';
 import { getPaperType } from '../../model/papers';
 import { mulberry32, hashSeed } from '../../util/random';
 import { thinRings, type PartPlan, type PiecePlan, type Side } from '../plan';
@@ -196,20 +197,18 @@ function innerColour(sprite: Sprite, plan: PiecePlan): string {
 function drawRim(x: Ctx, plan: PiecePlan, side: Side, seed: number, core: string): void {
   const p = getPaperType(plan.paper.id);
   const rng = mulberry32(hashSeed(seed, 'rim', side.left ? 1 : 0));
-  // one lip keeps the printed skin, the other shows the core
-  const wide = side.left ? 0.35 : 1;
   const s = side.left ? -1 : 1;
   const n = side.path.length;
-  const inner: Pt[] = side.path.map(([px, py], i) => {
-    const a = side.path[Math.max(0, i - 1)], b = side.path[Math.min(n - 1, i + 1)];
-    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    const w = Math.max(1, plan.paper.tearCoreMm) * wide * (0.45 + 0.9 * rng()) * (plan.own ? 0.35 : 0.55);
-    return [px - ((b[1] - a[1]) / l) * s * w, py + ((b[0] - a[0]) / l) * s * w];
-  });
+  // (as wide as the tear cut's rule makes it: a half that lands on the desk can be fetched back, and looks the same there)
+  const along = tornRun(side.path, { paper: { id: plan.paper.id, tearCoreMm: plan.paper.tearCoreMm, tearFibreMm: plan.paper.tearFibreMm }, r: plan.tearR ?? ladderToResearch(0.5), dyed: !!plan.own, out: s, grain: plan.grain });
+  const inner: Pt[] = along.map((q) => [q.x - q.nx * q.gap, q.y - q.ny * q.gap]);
+  const edge: Pt[] = along.map((q) => [q.x, q.y]);
   x.save();
   x.globalCompositeOperation = 'source-atop';
   x.fillStyle = core;
-  x.fill(ringsPath([[...side.path, ...inner.reverse()]]), 'nonzero');
+  // (a dyed sheet has only loose fibres there, fading inwards on the card: half as strong on the average)
+  x.globalAlpha = plan.own ? 0.45 : 1;
+  x.fill(ringsPath([[...edge, ...inner.reverse()]]), 'nonzero');
   x.restore();
   if (p.edgeFuzz <= 0) return;
   x.strokeStyle = core;

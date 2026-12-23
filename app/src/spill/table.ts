@@ -11,6 +11,7 @@ import { MugView, MUG_H, MUG_R, type MugPose } from './mug';
 import { Spill } from './sim';
 import { keep, type Moved } from './keep';
 import { MAX_BEADS, SpillView } from './view';
+import { lazyHands, roomOf, whose } from '../hands/who';
 
 export type Phase = 'clean' | 'wet' | 'drying' | 'dry';
 export type Mode = 'idle' | 'ring' | 'towel';
@@ -36,6 +37,9 @@ export function amountFor(skill: number): { kind: 'flood' | 'drop' | 'never'; vo
   if (skill < 0.95) return { kind: 'drop', volume: 110, say: 'You catch it. One drop gets away.' };
   return { kind: 'never', volume: 0, say: `${skillName(1)} never spills. Click where the mug should stand: it leaves a neat ring.` };
 }
+
+/** View > Show hands: the hand at the mug. */
+const tableHands = lazyHands(() => import('./hands'));
 
 export class Table {
   readonly view = new SpillView();
@@ -73,6 +77,7 @@ export class Table {
   private lastPointer: { x: number; y: number } | null = null;
   private counter = 1;
   private towelInk: HTMLCanvasElement | null = null;
+  private hand: import('./hands').TableHand | null = null;
 
   /** Another card is on the desk: the view must be stepped back again. */
   refit = true;
@@ -480,7 +485,7 @@ export class Table {
       this.refit = false;
       this.fit(el.clientWidth, el.clientHeight);
     }
-    this.draw(el);
+    this.draw(el, dt);
   }
 
   /** Where the card is on the layer, in CSS px. */
@@ -495,7 +500,7 @@ export class Table {
     return { x: origin[0] + this.mug.x * ppm, y: origin[1] + this.mug.y * ppm, r: MUG_R * ppm };
   }
 
-  private draw(el: HTMLElement): void {
+  private draw(el: HTMLElement, dt: number): void {
     // (without the pictures: only the mug and the towel)
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     const width = Math.round(el.clientWidth * dpr), height = Math.round(el.clientHeight * dpr);
@@ -509,10 +514,12 @@ export class Table {
       this.view.draw(this.sim!, { width, height, origin, ppm, card: [w, h], tilt: this.tilt, moved: this.moved, mallows: this.mallows, drop: this.drop, beads: this.beads, changed: this.dirty });
       this.dirty = false;
     }
-    let pose = this.mug;
-    if (this.mode === 'ring' && this.pointer && !this.act) pose = { ...this.mug, x: this.pointer.x, y: this.pointer.y, lift: 22 };
+    const hands = tableHands(), who = hands && whose();
+    let pose = who && hands ? { ...this.mug, spin: hands.spinFor(who.left) } : this.mug;
+    if (this.mode === 'ring' && this.pointer && !this.act) pose = { ...pose, x: this.pointer.x, y: this.pointer.y, lift: 22 };
     this.mugView.draw({ width, height, origin, ppm, look: [w / 2, h / 2], mug: pose });
     this.drawTowel(width, height, origin, ppm);
+    if (hands && who) (this.hand ??= new hands.TableHand()).draw(this.towelCanvas.getContext('2d')!, who, roomOf(width, height, dpr, origin, ppm), dt, { what: hands.doing(this.mode, this.act, !!this.pointer), mug: pose, look: [w / 2, h / 2], pointer: this.pointer && [this.pointer.x, this.pointer.y], pressed: this.pressed, px: ([x, y]) => [origin[0] + x * ppm, origin[1] + y * ppm] });
   }
 
   private drawTowel(width: number, height: number, origin: [number, number], ppm: number): void {

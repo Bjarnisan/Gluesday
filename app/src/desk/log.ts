@@ -91,6 +91,7 @@ function readPaper(v: unknown): DeskPaper | null {
   if (!isObj(v) || !PAPERS.has(v.t)) return null;
   const out: DeskPaper = { t: v.t as PaperTypeId };
   if (v.own === true) out.own = true; // (the keys in the order desk/piece.ts writes them: saving again changes no byte)
+  if (typeof v.r === 'number' && v.r >= 0 && v.r <= 1) out.r = v.r;
   if (typeof v.c === 'string' && HEX.test(v.c)) out.c = v.c;
   else if (Array.isArray(v.c) && v.c.length && v.c.length <= DESK_MAX_PIECES && v.c.every((c) => typeof c === 'string' && HEX.test(c))) out.c = v.c.slice() as string[];
   const p = v.pic;

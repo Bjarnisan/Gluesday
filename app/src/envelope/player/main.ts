@@ -9,6 +9,7 @@ import { mulberry32 } from '../../util/random';
 import { grid, Renderer, type Draw, type Mesh, type V3 } from './gl';
 import { noiseTexture, paintTable, solid } from './scenery';
 import { DS, Tear } from './tear';
+import { Holding, received, type Grab as Held, type Room } from '../../hands/received';
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const smooth = (a: number, b: number, v: number) => {
@@ -725,6 +726,61 @@ async function boot(): Promise<void> {
     rd.render(list);
   }
 
+  // ---------------------------------------------------------------- hands, when the maker shows them
+  const paintHand = cfg.hands && !reduced ? await received(cfg.hands).catch(() => null) : null;
+  const holding = paintHand && new Holding(cfg.hands!.left, paintHand);
+  const hc = document.createElement('canvas');
+  hc.id = 'hands';
+  hc.setAttribute('aria-hidden', 'true');
+  if (holding) el('stage').insertBefore(hc, cv.nextSibling);
+  /** What each hand does now: where it has hold of the paper, and a point of the paper further in. */
+  function busyHands(): { lead: [V3, V3 | null] | null; other: [V3, V3 | null] | null } {
+    const kind = grab ? (grab.kind === 'body' && grab.moved < 4 ? null : grab.kind) : (auto?.kind ?? null);
+    const flip = env.phi > 1.6 ? -1 : 1, m = cfg.hands!.left ? -1 : 1;
+    /** A place at the left or right edge of the envelope as it is seen. */
+    const side = (s: number, y: number): [V3, V3] => [toWorld(s * flip * (W / 2 - 2), y, 2), toWorld(s * flip * (W / 4), y, 2)];
+    if (kind === 'tear') {
+      const n = chain[clamp(Math.floor((tear.tip * DS - 42) / SEG), 0, Math.max(0, chain.length - 1))], x = -W / 2 + tear.tip * DS;
+      return { lead: [n && tear.tip * DS > 14 ? [n.x, n.y, n.z] : toWorld(x + 4, H / 2 - 5, 3), null], other: [toWorld(-m * W * 0.3, -H / 2 + 5, 2), toWorld(-m * W * 0.3, 0, 2)] };
+    }
+    if (kind === 'flap' || kind === 'seal') return { lead: [flapPoint(0, FLAP - 3, 1), flapPoint(0, FLAP * 0.3, 1)], other: side(-m, -H * 0.2) };
+    if (kind === 'card' || kind === 'pull') {
+      if (post.mode !== 'in') return { lead: null, other: null };
+      // at the side of what sticks out already
+      const top = short / 2 + post.d, out = Math.max(0, top - mouth()), y = top - Math.min(12, out * 0.5), rise = Math.max(0, y - mouth());
+      const p = (x: number): V3 => { const q = toWorld(x, y, 0.9); q[2] += Math.tan(post.theta) * (Math.hypot(rise, 16) - 16); return q; };
+      return { lead: [p(m * flip * (long / 2 - 3)), p(m * flip * (long / 4))], other: side(-m, -H * 0.2) };
+    }
+    if (kind === 'cardfree') return { lead: [[post.x + m * (CW / 2 - 3) * Math.cos(post.a), post.y + m * (CW / 2) * Math.sin(post.a), post.z], [post.x, post.y, post.z]], other: null };
+    if (kind === 'shake' || kind === 'body') return { lead: side(m, -H * 0.12), other: kind === 'shake' ? side(-m, -H * 0.12) : null };
+    return { lead: null, other: null };
+  }
+  function drawHands(now: number): void {
+    if (!holding) return;
+    const dpr = cv.width / Math.max(1, cv.clientWidth), ask = busyHands();
+    const held = (q: [V3, V3 | null] | null): Held | null => {
+      if (!q) return null;
+      const at = rd.project(q[0]), to = q[1] && rd.project(q[1]);
+      return { at, into: to ? [to[0] - at[0], to[1] - at[1]] : undefined, aimed: !!grab };
+    };
+    holding.want('lead', held(ask.lead), now, dpr);
+    holding.want('other', held(ask.other), now, dpr);
+    const none = holding.over(now);
+    if (none && hc.width <= 1) return;
+    // (a pixel large while there is nothing to draw)
+    const [w, h] = none ? [1, 1] : [cv.width, cv.height];
+    if (hc.width !== w || hc.height !== h) ((hc.width = w), (hc.height = h));
+    hc.style.height = `${cv.clientHeight}px`;
+    const x = hc.getContext('2d')!;
+    x.setTransform(1, 0, 0, 1, 0, 0);
+    x.clearRect(0, 0, w, h);
+    if (none) return;
+    awake = Math.max(awake, time + 0.3);
+    const a = rd.project([-50, 0, 0]), b = rd.project([50, 0, 0]);
+    const room: Room = { w, h, dpr, mm: Math.hypot(b[0] - a[0], b[1] - a[1]) / 100, most: 0.34 };
+    holding.draw(x, room, now);
+  }
+
   let running = false, last = 0, over = false;
   const frame = (now: number) => {
     if (over) return;
@@ -735,6 +791,7 @@ async function boot(): Promise<void> {
     if (over) return;
     talk();
     draw();
+    drawHands(now);
     running = time < awake;
     if (running) requestAnimationFrame(frame);
   };

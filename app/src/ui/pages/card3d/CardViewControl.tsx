@@ -5,7 +5,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useRenderMode } from '../../../state/renderMode';
-import { edgeAt, holdable, holdEdge, leaveCardView,onCardMove, seenNow, showCard, thetaNow, useCardView, type CardPose } from './cardView';
+import type { HandsOver } from '../../../hands/over';
+import { useHands } from '../../../hands/settings';
+import { whose } from '../../../hands/who';
+import { cardHands, edgeAt, holdable, holdEdge, leaveCardView, onCardMove, seenNow, showCard, swung, thetaNow, useCardView, type CardPose } from './cardView';
 import { eyeProjector } from './project';
 import './card3d.css';
 
@@ -21,6 +24,7 @@ export function CardViewControl() {
   const anchor = useRef<HTMLDivElement>(null);
   // the strip goes away with the fold: so does the view
   useEffect(() => () => leaveCardView(), []);
+  useEffect(() => (void cardHands.ready(), useHands.subscribe(() => void cardHands.ready())), []);
   useEffect(() => {
     if (!pose) return;
     const onKey = (e: KeyboardEvent) => {
@@ -38,9 +42,38 @@ export function CardViewControl() {
           {p.label}
         </button>
       ))}
-      {pose && host ? createPortal(<EdgeGrip />, host) : null}
+      {pose && host ? createPortal(<><EdgeGrip /><EdgeHand /></>, host) : null}
     </div>
   );
+}
+
+/** View > Show hands: the hand that swings the front, at the middle of its free edge. */
+function EdgeHand() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const el = ref.current!;
+    let hands: HandsOver | null = null;
+    const place = () => {
+      const seen = seenNow(), orbit = useRenderMode.getState().orbit;
+      if (!seen || !orbit || !el.clientWidth) return null;
+      const at = eyeProjector({ ...seen, orbit, viewW: el.clientWidth, viewH: el.clientHeight }), n = seen.edge.length;
+      const [a, b, mid] = [at(seen.edge[0]), at(seen.edge[n - 1]), at(seen.edge[n >> 1])], [p, q] = [seen.edge[0], seen.edge[n - 1]];
+      return { mid, in: at(seen.target), scale: Math.hypot(b[0] - a[0], b[1] - a[1]) / (Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) || 1) };
+    };
+    const wake = () => {
+      const m = cardHands(), by = swung();
+      if (!m || (!by && !hands)) return;
+      hands ??= new m.HandsOver(el, whose(), (w, h, dpr) => ({ w, h, dpr, mm: (place()?.scale ?? 1) * dpr }), (_, dpr) => {
+        const now = swung(), p = now && place();
+        return { lead: p ? { at: [p.mid[0] * dpr, p.mid[1] * dpr], into: [p.in[0] - p.mid[0], p.in[1] - p.mid[1]], aimed: now === 'aimed' } : null };
+      });
+      hands.wake();
+    };
+    wake();
+    const off = onCardMove(wake);
+    return () => (off(), hands?.stop());
+  }, []);
+  return <canvas ref={ref} className="card3d-hand" aria-hidden="true" data-testid="card-hand" />;
 }
 
 /** A line along the free edge of the front, wide enough to take hold of. */

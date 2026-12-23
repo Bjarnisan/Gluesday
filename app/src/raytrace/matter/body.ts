@@ -14,12 +14,13 @@ import { WOOL_FIBRE, WOOL_WGSL } from './wool';
 import { MAT_HEIGHT, MAT_MM, MAT_SLOPE } from './fibres';
 import { GLEAM_WGSL } from './gleam';
 import { GLITTER_WGSL } from './glitter';
+import { MOST_MARKS, NATURE_WGSL } from './nature';
 import { MATTER_FLOATS } from './table';
 import { FOIL_PATCH_MM } from '../../three/material/noise';
 import { COLOURS, DEPTHS, DEPTH_ROW } from './walk';
 
 export const BODY_BINDINGS = /* wgsl */ `
-struct Matter { kind: f32, depth: f32, free: f32, mat: f32, relief: f32, dye: f32, gloss: f32, f0: f32, seed: f32, wall: f32, sd: f32, pad1: f32 };   // ${MATTER_FLOATS} floats
+struct Matter { kind: f32, depth: f32, free: f32, mat: f32, relief: f32, dye: f32, gloss: f32, f0: f32, seed: f32, wall: f32, sd: f32, pad1: f32, nature: vec4f, pulp: vec4f, white: vec4f, marks: array<vec4f, ${MOST_MARKS}> };   // ${MATTER_FLOATS} floats
 @group(0) @binding(13) var<storage, read> matter: array<Matter>;
 @group(0) @binding(14) var matTex: texture_2d_array<f32>;
 @group(0) @binding(15) var walkTex: texture_2d<f32>;
@@ -78,7 +79,7 @@ const STOPPED = 0.27;    // times the root of the relief: share of the light tha
 const MAT_TURN = mat2x2f(0.8290376, 0.5591929, -0.5591929, 0.8290376);
 fn matTap(M: Matter, p: vec2f, lod: f32) -> Fibre {
   // two mats of unlike size laid over each other: the tile does not show
-  let q = p + fract(M.seed * vec2f(7.13, 13.7)) * 97.0; let ly = i32(M.mat);
+  let q = p / select(1.0, M.nature.x, M.nature.x > 0.0) + fract(M.seed * vec2f(7.13, 13.7)) * 97.0; let ly = i32(M.mat);
   let a = textureSampleLevel(matTex, paperSamp, q / ${MAT_MM}.0, ly, lod) * 255.0 / 127.0 - 1.003937;
   let b = textureSampleLevel(matTex, paperSamp, (MAT_TURN * q) / ${(MAT_MM * 1.31).toFixed(3)} + 0.37, ly, lod) * 255.0 / 127.0 - 1.003937;
   return Fibre((a.xy + (b.xy * MAT_TURN) * 0.76) * (0.75 * ${MAT_SLOPE} * M.relief), 0.75 * (a.z + b.z), (a.w + b.w) * (0.75 * ${MAT_HEIGHT} * M.relief));
@@ -104,8 +105,22 @@ fn fibresOpen(M: Matter, p: vec2f, h0: f32, w: vec3f, ng: vec3f) -> bool {
 var<private> fibres: Matter;
 var<private> fibreH: f32;
 var<private> fibreLod: f32;
+/** Light left the paper here, under clear glue this deep (w, mm; 0: it did not). */
+var<private> bed: vec4f;
+fn solidBelow(o: vec3f, d: vec3f, far: f32) -> Hit {
+  var h = Hit(0.0, NONE, 0.0, 0.0);
+  for (var i = 0; i < 13; i++) { h = traceRay(/*?leaf*/outPos(/*!*/o/*?leaf*/)/*!*/, /*?leaf*/outDir(/*!*/d/*?leaf*/)/*!*/, h.t, far, false, h.tri); if (h.tri == NONE || (tris[h.tri].mat & FILM) == 0u) { break; } }
+  return h;
+}
 /** Does a ray that leaves here towards w get past the higher fibres round it? */
-fn fibresLet(p: vec3f, w: vec3f, ng: vec3f) -> bool { return fibreH > 0.5 || fibres.kind < 0.5 || fibresOpen(fibres, p.xy, fibreH, w, ng); }
+fn fibresLet(p: vec3f, w: vec3f, ng: vec3f) -> bool {
+/*?clear*/  if (bed.w > 0.0) {
+    // (from the skin of clear glue it still has to get down to its bed: a sheet that stands in or beside the glue is in the way. Without this the shadow
+    //  along an edge broke off where the glue began, and what was left on bare card looked like stains. Straight, not bent as glue would: with the true,
+    //  narrower shadow the bare spots still stood out)
+    if (dot(w, ng) > 0.0 && solidBelow(bed.xyz, w, max(4.0, bed.w)).tri != NONE) { return false; }
+  }/*!*/
+  return fibreH > 0.5 || fibres.kind < 0.5 || fibresOpen(fibres, p.xy, fibreH, w, ng); }
 fn absorption(depth: f32, col: vec3f) -> vec3f {
   let y = clamp(${DEPTH_ROW}, 0.0, ${DEPTHS - 1}.0); let y0 = i32(min(floor(y), ${DEPTHS - 2}.0)); let fy = y - f32(y0);
   var o = vec3f(0.0);
@@ -123,8 +138,12 @@ struct Dye { base: vec3f, ink: vec3f };
 var<private> uvMm: mat2x2f;
 /** Ink creeps along the fibres before it dries: the picture is looked up a little beside the point, so edges in it fray. mm */
 const CREEP = 0.05;
+const MISSED = 0.055;   // mm
+const STREAKS = 0.075;
+const HAIRS = 0.3;
 const INK_UNEVEN = 0.2;
 const TIPS = 0.0095;   // how much the pale tips add on average: taken off everywhere, so that a print keeps its colour
+${NATURE_WGSL}
 fn dyeAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
   // the clouds of a sheet (where fibres lie closer) and how high this fibre stands, in its own spread
   var cloud = 0.0; var blotch = 0.0; let high = clamp(f.h / max(1e-5, M.sd * M.relief), -4.0, 4.0);
@@ -133,7 +152,15 @@ fn dyeAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
   let printed = m.sheet.w > 0.5;
   var at = uv;
   if (printed) { at = clamp(uv + uvMm * (select(CREEP, 0.4 * CREEP, m.sheet.w > 1.5) * (vec2f(vnoise(mm * 8.0), vnoise(mm * 8.0 + 31.0)) + 0.7 * vec2f(vnoise(mm * 23.0 + 5.0), vnoise(mm * 23.0 + 57.0)))), vec2f(0.0), vec2f(1.0)); }
-  if (m.layer >= 0) { col *= textureSampleLevel(atlas, samp, m.uv.xy + at * m.uv.zw, m.layer, 0.0).rgb; }
+  if (m.layer >= 0) {
+    var c = textureSampleLevel(atlas, samp, m.uv.xy + at * m.uv.zw, m.layer, 0.0).rgb;
+    // (the inks are laid one after the other and never quite on top of each other: a hair of colour along what is dark)
+    if (printed && (m.sheet.w < 1.5 || m.sheet.w > 2.5)) {
+      let a = 6.2831853 * fract(M.seed * 31.7); let e = uvMm * (MISSED * vec2f(cos(a), sin(a)));
+      c.x = textureSampleLevel(atlas, samp, m.uv.xy + clamp(at + e, vec2f(0.0), vec2f(1.0)) * m.uv.zw, m.layer, 0.0).x; c.z = textureSampleLevel(atlas, samp, m.uv.xy + clamp(at - e, vec2f(0.0), vec2f(1.0)) * m.uv.zw, m.layer, 0.0).z;
+    }
+    col *= c;
+  }
   col = min(col, vec3f(0.97));
   if (printed) { col = printInPaper(m, col, mm, Detail(vec4f(0.0), vec2f(0.0), vec2f(1.6 * high, blotch), cloud, 0.0, 0.0, 0.0, 0.0, 1.0), px); }
   // (the app's colours are what a sheet looks like, its sheen included)
@@ -143,25 +170,30 @@ fn dyeAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
   let bare = m.sheet.rgb / (1.0 - again + again * m.sheet.rgb);
   if (!printed) {
     // dye settles where the pulp is dense. White has none to settle
-    let cl = m.form.y * cloud + m.form.z * blotch;
-    return Dye(col * exp(cl * min(-log(max(col, vec3f(1e-3))), vec3f(1.0))), vec3f(1.0));
+    // (all colours alike: more and less dye made the clouds of yellow card orange and green)
+    var cl = m.form.y * cloud + m.form.z * blotch; let own = clamp(dot(col, vec3f(0.2126, 0.7152, 0.0722)), 0.02, 1.0);
+    if (M.pulp.x > 0.0) { cl += M.pulp.x * flocs(M, mm, M.pulp.y); }
+    if (M.nature.y > 0.0) { cl += STREAKS * M.nature.y * streaks(M, mm); }
+    var c = col * exp(cl * min(-log(own), 1.0));
+    if (M.nature.w > 0.0) { let k = HAIRS * M.nature.w * hairs(M, mm, px) * min(-log(own), 1.0); c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(k, 0.0, 0.6)) * exp(min(k, 0.0)); }
+    let t = markTone(M, mm); c = mix(c, sqrt(max(c, vec3f(1e-4))) * 0.94, clamp(t.y * min(-log(own), 1.0), 0.0, 0.5)) * (1.0 - t.x * vec3f(0.9, 1.0, 1.15));
+    // undyed specks, 0.1 to 0.2 mm, at random (as Standard's: render/shaders/piece.ts)
+    if (m.incl.z > 0.0) { let sp = max(0.0, 0.5 * vnoise(mm / 0.11) + 0.5 * vnoise(mat2x2f(0.8, 0.6, -0.6, 0.8) * mm / 0.13 + 5.0) - 0.54); c = mix(c, pow(max(c, vec3f(1e-4)), vec3f(0.75)), clamp(1.5 * sp * sp * m.incl.z * (1.0 - smoothstep(0.1, 0.2, px)), 0.0, 1.0)); }
+    return Dye(c, vec3f(1.0));
   }
   // ink does not reach the bottom of the deepest gaps
   var ink = clamp(col / max(bare, vec3f(1e-3)), vec3f(1e-3), vec3f(1.0));
   // no two fibres take the same amount, and the densest clumps drink most. (the last term keeps the mean what it was)
   let li = log(ink); let ds = INK_UNEVEN * TONE_SD * li;
-  ink = min(vec3f(1.0), exp(li * (1.0 + clamp(INK_UNEVEN * f.tone, -0.45, 0.6) + 0.045 * clamp(blotch + 0.6 * cloud - 0.35, -2.5, 2.5)) - 0.5 * ds * ds));
+  // the head goes to and fro: bands, a little more and a little less; and the drops of a pale tone lie at random (seen as grain, most in the middle tones)
+  var laid = 0.0; if (m.sheet.w < 1.5) { laid = 0.11 * (vnoise(vec2f(mm.x * 0.02, mm.y / 0.85) + 40.0 * M.seed) - 0.5) + 0.22 * (0.6 * vnoise(mm / 0.17) + 0.4 * vnoise(mm / 0.34 + 9.0) - 0.5) * (1.0 - 0.6 * smoothstep(0.7, 2.4, -(li.x + li.y + li.z) / 3.0)); }
+  ink = min(vec3f(1.0), exp(li * (1.0 + laid + clamp(INK_UNEVEN * f.tone, -0.45, 0.6) + 0.045 * clamp(blotch + 0.6 * cloud - 0.35, -2.5, 2.5)) - 0.5 * ds * ds));
   // the tips of the fibres that stand out most were hardly wetted
   ink = max(0.7 * ink, mix(ink, vec3f(1.0), 0.16 * smoothstep(1.9, 3.0, high) - TIPS));
   return Dye(min(bare, vec3f(0.97)), mix(ink, vec3f(1.0), 0.3 * smoothstep(2.5, 3.4, -high - 0.2 * blotch)));
 }
 /** Where light that went in comes out: the point, the surface there, what is left of each colour. */
 struct Exit { p: vec3f, n: vec3f, ng: vec3f, w: vec3f, h: f32, back: bool, mat: u32, uv: vec2f };
-fn solidBelow(o: vec3f, d: vec3f, far: f32) -> Hit {
-  var h = Hit(0.0, NONE, 0.0, 0.0);
-  for (var i = 0; i < 13; i++) { h = traceRay(/*?leaf*/outPos(/*!*/o/*?leaf*/)/*!*/, /*?leaf*/outDir(/*!*/d/*?leaf*/)/*!*/, h.t, far, false, h.tri); if (h.tri == NONE || (tris[h.tri].mat & FILM) == 0u) { break; } }
-  return h;
-}
 fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f32) -> Exit {
   let M = matter[ix];
   let f0 = matTap(M, p.xy, fibreLod);
@@ -219,7 +251,7 @@ fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f3
   let f1 = matTap(M, e.p.xy, fibreLod); e.h = f1.h;
   let d1 = dyeAt(m, M, uv1, e.p.xy, px, f1); e.w *= sqrt(d1.ink);
   e.uv = uv1;
-  if (abs(e.ng.z) > 0.5) { e.n = normalize(e.n - vec3f(f1.slope * sign(e.ng.z), 0.0)); }
+  if (abs(e.ng.z) > 0.5) { e.n = normalize(e.n - vec3f((f1.slope + markSlope(M, e.p.xy)) * sign(e.ng.z), 0.0)); }
   return e;
 }
 ${GLEAM_WGSL}${GLITTER_WGSL}${WOOL_WGSL}${CLEAR_WGSL}${CLEAR_OUT}`;
@@ -246,7 +278,7 @@ export const RELIEF_FIT = /* wgsl */ `  {
 `;
 
 /** In main(), at the start of every stretch of the path. */
-export const BODY_START = /* wgsl */ `      over.on = 0u; skinHit = 0u; fair = 1.0; wr = hash(pixSeed ^ hash(sampleIx * 0x9e3779b9u + b * 0x51ed270bu));
+export const BODY_START = /* wgsl */ `      over.on = 0u; skinHit = 0u; fair = 1.0; bed = vec4f(0.0); wr = hash(pixSeed ^ hash(sampleIx * 0x9e3779b9u + b * 0x51ed270bu));
       even = -1.0; if (b == 0u) { even = fract(f32(hash(pixSeed + 77u) >> 12u) / 1048576.0 + f32(sampleIx) * 0.618034); }
 `;
 
@@ -280,10 +312,11 @@ export const BODY_STEP = /* wgsl */ `
         let k = chipAt(p.xy, m.extra.x * 1.25, m.fleck.w, 3, 0.95, 0.42, NONE, vec2f(0.0), mat2x2f(0.0, 0.0, 0.0, 0.0));
         var dye = m.color; if (m.layer >= 0) { dye *= textureSampleLevel(atlas, samp, m.uv.xy + uv * m.uv.zw, m.layer, 0.0).rgb; }
         s.k = 0.0; s.T = vec3f(0.0); s.pT = 0.0;
-        if (k.on && walkRand() < CARD_GLOW) { s.m = 0.0; s.F0 = vec3f(0.0); s.pS = 0.0; s.R = min(1.5 * dye, vec3f(0.92)); s.n = nOut; s.nd = nOut; }
+        let bare = k.on && cardBare(k);
+        if (k.on && walkRand() < select(CARD_GLOW, BARE_GLOW, bare) + 0.3 * cardLight(dye)) { s.m = 0.0; s.F0 = vec3f(0.0); s.pS = 0.0; s.R = cardGlow(k, dye, bare); s.n = normalize(nOut - vec3f(0.6 * k.lean * sign(ng.z), 0.0)); s.nd = s.n; }
         else if (k.on) {
           var bent = normalize(nOut - vec3f(k.lean * sign(ng.z), 0.0)); if (dot(bent, wo) < 0.05) { bent = nOut; }
-          s.n = bent; s.nd = bent; s.a = CHIP_ROUGH; s.w = 1.0; s.m = 1.0; s.R = vec3f(0.0); s.pS = 1.0; s.F0 = chipMirrors(dye, clamp(dot(bent, wo), 0.0, 1.0), k.deep);
+          s.n = bent; s.nd = bent; s.a = select(CHIP_ROUGH, BARE_ROUGH, bare); s.w = 1.0; s.m = 1.0; s.R = vec3f(0.0); s.pS = 1.0; s.F0 = chipMirrors(select(dye, vec3f(0.92), bare), clamp(dot(bent, wo), 0.0, 1.0), k.deep);
         } else { s.m = 0.0; s.F0 = vec3f(0.0); s.pS = 0.0; s.R = 0.8 * dye; s.n = nOut; s.nd = nOut; }
         if (b == 0u) { sN += vec4f(s.n - ns, 0.0); sA += vec4f(thr / fair * (s.F0 + s.R - col), 0.0); }
       }
@@ -297,7 +330,7 @@ export const BODY_STEP = /* wgsl */ `
         // the outside: each fibre with its own small shine
         if (M.wall < 0.5) {
           let f = matTap(M, p.xy, fibreLod); fibreH = f.h;
-          if (abs(ng.z) > 0.5) { s.n = normalize(s.n - vec3f(f.slope * sign(ng.z), 0.0)); }
+          if (abs(ng.z) > 0.5) { s.n = normalize(s.n - vec3f((f.slope + markSlope(M, p.xy)) * sign(ng.z), 0.0)); }
           if (s.k <= 0.0) { s.a = M.gloss; s.F0 = vec3f(M.f0); }
           // toner is plastic, melted on: smooth and a little glossy where it lies thick
           if (m.sheet.w > 1.5 && m.sheet.w < 2.5) {
@@ -314,6 +347,8 @@ export const BODY_STEP = /* wgsl */ `
         else {
           var e: Exit; var last = Exit(p, nOut, ng, vec3f(1.0), 0.0, false, ix, uv);
           thr *= (1.0 - shineF) / (1.0 - go);
+          // (white paper loses next to nothing on its way through the sheet, so its own white cannot be a matter of dye: it was cut off there, and every white came out the same)
+          if (M.white.w > 0.5) { let own = whiteAt(M, p.xy); if (b == 0u) { sA += vec4f(thr / fair * col * (own - 1.0), 0.0); } thr *= own; }
           for (var r = 0u; r < 24u; r++) {
             e = bodyWalk(m, ix, last.p, last.uv, nOut, ng, pxMm); thr *= e.w;
             if (over.on == 0u || e.back || e.mat != ix || max(thr.x, max(thr.y, thr.z)) < 1e-4) { break; }
@@ -329,13 +364,14 @@ export const BODY_STEP = /* wgsl */ `
             // out of the skin of what lies on it
             let beside = vec3f((e.p - over.p).xy, 0.0); up = over.p + select(vec3f(0.0), beside, length(beside) < 3.0);
             // (clear glue does not shade its bed: that lies flat below and gets its light through it. Tape scatters, and does)
+            if (!over.film) { bed = vec4f(e.p, over.deep); }
             fibreH = 1.0; s.n = select(e.ng, over.n, over.film); if (cockled > 0.0 && !over.film) { s.n = normalize(s.n - vec3f(cockled * cockle(e.p.xy), 0.0)); } s.nd = s.n;
           }
         }
       }
 `;
 /** In main(), before the next ray starts: light stopped between the fibres is scattered once more there. */
-export const BODY_BOUNCE = /* wgsl */ `      gleam = min(vec3f(1.0), gMirror / max(f, vec3f(1e-9)));
+export const BODY_BOUNCE = /* wgsl */ `      gleam = min(vec3f(1.0), gMirror / max(f, vec3f(1e-9))); gleamRoof = select(1.0, 0.1, skinHit == 2u); gleamWave = skinHit == 0u && s.m < 0.5;
       if (!fibresLet(p, wi, ng)) {
         thr *= max(col, vec3f(0.02)); wi = cosineDir(rand2(), ng); mirrored = vec3f(0.0); gleam = vec3f(0.0);
       }
