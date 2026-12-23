@@ -450,7 +450,8 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     return { seed: hashSeed(input.project.id, 'raytrace'), ...handled(input.project), tapeTurn: new Map(input.layers.map(({ layer: l, layerMatrix: m }) => [l.id, Math.atan2(m[1], m[0])])),
       tape: new Map(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), glitter: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))),
       yarn: new Map(input.layers.flatMap(({ layer: l, layerMatrix: m, built }) => {
-        if (l.kind !== 'craft' || l.craft !== 'yarn') return [];
+        // (burnt yarn stays the picture: what the fire took is only in there)
+        if (l.kind !== 'craft' || l.craft !== 'yarn' || l.burn) return [];
         const px = input.project.canvas.dpi / 25.4, by = built?.buildScale ?? 1, spec = craftSpec(input.project, l, by), big = Math.abs(l.transform.scale);
         return [[l.id, { lines: () => yarnLines(spec, px * by).map((q) => ({ ...q, lift: q.lift.map((v) => v * big) })), look: { sizeMm: l.sizeMm * big, soft: l.yarn !== 'cord', seed: spec.seed }, to: (x: number, y: number): [number, number] => [(m[0] * x + m[3] * y) * by + m[6] / px, (m[1] * x + m[4] * y) * by + m[7] / px] }] as const];
       })),

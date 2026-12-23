@@ -313,13 +313,17 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
 - The cut side of a burnt card is charred wherever the outline is no longer the card's own (`fromScene3d.ts` `charredWall`).
 - Thread and yarn have light and grooves painted in; traced light darkened them a second time. `craft.ts` `evened` takes most of the painted shade back,
   and their sides are whole (the soft rim of the picture, drawn down the sides, was a comb of white lines).
-- In a photo yarn is no picture any more (`yarn.ts`): three plies (cord) or four (wool) wound round each other, each with strands that turn the other way, and
-  hairs on all sides that rest on the card, and a nap of short fibres along the strands (without it the plies looked like modelling clay). It lies along the line
-  the other views draw (`yarnLines` in `craftbox/sprites.ts`), but no bend is tighter than about its own width: short kinks go, wide bends stay. Real yarn on a card is
-  about 3.4 mm thick (the sheet taken for US letter), with ridges 0.6 of that apart, dull, and hardly hairy from where one looks at a card (reference 11).
-  Ours were 2.5 widths apart before. How many hairs, and how deep the grooves are, is by eye.
-- White glue squeezed out beside it (`squeezed.ts`): a long bead on one side, only from a hand below about Weekend crafter, where Standard paints its dabs. It is a
-  bead like all other wet white glue: domed, pressed flat under the plies themselves (under the yarn's old relief, which is wider, a crushed strip of it stayed in sight), with that material. How steeply it meets the paper has no rule of its own.
+- In a photo yarn is no picture any more (`yarn.ts`): plies wound round each other, each with strands that turn the other way, a nap of short fibres along them,
+  and hairs on all sides that rest on the card. It lies along the line the other views draw (`yarnLines` in `craftbox/sprites.ts`), but no bend is tighter than
+  about its own width: short kinks go, wide bends stay. Measured in real photos (references 07, 11, 12, 18): about 3.4 mm thick (the sheet taken for US letter),
+  dull, ridges about 0.8 of that apart at some 30 degrees to it, in some wools hardly there, and from where one looks at a card no single hair is seen.
+  Wool is no rope: six loose plies whose twist drifts and which swell and thin out. Cord is three hard, even plies, ridges 0.6 of its width apart.
+  How much the twist drifts, how many hairs, and how deep the grooves are, is by eye.
+- Each ply carries a picture of fibres made in code (`yarnFibres`), wound along with its strands; the colour is divided by its mean, so the yarn keeps its own.
+  Without it the plies looked like modelling clay. Where yarn is cut the plies are closed. Burnt yarn stays the old picture: only that knows what the fire took.
+- White glue squeezed out beside it (`squeezed.ts`): a long, flat bead on one side, 5 to 16 mm as on the real letter K, only from a hand below about Weekend
+  crafter, where Standard paints its dabs. Its foot meets the paper at some 20 to 25 degrees, which is a guess, not a measurement. It is pressed flat under the
+  plies themselves: under the yarn's old relief, which is wider, a crushed strip of it stayed in sight.
 - The burr's inner flank looks back over the face. Its normals must follow the winding, not "outwards": faces are one-sided, so a wrong
   one is a hole, seen as broken white lines along the cut.
 - `scripts/raytrace-shape.mjs` shoots close-ups in either quality under a low lamp.
