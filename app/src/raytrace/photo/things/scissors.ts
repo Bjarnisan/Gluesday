@@ -119,7 +119,7 @@ export function scissors(rnd: () => number, textures: RtTexture[], kind: 'adult'
   const child = kind === 'child';
   const tex = (t: RtTexture): number => textures.push(t) - 1;
   const name = pick(rnd, ['', 'TIRVO STAINLESS', 'STAINLESS STEEL', '']), face = tex(steelFace(rnd, name, false, child ? 0 : 0.5, child)), plain = tex(steelFace(rnd, '', rnd() < 0.6, child ? 0 : 0.5, child)), scuff = tex(scuffed(rnd));
-  const steel = stuff([0.52, 0.5, 0.47], 0.1, 0.04, { metal: 1, texture: face }), bevelled = stuff([0.46, 0.45, 0.43], 0.16, 0.04, { metal: 1, texture: face });
+  const steel = stuff([0.52, 0.5, 0.47], child ? 0.1 : 0.045, 0.04, { metal: 1, texture: face }), bevelled = stuff([0.46, 0.45, 0.43], child ? 0.16 : 0.09, 0.04, { metal: 1, texture: face });
   const under = [{ ...steel, texture: plain }, { ...bevelled, texture: plain }] as const;
   const edge = stuff([0.3, 0.3, 0.3], 0.3, 0.04, { metal: 1 }), worn = stuff([0.34, 0.33, 0.31], 0.34, 0.04, { metal: 1 });
   const colours = child ? pick(rnd, [['#c4211f', '#e8b51e'], ['#1457b8', '#e8b51e'], ['#1f8a46', '#e86a1c'], ['#d9481a', '#17726c']]) : pick(rnd, [['#202225', '#53575c']]);
@@ -134,6 +134,12 @@ export function scissors(rnd: () => number, textures: RtTexture[], kind: 'adult'
   /** The top of the steel at the pivot: the screw sits on it. */
   let top = 0;
 
+  // where fingers have been the mirror is duller, in two steps so that a smear has no hard rim
+  const prints = new Map<string, RtMaterial>(), fingered = (m: RtMaterial, s: number): RtMaterial => {
+    if (s <= 0.55) return m;
+    const rough = s > 0.68 ? 0.11 : 0.07, key = `${rough} ${m.roughness} ${m.texture}`;
+    return prints.get(key) ?? prints.set(key, { ...m, roughness: Math.max(m.roughness, rough) }).get(key)!;
+  };
   for (const way of [-1, 1]) {
     const c = Math.cos(way * open), s = Math.sin(way * open);
     // (its own side is +y before mirroring; then it is turned open)
@@ -150,11 +156,11 @@ export function scissors(rnd: () => number, textures: RtTexture[], kind: 'adult'
       return -0.7 + tipW + (W - tipW) * (1 - f ** (child ? 2.6 : 1.7)) + bulge - (tipW / 2) * (1 - cap(x));
     };
     const bevelW = (x: number): number => Math.min(child ? 3.6 : 4, 0.46 * (b(x) - e(x))) * smooth((x + 6) / 10) ;
-    // the upper blade lies on the lower; both come down a little towards the point, which stays off the table
-    const low = (x: number): number => (way > 0 ? 3.4 + T + 0.2 : 3.4) - 1.6 * clamp(x / L);
+    // the upper blade lies on the lower at the pivot; open, both come down to the table at their points
+    const low = (x: number): number => (way > 0 ? 3.4 + T + 0.2 : 3.4) - (child ? 1.6 : way > 0 ? 3.45 + T : 3.25) * clamp(x / L);
     const thick = (x: number): number => T * (1 - 0.4 * clamp(x / L));
     /** The steel goes back into the plastic and no further. */
-    const x0 = -shank + (child ? 8 : 13);
+    const x0 = -shank + (child ? 8 : 9);
     const back = child ? 0.5 : 0.9;
     const waves = noise(rnd, 7, 1), lean = noise(rnd, 1, 26), along = noise(rnd, 4, 1);
     if (way > 0) top = low(0) + T;
@@ -166,7 +172,7 @@ export function scissors(rnd: () => number, textures: RtTexture[], kind: 'adult'
       const r = back * Math.min(1, width / 3), in_ = d - (width - r);
       return in_ > 0 ? 1 - 0.55 * (1 - Math.sqrt(Math.max(0, 1 - (in_ / r) ** 2))) : 1;
     };
-    const rubbed = noise(rnd, 9, 1);
+    const rubbed = noise(rnd, 9, 1), smear = noise(rnd, 9, 3);
     type Strip = [from: (x: number) => number, to: (x: number) => number, look: RtMaterial, cells: number];
     const width = (x: number): number => b(x) - e(x), flatEnd = (x: number): number => width(x) - back * Math.min(1, width(x) / 3);
     const flat = way > 0 ? steel : under[0];
@@ -181,8 +187,11 @@ export function scissors(rnd: () => number, textures: RtTexture[], kind: 'adult'
         const du = 0.004, p = sub(point(Math.min(1, u + du), v), point(Math.max(0, u - du), v)), q = sub(point(u, Math.min(1, v + 0.02)), point(u, Math.max(0, v - 0.02)));
         let n = unit(cross(p, q));
         if (n[2] < 0) n = [-n[0], -n[1], -n[2]];
-        // the wheel's lines tilt the surface across the blade, finely; along it the steel only waves: a mirror that is sharp one way
-        const calm = child ? 0.3 : 0.6, across = (lean(0, d / W) - 0.5) * 0.035 + (waves(u, 0) - 0.5) * 0.1 * calm + (d / Math.max(1, b(x) - e(x)) - 0.5) * 0.3 * calm * way, length = (along(u, 0) - 0.5) * 0.14 * calm;
+        // The wheel's lines tilt the surface across the blade, finely; along it the steel only waves. No blade is flat either: it is
+        // crowned across, bent along and rolled its own way, so a window shows in it as a streak with an edge and the rest mirrors the room.
+        const over = d / Math.max(1, b(x) - e(x)) - 0.5, calm = child ? 0.3 : 0.6;
+        const across = (lean(0, d / W) - 0.5) * 0.035 + (waves(u, 0) - 0.5) * 0.1 * calm + over * (child ? 0.3 * calm * way : 0.75) + (child ? 0 : 0.09 * way + 0.16 * (u - 0.5) * way);
+        const length = (along(u, 0) - 0.5) * 0.14 * calm + (child ? 0 : 0.5 * (u - 0.45));
         const t = turned(1, 0, 0), y = turned(0, 1, 0);
         n = unit([n[0] + y[0] * across + t[0] * length, n[1] + y[1] * across + t[1] * length, n[2]]);
         const vv = clamp(d / (W + 1.6));
@@ -190,7 +199,8 @@ export function scissors(rnd: () => number, textures: RtTexture[], kind: 'adult'
       }, (u, v) => {
         const x = x0 + (L - x0) * u, d = from(x) + (to(x) - from(x)) * v;
         const rr = Math.hypot(x, e(x) + d);
-        return way > 0 && rr > 5.2 && rr < 8 && rubbed(Math.atan2(e(x) + d, x) / 6.3 + 0.5, 0) > 0.45 ? worn : look;
+        if (way > 0 && rr > 5.2 && rr < 8 && rubbed(Math.atan2(e(x) + d, x) / 6.3 + 0.5, 0) > 0.45) return worn;
+        return child ? look : fingered(look, smear(u, v));
       });
     }
     // the two sides of the plate: the edge (very low) and the back

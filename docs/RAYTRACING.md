@@ -490,7 +490,13 @@ is left out of that picture, and "Only the card" has none. A card that stands or
 
 The scissors (`things/scissors.ts`) are two ground steel blades under a slotted screw and two moulded handles built from one outline each.
 They were judged cut out on black among photographs of real ones: the black adult's pair holds up; a child's pair and orange handles are
-still picked out, so cards get the black pair. In the picture the blades still burn out to flat white where they mirror the lamp.
+still picked out, so cards get the black pair.
+
+A flat polished blade mirrors the window all over and reads as white paper, whatever colour the steel is given. So no blade is flat:
+each is crowned across, bent along and rolled its own way (in the normals), which leaves the lamp as a streak with an edge and lets the
+rest mirror the room; the surface is a little rough, and duller in smears. Both points come down to the table. Checked in the picture
+under six lights: no blade is white all over, though under the snow light much of a blade is still pale. Still short of a photograph:
+real blades look more satin and grainy, and the handles end at the steel in a slanted stub.
 
 ## If we want a Python tracer as well
 
