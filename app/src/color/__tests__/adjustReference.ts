@@ -1,7 +1,8 @@
 /**
  * The photo colour code as it was before the speed-up (main a61c8f92, color/adjust.ts): the whole 25-step cube computed for every
- * setting, then the plain per-byte loop. Kept only so the tests can prove the fast path gives the same bytes. It shares the
- * per-colour maths (oklab.ts, media.ts and the curves in adjust.ts) with the real code, so it checks the speed-up, not the maths.
+ * setting, then the plain per-byte loop. Kept only so the tests (adjustSpeed.test.ts) and tests/budget/photoColour.mjs can prove
+ * the fast path gives the same bytes. It uses oklab.ts, media.ts and the curves of adjust.ts as they are, but has its own copy of
+ * the cube and of one colour's maths (editColour): a deliberate change to those in adjust.ts has to be made here too.
  * Do not use it outside tests.
  */
 import type { PhotoAdjust } from '../../model/types';
