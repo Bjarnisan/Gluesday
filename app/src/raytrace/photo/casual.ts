@@ -95,8 +95,8 @@ export function casual(a: PhotoAngle, id: string, take: number, card: { w: numbe
  */
 const uneven = (u: number): number => (u < 0.47 ? mix([0.08, 0.4], u / 0.47) : mix([0.55, 1], (u - 0.47) / 0.53)); // (the second lamp, places/second.ts, takes some of it back)
 export function lightOf(id: string, take: number): ShotLight {
-  const u = dice(hash32(hashed(id), 77), take);
-  return { high: mix([0.1, 1], u(0)), loss: take ? uneven(u(1)) : mix([0.5, 0.8], u(1)), turn: mix([-0.55, 0.5], u(2)), room: mix([0.1, 0.42], u(3) ** 1.5), tint: mix([-1.6, 1.4], u(4)) };
+  const u = dice(hash32(hashed(id), 77), take), hard = take ? (u(5) < 0.5 ? mix([0, 0.35], 2 * u(5)) : mix([0.6, 1], 2 * u(5) - 1)) : mix([0.55, 0.85], u(5));
+  return { high: mix([0.1, 1], u(0)), loss: take ? uneven(u(1)) : mix([0.5, 0.8], u(1)), turn: mix([-0.55, 0.5], u(2)), room: mix([0.1, 0.42], u(3) ** 1.5) * (1 - 0.5 * hard), tint: mix([-1.6, 1.4], u(4)), hard };
 }
 
 /** How little light the phone has to work with: grain. */
@@ -122,6 +122,6 @@ export function whiteOf(a: Pick<PhotoAngle, 'white'>, night: number): V3 {
   // (bluish white has less red too, or it would be lilac; that happens in real photos, but as seldom as pink)
   const pink = green < 0 && warm < 0 ? 0 : green;
   // (by day it starts out a little warm: white paper itself is bluish, and in photos of it red and blue are about even)
-  const r = (lampLit ? 1.014 : 1.045) + WHITE_MISS * (warm * (lampLit ? 0.044 : warm > 0 ? 0.02 : 0.09) - 0.014 * pink), b = (lampLit ? 0.95 : 0.93) - WHITE_MISS * (warm * (lampLit ? (warm > 0 ? 0.2 : 0.08) : warm > 0 ? 0.19 : 0.1) + 0.013 * pink);
+  const r = (lampLit ? 1.014 : 1.045) + WHITE_MISS * (warm * (lampLit ? 0.044 : warm > 0 ? 0.02 : 0.09) - 0.014 * pink), b = (lampLit ? 0.95 : 0.93) - WHITE_MISS * (warm * (lampLit ? (warm > 0 ? 0.2 : 0.08) : warm > 0 ? 0.17 : 0.115) + 0.013 * pink);
   return [r, 1, b];
 }

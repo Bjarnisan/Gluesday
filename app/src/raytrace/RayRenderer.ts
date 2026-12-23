@@ -460,7 +460,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     if (flash) flashAt(flash, own.camera, body?.face ?? [w / 2, h / 2, top], 45, flatOf);
     // the second light of a shot, from the other side and of another colour (a room round the card brings its own)
     const id = (folded?.project ?? input.project).id, sheet = { w, h, mid: body?.face ?? ([w / 2, h / 2, top] as V3), stands: body?.yaw !== undefined };
-    if (take && !around?.room) addSecond(lamps, sheet, warm, (k) => hash01(id, 'light', take.n, k), take.n);
+    if (take && !around?.room) addSecond(lamps, sheet, warm, (k) => hash01(id, 'light', take.n, k), take.n, light.hard);
     let lit: { lamps: RtLight[]; suns: RtRigLight[]; balance: V3 } | null = null;
     const ofWhite = lamps.lamps[0]?.radiance ?? lamps.suns[0]?.color ?? [1, 1, 1], most = Math.max(...ofWhite, 1e-6), night = nightOf(lamps.key?.kind), white = whiteAt(lamps, [w / 2, h / 2, top], warm), more = shareOut(lamps);
     // (the camera takes away the colour that all light together has in the middle of the card: by day all of it, by a warm lamp a third. The rest is whiteOf)
@@ -517,6 +517,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     t.bright = (take && !angle.clean ? Math.min(0.97, angle.bright * metered(this.staged!.card.get(angle.id) ?? 0, night)) : angle.bright) / taken;
     t.night = flash ? 0 : night;
     t.noise = device.noise;
+    t.finish = [device.edge, device.halo, device.colour, angle.clean ? 0 : device.full];
     t.soft = small || angle.clean ? 0 : (device.soft * long) / 1200;
     t.balance = whiteOf(angle, t.night).map((x, c) => ((x * mixed[c]) / level) * (lit?.balance[c] ?? 1)) as V3;
     t.lamp = ofWhite.map((x) => x / most) as V3;

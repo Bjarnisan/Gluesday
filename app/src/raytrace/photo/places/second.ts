@@ -131,7 +131,8 @@ const tinted = (a: V3, b: V3, y: number): V3 => { const c = a.map((x, k) => x * 
 /** How strongly the colour changes over the card in this shot: every size alike, the calmest is nearly even. The first shot of a card shows it clearly, not strongly. */
 export const wanted = (r: Dice, shot = 1): number => (shot ? CHANGE[0] + (CHANGE[1] - CHANGE[0]) * r('change') : 0.14 + 0.07 * r('change'));
 
-/** The second light of a shot without a room round it. The camera takes the colour of the middle away by itself (light.ts whiteAt). */
-export function addSecond(p: Placed, at: Sheet, warm: V3, r: Dice, shot = 1): void {
-  shareWith(p, across(p, at, r, true), at, hazeOf(p, at.mid, warm), wanted(r, shot));
+/** The second light of a shot without a room round it. The camera takes the colour of the middle away by itself (light.ts whiteAt). hard: ShotLight; beside a
+ *  hard light it gives less, or it would shine into the shadows and make them pale and orange. */
+export function addSecond(p: Placed, at: Sheet, warm: V3, r: Dice, shot = 1, hard = 0): void {
+  shareWith(p, across(p, at, r, true), at, hazeOf(p, at.mid, warm), wanted(r, shot) * (0.85 - 0.55 * hard));
 }
