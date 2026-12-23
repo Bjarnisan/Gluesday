@@ -32,6 +32,16 @@ export function wedge(gap: number, e: number): number {
   return rim + (STEP - rim) * Math.min(1, Math.max(0, e / Math.max(gap, 0.02))) ** 0.5;
 }
 
+/** The same where the skin did not break off but thinned away with the core: one slope from the print to the outline, no drop beside it. */
+const slope = (gap: number, e: number): number => {
+  const rim = 0.55 - 0.5 * smooth(0.1, 1.2, gap);
+  return rim + (1 - rim) * Math.min(1, Math.max(0, e / Math.max(gap, 0.02))) ** 0.9;
+};
+/** How clearly the skin ends in a step, 0..1 along the tear: for some mm it stands and throws a shadow, then it thins out and there is
+ *  nothing to see. A drop of even depth is a line drawn with a pencil. */
+export const stepAt = (u: number, v: number, seed: number): number =>
+  smooth(-0.02, 0.42, 0.8 * fbm2D(u, v, seed ^ 0x53, 5, 2) + 0.45 * fbm2D(u, v, seed ^ 0x2b, 1.3, 2));
+
 /** Width of the band (mm) and how far the back skin is the missing one (0..1), from the three field values of a spot. */
 export function bandAt(edge: number, second: number, crease: number, mm: number): { gap: number; front: number; back: number } {
   if (second > -0.5) return { gap: 0, front: 1e3, back: 0 };
@@ -63,12 +73,10 @@ export function tearOf(field: (ch: number, u: number, v: number) => number, mm: 
       const felt = 0.015 * fbm2D(u, v, seed, 0.9, 2) + 0.035 * fbm2D(u, v, seed ^ 0x35, 0.15, 2);
       // the skin broke fibre by fibre: its edge is sharp and ragged, and stands up a little, more here than there
       const front = b.front + 0.035 * fbm2D(u, v, seed ^ 0x71, 0.12, 2);
-      // (and not everywhere alike: in places the skin thins away over a few tenths and no lip is left, so that white on white shows
-      // only as a faint shadow that comes and goes, not as a drawn line)
-      const stands = smooth(-0.15, 0.45, fbm2D(u, v, seed ^ 0x53, 1.6, 2));
+      const stands = stepAt(u, v, seed);
       const skin = smooth(-0.11 - 0.3 * (1 - stands), 0.03, front);
       const lip = LIP * stands * Math.exp(-(((front - 0.04) / 0.07) ** 2)) * smooth(0.04, 0.15, b.gap);
-      const open = Math.min(0.93, Math.max(0.1, wedge(b.gap, e) + felt * smooth(0.03, 0.2, b.gap)));
+      const open = Math.min(0.93, Math.max(0.1, slope(b.gap, e) + (wedge(b.gap, e) - slope(b.gap, e)) * stands + felt * smooth(0.03, 0.2, b.gap)));
       const shown = open + (1 - open) * skin + lip;
       return b.back > 0 ? shown + (1 - lost(b.front) * sag(u, v, seed) - shown) * b.back : shown;
     },

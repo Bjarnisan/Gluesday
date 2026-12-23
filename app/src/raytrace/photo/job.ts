@@ -4,9 +4,9 @@
  */
 import { create } from 'zustand';
 import type { PixelImage } from '../../engine/renderModes';
-import { hasMechanism } from '../../mech/tag';
+import type { Left } from '../../mech/left';
+import { useMech } from '../../mech/state';
 import { groupIndex } from '../../model/groups';
-import { allLayers } from '../../model/pages';
 import type { Project } from '../../model/types';
 import { workSurfaceForCanvas, type WorkSurface } from '../../render/workSurface';
 import { useStore } from '../../state/store';
@@ -101,18 +101,20 @@ export function shotNow(p: Project): CardShot | null {
 /** What a photo cannot show yet, in a plain sentence. */
 export function notYet(p: Project): string | null {
   if (Object.values(p.popup?.stand ?? {}).some(Boolean)) return 'Photos show the pieces of your pop-up lying flat for now.';
-  if (hasMechanism(allLayers(p))) return 'Photos show doors and moving parts shut for now.';
   if (p.advent) return 'Photos show the card without the doors of the calendar for now.';
   return null;
 }
 
-/** A door that is off while somebody works behind it is hung back first: the photo is of the whole card. */
-async function whole(p: Project): Promise<Project> {
-  if (!p.layers.some((l) => l.moves && (l.moves.off || l.moves.up))) return p;
-  const [{ allShut }, { geoOf }, { engine }] = await Promise.all([import('../../mech/work'), import('../../mech/art'), import('../../engine/Engine')]);
+/** The card as it was left: doors stand open as far as they do on screen, and one that is off while somebody works behind it hangs there wide open. */
+async function whole(p: Project): Promise<{ project: Project; doors: Left }> {
+  const { left } = useMech.getState();
+  if (!Object.keys(left).length && !p.layers.some((l) => l.moves && (l.moves.off || l.moves.up))) return { project: p, doors: {} };
+  const [{ asLeft }, { geoOf }, { engine }] = await Promise.all([import('../../mech/left'), import('../../mech/art'), import('../../engine/Engine')]);
   await engine.whenIdle();
-  return allShut(p, geoOf(engine, p));
+  return asLeft(p, geoOf(engine, p), left);
 }
+/** The card and how its moving parts were left: another photo of the same is one of the same scene. */
+const stamp = (p: Project): string => JSON.stringify([p, useMech.getState().left]);
 
 /** How long a photo takes here, ms. */
 export function guessMs(q: QualityId, speed: number | null, most = Infinity): number | null {
@@ -136,19 +138,19 @@ export async function openPhoto(project: Project): Promise<void> {
 
 async function layOut(project: Project): Promise<void> {
   closeStudio();
-  given = JSON.stringify(project);
+  given = stamp(project);
   card = structuredClone(project);
   const { shot } = get();
   if (!project.opening !== !shot) set({ shot: shotNow(project) });
   if (!anglesOf(get().shot).some((a) => a.id === get().angle)) set({ angle: ANGLES[0].id });
   set({ phase: 'opening', previews: {}, sketches: {}, picture: null, note: null });
   try {
-    const mine = given, shut = await whole(card);
+    const mine = given, { project: hung, doors } = await whole(card);
     if (mine !== given) return;
-    card = shut;
+    card = hung;
     void sketchAll(card);
     const { openStudio } = await import('./session');
-    const s = await openStudio(card, undefined, deskOf(card), get().shot);
+    const s = await openStudio(card, undefined, deskOf(card), get().shot, doors);
     if (!watched) return s.close(), set({ phase: 'closed' });
     studio = s;
     if (get().shot) s.pose(get().shot!); // (chosen anew meanwhile)
@@ -306,7 +308,7 @@ export const giveUp = (): void => work?.stop.abort();
 /** Back to choosing an angle, with the card as it is now. */
 export function another(project: Project): void {
   set({ picture: null, note: null });
-  if (studio && card && project === useStore.getState().project && JSON.stringify(project) === given) {
+  if (studio && card && project === useStore.getState().project && stamp(project) === given) {
     set({ phase: 'ready' });
     void lookAround();
   } else void layOut(project);
