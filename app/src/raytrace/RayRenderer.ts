@@ -511,7 +511,8 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       held.setView(view, width, height, own.camera);
     }
     const t = await tracer();
-    t.bright = (angle.bright * (take && !angle.clean ? metered(this.staged!.card.get(angle.id) ?? 0, night) : 1)) / taken;
+    // (never more than white paper can take: what the shot lets in on top of the meter burns nothing out)
+    t.bright = (take && !angle.clean ? Math.min(0.97, angle.bright * metered(this.staged!.card.get(angle.id) ?? 0, night)) : angle.bright) / taken;
     t.night = flash ? 0 : night;
     t.noise = device.noise;
     t.soft = small || angle.clean ? 0 : (device.soft * long) / 1200;

@@ -65,12 +65,12 @@ export function casual(a: PhotoAngle, id: string, take: number, card: { w: numbe
   const hand = (card.standing ? HANDS_STANDING : HANDS)[a.id];
   if (!hand || a.clean) return a;
   const seed = hash32(hashed(id), hashed(a.id)), held = (n: number): PhotoAngle => {
-    // (the first one, which one gets without asking, is less far off in brightness; what the meter makes of the card comes on top: meter.ts)
+    // (the first one, which one gets without asking, is less far off; what the meter makes of the card comes on top: meter.ts)
     const u = dice(seed, n);
     return {
       ...a, yaw: a.yaw + mix(hand.yaw, u(0)), tilt: Math.max(0, a.tilt + mix(hand.tilt, u(1))), roll: a.roll + mix(hand.roll, u(2)), view: mix(hand.view, u(3)), margin: mix(hand.margin, u(4)),
       off: a.at ? undefined : [2 * u(5) - 1, 2 * u(6) - 1], at: a.at && [mix([0.34, 0.66], u(5)), mix([0.34, 0.7], u(6))], span: a.at && mix([0.68, 0.95], u(7)),
-      bright: a.bright * mix(n ? [0.84, 1.16] : [0.95, 1.08], u(8)), white: [seldom(u(9)), seldom(u(10))],
+      bright: a.bright * (n ? exposed(u(8)) : mix([1.16, 1.24], u(8))), white: [seldom(u(9)), seldom(u(10))].map((x) => (n ? x : 0.6 * x)) as [number, number],
     };
   };
   const words = card.words ?? [];
@@ -107,6 +107,9 @@ export const nightOf = (kind?: LightKind | 'flash'): number => (kind && DARK[kin
  * 0.78 to 1.13 in nine of ten, in linear light; red/green less. This one number sets it.
  */
 export const WHITE_MISS = 1;
+/** How much light a shot takes in, times what the meter says: most a good deal more, since people tap on the card to make white paper white, now and then
+ *  one is too dark (white at 150 to 200). */
+const exposed = (u: number): number => (u < 0.22 ? mix([0.76, 1.07], u / 0.22) : mix([1.12, 1.47], (u - 0.22) / 0.78));
 /** Most shots miss a little and a few miss much. */
 const seldom = (u: number): number => Math.sign(u - 0.5) * Math.abs(2 * u - 1) ** 1.7;
 /**
@@ -115,6 +118,8 @@ const seldom = (u: number): number => Math.sign(u - 0.5) * Math.abs(2 * u - 1) *
  */
 export function whiteOf(a: Pick<PhotoAngle, 'white'>, night: number): V3 {
   const [warm, green] = a.white ?? [0, 0], lampLit = night > 0.5;
-  const r = 1.012 + WHITE_MISS * (0.04 * warm - 0.025 * green), b = (lampLit ? 0.95 : 0.975) - WHITE_MISS * (warm * (warm > 0 ? 0.2 : lampLit ? 0.08 : 0.15) + 0.015 * green);
+  // (bluish white has less red too, or it would be lilac; that happens in real photos, but as seldom as pink)
+  const pink = green < 0 && warm < 0 ? 0.3 * green : green;
+  const r = 1.002 + WHITE_MISS * (warm * (warm > 0 ? 0.055 : 0.042) - 0.018 * pink), b = (lampLit ? 0.95 : 0.98) - WHITE_MISS * (warm * (warm > 0 ? 0.2 : lampLit ? 0.08 : 0.15) + 0.013 * pink);
   return [r, 1, b];
 }
