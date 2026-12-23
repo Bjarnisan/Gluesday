@@ -29,7 +29,7 @@ beforeAll(async () => {
 
 let made = 0;
 /** A torn card with a strip of `paper` across its bottom edge, wider than the card, laid by a hand of `skill`. */
-async function card(skill: number, o: { paper?: PaperTypeId; y?: number; w?: number; edge?: 'torn' | 'scissors'; out?: boolean; seed?: number } = {}): Promise<Project> {
+async function card(skill: number, o: { paper?: PaperTypeId; y?: number; w?: number; h?: number; edge?: 'torn' | 'scissors'; out?: boolean; seed?: number } = {}): Promise<Project> {
   setSeededRandom(1);
   const p = createProject({ dpi: 150 }), { widthPx: W, heightPx: H } = p.canvas;
   p.id = 'own-tear';
@@ -41,7 +41,7 @@ async function card(skill: number, o: { paper?: PaperTypeId; y?: number; w?: num
       id: `strip${made++}`,
       seed: o.seed ?? 11,
       width: (o.w ?? 1.2) * W,
-      height: 0.16 * H,
+      height: (o.h ?? 0.16) * H,
       ...(o.out ? { overEdge: 'out' as const } : {}),
       transform: { ...l.transform, x: 0.5 * W, y: (o.y ?? 1) * H, scale: 1, rotation: 0 },
       look: { ...l.look, cut: { ...l.look.cut, skill, marginMm: 0 }, paper: { ...l.look.paper, type: o.paper ?? 'printer' } },
@@ -122,6 +122,31 @@ describe('CUT-199: a piece across the torn edge tears on a line of its own', { t
       const rl = E.engine.renderInput(p).layers.find((r) => r.layer.id === p.layers[0].id)!;
       expect(rl.layer === p.layers[0], name).toBe(true);
       expect(rl.built).toBe(E.engine.builder.latest(p.layers[0].id));
+    }
+  });
+
+  it('a narrow piece keeps the sides the scissors cut: the torn band lies along the tear only, however close the tear runs', async () => {
+    for (const skill of [0, 0.5, 0.75]) {
+      // a strip 4 mm high across the bottom edge: what is left of it is about 2 mm high, its cut top side close to the tear
+      const p = await card(skill, { h: 4 / 177.8 }), l = p.layers[0], built = E.engine.builder.latest(l.id)!;
+      const m = E.engine.renderInput(p).layers.find((r) => r.layer.id === l.id)!.layerMatrix;
+      const line = ownLine(p, l, built, m)!;
+      const ppm = line.opts.pxPerMm;
+      let bySide = 0, bandOnSide = 0, byTear = 0;
+      for (const kept of keptPieces(line.near, line.opts)) {
+        const was = line.near.find((q) => q.key === kept.key)!;
+        for (let k = 0; k < kept.fields.length; k += 4) {
+          const r = was.fields[k], cutNearer = kept.fields[k] === r;
+          if (r > 0.05 * ppm && r < 0.4 * ppm && cutNearer) {
+            bySide++;
+            if (kept.fields[k + 1] !== was.fields[k + 1]) bandOnSide++;
+          }
+          if (kept.fields[k] > 0 && kept.fields[k] < r - 0.3 * ppm && kept.fields[k + 1] !== was.fields[k + 1]) byTear++;
+        }
+      }
+      expect(bySide, `skill ${skill}: pixels by the cut side`).toBeGreaterThan(50);
+      expect(bandOnSide, `skill ${skill}: torn band on the cut side`).toBe(0);
+      expect(byTear, `skill ${skill}: the band along the tear`).toBeGreaterThan(50);
     }
   });
 
