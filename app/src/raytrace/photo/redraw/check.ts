@@ -140,6 +140,13 @@ export function sameness(exact: PixelImage, redrawn: PixelImage, keep: KeepMask 
           for (let i = Math.max(0, x - 2); i <= Math.min(w - 1, x + 2); i++) near = Math.min(near, Math.hypot(a[j * w + i] - was.a[p], b[j * w + i] - was.b[p]));
         if (near > RECOLOURED) recoloured[p] = 1;
       }
+      // (and a colour where there was none: a mark of the generator's own, a letter too many)
+      else if (Math.hypot(a[p], b[p]) > 28) {
+        let near = Infinity;
+        for (let j = Math.max(0, y - 3); j <= Math.min(h - 1, y + 3) && near > RECOLOURED; j++)
+          for (let i = Math.max(0, x - 3); i <= Math.min(w - 1, x + 3); i++) near = Math.min(near, Math.hypot(was.a[j * w + i] - a[p], was.b[j * w + i] - b[p]));
+        if (near > RECOLOURED) recoloured[p] = 1;
+      }
     }
   }
   const big = largest(changed, w, h), dot = largest(recoloured, w, h);
