@@ -163,8 +163,8 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
       n = normalize(n - vec3f(cockled * cockle(at) + matTap(F, at, 0.0).slope, 0.0)); alpha = mix(0.36, M.mat, sqrt(body)); skin = mix(0.15, 1.0, body); touch_ *= ramp(0.0, 0.07, deep);
     } else if (!gel && M.wall > 0.0) {
       // hot glue sets from outside in: a skin that is drawn into slow waves, glossy where it stayed smooth and dull where it was stretched or touched
-      let dull = ramp(0.42, 0.66, 0.6 * vnoise(at * 0.33 + 5.0) + 0.4 * vnoise(at * 1.2 + 9.0)); alpha = select(mix(M.mat, 0.06, dull), THREAD_ROUGH, uv.y > 50.0);
-      n = normalize(n - vec3f(0.06 * cockle(at * 2.1) + 0.09 * cockle(at * 5.3) + 0.015 * dull * cockle(at * 9.0), 0.0));
+      let dull = ramp(0.42, 0.66, 0.6 * vnoise(at * 0.33 + 5.0) + 0.4 * vnoise(at * 1.2 + 9.0)); alpha = select(mix(M.mat, 0.045, dull), THREAD_ROUGH, uv.y > 50.0);
+      n = normalize(n - vec3f(0.06 * cockle(at * 2.1) + 0.06 * cockle(at * 5.3) + 0.015 * dull * cockle(at * 9.0), 0.0));
     }
   } else {
     let q = (uv - (*m).fibre.xy) / (*m).fibre.zw;
