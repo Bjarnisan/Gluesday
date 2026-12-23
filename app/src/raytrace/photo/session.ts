@@ -16,13 +16,16 @@ import type { Take } from './casual';
 import type { ShotLight } from './light';
 import { needsOfCard } from './needs';
 import { tracerSoon } from './ready';
-import type { PhotoHooks } from './take';
+import { givenUp } from './heavy';
+import { RESTARTED, type PhotoHooks } from './take';
 
 export interface PhotoStudio {
   /** `take`: the how-manyth way of holding the camera (casual.ts); without it exactly as the angle says. `light`: this light, whatever the shot (light.ts). */
   take(angle: PhotoAngle, size: { width: number; height: number; samples: number; things?: boolean; wall?: boolean; take?: Take; light?: Partial<ShotLight> }, on?: PhotoHooks): Promise<PixelImage>;
   /** The next photos are of the card standing or lying so (a card that folds only). */
   pose(shot: CardShot): void;
+  /** The graphics card was restarted: no more photos from here, another studio has to be opened. */
+  lost(): boolean;
   /** Gives the memory back. */
   close(): void;
 }
@@ -30,8 +33,8 @@ export interface PhotoStudio {
 /** Cuts and glues the copy once; any number of photos can then be taken of it, one after the other. `needs`: a guess at what the shader
  *  must know; a wrong one costs time, never a part of the picture. `desk`: the mat the card lies on in the straight-down view.
  *  `shot`: a folding card is photographed folded, so; without it the page that is open lies there as one sheet. `doors`: how far each door of
- *  the page that is open stands open (mech/left.ts asLeft). */
-export async function openStudio(project: Project, needs?: ReturnType<typeof needsOfCard>, desk?: WorkSurface, shot?: CardShot | null, doors: Left = {}): Promise<PhotoStudio> {
+ *  the page that is open stands open (mech/left.ts asLeft). `calendar`: as an advent calendar, some of its doors open (advent/photo.ts). */
+export async function openStudio(project: Project, needs?: ReturnType<typeof needsOfCard>, desk?: WorkSurface, shot?: CardShot | null, doors: Left = {}, calendar = false): Promise<PhotoStudio> {
   // (a pop-up card is a folded card with its wall and its floor inside, and the pieces that stand on it)
   const pop = shot?.popup ? await import('../../popup/photo').then((m) => m.popupCard(project)) : null, whole = pop?.card ?? project;
   const pages = shot && whole.opening ? [...PAGE_IDS.map((page) => pageProject(whole, page)), ...(pop?.projects ?? [])] : null;
@@ -41,15 +44,20 @@ export async function openStudio(project: Project, needs?: ReturnType<typeof nee
   off.engine.shapes = true;
   try {
     off.engine.setProject(project);
-    const { renderer, input } = await off.engine.readyToDraw(project, false);
+    const { renderer, input } = await Promise.race([off.engine.readyToDraw(project, false), off.gone.then(() => Promise.reject(new Error(RESTARTED)))]);
     const { mode, error } = off.engine.getModeStatus();
     if (mode !== 'raytrace') throw new Error(error ?? 'Ray tracing could not start here.');
     const studio = renderer as RayRenderer;
+    if (calendar) {
+      const { card, back, leaves } = await (await import('../../advent/photo')).calendarOf(project, off.engine), [front, behind] = await off.engine.renderInputs([card, back]);
+      studio.photoSoon(card, off.engine.whenWarm(), new Set([...needs, ...needsOfCard(card), ...needsOfCard(back)]), desk, undefined, [], { leaves, back: behind });
+      return { take: (angle, size, on) => studio.photo(front, angle, size, on), pose: () => undefined, lost: () => studio.photoLost, close: () => off.dispose() };
+    }
     const inputs = pages && (await off.engine.renderInputs(pages));
     const folded = inputs && { project: whole, shot: shot!, ...(pop && { risers: { list: pop.risers, inputs: pop.of.map((i) => inputs[PAGE_IDS.length + i]) } }), pages: Object.fromEntries(PAGE_IDS.map((page, i) => [page, inputs[i]])) as Record<PageId, RenderInput> };
     const ajar = Object.keys(doors).length && !pop ? await Promise.all([import('../../mech/left'), import('../../mech/art')]).then(([l, a]) => l.openDoors(project, a.geoOf(off.engine, project), doors)) : [];
     studio.photoSoon(project, off.engine.whenWarm(), needs, desk, folded ?? undefined, ajar);
-    return { take: (angle, size, on) => studio.photo(input, angle, size, on), pose: (to) => studio.photoPose(to), close: () => off.dispose() };
+    return { take: (angle, size, on) => Promise.race([studio.photo(input, angle, size, on), off.gone.then(() => (studio.photoGoesOn ? new Promise<never>(() => undefined) : Promise.reject(on?.signal?.aborted ? givenUp() : new Error(RESTARTED))))]), pose: (to) => studio.photoPose(to), lost: () => studio.photoLost, close: () => off.dispose() };
   } catch (e) {
     off.dispose();
     throw e;
