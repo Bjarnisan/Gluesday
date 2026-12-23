@@ -275,6 +275,9 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   held where the film of glue reached. Everything `life.ts` asks of it (swells, puckers) goes through `asPaper`, the slow swells of the card itself
   through `gathered`. Solved as a plate that yields, coarse lattice first; numbers by eye. It settles on its lowest fiftieth, not on the point
   of one tip. Laid with the smooth `drape` of the live scene, two edges 3 mm apart gave two soft ripples in every piece above them. Tape still uses that.
+- **Narrow and small pieces** (`rest()` in `plate.ts`, `LONG`, `SHORT`, `SMALL`). A 3 mm strip with one end on another piece stood out at that height for
+  its whole length: too narrow for the coarse rounds that bring a sheet down as a whole. Such a piece gets eight times the rounds on its own grid instead.
+  Balanced on its own middle a tiny piece still stays up.
 - **When a bend stays** is said in one place, `yields.ts`: beyond about 0.8 % stretch at the outside of the bend (an estimate), so sooner in card than in thin
   paper. Its widths and how much is left when it is laid flat are estimates too.
 - `kinks.ts`: dents are short crooked lines, steep on one side and long on the other, of very different lengths, most of them where hands
@@ -307,6 +310,9 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   are sharp, more so near a corner point, soft ones stay bends, and a third of what the facets left out comes back as slow waves. Where folds meet the
   sheet is pinched to a point with one to three short arms (`pinches`, seeded, not simulated); they never change how high the sheet stands over
   more than 3.5 mm, and paper that comes down to the table lies on it. Cracks in the print move onto the straight fold they belong to.
+  All these sizes are for card and shrink in thinner paper (`fineOf`: tissue half), as the ball itself has more and finer folds there (`crumple/story.ts` `stepFor`).
+  Folds in white look softer than real ones, but are not wider: light changes to dark over 0.64 mm (middle value; half of them 0.53 to 0.92), on
+  a photo of real white paper over 1.12 (0.67 to 1.73), both brought to the same sharpness. So they stay as they are.
 - `onGlue.ts`: a bead is laid with a flat top and then drawn up into a dome (`matter/bead.ts`). Poured glitter was drowned in it: films now ride up on
   the dome, and paper and craft things press it flat under them.
 - Clear film gets no side (it was a dark line), and the cloth threads painted at the torn ends of duct tape go whole: their thick bits stayed as loose crumbs.
@@ -316,7 +322,7 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   (`standing.ts` `marksOn`), which near the fold is drawn along by up to 2 mm: only placed, they left a white line on the hole's side towards the fold.
   The paper gets thin there: 25 % of the sheet at the very rim, whole 1 mm further in, smoothstep between, both faces coming in alike
   (`RIM_SHARE`, `THINS_MM`; the share is chosen, not measured). Char only darkens what was painted: laid over a black scorch it was a paler line.
-- **The paper under the marks** (`FACE_MM`) is char itself for the last 0.3 mm. The marks' film lies 0.02 mm above it (`GAP_MM`): seen at a slant, past the
+- **The paper under the marks** (`FACE_MM`) is char itself for the last 0.5 mm, as far as the cut side (at 0.3 a triangle here and there at the rim stayed white: the outline follows the fire map only roughly). The marks' film lies 0.02 mm above it (`GAP_MM`): seen at a slant, past the
   film's edge, a sliver of white paper was a thin grey line round the hole.
 - **Marks on a white card** (`offWhite`). The painter (`three/render/flat.ts`) makes the marks opaque where the card is lighter than 98 %: all of a
   burnt white card was under a coat of plain white, without its paper. In a photo the card's colour is taken out of that picture again. And the
@@ -326,6 +332,12 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
   the paper is marked. Without these three a row of white dots stood along the edge where the brown ran over it.
 - **A hole burnt in from the edge of a folded card** (`burntRings` in `three/scene3d/build.ts`, `SLIVER_MM`). The traced hole closes up to 0.4 mm inside the edge, so
   a strip as thin as a hair was left across the gap. A hole nearer than 0.5 mm to the edge now takes the edge; 3D paper has the same outline.
+- **An edge that was burnt** (card or piece cut with the "burned" edge; `firedBy`, `edgeFire` in `three/scene3d/build.ts`). For a photo it is the rim of a burn like any
+  other: the same distance, char, thin rim and burnt side as round a hole, no recipe of its own. No picture has these marks, so the photo makes them
+  (`edgeMarks`), lying on the paper under everything else: the brown of every burn in the program (`burn/look.ts`) times the paper's own colour at that spot,
+  2 to 7 mm in as Standard has it. All edges of a folded card but its fold. Its outline is still the one every view has: a plain rectangle stays straight.
+- **Marks are mixed in light** (`filmFor`). A film holds the light it gives, encoded, and the share it covers. Taken apart in the sRGB numbers instead, tan
+  (0.80, 0.55, 0.29) was seen as (0.74, 0.62, 0.57): scorch on white card looked grey and a little purple.
 - Thread and yarn have light and grooves painted in; traced light darkened them a second time. `craft.ts` `evened` takes most of the painted shade back,
   and their sides are whole (the soft rim of the picture, drawn down the sides, was a comb of white lines).
 - In a photo yarn is no picture any more (`yarn.ts`): plies wound round each other, each with strands that turn the other way, a nap of short fibres along them,
@@ -390,7 +402,8 @@ with the processor almost fully taken by other programs; they have not been repe
   `light: { second: 0 }` beside a shot number turns the second lamp off. **Measure shadows only in real shots, on a card as the program glues it**: pieces lifted by hand
   and light without a shot number gave numbers three to four times too good.
 - **The darkest places** (`black.ts`). In 108 photos of cards and paper the darkest thousandth, hundredth and twentieth of the picture are at 9, 18 and 36 of
-  255; ours were at 22 to 39 and up, grey fog. More shadow is not the cure: the camera sets its black. After a shot is traced, `blackOf()` looks for its
+  255. But most of those have something black in them (print, a pen, a dark table). In 22 where nothing is black and the darkest place is a shadow at the paper it is at 37, half of them
+  between 27 and 50; a white card of ours is at 41, so nothing is missing there. After a shot is traced, `blackOf()` looks for its
   darkest places and takes part of that away, only below middle grey (`PIVOT`), so white and mid tones stay to a tenth of a step. A black card keeps its paper.
 - **The dark end of the curve** (`photo/wgsl.ts` `straight`). Below middle grey a shot goes down more gently than it did (and than `take: null` still does): with the steep end, black paper came
   out at 0.010 of white where a real one has 0.019, and a shadow that keeps a tenth of the light kept a twentieth. White moves by less than a tenth of a step in the curve itself. The copy of the curve
@@ -521,7 +534,18 @@ There is no quick sketch of a standing card or a calendar: the frame shows a spi
 
 ### Photo quality: paper as a body
 
-Only in photo quality (`RayTracer.create('photo')`); the live shader has nothing of it. All of it is in `raytrace/matter/`.
+Only in photo quality (`RayTracer.create('photo')`), but for old and wrinkled paper: those two are in the live shader as well. All of it is in `raytrace/matter/`.
+
+**Old paper** (`matter/age.ts`, the Ageing of the card and of each piece): the photo never read it, so an old sheet was as new. Now it goes slowly from pale to
+brown, further along the edges and some centimetres in from them, with a few damp stains, uneven fibres and specks; blotches of 3 to 15 mm are faint and soft, as on
+a letter of 1778 (hard ones, as on paper soaked in tea, read as camouflage). Strengths measured on photos of old kraft and of old sheets; the numbers stand in
+the file. Each layer of noise lies turned another way and bent by a slower one: straight on their grid, stains ended in long sides and square corners. The live view
+takes the same law and the same stains (`/*AGED*/` in `surface.ts`; a photo ages the bare sheet inside `body.ts` instead).
+
+**Wrinkled paper** (`smoothed.ts`, the Wrinkle of the card and of each piece; live and photo): every sheet is a piece of one large sheet, 300 mm wide, that the
+crumpling (`src/crumple`) worked out beforehand; each is cut from another place of it and turned another way. `scripts/smoothed-sheet.mjs` makes its picture
+(`smoothed.png`, 1.2 MB, fetched the first time a tracer starts): slopes, and where the print broke. It is light and shade only: the sheet stays flat, and so
+do its edge and its shadow. Before, the facets of the 3D paper mode were tried: in a photo they looked like broken glass and repeated.
 
 - **Which matter a body has** is one word, `RtMaterial.matter`, and one small table, `table.ts`. Whoever makes a new body picks a word.
 - **Light walks inside the sheet** (`body.ts`). It goes in, is turned at every fibre and comes out beside the point it went in, on the back,

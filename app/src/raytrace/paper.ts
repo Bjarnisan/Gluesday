@@ -3,6 +3,7 @@ import type { PaperPbr } from '../three/material/params';
 import { CRUMPLE_CELLS, FIBRE_TILE_MM, FORM_CELLS, TOOTH_CELLS, crumpleData, facetData, fibreData, formData, toothData } from '../three/material/textures';
 import { formTile, paperTile, reliefTile, warmSpecks } from '../three/material/paperTiles';
 import type { PaperTypeId } from '../model/types';
+import { smoothedPicture } from './smoothed';
 import { luminance, type RtPaper, type V3 } from './scene';
 
 /** Level 0 is n x n RGBA8; every further level averages 2 x 2 texels, down to 1 x 1. */
@@ -26,19 +27,21 @@ export function doubled(a: Uint8Array<ArrayBuffer>, n: number): Uint8Array<Array
   return new Uint8Array(o.buffer);
 }
 
-let made: Uint8Array<ArrayBuffer>[][] | null = null;
+let made: Uint8Array<ArrayBuffer>[][] | null = null, smooth: Uint8Array<ArrayBuffer>[] | null = null;
 export const makePaperLevels = (): Uint8Array<ArrayBuffer>[][] => [fibreData(1024), toothData(1024), formData(1024), doubled(crumpleData(512), 512), facetData(1024)].map((d) => mipChain(d, 1024));
-/** Fibre, tooth, formation, crumple, foil facets: 1024 px each, with their mip levels. Made once per page. */
+/** Fibre, tooth, formation, crumple, foil facets, a sheet smoothed out again: 1024 px each, with their mip levels. Made once per page (the last: when it has come). */
 export function paperLevels(): Uint8Array<ArrayBuffer>[][] {
-  return (made ??= makePaperLevels());
+  const last = smoothedPicture();
+  if (!smooth || last !== smooth[0]) smooth = mipChain(last, 1024);
+  return [...(made ??= makePaperLevels()), smooth];
 }
 /** The same, made by a worker (photo/heavy.ts). */
 export async function paperLevelsFrom(make: () => Promise<Uint8Array<ArrayBuffer>[][]>): Promise<void> {
   if (!made) made = await make();
 }
 
-/** How many layers every paper shares (makePaperLevels); after them two for each paper with a structure of its own: relief, then clouds and strands. */
-export const SHARED_LAYERS = 5;
+/** How many layers every paper shares (paperLevels); after them two for each paper with a structure of its own: relief, then clouds and strands. */
+export const SHARED_LAYERS = 6;
 const own = new Map<PaperTypeId, Uint8Array<ArrayBuffer>[][]>();
 /** Those two, with their levels. Made when a card first has such a paper. */
 export function ownLevels(id: PaperTypeId, flocMm: number): Uint8Array<ArrayBuffer>[][] {

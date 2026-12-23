@@ -34,6 +34,8 @@ export interface PressedGroup {
   onTop: number;
   /** mm3 of the drawn glue that the hand did not lay, because a piece was to be pressed there (in volumeIn, not in volumeOut). */
   spared: number;
+  /** mm3 that filled the gaps between fronts that ran together (joinFronts). */
+  joined: number;
 }
 
 /** Cells of a box that lie inside the rings (even-odd), by rows. */
@@ -56,10 +58,77 @@ function mask(rings: readonly (readonly (readonly [number, number])[])[], x0: nu
   return m;
 }
 
+/** Two fronts of glue nearer than this run together, mm. */
+export const JOIN_MM = 0.5;
+/** A cell with less glue than this is a gap, mm. */
+const GAP_BELOW = 0.1;
+
+/**
+ * Two fronts of the same molten glue that come nearer than JOIN_MM run together (what was squeezed out from under a piece
+ * and the roll beside it, say): the gap between them fills to a saddle of 0.8 times the lower front, and has no outline
+ * any more. The glue for it comes from all the glue that lies free, each cell giving its share: the volume stays.
+ * `covered`: cells under a piece. They are no front, and nothing changes under a piece or in the cells right beside one:
+ * only a gap between two fronts of free glue fills. Changes `height`.
+ */
+export function joinFronts(height: Float32Array, w: number, h: number, cell: number, covered: Uint8Array): number {
+  const reach = Math.max(1, Math.round(JOIN_MM / cell)), DIRS = [[1, 0], [0, 1], [1, 1], [1, -1]], LOW = 0.05;
+  const to = new Float32Array(w * h);
+  let any = false;
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++) {
+      const k = j * w + i;
+      // (only where there is next to no glue, less than the outline's own 0.09 mm: a valley in the glue is no gap)
+      if (covered[k] || height[k] >= GAP_BELOW) continue;
+      // (and not right at a piece's side: the line where the glue meets the paper stays as the press left it)
+      if (i > 0 && j > 0 && i < w - 1 && j < h - 1 && (covered[k - 1] || covered[k + 1] || covered[k - w] || covered[k + w] || covered[k - w - 1] || covered[k - w + 1] || covered[k + w - 1] || covered[k + w + 1])) continue;
+      let best = 0;
+      for (const [di, dj] of DIRS) {
+        // (the nearest glue higher than this cell on each side, and how far it is)
+        const side = (s: number): [number, number] => {
+          for (let q = 1; q <= reach; q++) {
+            const x = i + s * q * di, y = j + s * q * dj;
+            if (x < 0 || y < 0 || x >= w || y >= h) break;
+            const v = height[y * w + x];
+            // (a piece's edge is no front: the strip of glue along the paper's side stays as the press left it)
+            if (covered[y * w + x]) break;
+            if (v > LOW && v > height[k]) return [v, q];
+          }
+          return [0, 0];
+        };
+        const [a, qa] = side(1), [b, qb] = side(-1);
+        if (!a || !b || qa + qb > reach + 1) continue;
+        best = Math.max(best, 0.8 * Math.min(a, b));
+      }
+      if (best > height[k]) { to[k] = best; any = true; }
+    }
+  if (!any) return 0;
+  // (the saddle is a liquid's surface: evened out along itself, so a slanted edge leaves no step per cell)
+  for (let pass = 0; pass < 3; pass++) {
+    const was = Float32Array.from(to);
+    for (let j = 1; j < h - 1; j++)
+      for (let i = 1; i < w - 1; i++) {
+        const k = j * w + i;
+        if (!(was[k] > 0)) continue;
+        let sum = 0, count = 0;
+        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+          const v = was[k + dj * w + di];
+          if (v > 0) { sum += v; count++; }
+        }
+        to[k] = Math.max(height[k], sum / count);
+      }
+  }
+  let added = 0, free = 0;
+  for (let k = 0; k < to.length; k++) { if (to[k] > 0) added += to[k] - height[k]; else if (!covered[k]) free += height[k]; }
+  if (!(free > added * 2)) return 0;
+  const f = 1 - added / free;
+  for (let k = 0; k < to.length; k++) { if (to[k] > 0) height[k] = to[k]; else if (!covered[k]) height[k] *= f; }
+  return added * cell * cell;
+}
+
 /**
  * `parts` lie in a field of `wMm` x `hMm` whose corner is at `ox, oy` in the rings' millimetres.
  */
-export function pressGroup(parts: readonly PlacedShape[], pieces: readonly PressPiece[], ox: number, oy: number, wMm: number, hMm: number, skill: number, seed: number): PressedGroup {
+export function pressGroup(parts: readonly PlacedShape[], pieces: readonly PressPiece[], ox: number, oy: number, wMm: number, hMm: number, skill: number, seed: number, join = false): PressedGroup {
   const cell = HOT_SIM_CELL, w = Math.ceil(wMm / cell), h = Math.ceil(hMm / cell), n = w * h;
   const height = new Float32Array(n);
   let volumeIn = 0;
@@ -144,6 +213,7 @@ export function pressGroup(parts: readonly PlacedShape[], pieces: readonly Press
     for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) if (under[j * cw + i]) gap[(j0 + j) * w + i0 + i] = Math.max(0, r.plate.z + r.plate.ax * ((i + 0.5) * cell - r.plate.cx) + r.plate.ay * ((j + 0.5) * cell - r.plate.cy));
     return { plate: r.plate, gapLow: r.gapLow, gapHigh: r.gapHigh, volumeIn: r.volumeIn, volumeOut: r.volumeOut, squeezed: r.squeezed, onTop: r.onTop, force: r.force, seconds: r.seconds, x0: i0 * cell, y0: j0 * cell };
   });
+  const joined = join ? joinFronts(height, w, h, cell, covered) : 0;
   let volumeOut = 0;
   for (let k = 0; k < n; k++) volumeOut += height[k];
   const shape: StrokeShape = {
@@ -153,5 +223,5 @@ export function pressGroup(parts: readonly PlacedShape[], pieces: readonly Press
     by: parts.every((p) => p.shape.by === 'slow') ? 'slow' : 'quick',
   };
   const a = cell * cell;
-  return { part: { shape, x: 0, y: 0 }, under: { w, h, cell, mask: covered, gap }, rests, volumeIn: volumeIn * a, volumeOut: volumeOut * a + onTop, onTop, spared };
+  return { part: { shape, x: 0, y: 0 }, under: { w, h, cell, mask: covered, gap }, rests, volumeIn: volumeIn * a, volumeOut: volumeOut * a + onTop, onTop, spared, joined };
 }

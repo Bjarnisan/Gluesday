@@ -119,6 +119,8 @@ function blurred(a: Float32Array, w: number, h: number, sigma: number): Float32A
 
 const smooth = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
+/** A thin sheet bends round less and keeps smaller facets: the sizes from here to `LINE_MM` are for card, and so many times as large in it. */
+export const fineOf = (thicknessMm: number): number => Math.min(1, Math.max(0.02, thicknessMm) / 0.2) ** 0.37;
 /** The lattice the facets start from, and how far (mm, mean) a facet may be off. */
 const STEP_MM = 1, OFF_MM = 0.16;
 /** Radius of a fold: where it is sharp, and where it is soft, mm. Sharp is a hard fold (from the first of `HARD` on, as a change of slope), more so close to a
@@ -134,7 +136,7 @@ const LINE = 0.7, LINE_MM = 0.5;
  * lines from the tip, so its height is the way from the tip times a function of the direction. Each has one to three such arms, sharp at the tip and
  * gone after some mm. `PER_CM2`: so many of them where nothing else is.
  */
-const ARM_MM = [1.5, 8], ARM_SLOPE = [0.08, 0.3], ARM_WIDE = [0.16, 0.42], APART_MM = 3.5, PER_CM2 = 0.07;
+const ARM_MM = [1.5, 8], ARM_SLOPE = [0.08, 0.3], ARM_WIDE = [0.16, 0.42], APART_MM = 8, PER_CM2 = 0.02;
 /** The pinches leave the sheet as high as it was over anything longer than the first; the second: how softly it comes down on the table, mm. */
 const STAND_MM = 3.5, REST_MM = 0.12;
 interface Tip { x: number; y: number; by: number }
@@ -166,11 +168,11 @@ function pinches(z: Float32Array, w: number, h: number, mm: number, tips: readon
 /** Print that cracked so near to a straight fold cracked along that fold, mm. */
 const CRACK_MM = 1.6;
 
-/** `z`: heights of a crumpled sheet above the table, w x h texels of `mm`; `crack`: distance to a crack there, mm; `pale`: to a line that is only paler. All as straight folds between flat facets. */
-export function* refolded(z: Float32Array, crack: Float32Array, w: number, h: number, mm: number, noise: (x: number, y: number) => number, rnd: () => number, pale?: Float32Array): Generator<void, { z: Float32Array; crack: Float32Array; pale?: Float32Array }> {
+/** `z`: heights of a crumpled sheet above the table, w x h texels of `mm`; `crack`: distance to a crack there, mm; `pale`: to a line that is only paler; `fine`: `fineOf`. All as straight folds between flat facets. */
+export function* refolded(z: Float32Array, crack: Float32Array, w: number, h: number, mm: number, noise: (x: number, y: number) => number, rnd: () => number, pale?: Float32Array, fine = 1): Generator<void, { z: Float32Array; crack: Float32Array; pale?: Float32Array }> {
   const W = w * mm, H = h * mm, n = w * h;
   const tap = (a: Float32Array, x: number, y: number): number => { const p = Math.min(w - 1.001, Math.max(0, x / mm - 0.5)), q = Math.min(h - 1.001, Math.max(0, y / mm - 0.5)), i = Math.floor(p), j = Math.floor(q), s = p - i, t = q - j, k = j * w + i; return (a[k] * (1 - s) + a[k + 1] * s) * (1 - t) + (a[k + w] * (1 - s) + a[k + w + 1] * s) * t; };
-  const f = yield* facetsOf((x, y) => tap(z, x, y), W, H, STEP_MM, OFF_MM, 40), flat = z.slice(), edges = new Map<string, { a: number; b: number; gx: number; gy: number; bend: number }>();
+  const f = yield* facetsOf((x, y) => tap(z, x, y), W, H, STEP_MM * Math.max(0.7, fine), OFF_MM * fine * fine, 40), flat = z.slice(), edges = new Map<string, { a: number; b: number; gx: number; gy: number; bend: number }>();
   for (let t = 0; t < f.tris.length; t += 3) {
     if (t % 3000 === 0) yield;
     const [a, b, c] = f.tris.subarray(t, t + 3), D = (f.x[b] - f.x[a]) * (f.y[c] - f.y[a]) - (f.y[b] - f.y[a]) * (f.x[c] - f.x[a]);
@@ -204,11 +206,11 @@ export function* refolded(z: Float32Array, crack: Float32Array, w: number, h: nu
     }
   }
   yield;
-  const sharp = blurred(flat, w, h, SHARP_MM / mm), wide = blurred(flat, w, h, LINE_MM / mm);
+  const sharp = blurred(flat, w, h, (SHARP_MM * fine) / mm), wide = blurred(flat, w, h, (LINE_MM * fine) / mm);
   yield;
-  const soft = blurred(flat, w, h, SOFT_MM / mm);
+  const soft = blurred(flat, w, h, (SOFT_MM * fine) / mm);
   yield;
-  const rest = blurred(z.map((v, k) => v - flat[k]), w, h, WAVES_MM / mm), out = new Float32Array(n);
+  const rest = blurred(z.map((v, k) => v - flat[k]), w, h, (WAVES_MM * fine) / mm), out = new Float32Array(n);
   yield;
   for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k++) {
     const s = Math.min(1, Math.max(0, 0.08 + hard[k] * (0.75 + 0.4 * near[k]) + 0.8 * noise((i + 0.5) * mm, (j + 0.5) * mm)));
@@ -218,7 +220,7 @@ export function* refolded(z: Float32Array, crack: Float32Array, w: number, h: nu
   const tips: Tip[] = [], hot = new Float64Array(f.x.length);
   const put = (x: number, y: number, by: number): void => { if (tips.every((q) => Math.hypot(q.x - x, q.y - y) > APART_MM)) tips.push({ x, y, by }); };
   for (const { a, b, bend } of edges.values()) { hot[a] = Math.max(hot[a], bend); hot[b] = Math.max(hot[b], bend); }
-  for (const v of [...hot.keys()].sort((a, b) => hot[b] - hot[a])) if (hot[v] > 0.22 && rnd() < 0.8) put(f.x[v], f.y[v], 0.55 + 0.45 * smooth(0.2, 0.8, hot[v]));
+  for (const v of [...hot.keys()].sort((a, b) => hot[b] - hot[a])) if (hot[v] > 0.22 && rnd() < 0.25) put(f.x[v], f.y[v], 0.55 + 0.45 * smooth(0.2, 0.8, hot[v]));
   for (let i = Math.round((PER_CM2 * W * H) / 100); i > 0; i--) put(rnd() * W, rnd() * H, 0.25 + 0.4 * rnd());
   // (they change the shape close by, not how high the sheet stands; and paper that comes down to the table lies on it)
   const add = new Float32Array(n);

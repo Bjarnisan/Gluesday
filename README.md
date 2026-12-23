@@ -8,6 +8,27 @@ featured theme (styles, ideas, the demo card), but any occasion works.
 It runs entirely on this computer, the AI helpers too (cut out a photo by clicking it, remove backgrounds, generate
 pictures to print and cut).
 
+## Install it on a computer
+
+For Windows 10 or 11 with Microsoft Edge.
+
+1. Install Git from https://git-scm.com if the computer does not have it.
+2. In PowerShell, in the folder where Gluesday should live:
+
+   ```powershell
+   git clone https://github.com/Bjarnisan/Gluesday.git
+   ```
+3. Double-click **`start.bat`** in the new `Gluesday` folder. The first start sets everything up and takes some minutes. It asks
+   before it installs Node.js or Python.
+
+The AI part (cut a photo out by clicking it, make pictures) needs an NVIDIA graphics card. Without one, everything else works.
+
+**To update**, double-click **`update.bat`**. Cards saved with version 1.0.0 or later open in every later version.
+
+**Saving.** Gluesday keeps the card you are working on by itself, a few seconds after each change, and offers it again after a
+crash or if you closed it without saving. That copy is in the browser on this computer. **Save (Ctrl+S)** puts the card in the
+`projects` folder; copy that folder to keep your cards safe.
+
 ## Start it
 
 - Double-click **`start.bat`**, or run in PowerShell:
@@ -18,13 +39,13 @@ pictures to print and cut).
 
   | Option | What it does |
   |---|---|
-  | (none) | Builds the app (`app\dist`) if it is missing, starts the local backend on http://127.0.0.1:8765/ and opens the app window (Edge in app mode) |
+  | (none) | Sets up what is missing, builds the app (`app\dist`) if it is missing or older than the code, starts the local backend on http://127.0.0.1:8765/ and opens the app window (Edge in app mode) |
   | `-Rebuild` | Rebuilds the app even if `app\dist` exists |
   | `-Restart` | Restarts a backend that is already running |
   | `-NoBrowser` | Only starts the backend (open http://127.0.0.1:8765/ yourself) |
 
-- First-time setup of the Python environment and the AI models is described in [`backend/README.md`](backend/README.md).
-  Without the models the app still works; the AI buttons stay disabled.
+- What the first start sets up, and the AI models, are described in [`backend/README.md`](backend/README.md).
+  Without the AI part the app still works; the AI buttons stay disabled.
 
 ### Who can get at your cards
 
@@ -49,8 +70,8 @@ pictures to print and cut).
 
 - The reference **images** themselves (third-party photos and scans). Each category's `manifest.json` lists the
   source page, author and licence of every image, and whether it is a real photo/scan or a render.
-- `tools\` (portable Node and Git), `backend\.venv\` and the AI model weights. On a fresh clone, install Node 24 or
-  newer and Python 3.12, then follow [`backend/README.md`](backend/README.md).
+- `tools\` (portable Node and Git), `backend\.venv\` and the AI model weights. On a fresh clone, `start.bat` finds
+  Node.js and Python on the computer, or asks to install them.
 
 ## Development
 

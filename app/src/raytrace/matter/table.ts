@@ -2,6 +2,7 @@
  * Which matter a body is made of (photo quality). One small table: whoever makes a body names its matter (RtMaterial.matter), and
  * everything about how light meets it stands here.
  */
+import { AGE_FLOATS } from './age';
 import { CREASE_FLOATS } from './crease';
 import { feltOf } from './felt';
 import { NATURE_FLOATS, natureRow } from './nature';
@@ -122,9 +123,9 @@ export function matterOf(paper: string, side: 'front' | 'back' | 'wall'): PaperI
 const DENSER: Partial<Record<string, number>> = { washi: 1.3, recycled: 0.7, laid: 0.35 };
 
 /** Floats per material in the photo shader's own table (body.ts Matter). */
-export const MATTER_FLOATS = 12 + NATURE_FLOATS + 4 + CREASE_FLOATS;
-/** One row per material: kind, optical depth, free way mm, layer of the mat; relief, dye, gloss, f0; offset of the mat, wall, spread of its heights, how much denser strands are; then nature.ts.
- *  Then the place of a print (scene.ts RtPrint.place, print.ts). At the end crease.ts: where the picture of its creases is in the atlas, the colour of the core, page + 1 (0 = none).
+export const MATTER_FLOATS = 12 + NATURE_FLOATS + AGE_FLOATS + 4 + CREASE_FLOATS;
+/** One row per material: kind, optical depth, free way mm, layer of the mat; relief, dye, gloss, f0; offset of the mat, wall, spread of its heights, how much denser strands are; then nature.ts (its second number: how old)
+ *  and the sheet for age.ts. Then the place of a print (scene.ts RtPrint.place, print.ts). At the end crease.ts: where the picture of its creases is in the atlas, the colour of the core, page + 1 (0 = none).
  *  Clear matter: kind 2 to 8, index, milk per mm, roughness; absorption per mm, share that touches; relief, spread, thickness, crepe. */
 export function matterRows(materials: readonly RtMaterial[], layers: readonly PaperMatter['mat'][], at?: (texture: number) => readonly number[]): Float32Array<ArrayBuffer> {
   const out = new Float32Array(Math.max(1, materials.length) * MATTER_FLOATS);
@@ -146,6 +147,7 @@ export function matterRows(materials: readonly RtMaterial[], layers: readonly Pa
     const free = m.transmit > 0.01 ? m.thicknessMm / depth : q.freeMm;
     const wall = !m.paper, nature = m.paper?.nature, white = m.paper?.white, sheen = white?.sheen ?? 0;
     out.set([1, depth, free, layers.indexOf(q.mat), wall ? 0 : q.relief * (nature?.grain ?? 1), q.dye * (nature?.dye ?? 1) ** 0.5, q.gloss * (1 - 0.3 * sheen), q.f0 * (1 + 0.35 * sheen), m.paper?.seed ?? 0, wall ? 1 : 0, MATS[q.mat].sd, DENSER[m.paper?.own ?? ''] ?? 0, ...natureRow(nature, m.paper?.marks, white, wall ? undefined : [q.felt[0] * Math.sqrt(nature?.grain ?? 0.5) * feltOf(m.paper?.seed ?? 0, q.smooth) * (m.paper?.own ? 0.6 : 1), q.felt[1] * (nature?.size ?? 1), q.smooth ? 1 : 0])], k * MATTER_FLOATS);
+    if (m.age) (out[k * MATTER_FLOATS + 13] = m.age.much), out.set(m.age.at, k * MATTER_FLOATS + 12 + NATURE_FLOATS);
   });
   return out;
 }
