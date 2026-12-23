@@ -271,7 +271,8 @@ export const scenes: Record<string, SceneFn> = {
     setHotSimOff(today);
     const stage = document.getElementById('stage')!, say = document.createElement('div');
     say.style.cssText = 'color:#fff;font:13px sans-serif;padding:6px 10px;white-space:pre-wrap';
-    const p = card(params, 70, 40, `hotpress_${skill}`);
+    (globalThis as { __gluePlain?: boolean }).__gluePlain = params.get('plain') === '1';
+    const p = card(params, 70, 40, `hotpress_${skill}${params.get('plain') ?? ''}_${params.get('lift') ?? ''}`);
     const l = createGlueLayer(p);
     l.glue = 'hot-glue';
     l.seed = 46;
@@ -287,10 +288,11 @@ export const scenes: Record<string, SceneFn> = {
     const t = createTextLayer(p, 'T');
     t.sizeMm = 30;
     t.transform = { ...t.transform, x: mm(20), y: mm(20) };
-    setLook(t, { paper: { type: 'cardstock', printMode: 'auto' } });
+    // (&lift: how much the piece's own look lets its loose edges stand up; 0 = it lies as the glue under it says)
+    setLook(t, { paper: { type: 'cardstock', printMode: 'auto' }, glue: { lift: num(params, 'lift', 0) } });
     p.layers.push(t);
     const star = shapePiece(p, 'star', '#e8b23a', 24, 52, 21, 0, 9);
-    setLook(star, { paper: { type: 'cardstock', printMode: 'auto' } });
+    setLook(star, { paper: { type: 'cardstock', printMode: 'auto' }, glue: { lift: num(params, 'lift', 0) } });
     p.layers.push(star);
     try {
       const { openStudio } = await import('../../raytrace/photo/session');

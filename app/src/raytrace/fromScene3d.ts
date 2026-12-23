@@ -156,6 +156,8 @@ const DULL_GLUE = 0.5;
 
 /** What of glue differs from any other solid. */
 function glueMaterial(g: GlueMesh, color: V3, opacity: number, roughness: number): Partial<RtMaterial> {
+  // (harness only, &plain=1: the glue in one plain opaque colour, to judge its shape without its look)
+  if ((globalThis as { __gluePlain?: boolean }).__gluePlain) return { color: [0.9, 0.3, 0.55], opacity: 1 };
   const clear = CLEAR_GLUE[g.look];
   // (glue brushed out dull has no second, sharper shine, and mirrors no dim room that would have to darken it: only a final picture has such)
   const body = clear && roughness > DULL_GLUE ? { ...clear, soft: 0, wet: 0.06, room: 1, flank: 0.5 * clear.flank } : clear;

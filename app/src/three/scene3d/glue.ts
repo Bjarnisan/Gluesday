@@ -253,6 +253,14 @@ export function glueSolids(site: GlueSite): Solid3D[] {
             return [X, Y, ground(X, Y) + r + Math.max(top(x, y), top0 * fall * fall), r];
           }));
         }
+        if (sim.under) {
+          const u = sim.under, det = at[0] * at[3] - at[2] * at[1];
+          mesh.lifts = (X, Y) => {
+            const x = (((X - at[4]) * at[3] - (Y - at[5]) * at[2]) / det) / ppm - sim.x0Mm, y = ((-(X - at[4]) * at[1] + (Y - at[5]) * at[0]) / det) / ppm - sim.y0Mm;
+            const i = Math.floor(x / u.cell), j = Math.floor(y / u.cell);
+            return i >= 0 && j >= 0 && i < u.w && j < u.h && !!u.mask[j * u.w + i];
+          };
+        }
         mesh.bubbles = sim.parts.flatMap((p) => p.shape.bubbles.map(([x, y, z, r]) => world(p, x, y, z, r)));
       }
       return mesh ? [solid(`glue${i}`, mesh)] : [];
@@ -313,6 +321,7 @@ function topOf(m: GlueMesh, g: Grid, grid: string) {
       for (let i = Math.max(0, Math.ceil(Math.min(ax, bx, cx))); i <= i1; i++) {
         const u = ((bx - i) * (cy - j) - (by - j) * (cx - i)) / det, v = ((cx - i) * (ay - j) - (cy - j) * (ax - i)) / det;
         if (u < -1e-6 || v < -1e-6 || u + v > 1 + 1e-6) continue;
+        if (m.lifts && !m.lifts(g.x0 + i * g.cell, g.y0 + j * g.cell)) continue;
         at.push(j * g.w + i);
         z.push(u * p[a + 2] + v * p[b + 2] + (1 - u - v) * p[c + 2]);
       }

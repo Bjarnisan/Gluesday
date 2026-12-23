@@ -15,6 +15,8 @@ const THIN = 0.04;
 
 export interface PressedGroup {
   part: PlacedShape;
+  /** The cells of the part's grid that lie under a pressed piece. */
+  under: { w: number; h: number; cell: number; mask: Uint8Array };
   /** Per piece that met glue: where it came to rest and the volumes (mm, mm3), in the order of `pieces`. */
   rests: (Pick<Pressed, 'plate' | 'gapLow' | 'gapHigh' | 'volumeIn' | 'volumeOut' | 'squeezed' | 'onTop' | 'force' | 'seconds'> & { x0: number; y0: number } | null)[];
   /** mm3 of the whole group before and after, and what lies on the pieces (not in `part`: it is on top of them). */
@@ -90,5 +92,5 @@ export function pressGroup(parts: readonly PlacedShape[], pieces: readonly Press
     by: parts.every((p) => p.shape.by === 'slow') ? 'slow' : 'quick',
   };
   const a = cell * cell;
-  return { part: { shape, x: 0, y: 0 }, rests, volumeIn: volumeIn * a, volumeOut: volumeOut * a + onTop, onTop };
+  return { part: { shape, x: 0, y: 0 }, under: { w, h, cell, mask: covered }, rests, volumeIn: volumeIn * a, volumeOut: volumeOut * a + onTop, onTop };
 }

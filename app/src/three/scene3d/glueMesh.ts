@@ -31,6 +31,8 @@ export interface GlueMesh {
    */
   strands?: number[][][];
   bubbles?: number[][];
+  /** Hot glue with pieces pressed on it: true where (world mm) a piece lies on this glue. Only there does the glue carry what is laid later: the roll squeezed out beside a piece does not lift that piece. */
+  lifts?: (X: number, Y: number) => boolean;
   /** Per vertex: thickness mm, distance to the outline mm, haze or density of flakes 0..1, slope of the top (tangent). */
   glue: Float32Array;
   /** Opacity of the layer. */
