@@ -211,8 +211,16 @@ const FRAG_SURFACE = /* glsl */ `
   #endif
   vec4 tU = texture2D( pToothTex, Q * mm / ( pTooth.x * qS ) + pOffset.wx );
   vec2 sF = pSlope( tF ), sT = pSlope( tT ), sU = pSlope( tU );
-  vec2 sT2 = ( sT + sU * Q ) * 0.7071;
-  float hF = pH( tF.a ), hT = ( pH( tT.a ) + pH( tU.a ) ) * 0.7071;
+  #ifdef P_ONCE
+    // (ruled lines: one copy)
+    sU = sT;
+    tU = tT;
+    vec2 sT2 = sT;
+    float hF = pH( tF.a ), hT = pH( tT.a );
+  #else
+    vec2 sT2 = ( sT + sU * Q ) * 0.7071;
+    float hF = pH( tF.a ), hT = ( pH( tT.a ) + pH( tU.a ) ) * 0.7071;
+  #endif
   float a2 = pFibre.y * pFibre.y * pRest( tF, sF ) + pTooth.y * pTooth.y * 0.5 * ( pRest( tT, sT ) + pRest( tU, sU ) );
   vec2 sSpec = sF * pFibre.y + sT2 * pTooth.y;
   vec2 sDiff = sF * ( pFibre.y * pFibre.z ) + sT2 * ( pTooth.y * pTooth.z );
@@ -274,7 +282,7 @@ const FRAG_SURFACE = /* glsl */ `
 
   // --- formation
   vec4 tM = texture2D( pFormTex, mm / pForm.x + pOffset.yw );
-  #ifdef P_OWN
+  #if defined( P_OWN ) && !defined( P_ONCE )
     tM.gb = max( tM.gb, 0.85 * texture2D( pFormTex, Q * mm / ( pForm.x * qS ) + pOffset.zy ).gb );
   #endif
   float form = pH( tM.r );

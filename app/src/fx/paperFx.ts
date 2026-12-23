@@ -24,14 +24,19 @@ export const GRAVITY_LENGTH_MM: Readonly<Record<PaperTypeId, number>> = {
   parchment: 82,
   construction: 86,
   recycled: 85,
+  laid: 72,
   kraft: 88,
   'matte-photo': 122,
   'glossy-photo': 128,
   cardstock: 150,
+  linen: 150,
   glitter: 155,
   watercolor: 165,
+  'watercolor-smooth': 170,
+  'watercolor-rough': 165,
   handmade: 165,
   cardboard: 420,
+  greyboard: 480,
 };
 
 export interface PaperFx {

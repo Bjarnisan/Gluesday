@@ -22,6 +22,8 @@ uniform float u_Tw, u_dyeP, u_sssMm, u_sssWrap, u_edgeGlow, u_glueT;   // sheet 
 uniform float u_tearFiber, u_tearCore, u_cockle, u_stiff, u_metal, u_sparkle;
 uniform float u_foil;          // foil only: how deep its creases are; u_crumple then holds the facet field (Renderer foilRelief)
 uniform vec4 u_surfH;           // bump amplitudes (mm): tooth, fibres, flecks, cells
+uniform float u_warpMm;          // length of the slow wander, as a floc size (sheetWarp)
+uniform float u_twoTaps;         // 1 = two copies of the tile over each other, 0 = one (ruled lines: they would make a moire)
 uniform vec4 u_surfHd;          // relief seen by DIFFUSE light: u_surfH x the sheet's lateral-diffusion MTF
 uniform vec4 u_surfA;           // albedo: formation density (KM), light inclusions, dark inclusions, large mottle (x strength)
 uniform vec4 u_surfA2;          // tooth density (KM, x strength), white formation (x strength), gloss mottle, peel slope RMS
@@ -76,7 +78,8 @@ vec2 grainToPmm(vec2 v) { return v.x * u_grainV + v.y * vec2(-u_grainV.y, u_grai
  */
 vec2 sheetWarp(vec2 q) {
   // (read at half its flocs, so it bends the texture by a few percent and never smears it)
-  return textureLod(u_paperTex2, q / (u_formMm * 57.0) + vec2(0.31, 0.77), 6.0).rg - 0.5;
+  // (a length of its own, not that of the clouds: where those are small, it would stretch the fibres into planks)
+  return textureLod(u_paperTex2, q / (u_warpMm * 57.0) + vec2(0.31, 0.77), 6.0).rg - 0.5;
 }
 
 PSurf paperSurf(vec2 pmm, float pixMm) {
@@ -87,7 +90,7 @@ PSurf paperSurf(vec2 pmm, float pixMm) {
   float tile = u_fibScale * 48.0;
   float tile2 = tile * 0.77;
   mat2 R2 = mat2(0.9945, 0.1045, -0.1045, 0.9945);   // 6 deg: both taps keep the fibres along the grain
-  vec2 uv1 = q / tile + s.wq * 0.3;
+  vec2 uv1 = q / tile + s.wq * 0.3 * u_twoTaps;        // (ruled lines stay straight)
   vec2 uv2 = R2 * q / tile2 + vec2(0.31, 0.57) - s.wq.yx * 0.3;
   float d = max(pixMm, tile / 1024.0);
   vec2 g1 = vec2(pixMm / tile, 0.0), g1y = vec2(0.0, pixMm / tile);
@@ -98,19 +101,20 @@ PSurf paperSurf(vec2 pmm, float pixMm) {
   vec4 b0 = textureGrad(u_paperTex, uv2, g2, g2y);
   vec4 bx = textureGrad(u_paperTex, uv2 + R2 * vec2(d / tile2, 0.0), g2, g2y);
   vec4 by = textureGrad(u_paperTex, uv2 + R2 * vec2(0.0, d / tile2), g2, g2y);
-  float h0 = surfH(a0) + surfH(b0) * 0.8;
-  float hx = surfH(ax) + surfH(bx) * 0.8;
-  float hy = surfH(ay) + surfH(by) * 0.8;
+  float k2 = 0.8 * u_twoTaps;
+  float h0 = surfH(a0) + surfH(b0) * k2;
+  float hx = surfH(ax) + surfH(bx) * k2;
+  float hy = surfH(ay) + surfH(by) * k2;
   s.h = h0;
   s.g = grainToPmm(vec2(hx - h0, hy - h0) / d);
-  float d0 = surfHd(a0) + surfHd(b0) * 0.8;          // same 6 taps: 6 extra dot4, no new taps
-  float dx = surfHd(ax) + surfHd(bx) * 0.8;
-  float dy = surfHd(ay) + surfHd(by) * 0.8;
+  float d0 = surfHd(a0) + surfHd(b0) * k2;          // same 6 taps: 6 extra dot4, no new taps
+  float dx = surfHd(ax) + surfHd(bx) * k2;
+  float dy = surfHd(ay) + surfHd(by) * k2;
   s.gd = grainToPmm(vec2(dx - d0, dy - d0) / d);     // relief that diffuse light sees (lateral transport low-pass)
   s.cav = (surfHd(textureGrad(u_paperTex, uv1, g1 * 4.0, g1y * 4.0)) - surfHd(a0)) / (2.0 * d);
-  s.fibL = clamp(max(a0.g, b0.g * 0.85), 0.0, 1.0);
-  s.fibD = clamp(max(a0.b, b0.b * 0.85), 0.0, 1.0);
-  s.tooth = clamp((a0.r + b0.r - 1.0) * 1.4 + 0.5, 0.0, 1.0);
+  s.fibL = clamp(max(a0.g, b0.g * 0.85 * u_twoTaps), 0.0, 1.0);
+  s.fibD = clamp(max(a0.b, b0.b * 0.85 * u_twoTaps), 0.0, 1.0);
+  s.tooth = clamp((a0.r - 0.5 + (b0.r - 0.5) * u_twoTaps) * 1.4 + 0.5, 0.0, 1.0);
   s.cell = 0.5 * (a0.a + b0.a);
   return s;
 }

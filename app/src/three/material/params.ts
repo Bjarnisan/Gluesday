@@ -4,7 +4,7 @@
  * Sources: references/research/RENDER_REALISM.md (R-05, R-09, R-13, R-16, R-18).
  */
 import type { PaperType, PrintModeId } from '../../model/types';
-import { formationOf, gainOf, getPaperSurface, grainOf, paleFibresOf, sheetTransmittance, specksOf, whiteness } from '../../model/papers';
+import { formationOf, gainOf, getPaperSurface, grainOf, paleFibresOf, sheetTransmittance, specksOf, whiteness, isWatercolour } from '../../model/papers';
 import { flocShare, type Nature } from '../../model/pulp';
 import { dyePowerOf, transmissionCv } from '../../model/transmission';
 
@@ -109,7 +109,7 @@ export function coherentFraction(sigmaUm: number, c: number): number {
 const SMOOTH_TOOTH: Partial<Record<string, number>> = { cardstock: 0.08, printer: 0.055 };
 
 /** Slope of the papers with a tile of their own (paperTiles.ts), RMS: crepe's folds are steep. */
-const OWN_SLOPE: Partial<Record<string, number>> = { washi: 0.075, crepe: 0.36, recycled: 0.06 };
+const OWN_SLOPE: Partial<Record<string, number>> = { washi: 0.075, crepe: 0.36, recycled: 0.06, laid: 0.05, linen: 0.1, greyboard: 0.07 };
 
 /**
  * Flocs (model/pulp.ts) in this renderer's cloud texture: all its octaves together against the strongest one, and its largest cell against the
@@ -136,12 +136,12 @@ export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { th
   const fibre = side === 'wall' ? 0.8 : plainBack ? 0.2 : paper.fiberStrength;
   const ell = Math.max(0.02, s.sss.ellMm);
   const T = side === 'wall' ? 0 : sheetTransmittance(paper, thick);
-  const toothMm = clamp(paper.fiberScaleMm * 1.6, 0.35, 1.1);
+  const toothMm = clamp(paper.fiberScaleMm * (paper.id === 'watercolor-rough' ? 1 : 1.6), 0.35, paper.id === 'watercolor-rough' ? 1.7 : 1.1);
   const fibreScale = clamp(paper.fiberScaleMm / 0.35, 0.8, 1.6);
   const bump = plain ? 0.06 : (SMOOTH_TOOTH[paper.id] ?? s.bump[0]);
   // The swells of the sheet. The table's numbers are tuned to the flat renderer, which filters most of this relief away; here it is lit as
   // it is: cold-press cells as deep as on real watercolour paper (references), a hint of them on card.
-  const cells = plain ? 0 : s.bump[3] * (paper.id === 'watercolor' ? 0.4 : 0.12);
+  const cells = plain ? 0 : s.bump[3] * (isWatercolour(paper.id) ? 0.4 : 0.12);
   const isGlitter = flakeMm > 0;
   const mode = opts.print ?? (paper.defaultPrint === 'auto' ? 'inkjet' : paper.defaultPrint);
   const print = side === 'wall' ? 'none' : PRINT[mode];

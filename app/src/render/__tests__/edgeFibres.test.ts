@@ -132,7 +132,7 @@ const hairIds = (params: EdgeFibreParams, seed: number, n = 400): Set<string> =>
 // ======================================================================================================== F1: tables
 describe('F1 tables: every paper and tool has a row, reach and cell rules hold', () => {
   it('every paper has a finite edgeFuzz (the new per-paper field) and the tool table covers every tool', () => {
-    expect(PAPERS).toHaveLength(19);
+    expect(PAPERS).toHaveLength(24);
     for (const p of PAPER_TYPES) {
       expect(Number.isFinite(p.edgeFuzz), p.id).toBe(true);
       expect(p.edgeFuzz, p.id).toBeGreaterThanOrEqual(0);
@@ -146,7 +146,7 @@ describe('F1 tables: every paper and tool has a row, reach and cell rules hold',
     const want: Record<PaperTypeId, number> = {
       cardstock: 0.5, construction: 1.4, printer: 1, 'glossy-photo': 0.25, 'matte-photo': 0.5, magazine: 0.6, newspaper: 1.4, kraft: 1.1,
       cardboard: 1, tissue: 0.7, watercolor: 0.9, foil: 0, glitter: 0, vellum: 0.3, wrapping: 0.9, parchment: 0.8, handmade: 1.4,
-      recycled: 1.2, crepe: 1.1, washi: 1.3,
+      recycled: 1.2, crepe: 1.1, washi: 1.3, laid: 0.9, linen: 0.5, greyboard: 0.9, 'watercolor-smooth': 0.9, 'watercolor-rough': 0.9,
     };
     for (const p of PAPER_TYPES) expect(p.edgeFuzz, p.id).toBe(want[p.id]);
   });

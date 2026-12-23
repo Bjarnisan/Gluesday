@@ -22,7 +22,7 @@ import { patchShader, tiles } from './glsl';
 import { mulberry32 } from './noise';
 import { paperPbr, type PaperPbr, type PaperPrint, type PaperSide } from './params';
 import { disposePaperTextures as disposeTextures, facetTexture, ownTextures, paperTextures } from './textures';
-import { tileTone } from './paperTiles';
+import { drawnOnce, tileTone } from './paperTiles';
 import type { Nature } from '../../model/pulp';
 import { gainOf, getPaperSurface, paleness, whiteness } from '../../model/papers';
 
@@ -92,7 +92,7 @@ export interface PaperMaterials {
 }
 
 /** How much of the light that comes through a sheet its strands or flecks hold back. */
-const STRAND_BLOCKS: Partial<Record<string, number>> = { washi: 0.45, recycled: 0.35 };
+const STRAND_BLOCKS: Partial<Record<string, number>> = { washi: 0.45, recycled: 0.35, laid: 0.3 };
 
 function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
   const own = new Color((o.dyed ? o.coreColor : o.sheetColor) ?? o.paper.baseColor);
@@ -125,6 +125,7 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
   };
   if (ownTex) {
     defines.P_OWN = (STRAND_BLOCKS[o.paper.id] ?? 0).toFixed(2);
+    if (drawnOnce(o.paper.id)) defines.P_ONCE = '';
     const c = new Color(color);
     (uniforms.pShade.value as Vector2).x /= tileTone(o.paper.id, [c.r, c.g, c.b], p.fleckTint, p.lightFibres * 0.5, p.darkFlecks, [0, 0]);
   }
