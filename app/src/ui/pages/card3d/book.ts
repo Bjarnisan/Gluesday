@@ -7,6 +7,7 @@
  * x 0..Wc, y from -Hc to 0, z up. A card that opens upwards is the same book turned a quarter turn: Wc is its page
  * height, Hc its page width, and the pages keep their own upright.
  */
+import { fbm2D } from '../../../geometry/noise';
 import { SHEET, type FoldKind, type PageId } from '../../../model/pages';
 import type { Leaf3D, Mesh3D, Scene3D, Sheet3D, Solid3D } from '../../../three/scene3d';
 
@@ -69,6 +70,12 @@ const STEP = 0.4, FINE_STEP = 0.04;
 /** The valley at the fold of the open card: its slope (radians) and how far it reaches, mm. */
 const DIP = 0.13;
 const DIP_MM = 3.5;
+/**
+ * Final picture, a card half open. Board does not turn in its round alone: on both sides it goes on bending a little (radians) over so many mm. And
+ * inside, where it was pressed together, it sinks into a narrow groove, here deeper, there less (mm, never more than a third of the board).
+ * The round is so much tighter (mm) than in a shut card: a wide smooth one caught the light, a pale line right in the shade.
+ */
+const SOFT = 0.2, SOFT_MM = 1.2, GROOVE = 0.09, GROOVE_MM = 0.17, TIGHTER = 0.58;
 /**
  * The creases of a crumpled card run out towards the fold, so that its two panels meet: within so many mm. The heights, the
  * outline and what lifts the turned panel (placer) all by the same measure: so no ridge ever goes under the table.
@@ -148,10 +155,12 @@ function swing(b: Book, pose: Pose): Map3 {
   const count = Math.ceil(max / STEP_MM) + 2;
   // (tables: a moving card asks for hundreds of thousands of points a picture)
   const px = new Float64Array(count), pz = new Float64Array(count), pc = new Float64Array(count), ps = new Float64Array(count);
+  const soft = b.fine ? SOFT * Math.sin(pose.theta) : 0;
+  const round = b.fine ? ROUND_MM - TIGHTER * Math.sin(pose.theta) : ROUND_MM;
   const angle = (s: number): number => {
-    const k = Math.min(1, s / ROUND_MM);
+    const k = Math.min(1, s / round);
     // (open, the sheet dips into its fold: a scored crease never irons out)
-    return Math.PI - (Math.PI - pose.theta) * k + pose.lag * Math.min(1.3, s / Wc) ** 2 - DIP * Math.exp(-s / DIP_MM) * (pose.theta / Math.PI) * k;
+    return Math.PI - (Math.PI - pose.theta) * k + pose.lag * Math.min(1.3, s / Wc) ** 2 - (DIP * Math.exp(-s / DIP_MM) * (pose.theta / Math.PI) + soft * Math.exp(-s / SOFT_MM)) * k;
   };
   for (let i = 0; i < count; i++) {
     const at = angle(i * STEP_MM);
@@ -203,11 +212,23 @@ function placer(b: Book, page: PageId, move: Map3, pose: Pose): Map3 {
   const askew = b.fine ? Math.tan(b.crease.skew) : 0;
   const tn: V3 = [0, 0, 0];
   const flat = b.fine ? open : 1;
+  const soft = b.fine ? SOFT * Math.sin(pose.theta) : 0;
+  const deep = b.fine && (page === 'inside-left' || page === 'inside-right') ? Math.min(GROOVE, 0.33 * t) : 0;
+  const groove = (x: number, y: number): number => {
+    const s = Math.max(0, runOut(b, page, x, y, b.crease));
+    return s > 4 * GROOVE_MM ? 0 : deep * Math.max(0.25, 0.75 + 0.7 * fbm2D(alongFold(b, page, x, y), 0, 11, 1.6, 2)) * Math.exp(-((s / GROOVE_MM) ** 2));
+  };
   const turned = SHEET[fold].turned.includes(page);
   // (a crumpled panel turned over lies on what was its highest ridge)
   const rest = b.crumple && (page === 'front' || page === 'inside-left') ? b.crumple.top * open * (page === 'front' ? -1 : 1) : 0;
   return (ox, oy, over, onx, ony, nz, p, n) => {
-    const h = rest ? over + rest * ease(runOut(b, page, ox, oy, b.crumple!.crease) / b.crumple!.runMm) : over;
+    let h = rest ? over + rest * ease(runOut(b, page, ox, oy, b.crumple!.crease) / b.crumple!.runMm) : over;
+    if (deep && fromFold(b, page, ox, oy) < 8) {
+      const E = 0.02;
+      h -= groove(ox, oy);
+      onx += (nz * (groove(ox + E, oy) - groove(ox - E, oy))) / (2 * E);
+      ony += (nz * (groove(ox, oy + E) - groove(ox, oy - E))) / (2 * E);
+    }
     // as the page lies on the sheet, then the book frame's way up
     const px = turned ? W - ox : ox, py = turned ? -H - oy : oy;
     const pnx = turned ? -onx : onx, pny = turned ? -ony : ony;
@@ -216,15 +237,15 @@ function placer(b: Book, page: PageId, move: Map3, pose: Pose): Map3 {
     const nx = top ? -pny : pnx, ny = top ? pnx : pny;
     if (page === 'inside-right') {
       // the resting panel's side of the valley
-      const fall = Math.exp(-Math.max(0, x - b.crease.off - askew * (y + Hc / 2)) / DIP_MM) * open;
-      p[0] = Wc + x; p[1] = y; p[2] = t + h + DIP * DIP_MM * (flat - fall);
-      const mx = nx - DIP * fall * nz, len = Math.sqrt(mx * mx + ny * ny + nz * nz) || 1;
+      const far = Math.max(0, x - b.crease.off - askew * (y + Hc / 2)), fall = Math.exp(-far / DIP_MM) * open, near = soft && Math.exp(-far / SOFT_MM);
+      p[0] = Wc + x; p[1] = y; p[2] = t + h + DIP * DIP_MM * (flat - fall) + soft * SOFT_MM * (1 - near);
+      const mx = nx - (DIP * fall + soft * near) * nz, len = Math.sqrt(mx * mx + ny * ny + nz * nz) || 1;
       n[0] = mx / len; n[1] = ny / len; n[2] = nz / len;
     } else if (page === 'back') {
       // (the same sheet seen from below: it rises with the valley too)
-      const fall = Math.exp(-Math.max(0, Wc - x - b.crease.off - askew * (y + Hc / 2)) / DIP_MM) * open;
-      p[0] = Wc + (Wc - x); p[1] = y; p[2] = -h + DIP * DIP_MM * (flat - fall);
-      const mx = -nx + DIP * fall * nz, len = Math.sqrt(mx * mx + ny * ny + nz * nz) || 1;
+      const far = Math.max(0, Wc - x - b.crease.off - askew * (y + Hc / 2)), fall = Math.exp(-far / DIP_MM) * open, near = soft && Math.exp(-far / SOFT_MM);
+      p[0] = Wc + (Wc - x); p[1] = y; p[2] = -h + DIP * DIP_MM * (flat - fall) + soft * SOFT_MM * (1 - near);
+      const mx = -nx + (DIP * fall + soft * near) * nz, len = Math.sqrt(mx * mx + ny * ny + nz * nz) || 1;
       n[0] = mx / len; n[1] = ny / len; n[2] = -nz / len;
     } else {
       // the swinging panel: inside left lies face up on it, the front face down under it
