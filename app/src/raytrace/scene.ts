@@ -122,6 +122,10 @@ export interface RtPrint {
   dotGain: number;
   /** Colour of the unprinted sheet. */
   sheet: V3;
+  /** A risograph: spot colours, not the four of a press. */
+  riso?: boolean;
+  /** Width and height of the picture in mm, and where the piece starts in the noise of its print (as in Standard). For a photo. */
+  place?: readonly [number, number, number, number];
 }
 
 /** The mirror-like second lobe of coated paper. */
@@ -142,6 +146,8 @@ export interface RtMesh {
   uvs?: Float32Array;
   indices: Uint32Array;
   material: number;
+  /** The sheet it is of ('card' for the card itself); only what the photo's mask needs (photo/redraw/). */
+  layerId?: string;
 }
 
 /** One-sided rectangular lamp facing `dir`. */

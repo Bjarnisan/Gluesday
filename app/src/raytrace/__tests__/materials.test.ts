@@ -36,6 +36,17 @@ describe('print', () => {
     }
   });
 
+  it('prints with the screen the user chose, as 3D paper does (it was always 150 lines)', () => {
+    for (const mode of ['halftone', 'newsprint'] as const)
+      for (const quality of ['live', 'photo'] as const)
+        for (const lpi of [65, 100, 150]) {
+          const s = sheet('printer', mode);
+          (s.piece as unknown as { look: { paper: { halftoneLpi: number } } }).look.paper.halftoneLpi = lpi;
+          const three = paperPbr(getPaperType('printer'), 'front', { print: mode, lpi });
+          expect(sheetMaterials(s, { quality }).front.print!.cellMm).toBeCloseTo(25.4 / three.lpi, 6);
+          if (mode === 'halftone') expect(sheetMaterials(s, { quality }).front.print!.cellMm).toBeCloseTo(25.4 / lpi, 6);
+        }
+  });
   it('leaves unprinted, silhouette and turned-over pieces plain', () => {
     expect(sheetMaterials(sheet('construction', 'none'), {}).front.print).toBeUndefined();
     expect(sheetMaterials(sheet('cardstock', 'silhouette'), {}).front.print).toBeUndefined();

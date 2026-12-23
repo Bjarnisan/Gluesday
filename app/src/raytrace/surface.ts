@@ -285,7 +285,7 @@ fn surfaceAt(m0: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b:
   if (m.paper > 0.5 && b == 0u) {
     let px = select(P.view.z, 2.0 * length(P.camRight) * dist, P.tilted > 0.5) / f32(P.size.x);
     let q = paperDetail(m, p.xy, px);
-    if (m.sheet.w > 0.5 && (P.flags & F_WHITE) == 0u) { col = printInPaper(m, col, p.xy, q, px); }
+    if (m.sheet.w > 0.5/*PRINTS*/ && (P.flags & F_WHITE) == 0u) { col = printInPaper(m, col, p.xy, q, px); }
     // dye follows the fibre mass: more fibre is darker and more saturated, so the change is an exponent; white stays white
     let od = max(-log(max(dot(col, vec3f(0.2126, 0.7152, 0.0722)), 1e-3)), 0.35);
     col = pow(max(col, vec3f(1e-4)), vec3f(clamp(1.0 + q.dye / od, 0.5, 1.5)));
