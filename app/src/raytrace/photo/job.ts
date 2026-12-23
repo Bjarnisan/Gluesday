@@ -223,6 +223,8 @@ async function lookAround(): Promise<void> {
         if (get().previews[a.id]) continue;
         const size = sizeOf(p, a, PREVIEW.long);
         const { things, wall, take } = get(), px = await s.take(a, { ...size, samples: PREVIEW.samples, things, wall, take: { n: take, words: wordsOn(p) } }, { signal, progress: measure });
+        // (finished in the same moment as it was given up: it is of the card as it stood before)
+        if (signal.aborted) return;
         if (things !== get().things || wall !== get().wall || take !== get().take) return;
         set((o) => ({ previews: { ...o.previews, [a.id]: px } }));
       }
@@ -305,7 +307,11 @@ export async function takePhoto(): Promise<void> {
       if (!watched) useStore.getState().setUi({ status: 'Your photo is ready: View > Take a photo…' });
     });
   } catch (e) {
-    if ((e as Error).name === 'AbortError') set({ phase: studio ? 'ready' : 'closed', picture: null });
+    if ((e as Error).name === 'AbortError') {
+      set({ phase: studio ? 'ready' : 'closed', picture: null });
+      // (the photo had stopped the small pictures: on with them)
+      if (studio === s && watched) void lookAround();
+    }
     else if (get().picture) set({ phase: 'done', note: `It stopped early (${message(e)}), but this much of the photo is yours.`.replace('.)', ')') });
     else set({ phase: 'failed', note: message(e) });
   } finally {
@@ -323,7 +329,7 @@ export const giveUp = (): void => work?.stop.abort();
 /** Back to choosing an angle, with the card as it is now. */
 export function another(project: Project): void {
   set({ picture: null, note: null });
-  if (studio && card && project === useStore.getState().project && stamp(project) === given) {
+  if (studio && !studio.lost() && card && project === useStore.getState().project && stamp(project) === given) {
     set({ phase: 'ready' });
     void lookAround();
   } else void layOut(project);
