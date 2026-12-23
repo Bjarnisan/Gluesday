@@ -14,7 +14,15 @@
  * made first, each piece in a task of its own (onSettleWarm); then each view blends its picture of the layer from the one
  * before (end 'from') to the one with the slow shape (end 'to') over SETTLE_MS (hotSettle). A file takes the slow shape at
  * once. Nothing of this is saved: it is worked out again when a card is opened.
+ *
+ * PRESSED: a layer with pieces lying on its glue tells, with its strokes, one more job (settleLayer press): the pieces
+ * pressed onto the strokes' slow shapes (pressed.ts pressGroup). It runs in the same worker when all those slow shapes are
+ * there, and settles in like a slow shape; until then the views show today's pressed glue. Its key holds the strokes'
+ * keys and the pieces' outlines and heights, so a moved piece is a new job.
  */
+import type { PlacedShape } from './apply';
+import type { PressPiece } from '../hotPress';
+import type { PressedGroup } from './pressed';
 import { jobKey, solveStrokeQuick, solveStrokeSlow, type StrokeJob, type StrokeShape } from './stroke';
 
 const quick = new Map<string, StrokeShape>(), slow = new Map<string, StrokeShape>();
@@ -135,6 +143,8 @@ export function takeWantedSlow(): StrokeJob[] {
   return out;
 }
 export const hasSlow = (job: StrokeJob): boolean => slow.has(jobKey(job, 'slow'));
+/** The slow shape of a stroke, if it is there (nothing is asked for). */
+export const slowShape = (job: StrokeJob): StrokeShape | undefined => slow.get(jobKey(job, 'slow'));
 
 export interface LayProgress { done: number; of: number; text: string }
 export interface LayResult { slow: number; quick: number; stopped: boolean }
@@ -215,6 +225,24 @@ const failed = new Set<string>(), came = new Map<string, number>();
 let seq = 0, quietTimer: ReturnType<typeof setTimeout> | null = null, tickTimer: ReturnType<typeof setTimeout> | null = null;
 let run: { key: string; owner: string; w: Worker; id: number } | null = null;
 
+/** What pressGroup is given (pressed.ts), as it goes to the worker. */
+export interface PressJob { parts: PlacedShape[]; pieces: PressPiece[]; ox: number; oy: number; wMm: number; hMm: number; skill: number; seed: number; join: boolean }
+/** The press of a layer: its key, the slow keys of the strokes it needs, and how its job is made once they are there. */
+export interface PressAsk { key: string; make: () => PressJob | null }
+const pressAsks = new Map<string, { strokes: string[]; make: () => PressJob | null }>(), pressedGroups = new Map<string, PressedGroup>(), PRESSED_KEPT = 12;
+/** The pressed glue of a layer once it has come; end as liveShape: 'from' only once it has settled. */
+export function pressedLive(key: string, end: 'from' | 'to' = 'to', owner?: string): PressedGroup | undefined {
+  const g = pressedGroups.get(key);
+  if (g && slow.has(key)) return end === 'to' || settled(key) >= 1 ? g : undefined;
+  // A file (hotSimSync) is drawn at its own size, and the pieces' outlines come out of that size with other points: its
+  // key can differ from the one the view asked with. Nothing is worked out for a file, so it takes what the layer shows.
+  if (syncDepth > 0 && owner) {
+    const keys = shown.get(owner), last = keys?.[keys.length - 1], of = last === undefined ? undefined : pressedGroups.get(last);
+    if (of && slow.has(last!)) return of;
+  }
+  return undefined;
+}
+
 /** 0 (the quick shape) .. 1 (the slow one) of a stroke whose slow shape has come; in STEPS steps. */
 function settled(key: string): number {
   const t0 = came.get(key);
@@ -289,13 +317,17 @@ function warm(key: string): void {
  * The strokes a layer shows now (strokes.ts buildHotLayerMap, for every view). A changed list (a new stroke, an edit, undo)
  * stops the slow job running for that layer and starts the quiet again. While a file is made (hotSimSync) nothing is told.
  */
-export function settleLayer(owner: string, list: readonly StrokeJob[]): void {
+export function settleLayer(owner: string, list: readonly StrokeJob[], press?: PressAsk): void {
   // (a file, and the History preview of an older card, are not what is on the screen)
   if (!canWork() || syncDepth > 0) return;
-  const keys = list.map((j) => jobKey(j, 'slow')), was = shown.get(owner);
+  const strokes = list.map((j) => jobKey(j, 'slow')), keys = press ? [...strokes, press.key] : strokes, was = shown.get(owner);
   if (was && was.length === keys.length && was.every((k, i) => k === keys[i])) return;
   shown.set(owner, keys);
   list.forEach((job, i) => { if (!jobs.has(keys[i])) jobs.set(keys[i], { job, seq: ++seq }); });
+  if (press) {
+    pressAsks.set(press.key, { strokes, make: press.make });
+    if (pressAsks.size > 64) { const live = new Set([...shown.values()].flat()); for (const k of pressAsks.keys()) if (!live.has(k)) pressAsks.delete(k); }
+  }
   // (a stroke being drawn is a new job in every frame: the ones no layer shows any more are let go)
   if (jobs.size > 256) { const live = new Set([...shown.values()].flat()); for (const k of jobs.keys()) if (!live.has(k)) jobs.delete(k); }
   if (run?.owner === owner) stopSettle();
@@ -328,7 +360,9 @@ export function hotSlowReady(): Promise<void> {
 /** Is a slow shape still on its way for any of these layers (render/onItsWay.ts)? Failed ones are not. */
 export function slowShapePending(owners: Iterable<string>): boolean {
   if (!canWork()) return false;
-  for (const o of owners) for (const k of shown.get(o) ?? []) if (!slow.has(k) && !failed.has(k)) return true;
+  // (one that has come but is still settling in is on its way too: a file made in those 0.4 s would hold half of it, or,
+  // in a view that keeps what it made by hotSettleKey, none of it)
+  for (const o of owners) for (const k of shown.get(o) ?? []) if ((!slow.has(k) && !failed.has(k)) || came.has(k)) return true;
   return false;
 }
 
@@ -347,22 +381,39 @@ function nextSettle(): void {
       const j = jobs.get(key);
       if (j && !slow.has(key) && !failed.has(key) && (!best || j.seq > best.seq)) best = { key, owner, job: j.job, seq: j.seq };
     }
-  if (!best) return;
+  // (no stroke waits: a press whose strokes all have their slow shape; one whose stroke failed keeps today's glue)
+  let press: { key: string; owner: string; job: PressJob } | null = null;
+  if (!best)
+    for (const [owner, keys] of shown) {
+      const key = keys[keys.length - 1], ask = key === undefined ? undefined : pressAsks.get(key);
+      if (press || !ask || slow.has(key) || failed.has(key)) continue;
+      if (ask.strokes.some((k) => failed.has(k))) { failed.add(key); for (const fn of listeners) fn(); continue; }
+      if (!ask.strokes.every((k) => slow.has(k))) continue;
+      const job = ask.make();
+      if (job) press = { key, owner, job }; else { failed.add(key); for (const fn of listeners) fn(); }
+    }
+  if (!best && !press) return;
+  const what = best ?? press!;
   let w: Worker;
   try { w = newWorker('hot-glue-settle'); } catch { liveBroken = true; for (const fn of listeners) fn(); return; }
-  const me = { key: best.key, owner: best.owner, w, id: nextId++ };
+  const me = { key: what.key, owner: what.owner, w, id: nextId++ };
   run = me;
-  const done = (shape?: StrokeShape): void => {
+  const done = (shape?: StrokeShape, pressed?: PressedGroup): void => {
     if (run !== me) return;
     w.terminate();
     run = null;
+    if (pressed) {
+      pressedGroups.set(me.key, pressed);
+      if (pressedGroups.size > PRESSED_KEPT) pressedGroups.delete(pressedGroups.keys().next().value!);
+      shape = pressed.part.shape;
+    }
     if (shape) { keep(slow, me.key, shape, true); warm(me.key); } else failed.add(me.key);
     for (const fn of listeners) fn();
     nextSettle();
   };
-  w.onmessage = (e: MessageEvent<{ id: number; shape?: StrokeShape; error?: string; t?: number }>) => {
-    if (e.data.id === me.id && e.data.t === undefined) done(e.data.shape);
+  w.onmessage = (e: MessageEvent<{ id: number; shape?: StrokeShape; pressed?: PressedGroup; error?: string; t?: number }>) => {
+    if (e.data.id === me.id && e.data.t === undefined) done(e.data.shape, e.data.pressed);
   };
   w.onerror = () => done();
-  w.postMessage({ id: me.id, job: best.job, slow: true });
+  w.postMessage(best ? { id: me.id, job: best.job, slow: true } : { id: me.id, press: press!.job });
 }

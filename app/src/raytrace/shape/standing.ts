@@ -241,7 +241,7 @@ export function* foldedCard(project: Project, given: Pages<RenderInput>, light: 
     yield;
     const [card, ...rest] = scenes[page].sheets;
     const tear = panelTear(book, page, !book.crumple || !!book.crumple.gentle);
-    const mesh = panel(book, page, hashSeed(project.id, 'card', 'tear')), { charred } = card.material, fire = charred && { charred: fireOn(book, page, charred) };
+    const mesh = panel(book, page, hashSeed(project.id, 'card', 'tear')), { charred, burntEdge } = card.material, fire = charred && { charred: fireOn(book, page, charred), ...(burntEdge ? { burntEdge: fireOn(book, page, burntEdge) } : {}) };
     scenes[page] = { ...scenes[page], sheets: [{ ...card, tear, material: { ...card.material, ...(tear ? {} : { tornBandMm: 0 }), ...fire }, mesh, ...(page.startsWith('inside') ? { creases: foldCreases(book, page, shape, moreOpened(card.material.faceColor)) } : {}) }, ...rest.map((s) => (s.id === PEELS_ID ? marksOn(book, page, s, mesh) : s))] };
   }
   book.pages = scenes;

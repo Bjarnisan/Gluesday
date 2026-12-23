@@ -1,19 +1,19 @@
 /** Fire leaves no white: in a photo the paper at a burnt hole is char at its very rim, its face and its cut side, also where a fold drew the paper along. */
 import { describe, expect, it } from 'vitest';
 import { emptyGrid, encodeBurn, mirrorBurn } from '../../../model/burn';
-import { createProject } from '../../../model/factory';
+import { createProject, createShapeLayer } from '../../../model/factory';
 import { OPENING_VERSION, PAGE_IDS, pageProject, type FoldKind, type PageId } from '../../../model/pages';
 import type { Project } from '../../../model/types';
 import type { Mesh3D, Scene3D, Sheet3D } from '../../../three/scene3d';
 import { SceneBuilder } from '../../../three/scene3d';
-import { charredBy } from '../../../three/scene3d/build';
+import { charredBy, firedBy } from '../../../three/scene3d/build';
 import type { Book } from '../../../ui/pages/card3d/book';
 import { bookFrom } from '../../../ui/pages/card3d/folded';
 import { FILM_CELLS, type RtFilm } from '../../films';
 import { fromScene3D } from '../../fromScene3d';
 import type { RtMesh } from '../../scene';
 import { LIFE } from '../life';
-import { byFire, charredFilm, leftAt, offWhite, overSide, RIM_SHARE, singed, thinBurnt, thinned, toEdges, unmarked, WALL_MM } from '../charred';
+import { byFire, charredFilm, colourOn, edgeMarks, FACE_MM, leftAt, offWhite, overSide, RIM_SHARE, singed, thinBurnt, thinned, toEdges, unmarked, WALL_MM } from '../charred';
 import { fireOn, marksOn, panel, type Pages } from '../standing';
 
 /** A card of 60 x 70 mm, burnt through at `at` (mm), about 4 mm round, with a wavy edge; the burn has no marks at all: the worst case. */
@@ -35,12 +35,19 @@ function folded(p: Project, fold: FoldKind): { book: Book; of: Record<PageId, Pr
 }
 const clear = (): RtFilm => ({ tex: { width: W * PX, height: H * PX, data: new Uint8Array(4 * W * PX * H * PX) }, crop: [0, 0, 1, 1], cells: new Uint8Array(FILM_CELLS ** 2) });
 const film = (fire: ((x: number, y: number) => number) | undefined): Sheet3D => ({ id: 'card#peels', kind: 'film', layerId: null, material: { decal: { rect: [0, 0, W, H] }, charred: fire } }) as unknown as Sheet3D;
+/** What a film's colour byte `v` and cover `a` (0..255) make of white paper, sRGB 0..1: mixed in light, as the tracer does it. */
+const onWhite = (v: number, a: number): number => { const x = v / 255, l = (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4) + 1 - a / 255; return l <= 0.0031308 ? 12.92 * l : 1.055 * Math.min(1, l) ** (1 / 2.4) - 0.055; };
 /** How light white paper is under the film at a spot of its uv, sRGB 0..1. */
 const seen = (f: RtFilm, u: number, v: number): number => {
   const i = Math.floor(((u - f.crop[0]) / f.crop[2]) * f.tex.width), j = Math.floor(((v - f.crop[1]) / f.crop[3]) * f.tex.height);
   if (i < 0 || j < 0 || i >= f.tex.width || j >= f.tex.height) return 1;
   const o = 4 * (j * f.tex.width + i), d = f.tex.data;
-  return (Math.max(d[o], d[o + 1], d[o + 2]) + 255 - d[o + 3]) / 255;
+  return onWhite(Math.max(d[o], d[o + 1], d[o + 2]), d[o + 3]);
+};
+/** How much more red than blue white paper is under the film there, sRGB 0..1 (mixed in light, as the tracer does). */
+const warm = (f: RtFilm, u: number, v: number): number => {
+  const i = Math.floor(((u - f.crop[0]) / f.crop[2]) * f.tex.width), j = Math.floor(((v - f.crop[1]) / f.crop[3]) * f.tex.height), o = 4 * (j * f.tex.width + i);
+  return onWhite(f.tex.data[o], f.tex.data[o + 3]) - onWhite(f.tex.data[o + 2], f.tex.data[o + 3]);
 };
 const walls = (m: Mesh3D): RtMesh => ({ positions: m.position.map((v, i) => (i % 3 === 1 ? -v : v)), normals: m.normal, indices: m.index.subarray(m.groups[2].start, m.groups[2].start + m.groups[2].count), material: 0 });
 /** Every spot of the face of `m` near one of the `holes` (rim points, y up): how far from it, and where in the film's picture. */
@@ -167,6 +174,58 @@ describe('the rim of a hole burnt through a card, in a photo', () => {
     expect(Math.max(...tall)).toBeLessThan(2 * RIM_SHARE);
   });
 
+  it('an edge that was burnt is as black and as thin as the rim of a hole, on a card, a heart and a piece', async () => {
+    const g = globalThis as { requestAnimationFrame?: (cb: () => void) => number };
+    if (!g.requestAnimationFrame) g.requestAnimationFrame = () => 0;
+    const { engine } = await import('../../../engine/Engine');
+    engine.builder.setWorkers(false);
+    const flat = project('edge', [30, 30], null), burnt: Project = { ...flat, burn: undefined, background: { ...flat.background, edge: 'burned' } }, l = createShapeLayer(flat, 'star', '#c03028');
+    const star: Project = { ...flat, burn: undefined, layers: [{ ...l, id: 'star', seed: 5, transform: { ...l.transform, scale: 3.2, x: flat.canvas.widthPx / 2, y: flat.canvas.heightPx / 2 }, look: { ...l.look, cut: { ...l.look.cut, tool: 'burned', seed: 5, skill: 0.75 } } }] };
+    for (const [p, kind] of [[burnt, 'card'], [{ ...burnt, id: 'edge-heart', background: { ...burnt.background, shape: { v: 1, kind: 'heart' } } }, 'card'], [star, 'paper']] as [Project, string][]) {
+      for (const q of p.layers) await engine.builder.ensure(p, q);
+      const sc = new SceneBuilder().build(engine.renderInput(p), { photo: LIFE }), was = sc.sheets.find((s) => s.kind === kind)!, now = thinBurnt(sc).sheets.find((s) => s.kind === kind)!, fire = now.material.burntEdge!, t = was.material.thicknessMm;
+      const { position: P, index: I, groups } = now.mesh, wall = groups.find((q) => q.part === 'wall')!;
+      for (let k = wall.start; k < wall.start + wall.count; k += 6) { const q = Math.min(I[k], I[k + 1], I[k + 2]); expect(Math.abs(fire(P[3 * q], P[3 * q + 1])), `${p.id} ${kind}`).toBeLessThan(WALL_MM); expect((P[3 * q + 2] - P[3 * q + 5]) / t).toBeLessThan(0.4); }
+      const face = groups[0], down: RtMesh = { positions: P.map((v, i) => (i % 3 === 1 ? -v : v)), normals: now.mesh.normal, indices: I.subarray(face.start, face.start + face.count), material: 0 }, { mesh, film: f } = edgeMarks(down, fire, () => [1, 1, 1])!;
+      let black = 0, deep = 0, brown = 0, between = 0;
+      for (let i = 0; i < down.positions.length / 3; i++) {
+        const d = fire(P[3 * i], P[3 * i + 1]), light = seen(f, mesh.uvs![2 * i], mesh.uvs![2 * i + 1]);
+        if (d > 0.02 && d < 0.35) { black++; expect(light, `${p.id} ${kind} ${d}`).toBeLessThan(CHARRED); }
+        if (d > 7) { deep++; expect(light).toBeCloseTo(1, 9); }
+        // (brown between the two, not grey: much more red than blue in it)
+        if (d > 1.8 && d < 2.6) { between++; if (warm(f, mesh.uvs![2 * i], mesh.uvs![2 * i + 1]) > 0.15) brown++; }
+      }
+      expect(black).toBeGreaterThan(100);
+      expect(brown / between).toBeGreaterThan(0.8);
+      expect(deep).toBeGreaterThan(kind === 'card' ? 100 : 0);
+      if (kind === 'card') expect(thinBurnt(new SceneBuilder().build(engine.renderInput({ ...p, background: { ...p.background, edge: 'clean' } }), { photo: LIFE })).sheets[0].material.charred).toBeUndefined();
+    }
+  }, 120_000);
+
+  it('the colour under a burnt edge is that of the picture at that spot', () => {
+    // a picture of two colours, upper half red and lower half blue, laid turned and larger than the sheet
+    const data = new Uint8Array(4 * 8 * 8);
+    for (let k = 0; k < 64; k++) data.set(k < 32 ? [200, 0, 0, 255] : [0, 0, 200, 255], 4 * k);
+    const P = [10, 10, 0, 50, 10, 0, 50, 70, 0, 10, 70, 0], face: RtMesh = { positions: Float32Array.from(P), normals: new Float32Array(12), uvs: Float32Array.from([0, 1, 0, 0, 1, 0, 1, 1]), indices: Uint32Array.from([0, 1, 2, 0, 2, 3]), material: 0 }, at = colourOn(face, { width: 8, height: 8, data }, [0.2, 0.2, 0.2]);
+    expect(at(15, 40)).toEqual([0, 0, 200 / 255]);
+    expect(at(45, 40)).toEqual([200 / 255, 0, 0]);
+    expect(colourOn(face, null, [1, 1, 1])(15, 40).map((v) => Math.round(v * 100))).toEqual([100, 100, 100]);
+  });
+
+  it('a folded card with a burnt edge: every edge of every page but the fold', () => {
+    for (const fold of ['side', 'top'] as const) {
+      const p = project('burnt-fold', [30, 30], fold), { of } = folded({ ...p, burn: undefined, background: { ...p.background, edge: 'burned' }, opening: { ...p.opening!, parked: {} } } as Project, fold);
+      for (const page of PAGE_IDS) {
+        const fire = firedBy(of[page], W, H).burntEdge!, sides = [fire(0.1, -H / 2), fire(W - 0.1, -H / 2), fire(W / 2, -0.1), fire(W / 2, 0.1 - H)].map((d) => d < 0.3);
+        const at = fold === 'side' ? (page === 'inside-left' || page === 'back' ? 1 : 0) : page === 'inside-left' ? 3 : 2;
+        expect(sides, `${fold} ${page}`).toEqual([0, 1, 2, 3].map((k) => k !== at));
+        // (right to the corner at the fold)
+        const [x, y] = at === 0 ? [0.05, -0.1] : at === 1 ? [W - 0.05, -0.1] : at === 2 ? [0.1, -0.05] : [0.1, 0.05 - H];
+        expect(fire(x, y)).toBeLessThan(0.3);
+      }
+    }
+  });
+
   it('a hole burnt in from the edge of a folded card leaves no strip standing where the edge was', () => {
     // (from just over the edge to well past it: the lattice the hole is traced on falls another way each time)
     for (const fold of ['side', 'top'] as const) for (const over of [0.4, 0.7, 1, 1.4, 1.9, 2.5, 3.2]) {
@@ -184,6 +243,22 @@ describe('the rim of a hole burnt through a card, in a photo', () => {
         }
       }
     }
+  });
+
+  it('no triangle of the face that touches the rim keeps its paper colour, though the outline follows the fire map only roughly', async () => {
+    const g = globalThis as { requestAnimationFrame?: (cb: () => void) => number };
+    if (!g.requestAnimationFrame) g.requestAnimationFrame = () => 0;
+    const { engine } = await import('../../../engine/Engine');
+    let touch = 0, pale = 0;
+    for (const [x, y] of [[20, 30], [30.3, 25.7], [24.1, 40.2]] as const) {
+      const p = project(`rim-${x}`, [x, y], null), fire = charredBy(p, W, H).charred!, { position: P, index: I, groups } = thinBurnt(new SceneBuilder().build(engine.renderInput(p), { photo: LIFE })).sheets.find((q) => q.kind === 'card')!.mesh;
+      const wall = groups.find((q) => q.part === 'wall')!, rim = new Set<string>(), key = (i: number): string => `${Math.round(P[3 * i] * 500)} ${Math.round(P[3 * i + 1] * 500)}`;
+      for (let k = wall.start; k < wall.start + wall.count; k++) if (Math.abs(fire(P[3 * I[k]], P[3 * I[k] + 1])) < 1) rim.add(key(I[k]));
+      const down: RtMesh = { positions: P.map((v, i) => (i % 3 === 1 ? -v : v)), normals: P, indices: I.subarray(groups[0].start, groups[0].start + groups[0].count), material: 0 };
+      byFire(down, fire, FACE_MM).forEach((m, burnt) => { for (let t = 0; t < m.indices.length; t += 3) if ([0, 1, 2].some((c) => rim.has(key(m.indices[t + c])))) burnt ? touch++ : pale++; });
+    }
+    expect(touch).toBeGreaterThan(1000);
+    expect(pale).toBe(0);
   });
 
   it('a hole burnt in from the edge: the cut edge beside it keeps its colour, the burnt one is char', () => {
@@ -210,7 +285,7 @@ describe('the rim of a hole burnt through a card, in a photo', () => {
     for (let y = 20; y < 40; y++) for (let x = 1; x < 12; x++) D.set(x < 10 ? [120, 70, 30, 255] : [188, 163, 143, 255], 4 * (y * w + x));
     const f = offWhite({ tex: { width: w, height: h, data: D }, crop: [0, 0, 1, 1], cells: new Uint8Array(FILM_CELLS ** 2) }), g = toEdges(f, [W, H]);
     expect(at(f, 40, 50)).toEqual([0, 0, 0, 0]);
-    for (const [x, want] of [[5, [120, 70, 30]], [11, [188, 163, 143]]] as const) { const q = at(f, x, 30); for (let c = 0; c < 3; c++) expect(Math.abs(q[c] + 255 - q[3] - want[c])).toBeLessThan(2); }
+    for (const [x, want] of [[5, [120, 70, 30]], [11, [188, 163, 143]]] as const) { const q = at(f, x, 30); for (let c = 0; c < 3; c++) expect(Math.abs(255 * onWhite(q[c], q[3]) - want[c])).toBeLessThan(2); }
     expect(at(f, 0, 30)).toEqual([0, 0, 0, 0]);
     expect(at(g, 0, 30)).toEqual(at(f, 5, 30));
     // on a card of a colour the marks are see-through already

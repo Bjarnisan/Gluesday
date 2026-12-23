@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { flutter, planOff, whenOff } from '../show/bits';
 import { EYE_MM } from '../edge';
-import { ballRadius, EYE, eyeOver, runStory, THROW_MM, type Marks, type StoryFrame } from '../story';
+import { makeSheet } from '../sim';
+import { ballRadius, EYE, eyeOver, MOST_POINTS, runStory, stepFor, THROW_MM, type Marks, type StoryFrame } from '../story';
 import { aim, bodyOf, fly, G, qAxis, qMat, type V3 } from '../throw';
 
 const range = (p: Float32Array, a: number): [number, number] => {
@@ -148,6 +149,20 @@ describe('when nobody is looking', () => {
     const sharp = (p: Float32Array) => p.filter((v) => Math.abs(v) > 1).length;
     expect(sharp(r.peak) / sharp(whole.peak)).toBeGreaterThan(0.75);
     expect(sharp(r.peak) / sharp(whole.peak)).toBeLessThan(1.33);
+    // (the ball is the very same: hurried through, it had no fold in its middle)
+    expect(r.peak).toEqual(whole.peak);
+  });
+});
+
+describe('how fine the folds are', () => {
+  it('thin paper takes many small ones, a thick board few and wide; an A4 sheet larger ones than a card', () => {
+    const size = (mm: number, w = 127, h = 177.8) => stepFor(w, h, mm, MOST_POINTS.unseen);
+    expect(size(0.3)).toBeCloseTo(2.95, 2);
+    expect(size(0.03)).toBeLessThan(0.55 * size(0.3));
+    expect(size(1.8)).toBeGreaterThan(1.2 * size(0.3));
+    expect(size(0.1, 210, 297)).toBeGreaterThan(size(0.1));
+    // (and never more points than the film can keep up with)
+    for (const points of Object.values(MOST_POINTS)) expect(makeSheet(420, 594, stepFor(420, 594, 0.03, points)).mat.length / 2).toBeLessThan(1.03 * points);
   });
 });
 

@@ -36,6 +36,8 @@ export interface Health {
   ok: boolean;
   device: string;
   gpu: string | null;
+  /** false: the AI part is not installed on this computer (saving, opening and the rest work). Older helpers do not say. */
+  ai?: boolean;
   /** Start-up warm-up progress (newer helpers). */
   warmup?: { segment?: boolean; matting?: boolean; done?: boolean; seconds?: number | null };
   models: {

@@ -9,9 +9,9 @@ import { effectiveDefault } from '../../state/pieceDefaults';
 import { hashSeed, mulberry32 } from '../../util/random';
 import { wearOf } from '../shape/outline';
 
-/** What a card says about its sheets. perfect: made by the best hands there are, from paper without a flaw. bent: the corner that shape/outline.ts bends (x + 2 y, y up), no second fold there. */
-export function handled(p: Project): { card: string; wear: number; perfect: boolean; bent: number } {
-  return { card: p.id, wear: wearOf(p), perfect: effectiveDefault(p, 'skill') >= 0.99, bent: bentCorner(p.id) };
+/** What a card says about its sheets. perfect: made by the best hands there are, from paper without a flaw. bent: the corner that shape/outline.ts bends (x + 2 y, y up), no second fold there. aged, wrinkled: the card's own sheet, 0..1. */
+export function handled(p: Project): { card: string; wear: number; perfect: boolean; bent: number; aged: number; wrinkled: number } {
+  return { card: p.id, wear: wearOf(p), perfect: effectiveDefault(p, 'skill') >= 0.99, bent: bentCorner(p.id), aged: p.background.paper.aging, wrinkled: p.background.paper.wrinkle };
 }
 export function bentCorner(id: string): number { const k = Math.floor(4 * mulberry32(hashSeed(id, 'tip'))()); return (k & 1) + 2 * (1 - (k >> 1)); }
 
@@ -66,7 +66,7 @@ export function dabsOf(glue: string | undefined, thick: number, seed: number): n
   const wet = glue === 'pva' ? 1 : glue === 'glue-stick' ? 0.45 : 0;
   return wet > 0 && thick < 0.14 ? wet * Math.min(1, (0.14 - thick) / 0.04) * (0.6 + 0.4 * mulberry32(hashSeed(seed, 'dabs'))()) : 0;
 }
-/** In a material's row (table.ts): nature 4 floats (the second is free), pulp 4, white 4, felt 4, then 4 per mark: x, y, r, kind + how strong. */
+/** In a material's row (table.ts): nature 4 floats (the second is how old it is: age.ts), pulp 4, white 4, felt 4, then 4 per mark: x, y, r, kind + how strong. */
 export const NATURE_FLOATS = 16 + 4 * MOST_MARKS;
 /** What relief shows of a white sheet needs no paint: these shares of its clouds and of their yellow and blue are left (model/pulp.ts WHITES was measured before there was any). */
 const WHITE_CLOUDS = 0.5, WHITE_TINT = 0.6;

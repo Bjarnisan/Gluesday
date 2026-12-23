@@ -55,4 +55,15 @@ describe('crumple, open, smooth', () => {
     expect(Array.from(run(1))).toEqual(Array.from(a));
     expect(Array.from(run(2)).some((v, i) => Math.abs(v - a[i]) > 0.3)).toBe(true);
   });
+
+  it('tells how far it is, from the first steps to the last, watched or not', () => {
+    for (const hurried of [false, true]) {
+      const told: number[] = [];
+      runStory({ w: 60, h: 84, seed: 1, step: 5, solid: () => 0 }, () => {}, { far: (v) => told.push(v) }, () => hurried);
+      expect(told[0]).toBeLessThan(0.01);
+      expect(told.every((v, i) => !i || v >= told[i - 1])).toBe(true);
+      expect(told.at(-1)).toBeGreaterThan(0.97);
+      expect(told.at(-1)).toBeLessThanOrEqual(1);
+    }
+  });
 });

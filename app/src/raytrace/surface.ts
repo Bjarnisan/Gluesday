@@ -6,7 +6,10 @@ import { FOIL_PATCH_MM, MOMENT_RANGE, SLOPE_RANGE } from '../three/material/nois
 import { feltTone } from '../three/material/paperTiles';
 import { TOOTH_CELLS } from '../three/material/textures';
 import { GLITTER_GLUE as GG } from '../three/render/markLook';
+import { AGE_WGSL } from './matter/age';
+import { SHARED_LAYERS } from './paper';
 import { FLAT } from './skin';
+import { SMOOTHED_WGSL } from './smoothed';
 
 export const SURFACE_WGSL = /* wgsl */ `const SLOPE_K = ${SLOPE_RANGE / 127}; const MOMENT_K = ${MOMENT_RANGE}.0;
 // ---- paper ----
@@ -66,7 +69,7 @@ fn withStrands(m: Mat, W: Weave, col: vec3f, light: f32, dark: f32, high: f32) -
   // (washi's strands are white bark, whatever the sheet is dyed: as Standard's, render/shaders/piece.ts lightC)
   return mix(col, select(pow(max(col, vec3f(1e-4)), vec3f(0.75)), 0.45 + 0.55 * col, W.own), min(light, 1.0)) * mix(vec3f(1.0), m.fleck.rgb, dark) * select(1.0, m.form.x, W.own) * (1.0 + select(0.0, ${feltTone('kraft')}, W.felt) * clamp(high, -2.5, 2.5));
 }
-fn paperDetail(m: Mat, p: vec2f, px: f32) -> Detail {
+${SMOOTHED_WGSL(SHARED_LAYERS - 1)}fn paperDetail(m: Mat, p: vec2f, px: f32) -> Detail {
   let R = mat2x2f(0.8, 0.6, -0.6, 0.8);
   let q = p + fract(m.fleck.w * vec2f(7.13, 13.7)) * 97.0;
   let tF = pTap(q, m.fibre.x, 0, px); let W = weaveOf(m); let w = W.grain * q; let tT = pTap(w, m.relief.x, W.tooth, px); let tU = pTap(W.turn * w, m.relief.x * W.size, W.tooth, px);
@@ -88,6 +91,7 @@ fn paperDetail(m: Mat, p: vec2f, px: f32) -> Detail {
   }
   d.dye = m.form.y * form + m.form.z * blotch - m.fibre.w * (hF + 0.25 * hT);
   d.light = tM.x * m.incl.x; d.dark = min(1.0, tM.y * m.incl.y); d.gloss = clamp(1.0 + m.form.w * 0.5 * form, 0.6, 1.6);
+  if (m.old.z > 0.0) { let c = smoothedAt(m, p, px); d.crumple += c.xy; d.slope += c.xyxy; d.rest += c.z; d.light = max(d.light, 0.7 * c.w); }
   return d;
 }
 fn basis(n: vec3f) -> mat3x3f {
@@ -259,6 +263,7 @@ fn gelAt(m: Mat, p: vec3f, uv: vec2f, n: vec3f) -> Gel {
   let hide = select(mix(${GG.cover[1]}, ${GG.cover[0]} * dense, mirror), 1.0, m.fibre.w > 0.5);
   return Gel(h, mirror, m.relief.y * ramp(0.0, 0.1, uv.x) * hide);
 }
+${AGE_WGSL}
 /** What the eye or a bounced ray meets at a point: the light laws of the sheet there, and its colour (for the noise filter). */
 struct Look { s: Surf, col: vec3f };
 fn surfaceAt(m0: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b: u32, dist: f32) -> Look {
@@ -357,6 +362,7 @@ fn surfaceAt(m0: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b:
     col = max((col - e) / (1.0 - e), 0.15 * col); other = max((other - e) / (1.0 - e), 0.15 * other);
   }
   col *= cavity;
+  /*AGED*/if (m.old.x > 0.0 && (P.flags & F_WHITE) == 0u) { col *= agedAt(m.old.x, m.old.y, m.fleck.w, m.age, p.xy); }/*DEGA*/
 
   // ink sits on one side, so light crossing the sheet passes it once, light coming back passes it twice. It is passed whichever
   // way the light goes: the darker of the two sides counts. (R is that of a sheet of this side's colour, so a print on the

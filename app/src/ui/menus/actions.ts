@@ -442,6 +442,14 @@ export async function crashLog() {
   });
 }
 
+/** Help → Send error report… (ui/diag/ReportDialog). */
+export async function sendReport() {
+  await run(null, 'Send error report', async () => {
+    const diag = await import('../diag');
+    diag.openReport();
+  });
+}
+
 /** Help → Open log folder: the backend opens the folder with the log files (Windows). */
 export async function openLogFolder() {
   await run(null, 'Open log folder', async () => {
