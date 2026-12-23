@@ -19,6 +19,7 @@ import { useBurn } from '../../burn/session';
 import { useSpill } from '../../spill/session';
 import { commitRecuts, holdCut, scaleStartOf, type ScaleStart } from './recutEdit';
 import { continueLastStep, markHistory, rewindTo, useStore, type AppState, type HistoryMark } from '../../state/store';
+import { beginDrag, endDrag } from '../../project/history/coalesce';
 import { engine, layerMatrix } from '../../engine/Engine';
 import { mat3Apply, mat3Invert } from '../../render/glkit';
 import type { ViewState } from '../../render/Renderer';
@@ -134,7 +135,7 @@ type Gesture =
   | { kind: 'shape'; a: Vec2; b: Vec2; shape: ShapeKind; color: string }
   | { kind: 'lasso'; points: Vec2[]; color: string }
   | { kind: 'tape'; a: Vec2; b: Vec2; tape: TapeKind; color: string; widthMm: number }
-  | { kind: 'glue'; layerId: ID; key: string; last: Vec2; step?: string }
+  | { kind: 'glue'; layerId: ID; key: string; last: Vec2 }
   /** The craft box: the line being drawn for yarn or cotton wool. */
   | { kind: 'craft'; points: Vec2[]; pick: CraftPick; widthPx: number }
   /** The glitter pour: the drag in canvas px, how long the pointer rested (holding still pours more), the colour and stream width for the preview. */
@@ -219,6 +220,10 @@ export function Viewport() {
   const [guides, setGuides] = useState<SnapGuide[] | null>(null);
   const [menu, setMenu] = useState<ContextMenuState | null>(null);
   const gesture = useRef<Gesture | null>(null);
+  /** The undo step the gesture edits is held open from pointer down to release (project/history/coalesce.ts). */
+  const dragToken = useRef(0);
+  // the canvas taken away in the middle of a drag (the layout switches): no pointer up comes, so the held step ends here
+  useEffect(() => () => endDrag(dragToken.current), []);
   const spaceRef = useRef(false);
   const pointerRef = useRef<Vec2 | null>(null);
   const updatePointer = (p: Vec2 | null) => {
@@ -333,6 +338,7 @@ export function Viewport() {
             // put the pieces back as they were at pointerdown (a copy made by Alt-drag goes too), leaving no undo step
             gesture.current = null;
             rewindTo(g.mark);
+            endDrag(dragToken.current);
             engine.setInteracting(false);
             setActive(null);
             setHud(null);
@@ -367,6 +373,9 @@ export function Viewport() {
   // ---- gestures ----------------------------------------------------------------------------
   const begin = (g: Gesture) => {
     if (g.kind === 'pan') cancelSmoothZoom(); // dragging the view takes over from a wheel glide
+    // a gesture that edits the card as the pointer moves (it has a key) is ONE undo step, however long the pointer rests on
+    // the way: the step stays open until release (`release`), the re-cut at release included
+    if ('key' in g) dragToken.current = beginDrag(g.key);
     gesture.current = g;
     setActive(g.kind);
   };
@@ -647,9 +656,9 @@ export function Viewport() {
     if (target) {
       const lp = mat3Apply(mat3Invert(layerMatrix(target, null)), p[0], p[1]);
       const tid = target.id;
+      begin({ kind: 'glue', layerId: tid, key, last: p });
       s.updateLayer(tid, (l) => void (l as GlueLayer).strokes.push({ points: [lp], widthMm }), { label: 'Glue stroke', coalesce: key });
       if (s.selection.length !== 1 || s.selection[0] !== tid) s.select([tid]);
-      begin({ kind: 'glue', layerId: tid, key, last: p, step: st().past.at(-1)?.id });
       return;
     }
     const l = createGlueLayer(s.project);
@@ -659,9 +668,9 @@ export function Viewport() {
     l.laid = { v: 1, skill: effectiveDefault(s.project, 'skill') };
     const lp = mat3Apply(mat3Invert(layerMatrix(l, null)), p[0], p[1]);
     l.strokes = [{ points: [lp], widthMm }];
+    begin({ kind: 'glue', layerId: l.id, key, last: p });
     s.updateProject((d) => void d.layers.push(l as never), { label: 'Glue smear', coalesce: key });
     s.select([l.id]);
-    begin({ kind: 'glue', layerId: l.id, key, last: p, step: st().past.at(-1)?.id });
   };
 
   /**
@@ -951,10 +960,7 @@ export function Viewport() {
         if (Math.hypot(p[0] - g.last[0], p[1] - g.last[1]) < spacing) return;
         g.last = p;
         const lp = mat3Apply(mat3Invert(layerMatrix(layer, null)), p[0], p[1]);
-        // one press is one undo step, however long the hand rests before it moves on: while the step this smear made is
-        // still the newest one, the drag keeps going into it (edits merge by key only within a short time otherwise)
-        const newest = s.past.at(-1);
-        if (g.step && newest && newest.id === g.step) continueLastStep(newest.label, g.key);
+        // (one press is one undo step, however long the hand rests before it moves on: the drag holds its step, see begin)
         s.updateLayer(
           g.layerId,
           (l) => {
@@ -1102,14 +1108,23 @@ export function Viewport() {
       window.clearTimeout(timer);
     };
   }, []);
+  /** The gesture ends (`e` null: cancelled): its last edits (the re-cut) still go into its undo step, then the step closes. */
+  const release = (e: React.PointerEvent<HTMLDivElement> | null) => {
+    try {
+      finish(e);
+    } finally {
+      endDrag(dragToken.current);
+    }
+  };
+
   const drawnBy = useRenderMode((s) => `${s.status.mode}|${!!s.orbit && s.status.canOrbit}`);
   useEffect(() => {
-    if (gesture.current && !dropDrawing()) finish(null);
+    if (gesture.current && !dropDrawing()) release(null);
   }, [drawnBy]);
 
   const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (wrap.current?.hasPointerCapture(e.pointerId)) wrap.current.releasePointerCapture(e.pointerId);
-    finish(e);
+    release(e);
   };
 
   const onDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -1198,7 +1213,7 @@ export function Viewport() {
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
-      onPointerCancel={() => finish(null)}
+      onPointerCancel={() => release(null)}
       onPointerLeave={() => {
         if (!gesture.current) {
           setHoverId(null);

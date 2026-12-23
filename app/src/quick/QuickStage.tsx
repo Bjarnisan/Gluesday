@@ -6,6 +6,7 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, 
 import { engine } from '../engine/Engine';
 import type { Layer, Project } from '../model/types';
 import { partAt, placePart } from './actions';
+import { beginDrag, endDrag } from '../project/history/coalesce';
 import type { QuickPart } from './composeCard';
 import { quickOf } from './meta';
 import { T } from './text';
@@ -211,8 +212,18 @@ export function QuickStage(props: {
     show(null);
     if (!d?.on) return;
     engine.setInteracting(false);
-    if (cancel) engine.setProject(project);
-    else place(d.part, d.dx, d.dy, d.k);
+    if (cancel) {
+      engine.setProject(project);
+      return;
+    }
+    // the drag writes the card once, at release: its own undo step, never merged with arrow keys or a drag just before
+    // (project/history/coalesce.ts)
+    const token = beginDrag();
+    try {
+      place(d.part, d.dx, d.dy, d.k);
+    } finally {
+      endDrag(token);
+    }
   };
 
   // --- keyboard ---
