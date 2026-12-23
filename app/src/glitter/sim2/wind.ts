@@ -21,7 +21,7 @@
  * Units: mm, ms, m/s (= mm/ms). Pure and DOM-free; arithmetic only; Float32 everywhere, so every engine gives the same bytes.
  */
 import type { Card2 } from './card';
-import { jetAt, jetGust, poseAt, COS_A, LIP_D, MOUTH_DIST, type BlowPlan, type Pose } from './breath';
+import { jetAt, jetGust, poseAt, COS_A, LIP_D, type BlowPlan, type Pose } from './breath';
 import { bell, noise3 } from './det';
 
 /** Thickness of the layer the jet pours into (mm): sets how fast a given flux spreads. ESTIMATE (wall jet half height near impact). */
@@ -142,7 +142,7 @@ class JetStamp {
       return;
     }
     // the footprint: an ellipse round the aim point, long along the jet (the jet meets the card at 30 degrees)
-    const R = 0.107 * MOUTH_DIST * 2.6;
+    const R = 0.107 * pose.dist * 2.6;
     const ex = Math.abs(pose.wx) * R * 2.4 + Math.abs(pose.wy) * R;
     const ey = Math.abs(pose.wy) * R * 2.4 + Math.abs(pose.wx) * R;
     const i0 = Math.max(0, Math.floor((pose.ax - ex - ox) / cw));
@@ -579,9 +579,9 @@ export class CheapWind implements Wind {
       }
       return;
     }
-    const lg = MOUTH_DIST * COS_A;
-    const uc = pose.u0 * ((6.2 * LIP_D) / MOUTH_DIST);
-    const bj = 0.107 * MOUTH_DIST + 0.3 * LIP_D;
+    const lg = pose.dist * COS_A;
+    const uc = pose.u0 * ((6.2 * LIP_D) / pose.dist);
+    const bj = 0.107 * pose.dist + 0.3 * LIP_D;
     // total flux of the jet into the layer / (2 pi layer): the speed of an even outflow at radius r is this / r
     const qr = (uc * bj * bj) / (2 * LAYER_MM);
     const turb = this.plan.turb;

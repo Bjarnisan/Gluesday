@@ -1,6 +1,6 @@
 # Blowing loose glitter off a card: a computed wind (round 1)
 
-Branch `exp/glitter-blow`. Code: `app/src/glitter/sim2/`. Nothing is wired into the program.
+Branch `exp/glitter-blow`. Code: `app/src/glitter/sim2/`. Round 1 (sections 1 to 8) wired nothing into the program; round 2 (section 9) makes it the program's blow on this branch and shows it.
 Owner's words: "It should try to simulate glitters differences in stickiness to different surfaces and how turbulent blowing is and how the wind moves across the card."
 
 ## 1. What today's blow does (`glitter/sim/blow.ts`)
@@ -211,3 +211,77 @@ One search (micro-particle detachment in turbulent air flow, Ibrahim, Dunn & Bra
 3. **A cheap formula plus the right thresholds gave the same table as the flow solver.** If your solver has a slow
    truth and a quick formula, compare their end results, not their fields: mine differ by 1.3 m/s rms in the wind and
    by a few points in what is left.
+
+## 9. Round 2: the blow is shown as it runs (GLU-157)
+
+The owner: "A nice bonus to simulating the blowing would be for it to animate blowing as well". On this branch the
+program's Blow now IS sim2 on the cheap wind, and what is seen is that run, not an effect beside it.
+
+**How it is put together**
+
+- `sim2/liveRun.ts` steps the blow 8 ms at a time and every 16 ms gives a frame: the slots of the deposit that changed,
+  the flakes in the air (place, height, speed), and those that left the card. With or without frames the bytes are the
+  same (test).
+- `blow.worker.ts` runs it off the page; `blowLive.ts` starts it (and runs it in slices on the page where there is no
+  worker). The card's surfaces are got ready when the Blow step is taken up or glitter is poured, so the press finds
+  them made.
+- `fx/blowShow.ts` plays the frames on a clock that never runs ahead of the run. It writes the changes into a working
+  copy of the deposit (`deposit/live.ts`), which the ordinary glitter pass draws, so flakes that never move are simply
+  the card. Flakes in the air are drawn on a 2D canvas over it (`ui/BlowFx.tsx`): at most 7000 of them, chosen by a
+  hash; each stands for up to 12 that let go together. A shadow parts from the flake as it rises, the flake glints as
+  it turns, and those that leave land on the desk and fade.
+- The card gets the result in ONE `updateProject` when the run ends ("Blow", one undo step). Any other change to the
+  card stops the show at once. With less motion asked for (system, or View > Animate removing pieces off) the same run
+  is made without frames and nothing plays.
+
+**What changed in the blow itself**
+
+- One breath, not passes: 1.0 / 1.5 / 2.0 s by strength, longer on a larger card, 2.5 s at most. It swells and dies,
+  and the aim swings from side to side while it moves down the card, so the glitter goes in tongues.
+- Skill: depth of puffing 0.9 (1 - skill)^2 at about 4 puffs a second, a tremor in the aim, and drops of spit that
+  make damp spots where the hold is 6 times as large. God-like: one even stream, no spit.
+- Flakes that let go in the same sweep fly as one parcel of up to 12. This is what makes the run fast enough; the
+  parcel is scattered when it lands.
+- Glue: the outer cells of a glue patch hold with 0.55 of the grab, and nothing below 0.66 of it is ever taken, so
+  Gentle and Normal take nothing off glue, and Hard takes about one flake in a hundred, at the edge.
+- Plain paper holds less against sliding than in round 1 (the share that only tilts was raised).
+
+**Numbers** (demo card 127 x 178 mm with letters, a foil star, tape and a wavy line of glue; 210 to 340 thousand
+loose flakes; the computer was at 100 % from other work, so times are the best of two or three)
+
+| | Normal | Hard |
+|---|---|---|
+| loose glitter left | 18 to 23 % | 3 % |
+| on the glue | 24 600 -> 24 800 (none lost) | 24 300 -> 24 100 |
+| press to first moving flake | 0.42 s (0.71 s worst) | 0.24 s |
+| press to result on the card | 5.0 s (9.5 s worst) | 2.3 s |
+| frames a second while it plays | 48 to 54 | 42 |
+| worst gap between frames | 0.11 to 0.18 s | 0.71 s |
+| work of the show itself per frame | under 3 ms | under 3 ms |
+
+On a plain patch of copy paper Normal left about 7 % (measured before the last tuning); on the demo card it is 18 to
+23 %. Foil, tape and card stock hold more and the pieces give shelter, but how much each adds was not measured.
+
+Skill at Normal on the same card: Daycare leaves 69 %, a weekend crafter 18 to 23 %, God-like 16 %. In the browser one
+undo took the whole blow back, redo gave it again, a second blow from the side cleared more, and an undo while that
+second blow still played ended the show at once and left the first blow's card. With less motion asked for the result
+came with no show.
+
+**Faults**
+
+0. A child's one blow leaves two thirds of the glitter, which is probably too much, even for puffs that stop short.
+
+1. It does not start in 0.1 s. The press is answered in 40 to 100 ms, but the run then needs 130 to 450 ms on this
+   busy computer to set up (decode the deposit, build the hold and shelter tables) before the first flake moves.
+2. On a busy computer a heavily poured card is worked out slower than it plays (a 2.5 s breath took 5 s), and the show
+   slows down with it rather than jump. The films marked "as it ran" show that; the other two were made a frame at a
+   time on the show's own clock and show how it plays when the run keeps up.
+3. Normal still leaves too much on a real card (about a fifth) next to the real photo (a few per cent).
+4. Tilted views: not tried in the browser. By the code the result is the same one commit, so the end picture is right,
+   but nothing is animated there: no flakes in the air, and the 3D glitter does not read the working copy, so the card
+   changes in one go when the run ends.
+5. Only 7000 flakes are drawn in the air; the rest of a heap simply goes. Desk flakes fade out; they are not kept.
+6. The sparkle seed of a glitter layer no longer changes with each deposit (so that the flakes that stay do not
+   re-sparkle when the blow is committed). Pictures of glitter therefore differ slightly from main.
+7. The round-1 blow (`glitter/sim/blow.ts`) is still in the tree and its tests still run, but the program on this
+   branch no longer calls it.

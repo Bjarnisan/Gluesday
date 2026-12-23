@@ -56,12 +56,16 @@ export function dirBin(ux: number, uy: number): number {
   return b & 15;
 }
 
+const UNKNOWN = -128;
+
 export class Shelter {
   readonly sw: number;
   readonly sh: number;
   /** True when the card has no step at all (every factor is 1). */
   readonly flat: boolean;
   private maps: (Int8Array | null)[] = new Array(SHELTER_DIRS).fill(null);
+  private readonly dirX = new Float64Array(SHELTER_DIRS);
+  private readonly dirY = new Float64Array(SHELTER_DIRS);
   /** Height on the 0.5 mm lattice. */
   private readonly h: Float32Array;
   private readonly near: Uint8Array;
@@ -133,55 +137,67 @@ export class Shelter {
     return this.h[j * this.sw + i];
   }
 
-  /** The map of one direction bin (made on first use). */
+  /** True when a step is within reach of this cell. */
+  isNear(c: number): boolean {
+    return this.near[c] !== 0;
+  }
+
+  /** The map of one direction bin, every cell worked out (pictures, tests; the blow asks cell by cell with `at`). */
   map(bin: number): Int8Array {
-    const have = this.maps[bin];
-    if (have) return have;
-    const { sw, sh } = this;
-    const m = new Int8Array(sw * sh).fill(100);
-    this.maps[bin] = m;
-    if (this.flat) return m;
-    const [sy, cx] = sinCosTurn(bin / SHELTER_DIRS);
-    const ux = cx;
-    const uy = sy;
+    const n = this.sw * this.sh;
+    for (let c = 0; c < n; c++) this.at(bin, c);
+    return this.maps[bin] as Int8Array;
+  }
+
+  /** The factor x 100 of one cell for one direction bin, worked out on first use (a blow never needs most of them). */
+  at(bin: number, c: number): number {
+    let m = this.maps[bin];
+    if (!m) {
+      m = new Int8Array(this.sw * this.sh).fill(this.flat ? 100 : UNKNOWN);
+      this.maps[bin] = m;
+      const [sy, cx] = sinCosTurn(bin / SHELTER_DIRS);
+      this.dirX[bin] = cx;
+      this.dirY[bin] = sy;
+    }
+    const v = m[c];
+    if (v !== UNKNOWN) return v;
+    if (!this.near[c]) return (m[c] = 100);
+    const sw = this.sw;
+    const ux = this.dirX[bin];
+    const uy = this.dirY[bin];
     const hMax = this.card.hMax;
     const leeReach = Math.min(30, 20 * hMax);
     const upReach = Math.min(12, 6 * hMax);
-    for (let j = 0; j < sh; j++) {
-      for (let i = 0; i < sw; i++) {
-        const c = j * sw + i;
-        if (!this.near[c]) continue;
-        const x = (i + 0.5) * SHELTER_CELL;
-        const y = (j + 0.5) * SHELTER_CELL;
-        const z0 = this.h[c];
-        let f = 1;
-        let fast = false;
-        // upwind: something higher shelters (lee); something lower close by means this is the windward edge of a top
-        for (let s = 0.5; s <= leeReach; s += Math.max(0.5, 0.08 * s)) {
-          const dz = this.hAt(x - ux * s, y - uy * s, z0) - z0;
-          if (dz >= STEP_MIN) {
-            const xi = s / dz;
-            if (xi < 20) {
-              const v = 1 - (1 - table(LEE_X, LEE_F, xi)) * this.overShare(dz);
-              if (v < f) f = v;
-            }
-          } else if (dz <= -STEP_MIN && s <= 2 * -dz + 0.5) fast = true;
+    const i = c % sw;
+    const j = (c - i) / sw;
+    const x = (i + 0.5) * SHELTER_CELL;
+    const y = (j + 0.5) * SHELTER_CELL;
+    const z0 = this.h[c];
+    let f = 1;
+    let fast = false;
+    // upwind: something higher shelters (lee); something lower close by means this is the windward edge of a top
+    for (let s = 0.5; s <= leeReach; s += Math.max(0.5, 0.08 * s)) {
+      const dz = this.hAt(x - ux * s, y - uy * s, z0) - z0;
+      if (dz >= STEP_MIN) {
+        const xi = s / dz;
+        if (xi < 20) {
+          const t = 1 - (1 - table(LEE_X, LEE_F, xi)) * this.overShare(dz);
+          if (t < f) f = t;
         }
-        // downwind: a step up ahead stops the air in front of it
-        for (let s = 0.5; s <= upReach; s += 0.5) {
-          const dz = this.hAt(x + ux * s, y + uy * s, z0) - z0;
-          if (dz >= STEP_MIN) {
-            const xi = (s - 0.25) / dz;
-            if (xi < 6) {
-              const v = 1 - (1 - table(UP_X, UP_F, xi)) * this.overShare(dz);
-              if (v < f) f = v;
-            }
-          }
+      } else if (dz <= -STEP_MIN && s <= 2 * -dz + 0.5) fast = true;
+    }
+    // downwind: a step up ahead stops the air in front of it
+    for (let s = 0.5; s <= upReach; s += 0.5) {
+      const dz = this.hAt(x + ux * s, y + uy * s, z0) - z0;
+      if (dz >= STEP_MIN) {
+        const xi = (s - 0.25) / dz;
+        if (xi < 6) {
+          const t = 1 - (1 - table(UP_X, UP_F, xi)) * this.overShare(dz);
+          if (t < f) f = t;
         }
-        if (fast && f >= 1) f = 1.2;
-        m[c] = Math.round(f * 100);
       }
     }
-    return m;
+    if (fast && f >= 1) f = 1.2;
+    return (m[c] = Math.round(f * 100));
   }
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Turns a folder of numbered PNG frames into a WebM film with the browser's own recorder (Edge headless through
+ * Turns a folder of numbered PNG or JPEG frames into a WebM film with the browser's own recorder (Edge headless through
  * playwright-core: nothing is downloaded or installed).
  *   node film.mjs <frames folder> <out.webm> [fps=30] [kbit/s=1400] [every=1]
  * The recorder works in real time, so a film of N frames takes N / fps seconds to make.
@@ -13,18 +13,19 @@ const [dir, out, fpsArg, kbArg, everyArg] = process.argv.slice(2);
 const fps = Number(fpsArg ?? 30);
 const kb = Number(kbArg ?? 1400);
 const every = Number(everyArg ?? 1);
-const files = readdirSync(dir).filter((f) => f.endsWith('.png')).sort().filter((_, i) => i % every === 0);
+const files = readdirSync(dir).filter((f) => f.endsWith('.png') || f.endsWith('.jpg')).sort().filter((_, i) => i % every === 0);
 if (!files.length) throw new Error('no frames in ' + dir);
 
+const mime = files[0].endsWith('.jpg') ? 'jpeg' : 'png';
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
 try {
   const page = await browser.newPage();
   await page.setContent('<canvas id="c"></canvas>');
   const first = readFileSync(join(dir, files[0])).toString('base64');
   await page.evaluate(
-    async ({ b64, fps, kb }) => {
+    async ({ b64, fps, kb, mime }) => {
       const img = new Image();
-      img.src = 'data:image/png;base64,' + b64;
+      img.src = 'data:image/' + mime + ';base64,' + b64;
       await img.decode();
       const c = document.getElementById('c');
       c.width = img.width;
@@ -38,18 +39,18 @@ try {
       window.__film = { ctx, rec, chunks };
       rec.start();
     },
-    { b64: first, fps, kb },
+    { b64: first, fps, kb, mime },
   );
   const gap = 1000 / fps;
   let next = Date.now() + gap;
   for (let i = 1; i < files.length; i++) {
     const b64 = readFileSync(join(dir, files[i])).toString('base64');
-    await page.evaluate(async (b) => {
+    await page.evaluate(async ([b, mime]) => {
       const img = new Image();
-      img.src = 'data:image/png;base64,' + b;
+      img.src = 'data:image/' + mime + ';base64,' + b;
       await img.decode();
       window.__film.ctx.drawImage(img, 0, 0);
-    }, b64);
+    }, [b64, mime]);
     const wait = next - Date.now();
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
     next += gap;

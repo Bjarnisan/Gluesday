@@ -17,7 +17,7 @@ import { windOf, type Strength } from '../sim/blow';
 import { glitterSkillEffects } from '../skill';
 import { beyondHumanScale } from '../../model/skill';
 import { hash4, rnd } from '../sim/rng';
-import { bell, noise1u, noise3 } from './det';
+import { bell, gauss, noise1u, noise3 } from './det';
 
 export const LIP_SPEED: Record<Strength, number> = { gentle: 6, normal: 12, hard: 25 };
 /** Lip opening (mm), distance from the lips to the aim point (mm), sin and cos of the angle above the card (30 degrees). */
@@ -44,6 +44,13 @@ export interface Blow2Params {
   turbulence?: number;
   /** 0 = humid air (no static), 1 = dry heated room; missing = 0.6. */
   dryAir?: number;
+  /**
+   * One breath for the whole card, as the program plays it: the head swings from side to side while the aim moves down the
+   * wind, for 1.0 s (Gentle), 1.5 s (Normal) or 2.0 s (Hard), longer on a large card (at most 2.5 s). Missing = several breaths in lanes with pauses (the round-1 bench).
+   */
+  oneBreath?: boolean;
+  /** Lips to aim point in mm; missing = MOUTH_DIST. */
+  mouthMm?: number;
 }
 
 export interface Breath2 {
@@ -56,6 +63,10 @@ export interface Breath2 {
   power: number;
   a0: number;
   a1: number;
+  /** One breath: the aim swings across the wind between s0 and s1 this many times (0 = it stays on its lane). */
+  swings: number;
+  s0: number;
+  s1: number;
 }
 
 export interface BlowPlan {
@@ -67,6 +78,9 @@ export interface BlowPlan {
   human: number;
   breaths: Breath2[];
   totalMs: number;
+  /** Lips to aim point (mm). */
+  dist: number;
+  spit: { x: number; y: number; r: number }[];
 }
 
 export function planBlow(wMm: number, hMm: number, p: Blow2Params): BlowPlan {
@@ -91,6 +105,23 @@ export function planBlow(wMm: number, hMm: number, p: Blow2Params): BlowPlan {
   const laneW = (sMax - sMin) / lanes;
   const breaths: Breath2[] = [];
   let t = 0;
+  const dist = p.mouthMm ?? MOUTH_DIST;
+  const u0 = LIP_SPEED[p.strength] ?? LIP_SPEED.normal;
+  if (p.oneBreath) {
+    const h = hash4(p.seed, 7700, 0, 0);
+    // 1.0, 1.5 or 2.0 s on a small card; a larger card takes a longer breath (up to 2.5 s: a lungful)
+    const big = Math.sqrt((wMm * hMm) / 9000);
+    const dur = Math.round(Math.min(2500, (p.strength === 'gentle' ? 1000 : p.strength === 'hard' ? 2000 : 1500) * Math.max(1, Math.min(1.6, big))) / 4) * 4;
+    const half = Math.min(5, (sMax - sMin) / 4);
+    // a careless breath does not reach the far edge; the swings are about 30 mm apart down the wind, as many as the time allows
+    const a0 = tMin - 14;
+    const a1 = tMax + 10 - (1 - fx.puffCoverage) * 60 * rnd(h, 2, 0, 0);
+    const swings = Math.max(1, Math.min(Math.round(dur / 270), Math.round((a1 - a0) / 24)));
+    breaths.push({ t0: 0, t1: dur, s: (sMin + sMax) / 2, lean: (rnd(h, 4, 0, 0) * 2 - 1) * fx.aimTan * 0.5, power: 1, a0, a1, swings: sMax - sMin > 44 ? swings : 0, s0: sMin + half, s1: sMax - half });
+    const plan: BlowPlan = { p, wx, wy, u0, turb: Math.max(0, Math.min(1, p.turbulence ?? 0.7)), human, breaths, totalMs: dur, dist, spit: [] };
+    spitOf(plan, wMm, hMm);
+    return plan;
+  }
   for (let b = 0; b < lanes; b++) {
     const h = hash4(p.seed, 7700 + b, 0, 0);
     // a careless breath stops short of the far edge and starts late (puffCoverage), and leans (aimTan)
@@ -98,10 +129,10 @@ export function planBlow(wMm: number, hMm: number, p: Blow2Params): BlowPlan {
     const a0 = tMin - 4 + (1 - cover) * 30 * rnd(h, 1, 0, 0);
     const a1 = tMax + 12 - (1 - cover) * 60 * rnd(h, 2, 0, 0);
     const dur = Math.max(500, Math.min(2000, (a1 - a0) / SWEEP));
-    breaths.push({ t0: t, t1: t + dur, s: sMin + (b + 0.5) * laneW + (rnd(h, 3, 0, 0) * 2 - 1) * fx.aimTan * 15, lean: (rnd(h, 4, 0, 0) * 2 - 1) * fx.aimTan, power: 1 - 0.5 * (1 - fx.skill) * human * rnd(h, 5, 0, 0), a0, a1 });
+    breaths.push({ t0: t, t1: t + dur, s: sMin + (b + 0.5) * laneW + (rnd(h, 3, 0, 0) * 2 - 1) * fx.aimTan * 15, lean: (rnd(h, 4, 0, 0) * 2 - 1) * fx.aimTan, power: 1 - 0.5 * (1 - fx.skill) * human * rnd(h, 5, 0, 0), a0, a1, swings: 0, s0: 0, s1: 0 });
     t += dur + PAUSE_MS;
   }
-  return { p, wx, wy, u0: LIP_SPEED[p.strength] ?? LIP_SPEED.normal, turb: Math.max(0, Math.min(1, p.turbulence ?? 0.7)), human, breaths, totalMs: t };
+  return { p, wx, wy, u0, turb: Math.max(0, Math.min(1, p.turbulence ?? 0.7)), human, breaths, totalMs: t, dist, spit: [] };
 }
 
 export interface Pose {
@@ -116,9 +147,26 @@ export interface Pose {
   u0: number;
   /** Index of the breath. */
   b: number;
+  /** Lips to aim point (mm). */
+  dist: number;
 }
 
-const POSE: Pose = { ax: 0, ay: 0, wx: 0, wy: -1, mx: 0, my: 0, u0: 0, b: 0 };
+/** Drops of spit of a small child's blow (card mm): the paper is damp there and holds its glitter. */
+function spitOf(plan: BlowPlan, w: number, h: number): void {
+  const p = plan.p;
+  const n = Math.round(9 * (1 - p.skill) * (1 - p.skill) * plan.human - 1.2);
+  for (let i = 0; i < n; i++) {
+    const hh = hash4(p.seed, 7711, i, 0);
+    const pose = poseAt(plan, plan.totalMs * (0.1 + 0.7 * rnd(hh, 1, 0, 0)));
+    if (!pose) continue;
+    const x = pose.ax + 14 * gauss(hh, 2);
+    const y = pose.ay + 14 * gauss(hh, 5);
+    if (x < 0 || y < 0 || x >= w || y >= h) continue;
+    plan.spit.push({ x, y, r: 1 + 2.2 * rnd(hh, 8, 0, 0) });
+  }
+}
+
+const POSE: Pose = { ax: 0, ay: 0, wx: 0, wy: -1, mx: 0, my: 0, u0: 0, b: 0, dist: MOUTH_DIST };
 
 /** The pose at a time (ms), or null between breaths. Returns a shared object. */
 export function poseAt(plan: BlowPlan, tMs: number): Pose | null {
@@ -127,14 +175,29 @@ export function poseAt(plan: BlowPlan, tMs: number): Pose | null {
     if (tMs < br.t0 || tMs >= br.t1) continue;
     const f = (tMs - br.t0) / (br.t1 - br.t0);
     const rise = Math.min(1, (tMs - br.t0) / 120);
-    const fall = Math.min(1, (br.t1 - tMs) / 180);
-    const env = rise * rise * (3 - 2 * rise) * fall * fall * (3 - 2 * fall) * (1 - 0.2 * f);
+    const fall = Math.min(1, (br.t1 - tMs) / (br.swings ? 320 : 180));
+    let env = rise * rise * (3 - 2 * rise) * fall * fall * (3 - 2 * fall) * (1 - 0.2 * f);
+    if (plan.p.oneBreath) {
+      // a child blows in puffs (about four a second, each nearly stopping); a master in one even stream
+      const un = 1 - plan.p.skill;
+      const depth = 0.9 * un * un * plan.human;
+      const ph = tMs / 250 + 0.25;
+      const tri = Math.abs(2 * (ph - Math.floor(ph)) - 1);
+      env *= 1 - depth * tri * tri * (3 - 2 * tri);
+    }
     const sk = plan.p.skill;
     const seed = (plan.p.seed ^ Math.imul(b + 1, 0x632be5ab)) >>> 0;
     // hand and head: tremor of the aim (mm) and a strength that wavers; the breath's own slow gusts are physics, not skill
     const trem = (1 + 4 * (1 - sk)) * plan.human;
     const along = br.a0 + (br.a1 - br.a0) * f + trem * noise1u(seed ^ 0x11, tMs / 170);
-    const across = br.s + br.lean * (along - br.a0) + trem * noise1u(seed ^ 0x22, tMs / 210);
+    let lane = br.s;
+    if (br.swings) {
+      const ph = f * br.swings;
+      const tri = Math.abs(2 * (ph * 0.5 - Math.floor(ph * 0.5)) - 1);
+      // (eased at the turns, where a head slows down)
+      lane = br.s0 + (br.s1 - br.s0) * (1 - tri * tri * (3 - 2 * tri));
+    }
+    const across = lane + br.lean * (along - br.a0) + (plan.p.oneBreath ? 2.5 : 1) * trem * noise1u(seed ^ 0x22, tMs / 210);
     const waver = 1 + (0.05 + 0.25 * (1 - sk)) * plan.human * noise1u(seed ^ 0x33, tMs / 300);
     const gust = 1 + 0.12 * plan.turb * noise1u(seed ^ 0x44, tMs / 90);
     // the lean turns the jet itself (normalised without trig)
@@ -145,8 +208,9 @@ export function poseAt(plan: BlowPlan, tMs: number): Pose | null {
     POSE.wy = (plan.wy + ny * br.lean) * inv;
     POSE.ax = along * plan.wx + across * nx;
     POSE.ay = along * plan.wy + across * ny;
-    POSE.mx = POSE.ax - POSE.wx * MOUTH_DIST * COS_A;
-    POSE.my = POSE.ay - POSE.wy * MOUTH_DIST * COS_A;
+    POSE.dist = plan.dist;
+    POSE.mx = POSE.ax - POSE.wx * plan.dist * COS_A;
+    POSE.my = POSE.ay - POSE.wy * plan.dist * COS_A;
     POSE.u0 = plan.u0 * env * waver * gust * br.power;
     POSE.b = b;
     return POSE;
@@ -161,12 +225,12 @@ export interface JetHit {
   ty: number;
 }
 const HIT: JetHit = { s: 0, tx: 0, ty: 0 };
-const HM = MOUTH_DIST * SIN_A;
 
 /** The smooth (mean) jet at card point (x, y). Returns a shared object. */
 export function jetAt(pose: Pose, x: number, y: number): JetHit {
   const px = x - pose.mx;
   const py = y - pose.my;
+  const HM = pose.dist * SIN_A;
   const s3 = Math.sqrt(px * px + py * py + HM * HM);
   const xa = (px * pose.wx + py * pose.wy) * COS_A + HM * SIN_A;
   if (xa < 20) {
@@ -195,7 +259,7 @@ export function jetGust(seed: number, pose: Pose, turb: number, x: number, y: nu
   }
   const along = (x - pose.ax) * pose.wx + (y - pose.ay) * pose.wy;
   const across = -(x - pose.ax) * pose.wy + (y - pose.ay) * pose.wx;
-  const uc = pose.u0 * ((6.2 * LIP_D) / MOUTH_DIST) * 0.6 * COS_A;
+  const uc = pose.u0 * ((6.2 * LIP_D) / pose.dist) * 0.6 * COS_A;
   const a = (along - uc * tMs) / EDDY_MM;
   const c = across / EDDY_MM;
   const tt = tMs / 40;

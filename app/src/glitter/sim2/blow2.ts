@@ -25,11 +25,12 @@ import { addLoose } from '../sim/common';
 import { densityOf, luck, patchNoise, patchSeedOf } from '../sim/patch';
 import { draw, hash4 } from '../sim/rng';
 import { glitterSkillEffects } from '../skill';
-import { planBlow, poseAt, type Blow2Params, type BlowPlan, type Pose } from './breath';
+import { COS_A, LIP_D, planBlow, poseAt, type Blow2Params, type BlowPlan, type Pose } from './breath';
 import type { Card2 } from './card';
 import { gauss } from './det';
 import { Shelter, SHELTER_CELL, dirBin } from './shelter';
 import { CF_USTAR, SURFACES, flakeKind, glueHold, holdOf, type FlakeKind } from './surfaces';
+export type { Blow2Params } from './breath';
 import { BLOCK_MM, CheapWind, GridWind, LAYER_MM, type Wind } from './wind';
 
 const G_MM = 9.81e-3;
@@ -37,6 +38,12 @@ const G_MM = 9.81e-3;
 const BURST = 0.3;
 /** Memory of the turbulent pushes on a flying flake (ms). ESTIMATE. */
 const T_L = 12;
+/** A flake on the thin rim of a glue line is held by this share of the hold in the middle of it. ESTIMATE. */
+const RIM_HOLD = 0.55;
+/** No glued flake lets go below this friction velocity (m/s): above the strongest gust of a Normal blow, so only Hard tears glitter off glue. */
+const GLUE_FLOOR = 0.66;
+/** At most this many flakes fly as one. */
+const PARCEL = 12;
 const AIR = 0;
 const SLIDE = 1;
 
@@ -48,6 +55,8 @@ export interface Blow2Opts {
   /** Called every `frameMs` of simulated time (films). */
   onFrame?: (sim: Blow2) => void;
   frameMs?: number;
+  /** Keep a list of the slots whose value changed (dirty: lattice index, slot, ...), for whoever shows the run as it goes. */
+  track?: boolean;
 }
 
 export interface Blow2Stats {
@@ -87,11 +96,29 @@ export class Blow2 {
   vy = new Float32Array(1024);
   private vz = new Float32Array(1024);
   private tw = new Float32Array(1024 * 3);
-  private fh = new Uint32Array(1024);
+  /** The flake's own hash: the same number for as long as it moves (a name for whoever draws it). */
+  fh = new Uint32Array(1024);
   private fk = new Uint16Array(1024);
   fl = new Uint8Array(1024);
-  private st = new Uint8Array(1024);
+  /** 0 in the air, 1 sliding on the surface. */
+  st = new Uint8Array(1024);
+  /** With opts.track: (lattice index, slot) pairs changed since the list was last emptied. */
+  dirty: number[] = [];
+  /** With `opts.track`: flakes that left the card since the list was last emptied (x, y, z, vx, vy, lattice index + 4096 x how many it stood for). */
+  gone: number[] = [];
+  private readonly track: boolean;
+  /** Per lattice, per slot: the hold of the top loose flake (0 = not worked out) and how it lets go. */
+  private readonly thr: Float32Array[];
+  private readonly thrMode: Uint8Array[];
+  /** Field cells at the rim of wet glue (thin film: a flake there is only half in it), and cells damp with spit. */
+  private readonly rim: Uint8Array;
+  private readonly damp: Uint8Array | null;
+  private hmode = 0;
+  private readonly ustCap: number;
+  private exitWeight = 1;
   private born = new Float32Array(1024);
+  /** How many flakes this one stands for: the flakes of one slot that let go in the same moment fly as one. */
+  wt = new Uint8Array(1024);
 
   private readonly dt: number;
   private readonly kinds: FlakeKind[];
@@ -124,6 +151,38 @@ export class Blow2 {
     this.dry = Math.max(0, Math.min(1, params.dryAir ?? 0.6));
     this.seed = params.seed >>> 0;
     this.dirIdx = (normBlowDir(params.dirDeg ?? 0) / 45) & 7;
+    this.track = !!opts.track;
+    this.ustCap = CF_USTAR * 1.5 * this.plan.u0 * ((6.2 * LIP_D) / this.plan.dist) * 0.6 * COS_A;
+    this.thr = deposit.lattices.map((l) => new Float32Array(l.w * l.h));
+    this.thrMode = deposit.lattices.map((l) => new Uint8Array(l.w * l.h));
+    this.rim = new Uint8Array(card.fw * card.fh);
+    for (let j = 0; j < card.fh; j++) {
+      for (let i = 0; i < card.fw; i++) {
+        const q = j * card.fw + i;
+        if (!card.grab[q]) continue;
+        const l = i >= 2 ? card.grab[q - 2] : 0;
+        const r = i < card.fw - 2 ? card.grab[q + 2] : 0;
+        const u = j >= 2 ? card.grab[q - 2 * card.fw] : 0;
+        const d = j < card.fh - 2 ? card.grab[q + 2 * card.fw] : 0;
+        if (!l || !r || !u || !d) this.rim[q] = 1;
+      }
+    }
+    let damp: Uint8Array | null = null;
+    for (const s of this.plan.spit) {
+      damp ??= new Uint8Array(card.fw * card.fh);
+      const i0 = Math.max(0, Math.floor((s.x - s.r) / card.cell));
+      const i1 = Math.min(card.fw - 1, Math.floor((s.x + s.r) / card.cell));
+      const j0 = Math.max(0, Math.floor((s.y - s.r) / card.cell));
+      const j1 = Math.min(card.fh - 1, Math.floor((s.y + s.r) / card.cell));
+      for (let j = j0; j <= j1; j++) {
+        for (let i = i0; i <= i1; i++) {
+          const dx = (i + 0.5) * card.cell - s.x;
+          const dy = (j + 0.5) * card.cell - s.y;
+          if (dx * dx + dy * dy <= s.r * s.r) damp[j * card.fw + i] = 1;
+        }
+      }
+    }
+    this.damp = damp;
     const w = this.wind;
     this.rest = new Int32Array(w.nx * w.ny);
     this.minThr = new Float32Array(w.nx * w.ny).fill(Infinity);
@@ -148,7 +207,8 @@ export class Blow2 {
           const cnt = (v & COUNT_MASK) >> COUNT_SHIFT;
           if (cnt) {
             this.rest[c] += cnt;
-            this.minThr[c] = 0;
+            // (below the weakest hold a flake can have: the cell is first looked at when real wind reaches it)
+            this.minThr[c] = 0.12;
             this.stats.looseAtStart += cnt;
           }
           if (v & SLOT_HELD) this.minHeld[c] = 0.4;
@@ -221,8 +281,11 @@ export class Blow2 {
         const sp2 = ux[c] * ux[c] + uy[c] * uy[c];
         if (sp2 < 1e-4) continue;
         let ust = CF_USTAR * Math.sqrt(sp2);
+        // (air squeezed past something tall is at most half as fast again as the jet's core: the cheap wind overdoes it there)
+        if (ust > this.ustCap) ust = this.ustCap;
         if (ust * 1.9 < lo && ust * 1.9 < loH) continue;
-        ust *= Math.max(0.3, 1 + BURST * turb * gauss(hash4(this.seed, c, this.stepIdx, 0xb5), 0));
+        // (a sweep is at most two and a half times the usual flicker: the strongest gust of a blow is bounded)
+        ust *= Math.max(0.3, 1 + BURST * turb * Math.min(2.5, gauss(hash4(this.seed, c, this.stepIdx, 0xb5), 0)));
         const b = flat ? 0 : dirBin(ux[c], uy[c]);
         // the stored bound is for the direction of the last scan: a wind from another side must look again
         const again = !flat && b !== this.bin[c];
@@ -240,7 +303,7 @@ export class Blow2 {
     const x0 = ci * w.cw + w.ox;
     const y0 = cj * w.cw + w.oy;
     const sh = this.shelter;
-    const smap = sh.flat ? null : sh.map(b);
+    const smap = !sh.flat;
     let lo = Infinity;
     let loH = Infinity;
     let resting = 0;
@@ -248,10 +311,24 @@ export class Blow2 {
       const lat = this.deposit.lattices[li];
       const p = lat.pitchMm;
       const fk = this.kinds[li];
+      const thr = this.thr[li];
+      const thrMode = this.thrMode[li];
       const i0 = Math.max(0, Math.ceil(x0 / p - 0.5));
       const i1 = Math.min(lat.w - 1, Math.ceil((x0 + w.cw) / p - 0.5) - 1);
       const j0 = Math.max(0, Math.ceil(y0 / p - 0.5));
       const j1 = Math.min(lat.h - 1, Math.ceil((y0 + w.cw) / p - 0.5) - 1);
+      let sW = 0;
+      let sH = 0;
+      let sX = 0;
+      let sY = 0;
+      let sFc = 0;
+      let aW = 0;
+      let aH = 0;
+      let aX = 0;
+      let aY = 0;
+      let aFc = 0;
+      let aF = 1;
+      let aUp = 0;
       for (let j = j0; j <= j1; j++) {
         for (let i = i0; i <= i1; i++) {
           const k = j * lat.w + i;
@@ -261,41 +338,77 @@ export class Blow2 {
           const y = (j + 0.5) * p;
           let f = 1;
           if (smap) {
-            f = smap[Math.min(sh.sh - 1, Math.floor(y / SHELTER_CELL)) * sh.sw + Math.min(sh.sw - 1, Math.floor(x / SHELTER_CELL))] / 100;
+            f = sh.at(b, Math.min(sh.sh - 1, Math.floor(y / SHELTER_CELL)) * sh.sw + Math.min(sh.sw - 1, Math.floor(x / SHELTER_CELL))) / 100;
             if (f < 0) f = -f;
           }
           const ue = ust * f;
           const fc = Math.min(card.fh - 1, Math.floor(y / card.cell)) * card.fw + Math.min(card.fw - 1, Math.floor(x / card.cell));
           let cnt = (v & COUNT_MASK) >> COUNT_SHIFT;
+          let went = 0;
+          let wentMode = 1;
           while (cnt > 0) {
-            const h = hash4(this.seed ^ 0x51f7, k, li, cnt - 1);
-            const hold = holdOf(SURFACES[card.surf[fc]], fk, h, cnt - 1, this.dry);
-            if (ue <= hold.ust) {
-              const bound = f > 1e-3 ? hold.ust / f : Infinity;
+            let hu = thr[k];
+            if (hu === 0) {
+              hu = this.hold(fc, fk, hash4(this.seed ^ 0x51f7, k, li, cnt - 1), cnt - 1);
+              thr[k] = hu;
+              thrMode[k] = this.hmode;
+            }
+            if (ue <= hu) {
+              const bound = f > 1e-3 ? hu / f : Infinity;
               if (bound < lo) lo = bound;
               break;
             }
+            const mode = thrMode[k];
             cnt--;
             v -= 1 << COUNT_SHIFT;
             lat.data[k] = v;
+            thr[k] = 0;
             this.rest[c]--;
             this.stats.letGo++;
+            if (went === 0 || mode < wentMode) wentMode = mode;
+            went++;
+          }
+          if (went > 0) {
+            // flakes that go in the same moment from the same few millimetres go together, up to PARCEL of them as one
+            // (a heap leaves in tongues, not flake by flake); the first of them says where from and how
+            this.touch(li, k);
             const fh = hash4(this.seed ^ 0x9d21, k, this.stepIdx, li * 8 + cnt);
-            const fx = (i + draw(fh, 20)) * p;
-            const fy = (j + draw(fh, 21)) * p;
-            if (hold.mode === 1) this.spawn(li, fh, fx, fy, card.h[fc], 0, 0, 0, SLIDE);
-            else {
-              // tilted flakes take off like sand grains (a few u*), a flat one that lifts at the front edge only flips over
-              const up = hold.mode === 0 ? (0.8 + 1.7 * draw(fh, 22)) * ue : (0.3 + 0.5 * draw(fh, 22)) * ue;
-              this.spawn(li, fh, fx, fy, card.h[fc] + 0.05, 0.3 * wx * f, 0.3 * wy * f, up, AIR);
+            if (wentMode === 1) {
+              if (sW === 0) {
+                sH = fh;
+                sX = (i + draw(fh, 20)) * p;
+                sY = (j + draw(fh, 21)) * p;
+                sFc = fc;
+              }
+              sW += went;
+              if (sW >= PARCEL) {
+                this.spawn(li, sH, sX, sY, card.h[sFc], 0, 0, 0, SLIDE, sW);
+                sW = 0;
+              }
+            } else {
+              if (aW === 0) {
+                aH = fh;
+                aX = (i + draw(fh, 20)) * p;
+                aY = (j + draw(fh, 21)) * p;
+                aFc = fc;
+                aF = f;
+                // tilted flakes take off like sand grains (a few u*), a flat one that lifts at the front edge only flips over
+                aUp = wentMode === 0 ? (0.8 + 1.7 * draw(fh, 22)) * ue : (0.3 + 0.5 * draw(fh, 22)) * ue;
+              }
+              aW += went;
+              if (aW >= PARCEL) {
+                this.spawn(li, aH, aX, aY, card.h[aFc] + 0.05, 0.3 * wx * aF, 0.3 * wy * aF, aUp, AIR, aW);
+                aW = 0;
+              }
             }
           }
           resting += cnt;
           if (v & SLOT_HELD) {
             const lk = luck(patchNoise((this.patchSeeds[li] ^ 0x7a3f19c5) >>> 0, x, y));
-            const hg = glueHold(hash4(this.seed ^ 0x77aa, k, li, 3), lk);
+            const hg = Math.max(GLUE_FLOOR, glueHold(hash4(this.seed ^ 0x77aa, k, li, 3), lk) * (this.rim[fc] ? RIM_HOLD : 1));
             if (ue > hg) {
               lat.data[k] = v & ~SLOT_HELD;
+              this.touch(li, k);
               this.stats.stripped++;
               const fh = hash4(this.seed ^ 0x9d22, k, this.stepIdx, li);
               this.spawn(li, fh, x, y, card.h[fc] + 0.05, 0.3 * wx, 0.3 * wy, (0.5 + draw(fh, 22)) * ue, AIR);
@@ -303,6 +416,8 @@ export class Blow2 {
           }
         }
       }
+      if (sW > 0) this.spawn(li, sH, sX, sY, card.h[sFc], 0, 0, 0, SLIDE, sW);
+      if (aW > 0) this.spawn(li, aH, aX, aY, card.h[aFc] + 0.05, 0.3 * wx * aF, 0.3 * wy * aF, aUp, AIR, aW);
     }
     this.rest[c] = resting;
     this.minThr[c] = lo;
@@ -310,7 +425,19 @@ export class Blow2 {
     this.bin[c] = b;
   }
 
-  private spawn(li: number, fh: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, state: number): void {
+  /** The hold of a loose flake at field cell fc (surfaces.ts), six times that where spit made the paper damp. Sets hmode. */
+  private hold(fc: number, fk: FlakeKind, h: number, layer: number): number {
+    const o = holdOf(SURFACES[this.card.surf[fc]], fk, h, layer, this.dry);
+    this.hmode = o.mode;
+    return this.damp && this.damp[fc] ? o.ust * 6 : o.ust;
+  }
+
+  private touch(li: number, k: number): void {
+    this.thr[li][k] = 0;
+    if (this.track) this.dirty.push(li, k);
+  }
+
+  private spawn(li: number, fh: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, state: number, weight = 1): void {
     if (this.n >= this.px.length) this.grow();
     const k = this.n++;
     this.px[k] = x;
@@ -325,6 +452,7 @@ export class Blow2 {
     this.fl[k] = li;
     this.st[k] = state;
     this.born[k] = this.tMs;
+    this.wt[k] = weight;
   }
 
   private grow(): void {
@@ -345,6 +473,7 @@ export class Blow2 {
     this.fl = g(this.fl);
     this.st = g(this.st);
     this.born = g(this.born);
+    this.wt = g(this.wt);
   }
 
   private remove(k: number): void {
@@ -364,6 +493,7 @@ export class Blow2 {
     this.fl[k] = this.fl[m];
     this.st[k] = this.st[m];
     this.born[k] = this.born[m];
+    this.wt[k] = this.wt[m];
   }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -375,20 +505,28 @@ export class Blow2 {
     return draw(this.fh[k], this.fk[k]++);
   }
 
-  private exit(x: number, y: number): void {
+  /** Height of the card's surface at (x, y), 0 off the card. */
+  groundAt(x: number, y: number): number {
+    const c = this.card;
+    return x < 0 || y < 0 || x >= c.wMm || y >= c.hMm ? 0 : c.h[Math.floor(y / c.cell) * c.fw + Math.floor(x / c.cell)];
+  }
+
+  private exit(x: number, y: number, z: number, vx: number, vy: number, li: number): void {
+    if (this.track) this.gone.push(x, y, z, vx, vy, li + 4096 * this.exitWeight);
     const c = this.card;
     const s = this.stats;
-    s.offCard++;
+    const n = this.exitWeight;
+    s.offCard += n;
     // by the edge it is furthest beyond
     const dl = -x;
     const dr = x - c.wMm;
     const dtp = -y;
     const db = y - c.hMm;
     const m = Math.max(dl, dr, dtp, db);
-    if (m === dtp) s.exits.top++;
-    else if (m === db) s.exits.bottom++;
-    else if (m === dl) s.exits.left++;
-    else s.exits.right++;
+    if (m === dtp) s.exits.top += n;
+    else if (m === db) s.exits.bottom += n;
+    else if (m === dl) s.exits.left += n;
+    else s.exits.right += n;
   }
 
   /** The flake comes to rest at (x, y): one more loose flake in its slot. */
@@ -397,19 +535,32 @@ export class Blow2 {
     const p = lat.pitchMm;
     const i = Math.min(lat.w - 1, Math.max(0, Math.floor(x / p)));
     const j = Math.min(lat.h - 1, Math.max(0, Math.floor(y / p)));
-    const at = addLoose(lat, null, i, j, this.fh[k]);
-    if (at < 0) {
-      this.stats.dropped++;
-      return;
-    }
-    this.stats.rested++;
     const w = this.wind;
-    const ai = at % lat.w;
-    const aj = (at - ai) / lat.w;
-    const c = Math.floor(((aj + 0.5) * p - w.oy) / w.cw) * w.nx + Math.floor(((ai + 0.5) * p - w.ox) / w.cw);
-    this.rest[c]++;
-    // (a cheap, safe bound: the cell is looked at again when the wind there next exceeds the weakest hold a flake can have)
-    if (this.minThr[c] > 0.12) this.minThr[c] = 0.12;
+    const many = this.wt[k];
+    // flakes that flew together come down beside each other, not on one spot
+    const spread = many > 1 ? 0.8 * Math.sqrt(many) : 0;
+    for (let q = 0; q < many; q++) {
+      const hq = q === 0 ? this.fh[k] : hash4(this.fh[k], q, 0x5e, 0);
+      let iq = i;
+      let jq = j;
+      if (q > 0) {
+        iq = Math.min(lat.w - 1, Math.max(0, Math.floor((x + (draw(hq, 1) - 0.5) * spread) / p)));
+        jq = Math.min(lat.h - 1, Math.max(0, Math.floor((y + (draw(hq, 2) - 0.5) * spread) / p)));
+      }
+      const at = addLoose(lat, null, iq, jq, hq);
+      if (at < 0) {
+        this.stats.dropped++;
+        continue;
+      }
+      this.stats.rested++;
+      this.touch(this.fl[k], at);
+      const ai = at % lat.w;
+      const aj = (at - ai) / lat.w;
+      const c = Math.floor(((aj + 0.5) * p - w.oy) / w.cw) * w.nx + Math.floor(((ai + 0.5) * p - w.ox) / w.cw);
+      this.rest[c]++;
+      // (a cheap, safe bound: the cell is looked at again when the wind there next exceeds the weakest hold a flake can have)
+      if (this.minThr[c] > 0.12) this.minThr[c] = 0.12;
+    }
   }
 
   /** Moves flake k over dt. Returns true when it is gone (rested, stuck, off the card). */
@@ -461,15 +612,15 @@ export class Blow2 {
       // the step shelter at the surface (signed), fading out one millimetre up
       let shf = 1;
       if (!sh.flat && z - hz < 1.2 && sp > 0.02) {
-        shf = sh.map(dirBin(ax, ay))[Math.min(sh.sh - 1, Math.floor(y / SHELTER_CELL)) * sh.sw + Math.min(sh.sw - 1, Math.floor(x / SHELTER_CELL))] / 100;
+        shf = sh.at(dirBin(ax, ay), Math.min(sh.sh - 1, Math.floor(y / SHELTER_CELL)) * sh.sw + Math.min(sh.sw - 1, Math.floor(x / SHELTER_CELL))) / 100;
       }
       if (state === SLIDE) {
         const ue = ust * (shf < 0 ? -shf : shf);
         const slot = Math.min(lat.h - 1, Math.floor(y / lat.pitchMm)) * lat.w + Math.min(lat.w - 1, Math.floor(x / lat.pitchMm));
         if (card.grab[fc] && this.stick(k, li, lat, slot, fc, x, y, 0)) return true;
-        const hold = holdOf(SURFACES[card.surf[fc]], fkind, hash4(this.seed ^ 0x51f7, slot, li, 0), 0, this.dry);
+        const holdU = this.hold(fc, fkind, hash4(this.seed ^ 0x51f7, slot, li, 0), 0);
         const v = Math.sqrt(vx * vx + vy * vy);
-        if (ue < 0.75 * hold.ust) {
+        if (ue < 0.75 * holdU) {
           // friction wins: it slows down and stops
           if (v < 0.25) {
             this.settle(k, x, y);
@@ -481,11 +632,11 @@ export class Blow2 {
         } else {
           // the surface air (about a third of the layer speed, backwards in a lee pocket) drags it along
           const kd = Math.min(1, left / (0.5 * tau));
-          const push = 0.3 * shf * (1 - (0.75 * hold.ust) / Math.max(ue, 1e-6));
+          const push = 0.3 * shf * (1 - (0.75 * holdU) / Math.max(ue, 1e-6));
           vx += (ax * push - vx) * kd;
           vy += (ay * push - vy) * kd;
           // now and then an edge catches the wind and it hops
-          if (ue > 1.3 * hold.ust && this.r(k) < 0.02 * left) {
+          if (ue > 1.3 * holdU && this.r(k) < 0.02 * left) {
             state = AIR;
             vz = (0.5 + 1.2 * this.r(k)) * ue;
             z = hz + 0.05;
@@ -498,7 +649,8 @@ export class Blow2 {
         const ny2 = y + vy * ds;
         left -= ds;
         if (nx2 < 0 || ny2 < 0 || nx2 >= card.wMm || ny2 >= card.hMm) {
-          this.exit(nx2, ny2);
+          this.exitWeight = this.wt[k];
+          this.exit(nx2, ny2, z, vx, vy, li);
           return true;
         }
         const hn = card.h[Math.floor(ny2 / card.cell) * card.fw + Math.floor(nx2 / card.cell)];
@@ -522,7 +674,8 @@ export class Blow2 {
       let prof = zr >= 1 ? (zr < 4 ? 1 : Math.max(0.25, 1 - (zr - 4) / 20)) : 0.1 + 0.9 * Math.sqrt(zr > 0 ? zr : 0);
       if (shf !== 1) prof *= shf + (1 - shf) * Math.min(1, zr / 1.2);
       const v = Math.sqrt(vx * vx + vy * vy + vz * vz);
-      const lim = zr < 3 ? 1 : 4;
+      // (short steps only where there is something to fly into)
+      const lim = zr < 3 ? (!sh.flat && sh.isNear(Math.min(sh.sh - 1, Math.floor(y / SHELTER_CELL)) * sh.sw + Math.min(sh.sw - 1, Math.floor(x / SHELTER_CELL))) ? 1 : 2.5) : 6;
       const ds = Math.max(0.2, Math.min(left, lim / Math.max(v, 0.05)));
       left -= ds;
       // turbulent pushes with a memory of T_L (a first-order random process, strength about u*)
@@ -544,7 +697,8 @@ export class Blow2 {
       const ny2 = y + vy * ds;
       let nz = z + vz * ds;
       if (nx2 < 0 || ny2 < 0 || nx2 >= card.wMm || ny2 >= card.hMm) {
-        this.exit(nx2, ny2);
+        this.exitWeight = this.wt[k];
+        this.exit(nx2, ny2, nz, vx, vy, li);
         return true;
       }
       const nc = Math.floor(ny2 / card.cell) * card.fw + Math.floor(nx2 / card.cell);
@@ -612,10 +766,16 @@ export class Blow2 {
     if (this.patchiness > 0) p *= densityOf(patchNoise(this.patchSeeds[li], x, y), this.patchiness);
     if (this.r(k) >= p) return false;
     lat.data[slot] |= SLOT_HELD;
+    if (this.track) this.dirty.push(li, slot);
     this.stats.stuck++;
     const w = this.wind;
     const c = Math.floor((y - w.oy) / w.cw) * w.nx + Math.floor((x - w.ox) / w.cw);
     if (this.minHeld[c] > 0.4) this.minHeld[c] = 0.4;
+    // one of several flying together sticks; the others go on
+    if (this.wt[k] > 1) {
+      this.wt[k]--;
+      return false;
+    }
     return true;
   }
 
@@ -636,6 +796,7 @@ export class Blow2 {
     // it lands on another flake: a hard hit knocks that one loose (the splash of wind-blown sand)
     if (cnt > 0 && speed > 0.5 && this.r(k) < Math.min(0.7, speed / 4)) {
       lat.data[slot] = v - (1 << COUNT_SHIFT);
+      this.touch(li, slot);
       const w = this.wind;
       const c = Math.floor(((sj + 0.5) * p - w.oy) / w.cw) * w.nx + Math.floor(((si + 0.5) * p - w.ox) / w.cw);
       this.rest[c]--;
@@ -652,12 +813,13 @@ export class Blow2 {
       this.st[k] = AIR;
       return false;
     }
-    const hold = holdOf(s, this.kinds[li], hash4(this.seed ^ 0x51f7, slot, li, cnt), cnt, this.dry);
-    if (ue < 0.8 * hold.ust) {
+    const hu = this.hold(fc, this.kinds[li], hash4(this.seed ^ 0x51f7, slot, li, cnt), cnt);
+    const hmode = this.hmode;
+    if (ue < 0.8 * hu) {
       this.settle(k, x, y);
       return true;
     }
-    if (cnt === 0 && hold.mode === 1) {
+    if (cnt === 0 && hmode === 1) {
       this.st[k] = SLIDE;
       this.vx[k] *= 0.5;
       this.vy[k] *= 0.5;

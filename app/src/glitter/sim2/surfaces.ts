@@ -87,9 +87,9 @@ export interface Surface2 {
 }
 
 export const SURFACES: readonly Surface2[] = [
-  { id: 'copy', name: 'Copy paper', mu: 0.45, pit: 0.012, tilt: 0.8, kStatic: 0.3, contact: 0, tack: 0, spread: 0.35, bounce: 0.3, rgb: [246, 245, 240] },
-  { id: 'card', name: 'White card', mu: 0.4, pit: 0.008, tilt: 0.72, kStatic: 0.3, contact: 0, tack: 0, spread: 0.35, bounce: 0.35, rgb: [238, 236, 228] },
-  { id: 'watercolor', name: 'Watercolour paper', mu: 0.6, pit: 0.15, tilt: 0.75, kStatic: 0.25, contact: 0, tack: 0, spread: 0.5, bounce: 0.2, rgb: [240, 234, 218] },
+  { id: 'copy', name: 'Copy paper', mu: 0.45, pit: 0.012, tilt: 0.94, kStatic: 0.3, contact: 0, tack: 0, spread: 0.35, bounce: 0.3, rgb: [246, 245, 240] },
+  { id: 'card', name: 'White card', mu: 0.4, pit: 0.008, tilt: 0.92, kStatic: 0.3, contact: 0, tack: 0, spread: 0.35, bounce: 0.35, rgb: [238, 236, 228] },
+  { id: 'watercolor', name: 'Watercolour paper', mu: 0.6, pit: 0.15, tilt: 0.85, kStatic: 0.25, contact: 0, tack: 0, spread: 0.5, bounce: 0.2, rgb: [240, 234, 218] },
   { id: 'glossy', name: 'Glossy photo paper', mu: 0.25, pit: 0, tilt: 0.12, kStatic: 3, contact: 0.25, tack: 0, spread: 0.3, bounce: 0.5, rgb: [70, 96, 128] },
   { id: 'foil', name: 'Foil', mu: 0.22, pit: 0, tilt: 0.12, kStatic: 2, contact: 0.2, tack: 0, spread: 0.3, bounce: 0.5, rgb: [176, 180, 186] },
   { id: 'tape', name: 'Tape', mu: 0.2, pit: 0, tilt: 0.1, kStatic: 5, contact: 0.3, tack: 0, spread: 0.3, bounce: 0.45, rgb: [224, 218, 190] },
@@ -97,8 +97,8 @@ export const SURFACES: readonly Surface2[] = [
   { id: 'dryglue', name: 'Dry glue', mu: 0.35, pit: 0, tilt: 0.3, kStatic: 1, contact: 0.5, tack: 0, spread: 0.4, bounce: 0.4, rgb: [226, 224, 210] },
   { id: 'tapeedge', name: 'Tape edge', mu: 0.8, pit: 0, tilt: 0.2, kStatic: 5, contact: 0.3, tack: 40, spread: 0.6, bounce: 0.1, rgb: [206, 200, 170] },
   { id: 'wax', name: 'Crayon wax', mu: 0.6, pit: 0.01, tilt: 0.3, kStatic: 1.5, contact: 0.3, tack: 1.2, spread: 0.5, bounce: 0.2, rgb: [120, 170, 96] },
-  { id: 'tissue', name: 'Tissue paper', mu: 0.55, pit: 0.05, tilt: 0.8, kStatic: 0.4, contact: 0, tack: 0, spread: 0.45, bounce: 0.15, rgb: [244, 228, 232] },
-  { id: 'cardboard', name: 'Cardboard', mu: 0.55, pit: 0.06, tilt: 0.8, kStatic: 0.3, contact: 0, tack: 0, spread: 0.45, bounce: 0.25, rgb: [188, 160, 120] },
+  { id: 'tissue', name: 'Tissue paper', mu: 0.55, pit: 0.05, tilt: 0.92, kStatic: 0.4, contact: 0, tack: 0, spread: 0.45, bounce: 0.15, rgb: [244, 228, 232] },
+  { id: 'cardboard', name: 'Cardboard', mu: 0.55, pit: 0.06, tilt: 0.92, kStatic: 0.3, contact: 0, tack: 0, spread: 0.45, bounce: 0.25, rgb: [188, 160, 120] },
 ];
 export const SURF = Object.fromEntries(SURFACES.map((s, i) => [s.id, i])) as Record<string, number>;
 

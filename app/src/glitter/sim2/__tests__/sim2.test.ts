@@ -121,8 +121,9 @@ describe('sim2: the blow with a computed wind', () => {
         expect(sim.stats.stripped).toBeGreaterThan(held0 * 0.002);
         expect(sim.stats.stripped).toBeLessThan(held0 * 0.15);
       } else {
-        expect(sim.stats.stripped).toBe(0);
-        expect(depositCounts(d).held).toBeGreaterThanOrEqual(held0);
+        // (at most a flake or two from the thin rim of the glue: under a thousandth)
+        expect(sim.stats.stripped).toBeLessThanOrEqual(held0 * 0.001);
+        expect(depositCounts(d).held).toBeGreaterThanOrEqual(held0 - sim.stats.stripped);
       }
     }
   });

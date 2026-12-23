@@ -51,6 +51,12 @@ export function layRings(c: Card2, rings: [number, number][][], lay: Lay): void 
   for (let i = 0; i < mask.length; i++) if (mask[i]) put(c, i, lay.thick ?? 0, lay);
 }
 
+/** Only the surface of a piece (its height and the glue are left as they are). */
+export function surfRings(c: Card2, rings: [number, number][][], surf: number): void {
+  const mask = rasterizeRings(rings, 0, 0, c.cell, c.fw, c.fh);
+  for (let i = 0; i < mask.length; i++) if (mask[i]) c.surf[i] = surf;
+}
+
 export function layRect(c: Card2, x0: number, y0: number, x1: number, y1: number, lay: Lay): void {
   layRings(c, [[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]], lay);
 }

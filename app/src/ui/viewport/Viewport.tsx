@@ -35,6 +35,7 @@ import { setLook } from '../panels/layerOps';
 import { effectiveDefault } from '../../state/pieceDefaults';
 import { tapeLaid } from '../../glue/tapeSkill';
 import { DeleteFx } from '../../fx/overlay/DeleteFx';
+import { BlowFx } from '../../glitter/ui/BlowFx';
 import { SiblingNote } from '../../sibling/SiblingNote';
 import { groupIndex, unitFor } from '../../model/groups';
 import { clampScale, groupPickedMessage, marqueePick, moveTo, rotateTo, scaleBoundsFor, scaleTo, sideHandlesAllowed, singlePickedGroup, snapshotOf, transformPlan, type ScaleBounds, type Snapshot } from './groupCanvas';
@@ -1204,6 +1205,7 @@ export function Viewport() {
       <canvas ref={canvas} className="viewport-canvas" />
       <DeskLayer />
       <DeleteFx />
+      <BlowFx />
       <SiblingNote />
       <Overlay
         project={project}
