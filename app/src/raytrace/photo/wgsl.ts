@@ -2,6 +2,7 @@
  * What the photo quality adds to the tracer's shader (shaders.ts traceWgsl): a lens, a real room that is sampled as a light source,
  * and lamps that look like something (panes of a window, a round shade). The live quality never sees any of it.
  */
+import { PIVOT } from './black';
 import { SKY_CELLS } from './light';
 
 export const PHOTO_WGSL = /* wgsl */ `
@@ -123,6 +124,7 @@ fn curve(y: f32) -> f32 { let x = straight(y); let k = 0.74; if (x <= k) { retur
 const FULL = 1.7;
 fn roll(y: f32) -> f32 { return curve(y) / curve(FULL); }
 const STRONG = 0.1;
+const PIVOT = ${PIVOT};
 fn dither(p: vec2u) -> f32 { var x = (p.x * 0x9e3779b1u) ^ (p.y * 0x85ebca77u); x ^= x >> 15u; x *= 0x2c1b3c6du; x ^= x >> 12u; x *= 0x297a2d39u; x ^= x >> 15u; return f32(x) * 2.3283064365386963e-10 - 0.5; }
 /** What the camera makes of the light at a dot. */
 fn developed(at: vec2i) -> vec3f {
@@ -135,7 +137,9 @@ fn developed(at: vec2i) -> vec3f {
   c = clamp(mix(c * up.w / top, up.rgb, 0.35 - 0.2 * k), vec3f(0.0), vec3f(1.0));
   // a breath more depth in the darks, as any camera's curve has
   c = c * (c + 0.035) / (c + 0.05) * (1.05 / 1.035);
-  let out = select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c <= vec3f(0.0031308));
+  var out = select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c <= vec3f(0.0031308));
+  // (its black point, black.ts: the darkest thing in the picture is nearly black)
+  if (V0.balance.w > 0.0) { let y = 0.5 * (dot(out, LUM) + max(out.r, max(out.g, out.b))); let d = max(0.0, 1.0 - y / PIVOT); out *= max(0.0, y - V0.balance.w * d * d) / max(y, 1e-5); }
   return min(out + V0.finish.w * k * max(out - 0.75, vec3f(0.0)), vec3f(1.0));   // (a small sensor is full in a strong colour before it is in white)
 }
 const LUM = vec3f(0.299, 0.587, 0.114);

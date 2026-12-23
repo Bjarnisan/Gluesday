@@ -114,8 +114,8 @@ export const nightOf = (kind?: LightKind | 'flash'): number => (kind && DARK[kin
  */
 export const WHITE_MISS = 1;
 /** How much light a shot takes in, times what the meter says: most a good deal more, since people tap on the card to make white paper white, now and then
- *  one is too dark (white at 150 to 200). */
-const exposed = (u: number): number => (u < 0.22 ? mix([0.76, 1.07], u / 0.22) : mix([1.12, 1.47], (u - 0.22) / 0.78));
+ *  one is a little dark (white at 190 to 210). */
+const exposed = (u: number): number => (u < 0.22 ? mix([0.96, 1.1], u / 0.22) : mix([1.12, 1.47], (u - 0.22) / 0.78));
 /** Most shots miss a little and a few miss much (`more` below 1.7: a few more to the upper side; white is more often too warm than too cool). */
 const seldom = (u: number, more = 1.7): number => Math.sign(u - 0.5) * Math.abs(2 * u - 1) ** (u > 0.5 ? more : 1.7);
 /**

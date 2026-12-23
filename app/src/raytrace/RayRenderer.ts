@@ -519,6 +519,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     t.bright = (take && !angle.clean ? Math.min(0.97, angle.bright * metered(this.staged!.card.get(angle.id) ?? 0, night)) : angle.bright) * this.staged!.gain / taken;
     t.night = flash ? 0 : night;
     t.noise = device.noise;
+    t.deep = !!take && !angle.clean;
     t.finish = [device.edge, device.halo, device.colour, angle.clean ? 0 : device.full];
     t.soft = small || angle.clean ? 0 : (device.soft * long) / 1200;
     t.balance = whiteOf(angle, t.night).map((x, c) => (x * mixed[c]) / level) as V3;

@@ -357,6 +357,9 @@ export class RayTracer {
   soft = 0;
   /** Photo: its sharpening (fine, wide), the colour in its grain, and what strong colours get near the top (photo/device.ts). */
   finish: readonly [number, number, number, number] = [1, 1, 0.4, 0];
+  /** Photo: does the camera set its black point by the picture, and where it is now (photo/black.ts). */
+  deep = false;
+  black = 0;
   /** Photo: how the camera took white, rgb. */
   balance: readonly [number, number, number] = [1.015, 1, 0.968];
   /** Photo: the colour white paper has in this light, its strongest channel 1. */
@@ -495,7 +498,7 @@ export class RayTracer {
     const photo = this.quality === 'photo', ub = this.device.createBuffer({ size: photo ? 80 : 32, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true });
     const m = ub.getMappedRange();
     new Uint32Array(m).set([this.width, this.height]);
-    if (photo) new Float32Array(m).set([this.corner, denoised ? 1 : 0, this.sensor, ((this.scene!.seed ?? 0) >>> 0) % 65521, this.night, this.noise, ...this.balance, 0, ...this.lamp, this.soft, ...this.finish], 2);
+    if (photo) new Float32Array(m).set([this.corner, denoised ? 1 : 0, this.sensor, ((this.scene!.seed ?? 0) >>> 0) % 65521, this.night, this.noise, ...this.balance, this.black, ...this.lamp, this.soft, ...this.finish], 2);
     else new Float32Array(m)[2] = denoised ? 1 : 1 / this.samples;
     ub.unmap();
     const pass = enc.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
