@@ -17,6 +17,7 @@ import { reachOf } from '../model/cardShapes';
 import { getPaperType } from '../model/papers';
 import { PAGE_IDS, type PageId } from '../model/pages';
 import type { Project } from '../model/types';
+import type { Riser } from '../popup/photo';
 import { hashSeed } from '../util/random';
 import type { LightInfo, RenderInput } from '../render/contracts';
 import { exportSize, layoutOf } from '../render/capture/caps';
@@ -56,6 +57,7 @@ import type { Quality } from './quality';
 import type { Map3 } from '../ui/pages/card3d/book';
 import { doorScenes, outlineOf, swing, without, type DoorScene } from './shape/doors';
 import { LIFE } from './shape/life';
+import { cornerOf, placeRiser, raise, riserScenes, type RiserScene } from './shape/popup';
 import { addFold, bend, exposed, foldedCard, join, otherSide, stand, type CardShot, type FoldedCard, type Pages } from './shape/standing';
 import { RayTracer, sheetFlags } from './tracer';
 
@@ -141,7 +143,7 @@ interface Subject {
   lay(pxPerMm: number, view: RtScene['view']): Promise<RtScene>;
 }
 /** A folded card to be photographed: its pages as cards of their own, and how it stands. */
-export interface FoldedShot { project: Project; pages: Pages<RenderInput>; shot: CardShot }
+export interface FoldedShot { project: Project; pages: Pages<RenderInput>; shot: CardShot; /** What stands on a pop-up card, and what each of them is cut from. */ risers?: { list: readonly Riser[]; inputs: readonly RenderInput[] } }
 
 const same = (a: readonly unknown[], b: readonly unknown[]): boolean => a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
 
@@ -459,7 +461,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     };
     // (held by hand: shot number `take` of this card; without a number exactly as asked for)
     const folded = this.photoFolded, words = folded ? [] : take?.words;
-    const held = (a: PhotoAngle): PhotoAngle => (!take ? a : (take.still ? (to: PhotoAngle): PhotoAngle => ({ ...a, bright: to.bright, white: to.white }) : (to: PhotoAngle): PhotoAngle => to)(casual(a, folded?.project.id ?? input.project.id, take.n, { w, h, aspect: width / height, words, lightX: lamps.key?.dir[0], standing: folded?.shot.pose === 'standing' })));
+    const held = (a: PhotoAngle): PhotoAngle => (!take ? a : (take.still ? (to: PhotoAngle): PhotoAngle => ({ ...a, bright: to.bright, white: to.white }) : (to: PhotoAngle): PhotoAngle => to)(casual(a, folded?.project.id ?? input.project.id, take.n, { w, h, aspect: width / height, words, lightX: lamps.key?.dir[0], standing: folded?.shot.pose === 'standing' || folded?.shot.popup })));
     const device = deviceOf(folded?.project ?? input.project), through = (a: PhotoAngle): PhotoAngle => (a.clean ? a : { ...held(a), blur: a.blur * device.deep + device.open });
     const angles = ready.map(through);
     angle = through(angle);
@@ -563,6 +565,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const lamps = placeLamps(rig, [W / 2, H / 2, t], light), key = lamps.key?.dir ?? [-0.6, -0.4, 0.7], at = stand(f.project, card, f.shot, Math.atan2(key[1], key[0]));
     const beside: [number, number] = [(at.w - W) / 2, (at.h - H) / 2];
     const doors = (this.doorsMade ??= await this.gently(doorScenes(f.pages[open], this.photoDoors, card.scenes[open], this.lightOf(f.pages.front), true), rest));
+    const corner = f.risers && cornerOf(at.place, W, H, t), risers = f.risers && (this.risersMade ??= await this.gently(riserScenes(f.risers.list, f.risers.inputs, this.lightOf(f.pages.front)), rest)).map((r) => ({ r, at: placeRiser(r.riser, corner!, r.scene) }));
     for (const l of lamps.lamps) l.center = [l.center[0] + beside[0], l.center[1] + beside[1], l.center[2]];
     const pictures = new Map<PageId, RtTexture | null>();
     const picture = (page: PageId): RtTexture | null => {
@@ -571,7 +574,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     };
     return {
       w: at.w, h: at.h, top: at.face[2], rig, lamps, angles: anglesOf({ ...f.shot, fold: f.project.opening?.fold }), beside, gain: (eye) => exposed(at, lamps, eye),
-      body: { points: [...at.points, ...doors.flatMap((d) => outlineOf(d, at.place[open]))], face: at.face, wide: W, yaw: at.yaw }, sides: at.yaw === undefined ? undefined : at.seen,
+      body: { points: [...at.points, ...doors.flatMap((d) => outlineOf(d, at.place[open])), ...(risers ?? []).flatMap((x) => x.at.points)], face: at.face, wide: W, yaw: at.yaw }, sides: at.yaw === undefined ? undefined : f.shot.popup ? [...at.seen.slice(2), ...at.seen.slice(2)] : at.seen,
       lay: async (pxPerMm, view) => {
         const parts: RtScene[] = [];
         for (const page of PAGE_IDS) {
@@ -582,12 +585,19 @@ export class RayRenderer extends Renderer implements EngineRenderer {
           parts.push(rt);
           if (page === open) parts.push(...(await this.photoAjar(doors, pxPerMm, view, rest, at.place[page])));
         }
+        for (const { r, at: to } of risers ?? []) {
+          const films = await this.photoFilms(r.scene, r.input, pxPerMm, rest);
+          const rt = await this.gently(fromScene3DSteps(r.scene, { quality: 'photo', ...this.adapt(r.scene, r.input), view, films, ground: { color: [0.5, 0.5, 0.5] } }), rest);
+          await this.gently(raise(rt, r, to), rest);
+          parts.push(rt);
+        }
         return join(parts[0], parts);
       },
     };
   }
   private posedCard: FoldedCard | null = null;
   private doorsMade: DoorScene[] | null = null;
+  private risersMade: RiserScene[] | null = null;
   private photoShut: { of: RenderInput; input: RenderInput } | null = null;
 
   /** The open doors, each where it stands. `page`: where the page they hang on is. */

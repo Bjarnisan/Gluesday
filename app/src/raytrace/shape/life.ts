@@ -13,13 +13,18 @@ import type { GlueTypeId } from '../../model/types';
 import type { BuiltPiece } from '../../build/types';
 import { fbm2D } from '../../geometry/noise';
 import { glueCockleFactor } from '../../glue/glueMap';
-import type { Lies, PhotoShape } from '../../three/scene3d/photo';
+import type { Kept, Lies, PhotoShape } from '../../three/scene3d/photo';
+import { makeGrid, sampleGrid, smoothed, type Grid } from '../../three/scene3d/heightfield';
+import { getPaperType } from '../../model/papers';
 import { cardSheet } from '../../sheet/card';
 import { bentTip, cardOutline, wearOf } from './outline';
+import { bentCorner } from '../matter/nature';
 import { foldsOf } from './creases';
 import { tearOf } from './tear';
 import { holeOf } from './holes';
+import { creasesOf, kinkHeight, kinkNear, kinksOf, type Handled } from './kinks';
 import { chamfer, tipsOf } from './tips';
+import { asPaper, gathered, layOn } from './plate';
 import { longFolds } from './wet';
 import { hashSeed, mulberry32 } from '../../util/random';
 
@@ -113,13 +118,46 @@ const SLACK: Readonly<Partial<Record<GlueTypeId, number>>> = { 'glue-stick': 1, 
 /** The loose part of a sheet rises at this angle from the glue (rise / run), and bends on up with this radius, mm. */
 const PEEL = 0.075, CURL_MM = 48;
 
+/** Dents and creases of a sheet; its top left corner at 0, 0. */
+function keptBy(seed: number, W: number, H: number, o: Omit<Handled, 'box'>): Kept | null {
+  const kinks = kinksOf(seed, { ...o, box: [0, -H, W, 0] }), z = kinkHeight(kinks);
+  return kinks.length ? { key: `kept ${seed} ${o.wear}`, z, near: kinkNear(kinks, 1.1), mm: 0.2, creases: creasesOf(kinks, W, H) } : null;
+}
+/**
+ * A sheet that was held, cut and glued is not one even bow: slow swells of these sizes (of the noise; a wave is twice as long) and heights, mm, which paper takes as flat faces. About
+ * a quarter of the slope of the waves that were painted here before (0.01: matter/, from 11 real white papers); more would lift the card from its one shape. They are gathered DEEP times
+ * as high and then laid down to what the handling asks: a flat face stays flat, while a swell of a few hundredths alone would be ironed out.
+ * They come in patches: where hands held the sheet. Large parts have none.
+ */
+const SLOW = [[22, 0.085], [9, 0.07]] as const, SLOW_STEP = 0.8, DEEP = 2, PATCH_MM = 38;
+let slow: { key: string; z: Grid } | null = null;
+
 export const LIFE: PhotoShape = {
-  key: 'life27',
+  key: 'life39',
+  lay: layOn,
+  asPaper,
   cellMm: 0.2,
   // (the one sheet of all render modes; it takes the place of the scene's own small bow)
   bow(project, W, H) {
     const s = cardSheet(project), wear = s ? wearOf(project) : 0, tip = bentTip(project.id, W, H, wear);
     return { key: `${s?.key ?? 'flat'}|${wear}`, z: s ? (x, y) => s.sheet.height(x, -y) + tip(x, -y) : () => 0, outline: cardOutline(project.id, W, H, wear) };
+  },
+  *kept(project, W, H) {
+    const wear = wearOf(project), bg = project.background.paper, thick = bg.thicknessMm ?? getPaperType(bg.type).thicknessMm;
+    if (!(wear > 0.05) || project.crease) return null;
+    const seed = hashSeed(project.id, 'kept'), dents = keptBy(seed, W, H, { thicknessMm: thick, wear, card: true, skipCorner: bentCorner(project.id) }), key = `${seed}|${W}|${H}|${thick}|${wear}`;
+    if (!slow || slow.key !== key) {
+      const g = makeGrid(-2, -H - 2, W + 2, 2, 0, SLOW_STEP);
+      for (let j = 0, k = 0; j < g.h; j++) for (let i = 0; i < g.w; i++, k++) {
+        const x = i * SLOW_STEP, y = j * SLOW_STEP, some = Math.min(1, Math.max(0, 0.35 + 1.9 * fbm2D(x, y, seed ^ 0x51, PATCH_MM, 2)));
+        for (const [mm, high] of SLOW) g.z[k] += high * DEEP * some * fbm2D(x, y, seed ^ mm, mm, 2);
+      }
+      yield* gathered(g, thick, seed);
+      for (let k = 0; k < g.z.length; k++) g.z[k] *= Math.min(1.2, wear) / DEEP;
+      slow = { key, z: g };
+    }
+    const { z } = slow, by = smoothed((x, y) => sampleGrid(z, x, y), -2, -H - 2, W + 2, 2, 0.5 * SLOW_STEP);
+    return { key, z: dents?.z ?? (() => 0), slow: by, near: dents?.near ?? (() => false), mm: 0.3, creases: dents?.creases ?? null };
   },
   folds: foldsOf,
   foldMm: 0.32,
@@ -254,6 +292,8 @@ export const LIFE: PhotoShape = {
       return z;
     };
     lies.held = (u, v) => (foam ? 0 : 1 - yields * smooth(HELD_MM, 9, from(u, v)));
+    const kept = foam ? null : keptBy(hashSeed(p.seed, p.key, 'kept'), W, H, { thicknessMm: look.paper.thicknessMm ?? paper.thicknessMm, wear: skill > 0.97 ? 0 : Math.min(1.3, 2 * (1 - skill)), card: false });
+    if (kept) lies.kept = kept;
     return lies;
   },
 };
