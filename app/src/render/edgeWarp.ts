@@ -94,7 +94,7 @@ export class EdgeWarp {
   }
 
   /** The finished scene in `acc` (colour and heights). False: nobody kept what is around the card. */
-  scene(acc: RenderTarget, e: CreaseEdge, o: { mm: readonly [number, number, number, number]; light: readonly number[]; cast: number; holes: Holes }): boolean {
+  scene(acc: RenderTarget, e: CreaseEdge, o: { mm: readonly [number, number, number, number]; light: readonly number[]; cast: number; holes: Holes; /** The uniforms of a torn outline (cardTearTex.ts). */ tear: (p: Program) => void }): boolean {
     const around = this.tables.get(acc);
     if (!around) return false;
     const { gl } = this.kit;
@@ -108,7 +108,9 @@ export class EdgeWarp {
     gl.colorMask(true, true, true, true);
     acc.bindDrawBuffers([true, true]);
     const z = Math.max(o.light[2], 0.2);
-    this.common(this.kit.program('crease-edge-scene', FULLSCREEN_VS, EDGE_SCENE_FS), e, o.holes)
+    const p = this.common(this.kit.program('crease-edge-scene', FULLSCREEN_VS, EDGE_SCENE_FS), e, o.holes);
+    o.tear(p);
+    p
       .tex('u_pic', this.copy.textures[0]).tex('u_high', this.copy.textures[1]).tex('u_table', around.textures[0])
       .f('u_map', ...(o.mm as [number, number, number, number])).f('u_slope', o.light[0] / z, o.light[1] / z).f('u_cast', o.cast);
     this.kit.drawQuad();

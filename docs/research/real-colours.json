@@ -1,0 +1,11106 @@
+{
+ "meta": {
+  "colour_space": "CIE L*a*b* / LCh, D65, from sRGB",
+  "status": "Proposals are ESTIMATES: the saturation limit is a judgment anchored on a few photos and published references, not a measurement of paper stock.",
+  "chroma_limit_fresh_matte_card": {
+   "hue_deg": [
+    0,
+    30,
+    50,
+    70,
+    90,
+    110,
+    140,
+    170,
+    220,
+    270,
+    300,
+    330,
+    360
+   ],
+   "max_C": [
+    62,
+    65,
+    70,
+    80,
+    80,
+    62,
+    48,
+    42,
+    40,
+    46,
+    46,
+    42,
+    62
+   ]
+  },
+  "school_paper": "multiply proposed chroma by 0.9 and keep L* within 25..86 for construction / sugar paper",
+  "per_sheet_sigma_Lab_by_level": {
+   "daycare": [
+    2.0,
+    1.5,
+    2.5
+   ],
+   "kindergarten": [
+    1.5,
+    1.2,
+    2.0
+   ],
+   "weekend": [
+    0.8,
+    0.8,
+    1.5
+   ],
+   "master": [
+    0.4,
+    0.6,
+    1.2
+   ],
+   "godlike": [
+    0,
+    0,
+    0
+   ]
+  },
+  "fading": {
+   "formula": "lab_faded = lab + s*k*(paperTarget - lab) + [0, 0, s*yellow]",
+   "paperTarget_Lab": {
+    "groundwood school paper": [
+     82,
+     2,
+     22
+    ],
+    "card": [
+     92,
+     0,
+     8
+    ]
+   },
+   "k_by_family": {
+    "pink_purple_violet": 0.3,
+    "blue": 0.25,
+    "red_orange": 0.18,
+    "green": 0.18,
+    "yellow_brown": 0.1,
+    "black": 0.1,
+    "kraft_white": 0.0
+   },
+   "yellow_add_db": {
+    "groundwood school paper": 6,
+    "printer_newsprint": 8,
+    "card": 1.5
+   },
+   "s_range_by_level": {
+    "daycare": [
+     0,
+     0.6
+    ],
+    "kindergarten": [
+     0,
+     0.35
+    ],
+    "weekend": [
+     0,
+     0.15
+    ],
+    "master": [
+     0,
+     0.05
+    ],
+    "godlike": [
+     0,
+     0
+    ]
+   },
+   "evidence": "one scanned green sheet: protected (62.5,-15.1,26.7) -> exposed (66.3,-11.2,33.9); family ratios are estimates"
+  },
+  "grain_Lstar_sd": {
+   "note": "fine = below about 4 px of a ~800-2000 px photo, mid = above; from photos, includes camera noise",
+   "school paper": {
+    "fine": [
+     1.0,
+     2.6
+    ],
+    "mid": [
+     0.25,
+     0.8
+    ]
+   },
+   "smooth card": {
+    "fine": [
+     0.9,
+     1.1
+    ],
+    "mid": [
+     0.1,
+     0.2
+    ]
+   },
+   "textured card": {
+    "fine": [
+     1.0,
+     4.0
+    ],
+    "mid": [
+     0.6,
+     3.5
+    ]
+   },
+   "kraft, ribbed": {
+    "fine": [
+     1.8,
+     1.8
+    ],
+    "mid": [
+     0.45,
+     0.45
+    ]
+   },
+   "darker sheets": "about 1.5-2.5 x the L* sd of yellow in the same picture"
+  },
+  "two_sides_dL_estimate": [
+   0.5,
+   1.5
+  ]
+ },
+ "measured_from_photos": [
+  {
+   "klass": "craft card",
+   "colour": "blue",
+   "lab": [
+    41.0,
+    6.8,
+    -42.9
+   ],
+   "lch": [
+    41.0,
+    43.4,
+    279
+   ],
+   "referenced_to_white": true,
+   "grain": {
+    "fineL": 3.04,
+    "midL": 6.38,
+    "fineC": 3.42
+   }
+  },
+  {
+   "klass": "craft card",
+   "colour": "yellow",
+   "lab": [
+    83.8,
+    5.8,
+    84.2
+   ],
+   "lch": [
+    83.8,
+    84.4,
+    86
+   ],
+   "referenced_to_white": true,
+   "grain": {
+    "fineL": 5.89,
+    "midL": 10.94,
+    "fineC": 5.54
+   }
+  },
+  {
+   "klass": "textured craft card",
+   "colour": "orange",
+   "lab": [
+    75.1,
+    14.8,
+    78.2
+   ],
+   "lch": [
+    75.1,
+    79.6,
+    79
+   ],
+   "referenced_to_white": false,
+   "grain": {
+    "fineL": 0.98,
+    "midL": 0.58,
+    "fineC": 0.83
+   }
+  },
+  {
+   "klass": "textured craft card",
+   "colour": "yellow",
+   "lab": [
+    80.4,
+    -7.2,
+    81.0
+   ],
+   "lch": [
+    80.4,
+    81.3,
+    95
+   ],
+   "referenced_to_white": false,
+   "grain": {
+    "fineL": 16.53,
+    "midL": 9.25,
+    "fineC": 13.78
+   }
+  },
+  {
+   "klass": "textured craft card",
+   "colour": "green",
+   "lab": [
+    43.2,
+    -38.9,
+    19.0
+   ],
+   "lch": [
+    43.2,
+    43.3,
+    154
+   ],
+   "referenced_to_white": false,
+   "grain": {
+    "fineL": 3.33,
+    "midL": 1.07,
+    "fineC": 1.08
+   }
+  },
+  {
+   "klass": "textured craft card",
+   "colour": "maroon",
+   "lab": [
+    26.2,
+    33.8,
+    30.1
+   ],
+   "lch": [
+    26.2,
+    45.3,
+    42
+   ],
+   "referenced_to_white": false,
+   "grain": {
+    "fineL": 4.13,
+    "midL": 3.5,
+    "fineC": 5.82
+   }
+  },
+  {
+   "klass": "textured craft card",
+   "colour": "blue",
+   "lab": [
+    31.2,
+    11.9,
+    -46.5
+   ],
+   "lch": [
+    31.2,
+    48.0,
+    284
+   ],
+   "referenced_to_white": false,
+   "grain": {
+    "fineL": 2.29,
+    "midL": 1.51,
+    "fineC": 1.86
+   }
+  },
+  {
+   "klass": "textured craft card",
+   "colour": "red",
+   "lab": [
+    38.7,
+    56.0,
+    30.7
+   ],
+   "lch": [
+    38.7,
+    63.9,
+    29
+   ],
+   "referenced_to_white": false,
+   "grain": {
+    "fineL": 2.2,
+    "midL": 0.36,
+    "fineC": 1.73
+   }
+  },
+  {
+   "klass": "textured craft card",
+   "colour": "navy card",
+   "lab": [
+    16.8,
+    13.7,
+    -36.3
+   ],
+   "lch": [
+    16.8,
+    38.8,
+    291
+   ],
+   "referenced_to_white": false,
+   "grain": {
+    "fineL": 3.68,
+    "midL": 5.45,
+    "fineC": 8.92
+   }
+  },
+  {
+   "klass": "school paper",
+   "colour": "red",
+   "lab": [
+    43.6,
+    68.5,
+    35.4
+   ],
+   "lch": [
+    43.6,
+    77.1,
+    27
+   ],
+   "referenced_to_white": true,
+   "grain": {
+    "fineL": 0.89,
+    "midL": 0.38,
+    "fineC": 1.7
+   }
+  },
+  {
+   "klass": "school paper",
+   "colour": "orange",
+   "lab": [
+    67.7,
+    49.8,
+    42.9
+   ],
+   "lch": [
+    67.7,
+    65.8,
+    41
+   ],
+   "referenced_to_white": true,
+   "grain": {
+    "fineL": 2.25,
+    "midL": 3.13,
+    "fineC": 3.63
+   }
+  },
+  {
+   "klass": "school paper",
+   "colour": "green",
+   "lab": [
+    64.0,
+    -39.9,
+    10.3
+   ],
+   "lch": [
+    64.0,
+    41.3,
+    165
+   ],
+   "referenced_to_white": true,
+   "grain": {
+    "fineL": 1.1,
+    "midL": 0.67,
+    "fineC": 1.5
+   }
+  },
+  {
+   "klass": "school paper",
+   "colour": "grass",
+   "lab": [
+    49.8,
+    -37.0,
+    11.9
+   ],
+   "lch": [
+    49.8,
+    38.9,
+    162
+   ],
+   "referenced_to_white": true,
+   "grain": {
+    "fineL": 1.39,
+    "midL": 0.49,
+    "fineC": 1.66
+   }
+  },
+  {
+   "klass": "school paper (filtered photo)",
+   "colour": "red",
+   "lab": [
+    29.5,
+    48.3,
+    30.0
+   ],
+   "lch": [
+    29.5,
+    56.8,
+    32
+   ],
+   "referenced_to_white": true,
+   "grain": {
+    "fineL": 1.39,
+    "midL": 0.81,
+    "fineC": 1.12
+   }
+  },
+  {
+   "klass": "school paper (filtered photo)",
+   "colour": "navy",
+   "lab": [
+    25.9,
+    12.4,
+    -24.6
+   ],
+   "lch": [
+    25.9,
+    27.5,
+    297
+   ],
+   "referenced_to_white": true,
+   "grain": {
+    "fineL": 2.62,
+    "midL": 0.56,
+    "fineC": 1.13
+   }
+  },
+  {
+   "klass": "school paper (filtered photo)",
+   "colour": "green",
+   "lab": [
+    44.2,
+    -35.3,
+    30.7
+   ],
+   "lch": [
+    44.2,
+    46.8,
+    139
+   ],
+   "referenced_to_white": true,
+   "grain": {
+    "fineL": 1.81,
+    "midL": 0.32,
+    "fineC": 0.75
+   }
+  },
+  {
+   "klass": "school paper (filtered photo)",
+   "colour": "purple",
+   "lab": [
+    46.3,
+    34.9,
+    -19.0
+   ],
+   "lch": [
+    46.3,
+    39.8,
+    331
+   ],
+   "referenced_to_white": true,
+   "grain": {
+    "fineL": 2.39,
+    "midL": 0.48,
+    "fineC": 0.9
+   }
+  },
+  {
+   "klass": "school paper (filtered photo)",
+   "colour": "yellow",
+   "lab": [
+    84.9,
+    -4.2,
+    68.9
+   ],
+   "lch": [
+    84.9,
+    69.0,
+    93
+   ],
+   "referenced_to_white": true,
+   "grain": {
+    "fineL": 1.05,
+    "midL": 0.26,
+    "fineC": 0.61
+   }
+  },
+  {
+   "klass": "school paper (filtered photo)",
+   "colour": "orange",
+   "lab": [
+    73.6,
+    37.2,
+    40.2
+   ],
+   "lch": [
+    73.6,
+    54.8,
+    47
+   ],
+   "referenced_to_white": true,
+   "grain": {
+    "fineL": 1.19,
+    "midL": 0.25,
+    "fineC": 0.9
+   }
+  },
+  {
+   "klass": "craft card",
+   "colour": "red",
+   "lab": [
+    30.9,
+    41.7,
+    16.7
+   ],
+   "lch": [
+    30.9,
+    44.9,
+    22
+   ],
+   "referenced_to_white": true,
+   "grain": {
+    "fineL": 3.26,
+    "midL": 2.91,
+    "fineC": 2.86
+   }
+  },
+  {
+   "klass": "craft card",
+   "colour": "blue",
+   "lab": [
+    18.5,
+    19.7,
+    -32.7
+   ],
+   "lch": [
+    18.5,
+    38.2,
+    301
+   ],
+   "referenced_to_white": true,
+   "grain": {
+    "fineL": 4.59,
+    "midL": 3.82,
+    "fineC": 11.99
+   }
+  },
+  {
+   "klass": "craft card",
+   "colour": "darkgreen",
+   "lab": [
+    25.7,
+    -8.5,
+    9.8
+   ],
+   "lch": [
+    25.7,
+    13.0,
+    131
+   ],
+   "referenced_to_white": true,
+   "grain": {
+    "fineL": 3.24,
+    "midL": 3.25,
+    "fineC": 5.61
+   }
+  },
+  {
+   "klass": "craft card",
+   "colour": "darkgreen",
+   "lab": [
+    28.7,
+    -9.4,
+    14.6
+   ],
+   "lch": [
+    28.7,
+    17.4,
+    123
+   ],
+   "referenced_to_white": true,
+   "grain": {
+    "fineL": 6.82,
+    "midL": 2.33,
+    "fineC": 2.22
+   }
+  },
+  {
+   "klass": "craft card",
+   "colour": "rust",
+   "lab": [
+    34.8,
+    46.6,
+    32.6
+   ],
+   "lch": [
+    34.8,
+    56.9,
+    35
+   ],
+   "referenced_to_white": true,
+   "grain": {
+    "fineL": 1.65,
+    "midL": 0.73,
+    "fineC": 4.53
+   }
+  },
+  {
+   "klass": "craft card",
+   "colour": "blue",
+   "lab": [
+    46.6,
+    -0.7,
+    -41.1
+   ],
+   "lch": [
+    46.6,
+    41.1,
+    269
+   ],
+   "referenced_to_white": true,
+   "grain": {
+    "fineL": 5.94,
+    "midL": 6.71,
+    "fineC": 6.4
+   }
+  },
+  {
+   "klass": "craft card",
+   "colour": "red",
+   "lab": [
+    38.8,
+    57.9,
+    22.2
+   ],
+   "lch": [
+    38.8,
+    62.0,
+    21
+   ],
+   "referenced_to_white": true,
+   "grain": {
+    "fineL": 0.89,
+    "midL": 0.12,
+    "fineC": 0.75
+   }
+  },
+  {
+   "klass": "craft card",
+   "colour": "hat",
+   "lab": [
+    39.1,
+    59.6,
+    23.4
+   ],
+   "lch": [
+    39.1,
+    64.0,
+    21
+   ],
+   "referenced_to_white": true,
+   "grain": {
+    "fineL": 0.89,
+    "midL": 0.14,
+    "fineC": 0.81
+   }
+  },
+  {
+   "klass": "black paper",
+   "colour": "black",
+   "lab": [
+    16.4,
+    0.1,
+    -0.9
+   ],
+   "lch": [
+    16.4,
+    0.9,
+    278
+   ],
+   "referenced_to_white": true,
+   "grain": {
+    "fineL": 1.19,
+    "midL": 0.42,
+    "fineC": 0.11
+   }
+  },
+  {
+   "klass": "black paper",
+   "colour": "black2",
+   "lab": [
+    10.7,
+    0.2,
+    0.4
+   ],
+   "lch": [
+    10.7,
+    0.5,
+    69
+   ],
+   "referenced_to_white": true,
+   "grain": {
+    "fineL": 3.65,
+    "midL": 7.78,
+    "fineC": 0.63
+   }
+  },
+  {
+   "klass": "school paper, green, scanned",
+   "colour": "faded",
+   "lab": [
+    66.3,
+    -11.2,
+    33.9
+   ],
+   "lch": [
+    66.3,
+    35.7,
+    108
+   ],
+   "referenced_to_white": true,
+   "grain": {
+    "fineL": 1.08,
+    "midL": 0.61,
+    "fineC": 0.69
+   }
+  },
+  {
+   "klass": "school paper, green, scanned",
+   "colour": "protected",
+   "lab": [
+    62.5,
+    -15.1,
+    26.7
+   ],
+   "lch": [
+    62.5,
+    30.6,
+    119
+   ],
+   "referenced_to_white": true,
+   "grain": {
+    "fineL": 1.39,
+    "midL": 0.28,
+    "fineC": 0.8
+   }
+  },
+  {
+   "klass": "kraft bag, scanned",
+   "colour": "kraft(no white)",
+   "lab": [
+    64.6,
+    13.9,
+    35.8
+   ],
+   "lch": [
+    64.6,
+    38.4,
+    69
+   ],
+   "referenced_to_white": false,
+   "grain": {}
+  },
+  {
+   "klass": "kraft wrap",
+   "colour": "kraft(no white)",
+   "lab": [
+    56.6,
+    7.9,
+    21.4
+   ],
+   "lch": [
+    56.6,
+    22.8,
+    70
+   ],
+   "referenced_to_white": false,
+   "grain": {}
+  }
+ ],
+ "colours": [
+  {
+   "ours": "#b31c1b",
+   "role": "paper",
+   "uses": [
+    "occasion stock: red"
+   ],
+   "lab": [
+    38.7,
+    57.6,
+    41.1
+   ],
+   "lch": [
+    38.7,
+    70.7,
+    36
+   ],
+   "proposed": "#a92e24",
+   "proposed_lab": [
+    38.8,
+    49.3,
+    35.6
+   ],
+   "proposed_lch": [
+    38.8,
+    60.8,
+    36
+   ],
+   "dE76": 9.9,
+   "flags": [
+    "more saturated than the estimated matte limit"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     34.8,
+     42.8
+    ],
+    "a": [
+     46.3,
+     52.3
+    ],
+    "b": [
+     30.6,
+     40.6
+    ]
+   },
+   "nearest_measured": {
+    "klass": "craft card",
+    "colour": "rust",
+    "lab": [
+     34.8,
+     46.6,
+     32.6
+    ],
+    "dE76": 5.6
+   }
+  },
+  {
+   "ours": "#762222",
+   "role": "paper",
+   "uses": [
+    "occasion stock: darkred"
+   ],
+   "lab": [
+    27.0,
+    36.6,
+    20.9
+   ],
+   "lch": [
+    27.0,
+    42.1,
+    30
+   ],
+   "proposed": "#742423",
+   "proposed_lab": [
+    27.0,
+    35.0,
+    20.1
+   ],
+   "proposed_lch": [
+    27.0,
+    40.4,
+    30
+   ],
+   "dE76": 1.8,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     23.0,
+     31.0
+    ],
+    "a": [
+     32.0,
+     38.0
+    ],
+    "b": [
+     15.1,
+     25.1
+    ]
+   },
+   "nearest_measured": {
+    "klass": "craft card",
+    "colour": "red",
+    "lab": [
+     30.9,
+     41.7,
+     16.7
+    ],
+    "dE76": 8.5
+   }
+  },
+  {
+   "ours": "#4c1c28",
+   "role": "paper",
+   "uses": [
+    "occasion stock: maroon"
+   ],
+   "lab": [
+    18.0,
+    24.1,
+    3.4
+   ],
+   "lch": [
+    18.0,
+    24.3,
+    8
+   ],
+   "proposed": "#52232e",
+   "proposed_lab": [
+    20.8,
+    23.2,
+    3.3
+   ],
+   "proposed_lch": [
+    20.8,
+    23.5,
+    8
+   ],
+   "dE76": 2.9,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     16.8,
+     24.8
+    ],
+    "a": [
+     20.2,
+     26.2
+    ],
+    "b": [
+     -1.7,
+     8.3
+    ]
+   },
+   "nearest_measured": {
+    "klass": "black paper",
+    "colour": "black",
+    "lab": [
+     16.4,
+     0.1,
+     -0.9
+    ],
+    "dE76": 23.9
+   }
+  },
+  {
+   "ours": "#ac3e27",
+   "role": "paper",
+   "uses": [
+    "occasion stock: rust"
+   ],
+   "lab": [
+    41.8,
+    43.8,
+    37.3
+   ],
+   "lch": [
+    41.8,
+    57.5,
+    40
+   ],
+   "proposed": "#aa402a",
+   "proposed_lab": [
+    41.8,
+    42.3,
+    35.6
+   ],
+   "proposed_lch": [
+    41.8,
+    55.2,
+    40
+   ],
+   "dE76": 2.3,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     37.8,
+     45.8
+    ],
+    "a": [
+     39.3,
+     45.3
+    ],
+    "b": [
+     30.6,
+     40.6
+    ]
+   },
+   "nearest_measured": {
+    "klass": "craft card",
+    "colour": "rust",
+    "lab": [
+     34.8,
+     46.6,
+     32.6
+    ],
+    "dE76": 8.8
+   }
+  },
+  {
+   "ours": "#d3551d",
+   "role": "paper",
+   "uses": [
+    "occasion stock: orange"
+   ],
+   "lab": [
+    52.3,
+    47.2,
+    54.2
+   ],
+   "lch": [
+    52.3,
+    71.8,
+    49
+   ],
+   "proposed": "#cb5b2b",
+   "proposed_lab": [
+    52.2,
+    41.7,
+    47.5
+   ],
+   "proposed_lch": [
+    52.2,
+    63.2,
+    49
+   ],
+   "dE76": 8.6,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     48.2,
+     56.2
+    ],
+    "a": [
+     38.7,
+     44.7
+    ],
+    "b": [
+     42.5,
+     52.5
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper",
+    "colour": "orange",
+    "lab": [
+     67.7,
+     49.8,
+     42.9
+    ],
+    "dE76": 18.0
+   }
+  },
+  {
+   "ours": "#fb9068",
+   "role": "paper",
+   "uses": [
+    "occasion stock: salmon"
+   ],
+   "lab": [
+    70.5,
+    36.8,
+    38.7
+   ],
+   "lch": [
+    70.5,
+    53.4,
+    46
+   ],
+   "proposed": "#f9916b",
+   "proposed_lab": [
+    70.5,
+    35.7,
+    37.0
+   ],
+   "proposed_lch": [
+    70.5,
+    51.4,
+    46
+   ],
+   "dE76": 2.0,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     66.5,
+     74.5
+    ],
+    "a": [
+     32.7,
+     38.7
+    ],
+    "b": [
+     32.0,
+     42.0
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper (filtered photo)",
+    "colour": "orange",
+    "lab": [
+     73.6,
+     37.2,
+     40.2
+    ],
+    "dE76": 4.7
+   }
+  },
+  {
+   "ours": "#f8c243",
+   "role": "paper",
+   "uses": [
+    "occasion stock: amber"
+   ],
+   "lab": [
+    81.3,
+    7.3,
+    67.8
+   ],
+   "lch": [
+    81.3,
+    68.2,
+    84
+   ],
+   "proposed": "#f7c24a",
+   "proposed_lab": [
+    81.2,
+    7.2,
+    64.9
+   ],
+   "proposed_lch": [
+    81.2,
+    65.3,
+    84
+   ],
+   "dE76": 2.9,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     77.2,
+     85.2
+    ],
+    "a": [
+     4.2,
+     10.2
+    ],
+    "b": [
+     59.9,
+     69.9
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper (filtered photo)",
+    "colour": "yellow",
+    "lab": [
+     84.9,
+     -4.2,
+     68.9
+    ],
+    "dE76": 12.7
+   }
+  },
+  {
+   "ours": "#fadf53",
+   "role": "paper",
+   "uses": [
+    "occasion stock: yellow"
+   ],
+   "lab": [
+    88.8,
+    -5.9,
+    69.2
+   ],
+   "lch": [
+    88.8,
+    69.4,
+    95
+   ],
+   "proposed": "#f9df5d",
+   "proposed_lab": [
+    88.8,
+    -5.7,
+    65.1
+   ],
+   "proposed_lch": [
+    88.8,
+    65.3,
+    95
+   ],
+   "dE76": 4.1,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     84.8,
+     92.8
+    ],
+    "a": [
+     -8.7,
+     -2.7
+    ],
+    "b": [
+     60.1,
+     70.1
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper (filtered photo)",
+    "colour": "yellow",
+    "lab": [
+     84.9,
+     -4.2,
+     68.9
+    ],
+    "dE76": 5.7
+   }
+  },
+  {
+   "ours": "#2d6a2c",
+   "role": "paper",
+   "uses": [
+    "occasion stock: leaf"
+   ],
+   "lab": [
+    39.7,
+    -33.5,
+    28.6
+   ],
+   "lch": [
+    39.7,
+    44.0,
+    139
+   ],
+   "proposed": "#2f6a30",
+   "proposed_lab": [
+    39.8,
+    -32.3,
+    26.6
+   ],
+   "proposed_lch": [
+    39.8,
+    41.9,
+    141
+   ],
+   "dE76": 2.3,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     35.8,
+     43.8
+    ],
+    "a": [
+     -35.3,
+     -29.3
+    ],
+    "b": [
+     21.6,
+     31.6
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper (filtered photo)",
+    "colour": "green",
+    "lab": [
+     44.2,
+     -35.3,
+     30.7
+    ],
+    "dE76": 6.7
+   }
+  },
+  {
+   "ours": "#46b091",
+   "role": "paper",
+   "uses": [
+    "occasion stock: mint"
+   ],
+   "lab": [
+    65.3,
+    -38.0,
+    6.9
+   ],
+   "lch": [
+    65.3,
+    38.6,
+    170
+   ],
+   "proposed": "#4eaf92",
+   "proposed_lab": [
+    65.2,
+    -35.7,
+    6.3
+   ],
+   "proposed_lch": [
+    65.2,
+    36.2,
+    170
+   ],
+   "dE76": 2.4,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     61.2,
+     69.2
+    ],
+    "a": [
+     -38.7,
+     -32.7
+    ],
+    "b": [
+     1.3,
+     11.3
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper",
+    "colour": "green",
+    "lab": [
+     64.0,
+     -39.9,
+     10.3
+    ],
+    "dE76": 6.0
+   }
+  },
+  {
+   "ours": "#df8f92",
+   "role": "paper",
+   "uses": [
+    "occasion stock: pink"
+   ],
+   "lab": [
+    67.6,
+    30.7,
+    11.1
+   ],
+   "lch": [
+    67.6,
+    32.6,
+    20
+   ],
+   "proposed": "#dd9093",
+   "proposed_lab": [
+    67.6,
+    29.5,
+    10.5
+   ],
+   "proposed_lch": [
+    67.6,
+    31.4,
+    20
+   ],
+   "dE76": 1.3,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     63.6,
+     71.6
+    ],
+    "a": [
+     26.5,
+     32.5
+    ],
+    "b": [
+     5.5,
+     15.5
+    ]
+   },
+   "nearest_measured": {
+    "klass": "kraft wrap",
+    "colour": "kraft(no white)",
+    "lab": [
+     56.6,
+     7.9,
+     21.4
+    ],
+    "dE76": 26.6
+   }
+  },
+  {
+   "ours": "#f1cec8",
+   "role": "paper",
+   "uses": [
+    "occasion stock: blush"
+   ],
+   "lab": [
+    85.5,
+    11.3,
+    7.5
+   ],
+   "lch": [
+    85.5,
+    13.6,
+    34
+   ],
+   "proposed": "#f0cec8",
+   "proposed_lab": [
+    85.4,
+    11.0,
+    7.4
+   ],
+   "proposed_lch": [
+    85.4,
+    13.2,
+    34
+   ],
+   "dE76": 0.4,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     81.4,
+     89.4
+    ],
+    "a": [
+     8.0,
+     14.0
+    ],
+    "b": [
+     2.4,
+     12.4
+    ]
+   },
+   "nearest_measured": {
+    "klass": "kraft wrap",
+    "colour": "kraft(no white)",
+    "lab": [
+     56.6,
+     7.9,
+     21.4
+    ],
+    "dE76": 32.2
+   }
+  },
+  {
+   "ours": "#8075ba",
+   "role": "paper",
+   "uses": [
+    "occasion stock: lavender"
+   ],
+   "lab": [
+    52.8,
+    20.1,
+    -34.9
+   ],
+   "lch": [
+    52.8,
+    40.2,
+    300
+   ],
+   "proposed": "#8075b7",
+   "proposed_lab": [
+    52.7,
+    19.3,
+    -33.4
+   ],
+   "proposed_lch": [
+    52.7,
+    38.5,
+    300
+   ],
+   "dE76": 1.7,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     48.7,
+     56.7
+    ],
+    "a": [
+     16.3,
+     22.3
+    ],
+    "b": [
+     -38.4,
+     -28.4
+    ]
+   },
+   "nearest_measured": {
+    "klass": "craft card",
+    "colour": "blue",
+    "lab": [
+     41.0,
+     6.8,
+     -42.9
+    ],
+    "dE76": 19.6
+   }
+  },
+  {
+   "ours": "#614c83",
+   "role": "paper",
+   "uses": [
+    "occasion stock: purple"
+   ],
+   "lab": [
+    36.6,
+    21.2,
+    -27.8
+   ],
+   "lch": [
+    36.6,
+    34.9,
+    307
+   ],
+   "proposed": "#604c81",
+   "proposed_lab": [
+    36.4,
+    20.3,
+    -26.8
+   ],
+   "proposed_lch": [
+    36.4,
+    33.7,
+    307
+   ],
+   "dE76": 1.3,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     32.4,
+     40.4
+    ],
+    "a": [
+     17.3,
+     23.3
+    ],
+    "b": [
+     -31.8,
+     -21.8
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper (filtered photo)",
+    "colour": "navy",
+    "lab": [
+     25.9,
+     12.4,
+     -24.6
+    ],
+    "dE76": 13.4
+   }
+  },
+  {
+   "ours": "#2f1e55",
+   "role": "paper",
+   "uses": [
+    "occasion stock: violet"
+   ],
+   "lab": [
+    16.4,
+    22.9,
+    -30.7
+   ],
+   "lch": [
+    16.4,
+    38.2,
+    307
+   ],
+   "proposed": "#39275d",
+   "proposed_lab": [
+    20.5,
+    22.1,
+    -29.5
+   ],
+   "proposed_lch": [
+    20.5,
+    36.8,
+    307
+   ],
+   "dE76": 4.3,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     16.5,
+     24.5
+    ],
+    "a": [
+     19.1,
+     25.1
+    ],
+    "b": [
+     -34.5,
+     -24.5
+    ]
+   },
+   "nearest_measured": {
+    "klass": "craft card",
+    "colour": "blue",
+    "lab": [
+     18.5,
+     19.7,
+     -32.7
+    ],
+    "dE76": 4.5
+   }
+  },
+  {
+   "ours": "#abc8d3",
+   "role": "paper",
+   "uses": [
+    "occasion stock: paleblue"
+   ],
+   "lab": [
+    78.9,
+    -7.4,
+    -8.7
+   ],
+   "lch": [
+    78.9,
+    11.4,
+    230
+   ],
+   "proposed": "#acc8d3",
+   "proposed_lab": [
+    78.9,
+    -7.0,
+    -8.6
+   ],
+   "proposed_lch": [
+    78.9,
+    11.1,
+    231
+   ],
+   "dE76": 0.3,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     74.9,
+     82.9
+    ],
+    "a": [
+     -10.0,
+     -4.0
+    ],
+    "b": [
+     -13.6,
+     -3.6
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "protected",
+    "lab": [
+     62.5,
+     -15.1,
+     26.7
+    ],
+    "dE76": 39.8
+   }
+  },
+  {
+   "ours": "#3784b3",
+   "role": "paper",
+   "uses": [
+    "occasion stock: sky"
+   ],
+   "lab": [
+    52.5,
+    -8.2,
+    -31.6
+   ],
+   "lch": [
+    52.5,
+    32.7,
+    255
+   ],
+   "proposed": "#3c84b1",
+   "proposed_lab": [
+    52.6,
+    -8.1,
+    -30.4
+   ],
+   "proposed_lch": [
+    52.6,
+    31.4,
+    255
+   ],
+   "dE76": 1.3,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     48.6,
+     56.6
+    ],
+    "a": [
+     -11.1,
+     -5.1
+    ],
+    "b": [
+     -35.4,
+     -25.4
+    ]
+   },
+   "nearest_measured": {
+    "klass": "craft card",
+    "colour": "blue",
+    "lab": [
+     46.6,
+     -0.7,
+     -41.1
+    ],
+    "dE76": 14.3
+   }
+  },
+  {
+   "ours": "#34578d",
+   "role": "paper",
+   "uses": [
+    "occasion stock: blue"
+   ],
+   "lab": [
+    36.9,
+    5.2,
+    -33.7
+   ],
+   "lch": [
+    36.9,
+    34.1,
+    279
+   ],
+   "proposed": "#37578b",
+   "proposed_lab": [
+    36.9,
+    5.1,
+    -32.4
+   ],
+   "proposed_lch": [
+    36.9,
+    32.8,
+    279
+   ],
+   "dE76": 1.3,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     32.9,
+     40.9
+    ],
+    "a": [
+     2.1,
+     8.1
+    ],
+    "b": [
+     -37.4,
+     -27.4
+    ]
+   },
+   "nearest_measured": {
+    "klass": "craft card",
+    "colour": "blue",
+    "lab": [
+     41.0,
+     6.8,
+     -42.9
+    ],
+    "dE76": 11.4
+   }
+  },
+  {
+   "ours": "#292f56",
+   "role": "paper",
+   "uses": [
+    "occasion stock: navy"
+   ],
+   "lab": [
+    20.7,
+    9.7,
+    -24.5
+   ],
+   "lch": [
+    20.7,
+    26.4,
+    292
+   ],
+   "proposed": "#2c3157",
+   "proposed_lab": [
+    21.7,
+    9.5,
+    -23.7
+   ],
+   "proposed_lch": [
+    21.7,
+    25.5,
+    292
+   ],
+   "dE76": 1.2,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     17.7,
+     25.7
+    ],
+    "a": [
+     6.5,
+     12.5
+    ],
+    "b": [
+     -28.7,
+     -18.7
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper (filtered photo)",
+    "colour": "navy",
+    "lab": [
+     25.9,
+     12.4,
+     -24.6
+    ],
+    "dE76": 5.2
+   }
+  },
+  {
+   "ours": "#f7f3ea",
+   "role": "paper",
+   "uses": [
+    "occasion stock: white",
+    "letter preset: Candy cane",
+    "shape kit constants (gold, silver, red, green)"
+   ],
+   "lab": [
+    95.9,
+    -0.2,
+    4.8
+   ],
+   "lch": [
+    95.9,
+    4.8,
+    92
+   ],
+   "proposed": "#f1ede4",
+   "proposed_lab": [
+    93.8,
+    -0.2,
+    4.8
+   ],
+   "proposed_lch": [
+    93.8,
+    4.8,
+    92
+   ],
+   "dE76": 2.1,
+   "flags": [
+    "lighter than the estimated paper white"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     89.8,
+     95.5
+    ],
+    "a": [
+     -3.2,
+     2.8
+    ],
+    "b": [
+     -0.2,
+     9.8
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "protected",
+    "lab": [
+     62.5,
+     -15.1,
+     26.7
+    ],
+    "dE76": 41.0
+   }
+  },
+  {
+   "ours": "#f4efe2",
+   "role": "paper",
+   "uses": [
+    "occasion stock: cream",
+    "style diorama: pieces"
+   ],
+   "lab": [
+    94.5,
+    -0.5,
+    6.9
+   ],
+   "lch": [
+    94.5,
+    6.9,
+    94
+   ],
+   "proposed": "#f1ecdf",
+   "proposed_lab": [
+    93.5,
+    -0.5,
+    6.9
+   ],
+   "proposed_lch": [
+    93.5,
+    6.9,
+    94
+   ],
+   "dE76": 1.0,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     89.5,
+     95.5
+    ],
+    "a": [
+     -3.5,
+     2.5
+    ],
+    "b": [
+     1.9,
+     11.9
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "protected",
+    "lab": [
+     62.5,
+     -15.1,
+     26.7
+    ],
+    "dE76": 39.5
+   }
+  },
+  {
+   "ours": "#b48958",
+   "role": "paper",
+   "uses": [
+    "occasion stock: kraft",
+    "paper type: kraft"
+   ],
+   "lab": [
+    60.2,
+    10.4,
+    32.5
+   ],
+   "lch": [
+    60.2,
+    34.1,
+    72
+   ],
+   "proposed": "#b3895b",
+   "proposed_lab": [
+    60.1,
+    10.2,
+    30.8
+   ],
+   "proposed_lch": [
+    60.1,
+    32.4,
+    72
+   ],
+   "dE76": 1.7,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     56.1,
+     64.1
+    ],
+    "a": [
+     7.2,
+     13.2
+    ],
+    "b": [
+     25.8,
+     35.8
+    ]
+   },
+   "nearest_measured": {
+    "klass": "kraft bag, scanned",
+    "colour": "kraft(no white)",
+    "lab": [
+     64.6,
+     13.9,
+     35.8
+    ],
+    "dE76": 7.7
+   }
+  },
+  {
+   "ours": "#7a4b2b",
+   "role": "paper",
+   "uses": [
+    "occasion stock: brown",
+    "shape kit constants (gold, silver, red, green)"
+   ],
+   "lab": [
+    36.6,
+    16.6,
+    27.1
+   ],
+   "lch": [
+    36.6,
+    31.8,
+    59
+   ],
+   "proposed": "#794c2c",
+   "proposed_lab": [
+    36.8,
+    15.6,
+    26.7
+   ],
+   "proposed_lch": [
+    36.8,
+    30.9,
+    60
+   ],
+   "dE76": 1.1,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     32.8,
+     40.8
+    ],
+    "a": [
+     12.6,
+     18.6
+    ],
+    "b": [
+     21.7,
+     31.7
+    ]
+   },
+   "nearest_measured": {
+    "klass": "textured craft card",
+    "colour": "maroon",
+    "lab": [
+     26.2,
+     33.8,
+     30.1
+    ],
+    "dE76": 21.3
+   }
+  },
+  {
+   "ours": "#141312",
+   "role": "paper",
+   "uses": [
+    "occasion stock: black",
+    "style silhouette: background",
+    "shape swatches"
+   ],
+   "lab": [
+    5.9,
+    0.2,
+    0.7
+   ],
+   "lch": [
+    5.9,
+    0.8,
+    74
+   ],
+   "proposed": "#2b2b2c",
+   "proposed_lab": [
+    17.6,
+    0.2,
+    -0.6
+   ],
+   "proposed_lch": [
+    17.6,
+    0.7,
+    290
+   ],
+   "dE76": 11.7,
+   "flags": [
+    "darker than any measured black paper"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     13.6,
+     21.6
+    ],
+    "a": [
+     -2.8,
+     3.2
+    ],
+    "b": [
+     -5.6,
+     4.4
+    ]
+   },
+   "nearest_measured": {
+    "klass": "black paper",
+    "colour": "black",
+    "lab": [
+     16.4,
+     0.1,
+     -0.9
+    ],
+    "dE76": 1.2
+   }
+  },
+  {
+   "ours": "#f6f3ea",
+   "role": "paper",
+   "uses": [
+    "paper type: cardstock",
+    "snowflake"
+   ],
+   "lab": [
+    95.8,
+    -0.5,
+    4.7
+   ],
+   "lch": [
+    95.8,
+    4.7,
+    97
+   ],
+   "proposed": "#f0ede4",
+   "proposed_lab": [
+    93.8,
+    -0.5,
+    4.7
+   ],
+   "proposed_lch": [
+    93.8,
+    4.7,
+    97
+   ],
+   "dE76": 2.1,
+   "flags": [
+    "lighter than the estimated paper white"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     89.8,
+     95.5
+    ],
+    "a": [
+     -3.5,
+     2.5
+    ],
+    "b": [
+     -0.3,
+     9.7
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "protected",
+    "lab": [
+     62.5,
+     -15.1,
+     26.7
+    ],
+    "dE76": 40.9
+   }
+  },
+  {
+   "ours": "#fbfaf5",
+   "role": "paper",
+   "uses": [
+    "paper type: cardstock"
+   ],
+   "lab": [
+    98.2,
+    -0.5,
+    2.5
+   ],
+   "lch": [
+    98.2,
+    2.6,
+    102
+   ],
+   "proposed": "#f0efea",
+   "proposed_lab": [
+    94.4,
+    -0.5,
+    2.5
+   ],
+   "proposed_lch": [
+    94.4,
+    2.6,
+    102
+   ],
+   "dE76": 3.8,
+   "flags": [
+    "lighter than the estimated paper white"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     90.4,
+     95.5
+    ],
+    "a": [
+     -3.5,
+     2.5
+    ],
+    "b": [
+     -2.5,
+     7.5
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "protected",
+    "lab": [
+     62.5,
+     -15.1,
+     26.7
+    ],
+    "dE76": 42.6
+   }
+  },
+  {
+   "ours": "#f3f0e7",
+   "role": "paper",
+   "uses": [
+    "paper type: cardstock"
+   ],
+   "lab": [
+    94.8,
+    -0.5,
+    4.7
+   ],
+   "lch": [
+    94.8,
+    4.7,
+    97
+   ],
+   "proposed": "#efece3",
+   "proposed_lab": [
+    93.4,
+    -0.5,
+    4.7
+   ],
+   "proposed_lch": [
+    93.4,
+    4.7,
+    97
+   ],
+   "dE76": 1.4,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     89.4,
+     95.5
+    ],
+    "a": [
+     -3.5,
+     2.5
+    ],
+    "b": [
+     -0.3,
+     9.7
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "protected",
+    "lab": [
+     62.5,
+     -15.1,
+     26.7
+    ],
+    "dE76": 40.6
+   }
+  },
+  {
+   "ours": "#c8302c",
+   "role": "paper",
+   "uses": [
+    "paper type: construction"
+   ],
+   "lab": [
+    45.0,
+    58.6,
+    39.5
+   ],
+   "lch": [
+    45.0,
+    70.7,
+    34
+   ],
+   "proposed": "#bd3e35",
+   "proposed_lab": [
+    45.0,
+    50.3,
+    33.8
+   ],
+   "proposed_lch": [
+    45.0,
+    60.6,
+    34
+   ],
+   "dE76": 10.1,
+   "flags": [
+    "more saturated than the estimated matte limit"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     41.0,
+     49.0
+    ],
+    "a": [
+     47.3,
+     53.3
+    ],
+    "b": [
+     28.8,
+     38.8
+    ]
+   },
+   "nearest_measured": {
+    "klass": "textured craft card",
+    "colour": "red",
+    "lab": [
+     38.7,
+     56.0,
+     30.7
+    ],
+    "dE76": 9.0
+   }
+  },
+  {
+   "ours": "#f8f8f5",
+   "role": "paper",
+   "uses": [
+    "paper type: printer"
+   ],
+   "lab": [
+    97.5,
+    -0.5,
+    1.4
+   ],
+   "lch": [
+    97.5,
+    1.5,
+    110
+   ],
+   "proposed": "#efefec",
+   "proposed_lab": [
+    94.4,
+    -0.5,
+    1.4
+   ],
+   "proposed_lch": [
+    94.4,
+    1.5,
+    110
+   ],
+   "dE76": 3.1,
+   "flags": [
+    "lighter than the estimated paper white"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     90.4,
+     95.5
+    ],
+    "a": [
+     -3.5,
+     2.5
+    ],
+    "b": [
+     -3.6,
+     6.4
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "protected",
+    "lab": [
+     62.5,
+     -15.1,
+     26.7
+    ],
+    "dE76": 43.2
+   }
+  },
+  {
+   "ours": "#ffffff",
+   "role": "paper",
+   "uses": [
+    "paper type: glossy photo",
+    "style cartoon: pieces",
+    "style kindergarten: pieces",
+    "shape swatches"
+   ],
+   "lab": [
+    100.0,
+    0.0,
+    0.0
+   ],
+   "lch": [
+    100.0,
+    0.0,
+    0
+   ],
+   "proposed": "#f0f1f3",
+   "proposed_lab": [
+    95.1,
+    0.0,
+    -1.1
+   ],
+   "proposed_lch": [
+    95.1,
+    1.1,
+    271
+   ],
+   "dE76": 5.0,
+   "flags": [
+    "lighter than the estimated paper white"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     91.1,
+     95.5
+    ],
+    "a": [
+     -3.0,
+     3.0
+    ],
+    "b": [
+     -6.1,
+     3.9
+    ]
+   },
+   "nearest_measured": {
+    "klass": "kraft wrap",
+    "colour": "kraft(no white)",
+    "lab": [
+     56.6,
+     7.9,
+     21.4
+    ],
+    "dE76": 45.3
+   }
+  },
+  {
+   "ours": "#fbfbf8",
+   "role": "paper",
+   "uses": [
+    "paper type: matte photo"
+   ],
+   "lab": [
+    98.5,
+    -0.5,
+    1.4
+   ],
+   "lch": [
+    98.5,
+    1.5,
+    110
+   ],
+   "proposed": "#f0f0ed",
+   "proposed_lab": [
+    94.7,
+    -0.5,
+    1.4
+   ],
+   "proposed_lch": [
+    94.7,
+    1.5,
+    110
+   ],
+   "dE76": 3.8,
+   "flags": [
+    "lighter than the estimated paper white"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     90.7,
+     95.5
+    ],
+    "a": [
+     -3.5,
+     2.5
+    ],
+    "b": [
+     -3.6,
+     6.4
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "protected",
+    "lab": [
+     62.5,
+     -15.1,
+     26.7
+    ],
+    "dE76": 43.5
+   }
+  },
+  {
+   "ours": "#f4f2ee",
+   "role": "paper",
+   "uses": [
+    "paper type: magazine"
+   ],
+   "lab": [
+    95.5,
+    -0.0,
+    2.2
+   ],
+   "lch": [
+    95.5,
+    2.2,
+    91
+   ],
+   "proposed": "#efede9",
+   "proposed_lab": [
+    93.8,
+    -0.0,
+    2.2
+   ],
+   "proposed_lch": [
+    93.8,
+    2.2,
+    91
+   ],
+   "dE76": 1.7,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     89.8,
+     95.5
+    ],
+    "a": [
+     -3.0,
+     3.0
+    ],
+    "b": [
+     -2.8,
+     7.2
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "protected",
+    "lab": [
+     62.5,
+     -15.1,
+     26.7
+    ],
+    "dE76": 42.5
+   }
+  },
+  {
+   "ours": "#dad4cb",
+   "role": "paper",
+   "uses": [
+    "paper type: newspaper"
+   ],
+   "lab": [
+    85.2,
+    0.5,
+    5.2
+   ],
+   "lch": [
+    85.2,
+    5.2,
+    85
+   ],
+   "proposed": "#dad4cb",
+   "proposed_lab": [
+    85.2,
+    0.5,
+    5.2
+   ],
+   "proposed_lch": [
+    85.2,
+    5.2,
+    85
+   ],
+   "dE76": 0.0,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     81.2,
+     89.2
+    ],
+    "a": [
+     -2.5,
+     3.5
+    ],
+    "b": [
+     0.2,
+     10.2
+    ]
+   },
+   "nearest_measured": {
+    "klass": "kraft wrap",
+    "colour": "kraft(no white)",
+    "lab": [
+     56.6,
+     7.9,
+     21.4
+    ],
+    "dE76": 33.7
+   }
+  },
+  {
+   "ours": "#c49a6a",
+   "role": "paper",
+   "uses": [
+    "paper type: kraft"
+   ],
+   "lab": [
+    66.4,
+    9.5,
+    31.1
+   ],
+   "lch": [
+    66.4,
+    32.5,
+    73
+   ],
+   "proposed": "#c39a6c",
+   "proposed_lab": [
+    66.4,
+    9.3,
+    29.9
+   ],
+   "proposed_lch": [
+    66.4,
+    31.4,
+    73
+   ],
+   "dE76": 1.2,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     62.4,
+     70.4
+    ],
+    "a": [
+     6.3,
+     12.3
+    ],
+    "b": [
+     24.9,
+     34.9
+    ]
+   },
+   "nearest_measured": {
+    "klass": "kraft bag, scanned",
+    "colour": "kraft(no white)",
+    "lab": [
+     64.6,
+     13.9,
+     35.8
+    ],
+    "dE76": 7.7
+   }
+  },
+  {
+   "ours": "#ab8150",
+   "role": "paper",
+   "uses": [
+    "paper type: kraft"
+   ],
+   "lab": [
+    57.0,
+    10.2,
+    32.7
+   ],
+   "lch": [
+    57.0,
+    34.2,
+    73
+   ],
+   "proposed": "#aa8152",
+   "proposed_lab": [
+    56.9,
+    10.0,
+    31.5
+   ],
+   "proposed_lch": [
+    56.9,
+    33.0,
+    72
+   ],
+   "dE76": 1.2,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     52.9,
+     60.9
+    ],
+    "a": [
+     7.0,
+     13.0
+    ],
+    "b": [
+     26.5,
+     36.5
+    ]
+   },
+   "nearest_measured": {
+    "klass": "kraft bag, scanned",
+    "colour": "kraft(no white)",
+    "lab": [
+     64.6,
+     13.9,
+     35.8
+    ],
+    "dE76": 9.6
+   }
+  },
+  {
+   "ours": "#a87d4e",
+   "role": "paper",
+   "uses": [
+    "paper type: cardboard"
+   ],
+   "lab": [
+    55.6,
+    11.0,
+    32.0
+   ],
+   "lch": [
+    55.6,
+    33.8,
+    71
+   ],
+   "proposed": "#a77d50",
+   "proposed_lab": [
+    55.5,
+    10.8,
+    30.7
+   ],
+   "proposed_lch": [
+    55.5,
+    32.6,
+    71
+   ],
+   "dE76": 1.2,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     51.5,
+     59.5
+    ],
+    "a": [
+     7.8,
+     13.8
+    ],
+    "b": [
+     25.7,
+     35.7
+    ]
+   },
+   "nearest_measured": {
+    "klass": "kraft wrap",
+    "colour": "kraft(no white)",
+    "lab": [
+     56.6,
+     7.9,
+     21.4
+    ],
+    "dE76": 9.8
+   }
+  },
+  {
+   "ours": "#e84a5f",
+   "role": "paper",
+   "uses": [
+    "paper type: tissue"
+   ],
+   "lab": [
+    54.9,
+    61.9,
+    23.2
+   ],
+   "lch": [
+    54.9,
+    66.1,
+    21
+   ],
+   "proposed": "#de5562",
+   "proposed_lab": [
+    55.0,
+    54.4,
+    21.2
+   ],
+   "proposed_lch": [
+    55.0,
+    58.4,
+    21
+   ],
+   "dE76": 7.7,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     51.0,
+     59.0
+    ],
+    "a": [
+     51.4,
+     57.4
+    ],
+    "b": [
+     16.2,
+     26.2
+    ]
+   },
+   "nearest_measured": {
+    "klass": "craft card",
+    "colour": "red",
+    "lab": [
+     38.8,
+     57.9,
+     22.2
+    ],
+    "dE76": 16.6
+   }
+  },
+  {
+   "ours": "#f8f4ea",
+   "role": "paper",
+   "uses": [
+    "paper type: watercolour"
+   ],
+   "lab": [
+    96.2,
+    -0.4,
+    5.3
+   ],
+   "lch": [
+    96.2,
+    5.3,
+    94
+   ],
+   "proposed": "#f1ede3",
+   "proposed_lab": [
+    93.8,
+    -0.4,
+    5.3
+   ],
+   "proposed_lch": [
+    93.8,
+    5.3,
+    94
+   ],
+   "dE76": 2.4,
+   "flags": [
+    "lighter than the estimated paper white"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     89.8,
+     95.5
+    ],
+    "a": [
+     -3.4,
+     2.6
+    ],
+    "b": [
+     0.3,
+     10.3
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "protected",
+    "lab": [
+     62.5,
+     -15.1,
+     26.7
+    ],
+    "dE76": 40.7
+   }
+  },
+  {
+   "ours": "#b8202a",
+   "role": "paper",
+   "uses": [
+    "paper type: glitter card"
+   ],
+   "lab": [
+    40.2,
+    58.5,
+    34.6
+   ],
+   "lch": [
+    40.2,
+    67.9,
+    31
+   ],
+   "proposed": "#af3030",
+   "proposed_lab": [
+    40.3,
+    51.0,
+    30.7
+   ],
+   "proposed_lch": [
+    40.3,
+    59.5,
+    31
+   ],
+   "dE76": 8.4,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     36.3,
+     44.3
+    ],
+    "a": [
+     48.0,
+     54.0
+    ],
+    "b": [
+     25.7,
+     35.7
+    ]
+   },
+   "nearest_measured": {
+    "klass": "textured craft card",
+    "colour": "red",
+    "lab": [
+     38.7,
+     56.0,
+     30.7
+    ],
+    "dE76": 5.3
+   }
+  },
+  {
+   "ours": "#eef0ee",
+   "role": "paper",
+   "uses": [
+    "paper type: vellum"
+   ],
+   "lab": [
+    94.6,
+    -1.0,
+    0.7
+   ],
+   "lch": [
+    94.6,
+    1.3,
+    144
+   ],
+   "proposed": "#ececee",
+   "proposed_lab": [
+    93.4,
+    0.4,
+    -1.0
+   ],
+   "proposed_lch": [
+    93.4,
+    1.0,
+    290
+   ],
+   "dE76": 2.5,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     89.4,
+     95.5
+    ],
+    "a": [
+     -2.6,
+     3.4
+    ],
+    "b": [
+     -6.0,
+     4.0
+    ]
+   },
+   "nearest_measured": {
+    "klass": "kraft wrap",
+    "colour": "kraft(no white)",
+    "lab": [
+     56.6,
+     7.9,
+     21.4
+    ],
+    "dE76": 43.8
+   }
+  },
+  {
+   "ours": "#f7f6f1",
+   "role": "paper",
+   "uses": [
+    "paper type: wrapping"
+   ],
+   "lab": [
+    96.8,
+    -0.5,
+    2.5
+   ],
+   "lch": [
+    96.8,
+    2.6,
+    102
+   ],
+   "proposed": "#efeee9",
+   "proposed_lab": [
+    94.0,
+    -0.5,
+    2.5
+   ],
+   "proposed_lch": [
+    94.0,
+    2.6,
+    102
+   ],
+   "dE76": 2.8,
+   "flags": [
+    "lighter than the estimated paper white"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     90.0,
+     95.5
+    ],
+    "a": [
+     -3.5,
+     2.5
+    ],
+    "b": [
+     -2.5,
+     7.5
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "protected",
+    "lab": [
+     62.5,
+     -15.1,
+     26.7
+    ],
+    "dE76": 42.3
+   }
+  },
+  {
+   "ours": "#ecd9b0",
+   "role": "paper",
+   "uses": [
+    "paper type: parchment",
+    "style victorian: background"
+   ],
+   "lab": [
+    87.3,
+    0.3,
+    22.6
+   ],
+   "lch": [
+    87.3,
+    22.6,
+    89
+   ],
+   "proposed": "#ecd9b2",
+   "proposed_lab": [
+    87.3,
+    0.6,
+    21.6
+   ],
+   "proposed_lch": [
+    87.3,
+    21.6,
+    88
+   ],
+   "dE76": 1.0,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     83.3,
+     91.3
+    ],
+    "a": [
+     -2.4,
+     3.6
+    ],
+    "b": [
+     16.6,
+     26.6
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "faded",
+    "lab": [
+     66.3,
+     -11.2,
+     33.9
+    ],
+    "dE76": 27.1
+   }
+  },
+  {
+   "ours": "#efe8d8",
+   "role": "paper",
+   "uses": [
+    "paper type: handmade"
+   ],
+   "lab": [
+    92.1,
+    -0.3,
+    8.6
+   ],
+   "lch": [
+    92.1,
+    8.6,
+    92
+   ],
+   "proposed": "#efe8d9",
+   "proposed_lab": [
+    92.2,
+    -0.2,
+    8.1
+   ],
+   "proposed_lch": [
+    92.2,
+    8.1,
+    91
+   ],
+   "dE76": 0.5,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     88.2,
+     95.5
+    ],
+    "a": [
+     -3.2,
+     2.8
+    ],
+    "b": [
+     3.1,
+     13.1
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "protected",
+    "lab": [
+     62.5,
+     -15.1,
+     26.7
+    ],
+    "dE76": 38.0
+   }
+  },
+  {
+   "ours": "#d9b45a",
+   "role": "metal",
+   "uses": [
+    "paper type: foil"
+   ],
+   "lab": [
+    74.9,
+    2.9,
+    50.1
+   ],
+   "lch": [
+    74.9,
+    50.2,
+    87
+   ],
+   "proposed": "#d9b45a",
+   "proposed_lab": [
+    74.9,
+    2.9,
+    50.1
+   ],
+   "proposed_lch": [
+    74.9,
+    50.2,
+    87
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#f5f5f5",
+   "role": "paper",
+   "uses": [
+    "style cutglue: background"
+   ],
+   "lab": [
+    96.5,
+    -0.0,
+    0.0
+   ],
+   "lch": [
+    96.5,
+    0.0,
+    180
+   ],
+   "proposed": "#edeef0",
+   "proposed_lab": [
+    94.1,
+    0.0,
+    -1.1
+   ],
+   "proposed_lch": [
+    94.1,
+    1.1,
+    271
+   ],
+   "dE76": 2.7,
+   "flags": [
+    "lighter than the estimated paper white"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     90.1,
+     95.5
+    ],
+    "a": [
+     -3.0,
+     3.0
+    ],
+    "b": [
+     -6.1,
+     3.9
+    ]
+   },
+   "nearest_measured": {
+    "klass": "kraft wrap",
+    "colour": "kraft(no white)",
+    "lab": [
+     56.6,
+     7.9,
+     21.4
+    ],
+    "dE76": 44.4
+   }
+  },
+  {
+   "ours": "#c8102e",
+   "role": "paper",
+   "uses": [
+    "style cutglue: pieces",
+    "letter preset: Candy cane"
+   ],
+   "lab": [
+    42.5,
+    65.9,
+    35.7
+   ],
+   "lch": [
+    42.5,
+    75.0,
+    28
+   ],
+   "proposed": "#b83339",
+   "proposed_lab": [
+    42.5,
+    53.2,
+    28.3
+   ],
+   "proposed_lch": [
+    42.5,
+    60.3,
+    28
+   ],
+   "dE76": 14.7,
+   "flags": [
+    "more saturated than the estimated matte limit"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     38.5,
+     46.5
+    ],
+    "a": [
+     50.2,
+     56.2
+    ],
+    "b": [
+     23.3,
+     33.3
+    ]
+   },
+   "nearest_measured": {
+    "klass": "textured craft card",
+    "colour": "red",
+    "lab": [
+     38.7,
+     56.0,
+     30.7
+    ],
+    "dE76": 5.3
+   }
+  },
+  {
+   "ours": "#1f7a4d",
+   "role": "paper",
+   "uses": [
+    "style cutglue: pieces"
+   ],
+   "lab": [
+    45.3,
+    -37.4,
+    17.3
+   ],
+   "lch": [
+    45.3,
+    41.2,
+    155
+   ],
+   "proposed": "#28794f",
+   "proposed_lab": [
+    45.2,
+    -34.9,
+    16.1
+   ],
+   "proposed_lch": [
+    45.2,
+    38.4,
+    155
+   ],
+   "dE76": 2.8,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     41.2,
+     49.2
+    ],
+    "a": [
+     -37.9,
+     -31.9
+    ],
+    "b": [
+     11.1,
+     21.1
+    ]
+   },
+   "nearest_measured": {
+    "klass": "textured craft card",
+    "colour": "green",
+    "lab": [
+     43.2,
+     -38.9,
+     19.0
+    ],
+    "dE76": 5.4
+   }
+  },
+  {
+   "ours": "#1d4e89",
+   "role": "paper",
+   "uses": [
+    "style cutglue: pieces"
+   ],
+   "lab": [
+    33.0,
+    5.8,
+    -37.6
+   ],
+   "lch": [
+    33.0,
+    38.0,
+    279
+   ],
+   "proposed": "#234e87",
+   "proposed_lab": [
+    33.0,
+    5.8,
+    -36.2
+   ],
+   "proposed_lch": [
+    33.0,
+    36.7,
+    279
+   ],
+   "dE76": 1.4,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     29.0,
+     37.0
+    ],
+    "a": [
+     2.8,
+     8.8
+    ],
+    "b": [
+     -41.2,
+     -31.2
+    ]
+   },
+   "nearest_measured": {
+    "klass": "craft card",
+    "colour": "blue",
+    "lab": [
+     41.0,
+     6.8,
+     -42.9
+    ],
+    "dE76": 10.4
+   }
+  },
+  {
+   "ours": "#e07b00",
+   "role": "paper",
+   "uses": [
+    "style cutglue: pieces"
+   ],
+   "lab": [
+    61.7,
+    33.0,
+    68.6
+   ],
+   "lch": [
+    61.7,
+    76.1,
+    64
+   ],
+   "proposed": "#db7e1e",
+   "proposed_lab": [
+    61.7,
+    29.8,
+    62.0
+   ],
+   "proposed_lch": [
+    61.7,
+    68.7,
+    64
+   ],
+   "dE76": 7.3,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     57.7,
+     65.7
+    ],
+    "a": [
+     26.8,
+     32.8
+    ],
+    "b": [
+     57.0,
+     67.0
+    ]
+   },
+   "nearest_measured": {
+    "klass": "textured craft card",
+    "colour": "orange",
+    "lab": [
+     75.1,
+     14.8,
+     78.2
+    ],
+    "dE76": 25.8
+   }
+  },
+  {
+   "ours": "#1b1b1b",
+   "role": "paper",
+   "uses": [
+    "style cutglue: pieces",
+    "style cartoon: pieces"
+   ],
+   "lab": [
+    9.8,
+    0.0,
+    0.0
+   ],
+   "lch": [
+    9.8,
+    0.0,
+    0
+   ],
+   "proposed": "#2d2d2f",
+   "proposed_lab": [
+    18.5,
+    0.5,
+    -1.3
+   ],
+   "proposed_lch": [
+    18.5,
+    1.4,
+    291
+   ],
+   "dE76": 8.9,
+   "flags": [
+    "darker than any measured black paper"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     14.5,
+     22.5
+    ],
+    "a": [
+     -2.5,
+     3.5
+    ],
+    "b": [
+     -6.3,
+     3.7
+    ]
+   },
+   "nearest_measured": {
+    "klass": "black paper",
+    "colour": "black",
+    "lab": [
+     16.4,
+     0.1,
+     -0.9
+    ],
+    "dE76": 2.2
+   }
+  },
+  {
+   "ours": "#e86a92",
+   "role": "paper",
+   "uses": [
+    "style cutglue: pieces"
+   ],
+   "lab": [
+    61.3,
+    52.7,
+    2.2
+   ],
+   "lch": [
+    61.3,
+    52.7,
+    2
+   ],
+   "proposed": "#e56d93",
+   "proposed_lab": [
+    61.4,
+    50.4,
+    1.8
+   ],
+   "proposed_lch": [
+    61.4,
+    50.4,
+    2
+   ],
+   "dE76": 2.3,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     57.4,
+     65.4
+    ],
+    "a": [
+     47.4,
+     53.4
+    ],
+    "b": [
+     -3.2,
+     6.8
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper (filtered photo)",
+    "colour": "purple",
+    "lab": [
+     46.3,
+     34.9,
+     -19.0
+    ],
+    "dE76": 30.0
+   }
+  },
+  {
+   "ours": "#1d3557",
+   "role": "paper",
+   "uses": [
+    "style diorama: background",
+    "style silhouette: pieces",
+    "letter preset: Nordic"
+   ],
+   "lab": [
+    21.9,
+    2.9,
+    -23.3
+   ],
+   "lch": [
+    21.9,
+    23.5,
+    277
+   ],
+   "proposed": "#1f3556",
+   "proposed_lab": [
+    22.0,
+    2.9,
+    -22.6
+   ],
+   "proposed_lch": [
+    22.0,
+    22.8,
+    277
+   ],
+   "dE76": 0.8,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     18.0,
+     26.0
+    ],
+    "a": [
+     -0.1,
+     5.9
+    ],
+    "b": [
+     -27.6,
+     -17.6
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper (filtered photo)",
+    "colour": "navy",
+    "lab": [
+     25.9,
+     12.4,
+     -24.6
+    ],
+    "dE76": 10.4
+   }
+  },
+  {
+   "ours": "#b3202a",
+   "role": "paper",
+   "uses": [
+    "style diorama: pieces",
+    "letter preset: Classic Christmas"
+   ],
+   "lab": [
+    39.2,
+    57.0,
+    33.2
+   ],
+   "lch": [
+    39.2,
+    66.0,
+    30
+   ],
+   "proposed": "#ab2d30",
+   "proposed_lab": [
+    39.2,
+    50.8,
+    29.1
+   ],
+   "proposed_lch": [
+    39.2,
+    58.6,
+    30
+   ],
+   "dE76": 7.4,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     35.2,
+     43.2
+    ],
+    "a": [
+     47.8,
+     53.8
+    ],
+    "b": [
+     24.1,
+     34.1
+    ]
+   },
+   "nearest_measured": {
+    "klass": "textured craft card",
+    "colour": "red",
+    "lab": [
+     38.7,
+     56.0,
+     30.7
+    ],
+    "dE76": 5.4
+   }
+  },
+  {
+   "ours": "#1f6b3a",
+   "role": "paper",
+   "uses": [
+    "style diorama: pieces",
+    "letter preset: Classic Christmas"
+   ],
+   "lab": [
+    39.8,
+    -35.0,
+    20.9
+   ],
+   "lch": [
+    39.8,
+    40.8,
+    149
+   ],
+   "proposed": "#246b3c",
+   "proposed_lab": [
+    39.9,
+    -33.6,
+    20.0
+   ],
+   "proposed_lch": [
+    39.9,
+    39.1,
+    149
+   ],
+   "dE76": 1.7,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     35.9,
+     43.9
+    ],
+    "a": [
+     -36.6,
+     -30.6
+    ],
+    "b": [
+     15.0,
+     25.0
+    ]
+   },
+   "nearest_measured": {
+    "klass": "textured craft card",
+    "colour": "green",
+    "lab": [
+     43.2,
+     -38.9,
+     19.0
+    ],
+    "dE76": 6.3
+   }
+  },
+  {
+   "ours": "#e8b23a",
+   "role": "paper",
+   "uses": [
+    "style diorama: pieces",
+    "letter preset: Classic Christmas"
+   ],
+   "lab": [
+    75.6,
+    8.5,
+    65.2
+   ],
+   "lch": [
+    75.6,
+    65.7,
+    83
+   ],
+   "proposed": "#e6b340",
+   "proposed_lab": [
+    75.7,
+    7.4,
+    62.9
+   ],
+   "proposed_lch": [
+    75.7,
+    63.3,
+    83
+   ],
+   "dE76": 2.6,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     71.7,
+     79.7
+    ],
+    "a": [
+     4.4,
+     10.4
+    ],
+    "b": [
+     57.9,
+     67.9
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper (filtered photo)",
+    "colour": "yellow",
+    "lab": [
+     84.9,
+     -4.2,
+     68.9
+    ],
+    "dE76": 16.0
+   }
+  },
+  {
+   "ours": "#2a4d8f",
+   "role": "paper",
+   "uses": [
+    "style diorama: pieces",
+    "letter preset: Frosty blues"
+   ],
+   "lab": [
+    33.5,
+    10.7,
+    -40.3
+   ],
+   "lch": [
+    33.5,
+    41.7,
+    285
+   ],
+   "proposed": "#2f4d8b",
+   "proposed_lab": [
+    33.5,
+    10.1,
+    -37.9
+   ],
+   "proposed_lch": [
+    33.5,
+    39.2,
+    285
+   ],
+   "dE76": 2.5,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     29.5,
+     37.5
+    ],
+    "a": [
+     7.1,
+     13.1
+    ],
+    "b": [
+     -42.9,
+     -32.9
+    ]
+   },
+   "nearest_measured": {
+    "klass": "textured craft card",
+    "colour": "blue",
+    "lab": [
+     31.2,
+     11.9,
+     -46.5
+    ],
+    "dE76": 9.1
+   }
+  },
+  {
+   "ours": "#7a1c22",
+   "role": "paper",
+   "uses": [
+    "style diorama: pieces",
+    "style scrapbook: pieces",
+    "style victorian: pieces",
+    "style rustic: pieces"
+   ],
+   "lab": [
+    27.0,
+    40.4,
+    21.0
+   ],
+   "lch": [
+    27.0,
+    45.5,
+    28
+   ],
+   "proposed": "#781f23",
+   "proposed_lab": [
+    27.0,
+    38.6,
+    20.3
+   ],
+   "proposed_lch": [
+    27.0,
+    43.6,
+    28
+   ],
+   "dE76": 1.9,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     23.0,
+     31.0
+    ],
+    "a": [
+     35.6,
+     41.6
+    ],
+    "b": [
+     15.3,
+     25.3
+    ]
+   },
+   "nearest_measured": {
+    "klass": "craft card",
+    "colour": "red",
+    "lab": [
+     30.9,
+     41.7,
+     16.7
+    ],
+    "dE76": 6.2
+   }
+  },
+  {
+   "ours": "#f26b5b",
+   "role": "paper",
+   "uses": [
+    "style diorama: pieces"
+   ],
+   "lab": [
+    61.8,
+    50.8,
+    34.6
+   ],
+   "lch": [
+    61.8,
+    61.5,
+    34
+   ],
+   "proposed": "#ed6f5f",
+   "proposed_lab": [
+    61.8,
+    47.4,
+    32.3
+   ],
+   "proposed_lch": [
+    61.8,
+    57.4,
+    34
+   ],
+   "dE76": 4.1,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     57.8,
+     65.8
+    ],
+    "a": [
+     44.4,
+     50.4
+    ],
+    "b": [
+     27.3,
+     37.3
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper",
+    "colour": "orange",
+    "lab": [
+     67.7,
+     49.8,
+     42.9
+    ],
+    "dE76": 12.4
+   }
+  },
+  {
+   "ours": "#f4a23a",
+   "role": "paper",
+   "uses": [
+    "style diorama: pieces"
+   ],
+   "lab": [
+    73.1,
+    22.0,
+    63.2
+   ],
+   "lch": [
+    73.1,
+    67.0,
+    71
+   ],
+   "proposed": "#f2a340",
+   "proposed_lab": [
+    73.2,
+    20.9,
+    60.8
+   ],
+   "proposed_lch": [
+    73.2,
+    64.3,
+    71
+   ],
+   "dE76": 2.7,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     69.2,
+     77.2
+    ],
+    "a": [
+     17.9,
+     23.9
+    ],
+    "b": [
+     55.8,
+     65.8
+    ]
+   },
+   "nearest_measured": {
+    "klass": "textured craft card",
+    "colour": "orange",
+    "lab": [
+     75.1,
+     14.8,
+     78.2
+    ],
+    "dE76": 18.6
+   }
+  },
+  {
+   "ours": "#f2d33c",
+   "role": "paper",
+   "uses": [
+    "style diorama: pieces"
+   ],
+   "lab": [
+    84.9,
+    -4.2,
+    73.6
+   ],
+   "lch": [
+    84.9,
+    73.7,
+    93
+   ],
+   "proposed": "#f2d34b",
+   "proposed_lab": [
+    85.0,
+    -3.6,
+    68.2
+   ],
+   "proposed_lch": [
+    85.0,
+    68.3,
+    93
+   ],
+   "dE76": 5.4,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     81.0,
+     89.0
+    ],
+    "a": [
+     -6.6,
+     -0.6
+    ],
+    "b": [
+     63.2,
+     73.2
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper (filtered photo)",
+    "colour": "yellow",
+    "lab": [
+     84.9,
+     -4.2,
+     68.9
+    ],
+    "dE76": 0.9
+   }
+  },
+  {
+   "ours": "#4fbfae",
+   "role": "paper",
+   "uses": [
+    "style diorama: pieces"
+   ],
+   "lab": [
+    70.9,
+    -35.9,
+    -1.0
+   ],
+   "lch": [
+    70.9,
+    35.9,
+    182
+   ],
+   "proposed": "#55beaf",
+   "proposed_lab": [
+    70.8,
+    -34.0,
+    -1.6
+   ],
+   "proposed_lch": [
+    70.8,
+    34.0,
+    183
+   ],
+   "dE76": 2.0,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     66.8,
+     74.8
+    ],
+    "a": [
+     -37.0,
+     -31.0
+    ],
+    "b": [
+     -6.6,
+     3.4
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper",
+    "colour": "green",
+    "lab": [
+     64.0,
+     -39.9,
+     10.3
+    ],
+    "dE76": 14.9
+   }
+  },
+  {
+   "ours": "#e98fc4",
+   "role": "paper",
+   "uses": [
+    "style diorama: pieces"
+   ],
+   "lab": [
+    70.1,
+    41.2,
+    -13.0
+   ],
+   "lch": [
+    70.1,
+    43.2,
+    343
+   ],
+   "proposed": "#e790c2",
+   "proposed_lab": [
+    70.1,
+    39.7,
+    -12.0
+   ],
+   "proposed_lch": [
+    70.1,
+    41.5,
+    343
+   ],
+   "dE76": 1.8,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     66.1,
+     74.1
+    ],
+    "a": [
+     36.7,
+     42.7
+    ],
+    "b": [
+     -17.0,
+     -7.0
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper (filtered photo)",
+    "colour": "purple",
+    "lab": [
+     46.3,
+     34.9,
+     -19.0
+    ],
+    "dE76": 25.2
+   }
+  },
+  {
+   "ours": "#86b7dc",
+   "role": "paper",
+   "uses": [
+    "style cartoon: background"
+   ],
+   "lab": [
+    72.3,
+    -6.9,
+    -23.7
+   ],
+   "lch": [
+    72.3,
+    24.7,
+    254
+   ],
+   "proposed": "#88b7da",
+   "proposed_lab": [
+    72.3,
+    -6.9,
+    -22.5
+   ],
+   "proposed_lch": [
+    72.3,
+    23.6,
+    253
+   ],
+   "dE76": 1.2,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     68.3,
+     76.3
+    ],
+    "a": [
+     -9.9,
+     -3.9
+    ],
+    "b": [
+     -27.5,
+     -17.5
+    ]
+   },
+   "nearest_measured": {
+    "klass": "craft card",
+    "colour": "blue",
+    "lab": [
+     46.6,
+     -0.7,
+     -41.1
+    ],
+    "dE76": 32.3
+   }
+  },
+  {
+   "ours": "#d62828",
+   "role": "paper",
+   "uses": [
+    "style cartoon: pieces"
+   ],
+   "lab": [
+    46.9,
+    64.9,
+    44.5
+   ],
+   "lch": [
+    46.9,
+    78.7,
+    34
+   ],
+   "proposed": "#c44238",
+   "proposed_lab": [
+    46.9,
+    51.2,
+    34.6
+   ],
+   "proposed_lch": [
+    46.9,
+    61.8,
+    34
+   ],
+   "dE76": 16.9,
+   "flags": [
+    "more saturated than the estimated matte limit"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     42.9,
+     50.9
+    ],
+    "a": [
+     48.2,
+     54.2
+    ],
+    "b": [
+     29.6,
+     39.6
+    ]
+   },
+   "nearest_measured": {
+    "klass": "textured craft card",
+    "colour": "red",
+    "lab": [
+     38.7,
+     56.0,
+     30.7
+    ],
+    "dE76": 10.2
+   }
+  },
+  {
+   "ours": "#2a9d3c",
+   "role": "paper",
+   "uses": [
+    "style cartoon: pieces"
+   ],
+   "lab": [
+    57.0,
+    -51.7,
+    40.9
+   ],
+   "lch": [
+    57.0,
+    65.9,
+    142
+   ],
+   "proposed": "#409a62",
+   "proposed_lab": [
+    57.2,
+    -40.0,
+    21.6
+   ],
+   "proposed_lch": [
+    57.2,
+    45.4,
+    152
+   ],
+   "dE76": 22.6,
+   "flags": [
+    "more saturated than the estimated matte limit"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     53.2,
+     61.2
+    ],
+    "a": [
+     -43.0,
+     -37.0
+    ],
+    "b": [
+     16.6,
+     26.6
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper",
+    "colour": "grass",
+    "lab": [
+     49.8,
+     -37.0,
+     11.9
+    ],
+    "dE76": 12.5
+   }
+  },
+  {
+   "ours": "#f4d35e",
+   "role": "paper",
+   "uses": [
+    "style cartoon: pieces"
+   ],
+   "lab": [
+    85.3,
+    -1.6,
+    60.7
+   ],
+   "lch": [
+    85.3,
+    60.7,
+    92
+   ],
+   "proposed": "#f2d363",
+   "proposed_lab": [
+    85.2,
+    -2.1,
+    58.3
+   ],
+   "proposed_lch": [
+    85.2,
+    58.3,
+    92
+   ],
+   "dE76": 2.5,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     81.2,
+     89.2
+    ],
+    "a": [
+     -5.1,
+     0.9
+    ],
+    "b": [
+     53.3,
+     63.3
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper (filtered photo)",
+    "colour": "yellow",
+    "lab": [
+     84.9,
+     -4.2,
+     68.9
+    ],
+    "dE76": 10.8
+   }
+  },
+  {
+   "ours": "#3a86ff",
+   "role": "paper",
+   "uses": [
+    "style cartoon: pieces"
+   ],
+   "lab": [
+    57.2,
+    18.3,
+    -66.8
+   ],
+   "lch": [
+    57.2,
+    69.2,
+    285
+   ],
+   "proposed": "#6c87d3",
+   "proposed_lab": [
+    57.3,
+    11.2,
+    -42.1
+   ],
+   "proposed_lch": [
+    57.3,
+    43.6,
+    285
+   ],
+   "dE76": 25.7,
+   "flags": [
+    "more saturated than the estimated matte limit"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     53.3,
+     61.3
+    ],
+    "a": [
+     8.2,
+     14.2
+    ],
+    "b": [
+     -47.1,
+     -37.1
+    ]
+   },
+   "nearest_measured": {
+    "klass": "craft card",
+    "colour": "blue",
+    "lab": [
+     46.6,
+     -0.7,
+     -41.1
+    ],
+    "dE76": 16.0
+   }
+  },
+  {
+   "ours": "#8d5524",
+   "role": "paper",
+   "uses": [
+    "style cartoon: pieces",
+    "letter preset: Gingerbread"
+   ],
+   "lab": [
+    41.7,
+    18.9,
+    37.2
+   ],
+   "lch": [
+    41.7,
+    41.8,
+    63
+   ],
+   "proposed": "#8c5627",
+   "proposed_lab": [
+    41.8,
+    18.0,
+    35.8
+   ],
+   "proposed_lch": [
+    41.8,
+    40.1,
+    63
+   ],
+   "dE76": 1.7,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     37.8,
+     45.8
+    ],
+    "a": [
+     15.0,
+     21.0
+    ],
+    "b": [
+     30.8,
+     40.8
+    ]
+   },
+   "nearest_measured": {
+    "klass": "textured craft card",
+    "colour": "maroon",
+    "lab": [
+     26.2,
+     33.8,
+     30.1
+    ],
+    "dE76": 22.9
+   }
+  },
+  {
+   "ours": "#f2c9a0",
+   "role": "paper",
+   "uses": [
+    "style cartoon: pieces",
+    "letter preset: Gingerbread"
+   ],
+   "lab": [
+    83.5,
+    8.8,
+    25.9
+   ],
+   "lch": [
+    83.5,
+    27.4,
+    71
+   ],
+   "proposed": "#f1c9a2",
+   "proposed_lab": [
+    83.5,
+    8.7,
+    24.8
+   ],
+   "proposed_lch": [
+    83.5,
+    26.3,
+    71
+   ],
+   "dE76": 1.2,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     79.5,
+     87.5
+    ],
+    "a": [
+     5.7,
+     11.7
+    ],
+    "b": [
+     19.8,
+     29.8
+    ]
+   },
+   "nearest_measured": {
+    "klass": "kraft bag, scanned",
+    "colour": "kraft(no white)",
+    "lab": [
+     64.6,
+     13.9,
+     35.8
+    ],
+    "dE76": 22.5
+   }
+  },
+  {
+   "ours": "#2f6d3f",
+   "role": "paper",
+   "uses": [
+    "style kindergarten: background"
+   ],
+   "lab": [
+    41.1,
+    -31.1,
+    19.8
+   ],
+   "lch": [
+    41.1,
+    36.9,
+    148
+   ],
+   "proposed": "#316d41",
+   "proposed_lab": [
+    41.2,
+    -30.2,
+    18.8
+   ],
+   "proposed_lch": [
+    41.2,
+    35.6,
+    148
+   ],
+   "dE76": 1.4,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     37.2,
+     45.2
+    ],
+    "a": [
+     -33.2,
+     -27.2
+    ],
+    "b": [
+     13.8,
+     23.8
+    ]
+   },
+   "nearest_measured": {
+    "klass": "textured craft card",
+    "colour": "green",
+    "lab": [
+     43.2,
+     -38.9,
+     19.0
+    ],
+    "dE76": 9.0
+   }
+  },
+  {
+   "ours": "#e63946",
+   "role": "paper",
+   "uses": [
+    "style kindergarten: pieces",
+    "letter preset: Crayon box"
+   ],
+   "lab": [
+    52.1,
+    65.7,
+    34.1
+   ],
+   "lch": [
+    52.1,
+    74.1,
+    27
+   ],
+   "proposed": "#d64e51",
+   "proposed_lab": [
+    52.2,
+    53.6,
+    27.3
+   ],
+   "proposed_lch": [
+    52.2,
+    60.1,
+    27
+   ],
+   "dE76": 14.0,
+   "flags": [
+    "more saturated than the estimated matte limit"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     48.2,
+     56.2
+    ],
+    "a": [
+     50.6,
+     56.6
+    ],
+    "b": [
+     22.3,
+     32.3
+    ]
+   },
+   "nearest_measured": {
+    "klass": "textured craft card",
+    "colour": "red",
+    "lab": [
+     38.7,
+     56.0,
+     30.7
+    ],
+    "dE76": 14.1
+   }
+  },
+  {
+   "ours": "#ffb703",
+   "role": "paper",
+   "uses": [
+    "style kindergarten: pieces",
+    "letter preset: Crayon box"
+   ],
+   "lab": [
+    79.1,
+    14.6,
+    81.4
+   ],
+   "lch": [
+    79.1,
+    82.7,
+    80
+   ],
+   "proposed": "#fab933",
+   "proposed_lab": [
+    79.2,
+    12.2,
+    71.6
+   ],
+   "proposed_lch": [
+    79.2,
+    72.7,
+    80
+   ],
+   "dE76": 10.1,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     75.2,
+     83.2
+    ],
+    "a": [
+     9.2,
+     15.2
+    ],
+    "b": [
+     66.6,
+     76.6
+    ]
+   },
+   "nearest_measured": {
+    "klass": "textured craft card",
+    "colour": "orange",
+    "lab": [
+     75.1,
+     14.8,
+     78.2
+    ],
+    "dE76": 8.2
+   }
+  },
+  {
+   "ours": "#219ebc",
+   "role": "paper",
+   "uses": [
+    "style kindergarten: pieces",
+    "letter preset: Crayon box"
+   ],
+   "lab": [
+    60.3,
+    -22.0,
+    -24.8
+   ],
+   "lch": [
+    60.3,
+    33.1,
+    228
+   ],
+   "proposed": "#2d9eba",
+   "proposed_lab": [
+    60.4,
+    -21.5,
+    -23.4
+   ],
+   "proposed_lch": [
+    60.4,
+    31.8,
+    227
+   ],
+   "dE76": 1.5,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     56.4,
+     64.4
+    ],
+    "a": [
+     -24.5,
+     -18.5
+    ],
+    "b": [
+     -28.4,
+     -18.4
+    ]
+   },
+   "nearest_measured": {
+    "klass": "craft card",
+    "colour": "blue",
+    "lab": [
+     46.6,
+     -0.7,
+     -41.1
+    ],
+    "dE76": 30.6
+   }
+  },
+  {
+   "ours": "#8ac926",
+   "role": "paper",
+   "uses": [
+    "style kindergarten: pieces",
+    "letter preset: Crayon box"
+   ],
+   "lab": [
+    74.4,
+    -42.8,
+    67.8
+   ],
+   "lch": [
+    74.4,
+    80.2,
+    122
+   ],
+   "proposed": "#9ec360",
+   "proposed_lab": [
+    74.3,
+    -28.3,
+    45.3
+   ],
+   "proposed_lch": [
+    74.3,
+    53.4,
+    122
+   ],
+   "dE76": 26.7,
+   "flags": [
+    "more saturated than the estimated matte limit"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     70.3,
+     78.3
+    ],
+    "a": [
+     -31.3,
+     -25.3
+    ],
+    "b": [
+     40.3,
+     50.3
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "faded",
+    "lab": [
+     66.3,
+     -11.2,
+     33.9
+    ],
+    "dE76": 22.1
+   }
+  },
+  {
+   "ours": "#ff70a6",
+   "role": "paper",
+   "uses": [
+    "style kindergarten: pieces",
+    "letter preset: Crayon box"
+   ],
+   "lab": [
+    66.2,
+    59.5,
+    -1.6
+   ],
+   "lch": [
+    66.2,
+    59.5,
+    358
+   ],
+   "proposed": "#f776a6",
+   "proposed_lab": [
+    66.1,
+    54.2,
+    -1.9
+   ],
+   "proposed_lch": [
+    66.1,
+    54.2,
+    358
+   ],
+   "dE76": 5.3,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     62.1,
+     70.1
+    ],
+    "a": [
+     51.2,
+     57.2
+    ],
+    "b": [
+     -6.9,
+     3.1
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper (filtered photo)",
+    "colour": "purple",
+    "lab": [
+     46.3,
+     34.9,
+     -19.0
+    ],
+    "dE76": 32.5
+   }
+  },
+  {
+   "ours": "#e3ddcf",
+   "role": "paper",
+   "uses": [
+    "style zine: background"
+   ],
+   "lab": [
+    88.2,
+    -0.3,
+    7.6
+   ],
+   "lch": [
+    88.2,
+    7.6,
+    93
+   ],
+   "proposed": "#e3ddcf",
+   "proposed_lab": [
+    88.2,
+    -0.3,
+    7.6
+   ],
+   "proposed_lch": [
+    88.2,
+    7.6,
+    93
+   ],
+   "dE76": 0.0,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     84.2,
+     92.2
+    ],
+    "a": [
+     -3.3,
+     2.7
+    ],
+    "b": [
+     2.6,
+     12.6
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "protected",
+    "lab": [
+     62.5,
+     -15.1,
+     26.7
+    ],
+    "dE76": 35.3
+   }
+  },
+  {
+   "ours": "#111111",
+   "role": "paper",
+   "uses": [
+    "style zine: pieces",
+    "style matisse: pieces"
+   ],
+   "lab": [
+    5.1,
+    0.0,
+    0.0
+   ],
+   "lch": [
+    5.1,
+    0.0,
+    0
+   ],
+   "proposed": "#2b2b2c",
+   "proposed_lab": [
+    17.6,
+    0.2,
+    -0.6
+   ],
+   "proposed_lch": [
+    17.6,
+    0.7,
+    290
+   ],
+   "dE76": 12.5,
+   "flags": [
+    "darker than any measured black paper"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     13.6,
+     21.6
+    ],
+    "a": [
+     -2.8,
+     3.2
+    ],
+    "b": [
+     -5.6,
+     4.4
+    ]
+   },
+   "nearest_measured": {
+    "klass": "black paper",
+    "colour": "black",
+    "lab": [
+     16.4,
+     0.1,
+     -0.9
+    ],
+    "dE76": 1.2
+   }
+  },
+  {
+   "ours": "#d00000",
+   "role": "paper",
+   "uses": [
+    "style zine: pieces"
+   ],
+   "lab": [
+    43.4,
+    68.7,
+    57.7
+   ],
+   "lch": [
+    43.4,
+    89.7,
+    40
+   ],
+   "proposed": "#b73c24",
+   "proposed_lab": [
+    43.4,
+    48.4,
+    41.2
+   ],
+   "proposed_lch": [
+    43.4,
+    63.6,
+    40
+   ],
+   "dE76": 26.1,
+   "flags": [
+    "more saturated than the estimated matte limit"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     39.4,
+     47.4
+    ],
+    "a": [
+     45.4,
+     51.4
+    ],
+    "b": [
+     36.2,
+     46.2
+    ]
+   },
+   "nearest_measured": {
+    "klass": "craft card",
+    "colour": "rust",
+    "lab": [
+     34.8,
+     46.6,
+     32.6
+    ],
+    "dE76": 12.3
+   }
+  },
+  {
+   "ours": "#f5f5f0",
+   "role": "paper",
+   "uses": [
+    "style zine: pieces"
+   ],
+   "lab": [
+    96.4,
+    -0.9,
+    2.4
+   ],
+   "lch": [
+    96.4,
+    2.6,
+    110
+   ],
+   "proposed": "#eeeee9",
+   "proposed_lab": [
+    94.0,
+    -0.9,
+    2.4
+   ],
+   "proposed_lch": [
+    94.0,
+    2.6,
+    110
+   ],
+   "dE76": 2.4,
+   "flags": [
+    "lighter than the estimated paper white"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     90.0,
+     95.5
+    ],
+    "a": [
+     -3.9,
+     2.1
+    ],
+    "b": [
+     -2.6,
+     7.4
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "protected",
+    "lab": [
+     62.5,
+     -15.1,
+     26.7
+    ],
+    "dE76": 42.2
+   }
+  },
+  {
+   "ours": "#ffd400",
+   "role": "paper",
+   "uses": [
+    "style zine: pieces"
+   ],
+   "lab": [
+    86.2,
+    -0.4,
+    86.6
+   ],
+   "lch": [
+    86.2,
+    86.6,
+    90
+   ],
+   "proposed": "#fdd441",
+   "proposed_lab": [
+    86.2,
+    0.1,
+    73.4
+   ],
+   "proposed_lch": [
+    86.2,
+    73.4,
+    90
+   ],
+   "dE76": 13.2,
+   "flags": [
+    "more saturated than the estimated matte limit"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     82.2,
+     90.2
+    ],
+    "a": [
+     -2.9,
+     3.1
+    ],
+    "b": [
+     68.4,
+     78.4
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper (filtered photo)",
+    "colour": "yellow",
+    "lab": [
+     84.9,
+     -4.2,
+     68.9
+    ],
+    "dE76": 6.4
+   }
+  },
+  {
+   "ours": "#e0e0e0",
+   "role": "paper",
+   "uses": [
+    "style zine: pieces"
+   ],
+   "lab": [
+    89.2,
+    -0.0,
+    0.0
+   ],
+   "lch": [
+    89.2,
+    0.0,
+    180
+   ],
+   "proposed": "#e0e0e2",
+   "proposed_lab": [
+    89.2,
+    0.4,
+    -1.0
+   ],
+   "proposed_lch": [
+    89.2,
+    1.0,
+    290
+   ],
+   "dE76": 1.0,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     85.2,
+     93.2
+    ],
+    "a": [
+     -2.6,
+     3.4
+    ],
+    "b": [
+     -6.0,
+     4.0
+    ]
+   },
+   "nearest_measured": {
+    "klass": "kraft wrap",
+    "colour": "kraft(no white)",
+    "lab": [
+     56.6,
+     7.9,
+     21.4
+    ],
+    "dE76": 40.3
+   }
+  },
+  {
+   "ours": "#ff4fa3",
+   "role": "paper",
+   "uses": [
+    "style zine: pieces"
+   ],
+   "lab": [
+    61.2,
+    72.5,
+    -7.3
+   ],
+   "lch": [
+    61.2,
+    72.9,
+    354
+   ],
+   "proposed": "#e669a0",
+   "proposed_lab": [
+    61.2,
+    54.2,
+    -6.0
+   ],
+   "proposed_lch": [
+    61.2,
+    54.5,
+    354
+   ],
+   "dE76": 18.4,
+   "flags": [
+    "more saturated than the estimated matte limit"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     57.2,
+     65.2
+    ],
+    "a": [
+     51.2,
+     57.2
+    ],
+    "b": [
+     -11.0,
+     -1.0
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper (filtered photo)",
+    "colour": "purple",
+    "lab": [
+     46.3,
+     34.9,
+     -19.0
+    ],
+    "dE76": 27.6
+   }
+  },
+  {
+   "ours": "#b58a5a",
+   "role": "paper",
+   "uses": [
+    "style scrapbook: background",
+    "style rustic: background"
+   ],
+   "lab": [
+    60.6,
+    10.4,
+    31.9
+   ],
+   "lch": [
+    60.6,
+    33.6,
+    72
+   ],
+   "proposed": "#b48a5c",
+   "proposed_lab": [
+    60.5,
+    10.2,
+    30.7
+   ],
+   "proposed_lch": [
+    60.5,
+    32.4,
+    72
+   ],
+   "dE76": 1.2,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     56.5,
+     64.5
+    ],
+    "a": [
+     7.2,
+     13.2
+    ],
+    "b": [
+     25.7,
+     35.7
+    ]
+   },
+   "nearest_measured": {
+    "klass": "kraft bag, scanned",
+    "colour": "kraft(no white)",
+    "lab": [
+     64.6,
+     13.9,
+     35.8
+    ],
+    "dE76": 7.5
+   }
+  },
+  {
+   "ours": "#2f4f3a",
+   "role": "paper",
+   "uses": [
+    "style scrapbook: pieces",
+    "style rustic: pieces"
+   ],
+   "lab": [
+    30.6,
+    -17.1,
+    8.8
+   ],
+   "lch": [
+    30.6,
+    19.2,
+    153
+   ],
+   "proposed": "#304f3b",
+   "proposed_lab": [
+    30.7,
+    -16.5,
+    8.3
+   ],
+   "proposed_lch": [
+    30.7,
+    18.5,
+    153
+   ],
+   "dE76": 0.8,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     26.7,
+     34.7
+    ],
+    "a": [
+     -19.5,
+     -13.5
+    ],
+    "b": [
+     3.3,
+     13.3
+    ]
+   },
+   "nearest_measured": {
+    "klass": "craft card",
+    "colour": "darkgreen",
+    "lab": [
+     25.7,
+     -8.5,
+     9.8
+    ],
+    "dE76": 9.6
+   }
+  },
+  {
+   "ours": "#c9a227",
+   "role": "paper",
+   "uses": [
+    "style scrapbook: pieces",
+    "style victorian: pieces",
+    "style rustic: pieces",
+    "letter preset: Gold & green"
+   ],
+   "lab": [
+    68.3,
+    2.9,
+    63.9
+   ],
+   "lch": [
+    68.3,
+    64.0,
+    87
+   ],
+   "proposed": "#c9a22e",
+   "proposed_lab": [
+    68.4,
+    3.1,
+    61.6
+   ],
+   "proposed_lch": [
+    68.4,
+    61.6,
+    87
+   ],
+   "dE76": 2.3,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     64.4,
+     72.4
+    ],
+    "a": [
+     0.1,
+     6.1
+    ],
+    "b": [
+     56.6,
+     66.6
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper (filtered photo)",
+    "colour": "yellow",
+    "lab": [
+     84.9,
+     -4.2,
+     68.9
+    ],
+    "dE76": 19.5
+   }
+  },
+  {
+   "ours": "#efe6d2",
+   "role": "paper",
+   "uses": [
+    "style scrapbook: pieces",
+    "style rustic: pieces"
+   ],
+   "lab": [
+    91.5,
+    -0.3,
+    10.8
+   ],
+   "lch": [
+    91.5,
+    10.8,
+    91
+   ],
+   "proposed": "#efe6d3",
+   "proposed_lab": [
+    91.5,
+    -0.1,
+    10.3
+   ],
+   "proposed_lch": [
+    91.5,
+    10.3,
+    91
+   ],
+   "dE76": 0.5,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     87.5,
+     95.5
+    ],
+    "a": [
+     -3.1,
+     2.9
+    ],
+    "b": [
+     5.3,
+     15.3
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "faded",
+    "lab": [
+     66.3,
+     -11.2,
+     33.9
+    ],
+    "dE76": 36.3
+   }
+  },
+  {
+   "ours": "#5b3a29",
+   "role": "paper",
+   "uses": [
+    "style scrapbook: pieces",
+    "style rustic: pieces",
+    "style silhouette: pieces"
+   ],
+   "lab": [
+    27.9,
+    12.5,
+    16.5
+   ],
+   "lch": [
+    27.9,
+    20.7,
+    53
+   ],
+   "proposed": "#5a3a2a",
+   "proposed_lab": [
+    27.8,
+    12.1,
+    15.7
+   ],
+   "proposed_lch": [
+    27.8,
+    19.8,
+    52
+   ],
+   "dE76": 0.9,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     23.8,
+     31.8
+    ],
+    "a": [
+     9.1,
+     15.1
+    ],
+    "b": [
+     10.7,
+     20.7
+    ]
+   },
+   "nearest_measured": {
+    "klass": "craft card",
+    "colour": "darkgreen",
+    "lab": [
+     25.7,
+     -8.5,
+     9.8
+    ],
+    "dE76": 21.5
+   }
+  },
+  {
+   "ours": "#9c6b4e",
+   "role": "paper",
+   "uses": [
+    "style scrapbook: pieces"
+   ],
+   "lab": [
+    49.7,
+    16.1,
+    24.1
+   ],
+   "lch": [
+    49.7,
+    29.0,
+    56
+   ],
+   "proposed": "#9b6b50",
+   "proposed_lab": [
+    49.6,
+    15.9,
+    22.8
+   ],
+   "proposed_lch": [
+    49.6,
+    27.8,
+    55
+   ],
+   "dE76": 1.3,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     45.6,
+     53.6
+    ],
+    "a": [
+     12.9,
+     18.9
+    ],
+    "b": [
+     17.8,
+     27.8
+    ]
+   },
+   "nearest_measured": {
+    "klass": "kraft wrap",
+    "colour": "kraft(no white)",
+    "lab": [
+     56.6,
+     7.9,
+     21.4
+    ],
+    "dE76": 10.7
+   }
+  },
+  {
+   "ours": "#1f4d2e",
+   "role": "paper",
+   "uses": [
+    "style victorian: pieces",
+    "letter preset: Gold & green"
+   ],
+   "lab": [
+    28.9,
+    -23.9,
+    13.8
+   ],
+   "lch": [
+    28.9,
+    27.5,
+    150
+   ],
+   "proposed": "#214d2f",
+   "proposed_lab": [
+    29.0,
+    -23.1,
+    13.3
+   ],
+   "proposed_lch": [
+    29.0,
+    26.6,
+    150
+   ],
+   "dE76": 0.9,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     25.0,
+     33.0
+    ],
+    "a": [
+     -26.1,
+     -20.1
+    ],
+    "b": [
+     8.3,
+     18.3
+    ]
+   },
+   "nearest_measured": {
+    "klass": "craft card",
+    "colour": "darkgreen",
+    "lab": [
+     28.7,
+     -9.4,
+     14.6
+    ],
+    "dE76": 13.7
+   }
+  },
+  {
+   "ours": "#f2e6cc",
+   "role": "paper",
+   "uses": [
+    "style victorian: pieces"
+   ],
+   "lab": [
+    91.6,
+    -0.1,
+    14.1
+   ],
+   "lch": [
+    91.6,
+    14.1,
+    91
+   ],
+   "proposed": "#f1e6cd",
+   "proposed_lab": [
+    91.6,
+    -0.3,
+    13.5
+   ],
+   "proposed_lch": [
+    91.6,
+    13.5,
+    91
+   ],
+   "dE76": 0.6,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     87.6,
+     95.5
+    ],
+    "a": [
+     -3.3,
+     2.7
+    ],
+    "b": [
+     8.5,
+     18.5
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "faded",
+    "lab": [
+     66.3,
+     -11.2,
+     33.9
+    ],
+    "dE76": 34.2
+   }
+  },
+  {
+   "ours": "#3b2a4f",
+   "role": "paper",
+   "uses": [
+    "style victorian: pieces"
+   ],
+   "lab": [
+    20.6,
+    16.6,
+    -19.9
+   ],
+   "lch": [
+    20.6,
+    25.9,
+    310
+   ],
+   "proposed": "#3d2c50",
+   "proposed_lab": [
+    21.5,
+    16.2,
+    -19.2
+   ],
+   "proposed_lch": [
+    21.5,
+    25.1,
+    310
+   ],
+   "dE76": 1.1,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     17.5,
+     25.5
+    ],
+    "a": [
+     13.2,
+     19.2
+    ],
+    "b": [
+     -24.2,
+     -14.2
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper (filtered photo)",
+    "colour": "navy",
+    "lab": [
+     25.9,
+     12.4,
+     -24.6
+    ],
+    "dE76": 8.0
+   }
+  },
+  {
+   "ours": "#b8860b",
+   "role": "paper",
+   "uses": [
+    "style victorian: pieces"
+   ],
+   "lab": [
+    59.2,
+    9.9,
+    62.7
+   ],
+   "lch": [
+    59.2,
+    63.5,
+    81
+   ],
+   "proposed": "#b78617",
+   "proposed_lab": [
+    59.1,
+    9.6,
+    60.1
+   ],
+   "proposed_lch": [
+    59.1,
+    60.8,
+    81
+   ],
+   "dE76": 2.7,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     55.1,
+     63.1
+    ],
+    "a": [
+     6.6,
+     12.6
+    ],
+    "b": [
+     55.1,
+     65.1
+    ]
+   },
+   "nearest_measured": {
+    "klass": "textured craft card",
+    "colour": "orange",
+    "lab": [
+     75.1,
+     14.8,
+     78.2
+    ],
+    "dE76": 24.7
+   }
+  },
+  {
+   "ours": "#f5f1e6",
+   "role": "paper",
+   "uses": [
+    "style matisse: background"
+   ],
+   "lab": [
+    95.2,
+    -0.5,
+    5.8
+   ],
+   "lch": [
+    95.2,
+    5.8,
+    95
+   ],
+   "proposed": "#f1ede2",
+   "proposed_lab": [
+    93.8,
+    -0.5,
+    5.8
+   ],
+   "proposed_lch": [
+    93.8,
+    5.8,
+    95
+   ],
+   "dE76": 1.4,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     89.8,
+     95.5
+    ],
+    "a": [
+     -3.5,
+     2.5
+    ],
+    "b": [
+     0.8,
+     10.8
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "protected",
+    "lab": [
+     62.5,
+     -15.1,
+     26.7
+    ],
+    "dE76": 40.3
+   }
+  },
+  {
+   "ours": "#1f3f99",
+   "role": "paper",
+   "uses": [
+    "style matisse: pieces"
+   ],
+   "lab": [
+    29.8,
+    22.6,
+    -52.5
+   ],
+   "lch": [
+    29.8,
+    57.2,
+    293
+   ],
+   "proposed": "#344184",
+   "proposed_lab": [
+    29.9,
+    16.5,
+    -39.4
+   ],
+   "proposed_lch": [
+    29.9,
+    42.7,
+    293
+   ],
+   "dE76": 14.4,
+   "flags": [
+    "more saturated than the estimated matte limit"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     25.9,
+     33.9
+    ],
+    "a": [
+     13.5,
+     19.5
+    ],
+    "b": [
+     -44.4,
+     -34.4
+    ]
+   },
+   "nearest_measured": {
+    "klass": "textured craft card",
+    "colour": "blue",
+    "lab": [
+     31.2,
+     11.9,
+     -46.5
+    ],
+    "dE76": 8.6
+   }
+  },
+  {
+   "ours": "#e0392b",
+   "role": "paper",
+   "uses": [
+    "style matisse: pieces"
+   ],
+   "lab": [
+    50.6,
+    63.0,
+    47.2
+   ],
+   "lch": [
+    50.6,
+    78.7,
+    37
+   ],
+   "proposed": "#ce4e3b",
+   "proposed_lab": [
+    50.6,
+    49.6,
+    37.6
+   ],
+   "proposed_lch": [
+    50.6,
+    62.2,
+    37
+   ],
+   "dE76": 16.4,
+   "flags": [
+    "more saturated than the estimated matte limit"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     46.6,
+     54.6
+    ],
+    "a": [
+     46.6,
+     52.6
+    ],
+    "b": [
+     32.6,
+     42.6
+    ]
+   },
+   "nearest_measured": {
+    "klass": "textured craft card",
+    "colour": "red",
+    "lab": [
+     38.7,
+     56.0,
+     30.7
+    ],
+    "dE76": 15.1
+   }
+  },
+  {
+   "ours": "#f2c230",
+   "role": "paper",
+   "uses": [
+    "style matisse: pieces"
+   ],
+   "lab": [
+    80.6,
+    4.1,
+    73.5
+   ],
+   "lch": [
+    80.6,
+    73.6,
+    87
+   ],
+   "proposed": "#f0c33d",
+   "proposed_lab": [
+    80.7,
+    3.2,
+    69.2
+   ],
+   "proposed_lch": [
+    80.7,
+    69.2,
+    87
+   ],
+   "dE76": 4.4,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     76.7,
+     84.7
+    ],
+    "a": [
+     0.2,
+     6.2
+    ],
+    "b": [
+     64.2,
+     74.2
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper (filtered photo)",
+    "colour": "yellow",
+    "lab": [
+     84.9,
+     -4.2,
+     68.9
+    ],
+    "dE76": 8.5
+   }
+  },
+  {
+   "ours": "#2e8b57",
+   "role": "paper",
+   "uses": [
+    "style matisse: pieces",
+    "ransom scraps"
+   ],
+   "lab": [
+    51.5,
+    -39.7,
+    20.1
+   ],
+   "lch": [
+    51.5,
+    44.5,
+    153
+   ],
+   "proposed": "#398a5a",
+   "proposed_lab": [
+    51.6,
+    -36.3,
+    18.5
+   ],
+   "proposed_lch": [
+    51.6,
+    40.7,
+    153
+   ],
+   "dE76": 3.8,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     47.6,
+     55.6
+    ],
+    "a": [
+     -39.3,
+     -33.3
+    ],
+    "b": [
+     13.5,
+     23.5
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper",
+    "colour": "grass",
+    "lab": [
+     49.8,
+     -37.0,
+     11.9
+    ],
+    "dE76": 6.9
+   }
+  },
+  {
+   "ours": "#f08a4b",
+   "role": "paper",
+   "uses": [
+    "style matisse: pieces",
+    "candle tissue"
+   ],
+   "lab": [
+    67.4,
+    33.8,
+    49.6
+   ],
+   "lch": [
+    67.4,
+    60.0,
+    56
+   ],
+   "proposed": "#ed8b4e",
+   "proposed_lab": [
+    67.3,
+    32.2,
+    47.8
+   ],
+   "proposed_lch": [
+    67.3,
+    57.7,
+    56
+   ],
+   "dE76": 2.3,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     63.3,
+     71.3
+    ],
+    "a": [
+     29.2,
+     35.2
+    ],
+    "b": [
+     42.8,
+     52.8
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper (filtered photo)",
+    "colour": "orange",
+    "lab": [
+     73.6,
+     37.2,
+     40.2
+    ],
+    "dE76": 11.1
+   }
+  },
+  {
+   "ours": "#f7a6c1",
+   "role": "paper",
+   "uses": [
+    "style matisse: pieces"
+   ],
+   "lab": [
+    76.6,
+    33.5,
+    -1.5
+   ],
+   "lch": [
+    76.6,
+    33.6,
+    357
+   ],
+   "proposed": "#f5a7c1",
+   "proposed_lab": [
+    76.6,
+    32.3,
+    -1.5
+   ],
+   "proposed_lch": [
+    76.6,
+    32.3,
+    357
+   ],
+   "dE76": 1.2,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     72.6,
+     80.6
+    ],
+    "a": [
+     29.3,
+     35.3
+    ],
+    "b": [
+     -6.5,
+     3.5
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper (filtered photo)",
+    "colour": "purple",
+    "lab": [
+     46.3,
+     34.9,
+     -19.0
+    ],
+    "dE76": 35.1
+   }
+  },
+  {
+   "ours": "#f1e9d6",
+   "role": "paper",
+   "uses": [
+    "style silhouette: background"
+   ],
+   "lab": [
+    92.5,
+    -0.5,
+    10.2
+   ],
+   "lch": [
+    92.5,
+    10.2,
+    93
+   ],
+   "proposed": "#f1e9d7",
+   "proposed_lab": [
+    92.5,
+    -0.3,
+    9.7
+   ],
+   "proposed_lch": [
+    92.5,
+    9.7,
+    92
+   ],
+   "dE76": 0.5,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     88.5,
+     95.5
+    ],
+    "a": [
+     -3.3,
+     2.7
+    ],
+    "b": [
+     4.7,
+     14.7
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "faded",
+    "lab": [
+     66.3,
+     -11.2,
+     33.9
+    ],
+    "dE76": 37.3
+   }
+  },
+  {
+   "ours": "#171514",
+   "role": "paper",
+   "uses": [
+    "style silhouette: pieces"
+   ],
+   "lab": [
+    6.9,
+    0.7,
+    1.0
+   ],
+   "lch": [
+    6.9,
+    1.2,
+    54
+   ],
+   "proposed": "#2c2c2d",
+   "proposed_lab": [
+    18.0,
+    0.2,
+    -0.6
+   ],
+   "proposed_lch": [
+    18.0,
+    0.7,
+    290
+   ],
+   "dE76": 11.2,
+   "flags": [
+    "darker than any measured black paper"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     14.0,
+     22.0
+    ],
+    "a": [
+     -2.8,
+     3.2
+    ],
+    "b": [
+     -5.6,
+     4.4
+    ]
+   },
+   "nearest_measured": {
+    "klass": "black paper",
+    "colour": "black",
+    "lab": [
+     16.4,
+     0.1,
+     -0.9
+    ],
+    "dE76": 1.7
+   }
+  },
+  {
+   "ours": "#1f1b19",
+   "role": "paper",
+   "uses": [
+    "style silhouette: pieces"
+   ],
+   "lab": [
+    10.1,
+    1.5,
+    2.1
+   ],
+   "lch": [
+    10.1,
+    2.6,
+    55
+   ],
+   "proposed": "#312d2b",
+   "proposed_lab": [
+    18.8,
+    1.4,
+    1.9
+   ],
+   "proposed_lch": [
+    18.8,
+    2.4,
+    55
+   ],
+   "dE76": 8.7,
+   "flags": [
+    "darker than any measured black paper"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     14.8,
+     22.8
+    ],
+    "a": [
+     -1.6,
+     4.4
+    ],
+    "b": [
+     -3.1,
+     6.9
+    ]
+   },
+   "nearest_measured": {
+    "klass": "black paper",
+    "colour": "black",
+    "lab": [
+     16.4,
+     0.1,
+     -0.9
+    ],
+    "dE76": 3.9
+   }
+  },
+  {
+   "ours": "#2a2421",
+   "role": "paper",
+   "uses": [
+    "style silhouette: pieces"
+   ],
+   "lab": [
+    14.8,
+    2.2,
+    3.0
+   ],
+   "lch": [
+    14.8,
+    3.7,
+    54
+   ],
+   "proposed": "#352f2c",
+   "proposed_lab": [
+    19.9,
+    2.1,
+    2.9
+   ],
+   "proposed_lch": [
+    19.9,
+    3.6,
+    55
+   ],
+   "dE76": 5.2,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     15.9,
+     23.9
+    ],
+    "a": [
+     -0.9,
+     5.1
+    ],
+    "b": [
+     -2.1,
+     7.9
+    ]
+   },
+   "nearest_measured": {
+    "klass": "black paper",
+    "colour": "black",
+    "lab": [
+     16.4,
+     0.1,
+     -0.9
+    ],
+    "dE76": 5.6
+   }
+  },
+  {
+   "ours": "#8b1e24",
+   "role": "paper",
+   "uses": [
+    "style silhouette: pieces"
+   ],
+   "lab": [
+    30.7,
+    45.3,
+    25.1
+   ],
+   "lch": [
+    30.7,
+    51.8,
+    29
+   ],
+   "proposed": "#892125",
+   "proposed_lab": [
+    30.7,
+    43.6,
+    24.3
+   ],
+   "proposed_lch": [
+    30.7,
+    50.0,
+    29
+   ],
+   "dE76": 1.8,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     26.7,
+     34.7
+    ],
+    "a": [
+     40.6,
+     46.6
+    ],
+    "b": [
+     19.3,
+     29.3
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper (filtered photo)",
+    "colour": "red",
+    "lab": [
+     29.5,
+     48.3,
+     30.0
+    ],
+    "dE76": 7.4
+   }
+  },
+  {
+   "ours": "#a07c14",
+   "role": "paper",
+   "uses": [
+    "style silhouette: pieces"
+   ],
+   "lab": [
+    54.0,
+    4.6,
+    55.6
+   ],
+   "lch": [
+    54.0,
+    55.8,
+    85
+   ],
+   "proposed": "#a07c1b",
+   "proposed_lab": [
+    54.0,
+    4.8,
+    53.5
+   ],
+   "proposed_lch": [
+    54.0,
+    53.7,
+    85
+   ],
+   "dE76": 2.1,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     50.0,
+     58.0
+    ],
+    "a": [
+     1.8,
+     7.8
+    ],
+    "b": [
+     48.5,
+     58.5
+    ]
+   },
+   "nearest_measured": {
+    "klass": "kraft bag, scanned",
+    "colour": "kraft(no white)",
+    "lab": [
+     64.6,
+     13.9,
+     35.8
+    ],
+    "dE76": 22.6
+   }
+  },
+  {
+   "ours": "#f7f3ec",
+   "role": "paper",
+   "uses": [
+    "style tissue: background"
+   ],
+   "lab": [
+    96.0,
+    0.1,
+    3.8
+   ],
+   "lch": [
+    96.0,
+    3.8,
+    88
+   ],
+   "proposed": "#f1ede6",
+   "proposed_lab": [
+    93.9,
+    0.1,
+    3.9
+   ],
+   "proposed_lch": [
+    93.9,
+    3.9,
+    88
+   ],
+   "dE76": 2.1,
+   "flags": [
+    "lighter than the estimated paper white"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     89.9,
+     95.5
+    ],
+    "a": [
+     -2.9,
+     3.1
+    ],
+    "b": [
+     -1.1,
+     8.9
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "protected",
+    "lab": [
+     62.5,
+     -15.1,
+     26.7
+    ],
+    "dE76": 41.7
+   }
+  },
+  {
+   "ours": "#ece8de",
+   "role": "paper",
+   "uses": [
+    "style tissue: background",
+    "craft box (cotton, buttons, yarn, pins, thread)"
+   ],
+   "lab": [
+    92.1,
+    -0.4,
+    5.3
+   ],
+   "lch": [
+    92.1,
+    5.3,
+    94
+   ],
+   "proposed": "#ece8de",
+   "proposed_lab": [
+    92.1,
+    -0.4,
+    5.3
+   ],
+   "proposed_lch": [
+    92.1,
+    5.3,
+    94
+   ],
+   "dE76": 0.0,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     88.1,
+     95.5
+    ],
+    "a": [
+     -3.4,
+     2.6
+    ],
+    "b": [
+     0.3,
+     10.3
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "protected",
+    "lab": [
+     62.5,
+     -15.1,
+     26.7
+    ],
+    "dE76": 39.3
+   }
+  },
+  {
+   "ours": "#d7263d",
+   "role": "paper",
+   "uses": [
+    "style tissue: pieces"
+   ],
+   "lab": [
+    47.2,
+    66.4,
+    32.9
+   ],
+   "lch": [
+    47.2,
+    74.1,
+    26
+   ],
+   "proposed": "#c73f47",
+   "proposed_lab": [
+    47.2,
+    54.2,
+    26.3
+   ],
+   "proposed_lch": [
+    47.2,
+    60.2,
+    26
+   ],
+   "dE76": 13.9,
+   "flags": [
+    "more saturated than the estimated matte limit"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     43.2,
+     51.2
+    ],
+    "a": [
+     51.2,
+     57.2
+    ],
+    "b": [
+     21.3,
+     31.3
+    ]
+   },
+   "nearest_measured": {
+    "klass": "textured craft card",
+    "colour": "red",
+    "lab": [
+     38.7,
+     56.0,
+     30.7
+    ],
+    "dE76": 9.7
+   }
+  },
+  {
+   "ours": "#f49d37",
+   "role": "paper",
+   "uses": [
+    "style tissue: pieces"
+   ],
+   "lab": [
+    72.0,
+    24.6,
+    63.3
+   ],
+   "lch": [
+    72.0,
+    67.9,
+    69
+   ],
+   "proposed": "#f29e3d",
+   "proposed_lab": [
+    72.0,
+    23.4,
+    60.8
+   ],
+   "proposed_lch": [
+    72.0,
+    65.2,
+    69
+   ],
+   "dE76": 2.7,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     68.0,
+     76.0
+    ],
+    "a": [
+     20.4,
+     26.4
+    ],
+    "b": [
+     55.8,
+     65.8
+    ]
+   },
+   "nearest_measured": {
+    "klass": "textured craft card",
+    "colour": "orange",
+    "lab": [
+     75.1,
+     14.8,
+     78.2
+    ],
+    "dE76": 19.6
+   }
+  },
+  {
+   "ours": "#1b98e0",
+   "role": "paper",
+   "uses": [
+    "style tissue: pieces"
+   ],
+   "lab": [
+    60.0,
+    -6.5,
+    -45.4
+   ],
+   "lch": [
+    60.0,
+    45.8,
+    262
+   ],
+   "proposed": "#3e97d7",
+   "proposed_lab": [
+    59.9,
+    -5.6,
+    -40.3
+   ],
+   "proposed_lch": [
+    59.9,
+    40.7,
+    262
+   ],
+   "dE76": 5.1,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     55.9,
+     63.9
+    ],
+    "a": [
+     -8.6,
+     -2.6
+    ],
+    "b": [
+     -45.3,
+     -35.3
+    ]
+   },
+   "nearest_measured": {
+    "klass": "craft card",
+    "colour": "blue",
+    "lab": [
+     46.6,
+     -0.7,
+     -41.1
+    ],
+    "dE76": 14.3
+   }
+  },
+  {
+   "ours": "#2e933c",
+   "role": "paper",
+   "uses": [
+    "style tissue: pieces"
+   ],
+   "lab": [
+    53.8,
+    -47.4,
+    37.2
+   ],
+   "lch": [
+    53.8,
+    60.2,
+    142
+   ],
+   "proposed": "#3c9158",
+   "proposed_lab": [
+    53.9,
+    -39.0,
+    22.8
+   ],
+   "proposed_lch": [
+    53.9,
+    45.1,
+    150
+   ],
+   "dE76": 16.7,
+   "flags": [
+    "more saturated than the estimated matte limit"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     49.9,
+     57.9
+    ],
+    "a": [
+     -42.0,
+     -36.0
+    ],
+    "b": [
+     17.8,
+     27.8
+    ]
+   },
+   "nearest_measured": {
+    "klass": "textured craft card",
+    "colour": "green",
+    "lab": [
+     43.2,
+     -38.9,
+     19.0
+    ],
+    "dE76": 11.4
+   }
+  },
+  {
+   "ours": "#f6d55c",
+   "role": "paper",
+   "uses": [
+    "style tissue: pieces"
+   ],
+   "lab": [
+    86.0,
+    -2.0,
+    62.4
+   ],
+   "lch": [
+    86.0,
+    62.4,
+    92
+   ],
+   "proposed": "#f5d562",
+   "proposed_lab": [
+    85.9,
+    -2.0,
+    59.7
+   ],
+   "proposed_lch": [
+    85.9,
+    59.7,
+    92
+   ],
+   "dE76": 2.7,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     81.9,
+     89.9
+    ],
+    "a": [
+     -5.0,
+     1.0
+    ],
+    "b": [
+     54.7,
+     64.7
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper (filtered photo)",
+    "colour": "yellow",
+    "lab": [
+     84.9,
+     -4.2,
+     68.9
+    ],
+    "dE76": 9.5
+   }
+  },
+  {
+   "ours": "#6a4c93",
+   "role": "paper",
+   "uses": [
+    "style tissue: pieces"
+   ],
+   "lab": [
+    38.4,
+    28.1,
+    -34.6
+   ],
+   "lch": [
+    38.4,
+    44.6,
+    309
+   ],
+   "proposed": "#694e8d",
+   "proposed_lab": [
+    38.5,
+    25.0,
+    -30.9
+   ],
+   "proposed_lch": [
+    38.5,
+    39.7,
+    309
+   ],
+   "dE76": 4.8,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     34.5,
+     42.5
+    ],
+    "a": [
+     22.0,
+     28.0
+    ],
+    "b": [
+     -35.9,
+     -25.9
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper (filtered photo)",
+    "colour": "purple",
+    "lab": [
+     46.3,
+     34.9,
+     -19.0
+    ],
+    "dE76": 17.3
+   }
+  },
+  {
+   "ours": "#0f4a22",
+   "role": "paper",
+   "uses": [
+    "letter preset: Gold & green"
+   ],
+   "lab": [
+    27.1,
+    -28.7,
+    18.6
+   ],
+   "lch": [
+    27.1,
+    34.2,
+    147
+   ],
+   "proposed": "#134a23",
+   "proposed_lab": [
+    27.2,
+    -27.7,
+    18.2
+   ],
+   "proposed_lch": [
+    27.2,
+    33.2,
+    147
+   ],
+   "dE76": 1.1,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     23.2,
+     31.2
+    ],
+    "a": [
+     -30.7,
+     -24.7
+    ],
+    "b": [
+     13.2,
+     23.2
+    ]
+   },
+   "nearest_measured": {
+    "klass": "craft card",
+    "colour": "darkgreen",
+    "lab": [
+     28.7,
+     -9.4,
+     14.6
+    ],
+    "dE76": 18.7
+   }
+  },
+  {
+   "ours": "#f7f5ef",
+   "role": "paper",
+   "uses": [
+    "letter preset: Ransom note",
+    "ransom scraps"
+   ],
+   "lab": [
+    96.5,
+    -0.4,
+    3.1
+   ],
+   "lch": [
+    96.5,
+    3.1,
+    97
+   ],
+   "proposed": "#f0eee8",
+   "proposed_lab": [
+    94.1,
+    -0.4,
+    3.1
+   ],
+   "proposed_lch": [
+    94.1,
+    3.2,
+    97
+   ],
+   "dE76": 2.4,
+   "flags": [
+    "lighter than the estimated paper white"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     90.1,
+     95.5
+    ],
+    "a": [
+     -3.4,
+     2.6
+    ],
+    "b": [
+     -1.9,
+     8.1
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "protected",
+    "lab": [
+     62.5,
+     -15.1,
+     26.7
+    ],
+    "dE76": 42.1
+   }
+  },
+  {
+   "ours": "#1d4f9a",
+   "role": "paper",
+   "uses": [
+    "letter preset: Ransom note"
+   ],
+   "lab": [
+    34.4,
+    11.9,
+    -45.7
+   ],
+   "lch": [
+    34.4,
+    47.2,
+    285
+   ],
+   "proposed": "#2d4f91",
+   "proposed_lab": [
+    34.4,
+    10.6,
+    -40.1
+   ],
+   "proposed_lch": [
+    34.4,
+    41.5,
+    285
+   ],
+   "dE76": 5.7,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     30.4,
+     38.4
+    ],
+    "a": [
+     7.6,
+     13.6
+    ],
+    "b": [
+     -45.1,
+     -35.1
+    ]
+   },
+   "nearest_measured": {
+    "klass": "textured craft card",
+    "colour": "blue",
+    "lab": [
+     31.2,
+     11.9,
+     -46.5
+    ],
+    "dE76": 7.2
+   }
+  },
+  {
+   "ours": "#f4d03f",
+   "role": "paper",
+   "uses": [
+    "letter preset: Ransom note",
+    "ransom scraps"
+   ],
+   "lab": [
+    84.3,
+    -1.7,
+    72.1
+   ],
+   "lch": [
+    84.3,
+    72.1,
+    91
+   ],
+   "proposed": "#f4d04a",
+   "proposed_lab": [
+    84.4,
+    -1.2,
+    68.1
+   ],
+   "proposed_lch": [
+    84.4,
+    68.1,
+    91
+   ],
+   "dE76": 4.0,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     80.4,
+     88.4
+    ],
+    "a": [
+     -4.2,
+     1.8
+    ],
+    "b": [
+     63.1,
+     73.1
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper (filtered photo)",
+    "colour": "yellow",
+    "lab": [
+     84.9,
+     -4.2,
+     68.9
+    ],
+    "dE76": 3.1
+   }
+  },
+  {
+   "ours": "#7fb3d5",
+   "role": "paper",
+   "uses": [
+    "letter preset: Frosty blues"
+   ],
+   "lab": [
+    70.6,
+    -8.4,
+    -22.6
+   ],
+   "lch": [
+    70.6,
+    24.1,
+    250
+   ],
+   "proposed": "#82b3d4",
+   "proposed_lab": [
+    70.7,
+    -7.9,
+    -21.8
+   ],
+   "proposed_lch": [
+    70.7,
+    23.2,
+    250
+   ],
+   "dE76": 0.9,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     66.7,
+     74.7
+    ],
+    "a": [
+     -10.9,
+     -4.9
+    ],
+    "b": [
+     -26.8,
+     -16.8
+    ]
+   },
+   "nearest_measured": {
+    "klass": "craft card",
+    "colour": "blue",
+    "lab": [
+     46.6,
+     -0.7,
+     -41.1
+    ],
+    "dE76": 31.7
+   }
+  },
+  {
+   "ours": "#3b5f8a",
+   "role": "paper",
+   "uses": [
+    "letter preset: Frosty blues"
+   ],
+   "lab": [
+    39.5,
+    0.6,
+    -27.8
+   ],
+   "lch": [
+    39.5,
+    27.8,
+    271
+   ],
+   "proposed": "#3d5f88",
+   "proposed_lab": [
+    39.5,
+    0.4,
+    -26.5
+   ],
+   "proposed_lch": [
+    39.5,
+    26.5,
+    271
+   ],
+   "dE76": 1.2,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     35.5,
+     43.5
+    ],
+    "a": [
+     -2.6,
+     3.4
+    ],
+    "b": [
+     -31.5,
+     -21.5
+    ]
+   },
+   "nearest_measured": {
+    "klass": "craft card",
+    "colour": "blue",
+    "lab": [
+     46.6,
+     -0.7,
+     -41.1
+    ],
+    "dE76": 16.2
+   }
+  },
+  {
+   "ours": "#d9ab3c",
+   "role": "paper",
+   "uses": [
+    "shape kit constants (gold, silver, red, green)"
+   ],
+   "lab": [
+    72.4,
+    5.9,
+    60.7
+   ],
+   "lch": [
+    72.4,
+    61.0,
+    84
+   ],
+   "proposed": "#d9ab42",
+   "proposed_lab": [
+    72.4,
+    6.2,
+    58.2
+   ],
+   "proposed_lch": [
+    72.4,
+    58.6,
+    84
+   ],
+   "dE76": 2.4,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     68.4,
+     76.4
+    ],
+    "a": [
+     3.2,
+     9.2
+    ],
+    "b": [
+     53.2,
+     63.2
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper (filtered photo)",
+    "colour": "yellow",
+    "lab": [
+     84.9,
+     -4.2,
+     68.9
+    ],
+    "dE76": 19.4
+   }
+  },
+  {
+   "ours": "#c3c6c9",
+   "role": "paper",
+   "uses": [
+    "shape kit constants (gold, silver, red, green)"
+   ],
+   "lab": [
+    79.7,
+    -0.5,
+    -1.9
+   ],
+   "lch": [
+    79.7,
+    1.9,
+    256
+   ],
+   "proposed": "#c3c6c9",
+   "proposed_lab": [
+    79.7,
+    -0.5,
+    -1.9
+   ],
+   "proposed_lch": [
+    79.7,
+    1.9,
+    256
+   ],
+   "dE76": 0.0,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     75.7,
+     83.7
+    ],
+    "a": [
+     -3.5,
+     2.5
+    ],
+    "b": [
+     -6.9,
+     3.1
+    ]
+   },
+   "nearest_measured": {
+    "klass": "kraft wrap",
+    "colour": "kraft(no white)",
+    "lab": [
+     56.6,
+     7.9,
+     21.4
+    ],
+    "dE76": 33.9
+   }
+  },
+  {
+   "ours": "#c8283a",
+   "role": "paper",
+   "uses": [
+    "shape kit constants (gold, silver, red, green)"
+   ],
+   "lab": [
+    44.4,
+    61.6,
+    30.7
+   ],
+   "lch": [
+    44.4,
+    68.8,
+    26
+   ],
+   "proposed": "#bd3941",
+   "proposed_lab": [
+    44.4,
+    53.0,
+    26.0
+   ],
+   "proposed_lch": [
+    44.4,
+    59.0,
+    26
+   ],
+   "dE76": 9.8,
+   "flags": [
+    "more saturated than the estimated matte limit"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     40.4,
+     48.4
+    ],
+    "a": [
+     50.0,
+     56.0
+    ],
+    "b": [
+     21.0,
+     31.0
+    ]
+   },
+   "nearest_measured": {
+    "klass": "textured craft card",
+    "colour": "red",
+    "lab": [
+     38.7,
+     56.0,
+     30.7
+    ],
+    "dE76": 8.0
+   }
+  },
+  {
+   "ours": "#22774a",
+   "role": "paper",
+   "uses": [
+    "shape kit constants (gold, silver, red, green)"
+   ],
+   "lab": [
+    44.3,
+    -36.3,
+    17.7
+   ],
+   "lch": [
+    44.3,
+    40.3,
+    154
+   ],
+   "proposed": "#29764c",
+   "proposed_lab": [
+    44.2,
+    -34.0,
+    16.4
+   ],
+   "proposed_lch": [
+    44.2,
+    37.7,
+    154
+   ],
+   "dE76": 2.6,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     40.2,
+     48.2
+    ],
+    "a": [
+     -37.0,
+     -31.0
+    ],
+    "b": [
+     11.4,
+     21.4
+    ]
+   },
+   "nearest_measured": {
+    "klass": "textured craft card",
+    "colour": "green",
+    "lab": [
+     43.2,
+     -38.9,
+     19.0
+    ],
+    "dE76": 5.6
+   }
+  },
+  {
+   "ours": "#e8e1cf",
+   "role": "paper",
+   "uses": [
+    "ransom scraps"
+   ],
+   "lab": [
+    89.6,
+    -0.7,
+    9.7
+   ],
+   "lch": [
+    89.6,
+    9.7,
+    94
+   ],
+   "proposed": "#e8e1d0",
+   "proposed_lab": [
+    89.7,
+    -0.5,
+    9.2
+   ],
+   "proposed_lch": [
+    89.7,
+    9.2,
+    93
+   ],
+   "dE76": 0.5,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     85.7,
+     93.7
+    ],
+    "a": [
+     -3.5,
+     2.5
+    ],
+    "b": [
+     4.2,
+     14.2
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "protected",
+    "lab": [
+     62.5,
+     -15.1,
+     26.7
+    ],
+    "dE76": 35.5
+   }
+  },
+  {
+   "ours": "#161616",
+   "role": "paper",
+   "uses": [
+    "ransom scraps"
+   ],
+   "lab": [
+    7.2,
+    0.0,
+    0.0
+   ],
+   "lch": [
+    7.2,
+    0.0,
+    0
+   ],
+   "proposed": "#2c2c2d",
+   "proposed_lab": [
+    18.0,
+    0.2,
+    -0.6
+   ],
+   "proposed_lch": [
+    18.0,
+    0.7,
+    290
+   ],
+   "dE76": 10.8,
+   "flags": [
+    "darker than any measured black paper"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     14.0,
+     22.0
+    ],
+    "a": [
+     -2.8,
+     3.2
+    ],
+    "b": [
+     -5.6,
+     4.4
+    ]
+   },
+   "nearest_measured": {
+    "klass": "black paper",
+    "colour": "black",
+    "lab": [
+     16.4,
+     0.1,
+     -0.9
+    ],
+    "dE76": 1.7
+   }
+  },
+  {
+   "ours": "#c8202c",
+   "role": "paper",
+   "uses": [
+    "ransom scraps",
+    "glitter"
+   ],
+   "lab": [
+    43.5,
+    63.0,
+    37.9
+   ],
+   "lch": [
+    43.5,
+    73.5,
+    31
+   ],
+   "proposed": "#ba3836",
+   "proposed_lab": [
+    43.6,
+    51.8,
+    31.4
+   ],
+   "proposed_lch": [
+    43.6,
+    60.6,
+    31
+   ],
+   "dE76": 12.9,
+   "flags": [
+    "more saturated than the estimated matte limit"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     39.6,
+     47.6
+    ],
+    "a": [
+     48.8,
+     54.8
+    ],
+    "b": [
+     26.4,
+     36.4
+    ]
+   },
+   "nearest_measured": {
+    "klass": "textured craft card",
+    "colour": "red",
+    "lab": [
+     38.7,
+     56.0,
+     30.7
+    ],
+    "dE76": 6.5
+   }
+  },
+  {
+   "ours": "#2a5db0",
+   "role": "paper",
+   "uses": [
+    "ransom scraps"
+   ],
+   "lab": [
+    40.3,
+    12.8,
+    -49.2
+   ],
+   "lch": [
+    40.3,
+    50.8,
+    285
+   ],
+   "proposed": "#3e5da2",
+   "proposed_lab": [
+    40.3,
+    10.9,
+    -40.8
+   ],
+   "proposed_lch": [
+    40.3,
+    42.2,
+    285
+   ],
+   "dE76": 8.6,
+   "flags": [
+    "more saturated than the estimated matte limit"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     36.3,
+     44.3
+    ],
+    "a": [
+     7.9,
+     13.9
+    ],
+    "b": [
+     -45.8,
+     -35.8
+    ]
+   },
+   "nearest_measured": {
+    "klass": "craft card",
+    "colour": "blue",
+    "lab": [
+     41.0,
+     6.8,
+     -42.9
+    ],
+    "dE76": 4.6
+   }
+  },
+  {
+   "ours": "#ef7fa8",
+   "role": "paper",
+   "uses": [
+    "ransom scraps"
+   ],
+   "lab": [
+    66.8,
+    47.4,
+    -2.2
+   ],
+   "lch": [
+    66.8,
+    47.5,
+    357
+   ],
+   "proposed": "#ec81a8",
+   "proposed_lab": [
+    66.8,
+    45.4,
+    -2.2
+   ],
+   "proposed_lch": [
+    66.8,
+    45.5,
+    357
+   ],
+   "dE76": 2.0,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     62.8,
+     70.8
+    ],
+    "a": [
+     42.4,
+     48.4
+    ],
+    "b": [
+     -7.2,
+     2.8
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper (filtered photo)",
+    "colour": "purple",
+    "lab": [
+     46.3,
+     34.9,
+     -19.0
+    ],
+    "dE76": 28.5
+   }
+  },
+  {
+   "ours": "#c9a77c",
+   "role": "paper",
+   "uses": [
+    "ransom scraps"
+   ],
+   "lab": [
+    70.5,
+    6.5,
+    26.9
+   ],
+   "lch": [
+    70.5,
+    27.7,
+    76
+   ],
+   "proposed": "#c8a77e",
+   "proposed_lab": [
+    70.5,
+    6.3,
+    25.7
+   ],
+   "proposed_lch": [
+    70.5,
+    26.5,
+    76
+   ],
+   "dE76": 1.2,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     66.5,
+     74.5
+    ],
+    "a": [
+     3.3,
+     9.3
+    ],
+    "b": [
+     20.7,
+     30.7
+    ]
+   },
+   "nearest_measured": {
+    "klass": "kraft bag, scanned",
+    "colour": "kraft(no white)",
+    "lab": [
+     64.6,
+     13.9,
+     35.8
+    ],
+    "dE76": 13.9
+   }
+  },
+  {
+   "ours": "#3b2c4f",
+   "role": "paper",
+   "uses": [
+    "ransom scraps"
+   ],
+   "lab": [
+    21.2,
+    15.3,
+    -19.0
+   ],
+   "lch": [
+    21.2,
+    24.4,
+    309
+   ],
+   "proposed": "#3c2e4f",
+   "proposed_lab": [
+    21.9,
+    14.3,
+    -17.9
+   ],
+   "proposed_lch": [
+    21.9,
+    22.9,
+    309
+   ],
+   "dE76": 1.6,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     17.9,
+     25.9
+    ],
+    "a": [
+     11.3,
+     17.3
+    ],
+    "b": [
+     -22.9,
+     -12.9
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper (filtered photo)",
+    "colour": "navy",
+    "lab": [
+     25.9,
+     12.4,
+     -24.6
+    ],
+    "dE76": 8.0
+   }
+  },
+  {
+   "ours": "#c0587e",
+   "role": "paper",
+   "uses": [
+    "ransom scraps"
+   ],
+   "lab": [
+    51.5,
+    45.7,
+    -1.0
+   ],
+   "lch": [
+    51.5,
+    45.7,
+    359
+   ],
+   "proposed": "#be5a7e",
+   "proposed_lab": [
+    51.6,
+    44.0,
+    -0.9
+   ],
+   "proposed_lch": [
+    51.6,
+    44.0,
+    359
+   ],
+   "dE76": 1.7,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     47.6,
+     55.6
+    ],
+    "a": [
+     41.0,
+     47.0
+    ],
+    "b": [
+     -5.9,
+     4.1
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper (filtered photo)",
+    "colour": "purple",
+    "lab": [
+     46.3,
+     34.9,
+     -19.0
+    ],
+    "dE76": 20.9
+   }
+  },
+  {
+   "ours": "#203b2a",
+   "role": "paper",
+   "uses": [
+    "ransom scraps"
+   ],
+   "lab": [
+    22.3,
+    -14.9,
+    7.4
+   ],
+   "lch": [
+    22.3,
+    16.6,
+    154
+   ],
+   "proposed": "#213b2b",
+   "proposed_lab": [
+    22.4,
+    -14.3,
+    6.8
+   ],
+   "proposed_lch": [
+    22.4,
+    15.9,
+    154
+   ],
+   "dE76": 0.8,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     18.4,
+     26.4
+    ],
+    "a": [
+     -17.3,
+     -11.3
+    ],
+    "b": [
+     1.8,
+     11.8
+    ]
+   },
+   "nearest_measured": {
+    "klass": "craft card",
+    "colour": "darkgreen",
+    "lab": [
+     25.7,
+     -8.5,
+     9.8
+    ],
+    "dE76": 7.3
+   }
+  },
+  {
+   "ours": "#6d9b58",
+   "role": "paper",
+   "uses": [
+    "ransom scraps"
+   ],
+   "lab": [
+    59.3,
+    -28.4,
+    30.2
+   ],
+   "lch": [
+    59.3,
+    41.5,
+    133
+   ],
+   "proposed": "#6f9a5a",
+   "proposed_lab": [
+    59.2,
+    -26.9,
+    29.0
+   ],
+   "proposed_lch": [
+    59.2,
+    39.5,
+    133
+   ],
+   "dE76": 2.0,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     55.2,
+     63.2
+    ],
+    "a": [
+     -29.9,
+     -23.9
+    ],
+    "b": [
+     24.0,
+     34.0
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "protected",
+    "lab": [
+     62.5,
+     -15.1,
+     26.7
+    ],
+    "dE76": 12.5
+   }
+  },
+  {
+   "ours": "#f6e0b5",
+   "role": "paper",
+   "uses": [
+    "ransom scraps"
+   ],
+   "lab": [
+    90.0,
+    1.1,
+    23.8
+   ],
+   "lch": [
+    90.0,
+    23.9,
+    87
+   ],
+   "proposed": "#f6e0b7",
+   "proposed_lab": [
+    90.0,
+    1.4,
+    22.9
+   ],
+   "proposed_lch": [
+    90.0,
+    22.9,
+    87
+   ],
+   "dE76": 1.0,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     86.0,
+     94.0
+    ],
+    "a": [
+     -1.6,
+     4.4
+    ],
+    "b": [
+     17.9,
+     27.9
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "faded",
+    "lab": [
+     66.3,
+     -11.2,
+     33.9
+    ],
+    "dE76": 29.0
+   }
+  },
+  {
+   "ours": "#d9864a",
+   "role": "paper",
+   "uses": [
+    "ransom scraps"
+   ],
+   "lab": [
+    63.6,
+    26.5,
+    45.0
+   ],
+   "lch": [
+    63.6,
+    52.2,
+    59
+   ],
+   "proposed": "#d8874e",
+   "proposed_lab": [
+    63.7,
+    25.8,
+    43.1
+   ],
+   "proposed_lch": [
+    63.7,
+    50.2,
+    59
+   ],
+   "dE76": 2.0,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     59.7,
+     67.7
+    ],
+    "a": [
+     22.8,
+     28.8
+    ],
+    "b": [
+     38.1,
+     48.1
+    ]
+   },
+   "nearest_measured": {
+    "klass": "kraft bag, scanned",
+    "colour": "kraft(no white)",
+    "lab": [
+     64.6,
+     13.9,
+     35.8
+    ],
+    "dE76": 14.0
+   }
+  },
+  {
+   "ours": "#9fb7c9",
+   "role": "paper",
+   "uses": [
+    "ransom scraps"
+   ],
+   "lab": [
+    73.2,
+    -4.3,
+    -11.8
+   ],
+   "lch": [
+    73.2,
+    12.6,
+    250
+   ],
+   "proposed": "#a0b7c8",
+   "proposed_lab": [
+    73.2,
+    -4.2,
+    -11.2
+   ],
+   "proposed_lch": [
+    73.2,
+    12.0,
+    249
+   ],
+   "dE76": 0.6,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     69.2,
+     77.2
+    ],
+    "a": [
+     -7.2,
+     -1.2
+    ],
+    "b": [
+     -16.2,
+     -6.2
+    ]
+   },
+   "nearest_measured": {
+    "klass": "kraft wrap",
+    "colour": "kraft(no white)",
+    "lab": [
+     56.6,
+     7.9,
+     21.4
+    ],
+    "dE76": 38.6
+   }
+  },
+  {
+   "ours": "#fbf8f1",
+   "role": "paper",
+   "uses": [
+    "letter backing papers"
+   ],
+   "lab": [
+    97.6,
+    -0.2,
+    3.7
+   ],
+   "lch": [
+    97.6,
+    3.7,
+    93
+   ],
+   "proposed": "#f2efe8",
+   "proposed_lab": [
+    94.5,
+    -0.2,
+    3.7
+   ],
+   "proposed_lch": [
+    94.5,
+    3.7,
+    93
+   ],
+   "dE76": 3.1,
+   "flags": [
+    "lighter than the estimated paper white"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     90.5,
+     95.5
+    ],
+    "a": [
+     -3.2,
+     2.8
+    ],
+    "b": [
+     -1.3,
+     8.7
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "protected",
+    "lab": [
+     62.5,
+     -15.1,
+     26.7
+    ],
+    "dE76": 42.1
+   }
+  },
+  {
+   "ours": "#23331f",
+   "role": "paper",
+   "uses": [
+    "letter backing papers"
+   ],
+   "lab": [
+    19.3,
+    -11.4,
+    10.6
+   ],
+   "lch": [
+    19.3,
+    15.6,
+    137
+   ],
+   "proposed": "#283724",
+   "proposed_lab": [
+    21.2,
+    -10.7,
+    10.0
+   ],
+   "proposed_lch": [
+    21.2,
+    14.6,
+    137
+   ],
+   "dE76": 2.2,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     17.2,
+     25.2
+    ],
+    "a": [
+     -13.7,
+     -7.7
+    ],
+    "b": [
+     5.0,
+     15.0
+    ]
+   },
+   "nearest_measured": {
+    "klass": "craft card",
+    "colour": "darkgreen",
+    "lab": [
+     25.7,
+     -8.5,
+     9.8
+    ],
+    "dE76": 5.0
+   }
+  },
+  {
+   "ours": "#b78a58",
+   "role": "paper",
+   "uses": [
+    "letter backing papers"
+   ],
+   "lab": [
+    60.7,
+    11.1,
+    33.3
+   ],
+   "lch": [
+    60.7,
+    35.1,
+    72
+   ],
+   "proposed": "#b58a5a",
+   "proposed_lab": [
+    60.6,
+    10.4,
+    31.9
+   ],
+   "proposed_lch": [
+    60.6,
+    33.6,
+    72
+   ],
+   "dE76": 1.5,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     56.6,
+     64.6
+    ],
+    "a": [
+     7.4,
+     13.4
+    ],
+    "b": [
+     26.9,
+     36.9
+    ]
+   },
+   "nearest_measured": {
+    "klass": "kraft bag, scanned",
+    "colour": "kraft(no white)",
+    "lab": [
+     64.6,
+     13.9,
+     35.8
+    ],
+    "dE76": 6.6
+   }
+  },
+  {
+   "ours": "#e9b44c",
+   "role": "paper",
+   "uses": [
+    "envelopes"
+   ],
+   "lab": [
+    76.4,
+    8.8,
+    58.6
+   ],
+   "lch": [
+    76.4,
+    59.3,
+    81
+   ],
+   "proposed": "#e9b451",
+   "proposed_lab": [
+    76.4,
+    9.1,
+    56.4
+   ],
+   "proposed_lch": [
+    76.4,
+    57.1,
+    81
+   ],
+   "dE76": 2.2,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     72.4,
+     80.4
+    ],
+    "a": [
+     6.1,
+     12.1
+    ],
+    "b": [
+     51.4,
+     61.4
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper (filtered photo)",
+    "colour": "yellow",
+    "lab": [
+     84.9,
+     -4.2,
+     68.9
+    ],
+    "dE76": 20.1
+   }
+  },
+  {
+   "ours": "#efc36a",
+   "role": "paper",
+   "uses": [
+    "envelopes"
+   ],
+   "lab": [
+    81.0,
+    5.4,
+    50.1
+   ],
+   "lch": [
+    81.0,
+    50.4,
+    84
+   ],
+   "proposed": "#eec36e",
+   "proposed_lab": [
+    80.9,
+    5.3,
+    48.0
+   ],
+   "proposed_lch": [
+    80.9,
+    48.3,
+    84
+   ],
+   "dE76": 2.0,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     76.9,
+     84.9
+    ],
+    "a": [
+     2.3,
+     8.3
+    ],
+    "b": [
+     43.0,
+     53.0
+    ]
+   },
+   "nearest_measured": {
+    "klass": "kraft bag, scanned",
+    "colour": "kraft(no white)",
+    "lab": [
+     64.6,
+     13.9,
+     35.8
+    ],
+    "dE76": 22.1
+   }
+  },
+  {
+   "ours": "#a9c9da",
+   "role": "paper",
+   "uses": [
+    "envelopes"
+   ],
+   "lab": [
+    79.2,
+    -7.0,
+    -12.0
+   ],
+   "lch": [
+    79.2,
+    13.9,
+    240
+   ],
+   "proposed": "#aac9d9",
+   "proposed_lab": [
+    79.2,
+    -6.9,
+    -11.4
+   ],
+   "proposed_lch": [
+    79.2,
+    13.3,
+    239
+   ],
+   "dE76": 0.6,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     75.2,
+     83.2
+    ],
+    "a": [
+     -9.9,
+     -3.9
+    ],
+    "b": [
+     -16.4,
+     -6.4
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper",
+    "colour": "green",
+    "lab": [
+     64.0,
+     -39.9,
+     10.3
+    ],
+    "dE76": 42.3
+   }
+  },
+  {
+   "ours": "#c3dae6",
+   "role": "paper",
+   "uses": [
+    "envelopes"
+   ],
+   "lab": [
+    85.7,
+    -5.2,
+    -8.5
+   ],
+   "lch": [
+    85.7,
+    9.9,
+    238
+   ],
+   "proposed": "#c4dae5",
+   "proposed_lab": [
+    85.8,
+    -5.1,
+    -7.9
+   ],
+   "proposed_lch": [
+    85.8,
+    9.4,
+    237
+   ],
+   "dE76": 0.6,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     81.8,
+     89.8
+    ],
+    "a": [
+     -8.1,
+     -2.1
+    ],
+    "b": [
+     -12.9,
+     -2.9
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "protected",
+    "lab": [
+     62.5,
+     -15.1,
+     26.7
+    ],
+    "dE76": 42.9
+   }
+  },
+  {
+   "ours": "#b79468",
+   "role": "paper",
+   "uses": [
+    "envelopes"
+   ],
+   "lab": [
+    63.5,
+    7.2,
+    28.2
+   ],
+   "lch": [
+    63.5,
+    29.1,
+    76
+   ],
+   "proposed": "#b6946a",
+   "proposed_lab": [
+    63.5,
+    7.0,
+    27.0
+   ],
+   "proposed_lch": [
+    63.5,
+    27.9,
+    75
+   ],
+   "dE76": 1.2,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     59.5,
+     67.5
+    ],
+    "a": [
+     4.0,
+     10.0
+    ],
+    "b": [
+     22.0,
+     32.0
+    ]
+   },
+   "nearest_measured": {
+    "klass": "kraft wrap",
+    "colour": "kraft(no white)",
+    "lab": [
+     56.6,
+     7.9,
+     21.4
+    ],
+    "dE76": 8.9
+   }
+  },
+  {
+   "ours": "#cbb08a",
+   "role": "paper",
+   "uses": [
+    "envelopes"
+   ],
+   "lab": [
+    73.3,
+    4.1,
+    23.1
+   ],
+   "lch": [
+    73.3,
+    23.5,
+    80
+   ],
+   "proposed": "#cab08c",
+   "proposed_lab": [
+    73.2,
+    4.0,
+    21.9
+   ],
+   "proposed_lch": [
+    73.2,
+    22.3,
+    80
+   ],
+   "dE76": 1.2,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     69.2,
+     77.2
+    ],
+    "a": [
+     1.0,
+     7.0
+    ],
+    "b": [
+     16.9,
+     26.9
+    ]
+   },
+   "nearest_measured": {
+    "klass": "kraft wrap",
+    "colour": "kraft(no white)",
+    "lab": [
+     56.6,
+     7.9,
+     21.4
+    ],
+    "dE76": 17.1
+   }
+  },
+  {
+   "ours": "#e8dfca",
+   "role": "paper",
+   "uses": [
+    "envelopes"
+   ],
+   "lab": [
+    89.0,
+    -0.4,
+    11.4
+   ],
+   "lch": [
+    89.0,
+    11.4,
+    92
+   ],
+   "proposed": "#e8dfcb",
+   "proposed_lab": [
+    89.0,
+    -0.3,
+    10.9
+   ],
+   "proposed_lch": [
+    89.0,
+    10.9,
+    91
+   ],
+   "dE76": 0.5,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     85.0,
+     93.0
+    ],
+    "a": [
+     -3.3,
+     2.7
+    ],
+    "b": [
+     5.9,
+     15.9
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "faded",
+    "lab": [
+     66.3,
+     -11.2,
+     33.9
+    ],
+    "dE76": 34.1
+   }
+  },
+  {
+   "ours": "#f0eadc",
+   "role": "paper",
+   "uses": [
+    "envelopes"
+   ],
+   "lab": [
+    92.8,
+    -0.4,
+    7.5
+   ],
+   "lch": [
+    92.8,
+    7.5,
+    93
+   ],
+   "proposed": "#f0eadc",
+   "proposed_lab": [
+    92.8,
+    -0.4,
+    7.5
+   ],
+   "proposed_lch": [
+    92.8,
+    7.5,
+    93
+   ],
+   "dE76": 0.0,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     88.8,
+     95.5
+    ],
+    "a": [
+     -3.4,
+     2.6
+    ],
+    "b": [
+     2.5,
+     12.5
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "protected",
+    "lab": [
+     62.5,
+     -15.1,
+     26.7
+    ],
+    "dE76": 38.8
+   }
+  },
+  {
+   "ours": "#f3c34a",
+   "role": "paper",
+   "uses": [
+    "candle tissue"
+   ],
+   "lab": [
+    81.1,
+    5.0,
+    64.6
+   ],
+   "lch": [
+    81.1,
+    64.8,
+    86
+   ],
+   "proposed": "#f1c450",
+   "proposed_lab": [
+    81.2,
+    4.0,
+    62.2
+   ],
+   "proposed_lch": [
+    81.2,
+    62.3,
+    86
+   ],
+   "dE76": 2.7,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     77.2,
+     85.2
+    ],
+    "a": [
+     1.0,
+     7.0
+    ],
+    "b": [
+     57.2,
+     67.2
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper (filtered photo)",
+    "colour": "yellow",
+    "lab": [
+     84.9,
+     -4.2,
+     68.9
+    ],
+    "dE76": 11.2
+   }
+  },
+  {
+   "ours": "#e2574c",
+   "role": "paper",
+   "uses": [
+    "candle tissue"
+   ],
+   "lab": [
+    55.6,
+    53.4,
+    34.8
+   ],
+   "lch": [
+    55.6,
+    63.8,
+    33
+   ],
+   "proposed": "#dc5d51",
+   "proposed_lab": [
+    55.7,
+    48.9,
+    31.9
+   ],
+   "proposed_lch": [
+    55.7,
+    58.4,
+    33
+   ],
+   "dE76": 5.3,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     51.7,
+     59.7
+    ],
+    "a": [
+     45.9,
+     51.9
+    ],
+    "b": [
+     26.9,
+     36.9
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper",
+    "colour": "orange",
+    "lab": [
+     67.7,
+     49.8,
+     42.9
+    ],
+    "dE76": 16.3
+   }
+  },
+  {
+   "ours": "#7fb069",
+   "role": "paper",
+   "uses": [
+    "candle tissue"
+   ],
+   "lab": [
+    67.0,
+    -29.6,
+    31.3
+   ],
+   "lch": [
+    67.0,
+    43.1,
+    133
+   ],
+   "proposed": "#81b06b",
+   "proposed_lab": [
+    67.1,
+    -28.6,
+    30.4
+   ],
+   "proposed_lch": [
+    67.1,
+    41.8,
+    133
+   ],
+   "dE76": 1.3,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     63.1,
+     71.1
+    ],
+    "a": [
+     -31.6,
+     -25.6
+    ],
+    "b": [
+     25.4,
+     35.4
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "protected",
+    "lab": [
+     62.5,
+     -15.1,
+     26.7
+    ],
+    "dE76": 14.8
+   }
+  },
+  {
+   "ours": "#5b9bd5",
+   "role": "paper",
+   "uses": [
+    "candle tissue"
+   ],
+   "lab": [
+    62.1,
+    -3.6,
+    -35.8
+   ],
+   "lch": [
+    62.1,
+    36.0,
+    264
+   ],
+   "proposed": "#5f9bd3",
+   "proposed_lab": [
+    62.2,
+    -3.4,
+    -34.5
+   ],
+   "proposed_lch": [
+    62.2,
+    34.7,
+    264
+   ],
+   "dE76": 1.3,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     58.2,
+     66.2
+    ],
+    "a": [
+     -6.4,
+     -0.4
+    ],
+    "b": [
+     -39.5,
+     -29.5
+    ]
+   },
+   "nearest_measured": {
+    "klass": "craft card",
+    "colour": "blue",
+    "lab": [
+     46.6,
+     -0.7,
+     -41.1
+    ],
+    "dE76": 17.1
+   }
+  },
+  {
+   "ours": "#b48ad6",
+   "role": "paper",
+   "uses": [
+    "candle tissue"
+   ],
+   "lab": [
+    63.9,
+    30.2,
+    -33.0
+   ],
+   "lch": [
+    63.9,
+    44.7,
+    313
+   ],
+   "proposed": "#b28ccf",
+   "proposed_lab": [
+    63.9,
+    27.0,
+    -29.1
+   ],
+   "proposed_lch": [
+    63.9,
+    39.7,
+    313
+   ],
+   "dE76": 5.1,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     59.9,
+     67.9
+    ],
+    "a": [
+     24.0,
+     30.0
+    ],
+    "b": [
+     -34.1,
+     -24.1
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper (filtered photo)",
+    "colour": "purple",
+    "lab": [
+     46.3,
+     34.9,
+     -19.0
+    ],
+    "dE76": 21.8
+   }
+  },
+  {
+   "ours": "#f4a6b8",
+   "role": "paper",
+   "uses": [
+    "candle tissue"
+   ],
+   "lab": [
+    76.0,
+    31.2,
+    2.5
+   ],
+   "lch": [
+    76.0,
+    31.3,
+    5
+   ],
+   "proposed": "#f2a7b8",
+   "proposed_lab": [
+    76.1,
+    29.9,
+    2.5
+   ],
+   "proposed_lch": [
+    76.1,
+    30.1,
+    5
+   ],
+   "dE76": 1.2,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     72.1,
+     80.1
+    ],
+    "a": [
+     26.9,
+     32.9
+    ],
+    "b": [
+     -2.5,
+     7.5
+    ]
+   },
+   "nearest_measured": {
+    "klass": "kraft wrap",
+    "colour": "kraft(no white)",
+    "lab": [
+     56.6,
+     7.9,
+     21.4
+    ],
+    "dE76": 34.9
+   }
+  },
+  {
+   "ours": "#fbf6e8",
+   "role": "paper",
+   "uses": [
+    "candle tissue"
+   ],
+   "lab": [
+    96.9,
+    -0.7,
+    7.3
+   ],
+   "lch": [
+    96.9,
+    7.4,
+    95
+   ],
+   "proposed": "#f3eee0",
+   "proposed_lab": [
+    94.1,
+    -0.7,
+    7.4
+   ],
+   "proposed_lch": [
+    94.1,
+    7.4,
+    95
+   ],
+   "dE76": 2.8,
+   "flags": [
+    "lighter than the estimated paper white"
+   ],
+   "range_daycare_sheets": {
+    "L": [
+     90.1,
+     95.5
+    ],
+    "a": [
+     -3.7,
+     2.3
+    ],
+    "b": [
+     2.4,
+     12.4
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "protected",
+    "lab": [
+     62.5,
+     -15.1,
+     26.7
+    ],
+    "dE76": 39.8
+   }
+  },
+  {
+   "ours": "#e9a86b",
+   "role": "paper",
+   "uses": [
+    "hand cut-outs"
+   ],
+   "lab": [
+    73.8,
+    17.3,
+    40.7
+   ],
+   "lch": [
+    73.8,
+    44.2,
+    67
+   ],
+   "proposed": "#e7a96e",
+   "proposed_lab": [
+    73.9,
+    16.2,
+    39.2
+   ],
+   "proposed_lch": [
+    73.9,
+    42.4,
+    68
+   ],
+   "dE76": 1.9,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     69.9,
+     77.9
+    ],
+    "a": [
+     13.2,
+     19.2
+    ],
+    "b": [
+     34.2,
+     44.2
+    ]
+   },
+   "nearest_measured": {
+    "klass": "kraft bag, scanned",
+    "colour": "kraft(no white)",
+    "lab": [
+     64.6,
+     13.9,
+     35.8
+    ],
+    "dE76": 10.1
+   }
+  },
+  {
+   "ours": "#7fa9d6",
+   "role": "paper",
+   "uses": [
+    "hand cut-outs"
+   ],
+   "lab": [
+    67.8,
+    -2.7,
+    -27.3
+   ],
+   "lch": [
+    67.8,
+    27.4,
+    264
+   ],
+   "proposed": "#81a9d4",
+   "proposed_lab": [
+    67.9,
+    -2.7,
+    -26.1
+   ],
+   "proposed_lch": [
+    67.9,
+    26.3,
+    264
+   ],
+   "dE76": 1.2,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     63.9,
+     71.9
+    ],
+    "a": [
+     -5.7,
+     0.3
+    ],
+    "b": [
+     -31.1,
+     -21.1
+    ]
+   },
+   "nearest_measured": {
+    "klass": "craft card",
+    "colour": "blue",
+    "lab": [
+     46.6,
+     -0.7,
+     -41.1
+    ],
+    "dE76": 26.1
+   }
+  },
+  {
+   "ours": "#93bf7d",
+   "role": "paper",
+   "uses": [
+    "hand cut-outs"
+   ],
+   "lab": [
+    72.9,
+    -26.8,
+    28.7
+   ],
+   "lch": [
+    72.9,
+    39.3,
+    133
+   ],
+   "proposed": "#95bf7f",
+   "proposed_lab": [
+    73.0,
+    -25.8,
+    27.9
+   ],
+   "proposed_lch": [
+    73.0,
+    38.0,
+    133
+   ],
+   "dE76": 1.3,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     69.0,
+     77.0
+    ],
+    "a": [
+     -28.8,
+     -22.8
+    ],
+    "b": [
+     22.9,
+     32.9
+    ]
+   },
+   "nearest_measured": {
+    "klass": "school paper, green, scanned",
+    "colour": "protected",
+    "lab": [
+     62.5,
+     -15.1,
+     26.7
+    ],
+    "dE76": 15.0
+   }
+  },
+  {
+   "ours": "#eba0b4",
+   "role": "paper",
+   "uses": [
+    "hand cut-outs"
+   ],
+   "lab": [
+    73.6,
+    30.6,
+    1.1
+   ],
+   "lch": [
+    73.6,
+    30.6,
+    2
+   ],
+   "proposed": "#e9a1b4",
+   "proposed_lab": [
+    73.6,
+    29.3,
+    1.0
+   ],
+   "proposed_lch": [
+    73.6,
+    29.4,
+    2
+   ],
+   "dE76": 1.2,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     69.6,
+     77.6
+    ],
+    "a": [
+     26.3,
+     32.3
+    ],
+    "b": [
+     -4.0,
+     6.0
+    ]
+   },
+   "nearest_measured": {
+    "klass": "kraft wrap",
+    "colour": "kraft(no white)",
+    "lab": [
+     56.6,
+     7.9,
+     21.4
+    ],
+    "dE76": 34.1
+   }
+  },
+  {
+   "ours": "#c79f72",
+   "role": "paper",
+   "uses": [
+    "hand cut-outs"
+   ],
+   "lab": [
+    68.1,
+    8.9,
+    29.1
+   ],
+   "lch": [
+    68.1,
+    30.4,
+    73
+   ],
+   "proposed": "#c69f74",
+   "proposed_lab": [
+    68.1,
+    8.7,
+    27.9
+   ],
+   "proposed_lch": [
+    68.1,
+    29.2,
+    73
+   ],
+   "dE76": 1.2,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     64.1,
+     72.1
+    ],
+    "a": [
+     5.7,
+     11.7
+    ],
+    "b": [
+     22.9,
+     32.9
+    ]
+   },
+   "nearest_measured": {
+    "klass": "kraft bag, scanned",
+    "colour": "kraft(no white)",
+    "lab": [
+     64.6,
+     13.9,
+     35.8
+    ],
+    "dE76": 10.1
+   }
+  },
+  {
+   "ours": "#b9d3ea",
+   "role": "paper",
+   "uses": [
+    "snowflake"
+   ],
+   "lab": [
+    83.4,
+    -3.8,
+    -14.2
+   ],
+   "lch": [
+    83.4,
+    14.7,
+    255
+   ],
+   "proposed": "#bad3e9",
+   "proposed_lab": [
+    83.4,
+    -3.7,
+    -13.6
+   ],
+   "proposed_lch": [
+    83.4,
+    14.1,
+    255
+   ],
+   "dE76": 0.6,
+   "flags": [],
+   "range_daycare_sheets": {
+    "L": [
+     79.4,
+     87.4
+    ],
+    "a": [
+     -6.7,
+     -0.7
+    ],
+    "b": [
+     -18.6,
+     -8.6
+    ]
+   },
+   "nearest_measured": {
+    "klass": "kraft wrap",
+    "colour": "kraft(no white)",
+    "lab": [
+     56.6,
+     7.9,
+     21.4
+    ],
+    "dE76": 45.6
+   }
+  },
+  {
+   "ours": "#c81e32",
+   "role": "pen",
+   "uses": [
+    "drawing default crayon"
+   ],
+   "lab": [
+    43.4,
+    63.6,
+    34.3
+   ],
+   "lch": [
+    43.4,
+    72.3,
+    28
+   ],
+   "proposed": "#bc343a",
+   "proposed_lab": [
+    43.4,
+    54.2,
+    29.0
+   ],
+   "proposed_lch": [
+    43.4,
+    61.4,
+    28
+   ],
+   "dE76": 10.9,
+   "flags": [
+    "more saturated than the estimated matte limit"
+   ]
+  },
+  {
+   "ours": "#1c3f94",
+   "role": "pen",
+   "uses": [
+    "pen swatches"
+   ],
+   "lab": [
+    29.3,
+    20.3,
+    -50.3
+   ],
+   "lch": [
+    29.3,
+    54.2,
+    292
+   ],
+   "proposed": "#2f4085",
+   "proposed_lab": [
+    29.3,
+    16.6,
+    -40.9
+   ],
+   "proposed_lch": [
+    29.3,
+    44.1,
+    292
+   ],
+   "dE76": 10.1,
+   "flags": [
+    "more saturated than the estimated matte limit"
+   ]
+  },
+  {
+   "ours": "#1a1a1a",
+   "role": "pen",
+   "uses": [
+    "pen swatches"
+   ],
+   "lab": [
+    9.3,
+    0.0,
+    0.0
+   ],
+   "lch": [
+    9.3,
+    0.0,
+    0
+   ],
+   "proposed": "#3f3f40",
+   "proposed_lab": [
+    26.7,
+    0.2,
+    -0.6
+   ],
+   "proposed_lch": [
+    26.7,
+    0.7,
+    290
+   ],
+   "dE76": 17.4,
+   "flags": [
+    "darker than the estimated pen black"
+   ]
+  },
+  {
+   "ours": "#2f3aa6",
+   "role": "pen",
+   "uses": [
+    "envelope ink"
+   ],
+   "lab": [
+    30.4,
+    32.8,
+    -59.4
+   ],
+   "lch": [
+    30.4,
+    67.8,
+    299
+   ],
+   "proposed": "#423f85",
+   "proposed_lab": [
+    30.4,
+    21.4,
+    -39.1
+   ],
+   "proposed_lch": [
+    30.4,
+    44.5,
+    299
+   ],
+   "dE76": 23.3,
+   "flags": [
+    "more saturated than the estimated matte limit"
+   ]
+  },
+  {
+   "ours": "#1f2f6b",
+   "role": "pen",
+   "uses": [
+    "envelope ink"
+   ],
+   "lab": [
+    21.5,
+    15.5,
+    -37.0
+   ],
+   "lch": [
+    21.5,
+    40.2,
+    293
+   ],
+   "proposed": "#38417e",
+   "proposed_lab": [
+    29.7,
+    15.3,
+    -35.8
+   ],
+   "proposed_lch": [
+    29.7,
+    39.0,
+    293
+   ],
+   "dE76": 8.3,
+   "flags": [
+    "darker than the estimated pen black"
+   ]
+  },
+  {
+   "ours": "#1d2026",
+   "role": "pen",
+   "uses": [
+    "envelope ink"
+   ],
+   "lab": [
+    12.2,
+    0.3,
+    -4.5
+   ],
+   "lch": [
+    12.2,
+    4.5,
+    274
+   ],
+   "proposed": "#3e4147",
+   "proposed_lab": [
+    27.5,
+    0.2,
+    -4.1
+   ],
+   "proposed_lch": [
+    27.5,
+    4.1,
+    273
+   ],
+   "dE76": 15.3,
+   "flags": [
+    "darker than the estimated pen black"
+   ]
+  },
+  {
+   "ours": "#2a2140",
+   "role": "pen",
+   "uses": [
+    "envelope ink"
+   ],
+   "lab": [
+    15.2,
+    12.6,
+    -18.3
+   ],
+   "lch": [
+    15.2,
+    22.2,
+    305
+   ],
+   "proposed": "#483d5d",
+   "proposed_lab": [
+    28.1,
+    12.3,
+    -17.3
+   ],
+   "proposed_lch": [
+    28.1,
+    21.2,
+    305
+   ],
+   "dE76": 12.9,
+   "flags": [
+    "darker than the estimated pen black"
+   ]
+  },
+  {
+   "ours": "#231d38",
+   "role": "pen",
+   "uses": [
+    "envelope ink"
+   ],
+   "lab": [
+    12.7,
+    10.5,
+    -16.6
+   ],
+   "lch": [
+    12.7,
+    19.6,
+    302
+   ],
+   "proposed": "#443d59",
+   "proposed_lab": [
+    27.5,
+    9.8,
+    -15.7
+   ],
+   "proposed_lch": [
+    27.5,
+    18.5,
+    302
+   ],
+   "dE76": 14.8,
+   "flags": [
+    "darker than the estimated pen black"
+   ]
+  },
+  {
+   "ours": "#f2ead0",
+   "role": "tape",
+   "uses": [
+    "tape"
+   ],
+   "lab": [
+    92.7,
+    -1.6,
+    13.6
+   ],
+   "lch": [
+    92.7,
+    13.7,
+    97
+   ],
+   "proposed": "#f2ead0",
+   "proposed_lab": [
+    92.7,
+    -1.6,
+    13.6
+   ],
+   "proposed_lch": [
+    92.7,
+    13.7,
+    97
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#e6d3a3",
+   "role": "tape",
+   "uses": [
+    "tape"
+   ],
+   "lab": [
+    85.0,
+    -0.6,
+    26.2
+   ],
+   "lch": [
+    85.0,
+    26.2,
+    91
+   ],
+   "proposed": "#e6d3a3",
+   "proposed_lab": [
+    85.0,
+    -0.6,
+    26.2
+   ],
+   "proposed_lch": [
+    85.0,
+    26.2,
+    91
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#e8a0a8",
+   "role": "tape",
+   "uses": [
+    "tape"
+   ],
+   "lab": [
+    73.0,
+    27.8,
+    6.7
+   ],
+   "lch": [
+    73.0,
+    28.6,
+    14
+   ],
+   "proposed": "#e8a0a8",
+   "proposed_lab": [
+    73.0,
+    27.8,
+    6.7
+   ],
+   "proposed_lch": [
+    73.0,
+    28.6,
+    14
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#9b9b98",
+   "role": "tape",
+   "uses": [
+    "tape"
+   ],
+   "lab": [
+    63.9,
+    -0.6,
+    1.6
+   ],
+   "lch": [
+    63.9,
+    1.7,
+    110
+   ],
+   "proposed": "#9b9b98",
+   "proposed_lab": [
+    63.9,
+    -0.6,
+    1.6
+   ],
+   "proposed_lch": [
+    63.9,
+    1.7,
+    110
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#1d1d1f",
+   "role": "tape",
+   "uses": [
+    "tape"
+   ],
+   "lab": [
+    10.8,
+    0.5,
+    -1.4
+   ],
+   "lch": [
+    10.8,
+    1.5,
+    291
+   ],
+   "proposed": "#1d1d1f",
+   "proposed_lab": [
+    10.8,
+    0.5,
+    -1.4
+   ],
+   "proposed_lch": [
+    10.8,
+    1.5,
+    291
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#f4f1e6",
+   "role": "tape",
+   "uses": [
+    "tape"
+   ],
+   "lab": [
+    95.1,
+    -0.9,
+    5.7
+   ],
+   "lch": [
+    95.1,
+    5.7,
+    99
+   ],
+   "proposed": "#f4f1e6",
+   "proposed_lab": [
+    95.1,
+    -0.9,
+    5.7
+   ],
+   "proposed_lch": [
+    95.1,
+    5.7,
+    99
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#e6d9b3",
+   "role": "tape",
+   "uses": [
+    "tape"
+   ],
+   "lab": [
+    86.9,
+    -1.5,
+    20.4
+   ],
+   "lch": [
+    86.9,
+    20.4,
+    94
+   ],
+   "proposed": "#e6d9b3",
+   "proposed_lab": [
+    86.9,
+    -1.5,
+    20.4
+   ],
+   "proposed_lch": [
+    86.9,
+    20.4,
+    94
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#e9a3a8",
+   "role": "tape",
+   "uses": [
+    "tape"
+   ],
+   "lab": [
+    73.8,
+    26.6,
+    7.9
+   ],
+   "lch": [
+    73.8,
+    27.7,
+    16
+   ],
+   "proposed": "#e9a3a8",
+   "proposed_lab": [
+    73.8,
+    26.6,
+    7.9
+   ],
+   "proposed_lch": [
+    73.8,
+    27.7,
+    16
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#a7abb0",
+   "role": "tape",
+   "uses": [
+    "tape"
+   ],
+   "lab": [
+    69.8,
+    -0.4,
+    -3.1
+   ],
+   "lch": [
+    69.8,
+    3.1,
+    262
+   ],
+   "proposed": "#a7abb0",
+   "proposed_lab": [
+    69.8,
+    -0.4,
+    -3.1
+   ],
+   "proposed_lch": [
+    69.8,
+    3.1,
+    262
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#1c1c1e",
+   "role": "tape",
+   "uses": [
+    "tape"
+   ],
+   "lab": [
+    10.3,
+    0.5,
+    -1.4
+   ],
+   "lch": [
+    10.3,
+    1.5,
+    291
+   ],
+   "proposed": "#1c1c1e",
+   "proposed_lab": [
+    10.3,
+    0.5,
+    -1.4
+   ],
+   "proposed_lch": [
+    10.3,
+    1.5,
+    291
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#f0b030",
+   "role": "metal",
+   "uses": [
+    "glitter"
+   ],
+   "lab": [
+    75.9,
+    12.6,
+    69.3
+   ],
+   "lch": [
+    75.9,
+    70.4,
+    80
+   ],
+   "proposed": "#f0b030",
+   "proposed_lab": [
+    75.9,
+    12.6,
+    69.3
+   ],
+   "proposed_lch": [
+    75.9,
+    70.4,
+    80
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#c9cdd3",
+   "role": "metal",
+   "uses": [
+    "glitter"
+   ],
+   "lab": [
+    82.3,
+    -0.2,
+    -3.5
+   ],
+   "lch": [
+    82.3,
+    3.5,
+    266
+   ],
+   "proposed": "#c9cdd3",
+   "proposed_lab": [
+    82.3,
+    -0.2,
+    -3.5
+   ],
+   "proposed_lch": [
+    82.3,
+    3.5,
+    266
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#1f8a3c",
+   "role": "metal",
+   "uses": [
+    "glitter"
+   ],
+   "lab": [
+    50.4,
+    -46.7,
+    33.1
+   ],
+   "lch": [
+    50.4,
+    57.3,
+    145
+   ],
+   "proposed": "#1f8a3c",
+   "proposed_lab": [
+    50.4,
+    -46.7,
+    33.1
+   ],
+   "proposed_lch": [
+    50.4,
+    57.3,
+    145
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#2a5fc4",
+   "role": "metal",
+   "uses": [
+    "glitter"
+   ],
+   "lab": [
+    42.2,
+    19.2,
+    -57.8
+   ],
+   "lch": [
+    42.2,
+    60.9,
+    288
+   ],
+   "proposed": "#2a5fc4",
+   "proposed_lab": [
+    42.2,
+    19.2,
+    -57.8
+   ],
+   "proposed_lch": [
+    42.2,
+    60.9,
+    288
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#b8683a",
+   "role": "metal",
+   "uses": [
+    "glitter"
+   ],
+   "lab": [
+    52.3,
+    28.1,
+    39.2
+   ],
+   "lch": [
+    52.3,
+    48.2,
+    54
+   ],
+   "proposed": "#b8683a",
+   "proposed_lab": [
+    52.3,
+    28.1,
+    39.2
+   ],
+   "proposed_lch": [
+    52.3,
+    48.2,
+    54
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#e87aa8",
+   "role": "metal",
+   "uses": [
+    "glitter"
+   ],
+   "lab": [
+    64.9,
+    47.6,
+    -5.1
+   ],
+   "lch": [
+    64.9,
+    47.9,
+    354
+   ],
+   "proposed": "#e87aa8",
+   "proposed_lab": [
+    64.9,
+    47.6,
+    -5.1
+   ],
+   "proposed_lch": [
+    64.9,
+    47.9,
+    354
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#7a3fb0",
+   "role": "metal",
+   "uses": [
+    "glitter"
+   ],
+   "lab": [
+    39.3,
+    46.9,
+    -50.5
+   ],
+   "lch": [
+    39.3,
+    68.9,
+    313
+   ],
+   "proposed": "#7a3fb0",
+   "proposed_lab": [
+    39.3,
+    46.9,
+    -50.5
+   ],
+   "proposed_lch": [
+    39.3,
+    68.9,
+    313
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#f4f4f6",
+   "role": "metal",
+   "uses": [
+    "glitter"
+   ],
+   "lab": [
+    96.2,
+    0.4,
+    -1.0
+   ],
+   "lch": [
+    96.2,
+    1.0,
+    290
+   ],
+   "proposed": "#f4f4f6",
+   "proposed_lab": [
+    96.2,
+    0.4,
+    -1.0
+   ],
+   "proposed_lch": [
+    96.2,
+    1.0,
+    290
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#9fc6e0",
+   "role": "metal",
+   "uses": [
+    "glitter"
+   ],
+   "lab": [
+    78.0,
+    -7.0,
+    -17.1
+   ],
+   "lch": [
+    78.0,
+    18.5,
+    248
+   ],
+   "proposed": "#9fc6e0",
+   "proposed_lab": [
+    78.0,
+    -7.0,
+    -17.1
+   ],
+   "proposed_lch": [
+    78.0,
+    18.5,
+    248
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#d9b04a",
+   "role": "metal",
+   "uses": [
+    "glitter glue"
+   ],
+   "lab": [
+    73.7,
+    4.0,
+    56.2
+   ],
+   "lch": [
+    73.7,
+    56.3,
+    86
+   ],
+   "proposed": "#d9b04a",
+   "proposed_lab": [
+    73.7,
+    4.0,
+    56.2
+   ],
+   "proposed_lch": [
+    73.7,
+    56.3,
+    86
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#cfd3da",
+   "role": "metal",
+   "uses": [
+    "glitter glue"
+   ],
+   "lab": [
+    84.4,
+    -0.0,
+    -3.9
+   ],
+   "lch": [
+    84.4,
+    3.9,
+    269
+   ],
+   "proposed": "#cfd3da",
+   "proposed_lab": [
+    84.4,
+    -0.0,
+    -3.9
+   ],
+   "proposed_lch": [
+    84.4,
+    3.9,
+    269
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#c8283c",
+   "role": "metal",
+   "uses": [
+    "glitter glue"
+   ],
+   "lab": [
+    44.4,
+    61.6,
+    29.5
+   ],
+   "lch": [
+    44.4,
+    68.3,
+    26
+   ],
+   "proposed": "#c8283c",
+   "proposed_lab": [
+    44.4,
+    61.6,
+    29.5
+   ],
+   "proposed_lch": [
+    44.4,
+    68.3,
+    26
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#e0b850",
+   "role": "metal",
+   "uses": [
+    "glitter glue"
+   ],
+   "lab": [
+    76.5,
+    3.1,
+    56.7
+   ],
+   "lch": [
+    76.5,
+    56.8,
+    87
+   ],
+   "proposed": "#e0b850",
+   "proposed_lab": [
+    76.5,
+    3.1,
+    56.7
+   ],
+   "proposed_lch": [
+    76.5,
+    56.8,
+    87
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#d6d9df",
+   "role": "metal",
+   "uses": [
+    "glitter glue"
+   ],
+   "lab": [
+    86.6,
+    0.1,
+    -3.3
+   ],
+   "lch": [
+    86.6,
+    3.3,
+    272
+   ],
+   "proposed": "#d6d9df",
+   "proposed_lab": [
+    86.6,
+    0.1,
+    -3.3
+   ],
+   "proposed_lch": [
+    86.6,
+    3.3,
+    272
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#2f9e55",
+   "role": "metal",
+   "uses": [
+    "glitter glue"
+   ],
+   "lab": [
+    57.8,
+    -47.5,
+    29.3
+   ],
+   "lch": [
+    57.8,
+    55.8,
+    148
+   ],
+   "proposed": "#2f9e55",
+   "proposed_lab": [
+    57.8,
+    -47.5,
+    29.3
+   ],
+   "proposed_lch": [
+    57.8,
+    55.8,
+    148
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#b8202e",
+   "role": "metal",
+   "uses": [
+    "glitter glue"
+   ],
+   "lab": [
+    40.3,
+    58.6,
+    32.3
+   ],
+   "lch": [
+    40.3,
+    66.9,
+    29
+   ],
+   "proposed": "#b8202e",
+   "proposed_lab": [
+    40.3,
+    58.6,
+    32.3
+   ],
+   "proposed_lch": [
+    40.3,
+    66.9,
+    29
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#3a6fd8",
+   "role": "metal",
+   "uses": [
+    "glitter glue"
+   ],
+   "lab": [
+    48.5,
+    18.3,
+    -59.0
+   ],
+   "lch": [
+    48.5,
+    61.8,
+    287
+   ],
+   "proposed": "#3a6fd8",
+   "proposed_lab": [
+    48.5,
+    18.3,
+    -59.0
+   ],
+   "proposed_lch": [
+    48.5,
+    61.8,
+    287
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#f6f5f2",
+   "role": "other",
+   "uses": [
+    "craft box (cotton, buttons, yarn, pins, thread)"
+   ],
+   "lab": [
+    96.5,
+    -0.2,
+    1.6
+   ],
+   "lch": [
+    96.5,
+    1.6,
+    97
+   ],
+   "proposed": "#f6f5f2",
+   "proposed_lab": [
+    96.5,
+    -0.2,
+    1.6
+   ],
+   "proposed_lch": [
+    96.5,
+    1.6,
+    97
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#f4c9d2",
+   "role": "other",
+   "uses": [
+    "craft box (cotton, buttons, yarn, pins, thread)"
+   ],
+   "lab": [
+    84.8,
+    16.6,
+    1.3
+   ],
+   "lch": [
+    84.8,
+    16.6,
+    4
+   ],
+   "proposed": "#f4c9d2",
+   "proposed_lab": [
+    84.8,
+    16.6,
+    1.3
+   ],
+   "proposed_lch": [
+    84.8,
+    16.6,
+    4
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#c5dcf0",
+   "role": "other",
+   "uses": [
+    "craft box (cotton, buttons, yarn, pins, thread)"
+   ],
+   "lab": [
+    86.7,
+    -3.5,
+    -12.3
+   ],
+   "lch": [
+    86.7,
+    12.8,
+    254
+   ],
+   "proposed": "#c5dcf0",
+   "proposed_lab": [
+    86.7,
+    -3.5,
+    -12.3
+   ],
+   "proposed_lch": [
+    86.7,
+    12.8,
+    254
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#f4e3a1",
+   "role": "other",
+   "uses": [
+    "craft box (cotton, buttons, yarn, pins, thread)"
+   ],
+   "lab": [
+    90.2,
+    -3.7,
+    34.4
+   ],
+   "lch": [
+    90.2,
+    34.6,
+    96
+   ],
+   "proposed": "#f4e3a1",
+   "proposed_lab": [
+    90.2,
+    -3.7,
+    34.4
+   ],
+   "proposed_lch": [
+    90.2,
+    34.6,
+    96
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#c9e3bd",
+   "role": "other",
+   "uses": [
+    "craft box (cotton, buttons, yarn, pins, thread)"
+   ],
+   "lab": [
+    87.5,
+    -15.4,
+    15.7
+   ],
+   "lch": [
+    87.5,
+    22.0,
+    134
+   ],
+   "proposed": "#c9e3bd",
+   "proposed_lab": [
+    87.5,
+    -15.4,
+    15.7
+   ],
+   "proposed_lch": [
+    87.5,
+    22.0,
+    134
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#c23b33",
+   "role": "other",
+   "uses": [
+    "craft box (cotton, buttons, yarn, pins, thread)"
+   ],
+   "lab": [
+    45.4,
+    53.1,
+    35.7
+   ],
+   "lch": [
+    45.4,
+    64.0,
+    34
+   ],
+   "proposed": "#c23b33",
+   "proposed_lab": [
+    45.4,
+    53.1,
+    35.7
+   ],
+   "proposed_lch": [
+    45.4,
+    64.0,
+    34
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#e6dcc2",
+   "role": "other",
+   "uses": [
+    "craft box (cotton, buttons, yarn, pins, thread)"
+   ],
+   "lab": [
+    87.9,
+    -0.8,
+    14.0
+   ],
+   "lch": [
+    87.9,
+    14.0,
+    93
+   ],
+   "proposed": "#e6dcc2",
+   "proposed_lab": [
+    87.9,
+    -0.8,
+    14.0
+   ],
+   "proposed_lch": [
+    87.9,
+    14.0,
+    93
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#2f5f9e",
+   "role": "other",
+   "uses": [
+    "craft box (cotton, buttons, yarn, pins, thread)"
+   ],
+   "lab": [
+    40.0,
+    5.4,
+    -39.0
+   ],
+   "lch": [
+    40.0,
+    39.4,
+    278
+   ],
+   "proposed": "#2f5f9e",
+   "proposed_lab": [
+    40.0,
+    5.4,
+    -39.0
+   ],
+   "proposed_lch": [
+    40.0,
+    39.4,
+    278
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#2f6b45",
+   "role": "other",
+   "uses": [
+    "craft box (cotton, buttons, yarn, pins, thread)"
+   ],
+   "lab": [
+    40.5,
+    -29.0,
+    15.5
+   ],
+   "lch": [
+    40.5,
+    32.9,
+    152
+   ],
+   "proposed": "#2f6b45",
+   "proposed_lab": [
+    40.5,
+    -29.0,
+    15.5
+   ],
+   "proposed_lch": [
+    40.5,
+    32.9,
+    152
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#e0a526",
+   "role": "other",
+   "uses": [
+    "craft box (cotton, buttons, yarn, pins, thread)"
+   ],
+   "lab": [
+    71.5,
+    11.3,
+    67.9
+   ],
+   "lch": [
+    71.5,
+    68.8,
+    81
+   ],
+   "proposed": "#e0a526",
+   "proposed_lab": [
+    71.5,
+    11.3,
+    67.9
+   ],
+   "proposed_lch": [
+    71.5,
+    68.8,
+    81
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#222226",
+   "role": "other",
+   "uses": [
+    "craft box (cotton, buttons, yarn, pins, thread)"
+   ],
+   "lab": [
+    13.4,
+    1.0,
+    -2.7
+   ],
+   "lch": [
+    13.4,
+    2.9,
+    291
+   ],
+   "proposed": "#222226",
+   "proposed_lab": [
+    13.4,
+    1.0,
+    -2.7
+   ],
+   "proposed_lch": [
+    13.4,
+    2.9,
+    291
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#8a5a36",
+   "role": "other",
+   "uses": [
+    "craft box (cotton, buttons, yarn, pins, thread)"
+   ],
+   "lab": [
+    42.7,
+    15.8,
+    28.6
+   ],
+   "lch": [
+    42.7,
+    32.7,
+    61
+   ],
+   "proposed": "#8a5a36",
+   "proposed_lab": [
+    42.7,
+    15.8,
+    28.6
+   ],
+   "proposed_lch": [
+    42.7,
+    32.7,
+    61
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#d0a63a",
+   "role": "other",
+   "uses": [
+    "craft box (cotton, buttons, yarn, pins, thread)"
+   ],
+   "lab": [
+    70.2,
+    4.6,
+    59.0
+   ],
+   "lch": [
+    70.2,
+    59.2,
+    86
+   ],
+   "proposed": "#d0a63a",
+   "proposed_lab": [
+    70.2,
+    4.6,
+    59.0
+   ],
+   "proposed_lch": [
+    70.2,
+    59.2,
+    86
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#c99a3c",
+   "role": "other",
+   "uses": [
+    "craft box (cotton, buttons, yarn, pins, thread)"
+   ],
+   "lab": [
+    66.4,
+    8.1,
+    54.1
+   ],
+   "lch": [
+    66.4,
+    54.7,
+    82
+   ],
+   "proposed": "#c99a3c",
+   "proposed_lab": [
+    66.4,
+    8.1,
+    54.1
+   ],
+   "proposed_lch": [
+    66.4,
+    54.7,
+    82
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#b9bcc0",
+   "role": "other",
+   "uses": [
+    "craft box (cotton, buttons, yarn, pins, thread)"
+   ],
+   "lab": [
+    76.1,
+    -0.3,
+    -2.4
+   ],
+   "lch": [
+    76.1,
+    2.4,
+    263
+   ],
+   "proposed": "#b9bcc0",
+   "proposed_lab": [
+    76.1,
+    -0.3,
+    -2.4
+   ],
+   "proposed_lch": [
+    76.1,
+    2.4,
+    263
+   ],
+   "dE76": 0.0,
+   "flags": []
+  },
+  {
+   "ours": "#b3262c",
+   "role": "other",
+   "uses": [
+    "craft box (cotton, buttons, yarn, pins, thread)"
+   ],
+   "lab": [
+    39.8,
+    55.4,
+    32.7
+   ],
+   "lch": [
+    39.8,
+    64.4,
+    31
+   ],
+   "proposed": "#b3262c",
+   "proposed_lab": [
+    39.8,
+    55.4,
+    32.7
+   ],
+   "proposed_lch": [
+    39.8,
+    64.4,
+    31
+   ],
+   "dE76": 0.0,
+   "flags": []
+  }
+ ]
+}

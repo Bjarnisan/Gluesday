@@ -6,12 +6,20 @@ import { useEffect, useRef, useState } from 'react';
 import type { PixelImage } from '../../../engine/renderModes';
 import { download, fmtBytes, safeName } from '../../../export/run';
 import { useStore } from '../../../state/store';
-import { Button, ChoiceChips, Dialog, DialogCloseButton, Spinner, StickyNote } from '../../../ui/kit';
+import { Button, ChoiceChips, Dialog, DialogCloseButton, Spinner, StickyNote, Toggle } from '../../../ui/kit';
 import { LevelScope } from '../../../ui/level/LevelScope';
 import { Setting } from '../../../ui/level/Setting';
-import { ANGLES } from '../camera';
-import { aboutTime, another, chooseAngle, chooseQuality, giveUp, guessMs, leavePhoto, openPhoto, putAway, QUALITIES, stopAndKeep, takePhoto, usePhoto, type QualityId } from '../job';
+import type { CardPose } from '../../../ui/pages/card3d/cardView';
+import { anglesOf } from '../camera';
+import { aboutTime, another, chooseAngle, choosePose, chooseQuality, chooseThings, giveUp, guessMs, leavePhoto, notYet, openPhoto, putAway, QUALITIES, stopAndKeep, takePhoto, usePhoto, type QualityId } from '../job';
 import './photo.css';
+
+/** As the page strip names them. */
+const POSES: { value: CardPose; label: string; hint: string }[] = [
+  { value: 'standing', label: 'Standing', hint: 'Half open, on its own edges' },
+  { value: 'open', label: 'Open', hint: 'Lying open, both inside pages up' },
+  { value: 'closed', label: 'Closed', hint: 'Lying shut, the front up' },
+];
 
 function Picture(props: { px: PixelImage; label: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -49,9 +57,9 @@ export default function PhotoDialog() {
 
   const { phase, picture, previews, sketches } = job;
   const taking = phase === 'taking', done = phase === 'done';
-  const angle = ANGLES.find((a) => a.id === job.angle)!;
+  const angles = anglesOf(job.shot), angle = angles.find((a) => a.id === job.angle) ?? angles[0];
   const real = picture ?? previews[job.angle] ?? null, shown = real ?? sketches[job.angle] ?? null;
-  const time = guessMs(job.quality, job.speed);
+  const time = guessMs(job.quality, job.speed), lacks = notYet(useStore((s) => s.project));
 
   const name = () => `${safeName(useStore.getState().project.name)} photo`;
   const save = async () => {
@@ -118,7 +126,7 @@ export default function PhotoDialog() {
       <LevelScope id="dialog:photo" title="Take a photo" level="simple" chip="none">
         <div className="photo">
           <div className="photo-view">
-            {shown ? <Picture px={shown} label={done ? 'Your photo' : taking ? 'The photo so far' : `Your card, ${angle.name.toLowerCase()}`} /> : phase !== 'failed' && <Spinner label={phase === 'ready' ? 'Setting up the camera…' : 'Laying your card on the table…'} />}
+            {shown ? <Picture px={shown} label={done ? 'Your photo' : taking ? 'The photo so far' : `Your card, ${angle.name.toLowerCase()}`} /> : phase !== 'failed' && <Spinner label={phase === 'ready' ? 'Setting up the camera…' : job.shot ? 'Folding your card up…' : 'Laying your card on the table…'} />}
             {shown && !real && phase !== 'failed' && (
               <span className="photo-soon">
                 <Spinner label="Working out the light…" />
@@ -151,10 +159,16 @@ export default function PhotoDialog() {
               </>
             ) : (
               <>
+                {job.shot && (
+                  <Setting level="simple">
+                    <div className="pk-field-label pk-np-label">How is the card?</div>
+                    <ChoiceChips<CardPose> ariaLabel="How is the card?" value={job.shot.pose} onChange={choosePose} columns={3} options={POSES} />
+                  </Setting>
+                )}
                 <Setting level="simple">
                   <div className="pk-field-label pk-np-label">Where is the camera?</div>
                   <div className="photo-angles" role="radiogroup" aria-label="Where is the camera?">
-                    {ANGLES.map((a) => (
+                    {angles.map((a) => (
                       <button key={a.id} type="button" role="radio" aria-checked={a.id === job.angle} className={`photo-angle ${a.id === job.angle ? 'is-active' : ''}`} onClick={() => chooseAngle(a.id)} title={a.about}>
                         <span className="photo-thumb">{(previews[a.id] ?? sketches[a.id]) && <Picture px={previews[a.id] ?? sketches[a.id]} label="" />}</span>
                         <span>{a.name}</span>
@@ -170,6 +184,11 @@ export default function PhotoDialog() {
                     {time ? `Takes ${aboutTime(time)} on this computer. The light is followed ray by ray, so better means longer.` : 'Working out how long it takes on this computer…'}
                   </p>
                 </Setting>
+                <Setting level="simple">
+                  <Toggle label="Things on the table" checked={job.things} onChange={chooseThings} />
+                  <p className="pk-dlg-hint">A pencil, offcuts of your paper and the tools you used lie beside the card, never on it.</p>
+                </Setting>
+                {lacks && <p className="pk-dlg-hint">{lacks}</p>}
                 <p className="pk-dlg-hint">The light and the table are the ones of your card. Change them in the Light tab.</p>
               </>
             )}

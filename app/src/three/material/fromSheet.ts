@@ -102,6 +102,7 @@ export function paperMaterialsForSheet(s: Sheet3D, o: { envDiffuse?: boolean; wr
     trace: m.trace,
     rawMm: raw ? m.mmPerTexel : undefined,
     envDiffuse: o.envDiffuse,
+    whole: s.kind === 'card',
   });
   const free = mats.dispose;
   return {

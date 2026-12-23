@@ -7,9 +7,11 @@ import { useStore } from '../../state/store';
 import { zoomToRect } from '../../ui/viewport/viewActions';
 import type { MenuItem } from '../../ui/menus/NotepadMenu';
 import { cleanDesk, setSwitch, tidyDesk, type DeskSwitch } from '../log';
+import { putBackScrap, scrapName, takeable } from '../putBack';
 import { deskScene, sceneBox, type SceneOutlines } from '../scene';
-import { getPileUp, setPileUp } from '../session';
-import type { Desk } from '../types';
+import { fromTheHand } from '../../hands/settings';
+import { fetching, getPileUp, setPileUp } from '../session';
+import type { Desk, PlacedScrap } from '../types';
 
 /** The built outlines of the open card. A piece that is being built right now has its scraps wait for it. */
 export function engineOutlines(project: Project): SceneOutlines {
@@ -55,6 +57,38 @@ export function showWholeDesk(): void {
   zoomToRect([b.x0 * k, b.y0 * k, b.x1 * k, b.y1 * k]);
 }
 
+/** The thrown-away pieces that can be fetched back, newest first. */
+export function takeableScraps(p: Project): PlacedScrap[] {
+  if (!hasScraps(p)) return [];
+  return deskScene(p, engineOutlines(p)).scraps.filter((s) => takeable(p, s)).reverse();
+}
+
+/** Glues a thrown-away piece onto the card: `at` card mm, or where it was before. One undo step. */
+export function putBack(key: string, at?: readonly [number, number]): boolean {
+  const s = useStore.getState();
+  const all = deskScene(s.project, engineOutlines(s.project)).scraps;
+  const scrap = all.find((x) => x.key === key);
+  if (!scrap || !takeable(s.project, scrap)) return false;
+  const total = all.filter((x) => x.event === scrap.event).length + ((s.project.desk?.events.find((e) => e.id === scrap.event) as { taken?: string[] }).taken?.length ?? 0);
+  const name = scrapName(s.project, scrap);
+  let id: string | null = null;
+  const back = (): void => fetching(() => s.updateProject((d: Draft<Project>) => {
+    id = putBackScrap(d as Project, { scrap, total, at, now: Date.now() });
+  }, { label: 'Put back on the card' }));
+  if (at) fromTheHand(back);
+  else back();
+  if (!id) return false;
+  useStore.getState().select([id]);
+  say(`Put back: ${name}. Undo reverses it`);
+  return true;
+}
+
+/** Most rows in a menu, one per thrown-away piece. */
+const PUT_BACK_ROWS = 5;
+function putBackItems(p: Project): MenuItem[] {
+  return takeableScraps(p).slice(0, PUT_BACK_ROWS).map((s) => ({ id: `desk-back-${s.key}`, label: `Put back on the card: ${scrapName(p, s)}`, icon: 'undo', action: () => void putBack(s.key), hint: 'Glued down where it was, as it lies now' }));
+}
+
 export const TIDY = 'Tidy up the desk';
 export const CLEAN = 'Clean the desk';
 export const WHOLE = 'Show the whole desk';
@@ -73,9 +107,10 @@ export function wholeDeskItem(p: Pick<Project, 'desk'>): MenuItem {
   return { id: 'desk-whole', label: WHOLE, icon: 'fit', disabled: !hasScraps(p), action: showWholeDesk, hint: 'The card and all the scraps around it' };
 }
 /** Everything about the desk: the broom's menu and the right-click menu beside the card. */
-export function deskItems(p: Pick<Project, 'desk'>): MenuItem[] {
+export function deskItems(p: Project): MenuItem[] {
   return [
     { id: 'desk-h', label: 'The desk', heading: true },
+    ...putBackItems(p),
     ...tidyItems(p),
     wholeDeskItem(p),
     { id: 'desk-s', label: '', separator: true },

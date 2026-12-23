@@ -14,7 +14,7 @@ import { Button, ChoiceChips, Dialog, IconButton, Panel, Select, Slider, Spinner
 import type { CutToolId, ImageLayer, PaperTypeId, PieceLook } from '../../model/types';
 import { CUT_TOOLS, getCutTool, formatMarginMm, MARGIN_MAX_MM, MARGIN_MIN_MM, marginValueText } from '../../model/cutTools';
 import { formatSkill, SKILL_LADDER } from '../../model/skill';
-import { PAPER_TYPES, getPaperType } from '../../model/papers';
+import { SHELF_PAPERS, getPaperType } from '../../model/papers';
 import { resolveLook } from '../../model/look';
 import { pxPerMm } from '../../model/units';
 import { randomSeed } from '../../util/random';
@@ -1115,7 +1115,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
               </div>
               <div className="cm-cutbar-paper">
                 <Setting level="simple">
-                <Select<PaperTypeId> label="Printed on" value={mat.paper} onChange={(v) => setMat((m) => ({ ...m, paper: v }))} options={PAPER_TYPES.map((p) => ({ value: p.id, label: p.name, hint: p.description }))} />
+                <Select<PaperTypeId> label="Printed on" value={mat.paper} onChange={(v) => setMat((m) => ({ ...m, paper: v }))} options={SHELF_PAPERS.map((p) => ({ value: p.id, label: p.name, hint: p.description }))} />
                 </Setting>
                 <div className="cm-row">
                   {/* switched off it stays in view: the line is missing from the mat for a reason you can see */}

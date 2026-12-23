@@ -29,6 +29,8 @@ export interface Hand {
   curl: number;
   /** 1 there, 0 out of the picture. */
   on: number;
+  /** 1 = off the paper: while it is turned, and from one hold to the next (absent = 0). */
+  lift?: number;
 }
 export interface StoryFrame {
   phase: Phase;
@@ -209,7 +211,7 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
     const curl = 0.12 + 0.75 * ease((74 * big - room[0]) / (44 * big));
     const c = Math.cos(swing), s = Math.sin(swing);
     const x = side * (room[0] - 0.34 * Math.min(room[0], 48 * big)), y = side * lead - 4 * big;
-    return byTips(x * c - y * s, x * s + y * c, (9 + 0.3 * room[2]) * (1 + lift), side * (1.2 - 0.25 * curl) + swing, curl);
+    return { ...byTips(x * c - y * s, x * s + y * c, (9 + 0.3 * room[2]) * (1 + lift), side * (1.2 - 0.25 * curl) + swing, curl), lift };
   };
   const flat: Room = [w * 0.58, h * 0.62, 13 * big];
   const START_UP = 6 * big;
@@ -596,6 +598,7 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
       const near = (t - (g ? PULLS[g - 1].to + 0.02 : 0)) / 0.07;
       if (near < 1) grab!.forEach((go) => go(near));
       else (hands[0] = tips(0)), (hands[1] = tips(1));
+      if (near > 0 && near < 1) hands.forEach((q) => (q.lift = Math.sin(Math.PI * near)));
       snap('open');
     }
   }
@@ -618,7 +621,9 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
   };
   marks.smooth = time;
   const palmAt = (px: number, py: number, down: number, turn: number): Hand => ({ x: px, y: py, z: 7 + 58 * (1 - down), turn, curl: 0, on: 1 });
-  const aside = moving(0, { x: -190 * big, y: -210 * big, z: 70 * big, on: 0 });
+  // (the other hand holds the card by its side as long as the first stroke lasts)
+  const steady = moving(0, { x: -w / 2 - 64 * big, y: 12 * big, z: 7, turn: -1.36, curl: 0, on: 1 });
+  let aside: ((u: number) => void) | null = null;
   for (const [stroke, [x0, y0, x1, y1, turn]] of STROKES.entries()) {
     const sx = w / 127, sy = h / 177.8;
     // (over to where the stroke begins)
@@ -632,7 +637,8 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
         }, { plastic: 0, contact: 0, keep: 0.85, iters: 7, max: 0.8 * big });
       time += 0.2 / 12;
       over(f / 12);
-      if (!stroke) aside(f / 12);
+      if (stroke) (aside ??= moving(0, { x: -w / 2 - 210 * big, y: -40 * big, z: 70 * big, on: 0 }))(f / 12);
+      else steady(f / 12);
       snap('smooth');
     }
     for (let s = 1, c = 1; s <= SM; s = next(s, SM, 3), c++) {

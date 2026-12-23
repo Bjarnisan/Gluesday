@@ -9,6 +9,8 @@
  * Light that enters one face and is not reflected or absorbed leaves the OTHER face diffusely (RtMaterial.transmit),
  * which the tracer does by moving the ray through the sheet: the inside of the sheet is never traced.
  */
+import type { Mark } from './matter/nature';
+import type { Nature, White } from '../model/pulp';
 import type { Sky } from './photo/light';
 import type { MatterId } from './matter/table';
 
@@ -99,7 +101,9 @@ export interface RtMaterial {
   /** A dome is shaded with this many times its slope. */
   dome?: number;
   /** The colour on the other side of a see-through sheet, at the same uv: light that crosses it is dimmed by the darker of the two. */
-  behind?: { color: V3; texture?: number };
+  behind?: { color: V3; texture?: number; /** Where in that picture, from this side's uv: u0, its step, v0, its step (absent: the same place). */ uv?: [number, number, number, number] };
+  /** Photo: it is on a page that does not lie flat. World to the page as it lies, three rows of four (shape/standing.ts leafAt). */
+  leaf?: readonly number[];
 }
 
 /** How the picture on the face is printed; the picture itself already holds the continuous tone on the sheet. */
@@ -186,12 +190,19 @@ export interface RtPaper {
   form: { tileMm: number; mottleCv: number; blotchCv: number; glossMottle: number };
   lightFibres: number;
   darkFlecks: number;
+  /** Undyed specks of a deep coloured sheet (three/material/params.ts). */
+  specks?: number;
   fleckTint: V3;
   /** Darkening of the valleys. */
   cavity?: number;
   crumple: { tileMm: number; slope: number };
   /** Offset of the pattern, 0..1. */
   seed: number;
+  /** Photo quality: what this sheet is like, and what happened to it (matter/nature.ts). */
+  nature?: Nature;
+  /** White paper: its own white (model/pulp.ts), and how much glue below shows through it (0..1). */
+  white?: White & { dabs: number };
+  marks?: Mark[];
 }
 
 /** Perspective camera: the ray through picture point (a, b), both -1..1 from the top left, is forward + a * right + b * down. */

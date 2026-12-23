@@ -4,6 +4,7 @@
  * little at its note.
  */
 import { table } from '../film/film';
+import { filmHands } from '../film/hands';
 import { onPage } from '../film/plan';
 import { videoSink, type Video } from '../film/sink';
 import { engine as liveEngine, type Engine } from '../engine/Engine';
@@ -18,7 +19,7 @@ import { layoutOf } from '../render/capture/caps';
 import { cardSkill } from '../sound/filmSound';
 import { playBox } from './comb';
 import { ANGLE, bestSpot, type Busy, type Side, type Spot } from './place';
-import { craftOf, paintOver, paintUnder, type BoxPose, type Mount } from './scene';
+import { craftOf, knobAt, paintOver, paintUnder, type BoxPose, type Mount } from './scene';
 import { compose, cranking, punch, when, type Hole, type Material, type Piece } from './tune';
 
 export interface MusicBoxOptions {
@@ -226,6 +227,7 @@ export async function makeMusicBox(o: MusicBoxOptions): Promise<MusicBoxResult> 
     const g = out.getContext('2d')!;
     const wood = table();
     const craft = craftOf(skill);
+    const hands = await filmHands(g, project, skill, (card.k * project.canvas.dpi) / 25.4);
     const at = (i: number): number => strip[Math.min(strip.length - 1, i)];
     const sprites = new Map<string, HTMLCanvasElement>();
     /** A piece lifted off the card: that part of the card's own photograph. */
@@ -331,6 +333,15 @@ export async function makeMusicBox(o: MusicBoxOptions): Promise<MusicBoxResult> 
         }
       }
       paintOver(g, mount, pose);
+      if (hands) {
+        // a hand turns the crank: the one on that side, so that its arm does not lie over the card. It lets go when the tune is over
+        const [x, y] = knobAt(mount, s), turning = s < strip[strip.length - 1];
+        const knob = Array.from({ length: 16 }, (_, i): Pt => [x + 17 * Math.cos(i * 0.3927), y + 17 * Math.sin(i * 0.3927)]);
+        // (a crank above the strip is reached from the side, or the arm would lie over the comb)
+        const turn = y < mount.y && spot.side !== 'bottom' ? (x < W * 0.45 ? -1.55 : 1.55) : undefined;
+        const gone = turning ? 1 - Math.min(1, (t + 0.05) / 0.35) : Math.min(1, (t - strip.length / 1000 + 0.05) / 0.3);
+        if (gone < 1) hands.hand('pinch', x, y, { other: x < W * 0.45 !== hands.left, under: turning ? [knob] : undefined, away: Math.max(0, gone), lift: 8, tips: true, turn });
+      }
       await sink.add(out);
       o.onPose?.(out, f);
       o.onProgress?.(0.1 + (0.88 * (f + 1)) / frames);
