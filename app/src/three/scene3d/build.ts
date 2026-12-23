@@ -39,7 +39,7 @@ import { hashSeed } from '../../util/random';
 import { finish } from '../../util/steps';
 import type { CreaseEdge } from '../../crumple/edge';
 import { creaseHeights, type CreaseHeights } from '../../crumple/heights';
-import { bendRadiusMm, drapeSteps, GAP_MM, makeGrid, sampleGrid, smoothed, soften, stamp, supportUnder, type Grid } from './heightfield';
+import { bendRadiusMm, clearOf, drapeSteps, GAP_MM, makeGrid, runOut, sampleGrid, smoothed, soften, stamp, supportUnder, type Grid } from './heightfield';
 import { glueSolids, hotGlueNear, isSolidGlue, raiseGround, type GlueSite } from './glue';
 import { isGlueMesh, type GlueMesh } from './glueMesh';
 import { liesOnHotGlue } from '../../glue/onHot';
@@ -61,6 +61,8 @@ const OUTLINE_EPS_MM = 0.015;
 const RAISED_MM = 1;
 /** Air left under a glued piece where it lies closest, mm (a final picture). */
 const SETTLED_MM = 0.02;
+/** A sheet held up by what lies under one end of it comes down from there at this slope (rise / run). */
+const RUNS_OUT = 0.12;
 /** Glue smears and glitter: a film on the paper. */
 const FILM_MM = 0.02;
 /** The film with the marks of lifted pieces. */
@@ -884,7 +886,7 @@ export class SceneBuilder {
       }
       const { look } = spec.piece ?? {}, up = peak > 0 && look ? this.photo!.comesUp(spec.piece!, { mm: Math.sqrt(F.sx * F.sy), skill: look.cut.skill, peak, at: top, edge: own }) : null;
       for (let j = 0, k = 0; j < b.h; j++) for (let i = 0; i < b.w; i++, k++) {
-        let z = held && lift[k] > 0 ? this.photo!.lifted(lift[k]) : lift[k];
+        let z = held && lift[k] > 0 ? this.photo!.lifted(lift[k], spec.piece ?? undefined) : lift[k];
         if (up) { const [u, v] = at(i, j); z = Math.max(z, up(u, v) * looseUnder(this.strips, b.x0 + i * b.cell, b.y0 + j * b.cell)); }
         b.z[k] += z;
       }
@@ -901,22 +903,38 @@ export class SceneBuilder {
       if (bent) for (let i = 0; i < bent.length; i++) b.z[i] = rise.z[i] + bent[i];
     }
     yield* this.pause();
-    // (every wave above only adds height, so a piece would float: glued down, it touches somewhere)
+    const kept = raised || this.crease ? undefined : spec.life?.kept, bends = kept && paper ? new Float32Array(b.z.length) : null;
+    if (bends) for (let j = 0; j < b.h; j++) {
+      if (j % 24 === 23) yield* this.pause();
+      for (let i = 0; i < b.w; i++) bends[j * b.w + i] = kept!.z(...toSheet(F, b.x0 + i * b.cell, b.y0 + j * b.cell));
+    }
+    // (every wave above only adds height, so a piece would float: glued down, it touches somewhere. With its bend, which is low in another place than the waves)
     if (spec.piece && !raised && (spec.life || !this.photo)) {
       let gap = Infinity;
       const gaps: number[] = [];
       for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) {
         if (i === 0 && j % 48 === 47) yield* this.pause();
         const [u, v] = toSheet(F, b.x0 + i * b.cell, b.y0 + j * b.cell);
-        if (paper && spec.edge(u, v) > 0) gaps.push(b.z[j * b.w + i] - support.z[j * b.w + i]);
+        if (paper && spec.edge(u, v) > 0) gaps.push(b.z[j * b.w + i] + (bends?.[j * b.w + i] ?? 0) - support.z[j * b.w + i]);
         else if (spec.edge(u, v) > 0) gap = Math.min(gap, b.z[j * b.w + i] + (same ? bent![j * b.w + i] : 0) - support.z[j * b.w + i]);
       }
       // (photo: not on the point of one tip, but on the lowest fiftieth of it)
       if (gaps.length) gap = Float32Array.from(gaps).sort()[Math.floor(0.02 * gaps.length)];
-      if (gap < Infinity && gap > SETTLED_MM) for (let i = 0; i < b.z.length; i++) b.z[i] = paper ? Math.max(b.z[i] - gap + SETTLED_MM, Math.min(b.z[i], support.z[i] + SETTLED_MM)) : b.z[i] - (gap - SETTLED_MM);
+      if (gap < Infinity && gap > SETTLED_MM) {
+        const down = gap - SETTLED_MM;
+        if (paper) {
+          // (what lies on a higher sheet cannot come down with the rest: from there it runs out in some mm. As a cliff it was a row of dark facets)
+          const stays = new Float32Array(b.z.length);
+          for (let i = 0; i < stays.length; i++) stays[i] = Math.min(down, Math.max(0, support.z[i] + SETTLED_MM - (bends?.[i] ?? 0) - (b.z[i] - down)));
+          runOut(stays, b.w, b.h, RUNS_OUT * b.cell);
+          yield;
+          for (let i = 0; i < stays.length; i++) b.z[i] += stays[i] - down;
+        } else for (let i = 0; i < b.z.length; i++) b.z[i] -= down;
+      }
     }
     yield* this.pause();
-    const { cardMm } = this, kept = raised || this.crease ? undefined : spec.life?.kept, kinks = kept && ((X: number, Y: number) => kept.z(...toSheet(F, X, Y)));
+    const { cardMm } = this, kinks = kept && ((X: number, Y: number) => kept.z(...toSheet(F, X, Y)));
+    if (paper && !same) yield* this.inParts(clearOf(b, support, onCard(tri.xy, F), tri.index, Math.min(0.08, 0.5 * spec.thickness(100)), kinks));
     let mesh = yield* this.inParts(sheetMesh(tri, spec, b, same ? (X, Y) => cardMm + same.z(X, Y) : undefined, kinks));
     if (hairs > 0) mesh = addFringe(mesh, tri, fringeOf(spec.piece!.paper.id)!, hashSeed(spec.piece!.seed, spec.id, 'fringe'), hairs, (X, Y) => sampleGrid(ground, X, Y),
       spec.rippedAt && ((X, Y) => spec.rippedAt!(...toSheet(F, X, Y))));
@@ -927,7 +945,7 @@ export class SceneBuilder {
       if (j % 48 === 47) yield* this.pause();
       for (let i = 0; i < b.w; i++) {
         const [u, v] = toSheet(F, b.x0 + i * b.cell, b.y0 + j * b.cell);
-        top.z[j * b.w + i] = b.z[j * b.w + i] + spec.thickness(Math.max(0, spec.edge(u, v)), u, v) + (kept ? kept.z(u, v) : 0);
+        top.z[j * b.w + i] = b.z[j * b.w + i] + spec.thickness(Math.max(0, spec.edge(u, v)), u, v) + (bends?.[j * b.w + i] ?? (kept ? kept.z(u, v) : 0));
       }
     }
     // each pad stands on the highest paper under it and ends a hair below the sheet
@@ -1364,6 +1382,13 @@ function toSheet(F: Frame, X: number, Y: number): [number, number] {
   const x = X - F.e, y = Y - F.f;
   const det = cross2(F.a, F.b, F.c, F.d);
   return [(F.d * x - F.c * y) / det, (F.a * y - F.b * x) / det];
+}
+
+/** Points of a flat sheet, where they lie on the card. */
+function onCard(xy: ArrayLike<number>, F: Frame): Float32Array {
+  const out = new Float32Array(xy.length);
+  for (let i = 0; i < xy.length; i += 2) (out[i] = F.a * xy[i] + F.c * xy[i + 1] + F.e), (out[i + 1] = F.b * xy[i] + F.d * xy[i + 1] + F.f);
+  return out;
 }
 
 function coverOf(s: SheetSpec, grow: number): (X: number, Y: number) => boolean {

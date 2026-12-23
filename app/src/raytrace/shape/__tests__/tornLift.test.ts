@@ -8,16 +8,17 @@ import { layerGone } from '../tear';
 
 const PX = 4, W = 90, H = 60, PAD = 6;
 /** A piece of 78 x 48 mm in its frame, stuck down all over. */
-function sheet(type: PaperTypeId, tool: 'torn' | 'laser', skill: number, seed = 7): BuiltPiece {
+function sheet(type: PaperTypeId, tool: 'torn', skill: number, seed = 7): BuiltPiece {
   const width = W * PX, height = H * PX, fields = new Float32Array(4 * width * height), glue = new Uint8ClampedArray(4 * width * height).fill(255);
   for (let y = 0, k = 0; y < height; y++) for (let x = 0; x < width; x++, k += 4) fields[k] = Math.max(-PAD * PX, Math.min(9 * PX, Math.min(x + 0.5, y + 0.5, width - x - 0.5, height - y - 0.5) - PAD * PX));
   return { key: 'k', seed, width, height, pad: PAD * PX, x: 0, y: 0, fields, glue, rings: [], paper: getPaperType(type), look: { cut: { tool, skill, seed: 7 }, paper: { type }, glue: { type: 'glue-stick', amount: 0.6, mess: 0, lift: 0.1 } } } as unknown as BuiltPiece;
 }
 /** What the tear adds to the height, mm, `inMm` in from the outline, once round. */
 function lifted(type: PaperTypeId, skill: number, seed = 7): (inMm: number) => number[] {
-  const [torn, clean] = (['torn', 'laser'] as const).map((tool) => LIFE.piece(sheet(type, tool, skill, seed), { mm: 1 / PX, skill, grain: 0, spacing: 0.25 }) as unknown as (u: number, v: number, edgeMm: number) => number);
+  // (not torn minus cut: a cut sheet has less of the soft shapes, so the difference is more than the tear)
+  const tears = LIFE.piece(sheet(type, 'torn', skill, seed), { mm: 1 / PX, skill, grain: 0, spacing: 0.25 }).tears ?? (() => 0);
   return (inMm) => {
-    const a = PAD + inMm, out: number[] = [], see = (u: number, v: number): void => void out.push(torn(u, -v, inMm) - clean(u, -v, inMm));
+    const a = PAD + inMm, out: number[] = [], see = (u: number, v: number): void => void out.push(tears(u, -v, inMm));
     for (let u = a; u < W - a; u++) see(u, a);
     for (let v = a; v < H - a; v++) see(W - a, v);
     for (let u = W - a; u > a; u--) see(u, H - a);

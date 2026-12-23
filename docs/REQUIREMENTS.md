@@ -2110,6 +2110,16 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/raytrace/shape/life.ts` (upAt, OFF, LEAST), `app/src/raytrace/shape/tear.ts` (layerGone). Test: `tornLift.test.ts`. Share of the edge less than 0.25 mm up, glued sheets at Weekend crafter: 34 to 46 % (27 to 63 % from sheet to sheet); highest place of a sheet 1.34 to 1.5 mm. In a film of loose sheets about 60 % (three sheets), highest about 1.5 mm.
 - Note: On average a glued sheet now stands 16 % lower than before. The other causes of height (loose parts, swells, slack rims) still keep a third of the edge off the ground. In hard light the shadow is much darker than in real photos; that comes from the light of the shot.
 
+**CUT-203 · In a photo a glued piece has at most one soft fold of its own, and a neater hand leaves fewer** — *Partly met* (owner: team/piece-curl) · deduced
+
+- About half of the pieces lie evenly. Each of the others has one bend, decided by its id: a fold right across it, a part that goes up from a line, or one end that rolls up. The faces between are flat, so each has one light. No row of soft waves and no dark tips. A sheet over 85 mm has such bends along its edges instead.
+- Low skill gives more bends, Master few, God-like none. Card stock and thick card bend less than school paper. Lifted edges, light pressing and Wrinkles bring bends from any hand.
+- A piece touches what is under it. The shadow beside it is about 1 mm wide nearly everywhere, only now and then more. What lies below never shows through a piece that crosses its edge.
+- Source: 23 Dec, two agents and the owner's rule that things look "too smooth and even"; a player told our card by its pieces without shadows.
+- Check: Take a photo of a card with 20 glued pieces at Weekend crafter, first shot. Count the pieces with one clear border between a light and a dark side, and look at the shadows along the edges. Do the same at God-like: no bends.
+- Evidence: `app/src/raytrace/shape/bend.ts`, `app/src/raytrace/shape/life.ts` (much, CALM, SOFT), `app/src/three/scene3d/build.ts` (layDown), `app/src/three/scene3d/heightfield.ts` (runOut, clearOf). Tests: `bend.test.ts`, `clearOf.test.ts`. Measured on one card at Weekend crafter, real | before | now: unevenness of a piece over 1.5 to 4 mm 1.65 | 2.79 | 1.79 %, over 4 to 12 mm 2.27 | 3.41 | 2.42 %; shadow at half of the edge 1.0 | 0.8 | 0.9 mm. Not met yet: shadow wider than 2.5 mm at 2 | 19 | 15 % of the edge, and the folds are fainter than the real ones.
+- Note: Only in photos; 3D paper follows. The card itself has no bends of this kind: all views share one sheet. The angles are by eye, from five real collages.
+
 ### Superseded in CUT
 
 - **CUT-007 · Eight cut tools, laser and die combined** (deduced) — superseded by CUT-008. Was: Eight cut tools: scissors, craft knife, torn, burned, folded, pinking shears, deckle edge and laser/die cut. Source: work log 1 §3 (CutToolId); work log 8 §2. Note: The die/laser split (CUT-008) makes nine tools. Today's code still matches CUT-007: eight tools with one combined die/laser tool (`app/src/model/cutTools.ts:4-11`).
