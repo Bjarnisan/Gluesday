@@ -368,7 +368,9 @@ with the processor almost fully taken by other programs; they have not been repe
   drawn up to 0.4 mm to a texel: they are what is sharp about this wood; without them it looks out of focus beside the card.
 - **The oak from close by** (`wood.ts`, `NEAR`). Below about 0.1 mm of table to a pixel the streaks give way to what they are made of: pores in rows
   where a year begins, each a chain of cells, nearly black with a pale lip; a thin line where a year ends; small pale flecks; calm wood between. From
-  further off the table is byte for byte as it was.
+  further off the table looks as it did, but it is not identical: in three photos on oak (480 x 640) 4 to 10 pixels differ by one step of 255 from
+  those before this was added. Nobody sees it; it is known and accepted. The old version gives 0 against itself, so it is not noise of the
+  comparison. Likely cause, not proven: the driver rounds a longer shader differently. Mat, felt and "nothing" are identical.
 - **Grey studio paper** (`photo/places/greyPaper.ts`). Pulp, long waves from the roll, a few half-moons where fingers bent it, rubbed places, dust; each
   card has its own grey. Behind a card that stands it goes up in a curve (`photo/places/behind.ts`). "Nothing (just the card)" is as it was.
 - **A wall behind a card that stands** (`photo/places/behind.ts`; a switch in the photo window, off by itself). A painted wall 13 to 45 cm behind it,

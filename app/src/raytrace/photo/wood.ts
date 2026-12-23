@@ -54,7 +54,7 @@ float scratch(vec2 p, float cell, float seed, float pix) {
 }
 `;
 
-/** From this many mm for a texel on (a picture has 1.6 of them to a pixel) the pores are drawn one by one, and at the second all of them are. Further off nothing changes. */
+/** From this many mm for a texel on (a picture has 1.6 of them to a pixel) the pores are drawn one by one, and at the second all of them are. Further off nothing changes but the rounding of a few pixels (docs/RAYTRACING.md). */
 const NEAR = [0.070, 0.054] as const;
 /** What is only seen from near (on dark wood from a little further off too: its pores are what is sharp about it, places/varnish.ts). */
 export const CLOSE = /* glsl */ `
