@@ -15,6 +15,8 @@ export interface MarkStroke {
   seed?: number;
   /** Broad calligraphy tip held at 35 degrees: 0 = round tip, towards 1 = thinner along the nib. */
   nib?: number;
+  /** Somebody drew it, point by point (written letters are laid out instead): it does not shoot past its sharp turns (hand.ts OVERSHOOT). */
+  drawn?: boolean;
   /** A flawless line: no ragged edge. */
   clean?: boolean;
 }

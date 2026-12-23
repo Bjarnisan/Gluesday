@@ -62,9 +62,10 @@ const LOOSE_METAL = 0.6;
 const WOOL_ROUND = 0.47;
 /** ... and this share of what falls on it comes through. */
 const WOOL_LOOSE = 0.5;
-/** Films in one place lie at the same height: each is raised this much over the one below it, mm, at most so many times. */
+/** Films in one place lie at the same height: each is raised this much over the one below it, mm, and those of a tall pile less. No two that cross may share a height: a ray would meet only one of them (a nose coloured in with 20 strokes was half blank). */
 const FILM_STEP = 0.004;
-const FILM_STEPS = 12;
+const FILM_STEPS = 12, FILM_MORE = 0.0015, FILM_MOST = 160;
+const filmHeight = (step: number): number => FILM_STEP * Math.min(step, FILM_STEPS) + FILM_MORE * Math.max(0, step - FILM_STEPS);
 
 /**
  * The app's ambient light is stored as what a surface RECEIVES per direction (irradiance / pi, 9 coefficients). A tracer
@@ -203,7 +204,7 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
 
   const photo = o.quality === 'photo';
   const cracks = photo && sc.cracks ? cutFilm(sc.cracks.data, sc.cracks.width, sc.cracks.height) : null;
-  const placed: { box: [number, number, number, number]; step: number }[] = [];
+  const placed: { box: [number, number, number, number]; step: number; dye: boolean }[] = [];
   /** The beads of glue as they dry, and how far they rise over the flat top that things were laid on. */
   const beads = new Map<Solid3D, RtMesh>(), rises: { above: number; rise: Rise }[] = [];
   if (photo) for (const [n, s] of sc.solids.entries()) {
@@ -234,9 +235,12 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
     }
     let step = ink ? 1 : 0;
     if (ink || s.kind === 'film') {
-      for (const p of placed) if (p.box[0] < box[2] && box[0] < p.box[2] && p.box[1] < box[3] && box[1] < p.box[3]) step = Math.max(step, p.step + 1);
-      step = Math.min(step, FILM_STEPS);
-      placed.push({ box, step });
+      // (felt-tip only filters the light, so strokes of it may lie in any order: the lowest height that is free)
+      const dye = !!ink && !film.skin, met = placed.filter((p) => p.box[0] < box[2] && box[0] < p.box[2] && p.box[1] < box[3] && box[1] < p.box[3]);
+      for (const p of met) if (!dye || !p.dye) step = Math.max(step, p.step + 1);
+      if (dye) { const taken = new Set(met.map((p) => p.step)); while (taken.has(step)) step++; }
+      step = Math.min(step, FILM_MOST);
+      placed.push({ box, step, dye });
     }
     const thicknessMm = s.material.thicknessMm, shadow = !ink && s.castsShadow;
     const material: RtMaterial = { color: [1, 1, 1], texture: tex(film.tex), transmit: 0, thicknessMm, roughness: 0.6, f0: 0, tooth: 0, film: { crop: film.crop, shadow } };
@@ -253,7 +257,7 @@ export function* fromScene3DSteps(sc: Scene3D, o: AdapterOptions): Generator<voi
       material.metal = LOOSE_METAL; material.matter = 'glitter';
     }
     const shifted = (by: (i: number) => number): Float32Array => front.positions.map((v, i) => v + by(i));
-    out.push({ ...front, uvs, positions: step ? shifted((i) => (i % 3 === 2 ? step * FILM_STEP : 0)) : front.positions, indices, material: materials.push(material) - 1 });
+    out.push({ ...front, uvs, positions: step ? shifted((i) => (i % 3 === 2 ? filmHeight(step) : 0)) : front.positions, indices, material: materials.push(material) - 1 });
     if (!shadow) return;
     // (clear film has no side to be seen: a wall there was a dark line)
     const kind = o.tape?.get(s.layerId ?? '');

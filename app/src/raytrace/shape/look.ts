@@ -4,6 +4,7 @@ import type { V3 } from '../scene';
 import type { EdgeLook } from './edges';
 import { tearBand } from './bare';
 import { messOf } from './life';
+import { fringeOf } from '../../three/scene3d/fringe';
 import { bandAt } from './tear';
 
 /** The width of the pale band at a spot of the outline (mm), from the two lines of the piece, or of the card; none where the back skin came away. */
@@ -46,7 +47,7 @@ function tornLook(s: Sheet3D, cardMm?: readonly [number, number]): EdgeLook {
   const dyed = !!m.paper.dyedThrough;
   const long = m.paper.tearFiberMm;
   // (copy paper: a few hairs one can count, as thick as a real fibre; reference 03 black-paper-jagged-tear)
-  return { bulge: 0.004, rough: 0.02 + 0.05 * t, burr: 0, lie: 0.25, shreds: dyed ? 45 : 12, hairs: dyed ? 30 : 11 + 4 * fuzz, hairMm: dyed ? 0.04 + 0.035 * long : 0.1 + 0.03 * long, hairMax: dyed ? 0.3 * long : 0.25 + 0.2 * long, hairR: dyed ? 0.003 : 0.0055, band: 0.6 * m.tornBandMm, tear: tearLines(s, cardMm), seed };
+  return { bulge: 0.004, rough: 0.02 + 0.05 * t, burr: 0, lie: 0.25, shreds: dyed ? 45 : 12, hairs: dyed ? 30 : 11 + 4 * fuzz, hairMm: dyed ? 0.04 + 0.035 * long : 0.1 + 0.03 * long, hairMax: dyed ? 0.3 * long : 0.25 + 0.2 * long, hairR: dyed ? 0.003 : 0.0055, band: 0.6 * m.tornBandMm, tear: tearLines(s, cardMm), long: fringeOf(m.paper.id), seed };
 }
 
 /** How much of the outline at a uv is the ripped run, 0..1: its second line (field G, below 0) on a millimetre around the spot. */

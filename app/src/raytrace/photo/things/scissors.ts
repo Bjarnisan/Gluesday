@@ -45,12 +45,12 @@ function scratch(data: Uint8Array, w: number, h: number, rnd: () => number, n: n
 
 /** A blade's face: u runs along it, v from the cutting edge to the back. Grinding lines, scratches, a dull patch, the stamp. */
 function steelFace(rnd: () => number, stamp: string, glued = false, marks = 1, satin = false): RtTexture {
-  const w = 512, h = 64, data = new Uint8Array(w * h * 4), lines = Array.from({ length: h }, () => rnd()), dull = noise(rnd, 14, 3), long = noise(rnd, 6, 8);
+  const w = 512, h = 64, data = new Uint8Array(w * h * 4), lines = Array.from({ length: h }, () => rnd()), dull = noise(rnd, 14, 3), long = noise(rnd, 6, 8), ground = noise(rnd, 190, 1);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     // (what a blade mirrors of a room: a long streak broken into darker and lighter lengths, warm here and cool there)
     const g = satin
       ? 231 - 7 * lines[y] - 5 * dull(x / w, y / h) ** 2 - 14 * rnd()
-      : 234 - 11 * lines[y] - 5 * dull(x / w, y / h) ** 2 - 12 * rnd() - 34 * marks * smooth((long(x / w, y / h) - 0.45) * 3);
+      : 238 - 5 * lines[y] - 10 * ground(x / w, 0) - 5 * dull(x / w, y / h) ** 2 - 12 * rnd() - 34 * marks * smooth((long(x / w, y / h) - 0.45) * 3);
     const tint = satin ? 0 : 20 * marks * (dull(1 - x / w, y / h) - 0.5);
     data.set([g + tint * 0.6, g, g - tint, 255].map((v) => Math.max(0, Math.min(255, v))), (y * w + x) * 4);
   }
@@ -119,14 +119,14 @@ export function scissors(rnd: () => number, textures: RtTexture[], kind: 'adult'
   const child = kind === 'child';
   const tex = (t: RtTexture): number => textures.push(t) - 1;
   const name = pick(rnd, ['', 'TIRVO STAINLESS', 'STAINLESS STEEL', '']), face = tex(steelFace(rnd, name, false, child ? 0 : 0.5, child)), plain = tex(steelFace(rnd, '', rnd() < 0.6, child ? 0 : 0.5, child)), scuff = tex(scuffed(rnd));
-  const steel = stuff([0.52, 0.5, 0.47], child ? 0.1 : 0.045, 0.04, { metal: 1, texture: face }), bevelled = stuff([0.46, 0.45, 0.43], child ? 0.16 : 0.09, 0.04, { metal: 1, texture: face });
+  const steel = stuff([0.52, 0.5, 0.47], child ? 0.1 : 0.06, 0.04, { metal: 1, texture: face }), bevelled = stuff([0.46, 0.45, 0.43], child ? 0.16 : 0.09, 0.04, { metal: 1, texture: face });
   const under = [{ ...steel, texture: plain }, { ...bevelled, texture: plain }] as const;
   const edge = stuff([0.3, 0.3, 0.3], 0.3, 0.04, { metal: 1 }), worn = stuff([0.34, 0.33, 0.31], 0.34, 0.04, { metal: 1 });
   const colours = child ? pick(rnd, [['#c4211f', '#e8b51e'], ['#1457b8', '#e8b51e'], ['#1f8a46', '#e86a1c'], ['#d9481a', '#17726c']]) : pick(rnd, [['#202225', '#53575c']]);
   const soft = child || colours[0] !== colours[1];
   // (a little lighter than the colour: the texture darkens all but the scratches)
   const plastic = (hex: string, rough: number): RtMaterial => stuff(linear(hex).map((c) => Math.min(1, c * 1.3 + 0.004)) as V3, rough, 0.045, { texture: scuff });
-  const grip = plastic(colours[0], 0.075), dull = plastic(colours[0], 0.27), ring = plastic(colours[1], 0.34);
+  const grip = plastic(colours[0], 0.12), half_dull = plastic(colours[0], 0.16), dull = plastic(colours[0], 0.22), ring = plastic(colours[1], 0.34);
 
   const L = child ? 55 : 86, W = child ? 12.5 : 15, T = child ? 1.6 : 2.2, shank = child ? 22 : 30;
   const open = 0.09 + 0.2 * rnd(), body = new Body();
@@ -148,10 +148,10 @@ export function scissors(rnd: () => number, textures: RtTexture[], kind: 'adult'
     /** The child's point is round: the width closes like a circle over the last of it. */
     const tipL = child ? 4 : 2.2, cap = (x: number): number => (x > L - tipL ? Math.sqrt(Math.max(0, 1 - ((x - L + tipL) / tipL) ** 2)) : 1);
     // the cutting edge and the back, on its own side of the middle line; behind the pivot the shank crosses over to the other side
-    const e = (x: number): number => (x >= 0 ? -0.7 + (tipW / 2) * (1 - cap(x)) : -0.7 - (child ? 8 : 9.5) * smooth(-x / shank));
+    const e = (x: number): number => (x >= 0 ? -0.7 + (tipW / 2) * (1 - cap(x)) : -0.7 - (child ? 8 * smooth(-x / shank) : 8 * smooth(-x / 14)));
     const b = (x: number): number => {
       const bulge = 1.6 * Math.exp(-((x / 9) ** 2));
-      if (x < 0) return -0.7 + W + bulge - (W + 1.5) * smooth(-x / shank);
+      if (x < 0) return -0.7 + W + bulge - (W + 1.5) * smooth(-x / (child ? shank : 12));
       const f = x / L;
       return -0.7 + tipW + (W - tipW) * (1 - f ** (child ? 2.6 : 1.7)) + bulge - (tipW / 2) * (1 - cap(x));
     };
@@ -160,9 +160,9 @@ export function scissors(rnd: () => number, textures: RtTexture[], kind: 'adult'
     const low = (x: number): number => (way > 0 ? 3.4 + T + 0.2 : 3.4) - (child ? 1.6 : way > 0 ? 3.45 + T : 3.25) * clamp(x / L);
     const thick = (x: number): number => T * (1 - 0.4 * clamp(x / L));
     /** The steel goes back into the plastic and no further. */
-    const x0 = -shank + (child ? 8 : 9);
+    const x0 = -shank + (child ? 8 : 12);
     const back = child ? 0.5 : 0.9;
-    const waves = noise(rnd, 7, 1), lean = noise(rnd, 1, 26), along = noise(rnd, 4, 1);
+    const waves = noise(rnd, 7, 1), lean = noise(rnd, 1, 26), along = noise(rnd, 4, 1), ground = noise(rnd, 150, 1);
     if (way > 0) top = low(0) + T;
     /** A knot `d` mm from the edge; `h` 0..1 of the thickness. */
     const at = (x: number, d: number, h: number): V3 => turned(x, e(x) + d, low(x) + h * thick(x));
@@ -172,7 +172,7 @@ export function scissors(rnd: () => number, textures: RtTexture[], kind: 'adult'
       const r = back * Math.min(1, width / 3), in_ = d - (width - r);
       return in_ > 0 ? 1 - 0.55 * (1 - Math.sqrt(Math.max(0, 1 - (in_ / r) ** 2))) : 1;
     };
-    const rubbed = noise(rnd, 9, 1), smear = noise(rnd, 9, 3);
+    const smear = noise(rnd, 9, 3);
     type Strip = [from: (x: number) => number, to: (x: number) => number, look: RtMaterial, cells: number];
     const width = (x: number): number => b(x) - e(x), flatEnd = (x: number): number => width(x) - back * Math.min(1, width(x) / 3);
     const flat = way > 0 ? steel : under[0];
@@ -182,7 +182,7 @@ export function scissors(rnd: () => number, textures: RtTexture[], kind: 'adult'
         const x = x0 + (L - x0) * u, d = from(x) + (to(x) - from(x)) * v;
         return at(x, d, height(x, d));
       };
-      body.grid(Math.round((L - x0) * 0.9), cells, (u, v) => {
+      body.grid(Math.round((L - x0) * (child ? 0.9 : 2.8)), cells, (u, v) => {
         const x = x0 + (L - x0) * u, d = from(x) + (to(x) - from(x)) * v;
         const du = 0.004, p = sub(point(Math.min(1, u + du), v), point(Math.max(0, u - du), v)), q = sub(point(u, Math.min(1, v + 0.02)), point(u, Math.max(0, v - 0.02)));
         let n = unit(cross(p, q));
@@ -191,15 +191,14 @@ export function scissors(rnd: () => number, textures: RtTexture[], kind: 'adult'
         // crowned across, bent along and rolled its own way, so a window shows in it as a streak with an edge and the rest mirrors the room.
         const over = d / Math.max(1, b(x) - e(x)) - 0.5, calm = child ? 0.3 : 0.6;
         const across = (lean(0, d / W) - 0.5) * 0.035 + (waves(u, 0) - 0.5) * 0.1 * calm + over * (child ? 0.3 * calm * way : 0.75) + (child ? 0 : 0.09 * way + 0.16 * (u - 0.5) * way);
-        const length = (along(u, 0) - 0.5) * 0.14 * calm + (child ? 0 : 0.5 * (u - 0.45));
+        // (the wheel ran across the blade: fine lines from edge to back, seen where the light grazes)
+        const length = (along(u, 0) - 0.5) * 0.14 * calm + (child ? 0 : 0.5 * (u - 0.45) + 0.05 * (ground(u, 0) - 0.5));
         const t = turned(1, 0, 0), y = turned(0, 1, 0);
         n = unit([n[0] + y[0] * across + t[0] * length, n[1] + y[1] * across + t[1] * length, n[2]]);
         const vv = clamp(d / (W + 1.6));
         return { p: point(u, v), n, t: [u, way > 0 ? vv : 1 - vv] };
       }, (u, v) => {
         const x = x0 + (L - x0) * u, d = from(x) + (to(x) - from(x)) * v;
-        const rr = Math.hypot(x, e(x) + d);
-        if (way > 0 && rr > 5.2 && rr < 8 && rubbed(Math.atan2(e(x) + d, x) / 6.3 + 0.5, 0) > 0.45) return worn;
         return child ? look : fingered(look, smear(u, v));
       });
     }
@@ -227,12 +226,12 @@ export function scissors(rnd: () => number, textures: RtTexture[], kind: 'adult'
       return [cx + ct * x - st * y, cy + st * x + ct * y];
     };
     const thickness = child ? 7.4 : 8.8, mid = thickness / 2 + 0.05;
-    const from: [number, number] = [-shank + (child ? 14 : 19), -(child ? 3.4 : 4.4)];
+    const from: [number, number] = [-shank + (child ? 14 : 18.2), -(child ? 3.4 : 4.4)];
     const to = loop(0, (a + inA) / 2, 0, 2, 0), end: [number, number] = [to[0] - 2, to[1] + (finger ? 3 : 2)];
     const ctrl: [number, number] = [-shank, -(child ? 8 : 10.5)];
     const neck = Array.from({ length: 33 }, (_, i): [number, number, number] => {
       const u = i / 32, at_ = (k: 0 | 1): number => (1 - u) ** 2 * from[k] + 2 * u * (1 - u) * ctrl[k] + u * u * end[k];
-      return [at_(0), at_(1), (child ? 4.8 : 6) + (child ? 1.2 : 2) * smooth((u - 0.55) / 0.45) - 0.5 * Math.sin(Math.PI * clamp((u - 0.2) * 1.8))];
+      return [at_(0), at_(1), (child ? 4.8 : 6) + (child ? 1.2 : 2) * smooth((u - 0.55) / 0.45) - 0.5 * Math.sin(Math.PI * clamp((u - 0.2) * 1.8)) - (child ? 0 : 0.25 * smooth(1 - u * 4))];
     });
     const swell = rnd() * 6.3;
     /** How far outside a loop's outline: an oval a little out of true, as a moulded one that fits a hand is. */
@@ -252,7 +251,7 @@ export function scissors(rnd: () => number, textures: RtTexture[], kind: 'adult'
       for (const [nx, ny, r] of neck) n = Math.min(n, Math.hypot(x - nx, y - ny) - r);
       const cut = x - (from[0] + (child ? 2.2 : -0.6)) - 0.35 * (y - from[1]);
       const body_ = -smin(-smin(oval(x, y, a, bb, finger ? 2.5 : 2.15, 0), n, 7), hole(x, y), 1.2);
-      return -smin(-body_, -cut, 0.8);
+      return child ? -smin(-body_, -cut, 0.8) : body_; // (an adult's neck ends round, as its last circle does)
     };
     const x1 = from[0] + 7, x0h = cx - a - 4, y0h = cy - a - 4, y1h = from[1] + 9;
     const wave = noise(rnd, 17, 13), used = noise(rnd, 11, 9), cell = 0.6;
@@ -265,9 +264,8 @@ export function scissors(rnd: () => number, textures: RtTexture[], kind: 'adult'
     const rise = (x: number): number => smooth((from[0] - x) / 7);
     const half = (x: number, d: number): number => {
       const H = (T + 3.6 + (thickness - T - 3.6) * rise(x)) / 2, R = H * 1.15;
-      // (a shallow channel runs round the grip where the two halves of the mould meet the soft part)
-      return H * Math.sqrt(1 - (1 - clamp(d / R)) ** 2) - (soft ? 0 : 0.18) * Math.exp(-(((d - 3.4) / 0.5) ** 2)) * rise(x)
-        + clamp(d / 1.2) * (child ? 0 : 0.6) * Math.exp(-(((x - from[0] + 2.4) / 1.6) ** 2));
+      return H * Math.sqrt(1 - (1 - clamp(d / R)) ** 2)
+        + clamp(d / 1.2) * (child ? 0 : 0.2) * Math.exp(-(((x - from[0] + 2.4) / 1.6) ** 2));
     };
     const zMid = (x: number): number => (low(from[0]) + T / 2) * (1 - rise(x)) + mid * rise(x);
     interface Knot {
@@ -325,7 +323,8 @@ export function scissors(rnd: () => number, textures: RtTexture[], kind: 'adult'
         const c = four(u, v);
         if (c.every((k) => k.out)) return null;
         if (soft && hole(c.reduce((t, k) => t + k.x, 0) / 4, c.reduce((t, k) => t + k.y, 0) / 4) < 3.6) return ring;
-        return used(u, v) + 0.16 * (rnd() - 0.5) > 0.64 ? dull : grip;
+        const wear = used(u, v);
+        return wear > 0.68 ? dull : wear > 0.58 ? half_dull : grip;
       });
     }
     // (the loop is longer than wide: two circles hug it better than one)
