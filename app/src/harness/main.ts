@@ -71,6 +71,14 @@ async function main() {
   engine.attach(glCanvas);
   await document.fonts.ready;
   await engine.whenWarm();
+  // mode=three|raytrace: every scene through the 3D or the Ray traced view instead of the standard one
+  const mode = params.get('mode');
+  if (mode === 'three' || mode === 'raytrace') {
+    const got = await engine.setRenderMode(mode);
+    if (!got.ok) throw new Error(`mode ${mode} is not ready: ${got.reason ?? 'no reason given'}`);
+    await engine.whenWarm();
+    if (engine.getRenderMode() !== mode) throw new Error(`mode ${mode} is not ready: the engine fell back to ${engine.getRenderMode()}`);
+  }
   const warmMs = Math.round(performance.now() - tw);
 
   const t0 = performance.now();

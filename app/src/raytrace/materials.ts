@@ -17,6 +17,7 @@ import { dabsOf, marksOf, pencilAt, traced, yDown } from './matter/nature';
 import { matterOf } from './matter/table';
 import { paperDetailOf, withOwn } from './paper';
 import type { RtMaterial, RtPrint, RtTexture, V3 } from './scene';
+import { coreTone, frayed, hazy } from './shape/tear';
 
 const v3 = (a: readonly number[]): V3 => [a[0], a[1], a[2]];
 const dec = (v: number): number => (v <= 10.31 ? v / 3294.6 : Math.pow((v / 255 + 0.055) / 1.055, 2.4));
@@ -77,15 +78,15 @@ export const paleFibres = (c: readonly number[], white = 0.04): V3 => [0, 1, 2].
  * Photo quality: a texel of the torn band, linear. The build knows where the printed skin ends (cut/tornLine.ts): wide on one side of
  * a tear and nearly gone on the other. e, front: mm to the outline and to the end of that skin, inside positive. back: 1 = here the
  * back came away instead, and the print runs to the edge. dyed: the paper has one colour through and through, and is only paler there,
- * since loose fibres scatter more; else its core shows. Returns the share of the texel that is bare.
+ * since loose fibres scatter more; else its core shows. haze: over how many mm to both sides of its end the print fades. Returns the share of the texel that is bare.
  */
-export function tornBand(col: V3, core: V3, e: number, front: number, back: number, dyed: boolean): number {
+export function tornBand(col: V3, core: V3, e: number, front: number, back: number, dyed: boolean, haze = 0.05): number {
   if (dyed) {
     const pale = paleFibres(col, 0.02), k = (1 - step3(-0.04, 0.04, front)) * (1 - back) * (0.75 + 0.25 * Math.min(1, Math.max(0, -front / Math.max(e - front, 0.05))));
     for (let c = 0; c < 3; c++) col[c] += (pale[c] - col[c]) * k;
     return front < 0 ? 1 - back : 0;
   }
-  const k = (1 - step3(-0.05, 0.05, front)) * (1 - back);
+  const k = (1 - step3(-haze, haze, front)) * (1 - back);
   for (let c = 0; c < 3; c++) col[c] += (core[c] - col[c]) * k;
   return k;
 }
@@ -128,7 +129,8 @@ function faceTexture(s: Sheet3D, pbr: PaperPbr, photo = false, shade = 1, pencil
           // (the second line rides in G, below 0: build/rasterize.ts. The same band in the view and in the photo)
           if (f[4 * i + 1] < -0.5) {
             const c: V3 = [dec(r), dec(g), dec(b)];
-            bare = tornBand(c, m.coreColor, f[4 * i] * m.mmPerTexel, (f[4 * i + 1] + TORN_LINE_BIAS) * m.mmPerTexel, Math.min(1, Math.max(0, -f[4 * i + 2])), !ink) * (photo ? 1 : 0);
+            const front = (f[4 * i + 1] + TORN_LINE_BIAS) * m.mmPerTexel, near = photo && front < 0.6, X = (i % width) * m.mmPerTexel, Y = -Math.floor(i / width) * m.mmPerTexel, tone = near ? coreTone(X, Y, m.seed) : 1;
+            bare = tornBand(c, tone === 1 ? m.coreColor : (m.coreColor.map((v) => v * tone) as V3), f[4 * i] * m.mmPerTexel, front + (near ? frayed(X, Y, m.seed) : 0), Math.min(1, Math.max(0, -f[4 * i + 2])), !ink, near ? hazy(X, Y, m.seed) : undefined) * (photo ? 1 : 0);
             r = enc(c[0]); g = enc(c[1]); b = enc(c[2]);
           }
         } else if (m.tornBandMm > 0 && m.cut === 'torn') { // (all the way round: only what the tear cut made)

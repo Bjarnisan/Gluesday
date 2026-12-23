@@ -9,6 +9,8 @@
  *   glueField.ts   the app's glue maps -> heights in mm
  *   glueMesh.ts    heights -> meshes
  */
+import { isTip } from '../../glue/hotSim/stroke';
+import type { HotMap } from '../../glue/strokes';
 import type { BuiltPiece } from '../../build/types';
 import { glitterColorFor, glueLayerMess, hotPress } from '../../glue/gluePass';
 import { hotCluster } from '../../glue/hotMerge';
@@ -17,7 +19,8 @@ import type { GlueLayer, GlueTypeId, RGB3 } from '../../model/types';
 import type { RenderInput, RenderLayer } from '../../render/contracts';
 import { effectiveDefault } from '../../state/pieceDefaults';
 import { hashSeed } from '../../util/random';
-import { hotLayer, layerFields, pieceField, pieceStrings, type GlueHand, type HeightField } from './glueField';
+import { fieldAt, hotLayer, layerFields, pieceField, pieceStrings, type GlueHand, type HeightField } from './glueField';
+import { hotSimGeneration } from '../../glue/hotSim/cache';
 import { groundUnder, isGlueMesh, meshGlue, meshThreads, planGlue, type Affine, type GlueMesh, type Plan } from './glueMesh';
 import type { Grid } from './heightfield';
 import type { Rim } from './rim';
@@ -119,9 +122,16 @@ function handOf(site: GlueSite, l: GlueLayer, ppm: number): { hand: GlueHand; ke
   return { hand, key: key.join('|') };
 }
 
+/** A thread that leaves hot glue comes down to the card over this length (mm). */
+const THREAD_FALL_MM = 4;
+
 /** What was made last at one place. */
 interface Made {
   fieldKey: string;
+  /** Hot glue in the glue gun study's shapes (glue/hotSim). */
+  sim: boolean;
+  /** A photo's hot glue: the shapes themselves, for their threads and bubbles. */
+  parts?: HotMap['sim'];
   fields: HeightField[];
   strings: HotStringPath[];
   planKey: string;
@@ -160,20 +170,23 @@ export function glueSolids(site: GlueSite): Solid3D[] {
   let m = slots.get(slot);
   const maker = !piece && l.kind === 'glue' ? handOf(site, l, ppm) : undefined;
   if (maker === null) return [];
-  const fieldKey = `${type}|${ppm}|${wet}|${piece ? piece.version : `${l.seed}|${maker?.key}`}`;
+  // (a photo takes the slowly laid hot glue where it is there: made again when more of it has come, glue/hotSim/cache.ts)
+  const fieldKey = `${type}|${ppm}|${wet}|${piece ? piece.version : `${l.seed}|${maker?.key}`}${site.photo && type === 'hot-glue' ? `|${hotSimGeneration()}` : ''}`;
   if (!m || m.fieldKey !== fieldKey) {
     glueStats.fields++;
     let fields: HeightField[] = [];
     let strings: HotStringPath[] = [];
+    let sim = false;
+    let parts: HotMap['sim'];
     if (piece && what !== 'layer' && what !== 'flat') {
       const one = pieceField(piece, what, ppm);
       if (one) fields = [one];
       if (type === 'hot-glue' && what === 'over') strings = pieceStrings(piece, ppm);
     } else if (l.kind === 'glue') {
-      if (type === 'hot-glue') ({ fields, hairs: strings } = hotLayer(l, ppm, maker!.hand));
+      if (type === 'hot-glue') { const hot = hotLayer(l, ppm, maker!.hand, !!site.photo); fields = hot.fields; strings = hot.hairs; sim = !!hot.sim; if (site.photo) parts = hot.sim; }
       else fields = layerFields(l, ppm, maker!.hand);
     }
-    m = { fieldKey, fields, strings, planKey: '', plans: [], siteKey: '', meshKey: '', solids: [] };
+    m = { fieldKey, sim, parts, fields, strings, planKey: '', plans: [], siteKey: '', meshKey: '', solids: [] };
     slots.set(slot, m);
   }
   const planKey = [...at, W, H, ...(rim ? [rim.key] : [])].join();
@@ -207,8 +220,41 @@ export function glueSolids(site: GlueSite): Solid3D[] {
       id: `${l.id}${piece ? `/${piece.key}` : ''}#${what}-${id}`, layerId: l.id, kind: 'glue', mesh, meshVersion: version,
       ...STUFF[mesh.look], ...(smeared ? { roughness: SMEAR_ROUGH } : {}), ...(look === 'glitter' ? { color: glitterRgb(l.seed) } : {}), ior: 1.49,
     });
+    let threadsOut = false;
     m.solids = m.plans.flatMap((p, i) => {
       const mesh = p && meshGlue(p, grounds[i], { look, wet, opacity, seed, origin: [e, f] });
+      if (mesh && m!.sim) mesh.sim = true;
+      if (mesh && m!.parts) {
+        // the study's own threads, fallen tips and bubbles, in the scene's mm: for the photo's glue material to draw
+        // (today's hairs stay in the scene until it does)
+        const sim = m!.parts, world = (p: { x: number; y: number }, x: number, y: number, z: number, r: number): number[] => {
+          const [X, Y] = site.toWorld((sim.x0Mm + p.x + x) * ppm, (sim.y0Mm + p.y + y) * ppm);
+          return [X, Y, ground(X, Y) + z, r];
+        };
+        // (the thin ones only: a pulled tip is a body of glue and is in the heights already, glue/hotSim/stroke.ts withTips)
+        mesh.strands = sim.parts.flatMap((p) => p.shape.strands.filter((s) => !isTip(s)).map((s) => s.pts.map(([x, y, z, r]) => world(p, x, y, z, r))));
+        // today's long threads too, as the same kind of list: each leaves the glue at the height the glue has there, comes
+        // down over a few mm and lies on the card (or on the glue it crosses) from there on
+        // (once: on the first mesh of the layer)
+        const mmPer = 1 / ppm, first = !threadsOut;
+        threadsOut = true;
+        const top = (x: number, y: number): number => m!.fields.reduce((h, q) => Math.max(h, fieldAt(q, q.z, x, y, 0)), 0);
+        for (const s of first ? m!.strings : []) {
+          if (s.pts.length < 2) continue;
+          // (as thick as today's hair solid draws it, meshThreads: thinner is lost between the pixels)
+          const r = 0.5 * Math.max(0.13, s.widthMm), [sx, sy] = s.pts[0];
+          // (it starts at the outline, where the glue has run out to nothing: the height it leaves at is the glue's just inside)
+          let top0 = top(sx, sy);
+          for (let a = 0; a < 8; a++) top0 = Math.max(top0, top(sx + 0.6 * ppm * Math.cos((a * Math.PI) / 4), sy + 0.6 * ppm * Math.sin((a * Math.PI) / 4)));
+          let way = 0;
+          mesh.strands.push(s.pts.map(([x, y], n) => {
+            if (n) way += Math.hypot(x - s.pts[n - 1][0], y - s.pts[n - 1][1]) * mmPer;
+            const [X, Y] = site.toWorld(x, y), fall = Math.max(0, 1 - way / THREAD_FALL_MM);
+            return [X, Y, ground(X, Y) + r + Math.max(top(x, y), top0 * fall * fall), r];
+          }));
+        }
+        mesh.bubbles = sim.parts.flatMap((p) => p.shape.bubbles.map(([x, y, z, r]) => world(p, x, y, z, r)));
+      }
       return mesh ? [solid(`glue${i}`, mesh)] : [];
     });
     const hair = m.strings.length ? meshThreads(m.strings, at, W, H, ground, { opacity, seed, origin: [e, f] }, rim?.inside) : null;
