@@ -130,7 +130,6 @@ export class RayTracer {
   /** Photo: where in the row the next piece starts, and how the work is cut: the light, the filter, the camera. */
   private col = 0;
   private cut: Record<'light' | 'filter' | 'camera', Pieces> | null = null;
-  private passMs = 0;
   /** Photo: the scene is still on its way to the graphics card. */
   private fresh = false;
   /** Photo: true = the picture is not wanted any more; what is being made of it is left as it is. */
@@ -456,7 +455,7 @@ export class RayTracer {
 
   /** Start the picture again (same scene). */
   restart(): void {
-    this.samples = this.row = this.col = this.passMs = 0;
+    this.samples = this.row = this.col = 0;
     this.spp = 1;
     this.epoch++;
     this.smooth = null;
@@ -532,7 +531,6 @@ export class RayTracer {
     if (epoch !== this.epoch || (piece && this.lost)) return;
     if (piece) {
       this.cut!.light.done(piece, this.spp, ms);
-      this.passMs += ms;
       this.col = piece.x + piece.w;
       if (this.col < W) return;
       this.col = 0;
@@ -541,9 +539,9 @@ export class RayTracer {
     if (this.row >= H) {
       this.row = 0;
       this.samples += this.spp;
-      // (a photo's speed is that of the whole picture: its middle costs more than its edge)
-      if (piece) this.rate = (W * H * this.spp) / this.passMs;
-      this.passMs = 0;
+      // (a photo's speed is that of the whole picture: its middle costs more than its edge.
+      // Without the trips there and back: a small picture is nothing but trips, and a large one has one for every tenth of a second)
+      if (piece) (this.rate = (0.95 * W * H * this.spp) / Math.max(0.1, this.cut!.light.work)), (this.cut!.light.work = 0);
     }
   }
 

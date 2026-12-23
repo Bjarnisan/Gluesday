@@ -25,6 +25,8 @@ export interface Piece {
 export class Pieces {
   /** How long nothing at all takes, there and back, ms (measured by the tracer). It is not part of what a dot costs: counted in, small pieces would look dear and stay small for ever. */
   idle = 0;
+  /** All the work so far without the trips, ms; whoever reads it sets it back. */
+  work = 0;
   /** ms for one sample of one dot, in the last piece; 0 = nothing measured yet. */
   private cost = 0;
   private most = FIRST;
@@ -66,6 +68,7 @@ export class Pieces {
   done(p: Piece, samples: number, ms: number): void {
     const area = p.w * p.h * samples, rows = Math.ceil(p.h / CELL), at = p.y / CELL;
     const own = Math.max(ms - this.idle, 0.1 * ms);
+    this.work += own;
     this.cost = own / area;
     this.most = ms > MOST_MS ? Math.max(CELL * CELL, Math.min(this.most, area) / 2) : Math.max(this.most, 2 * area);
     let sum = 0, all = true;

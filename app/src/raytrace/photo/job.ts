@@ -208,9 +208,9 @@ async function only(job: (signal: AbortSignal) => Promise<void>): Promise<void> 
   }
 }
 
-/** The best this computer has shown: short jobs only show their overhead. */
-const measure = (p: { speed: number }): void => {
-  if (p.speed > (get().speed ?? 0)) set({ speed: p.speed });
+/** The best this computer has shown: short jobs only show their overhead, and so do the first passes of a small picture. */
+const measure = (p: { speed: number; samples: number }): void => {
+  if (p.samples >= 10 && p.speed > (get().speed ?? 0)) set({ speed: p.speed });
 };
 
 /** Small pictures of all the angles, the chosen one first. */
