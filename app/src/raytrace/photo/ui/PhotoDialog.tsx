@@ -12,7 +12,7 @@ import { Setting } from '../../../ui/level/Setting';
 import type { CardPose } from '../../../ui/pages/card3d/cardView';
 import { anglesOf } from '../camera';
 import { deviceOf } from '../device';
-import { aboutTime, another, anotherShot, chooseAngle, choosePose, chooseQuality, chooseThings, chooseWall, giveUp, guessMs, leavePhoto, notYet, openPhoto, putAway, QUALITIES, stopAndKeep, takePhoto, usePhoto, type QualityId } from '../job';
+import { aboutTime, another, anotherShot, chooseAngle, choosePose, chooseQuality, chooseThings, chooseWall, giveUp, guessMs, leavePhoto, notYet, openPhoto, putAway, QUALITIES, stopAndKeep, takePhoto, tryAgain, usePhoto, type QualityId } from '../job';
 import './photo.css';
 
 /** As the page strip names them. */
@@ -118,9 +118,15 @@ export default function PhotoDialog() {
         ) : (
           <>
             <DialogCloseButton variant="plain">Close</DialogCloseButton>
-            <Button variant="primary" size="lg" onClick={() => void takePhoto()} disabled={phase !== 'ready'}>
-              Take the photo
-            </Button>
+            {phase === 'failed' ? (
+              <Button variant="primary" size="lg" onClick={() => tryAgain(useStore.getState().project)}>
+                Try again
+              </Button>
+            ) : (
+              <Button variant="primary" size="lg" onClick={() => void takePhoto()} disabled={phase !== 'ready'}>
+                Take the photo
+              </Button>
+            )}
           </>
         )
       }
@@ -138,7 +144,7 @@ export default function PhotoDialog() {
           <div className="photo-side">
             {phase === 'failed' ? (
               <p className="pk-dlg-error" role="alert">
-                No photo this time: {job.note}
+                No photo this time. {job.note} Your card is just as it was.
               </p>
             ) : taking ? (
               <div role="status">

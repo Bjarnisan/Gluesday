@@ -42,6 +42,7 @@ import { breathe, givenUp, heavy, painted } from './photo/heavy';
 import { lightness, metered } from './photo/meter';
 import { needsOf, needsOfCard, type Need } from './photo/needs';
 import { takeTracer, tracerFor } from './photo/ready';
+import { RESTARTED } from './photo/take';
 import { exposureOf, flatOf, keptWarmth, makeSky, placeLamps, ROOM_SHARE, roomYaw, shareOut, turned, turnOf, whiteAt, type ShotLight } from './photo/light';
 import { addSecond, hazeIn, mainWay } from './photo/places/second';
 import { lying, shaded, shadowSteps, standing } from './photo/places/shadow';
@@ -455,10 +456,28 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   /** The app's own programs are compiled. */
   private photoWarm: Promise<void> = Promise.resolve();
 
-  async photo(input: RenderInput, angle: PhotoAngle, size: { width: number; height: number; samples: number; things?: boolean; wall?: boolean; take?: Take; light?: Partial<ShotLight> }, on?: PhotoHooks): Promise<PixelImage> {
+  async photo(...of: Parameters<RayRenderer['takePhoto']>): Promise<PixelImage> {
+    try {
+      if (this.photoLost) throw new Error(RESTARTED);
+      return await this.takePhoto(...of);
+    } catch (e) {
+      if (of[3]?.signal?.aborted || !this.photoLost) throw e;
+      console.warn('photo:', e);
+      throw new Error(RESTARTED);
+    }
+  }
+
+  /** The photo is with its tracer, which gets over a restart by itself (photo/take.ts). */
+  photoGoesOn = false;
+  /** The graphics card was restarted: the engine around it has put this renderer away (or is about to). */
+  get photoLost(): boolean {
+    return this.gone || this.kit.gl.isContextLost();
+  }
+
+  private async takePhoto(input: RenderInput, angle: PhotoAngle, size: { width: number; height: number; samples: number; things?: boolean; wall?: boolean; take?: Take; light?: Partial<ShotLight> }, on?: PhotoHooks): Promise<PixelImage> {
     // (the light of this shot, or just as it was set; `light` says it outright, to copy the light of a real photo. dark: something takes light from the
     // card, places/shadow.ts, and then the light falls off less by itself)
-    const { width, height, samples, things, take } = size, id = (this.photoFolded?.project ?? input.project).id, dark = !!take && !angle.clean && shaded(id, take.n), shot = take && lightOf(id, take.n, Math.hypot(input.project.canvas.widthPx, input.project.canvas.heightPx) * (25.4 / input.project.canvas.dpi)), light: ShotLight = { high: 1, loss: 1, ...shot, ...(dark && shot && { loss: 0.4 * shot.loss }), ...size.light }, rest = async (): Promise<void> => {
+    const { width, height, samples, things, take } = size, id = (this.photoFolded?.project ?? input.project).id, dark = !!take && !angle.clean && shaded(id, take.n), shot = take && lightOf(id, take.n, Math.hypot(input.project.canvas.widthPx, input.project.canvas.heightPx) * (25.4 / input.project.canvas.dpi), this.photoFolded?.shot.pose === 'standing'), light: ShotLight = { high: 1, loss: 1, ...shot, ...(dark && shot && { loss: 0.4 * shot.loss }), ...size.light }, rest = async (): Promise<void> => {
       await breathe();
       if (on?.signal?.aborted) throw givenUp();
     };
@@ -498,12 +517,14 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const steps = (v: number, by: number): number => (small && take ? by ** Math.ceil(Math.log(v) / Math.log(by)) : v);
     const seen = steps(Math.max(0.5 * Math.max(w, h) + 65, ...all.map((x) => x.seen)), 1.6), pxPerMm = steps(Math.max(...all.map((x) => x.pxPerMm)), 1.4);
     const key = [input, pxPerMm, seen, small && !(folded && things) && !dark ? undefined : take?.n, small ? '' : `${angle.id} ${width} ${height}`, JSON.stringify(this.photoFolded?.shot), ...(things && !angle.clean ? [`things ${angle.id}`] : []), ...(take ? ['shot'] : []), ...(dark ? ['shadow', turn] : []), ...(behind ? [behind, !!angle.lit, turn] : [])], view = { x: 0, y: 0, width: w, height: h };
-    const tracer = async (needs: ReadonlySet<Need> = new Set()): Promise<RayTracer> => {
+    // (the graphics card was restarted since the last picture: what was on it is made again)
+    if (this.staged && (await this.photoTracer?.tracer)?.lost) this.photoTracer = this.staged = null;
+    const tracer = async (needs: ReadonlySet<Need> = new Set(), anew = false): Promise<RayTracer> => {
       const held = tracerFor(this.photoTracer, needs, takeTracer);
       if (held !== this.photoTracer) this.staged = null;
       this.photoTracer = held;
       const t = await this.photoTracer.tracer.catch((e: unknown) => ((this.photoTracer = null), Promise.reject(e)));
-      if (t.lost) return (this.photoTracer = this.staged = null), Promise.reject(new Error('The graphics card is busy with something else. Try once more.'));
+      if (t.lost) return (this.photoTracer = this.staged = null), needs.size && !anew ? tracer(needs, true) : Promise.reject(new Error(RESTARTED));
       return t;
     };
     if (!this.staged || !same(this.staged.key, key)) {
@@ -537,6 +558,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       const pictures = await this.gently(todo, breathe); // (to the end: they are on the graphics card)
       if (on?.signal?.aborted) return pictures.atlas.destroy(), Promise.reject(givenUp());
       this.staged = null;
+      if (this.kit.gl.isContextLost()) throw new Error(RESTARTED); // (its pictures would be empty)
       t.setScene({ ...rt, lights: lamps.lamps, rigLights: lamps.suns, sky, room: undefined, exposure: 0.89 / Math.max(1e-6, white), camera: own.camera }, width, height, { bounces: 16 }, { sheets, pictures });
       this.staged = { key, view, card, gain };
     } else {
@@ -556,7 +578,17 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     t.balance = whiteOf(angle, t.night).map((x, c) => (x * mixed[c]) / level) as V3;
     t.lamp = ofWhite.map((x) => x / most) as V3;
     t.sensor = small || angle.clean ? 0 : 1; // (made smaller, the grain of a photo is gone)
-    return develop(t, samples, on, device.corner);
+    // (after a restart the photo needs only its tracer: this renderer has been put away by then, with the pictures it drew)
+    let spare: RayTracer | null = null;
+    if (this.photoLost) throw new Error(RESTARTED);
+    this.photoGoesOn = true;
+    try {
+      return await develop(t, samples, on, device.corner, async (lost) => (spare = await lost.again(on?.signal)));
+    } finally {
+      this.photoGoesOn = false;
+      if (spare && !this.gone && this.photoTracer) this.photoTracer = { ...this.photoTracer, tracer: Promise.resolve(spare) };
+      else (spare as RayTracer | null)?.dispose();
+    }
   }
 
   /** A card of one sheet, lying on the table. */

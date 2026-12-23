@@ -35,12 +35,13 @@ export function pictureSize(angle: PhotoAngle, w: number, h: number, long: numbe
   return w > h ? { width: long, height: short } : { width: short, height: long };
 }
 
-/** "about 40 seconds", "about 6 minutes". */
+/** "about 40 seconds", "about 6 minutes", "about 3 hours" (a slow graphics card). */
 export function aboutTime(ms: number): string {
   const s = ms / 1000;
   if (s < 8) return 'a few seconds';
   if (s < 90) return `about ${Math.round(s / 10) * 10 || 10} seconds`;
-  return `about ${Math.round(s / 60)} minutes`;
+  if (s < 5400) return `about ${Math.round(s / 60)} minutes`;
+  return `about ${Math.round(s / 3600)} hours`;
 }
 
 export interface PhotoJob {
@@ -82,7 +83,12 @@ let work: { stop: AbortController; done: Promise<void> } | null = null;
 let enough = false;
 const KEY = 'gluesday:photo';
 
-const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+/** What went wrong, in our own words; what the browser says about it goes to the console. */
+const message = (e: unknown): string => {
+  if (e instanceof Error && e.name === 'Error') return e.message;
+  console.warn('photo:', e);
+  return 'Something on this computer got in the way.';
+};
 /** The mat this card lies on in the straight-down view (ui/viewport/workSurfaceView.ts). */
 const deskOf = (p: Project): WorkSurface => workSurfaceForCanvas(p.canvas, p.desk?.left ? 'left' : 'right', useStore.getState().ui.theme);
 const sizeOf = (p: Project, a: PhotoAngle, long: number): { width: number; height: number } => pictureSize(a, ...shotSize(p, get().shot), long);
@@ -202,9 +208,9 @@ async function only(job: (signal: AbortSignal) => Promise<void>): Promise<void> 
   }
 }
 
-/** The best this computer has shown: short jobs only show their overhead. */
-const measure = (p: { speed: number }): void => {
-  if (p.speed > (get().speed ?? 0)) set({ speed: p.speed });
+/** The best this computer has shown: short jobs only show their overhead, and so do the first passes of a small picture. */
+const measure = (p: { speed: number; samples: number }): void => {
+  if (p.samples >= 10 && p.speed > (get().speed ?? 0)) set({ speed: p.speed });
 };
 
 /** Small pictures of all the angles, the chosen one first. */
@@ -217,6 +223,8 @@ async function lookAround(): Promise<void> {
         if (get().previews[a.id]) continue;
         const size = sizeOf(p, a, PREVIEW.long);
         const { things, wall, take } = get(), px = await s.take(a, { ...size, samples: PREVIEW.samples, things, wall, take: { n: take, words: wordsOn(p) } }, { signal, progress: measure });
+        // (finished in the same moment as it was given up: it is of the card as it stood before)
+        if (signal.aborted) return;
         if (things !== get().things || wall !== get().wall || take !== get().take) return;
         set((o) => ({ previews: { ...o.previews, [a.id]: px } }));
       }
@@ -299,8 +307,12 @@ export async function takePhoto(): Promise<void> {
       if (!watched) useStore.getState().setUi({ status: 'Your photo is ready: View > Take a photo…' });
     });
   } catch (e) {
-    if ((e as Error).name === 'AbortError') set({ phase: studio ? 'ready' : 'closed', picture: null });
-    else if (get().picture) set({ phase: 'done', note: `It stopped early (${message(e)}), but this much of the photo is yours.` });
+    if ((e as Error).name === 'AbortError') {
+      set({ phase: studio ? 'ready' : 'closed', picture: null });
+      // (the photo had stopped the small pictures: on with them)
+      if (studio === s && watched) void lookAround();
+    }
+    else if (get().picture) set({ phase: 'done', note: `It stopped early (${message(e)}), but this much of the photo is yours.`.replace('.)', ')') });
     else set({ phase: 'failed', note: message(e) });
   } finally {
     void awake?.release().catch(() => undefined);
@@ -317,11 +329,14 @@ export const giveUp = (): void => work?.stop.abort();
 /** Back to choosing an angle, with the card as it is now. */
 export function another(project: Project): void {
   set({ picture: null, note: null });
-  if (studio && card && project === useStore.getState().project && stamp(project) === given) {
+  if (studio && !studio.lost() && card && project === useStore.getState().project && stamp(project) === given) {
     set({ phase: 'ready' });
     void lookAround();
   } else void layOut(project);
 }
+
+/** After something went wrong: the card is laid on the table once more. */
+export const tryAgain = (project: Project): void => void layOut(project);
 
 /** The dialog closes. A photo under way goes on; anything else is put away. */
 export function leavePhoto(): void {

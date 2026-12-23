@@ -19,6 +19,7 @@ import { PHOTO_PRESENT_WGSL } from './photo/wgsl';
 import { matsFrom, PhotoMatter } from './matter/photoMatter';
 import { photoMaterial } from './matter/table';
 import { missing, NEEDS, type Need } from './photo/needs';
+import { Pieces } from './photo/pieces';
 import type { Quality } from './quality';
 import { denoiseWgsl, LIGHT_FLOATS, MATERIAL_FLOATS, MAX_LIGHTS, PARAMS_BYTES, PRESENT_WGSL, traceWgsl } from './shaders';
 
@@ -56,6 +57,24 @@ export interface UploadStats {
 }
 
 export class RayTraceUnavailable extends Error {}
+
+/** A picture under way, kept off the graphics card (RayTracer.keep). `samples` 0 = nothing usable in it. */
+export interface Kept {
+  samples: number;
+  parts: Uint8Array<ArrayBuffer>[];
+}
+/** Bytes that are brought back from the graphics card at a time. */
+const PART = 32 << 20;
+/** ... and taken there. */
+const UPLOAD = 8 << 20;
+/** Memory for them; none if this computer has not enough left (the picture is then not kept). */
+const roomFor = (sizes: number[]): Uint8Array<ArrayBuffer>[] => {
+  try {
+    return sizes.map((n) => new Uint8Array(n));
+  } catch {
+    return [];
+  }
+};
 
 const PAGE = 4096;
 /** Where the materials start in the scene buffer: after the lamps and the 9 room coefficients. */
@@ -108,6 +127,15 @@ export class RayTracer {
   private readonly paperSampler: GPUSampler;
   private row = 0;
   private spp = 1;
+  /** Photo: where in the row the next piece starts, and how the work is cut: the light, the filter, the camera. */
+  private col = 0;
+  private cut: Record<'light' | 'filter' | 'camera', Pieces> | null = null;
+  /** Photo: the scene is still on its way to the graphics card. */
+  private fresh = false;
+  /** Photo: true = the picture is not wanted any more; what is being made of it is left as it is. */
+  halt: (() => boolean) | null = null;
+  /** Photo: the filtered picture that is still good, and for how many samples. */
+  private smooth: { of: number; row: number; epoch: number; buffer: GPUBuffer } | null = null;
   /** Measured speed, pixel samples per ms; sizes the next dispatch. */
   private rate = 20000;
   /** Bumped by every restart; a step that was under way when it changed does not count. */
@@ -189,6 +217,7 @@ export class RayTracer {
     this.lookBytes = look.bytes;
     this.bufs = { nodes: store(p.nodes), tris: store(p.tris), attrs: store(p.attrs), scn: look.scn, atlas: look.atlas, room: look.room, sky: scene.sky && this.quality === 'photo' ? store(scene.sky.table) : null };
     this.scene = scene;
+    this.fresh = this.quality === 'photo';
     this.topMm = p.topMm;
     this.exposure = scene.exposure ?? 1 / Math.max(1e-9, luminance(flatWhite(scene, [scene.view.x + scene.view.width / 2, scene.view.y + scene.view.height / 2, 0])));
     this.opts = { ...DEFAULT_TRACE, ...opts };
@@ -231,7 +260,11 @@ export class RayTracer {
 
   private store(data: ArrayBuffer | Float32Array<ArrayBuffer>): GPUBuffer {
     const b = this.device.createBuffer({ size: Math.max(64, data.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-    this.device.queue.writeBuffer(b, 0, data);
+    // (a photo: in parts, each on its way by itself, so that no upload is a long piece of work either)
+    if (this.quality === 'photo') {
+      const all = data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+      for (let o = 0; o < all.length; o += UPLOAD) (this.device.queue.writeBuffer(b, o, all.subarray(o, o + UPLOAD)), this.device.queue.submit([]));
+    } else this.device.queue.writeBuffer(b, 0, data);
     return b;
   }
 
@@ -241,7 +274,11 @@ export class RayTracer {
     const atlas = this.device.createTexture({ size: [PAGE, textures.length ? PAGE : 1, Math.max(1, pages)].map((x, k) => (k === 0 && !textures.length ? 1 : x)), format: 'rgba8unorm-srgb', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     for (const [k, t] of textures.entries()) {
       const gx = gutterFor(t.width, PAGE), gy = gutterFor(t.height, PAGE), w = t.width + 2 * gx, h = t.height + 2 * gy;
-      this.device.queue.writeTexture({ texture: atlas, origin: [slots[k].x - gx, slots[k].y - gy, slots[k].page] }, withGutter(t, gx, gy), { bytesPerRow: w * 4 }, [w, h]);
+      const data = withGutter(t, gx, gy), rows = this.quality === 'photo' ? Math.max(1, Math.floor(UPLOAD / (w * 4))) : h;
+      for (let y = 0; y < h; y += rows) {
+        this.device.queue.writeTexture({ texture: atlas, origin: [slots[k].x - gx, slots[k].y - gy + y, slots[k].page] }, data, { offset: y * w * 4, bytesPerRow: w * 4 }, [w, Math.min(rows, h - y)]);
+        if (this.quality === 'photo') this.device.queue.submit([]); // (each on its way by itself: else all of them wait for the first piece of work, and make it a long one)
+      }
       yield;
     }
     return { atlas, slots, pages };
@@ -401,7 +438,7 @@ export class RayTracer {
     if (!this.bufs) throw new Error('setScene first');
     if (width !== this.width || height !== this.height || !this.img) {
       this.imageRes.forEach((b) => b.destroy());
-      const mk = (bytes: number): GPUBuffer => this.device.createBuffer({ size: width * height * bytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+      const mk = (bytes: number): GPUBuffer => this.device.createBuffer({ size: width * height * bytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
       this.img = { acc: mk(16), aux: mk(32), a: null, b: null };
       this.imageRes = [this.img.acc, this.img.aux];
       if (this.stats) this.stats.imageBytes = width * height * 48;
@@ -418,15 +455,22 @@ export class RayTracer {
 
   /** Start the picture again (same scene). */
   restart(): void {
-    this.samples = 0;
-    this.row = 0;
+    this.samples = this.row = this.col = 0;
     this.spp = 1;
     this.epoch++;
+    this.smooth = null;
+    // (another view costs differently in other places: measured anew, from small pieces on)
+    if (this.quality === 'photo') this.cut = { light: new Pieces(this.width, this.height), filter: new Pieces(this.width, this.height), camera: new Pieces(this.width, this.height) };
   }
 
   /** Pixels times samples per ms, lately. */
   get speed(): number {
     return this.rate;
+  }
+
+  /** A pass over the whole picture has just ended. */
+  get betweenPasses(): boolean {
+    return !this.row && !this.col && this.samples > 0;
   }
 
   /** Whether readPixels / present have a whole picture to show. */
@@ -436,15 +480,27 @@ export class RayTracer {
 
   /**
    * Traces for about `budgetMs` of graphics time, then resolves. Big pictures go in bands so that the desktop stays
-   * responsive (Windows resets a driver that is busy for 2 s). `samples` moves when a pass over the whole picture ends.
+   * responsive (Windows resets a driver that is busy for 2 s). `samples` moves when a pass over the whole picture ends. The pieces of a
+   * photo are cut by photo/pieces.ts.
    */
   async step(budgetMs = 30, maxSamples = Infinity): Promise<void> {
     if (!this.bind || !this.scene || this.lost) return;
     const { width: W, height: H, scene: s, opts: o, epoch } = this;
+    if (this.fresh) {
+      this.fresh = false;
+      this.device.queue.submit([]);
+      await this.device.queue.onSubmittedWorkDone(); // (not measured as part of the first piece)
+      this.trips = [];
+    }
+    if (this.cut && !this.row && !this.col) {
+      await this.roundTrip();
+      if (epoch !== this.epoch || this.lost) return;
+    }
     const room = Math.max(1, Math.min(maxSamples - this.samples, 64));
     // (a photo is summed in batches that do not depend on the clock, so that the same card gives the very same bytes)
     if (this.row === 0) this.spp = Math.max(1, Math.min(room, Math.floor((this.quality === 'photo' ? 3e6 : this.rate * budgetMs) / (W * H)), this.samples || 1));
-    const rows = Math.min(H - this.row, Math.max(8, Math.ceil((this.rate * budgetMs) / (W * this.spp) / 8) * 8));
+    const piece = this.cut?.light.next(this.col, this.row, this.spp, budgetMs);
+    const rows = piece?.h ?? Math.min(H - this.row, Math.max(8, Math.ceil((this.rate * budgetMs) / (W * this.spp) / 8) * 8));
     const buf = new ArrayBuffer(PARAMS_BYTES);
     const f = new Float32Array(buf), u = new Uint32Array(buf);
     u.set([W, H, this.row, this.samples], 0);
@@ -459,23 +515,33 @@ export class RayTracer {
     else if (s.room) [f[39], f[43], f[47]] = s.room.eye;
     const lens = s.camera?.lens;
     if (lens) f.set([lens.radius, s.materials.length, this.soft, 0, ...lens.normal, lens.normal[0] * lens.at[0] + lens.normal[1] * lens.at[1] + lens.normal[2] * lens.at[2]], 48);
+    f[51] = piece?.x ?? 0;
     this.device.queue.writeBuffer(this.params, 0, buf);
     const enc = this.device.createCommandEncoder();
     const pass = enc.beginComputePass();
     pass.setPipeline(this.tracePipe);
     pass.setBindGroup(0, this.bind);
-    pass.dispatchWorkgroups(Math.ceil(W / 8), Math.ceil(rows / 8));
+    pass.dispatchWorkgroups(Math.ceil((piece?.w ?? W) / 8), Math.ceil(rows / 8));
     pass.end();
     const t0 = performance.now();
     this.device.queue.submit([enc.finish()]);
     await this.device.queue.onSubmittedWorkDone();
     const ms = Math.max(0.5, performance.now() - t0);
-    this.rate = Math.max(200, this.rate * 0.5 + ((W * rows * this.spp) / ms) * 0.5);
-    if (epoch !== this.epoch) return;
+    if (!piece) this.rate = Math.max(200, this.rate * 0.5 + ((W * rows * this.spp) / ms) * 0.5);
+    if (epoch !== this.epoch || (piece && this.lost)) return;
+    if (piece) {
+      this.cut!.light.done(piece, this.spp, ms);
+      this.col = piece.x + piece.w;
+      if (this.col < W) return;
+      this.col = 0;
+    }
     this.row += rows;
     if (this.row >= H) {
       this.row = 0;
       this.samples += this.spp;
+      // (a photo's speed is that of the whole picture: its middle costs more than its edge.
+      // Without the trips there and back: a small picture is nothing but trips, and a large one has one for every tenth of a second)
+      if (piece) (this.rate = (0.95 * W * H * this.spp) / Math.max(0.1, this.cut!.light.work)), (this.cut!.light.work = 0);
     }
   }
 
@@ -487,6 +553,13 @@ export class RayTracer {
 
   /** Filters the current average into a buffer of its own; the running average is untouched. */
   private denoise(enc: GPUCommandEncoder, samples: number, passes = 5): GPUBuffer {
+    let src!: GPUBuffer;
+    for (let k = 0; k < passes; k++) src = this.denoisePass(enc, samples, k, passes, 0, this.height);
+    return src;
+  }
+
+  /** One round of the filter, for some rows of the picture; returns what it writes to. */
+  private denoisePass(enc: GPUCommandEncoder, samples: number, k: number, passes: number, top: number, rows: number): GPUBuffer {
     const { device, width, height } = this;
     const img = this.img!, pipe = this.scene?.materials.some((m) => m.varnish) ? this.shinePipe() : this.denoisePipe;
     if (!img.a || !img.b) {
@@ -495,24 +568,59 @@ export class RayTracer {
       img.b = mk();
       this.imageRes.push(img.a, img.b);
     }
-    let src = img.a, dst = img.b;
-    for (let k = 0; k < passes; k++) {
-      const ub = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true });
-      const m = ub.getMappedRange();
-      new Uint32Array(m).set([width, height, 1 << k]);
-      new Float32Array(m).set([samples], 3);
-      new Uint32Array(m)[4] = k === 0 ? 1 : 0;
-      new Float32Array(m).set([3, 0.05], 5);
-      new Uint32Array(m)[7] = k === passes - 1 ? 1 : 0;
-      ub.unmap();
-      const pass = enc.beginComputePass();
-      pass.setPipeline(pipe);
-      pass.setBindGroup(0, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [ub, img.acc, img.aux, src, dst].map((buffer, binding) => ({ binding, resource: { buffer } })) }));
-      pass.dispatchWorkgroups(Math.ceil(width / 8), Math.ceil(height / 8));
-      pass.end();
-      [src, dst] = [dst, src];
+    const [src, dst] = k % 2 ? [img.b, img.a] : [img.a, img.b], photo = this.quality === 'photo';
+    const ub = device.createBuffer({ size: photo ? 48 : 32, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true });
+    const m = ub.getMappedRange();
+    new Uint32Array(m).set([width, height, 1 << k]);
+    new Float32Array(m).set([samples], 3);
+    new Uint32Array(m)[4] = k === 0 ? 1 : 0;
+    new Float32Array(m).set([3, 0.05], 5);
+    new Uint32Array(m)[7] = k === passes - 1 ? 1 : 0;
+    if (photo) new Uint32Array(m)[8] = top;
+    ub.unmap();
+    const pass = enc.beginComputePass();
+    pass.setPipeline(pipe);
+    pass.setBindGroup(0, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [ub, img.acc, img.aux, src, dst].map((buffer, binding) => ({ binding, resource: { buffer } })) }));
+    pass.dispatchWorkgroups(Math.ceil(width / 8), Math.ceil(rows / 8));
+    pass.end();
+    return dst;
+  }
+
+  /** Photo: the last times an empty piece took. */
+  private trips: number[] = [];
+  /** Photo: how long nothing takes on this computer just now: the shortest of the last three times. */
+  private async roundTrip(): Promise<void> {
+    do {
+      const t0 = performance.now();
+      this.device.queue.submit([this.device.createCommandEncoder().finish()]);
+      await this.device.queue.onSubmittedWorkDone();
+      this.trips = [...this.trips, performance.now() - t0].slice(-3);
+    } while (this.trips.length < 3);
+    for (const c of Object.values(this.cut!)) c.idle = Math.min(15, ...this.trips);
+  }
+
+  /** Photo: whole rows of the picture, piece by piece, each waited for. */
+  private async inPieces(cut: Pieces, work: (enc: GPUCommandEncoder, top: number, rows: number) => void): Promise<void> {
+    for (let y = 0; y < this.height && !this.lost && !this.halt?.(); ) {
+      const p = cut.next(0, y, 1), piece = { ...p, w: this.width }, enc = this.device.createCommandEncoder();
+      work(enc, y, piece.h);
+      const t0 = performance.now();
+      this.device.queue.submit([enc.finish()]);
+      await this.device.queue.onSubmittedWorkDone();
+      cut.done(piece, 1, Math.max(0.5, performance.now() - t0));
+      y += piece.h;
     }
-    return src;
+  }
+
+  /** Photo: the filtered picture, made in pieces; kept until there are more samples. */
+  private async smoothed(): Promise<GPUBuffer> {
+    const { samples, row, epoch } = this;
+    if (this.smooth?.of === samples && this.smooth.row === row && this.smooth.epoch === epoch) return this.smooth.buffer;
+    this.smooth = null;
+    let buffer!: GPUBuffer;
+    for (let k = 0; k < 5; k++) await this.inPieces(this.cut!.filter, (enc, top, rows) => void (buffer = this.denoisePass(enc, samples, k, 5, top, rows)));
+    if (epoch === this.epoch && !this.lost && !this.halt?.()) this.smooth = { of: samples, row, epoch, buffer };
+    return buffer;
   }
 
   /** Draws the picture into `ctx` (configured with format rgba8unorm on this.device, canvas = picture size). */
@@ -522,17 +630,19 @@ export class RayTracer {
     this.device.queue.submit([enc.finish()]);
   }
 
-  private draw(enc: GPUCommandEncoder, view: GPUTextureView, denoised: boolean): void {
-    const src = denoised ? this.denoise(enc, this.samples) : this.img!.acc;
+  /** `band`: only these rows (top, how many), of a picture that is filtered already. */
+  private draw(enc: GPUCommandEncoder, view: GPUTextureView, denoised: boolean, band?: { src: GPUBuffer; top: number; rows: number }): void {
+    const src = band?.src ?? (denoised ? this.denoise(enc, this.samples) : this.img!.acc);
     const photo = this.quality === 'photo', ub = this.device.createBuffer({ size: photo ? 96 : 32, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true });
     const m = ub.getMappedRange();
     new Uint32Array(m).set([this.width, this.height]);
     if (photo) new Float32Array(m).set([this.corner, denoised ? 1 : 0, this.sensor, ((this.scene!.seed ?? 0) >>> 0) % 65521, this.night, this.noise, ...this.balance, this.black, ...this.lamp, this.soft, ...this.finish, ...this.drift, 0], 2);
     else new Float32Array(m)[2] = denoised ? 1 : 1 / this.samples;
     ub.unmap();
-    const pass = enc.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
+    const pass = enc.beginRenderPass({ colorAttachments: [{ view, loadOp: band?.top ? 'load' : 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
     pass.setPipeline(this.presentPipe);
     pass.setBindGroup(0, this.device.createBindGroup({ layout: this.presentPipe.getBindGroupLayout(0), entries: [ub, src, ...(this.quality === 'photo' ? [this.img!.aux] : [])].map((buffer, binding) => ({ binding, resource: { buffer } })) }));
+    if (band) pass.setScissorRect(0, band.top, this.width, band.rows);
     pass.draw(3);
     pass.end();
   }
@@ -543,10 +653,16 @@ export class RayTracer {
     const tex = device.createTexture({ size: [W, H], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
     const bpr = Math.ceil((W * 4) / 256) * 256;
     const rb = device.createBuffer({ size: bpr * H, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-    const enc = device.createCommandEncoder();
-    this.draw(enc, tex.createView(), denoised);
-    enc.copyTextureToBuffer({ texture: tex }, { buffer: rb, bytesPerRow: bpr }, [W, H]);
-    device.queue.submit([enc.finish()]);
+    const copy = (enc: GPUCommandEncoder, top: number, rows: number): void => enc.copyTextureToBuffer({ texture: tex, origin: [0, top] }, { buffer: rb, offset: top * bpr, bytesPerRow: bpr }, [W, rows]);
+    if (this.cut) {
+      const src = denoised ? await this.smoothed() : this.img!.acc, view = tex.createView();
+      await this.inPieces(this.cut.camera, (enc, top, rows) => (this.draw(enc, view, denoised, { src, top, rows }), copy(enc, top, rows)));
+    } else {
+      const enc = device.createCommandEncoder();
+      this.draw(enc, tex.createView(), denoised);
+      copy(enc, 0, H);
+      device.queue.submit([enc.finish()]);
+    }
     await rb.mapAsync(GPUMapMode.READ);
     const src = new Uint8Array(rb.getMappedRange());
     const out = new Uint8Array(W * H * 4);
@@ -559,8 +675,8 @@ export class RayTracer {
   /** Linear rgb (float), noisy or filtered: for measuring. */
   async readLinear(denoised: boolean): Promise<Float32Array> {
     const { width: W, height: H, device } = this;
-    const enc = device.createCommandEncoder();
-    const src = denoised ? this.denoise(enc, this.samples) : this.img!.acc;
+    const ready = denoised && this.cut ? await this.smoothed() : null, enc = device.createCommandEncoder();
+    const src = ready ?? (denoised ? this.denoise(enc, this.samples) : this.img!.acc);
     const rb = device.createBuffer({ size: W * H * 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
     enc.copyBufferToBuffer(src, 0, rb, 0, W * H * 16);
     device.queue.submit([enc.finish()]);
@@ -573,7 +689,67 @@ export class RayTracer {
     return out;
   }
 
+  /** Photo: brings what there is of the picture into memory, so that it can go on after the graphics card was restarted. Between two passes. */
+  async keep(into: Kept): Promise<void> {
+    if (this.row || this.col || !this.samples) return;
+    const { device, samples } = this, { acc, aux } = this.img!, total = acc.size + aux.size;
+    into.samples = 0;
+    if (into.parts.reduce((a, p) => a + p.length, 0) !== total) into.parts = roomFor([acc, aux].flatMap((b) => Array.from({ length: Math.ceil(b.size / PART) }, (_, i) => Math.min(PART, b.size - i * PART))));
+    if (!into.parts.length) return;
+    const rb = device.createBuffer({ size: PART, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    try {
+      for (let k = 0, at = 0; k < into.parts.length; k++) {
+        const p = into.parts[k], enc = device.createCommandEncoder();
+        enc.copyBufferToBuffer(at < acc.size ? acc : aux, at < acc.size ? at : at - acc.size, rb, 0, p.length);
+        device.queue.submit([enc.finish()]);
+        await rb.mapAsync(GPUMapMode.READ, 0, p.length);
+        p.set(new Uint8Array(rb.getMappedRange(0, p.length)));
+        rb.unmap();
+        at += p.length;
+        await breathe();
+      }
+      into.samples = samples;
+    } finally {
+      rb.destroy();
+    }
+  }
+
+  /** Goes on from a picture that was kept; the scene, the view and the size are the same. */
+  takeUp(from: Kept): void {
+    const { acc, aux } = this.img!;
+    let at = 0;
+    for (const p of from.parts) {
+      this.device.queue.writeBuffer(at < acc.size ? acc : aux, at < acc.size ? at : at - acc.size, p);
+      at += p.length;
+    }
+    this.samples = from.samples;
+  }
+
+  /** Photo: another tracer with the same scene and the same camera, after the graphics card was restarted. This one is put away. */
+  async again(signal?: AbortSignal): Promise<RayTracer> {
+    const scene = this.scene!, { width, height, opts } = this;
+    let t: RayTracer | null = null;
+    // (Windows and the browser need a moment before there is a graphics card again)
+    for (let k = 0; !t; k++) {
+      try {
+        t = await RayTracer.create(this.quality, this.needs);
+      } catch (e) {
+        if (k >= 5 || signal?.aborted) throw e;
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+    }
+    const sheets = await heavy('sheets', { meshes: scene.meshes, flags: sheetFlags(scene.materials) }, signal), todo = t.pictures(scene.textures);
+    let r = todo.next();
+    for (; !r.done; r = todo.next()) await breathe();
+    t.setScene(scene, width, height, opts, { sheets, pictures: r.value });
+    const { bright, corner, sensor, night, noise, soft, finish, deep, black, balance, drift, lamp } = this;
+    Object.assign(t, { bright, corner, sensor, night, noise, soft, finish, deep, black, balance, drift, lamp });
+    this.dispose();
+    return t;
+  }
+
   dispose(): void {
+    this.lost ??= 'put away'; // (whoever still waits for its picture must not wait for ever)
     this.epoch++;
     this.sceneRes.forEach((r) => r.destroy());
     this.lookRes.forEach((r) => r.destroy());
