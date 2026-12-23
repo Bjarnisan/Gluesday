@@ -8,7 +8,7 @@ import { breakAtSpaces } from '../model/textWrap';
 import type { RGB, TextLayer, Vec2 } from '../model/types';
 import { hashSeed, Rng } from '../util/random';
 import type { GlyphBox, InkProfile, LetterEnv, PlacedGlyph } from './common';
-import { colorDistance } from './common';
+import { colorDistance, copyShape, ownCopy } from './common';
 import { matMul, matRotate, matScale, matTranslate, type Mat } from './geom';
 import { hasSkeleton } from './skeleton';
 import { handSetting, WONK } from './setByHand';
@@ -212,6 +212,7 @@ export function layoutText(layer: TextLayer, font: LayoutFont, env: LetterEnv): 
   // a small child cuts some letters the wrong way round (seeded by the letter; New wobble draws again)
   const pMirror = mirrorChance(env.ctx.look.cut.skill);
   // no Wonkiness of its own: the hand decides how straight the letters stand (fonts/setByHand.ts)
+  const own = ownCopy(env);
   const hand = layer.jitter === undefined ? handSetting(env.ctx.look.cut.skill, layer.seed, makerOf(env.ctx.project).lineSign, fj) : null;
   const mirrored = (ch: string, o: number): boolean => MIRRORABLE.has(ch) && new Rng(hashSeed(cutSeedBase, 'mirror', ch, o)).float() < pMirror;
 
@@ -337,6 +338,7 @@ export function layoutText(layer: TextLayer, font: LayoutFont, env: LetterEnv): 
         color,
         seed: hashSeed(layer.seed, it.ch, it.occurrence),
         cutSeed: hashSeed(cutSeedBase, 'cut', it.ch, it.occurrence),
+        own: copyShape(hashSeed(layer.seed, it.ch, it.occurrence), own),
       });
     }
   });

@@ -10,7 +10,8 @@ import { retypePaper } from '../model/materials';
 import { withoutDefaultedFields } from '../model/pieceDefaults';
 import { getPaperType } from '../model/papers';
 import { beyondHumanScale } from '../model/skill';
-import { applyMat, boundsOf, normalizeEvenOdd, rasterizeRings, traceMask, translateRings, type Mat, type Rect } from './geom';
+import { hashSeed, Rng } from '../util/random';
+import { applyMat, boundsOf, noise2, normalizeEvenOdd, rasterizeRings, traceMask, translateRings, type Mat, type Rect } from './geom';
 
 /** Ink profile used for optical kerning: per horizontal band min/max ink x (glyph space). */
 export interface InkProfile {
@@ -53,6 +54,8 @@ export interface PlacedGlyph {
   seed: number;
   /** Cut seed (look.cut.seed based: changes on "re-cut"). */
   cutSeed: number;
+  /** This copy's own small differences (copyShape of `seed`, as much as the hand has: ownCopy). */
+  own: CopyShape;
 }
 
 export interface LetterEnv {
@@ -103,6 +106,52 @@ export function pieceLook(env: LetterEnv, extra?: LookOverrides): PieceLook {
  * only asked which letters it has gets no card with the question.)
  */
 export const drawnByHand = (env: LetterEnv): number => ((env.ctx as SourceContext | undefined) ? beyondHumanScale(pieceLook(env).cut.skill) : 1);
+
+/** How unlike each other two copies of one letter come out, at Daycare, Kindergarten, Weekend crafter, Master paper artist and God-like. */
+const OWN_COPY = [1, 0.75, 0.55, 0.35, 0];
+
+/** 0..1: how much each copy of a letter is cut its own way by this hand (0 at God-like: exact copies; 0 for a font only asked which letters it has). */
+export function ownCopy(env: LetterEnv): number {
+  const skill = (env.ctx as SourceContext | undefined)?.look?.cut.skill;
+  if (!Number.isFinite(skill)) return 0;
+  const x = Math.max(0, Math.min(1, skill!)) * 4, i = Math.min(3, Math.floor(x));
+  return OWN_COPY[i] + (OWN_COPY[i + 1] - OWN_COPY[i]) * (x - i);
+}
+
+/** One copy's own small differences, as shares of the letter: never enough to make it another letter. */
+export interface CopyShape {
+  width: number;
+  height: number;
+  /** Shear, x per y. */
+  lean: number;
+  /** Amplitude of a smooth wobble, letter heights. */
+  wobble: number;
+  /** Stroke weight factor. */
+  stroke: number;
+  seed: number;
+}
+
+/**
+ * The own differences of the copy with layout seed `seed` (PlacedGlyph.seed: the layer's seed, the character and its occurrence).
+ * From Kindergarten up a copy only comes out wider, taller or lighter, never squeezed or fatter: that would shut the narrow mouth of a
+ * G or run a dot into its letter. A small child's goes either way (Daycare letters are to stay hard to read).
+ */
+export function copyShape(seed: number, amount: number): CopyShape {
+  const r = new Rng(hashSeed(seed, 'own copy'));
+  // 1 at Daycare, 0 from Kindergarten up
+  const child = Math.max(0, (amount - OWN_COPY[1]) / (OWN_COPY[0] - OWN_COPY[1]));
+  const more = () => r.float() * (1 + child) - child;
+  return { width: 1 + 0.08 * amount * more(), height: 1 + 0.05 * amount * more(), lean: 0.06 * amount * r.range(-1, 1), wobble: 0.025 * amount, stroke: 1 - 0.16 * amount * more(), seed: r.int(0, 2 ** 30) };
+}
+
+/** Moves a point of the letter (units of the letter's height, y down, `c` its middle) to where this copy has it. */
+export function copyWarp(s: CopyShape, c: Vec2): (p: Vec2) => Vec2 {
+  if (!(s.wobble > 0)) return (p) => p;
+  return ([x, y]) => {
+    const dx = x - c[0], dy = y - c[1];
+    return [c[0] + dx * s.width + dy * s.lean + s.wobble * noise2(x * 1.6, y * 1.6, s.seed), c[1] + dy * s.height + s.wobble * noise2(x * 1.6 + 31.7, y * 1.6 - 9.2, s.seed + 57)];
+  };
+}
 
 /**
  * The layer's paper is cut as a plain silhouette (print mode 'silhouette': nothing printed, the
