@@ -3,11 +3,12 @@
  * while it opens, tabs have paper to hold, and the sheets hold exactly the solved parts with matching glue numbers.
  */
 import { describe, expect, it } from 'vitest';
-import { footprint, HEAD_MM, HINGE_TAB, planSheets, type Op } from '../sheets';
+import { footprint, HEAD_MM, HINGE_TAB, planSheets, type Group, type Op } from '../sheets';
 import { framing, seen } from '../frame';
 import { GAP, hidden, hides, MARGIN, point, quads, solidAt, solve, stripKey, STRUT_TAB, TAB, type Keep, type Quad, type Solution, type V3, type PieceIn } from '../solver';
 import { unitsOf, type Member, type Ring } from '../units';
 import { SHEETS, SHEET_MARGIN_MM, type SheetId } from '../../export/fold';
+import { CANVAS_PRESETS } from '../../model/units';
 
 function random(seed: number): () => number {
   return () => {
@@ -365,6 +366,32 @@ describe('pop-up sheets', () => {
       // a card of one page: nothing on the outside
       expect(planSheets(s, new Map(), sheet).pages.some((p) => p.outside)).toBe(false);
     }
+  });
+
+  it('each corner of the outside pages is printed behind its own corner of the card: every card size, both ways round, on both papers', () => {
+    const ways = new Set<string>();
+    const cards = CANVAS_PRESETS.flatMap(({ widthMm: a, heightMm: b }) => [[a, b], [b, a]]);
+    for (const sheet of ['a4', 'letter'] as SheetId[])
+      for (const [W, D] of cards) {
+        const s = solve(unitsOf([{ layerId: 'p', z: 0, rings: [box(20, D - 20, 40, 45)] }], W * D).map((u) => u.piece), W, D);
+        const plan = planSheets(s, new Map(), sheet, { cover: { front: true, back: true } }), cardPages = plan.pages.filter((p) => !p.outside).slice(1);
+        const on = (g: Group, u: number, v: number): [number, number] => (g.turned ? [g.x + g.h - v, g.y + u] : [g.x + u, g.y + v]);
+        for (const [out, face, side] of plan.pages.filter((p) => p.outside).flatMap((p) => p.groups).flatMap((g) => g.ops.map((o) => [g, o.t === 'cover' && o.side === 'front' ? 'wall' : 'floor', o] as const))) {
+          if (side.t !== 'cover') throw new Error(side.t);
+          const own = cardPages.flatMap((p) => p.groups).find((g) => `${g.name} outside` === out.name)!, f = own.ops.find((o): o is Extract<Op, { t: 'face' }> => o.t === 'face' && o.face === face)!;
+          ways.add(`${out.name}${out.turned ? ' turned' : ''}`);
+          for (const [across, down] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+            // a spot of the page as one reads it (its top is at the fold), and the spot of the inside that is behind it (the front hangs head down
+            // behind the wall: left stays left)
+            const flip = side.upsideDown, [x, y] = on(out, side.x + side.w * (flip ? 1 - across : across), side.y + side.h * (flip ? 1 - down : down));
+            const [a, b] = on(own, f.x + f.w * (face === 'wall' ? across : 1 - across), f.y + f.h * (face === 'wall' ? 1 - down : down));
+            expect(SHEETS[sheet].shortMm - x, `${sheet} ${W}x${D} ${out.name} across`).toBeCloseTo(a, 6);
+            expect(y, `${sheet} ${W}x${D} ${out.name} down`).toBeCloseTo(b, 6);
+          }
+        }
+      }
+    // (all the ways a card goes on paper have been looked at)
+    expect([...ways].sort()).toEqual(['card outside', 'floor outside', 'floor outside turned', 'wall outside', 'wall outside turned']);
   });
 
   it('the fold at point() is the drawing: the wall strip and the piece meet at every opening', () => {
