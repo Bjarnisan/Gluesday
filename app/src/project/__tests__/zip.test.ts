@@ -28,6 +28,7 @@ import {
 } from '../zip';
 import { isProjectFile } from '../photos';
 import { validateGroups, type GroupSet } from '../../model/groups';
+import { foldCard, pageContent, switchPage } from '../../model/pages';
 import { DAMAGED_GROUPS_WARNING, NEWER_GROUPS_WARNING } from '../../model/groupsHeal';
 
 function meta(id: string, kind: AssetMeta['kind'], mime: string, w = 10, h = 10): AssetMeta {
@@ -638,5 +639,18 @@ describe('layer groups in files', () => {
   it('the type of the stored set is the model\'s GroupSet', () => {
     const gs: GroupSet | undefined = groupedProject().p.groups;
     expect(gs?.v).toBe(1);
+  });
+
+  it('a grouped piece on a parked page whose id is taken on the open page is renamed in its group as well', () => {
+    const { p, ids } = groupedProject();
+    let q = switchPage(foldCard(p, 'side'), 'back');
+    // (a damaged or merged file: the back's grouped pieces have the ids of pieces on the front)
+    q = switchPage({ ...q, layers: p.layers.map((l) => ({ ...l })), groups: p.groups }, 'front');
+    expect(q.layers.map((l) => l.id)).toEqual(ids);
+    const back = pageContent(normalizeProject(JSON.parse(JSON.stringify(q))), 'back');
+    const [a, b] = back.layers.map((l) => l.id);
+    expect([a, b]).not.toContain(ids[0]);
+    expect(validateGroups({ layers: back.layers, groups: back.groups })).toBeNull();
+    expect(back.groups?.parent).toEqual({ [a]: 'g_1', [b]: 'g_1' });
   });
 });

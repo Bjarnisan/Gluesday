@@ -688,12 +688,14 @@ function readOpening(p: Project, json: Record<string, unknown>, raw: Record<stri
     const face = isObj(page.face) ? page.face : {};
     const bg = { ...(isObj(json.background) ? json.background : {}), imageAssetId: null, imageZoom: undefined, imageOffset: undefined, ...face };
     const one = normalizeProject({ ...json, opening: undefined, crease: undefined, desk: undefined, layers: page.layers, groups: page.groups, peels: page.peels, burn: page.burn, spill: page.spill, background: bg }, warnings, read);
+    const renamed = new Map<string, string>();
     const content: PageContent = {
       face: { color: one.background.color, imageAssetId: one.background.imageAssetId, ...normalizeFraming(bg) },
-      layers: one.layers.map((l) => (taken.has(l.id) ? { ...l, id: newId('l_') } : l)),
+      layers: one.layers.map((l) => (taken.has(l.id) ? { ...l, id: renamed.set(l.id, newId('l_')).get(l.id)! } : l)),
     };
     for (const l of content.layers) taken.add(l.id);
-    if (one.groups) content.groups = one.groups;
+    // (a renamed piece stays in its group)
+    if (one.groups) content.groups = renamed.size ? { ...one.groups, parent: Object.fromEntries(Object.entries(one.groups.parent).map(([k, g]) => [renamed.get(k) ?? k, g])) } : one.groups;
     if (one.peels) content.peels = one.peels;
     if (one.burn) content.burn = one.burn;
     if (one.spill) content.spill = one.spill;
