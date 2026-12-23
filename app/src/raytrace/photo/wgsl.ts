@@ -112,7 +112,7 @@ export const PHOTO_SKY = /* wgsl */ `
  * as wide as a dot of the small picture, 8 to 14 % of its step; what is as faint as the grain of paper is left alone. No blur is added.
  */
 export const PHOTO_PRESENT_WGSL = /* wgsl */ `
-struct V { size: vec2u, corner: f32, filtered: f32, sensor: f32, seed: f32, night: f32, noise: f32, balance: vec4f, lamp: vec4f };
+struct V { size: vec2u, corner: f32, filtered: f32, sensor: f32, seed: f32, night: f32, noise: f32, balance: vec4f, lamp: vec4f, finish: vec4f };
 @group(0) @binding(0) var<uniform> V0: V;
 @group(0) @binding(1) var<storage, read> img: array<vec4f>;
 @group(0) @binding(2) var<storage, read> aux: array<vec4f>;
@@ -135,20 +135,20 @@ fn developed(at: vec2i) -> vec3f {
   c = clamp(mix(c * up.w / top, up.rgb, 0.35 - 0.2 * k), vec3f(0.0), vec3f(1.0));
   // a breath more depth in the darks, as any camera's curve has
   c = c * (c + 0.035) / (c + 0.05) * (1.05 / 1.035);
-  return select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c <= vec3f(0.0031308));
+  let out = select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c <= vec3f(0.0031308));
+  return min(out + V0.finish.w * k * max(out - 0.75, vec3f(0.0)), vec3f(1.0));   // (a small sensor is full in a strong colour before it is in white)
 }
 const LUM = vec3f(0.299, 0.587, 0.114);
-const EDGE = 0.3;           // of the difference to its surroundings a dot gets on top,
-const EDGE_MOST = 0.022;    // but no more than this
-const GRAIN = 1.3;          // steps of 255
-const GRAIN_COLOUR = 0.5;  // of that, in each colour by itself
+const EDGE = 0.5;           // of the difference to its surroundings a dot gets on top,
+const EDGE_MOST = 0.035;    // but no more than this. (With HALO: 0.7 and 0.085 in photos by phones, in a dim room 0.1)
+const GRAIN = 1.2;          // steps of 255
 /** Even noise with the spread of a bell curve of width 1, one number for the light and two for the colour. */
 fn grain(p: vec2i) -> vec3f {
   let q = vec2u(p + 7) + vec2u(u32(V0.seed) * 131u, u32(V0.seed) * 71u);
   return (vec3f(dither(q), dither(q + vec2u(50021u, 7u)), dither(q + vec2u(13u, 60013u))) + vec3f(dither(q + vec2u(9001u, 3001u)), dither(q + vec2u(4003u, 20011u)), dither(q + vec2u(31013u, 17u)))) * 2.4495;
 }
 const HALO = 0.3; const HALO_FROM = 0.02; const HALO_MOST = 0.05;
-const CLOUD = 0.9; const BLOTCH = 1.4; const BLOTCH_COLOUR = 1.75;  // steps of 255
+const CLOUD = 0.45; const BLOTCH = 1.8; const BLOTCH_COLOUR = 0.9;  // steps of 255
 /** Soft spots of about so many dots (cell), spread 1. */
 fn spots(p: vec2f, cell: f32, salt: i32) -> vec3f {
   let q = p / cell; let i = vec2i(floor(q)) + salt; let f = q - floor(q); let s = f * f * (3.0 - 2.0 * f);
@@ -164,22 +164,22 @@ fn spots(p: vec2f, cell: f32, salt: i32) -> vec3f {
       let n = grain(at + vec2i(x, y)); gc += n * w;
       if (r2 < 2.5) { g += n * select(select(0.3, 0.55, r2 < 1.5), 1.0, r2 < 0.5); }
     } }
-    let y0 = dot(s, LUM); let edge = (y0 - wide / ws) * EDGE;
-    s += clamp(edge, -EDGE_MOST, EDGE_MOST) * V0.sensor;
+    let y0 = dot(s, LUM); let edge = (y0 - wide / ws) * EDGE; let sharp = V0.sensor * mix(1.0, 0.3, V0.night);
+    s += clamp(edge, -EDGE_MOST, EDGE_MOST) * V0.finish.x * sharp;
     let unit = f32(max(V0.size.x, V0.size.y)) / 3000.0;
     // (0.624 and 0.495: the dots above add up to a spread of 1.6 and 2.02. Neighbours are alike by 0.7 in light and 0.8 in colour, as in photos by
-    // four cameras (0.62-0.78 and 0.76-0.94): the phone smooths. A smaller picture is one made smaller: less of the finest grain is left)
-    let much = GRAIN * (0.45 + 0.55 * smoothstep(0.0, 0.18, y0)) * sqrt(max(0.0, 1.0 - y0)) * 0.624 / 255.0 * V0.sensor * V0.noise * min(1.0, unit);
-    s += much * (vec3f(g.x) + GRAIN_COLOUR * 0.793 * vec3f(gc.y, -0.5 * (gc.y + gc.z), gc.z));
+    // four cameras (0.62-0.78 and 0.76-0.94): the phone smooths. A smaller picture is one made smaller: a little less of the finest grain is left)
+    let much = GRAIN * (0.45 + 0.55 * smoothstep(0.0, 0.18, y0)) * sqrt(max(0.0, 1.08 - y0)) * 0.624 / 255.0 * V0.sensor * V0.noise * mix(1.0, 1.6, V0.night) * clamp(unit, 0.7, 1.0);
+    s += much * (vec3f(g.x) + V0.finish.z * 0.793 * vec3f(gc.y, -0.5 * (gc.y + gc.z), gc.z));
     // the same at the size the picture is looked at
     let far = max(1, i32(round(2.0 * unit + V0.lamp.w)));
     var round_ = 0.0; var wr = 0.0;
     for (var y = -2; y <= 2; y++) { for (var x = -2; x <= 2; x++) { let w = exp(-f32(x * x + y * y) / 2.6); round_ += w * dot(developed(at + far * vec2i(x, y)), LUM); wr += w; } }
     let step_ = y0 - round_ / wr;
-    s += sign(step_) * min(HALO * max(0.0, abs(step_) - HALO_FROM), HALO_MOST) * V0.sensor;
+    s += sign(step_) * min(HALO * max(0.0, abs(step_) - HALO_FROM), HALO_MOST) * V0.finish.y * sharp;
     let light = spots(p.xy, 2.7 * unit, 911).x; let tone = 0.75 * spots(p.xy, 5.5 * unit, 3571).yz + 0.66 * spots(p.xy, 13.0 * unit, 7907).yz;
     let bare = smoothstep(0.0, 0.05, y0) * 0.6 + 0.4; let more = V0.sensor * V0.noise * mix(1.0, 1.7, V0.night) / 255.0;
-    // (and what a phone leaves after it has smoothed the colour: soft clouds of 3 and 8 mm on the card, a step at most, on white too: 0.7 to 2.2 in photos)
+    // (and what a phone leaves after it has smoothed the colour: soft clouds of 3 and 8 mm on the card, half a step, on white too: more, and one sees them before the grain)
     let cloud = CLOUD * (0.75 * spots(p.xy, 32.0 * unit, 1213).yz + 0.66 * spots(p.xy, 85.0 * unit, 5059).yz);
     s += bare * V0.sensor * V0.noise / 255.0 * vec3f(cloud.x, -0.35 * (cloud.x + cloud.y), cloud.y);
     s += bare * more * (BLOTCH * exp(-y0 * y0 / 0.11) * vec3f(light) + BLOTCH_COLOUR * exp(-y0 * y0 / 0.6) * vec3f(tone.x, -0.35 * (tone.x + tone.y), tone.y));

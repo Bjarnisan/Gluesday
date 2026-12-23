@@ -93,6 +93,9 @@ export const windowHeight = (elDeg: number, high = 1): number => (elDeg <= 23 ? 
 export interface ShotLight {
   high: number;
   loss: number;
+  /** How hard the main light is, 0..1: smaller (a window further off, a bare bulb), lower, and less that fills from the wall across or from a studio's other lamps. It is what draws the
+   *  dark line under every piece that does not lie quite flat: beside pieces on real cards a fifth of the edges are deep in shadow. */
+  hard?: number;
   /** Share of the light that comes from the room, without a direction: ROOM_SHARE beside a window, 0.4 in the middle of a bright room. */
   room?: number;
   /** The colours of window and room, times: 1 a warm window in a cool room, -1 the other way round (a grey sky, wood and lamps indoors). In
@@ -174,11 +177,11 @@ export function placeLamps(rig: RigGpu, mid: V3, shot: ShotLight = { high: 1, lo
   // an old card has one lamp without a kind, at no distance: it lies by a window
   if (rig.classic && seen[0]) seen[0] = { ...seen[0], kind: 'window', half: Math.max(seen[0].half, 0.35) };
   let white = 0;
-  const day = seen[0]?.kind === 'window';
+  const day = seen[0]?.kind === 'window', hard = shot.hard ?? 0;
   seen.forEach((l, i) => {
     // a second "window" is the light that comes back from the room on the other side: a wall, and the room here gives part of it itself
     const wall = i > 0 && l.kind === 'window';
-    const flat = [0, 1, 2].map((c) => rig.col[4 * i + c] * (wall ? 0.35 : 1)) as V3; // what a white sheet shows of it
+    const flat = [0, 1, 2].map((c) => rig.col[4 * i + c] * (wall ? 0.35 : 1) * (wall || (i > 0 && l.kind === 'softbox') ? 1 - 0.7 * hard : 1)) as V3; // what a white sheet shows of it
     if (luminance(flat) < 1e-4) return;
     white += luminance(flat);
     if (l.kind === 'sun') {
@@ -186,7 +189,7 @@ export function placeLamps(rig: RigGpu, mid: V3, shot: ShotLight = { high: 1, lo
       return;
     }
     const k = PLACE[l.kind], az = Math.atan2(l.dir[1], l.dir[0]), set = (Math.asin(clamp(l.dir[2], 0.05, 1)) * 180) / Math.PI;
-    const el = ((l.kind === 'flash' ? set : l.kind === 'window' && !wall ? windowHeight(set, shot.high) : lowered(set, wall ? 0 : shot.high)) * Math.PI) / 180;
+    const el = ((l.kind === 'flash' ? set : l.kind === 'window' && !wall ? windowHeight(set, shot.high * (1 - hard)) : lowered(set, wall ? 0 : shot.high * (1 - hard))) * Math.PI) / 180;
     const p = rig.pos.subarray(4 * i, 4 * i + 4);
     const far = p[3] > 0.5 ? Math.hypot(p[0] - mid[0], p[1] - mid[1], p[2] - mid[2]) : 1e9;
     const to: V3 = [Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el)];
@@ -196,7 +199,7 @@ export function placeLamps(rig: RigGpu, mid: V3, shot: ShotLight = { high: 1, lo
     const dir: V3 = upright ? [-Math.cos(az), -Math.sin(az), 0] : [-to[0], -to[1], -to[2]];
     const up: V3 = upright ? [0, 0, 1] : [-Math.sin(el) * Math.cos(az), -Math.sin(el) * Math.sin(az), Math.cos(el)];
     const at = (D: number): RtLight => {
-      const r = D * Math.tan(clamp(l.half, 0.012, 0.6)) * k.size;
+      const r = D * Math.tan(clamp(l.half, 0.012, 0.6)) * k.size * (l.kind === 'flash' || wall ? 1 : 1 - 0.7 * hard);
       // (a window that would reach below the table is cut off there)
       const tall = upright ? Math.min(r * k.tall, to[2] * D * 0.92) : r * k.tall;
       return { center: [mid[0] + to[0] * D, mid[1] + to[1] * D, mid[2] + to[2] * D], u: right.map((x) => x * r) as V3, v: up.map((x) => x * tall) as V3, dir, radiance: [0, 0, 0], shape: wall ? SHAPE.plain : k.shape, ...(l.kind === 'flash' ? { flash: true } : {}) };
