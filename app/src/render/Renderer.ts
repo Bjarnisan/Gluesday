@@ -2408,7 +2408,7 @@ export class Renderer {
           keep.keep({ acc: f.acc, x0: reg.cx0, y0: reg.cy0, scale, view, noise: this.noise, corner, tear, dummy, gone, size: [W, H], pxPerMm, tool: this.clip[3], open, air: air && open && burntThrough, hole: air && hole ? { gone: hole, heights: f.hread.textures[0], top: cardThick + 0.02 } : null }, box) ?? (() => {});
       } else this.holdCorner = () => () => {};
       // peel marks on the card (render/peelDraw.ts)
-      const marked = project.peels?.length || project.spill || project.burn ? this.holdCorner(null, this.tear && this.seenThrough(input)) : null;
+      const marked = project.peels?.length || project.spill || project.burn ? this.holdCorner(null, this.tear || this.corner ? this.seenThrough(input) : null) : null;
       this.peelTex = drawPeels(kit, project.peels, this.peelTex, {
         width: W, height: H, pxPerMm, view, base: img ? hexToRgb(bgp.paper.tint ?? cardPaper.baseColor) : bgc,
         core: hexToRgb(cardPaper.coreColor), dyedThrough: cardPaper.dyedThrough, light: light.dir, image: img ? img.tex : null, imgMap,
