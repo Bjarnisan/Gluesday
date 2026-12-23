@@ -2110,6 +2110,12 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/raytrace/shape/life.ts` (upAt, OFF, LEAST), `app/src/raytrace/shape/tear.ts` (layerGone). Test: `tornLift.test.ts`. Share of the edge less than 0.25 mm up, glued sheets at Weekend crafter: 34 to 46 % (27 to 63 % from sheet to sheet); highest place of a sheet 1.34 to 1.5 mm. In a film of loose sheets about 60 % (three sheets), highest about 1.5 mm.
 - Note: On average a glued sheet now stands 16 % lower than before. The other causes of height (loose parts, swells, slack rims) still keep a third of the edge off the ground. In hard light the shadow is much darker than in real photos; that comes from the light of the shot.
 
+**CUT-203 · An edge cut with fire looks burnt in photos, and burnt paper is uneven and curls** — *Partly met* (owner: team/ray-shape-burnt-2) · user
+
+- Card, folded pages, hearts and pieces set to burned have char and brown along the edge in photos. The outline of a burn is uneven as on real burnt paper, the black is not equally wide all round, and the rim curls with a shadow under it.
+- Source: U098.
+- Evidence: `app/src/raytrace/shape/charred.ts`, `__tests__/burntRim.test.ts` for char and brown. Open: outline, width of the black, curl.
+
 ### Superseded in CUT
 
 - **CUT-007 · Eight cut tools, laser and die combined** (deduced) — superseded by CUT-008. Was: Eight cut tools: scissors, craft knife, torn, burned, folded, pinking shears, deckle edge and laser/die cut. Source: work log 1 §3 (CutToolId); work log 8 §2. Note: The die/laser split (CUT-008) makes nine tools. Today's code still matches CUT-007: eight tools with one combined die/laser tool (`app/src/model/cutTools.ts:4-11`).
@@ -3107,6 +3113,12 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Evidence: Built 22 Dec: app/src/papermill (sheets.ts, maps.ts, actions.ts, ui/DeskPaper.tsx), unit tests papermill/__tests__/sheets.test.ts. Headless: click to sheet 250 ms (longest task 229 ms), export after reopening identical pixel for pixel, three and raytrace seen tilted. Missing: a card with a photo background takes no sheet texture; a piece pasted into another card loses its sheet; not compared side by side with a photo of real handmade paper; the owner has not seen it.
 
 **PAP-64 · A magazine page is white inside, with or without a picture on it** — *Met* · deduced
+
+**PAP-65 · Old and wrinkled paper looks old and wrinkled in ray tracing too** — *Partly met* (owner: team/crumple-real) · deduced
+
+- Paper set to old browns from its edges, with a few soft stains and small specks; paper set to wrinkled shows the folds of one real calculated crumpling. The live ray traced view and photos show the same as the other views do.
+- Source: realism round, 23 Dec.
+- Evidence: `app/src/raytrace/matter/age.ts`, `app/src/raytrace/smoothed.ts`, their tests. Dark against pale over 3 to 15 mm: 0.80 in ours, 0.87 on two real old sheets. Open: a white card set to very old looks more grey than yellow in a photo; the wrinkles are light and shade only, the edge stays flat.
 
 - Coated paper is a white sheet with its colour printed on it. A magazine page of one plain colour therefore shows white (its own inside, a slightly warm one) at the cut edge, where it is torn, along its cracked creases and on its back, just as one with a picture does. In Standard, 3D paper, Ray traced and the photo.
 - Source: Deduced from the comparison with a photo of crumpled printed paper (23 Dec), where white lines run along nearly every crease; ours, one plain colour, was taken for paper dyed all through and showed none.
@@ -4287,6 +4299,12 @@ A piece of card laid on hot glue presses it thin and wide; glue comes out at the
 - Source: owner, 22 Dec ("where the glue is under the red felt pad, it should have gotten squished when the red felt was placed on top"); coordinator's order of 23 Dec.
 - Check: `hotSim/__tests__/press.test.ts` (dot, line under the edge, line far from it, too much glue; volume kept to 0.1 %; same input, same bytes); harness `harness.html?scene=hot-glue-press&hot=new` against `&hot=today`.
 - Not there: photo only (the views show today's pressed glue); glue on top of the piece is counted, not drawn; (since 23 Dec evening the piece rests at the plate's own height and tilt); no quick version; not yet joined with glue across cut-outs.
+
+**GLU-167 · Glue squeezed out from under a piece shows in every view** — *Met* (owner: team/hot-glue) · deduced
+
+- The quick glue is there at once; when the slow shapes of the strokes are done, the pieces are pressed onto them in the background and the squeezed-out glue takes its place. Moving a piece presses again, without laying the strokes again. An exported picture waits for it.
+- Source: the owner, 23 Dec, on quick glue first and the slow one after; GLU-164.
+- Evidence: `app/src/glue/hotSim/cache.ts`, `__tests__/settle.test.ts`. Known: a thin groove between the squeezed glue and the bead beside it.
 
 **GLU-165 · Where hot glue meets the card and the cut side of a piece, it looks like glue** — *In progress* (owner: team/hot-glue) · user
 
@@ -5617,8 +5635,8 @@ Rendering realism: lights, the Render environment tab, rooms and skyboxes, captu
 **RND-186 · A slow, much better ray traced picture is one click from the quick view** — *In progress* (owner: lead, team/photo-detail) · user
 
 - The Ray traced view stays quick, for working in. While it is on, the View menu and a note on the desk have "Better quality…", which opens the photo window at Very best: only the card when it is seen from straight above, on the table when it is tilted. Very best is to take five to ten minutes and to look clearly more real than Good.
-- Source: the owner, 23 Dec: "Can you up the ray tracing quality. I'd rather spend 5-10 minutes to get something a lot better. Maybe add a quality option".
-- Check: `app/src/ui/menus/__tests__/menuBarItems.test.tsx`; used by mouse and keyboard at 1440 and 1024 px, flat, tilted and folding card: nothing covered. Open: the slow level itself.
+- Source: U097.
+- Check: `app/src/ui/menus/__tests__/menuBarItems.test.tsx`; used by mouse and keyboard at 1440 and 1024 px, flat, tilted and folding card: nothing covered. Very best took 414 s on an RTX 3080 (3000 dots, 1200 samples), a card with hot glue. Open: it does not look clearly better than Good yet; trials of more samples, bounces, finer shapes and finer textures changed 0.1 to 4 % of the dots, so the gain is sought in how ink, paper and the camera are described.
 ### Superseded in RND
 
 - **RND-009 · New cards default to diorama** (deduced) — superseded by RND-008. Was: New cards default to the diorama (2.5D) style. Source: work log 8 §3, §5. Note: Superseded by U040: the default is the basic Cut & Glue style. HEAD still behaves this way until the render-defaults job lands.
@@ -11443,3 +11461,15 @@ Carried by: RND-181, RND-178.
 > Remember folding and such does permanently deform paper. I assume that's because there are internal micro tears or something.
 
 Carried by: RND-184.
+
+### U097 · 23 Dec 2026, about 19:16
+
+> Can you up the ray tracing quality. I'd rather spend 5-10 minutes to get something a lot better. Maybe add a quality option
+
+Carried by: RND-186.
+
+### U098 · 23 Dec 2026, 20:34, on the review site
+
+> The edge of the burn is to predictable and should be more uneven like real burnt paper, but a lot better. It should also curl as well
+
+Carried by: CUT-203. (The hole in the picture it was said about came from a test drawing, not from the match.)
