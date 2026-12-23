@@ -53,7 +53,7 @@ export function meanColor(a: NonNullable<SheetMaterial['albedo']>): Color | null
  * front / back / wall belong to the mesh groups in that order. A flap (backUp) shows the back of its paper on the front group.
  * `envDiffuse` as in PaperMaterialOptions. `wrinkle` and `aging` come from the piece; pass them for the card. dispose() frees the textures made here too.
  */
-export function paperMaterialsForSheet(s: Sheet3D, o: { envDiffuse?: boolean; wrinkle?: number; aging?: number; lpi?: number; natureOf?: (paper: string, colour: readonly [number, number, number]) => SheetNature | undefined } = {}): PaperMaterials {
+export function paperMaterialsForSheet(s: Sheet3D, o: { envDiffuse?: boolean; wrinkle?: number; aging?: number; lpi?: number; texture?: number; natureOf?: (paper: string, colour: readonly [number, number, number]) => SheetNature | undefined } = {}): PaperMaterials {
   const m = s.material;
   const own: Texture[] = [];
   let albedo: Texture | null = null;
@@ -91,6 +91,8 @@ export function paperMaterialsForSheet(s: Sheet3D, o: { envDiffuse?: boolean; wr
   const mats = createPaperMaterials({
     paper: m.gloss === m.paper.gloss ? m.paper : { ...m.paper, gloss: m.gloss },
     seed: m.seed,
+    clouds: m.clouds,
+    texture: o.texture,
     sheetColor: linear(m.faceColor),
     coreColor: own1 ?? linear(m.coreColor),
     backColor: own1 ?? linear(m.backColor),
