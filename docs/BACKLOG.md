@@ -20,7 +20,7 @@ Owner, 23 Dec 11:45: "I want you to wrap up stuff that isn't improving realism".
 6. Materials: tape, dyed paper, felt, yarn (`team/ray-matter`, `team/ray-shape`).
 7. Recreating the same six real cards again with all models, compared with only the card visible.
 8. A piece that was crumpled and put back shows a made-up pattern of bumps instead of the creases it really got (DOC-168; first noted here as "never drawn", which was wrong). Being replaced with the real creases on the other computer, `cloud/piece-creases`. The photo part is judged here.
-9. Glitter blown over a thin, uneven glue edge gets a ragged rim (GLU-136): started on the other computer, `cloud/glitter-edge`.
+9. Glitter sticks where the glue is drawn (found and seen 23 Dec): white glue is drawn along the path of an unsteady hand and about twice as wide, but the glitter follows the plain line underneath, so there is bare glue beside it and glitter beside the glue. Being fixed on the other computer, `cloud/glitter-on-glue`, before number 8. The ragged rim of a blown heap (GLU-136) is done there, `cloud/glitter-edge` 6690d46a.
 
 **Being finished, then closed:** card shapes (1e3b363b), the card coming back after a graphics restart (`team/context-lost`), "Make it more real" (`team/redraw`), four more pictures of surroundings (`team/photo-places`), and on the other computer the fixes for saving, films, the card model, crumpled pages and the quick start, the shorter tests and the corrected requirement list.
 
