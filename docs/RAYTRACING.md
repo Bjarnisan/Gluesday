@@ -354,16 +354,21 @@ with the processor almost fully taken by other programs; they have not been repe
   When the camera balances the white, 30 % of a warm lamp's colour stays: candlelight looks like candlelight. And in the evening it does not make
   the card as bright as by day (`EVENING`, 0.5 to 0.6 stops less with a lamp, candles or a fire as the main light; a dark card loses a third of that,
   or dark letters on it would be lost). The card's own Exposure comes on top (`exposureOf`); before, a photo ignored it.
-- **Light from shot to shot** (`casual.ts` `lightOf`, `ShotLight` in `light.ts`). A card's first shot is a window with its room (`hard` 0.35 to 0.6, 8 to 15 % of the light from the room, as low as before: 86 % of the
-  relief that a bare lamp gave on white card). The others get at least 5 % from the room by day (`ROOM_LEAST`); by lamp it may be less. About half of the others are
+- **Light from shot to shot** (`casual.ts` `lightOf`, `ShotLight` in `light.ts`). A card's first shot is a window with its room (`hard` 0.35 to 0.6, 20 to 28 % of the light from the room, as low as before: about 80 % of the
+  relief that a bare lamp gave on white card). The others get 10 to 50 % from the room by day, 21 % in the middle and less where the light is hard (`ROOM_LEAST`, `roomOf`); by lamp
+  it may be less. Measured in 16 real photos of paper (and two tables) in clear direct light with a hard shadow, spots set by hand, light in the shadow against light beside it in the
+  finished picture: 3.7 to 42 %, half of them 5.6 to 17.5, 10 in the middle. Shots 0 to 5 of a card of coloured paper had 2.8 to 9.3, 4.4 in the middle. About half of the others are
   `hard`: the main light is smaller and lower. In every shot the studio's three lamps overhead and the room give less than the Light tab says, in a hard one
   hardly anything, and the main light gives what they lose, so white paper stays as light. Reason, measured beside a real card of coloured paper: 40 % of
   the edges there are darker than half. The same card, glued as the program glues it, had 6 % under the studio light; without the lamps overhead
   27 %; without the second lamp still only 7 %. The room is next: with almost none of it the darkest place by a window goes from 21 to 4 of 255 (in 243
   photographers' pictures the darkest thousandth is at 8, half of them between 2 and 21). A sheet larger than `LARGE` from corner to corner
-  loses less per mm, or it would go past `MOST_DARKER`, which counts light, not pixel values. A photo without a shot number has the light as set.
-  To compare with a real photo: `take: { n, words: [], still: true }` gives all of a shot but leaves the camera where one asks;
-  `light: { second: 0 }` turns the second lamp off. **Measure shadows only in real shots, on a card as the program glues it**: pieces lifted by hand
+  loses less per mm, or it would go past `MOST_DARKER`, which counts light, not pixel values. **Room light** in the Light tab moves the room's share of every shot (`withRoomLight`): nothing happens at the number the card's style starts with, further right
+  shadows get lighter, further left deeper, and the ready lights go by their own number.
+  To compare with a real photo, call `take` without a shot number: that is the light of the first shot, with the camera where one asks (`take: { n, words: [], still: true }` for
+  another one). `take: null` gives the lamps just as the Light tab has them, with three soft ones overhead: nobody sees that light in the program, no bend of the paper shows in it, and it
+  is only there to check that nothing else changed.
+  `light: { second: 0 }` beside a shot number turns the second lamp off. **Measure shadows only in real shots, on a card as the program glues it**: pieces lifted by hand
   and light without a shot number gave numbers three to four times too good.
 - **The darkest places** (`black.ts`). In 108 photos of cards and paper the darkest thousandth, hundredth and twentieth of the picture are at 9, 18 and 36 of
   255; ours were at 22 to 39 and up, grey fog. More shadow is not the cure: the camera sets its black. After a shot is traced, `blackOf()` looks for its

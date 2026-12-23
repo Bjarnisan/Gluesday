@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { presetLighting } from '../../../model/scene';
 import { createProject } from '../../../model/factory';
+import { STYLES } from '../../../model/styles';
 import { computeLight } from '../../../render/light';
 import { luminance, type RtCamera, type RtScene, type V3 } from '../../scene';
 import { PARAMS_BYTES, traceWgsl } from '../../shaders';
@@ -9,7 +10,7 @@ import { aim, ANGLES, anglesOf, type CardShot } from '../camera';
 import { blackOf, PIVOT } from '../black';
 import { casual, keepsWords, lensTint, lightOf, nightOf, ROOM_LEAST, whiteOf } from '../casual';
 import { aboutTime, guessMs, pictureSize } from '../job';
-import { aliasTable, FALL_OFF, FALL_OFF_OTHER, fallOff, flatOf, glow, INTO, keptWarmth, lowered, makeSky, placeLamps, ROOM_SHARE, SHAPE, shareOut, SKY_CELLS, skyFlat, turned, turnOf, whiteAt, windowHeight } from '../light';
+import { aliasTable, FALL_OFF, FALL_OFF_OTHER, fallOff, flatOf, glow, INTO, keptWarmth, lowered, makeSky, placeLamps, ROOM_SHARE, SHAPE, shareOut, SKY_CELLS, skyFlat, turned, turnOf, usualRoomLight, whiteAt, windowHeight, withRoomLight } from '../light';
 import { lightness, metered } from '../meter';
 import { footprint, layTable, tiles, type Patch } from '../table';
 import { PHOTO_PRESENT_WGSL } from '../wgsl';
@@ -211,7 +212,7 @@ describe('the lamps', () => {
     expect(windowHeight(55, 0)).toBeCloseTo(26.2);
     expect(windowHeight(15, 0)).toBe(15);
     const all = Array.from({ length: 40 }, (_, n) => lightOf('card', n)), mid: V3 = [74, 105, 0.3];
-    // no room has black walls: by day at least a twentieth of the light comes from it, in every shot; by lamp it may be less
+    // no room has black walls: by day at least a tenth of the light comes from it, in every shot; by lamp it may be less
     for (const id of ['card', 'other', 'third']) for (let n = 0; n < 60; n++) for (const stands of [false, true]) {
       const s = lightOf(id, n, 218, stands);
       expect(Math.min(s.room!, s.lying ?? 1)).toBeGreaterThanOrEqual(ROOM_LEAST);
@@ -222,13 +223,51 @@ describe('the lamps', () => {
     expect(Math.max(...all.map((x) => x.loss))).toBeGreaterThan(0.85);
     for (const loss of [0.2, 1]) expect(fallOff(placeLamps(rigOf('daylight-window'), mid, { high: 0, loss }).lamps[0], mid)).toBeLessThan(FALL_OFF * loss + 0.005);
   });
+  it('by day the room fills the shadows as much, and as unevenly from shot to shot, as in real photos', () => {
+    // (casual.ts ROOM_LEAST: 16 photos; hard light at the low end, some soft ones high, none without a shadow)
+    const all = ['card', 'other', 'third', 'p_4'].flatMap((id) => Array.from({ length: 250 }, (_, n) => lightOf(id, n + 1))), rooms = all.map((s) => s.room!).sort((a, b) => a - b);
+    const at = (q: number): number => rooms[Math.floor(q * (rooms.length - 1))], mean = (l: number[]): number => l.reduce((a, b) => a + b, 0) / l.length;
+    for (const [q, want] of [[0.1, 0.113], [0.25, 0.139], [0.5, 0.207], [0.75, 0.317], [0.9, 0.413]]) expect(Math.abs(at(q) / want - 1)).toBeLessThan(0.12);
+    expect(at(1)).toBeLessThanOrEqual(0.5);
+    expect(mean(all.filter((s) => s.hard! > 0.5).map((s) => s.room!))).toBeLessThan(0.8 * mean(all.filter((s) => s.hard! < 0.5).map((s) => s.room!)));
+  });
+  it('Room light: as the shot has it where the style starts, lighter shadows to the right, deeper ones to the left', () => {
+    for (const style of STYLES) {
+      const p = createProject();
+      p.lighting = structuredClone({ ...p.lighting, ...style.lighting });
+      expect(usualRoomLight(p.lighting, style.lighting)).toBe(p.lighting.ambient);
+    }
+    const at = usualRoomLight(presetLighting('daylight-window'), presetLighting('daylight-window'));
+    for (let n = 0; n < 30; n++) for (const stands of [false, true]) {
+      const s = lightOf('card', n, 218, stands);
+      expect(withRoomLight(s, at, at)).toBe(s);
+      let had = 0, dusk = 0;
+      for (const set of [0, 0.2, 0.4, 0.6, 0.8, 1]) {
+        const x = withRoomLight(s, set, at);
+        // (the share of the light that a shadow keeps is what comes from the room)
+        const by = (rig: string): number => placeLamps(rigOf(rig), [74, 105, 0.3], x).room;
+        expect(by('daylight-window')).toBeGreaterThan(had);
+        expect(by('candlelight')).toBeGreaterThan(dusk);
+        [had, dusk] = [by('daylight-window'), by('candlelight')];
+        if (stands) expect(x.room!).toBeGreaterThan(x.lying!);
+      }
+      expect(had).toBeLessThan(0.92);
+    }
+    // the ready lights go the same way: by candles there is less of it than on a warm evening, and that one is as the shot has it
+    const day = presetLighting('daylight-window'), of = (id: string): number => { const l = presetLighting(id); return withRoomLight(lightOf('card', 1), l.ambient, usualRoomLight(l, day)).dusk!.room!; };
+    expect(of('warm-evening')).toBe(lightOf('card', 1).dusk!.room);
+    expect(of('candlelight')).toBeLessThan(of('cosy-fireside'));
+    expect(of('cosy-fireside')).toBeLessThan(of('warm-evening'));
+  });
   it('the first shot: a window and its room, not a bare lamp, and as low as shows the paper', () => {
     for (const id of ['a', 'card', 'white', 'x7', 'demo', 'p_3']) {
       const s = lightOf(id, 0);
       expect(s.hard).toBeGreaterThanOrEqual(0.35);
       expect(s.hard).toBeLessThanOrEqual(0.6);
-      expect(s.room).toBeGreaterThanOrEqual(0.08);
-      expect(s.room).toBeLessThanOrEqual(0.15);
+      // (0.08 to 0.15 before: a shadow kept 3 % of the light in the finished picture, less than in any of 16 real photos with a hard shadow. The middle one of them has
+      // 10 %, half of them 5.6 to 17.5: that is a fifth to a quarter of the light from the room)
+      expect(s.room).toBeGreaterThanOrEqual(0.2);
+      expect(s.room).toBeLessThanOrEqual(0.28);
       expect(s.high * (1 - s.hard!)).toBeLessThanOrEqual(0.25);
       // (not by lamp light: more of the white room, and the evening would be cooler)
       const by = (rig: string): number => placeLamps(rigOf(rig), [74, 105, 0.3], s).room;

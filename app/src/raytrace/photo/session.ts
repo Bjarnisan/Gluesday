@@ -20,8 +20,10 @@ import { givenUp } from './heavy';
 import { RESTARTED, type PhotoHooks } from './take';
 
 export interface PhotoStudio {
-  /** `take`: the how-manyth way of holding the camera (casual.ts); without it exactly as the angle says. `light`: this light, whatever the shot (light.ts). */
-  take(angle: PhotoAngle, size: { width: number; height: number; samples: number; things?: boolean; wall?: boolean; take?: Take; light?: Partial<ShotLight> }, on?: PhotoHooks): Promise<PixelImage>;
+  /** `take`: the how-manyth way of holding the camera (casual.ts). Without it: the light of the first shot, the camera exactly where the angle says. null: no shot at all, the
+   *  lamps just as the Light tab has them, with none of what makes a photo of it; nobody sees that light in the program, it is there to check that nothing else changed.
+   *  `light`: this light, whatever the shot (light.ts). */
+  take(angle: PhotoAngle, size: { width: number; height: number; samples: number; things?: boolean; wall?: boolean; take?: Take | null; light?: Partial<ShotLight> }, on?: PhotoHooks): Promise<PixelImage>;
   /** The next photos are of the card standing or lying so (a card that folds only). */
   pose(shot: CardShot): void;
   /** The graphics card was restarted: no more photos from here, another studio has to be opened. */
