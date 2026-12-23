@@ -13,9 +13,15 @@ import { aim, bodyOf, fly, qAxis, qBack, qMat, qMul, qPart, type Flight, type Qu
 /** How much of a crease the paper keeps once it is opened (`keep`), and how soft a bend it forgets altogether (`dead`, rad). */
 const KEEP = 0.62;
 const DEAD = 0.18;
-/** Side of a triangle for a 5 x 7 inch card (mm); a larger card gets larger ones, so the time stays the same. */
+/** Side of a triangle for a 5 x 7 inch card 0.3 mm thick (mm). Thin paper takes more and finer folds, a thick board few and wide ones; a larger sheet has larger ones, though not as much larger as it is. */
 export const STEP_MM = 2.95;
-export const stepFor = (w: number, h: number): number => STEP_MM * Math.sqrt((w * h) / (127 * 177.8));
+const CARD_THICK = 0.3, BY_THICKNESS = 0.12, BY_SIZE = 0.6;
+/** Thinner than a sheet for the printer (mm) it gives way everywhere: tissue. */
+const LIMP = 0.1, BY_LIMP = 0.36;
+/** So many points at most while the film has to keep up, and when nobody watches. */
+export const MOST_POINTS = { watched: 4000, unseen: 12000 };
+export const stepFor = (w: number, h: number, thicknessMm = CARD_THICK, points = MOST_POINTS.watched): number =>
+  Math.max(STEP_MM * Math.sqrt((w * h) / (127 * 177.8)) ** BY_SIZE * (Math.max(0.02, thicknessMm) / CARD_THICK) ** BY_THICKNESS * Math.min(1, Math.max(0.02, thicknessMm) / LIMP) ** BY_LIMP, Math.sqrt((w * h) / (0.82 * points)));
 
 export type Phase = 'squeeze' | 'throw' | 'lie' | 'fetch' | 'open' | 'smooth';
 /** A hand, seen from above: the middle of its palm. */
@@ -44,8 +50,10 @@ export interface StoryInput {
   w: number;
   h: number;
   seed: number;
-  /** Side of a triangle, mm (absent = stepFor). */
+  /** Side of a triangle, mm (absent = stepFor), and what that depends on: how thick the paper is, and the most points there may be. */
   step?: number;
+  thicknessMm?: number;
+  points?: number;
   /** 0 plain card .. 1 a glued piece on it, at card mm. */
   solid(x: number, y: number): number;
   /** 0 bare paper .. 1 something to look at that will stay on (absent = solid). The ball likes to lie with that upwards. */
@@ -81,6 +89,8 @@ export interface StoryNews {
   pressed?(s: Sheet, peak: Float32Array, done: boolean): void;
   /** The throw is worked out (before its first frame). */
   marks?(m: Marks): void;
+  /** So much of the work is done, 0..1. */
+  far?(share: number): void;
 }
 
 const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
@@ -167,7 +177,8 @@ export function runStory(input: StoryInput, emit: (f: StoryFrame) => void, tell:
 
 /**
  * The same in small pieces, so that whoever runs it can listen in between. As soon as `hurry` says so nobody is looking any more: no
- * more frames, no throw, and longer steps to the same end.
+ * more frames, no throw, and longer steps to the same end. Not in the presses: with fewer steps the first grab digs less, and the middle of
+ * the sheet stayed without a fold.
  */
 export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell: StoryNews, hurry: () => boolean): Generator<void, StoryResult> {
   const { w, h, seed } = input;
@@ -175,7 +186,7 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
   /** The next of `n` steps after `s`. */
   const next = (s: number, n: number, stride: number): number => (s >= n ? n + 1 : Math.min(n, s + (hurry() ? stride : 1)));
   const big = Math.sqrt((w * h) / (127 * 177.8));
-  const sheet = makeSheet(w, h, input.step ?? stepFor(w, h), seed);
+  const sheet = makeSheet(w, h, input.step ?? stepFor(w, h, input.thicknessMm, input.points), seed);
   const cloth = new Cloth(sheet, input.solid, seed + 1);
   tell.sheet?.(sheet);
   const { mat, bend } = sheet;
@@ -255,6 +266,11 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
     { press: 3, steps: 150, seconds: 0.44, to: [R * 0.94, R * 1.0, R * 1.0], up: R + 3 * b },
     { press: 3, steps: 30, seconds: 0.12, to: [R * 0.96, R * 1.0, R * 1.0], up: R + 3 * b },
   ];
+  // (a step in the hands takes about five times as long as one on the desk, where nothing touches itself)
+  const OP = 400, SM = 170, REST = 160, ON_DESK = 0.2;
+  const work = PARTS.reduce((s, p) => s + p.steps, 0) + ON_DESK * (OP + STROKES.length * SM + REST);
+  let did = 0;
+  const far = (steps: number) => tell.far?.(Math.min(1, (did += steps) / work));
   /** How it is turned by now, against how it lay on the desk. */
   let turned: Quat = [0, 0, 0, 1];
   const marks: Marks = { presses: [], release: 0, hits: [], still: 0, taken: 0, open: 0, smooth: 0 };
@@ -290,8 +306,9 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
       const ways = Array.from({ length: 8 }, (_, i): [V3, number] => [[Math.cos(first + i * 0.7854), Math.sin(first + i * 0.7854), 0.45], 1.35 + 0.3 * rnd()]);
       turn = ways.map((way) => ({ way, worth: seen(qAxis(way[0], way[1])) })).reduce((p, q) => (q.worth > p.worth ? q : p)).way;
     }
-    for (let s = 1; s <= part.steps; s = next(s, part.steps, part.turn ? 4 : 2.6)) {
+    for (let s = 1; s <= part.steps; s++) {
       yield;
+      far(1);
       const u = s / part.steps;
       // (a press starts hard and dies away against the paper; opening and turning start and end softly)
       const q = closing ? 1 - (1 - u) ** 1.7 : ease(u);
@@ -555,12 +572,13 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
     const firm = Float32Array.from({ length: n }, (_, i) => Math.max(...ids.map((k) => Math.max(0, 1 - Math.hypot(mat[i * 2] - mat[k * 2], mat[i * 2 + 1] - mat[k * 2 + 1]) / (46 * big)) ** 2)));
     return { ids, firm };
   });
-  const OP = 400, OPEN_S = 1.9;
+  const OPEN_S = 1.9;
   marks.open = time;
   let handed = -1;
   let grab: [(u: number) => void, (u: number) => void] | null = null;
   for (let s = 1, c = 1; s <= OP; s = next(s, OP, 3), c++) {
     yield;
+    far(ON_DESK * (hurry() ? 3 : 1));
     const t = s / OP;
     const share = 0.72 * ease(t * 1.6);
     if (c % 4 === 1) setRest((k) => Math.max(share, eased[patchOf[k]]), 1, (k) => 1 - SLACK * eased[patchOf[k]] * (1 - ease(t * 2)));
@@ -607,7 +625,7 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
   // a little weaker than before
   const smoothed = new Float32Array(peak.length), pressed = new Float32Array(peak.length);
   const settleShare = (k: number, share: number) => share - 0.65 * corner[k] * Math.min(1, share);
-  const SM = 170, STROKE_S = 0.98;
+  const STROKE_S = 0.98;
   // (a pleat that is still folded over is drawn out: a point of it goes back to its place)
   const pleat = new Float32Array(n);
   const { tris } = sheet;
@@ -643,6 +661,7 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
     }
     for (let s = 1, c = 1; s <= SM; s = next(s, SM, 3), c++) {
       yield;
+      far(ON_DESK * (hurry() ? 3 : 1));
       const u = s / SM;
       const px = mix(x0, x1, ease(u)) * sx, py = mix(y0, y1, ease(u)) * sy;
       const down = ease(u * 6) * ease((1 - u) * 6);
@@ -682,8 +701,9 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
   // ---- settle under its own weight
   setRest((k) => settleShare(k, 1), 0.85);
   const leave = moving(1, { ...away(1), z: 90 * big });
-  for (let s = 1; s <= 160; s = next(s, 160, 3)) {
+  for (let s = 1; s <= REST; s = next(s, REST, 3)) {
     yield;
+    far(ON_DESK * (hurry() ? 3 : 1));
     cloth.step(
       (x) => {
         for (let i = 0; i < n; i++) {

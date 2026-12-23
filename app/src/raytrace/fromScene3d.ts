@@ -50,6 +50,8 @@ export interface AdapterOptions {
   /** Paper without a flaw, and the corner of the card that is bent already (matter/nature.ts). */
   perfect?: boolean;
   bent?: number;
+  /** How old the card's own sheet is, 0..1. */
+  aged?: number;
   /** What mirrors see (room.ts). */
   room?: RtScene['room'];
   /** Which tape a tape layer is (the scene does not say). */
