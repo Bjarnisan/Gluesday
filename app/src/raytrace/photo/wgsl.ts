@@ -193,3 +193,24 @@ fn spots(p: vec2f, cell: f32, salt: i32) -> vec3f {
   return vec4f(s + dither(q) / 255.0, 1.0);
 }
 `;
+
+/**
+ * In the noise filter of a shot, for matter/body.ts RELIEF_FIT: how light answers to the slope of the paper is measured over 9 x 9 dots, not 5 x 5, and only then taken
+ * from the dot. It hardly changes from dot to dot, and measured over a few of them chance noise passed for it: on a page seen from the side, where a dot is five
+ * times as wide as high, that drew fine streaks along the page, like brushed metal (twice as strong as the paper's own grain).
+ */
+export const WIDE_FIT = /* wgsl */ `{
+    var wf = 0.0; var wm = vec2f(0.0); var wn = vec3f(0.0); var wc = vec3f(0.0); var wx = vec3f(0.0); var wy = vec3f(0.0);
+    for (var y = -4; y <= 4; y++) { for (var x = -4; x <= 4; x++) {
+      let q = vec2i(g.xy) + vec2i(x, y) * i32(D0.step); if (any(q < vec2i(0)) || any(q >= vec2i(D0.size))) { continue; }
+      let k = u32(q.y) * D0.size.x + u32(q.x); let s = load(k);
+      let nq = normalize(aux[k * 2u + 1u].xyz + vec3f(0.0, 0.0, 1e-6)); let zq = aux[k * 2u].w / aux[k * 2u + 1u].w;
+      var w = exp(-abs(lum(s.rgb) - l0) / sl - abs(zq - z) / D0.zMm) * pow(max(0.0, dot(n, nq)), 64.0);
+      if (k != i) { w *= exp(-5.0 * max(0.0, length(log(alb(i)) - log(alb(k))) - 0.3)); }
+      let dn = nq.xy - n.xy; wf += w; wc += w * s.rgb; wm += w * dn; wn += w * vec3f(dn.x * dn.x, dn.y * dn.y, dn.x * dn.y); wx += w * dn.x * s.rgb; wy += w * dn.y * s.rgb;
+    } }
+    let m = wm / wf; let v = wn / wf - vec3f(m * m, m.x * m.y) + vec3f(2e-6, 2e-6, 0.0); let det = v.x * v.y - v.z * v.z;
+    let gx = (wx - m.x * wc) / wf; let gy = (wy - m.y * wc) / wf;
+    let at = r.rgb - (v.y * gx - v.z * gy) / det * nm.x / ws - (v.x * gy - v.z * gx) / det * nm.y / ws; r = vec4f(clamp(at, 0.6 * r.rgb, 1.6 * r.rgb), r.w);
+  }
+`;
