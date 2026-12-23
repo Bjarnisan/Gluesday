@@ -59,14 +59,22 @@ describe('a crumpled card in a final picture', () => {
   });
   it('a plain piece breaks in its own colour, a little paler: never the white of the stock it was made of', () => {
     const green = [0.028, 0.147, 0.06], white = [0.96, 0.95, 0.91], c = brokenColour({ ownColour: true, faceColor: white, coreColor: green } as { ownColour: boolean; coreColor: number[] });
-    // (the same as in an old fold, and far from white)
-    expect(c).toEqual(openedFibres(green));
-    for (let i = 0; i < 3; i++) { expect(c[i]).toBeGreaterThan(1.1 * green[i]); expect(c[i]).toBeLessThan(0.45); }
+    // (less than in a fold that was pressed and pulled apart again, and far from white)
+    for (let i = 0; i < 3; i++) { expect(c[i]).toBeGreaterThan(1.1 * green[i]); expect(c[i]).toBeLessThan(openedFibres(green)[i]); expect(c[i]).toBeLessThan(0.45); }
     expect(c[1]).toBeGreaterThan(1.5 * Math.max(c[0], c[2]));
     // (the core under a print is white already)
     expect(brokenColour({ coreColor: white })).toEqual([1, 1, 1]);
   });
 
+  it('crumpled orange tissue shows no white: its lines are orange, as much paler as those of real kraft', () => {
+    const orange = [0.87, 0.165, 0.045], kraft = [0.508, 0.328, 0.202], own = (coreColor: number[]) => brokenColour({ ownColour: true, coreColor });
+    const o = own(orange);
+    // (it went wrong once: nearly white flecks. White has as much blue as red)
+    expect(o[2] / o[0]).toBeLessThan(0.12);
+    expect(o[1] / o[0]).toBeLessThan(0.3);
+    // (measured on a photo: 1.11, 1.17 and 1.29 times the paper beside the line, over its soft edge; the middle may be a little more)
+    own(kraft).forEach((v, i) => { expect(v / kraft[i]).toBeGreaterThan([1.08, 1.12, 1.2][i]); expect(v / kraft[i]).toBeLessThan([1.22, 1.3, 1.45][i]); });
+  });
   it('a card dyed all through keeps its colour: paler along the lines, the same on average', () => {
     // (what went wrong once: "no line here" was read as "on a line", and the whole card came out white)
     const own = data.slice(), red = [0.42, 0.018, 0.022], pale = paler(red);
