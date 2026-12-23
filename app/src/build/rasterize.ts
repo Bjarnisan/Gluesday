@@ -684,39 +684,28 @@ function computeLift(
         const free = 1 - Math.min(1, adhB[k] * 1.15);
         coarse[k] = Math.min(1, L * 1.6 * shape * boost * nz * free);
       }
-    // bilinear upsample (separable index tables)
-    const xi0 = new Int32Array(w), xf = new Float32Array(w);
+    // Enlarged with a slope that has no jumps (quadratic B-spline, three cells each way): the light on a lifted part follows its SLOPE, and
+    // straight lines from cell to cell drew every cell as a square of its own tone
+    const xi = new Int32Array(w), xw = new Float32Array(3 * w), line = new Float32Array(cw + 2);
     for (let x = 0; x < w; x++) {
-      const gx = (x + 0.5) / c - 0.5;
-      const i0 = Math.max(0, Math.min(cw - 1, Math.floor(gx)));
-      xi0[x] = i0;
-      xf[x] = Math.min(1, Math.max(0, gx - i0));
+      const g = (x + 0.5) / c - 0.5, n = Math.min(cw - 1, Math.round(g)), t = Math.min(0.5, g - n);
+      xi[x] = n;
+      xw[3 * x] = 0.5 * (0.5 - t) ** 2;
+      xw[3 * x + 1] = 0.75 - t * t;
+      xw[3 * x + 2] = 0.5 * (0.5 + t) ** 2;
     }
-    // first pixel column of each coarse column (xi0 is non-decreasing, steps of at most 1)
-    const colStart = new Int32Array(cw + 1);
-    for (let i = 0, x = 0; i < cw; i++) {
-      colStart[i] = x;
-      while (x < w && xi0[x] === i) x++;
-    }
-    colStart[cw] = w;
     for (let y = 0; y < h; y++) {
-      const gy = (y + 0.5) / c - 0.5;
-      const j0 = Math.max(0, Math.min(ch - 1, Math.floor(gy))), j1 = Math.min(ch - 1, j0 + 1);
-      const fy = Math.min(1, Math.max(0, gy - j0));
-      const r0 = j0 * cw, r1 = j1 * cw;
-      const row = y * w;
-      // per coarse column: the pixels with xi0 == i share the same four coarse neighbours; all-zero cells leave the field untouched
-      for (let i = 0; i < cw; i++) {
-        const xs = colStart[i], xe = colStart[i + 1];
-        if (xs >= xe) continue;
-        const i1 = i + 1 < cw ? i + 1 : cw - 1;
-        const a = coarse[r0 + i], b = coarse[r0 + i1], cc = coarse[r1 + i], d = coarse[r1 + i1];
-        if (a === 0 && b === 0 && cc === 0 && d === 0) continue;
-        for (let x = xs; x < xe; x++) {
-          const fx = xf[x];
-          const top = a + (b - a) * fx, bot = cc + (d - cc) * fx;
-          F[(row + x) * 4 + 3] = top + (bot - top) * fy;
-        }
+      const g = (y + 0.5) / c - 0.5, n = Math.min(ch - 1, Math.round(g)), t = Math.min(0.5, g - n);
+      const r0 = Math.max(0, n - 1) * cw, r1 = n * cw, r2 = Math.min(ch - 1, n + 1) * cw;
+      const w0 = 0.5 * (0.5 - t) ** 2, w1 = 0.75 - t * t, w2 = 0.5 * (0.5 + t) ** 2;
+      let any = 0;
+      for (let i = 0; i < cw; i++) any += line[i + 1] = w0 * coarse[r0 + i] + w1 * coarse[r1 + i] + w2 * coarse[r2 + i];
+      if (any === 0) continue;
+      line[0] = line[1];
+      line[cw + 1] = line[cw];
+      for (let x = 0, k = y * w * 4 + 3; x < w; x++, k += 4) {
+        const i = xi[x], v = xw[3 * x] * line[i] + xw[3 * x + 1] * line[i + 1] + xw[3 * x + 2] * line[i + 2];
+        if (v > 0) F[k] = v;
       }
     }
   }

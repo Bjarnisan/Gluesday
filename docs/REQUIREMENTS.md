@@ -45,10 +45,10 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 
 | Area | Met | Partly met | In progress | Designed | Planned | Not started | Unverified | Standing rule | Superseded | Built | Total | User | Deduced |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| CUT | 47 | 85 | 1 | 30 | 21 | 0 | 0 | 0 | 6 | 0 | 190 | 49 | 141 |
+| CUT | 47 | 86 | 1 | 30 | 21 | 0 | 0 | 0 | 6 | 0 | 191 | 49 | 142 |
 | SKL | 19 | 21 | 0 | 21 | 4 | 0 | 0 | 1 | 8 | 0 | 74 | 15 | 59 |
 | PAP | 16 | 30 | 0 | 3 | 13 | 0 | 0 | 0 | 1 | 0 | 63 | 13 | 50 |
-| GLU | 26 | 47 | 7 | 68 | 5 | 0 | 0 | 0 | 0 | 0 | 153 | 52 | 101 |
+| GLU | 26 | 48 | 11 | 67 | 5 | 0 | 0 | 0 | 0 | 0 | 157 | 56 | 101 |
 | CLR | 8 | 13 | 0 | 13 | 0 | 0 | 0 | 0 | 0 | 0 | 34 | 5 | 29 |
 | RND | 86 | 64 | 5 | 8 | 13 | 0 | 0 | 1 | 4 | 1 | 182 | 48 | 134 |
 | TXT | 10 | 4 | 4 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 19 | 7 | 12 |
@@ -57,7 +57,7 @@ Owners are running work items (named like "realistic-cutting job") or a step in 
 | UI | 56 | 35 | 3 | 11 | 0 | 0 | 0 | 8 | 7 | 1 | 121 | 38 | 83 |
 | REF | 35 | 2 | 0 | 3 | 1 | 1 | 0 | 8 | 0 | 0 | 50 | 13 | 37 |
 | NFR | 50 | 20 | 2 | 39 | 3 | 1 | 2 | 33 | 4 | 0 | 154 | 22 | 132 |
-| **Total** | **506** | **400** | **24** | **259** | **62** | **2** | **2** | **52** | **32** | **2** | **1341** | **319** | **1022** |
+| **Total** | **506** | **402** | **28** | **258** | **62** | **2** | **2** | **52** | **32** | **2** | **1346** | **323** | **1023** |
 
 The counts are from 23 Dec: every row of the area sections and every line of their Superseded lists, counted by its Status word and its area prefix by a script. *Built* (RND-180, UI-123) is not a status word yet; those rows are counted in a column of their own.
 
@@ -72,7 +72,7 @@ Nobody owns these yet, unless an owner is named. Each needs an owner or a decisi
 
 Each line says what is still missing. The full entry is in its area section. This list holds every row whose Status is Partly met, grouped by area and regenerated from the rows on 23 Dec by script, so it matches the counts in the At a glance table; the Status word on each row is the authority (see docs/REQUIREMENTS_AUDIT_21DEC.md).
 
-**Cutting (CUT)**: 85 rows
+**Cutting (CUT)**: 86 rows
 
 - **CUT-006** · Laser cutter cut option (owner: build order: L4, print-adjust design): A real laser-cutter option, separate from the die cut, with kerf, browned wall, smoke and set-up skill (CUT-008, CUT-149).
 - **CUT-013** · Scissor cuts look hand-made (owner: build order: W2 csg, then scissors calibration pass after W6): the blind judge still flagged the new scissors tiles as computer-drawn in 34 of 35 (27 by subject shape, 7 of 8 judged on the cut alone: uniform chew and square steps at kid levels,...
@@ -158,6 +158,7 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **CUT-194** · A shape of one's own (owner: team/card-shapes): See the row for what is still missing.
 - **CUT-195** · Where a shape does not show yet, it says so (owner: team/card-shapes): See the row for what is still missing.
 - **CUT-197** · In a photo the card's torn edge is torn paper (owner: team/scissor-strokes): See the row for what is still missing.
+- **CUT-198** · In a photo a tear frays and the sheet beside it stands off here and there (owner: team/scissor-strokes): See the row for what is still missing.
 - **CUT-199** · A piece across the card's torn edge tears on a line of its own (owner: this session): See the row for what is still missing.
 
 **Skill (SKL)**: 21 rows
@@ -217,7 +218,7 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **PAP-61** · Watercolour edges read as wet paint, not as blur (owner: 21 Dec round 2): not seen at 800 %; the hard cauliflower blooms are subtle in the demo picture (little flat colour);
 - **PAP-62** · Water slider, Dry to Wet (owner: 21 Dec round 2): the owner has not seen the slider against the painted pictures.
 
-**Glue, layer contact, glitter and stickers (GLU)**: 47 rows
+**Glue, layer contact, glitter and stickers (GLU)**: 48 rows
 
 - **GLU-004** · Foam pads and hot glue lift pieces: See the row for what is still missing.
 - **GLU-007** · Tape responds to Pressing and Placing (owner: build order): no separate Pressing ('Rubbed down') or Placing channel exists, and the skill effect is not seen in a browser since 20 Dec.
@@ -229,6 +230,7 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **GLU-032** · Contact effects depend on skill (owner: build order): Glue has no skill input today (grep 'skill' in `app/src/glue` finds only test fixtures).
 - **GLU-033** · Contact effects depend on pressing (owner: build order): not yet drawn as contact area / lift / ridge sharpness in the shader (no render change); never looked at in the app.
 - **GLU-035** · Unpressed glued edges lift (owner: build order): Today's 'Lifted edges' slider (`app/src/ui/panels/LookSections.tsx:286-297`) changes lift through a rebuild (`build/rasterize.ts` computeLift), not live from Pressing.
+- **GLU-036** · Lifted edges shade smoothly (owner: team/scissor-strokes): See the row for what is still missing.
 - **GLU-038** · Contact effects depend on glue use (owner: build order): No evenness control (Gluing/Spreading), no glue load map, no calibrated wet darkening.
 - **GLU-040** · Glue-stick lumps at low Gluing (owner: build order): No Gluing channel (21 Dec: `glueEvenness(skill)` exists and now scales wet cockle only for an explicit pressing;
 - **GLU-045** · Wet glue darkens paper (owner: build order): No albedo-dependent film ratio (GLU-046), no wet/tacky/set state or glue clock, no calibration (G9, G9c).
@@ -634,7 +636,7 @@ Each entry gives the ID and title, the status (with owner), whether the user ask
 
 ## Cutting (CUT)
 
-Which cutting tools exist and how their edges look, and how skill, scale, rotation, paper grain, holes, margins and copying change a cut. 190 requirements (47 met, 85 partly met, 1 in progress, 30 designed, 21 planned, 6 superseded).
+Which cutting tools exist and how their edges look, and how skill, scale, rotation, paper grain, holes, margins and copying change a cut. 191 requirements (47 met, 86 partly met, 1 in progress, 30 designed, 21 planned, 6 superseded).
 
 **CUT-001 · Scissors cut tool** — *Met* · user
 
@@ -2075,6 +2077,14 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: Torn outlines have hardly any square steps left (less than a fifth of them): a fibre skip leans over some hundredths of a millimetre to a few tenths (`fibreSkips` in `app/src/cut/tornLine.ts`). Test: `tornLine.test.ts` "fibre skips lean". All torn pieces and cards changed a little by it.
 - Note: A torn foil piece still shows its strip in the foil's own colour when nothing is printed on it; the card shows the white core.
 
+**CUT-198 · In a photo a tear frays and the sheet beside it stands off here and there** — *Partly met* (owner: team/scissor-strokes) · deduced
+
+- The print does not end at a line: it frays out over some tenths of a millimetre, by single fibres and by tufts. The bare core is not one white: it is matted in some places and thin in others, with low lumps where it is wide. More loose fibres cross the edge. Beside the tear the sheet lies flat for some millimetres and stands off by some tenths at others, so its shadow comes and goes; it slopes there and does not curl, so the face gets no shine beside the tear. Limp paper (magazine, tissue, newsprint) stands half as high. Less with skill, and nothing of the lift at God-like. Photos only: the live views keep their shape.
+- Source: 23 Dec, deduced from the owner's wish for more realism in the final picture, and from a blind test in which torn edges were told from real ones by a flat white band with a crisp outline and a hard, even shadow.
+- Check: Photograph a card of torn printed strips, close, in the first shot and in soft light.
+- Evidence: `app/src/raytrace/shape/tear.ts` (frayed, coreTone, hazy), `app/src/raytrace/materials.ts` (tornBand), `app/src/raytrace/shape/life.ts` (strained, sloped). Tests: `tornLift.test.ts`, `shape.test.ts`. Measured on two real photos: the face is at most 0.6 L lighter or darker towards the tear, ours 0.6 to 1.9 (before up to 5).
+- Note: The depth of the shadow comes from the light of the shot. In the real photos it is 23 to 24 L deep and 2.5 to 3.4 mm wide; ours is 42 to 47 L and 1 mm in the hard first shot, 13 L and 0.6 to 1 mm in soft light. Only two real photos, both in soft light. No blind test of the new edge yet.
+
 ### Superseded in CUT
 
 - **CUT-007 · Eight cut tools, laser and die combined** (deduced) — superseded by CUT-008. Was: Eight cut tools: scissors, craft knife, torn, burned, folded, pinking shears, deckle edge and laser/die cut. Source: work log 1 §3 (CutToolId); work log 8 §2. Note: The die/laser split (CUT-008) makes nine tools. Today's code still matches CUT-007: eight tools with one combined die/laser tool (`app/src/model/cutTools.ts:4-11`).
@@ -3072,7 +3082,7 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Evidence: Built 22 Dec: app/src/papermill (sheets.ts, maps.ts, actions.ts, ui/DeskPaper.tsx), unit tests papermill/__tests__/sheets.test.ts. Headless: click to sheet 250 ms (longest task 229 ms), export after reopening identical pixel for pixel, three and raytrace seen tilted. Missing: a card with a photo background takes no sheet texture; a piece pasted into another card loses its sheet; not compared side by side with a photo of real handmade paper; the owner has not seen it.
 ## Glue, layer contact, glitter and stickers (GLU)
 
-Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 153 requirements (26 met, 47 partly met, 7 in progress, 68 designed, 5 planned).
+Glue and what happens where layers touch (smears, wetting and darkening, bumps through paper, show-through, pressing), plus glitter and stickers. 157 requirements (26 met, 48 partly met, 11 in progress, 67 designed, 5 planned).
 
 **GLU-001 · Glue effects such as smears** — *Met* · user
 
@@ -3343,12 +3353,12 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Check: Gate G16b on printer and cardstock; drag shows lifting edges with no rebuild.
 - Evidence: contact design §3.3 Lift (F2, CR-06), §11.3 G16b (design notes, not in repo); build order W3 rc S1. `contactLiftMm(look, paper)` (air-gap driven lift in mm, exported from `glue/contact.ts`, tested, deliberately NOT fed into bigSheetBow or the shader: it would move defaults; seen: no). Missing: Today's 'Lifted edges' slider (`app/src/ui/panels/LookSections.tsx:286-297`) changes lift through a rebuild (`build/rasterize.ts` computeLift), not live from Pressing.
 
-**GLU-036 · Lifted edges shade smoothly** — *Designed* (owner: build order) · deduced
+**GLU-036 · Lifted edges shade smoothly** — *Partly met* (owner: team/scissor-strokes) · deduced
 
 - Lifted edges shade smoothly, with no step greater than 0.5 L\* between neighbouring pixels.
 - Source: Deduced from contact design §11.3 G16; contact design §4.1 Lift: Quality bar for U014; the critique found blocky lift fields.
 - Check: Gate G16 on V11.
-- Evidence: contact design §11.3 G16, §4.1 Lift (design notes, not in repo); build order W3 rc S1 gates. Missing: No code or measurement.
+- Evidence: `app/src/build/rasterize.ts`: the lift is worked out on 0.4 mm cells and enlarged with a slope that has no jumps (before, in straight lines, every cell showed as a square of its own tone). Test: `app/src/cut/__tests__/rasterize.test.ts` "a lifted part has no jumps in its slope". Missing: the 0.5 L\* is not measured in a picture.
 
 **GLU-037 · Harder pressing: sharper ridge, less lift** — *Designed* (owner: build order) · deduced
 
@@ -4202,6 +4212,35 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Source: 22 Dec. "A nice bonus to simulating the blowing would be for it to animate blowing as well" (owner). Before that: "I want another agent to try to simulate blowing glitter blowing. It should try to simulate glitters differences in stickiness to different surfaces and how turbulent blowing is and how the wind moves across the card".
 - Check: Pour glitter over a card with letters, foil and a line of wet glue; blow at Normal and at Hard; watch it, undo once, blow again and change something while it flies. `node tests/glitter/blow-film.mjs` films it and measures it.
 - Evidence: On `exp/glitter-blow` with `team/integrate` 46c75bd5 merged in, made ready to merge 23 Dec; the owner has not seen the films yet. The first, rule-based blow (`sim/blow.ts`, `turbulence.ts`, `seams.ts`) is removed: GLU rows that name those files or `turbulence.test.ts` as evidence are now carried by `sim2` and by `sim.test.ts`, `patchy.test.ts`, `blowDirection.test.ts`, `materialStick.test.ts`. Measured 23 Dec (`docs/research/GLITTER_BLOW.md` section 10): Normal leaves 6.4 % on the test card and 7 to 10 % on the demo card in the browser, Daycare 37 to 42 % (29 and 51 % in the browser), God-like 3 % (on foil and tape; 1 % on plain paper); stir 2 to 14 ms after the press, first flake of the run 55 to 150 ms when ready, 370 ms when not; two glitter layers and the tilted view tried in the browser. `app/src/glitter/sim2/` (the run: `liveRun.ts`, `blow2.ts`, `breath.ts`), `app/src/glitter/blow.worker.ts`, `blowLive.ts`, `fx/blowShow.ts`, `deposit/live.ts`, `ui/BlowFx.tsx`; tests `glitter/__tests__/blowLive.test.ts`, `glitter/sim2/__tests__/sim2.test.ts`; notes `docs/research/GLITTER_BLOW.md` section 9. Round 4, 23 Dec (section 11 of the notes; `team/integrate` 713c9770 merged in): bare wet glue now catches what is blown low over it (a 4 mm strip takes more than 5000 flakes and is more than half covered after one Normal blow; letters written in bare glue read after one blow; dried glue catches nothing; tests in `sim.test.ts`), Hard tears 8 to 20 % of the glued glitter by card in small spots (11 to 14 % was asked), Normal leaves 9 to 10 % on the demo card in the browser, and one glue smear is one undo step however slow the hand (`ui/viewport/Viewport.tsx`). Open: on a busy computer the run falls behind the clock and the show slows down with it; tilted views are not animated; a blow straight from the other side clears only half of what an edge caught; the share Hard tears off differs by card.
+
+**GLU-158 · Hot glue is laid by a hand with a gun: one shape in every live view** — *In progress* (owner: team/hot-glue) · user
+
+A drawn hot-glue stroke is laid as the glue gun study lays it (`app/src/glue/hotSim/`, solver in `app/src/glue/sim/joint/`): a start lump, a bead, a tail, the warm glue settled. The Standard, 3D and Ray traced views read the same map (`glue/strokes.ts buildHotLayerMap`), so they show the same shape. The stroke is worked out in a worker when the pointer lifts; until it has come, today's simple glue is shown, and a project with many strokes opens with what is ready and fills in the rest. A file that is written waits for the shapes.
+- Source: 23 Dec. "Can you set a few fable agents to work on simulating the hot glue flow? ... Remember the glue gun is held by hand so is unstable and the holder uses the trigger to control out flow." "You can make the glue simulation really good even if it's slow, then use that as a basis for making a quicker version" (owner).
+- Check: `npx vitest run src/glue/hotSim`; harness `harness.html?scene=hot-glue-new` against `&hot=today`.
+- Round C, 23 Dec: the outline is read between the 0.25 mm cells and smoothed (no scallops); two beads that cross melt into one, higher at the crossing and without a crease; the glue is laid along the path today's hand walks.
+- Not there: glue with a piece pressed into it or lying under it keeps today's shape, and that is the most common use on a card: what it needs is written down in `docs/research/GLUE_SIM_JOINT.md` ("Pressed pieces and glue over cut-outs"); glue squeezed out from under a piece keeps today's; the map holds 2.4 mm at most, so a lump of 3 mm is bent over at the top in the live views; the pointer's speed is not stored with a stroke and is not used.
+
+**GLU-159 · Skill decides how evenly the hot glue is laid** — *In progress* (owner: team/hot-glue) · user
+
+The skill level moves the hand (it strays, slows, squeezes again) and so the bead's width and height along the stroke; God-like lays an even bead, Daycare lumps and thin stretches. Same path, width and skill as today, nothing new to set. The hand wanders in position as far as today's does at each level (the glue is laid along today's walked path). God-like is without a mistake: a line has the same width from start to end and round ends of the same size (written down, not solved: `hotSim/stroke.ts idealBead`).
+- Source: the owner's words as passed on: "skill should decide how evenly glue is deposited".
+- Check: `hotSim.test.ts` "lays the glue more evenly the better the hand": the spread of the width along a line is smallest at God-like and largest at Daycare.
+
+**GLU-160 · A photo lays the hot glue with the slow solver, shows how far it is, can be stopped, and keeps it** — *In progress* (owner: team/hot-glue) · user
+
+Before a photo is traced, every hot-glue stroke of the card is laid by the slow solver at 0.25 mm cells, one stroke per worker, on at most cores minus two and never more than four workers; the progress line says "Laying the glue, 12 of 30"; leaving the photo or changing the card stops it within a second and what is not laid keeps its quick shape; a laid stroke is kept by its path, width, skill, seed and a version number, so the next photo of the same card starts at once (kept for the session, not in the file).
+- Source: owner, as passed on: more than ten minutes for a photo is fine, realism comes first.
+- Check: `hotSim.test.ts` "lays a card slowly for the photo ..." (without workers) and `photoHeights.test.ts`; harness `harness.html?scene=hot-glue-photo&skill=0.5` (a traced photo, with the lines told while laying) and `scene=hot-glue-lay` (30 strokes in the browser's workers: 46 to 70 s of clock time on a busy 12-core machine, the page never held up for more than 10 ms; not yet timed with the machine to itself).
+- Not there: a folded card's photo and the small pictures of the angles use the quick shapes; the photo has the study's true heights and, from Round C, the thin skirt in its mesh (glue from 0.01 mm on); bubbles and all threads are carried on the glue mesh (`GlueMesh.strands`, `bubbles`) for the photo's glue material to draw; laid strokes are kept for the session only; the key of a laid stroke is ready for what lies under it (`StrokeJob.ground`), but nothing sets it yet.
+
+**GLU-161 · Threads and droplets of hot glue stay** — *In progress* (owner: team/hot-glue) · user
+
+The threads and droplets the owner approved are today's and are kept in every view: the new shape replaces the bead only, and what today's glue has beside the bead (droplets, the blobs of threads) stays and joins it. A thread hangs on the glue: it starts at the outline of the new bead (moved there as it is when the new bead ends elsewhere), and in a photo it leaves at the height of the glue and lies down on the card. A dot or the end of a line may keep a pulled tip that has fallen over: more often the less skill, never at God-like.
+- Source: owner on threads and droplets: "this looks amazing"; long strings GLU-123, GLU-140.
+- Check: `hotSim/__tests__/threads.test.ts`: every thread begins within 0.3 mm of the outline of the glue, all five levels, 20 seeds each, as many threads and as long as today's; tips counted over 40 dots per level.
+- Round D, 23 Dec: the tip is the glue itself drawn out to a point over its rim (a teardrop, as today's glue has it), not a ridge on top; a thread starts on glue that is at least 0.2 mm thick.
+- Not there: in a photo with the clear glue the long threads are nearly invisible (seen in the Standard view, hardly in the photo): open with the photo's glue material; the study's thin threads between dots are in the photo's list only, not in the live views; a tip that stands up (a spike) is not possible in a height map.
 
 **GLU-163 · Loose glitter sticks to the glue as it is drawn, at every skill level** — *Met* (owner: this session) · deduced
 

@@ -8,10 +8,11 @@
 import type { BuiltPiece } from '../../build/types';
 import { glueHeightMm } from '../../glue/glueMap';
 import { hotDecodeD } from '../../glue/hotGlueCodec';
+import { RUN_OUT_PHOTO, shapesAt } from '../../glue/hotSim/apply';
 import { hotStringPaths, type HotStringPath } from '../../glue/hotStringMap';
 import { buildOverlayMap } from '../../glue/overlay';
 import type { PressInput } from '../../glue/hotPress';
-import { buildHotLayerMap, buildStrokeMap, type HotStroke } from '../../glue/strokes';
+import { buildHotLayerMap, buildStrokeMap, type HotMap, type HotStroke } from '../../glue/strokes';
 import type { GlueLayer, GlueStroke, GlueTypeId } from '../../model/types';
 import { hashSeed } from '../../util/random';
 
@@ -146,10 +147,30 @@ export interface GlueHand {
 }
 
 /** Hot glue of a layer: one body, whatever number of beads (and layers) melted into it, and the hairs the nozzle left. */
-export function hotLayer(layer: GlueLayer, pxPerMm: number, h: GlueHand): { fields: HeightField[]; hairs: HotStringPath[] } {
-  const m = buildHotLayerMap(h.beads ?? layer.strokes, pxPerMm, layer.seed, h.skill, h.press);
+export function hotLayer(layer: GlueLayer, pxPerMm: number, h: GlueHand, photo = false): { fields: HeightField[]; hairs: HotStringPath[]; sim?: HotMap['sim'] } {
+  // (the same shapes as the standard view; worked out here and now if they are not there yet. The photo takes the slow ones.)
+  const m = buildHotLayerMap(h.beads ?? layer.strokes, pxPerMm, layer.seed, h.skill, h.press, { sim: photo ? 'photo' : 'wait' });
   const f = m && heightField(m, layer.glue, 1 / pxPerMm);
-  return { fields: f ? [f] : [], hairs: m?.hairs ?? [] };
+  if (f && photo && m.sim) trueHeights(f, m.sim, pxPerMm);
+  return { fields: f ? [f] : [], hairs: m?.hairs ?? [], sim: m?.sim };
+}
+
+/**
+ * A photo gets the glue gun study's own heights, not the map's: the map holds 2.4 mm at most in 255 steps and is smoothed on
+ * its way here. The outline is the photo map's own (a little wider than the live one: it holds the thin skirt), and the
+ * glue runs out to nothing over the last RUN_OUT_PHOTO mm. What the map has beside the shapes (today's droplets) stays.
+ */
+function trueHeights(f: HeightField, sim: NonNullable<HotMap['sim']>, pxPerMm: number): void {
+  for (let j = 0, k = 0; j < f.h; j++)
+    for (let i = 0; i < f.w; i++, k++) {
+      const d = f.d[k];
+      if (d <= 0) continue;
+      const x = (f.x0 + i * f.step) / pxPerMm - sim.x0Mm, y = (f.y0 + j * f.step) / pxPerMm - sim.y0Mm;
+      const h = shapesAt(sim.parts, x, y);
+      const q = Math.min(1, d / RUN_OUT_PHOTO);
+      // (where the shapes have glue it is theirs, dents and all; beside them the map's stays)
+      if (h > 0.01) f.z[k] = h * q * q * (3 - 2 * q);
+    }
 }
 
 /** The gels keep a body per stroke. */

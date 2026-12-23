@@ -215,7 +215,7 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
       const tear = rip ?? o.tear, wide = rip ? ripGap : gap, torn = rip ? part!.look : o;
       for (strewn += tear ? long1 * wide * (torn.shreds ?? 0) : 0; strewn >= 1; strewn--) {
         where((j + rnd()) / lengths, 0.5, m);
-        const lip = rnd() < 0.12, back = wide * (lip ? 0.92 + 0.12 * rnd() : rnd()), long = Math.min(0.6, 0.06 - 0.1 * Math.log(1 - 0.999 * rnd())), turn = (rnd() + rnd() + rnd() - 1.5) * 2.2;
+        const lip = rnd() < 0.3, back = lip ? wide + 0.5 * (rnd() - 0.65) : wide * rnd(), long = Math.min(0.6, 0.06 - 0.1 * Math.log(1 - 0.999 * rnd())), turn = (rnd() + rnd() + rnd() - 1.5) * 2.2;
         const ca = Math.cos(turn), sa = Math.sin(turn);
         hair(felt, m[0] - m[3] * back, m[1] - m[4] * back, mix(a, d, 2, 0.5) + tear!.thick * (wedge(wide, back) - wedge(wide, 0) + 0.02) + (lip ? 0.008 : 0.001 + 0.004 * rnd()), m[3] * ca - m[4] * sa, m[3] * sa + m[4] * ca, long, 0.003 + 0.003 * rnd() ** 2, rnd, torn.lie);
       }
