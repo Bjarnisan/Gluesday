@@ -31,11 +31,16 @@ export interface PdfSheet {
   heightMm: number;
   pictures: (PdfPicture & { box: Box; turned?: boolean })[];
   lines?: { x1: number; y1: number; x2: number; y2: number; dashed?: boolean }[];
+  /** A line for a cutting machine, closed rings: a colour of its own named CutContour, which print shops look for and do not print. */
+  cuts?: (readonly (readonly [number, number])[])[];
   /** Where the finished card is cut. */
   trim?: Box;
   /** How far the print runs past the cut. */
   bleed?: Box;
 }
+
+/** The colour of the cutting line: shown as magenta where nothing knows it. */
+const CUT_COLOUR = '[/Separation /CutContour /DeviceCMYK << /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 1 0 0] /N 1 >>]';
 
 const num = (v: number) => String(Math.round(v * 1000) / 1000);
 
@@ -81,7 +86,7 @@ export function makePdfDoc(sheets: PdfSheet[]): Uint8Array<ArrayBuffer> {
     const rect = (b: Box) => `[${pt(b.x)} ${pt(s.heightMm - b.y - b.h)} ${pt(b.x + b.w)} ${pt(s.heightMm - b.y)}]`;
     const xobjects = id.pictures.map((o, i) => `/Im${i} ${o} 0 R`).join(' ');
     const boxes = `${s.trim ? ` /TrimBox ${rect(s.trim)}` : ''}${s.bleed ? ` /BleedBox ${rect(s.bleed)}` : ''}`;
-    object(() => push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pt(s.widthMm)} ${pt(s.heightMm)}]${boxes} /Resources << /XObject << ${xobjects} >> >> /Contents ${id.draw} 0 R >>`));
+    object(() => push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pt(s.widthMm)} ${pt(s.heightMm)}]${boxes} /Resources << /XObject << ${xobjects} >>${s.cuts?.length ? ` /ColorSpace << /Cut ${CUT_COLOUR} >> /ExtGState << /Over << /Type /ExtGState /OP true /op true /OPM 1 >> >>` : ''} >> /Contents ${id.draw} 0 R >>`));
 
     let draw = s.pictures
       .map((p, i) => {
@@ -91,6 +96,10 @@ export function makePdfDoc(sheets: PdfSheet[]): Uint8Array<ArrayBuffer> {
       })
       .join('');
     for (const l of s.lines ?? []) draw += `q 0.25 w 0 G ${l.dashed ? '[3 2] 0 d ' : ''}${pt(l.x1)} ${pt(s.heightMm - l.y1)} m ${pt(l.x2)} ${pt(s.heightMm - l.y2)} l S Q\n`;
+    if (s.cuts?.length) {
+      const path = s.cuts.map((r) => `${r.map(([x, y], i) => `${pt(x)} ${pt(s.heightMm - y)} ${i ? 'l' : 'm'}`).join('\n')}\nh`).join('\n');
+      draw += `q /Over gs /Cut CS 1 SCN 0.25 w 1 j\n${path}\nS Q\n`;
+    }
     object(() => push(`<< /Length ${enc.encode(draw).length} >>\nstream\n${draw}endstream`));
 
     for (const p of s.pictures) {

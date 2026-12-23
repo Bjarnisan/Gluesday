@@ -4,13 +4,14 @@
  *
  *   fibre    1024^2, FIBRE_TILE_MM wide: crossing 40 um fibres            RG slope, B slope^2, A height
  *   tooth    512^2, TOOTH_CELLS bumps per tile (felt tooth, cold press, coating peel)      same packing
- *   form     1024^2, FORM_CELLS flocs per tile   R flocs, G light fibres, B dark shives, A large mottle
+ *   form     1024^2, FORM_CELLS flocs per tile   R flocs (sheet/flocs.ts, on a tile of its own length; photos have others), G light fibres, B dark shives, A large mottle
  *   crumple  512^2, about 8 soft facets per tile: tissue                   same packing as fibre
  *   facets   1024^2, FACET_CELLS large facets per tile: foil, crumpled sheets   same packing; made when the first such sheet appears
  */
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, RGBAFormat, UnsignedByteType } from 'three';
 import type { Texture } from 'three';
 import type { PaperTypeId } from '../../model/types';
+import { flocField } from '../../sheet/flocs';
 import { formTile, paperTile, reliefTile } from './paperTiles';
 import { FACET_CELLS, addNoise, blur, crumpleHeight, facetData, layFibres, mulberry32, packRelief, packScalar, strokes } from './noise';
 
@@ -85,6 +86,15 @@ export function crumpleData(n = 512): Uint8Array<ArrayBuffer> {
   return packRelief(blur(crumpleHeight(n, mulberry32(51)), n, Math.round(n / 200)), n);
 }
 
+/** The clouds Standard draws, in R. */
+let clouds: Float32Array | null = null;
+function withClouds(data: Uint8Array<ArrayBuffer>, n: number): Uint8Array<ArrayBuffer> {
+  clouds ??= flocField(1024);
+  const step = 1024 / n;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) data[4 * (j * n + i)] = Math.round(255 * clouds[(j * 1024 + i) * step]);
+  return data;
+}
+
 let shared: PaperTextures | null = null;
 const own = new Map<PaperTypeId, OwnTextures>();
 
@@ -98,7 +108,7 @@ export function ownTextures(id: PaperTypeId, flocMm: number): OwnTextures | null
   const t = paperTile(id);
   if (!t) return null;
   let o = own.get(id);
-  if (!o) own.set(id, (o = { mm: t.mm, tooth: tex(reliefTile(t), t.n, `paper-${id}-relief`), form: tex(formTile(t, flocMm), t.n, `paper-${id}-form`) }));
+  if (!o) own.set(id, (o = { mm: t.mm, tooth: tex(reliefTile(t), t.n, `paper-${id}-relief`), form: tex(withClouds(formTile(t, flocMm), t.n), t.n, `paper-${id}-form`) }));
   return o;
 }
 let facets: Texture | null = null;
@@ -114,7 +124,7 @@ export function paperTextures(): PaperTextures {
   shared ??= {
     fibre: tex(fibreData(), 1024, 'paper-fibre'),
     tooth: tex(toothData(), 512, 'paper-tooth'),
-    form: tex(formData(), 1024, 'paper-formation'),
+    form: tex(withClouds(formData(), 1024), 1024, 'paper-formation'),
     crumple: tex(crumpleData(), 512, 'paper-crumple'),
   };
   return shared;

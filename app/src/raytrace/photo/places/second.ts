@@ -21,6 +21,8 @@ const SECOND = [0.02, 0.3] as const;
 const BALANCED = 0.8;
 /** On a card that stands, the side that faces the second lamp gets at most this much of what the front gets of the main light: it stays the darker side. */
 export const SIDE = 0.15;
+/** By day, on a card that stands: how much of the second lamp's colour is the room's. */
+const LIKE_ROOM = 0.88;
 /** The tracer knows eight lamps. */
 const MOST_LAMPS = 8;
 
@@ -96,7 +98,7 @@ export function settle(main: readonly V3[], second: readonly V3[], haze: readonl
  * Adds the second lamp with its share of the light; the others get that much less. A card that stands keeps all of the main light: its front gets
  * little back from the second lamp and would only turn grey. `haze`: what a white sheet shows of the room.
  */
-export function shareWith(p: Placed, second: RtLight, { w, h, mid, stands }: Sheet, haze: V3, want: number): Settled | null {
+export function shareWith(p: Placed, second: RtLight, { w, h, mid, stands }: Sheet, haze: V3, want: number, much = 1): Settled | null {
   const lamps = p.lamps.filter((l) => !l.flash);
   if (p.lamps.length >= MOST_LAMPS || p.lamps.some((l) => l.flash)) return null; // (a flash outshines it)
   const spots = Array.from({ length: 35 }, (_, i): V3 => [mid[0] + w * (-0.47 + (0.94 * (i % 5)) / 4), mid[1] + h * (-0.47 + (0.94 * Math.floor(i / 5)) / 6), mid[2]]);
@@ -107,7 +109,9 @@ export function shareWith(p: Placed, second: RtLight, { w, h, mid, stands }: She
   const whole = luminance(second.radiance) * seenOf(second, mid, [], undefined, 18);
   second.radiance = mul(second.radiance, white / Math.max(1e-9, whole));
   const two = spots.map((q) => mul(second.radiance, seenOf(second, q, [], undefined, 18)));
-  const settled = settle(got, two, spots.map(() => haze), want), kept = stands ? 1 : 1 - settled.share, s = stands ? Math.min(settled.share / (1 - settled.share), (SIDE * upright(p, mid)) / Math.max(1e-9, luminance(second.radiance) * seenOf(second, mid, [], sideOf(second)))) : settled.share;
+  const settled = settle(got, two, spots.map(() => haze), want);
+  settled.share *= much;
+  const kept = stands ? 1 : 1 - settled.share, s = stands ? Math.min(settled.share / (1 - settled.share), (SIDE * upright(p, mid)) / Math.max(1e-9, luminance(second.radiance) * seenOf(second, mid, [], sideOf(second)))) : settled.share;
   for (const l of lamps) l.radiance = mul(l.radiance, kept);
   for (const l of p.suns) l.color = mul(l.color, kept);
   second.radiance = mul(second.radiance, s);
@@ -139,6 +143,10 @@ export const wanted = (r: Dice, shot = 1): number => (shot ? CHANGE[0] + (CHANGE
 
 /** The second light of a shot. The camera takes the colour of the middle away by itself (light.ts whiteAt). hard: ShotLight; beside a
  *  hard light it gives less, or it would shine into the shadows and make them pale and orange. */
-export function addSecond(p: Placed, at: Sheet, warm: V3, r: Dice, shot = 1, hard = 0): void {
-  shareWith(p, across(p, at, r, true), at, hazeOf(p, at.mid, warm), wanted(r, shot) * (0.85 - 0.55 * hard));
+export function addSecond(p: Placed, at: Sheet, warm: V3, r: Dice, shot = 1, hard = 0, much = 1): void {
+  if (!(much > 0)) return;
+  const second = across(p, at, r, true), haze = hazeOf(p, at.mid, warm);
+  // (by day the side of a card that stands gets most of its light from here: as orange as a lamp is, the side would be of another paper than the front)
+  if (at.stands && byDay(p)) { const y = luminance(second.radiance), room = luminance(haze); second.radiance = second.radiance.map((x, c) => (1 - LIKE_ROOM) * x + (LIKE_ROOM * y * haze[c]) / Math.max(1e-9, room)) as V3; }
+  shareWith(p, second, at, haze, wanted(r, shot) * (0.85 - 0.55 * hard), much);
 }

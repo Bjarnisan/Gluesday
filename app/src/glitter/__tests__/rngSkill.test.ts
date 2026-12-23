@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { bell3, draw, hash4, mix32, noise1, rnd } from '../sim/rng';
 import { AIM_ERR_DEG, blowDirForSkill, CLING_MULT, clingClassOfPaper, glitterSkillEffects, tanSmall, WANDER_MM } from '../skill';
 import { BLOW_DIRS } from '../model';
-import { blowsDown } from '../sim/blow';
+import { blowsDown } from '../sim/blowDir';
 import { SKILL_LADDER } from '../../model/skill';
 
 describe('rng', () => {

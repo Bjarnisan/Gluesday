@@ -17,6 +17,7 @@ import { COLOR, HEADER, NOISE } from './common';
 import { EDGES, LEGACY_TORN_FIBRES, LIGHT_UNIFORMS, PAPER_SURFACE, PAPER_UNIFORMS, PRINT, SHEET_OPTICS } from './paper';
 import { FILM_CONTACT } from '../../sticker/filmContact';
 import { FOIL_PATCH_GLSL, FOIL_PATCH_MM } from '../../three/material/noise';
+import { BITS_GLSL } from '../../three/material/paperTiles';
 import { IMPERF } from './imperfections';
 import { RIG } from './rig';
 import { TEST_SWITCHES } from '../../testSwitches';
@@ -143,6 +144,7 @@ uniform float u_regScale;     // print plate misregistration x this (render/thic
 ${COLOR}
 ${NOISE}
 ${FOIL_PATCH_GLSL}
+${BITS_GLSL}
 ${PAPER_UNIFORMS}
 ${LIGHT_UNIFORMS}
 ${PAPER_SURFACE}
@@ -271,7 +273,7 @@ void main() {
   }
   // formation / mottle / coating peel (2 taps of u_paperTex2); pf.f is also the thickness
   // modulation for the translucency / SSS work (flocs = thicker, transmit less)
-  PForm pf = paperForm(ps.q, ps.wq, pixMm);
+  PForm pf = paperForm(ps.q, pixMm);
   // ---------------- handling & wear: shared noise, wear texture, bow / bend / dents ----------------
   // (everything that needs the wear texture is derived here, so only a few scalars stay live
   // through the long middle of main(): compile cost)
@@ -419,6 +421,12 @@ void main() {
   //     hairs scratched across dark ink (critic paper-L).
   //     (a pale fibre took less dye: a paler brown on brown. Mixed with white it was a pink scratch)
   vec3 lightC = min(mix(kmScale(paperLin, 0.22), vec3(1.0), 0.12) * u_fibTint, vec3(1.0));
+  if (u_warm > 0.5) {
+    float ochre = ochreBit(ps.fibL, ps.fibD);
+    lightC = paperBits(lightC, ps.fibL, ochre);
+    ps.fibD *= 1.0 - ochre;
+    col *= darkBit(ps.fibD);
+  }
   float fibK = u_surfA.y * luma(inkT);
   // (undyed specks: small and round, 0.1 to 0.2 mm, at random)
   float sp = 0.0;
