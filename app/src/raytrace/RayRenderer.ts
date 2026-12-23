@@ -439,7 +439,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   async photo(input: RenderInput, angle: PhotoAngle, size: { width: number; height: number; samples: number; things?: boolean; take?: Take; light?: Partial<ShotLight> }, on?: PhotoHooks): Promise<PixelImage> {
     // (the light of this shot, or just as it was set; `light` says it outright, to copy the light of a real photo. dark: something takes light from the
     // card, places/shadow.ts, and then the light falls off less by itself)
-    const { width, height, samples, things, take } = size, id = (this.photoFolded?.project ?? input.project).id, dark = !!take && !angle.clean && shaded(id, take.n), shot = take && lightOf(id, take.n), light: ShotLight = { high: 1, loss: 1, ...shot, ...(dark && shot && { loss: 0.4 * shot.loss }), ...size.light }, rest = async (): Promise<void> => {
+    const { width, height, samples, things, take } = size, id = (this.photoFolded?.project ?? input.project).id, dark = !!take && !angle.clean && shaded(id, take.n), shot = take && lightOf(id, take.n, Math.hypot(input.project.canvas.widthPx, input.project.canvas.heightPx) * (25.4 / input.project.canvas.dpi)), light: ShotLight = { high: 1, loss: 1, ...shot, ...(dark && shot && { loss: 0.4 * shot.loss }), ...size.light }, rest = async (): Promise<void> => {
       await breathe();
       if (on?.signal?.aborted) throw givenUp();
     };
@@ -450,7 +450,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     };
     // (held by hand: shot number `take` of this card; without a number exactly as asked for)
     const folded = this.photoFolded, words = folded ? [] : take?.words;
-    const held = (a: PhotoAngle): PhotoAngle => (!take ? a : casual(a, folded?.project.id ?? input.project.id, take.n, { w, h, aspect: width / height, words, lightX: lamps.key?.dir[0], standing: folded?.shot.pose === 'standing' }));
+    const held = (a: PhotoAngle): PhotoAngle => (!take ? a : (take.still ? (to: PhotoAngle): PhotoAngle => ({ ...a, bright: to.bright, white: to.white }) : (to: PhotoAngle): PhotoAngle => to)(casual(a, folded?.project.id ?? input.project.id, take.n, { w, h, aspect: width / height, words, lightX: lamps.key?.dir[0], standing: folded?.shot.pose === 'standing' })));
     const device = deviceOf(folded?.project ?? input.project), through = (a: PhotoAngle): PhotoAngle => (a.clean ? a : { ...held(a), blur: a.blur * device.deep + device.open });
     const angles = ready.map(through);
     angle = through(angle);
@@ -464,7 +464,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     if (flash) flashAt(flash, own.camera, body?.face ?? [w / 2, h / 2, top], 45, flatOf);
     // the second light of a shot, from one side and of another colour; in about half of them something takes light from the card, and less colour comes with it
     const sheet = { w, h, mid: body?.face ?? ([w / 2, h / 2, top] as V3), stands: body?.yaw !== undefined };
-    if (take) addSecond(lamps, sheet, warm, (k) => hash01(id, 'light', take.n, k), take.n, dark ? Math.max(light.hard ?? 0, 0.8) : light.hard);
+    if (take) addSecond(lamps, sheet, warm, (k) => hash01(id, 'light', take.n, k), take.n, dark ? Math.max(light.hard ?? 0, 0.8) : light.hard, light.second);
     const ofWhite = lamps.lamps[0]?.radiance ?? lamps.suns[0]?.color ?? [1, 1, 1], most = Math.max(...ofWhite, 1e-6), night = nightOf(lamps.key?.kind), white = whiteAt(lamps, [w / 2, h / 2, top], warm), more = shareOut(lamps);
     // (the camera takes away the colour that all light together has in the middle of the card: by day all of it, by a warm lamp a third. The rest is whiteOf)
     const away = night < 0.5 ? 1 : take ? 0.33 : 0, mixed = more.map((x, c) => x / white[c] ** away) as V3, level = luminance(mixed) / luminance(more);
