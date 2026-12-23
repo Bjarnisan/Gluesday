@@ -438,7 +438,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   async photo(input: RenderInput, angle: PhotoAngle, size: { width: number; height: number; samples: number; things?: boolean; take?: Take; light?: Partial<ShotLight> }, on?: PhotoHooks): Promise<PixelImage> {
     // (the light of this shot, or just as it was set; `light` says it outright, to copy the light of a real photo. dark: something takes light from the
     // card, places/shadow.ts, and then the light falls off less by itself)
-    const { width, height, samples, things, take } = size, id = (this.photoFolded?.project ?? input.project).id, dark = !!take && !angle.clean && shaded(id, take.n), shot = take && lightOf(id, take.n), light: ShotLight = { high: 1, loss: 1, ...shot, ...(dark && shot && { loss: 0.4 * shot.loss }), ...size.light }, rest = async (): Promise<void> => {
+    const { width, height, samples, things, take } = size, id = (this.photoFolded?.project ?? input.project).id, dark = !!take && !angle.clean && shaded(id, take.n), shot = take && lightOf(id, take.n, Math.hypot(input.project.canvas.widthPx, input.project.canvas.heightPx) * (25.4 / input.project.canvas.dpi)), light: ShotLight = { high: 1, loss: 1, ...shot, ...(dark && shot && { loss: 0.4 * shot.loss }), ...size.light }, rest = async (): Promise<void> => {
       await breathe();
       if (on?.signal?.aborted) throw givenUp();
     };

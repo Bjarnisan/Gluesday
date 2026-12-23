@@ -96,9 +96,12 @@ export function casual(a: PhotoAngle, id: string, take: number, card: { w: numbe
  * more often little than much; and they have short shadows as often as long ones.
  */
 const uneven = (u: number): number => (u < 0.47 ? mix([0.08, 0.4], u / 0.47) : mix([0.5, 0.92], (u - 0.47) / 0.53)); // (the second lamp, places/second.ts, takes some of it back)
-export function lightOf(id: string, take: number): ShotLight {
+/** (what is lost is counted over 150 mm: a sheet larger than this from corner to corner, mm, would lose more than any may, light.ts MOST_DARKER) */
+const LARGE = 240;
+/** across: the card from corner to corner, mm. */
+export function lightOf(id: string, take: number, across = 0): ShotLight {
   const u = dice(hash32(hashed(id), 77), take), hard = take ? (u(5) < 0.5 ? mix([0, 0.35], 2 * u(5)) : mix([0.6, 1], 2 * u(5) - 1)) : mix([0.75, 1], u(5));
-  return { high: mix([0.1, 1], u(0)), loss: take ? uneven(u(1)) : mix([0.42, 0.7], u(1)), turn: mix([-0.55, 0.5], u(2)), room: mix([0.07, 0.32], u(3) ** 1.5) * (1 - 0.8 * hard), tint: mix([-1.6, 1.4], u(4)), hard };
+  return { high: mix([0.1, 1], u(0)), loss: (take ? uneven(u(1)) : mix([0.42, 0.7], u(1))) * Math.min(1, LARGE / Math.max(1, across)), turn: mix([-0.55, 0.5], u(2)), room: mix([0.07, 0.32], u(3) ** 1.5) * (1 - 0.8 * hard), tint: mix([-1.6, 1.4], u(4)), hard };
 }
 
 /** How little light the phone has to work with: grain. */
