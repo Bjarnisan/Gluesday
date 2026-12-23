@@ -35,6 +35,7 @@ import { atLevel, bladeSharpnessFor, fuzzOf, grainAlong, hash32, hashU01, minFea
 import { PK_CHORD, PK_FLAT, PK_MITRE, PK_SHOULDER, PK_V, type PlanRing, type ScissorsPlan } from './planTypes';
 import type { Slit } from './path';
 import { handTrace } from './trace';
+import { giveWay } from './giveWay';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Small helpers
@@ -1357,7 +1358,26 @@ export function executeRing(o: ExecOpts): ExecRing {
       if (ovalAmp) e += ovalAmp * Math.cos((4 * Math.PI * U[k]) / P + ovalPh) + lobeAmp * Math.cos((6 * Math.PI * U[k]) / P + lobePh);
       E[k] = e * DK[k] * (o.eScale ?? 1);
     }
-    // caps (section 5.9)
+    // on a curve the hand turns the sheet one way, never back; a small child now and then does it anyway
+    if (p.h > 0 && nf >= 4) {
+      const m = nf, ks = FS.slice(0, m), sB = hash32(o.seed, S_JOIN ^ 0x3b), off = Float64Array.from(ks, (k) => E[k]), was = off.slice();
+      const next = (i: number): number => ks[(i + 1) % m], prev = (i: number): number => ks[(i + m - 1) % m];
+      const dir = ks.map((k, i) => Math.atan2(Y[next(i)] - Y[k], X[next(i)] - X[k]));
+      const turn = ks.map((_, i) => { const t = dir[i] - dir[(i + m - 1) % m]; return t - 2 * Math.PI * Math.round(t / (2 * Math.PI)); });
+      const keep = ks.map((k, i) => { const c = 2 * Math.floor(AA[k] * 4); return Math.abs(turn[i]) < 3 * DEG || hashU01(sB, c) < p.turnBack ? NaN : 0.35 + 0.35 * hashU01(sB, c + 1); });
+      giveWay({ off, turn, keep, length: ks.map((k, i) => Math.hypot(X[next(i)] - X[k], Y[next(i)] - Y[k]) / mm), fixed: ks.map((k, i) => BREAK_KINDS(KIND[k]) || UNST[k] > 0 || UNST[prev(i)] > 0 || DK[k] < 0.01) });
+      for (let i = 0; i < m; i++) {
+        const ka = FS[i], kb = FS[i + 1], span = Math.max(1e-9, U[kb] - U[ka]), da = off[i] - was[i], db = off[(i + 1) % m] - was[(i + 1) % m];
+        if (da || db) for (let k = ka; k < kb; k++) E[k] += lerp(da, db, (U[k] - U[ka]) / span);
+      }
+    }
+    // caps (section 5.9), after everything that moves the line sideways
+    /** No more than its share of the strip of waste or paper that is there. */
+    const inWidth = (k: number, e: number): number => {
+      if (e > 0.02) return Math.min(e, Math.max(0, 0.45 * (widthMm(k, 'waste', e / 0.45 + 0.1) - 0.1)));
+      if (e < -0.02) return Math.max(e, -Math.max(0, 0.45 * (widthMm(k, 'paper', -e / 0.45 + 0.25) - 0.25)));
+      return e;
+    };
     for (let k = 0; k < n; k++) {
       let e = E[k];
       const lim = floorLim(FL[k]);
@@ -1366,55 +1386,12 @@ export function executeRing(o: ExecOpts): ExecRing {
         const cap = Math.max(0.01, 0.35 * STROKE[k]);
         e = cap * Math.tanh(e / cap);
       }
-      if (e > 0.02) {
-        const ww = widthMm(k, 'waste', e / 0.45 + 0.1);
-        e = Math.min(e, Math.max(0, 0.45 * (ww - 0.1)));
-      } else if (e < -0.02) {
-        const wp = widthMm(k, 'paper', -e / 0.45 + 0.25);
-        e = Math.max(e, -Math.max(0, 0.45 * (wp - 0.25)));
-      }
-      E[k] = e;
-    }
-    // On a curve the hand turns the sheet one way, never back: where the errors of two strokes would bend the line against the curve, the
-    // stroke ends give way to each other until it no longer does. Large, slow errors of the shape stay. A small child now and then does it anyway.
-    if (p.h > 0 && nf >= 4) {
-      const m = nf, ks = FS.slice(0, m), DE = new Float64Array(m), keep = new Float64Array(m), plan0 = new Float64Array(m), sB = hash32(o.seed, S_JOIN ^ 0x3b);
-      const at = (i: number): number => (i + m) % m;
-      const px = (i: number, e: boolean): number => X[ks[i]] + (e ? NX[ks[i]] * (E[ks[i]] + DE[i]) * mm : 0);
-      const py = (i: number, e: boolean): number => Y[ks[i]] + (e ? NY[ks[i]] * (E[ks[i]] + DE[i]) * mm : 0);
-      const turnAt = (i: number, e: boolean): number => {
-        const h = at(i - 1), j = at(i + 1), ax = px(i, e) - px(h, e), ay = py(i, e) - py(h, e), bx = px(j, e) - px(i, e), by = py(j, e) - py(i, e);
-        return Math.atan2(ax * by - ay * bx, ax * bx + ay * by);
-      };
-      const fixed = (i: number): boolean => BREAK_KINDS(KIND[ks[i]]) || UNST[ks[i]] > 0 || UNST[ks[at(i - 1)]] > 0 || DK[ks[i]] < 0.01;
-      for (let i = 0; i < m; i++) {
-        plan0[i] = fixed(i) ? 0 : turnAt(i, false);
-        keep[i] = hashU01(sB, 2 * Math.floor(AA[ks[i]] * 4)) < p.turnBack ? -1 : 0.35 + 0.35 * hashU01(sB, 2 * Math.floor(AA[ks[i]] * 4) + 1);
-      }
-      for (let pass = 0; pass < 40; pass++) {
-        let moved = false;
-        for (let i = 0; i < m; i++) {
-          if (keep[i] < 0 || Math.abs(plan0[i]) < 3 * DEG) continue;
-          const goal = keep[i] * plan0[i], t = turnAt(i, true);
-          if (plan0[i] > 0 ? t >= goal - 1e-3 : t <= goal + 1e-3) continue;
-          const h = at(i - 1), j = at(i + 1), la = Math.max(0.3, Math.hypot(px(i, true) - px(h, true), py(i, true) - py(h, true)) / mm), lb = Math.max(0.3, Math.hypot(px(j, true) - px(i, true), py(j, true) - py(i, true)) / mm);
-          const d = ((goal - t) / (1 / la + 1 / lb)) * (2 / 3);
-          DE[i] += d;
-          if (!fixed(h)) DE[h] -= d / 2;
-          if (!fixed(j)) DE[j] -= d / 2;
-          moved = true;
-        }
-        if (!moved) break;
-      }
-      for (let i = 0; i < m; i++) {
-        const ka = FS[i], kb = FS[i + 1], span = Math.max(1e-9, U[kb] - U[ka]);
-        for (let k = ka; k < kb; k++) E[k] += lerp(DE[i], DE[at(i + 1)], (U[k] - U[ka]) / span);
-      }
+      E[k] = inWidth(k, e);
     }
     // regrip kinks: the joint off the line (capped like any event)
     for (const kb of kinkBend) {
       const d = kb.d > 0 ? Math.min(kb.d, wasteCap(kb.k, kb.d)) : -evCap(kb.k, -kb.d);
-      E[kb.k] += d * DK[kb.k];
+      E[kb.k] = inWidth(kb.k, E[kb.k] + d * DK[kb.k]);
     }
   }
 
