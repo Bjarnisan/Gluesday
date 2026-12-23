@@ -3309,12 +3309,12 @@ Glue and what happens where layers touch (smears, wetting and darkening, bumps t
 - Check: Gate G16b on printer and cardstock; drag shows lifting edges with no rebuild.
 - Evidence: contact design §3.3 Lift (F2, CR-06), §11.3 G16b (design notes, not in repo); build order W3 rc S1. `contactLiftMm(look, paper)` (air-gap driven lift in mm, exported from `glue/contact.ts`, tested, deliberately NOT fed into bigSheetBow or the shader: it would move defaults; seen: no). Missing: Today's 'Lifted edges' slider (`app/src/ui/panels/LookSections.tsx:286-297`) changes lift through a rebuild (`build/rasterize.ts` computeLift), not live from Pressing.
 
-**GLU-036 · Lifted edges shade smoothly** — *Designed* (owner: build order) · deduced
+**GLU-036 · Lifted edges shade smoothly** — *Partly met* (owner: team/scissor-strokes) · deduced
 
 - Lifted edges shade smoothly, with no step greater than 0.5 L\* between neighbouring pixels.
 - Source: Deduced from contact design §11.3 G16; contact design §4.1 Lift: Quality bar for U014; the critique found blocky lift fields.
 - Check: Gate G16 on V11.
-- Evidence: contact design §11.3 G16, §4.1 Lift (design notes, not in repo); build order W3 rc S1 gates. Missing: No code or measurement.
+- Evidence: `app/src/build/rasterize.ts`: the lift is worked out on 0.4 mm cells and enlarged with a slope that has no jumps (before, in straight lines, every cell showed as a square of its own tone). Test: `app/src/cut/__tests__/rasterize.test.ts` "a lifted part has no jumps in its slope". Missing: the 0.5 L\* is not measured in a picture.
 
 **GLU-037 · Harder pressing: sharper ridge, less lift** — *Designed* (owner: build order) · deduced
 
