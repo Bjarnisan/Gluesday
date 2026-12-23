@@ -53,8 +53,24 @@ export function setHandCard(card: HandCard): void {
 /** Whether an animation that starts now shows hands (never for somebody who asked for less motion). */
 export const handsWanted = (): boolean => useHands.getState().on && !prefersReducedMotion();
 
+let holding = false;
+/** Runs an edit that puts down what the pointer had hold of: the hand is at the piece already, so none has to come with it. */
+export function fromTheHand<T>(fn: () => T): T {
+  holding = true;
+  try {
+    return fn();
+  } finally {
+    holding = false;
+  }
+}
+export const isFromTheHand = (): boolean => holding;
+let waiting: (() => void) | null = null;
+/** The card has drawn the piece now: until then whoever had it goes on showing it. One listener: the desk. */
+export const onTaken = (fn: (() => void) | null): void => void (waiting = fn);
+export const taken = (): void => waiting?.();
+
 export const HANDS_TEXT = {
   show: 'Show hands',
-  showHint: 'Hands cut out of card do the work when the card is crumpled and when pieces are placed or moved',
+  showHint: 'Hands cut out of card do the work: they place and move pieces, hold the pens and the glue, and crumple the card',
   card: 'Card for the hands',
 } as const;

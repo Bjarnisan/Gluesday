@@ -50,8 +50,8 @@ const turn = (a: number, b: number): number => {
 
 const faded = (s: PlacedScrap, k: number): PlacedScrap => ({ ...s, alpha: (s.alpha ?? 1) * k });
 
-/** The desk at `t` (0..1) of a motion. t >= 1 gives `to` itself. */
-export function between(from: DeskScene, to: DeskScene, kind: MotionKind, t: number, reduced = false): DeskScene {
+/** The desk at `t` (0..1) of a motion. t >= 1 gives `to` itself. `sweep`: the share of `clean` in which the brush passes from one side to the other. */
+export function between(from: DeskScene, to: DeskScene, kind: MotionKind, t: number, reduced = false, sweep = 0.22): DeskScene {
   if (!(t < 1) || kind === 'snap') return to;
   const k = clamp(t);
   if (reduced) return { ...to, scraps: [...from.scraps.map((s) => faded(s, 1 - k)), ...to.scraps.map((s) => faded(s, k))] };
@@ -63,8 +63,8 @@ export function between(from: DeskScene, to: DeskScene, kind: MotionKind, t: num
     const span = w * 3;
     for (const s of from.scraps) {
       const [cx, cy] = s.discs?.length ? [s.discs[0][0], s.discs[0][1]] : [s.x, s.y];
-      const lag = 0.22 * clamp(((to.hand === 'right' ? cx : w - cx) + w) / span);
-      const q = clamp((k - lag) / 0.78);
+      const lag = sweep * clamp(((to.hand === 'right' ? cx : w - cx) + w) / span);
+      const q = clamp((k - lag) / (1 - sweep));
       const go = q * q * Math.max(w, h) * 1.4;
       const out = [-cx, cx - w, -cy, cy - h];
       const side = out.indexOf(Math.max(...out));

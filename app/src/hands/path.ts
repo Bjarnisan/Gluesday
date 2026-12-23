@@ -18,9 +18,10 @@ export interface Arm {
 
 /**
  * The arm that reaches the point `p`: it comes from the shoulder, below the view on its own side, so it never lies over what is above or
- * beyond its finger tips. `reach`: how far the finger tips are ahead of the wrist, px.
+ * beyond its finger tips. `reach`: how far the finger tips are ahead of the wrist, px. `card`: where the card is, and how wide a hand is at
+ * the card's own scale: over a card that is small for a hand, the arm comes in over the nearer edge, so that little of the card is covered.
  */
-export function armTo(p: Pt, view: { w: number; h: number }, left: boolean, reach: number): Arm {
+export function armTo(p: Pt, view: { w: number; h: number }, left: boolean, reach: number, card?: { x: number; y: number; w: number; h: number; hand: number }): Arm {
   const side = left ? -1 : 1;
   const from: Pt = [view.w / 2 + side * view.w * 0.42, view.h + Math.max(view.w, view.h) * 0.42];
   let dx = from[0] - p[0], dy = from[1] - p[1];
@@ -28,6 +29,15 @@ export function armTo(p: Pt, view: { w: number; h: number }, left: boolean, reac
   if (dx * side < 0) dx *= 0.35;
   const l = Math.hypot(dx, dy) || 1;
   (dx /= l), (dy /= l);
+  if (card) {
+    const small = ease((card.hand / Math.min(card.w, card.h) - 0.5) / 0.35);
+    // (to the edge on its own side, and to the lower one)
+    const across = Math.max(0, left ? p[0] - card.x : card.x + card.w - p[0]), down = Math.max(0, card.y + card.h - p[1]);
+    if (small > 0 && across + down > 0) {
+      const turn = Math.atan2(dx * side, dy), to = 0.25 + 1.05 * ease(down / (across + down)), now = turn + (to - turn) * small;
+      (dx = side * Math.sin(now)), (dy = Math.cos(now));
+    }
+  }
   const down = dy > 1e-3 ? (view.h - p[1]) / dy : Infinity, across = dx * side > 1e-3 ? ((left ? 0 : view.w) - p[0]) / dx : Infinity;
   return { turn: Math.atan2(dx, dy), back: [dx, dy], gone: Math.max(0, Math.min(down, across)) + reach * 0.4 + 24 };
 }

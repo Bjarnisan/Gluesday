@@ -220,36 +220,44 @@ const ease = (x: number) => x * x * (3 - 2 * x);
 const span = (t: number, a: number, b: number) => ease(Math.max(0, Math.min(1, (t - a) / (b - a))));
 
 export const FOLD_SECONDS = 2.1;
+/** How long the sheet takes to come open. */
+export const OPEN_SECONDS = 0.9;
+
+/** How far every fold is, and where the sheet lies on the stage, `t` seconds in. */
+function folding(sizeMm: number, t: number) {
+  const move = span(t, 1.2, FOLD_SECONDS), s0 = 400 / sizeMm, s = s0 + (packetScale(sizeMm) - s0) * move;
+  const cx = STAGE.w / 2, cy = STAGE.h / 2 + (TIP_Y - STAGE.h / 2) * move, yaw = 15 * DEG * move;
+  return {
+    folds: [Math.PI * span(t, 0.25, 0.75), Math.PI * span(t, 0.8, 1.15), Math.PI * span(t, 1.15, 1.5), Math.PI * span(t, 1.55, 1.95)] as const,
+    seen: ([x, y, z]: V3): Vec2 => {
+      const u = x * Math.cos(yaw) - y * Math.sin(yaw), v = x * Math.sin(yaw) + y * Math.cos(yaw), near = 1 + z / (sizeMm * 6);
+      return [cx + u * s * near, cy - v * s * near];
+    },
+  };
+}
+/** Where a point of layer `k` is seen meanwhile (`at`: shares of half a side from the middle, y up), stage px. */
+export function foldedAt(sizeMm: number, k: number, at: Vec2, t: number): Vec2 {
+  const { folds, seen } = folding(sizeMm, t);
+  return seen(fold([(at[0] * sizeMm) / 2, (at[1] * sizeMm) / 2, 0], k, ...folds));
+}
 
 /** The sheet folding up, t seconds in. */
 export function drawFolding(canvas: HTMLCanvasElement, sizeMm: number, color: string, t: number): void {
   const dpr = canvas.width / STAGE.w;
   const g = canvas.getContext('2d')!;
   const H = sizeMm / 2;
-  const half = Math.PI * span(t, 0.25, 0.75), a = Math.PI * span(t, 0.8, 1.15), b = Math.PI * span(t, 1.15, 1.5), last = Math.PI * span(t, 1.55, 1.95);
-  const move = span(t, 1.2, FOLD_SECONDS);
-  const s0 = 400 / sizeMm;
-  const s = s0 + (packetScale(sizeMm) - s0) * move;
-  const cx = STAGE.w / 2, cy = STAGE.h / 2 + (TIP_Y - STAGE.h / 2) * move;
-  const yaw = 15 * DEG * move;
+  const { folds, seen } = folding(sizeMm, t);
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, canvas.width, canvas.height);
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   const layers = [...Array(12).keys()].map((k) => {
-    const pts = sectorOutline(k, H).map(([x, y]) => fold([x, y, 0], k, half, a, b, last));
+    const pts = sectorOutline(k, H).map(([x, y]) => fold([x, y, 0], k, ...folds));
     return { k, pts, z: pts.reduce((m, p) => m + p[2], 0) / pts.length };
   });
   layers.sort((p, q) => p.z - q.z);
   for (const l of layers) {
     g.beginPath();
-    path(
-      g,
-      l.pts.map(([x, y, z]) => {
-        const u = x * Math.cos(yaw) - y * Math.sin(yaw), v = x * Math.sin(yaw) + y * Math.cos(yaw);
-        const near = 1 + z / (sizeMm * 6);
-        return [cx + u * s * near, cy - v * s * near] as Vec2;
-      }),
-    );
+    path(g, l.pts.map(seen));
     const lit = Math.max(-0.2, Math.min(0.12, l.z / (H * 2.2))) - (CREASE_UP[l.k] ? 0 : 0.035);
     g.fillStyle = tone(color, lit - 0.02);
     g.fill();

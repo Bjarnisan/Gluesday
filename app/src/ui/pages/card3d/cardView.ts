@@ -9,6 +9,7 @@ import { straightEdge } from '../../../crumple/record';
 import type { Project } from '../../../model/types';
 import type { LightInfo, RenderInput } from '../../../render/contracts';
 import { getPaperType } from '../../../model/papers';
+import { lazyHands } from '../../../hands/who';
 import { useRenderMode } from '../../../state/renderMode';
 import { useStore } from '../../../state/store';
 import { SceneBuilder, type Mesh3D, type Scene3D } from '../../../three/scene3d';
@@ -38,6 +39,9 @@ const ABOVE_STRIP = 0.13;
 const FLAT: Eye = { yaw: 0, tilt: 0, zoom: 1.3 };
 const MOVE_S = 0.9;
 
+/** View > Show hands: loaded when it is on, never otherwise. */
+export const cardHands = lazyHands(() => import('../../../hands/over'));
+
 interface Live {
   project: Project;
   inputs: Record<PageId, RenderInput>;
@@ -57,6 +61,8 @@ interface Live {
   n: number;
   raf: number;
   last: number;
+  /** Until then the panel waits for the hand that swings it. */
+  wait: number;
   /** Made at the first draw, when the light is known. */
   made: { book: Book; flat: Flat; lightKey: string; shut: number; wide: number; turn: Turn; standYaw: number } | null;
   /** The last picture's frame: what the grip is drawn from. */
@@ -164,6 +170,17 @@ export function eyeNow({ canvas, background }: Pick<Project, 'canvas' | 'backgro
   return { target: posed?.target ?? [widthMm / 2, -heightMm / 2, thick], widthMm: posed?.widthMm ?? widthMm, heightMm: posed?.heightMm ?? heightMm, orbit, viewW, viewH };
 }
 export const thetaNow = () => live?.swing.theta ?? 0;
+/** Somebody swings the panel: 'aimed' with the pointer, 'shown' by a button; null: nobody does. */
+export function swung(): 'aimed' | 'shown' | null {
+  const v = live;
+  if (!v?.seen) return null;
+  if (v.hand !== null) return 'aimed';
+  return performance.now() < v.wait || Math.abs(v.target - v.swing.theta) > 0.05 ? 'shown' : null;
+}
+/** The hand comes first, where there is one and something for it to do. */
+function waitForHand(v: Live): void {
+  v.wait = Math.abs(v.target - v.swing.theta) > 0.05 ? performance.now() + (cardHands()?.COME_MS ?? 0) : 0;
+}
 /** The outer edge can be taken hold of: the card lies, or stands; not while it is on the way between. */
 export const holdable = () => !!live && live.flip < 0.05 && (live.stand < 0.05 || (live.stand > 0.95 && live.standTo === 1));
 
@@ -181,7 +198,7 @@ function tick(now: number): void {
   const dt = Math.min(0.05, Math.max(0.001, (now - v.last) / 1000));
   v.last = now;
   const before = [v.swing.theta, v.stand, v.flip];
-  swingStep(v.swing, dt, v.hand ?? v.target);
+  swingStep(v.swing, dt, v.hand ?? (now < v.wait ? v.swing.theta : v.target));
   const toward = (a: number, b: number) => a + Math.sign(b - a) * Math.min(Math.abs(b - a), dt / MOVE_S);
   v.stand = toward(v.stand, v.standTo);
   v.flip = toward(v.flip, v.flipTo);
@@ -199,7 +216,7 @@ function tick(now: number): void {
     turning = true;
     if (v.eye.k >= 1) v.eye = null;
   }
-  const moving = turning || v.hand !== null || Math.abs(v.swing.speed) > 0.02 || v.swing.theta !== before[0] && Math.abs(v.swing.theta - before[0]) > 2e-4 || v.stand !== before[1] || v.flip !== before[2];
+  const moving = turning || v.hand !== null || now < v.wait || Math.abs(v.swing.speed) > 0.02 || v.swing.theta !== before[0] && Math.abs(v.swing.theta - before[0]) > 2e-4 || v.stand !== before[1] || v.flip !== before[2];
   if (moving || v.n === 0) {
     v.n = ++stamp;
     engine.setInteracting(true);
@@ -251,7 +268,7 @@ export async function showCard(pose: CardPose): Promise<void> {
     const inputs = await inputsOf(project);
     if (mine !== token || useStore.getState().project !== project || useCardView.getState().pose === null) return;
     const start = startOf(openPage(project));
-    live = { project, inputs, swing: { theta: start.theta, speed: 0 }, stand: 0, flip: start.flip, target: start.theta, hand: null, standTo: 0, flipTo: start.flip, eye: null, page: null, n: 0, raf: 0, last: 0, made: null, seen: null };
+    live = { project, inputs, swing: { theta: start.theta, speed: 0 }, stand: 0, flip: start.flip, target: start.theta, hand: null, standTo: 0, flipTo: start.flip, eye: null, page: null, n: 0, raf: 0, last: 0, wait: 0, made: null, seen: null };
     if (!orbitNow()) useRenderMode.getState().setOrbit({ yawDeg: 0, tiltDeg: 0, zoom: FLAT.zoom });
     engine.setScenePose(provider(live));
     watch();
@@ -263,6 +280,7 @@ export async function showCard(pose: CardPose): Promise<void> {
   v.target = nominalTarget(now, v.project.opening!.fold);
   v.standTo = now === 'standing' ? 1 : 0;
   v.flipTo = 0;
+  waitForHand(v);
   eyeFrom(now === 'standing' ? null : LOOK[now]);
   useStore.getState().setUi({ status: now === 'closed' ? 'The card, closed' : now === 'open' ? 'The card, open' : 'The card, standing' });
   run();
@@ -283,6 +301,7 @@ export function goToPage(page: PageId): void {
   v.hand = null;
   v.standTo = 0;
   v.flipTo = to.flip;
+  waitForHand(v);
   eyeFrom(FLAT);
   run();
 }
