@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { filmHands } from '../../film/hands';
 import { createProject } from '../../model/factory';
-import { beyond, Holding, reachesOver, type PaintHand } from '../holding';
-import { packedPictures, packHands } from '../packed';
+import { beyond, doorFinger, handFor, Holding, reachesOver, turnFrom, type PaintHand } from '../holding';
+import { packHands } from '../packed';
+import { packedPictures } from '../received';
 import { COME_MS, GO_MS, PLACE_MS, type Pose, type Room } from '../room';
-import { useHands } from '../settings';
+import { setShowHands, useHands } from '../settings';
+import { takes } from '../shape';
 
 beforeEach(() => vi.stubGlobal('Path2D', class { rect() {} moveTo() {} lineTo() {} closePath() {} }));
 afterEach(() => {
@@ -69,10 +71,74 @@ describe('hands that hold on to something that moves', () => {
   });
 });
 
+describe('a door', () => {
+  const hinge: [number, number] = [100, 100], shut: [number, number] = [40, 0];
+  it('is opened by one finger from the side where it opens, which is gone before the door lies open', () => {
+    const g = doorFinger(hinge, [140, 100], shut, true)!;
+    expect(g).toMatchObject({ pose: 'point', out: [40, 0], at: [140, 100] });
+    expect(doorFinger(hinge, [125, 100], shut, true)).not.toBeNull();
+    expect(doorFinger(hinge, [108, 100], shut, true)).toBeNull();
+    expect(doorFinger(hinge, [70, 100], shut, true)).toBeNull();
+  });
+  it('is shut from the other side, until it falls by itself', () => {
+    expect(doorFinger(hinge, [65, 100], shut, false)!.out![0]).toBeLessThan(0);
+    expect(doorFinger(hinge, [110, 100], shut, false)).toBeNull();
+  });
+  it('is opened by the hand on that side', () => {
+    expect(handFor([40, 0], false)).toBe('lead');
+    expect(handFor([-40, 0], false)).toBe('other');
+    expect(handFor([-40, 0], true)).toBe('lead');
+    expect(handFor([3, 40], true)).toBe('lead');
+  });
+  it('the arm comes from outside, but never from above', () => {
+    for (const left of [false, true]) {
+      const m = left ? -1 : 1;
+      expect(turnFrom([m * 40, 0], left) * m).toBeCloseTo(1.35);
+      expect(turnFrom([0, -40], left) * m).toBeCloseTo(1.35);
+      expect(turnFrom([0, 40], left)).toBeCloseTo(0);
+      expect(Math.cos(turnFrom([m * 40, -30], left))).toBeGreaterThan(0);
+    }
+  });
+});
+
+it('a small piece is held with the finger tips at its rim, a large one between fingers and thumb', () => {
+  expect(takes(15)).toMatchObject({ pose: 'tips' });
+  expect(takes(15).inside).toBeLessThan(takes(100).inside);
+  expect(takes(100).pose).toBe('pinch');
+});
+
+describe('what is sent', () => {
+  it('has the hands of the maker when their switch is on, also when they want less motion themselves', async () => {
+    vi.doMock('../cut', () => ({ PX: 6, handsOf: () => [{ over: false, picture: { width: 10, height: 10 } }, { over: true, picture: { width: 10, height: 10 } }] }));
+    vi.stubGlobal('OffscreenCanvas', class {
+      constructor(public width: number, public height: number) {}
+      getContext() { return { drawImage() {} }; }
+      convertToBlob() { return Promise.resolve(new Blob([new Uint8Array([1, 2, 3])])); }
+    });
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const p = createProject({ name: 'x', sizeMm: { w: 148, h: 210 } });
+    p.desk = { v: 1, events: [], left: true };
+    try {
+      setShowHands(true);
+      const h = (await packHands(p, 'point', 'tips', 'point'))!;
+      expect(h.left).toBe(true);
+      expect(h.sets.map((s) => s.pose)).toEqual(['point', 'tips']);
+      expect(packedPictures(h)).toHaveLength(8);
+      expect(packedPictures(h).every((s) => /^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/.test(s))).toBe(true);
+      setShowHands(false);
+      expect(await packHands(p, 'point')).toBeUndefined();
+    } finally {
+      setShowHands(false);
+      vi.unstubAllGlobals();
+      vi.doUnmock('../cut');
+    }
+  });
+});
+
 describe('with View > Show hands off', () => {
   it('a page for a receiver carries no hands, and a film has none', async () => {
     const p = createProject({ name: 'x', sizeMm: { w: 148, h: 210 } });
-    expect(await packHands(p)).toBeUndefined();
+    expect(await packHands(p, 'pinch')).toBeUndefined();
     expect(packedPictures(undefined)).toEqual([]);
     expect(await filmHands({} as CanvasRenderingContext2D, p, 0.5, 4)).toBeNull();
   });

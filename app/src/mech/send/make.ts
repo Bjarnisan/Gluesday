@@ -2,7 +2,9 @@
 import { engine } from '../../engine/Engine';
 import type { Project } from '../../model/types';
 import { geoOf, makeArt, releaseMechEngine } from '../art';
+import { packHands } from '../../hands/packed';
 import { mul, scaling, shift } from '../frames';
+import { HOLDS } from '../hold';
 import { Player } from '../player';
 import { stoppedBy } from '../stopped';
 import { allShut } from '../work';
@@ -53,11 +55,12 @@ export async function makeMovingCard(project: Project): Promise<{ blob: Blob; fi
   }
   const had = Math.max(art.pictures[0].width, art.pictures[0].height);
   const still = stillOf(new Player(art.config, art.pictures, (w, h) => new OffscreenCanvas(w, h)), 1000);
+  const hands = await packHands(p, ...art.config.mechs.map((m) => HOLDS[m.kind]));
   let html = '';
   for (const [side, quality] of STEPS) {
     const share = Math.min(1, side / had);
     const pics = await Promise.all(art.pictures.map((c, i) => address(c, i ? 'image/webp' : 'image/jpeg', quality, share)));
-    html = buildMovingPage(art.config, pics, await address(still, 'image/jpeg', 0.8), page);
+    html = buildMovingPage(art.config, pics, await address(still, 'image/jpeg', 0.8), page, hands);
     if (html.length < SIZE_GOAL) break;
   }
   return { blob: new Blob([html], { type: 'text/html' }), file: MOVING_FILE };

@@ -267,7 +267,7 @@ export class Arrivals {
     const p = a.pieces![0], q = this.stand(a, p, t), c = Math.cos(q.rot), n = Math.sin(q.rot);
     const b = ringBounds(p.rings), press: Pt = [(b.x0 + (b.x1 - b.x0) * q.at[0]) * v.k + v.ox, (b.y0 + (b.y1 - b.y0) * q.at[1]) * v.k + v.oy];
     const held = hand.pose(t, ([px, py]) => [q.x + ((px - q.cx) * c - (py - q.cy) * n) * q.view.scale, q.y + ((px - q.cx) * n + (py - q.cy) * c) * q.view.scale], q.rot, q.lift, press);
-    const between = held?.pose === 'pinch'; // the piece is between fingers and thumb; else it all lies over it
+    const between = held?.pose === 'pinch' || held?.pose === 'tips'; // the piece is between fingers and thumb; else it all lies over it
     if (between) hand.draw(x, held, 'under');
     if (t < a.totalMs) this.paintPieces(x, a, t);
     if (!between) hand.draw(x, held, 'under');

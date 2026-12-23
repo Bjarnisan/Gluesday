@@ -24,7 +24,8 @@ import { newRecipe } from '../snowflake/ops';
 import { surpriseSnips } from '../snowflake/surprise';
 import { autoFill, type Auto } from './content';
 import { rng, type Box, type DoorPlan } from './layout';
-import { packedPictures, packHands } from '../hands/packed';
+import { packHands } from '../hands/packed';
+import { packedPictures } from '../hands/received';
 import { buildAdventPage, pageName, type PageData, type PageDoor } from './page';
 import { canGoBehind, picturesOf } from './pieces';
 import { keepClear, outlineBox, planDoors, skillOf } from './plan';
@@ -487,7 +488,7 @@ export async function makeAdvent(project: Project, o: AdventOptions = {}): Promi
     const stillC = new OffscreenCanvas(Math.round(sheet.width * 0.6), Math.round(sheet.height * 0.6));
     stillC.getContext('2d')!.drawImage(sheet, 0, 0, stillC.width, stillC.height);
     const still = await address(stillC, 'image/jpeg', 0.75);
-    data.hands = await packHands(project);
+    data.hands = await packHands(project, 'point');
     if (data.hands) parts.hands = packedPictures(data.hands).reduce((n, s) => n + s.length, 0);
     parts['picture without scripts'] = still.length;
     const html = buildAdventPage(data, still, page);

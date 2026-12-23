@@ -9,9 +9,10 @@ export type Limb = readonly [number, number, number, number, number, number];
 
 /**
  * open = fingers spread (it can close round a thing), flat = fingers side by side (smoothing, pressing down), pinch = fingers under and
- * thumb over a piece, point = one finger out, grip = closed round a tool.
+ * thumb over a piece, tips = a small piece between the ends of thumb and forefinger, the others bent out of the way, point = one finger out,
+ * grip = closed round a tool.
  */
-export type PoseId = 'open' | 'flat' | 'pinch' | 'point' | 'grip';
+export type PoseId = 'open' | 'flat' | 'pinch' | 'tips' | 'point' | 'grip';
 
 export interface Cutout {
   limbs: readonly Limb[];
@@ -57,6 +58,10 @@ export const POSES: Record<PoseId, readonly Cutout[]> = {
     { limbs: [[2, -20, 2, 6, 24, 25], HEEL, [-12, 12, -10, 62, 9, 7.6], [2, 14, 3, 68, 9, 7.8], [15, 10, 15, 60, 8.6, 7.2], [25, 2, 25, 44, 8, 6.6]], arm: true },
     { limbs: [[-14, -22, -27, 10, 15, 12], [-27, 10, -11, 52, 12, 8.6]], arm: false, over: true },
   ],
+  tips: [
+    { limbs: [[2, -20, 2, 6, 24, 25], HEEL, [-13, 12, -9, 65, 9, 7.2], [3, 14, 4, 47, 9, 8.2], [16, 8, 16, 38, 8.6, 7.8], [25, 0, 25, 25, 8, 7.2]], arm: true },
+    { limbs: [[-14, -22, -28, 10, 15, 11.5], [-28, 10, -15, 57, 11.5, 7.4]], arm: false, over: true },
+  ],
   point: [
     { limbs: [[1, -20, 1, 8, 26, 29], HEEL, [-21, 14, -20, 74, 9.2, 7.6], [-4, 22, -4, 32, 9.4, 9.2], [12, 21, 12.5, 30, 9.2, 9], [26, 13, 26.5, 21, 8.4, 8]], arm: true },
     { limbs: [[-24, -22, -26, 0, 13, 11], [-26, 0, -2, 18, 11, 8.6]], arm: false, over: true },
@@ -78,4 +83,10 @@ export function distanceTo(limbs: readonly Limb[], x: number, y: number): number
 }
 
 /** Where the finger tips of a pose are: the point that touches. */
-export const TOUCH: Record<PoseId, Vec2> = { open: [0, 76], flat: [0, 30], pinch: [-5, 54], point: [-20, 76], grip: [-14, 40] };
+export const TOUCH: Record<PoseId, Vec2> = { open: [0, 76], flat: [0, 30], pinch: [-5, 54], tips: [-11, 63], point: [-20, 76], grip: [-14, 40] };
+
+/**
+ * How a hand takes a piece that is `wide` across, mm at its own scale: a large one deep between fingers and thumb, a small one with the very
+ * tips at its rim, so that it is still seen. `inside`: how far in from the rim, mm.
+ */
+export const takes = (wide: number): { pose: 'pinch' | 'tips'; inside: number } => (wide > 62 ? { pose: 'pinch', inside: 9 } : { pose: 'tips', inside: 2.5 });
