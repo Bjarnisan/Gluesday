@@ -4,7 +4,7 @@ import { createProject } from '../../../model/factory';
 import { presetLighting } from '../../../model/scene';
 import { computeLight } from '../../../render/light';
 import { hash01 } from '../../../render/util';
-import type { RtLight, V3 } from '../../scene';
+import type { RtLight, RtScene, V3 } from '../../scene';
 import { luminance } from '../../scene';
 import { ANGLES, aim } from '../camera';
 import { lightOf } from '../casual';
@@ -13,7 +13,7 @@ import { across, addSecond, DARKEST, hazeOf, shareWith, SIDE, sideOf, upright, w
 import { blockers, seenOf } from '../places/shade';
 import { DEPTH, lying, shaded, shadowOn, standing, unseen } from '../places/shadow';
 import { colourWalls } from '../places/walls';
-import { backOf, roomFor, sweep } from '../places/behind';
+import { backOf, painted, roomFor, sweep, wallBehind } from '../places/behind';
 
 const W = 127, H = 178, TOP = 0.3, MID: V3 = [W / 2, H / 2, TOP], SHEET = { w: W, h: H, mid: MID };
 /** The window by day, or the lamp in the evening, as light.ts places them. */
@@ -204,7 +204,7 @@ describe('the studio paper behind a card that stands', () => {
   const mid: V3 = [W / 2, H / 2, H / 2], front = (): Placed => { const p = lamps(true, true); for (const l of p.lamps) { l.center = [mid[0] - 550, mid[1] + 900, 500]; l.dir = [0.52, -0.85, 0]; } return p; };
 
   it('begins on the table without a step, ends upright, and looks at the card all the way', () => {
-    const back = backOf(20), room = roomFor(front(), mid, back, H, (k) => hash01('p', 'behind', k))!, m = sweep(mid, back, room, 700, -0.05, [mid[0] - 1500, mid[1] - 1500, 3000, 3000], 3);
+    const back = backOf(20), room = roomFor(front(), mid, back, H, 'paper', (k) => hash01('p', 'behind', k))!, m = sweep(mid, back, room, 700, -0.05, [mid[0] - 1500, mid[1] - 1500, 3000, 3000], 3);
     const at = (i: number, of: Float32Array = m.positions): V3 => [of[3 * i], of[3 * i + 1], of[3 * i + 2]], last = m.positions.length / 3 - 1;
     expect(at(0)[2]).toBeLessThan(0.05);
     expect(at(0, m.normals)[2]).toBeCloseTo(1, 6);
@@ -226,13 +226,39 @@ describe('the studio paper behind a card that stands', () => {
     }
   });
 
-  it('leaves the lamps free, and is not there when one shines from behind', () => {
-    const p = front(), back = backOf(0), dice = (k: string): number => hash01('q', 'behind', k), open = roomFor(p, mid, back, H, dice)!;
-    p.lamps.push({ ...structuredClone(p.lamps[0]), center: [mid[0], mid[1] - 520, 300], u: [100, 0, 0], v: [0, 0, 100] });
-    const near = roomFor(p, mid, back, H, dice);
-    expect(open.from + open.round).toBeGreaterThan(300);
-    if (near) expect(near.from + near.round).toBeLessThanOrEqual(400.001);
-    p.lamps[1].center = [mid[0], mid[1] - 200, 300];
-    expect(roomFor(p, mid, back, H, dice)).toBeNull();
+  it('leaves the lamps free: one that would stand behind it goes round the card, and gives it as much as before', () => {
+    for (const kind of ['paper', 'wall'] as const) {
+      const p = front(), back = backOf(0), dice = (k: string): number => hash01('q', 'behind', k), main = JSON.stringify(p.lamps[0]);
+      p.lamps.push({ ...structuredClone(p.lamps[0]), center: [mid[0] + 60, mid[1] - 520, 300], dir: [0, 1, 0], u: [100, 0, 0], v: [0, 0, 100] });
+      const flat = flatOf(p.lamps[1], mid), room = roomFor(p, mid, back, H, kind, dice)!, l = p.lamps[1];
+      expect(room.from).toBeGreaterThan(150);
+      expect(JSON.stringify(p.lamps[0])).toBe(main);
+      for (const a of [-1, 1]) for (const b of [-1, 1]) expect(mid[1] - (l.center[1] + a * l.u[1] + b * l.v[1])).toBeLessThan(room.from - 100);
+      expect(flatOf(l, mid) / flat).toBeCloseTo(1, 1);
+      // (twice is no more than once: the camera measures the light in between)
+      const once = JSON.stringify(p.lamps);
+      expect(roomFor(p, mid, back, H, kind, dice)).toEqual(room);
+      expect(JSON.stringify(p.lamps)).toBe(once);
+    }
+  });
+
+  it('is not there when the main light shines from behind', () => {
+    const p = front();
+    p.lamps[0].center = [mid[0], mid[1] - 500, 300];
+    expect(roomFor(p, mid, backOf(0), H, 'wall', () => 0.5)).toBeNull();
+  });
+
+  it('paints a wall that is nearly even, and stands it on the table', () => {
+    const dice = (k: string): number => hash01('w', 'behind', k), t = painted(600, dice), g: number[] = [];
+    for (let i = 1; i < t.data.length; i += 4) g.push(t.data[i]);
+    const m = g.reduce((a, b) => a + b, 0) / g.length, sd = Math.sqrt(g.reduce((a, b) => a + (b - m) ** 2, 0) / g.length);
+    expect(sd).toBeGreaterThan(0.5);
+    expect(sd).toBeLessThan(4);
+    const rt = { textures: [], materials: [{}], meshes: [{ positions: new Float32Array([0, 0, -0.07]) }] } as unknown as RtScene;
+    wallBehind(rt, mid, backOf(0), { from: 200, round: 0 }, 600, dice);
+    const wall = rt.meshes[1].positions, z = Array.from(wall).filter((_, i) => i % 3 === 2);
+    expect(Math.min(...z)).toBeCloseTo(-0.07, 5);
+    expect(Math.max(...z)).toBeCloseTo(600, 3);
+    for (let i = 1; i < wall.length; i += 3) expect(wall[i]).toBeCloseTo(mid[1] - 200, 3);
   });
 });
