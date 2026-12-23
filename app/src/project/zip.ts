@@ -35,7 +35,7 @@ import { normalizePieceDefaults } from '../model/pieceDefaults';
 import { normalizePeels } from '../model/peelMarks';
 import { normalizeBurn } from '../model/burn';
 import { readBackgroundColours, readLayerColours } from '../model/fileColours';
-import { canvasTooLarge, fileLimits, LimitError, MAX_DPI, MAX_PROJECT_JSON_BYTES } from './limits';
+import { canvasTooLarge, fileLimits, LimitError, MAX_DPI, MAX_JSON_DEPTH, MAX_PROJECT_JSON_BYTES, nestedDeeperThan } from './limits';
 import { normalizeSpill } from '../model/spill';
 import { CREASE_MIME, normalizeCrease } from '../crumple/record';
 import { normalizeOverEdge, normalizeShape } from '../model/cardShapes';
@@ -302,8 +302,10 @@ export function unpackProject(bytes: Uint8Array): UnpackedProject {
     let text = strFromU8(files[prefix + PROJECT_JSON]);
     if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
     projectJsonText = text;
+    if (nestedDeeperThan(text, MAX_JSON_DEPTH)) throw new ProjectFileError(`This card cannot be opened: its description is nested more than ${MAX_JSON_DEPTH} levels deep, and a card never is.`);
     json = JSON.parse(text);
   } catch (e) {
+    if (e instanceof ProjectFileError) throw e;
     throw new ProjectFileError(`project.json is not valid JSON (${(e as Error).message}).`);
   }
   const warnings: string[] = [];

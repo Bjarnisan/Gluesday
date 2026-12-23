@@ -24,7 +24,7 @@ import type { CutResult } from '../build/types';
 import type { Vec2 } from '../model/types';
 import { area, removeSelfIntersections, resample, signedArea, smoothRingVar, type Ring } from '../geometry/polygon';
 import { LoopFbm, LoopNoise } from '../geometry/noise';
-import { coreGap, fibreSkips, raggedness, TEAR_BAND, tornBandRule } from './tornLine';
+import { coreGap, fibreSkips, outOfCourse, raggedness, TEAR_BAND, tornBandRule } from './tornLine';
 import { hashSeed, mulberry32 } from '../util/random';
 import { analyzeRaw, arcAt, planStrokes } from './path';
 import { GRAIN_PULL_MAX_MM, getPaperGrain } from '../model/grain';
@@ -128,6 +128,11 @@ const smooth01 = (x: number): number => {
 
 /** `v`, never more than `cap`: from 0.6 x cap on it bends towards it, so a strip pressed against a limit keeps its shape. */
 const softMax = (v: number, cap: number): number => (v < 0.6 * cap ? v : cap * (1 - 0.4 * Math.exp(-(v / cap - 0.6) / 0.4)));
+
+/** How ragged a grown-up's tear is where it parts evenly and where it tugs (1 = the old tear, everywhere), and how long the stretches are (mm). */
+const CALM = 0.2, RAGGED = 1.1, TUG_MM = 11;
+/** Share of the single fibres' teeth that is there everywhere: without them an even stretch looks cut. */
+const TEETH_KEEP = 0.45;
 
 export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
   const mm = ctx.pxPerMm;
@@ -295,6 +300,10 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
     const skips = fibreSkips(hashSeed(seed, 'skips'), info.n, fine / mm, skipMm * (0.25 + 0.75 * h), true); // (God-like: hardly any)
     // occasional bigger "rips" where the tear jumped (steps of 0.5-2 mm over a short distance)
     const rip = new LoopNoise(seed ^ 0x1b873593, L, (9 + 9 * Math.min(1, k.s / 0.75)) * mm);
+    // the sheet parts evenly for a while, then tugs: long smooth runs with small teeth between ragged ones (grown-up hands; a child's tear is
+    // ragged all along)
+    const tug = new LoopNoise(seed ^ 0x3c6ef372, L, TUG_MM * mm), grown = smooth01((k.s - 0.25) / 0.25);
+    const calmAt = (s: number) => 1 - grown * (1 - (CALM + (RAGGED - CALM) * smooth01(0.5 + 1.1 * tug.at(s))));
     const disp = new Float64Array(info.n);
     const toBase = acc / info.L;
     let bk = 0;
@@ -333,7 +342,7 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
       }
       // Grain: a tear running across the fibres is ragged, along them clean.
       const ragged = raggedAt(i);
-      disp[i] = softCap(handv, LATERAL_CAP_FRAC * w) + rough.at(s) * Math.min(roughAmp * (0.75 + 0.25 * gf) * ragged, W_ROUGH * wd) + ripv + skips[i] * mm * Math.min(ragged, (W_TEETH * wd) / (2.5 * Math.max(1e-6, skipMm * mm)));
+      disp[i] = softCap(handv, LATERAL_CAP_FRAC * w) + calmAt(s) * rough.at(s) * Math.min(roughAmp * (0.75 + 0.25 * gf) * ragged, W_ROUGH * wd) + ripv + (TEETH_KEEP + (1 - TEETH_KEEP) * calmAt(s)) * skips[i] * mm * Math.min(ragged, (W_TEETH * wd) / (2.5 * Math.max(1e-6, skipMm * mm)));
     }
     // tear-outs (thumb-pinch bites into the paper, often into the subject) and chunks missing, never through a
     // narrow part
@@ -362,6 +371,9 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
     if (M(TORN.chunkPer100) > 0) bite(M(TORN.chunkPer100) / 100, [3, 7.5], [dMax / 4, dMax * 0.6], 'chunk');
     // the second line: how far behind the outline the printed skin ends, and the tongues of core that stick out
     const ratio = info.L / Math.max(1, acc);
+    const xs = new Float64Array(info.n), ys = new Float64Array(info.n);
+    for (let i = 0; i < info.n; i++) (xs[i] = info.pts[i][0] + info.nrm[i][0] * disp[i]), (ys[i] = info.pts[i][1] + info.nrm[i][1] * disp[i]);
+    const bump = outOfCourse(xs, ys, (i) => info.nrm[i], fine / mm, true);
     const { gap, tongue, back, swapMm } = coreGap({
       seed: hashSeed(seed, 'core'),
       n: info.n,
@@ -371,6 +383,7 @@ export function tornCut(rings: Ring[], ctx: ToolContext): CutResult {
       ...(grain > 0 ? { across: (i: number) => Math.abs(info.tan[i][0] * gy - info.tan[i][1] * gx) } : {}),
       turn: turnAt,
       skipMm,
+      bump: (i) => bump(i) / mm,
       pulls: kinks.map((kb) => Math.min(info.n - 1, Math.max(0, Math.round((kb * ratio) / fine)))),
       normal: (i) => info.nrm[i],
       side,

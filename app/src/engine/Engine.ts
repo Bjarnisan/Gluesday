@@ -41,7 +41,7 @@ import { pxPerMm } from '../model/units';
 import { setPieceOutlineSource } from '../model/peelMarks';
 import type { LetterPose } from '../crumple/record';
 import { creaseMap, onCreasesReady, startBake, whenCreasesReady } from '../crumple/maps';
-import { hotSimSync, onHotGlueReady } from '../glue/hotSim/cache';
+import { hotSimSync, keepSettleLayers, onHotGlueReady } from '../glue/hotSim/cache';
 import { drawWhole } from '../render/onItsWay';
 import { depositCache, isBadDeposit, onGlitterDecoded, startDecode, whenGlitterReady } from '../glitter/deposit/cache';
 import { glueLocalBox, hitGlueStrokes, layerScaleXY, strokeOutline, type LocalBox } from './layerGeometry';
@@ -740,6 +740,9 @@ export class Engine {
     const behind = extraLayers(p);
     const ids = new Set([...p.layers, ...behind].map((l) => l.id));
     this.builder.prune(ids);
+    // (a deleted hot-glue layer's slow shape is not worked out any more, nor one whose last stroke was undone; only the card on
+    // screen says what is on it)
+    if (this.opts.viewport !== false && !this.opts.aside) keepSettleLayers(new Set([...p.layers, ...behind].filter((l) => l.kind !== 'glue' || l.strokes.length).map((l) => l.id)));
     const gi = groupIndex(p); // (a piece hidden by its group is not built either)
     for (const l of p.layers) if (gi.visible(l)) void this.builder.ensure(p, l);
     for (const l of behind) void this.builder.ensure(p, l);

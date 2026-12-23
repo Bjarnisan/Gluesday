@@ -382,22 +382,21 @@ describe('file codec: limits', () => {
     expect(readFileHistory(inflated, up.project, { renamedFrom: null, isRegistered: () => true }).problems).toEqual(['the saved history is too big to read']);
   });
 
-  it('a 20,000-deep unknown field: readFileHistory returns without throwing', () => {
-    let deep: AnyObj = { v: 1 };
-    for (let i = 0; i < 20_000; i++) deep = { d: deep };
-    const p0 = smallCard();
-    (p0.layers[2] as unknown as AnyObj).deep = deep; // shared by every state (immer would freeze it recursively)
-    const states: Project[] = [p0];
-    for (let i = 0; i < 6; i++) states.push({ ...states[i], updatedAt: 10 + i, layers: states[i].layers.map((l, k) => (k === 1 ? { ...l, transform: { ...l.transform, x: i } } : l)) });
-    const past = states.slice(0, 6).map((s, i) => ({ id: `h_${i}`, label: 'Move', at: 1000 + i, project: s }));
-    const doc = states[6];
-    const enc = encodeFileHistory(doc, past, [], opts(doc));
+  it('a 20,000-deep unknown field in a saved step: readFileHistory returns without throwing, and keeps nothing of that history', () => {
+    // (written as text: building such a thing with JSON.stringify already runs out of stack in some places)
+    const nested = (n: number) => '{"d":'.repeat(n) + '1' + '}'.repeat(n);
+    const sim = edited(6, 0);
+    const enc = encodeFileHistory(sim.project, sim.past, sim.future, opts(sim.project));
     expect(enc).not.toBeNull();
-    expect(enc!.kept.undo).toBe(6);
-    const bytes = zipWithHistory(doc, cardAssets(doc), enc);
+    let put = 0;
+    const bytes = zipWithHistory(sim.project, cardAssets(sim.project), enc, { mutateHistory: (t) => t.replace('"undo":[{', () => (put++, `"undo":[{"more":${nested(20_000)},`)) });
+    expect(put).toBe(1);
     let r: ReturnType<typeof open> | null = null;
     expect(() => (r = open(bytes))).not.toThrow();
-    expect(Array.isArray((r as unknown as ReturnType<typeof open>).res.past)).toBe(true);
+    const { res, main } = r as unknown as ReturnType<typeof open>;
+    expect(res.past).toEqual([]);
+    expect(res.problems.join(' ')).toMatch(/nested too deeply/);
+    expect(main.id).toBe(sim.project.id);
   });
 
   it('a computer that is busy for hours loses no step', () => {

@@ -6,18 +6,38 @@
  */
 import type { YarnLine } from '../../craftbox/sprites';
 import { fbm2D } from '../../geometry/noise';
+import type { Bulge } from '../matter/bead';
 import type { HeightField } from '../../three/scene3d/glueField';
 import { groundUnder, meshGlue, planGlue, type GlueMesh } from '../../three/scene3d/glueMesh';
 import { hashSeed, mulberry32 } from '../../util/random';
+import type { RtMesh } from '../scene';
 
 const STEP_MM = 0.2, SPACING_MM = 0.2, MAX_CELLS = 24000;
-/** How high it is before it is rounded, mm; and how far it goes under the yarn, in half widths of it. */
-const BODY = 0.22, UNDER = 0.5;
+/** How high it is before it is rounded, mm, and how steeply it gets there from its outline; and how far it goes under the yarn, in half widths of it. */
+const BODY = 0.13, FOOT = 0.18, UNDER = 0.5;
+/**
+ * It runs out low on the paper: with its foot it meets the card at some 20 to 25 degrees. Wet white glue on paper meets it at some 15 to 25 (an estimate, no
+ * photo in the references shows it from the side); a bead laid from the bottle (matter/bead.ts WET) is steeper.
+ */
+export const SQUEEZED: Bulge = { rim: 0.22, highest: 0.7, keep: 1, thin: 1, lumps: 0 };
+
+/** Its outermost foot goes so far down into the card, mm, over so much of its width. */
+const SEAT = 0.05, SEAT_MM = 0.5;
+
+/**
+ * It wets the paper. Glue is made to hang a hair above what it lies on (glueMesh.ts LIFT_MM, and the highest point near by): from close that gap was a black
+ * line round the bead. `bead`: its uv is thickness and distance to the outline, mm.
+ */
+export function seated(bead: RtMesh): RtMesh {
+  const positions = bead.positions.slice(), uv = bead.uvs!;
+  for (let i = 0; i < positions.length / 3; i++) positions[3 * i + 2] -= SEAT * Math.max(0, 1 - Math.max(0, uv[2 * i + 1]) / SEAT_MM) ** 2;
+  return { ...bead, positions };
+}
 
 /** One bead as a field over the card (mm, y down). `R`: half of the yarn's width. */
 export function squeezedField(line: YarnLine, spot: { at: number; way: number; much: number }, R: number, seed: number, to: (x: number, y: number) => [number, number]): HeightField | null {
   const rnd = mulberry32(hashSeed(seed, 'squeezed', spot.at)), n = line.pts.length;
-  const long = R * (2.6 + 7.5 * rnd() ** 1.4) * (0.6 + 0.6 * spot.much), wide = R * (0.4 + 1.25 * rnd()) * (0.6 + 0.5 * spot.much), lean = 0.6 + rnd();
+  const long = R * (3.6 + 6.6 * rnd() ** 1.2) * (0.8 + 0.25 * spot.much), wide = R * (0.45 + 1.15 * rnd()) * (0.75 + 0.35 * spot.much), lean = 0.6 + rnd();
   const P = line.pts.map(([x, y]) => to(x, y)), S = [0];
   for (let i = 1; i < n; i++) S.push(S[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
   const i0 = Math.min(n - 1, Math.max(0, spot.at)), from = Math.max(0, S[i0] - long * (0.3 + 0.4 * rnd())), end = Math.min(S[n - 1], from + long);
@@ -30,7 +50,7 @@ export function squeezedField(line: YarnLine, spot: { at: number; way: number; m
     const t = (s - from) / (end - from);
     if (t <= 0 || t >= 1) return 0;
     const full = Math.sin(Math.PI * t ** lean) ** 0.65;
-    return 0.9 * R * Math.min(1, 2.2 * full) + wide * full * (1 + 0.45 * fbm2D(s, 3.7, seed ^ spot.at, 3.2, 2));
+    return 0.95 * R * Math.min(1, 2.2 * full) + wide * full * (1 + 0.45 * fbm2D(s, 3.7, seed ^ spot.at, 3.2, 2));
   };
   const near = P.map((p, i) => ({ p, i })).filter(({ i }) => S[i] > from - 2 * R && S[i] < end + 2 * R), pad = R + 1.6 * wide + 1;
   const xs = near.map(({ p }) => p[0]), ys = near.map(({ p }) => p[1]);
@@ -48,7 +68,7 @@ export function squeezedField(line: YarnLine, spot: { at: number; way: number; m
     }
     const r = reach(s), slope = (reach(s + 0.2) - reach(s - 0.2)) / 0.4;
     d[k] = r > 0 ? Math.min((r - q) / Math.hypot(1, slope), q + UNDER * R) : -Math.max(0.1, from - s, s - end);
-    z[k] = d[k] > 0 ? BODY : 2 * d[k];
+    z[k] = d[k] > 0 ? BODY * (1 - Math.exp((-FOOT * d[k]) / BODY)) : 2 * d[k];
   }
   return { w, h, x0, y0, step: STEP_MM, d, z, extra: new Float32Array(w * h) };
 }

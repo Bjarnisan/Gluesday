@@ -122,6 +122,37 @@ const SLACK: Readonly<Partial<Record<GlueTypeId, number>>> = { 'glue-stick': 1, 
 /** The loose part of a sheet rises at this angle from the glue (rise / run), and bends on up with this radius, mm. */
 const PEEL = 0.075, CURL_MM = 48;
 
+/**
+ * Beside a tear a sheet stands off in few places and lies down between them. `OFF`: how high there; `LEAST`: how rare those places are (a limit on
+ * the noise, another for every sheet). In a film of torn sheets that lie loose on ruled paper about 60 % of the edge has no more than a hairline of
+ * shadow (three sheets: 47, 60, 73 %). Here it is 46 % for a glued sheet at Weekend crafter, 27 to 63 % from sheet to sheet; it was 34 %.
+ */
+const OFF = 1.5, LEAST = 0.3;
+/** A corner or a stretch of a torn sheet that stands well up: where, how high (mm) and how far in it is felt (mm). */
+interface Up { u: number; v: number; high: number; far: number }
+/** Highest a torn corner stands (mm), and over how many mm it comes down. From one frame of a film: the shadow beside a torn sheet that lies loose
+ *  on ruled paper is 2.5 mm wide at the corner, a hairline 25 mm on, and gone for the next 9 mm (scale: lines 7 mm apart). */
+const UP_MM = 1.5, UP_FAR_MM = 24;
+/** Where a torn sheet stands up: at most two places, those that the glue holds least. The rest of it lies down. */
+function upAt(p: BuiltPiece, c: Coarse, mm: number, skill: number): Up[] {
+  const W = p.width * mm, H = p.height * mm, short = Math.min(W, H) - 2 * p.pad * mm, far = Math.min(UP_FAR_MM, 0.42 * short), out: Up[] = [];
+  if (far < 4) return out;
+  const spots = [[0, 0], [1, 0], [1, 1], [0, 1], [0.5, 0], [1, 0.5], [0.5, 1], [0, 0.5]].map(([a, b], i) => {
+    // from the frame towards the middle, until there is paper
+    const x0 = W * a + (a === 0.5 ? 0.25 * W * (unit(p.seed, p.key, 'up-at', i) - 0.5) : 0), y0 = H * b + (b === 0.5 ? 0.25 * H * (unit(p.seed, p.key, 'up-at', i) - 0.5) : 0);
+    let t = 0;
+    while (t < 0.9 && at(c.deep, c, x0 + (W / 2 - x0) * t, y0 + (H / 2 - y0) * t) < 0.4) t += 0.01;
+    const x = x0 + (W / 2 - x0) * t, y = y0 + (H / 2 - y0) * t, free = at(c.free, c, x, y);
+    return { x, y, free, score: free + 7 * unit(p.seed, p.key, 'up-luck', i) + (i < 4 ? 2 : 0) };
+  }).sort((a, b) => b.score - a.score);
+  [byLevel([1, 0.9, 0.65, 0.3, 0], skill), byLevel([0.7, 0.4, 0.15, 0.03, 0], skill)].forEach((chance, n) => {
+    if (unit(p.seed, p.key, 'up', n) >= chance) return;
+    const s = spots[n], held = p.look.glue.type === 'none' ? 1 : 0.35 + 0.65 * smooth(1, 9, s.free);
+    out.push({ u: s.x, v: -s.y, far, high: UP_MM * (far / UP_FAR_MM) * (0.3 + 0.8 * unit(p.seed, p.key, 'up-by', n)) * held });
+  });
+  return out;
+}
+
 /** Dents and creases of a sheet, `folds` those its cutting left; its top left corner at 0, 0. */
 function keptBy(seed: number, W: number, H: number, o: Omit<Handled, 'box'>, folds: readonly CutFold[] = []): Kept | null {
   const kinks = [...cutKinks(seed, folds, o), ...kinksOf(seed, { ...o, box: [0, -H, W, 0] })], z = kinkHeight(kinks);
@@ -267,6 +298,7 @@ export const LIFE: PhotoShape = {
     // there is soft and 1 to 2.5 mm wide. But the face gets no lighter or darker towards the edge (0.5 L at most): it does not curl, it slopes by
     // a degree or two. What turns up is the last mm, the bare core
     const strained = look.cut.tool === 'torn' && !foam ? byLevel([0.8, 0.72, 0.6, 0.4, 0], skill) * (0.55 + 0.75 * soft) * (0.5 + 0.5 * smooth(0.2, 0.3, paper.stiffness)) * (0.3 + 0.7 * big) : 0, sloped = Math.min(20, 0.75 * c.most), stood = Math.min(strained, 0.035 * sloped);
+    const ups = strained > 0 ? upAt(p, c, mm, skill) : [], least = LEAST + 0.3 * (unit(p.seed, p.key, 'least') - 0.5), bends = 0.5 + 0.5 * smooth(0.2, 0.3, paper.stiffness);
     // how far it is to where the glue holds
     const from = (u: number, v: number): number => (foam ? 0 : Math.max(0, at(c.free, c, u, -v) - 0.4));
     const lies: Lies = (u, v, edgeMm) => {
@@ -282,7 +314,11 @@ export const LIFE: PhotoShape = {
       // no hand smooths a loose part down everywhere: soft swells some centimetres long. Where the glue holds, the sheet TOUCHES
       z += off * swell * Math.max(0, 0.35 + 0.62 * fbm2D(u, v, seed ^ 0x1f7, long, 2));
       if (tips) z += tips(u, -v);
-      if (strained > 0) z += (stood * (1 - smooth(0, sloped, at(c.deep, c, u, -v))) + 0.25 * strained * Math.max(0, 1 - Math.max(0, edgeMm) / 1.3) ** 2) * 1.35 * smooth(-0.12, 0.5, fbm2D(u, v, seed ^ 0x90d, 17, 2));
+      if (strained > 0) {
+        let own = (stood * (1 - smooth(0, sloped, at(c.deep, c, u, -v))) + 0.25 * strained * Math.max(0, 1 - Math.max(0, edgeMm) / 1.3) ** 2) * OFF * smooth(least, least + 0.25, fbm2D(u, v, seed ^ 0x90d, 28, 2));
+        for (const s of ups) own = Math.max(own, bends * s.high * Math.max(0, 1 - (Math.sqrt((u - s.u) ** 2 + (v - s.v) ** 2 + 4) - 2) / s.far) ** 1.3);
+        z += own;
+      }
       if (stands > 0 && edgeMm < band) z += stands * (1 - Math.max(0, edgeMm) / band) ** 1.7 * smooth(0.02, 0.34, fbm2D(u, v, seed ^ 0x4e9, 34, 2));
       if (wet > 0.01) {
         const a = u * gc + v * gs, b = -u * gs + v * gc;

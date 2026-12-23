@@ -20,7 +20,7 @@ import type { RenderInput, RenderLayer } from '../../render/contracts';
 import { effectiveDefault } from '../../state/pieceDefaults';
 import { hashSeed } from '../../util/random';
 import { fieldAt, hotLayer, layerFields, pieceField, pieceStrings, type GlueHand, type HeightField } from './glueField';
-import { hotSimGeneration } from '../../glue/hotSim/cache';
+import { hotSettleKey, hotSimGeneration } from '../../glue/hotSim/cache';
 import { groundUnder, isGlueMesh, meshGlue, meshThreads, planGlue, type Affine, type GlueMesh, type Plan } from './glueMesh';
 import type { Grid } from './heightfield';
 import type { Rim } from './rim';
@@ -173,8 +173,10 @@ export function glueSolids(site: GlueSite): Solid3D[] {
   let m = slots.get(slot);
   const maker = !piece && l.kind === 'glue' ? handOf(site, l, ppm) : undefined;
   if (maker === null) return [];
-  // (a photo takes the slowly laid hot glue where it is there: made again when more of it has come, glue/hotSim/cache.ts)
-  const fieldKey = `${type}|${ppm}|${wet}|${piece ? piece.version : `${l.seed}|${maker?.key}`}${site.photo && type === 'hot-glue' ? `|${hotSimGeneration()}` : ''}`;
+  // (a photo takes the slowly laid hot glue where it is there: made again when more of it has come; the other views as their
+  // glue settles onto its slow shape, glue/hotSim/cache.ts)
+  const settle = type !== 'hot-glue' ? '' : site.photo ? `|${hotSimGeneration()}` : piece ? '' : `|${hotSettleKey(l.id)}`;
+  const fieldKey = `${type}|${ppm}|${wet}|${piece ? piece.version : `${l.seed}|${maker?.key}`}${settle}`;
   if (!m || m.fieldKey !== fieldKey) {
     glueStats.fields++;
     let fields: HeightField[] = [];
@@ -278,7 +280,7 @@ export function glueSolids(site: GlueSite): Solid3D[] {
           // piece's underside: the mesh rounds the roll off into that place, and the roll right beside a piece does not lift
           // the piece that made it. Further out the roll carries what is laid across it.
           mesh.rest = (X, Y, reach) => {
-            const x = (((X - at[4]) * at[3] - (Y - at[5]) * at[2]) / det) / ppm - sim.x0Mm, y = ((-(X - at[4]) * at[1] + (Y - at[5]) * at[0]) / det) / ppm - sim.y0Mm;
+            const x = (((X - at[4]) * at[3] - (Y - at[5]) * at[2]) / det) / ppm - sim.x0Mm - u.x, y = ((-(X - at[4]) * at[1] + (Y - at[5]) * at[0]) / det) / ppm - sim.y0Mm - u.y;
             const i = Math.floor(x / u.cell), j = Math.floor(y / u.cell);
             if (i < 0 || j < 0 || i >= u.w || j >= u.h) return NaN;
             const k = j * u.w + i;

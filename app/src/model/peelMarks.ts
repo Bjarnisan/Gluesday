@@ -25,7 +25,8 @@ const MM_PER_IN = 25.4;
 export const PEEL_SCALE_BAND = 0.13;
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : Number.isFinite(v) ? v : 0);
-const r3 = (v: number): number => Math.round(v * 1000) / 1000;
+// (+ 0: never minus zero, which a file gives back as zero)
+const r3 = (v: number): number => Math.round(v * 1000) / 1000 + 0;
 
 /** Where a piece sat, in card mm: centre, turn and box in its own axes. */
 export interface PeelFootprint {

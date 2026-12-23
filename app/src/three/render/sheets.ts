@@ -7,7 +7,7 @@ import type { Decal3D } from './decals';
 import { litBy } from './litMaterial';
 import { casterFor, glowFor, type FaceColour, type Look } from './look';
 import { inkMaterial, inkTextures, type InkTextures } from './inks';
-import { solidGeometry, solidLook } from './solidLook';
+import { park, solidGeometry, solidLook } from './solidLook';
 import type { LightUniforms } from './lighting';
 import { flawless, sheetNature } from '../../sheet/nature';
 import type { Project } from '../../model/types';
@@ -305,7 +305,8 @@ export class SheetSet {
 
   private freeLook(l: Look): void {
     l.dispose();
-    l.caster?.dispose();
+    // (kept a while as the looks are: glue that settles or is dragged has a new caster in each frame, compiled again if freed)
+    if (l.caster) park(l.caster);
   }
 
   private drop(id: string, e: Entry): void {

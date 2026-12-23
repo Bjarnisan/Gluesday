@@ -13,6 +13,8 @@
  * Offsets: 0 = a given state, -n = n undos from it, +n = n redos from it.
  */
 
+import { MAX_JSON_DEPTH, nestedDeeperThan } from '../limits';
+
 // ===========================================================================
 // Constants
 // ===========================================================================
@@ -688,6 +690,7 @@ export function parseLeft(l: unknown): HistoryLeftOut | undefined {
 /** Top-level check of history.json. Steps are validated lazily, one by one, while restoring. */
 export function parseHistoryFile(text: string, projectJson: Uint8Array): { file: HistoryFileV1; problem: null } | { file: null; problem: string } {
   if (text.length > FILE_HISTORY_READ_MAX_BYTES) return { file: null, problem: 'the saved history is too big to read' };
+  if (nestedDeeperThan(text, MAX_JSON_DEPTH)) return { file: null, problem: 'the saved history is damaged (nested too deeply)' };
   let j: unknown;
   try {
     j = JSON.parse(text);

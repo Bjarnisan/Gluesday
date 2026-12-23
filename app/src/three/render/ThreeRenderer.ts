@@ -35,6 +35,7 @@ import { liesOnMat, matInPicture, paintMatUnder } from '../../render/deskSheet';
 import { photographTilted, wholeWindow } from '../../render/tiltedLook';
 import { computeLight } from '../../render/light';
 import { DeskThings } from './desk';
+import { hotSlowReady, slowShapePending } from '../../glue/hotSim/cache';
 import type { DeskTop } from '../../desk/top';
 
 /** Passes of a settled viewport picture, of a kept export, of a small preview and of a viewport native-raster picture. */
@@ -276,6 +277,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   /** The scene, its painted films as sharp as `pxPerMm` asks for, and the light on it. */
   private sceneFor(input: RenderInput, light: LightInfo, camera: [number, number, number], pxPerMm: number): Scene3D {
     const t0 = performance.now();
+    // (hot glue whose slow shape is still being worked out: a file waits for it, render/onItsWay.ts)
+    if (slowShapePending(input.layers.map((rl) => rl.layer.id))) this.lack('the slow shape of the hot glue', hotSlowReady());
     const old = this.scene;
     const { pose } = this;
     const key = super.sceneKey(input, 0);

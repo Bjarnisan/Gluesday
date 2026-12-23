@@ -313,13 +313,17 @@ Live quality is untouched: its meshes are the same to the last bit. With quality
 - The cut side of a burnt card is charred wherever the outline is no longer the card's own (`fromScene3d.ts` `charredWall`).
 - Thread and yarn have light and grooves painted in; traced light darkened them a second time. `craft.ts` `evened` takes most of the painted shade back,
   and their sides are whole (the soft rim of the picture, drawn down the sides, was a comb of white lines).
-- In a photo yarn is no picture any more (`yarn.ts`): three plies (cord) or four (wool) wound round each other, each with strands that turn the other way, and
-  hairs on all sides that rest on the card, and a nap of short fibres along the strands (without it the plies looked like modelling clay). It lies along the line
-  the other views draw (`yarnLines` in `craftbox/sprites.ts`), but no bend is tighter than about its own width: short kinks go, wide bends stay. Real yarn on a card is
-  about 3.4 mm thick (the sheet taken for US letter), with ridges 0.6 of that apart, dull, and hardly hairy from where one looks at a card (reference 11).
-  Ours were 2.5 widths apart before. How many hairs, and how deep the grooves are, is by eye.
-- White glue squeezed out beside it (`squeezed.ts`): a long bead on one side, only from a hand below about Weekend crafter, where Standard paints its dabs. It is a
-  bead like all other wet white glue: domed, pressed flat under the plies themselves (under the yarn's old relief, which is wider, a crushed strip of it stayed in sight), with that material. How steeply it meets the paper has no rule of its own.
+- In a photo yarn is no picture any more (`yarn.ts`): plies wound round each other, each with strands that turn the other way, a nap of short fibres along them,
+  and hairs on all sides that rest on the card. It lies along the line the other views draw (`yarnLines` in `craftbox/sprites.ts`), but no bend is tighter than
+  about its own width: short kinks go, wide bends stay. Measured in real photos (references 07, 11, 12, 18): about 3.4 mm thick (the sheet taken for US letter),
+  dull, ridges about 0.8 of that apart at some 30 degrees to it, in some wools hardly there, and from where one looks at a card no single hair is seen.
+  Wool is no rope: six loose plies whose twist drifts and which swell and thin out. Cord is three hard, even plies, ridges 0.6 of its width apart.
+  How much the twist drifts, how many hairs, and how deep the grooves are, is by eye.
+- Each ply carries a picture of fibres made in code (`yarnFibres`), wound along with its strands; the colour is divided by its mean, so the yarn keeps its own.
+  Without it the plies looked like modelling clay. Where yarn is cut the plies are closed. Burnt yarn stays the old picture: only that knows what the fire took.
+- White glue squeezed out beside it (`squeezed.ts`): a long, flat bead on one side, 5 to 16 mm as on the real letter K, only from a hand below about Weekend
+  crafter, where Standard paints its dabs. Its foot meets the paper at some 20 to 25 degrees, which is a guess, not a measurement. It is pressed flat under the
+  plies themselves: under the yarn's old relief, which is wider, a crushed strip of it stayed in sight.
 - The burr's inner flank looks back over the face. Its normals must follow the winding, not "outwards": faces are one-sided, so a wrong
   one is a hole, seen as broken white lines along the cut.
 - `scripts/raytrace-shape.mjs` shoots close-ups in either quality under a low lamp.
@@ -355,7 +359,7 @@ with the processor almost fully taken by other programs; they have not been repe
   the card as bright as by day (`EVENING`, 0.5 to 0.6 stops less with a lamp, candles or a fire as the main light; a dark card loses a third of that,
   or dark letters on it would be lost). The card's own Exposure comes on top (`exposureOf`); before, a photo ignored it.
 - **Light from shot to shot** (`casual.ts` `lightOf`, `ShotLight` in `light.ts`). A card's first shot is a window with its room (`hard` 0.35 to 0.6, 8 to 15 % of the light from the room, as low as before: 86 % of the
-  relief that a bare lamp gave on white card). About half of the others are
+  relief that a bare lamp gave on white card). The others get at least 5 % from the room by day (`ROOM_LEAST`); by lamp it may be less. About half of the others are
   `hard`: the main light is smaller and lower. In every shot the studio's three lamps overhead and the room give less than the Light tab says, in a hard one
   hardly anything, and the main light gives what they lose, so white paper stays as light. Reason, measured beside a real card of coloured paper: 40 % of
   the edges there are darker than half. The same card, glued as the program glues it, had 6 % under the studio light; without the lamps overhead
@@ -565,9 +569,13 @@ curved patch with the height, slope and bend of the triangle the eye looks throu
 if it lay bare, and glue looked like grey foil laid on it. `LENS_ROUND` is light that gets there by other ways, fitted to the darkest place in real beads (0.53 to 0.58 of the
 paper beside them). The fibres under clear glue keep 0.6 of their relief (`WET_RELIEF`), and the noise filter knows them. A cut edge that stands in glue gets less light
 (`LENS_WALL`). Read off videos of glue on brown, pale and printed paper: docs/research/HOT_GLUE_ON_PAPER.md.
+Bare coloured paper is soaked where hot glue ran into it, so its dye shows deeper and warmer (`SOAKED`, on kraft fitted to the same videos); coated paper is not. The glue is
+drawn right from its outline, and its shadow begins there at nothing (`HOT_FOOT`): what was not drawn, or hovered a hair over the card, still cast a shadow and left a dark
+line round every pool. The waves in its skin are slow ones: waves that bend quicker than the bead itself break a mirrored window into scraps.
 A long thread is not clear like the body: drawn thin it cools at once and turns whitish. So it scatters a share of the light whatever its thickness (`THREAD_MILK`, more in
-some stretches than in others), lets only part through (`THREAD_PASS`) and has a shadow. Fitted to threads of clear glue in a photo (reference 06): 1.8 to 3.2 times as light as
-wood, 0.8 times as light as pale tape. In a photo of hot glue: 1.6 to 3.0 on dark green, 0.77 to 0.84 on white. Those real threads were not hot glue: no photo shows such close up.
+some stretches than in others), lets nearly all through (`THREAD_PASS`) and has a shadow. One light line runs along the side of the lamp (`THREAD_LINE`), wider than a real
+lamp would draw it, so that a thread as thin as a hair can be seen from above as well. First fitted to threads of clear glue in a photo (reference 06): 1.8 to 3.2 times as light as
+wood, 0.8 times as light as pale tape. Ours were made clearer after that, by eye. Those real threads were not hot glue: no photo shows such close up.
 
 By candlelight and at the fireside a small flame
 lights a tall streak on the wall above it (`GLEAM_STREAK` in `gleam.ts`); glossy paper mirrors that, drawn wide since it is never quite even (`gleamWave`).

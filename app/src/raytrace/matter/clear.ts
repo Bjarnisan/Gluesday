@@ -102,6 +102,7 @@ fn lensLight(p: vec3f, w: vec3f) -> f32 {
   return mix(min(5.0, there * (1.0 - fresnel(c, 1.0 / 1.49)) / 0.96 * c / (n.z * w.z) * gather), 1.0, LENS_ROUND);
 }
 const CREPE_HIGH = 0.16;   // mm, the ridges of masking tape
+const HOT_FOOT = 0.25;   // mm from the outline over which hot glue's shadow comes to its full strength. ESTIMATE
 const HOT_THROWN = 0.7;   // of the light that would go straight on through its steep flank: it goes aside instead, so there is a soft shadow behind it
 const HOT_CLEAR = 2.0;    // mm: hot glue thinner than this is clear (video on paper: fibres and specks are seen right through, reference 06b)
 const HOT_HAZE = 0.2;     // per mm: light its haze turns aside on its way through (EVA: some mm from one turn to the next)
@@ -163,8 +164,9 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
       n = normalize(n - vec3f(cockled * cockle(at) + matTap(F, at, 0.0).slope, 0.0)); alpha = mix(0.36, M.mat, sqrt(body)); skin = mix(0.15, 1.0, body); touch_ *= ramp(0.0, 0.07, deep);
     } else if (!gel && M.wall > 0.0) {
       // hot glue sets from outside in: a skin that is drawn into slow waves, glossy where it stayed smooth and dull where it was stretched or touched
-      let dull = ramp(0.42, 0.66, 0.6 * vnoise(at * 0.33 + 5.0) + 0.4 * vnoise(at * 1.2 + 9.0)); alpha = select(mix(M.mat, 0.06, dull), THREAD_ROUGH, uv.y > 50.0);
-      n = normalize(n - vec3f(0.06 * cockle(at * 2.1) + 0.09 * cockle(at * 5.3) + 0.015 * dull * cockle(at * 9.0), 0.0));
+      let dull = ramp(0.42, 0.66, 0.6 * vnoise(at * 0.33 + 5.0) + 0.4 * vnoise(at * 1.2 + 9.0)); alpha = select(mix(M.mat, 0.045, dull), THREAD_ROUGH, uv.y > 50.0);
+      // (slow ones: waves that bend quicker than the bead itself break a mirrored lamp into scraps, and it looked like a scratched patch)
+      n = normalize(n - vec3f(0.06 * cockle(at * 0.8) + 0.008 * cockle(at * 2.1), 0.0));
     }
   } else {
     let q = (uv - (*m).fibre.xy) / (*m).fibre.zw;
@@ -262,8 +264,9 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
 
 /** In filmAt(): what a clear body takes from light that passes on its way to a lamp. No more than its skin mirrors and its milk stops (hot glue's sends most of it on).
  *  Only where the eye sees glue too: the shade of a rim that was not drawn lay on bare paper, an even dark line along the outline.
+ *  Hot glue's mesh hovers a hundredth of a millimetre over the card, so its foot would shade a hair's breadth of bare paper beside it: the shadow begins at nothing on the outline.
  *  A thread is a round rod: a lens that throws much of the light aside, so it has a shadow, clear as it is (THREAD in ./field.ts). */
-export const CLEAR_DIMS = /* wgsl */ `${WOOL_DIMS}/*?clear*/  if (matter[tris[i].mat & MAT_IX].kind == 2.0) { if (A.v0 > 50.0) { return vec4f(0.0, 0.0, 0.0, 0.5); } let w = 1.0 - u - v; if (!drawn(A.u0 * w + A.u1 * u + A.u2 * v, A.v0 * w + A.v1 * u + A.v2 * v, matter[tris[i].mat & MAT_IX].wall)) { return vec4f(0.0); } let thrown = HOT_THROWN * select(0.0, ramp(0.05, 0.6, 1.0 - normalize(A.n0 * (1.0 - u - v) + A.n1 * u + A.n2 * v).z), matter[tris[i].mat & MAT_IX].wall > 0.0); return vec4f(0.0, 0.0, 0.0, (*m).relief.y * (1.0 - (1.0 - thrown) * 0.94 * exp(-matter[tris[i].mat & MAT_IX].free * select(1.0, 0.25, matter[tris[i].mat & MAT_IX].wall > 0.0) * max(0.0, A.u0 * (1.0 - u - v) + A.u1 * u + A.u2 * v)))); }/*!*/
+export const CLEAR_DIMS = /* wgsl */ `${WOOL_DIMS}/*?clear*/  if (matter[tris[i].mat & MAT_IX].kind == 2.0) { if (A.v0 > 50.0) { return vec4f(0.0, 0.0, 0.0, 0.5); } let w = 1.0 - u - v; if (!drawn(A.u0 * w + A.u1 * u + A.u2 * v, A.v0 * w + A.v1 * u + A.v2 * v, matter[tris[i].mat & MAT_IX].wall)) { return vec4f(0.0); } let thrown = HOT_THROWN * select(0.0, ramp(0.05, 0.6, 1.0 - normalize(A.n0 * (1.0 - u - v) + A.n1 * u + A.n2 * v).z), matter[tris[i].mat & MAT_IX].wall > 0.0); let foot = select(1.0, ramp(0.0, HOT_FOOT, A.v0 * w + A.v1 * u + A.v2 * v), matter[tris[i].mat & MAT_IX].wall > 0.0); return vec4f(0.0, 0.0, 0.0, foot * (*m).relief.y * (1.0 - (1.0 - thrown) * 0.94 * exp(-matter[tris[i].mat & MAT_IX].free * select(1.0, 0.25, matter[tris[i].mat & MAT_IX].wall > 0.0) * max(0.0, A.u0 * (1.0 - u - v) + A.u1 * u + A.u2 * v)))); }/*!*/
 `;
 
 /** In the loop over the films a ray passes, first thing: `F` is the triangle, `h` the hit. */
