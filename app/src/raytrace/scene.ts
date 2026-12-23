@@ -11,6 +11,7 @@
  */
 import type { Mark } from './matter/nature';
 import type { Nature, White } from '../model/pulp';
+import type { PaperTypeId } from '../model/types';
 import type { Sky } from './photo/light';
 import type { MatterId } from './matter/table';
 
@@ -193,6 +194,12 @@ export interface RtPaper {
   /** Undyed specks of a deep coloured sheet (three/material/params.ts). */
   specks?: number;
   fleckTint: V3;
+  /** A paper with a structure of its own (three/material/paperTiles.ts: washi's strands, crepe's ridges, flecks): its id. Its relief is then `tooth`. */
+  own?: PaperTypeId;
+  /** And what keeps such a sheet at its own colour, whatever the strands and flecks add (paperTiles.ts tileTone). */
+  ownTone?: number;
+  /** Which way its strands and ridges run on the table, radians. */
+  grain?: number;
   /** Darkening of the valleys. */
   cavity?: number;
   crumple: { tileMm: number; slope: number };

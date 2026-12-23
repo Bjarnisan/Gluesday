@@ -35,7 +35,7 @@ export type Character = 'fibrous' | 'streaky' | 'smooth';
  * The others are ESTIMATES beside these two. share: for a green sheet. clouds: smooth card has weaker slow clouds than its kind has in 3D paper.
  */
 const PULP: Partial<Record<string, { share: number; mm: number; clouds?: number }>> = {
-  construction: { share: 0.036, mm: 1.7 }, handmade: { share: 0.036, mm: 2 }, recycled: { share: 0.03, mm: 1.7 }, kraft: { share: 0.028, mm: 1.7 }, cardboard: { share: 0.024, mm: 1.7 },
+  construction: { share: 0.036, mm: 1.7 }, handmade: { share: 0.036, mm: 2 }, recycled: { share: 0.018, mm: 1.2 }, kraft: { share: 0.028, mm: 1.7 }, cardboard: { share: 0.024, mm: 1.7 },
   cardstock: { share: 0.033, mm: 0.42, clouds: 0.5 }, newspaper: { share: 0.02, mm: 1.7 }, tissue: { share: 0.016, mm: 1.7 }, parchment: { share: 0.016, mm: 2 }, printer: { share: 0.015, mm: 1 }, watercolor: { share: 0.014, mm: 1.7 },
   washi: { share: 0.012, mm: 3 }, crepe: { share: 0.01, mm: 2.5 },
 };

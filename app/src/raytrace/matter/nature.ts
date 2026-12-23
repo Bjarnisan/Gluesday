@@ -118,8 +118,10 @@ fn streaks(M: Matter, p: vec2f) -> f32 {
 }
 /** Clumps of pulp, longer along the way of the machine: about 1 (standard deviation) in each octave, less in the largest (model/pulp.ts). */
 fn flocs(M: Matter, p: vec2f, mm: f32) -> f32 {
-  let c = cos(M.nature.z); let s = sin(M.nature.z); let q = vec2f((c * p.x + s * p.y) / 1.35, c * p.y - s * p.x) + 61.0 * fract(M.seed * 3.31); var o = 0.0;
-  for (var k = 0; k < 4; k++) { let n = f32(k); o += vec4f(0.34, 0.7, 1.15, 1.35)[k] * (vnoise((select(q, q * mat2x2f(0.8, 0.6, -0.6, 0.8), k % 2 == 1)) / (mm * vec4f(2.2, 1.03, 0.49, 0.235)[k]) + 17.0 * n) - 0.5); }
+  let c = cos(M.nature.z); let s = sin(M.nature.z); var q = vec2f((c * p.x + s * p.y) / 1.35, c * p.y - s * p.x) + 61.0 * fract(M.seed * 3.31); var o = 0.0;
+  // (their outlines wander: the squares of the noise showed as a weave)
+  q += mm * 0.9 * (vec2f(vnoise(q / (0.8 * mm) + 3.0), vnoise(q / (0.8 * mm) + 83.0)) - 0.5);
+  for (var k = 0; k < 4; k++) { let n = f32(k); o += vec4f(0.34, 0.7, 1.15, 1.35)[k] * (vnoise((q * mat2x2f(cos(n), sin(n), -sin(n), cos(n))) / (mm * vec4f(2.2, 1.03, 0.49, 0.235)[k]) + 17.0 * n) - 0.5); }
   return 4.7 * o;
 }
 /** White paper at a point, times its colour: its own shade, lighter and darker and yellower clouds, and glue that shows through from below. */

@@ -15,7 +15,7 @@ import { backPage } from './matter/backPage';
 import { natureOf, whiteOf } from '../model/pulp';
 import { dabsOf, marksOf, pencilAt, traced } from './matter/nature';
 import { matterOf } from './matter/table';
-import { paperDetailOf } from './paper';
+import { paperDetailOf, withOwn } from './paper';
 import type { RtMaterial, RtPrint, RtTexture, V3 } from './scene';
 
 const v3 = (a: readonly number[]): V3 => [a[0], a[1], a[2]];
@@ -42,7 +42,22 @@ function boxOf(s: Sheet3D): [number, number, number, number] {
   return b;
 }
 
-const DYED_THROUGH: ReadonlySet<string> = new Set(['cardstock', 'printer', 'watercolor']);
+/** Which way a sheet's grain runs on the table: its mesh carries mm along the grain (three/scene3d/types.ts paperMm). */
+export function grainOf(mesh: Pick<Sheet3D['mesh'], 'position' | 'paperMm' | 'edgeMm'>): number {
+  const P = mesh.position, S = mesh.paperMm, n = P.length / 3;
+  // (fibres that stick out of a tear lie as they like: three/scene3d/fringe.ts)
+  const inside = (i: number): boolean => mesh.edgeMm[i] > 0;
+  let far = 0, side = 0, most = 0;
+  for (let i = 1; i < n; i++) { const d = Math.hypot(P[3 * i] - P[0], P[3 * i + 1] - P[1]); if (d > most && inside(i)) (most = d), (far = i); }
+  const ax = P[3 * far] - P[0], ay = P[3 * far + 1] - P[1];
+  let det = 0;
+  for (let i = 1; i < n; i++) { const d = ax * (P[3 * i + 1] - P[1]) - ay * (P[3 * i] - P[0]); if (Math.abs(d) > Math.abs(det) && inside(i)) (det = d), (side = i); }
+  if (!det) return 0;
+  const bx = P[3 * side] - P[0], by = P[3 * side + 1] - P[1], a = S[2 * far] - S[0], b = S[2 * side] - S[0];
+  return Math.atan2((ax * b - bx * a) / det, (a * by - b * ay) / det);
+}
+
+const DYED_THROUGH: ReadonlySet<string> = new Set(['cardstock', 'printer', 'watercolor', 'watercolor-smooth', 'watercolor-rough', 'laid', 'linen']);
 /** Photo quality: light that gets through a sheet of copy paper (80 g), one way. Over black it is 90 to 92 % as light as over a pile of itself (its opacity), which makes 0.15 to 0.17. */
 const COPY_T = 0.17;
 const wideOf = (b: readonly number[]): number => Math.min(b[2] - b[0], b[3] - b[1]);
@@ -187,7 +202,7 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
   const surface = (side: 'front' | 'back' | 'wall'): Omit<RtMaterial, 'color'> => {
     const p = paperPbr(m.gloss === m.paper.gloss ? m.paper : { ...m.paper, gloss: m.gloss }, side, { thicknessMm: m.thicknessMm, print, ...(side === 'front' ? { pale, lum } : {}) });
     const coated = p.coatSigmaUm > 0;
-    const paper = side === 'wall' ? undefined : paperDetailOf(p, m.seed);
+    const paper = side === 'wall' ? undefined : withOwn(paperDetailOf(p, m.seed), m.paper.id, p, side === 'back' ? v3(m.backColor) : own ?? v3(m.faceColor), () => grainOf(s.mesh));
     if (paper && p.metalness > 0) paper.crumple.slope *= FOIL_CRUMPLE;
     if (paper && nature) (paper.nature = nature), (paper.white = white && { ...white, dabs: side === 'front' ? dabs : 0 }), side === 'front' && (paper.marks = marks);
     return {

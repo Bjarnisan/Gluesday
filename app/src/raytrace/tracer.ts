@@ -10,7 +10,9 @@
 import { gutterFor, packAtlas, withGutter, type AtlasSlot } from './atlas';
 import { packSheets, type PackedSheets } from './pack';
 import { flatWhite, luminance, type RtCamera, type RtMaterial, type RtScene, type RtTexture } from './scene';
-import { paperLevels, paperLevelsFrom } from './paper';
+import { SHARED_LAYERS, ownLevels, paperLevels, paperLevelsFrom } from './paper';
+import { FORM_CELLS } from '../three/material/textures';
+import type { PaperTypeId } from '../model/types';
 import { breathe, heavy } from './photo/heavy';
 import { PHOTO_PRESENT_WGSL } from './photo/wgsl';
 import { matsFrom, PhotoMatter } from './matter/photoMatter';
@@ -99,7 +101,9 @@ export class RayTracer {
   private bind: GPUBindGroup | null = null;
   private readonly matter: PhotoMatter | null = null;
   private readonly params: GPUBuffer;
-  private readonly paper: GPUTexture;
+  private paper: GPUTexture;
+  /** Papers with a structure of their own that `paper` holds, behind what all share, and how wide their clouds are, mm. */
+  private owns = new Map<PaperTypeId, number>();
   private readonly paperSampler: GPUSampler;
   private row = 0;
   private spp = 1;
@@ -125,12 +129,7 @@ export class RayTracer {
     }
     this.params = device.createBuffer({ size: PARAMS_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.paperSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat' });
-    const levels = paperLevels();
-    this.paper = device.createTexture({ size: [1024, 1024, levels.length], mipLevelCount: levels[0].length, format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-    levels.forEach((l, layer) => l.forEach((data, mipLevel) => {
-      const n = 1024 >> mipLevel;
-      device.queue.writeTexture({ texture: this.paper, mipLevel, origin: [0, 0, layer] }, data, { bytesPerRow: n * 4 }, [n, n]);
-    }));
+    this.paper = this.paperTexture(paperLevels());
     void device.lost.then((i) => {
       if (i.reason === 'destroyed') return;
       this.lost = i.message || 'the graphics device was lost';
@@ -238,6 +237,26 @@ export class RayTracer {
     return { atlas, slots, pages };
   }
 
+  private paperTexture(levels: Uint8Array<ArrayBuffer>[][]): GPUTexture {
+    const texture = this.device.createTexture({ size: [1024, 1024, levels.length], mipLevelCount: levels[0].length, format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    levels.forEach((l, layer) => l.forEach((data, mipLevel) => {
+      const n = 1024 >> mipLevel;
+      this.device.queue.writeTexture({ texture, mipLevel, origin: [0, 0, layer] }, data, { bytesPerRow: n * 4 }, [n, n]);
+    }));
+    return texture;
+  }
+
+  /** Papers with a structure of their own: theirs is added when a card first has one. */
+  private bringOwn(materials: readonly RtMaterial[]): void {
+    const more = new Map<PaperTypeId, number>();
+    for (const { paper: p } of materials) if (p?.own && !this.owns.has(p.own)) more.set(p.own, p.form.tileMm / FORM_CELLS);
+    if (!more.size) return;
+    this.owns = new Map([...this.owns, ...more]);
+    const old = this.paper;
+    this.paper = this.paperTexture([...paperLevels(), ...[...this.owns].flatMap(([id, mm]) => ownLevels(id, mm))]);
+    old.destroy();
+  }
+
   /** Lamps, room, materials and their pictures, uploaded. */
   private lookOf(scene: RtScene, ready?: Pictures): { scn: GPUBuffer; atlas: GPUTexture; room: GPUTexture; pages: number; bytes: number; textureMs: number } {
     const dev = this.device;
@@ -284,6 +303,7 @@ export class RayTracer {
       scn.set([...l.center, w, ...l.u, area, ...l.v, 0, ...l.dir, l.shape ?? 0, ...l.radiance, 0], o);
     });
     this.lightPower = power;
+    this.bringOwn(scene.materials);
     this.matter?.setMaterials(scene.materials);
     scene.materials.forEach((asIs, k) => {
       const m = this.matter ? photoMaterial(asIs) : asIs;
@@ -295,10 +315,10 @@ export class RayTracer {
         scn.set([s.x / PAGE, s.y / PAGE, t.width / PAGE, t.height / PAGE], o + 4);
       }
       scnI[o + 8] = t ? slots[m.texture!].page : -1;
-      scn.set([m.thicknessMm, m.roughness, m.f0, m.tooth, m.metal ?? 0, m.netColor ? 1 : 0, m.paper ? 1 : 0], o + 9);
+      scn.set([m.thicknessMm, m.roughness, m.f0, m.paper?.own ? -8 - (m.paper.grain ?? 0) : m.tooth, m.metal ?? 0, m.netColor ? 1 : 0, !m.paper ? 0 : m.paper.own ? SHARED_LAYERS + 1 + 2 * [...this.owns.keys()].indexOf(m.paper.own) : 1], o + 9);
       const p = m.paper;
       if (p) scn.set([p.fibre.tileMm, p.fibre.slope, p.fibre.diffuse, p.fibre.cv, p.tooth.tileMm, p.tooth.slope, p.tooth.diffuse, p.crumple.slope,
-        p.form.tileMm, p.form.mottleCv, p.form.blotchCv, p.form.glossMottle, p.lightFibres, p.darkFlecks, p.specks ?? 0, p.crumple.tileMm, ...p.fleckTint, p.seed], o + 16);
+        p.own ? p.ownTone ?? 1 : p.form.tileMm, p.form.mottleCv, p.form.blotchCv, p.form.glossMottle, p.lightFibres, p.darkFlecks, p.specks ?? 0, p.crumple.tileMm, ...p.fleckTint, p.seed], o + 16);
       if (m.film) scn.set([...m.film.crop, m.film.under ? 1 : 0, 0, m.film.loose ?? 0], o + 16);
       else if (m.body) {
         scn.set([m.opacity ?? 1, ...m.body.veil, ...m.body.absorb, m.body.flank], o + 21);

@@ -34,13 +34,35 @@ fn foilPatch(p: vec2f) -> vec4f {
 }
 /** The paper seen from px mm per pixel: slopes for the sheen (xy) and the diffuse light (zw), colour and gloss changes. */
 struct Detail { slope: vec4f, crumple: vec2f, h: vec2f, form: f32, rest: f32, dye: f32, light: f32, dark: f32, gloss: f32 };
+/**
+ * Where a paper's structure comes from. Most share one tooth and one set of clouds. m.paper over 1: washi, crepe and such have a tile of their own
+ * (paper.ts ownLevels), layers m.paper - 1 and the next, as wide as the tooth; m.form.x is then what keeps the sheet at its own colour.
+ * m.tooth is -8 less the angle its grain lies at. Its second copy is turned 6 degrees only: strands and ridges keep their direction (three/material/glsl.ts P_OWN). A quarter more: one copy.
+ */
+struct Weave { tooth: i32, clouds: i32, mm: f32, turn: mat2x2f, size: f32, a: f32, b: f32, own: bool, grain: mat2x2f };
+fn weaveOf(m: Mat) -> Weave {
+  if (m.paper < 1.5) { return Weave(1, 2, m.form.x, mat2x2f(0.8, 0.6, -0.6, 0.8), 0.61, 0.7071, 0.7071, false, mat2x2f(1.0, 0.0, 0.0, 1.0)); }
+  let c = cos(m.tooth + 8.0); let s = -sin(m.tooth + 8.0);
+  let once = fract(m.paper) > 0.1; let L = i32(m.paper) - 1;
+  return Weave(L, L + 1, m.relief.x, mat2x2f(0.9945, 0.1045, -0.1045, 0.9945), 0.77, select(0.7071, 1.0, once), select(0.7071, 0.0, once), true, mat2x2f(c, -s, s, c));
+}
+/** Paler and darker than the sheet, 0 to 1: strands, ridge tops and troughs, flecks. */
+fn strandsAt(m: Mat, W: Weave, q: vec2f, px: f32) -> vec2f {
+  let a = pTap(q, W.mm, W.clouds, px).gb;
+  if (!W.own || W.b == 0.0) { return a; }
+  return max(a, 0.85 * pTap(W.turn * q, W.mm * W.size, W.clouds, px).gb);
+}
+fn withStrands(m: Mat, W: Weave, col: vec3f, light: f32, dark: f32) -> vec3f {
+  // (washi's strands are white bark, whatever the sheet is dyed: as Standard's, render/shaders/piece.ts lightC)
+  return mix(col, select(pow(max(col, vec3f(1e-4)), vec3f(0.75)), 0.45 + 0.55 * col, W.own), min(light, 1.0)) * mix(vec3f(1.0), m.fleck.rgb, dark) * select(1.0, m.form.x, W.own);
+}
 fn paperDetail(m: Mat, p: vec2f, px: f32) -> Detail {
   let R = mat2x2f(0.8, 0.6, -0.6, 0.8);
   let q = p + fract(m.fleck.w * vec2f(7.13, 13.7)) * 97.0;
-  let tF = pTap(q, m.fibre.x, 0, px); let tT = pTap(q, m.relief.x, 1, px); let tU = pTap(R * q, m.relief.x * 0.61, 1, px);
-  let sF = pSlope(tF); let sT = pSlope(tT); let sU = pSlope(tU); let sT2 = (sT + sU * R) * 0.7071;
-  let hF = pH(tF.a); let hT = (pH(tT.a) + pH(tU.a)) * 0.7071;
-  let tM = pTap(q, m.form.x, 2, px); let form = pH(tM.r); let blotch = pH(pTap(R * q, m.form.x * 1.7, 2, px).a);
+  let tF = pTap(q, m.fibre.x, 0, px); let W = weaveOf(m); let w = W.grain * q; let tT = pTap(w, m.relief.x, W.tooth, px); let tU = pTap(W.turn * w, m.relief.x * W.size, W.tooth, px);
+  let sF = pSlope(tF); let sT = pSlope(tT); let sU = pSlope(tU); let sT2 = (sT * W.a + sU * W.turn * W.b) * W.grain;
+  let hF = pH(tF.a); let hT = pH(tT.a) * W.a + pH(tU.a) * W.b;
+  let form = pH(pTap(w, W.mm, W.clouds, px).r); let blotch = pH(pTap(R * w, W.mm * 1.7, W.clouds, px).a); let tM = strandsAt(m, W, w, px);
   var d: Detail;
   d.h = vec2f(hF, hT); d.form = form; d.crumple = vec2f(0.0);
   d.slope = vec4f(sF * m.fibre.y + sT2 * m.relief.y, sF * (m.fibre.y * m.fibre.z) + sT2 * (m.relief.y * m.relief.z));
@@ -55,7 +77,7 @@ fn paperDetail(m: Mat, p: vec2f, px: f32) -> Detail {
     d.crumple = c; d.slope += vec4f(c, c); d.rest += m.relief.w * m.relief.w * (0.64 * pRest(tC, c1) + 0.36 * pRest(tD, c2));
   }
   d.dye = m.form.y * form + m.form.z * blotch - m.fibre.w * (hF + 0.25 * hT);
-  d.light = tM.g * m.incl.x; d.dark = min(1.0, tM.b * m.incl.y); d.gloss = clamp(1.0 + m.form.w * 0.5 * form, 0.6, 1.6);
+  d.light = tM.x * m.incl.x; d.dark = min(1.0, tM.y * m.incl.y); d.gloss = clamp(1.0 + m.form.w * 0.5 * form, 0.6, 1.6);
   return d;
 }
 fn basis(n: vec3f) -> mat3x3f {
@@ -257,7 +279,7 @@ fn surfaceAt(m0: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b:
     // dye follows the fibre mass: more fibre is darker and more saturated, so the change is an exponent; white stays white
     let od = max(-log(max(dot(col, vec3f(0.2126, 0.7152, 0.0722)), 1e-3)), 0.35);
     col = pow(max(col, vec3f(1e-4)), vec3f(clamp(1.0 + q.dye / od, 0.5, 1.5)));
-    col = mix(col, pow(col, vec3f(0.75)), q.light) * mix(vec3f(1.0), m.fleck.rgb, q.dark);
+    col = withStrands(m, weaveOf(m), col, q.light, q.dark);
     ns = normalize(nOut - vec3f(q.slope.xy, 0.0)); nd = normalize(nOut - vec3f(q.slope.zw, 0.0));
     alpha = min(1.0, sqrt(alpha * alpha * q.gloss * q.gloss + q.rest));
     // valleys are a little darker (the mean is 1, so the sheet as a whole is not); three/material darkens the room's light
