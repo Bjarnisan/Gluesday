@@ -15,7 +15,7 @@ var<private> skinN: vec3f;
 var<private> skinA: f32;
 var<private> skinHit: u32;
 /**
- * For the first skin a pixel meets: one number spread evenly over its samples decides all that happens there, what is left of it after one
+ * For the first skins a pixel meets (a thread of glue, and the glue it lies on): one number spread evenly over its samples decides all that happens there, what is left of it after one
  * choice the next, so that mirror, milk and bed get their true shares at once. (A number for each choice left clear tape grainy: the shares
  * are in the colour the noise filter puts back at the end, so it cannot take that noise out.)
  */
@@ -24,7 +24,7 @@ var<private> even: f32;
  *  rim of glue, it runs from 0.2 to 1.2 from sample to sample: a dotted line.) */
 var<private> fair: f32;
 fn chance(p: f32) -> bool {
-  if (over.on != 0u || even < 0.0) { return walkRand() < p; }
+  if (even < 0.0) { return walkRand() < p; }
   let yes = even < p; even = clamp(select((even - p) / max(1e-6, 1.0 - p), even / max(1e-6, p), yes), 0.0, 0.999999); return yes;
 }
 fn fresnel(c: f32, eta: f32) -> f32 {   // eta: index of the side the ray is on over that of the other
@@ -180,8 +180,8 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
   let F = select(skin * fresnel(c, 1.0 / ior), schlick(vec3f(f0), c).x, film);   // (skin: what stands up out of the paper of it)
   let q = clamp(5.0 * F, 0.1, 0.85);
   skinN = n; skinA = select(alpha, max(alpha, k0A), M.kind == 5.0);
-  let first = over.on == 0u; if (chance(q)) { *thr *= F / q; if (first) { fair = F / q; } return 2u; }
-  let past = max(1e-4, (1.0 - F) / (1.0 - q)); *thr *= past; if (first) { fair = past; }
+  if (chance(q)) { *thr *= F / q; fair *= F / q; return 2u; }
+  let past = max(1e-4, (1.0 - F) / (1.0 - q)); *thr *= past; fair *= past;
 /*?chips*/  if (gel) {
     // light is bent on its way in, mirrored by a chip and bent again on its way out; from a steep chip it does not get out at once, but goes from chip to chip until it does: that is the colour between the sparks
     if (k.on && !(wet && walkRand() < 0.35)) {
@@ -210,8 +210,9 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
 }
 `;
 
-/** In filmAt(): what a clear body takes from light that passes on its way to a lamp. No more than its skin mirrors and its milk stops (hot glue's sends most of it on). */
-export const CLEAR_DIMS = /* wgsl */ `${WOOL_DIMS}/*?clear*/  if (matter[tris[i].mat & MAT_IX].kind == 2.0) { return vec4f(0.0, 0.0, 0.0, (*m).relief.y * (1.0 - 0.94 * exp(-matter[tris[i].mat & MAT_IX].free * select(1.0, 0.25, matter[tris[i].mat & MAT_IX].wall > 0.0) * max(0.0, A.u0 * (1.0 - u - v) + A.u1 * u + A.u2 * v)))); }/*!*/
+/** In filmAt(): what a clear body takes from light that passes on its way to a lamp. No more than its skin mirrors and its milk stops (hot glue's sends most of it on).
+ *  A thread is a round rod: a lens that throws much of the light aside, so it has a shadow, clear as it is (THREAD in ./field.ts). */
+export const CLEAR_DIMS = /* wgsl */ `${WOOL_DIMS}/*?clear*/  if (matter[tris[i].mat & MAT_IX].kind == 2.0) { if (A.v0 > 50.0) { return vec4f(0.0, 0.0, 0.0, 0.5); } return vec4f(0.0, 0.0, 0.0, (*m).relief.y * (1.0 - 0.94 * exp(-matter[tris[i].mat & MAT_IX].free * select(1.0, 0.25, matter[tris[i].mat & MAT_IX].wall > 0.0) * max(0.0, A.u0 * (1.0 - u - v) + A.u1 * u + A.u2 * v)))); }/*!*/
 `;
 
 /** In the loop over the films a ray passes, first thing: `F` is the triangle, `h` the hit. */
