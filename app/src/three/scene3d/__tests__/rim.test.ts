@@ -98,6 +98,20 @@ describe('the edge of the card in the scene', { timeout: 90000 }, () => {
     expect((await film(true, false)) / whole).toBeCloseTo(0.5, 1);
   });
 
+  it('glue beside a piece ends at a hole that fire made, also over a table and on a rectangle', async () => {
+    for (const shape of [null, 'heart'] as const) {
+      const under = async (burnt: boolean): Promise<number> => {
+        const p = await card(shape, 0.5, 0.4), { widthPx: W, heightPx: H } = p.canvas, w = 80, h = Math.ceil((w * H) / W), n = w * h;
+        if (burnt) p.burn = encodeBurn({ x0: 0, y0: 0, cell: W / w, w, h, scorch: new Uint8Array(n), melt: new Uint8Array(n), gone: Uint8Array.from({ length: n }, (_, i) => (i % w >= w / 2 ? 255 : 0)) });
+        p.finish = { ...p.finish, showSurface: true };
+        return scene(p).sheets.filter((s) => s.id.endsWith('#under')).reduce((sum, s) => sum + face(s), 0);
+      };
+      const whole = await under(false);
+      expect(whole).toBeGreaterThan(0);
+      expect((await under(true)) / whole).toBeCloseTo(0.5, 1);
+    }
+  });
+
   it('a piece ends at the edge, is not there beside it, or sticks out', async () => {
     // (low on the left of a heart there is no card)
     const whole = face(piece(scene(await card(null, 0.5, 0.5)))!);

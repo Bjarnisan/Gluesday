@@ -354,8 +354,8 @@ const SAG_MM = 0.8, SAG_AT_MM = 40;
 const SHEET_STEP_MM = 2;
 
 export class SceneBuilder {
-  /** A burnt card with nothing under it: all that is left of the card. */
-  private air: { key: string; rings: Ring[] } | null = null;
+  /** A card that fire burnt through: all that is left of it. `bare`: nothing lies under it. */
+  private air: { key: string; rings: Ring[]; bare: boolean } | null = null;
   private crease: CreaseHeights | null = null;
   private photo: PhotoShape | null = null;
   /** (photo) Dents and creases of the card itself. */
@@ -448,7 +448,7 @@ export class SceneBuilder {
     this.cardMm = cardThick;
     this.folds = folds && { sharp: (x, y) => folds.sharp(x, -y), z: bow };
     const rim = (this.rim = rimOf(project)), room = 2 + Math.ceil((beyondCard(project)?.px ?? 0) / ppm);
-    this.air = layoutOf(project).surround === 'cut' && hasHoles(project.burn) ? { key: `air|${hashSeed(project.burn!.data)}|${rim?.key ?? ''}`, rings: this.cardRings(project, W, H) } : null;
+    this.air = hasHoles(project.burn) ? { key: `air|${hashSeed(project.burn!.data)}|${rim?.key ?? ''}`, rings: this.cardRings(project, W, H), bare: layoutOf(project).surround === 'cut' } : null;
     const size = (this.size = [W, H] as [number, number]);
     const ground = makeGrid(-room, -H - room, W + room, room, 0, photo?.cellMm);
     const inCard = rim ? (x: number, y: number) => rim.inside(x, y) > 0 : (x: number, y: number) => x >= -1e-6 && x <= W + 1e-6 && y <= 1e-6 && y >= -H - 1e-6;
@@ -1092,9 +1092,9 @@ export class SceneBuilder {
       stiffness: 0, wave: 0, waveLength: 40, waveSeed: 0, raster: false, bevel: 0,
       decal: { what, rect, opacity }, ...(out ? { out: true } : {}),
     };
-    // (where the card burnt away and nothing lies under it, glue would hang in the air)
+    // (where the card burnt away, glue would hang in the air. Over a table a whole layer of it stays: it may lie on a piece above the hole)
     const { rim, air } = this;
-    if (air && (what === 'under' || what === 'layer')) {
+    if (air && (what === 'under' || (what === 'layer' && air.bare))) {
       const rings = keptInside(air.rings, spec.rings);
       return rings.length ? { ...spec, rings, outlineKey: `${spec.outlineKey}|${air.key}` } : null;
     }

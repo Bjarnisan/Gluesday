@@ -2400,10 +2400,12 @@ export class Renderer {
       setImperfections(cp, cardImp, scratchGlint(cardImp, [1, 0, 0, 1], light.dir));
       kit.drawQuad();
       // (with nothing around a card, whatever ran over its cut edge would hang in the air)
-      if (onSurface && (this.corner || this.tear || open)) {
+      // (under a hole burnt through lies the table: glue on the card ends there too, but not on a piece that lies over it)
+      const hole = burntThrough && !open ? this.seenThrough({ ...input, underImage: null }) : null;
+      if (onSurface && (this.corner || this.tear || open || hole)) {
         const keep = (this.cornerKeep ??= new CornerKeep(kit, this.floatTargets)), corner = this.corner, tear = this.tear;
         this.holdCorner = (box, gone, air) =>
-          keep.keep({ acc: f.acc, x0: reg.cx0, y0: reg.cy0, scale, view, noise: this.noise, corner, tear, dummy, gone, size: [W, H], pxPerMm, tool: this.clip[3], open, air: air && open && burntThrough }, box) ?? (() => {});
+          keep.keep({ acc: f.acc, x0: reg.cx0, y0: reg.cy0, scale, view, noise: this.noise, corner, tear, dummy, gone, size: [W, H], pxPerMm, tool: this.clip[3], open, air: air && open && burntThrough, hole: air && hole ? { gone: hole, heights: f.hread.textures[0], top: cardThick + 0.02 } : null }, box) ?? (() => {});
       } else this.holdCorner = () => () => {};
       // peel marks on the card (render/peelDraw.ts)
       const marked = project.peels?.length || project.spill || project.burn ? this.holdCorner(null, this.tear && this.seenThrough(input)) : null;
