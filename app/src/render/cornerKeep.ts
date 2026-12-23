@@ -76,6 +76,9 @@ export function besideShape(rings: readonly (readonly (readonly [number, number]
   return inside ? null : b;
 }
 
+/** How far (mm) inside the rectangle the edge of a straight card can lie: its tool, and the corner that stands up. */
+export const straightInMm = (tool: number, corner: LiftedCorner | null): number => (TOOL_IN_MM[tool] ?? 0.8) + (corner?.inMm ?? 0);
+
 export interface KeepFrame {
   acc: RenderTarget;
   /** Canvas px of the target's first px, and target px per canvas px. */
@@ -107,7 +110,8 @@ export class CornerKeep {
     const { gl } = this.kit, format = this.float ? gl.RGBA16F : gl.RGBA8;
     const soft = 1.5 / f.scale;
     const shaped = f.tear?.tear.shaped ? f.tear.tear : null, part = shaped && besideShape(shaped.rings, box, ...f.size, soft);
-    const strips = (shaped ? (part ? [part] : []) : f.tear ? tornStrips(...f.size, f.pxPerMm, f.tear.tear.inMm + (f.corner?.inMm ?? 0), soft) : f.corner ? cornerStrips(f.corner, ...f.size, f.pxPerMm, f.tool, soft) : [])
+    const strips = (shaped ? (part ? [part] : []) : f.tear ? tornStrips(...f.size, f.pxPerMm, f.tear.tear.inMm + (f.corner?.inMm ?? 0), soft)
+      : f.open ? tornStrips(...f.size, f.pxPerMm, straightInMm(f.tool, f.corner), soft) : f.corner ? cornerStrips(f.corner, ...f.size, f.pxPerMm, f.tool, soft) : [])
       .filter((s) => !box || (box[0] < s[2] && s[0] < box[2] && box[1] < s[3] && s[1] < box[3]))
       .map(([x0, y0, x1, y1]): Box4 => [
         Math.max(0, Math.floor((x0 - f.x0) * f.scale)), Math.max(0, Math.floor((y0 - f.y0) * f.scale)),

@@ -2339,7 +2339,8 @@ export class Renderer {
       });
       setImperfections(cp, cardImp, scratchGlint(cardImp, [1, 0, 0, 1], light.dir));
       kit.drawQuad();
-      if (onSurface && (this.corner || this.tear)) {
+      // (with nothing around a card, whatever ran over its cut edge would hang in the air)
+      if (onSurface && (this.corner || this.tear || open)) {
         const keep = (this.cornerKeep ??= new CornerKeep(kit, this.floatTargets)), corner = this.corner, tear = this.tear;
         this.holdCorner = (box, gone) =>
           keep.keep({ acc: f.acc, x0: reg.cx0, y0: reg.cy0, scale, view, noise: this.noise, corner, tear, dummy, gone, size: [W, H], pxPerMm, tool: this.clip[3], open }, box) ?? (() => {});

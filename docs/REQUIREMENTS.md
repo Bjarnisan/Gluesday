@@ -1956,6 +1956,53 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: A torn bauble with a white border keeps its whole outline at Weekend crafter and above.
 - Evidence: `app/src/cut/torn.ts` (keepMm, outsidePicture). Test: `tornLine.test.ts` "with a white border the strip stays outside the picture": at most 0.28 mm into the picture at Daycare, 0.05 at Kindergarten and Weekend crafter, 0 above.
 
+**CUT-190 · Cards that are not rectangles** — *Partly met* (owner: team/card-shapes) · user
+
+- The card can be a rectangle (the default), have rounded corners, or be a circle, heart, star, tree, bauble, house, gift tag, stamp edge, oval, or a shape of one's own. A shape keeps its proportions where a stretched one would look wrong. A plain rectangle looks exactly as it did.
+- Source: 23 Dec, "start building the cards that aren't rectangles" (owner). Four of six real cards could not be made without it.
+- Check: New card, or Style > The card: click a shape. The picture, shadow, glue, glitter, creases and burnt edges end at it. One undo brings the rectangle back; saving and opening keeps it.
+- Evidence: `app/src/model/cardShapes.ts`, `app/src/cut/cardOutline.ts`, `app/src/ui/cardShape`. Tests: `cardOutline.test.ts`, `cardShapes.test.ts`, `shapedCard.test.ts`, `ops.test.ts`; `app/tests/shapes/rectangle.mjs` compares exported rectangles before and after.
+- Note: Standard view only. See CUT-195 for the others. The edge of a crumpled card with a shape does not go wavy.
+
+**CUT-191 · The card's outline is cut like any piece** — *Partly met* (owner: team/card-shapes) · user
+
+- The tool of the card's edge works along the whole outline and follows the skill level: a child's heart is crooked, a God-like one exact. A stamp edge is punched: at low skill the holes are uneven in distance and depth.
+- Source: 23 Dec, task for CUT-190.
+- Check: A heart at each of the five levels; a stamp edge at Daycare and at God-like; a torn heart.
+- Evidence: `app/src/cut/cardOutline.ts`; `cardOutline.test.ts` measures the distance from the drawn line and the spread of the holes.
+- Note: One outline for all who ask. A stamp edge ignores the chosen edge tool: it is always punched.
+
+**CUT-192 · Pieces over the card's edge** — *Partly met* (owner: team/card-shapes) · user
+
+- Pieces are cut off at the card's edge (the default) or stick out, for the whole card. What sticks out casts a shadow on the table and shows its cut edge. Glue, glitter and glue smears always end at the edge.
+- Source: 23 Dec, task for CUT-190: pieces glued on so that they stick out.
+- Check: Put a star across the edge and let it stick out, with and without the table; the exported picture has room for it.
+- Evidence: `app/src/model/cardShapes.ts` (sticksOut, beyondCard), `app/src/render/Renderer.ts`; `cardShapes.test.ts`.
+- Note: "Burn the edges" browns what sticks out but does not eat into it.
+
+**CUT-193 · Over the edge, piece by piece** — *Partly met* (owner: team/card-shapes) · user
+
+- A single piece can differ from the card. The choice shows in Position and in the right-click menu when the piece reaches the edge, and the line at the bottom says so when a piece is put down there.
+- Source: 23 Dec, task for CUT-190.
+- Check: `node app/tests/shapes/usability.mjs`: drag a star over the edge, let it stick out, undo.
+- Evidence: `app/src/ui/cardShape/ops.ts`; `ops.test.ts`.
+
+**CUT-194 · A shape of one's own** — *Partly met* (owner: team/card-shapes) · user
+
+- The card's outline can be drawn on the card in one loop, or taken from a picture or paper shape that is on it.
+- Source: 23 Dec, task for CUT-190.
+- Check: Style > The card > My own shape: Draw it. Right-click a piece: "Cut the card in this shape".
+- Evidence: `app/src/ui/cardShape/ops.ts`, `app/src/model/cardShapes.ts` (ownShape); `ops.test.ts`, `cardShapes.test.ts`.
+- Note: Letters cannot give their outline.
+
+**CUT-195 · Where a shape does not show yet, it says so** — *Partly met* (owner: team/card-shapes) · deduced
+
+- A view that does not know shapes yet draws the plain rectangle, never something broken, and the interface says so in plain words.
+- Source: 23 Dec, task for CUT-190.
+- Check: Choose a heart, switch to 3D paper or Ray traced, open Export and choose printing.
+- Evidence: `app/src/ui/cardShape/words.ts`, `asRectangle` in `app/src/model/cardShapes.ts`; `ops.test.ts`.
+- Note: Still rectangles: 3D paper, Ray traced and its photo, print, cut-out sheet, cards that open, films, the envelope.
+
 ### Superseded in CUT
 
 - **CUT-007 · Eight cut tools, laser and die combined** (deduced) — superseded by CUT-008. Was: Eight cut tools: scissors, craft knife, torn, burned, folded, pinking shears, deckle edge and laser/die cut. Source: work log 1 §3 (CutToolId); work log 8 §2. Note: The die/laser split (CUT-008) makes nine tools. Today's code still matches CUT-007: eight tools with one combined die/laser tool (`app/src/model/cutTools.ts:4-11`).

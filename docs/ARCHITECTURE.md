@@ -420,6 +420,18 @@ constant, `MAX_GROUP_DEPTH` in `model/groups.ts`; the model, the heal and the fu
 - **Walk.** `gait.ts`: four beats (left hind, left front, right hind, right front), driven by distance walked, never by the clock, so a planted paw cannot slide (`gait.test.ts`). `rig.ts` bends two- and three-part legs to reach the paws; sitting down, getting up and turning round are fixed frames (`visit.ts`).
 - **Guard.** `cat/__tests__/`, `app/tests/ui/cat.mjs` (needs the dev server).
 
+### The card's shape and pieces over its edge
+
+`background.shape` (`model/cardShapes.ts`, with a version `v`) is the drawn line; missing = rectangle. `cut/cardOutline.ts` cuts
+along it with the card's edge tool and the maker's skill and is **the one outline of the card**: whoever needs to know where the
+card ends asks `cardOutline(p)`, as rings, or as the distance picture of `build/cardEdgeField.ts`. It returns null for a plain
+rectangle that is not torn, and then nothing here runs.
+
+`background.overEdge` and `layer.overEdge` (`'cut'` | `'out'`) say what happens to pieces beyond it; ask `sticksOut(p, layer)`.
+`beyondCard(p)` says how much room the picture needs around the card: an exported picture can then be larger than the card, so code
+that lays a picture over the card uses `engine.exportCard`, `asCut` or `asRectangle`. A view that cannot draw shapes gets
+`asRectangle(p)`, and `ui/cardShape/words.ts` says so to the person.
+
 ### Crumpling the card
 
 Edit menu (and right-click on the card): *Crumple the card…*, *Smooth it more*, *Put the loose pieces back*. All of it is in

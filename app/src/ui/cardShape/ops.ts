@@ -9,12 +9,16 @@ import { bounds, pointInRing, signedArea, type Ring } from '../../geometry/polyg
 import { CARD_SHAPE_NAMES, CARD_SHAPE_VERSION, canStickOut, ownShape, sticksOut, type CardShape, type CardShapeKind, type OverEdge } from '../../model/cardShapes';
 import { getStyle } from '../../model/styles';
 import type { ID, Layer, Project, Vec2 } from '../../model/types';
+import { useRenderMode } from '../../state/renderMode';
 import { useStore } from '../../state/store';
 import { useToolPrefs } from '../panels/toolPrefs';
+import { notShown } from './words';
 
 export type ShapeChoice = CardShapeKind | 'rect';
 
 const st = () => useStore.getState();
+/** What was done; or, where this view cannot show it yet, that. */
+const said = (done: string): void => st().setUi({ status: notShown(st().project, useRenderMode.getState().status.mode) ?? done });
 
 /** Puts the shape on a card (a draft, or a card that is not in the store yet). A card trimmed by machine is cut out by hand from now on. */
 export function putShape(p: Project | Draft<Project>, shape: CardShape | null): void {
@@ -34,7 +38,7 @@ export const shapeOf = (kind: Exclude<ShapeChoice, 'own'>): CardShape | null => 
 export function setCardShape(kind: Exclude<ShapeChoice, 'own'>): void {
   if ((st().project.background.shape?.kind ?? 'rect') === kind) return;
   st().updateProject((d) => putShape(d, shapeOf(kind)), { label: 'Card shape' });
-  st().setUi({ status: kind === 'rect' ? 'The card is a rectangle again.' : `The card is cut out: ${CARD_SHAPE_NAMES[kind].toLowerCase()}. Ctrl+Z takes it back.` });
+  said(kind === 'rect' ? 'The card is a rectangle again.' : `The card is cut out: ${CARD_SHAPE_NAMES[kind].toLowerCase()}. Ctrl+Z takes it back.`);
 }
 
 /** The largest outline of a piece, card px; null when it has none (writing, tape, glue, or not cut yet). */
@@ -52,7 +56,7 @@ export function shapeFromPiece(id: ID): boolean {
     return false;
   }
   st().updateProject((d) => putShape(d, shape), { label: 'Card shape' });
-  st().setUi({ status: `The card has the shape of “${l.name}” now. Ctrl+Z takes it back.` });
+  said(`The card has the shape of “${l.name}” now. Ctrl+Z takes it back.`);
   return true;
 }
 
@@ -93,7 +97,8 @@ export function shapeFromLoop(loop: readonly Vec2[]): boolean {
     return false;
   }
   st().updateProject((d) => putShape(d, shape), { label: 'Card shape' });
-  st().setUi({ tool: 'select', status: 'The card is cut out along your line. Ctrl+Z takes it back.' });
+  st().setUi({ tool: 'select' });
+  said('The card is cut out along your line. Ctrl+Z takes it back.');
   return true;
 }
 

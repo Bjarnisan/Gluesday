@@ -1,0 +1,103 @@
+/** Shapes of the card and pieces over its edge in the model and in the file (CUT-190, CUT-192, CUT-193). */
+import { describe, expect, it } from 'vitest';
+import { docForWrite, normalizeProject, packProject, unpackProject } from '../../project/zip';
+import { asCut, asRectangle, beyondCard, CARD_SHAPE_KINDS, CARD_SHAPE_VERSION, hasShapeOrOver, normalizeShape, ownShape, shapeBox, sticksOut, type CardShapeKind } from '../cardShapes';
+import { createGlueLayer, createProject, createShapeLayer } from '../factory';
+import type { Project, Vec2 } from '../types';
+
+const at = (x: number, y: number, more: Partial<Project> = {}): Project => {
+  const p = { ...createProject({ styleId: 'cutglue' }), ...more };
+  const l = createShapeLayer(p, 'star');
+  l.transform.x = x;
+  l.transform.y = y;
+  p.layers = [l];
+  return p;
+};
+const shaped = (kind: CardShapeKind) => ({ v: CARD_SHAPE_VERSION, kind }) as const;
+
+describe('proportions', () => {
+  it('a circle stays round and a heart a heart on a long card; an oval fills it', () => {
+    for (const [W, H] of [[1500, 2100], [2100, 1500], [1000, 3000]]) {
+      const box = (k: CardShapeKind) => shapeBox(shaped(k), W, H);
+      expect(box('circle')[2]).toBeCloseTo(box('circle')[3], 6);
+      expect(box('heart')[2] / box('heart')[3]).toBeGreaterThanOrEqual(0.9 - 1e-9);
+      expect(box('heart')[2] / box('heart')[3]).toBeLessThanOrEqual(1.15 + 1e-9);
+      expect(box('oval')).toEqual([0, 0, W, H]);
+      for (const k of CARD_SHAPE_KINDS) {
+        const [x, y, w, h] = box(k);
+        expect(Math.min(x, y, W - x - w, H - y - h)).toBeGreaterThan(-1e-6);
+      }
+    }
+  });
+});
+
+describe('a shape of one’s own', () => {
+  const loop: Vec2[] = Array.from({ length: 200 }, (_, i) => [700 + 300 * Math.cos(i * 0.0314159), 900 + 500 * Math.sin(i * 0.0314159)]);
+  it('drawn on the card it stays where it was drawn; taken from a piece it is as large as fits', () => {
+    const drawn = ownShape(loop, { w: 1500, h: 2100 })!, [x, y, w, h] = shapeBox(drawn, 1500, 2100);
+    expect(x).toBeCloseTo(400, -1);
+    expect(y).toBeCloseTo(400, -1);
+    expect(w).toBeCloseTo(600, -1);
+    expect(h).toBeCloseTo(1000, -1);
+    const piece = ownShape(loop)!, box = shapeBox(piece, 1500, 2100);
+    expect(box[3]).toBeCloseTo(2100, 0);
+    expect(box[2] / box[3]).toBeCloseTo(0.6, 2);
+    expect(drawn.ring!.length).toBeLessThan(120);
+  });
+  it('nothing that is no area', () => {
+    expect(ownShape([[1, 1], [5, 5]])).toBeNull();
+    expect(ownShape([[1, 1], [5, 1], [9, 1]])).toBeNull();
+  });
+});
+
+describe('the file', () => {
+  it('shape, own shape and pieces over the edge come back as they were', () => {
+    for (const shape of [shaped('heart'), ownShape([[0, 0], [90, 10], [50, 80]], { w: 100, h: 100 })!]) {
+      const p = at(20, 20);
+      p.background.shape = shape;
+      p.background.overEdge = 'out';
+      p.layers[0].overEdge = 'cut';
+      const { project, warnings } = unpackProject(packProject(p, []));
+      expect(warnings).toEqual([]);
+      expect(project.background.shape).toEqual(shape);
+      expect(project.background.overEdge).toBe('out');
+      expect(project.layers[0].overEdge).toBe('cut');
+    }
+  });
+  it('a missing value means a rectangle, and a rectangle is saved without one', () => {
+    const doc = JSON.parse(JSON.stringify(docForWrite(at(20, 20))));
+    expect('shape' in doc.background || 'overEdge' in doc.background || 'overEdge' in doc.layers[0]).toBe(false);
+    const back = normalizeProject(doc);
+    expect('shape' in back.background || 'overEdge' in back.background || 'overEdge' in back.layers[0]).toBe(false);
+  });
+  it('nonsense is a rectangle, not a broken card', () => {
+    for (const bad of [null, 7, 'heart', {}, { v: 99, kind: 'heart' }, { v: 1, kind: 'dragon' }, { v: 1, kind: 'own' }, { v: 1, kind: 'own', aspect: 1, ring: [[0, 0], [1, NaN], [1, 1]] }, { v: 1, kind: 'own', aspect: 0, ring: [[0, 0], [1, 0], [1, 1]] }]) expect(normalizeShape(bad)).toBeUndefined();
+  });
+});
+
+describe('pieces over the edge', () => {
+  it('cut off unless asked; the piece decides before the card; glue never sticks out', () => {
+    const p = at(0, 900);
+    expect(sticksOut(p, p.layers[0])).toBe(false);
+    expect(beyondCard(p)).toBeUndefined();
+    p.background = { ...p.background, overEdge: 'out' };
+    expect(sticksOut(p, p.layers[0])).toBe(true);
+    expect(sticksOut(p, { ...p.layers[0], overEdge: 'cut' })).toBe(false);
+    expect(sticksOut(p, createGlueLayer(p))).toBe(false);
+  });
+  it('the picture gets room only when something does stick out', () => {
+    const bg = { ...createProject({ styleId: 'cutglue' }).background, overEdge: 'out' as const };
+    expect(beyondCard(at(0, 900, { background: bg }))!.px).toBeGreaterThan(0);
+    expect(beyondCard(at(750, 1000, { background: bg }))).toBeUndefined();
+  });
+  it('for a view that knows rectangles only: a plain card, the same object every time', () => {
+    const p = at(0, 900);
+    expect(asRectangle(p)).toBe(p);
+    p.background = { ...p.background, shape: shaped('star') };
+    p.layers = [{ ...p.layers[0], overEdge: 'out' }];
+    expect(asRectangle(p)).toBe(asRectangle(p));
+    expect(hasShapeOrOver(asRectangle(p))).toBe(false);
+    expect(asCut(p).background.shape).toEqual(shaped('star'));
+    expect(sticksOut(asCut(p), asCut(p).layers[0])).toBe(false);
+  });
+});
