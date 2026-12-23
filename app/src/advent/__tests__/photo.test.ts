@@ -29,8 +29,9 @@ describe('the doors of a calendar in a photo', () => {
 
   it('a shut door stands off a little after a clumsy knife, and not at all after a perfect one', () => {
     const shut = (skill: number): number => Math.max(...leftOpen(doors, 7, skill).filter((l) => l.day > 6).map((l) => l.open));
-    expect(shut(0)).toBeGreaterThan(0.01);
-    expect(shut(0)).toBeLessThan(0.05);
+    expect(shut(0)).toBeGreaterThan(0.06);
+    expect(shut(0)).toBeLessThan(0.14);
+    expect(shut(0.6)).toBeLessThan(0.6 * shut(0));
     expect(shut(1)).toBe(0);
   });
 
