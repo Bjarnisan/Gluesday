@@ -14,7 +14,7 @@ Owner, 23 Dec 11:45: "I want you to wrap up stuff that isn't improving realism".
 
 1. The fold that stays in the paper after the card is opened, wide and worn enough (`team/ray-shape`; the owner's own remark on the review site).
 2. White card and plain paper: the third blind test, the slanting streaks, then into main (`team/white-card`, `team/plain-paper`).
-3. Torn edges in photos and in every view (`team/edge-sim`), then a new blind test of edges.
+3. Torn edges in photos and in every view (`team/scissor-strokes`), then a new blind test of edges.
 4. Light in photos: evening shadows, the contact line under a standing card, streaks on the inside page (`team/ray-photo`).
 5. Hot glue: the slow good version, glue across pieces at different heights as one skin, then the quick version (`team/hot-glue`, `exp/glue-cross`, GLU-162).
 6. Materials: tape, dyed paper, felt, yarn (`team/ray-matter`, `team/ray-shape`).
