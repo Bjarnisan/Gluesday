@@ -17,7 +17,9 @@ describe('the thickness of a sheet ripped along a part of its outline', () => {
     expect(t(0)).toBe(0.2);
   });
 
-  it('is never thicker than the cut edge', () => {
-    expect(rippedThickness(() => 0.1, ripped, () => -24)(5, -1, 0)).toBe(0.1);
+  it('is never thicker than the cut edge, and keeps a lip that stands over the sheet', () => {
+    const rim = (d: number) => (d < 1 ? 0.1 : 0.2);
+    expect(rippedThickness(rim, () => 0.2, () => -24)(0.5, -1, 0)).toBe(0.1);
+    expect(rippedThickness(rim, () => 0.23, () => -24)(5, -1, 0)).toBeCloseTo(0.23);
   });
 });

@@ -83,7 +83,12 @@ export function rippedThickness(
   ripped: (d: number, u: number, v: number) => number,
   second: (u: number, v: number) => number,
 ): (d: number, u?: number, v?: number) => number {
-  return (d, u, v) => (u === undefined ? whole(d) : second(u, v!) > -0.5 ? whole(d) : Math.min(whole(d), ripped(d, u, v!)));
+  return (d, u, v) => {
+    if (u === undefined || second(u, v!) > -0.5) return whole(d);
+    const r = ripped(d, u, v!);
+    // (the lifted lip of the skin stands over the sheet: it stays)
+    return Math.min(whole(d), r) + Math.max(0, r - whole(100));
+  };
 }
 
 /** One raster channel of the fields, bilinear, in texel coordinates (texel centres at .5). */
