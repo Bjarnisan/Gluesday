@@ -1362,7 +1362,7 @@ function pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: F
     translucency: T > 0 ? 1 / (1 + (1 / T - 1) * (thick / paper.thicknessMm)) : 0,
     gloss: look.paper.gloss ?? paper.gloss,
     metallic: paper.metallic ?? 0,
-    seed: hashSeed(piece.seed, piece.key),
+    seed: hashSeed(lay.id, piece.key),
     clouds: cloudsAt(...paperSpot(lay.id, piece.key), -spec.grain, spec.grain),
   };
 }

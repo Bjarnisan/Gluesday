@@ -11,6 +11,8 @@ import { paperMaterialsForSheet } from '../../material/fromSheet';
 import { hash01 } from '../../../render/util';
 import { paperSpot } from '../../../render/paperGrainAngle';
 import rendererSrc from '../../../render/Renderer.ts?raw';
+import { sheetMaterials } from '../../../raytrace/materials';
+import materialsSrc from '../../../raytrace/materials.ts?raw';
 
 type EngineModule = typeof import('../../../engine/Engine');
 let E: EngineModule;
@@ -98,5 +100,25 @@ describe('the spot of the sheet a piece was cut from', { timeout: 60000 }, () =>
     const sets = [...rendererSrc.matchAll(/\.f\('u_seedOff', ([^\n]+)\)\n/g)].map((m) => m[1]);
     // the card and the piece; the card keeps its project-wide sheet
     expect(sets).toEqual(["hash01(project.id, 'bx') * 300, hash01(project.id, 'by') * 300", '...paperSpot(rl.layer.id, piece.key)']);
+  });
+
+  it('copies get their own paper detail in 3D paper and in the photo (SheetMaterial.seed from the layer id)', async () => {
+    const [a, b] = pieces((await scene(card(2))).sheets);
+    expect(a.material.seed).not.toBe(b.material.seed);
+  });
+
+  it('the photo starts its print and the page behind it where Standard starts the paper', async () => {
+    const p = card(2);
+    for (const l of p.layers) l.look = { ...l.look, paper: { ...l.look.paper, type: 'printer', printMode: 'inkjet' } };
+    const all = pieces((await scene(p)).sheets);
+    expect(all).toHaveLength(2);
+    for (const s of all) {
+      const place = sheetMaterials(s, { quality: 'photo' }).front.print?.place;
+      expect(place).toBeDefined();
+      expect([place![2], place![3]]).toEqual(paperSpot(s.layerId!, s.piece!.key));
+    }
+    // (backPage, inside faceTexture, gets the same spot: no place of a piece from its seed is left)
+    expect(materialsSrc).not.toMatch(/hash01\(s\.piece\.seed/);
+    expect(materialsSrc.match(/paperSpot\(s\.layerId!?, s\.piece\.key\)/g)?.length).toBe(2);
   });
 });

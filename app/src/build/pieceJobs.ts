@@ -194,6 +194,7 @@ function toWire(src: PieceSource, pool: PieceWorkerPool): { wire: WireSource; ne
       marginMm: src.marginMm,
       seed: src.seed,
       paperSeed: src.paperSeed,
+      layerId: src.layerId,
       grainAngle: src.grainAngle,
       folds: src.folds,
     },

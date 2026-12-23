@@ -5,7 +5,6 @@ import type { Sheet3D, SheetMaterial } from '../scene3d/types';
 import { meanColor as pieceColour } from '../../build/pieceColour';
 import type { SheetNature } from '../../sheet/nature';
 import { createPaperMaterials, type PaperMaterials } from './index';
-import { hashSeed } from '../../util/random';
 
 function mipped<T extends Texture>(t: T, srgb: boolean): T {
   t.colorSpace = srgb ? SRGBColorSpace : NoColorSpace;
@@ -91,8 +90,7 @@ export function paperMaterialsForSheet(s: Sheet3D, o: { envDiffuse?: boolean; wr
   const sheet = !s.piece || print === 'silhouette' ? m.faceColor : print === 'none' && m.albedo ? pieceColour(s.piece) : print === 'none' ? m.faceColor : m.coreColor;
   const mats = createPaperMaterials({
     paper: m.gloss === m.paper.gloss ? m.paper : { ...m.paper, gloss: m.gloss },
-    // a piece's tiles start at its own spot of the sheet, from its layer id (copies keep layer.seed; render/paperGrainAngle.ts paperSpot)
-    seed: s.piece && s.layerId ? hashSeed(s.layerId, s.piece.key) : m.seed,
+    seed: m.seed,
     clouds: m.clouds,
     texture: o.texture,
     sheetColor: linear(m.faceColor),
